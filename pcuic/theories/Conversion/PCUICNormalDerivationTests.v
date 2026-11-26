@@ -2,7 +2,7 @@
 (** Regression examples for computational normalization. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal.
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -140,3 +140,66 @@ Proof.
 Qed.
 
 End ConvertedApplication.
+
+
+(** Regression for impredicative products: the codomain can be lifted only
+    when the resulting product still fits the requested root. These are
+    computational judgments; they neither enable the new typing order nor
+    import the concrete typing relation. *)
+Section GuardedInwardProducts.
+Context {cf : checker_flags} {gc : PCUICGuard.GuardChecker} {Σ : global_env_ext}.
+
+Lemma product_has_no_head_step Γ na sA sB A B out :
+  normal_derivation Σ (nj_step Γ (tProd na sA sB A B) out) -> False.
+Proof.
+  intro step. inversion step; try congruence.
+  all: match goal with
+    | equation : mkApps _ _ = tProd _ _ _ _ _ |- _ =>
+      apply (f_equal head) in equation; rewrite head_mkApps in equation;
+      discriminate equation
+    end.
+Qed.
+
+Lemma small_proof_product_inward Γ na A B :
+  normal_derivation Σ (nj_step Γ
+    (tUp sProp Sort.type0 (tProd na Sort.type0 sProp A B))
+    (tProd na Sort.type0 Sort.type0 A (tUp sProp Sort.type0 B))).
+Proof.
+  apply dn_up_prod.
+  - reflexivity.
+  - apply normal_sort_eqb_refl.
+  - vm_compute. reflexivity.
+Qed.
+
+Lemma large_proof_product_inward Γ na A B :
+  normal_derivation Σ (nj_step Γ
+    (tUp sProp Sort.type1 (tProd na Sort.type1 sProp A B))
+    (tProd na Sort.type1 Sort.type1 A (tUp sProp Sort.type1 B))).
+Proof.
+  apply dn_up_prod.
+  - reflexivity.
+  - apply normal_sort_eqb_refl.
+  - vm_compute. reflexivity.
+Qed.
+
+Lemma oversized_proof_product_no_step Γ na A B out :
+  global_ext_constraints Σ = UnivConstraintSet.empty ->
+  normal_derivation Σ (nj_step Γ
+    (tUp sProp Sort.type0 (tProd na Sort.type1 sProp A B)) out) -> False.
+Proof.
+  intros constraints step. inversion step; subst.
+  all: try solve [match goal with
+    | equation : mkApps _ _ = tUp _ _ _ |- _ =>
+      apply (f_equal head) in equation; rewrite head_mkApps in equation;
+      discriminate equation
+    end].
+  all: try solve [match goal with
+    | inner : normal_derivation _ (nj_step _ (tProd _ _ _ _ _) _) |- _ =>
+      exact (product_has_no_head_step _ _ _ _ _ _ _ inner)
+    end].
+  all: match goal with
+    | guard : normal_sort_eqb _ _ _ = true |- _ =>
+      rewrite constraints in guard; vm_compute in guard; discriminate guard
+    end.
+Qed.
+End GuardedInwardProducts.

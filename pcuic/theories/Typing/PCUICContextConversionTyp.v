@@ -849,20 +849,26 @@ Proof using wfΣ gc gcc positivity_stable.
       |exact (ctx_inst_cc ctxi h w)|exact enode].
 
   (* C26. conv_quot_lift: both sides are typed as wholes *)
-  - intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu Γ' h w.
+  - intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T tel tel'
+      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu schema cert schema' cert' Γ' h w.
     eapply conv_quot_lift;
       [exact hlift|exact hkind|exact hmk|exact hmkkind|exact hnode|exact hfa|exact hm3
       |exact (ihq _ h w)|exact (is_relevant_cc hrel h w)
-      |exact (iht _ h w)|exact (ihu _ h w)].
+      |exact (iht _ h w)|exact (ihu _ h w) | | | | ].
+    + exact schema.
+    + exact (ctx_inst_cc cert h w).
+    + exact schema'.
+    + exact (ctx_inst_cc cert' h w).
 
   (* C27. conv_quot_ind *)
-  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu Γ' h w.
+  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T tel
+      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu schema cert Γ' h w.
     eapply conv_quot_ind;
       [exact hind|exact hkind|exact hmk|exact hmkkind|exact hnode|exact hfa
       |exact (ihq _ h w)|exact (is_relevant_cc hrel h w)
-      |exact (iht _ h w)|exact (ihu _ h w)].
+      |exact (iht _ h w)|exact (ihu _ h w) | | ].
+    + exact schema.
+    + exact (ctx_inst_cc cert h w).
 
   (* C28. conv_PI *)
   - intros Γ  t u A ht iht hu ihu hirr Γ' h w.
@@ -901,10 +907,10 @@ Proof using wfΣ gc gcc positivity_stable.
     eapply conv_up_refl; tea. exact (ihA _ h w).
   - intros Γ  A s s' s'' hA ihA w1 w2 l1 l2 Γ' h w.
     eapply conv_up_up; tea. exact (ihA _ h w).
-  - intros Γ  na A B sA sB s' X hB ihB hws hle Γ' h w.
+  - intros Γ  na A B sA sB s' X hB ihB hws hle absorbs Γ' h w.
     assert (HA : lift_typing0 (typing Σ Γ') (j_vass_s na A sA)) by exact (lt_cc X h w).
     destruct (cc_snoc_all (decl := vass na sA A) h w HA) as [wext hext].
-    eapply conv_up_Prod; tea. exact (ihB _ hext wext).
+    eapply conv_up_Prod_checked; tea. exact (ihB _ hext wext).
   - intros Γ  na A B s1 s1' s2 X hB ihB hB' ihB' w1 w2 l Γ' h w.
     assert (HA : lift_typing0 (typing Σ Γ') (j_vass_s na A s1)) by exact (lt_cc X h w).
     pose proof (lift_typing_vass_up (Σ := Σ) HA w1 l) as HA'.

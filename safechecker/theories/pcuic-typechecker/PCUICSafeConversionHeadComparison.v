@@ -118,6 +118,20 @@ Proof.
  | lazymatch goal with |- context [match ?answer with _ => _ end] => destruct answer end ]); try discriminate.
 Qed.
 
+Lemma guarded_stopped_lift_total (guards : typed_view_attempt (Σ := Σ))
+    {Γ t T} (guards_total : neutral_guard_queries_total guards Γ t)
+    (typed : ∥ Σ ⨾ Γ ⊢ t : T ∥) (normal : TypingCertificates.whnf Σ Γ t) :
+  guarded_stopped_lift_using wfΣ hInj hHeads hNorm hComparison guards Γ t typed <> None.
+Proof.
+  intro absent.
+  destruct (guarded_whnf_head_using wfΣ hInj hHeads hNorm hComparison guards Γ t typed)
+    as [head|] eqn:found.
+  - destruct (guarded_stopped_lift_whnf wfΣ hInj hHeads hNorm hComparison guards typed head found)
+      as [stopped exposed].
+    rewrite absent in exposed. discriminate.
+  - exact (guarded_whnf_head_total wfΣ hInj hHeads hNorm hComparison guards guards_total typed normal found).
+Qed.
+
 (** Once the peels are exhausted, neither type is a stuck lift. *)
 Lemma try_origin_peel_lift_stopped (guards : typed_view_attempt (Σ := Σ)) (parent : origin_view_problem (Σ := Σ))
  (value : parent.(origin_request).(problem_kind) = CompareValue)
@@ -136,12 +150,12 @@ Proof.
    problem_left_typed problem_right_typed problem_type_sorted origin_context origin_type origin_sort
    origin_right_typed origin_type_sorted origin_contexts origin_sorts] in *.
  destruct R; try reflexivity. exfalso. cbv beta iota in failed.
- destruct (guarded_whnf_head_using wfΣ hInj hHeads hNorm hComparison guards _ _ ownSort) eqn:stuck.
+ destruct (guarded_stopped_lift_using wfΣ hInj hHeads hNorm hComparison guards _ _ ownSort) eqn:stuck.
  - unfold option_map in failed.
    lazymatch type of failed with context [later ?child ?lower] =>
      destruct (later child lower) eqn:computed; [discriminate failed|exact (later_total child lower computed)] end.
  - destruct ownHead as [ownHead].
-   exact (guarded_whnf_head_total wfΣ hInj hHeads hNorm hComparison guards ownGuards ownSort ownHead stuck).
+   exact (guarded_stopped_lift_total guards ownGuards ownSort ownHead stuck).
 Qed.
 
 Lemma try_origin_peel_common_lift_stopped (guards : typed_view_attempt (Σ := Σ)) (parent : origin_view_problem (Σ := Σ))
@@ -161,7 +175,7 @@ Proof.
    problem_left_typed problem_right_typed problem_type_sorted origin_context origin_type origin_sort
    origin_right_typed origin_type_sorted origin_contexts origin_sorts] in *.
  destruct A; try reflexivity. exfalso. cbv beta iota in failed.
- destruct (guarded_whnf_head_using wfΣ hInj hHeads hNorm hComparison guards _ _ hs) eqn:stuck.
+ destruct (guarded_stopped_lift_using wfΣ hInj hHeads hNorm hComparison guards _ _ hs) eqn:stuck.
  - unfold option_map in failed.
    lazymatch type of failed with context [later ?child ?lower] =>
      destruct (later child lower) eqn:computed; [|exact (later_total child lower computed)] end.
@@ -169,7 +183,7 @@ Proof.
    [ lazymatch type of failed with context [retained_value_decision ?q ?v ?a] => destruct (retained_value_decision q v a) end
    | lazymatch type of failed with context [match ?answer with _ => _ end] => destruct answer end ]); discriminate failed.
  - destruct typeHead as [typeHead].
-   exact (guarded_whnf_head_total wfΣ hInj hHeads hNorm hComparison guards typeGuards hs typeHead stuck).
+   exact (guarded_stopped_lift_total guards typeGuards hs typeHead stuck).
 Qed.
 
 Lemma try_origin_value_neutral_total (guards : typed_view_attempt (Σ := Σ)) (parent : origin_view_problem (Σ := Σ))

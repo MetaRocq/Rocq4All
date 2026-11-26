@@ -387,6 +387,20 @@ Proof.
   apply mapi_ext => i x. now rw shiftn_add Nat.add_1_r.
 Qed.
 
+
+
+Lemma quotient_prefix_rename f n T Δ :
+  quotient_schema_prefix n T = Some Δ ->
+  quotient_schema_prefix n (rename f T) = Some (rename_telescope f Δ).
+Proof.
+  revert f T Δ. induction n as [|n IH]; intros f T Δ H.
+  - injection H as <-. reflexivity.
+  - destruct T; try discriminate H.
+    cbn in H. destruct (quotient_schema_prefix n T2) eqn:tail; try discriminate H.
+    injection H as <-. cbn [rename quotient_schema_prefix].
+    now rw (IH _ _ _ tail) rename_telescope_cons.
+Qed.
+
 Hint Rewrite <- Upn_ren : sigma.
 
 (** Relate declared and instantiated case predicate contexts. *)
@@ -1944,12 +1958,12 @@ Proof.
   (* C26. conv_quot_lift.  Both sides are typed as wholes; the reduct's head
      is the argument of a node of the redex, which the renaming moves with the
      node. *)
-  - intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu P Δ f hf hΓ.
+  - intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T tel tel'
+      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu schema cert schema' cert' P Δ f hf hΓ.
     rw !rename_mkApps.
     eapply conv_quot_lift with (n4 := map_annot_shift rename shiftn f n4)
       (m3 := map_annot_shift rename shiftn f m3);
-      [exact hlift|exact hkind|exact hmk|exact hmkkind| | | | | | |].
+      [exact hlift|exact hkind|exact hmk|exact hmkkind| | | | | | | | | | | ].
     + cbn. rw hnode rename_mkApps //.
     + cbn. rw hfa //.
     + exact hm3.
@@ -1958,13 +1972,29 @@ Proof.
                (fun t T _ ht => ht _ _ _ hf) (fun _ => eq_refl)).
     + specialize (iht _ _ _ hf). now rw rename_mkApps in iht.
     + specialize (ihu _ _ _ hf). now rw rename_mkApps in ihu.
+    + pose proof (quotient_prefix_rename f _ _ _ schema) as prefix.
+      assert (closed : rename f (cst_type decl)@[u] = (cst_type decl)@[u]).
+      { rw rename_subst_instance. f_equal. apply rename_closed.
+        eapply declared_constant_closed_type; eassumption. }
+      now rw closed in prefix.
+    + exact (ctx_inst_conj_map Σ _ (Δ := Δ) cert (fun t T _ ht' => ht' _ _ _ hf)
+        eq_refl (rename_telescope_cons f)
+        (fun a Ξ => rename_subst_telescope f [a] Ξ)).
+    + pose proof (quotient_prefix_rename f _ _ _ schema') as prefix.
+      assert (closed : rename f (cst_type decl')@[u'] = (cst_type decl')@[u']).
+      { rw rename_subst_instance. f_equal. apply rename_closed.
+        eapply declared_constant_closed_type; eassumption. }
+      now rw closed in prefix.
+    + exact (ctx_inst_conj_map Σ _ (Δ := Δ) cert' (fun t T _ ht' => ht' _ _ _ hf)
+        eq_refl (rename_telescope_cons f)
+        (fun a Ξ => rename_subst_telescope f [a] Ξ)).
 
   (* C27. conv_quot_ind *)
-  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu P Δ f hf hΓ.
+  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T tel
+      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu schema cert P Δ f hf hΓ.
     rw !rename_mkApps.
     eapply conv_quot_ind with (n4 := map_annot_shift rename shiftn f n4);
-      [exact hind|exact hkind|exact hmk|exact hmkkind| | | | | |].
+      [exact hind|exact hkind|exact hmk|exact hmkkind| | | | | | | | ].
     + cbn. rw hnode rename_mkApps //.
     + cbn. rw hfa //.
     + exact (ihq _ _ _ hf).
@@ -1972,6 +2002,14 @@ Proof.
                (fun t T _ ht => ht _ _ _ hf) (fun _ => eq_refl)).
     + specialize (iht _ _ _ hf). now rw rename_mkApps in iht.
     + specialize (ihu _ _ _ hf). now rw rename_mkApps in ihu.
+    + pose proof (quotient_prefix_rename f _ _ _ schema) as prefix.
+      assert (closed : rename f (cst_type decl)@[u] = (cst_type decl)@[u]).
+      { rw rename_subst_instance. f_equal. apply rename_closed.
+        eapply declared_constant_closed_type; eassumption. }
+      now rw closed in prefix.
+    + exact (ctx_inst_conj_map Σ _ (Δ := Δ) cert (fun t T _ ht' => ht' _ _ _ hf)
+        eq_refl (rename_telescope_cons f)
+        (fun a Ξ => rename_subst_telescope f [a] Ξ)).
 
   (* C28. conv_PI *)
   - intros Γ  t u A ht iht hu ihu hirr P Δ f hf hΓ.
@@ -2029,10 +2067,10 @@ Proof.
     cbn. eapply conv_up_refl; tea. exact (ihA _ _ _ hf).
   - intros Γ  A s s' s'' hA ihA w1 w2 l1 l2 P Δ f hf hΓ.
     cbn. eapply conv_up_up; tea. exact (ihA _ _ _ hf).
-  - intros Γ  na A B sA sB s' X hB ihB hws hle P Δ f hf hΓ.
+  - intros Γ  na A B sA sB s' X hB ihB hws hle absorbs P Δ f hf hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na (rename f A) sA))
       by exact (lt_rename (j := j_vass_s na A sA) X hf).
-    cbn. eapply conv_up_Prod; tea.
+    cbn. eapply conv_up_Prod_checked; tea.
     eapply ihB.
     eapply renaming_extP. { now rw -(shiftnP_add 1). }
     eapply renaming_vass. 2: exact hf.

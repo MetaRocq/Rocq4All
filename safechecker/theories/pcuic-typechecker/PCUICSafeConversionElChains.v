@@ -7,7 +7,8 @@
     lift. *)
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.Common Require Import config BasicAst Universes PropTypeCumulativity.
+Module ProductSortOrder := PropTypeCumulativity.PropTypeCumulativity.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICWfUniverses PCUICConversionChain PCUICConversionBoundary
   PCUICAnnotatedCumulTyping PCUICAnnotatedSpine PCUICTelescopeWf PCUICContextSubst PCUICCtxInst.
@@ -439,8 +440,16 @@ Proof.
       (normal_sort_eqb_refl _ _)) as cCodU.
     pose proof (type_Prod _ _ _ _ _ _ _ hj tCod) as tPiP.
     pose proof (type_Prod _ _ _ _ _ _ _ hj' tCod') as tPiP'.
-    pose proof (conv_up_Prod typing Σ Γ  na A B sa (sType u) U hj tCod wU lPU) as cL.
-    pose proof (conv_up_Prod typing Σ Γ  na' A' B' sa' (sType u') U hj' tCod' wU lPU') as cR.
+    pose proof (ProductSortOrder.informative_product_absorbs
+      (global_ext_constraints Σ) sa (sType u) U eq_refl
+      (ProductSortOrder.extends _ _ _ lPU)) as absorbs.
+    pose proof (ProductSortOrder.informative_product_absorbs
+      (global_ext_constraints Σ) sa' (sType u') U eq_refl
+      (ProductSortOrder.extends _ _ _ lPU')) as absorbs'.
+    pose proof (conv_up_Prod_checked typing Σ Γ na A B sa (sType u) U
+      hj tCod wU lPU absorbs) as cL.
+    pose proof (conv_up_Prod_checked typing Σ Γ na' A' B' sa' (sType u') U
+      hj' tCod' wU lPU' absorbs') as cR.
     pose proof (conv_Prod typing Σ Γ  na na' A A'
       (tUp (sType u) U B) (tUp (sType u') U B') sa sa' U U annots eSA wsa'
       (eq_sort_refl U) wU hj domains cCodU) as cMid.
@@ -485,8 +494,9 @@ Qed.
 
 (** Two products whose binders agree, whose domains are related by a chain
     and whose codomains are related by a chain under the left binder are
-    related by a chain (TO_REVIEW note 37): both products are raised to a
-    common upper sort, where [prod_lifted_comparison] converts them. *)
+    related by a chain (TO_REVIEW note 37). The conversion of their whole
+    lifts uses [products_at_upper], which compares propositional products
+    at their propositional root before lifting the equality. *)
 Lemma product_chain_lifted {Γ na sa sb A B na' sa' sb' A' B' s0 s0'}
     (hP : Σ ⨾ Γ ⊢ tProd na sa sb A B : tSort s0)
     (hP' : Σ ⨾ Γ ⊢ tProd na' sa' sb' A' B' : tSort s0')
@@ -518,23 +528,13 @@ Proof.
   set (U := Sort.sup (Sort.sort_of_product sa sb) (Sort.sort_of_product sa' sb')) in *.
   pose proof (wf_sort_sup (wf_sort_product wsa wsb) (wf_sort_product wsa' wsb')) as wU.
   change (wf_sort Σ U) in wU.
-  assert (lsbU : leq_sort (global_ext_constraints Σ) sb U)
-    by (transitivity (Sort.sort_of_product sa sb); assumption).
-  assert (lsbU' : leq_sort (global_ext_constraints Σ) sb' U)
-    by (transitivity (Sort.sort_of_product sa' sb'); assumption).
-  pose proof (cUpCod U wU lsbU lsbU') as cCodU.
   pose proof (type_Prod _ _ _ _ _ _ _ hj tCod) as tPiP.
   pose proof (type_Prod _ _ _ _ _ _ _ hj' tCod') as tPiP'.
-  pose proof (conv_up_Prod typing Σ Γ  na A B sa sb U hj tCod wU lPU) as cL.
-  pose proof (conv_up_Prod typing Σ Γ  na' A' B' sa' sb' U hj' tCod' wU lPU') as cR.
-  pose proof (prod_lifted_comparison w Γ na na' sa sa' sb sb' cd U
-    A A' B B' hj hj' annots tCod domains lcd lcd' cUpDom wU lPU lPU'
-    cCodU (conv_typing w _  _ _ _ cL).2
-    (conv_typing w _  _ _ _ cR).2) as cMidU.
+  pose proof (products_at_upper w Γ na na' sa sa' sb sb' cd c0 U
+    A A' B B' hj hj' annots tCod tCod' domains lcd lcd' lc0 lc0'
+    cUpDom cUpCod wU lPU lPU') as lifted_products.
   apply (chain_raise tPiP wU lPU).
-  apply (chain_cons (existT _ U cL)).
-  apply (chain_cons (existT _ U cMidU)).
-  apply (chain_cons (existT _ U (conv_Sym typing Σ Γ  _ _ _ cR))).
+  apply (chain_cons (existT _ U lifted_products)).
   apply (chain_lower tPiP' wU lPU').
   apply chain_nil.
 Qed.

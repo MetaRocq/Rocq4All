@@ -12,7 +12,7 @@ From MetaRocq.Common Require Import config BasicAst Universes Environment Enviro
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICCases PCUICTyping
   PCUICCumulativitySpec PCUICCumulSize PCUICGuardSpecification PCUICWeakeningEnv
   PCUICWeakeningEnvTyp PCUICEquality PCUICFixObligation PCUICOnFreeVars
-  PCUICNatLiteralShape PCUICNatLiteralRenaming.
+  PCUICNatLiteralShape PCUICNatLiteralRenaming PCUICInductiveRenamingFacts.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySyntax PCUICNestedPositivityTransport.
 From MetaRocq.SetModel Require Import NestedInductiveRenaming NestedInductiveRenamingCases.
 From Stdlib Require Import ssreflect ssrbool.
@@ -121,6 +121,18 @@ Lemma ctxi_rn Γ args Δ :
   ctx_inst (fun Γ t T => (Σ ⨾ Γ ⊢ t : T) × rename_ty Γ t T) Γ args Δ ->
   ctx_inst (typing Σx) (rnc Γ) (map rn args) (rnc Δ).
 Proof. apply rename_ctx_inst. now intros t T [_ h]. Qed.
+
+Lemma quotient_prefix_rn n T Δ :
+  quotient_schema_prefix n T = Some Δ ->
+  quotient_schema_prefix n (rn T) = Some (rnc Δ).
+Proof.
+  revert T Δ. induction n as [|n IH]; intros T Δ H.
+  - injection H as <-. reflexivity.
+  - destruct T; try discriminate H.
+    cbn in H. destruct (quotient_schema_prefix n T2) eqn:tail; try discriminate H.
+    injection H as <-. cbn [nested_map_names quotient_schema_prefix].
+    rewrite (IH _ _ tail). reflexivity.
+Qed.
 
 Lemma ctxi_rev_rn Γ args Δ :
   ctx_inst (fun Γ t T => (Σ ⨾ Γ ⊢ t : T) × rename_ty Γ t T) Γ args (List.rev Δ) ->
@@ -878,24 +890,33 @@ Proof.
     eapply (conv_proj typing Σx (rnc Γ)  (mkProjection (rni (proj_ind p)) (proj_npars p) (proj_arg p)) u (map rn pars) sp m' (rename_oib f b) (rename_cstr f cd) (rename_proj f pd) (map rn args)); [exact ht|exact harg|rewrite nth_error_map hn //|exact hd'| |].
     + rewrite -(rename_cstr_telescope _ _ _ _ _ _ a). exact (ctxi_rev_rn _ _ _ hci).
     + have e := f_equal rn heq. rewrite (rename_cstr_node_type _ _ _ _ _ _ _ a) /= in e. exact e.
-  - (* quot_lift *) intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T hd hq hd' hq' h6 hfa hprop _ hn6 hrel _ hred _ hct.
+  - (* quot_lift *) intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T Δ Δ' hd hq hd' hq' h6 hfa hprop _ hn6 hrel _ hred _ hct prefix cert prefix' cert'.
     rewrite /rename_cu !(nested_map_names_mkApps f); cbn [map].
     rewrite /rename_ty (nested_map_names_mkApps f) in hred; cbn [map] in hred.
     rewrite /rename_ty (nested_map_names_mkApps f) in hct; cbn [map] in hct.
-    eapply (conv_quot_lift typing Σx (rnc Γ)  lift u (rename_cst f decl) mk u' (rename_cst f decl') (nested_map_annot f n1) (nested_map_annot f n2) (nested_map_annot f n3) (nested_map_annot f n4) (nested_map_annot f n5) (nested_map_annot f n6) (nested_map_annot f m1) (nested_map_annot f m2) (nested_map_annot f m3) (nested_map_annot f fa) (map (nested_map_annot f) args) (rn Tq) (rn T));
+    eapply (conv_quot_lift typing Σx (rnc Γ)  lift u (rename_cst f decl) mk u' (rename_cst f decl') (nested_map_annot f n1) (nested_map_annot f n2) (nested_map_annot f n3) (nested_map_annot f n4) (nested_map_annot f n5) (nested_map_annot f n6) (nested_map_annot f m1) (nested_map_annot f m2) (nested_map_annot f m3) (nested_map_annot f fa) (map (nested_map_annot f) args) (rn Tq) (rn T) (rnc Δ) (rnc Δ'));
       [exact (rename_declared_constant f _ _ _ _ agree hd)|exact hq|exact (rename_declared_constant f _ _ _ _ agree hd')|exact hq'
-      | | |exact hprop|exact hn6|exact (isrel_rn _ _ hrel)|exact hred|exact hct].
+      | | |exact hprop|exact hn6|exact (isrel_rn _ _ hrel)|exact hred|exact hct| | | | ].
     + rewrite /= h6 (nested_map_names_mkApps f) //.
     + rewrite /= hfa //.
-  - (* quot_ind *) intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T hd hq hd' hq' h5 hfa _ hn5 hrel _ hred _ hct.
+    + change (quotient_schema_prefix 6 (rn (cst_type decl))@[u] = Some (rnc Δ)).
+      rewrite -nested_map_names_instance. now apply quotient_prefix_rn.
+    + exact (ctxi_rn Γ (map aa_arg [n1; n2; n3; n4; n5; n6]) Δ cert).
+    + change (quotient_schema_prefix 3 (rn (cst_type decl'))@[u'] = Some (rnc Δ')).
+      rewrite -nested_map_names_instance. now apply quotient_prefix_rn.
+    + exact (ctxi_rn Γ (map aa_arg [m1; m2; m3]) Δ' cert').
+  - (* quot_ind *) intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T Δ hd hq hd' hq' h5 hfa _ hn5 hrel _ hred _ hct prefix cert.
     rewrite /rename_cu !(nested_map_names_mkApps f); cbn [map].
     rewrite /rename_ty (nested_map_names_mkApps f) in hred; cbn [map] in hred.
     rewrite /rename_ty (nested_map_names_mkApps f) in hct; cbn [map] in hct.
-    eapply (conv_quot_ind typing Σx (rnc Γ)  ind u (rename_cst f decl) mk u' (rename_cst f decl') (nested_map_annot f n1) (nested_map_annot f n2) (nested_map_annot f n3) (nested_map_annot f n4) (nested_map_annot f n5) (nested_map_annot f m1) (nested_map_annot f m2) (nested_map_annot f m3) (nested_map_annot f fa) (map (nested_map_annot f) args) (rn Tq) (rn T));
+    eapply (conv_quot_ind typing Σx (rnc Γ)  ind u (rename_cst f decl) mk u' (rename_cst f decl') (nested_map_annot f n1) (nested_map_annot f n2) (nested_map_annot f n3) (nested_map_annot f n4) (nested_map_annot f n5) (nested_map_annot f m1) (nested_map_annot f m2) (nested_map_annot f m3) (nested_map_annot f fa) (map (nested_map_annot f) args) (rn Tq) (rn T) (rnc Δ));
       [exact (rename_declared_constant f _ _ _ _ agree hd)|exact hq|exact (rename_declared_constant f _ _ _ _ agree hd')|exact hq'
-      | | |exact hn5|exact (isrel_rn _ _ hrel)|exact hred|exact hct].
+      | | |exact hn5|exact (isrel_rn _ _ hrel)|exact hred|exact hct| | ].
     + rewrite /= h5 (nested_map_names_mkApps f) //.
     + rewrite /= hfa //.
+    + change (quotient_schema_prefix 5 (rn (cst_type decl))@[u] = Some (rnc Δ)).
+      rewrite -nested_map_names_instance. now apply quotient_prefix_rn.
+    + exact (ctxi_rn Γ (map aa_arg [n1; n2; n3; n4; n5]) Δ cert).
   - (* PI *) intros Γ  t u A _ ht _ hu hirr. rewrite /rename_cu.
     eapply conv_PI; [exact ht|exact hu|exact (isirrel_rn _ _ hirr)].
   - (* eta_fun *) intros Γ  na t u A B sA sB hA _ hB _ ht _ hu _ hc. rnsimpl.
@@ -918,8 +939,9 @@ Proof.
   - (* up_up *) intros Γ  A s s' s'' _ hA w1 w2 l1 l2. rnsimpl.
     eapply conv_up_up; [exact hA|now apply wfsort_rn|now apply wfsort_rn
       |exact (lsort_rn _ _ l1)|exact (lsort_rn _ _ l2)].
-  - (* up_Prod *) intros Γ  na A B sA sB s' hA _ hB hs hl. rnsimpl.
-    eapply conv_up_Prod; [exact (lt_rn _ _ hA)|exact hB|now apply wfsort_rn|exact (lsort_rn _ _ hl)].
+  - (* up_Prod *) intros Γ  na A B sA sB s' hA _ hB hs hl absorbs. rnsimpl.
+    eapply conv_up_Prod_checked;
+      [exact (lt_rn _ _ hA)|exact hB|now apply wfsort_rn|exact (lsort_rn _ _ hl)|now apply csort_rn].
   - (* up_dom *) intros Γ  na A B s1 s1' s2 hA _ hB _ hB' w1 w2 hl. rnsimpl.
     eapply conv_up_dom; [exact (lt_rn _ _ hA)|exact hB|exact hB'|now apply wfsort_rn|now apply wfsort_rn
       |exact (lsort_rn _ _ hl)].

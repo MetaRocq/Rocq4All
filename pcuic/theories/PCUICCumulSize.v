@@ -226,14 +226,14 @@ Section ConversionSize.
     (* 25 *) | conv_proj _ _ _ _ _ _ _ _ _ _ _ _ Ht Harg _ _ Hcargs _ =>
                  S (mx (tsize _ _ _ _ Ht)
                     (mx (tsize _ _ _ _ Harg) (ctx_inst_size _ tsize Hcargs)))
-    (* 26 *) | conv_quot_lift _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hq Hrel Ht Hu =>
+    (* 26 *) | conv_quot_lift _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hq Hrel Ht Hu Hschema Hargs Hschema' Hargs' =>
                  S (mx (tsize _ _ _ _ Ht)
                     (mx (tsize _ _ _ _ Hu)
-                    (mx (tsize _ _ _ _ Hq) (is_relevant_size tsize Hrel))))
-    (* 27 *) | conv_quot_ind _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hq Hrel Ht Hu =>
+                    (mx (tsize _ _ _ _ Hq) (mx (is_relevant_size tsize Hrel) (mx (ctx_inst_size _ tsize Hargs) (ctx_inst_size _ tsize Hargs'))))))
+    (* 27 *) | conv_quot_ind _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hq Hrel Ht Hu Hschema Hargs =>
                  S (mx (tsize _ _ _ _ Ht)
                     (mx (tsize _ _ _ _ Hu)
-                    (mx (tsize _ _ _ _ Hq) (is_relevant_size tsize Hrel))))
+                    (mx (tsize _ _ _ _ Hq) (mx (is_relevant_size tsize Hrel) (ctx_inst_size _ tsize Hargs)))))
     (* 28 *) | conv_PI _ _ _ h1 h2 hirr =>
                  S (mx (tsize _ _ _ _ h1)
                     (mx (tsize _ _ _ _ h2) (is_irrelevant_size tsize hirr)))
@@ -253,7 +253,7 @@ Section ConversionSize.
                  S (convSpec0_size c)
     (* 34 *) | conv_up_refl _ _ _ h _ _ => S (tsize _ _ _ _ h)
     (* 35 *) | conv_up_up _ _ _ _ h _ _ _ _ => S (tsize _ _ _ _ h)
-    (* 36 *) | conv_up_Prod _ _ _ _ _ _ lt hB _ _ =>
+    (* 36 *) | conv_up_Prod_checked _ _ _ _ _ _ lt hB _ _ _ =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt) (tsize _ _ _ _ hB))
     (* 37 *) | conv_up_dom _ _ _ _ _ _ lt hB hB' _ _ _ =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
@@ -1804,7 +1804,7 @@ Section CombinedInd.
                     arg T) ->
 
     (* C26. conv_quot_lift *)
-    (forall Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T,
+    (forall Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T Δ Δ',
         declared_constant Σ lift decl ->
         decl.(cst_quot) = Some QuotLift ->
         declared_constant Σ mk decl' ->
@@ -1821,11 +1821,15 @@ Section CombinedInd.
                      (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args)) T ->
         Σ ⨾ Γ ⊢ mkApps n4.(aa_arg) (fa :: args) : T ->
         Ptyping Γ (mkApps n4.(aa_arg) (fa :: args)) T ->
+        quotient_schema_prefix 6 (decl.(cst_type)@[u]) = Some Δ ->
+        ctx_inst (TPΣ Σ) Γ (map aa_arg [n1;n2;n3;n4;n5;n6]) Δ ->
+        quotient_schema_prefix 3 (decl'.(cst_type)@[u']) = Some Δ' ->
+        ctx_inst (TPΣ Σ) Γ (map aa_arg [m1;m2;m3]) Δ' ->
         Pconversion Γ  (mkApps (tConst lift u) (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args))
                     (mkApps n4.(aa_arg) (fa :: args)) T) ->
 
     (* C27. conv_quot_ind *)
-    (forall Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T,
+    (forall Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T Δ,
         declared_constant Σ ind decl ->
         decl.(cst_quot) = Some QuotInd ->
         declared_constant Σ mk decl' ->
@@ -1841,6 +1845,8 @@ Section CombinedInd.
                      (n1 :: n2 :: n3 :: n4 :: n5 :: args)) T ->
         Σ ⨾ Γ ⊢ mkApps n4.(aa_arg) (fa :: args) : T ->
         Ptyping Γ (mkApps n4.(aa_arg) (fa :: args)) T ->
+        quotient_schema_prefix 5 (decl.(cst_type)@[u]) = Some Δ ->
+        ctx_inst (TPΣ Σ) Γ (map aa_arg [n1;n2;n3;n4;n5]) Δ ->
         Pconversion Γ  (mkApps (tConst ind u) (n1 :: n2 :: n3 :: n4 :: n5 :: args))
                     (mkApps n4.(aa_arg) (fa :: args)) T) ->
 
@@ -1928,6 +1934,7 @@ Section CombinedInd.
         Ptyping (Γ ,, vass na sA A) B (tSort sB) ->
         wf_sort Σ s' ->
         leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s' ->
+        eq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA s') s' ->
         Pconversion Γ  (tUp (Sort.sort_of_product sA sB) s' (tProd na sA sB A B))
           (tProd na sA s' A (tUp sB s' B)) (tSort s')) ->
 

@@ -375,7 +375,7 @@ End TemplateConversionVariables.
 From MetaRocq.PCUIC Require PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICConversionChain PCUICAlphaAdmissible PCUICWfUniverses PCUICConversionBoundary PCUICSubstitution PCUICAnnotatedTypingBoundary.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalComplete.
 From MetaRocq.SafeChecker Require TemplateCheckCompleteness.
-From MetaRocq.PCUIC.Conversion Require PCUICNormalSound.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalSound PCUICProductChains.
 From MetaRocq.SafeChecker Require TemplateInstanceMasks PCUICCertifiedHeadComputation.
 From Equations.Prop Require DepElim.
 Module TemplateConversionInferenceSoundness.
@@ -436,9 +436,7 @@ Proof.
   - exact (conv_Refl typing Σ Γ  A (tSort sA) domain).
 Qed.
 
-(** Lifting a codomain is a chain between the products: raise the product
-    to the sort of the lifted one, push the lift into the codomain, compose
-    the lifts, pull the outer lift back out and drop it. *)
+(** Reflect the lifted codomain at the computed product root. *)
 Lemma product_codomain_raise {Γ na sA A X s s'}
     (judge : lift_typing typing Σ Γ (j_vass_s na A sA))
     (domain : Σ ⨾ Γ ⊢ A : tSort sA)
@@ -446,26 +444,7 @@ Lemma product_codomain_raise {Γ na sA A X s s'}
     (w : wf_sort Σ s') (l : leq_sort (global_ext_constraints Σ) s s') :
   Chain Σ Γ (tProd na sA s A X) (tProd na sA s' A (tUp s s' X)).
 Proof.
-  pose proof (wA := typing_wf_sort wfΣ domain).
-  pose proof (wU := wf_sort_product wA w).
-  set (U := Sort.sort_of_product sA s').
-  assert (lPU : leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA s) U).
-  { apply leq_sort_product_mon; [reflexivity|exact l]. }
-  assert (lU : leq_sort (global_ext_constraints Σ) s' U) by apply leq_sort_product.
-  pose proof (hP := type_Prod Σ Γ na A X sA s judge hX).
-  pose proof (hY := type_Up Σ _ X s s' hX w l).
-  pose proof (hQ := type_Prod Σ Γ na A (tUp s s' X) sA s' judge hY).
-  apply (chain_raise hP wU lPU).
-  apply (chain_cons (existT _ U (conv_up_Prod typing Σ Γ  na A X sA s U judge hX wU lPU))).
-  unshelve eapply chain_cons; [exact (tProd na sA U A (tUp s' U (tUp s s' X)))| |].
-  { exists (Sort.sort_of_product sA U).
-    eapply conv_Prod; try eassumption; try reflexivity.
-    - exact (conv_Refl typing Σ Γ  A (tSort sA) domain).
-    - apply conv_Sym. exact (conv_up_up typing Σ _  X s s' U hX w wU l lU). }
-  apply (chain_cons (existT _ U (conv_Sym typing Σ Γ  _ _ _
-    (conv_up_Prod typing Σ Γ  na A (tUp s s' X) sA s' U judge hY wU ltac:(reflexivity))))).
-  apply (chain_cons (existT _ U (conv_up_refl typing Σ Γ  _ U U hQ wU ltac:(reflexivity)))).
-  apply chain_nil.
+  exact (PCUICProductChains.cod_raise wfΣ judge hX w l).
 Qed.
 
 (** Codomains related by a chain under the binder give products related by

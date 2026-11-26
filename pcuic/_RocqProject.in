@@ -115,6 +115,10 @@ theories/PCUICSubstitution.v
 theories/Typing/PCUICContextConversionTyp.v
 theories/Typing/PCUICSubstCongr.v
 theories/PCUICWfUniverses.v
+theories/PCUICProductReflection.v
+theories/PCUICPropTypeFunctions.v
+theories/PCUICPropTypeFunctionExamples.v
+theories/Conversion/PCUICAssafComputedRoot.v
 theories/Conversion/PCUICUnivSubstitutionConv.v
 theories/Typing/PCUICUnivSubstitutionTyp.v
 theories/Typing/PCUICUnivInstanceCongr.v
@@ -136,8 +140,13 @@ theories/PCUICAnnotatedCumulTyping.v
 theories/PCUICAnnotatedTypingUnique.v
 theories/PCUICAlphaAdmissible.v
 theories/Conversion/PCUICNormalForms.v
+theories/Conversion/PCUICPropTypeInvestigation.v
 theories/Conversion/PCUICNormalSyntax.v
 theories/Conversion/PCUICNormalFormEquality.v
+theories/Conversion/PCUICProductLiftForms.v
+theories/Conversion/PCUICOutwardProductCompleteness.v
+theories/Conversion/PCUICProductCommonLift.v
+theories/Conversion/PCUICProductLiftFormsTests.v
 theories/Conversion/PCUICNormalRenaming.v
 theories/Conversion/PCUICDeepNormal.v
 theories/Conversion/PCUICNormalDerivationTests.v
@@ -145,6 +154,10 @@ theories/Conversion/PCUICDeepNormalDeterminism.v
 theories/Conversion/PCUICErasureSimulation.v
 theories/Conversion/PCUICErasureDeterminism.v
 theories/Conversion/PCUICNormalCertificate.v
+theories/Conversion/PCUICProductLiftNormalization.v
+theories/Conversion/PCUICOutwardTypeNormalization.v
+theories/Conversion/PCUICPropTypeFunctionCheck.v
+theories/Conversion/PCUICProductLiftNormalizationTests.v
 theories/Conversion/PCUICNormalCertificateRename.v
 theories/Conversion/PCUICNormalInjectivity.v
 theories/Conversion/PCUICProductSortAgreement.v
@@ -157,6 +170,7 @@ theories/Conversion/PCUICIndMovable.v
 theories/Conversion/PCUICArityRaise.v
 theories/Conversion/PCUICRaiseJoin.v
 theories/Conversion/PCUICQuotReductRetyping.v
+theories/PCUICQuotientSpineCertificates.v
 theories/Conversion/PCUICErasedMovable.v
 theories/Conversion/PCUICErasedEntryChain.v
 theories/Conversion/PCUICProductChains.v

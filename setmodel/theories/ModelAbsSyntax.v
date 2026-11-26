@@ -6,8 +6,17 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLi
   PCUICSigmaCalculus.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICFixShapeSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICInstConv PCUICWeakeningConv.
-From MetaRocq.SetModel Require Import ModelPCUICLemmas.
 Import FixShape.
+
+(** Syntax-only lifting fact: keep this layer independent of a particular
+    semantic interpreter and its guard instances. *)
+Lemma abstract_lift_mkApps n k t l :
+  lift n k (mkApps t l) = mkApps (lift n k t) (map (map_annot_k (lift n) k) l).
+Proof.
+  revert n k t; induction l; intros n k t. 1: auto.
+  simpl. rw (IHl n k (mkApp a t)). reflexivity.
+Qed.
+
 
 (** * Replacing recursive calls: syntax
 
@@ -679,14 +688,14 @@ Section AbsLift.
           repeat match goal with |- context [?a <? ?b] => destruct (Nat.ltb_spec a b)
                                | |- context [?a <=? ?b] => destruct (Nat.leb_spec a b) end;
             cbn; intros h; try discriminate h; try reflexivity; lia. }
-        move: hf'. rw /is_fixvar => ->. rw lift_mkApps abstract_var_lift //. }
+        move: hf'. rw /is_fixvar => ->. rw abstract_lift_mkApps abstract_var_lift //. }
     7: { (* tApp *)
       cbn [abstract] in e. obinds e. cbn [lift abstract].
       rw (IHt1 j c k _ [] _ hc eq_refl eo) /=.
       rw (IHt2 j (S c) (S k) (S (j + k)) [] _ ltac:(lia) ltac:(lia) eo0) /=.
       rw (IHt4 j c k _ [] _ hc eq_refl eo1) /=.
       exact (IHt3 j c k _ (_ :: stk) r hc eq_refl e). }
-    all: cbn [abstract] in e; obinds e; injection e as <-; cbn [lift abstract]; rw lift_mkApps.
+    all: cbn [abstract] in e; obinds e; injection e as <-; cbn [lift abstract]; rw abstract_lift_mkApps.
     all: try reflexivity.
     - (* tEvar *) rw (lift_list _ _ _ _ _ X hc eo) //.
     - (* tProd *)
@@ -967,7 +976,7 @@ Section BranchCallLift.
       rw distr_lift_subst map_rev !map_map. cbn [map_annot_k aa_arg]. f_equal.
       rw List.length_rev length_map (proj1 (Nat.eqb_eq _ _) hn).
       rw simpl_lift; try (cbn in hq; lia). f_equal. cbn in hq. lia. }
-    intros [= <-]. rw lift_mkApps. cbn [lift].
+    intros [= <-]. rw abstract_lift_mkApps. cbn [lift].
     destruct (Nat.leb_spec c (k + nih - 1 - q)); [|cbn in hq; lia]. do 2 f_equal.
     - f_equal. cbn in hq. lia.
     - rw map_app lift_app_spine. f_equal. f_equal.
@@ -997,7 +1006,7 @@ Section BranchCallLift.
     have hra := decompose_app_inv hdec.
     destruct ((k + #|ihs| <=? n) && (n <? k + #|ihs| + nB)) eqn:hrange; [|discriminate].
     move: (hrange) => /andP [/Nat.leb_le h1 /Nat.ltb_lt h2].
-    intros h. cbn [map_annot_k aa_arg]. rw hra lift_mkApps. cbn [lift].
+    intros h. cbn [map_annot_k aa_arg]. rw hra abstract_lift_mkApps. cbn [lift].
     destruct (Nat.leb_spec c n); [|lia].
     rw decompose_app_mkApps //.
     rw (_ : (j + k + #|ihs| <=? j + n) && (j + n <? j + k + #|ihs| + nB) = true).

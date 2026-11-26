@@ -28,6 +28,7 @@ theories/pcuic-typechecker/PCUICSafeConversionAttemptTests.v
 theories/pcuic-typechecker/PCUICSafeConversionAttemptTotal.v
 theories/pcuic-typechecker/PCUICSafeConversionCaseProgress.v
 theories/pcuic-typechecker/PCUICSafeConversionComplete.v
+theories/pcuic-typechecker/PCUICRetainedLiftNormalization.v
 theories/pcuic-typechecker/PCUICSafeConversionElChains.v
 theories/pcuic-typechecker/PCUICSafeConversionNodeWalk.v
 theories/pcuic-typechecker/PCUICSafeConversionHeadComparison.v
@@ -311,6 +312,7 @@ theories/environment-checker/TemplateDirectInductiveTests.v
 theories/environment-checker/TemplateDirectKernelCompleteness.v
 theories/environment-checker/TemplateDirectKernelEnvironment.v
 theories/environment-checker/TemplateDirectProjectionFieldTests.v
+theories/environment-checker/TemplateQuotReductionTests.v
 theories/environment-checker/TemplateDirectQuotTests.v
 theories/environment-checker/TemplateKernelView.v
 theories/environment-checker/TemplateNestedInductive.v

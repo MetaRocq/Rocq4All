@@ -161,7 +161,7 @@ End Principal.
 (** ** Certified head exposure and its typing transport. *)
 Record annotated_head_exposure {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (Σ : global_env_ext) : Type := {
   expose_annotated_head : forall Γ A, ∥ ∑ s : sort, typing Σ Γ A (tSort s) ∥ ->
-    { u : term & ∥ exposed_head Σ Γ A u ∥ };
+    { u : term & ∥ stopped_head Σ Γ A u ∥ };
   reduce_cache_head : forall Γ t, typed_term (Σ := Σ) Γ t -> { u : term & whred Σ Γ t u } }.
 Arguments expose_annotated_head {cf gc pc pst Σ} _ _ _ _.
 Arguments reduce_cache_head {cf gc pc pst Σ} _ _ _ _.
@@ -175,7 +175,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 (** Retyping along an exposure, whose certificate carries the conversion at
     every sort of the exposed type. *)
 Lemma transport_exposed_type {Γ t A A'}
-    (ht : ∥ Σ ⨾ Γ ⊢ t : A ∥) (exposed : ∥ exposed_head Σ Γ A A' ∥) : ∥ Σ ⨾ Γ ⊢ t : A' ∥.
+    (ht : ∥ Σ ⨾ Γ ⊢ t : A ∥) (exposed : ∥ stopped_head Σ Γ A A' ∥) : ∥ Σ ⨾ Γ ⊢ t : A' ∥.
 Proof.
   destruct wfΣ as [w]. destruct ht as [h]. destruct exposed as [[convs _]].
   destruct (annotated_typing_boundary (wfΣ := w) h) as [s hA].
@@ -203,7 +203,7 @@ Proof.
   (* The exposure takes the typing witness propositionally. It does not need
      to read the sort of T before reducing it. *)
   destruct (normalize Γ T hT) as [u' exposed].
-  refine (match u' as u0 return ∥ exposed_head Σ Γ T u0 ∥ ->
+  refine (match u' as u0 return ∥ stopped_head Σ Γ T u0 ∥ ->
       option ({ s : sort & ∥ typing Σ Γ A (tSort s) ∥ }) with
   | tSort s => fun e =>
       Some (existT _ s (transport_exposed_type hAT e))

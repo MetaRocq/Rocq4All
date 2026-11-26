@@ -836,15 +836,15 @@ Proof.
 
   (* --- 26. conv_quot_lift ------------------------------------- proved -- *)
   (* Both endpoints are typed. *)
-  - intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-      _ _ _ _ _ _ _ _ _ ht hu hΓ.
+  - intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T tel tel'
+      _ _ _ _ _ _ _ _ _ ht hu _ _ _ _ hΓ.
     destruct (Hty _ _ _ hΓ ht) as [ht' hA].
     destruct (Hty _ _ _ hΓ hu) as [hu' _].
     repeat split => //.
 
   (* --- 27. conv_quot_ind -------------------------------------- proved -- *)
-  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-      _ _ _ _ _ _ _ _ ht hu hΓ.
+  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T tel
+      _ _ _ _ _ _ _ _ ht hu _ _ hΓ.
     destruct (Hty _ _ _ hΓ ht) as [ht' hA].
     destruct (Hty _ _ _ hΓ hu) as [hu' _].
     repeat split => //.
@@ -880,7 +880,7 @@ Proof.
     destruct (Hty _ _ _ hΓ hA) as [ha _]. repeat split => //.
   - intros Γ  A s s' s'' hA _ _ _ _ hΓ.
     destruct (Hty _ _ _ hΓ hA) as [ha _]. repeat split => //.
-  - intros Γ  na A B sA sB s' [_ (sx & hsA & _)] hB _ _ hΓ.
+  - intros Γ  na A B sA sB s' [_ (sx & hsA & _)] hB _ _ _ hΓ.
     destruct (Hty _ _ _ hΓ hsA) as [hA _].
     assert (hΓ' : is_closed_context (Γ ,, vass na sA A))
       by now apply on_free_vars_ctx_snoc_ass.

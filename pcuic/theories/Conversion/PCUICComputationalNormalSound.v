@@ -1,3 +1,4 @@
+From MetaRocq.PCUIC Require Import PCUICQuotientSpineCertificates.
 (* Distributed under the terms of the MIT license. *)
 (** Comparison soundness for computational normalizations.
     Typing is a hypothesis of the semantic results, never a premise of
@@ -6,7 +7,7 @@ From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICNatLiteralTyping.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCases PCUICFixTyping
+From MetaRocq.PCUIC Require Import PCUICProductReflection PCUICAst PCUICEquality PCUICAstUtils PCUICCases PCUICFixTyping
   PCUICWfUniverses PCUICClosedTyp PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICGlobalEnv
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique
   PCUICAnnotatedSpine PCUICAnnotatedTypingBoundary PCUICConversionChain
@@ -1781,7 +1782,7 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
   | dn_mfix_nil _ _ => unit
   | dn_mfix_cons _ _ _ _ _ _ _ _ _ h2 h3 h4 =>
       comp_residuals h2 × comp_residuals h3 × comp_residuals h4
-  | dn_up_refl _ _ _ _ _ | dn_up_up _ _ _ _ _ _ | dn_up_prod _ _ _ _ _ _ _ _ _ _ => unit
+  | dn_up_refl _ _ _ _ _ | dn_up_up _ _ _ _ _ _ | dn_up_prod _ _ _ _ _ _ _ _ _ _ _ => unit
   | dn_step_up _ _ _ _ _ _ _ h => comp_residuals h
   | dn_whnf_up_ne _ _ _ _ _ h => comp_residuals h
   | dn_whnf_up_ind _ _ _ _ _ _ _ | dn_whnf_up_sort _ _ _ _ _ => unit
@@ -1840,15 +1841,36 @@ Proof.
   eapply conv_up_up; eassumption.
 Qed.
 
+(** Admissibility of the added computational guard in the unchanged
+    kind-preserving source calculus. This is not used as a mixed-family
+    theorem: extending the source order requires the separate outward/stuck
+    normalization cases instead of reusing this argument. *)
+Lemma up_prod_absorption_current_order {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} {Γ s target na sA sB A B T} :
+  normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true ->
+  Σ ⨾ Γ ⊢ tUp s target (tProd na sA sB A B) : T ->
+  normal_sort_eqb Σ (Sort.sort_of_product sA target) target = true.
+Proof.
+  intros source typed. apply normal_sort_eqb_spec in source.
+  destruct (inversion_tUp typed) as [product [target_wf below]].
+  assert (product_below : leq_sort (global_ext_constraints Σ)
+    (Sort.sort_of_product sA sB) target).
+  { transitivity s; [ | exact below]. apply eq_leq_sort. symmetry. exact source. }
+  apply normal_sort_eqb_spec.
+  exact (snd (sort_of_product_up _ _ _ _ product_below)).
+Qed.
+
 Lemma up_prod_step_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} (wfΣ : wf Σ) {Γ s s' na sA sB A B T} :
   normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true ->
+  normal_sort_eqb Σ (Sort.sort_of_product sA s') s' = true ->
   Σ ⨾ Γ ⊢ tUp s s' (tProd na sA sB A B) : T ->
   Σ ⨾ Γ ⊢ tUp s s' (tProd na sA sB A B) ≡
     tProd na sA s' A (tUp sB s' B) : T.
 Proof.
-  intros e ht. destruct (inversion_tUp ht) as [hP [ws' hl]].
-  apply normal_sort_eqb_spec in e.
+  intros e absorbs ht. destruct (inversion_tUp ht) as [hP [ws' hl]].
+  apply normal_sort_eqb_spec in e. apply normal_sort_eqb_spec in absorbs.
   pose proof (annotated_prod_decl hP) as hj.
   pose proof (inversion_Prod_codom hP) as hB.
   pose proof (type_Prod Σ Γ na A B sA sB hj hB) as hP'.
@@ -1861,7 +1883,16 @@ Proof.
       |exact e|reflexivity|exact hl|exact hl'|now apply conv_Refl]. }
   eapply conversion_retype; [exact wfΣ| |exact ht].
   eapply conv_Trans; [exact (wf_local_closed_context (typing_wf_local hP))|exact c1|].
-  eapply conv_up_Prod; eassumption.
+  eapply guarded_codomain_inward_reflection.
+  - exact (typing_wf_local hP).
+  - exact (wf_local_closed_context (typing_wf_local hP)).
+  - exact hj.
+  - exact hB.
+  - exact (typing_wf_sort wfΣ (product_domain_sorted _ _ _ _ _ hj)).
+  - exact (typing_wf_sort wfΣ hP').
+  - exact ws'.
+  - etransitivity; [apply leq_sort_product | exact hl'].
+  - exact absorbs.
 Qed.
 
 Lemma up_step_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
@@ -1974,6 +2005,7 @@ Proof.
   eapply conv_upA_beta; [exact hj|exact hB|exact ha|exact hc|exact hf|exact hr'].
 Qed.
 
+
 Lemma normal_derivation_elementary_reduction_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} (wfΣ : wf Σ) (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)
     j (h : normal_derivation Σ j) :
@@ -2002,22 +2034,33 @@ Proof.
     exact (IHh he).
   - intros hre Ty ht.
     destruct (annotated_mkApps_argument ht (n := 5) (a := n6) eq_refl) as [ha hA].
+    pose proof ha as ctor_typed. rewrite e1 in ctor_typed.
+    assert (lift_typed : Σ ⨾ Γ ⊢
+      mkApps (tConst lift u) ([n1;n2;n3;n4;n5;n6] ++ []) : Ty) by exact ht.
+    assert (mk_typed : Σ ⨾ Γ ⊢
+      mkApps (tConst mk u') ([mk1;mk2;mk3] ++ []) : n6.(aa_dom)) by exact ctor_typed.
+    destruct (declared_quotient_spine_certificate wfΣ hNorm hInj Γ lift u
+      decl QuotLift [n1;n2;n3;n4;n5;n6] [] Ty d e eq_refl lift_typed) as [Δ [schema cert]].
+    destruct (declared_quotient_spine_certificate wfΣ hNorm hInj Γ mk u'
+      decl' QuotMk [mk1;mk2;mk3] [] _ d0 e0 eq_refl mk_typed) as [Δ' [schema' cert']].
     eapply conv_quot_lift with (fa := mk_app_annot na sA sB A B mk3.(aa_arg))
-      (m3 := mk3) (args := []);
-      [| | | |eassumption|reflexivity|eassumption|exact ha| |exact ht|exact (hre Ty ht)];
-      [eassumption|eassumption|eassumption|eassumption|].
-    exists n6.(aa_sdom). split; [assumption|now constructor].
+      (m3 := mk3) (args := []); try eassumption; try reflexivity.
+    + exists n6.(aa_sdom). split; [assumption|now constructor].
+    + exact (hre Ty ht).
   - intros he Ty ht.
     apply (mkApps_argument_comparison_sound wfΣ (pre := [n1; n2; n3; n4; n5])
       (suffix := []) ht).
     exact (IHh he).
   - intros hre Ty ht.
     destruct (annotated_mkApps_argument ht (n := 4) (a := n5) eq_refl) as [ha hA].
+    assert (ind_typed : Σ ⨾ Γ ⊢
+      mkApps (tConst ind u) ([n1;n2;n3;n4;n5] ++ []) : Ty) by exact ht.
+    destruct (declared_quotient_spine_certificate wfΣ hNorm hInj Γ ind u
+      decl QuotInd [n1;n2;n3;n4;n5] [] Ty d e eq_refl ind_typed) as [Δ [schema cert]].
     eapply conv_quot_ind with (fa := mk_app_annot na sA sB A B mk3.(aa_arg))
-      (args := []);
-      [| | | |eassumption|reflexivity|exact ha| |exact ht|exact (hre Ty ht)];
-      [eassumption|eassumption|eassumption|eassumption|].
-    exists n5.(aa_sdom). split; [assumption|now constructor].
+      (args := []); try eassumption; try reflexivity.
+    + exists n5.(aa_sdom). split; [assumption|now constructor].
+    + exact (hre Ty ht).
   - intros he Ty ht.
     apply (mkApps_argument_comparison_sound wfΣ (pre := [n1; n2; n3; n4])
       (suffix := []) ht).
@@ -2034,7 +2077,7 @@ Proof.
     apply (IHh2 he2 Ty). exact (conv_typing wfΣ _  _ _ _ hc).2.
   - intros _ Ty ht. exact (up_refl_step_comparison_sound wfΣ ltac:(eassumption) ht).
   - intros _ Ty ht. exact (up_up_step_comparison_sound wfΣ ht).
-  - intros _ Ty ht. exact (up_prod_step_comparison_sound wfΣ ltac:(eassumption) ht).
+  - intros _ Ty ht. exact (up_prod_step_comparison_sound wfΣ ltac:(eassumption) ltac:(eassumption) ht).
   - intros he Ty ht. exact (up_step_comparison_sound wfΣ ht (IHh he)).
   - intros _ Ty ht. eapply upA_beta_step_comparison_sound; eassumption.
   - intros he Ty ht. exact (upA_step_comparison_sound wfΣ ht (IHh he)).

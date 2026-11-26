@@ -3,7 +3,8 @@
 
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.Common Require Import config BasicAst Universes PropTypeCumulativity.
+Module ProductSortOrder := PropTypeCumulativity.PropTypeCumulativity.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality PCUICCumulativitySpec
   PCUICGlobalEnv PCUICWfUniverses PCUICClosedTyp
   PCUICConversionBoundary PCUICContextConversionTyp PCUICAnnotatedCumulTyping
@@ -3620,22 +3621,6 @@ Qed.
 
 (** Two domain sorts above a common one: the product of their join with any
     upper bound of the two products lives at that bound. *)
-Lemma sort_of_product_sup_up ϕ c sa sa' sb sb' U :
-  leq_sort ϕ c sa -> leq_sort ϕ c sa' ->
-  leq_sort ϕ (Sort.sort_of_product sa sb) U ->
-  leq_sort ϕ (Sort.sort_of_product sa' sb') U ->
-  eq_sort ϕ (Sort.sort_of_product (Sort.sup sa sa') U) U.
-Proof.
-  intros h1 h2 h3 h4.
-  destruct U as [| |u]; [reflexivity|reflexivity|].
-  destruct sb as [| |ub]; [cbn in h3; contradiction|cbn in h3; contradiction|].
-  destruct sb' as [| |ub']; [cbn in h4; contradiction|cbn in h4; contradiction|].
-  destruct c, sa, sa'; cbn in h1, h2, h3, h4 |- *; try contradiction; try reflexivity.
-  all: unfold eq_universe, eq0_universe, leq_universe, leq0_universe in *.
-  all: intros v Hv; specialize (h3 v Hv); specialize (h4 v Hv).
-  all: rw ?val_sup in h3 h4 |- *; Lia.lia.
-Qed.
-
 (** Swapping the domain of a product for one related to it up to lifts
     (note 37): both domains are lifted to a common sort [V] by
     [conv_up_dom], where they are convertible, and the lifts are trivial
@@ -3716,7 +3701,9 @@ Lemma prod_lifted_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCU
     Σ ⨾ Γ ⊢ tUp sa V Dom ≡ tUp sa' V Dom' : tSort V) ->
   wf_sort Σ U ->
   leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sa sb) U ->
-  leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sa' sb') U ->
+  eq_sort Σ (Sort.sort_of_product sa U) U ->
+  eq_sort Σ (Sort.sort_of_product sa' U) U ->
+  eq_sort Σ (Sort.sort_of_product (Sort.sup sa sa') U) U ->
   Σ ⨾ Γ ,, vass na sa Dom ⊢ tUp sb U Cod ≡ tUp sb' U Cod' :
     tSort U ->
   Σ ⨾ Γ ⊢ tProd na sa U Dom (tUp sb U Cod) : tSort U ->
@@ -3724,7 +3711,7 @@ Lemma prod_lifted_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCU
   Σ ⨾ Γ ⊢ tProd na sa U Dom (tUp sb U Cod) ≡
     tProd na' sa' U Dom' (tUp sb' U Cod') : tSort U.
 Proof.
-  intros hj hj' eRel tCod chDom lcd lcd' cUpDom wU lPU lPU' cCod tL tR.
+  intros hj hj' eRel tCod chDom lcd lcd' cUpDom wU lPU absorbs absorbs' joined cCod tL tR.
   pose proof (unlift_TypUniv hj) as tDom.
   pose proof (unlift_TypUniv hj') as tDom'Γ.
   pose proof (typing_wf_local tDom) as hwΓ.
@@ -3739,16 +3726,10 @@ Proof.
   set (V := Sort.sup sa sa').
   destruct (leq_sort_sup_of_common _ cd sa sa' lcd lcd') as [lsaV lsa'V].
   pose proof (wf_sort_sup wsa wsa') as wV.
-  pose proof (sort_of_product_sup_up _ cd sa sa' sb sb' U lcd lcd' lPU lPU')
-    as eVU.
-  assert (eaU : eq_sort Σ  (Sort.sort_of_product sa U)
-    (Sort.sort_of_product V U)).
-  { cbn. transitivity U; [exact (sort_of_product_up _ _ _ _ lPU).2|].
-    symmetry. exact eVU. }
-  assert (ea'U : eq_sort Σ  (Sort.sort_of_product sa' U)
-    (Sort.sort_of_product V U)).
-  { cbn. transitivity U; [exact (sort_of_product_up _ _ _ _ lPU').2|].
-    symmetry. exact eVU. }
+  assert (eaU : eq_sort Σ (Sort.sort_of_product sa U) (Sort.sort_of_product V U)).
+  { transitivity U; [exact absorbs | now symmetry]. }
+  assert (ea'U : eq_sort Σ (Sort.sort_of_product sa' U) (Sort.sort_of_product V U)).
+  { transitivity U; [exact absorbs' | now symmetry]. }
   pose proof (type_Up Σ _ Cod sb U tCod wU lsbU) as tUCod.
   pose proof (normal_swap_typing wfΣ (Θ := []) hwR'Γ (chain_sym chDom) tUCod)
     as tUCod'.
@@ -3770,6 +3751,139 @@ Proof.
   pose proof (conversion_retype wfΣ cMid' tR) as cMidU.
   eapply conv_Trans; [exact hcl|exact cSwapU|].
   now apply conv_Sym.
+Qed.
+
+(** Compare proof products in their own sort. Their domains may need a
+    common sort above the upper sort used to compare the product codes. *)
+Lemma proof_products_at_upper {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ na na' sa sa' sb V U Dom Dom' Cod Cod' :
+  Sort.is_propositional sb = true ->
+  lift_typing typing Σ Γ (j_vass_s na Dom sa) ->
+  lift_typing typing Σ Γ (j_vass_s na' Dom' sa') ->
+  eq_binder_annot na na' ->
+  Σ ⨾ Γ ,, vass na sa Dom ⊢ Cod : tSort sb ->
+  Σ ⨾ Γ ,, vass na' sa' Dom' ⊢ Cod' : tSort sb ->
+  Chain Σ Γ Dom Dom' ->
+  wf_sort Σ V -> wf_sort Σ U ->
+  leq_sort Σ sa V -> leq_sort Σ sa' V -> leq_sort Σ sb U ->
+  Σ ⨾ Γ ⊢ tUp sa V Dom ≡ tUp sa' V Dom' : tSort V ->
+  Σ ⨾ Γ ,, vass na sa Dom ⊢ Cod ≡ Cod' : tSort sb ->
+  Σ ⨾ Γ ⊢ tUp (Sort.sort_of_product sa sb) U (tProd na sa sb Dom Cod) ≡
+    tUp (Sort.sort_of_product sa' sb) U (tProd na' sa' sb Dom' Cod') : tSort U.
+Proof.
+  intros proof_sort domain domain' relevance codomain codomain' domains
+    join_wf upper_wf domain_bound domain_bound' upper_bound equal_domain equal_codomain.
+  assert (product_root : forall s, Sort.sort_of_product s sb = sb).
+  { intros s. destruct sb; try reflexivity. discriminate. }
+  pose proof (unlift_TypUniv domain) as dom_typed.
+  pose proof (unlift_TypUniv domain') as dom_typed'.
+  pose proof (typing_closed_context dom_typed) as closed.
+  pose proof (typing_wf_sort wfΣ codomain) as codomain_wf.
+  assert (joined_root_wf : wf_sort Σ (Sort.sort_of_product V sb))
+    by (rewrite product_root; exact codomain_wf).
+  assert (same_root : forall s, eq_sort Σ (Sort.sort_of_product s sb) (Sort.sort_of_product V sb))
+    by (intros s; rewrite !product_root; reflexivity).
+  pose proof (normal_swap_typing wfΣ (Θ := []) (typing_wf_local codomain')
+    (chain_sym domains) codomain) as swapped_codomain.
+  pose proof (prod_domain_swap wfΣ Γ na na' sa sa' V sb Dom Dom' Cod
+    domain domain' relevance codomain swapped_codomain join_wf joined_root_wf
+    domain_bound domain_bound' (same_root sa) (same_root sa') equal_domain) as swap.
+  pose proof (normal_swap_conv wfΣ (Θ := []) (typing_wf_local codomain')
+    (chain_sym domains) equal_codomain) as swapped_equal.
+  pose proof (conv_Prod typing Σ Γ na' na' Dom' Dom' Cod Cod' sa' sa' sb sb
+    ltac:(reflexivity) (eq_sort_refl sa') (typing_wf_sort wfΣ dom_typed')
+    (eq_sort_refl sb) codomain_wf domain'
+    (conv_Refl typing Σ Γ _ _ dom_typed') swapped_equal) as bodies_equal.
+  rewrite !product_root in swap, bodies_equal |- *.
+  eapply conv_Up; [exact codomain_wf | exact upper_wf | exact codomain_wf |
+    exact upper_wf | reflexivity | reflexivity | exact upper_bound | exact upper_bound | ].
+  eapply conv_Trans; [exact closed | exact swap | exact bodies_equal].
+Qed.
+
+Lemma products_at_upper {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ na na' sa sa' sb sb' cd cb U Dom Dom' Cod Cod' :
+  lift_typing typing Σ Γ (j_vass_s na Dom sa) ->
+  lift_typing typing Σ Γ (j_vass_s na' Dom' sa') ->
+  eq_binder_annot na na' ->
+  Σ ⨾ Γ ,, vass na sa Dom ⊢ Cod : tSort sb ->
+  Σ ⨾ Γ ,, vass na' sa' Dom' ⊢ Cod' : tSort sb' ->
+  Chain Σ Γ Dom Dom' ->
+  leq_sort (global_ext_constraints Σ) cd sa ->
+  leq_sort (global_ext_constraints Σ) cd sa' ->
+  leq_sort (global_ext_constraints Σ) cb sb ->
+  leq_sort (global_ext_constraints Σ) cb sb' ->
+  (forall V, wf_sort Σ V -> leq_sort (global_ext_constraints Σ) sa V ->
+    leq_sort (global_ext_constraints Σ) sa' V ->
+    Σ ⨾ Γ ⊢ tUp sa V Dom ≡ tUp sa' V Dom' : tSort V) ->
+  (forall W, wf_sort Σ W -> leq_sort (global_ext_constraints Σ) sb W ->
+    leq_sort (global_ext_constraints Σ) sb' W ->
+    Σ ⨾ Γ ,, vass na sa Dom ⊢ tUp sb W Cod ≡ tUp sb' W Cod' : tSort W) ->
+  wf_sort Σ U ->
+  leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sa sb) U ->
+  leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sa' sb') U ->
+  Σ ⨾ Γ ⊢ tUp (Sort.sort_of_product sa sb) U (tProd na sa sb Dom Cod) ≡
+    tUp (Sort.sort_of_product sa' sb') U (tProd na' sa' sb' Dom' Cod') : tSort U.
+Proof.
+  intros domain domain' relevance codomain codomain' domains dl dr cl cr
+    compare_domains compare_codomains upper_wf left_bound right_bound.
+  pose proof (unlift_TypUniv domain) as dom_typed.
+  pose proof (typing_closed_context dom_typed) as closed.
+  destruct (Sort.is_propositional sb && Sort.is_propositional sb') eqn:proof_sorts.
+  - apply andb_true_iff in proof_sorts as [proof_sort proof_sort'].
+    assert (same : sb' = sb).
+    { destruct sb, sb', cb; cbn in proof_sort, proof_sort', cl, cr;
+        try discriminate; try contradiction; reflexivity. }
+    subst sb'.
+    pose proof (typing_wf_sort wfΣ codomain) as codomain_wf.
+    pose proof (normal_swap_typing wfΣ (Θ := []) (typing_wf_local codomain)
+      domains codomain') as codomain'_left.
+    assert (equal_codomains : Σ ⨾ Γ ,, vass na sa Dom ⊢ Cod ≡ Cod' : tSort sb).
+    { pose proof (typing_closed_context codomain) as codomain_closed.
+      eapply conv_Trans; [exact codomain_closed | | ].
+      { apply conv_Sym, conv_up_refl; [exact codomain | exact codomain_wf | reflexivity]. }
+      eapply conv_Trans; [exact codomain_closed | | ].
+      { apply compare_codomains; [exact codomain_wf | reflexivity | reflexivity]. }
+      apply conv_up_refl; [exact codomain'_left | exact codomain_wf | reflexivity]. }
+    destruct (leq_sort_sup_of_common _ cd sa sa' dl dr) as [lj rj].
+    pose proof (wf_sort_sup (typing_wf_sort wfΣ dom_typed)
+      (typing_wf_sort wfΣ (unlift_TypUniv domain'))) as join_wf.
+    apply (proof_products_at_upper wfΣ Γ na na' sa sa' sb (Sort.sup sa sa') U
+      Dom Dom' Cod Cod' proof_sort domain domain' relevance codomain codomain'
+      domains join_wf upper_wf lj rj).
+    + etransitivity; [apply leq_sort_product | exact left_bound].
+    + exact (compare_domains _ join_wf lj rj).
+    + exact equal_codomains.
+  - assert (informative : Sort.is_propositional sb = false /\
+        Sort.is_propositional sb' = false).
+    { destruct sb, sb', cb; cbn in proof_sorts, cl, cr |- *;
+        try contradiction; try discriminate; auto. }
+    destruct informative as [data_left data_right].
+    pose proof (ProductSortOrder.extends _ _ _ left_bound) as candidate_left.
+    pose proof (ProductSortOrder.extends _ _ _ right_bound) as candidate_right.
+    pose proof (ProductSortOrder.informative_product_absorbs _ _ _ _
+      data_left candidate_left) as absorbs.
+    pose proof (ProductSortOrder.informative_product_absorbs _ _ _ _
+      data_right candidate_right) as absorbs'.
+    pose proof (ProductSortOrder.informative_products_join_absorbs _ _ _ _ _ _
+      data_left data_right candidate_left candidate_right) as joined.
+    assert (left_codomain_bound : leq_sort (global_ext_constraints Σ) sb U).
+    { etransitivity; [apply leq_sort_product | exact left_bound]. }
+    assert (right_codomain_bound : leq_sort (global_ext_constraints Σ) sb' U).
+    { etransitivity; [apply leq_sort_product | exact right_bound]. }
+    pose proof (conv_up_Prod_checked typing Σ Γ na Dom Cod sa sb U domain codomain
+      upper_wf left_bound absorbs) as left_expansion.
+    pose proof (conv_up_Prod_checked typing Σ Γ na' Dom' Cod' sa' sb' U domain' codomain'
+      upper_wf right_bound absorbs') as right_expansion.
+    eapply conv_Trans; [exact closed | exact left_expansion | ].
+    eapply conv_Trans; [exact closed | | apply conv_Sym; exact right_expansion].
+    exact (prod_lifted_comparison wfΣ Γ na na' sa sa' sb sb' cd U Dom Dom' Cod Cod'
+      domain domain' relevance codomain domains dl dr compare_domains upper_wf
+      left_bound absorbs absorbs' joined
+      (compare_codomains U upper_wf left_codomain_bound right_codomain_bound)
+      (conv_typing wfΣ _ _ _ _ left_expansion).2
+      (conv_typing wfΣ _ _ _ _ right_expansion).2).
 Qed.
 
 (** The chain a comparison up to lifts yields. *)
@@ -3860,31 +3974,18 @@ Proof.
       by (transitivity S; assumption).
     assert (lPU' : leq_sort (global_ext_constraints Σ)
       (Sort.sort_of_product sa' sb') U) by (transitivity S'; assumption).
-    assert (lsbU : leq_sort (global_ext_constraints Σ) sb U)
-      by (transitivity (Sort.sort_of_product sa sb); assumption).
-    assert (lsbU' : leq_sort (global_ext_constraints Σ) sb' U)
-      by (transitivity (Sort.sort_of_product sa' sb'); assumption).
     assert (lcU : leq_sort (global_ext_constraints Σ) (nf_core_sort S' m) U)
       by (transitivity S'; assumption).
-    (* The left product, lifted to [U]. *)
-    pose proof (conv_up_Prod typing Σ Γ  na Dom Cod sa sb U hj tCod wU lPU)
-      as cL.
-    assert (cLeft : convSpec0 typing Σ Γ  (tUp S U A)
-      (tProd na sa U Dom (tUp sb U Cod)) (tSort U)).
-    { eapply conv_Trans; [exact hcl| |exact cL].
-      exact (conv_Up typing Σ Γ  A (tProd na sa sb Dom Cod) S U
-        (Sort.sort_of_product sa sb) U wS wU (wf_sort_product wsa wsb) wU eSP
-        (eq_sort_refl U) lSU lPU cAA'). }
+    pose proof (conv_Up typing Σ Γ A (tProd na sa sb Dom Cod) S U
+      (Sort.sort_of_product sa sb) U wS wU (wf_sort_product wsa wsb) wU eSP
+      (eq_sort_refl U) lSU lPU cAA') as cLeft.
     (* The right one, moved to the left context. *)
     pose proof (normal_ctx_bridge_typing wfΣ hm hProd') as hProd'Γ.
     pose proof (annotated_prod_decl hProd'Γ) as hj'.
     pose proof (inversion_Prod_codom hProd'Γ) as tCod'Γ.
-    pose proof (conv_up_Prod typing Σ Γ  na' Dom' Cod' sa' sb' U
-      hj' tCod'Γ wU lPU') as cR.
     assert (cRight : convSpec0 typing Σ Γ  (tUp S' U B)
-      (tProd na' sa' U Dom' (tUp sb' U Cod')) (tSort U)).
-    { eapply conv_Trans; [exact hcl| |exact cR].
-      eapply conv_Trans; [exact hcl| |].
+      (tUp (Sort.sort_of_product sa' sb') U (tProd na' sa' sb' Dom' Cod')) (tSort U)).
+    { eapply conv_Trans; [exact hcl| |].
       - exact (conv_Up typing Σ Γ  B B' S' U S' U wS' wU wS' wU
           (eq_sort_refl S') (eq_sort_refl U)
           lS'U lS'U (normal_ctx_bridge_conv wfΣ hm cBB')).
@@ -3895,11 +3996,9 @@ Proof.
             (Sort.sort_of_product sa' sb') U wc' wU (wf_sort_product wsa' wsb') wU
             eSP' (eq_sort_refl U) lcU lPU'
             (conv_Refl typing Σ Γ  _ _ hProd'Γ)). }
-    (* The two lifted products. *)
-    pose proof (prod_lifted_comparison wfΣ Γ na na' sa sa' sb sb' cd U
-      Dom Dom' Cod Cod' hj hj' eRel tCod chDom lcd lcd' cUpDom wU lPU lPU'
-      (cUpCod U wU lsbU lsbU') (conv_typing wfΣ _  _ _ _ cL).2
-      (conv_typing wfΣ _  _ _ _ cR).2) as cMidU.
+    pose proof (products_at_upper wfΣ Γ na na' sa sa' sb sb' cd c0 U
+      Dom Dom' Cod Cod' hj hj' eRel tCod tCod'Γ chDom lcd lcd' lc0 lc0'
+      cUpDom cUpCod wU lPU lPU') as cMidU.
     eapply conv_Trans; [exact hcl|exact cLeft|].
     eapply conv_Trans; [exact hcl|exact cMidU|].
     now apply conv_Sym.
@@ -4760,20 +4859,13 @@ Proof.
     (normal_sort_eqb_sym _ _ _ eS) tPi) as tPiP.
   pose proof (typing_retype_sort_eqb wfΣ (wf_sort_product wsa' wsb')
     (normal_sort_eqb_sym _ _ _ eS') tPiΓ) as tPiP'.
-  pose proof (conv_up_Prod typing Σ Γ  na Dom Cod sa sb U hj tCod wU lPU)
-    as cL.
-  pose proof (conv_up_Prod typing Σ Γ  na' Dom' Cod' sa' sb' U
-    hj' tCod'Γ wU lPU') as cR.
-  pose proof (prod_lifted_comparison wfΣ Γ na na' sa sa' sb sb' cd U
-    Dom Dom' Cod Cod' hj hj' eRel tCod chDom lcd lcd' cUpDom wU lPU lPU'
-    cCodU (conv_typing wfΣ _  _ _ _ cL).2
-    (conv_typing wfΣ _  _ _ _ cR).2) as cMidU.
+  pose proof (products_at_upper wfΣ Γ na na' sa sa' sb sb' cd c0 U
+    Dom Dom' Cod Cod' hj hj' eRel tCod tCod'Γ chDom lcd lcd' lc0 lc0'
+    cUpDom cUpCod wU lPU lPU') as cMidU.
   assert (chPi : Chain Σ Γ (tProd na sa sb Dom Cod)
     (tProd na' sa' sb' Dom' Cod')).
   { apply (chain_raise tPiP wU lPU).
-    apply (chain_cons (existT _ U cL)).
     apply (chain_cons (existT _ U cMidU)).
-    apply (chain_cons (existT _ U (conv_Sym typing Σ Γ  _ _ _ cR))).
     apply (chain_lower tPiP' wU lPU').
     apply chain_nil. }
   pose proof (type_chain_with_sortings (chain_sym chPi)

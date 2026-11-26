@@ -570,22 +570,30 @@ Qed.
 Definition direct_sort_below constraints (s r : sort) := leq_sort constraints r s.
 
 Lemma direct_below_propositional constraints s r (below : direct_sort_below constraints s r) :
-  Sort.is_propositional s = Sort.is_propositional r.
-Proof.
-  apply Bool.eq_iff_eq_true. split; intros h; apply (@leq_prop_is_propositonal constraints _ _ below); exact h.
-Qed.
+  Sort.is_propositional s = true -> Sort.is_propositional r = true.
+Proof. destruct s, r; cbn in *; intuition discriminate. Qed.
 
 Lemma direct_propositional_sorts_below constraints ss tt
     (below : Forall2 (direct_sort_below constraints) ss tt) :
-  forallb Sort.is_propositional ss = forallb Sort.is_propositional tt.
-Proof. induction below; cbn; [reflexivity|now rw (direct_below_propositional _ _ _ H) IHbelow]. Qed.
-
-Lemma direct_prop_elimination_sorts_below constraints finite ss tt
-    (below : Forall2 (Forall2 (direct_sort_below constraints)) ss tt) :
-  elim_sort_prop_ind finite ss = elim_sort_prop_ind finite tt.
+  forallb Sort.is_propositional ss = true -> forallb Sort.is_propositional tt = true.
 Proof.
-  destruct below as [|s t ss tt head tail]; [reflexivity|].
-  destruct tail; cbn [elim_sort_prop_ind]; [now rw (direct_propositional_sorts_below _ _ _ head)|reflexivity].
+  induction below; cbn; [auto|].
+  rewrite !andb_true_iff. intros [head tail]. split.
+  - exact (direct_below_propositional _ _ _ H head).
+  - exact (IHbelow tail).
+Qed.
+
+Lemma direct_prop_elimination_sorts_below constraints finite ss tt kelim
+    (below : Forall2 (Forall2 (direct_sort_below constraints)) ss tt) :
+  ind_eliminations_subset kelim (elim_sort_prop_ind finite ss) = true ->
+  ind_eliminations_subset kelim (elim_sort_prop_ind finite tt) = true.
+Proof.
+  destruct below as [|s t ss tt head tail]; [auto|].
+  destruct tail; cbn [elim_sort_prop_ind]; [|auto].
+  pose proof (direct_propositional_sorts_below _ _ _ head) as lower.
+  destruct (forallb Sort.is_propositional s), (forallb Sort.is_propositional t);
+    destruct kelim as [permission|]; cbn in *; try (destruct permission; cbn in *);
+    intuition discriminate.
 Qed.
 
 Lemma direct_smaller_sorts_below constraints ss tt s
@@ -597,7 +605,7 @@ Proof.
     Forall (fun y => constructor_arg_smaller constraints y s) ys).
   { intros xs ys related. induction related as [|x y xs ys hxy _ ih]; intros small; inversion small; subst; constructor.
     - match goal with h : constructor_arg_smaller _ x s |- _ => destruct h as [prop|leq] end.
-      + left. now rw -(direct_below_propositional _ _ _ hxy).
+      + left. exact (direct_below_propositional _ _ _ hxy prop).
       + right. unfold direct_sort_below in hxy. etransitivity; eassumption.
     - now apply ih. }
   intros small. induction below as [|x y xs ys head tail ih]; inversion small; subst; constructor.
@@ -615,7 +623,9 @@ Proof.
   { destruct below; destruct kelim; reflexivity. }
   unfold direct_inductive_sorts, direct_prepared_inductive_sorts. rw empty.
   destruct (Sort.to_family s); [now auto| |].
-  - now rw (direct_prop_elimination_sorts_below _ _ _ _ below).
+  - intros checked. apply andb_true_iff in checked as [permission sorted].
+    apply andb_true_iff.
+    split; [exact permission|eapply direct_prop_elimination_sorts_below; eassumption].
   - destruct (prepared_constructors_smaller_dec (prepare_universes constraints) ss s) as [left|left],
       (prepared_constructors_smaller_dec (prepare_universes constraints) tt s) as [right|right]; try now auto.
     exfalso. apply right. exact (direct_smaller_sorts_below _ _ _ _ below left).

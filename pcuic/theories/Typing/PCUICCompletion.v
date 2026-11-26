@@ -549,7 +549,7 @@ Proof.
   - eapply conv_Up; eauto with cp.
   - eapply conv_up_refl; eauto with cp.
   - eapply conv_up_up; eauto with cp.
-  - eapply conv_up_Prod; eauto with cp.
+  - eapply conv_up_Prod_checked; eauto with cp.
   - eapply conv_up_dom; eauto with cp.
   - eapply conv_case_up; eauto with cp.
   - eapply conv_fix_up; eauto with cp.

@@ -414,9 +414,13 @@ Proof.
  rewrite (Eqdep_dec.UIP_dec Classes.eq_dec same eq_refl). discriminate.
 Qed.
 Lemma ordinary_body_up_prod Γ s s' na sA sB A B later (e : normal_sort_eqb Σ s s' = false)
- (p : normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true) :
+ (p : normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true)
+ (absorption : normal_sort_eqb Σ (Sort.sort_of_product sA s') s' = true) :
  recursive_computational_head_body (Σ := Σ) Γ (tUp s s' (tProd na sA sB A B)) later <> None.
-Proof. ordinary_prefix. cbv beta iota zeta. decide_sort_check e. cbv beta iota zeta. decide_sort_check p. discriminate. Qed.
+Proof.
+ ordinary_prefix. cbv beta iota zeta.
+ decide_sort_check e. decide_sort_check p. decide_sort_check absorption. discriminate.
+Qed.
 Lemma ordinary_body_step_up Γ c c' X later (e : normal_sort_eqb Σ c c' = false)
  (shape : match X with tUp _ _ _ | tProd _ _ _ _ _ => False | _ => True end)
  (known : forall lower, later X lower <> None) :

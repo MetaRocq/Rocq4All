@@ -22,7 +22,7 @@ From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp PCUICRenameTyp
   PCUICContextConversionTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICIndCommutation PCUICIndMovable.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
-  PCUICDeepNormal PCUICNormalFormEquality PCUICNormalSound PCUICNormalSoundVariance
+  PCUICDeepNormal PCUICProductLiftNormalization PCUICNormalFormEquality PCUICNormalSound PCUICNormalSoundVariance
   PCUICNormalInjectivity PCUICQuotReductRetyping PCUICComputationalNormalSound.
 From MetaRocq.PCUIC.Conversion Require Import PCUICErasedRaise.
 From MetaRocq.PCUIC.Conversion Require PCUICTowerNormal PCUICErasedArgsChain PCUICProductChains.
@@ -756,29 +756,17 @@ Proof.
       by (transitivity S; assumption).
     assert (lPU' : leq_sort (global_ext_constraints Σ)
       (Sort.sort_of_product sa' sb') U) by (transitivity S'; assumption).
-    assert (lsbU : leq_sort (global_ext_constraints Σ) sb U)
-      by (transitivity (Sort.sort_of_product sa sb); assumption).
-    assert (lsbU' : leq_sort (global_ext_constraints Σ) sb' U)
-      by (transitivity (Sort.sort_of_product sa' sb'); assumption).
     assert (lcU : leq_sort (global_ext_constraints Σ) (nf_core_sort S' m) U)
       by (transitivity S'; assumption).
-    pose proof (conv_up_Prod typing Σ Γ  na Dom Cod sa sb U hj tCod wU lPU)
-      as cL.
-    assert (cLeft : convSpec0 typing Σ Γ  (tUp S U A)
-      (tProd na sa U Dom (tUp sb U Cod)) (tSort U)).
-    { eapply conv_Trans; [exact hcl| |exact cL].
-      exact (conv_Up typing Σ Γ  A (tProd na sa sb Dom Cod) S U
-        (Sort.sort_of_product sa sb) U wS wU (wf_sort_product wsa wsb) wU eSP
-        (eq_sort_refl U) lSU lPU cAA'). }
+    pose proof (conv_Up typing Σ Γ A (tProd na sa sb Dom Cod) S U
+      (Sort.sort_of_product sa sb) U wS wU (wf_sort_product wsa wsb) wU eSP
+      (eq_sort_refl U) lSU lPU cAA') as cLeft.
     pose proof (normal_ctx_bridge_typing wfΣ hm htB0) as hProd'Γ.
     pose proof (annotated_prod_decl hProd'Γ) as hj'Γ.
     pose proof (inversion_Prod_codom hProd'Γ) as tCod'Γ.
-    pose proof (conv_up_Prod typing Σ Γ  na' Dom' Cod' sa' sb' U
-      hj'Γ tCod'Γ wU lPU') as cR.
     assert (cRight : convSpec0 typing Σ Γ  (tUp S' U B)
-      (tProd na' sa' U Dom' (tUp sb' U Cod')) (tSort U)).
-    { eapply conv_Trans; [exact hcl| |exact cR].
-      eapply conv_Trans; [exact hcl| |].
+      (tUp (Sort.sort_of_product sa' sb') U (tProd na' sa' sb' Dom' Cod')) (tSort U)).
+    { eapply conv_Trans; [exact hcl| |].
       - exact (conv_Up typing Σ Γ  B B' S' U S' U wS' wU wS' wU
           (eq_sort_refl S') (eq_sort_refl U)
           lS'U lS'U (normal_ctx_bridge_conv wfΣ hm cBB')).
@@ -789,10 +777,9 @@ Proof.
             (Sort.sort_of_product sa' sb') U wc' wU (wf_sort_product wsa' wsb') wU
             eSP' (eq_sort_refl U) lcU lPU'
             (conv_Refl typing Σ Γ  _ _ hProd'Γ)). }
-    pose proof (prod_lifted_comparison wfΣ Γ na na' sa sa' sb sb' cd U
-      Dom Dom' Cod Cod' hj hj'Γ eRel tCod chDom lcd lcd' cUpDom wU lPU lPU'
-      (cUpCod U wU lsbU lsbU') (conv_typing wfΣ _  _ _ _ cL).2
-      (conv_typing wfΣ _  _ _ _ cR).2) as cMidU.
+    pose proof (products_at_upper wfΣ Γ na na' sa sa' sb sb' cd c0 U
+      Dom Dom' Cod Cod' hj hj'Γ eRel tCod tCod'Γ chDom lcd lcd' lc0 lc0'
+      cUpDom cUpCod wU lPU lPU') as cMidU.
     eapply conv_Trans; [exact hcl|exact cLeft|].
     eapply conv_Trans; [exact hcl|exact cMidU|].
     now apply conv_Sym.
@@ -1367,20 +1354,13 @@ Proof.
     (normal_sort_eqb_sym Σ _ _ eS) hA) as tPiP.
   pose proof (typing_retype_sort_eqb wfΣ (wf_sort_product wsa' wsb')
     (normal_sort_eqb_sym Σ _ _ eS') tPiΓ) as tPiP'.
-  pose proof (conv_up_Prod typing Σ Γ  na Dom Cod sa sb U hj tCod wU lPU)
-    as cL.
-  pose proof (conv_up_Prod typing Σ Γ  na' Dom' Cod' sa' sb' U
-    hj'Γ tCod'Γ wU lPU') as cR.
-  pose proof (prod_lifted_comparison wfΣ Γ na na' sa sa' sb sb' cd U
-    Dom Dom' Cod Cod' hj hj'Γ eRel' tCod chDom lcd lcd' cUpDom wU lPU lPU'
-    cCodU (conv_typing wfΣ _  _ _ _ cL).2
-    (conv_typing wfΣ _  _ _ _ cR).2) as cMidU.
+  pose proof (products_at_upper wfΣ Γ na na' sa sa' sb sb' cd c0 U
+    Dom Dom' Cod Cod' hj hj'Γ eRel' tCod tCod'Γ chDom lcd lcd' lc0 lc0'
+    cUpDom cUpCod wU lPU lPU') as cMidU.
   assert (chPi : Chain Σ Γ (tProd na sa sb Dom Cod)
     (tProd na' sa' sb' Dom' Cod')).
   { apply (chain_raise tPiP wU lPU).
-    apply (chain_cons (existT _ U cL)).
     apply (chain_cons (existT _ U cMidU)).
-    apply (chain_cons (existT _ U (conv_Sym typing Σ Γ  _ _ _ cR))).
     apply (chain_lower tPiP' wU lPU').
     apply chain_nil. }
   pose proof (type_chain_with_sortings (chain_sym chPi)
@@ -5706,6 +5686,48 @@ Proof.
     (normal_ctx_bridge_refl (typing_wf_local htA)) ht hu hAs hAs' htA huA
     e htA (normal_derivation_comp_residuals ht)
     (normal_derivation_comp_residuals hu)).
+Qed.
+
+(** Outward product/lift forms participate in the production comparison
+    theorem through their certified element comparison. The original source
+    normalizations are retained: the canonical output need not satisfy the
+    old inward-oriented WHNF shape invariant. No new residual or sorting
+    hypothesis is assumed. *)
+Theorem comp_outward_type_comparison {Γ Δ A B n m s t}
+    (left : deep_type Σ Γ A n s) (right : deep_type Σ Δ B m t) :
+  normal_ctx_bridge Σ Γ Δ ->
+  Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Δ ⊢ B : tSort t ->
+  ProductLiftNormalization.elements_eqb Σ s n t m = true ->
+  (∑ c, leq_sort (global_ext_constraints Σ) c s ×
+    leq_sort (global_ext_constraints Σ) c t) ×
+  (forall U, wf_sort Σ U -> leq_sort (global_ext_constraints Σ) s U ->
+    leq_sort (global_ext_constraints Σ) t U ->
+    Σ ⨾ Γ ⊢ tUp s U A ≡ tUp t U B : tSort U).
+Proof.
+  intros contexts typed_left typed_right compared.
+  rewrite (ProductLiftNormalization.computational_verdict
+    Σ Γ Δ A B n m s t left right) in compared.
+  pose proof (normal_derivation_comp_comparison_sound_full left) as sound.
+  exact (sound.1.2 Γ Δ A B m s t contexts left right typed_left typed_right compared
+    (normal_derivation_comp_residuals left) (normal_derivation_comp_residuals right)).
+Qed.
+
+Theorem comp_outward_same_sort_comparison {Γ A B n m s}
+    (left : deep_type Σ Γ A n s) (right : deep_type Σ Γ B m s) :
+  Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s ->
+  ProductLiftNormalization.elements_eqb Σ s n s m = true ->
+  Σ ⨾ Γ ⊢ A ≡ B : tSort s.
+Proof.
+  intros typed_left typed_right compared.
+  pose proof (typing_wf_local typed_left) as local_ok.
+  pose proof (typing_wf_sort wfΣ typed_left) as sort_ok.
+  destruct (comp_outward_type_comparison left right (normal_ctx_bridge_refl local_ok)
+    typed_left typed_right compared) as [_ reflected].
+  pose proof (reflected s sort_ok (leq_sort_refl _) (leq_sort_refl _)) as lifted.
+  eapply conv_Trans; [exact (typing_closed_context typed_left) | | ].
+  - apply conv_Sym. exact (conv_up_refl typing Σ Γ A s s typed_left sort_ok (eq_sort_refl s)).
+  - eapply conv_Trans; [exact (typing_closed_context typed_left) | exact lifted | ].
+    exact (conv_up_refl typing Σ Γ B s s typed_right sort_ok (eq_sort_refl s)).
 Qed.
 
 (** Declarative conversion for the irrelevant iota comparison guard. *)

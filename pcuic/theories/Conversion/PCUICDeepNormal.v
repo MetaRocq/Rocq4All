@@ -826,7 +826,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
         d.(dsort) nty nb) nds))
 (** Explicit universe lifts (see the design sketch in [pcuic/PCUICLiftDesign.txt]). A lift between equal
     sorts is dropped, two lifts merge, and a lift on a product moves into the
-    codomain; otherwise the lift is stuck and its normal form is [nfUp]. A
+    codomain only when the computed product root equals the target; otherwise the lift is stuck and its normal form is [nfUp]. A
     lift is never weak-head neutral: it is a type, and its own whnf rules
     below keep [dn_type_neutral] from applying to it. *)
 | dn_up_refl Γ s s' A :
@@ -838,6 +838,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_up_prod Γ s s' na sA sB A B :
     normal_sort_eqb Σ s s' = false ->
     normal_sort_eqb Σ s (Sort.sort_of_product sA sB) = true ->
+    normal_sort_eqb Σ (Sort.sort_of_product sA s') s' = true ->
     normal_derivation (nj_step Γ (tUp s s' (tProd na sA sB A B))
       (tProd na sA s' A (tUp sB s' B)))
 | dn_step_up Γ s s' A A' :

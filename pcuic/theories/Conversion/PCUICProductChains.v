@@ -5,8 +5,8 @@ From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEquality PCUICCumulativitySpec
-  PCUICGlobalEnv PCUICWfUniverses PCUICClosedTyp PCUICLiftSubst PCUICUnivSubst
-  PCUICConversionBoundary PCUICAnnotatedCumulTyping
+  PCUICGlobalEnv PCUICOnFreeVars PCUICWfUniverses PCUICClosedTyp PCUICLiftSubst PCUICUnivSubst
+  PCUICConversionBoundary PCUICAnnotatedCumulTyping PCUICProductReflection
   PCUICAnnotatedTypingUnique PCUICConversionChain PCUICAnnotatedSpine
   PCUICAnnotatedTypingBoundary PCUICSubstitution PCUICSubslet PCUICTelescopeWf
   PCUICWeakeningEnvTyp.
@@ -94,28 +94,20 @@ Lemma cod_raise {Γ} {na : aname} {sA A B s0 s1} :
   Chain Σ Γ (tProd na sA s0 A B) (tProd na sA s1 A (tUp s0 s1 B)).
 Proof.
   intros hA hB w l.
-  set (S' := Sort.sort_of_product sA s1).
-  pose proof (type_Up _ _ _ _ _ hB w l) as hB1.
   pose proof (type_Prod Σ Γ na _ _ _ _ hA hB) as hP0.
-  pose proof (type_Prod Σ Γ na _ _ _ _ hA hB1) as hP1.
+  pose proof (type_Prod Σ Γ na _ _ _ _ hA (type_Up _ _ _ _ _ hB w l)) as hP1.
   pose proof (typing_wf_sort wfΣ hP1) as wS.
   pose proof (typing_wf_sort wfΣ (vass_s_sorted hA)) as wA.
-  assert (l0 : leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA s0) S').
-  { apply leq_sort_product_mon; [reflexivity|exact l]. }
-  assert (l1 : leq_sort (global_ext_constraints Σ) s1 S') by apply leq_sort_product.
-  refine (chain_raise hP0 wS l0 _).
-  refine (chain_cons (existT _ _ (conv_up_Prod typing Σ Γ na A B sA s0 S' hA hB wS l0)) _).
-  assert (c2 : convSpec0 typing Σ Γ (tProd na sA S' A (tUp s0 S' B))
-            (tProd na sA S' A (tUp s1 S' (tUp s0 s1 B))) (tSort (Sort.sort_of_product sA S'))).
-  { refine (conv_Prod typing Σ Γ na na A A _ _ sA sA S' S' _ _ wA _ wS hA _ _);
-      try reflexivity.
-    - exact (conv_Refl typing Σ Γ _ _ (vass_s_sorted hA)).
-    - exact (conv_Sym _ _ _ _ _ _ (conv_up_up typing Σ _ B s0 s1 S' hB w wS l l1)). }
-  refine (chain_cons (existT _ _ c2) _).
+  pose proof (typing_wf_local (vass_s_sorted hA)) as context_ok.
+  assert (context_closed : is_closed_context Γ).
+  { exact (typing_closed_context (wfΣ := wfΣ) (vass_s_sorted hA)). }
+  assert (below : leq_sort (global_ext_constraints Σ)
+      (Sort.sort_of_product sA s0) (Sort.sort_of_product sA s1)).
+  { apply leq_sort_product_mon; [reflexivity | exact l]. }
+  refine (chain_raise hP0 wS below _).
   refine (chain_cons (existT _ _ (conv_Sym _ _ _ _ _ _
-    (conv_up_Prod typing Σ Γ na A (tUp s0 s1 B) sA s1 S' hA hB1 wS _))) _);
-    [reflexivity|].
-  refine (chain_lower hP1 wS _ (chain_nil _ _ _)). reflexivity.
+    (computed_codomain_reflection Σ Γ na A B sA s0 s1
+      context_ok context_closed hA hB wA w l))) (chain_nil _ _ _)).
 Qed.
 
 Lemma prod_cod_chain_of {Γ} {na : aname} {sA A B B'} :

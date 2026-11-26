@@ -5,7 +5,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICGlobalEnv PCUICTyping
   PCUICCumulativitySpec PCUICConversionBoundary PCUICBranchInstantiation
   PCUICIrrelevantIota PCUICProjectionConversion PCUICAnnotatedTypingBoundary
-  PCUICWfUniverses.
+  PCUICWfUniverses PCUICProductReflection.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -133,6 +133,24 @@ Proof.
   - apply type_Up; [exact hA|exact ws''|etransitivity; eassumption].
 Qed.
 
+Lemma conv_boundary_up_Prod_checked {Γ na A B sA sB s'} :
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort sB ->
+  wf_sort Σ s' ->
+  leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s' ->
+  eq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA s') s' ->
+  conv_boundary (Σ := Σ) Γ (tUp (Sort.sort_of_product sA sB) s' (tProd na sA sB A B))
+    (tProd na sA s' A (tUp sB s' B)) (tSort s').
+Proof.
+  intros hj hB ws' l e.
+  assert (lB : leq_sort (global_ext_constraints Σ) sB s').
+  { etransitivity; [apply leq_sort_product | exact l]. }
+  split.
+  - apply type_Up; [apply type_Prod; assumption|exact ws'|exact l].
+  - apply (conv_boundary_sort_retype (a := Sort.sort_of_product sA s')); [|exact ws'|exact e].
+    apply type_Prod; [exact hj|apply type_Up; assumption].
+Qed.
+
 Lemma conv_boundary_up_Prod {Γ na A B sA sB s'} :
   lift_typing typing Σ Γ (j_vass_s na A sA) ->
   Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort sB ->
@@ -141,12 +159,31 @@ Lemma conv_boundary_up_Prod {Γ na A B sA sB s'} :
   conv_boundary (Σ := Σ) Γ (tUp (Sort.sort_of_product sA sB) s' (tProd na sA sB A B))
     (tProd na sA s' A (tUp sB s' B)) (tSort s').
 Proof.
-  intros hj hB ws' l.
-  destruct (sort_of_product_up _ _ _ _ l) as [lB e].
-  split.
-  - apply type_Up; [apply type_Prod; assumption|exact ws'|exact l].
-  - apply (conv_boundary_sort_retype (a := Sort.sort_of_product sA s')); [|exact ws'|exact e].
-    apply type_Prod; [exact hj|apply type_Up; assumption].
+  intros hj hB ws' below.
+  apply conv_boundary_up_Prod_checked; try assumption.
+  exact (snd (sort_of_product_up _ _ _ _ below)).
+Qed.
+
+(** The computed-root codomain rule has a direct typing boundary. Unlike
+    arbitrary-root inward distribution, its output universe is determined
+    by BOTH the domain and the new codomain sort. *)
+Lemma conv_boundary_up_cod {Γ na A B sA sB sB'} :
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  Σ ⨾ Γ ,, vass na sA A ⊢ B : tSort sB ->
+  wf_sort Σ sB' ->
+  leq_sort (global_ext_constraints Σ) sB sB' ->
+  conv_boundary (Σ := Σ) Γ
+    (tProd na sA sB' A (tUp sB sB' B))
+    (tUp (Sort.sort_of_product sA sB) (Sort.sort_of_product sA sB')
+      (tProd na sA sB A B))
+    (tSort (Sort.sort_of_product sA sB')).
+Proof.
+  intros hA hB target_wf below. split.
+  - apply type_Prod; [exact hA | apply type_Up; assumption].
+  - apply type_Up; [apply type_Prod; assumption | | ].
+    + apply wf_sort_product; [|exact target_wf].
+      exact (typing_wf_sort wfΣ (product_domain_sorted _ _ _ _ _ hA)).
+    + apply leq_sort_product_mon; [reflexivity | exact below].
 Qed.
 
 Lemma sort_of_product_mono_dom φ s1 s1' s2 :
@@ -205,7 +242,7 @@ Proof.
       conv_boundary_rel, conv_boundary_fix, conv_boundary_delta, conv_boundary_quot, conv_boundary_PI, conv_boundary_η_fun,
       conv_boundary_η_record, conv_boundary_Proj, iota_rel_conv_boundary, iota_irrel_conv_boundary,
       conv_boundary_Raise, conv_boundary_Lower, conv_boundary_Up, conv_boundary_up_refl,
-      conv_boundary_up_up, conv_boundary_up_Prod, conv_boundary_up_dom,
+      conv_boundary_up_up, conv_boundary_up_Prod_checked, conv_boundary_up_dom,
       conv_boundary_up_Ind.
   (* the arity lift: the congruence carries both typings, and the beta rule
      types its redex by [type_App] and carries its reduct's typing *)

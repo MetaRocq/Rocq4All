@@ -142,6 +142,22 @@ Context `{cf : checker_flags}.
     Upstream states them in [Typing/PCUICInstTyp.v] rather than in
     [Conversion/PCUICInstConv.v], and they are pure syntax. *)
 
+
+
+Lemma quotient_prefix_inst σ n T Δ :
+  quotient_schema_prefix n T = Some Δ ->
+  quotient_schema_prefix n (inst σ T) = Some (inst_telescope σ Δ).
+Proof.
+  revert σ T Δ. induction n as [|n IH]; intros σ T Δ H.
+  - injection H as <-. reflexivity.
+  - destruct T; try discriminate H.
+    cbn in H. destruct (quotient_schema_prefix n T2) eqn:tail; try discriminate H.
+    injection H as <-. cbn [inst quotient_schema_prefix].
+    rewrite (IH (up 1 σ) T2 _ tail) inst_telescope_cons.
+    unfold inst_decl. cbn. f_equal. f_equal.
+    apply inst_telescope_ext. now rw up_Upn.
+Qed.
+
 Lemma inst_context_on_free_vars σ n l :
   on_free_vars_ctx (closedP n xpredT) l ->
   inst_context (⇑^n σ) l = l.
@@ -1577,12 +1593,12 @@ Proof.
   (* C26. conv_quot_lift.  Both sides are typed as wholes; the reduct's head
      is the argument of a node of the redex, which the substitution moves with
      the node. *)
-  - intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu Δ σ hΔ hσ hΓ.
+  - intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T tel tel'
+      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu schema cert schema' cert' Δ σ hΔ hσ hΓ.
     rw !inst_mkApps.
     eapply conv_quot_lift with (n4 := map_annot_shift inst up σ n4)
       (m3 := map_annot_shift inst up σ m3);
-      [exact hlift|exact hkind|exact hmk|exact hmkkind| | | | | | |].
+      [exact hlift|exact hkind|exact hmk|exact hmkkind| | | | | | | | | | | ].
     + cbn. rw hnode inst_mkApps //.
     + cbn. rw hfa //.
     + exact hm3.
@@ -1591,13 +1607,29 @@ Proof.
            (fun t T _ ht => ht _ _ hΔ hσ) (fun _ => eq_refl)).
     + specialize (iht _ _ hΔ hσ). now rw inst_mkApps in iht.
     + specialize (ihu _ _ hΔ hσ). now rw inst_mkApps in ihu.
+    + pose proof (quotient_prefix_inst σ _ _ _ schema) as prefix.
+      assert (closed : (cst_type decl)@[u].[σ] = (cst_type decl)@[u]).
+      { apply inst_closed0. rw closedn_subst_instance.
+        eapply declared_constant_closed_type; eassumption. }
+      now rw closed in prefix.
+    + exact (ctx_inst_conj_map Σ _ (Δ := Δ) cert (fun t T _ ht' => ht' _ _ hΔ hσ)
+        eq_refl (inst_telescope_cons σ)
+        (fun a Ξ => inst_subst_telescope σ [a] Ξ)).
+    + pose proof (quotient_prefix_inst σ _ _ _ schema') as prefix.
+      assert (closed : (cst_type decl')@[u'].[σ] = (cst_type decl')@[u']).
+      { apply inst_closed0. rw closedn_subst_instance.
+        eapply declared_constant_closed_type; eassumption. }
+      now rw closed in prefix.
+    + exact (ctx_inst_conj_map Σ _ (Δ := Δ) cert' (fun t T _ ht' => ht' _ _ hΔ hσ)
+        eq_refl (inst_telescope_cons σ)
+        (fun a Ξ => inst_subst_telescope σ [a] Ξ)).
 
   (* C27. conv_quot_ind *)
-  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu Δ σ hΔ hσ hΓ.
+  - intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T tel
+      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu schema cert Δ σ hΔ hσ hΓ.
     rw !inst_mkApps.
     eapply conv_quot_ind with (n4 := map_annot_shift inst up σ n4);
-      [exact hind|exact hkind|exact hmk|exact hmkkind| | | | | |].
+      [exact hind|exact hkind|exact hmk|exact hmkkind| | | | | | | | ].
     + cbn. rw hnode inst_mkApps //.
     + cbn. rw hfa //.
     + exact (ihq _ _ hΔ hσ).
@@ -1605,6 +1637,14 @@ Proof.
            (fun t T _ ht => ht _ _ hΔ hσ) (fun _ => eq_refl)).
     + specialize (iht _ _ hΔ hσ). now rw inst_mkApps in iht.
     + specialize (ihu _ _ hΔ hσ). now rw inst_mkApps in ihu.
+    + pose proof (quotient_prefix_inst σ _ _ _ schema) as prefix.
+      assert (closed : (cst_type decl)@[u].[σ] = (cst_type decl)@[u]).
+      { apply inst_closed0. rw closedn_subst_instance.
+        eapply declared_constant_closed_type; eassumption. }
+      now rw closed in prefix.
+    + exact (ctx_inst_conj_map Σ _ (Δ := Δ) cert (fun t T _ ht' => ht' _ _ hΔ hσ)
+        eq_refl (inst_telescope_cons σ)
+        (fun a Ξ => inst_subst_telescope σ [a] Ξ)).
 
   (* C28. conv_PI *)
   - intros Γ  t u A ht iht hu ihu hirr Δ σ hΔ hσ hΓ.
@@ -1657,12 +1697,12 @@ Proof.
     cbn. eapply conv_up_refl; tea. exact (ihA _ _ hΔ hσ).
   - intros Γ  A s s' s'' hA ihA w1 w2 l1 l2 Δ σ hΔ hσ hΓ.
     cbn. eapply conv_up_up; tea. exact (ihA _ _ hΔ hσ).
-  - intros Γ  na A B sA sB s' X hB ihB hws hle Δ σ hΔ hσ hΓ.
+  - intros Γ  na A B sA sB s' X hB ihB hws hle absorbs Δ σ hΔ hσ hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] sA))
       by exact (lt_inst (j := j_vass_s na A sA) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na sA A.[σ]))
       by (constructor; [exact hΔ|exact HA]).
-    cbn. rw !inst_up_Up. eapply conv_up_Prod; tea.
+    cbn. rw !inst_up_Up. eapply conv_up_Prod_checked; tea.
     eapply ihB; [exact wfext|now eapply well_subst_Up].
   - intros Γ  na A B s1 s1' s2 X hB ihB hB' ihB' w1 w2 l Δ σ hΔ hσ hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] s1))

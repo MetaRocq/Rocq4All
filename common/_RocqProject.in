@@ -32,4 +32,5 @@ theories/LoopChecking/PartialLoopChecking.v
 theories/LoopChecking/Deciders.v
 theories/LoopChecking/UnivLoopChecking.v
 theories/uGraph.v
+theories/PropTypeUniverseGraph.v
 theories/UniverseState.v

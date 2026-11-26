@@ -12,6 +12,14 @@ Set Default Goal Selector "!".
 
 Implicit Types (cf : checker_flags) (Σ : global_env_ext).
 
+Fixpoint quotient_schema_prefix n (T : term) : option context :=
+  match n, T with
+  | 0, _ => Some []
+  | S n, tProd na sA _ A B =>
+      option_map (cons (vass na sA A)) (quotient_schema_prefix n B)
+  | S _, _ => None
+  end.
+
 (** The two-sided [ctx_inst]: two argument lists walk the SAME telescope, and
     each pair is compared AT THE TYPE THAT TELESCOPE PRESCRIBES, the left-hand
     arguments being substituted into what is left of it, exactly as [ctx_inst]
@@ -1633,7 +1641,7 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     [setmodel/], interprets a node whose stored codomain is propositional as a
     proof, and would lose [a].  Lean ignores annotations, and this restricts it
     only on ill-annotated spines. *)
-| conv_quot_lift : forall lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T,
+| conv_quot_lift : forall lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T Δ Δ',
     declared_constant Σ lift decl ->
     decl.(cst_quot) = Some QuotLift ->
     declared_constant Σ mk decl' ->
@@ -1645,10 +1653,14 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     is_relevant typing Σ Γ Tq ->
     typing Σ Γ (mkApps (tConst lift u) (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args)) T ->
     typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T ->
+    quotient_schema_prefix 6 (decl.(cst_type)@[u]) = Some Δ ->
+    ctx_inst (typing Σ) Γ (map aa_arg [n1;n2;n3;n4;n5;n6]) Δ ->
+    quotient_schema_prefix 3 (decl'.(cst_type)@[u']) = Some Δ' ->
+    ctx_inst (typing Σ) Γ (map aa_arg [m1;m2;m3]) Δ' ->
     Σ ⨾ Γ ⊢ mkApps (tConst lift u) (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args)
         ≡ mkApps n4.(aa_arg) (fa :: args) : T
 
-| conv_quot_ind : forall ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T,
+| conv_quot_ind : forall ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T Δ,
     declared_constant Σ ind decl ->
     decl.(cst_quot) = Some QuotInd ->
     declared_constant Σ mk decl' ->
@@ -1659,6 +1671,8 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     is_relevant typing Σ Γ Tq ->
     typing Σ Γ (mkApps (tConst ind u) (n1 :: n2 :: n3 :: n4 :: n5 :: args)) T ->
     typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T ->
+    quotient_schema_prefix 5 (decl.(cst_type)@[u]) = Some Δ ->
+    ctx_inst (typing Σ) Γ (map aa_arg [n1;n2;n3;n4;n5]) Δ ->
     Σ ⨾ Γ ⊢ mkApps (tConst ind u) (n1 :: n2 :: n3 :: n4 :: n5 :: args)
         ≡ mkApps n4.(aa_arg) (fa :: args) : T
 
@@ -1745,12 +1759,14 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
     leq_sort (global_ext_constraints Σ) s' s'' ->
     Σ ⨾ Γ ⊢ tUp s' s'' (tUp s s' A) ≡ tUp s s'' A : tSort s''
 
-(* A lift on a product goes into the codomain only. *)
-| conv_up_Prod : forall na A B sA sB s',
+(* Inward product reflection must preserve the requested root universe.
+   This premise is essential once Prop-to-Type lifting is admitted. *)
+| conv_up_Prod_checked : forall na A B sA sB s',
     lift_typing typing Σ Γ (j_vass_s na A sA) ->
     typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
     wf_sort Σ s' ->
     leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s' ->
+    eq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA s') s' ->
     Σ ⨾ Γ ⊢ tUp (Sort.sort_of_product sA sB) s' (tProd na sA sB A B)
         ≡ tProd na sA s' A (tUp sB s' B) : tSort s'
 
@@ -1875,6 +1891,26 @@ Inductive convSpec0 {cf : checker_flags} {gc : GuardChecker}
 where " Σ ⨾ Γ ⊢ t ≡ u : A" := (@convSpec0 _ _ _ Σ Γ  t u A) : conv_spec_scope
 and " Σ ;;; Γ ⊢ t =s u : A" := (@convSpec0 _ _ _ Σ Γ  t u A) (only parsing) : conv_spec_scope.
 Derive Signature for convSpec0.
+
+(** Backward-compatible admissible API for the CURRENT kind-preserving
+    order. The primitive above requires absorption explicitly. This lemma
+    must be restricted or retired when that order is extended. *)
+Lemma conv_up_Prod {cf : checker_flags} {gc : GuardChecker} typing Σ Γ
+    na A B sA sB target :
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
+  wf_sort Σ target ->
+  leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) target ->
+  convSpec0 typing Σ Γ
+    (tUp (Sort.sort_of_product sA sB) target (tProd na sA sB A B))
+    (tProd na sA target A (tUp sB target B)) (tSort target).
+Proof.
+  intros domain codomain target_wf below.
+  exact (conv_up_Prod_checked typing Σ Γ na A B sA sB target
+    domain codomain target_wf below
+    (snd (sort_of_product_up _ _ _ _ below))).
+Qed.
+
 
 Definition convSpec `{checker_flags} {gc : GuardChecker} typing (Σ : global_env_ext) Γ := convSpec0 typing Σ Γ .
 
@@ -2257,7 +2293,7 @@ Section ConvSpec0IndAll.
                arg T) ->
 
     (* 26. conv_quot_lift *)
-    (forall Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T,
+    (forall Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T Δ Δ',
         declared_constant Σ lift decl ->
         decl.(cst_quot) = Some QuotLift ->
         declared_constant Σ mk decl' ->
@@ -2270,11 +2306,15 @@ Section ConvSpec0IndAll.
         typing Σ Γ (mkApps (tConst lift u)
                       (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args)) T ->
         typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T ->
+        quotient_schema_prefix 6 (decl.(cst_type)@[u]) = Some Δ ->
+        ctx_inst (typing Σ) Γ (map aa_arg [n1;n2;n3;n4;n5;n6]) Δ ->
+        quotient_schema_prefix 3 (decl'.(cst_type)@[u']) = Some Δ' ->
+        ctx_inst (typing Σ) Γ (map aa_arg [m1;m2;m3]) Δ' ->
         P Γ  (mkApps (tConst lift u) (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args))
                (mkApps n4.(aa_arg) (fa :: args)) T) ->
 
     (* 27. conv_quot_ind *)
-    (forall Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T,
+    (forall Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T Δ,
         declared_constant Σ ind decl ->
         decl.(cst_quot) = Some QuotInd ->
         declared_constant Σ mk decl' ->
@@ -2286,6 +2326,8 @@ Section ConvSpec0IndAll.
         typing Σ Γ (mkApps (tConst ind u)
                       (n1 :: n2 :: n3 :: n4 :: n5 :: args)) T ->
         typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T ->
+        quotient_schema_prefix 5 (decl.(cst_type)@[u]) = Some Δ ->
+        ctx_inst (typing Σ) Γ (map aa_arg [n1;n2;n3;n4;n5]) Δ ->
         P Γ  (mkApps (tConst ind u) (n1 :: n2 :: n3 :: n4 :: n5 :: args))
                (mkApps n4.(aa_arg) (fa :: args)) T) ->
 
@@ -2360,6 +2402,7 @@ Section ConvSpec0IndAll.
         lift_typing typing Σ Γ (j_vass_s na A sA) ->
         typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
         wf_sort Σ s' -> leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s' ->
+        eq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA s') s' ->
         P Γ  (tUp (Sort.sort_of_product sA sB) s' (tProd na sA sB A B))
           (tProd na sA s' A (tUp sB s' B)) (tSort s')) ->
 
@@ -2513,10 +2556,10 @@ Section ConvSpec0IndAll.
       | kn d body isdecl ui Ht Hbody                            (* 24 delta   *)
       | pr ui pars sp mdecl idecl cdecl pdecl args ui' arg T
           Ht Harg Hnth Hdecl Hcargs Hnode                       (* 25 proj    *)
-      | lift ui d mk ui' d' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-          Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu        (* 26 q_lift  *)
-      | ind ui d mk ui' d' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-          Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu         (* 27 q_ind   *)
+      | lift ui d mk ui' d' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T Δ Δ'
+          Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu Hschema Hargs Hschema' Hargs'        (* 26 q_lift  *)
+      | ind ui d mk ui' d' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T Δ
+          Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu Hschema Hargs         (* 27 q_ind   *)
       | t u A Ht Hu Hirr                                        (* 28 PI      *)
       | na t u A B sA sB Hj HB Ht Hu Hrec                       (* 29 eta_fun *)
       | t u ind mdecl idecl cdecl univ args Hdecl
@@ -2526,7 +2569,7 @@ Section ConvSpec0IndAll.
       | A A' s s' t t' Hws Hws' Hwt Hwt' Hst Hst' Hle Hle' HAA  (* 33 Up      *)
       | A s s' HA Hws' Hss'                                     (* 34 up_refl *)
       | A s s' s'' HA Hws' Hws'' Hle Hle'                       (* 35 up_up   *)
-      | na A B sA sB s' Hj HB Hws' Hle                          (* 36 up_Prod *)
+      | na A B sA sB s' Hj HB Hws' Hle Habs                     (* 36 up_Prod *)
       | na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl                    (* 37 up_dom  *)
       | ci p c brs s' T Hw Hl Ht Hu                            (* 38 case_up *)
       | mfix mfix' idx T Ht Hu Hmfix                            (* 39 fix_up *)
@@ -2699,9 +2742,9 @@ Section ConvSpec0IndAll.
     (* 25 *) - exact (Xprojc Γ  pr ui pars sp mdecl idecl cdecl pdecl args
                         ui' arg T Ht Harg Hnth Hdecl Hcargs Hnode).
     (* 26 *) - exact (Xquotlift Γ  lift ui d mk ui' d' n1 n2 n3 n4 n5 n6 m1 m2 m3
-                        fa args Tq T Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu).
+                        fa args Tq T Δ Δ' Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu Hschema Hargs Hschema' Hargs').
     (* 27 *) - exact (Xquotind Γ  ind ui d mk ui' d' n1 n2 n3 n4 n5 m1 m2 m3
-                        fa args Tq T Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu).
+                        fa args Tq T Δ Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu Hschema Hargs).
     (* 28 *) - exact (XPI Γ  t u A Ht Hu Hirr).
     (* 29 *) - exact (Xetafun Γ  na t u A B sA sB Hj HB Ht Hu Hrec
                         (aux _ _ _ _ Hrec)).
@@ -2713,7 +2756,7 @@ Section ConvSpec0IndAll.
                         HAA (aux _ _ _ _ HAA)).
     (* 34 *) - exact (Xuprefl Γ  A s s' HA Hws' Hss').
     (* 35 *) - exact (Xupup Γ  A s s' s'' HA Hws' Hws'' Hle Hle').
-    (* 36 *) - exact (Xupprod Γ  na A B sA sB s' Hj HB Hws' Hle).
+    (* 36 *) - exact (Xupprod Γ na A B sA sB s' Hj HB Hws' Hle Habs).
     (* 37 *) - exact (Xupdom Γ  na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl).
     (* 38 *) - exact (Xcaseup Γ  ci p c brs s' T Hw Hl Ht Hu).
     (* 39 *) - refine (Xfixup Γ  mfix mfix' idx T Ht Hu _).
@@ -3152,7 +3195,7 @@ Section ConvSpec0Rect.
                        pdecl args u' arg T Ht Harg Hnth Hdecl Hcargs Hnode)) ->
 
     (* 26. conv_quot_lift *)
-    (forall Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
+    (forall Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T Δ Δ'
             (Hlift : declared_constant Σ lift decl)
             (Hkind : decl.(cst_quot) = Some QuotLift)
             (Hmk : declared_constant Σ mk decl')
@@ -3164,13 +3207,17 @@ Section ConvSpec0Rect.
             (Hrel : is_relevant typing Σ Γ Tq)
             (Ht : typing Σ Γ (mkApps (tConst lift u)
                                 (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args)) T)
-            (Hu : typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T),
+            (Hu : typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T)
+            (Hschema : quotient_schema_prefix 6 (decl.(cst_type)@[u]) = Some Δ)
+            (Hargs : ctx_inst (typing Σ) Γ (map aa_arg [n1;n2;n3;n4;n5;n6]) Δ)
+            (Hschema' : quotient_schema_prefix 3 (decl'.(cst_type)@[u']) = Some Δ')
+            (Hargs' : ctx_inst (typing Σ) Γ (map aa_arg [m1;m2;m3]) Δ'),
         P _ _ _ _ (@conv_quot_lift cf gc typing Σ Γ  lift u decl mk u' decl'
-                       n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-                       Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu)) ->
+                       n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T Δ Δ'
+                       Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu Hschema Hargs Hschema' Hargs')) ->
 
     (* 27. conv_quot_ind *)
-    (forall Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
+    (forall Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T Δ
             (Hind : declared_constant Σ ind decl)
             (Hkind : decl.(cst_quot) = Some QuotInd)
             (Hmk : declared_constant Σ mk decl')
@@ -3181,10 +3228,12 @@ Section ConvSpec0Rect.
             (Hrel : is_relevant typing Σ Γ Tq)
             (Ht : typing Σ Γ (mkApps (tConst ind u)
                                 (n1 :: n2 :: n3 :: n4 :: n5 :: args)) T)
-            (Hu : typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T),
+            (Hu : typing Σ Γ (mkApps n4.(aa_arg) (fa :: args)) T)
+            (Hschema : quotient_schema_prefix 5 (decl.(cst_type)@[u]) = Some Δ)
+            (Hargs : ctx_inst (typing Σ) Γ (map aa_arg [n1;n2;n3;n4;n5]) Δ),
         P _ _ _ _ (@conv_quot_ind cf gc typing Σ Γ  ind u decl mk u' decl'
-                       n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-                       Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu)) ->
+                       n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T Δ
+                       Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu Hschema Hargs)) ->
 
     (* 28. conv_PI *)
     (forall Γ  t u A (Ht : typing Σ Γ t A) (Hu : typing Σ Γ u A)
@@ -3253,8 +3302,10 @@ Section ConvSpec0Rect.
     (* 36. conv_up_Prod *)
     (forall Γ  na A B sA sB s' (Hj : lift_typing typing Σ Γ (j_vass_s na A sA))
         (HB : typing Σ (Γ ,, vass na sA A) B (tSort sB)) (Hw : wf_sort Σ s')
-        (Hl : leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s'),
-        P _ _ _ _ (@conv_up_Prod cf gc typing Σ Γ  na A B sA sB s' Hj HB Hw Hl)) ->
+        (Hl : leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA sB) s')
+        (Habs : eq_sort (global_ext_constraints Σ) (Sort.sort_of_product sA s') s'),
+        P _ _ _ _ (@conv_up_Prod_checked cf gc typing Σ Γ na A B sA sB s'
+          Hj HB Hw Hl Habs)) ->
 
     (* 37. conv_up_dom *)
     (forall Γ  na A B s1 s1' s2 (Hj : lift_typing typing Σ Γ (j_vass_s na A s1))
@@ -3403,10 +3454,10 @@ Section ConvSpec0Rect.
       | kn d body isdecl ui Ht Hbody
       | pr ui pars sp mdecl idecl cdecl pdecl args ui' arg T
           Ht Harg Hnth Hdecl Hcargs Hnode
-      | lift ui d mk ui' d' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-          Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu
-      | ind ui d mk ui' d' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-          Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu
+      | lift ui d mk ui' d' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T Δ Δ'
+          Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu Hschema Hargs Hschema' Hargs'
+      | ind ui d mk ui' d' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T Δ
+          Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu Hschema Hargs
       | t u A Ht Hu Hirr
       | na t u A B sA sB Hj HB Ht Hu Hrec
       | t u ind mdecl idecl cdecl univ args Hdecl
@@ -3416,7 +3467,7 @@ Section ConvSpec0Rect.
       | A A' s s' t t' Hws Hws' Hwt Hwt' Hst Hst' Hle Hle' HAA  (* 33 Up      *)
       | A s s' HA Hws' Hss'                                     (* 34 up_refl *)
       | A s s' s'' HA Hws' Hws'' Hle Hle'                       (* 35 up_up   *)
-      | na A B sA sB s' Hj HB Hws' Hle                          (* 36 up_Prod *)
+      | na A B sA sB s' Hj HB Hws' Hle Habs                     (* 36 up_Prod *)
       | na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl                    (* 37 up_dom  *)
       | ci p c brs s' T Hw Hl Ht Hu                            (* 38 case_up *)
       | mfix mfix' idx T Ht Hu Hmfix                            (* 39 fix_up *)
@@ -3582,9 +3633,9 @@ Section ConvSpec0Rect.
     (* 25 *) - exact (Xprojc Γ  pr ui pars sp mdecl idecl cdecl pdecl args
                         ui' arg T Ht Harg Hnth Hdecl Hcargs Hnode).
     (* 26 *) - exact (Xquotlift Γ  lift ui d mk ui' d' n1 n2 n3 n4 n5 n6 m1 m2 m3
-                        fa args Tq T Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu).
+                        fa args Tq T Δ Δ' Hlift Hkind Hmk Hmkkind Hnode Hfa Hm3 Hq Hrel Ht Hu Hschema Hargs Hschema' Hargs').
     (* 27 *) - exact (Xquotind Γ  ind ui d mk ui' d' n1 n2 n3 n4 n5 m1 m2 m3
-                        fa args Tq T Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu).
+                        fa args Tq T Δ Hind Hkind Hmk Hmkkind Hnode Hfa Hq Hrel Ht Hu Hschema Hargs).
     (* 28 *) - exact (XPI Γ  t u A Ht Hu Hirr).
     (* 29 *) - exact (Xetafun Γ  na t u A B sA sB Hj HB Ht Hu Hrec
                         (aux _ _ _ _ Hrec)).
@@ -3596,7 +3647,7 @@ Section ConvSpec0Rect.
                         HAA (aux _ _ _ _ HAA)).
     (* 34 *) - exact (Xuprefl Γ  A s s' HA Hws' Hss').
     (* 35 *) - exact (Xupup Γ  A s s' s'' HA Hws' Hws'' Hle Hle').
-    (* 36 *) - exact (Xupprod Γ  na A B sA sB s' Hj HB Hws' Hle).
+    (* 36 *) - exact (Xupprod Γ na A B sA sB s' Hj HB Hws' Hle Habs).
     (* 37 *) - exact (Xupdom Γ  na A B s1 s1' s2 Hj HB HB' Hw Hw' Hl).
     (* 38 *) - exact (Xcaseup Γ  ci p c brs s' T Hw Hl Ht Hu).
     (* 39 *) - refine (Xfixup Γ  mfix mfix' idx T Ht Hu Hmfix _).

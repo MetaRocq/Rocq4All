@@ -56,6 +56,34 @@ Proof. destruct n,m; cbn [normal_form_eqb form_head_tag] in *; try reflexivity; 
 
 Derive Signature for declarative_opaque_head.
 
+Definition head_stopped {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) Γ t : Prop := forall u, C.whred1 Σ Γ t u -> False.
+
+Lemma blocked_product_lift_no_step {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) Γ na sa sb source target domain codomain :
+  normal_sort_eqb Σ source target = false ->
+  normal_sort_eqb Σ (Sort.sort_of_product sa target) target = false ->
+  forall next, C.whred1 Σ Γ (tUp source target (tProd na sa sb domain codomain)) next -> False.
+Proof.
+  intros distinct blocked next step. unfold C.whred1 in step.
+  inversion step; subst; try congruence.
+  all: try solve [
+    match goal with
+    | equation : mkApps _ _ = tUp _ _ _ |- _ =>
+      apply (f_equal head) in equation; rewrite head_mkApps in equation;
+      discriminate equation
+    end].
+  all: match goal with
+  | inner : C.certified_derivation _ (C.nj_step _ (tProd _ _ _ _ _) _) |- _ =>
+    inversion inner; try congruence
+  end.
+  all: match goal with
+  | equation : mkApps _ _ = tProd _ _ _ _ _ |- _ =>
+    apply (f_equal head) in equation; rewrite head_mkApps in equation;
+    discriminate equation
+  end.
+Qed.
+
 Section Views.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
 
@@ -2408,7 +2436,8 @@ Proof.
               exact (Some (existT _ _ (dn_up_up Σ Γ d c c' X0 stuck)))
           | |- computational_head_step_result _ (tUp ?c ?c' (tProd ?na ?sA ?sB ?A ?B)) =>
               destruct (normal_sort_eqb Σ c (Sort.sort_of_product sA sB)) eqn:product; [|exact None];
-              exact (Some (existT _ _ (dn_up_prod Σ Γ c c' na sA sB A B stuck product)))
+              destruct (normal_sort_eqb Σ (Sort.sort_of_product sA c') c') eqn:absorbs; [|exact None];
+              exact (Some (existT _ _ (dn_up_prod Σ Γ c c' na sA sB A B stuck product absorbs)))
           | |- computational_head_step_result _ (tUp ?c ?c' ?X0) =>
               destruct (later X0 smaller) as [[X' step]|]; [|exact None];
               exact (Some (existT _ _ (dn_step_up Σ Γ c c' X0 X' stuck I step)))
@@ -7374,6 +7403,39 @@ Fixpoint guarded_whnf_head_using (compare_guard : typed_view_attempt)
   | t => fun typed => guarded_whnf_head_body compare_guard Γ t typed
   end typed.
 
+Lemma whnf_head_stopped Γ t : C.whnf Σ Γ t -> head_stopped Σ Γ t.
+Proof.
+  destruct wfΣ as [w], hNorm as [normalizes], hInj as [injective].
+  intros normal u step.
+  exact (PCUICNormalComplete.deep_whnf_nostep w normalizes injective normal step).
+Qed.
+
+(** Peeling needs only the lack of a competing type step. The retained
+    normalization certificate supplies the smaller derivation. *)
+Definition guarded_stopped_lift_using (compare_guard : typed_view_attempt)
+    {T} Γ t (typed : ∥ typing Σ Γ t T ∥) : option (∥ head_stopped Σ Γ t ∥).
+Proof.
+  destruct (guarded_whnf_head_using compare_guard Γ t typed) as [normal|].
+  - exact (Some (map_squash (whnf_head_stopped Γ t) normal)).
+  - refine (match t as code return option (∥ head_stopped Σ Γ code ∥) with
+    | tUp source target (tProd na sa sb domain codomain) => _
+    | _ => None
+    end).
+    destruct (normal_sort_eqb Σ source target) eqn:distinct; [exact None|].
+    destruct (normal_sort_eqb Σ (Sort.sort_of_product sa target) target) eqn:blocked;
+      [exact None|].
+    exact (Some (sq (blocked_product_lift_no_step Σ Γ na sa sb source target
+      domain codomain distinct blocked))).
+Defined.
+
+Lemma guarded_stopped_lift_whnf (compare_guard : typed_view_attempt)
+    {Γ t T} (typed : ∥ typing Σ Γ t T ∥) normal :
+  guarded_whnf_head_using compare_guard Γ t typed = Some normal ->
+  exists stopped, guarded_stopped_lift_using compare_guard Γ t typed = Some stopped.
+Proof.
+  intros found. unfold guarded_stopped_lift_using. rewrite found. eexists; reflexivity.
+Qed.
+
 (** The guard search goes under an arity lift, as ordinary reduction does
     (note 89). *)
 Definition guarded_upA_search Γ A0 s' f (found : guarded_search_result Γ f) :
@@ -9001,10 +9063,10 @@ Proof. destruct a, b; cbn; intro e; try reflexivity; discriminate e. Qed.
 (** A value at a stuck lift is normalized at the lifted type
     ([dn_normal_at_up]); reading it there is a strictly smaller certificate,
     at the lifted type's own sort, of the same relevance (TO_REVIEW note 32). *)
-Lemma retained_lift_peel_residual Γ t s s' Y n nA ns
+Lemma retained_stopped_lift_peel_residual Γ t s s' Y n nA ns
     (normal : C.deep_normal Σ Γ t n (tUp s s' Y) nA ns)
     (nonproof : Sort.is_sprop ns = false)
-    (stuck : C.whnf Σ Γ (tUp s s' Y)) :
+    (stuck : head_stopped Σ Γ (tUp s s' Y)) :
   exists nA' (residual : C.deep_normal Σ Γ t n Y nA' s),
     relevance_of_sort ns = relevance_of_sort s /\
     comparison_certificate_lt (pack_comparison_certificate residual)
@@ -9016,7 +9078,7 @@ Proof.
   unfold C.deep_normal in normal. depelim normal; [|discriminate nonproof].
   depelim normal1.
   depelim normal1_1.
-  2: { exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wellformed normalizes injective stuck normal1_1_1). }
+  2: { exfalso. exact (stuck _ normal1_1_1). }
   depelim normal3; try (cbn in *; contradiction).
   all: try solve [exfalso; cbn in *; congruence].
   all: try solve [exfalso; match goal with H : tUp _ _ _ = prim_type _ _ |- _ =>
@@ -9058,6 +9120,19 @@ Proof.
   cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_size
     certified_derivation_size C.certified_derivation_rec projT1 projT2] in *.
   lia.
+Qed.
+
+Lemma retained_lift_peel_residual Γ t s s' Y n nA ns
+    (normal : C.deep_normal Σ Γ t n (tUp s s' Y) nA ns)
+    (nonproof : Sort.is_sprop ns = false)
+    (stuck : C.whnf Σ Γ (tUp s s' Y)) :
+  exists nA' (residual : C.deep_normal Σ Γ t n Y nA' s),
+    relevance_of_sort ns = relevance_of_sort s /\
+    comparison_certificate_lt (pack_comparison_certificate residual)
+      (pack_comparison_certificate normal).
+Proof.
+  exact (retained_stopped_lift_peel_residual _ _ _ _ _ _ _ _ normal nonproof
+    (whnf_head_stopped _ _ stuck)).
 Qed.
 
 (** Reading a value at the weak-head normal form of its type costs nothing:
@@ -14404,8 +14479,8 @@ Proof.
    rewrite sorts. rewrite (PCUICConversionBoundary.compare_sort_relevance up  ). symmetry. exact (leq_relevance_eq leq).
 Defined.
 
-Lemma origin_peel_lift_lower parent s s' Y own_shape
-    (stuck : ∥ C.whnf Σ parent.(request_origin).(origin_context) parent.(request_origin).(origin_type) ∥)
+Lemma origin_peel_lift_lower_stopped parent s s' Y own_shape
+    (stuck : ∥ head_stopped Σ parent.(request_origin).(origin_context) parent.(request_origin).(origin_type) ∥)
     (value : parent.(origin_request).(problem_kind) = CompareValue)
     (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
     (supported : origin_forest_supported parent) :
@@ -14419,13 +14494,24 @@ Proof.
  destruct stuck as [stuck].
  unfold view_problem_represents in hr. cbn in hr.
  destruct hr as [[ns [n [nA [normal [rel ->]]]]]|[S [impossible _]]]; [|discriminate impossible].
- destruct (retained_lift_peel_residual Δ u s s' Y n nA ns normal (eq_trans rel own_nonproof) stuck)
+ destruct (retained_stopped_lift_peel_residual Δ u s s' Y n nA ns normal (eq_trans rel own_nonproof) stuck)
    as [nA' [residual [rel' smaller]]].
  exists [l; pack_comparison_certificate residual]. split.
  - exists l, (pack_comparison_certificate residual). split; [reflexivity|]. split; [exact hl|].
    unfold view_problem_represents. cbn. left.
    exists s, n, nA', residual. split; reflexivity.
  - unfold comparison_forest_lt, comparison_certificate_lt in *. cbn [comparison_forest_size]. lia.
+Qed.
+
+Lemma origin_peel_lift_lower parent s s' Y own_shape
+    (stuck : ∥ C.whnf Σ parent.(request_origin).(origin_context) parent.(request_origin).(origin_type) ∥)
+    (value : parent.(origin_request).(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+    (supported : origin_forest_supported parent) :
+  origin_forest_lt (origin_peel_lift parent s s' Y own_shape) parent.
+Proof.
+  intros. apply (origin_peel_lift_lower_stopped parent s s' Y own_shape); try assumption.
+  exact (map_squash (whnf_head_stopped _ _) stuck).
 Qed.
 
 Definition try_origin_peel_lift (guards : typed_view_attempt) parent
@@ -14437,11 +14523,11 @@ Definition try_origin_peel_lift (guards : typed_view_attempt) parent
 Proof.
  refine (match parent.(request_origin).(origin_type) as T return parent.(request_origin).(origin_type) = T -> _ with
  | tUp s s' Y => fun own_shape => _ | _ => fun _ => None end eq_refl).
- destruct (guarded_whnf_head_using guards parent.(request_origin).(origin_context)
+ destruct (guarded_stopped_lift_using guards parent.(request_origin).(origin_context)
    parent.(request_origin).(origin_type) parent.(request_origin).(origin_type_sorted)) as [stuck|]; [|exact None].
  exact (option_map (retained_value_decision parent.(origin_request) value)
    (later (origin_peel_lift parent s s' Y own_shape)
-     (origin_peel_lift_lower parent s s' Y own_shape stuck value nonproof supported))).
+     (origin_peel_lift_lower_stopped parent s s' Y own_shape stuck value nonproof supported))).
 Defined.
 
 (** The common type may itself be a stuck lift: then both values are read
@@ -14480,8 +14566,8 @@ Proof.
  rewrite (PCUICConversionBoundary.compare_sort_relevance up  ). exact (leq_relevance_eq leq).
 Defined.
 
-Lemma origin_peel_common_lift_lower parent s s' X type_shape
-    (stuck : ∥ C.whnf Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_type) ∥)
+Lemma origin_peel_common_lift_lower_stopped parent s s' X type_shape
+    (stuck : ∥ head_stopped Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_type) ∥)
     (value : parent.(origin_request).(problem_kind) = CompareValue)
     (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
     (supported : origin_forest_supported parent) :
@@ -14493,13 +14579,24 @@ Proof.
  destruct stuck as [stuck].
  unfold view_problem_represents in hl. cbn in hl.
  destruct hl as [[ns [n [nA [normal [rel ->]]]]]|[S [impossible _]]]; [|discriminate impossible].
- destruct (retained_lift_peel_residual Γ t s s' X n nA ns normal (eq_trans rel nonproof) stuck)
+ destruct (retained_stopped_lift_peel_residual Γ t s s' X n nA ns normal (eq_trans rel nonproof) stuck)
    as [nA' [residual [rel' smaller]]].
  exists [pack_comparison_certificate residual; r]. split.
  - exists (pack_comparison_certificate residual), r. split; [reflexivity|]. split; [|exact hr].
    unfold view_problem_represents. cbn. left.
    exists s, n, nA', residual. split; reflexivity.
  - unfold comparison_forest_lt, comparison_certificate_lt in *. cbn [comparison_forest_size]. lia.
+Qed.
+
+Lemma origin_peel_common_lift_lower parent s s' X type_shape
+    (stuck : ∥ C.whnf Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_type) ∥)
+    (value : parent.(origin_request).(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+    (supported : origin_forest_supported parent) :
+  origin_forest_lt (origin_peel_common_lift parent s s' X type_shape) parent.
+Proof.
+  intros. apply (origin_peel_common_lift_lower_stopped parent s s' X type_shape); try assumption.
+  exact (map_squash (whnf_head_stopped _ _) stuck).
 Qed.
 
 Definition try_origin_peel_common_lift (guards : typed_view_attempt) parent
@@ -14511,11 +14608,11 @@ Definition try_origin_peel_common_lift (guards : typed_view_attempt) parent
 Proof.
  refine (match parent.(origin_request).(problem_type) as T return parent.(origin_request).(problem_type) = T -> _ with
  | tUp s s' X => fun type_shape => _ | _ => fun _ => None end eq_refl).
- destruct (guarded_whnf_head_using guards parent.(origin_request).(problem_context)
+ destruct (guarded_stopped_lift_using guards parent.(origin_request).(problem_context)
    parent.(origin_request).(problem_type) parent.(origin_request).(problem_type_sorted)) as [stuck|]; [|exact None].
  pose (child := origin_peel_common_lift parent s s' X type_shape).
  destruct (option_map (retained_value_decision child.(origin_request) eq_refl)
-   (later child (origin_peel_common_lift_lower parent s s' X type_shape stuck value nonproof supported)))
+   (later child (origin_peel_common_lift_lower_stopped parent s s' X type_shape stuck value nonproof supported)))
    as [[yes|error no]|]; [| |exact None].
  - refine (Some (ConvSuccess _)).
    destruct wfΣ as [w], yes as [yes]. pose proof parent.(origin_request).(problem_left_typed) as [source]. apply sq.

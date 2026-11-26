@@ -149,6 +149,20 @@ Proof using All.
     rw -(subst_instance_subst_telescope u [b] 0 Ξ'). exact ih.
 Qed.
 
+
+
+Lemma quotient_prefix_instance u n T Δ :
+  quotient_schema_prefix n T = Some Δ ->
+  quotient_schema_prefix n T@[u] = Some Δ@[u].
+Proof.
+  revert T Δ. induction n as [|n IH]; intros T Δ H.
+  - injection H as <-. reflexivity.
+  - destruct T; try discriminate H.
+    cbn in H. destruct (quotient_schema_prefix n T2) eqn:tail; try discriminate H.
+    injection H as <-. cbn [subst_instance subst_instance_constr quotient_schema_prefix].
+    now rw (IH _ _ tail) subst_instance_context_cons.
+Qed.
+
 (** The same walk, comparing two argument lists: this is what the congruences of
     a saturated node carry. *)
 Lemma conv_ctx_inst_su {Γ args args' Ξ u univs} :
@@ -1157,14 +1171,14 @@ Proof using All.
   (* C26. conv_quot_lift.  Both sides are typed as wholes; the reduct's head
      is the argument of a node of the redex, which the instance moves with the
      node. *)
-  - intros Γ  lift ui decl mk ui' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu u univs cu.
+  - intros Γ  lift ui decl mk ui' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T tel tel'
+      hlift hkind hmk hmkkind hnode hfa hm3 hq ihq hrel ht iht hu ihu schema cert schema' cert' u univs cu.
     rw !subst_instance_mkApps. cbn [map subst_instance subst_instance_constr].
     (* the reduct's head is the instance of the node's argument, which is the
        argument of the instance of the node *)
     change (subst_instance u (aa_arg n4)) with (aa_arg (subst_instance u n4)).
     eapply conv_quot_lift with (m3 := subst_instance u m3);
-      [exact hlift|exact hkind|exact hmk|exact hmkkind| | | | | | |].
+      [exact hlift|exact hkind|exact hmk|exact hmkkind| | | | | | | | | | | ].
     + etransitivity; [exact (f_equal (subst_instance u) hnode)|].
       rw subst_instance_mkApps. cbn [map subst_instance subst_instance_constr].
       reflexivity.
@@ -1174,16 +1188,20 @@ Proof using All.
     + exact (is_relevant_su hrel cu).
     + specialize (iht _ _ cu). now rw subst_instance_mkApps in iht.
     + specialize (ihu _ _ cu). now rw subst_instance_mkApps in ihu.
+    + rw -subst_instance_two. exact (quotient_prefix_instance u _ _ _ schema).
+    + exact (ctx_inst_su cert cu).
+    + rw -subst_instance_two. exact (quotient_prefix_instance u _ _ _ schema').
+    + exact (ctx_inst_su cert' cu).
 
   (* C27. conv_quot_ind *)
-  - intros Γ  ind ui decl mk ui' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu u univs cu.
+  - intros Γ  ind ui decl mk ui' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T tel
+      hind hkind hmk hmkkind hnode hfa hq ihq hrel ht iht hu ihu schema cert u univs cu.
     rw !subst_instance_mkApps. cbn [map subst_instance subst_instance_constr].
     (* the reduct's head is the instance of the node's argument, which is the
        argument of the instance of the node *)
     change (subst_instance u (aa_arg n4)) with (aa_arg (subst_instance u n4)).
     eapply conv_quot_ind;
-      [exact hind|exact hkind|exact hmk|exact hmkkind| | | | | |].
+      [exact hind|exact hkind|exact hmk|exact hmkkind| | | | | | | | ].
     + etransitivity; [exact (f_equal (subst_instance u) hnode)|].
       rw subst_instance_mkApps. cbn [map subst_instance subst_instance_constr].
       reflexivity.
@@ -1192,6 +1210,8 @@ Proof using All.
     + exact (is_relevant_su hrel cu).
     + specialize (iht _ _ cu). now rw subst_instance_mkApps in iht.
     + specialize (ihu _ _ cu). now rw subst_instance_mkApps in ihu.
+    + rw -subst_instance_two. exact (quotient_prefix_instance u _ _ _ schema).
+    + exact (ctx_inst_su cert cu).
 
   (* C28. conv_PI *)
   - intros Γ  t v A ht iht hu ihu hirr u univs cu.
@@ -1265,9 +1285,9 @@ Proof using All.
           | refine (eq_sort_subst_instance  _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
           | refine (leq_sort_subst_instance  _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
           | (eapply (wf_sort_subst_instance Σ); tea; exact wfΣ1) ].
-  - intros Γ  na A B sA sB s' X hB ihB hws hle u univs cu.
+  - intros Γ  na A B sA sB s' X hB ihB hws hle absorbs u univs cu.
     specialize (ihB _ _ cu). rw subst_instance_cons in ihB. cbn in *.
-    rw product_subst_instance. eapply conv_up_Prod.
+    rw product_subst_instance. eapply conv_up_Prod_checked.
     + exact (lt_su (j := j_vass_s na A sA) X cu).
     + exact ihB.
     + first [ exact wfΣ1
@@ -1280,6 +1300,9 @@ Proof using All.
           | refine (eq_sort_subst_instance  _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
           | refine (leq_sort_subst_instance  _ _ u _ _ _ _); [now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2)|eassumption]
           | (eapply (wf_sort_subst_instance Σ); tea; exact wfΣ1) ].
+    + rw -product_subst_instance.
+      eapply eq_sort_subst_instance; [|exact absorbs].
+      now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
   - intros Γ  na A B s1 s1' s2 X hB ihB hB' ihB' w1 w2 l u univs cu.
     specialize (ihB _ _ cu). specialize (ihB' _ _ cu).
     rw subst_instance_cons in ihB. rw subst_instance_cons in ihB'. cbn in *.

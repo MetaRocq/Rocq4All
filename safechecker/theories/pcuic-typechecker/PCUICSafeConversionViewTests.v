@@ -5,8 +5,11 @@ From Equations Require Import Equations.
 From MetaRocq.Common Require Import config Universes BasicAst
   UnivConstraintType uGraph.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect PCUICWfUniverses.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity.
-From MetaRocq.SafeChecker Require Import PCUICSafeConversionComplete.
+From MetaRocq.PCUIC.Syntax Require Import PCUICLiftSubst.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalForms.
+From MetaRocq.SafeChecker Require Import PCUICSafeConversionComplete PCUICSafeConversionView.
+From MetaRocq.SafeChecker Require Import PCUICCertifiedHeadExposure.
+From MetaRocq.SafeChecker Require Import PCUICRetainedLiftNormalization.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
 Set Default Goal Selector "!".
 
@@ -513,3 +516,226 @@ Definition view_empty_record_env : global_env_ext := empty_ext
               ind_universes := Monomorphic_ctx; ind_variance := None |})];
      retroknowledge := Retroknowledge.empty |}.
 Definition view_empty_record_type := tInd view_empty_record_ind [] [].
+
+Local Lemma false_branch {X : Type} (b : bool)
+    (yes : b = true -> option X) (no : b = false -> option X)
+    (disabled : b = false) (result : no disabled = None) :
+    (if b as r return b = r -> option X then yes else no) eq_refl = None.
+Proof. subst b. exact result. Qed.
+
+Local Lemma select_false_branch {X : Type} (b : bool)
+    (yes : b = true -> X) (no : b = false -> X) (disabled : b = false) :
+    (if b as r return b = r -> X then yes else no) eq_refl = no disabled.
+Proof. subst b. reflexivity. Qed.
+
+Section ProductLiftGuard.
+Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}.
+
+Example checker_declines_oversized_product Γ na A B later :
+  global_ext_constraints Σ = UnivConstraintSet.empty ->
+  recursive_computational_head_body (Σ := Σ) Γ
+    (tUp Sort.sProp Sort.type0 (tProd na Sort.type1 Sort.sProp A B)) later = None.
+Proof.
+  intros constraints.
+  unfold recursive_computational_head_body, direct_head_step, direct_eliminator_step,
+    fix_computational_step, quot_computational_step.
+  cbn.
+  assert (blocked : normal_sort_eqb Σ (Sort.sort_of_product Sort.type1 Sort.type0)
+    Sort.type0 = false) by (rewrite constraints; vm_compute; reflexivity).
+  exact (false_branch _ _ _ blocked eq_refl).
+Qed.
+
+Example oversized_product_exposes_without_a_step Γ na A B :
+  global_ext_constraints Σ = UnivConstraintSet.empty ->
+  let product := tProd na Sort.type1 Sort.sProp A B in
+  let lifted := tUp Sort.sProp Sort.type0 product in
+  (forall next, TypingCertificates.whred1 Σ Γ lifted next -> False) /\
+  product_under_lifts lifted = Some product.
+Proof.
+  intros constraints. split; [ | reflexivity].
+  apply blocked_product_lift_no_step; rewrite constraints; vm_compute; reflexivity.
+Qed.
+
+Example apply_product_beneath_two_lifts Γ na A B s target upper f arg :
+  let product := tProd na Sort.type1 Sort.type1 A B in
+  let assigned := tUp target upper (tUp s target product) in
+  typing Σ Γ assigned (tSort upper) ->
+  typing Σ Γ f assigned ->
+  typing Σ Γ arg A ->
+  typing Σ Γ (tApp na Sort.type1 Sort.type1 A B f arg) (subst [arg] 0 B).
+Proof.
+  intros product assigned sorted function_typed argument_typed.
+  pose proof (product_under_lifts_typing Σ Γ assigned upper product sorted eq_refl)
+    as exposed.
+  exact (apply_product_under_lifts Σ Γ assigned product f arg na Sort.type1
+    Sort.type1 A B exposed eq_refl function_typed argument_typed).
+Qed.
+
+Example compare_beneath_two_lifts Γ na A B s target upper :
+  let product := tProd na Sort.type1 Sort.type1 A B in
+  let assigned := tUp target upper (tUp s target product) in
+  typing Σ Γ assigned (tSort upper) -> product_comparison Σ Γ assigned product.
+Proof.
+  intros product assigned sorted.
+  apply compare_at_exposed_product.
+  exact (product_under_lifts_typing Σ Γ assigned upper product sorted eq_refl).
+Qed.
+
+Example retained_oversized_product_keeps_child
+    {pc : PositivityCriterion} {pst : PositivityStable} Γ value na A B :
+  global_ext_constraints Σ = UnivConstraintSet.empty ->
+  forall
+    (sorted : typing Σ Γ (tProd na Sort.type1 Sort.sProp A B) (tSort Sort.sProp))
+    (target_wf : wf_sort Σ Sort.type0)
+    (bound : leq_sort Σ Sort.sProp Sort.type0)
+    (body : retained_normalization (cf := cf) (gc := gc) (Σ := Σ)
+      Γ value (tProd na Sort.type1 Sort.sProp A B) Sort.sProp),
+    exists retained,
+      try_retain_blocked_product Γ value na Sort.type1 Sort.sProp Sort.sProp Sort.type0 A B
+        sorted target_wf bound body = Some retained /\
+      retained_normalization_size retained = S (retained_normalization_size body).
+Proof.
+  intros constraints sorted target_wf bound body.
+  assert (distinct : normal_sort_eqb Σ Sort.sProp Sort.type0 = false)
+    by (rewrite constraints; vm_compute; reflexivity).
+  assert (blocked : normal_sort_eqb Σ (Sort.sort_of_product Sort.type1 Sort.type0)
+    Sort.type0 = false) by (rewrite constraints; vm_compute; reflexivity).
+  exists (retain_blocked_product Γ value na Sort.type1 Sort.sProp Sort.sProp Sort.type0 A B
+    sorted target_wf bound distinct blocked body).
+  split; [apply try_retain_blocked_product_success | reflexivity].
+Qed.
+
+Example normalize_oversized_lift_at_body
+    {pc : PositivityCriterion} {pst : PositivityStable}
+    (normalize : TypingCertificates.DeepNormalizationIn Σ) Γ value na A B s :
+  global_ext_constraints Σ = UnivConstraintSet.empty ->
+  let product := tProd na Sort.type1 Sort.sProp A B in
+  let lifted := tUp Sort.sProp Sort.type0 product in
+  forall (typed : typing Σ Γ value lifted) (sorted : typing Σ Γ lifted (tSort s)),
+    exists distinct blocked,
+      normalize_retained_using normalize Γ value lifted s typed sorted =
+      normalize_blocked_product_using Γ value na Sort.type1 Sort.sProp Sort.sProp Sort.type0 A B s
+        (retain_ordinary_normalization normalize Γ value product Sort.sProp)
+        typed sorted distinct blocked.
+Proof.
+  intros constraints product lifted typed sorted.
+  assert (distinct : normal_sort_eqb Σ Sort.sProp Sort.type0 = false)
+    by (rewrite constraints; vm_compute; reflexivity).
+  assert (blocked : normal_sort_eqb Σ (Sort.sort_of_product Sort.type1 Sort.type0)
+    Sort.type0 = false) by (rewrite constraints; vm_compute; reflexivity).
+  exists distinct, blocked. apply normalize_retained_blocked_product.
+Qed.
+
+Example normalize_reflexive_lift_uses_ordinary_path
+    {pc : PositivityCriterion} {pst : PositivityStable}
+    (normalize : TypingCertificates.DeepNormalizationIn Σ) Γ value na A B s :
+  let lifted := tUp Sort.sProp Sort.sProp (tProd na Sort.type1 Sort.sProp A B) in
+  forall (typed : typing Σ Γ value lifted) (sorted : typing Σ Γ lifted (tSort s)),
+    retained_certificate _ _ _
+      (normalize_retained_using normalize Γ value lifted s typed sorted) =
+    retain_ordinary_normalization normalize Γ value lifted s typed sorted.
+Proof. reflexivity. Qed.
+
+Example normalize_product_lift_exposed_by_reduction
+    {pc : PositivityCriterion} {pst : PositivityStable}
+    (normalize : TypingCertificates.DeepNormalizationIn Σ) Γ value na A B :
+  global_ext_constraints Σ = UnivConstraintSet.empty ->
+  let product := tProd na Sort.type1 Sort.sProp A B in
+  let head := tUp Sort.sProp Sort.type0 product in
+  let assigned := tUp Sort.type0 Sort.type0 head in
+  forall (typed : typing Σ Γ value assigned)
+    (sorted : typing Σ Γ assigned (tSort Sort.type0))
+    (exposed : stopped_head Σ Γ assigned head),
+    (TypingCertificates.whred1 Σ Γ assigned head *
+     match normalize_retained_at_exposed_type normalize Γ value assigned Sort.type0 head
+             typed sorted exposed with
+     | retain_exposed_type _ _ _ _ _ _ _ _ (retain_stopped_lift _ _ _ _ _ _ _ _) => True
+     | _ => False
+     end)%type.
+Proof.
+  intros constraints product head assigned typed sorted exposed.
+  split.
+  - apply TypingCertificates.dn_up_refl. apply normal_sort_eqb_refl.
+  - assert (distinct : normal_sort_eqb Σ Sort.sProp Sort.type0 = false)
+      by (rewrite constraints; vm_compute; reflexivity).
+    assert (blocked : normal_sort_eqb Σ (Sort.sort_of_product Sort.type1 Sort.type0)
+      Sort.type0 = false) by (rewrite constraints; vm_compute; reflexivity).
+    unfold normalize_retained_at_exposed_type.
+    destruct (fst exposed Sort.type0 sorted) as [head_sorted converts].
+    unfold head, product in *.
+    rewrite (normalize_retained_blocked_product normalize Γ value na Sort.type1
+      Sort.sProp Sort.sProp Sort.type0 A B Sort.type0 _ _ distinct blocked).
+    unfold normalize_blocked_product_using.
+    destruct (PCUICConversionBoundary.inversion_tUp head_sorted) as [body_sorted [target_wf bound]].
+    exact I.
+Qed.
+
+End ProductLiftGuard.
+
+Section CertifiedProductExposure.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {pc : PositivityCriterion} {pst : PositivityStable}
+  {Σ : global_env_ext}
+  (environment_ok : ∥ wf Σ ∥)
+  (injectivity : ∥ DeepTypeCtorInjStatement Σ ∥)
+  (neutral_injectivity : ∥ DeclarativeNeutralInjectivity Σ ∥)
+  (normalizes : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
+  (comparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+
+Example certified_exposure_peels_product Γ na dom cod s t u T :
+  let product := tProd na Sort.type1 Sort.type1 dom cod in
+  let assigned := tUp t u (tUp s t product) in
+  forall (typed : ∥ typing Σ Γ assigned T ∥)
+    (sorted : ∥ ∑ r, typing Σ Γ assigned (tSort r) ∥),
+    option_map (@projT1 _ _) (certified_product_exposure environment_ok injectivity
+      neutral_injectivity normalizes comparison Γ assigned T typed sorted) = Some product.
+Proof. reflexivity. Qed.
+
+Example guarded_peel_recognizes_blocked_product Γ na domain codomain T :
+  global_ext_constraints Σ = UnivConstraintSet.empty ->
+  let lifted := tUp Sort.sProp Sort.type0
+    (tProd na Sort.type1 Sort.sProp domain codomain) in
+  forall (typed : ∥ typing Σ Γ lifted T ∥) (guards : typed_view_attempt (Σ := Σ)),
+    guarded_stopped_lift_using environment_ok injectivity neutral_injectivity
+      normalizes comparison guards Γ lifted typed <> None.
+Proof.
+  intros constraints lifted typed guards.
+  assert (distinct : normal_sort_eqb Σ Sort.sProp Sort.type0 = false)
+    by (rewrite constraints; vm_compute; reflexivity).
+  assert (blocked : normal_sort_eqb Σ (Sort.sort_of_product Sort.type1 Sort.type0)
+    Sort.type0 = false) by (rewrite constraints; vm_compute; reflexivity).
+  unfold guarded_stopped_lift_using.
+  destruct (guarded_whnf_head_using environment_ok injectivity neutral_injectivity
+    normalizes comparison guards Γ lifted typed) as [normal|].
+  - discriminate.
+  - cbv beta iota zeta delta [lifted].
+    rewrite (select_false_branch _ _ _ distinct).
+    rewrite (select_false_branch _ _ _ blocked).
+    discriminate.
+Qed.
+
+Example comparison_uses_squashed_stopped_product Γ value other na domain codomain :
+  global_ext_constraints Σ = UnivConstraintSet.empty ->
+  let product := tProd na Sort.type1 Sort.sProp domain codomain in
+  let head := tUp Sort.sProp Sort.type0 product in
+  let assigned := tUp Sort.type0 Sort.type0 head in
+  forall (left : ∥ typing Σ Γ value assigned ∥) (right : ∥ typing Σ Γ other assigned ∥)
+    (sorted : ∥ typing Σ Γ assigned (tSort Sort.type0) ∥)
+    (exposed : ∥ stopped_head Σ Γ assigned head ∥),
+    exists answer, try_compare_at_stopped_product environment_ok injectivity
+      neutral_injectivity normalizes comparison Γ value other assigned Sort.type0
+      head left right sorted exposed = Some answer.
+Proof.
+  intros constraints product head assigned left right sorted exposed.
+  apply try_compare_at_blocked_product; rewrite constraints; vm_compute; reflexivity.
+Qed.
+
+Example comparison_declines_bare_stopped_product Γ value other na sa sb domain codomain s :
+  let product := tProd na sa sb domain codomain in
+  forall (left : ∥ typing Σ Γ value product ∥) (right : ∥ typing Σ Γ other product ∥)
+    (sorted : ∥ typing Σ Γ product (tSort s) ∥)
+    (exposed : ∥ stopped_head Σ Γ product product ∥),
+    try_compare_at_stopped_product environment_ok injectivity neutral_injectivity
+      normalizes comparison Γ value other product s product left right sorted exposed = None.
+Proof. reflexivity. Qed.
+End CertifiedProductExposure.

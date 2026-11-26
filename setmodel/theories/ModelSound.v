@@ -168,9 +168,10 @@ Qed.
 
 Lemma lvl_product_up φ v (sA sB s' : sort) : satisfies v φ ->
   leq_sort φ (Sort.sort_of_product sA sB) s' ->
+  eq_sort φ (Sort.sort_of_product sA s') s' ->
   lvl v (Sort.sort_of_product sA sB) <= lvl v (Sort.sort_of_product sA s').
 Proof.
-  intros hv e. pose proof (sort_of_product_up φ sA sB s' e) as [_ e'].
+  intros hv e e'.
   unfold lvl at 2. rw (to_csort_eq φ v _ _ hv e'). exact (lvl_leq φ v _ _ hv e).
 Qed.
 
@@ -3690,8 +3691,8 @@ Section Sound.
         unfold ctor_sem. fold n.
         refine (trans (proj_dnth idecl (proj_arg p) (skipn n vals) hrel ltac:(lia)) _). rw hnk. exact harg.
     - (* conv_quot_lift *)
-      intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T
-        hl hk hm hmk hnode hfa hm3 _ Xq _ _ Xt _ Xu.
+      intros Γ  lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 m1 m2 m3 fa args Tq T Δ Δ'
+        hl hk hm hmk hnode hfa hm3 _ Xq _ _ Xt _ Xu _ _ _ _.
       pose proof Xt as [[_ [ht]] [_ [_ [hht]]]]. pose proof Xu as [[_ [hu]] [_ [_ [hhu]]]].
       pose proof Xq as [_ [_ [_ [hhq]]]].
       apply pcm_intro; [exact (box ht)|]. constructor. intros v γ hv hγ.
@@ -3732,8 +3733,8 @@ Section Sound.
       refine (trans (qlift_cls _ _ (app _) a0 hresp ha0) _).
       exact (sym (qcls_const _ _ (app _) a0 _ hresp ha0 hqa)).
     - (* conv_quot_ind *)
-      intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T
-        hi hk _ _ _ _ _ _ _ _ Xt _ Xu.
+      intros Γ  ind u decl mk u' decl' n1 n2 n3 n4 n5 m1 m2 m3 fa args Tq T Δ
+        hi hk _ _ _ _ _ _ _ _ Xt _ Xu _ _.
       pose proof Xt as [[_ [ht]] [_ [_ [hht]]]]. pose proof Xu as [[_ [hu]] _].
       apply pcm_intro; [exact (box ht)|]. constructor. intros v γ hv hγ.
       pose proof (hht v γ hv hγ) as [hsp htop].
@@ -3788,7 +3789,7 @@ Section Sound.
       intros v γ hv hγ. split; [|reflexivity]. cbn [interp].
       exact (interp_sort_leq _ v s' s'' _ hv h2 (interp_sort_leq _ v s s' _ hv h1 (hA v γ hv hγ))).
     - (* conv_up_Prod *)
-      intros Γ  na A B sA sB s' hA _ XB _ hle. pose proof XB as [[_ [hB _]] _].
+      intros Γ  na A B sA sB s' hA _ XB _ hle absorbs. pose proof XB as [[_ [hB _]] _].
       destruct (lift_sort hA) as [[_ XA] _]. pose proof XA as [[_ [hA' _]] _].
       assert (hext : forall v γ a, sat_ctx g v γ Γ -> a ∈ interp g v γ A ->
                        sat_ctx g v (scons a γ) (Γ ,, vass na sA A)).
@@ -3797,10 +3798,12 @@ Section Sound.
       + cbn [interp]. refine (interp_sort_leq _ v _ s' _ hv hle _). apply product_sorted.
         * exact (hA' v γ hv hγ).
         * intros a ha. exact (hB v (scons a γ) hv (hext v γ a hγ ha)).
-      + cbn [interp]. pose proof (sort_of_product_up _ sA sB s' hle) as [hle' _].
+      + cbn [interp].
+        assert (hle' : leq_sort Σ sB s')
+          by (etransitivity; [apply leq_sort_product|exact hle]).
         rw -(leq_sort_propositional _ _ _ hle').
         destruct (Sort.is_propositional sB) eqn:hs; [reflexivity|].
-        apply setPi_level; [exact (lvl_product_up _ v sA sB s' hv hle)|].
+        apply setPi_level; [exact (lvl_product_up _ v sA sB s' hv hle absorbs)|].
         intros a ha. exact (product_cod_incl v sA sB _ hs (hB v (scons a γ) hv (hext v γ a hγ ha))).
     - (* conv_up_dom *)
       intros Γ  na A B s1 s1' s2 hA _ XB _ _ _ _ hle. pose proof XB as [[_ [hB _]] _].

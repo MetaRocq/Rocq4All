@@ -28,6 +28,7 @@ Import TemplateConversionFoundations.TemplateConversionTranslation.
 Import TemplateConversionFoundations.TemplateConversionContexts.
 Import TemplateDeltaFreeSource ComputationalSoundness.
 
+From MetaRocq.PCUIC Require Import PCUICQuotientSpineCertificates.
 From MetaRocq.PCUIC.Conversion Require Import PCUICQuotReductRetyping PCUICErasureNormalDeterminism PCUICChainCollapse.
 From MetaRocq.UntypedSafeChecker Require Import UntypedNeutralSoundness.
 From MetaRocq.SafeChecker Require Import TemplateConversionDeltaFreeApplications TemplateConversionDeltaFreeQuotTyping.
@@ -195,6 +196,11 @@ Proof.
  assert (reduct_typed : typing Σ Γ (mkApps n4.(aa_arg) [fa]) T6).
  { cbn [mkApps fa]. eapply (quot_lift_reduct_retyping wfΣ hNorm hInj hHeads Γ lift u decl mk instance declmk
      n1 n2 n3 n4 n5 n6 m1 m2 m3 na sA sB domain codomain T6); eassumption. }
+ destruct (declared_quotient_spine_certificate wfΣ hNorm hInj Γ lift u decl QuotLift
+   [n1;n2;n3;n4;n5;n6] [] T6 declared kind eq_refl typed6) as [tl [pl cl]].
+ pose proof checked6 as typedmk. rewrite matched in typedmk.
+ destruct (declared_quotient_spine_certificate wfΣ hNorm hInj Γ mk instance declmk QuotMk
+   [m1;m2;m3] [] n6.(aa_dom) declaredmk kindmk eq_refl typedmk) as [tm [pm cm]].
  assert (converted : convSpec0 typing Σ Γ
    (mkApps(tConst lift u)[n1;n2;n3;n4;n5;n6]) (mkApps n4.(aa_arg)[fa]) T6).
  { eapply conv_quot_lift with (decl:=decl) (decl':=declmk) (mk:=mk)
