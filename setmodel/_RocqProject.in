@@ -614,6 +614,8 @@ theories/NestedMvpBornOrigCvI5.v
 theories/NestedMvpBornBodiesFinalU2I5.v
 theories/NestedMvpBornBodiesFinalU3I5.v
 theories/NestedMvpBornFinalStepU3x.v
+theories/NestedMvpOrigIxChecks.v
+theories/NestedMvpCtorTypingIx.v
 theories/NestedMvpBornBodyN2.v
 theories/NestedMvpFixLeq.v
 theories/NestedMvpFixLeq2.v
