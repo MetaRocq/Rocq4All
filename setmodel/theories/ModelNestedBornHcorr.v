@@ -161,6 +161,7 @@ Let gs := nested_tau_step_at g0 gt kn tg mt caps #|md.(ind_bodies)|.
 Context (eik : ik = mvp_inner_keys_ix Σ kn tg md) (ekeys : keys = mvp_keys_k_ix Σ kn tg md ik).
 Context (wd : bool) (hold : mvp_born_oldkeyb_ix Σ kn tg md Tf) (hcok : mvp_caps_ok_ix Σ kn tg md ik)
   (hccl : mvp_caps_closed_ix Σ kn tg md ik) (hdeps : mvp_deps_gokb_ix Σ kn tg md ik wd).
+Section BornField.
 Context (b : one_inductive_body) (hb : In b md.(ind_bodies)) (c : constructor_body) (hc : In c b.(ind_ctors)).
 Let Tc := List.rev c.(cstr_args).
 Let fo := mvp_first_occ_ix Σ kn Tc.
@@ -234,6 +235,74 @@ Proof.
   - rewrite /mvp_original_field_sh_ix hocc mvp_view_of_term_target.
     exact (GR.interp_rename_on _ _ gs g' w Es _ (nested_tau_step_at_rename_on g0 gt kn tg mt caps #|md.(ind_bodies)| tgof)
       (src_occb_ok _ _ _ _ htg)).
+Qed.
+
+End BornField.
+
+Lemma mvp_orig_sorts_sh_ix_types tbl g q T :
+  map decl_type (mvp_orig_sorts_sh_ix Σ kn tg md ik tbl g q T) = map decl_type T.
+Proof. induction T as [|d T IH] in q |- *; cbn; [reflexivity|]. now rewrite IH. Qed.
+
+(** The born constructor view of the emitted block and its correspondence
+    with the source constructors ([hsct] of [NewIndG] at the born block). *)
+Definition born_cw (tbl : mvp_ctab) (i : nat) (b : one_inductive_body) (c : constructor_body) : constructor_body :=
+  nested_declaration_constructor tg (mvp_instance md) #|md.(ind_bodies)| (mvp_params md) i (ind_sort b)
+    (mvp_original_constructor_sh_ix Σ kn tg md ik keys tbl c).
+
+Context (mt_params : mt.(ind_params) = nested_binders_context (mvp_params md))
+  (mono : md.(ind_universes) = Monomorphic_ctx)
+  (hpa : forallb is_assumption md.(ind_params)) (hnp : md.(ind_npars) = #|md.(ind_params)|).
+
+Lemma born_sctors_corr tbl i b : In b md.(ind_bodies) ->
+  (forall c, In c b.(ind_ctors) ->
+     tau_fields_okb tg mt 0 [] (List.rev (born_cw tbl i b c).(cstr_args)) (born_cw tbl i b c).(cstr_indices) = true) ->
+  (forall c q d, In c b.(ind_ctors) -> nth_error (List.rev c.(cstr_args)) q = Some d ->
+     src_occb kn tg #|md.(ind_bodies)| (decl_type d)) ->
+  (forall c q d Δ ind' u' args' s', In c b.(ind_ctors) -> nth_error (List.rev c.(cstr_args)) q = Some d ->
+     decompose_prods (decl_type d) Sort.sProp = (Δ, tInd ind' u' args', s') -> inductive_mind ind' = kn ->
+     forallb (no_ind_occ kn) args') ->
+  (forall c t, In c b.(ind_ctors) -> In t c.(cstr_indices) -> src_occb kn tg #|md.(ind_bodies)| t) ->
+  (forall c q d Es, In c b.(ind_ctors) -> nth_error (List.rev c.(cstr_args)) q = Some d ->
+   let fo := mvp_first_occ_ix Σ kn (List.rev c.(cstr_args)) in
+   forall ind k, mvp_occurrence_k_ix Σ kn tg md ik fo q d.(decl_type) = Some (ind, k) ->
+   forall ind0 u args a n t', d.(decl_type) = tInd ind0 u args -> In a (firstn (mvp_ind_npars Σ ind0 args) args) ->
+     mvp_inner_view_ix Σ kn q a = Some (n, t') ->
+     (forall X, (forall i, i < q -> noccur_between i 1 X) ->
+        interp g' w Es X ≡
+        interp g' w (tau_cap_env gt mt v [] #|mvp_bcaps Tf k| Bs (map Es (List.rev (mvp_occ_captures Σ q d.(decl_type)))))
+          (mvp_abstract (mvp_occ_captures Σ q d.(decl_type)) q X)) ->
+     interp g' w Es (nested_map_names (mvp_rename kn tg) a) ≡
+     interp g' w (tau_cap_env gt mt v [] #|mvp_bcaps Tf k| Bs (map Es (List.rev (mvp_occ_captures Σ q d.(decl_type)))))
+       (mvp_arg_k_ix Σ kn tg md ik fo q (mvp_occ_captures Σ q d.(decl_type)) a)) ->
+  sctors_corr gt tg mt xpredT v [] caps Bs gs md [] Bs kn b.(ind_ctors) (map (born_cw tbl i b) b.(ind_ctors)).
+Proof.
+  intros hbin hokb hsrc hrarg hidx hinner.
+  pose (fo := fun c : constructor_body => mvp_first_occ_ix Σ kn (List.rev c.(cstr_args))).
+  apply (TauSourceG.tau_sctors_corr_of [] kn tg md g0 gt hgt caps mt mt_params mt_npars (eq_trans eu (eq_sym mono)) tgof sht mono v nopi
+    hpa hnp b Bs hl (mvp_instance md) #|md.(ind_bodies)| (born_cw tbl i b)
+    (fun c => mvp_original_field_sh_ix Σ kn tg md ik keys (fo c)) (fun c => mvp_fixedb_ix Σ kn tg md ik (fo c))
+    (fun c => mvp_orig_sorts_sh_ix Σ kn tg md ik tbl (fo c) 0 (List.rev c.(cstr_args)))
+    (fun c q => mvp_params_at (mvp_npars md) q ++ map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices))).
+  - intros c hc.
+    have eidx : (born_cw tbl i b c).(cstr_indices) = map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices).
+    { rewrite /born_cw /= ST.nested_fields_result skipn_app skipn_all2; [by rewrite mvp_params_at_length /mvp_params List.length_rev length_map|].
+      by rewrite mvp_params_at_length /mvp_params List.length_rev length_map Nat.sub_diag skipn_0. }
+    split; [by rewrite /born_cw /= List.rev_involutive|split; [exact (mvp_orig_sorts_sh_ix_types tbl _ 0 _)|split; [exact eidx|exact (hokb c hc)]]].
+  - intros c hc q d Es hq hEs capinv.
+    exact (born_field_corr b hbin c hc q d Es hq (hsrc c q d hc hq) hEs capinv (hinner c q d Es hc hq)).
+  - intros c hc q d Δ ind' u' args' s' hq hdec hm.
+    split; [exact (hrarg c q d Δ ind' u' args' s' hc hq hdec hm)|split; [exact (hsrc c q d hc hq)|]].
+    destruct (mvp_occurrence_k_ix Σ kn tg md ik (fo c) q (decl_type d)) as [[ind k]|] eqn:hocc.
+    + destruct (mvp_occurrence_k_ix_inv Σ kn tg md ik _ _ _ _ _ hocc) as (args & et & hmi & hne).
+      rewrite et in hdec. cbn in hdec. injection hdec as _ e1 _ _. subst ind'. congruence.
+    + by rewrite /mvp_original_field_sh_ix hocc mvp_view_of_term_target.
+  - intros c hc q d hq hfx.
+    destruct (andb_prop _ _ hfx) as [hnokn hnone].
+    destruct (mvp_occurrence_k_ix Σ kn tg md ik (fo c) q (decl_type d)) as [ik'|] eqn:hocc; [discriminate|].
+    destruct (andb_prop _ _ (hsrc c q d hc hq)) as [hnotg _].
+    split; [by rewrite /mvp_original_field_sh_ix hocc mvp_view_of_term_target|].
+    exact (no_ind_occ_mvp_rename_target kn tg _ hnokn hnotg).
+  - intros c hc t ht. exact (hidx c t hc ht).
 Qed.
 
 End BornCtor.
