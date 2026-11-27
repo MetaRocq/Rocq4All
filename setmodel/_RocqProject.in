@@ -593,6 +593,7 @@ theories/NestedMvpBornFinalStepNpIx.v
 theories/ModelNestedKKBornFoldIx.v
 theories/ModelNestedBornKbx.v
 theories/ModelNestedBornKbxNp.v
+theories/ModelNestedBornKbxTau.v
 theories/NestedMvpBornRank.v
 theories/NestedMvpBornInstIx.v
 theories/ModelNestedBornCorrR.v
