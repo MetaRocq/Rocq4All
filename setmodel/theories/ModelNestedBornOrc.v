@@ -5,6 +5,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICUnivSubstitutionConv PCUICLiftSubst.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICInductiveRenaming.
 From MetaRocq.SetModel Require Import FreshNameInvariance.
+From MetaRocq.PCUIC Require PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import NestedFixedPoint ModelSets ModelPCUICLemmas ModelInterp.
 From MetaRocq.SetModel Require Import ModelSound ModelGlobal ModelInductive ModelTelescope ModelRealizedEnvironment.
 From MetaRocq.SetModel Require Import NestedMutualDeclarations ModelNestedGenv SupportedNestedSpec NestedMutualSyntax.
@@ -149,15 +150,26 @@ Qed.
 
 Definition born_kinstb (T : mvp_btab) : bool :=
   forallb (fun k => match mvp_container rest k with
-    | Some cmd => match cmd.(ind_universes) with Monomorphic_ctx => match k.1.2 with [] => true | _ => false end | _ => false end
+    | Some cmd => match cmd.(ind_universes) with
+      | Monomorphic_ctx => match k.1.2 with [] => true | _ => false end
+      | Polymorphic_ctx c =>
+        forallb (fun l => LevelSet.subset (Universe.levels l) (global_levels univs)) k.1.2 &&
+        (#|k.1.2| =? #|c.1|) && UnivConstraintSet.is_empty c.2 end
     | None => true end) (mvp_bkeys T).
 
 Lemma born_hk_inst (T : mvp_btab) : born_kinstb T = true -> forall φ k cmd, In k (mvp_bkeys T) -> mvp_container rest k = Some cmd ->
   consistent_instance_ext (Σt, φ) cmd.(ind_universes) k.1.2.
 Proof.
  move=> /forallb_forall h φ k cmd hk e. move: (h k hk). rewrite e.
- destruct (ind_universes cmd); [|discriminate]. destruct (k.1.2); [|discriminate].
- intros _. reflexivity.
+ destruct (ind_universes cmd) as [|c].
+ - destruct (k.1.2); [|discriminate]. intros _. reflexivity.
+ - move=> /andP [/andP [hl hn] he]. cbn. split; [|split].
+   + eapply forallb_impl; [|exact hl]. intros l _ hs.
+     apply LevelSet.subset_spec. intros x hx. apply LevelSet.union_spec. right.
+     move: hs => /LevelSet.subset_spec hs. exact (hs x hx).
+   + apply Nat.eqb_eq. exact hn.
+   + intros v _ x hx. apply PCUICUnivSubstitutionConv.In_subst_instance_cstrs in hx as (c' & _ & hc').
+     move: he => /UnivConstraintSet.is_empty_spec he. destruct (he c' hc').
 Qed.
 
 Definition born_kfreeb (T : mvp_btab) : bool :=
@@ -189,6 +201,37 @@ Proof. move=> /forallb_forall h k cmd hk e. move: (h k hk). rewrite e. exact. Qe
 (** The key-wise checks in one boolean (without [caps], which is a parameter of the field). *)
 Definition born_kfactsb (T : mvp_btab) : bool :=
   born_knodupb (mvp_bkeys T) && born_kinstb T && born_kfreeb T && born_kcub T.
+
+Lemma born_kfactsb_nd T : born_kfactsb T = true -> born_knodupb (mvp_bkeys T) = true.
+Proof. rewrite /born_kfactsb. move=> /andP [/andP [/andP [h _] _] _]. exact h. Qed.
+Lemma born_kfactsb_inst T : born_kfactsb T = true -> born_kinstb T = true.
+Proof. rewrite /born_kfactsb. move=> /andP [/andP [/andP [_ h] _] _]. exact h. Qed.
+Lemma born_kfactsb_free T : born_kfactsb T = true -> born_kfreeb T = true.
+Proof. rewrite /born_kfactsb. move=> /andP [/andP [_ h] _]. exact h. Qed.
+Lemma born_kfactsb_cu T : born_kfactsb T = true -> born_kcub T = true.
+Proof. rewrite /born_kfactsb. move=> /andP [_ h]. exact h. Qed.
+
+(** [born_kbx_tau] at the typed oracles, with [hnd], [hrdok], [hk_xok],
+    [hk_nok], [hk_decl], [hk_inst], [hk_free], [hk_caps] and [hcu]
+    discharged (by [born_kfactsb], [born_kcapsb] and the oracle
+    soundness).  Left: [hokb] at these oracles, [hk_args] and the
+    structural context of [born_kbx_tau]. *)
+Definition born_kbx_tau_orc ue hue md' hX hpre hok fkn ci fok bnd idx pnoc gnoc cls clt nop udecl hnov
+  hsort src_asm bnone bnoc hw0 blk wd hold hcok hccl hdeps hd1 rdf dk rk
+  (hkf : born_kfactsb B.(bsh_T) = true) (hkc : born_kcapsb B.(bsh_T) = true) hokb hk_args
+  md1 hu hrest hud hon hnc hz ne mono' hnov' cl1 clA cl1' clo g0 m0 m :=
+  let hkf' := hkf in
+  @born_kbx_tau orc hxf cf sb ftf ft2f univs retro rest kn md' X caps hup hX hpre hok wfr fkn
+    sht mono nopi ci fok bnd idx pnoc gnoc cls clt nop udecl hnov hsort src_asm bnone bnoc hw0
+    blk wd hold hcok hccl hdeps hd1
+    (born_hcu B.(bsh_T) (born_kfactsb_cu _ hkf'))
+    (fun _ => mvp_beta_xokw ue rest) (fun _ => mvp_nokdb (ft := ftf rest kn tg md) rest tg md)
+    rdf (BornDen.born_rdalt tg B.(bsh_T) (fun _ => mvp_beta_xokw ue rest) (fun _ => mvp_nokdb (ft := ftf rest kn tg md) rest tg md) rdf) dk rk
+    (born_knodupb_sound _ (born_kfactsb_nd _ hkf'))
+    hokb (fun k fd q tc h => h) (born_hk_xok ue hue) born_hk_nok (born_hk_decl B.(bsh_T))
+    (born_hk_inst B.(bsh_T) (born_kfactsb_inst _ hkf'))
+    (born_hk_free B.(bsh_T) (born_kfactsb_free _ hkf')) hk_args (born_hk_caps B.(bsh_T) hkc)
+    md1 hu hrest hud hon hnc hz ne mono' hnov' cl1 clA cl1' clo g0 m0 m.
 
 End BornOrc.
 End ModelNestedBornOrc.
