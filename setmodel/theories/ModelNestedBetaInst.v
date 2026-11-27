@@ -109,6 +109,12 @@ Definition born_xokc {orc : mvp_orc} {hxf : mvp_hxf} (ue : option LevelSet.t) (r
     | _ => false end
   else false.
 
+(** The selector used by the born certificate: [false] is the gate
+    oracle, [true] its extension by [born_icmp]. *)
+Definition born_xos {orc : mvp_orc} {hxf : mvp_hxf} (c : bool) (ue : option LevelSet.t) (rest : global_declarations) :
+  list term -> term -> term -> term -> bool :=
+  if c then born_xokc ue rest else mvp_beta_xokw ue rest.
+
 Module ModelNestedBetaInst (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedNokBeta.ModelNestedNokBeta Z C.
 Import L TauCorr.
