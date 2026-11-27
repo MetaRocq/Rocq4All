@@ -4,6 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICUnivSubstitutionConv PCUICLiftSubst.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICInductiveRenaming.
+From MetaRocq.SetModel Require Import FreshNameInvariance.
 From MetaRocq.SetModel Require Import NestedFixedPoint ModelSets ModelPCUICLemmas ModelInterp.
 From MetaRocq.SetModel Require Import ModelSound ModelGlobal ModelInductive ModelTelescope ModelRealizedEnvironment.
 From MetaRocq.SetModel Require Import NestedMutualDeclarations ModelNestedGenv SupportedNestedSpec NestedMutualSyntax.
@@ -125,6 +126,69 @@ Proof.
     refine (tau_tsat_sat_ctx_g gt hgt [] v _ γ' Bs hall hts _).
     intros i. refine (trans (hγp i) _). unfold penv, ptel. rewrite emt. reflexivity.
 Qed.
+
+(** Decidable discharges of the key-wise oracle facts of [born_kbx_tau]
+    ([hnd], [hk_decl], [hk_inst], [hk_free], [hk_caps]), for any table [T]. *)
+Fixpoint born_knodupb (l : list mvp_key) : bool :=
+  match l with [] => true | k :: l => negb (existsb (fun k' => k == k') l) && born_knodupb l end.
+
+Lemma born_knodupb_sound l : born_knodupb l = true -> NoDup l.
+Proof.
+ induction l as [|k l IH]; cbn; [constructor|].
+ move=> /andP [hn hl]. constructor; [|exact (IH hl)].
+ intros hin. move/negP: hn; apply. apply existsb_exists; exists k; split; [exact hin|apply eqb_refl].
+Qed.
+
+Lemma born_hk_decl (T : mvp_btab) : forall k cmd, In k (mvp_bkeys T) -> mvp_container rest k = Some cmd ->
+  declared_minductive Σt k.1.1 cmd.
+Proof.
+ intros k cmd _. rewrite /mvp_container.
+ destruct (lookup_global rest k.1.1) as [[|c]|] eqn:e; try discriminate.
+ move=> [= <-]. rewrite /declared_minductive /=. right. exact (FreshNameInvariance.lookup_global_In _ _ _ e).
+Qed.
+
+Definition born_kinstb (T : mvp_btab) : bool :=
+  forallb (fun k => match mvp_container rest k with
+    | Some cmd => match cmd.(ind_universes) with Monomorphic_ctx => match k.1.2 with [] => true | _ => false end | _ => false end
+    | None => true end) (mvp_bkeys T).
+
+Lemma born_hk_inst (T : mvp_btab) : born_kinstb T = true -> forall φ k cmd, In k (mvp_bkeys T) -> mvp_container rest k = Some cmd ->
+  consistent_instance_ext (Σt, φ) cmd.(ind_universes) k.1.2.
+Proof.
+ move=> /forallb_forall h φ k cmd hk e. move: (h k hk). rewrite e.
+ destruct (ind_universes cmd); [|discriminate]. destruct (k.1.2); [|discriminate].
+ intros _. reflexivity.
+Qed.
+
+Definition born_kfreeb (T : mvp_btab) : bool :=
+  forallb (fun k => forallb (tau_free tg 0) (map nb_type (mvp_bcaps T k))) (mvp_bkeys T).
+
+Lemma born_hk_free (T : mvp_btab) : born_kfreeb T = true -> forall k cmd, In k (mvp_bkeys T) -> mvp_container rest k = Some cmd ->
+  forallb (tau_free tg 0) (map nb_type (mvp_bcaps T k)) = true.
+Proof. move=> /forallb_forall h k cmd hk _. exact (h k hk). Qed.
+
+Definition born_kcapsb (T : mvp_btab) : bool :=
+  forallb (fun k => match mvp_container rest k with
+    | Some cmd => forallb (fun j => caps j =? #|mvp_bcaps T k|) (BornDen.mvp_bcopy_idx rest md T k cmd)
+    | None => true end) (mvp_bkeys T).
+
+Lemma born_hk_caps (T : mvp_btab) : born_kcapsb T = true -> forall k cmd b j, In k (mvp_bkeys T) -> mvp_container rest k = Some cmd ->
+  nth_error (BornDen.mvp_bcopy_idx rest md T k cmd) b = Some j -> caps j = #|mvp_bcaps T k|.
+Proof.
+ move=> /forallb_forall h k cmd b j hk e hb. move: (h k hk). rewrite e => /forallb_forall hj.
+ apply Nat.eqb_eq, hj. exact (nth_error_In _ _ hb).
+Qed.
+
+Definition born_kcub (T : mvp_btab) : bool :=
+  forallb (fun k => match mvp_container rest k with Some _ => closedu_instance 0 k.1.2 | None => true end) (mvp_bkeys T).
+
+Lemma born_hcu (T : mvp_btab) : born_kcub T = true -> forall k cmd, In k (mvp_bkeys T) -> mvp_container rest k = Some cmd ->
+  closedu_instance 0 k.1.2.
+Proof. move=> /forallb_forall h k cmd hk e. move: (h k hk). rewrite e. exact. Qed.
+
+(** The key-wise checks in one boolean (without [caps], which is a parameter of the field). *)
+Definition born_kfactsb (T : mvp_btab) : bool :=
+  born_knodupb (mvp_bkeys T) && born_kinstb T && born_kfreeb T && born_kcub T.
 
 End BornOrc.
 End ModelNestedBornOrc.
