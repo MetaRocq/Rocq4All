@@ -25,7 +25,10 @@
    - (b) hk_args beyond args_capb_mt needs *semantic* soundness of the sopenz arms. They type the name-swapped argument in the source decls (kn ↦ md), whereas tau_open_arg needs typing in Σt over mt.params. A transfer from source typing to target typing with hole semantics is required (deep). Not attempted.
    - (c) Hence kbx_tau is not plugged into `mvp_kkbx_cert`: the boolean would be false on convSpec0 and the structural context still has to come from gate booleans.
 7. **Timings.** TauSource 17.69/17.78 → 18.28/18.12 s (+2.6%). BornDen 10.71/10.90 → 11.10/10.96 s (+1.6%). ModelNestedEnvTests 103.31 → 102.78 s. New: NokBeta 4.8 s, BornArgs 6.4 s. BornOrc and KbxTau unchanged (the BornOrc edit was reverted).
-8. **Next.** (a) instance-insensitivity lemma + β-arg comparison (keys 6/8/9); (b) key 6 table normalisation and the key 9 view branch; (c) sopenz semantic soundness for hk_args; (d) cert wiring via born_kbx_tau_args.
+8. **T6: typing keys 39/40 [vm]** (Probe143t, 9849 s, typed nk, new rdalt). born_key_okb is false for both. Each has one copy (to 54 / 55); ctor 0 is fine.
+   - ctor 1: fields 0-3 are fixed→fixed and accepted. Field 4 is source-fixed→target-rec with okf false and **lok false**. Field 5 is fixed→rec with okf false but lok true.
+   - So the only failing field is the q=4 fixed→rec field, the same shape as convSpec0 keys 6/8/9 (presumably the same β-argument annotation mismatch, blocker 6a; not confirmed per argument).
+9. **Next.** (a) instance-insensitivity lemma + β-arg comparison (keys 6/8/9); (b) key 6 table normalisation and the key 9 view branch; (c) sopenz semantic soundness for hk_args; (d) cert wiring via born_kbx_tau_args.
 
 **RESUME HERE (run 142, 2026-11-27).** Oracle soundness for the born mt; np chain merged. Not wired into the cert yet. PA identical, `make -q real-all` = 0. Gate dependency edited (TauSource): ModelNestedEnvTests re-timed 103.7-104.3 s (ref ~102). Probes and timings in `design/upb-recorder/r142/`.
 
