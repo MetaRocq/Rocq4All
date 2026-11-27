@@ -596,6 +596,7 @@ theories/ModelNestedBornSelf.v
 theories/ModelNestedBornDen.v
 theories/NestedMvpBornNoInner.v
 theories/ModelNestedBornHcorr.v
+theories/ModelNestedBornBlock.v
 theories/ModelNestedBornPass.v
 theories/NestedMvpBornBodyN2.v
 theories/NestedMvpFixLeq.v
