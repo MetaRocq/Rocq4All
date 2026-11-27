@@ -1951,25 +1951,38 @@ Proof.
   - intros c hc t ht. exact (mvp_indices_okb_spec kn tg md idx b c t hbin hc ht).
 Qed.
 
-Theorem tau_ind_sem_transfer Is : Sort.is_propositional b.(ind_sort) = false -> caps i = 0 ->
+(** Run 138 (L6): [tau_ind_sem_transfer] generalised in place over the
+    target body [bt] and its constructor correspondence (the old statement
+    is the instance at [b'], [tau_sctors_corr]). *)
+Theorem tau_ind_sem_transfer_of (bt : one_inductive_body) (hbt : nth_error mt.(ind_bodies) i = Some bt)
+  (hsc : sctors_corr gt tg mt xpredT v [] caps Bs gs md [] Bs kn b.(ind_ctors) bt.(ind_ctors))
+  (hasm : forall c, In c b.(ind_ctors) -> forallb is_assumption (List.rev c.(cstr_args))) Is :
+  Sort.is_propositional b.(ind_sort) = false -> caps i = 0 ->
   tau_img gt tg mt xpredT caps [] v Bs i Is ≡ ind_sem gs md b [] v (Bs ++ Is).
 Proof.
   intros hsort ci.
-    have dt : declared_minductive Σt tg mt by (rewrite /declared_minductive /lookup_env /=; now left).
+  have dt : declared_minductive Σt tg mt by (rewrite /declared_minductive /lookup_env /=; now left).
   have eu : ind_universes mt = Monomorphic_ctx by (rewrite mt_univ; exact mono).
   have instt : consistent_instance_ext (Σt, φ) mt.(ind_universes) [] by (rewrite eu; reflexivity).
   have hnpt : ind_npars mt = np := tau_target_npars.
   have Bsl : #|Bs| = ind_npars mt by rewrite hnpt.
   have Asl : #|Bs| = ind_npars md by rewrite hnp.
   refine (tau_source_realization Σt gt modeled wfr eq_refl tg mt xpredT sht dt φ v valid [] instt caps nopi Bs Bsl fit
-    gs md [] Bs Asl i b b' tau_body_target eq_refl ci hsort _ kn Is tau_sctors_corr).
+    gs md [] Bs Asl i b bt hbt eq_refl ci hsort _ kn Is hsc).
   intros k c hk.
-  have hbin : In b md.(ind_bodies) := nth_error_In _ _ hb.
-  have hc : In c b.(ind_ctors) := nth_error_In _ _ hk.
-  move: deps => /forallb_forall /(_ _ hbin) /forallb_forall /(_ _ hc) hdeps.
-  have hass := mvp_depsb_assumptions _ _ _ _ _ _ _ hdeps.
+  have hass := hasm c (nth_error_In _ _ hk).
   split; [exact (proj1 (forallb_assumption_spec _) hass)|].
   apply ST.context_assumptions_forallb. rewrite -forallb_rev. exact hass.
+Qed.
+
+Theorem tau_ind_sem_transfer Is : Sort.is_propositional b.(ind_sort) = false -> caps i = 0 ->
+  tau_img gt tg mt xpredT caps [] v Bs i Is ≡ ind_sem gs md b [] v (Bs ++ Is).
+Proof.
+  apply (tau_ind_sem_transfer_of b' tau_body_target tau_sctors_corr).
+  intros c hc.
+  have hbin : In b md.(ind_bodies) := nth_error_In _ _ hb.
+  move: deps => /forallb_forall /(_ _ hbin) /forallb_forall /(_ _ hc) hdeps.
+  exact (mvp_depsb_assumptions _ _ _ _ _ _ _ hdeps).
 Qed.
 
 End TBody.

@@ -91,10 +91,6 @@ Context (modeled : realized_env_model Σt gt) (hg0 : genv_ok g0) (hgt : genv_ok 
   (hsct : forall φ v, satisfies v (global_ext_constraints (Σt, φ)) -> forall i b, nth_error md.(ind_bodies) i = Some b ->
      forall Bs, #|Bs| = #|md.(ind_params)| -> pars_fit gt mt (subst_instance_valuation [] v) Bs ->
      sctors_corr gt tg mt xpredT v [] caps Bs gs md [] Bs kn b.(ind_ctors) (bv i b).(ind_ctors))
-  (hsem : forall φ v, satisfies v (global_ext_constraints (Σt, φ)) -> forall i b, nth_error md.(ind_bodies) i = Some b ->
-     forall Bs, #|Bs| = #|md.(ind_params)| -> pars_fit gt mt (subst_instance_valuation [] v) Bs ->
-     forall Is, Sort.is_propositional b.(ind_sort) = false -> caps i = 0 ->
-     tau_img gt tg mt xpredT caps [] v Bs i Is ≡ ind_sem gs md b [] v (Bs ++ Is))
   (caps0 : forall i, i < #|md.(ind_bodies)| -> caps i = 0)
   (src : mvp_source_okb md)
   (src_asm : forall b c, In b md.(ind_bodies) -> In c b.(ind_ctors) -> forallb is_assumption (List.rev c.(cstr_args)))
@@ -226,6 +222,17 @@ Lemma decl_target' i b : nth_error md.(ind_bodies) i = Some b ->
   declared_inductive Σt (mkInd tg i) mt (bv i b).
 Proof. exact (decl_target_g i b). Qed.
 
+(** Run 138: the source values of a body, from the constructor
+    correspondence [hsct] ([tau_ind_sem_transfer_of]). *)
+Lemma hsem_g φ v (hv : satisfies v (global_ext_constraints (Σt, φ))) i b (hb : nth_error md.(ind_bodies) i = Some b)
+  Bs (hl : #|Bs| = #|md.(ind_params)|) (fit : pars_fit gt mt (subst_instance_valuation [] v) Bs) Is :
+  Sort.is_propositional b.(ind_sort) = false -> caps i = 0 ->
+  tau_img gt tg mt xpredT caps [] v Bs i Is ≡ ind_sem gs md b [] v (Bs ++ Is).
+Proof.
+  exact (tau_ind_sem_transfer_of univs retro rest kn tg md g0 gt caps mt mt_npars mt_univ modeled wfr sht mono φ v hv nopi hnp
+    i b Bs hl fit (bv i b) (mt_orig i b hb) (hsct φ v hv i b hb Bs hl fit) (fun c hc => src_asm b c (nth_error_In _ _ hb) hc) Is).
+Qed.
+
 (** The source values at the empty instance are the τ image. *)
 Lemma tau_sem_nil φ v (hv : satisfies v (global_ext_constraints (Σt, φ))) i b args :
   nth_error md.(ind_bodies) i = Some b ->
@@ -238,7 +245,7 @@ Proof.
   have hl := pars_fit_len _ _ _ _ hf.
   have hl1 : #|firstn mt.(ind_npars) args| = #|md.(ind_params)|.
   { rw length_firstn Nat.min_l; [exact hl|]. exact mt_npars. }
-  pose proof (e := hsem φ v hv i b hb
+  pose proof (e := hsem_g φ v hv i b hb
     (firstn mt.(ind_npars) args) hl1 hf1 (skipn mt.(ind_npars) args)
     (source_relevant md b src (nth_error_In _ _ hb)) (caps0 i (nth_error_Some_length hb))).
   rw firstn_skipn in e. exact e.
@@ -986,13 +993,6 @@ Proof.
     exact (tau_sctors_corr univs retro rest kn tg md g0 gt hgt caps mt hpars
        (TauSource.tau_target_npars rest kn tg md) eq_refl (mvp_compile_original_body rest kn tg md)
        (tau_compile_mt_copy rest kn tg md) tgof modeled wfr modeled0 ftg sht mono φ v nopi
-       (tau_compile_orig_okb rest kn tg md blk) (tau_compile_kx_cu rest kn tg md copy)
-       (tau_compile_kx_args univs rest kn tg md copy keys_levels) (tau_compile_kx_ccl rest kn tg md copy)
-       (kxr φ v hv) deps fok bnd capsok idx hpa hnp i b hb Bs hl fit).
-  - intros φ v hv i b hb Bs hl fit.
-    exact (tau_ind_sem_transfer univs retro rest kn tg md g0 gt hgt caps mt hpars
-       (TauSource.tau_target_npars rest kn tg md) eq_refl (mvp_compile_original_body rest kn tg md)
-       (tau_compile_mt_copy rest kn tg md) tgof modeled wfr modeled0 ftg sht mono φ v hv nopi
        (tau_compile_orig_okb rest kn tg md blk) (tau_compile_kx_cu rest kn tg md copy)
        (tau_compile_kx_args univs rest kn tg md copy keys_levels) (tau_compile_kx_ccl rest kn tg md copy)
        (kxr φ v hv) deps fok bnd capsok idx hpa hnp i b hb Bs hl fit).
