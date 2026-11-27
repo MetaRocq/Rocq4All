@@ -341,10 +341,13 @@ Qed.
     per-key facts. *)
 Section BornLink.
 (** [born_K] has to live in [Set]; keys are therefore named by their
-    position in [mvp_bkeys Tf] ([dk]: the junk key past the end). *)
+    position in [mvp_bkeys Tf] ([dk] is never read). *)
 Context (dk : mvp_key).
-Definition born_K : Set := nat.
-Definition born_key_of (k : born_K) : mvp_key := nth k (mvp_bkeys Tf) dk.
+Definition born_K : Set := sig (fun i : nat => i <? #|mvp_bkeys Tf| = true).
+Definition born_key_of (k : born_K) : mvp_key := nth (proj1_sig k) (mvp_bkeys Tf) dk.
+
+Lemma born_key_of_in k : In (born_key_of k) (mvp_bkeys Tf).
+Proof. apply nth_In. destruct k as [i h]. cbn. by apply Nat.ltb_lt. Qed.
 Context (cmd : born_K -> mutual_inductive_body) (selc : born_K -> nat -> bool) (copies : born_K -> list nat)
   (rk : born_K -> nat)
   (closed_uc : forall k, closedu_instance 0 (born_key_of k).1.2)
@@ -358,16 +361,30 @@ Definition born_kcapTs (k : born_K) : list term := map nb_type (mvp_bcaps Tf (bo
 Fixpoint born_kidx (k' : mvp_key) (l : list mvp_key) (n : nat) : option nat :=
   match l with [] => None | k :: l => if k == k' then Some n else born_kidx k' l (S n) end.
 
-Lemma born_kidx_spec k' l n j : born_kidx k' l n = Some j -> n <= j /\ nth (j - n) l dk = k'.
+Lemma born_kidx_spec k' l n j : born_kidx k' l n = Some j -> n <= j /\ j < n + #|l| /\ nth (j - n) l dk = k'.
 Proof.
   induction l as [|k l IH] in n |- *; cbn; [discriminate|].
-  destruct (eqb_spec k k') as [<-|]; [intros e; injection e as <-; split; [lia|by rewrite Nat.sub_diag]|].
-  intros h. destruct (IH _ h) as [h1 h2]. split; [lia|]. by replace (j - n) with (S (j - S n)) by lia.
+  destruct (eqb_spec k k') as [<-|]; [intros e; injection e as <-; split; [lia|split; [lia|by rewrite Nat.sub_diag]]|].
+  intros h. destruct (IH _ h) as [h1 [h2 h3]]. split; [lia|split; [lia|]]. by replace (j - n) with (S (j - S n)) by lia.
+Qed.
+
+Definition born_kopt (j : nat) : option born_K :=
+  (if j <? #|mvp_bkeys Tf| as b return (j <? #|mvp_bkeys Tf|) = b -> option born_K
+   then fun h => Some (@exist nat (fun i => i <? #|mvp_bkeys Tf| = true) j h) else fun _ => None) eq_refl.
+
+Lemma born_kopt_spec j k : born_kopt j = Some k -> proj1_sig k = j.
+Proof.
+  unfold born_kopt. generalize (@eq_refl bool (j <? #|mvp_bkeys Tf|)).
+  generalize (j <? #|mvp_bkeys Tf|) at 2 3. intros [] h; [intros e; injection e as <-; reflexivity|discriminate].
 Qed.
 
 Definition born_bky_k (k : born_K) (q : nat) (tc : term) : option (born_K * nat * list term) :=
   match born_bky (born_key_of k) q tc with
-  | Some (k', b', itx) => option_map (fun j => (j, b', itx)) (born_kidx k' (mvp_bkeys Tf) 0)
+  | Some (k', b', itx) =>
+    match born_kidx k' (mvp_bkeys Tf) 0 with
+    | Some j => option_map (fun k0 => (k0, b', itx)) (born_kopt j)
+    | None => None
+    end
   | None => None
   end.
 
@@ -376,8 +393,9 @@ Lemma born_bky_k_spec k q tc k' b' itx : born_bky_k k q tc = Some (k', b', itx) 
 Proof.
   rewrite /born_bky_k. destruct (born_bky (born_key_of k) q tc) as [[[k1 b1] it1]|]; [|discriminate].
   destruct (born_kidx k1 (mvp_bkeys Tf) 0) as [j|] eqn:hj; [|discriminate].
-  cbn. intros e; injection e as <- <- <-. destruct (born_kidx_spec _ _ _ _ hj) as [_ h].
-  rewrite Nat.sub_0_r in h. by rewrite /born_key_of h.
+  destruct (born_kopt j) as [k0|] eqn:ho; [|discriminate].
+  cbn. intros e; injection e as <- <- <-. destruct (born_kidx_spec _ _ _ _ hj) as [_ [_ h]].
+  rewrite Nat.sub_0_r in h. by rewrite /born_key_of (born_kopt_spec _ _ ho) h.
 Qed.
 
 Lemma born_hk_den : forall (k : born_K) cs,
@@ -414,6 +432,37 @@ Definition born_lok_sound_k :=
   born_lok_sound gt tg mt caps v [] Bs born_K (fun k => (born_key_of k).1.1) cmd selc (fun k => (born_key_of k).1.2)
     copies (fun k => #|born_kcapTs k|) (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs)
     (born_fam_adm gt v [] born_K born_kcapTs) rk born_bky_k born_hk_den.
+(** L6a on the born key layer: the copies of every key of the table
+    realise its original block, from the per-key facts of [BornTau] and
+    the ranked-link certificate of each key. *)
+Section BornReal.
+Hypothesis hk_cont : forall k, mvp_container Σ (born_key_of k) = Some (cmd k).
+Hypothesis hk_copies : forall k, copies k = mvp_bcopy_idx (born_key_of k) (cmd k).
+Hypothesis hk_shape : forall k, iblock_shape (cmd k) (selc k).
+Hypothesis hk_certl : forall k,
+  tau_icopies_certb_l tg mt (born_key_of k).1.1 (cmd k) (selc k) (born_key_of k).1.2 (copies k)
+    #|born_kcapTs k| (born_kkey k) (born_kcapTs k) (fun D X x A => xokf (born_key_of k) D X x A)
+    (fun D t t' => nokf (born_key_of k) D t t')
+    (born_lok tg mt born_K copies (fun k => #|born_kcapTs k|) rk born_bky_k k) = true.
+
+Theorem born_fam_realization_k k cs b j Is :
+  born_fam_adm gt v [] born_K born_kcapTs k cs -> nth_error (copies k) b = Some j ->
+  tau_img gt tg mt xpredT caps [] v Bs j (cs ++ Is) ≡
+  iblock_original gt (born_key_of k).1.1 b (born_key_of k).1.2 v
+    (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs k cs) Is.
+Proof.
+  have hin := born_key_of_in.
+  refine (born_fam_realization Σt wfr heq0 gt hgt tg mt caps nopi sht modeled dt φ [] instt v valid Bs Bsl fit blk
+    born_K (fun k => (born_key_of k).1.1) cmd selc hk_shape
+    (fun k => hk_decl _ _ (hin k) (hk_cont k)) (fun k => (born_key_of k).1.2) closed_uc
+    (fun k => hk_inst _ _ (hin k) (hk_cont k)) copies rk born_kkey born_kcapTs
+    (fun k => xokf (born_key_of k)) (fun k => nokf (born_key_of k)) _ _ hk_pasm hk_count hk_key_length
+    (fun k => hk_free _ _ (hin k) (hk_cont k)) _ (fun k => hk_xok (born_key_of k)) (fun k => hk_nok (born_key_of k))
+    hk_certl born_lok_sound_k k cs b j Is).
+  - intros k0 b0 j0. rewrite hk_copies /born_kcapTs length_map. exact (hk_caps _ _ b0 j0 (hin k0) (hk_cont k0)).
+  - intros k0. rewrite /born_kcapTs length_map. exact (hk_args _ _ (hin k0) (hk_cont k0)).
+Qed.
+End BornReal.
 End BornLink.
 
 End BornDen.
