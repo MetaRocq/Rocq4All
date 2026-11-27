@@ -79,19 +79,19 @@ Fixpoint mvp_d1r (keys : list mvp_key) (g q : nat) (oc : list nat) (kc : list ne
         match mvp_inner_view_ix Σ kn q a with
         | None => true
         | Some (n, t') =>
-          if n =? 0 then if t' == a then
-          match a with
+          if n =? 0 then if (t' == a) || (t' == mvp_strip_up a) then
+          match t' with
           | tInd ind1 u1 args1 =>
-            match mvp_occ_k_ix Σ kn target md ik g q a with
+            match mvp_occ_k_ix Σ kn target md ik g q t' with
             | Some (ind', k') =>
               if ind' == ind1 then
-              if k' == (ind1.(inductive_mind), u1, map (mvp_arg_k_ix Σ kn target md ik g q (CAP q a)) (firstn (mvp_ind_npars Σ ind1 args1) args1)) then
-              if mvp_inner_occ_ixn Σ kn a || (#|skipn (mvp_ind_npars Σ ind1 args1) args1| =? 0) then
-              if map (fun i => nth_error (map nb_type kc) (#|oc| - 1 - mvp_cap_index oc i)) (List.rev (CAP q a))
+              if k' == (ind1.(inductive_mind), u1, map (mvp_arg_k_ix Σ kn target md ik g q (CAP q t')) (firstn (mvp_ind_npars Σ ind1 args1) args1)) then
+              if mvp_inner_occ_ixn Σ kn t' || (#|skipn (mvp_ind_npars Σ ind1 args1) args1| =? 0) then
+              if map (fun i => nth_error (map nb_type kc) (#|oc| - 1 - mvp_cap_index oc i)) (List.rev (CAP q t'))
                  == map Some (map nb_type (mvp_key_caps_k_ix Σ kn target md ik k')) then
               if existsb (fun k => k == k') keys then
               if mvp_base_in Σ ik k' =? mvp_base_in Σ keys k' then
-                mvp_d1r keys g q (CAP q a) (mvp_key_caps_k_ix Σ kn target md ik k') a
+                mvp_d1r keys g q (CAP q t') (mvp_key_caps_k_ix Σ kn target md ik k') a
               else false else false else false else false else false else false
             | None => false
             end
@@ -125,6 +125,7 @@ Fixpoint mvp_d1r (keys : list mvp_key) (g q : nat) (oc : list nat) (kc : list ne
         end) && go (S i) l
       end in
     go 0 args
+  | tUp _ _ t1 => mvp_d1r keys g q oc kc t1
   | _ => true
   end.
 
@@ -132,19 +133,19 @@ Definition mvp_arg_d1 (keys : list mvp_key) (g q : nat) (oc : list nat) (kc : li
         match mvp_inner_view_ix Σ kn q a with
         | None => true
         | Some (n, t') =>
-          if n =? 0 then if t' == a then
-          match a with
+          if n =? 0 then if (t' == a) || (t' == mvp_strip_up a) then
+          match t' with
           | tInd ind1 u1 args1 =>
-            match mvp_occ_k_ix Σ kn target md ik g q a with
+            match mvp_occ_k_ix Σ kn target md ik g q t' with
             | Some (ind', k') =>
               if ind' == ind1 then
-              if k' == (ind1.(inductive_mind), u1, map (mvp_arg_k_ix Σ kn target md ik g q (CAP q a)) (firstn (mvp_ind_npars Σ ind1 args1) args1)) then
-              if mvp_inner_occ_ixn Σ kn a || (#|skipn (mvp_ind_npars Σ ind1 args1) args1| =? 0) then
-              if map (fun i => nth_error (map nb_type kc) (#|oc| - 1 - mvp_cap_index oc i)) (List.rev (CAP q a))
+              if k' == (ind1.(inductive_mind), u1, map (mvp_arg_k_ix Σ kn target md ik g q (CAP q t')) (firstn (mvp_ind_npars Σ ind1 args1) args1)) then
+              if mvp_inner_occ_ixn Σ kn t' || (#|skipn (mvp_ind_npars Σ ind1 args1) args1| =? 0) then
+              if map (fun i => nth_error (map nb_type kc) (#|oc| - 1 - mvp_cap_index oc i)) (List.rev (CAP q t'))
                  == map Some (map nb_type (mvp_key_caps_k_ix Σ kn target md ik k')) then
               if existsb (fun k => k == k') keys then
               if mvp_base_in Σ ik k' =? mvp_base_in Σ keys k' then
-                mvp_d1r keys g q (CAP q a) (mvp_key_caps_k_ix Σ kn target md ik k') a
+                mvp_d1r keys g q (CAP q t') (mvp_key_caps_k_ix Σ kn target md ik k') a
               else false else false else false else false else false else false
             | None => false
             end
@@ -176,6 +177,9 @@ Definition mvp_arg_d1 (keys : list mvp_key) (g q : nat) (oc : list nat) (kc : li
           | _ => false
           end else false
         end.
+
+Lemma mvp_d1r_strip keys g q oc kc t : mvp_d1r keys g q oc kc t = mvp_d1r keys g q oc kc (mvp_strip_up t).
+Proof. induction t; cbn [mvp_strip_up]; try reflexivity. cbn [mvp_d1r]. assumption. Qed.
 
 Lemma mvp_d1r_tInd keys g q oc kc ind u args : mvp_d1r keys g q oc kc (tInd ind u args) =
   forallb (mvp_arg_d1 keys g q oc kc) (firstn (mvp_ind_npars Σ ind args) args).
@@ -225,7 +229,7 @@ Lemma mvp_innerd1_ix_spec b c i d ind k : mvp_innerd1_ix -> In b md.(ind_bodies)
 Proof.
   move=> /forallb_forall h hb hc hi ho. move: (h b hb) => /forallb_forall /(_ c hc) hcc.
   have := mvp_fields_d1_ix_nth _ _ 0 _ i d hcc hi. rewrite /mvp_d1_t /= ho.
-  destruct (decl_type d); try (intros; reflexivity). exact.
+  destruct (decl_type d) eqn:et; try (intros; reflexivity); try exact.
 Qed.
 
 (** [mvp_noinner_ix] is the special case without any inner view. *)

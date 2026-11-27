@@ -222,7 +222,7 @@ Lemma born_inner_arg g q E ind0 u0 args0 k a n t' :
   In a (firstn (mvp_ind_npars Σ ind0 args0) args0) ->
   mvp_inner_view_ix Σ kn q a = Some (n, t') ->
   mvp_arg_d1 Σ kn tg md ik keys g q (mvp_occ_captures Σ q (tInd ind0 u0 args0)) (mvp_bcaps Tf k) a ->
-  born_rd_stmt a /\ (forall na sA sS A B b, a = tLambda na sA sS A B b -> born_rd_stmt b) ->
+  born_rd_stmt (mvp_strip_up a) /\ (forall na sA sS A B b, a = tLambda na sA sS A B b -> born_rd_stmt b) ->
   interp g' w E (nested_map_names (mvp_rename kn tg) a) ≡
   interp g' w (tau_cap_env gt mt v [] #|mvp_bcaps Tf k| Bs (map E (List.rev (mvp_occ_captures Σ q (tInd ind0 u0 args0)))))
     (mvp_arg_k_ix Σ kn tg md ik g q (mvp_occ_captures Σ q (tInd ind0 u0 args0)) a).
@@ -346,9 +346,14 @@ Proof.
     destruct i as [|i']; [reflexivity|].
     cbn [Nat.ltb Nat.leb interp]. replace (S i' - 1) with i' by lia.
     exact (hE i' (hsub i' hi)). }
-  destruct (eqb_spec t' a) as [->|]; [|discriminate].
-  destruct a; try (intros hh; discriminate hh).
-  match goal with |- context [tInd ?i0 ?u0 ?l0] => rename i0 into ind1; rename u0 into u1; rename l0 into args1 end.
+  destruct ((t' == a) || (t' == mvp_strip_up a)) eqn:hta; [|discriminate].
+  destruct t'; try (intros hh; discriminate hh).
+  match type of hta with context [tInd ?i0 ?u0 ?l0] => rename i0 into ind1; rename u0 into u1; rename l0 into args1 end.
+  have hst : mvp_strip_up a = tInd ind1 u1 args1.
+  { move/orP: hta => [he|he]; destruct (eqb_spec (tInd ind1 u1 args1) a) as [e|]; try discriminate; try (by rewrite -e).
+    all: destruct (eqb_spec (tInd ind1 u1 args1) (mvp_strip_up a)) as [e'|]; [by rewrite -e'|discriminate]. }
+  have hnst : forall i, noccur_between i 1 (mvp_strip_up a) = false -> noccur_between i 1 a = false.
+  { intros i. clear -i. induction a; cbn [mvp_strip_up]; try (intros h; exact h). cbn. assumption. }
   destruct (mvp_occ_k_ix Σ kn tg md ik g q (tInd ind1 u1 args1)) as [[ind' k']|] eqn:hok; [|discriminate].
   destruct (eqb_spec ind' ind1) as [->|]; [|discriminate].
   destruct (eqb_spec k' (inductive_mind ind1, u1, map (mvp_arg_k_ix Σ kn tg md ik g q (mvp_occ_captures Σ q (tInd ind1 u1 args1)))
@@ -371,7 +376,7 @@ Proof.
   rewrite hcp' in hty hd'.
   have hsub : forall i, In i ica -> In i occ.
   { intros i hi. destruct (proj1 (mvp_occ_captures_spec Σ q ind1 u1 args1 i) hi) as [hiq (a' & ha' & hn')].
-    apply (born_cap_sub q ind0 u0 args0 (tInd ind1 u1 args1) i ha hiq).
+    apply (born_cap_sub q ind0 u0 args0 a i ha hiq). apply hnst. rewrite hst.
     apply (born_noccur_arg i ind1 u1 args1 a'); [|exact hn'].
     rewrite -(firstn_skipn (mvp_ind_npars Σ ind1 args1) args1). apply in_or_app. by left. }
   assert (hE : forall i, In i occ -> CE (mvp_cap_index occ i) ≡ E i).
@@ -400,7 +405,10 @@ Proof.
     rewrite -e. apply csfit. exact hp. }
   set (Ia := skipn (mvp_ind_npars Σ ind1 args1) args1) in *.
   set (Isa := map (interp g' w E) (map (nested_map_names (mvp_rename kn tg)) Ia)).
-  destruct (proj1 IH g q E ind1 u1 args1 k' eq_refl hioa ek' hin' hγ caplen' csfit' hd') as [hIH].
+  rewrite mvp_d1r_strip hst in hd'.
+  pose proof (proj1 IH) as IH1. rewrite hst in IH1.
+  destruct (IH1 g q E ind1 u1 args1 k' eq_refl hioa ek' hin' hγ caplen' csfit' hd') as [hIH].
+  refine (trans (TauSourceG.tau_interp_strip_names _ _ _ _ _) _). rewrite hst.
   destruct ind1 as [C b1]. cbn [inductive_mind inductive_ind] in *.
   have hbl : b1 < #|ind_bodies cdecl| := nth_error_Some_length hb1.
   pose proof (hr := hreal k' cdecl b1 (map E (List.rev ica)) Isa hin' hc' hbl
@@ -430,7 +438,7 @@ Proof.
   - rewrite /IX /Isa. destruct (mvp_inner_occ_ixn Σ kn (tInd (mkInd C b1) u1 args1)) eqn:hixn.
     + rewrite /mvp_ix_idx -/Ia map_map map_map. apply ST.map_eqS. intros X hX. apply sym.
       apply (born_abs_read q occ m E X caplen hγ). intros i hi hn.
-      apply (born_cap_sub q ind0 u0 args0 _ i ha hi). apply (born_noccur_arg i _ u1 args1 X); [|exact hn].
+      apply (born_cap_sub q ind0 u0 args0 _ i ha hi). apply hnst. rewrite hst. apply (born_noccur_arg i _ u1 args1 X); [|exact hn].
       rewrite -(firstn_skipn (mvp_ind_npars Σ (mkInd C b1) args1) args1). apply in_or_app. by right.
     + cbn [orb] in hix. move: hix => /Nat.eqb_spec /length_zero_iff_nil hnil. fold Ia in hnil. rewrite hnil. reflexivity.
 Qed.
@@ -460,7 +468,7 @@ Proof.
     right. constructor. intros _.
     have ha' : In a args1 by (rewrite -(firstn_skipn (mvp_ind_npars Σ (mkInd C b) args1) args1); apply in_or_app; left; exact ha).
     rewrite mvp_d1r_tInd in hd. move: hd => /forallb_forall /(_ a ha) hd.
-    exact (born_inner_arg g q E (mkInd C b) u1 args1 k a n' t' hγ caplen csfit ha einn hd (let H := IHt _ _ _ eq_refl a ha' in conj (proj1 H) (proj1 (proj2 H)))).
+    exact (born_inner_arg g q E (mkInd C b) u1 args1 k a n' t' hγ caplen csfit ha einn hd (let H := IHt _ _ _ eq_refl a ha' in conj (proj1 (proj2 (proj2 H))) (proj1 (proj2 H)))).
   - rewrite ek. reflexivity.
 Qed.
 
@@ -685,7 +693,7 @@ Proof.
   have hd := mvp_innerd1_ix_spec Σ kn tg md ik b c q d ind k hd1 hbin hc hq hocc.
   rewrite hcp -ekeys in hd. rewrite et in hd caplen csfit |- *.
   rewrite mvp_d1r_tInd in hd. move: hd => /forallb_forall /(_ a ha) hd.
-  exact (born_inner_arg fo q Es ind0 u args k a n t' hEs caplen csfit ha hv hd (conj (born_occ_rd a) (fun _ _ _ _ _ b _ => born_occ_rd b))).
+  exact (born_inner_arg fo q Es ind0 u args k a n t' hEs caplen csfit ha hv hd (conj (born_occ_rd (mvp_strip_up a)) (fun _ _ _ _ _ b _ => born_occ_rd b))).
 Qed.
 
 (** Under [mvp_noinner_ix] the inner premise is vacuous. *)
