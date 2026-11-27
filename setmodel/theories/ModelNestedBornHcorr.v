@@ -414,5 +414,101 @@ Qed.
 
 End BornHreal.
 
+(** ** L6a: the born block is a new inductive of the source environment
+    The generic [TauNewIndG.tau_env_model_cons] at the born views
+    [born_bv] / [born_cw]; its [hsct] is [born_sctors_corr_ni]. *)
+Section BornNewInd.
+Context {orc : NestedMvpInfer.mvp_orc} {ft : NestedMvpCompile.mvp_ftab} {hxf : NestedMvpIContainer.mvp_hxf}.
+Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
+  (rest : global_declarations) (kn : kername) (md : mutual_inductive_body) (g0 gt : genv) (caps : nat -> nat).
+Context {hup : NestedMvpInfer.mvp_up_sound univs.2}.
+Context {hpxs : NestedMvpIContainer.mvp_px_sound hxf}.
+Let tg := mvp_target_name rest kn.
+Context (mt : mutual_inductive_body)
+  (mt_params : mt.(ind_params) = nested_binders_context (mvp_params md))
+  (mt_npars : mt.(ind_npars) = #|md.(ind_params)|)
+  (mt_univ : mt.(ind_universes) = md.(ind_universes)).
+Context (ik keys : list mvp_key) (tbl : NestedMvpShare.mvp_ctab) (Tf : mvp_btab)
+  (eik : ik = mvp_inner_keys_ix rest kn tg md) (ekeys : keys = mvp_keys_k_ix rest kn tg md ik)
+  (born_mt_orig : forall j b, nth_error md.(ind_bodies) j = Some b ->
+     nth_error mt.(ind_bodies) j = Some (born_bv tg rest kn md ik keys tbl j b)).
+Let Σt := mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro.
+Let Σr := mk_global_env univs rest retro.
+Let Σc := mk_global_env univs ((kn, InductiveDecl md) :: rest) retro.
+Let gs := nested_tau_step_at g0 gt kn tg mt caps #|md.(ind_bodies)|.
+Context (modeled : realized_env_model Σt gt) (hg0 : genv_ok g0) (hgt : genv_ok gt)
+  (tgof : genv_target_of tg g0 gt)
+  (wfr : wf Σr) (modeled0 : realized_env_model Σr g0)
+  (fkn : fresh_global kn rest)
+  (sht : iblock_shape mt xpredT)
+  (mono : md.(ind_universes) = Monomorphic_ctx)
+  (nopi : tau_nopib tg mt xpredT = true)
+  (caps0 : forall i, i < #|md.(ind_bodies)| -> caps i = 0)
+  (src : mvp_source_okb md)
+  (src_asm : forall b c, In b md.(ind_bodies) -> In c b.(ind_ctors) -> forallb is_assumption (List.rev c.(cstr_args)))
+  (fok : mvp_fields_okb rest kn tg md)
+  (bnd : mvp_bounded_okb kn md) (idx : mvp_indices_okb kn tg md)
+  (pnoc : mvp_params_noocb kn tg md) (hpa : forallb is_assumption md.(ind_params))
+  (hnp : md.(ind_npars) = #|md.(ind_params)|)
+  (cls : closedu_mindb md) (clt : closedu_mindb mt) (nop : no_projsb md)
+  (udecl : on_udecl univs md.(ind_universes))
+  (hnov : md.(ind_variance) = None)
+  (inoc : forallb (fun b => forallb (fun d => no_ind_occ kn d.(decl_type)) b.(ind_indices)) md.(ind_bodies)).
+(** The born side checks. *)
+Context (blk : tau_block_okb tg mt) (wd : bool)
+  (hold : mvp_born_oldkeyb_ix rest kn tg md Tf) (hcok : mvp_caps_ok_ix rest kn tg md ik)
+  (hccl : mvp_caps_closed_ix rest kn tg md ik) (hdeps : mvp_deps_gokb_ix rest kn tg md ik wd)
+  (hni : mvp_noinner_ix rest kn tg md ik).
+Hypothesis hcu : forall k cmd, In k (mvp_bkeys Tf) -> mvp_container rest k = Some cmd -> closedu_instance 0 k.1.2.
+(** The born realization of the copies (the [kx_real] shape). *)
+Hypothesis hreal : forall φ v, satisfies v (global_ext_constraints (Σt, φ)) ->
+  forall Bs, #|Bs| = #|md.(ind_params)| -> pars_fit gt mt (subst_instance_valuation [] v) Bs ->
+  forall k cmd b cs Is, In k (mvp_bkeys Tf) -> mvp_container rest k = Some cmd ->
+  b < #|cmd.(ind_bodies)| -> #|cs| = #|mvp_bcaps Tf k| ->
+  (forall p B, nth_error (map nb_type (mvp_bcaps Tf k)) p = Some B ->
+     nth p cs ∅ ∈ interp gt (subst_instance_valuation [] v) junk B) ->
+  tau_img gt tg mt xpredT caps [] v Bs (#|md.(ind_bodies)| + (mvp_base_in rest (mvp_bkeys Tf) k + b)) (cs ++ Is)
+  ≡ iblock_original gt k.1.1 b k.1.2 v
+      (map (interp (tau_target_genv_at gt tg mt caps) (subst_instance_valuation [] v)
+         (tau_cap_env gt mt v [] #|mvp_bcaps Tf k| Bs cs)) k.2) Is.
+
+Theorem born_newind_env_model_cons (clo : mvp_closedb (declared_name Σc) md) :
+  realized_env_model Σc gs.
+Proof.
+  have ftg : fresh_global tg rest := mvp_target_name_fresh rest kn.
+  have hlt : lookup_global rest tg = None by (move: ftg => /fresh_global_iff_lookup_global_None; exact).
+  have hinst : mvp_instance md = [] by rewrite /mvp_instance mono.
+  have eu : ind_universes mt = Monomorphic_ctx by rewrite mt_univ mono.
+  apply (TauNewIndG.tau_env_model_cons univs retro rest kn md g0 gt caps mt mt_params mt_npars mt_univ
+    (born_bv tg rest kn md ik keys tbl) (born_cw tg rest kn md ik keys tbl)).
+  all: try assumption.
+  - exact (born_bv_ctors tg rest kn md ik keys tbl).
+  - exact (born_bv_indices tg rest kn md ik keys tbl).
+  - intros i b. right. discriminate.
+  - intros i b. reflexivity.
+  - intros i b. reflexivity.
+  - exact (born_cw_assum tg rest kn md ik keys tbl).
+  - intros i b c hb hc. apply born_cw_len. rewrite -forallb_rev. exact (src_asm b c hb hc).
+  - intros φ v hv i b hb Bs hl fit.
+    rewrite born_bv_ctors.
+    have hbin := nth_error_In _ _ hb.
+    apply (born_sctors_corr_ni gt hgt tg mt caps nopi sht v rest kn md ik keys Tf mt_npars eu hinst hlt Bs hl hcu
+      (hreal φ v hv Bs hl fit) g0 tgof eik ekeys wd hold hcok hccl hdeps mt_params mono hpa hnp tbl i b hni hbin).
+    + intros c hc. destruct (andb_prop _ _ blk) as [_ hblk].
+      have hb' := born_mt_orig i b hb.
+      move: (proj1 (forallb_forall _ _) hblk _ (nth_error_In _ _ hb')) => /forallb_forall; apply.
+      rewrite born_bv_ctors. exact (in_map _ _ _ hc).
+    + intros c q d hc hq. have hd : In d c.(cstr_args) by apply List.in_rev; exact (nth_error_In _ _ hq).
+      have h : mvp_field_okb rest kn tg md d.(decl_type).
+      { move: fok => /forallb_forall /(_ b hbin) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd). exact. }
+      rewrite /src_occb (mvp_bounded_okb_spec kn md bnd b c d hbin hc hd). move: h => /andP [-> _]. reflexivity.
+    + intros c q d Δ ind' u' args' s' hc hq hdec hm.
+      have hd : In d c.(cstr_args) by apply List.in_rev; exact (nth_error_In _ _ hq).
+      exact (proj1 (proj2 (rec_arg_facts rest kn md fok bnd b c d Δ ind' u' args' s' hbin hc hd hdec hm))).
+    + intros c t hc ht. exact (mvp_indices_okb_spec kn tg md idx b c t hbin hc ht).
+Qed.
+
+End BornNewInd.
+
 End BornHcorr.
 End ModelNestedBornHcorr.
