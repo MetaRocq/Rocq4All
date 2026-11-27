@@ -137,7 +137,7 @@ Proof.
   have utl : #|@nil Level.t| = #|abstract_instance mt.(ind_universes)| by rewrite eu.
   apply (born_newind_env_model_cons univs retro rest kn md g0 gt caps mt mt_params mt_npars mt_univ
     ik keys tbl Tf eik ekeys born_mt_orig modeled hg0 hgt tgof wfr modeled0 fkn sht mono nopi caps0 src src_asm
-    fok bnd idx pnoc hpa hnp cls clt nop udecl hnov inoc blk wd hold hcok hccl hdeps hd1 hcu); [|exact clo].
+    fok bnd idx pnoc hpa hnp cls clt nop udecl hnov inoc blk wd hold hcok hccl hdeps hd1 hcu hk_free); [|exact clo].
   intros φ v hv Bs hl fit.
   have instt : consistent_instance_ext (Σt, φ) mt.(ind_universes) [] by rewrite eu.
   have Bsl : #|Bs| = mt.(ind_npars) by rewrite mt_npars.

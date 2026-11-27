@@ -96,7 +96,32 @@ Fixpoint mvp_d1r (keys : list mvp_key) (g q : nat) (oc : list nat) (kc : list ne
             | None => false
             end
           | _ => false
-          end else false else false
+          end else false else
+          if n =? 1 then
+          match a with
+          | tLambda _ _ _ A _ t0 =>
+            if t' == t0 then if closedn 0 (nested_map_names (mvp_rename kn target) A) then
+            match t0 with
+            | tInd ind1 u1 args1 =>
+              match mvp_occ_k_ix Σ kn target md ik g (S q) (tInd ind1 u1 args1) with
+              | Some (ind', k') =>
+                if ind' == ind1 then
+                if k' == (ind1.(inductive_mind), u1, map (mvp_arg_k_ix Σ kn target md ik g (S q) (CAP (S q) (tInd ind1 u1 args1))) (firstn (mvp_ind_npars Σ ind1 args1) args1)) then
+                if mvp_inner_occ_ixn Σ kn (tInd ind1 u1 args1) then false else
+                if #|skipn (mvp_ind_npars Σ ind1 args1) args1| =? 0 then
+                if map (fun i => if i =? 0 then Some (nested_map_names (mvp_rename kn target) A)
+                                 else nth_error (map nb_type kc) (#|oc| - 1 - mvp_cap_index oc (i - 1))) (List.rev (CAP (S q) (tInd ind1 u1 args1)))
+                   == map Some (map nb_type (mvp_key_caps_k_ix Σ kn target md ik k')) then
+                if existsb (fun k => k == k') keys then
+                if mvp_base_in Σ ik k' =? mvp_base_in Σ keys k' then
+                  mvp_d1r keys g (S q) (CAP (S q) (tInd ind1 u1 args1)) (mvp_key_caps_k_ix Σ kn target md ik k') t0
+                else false else false else false else false else false else false
+              | None => false
+              end
+            | _ => false
+            end else false else false
+          | _ => false
+          end else false
         end) && go (S i) l
       end in
     go 0 args
@@ -124,7 +149,32 @@ Definition mvp_arg_d1 (keys : list mvp_key) (g q : nat) (oc : list nat) (kc : li
             | None => false
             end
           | _ => false
-          end else false else false
+          end else false else
+          if n =? 1 then
+          match a with
+          | tLambda _ _ _ A _ t0 =>
+            if t' == t0 then if closedn 0 (nested_map_names (mvp_rename kn target) A) then
+            match t0 with
+            | tInd ind1 u1 args1 =>
+              match mvp_occ_k_ix Σ kn target md ik g (S q) (tInd ind1 u1 args1) with
+              | Some (ind', k') =>
+                if ind' == ind1 then
+                if k' == (ind1.(inductive_mind), u1, map (mvp_arg_k_ix Σ kn target md ik g (S q) (CAP (S q) (tInd ind1 u1 args1))) (firstn (mvp_ind_npars Σ ind1 args1) args1)) then
+                if mvp_inner_occ_ixn Σ kn (tInd ind1 u1 args1) then false else
+                if #|skipn (mvp_ind_npars Σ ind1 args1) args1| =? 0 then
+                if map (fun i => if i =? 0 then Some (nested_map_names (mvp_rename kn target) A)
+                                 else nth_error (map nb_type kc) (#|oc| - 1 - mvp_cap_index oc (i - 1))) (List.rev (CAP (S q) (tInd ind1 u1 args1)))
+                   == map Some (map nb_type (mvp_key_caps_k_ix Σ kn target md ik k')) then
+                if existsb (fun k => k == k') keys then
+                if mvp_base_in Σ ik k' =? mvp_base_in Σ keys k' then
+                  mvp_d1r keys g (S q) (CAP (S q) (tInd ind1 u1 args1)) (mvp_key_caps_k_ix Σ kn target md ik k') t0
+                else false else false else false else false else false else false
+              | None => false
+              end
+            | _ => false
+            end else false else false
+          | _ => false
+          end else false
         end.
 
 Lemma mvp_d1r_tInd keys g q oc kc ind u args : mvp_d1r keys g q oc kc (tInd ind u args) =
