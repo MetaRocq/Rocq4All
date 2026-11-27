@@ -239,8 +239,14 @@ Qed.
     source still pass guarded typing, registration and exact value checks. *)
 Definition scheduling_large_power :=
  Ast.tApp (scheduling_function "Nat.pow") [scheduling_literal 2%N; scheduling_literal 64%N].
+Definition scheduling_product_projection :=
+ {| proj_ind := mkInd (MPfile [], "[""HMul""]@7") 0; proj_npars := 0; proj_arg := 0 |}.
 Definition scheduling_zero_product lhs rhs :=
- Ast.tApp (scheduling_function "Nat.mul") [lhs; rhs].
+ Ast.tApp (Ast.tProj scheduling_product_projection (scheduling_function "untrusted")) [lhs; rhs].
+Example named_zero_product_retains_existing_path :
+ oracle_zero_head_selected (split_local (request_whnf []
+  (Ast.tApp (scheduling_function "Nat.mul") [scheduling_literal 0%N; scheduling_large_power]))) = false.
+Proof. reflexivity. Qed.
 Example closed_zero_times_power_is_selected :
  oracle_zero_head_selected (split_local (request_whnf []
   (scheduling_zero_product (scheduling_add (scheduling_literal 0%N) (scheduling_literal 0%N))
@@ -259,8 +265,6 @@ Example open_zero_product_keeps_existing_path :
   (scheduling_zero_product (scheduling_literal 0%N)
     (Ast.tApp (scheduling_function "Nat.pow") [scheduling_literal 2%N; Ast.tRel 0])))) = false.
 Proof. reflexivity. Qed.
-Definition scheduling_product_projection :=
- {| proj_ind := mkInd (MPfile [], "[""HMul""]@7") 0; proj_npars := 0; proj_arg := 0 |}.
 Example closed_projected_zero_product_is_selected :
  oracle_zero_head_selected (split_local (request_whnf []
   (Ast.tApp (Ast.tProj scheduling_product_projection (scheduling_function "untrusted"))

@@ -22,27 +22,20 @@ Local Open Scope type_scope.
 From MetaRocq.SafeChecker Require Import TemplateNatOracleProposal TemplateNatBooleanHead TemplateNatZeroHead TemplateConversionHeadRanks.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComplete.
 
-(** Only a closed multiplication with a nominated zero left operand and a
-    power on the right is eligible. In particular, the large platform-size
-    terms in Omega cancellation certificates need not be enumerated. These
-    observations schedule independent source typing and evaluation; they are
-    never a certificate of zero. *)
+(** Only the closed projected multiplication shape used by these cancellation
+    certificates is eligible. Reject unrelated heads before traversing operands.
+    Nominations only schedule independently checked source typing/evaluation. *)
 Definition oracle_zero_product_family raw : option inductive :=
- match AstUtils.decompose_app raw with
- | (function, args) =>
-   if arithmetic_multiplication_hint function ||
-      (match function with
-       | Ast.tProj p _ => eqb p.(proj_ind).(inductive_mind).2 "[""HMul""]@7"
-       | _ => false end) then
-     match rev args with
-     | rhs :: lhs :: _ =>
-       if arithmetic_power_hint rhs && Ast.closedn 0 raw then
-        match arithmetic_zero_operand_candidate lhs with
-        | Some (ind, value) => if NatLit.eqb value (NatLit.of_N 0) then Some ind else None
-        | _ => None end
-       else None
-     | _ => None end
+ match raw with
+ | Ast.tApp (Ast.tProj p _) [lhs; rhs] =>
+   if eqb p.(proj_ind).(inductive_mind).2 "[""HMul""]@7" then
+     if arithmetic_power_hint rhs && Ast.closedn 0 raw then
+       match arithmetic_zero_operand_candidate lhs with
+       | Some (ind, value) => if NatLit.eqb value (NatLit.of_N 0) then Some ind else None
+       | _ => None end
+     else None
    else None
+ | _ => None
  end.
 Definition oracle_zero_head_selected q :=
  match q with
