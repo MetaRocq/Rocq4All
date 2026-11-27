@@ -353,5 +353,48 @@ End BornCtor.
 
 End BornCore.
 
+(** ** The born realization in the flat [kx_real] shape
+    [born_fam_realization_kb] (BornDen) reads the copies of a table key
+    through its index in [born_K]; [born_hreal_of_kb] restates it over
+    [In k (mvp_bkeys Tf)] (the shape of [hreal] above). *)
+Section BornHreal.
+Context {cf : checker_flags} {hxf : mvp_hxf}.
+Context (gt : genv) (tg : kername) (mt : mutual_inductive_body) (caps : nat -> nat) (v : valuation).
+Context (Σ : global_declarations) (md : mutual_inductive_body) (Tf : mvp_btab) (dk : mvp_key) (Bs : list ZFSet).
+Let g' := tau_target_genv_at gt tg mt caps.
+Let w := subst_instance_valuation [] v.
+Hypothesis hkb : forall (k : BornDen.born_K Tf) cs b j Is,
+  BornCorrR.born_fam_adm gt v [] (BornDen.born_K Tf) (BornDen.born_kcapTs Tf dk) k cs ->
+  nth_error (BornDen.born_kcopies Σ md Tf dk k) b = Some j ->
+  tau_img gt tg mt xpredT caps [] v Bs j (cs ++ Is)
+  ≡ iblock_original gt (BornDen.born_key_of Tf dk k).1.1 b (BornDen.born_key_of Tf dk k).1.2 v
+      (BornCorrR.born_fam_Kf gt tg mt caps v [] Bs (BornDen.born_K Tf) (BornDen.born_kkey Tf dk)
+         (BornDen.born_kcapTs Tf dk) k cs) Is.
+
+Lemma born_hreal_of_kb k cmd b cs Is : In k (mvp_bkeys Tf) -> mvp_container Σ k = Some cmd ->
+  b < #|cmd.(ind_bodies)| -> #|cs| = #|mvp_bcaps Tf k| ->
+  (forall p B, nth_error (map nb_type (mvp_bcaps Tf k)) p = Some B -> nth p cs ∅ ∈ interp gt w junk B) ->
+  tau_img gt tg mt xpredT caps [] v Bs (#|md.(ind_bodies)| + (mvp_base_in Σ (mvp_bkeys Tf) k + b)) (cs ++ Is)
+  ≡ iblock_original gt k.1.1 b k.1.2 v (map (interp g' w (tau_cap_env gt mt v [] #|mvp_bcaps Tf k| Bs cs)) k.2) Is.
+Proof.
+  intros hin hcmd hb hcs hfit.
+  destruct (In_nth _ _ dk hin) as (i & hi & ei).
+  have hlt : (i <? #|mvp_bkeys Tf|) = true by apply Nat.ltb_lt.
+  pose (kk := @Specif.exist nat (fun i => (i <? #|mvp_bkeys Tf|) = true) i hlt : BornDen.born_K Tf).
+  have ek : BornDen.born_key_of Tf dk kk = k by exact ei.
+  assert (hadm : BornCorrR.born_fam_adm gt v [] (BornDen.born_K Tf) (BornDen.born_kcapTs Tf dk) kk cs).
+  { constructor.
+    - rewrite /BornDen.born_kcapTs ek length_map hcs. exact (eqS_refl _).
+    - intros p B hp. rewrite /BornDen.born_kcapTs ek in hp. exact (hfit p B hp). }
+  have hcp : nth_error (BornDen.born_kcopies Σ md Tf dk kk) b = Some (#|md.(ind_bodies)| + (mvp_base_in Σ (mvp_bkeys Tf) k + b)).
+  { rewrite /BornDen.born_kcopies /BornDen.born_kcmd ek hcmd /BornDen.mvp_bcopy_idx nth_error_map nth_error_seq.
+    case: (Nat.ltb_spec b #|ind_bodies cmd|) => [_|h]; [reflexivity|lia]. }
+  pose proof (h := hkb kk cs b _ Is hadm hcp).
+  rewrite /BornCorrR.born_fam_Kf /BornDen.born_kkey /BornDen.born_kcapTs ek length_map in h.
+  exact h.
+Qed.
+
+End BornHreal.
+
 End BornHcorr.
 End ModelNestedBornHcorr.
