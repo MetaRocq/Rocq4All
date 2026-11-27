@@ -24,12 +24,12 @@ From MetaRocq.SetModel Require Import ModelSound ModelGlobal ModelInductive Mode
 From MetaRocq.SetModel Require Import NestedMutualDeclarations ModelNestedGenv ModelNestedContainerRealization.
 From MetaRocq.SetModel Require Import ModelTelescope NestedMvpCompile NestedMvpTarget NestedMvpXOracle.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualSyntax NestedMvpInfer NestedMvpIContainer.
-From MetaRocq.SetModel Require Import NestedMvpBornIx NestedMvpBornNu.
+From MetaRocq.SetModel Require Import NestedMvpBornIx NestedMvpBornNu NestedMvpBornIxK NestedMvpBornBeta2.
 From MetaRocq.SetModel Require Import ModelNestedBlockRealization ModelNestedIndexedRealization ModelGenericBlockRealization.
 From MetaRocq.SetModel Require Import ModelNestedSourceTransfer ModelNestedNewInd ModelNestedTau ModelNestedTauCopy ModelNestedTauGenv ModelNestedTauCorr.
 From MetaRocq.SetModel Require Import ModelNestedTauSource NestedMvpShare NestedMvpBorn NestedMvpBornDen NestedMvpBornDenIn.
 From MetaRocq.SetModel Require Import ModelNestedTauNewIndG.
-From MetaRocq.SetModel Require Import NestedMvpBornIx NestedMvpBornNu NestedMvpBornDenIn ModelNestedBornTau ModelNestedBornCorrR.
+From MetaRocq.SetModel Require Import NestedMvpBornIx NestedMvpBornNu NestedMvpBornIxK NestedMvpBornBeta2 NestedMvpBornDenIn ModelNestedBornTau ModelNestedBornCorrR.
 
 Module ModelNestedBornDen (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedBornCorrR.ModelNestedBornCorrR Z C.
@@ -73,6 +73,54 @@ Proof.
   destruct mvp_bixn_mvb_b; [discriminate|]. cbn. exact (IH _ _ _).
 Qed.
 End NoMove.
+
+(** The bixn normalisation as an instance of [mvp_born_norm_den_g]: the
+    table insertion is [mvp_badd_key], the per-key statement assumes the key
+    in the final table. *)
+Lemma mvp_badd_key_ext k bs T : exists E, mvp_badd_key k bs T = T ++ E.
+Proof. rewrite /mvp_badd_key. destruct existsb; [exists []; by rewrite app_nil_r|by eexists]. Qed.
+
+Lemma mvp_badd_key_in k bs T : In k (mvp_bkeys (mvp_badd_key k bs T)).
+Proof.
+  rewrite /mvp_badd_key /mvp_bkeys. destruct existsb eqn:e.
+  - apply existsb_exists in e as [[k0 c0] [hin he]]. apply eqb_eq in he. cbn in he. subst k0.
+    exact (in_map fst T (k, c0) hin).
+  - rewrite map_app. apply in_or_app. right. by left.
+Qed.
+
+Section BixnNormDen.
+Context {hxf : mvp_hxf} {ft : mvp_ftab} {ft2 : mvp_ftab2}.
+Context (Σ : global_declarations) (tg : kername) (md : mutual_inductive_body).
+Context {X : Type} (R : X -> X -> Prop) (Rrefl : forall x, R x x) (Rtrans : forall x y z, R x y -> R y z -> R x z).
+Context (den : term -> X).
+Context (hcong : forall ind u l l', Forall2 (fun a a' => R (den a) (den a')) l l' -> R (den (tInd ind u l)) (den (tInd ind u l'))).
+Context (Tf : mvp_btab) (d : nat) (cty : nat -> option nested_binder).
+
+Definition mvp_bixn_key_den_in : Prop :=
+  forall ind u args ind' k' cs bs mvs c b0,
+    mvp_bixn_key Σ tg d cty (tInd ind u args) = Some (ind', k', cs, bs, mvs) ->
+    mvp_bcontainer Σ ind' = Some (c, b0) -> In k' (mvp_bkeys Tf) ->
+    R (den (tInd ind u args)) (den (mvp_born_ref Σ tg md Tf d ind' k' (mvp_bix_idx cs mvs c args))).
+Hypothesis hkey : mvp_bixn_key_den_in.
+
+Theorem mvp_bixn_norm_den_in t : forall T, (exists E, Tf = (mvp_bixn_norm Σ tg md T d cty t).1 ++ E) ->
+  R (den t) (den (mvp_bixn_norm Σ tg md T d cty t).2).
+Proof.
+  refine (mvp_born_norm_den_g Σ tg md R Rrefl Rtrans den hcong Tf d
+    (fun ind u l => match mvp_bixn_key Σ tg d cty (tInd ind u l) with
+      | Some (ind', k', cs, bs, mvs) => Some (ind', k', bs, fun c => mvp_bix_idx cs mvs c l)
+      | None => None end)
+    mvp_badd_key mvp_badd_key_ext (fun k _ T => In k (mvp_bkeys T)) mvp_badd_key_in
+    (fun k bs T E h => ltac:(rewrite /mvp_bkeys map_app; exact (in_or_app _ _ _ (or_introl h)))) (fun k bs T h => h)
+    (fun T => mvp_bixn_norm Σ tg md T d cty) _ _ _ t).
+  - intros T t0 h. destruct t0; try reflexivity. by destruct (h _ _ _ eq_refl).
+  - intros T ind u args. cbn [mvp_bixn_norm]. fold (mvp_born_gos (fun T => mvp_bixn_norm Σ tg md T d cty) T args).
+    cbv zeta. destruct mvp_bixn_key as [[[[[ind' k'] cs] bs] mvs]|]; reflexivity.
+  - intros ind u args ind' k' bs ix c b0 hk hbc hin.
+    destruct mvp_bixn_key as [[[[[i1 k1] cs] bs1] mvs]|] eqn:hbk; [|discriminate].
+    injection hk as -> -> -> <-. exact (hkey ind u args ind' k' cs bs mvs c b0 hbk hbc hin).
+Qed.
+End BixnNormDen.
 
 
 Section BornDen.
