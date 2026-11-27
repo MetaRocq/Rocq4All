@@ -18,7 +18,8 @@
    - mvp_args_capb_mt: true on 4/14 keys with Some L, 0/14 with None (Probe143d/f). The gate passes all 14 only through the sopenz/n11/n12/n14 arms and dargs_n15 (Probe143f level map).
    - Combined `born_kfactsb && born_keys_okb && born_kargsb` = (true, false, false) → false (Probe143n, 463 s).
 6. **Blockers (decisions).**
-   - (a) Keys 6/8/9 fail at the source-fixed / target-rec field q=4. The β argument check compares the tApp annotation A = `def@{All_Forall.222}(tUp _ term@{..})` with the lambda domain A' = `def@{644/2081}(term)`; they differ by the universe instance and a tUp (Probe143k/l), and xok also fails.
+   - (a) Probe143o: per-arg bits [np sB; np sB'; A==A'; wfu A; doms; xok x A; xok x A'; wfu A']. Keys 6 and 8 give [T;T;F;T;T;F;F;T] on both args of q=4: even xok against the lambda domain A' fails. Key 9 gives all T, so its q=4 β check passes and its failure is only the bixn None / view branch.
+     Keys 6/8 fail at the source-fixed / target-rec field q=4. The β argument check compares the tApp annotation A = `def@{All_Forall.222}(tUp _ term@{..})` with the lambda domain A' = `def@{644/2081}(term)`; they differ by the universe instance and a tUp (Probe143k/l), and xok also fails.
      - Semantically this needs `g_ind ind u v l ≡ g_ind ind u' v l` for level-insensitive inductives. The model has no inductive-cumulativity lemma (only abstract_ind_stable).
      - Next step: a semantic level-insensitivity lemma for inductives without sorts in their ctor/index types, then β-arg comparison up to instance + tUp.
      - Keys 6/9 also have table-match issues: params differ in de Bruijn (R3 vs R2), unreduced entries; key 9 field 4 takes bixn None (Probe143m).
