@@ -445,6 +445,13 @@ Definition born_key_of (k : born_K) : mvp_key := nth (proj1_sig k) (mvp_bkeys Tf
 
 Lemma born_key_of_in k : In (born_key_of k) (mvp_bkeys Tf).
 Proof. apply nth_In. destruct k as [i h]. cbn. by apply Nat.ltb_lt. Qed.
+(** Key equality, decided on positions (run 139, for the self links). *)
+Definition born_keqb (k k' : born_K) : bool := proj1_sig k =? proj1_sig k'.
+Lemma born_keqb_spec k k' : born_keqb k k' = true -> k = k'.
+Proof.
+  destruct k as [i h], k' as [i' h']. rewrite /born_keqb /=. move/Nat.eqb_eq => e. subst i'.
+  by rewrite (Eqdep_dec.UIP_dec Bool.bool_dec h h').
+Qed.
 Context (cmd : born_K -> mutual_inductive_body) (selc : born_K -> nat -> bool) (copies : born_K -> list nat)
   (rk : born_K -> nat)
   (closed_uc : forall k, closedu_instance 0 (born_key_of k).1.2)
@@ -543,7 +550,7 @@ Qed.
 Definition born_lok_sound_k :=
   born_lok_sound gt tg mt caps v [] Bs born_K (fun k => (born_key_of k).1.1) cmd selc (fun k => (born_key_of k).1.2)
     copies (fun k => #|born_kcapTs k|) (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs)
-    (born_fam_adm gt v [] born_K born_kcapTs) rk born_bky_k born_hk_den.
+    (born_fam_adm gt v [] born_K born_kcapTs) rk born_bky_k born_keqb born_keqb_spec born_hk_den.
 (** L6a on the born key layer: the copies of every key of the table
     realise its original block, from the per-key facts of [BornTau] and
     the ranked-link certificate of each key. *)
@@ -555,7 +562,7 @@ Hypothesis hk_certl : forall k,
   tau_icopies_certb_l tg mt (born_key_of k).1.1 (cmd k) (selc k) (born_key_of k).1.2 (copies k)
     #|born_kcapTs k| (born_kkey k) (born_kcapTs k) (fun D X x A => xokf (born_key_of k) D X x A)
     (fun D t t' => nokf (born_key_of k) D t t')
-    (born_lok tg mt born_K copies (fun k => #|born_kcapTs k|) rk born_bky_k k) = true.
+    (born_lok tg mt born_K (fun k => (born_key_of k).1.1) cmd selc copies (fun k => #|born_kcapTs k|) rk born_bky_k born_keqb k) = true.
 
 (** Run 139 (T3): [hk_rd] at [rdok := born_rdalt], from [tau_spec_beta]
     and the soundness of the key oracles. *)
@@ -625,7 +632,7 @@ Definition born_key_okb (k : born_K) : bool :=
       tau_icopies_certb_l tg mt (born_key_of dk k).1.1 c xpredT (born_key_of dk k).1.2 (born_kcopies k)
         #|born_kcapTs dk k| (born_kkey dk k) (born_kcapTs dk k) (fun D X x A => xokf (born_key_of dk k) D X x A)
         (fun D t t' => nokf (born_key_of dk k) D t t')
-        (born_lok tg mt born_K born_kcopies (fun k => #|born_kcapTs dk k|) rk (born_bky_k dk) k)
+        (born_lok tg mt born_K (fun k => (born_key_of dk k).1.1) born_kcmd (fun _ => xpredT) born_kcopies (fun k => #|born_kcapTs dk k|) rk (born_bky_k dk) born_keqb k)
     else false else false
   | None => false
   end.
@@ -654,7 +661,7 @@ Lemma born_kok_facts k : [/\ iblock_shape (born_kcmd k) xpredT, #|(born_key_of d
   tau_icopies_certb_l tg mt (born_key_of dk k).1.1 (born_kcmd k) xpredT (born_key_of dk k).1.2 (born_kcopies k)
     #|born_kcapTs dk k| (born_kkey dk k) (born_kcapTs dk k) (fun D X x A => xokf (born_key_of dk k) D X x A)
     (fun D t t' => nokf (born_key_of dk k) D t t')
-    (born_lok tg mt born_K born_kcopies (fun k => #|born_kcapTs dk k|) rk (born_bky_k dk) k) = true].
+    (born_lok tg mt born_K (fun k => (born_key_of dk k).1.1) born_kcmd (fun _ => xpredT) born_kcopies (fun k => #|born_kcapTs dk k|) rk (born_bky_k dk) born_keqb k) = true].
 Proof.
   have h := born_keys_okb_spec hokb k. move: h. rewrite /born_key_okb /born_kcopies /born_kcmd.
   destruct (mvp_container Σ (born_key_of dk k)) as [c|]; [|discriminate].
