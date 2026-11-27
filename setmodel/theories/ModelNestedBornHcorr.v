@@ -249,6 +249,50 @@ Definition born_cw (tbl : mvp_ctab) (i : nat) (b : one_inductive_body) (c : cons
   nested_declaration_constructor tg (mvp_instance md) #|md.(ind_bodies)| (mvp_params md) i (ind_sort b)
     (mvp_original_constructor_sh_ix Σ kn tg md ik keys tbl c).
 
+(** The born body view of the emitted block and its syntactic facts
+    (the [bv]/[cw] equations of [NewIndG]). *)
+Definition born_bv (tbl : mvp_ctab) (i : nat) (b : one_inductive_body) : one_inductive_body :=
+  nested_declaration_body tg (mvp_instance md) #|md.(ind_bodies)| (mvp_params md) i
+    (mvp_original_body_sh_ix Σ kn tg md ik keys tbl b).
+
+Lemma born_bv_ctors tbl i b : (born_bv tbl i b).(ind_ctors) = map (born_cw tbl i b) b.(ind_ctors).
+Proof. rewrite /born_bv /born_cw /= map_map. reflexivity. Qed.
+
+Lemma born_bv_indices tbl i b : List.rev (born_bv tbl i b).(ind_indices) =
+  map (fun d => nested_binder_decl (mvp_index_binder kn tg d)) (List.rev b.(ind_indices)).
+Proof.
+  rewrite /born_bv /= /nested_body_indices /nested_binders_context /mvp_original_indices /=.
+  rewrite !map_rev map_map List.rev_involutive. reflexivity.
+Qed.
+
+Lemma born_bv_sort tbl i b : (born_bv tbl i b).(ind_sort) = b.(ind_sort).
+Proof. reflexivity. Qed.
+
+Lemma born_bv_rel tbl i b : (born_bv tbl i b).(ind_relevance) = b.(ind_relevance).
+Proof. reflexivity. Qed.
+
+Lemma born_cw_fields tbl i b c : List.rev (born_cw tbl i b c).(cstr_args) =
+  nested_constructor_fields tg (mvp_instance md) #|md.(ind_bodies)|
+    (mvp_fields (mvp_original_field_sh_ix Σ kn tg md ik keys (mvp_first_occ_ix Σ kn (List.rev c.(cstr_args)))) 0
+      (mvp_orig_sorts_sh_ix Σ kn tg md ik tbl (mvp_first_occ_ix Σ kn (List.rev c.(cstr_args))) 0 (List.rev c.(cstr_args)))
+      (fun q => mvp_params_at (mvp_npars md) q ++ map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices))).
+Proof. by rewrite /born_cw /= List.rev_involutive. Qed.
+
+Lemma born_cw_assum tbl i b c : forallb is_assumption (born_cw tbl i b c).(cstr_args).
+Proof. rewrite -forallb_rev born_cw_fields. apply ST.nested_fields_assumptions. Qed.
+
+Lemma born_orig_sorts_length tbl g q T : #|mvp_orig_sorts_sh_ix Σ kn tg md ik tbl g q T| = #|T|.
+Proof. induction T as [|d T IH] in q |- *; cbn; [reflexivity|]. now rewrite IH. Qed.
+
+Lemma born_cw_len tbl i b c : forallb is_assumption c.(cstr_args) ->
+  context_assumptions (born_cw tbl i b c).(cstr_args) = context_assumptions c.(cstr_args).
+Proof.
+  intros hall. rewrite (ST.context_assumptions_forallb _ hall).
+  rewrite (ST.context_assumptions_forallb _ (born_cw_assum tbl i b c)).
+  rewrite -(List.length_rev (cstr_args (born_cw tbl i b c))) born_cw_fields.
+  by rewrite ST.nested_fields_length born_orig_sorts_length List.length_rev.
+Qed.
+
 Context (mt_params : mt.(ind_params) = nested_binders_context (mvp_params md))
   (mono : md.(ind_universes) = Monomorphic_ctx)
   (hpa : forallb is_assumption md.(ind_params)) (hnp : md.(ind_npars) = #|md.(ind_params)|).
