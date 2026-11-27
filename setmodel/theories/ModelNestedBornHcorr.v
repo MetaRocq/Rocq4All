@@ -28,6 +28,7 @@ From MetaRocq.SetModel Require Import ModelNestedTauNewIndG.
 From MetaRocq.SetModel Require Import NestedMvpBornIx NestedMvpBornNu NestedMvpBornIxK NestedMvpBornBeta2 NestedMvpBornDenIn ModelNestedBornTau ModelNestedBornCorrR.
 From MetaRocq.PCUIC Require Import PCUICInductiveRenamingFacts.
 From MetaRocq.SetModel Require Import NestedMvpCompileIx NestedMvpIContainerIx NestedMvpShareIx NestedMvpOrigIxChecks NestedMvpOrigIxChecks2 NestedMvpBornTwinsIx ModelNestedBornDen.
+From MetaRocq.SetModel Require Import NestedMvpBornNoInner.
 
 Set Default Goal Selector "!".
 
@@ -347,6 +348,23 @@ Proof.
     split; [by rewrite /mvp_original_field_sh_ix hocc mvp_view_of_term_target|].
     exact (no_ind_occ_mvp_rename_target kn tg _ hnokn hnotg).
   - intros c hc t ht. exact (hidx c t hc ht).
+Qed.
+
+(** Under [mvp_noinner_ix] the inner premise is vacuous. *)
+Lemma born_sctors_corr_ni tbl i b : mvp_noinner_ix Σ kn tg md ik -> In b md.(ind_bodies) ->
+  (forall c, In c b.(ind_ctors) ->
+     tau_fields_okb tg mt 0 [] (List.rev (born_cw tbl i b c).(cstr_args)) (born_cw tbl i b c).(cstr_indices) = true) ->
+  (forall c q d, In c b.(ind_ctors) -> nth_error (List.rev c.(cstr_args)) q = Some d ->
+     src_occb kn tg #|md.(ind_bodies)| (decl_type d)) ->
+  (forall c q d Δ ind' u' args' s', In c b.(ind_ctors) -> nth_error (List.rev c.(cstr_args)) q = Some d ->
+     decompose_prods (decl_type d) Sort.sProp = (Δ, tInd ind' u' args', s') -> inductive_mind ind' = kn ->
+     forallb (no_ind_occ kn) args') ->
+  (forall c t, In c b.(ind_ctors) -> In t c.(cstr_indices) -> src_occb kn tg #|md.(ind_bodies)| t) ->
+  sctors_corr gt tg mt xpredT v [] caps Bs gs md [] Bs kn b.(ind_ctors) (map (born_cw tbl i b) b.(ind_ctors)).
+Proof.
+  intros hni hbin hokb hsrc hrarg hidx. apply (born_sctors_corr tbl i b hbin hokb hsrc hrarg hidx).
+  intros c q d Es hc hq fo ind k hocc ind0 u args a n t' et ha hv.
+  by rewrite (mvp_noinner_ix_spec Σ kn tg md ik b c q d (ind, k) ind0 u args a hni hbin hc hq hocc et ha) in hv.
 Qed.
 
 End BornCtor.
