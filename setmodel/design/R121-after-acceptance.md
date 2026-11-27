@@ -430,7 +430,7 @@ Late run 140: `mvp_innerd1_ix` extended to lifted views, true on convSpec0 and t
 - Blockers:
   - a β-argument annotation mismatch (universe instance + tUp), which needs a semantic instance-insensitivity lemma for inductives;
   - semantic soundness of the sopenz/dargs_n15 argument arms.
-- kbx_tau is not plugged. See NESTED_MODEL_HANDOFF run 143.
+- kbx_tau is built: `born_kkbx_cert_wf` (ModelNestedBornCert.v) yields a full `mvp_kkbx_cert` from the gate boolean, the decidable `born_cert_xb` (its 17 structural conjuncts are true on convSpec0 [vm]) and wf facts. born_cert_xb is false on convSpec0 only through keys_okb and kargs. See NESTED_MODEL_HANDOFF run 143.
 
 ### 3.19 Update after run 142 (2026-11-27)
 
