@@ -1584,3 +1584,122 @@ worker's term-level calls are the next place to plug the same checker.
   more or less.
 - A cache-free variant of the full prototype was not measured (section 7.6
   measured it for conversion only).
+
+## 12. Third pass: `tCase`, memory, and a run past the old stopping point (2026-11-27)
+
+Everything here is [measured] unless marked otherwise. The prototype is still
+unverified OCaml in scratch (`/tmp/claude-1004/r166`, `src/r160tc.ml`, binary
+`t14.checker.exe`, notes in `NOTES.txt`), linked into the extracted pipeline
+of tip `fbd7bd340`. Nothing of it is in the repository.
+
+### 12.1 What changed in the prototype
+
+- **Inference for `tCase`**, following the reference rule
+  `TemplateDirectCheckEliminations.direct_case`: instance, parameter count,
+  `direct_case_names` on the predicate context and on each branch context,
+  parameters and indices against the inductive telescope, the predicate context
+  and branch types built by the reference's helpers
+  (`template_predicate_context`, `template_branch_application`) with
+  placeholder parameters and then instantiated in locally nameless form,
+  `direct_case_shape` for the eliminated sort, the scrutinee type, and the
+  motive applied to the indices and the scrutinee as the result.
+- **Two rules that need types inside conversion**: unit eta (a term of a
+  record type with zero projections is convertible to anything of the same
+  type), and the singleton reduction of the reference's `p_case_step` in its
+  zero-field case (a case on an irrelevant inductive with one constructor and no
+  fields reduces to its branch once the motive application and the branch type
+  are convertible). These remove all 66 wrong negative answers of the previous
+  pass (`PUnit.rec`, `eq_of_heq`, `cast_eq`, the `Multiset` lemmas, the Grind
+  match equations, ...). The binders opened by conversion are now typed free
+  variables.
+- **Environment load is incremental.** The previous environment is found as a
+  physical suffix of the new one and only the new declarations are added; a
+  bug that dropped a constant whose name was first seen through a reference
+  was fixed. Environment load went from 398 s to under 1 s on the run below.
+- **Memory**: the translation memo is cleared per declaration, the node table
+  is reset at 1.5 million nodes, a declaration that creates more than 4 million
+  nodes answers "too big", and the heap is compacted at a reset when it exceeds
+  1.2 times the live size of the last compaction (13 to 77 compactions per run,
+  1 to 17 s each).
+- **Measurement only**: a fallback that runs over 570 s, or whose process passes
+  15 GB of virtual size, is stopped and the declaration accepted without check,
+  marked `ASSUMED` (or `ASSUMED-OOM`) in the TSV.
+
+Manifest: 105 of 105 expected verdicts in the combined and the cross-check
+modes, no fast yes on a declaration the reference refuses.
+
+### 12.2 Memory: what grows
+
+- On a 500 MB prefix the process with the fast path and per-reset compaction
+  is within 0.1 GB of the reference-only process at the same declaration
+  (2.31 GB against 2.42 GB at constant 50,000). Without compaction the OCaml
+  heap never shrinks after a node table reset and the fast path adds 1 to
+  1.5 GB by constant 70,000.
+- The remaining growth is the environment and the reference's state, not the
+  constant checks: with every constant before 131,395 accepted without any
+  check, the process holds 8.5 GB at that point, more than the run that checks
+  them (7.4 GB).
+- `RLIMIT_AS` limits virtual size, which exceeds the resident size by 2.5 to
+  3 GB here. The previous "out of memory" stops (constant 78,605 in the
+  previous pass, 98,150 to 98,552 in this one) all happened at about 5.8 GB
+  resident under the 8 GB limit. The run below uses 16 GB.
+
+### 12.3 The run
+
+Full CSLib export, combined mode, 600 s per declaration, `RLIMIT_AS` 16 GB.
+The run stops with "out of memory" (maximal resident size 15.3 GB) after
+checked prefix 133,631, on the definition
+`Batteries.BinomialHeap.Imp.HeapNode.WF.rank_eq._f`. That declaration never
+reaches the constant check: a run with every constant before it accepted
+without check and the reference alone from there stops in the same place with
+14.9 GB, and so does the same run with the fast path. It is a blocker of the
+pipeline, independent of both checkers, and stops the run at about a third of
+the export.
+
+Up to that point, 131,403 constants:
+
+| fast / reference | constants | fast seconds | reference seconds |
+|---|---|---|---|
+| yes / not run | 131,339 (99.95%) | 801.9 | 0 |
+| fuel / yes | 24 | 118.4 | 223.9 |
+| fuel / ASSUMED (over 570 s) | 18 | 90.8 | 10,260 (capped) |
+| no rule (`tFix` with free variables) / yes | 22 | 0.1 | 2.0 |
+| no / yes | 0 | | |
+| yes / no | 0 | | |
+
+The 18 ASSUMED constants are NOT checked: the `_proof_1`, `_proof_2`,
+`_proof_5`, `_proof_6`, `goUSize._unary._proof_5` and
+`goUSize._unary._proof_9` lemmas of the private `Lean.findSortedByName?`
+(universe variants `@0` and `@1`, 12 constants) and of the private
+`Lean.containsSortedName` (`_proof_1`, `_proof_2`, `_proof_4`, `_proof_5`,
+`goUSize._unary._proof_5`, `goUSize._unary._proof_9`, 6 constants), all in
+`Lean.EnvExtension`. The reference does not finish any of them in 570 s and,
+without the cap, ran out of memory on the first of them in earlier runs.
+
+Fast time 1,011 s in total, of which 203 s compactions, 53 s translation and
+under 1 s environment load. Wall time to checked prefix 71,041: 953 s, against
+9,215 s for the reference alone on tip `c1ee66e5d` (same machine, under
+concurrent load; the two tips differ only by the closed gcd decision, which
+these declarations do not reach [reasoned]). Wall time to checked prefix
+78,605, where the previous pass stopped after 6,445 s: 1,527 s. On the first
+77,334 constants the fast path spends 463 s (previous pass 767 s) and the
+fallback 218 s (previous pass 2,093 s).
+
+### 12.4 Remaining gaps
+
+- **Fuel (42 constants).** All are unary structural arithmetic: a proof term
+  of `omega` reduces `Nat.sub 55296 x` with `x` a variable, which the binary
+  operations cannot fire on, so the compiled `Nat.rec` runs 55,296 times. The
+  reference gets through 24 of these in 0.4 to 140 s but not the 18 above.
+  Raising fuel does not help (30 million steps end in a stack overflow after
+  243 s); a rule that computes `Nat.sub` (or `Nat.rec`) on a literal against a
+  neutral argument only as far as needed would.
+- **`tFix` with free variables (22 constants)**, the recursors of nested
+  inductives (`Lean.Syntax.rec`, `Json.rec`, `MessageData.rec`, ...). They need
+  the guard checker on a context, which the prototype cannot read back to the
+  Template side. The reference takes under 0.15 s on each.
+- `tCoFix`, primitive literals other than Nat, and the singleton reduction with
+  fields still answer "no rule"; none of them occurs before the stopping point.
+- The pipeline blocker at `rank_eq._f` and the reference's memory growth
+  (about 8 GB at constant 131,000 with no constant checked) are outside the
+  fast checker and decide whether a full run is possible.
