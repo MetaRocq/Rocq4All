@@ -1863,10 +1863,58 @@ Let b' := nested_declaration_body tg (mvp_instance md) #|mvp_originals rest kn t
 Lemma tau_body_target : nth_error mt.(ind_bodies) i = Some b'.
 Proof. exact (mt_orig i b hb). Qed.
 
+(** Run 138 (L6): [tau_sctors_corr] generalised in place over the
+    constructor views: the compiled constructors are [map F b.(ind_ctors)],
+    whose fields are [mvp_fields (fvc c)] over sort annotations [ssc c] with
+    the source field types; the per-field facts are those of
+    [tau_sfields_corr_of]. *)
+Lemma tau_sctors_corr_of (inst : Instance.t) (oo : nat) (F : constructor_body -> constructor_body)
+  (fvc : constructor_body -> nat -> term -> nested_field_view) (fvxc : constructor_body -> nat -> term -> bool)
+  (ssc : constructor_body -> context) (resc : constructor_body -> nat -> list term)
+  (hF : forall c, In c b.(ind_ctors) ->
+     List.rev (F c).(cstr_args) = nested_constructor_fields tg inst oo (mvp_fields (fvc c) 0 (ssc c) (resc c)) /\
+     map decl_type (ssc c) = map decl_type (List.rev c.(cstr_args)) /\
+     (F c).(cstr_indices) = map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices) /\
+     tau_fields_okb tg mt 0 [] (List.rev (F c).(cstr_args)) (F c).(cstr_indices) = true)
+  (hcorr : forall c, In c b.(ind_ctors) -> forall q d Es, nth_error (List.rev c.(cstr_args)) q = Some d ->
+     (forall i, Es (q + i) ≡ penv gt w mt Bs i) ->
+     (forall p e, p < q -> nth_error (List.rev c.(cstr_args)) p = Some e -> fvxc c p e.(decl_type) ->
+        closedn 0 e.(decl_type) -> Es (q - 1 - p) ∈ interp gt w junk (nested_map_names (mvp_rename kn tg) e.(decl_type))) ->
+     interp gs w Es d.(decl_type) ≡ interp g' w Es (nested_field_target tg inst oo (fvc c q d.(decl_type))))
+  (hrec : forall c, In c b.(ind_ctors) -> forall q d Δ ind' u' args' s', nth_error (List.rev c.(cstr_args)) q = Some d ->
+     PCUICInductiveRenaming.decompose_prods d.(decl_type) Sort.sProp = (Δ, tInd ind' u' args', s') ->
+     ind'.(inductive_mind) = kn ->
+     forallb (no_ind_occ kn) args' /\ src_occb kn tg #|md.(ind_bodies)| d.(decl_type) /\
+     nested_field_target tg inst oo (fvc c q d.(decl_type)) = nested_map_names (mvp_rename kn tg) d.(decl_type))
+  (hfix : forall c, In c b.(ind_ctors) -> forall q d, nth_error (List.rev c.(cstr_args)) q = Some d -> fvxc c q d.(decl_type) ->
+     nested_field_target tg inst oo (fvc c q d.(decl_type)) = nested_map_names (mvp_rename kn tg) d.(decl_type) /\
+     no_ind_occ tg (nested_map_names (mvp_rename kn tg) d.(decl_type)))
+  (hidx : forall c, In c b.(ind_ctors) -> forall t, In t c.(cstr_indices) -> src_occb kn tg #|md.(ind_bodies)| t) :
+  sctors_corr gt tg mt xpredT v [] caps Bs gs md [] Bs kn b.(ind_ctors) (map F b.(ind_ctors)).
+Proof.
+  assert (gen : forall Cs, (forall x, In x Cs -> In x b.(ind_ctors)) ->
+    sctors_corr gt tg mt xpredT v [] caps Bs gs md [] Bs kn Cs (map F Cs)); [|exact (gen _ (fun x h => h))].
+  induction Cs as [|c Cs IH]; intros hsub; cbn [map sctors_corr]; [constructor|].
+  split; [|apply IH; intros x hx; apply hsub; now right].
+  have hc : In c b.(ind_ctors) by (apply hsub; now left).
+  destruct (hF c hc) as (eargs & ety & eidx & okb).
+  have etys := mvp_fields_types tg inst oo (fvc c) (resc c) _ _ 0 ety.
+  rewrite eargs eidx in okb |- *.
+  erewrite tau_fields_okb_types in okb; [|exact etys].
+  eapply sfields_corr_types; [exact (eq_sym etys)|].
+  apply (tau_sfields_corr_of c Bs hl inst oo (fvc c) (fvxc c) (hcorr c hc) (hrec c hc) (hfix c hc) (hidx c hc)
+    (List.rev c.(cstr_args)) 0 [] _ _ _).
+  - intros j d hj. exact hj.
+  - intros j. exact (tau_penv_transfer Bs j).
+  - intros j. reflexivity.
+  - apply tau_env_rel_nil. intros j. exact (tau_penv_transfer Bs j).
+  - exact okb.
+  - intros p e hp. exfalso. lia.
+Qed.
+
 Lemma tau_sctors_corr : sctors_corr gt tg mt xpredT v [] caps Bs gs md [] Bs kn b.(ind_ctors) b'.(ind_ctors).
 Proof.
   have hbin : In b md.(ind_bodies) := nth_error_In _ _ hb.
-  have hb'in : In b' mt.(ind_bodies) := nth_error_In _ _ tau_body_target.
   have hctors := proj1 (forallb_forall _ _) (orig_okb i b' (nth_error_Some_length hb) tau_body_target).
   revert hctors.
   cbn [b' nested_declaration_body ind_ctors mvp_original_body nbv_constructors nbv_sort].
@@ -1874,37 +1922,33 @@ Proof.
   set (F := fun x : constructor_body => nested_declaration_constructor tg (mvp_instance md)
     #|mvp_originals rest kn tg md| (mvp_params md) i (ind_sort b) (mvp_original_constructor rest kn tg md x)).
   intros hctors.
-  assert (gen : forall Cs, (forall x, In x Cs -> In x b.(ind_ctors)) ->
-    sctors_corr gt tg mt xpredT v [] caps Bs gs md [] Bs kn Cs (map F Cs)); [|exact (gen _ (fun x h => h))].
-  induction Cs as [|c Cs IH]; intros hsub; cbn [map sctors_corr]; [constructor|].
-  split; [|apply IH; intros x hx; apply hsub; now right].
-  have hc : In c b.(ind_ctors) by (apply hsub; now left).
-  have okb := hctors (F c) (in_map F _ _ hc).
-  set (c' := F c) in *.
-  have eargs : List.rev c'.(cstr_args) = nested_constructor_fields tg (mvp_instance md) #|mvp_originals rest kn tg md|
-    (mvp_fields (mvp_original_field rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args)))) 0
-      (mvp_orig_sorts rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args))) 0 (List.rev c.(cstr_args)))
-      (fun q => mvp_params_at (mvp_npars md) q ++ map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices))).
-  { by rewrite /c' /= List.rev_involutive. }
-  (* G7e (E4): only the sort annotations of the occurrence fields differ
-     from the source field list; the semantic checks read the types. *)
-  have etys := mvp_fields_types tg (mvp_instance md) #|mvp_originals rest kn tg md|
-    (mvp_original_field rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args))))
-    (fun q => mvp_params_at (mvp_npars md) q ++ map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices)) _ _ 0
-    (mvp_orig_sorts_types rest kn tg md (mvp_first_occ rest kn (List.rev c.(cstr_args))) 0 (List.rev c.(cstr_args))). specialize (etys hxf hxf hxf hxf hxf).
-  have eidx : c'.(cstr_indices) = map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices).
-  { rewrite /c' /= ST.nested_fields_result skipn_app skipn_all2; [by rewrite mvp_params_at_length /mvp_params List.length_rev length_map|].
-    by rewrite mvp_params_at_length /mvp_params List.length_rev length_map Nat.sub_diag skipn_0. }
-  rewrite eargs eidx in okb |- *.
-  erewrite tau_fields_okb_types in okb; [|exact etys].
-  eapply sfields_corr_types; [exact (eq_sym etys)|].
-  apply (tau_sfields_corr b hbin c hc Bs hl fit (List.rev c.(cstr_args)) 0 [] _ _ _).
-  - intros j d hj. exact hj.
-  - intros j. exact (tau_penv_transfer Bs j).
-  - intros j. reflexivity.
-  - apply tau_env_rel_nil. intros j. exact (tau_penv_transfer Bs j).
-  - exact okb.
-  - intros p e hp. exfalso. lia.
+  pose (fo := fun c : constructor_body => mvp_first_occ rest kn (List.rev c.(cstr_args))).
+  apply (tau_sctors_corr_of (mvp_instance md) #|mvp_originals rest kn tg md| F
+    (fun c => mvp_original_field rest kn tg md (fo c)) (fun c => mvp_fixedb rest kn tg md (fo c))
+    (fun c => mvp_orig_sorts rest kn tg md (fo c) 0 (List.rev c.(cstr_args)))
+    (fun c q => mvp_params_at (mvp_npars md) q ++ map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices))).
+  - intros c hc.
+    have okb := hctors (F c) (in_map F _ _ hc).
+    (* G7e (E4): only the sort annotations of the occurrence fields differ
+       from the source field list; the semantic checks read the types. *)
+    have ety := mvp_orig_sorts_types rest kn tg md (fo c) 0 (List.rev c.(cstr_args)).
+    have eidx : (F c).(cstr_indices) = map (nested_map_names (mvp_rename kn tg)) c.(cstr_indices).
+    { rewrite /F /= ST.nested_fields_result skipn_app skipn_all2; [by rewrite mvp_params_at_length /mvp_params List.length_rev length_map|].
+      by rewrite mvp_params_at_length /mvp_params List.length_rev length_map Nat.sub_diag skipn_0. }
+    split; [by rewrite /F /= List.rev_involutive|split; [exact (ety hxf)|split; [exact eidx|exact okb]]].
+  - intros c hc. exact (tau_field_corr b hbin c hc Bs hl fit).
+  - intros c hc q d Δ ind' u' args' s' hq hdec hm.
+    have hin : In d c.(cstr_args) by apply (proj2 (in_rev _ _)), (nth_error_In _ _ hq).
+    destruct (tau_rec_arg_facts b c d Δ ind' u' args' s' hbin hc hin hdec hm) as [_ [hargs [hocc hso]]].
+    split; [exact hargs|split; [exact hso|]].
+    rewrite /mvp_original_field hocc mvp_view_of_term_target. reflexivity.
+  - intros c hc q d hq hfx.
+    destruct (andb_prop _ _ hfx) as [hnokn hnone].
+    destruct (mvp_occurrence rest kn tg md (fo c) q (decl_type d)) as [ik|] eqn:hocc; [discriminate|].
+    destruct (tau_field_facts b hbin c hc q d hq) as [_ htg]. destruct (andb_prop _ _ htg) as [hnotg _].
+    split; [by rewrite /mvp_original_field hocc mvp_view_of_term_target|].
+    exact (no_ind_occ_mvp_rename_target kn tg _ hnokn hnotg).
+  - intros c hc t ht. exact (mvp_indices_okb_spec kn tg md idx b c t hbin hc ht).
 Qed.
 
 Theorem tau_ind_sem_transfer Is : Sort.is_propositional b.(ind_sort) = false -> caps i = 0 ->
