@@ -343,6 +343,17 @@ Proof.
              (wv v) bj.(ind_indices) As0 Gs Is (bnone j bj hj) (bnoc j bj hj) hl hG h).
 Qed.
 
+(** HB for the pre-environment block [X] (L6c): a model of [(kn, X) :: rest]
+    agreeing with [g0] off [kn]. *)
+Theorem born_np_HB (clo : mvp_closedb (declared_name Σc) X) :
+  ∑ g2 : genv, realized_env_model Σc g2 × Box (genv_agree (fun c => negb (kn == c)) g2 g0).
+Proof.
+  exists gn. split; [exact (born_np_env_model_cons clo)|constructor].
+  apply (genv_agree_trans _ _ (nested_tau_step_at g0 gt kn tg mt caps #|X.(ind_bodies)|)).
+  - apply genv_agree_sym. exact (tau_step_np_agree g0 gt kn tg mt X caps).
+  - exact (nested_tau_step_at_agree g0 gt kn tg mt caps _).
+Qed.
+
 End BornNpStep.
 End BornNp.
 
