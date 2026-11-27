@@ -32,7 +32,7 @@ From MetaRocq.SetModel Require Import NestedMvpBornNoInner ModelNestedFieldOkG.
 
 Set Default Goal Selector "!".
 
-From MetaRocq.SetModel Require Import ModelNestedBornHcorr.
+From MetaRocq.SetModel Require Import ModelNestedBornHcorr NestedMvpBornChecks NestedMvpBornInstIx.
 
 Module ModelNestedBornBlock (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedBornHcorr.ModelNestedBornHcorr Z C.
@@ -149,5 +149,31 @@ Proof.
 Qed.
 
 End BornBlock.
+
+(** The gate layout [mvp_bshare_bixk_n3_ix] supplies the original-body view
+    [born_mt_orig] of [born_block_env_model_cons] (with [ik]/[keys]/[tbl] the
+    share fields, [eik]/[ekeys] by conversion, and [mt_params]/[mt_npars]/
+    [mt_univ] by [bix_mt_params]/[bix_mt_npars]/[bix_mt_univ]). *)
+Section BornBix.
+Context {orc : NestedMvpInfer.mvp_orc} {hxf : NestedMvpIContainer.mvp_hxf}
+  {ft : NestedMvpCompile.mvp_ftab} {ft2 : mvp_ftab2}.
+Context (sb : bool) (rest : global_declarations) (kn : kername) (md : mutual_inductive_body).
+Let tg := mvp_target_name rest kn.
+Let B := mvp_bshare_bixk_n3_ix sb rest kn tg md.
+
+Lemma born_bix_eik : B.(bsh_sh).(msh_ik) = mvp_inner_keys_ix rest kn tg md.
+Proof. reflexivity. Qed.
+
+Lemma born_bix_ekeys : B.(bsh_sh).(msh_keys) = mvp_keys_k_ix rest kn tg md B.(bsh_sh).(msh_ik).
+Proof. reflexivity. Qed.
+
+Lemma born_bix_mt_orig j b : nth_error md.(ind_bodies) j = Some b ->
+  nth_error B.(bsh_mt).(ind_bodies) j =
+    Some (born_bv tg rest kn md B.(bsh_sh).(msh_ik) B.(bsh_sh).(msh_keys) B.(bsh_sh).(msh_tbl) j b).
+Proof.
+  intros hb. rewrite /B (bix_mt_orig sb rest kn tg md j b hb) /born_bv.
+  by rewrite (bix_origs_length sb rest kn tg md).
+Qed.
+End BornBix.
 End BornBlock.
 End ModelNestedBornBlock.
