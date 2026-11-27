@@ -134,7 +134,7 @@ Lemma born_tau_key_den_cs ind u args cs bs c b0 :
   ind.(inductive_mind) <> tg -> mvp_bcontainer Σ ind = Some (c, b0) ->
   mvp_born_binders cty 0 (List.rev cs) = Some bs ->
   (forall i, i < d /\ (exists a, In a (firstn c.(ind_npars) args) /\ noccur_between i 1 a = false) -> In i cs) ->
-  In ((ind.(inductive_mind), u, map (mvp_abstract cs d) (firstn c.(ind_npars) args)), bs) Tf ->
+  In (ind.(inductive_mind), u, map (mvp_abstract cs d) (firstn c.(ind_npars) args)) (mvp_bkeys Tf) ->
   #|map E (List.rev cs)| = #|bs| /\
   (forall p B, nth_error (map nb_type bs) p = Some B -> Box (nth p (map E (List.rev cs)) ∅ ∈ interp gt w junk B)) /\
   Box (interp g' w E (tInd ind u args) ≡
@@ -149,7 +149,7 @@ Proof.
   destruct (nth_error (ind_bodies cdecl) b) as [b1|] eqn:hb; [|discriminate]. intros e; injection e as -> ->.
   set (k2 := map (mvp_abstract occ d) (firstn (ind_npars c) args)) in *.
   have hcmd : mvp_container Σ (C, u, k2) = Some c by rewrite /mvp_container /= hlk.
-  have hin : In (C, u, k2) (mvp_bkeys Tf) by (apply in_map_iff; exists (C, u, k2, bs1); exact (conj eq_refl hinp)).
+  have hin : In (C, u, k2) (mvp_bkeys Tf) := hinp.
   destruct (mvp_born_binders_nth _ _ _ _ hbb) as [hbl hbn]. rewrite List.length_rev in hbl.
   have cu := hk_cu _ _ hin hcmd. cbn [fst snd] in cu |- *.
   set (P := firstn (ind_npars c) args) in *.
@@ -196,7 +196,7 @@ Qed.
 (** The run 137 statement: the plain born key (captures [mvp_occ_captures]). *)
 Lemma born_tau_key_den ind u args ind' k' cs bs c b0 :
   mvp_born_key Σ tg d cty (tInd ind u args) = Some (ind', k', cs, bs) ->
-  mvp_bcontainer Σ ind' = Some (c, b0) -> In (k', bs) Tf ->
+  mvp_bcontainer Σ ind' = Some (c, b0) -> In k' (mvp_bkeys Tf) ->
   #|map E (List.rev cs)| = #|bs| /\
   (forall p B, nth_error (map nb_type bs) p = Some B -> Box (nth p (map E (List.rev cs)) ∅ ∈ interp gt w junk B)) /\
   Box (interp g' w E (tInd ind u args) ≡
@@ -223,7 +223,7 @@ Theorem born_tau_key :
   mvp_born_key_den_in Σ tg md (fun a b => Box (a ≡ b)) (interp g' w E) Tf d cty.
 Proof.
   intros ind u args ind' k' cs bs c b0 hbk hbc hinp.
-  destruct (born_tau_key_den _ _ _ _ _ _ _ _ _ hbk hbc hinp) as [_ [csfit0 [eS]]].
+  destruct (born_tau_key_den _ _ _ _ _ _ _ _ _ hbk hbc (in_map fst _ _ hinp)) as [_ [csfit0 [eS]]].
   move: hbk. rewrite /mvp_born_key.
   destruct (eqb_spec ind.(inductive_mind) tg) as [_|hCt']; [discriminate|].
   destruct (mvp_bcontainer Σ ind) as [[c1 b1]|] eqn:hbc1; [|discriminate].

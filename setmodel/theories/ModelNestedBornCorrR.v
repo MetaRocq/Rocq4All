@@ -281,14 +281,14 @@ Context (K : Set) (kc : K -> kername) (cmd : K -> mutual_inductive_body) (selc :
  (uc : K -> Instance.t) (copies : K -> list nat) (m : K -> nat)
  (Kf : K -> list ZFSet -> list ZFSet) (adm : K -> list ZFSet -> SProp) (rk : K -> nat).
 
-(** [bky k q tc]: the key, body and target indices read off the container
+(** [bky k fd q tc]: the key, body and target indices read off the container
     field [tc] at depth [q] of a copy of [k]. *)
-Context (bky : K -> nat -> term -> option (K * nat * list term)).
+Context (bky : K -> list term -> nat -> term -> option (K * nat * list term)).
 
 Definition born_lok (k : K) (fd : list term) (q : nat) (tc tt : term) : bool :=
   match classify_ifield tg xpredT (abstract_instance mt.(ind_universes)) mt.(ind_npars) (q + m k) tt with
   | ik_rec j it =>
-    match bky k q tc with
+    match bky k fd q tc with
     | Some (k', b', itx) => if rk k' <? rk k then if nth_error (copies k') b' == Some j then it == itx else false else false
     | None => false
     end
@@ -300,7 +300,7 @@ Hypothesis hk_den : forall k cs, adm k cs ->
   tau_ienv_rel gt mt (cmd k) v (uc k) ut (m k) (Kf k cs) Bs cs q R Ec Et -> #|fd| = q ->
   tau_fd_inv gt tg mt caps v ut fd Ec ->
   classify_ifield (kc k) (selc k) (abstract_instance (cmd k).(ind_universes)) (cmd k).(ind_npars) q tc = ik_fixed ->
-  tau_free tg (q + (cmd k).(ind_npars)) tc = true -> bky k q tc = Some (k', b', itx) ->
+  tau_free tg (q + (cmd k).(ind_npars)) tc = true -> bky k fd q tc = Some (k', b', itx) ->
   forallb (tau_noR R) itx = true ->
   exS (list ZFSet) (fun cs' => exS (list ZFSet) (fun Is' =>
     adm k' cs' ∧ (map (interp gt wt Et) itx ≡ cs' ++ Is' ∧
@@ -319,7 +319,7 @@ Lemma born_lok_sound k cs : adm k cs ->
 Proof.
   intros ad fd q R Ec Et tc tt j it rel fl fi ok kc0 kt0 fr lk.
   move: lk. rewrite /born_lok kt0.
-  destruct (bky k q tc) as [[[k' b'] itx]|] eqn:hb; [|discriminate].
+  destruct (bky k fd q tc) as [[[k' b'] itx]|] eqn:hb; [|discriminate].
   destruct (Nat.ltb_spec (rk k') (rk k)) as [hr|]; [|discriminate].
   destruct (eqb_spec (nth_error (copies k') b') (Some j)) as [hb'|]; [|discriminate].
   destruct (eqb_spec it itx) as [<-|]; [intros _|discriminate].

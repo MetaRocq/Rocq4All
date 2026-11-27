@@ -184,7 +184,7 @@ Hypothesis hcty : forall i b p, cty i = Some b -> E i ∈ interp gt w junk (lift
     block ([mvp_bixn_key_b], [mvp_ftk] on) when no argument moves. *)
 Lemma born_tau_bixn_den ind u args ind' k' cs bs c b0 :
   mvp_bixn_key_b Σ tg d cty (tInd ind u args) = Some (ind', k', cs, bs, []) ->
-  mvp_bcontainer Σ ind' = Some (c, b0) -> In (k', bs) Tf ->
+  mvp_bcontainer Σ ind' = Some (c, b0) -> In k' (mvp_bkeys Tf) ->
   #|map E (List.rev cs)| = #|bs| /\
   (forall p B, nth_error (map nb_type bs) p = Some B -> Box (nth p (map E (List.rev cs)) ∅ ∈ interp gt w junk B)) /\
   Box (interp g' w E (tInd ind u args) ≡
@@ -252,8 +252,8 @@ Proof.
   destruct mvp_bixn_binders_b as [ms|] eqn:hms; [|discriminate].
   destruct (forallb (fun nb => no_ind_occ tg nb.(nb_type)) ms); [|discriminate]. intros e. injection e as <- <- <- <- hmv.
   have ems := mvp_bixn_nomv_binders _ _ _ _ _ _ _ _ _ _ _ _ _ hmv hms. subst ms.
-  rewrite app_nil_r in hinp hfin |- *.
-  rewrite hmv in hinp hfin |- *. cbn [length] in hinp. cbn [length] in hfin. cbn [length].
+  rewrite app_nil_r in hfin |- *.
+  rewrite hmv in hinp hfin |- *. cbn [length] in hfin. cbn [length].
   rewrite mvp_bixn_nomv_args // in hinp. rewrite mvp_bixn_nomv_args // in hfin. rewrite mvp_bixn_nomv_args //.
   rewrite mvp_bixn_nomv_kept // firstn_skipn in hbb. rewrite mvp_bixn_nomv_kept // firstn_skipn in hfin.
   rewrite mvp_bixn_nomv_kept // firstn_skipn.
@@ -266,10 +266,11 @@ End LocalEnv.
     earlier fields are not capturable), when no argument moves, the key is
     a table entry over its container, and the target indices do not read
     the earlier fields and avoid the target. *)
-Lemma forallb2_binder_eqb l l' : forallb2 mvp_binder_eqb l l' -> l = l'.
+Lemma forallb2_nb_type l l' : forallb2 (fun b b' : nested_binder => b.(nb_type) == b'.(nb_type)) l l' ->
+  map nb_type l = map nb_type l'.
 Proof.
-  induction l as [|a l IH] in l' |- *; destruct l' as [|a' l']; cbn; try done.
-  move/andP => [h1 h2]. by rewrite (mvp_binder_eqb_eq _ _ h1) (IH _ h2).
+  induction l as [|a l IH] in l' |- *; destruct l' as [|a' l']; cbn; intros h; try discriminate; [reflexivity|].
+  move/andP: h => [e h]. destruct (eqb_spec (nb_type a) (nb_type a')) as [ea|]; [|discriminate]. rewrite ea. f_equal. exact (IH _ h).
 Qed.
 
 Definition born_bcty (kc : list nested_binder) (q i : nat) : option nested_binder :=
@@ -283,24 +284,35 @@ Definition born_bcty (kc : list nested_binder) (q i : nat) : option nested_binde
 
 (** The reduct read off the container field ([rdf], e.g. the emitter's
     [mvp_born_red_b2]; [tau_spec] itself is an instance) and the capture
-    types of the earlier fields ([cfy], e.g. [mvp_born_capty]; [None] is an
-    instance).  Their semantic soundness is assumed where the key is used
-    ([born_bky_den] premises [hrd], [hcf]). *)
-Context (rdf : mvp_key -> nat -> term -> term) (cfy : mvp_key -> nat -> nat -> option nested_binder).
+    types of the earlier fields ([born_cfy], matching [mvp_born_capty]; [None] is an
+    instance).  The soundness of [rdf] is assumed where the key is used
+    ([born_bky_den] premise [hrd]). *)
+Context (rdf : mvp_key -> nat -> term -> term).
 
-Definition born_cty (k : mvp_key) (q i : nat) : option nested_binder :=
-  if i <? q then cfy k q i else born_bcty (mvp_bcaps Tf k) q i.
+(** Capture types of the earlier fields, read off the field domains [fd]
+    (closed, target-free entries; probe 138j: these agree with the
+    emitter's [mvp_born_capty] on convSpec0). *)
+Definition born_cfy (fd : list term) (i : nat) : option nested_binder :=
+  match nth_error fd i with
+  | Some X => if mvp_wfu 0 X then if tau_free tg 0 X then
+      Some {| nb_name := {| binder_name := nAnon; binder_relevance := Relevant |}; nb_sort := sProp; nb_type := X |}
+      else None else None
+  | None => None
+  end.
 
-Definition born_bky (k : mvp_key) (q : nat) (tc : term) : option (mvp_key * nat * list term) :=
+Definition born_cty (k : mvp_key) (fd : list term) (q i : nat) : option nested_binder :=
+  if i <? q then born_cfy fd i else born_bcty (mvp_bcaps Tf k) q i.
+
+Definition born_bky (k : mvp_key) (fd : list term) (q : nat) (tc : term) : option (mvp_key * nat * list term) :=
   let kc := mvp_bcaps Tf k in
   match rdf k q tc with
   | tInd ind u args =>
-    match mvp_bixn_key_b Σ tg (q + #|kc|) (born_cty k q) (tInd ind u args) with
+    match mvp_bixn_key_b Σ tg (q + #|kc|) (born_cty k fd q) (tInd ind u args) with
     | Some (ind', k', cs, bs, []) =>
       match mvp_bcontainer Σ ind' with
       | Some (c, _) =>
         let itx := mvp_bix_idx cs [] c args in
-        if existsb (fun p => (p.1 == k') && forallb2 mvp_binder_eqb p.2 bs) Tf then
+        if existsb (fun p => (p.1 == k') && forallb2 (fun b b' : nested_binder => b.(nb_type) == b'.(nb_type)) p.2 bs) Tf then
         if k'.1.1 == ind'.(inductive_mind) then
         if forallb (tau_free tg (q + #|kc| + mt.(ind_npars))) (skipn c.(ind_npars) args) then
           Some (k', ind'.(inductive_ind), itx)
@@ -316,7 +328,7 @@ Definition born_bky (k : mvp_key) (q : nat) (tc : term) : option (mvp_key * nat 
 (** Run 138 (L6, [hk_den]): the key read off a container-fixed field
     denotes the original block of that key at the expected target
     indices, the capture values fitting its capture types. *)
-Lemma born_bky_den k cmdk Ks cs_k q R Ec Et tc k' b' itx
+Lemma born_bky_den k cmdk Ks cs_k (fd : list term) q R Ec Et tc k' b' itx
   (cu : closedu_instance 0 k.1.2)
   (ut_length : #|@nil Level.t| = #|abstract_instance mt.(ind_universes)|)
   (key_length : #|k.2| = cmdk.(ind_npars))
@@ -326,9 +338,9 @@ Lemma born_bky_den k cmdk Ks cs_k q R Ec Et tc k' b' itx
      interp g' w (tau_cap_env gt mt v [] #|mvp_bcaps Tf k| Bs cs_k) (nth i (List.rev k.2) (tRel 0)))
   (rel : tau_ienv_rel gt mt cmdk v k.1.2 [] #|mvp_bcaps Tf k| Ks Bs cs_k q R Ec Et)
   (free : tau_free tg (q + cmdk.(ind_npars)) tc = true)
-  (hb : born_bky k q tc = Some (k', b', itx))
+  (hb : born_bky k fd q tc = Some (k', b', itx))
   (hrd : interp g' w (tau_mix q Ec Et) (tau_spec k.1.2 k.2 q tc) ≡ interp g' w (tau_mix q Ec Et) (rdf k q tc))
-  (hcf : forall i b p, i < q -> cfy k q i = Some b -> Ec i ∈ interp gt w junk (lift0 p b.(nb_type)))
+  (hfd : tau_fd_inv gt tg mt caps v [] fd Ec)
   (hnoR : forallb (tau_noR R) itx = true) :
   exS (list ZFSet) (fun cs' => exS (list ZFSet) (fun Is' =>
    ((#|cs'| ≡ #|mvp_bcaps Tf k'|) ∧
@@ -344,7 +356,7 @@ Proof.
   set (kc := mvp_bcaps Tf k) in *.
   destruct (rdf k q tc) eqn:hsp; try discriminate.
   match type of hsp with _ = tInd ?i ?x ?y => rename i into ind; rename x into u; rename y into args end.
-  destruct (mvp_bixn_key_b Σ tg (q + #|kc|) (born_cty k q) (tInd ind u args)) as [[[[[ind' k0] cs] bs] mvs]|] eqn:hbk;
+  destruct (mvp_bixn_key_b Σ tg (q + #|kc|) (born_cty k fd q) (tInd ind u args)) as [[[[[ind' k0] cs] bs] mvs]|] eqn:hbk;
     [|discriminate].
   destruct mvs; [|discriminate].
   destruct (mvp_bcontainer Σ ind') as [[c b0]|] eqn:hbc; [|discriminate].
@@ -352,10 +364,12 @@ Proof.
   destruct (eqb_spec k0.1.1 ind'.(inductive_mind)) as [ek|]; [|discriminate].
   destruct (forallb (tau_free tg _) _) eqn:hfr; [|discriminate].
   intros e; injection e as <- <- <-.
-  have hin' : In (k0, bs) Tf.
-  { apply existsb_exists in hin as [[k1 bs1] [h1 h2]]. apply andb_prop in h2 as [e1 e2]. cbn in e1, e2. destruct (eqb_spec k1 k0); [subst k1|discriminate].
-    by rewrite -(forallb2_binder_eqb _ _ e2). }
-  have ebc : mvp_bcaps Tf k0 = bs := mvp_bcaps_nodup Tf k0 bs hnd hin'.
+  apply existsb_exists in hin as [[k1 bs1] [hin1 h2]]. apply andb_prop in h2 as [ek1 e2]. cbn in ek1, e2.
+  destruct (eqb_spec k1 k0); [subst k1|discriminate].
+  have hin' : In k0 (mvp_bkeys Tf) := in_map fst _ _ hin1.
+  have ebc : mvp_bcaps Tf k0 = bs1 := mvp_bcaps_nodup Tf k0 bs1 hnd hin1.
+  have etys := forallb2_nb_type _ _ e2.
+  have elen : #|bs1| = #|bs| by rewrite -(length_map nb_type bs1) etys length_map.
   set (E := tau_mix q Ec Et).
   assert (ht : forall i, Et (q + i) ≡ tau_cap_env gt mt v [] #|kc| Bs cs_k i).
   { intros i. destruct rel as [_ [_ h]]. exact (h i). }
@@ -363,9 +377,13 @@ Proof.
   { intros i. unfold E, tau_mix. destruct (Nat.ltb_spec (q + #|kc| + i) q); [lia|].
     exact (tau_ienv_shift gt tg mt sht cmdk xpredT v k.1.2 [] ut_length #|kc| k.2 (map nb_type kc) Ks Bs cs_k
       key_length (length_map _ _) cs_length Bsl q R Ec Et rel i). }
-  assert (hcty : forall i b p, born_cty k q i = Some b -> E i ∈ interp gt w junk (lift0 p b.(nb_type))).
+  assert (hcty : forall i b p, born_cty k fd q i = Some b -> E i ∈ interp gt w junk (lift0 p b.(nb_type))).
   { intros i b p. rewrite /born_cty /born_bcty -/kc. destruct (Nat.ltb_spec i q) as [lt|].
-    { intros hc. have h := hcf i b p lt hc. assert (e1 : Ec i ≡ E i).
+    { rewrite /born_cfy. destruct (nth_error fd i) as [X|] eqn:hX; [|discriminate].
+      destruct (mvp_wfu 0 X) eqn:hw; [|discriminate]. destruct (tau_free tg 0 X) eqn:hfX; [|discriminate].
+      intros e; injection e as <-. cbn [nb_type]. rewrite lift_closed; [exact (mvp_wfu_closed _ _ hw)|].
+      have h0 := hfd i X hX hw. have h := transpS (fun x => Ec i ∈ x) (tau_free_interp gt tg mt caps [] v 0 X junk hfX) h0.
+      assert (e1 : Ec i ≡ E i).
       { unfold E, tau_mix. destruct (Nat.ltb_spec i q); [reflexivity|lia]. }
       exact (transpS (fun x => x ∈ _) e1 h). }
     destruct (Nat.leb_spec #|kc| (i - q)); [discriminate|].
@@ -379,10 +397,10 @@ Proof.
     refine (transpS (fun x => x ∈ interp gt w junk (nb_type b1)) (sym e1) _).
     apply cs_fit. rewrite nth_error_map. replace (#|cs_k| - S (i - q)) with (#|kc| - 1 - (i - q)) by lia.
     by rewrite hn. }
-  destruct (born_tau_bixn_den (q + #|kc|) (born_cty k q) E hγ hcty ind u args ind' k0 cs bs c b0 hbk hbc hin')
+  destruct (born_tau_bixn_den (q + #|kc|) (born_cty k fd q) E hγ hcty ind u args ind' k0 cs bs c b0 hbk hbc hin')
     as [hl [hfit [heq]]].
   exists (map E (List.rev cs)). exists (map (interp g' w E) (skipn c.(ind_npars) args)).
-  rewrite ebc ek. split; [split|split].
+  rewrite ebc etys elen ek. split; [split|split].
   - rewrite hl. reflexivity.
   - intros p B hp. destruct (hfit p B hp) as [h]. exact h.
   - assert (e1 : map (interp gt w Et) (mvp_bix_idx cs [] c args) ≡ map (interp gt w E) (mvp_bix_idx cs [] c args)).
@@ -437,8 +455,8 @@ Proof.
   generalize (j <? #|mvp_bkeys Tf|) at 2 3. intros [] h; [intros e; injection e as <-; reflexivity|discriminate].
 Qed.
 
-Definition born_bky_k (k : born_K) (q : nat) (tc : term) : option (born_K * nat * list term) :=
-  match born_bky (born_key_of k) q tc with
+Definition born_bky_k (k : born_K) (fd : list term) (q : nat) (tc : term) : option (born_K * nat * list term) :=
+  match born_bky (born_key_of k) fd q tc with
   | Some (k', b', itx) =>
     match born_kidx k' (mvp_bkeys Tf) 0 with
     | Some j => option_map (fun k0 => (k0, b', itx)) (born_kopt j)
@@ -447,10 +465,10 @@ Definition born_bky_k (k : born_K) (q : nat) (tc : term) : option (born_K * nat 
   | None => None
   end.
 
-Lemma born_bky_k_spec k q tc k' b' itx : born_bky_k k q tc = Some (k', b', itx) ->
-  born_bky (born_key_of k) q tc = Some (born_key_of k', b', itx).
+Lemma born_bky_k_spec k fd q tc k' b' itx : born_bky_k k fd q tc = Some (k', b', itx) ->
+  born_bky (born_key_of k) fd q tc = Some (born_key_of k', b', itx).
 Proof.
-  rewrite /born_bky_k. destruct (born_bky (born_key_of k) q tc) as [[[k1 b1] it1]|]; [|discriminate].
+  rewrite /born_bky_k. destruct (born_bky (born_key_of k) fd q tc) as [[[k1 b1] it1]|]; [|discriminate].
   destruct (born_kidx k1 (mvp_bkeys Tf) 0) as [j|] eqn:hj; [|discriminate].
   destruct (born_kopt j) as [k0|] eqn:ho; [|discriminate].
   cbn. intros e; injection e as <- <- <-. destruct (born_kidx_spec _ _ _ _ hj) as [_ [_ h]].
@@ -468,12 +486,7 @@ Hypothesis hk_rd : forall (k : born_K) cs, born_fam_adm gt v [] born_K born_kcap
   tau_free tg (q + (cmd k).(ind_npars)) tc = true ->
   interp g' w (tau_mix q Ec Et) (tau_spec (born_key_of k).1.2 (born_key_of k).2 q tc) ≡
   interp g' w (tau_mix q Ec Et) (rdf (born_key_of k) q tc).
-Hypothesis hk_cf : forall (k : born_K) cs, born_fam_adm gt v [] born_K born_kcapTs k cs ->
-  forall (fd : list term) q R Ec Et,
-  tau_ienv_rel gt mt (cmd k) v (born_key_of k).1.2 [] #|born_kcapTs k|
-    (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs k cs) Bs cs q R Ec Et -> #|fd| = q ->
-  tau_fd_inv gt tg mt caps v [] fd Ec ->
-  forall i b p, i < q -> cfy (born_key_of k) q i = Some b -> Ec i ∈ interp gt w junk (lift0 p b.(nb_type)).
+
 
 Lemma born_hk_den : forall (k : born_K) cs,
   born_fam_adm gt v [] born_K born_kcapTs k cs ->
@@ -482,7 +495,7 @@ Lemma born_hk_den : forall (k : born_K) cs,
     (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs k cs) Bs cs q R Ec Et -> #|fd| = q ->
   tau_fd_inv gt tg mt caps v [] fd Ec ->
   classify_ifield (born_key_of k).1.1 (selc k) (abstract_instance (cmd k).(ind_universes)) (cmd k).(ind_npars) q tc = ik_fixed ->
-  tau_free tg (q + (cmd k).(ind_npars)) tc = true -> born_bky_k k q tc = Some (k', b', itx) ->
+  tau_free tg (q + (cmd k).(ind_npars)) tc = true -> born_bky_k k fd q tc = Some (k', b', itx) ->
   forallb (tau_noR R) itx = true ->
   exS (list ZFSet) (fun cs' => exS (list ZFSet) (fun Is' =>
     born_fam_adm gt v [] born_K born_kcapTs k' cs' ∧ (map (interp gt w Et) itx ≡ cs' ++ Is' ∧
@@ -492,15 +505,14 @@ Lemma born_hk_den : forall (k : born_K) cs,
 Proof.
   intros k cs ad fd q R Ec Et tc k' b' itx rel fl fi kc0 free hb hnoR.
   have hrd := hk_rd k cs ad fd q R Ec Et tc rel fl fi kc0 free.
-  have hcf := hk_cf k cs ad fd q R Ec Et rel fl fi.
-  have hb' := born_bky_k_spec _ _ _ _ _ _ hb.
+  have hb' := born_bky_k_spec _ _ _ _ _ _ _ hb.
   have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad.
   have hf := born_fam_adm_fit gt v [] born_K born_kcapTs _ _ ad.
   have hK := born_fam_Kf_key gt tg mt caps v [] Bs born_K born_kkey born_kcapTs cmd (fun k => (born_key_of k).1.2) k cs
     (hk_pasm k) (hk_count k) (hk_key_length k).
   rewrite /born_kcapTs length_map in rel hl hK.
-  destruct (born_bky_den (born_key_of k) (cmd k) _ cs q R Ec Et tc (born_key_of k') b' itx (closed_uc k) ut_length
-    (hk_key_length k) hl hf hK rel free hb' hrd hcf hnoR) as [cs' [Is' [[l' f'] [eI eX]]]].
+  destruct (born_bky_den (born_key_of k) (cmd k) _ cs fd q R Ec Et tc (born_key_of k') b' itx (closed_uc k) ut_length
+    (hk_key_length k) hl hf hK rel free hb' hrd fi hnoR) as [cs' [Is' [[l' f'] [eI eX]]]].
   exists cs'. exists Is'. split; [split|split].
   - rewrite /born_kcapTs length_map. exact l'.
   - exact f'.
