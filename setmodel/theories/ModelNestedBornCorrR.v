@@ -301,6 +301,7 @@ Hypothesis hk_den : forall k cs, adm k cs ->
   tau_fd_inv gt tg mt caps v ut fd Ec ->
   classify_ifield (kc k) (selc k) (abstract_instance (cmd k).(ind_universes)) (cmd k).(ind_npars) q tc = ik_fixed ->
   tau_free tg (q + (cmd k).(ind_npars)) tc = true -> bky k q tc = Some (k', b', itx) ->
+  forallb (tau_noR R) itx = true ->
   exS (list ZFSet) (fun cs' => exS (list ZFSet) (fun Is' =>
     adm k' cs' ∧ (map (interp gt wt Et) itx ≡ cs' ++ Is' ∧
     interp gt (subst_instance_valuation (uc k) v) Ec tc ≡ iblock_original gt (kc k') b' (uc k') v (Kf k' cs') Is'))).
@@ -322,7 +323,10 @@ Proof.
   destruct (Nat.ltb_spec (rk k') (rk k)) as [hr|]; [|discriminate].
   destruct (eqb_spec (nth_error (copies k') b') (Some j)) as [hb'|]; [|discriminate].
   destruct (eqb_spec it itx) as [<-|]; [intros _|discriminate].
-  destruct (hk_den k cs ad fd q R Ec Et tc k' b' it rel fl fi kc0 fr hb) as [cs' [Is' [a' [eI eX]]]].
+  have hnoR : forallb (tau_noR R) it = true.
+  { apply andb_prop in ok as [noR _]. destruct (classify_irec_spec _ _ _ _ _ _ _ _ kt0) as [ett _]. subst tt.
+    apply forallb_forall. intros t hin. exact (tau_noR_ind R _ _ _ t noR (in_or_app _ _ _ (or_intror hin))). }
+  destruct (hk_den k cs ad fd q R Ec Et tc k' b' it rel fl fi kc0 fr hb hnoR) as [cs' [Is' [a' [eI eX]]]].
   left. exists k'. exists b'. exists cs'. exists Is'.
   split; [|split; [|split; [exact a'|split; [exact eI|exact eX]]]].
   - replace (S (rk k') - rk k) with 0 by lia. exact (eqS_refl _).
