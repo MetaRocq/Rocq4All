@@ -299,9 +299,18 @@ Example real_polymorphic_method_defers_execution :
  TemplateNatContextStage.arithmetic_native_execution_result []
  scheduling_execution_poly [scheduling_execution_real] = false.
 Proof. reflexivity. Qed.
+Definition scheduling_execution_complex_context :=
+ [Ast.Env.vass (mkBindAnn nAnon Relevant)
+  (Ast.tInd (mkInd (MPfile [], "[""Complex""]@0") 0) [])].
+Example real_certificate_context_retains_previous_execution :
+ TemplateNatContextStage.arithmetic_data_execution_selected [] (fun _ => true)
+ (split_local (request_whnf [Ast.Env.vass (mkBindAnn nAnon Relevant) scheduling_execution_real]
+  (Ast.mkApps (scheduling_function "[""unrelated"",""algebraic""]@0")
+    [Ast.tRel 0; scheduling_literal 65536%N]))) = true.
+Proof. reflexivity. Qed.
 Example open_unrelated_data_does_not_inherit_numeral_execution :
  TemplateNatContextStage.arithmetic_data_execution_selected [] (fun _ => true)
- (split_local (request_whnf []
+ (split_local (request_whnf scheduling_execution_complex_context
   (Ast.mkApps (scheduling_function "[""unrelated"",""algebraic""]@0")
     [Ast.tRel 0; scheduling_literal 65536%N]))) = false.
 Proof. reflexivity. Qed.

@@ -505,10 +505,19 @@ Fixpoint arithmetic_native_execution_result bindings ty args :=
    match nth_error bindings n with
    | Some raw => arithmetic_native_execution_carrier raw | None => false end
  | _, _ => arithmetic_native_execution_carrier ty end.
+(** Complex-valued contexts need lazy exposure of open algebraic methods.
+    Other contexts retain the preceding execution policy, including real
+    arithmetic certificates. This observation only changes scheduling. *)
+Definition arithmetic_complex_execution_context (context : Ast.Env.context) :=
+ existsb (fun declaration =>
+  let '(head,_) := AstUtils.decompose_app declaration.(TemplateBasicAst.decl_type) in
+  match head with
+  | Ast.tInd ind _ => String.prefix "[""Complex""]@"%bs ind.(inductive_mind).2
+  | _ => false end) context.
 Definition arithmetic_data_execution_hint declarations q :=
  match q with
- | split_local (request_whnf _ raw) =>
-   if Ast.closedn 0 raw || oracle_zero_head_selected q || arithmetic_zero_head_selected q ||
+ | split_local (request_whnf context raw) =>
+   if negb (arithmetic_complex_execution_context context) || Ast.closedn 0 raw || oracle_zero_head_selected q || arithmetic_zero_head_selected q ||
       arithmetic_fin_projection_hint raw || arithmetic_string_head_selected q then true else
    let '(head,args) := AstUtils.decompose_app raw in
    match head with
