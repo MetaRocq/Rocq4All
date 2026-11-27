@@ -43,6 +43,20 @@ Definition mvp_betahdc (xk : list term -> term -> term -> term -> bool) (D : lis
      | _ => false end
   | None => false end.
 
+(** Run 144 (T2, key 9): a two-level beta head.  The body of the outer
+    lambda telescope is not yet the block: one generic beta step (the
+    arguments checked by [beta_argc]) exposes an inner redex, which
+    [mvp_betahdc] then reduces to the block. *)
+Definition mvp_betahd2c (xk : list term -> term -> term -> term -> bool) (D : list term) (t t' : term) : bool :=
+  if mvp_is_app t then
+    match mvp_lam_body #|mvp_args t| (mvp_head t) with
+    | Some b =>
+      if beta_argsg (beta_argc (mvp_wfu 0) (xk D t) D) (mvp_head t) (mvp_args t)
+      then mvp_betahdc xk D (mvp_strip_up (subst (mvp_args_subst (mvp_args t)) 0 b)) t'
+      else false
+    | None => false end
+  else false.
+
 (** ** The instance comparison (T1)
 
     [born_icmp ue rest B A]: [B] and [A] are, up to outer lifts, the same
@@ -175,6 +189,71 @@ Proof.
       destruct (mvp_wfu 0 A') eqn:hA; [|discriminate]. intros hxa E.
       exact (GR.interp_closed0_mem g v _ γ E _ (haok _ hA) (hx _ _ hxa)).
   - destruct t; try discriminate. reflexivity.
+Qed.
+
+(** The three facts on [beta_argc] used by the generic beta lemmas. *)
+Lemma beta_argc_n (xk : list term -> term -> term -> term -> bool) D t a sB' A' : beta_argc (mvp_wfu 0) (xk D t) D a sB' A' = true -> Sort.is_propositional a.1.1 = false.
+Proof.
+  rw /beta_argc. destruct (mvp_beta_argb _ _ _ _ _ _ _ _) eqn:h0.
+  - intros _. exact (GR.beta_argb_ak_n _ _ D a sB' A' h0).
+  - by destruct (Sort.is_propositional a.1.1).
+Qed.
+
+Lemma beta_argc_p (xk : list term -> term -> term -> term -> bool) D t a sB' A' : beta_argc (mvp_wfu 0) (xk D t) D a sB' A' = true -> Sort.is_propositional sB' = false.
+Proof.
+  rw /beta_argc. destruct (mvp_beta_argb _ _ _ _ _ _ _ _) eqn:h0.
+  - intros _. exact (GR.beta_argb_ak_p _ _ D a sB' A' h0).
+  - destruct (Sort.is_propositional a.1.1); [discriminate|]. by destruct (Sort.is_propositional sB').
+Qed.
+
+Lemma beta_argc_m (xk : list term -> term -> term -> term -> bool) g v junk D γ t :
+  (forall x A, xk D t x A = true -> interp g v γ x ∈ interp g v γ A) ->
+  (forall i B, nth_error D i = Some B -> mvp_wfu 0 B = true -> γ i ∈ interp g v junk B) ->
+  forall a sB' A', beta_argc (mvp_wfu 0) (xk D t) D a sB' A' = true -> forall E, interp g v γ a.2 ∈ interp g v E A'.
+Proof.
+  intros hx mem a sB' A'.
+  have haok : forall A, mvp_wfu 0 A = true -> wfm (fun _ => true) 0 A := fun A hA => mvp_wfu_wfm 0 A hA.
+  rw /beta_argc. destruct (mvp_beta_argb _ _ _ _ _ _ _ _) eqn:h0.
+  - intros _. exact (GR.beta_argb_ak_m g v _ _ haok D γ hx
+      (fun i B hn hB => transpS (fun X => γ i ∈ X) (interp_closed g v 0 B _ _ _ (mvp_wfu_wfm 0 B hB) (fun n0 h0 => match Nat.nlt_0_r n0 h0 with end)) (mem i B hn hB)) a sB' A' h0).
+  - destruct (Sort.is_propositional a.1.1); [discriminate|].
+    destruct (Sort.is_propositional sB'); [discriminate|].
+    destruct (mvp_wfu 0 A') eqn:hA; [|discriminate]. intros hxa E.
+    exact (GR.interp_closed0_mem g v _ γ E _ (haok _ hA) (hx _ _ hxa)).
+Qed.
+
+(** One generic beta step on a spine whose arguments pass [ak]. *)
+Lemma interp_beta_body g v γ (ak : (sort × term) × term -> sort -> term -> bool)
+  (hn : forall a sB' A', ak a sB' A' = true -> Sort.is_propositional a.1.1 = false)
+  (hp : forall a sB' A', ak a sB' A' = true -> Sort.is_propositional sB' = false)
+  (hm : forall a sB' A', ak a sB' A' = true -> forall E, interp g v γ a.2 ∈ interp g v E A') t b :
+  mvp_lam_body #|mvp_args t| (mvp_head t) = Some b ->
+  beta_argsg ak (mvp_head t) (mvp_args t) = true ->
+  interp g v γ t ≡ interp g v γ (subst (mvp_args_subst (mvp_args t)) 0 b).
+Proof.
+  intros hl hok.
+  refine (trans (GR.interp_app_spine g v t γ (GR.beta_argsg_nonprop ak hn _ _ hok)) _).
+  refine (trans (GR.beta_fold_appg g v γ _ hp hm _ _ γ _ hl hok) _).
+  apply sym. refine (trans (interp_subst g v _ 0 _ γ) _).
+  apply interp_ext. intros i. apply sym. refine (trans (GR.beta_push_env g v γ _ γ i) _).
+  unfold subst_env, mvp_args_subst. cbn [Nat.ltb Nat.leb]. rw Nat.sub_0_r.
+  rewrite List.length_rev length_map. reflexivity.
+Qed.
+
+Lemma mvp_betahd2c_sound xk g v junk D γ t t' :
+  (forall X x A, xk D X x A = true -> interp g v γ x ∈ interp g v γ A) ->
+  (forall i B, nth_error D i = Some B -> mvp_wfu 0 B = true -> γ i ∈ interp g v junk B) ->
+  mvp_betahd2c xk D t t' = true -> interp g v γ t ≡ interp g v γ t'.
+Proof.
+  intros hx mem. rw /mvp_betahd2c.
+  destruct (mvp_is_app t); [|discriminate].
+  destruct (mvp_lam_body _ _) as [b|] eqn:hl; [|discriminate].
+  destruct (beta_argsg _ _ _) eqn:okb; [|discriminate].
+  intros h2.
+  refine (trans (interp_beta_body g v γ _ (beta_argc_n xk D t) (beta_argc_p xk D t)
+    (beta_argc_m xk g v junk D γ t (hx t) mem) t b hl okb) _).
+  rewrite -(GR.interp_strip_up g v γ (subst _ 0 b)).
+  exact (mvp_betahdc_sound xk g v junk D γ _ t' (hx _) mem h2).
 Qed.
 
 Lemma beta_argsg_c aok xok doms args : forall l,

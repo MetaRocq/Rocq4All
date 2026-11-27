@@ -312,7 +312,7 @@ Definition born_rdalt (k : mvp_key) (fd : list term) (q : nat) (tc : term) : boo
   let tt := rdf k q tc in
   (tt == ts) || (mvp_beta_okb (mvp_wfu 0) (xokf k D ts) D ts && (Some tt == mvp_beta tg ts)) ||
   nokf k D ts tt || (tt == NestedMvpIContainer.mvp_strip_up ts) ||
-  mvp_betahdc (xokf k) D ts tt.
+  mvp_betahdc (xokf k) D ts tt || mvp_betahd2c (xokf k) D ts tt.
 
 (** Run 139: the key oracle reads the field only where [rdok] holds
     ([fun _ _ _ _ => true] is the run 138 oracle, [born_rdalt] the
@@ -640,6 +640,19 @@ Lemma born_hk_rd_alt : forall (k : born_K) cs, born_fam_adm gt v [] born_K born_
 Proof.
   intros k cs ad fd q R Ec Et tc rel fl fi h.
   move: h. rw /born_rdalt.
+  destruct (mvp_betahd2c _ _ _ _) eqn:hb2.
+  1:{ (* run 144: the two-level β head ([mvp_betahd2c]) *)
+    intros _.
+    have hfr := hk_free _ _ (born_key_of_in k) (hk_cont k).
+    have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad.
+    rewrite /born_kcapTs length_map in rel hl.
+    have mem := tau_dom_mem gt tg mt caps sht (cmd k) xpredT v (born_key_of k).1.2 []
+      ut_length #|mvp_bcaps Tf (born_key_of k)| (born_key_of k).2
+      (map nb_type (mvp_bcaps Tf (born_key_of k))) _ Bs cs (hk_key_length k) (length_map _ _) hl Bsl hfr
+      (born_fam_adm_fit gt v [] born_K born_kcapTs _ _ ad) fd q R Ec Et rel fl fi.
+    refine (mvp_betahd2c_sound _ _ _ junk _ _ _ _ _ mem hb2).
+    intros X x A hx. refine (hk_xok (born_key_of k) _ _ _ x A (fun _ => mem) hx). }
+  rewrite orbF.
   destruct (mvp_betahdc _ _ _ _) eqn:hb; rewrite ?orbT ?orbF => h.
   1:{ (* run 143: the β-step at a container head ([mvp_betahdc], run 144) *)
     have hfr := hk_free _ _ (born_key_of_in k) (hk_cont k).
