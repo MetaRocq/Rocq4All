@@ -330,3 +330,47 @@ Example closed_algebraic_data_retains_previous_execution :
   (Ast.mkApps (scheduling_function "[""unrelated"",""algebraic""]@0")
     [scheduling_literal 65536%N]))) = true.
 Proof. reflexivity. Qed.
+
+From MetaRocq.SafeChecker Require TemplateNatArithmeticIslands TemplateNatCheckedIslandAtom.
+Definition scheduling_island_atom := scheduling_add (scheduling_literal 1%N) (scheduling_literal 1%N).
+Definition scheduling_island_binder : aname := {| binder_name := nAnon; binder_relevance := Relevant |}.
+Definition scheduling_island_lambda := Ast.tLambda scheduling_island_binder (Ast.tInd scheduling_nat [])
+ (Ast.tApp (scheduling_function "Nat.add") [scheduling_island_atom;Ast.tRel 0]).
+Example arithmetic_hole_respects_lambda_binders :
+ TemplateNatArithmeticIslands.islands_make_body scheduling_island_lambda scheduling_island_atom =
+ Ast.tLambda scheduling_island_binder (Ast.tInd scheduling_nat [])
+  (Ast.tApp (scheduling_function "Nat.add") [Ast.tRel 1;Ast.tRel 0]).
+Proof. reflexivity. Qed.
+Example arithmetic_hole_reconstructs_exact_lambda :
+ Ast.subst [scheduling_island_atom] 0
+  (TemplateNatArithmeticIslands.islands_make_body scheduling_island_lambda scheduling_island_atom) = scheduling_island_lambda.
+Proof. reflexivity. Qed.
+Definition scheduling_island_let := Ast.tLetIn scheduling_island_binder scheduling_island_atom
+ (Ast.tInd scheduling_nat []) (Ast.tApp (scheduling_function "Nat.add") [Ast.tRel 0;scheduling_island_atom]).
+Example arithmetic_hole_reconstructs_exact_let :
+ Ast.subst [scheduling_island_atom] 0
+  (TemplateNatArithmeticIslands.islands_make_body scheduling_island_let scheduling_island_atom) = scheduling_island_let.
+Proof. reflexivity. Qed.
+Definition scheduling_island_int := mkInd (MPfile [],"[""Int""]@0"%bs) 0.
+Definition scheduling_island_word := mkInd (MPfile [],"[""USize""]@0"%bs) 0.
+Definition scheduling_island_context := [Ast.Env.vass scheduling_island_binder (Ast.tInd scheduling_island_word [])].
+Definition scheduling_island_int_value := Ast.tApp
+ (scheduling_function "[""OfNat"",""ofNat""]@1")
+ [Ast.tInd scheduling_island_int [];scheduling_literal 1%N;scheduling_literal 0%N].
+Example integer_islands_retain_non_word_context_policy :
+ TemplateNatArithmeticIslands.islands_probe_family [] scheduling_island_int_value (scheduling_literal 2%N) = None.
+Proof. reflexivity. Qed.
+Example integer_islands_are_only_nominations :
+ TemplateNatArithmeticIslands.islands_probe_family scheduling_island_context scheduling_island_int_value
+  (scheduling_literal 2%N) = Some scheduling_island_int.
+Proof. reflexivity. Qed.
+Example integer_islands_leave_identical_terms_to_original_shortcut :
+ TemplateNatArithmeticIslands.islands_probe_family scheduling_island_context scheduling_island_int_value
+  scheduling_island_int_value = None.
+Proof. reflexivity. Qed.
+Example integer_islands_do_not_invent_carrier_metadata :
+ TemplateNatArithmeticIslands.islands_checked_compare [] template_exact_universes
+  (template_completed_backend [] template_exact_universes) (fun _ => false) (fun _ _ => false)
+  (fun _ _ _ => false) (fun _ => p_ret (Some tt)) 16 scheduling_nat scheduling_island_int
+  scheduling_island_context scheduling_island_int_value (scheduling_literal 2%N) ↦ None.
+Proof. vm_compute. split; [exact I|intros _;reflexivity]. Qed.
