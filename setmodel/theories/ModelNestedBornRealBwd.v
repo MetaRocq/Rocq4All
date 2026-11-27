@@ -342,11 +342,12 @@ Definition born_gself_fieldb k (q : nat) (tc tt : term) : bool :=
  match classify_ifield (kc k) (selc k) (abstract_instance (cmd k).(ind_universes)) (cmd k).(ind_npars) q tc,
        classify_ifield kt selt (abstract_instance mt.(ind_universes)) mt.(ind_npars) (q + m k) tt with
  | ik_fixed, ik_rec j _ =>
+   if existsb (Nat.eqb j) (copies k) then
    match tc with
    | tInd ind u' _ => (inductive_mind ind == kc k) && (u' == abstract_instance (cmd k).(ind_universes)) &&
                       (nth_error (copies k) (inductive_ind ind) == Some j)
    | _ => false
-   end
+   end else true
  | _, _ => true
  end.
 Fixpoint born_gself_fieldsb k q (Tc Tt : context) : bool :=
@@ -388,10 +389,13 @@ Lemma born_gselfb_spec k : born_gselfb k = true ->
  nth_error (List.rev cc.(cstr_args)) q = Some d -> nth_error (skipn (m k) (List.rev ct.(cstr_args))) q = Some e ->
  classify_ifield (kc k) (selc k) (abstract_instance (cmd k).(ind_universes)) (cmd k).(ind_npars) q d.(decl_type) = ik_fixed ->
  classify_ifield kt selt (abstract_instance mt.(ind_universes)) mt.(ind_npars) (q + m k) e.(decl_type) = ik_rec j it ->
+ forall b0, nth_error (copies k) b0 = Some j ->
  exists ind args', d.(decl_type) = tInd ind (abstract_instance (cmd k).(ind_universes)) args' /\
    inductive_mind ind = kc k /\ nth_error (copies k) (inductive_ind ind) = Some j.
 Proof.
- intros h b bc jt bt kk cc ct q d e j it fb fc ft fk fkt fd fe c1 c2.
+ intros h b bc jt bt kk cc ct q d e j it fb fc ft fk fkt fd fe c1 c2 b0 ej.
+ have hin : existsb (Nat.eqb j) (copies k) = true.
+ { apply existsb_exists. exists j. split; [exact (nth_error_In _ _ ej)|exact (Nat.eqb_refl j)]. }
  apply andb_prop in h as [_ h].
  assert (lb : b < #|(cmd k).(ind_bodies)|) by (apply nth_error_Some; rewrite fb; discriminate).
  have hb := proj1 (forallb_forall _ _) h b (proj2 (in_seq _ _ _) (conj (Nat.le_0_l _) lb)).
@@ -400,7 +404,7 @@ Proof.
  have hk := proj1 (forallb_forall _ _) hb kk (proj2 (in_seq _ _ _) (conj (Nat.le_0_l _) lk)).
  rewrite fk fkt in hk.
  have hf := born_gself_fieldsb_nth k _ _ 0 q d e hk fd fe. cbn [Nat.add] in hf.
- move: hf. rewrite /born_gself_fieldb c1 c2.
+ move: hf. rewrite /born_gself_fieldb c1 c2 hin.
  destruct (decl_type d) eqn:dt; try discriminate.
  move/andb_prop => [/andb_prop [e1 e2] e3].
  exists ind, args. split; [f_equal; exact (eqb_eq _ _ e2)|split; [exact (eqb_eq _ _ e1)|exact (eqb_eq _ _ e3)]].
@@ -565,7 +569,7 @@ Proof.
      + intros gs j0 it cl0 ct0 b0 eb1.
        revert gs. destruct (born_gselfb kt mt selt K kc cmd selc copies m k) eqn:gb; [intros _|intros []].
        destruct (born_gselfb_spec kt mt selt K kc cmd selc copies m k gb jb idecl jt bt kk cd ct q' d e j0 it
-         bfound eb0 ft cfound tk fd fe cl0 ct0) as [ind [args' [dtype [mind ecp]]]].
+         bfound eb0 ft cfound tk fd fe cl0 ct0 b0 eb1) as [ind [args' [dtype [mind ecp]]]].
        have eb2 := born_gselfb_nodup kt mt selt K kc cmd selc copies m k gb _ _ _ ecp eb1. subst b0.
        destruct (iblock_rec_ih_at Σ g modeled (kc k) (cmd k) φ (uc k) (instc k) v (born_bwd_pred k) pv cd bs nd ih q' d a
          ind args' fd fa dtype mind mem) as [A h]. exact h. }
