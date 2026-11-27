@@ -480,7 +480,8 @@ Definition arithmetic_literal_frontend declarations universes valid_sort valid_i
   end
  else reference Γ t u.
 
-(** Outer execution is useful for scalar data, not for unfolding arbitrary
+(** Closed computations retain their previous execution policy. For open
+    terms, outer execution is useful for scalar data, not for unfolding arbitrary
     algebraic structures merely because their syntax contains a numeral.
     These name/type observations only defer execution. Every shortcut retains
     its independent source checks and the original comparison fallback. *)
@@ -507,7 +508,7 @@ Fixpoint arithmetic_native_execution_result bindings ty args :=
 Definition arithmetic_data_execution_hint declarations q :=
  match q with
  | split_local (request_whnf _ raw) =>
-   if oracle_zero_head_selected q || arithmetic_zero_head_selected q ||
+   if Ast.closedn 0 raw || oracle_zero_head_selected q || arithmetic_zero_head_selected q ||
       arithmetic_fin_projection_hint raw || arithmetic_string_head_selected q then true else
    let '(head,args) := AstUtils.decompose_app raw in
    match head with

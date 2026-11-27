@@ -299,11 +299,11 @@ Example real_polymorphic_method_defers_execution :
  TemplateNatContextStage.arithmetic_native_execution_result []
  scheduling_execution_poly [scheduling_execution_real] = false.
 Proof. reflexivity. Qed.
-Example unrelated_data_does_not_inherit_numeral_execution :
+Example open_unrelated_data_does_not_inherit_numeral_execution :
  TemplateNatContextStage.arithmetic_data_execution_selected [] (fun _ => true)
  (split_local (request_whnf []
   (Ast.mkApps (scheduling_function "[""unrelated"",""algebraic""]@0")
-    [scheduling_literal 65536%N]))) = false.
+    [Ast.tRel 0; scheduling_literal 65536%N]))) = false.
 Proof. reflexivity. Qed.
 Example non_lean_execution_keeps_its_previous_policy :
  TemplateNatContextStage.arithmetic_data_execution_selected [] (fun _ => true)
@@ -313,4 +313,11 @@ Example primitive_string_alias_retains_execution :
  TemplateNatContextStage.arithmetic_data_execution_selected [] (fun _ => true)
  (split_local (request_whnf []
   (Ast.tConst (MPfile ["LeanDirectStringLiterals"], "literal") []))) = true.
+Proof. reflexivity. Qed.
+
+Example closed_algebraic_data_retains_previous_execution :
+ TemplateNatContextStage.arithmetic_data_execution_selected [] (fun _ => true)
+ (split_local (request_whnf []
+  (Ast.mkApps (scheduling_function "[""unrelated"",""algebraic""]@0")
+    [scheduling_literal 65536%N]))) = true.
 Proof. reflexivity. Qed.
