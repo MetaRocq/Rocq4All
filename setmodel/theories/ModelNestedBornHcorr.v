@@ -28,7 +28,7 @@ From MetaRocq.SetModel Require Import ModelNestedTauNewIndG.
 From MetaRocq.SetModel Require Import NestedMvpBornIx NestedMvpBornNu NestedMvpBornIxK NestedMvpBornBeta2 NestedMvpBornDenIn ModelNestedBornTau ModelNestedBornCorrR.
 From MetaRocq.PCUIC Require Import PCUICInductiveRenamingFacts.
 From MetaRocq.SetModel Require Import NestedMvpCompileIx NestedMvpIContainerIx NestedMvpShareIx NestedMvpOrigIxChecks NestedMvpOrigIxChecks2 NestedMvpBornTwinsIx ModelNestedBornDen.
-From MetaRocq.SetModel Require Import NestedMvpBornNoInner.
+From MetaRocq.SetModel Require Import NestedMvpBornNoInner ModelNestedFieldOkG.
 
 Set Default Goal Selector "!".
 
@@ -446,7 +446,7 @@ Context (modeled : realized_env_model Σt gt) (hg0 : genv_ok g0) (hgt : genv_ok 
   (caps0 : forall i, i < #|md.(ind_bodies)| -> caps i = 0)
   (src : mvp_source_okb md)
   (src_asm : forall b c, In b md.(ind_bodies) -> In c b.(ind_ctors) -> forallb is_assumption (List.rev c.(cstr_args)))
-  (fok : mvp_fields_okb rest kn tg md)
+  (fok : mvp_fields_okb_g (mvp_iocc_ix rest kn) kn tg md)
   (bnd : mvp_bounded_okb kn md) (idx : mvp_indices_okb kn tg md)
   (pnoc : mvp_params_noocb kn tg md) (hpa : forallb is_assumption md.(ind_params))
   (hnp : md.(ind_npars) = #|md.(ind_params)|)
@@ -480,7 +480,8 @@ Proof.
   have hinst : mvp_instance md = [] by rewrite /mvp_instance mono.
   have eu : ind_universes mt = Monomorphic_ctx by rewrite mt_univ mono.
   apply (TauNewIndG.tau_env_model_cons univs retro rest kn md g0 gt caps mt mt_params mt_npars mt_univ
-    (born_bv tg rest kn md ik keys tbl) (born_cw tg rest kn md ik keys tbl)).
+    (born_bv tg rest kn md ik keys tbl) (born_cw tg rest kn md ik keys tbl))
+    with (io := mvp_iocc_ix rest kn) (io_hd := mvp_iocc_ix_ihead rest kn).
   all: try assumption.
   - exact (born_bv_ctors tg rest kn md ik keys tbl).
   - exact (born_bv_indices tg rest kn md ik keys tbl).
@@ -499,12 +500,12 @@ Proof.
       move: (proj1 (forallb_forall _ _) hblk _ (nth_error_In _ _ hb')) => /forallb_forall; apply.
       rewrite born_bv_ctors. exact (in_map _ _ _ hc).
     + intros c q d hc hq. have hd : In d c.(cstr_args) by apply List.in_rev; exact (nth_error_In _ _ hq).
-      have h : mvp_field_okb rest kn tg md d.(decl_type).
-      { move: fok => /forallb_forall /(_ b hbin) /forallb_forall /(_ c hc) /forallb_forall /(_ d hd). exact. }
+      have h := mvp_fields_okb_g_at _ kn tg md b c d fok hbin hc hd.
       rewrite /src_occb (mvp_bounded_okb_spec kn md bnd b c d hbin hc hd). move: h => /andP [-> _]. reflexivity.
     + intros c q d Δ ind' u' args' s' hc hq hdec hm.
       have hd : In d c.(cstr_args) by apply List.in_rev; exact (nth_error_In _ _ hq).
-      exact (proj1 (proj2 (rec_arg_facts rest kn md fok bnd b c d Δ ind' u' args' s' hbin hc hd hdec hm))).
+      exact (proj1 (proj2 (mvp_field_okb_g_rec _ kn tg md _ Δ ind' u' args' _ s' (mvp_iocc_ix_ihead rest kn)
+               (mvp_fields_okb_g_at _ kn tg md b c d fok hbin hc hd) hdec hm))).
     + intros c t hc ht. exact (mvp_indices_okb_spec kn tg md idx b c t hbin hc ht).
 Qed.
 
