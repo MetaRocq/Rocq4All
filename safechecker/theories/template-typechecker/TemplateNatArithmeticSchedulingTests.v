@@ -374,3 +374,9 @@ Example integer_islands_do_not_invent_carrier_metadata :
   (fun _ _ _ => false) (fun _ => p_ret (Some tt)) 16 scheduling_nat scheduling_island_int
   scheduling_island_context scheduling_island_int_value (scheduling_literal 2%N) ↦ None.
 Proof. vm_compute. split; [exact I|intros _;reflexivity]. Qed.
+
+From MetaRocq.SafeChecker Require TemplateNatResidualEvaluator.
+Example arithmetic_residual_at_work_limit_preserves_input :
+ TemplateNatResidualEvaluator.residual_evaluator [] template_exact_universes (fun _ => false)
+  (fun _ _ _ => OracleWhnfEvaluator.rule_none) 0 [] scheduling_small = Some scheduling_small.
+Proof. reflexivity. Qed.
