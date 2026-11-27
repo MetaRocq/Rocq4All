@@ -1,3 +1,4 @@
+From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool Lia.
 From MetaRocq.SetModel Require Import SetTheory SetLogic.
 From MetaRocq.Utils Require Import utils.
@@ -264,6 +265,44 @@ Definition born_kkbx_cert {ft : mvp_ftab} (rest : global_declarations) (kn : ker
     (born_cert_pre rest kn md' X md1 ue L rdf dk rk hxb) hue2
     (born_cert_tau_ft (ft := ft) rest kn md' X md1 hX hz ue L rdf dk rk hgate hxb
        wfr fkn sht hue hL udecl hw0 hu hrest hud hon clA cl1').
+
+
+(** The same certificate with the wf facts of the step read off the wf
+    source environment (the zeta-pass and monomorphic facts give the
+    universe declaration of [X]). *)
+Definition born_kkbx_cert_wf {ft : mvp_ftab} (rest : global_declarations) (kn : kername) (md' X md1 : mutual_inductive_body)
+  (hX : mvp_born_pre_env_upa rest kn md' = Some X) (hz : mvp_zeta_block kn md' = Some md1)
+  (ue : option LevelSet.t) (L : LevelSet.t) (rdf : mvp_key -> nat -> term -> term) (dk : mvp_key) (rk : nat -> nat)
+  (hgate : mvp_kkbx_born_okb (orc := orc) (cf := cf) sb wd ftf ft2f Lff univs retro rest kn md' = true)
+  (hxb : born_cert_xb rest kn md' X md1 ue L rdf dk rk = true)
+  (hue2 : mvp_ue_ok (Some (Lff rest kn md' (mvp_np_md X)
+      (mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn (mvp_np_md X)).(bsh_T)))
+      (global_ext_levels (mk_global_env univs rest retro, (mvp_np_md X).(ind_universes))))
+  (wk : wf (mk_global_env univs ((kn, InductiveDecl md') :: rest) retro))
+  (sht : iblock_shape (mvp_kkbx_bshare (orc := orc) sb ftf ft2f rest kn (mvp_np_md X)).(bsh_mt) xpredT)
+  (hue : mvp_ue_ok ue (global_levels univs)) (hL : LevelSet.Subset L (global_levels univs))
+  (hw0 : forall j b', nth_error (mvp_np_md X).(ind_bodies) j = Some b' ->
+     Forall (fun c => Forall (fun d => wfmi (fun c => negb (kn == c)) d.(decl_type)) (List.rev c.(cstr_args)) /\
+       forallb (wfmi (fun c => negb (kn == c))) c.(cstr_indices)) b'.(ind_ctors))
+  (clA : forall i b, nth_error md'.(ind_bodies) i = Some b ->
+     ind_closed (declared_name (mk_global_env univs ((kn, InductiveDecl md') :: rest) retro)) md' b)
+  (cl1' : forall i b, nth_error md1.(ind_bodies) i = Some b ->
+     ind_closed (declared_name (mk_global_env univs ((kn, InductiveDecl md1) :: rest) retro)) md1 b) :
+  mvp_kkbx_cert (orc := orc) (ft := ft) (cf := cf) sb ftf ft2f Lff univs retro rest kn md'.
+Proof.
+  have [hu0 hd] := wk. have hu : on_global_univs univs by destruct hu0. cbn in hd. depelim hd. destruct o as [fkn ud hud hon].
+  have wfr : wf (mk_global_env univs rest retro) by split.
+  have udecl : on_udecl univs X.(ind_universes).
+  { have e1 : X.(ind_universes) = Monomorphic_ctx.
+    { move: hxb. rewrite /born_cert_xb. cbv zeta. move=> /andP [h _]. do 14 move: h => /andP [h _].
+      move: h => /andP [_ h]. by case: (mvp_monomorphicb_spec X) h. }
+    have e2 : md'.(ind_universes) = Monomorphic_ctx.
+    { move: hxb. rewrite /born_cert_xb. cbv zeta. move=> /andP [h _]. do 4 move: h => /andP [h _].
+      move: h => /andP [_ h]. by case: (mvp_monomorphicb_spec md') h. }
+    rewrite e1 -e2. exact hud. }
+  exact (born_kkbx_cert (ft := ft) rest kn md' X md1 hX hz ue L rdf dk rk hgate hxb hue2
+    wfr fkn sht hue hL udecl hw0 hu hd hud hon clA cl1').
+Defined.
 
 End BornCert.
 End ModelNestedBornCert.
