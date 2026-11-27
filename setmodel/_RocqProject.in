@@ -468,7 +468,6 @@ theories/ModelNestedTauSourceG.v
 theories/ModelNestedTauNewIndG.v
 theories/ModelNestedBornInst.v
 theories/ModelNestedBornTau.v
-theories/ModelNestedBornDen.v
 theories/ModelNestedBornReal.v
 theories/ModelNestedBornRealBwd.v
 theories/ModelNestedTauCert.v
@@ -592,6 +591,7 @@ theories/ModelNestedKKBornFoldIx.v
 theories/NestedMvpBornRank.v
 theories/NestedMvpBornInstIx.v
 theories/ModelNestedBornCorrR.v
+theories/ModelNestedBornDen.v
 theories/NestedMvpBornBodyN2.v
 theories/NestedMvpFixLeq.v
 theories/NestedMvpFixLeq2.v

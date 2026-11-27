@@ -29,10 +29,10 @@ From MetaRocq.SetModel Require Import ModelNestedBlockRealization ModelNestedInd
 From MetaRocq.SetModel Require Import ModelNestedSourceTransfer ModelNestedNewInd ModelNestedTau ModelNestedTauCopy ModelNestedTauGenv ModelNestedTauCorr.
 From MetaRocq.SetModel Require Import ModelNestedTauSource NestedMvpShare NestedMvpBorn NestedMvpBornDen NestedMvpBornDenIn.
 From MetaRocq.SetModel Require Import ModelNestedTauNewIndG.
-From MetaRocq.SetModel Require Import NestedMvpBornIx NestedMvpBornNu NestedMvpBornDenIn ModelNestedBornTau.
+From MetaRocq.SetModel Require Import NestedMvpBornIx NestedMvpBornNu NestedMvpBornDenIn ModelNestedBornTau ModelNestedBornCorrR.
 
 Module ModelNestedBornDen (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelNestedBornTau.ModelNestedBornTau Z C.
+Include ModelNestedBornCorrR.ModelNestedBornCorrR Z C.
 Import L.
 Import Tau.
 Import TauCopy.
@@ -40,6 +40,7 @@ Import TauGenv.
 Import TauCorr.
 Import TauSource.
 Import BornTau.
+Import BornCorrR.
 
 Module BornDen.
 
@@ -333,6 +334,87 @@ Proof.
     exact (sym (tau_free_interp gt tg mt caps [] v _ a E ha)).
   - refine (trans hfx _). exact heq.
 Qed.
+
+(** The born key family as an abstract key layer [K] of [RankedLink]:
+    keys of [Tf] cut out by a boolean, the key oracle [born_bky_k]
+    read off [born_bky], and [hk_den] for it ([born_hk_den]) from
+    per-key facts. *)
+Section BornLink.
+(** [born_K] has to live in [Set]; keys are therefore named by their
+    position in [mvp_bkeys Tf] ([dk]: the junk key past the end). *)
+Context (dk : mvp_key).
+Definition born_K : Set := nat.
+Definition born_key_of (k : born_K) : mvp_key := nth k (mvp_bkeys Tf) dk.
+Context (cmd : born_K -> mutual_inductive_body) (selc : born_K -> nat -> bool) (copies : born_K -> list nat)
+  (rk : born_K -> nat)
+  (closed_uc : forall k, closedu_instance 0 (born_key_of k).1.2)
+  (hk_pasm : forall k, assumption_context (cmd k).(ind_params))
+  (hk_count : forall k, #|(cmd k).(ind_params)| = (cmd k).(ind_npars))
+  (hk_key_length : forall k, #|(born_key_of k).2| = (cmd k).(ind_npars))
+  (ut_length : #|@nil Level.t| = #|abstract_instance mt.(ind_universes)|).
+Definition born_kkey (k : born_K) : list term := (born_key_of k).2.
+Definition born_kcapTs (k : born_K) : list term := map nb_type (mvp_bcaps Tf (born_key_of k)).
+
+Fixpoint born_kidx (k' : mvp_key) (l : list mvp_key) (n : nat) : option nat :=
+  match l with [] => None | k :: l => if k == k' then Some n else born_kidx k' l (S n) end.
+
+Lemma born_kidx_spec k' l n j : born_kidx k' l n = Some j -> n <= j /\ nth (j - n) l dk = k'.
+Proof.
+  induction l as [|k l IH] in n |- *; cbn; [discriminate|].
+  destruct (eqb_spec k k') as [<-|]; [intros e; injection e as <-; split; [lia|by rewrite Nat.sub_diag]|].
+  intros h. destruct (IH _ h) as [h1 h2]. split; [lia|]. by replace (j - n) with (S (j - S n)) by lia.
+Qed.
+
+Definition born_bky_k (k : born_K) (q : nat) (tc : term) : option (born_K * nat * list term) :=
+  match born_bky (born_key_of k) q tc with
+  | Some (k', b', itx) => option_map (fun j => (j, b', itx)) (born_kidx k' (mvp_bkeys Tf) 0)
+  | None => None
+  end.
+
+Lemma born_bky_k_spec k q tc k' b' itx : born_bky_k k q tc = Some (k', b', itx) ->
+  born_bky (born_key_of k) q tc = Some (born_key_of k', b', itx).
+Proof.
+  rewrite /born_bky_k. destruct (born_bky (born_key_of k) q tc) as [[[k1 b1] it1]|]; [|discriminate].
+  destruct (born_kidx k1 (mvp_bkeys Tf) 0) as [j|] eqn:hj; [|discriminate].
+  cbn. intros e; injection e as <- <- <-. destruct (born_kidx_spec _ _ _ _ hj) as [_ h].
+  rewrite Nat.sub_0_r in h. by rewrite /born_key_of h.
+Qed.
+
+Lemma born_hk_den : forall (k : born_K) cs,
+  born_fam_adm gt v [] born_K born_kcapTs k cs ->
+  forall (fd : list term) q R Ec Et tc k' b' itx,
+  tau_ienv_rel gt mt (cmd k) v (born_key_of k).1.2 [] #|born_kcapTs k|
+    (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs k cs) Bs cs q R Ec Et -> #|fd| = q ->
+  tau_fd_inv gt tg mt caps v [] fd Ec ->
+  classify_ifield (born_key_of k).1.1 (selc k) (abstract_instance (cmd k).(ind_universes)) (cmd k).(ind_npars) q tc = ik_fixed ->
+  tau_free tg (q + (cmd k).(ind_npars)) tc = true -> born_bky_k k q tc = Some (k', b', itx) ->
+  exS (list ZFSet) (fun cs' => exS (list ZFSet) (fun Is' =>
+    born_fam_adm gt v [] born_K born_kcapTs k' cs' ∧ (map (interp gt w Et) itx ≡ cs' ++ Is' ∧
+    interp gt (subst_instance_valuation (born_key_of k).1.2 v) Ec tc ≡
+    iblock_original gt (born_key_of k').1.1 b' (born_key_of k').1.2 v
+      (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs k' cs') Is'))).
+Proof.
+  intros k cs ad fd q R Ec Et tc k' b' itx rel _ _ _ free hb.
+  have hb' := born_bky_k_spec _ _ _ _ _ _ hb.
+  have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad.
+  have hf := born_fam_adm_fit gt v [] born_K born_kcapTs _ _ ad.
+  have hK := born_fam_Kf_key gt tg mt caps v [] Bs born_K born_kkey born_kcapTs cmd (fun k => (born_key_of k).1.2) k cs
+    (hk_pasm k) (hk_count k) (hk_key_length k).
+  rewrite /born_kcapTs length_map in rel hl hK.
+  destruct (born_bky_den (born_key_of k) (cmd k) _ cs q R Ec Et tc (born_key_of k') b' itx (closed_uc k) ut_length
+    (hk_key_length k) hl hf hK rel free hb') as [cs' [Is' [[l' f'] [eI eX]]]].
+  exists cs'. exists Is'. split; [split|split].
+  - rewrite /born_kcapTs length_map. exact l'.
+  - exact f'.
+  - exact eI.
+  - refine (trans eX _). rewrite /born_fam_Kf /born_kcapTs length_map. reflexivity.
+Qed.
+(** [born_lok] of [RankedLink] on the born key layer is sound. *)
+Definition born_lok_sound_k :=
+  born_lok_sound gt tg mt caps v [] Bs born_K (fun k => (born_key_of k).1.1) cmd selc (fun k => (born_key_of k).1.2)
+    copies (fun k => #|born_kcapTs k|) (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs)
+    (born_fam_adm gt v [] born_K born_kcapTs) rk born_bky_k born_hk_den.
+End BornLink.
 
 End BornDen.
 End BornDen.
