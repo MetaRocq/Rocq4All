@@ -50,7 +50,7 @@ block, its positivity and every existing born check on `mt` are unaffected.
     false (Probe146a).
 - Probe147c [vm] (upb-recorder/r147/Probe147c.*): the full asel certificate
   `born_cert_xbt (Some fu) true true` and `born_wfbt (Some fu) true true`,
-  where `fu` = `mvp_btabu`. Result: see §5.
+  where `fu` = `mvp_btabu`. Result: **both true** (`Some [1; 1]`, 8887 s).
 
 ## 4. Proof layers (built instead of the relator)
 
