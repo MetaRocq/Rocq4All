@@ -139,3 +139,35 @@ failing args are target references `tInd tg j [params; c1..cm]` whose capture po
 
 Total ~1000-1500 lines, 1-2 runs. Risk: step 4's agreement must be stated on the interpretation actually used by
 `tau_key_pars_fit_any` (environment `Ecap` of the captures, valuation `siv [] v`).
+
+## 7. Status at the end of run 144 (layers built)
+
+Built (all [V], no Admitted):
+
+| step | content | file | commit |
+|---|---|---|---|
+| 2 | family `born_xtau` (tau_ind), `born_xtau_inv`, `born_xtau_fib`, size `born_xtau_small(_ar)` (from `tau_img_small`, no original smallness) | ModelNestedBornAr.v | 8ee0d8f1e, 5ca73e6b5, dae7f58e7 |
+| 3 | arities stage model `born_ar_stage` (G.realized_cons_decl + G.block_ok_arities) and `born_ar_sound` (G.arities_rec_sound, fix_blocks by kernel checks) | ModelNestedBornAr.v | 3f8e5b996 |
+| 4 | instance-aware genv agreement: ModelInterp `wfm2`/`genv_agree2`/`interp_genv2_box` (generalised in place, `interp_genv_box` an instance); `born_ar_target_agree` (arities stage genv vs born target genv, target occurrences at instance []) | ModelInterp.v, ModelNestedBornAr.v | 4aff41a29 |
+| 4' | `born_aopen_mem`: an argument typed in `(tg, arities mt)::rest`, mentioning the target only as `tInd tg _ []`, denotes in `tau_target_genv_at` a member of its (target-free) type | ModelNestedBornAr.v | 0ab28413a |
+| 5 | TauSource key fit generic over the argument predicate: `tau_key_pars_fit_anyg`, `tau_args_tsatg`, `tau_dargsf`/`tau_dargs_tsatg`, `tau_open_mem_g` (old lemmas instances) | ModelNestedTauSource.v | 68473fc96 |
+| 5' | arm `born_aopen_arg` and `born_aopen_cap_mem` (membership in the key capture environment, ready for `tau_key_pars_fit_anyg` with `Pa := tau_arg_g \/ born_aopen_arg`) | ModelNestedBornAr.v | 400f90601 |
+
+Remaining for hk_args (next run):
+
+1. **Typing (step 1).** `copy_dsubslet_n15` (NestedMvpArgSOpenD15) already gives
+   `subslet (arities_env (Σ0, md.univs) tg mt) (md.params ,,, nested_binders_context kc) (rev args) (rev ps@ui)`
+   from `mvp_args_capb_n15 = true` and `mvp_dargs_go_n15`, where mt is exactly the born
+   `bsh_mt = nested_declaration_block tg md.univs (mvp_params md) origs cps`. Its premises in the born
+   context: `wf (univs, rest)` (wfr), `on_udecl`, `fresh kn`, `fresh tg`, **onI of the np md**
+   (available from `wk` through `np_on_inductive_b`, as in ModelNestedKKBornFoldIx ~285-320),
+   `mvp_block_okb md`, params assumptions, `mvp_indexed_asmb`, `cps` nonempty, ue, `mvp_mt0_r mt mt0`
+   with mt0 the mt passed to the n15 check, and wf of the arities env (`wf_arities_env` from the gate's wft).
+   Size M (300-500 lines, mostly premise plumbing).
+2. **subslet → born_aopen_arg per argument** (inversion of subslet along `tau_dargsf`), plus the
+   decidable side checks of `born_aopen_arg` (wfm2 born_tgi, wfm/tclosed target-freeness, closedu) added to
+   a new kargs boolean, and `Γ1 := nested_binders_context kc` vs `capTs`. Size M.
+3. **Threading (step 6)**: generalise BornTau `hk_args` (and BornKbxTau/BornOrc/BornArgs/BornCert) over
+   `Pa := tau_arg_g \/ born_aopen_arg` using `tau_key_pars_fit_anyg`; the extra model premises of
+   `born_aopen_cap_mem` (modeled0, hoi, hud, hsup, mono, pclosed, nonprop bodies) come from the born
+   context / gate. Size M.
