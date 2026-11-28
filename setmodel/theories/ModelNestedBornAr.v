@@ -223,4 +223,41 @@ Proof.
     destruct (ind.(inductive_mind) == tg); [discriminate hP|reflexivity].
 Qed.
 
+(** Step 4': membership of an argument typed in the arities environment of
+    the target block, read in the born target genv.  The argument may mention
+    the target inductives (with the empty instance) but no constructor, case
+    or projection of it; its type and context are free of the target. *)
+Lemma born_aopen_mem {cf : checker_flags} univs retro rest g0 tg mt caps φ
+  (wfr : wf (mk_global_env univs rest retro)) (ftg : fresh_global tg rest)
+  (modeled0 : realized_env_model (mk_global_env univs rest retro) g0)
+  (modeled : realized_env_model (mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro) (block_step g0 tg mt))
+  (hud : on_udecl univs mt.(ind_universes))
+  (hoi : on_inductive (lift_typing typing) (mk_global_env univs rest retro, mt.(ind_universes)) tg mt)
+  (hsup : supported_decl tg (arities_decl mt))
+  (hg : genv_ok g0) (shape : iblock_shape mt xpredT)
+  (mono : mt.(ind_universes) = Monomorphic_ctx)
+  (pclosed : tclosed (fun c => negb (c == tg)) 0 (ptel mt) = true)
+  (nopi : tau_nopib tg mt xpredT = true)
+  (hnp : forall j b, nth_error mt.(ind_bodies) j = Some b -> Sort.is_propositional b.(ind_sort) = false)
+  Γ a T v γ
+  (ht : (mk_global_env univs ((tg, InductiveDecl (arities_decl mt)) :: rest) retro, φ) ;;; Γ |- a : T)
+  (ha : wfm2 (born_tgi tg) (fun c => negb (c == tg)) #|Γ| a = true)
+  (hT : wfm (fun c => negb (c == tg)) #|Γ| T = true)
+  (hΓ : tclosed (fun c => negb (c == tg)) 0 (List.rev Γ) = true)
+  (valid : satisfies v (global_ext_constraints
+     (mk_global_env univs ((tg, InductiveDecl (arities_decl mt)) :: rest) retro, φ)))
+  (hs : sat_ctx (block_step g0 tg mt) v γ Γ) :
+  interp (tau_target_genv_at (block_step g0 tg mt) tg mt caps) v γ a ∈ interp (block_step g0 tg mt) v γ T.
+Proof.
+  pose proof (hst := born_gAr_step_agree g0 tg mt (born_xtau g0 tg mt caps)).
+  pose proof (hs' := sat_ctx_genv _ _ _ v γ Γ (genv_agree_sym _ _ _ hst) hΓ hs).
+  destruct (born_ar_sound univs retro rest g0 tg mt caps φ wfr ftg modeled0 modeled hud hoi hsup hg shape
+    mono pclosed nopi Γ a T ht) as [_ hb].
+  destruct hb as [hm _].
+  pose proof (hmem := hm v γ valid hs').
+  destruct (interp_genv2_box _ _ v a _ _ (born_ar_target_agree g0 tg mt caps hg nopi hnp)) as [ea].
+  refine (transpS (fun Y => _ ∈ Y) (interp_genv _ _ v #|Γ| T γ _ hT hst) _).
+  exact (transpS (fun x => x ∈ _) (ea #|Γ| γ ha) hmem).
+Qed.
+
 End ModelNestedBornAr.
