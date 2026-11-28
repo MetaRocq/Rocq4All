@@ -198,6 +198,55 @@ Proof.
           exists g'. exact (born_top_restr univs retro rest kn md _ _ g' g hs R R'). }
 Qed.
 
+(** Reading lemmas for the tests: the fold over a prefix of [n]
+    declarations ([mvp_env_okb_nbf_seg]) and the born step at either table
+    choice, without evaluating the other one. *)
+Fixpoint mvp_env_okb_nbf_seg (ncs : list (term × NestedMvpNorm.mvp_nc)) univs retro (n : nat) (decls : global_declarations) : bool :=
+  match n, decls with
+  | 0, _ | _, [] => true
+  | S n, (_, ConstantDecl _) :: rest => mvp_env_okb_nbf_seg ncs univs retro n rest
+  | S n, (kn, InductiveDecl md) :: rest =>
+    (if mvp_block_okb_nx ncs rest kn md then true else born_fold_stepb univs retro rest kn md) &&
+    mvp_env_okb_nbf_seg ncs univs retro n rest
+  end.
+
+Lemma mvp_env_okb_nbf_d_seg ncs univs retro n decls :
+  mvp_env_okb_nbf_seg ncs univs retro n decls = true ->
+  mvp_env_okb_nbf_d ncs univs retro (skipn n decls) = true ->
+  mvp_env_okb_nbf_d ncs univs retro decls = true.
+Proof.
+  revert decls. induction n as [|n IH]; intros [|[kn [cb|md]] rest] h1 h2; try exact h2.
+  - exact (IH rest h1 h2).
+  - cbn [mvp_env_okb_nbf_seg] in h1. cbn [mvp_env_okb_nbf_d]. move/andP: h1 => [-> h1].
+    exact (IH rest h1 h2).
+Qed.
+
+Lemma born_fold_stepb_of_f univs retro base kn md :
+  born_scopeb univs retro base kn md = true ->
+  born_step_b (orc := orc) (hxf := mvp_hkcusxwnoplcitbdergyaf_on) (cf := cf) true true
+    born_ftf born_ft2f born_Lff born_tu univs retro base kn md = true ->
+  born_fold_stepb univs retro base kn md = true.
+Proof. rewrite /born_fold_stepb => -> ->. reflexivity. Qed.
+
+Lemma born_fold_stepb_of_r univs retro base kn md :
+  born_scopeb univs retro base kn md = true ->
+  born_step_b (orc := orc) (hxf := mvp_hkcusxwnoplcitbdergyaf_on) (cf := cf) true true
+    born_ftf born_ft2r born_Lff born_tur univs retro base kn md = true ->
+  born_fold_stepb univs retro base kn md = true.
+Proof. rewrite /born_fold_stepb => -> ->. by case: born_step_b. Qed.
+
+Lemma born_step_b_of {hxf : mvp_hxf} sb wd ftf ft2f Lff tu univs retro base kn md :
+  mvp_kkbx_born_okb (orc := orc) (hxf := hxf) (cf := cf) sb wd ftf ft2f Lff univs retro base kn md = true ->
+  born_arm_certb (orc := orc) (hxf := hxf) (cf := cf) sb ftf ft2f Lff tu univs retro base kn md = true ->
+  born_step_b (orc := orc) (hxf := hxf) (cf := cf) sb wd ftf ft2f Lff tu univs retro base kn md = true.
+Proof. rewrite /born_step_b => -> ->. reflexivity. Qed.
+
+Lemma mvp_env_okb_nbf_d_born ncs univs retro kn md rest :
+  born_fold_stepb univs retro rest kn md = true ->
+  mvp_env_okb_nbf_d ncs univs retro rest = true ->
+  mvp_env_okb_nbf_d ncs univs retro ((kn, InductiveDecl md) :: rest) = true.
+Proof. cbn [mvp_env_okb_nbf_d] => -> ->. by case: mvp_block_okb_nx. Qed.
+
 (** Run 151: the wrapper gate with the born fold, lazily. *)
 Definition mvp_env_okb_nb (ncs : list (term × NestedMvpNorm.mvp_nc)) (Σ : global_env) : bool :=
   if mvp_env_okb_nb_r150 ncs Σ then true else mvp_env_okb_nbf ncs Σ.
