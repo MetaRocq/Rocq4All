@@ -89,5 +89,23 @@ risk is step 3 (capture arguments vs pure name swap); step 1 needs a decidable `
 
 ## 5. Status (run 144)
 
-Design only; the dsafe layer (step 5) was not started because its value depends on step 3/4 (no key passes
-with dsafe alone). Evidence: Probe144h (design/upb-recorder/r144).
+Correction to section 3 (found late in run 144): `onI` *is* available in the born route. `born_kkbx_cert_b`
+takes `wk : wf ((kn, InductiveDecl md') :: rest)`, which contains `on_inductive` of the source `md'`; the
+pre-pass and the np regrouping preserve it (`mvp_born_pre_oi_g`, `np_on_inductive_b`, exactly as the gate
+soundness does in ModelKKBornFoldIx around line 290). So step 1 (typing of the argument in the target arities
+env) can reuse `copy_arg_tgt_sopenz11..14` once their SoundN9 section is instantiated at the born mt (cost S-M:
+the born mt must be shown to be `nested_declaration_block target univs (mvp_params md) originals cps` up to the
+`bix_mt_*` layout lemmas). This does **not** close hk_args: those args mention the target (Probe144h/m: the
+failing args have `tau_free tg = false`), so `tau_open_arg` (which interprets through the realized model of
+`rest` only) does not apply; membership still needs steps 2-4 (the family `Xτ` and `arities_rec_sound`).
+
+Built this run (ModelNestedBornKargs.v):
+- `tau_dsafe_of_cvb`, `tau_dsafe_of_dsafe_cvb`: the widened safety test of the gate is sound (step 5, safety half).
+- `born_dgo` (generic dependent walk over an arm and a safety test) and `tau_dargs_of_dgo`: sound for `tau_dargs`
+  given per-argument arm soundness; `tau_dargs_of_go_n15` is an instance (`born_dgo_n15`). Step 5 is therefore
+  done except the per-argument arm (`mvp_arg_capb_n14 -> tau_arg_g`), which is steps 1-4.
+- TauSource: `tau_dsafe_of_argb` factored out (in place).
+
+Negative result (Probe144m): a hybrid check (old sound arm `mvp_arg_capb_mt` per argument + widened safety
+`mvp_dsafe_cvb`) gains no key: every failing argument also fails `mvp_arg_capb_mt` and `mvp_arg_capb_n4`; they
+pass only through the sopenz arms (s11..s14). Remaining size: steps 1 (S-M, now via onI), 2-4 (~1200-2000 lines).
