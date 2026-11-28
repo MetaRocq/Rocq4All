@@ -141,4 +141,47 @@ Proof.
            (born_pars_fit_gAr g0 tg mt _ _ args pclosed fit)).
 Qed.
 
+(** The arities stage of the born target over a realized model of the
+    environment before it (R144-kargs section 6, step 3). *)
+Lemma born_ar_stage {cf : checker_flags} univs retro rest g0 tg mt :
+  wf (mk_global_env univs rest retro) -> fresh_global tg rest ->
+  realized_env_model (mk_global_env univs rest retro) g0 ->
+  on_udecl univs mt.(ind_universes) ->
+  on_inductive (lift_typing typing) (mk_global_env univs rest retro, mt.(ind_universes)) tg mt ->
+  supported_decl tg (arities_decl mt) ->
+  realized_env_model (mk_global_env univs ((tg, InductiveDecl (arities_decl mt)) :: rest) retro)
+    (block_step g0 tg (arities_decl mt)).
+Proof.
+  intros wfr hfresh IH hud hoi hsup.
+  refine (G.realized_cons_decl univs retro tg (InductiveDecl (arities_decl mt)) rest g0 _ wfr eq_refl hfresh IH _).
+  split; [exact hsup|].
+  exact (@G.block_ok_arities g0 cf univs retro tg mt rest wfr IH hud hoi).
+Qed.
+
+(** Every typing in the arities environment of the born target is sound in
+    the arities stage genv whose target family is read through tau
+    (R144-kargs section 6, steps 2-3 assembled). *)
+Lemma born_ar_sound {cf : checker_flags} univs retro rest g0 tg mt caps φ
+  (wfr : wf (mk_global_env univs rest retro)) (ftg : fresh_global tg rest)
+  (modeled0 : realized_env_model (mk_global_env univs rest retro) g0)
+  (modeled : realized_env_model (mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro) (block_step g0 tg mt))
+  (hud : on_udecl univs mt.(ind_universes))
+  (hoi : on_inductive (lift_typing typing) (mk_global_env univs rest retro, mt.(ind_universes)) tg mt)
+  (hsup : supported_decl tg (arities_decl mt))
+  (hg : genv_ok g0) (shape : iblock_shape mt xpredT)
+  (mono : mt.(ind_universes) = Monomorphic_ctx)
+  (pclosed : tclosed (fun c => negb (c == tg)) 0 (ptel mt) = true)
+  (nopi : tau_nopib tg mt xpredT = true) :
+  forall Γ t T,
+    (mk_global_env univs ((tg, InductiveDecl (arities_decl mt)) :: rest) retro, φ) ;;; Γ |- t : T ->
+    Pty (mk_global_env univs ((tg, InductiveDecl (arities_decl mt)) :: rest) retro, φ)
+      (gV (block_base g0 tg (arities_decl mt)) tg mt (born_xtau g0 tg mt caps)) Γ t T.
+Proof.
+  exact (fst (@G.arities_rec_sound g0 cf univs retro tg mt rest φ (born_xtau g0 tg mt caps)
+    wfr ftg modeled0 (born_ar_stage univs retro rest g0 tg mt wfr ftg modeled0 hud hoi hsup)
+    (born_xtau_inv g0 tg mt caps hg nopi)
+    (fix_blocks_of_checks _ _ (kernel_fix_checks_ok _))
+    (born_xtau_small_ar univs retro rest g0 tg mt caps modeled hg shape mono pclosed nopi wfr eq_refl φ))).
+Qed.
+
 End ModelNestedBornAr.
