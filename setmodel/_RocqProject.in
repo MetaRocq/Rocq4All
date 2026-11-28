@@ -545,6 +545,7 @@ theories/NestedMvpNormGenUpA.v
 theories/NestedMvpIContainerIx.v
 theories/NestedMvpCompileIx.v
 theories/NestedMvpShareIx.v
+theories/NestedMvpBornNuU.v
 theories/ModelNestedTauNp.v
 theories/NestedMvpBornFinalStepIx.v
 theories/NestedMvpBodyCheckAr.v
