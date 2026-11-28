@@ -109,3 +109,33 @@ Built this run (ModelNestedBornKargs.v):
 Negative result (Probe144m): a hybrid check (old sound arm `mvp_arg_capb_mt` per argument + widened safety
 `mvp_dsafe_cvb`) gains no key: every failing argument also fails `mvp_arg_capb_mt` and `mvp_arg_capb_n4`; they
 pass only through the sopenz arms (s11..s14). Remaining size: steps 1 (S-M, now via onI), 2-4 (~1200-2000 lines).
+
+## 6. Refined route (end of run 144), replacing steps 1-4
+
+With `onI` available (section 5), the renaming step 3 disappears: `mvp_typing_swap` (used inside
+`copy_arg_tgt_sopenz11..14`) already moves the source typing of the swapped argument to the *target* arities env
+`arities_env Σ0 tg mt` with target names. Probe144n confirms why no existing arm can take these arguments: the
+failing args are target references `tInd tg j [params; c1..cm]` whose capture positions carry non-trivial terms
+(applications of constants, nested container instances), not `container_args`, so neither `tau_hole_arg` nor
+`tau_hole_p_arg` (fixed canonical hole) applies.
+
+1. Typing [M, 200-400 lines]: instantiate the SoundN9 section of NestedMvpArgSOpenZ11..14 at the born mt
+   (onI of `mvp_np_md X` from `wk` via the pre-pass/np lemmas; `mt` layout via `bix_mt_*`), giving
+   `arities_env Σ0 tg mt ;;; md.params ,,, Γc |- a : T@ui` for every arg accepted by the n14 arm.
+2. Family [M, ~200]: `Xτ w j args x := x ∈ tau_ind gt tg mt caps j [] w args`; `vfam_inv` from the tau_rel
+   agreement lemma (ModelNestedTauGenv ~95); the size premise of `arities_rec_sound` from `tau_img_small_at`
+   (TauSource:130) plus the original family's size.
+3. Stage model [S-M]: `realized_env_model` of `(tg, arities_decl mt) :: rest` at `block_step g0 tg (arities mt)`
+   via `block_ok_arities` (needs on_inductive mt, from the wf of the target step env that the gate soundness
+   already proves, `wft` in ModelKKBornFoldIx ~290).
+4. Agreement [M, ~200]: `interp (gAr g0 tg mt Xτ)` and `interp g'` agree on terms typed in the arities env
+   (both read `tg` through the family once `fib (bbnd ..) (Xτ w) ≡ tau_ind`, i.e. by step 2's size bound; no
+   constructor of `tg` occurs).
+5. Arm [M]: generalise `tau_key_pars_fit_any` (TauSource:708) in place over an argument predicate with a
+   membership property; new predicate `tau_ty_arg` (typing in the arities env + closedness) proven sound by
+   `arities_rec_sound` + step 4.
+6. Threading [S-M]: `born_kargsb` generalised in place with the n15 check (`born_dgo` with the n14 arm, already
+   sound modulo the arm, section 5), cert chain as for `born_xos`.
+
+Total ~1000-1500 lines, 1-2 runs. Risk: step 4's agreement must be stated on the interpretation actually used by
+`tau_key_pars_fit_any` (environment `Ecap` of the captures, valuation `siv [] v`).
