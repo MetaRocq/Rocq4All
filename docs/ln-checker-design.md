@@ -1703,3 +1703,57 @@ fallback 218 s (previous pass 2,093 s).
 - The pipeline blocker at `rank_eq._f` and the reference's memory growth
   (about 8 GB at constant 131,000 with no constant checked) are outside the
   fast checker and decide whether a full run is possible.
+
+### 12.5 Fourth pass: mimicking the reference's evaluation order (tip `403dd0517`)
+
+The 42 fuel constants were not an arithmetic gap. Logging the requests that the
+reference's shortcut driver sees on `assemble₁._proof_2` shows that only three
+oracle shortcuts fire there, all on closed literals. The reference avoids the
+unary recursion through its order of evaluation. The fast checker met a
+recursor application with the same head on both sides, such as
+`Int.casesOn (Neg.neg (LinearCombo.const …)) …` against `Int.casesOn …`, and
+compared the arguments, which pushed the comparison under the minor premises'
+binders down to `Nat.sub 55296 x`. The reference instead evaluates the closed
+scrutinee to a constructor (`Int.negSucc 55295`) and never compares the stuck
+minors. Two rules port this:
+
+- **Recursor iota on unfolding.** When the head of an application is a constant
+  whose body is lambdas over a `tFix`, weak head reduction unfolds it, keeps the
+  result only if it is no longer stuck on the fixpoint, and otherwise leaves
+  the term unchanged.
+- **Closed same-head evaluation.** In lazy delta, when both sides are closed and
+  have the same head, and weak head normalization changes either side, the
+  comparison continues on the normal forms before trying argument congruence.
+
+On a dependency-closed sub-export with all 42 declarations, every one is
+accepted in 0.006 to 0.17 s (1.2 s in total). Before, each ran out of fuel after
+2.5 to 4.8 s and then fell back to the reference, which took 0.4 to 376 s
+(4,183 s in total).
+
+The 22 `tFix` terms with free variables now go to the reference guard. The
+fixpoint and its free-variable context are read back from locally nameless to
+Template: free variable `p` at binder depth `d` becomes `tRel (d + n - 1 - p)`,
+the context is built from the free-variable types, and the guard parameter is
+called on that context. The `Lean.Syntax.rec` cases are accepted in 3 ms. The
+adaptive compaction threshold is raised from 1.2 to 1.5 times the live heap.
+
+The manifest gives 105/105 with both `R160=both` and `R160=ln`, with no
+disagreement; its five open fixpoints are now accepted.
+
+Full CSLib export, f20 (`R160=ln`, 570 s cap, 600 s per declaration, address
+space 16 GB): all 131,403 constants up to the pipeline blocker are accepted by
+the fast checker. There are no fallbacks, no fuel, no open fixpoint and no
+disagreement.
+
+| | f15 (third pass, same tip) | f20 |
+|---|---|---|
+| fast time | 790 s | 607 s |
+| fallback time | 4,183 s | 0 s |
+| resets and compactions | 77 / 140 s | 56 / 107 s |
+| wall time to checked prefix 98,000 | | 1,656 s |
+| wall time to checked prefix 133,631 | about 7,500 s | 2,635 s |
+
+The run still stops at `Batteries.BinomialHeap.Imp.HeapNode.WF.rank_eq._f`
+inside the pipeline, before any constant hook runs. It ended with "projection
+scrutinee is not an inductive" in f15 and with an out-of-memory in f20
+(maxrss 14.7 GB). This blocker is outside both checkers.
