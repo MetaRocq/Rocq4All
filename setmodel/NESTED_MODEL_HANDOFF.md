@@ -27,6 +27,10 @@
    - ctor 1: the capTs prefix, the arg count and the indices are fine. The **only failing field is field 4 of 6**: a source ik_fixed field against a target ik_rec field. Both the plain field check and the born_lok link arm are false.
    - So 39/40 fail by a link, the same shape as key 6 (fixed container field against a folded copy).
    - Probe146u (finer: tau_free, bky result, ranks, copy and index match, rdalt arm) was launched for the next analysis.
+5. **Priority change (coordinator, end of run 146).** The new milestone is convSpec0 accepted end to end via the born route.
+   - (a) Key-6 relator per R146-key6.md §4, until the asel gate is vm-true.
+   - (b) L8: the born arm of the env checker, and L9: a wrapper gate `if mvp_env_okb_n then true else <born arm>`. Both go in NEW files, with a test on an env ending in convSpec0.
+   - Typing keys 39/40 (T3) are dropped. Do not act on Probe146u output.
 
 **RESUME HERE (run 145, 2026-11-28).** Born route T1 (kargs): the born chain now carries an extra per-key argument arm, and an arities-typed arm with a decidable check is built and true on all 14 keys of convSpec0 [vm]. The arm is not yet threaded into BornCert. Key 6: design note only. Typing keys 39/40: not re-analysed (the probe was stopped).
 
