@@ -21,7 +21,12 @@
 3. **Key 6** (design/R146-key6.md).
    - blink_r's cases are all set equalities. Kf interprets folded `tInd tg r` as the compiled family, and the source field holds the unfolded original, so the two sets are related but not equal.
    - Options: a relational 4th case of blink_r plus a relational fwd predicate in BornRealBwd/CorrR/Den/Rank (XL), or a compiler-side unfolded key argument (check positivity first).
-4. **Typing keys 39/40**: Probe146t (diagnostic copy of Probe144t), see design/upb-recorder/r146/.
+4. **Typing keys 39/40 [vm]** Probe146t (diagnostic copy of Probe144t, 9900 s, design/upb-recorder/r146/).
+   - Each key has one copy (39->54, 40->55), and the ctor counts match.
+   - ctor 0 is fine.
+   - ctor 1: the capTs prefix, the arg count and the indices are fine. The **only failing field is field 4 of 6**: a source ik_fixed field against a target ik_rec field. Both the plain field check and the born_lok link arm are false.
+   - So 39/40 fail by a link, the same shape as key 6 (fixed container field against a folded copy).
+   - Probe146u (finer: tau_free, bky result, ranks, copy and index match, rdalt arm) was launched for the next analysis.
 
 **RESUME HERE (run 145, 2026-11-28).** Born route T1 (kargs): the born chain now carries an extra per-key argument arm, and an arities-typed arm with a decidable check is built and true on all 14 keys of convSpec0 [vm]. The arm is not yet threaded into BornCert. Key 6: design note only. Typing keys 39/40: not re-analysed (the probe was stopped).
 
