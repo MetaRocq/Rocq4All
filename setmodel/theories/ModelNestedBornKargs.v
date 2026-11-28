@@ -28,6 +28,21 @@ From MetaRocq.PCUIC Require PCUICWeakeningEnvTyp.
     argument accepted by it is universe closed and free of the target name
     ([tau_dsafe]), as required by [tau_dargs].  See design/R144-kargs.md. *)
 
+(** Generic dependent-argument walk: an arm [arm] per argument, a
+    safety test [sf] for the arguments later ones may depend on. *)
+Fixpoint born_dgo (arm sf : Instance.t -> term -> context_decl -> bool) (ui : Instance.t)
+  (prev : list term) (safe : list bool) (args : list term) (ps : context) : bool :=
+  match args, ps with
+  | [], [] => true
+  | a :: args, p :: ps =>
+    if is_assumption p then
+    if mvp_ddeps_okb safe (subst_instance ui p.(decl_type)) then
+    if arm ui a (mvp_inst_decl ui prev p) then
+      born_dgo arm sf ui (a :: prev) (sf ui a (mvp_inst_decl ui prev p) :: safe) args ps
+    else false else false else false
+  | _, _ => false
+  end.
+
 Module ModelNestedBornKargs (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedBornWf.ModelNestedBornWf Z C.
 Import FX.BX.BF.KE.KM.E. Import FX.BX.BF.KE.KM.E.TauCorr.
@@ -61,6 +76,53 @@ Qed.
     [tau_dargs], given the soundness of its per-argument arm
     ([mvp_arg_capb_n14], the open step of design/R144-kargs.md) and of
     its safety test ([mvp_dsafe_cvb], see [tau_dsafe_of_cvb]). *)
+Lemma tau_dargs_of_dgo
+  (Σt : global_env) (φ : universes_decl) ue (tg : kername)
+  (mt : mutual_inductive_body) (caps : list nested_binder) ui arm sf
+  (harg : forall a p, p.(decl_body) = None -> arm ui a p = true ->
+     TauSource.tau_arg_g Σt tg mt φ #|caps| (map nb_type caps) ue ui a p)
+  (hsafe : forall a p, sf ui a p = true -> TauSource.tau_dsafe tg a) :
+  forall args ps prev safe,
+  (forall j, j < #|prev| -> nth j safe false = true -> TauSource.tau_dsafe tg (nth j prev (tRel 0))) -> #|safe| = #|prev| ->
+  born_dgo arm sf ui prev safe args ps = true ->
+  TauSource.tau_dargs Σt tg mt φ #|caps| (map nb_type caps) ue ui prev args ps.
+Proof.
+  induction args as [|a args IH]; intros [|p ps] prev safe hs hl h; cbn in h; try discriminate;
+    [constructor|].
+  destruct (is_assumption p) eqn:hass; [|discriminate].
+  destruct (mvp_ddeps_okb safe (subst_instance ui p.(decl_type))) eqn:hdeps; [|discriminate].
+  destruct (arm ui a _) eqn:ha; [|discriminate].
+  have hpb : p.(decl_body) = None by move: hass; rewrite /is_assumption; destruct (decl_body p).
+  constructor.
+  - exact hpb.
+  - apply harg; [|exact ha]. rewrite /mvp_inst_decl; cbn. destruct p as [na [b|] ty]; cbn in hpb |- *; congruence.
+  - intros j hj hocc. apply hs; [exact hj|].
+    move: hdeps. rewrite /mvp_ddeps_okb => /forallb_forall hd.
+    have := hd j. rewrite in_seq hl. move=> /(_ (conj (Nat.le_0_l _) hj)). rewrite hocc orb_false_r. exact.
+  - refine (IH ps (a :: prev) _ _ _ h); [|cbn; congruence].
+    intros [|j] hj; cbn.
+    + exact (hsafe _ _).
+    + intros hs'. apply hs; [cbn in hj; lia|exact hs'].
+Qed.
+
+Lemma born_dgo_n15 {ft : NestedMvpCompile.mvp_ftab} {hxf : NestedMvpIContainer.mvp_hxf}
+  ue (D : global_declarations) (kn tg : kername) (md mt : mutual_inductive_body) (caps : list nested_binder) ui :
+  forall args ps prev safe,
+  mvp_dargs_go_n15 ue D kn tg md mt caps ui prev safe args ps = true ->
+  born_dgo (mvp_arg_capb_n14 ue D kn tg md mt caps) (mvp_dsafe_cvb ue D) ui prev safe args ps = true.
+Proof.
+  induction args as [|a args IH]; intros [|p ps] prev safe h; cbn in h |- *; try discriminate; [reflexivity|].
+  destruct (is_assumption p); [|discriminate].
+  destruct (mvp_dtype_cvb _ _ _); [|discriminate].
+  destruct (mvp_ddeps_okb _ _); [|discriminate].
+  destruct (mvp_arg_capb_n14 _ _ _ _ _ _ _ _ _ _); [|discriminate].
+  exact (IH _ _ _ h).
+Qed.
+
+(** The widened dependent check [mvp_dargs_go_n15] is sound for
+    [tau_dargs], given the soundness of its per-argument arm
+    ([mvp_arg_capb_n14], the open step of design/R144-kargs.md) and of
+    its safety test ([mvp_dsafe_cvb], see [tau_dsafe_of_cvb]). *)
 Lemma tau_dargs_of_go_n15 {ft : NestedMvpCompile.mvp_ftab}
   {hxf : NestedMvpIContainer.mvp_hxf}
   (Σt : global_env) (φ : universes_decl) ue (D : global_declarations) (kn tg : kername)
@@ -73,23 +135,9 @@ Lemma tau_dargs_of_go_n15 {ft : NestedMvpCompile.mvp_ftab}
   mvp_dargs_go_n15 ue D kn tg md mt caps ui prev safe args ps = true ->
   TauSource.tau_dargs Σt tg mt φ #|caps| (map nb_type caps) ue ui prev args ps.
 Proof.
-  induction args as [|a args IH]; intros [|p ps] prev safe hs hl h; cbn in h; try discriminate;
-    [constructor|].
-  destruct (is_assumption p) eqn:hass; [|discriminate].
-  destruct (mvp_dtype_cvb _ _ _); [|discriminate].
-  destruct (mvp_ddeps_okb safe (subst_instance ui p.(decl_type))) eqn:hdeps; [|discriminate].
-  destruct (mvp_arg_capb_n14 _ _ _ _ _ _ _ _ _ _) eqn:ha; [|discriminate].
-  have hpb : p.(decl_body) = None by move: hass; rewrite /is_assumption; destruct (decl_body p).
-  constructor.
-  - exact hpb.
-  - exact (harg _ _ ha).
-  - intros j hj hocc. apply hs; [exact hj|].
-    move: hdeps. rewrite /mvp_ddeps_okb => /forallb_forall hd.
-    have := hd j. rewrite in_seq hl. move=> /(_ (conj (Nat.le_0_l _) hj)). rewrite hocc orb_false_r. exact.
-  - refine (IH ps (a :: prev) _ _ _ h); [|cbn; congruence].
-    intros [|j] hj; cbn.
-    + exact (hsafe _ _).
-    + intros hs'. apply hs; [cbn in hj; lia|exact hs'].
+  intros args ps prev safe hs hl h.
+  exact (tau_dargs_of_dgo Σt φ ue tg mt caps ui _ _ (fun a p _ => harg a p) hsafe args ps prev safe hs hl
+    (born_dgo_n15 ue D kn tg md mt caps ui args ps prev safe h)).
 Qed.
 
 (** The whole widened safety test is sound. *)
