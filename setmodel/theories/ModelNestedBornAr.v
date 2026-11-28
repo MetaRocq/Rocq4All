@@ -91,4 +91,54 @@ Proof.
   - apply ZFuniv_power. exact (transpS (fun S => S ∈ 𝕍 _) (sym e) sm).
 Qed.
 
+(** Away from [tg] the arities stage genv and the born step genv agree. *)
+Lemma born_gAr_step_agree g0 tg mt X :
+  genv_agree (fun c => negb (c == tg)) (gV (block_base g0 tg (arities_decl mt)) tg mt X) (block_step g0 tg mt).
+Proof.
+  unfold gV, block_base, block_step, ind_of, ctor_of, branch_of; cbn.
+  split; [intros; reflexivity|]. split; [|split].
+  - intros ind u v args hP. cbn [g_ind g_ctor g_branch]. destruct (ind.(inductive_mind) == tg); [discriminate hP|reflexivity].
+  - intros ind k u v args hP. cbn [g_ind g_ctor g_branch]. destruct (ind.(inductive_mind) == tg); [discriminate hP|reflexivity].
+  - intros ind k u v pv cv hP. cbn [g_ind g_ctor g_branch]. destruct (ind.(inductive_mind) == tg); [discriminate hP|reflexivity].
+Qed.
+
+Lemma born_pars_fit_gAr g0 tg mt X w args :
+  tclosed (fun c => negb (c == tg)) 0 (ptel mt) = true ->
+  pars_fit (gV (block_base g0 tg (arities_decl mt)) tg mt X) mt w args -> pars_fit (block_step g0 tg mt) mt w args.
+Proof.
+  intros hc [hl ht]. split; [exact hl|].
+  exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_tclosed _ _ _ w 0 _ (born_gAr_step_agree g0 tg mt X) hc)
+           (fun i => ltac:(reflexivity)) ht).
+Qed.
+
+(** The size premise of [arities_rec_sound] for the tau family of a
+    monomorphic born target whose parameters do not mention [tg]. *)
+Lemma born_xtau_small_ar {cf : checker_flags} univs retro rest g0 tg mt caps
+  (modeled : realized_env_model (mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro) (block_step g0 tg mt))
+  (hg : genv_ok g0) (shape : iblock_shape mt xpredT)
+  (mono : mt.(ind_universes) = Monomorphic_ctx)
+  (pclosed : tclosed (fun c => negb (c == tg)) 0 (ptel mt) = true)
+  (nopi : tau_nopib tg mt xpredT = true) {Σ0 : global_env} (wellformed : wf Σ0) (heq0 : Σ0.(universes) = univs) φ :
+  forall u v j idecl args,
+     consistent_instance_ext (mk_global_env univs ((tg, InductiveDecl (arities_decl mt)) :: rest) retro, φ)
+       mt.(ind_universes) u ->
+     satisfies v (global_ext_constraints
+       (mk_global_env univs ((tg, InductiveDecl (arities_decl mt)) :: rest) retro, φ)) ->
+     nth_error mt.(ind_bodies) j = Some idecl -> Sort.is_propositional idecl.(ind_sort) = false ->
+     pars_fit (gV (block_base g0 tg (arities_decl mt)) tg mt (born_xtau g0 tg mt caps)) mt (subst_instance_valuation u v) args ->
+     fib (bbnd mt (subst_instance_valuation u v)) (born_xtau g0 tg mt caps (subst_instance_valuation u v)) j args ∈
+       𝕍 (lvl (subst_instance_valuation u v) idecl.(ind_sort)).
+Proof.
+  intros u v j idecl args ci valid eb _ fit.
+  assert (u0 : u = []).
+  { unfold consistent_instance_ext, consistent_instance in ci. rewrite mono in ci. destruct u; [reflexivity|discriminate ci]. }
+  subst u.
+  assert (declared : declared_minductive (mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro) tg mt).
+  { left. reflexivity. }
+  assert (instance : consistent_instance_ext (mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro, φ) mt.(ind_universes) []).
+  { unfold consistent_instance_ext, consistent_instance. rewrite mono. reflexivity. }
+  exact (born_xtau_small _ g0 tg mt caps modeled hg shape declared φ instance v valid nopi wellformed heq0 j idecl args eb
+           (born_pars_fit_gAr g0 tg mt _ _ args pclosed fit)).
+Qed.
+
 End ModelNestedBornAr.
