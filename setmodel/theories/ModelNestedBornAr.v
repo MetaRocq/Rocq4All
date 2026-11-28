@@ -184,4 +184,43 @@ Proof.
     (born_xtau_small_ar univs retro rest g0 tg mt caps modeled hg shape mono pclosed nopi wfr eq_refl φ))).
 Qed.
 
+(** Step 4: the arities stage genv and the born target genv agree on every
+    term whose target inductives carry the empty instance and that has no
+    constructor, case or projection of the target. *)
+Definition born_tgi (tg : kername) (ind : inductive) (u : Instance.t) : bool :=
+  if ind.(inductive_mind) == tg then match u with [] => true | _ => false end else true.
+
+Lemma born_tau_ind_bnd g0 tg mt caps v j args x
+  (hnp : forall j b, nth_error mt.(ind_bodies) j = Some b -> Sort.is_propositional b.(ind_sort) = false) :
+  x ∈ tau_ind (block_step g0 tg mt) tg mt caps j [] v args -> x ∈ bbnd mt (subst_instance_valuation [] v) j.
+Proof.
+  unfold tau_ind, Tau.tau_img, bbnd. destruct (nth_error mt.(ind_bodies) j) as [b|] eqn:e; intros hx.
+  - pose proof (hnp _ _ e) as hp. destruct (Sort.is_propositional (ind_sort b)); [discriminate hp|].
+    exact (fstS (fstS (ZFincomp _ _ _) hx)).
+  - destruct (ZFinempty x hx).
+Qed.
+
+Lemma born_ar_target_agree g0 tg mt caps (hg : genv_ok g0) (nopi : tau_nopib tg mt xpredT = true)
+  (hnp : forall j b, nth_error mt.(ind_bodies) j = Some b -> Sort.is_propositional b.(ind_sort) = false) :
+  genv_agree2 (born_tgi tg) (fun c => negb (c == tg))
+    (gV (block_base g0 tg (arities_decl mt)) tg mt (born_xtau g0 tg mt caps))
+    (tau_target_genv_at (block_step g0 tg mt) tg mt caps).
+Proof.
+  split; [intros; reflexivity|]. split; [|split].
+  - intros ind u v args hP. unfold born_tgi in hP. cbn [g_ind gV block_base tau_target_genv_at block_step].
+    destruct (ind.(inductive_mind) == tg) eqn:hm.
+    + destruct u; [|discriminate hP].
+      pose proof (e := tau_ind_agree g0 tg mt caps hg nopi (inductive_ind ind) [] [] _ v args (inst_agree_siv_nil v)).
+      apply ZFext; intros x hx.
+      * exact (transpS (fun S => x ∈ S) e (sndS (fstS (ZFincomp _ _ _) hx))).
+      * apply (sndS (ZFincomp _ _ _)). split.
+        -- exact (born_tau_ind_bnd g0 tg mt caps v _ args x hnp hx).
+        -- exact (transpS (fun S => x ∈ S) (sym e) hx).
+    + unfold ind_of. cbn. rewrite hm. reflexivity.
+  - intros ind k u v args hP. cbn [g_ctor gV block_base tau_target_genv_at block_step]. unfold ctor_of.
+    destruct (ind.(inductive_mind) == tg); [discriminate hP|reflexivity].
+  - intros ind k u v pv cv hP. cbn [g_branch gV block_base tau_target_genv_at block_step]. unfold branch_of.
+    destruct (ind.(inductive_mind) == tg); [discriminate hP|reflexivity].
+Qed.
+
 End ModelNestedBornAr.
