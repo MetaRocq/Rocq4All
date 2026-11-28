@@ -1,3 +1,28 @@
+**RESUME HERE (run 146, 2026-11-28).** T1 is done: the born_pk_ar arm is wired into BornCert. On convSpec0 the full selector gate fails only at key 6 [vm]. Key 6 turns out to need an XL change to the correspondence layer (design/R146-key6.md); it is not started.
+
+1. **CertAr wiring [V]** (3174393c2, 46e0b8d34).
+   - New ModelNestedBornArgsArX.v:
+     - `born_hk_pm_ar` builds hk_pm from born_pk_ar_ok;
+     - `born_kbx_tau_argsx_ar` is born_kbx_tau_orcx at Pk := born_pk_ar.
+   - New ModelNestedBornCertAr.v: `born_cert_ar_facts` derives the following from the gate stepchk, as in mvp_kkbx_born_core:
+     - on_udecl md;
+     - onI(md) at mvp_triv_pc;
+     - block_okb, is_assumption params, indexed_asmb, cps0;
+     - wf of arities_env (mvp_bix_mt_old), via mvp_born_g_target_arities_wf;
+     - on_inductive tg mt (default pc), via nested_target_step_born_final_ix.
+   - ModelNestedBornCert/Wf were generalised in place with `(csel asel : bool)`:
+     - asel=true: the last conjunct is `tclosed (fun c => negb (c == tg)) 0 (ptel mt) && born_kargsb_ar`;
+     - taus/tau_fts take `hue2 : asel = true -> mvp_ue_ok ..`, which certs supplies;
+     - the old names are the asel=false instances.
+   - PkAr/ArgsAr/ArgsArX: the onI premise is at `pc := mvp_triv_pc` (weaker hypothesis); copy_arg_tgt_n14_g is called with mvp_triv_pst and wf_production_transfer.
+2. **[vm] Probe146a** (design/upb-recorder/r146/), 970 s.
+   - With univs := (Lff0 levels, empty) and csel=asel=true, the 18 prefix conjuncts, pclosed, born_kargsb_ar, shapeb, hw0b and the two closedb checks are all true.
+   - Per-key born_key_okb is true on all keys except key 6.
+3. **Key 6** (design/R146-key6.md).
+   - blink_r's cases are all set equalities. Kf interprets folded `tInd tg r` as the compiled family, and the source field holds the unfolded original, so the two sets are related but not equal.
+   - Options: a relational 4th case of blink_r plus a relational fwd predicate in BornRealBwd/CorrR/Den/Rank (XL), or a compiler-side unfolded key argument (check positivity first).
+4. **Typing keys 39/40**: Probe146t (diagnostic copy of Probe144t), see design/upb-recorder/r146/.
+
 **RESUME HERE (run 145, 2026-11-28).** Born route T1 (kargs): the born chain now carries an extra per-key argument arm, and an arities-typed arm with a decidable check is built and true on all 14 keys of convSpec0 [vm]. The arm is not yet threaded into BornCert. Key 6: design note only. Typing keys 39/40: not re-analysed (the probe was stopped).
 
 1. **Pk layer [V]** (ModelNestedBornPk.v, d25471e16). In CorrR, Den, Block, Np, KbxNp, KbxTau and Orc, `hk_args` now has the form `BornPk.born_kargs .. (Pk k)`, i.e. `tau_key_argsg (tau_arg_g \/ Pk k)`. Two new hypotheses come with it: `hk_pnb` (Pk args have no body) and `hk_pm` (Pk args are members, `born_pk_ok`). CorrR uses `tau_key_pars_fit_anyg`. The old names are instances with `Pk := born_pk_none` (`born_hk_args_none`, `born_pk_none_ok`).
