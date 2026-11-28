@@ -411,3 +411,21 @@ Example checked_origin_nomination_cannot_supply_missing_declarations :
   (split_compare [] (Ast.tInd scheduling_nat []) Sort.type1 [] (Ast.tInd scheduling_nat []) Sort.type1
    scheduling_beta_numeral scheduling_large_literal) ↦ None.
 Proof. vm_compute. split; [repeat eexists;exact I|intros _;reflexivity]. Qed.
+
+From MetaRocq.SafeChecker Require Import TemplateNatCheckedIslandAtom.
+Definition scheduling_platform_zero_product :=
+ Ast.mkApps (scheduling_function "[""Nat"",""mul""]@0")
+  [scheduling_literal 0%N;
+   Ast.mkApps (scheduling_function "[""Nat"",""pow""]@0")
+    [scheduling_literal 2%N; scheduling_function "[""System"",""Platform"",""numBits""]@0"]].
+Example closed_platform_zero_product_tries_checked_native_atom :
+ island_atom_native_hint scheduling_platform_zero_product = true.
+Proof. reflexivity. Qed.
+Example open_platform_product_keeps_native_atom_fallback :
+ island_atom_native_hint (Ast.mkApps (scheduling_function "[""Nat"",""mul""]@0")
+  [Ast.tRel 0;scheduling_literal 2%N]) = false.
+Proof. reflexivity. Qed.
+Example native_atom_name_nomination_cannot_supply_missing_metadata :
+ island_atom_native_at 2 [] template_exact_universes (fun _ => false) (fun _ _ => false)
+  (fun _ _ _ => false) scheduling_nat scheduling_platform_zero_product ↦ None.
+Proof. vm_compute. split; [exact I|intros _;reflexivity]. Qed.

@@ -106,10 +106,10 @@ Definition islands_evaluate (evaluate : Ast.Env.context -> Ast.term -> option As
  match evaluate context raw with Some result => result | None => raw end.
 
 From MetaRocq.SafeChecker Require Import TemplateNatResidualEvaluator.
-Definition islands_work_fuel : nat := 128.
-Definition islands_residual_eval declarations universes nat flags :=
- residual_evaluator declarations universes (oracle_keep nat flags)
-  (nat_rule (oracle_ops nat flags) nat (oracle_boolean nat) islands_work_fuel) islands_work_fuel.
+(** Reuse the established evaluator and completed-answer sharing. The caller
+    supplies its existing work budget; proof elaboration keeps it symbolic. *)
+Definition islands_residual_eval declarations universes nat flags (fuel : Datatypes.nat) :=
+ oracle_eval declarations universes nat flags fuel.
 (** Both normalized operands have already been independently checked and
     related to the originals. Exact erased syntax can be compared before
     asking the reference machine to expose either positive data head. *)
@@ -134,7 +134,7 @@ Definition islands_checked_compare declarations universes
    p_bind (oracle_registration_share declarations universes nat (oracle_boolean nat)
      (oracle_registration declarations universes valid_sort valid_instance nat (oracle_boolean nat))) (fun flags =>
    let evaluate := fun context term => oracle_rule_scope nat flags
-      (fun _ => islands_residual_eval declarations universes nat flags context term) in
+      (fun _ => islands_residual_eval declarations universes nat flags fuel context term) in
    let guesses := islands_number_guesses (islands_evaluate evaluate context lhs) (islands_evaluate evaluate context rhs) in
    p_bind (islands_normalize declarations universes valid_sort valid_instance guard nat target context guesses
      (islands_evaluate evaluate context lhs)) (fun left =>
@@ -379,8 +379,8 @@ Proof.
  unfold oracle_registration_share. eapply islands_bind_correct; [exact registered|].
  pose proof (ops_sound := oracle_registration_sound wfΣ hInj hHeads hNorm hComparison translated view found
    bview bfound valid_sort valid_instance sorts instances flags registered).
- pose proof (sound := residual_evaluator_sound wfΣ hInj hHeads hNorm translated (oracle_keep (mkInd key 0) flags) _
-   (nat_rule_sound wfΣ hInj hHeads hNorm hComparison view found bview bfound _ islands_work_fuel ops_sound) islands_work_fuel).
+ pose proof (sound := evaluator_sound wfΣ hInj hHeads hNorm translated (oracle_keep (mkInd key 0) flags) _
+   (nat_rule_sound wfΣ hInj hHeads hNorm hComparison view found bview bfound _ fuel ops_sound) fuel).
  cbn zeta. unfold oracle_rule_scope.
  destruct (islands_evaluate_correct _ Γ left T sort lhs sound typed_left sorted relevant erased_left)
    as [[left0 [[typed_left0 converted_left0] erased_left0]]].
