@@ -10,7 +10,7 @@ From MetaRocq.PCUIC Require PCUICEnvUniverses.
 From MetaRocq.TemplatePCUIC Require TemplateEnvWalk.
 From MetaRocq.PCUIC Require PCUICIndProjCheck.
 From MetaRocq.SafeChecker Require TemplateDirectConstructorCheck TemplateConversionEnvironmentModel TemplateConstructorCompleteness TemplateCheckCompleteness TemplateIndCheck.
-From MetaRocq.PCUIC Require PCUICTelescopeType PCUICConstructorType.
+From MetaRocq.PCUIC Require PCUICTelescopeType PCUICConstructorType PCUICNestedPositivity.
 From Partial Require Util Partial PFix.
 From Stdlib Require ssreflect ssrbool.
 From MetaRocq.PCUIC.Typing Require PCUICWeakeningEnvTyp.
@@ -112,12 +112,28 @@ Proof.
   eexists. split.
   - eapply direct_bind_some; [exact computed|]. eapply direct_bind_some; [exact checked|].
     cbv beta. rw variance. apply hasdef_ret.
-  - destruct valid as [[completed [[[same formed] erased] readback]]].
+  - destruct valid as [[completed [[[[same formed] erased] readback] positive]]].
     pose proof (finished := direct_finished_block_erasure kn md completed bodies same erased).
     apply sq. exists (direct_source_finished_block md completed). split; [split; [split|]|].
     + refine (direct_finished_block_correct Σ kn md completed same
-        (direct_arities_formation Σ kn md sameUniverses wfAr) formed _).
-      now rw -(template_variance_okb_trans _ _ _ finished).
+        (direct_arities_formation Σ kn md sameUniverses wfAr) formed _ _).
+      * now rw -(template_variance_okb_trans _ _ _ finished).
+      * change (Alli (fun i body => All (fun cd =>
+          comparison_positive_constructor (convSpec0 typing) Σ kn
+            (direct_source_finished_block md completed) i [] cd.(cstr_type)) body.(ind_ctors))
+          0 completed).
+        assert (same_arities : All2 (fun body body' => ind_realargs body = ind_realargs body')
+          md.(ind_bodies) completed).
+        { eapply All2_impl; [exact same|]. intros body body' equal.
+          now apply direct_same_signature_realargs. }
+        eapply Alli_impl; [exact positive|]. intros i body typed.
+        eapply All_impl; [exact typed|]. intros cd constructor_positive.
+        eapply (PCUICNestedPositivity.comparison_positive_constructor_block_transport
+          (convSpec0 typing) Σ kn md (direct_source_finished_block md completed)).
+        -- reflexivity.
+        -- exact same_arities.
+        -- exact (positive_constructor_is_comparison_nested (convSpec0 typing) _ _ _ _ _ _
+            constructor_positive).
     + exact finished.
     + exact sameUniverses.
     + exact (direct_finished_block_surface Σ kn md completed wfAr hNormAr hInjAr surfaceMd same formed).
