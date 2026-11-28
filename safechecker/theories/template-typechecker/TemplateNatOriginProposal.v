@@ -31,7 +31,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversionVerdicts.
     head must be the original field under a successor.  Injectivity, not
     numeric guesswork, justifies recovering the field. *)
 
-From MetaRocq.SafeChecker Require Import TemplateNatSuccessorNumeral TemplateNatCheckedIslandAtom TemplateNatArithmeticBackendProofs.
+From MetaRocq.SafeChecker Require Import TemplateNatSuccessorNumeral TemplateNatSuccessorSum TemplateNatCheckedIslandAtom TemplateNatArithmeticBackendProofs.
 Definition origin_candidates declarations ind value : list Ast.term :=
  let zero := Ast.tNat ind (NatLit.of_N 0) in
  let one := Ast.tApp (Ast.tConstruct ind 1 []) [zero] in
@@ -49,6 +49,10 @@ Definition origin_eligible ind raw other : option NatLit.natlit :=
      then Some value else None
    | _,_ => None end
  | _ => None end.
+Definition origin_reference_numeral declarations universes valid_sort valid_instance guard ind raw value candidates :=
+ p_bind (checked_origin_numeral declarations universes valid_sort valid_instance guard ind raw value candidates)
+  (fun result => match result with Some tt => p_ret (Some tt)
+   | None => successor_sum_origin declarations universes valid_sort valid_instance guard ind raw value candidates end).
 Definition origin_side (validate : Ast.Env.context -> partial (option unit)) guard declarations universes valid_sort valid_instance context ind raw other : partial (option unit) :=
  match origin_eligible ind raw other with
  | None => p_ret None
@@ -56,7 +60,7 @@ Definition origin_side (validate : Ast.Env.context -> partial (option unit)) gua
    direct_bind (island_atom_arithmetic declarations universes valid_sort valid_instance other) (fun actual =>
     let '(family,number) := actual in
     if eqb family ind && NatLit.eqb number value then
-      checked_origin_numeral declarations universes valid_sort valid_instance guard ind raw value
+      origin_reference_numeral declarations universes valid_sort valid_instance guard ind raw value
        (origin_candidates declarations ind value)
     else p_ret None)) end.
 Definition origin_request_selected q : bool :=
@@ -101,6 +105,19 @@ Definition origin_values context ind lhs rhs : Prop :=
  ∥ ∑ Γ value, wf_local Σ Γ × (trans_local Γ = context) ×
    arithmetic_value_correct (Σ := Σ) (arithmetic_size_literal lhs) ind value ×
    arithmetic_value_correct (Σ := Σ) (arithmetic_size_literal rhs) ind value ∥.
+Lemma origin_reference_numeral_correct key raw value candidates :
+ exists result, origin_reference_numeral declarations (template_universes Σ) valid_sort valid_instance guard
+  (mkInd key 0) raw value candidates ↦ result /\
+ (result = Some tt -> arithmetic_value_correct (Σ:=Σ) (arithmetic_size_literal raw) (mkInd key 0) value).
+Proof.
+ unfold origin_reference_numeral.
+ destruct (checked_origin_numeral_correct wfΣ hInj hHeads hNorm hComparison declarations translated
+  valid_sort valid_instance sorts instances guard guard_valid key raw value candidates) as [[[]|] [computed correct]].
+ - exists (Some tt). split;[eapply hasdef_bind;[exact computed|apply hasdef_ret]|exact correct].
+ - destruct (successor_sum_origin_correct wfΣ hInj hHeads hNorm hComparison declarations translated
+    valid_sort valid_instance sorts instances guard guard_valid key raw value candidates) as [result [run sound]].
+   exists result. split;[eapply hasdef_bind;[exact computed|exact run]|exact sound].
+Qed.
 Lemma origin_side_correct context ind raw other :
  exists result, origin_side validate guard declarations (template_universes Σ) valid_sort valid_instance context ind raw other ↦ result /\
  (result = Some tt -> origin_values context ind raw other).
@@ -121,8 +138,7 @@ Proof.
  destruct (literal_typed_metadata Σ [] (tNat ind value) (tInd ind [] []) typed_literal)
    as [md [[view found] member]].
  destruct ind as [key index]; cbn in member; subst index.
- destruct (checked_origin_numeral_correct wfΣ hInj hHeads hNorm hComparison declarations translated
-  valid_sort valid_instance sorts instances guard guard_valid key raw value (origin_candidates declarations (mkInd key 0) value)) as [result [run sound]].
+ destruct (origin_reference_numeral_correct key raw value (origin_candidates declarations (mkInd key 0) value)) as [result [run sound]].
  exists result. split.
  - eapply direct_bind_some; [exact checked|]. eapply direct_bind_some; [exact computed|].
    cbn beta iota zeta. rewrite eqb_refl. assert (eq : NatLit.eqb value value = true) by (apply NatLit.eqb_eq;reflexivity). now rewrite eq.

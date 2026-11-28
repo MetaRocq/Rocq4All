@@ -94,13 +94,18 @@ Definition islands_number_guesses lhs rhs : list NatLit.natlit :=
    islands_insert_number (NatLit.succ value) values end)
  (rev (islands_candidates 16384 [rhs] [] []) ++ rev (islands_candidates 16384 [lhs] [] []))
  [NatLit.of_N 0; NatLit.of_N 1].
-Definition islands_fold_candidates raw :=
- firstn 64 (filter (fun atom => match atom with Ast.tNat _ _ => false | _ => true end)
+(** Filter out non-Nat nominations before spending the fold budget. A hole
+    only needs certified closed arithmetic; exact-source/head recovery belongs
+    to the separately proved comparison proposal, never this traversal. *)
+Definition islands_fold_candidates nat raw :=
+ firstn 512 (filter (fun atom => match atom with Ast.tNat _ _ => false
+   | _ => island_atom_worth_trying nat atom end)
    (rev (islands_candidates 16384 [raw] [] []))).
-Definition islands_normalize declarations universes valid_sort valid_instance guard nat target context guesses raw :=
- generic_hole_fold (island_atom_check declarations universes valid_sort valid_instance guard nat guesses)
+Definition islands_normalize declarations universes valid_sort valid_instance guard nat target context
+ (guesses : list NatLit.natlit) raw :=
+ generic_hole_fold (islands_atom_check declarations universes valid_sort valid_instance)
    declarations universes valid_sort valid_instance guard nat target context islands_make_body
-   (islands_fold_candidates raw) raw.
+   (islands_fold_candidates nat raw) raw.
 
 Definition islands_evaluate (evaluate : Ast.Env.context -> Ast.term -> option Ast.term) context raw :=
  match evaluate context raw with Some result => result | None => raw end.
@@ -253,12 +258,12 @@ Proof.
  intros local sorted erased_type typed erased.
  unfold islands_normalize.
  assert (ready : exists result, generic_hole_fold
-   (island_atom_check declarations (template_universes Σ) valid_sort valid_instance guard (mkInd nat_key 0) guesses)
+   (islands_atom_check declarations (template_universes Σ) valid_sort valid_instance)
    declarations (template_universes Σ) valid_sort valid_instance guard (mkInd nat_key 0) target
-   (trans_local Γ) islands_make_body (islands_fold_candidates raw) raw ↦ result).
- { eapply generic_hole_fold_total; eauto using island_atom_check_sound, island_atom_check_total. }
+   (trans_local Γ) islands_make_body (islands_fold_candidates (mkInd nat_key 0) raw) raw ↦ result).
+ { eapply generic_hole_fold_total; eauto using islands_atom_check_sound, islands_atom_check_total. }
  destruct ready as [result computed]. exists result. split; [exact computed|].
- eapply generic_hole_fold_sound; eauto using island_atom_check_sound, island_atom_check_total.
+ eapply generic_hole_fold_sound; eauto using islands_atom_check_sound, islands_atom_check_total.
 Qed.
 
 

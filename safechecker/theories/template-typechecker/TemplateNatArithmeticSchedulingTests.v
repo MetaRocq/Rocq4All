@@ -429,3 +429,30 @@ Example native_atom_name_nomination_cannot_supply_missing_metadata :
  island_atom_native_at 2 [] template_exact_universes (fun _ => false) (fun _ _ => false)
   (fun _ _ _ => false) scheduling_nat scheduling_platform_zero_product ↦ None.
 Proof. vm_compute. split; [exact I|intros _;reflexivity]. Qed.
+
+From MetaRocq.SafeChecker Require TemplateNatSuccessorSum.
+Definition scheduling_successor_sum := TemplateNatArithmeticValidation.arithmetic_raw_next scheduling_nat
+ (scheduling_add (scheduling_literal 0%N) (scheduling_literal 7%N)).
+Example checked_successor_sum_abstracts_only_the_field :
+ TemplateNatSuccessorSum.successor_sum_plan scheduling_nat scheduling_successor_sum =
+ Some (scheduling_literal 7%N, TemplateNatArithmeticValidation.arithmetic_raw_next scheduling_nat
+  (scheduling_add (scheduling_literal 0%N) (Ast.tRel 0))).
+Proof. reflexivity. Qed.
+Example checked_successor_sum_reconstructs_its_original_head :
+ match TemplateNatSuccessorSum.successor_sum_plan scheduling_nat scheduling_successor_sum with
+ | Some (field,body) => TemplateSyntaxEquality.eqb_template_term (Ast.subst [field] 0 body) scheduling_successor_sum
+ | None => false end = true.
+Proof. reflexivity. Qed.
+Example checked_successor_sum_rejects_other_constructor_families :
+ TemplateNatSuccessorSum.successor_sum_plan scheduling_island_int scheduling_successor_sum = None.
+Proof. reflexivity. Qed.
+Example checked_successor_sum_cannot_invent_nat_metadata :
+ TemplateNatSuccessorSum.checked_successor_sum_head [] template_exact_universes
+  (fun _ => false) (fun _ _ => false) (fun _ _ _ => false) scheduling_nat
+  scheduling_successor_sum scheduling_successor_sum (NatLit.of_N 8) ↦ None.
+Proof. vm_compute. split;[exact I|intros _;reflexivity]. Qed.
+Example arithmetic_hole_budget_excludes_foreign_numerals :
+ existsb (TemplateSyntaxEquality.eqb_template_term scheduling_island_int_value)
+  (TemplateNatArithmeticIslands.islands_fold_candidates scheduling_nat
+    (Ast.tApp (scheduling_function "unrelated") [scheduling_island_int_value;scheduling_island_atom])) = false.
+Proof. vm_compute. reflexivity. Qed.

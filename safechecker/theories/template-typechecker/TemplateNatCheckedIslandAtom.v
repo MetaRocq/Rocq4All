@@ -42,9 +42,8 @@ Definition island_atom_native_hint raw := Ast.closedn 0 raw &&
  (arithmetic_addition_hint raw || arithmetic_multiplication_hint raw ||
   arithmetic_power_hint raw || arithmetic_subtraction_hint raw).
 Definition island_atom_native_fuel := Nat.tail_mul 64 32.
-Definition island_atom_native_at fuel declarations universes valid_sort valid_instance guard ind raw :=
- if island_atom_native_hint raw then
- match template_nat_literal_type declarations ind,
+Definition island_atom_native_run_at fuel declarations universes valid_sort valid_instance guard ind raw :=
+  match template_nat_literal_type declarations ind,
        template_boolean_literal_type declarations (oracle_boolean ind) with
  | Some _, Some _ => direct_bind
    (arithmetic_guarded_term_check declarations universes valid_sort valid_instance guard ind [] raw)
@@ -53,7 +52,10 @@ Definition island_atom_native_at fuel declarations universes valid_sort valid_in
      (fun flags => p_ret (option_map (fun value => (ind,value))
        (oracle_rule_scope ind flags (fun _ => eval_literal ind fuel
          (oracle_eval declarations universes ind flags fuel) [] raw)))))
- | _,_ => p_ret None end
+ | _,_ => p_ret None end.
+Definition island_atom_native_at fuel declarations universes valid_sort valid_instance guard ind raw :=
+ if island_atom_native_hint raw then
+ island_atom_native_run_at fuel declarations universes valid_sort valid_instance guard ind raw
  else p_ret None.
 Definition island_atom_native := island_atom_native_at island_atom_native_fuel.
 Definition island_atom_sources declarations ind (guesses : list NatLit.natlit) : list (NatLit.natlit * Ast.term) :=
@@ -145,12 +147,11 @@ Proof.
         valid_sort valid_instance sorts instances guard guard_valid key candidate raw value computed).
    + destruct IH as [result [run correct]]. exists result. split; [eapply hasdef_bind; eassumption|exact correct].
 Qed.
-Lemma island_atom_native_at_correct fuel key raw :
- exists result, island_atom_native_at fuel declarations (template_universes Σ) valid_sort valid_instance guard
+Lemma island_atom_native_run_at_correct fuel key raw :
+ exists result, island_atom_native_run_at fuel declarations (template_universes Σ) valid_sort valid_instance guard
    (mkInd key 0) raw ↦ result /\ island_atom_ok Σ raw result.
 Proof.
- unfold island_atom_native_at. destruct (island_atom_native_hint raw);
-  [|exists None;split;[apply hasdef_ret|exact I]].
+ unfold island_atom_native_run_at.
  destruct (template_nat_literal_type declarations (mkInd key 0)) as [nat_type|] eqn:nat_checked;
   [|exists None;split;[apply hasdef_ret|exact I]].
  destruct (template_boolean_literal_type declarations (oracle_boolean (mkInd key 0))) as [bool_type|] eqn:bool_checked;
@@ -187,6 +188,22 @@ Proof.
    apply sq. exists source. exact ((typed,erased),converted).
 Qed.
 
+Lemma island_atom_native_at_correct fuel key raw :
+ exists result, island_atom_native_at fuel declarations (template_universes Σ) valid_sort valid_instance guard
+   (mkInd key 0) raw ↦ result /\ island_atom_ok Σ raw result.
+Proof.
+ unfold island_atom_native_at. destruct (island_atom_native_hint raw).
+ - apply island_atom_native_run_at_correct.
+ - exists None. split;[apply hasdef_ret|exact I].
+Qed.
+Lemma island_atom_native_run_sound fuel key raw value :
+ island_atom_native_run_at fuel declarations (template_universes Σ) valid_sort valid_instance guard
+   (mkInd key 0) raw ↦ Some (mkInd key 0,value) ->
+ arithmetic_value_correct (Σ:=Σ) (arithmetic_size_literal raw) (mkInd key 0) value.
+Proof.
+ intro run. destruct (island_atom_native_run_at_correct fuel key raw) as [result [computed correct]].
+ pose proof (direct_hasdef_unique _ _ _ computed run) as same. subst result. exact correct.
+Qed.
 Lemma island_atom_check_correct key guesses raw :
  exists result, island_atom_check declarations (template_universes Σ) valid_sort valid_instance guard
    (mkInd key 0) guesses raw ↦ result /\ island_atom_ok Σ raw result.
