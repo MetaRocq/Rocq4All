@@ -1,3 +1,11 @@
+**RESUME HERE (run 148, 2026-11-28).** T1 is done (design/R148-term.md). It found a SECOND blocker, so the run stopped at T2 with class (c). No theory file was edited; PA unchanged.
+
+1. **term, old gate [vm]**: the raw block fails `mvp_fields_okb` (tFix/tCoFix `mfixpoint`, tPrim `prim_val` are applied constants). With δβ certificates ncs148 the fields pass, but the normalized block fails `copies_validb_sh` / `copy_capb_sh`: the old share has no lifted inner keys (`Up target`, `Up(Up target)`), and sigT capture fails. `mvp_env_okb_n ncs148 rest0` is still false, and only term is rejected. A small widening cannot close this.
+2. **term, born route [vm]**: everything is true except (b1) `mvp_np_okb` (term has 0 params, k=0), in both the gate and `born_cert_xbt`, and (b2) `mvp_born_keyb_bgb` at key 16 `array_model[Up^3 target]`. In b2, `mvp_s2_fieldsb` fails because the late field `value : list@{76} T` needs `mvp_copy_late_fieldb` and `mvp_mono_inst` refuses the polymorphic list instance (`mvp_poly_inst` would accept it). So term is class (b) plus two born-side widenings.
+3. **convSpec0 fails the L9 gate itself [vm]** (Probe148r/s/t): `mvp_kkbx_born_okb rest0 kn md` = false. It fails on `mvp_np_checkb2` (ctor conv_quot_lift), `tau_block_okb` in xokb, and `mvp_copies_validb_bsh` in born_okb_final (b and bo); every other conjunct is true. So `mvp_env_okb_nb` is false on `(convSpec0,md)::rest0` whatever the base is. The Probe147c certificate is true, but the gate half of `born_arm_b` is not.
+
+Decision needed (options in R148-term.md): (1) redesign the gate half of born_arm_b to fit what born_arm_model needs (L-XL), then term b1+b2; (2) first diagnose the 3 convSpec0 conjuncts with small probes (S); (3) trimmed-base test (not recommended).
+
 **RESUME HERE (run 147, 2026-11-28).** T1 (compiler-side alternative of R146) WORKS and its proof layers are built; L8/L9 are built in new files. Details: design/R147-key6-alt.md.
 
 1. **Raw-args born table [V]** (ccf981080). New NestedMvpBornNuU.v: `mvp_btabu`, the born table keyed on the RAW key arguments (the emitted block is untouched). [vm] Probe147b (855 s): same 14 keys, `mt' == mt`, kfacts/kargs_ar/brank true, **born_key_okb true on all 14 keys** (key 6 fixed).
