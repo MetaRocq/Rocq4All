@@ -17,7 +17,7 @@ Import L Tau TauCopy TauGenv TauCorr TauSource.
     The born chain ([BornDen] ... [BornCert]) states [hk_args] with the
     TauSource argument arms [tau_arg_g]. Run 145 generalises it over an
     extra per-key argument predicate [P] (the born arities arm
-    [born_aopen_arg] in [ModelNestedBornKargs2]), with the semantic property
+    [born_aopen_arg] in [ModelNestedBornPkAr]), with the semantic property
     [born_pk_ok] it needs: bodyless parameters and membership of the
     argument, read in the key capture environment.  [P := born_pk_none]
     gives back the old statements ([born_kargs_of_key_args]). *)
