@@ -110,6 +110,14 @@ Definition islands_work_fuel : nat := 128.
 Definition islands_residual_eval declarations universes nat flags :=
  residual_evaluator declarations universes (oracle_keep nat flags)
   (nat_rule (oracle_ops nat flags) nat (oracle_boolean nat) islands_work_fuel) islands_work_fuel.
+(** Both normalized operands have already been independently checked and
+    related to the originals. Exact erased syntax can be compared before
+    asking the reference machine to expose either positive data head. *)
+Definition islands_compare_normalized {declarations universes} (reference : template_split_driver declarations universes) context carrier sort left right :=
+ if eqb_template_term left right then p_ret (Some true) else
+ reference.(template_split_execute)
+   (split_compare context carrier sort context carrier sort left right).
+
 Definition islands_checked_compare declarations universes
  (reference : template_split_driver declarations universes)
  valid_sort valid_instance guard (validate : Ast.Env.context -> partial (option unit))
@@ -132,8 +140,7 @@ Definition islands_checked_compare declarations universes
      (islands_evaluate evaluate context lhs)) (fun left =>
    p_bind (islands_normalize declarations universes valid_sort valid_instance guard nat target context guesses
      (islands_evaluate evaluate context rhs)) (fun right =>
-   p_bind (reference.(template_split_execute)
-     (split_compare context (Ast.tInd target []) sort context (Ast.tInd target []) sort left right))
+   p_bind (islands_compare_normalized reference context (Ast.tInd target []) sort left right)
    (fun answer => p_ret (match answer with Some true => Some true | _ => None end)))))))))
  | _,_ => p_ret None end.
 
@@ -308,6 +315,19 @@ Proof.
  exists answer. split; [|exact agreement].
  apply template_split_graph_execute. rewrite body_agrees. exact computed.
 Qed.
+Lemma islands_normalized_values Γ left right T sort :
+ Σ ⨾ Γ ⊢ left : T -> Σ ⨾ Γ ⊢ right : T -> Σ ⨾ Γ ⊢ T : tSort sort ->
+ exists answer, islands_compare_normalized reference (trans_local Γ) (trans T) sort
+   (trans left) (trans right) ↦ Some answer /\
+   (answer = true <-> ∥ Σ ⨾ Γ ⊢ left ≡ right : T ∥).
+Proof.
+ intros tl tr sorted. unfold islands_compare_normalized.
+ destruct (eqb_template_term_spec (trans left) (trans right)) as [same|different].
+ - exists true. split; [apply hasdef_ret|]. split; [intros _|intros _; reflexivity].
+   exact (TemplateConversionErasureCoherence.template_erasure_structural_coherence wfΣ
+     hInj hHeads hNorm hComparison same tl tr (PCUICConversionChain.chain_nil _ _ _)).
+ - now apply islands_reference_values.
+Qed.
 Context (validate : Ast.Env.context -> partial (option unit))
  (validated : forall raw, validate raw ↦ Some tt ->
    ∥ ∑ Γ, wf_local Σ Γ * (trans_local Γ = raw) ∥)
@@ -375,7 +395,7 @@ Proof.
    as [normalized_right [right_run [[right1 [[typed_right1 converted_right1] erased_right1]]]]].
  unfold guesses in right_run. rewrite erased_left0, erased_right0 in right_run.
  eapply islands_bind_correct; [exact right_run|].
- destruct (islands_reference_values Γ left1 right1 T sort typed_left1 typed_right1 sorted)
+ destruct (islands_normalized_values Γ left1 right1 T sort typed_left1 typed_right1 sorted)
    as [answer [compared agreement]].
  rewrite erased_T, erased_left1, erased_right1 in compared.
  eapply islands_bind_correct; [exact compared|].

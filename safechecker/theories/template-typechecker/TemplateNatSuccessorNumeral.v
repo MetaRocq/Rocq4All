@@ -58,6 +58,26 @@ Definition checked_reference_numeral declarations universes valid_sort valid_ins
      (fun result => p_ret (match result with Some head => read_literal ind head | None => None end)))
  end.
 
+(** Recover a partly unfolded closed numeral from a checked source with the
+    identical original reference head. Candidate names and values are hints. *)
+Fixpoint checked_origin_search declarations universes valid_sort valid_instance ind raw value
+ (candidates : list Ast.term) : partial (option unit) :=
+ match candidates with
+ | [] => p_ret None
+ | candidate :: rest => p_bind
+   (checked_candidate_reference_head declarations universes valid_sort valid_instance ind candidate raw value)
+   (fun result => match result with Some tt => p_ret (Some tt)
+    | None => checked_origin_search declarations universes valid_sort valid_instance ind raw value rest end)
+ end.
+Definition checked_origin_numeral declarations universes valid_sort valid_instance guard ind raw value candidates : partial (option unit) :=
+ match template_nat_literal_type declarations ind with
+ | None => p_ret None
+ | Some _ => direct_bind
+   (arithmetic_guarded_term_check declarations universes valid_sort valid_instance guard ind [] raw)
+   (fun _ => direct_bind (template_split_run declarations universes (split_local (request_whnf [] raw)))
+     (fun head => checked_origin_search declarations universes valid_sort valid_instance ind head value candidates))
+ end.
+
 Section Correctness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
@@ -276,5 +296,54 @@ Proof.
      apply sq. exists source. split; [now split|].
      eapply conv_Trans; [reflexivity|exact converted|].
      eapply conv_Trans; [reflexivity|exact same|now apply conv_Sym].
+Qed.
+Lemma checked_origin_search_correct key raw value candidates :
+ exists result, checked_origin_search declarations (template_universes Σ) valid_sort valid_instance
+   (mkInd key 0) raw value candidates ↦ result /\
+ (result = Some tt -> arithmetic_value_correct (Σ := Σ) (arithmetic_size_literal raw) (mkInd key 0) value).
+Proof.
+ induction candidates as [|candidate rest IH]; cbn [checked_origin_search].
+ - exists None. split; [apply hasdef_ret|discriminate].
+ - destruct (checked_candidate_reference_head_correct key candidate raw value) as [[[]|] [computed correct]].
+   + exists (Some tt). split; [eapply hasdef_bind; [exact computed|apply hasdef_ret]|exact correct].
+   + destruct IH as [result [run sound]]. exists result. split;
+       [eapply hasdef_bind; [exact computed|exact run]|exact sound].
+Qed.
+Lemma checked_origin_numeral_correct key raw value candidates :
+ exists result, checked_origin_numeral declarations (template_universes Σ) valid_sort valid_instance guard
+   (mkInd key 0) raw value candidates ↦ result /\
+ (result = Some tt -> arithmetic_value_correct (Σ := Σ) (arithmetic_size_literal raw) (mkInd key 0) value).
+Proof.
+ unfold checked_origin_numeral.
+ destruct (template_nat_literal_type declarations (mkInd key 0)) as [A|] eqn:native.
+ 2: { exists None. split; [apply hasdef_ret|discriminate]. }
+ destruct (template_nat_literal_type_sound Σ wfΣ hNorm hInj declarations [] (mkInd key 0)
+  (NatLit.of_N 0) A translated localenv_nil native) as [[literal erased_literal]].
+ destruct (literal_typed_metadata Σ [] (tNat (mkInd key 0) (NatLit.of_N 0))
+  (literal_nat_type key) literal) as [md [[view found] member]].
+ destruct (arithmetic_guarded_term_check_correct wfΣ hInj hHeads hNorm hComparison translated
+   valid_sort valid_instance sorts instances view found guard guard_valid [] raw localenv_nil)
+   as [[[]|] [computed correct]].
+ 2: { exists None. split; [now apply direct_bind_none|discriminate]. }
+ destruct correct as [[source [typed erased]]].
+ pose proof (sorted := literal_rule_type_typing [] key md view localenv_nil found).
+ destruct (template_split_value_head_total wfΣ hInj hHeads hNorm hComparison translated
+    [] source (literal_nat_type key) Sort.type1 typed sorted eq_refl)
+   as [H [[converted stable] reference]].
+ apply computational_pfix_graph_iff in reference.
+ change (template_split_run declarations (template_universes Σ)
+   (split_local (request_whnf [] (trans source))) ↦ Some (trans H)) in reference.
+ rewrite erased in reference.
+ destruct (checked_origin_search_correct key (trans H) value candidates) as [result [run sound]].
+ exists result. split.
+ - eapply direct_bind_some; [exact computed|]. eapply direct_bind_some; eassumption.
+ - intro accepted. destruct (sound accepted) as [[head [[typed_head erased_head] value_head]]].
+   assert (same_erasure : trans H = trans head) by now rewrite erased_head.
+   destruct (TemplateConversionErasureCoherence.template_erasure_structural_coherence wfΣ hInj hHeads hNorm hComparison
+     same_erasure (conv_typing wfΣ _ _ _ _ converted).2 typed_head
+     (PCUICConversionChain.chain_nil _ _ _)) as [bridge].
+   apply sq. exists source. split; [now split|].
+   eapply conv_Trans; [reflexivity|exact converted|].
+   eapply conv_Trans; [reflexivity|exact bridge|exact value_head].
 Qed.
 End Correctness.

@@ -247,6 +247,7 @@ theories/template-typechecker/TemplateNatCheckedHoles.v
 theories/template-typechecker/TemplateNatSuccessorNumeral.v
 theories/template-typechecker/TemplateNatCheckedIslandAtom.v
 theories/template-typechecker/TemplateNatResidualEvaluator.v
+theories/template-typechecker/TemplateNatOriginProposal.v
 theories/template-typechecker/TemplateNatArithmeticIslands.v
 theories/template-typechecker/TemplateNatContextStage.v
 theories/template-typechecker/TemplateNatStagedContext.v

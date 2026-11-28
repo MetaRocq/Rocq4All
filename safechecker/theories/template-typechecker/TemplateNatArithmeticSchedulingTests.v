@@ -380,3 +380,34 @@ Example arithmetic_residual_at_work_limit_preserves_input :
  TemplateNatResidualEvaluator.residual_evaluator [] template_exact_universes (fun _ => false)
   (fun _ _ _ => OracleWhnfEvaluator.rule_none) 0 [] scheduling_small = Some scheduling_small.
 Proof. reflexivity. Qed.
+
+From MetaRocq.SafeChecker Require Import TemplateNatOriginProposal.
+(** These tests exercise nomination and refusal, not acceptance of undeclared
+    arithmetic. Every positive answer still needs typed source/head evidence. *)
+Definition scheduling_large_literal := Ast.tNat scheduling_nat (NatLit.of_N 65536).
+Definition scheduling_beta_numeral := Ast.tApp
+ (Ast.tLambda scheduling_island_binder (Ast.tInd scheduling_nat []) (Ast.tRel 0))
+ [scheduling_large_literal].
+Example checked_origin_selects_partly_unfolded_closed_numeral :
+ origin_eligible scheduling_nat scheduling_beta_numeral scheduling_large_literal = Some (NatLit.of_N 65536).
+Proof. vm_compute. reflexivity. Qed.
+Example checked_origin_leaves_named_arithmetic_to_existing_rules :
+ origin_eligible scheduling_nat
+  (Ast.tApp (scheduling_function "[""Nat"",""mul""]@0") [Ast.tNat scheduling_nat (NatLit.of_N 1);scheduling_large_literal])
+  scheduling_large_literal = None.
+Proof. vm_compute. reflexivity. Qed.
+Example checked_origin_leaves_open_arithmetic_to_reference :
+ origin_eligible scheduling_nat (Ast.tApp (Ast.tRel 0) [scheduling_large_literal]) scheduling_large_literal = None.
+Proof. vm_compute. reflexivity. Qed.
+Example checked_origin_never_evaluates_a_proof_comparison :
+ origin_proposal (fun _ => p_ret (Some tt)) (fun _ _ _ => false) [] template_exact_universes
+  (fun _ => false) (fun _ _ => false)
+  (split_compare [] (Ast.tInd scheduling_nat []) Sort.sSProp [] (Ast.tInd scheduling_nat []) Sort.sSProp
+   scheduling_beta_numeral scheduling_large_literal) ↦ None.
+Proof. vm_compute. split; [exact I|intros _;reflexivity]. Qed.
+Example checked_origin_nomination_cannot_supply_missing_declarations :
+ origin_proposal (fun _ => p_ret (Some tt)) (fun _ _ _ => false) [] template_exact_universes
+  (fun _ => false) (fun _ _ => false)
+  (split_compare [] (Ast.tInd scheduling_nat []) Sort.type1 [] (Ast.tInd scheduling_nat []) Sort.type1
+   scheduling_beta_numeral scheduling_large_literal) ↦ None.
+Proof. vm_compute. split; [repeat eexists;exact I|intros _;reflexivity]. Qed.
