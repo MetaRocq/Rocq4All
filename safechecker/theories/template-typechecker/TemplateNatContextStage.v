@@ -540,9 +540,27 @@ Definition arithmetic_data_execution_hint declarations q :=
    | Ast.tRel _ => true
    | _ => false end
  | _ => true end.
+(** Signed-word range identities compare open arithmetic with an equivalent
+    range getter. Eager WHNF on either side prevents lazy head exposure. Keep
+    closed arithmetic and the independently checked conversion probe, but use
+    ordinary lazy conversion for open Int32/ISize certificate terms. This is
+    only execution scheduling, never conversion evidence. *)
+Definition arithmetic_signed_execution_allowed q :=
+ match q with
+ | split_local (request_whnf context raw) =>
+   if Ast.closedn 0 raw then true else
+   negb (existsb (fun declaration =>
+    match fst (AstUtils.decompose_app declaration.(TemplateBasicAst.decl_type)) with
+    | Ast.tInd ind [] =>
+      eqb ind.(inductive_mind).2 "[""Int32""]@0"%bs ||
+      eqb ind.(inductive_mind).2 "[""ISize""]@0"%bs
+    | _ => false end) context)
+ | _ => true end.
 Definition arithmetic_data_execution_selected declarations selected q :=
- if arithmetic_data_execution_hint declarations q
- then arithmetic_execution_selected selected q else false.
+ if arithmetic_data_execution_hint declarations q then
+  if arithmetic_execution_selected selected q
+  then arithmetic_signed_execution_allowed q else false
+ else false.
 
 
 Definition arithmetic_islands_reference_driver declarations universes valid_sort valid_instance guard :=

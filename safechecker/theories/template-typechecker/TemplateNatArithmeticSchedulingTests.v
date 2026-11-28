@@ -481,3 +481,25 @@ Example machine_hint_does_not_supply_recovery_evidence :
   (fun _ => false) (fun _ _ => false)
   (scheduling_origin_request scheduling_origin_machine_context) ↦ None.
 Proof. vm_compute. split; [repeat eexists;exact I|intros _;reflexivity]. Qed.
+
+Definition scheduling_signed_context :=
+ [Ast.Env.vass scheduling_island_binder
+  (Ast.tInd (mkInd (MPfile [], "[""Int32""]@0"%bs) 0) [])].
+Definition scheduling_signed_request raw := split_local (request_whnf scheduling_signed_context raw).
+Example signed_open_range_getter_defers_eager_execution :
+ TemplateNatContextStage.arithmetic_data_execution_selected [] (fun _ => true)
+  (scheduling_signed_request (Ast.tApp (scheduling_function "[""Std"",""Rxc"",""HasSize"",""size""]@1") [Ast.tRel 0])) = false.
+Proof. vm_compute. reflexivity. Qed.
+Example signed_closed_arithmetic_retains_execution :
+ TemplateNatContextStage.arithmetic_data_execution_selected [] (fun _ => true)
+  (scheduling_signed_request scheduling_platform_zero_product) = true.
+Proof. vm_compute. reflexivity. Qed.
+Example ordinary_open_arithmetic_keeps_previous_policy :
+ TemplateNatContextStage.arithmetic_signed_execution_allowed
+  (split_local (request_whnf [Ast.Env.vass scheduling_island_binder (Ast.tInd scheduling_nat [])]
+   (Ast.tApp (scheduling_function "[""HSub"",""hSub""]@7") [Ast.tRel 0]))) = true.
+Proof. reflexivity. Qed.
+Example signed_scheduling_cannot_enable_previously_declined_execution :
+ TemplateNatContextStage.arithmetic_data_execution_selected [] (fun _ => false)
+  (scheduling_signed_request (Ast.tRel 0)) = false.
+Proof. vm_compute. reflexivity. Qed.
