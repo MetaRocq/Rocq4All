@@ -182,7 +182,10 @@ Definition mvp_born_keyb_bgb_p (b : mvp_bshared) : bool :=
   mvp_born_keyb_mtgb_s (mvp_s2_key_okb_l lsc target mvp_ssw) b.(bsh_mt) b.
 
 Lemma mvp_born_keyb_bgb_p_of (hle : mvp_lsc_le Σ lsc) b : mvp_born_keyb_bgb b -> mvp_born_keyb_bgb_p b.
-Proof. apply mvp_born_keyb_mtgb_s_mono => k cmd. exact (mvp_s2_key_okb_l_of lsc target Σ hle mvp_ssw k cmd). Qed.
+Proof.
+  exact (mvp_born_keyb_mtgb_s_mono (mvp_s2_key_okb Σ target mvp_ssw) (mvp_s2_key_okb_l lsc target mvp_ssw)
+    (fun k cmd => mvp_s2_key_okb_l_of lsc target Σ hle mvp_ssw k cmd) b.(bsh_mt) b).
+Qed.
 
 (** The acceptance [mvp_born_okb_gulx] (NestedMvpBornLx.v) with the lead
     conjunct [mvp_born_ctorsb_n3x2] and the born-aware entry check; the

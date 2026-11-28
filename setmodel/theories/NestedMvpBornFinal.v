@@ -114,8 +114,9 @@ Lemma mvp_born_okb_final_of Lf b :
   mvp_origs_validb_bsh kn target md b ->
   mvp_born_okb_final Lf b.
 Proof.
-  move=> h1 h2 h3 h4 h5. apply: mvp_born_okb_final_of_p => //.
-  exact (mvp_born_keyb_bgb_p_of sb Σ target md lic10 lsc10 (mvp_xoko_x Σ) (mvp_lsc_le_p _ _) b h5).
+  move=> h1 h2 h3 h4 h5.
+  exact (mvp_born_okb_final_of_p Lf b h1 h2 h3 h4
+    (mvp_born_keyb_bgb_p_of sb Σ target md lic10 lsc10 (mvp_xoko_x Σ) (mvp_lsc_le_p _ _) b h5)).
 Qed.
 
 Lemma mvp_born_okb_final_of_gul15b Lf b : mvp_born_okb_gul15b sb Σ kn target md acb Lf b -> mvp_born_okb_final Lf b.
