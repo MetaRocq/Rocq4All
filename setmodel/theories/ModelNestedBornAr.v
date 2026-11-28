@@ -260,4 +260,52 @@ Proof.
   exact (transpS (fun x => x ∈ _) (ea #|Γ| γ ha) hmem).
 Qed.
 
+(** Step 5': the arities-typed key argument arm and its membership in the
+    capture environment of a key (instance [] of the target). *)
+Definition born_aopen_arg {cf : checker_flags} univs retro rest tg mt m capTs φ ui a (p : context_decl) : Prop :=
+  exists Γ1, TauSource.tau_open_data tg mt m capTs ui p Γ1 /\ closedu 0 a /\
+    wfm2 (born_tgi tg) (fun c => negb (c == tg)) #|mt.(ind_params) ,,, Γ1| a = true /\
+    wfm (fun c => negb (c == tg)) #|mt.(ind_params) ,,, Γ1| (subst_instance ui p.(decl_type)) = true /\
+    tclosed (fun c => negb (c == tg)) 0 (List.rev (mt.(ind_params) ,,, Γ1)) = true /\
+    ∥ (mk_global_env univs ((tg, InductiveDecl (arities_decl mt)) :: rest) retro, φ) ;;;
+        mt.(ind_params) ,,, Γ1 |- a : subst_instance ui p.(decl_type) ∥.
+
+Lemma born_aopen_cap_mem {cf : checker_flags} univs retro rest g0 tg mt caps φ
+  (wfr : wf (mk_global_env univs rest retro)) (ftg : fresh_global tg rest)
+  (modeled0 : realized_env_model (mk_global_env univs rest retro) g0)
+  (modeled : realized_env_model (mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro) (block_step g0 tg mt))
+  (hud : on_udecl univs mt.(ind_universes))
+  (hoi : on_inductive (lift_typing typing) (mk_global_env univs rest retro, mt.(ind_universes)) tg mt)
+  (hsup : supported_decl tg (arities_decl mt))
+  (hg : genv_ok g0) (shape : iblock_shape mt xpredT)
+  (mono : mt.(ind_universes) = Monomorphic_ctx)
+  (pclosed : tclosed (fun c => negb (c == tg)) 0 (ptel mt) = true)
+  (nopi : tau_nopib tg mt xpredT = true)
+  (hnp : forall j b, nth_error mt.(ind_bodies) j = Some b -> Sort.is_propositional b.(ind_sort) = false)
+  (instt : consistent_instance_ext (mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro, φ) mt.(ind_universes) [])
+  v (valid : satisfies v (global_ext_constraints (mk_global_env univs ((tg, InductiveDecl mt) :: rest) retro, φ)))
+  m capTs Bs cs (ctl : #|capTs| = m) (csl : #|cs| = m) (Bsl : #|Bs| = mt.(ind_npars))
+  (fit : pars_fit (block_step g0 tg mt) mt (subst_instance_valuation [] v) Bs)
+  (capfree : forallb (TauCorr.tau_free tg 0) capTs = true)
+  (csfit : forall p B, nth_error capTs p = Some B ->
+     nth p cs ∅ ∈ interp (block_step g0 tg mt) (subst_instance_valuation [] v) junk B)
+  ui a p γ :
+  born_aopen_arg univs retro rest tg mt m capTs φ ui a p ->
+  interp (tau_target_genv_at (block_step g0 tg mt) tg mt caps) (subst_instance_valuation [] v)
+    (TauCorr.tau_cap_env (block_step g0 tg mt) mt v [] m Bs cs) a
+  ∈ interp (block_step g0 tg mt) (subst_instance_valuation ui v) γ p.(decl_type).
+Proof.
+  intros (Γ1 & hdat & cu & ha & hT & hΓ & [ht]).
+  refine (@TauSource.tau_open_mem_g cf _ _ tg mt caps shape modeled φ [] instt v m capTs Bs cs ctl csl Bsl fit
+    capfree csfit ui a p γ Γ1 hdat _).
+  intros hs.
+  pose proof (hm := born_aopen_mem univs retro rest g0 tg mt caps φ wfr ftg modeled0 modeled hud hoi hsup hg shape
+    mono pclosed nopi hnp _ a _ v _ ht ha hT hΓ valid hs).
+  refine (transpS (fun x => x ∈ _) _ hm).
+  have e := interp_subst_instance (tau_target_genv_at (block_step g0 tg mt) tg mt caps) v [] a
+    (TauCorr.tau_cap_env (block_step g0 tg mt) mt v [] m Bs cs)
+    (tau_target_genv_at_ok _ tg mt caps (rm_ok _ _ modeled) nopi).
+  rewrite (PCUICUnivSubst.closedu_subst_instance [] a cu) in e. exact e.
+Qed.
+
 End ModelNestedBornAr.
