@@ -18,12 +18,12 @@ From MetaRocq.SetModel Require Import ModelNestedTau ModelNestedTauCopy ModelNes
 From MetaRocq.SetModel Require Import ModelNestedBornBlock.
 From MetaRocq.SetModel Require Import ModelNestedBornNp ModelNestedBornKbx ModelNestedBornKbxNp ModelNestedBornKbxTau ModelNestedKKBornFoldIx NestedMvpNormGenUpA NestedMvpBornBeta2 NestedMvpBornInstIx NestedMvpBornChecks NestedMvpBornIxK NestedMvpNormGen.
 From MetaRocq.SetModel Require Import ModelNestedEnvCons NestedMvpNorm NestedMvpNormPass ModelNestedNormBlock NestedMvpNormPassOn NestedMvpZeta NestedMvpZetaTyping ModelNestedZetaBlock ModelNestedEnv.
-From MetaRocq.SetModel Require Import ModelNestedBornOrc ModelNestedBornCaps ModelNestedBornArgs ModelNestedBetaInst ModelNestedBornCert.
-From MetaRocq.SetModel Require Import NestedMvpArgSOpenZ14 NestedMvpArgSOpenD15 ModelNestedBornWf.
+From MetaRocq.SetModel Require Import ModelNestedBornOrc ModelNestedBornCaps ModelNestedBetaInst.
+From MetaRocq.SetModel Require Import NestedMvpArgSOpenZ14 NestedMvpArgSOpenD15.
 From MetaRocq.PCUIC Require Import PCUICGuard PCUICGuardSpecification.
 From MetaRocq.PCUIC Require PCUICWeakeningEnvTyp.
 
-From MetaRocq.SetModel Require Import ModelRecursive ModelNestedBornKargs.
+From MetaRocq.SetModel Require Import ModelRecursive.
 
 (** * Run 144 (R144-kargs section 6, step 2): the tau family as a block family.
 
@@ -33,7 +33,7 @@ From MetaRocq.SetModel Require Import ModelRecursive ModelNestedBornKargs.
     block bound are the tau images themselves once these are below the bound. *)
 
 Module ModelNestedBornAr (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelNestedBornKargs.ModelNestedBornKargs Z C.
+Include ModelNestedBornCaps.ModelNestedBornCaps Z C.
 Import FX.BX.BF.KE.KM.E.
 Import TauGenv.
 
