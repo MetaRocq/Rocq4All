@@ -2192,6 +2192,20 @@ Proof.
  - apply IH. intros d hd. exact (hpa' d (or_intror hd)).
 Qed.
 
+(** Run 144: the safety test of the dependent check, factored out. *)
+Lemma tau_dsafe_of_argb ue (hue : mvp_ue_ok ue (global_levels univs)) ui a p :
+  mvp_dsafe_argb ue rest ui a p = true -> tau_dsafe tg a.
+Proof.
+ rw /mvp_dsafe_argb => /orP [hc|hc].
+ - move: hc. rw /mvp_closed_arg_okb. move=> /andP [/andP [/andP [/andP [hcu hfree] _] _] hck].
+   split; [exact hcu|exact (tau_free_of_check_mt ue hue _ _ hck hfree)].
+ - destruct (mvp_up_arg_okb_inv _ _ _ _ _ hc) as (L & eL & hcu & hlv & hca & hcT & hck).
+   split; [exact hcu|].
+   have hL : LevelSet.Subset L (global_ext_levels (Σr, φ)).
+   { have hh := hue. rewrite eL in hh. intros l hl0. apply LevelSet.union_spec. right. exact (hh l hl0). }
+   exact (tau_free_of_typing_mt _ _ (NestedMvpInfer.mvp_check_up_sound (Σr, φ) (hup := hup) L [] a _ hL hck hlv localenv_nil)).
+Qed.
+
 (** Run 12 (D): the dependent key-argument check. *)
 Lemma tau_dargs_of_go_mt ue (hue : mvp_ue_ok ue (global_levels univs)) capsk ui : forall args ps prev safe,
   (forall j, j < #|prev| -> nth j safe false = true -> tau_dsafe tg (nth j prev (tRel 0))) -> #|safe| = #|prev| ->
@@ -2209,14 +2223,7 @@ Proof.
    have := hd j. rw in_seq hl. move=> /(_ (conj (Nat.le_0_l _) hj)). rw hocc orb_false_r. exact.
  - refine (IH ps (a :: prev) _ _ _ hrest); [|cbn; congruence].
    intros [|j] hj; cbn.
-   + rw /mvp_dsafe_argb => /orP [hc|hc].
-     * move: hc. rw /mvp_closed_arg_okb. move=> /andP [/andP [/andP [/andP [hcu hfree] _] _] hck].
-       split; [exact hcu|exact (tau_free_of_check_mt ue hue _ _ hck hfree)].
-     * destruct (mvp_up_arg_okb_inv _ _ _ _ _ hc) as (L & eL & hcu & hlv & hca & hcT & hck).
-       split; [exact hcu|].
-       have hL : LevelSet.Subset L (global_ext_levels (Σr, φ)).
-       { have hh := hue. rewrite eL in hh. intros l hl0. apply LevelSet.union_spec. right. exact (hh l hl0). }
-       exact (tau_free_of_typing_mt _ _ (NestedMvpInfer.mvp_check_up_sound (Σr, φ) (hup := hup) L [] a _ hL hck hlv localenv_nil)).
+   + exact (tau_dsafe_of_argb ue hue ui a _).
    + intros hs. apply hsafe; [cbn in hj; lia|exact hs].
 Qed.
 
