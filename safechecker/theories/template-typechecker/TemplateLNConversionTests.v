@@ -654,6 +654,9 @@ Ltac ln_case_fixture :=
     | |- direct_product _ _ _ _ _ _ _ ↦ _ => unfold direct_product; ln_case_fixture
     | |- direct_lambda _ _ _ _ _ _ _ ↦ _ => unfold direct_lambda; ln_case_fixture
     | |- direct_let _ _ _ _ _ _ _ _ _ ↦ _ => unfold direct_let; ln_case_fixture
+    | |- TemplateLNConstantCheck.check_inferred_body _ _ _ _ _ _ _ ↦ _ =>
+        unfold TemplateLNConstantCheck.check_inferred_body,
+          TemplateLNCaseInference.check_inferred; ln_case_fixture
     | |- direct_sort _ _ _ _ ↦ _ => unfold direct_sort; ln_case_fixture
     | |- direct_check _ _ _ _ _ ↦ _ => unfold direct_check; ln_case_fixture
     | |- direct_head _ _ _ _ ↦ _ =>
@@ -915,4 +918,27 @@ Proof.
     TemplateLNConstantCheck.check_elimination_body, TemplateLNConstantCheck.check_body_attempt,
     TemplateLNCaseInference.check_with_guard, TemplateLNCaseInference.check_inferred.
   Timeout 20 ln_case_fixture.
+Qed.
+
+Local Definition ln_convertible_product :=
+  Ast.tProd label direct_B (Ast.tLetIn label direct_B (Ast.tSort Sort.type0) (Ast.tRel 0)).
+
+Example lambda_with_a_convertible_product_declines_pure_comparison :
+  TemplateLNConstantCheck.probe direct_env
+    (fun _ => true) always_instance 8 Relevant ln_convertible_product
+    (Ast.tLambda label direct_B (Ast.tRel 0)) = None.
+Proof. reflexivity. Qed.
+
+Example lambda_uses_reference_conversion_at_its_inferred_type :
+  TemplateLNConstantCheck.check_elimination_body direct_env
+    template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance (fun _ _ _ => false) 8 Relevant
+    ln_convertible_product (Ast.tLambda label direct_B (Ast.tRel 0))
+    (fun _ => p_ret None) ↦
+  Some (Sort.sort_of_product (subst_instance_sort [] Sort.type0) Sort.type0).
+Proof.
+  unfold ln_convertible_product, TemplateLNConstantCheck.check_elimination_body,
+    TemplateLNConstantCheck.check_body_attempt.
+  Timeout 30 ln_case_fixture.
 Qed.

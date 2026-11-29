@@ -486,3 +486,26 @@ audit used only globals present in the reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/projected-scalar-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/projected-scalar-assumptions.txt).
+
+## Final comparison for inferred lambda types
+
+For a relevant lambda with a declared product type, a pure LN check can
+infer the body type and still decline during bounded comparison. With
+positive fuel, the checker can now use LN inference and the configured
+typed comparison backend to finish that check. The rule keeps the
+original declaration and calls the reference continuation on decline.
+
+The normal-universe tests cover a lambda whose product codomain needs
+conversion under a binder. At fuel 64, the native pilot matched all 141
+constant verdicts and accepted 91 directly, up from 74 at matched fuel.
+At the default fuel of 8, the three import fixtures matched all 134
+verdicts and direct accepts rose from 47 to 51.
+
+The nine accepted environments returned identical checked output.
+The LN/reference times were 10.68/8.92 ms for S1.r5 and 52.65/50.09 s
+for Int32. The DTreeMap `balanceL._proof_12` spot check still used the
+reference continuation. The three assumption queries used only globals
+present in the reference audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/inferred-body-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/inferred-body-assumptions.txt).
