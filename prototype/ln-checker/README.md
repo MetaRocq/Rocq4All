@@ -50,3 +50,12 @@ The design document explains how to make them provably sound.
 - `R160MEM=N`: a memory line every N declarations.
 - `R160COMPACTF`: the compaction factor.
 - `R160GDBG`: print guard failures.
+- `R160NATBIG` (default 4096): a Nat operation whose second operand evaluates to a literal at
+  least this big while the first does not stays neutral (no unfolding); 0 disables this.
+- `R160SPEC` (default 20000): step budget for the speculative same-head argument comparison in
+  lazy delta; on exhaustion the comparison answers no and both sides are unfolded. 0 disables it.
+- `R160NATOPEN=0`: evaluate Nat operations only on closed operands (the t28 gate).
+- `R160SUCCLAZY=0`: fold `Nat.succ` by evaluating its argument (the pre-t27 behaviour).
+- `R160FAILDBG`: print the first 60 failed conversion pairs.
+- `R160ONLY=s1,s2,...`: check only constants whose name contains one of the substrings and trust
+  the others. Unsound, for measurement only.

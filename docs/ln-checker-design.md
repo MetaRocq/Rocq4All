@@ -1774,3 +1774,49 @@ The prototype source, its patches and drivers are now in `prototype/ln-checker/`
   - It is not memory. With a 24 GB cap the process held 12.3 GB resident and 14.3 GB virtual.
   - The same declarations in a small export pass in 36 s.
   - Run f24 uses the stall stack sampler to locate it.
+
+### 12.7 Sixth pass: Nat arithmetic over the Char and Int32 ranges (2026-11-29)
+
+f25 ran out of fast-checker fuel on 11 declarations (Int32 and ISize `instRxcHasSize_eq` and
+`instRxiHasSize_eq`, `Int32.toISize_ne_minValue._proof_1_3`, `Char.all._proof_1`,
+`Char.any._proof_1`, and private proofs of `Char.of_all_eq_true_aux`, `Char.of_any_eq_false_aux`
+and `Char.isLower_toUpper_eq_false`). The reference fallback then hit its cap on four of them and
+ran out of memory on `isLower_toUpper_eq_false._proof_1_2`, which stopped the run.
+
+- **Cause, confirmed by profiling:** each case was unary recursion over a literal near 2^31,
+  2^32, 57,344 or 10^8 (`fixedVar`). The term was an addition, subtraction, `Nat.ble` or `Nat.beq`
+  whose other operand was open (a bit-vector `toNat`, a reflected omega atom `x - 57344`), so
+  literal evaluation did not apply and unfolding went one step per unit. A trace of the
+  reference's certified shortcuts on `instRxiHasSize_eq` showed it never evaluates these terms:
+  it decides the comparison by matching arguments first.
+- **Changes in `r160tc.ml` (all only remove or shorten reductions, or use definitional equations):**
+  - `Nat.succ` is folded only over a syntactic literal; binary operations read a bounded succ
+    chain over a literal (`R160SUCCLAZY`). Before, folding evaluated the argument of
+    `succ (x + n)` recursively.
+  - A Nat operation whose second operand evaluates to a literal of at least `R160NATBIG` (4096)
+    while the first does not stays neutral: no unfolding, no delta height. The reference's Nat
+    operations recurse on the second argument, so a big first operand is left alone.
+  - Peeling: a neutral `a + n` is compared to `succ y` as `a + (n-1)` against `y`, and to
+    `a' + m` (0 < m < n) as `a + (n-m)` against `a'`. These are Nat.add's defining equations.
+  - Nat operations evaluate whenever both operands evaluate to literals, even if open
+    (`R160NATOPEN=0` restores the closed-only gate).
+  - At equal heights, lazy delta compares same-head arguments before closed evaluation, under a
+    step budget (`R160SPEC`, 20000). On exhaustion the comparison answers no and both sides are
+    unfolded. This stops it from proving a false equation such as `x - 2^31` against
+    `x - (2^31 - 1)` by unary descent, and avoids building `List.finRange 55296`.
+  - Measurement knobs: `R160ONLY` (check only matching names, unsound), `R160FAILDBG`.
+- **Results on a 5,311-constant dependency-closed slice, run in both mode:** 0 DISAGREE. With t25,
+  7 declarations ran out of fuel and the run hit the declaration timeout. With t34, all 5,311 are
+  accepted by the fast checker: 5,304 confirmed by the reference, and 7 where the reference needs
+  more than 30 s. All 11 targets are accepted in 0.002 to 0.035 s. The reference stays slow (more
+  than 30 s, 570 s in f25) on `of_all_eq_true_aux._proof_1_15/_18`,
+  `of_any_eq_false_aux._proof_1_15/_18` and `isLower_toUpper_eq_false._proof_1_2`. Reference
+  `toISize_ne_minValue._proof_1_3` takes 15 s.
+- **Manifest:** 105/105 with `R160=ln` and `R160=both`.
+- **Full run f26 (t34):** 346,130 constants, all accepted by the fast checker. 0 fallbacks,
+  0 ASSUMED. Checked prefix 307,004 was reached at 7,062 s (f25: 9,543 s). The run stopped at
+  9,046 s with checked prefix 350,321 on "projection structure name mismatch". That rejection is
+  raised by the translator (`LeanTranslate.v`, the projection annotation) before any constant hook
+  runs, just after `Lean.Meta.Grind.Arith.Linear.DiseqCnstr.ctorIdx`. A 284-declaration slice
+  around `DiseqCnstr.h` reproduces it in 39 s. maxrss was 23.0 GB under the 24 GB cap, so memory
+  is the next limit.

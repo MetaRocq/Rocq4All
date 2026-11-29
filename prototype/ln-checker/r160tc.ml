@@ -129,7 +129,10 @@ let steps = ref 0
 let step_limit = ref max_int
 let dstack : (string * t * t) list ref = ref []
 let fuel_stack : (string * t * t) list ref = ref []
-let tick () = incr steps; if !steps > !step_limit then (fuel_stack := !dstack; raise Fuel)
+exception Spec_abort
+let spec_deadline = ref max_int
+let tick () = incr steps; if !steps > !step_limit then (fuel_stack := !dstack; raise Fuel);
+  if !steps > !spec_deadline then raise Spec_abort
 let n_inst = ref 0 and n_inst_nodes = ref 0 and n_whnf = ref 0 and n_whnf_hit = ref 0
 let n_deq = ref 0 and n_deq_hit = ref 0 and n_delta = ref 0 and n_beta = ref 0 and n_natop = ref 0 and n_iota = ref 0
 
@@ -390,12 +393,14 @@ let prof_fails : (string * node * node) list ref = ref []
 let prof_nfail = ref 0
 let prof_fail kn a b = if prof then begin incr prof_nfail; if !prof_nfail <= 400 && !prof_nfail mod 40 = 1 then prof_fails := (Byte_string.to_string (string_of_kername kn), a, b) :: !prof_fails end
 let prof_hit c = if prof then Hashtbl.replace prof_tbl c (1 + try Hashtbl.find prof_tbl c with Not_found -> 0)
-let unfold t =
+let nat_big = Z.of_int (int_of_string (env "R160NATBIG" "4096"))
+let natop_stuck_hook : (t -> bool) ref = ref (fun _ -> false)
+let unfold t = if !natop_stuck_hook t then None else
   match t.n with
   | Const (c, u) -> prof_hit c; body_of c u
   | App ({ n = Const (c, u); _ }, args) -> prof_hit c; (match body_of c u with Some b -> Some (mk_app b args) | None -> None)
   | _ -> None
-let delta_height t =
+let delta_height t = if !natop_stuck_hook t then None else
   let h c = match cinfo c with Some ci when ci.cb.E.cst_body <> None -> Some ci.height | _ -> None in
   match t.n with
   | Const (c, _) -> h c
@@ -442,6 +447,11 @@ let find_bool c =
 let op_kind_ref : (kername -> inductive -> OracleNatRule.op_kind option) ref = ref (fun _ _ -> None)
 let k_hook : (t -> t option) ref = ref (fun _ -> None)
 let n_kiota = ref 0
+let n_specabort = ref 0 and n_natstuck = ref 0 and n_peel = ref 0
+let spec_budget = int_of_string (env "R160SPEC" "20000")
+let nat_open = Sys.getenv_opt "R160NATOPEN" <> Some "0"  (* operands are whnf-ed by the neutral-op guard anyway; R160NATOPEN=0 restores the closed-only gate *)
+let closed (x : t) = x.mf = 0 && x.lb = 0
+let succ_lazy = Sys.getenv_opt "R160SUCCLAZY" <> Some "0"
 let rec whnf_core (t : t) : t =
   match t.n with
   | Sort _ | Prod _ | Lam _ | Const _ | Ind _ | Construct _ | Nat _ | Opaque _ | Fix _ | CoFix _ -> t
@@ -520,14 +530,18 @@ and unfold_fix f ds i args =
   end
 and reduce_nat t =
   match t.n with
+  | App ({ n = Construct (ind, 1, _); _ }, [| x |]) when succ_lazy ->
+    (* fold Nat.succ only over an argument that is already a literal: whnf of the argument
+       here would walk an open Nat.add x n of a large literal n one successor at a time *)
+    (match x.n with Nat (i, z) when i = ind -> Some (mk (Nat (i, Z.succ z))) | _ -> None)
   | App ({ n = Construct (ind, 1, _); _ }, [| x |]) ->
     (match (whnf x).n with Nat (i, z) when i = ind -> Some (mk (Nat (i, Z.succ z))) | _ -> None)
   | App ({ n = Const (c, []); _ }, args) when Array.length args = 2 ->
     (match cinfo c with
-     | Some ci when ci.natop >= 0 ->
-       (match (whnf args.(0)).n with
+     | Some ci when ci.natop >= 0 && (nat_open || (closed args.(0) && closed args.(1))) ->
+       (match (lit_whnf args.(0)).n with
         | Nat (i, a) ->
-          (match (whnf args.(1)).n with
+          (match (lit_whnf args.(1)).n with
            | Nat (i', b) when i = i' ->
              (match !op_kind_ref ci.kn i with
               | Some (OracleNatRule.Rocq_op_nat f) -> (match f a b with Some r -> incr n_natop; Some (mk (Nat (i, r))) | None -> None)
@@ -540,6 +554,21 @@ and reduce_nat t =
         | a -> prof_fail ci.kn a (whnf args.(1)).n; None)
      | _ -> None)
   | _ -> None
+and lit_whnf x =
+  (* whnf, then read a bounded chain of Nat.succ over a literal *)
+  let w = whnf x in
+  if not succ_lazy then w else
+  let rec go y k = match y.n with
+    | Nat _ -> Some (y, k)
+    | App ({ n = Construct (ind, 1, _); _ }, [| z |]) when k < 256 ->
+      (match go (whnf z) (k + 1) with
+       | Some ({ n = Nat (i, _); _ }, _) as r when i = ind -> r
+       | _ -> None)
+    | _ -> None in
+  (match w.n with
+   | App ({ n = Construct (_, 1, _); _ }, _) ->
+     (match go w 0 with Some ({ n = Nat (i, z); _ }, k) -> mk (Nat (i, Z.add z (Z.of_int k))) | _ -> w)
+   | _ -> w)
 and whnf (t : t) : t =
   match t.n with
   | Sort _ | Prod _ | Lam _ | Ind _ | Construct _ | Nat _ | Opaque _ | Fix _ | CoFix _ -> t
@@ -555,6 +584,27 @@ and whnf (t : t) : t =
          | Some r -> loop r
          | None -> (match unfold t1 with Some r -> incr n_delta; tick (); loop r | None -> t1) in
        let r = loop t in dstack := saved; if not nocache then Hashtbl.replace whnf_cache t.id r; r)
+
+let () = natop_stuck_hook := (fun t ->
+  Z.sign nat_big > 0 &&
+  match t.n with
+  | App ({ n = Const (c, []); _ }, [| a; b |]) ->
+    (match cinfo c with
+     | Some ci when ci.natop >= 0 && not (closed a && closed b) ->
+       (* an open operand against a large closed literal: unfolding would recurse once per unit
+          of the literal; keep the operation neutral instead (sound: only fewer conversions) *)
+       (* an operand may be open yet evaluate to a literal (e.g. a reflected denotation over an
+          open context), so decide on the whnf of both operands, not on closedness *)
+       let lit x = match (whnf x).n with Nat (_, z) -> Some z | _ -> None in
+       let big = function Some z -> Z.geq z nat_big | None -> false in
+       let la = lit a and lb = lit b in
+       (* the reference's Nat operations recurse on their SECOND argument (add, sub, mul, pow) or
+          on both (ble, beq); a big literal in first position against a neutral second argument
+          stops after one step when unfolded, so only a big second argument is kept neutral *)
+       let r = la = None && big lb in
+       if r then incr n_natstuck; r
+     | _ -> false)
+  | _ -> false)
 
 (* ---------- definitional equality ---------- *)
 let eq_cache : (int * int, unit) Hashtbl.t = Hashtbl.create 1024
@@ -588,6 +638,8 @@ let rec pp d (t : t) : string =
 let infer_hook : (t -> t) ref = ref (fun _ -> raise (Unknown "infer hook"))
 let fresh rs = Array.map (fun r -> new_fvar r None) rs
 
+let faildbg = Sys.getenv_opt "R160FAILDBG" <> None
+let n_faildbg = ref 0
 let rec deq (t : t) (s : t) : bool =
   if t == s then true else begin
     incr n_deq; tick ();
@@ -599,6 +651,8 @@ let rec deq (t : t) (s : t) : bool =
       if prof then dstack := ("deq", t, s) :: saved;
       let r = deq_main t s in
       dstack := saved;
+      if (not r) && faildbg && !n_faildbg < 60 then begin
+        incr n_faildbg; Printf.eprintf "R160 FAIL %s\n  vs %s\n%!" (pp 5 t) (pp 5 s) end;
       if not nocache then (if r then Hashtbl.replace eq_cache key () else Hashtbl.replace neq_cache (t.id, s.id) ());
       r
     end
@@ -638,18 +692,31 @@ and lazy_delta t s =
     | Some ht, Some hs ->
       if ht > hs then un_l t s continue_
       else if hs > ht then un_r t s continue_
-      else if closed_eval && t.mf = 0 && t.lb = 0 && s.mf = 0 && s.lb = 0 && same_head t s
-              && (whnf t != t || whnf s != s) then (incr n_closedeval; continue_ (whnf t) (whnf s))
       else begin
         let same = match t.n, s.n with
           | Const (c, u), Const (c', u') -> c = c' && inst_cmp u u'
           | App ({ n = Const (c, u); _ }, a), App ({ n = Const (c', u'); _ }, b) ->
-            c = c' && Array.length a = Array.length b && inst_cmp u u' && for_all2a deq a b
+            c = c' && Array.length a = Array.length b && inst_cmp u u' && speculative (fun () -> for_all2a deq a b)
           | _ -> false in
-        same || (match unfold t, unfold s with
+        same ||
+        if closed_eval && t.mf = 0 && t.lb = 0 && s.mf = 0 && s.lb = 0 && same_head t s
+           && (whnf t != t || whnf s != s) then (incr n_closedeval; continue_ (whnf t) (whnf s)) else
+        (match unfold t, unfold s with
             | Some t', Some s' -> incr n_delta; incr n_delta; tick (); continue_ (whnf_core t') (whnf_core s')
             | _ -> false)
       end
+and speculative f =
+  (* a same-head argument comparison is only a shortcut: lazy_delta unfolds both sides when it
+     fails, so giving up after spec_budget steps (answering false) loses no soundness *)
+  if spec_budget <= 0 then f () else begin
+    let saved = !spec_deadline and ds = !dstack in
+    let mine = min saved (!steps + spec_budget) in
+    spec_deadline := mine;
+    match f () with
+    | r -> spec_deadline := saved; r
+    | exception Spec_abort when mine < saved -> spec_deadline := saved; dstack := ds; incr n_specabort; false
+    | exception e -> spec_deadline := saved; raise e
+  end
 and un_l t s k = match unfold t with Some t' -> incr n_delta; tick (); k (whnf_core t') s | None -> false
 and un_r t s k = match unfold s with Some s' -> incr n_delta; tick (); k t (whnf_core s') | None -> false
 and finish t s =
@@ -673,6 +740,33 @@ and finish t s =
    | Opaque a, Opaque b -> a = b
    | _ -> false)
   || eta t s || eta s t || nat_ctor t s || nat_ctor s t || struct_eta t s || struct_eta s t || unit_eta t s
+  || add_peel t s || add_peel s t
+and add_peel t s =
+  (* a neutral (stuck) addition [a + n] with a literal n >= 1 is definitionally [succ (a + (n-1))]
+     (Nat.add recurses on its second argument); peel against a successor, or against another
+     addition with a smaller literal, instead of unfolding n times *)
+  match t.n with
+  | App ({ n = Const (c, []); _ } as hd, [| a; b |]) ->
+    (match cinfo c with
+     | Some ci when ci.natop >= 0 ->
+       (match (whnf b).n with
+        | Nat (i, n) when Z.sign n > 0 && is_nat_add ci.kn i ->
+          let add_lit z = mk_app hd [| a; mk (Nat (i, z)) |] in
+          (match s.n with
+           | App ({ n = Construct (i', 1, _); _ }, [| y |]) when i' = i -> incr n_peel; deq (add_lit (Z.pred n)) y
+           | App ({ n = Const (c', []); _ }, [| a'; b' |]) when c' = c ->
+             (match (whnf b').n with
+              | Nat (i', m) when i' = i && Z.sign m > 0 && Z.lt m n -> incr n_peel; deq (add_lit (Z.sub n m)) a'
+              | _ -> false)
+           | _ -> false)
+        | _ -> false)
+     | _ -> false)
+  | _ -> false
+and is_nat_add kn i =
+  match !op_kind_ref kn i with
+  | Some (OracleNatRule.Rocq_op_nat f) ->
+    let z = Z.of_int in f (z 3) (z 2) = Some (z 5) && f (z 2) (z 3) = Some (z 5) && f (z 0) (z 0) = Some (z 0)
+  | _ -> false
 and unit_eta t s =
   (* eta for records with zero projections: any two inhabitants of the same such type are convertible *)
   let ty x = try Some (whnf (!infer_hook x)) with Unknown _ | Reject _ | Not_found -> None in
@@ -1069,7 +1163,7 @@ let run_fast decls univs vs vi (raw : E.constant_body) : string =
     let sigs = TemplateDirectConversionModel.completed_direct_signatures (Obj.magic decls) in
     cur_sigs := Obj.repr sigs;
     let view (x : A.term) : A.term = Obj.magic (TemplateDirectCheckEliminations.direct_cast_view (Obj.magic decls) (Obj.magic sigs) (Obj.magic vi) (Obj.magic x)) in
-    steps := 0; step_limit := fuel; node_hard := HC.length hc + node_hard_n;
+    steps := 0; step_limit := fuel; spec_deadline := max_int; node_hard := HC.length hc + node_hard_n;
     dstack := [];
     if prof then (Hashtbl.reset prof_tbl; prof_fails := []; prof_nfail := 0);
     let t1 = now () in
@@ -1103,6 +1197,10 @@ let run_fast decls univs vs vi (raw : E.constant_body) : string =
   | Invalid_argument m -> "exn:" ^ m
 let skipto = int_of_string (env "R160SKIPTO" "0")
 let skip_seq = ref 0
+let only_names = (match Sys.getenv_opt "R160ONLY" with None | Some "" -> [] | Some x -> Stdlib.String.split_on_char (Char.chr 44) x)
+let contains s sub =
+  let n = Stdlib.String.length s and m = Stdlib.String.length sub in
+  let rec go i = i + m <= n && (Stdlib.String.sub s i m = sub || go (i + 1)) in go 0
 let skip_rest_ln = env "R160SKIPREST" "ref" = "ln"
 let constant (decls : Obj.t) (univs : Obj.t) (vs : Obj.t) (vi : Obj.t) (g : Obj.t) (kn : kername) (raw : Obj.t) (accept : unit -> Obj.t) (p : Obj.t option Partial.partial) : Obj.t option Partial.partial =
   let rawc : E.constant_body = Obj.obj raw in
@@ -1115,6 +1213,11 @@ let constant (decls : Obj.t) (univs : Obj.t) (vs : Obj.t) (vi : Obj.t) (g : Obj.
       { p with Partial.value = (fun ready -> let r = p.Partial.value ready in
           Printf.eprintf "R160 REFONLY %d %.3f rss_kb=%d\n%!" !skip_seq (now () -. t0) (rss_kb ()); r) }
     end end else
+  if only_names <> [] && rawc.E.cst_quot = None &&
+     (let nm = Byte_string.to_string (string_of_kername kn) in
+      not (Stdlib.List.exists (fun x -> contains nm x) only_names)) then
+    (* MEASUREMENT ONLY, unsound: R160ONLY trusts every constant whose name matches none of the given substrings *)
+    { p with Partial.value = (fun _ -> Some (accept ())) } else
   if mode = "off" || rawc.E.cst_quot <> None then p else
   { p with Partial.value = (fun ready ->
         let t0 = now () in
@@ -1150,8 +1253,8 @@ let constant (decls : Obj.t) (univs : Obj.t) (vs : Obj.t) (vi : Obj.t) (g : Obj.
 let summary () =
   Printf.eprintf "R160 SUMMARY mode=%s constants=%d fast_secs=%.3f (envload %.3f, registration %.3f) ref_secs=%.3f envfull=%d envmulti=%d resets=%d reset_secs=%.3f\n" mode !decl_seq !t_fast !t_env !t_reg !t_ref !n_envfull !n_envmulti !n_reset !t_reset; mem_report ();
   Hashtbl.iter (fun k v -> Printf.eprintf "R160 TALLY %-40s %d\n" k v) tally;
-  Printf.eprintf "R160 COUNTS nodes=%d inst=%d abs=%d whnf=%d whnf_hit=%d infer=%d infer_hit=%d deq=%d deq_hit=%d delta=%d beta=%d iota=%d natop=%d kiota=%d reciota=%d closedeval=%d openfix=%d\n%!"
-    !next_id !n_inst !n_abs !n_whnf !n_whnf_hit !n_infer !n_infer_hit !n_deq !n_deq_hit !n_delta !n_beta !n_iota !n_natop !n_kiota !n_reciota !n_closedeval !n_openfix
+  Printf.eprintf "R160 COUNTS nodes=%d inst=%d abs=%d whnf=%d whnf_hit=%d infer=%d infer_hit=%d deq=%d deq_hit=%d delta=%d beta=%d iota=%d natop=%d kiota=%d reciota=%d closedeval=%d openfix=%d specabort=%d natstuck=%d peel=%d\n%!"
+    !next_id !n_inst !n_abs !n_whnf !n_whnf_hit !n_infer !n_infer_hit !n_deq !n_deq_hit !n_delta !n_beta !n_iota !n_natop !n_kiota !n_reciota !n_closedeval !n_openfix !n_specabort !n_natstuck !n_peel
 let () = at_exit (fun () -> if mode <> "off" && !decl_seq > 0 then summary ())
 let () = infer_hook := infer; k_hook := k_reduce
 
