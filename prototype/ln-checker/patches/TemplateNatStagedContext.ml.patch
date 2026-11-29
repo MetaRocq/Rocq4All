@@ -1,0 +1,12 @@
+--- a/TemplateNatStagedContext.ml
++++ b/TemplateNatStagedContext.ml
+@@ -30,5 +30,7 @@
+   " val direct_arithmetic_constant_check :\n    Env.global_declarations -> template_universe_comparison -> (Sort.t ->\n    bool) -> (universes_decl -> Instance.t -> bool) -> (bool -> Env.context\n    -> term mfixpoint -> bool) -> Environment.Retroknowledge.t -> kername ->\n    Env.constant_body -> Env.constant_body option partial *"]
+ let direct_arithmetic_constant_check declarations universes valid_sort
+   valid_instance guard retro kn raw =
+-  direct_arithmetic_constant_check arithmetic_stage_context declarations
+-    universes valid_sort valid_instance guard retro kn raw
++  Obj.magic (R160tc.constant (Obj.repr declarations) (Obj.repr universes) (Obj.repr valid_sort) (Obj.repr valid_instance) (Obj.repr guard) (Obj.magic kn) (Obj.repr raw)
++    (fun () -> Obj.repr (TemplateDirectDeclarationCheck.direct_constant_view (Obj.magic declarations) (Obj.magic (TemplateDirectConversionModel.completed_direct_signatures (Obj.magic declarations))) (Obj.magic valid_instance) (Obj.magic raw)))
++    (Obj.magic (direct_arithmetic_constant_check arithmetic_stage_context declarations
++    universes valid_sort valid_instance guard retro kn raw)))

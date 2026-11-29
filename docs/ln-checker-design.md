@@ -1757,3 +1757,20 @@ The run still stops at `Batteries.BinomialHeap.Imp.HeapNode.WF.rank_eq._f`
 inside the pipeline, before any constant hook runs. It ended with "projection
 scrutinee is not an inductive" in f15 and with an out-of-memory in f20
 (maxrss 14.7 GB). This blocker is outside both checkers.
+
+### 12.6 Fifth pass: past the pipeline blockers (2026-11-28 and 2026-11-29)
+
+The prototype source, its patches and drivers are now in `prototype/ln-checker/`.
+
+- **Pipeline fixes upstream:** two translator fixes let full runs go further.
+  - `e75d2ce04`: natural literals now reach iota in the translator's weak-head evaluation. This fixed the `rank_eq._f` rejection at checked declaration 133,631.
+  - `2e0d4ee28`: nested recursor cycles are now closed at a recursive container. This fixed `Lean.Widget.MsgEmbed.rec`, which had a fixpoint tied on the eta record Array, at 196,738.
+- **Full CSLib runs f22 and f23 on the fixed tip:**
+  - 206,110 constants were accepted by the fast checker alone, with 0 rejects.
+  - 0 cases where the fast checker accepts something the reference rejects.
+  - 3 Int32 lemmas (`instRxcHasSize_eq`, `instRxiHasSize_eq`, `toISize_ne_minValue._proof_1_3`) ran out of fast-checker fuel. The reference fallback then hit its 570 s cap, so they are ASSUMED, which means not checked.
+- **Memory:** resident memory grows about 6 GB per 100k declarations. It follows the number of constants loaded; the fast checker's node table stays between 0.1M and 3.9M nodes because it is reset.
+- **Stall:** both runs stall after checked declaration 209,272 (`Std.Iter.take`), at full CPU, before the start event of `Char.toUpper._proof_1`.
+  - It is not memory. With a 24 GB cap the process held 12.3 GB resident and 14.3 GB virtual.
+  - The same declarations in a small export pass in 36 s.
+  - Run f24 uses the stall stack sampler to locate it.

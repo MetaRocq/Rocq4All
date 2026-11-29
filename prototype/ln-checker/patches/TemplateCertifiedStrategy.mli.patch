@@ -1,0 +1,9 @@
+--- a/TemplateCertifiedStrategy.mli
++++ b/TemplateCertifiedStrategy.mli
+@@ -30,3 +30,6 @@
+         (template_split_request -> template_split_response option partial) ->
+           (template_split_request -> bool) ->
+             (T.term -> T.term -> bool) -> template_split_driver
++
++val r160_hook : (Obj.t -> Obj.t -> unit) ref
++val r160_on : bool ref

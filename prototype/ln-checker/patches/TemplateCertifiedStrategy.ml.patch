@@ -1,0 +1,15 @@
+--- a/TemplateCertifiedStrategy.ml
++++ b/TemplateCertifiedStrategy.ml
+@@ -34,7 +34,11 @@
+   }
+ [@@@ocaml.text
+   " val template_shortcut_driver :\n    E.global_declarations -> template_universe_comparison ->\n    template_split_driver -> (template_split_request ->\n    template_split_response option partial) -> (template_split_request ->\n    bool) -> (T.term -> T.term -> bool) -> template_split_driver *"]
+-let template_shortcut_driver _ _ reference proposal selected selected_terms =
++let r160_hook : (Obj.t -> Obj.t -> unit) ref = ref (fun _ _ -> ())
++let r160_on = ref false
++let template_shortcut_driver _ _ reference proposal0 selected selected_terms =
++  let proposal q = if not !r160_on then proposal0 q else
++    let r = proposal0 q in { r with Partial.value = (fun x -> let v = r.Partial.value x in !r160_hook (Obj.repr q) (Obj.repr v); v) } in
+   {
+     template_backend_completed = (reference.template_backend_completed);
+     template_backend_prefer_split = false;

@@ -1,0 +1,38 @@
+--- a/declaration_progress.ml
++++ b/declaration_progress.ml
+@@ -23,7 +23,10 @@
+      | c -> Buffer.add_char b c) s;
+   Buffer.add_char b '"';
+   Buffer.contents b
++let last_event_time = ref (Unix.gettimeofday ())
++let last_event_name = ref ""
+ let emit event name checked duration =
++  last_event_time := Unix.gettimeofday (); last_event_name := event ^ " " ^ name;
+   match Lazy.force channel with
+   | None -> ()
+   | Some out ->
+@@ -64,3 +67,24 @@
+   watch_with
+     (function | None -> None | Some env -> Some (env.Ast.Env.declarations))
+     name prefix run
++
++(* Measurement only: when no progress event has been written for R160SAMPLE
++   seconds, print the OCaml call stack of the running code to stderr, at most
++   every R160SAMPLEEVERY seconds. Uses CPU-time SIGVTALRM, so it does not
++   interfere with the ITIMER_REAL timer of the fallback. *)
++let () =
++  match Sys.getenv_opt "R160SAMPLE" with
++  | None -> ()
++  | Some s ->
++      let quiet = float_of_string s in
++      let every = match Sys.getenv_opt "R160SAMPLEEVERY" with Some e -> float_of_string e | None -> 30. in
++      let last_sample = ref 0. in
++      Sys.set_signal Sys.sigvtalrm (Sys.Signal_handle (fun _ ->
++        let now = Unix.gettimeofday () in
++        if now -. !last_event_time > quiet && now -. !last_sample > every then begin
++          last_sample := now;
++          let cs = Printexc.get_callstack 60 in
++          Printf.eprintf "R160 SAMPLE quiet=%.1f after=%s\n%s\nR160 SAMPLE END\n%!"
++            (now -. !last_event_time) !last_event_name (Printexc.raw_backtrace_to_string cs)
++        end));
++      ignore (Unix.setitimer Unix.ITIMER_VIRTUAL { Unix.it_interval = 1.; it_value = 1. })
