@@ -14,6 +14,8 @@ theories/UniversesDec.v
 theories/UniverseStateTests.v
 theories/BasicAst.v
 theories/Environment.v
+theories/EnvironmentTranslation.v
+theories/EnvironmentTranslationLemmas.v
 theories/Reflect.v
 theories/NatRegistration.v
 theories/EnvironmentTyping.v
