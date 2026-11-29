@@ -133,5 +133,26 @@ Proof.
     now apply C.close_context_extension.
 Qed.
 
+
+(** Lookup can expose the original LN value of any relevant definition,
+    including one below newer dependent declarations. *)
+Lemma annotated_stored_definition delta Gamma x n d value :
+  TemplateLNTyping.realizes Sigma delta Gamma ->
+  C.lookup x delta = Some (n,d) -> C.body d = Some value ->
+  (C.binder d).(binder_relevance) = Relevant ->
+  { decl : context_decl &
+    (nth_error Gamma n = Some decl) *
+    annotated_step delta Gamma (L.fvar x) value
+      (tRel n) (lift0 (S n) decl.(decl_type)) }%type.
+Proof.
+  intros realization selected stored relevant.
+  destruct (TemplateLNTyping.realizes_lookup Sigma delta Gamma x n d realization selected)
+    as [decl [found binder]].
+  destruct (TemplateLNTyping.free_definition_stored_body Sigma delta Gamma x n d decl
+    value realization selected found stored) as [b [defined erased]].
+  exists decl. split; [exact found|].
+  eapply annotated_local_delta; try eassumption. now rewrite binder.
+Qed.
+
 End ReferenceSteps.
 End TemplateLNReduction.

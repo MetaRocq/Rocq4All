@@ -1,10 +1,9 @@
-# Locally nameless checker: the first M0 proof slice
+# Locally nameless checker
 
 Work branch: `ln-checker-m0`, based on published `405b40a01`.
 The original design and unverified OCaml prototype remain on
-`ln-checker-design` at `bb2402b9c`. This branch starts a separate Rocq
-implementation; it does not change the existing checker or its acceptance
-path, build the prototype, or run CSLib.
+`ln-checker-design` at `bb2402b9c`. This branch develops a separate Rocq implementation and an opt-in
+extracted pilot.
 
 ## Implemented boundary
 
@@ -133,12 +132,9 @@ lookup/order and closing offsets, name reuse/self/forward-reference
 rejection, fresh counters, a real annotated identity beta step, a zeta step
 preserving a free argument, and an annotated dependent local-definition step.
 
-This is still a correspondence foundation, **not** an LN inference algorithm
-or constant-acceptance theorem. The source annotations and typing premises
-are supplied explicitly. Remaining M0 work includes a full LN typing/
-annotation-reconstruction relation and general closing transport for older
-definitions before building the conversion/inference machine. The existing
-checker acceptance path, native realization, caches and guards are unchanged.
+This slice establishes the correspondence with explicitly supplied source
+annotations and typings. The sections below describe the later inference and
+constant-checking entries that build on it.
 
 The M0b assumption audit queries seven context/step lemmas. The typed-step
 witnesses reuse the existing PCUIC conversion-boundary theorem and its existing
@@ -147,3 +143,110 @@ previous checker-root audit. Checker flags, the actual guard and its
 correctness, positivity/stability, and the well-formed source environment
 remain explicit parameters. No global normalization/injectivity premise,
 new axiom or native realization is introduced by these lemmas.
+
+## Typed readback and bounded comparison
+
+Context and term readback check that closing reconstructs the original
+Template syntax. The context reader processes declarations oldest first,
+allocates fresh positive IDs and closes each stored type and body against
+its own older tail. Lookup of an older declaration agrees with the lifted
+type and body in the full context. Annotation reconstruction covers sorts,
+variables, declared constants, products, lambdas, lets and applications
+given their checked premises.
+
+The bounded comparator performs beta and zeta reduction and unfolds relevant
+local and global definitions under a supplied policy. It can expose an
+application head and instantiate a syntactic lambda prefix in one
+substitution. Both paths have annotated PCUIC correspondence proofs.
+Identical closed residuals justify conversion at the actual common carrier.
+Nonidentical residuals, exhausted reduction and unsupported readback defer to
+the reference comparison. The entry checks for SProp before reading or
+reducing either operand.
+
+`TemplateLNInferenceComparison.infer_completed` runs reference inference,
+joining and sorting, then invokes the LN comparison with the reference
+fallback. Its correctness theorem gives the reference Boolean agreement for
+typed operands under the existing checker hypotheses. Integration tests run
+both the positive and the negative paths through the completed reference
+runner. This is a separate Rocq entry point for the binder fragment and is
+available independently of the shipped pipeline.
+
+The optional `infer_atomic_completed` entry also tries LN inference for the
+two operands at the start of that pipeline. It handles sorts, local variables,
+declared constants, native natural literals and inductive or constructor
+heads when the reference builder produces the same bare head. A successful
+atomic result has a typed reconstruction and agrees exactly with the
+reference reader's erased result. The reference reader handles declined
+atoms. The existing join and sort computations remain in the pipeline.
+
+
+## Cache-free inference and constant checking
+
+`TemplateLNBinderInference` infers dependent products, lambdas, lets and
+application spines. It opens binders with fresh names in immutable contexts.
+Applications check arguments in order and instantiate the dependent result
+after each argument. The checker uses exact equality of closed type erasures
+as a sufficient condition. More general conversion obligations defer to the
+reference worker.
+
+`TemplateLNConstantCheck` checks an ordinary constant's reference cast view
+and declared relevance. Its positive result supplies a genuine annotated
+PCUIC constant judgment with the exact checked erasure. The reference
+constant worker handles unsupported syntax, exhausted fuel, bodyless
+constants and quotients.
+
+`TemplateLNEnvironment` provides an opt-in declaration walk. It checks
+name freshness and universes, then runs the LN constant worker over the
+actual checked prefix. It delegates inductive and registered primitive
+checks to the existing workers. Its correctness theorem establishes a
+well-formed annotated environment and reference adaptation for every
+accepted environment, under the existing declaration worker and checker
+contracts. The standard CLI continues to use its existing entry point.
+
+## Extracted pilot
+
+Build the reference dependencies and the registered LN modules with the
+configured Rocq toolchain. The pilot builder also accepts a separate
+checkout of compiled reference dependencies.
+
+```sh
+python3 tools/benchmarks/ln-checker-m0/native_pilot.py /tmp/ln-pilot
+/tmp/ln-pilot/pilot.exe pipeline/fixtures/lean/DirectImport.ndjson --environment
+```
+
+The environment mode imports one Lean export and checks all of its
+declarations through both workers. It compares their verdicts and the
+serialized checked environments. The constant mode accepts the input path
+and an optional exact exported constant name. It compares each constant
+using the same canonical dependency views for both workers and reports
+which constants used the positive LN path. The two modes exercise different
+boundaries, so the per-constant results carry no claim about dependency
+proofs. The native pilot uses the existing extraction configuration and
+runtime hooks. The LN proof development adds no inference cache or native
+interning invariant.
+
+## Validation
+
+All 21 LN modules compiled with normal universe checking, including 79
+examples. Assumption queries for conversion, constant and environment
+correctness reported only globals already present in the reference checker
+audit. The explicit guard, normalization and environment correspondence
+premises remain in the theorems.
+
+The fuel-8 native pilot accepted nine complete environments through both
+workers and compared the checked outputs declaration by declaration.
+`bad_bvar` declined in both workers. Three further fixtures declined in the
+shared Lean importer before checking. The separate constant diagnostic
+matched 141 worker results, with eight positive LN probes.
+
+| Complete environment | LN entry | Reference entry |
+| --- | ---: | ---: |
+| S1.r5 | 74.75 s | 75.91 s |
+| Int32 | 51.24 s | 50.58 s |
+
+Each row times one run per entry. On these inputs the pilot measures
+comparable checking times. The positive constant path still depends on
+support for the syntax and exact erased type matches, so the benchmark
+records its coverage alongside the timings. See the
+[validation receipt](../tools/benchmarks/ln-checker-m0/checker-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/checker-assumptions.txt).

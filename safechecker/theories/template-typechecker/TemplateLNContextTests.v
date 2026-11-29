@@ -6,11 +6,15 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PC
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateLNSyntax TemplateLNContexts
-  TemplateLNTyping TemplateLNReduction.
+  TemplateLNTyping TemplateLNReduction TemplateLNReadback TemplateLNReconstruction
+  TemplateLNBinderStep.
 Import ListNotations.
 Module L := TemplateLN.
 Module C := TemplateLNContexts.
 Import TemplateLNTyping.
+Module R := TemplateLNReadback.
+Module A := TemplateLNReconstruction.
+Module B := TemplateLNBinderStep.
 
 Definition ln_ctx_na : aname := mkBindAnn nAnon Relevant.
 Definition ln_ctx_one := C.Decl 1%positive ln_ctx_na None (L.sort Sort.type0).
@@ -67,6 +71,37 @@ Proof.
   match goal with | valid : C.valid [] _ |- _ => destruct valid as [bounded _] end.
   change (0 < 0)%nat in bounded. lia.
 Qed.
+
+
+Example readback_separates_bound_and_context_variables :
+  R.read ln_ctx_delta (Ast.tLambda ln_ctx_na (Ast.tRel 1)
+    (Ast.mkApps (Ast.tRel 2) [Ast.tRel 0; Ast.tRel 1])) =
+  Some (L.lam ln_ctx_na (L.fvar 1%positive)
+    (L.app (L.fvar 1%positive) [L.bvar 0; L.fvar 2%positive])).
+Proof. reflexivity. Qed.
+
+Example readback_declines_a_missing_local : R.read ln_ctx_delta (Ast.tRel 2) = None.
+Proof. reflexivity. Qed.
+
+Example readback_declines_evars : R.read ln_ctx_delta (Ast.tEvar 0 []) = None.
+Proof. reflexivity. Qed.
+
+Example readback_declines_ambiguous_names :
+  R.read [ln_ctx_one; ln_ctx_one] (Ast.tRel 1) = None.
+Proof. reflexivity. Qed.
+
+Example proof_results_and_irrelevant_definitions_are_inert :
+  let proof := C.Decl 3%positive (mkBindAnn nAnon Irrelevant)
+    (Some (L.fvar 2%positive)) (L.fvar 1%positive) in
+  B.step (proof :: ln_ctx_delta) Relevant (L.fvar 3%positive) = None /\
+  B.step ln_ctx_delta Irrelevant
+    (L.letin ln_ctx_na (L.fvar 2%positive) (L.fvar 1%positive) (L.bvar 0)) = None.
+Proof. split; reflexivity. Qed.
+
+Example binder_step_declines_a_loose_argument :
+  B.step ln_ctx_delta Relevant
+    (L.app (L.lam ln_ctx_na (L.fvar 1%positive) (L.bvar 0)) [L.bvar 0]) = None.
+Proof. reflexivity. Qed.
 
 Section ActualAnnotatedContexts.
 Context {cf : checker_flags} {gc : GuardChecker} (Sigma : global_env_ext).
@@ -199,5 +234,50 @@ Proof.
   - reflexivity.
   - reflexivity.
 Qed.
+
+Local Definition ln_ctx_four := C.Decl 4%positive ln_ctx_na None (L.fvar 1%positive).
+Local Definition ln_ctx_gamma_four :=
+  vass ln_ctx_na Sort.type0 (tRel 2) :: ln_ctx_gamma_three.
+
+Local Lemma actual_newer_assumption :
+  realizes Sigma (ln_ctx_four :: ln_ctx_three :: ln_ctx_delta) ln_ctx_gamma_four.
+Proof.
+  eapply realizes_assumption.
+  - exact actual_dependent_definition.
+  - vm_compute. intuition discriminate.
+  - split; [exact I|]. constructor; [vm_compute; tauto|constructor].
+  - reflexivity.
+  - change (Sigma ⨾ ln_ctx_gamma_three ⊢ tRel 2 : lift0 3 (tSort Sort.type0)).
+    eapply type_Rel with (decl := vass ln_ctx_na (Sort.super Sort.type0) (tSort Sort.type0));
+      [exact (wellformed_context _ _ _ actual_dependent_definition)|reflexivity].
+  - reflexivity.
+Qed.
+
+Example annotated_lookup_reconstructs_the_shifted_dependent_type :
+  trans (A.annotated_type _ _ _ _ _
+    (A.variable_annotation Sigma _ _ 3%positive 1 ln_ctx_three actual_newer_assumption eq_refl)) =
+  Ast.tRel 3.
+Proof. rewrite A.annotated_type_closes. reflexivity. Qed.
+
+Example executable_lookup_preserves_the_stored_value_of_an_older_definition :
+  (B.step (ln_ctx_four :: ln_ctx_three :: ln_ctx_delta) Relevant (L.fvar 3%positive) =
+    Some (L.fvar 2%positive)) *
+  { decl : context_decl &
+    (nth_error ln_ctx_gamma_four 1 = Some decl) *
+    annotated_step (Sigma := Sigma) (ln_ctx_four :: ln_ctx_three :: ln_ctx_delta)
+      ln_ctx_gamma_four (L.fvar 3%positive) (L.fvar 2%positive)
+      (tRel 1) (lift0 2 decl.(decl_type)) }%type.
+Proof.
+  apply (B.step_definition wfSigma _ _ _ _ ln_ctx_three);
+    [exact actual_newer_assumption|reflexivity|reflexivity|reflexivity].
+Qed.
+
+Example annotated_source_and_type_survive_readback :
+  option_map (fun result => (projT1 result, projT1 (projT2 result)))
+    (A.read_annotation Sigma [ln_ctx_one] ln_ctx_gamma_one
+      (tRel 0) (tSort Sort.type0) sample_argument) =
+    Some (L.fvar 1%positive, L.sort Sort.type0).
+Proof. reflexivity. Qed.
+
 End AnnotatedComputations.
 End ActualAnnotatedContexts.

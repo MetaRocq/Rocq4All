@@ -1,0 +1,323 @@
+(* Distributed under the terms of the MIT license. *)
+From Stdlib Require Import List BinPos BinNat.
+From MetaRocq.Utils Require Import bytestring.
+From MetaRocq.Common Require Import BasicAst Kernames Universes.
+From MetaRocq.Template Require Ast TemplateBasicAst.
+From MetaRocq.SafeChecker Require Import TemplateLNSyntax TemplateLNReadback TemplateLNContexts
+  TemplateLNConversion TemplateLNInferenceComparison TemplateLNAtomicInference TemplateLNBinderInference TemplateConversion
+  TemplateConversionPartial TemplateConversionTwoContexts TemplateConversionSplitInferred
+  TemplateConversionTestFixtures TemplateLNConstantCheck TemplateLNEnvironment
+  TemplateDirectEnvCheck TemplateDirectDeclarationCheck.
+From MetaRocq.Utils Require Import PartialFixpoint.
+From Partial Require Import PFix.
+From Partial Require Import Partial.
+Import ListNotations.
+
+Module R := TemplateLNReadback.
+Module C := TemplateLNContexts.
+Module V := TemplateLNConversion.
+Module L := TemplateLN.
+Module I := TemplateLNBinderInference.
+
+Local Definition label := mkBindAnn nAnon Relevant.
+Local Definition ty := Ast.tSort Sort.type0.
+Local Definition identity := Ast.tLambda label ty (Ast.tRel 0).
+Local Definition local_type := TemplateBasicAst.mkdecl label None ty.
+Local Definition local_def := TemplateBasicAst.mkdecl label (Some (Ast.tRel 0)) ty.
+Local Definition allow (_ : kername) : bool := true.
+
+Example context_read_issues_names_in_dependency_order :
+  option_map C.names (R.read_context [local_type; local_def; local_type]) =
+    Some [3%positive; 2%positive; 1%positive].
+Proof. reflexivity. Qed.
+
+Example context_read_declines_dangling_declaration_type :
+  R.read_context [TemplateBasicAst.mkdecl label None (Ast.tRel 0)] = None.
+Proof. reflexivity. Qed.
+
+Example compare_batch_beta_with_a_single_contraction :
+  V.probe [] allow 2 [local_type] Sort.type1
+    (Ast.mkApps (Ast.tLambda label ty identity) [Ast.tRel 0; Ast.tRel 0])
+    (Ast.tRel 0) = Some true.
+Proof. reflexivity. Qed.
+
+Example compare_zeta_then_an_older_local_definition :
+  V.probe [] allow 3 [local_type; local_def; local_type] Sort.type1
+    (Ast.tLetIn label (Ast.tRel 1) ty (Ast.tRel 0)) (Ast.tRel 2) = Some true.
+Proof. reflexivity. Qed.
+
+Example proof_carrier_uses_the_reference_fallback :
+  V.with_fallback [] allow 3 [local_type] Sort.sSProp
+    (Ast.mkApps identity [Ast.tRel 0]) (Ast.tRel 0) (p_ret (Some false))
+    ↦ Some false.
+Proof. apply hasdef_ret. Qed.
+
+Example exhausted_reduction_uses_the_reference_fallback :
+  V.with_fallback [] allow 1 [local_type] Sort.type1
+    (Ast.mkApps identity [Ast.tRel 0]) (Ast.tRel 0) (p_ret (Some true))
+    ↦ Some true.
+Proof. apply hasdef_ret. Qed.
+
+Example unrelated_residuals_decline :
+  V.probe [] allow 3 [local_type] Sort.type1
+    (Ast.tRel 0) (Ast.tSort Sort.type0) = None.
+Proof. reflexivity. Qed.
+
+Example positive_probe_can_return_without_forcing_the_fallback :
+  V.with_fallback [] allow 2 [local_type] Sort.type1
+    (Ast.mkApps identity [Ast.tRel 0]) (Ast.tRel 0) (p_ret (Some false))
+    ↦ Some true.
+Proof. apply hasdef_ret. Qed.
+
+Local Definition local_identity := TemplateBasicAst.mkdecl label (Some identity)
+  (Ast.tProd label ty ty).
+
+Example comparison_exposes_a_local_definition_at_the_head :
+  V.probe [] allow 3 [local_identity; local_type] Sort.type1
+    (Ast.mkApps (Ast.tRel 0) [Ast.tRel 1]) (Ast.tRel 1) = Some true.
+Proof. reflexivity. Qed.
+
+Local Open Scope bs_scope.
+Local Definition global_key : kername := (MPfile [], "ln_identity").
+Local Definition global_identity relevance : Ast.Env.global_declarations :=
+  [(global_key, Ast.Env.ConstantDecl
+    {| Ast.Env.cst_type := Ast.tProd label ty ty;
+       Ast.Env.cst_body := Some identity;
+       Ast.Env.cst_universes := Monomorphic_ctx;
+       Ast.Env.cst_relevance := relevance;
+       Ast.Env.cst_quot := None;
+       Ast.Env.cst_height := 1;
+       Ast.Env.cst_abbrev := false |})].
+Local Definition call_identity := Ast.mkApps (Ast.tConst global_key []) [Ast.tRel 0].
+
+Example comparison_exposes_a_global_definition_at_the_head :
+  V.probe (global_identity Relevant) allow 3 [local_type] Sort.type1
+    call_identity (Ast.tRel 0) = Some true.
+Proof. reflexivity. Qed.
+
+Example comparison_preserves_the_supplied_unfolding_policy :
+  V.probe (global_identity Relevant) (fun _ => false) 3 [local_type] Sort.type1
+    call_identity (Ast.tRel 0) = None.
+Proof. reflexivity. Qed.
+
+Example comparison_does_not_unfold_irrelevant_declarations :
+  V.probe (global_identity Irrelevant) allow 3 [local_type] Sort.type1
+    call_identity (Ast.tRel 0) = None.
+Proof. reflexivity. Qed.
+
+
+(** Only the join's reference calls cross guards. The final comparison
+    reduces through the actual LN probe at the inferred carrier. *)
+Ltac ln_fixture_split :=
+  apply template_split_graph_value; solve_partial_graph.
+
+Ltac ln_fixture_join :=
+  unfold template_join_with;
+  refine (proj1 (computational_pfix_graph_iff _ _ _) _);
+  unfold graph; apply orec_returns_graph; cbn [template_join_step];
+  repeat (eapply orec_returns_bind;
+    [refine (TemplateConversionTwoContextsInferredTotal.o_lift_returns _ _ _ _);
+     ln_fixture_split|]; cbv beta iota);
+  cbn; constructor.
+
+Example inferred_comparison_accepts_a_global_beta_redex :
+  TemplateLNInferenceComparison.infer_completed (global_identity Relevant)
+    template_exact_universes allow 3 [local_type] call_identity (Ast.tRel 0)
+    ↦ Some true.
+Proof.
+  unfold TemplateLNInferenceComparison.infer_completed, TemplateLNInferenceComparison.infer,
+    TemplateLNInferenceComparison.infer_using.
+  eapply hasdef_bind; [ln_fixture_split|].
+  eapply hasdef_bind; [ln_fixture_split|].
+  eapply hasdef_bind; [ln_fixture_join|].
+  eapply hasdef_bind; [ln_fixture_split|].
+  apply hasdef_ret.
+Qed.
+
+
+Example inferred_comparison_uses_reference_for_distinct_residuals :
+  TemplateLNInferenceComparison.infer_completed [] template_exact_universes
+    allow 3 [local_type; local_type] (Ast.tRel 0) (Ast.tRel 1) ↦ Some false.
+Proof.
+  unfold TemplateLNInferenceComparison.infer_completed, TemplateLNInferenceComparison.infer,
+    TemplateLNInferenceComparison.infer_using.
+  eapply hasdef_bind; [ln_fixture_split|].
+  eapply hasdef_bind; [ln_fixture_split|].
+  eapply hasdef_bind; [ln_fixture_join|].
+  eapply hasdef_bind; [ln_fixture_split|].
+  ln_fixture_split.
+Qed.
+
+Example comparison_recovers_spines_created_by_substitution :
+  V.probe [] allow 5 [local_type] Sort.type1
+    (Ast.mkApps (Ast.tLambda label ty (Ast.mkApps (Ast.tRel 0) [Ast.tRel 1]))
+      [Ast.mkApps identity [identity]])
+    (Ast.tRel 0) = Some true.
+Proof. reflexivity. Qed.
+
+Example atomic_inference_lifts_an_older_dependent_type :
+  TemplateLNAtomicInference.infer_template [] (fun _ => true) (fun _ _ => true)
+    [local_type; TemplateBasicAst.mkdecl label None (Ast.tRel 0); local_type]
+    (Ast.tRel 1) = Some (Ast.tRel 2).
+Proof. reflexivity. Qed.
+
+Example atomic_inference_retains_reference_universe_instantiation :
+  TemplateLNAtomicInference.infer_template (global_identity Relevant)
+    (fun _ => true) (fun _ _ => true) [local_type] (Ast.tConst global_key []) =
+    Some (Ast.subst_instance_constr [] (Ast.tProd label ty ty)).
+Proof. reflexivity. Qed.
+
+Example atomic_inference_calls_reference_when_instance_check_declines :
+  TemplateLNAtomicInference.run (global_identity Relevant) template_exact_universes
+    (fun _ => true) (fun _ _ => false)
+    (split_local (request_infer [local_type] (Ast.tConst global_key [])))
+    ↦ Some (Ast.subst_instance_constr [] (Ast.tProd label ty ty)).
+Proof. ln_fixture_split. Qed.
+
+Example comparison_with_atomic_inference_preserves_a_negative_answer :
+  TemplateLNInferenceComparison.infer_atomic_completed [] template_exact_universes
+    allow 3 (fun _ => true) (fun _ _ => true)
+    [local_type; local_type] (Ast.tRel 0) (Ast.tRel 1) ↦ Some false.
+Proof.
+  unfold TemplateLNInferenceComparison.infer_atomic_completed,
+    TemplateLNInferenceComparison.infer_using.
+  eapply hasdef_bind with (w := Some ty); [apply hasdef_ret|].
+  eapply hasdef_bind with (w := Some ty); [apply hasdef_ret|].
+  eapply hasdef_bind; [ln_fixture_join|].
+  eapply hasdef_bind; [ln_fixture_split|].
+  ln_fixture_split.
+Qed.
+
+Example infer_lambda_with_a_dependent_result_type :
+  I.infer [] (fun _ => true) (fun _ _ => true) 4 1%positive []
+    (L.lam label (L.sort Sort.type0) (L.lam label (L.bvar 0) (L.bvar 0))) =
+  Some (L.prod label (L.sort Sort.type0) (L.prod label (L.bvar 0) (L.bvar 1))).
+Proof. reflexivity. Qed.
+
+Example infer_dependent_product :
+  I.infer [] (fun _ => true) (fun _ _ => true) 3 1%positive []
+    (L.prod label (L.sort Sort.type0) (L.bvar 0)) =
+  Some (L.sort (Sort.sort_of_product (Sort.super Sort.type0) Sort.type0)).
+Proof. reflexivity. Qed.
+
+Example binder_inference_declines_a_dangling_body_index :
+  I.infer [] (fun _ => true) (fun _ _ => true) 3 1%positive []
+    (L.lam label (L.sort Sort.type0) (L.bvar 1)) = None.
+Proof. reflexivity. Qed.
+
+Example binder_inference_declines_a_wrong_relevance :
+  I.infer [] (fun _ => true) (fun _ _ => true) 3 1%positive []
+    (L.lam (mkBindAnn nAnon Irrelevant) (L.sort Sort.type0) (L.bvar 0)) = None.
+Proof. reflexivity. Qed.
+
+Example binder_inference_declines_when_out_of_fuel :
+  I.infer [] (fun _ => true) (fun _ _ => true) 1 1%positive []
+    (L.lam label (L.sort Sort.type0) (L.bvar 0)) = None.
+Proof. reflexivity. Qed.
+
+Module K := TemplateLNConstantCheck.
+
+Local Definition always_sort (_ : sort) := true.
+Local Definition always_instance (_ : universes_decl) (_ : Instance.t) := true.
+
+Local Definition dependent_identity_ty :=
+  Ast.tProd label ty (Ast.tProd label (Ast.tRel 0) (Ast.tRel 1)).
+Local Definition dependent_identity :=
+  Ast.tLambda label ty (Ast.tLambda label (Ast.tRel 0) (Ast.tRel 0)).
+
+Example binder_inference_declines_an_argument_at_the_wrong_universe :
+  I.infer_template [] always_sort always_instance 5 [local_type;
+    TemplateBasicAst.mkdecl label None ty]
+    (Ast.mkApps dependent_identity [ty; Ast.tRel 0]) = None.
+Proof. reflexivity. Qed.
+
+Example binder_inference_checks_a_whole_dependent_application_spine :
+  I.infer_template [] always_sort always_instance 5
+    [TemplateBasicAst.mkdecl label None (Ast.tRel 0); local_type]
+    (Ast.mkApps dependent_identity [Ast.tRel 1; Ast.tRel 0]) = Some (Ast.tRel 1).
+Proof. reflexivity. Qed.
+
+Example binder_inference_checks_a_dependent_let_result :
+  I.infer_template [] always_sort always_instance 5 [local_type]
+    (Ast.tLetIn label (Ast.tRel 0) ty (Ast.tLambda label (Ast.tRel 0) (Ast.tRel 0))) =
+  Some (Ast.tProd label (Ast.tRel 0) (Ast.tRel 1)).
+Proof. reflexivity. Qed.
+
+Local Definition constant_fixture body : Ast.Env.constant_body :=
+  {| Ast.Env.cst_type := dependent_identity_ty;
+     Ast.Env.cst_body := body;
+     Ast.Env.cst_universes := Monomorphic_ctx;
+     Ast.Env.cst_relevance := Relevant;
+     Ast.Env.cst_quot := None;
+     Ast.Env.cst_height := 1;
+     Ast.Env.cst_abbrev := false |}.
+
+Example constant_entry_checks_a_dependent_definition :
+  K.check_constant [] template_exact_universes always_sort always_instance
+    (fun _ _ _ => false) 5 MetaRocq.Common.Environment.Retroknowledge.empty global_key
+    (constant_fixture (Some dependent_identity)) ↦
+    Some (Sort.sort_of_product (Sort.super Sort.type0)
+      (Sort.sort_of_product Sort.type0 Sort.type0)).
+Proof. apply hasdef_ret. Qed.
+
+Example constant_entry_falls_back_on_exhaustion :
+  K.check_constant [] template_exact_universes always_sort always_instance
+    (fun _ _ _ => false) 0 MetaRocq.Common.Environment.Retroknowledge.empty global_key
+    (constant_fixture (Some dependent_identity)) =
+  direct_constant_declaration [] template_exact_universes always_sort always_instance
+    (fun _ _ _ => false) MetaRocq.Common.Environment.Retroknowledge.empty global_key
+    (constant_fixture (Some dependent_identity)).
+Proof. reflexivity. Qed.
+
+Example constant_entry_falls_back_for_bodyless_declarations :
+  K.check_constant [] template_exact_universes always_sort always_instance
+    (fun _ _ _ => false) 5 MetaRocq.Common.Environment.Retroknowledge.empty global_key (constant_fixture None) =
+  direct_constant_declaration [] template_exact_universes always_sort always_instance
+    (fun _ _ _ => false) MetaRocq.Common.Environment.Retroknowledge.empty global_key (constant_fixture None).
+Proof. reflexivity. Qed.
+
+Local Definition ln_test_guard : direct_environment_guard := fun _ _ _ _ => false.
+Local Definition ln_test_inductive : direct_inductive_worker := fun _ _ _ => p_ret None.
+Local Definition ln_test_retro := MetaRocq.Common.Environment.Retroknowledge.empty.
+Local Definition ln_test_declaration := Ast.Env.ConstantDecl (constant_fixture (Some dependent_identity)).
+
+Example ln_environment_rejects_a_duplicate_declared_name :
+  TemplateLNEnvironment.check_declaration true ln_test_guard ln_test_inductive
+    8 ContextSet.empty ln_test_retro [(global_key, ln_test_declaration)]
+    global_key ln_test_declaration ↦ None.
+Proof. apply hasdef_ret. Qed.
+
+From MetaRocq.PCUIC Require Import PCUICNatRegistrationTests.
+From MetaRocq.TemplatePCUIC Require Import PCUICNatRegistrationBridgeTests.
+From MetaRocq.Common Require Import NatLit.
+
+Definition ln_test_nat := mkInd nr_nat 0.
+Definition ln_test_bool := mkInd nr_bool 0.
+
+Example atomic_inference_checks_the_declared_natural_family :
+  TemplateLNAtomicInference.infer_template tr_declarations (fun _ => true)
+    (fun _ _ => true) [] (Ast.tNat ln_test_nat (NatLit.of_N 42%N)) =
+  Some (Ast.tInd ln_test_nat []).
+Proof. reflexivity. Qed.
+
+Example atomic_inference_rejects_a_literal_in_a_different_family :
+  TemplateLNAtomicInference.infer_template tr_declarations (fun _ => true)
+    (fun _ _ => true) [] (Ast.tNat ln_test_bool (NatLit.of_N 42%N)) = None.
+Proof. reflexivity. Qed.
+
+Example atomic_inference_checks_a_bare_inductive :
+  TemplateLNAtomicInference.infer_template tr_declarations (fun _ => true)
+    (fun _ _ => true) [] (Ast.tInd ln_test_nat []) =
+  Some (Ast.subst_instance_constr [] (Ast.tSort Sort.type1)).
+Proof. vm_compute. reflexivity. Qed.
+
+Example atomic_inference_checks_a_nullary_constructor :
+  TemplateLNAtomicInference.infer_template tr_declarations (fun _ => true)
+    (fun _ _ => true) [] (Ast.tConstruct ln_test_nat 0 []) =
+  Some (Ast.tInd ln_test_nat []).
+Proof. vm_compute. reflexivity. Qed.
+
+Example atomic_inference_defers_a_constructor_that_needs_eta_expansion :
+  TemplateLNAtomicInference.infer_template tr_declarations (fun _ => true)
+    (fun _ _ => true) [] (Ast.tConstruct ln_test_nat 1 []) = None.
+Proof. vm_compute. reflexivity. Qed.

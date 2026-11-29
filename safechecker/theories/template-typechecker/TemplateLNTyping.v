@@ -113,5 +113,59 @@ Proof.
   eapply conv_rel; [exact (wellformed_context _ _ realization)|exact found|exact defined].
 Qed.
 
+
+Lemma realizes_lookup_older_tail delta Gamma x n d decl :
+  realizes delta Gamma -> C.lookup x delta = Some (n,d) ->
+  nth_error Gamma n = Some decl ->
+  trans_decl decl = C.close_declaration (skipn (S n) delta) d.
+Proof.
+  intros context selected found.
+  destruct (C.lookup_older_tail x delta n d (ordered_context _ _ context) selected)
+    as [expected _].
+  rewrite <- (erased_context _ _ context) in expected.
+  unfold trans_local in expected. rewrite nth_error_map, found in expected.
+  change (Some (trans_decl decl) = Some (C.close_declaration (skipn (S n) delta) d)) in expected.
+  exact (f_equal (fun c => match c with Some d => d | None => trans_decl decl end) expected).
+Qed.
+
+Lemma free_variable_declared_type delta Gamma x n d decl :
+  realizes delta Gamma -> C.lookup x delta = Some (n,d) ->
+  nth_error Gamma n = Some decl ->
+  trans (lift0 (S n) decl.(decl_type)) = L.close (C.assignment delta) (C.type d).
+Proof.
+  intros context selected found.
+  pose proof (realizes_lookup_older_tail delta Gamma x n d decl context selected found)
+    as erased.
+  apply (f_equal TemplateBasicAst.decl_type) in erased.
+  change (trans decl.(decl_type) =
+    L.close (C.assignment (skipn (S n) delta)) (C.type d)) in erased.
+  destruct (C.lookup_older_tail x delta n d (ordered_context _ _ context) selected)
+    as [_ [valid _]].
+  rewrite trans_lift, erased. symmetry.
+  now apply C.close_from_older_tail; [apply (ordered_context _ _ context)|].
+Qed.
+
+Lemma free_definition_stored_body delta Gamma x n d decl value :
+  realizes delta Gamma -> C.lookup x delta = Some (n,d) ->
+  nth_error Gamma n = Some decl -> C.body d = Some value ->
+  { b : term & (decl.(decl_body) = Some b) *
+    (trans (lift0 (S n) b) = L.close (C.assignment delta) value) }%type.
+Proof.
+  intros context selected found stored.
+  pose proof (realizes_lookup_older_tail delta Gamma x n d decl context selected found)
+    as erased.
+  apply (f_equal TemplateBasicAst.decl_body) in erased.
+  change (option_map trans decl.(decl_body) =
+    option_map (L.close (C.assignment (skipn (S n) delta))) (C.body d)) in erased.
+  rewrite stored in erased.
+  destruct decl.(decl_body) as [b|] eqn:defined; [|discriminate].
+  injection erased as erased. exists b. split; [reflexivity|].
+  destruct (C.lookup_older_tail x delta n d (ordered_context _ _ context) selected)
+    as [_ [_ valid]].
+  rewrite stored in valid.
+  rewrite trans_lift, erased. symmetry.
+  now apply C.close_from_older_tail; [apply (ordered_context _ _ context)|].
+Qed.
+
 End TypedContexts.
 End TemplateLNTyping.

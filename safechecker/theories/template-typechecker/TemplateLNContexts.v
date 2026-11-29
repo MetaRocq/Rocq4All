@@ -164,4 +164,81 @@ Proof.
   now apply (supported_fresh delta t).
 Qed.
 
+
+(** The declarations older than the selected entry supply its stored type
+    and value. Newer declarations shift the positions of those dependencies. *)
+Lemma lookup_older_tail x delta : forall n d,
+  ordered delta -> lookup x delta = Some (n,d) ->
+  nth_error (close_context delta) n =
+    Some (close_declaration (skipn (S n) delta) d) /\
+  valid (skipn (S n) delta) (type d) /\
+  valid_body (skipn (S n) delta) (body d).
+Proof.
+  induction delta as [|a rest IH]; intros n d order found; [discriminate|].
+  inversion order; subst. cbn in found.
+  destruct (Pos.eqb (name a) x).
+  - inversion found; subst. cbn. auto.
+  - destruct (lookup x rest) as [[i b]|] eqn:tail; cbn in found; [|discriminate].
+    inversion found; subst. cbn. eapply IH; eauto.
+Qed.
+
+Lemma position_skipn delta : forall n x, ordered delta ->
+  In x (names (skipn n delta)) ->
+  position x delta = n + position x (skipn n delta).
+Proof.
+  induction delta as [|d delta IH]; intros [|n] x order present; cbn in *;
+    try reflexivity; try contradiction.
+  inversion order; subst.
+  assert (earlier : In x (names delta)).
+  { unfold names in *. apply in_map_iff in present as [decl [label present]].
+    apply in_map_iff. exists decl. split; [exact label|].
+    rewrite <- (firstn_skipn n delta). apply in_or_app. now right. }
+  destruct (Pos.eqb (name d) x) eqn:same.
+  - apply Pos.eqb_eq in same. subst x. contradiction.
+  - f_equal. now apply IH.
+Qed.
+
+Lemma close_on_names t : forall k l rho sigma,
+  (forall x, In x (free_names t) -> k + rho x = l + sigma x) ->
+  close_at k rho t = close_at l sigma t.
+Proof.
+  induction t as
+    [i|fv|universe|key instance|ind instance|ind index instance|ind value|
+     na A B IHA IHB|na A B IHA IHB|na v A B IHv IHA IHB|
+     f args IHf IHargs] using term_induction; intros k l rho sigma agrees;
+    cbn [free_names close_at] in *; try reflexivity.
+  - f_equal. apply agrees. now left.
+  - f_equal.
+    + apply IHA. intros x occurs. apply agrees. apply in_or_app. now left.
+    + apply IHB. intros x occurs. cbn. f_equal.
+      apply agrees. apply in_or_app. now right.
+  - f_equal.
+    + apply IHA. intros x occurs. apply agrees. apply in_or_app. now left.
+    + apply IHB. intros x occurs. cbn. f_equal.
+      apply agrees. apply in_or_app. now right.
+  - f_equal.
+    + apply IHv. intros x occurs. apply agrees. apply in_or_app. now left.
+    + apply IHA. intros x occurs. apply agrees. apply in_or_app. right.
+      apply in_or_app. now left.
+    + apply IHB. intros x occurs. cbn. f_equal. apply agrees.
+      apply in_or_app. right. apply in_or_app. now right.
+  - f_equal.
+    + apply IHf. intros x occurs. apply agrees. apply in_or_app. now left.
+    + apply map_ext_in. intros a present.
+      apply ((proj1 (Forall_forall _ _) IHargs) a present).
+      intros x occurs. apply agrees. apply in_or_app. right.
+      clear IHargs agrees IHf f. induction args as [|b args IH]; [contradiction|].
+      cbn in *. destruct present as [->|present]; apply in_or_app; auto.
+Qed.
+
+Lemma close_from_older_tail delta n t :
+  ordered delta -> valid (skipn n delta) t ->
+  close (assignment delta) t = Ast.lift n 0 (close (assignment (skipn n delta)) t).
+Proof.
+  intros order [bounded support]. rewrite <- (close_lift t 0 n) by exact bounded.
+  apply close_on_names. intros x occurs. cbn. unfold assignment.
+  apply position_skipn; [exact order|].
+  exact ((proj1 (Forall_forall _ _) support) x occurs).
+Qed.
+
 End TemplateLNContexts.
