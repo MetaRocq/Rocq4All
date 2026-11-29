@@ -607,13 +607,15 @@ Ltac ln_case_fixture :=
     TemplateLNCaseInference.argument TemplateLNCaseInference.branch
     TemplateLNCaseInference.read_branch_context ln_case ln_case_info
     ln_case_predicate ln_case_branch direct_case direct_case_branches direct_lambda direct_let
+    TemplateLNCaseInference.infer_application TemplateLNCaseInference.child_argument
+    direct_spine direct_apply direct_application direct_product_view Ast.isApp
     TemplateLNRecursiveInference.infer TemplateLNRecursiveInference.callbacks
     direct_recursive direct_recursive_types direct_recursive_bodies direct_recursive_definitions
     TemplateBasicAst.dtype TemplateBasicAst.dname
     Ast.Env.ind_universes Ast.Env.ind_npars Ast.Env.ind_ctors Ast.Env.ind_indices
     Ast.Env.ind_relevance
     ci_ind ci_npar ci_relevance Ast.puinst Ast.pparams Ast.pcontext Ast.preturn
-    Ast.pinvert Ast.bcontext Ast.bbody List.map List.app fst snd
+    Ast.pinvert Ast.bcontext Ast.bbody List.map List.app List.existsb orb fst snd
     TemplateLNReadback.read_context_from TemplateLNReadback.read_extension];
   first
   [ apply hasdef_ret
@@ -638,6 +640,13 @@ Ltac ln_case_fixture :=
     | |- match ?x with Some _ => _ | None => _ end ↦ _ =>
         let reduced := eval vm_compute in x in
         progress change x with reduced; cbv beta iota; ln_case_fixture
+    | |- context [TemplateLN.close ?assign ?raw] =>
+        let closed := eval vm_compute in (TemplateLN.close assign raw) in
+        progress change (TemplateLN.close assign raw) with closed;
+        cbv beta iota; ln_case_fixture
+    | |- @direct_apply _ _ _ _ _ _ _ ↦ _ => unfold direct_apply; ln_case_fixture
+    | |- @direct_application _ _ _ _ _ _ ↦ _ => unfold direct_application; ln_case_fixture
+    | |- @direct_product_view _ _ _ _ _ ↦ _ => unfold direct_product_view; ln_case_fixture
     | |- direct_lambda _ _ _ _ _ _ _ ↦ _ => unfold direct_lambda; ln_case_fixture
     | |- direct_let _ _ _ _ _ _ _ _ _ ↦ _ => unfold direct_let; ln_case_fixture
     | |- direct_sort _ _ _ _ ↦ _ => unfold direct_sort; ln_case_fixture
@@ -810,3 +819,22 @@ Proof.
   unfold ln_recursive_with, ln_recursive_identity, ln_boolean_function.
   Timeout 20 ln_case_fixture.
 Qed.
+
+Local Definition ln_case_argument :=
+  Ast.tApp (Ast.tLambda label direct_B (Ast.tRel 0)) [ln_nested_case].
+
+Example case_inference_checks_a_case_in_a_branch_application :
+  TemplateLNCaseInference.infer direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 4 []
+    (ln_case [ln_case_branch ln_case_argument; ln_case_branch direct_true])
+    ↦ Some (Ast.mkApps (Ast.tLambda label direct_B direct_B) [direct_true]).
+Proof. unfold ln_case_argument, ln_nested_case. Timeout 20 ln_case_fixture. Qed.
+
+Example case_inference_declines_a_noncanonical_branch_application :
+  TemplateLNCaseInference.infer direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 4 []
+    (ln_case [ln_case_branch (Ast.tApp ln_case_argument [direct_true]);
+      ln_case_branch direct_true]) ↦ None.
+Proof. unfold ln_case_argument, ln_nested_case. Timeout 20 ln_case_fixture. Qed.

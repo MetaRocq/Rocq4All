@@ -67,7 +67,7 @@ Definition infer_case check context next delta ci (p : Ast.predicate Ast.term)
   | Irrelevant => p_ret None
   end.
 
-(** Recognise a case at the end of a leading binder prefix. *)
+(** Recognise a relevant case at the end of a leading binder prefix. *)
 Fixpoint case_body (raw : Ast.term) : bool :=
   match raw with
   | Ast.tCase ci _ _ _ =>
@@ -77,19 +77,40 @@ Fixpoint case_body (raw : Ast.term) : bool :=
   end.
 
 Definition infer_child check raw (context : Ast.Env.context) next delta :=
-  if case_body raw then check raw context next delta else infer_here next delta raw.
+  if case_body raw then check raw context next delta
+  else
+    match TemplateLNBinderInference.infer_in_context declarations valid_sort
+      valid_instance fuel next delta raw with
+    | Some inferred => p_ret (Some inferred)
+    | None => check raw context next delta
+    end.
+
+Definition child_argument check context next delta raw : direct_argument :=
+  (raw, direct_check declarations universes context
+    (infer_child check raw context next delta)).
+
+Definition infer_application check context next delta head args :=
+  match args with
+  | [] => p_ret None
+  | _ :: _ =>
+      if Ast.isApp head then p_ret None
+      else direct_spine declarations universes context
+        (map (child_argument check context next delta) args)
+        (infer_child check head context next delta)
+  end.
 
 Definition infer_open_step recurse (raw : Ast.term) context next delta :
     partial (option Ast.term) :=
   match raw with
   | Ast.tLambda na A body =>
       direct_lambda declarations universes context na A (infer_here next delta A)
-        (fun _ => infer_branch recurse next delta body
+        (fun _ => infer_branch (infer_child recurse) next delta body
           (Ast.Env.vass na A :: context))
   | Ast.tLetIn na value A body =>
       direct_let declarations universes context na value A (infer_here next delta A)
         (snd (argument context next delta value)) (fun _ =>
-          infer_branch recurse next delta body (Ast.Env.vdef na value A :: context))
+          infer_branch (infer_child recurse) next delta body (Ast.Env.vdef na value A :: context))
+  | Ast.tApp head args => infer_application recurse context next delta head args
   | Ast.tCase ci p scrutinee branches =>
       infer_case (infer_child recurse) context next delta ci p scrutinee branches
   | _ => p_ret None
@@ -210,7 +231,12 @@ Lemma infer_child_correct fuel check :
   checked_in_context (infer_child declarations valid_sort valid_instance fuel check).
 Proof.
   intros correct Gamma next delta raw realized fresh. unfold infer_child.
-  destruct (case_body raw); [now apply correct|now apply infer_here_correct].
+  destruct (case_body raw); [now apply correct|].
+  destruct (TemplateLNBinderInference.infer_in_context declarations valid_sort valid_instance
+    fuel next delta raw) as [inferred|] eqn:selected; [|now apply correct].
+  exists (Some inferred). split; [apply hasdef_ret|].
+  eapply TemplateLNBinderInference.infer_in_context_sound; eauto.
+  intros u inst. apply instance_spec.
 Qed.
 
 Lemma infer_branch_correct check next delta Gamma Delta raw :
@@ -264,6 +290,33 @@ Proof.
     apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
     now apply infer_branch_correct.
 Qed.
+Lemma infer_application_correct fuel check Gamma next delta head args :
+  checked_in_context check ->
+  TemplateLNTyping.realizes Sigma delta Gamma ->
+  C.above next delta ->
+  direct_inference_correct (Σ := Sigma) Gamma (Ast.tApp head args)
+    (infer_application declarations universes valid_sort valid_instance fuel
+      check (trans_local Gamma) next delta head args).
+Proof.
+  intros correct realized fresh. unfold infer_application.
+  destruct args as [|arg rest].
+  { exists None. split; [apply hasdef_ret|exact I]. }
+  destruct (Ast.isApp head) eqn:canonical.
+  { exists None. split; [apply hasdef_ret|exact I]. }
+  assert (spine : Ast.mkApps head
+    (map fst (map (child_argument declarations universes valid_sort valid_instance
+      fuel check (trans_local Gamma) next delta) (arg :: rest))) =
+    Ast.tApp head (arg :: rest)).
+  { rewrite map_map, map_id. destruct head; cbn [Ast.isApp] in canonical;
+      try discriminate; reflexivity. }
+  rewrite <- spine.
+  apply (direct_spine_correct wfSigma hInj hNorm hComparison environment conversion).
+  - now apply infer_child_correct.
+  - clear spine. induction (arg :: rest) as [|value values IH]; cbn [map]; constructor; auto.
+    apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
+    now apply infer_child_correct.
+Qed.
+
 Lemma infer_open_correct fuel budget :
   checked_in_context (infer_open declarations universes valid_sort valid_instance fuel budget).
 Proof.
@@ -280,7 +333,8 @@ Proof.
       assert (extended : wf_local Sigma (Gamma ,, vass na sa carrier)).
       { apply All_local_env_snoc; [exact local|].
         exact (tt, (sa; (sorted, box (conj eq_refl relevant)))). }
-      apply (infer_branch_correct _ next delta Gamma [vass na sa carrier] b); assumption.
+      apply (infer_branch_correct _ next delta Gamma [vass na sa carrier] b);
+        try assumption; now apply infer_child_correct.
   - eapply (direct_let_correct wfSigma hInj hNorm hComparison environment conversion).
     + now apply infer_here_correct.
     + apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
@@ -289,7 +343,9 @@ Proof.
       assert (extended : wf_local Sigma (Gamma ,, vdef na sa value carrier)).
       { apply All_local_env_snoc; [exact local|].
         exact (typed, (sa; (sorted, box (conj eq_refl relevant)))). }
-      apply (infer_branch_correct _ next delta Gamma [vdef na sa value carrier] b); assumption.
+      apply (infer_branch_correct _ next delta Gamma [vdef na sa value carrier] b);
+        try assumption; now apply infer_child_correct.
+  - now apply infer_application_correct.
   - apply infer_case_correct; [now apply infer_child_correct|assumption|assumption].
 Qed.
 

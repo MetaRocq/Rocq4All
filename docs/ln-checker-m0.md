@@ -343,3 +343,20 @@ identical checked output in both workers. Direct LN acceptance remained at
 set still require reference fallback.
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/recursive-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/recursive-assumptions.txt).
+
+### Applications in case and recursive bodies
+
+The bounded body checker follows canonical nonempty application spines. It
+infers the head and uses the reference spine checker to validate arguments
+against dependent domains. This also covers recursive calls that enclose a
+case in an argument.
+
+All 25 modules and 122 examples compiled with normal universe checking.
+The pilot matched all 141 constant comparisons and accepted 52 directly
+through LN, up from 48. The new successes include `Chain.rec` in DirectImport
+and `Nat.rec` in DirectImport, NestedPipeline and QuotImport. Both workers
+produced identical checked output on all nine accepted environments. S1.r5
+took 81.52 s through the LN entry and 83.88 s through the reference entry.
+Int32 took 51.25 s and 50.90 s respectively. Each timing is from one run.
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/application-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/application-assumptions.txt).
