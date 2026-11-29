@@ -1,5 +1,5 @@
 
-all: checktoolchain printconf check-build-coverage pcuic export safechecker template untyped-safechecker setmodel
+all: checktoolchain printconf check-build-coverage pcuic export safechecker template untyped-safechecker setmodel pelim recursion
 
 # All self-contained sources, including extraction and optional proof timings.
 # The arena adapters under tools/ need their separately installed plugins.
@@ -21,7 +21,7 @@ ifeq '$(METAROCQ_CONFIG)' 'local'
   export OCAMLPATH
 endif
 
-.PHONY: checktoolchain printconf all all-local check-build-coverage conversion-benchmarks utils common template-plugin template pcuic safechecker untyped-safechecker export pipeline natlit-tests install uninstall html clean mrproper .merlin checktodos checkclosure setmodel
+.PHONY: checktoolchain printconf all all-local check-build-coverage conversion-benchmarks utils common template-plugin template pcuic pelim recursion safechecker untyped-safechecker export pipeline natlit-tests install uninstall html clean mrproper .merlin checktodos checkclosure setmodel
 
 # The generated makefiles need the Rocq this tree targets (rocq-dev, 9.4):
 # fail here with a message rather than deep in a component's plugin build.
@@ -48,14 +48,18 @@ install: all
 	$(MAKE) -C utils install
 	$(MAKE) -C common install
 	$(MAKE) -C pcuic install
+	$(MAKE) -C pelim install
 	$(MAKE) -C safechecker install
 	$(MAKE) -C template install
 	$(MAKE) -C export install
+	$(MAKE) -C recursion install
 
 uninstall:
 	$(MAKE) -C utils uninstall
 	$(MAKE) -C common uninstall
 	$(MAKE) -C pcuic uninstall
+	$(MAKE) -C pelim uninstall
+	$(MAKE) -C recursion uninstall
 	$(MAKE) -C safechecker uninstall
 	$(MAKE) -C template uninstall
 	$(MAKE) -C export uninstall
@@ -68,11 +72,13 @@ html: all
 		-R utils/theories MetaRocq.Utils \
 		-R common/theories MetaRocq.Common \
 		-R pcuic/theories MetaRocq.PCUIC \
+		-R pelim/theories MetaRocq.PElim \
+		-R recursion/theories MetaRocq.Recursion \
 		$(shell python3 tools/checker_layout.py --prefix safechecker/theories) \
 		-R template/theories MetaRocq.Template \
 		-R template/translation MetaRocq.TemplatePCUIC \
 		-R export/theories MetaRocq.Export \
-		-d html $(shell find utils common pcuic safechecker template export setmodel -name '*.v')
+		-d html $(shell find utils common pcuic pelim recursion safechecker template export setmodel -name '*.v')
 	# Overwritten by rocq doc
 	git checkout -- html/coqdoc.css
 
@@ -80,6 +86,8 @@ clean:
 	$(MAKE) -C utils clean
 	$(MAKE) -C common clean
 	$(MAKE) -C pcuic clean
+	$(MAKE) -C pelim clean
+	$(MAKE) -C recursion clean
 	$(MAKE) -C safechecker clean
 	$(MAKE) -C setmodel clean
 	$(MAKE) -C template clean
@@ -90,21 +98,27 @@ vos:
 	$(MAKE) -C utils
 	$(MAKE) -C common
 	$(MAKE) -C pcuic vos
+	$(MAKE) -C pelim vos
 	$(MAKE) -C safechecker vos
 	$(MAKE) -C template vos
 	$(MAKE) -C export vos
+	$(MAKE) -C recursion vos
 
 quick:
 	$(MAKE) -C utils
 	$(MAKE) -C common
 	$(MAKE) -C pcuic quick
+	$(MAKE) -C pelim quick
 	$(MAKE) -C safechecker quick
 	$(MAKE) -C template quick
 	$(MAKE) -C export quick
+	$(MAKE) -C recursion quick
 
 mrproper:
 	$(MAKE) -C utils mrproper
 	$(MAKE) -C common mrproper
+	$(MAKE) -C recursion mrproper
+	$(MAKE) -C pelim mrproper
 	$(MAKE) -C pcuic mrproper
 	$(MAKE) -C safechecker mrproper
 	$(MAKE) -C setmodel mrproper
@@ -115,6 +129,8 @@ mrproper:
 	$(MAKE) -C utils .merlin
 	$(MAKE) -C common .merlin
 	$(MAKE) -C pcuic .merlin
+	$(MAKE) -C pelim .merlin
+	$(MAKE) -C recursion .merlin
 	$(MAKE) -C safechecker .merlin
 	$(MAKE) -C template .merlin
 	$(MAKE) -C export .merlin
@@ -127,6 +143,12 @@ common: utils
 
 pcuic: common
 	$(MAKE) -C pcuic
+
+pelim: pcuic
+	$(MAKE) -C pelim
+
+recursion: pelim safechecker
+	$(MAKE) -C recursion
 
 # Syntax and quotation can build alongside PCUIC.
 template-plugin: common
