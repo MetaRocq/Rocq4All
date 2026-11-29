@@ -527,3 +527,24 @@ for Int32. The audit used only globals present in the reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/expected-sort-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/expected-sort-assumptions.txt).
+
+## Applications at the constant boundary
+
+When pure inference declines a relevant constant body with a nonempty
+application spine, the constant checker can now use bounded inference
+for the head and arguments. This path checks recursive heads with the
+configured guard and compares the inferred type with the original
+declared type. A declined check uses the original continuation.
+
+All 131 LN examples passed under normal universe checking, including an
+application with a recursive head. At fuel 64, the pilot increased
+direct accepts from 91 to 98 across 141 matching constant verdicts.
+At the default fuel of 8, the same seven NestedPipeline declarations
+raised direct accepts from 51 to 58 across the three import fixtures.
+All nine accepted environments produced identical checked output.
+LN/reference checking took 10.62/8.92 ms for S1.r5 and 51.70/49.15 s
+for Int32. The assumption audit used only globals present in the
+reference audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/root-application-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/root-application-assumptions.txt).

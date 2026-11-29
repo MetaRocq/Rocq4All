@@ -133,6 +133,13 @@ Definition check_elimination_body declarations universes
                 check_body_attempt (fun _ =>
                   check_inferred_body declarations universes valid_sort valid_instance
                     fuel raw_type raw_body) relevance reference
+            | Ast.tApp _ (_ :: _), _, S _ =>
+                check_body_attempt (fun _ =>
+                  TemplateLNCaseInference.check_inferred declarations universes
+                    valid_sort valid_instance fuel (Some guard) [] raw_type
+                    (TemplateLNCaseInference.infer_open_in_context declarations universes
+                      valid_sort valid_instance fuel (Some guard) [] raw_body))
+                  relevance reference
             | _, _, _ => reference tt
             end
       end
@@ -264,6 +271,15 @@ Proof.
     exact (TemplateLNCaseInference.check_with_guard_correct wfSigma hInj hHeads hNorm
       hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
       instances environment conversion fuel (Some guard) [] _ raw_type guard_sound local).
+  - destruct args as [|arg args]; [exact fallback|].
+    destruct fuel; [exact fallback|].
+    eapply check_body_attempt_correct; [exact positive|exact fallback|].
+    eapply (TemplateLNCaseInference.check_inferred_correct wfSigma hInj hHeads hNorm
+      hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
+      instances environment conversion (S fuel) (Some guard) [] _ raw_type _ guard_sound local).
+    now apply (TemplateLNCaseInference.infer_open_in_context_correct
+      wfSigma hInj hHeads hNorm hComparison translated valid_sort valid_instance
+      (fun s => proj1 (sorts s)) instances environment conversion).
   - destruct (ci_relevance ci); [|exact fallback].
     eapply check_body_attempt_correct; [exact positive|exact fallback|].
     exact (TemplateLNCaseInference.check_with_guard_correct wfSigma hInj hHeads hNorm

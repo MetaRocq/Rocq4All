@@ -938,6 +938,20 @@ Proof.
   Timeout 20 ln_case_fixture.
 Qed.
 
+Example constant_application_checks_its_recursive_head_with_the_supplied_guard :
+  TemplateLNConstantCheck.check_elimination_body direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance
+    (fun kind ctx _ => andb (negb kind) (Nat.eqb (length ctx) 0)) 8 Relevant direct_B
+    (Ast.tApp (Ast.tFix [ln_recursive_identity] 0) [direct_true])
+    (fun _ => p_ret None) ↦ Some (subst_instance_sort [] Sort.type0).
+Proof.
+  unfold ln_recursive_identity, ln_boolean_function,
+    TemplateLNConstantCheck.check_elimination_body, TemplateLNConstantCheck.check_body_attempt,
+    TemplateLNCaseInference.check_inferred.
+  Timeout 20 ln_case_fixture.
+Qed.
+
 Local Definition ln_convertible_product :=
   Ast.tProd label direct_B (Ast.tLetIn label direct_B (Ast.tSort Sort.type0) (Ast.tRel 0)).
 
