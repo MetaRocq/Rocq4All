@@ -603,7 +603,7 @@ Local Definition ln_case branches :=
 Ltac ln_case_fixture :=
   cbn beta iota zeta delta [TemplateLNCaseInference.infer TemplateLNCaseInference.infer_with_guard
     TemplateLNCaseInference.case_body
-    TemplateLNCaseInference.infer_expected TemplateLNCaseInference.infer_open_in_context
+    TemplateLNCaseInference.infer_with_retry TemplateLNCaseInference.infer_open_in_context
     TemplateLNCaseInference.infer_case TemplateLNCaseInference.infer_open_step TemplateLNCaseInference.infer_child
     TemplateLNCaseInference.infer_here TemplateLNCaseInference.infer_branch
     TemplateLNCaseInference.argument TemplateLNCaseInference.branch
@@ -656,11 +656,11 @@ Ltac ln_case_fixture :=
     | |- direct_projection _ _ _ _ _ _ ↦ _ => unfold direct_projection; ln_case_fixture
     | |- direct_lambda _ _ _ _ _ _ _ ↦ _ => unfold direct_lambda; ln_case_fixture
     | |- direct_let _ _ _ _ _ _ _ _ _ ↦ _ => unfold direct_let; ln_case_fixture
-    | |- TemplateLNConstantCheck.check_inferred_body _ _ _ _ _ _ _ ↦ _ =>
+    | |- TemplateLNConstantCheck.check_inferred_body _ _ _ _ _ _ _ _ ↦ _ =>
         unfold TemplateLNConstantCheck.check_inferred_body,
           TemplateLNCaseInference.check_inferred; ln_case_fixture
-    | |- TemplateLNCaseInference.infer_expected _ _ _ _ _ _ _ _ ↦ _ =>
-        unfold TemplateLNCaseInference.infer_expected; ln_case_fixture
+    | |- TemplateLNCaseInference.infer_with_retry _ _ _ _ _ _ _ _ ↦ _ =>
+        unfold TemplateLNCaseInference.infer_with_retry; ln_case_fixture
     | |- TemplateLNCaseInference.infer_open_in_context _ _ _ _ _ _ _ _ ↦ _ =>
         unfold TemplateLNCaseInference.infer_open_in_context; ln_case_fixture
     | |- direct_sort _ _ _ _ ↦ _ => unfold direct_sort; ln_case_fixture
@@ -967,6 +967,21 @@ Proof.
   unfold ln_recursive_identity, ln_boolean_function,
     TemplateLNConstantCheck.check_elimination_body, TemplateLNConstantCheck.check_body_attempt,
     TemplateLNCaseInference.check_inferred.
+  Timeout 20 ln_case_fixture.
+Qed.
+
+Example constant_lambda_checks_an_application_with_a_recursive_head :
+  TemplateLNConstantCheck.check_elimination_body direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance
+    (fun kind ctx _ => andb (negb kind) (Nat.eqb (length ctx) 1)) 8 Relevant ln_boolean_function
+    (Ast.tLambda label direct_B (Ast.tApp (Ast.tFix [ln_recursive_identity] 0) [Ast.tRel 0]))
+    (fun _ => p_ret None) ↦
+  Some (Sort.sort_of_product (subst_instance_sort [] Sort.type0)
+    (subst_instance_sort [] Sort.type0)).
+Proof.
+  unfold ln_recursive_identity, ln_boolean_function,
+    TemplateLNConstantCheck.check_elimination_body, TemplateLNConstantCheck.check_body_attempt.
   Timeout 20 ln_case_fixture.
 Qed.
 

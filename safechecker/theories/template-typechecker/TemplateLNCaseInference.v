@@ -173,17 +173,17 @@ Definition infer_with_guard guard context (raw : Ast.term) : partial (option Ast
 
 Definition infer := infer_with_guard None.
 
-Definition infer_expected guard context expected : partial (option Ast.term) :=
+Definition infer_with_retry guard context raw : partial (option Ast.term) :=
   match TemplateLNBinderInference.infer_template declarations valid_sort valid_instance
-    fuel context expected with
+    fuel context raw with
   | Some inferred => p_ret (Some inferred)
-  | None => infer_open_in_context guard context expected
+  | None => infer_open_in_context guard context raw
   end.
 
 Definition check_inferred guard context expected
     (inferred : partial (option Ast.term)) : partial (option sort) :=
   direct_bind
-    (direct_sort declarations universes context (infer_expected guard context expected))
+    (direct_sort declarations universes context (infer_with_retry guard context expected))
     (fun s => if Sort.is_sprop s then p_ret None else direct_bind
       (direct_check declarations universes context inferred expected)
       (fun _ => p_ret (Some s))).
@@ -472,19 +472,19 @@ Proof.
   intro local. apply infer_with_guard_correct; [exact I|exact local].
 Qed.
 
-Lemma infer_expected_correct fuel guard Gamma expected :
+Lemma infer_with_retry_correct fuel guard Gamma raw :
   (match guard with
    | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
    | None => True
    end) ->
   wf_local Sigma Gamma ->
-  direct_inference_correct (Σ := Sigma) Gamma expected
-    (infer_expected declarations universes valid_sort valid_instance fuel guard
-      (trans_local Gamma) expected).
+  direct_inference_correct (Σ := Sigma) Gamma raw
+    (infer_with_retry declarations universes valid_sort valid_instance fuel guard
+      (trans_local Gamma) raw).
 Proof.
-  intros guard_sound local. unfold infer_expected.
+  intros guard_sound local. unfold infer_with_retry.
   destruct (TemplateLNBinderInference.infer_template declarations valid_sort valid_instance
-    fuel (trans_local Gamma) expected) as [A|] eqn:computed.
+    fuel (trans_local Gamma) raw) as [A|] eqn:computed.
   - exists (Some A). split; [apply hasdef_ret|].
     eapply TemplateLNBinderInference.infer_template_sound; eauto.
     intros u inst. apply instance_spec.
@@ -509,7 +509,7 @@ Theorem check_inferred_correct fuel guard Gamma raw expected inferred :
     end.
 Proof.
   intros guard_sound local inferred_correct.
-  pose proof (infer_expected_correct fuel guard Gamma expected guard_sound local) as expected_correct.
+  pose proof (infer_with_retry_correct fuel guard Gamma expected guard_sound local) as expected_correct.
   unfold check_inferred.
   destruct (direct_sort_correct wfSigma hInj hNorm hComparison environment conversion
     _ _ _ expected_correct) as [[s|] [sorted sorted_sound]].

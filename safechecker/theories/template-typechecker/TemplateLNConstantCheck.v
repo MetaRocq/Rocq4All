@@ -99,15 +99,15 @@ Definition check_body_attempt (attempt : unit -> partial (option sort))
     | None => reference tt
     end).
 
-(** A relevant lambda can infer a product even when bounded comparison
-    cannot relate it to the declared product. Use the typed backend for
-    that final comparison. *)
+(** Check the inferred type of a relevant lambda against its declared product.
+    Bounded inference handles eliminators within the lambda. *)
 Definition check_inferred_body declarations universes
     {backend : template_split_driver declarations universes}
-    valid_sort valid_instance fuel raw_type raw_body :=
+    valid_sort valid_instance guard fuel raw_type raw_body :=
   TemplateLNCaseInference.check_inferred declarations universes valid_sort valid_instance
-    fuel None [] raw_type (p_ret (TemplateLNBinderInference.infer_template declarations
-      valid_sort valid_instance fuel [] raw_body)).
+    fuel (Some guard) [] raw_type
+    (TemplateLNCaseInference.infer_with_retry declarations universes valid_sort valid_instance
+      fuel (Some guard) [] raw_body).
 
 (** Dispatch only on the supported shapes and relevant declared result. *)
 Definition check_elimination_body declarations universes
@@ -132,7 +132,7 @@ Definition check_elimination_body declarations universes
             | Ast.tLambda _ _ _, Ast.tProd _ _ _, S _ =>
                 check_body_attempt (fun _ =>
                   check_inferred_body declarations universes valid_sort valid_instance
-                    fuel raw_type raw_body) relevance reference
+                    guard fuel raw_type raw_body) relevance reference
             | Ast.tApp _ (_ :: _), _, S _ =>
                 check_body_attempt (fun _ =>
                   TemplateLNCaseInference.check_inferred declarations universes
@@ -221,7 +221,7 @@ Qed.
 
 Lemma check_inferred_body_correct fuel raw_type raw_body :
   exists result, check_inferred_body declarations (template_universes Sigma)
-    valid_sort valid_instance fuel raw_type raw_body ↦ result /\
+    valid_sort valid_instance guard fuel raw_type raw_body ↦ result /\
     match result with
     | None => True
     | Some s => ∥ { subject : term & { carrier : term &
@@ -234,14 +234,10 @@ Proof.
   unfold check_inferred_body.
   eapply (TemplateLNCaseInference.check_inferred_correct wfSigma hInj hHeads hNorm
     hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
-    instances environment conversion fuel None [] raw_body raw_type); [exact I|exact local|].
-  destruct (TemplateLNBinderInference.infer_template declarations valid_sort valid_instance
-    fuel [] raw_body) as [A|] eqn:inferred.
-  - exists (Some A). split; [apply hasdef_ret|].
-    eapply TemplateLNBinderInference.infer_template_sound; eauto.
-    + intros s. apply sorts.
-    + intros u inst. apply instances.
-  - exists None. split; [apply hasdef_ret|exact I].
+    instances environment conversion fuel (Some guard) [] raw_body raw_type _ guard_sound local).
+  now apply (TemplateLNCaseInference.infer_with_retry_correct wfSigma hInj hHeads hNorm
+    hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
+    instances environment conversion).
 Qed.
 
 Lemma check_elimination_body_correct fuel relevance raw_type raw_body reference

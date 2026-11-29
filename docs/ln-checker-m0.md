@@ -565,3 +565,23 @@ assumption audit used only globals present in the reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/bounded-projection-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/bounded-projection-assumptions.txt).
+
+## Bounded inference under lambdas
+
+The constant checker now retries bounded inference when pure inference
+declines a relevant lambda with a declared product type. Recursive
+blocks in the body use the configured guard in their local context.
+The inferred type is checked against the original declaration, and a
+decline uses the reference continuation.
+
+All 133 LN examples passed under normal universe checking, including a
+lambda that applies a recursive block under its binder. At fuel 64,
+all 141 constant verdicts matched, and direct accepts rose from 98 to
+107. At the default fuel of 8, direct accepts across the three import
+fixtures rose from 58 to 79. The nine accepted environments produced
+identical checked output. LN/reference checking took 12.94/9.04 ms for
+S1.r5 and 53.04/50.77 s for Int32. The assumption audit used only globals
+present in the reference audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/lambda-retry-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/lambda-retry-assumptions.txt).
