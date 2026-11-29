@@ -12,7 +12,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion.
 From MetaRocq.SafeChecker Require Import TemplateLNBinderInference TemplateDirectDeclarationCheck
   TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectConversionModel
-  TemplateConversionTwoContexts TemplateLNCaseInference.
+  TemplateConversionTwoContexts TemplateLNCaseInference TemplateLNRecursiveInference.
 From MetaRocq.SafeChecker Require TemplateNatStagedContext.
 From Stdlib Require Import List.
 Import ListNotations.
@@ -90,25 +90,35 @@ Proof.
 Qed.
 End Soundness.
 
-(** Keep the original path for bodies outside the supported case fragment. *)
-Definition check_case_body declarations universes
+Definition check_body_attempt (attempt : unit -> partial (option sort))
+    relevance (reference : unit -> partial (option sort)) : partial (option sort) :=
+  p_bind (attempt tt) (fun result =>
+    match result with
+    | Some s => if eq_relevance (relevance_of_sort s) relevance
+                then p_ret (Some s) else reference tt
+    | None => reference tt
+    end).
+
+(** Dispatch only on the supported shapes and relevant declared result. *)
+Definition check_elimination_body declarations universes
     {backend : template_split_driver declarations universes}
-    valid_sort valid_instance fuel relevance raw_type raw_body
+    valid_sort valid_instance guard fuel relevance raw_type raw_body
     (reference : unit -> partial (option sort)) : partial (option sort) :=
   match relevance with
-  | Relevant =>
-      if TemplateLNCaseInference.case_body raw_body then
-        p_bind (TemplateLNCaseInference.check declarations universes
-          valid_sort valid_instance fuel [] raw_body raw_type)
-          (fun result =>
-            match result with
-            | Some s =>
-                if eq_relevance (relevance_of_sort s) relevance
-                then p_ret (Some s) else reference tt
-            | None => reference tt
-            end)
-      else reference tt
   | Irrelevant => reference tt
+  | Relevant =>
+      match raw_body with
+      | Ast.tFix _ _ | Ast.tCoFix _ _ =>
+          check_body_attempt (fun _ =>
+            TemplateLNRecursiveInference.check declarations universes
+              valid_sort valid_instance fuel guard [] raw_body raw_type) relevance reference
+      | _ =>
+          if TemplateLNCaseInference.case_body raw_body then
+            check_body_attempt (fun _ =>
+              TemplateLNCaseInference.check declarations universes
+                valid_sort valid_instance fuel [] raw_body raw_type) relevance reference
+          else reference tt
+      end
   end.
 
 (** The constant entry uses the same cast view as the reference checker.
@@ -125,7 +135,7 @@ Definition check_constant declarations universes
       let A := direct_cast_view declarations valid_instance raw.(Ast.Env.cst_type) in
       let t := direct_cast_view declarations valid_instance body in
       with_fallback declarations valid_sort valid_instance fuel raw.(Ast.Env.cst_relevance)
-        A t (fun _ => check_case_body declarations universes valid_sort valid_instance fuel
+        A t (fun _ => check_elimination_body declarations universes valid_sort valid_instance guard fuel
           raw.(Ast.Env.cst_relevance) A t reference)
   | _, _ => reference tt
   end.
@@ -152,36 +162,75 @@ Context {declarations : Ast.Env.global_declarations}
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
   (guard_sound : direct_recursive_guard_spec (Σ := Sigma) guard).
 
-Lemma check_case_body_correct fuel relevance raw_type raw_body reference
+Lemma check_body_attempt_correct relevance raw_type raw_body attempt reference
     (post : option sort -> Prop) :
   (forall s, body_evidence (Sigma := Sigma) relevance raw_type raw_body s -> post (Some s)) ->
   (exists result, reference tt ↦ result /\ post result) ->
-  exists result, check_case_body declarations (template_universes Sigma)
-    valid_sort valid_instance fuel relevance raw_type raw_body reference ↦ result /\ post result.
+  (exists result, attempt tt ↦ result /\
+    match result with
+    | None => True
+    | Some s => ∥ { subject : term & { carrier : term &
+        (Sigma ⨾ [] ⊢ carrier : tSort s) *
+        (Sigma ⨾ [] ⊢ subject : carrier) *
+        (trans subject = raw_body) * (trans carrier = raw_type) }} ∥
+    end) ->
+  exists result, check_body_attempt attempt relevance reference ↦ result /\ post result.
 Proof.
-  intros positive fallback. unfold check_case_body.
-  destruct relevance; [|exact fallback].
-  destruct (TemplateLNCaseInference.case_body raw_body); [|exact fallback].
-  assert (local : wf_local Sigma []) by constructor.
-  destruct (TemplateLNCaseInference.check_correct wfSigma hInj hHeads hNorm
-    hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
-    instances environment conversion fuel [] raw_body raw_type local)
-    as [[s|] [computed sound]].
-  - destruct (eq_relevance (relevance_of_sort s) Relevant) eqn:relevant.
+  intros positive fallback [[s|] [computed sound]].
+  unfold check_body_attempt.
+  - destruct (eq_relevance (relevance_of_sort s) relevance) eqn:relevant.
     + exists (Some s). split.
       { eapply hasdef_bind; [exact computed|].
         cbn beta iota. rewrite relevant. apply hasdef_ret. }
       apply positive.
       destruct sound as [[body [A [[[sorted typed] erased_body] erased_A]]]].
       eapply body_witness; [|exact erased_A|exact erased_body].
-      assert (sort_relevance : relevance_of_sort s = Relevant).
-      { destruct (relevance_of_sort s); cbn in relevant; congruence. }
+      assert (sort_relevance : relevance_of_sort s = relevance).
+      { destruct (relevance_of_sort s), relevance; cbn in relevant; congruence. }
       exact (typed, (s; (sorted, box (conj eq_refl sort_relevance)))).
     + destruct fallback as [result [returned evidence]]. exists result. split; [|exact evidence].
       eapply hasdef_bind; [exact computed|].
       cbn beta iota. now rewrite relevant.
   - destruct fallback as [result [returned evidence]]. exists result. split; [|exact evidence].
     eapply hasdef_bind; [exact computed|exact returned].
+Qed.
+
+Lemma check_elimination_body_correct fuel relevance raw_type raw_body reference
+    (post : option sort -> Prop) :
+  (forall s, body_evidence (Sigma := Sigma) relevance raw_type raw_body s -> post (Some s)) ->
+  (exists result, reference tt ↦ result /\ post result) ->
+  exists result, check_elimination_body declarations (template_universes Sigma)
+    valid_sort valid_instance guard fuel relevance raw_type raw_body reference ↦ result /\ post result.
+Proof.
+  intros positive fallback. unfold check_elimination_body.
+  destruct relevance; [|exact fallback].
+  assert (local : wf_local Sigma []) by constructor.
+  destruct raw_body as [n|var|ev es|s|v cast A|na A B|na A b|na v A b|f args
+    |kn u|ind u|ind k u|ci p c brs|p c|defs k|defs k|word|fl|str|u vs default A|ind value];
+    cbn [TemplateLNCaseInference.case_body]; try exact fallback.
+  - destruct (TemplateLNCaseInference.case_body b); [|exact fallback].
+    eapply check_body_attempt_correct; [exact positive|exact fallback|].
+    exact (TemplateLNCaseInference.check_correct wfSigma hInj hHeads hNorm
+      hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
+      instances environment conversion fuel [] _ raw_type local).
+  - destruct (TemplateLNCaseInference.case_body b); [|exact fallback].
+    eapply check_body_attempt_correct; [exact positive|exact fallback|].
+    exact (TemplateLNCaseInference.check_correct wfSigma hInj hHeads hNorm
+      hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
+      instances environment conversion fuel [] _ raw_type local).
+  - destruct (ci_relevance ci); [|exact fallback].
+    eapply check_body_attempt_correct; [exact positive|exact fallback|].
+    exact (TemplateLNCaseInference.check_correct wfSigma hInj hHeads hNorm
+      hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
+      instances environment conversion fuel [] _ raw_type local).
+  - eapply check_body_attempt_correct; [exact positive|exact fallback|].
+    exact (TemplateLNRecursiveInference.check_correct wfSigma hInj hHeads hNorm
+      hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
+      instances environment conversion guard guard_sound fuel [] _ raw_type local).
+  - eapply check_body_attempt_correct; [exact positive|exact fallback|].
+    exact (TemplateLNRecursiveInference.check_correct wfSigma hInj hHeads hNorm
+      hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
+      instances environment conversion guard guard_sound fuel [] _ raw_type local).
 Qed.
 
 Theorem check_constant_correct
@@ -234,7 +283,7 @@ Proof.
     exact (probe_sound wfSigma hInj hHeads hNorm hComparison translated
       valid_sort valid_instance (fun s => proj1 (sorts s))
       (fun u inst => proj1 (instances u inst)) fuel relevance _ _ s computed).
-  - now apply check_case_body_correct.
+  - now apply check_elimination_body_correct.
 Qed.
 End ConstantSoundness.
 

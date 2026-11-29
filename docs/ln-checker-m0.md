@@ -325,3 +325,21 @@ checked output on all nine accepted original environments. It measured
 Direct LN acceptance remained at 48 of 141 in the constant diagnostics.
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/nested-case-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/nested-case-assumptions.txt).
+
+### Checking recursive blocks
+
+The optional constant checker checks root fixpoints and cofixpoints through
+the reference recursive-block checker. LN inference checks the declared
+types and bodies in the actual reference contexts. A recursive body can
+use the existing case entry. The reference checker verifies the selected
+index and passes the original definitions to the caller's guard.
+Ineligible or declined bodies use the original declaration checker.
+
+All 25 modules and 120 examples compiled. The new tests exercise recursive
+references in the extended context, guard decline, the cofix flag and a
+missing definition index. The nine accepted original environments produced
+identical checked output in both workers. Direct LN acceptance remained at
+48 of 141 in the constant diagnostics. The recursor bodies in the fixture
+set still require reference fallback.
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/recursive-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/recursive-assumptions.txt).

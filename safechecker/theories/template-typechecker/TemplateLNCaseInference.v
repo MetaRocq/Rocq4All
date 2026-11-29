@@ -123,14 +123,18 @@ Definition infer context (raw : Ast.term) : partial (option Ast.term) :=
     end
   else p_ret None.
 
-Definition check context raw expected : partial (option sort) :=
+Definition check_inferred context expected
+    (inferred : partial (option Ast.term)) : partial (option sort) :=
   direct_bind
     (direct_sort declarations universes context (p_ret
       (TemplateLNBinderInference.infer_template declarations valid_sort valid_instance
         fuel context expected)))
     (fun s => if Sort.is_sprop s then p_ret None else direct_bind
-      (direct_check declarations universes context (infer context raw) expected)
+      (direct_check declarations universes context inferred expected)
       (fun _ => p_ret (Some s))).
+
+Definition check context raw expected :=
+  check_inferred context expected (infer context raw).
 
 End Algorithm.
 
@@ -302,6 +306,49 @@ Proof.
   apply infer_open_correct; [constructor; [exact ordered|symmetry; exact erased|exact local]|exact fresh].
 Qed.
 
+Theorem check_inferred_correct fuel Gamma raw expected inferred :
+  wf_local Sigma Gamma ->
+  direct_inference_correct (Σ := Sigma) Gamma raw inferred ->
+  exists result, check_inferred declarations universes valid_sort valid_instance fuel
+    (trans_local Gamma) expected inferred ↦ result /\
+    match result with
+    | None => True
+    | Some s => ∥ { subject : term & { carrier : term &
+        (Sigma ⨾ Gamma ⊢ carrier : tSort s) *
+        (Sigma ⨾ Gamma ⊢ subject : carrier) *
+        (trans subject = raw) * (trans carrier = expected) }} ∥
+    end.
+Proof.
+  intros local inferred_correct.
+  assert (expected_correct : direct_inference_correct (Σ := Sigma) Gamma expected
+    (p_ret (TemplateLNBinderInference.infer_template declarations valid_sort
+      valid_instance fuel (trans_local Gamma) expected))).
+  { destruct (TemplateLNBinderInference.infer_template declarations valid_sort valid_instance
+      fuel (trans_local Gamma) expected) as [A|] eqn:computed.
+    - exists (Some A). split; [apply hasdef_ret|].
+      eapply TemplateLNBinderInference.infer_template_sound; eauto.
+      intros u inst. apply instance_spec.
+    - exists None. split; [apply hasdef_ret|exact I]. }
+  unfold check_inferred.
+  destruct (direct_sort_correct wfSigma hInj hNorm hComparison environment conversion
+    _ _ _ expected_correct) as [[s|] [sorted sorted_sound]].
+  2: { exists None. split; [now apply direct_bind_none|exact I]. }
+  destruct (Sort.is_sprop s) eqn:proof_sort.
+  { exists None. split; [|exact I].
+    eapply direct_bind_some; [exact sorted|]. rewrite proof_sort. apply hasdef_ret. }
+  destruct sorted_sound as [[carrier [typed_carrier erased_carrier]]].
+  destruct (direct_check_correct wfSigma hInj hNorm hComparison environment conversion
+    _ _ _ _ _ typed_carrier inferred_correct)
+    as [[[]|] [checked checked_sound]].
+  - exists (Some s). split.
+    + eapply direct_bind_some; [exact sorted|]. rewrite proof_sort.
+      eapply direct_bind_some; [now rewrite <- erased_carrier|apply hasdef_ret].
+    + destruct checked_sound as [[subject [typed_subject erased_subject]]].
+      constructor. exists subject, carrier. exact (((typed_carrier, typed_subject), erased_subject), erased_carrier).
+  - exists None. split; [|exact I].
+    eapply direct_bind_some; [exact sorted|].
+    rewrite proof_sort. apply direct_bind_none. now rewrite <- erased_carrier.
+Qed.
 Theorem check_correct fuel Gamma raw expected :
   wf_local Sigma Gamma ->
   exists result, check declarations universes valid_sort valid_instance fuel
@@ -314,35 +361,8 @@ Theorem check_correct fuel Gamma raw expected :
         (trans subject = raw) * (trans carrier = expected) }} ∥
     end.
 Proof.
-  intros local.
-  assert (expected_correct : direct_inference_correct (Σ := Sigma) Gamma expected
-    (p_ret (TemplateLNBinderInference.infer_template declarations valid_sort
-      valid_instance fuel (trans_local Gamma) expected))).
-  { destruct (TemplateLNBinderInference.infer_template declarations valid_sort valid_instance
-      fuel (trans_local Gamma) expected) as [A|] eqn:computed.
-    - exists (Some A). split; [apply hasdef_ret|].
-      eapply TemplateLNBinderInference.infer_template_sound; eauto.
-      intros u inst. apply instance_spec.
-    - exists None. split; [apply hasdef_ret|exact I]. }
-  unfold check.
-  destruct (direct_sort_correct wfSigma hInj hNorm hComparison environment conversion
-    _ _ _ expected_correct) as [[s|] [sorted sorted_sound]].
-  2: { exists None. split; [now apply direct_bind_none|exact I]. }
-  destruct (Sort.is_sprop s) eqn:proof_sort.
-  { exists None. split; [|exact I].
-    eapply direct_bind_some; [exact sorted|]. rewrite proof_sort. apply hasdef_ret. }
-  destruct sorted_sound as [[carrier [typed_carrier erased_carrier]]].
-  destruct (direct_check_correct wfSigma hInj hNorm hComparison environment conversion
-    _ _ _ _ _ typed_carrier (infer_correct fuel Gamma raw local))
-    as [[[]|] [checked checked_sound]].
-  - exists (Some s). split.
-    + eapply direct_bind_some; [exact sorted|]. rewrite proof_sort.
-      eapply direct_bind_some; [now rewrite <- erased_carrier|apply hasdef_ret].
-    + destruct checked_sound as [[subject [typed_subject erased_subject]]].
-      constructor. exists subject, carrier. exact (((typed_carrier, typed_subject), erased_subject), erased_carrier).
-  - exists None. split; [|exact I].
-    eapply direct_bind_some; [exact sorted|].
-    rewrite proof_sort. apply direct_bind_none. now rewrite <- erased_carrier.
+  intros local. unfold check.
+  apply check_inferred_correct; [exact local|now apply infer_correct].
 Qed.
 End Soundness.
 End TemplateLNCaseInference.

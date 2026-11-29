@@ -569,7 +569,7 @@ Example infer_keeps_the_unfolding_policy_for_sort_aliases :
   = None.
 Proof. reflexivity. Qed.
 
-From MetaRocq.SafeChecker Require Import TemplateLNCaseInference TemplateLNClosing TemplateDirectCheck
+From MetaRocq.SafeChecker Require Import TemplateLNRecursiveInference TemplateLNCaseInference TemplateLNClosing TemplateDirectCheck
   TemplateDirectCheckEliminations TemplateDirectConversionModel TemplateConversionBackend
   TemplateConversionCumul TemplateDirectCheckApplication TemplateCaseTyping.
 From MetaRocq.UntypedSafeChecker Require Import UntypedOpaqueTests.
@@ -607,6 +607,9 @@ Ltac ln_case_fixture :=
     TemplateLNCaseInference.argument TemplateLNCaseInference.branch
     TemplateLNCaseInference.read_branch_context ln_case ln_case_info
     ln_case_predicate ln_case_branch direct_case direct_case_branches direct_lambda direct_let
+    TemplateLNRecursiveInference.infer TemplateLNRecursiveInference.callbacks
+    direct_recursive direct_recursive_types direct_recursive_bodies direct_recursive_definitions
+    TemplateBasicAst.dtype TemplateBasicAst.dname
     Ast.Env.ind_universes Ast.Env.ind_npars Ast.Env.ind_ctors Ast.Env.ind_indices
     Ast.Env.ind_relevance
     ci_ind ci_npar ci_relevance Ast.puinst Ast.pparams Ast.pcontext Ast.preturn
@@ -625,6 +628,10 @@ Ltac ln_case_fixture :=
         unfold direct_bind; eapply hasdef_bind;
           [ln_case_fixture| cbv beta iota; ln_case_fixture]
     | |- p_bind _ _ ↦ _ => eapply hasdef_bind; [ln_case_fixture|cbv beta iota; ln_case_fixture]
+    | |- direct_recursive _ _ _ _ _ _ _ ↦ _ => unfold direct_recursive; ln_case_fixture
+    | |- context [template_fix_context ?ds] =>
+        let computed := eval vm_compute in (template_fix_context ds) in
+        progress change (template_fix_context ds) with computed; ln_case_fixture
     | |- direct_arguments ?ds ?u ?ctx ?telescope ?subs ?inputs ↦ _ =>
         let reduced := eval vm_compute in telescope in
         change telescope with reduced; cbn [direct_arguments]; ln_case_fixture
@@ -689,9 +696,9 @@ Example case_inference_declines_an_irrelevant_case_before_checking_its_scrutinee
 Proof. apply hasdef_ret. Qed.
 
 Example case_constant_checks_without_using_the_fallback :
-  TemplateLNConstantCheck.check_case_body direct_env template_exact_universes
+  TemplateLNConstantCheck.check_elimination_body direct_env template_exact_universes
     (backend := template_completed_backend direct_env template_exact_universes)
-    (fun _ => true) always_instance 8 Relevant direct_B
+    (fun _ => true) always_instance (fun _ _ _ => false) 8 Relevant direct_B
     (ln_case [ln_case_branch direct_false; ln_case_branch direct_true])
     (fun _ => p_ret None) ↦
   match Ast.subst_instance_constr [] (Ast.tSort Sort.type0) with
@@ -699,7 +706,8 @@ Example case_constant_checks_without_using_the_fallback :
   | _ => None
   end.
 Proof.
-  unfold TemplateLNConstantCheck.check_case_body, TemplateLNCaseInference.check.
+  unfold TemplateLNConstantCheck.check_elimination_body, TemplateLNConstantCheck.check_body_attempt,
+    TemplateLNCaseInference.check, TemplateLNCaseInference.check_inferred.
   Timeout 20 ln_case_fixture.
 Qed.
 
@@ -741,3 +749,64 @@ Example case_inference_declines_when_a_branch_exhausts_the_budget :
     (backend := template_completed_backend direct_env template_exact_universes)
     (fun _ => true) always_instance 1 [] ln_nested_case ↦ None.
 Proof. unfold ln_nested_case. Timeout 20 ln_case_fixture. Qed.
+
+Local Definition ln_boolean_function := Ast.tProd label direct_B direct_B.
+Local Definition ln_recursive_identity : TemplateBasicAst.def Ast.term :=
+  {| TemplateBasicAst.dname := label;
+     TemplateBasicAst.dtype := ln_boolean_function;
+     TemplateBasicAst.dbody := Ast.tLambda label direct_B (Ast.tRel 0);
+     TemplateBasicAst.rarg := 0 |}.
+
+Local Definition ln_recursive_with guard raw :=
+  TemplateLNRecursiveInference.infer direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 8 guard [] raw.
+
+(** The fixture oracle exercises dispatch. The soundness theorem requires
+    [direct_recursive_guard_spec] of the caller's actual guard. *)
+Example recursive_inference_checks_the_original_signature_and_body :
+  ln_recursive_with (fun kind _ _ => negb kind)
+    (Ast.tFix [ln_recursive_identity] 0) ↦ Some ln_boolean_function.
+Proof.
+  unfold ln_recursive_with, ln_recursive_identity, ln_boolean_function.
+  Timeout 20 ln_case_fixture.
+Qed.
+
+Example recursive_inference_respects_a_guard_decline :
+  ln_recursive_with (fun _ _ _ => false)
+    (Ast.tFix [ln_recursive_identity] 0) ↦ None.
+Proof.
+  unfold ln_recursive_with, ln_recursive_identity, ln_boolean_function.
+  Timeout 20 ln_case_fixture.
+Qed.
+
+Example recursive_inference_passes_the_cofix_flag :
+  ln_recursive_with (fun kind _ _ => kind)
+    (Ast.tCoFix [ln_recursive_identity] 0) ↦ Some ln_boolean_function.
+Proof.
+  unfold ln_recursive_with, ln_recursive_identity, ln_boolean_function.
+  Timeout 20 ln_case_fixture.
+Qed.
+
+Local Definition ln_recursive_call : TemplateBasicAst.def Ast.term :=
+  {| TemplateBasicAst.dname := label;
+     TemplateBasicAst.dtype := ln_boolean_function;
+     TemplateBasicAst.dbody :=
+       Ast.tLambda label direct_B (Ast.mkApps (Ast.tRel 1) [Ast.tRel 0]);
+     TemplateBasicAst.rarg := 0 |}.
+
+Example recursive_inference_checks_a_call_in_the_extended_context :
+  ln_recursive_with (fun _ _ _ => true)
+    (Ast.tFix [ln_recursive_call] 0) ↦ Some ln_boolean_function.
+Proof.
+  unfold ln_recursive_with, ln_recursive_call, ln_boolean_function.
+  Timeout 20 ln_case_fixture.
+Qed.
+
+Example recursive_inference_declines_a_missing_definition_index :
+  ln_recursive_with (fun _ _ _ => true)
+    (Ast.tFix [ln_recursive_identity] 1) ↦ None.
+Proof.
+  unfold ln_recursive_with, ln_recursive_identity, ln_boolean_function.
+  Timeout 20 ln_case_fixture.
+Qed.

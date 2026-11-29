@@ -108,7 +108,7 @@ let () =
               prefix universes sort instance guard in
             force (LN.with_fallback prefix sort instance fuel relevance expected body
               (fun () ->
-                LN.check_case_body prefix universes backend sort instance fuel
+                LN.check_elimination_body prefix universes backend sort instance guard fuel
                   relevance expected body (fun () -> Partial.p_ret None)))
         | _ -> None
       in
