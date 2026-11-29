@@ -310,3 +310,18 @@ support for the syntax and the available type comparisons, so the benchmark
 records its coverage alongside the timings. See the
 [validation receipt](../tools/benchmarks/ln-checker-m0/case-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/case-assumptions.txt).
+
+### Nested case checking
+
+The case entry also follows relevant cases in motives, scrutinees and branches,
+including leading lambdas and lets. The descent budget limits nesting depth.
+Each sibling uses its own reference-derived context, preserving the parent
+free-variable names. A nested Boolean case succeeds with budget two and
+declines with budget one.
+
+All 24 modules and 115 examples compiled. The pilot matched the reference
+checked output on all nine accepted original environments. It measured
+81.84 s versus 83.39 s for S1.r5 and 53.08 s versus 53.72 s for Int32.
+Direct LN acceptance remained at 48 of 141 in the constant diagnostics.
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/nested-case-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/nested-case-assumptions.txt).

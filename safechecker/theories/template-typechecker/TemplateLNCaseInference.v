@@ -38,20 +38,22 @@ Definition infer_here next delta raw :=
   p_ret (TemplateLNBinderInference.infer_in_context declarations valid_sort
     valid_instance fuel next delta raw).
 
-Definition infer_branch next delta raw context :=
+Definition infer_branch
+    (check : Ast.term -> Ast.Env.context -> positive -> C.context -> partial (option Ast.term))
+    next delta raw context :=
   match read_branch_context next delta context with
-  | Some (last, extension) => infer_here last extension raw
+  | Some (last, extension) => check raw context last extension
   | None => p_ret None
   end.
 
 Definition argument context next delta raw : direct_argument :=
   (raw, direct_check declarations universes context (infer_here next delta raw)).
 
-Definition branch next delta (br : Ast.branch Ast.term) : direct_case_branch :=
+Definition branch check next delta (br : Ast.branch Ast.term) : direct_case_branch :=
   (br, fun context => direct_check declarations universes context
-    (infer_branch next delta br.(Ast.bbody) context)).
+    (infer_branch check next delta br.(Ast.bbody) context)).
 
-Definition infer_case context next delta ci (p : Ast.predicate Ast.term)
+Definition infer_case check context next delta ci (p : Ast.predicate Ast.term)
     scrutinee branches : partial (option Ast.term) :=
   match ci.(ci_relevance) with
   | Relevant =>
@@ -59,8 +61,9 @@ Definition infer_case context next delta ci (p : Ast.predicate Ast.term)
         (map (argument context next delta) p.(Ast.pparams))
         (map (argument context next delta)
           (match p.(Ast.pinvert) with Some indices => indices | None => [] end))
-        (infer_branch next delta p.(Ast.preturn)) (infer_here next delta scrutinee)
-        (map (branch next delta) branches)
+        (infer_branch check next delta p.(Ast.preturn))
+        (check scrutinee context next delta)
+        (map (branch check next delta) branches)
   | Irrelevant => p_ret None
   end.
 
@@ -73,35 +76,49 @@ Fixpoint case_body (raw : Ast.term) : bool :=
   | _ => false
   end.
 
-Fixpoint infer_open (raw : Ast.term) context next delta : partial (option Ast.term) :=
+Definition infer_child check raw (context : Ast.Env.context) next delta :=
+  if case_body raw then check raw context next delta else infer_here next delta raw.
+
+Definition infer_open_step recurse (raw : Ast.term) context next delta :
+    partial (option Ast.term) :=
   match raw with
   | Ast.tLambda na A body =>
       direct_lambda declarations universes context na A (infer_here next delta A)
-        (fun _ =>
-          let extended := Ast.Env.vass na A :: context in
-          match read_branch_context next delta extended with
-          | Some (last, locals) => infer_open body extended last locals
-          | None => p_ret None
-          end)
+        (fun _ => infer_branch recurse next delta body
+          (Ast.Env.vass na A :: context))
   | Ast.tLetIn na value A body =>
       direct_let declarations universes context na value A (infer_here next delta A)
         (snd (argument context next delta value)) (fun _ =>
-          let extended := Ast.Env.vdef na value A :: context in
-          match read_branch_context next delta extended with
-          | Some (last, locals) => infer_open body extended last locals
-          | None => p_ret None
-          end)
+          infer_branch recurse next delta body (Ast.Env.vdef na value A :: context))
   | Ast.tCase ci p scrutinee branches =>
-      infer_case context next delta ci p scrutinee branches
+      infer_case (infer_child recurse) context next delta ci p scrutinee branches
   | _ => p_ret None
   end.
+
+(** The budget bounds descent through nested cases and binder prefixes.
+    Each sibling is checked against its original reference context. *)
+Fixpoint infer_open (budget : nat) (raw : Ast.term) context next delta :
+    partial (option Ast.term) :=
+  match budget with
+  | 0 => p_ret None
+  | S remaining => infer_open_step (infer_open remaining) raw context next delta
+  end.
+
+Lemma infer_open_zero raw context next delta :
+  infer_open 0 raw context next delta = p_ret None.
+Proof. reflexivity. Qed.
+
+Lemma infer_open_next remaining raw context next delta :
+  infer_open (S remaining) raw context next delta =
+    infer_open_step (infer_open remaining) raw context next delta.
+Proof. reflexivity. Qed.
 
 (** The original checker receives the declaration when any part of the
     optional inference declines. *)
 Definition infer context (raw : Ast.term) : partial (option Ast.term) :=
   if case_body raw then
     match R.read_context_from context with
-    | Some (next, delta) => infer_open raw context next delta
+    | Some (next, delta) => infer_open fuel raw context next delta
     | None => p_ret None
     end
   else p_ret None.
@@ -178,36 +195,52 @@ Proof.
   - exists None. split; [apply hasdef_ret|exact I].
 Qed.
 
-Lemma infer_branch_correct fuel next delta Gamma Delta raw :
+Definition checked_in_context
+    (check : Ast.term -> Ast.Env.context -> positive -> C.context -> partial (option Ast.term)) :=
+  forall Gamma next delta raw,
+    TemplateLNTyping.realizes Sigma delta Gamma -> C.above next delta ->
+    direct_inference_correct (Σ := Sigma) Gamma raw (check raw (trans_local Gamma) next delta).
+
+Lemma infer_child_correct fuel check :
+  checked_in_context check ->
+  checked_in_context (infer_child declarations valid_sort valid_instance fuel check).
+Proof.
+  intros correct Gamma next delta raw realized fresh. unfold infer_child.
+  destruct (case_body raw); [now apply correct|now apply infer_here_correct].
+Qed.
+
+Lemma infer_branch_correct check next delta Gamma Delta raw :
+  checked_in_context check ->
   TemplateLNTyping.realizes Sigma delta Gamma -> C.above next delta ->
   wf_local Sigma (Gamma ,,, Delta) ->
   direct_inference_correct (Σ := Sigma) (Gamma ,,, Delta) raw
-    (infer_branch declarations valid_sort valid_instance fuel next delta raw
+    (infer_branch check next delta raw
       (trans_local (Gamma ,,, Delta))).
 Proof.
-  intros realized fresh local. unfold infer_branch.
+  intros correct realized fresh local. unfold infer_branch.
   destruct (read_branch_context next delta (trans_local (Gamma ,,, Delta)))
     as [[last extended]|] eqn:read.
   - destruct (read_branch_context_sound _ _ _ _ _ _ realized fresh local read)
       as [[extended_realized extended_fresh]].
-    now apply infer_here_correct.
+    now apply correct.
   - exists None. split; [apply hasdef_ret|exact I].
 Qed.
 
-Lemma infer_case_correct fuel Gamma next delta ci p c brs :
+Lemma infer_case_correct fuel check Gamma next delta ci p c brs :
+  checked_in_context check ->
   TemplateLNTyping.realizes Sigma delta Gamma ->
   C.above next delta ->
   direct_inference_correct (Σ := Sigma) Gamma (Ast.tCase ci p c brs)
-    (infer_case declarations universes valid_sort valid_instance fuel
+    (infer_case declarations universes valid_sort valid_instance fuel check
       (trans_local Gamma) next delta ci p c brs).
 Proof.
-  intros realized fresh.
+  intros correct realized fresh.
   pose proof (TemplateLNTyping.wellformed_context _ _ _ realized) as local.
   unfold infer_case.
   destruct (ci_relevance ci); [|exists None; split; [apply hasdef_ret|exact I]].
   (* [direct_case_correct] describes its raw case by the branch callback list. *)
   assert (branch_terms : map fst
-    (map (branch declarations universes valid_sort valid_instance fuel next delta) brs) = brs).
+    (map (branch declarations universes check next delta) brs) = brs).
   { rewrite map_map. apply map_id. }
   rewrite <- branch_terms at 1.
   eapply (direct_case_correct wfSigma hInj hNorm hComparison environment
@@ -221,67 +254,39 @@ Proof.
       apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
       now apply infer_here_correct.
   - intros Delta wfDelta. now apply infer_branch_correct.
-  - now apply infer_here_correct.
+  - now apply correct.
   - clear branch_terms. induction brs as [|br rest IH]; cbn; constructor; auto.
     intros Delta wfDelta.
     apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
     now apply infer_branch_correct.
 Qed.
-Lemma infer_open_correct fuel raw :
-  forall Gamma next delta,
-    TemplateLNTyping.realizes Sigma delta Gamma -> C.above next delta ->
-    direct_inference_correct (Σ := Sigma) Gamma raw
-      (infer_open declarations universes valid_sort valid_instance fuel raw
-        (trans_local Gamma) next delta).
+Lemma infer_open_correct fuel budget :
+  checked_in_context (infer_open declarations universes valid_sort valid_instance fuel budget).
 Proof.
-  revert raw.
-  fix IH 1.
-  intros raw Gamma next delta realized fresh.
+  induction budget as [|remaining IH].
+  { intros Gamma next delta raw realized fresh. exists None. split; [apply hasdef_ret|exact I]. }
+  intros Gamma next delta raw realized fresh.
   pose proof (TemplateLNTyping.wellformed_context _ _ _ realized) as local.
   destruct raw as [n|var|ev es|s|v cast A|na A B|na A b|na v A b|f args
     |kn u|ind u|ind k u|ci p c brs|p c|defs k|defs k|word|fl|str|u vs default A|ind value];
-    cbn [infer_open]; try (exists None; split; [apply hasdef_ret|exact I]).
+    cbn [infer_open infer_open_step]; try (exists None; split; [apply hasdef_ret|exact I]).
   - eapply (direct_lambda_correct wfSigma hInj hNorm hComparison environment conversion).
     + now apply infer_here_correct.
-    + intros sa carrier sorted erased relevant.
+    + intros sa carrier sorted erased relevant. subst A.
       assert (extended : wf_local Sigma (Gamma ,, vass na sa carrier)).
       { apply All_local_env_snoc; [exact local|].
         exact (tt, (sa; (sorted, box (conj eq_refl relevant)))). }
-      subst A.
-      change (direct_inference_correct (Σ := Sigma) (Gamma ,, vass na sa carrier) b
-        (match read_branch_context next delta (trans_local (Gamma ,, vass na sa carrier)) with
-         | Some (last, locals) => infer_open declarations universes valid_sort valid_instance
-             fuel b (trans_local (Gamma ,, vass na sa carrier)) last locals
-         | None => p_ret None
-         end)).
-      destruct (read_branch_context next delta (trans_local (Gamma ,, vass na sa carrier)))
-        as [[last locals]|] eqn:read.
-      * destruct (read_branch_context_sound next delta Gamma [vass na sa carrier]
-          last locals realized fresh extended read) as [[inner bound]].
-        now apply IH.
-      * exists None. split; [apply hasdef_ret|exact I].
+      apply (infer_branch_correct _ next delta Gamma [vass na sa carrier] b); assumption.
   - eapply (direct_let_correct wfSigma hInj hNorm hComparison environment conversion).
     + now apply infer_here_correct.
     + apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
       now apply infer_here_correct.
-    + intros sa value carrier sorted typed erased_A erased_value relevant.
+    + intros sa value carrier sorted typed erased_A erased_value relevant. subst A v.
       assert (extended : wf_local Sigma (Gamma ,, vdef na sa value carrier)).
       { apply All_local_env_snoc; [exact local|].
         exact (typed, (sa; (sorted, box (conj eq_refl relevant)))). }
-      subst A v.
-      change (direct_inference_correct (Σ := Sigma) (Gamma ,, vdef na sa value carrier) b
-        (match read_branch_context next delta (trans_local (Gamma ,, vdef na sa value carrier)) with
-         | Some (last, locals) => infer_open declarations universes valid_sort valid_instance
-             fuel b (trans_local (Gamma ,, vdef na sa value carrier)) last locals
-         | None => p_ret None
-         end)).
-      destruct (read_branch_context next delta (trans_local (Gamma ,, vdef na sa value carrier)))
-        as [[last locals]|] eqn:read.
-      * destruct (read_branch_context_sound next delta Gamma [vdef na sa value carrier]
-          last locals realized fresh extended read) as [[inner bound]].
-        now apply IH.
-      * exists None. split; [apply hasdef_ret|exact I].
-  - now apply infer_case_correct.
+      apply (infer_branch_correct _ next delta Gamma [vdef na sa value carrier] b); assumption.
+  - apply infer_case_correct; [now apply infer_child_correct|assumption|assumption].
 Qed.
 
 Theorem infer_correct fuel Gamma raw :

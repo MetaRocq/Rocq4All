@@ -602,7 +602,7 @@ Local Definition ln_case branches :=
 
 Ltac ln_case_fixture :=
   cbn beta iota zeta delta [TemplateLNCaseInference.infer TemplateLNCaseInference.case_body
-    TemplateLNCaseInference.infer_case TemplateLNCaseInference.infer_open
+    TemplateLNCaseInference.infer_case TemplateLNCaseInference.infer_open_step TemplateLNCaseInference.infer_child
     TemplateLNCaseInference.infer_here TemplateLNCaseInference.infer_branch
     TemplateLNCaseInference.argument TemplateLNCaseInference.branch
     TemplateLNCaseInference.read_branch_context ln_case ln_case_info
@@ -615,6 +615,12 @@ Ltac ln_case_fixture :=
   first
   [ apply hasdef_ret
   | lazymatch goal with
+    | |- TemplateLNCaseInference.infer_branch _ _ _ _ _ ↦ _ =>
+        unfold TemplateLNCaseInference.infer_branch; ln_case_fixture
+    | |- TemplateLNCaseInference.infer_open _ _ _ _ _ 0 _ _ _ _ ↦ _ =>
+        rewrite TemplateLNCaseInference.infer_open_zero; apply hasdef_ret
+    | |- TemplateLNCaseInference.infer_open _ _ _ _ _ (S _) _ _ _ _ ↦ _ =>
+        rewrite TemplateLNCaseInference.infer_open_next; ln_case_fixture
     | |- direct_bind _ _ ↦ _ =>
         unfold direct_bind; eapply hasdef_bind;
           [ln_case_fixture| cbv beta iota; ln_case_fixture]
@@ -718,3 +724,20 @@ Example case_inference_checks_a_case_under_a_let :
   Some (Ast.subst [direct_true] 0
     (Ast.mkApps (Ast.tLambda label direct_B direct_B) [Ast.tRel 0])).
 Proof. Timeout 20 ln_case_fixture. Qed.
+
+Local Definition ln_nested_case :=
+  ln_case [ln_case_branch (ln_case [ln_case_branch direct_false; ln_case_branch direct_true]);
+           ln_case_branch direct_true].
+
+Example case_inference_checks_nested_branches :
+  TemplateLNCaseInference.infer direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 2 [] ln_nested_case ↦
+  Some (Ast.mkApps (Ast.tLambda label direct_B direct_B) [direct_true]).
+Proof. unfold ln_nested_case. Timeout 20 ln_case_fixture. Qed.
+
+Example case_inference_declines_when_a_branch_exhausts_the_budget :
+  TemplateLNCaseInference.infer direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 1 [] ln_nested_case ↦ None.
+Proof. unfold ln_nested_case. Timeout 20 ln_case_fixture. Qed.
