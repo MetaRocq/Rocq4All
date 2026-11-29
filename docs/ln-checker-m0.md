@@ -746,3 +746,23 @@ reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/reuse-context-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/reuse-context-assumptions.txt).
+
+## Typed eta for records with fields
+
+The inferred comparison entry uses the declared record metadata to compare
+the original field projections at a common sorted carrier. A projection from
+constructor zero of the matching family can expose its field before alpha
+comparison. The proof checks the paired field conversions under the
+dependent constructor telescope and derives conversion of the original
+records. The same rule covers zero-field records. Records with irrelevant
+fields and fields that the shortcut cannot equate use the existing
+comparison continuation.
+
+All 145 LN examples passed with normal universe checking. The new examples
+cover a parameterized record and a pair of records with different fields.
+The three-query assumption audit used only globals present in the reference
+audit. This rule is exercised through the inferred comparison entry. The
+environment-pilot results are recorded in the preceding milestone.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/record-eta-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/record-eta-assumptions.txt).

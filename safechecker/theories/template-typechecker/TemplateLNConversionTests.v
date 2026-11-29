@@ -212,8 +212,36 @@ Proof.
   apply hasdef_ret.
 Qed.
 
-Example unit_eta_declines_a_type_with_two_constructors :
-  TemplateLNInferenceComparison.unit_eta_carrier direct_env direct_B = false.
+Example record_eta_declines_a_type_with_two_constructors :
+  TemplateLNInferenceComparison.record_eta_fields direct_env direct_B direct_true direct_false =
+  false.
+Proof. reflexivity. Qed.
+
+Local Definition parameterized_eta_type := direct_parameterized_type direct_B.
+Local Definition parameterized_eta_context :=
+  [Ast.Env.vass label parameterized_eta_type].
+Local Definition parameterized_eta_expansion :=
+  direct_parameterized_box direct_B (Ast.tProj direct_parameterized_projection (Ast.tRel 0)).
+
+Example inferred_comparison_accepts_parameterized_record_eta :
+  TemplateLNInferenceComparison.infer direct_parameterized_env allow 0
+    (ln_fixture_run direct_parameterized_env
+      (fun _ t u => match t, u with Ast.tRel _, Ast.tApp _ _ => true | _, _ => false end))
+    parameterized_eta_context (Ast.tRel 0) parameterized_eta_expansion ↦ Some true.
+Proof.
+  unfold TemplateLNInferenceComparison.infer, TemplateLNInferenceComparison.infer_using,
+    ln_fixture_run, parameterized_eta_context, parameterized_eta_type, parameterized_eta_expansion.
+  eapply hasdef_bind; [ln_fixture_split|].
+  eapply hasdef_bind; [ln_fixture_split|].
+  eapply hasdef_bind; [ln_fixture_join|].
+  eapply hasdef_bind; [ln_fixture_split|].
+  apply hasdef_ret.
+Qed.
+
+Example record_eta_declines_distinct_fields :
+  TemplateLNInferenceComparison.record_eta_fields direct_parameterized_env
+    parameterized_eta_type (direct_parameterized_box direct_B direct_true)
+    (direct_parameterized_box direct_B direct_false) = false.
 Proof. reflexivity. Qed.
 
 Example inferred_comparison_accepts_a_global_beta_redex :

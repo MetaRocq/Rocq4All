@@ -10,12 +10,16 @@ From MetaRocq.PCUIC.Conversion Require PCUICArityRaise PCUICNormalCertificate PC
 From MetaRocq.Template Require Ast AstUtils.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
 From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionPartial TemplateConversionPartialProofs TemplateConversionOrigins TemplateConversionComparisonRanks TemplateConversionTwoContexts TemplateConversionSplitValues TemplateConversionSplitTypes TemplateConversionSplitNeutrals TemplateConversionVerdicts.
-From MetaRocq.TemplatePCUIC Require TemplateSyntaxEquality.
+From MetaRocq.TemplatePCUIC Require Import TemplateSyntaxEquality.
 From MetaRocq.SafeChecker Require PCUICSafeConversionComplete PCUICSafeConversionView PCUICSafeConversionAttemptProperties PCUICSafeConversionHeadProgress PCUICSafeConversionHeadComparison.
 From MetaRocq.SafeChecker Require Import TemplateConversionSplitTotality.
 From MetaRocq.SafeChecker Require Import TemplateLNAlpha TemplateConversionSimulations.
-From MetaRocq.UntypedSafeChecker Require UntypedConversionStepSoundness UntypedRecordSoundness.
-From MetaRocq.SafeChecker Require PCUICConversionCongruence.
+From MetaRocq.UntypedSafeChecker Require UntypedConversionStepSoundness UntypedRecordSoundness
+  UntypedConversionSoundness OracleWhnfStatement.
+From MetaRocq.SafeChecker Require PCUICConversionCongruence TemplateConversionDeltaFreeSoundness.
+From MetaRocq.SafeChecker Require Import TemplateConversionAgreements.
+From MetaRocq.PCUIC Require Import PCUICCtxInst.
+From MetaRocq.PCUIC.Typing Require PCUICSubstCongr.
 From Equations Require Equations.
 From Stdlib Require ssreflect Logic.Eqdep_dec.
 (** * [TemplateConversionTwoContextsInferredTotal] *)
@@ -61,27 +65,47 @@ Definition eta_at_product (carrier left right : Ast.term) : bool :=
   | _ => false
   end.
 
-Definition unit_eta_carrier declarations (carrier : Ast.term) : bool :=
+Definition record_projection_field (p : projection) (receiver : Ast.term) : option Ast.term :=
+  let '(head, args) := AstUtils.decompose_app receiver in
+  match head with
+  | Ast.tConstruct ind 0 _ =>
+      if ReflectEq.eqb ind p.(proj_ind)
+      then nth_error args (p.(proj_npars) + p.(proj_arg)) else None
+  | _ => None
+  end.
+
+Definition record_projection_view (raw : Ast.term) : Ast.term :=
+  match raw with
+  | Ast.tProj p receiver => option_default (fun field => field) (record_projection_field p receiver) raw
+  | _ => raw
+  end.
+
+Definition record_eta_fields declarations (carrier left right : Ast.term) : bool :=
   match fst (AstUtils.decompose_app carrier) with
   | Ast.tInd ind _ =>
       match template_inductive declarations ind with
-      | Some (_, body) =>
-          match body.(Ast.Env.ind_projs) with
-          | [] => template_eta_record body
-          | _ => false
-          end
+      | Some (block, body) =>
+          let fields := body.(Ast.Env.ind_projs) in
+          if template_eta_record body &&
+             forallb (fun field => ReflectEq.eqb field.(Ast.Env.proj_relevance) Relevant) fields
+          then
+            let projections := template_record_projections ind block.(Ast.Env.ind_npars) fields in
+            lazy_forallb2
+              (fun l r => TemplateLNAlpha.equal (record_projection_view l) (record_projection_view r))
+              (projections left) (projections right)
+          else false
       | None => false
       end
   | _ => false
   end.
 
-(** At the final comparison, a common SProp carrier certifies equality
-    without inspecting either proof. Syntactic function eta uses the
-    product carrier, and unit eta uses the declaration of the carrier. *)
+(** Only the typed entry can call these rules. It checks the common sort
+    before looking at the operands. Record eta compares the projections
+    from the declared carrier, including the empty list for unit records. *)
 Definition compare_at_sorted_carrier declarations unfolds fuel Γ carrier s left right
     (reference : unit -> partial (option bool)) : partial (option bool) :=
   if Sort.is_sprop s then p_ret (Some true)
-  else if eta_at_product carrier left right || unit_eta_carrier declarations carrier
+  else if eta_at_product carrier left right || record_eta_fields declarations carrier left right
        then p_ret (Some true)
   else TemplateLNConversion.with_fallback declarations unfolds fuel Γ s left right (reference tt).
 
@@ -183,20 +207,89 @@ Proof.
   exact (sq (conversion_retype wfΣ converted left)).
 Qed.
 
-Lemma unit_eta_carrier_sound Γ P s t u :
+Local Ltac discriminate_erased_projection e :=
+  cbn in e; try discriminate e;
+  try (match type of e with context [trans ?f] => destruct (trans f) end; discriminate e);
+  try (match type of e with context [map trans ?args] => destruct args end; discriminate e);
+  try (match goal with prim : prim_val |- _ => destruct prim as [? []]; discriminate e end).
+
+Lemma record_projection_field_reaches Γ source p receiver field :
+  trans source = Ast.tProj p receiver ->
+  record_projection_field p receiver = Some field ->
+  OracleWhnfStatement.reaches (Σ := Σ) Γ source field.
+Proof.
+  intros shape selected. induction source; try solve [discriminate_erased_projection shape].
+  - intros A typed. exact (OracleWhnfStatement.reaches_up wfΣ Γ _ _ _ _ A typed
+      (IHsource shape) A typed).
+  - cbn in shape. injection shape as equal_projection equal_receiver.
+    subst p receiver.
+    unfold record_projection_field in selected.
+    destruct (AstUtils.decompose_app (trans source)) as [head args] eqn:decomposed.
+    destruct head; try discriminate.
+    destruct idx; try discriminate.
+    cbn in selected.
+    destruct (ReflectEq.eqb _ _) eqn:family; [|discriminate].
+    apply ReflectEq.eqb_eq in family. subst ind.
+    intros A typed.
+    destruct (TemplateConversionDeltaFreeSoundness.TemplateDeltaFreeSource.result_projection wfΣ hNorm hInj hHeads
+      _ _ _ _ _ _ _ _ _ _ typed decomposed selected)
+      as [[target [same [_ converted]]]].
+    constructor. exists target. split; [now inversion same|exact converted].
+  - intros A typed. exact (OracleWhnfStatement.reaches_upA wfΣ Γ _ _ _ _ A typed
+      (IHsource2 shape) A typed).
+Qed.
+
+Lemma record_projection_view_reaches Γ source :
+  OracleWhnfStatement.reaches (Σ := Σ) Γ source (record_projection_view (trans source)).
+Proof.
+  unfold record_projection_view.
+  destruct (trans source) eqn:raw.
+  all: try solve [exact (eq_rect _ (OracleWhnfStatement.reaches (Σ := Σ) Γ source)
+    (OracleWhnfStatement.reaches_refl Γ source) _ raw)].
+  destruct (record_projection_field proj t) eqn:field.
+  - eapply record_projection_field_reaches; eassumption.
+  - exact (eq_rect _ (OracleWhnfStatement.reaches (Σ := Σ) Γ source)
+      (OracleWhnfStatement.reaches_refl Γ source) _ raw).
+Qed.
+
+Lemma record_projection_views_convertible Γ p q :
+  TemplateLNAlpha.equal (record_projection_view (trans p))
+    (record_projection_view (trans q)) = true ->
+  UntypedConversionSoundness.untyped_convertible (Σ := Σ) Γ p q.
+Proof.
+  intro same. apply TemplateLNAlpha.equal_shortcut in same.
+  apply (UntypedConversionSoundness.convertible_of_joins wfΣ hInj hHeads hNorm hComparison).
+  intros A B left right.
+  destruct (record_projection_view_reaches Γ p _ left) as [[p' [ep cp]]].
+  destruct (record_projection_view_reaches Γ q _ right) as [[q' [eq cq]]].
+  rewrite <- ep, <- eq in same.
+  pose proof (join := TemplateConversionSplitNeutrals.TemplateConversionPartialSoundness.template_partial_shortcut_sound
+    wfΣ hInj hNorm _ _ Γ Γ same).
+  destruct (conv_typing wfΣ _ _ _ _ cp) as [_ tp'].
+  destruct (conv_typing wfΣ _ _ _ _ cq) as [_ tq'].
+  destruct (join _ _ tp' tq') as [[p'' [q'' [cpl [cqr erased]]]]].
+  constructor. exists p'', q''. split; [|split; [|exact erased]].
+  - exact (conv_Trans _ _ _ _ _ _ _ (wf_local_closed_context (typing_wf_local left)) cp cpl).
+  - exact (conv_Trans _ _ _ _ _ _ _ (wf_local_closed_context (typing_wf_local right)) cq cqr).
+Qed.
+
+Lemma record_eta_fields_sound Γ P s t u :
   Σ ⨾ Γ ⊢ P : tSort s ->
   Σ ⨾ Γ ⊢ t : P ->
   Σ ⨾ Γ ⊢ u : P ->
-  unit_eta_carrier declarations (trans P) = true ->
+  record_eta_fields declarations (trans P) (trans t) (trans u) = true ->
   ∥ Σ ⨾ Γ ⊢ t ≡ u : P ∥.
 Proof.
-  intros sorted left right. unfold unit_eta_carrier.
+  intros sorted left right. unfold record_eta_fields.
   destruct (AstUtils.decompose_app (trans P)) as [head rawargs] eqn:decomposed.
   destruct head; cbn [fst]; try discriminate.
   match goal with inst : Instance.t |- _ => rename inst into ui end.
   destruct (template_inductive declarations ind) as [[rmd rid]|] eqn:found; [|discriminate].
-  destruct rid.(Ast.Env.ind_projs) as [|p ps] eqn:empty; [|discriminate].
-  intro record.
+  destruct (template_eta_record rid &&
+    forallb (fun field => ReflectEq.eqb field.(Ast.Env.proj_relevance) Relevant)
+      rid.(Ast.Env.ind_projs)) eqn:eligible; [|discriminate].
+  intro compared.
+  apply Bool.andb_true_iff in eligible as [record _].
   destruct (TemplateConversionSimulation.template_trans_inductive_inv wfΣ hInj hNorm sorted decomposed)
     as [args [core _]].
   rw (UntypedRecordSoundness.surface_core_strip_up_sorted wfΣ hInj hNorm _ sorted) in core.
@@ -215,15 +308,26 @@ Proof.
   destruct (template_view_constructor _ _ environment ind 0 md id cd hd)
     as [rmd' [rid' [[block one] found']]].
   rw found' in found. injection found as e1 e2. subst rmd' rid'.
-  pose proof (projs := TemplateConversionProjection.template_translated_projections _ _ _ _ _ _ one).
-  rw empty in projs. destruct id.(ind_projs) as [|p ps] eqn:no_fields in projs; [|discriminate].
-  destruct (PCUICConversionCongruence.record_eta_walk (sq wfΣ) hd heta (sq left_ind)) as [walk].
-  pose proof (at_eta := typing_record_eta wfΣ hd heta ind_sorted walk).
-  assert (converted : Σ ⨾ Γ ⊢ t ≡ u : tInd ind ui args).
-  { eapply conv_η_record; [exact hd|exact heta|exact left_ind|exact right_ind|].
-    unfold record_eta, record_projections in at_eta |- *.
-    rw no_fields in at_eta |- *. cbn in at_eta |- *.
-    now apply conv_Refl. }
+  rewrite <- (TemplateConversionRecordTelescope.template_record_projections_trans ind md id
+    rmd rid ui args t _ _ _ _ block one),
+    <- (TemplateConversionRecordTelescope.template_record_projections_trans ind md id
+    rmd rid ui args u _ _ _ _ block one) in compared.
+  rw lazy_forallb2_forallb2 in compared.
+  apply forallb2_All2, All2_map_inv in compared.
+  pose proof (pairs := All2_impl compared (fun l r equal => record_projection_views_convertible Γ l r equal)).
+  destruct (PCUICConversionCongruence.record_eta_walk (sq wfΣ) hd heta (sq left_ind)) as [walkL].
+  destruct (PCUICConversionCongruence.record_eta_walk (sq wfΣ) hd heta (sq right_ind)) as [walkR].
+  destruct (PCUICConversionCongruence.record_eta_telescope_wf (sq wfΣ) hd (sq left_ind)) as [local].
+  destruct (UntypedRecordSoundness.untyped_telescope_walk wfΣ hInj hHeads hNorm hComparison
+    Γ (List.rev (cstr_telescope ind md cd ui)) [] [] [] _ _ local
+    (PCUICSubstCongr.conv_subslet2_nil Γ) ltac:(rw subst_telescope_empty; exact walkL)
+    ltac:(rw subst_telescope_empty; exact walkR)
+    (All2_app _ _ _ _ _ _ _
+      (UntypedRecordSoundness.all2_untyped_refl wfΣ hInj hHeads hNorm hComparison Γ args) pairs))
+    as [walk].
+  rw subst_telescope_empty in walk.
+  destruct (PCUICConversionCongruence.record_eta_conversion_walk (sq wfΣ) hd heta
+    (sq left_ind) (sq right_ind) (sq walk)) as [converted].
   exact (sq (conversion_retype wfΣ converted left)).
 Qed.
 
@@ -273,11 +377,11 @@ Proof.
        constructor. destruct k; try discriminate proof_sort; reflexivity. }
      now subst; apply hasdef_ret.
    - destruct (eta_at_product (trans P') (trans t'') (trans u'') ||
-       unit_eta_carrier declarations (trans P')) eqn:eta.
+       record_eta_fields declarations (trans P') (trans t'') (trans u'')) eqn:eta.
      + assert (answer = true).
        { apply agrees. apply Bool.orb_true_iff in eta. destruct eta.
          - eapply eta_at_product_sound; eassumption.
-         - eapply unit_eta_carrier_sound; eassumption. }
+         - eapply record_eta_fields_sound; eassumption. }
        now subst; apply hasdef_ret.
      + exact (TemplateLNConversion.with_fallback_agrees wfΣ translated
        hInj hHeads hNorm hComparison unfolds fuel Γ P' k t'' u'' _ answer
