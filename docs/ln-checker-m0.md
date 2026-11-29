@@ -646,3 +646,25 @@ The three-query audit used only globals present in the reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/bidirectional-let-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/bidirectional-let-assumptions.txt).
+
+## Bidirectional checking through nested binders
+
+A bounded checker follows consecutive lambdas and lets. Each lambda
+checks its body against the declared product's codomain, and each let
+weakens the expected type under the original definition. Beyond the
+binder budget, the checker infers the remaining term and compares its
+type. Recursive blocks reached under these binders use the configured
+guard with the original local declarations.
+
+All 140 LN examples passed under normal universe checking, including a
+recursive application under two lambda binders and a let. At fuel 8,
+direct accepts rose from 80 to 82 across 134 import declarations, adding
+both `NestedPipeline.RepeatedTree` auxiliary recursors. At fuel 64,
+107 of 141 declarations used the direct path and all verdicts matched.
+The nine accepted environments had identical checked outputs.
+S1.r5 took 16.04 ms with LN and 9.56 ms with the reference. Int32 took
+53.94 s with LN and 50.44 s with the reference. The assumption audit used
+only globals present in the reference audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/nested-bidirectional-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/nested-bidirectional-assumptions.txt).

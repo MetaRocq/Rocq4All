@@ -747,11 +747,17 @@ Ltac ln_case_fixture :=
         unfold TemplateLNCaseInference.infer_open_in_context; ln_case_fixture
     | |- direct_sort _ _ _ _ ↦ _ => unfold direct_sort; ln_case_fixture
     | |- TemplateLNCaseInference.check_let _ _ _ _ _ _ _ _ _ _ _ _ ↦ _ =>
-        unfold TemplateLNCaseInference.check_let, direct_check_let; ln_case_fixture
+        unfold TemplateLNCaseInference.check_let; ln_case_fixture
     | |- TemplateLNCaseInference.check_lambda _ _ _ _ _ _ _ _ _ _ _ ↦ _ =>
         unfold TemplateLNCaseInference.check_lambda; ln_case_fixture
     | |- TemplateLNCaseInference.check_sorted _ _ _ _ _ _ _ _ _ ↦ _ =>
         unfold TemplateLNCaseInference.check_sorted; ln_case_fixture
+    | |- TemplateLNCaseInference.check_binders _ _ _ _ _ _ _ _ _ _ ↦ _ =>
+        cbn [TemplateLNCaseInference.check_binders]; ln_case_fixture
+    | |- TemplateLNCaseInference.check_by_inference _ _ _ _ _ _ _ _ _ ↦ _ =>
+        unfold TemplateLNCaseInference.check_by_inference; ln_case_fixture
+    | |- direct_check_let _ _ _ _ _ _ _ _ _ _ ↦ _ =>
+        unfold direct_check_let; ln_case_fixture
     | |- direct_check_lambda _ _ _ _ _ _ _ _ _ ↦ _ =>
         unfold direct_check_lambda; ln_case_fixture
     | |- infer_template_backend_conversion _ _ _ _ _ ↦ _ => test_opaque_delta_step
@@ -1104,6 +1110,26 @@ Proof.
   unfold ln_recursive_identity, ln_boolean_function,
     TemplateLNConstantCheck.check_elimination_body, TemplateLNConstantCheck.check_body_attempt.
   Timeout 20 ln_case_fixture.
+Qed.
+
+Example bidirectional_checking_descends_through_nested_lambdas_and_a_let :
+  TemplateLNCaseInference.check_lambda direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 8
+    (Some (fun kind ctx _ => andb (negb kind)
+      (match ctx with
+       | [_; {| TemplateBasicAst.decl_body := Some _ |}; _] => true
+       | _ => false
+       end))) [] label direct_B
+    (Ast.tLetIn label (Ast.tRel 0) direct_B (Ast.tLambda label direct_B
+      (Ast.tApp (Ast.tFix [ln_recursive_identity] 0) [Ast.tRel 0])))
+    (Ast.tProd label direct_B ln_boolean_function) ↦
+  let s := subst_instance_sort [] Sort.type0 in
+  Some (Sort.sort_of_product s (Sort.sort_of_product s s)).
+Proof.
+  unfold ln_recursive_identity, ln_boolean_function,
+    TemplateLNCaseInference.check_lambda.
+  Timeout 25 ln_case_fixture.
 Qed.
 
 Local Definition ln_convertible_product :=
