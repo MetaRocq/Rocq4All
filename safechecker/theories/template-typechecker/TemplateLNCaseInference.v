@@ -196,15 +196,38 @@ Definition infer_with_guard guard context (raw : Ast.term) : partial (option Ast
 Definition infer := infer_with_guard None.
 
 Definition infer_with_retry guard context raw : partial (option Ast.term) :=
-  match TemplateLNBinderInference.infer_template declarations valid_sort valid_instance
-    fuel context raw with
-  | Some inferred => p_ret (Some inferred)
-  | None =>
-      match raw with
-      | Ast.tRel index => infer_relative context index
-      | _ => infer_open_in_context guard context raw
+  match R.read_context_from context with
+  | Some (next, delta) =>
+      match TemplateLNBinderInference.infer_in_context declarations valid_sort valid_instance
+        fuel next delta raw with
+      | Some inferred => p_ret (Some inferred)
+      | None =>
+          match raw with
+          | Ast.tRel index => infer_relative context index
+          | _ => infer_open guard fuel raw context next delta
+          end
       end
+  | None => infer_local_spine fuel context raw
   end.
+
+Lemma infer_with_retry_spec guard context raw :
+  infer_with_retry guard context raw =
+    match TemplateLNBinderInference.infer_template declarations valid_sort valid_instance
+      fuel context raw with
+    | Some inferred => p_ret (Some inferred)
+    | None =>
+        match raw with
+        | Ast.tRel index => infer_relative context index
+        | _ => infer_open_in_context guard context raw
+        end
+    end.
+Proof.
+  unfold infer_with_retry, TemplateLNBinderInference.infer_template, infer_open_in_context.
+  destruct (R.read_context_from context) as [[next delta]|]; cbn [R.then_read].
+  - destruct (TemplateLNBinderInference.infer_in_context declarations valid_sort valid_instance
+      fuel next delta raw); [reflexivity|now destruct raw].
+  - now destruct raw, fuel.
+Qed.
 
 Definition check_sorted guard context expected
     (check : Ast.term -> partial (option unit)) : partial (option sort) :=
@@ -576,7 +599,7 @@ Lemma infer_with_retry_correct fuel guard Gamma raw :
     (infer_with_retry declarations universes valid_sort valid_instance fuel guard
       (trans_local Gamma) raw).
 Proof.
-  intros guard_sound local. unfold infer_with_retry.
+  intros guard_sound local. rewrite infer_with_retry_spec.
   destruct (TemplateLNBinderInference.infer_template declarations valid_sort valid_instance
     fuel (trans_local Gamma) raw) as [A|] eqn:computed.
   - exists (Some A). split; [apply hasdef_ret|].

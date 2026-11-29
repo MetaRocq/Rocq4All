@@ -727,3 +727,22 @@ globals present in the reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/local-spine-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/local-spine-assumptions.txt).
+
+## Reusing the context when inference retries
+
+A successful context readback now serves both pure and bounded
+inference. If readback declines, the retry uses the existing
+original-context variable and application checks. The theorem
+`infer_with_retry_spec` proves that the result is identical to the
+previous computation.
+
+All 143 LN examples passed under normal universe checking. At fuel 64
+the pilot matched 141 constant verdicts, with 107 direct accepts.
+At fuel 8 it retained 82 direct accepts across 134 import declarations.
+All nine accepted environments had identical checked output. LN and
+reference times were 16.30 and 9.35 ms for S1.r5, and 54.06 and 51.18 s
+for Int32. The assumption audit used only globals present in the
+reference audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/reuse-context-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/reuse-context-assumptions.txt).
