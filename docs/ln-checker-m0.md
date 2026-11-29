@@ -606,3 +606,24 @@ The native environment pilot exercises a separate checking path.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/typed-comparison-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/typed-comparison-assumptions.txt).
+
+## Bidirectional lambda checking
+
+For a relevant lambda with a syntactic product as its declared type,
+the constant checker can check the body against the expected codomain
+under the original binder. It uses the reference rule to check domain
+conversion and binder relevance. Body inference uses the configured
+recursive guard in the extended context. If this attempt declines, the
+checker tries its existing inference path and then the reference continuation.
+
+All 138 LN examples passed under normal universe checking. At fuel 8,
+direct accepts rose from 79 to 80 across the three import fixtures, with
+`NestedPipeline.Tree.rec_1` newly accepted. At fuel 64, all 141 constant
+verdicts matched and 107 used the direct path. The nine accepted
+environments had identical checked outputs. S1.r5 took 13.70 ms with LN
+and 8.93 ms with the reference. Int32 took 53.79 s with LN and 50.95 s
+with the reference. The three-query assumption audit used only globals
+present in the reference audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/bidirectional-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/bidirectional-assumptions.txt).

@@ -180,13 +180,25 @@ Definition infer_with_retry guard context raw : partial (option Ast.term) :=
   | None => infer_open_in_context guard context raw
   end.
 
-Definition check_inferred guard context expected
-    (inferred : partial (option Ast.term)) : partial (option sort) :=
+Definition check_sorted guard context expected
+    (check : Ast.term -> partial (option unit)) : partial (option sort) :=
   direct_bind
     (direct_sort declarations universes context (infer_with_retry guard context expected))
     (fun s => if Sort.is_sprop s then p_ret None else direct_bind
-      (direct_check declarations universes context inferred expected)
-      (fun _ => p_ret (Some s))).
+      (check expected) (fun _ => p_ret (Some s))).
+
+Definition check_inferred guard context expected
+    (inferred : partial (option Ast.term)) : partial (option sort) :=
+  check_sorted guard context expected (direct_check declarations universes context inferred).
+
+Definition check_lambda guard context name domain body expected :=
+  let check := direct_check_lambda declarations universes context name domain
+    (infer_with_retry guard context domain)
+    (fun extended codomain =>
+      direct_check declarations universes extended
+        (infer_with_retry guard extended body) codomain)
+    (fun _ => p_ret None) in
+  check_sorted guard context expected check.
 
 Definition check_with_guard guard context raw expected :=
   check_inferred guard context expected (infer_with_guard guard context raw).
@@ -491,6 +503,44 @@ Proof.
   - now apply infer_open_in_context_correct.
 Qed.
 
+Theorem check_sorted_correct fuel guard Gamma raw expected check :
+  (match guard with
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | None => True
+   end) ->
+  wf_local Sigma Gamma ->
+  direct_check_contract (Σ := Sigma) Gamma raw check ->
+  exists result, check_sorted declarations universes valid_sort valid_instance fuel
+    guard (trans_local Gamma) expected check ↦ result /\
+    match result with
+    | None => True
+    | Some s => ∥ { subject : term & { carrier : term &
+        (Sigma ⨾ Gamma ⊢ carrier : tSort s) *
+        (Sigma ⨾ Gamma ⊢ subject : carrier) *
+        (trans subject = raw) * (trans carrier = expected) }} ∥
+    end.
+Proof.
+  intros guard_sound local check_correct.
+  pose proof (infer_with_retry_correct fuel guard Gamma expected guard_sound local) as expected_correct.
+  unfold check_sorted.
+  destruct (direct_sort_correct wfSigma hInj hNorm hComparison environment conversion
+    _ _ _ expected_correct) as [[s|] [sorted sorted_sound]].
+  2: { exists None. split; [now apply direct_bind_none|exact I]. }
+  destruct (Sort.is_sprop s) eqn:proof_sort.
+  { exists None. split; [|exact I].
+    eapply direct_bind_some; [exact sorted|]. rewrite proof_sort. apply hasdef_ret. }
+  destruct sorted_sound as [[carrier [typed_carrier erased_carrier]]].
+  destruct (check_correct _ _ typed_carrier)
+    as [[[]|] [checked checked_sound]].
+  - exists (Some s). split.
+    + eapply direct_bind_some; [exact sorted|]. rewrite proof_sort.
+      eapply direct_bind_some; [now rewrite <- erased_carrier|apply hasdef_ret].
+    + destruct checked_sound as [[subject [typed_subject erased_subject]]].
+      constructor. exists subject, carrier. exact (((typed_carrier, typed_subject), erased_subject), erased_carrier).
+  - exists None. split; [|exact I].
+    eapply direct_bind_some; [exact sorted|].
+    rewrite proof_sort. apply direct_bind_none. now rewrite <- erased_carrier.
+Qed.
 Theorem check_inferred_correct fuel guard Gamma raw expected inferred :
   (match guard with
    | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
@@ -509,27 +559,38 @@ Theorem check_inferred_correct fuel guard Gamma raw expected inferred :
     end.
 Proof.
   intros guard_sound local inferred_correct.
-  pose proof (infer_with_retry_correct fuel guard Gamma expected guard_sound local) as expected_correct.
-  unfold check_inferred.
-  destruct (direct_sort_correct wfSigma hInj hNorm hComparison environment conversion
-    _ _ _ expected_correct) as [[s|] [sorted sorted_sound]].
-  2: { exists None. split; [now apply direct_bind_none|exact I]. }
-  destruct (Sort.is_sprop s) eqn:proof_sort.
-  { exists None. split; [|exact I].
-    eapply direct_bind_some; [exact sorted|]. rewrite proof_sort. apply hasdef_ret. }
-  destruct sorted_sound as [[carrier [typed_carrier erased_carrier]]].
-  destruct (direct_check_correct wfSigma hInj hNorm hComparison environment conversion
-    _ _ _ _ _ typed_carrier inferred_correct)
-    as [[[]|] [checked checked_sound]].
-  - exists (Some s). split.
-    + eapply direct_bind_some; [exact sorted|]. rewrite proof_sort.
-      eapply direct_bind_some; [now rewrite <- erased_carrier|apply hasdef_ret].
-    + destruct checked_sound as [[subject [typed_subject erased_subject]]].
-      constructor. exists subject, carrier. exact (((typed_carrier, typed_subject), erased_subject), erased_carrier).
-  - exists None. split; [|exact I].
-    eapply direct_bind_some; [exact sorted|].
-    rewrite proof_sort. apply direct_bind_none. now rewrite <- erased_carrier.
+  apply check_sorted_correct; try assumption.
+  now apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
 Qed.
+
+Theorem check_lambda_correct fuel guard Gamma name domain body expected :
+  (match guard with
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | None => True
+   end) ->
+  wf_local Sigma Gamma ->
+  exists result, check_lambda declarations universes valid_sort valid_instance fuel
+    guard (trans_local Gamma) name domain body expected ↦ result /\
+    match result with
+    | None => True
+    | Some s => ∥ { subject : term & { carrier : term &
+        (Sigma ⨾ Gamma ⊢ carrier : tSort s) *
+        (Sigma ⨾ Gamma ⊢ subject : carrier) *
+        (trans subject = Ast.tLambda name domain body) * (trans carrier = expected) }} ∥
+    end.
+Proof.
+  intros guard_sound local. unfold check_lambda.
+  apply check_sorted_correct; try assumption.
+  eapply direct_check_lambda_correct; try eassumption.
+  - now apply infer_with_retry_correct.
+  - intros s D sorted erased relevant.
+    apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
+    apply infer_with_retry_correct; [exact guard_sound|].
+    apply All_local_env_snoc; [exact local|].
+    split; [exact tt|]. exists s. split; [exact sorted|]. constructor. exact (conj eq_refl relevant).
+  - intros A s typed. exists None. split; [apply hasdef_ret|exact I].
+Qed.
+
 Theorem check_with_guard_correct fuel guard Gamma raw expected :
   (match guard with
    | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard

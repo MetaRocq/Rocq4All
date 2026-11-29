@@ -684,7 +684,7 @@ Local Definition ln_case branches :=
 
 Ltac ln_case_fixture :=
   cbn beta iota zeta delta [TemplateLNCaseInference.infer TemplateLNCaseInference.infer_with_guard
-    TemplateLNCaseInference.case_body
+    TemplateLNCaseInference.case_body TemplateLNCaseInference.check_sorted
     TemplateLNCaseInference.infer_with_retry TemplateLNCaseInference.infer_open_in_context
     TemplateLNCaseInference.infer_case TemplateLNCaseInference.infer_open_step TemplateLNCaseInference.infer_child
     TemplateLNCaseInference.infer_here TemplateLNCaseInference.infer_branch
@@ -746,6 +746,13 @@ Ltac ln_case_fixture :=
     | |- TemplateLNCaseInference.infer_open_in_context _ _ _ _ _ _ _ _ ↦ _ =>
         unfold TemplateLNCaseInference.infer_open_in_context; ln_case_fixture
     | |- direct_sort _ _ _ _ ↦ _ => unfold direct_sort; ln_case_fixture
+    | |- TemplateLNCaseInference.check_lambda _ _ _ _ _ _ _ _ _ _ _ ↦ _ =>
+        unfold TemplateLNCaseInference.check_lambda; ln_case_fixture
+    | |- TemplateLNCaseInference.check_sorted _ _ _ _ _ _ _ _ _ ↦ _ =>
+        unfold TemplateLNCaseInference.check_sorted; ln_case_fixture
+    | |- direct_check_lambda _ _ _ _ _ _ _ _ _ ↦ _ =>
+        unfold direct_check_lambda; ln_case_fixture
+    | |- infer_template_backend_conversion _ _ _ _ _ ↦ _ => test_opaque_delta_step
     | |- direct_check _ _ _ _ _ ↦ _ => unfold direct_check; ln_case_fixture
     | |- direct_head _ _ _ _ ↦ _ =>
         unfold direct_head, template_backend_run; cbn [template_completed_backend template_reference_backend template_split_execute];
@@ -1065,6 +1072,17 @@ Proof.
   unfold ln_recursive_identity, ln_boolean_function,
     TemplateLNConstantCheck.check_elimination_body, TemplateLNConstantCheck.check_body_attempt.
   Timeout 20 ln_case_fixture.
+Qed.
+
+Example bidirectional_lambda_checks_the_body_against_the_declared_codomain :
+  TemplateLNCaseInference.check_lambda direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 8 None [] label direct_B (Ast.tRel 0)
+    (Ast.tProd label direct_B (Ast.tLetIn label direct_true direct_B direct_B))
+  ↦ Some (Sort.sort_of_product (subst_instance_sort [] Sort.type0) (subst_instance_sort [] Sort.type0)).
+Proof.
+  unfold TemplateLNCaseInference.check_lambda.
+  ln_case_fixture.
 Qed.
 
 Local Definition ln_convertible_product :=
