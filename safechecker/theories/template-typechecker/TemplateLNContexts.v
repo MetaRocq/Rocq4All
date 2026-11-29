@@ -25,6 +25,7 @@ Fixpoint free_names (t : term) : list positive :=
   | prod _ A B | lam _ A B => free_names A ++ free_names B
   | letin _ v A b => free_names v ++ free_names A ++ free_names b
   | app f args => free_names f ++ fold_right (fun a rest => free_names a ++ rest) [] args
+  | proj _ c => free_names c
   | _ => []
   end.
 Definition supported delta t := Forall (fun x => In x (names delta)) (free_names t).
@@ -94,7 +95,7 @@ Proof.
   induction t as
     [i|fv|universe|key instance|ind instance|ind index instance|ind value|
      na A B IHA IHB|na A B IHA IHB|na v A B IHv IHA IHB|
-     f args IHf IHargs] using term_induction; intro x; cbn; try tauto.
+     f args IHf IHargs|p c IHc] using term_induction; intro x; cbn; try tauto.
   - intuition congruence.
   - rewrite IHA, IHB, in_app_iff. tauto.
   - rewrite IHA, IHB, in_app_iff. tauto.
@@ -104,6 +105,7 @@ Proof.
       ~ In x (fold_right (fun a rest => free_names a ++ rest) [] args)).
     { induction IHargs; cbn; [tauto|]. rewrite H, IHIHargs, in_app_iff. tauto. }
     rewrite spine. tauto.
+  - apply IHc.
 Qed.
 
 Lemma supported_fresh delta t x : supported delta t -> ~ In x (names delta) -> fresh x t.
@@ -139,7 +141,7 @@ Proof.
   induction t as
     [i|fv|universe|key instance|ind instance|ind index instance|ind value|
      na A B IHA IHB|na A B IHA IHB|na v A B IHv IHA IHB|
-     f args IHf IHargs] using term_induction; intros x k unused;
+     f args IHf IHargs|p c IHc] using term_induction; intros x k unused;
     cbn [fresh abstract_at] in *; try reflexivity.
   - apply Pos.eqb_neq in unused. now rewrite unused.
   - destruct unused. f_equal; [now apply IHA|now apply IHB].
@@ -150,6 +152,7 @@ Proof.
     + apply map_ext_in. intros a present. apply ((proj1 (Forall_forall _ _) IHargs) a present).
       exact ((proj1 (Forall_forall _ _) Hargs) a present).
     + apply map_id.
+  - f_equal. now apply IHc.
 Qed.
 Lemma close_weaken_fresh t x rho : locally_closed t -> fresh x t ->
   close (extend x rho) t = Ast.lift 1 0 (close rho t).
@@ -205,7 +208,7 @@ Proof.
   induction t as
     [i|fv|universe|key instance|ind instance|ind index instance|ind value|
      na A B IHA IHB|na A B IHA IHB|na v A B IHv IHA IHB|
-     f args IHf IHargs] using term_induction; intros k l rho sigma agrees;
+     f args IHf IHargs|p c IHc] using term_induction; intros k l rho sigma agrees;
     cbn [free_names close_at] in *; try reflexivity.
   - f_equal. apply agrees. now left.
   - f_equal.
@@ -229,6 +232,7 @@ Proof.
       intros x occurs. apply agrees. apply in_or_app. right.
       clear IHargs agrees IHf f. induction args as [|b args IH]; [contradiction|].
       cbn in *. destruct present as [->|present]; apply in_or_app; auto.
+  - f_equal. now apply IHc.
 Qed.
 
 Lemma close_from_older_tail delta n t :

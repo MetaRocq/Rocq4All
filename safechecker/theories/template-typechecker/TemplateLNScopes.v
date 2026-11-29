@@ -15,6 +15,7 @@ Fixpoint loose_range (t : term) : nat :=
       (Nat.max (loose_range A) (Nat.pred (loose_range b)))
   | app f args => Nat.max (loose_range f)
       (fold_right Nat.max 0 (map loose_range args))
+  | proj _ c => loose_range c
   | _ => 0
   end.
 
@@ -34,12 +35,13 @@ Proof.
   induction t as
     [i|fv|universe|key instance|ind instance|ind index instance|ind value|
      na A B IHA IHB|na A B IHA IHB|na v A B IHv IHA IHB|
-     f args IHf IHargs] using term_induction; intro k;
+     f args IHf IHargs|p c IHc] using term_induction; intro k;
     cbn [scoped loose_range]; try lia.
   - rewrite IHA, IHB, Nat.max_lub_iff. lia.
   - rewrite IHA, IHB, Nat.max_lub_iff. lia.
   - rewrite IHv, IHA, IHB, !Nat.max_lub_iff. lia.
   - rewrite IHf, (range_list args IHargs), Nat.max_lub_iff. tauto.
+  - apply IHc.
 Qed.
 
 Lemma instantiate_scoped_inert t : forall k values,
@@ -48,7 +50,7 @@ Proof.
   induction t as
     [i|fv|universe|key instance|ind instance|ind index instance|ind value|
      na A B IHA IHB|na A B IHA IHB|na v A B IHv IHA IHB|
-     f args IHf IHargs] using term_induction; intros k values scoped_t;
+     f args IHf IHargs|p c IHc] using term_induction; intros k values scoped_t;
     cbn [scoped instantiate_at] in *; try reflexivity.
   - assert (Nat.leb k i = false) as small by (apply Nat.leb_gt; lia).
     now rewrite small.
@@ -63,6 +65,7 @@ Proof.
       apply ((proj1 (Forall_forall _ _) IHargs) a present).
       exact ((proj1 (Forall_forall _ _) Hargs) a present).
     + apply map_id.
+  - f_equal. now apply IHc.
 Qed.
 
 (** The optimization premise planned for the fast checker is proved against

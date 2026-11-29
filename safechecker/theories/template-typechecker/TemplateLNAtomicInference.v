@@ -91,7 +91,7 @@ Proof.
   destruct (R.read_context_sound _ _ context_read) as [ordered <-].
   destruct (R.read_sound _ _ _ term_read) as [_ <-].
   destruct raw_ln as [i|x|s|key instance|i instance|i n instance|i n|
-    na X Y|na X b|na v X b|f args]; cbn [infer]; try discriminate.
+    na X Y|na X b|na v X b|f args|projection argument]; cbn [infer]; try discriminate.
   - destruct (C.lookup x delta) as [[n decl]|] eqn:found; [|discriminate].
     intros [= <-].
     destruct (C.lookup_position x delta n decl found) as [position _].
@@ -211,7 +211,7 @@ Theorem infer_sound delta Gamma raw result :
 Proof.
   intros realization.
   destruct raw as [i|x|s|key instance|i instance|i n instance|i n|
-    na X Y|na X b|na v X b|f args]; cbn [infer]; try discriminate.
+    na X Y|na X b|na v X b|f args|projection argument]; cbn [infer]; try discriminate.
   - destruct (C.lookup x delta) as [[position decl]|] eqn:found; [|discriminate].
     intros [= <-]. constructor.
     exact (A.variable_annotation Sigma delta Gamma x position decl realization found).

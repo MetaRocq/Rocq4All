@@ -34,7 +34,7 @@ Proof.
   induction t as
     [i|fv|universe|key instance|ind instance|ind index instance|ind value|
      na A B IHA IHB|na A B IHA IHB|na v A B IHv IHA IHB|
-     f args IHf IHargs] using term_induction; intros k n rho H;
+     f args IHf IHargs|p c IHc] using term_induction; intros k n rho H;
     cbn [scoped close_at Ast.lift] in *; try reflexivity.
   - assert (Nat.leb k i = false) as small by (apply Nat.leb_gt; lia).
     now rewrite small.
@@ -52,6 +52,7 @@ Proof.
     + rewrite map_map. apply map_ext_in. intros a present.
       pose proof ((proj1 (Forall_forall _ _) IHargs) a present) as IH.
       apply IH. now apply (proj1 (Forall_forall _ _) Hargs).
+  - f_equal. now apply IHc.
 Qed.
 
 (** Main M0 substitution identity. The source closing depth reserves the
@@ -66,7 +67,7 @@ Proof.
   induction t as
     [i|fv|universe|key instance|ind instance|ind index instance|ind value|
      na A B IHA IHB|na A B IHA IHB|na v A B IHv IHA IHB|
-     f args IHf IHargs] using term_induction; intros k values rho Hclosed;
+     f args IHf IHargs|p c IHc] using term_induction; intros k values rho Hclosed;
     cbn [instantiate_at close_at Ast.subst]; try reflexivity.
   - destruct (Nat.leb k i) eqn:inside; [|reflexivity].
     rewrite nth_error_map.
@@ -95,6 +96,7 @@ Proof.
     rewrite !map_map. apply map_ext_in. intros a present.
     pose proof ((proj1 (Forall_forall _ _) IHargs) a present) as IH.
     now apply IH.
+  - f_equal. now apply IHc.
 Qed.
 
 Corollary close_instantiate_spine body args rho :
@@ -125,7 +127,7 @@ Proof.
   induction t as
     [i|fv|universe|key instance|ind instance|ind index instance|ind value|
      na A B IHA IHB|na A B IHA IHB|na v A B IHv IHA IHB|
-     f args IHf IHargs] using term_induction; intros x k rho;
+     f args IHf IHargs|p c IHc] using term_induction; intros x k rho;
     cbn [abstract_at close_at]; try reflexivity.
   - unfold extend. destruct (Pos.eqb x fv); cbn; f_equal; lia.
   - f_equal; [apply IHA|apply IHB].
@@ -134,6 +136,7 @@ Proof.
   - f_equal; [apply IHf|].
     rewrite map_map. apply map_ext_in. intros a present.
     exact ((proj1 (Forall_forall _ _) IHargs) a present x k rho).
+  - f_equal. apply IHc.
 Qed.
 
 Theorem instantiate_abstract t : forall x k,
@@ -142,7 +145,7 @@ Proof.
   induction t as
     [i|fv|universe|key instance|ind instance|ind index instance|ind value|
      na A B IHA IHB|na A B IHA IHB|na v A B IHv IHA IHB|
-     f args IHf IHargs] using term_induction; intros x k closed;
+     f args IHf IHargs|p c IHc] using term_induction; intros x k closed;
     cbn [scoped abstract_at instantiate_at] in *; try reflexivity.
   - assert (Nat.leb k i = false) as small by (apply Nat.leb_gt; lia).
     now rewrite small.
@@ -159,6 +162,7 @@ Proof.
       pose proof ((proj1 (Forall_forall _ _) IHargs) a present) as IH.
       apply IH. now apply (proj1 (Forall_forall _ _) Hargs).
     + apply map_id.
+  - f_equal. now apply IHc.
 Qed.
 
 Lemma instantiate_empty t : forall k, instantiate_at k [] t = t.
@@ -166,7 +170,7 @@ Proof.
   induction t as
     [i|fv|universe|key instance|ind instance|ind index instance|ind value|
      na A B IHA IHB|na A B IHA IHB|na v A B IHv IHA IHB|
-     f args IHf IHargs] using term_induction; intro k;
+     f args IHf IHargs|p c IHc] using term_induction; intro k;
     cbn [instantiate_at]; try reflexivity.
   - destruct (Nat.leb k i); [destruct (i - k); cbn; f_equal; lia|reflexivity].
   - now rewrite IHA, IHB.
@@ -176,6 +180,7 @@ Proof.
     + apply map_ext_in. intros a present.
       exact ((proj1 (Forall_forall _ _) IHargs) a present k).
     + apply map_id.
+  - now rewrite IHc.
 Qed.
 
 (** Closing already canonicalizes application spines. This matters because
@@ -195,7 +200,7 @@ Proof.
   induction t as
     [i|fv|universe|key instance|ind instance|ind index instance|ind value|
      na A B IHA IHB|na A B IHA IHB|na v A B IHv IHA IHB|
-     f args IHf IHargs] using term_induction; intros x k bounded unused;
+     f args IHf IHargs|p c IHc] using term_induction; intros x k bounded unused;
     cbn [scoped fresh instantiate_at abstract_at] in *; try reflexivity.
   - destruct (Nat.leb k i) eqn:inside; [|reflexivity].
     apply Nat.leb_le in inside. assert (i = k) by lia. subst i.
@@ -215,6 +220,7 @@ Proof.
       * exact ((proj1 (Forall_forall _ _) Hargs) a present).
       * exact ((proj1 (Forall_forall _ _) Uargs) a present).
     + apply map_id.
+  - f_equal. now apply IHc.
 Qed.
 
 (** Entering a binder with a fresh free variable and closing in the extended

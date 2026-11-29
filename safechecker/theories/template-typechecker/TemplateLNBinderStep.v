@@ -3,7 +3,7 @@
     correspondence on each supported source rule. *)
 
 From Stdlib Require Import List Arith.
-From MetaRocq.Common Require Import config BasicAst Kernames Universes.
+From MetaRocq.Common Require Import config BasicAst Kernames Universes Reflect.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalSound.
@@ -136,7 +136,7 @@ Lemma drop_lambdas_shape count head body :
 Proof.
   revert head. induction count as [|count IH]; intros head computed.
   - injection computed as ->. now exists [].
-  - destruct head as [i|x|s|c u|i u|i n u|i n|na A b|na A b|na v A b|f args];
+  - destruct head as [i|x|s|c u|i u|i n u|i n|na A b|na A b|na v A b|f args|projection argument];
       cbn in computed; try discriminate.
     destruct (IH b computed) as [binders [size shape]].
     exists ((na, A) :: binders). split; cbn; [now rewrite size|now rewrite shape].
@@ -161,17 +161,43 @@ Definition reassociate (raw : L.term) : option L.term :=
   | _ => None
   end.
 
+(** Select a field only from an exposed constructor of the projection's
+    family. The annotated correspondence checks the actual projection. *)
+Definition projection_beta (raw : L.term) : option L.term :=
+  match raw with
+  | L.proj p (L.app (L.constructor ind 0 _) fields) =>
+      if eq_inductive ind p.(proj_ind)
+      then nth_error fields (p.(proj_npars) + p.(proj_arg))
+      else None
+  | _ => None
+  end.
+
+Definition projection_receiver env unfolds delta raw : option L.term :=
+  match raw with
+  | L.proj p receiver =>
+      option_map (L.proj p) (spine_root env unfolds delta Relevant receiver)
+  | _ => None
+  end.
+
 Definition comparison_root env unfolds delta r raw :=
   match r with
   | Irrelevant => None
   | Relevant =>
-      match reassociate raw with
+      match projection_beta raw with
       | Some result => Some result
       | None =>
-          match batch_beta raw with
+        match projection_receiver env unfolds delta raw with
+        | Some result => Some result
+        | None =>
+          match reassociate raw with
           | Some result => Some result
-          | None => spine_root env unfolds delta Relevant raw
+          | None =>
+              match batch_beta raw with
+              | Some result => Some result
+              | None => spine_root env unfolds delta Relevant raw
+              end
           end
+        end
       end
   end.
 

@@ -9,8 +9,8 @@ extracted pilot.
 
 The new core has de Bruijn bound variables and positive free-variable names,
 sorts, constants, inductive/constructor heads, natural literals, dependent
-products, lambdas, lets and application spines. It has no casts, evars, cases,
-projections, recursive blocks, native metadata or memo tables. Applications
+products, lambdas, lets, application spines and record projections. It has no
+casts, evars, cases, recursive blocks, native metadata or memo tables. Applications
 are canonicalized when closing to Template syntax; the internal core does not
 yet enforce a canonical-spine invariant by construction.
 
@@ -47,6 +47,17 @@ lambdas, argument order, removal of an entire binder prefix, free-name
 distinction, canonicalized spines, inert sorts, actual reference beta-spine
 agreement and a counterexample showing why the local-closure premise cannot
 be dropped. Every example is a Rocq proof; no checker success is assumed.
+
+## Projection and type reduction validation
+
+The refreshed pilot checked both workers on the same nine complete environments
+and compared equal checked outputs. Both declined the malformed bound variable
+fixture after import. It recorded nine direct LN successes among 141 constant
+comparisons. The measured times remained comparable for the larger fixtures
+in this run, with 74.74 s versus 76.98 s for S1.r5 and 52.56 s versus 51.63 s
+for Int32. The source now has 88 regression examples. The projection and
+binder correctness queries report only globals already present in the reference
+audit. See [projection validation](../tools/benchmarks/ln-checker-m0/projection-validation.json).
 
 ## Validation
 
@@ -185,9 +196,15 @@ atoms. The existing join and sort computations remain in the pipeline.
 `TemplateLNBinderInference` infers dependent products, lambdas, lets and
 application spines. It opens binders with fresh names in immutable contexts.
 Applications check arguments in order and instantiate the dependent result
-after each argument. The checker uses exact equality of closed type erasures
-as a sufficient condition. More general conversion obligations defer to the
-reference worker.
+after each argument. They expose hidden products with bounded root reduction.
+Type checking first compares exact closed erasures and can also compare
+residual types after bounded reduction. Global unfolding for these attempts
+respects the translated declaration's height.
+
+Projection inference uses the reference record metadata to instantiate the
+dependent field type. Reduction can expose a relevant receiver and select a
+field of an exposed constructor. The proof derives receiver relevance and
+selection correctness from the actual annotated projection typing.
 
 `TemplateLNConstantCheck` checks an ordinary constant's reference cast view
 and declared relevance. Its positive result supplies a genuine annotated

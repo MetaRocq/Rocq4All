@@ -22,7 +22,8 @@ Module TemplateLN.
 | prod : aname -> term -> term -> term
 | lam : aname -> term -> term -> term
 | letin : aname -> term -> term -> term -> term
-| app : term -> list term -> term.
+| app : term -> list term -> term
+| proj : projection -> term -> term.
 
 (** Deep induction exposes the hypotheses for every spine argument. *)
 Lemma term_induction (P : term -> Prop)
@@ -35,7 +36,8 @@ Lemma term_induction (P : term -> Prop)
   (Hp : forall na A B, P A -> P B -> P (prod na A B))
   (Hl : forall na A b, P A -> P b -> P (lam na A b))
   (Hd : forall na v A b, P v -> P A -> P b -> P (letin na v A b))
-  (Ha : forall f args, P f -> Forall P args -> P (app f args)) :
+  (Ha : forall f args, P f -> Forall P args -> P (app f args))
+  (Hproj : forall p t, P t -> P (proj p t)) :
   forall t, P t.
 Proof.
   fix IH 1. intro t; destruct t.
@@ -51,6 +53,7 @@ Proof.
   - apply Hd; apply IH.
   - apply Ha; [apply IH|].
     induction l; constructor; auto.
+  - apply Hproj, IH.
 Qed.
 
 (** [scoped k t] allows exactly the locally bound indices below [k]. Free
@@ -62,6 +65,7 @@ Fixpoint scoped (k : nat) (t : term) {struct t} : Prop :=
   | letin _ v A b => scoped k v /\ scoped k A /\ scoped (S k) b
   | app f args => scoped k f /\
       fold_right (fun a rest => scoped k a /\ rest) True args
+  | proj _ c => scoped k c
   | _ => True
   end.
 
@@ -74,6 +78,7 @@ Fixpoint fresh (x : positive) (t : term) {struct t} : Prop :=
   | letin _ v A b => fresh x v /\ fresh x A /\ fresh x b
   | app f args => fresh x f /\
       fold_right (fun a rest => fresh x a /\ rest) True args
+  | proj _ c => fresh x c
   | _ => True
   end.
 
@@ -118,6 +123,7 @@ Fixpoint instantiate_at (k : nat) (values : list term) (t : term) : term :=
       (instantiate_at k values A) (instantiate_at (S k) values b)
   | app f args => app (instantiate_at k values f)
       (map (instantiate_at k values) args)
+  | proj p c => proj p (instantiate_at k values c)
   | _ => t
   end.
 
@@ -136,6 +142,7 @@ Fixpoint abstract_at (x : positive) (k : nat) (t : term) : term :=
   | letin na v A b => letin na (abstract_at x k v)
       (abstract_at x k A) (abstract_at x (S k) b)
   | app f args => app (abstract_at x k f) (map (abstract_at x k) args)
+  | proj p c => proj p (abstract_at x k c)
   | _ => t
   end.
 
@@ -157,6 +164,7 @@ Fixpoint close_at (depth : nat) (rho : closing) (t : term) : Ast.term :=
   | lam na A b => Ast.tLambda na (close_at depth rho A) (close_at (S depth) rho b)
   | letin na v A b => Ast.tLetIn na (close_at depth rho v)
       (close_at depth rho A) (close_at (S depth) rho b)
+  | proj p c => Ast.tProj p (close_at depth rho c)
   | app f args => Ast.mkApps (close_at depth rho f) (map (close_at depth rho) args)
   end.
 

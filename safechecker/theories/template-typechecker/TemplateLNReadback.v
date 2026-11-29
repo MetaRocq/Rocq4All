@@ -35,6 +35,7 @@ Fixpoint read_at (delta : C.context) (depth : nat) (raw : Ast.term) : option L.t
   | Ast.tLetIn na v A b =>
       then_read (read v) (fun value => then_read (read A) (fun a =>
         option_map (L.letin na value a) (under_binder b)))
+  | Ast.tProj p c => option_map (L.proj p) (read c)
   | Ast.tApp f args =>
       then_read (read f) (fun head =>
         option_map (L.app head)

@@ -5,7 +5,7 @@ From Stdlib Require Import List Arith BinPos.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Kernames Universes Reflect EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
-  PCUICAnnotatedCumulTyping PCUICPrimitiveFree.
+  PCUICAnnotatedCumulTyping PCUICPrimitiveFree PCUICConversionChain PCUICWfUniverses.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalCertificate.
 From MetaRocq.Template Require Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
@@ -17,7 +17,9 @@ From MetaRocq.PCUIC Require Import PCUICAnnotatedTypingBoundary PCUICAlphaAdmiss
 From MetaRocq.PCUIC.Conversion Require Import PCUICChainCollapse PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import TemplateSyntaxEquality.
 From MetaRocq.SafeChecker Require Import TemplateConversionSplitTypes
-  TemplateConversionVerdicts.
+  TemplateConversionVerdicts TemplateLNBinderStep TemplateLNHeadComparison
+  TemplateLNRootSoundness TemplateLNReduction TemplateDirectCheckEliminations
+  TemplateDirectConversionModel.
 Import ListNotations.
 Local Open Scope bool_scope.
 
@@ -48,7 +50,7 @@ Section Algorithm.
 Context (declarations : Ast.Env.global_declarations)
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool).
 
-Definition same_type delta left right :=
+Definition same_closed_type delta left right :=
   eqb_template_term (L.close (C.assignment delta) left)
     (L.close (C.assignment delta) right).
 
@@ -61,14 +63,42 @@ Definition domain_for delta (na : aname) infer_domain raw_domain :=
     end
   else None.
 
+Definition unfold_function_type kn :=
+  match template_lookup declarations kn with
+  | Some (Ast.Env.ConstantDecl cb) =>
+      negb (Nat.eqb cb.(Ast.Env.cst_height) 0)
+  | _ => false
+  end.
+
+(** An inferred carrier can hide its product behind an alias or a binder
+    redex. This bounded attempt uses the same certified root steps as LN
+    comparison and preserves the caller's reference fallback. *)
+Definition reduce_type delta T :=
+  TemplateLNHeadComparison.reduce
+    (TemplateLNBinderStep.comparison_root declarations unfold_function_type delta Relevant)
+    8 T.
+
+Definition expose_function_type delta T : option L.term :=
+  match T with
+  | L.prod _ _ _ => Some T
+  | _ => reduce_type delta T
+  end.
+
+Definition same_type delta left right :=
+  if same_closed_type delta left right then true
+  else match reduce_type delta left, reduce_type delta right with
+       | Some left', Some right' => same_closed_type delta left' right'
+       | _, _ => false
+       end.
+
 Fixpoint infer_arguments delta (infer_argument : L.term -> option L.term)
     function_type arguments : option L.term :=
   match arguments with
   | [] => Some function_type
   | argument :: rest =>
       if R.validb delta argument then
-        match function_type, infer_argument argument with
-        | L.prod _ domain codomain, Some actual =>
+        match expose_function_type delta function_type, infer_argument argument with
+        | Some (L.prod _ domain codomain), Some actual =>
             if same_type delta actual domain
             then infer_arguments delta infer_argument
               (L.instantiate [argument] codomain) rest
@@ -124,11 +154,23 @@ Fixpoint infer fuel (next : positive) (delta : C.context) (raw : L.term) : optio
         | Some T => infer_arguments delta (infer remaining next delta) T arguments
         | None => None
         end
+    | L.proj p receiver =>
+        match infer remaining next delta receiver with
+        | Some T =>
+            match reduce_type delta T with
+            | Some exposed =>
+                R.then_read (direct_projection_result declarations p
+                  (L.close (C.assignment delta) receiver) (L.close (C.assignment delta) exposed))
+                  (R.read delta)
+            | None => None
+            end
+        | None => None
+        end
     | _ => TemplateLNAtomicInference.infer declarations valid_sort valid_instance delta raw
     end
   end.
-(** An exact match between closed encodings is a sufficient type check.
-    A failed match leaves conversions requiring more work to the reference. *)
+(** Check the expected sort and compare the inferred carrier with the
+    expected type using exact equality and bounded root reduction. *)
 Definition check fuel next delta raw expected : option sort :=
   match infer fuel next delta expected, infer fuel next delta raw with
   | Some (L.sort s), Some actual =>
@@ -198,7 +240,7 @@ Proof.
   unfold domain_for.
   destruct (R.validb delta domain) eqn:valid; [|discriminate].
   destruct (infer_domain domain) as [T|] eqn:domain_run; [|discriminate].
-  destruct T as [i|x|s0|key instance|i instance|i n instance|i n|na0 X Y|na0 X b|na0 v X b|f args]; try discriminate.
+  destruct T as [i|x|s0|key instance|i instance|i n instance|i n|na0 X Y|na0 X b|na0 v X b|f args|projection argument]; try discriminate.
   destruct (eqb_spec (relevance_of_sort s0) na.(binder_relevance)); [|discriminate].
   intros [= <-]. split; [now apply R.validb_sound|].
   destruct (sound _ eq_refl) as [annotation].
@@ -206,39 +248,87 @@ Proof.
   constructor. exists source. auto.
 Qed.
 
+Lemma reduce_type_sound delta Gamma raw result carrier s :
+  TemplateLNTyping.realizes Sigma delta Gamma ->
+  reduce_type declarations delta raw = Some result ->
+  Sigma ⨾ Gamma ⊢ carrier : tSort s ->
+  trans carrier = L.close (C.assignment delta) raw ->
+  ∥ TemplateLNReduction.annotated_step (Sigma := Sigma)
+        delta Gamma raw result carrier (tSort s) ∥.
+Proof.
+  intros realized reduced sorted erased.
+  pose proof (local := TemplateLNTyping.wellformed_context Sigma delta Gamma realized).
+  pose proof (sort_type := type_Sort Sigma Gamma s local (typing_wf_sort wfSigma sorted)).
+  assert (relevant : Sort.is_sprop (Sort.super s) = false) by now destruct s.
+  pose proof (step := TemplateLNRootSoundness.comparison_root_sound wfSigma translated
+    hInj hHeads hNorm delta Gamma realized (unfold_function_type declarations)
+    (tSort s) (Sort.super s) sort_type relevant).
+  exact (TemplateLNHeadComparison.reduce_sound wfSigma delta Gamma (tSort s) _ step
+    8 raw result carrier reduced sorted erased).
+Qed.
+
+Lemma closed_types_chain delta Gamma left right U T sU sT :
+  Sigma ⨾ Gamma ⊢ U : tSort sU ->
+  Sigma ⨾ Gamma ⊢ T : tSort sT ->
+  trans U = L.close (C.assignment delta) left ->
+  trans T = L.close (C.assignment delta) right ->
+  same_closed_type delta left right = true ->
+  Chain Sigma Gamma U T.
+Proof.
+  intros sorted_U sorted_T erased_U erased_T equal.
+  assert (same : trans U = trans T).
+  { unfold same_closed_type in equal.
+    destruct (eqb_template_term_spec (L.close (C.assignment delta) left)
+      (L.close (C.assignment delta) right)); congruence. }
+  pose proof (TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erasure_agreement
+    wfSigma hInj hNorm U T Gamma Gamma _ _ same sorted_U sorted_T) as agreement.
+  exact (TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.erased_type_chain
+    wfSigma hInj hHeads hNorm hComparison agreement sorted_U sorted_T).
+Qed.
+
 Lemma retype_checked delta Gamma raw actual expected T s :
+  TemplateLNTyping.realizes Sigma delta Gamma ->
   A.annotation Sigma delta Gamma raw actual ->
   Sigma ⨾ Gamma ⊢ T : tSort s ->
   trans T = L.close (C.assignment delta) expected ->
-  same_type delta actual expected = true ->
-  A.checked Sigma delta Gamma raw T.
+  same_type declarations delta actual expected = true ->
+  ∥ A.checked Sigma delta Gamma raw T ∥.
 Proof.
-  intros [source U typed erased erased_U] sorted_T erased_T.
-  intro check.
-  assert (same_erasure : L.close (C.assignment delta) actual =
-    L.close (C.assignment delta) expected).
-  { unfold same_type in check.
-    destruct (eqb_template_term_spec (L.close (C.assignment delta) actual)
-      (L.close (C.assignment delta) expected)); [assumption|discriminate]. }
+  intros realized [source U typed erased erased_U] sorted_T erased_T.
   destruct (annotated_typing_boundary (wfΣ := wfSigma) typed) as [sU sorted_U].
-  assert (same : trans U = trans T) by congruence.
-  pose proof (TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erasure_agreement
-    wfSigma hInj hNorm U T Gamma Gamma _ _ same sorted_U sorted_T) as agreement.
-  pose proof (TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.erased_type_chain
-    wfSigma hInj hHeads hNorm hComparison agreement sorted_U sorted_T) as chain.
-  exact {| A.checked_term := source; A.checked_typing := chain_retype wfSigma chain typed;
-           A.checked_closes := erased |}.
+  unfold same_type. destruct (same_closed_type delta actual expected) eqn:equal.
+  - intros _. constructor.
+    refine {| A.checked_term := source; A.checked_closes := erased |}.
+    apply (chain_retype wfSigma (closed_types_chain _ _ _ _ _ _ _ _
+      sorted_U sorted_T erased_U erased_T equal) typed).
+  - destruct (reduce_type declarations delta actual) as [left'|] eqn:reduce_left;
+      [|discriminate].
+    destruct (reduce_type declarations delta expected) as [right'|] eqn:reduce_right;
+      [|discriminate].
+    intros same.
+    destruct (reduce_type_sound _ _ _ _ _ _ realized reduce_left sorted_U erased_U)
+      as [[U' _ sorted_U' conv_U _ erased_U']].
+    destruct (reduce_type_sound _ _ _ _ _ _ realized reduce_right sorted_T erased_T)
+      as [[T' _ sorted_T' conv_T _ erased_T']].
+    pose proof (closed_types_chain _ _ _ _ _ _ _ _
+      sorted_U' sorted_T' erased_U' erased_T' same) as middle.
+    constructor. refine {| A.checked_term := source; A.checked_closes := erased |}.
+    apply (chain_retype wfSigma
+      (chain_cons (sU; conv_U)
+        (chain_trans middle (chain_sym (chain_cons (s; conv_T) (chain_nil Sigma Gamma T')))))
+      typed).
 Qed.
 
 Lemma application_step delta Gamma head_raw argument na dom codom actual :
+  TemplateLNTyping.realizes Sigma delta Gamma ->
   A.annotation Sigma delta Gamma head_raw (L.prod na dom codom) ->
   A.annotation Sigma delta Gamma argument actual ->
   R.validb delta argument = true ->
-  same_type delta actual dom = true ->
-  A.annotation Sigma delta Gamma (L.app head_raw [argument])
-    (L.instantiate [argument] codom).
+  same_type declarations delta actual dom = true ->
+  ∥ A.annotation Sigma delta Gamma (L.app head_raw [argument])
+    (L.instantiate [argument] codom) ∥.
 Proof.
-  intros [head carrier head_typed head_erased carrier_erased] argument_annotation
+  intros realized [head carrier head_typed head_erased carrier_erased] argument_annotation
     valid_argument same.
   change (trans carrier =
     Ast.tProd na (L.close (C.assignment delta) dom)
@@ -255,25 +345,51 @@ Proof.
   destruct (inversion_tProd sorted_product) as [domain_judgment sorted_B].
   destruct domain_judgment as [ignored [domain_sort [sorted_A bundled]]].
   destruct bundled as [[same_sort relevant]]. cbn in same_sort. subst domain_sort.
-  eapply (A.application_annotation Sigma delta Gamma head_raw argument na A0 B sA sB codom).
+  destruct (retype_checked _ _ _ _ _ _ _ realized argument_annotation sorted_A erased_A same)
+    as [checked_argument].
+  constructor. eapply (A.application_annotation Sigma delta Gamma head_raw argument na A0 B sA sB codom).
   - exact (ignored, (sA; (sorted_A, box (conj eq_refl relevant)))).
   - exact sorted_B.
   - exact erased_B.
   - exact (proj1 (R.validb_sound _ _ valid_argument)).
   - exact {| A.checked_term := head; A.checked_typing := typed_head;
              A.checked_closes := head_erased |}.
-  - exact (retype_checked _ _ _ _ _ _ _ argument_annotation sorted_A erased_A same).
+  - exact checked_argument.
+Qed.
+
+Lemma expose_function_type_sound delta Gamma head raw result :
+  TemplateLNTyping.realizes Sigma delta Gamma ->
+  A.annotation Sigma delta Gamma head raw ->
+  expose_function_type declarations delta raw = Some result ->
+  ∥ A.annotation Sigma delta Gamma head result ∥.
+Proof.
+  intros realized [source carrier typed erased erased_carrier].
+  destruct (annotated_typing_boundary (wfΣ := wfSigma) typed) as [s sorted].
+  unfold expose_function_type. destruct raw;
+    try (intros [= <-]; constructor; exact
+      {| A.annotated_term := source; A.annotated_type := carrier;
+         A.annotated_typing := typed; A.annotated_term_closes := erased;
+         A.annotated_type_closes := erased_carrier |}).
+  all: intro reduced;
+    destruct (reduce_type_sound _ _ _ _ _ _ realized reduced sorted erased_carrier)
+      as [[exposed _ _ converted _ erased_exposed]];
+    constructor; refine
+      {| A.annotated_term := source; A.annotated_type := exposed;
+         A.annotated_term_closes := erased; A.annotated_type_closes := erased_exposed |};
+    apply (chain_retype wfSigma
+      (chain_cons (s; converted) (chain_nil Sigma Gamma exposed)) typed).
 Qed.
 
 Lemma infer_arguments_sound delta Gamma infer_argument arguments :
+  TemplateLNTyping.realizes Sigma delta Gamma ->
   (forall raw T, infer_argument raw = Some T ->
     ∥ A.annotation Sigma delta Gamma raw T ∥) ->
   forall head function_type result,
     A.annotation Sigma delta Gamma head function_type ->
-    infer_arguments delta infer_argument function_type arguments = Some result ->
+    infer_arguments declarations delta infer_argument function_type arguments = Some result ->
     ∥ A.annotation Sigma delta Gamma (L.app head arguments) result ∥.
 Proof.
-  intros sound. induction arguments as [|argument rest IH];
+  intros realized sound. induction arguments as [|argument rest IH];
     intros head function_type result head_annotation computed.
   - cbn [infer_arguments] in computed. inversion computed; subst result.
     destruct head_annotation as [source carrier typed erased type_erased].
@@ -282,13 +398,17 @@ Proof.
     cbn [L.close L.close_at map]. now rewrite AstUtils.mkApps_nil.
   - cbn [infer_arguments] in computed.
     destruct (R.validb delta argument) eqn:valid; [|discriminate].
-    destruct function_type as [i|x|s|key instance|i instance|i n instance|i n|
-      na dom codom|na dom body|na v dom body|g spine]; try discriminate.
+    destruct (expose_function_type declarations delta function_type) as [exposed|]
+      eqn:exposed_run; [|discriminate].
+    destruct (expose_function_type_sound _ _ _ _ _ realized head_annotation exposed_run)
+      as [exposed_annotation].
+    destruct exposed as [i|x|s|key instance|i instance|i n instance|i n|
+      na dom codom|na dom body|na v dom body|g spine|projection receiver]; try discriminate.
     destruct (infer_argument argument) as [actual|] eqn:argument_run; [|discriminate].
-    destruct (same_type delta actual dom) eqn:same; [|discriminate].
+    destruct (same_type declarations delta actual dom) eqn:same; [|discriminate].
     destruct (sound _ _ argument_run) as [argument_annotation].
-    pose proof (application_step _ _ _ _ _ _ _ _ head_annotation argument_annotation
-      valid same) as applied.
+    destruct (application_step _ _ _ _ _ _ _ _ realized exposed_annotation argument_annotation
+      valid same) as [applied].
     destruct (IH (L.app head [argument]) _ _ applied computed)
       as [[source carrier typed erased type_erased]].
     constructor.
@@ -342,7 +462,7 @@ Proof.
   induction fuel as [|fuel IH]; intros next delta Gamma raw result realization above;
     [discriminate|].
   destruct raw as [i|x|s|key instance|i instance|i n instance|i n|
-    na dom codom|na dom body|na v dom body|f args]; cbn [infer];
+    na dom codom|na dom body|na v dom body|f args|projection argument]; cbn [infer];
     try (eapply TemplateLNAtomicInference.infer_sound; eassumption).
   - binder_setup.
     destruct body_type; try discriminate.
@@ -374,7 +494,7 @@ Proof.
     destruct (domain_for delta na (inferred fuel next delta) dom) as [s|]
       eqn:domain_run; [|discriminate].
     destruct (inferred fuel next delta v) as [actual|] eqn:value_run; [|discriminate].
-    destruct (same_type delta actual dom) eqn:same; [|discriminate].
+    destruct (same_type declarations delta actual dom) eqn:same; [|discriminate].
     destruct (inferred fuel (Pos.succ next) (C.Decl next na (Some v) dom :: delta)
       (L.instantiate [L.fvar next] body)) as [B|] eqn:body_run; [|discriminate].
     intros [= <-].
@@ -382,8 +502,8 @@ Proof.
       (fun T computed => IH next delta Gamma dom T realization above computed) domain_run)
       as [domain_valid [[domain [[domain_sorted domain_erased] domain_relevant]]]].
     destruct (IH next delta Gamma v actual realization above value_run) as [value_annotation].
-    destruct (retype_checked _ _ _ _ _ _ _ value_annotation domain_sorted domain_erased same)
-      as [a typed_a erased_a].
+    destruct (retype_checked _ _ _ _ _ _ _ realization value_annotation domain_sorted domain_erased same)
+      as [[a typed_a erased_a]].
     apply R.validb_sound in value_valid.
     assert (unused : ~ In next (C.names delta)) by now apply C.above_fresh.
     destruct (binder_validb_sound _ _ _ above body_valid) as [body_scoped body_fresh].
@@ -409,8 +529,35 @@ Proof.
   - destruct (inferred fuel next delta f) as [head_type|] eqn:head_run; [|discriminate].
     intro computed.
     destruct (IH _ _ _ _ _ realization above head_run) as [head_annotation].
-    eapply infer_arguments_sound; [|exact head_annotation|exact computed].
+    eapply infer_arguments_sound; [exact realization| |exact head_annotation|exact computed].
     intros raw T answer. exact (IH _ _ _ _ _ realization above answer).
+  - destruct (inferred fuel next delta argument) as [receiver_type|] eqn:receiver_run;
+      [|discriminate].
+    destruct (reduce_type declarations delta receiver_type) as [exposed|] eqn:reduced;
+      [|discriminate].
+    unfold R.then_read.
+    destruct (direct_projection_result declarations projection
+      (L.close (C.assignment delta) argument) (L.close (C.assignment delta) exposed))
+      as [raw_type|] eqn:projected; [|discriminate].
+    intro read.
+    destruct (R.read_sound _ _ _ read) as [_ exact_type].
+    destruct (IH _ _ _ _ _ realization above receiver_run)
+      as [[receiver carrier typed exact_receiver exact_carrier]].
+    destruct (annotated_typing_boundary (wfΣ := wfSigma) typed) as [s sorted].
+    destruct (reduce_type_sound _ _ _ _ _ _ realization reduced sorted exact_carrier)
+      as [[carrier' _ sorted' converted _ exact_carrier']].
+    pose proof (typed' := chain_retype wfSigma
+      (chain_cons (s; converted) (chain_nil Sigma Gamma carrier')) typed).
+    rewrite <- exact_receiver, <- exact_carrier' in projected.
+    destruct (direct_projection_result_sound wfSigma hInj hNorm
+      (completed_direct_environment_contract wfSigma declarations translated)
+      Gamma projection receiver carrier' s raw_type typed' sorted' projected)
+      as [[source [carrier_out [[typed_out exact_source] exact_carrier_out]]]].
+    constructor.
+    refine {| A.annotated_term := source; A.annotated_type := carrier_out;
+      A.annotated_typing := typed_out |}.
+    + cbn. now rewrite exact_source, exact_receiver.
+    + now rewrite exact_carrier_out, exact_type.
 Qed.
 Theorem check_sound fuel next delta Gamma raw expected s :
   TemplateLNTyping.realizes Sigma delta Gamma ->
@@ -425,16 +572,17 @@ Proof.
   destruct (inferred fuel next delta expected) as [sort_type|] eqn:expected_run;
     [|discriminate].
   destruct sort_type as [i|x|r|key instance|i instance|i n instance|i n|
-    na X Y|na X b|na v X b|f args]; try discriminate.
+    na X Y|na X b|na v X b|f args|projection argument]; try discriminate.
   destruct (inferred fuel next delta raw) as [actual|] eqn:subject_run;
     [|discriminate].
-  destruct (same_type delta actual expected) eqn:same; [|discriminate].
+  destruct (same_type declarations delta actual expected) eqn:same; [|discriminate].
   intros [= <-].
   destruct (infer_sound _ _ _ _ _ _ realized above expected_run) as [type_annotation].
   destruct (annotation_at_sort _ _ _ _ type_annotation) as [T [sorted erased]].
   destruct (infer_sound _ _ _ _ _ _ realized above subject_run) as [subject_annotation].
-  constructor. exists T.
-  exact ((sorted, erased), retype_checked _ _ _ _ _ _ _ subject_annotation sorted erased same).
+  destruct (retype_checked _ _ _ _ _ _ _ realized subject_annotation sorted erased same)
+    as [checked_subject].
+  constructor. exists T. exact ((sorted, erased), checked_subject).
 Qed.
 
 Theorem infer_template_sound fuel Gamma raw result :

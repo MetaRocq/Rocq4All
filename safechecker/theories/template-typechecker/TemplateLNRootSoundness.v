@@ -4,7 +4,7 @@
 
 From Stdlib Require Import List Arith.
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config BasicAst Kernames Universes.
+From MetaRocq.Common Require Import config BasicAst Kernames Universes Reflect.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICGuardSpecification PCUICAnnotatedCumulTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalCertificate
@@ -13,7 +13,9 @@ From MetaRocq.Template Require Ast AstUtils.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateLNSyntax TemplateLNScopes TemplateLNClosing
   TemplateLNContexts TemplateLNTyping TemplateLNReduction TemplateLNBinderStep
-  TemplateLNHeadComparison TemplateLNBeta TemplateConversion TemplateConversionSimulations.
+  TemplateLNHeadComparison TemplateLNBeta TemplateConversion TemplateConversionSimulations
+  TemplateConversionDeltaFreeSoundness TemplateConversionPartialProofs.
+From MetaRocq.PCUIC Require Import PCUICAnnotatedProjection.
 From MetaRocq.UntypedSafeChecker Require Import OracleWhnfAtoms OracleWhnfStatement OracleWhnfApp.
 Import ListNotations.
 
@@ -292,6 +294,92 @@ Proof.
   now rewrite AstUtils.mkApps_app, map_app.
 Qed.
 
+Lemma projection_beta_reaches raw after source carrier s :
+  Sigma ⨾ Gamma ⊢ carrier : tSort s ->
+  Sort.is_sprop s = false ->
+  B.projection_beta raw = Some after ->
+  Sigma ⨾ Gamma ⊢ source : carrier ->
+  trans source = L.close (C.assignment delta) raw ->
+  reaches (Σ := Sigma) Gamma source (L.close (C.assignment delta) after).
+Proof.
+  intros sorted relevant selected typed erased.
+  destruct raw; try discriminate.
+  destruct raw; try discriminate.
+  destruct raw; try discriminate.
+  match type of selected with
+  | B.projection_beta (L.proj _ (L.app (L.constructor _ ?index _) _)) = _ =>
+      destruct index; try discriminate
+  end.
+  cbn [B.projection_beta] in selected.
+  match type of selected with
+  | (if ?decision then _ else _) = _ =>
+      destruct decision eqn:family; [|discriminate]
+  end.
+  apply eqb_eq in family; subst.
+  cbn [L.close L.close_at] in erased.
+  match type of erased with
+  | _ = ?projected => eapply (reaches_lifts wfSigma hInj hNorm Gamma projected)
+  end.
+  - intros subject plain relt shape. destruct subject; try contradiction plain; expose_atomic_erasure shape.
+    injection shape as same_projection same_subject; subst.
+    intros assigned checked.
+
+    assert (received : AstUtils.decompose_app (trans subject) =
+      (Ast.tConstruct p.(proj_ind) 0 t, map (L.close (C.assignment delta)) l)).
+    { rewrite same_subject. destruct l; reflexivity. }
+    assert (field : nth_error (map (L.close (C.assignment delta)) l)
+      (p.(proj_npars) + p.(proj_arg)) = Some (L.close (C.assignment delta) after)).
+    { now rewrite nth_error_map, selected. }
+    destruct (TemplateDeltaFreeSource.result_projection wfSigma hNorm hInj hHeads
+      _ _ _ _ _ _ _ _ _ _ checked received field)
+      as [[target [exact_target [_ converted]]]].
+    constructor. exists target. split; [now inversion exact_target|exact converted].
+  - exists carrier, s. repeat split; assumption.
+  - exact erased.
+Qed.
+
+Lemma projection_receiver_reaches carrier s raw after source :
+  Sigma ⨾ Gamma ⊢ carrier : tSort s ->
+  Sort.is_sprop s = false ->
+  B.projection_receiver declarations unfolds delta raw = Some after ->
+  Sigma ⨾ Gamma ⊢ source : carrier ->
+  trans source = L.close (C.assignment delta) raw ->
+  reaches (Σ := Sigma) Gamma source (L.close (C.assignment delta) after).
+Proof.
+  intros sorted relevant selected typed erased.
+  destruct raw as [i|x|sort|kn u|i u|i n u|i n|na A T|na A body|
+    na value A body|head args|p receiver]; try discriminate.
+  cbn [B.projection_receiver] in selected.
+  destruct (B.spine_root declarations unfolds delta Relevant receiver)
+    as [next|] eqn:stepped; [|discriminate].
+  injection selected as <-.
+  cbn [L.close L.close_at] in erased.
+  eapply (reaches_lifts wfSigma hInj hNorm Gamma
+    (Ast.tProj p (L.close (C.assignment delta) receiver))).
+  - intros t plain relt shape. destruct t; try contradiction plain; expose_atomic_erasure shape.
+    injection shape as same_projection same_receiver; subst.
+    destruct relt as [A [r [checked [sorted_A relevant_A]]]].
+    destruct (annotated_projection_inversion checked)
+      as [md [id [cd [pd [decl [instance_ok [receiver_typed _]]]]]]].
+    assert (rel_A : is_relevant typing Sigma Gamma A).
+    { exists r. split; [exact sorted_A|].
+      constructor. destruct r; cbn in *; first [reflexivity | discriminate]. }
+    destruct (TemplateConversionPartialEndpoint.template_projection_scrutinee_relevant
+      wfSigma hInj hNorm checked rel_A receiver_typed)
+      as [receiver_sort [receiver_sorted [receiver_relevance]]].
+    assert (not_proof : Sort.is_sprop receiver_sort = false).
+    { destruct receiver_sort; cbn in *; first [reflexivity | discriminate]. }
+    destruct (spine_root_sound _ _ receiver_sorted not_proof _ _ _
+      stepped receiver_typed same_receiver) as [observed].
+    change (reaches (Σ := Sigma) Gamma (tProj p ui params s0 t)
+      (Ast.tProj p (L.close (C.assignment delta) next))).
+    apply (reaches_proj wfSigma).
+    eapply (reaches_conv wfSigma); [exact (step_converted _ _ _ _ _ _ observed)|].
+    rewrite <- (destination_erasure _ _ _ _ _ _ observed). apply reaches_refl.
+  - exists carrier, s. repeat split; assumption.
+  - exact erased.
+Qed.
+
 Lemma comparison_root_sound carrier s
   (sorted : Sigma ⨾ Gamma ⊢ carrier : tSort s)
   (relevant : Sort.is_sprop s = false)
@@ -302,6 +390,24 @@ Lemma comparison_root_sound carrier s
   ∥ annotated_step (Sigma := Sigma) delta Gamma raw after source carrier ∥.
 Proof.
   unfold B.comparison_root.
+  destruct (B.projection_beta raw) as [field|] eqn:projected.
+  { intros [= <-] typed erased.
+    destruct (projection_beta_reaches _ _ _ _ _ sorted relevant projected typed erased
+      carrier typed) as [[target [exact_target converted]]].
+    constructor.
+    exact {| destination := target; source_typed := typed;
+      destination_typed := snd (conv_typing wfSigma Gamma _ _ _ converted);
+      step_converted := converted; source_erasure := erased;
+      destination_erasure := exact_target |}. }
+  destruct (B.projection_receiver declarations unfolds delta raw) as [field|] eqn:projected_receiver.
+  { intros [= <-] typed erased.
+    destruct (projection_receiver_reaches _ _ _ _ _ sorted relevant projected_receiver typed erased
+      carrier typed) as [[target [exact_target converted]]].
+    constructor.
+    exact {| destination := target; source_typed := typed;
+      destination_typed := snd (conv_typing wfSigma Gamma _ _ _ converted);
+      step_converted := converted; source_erasure := erased;
+      destination_erasure := exact_target |}. }
   destruct (B.reassociate raw) as [joined|] eqn:reassociated.
   { intros [= <-] typed erased. constructor.
     refine {| destination := source; source_typed := typed;

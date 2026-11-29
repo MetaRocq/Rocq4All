@@ -9,6 +9,7 @@ From MetaRocq.SafeChecker Require Import TemplateLNSyntax TemplateLNReadback Tem
   TemplateConversionTestFixtures TemplateLNConstantCheck TemplateLNEnvironment
   TemplateDirectEnvCheck TemplateDirectDeclarationCheck.
 From MetaRocq.Utils Require Import PartialFixpoint.
+From MetaRocq.SafeChecker Require Import TemplateConversionDirectTests.
 From Partial Require Import PFix.
 From Partial Require Import Partial.
 Import ListNotations.
@@ -235,6 +236,89 @@ Example binder_inference_checks_a_whole_dependent_application_spine :
   I.infer_template [] always_sort always_instance 5
     [TemplateBasicAst.mkdecl label None (Ast.tRel 0); local_type]
     (Ast.mkApps dependent_identity [Ast.tRel 1; Ast.tRel 0]) = Some (Ast.tRel 1).
+Proof. reflexivity. Qed.
+
+Local Definition product_alias_key : kername := (MPfile [], "ln_product_alias").
+Local Definition product_alias_sort :=
+  Sort.sort_of_product (Sort.super Sort.type0) (Sort.super Sort.type0).
+Local Definition product_alias height : Ast.Env.global_declarations :=
+  [(product_alias_key, Ast.Env.ConstantDecl
+    {| Ast.Env.cst_type := Ast.tSort product_alias_sort;
+       Ast.Env.cst_body := Some (Ast.tProd label ty ty);
+       Ast.Env.cst_universes := Monomorphic_ctx;
+       Ast.Env.cst_relevance := Relevant;
+       Ast.Env.cst_quot := None;
+       Ast.Env.cst_height := height;
+       Ast.Env.cst_abbrev := false |})].
+Local Definition aliased_function_context :=
+  [TemplateBasicAst.mkdecl label None (Ast.tConst product_alias_key []); local_type].
+Local Definition aliased_function_application := Ast.mkApps (Ast.tRel 0) [Ast.tRel 1].
+
+Example binder_inference_exposes_a_transparent_function_type :
+  I.infer_template (product_alias 1) always_sort always_instance 5
+    aliased_function_context aliased_function_application =
+  Some (Ast.subst_instance_constr [] ty).
+Proof. reflexivity. Qed.
+
+Example binder_inference_defers_a_zero_height_function_type :
+  I.infer_template (product_alias 0) always_sort always_instance 5
+    aliased_function_context aliased_function_application = None.
+Proof. reflexivity. Qed.
+
+Example binder_checking_compares_a_transparent_type_alias :
+  I.check_template (product_alias 1) always_sort always_instance 5
+    [local_type] identity (Ast.tConst product_alias_key []) =
+  match Ast.subst_instance_constr [] (Ast.tSort product_alias_sort) with
+  | Ast.tSort s => Some s
+  | _ => None
+  end.
+Proof. reflexivity. Qed.
+
+Example binder_checking_defers_a_zero_height_type_alias :
+  I.check_template (product_alias 0) always_sort always_instance 5
+    [local_type] identity (Ast.tConst product_alias_key []) = None.
+Proof. reflexivity. Qed.
+
+Local Definition parameterized_record_type :=
+  Ast.mkApps (Ast.tInd direct_parameterized_record []) [Ast.tRel 0].
+Local Definition parameterized_record_context :=
+  [TemplateBasicAst.mkdecl label None parameterized_record_type; local_type].
+
+Example binder_inference_instantiates_a_dependent_projection_type :
+  I.infer_template direct_parameterized_env always_sort always_instance 5
+    parameterized_record_context
+    (Ast.tProj direct_parameterized_projection (Ast.tRel 0)) = Some (Ast.tRel 1).
+Proof. reflexivity. Qed.
+
+Example binder_inference_declines_the_wrong_projection_parameter_count :
+  I.infer_template direct_parameterized_env always_sort always_instance 5
+    parameterized_record_context
+    (Ast.tProj (mkProjection direct_parameterized_record 0 0) (Ast.tRel 0)) = None.
+Proof. reflexivity. Qed.
+
+Local Definition projected_identity :=
+  Ast.tProj direct_parameterized_projection
+    (Ast.mkApps (Ast.tConstruct direct_parameterized_record 0 []) [ty; Ast.tRel 0]).
+
+Example comparison_selects_field_after_record_parameter :
+  V.probe direct_parameterized_env allow 2 [local_type] Sort.type1
+    projected_identity (Ast.tRel 0) = Some true.
+Proof. reflexivity. Qed.
+
+Example comparison_declines_an_out_of_bounds_projection :
+  V.probe direct_parameterized_env allow 2 [local_type] Sort.type1
+    (Ast.tProj (mkProjection direct_parameterized_record 1 1)
+      (Ast.mkApps (Ast.tConstruct direct_parameterized_record 0 []) [ty; Ast.tRel 0]))
+    (Ast.tRel 0) = None.
+Proof. reflexivity. Qed.
+
+Example comparison_exposes_a_local_record_before_selecting_its_field :
+  V.probe direct_parameterized_env allow 3
+    [TemplateBasicAst.mkdecl label
+      (Some (Ast.mkApps (Ast.tConstruct direct_parameterized_record 0 []) [ty; Ast.tRel 0]))
+      (Ast.mkApps (Ast.tInd direct_parameterized_record []) [ty]); local_type]
+    Sort.type1 (Ast.tProj direct_parameterized_projection (Ast.tRel 0)) (Ast.tRel 1) =
+  Some true.
 Proof. reflexivity. Qed.
 
 Example binder_inference_checks_a_dependent_let_result :
