@@ -1020,6 +1020,20 @@ Proof.
   Timeout 30 ln_case_fixture.
 Qed.
 
+Example constant_projection_checks_a_case_receiver :
+  TemplateLNConstantCheck.check_elimination_body direct_parameterized_env
+    template_exact_universes
+    (backend := template_completed_backend direct_parameterized_env template_exact_universes)
+    (fun _ => true) always_instance (fun _ _ _ => false) 8 Relevant direct_B
+    (Ast.tProj direct_parameterized_projection ln_case_record)
+    (fun _ => p_ret None) ↦ Some (subst_instance_sort [] Sort.type0).
+Proof.
+  unfold ln_case_record, TemplateLNConstantCheck.check_elimination_body,
+    TemplateLNConstantCheck.check_body_attempt, TemplateLNCaseInference.check_inferred.
+  Timeout 25 ln_case_fixture.
+Qed.
+
+
 Local Definition ln_case_with_recursive_branch :=
   ln_case [ln_case_branch (Ast.tApp (Ast.tFix [ln_recursive_identity] 0) [direct_true]);
     ln_case_branch direct_false].

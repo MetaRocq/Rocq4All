@@ -140,7 +140,8 @@ Definition check_elimination_body declarations universes
                 check_body_attempt (fun _ =>
                   TemplateLNCaseInference.check_let declarations universes valid_sort valid_instance
                     fuel (Some guard) [] name value domain body raw_type) relevance reference
-            | Ast.tApp _ (_ :: _), _, S _ =>
+            | Ast.tApp _ (_ :: _), _, S _
+            | Ast.tProj _ _, _, S _ =>
                 check_body_attempt (fun _ =>
                   TemplateLNCaseInference.check_inferred declarations universes
                     valid_sort valid_instance fuel (Some guard) [] raw_type
@@ -297,6 +298,14 @@ Proof.
     exact (TemplateLNCaseInference.check_with_guard_correct wfSigma hInj hHeads hNorm
       hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
       instances environment conversion fuel (Some guard) [] _ raw_type guard_sound local).
+  - destruct fuel; [exact fallback|].
+    eapply check_body_attempt_correct; [exact positive|exact fallback|].
+    eapply (TemplateLNCaseInference.check_inferred_correct wfSigma hInj hHeads hNorm
+      hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
+      instances environment conversion (S fuel) (Some guard) [] _ raw_type _ guard_sound local).
+    now apply (TemplateLNCaseInference.infer_open_in_context_correct
+      wfSigma hInj hHeads hNorm hComparison translated valid_sort valid_instance
+      (fun s => proj1 (sorts s)) instances environment conversion).
   - eapply check_body_attempt_correct; [exact positive|exact fallback|].
     exact (TemplateLNRecursiveInference.check_correct wfSigma hInj hHeads hNorm
       hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))

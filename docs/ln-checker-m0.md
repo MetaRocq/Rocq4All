@@ -688,3 +688,22 @@ only globals present in the reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/relative-retry-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/relative-retry-assumptions.txt).
+
+## Projections at the constant boundary
+
+For a relevant constant with a projection body, bounded inference
+checks the original receiver and field metadata before comparing the
+inferred field type with the original declared type. A decline uses
+the reference continuation. The new fixture checks a projection whose
+receiver is a case returning parameterized records.
+
+All 142 LN examples passed under normal universe checking. The native
+pilot matched all 141 constant verdicts at fuel 64, with 107 direct
+accepts. At fuel 8, 82 of 134 import declarations used the direct path.
+The nine accepted environments had identical checked output. S1.r5
+took 15.85 ms with LN and 9.51 ms with the reference. Int32 took
+54.99 s with LN and 51.94 s with the reference. The assumption audit
+used only globals present in the reference audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/root-projection-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/root-projection-assumptions.txt).
