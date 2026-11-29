@@ -11,7 +11,19 @@ let elapsed operation =
 
 let verdict = function Some _ -> "accepted" | None -> "declined"
 
-let fuel = Datatypes.(S (S (S (S (S (S (S (S O))))))))
+let fuel =
+  let budget =
+    match Sys.getenv_opt "ROCQ4ALL_LN_PILOT_FUEL" with
+    | None -> 8
+    | Some value ->
+        match int_of_string_opt value with
+        | Some budget when 0 <= budget && budget <= 1024 -> budget
+        | _ -> invalid_arg "ROCQ4ALL_LN_PILOT_FUEL must be an integer from 0 to 1024"
+  in
+  let rec of_int acc n =
+    if n = 0 then acc else of_int (Datatypes.S acc) (n - 1)
+  in
+  of_int Datatypes.O budget
 
 (* Compare a declaration at a time so printing cannot retain two complete
    re-exports. Exact native structural equality avoids printing common data.

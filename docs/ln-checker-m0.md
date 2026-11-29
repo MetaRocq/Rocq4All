@@ -256,9 +256,23 @@ proofs. The native pilot uses the existing extraction configuration and
 runtime hooks. The LN proof development adds no inference cache or native
 interning invariant.
 
+## Literal and sort exposure
+
+The root reducer exposes a compact natural as zero or as one successor of
+a compact predecessor. The proof uses the original annotated PCUIC literal
+rule under its actual metadata and typing premises. Sort exposure in
+inference uses the same certified bounded reduction. Binder domains,
+product codomains and expected types can now reveal a sort through a
+transparent definition. Scope and free-name checks use one traversal.
+
+Set `ROCQ4ALL_LN_PILOT_FUEL` to choose the pilot's budget, which defaults to
+8. Three runs of the 141-constant diagnostic at each budget gave 44 direct
+LN accepts at 8 and 51 at 16, 32 and 64. All checked results agreed with the
+reference worker. The constant diagnostic uses canonical dependency views.
+
 ## Validation
 
-All 23 LN modules compiled with normal universe checking, including 99
+All 23 LN modules compiled with normal universe checking, including 105
 examples. Assumption queries for conversion, constant and environment
 correctness reported only globals already present in the reference checker
 audit. The explicit guard, normalization and environment correspondence
@@ -268,16 +282,16 @@ The fuel-8 native pilot accepted nine complete environments through both
 workers and compared the checked outputs declaration by declaration.
 `bad_bvar` declined in both workers. Three further fixtures declined in the
 shared Lean importer before checking. The separate constant diagnostic
-matched 141 worker results, with 42 positive LN probes.
+matched 141 worker results, with 44 positive LN probes.
 
 | Complete environment | LN entry | Reference entry |
 | --- | ---: | ---: |
-| S1.r5 | 82.41 s | 83.30 s |
-| Int32 | 50.62 s | 51.85 s |
+| S1.r5 | 82.95 s | 84.28 s |
+| Int32 | 51.64 s | 51.27 s |
 
 Each row times one run per entry. On these inputs the pilot measures
 comparable checking times. The positive constant path still depends on
 support for the syntax and the available type comparisons, so the benchmark
 records its coverage alongside the timings. See the
-[validation receipt](../tools/benchmarks/ln-checker-m0/readback-alpha-validation.json)
-and [assumption output](../tools/benchmarks/ln-checker-m0/readback-alpha-assumptions.txt).
+[validation receipt](../tools/benchmarks/ln-checker-m0/sort-view-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/sort-view-assumptions.txt).

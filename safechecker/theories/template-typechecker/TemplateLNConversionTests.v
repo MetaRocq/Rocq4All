@@ -514,3 +514,57 @@ Example atomic_inference_defers_a_constructor_that_needs_eta_expansion :
   TemplateLNAtomicInference.infer_template tr_declarations (fun _ => true)
     (fun _ _ => true) [] (Ast.tConstruct ln_test_nat 1 []) = None.
 Proof. vm_compute. reflexivity. Qed.
+
+Example comparison_exposes_compact_zero :
+  V.probe tr_declarations allow 2 [] Sort.type1
+    (Ast.tNat ln_test_nat (NatLit.of_N 0%N)) (Ast.tConstruct ln_test_nat 0 [])
+  = Some true.
+Proof. reflexivity. Qed.
+
+Example comparison_exposes_only_one_successor_of_a_large_literal :
+  V.probe tr_declarations allow 2 [] Sort.type1
+    (Ast.tNat ln_test_nat (NatLit.of_N 100000%N))
+    (Ast.mkApps (Ast.tConstruct ln_test_nat 1 []) [Ast.tNat ln_test_nat (NatLit.of_N 99999%N)])
+  = Some true.
+Proof. reflexivity. Qed.
+
+Example comparison_declines_to_expose_a_literal_at_sprop :
+  V.probe tr_declarations allow 2 [] Sort.sSProp
+    (Ast.tNat ln_test_nat (NatLit.of_N 0%N)) (Ast.tConstruct ln_test_nat 0 [])
+  = None.
+Proof. reflexivity. Qed.
+
+Local Definition sort_alias : kername := (MPfile [], "ln_sort_alias"%bs).
+Local Definition sort_alias_declarations height : Ast.Env.global_declarations :=
+  [(sort_alias, Ast.Env.ConstantDecl
+    {| Ast.Env.cst_type := Ast.tSort (Sort.super Sort.type0);
+       Ast.Env.cst_body := Some ty;
+       Ast.Env.cst_universes := Monomorphic_ctx;
+       Ast.Env.cst_relevance := Relevant;
+       Ast.Env.cst_quot := None;
+       Ast.Env.cst_height := height;
+       Ast.Env.cst_abbrev := false |})].
+Local Definition type_at_sort_alias :=
+  TemplateBasicAst.mkdecl label None (Ast.tConst sort_alias []).
+
+Example infer_exposes_a_binder_sort_hidden_by_a_transparent_alias :
+  I.infer_template (sort_alias_declarations 1) (fun _ => true) always_instance 8
+    [type_at_sort_alias] (Ast.tLambda label (Ast.tRel 0) (Ast.tRel 0))
+  = Some (Ast.tProd label (Ast.tRel 0) (Ast.tRel 1)).
+Proof. reflexivity. Qed.
+
+Example check_exposes_the_expected_types_sort :
+  I.check_template (sort_alias_declarations 1) (fun _ => true) always_instance 8
+    [TemplateBasicAst.mkdecl label None (Ast.tRel 0); type_at_sort_alias]
+    (Ast.tRel 0) (Ast.tRel 1) =
+    match Ast.subst_instance_constr [] ty with
+    | Ast.tSort s => Some s
+    | _ => None
+    end.
+Proof. reflexivity. Qed.
+
+Example infer_keeps_the_unfolding_policy_for_sort_aliases :
+  I.infer_template (sort_alias_declarations 0) (fun _ => true) always_instance 8
+    [type_at_sort_alias] (Ast.tLambda label (Ast.tRel 0) (Ast.tRel 0))
+  = None.
+Proof. reflexivity. Qed.

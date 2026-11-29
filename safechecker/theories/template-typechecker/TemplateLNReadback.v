@@ -54,25 +54,65 @@ Fixpoint read_at (delta : C.context) (depth : nat) (raw : Ast.term) : option L.t
 Definition present (delta : C.context) x : bool :=
   match C.lookup x delta with Some _ => true | None => false end.
 
-Definition validb delta t :=
-  Nat.eqb (TemplateLNScopes.loose_range t) 0 &&
-    forallb (present delta) (C.free_names t).
+(** Check bound indices and resolve free names in one pass. *)
+Fixpoint valid_at delta depth (t : L.term) : bool :=
+  let same_depth := valid_at delta depth in
+  let under_binder := valid_at delta (S depth) in
+  match t with
+  | L.bvar n => Nat.ltb n depth
+  | L.fvar x => present delta x
+  | L.prod _ A B | L.lam _ A B => same_depth A && under_binder B
+  | L.letin _ v A b => same_depth v && same_depth A && under_binder b
+  | L.app f args => same_depth f &&
+      fold_right (fun arg rest => same_depth arg && rest) true args
+  | L.proj _ receiver => same_depth receiver
+  | _ => true
+  end.
 
-Lemma present_sound delta x : present delta x = true -> In x (C.names delta).
+Definition validb delta t := valid_at delta 0 t.
+
+Lemma present_spec delta x : present delta x = true <-> In x (C.names delta).
 Proof.
-  unfold present. destruct (C.lookup x delta) as [[n d]|] eqn:selected; [|discriminate].
-  intros _. destruct (C.lookup_position x delta n d selected) as [_ [found label]].
-  rewrite <- label. apply in_map. now apply nth_error_In in found.
+  unfold present. induction delta as [|d older IH]; cbn [C.lookup C.names map].
+  - split; [discriminate|contradiction].
+  - destruct (Pos.eqb (C.name d) x) eqn:same.
+    + apply Pos.eqb_eq in same. split; [intros _; now left|reflexivity].
+    + apply Pos.eqb_neq in same.
+      destruct (C.lookup x older) as [[i old]|]; cbn in IH |- *.
+      * split; [intros _; right; now apply IH|intros _; reflexivity].
+      * split; [discriminate|]. intros [at_head | in_tail].
+        -- contradiction.
+        -- exact (proj2 IH in_tail).
+Qed.
+
+Lemma valid_at_spec delta t : forall depth,
+  valid_at delta depth t = true <-> L.scoped depth t /\ C.supported delta t.
+Proof.
+  induction t as [i|x|s|kn u|i u|i j u|i n|na A B IH_A IH_B|na A b IH_A IH_b|
+    na v A b IH_v IH_A IH_b|f args IH_f IH_args|p c IH_c] using L.term_induction;
+    intro depth; unfold C.supported in *;
+    cbn [valid_at L.scoped C.free_names]; try solve [intuition constructor].
+  - rewrite Nat.ltb_lt. intuition constructor.
+  - rewrite present_spec. split.
+    + intros found. split; [exact I|now repeat constructor].
+    + intros [_ found]. now inversion found.
+  - rewrite Bool.andb_true_iff, IH_A, IH_B, Forall_app. tauto.
+  - rewrite Bool.andb_true_iff, IH_A, IH_b, Forall_app. tauto.
+  - rewrite !Bool.andb_true_iff, IH_v, IH_A, IH_b, !Forall_app. tauto.
+  - assert (spine :
+        fold_right (fun a rest => valid_at delta depth a && rest) true args = true <->
+        fold_right (fun a rest => L.scoped depth a /\ rest) True args /\
+        Forall (fun x => In x (C.names delta))
+          (fold_right (fun a rest => C.free_names a ++ rest) [] args)).
+    { induction IH_args as [|a rest current _ tail]; cbn.
+      - intuition constructor.
+      - rewrite Bool.andb_true_iff, current, tail, Forall_app. tauto. }
+    rewrite Bool.andb_true_iff, IH_f, spine, Forall_app. tauto.
+  - apply IH_c.
 Qed.
 
 Lemma validb_sound delta t : validb delta t = true -> C.valid delta t.
-Proof.
-  unfold validb, C.valid, C.supported, L.locally_closed.
-  rewrite Bool.andb_true_iff, Nat.eqb_eq, forallb_forall.
-  intros [range support]. split.
-  - apply TemplateLNScopes.loose_range_scoped. now rewrite range.
-  - apply Forall_forall. intros x occurs. apply present_sound. now apply support.
-Qed.
+Proof. apply valid_at_spec. Qed.
 
 (** Relative lookup verifies the selected name's position, even for an
     unordered caller context. Application nodes must already be canonical. *)

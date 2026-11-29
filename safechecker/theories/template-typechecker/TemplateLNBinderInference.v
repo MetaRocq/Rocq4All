@@ -31,20 +31,15 @@ Module R := TemplateLNReadback.
 Module A := TemplateLNReconstruction.
 Import TemplateConversionSimulations.TemplateConversionReduction.
 
-Definition binder_validb delta body :=
-  Nat.leb (TemplateLNScopes.loose_range body) 1 &&
-  forallb (R.present delta) (C.free_names body).
+Definition binder_validb delta body := R.valid_at delta 1 body.
 
 Lemma binder_validb_sound delta next body :
   C.above next delta -> binder_validb delta body = true ->
   L.scoped 1 body /\ L.fresh next body.
 Proof.
-  intros above. unfold binder_validb.
-  rewrite Bool.andb_true_iff, Nat.leb_le, forallb_forall. intros [range names].
-  split.
-  - now apply TemplateLNScopes.loose_range_scoped.
-  - apply (C.above_support next delta); [exact above|].
-    apply Forall_forall. intros x occurs. apply R.present_sound, names, occurs.
+  intros above valid.
+  apply R.valid_at_spec in valid as [scoped supported].
+  split; [exact scoped|now apply (C.above_support next delta)].
 Qed.
 
 Section Algorithm.
@@ -55,29 +50,38 @@ Definition same_closed_type delta left right :=
   TemplateLNAlpha.equal (L.close (C.assignment delta) left)
     (L.close (C.assignment delta) right).
 
-Definition domain_for delta (na : aname) infer_domain raw_domain :=
-  if R.validb delta raw_domain then
-    match infer_domain raw_domain with
-    | Some (L.sort s) =>
-        if eqb (relevance_of_sort s) na.(binder_relevance) then Some s else None
-    | _ => None
-    end
-  else None.
-
-Definition unfold_function_type kn :=
+Definition unfold_type_constant kn :=
   match template_lookup declarations kn with
   | Some (Ast.Env.ConstantDecl cb) =>
       negb (Nat.eqb cb.(Ast.Env.cst_height) 0)
   | _ => false
   end.
 
-(** An inferred carrier can hide its product behind an alias or a binder
-    redex. This bounded attempt uses the same certified root steps as LN
-    comparison and preserves the caller's reference fallback. *)
+(** Bounded root reduction for inferred types. Type exposure can
+    reveal a product or a sort hidden by an alias or a binder redex. *)
 Definition reduce_type delta T :=
   TemplateLNHeadComparison.reduce
-    (TemplateLNBinderStep.comparison_root declarations unfold_function_type delta Relevant)
+    (TemplateLNBinderStep.comparison_root declarations unfold_type_constant delta Relevant)
     8 T.
+
+Definition expose_sort delta raw : option sort :=
+  match raw with
+  | L.sort s => Some s
+  | _ =>
+      match reduce_type delta raw with
+      | Some (L.sort s) => Some s
+      | _ => None
+      end
+  end.
+
+Definition domain_for delta (na : aname) infer_domain raw_domain :=
+  if R.validb delta raw_domain then
+    match R.then_read (infer_domain raw_domain) (expose_sort delta) with
+    | Some s =>
+        if eqb (relevance_of_sort s) na.(binder_relevance) then Some s else None
+    | _ => None
+    end
+  else None.
 
 Definition expose_function_type delta T : option L.term :=
   match T with
@@ -148,8 +152,8 @@ Fixpoint infer fuel (next : positive) (delta : C.context) (raw : L.term) : optio
     match raw with
     | L.prod na domain body =>
         under na domain body (fun s result =>
-          match result with
-          | L.sort r => Some (L.sort (Sort.sort_of_product s r))
+          match expose_sort (C.Decl next na None domain :: delta) result with
+          | Some r => Some (L.sort (Sort.sort_of_product s r))
           | _ => None
           end)
     | L.lam na domain body =>
@@ -196,8 +200,9 @@ Fixpoint infer fuel (next : positive) (delta : C.context) (raw : L.term) : optio
 (** Check the expected sort and compare the inferred carrier with the
     expected type using exact equality and bounded root reduction. *)
 Definition check fuel next delta raw expected : option sort :=
-  match infer fuel next delta expected, infer fuel next delta raw with
-  | Some (L.sort s), Some actual =>
+  match R.then_read (infer fuel next delta expected) (expose_sort delta),
+        infer fuel next delta raw with
+  | Some s, Some actual =>
       if same_type delta actual expected then Some s else None
   | _, _ => None
   end.
@@ -252,26 +257,6 @@ Proof.
   eapply typing_source_surface_core; eassumption.
 Qed.
 
-Lemma domain_for_sound delta Gamma na infer_domain domain s
-  (sound : forall T, infer_domain domain = Some T ->
-      ∥ A.annotation Sigma delta Gamma domain T ∥) :
-  domain_for delta na infer_domain domain = Some s ->
-  C.valid delta domain /\
-  ∥ { source : term & (Sigma ⨾ Gamma ⊢ source : tSort s) *
-      (trans source = L.close (C.assignment delta) domain) *
-      (relevance_of_sort s = na.(binder_relevance)) } ∥.
-Proof.
-  unfold domain_for.
-  destruct (R.validb delta domain) eqn:valid; [|discriminate].
-  destruct (infer_domain domain) as [T|] eqn:domain_run; [|discriminate].
-  destruct T as [i|x|s0|key instance|i instance|i n instance|i n|na0 X Y|na0 X b|na0 v X b|f args|projection argument]; try discriminate.
-  destruct (eqb_spec (relevance_of_sort s0) na.(binder_relevance)); [|discriminate].
-  intros [= <-]. split; [now apply R.validb_sound|].
-  destruct (sound _ eq_refl) as [annotation].
-  destruct (annotation_at_sort _ _ _ _ annotation) as [source [sorted erased]].
-  constructor. exists source. auto.
-Qed.
-
 Lemma reduce_type_sound delta Gamma raw result carrier s :
   TemplateLNTyping.realizes Sigma delta Gamma ->
   reduce_type declarations delta raw = Some result ->
@@ -285,10 +270,61 @@ Proof.
   pose proof (sort_type := type_Sort Sigma Gamma s local (typing_wf_sort wfSigma sorted)).
   assert (relevant : Sort.is_sprop (Sort.super s) = false) by now destruct s.
   pose proof (step := TemplateLNRootSoundness.comparison_root_sound wfSigma translated
-    hInj hHeads hNorm delta Gamma realized (unfold_function_type declarations)
+    hInj hHeads hNorm delta Gamma realized (unfold_type_constant declarations)
     (tSort s) (Sort.super s) sort_type relevant).
   exact (TemplateLNHeadComparison.reduce_sound wfSigma delta Gamma (tSort s) _ step
     8 raw result carrier reduced sorted erased).
+Qed.
+
+Lemma expose_sort_sound delta Gamma raw inferred_type s :
+  TemplateLNTyping.realizes Sigma delta Gamma ->
+  A.annotation Sigma delta Gamma raw inferred_type ->
+  expose_sort declarations delta inferred_type = Some s ->
+  ∥ { source : term & (Sigma ⨾ Gamma ⊢ source : tSort s) *
+      (trans source = L.close (C.assignment delta) raw) } ∥.
+Proof.
+  intros realized annotation observed.
+  assert (view : inferred_type = L.sort s \/
+    reduce_type declarations delta inferred_type = Some (L.sort s)).
+  { unfold expose_sort in observed.
+    destruct inferred_type; try (injection observed as <-; now left).
+    all: match type of observed with
+      | (match reduce_type ?decls ?ctx ?ty with _ => _ end) = _ =>
+        destruct (reduce_type decls ctx ty) as [exposed|]; [|discriminate]
+      end.
+    all: destruct exposed; try discriminate; injection observed as <-; now right. }
+  destruct view as [->|reduced].
+  - constructor. exact (annotation_at_sort _ _ _ _ annotation).
+  - destruct annotation as [source T typed erased erased_T].
+    destruct (annotated_typing_boundary (wfΣ := wfSigma) typed) as [r sorted].
+    destruct (reduce_type_sound _ _ _ _ _ _ realized reduced sorted erased_T)
+      as [[T' _ sorted_T' converted _ erased_T']].
+    pose proof (source_typed := chain_retype wfSigma
+      (chain_cons (r; converted) (chain_nil Sigma Gamma T')) typed).
+    constructor. apply annotation_at_sort.
+    exact {| A.annotated_term := source; A.annotated_type := T'; A.annotated_typing := source_typed;
+      A.annotated_term_closes := erased; A.annotated_type_closes := erased_T' |}.
+Qed.
+
+Lemma domain_for_sound delta Gamma na infer_domain domain s
+  (realized : TemplateLNTyping.realizes Sigma delta Gamma)
+  (sound : forall T, infer_domain domain = Some T ->
+      ∥ A.annotation Sigma delta Gamma domain T ∥) :
+  domain_for declarations delta na infer_domain domain = Some s ->
+  C.valid delta domain /\
+  ∥ { source : term & (Sigma ⨾ Gamma ⊢ source : tSort s) *
+      (trans source = L.close (C.assignment delta) domain) *
+      (relevance_of_sort s = na.(binder_relevance)) } ∥.
+Proof.
+  unfold domain_for, R.then_read.
+  destruct (R.validb delta domain) eqn:valid; [|discriminate].
+  destruct (infer_domain domain) as [T|] eqn:domain_run; [|discriminate].
+  destruct (expose_sort declarations delta T) as [s0|] eqn:exposed; [|discriminate].
+  destruct (eqb_spec (relevance_of_sort s0) na.(binder_relevance)); [|discriminate].
+  intros [= <-]. split; [now apply R.validb_sound|].
+  destruct (sound _ eq_refl) as [annotation].
+  destruct (expose_sort_sound _ _ _ _ _ realized annotation exposed) as [[source [sorted erased]]].
+  constructor. exists source. auto.
 Qed.
 
 Lemma closed_types_chain delta Gamma left right U T sU sT :
@@ -450,10 +486,10 @@ Local Ltac binder_setup :=
     let domain := fresh "domain_term" in
     let s := fresh "domain_sort" in
     match goal with
-    | |- context [domain_for delta ?na (inferred ?fuel next delta) ?dom] =>
-      destruct (domain_for delta na (inferred fuel next delta) dom)
+    | |- context [domain_for declarations delta ?na (inferred ?fuel next delta) ?dom] =>
+      destruct (domain_for declarations delta na (inferred fuel next delta) dom)
         as [s|] eqn:domain_run; [|discriminate];
-      destruct (domain_for_sound delta Gamma na _ dom s
+      destruct (domain_for_sound delta Gamma na _ dom s Hreal
         (fun T answer => IH next delta Gamma dom T Hreal Hfresh answer) domain_run)
         as [domain_valid [[domain [[domain_sorted domain_erased] domain_relevant]]]];
       let unused := fresh "unused" in
@@ -535,10 +571,11 @@ Proof.
     na dom codom|na dom body|na v dom body|f args|projection argument]; cbn [infer];
     try (eapply TemplateLNAtomicInference.infer_sound; eassumption).
   - binder_setup.
-    destruct body_type; try discriminate.
+    destruct (expose_sort declarations (C.Decl next na None dom :: delta) body_type)
+      as [r|] eqn:exposed; [|discriminate].
     intros [= <-]. destruct body_annotation as [annotation].
-    destruct (annotation_at_sort _ _ _ _ annotation) as [B [sorted_B erased_B]].
-    constructor. eapply (A.product_annotation Sigma delta Gamma next na dom codom domain_term domain_sort t).
+    destruct (expose_sort_sound _ _ _ _ _ extended annotation exposed) as [[B [sorted_B erased_B]]].
+    constructor. eapply (A.product_annotation Sigma delta Gamma next na dom codom domain_term domain_sort r).
     + exact binder_judgment.
     + exact domain_erased.
     + exact unused.
@@ -561,14 +598,14 @@ Proof.
       reflexivity.
   - destruct (R.validb delta v && binder_validb delta body) eqn:valid; [|discriminate].
     apply Bool.andb_true_iff in valid as [value_valid body_valid].
-    destruct (domain_for delta na (inferred fuel next delta) dom) as [s|]
+    destruct (domain_for declarations delta na (inferred fuel next delta) dom) as [s|]
       eqn:domain_run; [|discriminate].
     destruct (inferred fuel next delta v) as [actual|] eqn:value_run; [|discriminate].
     destruct (same_type declarations delta actual dom) eqn:same; [|discriminate].
     destruct (inferred fuel (Pos.succ next) (C.Decl next na (Some v) dom :: delta)
       (L.instantiate [L.fvar next] body)) as [B|] eqn:body_run; [|discriminate].
     intros [= <-].
-    destruct (domain_for_sound delta Gamma na _ dom s
+    destruct (domain_for_sound delta Gamma na _ dom s realization
       (fun T computed => IH next delta Gamma dom T realization above computed) domain_run)
       as [domain_valid [[domain [[domain_sorted domain_erased] domain_relevant]]]].
     destruct (IH next delta Gamma v actual realization above value_run) as [value_annotation].
@@ -642,17 +679,16 @@ Theorem check_sound fuel next delta Gamma raw expected s :
       A.checked Sigma delta Gamma raw T } ∥.
 Proof.
   intros realized above.
-  unfold check.
+  unfold check, R.then_read.
   destruct (inferred fuel next delta expected) as [sort_type|] eqn:expected_run;
     [|discriminate].
-  destruct sort_type as [i|x|r|key instance|i instance|i n instance|i n|
-    na X Y|na X b|na v X b|f args|projection argument]; try discriminate.
+  destruct (expose_sort declarations delta sort_type) as [r|] eqn:exposed; [|discriminate].
   destruct (inferred fuel next delta raw) as [actual|] eqn:subject_run;
     [|discriminate].
   destruct (same_type declarations delta actual expected) eqn:same; [|discriminate].
   intros [= <-].
   destruct (infer_sound _ _ _ _ _ _ realized above expected_run) as [type_annotation].
-  destruct (annotation_at_sort _ _ _ _ type_annotation) as [T [sorted erased]].
+  destruct (expose_sort_sound _ _ _ _ _ realized type_annotation exposed) as [[T [sorted erased]]].
   destruct (infer_sound _ _ _ _ _ _ realized above subject_run) as [subject_annotation].
   destruct (retype_checked _ _ _ _ _ _ _ realized subject_annotation sorted erased same)
     as [checked_subject].

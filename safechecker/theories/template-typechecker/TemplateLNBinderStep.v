@@ -172,7 +172,19 @@ Definition projection_beta (raw : L.term) : option L.term :=
   | _ => None
   end.
 
-Definition comparison_base env unfolds delta raw :=
+(** Expose one constructor of a compact numeral. The successor field
+    stays compact. *)
+Definition numeral_view raw :=
+  match raw with
+  | L.numeral ind value =>
+      Some (match NatLit.pred_view value with
+            | None => L.constructor ind 0 []
+            | Some prev => L.app (L.constructor ind 1 []) [L.numeral ind prev]
+            end)
+  | _ => None
+  end.
+
+Definition comparison_nonliteral env unfolds delta raw :=
   match projection_beta raw with
   | Some result => Some result
   | None =>
@@ -184,6 +196,12 @@ Definition comparison_base env unfolds delta raw :=
           | None => spine_root env unfolds delta Relevant raw
           end
       end
+  end.
+
+Definition comparison_base env unfolds delta raw :=
+  match numeral_view raw with
+  | Some result => Some result
+  | None => comparison_nonliteral env unfolds delta raw
   end.
 
 (** Descend only along the head of an application or the receiver of a

@@ -376,6 +376,32 @@ Proof.
   - exact erased.
 Qed.
 
+Lemma numeral_view_reaches carrier s raw after source :
+  Sigma ⨾ Gamma ⊢ carrier : tSort s ->
+  Sort.is_sprop s = false ->
+  B.numeral_view raw = Some after ->
+  Sigma ⨾ Gamma ⊢ source : carrier ->
+  trans source = L.close (C.assignment delta) raw ->
+  reaches (Σ := Sigma) Gamma source
+    (L.close (C.assignment delta) after).
+Proof.
+  intros sorted relevant viewed typed erased.
+  destruct raw as [i|x|sx|kn u|ind u|ind j u|ind value|na A T|na A body|
+    na v A body|head args|p receiver]; cbn [B.numeral_view] in viewed; try discriminate.
+  assert (closed_view : L.close (C.assignment delta) after = Ast.native_nat_constructor ind value).
+  { unfold Ast.native_nat_constructor.
+    destruct (NatLit.pred_view value); now injection viewed as <-. }
+  rewrite closed_view.
+  change (trans source = Ast.tNat ind value) in erased.
+  eapply (reaches_lifts wfSigma hInj hNorm Gamma (Ast.tNat ind value)).
+  - intros t plain relt shape. destruct t; try contradiction plain; expose_atomic_erasure shape.
+    injection shape as -> ->.
+    destruct relt as [T [sort [typed_t _]]].
+    rewrite <- trans_nat_literal_view.
+    eapply (reaches_step wfSigma hInj hHeads hNorm); [exact typed_t | apply PCUICDeepNormal.dn_nat_literal | apply reaches_refl].
+  - exists carrier, s. repeat split; assumption.
+  - exact erased.
+Qed.
 Lemma comparison_base_sound carrier s
   (sorted : Sigma ⨾ Gamma ⊢ carrier : tSort s)
   (relevant : Sort.is_sprop s = false)
@@ -386,6 +412,16 @@ Lemma comparison_base_sound carrier s
   ∥ annotated_step (Sigma := Sigma) delta Gamma raw after source carrier ∥.
 Proof.
   unfold B.comparison_base.
+  destruct (B.numeral_view raw) as [view|] eqn:viewed.
+  { intros [= <-] typed erased.
+    destruct (numeral_view_reaches _ _ _ _ _ sorted relevant viewed typed erased
+      carrier typed) as [[target [exact_target converted]]].
+    constructor.
+    exact {| destination := target; source_typed := typed;
+      destination_typed := snd (conv_typing wfSigma Gamma _ _ _ converted);
+      step_converted := converted; source_erasure := erased;
+      destination_erasure := exact_target |}. }
+  unfold B.comparison_nonliteral.
   destruct (B.projection_beta raw) as [field|] eqn:projected.
   { intros [= <-] typed erased.
     destruct (projection_beta_reaches _ _ _ _ _ sorted relevant projected typed erased
