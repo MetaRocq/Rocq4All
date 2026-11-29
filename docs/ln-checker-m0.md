@@ -457,3 +457,32 @@ only globals present in the reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/guarded-case-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/guarded-case-assumptions.txt).
+
+### Numerals behind primitive projections
+
+The arithmetic evaluator can now propose a numeral for a unary wrapper
+that projects a field of an explicit constructor. It matches the
+constructor's inductive family and skips its parameters before reading
+the field. The proposal still sends the original projection application
+to the existing numeral type and conversion checks.
+
+In the original S1.r5 input, this allows the checker to validate
+`Pw.x (Pw.mk 5 1)` as the exponent of `Nat.pow`. The subsequent
+power comparison uses the existing checked arithmetic rule.
+
+The fresh native build checked the original S1.r5 environment in
+10.60/9.32 ms through the LN/reference entries at fuel 64, compared with
+75.48/75.43 s on the parent commit. The default fuel of 8 took
+9.85/9.00 ms. Both entries returned identical checked output. The
+Int32 comparison also returned identical output and took 52.01/50.93 s.
+The DTreeMap `balanceL._proof_12` spot check accepted through both staged
+entries after the direct LN shortcut declined.
+
+The normal-universe build passed 139 modules, including the 25 LN
+modules and four arithmetic parsing examples. The fuel-64 pilot matched
+141 constant verdicts, retained 74 direct LN accepts, and returned
+identical checked output on nine accepted environments. The assumption
+audit used only globals present in the reference audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/projected-scalar-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/projected-scalar-assumptions.txt).
