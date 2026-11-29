@@ -576,11 +576,13 @@ Definition arithmetic_without_data_frontend declarations universes valid_sort va
 
 Definition arithmetic_literal_frontend declarations universes valid_sort valid_instance guard fallback :=
  let previous := arithmetic_without_data_frontend declarations universes valid_sort valid_instance guard fallback in
- fun context left right => p_bind
+ fun context left right => match data_hole_signed_nat context with
+ | None => previous context left right
+ | Some _ => p_bind
   (data_hole_frontend declarations universes previous valid_sort valid_instance guard
    (arithmetic_context_validate declarations universes valid_sort valid_instance)
    arithmetic_oracle_fuel context left right)
-  (fun answer => match answer with Some true => p_ret (Some true) | _ => previous context left right end).
+  (fun answer => match answer with Some true => p_ret (Some true) | _ => previous context left right end) end.
 
 Definition arithmetic_worker_driver declarations universes valid_sort valid_instance guard :
  template_split_driver declarations universes :=
@@ -2828,7 +2830,8 @@ Proof.
  change (arithmetic_literal_frontend declarations (template_universes Σ) valid_sort valid_instance guard
   (arithmetic_inference_probe declarations (template_universes Σ) valid_sort valid_instance guard) Γ t u
   ↦ Some answer -> retained Γ t u ↦ Some answer).
- unfold arithmetic_literal_frontend. intro observed.
+ unfold arithmetic_literal_frontend.
+ destruct (data_hole_signed_nat Γ); [|now apply arithmetic_without_data_probe_reference]. intro observed.
  destruct (arithmetic_validation_bind_inv _ _ _ observed) as [result [first rest]].
  destruct result as [[|]|]; try (now apply arithmetic_without_data_probe_reference).
  apply arithmetic_validation_return_inv in rest. injection rest as <-.
@@ -2844,6 +2847,7 @@ Proof.
   valid_sort valid_instance guard
   (arithmetic_inference_probe declarations (template_universes Σ) valid_sort valid_instance guard) Γ t u ↦ proposed).
  unfold arithmetic_literal_frontend.
+ destruct (data_hole_signed_nat Γ); [|now apply arithmetic_without_data_probe_from_reference with (result := result)].
  destruct (arithmetic_data_layer_correct Γ t u) as [answer [run agrees]].
  destruct answer as [[|]|].
  - exists (Some true). eapply hasdef_bind; [exact run|apply hasdef_ret].

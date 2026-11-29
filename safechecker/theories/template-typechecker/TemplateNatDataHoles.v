@@ -157,7 +157,7 @@ Definition data_hole_frontend declarations universes compare valid_sort valid_in
  match data_hole_signed_nat context with None => p_ret None | Some nat =>
  if eqb_template_term left right then p_ret None else
  data_hole_try declarations universes compare valid_sort valid_instance guard validate fuel nat
-  [mkInd (fst nat.(inductive_mind),"[""Int""]@0"%bs) 0; nat; oracle_boolean nat] context left right end.
+  [mkInd (fst nat.(inductive_mind),"[""Int""]@0"%bs) 0; oracle_boolean nat] context left right end.
 
 Section Correctness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
