@@ -136,6 +136,10 @@ Definition check_elimination_body declarations universes
                   (fun _ => check_body_attempt (fun _ =>
                     check_inferred_body declarations universes valid_sort valid_instance
                       guard fuel raw_type raw_body) relevance reference)
+            | Ast.tLetIn name value domain body, _, S _ =>
+                check_body_attempt (fun _ =>
+                  TemplateLNCaseInference.check_let declarations universes valid_sort valid_instance
+                    fuel (Some guard) [] name value domain body raw_type) relevance reference
             | Ast.tApp _ (_ :: _), _, S _ =>
                 check_body_attempt (fun _ =>
                   TemplateLNCaseInference.check_inferred declarations universes
@@ -269,11 +273,16 @@ Proof.
         instances environment conversion (S fuel) (Some guard) [] na A b _ guard_sound local).
       eapply check_body_attempt_correct; [exact positive|exact fallback|].
       apply check_inferred_body_correct.
-  - destruct (TemplateLNCaseInference.case_body b); [|exact fallback].
-    eapply check_body_attempt_correct; [exact positive|exact fallback|].
-    exact (TemplateLNCaseInference.check_with_guard_correct wfSigma hInj hHeads hNorm
-      hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
-      instances environment conversion fuel (Some guard) [] _ raw_type guard_sound local).
+  - destruct (TemplateLNCaseInference.case_body b).
+    + eapply check_body_attempt_correct; [exact positive|exact fallback|].
+      exact (TemplateLNCaseInference.check_with_guard_correct wfSigma hInj hHeads hNorm
+        hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
+        instances environment conversion fuel (Some guard) [] _ raw_type guard_sound local).
+    + destruct fuel; [exact fallback|].
+      eapply check_body_attempt_correct; [exact positive|exact fallback|].
+      exact (TemplateLNCaseInference.check_let_correct wfSigma hInj hHeads hNorm
+        hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
+        instances environment conversion (S fuel) (Some guard) [] na v A b _ guard_sound local).
   - destruct args as [|arg args]; [exact fallback|].
     destruct fuel; [exact fallback|].
     eapply check_body_attempt_correct; [exact positive|exact fallback|].

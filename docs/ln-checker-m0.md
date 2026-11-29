@@ -627,3 +627,22 @@ present in the reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/bidirectional-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/bidirectional-assumptions.txt).
+
+## Bidirectional let checking
+
+For a relevant let binding, the checker sorts the original annotation,
+checks the bound value against it, and checks the body under the original
+definition against the weakened expected type. Bounded inference within
+the body receives the configured guard. The new fixture checks that a
+recursive application sees the let definition in its guard context.
+
+All 139 LN examples passed under normal universe checking. At fuel 64,
+all 141 constant verdicts matched and 107 used the direct path. At
+default fuel, 80 of 134 import declarations used the direct path, as in
+the lambda milestone. The nine accepted environments had identical
+checked outputs. S1.r5 took 13.87 ms with LN and 9.12 ms with the
+reference. Int32 took 54.09 s with LN and 53.36 s with the reference.
+The three-query audit used only globals present in the reference audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/bidirectional-let-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/bidirectional-let-assumptions.txt).

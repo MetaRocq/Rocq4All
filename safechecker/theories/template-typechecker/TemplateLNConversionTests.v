@@ -746,6 +746,8 @@ Ltac ln_case_fixture :=
     | |- TemplateLNCaseInference.infer_open_in_context _ _ _ _ _ _ _ _ ↦ _ =>
         unfold TemplateLNCaseInference.infer_open_in_context; ln_case_fixture
     | |- direct_sort _ _ _ _ ↦ _ => unfold direct_sort; ln_case_fixture
+    | |- TemplateLNCaseInference.check_let _ _ _ _ _ _ _ _ _ _ _ _ ↦ _ =>
+        unfold TemplateLNCaseInference.check_let, direct_check_let; ln_case_fixture
     | |- TemplateLNCaseInference.check_lambda _ _ _ _ _ _ _ _ _ _ _ ↦ _ =>
         unfold TemplateLNCaseInference.check_lambda; ln_case_fixture
     | |- TemplateLNCaseInference.check_sorted _ _ _ _ _ _ _ _ _ ↦ _ =>
@@ -1083,6 +1085,25 @@ Example bidirectional_lambda_checks_the_body_against_the_declared_codomain :
 Proof.
   unfold TemplateLNCaseInference.check_lambda.
   ln_case_fixture.
+Qed.
+
+Example bidirectional_let_checks_the_body_in_the_original_definition_context :
+  TemplateLNConstantCheck.check_elimination_body direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance
+    (fun kind ctx _ => andb (negb kind)
+      (match ctx with
+       | [{| TemplateBasicAst.decl_body := Some _ |}] => true
+       | _ => false
+       end))
+    8 Relevant direct_B
+    (Ast.tLetIn label direct_true direct_B
+      (Ast.tApp (Ast.tFix [ln_recursive_identity] 0) [Ast.tRel 0]))
+    (fun _ => p_ret None) ↦ Some (subst_instance_sort [] Sort.type0).
+Proof.
+  unfold ln_recursive_identity, ln_boolean_function,
+    TemplateLNConstantCheck.check_elimination_body, TemplateLNConstantCheck.check_body_attempt.
+  Timeout 20 ln_case_fixture.
 Qed.
 
 Local Definition ln_convertible_product :=

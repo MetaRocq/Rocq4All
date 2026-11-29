@@ -200,6 +200,15 @@ Definition check_lambda guard context name domain body expected :=
     (fun _ => p_ret None) in
   check_sorted guard context expected check.
 
+Definition check_let guard context name value domain body expected :=
+  let check := direct_check_let declarations universes context name value domain
+    (infer_with_retry guard context domain)
+    (direct_check declarations universes context (infer_with_retry guard context value))
+    (fun extended lifted_expected =>
+      direct_check declarations universes extended
+        (infer_with_retry guard extended body) lifted_expected) in
+  check_sorted guard context expected check.
+
 Definition check_with_guard guard context raw expected :=
   check_inferred guard context expected (infer_with_guard guard context raw).
 
@@ -589,6 +598,36 @@ Proof.
     apply All_local_env_snoc; [exact local|].
     split; [exact tt|]. exists s. split; [exact sorted|]. constructor. exact (conj eq_refl relevant).
   - intros A s typed. exists None. split; [apply hasdef_ret|exact I].
+Qed.
+
+Theorem check_let_correct fuel guard Gamma name value domain body expected :
+  (match guard with
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | None => True
+   end) ->
+  wf_local Sigma Gamma ->
+  exists result, check_let declarations universes valid_sort valid_instance fuel
+    guard (trans_local Gamma) name value domain body expected ↦ result /\
+    match result with
+    | None => True
+    | Some s => ∥ { subject : term & { carrier : term &
+        (Sigma ⨾ Gamma ⊢ carrier : tSort s) *
+        (Sigma ⨾ Gamma ⊢ subject : carrier) *
+        (trans subject = Ast.tLetIn name value domain body) * (trans carrier = expected) }} ∥
+    end.
+Proof.
+  intros guard_sound local. unfold check_let.
+  apply check_sorted_correct; try assumption.
+  eapply direct_check_let_correct; try eassumption.
+  - now apply infer_with_retry_correct.
+  - apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
+    now apply infer_with_retry_correct.
+  - intros s v D sorted typed erasedD erasedV relevant.
+    apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
+    apply infer_with_retry_correct; [exact guard_sound|].
+    apply All_local_env_snoc; [exact local|].
+    split; [exact typed|]. exists s. split; [exact sorted|].
+    constructor. exact (conj eq_refl relevant).
 Qed.
 
 Theorem check_with_guard_correct fuel guard Gamma raw expected :
