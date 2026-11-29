@@ -509,3 +509,21 @@ present in the reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/inferred-body-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/inferred-body-assumptions.txt).
+
+## Bounded inference for expected types
+
+When pure LN inference of an expected type declines, the elimination
+checker now tries bounded inference before sorting the type and
+checking the subject. Recursive and case checking supply the configured
+guard. The standalone case entry retains its unguarded interface. The
+final comparison still declines when the expected type has sort SProp.
+
+The normal-universe build passed all 130 LN examples, including a case
+constant checked against a type that is itself a case. At fuel 64, all
+141 constant verdicts matched and the pilot retained 91 direct accepts.
+The nine accepted environments returned identical checked output.
+LN/reference checking took 10.78/8.97 ms for S1.r5 and 53.02/50.74 s
+for Int32. The audit used only globals present in the reference audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/expected-sort-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/expected-sort-assumptions.txt).

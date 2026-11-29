@@ -603,6 +603,7 @@ Local Definition ln_case branches :=
 Ltac ln_case_fixture :=
   cbn beta iota zeta delta [TemplateLNCaseInference.infer TemplateLNCaseInference.infer_with_guard
     TemplateLNCaseInference.case_body
+    TemplateLNCaseInference.infer_expected TemplateLNCaseInference.infer_open_in_context
     TemplateLNCaseInference.infer_case TemplateLNCaseInference.infer_open_step TemplateLNCaseInference.infer_child
     TemplateLNCaseInference.infer_here TemplateLNCaseInference.infer_branch
     TemplateLNCaseInference.argument TemplateLNCaseInference.branch
@@ -657,6 +658,10 @@ Ltac ln_case_fixture :=
     | |- TemplateLNConstantCheck.check_inferred_body _ _ _ _ _ _ _ ↦ _ =>
         unfold TemplateLNConstantCheck.check_inferred_body,
           TemplateLNCaseInference.check_inferred; ln_case_fixture
+    | |- TemplateLNCaseInference.infer_expected _ _ _ _ _ _ _ _ ↦ _ =>
+        unfold TemplateLNCaseInference.infer_expected; ln_case_fixture
+    | |- TemplateLNCaseInference.infer_open_in_context _ _ _ _ _ _ _ _ ↦ _ =>
+        unfold TemplateLNCaseInference.infer_open_in_context; ln_case_fixture
     | |- direct_sort _ _ _ _ ↦ _ => unfold direct_sort; ln_case_fixture
     | |- direct_check _ _ _ _ _ ↦ _ => unfold direct_check; ln_case_fixture
     | |- direct_head _ _ _ _ ↦ _ =>
@@ -886,6 +891,19 @@ Example bounded_inference_checks_a_product_with_a_case_codomain :
     (Ast.tProd label direct_B ln_case_type) [] 1%positive [] ↦
   Some (Ast.tSort (Sort.sort_of_product (subst_instance_sort [] Sort.type0) Sort.type0)).
 Proof. unfold ln_case_type. Timeout 20 ln_case_fixture. Qed.
+
+Example case_constant_checks_against_a_case_type :
+  TemplateLNConstantCheck.check_elimination_body direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance (fun _ _ _ => false) 8 Relevant ln_case_type
+    (ln_case [ln_case_branch direct_false; ln_case_branch direct_true])
+    (fun _ => p_ret None) ↦ Some Sort.type0.
+Proof.
+  unfold ln_case_type, TemplateLNConstantCheck.check_elimination_body,
+    TemplateLNConstantCheck.check_body_attempt, TemplateLNCaseInference.check_with_guard,
+    TemplateLNCaseInference.check_inferred.
+  Timeout 30 ln_case_fixture.
+Qed.
 
 Local Definition ln_case_with_recursive_branch :=
   ln_case [ln_case_branch (Ast.tApp (Ast.tFix [ln_recursive_identity] 0) [direct_true]);

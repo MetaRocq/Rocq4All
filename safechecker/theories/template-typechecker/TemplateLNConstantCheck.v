@@ -106,7 +106,7 @@ Definition check_inferred_body declarations universes
     {backend : template_split_driver declarations universes}
     valid_sort valid_instance fuel raw_type raw_body :=
   TemplateLNCaseInference.check_inferred declarations universes valid_sort valid_instance
-    fuel [] raw_type (p_ret (TemplateLNBinderInference.infer_template declarations
+    fuel None [] raw_type (p_ret (TemplateLNBinderInference.infer_template declarations
       valid_sort valid_instance fuel [] raw_body)).
 
 (** Dispatch only on the supported shapes and relevant declared result. *)
@@ -227,7 +227,7 @@ Proof.
   unfold check_inferred_body.
   eapply (TemplateLNCaseInference.check_inferred_correct wfSigma hInj hHeads hNorm
     hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
-    instances environment conversion fuel [] raw_body raw_type); [exact local|].
+    instances environment conversion fuel None [] raw_body raw_type); [exact I|exact local|].
   destruct (TemplateLNBinderInference.infer_template declarations valid_sort valid_instance
     fuel [] raw_body) as [A|] eqn:inferred.
   - exists (Some A). split; [apply hasdef_ret|].
