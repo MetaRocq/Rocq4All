@@ -1,9 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** Read a Template term into the LN fragment and verify its closing. *)
+(** Read a Template term into the LN fragment with exact closing. *)
 
-From Stdlib Require Import List Arith BinPos.
+From Stdlib Require Import List Arith BinPos Lia.
 From MetaRocq.Template Require Ast TemplateBasicAst.
-From MetaRocq.TemplatePCUIC Require Import TemplateSyntaxEquality.
 From MetaRocq.SafeChecker Require Import TemplateLNSyntax
   TemplateLNScopes TemplateLNContexts.
 Import ListNotations.
@@ -22,7 +21,9 @@ Fixpoint read_at (delta : C.context) (depth : nat) (raw : Ast.term) : option L.t
   match raw with
   | Ast.tRel i =>
       if Nat.ltb i depth then Some (L.bvar i)
-      else option_map (fun d => L.fvar (C.name d)) (nth_error delta (i - depth))
+      else then_read (nth_error delta (i - depth)) (fun d =>
+        if Nat.eqb (C.position (C.name d) delta) (i - depth)
+        then Some (L.fvar (C.name d)) else None)
   | Ast.tSort s => Some (L.sort s)
   | Ast.tConst kn u => Some (L.constant kn u)
   | Ast.tInd i u => Some (L.inductive_head i u)
@@ -37,11 +38,16 @@ Fixpoint read_at (delta : C.context) (depth : nat) (raw : Ast.term) : option L.t
         option_map (L.letin na value a) (under_binder b)))
   | Ast.tProj p c => option_map (L.proj p) (read c)
   | Ast.tApp f args =>
-      then_read (read f) (fun head =>
-        option_map (L.app head)
-          (fold_right (fun arg rest =>
-            then_read (read arg) (fun a => option_map (cons a) rest))
-            (Some []) args))
+      match args with
+      | [] => None
+      | _ :: _ =>
+          if Ast.isApp f then None else
+          then_read (read f) (fun head =>
+            option_map (L.app head)
+              (fold_right (fun arg rest =>
+                then_read (read arg) (fun a => option_map (cons a) rest))
+                (Some []) args))
+      end
   | _ => None
   end.
 
@@ -68,25 +74,106 @@ Proof.
   - apply Forall_forall. intros x occurs. apply present_sound. now apply support.
 Qed.
 
-(** Verifying the boundary also handles ambiguous name assignments and the
-    canonical application form expected by Template. *)
-Definition read delta raw :=
-  then_read (read_at delta 0 raw) (fun t =>
-    if validb delta t &&
-       eqb_template_term (L.close (C.assignment delta) t) raw
-    then Some t else None).
+(** Relative lookup verifies the selected name's position, even for an
+    unordered caller context. Application nodes must already be canonical. *)
+Lemma read_at_sound raw :
+  forall delta depth t, read_at delta depth raw = Some t ->
+  L.scoped depth t /\ C.supported delta t /\
+  L.close_at depth (C.assignment delta) t = raw.
+Proof.
+  revert raw. fix IH 1. intros raw delta depth t computed.
+  destruct raw as [n|var|ev es|sort|v cast A|na A B|na A b|na v A b|f args
+    |kn u|i u|i j u|ci predicate c branches|p c|m i|m i|word|fl|str|u vs default A|i n];
+    cbn [read_at then_read] in computed; try discriminate.
+  all: try solve [injection computed as <-; repeat split; constructor].
+  { destruct (Nat.ltb n depth) eqn:bound.
+    + injection computed as <-. apply Nat.ltb_lt in bound.
+      repeat split; [exact bound|constructor].
+    + destruct (nth_error delta (n - depth)) as [d|] eqn:lookup; [|discriminate].
+      cbn [then_read] in computed.
+      destruct (Nat.eqb (C.position (C.name d) delta) (n - depth)) eqn:position;
+        [|discriminate].
+      injection computed as <-. apply Nat.eqb_eq in position.
+      apply Nat.ltb_ge in bound. split; [exact I|].
+      split.
+      * constructor; [|constructor]. apply in_map. now apply nth_error_In in lookup.
+      * change (Ast.tRel (depth + C.position (C.name d) delta) = Ast.tRel n).
+        f_equal. lia. }
+  all: try solve [
+    destruct (read_at delta depth A) as [a|] eqn:read_A; [|discriminate];
+    cbn [option_map] in computed;
+    lazymatch type of computed with
+    | context [read_at ?ctx (S ?d) ?body] =>
+      destruct (read_at delta (S depth) body) as [result|] eqn:read_body; [|discriminate];
+      injection computed as <-;
+      destruct (IH A delta depth a read_A) as [scope_A [names_A closed_A]];
+      destruct (IH body delta (S depth) result read_body) as [scope_B [names_B closed_B]];
+      split; [now split|]; split;
+      [unfold C.supported in *; cbn [C.free_names]; now apply Forall_app
+      |cbn [L.close_at]; now rewrite closed_A, closed_B]
+    end].
+  { destruct (read_at delta depth v) as [value|] eqn:read_v; [|discriminate].
+    cbn [then_read] in computed.
+    destruct (read_at delta depth A) as [a|] eqn:read_A; [|discriminate].
+    destruct (read_at delta (S depth) b) as [body|] eqn:read_b; [|discriminate].
+    injection computed as <-.
+    destruct (IH v delta depth value read_v) as [scope_v [names_v closed_v]].
+    destruct (IH A delta depth a read_A) as [scope_A [names_A closed_A]].
+    destruct (IH b delta (S depth) body read_b) as [scope_b [names_b closed_b]].
+    split; [cbn [L.scoped]; tauto|]. split.
+    - unfold C.supported in *. cbn [C.free_names].
+      apply Forall_app. split; [exact names_v|now apply Forall_app].
+    - cbn [L.close_at]. now rewrite closed_v, closed_A, closed_b. }
+  { destruct args as [|first rest]; [discriminate|].
+    destruct (Ast.isApp f) eqn:head_shape; [discriminate|].
+    destruct (read_at delta depth f) as [head|] eqn:read_head; [|discriminate].
+    cbn [then_read] in computed.
+    destruct (fold_right (fun arg rest =>
+      then_read (read_at delta depth arg) (fun a => option_map (cons a) rest))
+      (Some []) (first :: rest)) as [spine|] eqn:read_spine;
+      [|discriminate].
+    injection computed as <-.
+    destruct (IH f delta depth head read_head) as [head_scope [head_names head_close]].
+    assert (forall args spine,
+      fold_right (fun arg rest =>
+        then_read (read_at delta depth arg) (fun a => option_map (cons a) rest))
+        (Some []) args = Some spine ->
+      Forall (L.scoped depth) spine /\
+      Forall (fun x => In x (C.names delta))
+        (fold_right (fun a rest => C.free_names a ++ rest) [] spine) /\
+      map (L.close_at depth (C.assignment delta)) spine = args) as spine_sound.
+    { intros args. induction args as [|arg args IH_args]; intros result read_args.
+      - injection read_args as <-. repeat split; constructor.
+      - cbn in read_args.
+        destruct (read_at delta depth arg) as [item|] eqn:read_item; [|discriminate].
+        destruct (fold_right _ _ args) as [items|] eqn:read_items; [|discriminate].
+        injection read_args as <-.
+        destruct (IH arg delta depth item read_item) as [scope [names closed]].
+        destruct (IH_args _ eq_refl) as [scopes [remaining closed_rest]].
+        cbn. split; [now constructor|].
+        split; [now apply Forall_app|now rewrite closed, closed_rest]. }
+    destruct (spine_sound _ _ read_spine) as [scopes [spine_names spine_close]].
+    split.
+    - cbn [L.scoped]. split; [exact head_scope|now apply L.fold_scoped_Forall].
+    - split.
+      + unfold C.supported in *. cbn [C.free_names]. now apply Forall_app.
+      + cbn [L.close_at]. rewrite head_close, spine_close.
+        now destruct f. }
+  destruct (read_at delta depth c) as [receiver|] eqn:read_receiver; [|discriminate].
+  injection computed as <-.
+  destruct (IH c delta depth receiver read_receiver) as [scope [names closed]].
+  split; [exact scope|]. split; [exact names|].
+  cbn [L.close_at]. now rewrite closed.
+Qed.
+
+Definition read delta raw := read_at delta 0 raw.
 
 Lemma read_sound delta raw t : read delta raw = Some t ->
   C.valid delta t /\ L.close (C.assignment delta) t = raw.
 Proof.
-  unfold read, then_read. destruct (read_at delta 0 raw) as [result|]; [|discriminate].
-  destruct (validb delta result) eqn:valid; [|discriminate].
-  cbn [andb].
-  destruct (eqb_template_term_spec (L.close (C.assignment delta) result) raw)
-    as [same|different]; [|discriminate].
-  intros [= <-]. split; [now apply validb_sound|exact same].
+  intros computed. destruct (read_at_sound raw delta 0 t computed) as [scope [names closed]].
+  now split.
 Qed.
-
 
 (** Issue names from oldest to newest so every declaration is read in
     the context in which it was originally introduced. *)

@@ -474,6 +474,7 @@ theories/template-typechecker/TemplateLNReduction.v
 theories/template-typechecker/TemplateLNReadback.v
 theories/template-typechecker/TemplateLNReconstruction.v
 theories/template-typechecker/TemplateLNBinderStep.v
+theories/template-typechecker/TemplateLNAlpha.v
 theories/template-typechecker/TemplateLNHeadComparison.v
 theories/template-typechecker/TemplateLNRootSoundness.v
 theories/template-typechecker/TemplateLNConversion.v

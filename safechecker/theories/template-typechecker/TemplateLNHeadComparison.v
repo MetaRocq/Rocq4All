@@ -12,7 +12,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity
   PCUICNormalComparisonInduction PCUICNormalCertificate.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateSyntaxEquality.
 From MetaRocq.SafeChecker Require Import TemplateLNSyntax TemplateLNContexts
-  TemplateLNReduction TemplateConversionVerdicts.
+  TemplateLNReduction TemplateLNAlpha TemplateConversionVerdicts TemplateConversionSplitNeutrals.
 
 Module TemplateLNHeadComparison.
 Module L := TemplateLN.
@@ -32,10 +32,11 @@ Fixpoint reduce (step : L.term -> option L.term) (fuel : nat)
   end.
 
 Definition compare (step : L.term -> option L.term) fuel delta left right : option bool :=
-  match reduce step fuel left, reduce step fuel right with
+  let close := L.close (C.assignment delta) in
+  if TemplateLNAlpha.equal (close left) (close right) then Some true
+  else match reduce step fuel left, reduce step fuel right with
   | Some left', Some right' =>
-      if eqb_template_term (L.close (C.assignment delta) left')
-        (L.close (C.assignment delta) right')
+      if TemplateLNAlpha.equal (close left') (close right')
       then Some true else None
   | _, _ => None
   end.
@@ -85,6 +86,25 @@ Context (hInj : DeepTypeCtorInjStatement Sigma)
   (hNorm : TypingCertificates.DeepNormalizationIn Sigma)
   (hComparison : DeclarativeComparisonInjectivity Sigma).
 
+Lemma closed_comparison_sound left right source_left source_right :
+  TemplateLNAlpha.equal (L.close (C.assignment delta) left)
+    (L.close (C.assignment delta) right) = true ->
+  Sigma ⨾ Gamma ⊢ source_left : carrier ->
+  Sigma ⨾ Gamma ⊢ source_right : carrier ->
+  trans source_left = L.close (C.assignment delta) left ->
+  trans source_right = L.close (C.assignment delta) right ->
+  ∥ Sigma ⨾ Gamma ⊢ source_left ≡ source_right : carrier ∥.
+Proof.
+  intros same typed_left typed_right erased_left erased_right.
+  apply TemplateLNAlpha.equal_shortcut in same.
+  rewrite <- erased_left, <- erased_right in same.
+  exact (TemplateConversionErasureCoherence.template_erased_join_conversion
+    wfSigma hInj hHeads hNorm hComparison
+    (TemplateConversionPartialSoundness.template_partial_shortcut_sound
+      wfSigma hInj hNorm _ _ _ _ same) typed_left typed_right
+    (chain_nil Sigma Gamma carrier)).
+Qed.
+
 Lemma compare_sound fuel left right source_left source_right :
   compare step fuel delta left right = Some true ->
   Sigma ⨾ Gamma ⊢ source_left : carrier ->
@@ -94,18 +114,19 @@ Lemma compare_sound fuel left right source_left source_right :
   ∥ Sigma ⨾ Gamma ⊢ source_left ≡ source_right : carrier ∥.
 Proof.
   unfold compare.
+  destruct (TemplateLNAlpha.equal (L.close (C.assignment delta) left)
+    (L.close (C.assignment delta) right)) eqn:initial.
+  { intros _. now apply (closed_comparison_sound left right). }
   destruct (reduce step fuel left) as [left'|] eqn:reduced_left; [|discriminate].
   destruct (reduce step fuel right) as [right'|] eqn:reduced_right; [|discriminate].
-  destruct (eqb_template_term_spec (L.close (C.assignment delta) left')
-    (L.close (C.assignment delta) right')) as [same|different]; [|discriminate].
+  destruct (TemplateLNAlpha.equal (L.close (C.assignment delta) left')
+    (L.close (C.assignment delta) right')) eqn:same; [|discriminate].
   intros _ typed_left typed_right erased_left erased_right.
   destruct (reduce_sound fuel left left' source_left reduced_left typed_left erased_left)
     as [[t _ typed_t converted_t _ erased_t]].
   destruct (reduce_sound fuel right right' source_right reduced_right typed_right erased_right)
     as [[u _ typed_u converted_u _ erased_u]].
-  assert (equal_erasure : trans t = trans u) by congruence.
-  destruct (TemplateConversionErasureCoherence.template_erasure_structural_coherence
-    wfSigma hInj hHeads hNorm hComparison equal_erasure typed_t typed_u (chain_nil Sigma Gamma carrier))
+  destruct (closed_comparison_sound left' right' t u same typed_t typed_u erased_t erased_u)
     as [converted].
   pose proof (typing_closed_context (wfΣ := wfSigma) typed_left) as closed.
   constructor.

@@ -83,6 +83,14 @@ Proof. reflexivity. Qed.
 Example readback_declines_a_missing_local : R.read ln_ctx_delta (Ast.tRel 2) = None.
 Proof. reflexivity. Qed.
 
+Example readback_declines_an_empty_application :
+  R.read ln_ctx_delta (Ast.tApp (Ast.tRel 0) []) = None.
+Proof. reflexivity. Qed.
+
+Example readback_declines_a_nested_application_head :
+  R.read ln_ctx_delta (Ast.tApp (Ast.tApp (Ast.tRel 0) [Ast.tRel 1]) [Ast.tRel 0]) = None.
+Proof. reflexivity. Qed.
+
 Example readback_declines_evars : R.read ln_ctx_delta (Ast.tEvar 0 []) = None.
 Proof. reflexivity. Qed.
 

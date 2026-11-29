@@ -161,7 +161,10 @@ Context and term readback check that closing reconstructs the original
 Template syntax. The context reader processes declarations oldest first,
 allocates fresh positive IDs and closes each stored type and body against
 its own older tail. Lookup of an older declaration agrees with the lifted
-type and body in the full context. Annotation reconstruction covers sorts,
+type and body in the full context. Term readback proves scope, name support
+and exact closing from its recursive checks. Relative lookup checks the
+selected name's position, and application readback requires a nonempty
+spine with a nonapplication head. Annotation reconstruction covers sorts,
 variables, declared constants, products, lambdas, lets and applications
 given their checked premises.
 
@@ -169,9 +172,12 @@ The bounded comparator performs beta and zeta reduction and unfolds relevant
 local and global definitions under a supplied policy. It can expose an
 application head and instantiate a syntactic lambda prefix in one
 substitution. Both paths have annotated PCUIC correspondence proofs.
-Identical closed residuals justify conversion at the actual common carrier.
-Nonidentical residuals, exhausted reduction and unsupported readback defer to
-the reference comparison. The entry checks for SProp before reading or
+The comparator checks binder-name agreement up to renaming before reduction
+and on the closed residuals. It compares binder relevance and projection
+metadata explicitly, and requires exact syntax for forms outside its
+recursive comparison. Positive results use the reference shortcut soundness
+theorem at the actual common carrier. Unresolved comparisons and unsupported
+readback defer to the reference comparison. The entry checks for SProp before reading or
 reducing either operand.
 
 `TemplateLNInferenceComparison.infer_completed` runs reference inference,
@@ -197,8 +203,8 @@ atoms. The existing join and sort computations remain in the pipeline.
 application spines. It opens binders with fresh names in immutable contexts.
 Applications check arguments in order and instantiate the dependent result
 after each argument. They expose hidden products with bounded root reduction.
-Type checking first compares exact closed erasures and can also compare
-residual types after bounded reduction. Global unfolding for these attempts
+Type checking first compares closed erasures up to binder names, then
+tries the same comparison on residual types after bounded reduction. Global unfolding for these attempts
 respects the translated declaration's height.
 
 Fully applied inductives and constructors use the actual declaration telescope.
@@ -252,7 +258,7 @@ interning invariant.
 
 ## Validation
 
-All 22 LN modules compiled with normal universe checking, including 94
+All 23 LN modules compiled with normal universe checking, including 99
 examples. Assumption queries for conversion, constant and environment
 correctness reported only globals already present in the reference checker
 audit. The explicit guard, normalization and environment correspondence
@@ -262,16 +268,16 @@ The fuel-8 native pilot accepted nine complete environments through both
 workers and compared the checked outputs declaration by declaration.
 `bad_bvar` declined in both workers. Three further fixtures declined in the
 shared Lean importer before checking. The separate constant diagnostic
-matched 141 worker results, with 31 positive LN probes.
+matched 141 worker results, with 42 positive LN probes.
 
 | Complete environment | LN entry | Reference entry |
 | --- | ---: | ---: |
-| S1.r5 | 77.08 s | 80.45 s |
-| Int32 | 52.46 s | 51.42 s |
+| S1.r5 | 82.41 s | 83.30 s |
+| Int32 | 50.62 s | 51.85 s |
 
 Each row times one run per entry. On these inputs the pilot measures
 comparable checking times. The positive constant path still depends on
-support for the syntax and exact erased type matches, so the benchmark
+support for the syntax and the available type comparisons, so the benchmark
 records its coverage alongside the timings. See the
-[validation receipt](../tools/benchmarks/ln-checker-m0/saturation-validation.json)
-and [assumption output](../tools/benchmarks/ln-checker-m0/saturation-assumptions.txt).
+[validation receipt](../tools/benchmarks/ln-checker-m0/readback-alpha-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/readback-alpha-assumptions.txt).

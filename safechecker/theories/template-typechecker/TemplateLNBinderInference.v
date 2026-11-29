@@ -20,7 +20,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversionSplitTypes
   TemplateConversionVerdicts TemplateLNBinderStep TemplateLNHeadComparison
   TemplateLNRootSoundness TemplateLNReduction TemplateDirectCheckEliminations
   TemplateDirectConversionModel TemplateDirectCheckApplication
-  TemplateStaged TemplateLNSaturated.
+  TemplateStaged TemplateLNSaturated TemplateLNAlpha TemplateConversionSplitNeutrals.
 Import ListNotations.
 Local Open Scope bool_scope.
 
@@ -52,7 +52,7 @@ Context (declarations : Ast.Env.global_declarations)
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool).
 
 Definition same_closed_type delta left right :=
-  eqb_template_term (L.close (C.assignment delta) left)
+  TemplateLNAlpha.equal (L.close (C.assignment delta) left)
     (L.close (C.assignment delta) right).
 
 Definition domain_for delta (na : aname) infer_domain raw_domain :=
@@ -297,17 +297,16 @@ Lemma closed_types_chain delta Gamma left right U T sU sT :
   trans U = L.close (C.assignment delta) left ->
   trans T = L.close (C.assignment delta) right ->
   same_closed_type delta left right = true ->
-  Chain Sigma Gamma U T.
+  ∥ Chain Sigma Gamma U T ∥.
 Proof.
   intros sorted_U sorted_T erased_U erased_T equal.
-  assert (same : trans U = trans T).
-  { unfold same_closed_type in equal.
-    destruct (eqb_template_term_spec (L.close (C.assignment delta) left)
-      (L.close (C.assignment delta) right)); congruence. }
-  pose proof (TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erasure_agreement
-    wfSigma hInj hNorm U T Gamma Gamma _ _ same sorted_U sorted_T) as agreement.
-  exact (TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.erased_type_chain
-    wfSigma hInj hHeads hNorm hComparison agreement sorted_U sorted_T).
+  unfold same_closed_type in equal.
+  apply TemplateLNAlpha.equal_shortcut in equal.
+  rewrite <- erased_U, <- erased_T in equal.
+  apply (TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.erased_join_type_chain
+    wfSigma hInj hHeads hNorm hComparison
+    (TemplateConversionPartialSoundness.template_partial_shortcut_sound
+      wfSigma hInj hNorm _ _ _ _ equal) sorted_U sorted_T).
 Qed.
 
 Lemma retype_checked delta Gamma raw actual expected T s :
@@ -321,10 +320,10 @@ Proof.
   intros realized [source U typed erased erased_U] sorted_T erased_T.
   destruct (annotated_typing_boundary (wfΣ := wfSigma) typed) as [sU sorted_U].
   unfold same_type. destruct (same_closed_type delta actual expected) eqn:equal.
-  - intros _. constructor.
-    refine {| A.checked_term := source; A.checked_closes := erased |}.
-    apply (chain_retype wfSigma (closed_types_chain _ _ _ _ _ _ _ _
-      sorted_U sorted_T erased_U erased_T equal) typed).
+  - intros _. destruct (closed_types_chain _ _ _ _ _ _ _ _
+      sorted_U sorted_T erased_U erased_T equal) as [chain].
+    constructor. refine {| A.checked_term := source; A.checked_closes := erased |}.
+    exact (chain_retype wfSigma chain typed).
   - destruct (reduce_type declarations delta actual) as [left'|] eqn:reduce_left;
       [|discriminate].
     destruct (reduce_type declarations delta expected) as [right'|] eqn:reduce_right;
@@ -334,8 +333,8 @@ Proof.
       as [[U' _ sorted_U' conv_U _ erased_U']].
     destruct (reduce_type_sound _ _ _ _ _ _ realized reduce_right sorted_T erased_T)
       as [[T' _ sorted_T' conv_T _ erased_T']].
-    pose proof (closed_types_chain _ _ _ _ _ _ _ _
-      sorted_U' sorted_T' erased_U' erased_T' same) as middle.
+    destruct (closed_types_chain _ _ _ _ _ _ _ _
+      sorted_U' sorted_T' erased_U' erased_T' same) as [middle].
     constructor. refine {| A.checked_term := source; A.checked_closes := erased |}.
     apply (chain_retype wfSigma
       (chain_cons (sU; conv_U)

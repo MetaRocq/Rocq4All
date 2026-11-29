@@ -59,6 +59,19 @@ Example exhausted_reduction_uses_the_reference_fallback :
     ↦ Some true.
 Proof. apply hasdef_ret. Qed.
 
+Local Definition renamed_label := mkBindAnn (nNamed "renamed"%bs) Relevant.
+Local Definition irrelevant_label := mkBindAnn (nNamed "renamed"%bs) Irrelevant.
+
+Example comparison_accepts_renamed_binders_without_reduction :
+  V.probe [] allow 0 [] Sort.type1 identity
+    (Ast.tLambda renamed_label ty (Ast.tRel 0)) = Some true.
+Proof. reflexivity. Qed.
+
+Example comparison_does_not_erase_binder_relevance :
+  V.probe [] allow 0 [] Sort.type1 identity
+    (Ast.tLambda irrelevant_label ty (Ast.tRel 0)) = None.
+Proof. reflexivity. Qed.
+
 Example unrelated_residuals_decline :
   V.probe [] allow 3 [local_type] Sort.type1
     (Ast.tRel 0) (Ast.tSort Sort.type0) = None.
@@ -381,6 +394,12 @@ Local Definition heads_let_declarations :=
       (Ast.tProd heads_name (Ast.tSort Sort.type0)
         (Ast.tLetIn heads_name (Ast.tRel 0) (Ast.tSort Sort.type0)
           (Ast.tProd heads_name (Ast.tRel 0) (Ast.mkApps (Ast.tRel 3) [Ast.tRel 2]))))])].
+
+Example check_accepts_a_renamed_product_binder :
+  I.check_template [] always_sort always_instance 4 [] identity
+    (Ast.tProd renamed_label ty ty) =
+  Some (Sort.sort_of_product (Sort.super Sort.type0) (Sort.super Sort.type0)).
+Proof. reflexivity. Qed.
 
 Example infer_saturated_inductive :
   I.infer_template heads_declarations always_sort always_instance 5 []
