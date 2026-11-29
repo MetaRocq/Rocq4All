@@ -127,6 +127,9 @@ Definition infer_open_step guard recurse (raw : Ast.term) context next delta :
   | Ast.tApp head args => infer_application recurse context next delta head args
   | Ast.tCase ci p scrutinee branches =>
       infer_case (infer_child recurse) context next delta ci p scrutinee branches
+  | Ast.tProj projection receiver =>
+      direct_projection declarations universes context projection receiver
+        (infer_child recurse receiver context next delta)
   | Ast.tFix defs index =>
       match guard with
       | Some guard => infer_block guard recurse context next delta false defs index
@@ -420,6 +423,8 @@ Proof.
         try assumption; now apply infer_child_correct.
   - now apply infer_application_correct.
   - apply infer_case_correct; [now apply infer_child_correct|assumption|assumption].
+  - eapply (direct_projection_correct wfSigma hInj hNorm hComparison environment conversion).
+    now apply infer_child_correct.
   - destruct guard as [run_guard|]; [|exists None; split; [apply hasdef_ret|exact I]].
     exact (infer_block_correct fuel _ run_guard guard_sound false Gamma next delta defs k IH realized fresh).
   - destruct guard as [run_guard|]; [|exists None; split; [apply hasdef_ret|exact I]].

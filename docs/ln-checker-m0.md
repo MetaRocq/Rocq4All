@@ -548,3 +548,20 @@ reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/root-application-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/root-application-assumptions.txt).
+
+## Projections in bounded inference
+
+When a projection receiver needs bounded inference, the checker now
+passes its inferred type to the reference projection rule. That rule
+checks the original projection metadata and instantiates the field
+type. The regression projects a dependent field from a Boolean case
+whose branches construct the record.
+
+All 132 LN examples passed under normal universe checking. At fuel 64,
+all 141 constant verdicts matched, with 98 direct LN accepts. The nine
+accepted environments produced identical checked output. LN/reference
+checking took 10.95/9.05 ms for S1.r5 and 54.04/51.39 s for Int32. The
+assumption audit used only globals present in the reference audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/bounded-projection-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/bounded-projection-assumptions.txt).
