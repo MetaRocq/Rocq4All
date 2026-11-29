@@ -215,35 +215,42 @@ Proof.
   now split.
 Qed.
 
-(** Issue names from oldest to newest so every declaration is read in
-    the context in which it was originally introduced. *)
-Fixpoint read_context_from (raw : Ast.Env.context) : option (positive * C.context) :=
+(** Issue names from oldest to newest. An extension keeps the existing
+    names and reads every added declaration against its own older context. *)
+Fixpoint read_extension (next : positive) (delta : C.context)
+    (raw : Ast.Env.context) : option (positive * C.context) :=
   match raw with
-  | [] => Some (1%positive, [])
+  | [] => Some (next, delta)
   | d :: tail =>
-      then_read (read_context_from tail) (fun '(next, delta) =>
-        then_read (read delta (TemplateBasicAst.decl_type d)) (fun A =>
+      then_read (read_extension next delta tail) (fun '(key, older) =>
+        then_read (read older (TemplateBasicAst.decl_type d)) (fun A =>
           let label := TemplateBasicAst.decl_name d in
           match TemplateBasicAst.decl_body d with
-          | None => Some (Pos.succ next, C.Decl next label None A :: delta)
+          | None => Some (Pos.succ key, C.Decl key label None A :: older)
           | Some value => option_map (fun v =>
-              (Pos.succ next, C.Decl next label (Some v) A :: delta))
-              (read delta value)
+              (Pos.succ key, C.Decl key label (Some v) A :: older))
+              (read older value)
           end))
   end.
 
+Definition read_context_from := read_extension 1%positive [].
 Definition read_context raw := option_map snd (read_context_from raw).
 
-Lemma read_context_from_sound raw next delta :
-  read_context_from raw = Some (next, delta) ->
-  C.ordered delta /\ C.above next delta /\ C.close_context delta = raw.
+Lemma read_extension_sound next delta raw last result :
+  C.ordered delta -> C.above next delta ->
+  read_extension next delta raw = Some (last, result) ->
+  exists prefix, result = prefix ++ delta /\ length prefix = length raw /\
+    C.ordered result /\ C.above last result /\
+    C.close_context result = raw ++ C.close_context delta.
 Proof.
-  revert next delta.
-  induction raw as [|d tail IH]; intros next delta computed.
-  - injection computed as <- <-. repeat split; constructor.
-  - cbn [read_context_from then_read] in computed.
-    destruct (read_context_from tail) as [[key older]|] eqn:read_tail; [|discriminate].
-    destruct (IH key older eq_refl) as [ordered [fresh erased]].
+  intros ordered_delta fresh_delta.
+  revert last result.
+  induction raw as [|d tail IH]; intros last result computed.
+  - injection computed as <- <-. exists []. now repeat split.
+  - cbn [read_extension then_read] in computed.
+    destruct (read_extension next delta tail) as [[key older]|] eqn:read_tail;
+      [|discriminate].
+    destruct (IH key older eq_refl) as [prefix [shape [size [ordered [fresh erased]]]]].
     cbn in computed.
     destruct (read older (TemplateBasicAst.decl_type d)) as [A|] eqn:read_A;
       [|discriminate].
@@ -251,18 +258,33 @@ Proof.
     destruct d as [label [value|] typ]; cbn in *.
     + destruct (read older value) as [v|] eqn:read_v; [|discriminate].
       destruct (read_sound _ _ _ read_v) as [valid_v closed_v].
-      injection computed as <- <-. split; [now apply C.ordered_push|].
-      split; [now apply C.above_push|].
+      injection computed as <- <-.
+      exists (C.Decl key label (Some v) A :: prefix).
+      split; [now rewrite shape|]. split; [cbn; now rewrite size|].
+      split; [now apply C.ordered_push|]. split; [now apply C.above_push|].
       change (TemplateBasicAst.mkdecl label (Some (L.close (C.assignment older) v))
         (L.close (C.assignment older) A) :: C.close_context older =
-        TemplateBasicAst.mkdecl label (Some value) typ :: tail).
+        TemplateBasicAst.mkdecl label (Some value) typ :: (tail ++ C.close_context delta)).
       now rewrite closed_A, closed_v, erased.
-    + injection computed as <- <-. split; [now apply C.ordered_push|].
-      split; [now apply C.above_push|].
+    + injection computed as <- <-.
+      exists (C.Decl key label None A :: prefix).
+      split; [now rewrite shape|]. split; [cbn; now rewrite size|].
+      split; [now apply C.ordered_push|]. split; [now apply C.above_push|].
       change (TemplateBasicAst.mkdecl label None
         (L.close (C.assignment older) A) :: C.close_context older =
-        TemplateBasicAst.mkdecl label None typ :: tail).
+        TemplateBasicAst.mkdecl label None typ :: (tail ++ C.close_context delta)).
       now rewrite closed_A, erased.
+Qed.
+
+Lemma read_context_from_sound raw next delta :
+  read_context_from raw = Some (next, delta) ->
+  C.ordered delta /\ C.above next delta /\ C.close_context delta = raw.
+Proof.
+  intro computed.
+  destruct (read_extension_sound 1%positive [] raw next delta
+    C.ordered_nil (Forall_nil _) computed) as [_ [_ [_ [order [fresh erased]]]]].
+  split; [exact order|]. split; [exact fresh|].
+  now rewrite app_nil_r in erased.
 Qed.
 
 Lemma read_context_sound raw delta :

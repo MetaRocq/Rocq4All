@@ -568,3 +568,153 @@ Example infer_keeps_the_unfolding_policy_for_sort_aliases :
     [type_at_sort_alias] (Ast.tLambda label (Ast.tRel 0) (Ast.tRel 0))
   = None.
 Proof. reflexivity. Qed.
+
+From MetaRocq.SafeChecker Require Import TemplateLNCaseInference TemplateLNClosing TemplateDirectCheck
+  TemplateDirectCheckEliminations TemplateDirectConversionModel TemplateConversionBackend
+  TemplateConversionCumul TemplateDirectCheckApplication TemplateCaseTyping.
+From MetaRocq.UntypedSafeChecker Require Import UntypedOpaqueTests.
+
+Example extension_keeps_names_and_reads_new_definitions_in_the_older_tail :
+  R.read_extension 2%positive [C.Decl 1%positive label None (L.sort Sort.type0)]
+    [local_def; local_type] =
+  Some (4%positive,
+    [C.Decl 3%positive label (Some (L.fvar 2%positive)) (L.sort Sort.type0);
+     C.Decl 2%positive label None (L.sort Sort.type0);
+     C.Decl 1%positive label None (L.sort Sort.type0)]).
+Proof. reflexivity. Qed.
+
+Example opening_two_binders_preserves_their_indices_and_older_names :
+  L.close_at 0 (TemplateLNClosing.extend_many [3%positive; 2%positive] (fun _ => 0))
+    (L.instantiate [L.fvar 3%positive; L.fvar 2%positive]
+      (L.app (L.fvar 1%positive) [L.bvar 1; L.bvar 0])) =
+  Ast.mkApps (Ast.tRel 2) [Ast.tRel 1; Ast.tRel 0].
+Proof. reflexivity. Qed.
+
+Local Definition ln_case_info : case_info :=
+  {| ci_ind := direct_bool; ci_npar := 0; ci_relevance := Relevant |}.
+Local Definition ln_case_predicate : Ast.predicate Ast.term :=
+  {| Ast.puinst := []; Ast.pparams := []; Ast.pcontext := [label];
+     Ast.preturn := direct_B; Ast.pinvert := Some [] |}.
+Local Definition ln_case_branch value : Ast.branch Ast.term :=
+  {| Ast.bcontext := []; Ast.bbody := value |}.
+Local Definition ln_case branches :=
+  Ast.tCase ln_case_info ln_case_predicate direct_true branches.
+
+Ltac ln_case_fixture :=
+  cbn beta iota zeta delta [TemplateLNCaseInference.infer TemplateLNCaseInference.case_body
+    TemplateLNCaseInference.infer_case TemplateLNCaseInference.infer_open
+    TemplateLNCaseInference.infer_here TemplateLNCaseInference.infer_branch
+    TemplateLNCaseInference.argument TemplateLNCaseInference.branch
+    TemplateLNCaseInference.read_branch_context ln_case ln_case_info
+    ln_case_predicate ln_case_branch direct_case direct_case_branches direct_lambda direct_let
+    Ast.Env.ind_universes Ast.Env.ind_npars Ast.Env.ind_ctors Ast.Env.ind_indices
+    Ast.Env.ind_relevance
+    ci_ind ci_npar ci_relevance Ast.puinst Ast.pparams Ast.pcontext Ast.preturn
+    Ast.pinvert Ast.bcontext Ast.bbody List.map List.app fst snd
+    TemplateLNReadback.read_context_from TemplateLNReadback.read_extension];
+  first
+  [ apply hasdef_ret
+  | lazymatch goal with
+    | |- direct_bind _ _ ↦ _ =>
+        unfold direct_bind; eapply hasdef_bind;
+          [ln_case_fixture| cbv beta iota; ln_case_fixture]
+    | |- p_bind _ _ ↦ _ => eapply hasdef_bind; [ln_case_fixture|cbv beta iota; ln_case_fixture]
+    | |- direct_arguments ?ds ?u ?ctx ?telescope ?subs ?inputs ↦ _ =>
+        let reduced := eval vm_compute in telescope in
+        change telescope with reduced; cbn [direct_arguments]; ln_case_fixture
+    | |- match ?x with Some _ => _ | None => _ end ↦ _ =>
+        let reduced := eval vm_compute in x in
+        progress change x with reduced; cbv beta iota; ln_case_fixture
+    | |- direct_lambda _ _ _ _ _ _ _ ↦ _ => unfold direct_lambda; ln_case_fixture
+    | |- direct_let _ _ _ _ _ _ _ _ _ ↦ _ => unfold direct_let; ln_case_fixture
+    | |- direct_sort _ _ _ _ ↦ _ => unfold direct_sort; ln_case_fixture
+    | |- direct_check _ _ _ _ _ ↦ _ => unfold direct_check; ln_case_fixture
+    | |- direct_head _ _ _ _ ↦ _ =>
+        unfold direct_head, template_backend_run; cbn [template_completed_backend template_reference_backend template_split_execute];
+        ln_fixture_split
+    | |- direct_backend_cumul _ _ _ _ _ ↦ _ =>
+        unfold direct_backend_cumul, template_cumul_policy_with;
+        refine (proj1 (computational_pfix_graph_iff _ _ _) _);
+        unfold graph; apply orec_returns_graph;
+        cbn [template_cumul_policy_step];
+        eapply orec_returns_bind;
+          [ refine (TemplateConversionTwoContextsInferredTotal.o_lift_returns _ _ _ _);
+            unfold template_cumul_conv, direct_cumul_run; test_opaque_delta_step
+          | cbv beta iota; constructor ]
+    | |- context [template_inductive ?ds ?ind] =>
+        let found := eval vm_compute in (template_inductive ds ind) in
+        progress change (template_inductive ds ind) with found; ln_case_fixture
+    | |- context [template_predicate_context ?ci ?md ?id ?p] =>
+        let found := eval vm_compute in (template_predicate_context ci md id p) in
+        progress change (template_predicate_context ci md id p) with found; ln_case_fixture
+    | |- context [template_branch_application ?ci ?md ?id ?p ?cd ?k ?names] =>
+        let found := eval vm_compute in (template_branch_application ci md id p cd k names) in
+        progress change (template_branch_application ci md id p cd k names) with found;
+        ln_case_fixture
+    | |- (if ?b then _ else _) ↦ _ =>
+        let decision := eval vm_compute in b in
+        progress change b with decision; cbv beta iota; ln_case_fixture
+    | |- context [if ?b then _ else _] =>
+        let decision := eval vm_compute in b in
+        progress change b with decision; cbv beta iota; ln_case_fixture
+    end ].
+
+Example case_inference_checks_the_original_motive_and_both_branches :
+  TemplateLNCaseInference.infer direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 8 []
+    (ln_case [ln_case_branch direct_false; ln_case_branch direct_true]) ↦
+  Some (Ast.mkApps (Ast.tLambda label direct_B direct_B) [direct_true]).
+Proof. Timeout 15 ln_case_fixture. Qed.
+
+Example case_inference_declines_a_missing_branch :
+  TemplateLNCaseInference.infer direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 8 []
+    (ln_case [ln_case_branch direct_false]) ↦ None.
+Proof. Timeout 15 ln_case_fixture. Qed.
+
+Example case_inference_declines_an_irrelevant_case_before_checking_its_scrutinee :
+  TemplateLNCaseInference.infer direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 8 []
+    (Ast.tCase {| ci_ind := direct_bool; ci_npar := 0; ci_relevance := Irrelevant |}
+      ln_case_predicate (Ast.tRel 100) []) ↦ None.
+Proof. apply hasdef_ret. Qed.
+
+Example case_constant_checks_without_using_the_fallback :
+  TemplateLNConstantCheck.check_case_body direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 8 Relevant direct_B
+    (ln_case [ln_case_branch direct_false; ln_case_branch direct_true])
+    (fun _ => p_ret None) ↦
+  match Ast.subst_instance_constr [] (Ast.tSort Sort.type0) with
+  | Ast.tSort s => Some s
+  | _ => None
+  end.
+Proof.
+  unfold TemplateLNConstantCheck.check_case_body, TemplateLNCaseInference.check.
+  Timeout 20 ln_case_fixture.
+Qed.
+
+Example case_inference_checks_a_case_under_a_lambda :
+  TemplateLNCaseInference.infer direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 8 []
+    (Ast.tLambda label direct_B
+      (Ast.tCase ln_case_info ln_case_predicate (Ast.tRel 0)
+        [ln_case_branch direct_false; ln_case_branch direct_true])) ↦
+  Some (Ast.tProd label direct_B
+    (Ast.mkApps (Ast.tLambda label direct_B direct_B) [Ast.tRel 0])).
+Proof. unfold direct_lambda. Timeout 20 ln_case_fixture. Qed.
+
+Example case_inference_checks_a_case_under_a_let :
+  TemplateLNCaseInference.infer direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 8 []
+    (Ast.tLetIn label direct_true direct_B
+      (Ast.tCase ln_case_info ln_case_predicate (Ast.tRel 0)
+        [ln_case_branch direct_false; ln_case_branch direct_true])) ↦
+  Some (Ast.subst [direct_true] 0
+    (Ast.mkApps (Ast.tLambda label direct_B direct_B) [Ast.tRel 0])).
+Proof. Timeout 20 ln_case_fixture. Qed.

@@ -101,8 +101,15 @@ let () =
       let shortcut =
         match constant.Ast.Env.cst_quot, constant.Ast.Env.cst_body with
         | None, Some body ->
-            LN.probe prefix sort instance fuel constant.Ast.Env.cst_relevance
-              (view constant.Ast.Env.cst_type) (view body)
+            let expected = view constant.Ast.Env.cst_type in
+            let body = view body in
+            let relevance = constant.Ast.Env.cst_relevance in
+            let backend = TemplateNatStagedContext.arithmetic_staged_context_driver
+              prefix universes sort instance guard in
+            force (LN.with_fallback prefix sort instance fuel relevance expected body
+              (fun () ->
+                LN.check_case_body prefix universes backend sort instance fuel
+                  relevance expected body (fun () -> Partial.p_ret None)))
         | _ -> None
       in
       let result, fast = elapsed (fun () ->

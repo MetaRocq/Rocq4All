@@ -270,9 +270,25 @@ Set `ROCQ4ALL_LN_PILOT_FUEL` to choose the pilot's budget, which defaults to
 LN accepts at 8 and 51 at 16, 32 and 64. All checked results agreed with the
 reference worker. The constant diagnostic uses canonical dependency views.
 
+## Checking relevant cases
+
+The optional constant checker can check a case at the end of a leading
+lambda or let prefix. The reference eliminator checker validates the
+inductive and its universe instance, derives the motive and branch
+contexts, and checks elimination shape. The LN callbacks infer the
+scrutinee, motive and branches in those contexts. The successful inference
+returns the original motive application as the case type.
+
+A context extension reads added declarations against their older tails.
+It keeps the free variable IDs of the parent context and assigns fresh IDs
+to the added declarations. The block opening and closing theorem accounts
+for their newest-first order. The case checker declines irrelevant cases
+and declines SProp when checking against a sorted expected type. A failed
+attempt leaves the original declaration checker in charge.
+
 ## Validation
 
-All 23 LN modules compiled with normal universe checking, including 105
+All 24 LN modules compiled with normal universe checking, including 113
 examples. Assumption queries for conversion, constant and environment
 correctness reported only globals already present in the reference checker
 audit. The explicit guard, normalization and environment correspondence
@@ -282,16 +298,15 @@ The fuel-8 native pilot accepted nine complete environments through both
 workers and compared the checked outputs declaration by declaration.
 `bad_bvar` declined in both workers. Three further fixtures declined in the
 shared Lean importer before checking. The separate constant diagnostic
-matched 141 worker results, with 44 positive LN probes.
+matched 141 worker results, with 48 positive LN probes.
 
 | Complete environment | LN entry | Reference entry |
 | --- | ---: | ---: |
-| S1.r5 | 82.95 s | 84.28 s |
-| Int32 | 51.64 s | 51.27 s |
+| S1.r5 | 91.28 s | 87.08 s |
+| Int32 | 55.88 s | 53.30 s |
 
-Each row times one run per entry. On these inputs the pilot measures
-comparable checking times. The positive constant path still depends on
+Each row times one run per entry. The LN entry was about 5% slower on each of these runs. The positive constant path still depends on
 support for the syntax and the available type comparisons, so the benchmark
 records its coverage alongside the timings. See the
-[validation receipt](../tools/benchmarks/ln-checker-m0/sort-view-validation.json)
-and [assumption output](../tools/benchmarks/ln-checker-m0/sort-view-assumptions.txt).
+[validation receipt](../tools/benchmarks/ln-checker-m0/case-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/case-assumptions.txt).

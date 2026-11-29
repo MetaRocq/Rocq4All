@@ -232,4 +232,83 @@ Proof.
   now rewrite abstract_instantiate_fresh.
 Qed.
 
+Fixpoint extend_many (names : list positive) (rho : closing) : closing :=
+  match names with
+  | [] => rho
+  | x :: older => extend x (extend_many older rho)
+  end.
+
+Lemma extend_many_found names rho i x :
+  NoDup names -> nth_error names i = Some x -> extend_many names rho x = i.
+Proof.
+  revert i. induction names as [|a older IH]; intros [|i] unique found;
+    cbn [nth_error] in found; try discriminate.
+  - injection found as <-. change ((if Pos.eqb a a then 0 else S (extend_many older rho a)) = 0). now rewrite Pos.eqb_refl.
+  - inversion unique as [|? ? absent older_unique]; subst.
+    assert (different : a <> x) by (intro same; subst x; apply absent; now apply nth_error_In in found).
+    change ((if Pos.eqb a x then 0 else S (extend_many older rho x)) = S i).
+    rewrite (proj2 (Pos.eqb_neq a x) different).
+    now rewrite (IH i older_unique found).
+Qed.
+
+Lemma extend_many_absent names rho x :
+  ~ In x names -> extend_many names rho x = length names + rho x.
+Proof.
+  induction names as [|a older IH]; cbn [extend_many extend length]; [reflexivity|].
+  intros absent. assert (different : a <> x) by (intro same; apply absent; now left).
+  change ((if Pos.eqb a x then 0 else S (extend_many older rho x)) = S (length older + rho x)).
+  rewrite (proj2 (Pos.eqb_neq a x) different).
+  rewrite IH by (intro present; apply absent; now right). reflexivity.
+Qed.
+
+(** Names and substitutions are both newest binder first. *)
+Lemma close_open_many t : forall names k rho,
+  NoDup names -> scoped (k + length names) t -> Forall (fun x => fresh x t) names ->
+  close_at k (extend_many names rho) (instantiate_at k (map fvar names) t) =
+  close_at (k + length names) rho t.
+Proof.
+  induction t as [i|x|s|key u|ind u|ind j u|ind n|
+    na A B IH_A IH_B|na A b IH_A IH_b|na v A b IH_v IH_A IH_b|
+    f args IH_f IH_args|p c IH_c] using term_induction;
+    intros names k rho unique scoped_t fresh_t;
+    cbn [scoped instantiate_at close_at] in *; try reflexivity.
+  - destruct (Nat.leb k i) eqn:inside; [|reflexivity].
+    apply Nat.leb_le in inside.
+    rewrite nth_error_map.
+    destruct (nth_error names (i - k)) as [name|] eqn:found.
+    + cbn [option_map close_at].
+      rewrite (extend_many_found names rho (i - k) name unique found).
+      f_equal. lia.
+    + apply nth_error_None in found. lia.
+  - assert (absent : ~ In x names).
+    { intro present.
+      pose proof ((proj1 (Forall_forall _ _) fresh_t) x present) as different.
+      exact (different eq_refl). }
+    rewrite extend_many_absent by exact absent. now rewrite Nat.add_assoc.
+  - destruct scoped_t as [scoped_A scoped_B].
+    rewrite (IH_A names k rho unique scoped_A), (IH_B names (S k) rho unique scoped_B).
+    all: try reflexivity; apply Forall_forall; intros x occurs;
+      pose proof ((proj1 (Forall_forall _ _) fresh_t) x occurs) as H; cbn [fresh] in H; tauto.
+  - destruct scoped_t as [scoped_A scoped_b].
+    rewrite (IH_A names k rho unique scoped_A), (IH_b names (S k) rho unique scoped_b).
+    all: try reflexivity; apply Forall_forall; intros x occurs;
+      pose proof ((proj1 (Forall_forall _ _) fresh_t) x occurs) as H; cbn [fresh] in H; tauto.
+  - destruct scoped_t as [scoped_v [scoped_A scoped_b]].
+    rewrite (IH_v names k rho unique scoped_v), (IH_A names k rho unique scoped_A),
+      (IH_b names (S k) rho unique scoped_b).
+    all: try reflexivity; apply Forall_forall; intros x occurs;
+      pose proof ((proj1 (Forall_forall _ _) fresh_t) x occurs) as H; cbn [fresh] in H; tauto.
+  - destruct scoped_t as [scoped_f scoped_args]. apply fold_scoped_Forall in scoped_args.
+    rewrite (IH_f names k rho unique scoped_f).
+    2:{ apply Forall_forall. intros x occurs.
+        pose proof ((proj1 (Forall_forall _ _) fresh_t) x occurs) as [H _]. exact H. }
+    f_equal. rewrite map_map. apply map_ext_in. intros a present.
+    apply ((proj1 (Forall_forall _ _) IH_args) a present names k rho unique).
+    + exact ((proj1 (Forall_forall _ _) scoped_args) a present).
+    + apply Forall_forall. intros x occurs.
+      pose proof ((proj1 (Forall_forall _ _) fresh_t) x occurs) as [_ H].
+      apply fold_fresh_Forall in H. exact ((proj1 (Forall_forall _ _) H) a present).
+  - f_equal. now apply IH_c.
+Qed.
+
 End TemplateLNClosing.

@@ -245,4 +245,47 @@ Proof.
   exact ((proj1 (Forall_forall _ _) support) x occurs).
 Qed.
 
+(** The new declarations in a block occupy the first closing positions.
+    Older names retain their positions relative to the older context. *)
+Lemma assignment_app prefix delta :
+  assignment (prefix ++ delta) = extend_many (names prefix) (assignment delta).
+Proof.
+  induction prefix as [|d prefix IH]; [reflexivity|].
+  cbn [List.app names map extend_many]. rewrite assignment_cons, IH. reflexivity.
+Qed.
+
+Lemma fresh_block prefix delta t :
+  ordered (prefix ++ delta) -> supported delta t ->
+  Forall (fun x => fresh x t) (names prefix).
+Proof.
+  intros order support.
+  induction prefix as [|d prefix IH]; [constructor|].
+  change (ordered (d :: (prefix ++ delta))) in order.
+  inversion order as [|? ? order_tail unused]; subst.
+  constructor.
+  - eapply supported_fresh; [exact support|].
+    unfold names in *; rewrite map_app in unused.
+    intro occurs. apply unused, in_or_app. now right.
+  - now apply IH.
+Qed.
+
+Lemma close_open_context_prefix prefix delta t k :
+  ordered (prefix ++ delta) -> supported delta t ->
+  scoped (k + length prefix) t ->
+  close_at k (assignment (prefix ++ delta))
+    (instantiate_at k (map fvar (names prefix)) t) =
+  close_at (k + length prefix) (assignment delta) t.
+Proof.
+  intros order support scope.
+  rewrite assignment_app.
+  replace (length prefix) with (length (names prefix)) by
+    (unfold names; apply length_map).
+  apply close_open_many.
+  - apply ordered_names in order.
+    unfold names in *; rewrite map_app in order.
+    now apply NoDup_app_remove_r in order.
+  - unfold names. now rewrite length_map.
+  - exact (fresh_block prefix delta t order support).
+Qed.
+
 End TemplateLNContexts.

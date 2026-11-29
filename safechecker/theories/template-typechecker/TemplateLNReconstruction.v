@@ -39,6 +39,27 @@ Record checked (delta : C.context) (Gamma : context)
   checked_closes : trans checked_term = L.close (C.assignment delta) raw
 }.
 
+(** Read a reference-checked binder block in an existing realization.
+    The reference checker supplies the actual well-formed extended context. *)
+Lemma realizes_read_extension delta Gamma Delta start last result :
+  realizes Sigma delta Gamma -> C.above start delta ->
+  wf_local Sigma (Delta ++ Gamma) ->
+  TemplateLNReadback.read_extension start delta (trans_local Delta) = Some (last, result) ->
+  realizes Sigma result (Delta ++ Gamma).
+Proof.
+  intros context fresh local read.
+  assert (claims : C.ordered result /\
+    trans_local (Delta ++ Gamma) = C.close_context result).
+  { destruct (TemplateLNReadback.read_extension_sound _ _ _ _ _
+      (ordered_context _ _ _ context) fresh read)
+      as [_ [_ [_ [ordered [_ erased]]]]].
+    split; [exact ordered|].
+    rewrite <- (erased_context _ _ _ context) in erased.
+    unfold trans_local in *. rewrite map_app. symmetry. exact erased. }
+  exact {| ordered_context := proj1 claims; erased_context := proj2 claims;
+    wellformed_context := local |}.
+Qed.
+
 Lemma annotation_at delta Gamma raw raw_type A :
   checked delta Gamma raw A ->
   trans A = L.close (C.assignment delta) raw_type ->

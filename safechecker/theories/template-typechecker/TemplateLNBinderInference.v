@@ -207,21 +207,23 @@ Definition check fuel next delta raw expected : option sort :=
   | _, _ => None
   end.
 
+(** Use a context that has already been read, so sibling checks can
+    retain the same names in their common outer context. *)
+Definition infer_in_context fuel next delta raw : option Ast.term :=
+  R.then_read (R.read delta raw) (fun subject =>
+    option_map (L.close (C.assignment delta)) (infer fuel next delta subject)).
+
+Definition check_in_context fuel next delta raw expected : option sort :=
+  R.then_read (R.read delta raw) (fun subject =>
+    R.then_read (R.read delta expected) (check fuel next delta subject)).
+
 Definition infer_template fuel context raw : option Ast.term :=
-  match R.read_context_from context with
-  | Some (next, delta) =>
-      R.then_read (R.read delta raw) (fun subject =>
-        option_map (L.close (C.assignment delta)) (infer fuel next delta subject))
-  | None => None
-  end.
+  R.then_read (R.read_context_from context) (fun '(next, delta) =>
+    infer_in_context fuel next delta raw).
 
 Definition check_template fuel context raw expected : option sort :=
-  match R.read_context_from context with
-  | Some (next, delta) =>
-      R.then_read (R.read delta raw) (fun subject =>
-        R.then_read (R.read delta expected) (check fuel next delta subject))
-  | None => None
-  end.
+  R.then_read (R.read_context_from context) (fun '(next, delta) =>
+    check_in_context fuel next delta raw expected).
 
 End Algorithm.
 
@@ -695,6 +697,45 @@ Proof.
   constructor. exists T. exact ((sorted, erased), checked_subject).
 Qed.
 
+Theorem infer_in_context_sound fuel next delta Gamma raw result :
+  TemplateLNTyping.realizes Sigma delta Gamma -> C.above next delta ->
+  infer_in_context declarations valid_sort valid_instance fuel next delta raw = Some result ->
+  ∥ { source : term & { carrier : term &
+      (Sigma ⨾ Gamma ⊢ source : carrier) *
+      (trans source = raw) * (trans carrier = result) }} ∥.
+Proof.
+  intros realized above. unfold infer_in_context, R.then_read.
+  destruct (R.read delta raw) as [subject|] eqn:subject_run; [|discriminate].
+  destruct (inferred fuel next delta subject) as [result_type|] eqn:inference_run;
+    [|discriminate].
+  intros [= <-].
+  destruct (R.read_sound _ _ _ subject_run) as [_ erased_subject].
+  destruct (infer_sound _ _ _ _ _ _ realized above inference_run)
+    as [[source carrier typed erased erased_carrier]].
+  constructor. exists source, carrier.
+  exact ((typed, eq_trans erased erased_subject), erased_carrier).
+Qed.
+
+Theorem check_in_context_sound fuel next delta Gamma raw expected s :
+  TemplateLNTyping.realizes Sigma delta Gamma -> C.above next delta ->
+  check_in_context declarations valid_sort valid_instance fuel next delta raw expected = Some s ->
+  ∥ { source : term & { carrier : term &
+      (Sigma ⨾ Gamma ⊢ carrier : tSort s) *
+      (Sigma ⨾ Gamma ⊢ source : carrier) *
+      (trans source = raw) * (trans carrier = expected) }} ∥.
+Proof.
+  intros realized above. unfold check_in_context, R.then_read.
+  destruct (R.read delta raw) as [subject|] eqn:subject_run; [|discriminate].
+  destruct (R.read delta expected) as [expected_type|] eqn:expected_run; [|discriminate].
+  intro checked.
+  destruct (R.read_sound _ _ _ subject_run) as [_ erased_subject].
+  destruct (R.read_sound _ _ _ expected_run) as [_ erased_expected].
+  destruct (check_sound _ _ _ _ _ _ _ realized above checked)
+    as [[carrier [[sorted erased_carrier] [source typed erased]]]].
+  constructor. exists source, carrier.
+  exact (((sorted, typed), eq_trans erased erased_subject), eq_trans erased_carrier erased_expected).
+Qed.
+
 Theorem infer_template_sound fuel Gamma raw result :
   wf_local Sigma Gamma ->
   infer_template declarations valid_sort valid_instance fuel (trans_local Gamma) raw =
@@ -706,18 +747,11 @@ Proof.
   intros local. unfold infer_template, R.then_read.
   destruct (R.read_context_from (trans_local Gamma)) as [[next delta]|] eqn:context_run;
     [|discriminate].
-  destruct (R.read delta raw) as [subject|] eqn:subject_run; [|discriminate].
-  destruct (inferred fuel next delta subject) as [result_type|] eqn:inference_run;
-    [|discriminate].
-  intros [= <-].
+  intro computed.
   destruct (R.read_context_from_sound _ _ _ context_run) as [ordered [above erased_context]].
-  destruct (R.read_sound _ _ _ subject_run) as [_ erased_subject].
   assert (realized : TemplateLNTyping.realizes Sigma delta Gamma).
   { constructor; [exact ordered|symmetry; exact erased_context|exact local]. }
-  destruct (infer_sound _ _ _ _ _ _ realized above inference_run)
-    as [[source carrier typed erased erased_carrier]].
-  constructor. exists source, carrier.
-  exact ((typed, eq_trans erased erased_subject), erased_carrier).
+  now apply (infer_in_context_sound fuel next delta Gamma raw result).
 Qed.
 
 Theorem check_template_sound fuel Gamma raw expected s :
@@ -732,18 +766,11 @@ Proof.
   intros local. unfold check_template, R.then_read.
   destruct (R.read_context_from (trans_local Gamma)) as [[next delta]|] eqn:context_run;
     [|discriminate].
-  destruct (R.read delta raw) as [subject|] eqn:subject_run; [|discriminate].
-  destruct (R.read delta expected) as [expected_type|] eqn:expected_run; [|discriminate].
-  intro checked.
+  intro computed.
   destruct (R.read_context_from_sound _ _ _ context_run) as [ordered [above erased_context]].
-  destruct (R.read_sound _ _ _ subject_run) as [_ erased_subject].
-  destruct (R.read_sound _ _ _ expected_run) as [_ erased_expected].
   assert (realized : TemplateLNTyping.realizes Sigma delta Gamma).
   { constructor; [exact ordered|symmetry; exact erased_context|exact local]. }
-  destruct (check_sound _ _ _ _ _ _ _ realized above checked)
-    as [[carrier [[sorted erased_carrier] [source typed erased]]]].
-  constructor. exists source, carrier.
-  exact (((sorted, typed), eq_trans erased erased_subject), eq_trans erased_carrier erased_expected).
+  now apply (check_in_context_sound fuel next delta Gamma raw expected s).
 Qed.
 End Soundness.
 

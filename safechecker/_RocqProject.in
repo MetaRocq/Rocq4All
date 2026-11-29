@@ -481,6 +481,7 @@ theories/template-typechecker/TemplateLNConversion.v
 theories/template-typechecker/TemplateLNAtomicInference.v
 theories/template-typechecker/TemplateLNSaturated.v
 theories/template-typechecker/TemplateLNBinderInference.v
+theories/template-typechecker/TemplateLNCaseInference.v
 theories/template-typechecker/TemplateLNConstantCheck.v
 theories/template-typechecker/TemplateLNEnvironment.v
 theories/template-typechecker/TemplateLNInferenceComparison.v

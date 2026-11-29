@@ -12,7 +12,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion.
 From MetaRocq.SafeChecker Require Import TemplateLNBinderInference TemplateDirectDeclarationCheck
   TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectConversionModel
-  TemplateConversionTwoContexts.
+  TemplateConversionTwoContexts TemplateLNCaseInference.
 From MetaRocq.SafeChecker Require TemplateNatStagedContext.
 From Stdlib Require Import List.
 Import ListNotations.
@@ -90,6 +90,27 @@ Proof.
 Qed.
 End Soundness.
 
+(** Keep the original path for bodies outside the supported case fragment. *)
+Definition check_case_body declarations universes
+    {backend : template_split_driver declarations universes}
+    valid_sort valid_instance fuel relevance raw_type raw_body
+    (reference : unit -> partial (option sort)) : partial (option sort) :=
+  match relevance with
+  | Relevant =>
+      if TemplateLNCaseInference.case_body raw_body then
+        p_bind (TemplateLNCaseInference.check declarations universes
+          valid_sort valid_instance fuel [] raw_body raw_type)
+          (fun result =>
+            match result with
+            | Some s =>
+                if eq_relevance (relevance_of_sort s) relevance
+                then p_ret (Some s) else reference tt
+            | None => reference tt
+            end)
+      else reference tt
+  | Irrelevant => reference tt
+  end.
+
 (** The constant entry uses the same cast view as the reference checker.
     Quotients and declarations without a body go directly to the reference. *)
 Definition check_constant declarations universes
@@ -101,9 +122,11 @@ Definition check_constant declarations universes
     direct_constant_declaration declarations universes valid_sort valid_instance guard retro kn raw in
   match raw.(Ast.Env.cst_quot), raw.(Ast.Env.cst_body) with
   | None, Some body =>
+      let A := direct_cast_view declarations valid_instance raw.(Ast.Env.cst_type) in
+      let t := direct_cast_view declarations valid_instance body in
       with_fallback declarations valid_sort valid_instance fuel raw.(Ast.Env.cst_relevance)
-        (direct_cast_view declarations valid_instance raw.(Ast.Env.cst_type))
-        (direct_cast_view declarations valid_instance body) reference
+        A t (fun _ => check_case_body declarations universes valid_sort valid_instance fuel
+          raw.(Ast.Env.cst_relevance) A t reference)
   | _, _ => reference tt
   end.
 
@@ -129,6 +152,38 @@ Context {declarations : Ast.Env.global_declarations}
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
   (guard_sound : direct_recursive_guard_spec (Σ := Sigma) guard).
 
+Lemma check_case_body_correct fuel relevance raw_type raw_body reference
+    (post : option sort -> Prop) :
+  (forall s, body_evidence (Sigma := Sigma) relevance raw_type raw_body s -> post (Some s)) ->
+  (exists result, reference tt ↦ result /\ post result) ->
+  exists result, check_case_body declarations (template_universes Sigma)
+    valid_sort valid_instance fuel relevance raw_type raw_body reference ↦ result /\ post result.
+Proof.
+  intros positive fallback. unfold check_case_body.
+  destruct relevance; [|exact fallback].
+  destruct (TemplateLNCaseInference.case_body raw_body); [|exact fallback].
+  assert (local : wf_local Sigma []) by constructor.
+  destruct (TemplateLNCaseInference.check_correct wfSigma hInj hHeads hNorm
+    hComparison translated valid_sort valid_instance (fun s => proj1 (sorts s))
+    instances environment conversion fuel [] raw_body raw_type local)
+    as [[s|] [computed sound]].
+  - destruct (eq_relevance (relevance_of_sort s) Relevant) eqn:relevant.
+    + exists (Some s). split.
+      { eapply hasdef_bind; [exact computed|].
+        cbn beta iota. rewrite relevant. apply hasdef_ret. }
+      apply positive.
+      destruct sound as [[body [A [[[sorted typed] erased_body] erased_A]]]].
+      eapply body_witness; [|exact erased_A|exact erased_body].
+      assert (sort_relevance : relevance_of_sort s = Relevant).
+      { destruct (relevance_of_sort s); cbn in relevant; congruence. }
+      exact (typed, (s; (sorted, box (conj eq_refl sort_relevance)))).
+    + destruct fallback as [result [returned evidence]]. exists result. split; [|exact evidence].
+      eapply hasdef_bind; [exact computed|].
+      cbn beta iota. now rewrite relevant.
+  - destruct fallback as [result [returned evidence]]. exists result. split; [|exact evidence].
+    eapply hasdef_bind; [exact computed|exact returned].
+Qed.
+
 Theorem check_constant_correct
     (eq_surface : quot_eq_surface Sigma.1 Sigma.1.(retroknowledge).(Retroknowledge.retro_eq))
     fuel kn raw :
@@ -149,27 +204,37 @@ Proof.
   destruct raw as [raw_type [raw_body|] univs relevance [quot|] height abbrev];
     cbn [Ast.Env.cst_quot Ast.Env.cst_body Ast.Env.cst_type Ast.Env.cst_relevance] in *;
     try exact reference.
+  set (A_raw := direct_cast_view declarations valid_instance raw_type) in *.
+  set (t_raw := direct_cast_view declarations valid_instance raw_body) in *.
+  assert (accepted : forall s, body_evidence (Sigma := Sigma) relevance A_raw t_raw s ->
+    ∥ { d : constant_body &
+      on_constant_decl (lift_typing typing) Sigma kn d *
+      (trans_constant_body d = direct_constant_view declarations valid_instance
+        {| Ast.Env.cst_type := raw_type; Ast.Env.cst_body := Some raw_body;
+           Ast.Env.cst_universes := univs; Ast.Env.cst_relevance := relevance;
+           Ast.Env.cst_quot := None; Ast.Env.cst_height := height;
+           Ast.Env.cst_abbrev := abbrev |}) } ∥).
+  { intros s [A body typed erased_A erased_body].
+    constructor.
+    exists {| cst_type := A; cst_body := Some body; cst_universes := univs;
+              cst_relevance := relevance; cst_quot := None; cst_height := height;
+              cst_abbrev := abbrev |}.
+    split.
+    - split; [|exact (box I)].
+      destruct typed as [value [r [type_A [[equal rel]]]]]. cbn in equal, rel. subst r.
+      split; [exact value|]. exists s. split; [exact type_A|].
+      constructor; split; [exact I|exact rel].
+    - unfold trans_constant_body, direct_constant_view.
+      now cbn; rewrite erased_A, erased_body. }
   unfold with_fallback.
-  destruct (probe declarations valid_sort valid_instance fuel relevance
-    (direct_cast_view declarations valid_instance raw_type)
-    (direct_cast_view declarations valid_instance raw_body)) as [s|] eqn:computed;
-    [|exact reference].
-  exists (Some s). split; [apply hasdef_ret|].
-  destruct (probe_sound wfSigma hInj hHeads hNorm hComparison translated
-    valid_sort valid_instance (fun s => proj1 (sorts s))
-    (fun u inst => proj1 (instances u inst)) fuel relevance _ _ s computed)
-    as [A body typed erased_A erased_body].
-  constructor.
-  exists {| cst_type := A; cst_body := Some body; cst_universes := univs;
-            cst_relevance := relevance; cst_quot := None; cst_height := height;
-            cst_abbrev := abbrev |}.
-  split.
-  - split; [|exact (box I)].
-    destruct typed as [value [r [type_A [[equal rel]]]]]. cbn in equal, rel. subst r.
-    split; [exact value|]. exists s. split; [exact type_A|].
-    constructor; split; [exact I|exact rel].
-  - unfold trans_constant_body, direct_constant_view.
-    now cbn; rewrite erased_A, erased_body.
+  destruct (probe declarations valid_sort valid_instance fuel relevance A_raw t_raw)
+    as [s|] eqn:computed.
+  - exists (Some s). split; [apply hasdef_ret|].
+    apply (accepted s).
+    exact (probe_sound wfSigma hInj hHeads hNorm hComparison translated
+      valid_sort valid_instance (fun s => proj1 (sorts s))
+      (fun u inst => proj1 (instances u inst)) fuel relevance _ _ s computed).
+  - now apply check_case_body_correct.
 Qed.
 End ConstantSoundness.
 
