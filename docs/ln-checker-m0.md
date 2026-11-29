@@ -95,3 +95,55 @@ script are not used by this branch. Their hardening remains a separate task
 before treating prototype runs as genuine complete-checking evidence. No
 claim is made here to discharge the reference checker's existing guard,
 normalization, injectivity, extraction or input-translation assumptions.
+
+
+## M0b: immutable typed contexts and annotated steps
+
+The second slice adds `TemplateLNContexts`, `TemplateLNTyping`,
+`TemplateLNReduction`, and `TemplateLNContextTests`.
+
+A free-variable context is a newest-first list of immutable declarations.
+Each declaration stores a positive ID, its binder name/relevance, an optional
+value, and its LN type. Its type/value may refer only to older declarations,
+with no loose bound indices. The ordering predicate rejects shadowing,
+self-reference and forward references. A logical positive counter above all
+existing IDs supplies a fresh name, including for every supported term.
+No machine-integer representation or cache lifetime assumption is added.
+
+Closing each declaration uses the older tail, not the entire context. Closing
+a supported term after adding a fresh declaration is proved to be exactly
+one reference lift. Lookup returns the same positional declaration, and a
+`realizes` witness relates this syntax to an actual well-formed annotated
+PCUIC context with exactly the same Template erasure. Extending that witness
+requires actual sorting, relevance and, for definitions, value typing.
+Successful free-variable lookup has the actual reference `type_Rel` typing,
+including the reference lifting of its declared type.
+
+`annotated_step` records an annotated reference redex and reduct, **both**
+typings, typed conversion, and their exact LN closing equations. The beta
+and zeta lemmas derive these from actual reference typing premises and the
+M0a substitution identity. The local-definition lemma carries actual
+lookup/body evidence and a `Relevant` premise. For a newly introduced
+relevant definition, its LN reduct is proved to be exactly its stored value;
+freshness/support justify the closing shift. No evaluator or proof-scrutinee
+dispatch is implemented here.
+
+The added regressions include dependent declarations and definitions,
+lookup/order and closing offsets, name reuse/self/forward-reference
+rejection, fresh counters, a real annotated identity beta step, a zeta step
+preserving a free argument, and an annotated dependent local-definition step.
+
+This is still a correspondence foundation, **not** an LN inference algorithm
+or constant-acceptance theorem. The source annotations and typing premises
+are supplied explicitly. Remaining M0 work includes a full LN typing/
+annotation-reconstruction relation and general closing transport for older
+definitions before building the conversion/inference machine. The existing
+checker acceptance path, native realization, caches and guards are unchanged.
+
+The M0b assumption audit queries seven context/step lemmas. The typed-step
+witnesses reuse the existing PCUIC conversion-boundary theorem and its existing
+primitive specifications; all printed global declarations are included in the
+previous checker-root audit. Checker flags, the actual guard and its
+correctness, positivity/stability, and the well-formed source environment
+remain explicit parameters. No global normalization/injectivity premise,
+new axiom or native realization is introduced by these lemmas.
