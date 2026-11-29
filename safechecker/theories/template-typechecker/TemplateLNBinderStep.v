@@ -172,32 +172,38 @@ Definition projection_beta (raw : L.term) : option L.term :=
   | _ => None
   end.
 
-Definition projection_receiver env unfolds delta raw : option L.term :=
-  match raw with
-  | L.proj p receiver =>
-      option_map (L.proj p) (spine_root env unfolds delta Relevant receiver)
-  | _ => None
+Definition comparison_base env unfolds delta raw :=
+  match projection_beta raw with
+  | Some result => Some result
+  | None =>
+      match reassociate raw with
+      | Some result => Some result
+      | None =>
+          match batch_beta raw with
+          | Some result => Some result
+          | None => spine_root env unfolds delta Relevant raw
+          end
+      end
   end.
 
-Definition comparison_root env unfolds delta r raw :=
+(** Descend only along the head of an application or the receiver of a
+    projection. This structural descent never visits an argument or binder
+    body. The caller's fuel counts each resulting head step. *)
+Fixpoint comparison_root env unfolds delta r raw {struct raw} : option L.term :=
   match r with
   | Irrelevant => None
   | Relevant =>
-      match projection_beta raw with
+      match comparison_base env unfolds delta raw with
       | Some result => Some result
       | None =>
-        match projection_receiver env unfolds delta raw with
-        | Some result => Some result
-        | None =>
-          match reassociate raw with
-          | Some result => Some result
-          | None =>
-              match batch_beta raw with
-              | Some result => Some result
-              | None => spine_root env unfolds delta Relevant raw
-              end
+          match raw with
+          | L.proj p receiver =>
+              option_map (L.proj p) (comparison_root env unfolds delta Relevant receiver)
+          | L.app (L.proj p receiver as head) (first :: rest) =>
+              option_map (fun next => L.app next (first :: rest))
+                (comparison_root env unfolds delta Relevant head)
+          | _ => None
           end
-        end
       end
   end.
 

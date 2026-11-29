@@ -321,6 +321,96 @@ Example comparison_exposes_a_local_record_before_selecting_its_field :
   Some true.
 Proof. reflexivity. Qed.
 
+Example comparison_reduces_a_projection_inside_a_projection :
+  V.probe direct_parameterized_env allow 3 [] Sort.type0
+    (Ast.tProj direct_parameterized_projection
+      (Ast.tProj direct_parameterized_projection
+        (direct_parameterized_box (direct_parameterized_type direct_B)
+          (direct_parameterized_box direct_B direct_true)))) direct_true =
+  Some true.
+Proof. reflexivity. Qed.
+
+Example comparison_applies_a_projected_function :
+  V.probe direct_parameterized_env allow 3 [] Sort.type0
+    (Ast.mkApps
+      (Ast.tProj direct_parameterized_projection
+        (direct_parameterized_box (Ast.tProd label direct_B direct_B)
+          (Ast.tLambda label direct_B (Ast.tRel 0))))
+      [direct_true]) direct_true =
+  Some true.
+Proof. reflexivity. Qed.
+
+Local Definition heads_name := mkBindAnn nAnon Relevant.
+Local Definition heads_unit := mkInd (MPfile [], "DirectUnit") 0.
+Local Definition heads_box := mkInd (MPfile [], "DirectBox") 0.
+Local Definition heads_indexed := mkInd (MPfile [], "DirectIndexed") 0.
+Local Definition heads_decl (ind : inductive) params indices ctors : Ast.Env.global_decl :=
+  Ast.Env.InductiveDecl
+    {| Ast.Env.ind_finite := Finite;
+       Ast.Env.ind_npars := TemplateConversion.template_assumptions params; Ast.Env.ind_npars_rec := TemplateConversion.template_assumptions params;
+       Ast.Env.ind_params := params;
+       Ast.Env.ind_bodies :=
+         [{| Ast.Env.ind_name := "DirectHead";
+             Ast.Env.ind_indices := indices; Ast.Env.ind_sort := Sort.type0;
+             Ast.Env.ind_type := TemplateDirectCheck.direct_abstract_type (List.app indices params) (Ast.tSort Sort.type0);
+             Ast.Env.ind_kelim := IntoAny; Ast.Env.ind_ctors := ctors;
+             Ast.Env.ind_projs := []; Ast.Env.ind_relevance := Relevant |}];
+       Ast.Env.ind_universes := Monomorphic_ctx; Ast.Env.ind_variance := None |}.
+Local Definition heads_ctor args indices conclusion : Ast.Env.constructor_body :=
+  {| Ast.Env.cstr_name := "direct_intro"; Ast.Env.cstr_args := args;
+     Ast.Env.cstr_indices := indices; Ast.Env.cstr_type := conclusion;
+     Ast.Env.cstr_arity := TemplateConversion.template_assumptions args |}.
+Local Definition heads_parameter := Ast.Env.vass heads_name (Ast.tSort Sort.type0).
+Local Definition heads_field := Ast.Env.vass heads_name (Ast.tRel 0).
+Local Definition heads_declarations :=
+  [(heads_unit.(inductive_mind), heads_decl heads_unit [] []
+    [heads_ctor [] [] (Ast.tRel 0)]);
+   (heads_box.(inductive_mind), heads_decl heads_box [heads_parameter] []
+    [heads_ctor [heads_field] []
+      (Ast.tProd heads_name (Ast.tSort Sort.type0)
+        (Ast.tProd heads_name (Ast.tRel 0) (Ast.mkApps (Ast.tRel 2) [Ast.tRel 1])))]);
+   (heads_indexed.(inductive_mind), heads_decl heads_indexed [heads_parameter] [heads_field]
+    [heads_ctor [heads_field] [Ast.tRel 0]
+      (Ast.tProd heads_name (Ast.tSort Sort.type0)
+        (Ast.tProd heads_name (Ast.tRel 0) (Ast.mkApps (Ast.tRel 2) [Ast.tRel 1; Ast.tRel 0])))])].
+Local Definition heads_let_parameters :=
+  [Ast.Env.vdef heads_name (Ast.tRel 0) (Ast.tSort Sort.type0); heads_parameter].
+Local Definition heads_let_declarations :=
+  [(heads_box.(inductive_mind), heads_decl heads_box heads_let_parameters []
+    [heads_ctor [heads_field] []
+      (Ast.tProd heads_name (Ast.tSort Sort.type0)
+        (Ast.tLetIn heads_name (Ast.tRel 0) (Ast.tSort Sort.type0)
+          (Ast.tProd heads_name (Ast.tRel 0) (Ast.mkApps (Ast.tRel 3) [Ast.tRel 2]))))])].
+
+Example infer_saturated_inductive :
+  I.infer_template heads_declarations always_sort always_instance 5 []
+    (Ast.mkApps (Ast.tInd heads_indexed [])
+      [Ast.tInd heads_unit []; Ast.tConstruct heads_unit 0 []]) =
+  Some (Ast.tSort (subst_instance_sort [] Sort.type0)).
+Proof. reflexivity. Qed.
+
+Example infer_saturated_indexed_constructor :
+  I.infer_template heads_declarations always_sort always_instance 5 []
+    (Ast.mkApps (Ast.tConstruct heads_indexed 0 [])
+      [Ast.tInd heads_unit []; Ast.tConstruct heads_unit 0 []]) =
+  Some (Ast.mkApps (Ast.tInd heads_indexed [])
+    [Ast.tInd heads_unit []; Ast.tConstruct heads_unit 0 []]).
+Proof. reflexivity. Qed.
+
+Example infer_saturated_constructor_checks_dependent_argument :
+  I.infer_template heads_declarations always_sort always_instance 5 []
+    (Ast.mkApps (Ast.tConstruct heads_box 0 [])
+      [Ast.tInd heads_unit []; Ast.tInd heads_unit []]) = None.
+Proof. reflexivity. Qed.
+
+Example infer_saturated_constructor_substitutes_telescope_definition :
+  I.infer_template (List.app heads_let_declarations heads_declarations)
+    always_sort always_instance 5 []
+    (Ast.mkApps (Ast.tConstruct heads_box 0 [])
+      [Ast.tInd heads_unit []; Ast.tConstruct heads_unit 0 []]) =
+  Some (Ast.mkApps (Ast.tInd heads_box []) [Ast.tInd heads_unit []]).
+Proof. reflexivity. Qed.
+
 Example binder_inference_checks_a_dependent_let_result :
   I.infer_template [] always_sort always_instance 5 [local_type]
     (Ast.tLetIn label (Ast.tRel 0) ty (Ast.tLambda label (Ast.tRel 0) (Ast.tRel 0))) =

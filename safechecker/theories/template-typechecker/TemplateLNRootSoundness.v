@@ -338,21 +338,17 @@ Proof.
   - exact erased.
 Qed.
 
-Lemma projection_receiver_reaches carrier s raw after source :
+Lemma projection_receiver_reaches carrier s p receiver next source :
   Sigma ⨾ Gamma ⊢ carrier : tSort s ->
   Sort.is_sprop s = false ->
-  B.projection_receiver declarations unfolds delta raw = Some after ->
+  (forall A r t, Sigma ⨾ Gamma ⊢ A : tSort r -> Sort.is_sprop r = false ->
+    Sigma ⨾ Gamma ⊢ t : A -> trans t = L.close (C.assignment delta) receiver ->
+    ∥ annotated_step (Sigma := Sigma) delta Gamma receiver next t A ∥) ->
   Sigma ⨾ Gamma ⊢ source : carrier ->
-  trans source = L.close (C.assignment delta) raw ->
-  reaches (Σ := Sigma) Gamma source (L.close (C.assignment delta) after).
+  trans source = L.close (C.assignment delta) (L.proj p receiver) ->
+  reaches (Σ := Sigma) Gamma source (L.close (C.assignment delta) (L.proj p next)).
 Proof.
-  intros sorted relevant selected typed erased.
-  destruct raw as [i|x|sort|kn u|i u|i n u|i n|na A T|na A body|
-    na value A body|head args|p receiver]; try discriminate.
-  cbn [B.projection_receiver] in selected.
-  destruct (B.spine_root declarations unfolds delta Relevant receiver)
-    as [next|] eqn:stepped; [|discriminate].
-  injection selected as <-.
+  intros sorted relevant receiver_step typed erased.
   cbn [L.close L.close_at] in erased.
   eapply (reaches_lifts wfSigma hInj hNorm Gamma
     (Ast.tProj p (L.close (C.assignment delta) receiver))).
@@ -369,8 +365,8 @@ Proof.
       as [receiver_sort [receiver_sorted [receiver_relevance]]].
     assert (not_proof : Sort.is_sprop receiver_sort = false).
     { destruct receiver_sort; cbn in *; first [reflexivity | discriminate]. }
-    destruct (spine_root_sound _ _ receiver_sorted not_proof _ _ _
-      stepped receiver_typed same_receiver) as [observed].
+    destruct (receiver_step _ _ _ receiver_sorted not_proof receiver_typed same_receiver)
+      as [observed].
     change (reaches (Σ := Sigma) Gamma (tProj p ui params s0 t)
       (Ast.tProj p (L.close (C.assignment delta) next))).
     apply (reaches_proj wfSigma).
@@ -380,28 +376,19 @@ Proof.
   - exact erased.
 Qed.
 
-Lemma comparison_root_sound carrier s
+Lemma comparison_base_sound carrier s
   (sorted : Sigma ⨾ Gamma ⊢ carrier : tSort s)
   (relevant : Sort.is_sprop s = false)
   raw after source :
-  B.comparison_root declarations unfolds delta Relevant raw = Some after ->
+  B.comparison_base declarations unfolds delta raw = Some after ->
   Sigma ⨾ Gamma ⊢ source : carrier ->
   trans source = L.close (C.assignment delta) raw ->
   ∥ annotated_step (Sigma := Sigma) delta Gamma raw after source carrier ∥.
 Proof.
-  unfold B.comparison_root.
+  unfold B.comparison_base.
   destruct (B.projection_beta raw) as [field|] eqn:projected.
   { intros [= <-] typed erased.
     destruct (projection_beta_reaches _ _ _ _ _ sorted relevant projected typed erased
-      carrier typed) as [[target [exact_target converted]]].
-    constructor.
-    exact {| destination := target; source_typed := typed;
-      destination_typed := snd (conv_typing wfSigma Gamma _ _ _ converted);
-      step_converted := converted; source_erasure := erased;
-      destination_erasure := exact_target |}. }
-  destruct (B.projection_receiver declarations unfolds delta raw) as [field|] eqn:projected_receiver.
-  { intros [= <-] typed erased.
-    destruct (projection_receiver_reaches _ _ _ _ _ sorted relevant projected_receiver typed erased
       carrier typed) as [[target [exact_target converted]]].
     constructor.
     exact {| destination := target; source_typed := typed;
@@ -417,6 +404,69 @@ Proof.
   destruct (B.batch_beta raw) as [result|] eqn:batched.
   - intros [= <-]. eapply batch_beta_sound; eassumption.
   - exact (spine_root_sound carrier s sorted relevant raw after source).
+Qed.
+
+Lemma comparison_root_sound carrier s
+  (sorted : Sigma ⨾ Gamma ⊢ carrier : tSort s)
+  (relevant : Sort.is_sprop s = false)
+  raw after source :
+  B.comparison_root declarations unfolds delta Relevant raw = Some after ->
+  Sigma ⨾ Gamma ⊢ source : carrier ->
+  trans source = L.close (C.assignment delta) raw ->
+  ∥ annotated_step (Sigma := Sigma) delta Gamma raw after source carrier ∥.
+Proof.
+  revert carrier s sorted relevant after source.
+  induction raw as [i|x|sort|kn u|i u|i n u|i n|na A IH_A T IH_T|
+    na A IH_A body IH_body|na value IH_value A IH_A body IH_body|
+    head args IH_head IH_args|p receiver IH_receiver] using L.term_induction;
+    intros carrier s sorted relevant after source stepped typed erased;
+    cbn [B.comparison_root] in stepped;
+    match type of stepped with
+    | (match B.comparison_base declarations unfolds delta ?raw with _ => _ end) = _ =>
+        destruct (B.comparison_base declarations unfolds delta raw) as [target|] eqn:base;
+        [injection stepped as <-; eapply comparison_base_sound; eassumption|]
+    end; try discriminate.
+  - destruct head as [j|y|sort'|kn' u'|j u'|j k u'|j k|na A T|
+      na A body|na value A body|f ts|p receiver]; try discriminate.
+    destruct args as [|first rest]; [discriminate|].
+    destruct (B.comparison_root declarations unfolds delta Relevant (L.proj p receiver))
+      as [next|] eqn:head_step; [|discriminate].
+    injection stepped as <-.
+    assert (head_answer_here : head_answer (Σ := Sigma) Gamma
+      (L.close (C.assignment delta) (L.proj p receiver)) (L.close (C.assignment delta) next)).
+    { split; [|exact I].
+      intros t [T [r [t_typed [T_sorted T_relevant]]]] t_erased.
+      destruct (IH_head T r T_sorted T_relevant next t eq_refl t_typed t_erased)
+        as [observed].
+      eapply (reaches_conv wfSigma); [exact (step_converted _ _ _ _ _ _ observed)|].
+      rewrite <- (destination_erasure _ _ _ _ _ _ observed). apply reaches_refl. }
+    pose proof (spine_head wfSigma hInj hNorm Gamma
+      (L.close (C.assignment delta) (L.proj p receiver))
+      (L.close (C.assignment delta) next) eq_refl head_answer_here source
+      (map (L.close (C.assignment delta)) (first :: rest))) as reached.
+    assert (source_relevant : typed_relevant (Σ := Sigma) Gamma source)
+      by (exists carrier, s; repeat split; assumption).
+    destruct (reached source_relevant erased carrier typed) as [[target [exact_target converted]]].
+    constructor.
+    refine {| destination := target; source_typed := typed;
+      destination_typed := snd (conv_typing wfSigma Gamma _ _ _ converted);
+      step_converted := converted; source_erasure := erased |}.
+    exact exact_target.
+  - destruct (B.comparison_root declarations unfolds delta Relevant receiver)
+      as [next|] eqn:receiver_step; [|discriminate].
+    injection stepped as <-.
+    assert (step_receiver : forall A r t, Sigma ⨾ Gamma ⊢ A : tSort r ->
+      Sort.is_sprop r = false -> Sigma ⨾ Gamma ⊢ t : A ->
+      trans t = L.close (C.assignment delta) receiver ->
+      ∥ annotated_step (Sigma := Sigma) delta Gamma receiver next t A ∥).
+    { intros. eapply IH_receiver; try eassumption. reflexivity. }
+    destruct (projection_receiver_reaches _ _ _ _ _ _
+      sorted relevant step_receiver typed erased carrier typed) as [[target [exact_target converted]]].
+    constructor.
+    refine {| destination := target; source_typed := typed;
+      destination_typed := snd (conv_typing wfSigma Gamma _ _ _ converted);
+      step_converted := converted; source_erasure := erased |}.
+    exact exact_target.
 Qed.
 
 Context (carrier : term) (s : sort)

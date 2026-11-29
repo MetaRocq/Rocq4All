@@ -1,6 +1,6 @@
 (* Distributed under the terms of the MIT license. *)
-(** Infer products and lambdas by opening the binder with a fresh name.
-    Other terms are delegated to the atomic inference fragment. *)
+(** Infer binders, applications and projections using immutable contexts.
+    Atomic terms are delegated to the smaller inference fragment. *)
 From Stdlib Require Import List Arith BinPos.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Kernames Universes Reflect EnvironmentTyping.
@@ -19,7 +19,8 @@ From MetaRocq.TemplatePCUIC Require Import TemplateSyntaxEquality.
 From MetaRocq.SafeChecker Require Import TemplateConversionSplitTypes
   TemplateConversionVerdicts TemplateLNBinderStep TemplateLNHeadComparison
   TemplateLNRootSoundness TemplateLNReduction TemplateDirectCheckEliminations
-  TemplateDirectConversionModel.
+  TemplateDirectConversionModel TemplateDirectCheckApplication
+  TemplateStaged TemplateLNSaturated.
 Import ListNotations.
 Local Open Scope bool_scope.
 
@@ -108,6 +109,25 @@ Fixpoint infer_arguments delta (infer_argument : L.term -> option L.term)
       else None
   end.
 
+Definition infer_saturated delta (infer_argument : L.term -> option L.term)
+    head arguments : option L.term :=
+  let close := L.close (C.assignment delta) in
+  let check raw expected :=
+    match R.read delta raw, R.read delta expected with
+    | Some argument, Some domain =>
+        match infer_argument argument with
+        | Some actual => same_type delta actual domain
+        | None => false
+        end
+    | _, _ => false
+    end in
+  if @direct_saturated declarations (completed_direct_signatures declarations)
+      (close head) (length arguments) then
+    R.then_read
+      (TemplateLNSaturated.infer declarations valid_instance check (close head) (map close arguments))
+      (R.read delta)
+  else None.
+
 Fixpoint infer fuel (next : positive) (delta : C.context) (raw : L.term) : option L.term :=
   match fuel with
   | 0 => None
@@ -150,9 +170,13 @@ Fixpoint infer fuel (next : positive) (delta : C.context) (raw : L.term) : optio
           end
         else None
     | L.app head arguments =>
-        match infer remaining next delta head with
-        | Some T => infer_arguments delta (infer remaining next delta) T arguments
-        | None => None
+        match infer_saturated delta (infer remaining next delta) head arguments with
+        | Some result => Some result
+        | None =>
+            match infer remaining next delta head with
+            | Some T => infer_arguments delta (infer remaining next delta) T arguments
+            | None => None
+            end
         end
     | L.proj p receiver =>
         match infer remaining next delta receiver with
@@ -453,6 +477,53 @@ Local Ltac binder_setup :=
     end
   end.
 
+Lemma infer_saturated_sound delta Gamma infer_argument head arguments result :
+  TemplateLNTyping.realizes Sigma delta Gamma ->
+  (forall raw T, infer_argument raw = Some T -> ∥ A.annotation Sigma delta Gamma raw T ∥) ->
+  infer_saturated declarations valid_instance delta infer_argument head arguments = Some result ->
+  ∥ A.annotation Sigma delta Gamma (L.app head arguments) result ∥.
+Proof.
+  intros realized sound. unfold infer_saturated, R.then_read.
+  set (close := L.close (C.assignment delta)).
+  destruct (@direct_saturated declarations (completed_direct_signatures declarations)
+    (close head) (length arguments)); [|discriminate].
+  set (check_arg := fun raw expected =>
+    match R.read delta raw, R.read delta expected with
+    | Some argument, Some domain =>
+        match infer_argument argument with
+        | Some actual => same_type declarations delta actual domain
+        | None => false
+        end
+    | _, _ => false
+    end).
+  destruct (TemplateLNSaturated.infer declarations valid_instance check_arg
+    (close head) (map close arguments)) as [result_type|] eqn:run; [|discriminate].
+  intro read_result.
+  destruct (R.read_sound _ _ _ read_result) as [_ result_erased].
+  assert (check_sound : forall raw, In raw (map close arguments) -> forall A s,
+    Sigma ⨾ Gamma ⊢ A : tSort s -> check_arg raw (trans A) = true ->
+    ∥ { source : term & (Sigma ⨾ Gamma ⊢ source : A) * (trans source = raw) } ∥).
+  { intros raw _ A s sorted. unfold check_arg.
+    destruct (R.read delta raw) as [arg|] eqn:arg_read; [|discriminate].
+    destruct (R.read delta (trans A)) as [domain|] eqn:domain_read; [|discriminate].
+    destruct (infer_argument arg) as [actual|] eqn:arg_run; [|discriminate].
+    intro same.
+    destruct (R.read_sound _ _ _ arg_read) as [_ arg_erased].
+    destruct (R.read_sound _ _ _ domain_read) as [_ domain_erased].
+    destruct (sound _ _ arg_run) as [annotation].
+    destruct (retype_checked _ _ _ _ _ _ _ realized annotation sorted
+      (eq_sym domain_erased) same) as [[source typed erased]].
+    constructor. exists source. exact (typed, eq_trans erased arg_erased). }
+  pose proof (local := TemplateLNTyping.wellformed_context Sigma delta Gamma realized).
+  destruct (TemplateLNSaturated.infer_sound wfSigma declarations translated Gamma local
+    check_arg valid_instance instance_sound _ _ _ check_sound run)
+    as [[source [carrier [[typed erased] carrier_erased]]]].
+  constructor.
+  refine {| A.annotated_term := source; A.annotated_type := carrier; A.annotated_typing := typed |}.
+  - exact erased.
+  - exact (eq_trans carrier_erased (eq_sym result_erased)).
+Qed.
+
 Theorem infer_sound fuel next delta Gamma raw result :
   TemplateLNTyping.realizes Sigma delta Gamma -> C.above next delta ->
   inferred fuel next delta raw = Some result ->
@@ -526,7 +597,11 @@ Proof.
     + exact sorted_carrier.
     + rewrite erased_carrier, TemplateLNClosing.close_abstract, C.assignment_cons. reflexivity.
     + exact {| A.checked_term := b; A.checked_typing := typed_b; A.checked_closes := erased_b |}.
-  - destruct (inferred fuel next delta f) as [head_type|] eqn:head_run; [|discriminate].
+  - destruct (infer_saturated declarations valid_instance delta (inferred fuel next delta) f args)
+      as [saturated|] eqn:saturated_run.
+    { intros [= <-]. eapply infer_saturated_sound; [exact realization| |exact saturated_run].
+      intros raw T answer. exact (IH _ _ _ _ _ realization above answer). }
+    destruct (inferred fuel next delta f) as [head_type|] eqn:head_run; [|discriminate].
     intro computed.
     destruct (IH _ _ _ _ _ realization above head_run) as [head_annotation].
     eapply infer_arguments_sound; [exact realization| |exact head_annotation|exact computed].

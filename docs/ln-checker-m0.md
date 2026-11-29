@@ -201,10 +201,18 @@ Type checking first compares exact closed erasures and can also compare
 residual types after bounded reduction. Global unfolding for these attempts
 respects the translated declaration's height.
 
+Fully applied inductives and constructors use the actual declaration telescope.
+The checker instantiates each domain with the preceding arguments. A telescope
+definition contributes to the substitution without consuming a supplied
+argument. The annotated proof constructs the original saturated head at its
+computed type.
+
 Projection inference uses the reference record metadata to instantiate the
 dependent field type. Reduction can expose a relevant receiver and select a
-field of an exposed constructor. The proof derives receiver relevance and
-selection correctness from the actual annotated projection typing.
+field of an exposed constructor. Reduction also descends through nested receivers and projected function
+heads, preserving the original application arguments. The proof derives
+receiver relevance and selection correctness from the actual annotated
+projection typing.
 
 `TemplateLNConstantCheck` checks an ordinary constant's reference cast view
 and declared relevance. Its positive result supplies a genuine annotated
@@ -244,7 +252,7 @@ interning invariant.
 
 ## Validation
 
-All 21 LN modules compiled with normal universe checking, including 79
+All 22 LN modules compiled with normal universe checking, including 94
 examples. Assumption queries for conversion, constant and environment
 correctness reported only globals already present in the reference checker
 audit. The explicit guard, normalization and environment correspondence
@@ -254,16 +262,16 @@ The fuel-8 native pilot accepted nine complete environments through both
 workers and compared the checked outputs declaration by declaration.
 `bad_bvar` declined in both workers. Three further fixtures declined in the
 shared Lean importer before checking. The separate constant diagnostic
-matched 141 worker results, with eight positive LN probes.
+matched 141 worker results, with 31 positive LN probes.
 
 | Complete environment | LN entry | Reference entry |
 | --- | ---: | ---: |
-| S1.r5 | 74.75 s | 75.91 s |
-| Int32 | 51.24 s | 50.58 s |
+| S1.r5 | 77.08 s | 80.45 s |
+| Int32 | 52.46 s | 51.42 s |
 
 Each row times one run per entry. On these inputs the pilot measures
 comparable checking times. The positive constant path still depends on
 support for the syntax and exact erased type matches, so the benchmark
 records its coverage alongside the timings. See the
-[validation receipt](../tools/benchmarks/ln-checker-m0/checker-validation.json)
-and [assumption output](../tools/benchmarks/ln-checker-m0/checker-assumptions.txt).
+[validation receipt](../tools/benchmarks/ln-checker-m0/saturation-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/saturation-assumptions.txt).
