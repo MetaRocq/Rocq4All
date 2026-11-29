@@ -10,6 +10,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity
   PCUICNormalCertificate PCUICNormalComparisonInduction.
 From MetaRocq.Template Require Ast TemplateBasicAst.
+From MetaRocq.SafeChecker Require TemplateConversionFoundations.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTwoContexts
   TemplateDirectCheck TemplateDirectCheckApplication TemplateDirectCheckEliminations
@@ -177,7 +178,14 @@ Definition infer_with_retry guard context raw : partial (option Ast.term) :=
   match TemplateLNBinderInference.infer_template declarations valid_sort valid_instance
     fuel context raw with
   | Some inferred => p_ret (Some inferred)
-  | None => infer_open_in_context guard context raw
+  | None =>
+      match raw with
+      | Ast.tRel index =>
+          p_ret (option_map (fun decl =>
+            TemplateSyntaxSharing.shared_lift0 (S index) decl.(TemplateBasicAst.decl_type))
+            (nth_error context index))
+      | _ => infer_open_in_context guard context raw
+      end
   end.
 
 Definition check_sorted guard context expected
@@ -520,7 +528,15 @@ Proof.
   - exists (Some A). split; [apply hasdef_ret|].
     eapply TemplateLNBinderInference.infer_template_sound; eauto.
     intros u inst. apply instance_spec.
-  - now apply infer_open_in_context_correct.
+  - destruct raw; try solve [now apply infer_open_in_context_correct].
+    unfold trans_local. rewrite nth_error_map.
+    destruct (nth_error Gamma n) as [decl|] eqn:found.
+    + exists (Some (Ast.lift0 (S n) (trans decl.(decl_type)))).
+      split; [apply hasdef_ret|]. apply sq.
+      exists (tRel n), (lift0 (S n) decl.(decl_type)).
+      split; [split; [eapply type_Rel; eassumption|reflexivity]|].
+      apply TemplateConversionFoundations.TemplateConversionTranslation.trans_lift.
+    + exists None. split; [apply hasdef_ret|exact I].
 Qed.
 
 Theorem check_sorted_correct fuel guard Gamma raw expected check :

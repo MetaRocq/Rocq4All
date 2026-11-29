@@ -668,3 +668,23 @@ only globals present in the reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/nested-bidirectional-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/nested-bidirectional-assumptions.txt).
+
+## Local variables under case-typed binders
+
+When pure LN inference declines a local variable, the bounded checker
+can look up its declaration in the original reference context and lift
+the declared type by the variable's index plus one. This lets
+bidirectional checking continue when a binder annotation, such as a
+case expression, cannot be read back into the LN context. The proof uses
+the annotated variable rule and the original declaration's translated type.
+
+All 141 LN examples passed under normal universe checking. Native
+validation matched all 141 constant verdicts at fuel 64, with 107
+direct accepts. At fuel 8, 82 of 134 import declarations used the direct
+path. The nine accepted environments had identical checked output.
+S1.r5 took 15.70 ms with LN and 9.43 ms with the reference. Int32 took
+53.56 s with LN and 50.83 s with the reference. The assumption audit used
+only globals present in the reference audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/relative-retry-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/relative-retry-assumptions.txt).

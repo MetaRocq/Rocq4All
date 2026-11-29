@@ -1132,6 +1132,18 @@ Proof.
   Timeout 25 ln_case_fixture.
 Qed.
 
+Example bidirectional_lambda_checks_a_variable_bound_at_a_case_type :
+  TemplateLNCaseInference.check_lambda direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 8 None [] label ln_case_type
+    (Ast.tRel 0) ln_boolean_function ↦
+  Some (Sort.sort_of_product (subst_instance_sort [] Sort.type0)
+    (subst_instance_sort [] Sort.type0)).
+Proof.
+  unfold ln_case_type, ln_boolean_function, TemplateLNCaseInference.check_lambda.
+  Timeout 25 ln_case_fixture.
+Qed.
+
 Local Definition ln_convertible_product :=
   Ast.tProd label direct_B (Ast.tLetIn label direct_B (Ast.tSort Sort.type0) (Ast.tRel 0)).
 
