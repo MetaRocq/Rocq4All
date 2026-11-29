@@ -388,6 +388,22 @@ Example binder_inference_defers_a_zero_height_function_type :
     aliased_function_context aliased_function_application = None.
 Proof. reflexivity. Qed.
 
+Example reduction_cache_distinguishes_reused_local_names :
+  let input := L.fvar 1%positive in
+  let local value := [C.Decl 1%positive label (Some value) (L.sort Sort.type1)] in
+  let left := local (L.sort Sort.type0) in
+  let right := local (L.sort Sort.type1) in
+  let '(_, cached) := I.reduce_cached [] left input I.empty_reduction_cache in
+  fst (I.reduce_cached [] right input cached) = Some (L.sort Sort.type1).
+Proof. reflexivity. Qed.
+
+Example reduction_cache_reuses_a_successful_reduction :
+  let input := L.fvar 1%positive in
+  let delta := [C.Decl 1%positive label (Some (L.sort Sort.type0)) (L.sort Sort.type1)] in
+  let '(answer, cached) := I.reduce_cached [] delta input I.empty_reduction_cache in
+  I.reduce_cached [] delta input cached = (answer, cached).
+Proof. reflexivity. Qed.
+
 Example binder_checking_compares_a_transparent_type_alias :
   I.check_template (product_alias 1) always_sort always_instance 5
     [local_type] identity (Ast.tConst product_alias_key []) =

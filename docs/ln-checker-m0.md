@@ -766,3 +766,51 @@ environment-pilot results are recorded in the preceding milestone.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/record-eta-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/record-eta-assumptions.txt).
+
+### Verified cache for bounded type reduction
+
+With caching enabled, the constant probe starts a fresh Rocq cache for each
+declaration. A lookup checks the exact locally nameless term and local context,
+including binder annotations, types, and optional definition bodies. The global
+declarations and unfolding policy are fixed for the probe, and the reducer
+always uses eight steps. The table retains up to 16 successful reductions and
+starts a new table when full.
+
+The cache invariant ties every stored result to the existing reducer.
+`check_template_cached_spec` proves equality with the cache-free checker,
+including declines. Both versions share the inference algorithm. The cache
+regressions exercise a repeated lookup and two contexts that bind the same
+positive name to different definitions.
+
+The default checker uses the cache-free path. Set
+`ROCQ4ALL_LN_PILOT_CACHE=1` to enable the verified cache in the native pilot.
+Run `pilot.exe INPUT --probe` with the flag set to `0` and `1` to measure
+the constant probe alone. The output gives the number of declarations
+probed, the number accepted, and the accumulated probe time in seconds.
+
+Three alternating pairs per input and fuel used the same native executable
+with caching disabled and enabled. Median probe times in seconds were:
+
+| Original export | Inference fuel | Cache disabled | Cache enabled |
+| --- | ---: | ---: | ---: |
+| Int32 | 8 | 0.802 | 0.788 |
+| Int32 | 64 | 3.196 | 3.580 |
+| DTreeMap | 8 | 0.384 | 0.384 |
+| DTreeMap | 64 | 1.559 | 1.544 |
+
+The probe acceptance counts matched in each pair. The cache remains opt-in
+because it did not yield a consistent speedup on these inputs.
+
+All 147 LN examples passed with ordinary universe checking. At fuel 64 the
+pilot retained 107 direct accepts across 141 matching constant verdicts.
+At fuel 8 both cache modes had 82 direct accepts across 134 import
+declarations. The reference and cache-enabled checks produced identical
+outputs for nine accepted environments, including the original S1.r5 and
+Int32 exports. Checking times for those exports were 16.58/9.36 ms and
+53.88/50.91 s for LN/reference, respectively. The DTreeMap
+`balanceL._proof_12` shortcut declined in both cache modes and the staged
+checks accepted it. The reported assumptions were a subset of the reference
+audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/verified-cache-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/verified-cache-assumptions.txt).
