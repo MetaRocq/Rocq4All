@@ -585,3 +585,24 @@ present in the reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/lambda-retry-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/lambda-retry-assumptions.txt).
+
+## Typed proof irrelevance and eta
+
+The inferred-comparison entry uses the common carrier established by
+inference, joining, and sorting. At an SProp carrier, proof irrelevance
+certifies equality before the final comparison inspects either proof.
+At a syntactic product, the checker can recognize a lambda as the eta
+expansion of the other operand by comparing the two bodies modulo binder
+names. For a zero-field eta record, it checks the carrier's constructor,
+index, and projection metadata. Other comparisons use the bounded
+comparison and its reference continuation.
+
+All 137 LN examples passed under normal universe checking. The new
+fixtures exercise distinct SProp proofs, function eta, distinct values
+of a zero-field record, and rejection of a two-constructor inductive by
+the unit rule. The four-query audit used only globals present in the
+reference audit. These changes apply to the inferred-comparison entry.
+The native environment pilot exercises a separate checking path.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/typed-comparison-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/typed-comparison-assumptions.txt).

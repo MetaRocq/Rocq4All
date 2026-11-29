@@ -125,14 +125,96 @@ Proof. reflexivity. Qed.
 Ltac ln_fixture_split :=
   apply template_split_graph_value; solve_partial_graph.
 
-Ltac ln_fixture_join :=
-  unfold template_join_with;
-  refine (proj1 (computational_pfix_graph_iff _ _ _) _);
-  unfold graph; apply orec_returns_graph; cbn [template_join_step];
+Ltac ln_fixture_join_returns :=
+  cbn [template_join_step];
   repeat (eapply orec_returns_bind;
     [refine (TemplateConversionTwoContextsInferredTotal.o_lift_returns _ _ _ _);
      ln_fixture_split|]; cbv beta iota);
-  cbn; constructor.
+  first [constructor
+        | eapply returns_call;
+          [unfold graph; apply orec_returns_graph; ln_fixture_join_returns
+          | cbn; constructor]].
+
+Ltac ln_fixture_join :=
+  unfold template_join_with;
+  refine (proj1 (computational_pfix_graph_iff _ _ _) _);
+  unfold graph; apply orec_returns_graph; ln_fixture_join_returns.
+
+Local Definition proof_context :=
+  let proof := TemplateBasicAst.mkdecl irrelevant_label None (Ast.tRel 0) in
+  TemplateBasicAst.mkdecl irrelevant_label None (Ast.tRel 1) ::
+  proof :: [TemplateBasicAst.mkdecl label None (Ast.tSort Sort.sSProp)].
+
+Local Definition ln_fixture_run declarations
+    (decline : Sort.t -> Ast.term -> Ast.term -> bool) (q : template_split_request)
+    : partial (template_split_response q) :=
+  match q as request return partial (template_split_response request) with
+  | split_compare Γ A s Δ B r t u =>
+      if decline s t u then p_ret (Some false)
+      else template_split_run declarations template_exact_universes
+        (split_compare Γ A s Δ B r t u)
+  | split_local req => template_split_run declarations template_exact_universes (split_local req)
+  | split_neutral Γ Δ t u => template_split_run declarations template_exact_universes (split_neutral Γ Δ t u)
+  end.
+
+Example inferred_comparison_accepts_distinct_proofs_at_a_common_carrier :
+  TemplateLNInferenceComparison.infer [] allow 3
+    (ln_fixture_run [] (fun sort _ _ => Sort.is_sprop sort)) proof_context (Ast.tRel 0) (Ast.tRel 1) ↦ Some true.
+Proof.
+  unfold TemplateLNInferenceComparison.infer,
+    TemplateLNInferenceComparison.infer_using,
+    ln_fixture_run, proof_context.
+  eapply hasdef_bind; [ln_fixture_split|].
+  eapply hasdef_bind; [ln_fixture_split|].
+  eapply hasdef_bind; [ln_fixture_join|].
+  eapply hasdef_bind; [ln_fixture_split|].
+  apply hasdef_ret.
+Qed.
+
+
+Local Definition eta_context :=
+  [TemplateBasicAst.mkdecl label None (Ast.tProd label ty ty)].
+
+Example inferred_comparison_accepts_function_eta_at_a_product :
+  TemplateLNInferenceComparison.infer [] allow 0
+    (ln_fixture_run [] (fun _ t u => xorb (Ast.isLambda t) (Ast.isLambda u))) eta_context
+    (Ast.tLambda label ty (Ast.mkApps (Ast.tRel 1) [Ast.tRel 0])) (Ast.tRel 0) ↦ Some true.
+Proof.
+  unfold TemplateLNInferenceComparison.infer, TemplateLNInferenceComparison.infer_using,
+    ln_fixture_run, eta_context.
+  eapply hasdef_bind; [ln_fixture_split|].
+  eapply hasdef_bind; [ln_fixture_split|].
+  eapply hasdef_bind; [ln_fixture_join|].
+  eapply hasdef_bind; [ln_fixture_split|].
+  apply hasdef_ret.
+Qed.
+
+Local Definition unit_eta_type := Ast.tInd direct_wrapper [].
+Local Definition unit_eta_env :=
+  [(direct_wrapper.(inductive_mind), Ast.Env.InductiveDecl
+    (direct_block BiFinite (direct_ind_body "Unit"%bs Sort.type0 Relevant
+      [direct_ctor "unit"%bs (Ast.tRel 0) 0] [])))].
+Local Definition unit_eta_context :=
+  [Ast.Env.vass label unit_eta_type; Ast.Env.vass label unit_eta_type].
+
+Example inferred_comparison_accepts_distinct_locals_at_a_unit_record :
+  TemplateLNInferenceComparison.infer unit_eta_env allow 0
+    (ln_fixture_run unit_eta_env
+      (fun _ t u => match t, u with Ast.tRel _, Ast.tRel _ => true | _, _ => false end))
+    unit_eta_context (Ast.tRel 0) (Ast.tRel 1) ↦ Some true.
+Proof.
+  unfold TemplateLNInferenceComparison.infer, TemplateLNInferenceComparison.infer_using,
+    ln_fixture_run, unit_eta_context.
+  eapply hasdef_bind; [ln_fixture_split|].
+  eapply hasdef_bind; [ln_fixture_split|].
+  eapply hasdef_bind; [ln_fixture_join|].
+  eapply hasdef_bind; [ln_fixture_split|].
+  apply hasdef_ret.
+Qed.
+
+Example unit_eta_declines_a_type_with_two_constructors :
+  TemplateLNInferenceComparison.unit_eta_carrier direct_env direct_B = false.
+Proof. reflexivity. Qed.
 
 Example inferred_comparison_accepts_a_global_beta_redex :
   TemplateLNInferenceComparison.infer_completed (global_identity Relevant)
