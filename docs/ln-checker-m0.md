@@ -360,3 +360,25 @@ took 81.52 s through the LN entry and 83.88 s through the reference entry.
 Int32 took 51.25 s and 50.90 s respectively. Each timing is from one run.
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/application-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/application-assumptions.txt).
+
+### Recursive blocks inside recursive bodies
+
+The bounded checker now handles local fixpoints and cofixpoints in recursive
+bodies, including blocks in application heads inside case branches. It checks
+each signature and body in the reference contexts and passes the original
+block and its enclosing context to the caller's guard. Nested blocks use the
+remaining descent budget. The two added examples exercise guard calls in the
+local context and fallback when the inner guard declines.
+
+All 25 modules and 124 examples compiled with normal universe checking.
+At fuel 64, the pilot matched all 141 constant comparisons and accepted 74
+through LN. The application-spine milestone accepted 69 at the same fuel.
+The five gains were the two original `PolyTree.rec` declarations and
+`IndexedTree.rec`, `ListTree.rec`, and `RepeatedListTree.rec` in NestedPipeline.
+Both workers produced identical checked output on the nine accepted
+original environments.
+S1.r5 took 83.67 s through the LN entry and 83.54 s through the reference
+entry. Int32 took 54.86 s and 50.95 s respectively. Each timing is from one
+run. The comparison used the pilot's fuel override. The default remains 8.
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/nested-block-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/nested-block-assumptions.txt).

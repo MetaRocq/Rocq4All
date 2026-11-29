@@ -609,9 +609,10 @@ Ltac ln_case_fixture :=
     ln_case_predicate ln_case_branch direct_case direct_case_branches direct_lambda direct_let
     TemplateLNCaseInference.infer_application TemplateLNCaseInference.child_argument
     direct_spine direct_apply direct_application direct_product_view Ast.isApp
-    TemplateLNRecursiveInference.infer TemplateLNRecursiveInference.callbacks
+    TemplateLNRecursiveInference.infer TemplateLNCaseInference.infer_block
+    TemplateLNCaseInference.recursive_callbacks
     direct_recursive direct_recursive_types direct_recursive_bodies direct_recursive_definitions
-    TemplateBasicAst.dtype TemplateBasicAst.dname
+    TemplateBasicAst.dtype TemplateBasicAst.dname TemplateBasicAst.dbody Ast.mkApps
     Ast.Env.ind_universes Ast.Env.ind_npars Ast.Env.ind_ctors Ast.Env.ind_indices
     Ast.Env.ind_relevance
     ci_ind ci_npar ci_relevance Ast.puinst Ast.pparams Ast.pcontext Ast.preturn
@@ -622,14 +623,16 @@ Ltac ln_case_fixture :=
   | lazymatch goal with
     | |- TemplateLNCaseInference.infer_branch _ _ _ _ _ ↦ _ =>
         unfold TemplateLNCaseInference.infer_branch; ln_case_fixture
-    | |- TemplateLNCaseInference.infer_open _ _ _ _ _ 0 _ _ _ _ ↦ _ =>
+    | |- TemplateLNCaseInference.infer_open _ _ _ _ _ _ 0 _ _ _ _ ↦ _ =>
         rewrite TemplateLNCaseInference.infer_open_zero; apply hasdef_ret
-    | |- TemplateLNCaseInference.infer_open _ _ _ _ _ (S _) _ _ _ _ ↦ _ =>
+    | |- TemplateLNCaseInference.infer_open _ _ _ _ _ _ (S _) _ _ _ _ ↦ _ =>
         rewrite TemplateLNCaseInference.infer_open_next; ln_case_fixture
     | |- direct_bind _ _ ↦ _ =>
         unfold direct_bind; eapply hasdef_bind;
           [ln_case_fixture| cbv beta iota; ln_case_fixture]
     | |- p_bind _ _ ↦ _ => eapply hasdef_bind; [ln_case_fixture|cbv beta iota; ln_case_fixture]
+    | |- TemplateLNCaseInference.infer_block _ _ _ _ _ _ _ _ _ _ _ _ _ ↦ _ =>
+        unfold TemplateLNCaseInference.infer_block; ln_case_fixture
     | |- direct_recursive _ _ _ _ _ _ _ ↦ _ => unfold direct_recursive; ln_case_fixture
     | |- context [template_fix_context ?ds] =>
         let computed := eval vm_compute in (template_fix_context ds) in
@@ -838,3 +841,29 @@ Example case_inference_declines_a_noncanonical_branch_application :
     (ln_case [ln_case_branch (Ast.tApp ln_case_argument [direct_true]);
       ln_case_branch direct_true]) ↦ None.
 Proof. unfold ln_case_argument, ln_nested_case. Timeout 20 ln_case_fixture. Qed.
+
+Local Definition ln_recursive_with_nested_block : TemplateBasicAst.def Ast.term :=
+  {| TemplateBasicAst.dname := label;
+     TemplateBasicAst.dtype := ln_boolean_function;
+     TemplateBasicAst.dbody := Ast.tLambda label direct_B
+       (Ast.mkApps (Ast.tFix [ln_recursive_identity] 0) [Ast.tRel 0]);
+     TemplateBasicAst.rarg := 0 |}.
+
+Example recursive_inference_checks_a_nested_fix_in_its_original_context :
+  ln_recursive_with (fun kind ctx _ =>
+    andb (negb kind) (orb (Nat.eqb (length ctx) 0) (Nat.eqb (length ctx) 2)))
+    (Ast.tFix [ln_recursive_with_nested_block] 0) ↦ Some ln_boolean_function.
+Proof.
+  unfold ln_recursive_with, ln_recursive_with_nested_block, ln_recursive_identity,
+    ln_boolean_function.
+  Timeout 20 ln_case_fixture.
+Qed.
+
+Example recursive_inference_respects_a_nested_guard_decline :
+  ln_recursive_with (fun _ ctx _ => Nat.eqb (length ctx) 0)
+    (Ast.tFix [ln_recursive_with_nested_block] 0) ↦ None.
+Proof.
+  unfold ln_recursive_with, ln_recursive_with_nested_block, ln_recursive_identity,
+    ln_boolean_function.
+  Timeout 20 ln_case_fixture.
+Qed.

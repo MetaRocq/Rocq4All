@@ -9,7 +9,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity
   PCUICNormalCertificate PCUICNormalComparisonInduction.
-From MetaRocq.Template Require Ast.
+From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTwoContexts
   TemplateDirectCheck TemplateDirectCheckApplication TemplateDirectCheckEliminations
@@ -99,7 +99,17 @@ Definition infer_application check context next delta head args :=
         (infer_child check head context next delta)
   end.
 
-Definition infer_open_step recurse (raw : Ast.term) context next delta :
+Definition recursive_callbacks check next delta (d : TemplateBasicAst.def Ast.term) :
+    direct_recursive_input :=
+  (d, ((fun _ : unit => infer_here next delta d.(TemplateBasicAst.dtype)),
+    (fun extended => direct_check declarations universes extended
+      (infer_branch (infer_child check) next delta d.(TemplateBasicAst.dbody) extended)))).
+
+Definition infer_block guard check context next delta kind defs index :=
+  direct_recursive declarations universes guard context kind
+    (map (recursive_callbacks check next delta) defs) index.
+
+Definition infer_open_step guard recurse (raw : Ast.term) context next delta :
     partial (option Ast.term) :=
   match raw with
   | Ast.tLambda na A body =>
@@ -113,25 +123,35 @@ Definition infer_open_step recurse (raw : Ast.term) context next delta :
   | Ast.tApp head args => infer_application recurse context next delta head args
   | Ast.tCase ci p scrutinee branches =>
       infer_case (infer_child recurse) context next delta ci p scrutinee branches
+  | Ast.tFix defs index =>
+      match guard with
+      | Some guard => infer_block guard recurse context next delta false defs index
+      | None => p_ret None
+      end
+  | Ast.tCoFix defs index =>
+      match guard with
+      | Some guard => infer_block guard recurse context next delta true defs index
+      | None => p_ret None
+      end
   | _ => p_ret None
   end.
 
 (** The budget bounds descent through nested cases and binder prefixes.
     Each sibling is checked against its original reference context. *)
-Fixpoint infer_open (budget : nat) (raw : Ast.term) context next delta :
+Fixpoint infer_open guard (budget : nat) (raw : Ast.term) context next delta :
     partial (option Ast.term) :=
   match budget with
   | 0 => p_ret None
-  | S remaining => infer_open_step (infer_open remaining) raw context next delta
+  | S remaining => infer_open_step guard (infer_open guard remaining) raw context next delta
   end.
 
-Lemma infer_open_zero raw context next delta :
-  infer_open 0 raw context next delta = p_ret None.
+Lemma infer_open_zero guard raw context next delta :
+  infer_open guard 0 raw context next delta = p_ret None.
 Proof. reflexivity. Qed.
 
-Lemma infer_open_next remaining raw context next delta :
-  infer_open (S remaining) raw context next delta =
-    infer_open_step (infer_open remaining) raw context next delta.
+Lemma infer_open_next guard remaining raw context next delta :
+  infer_open guard (S remaining) raw context next delta =
+    infer_open_step guard (infer_open guard remaining) raw context next delta.
 Proof. reflexivity. Qed.
 
 (** The original checker receives the declaration when any part of the
@@ -139,7 +159,7 @@ Proof. reflexivity. Qed.
 Definition infer context (raw : Ast.term) : partial (option Ast.term) :=
   if case_body raw then
     match R.read_context_from context with
-    | Some (next, delta) => infer_open fuel raw context next delta
+    | Some (next, delta) => infer_open None fuel raw context next delta
     | None => p_ret None
     end
   else p_ret None.
@@ -317,10 +337,42 @@ Proof.
     now apply infer_child_correct.
 Qed.
 
-Lemma infer_open_correct fuel budget :
-  checked_in_context (infer_open declarations universes valid_sort valid_instance fuel budget).
+Lemma infer_block_correct fuel check guard
+    (guard_sound : direct_recursive_guard_spec (Σ := Sigma) guard) (kind : bool) Gamma next delta defs index :
+  checked_in_context check ->
+  TemplateLNTyping.realizes Sigma delta Gamma -> C.above next delta ->
+  direct_inference_correct (Σ := Sigma) Gamma
+    (if kind then Ast.tCoFix defs index else Ast.tFix defs index)
+    (infer_block declarations universes valid_sort valid_instance fuel guard
+      check (trans_local Gamma) next delta kind defs index).
 Proof.
-  induction budget as [|remaining IH].
+  intros correct realized fresh. unfold infer_block.
+  pose proof (TemplateLNTyping.wellformed_context _ _ _ realized) as local.
+  assert (same : direct_recursive_definitions
+    (map (recursive_callbacks declarations universes valid_sort valid_instance fuel
+      check next delta) defs) = defs).
+  { unfold direct_recursive_definitions. rewrite map_map. apply map_id. }
+  destruct kind; rewrite <- same at 1.
+  all: apply (direct_recursive_correct wfSigma hInj hNorm hComparison environment conversion
+    guard guard_sound); [exact local| |].
+  all: clear same.
+  all: try (induction defs as [|d defs IH]; cbn [map]; constructor; auto;
+    eapply infer_here_correct; eassumption).
+  all: intros extension extended.
+  all: induction defs as [|d defs IH]; cbn [map]; constructor; auto.
+  all: apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
+  all: eapply infer_branch_correct; [|exact realized|exact fresh|exact extended].
+  all: now apply infer_child_correct.
+Qed.
+
+Lemma infer_open_correct fuel guard budget :
+  (match guard with
+   | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
+   | None => True
+   end) ->
+  checked_in_context (infer_open declarations universes valid_sort valid_instance fuel guard budget).
+Proof.
+  intro guard_sound. induction budget as [|remaining IH].
   { intros Gamma next delta raw realized fresh. exists None. split; [apply hasdef_ret|exact I]. }
   intros Gamma next delta raw realized fresh.
   pose proof (TemplateLNTyping.wellformed_context _ _ _ realized) as local.
@@ -347,6 +399,10 @@ Proof.
         try assumption; now apply infer_child_correct.
   - now apply infer_application_correct.
   - apply infer_case_correct; [now apply infer_child_correct|assumption|assumption].
+  - destruct guard as [run_guard|]; [|exists None; split; [apply hasdef_ret|exact I]].
+    exact (infer_block_correct fuel _ run_guard guard_sound false Gamma next delta defs k IH realized fresh).
+  - destruct guard as [run_guard|]; [|exists None; split; [apply hasdef_ret|exact I]].
+    exact (infer_block_correct fuel _ run_guard guard_sound true Gamma next delta defs k IH realized fresh).
 Qed.
 
 Theorem infer_correct fuel Gamma raw :
@@ -359,7 +415,8 @@ Proof.
   destruct (R.read_context_from (trans_local Gamma)) as [[next delta]|] eqn:read.
   2: { exists None. split; [apply hasdef_ret|exact I]. }
   destruct (R.read_context_from_sound _ _ _ read) as [ordered [fresh erased]].
-  apply infer_open_correct; [constructor; [exact ordered|symmetry; exact erased|exact local]|exact fresh].
+  apply infer_open_correct; [exact I| |exact fresh].
+  constructor; [exact ordered|symmetry; exact erased|exact local].
 Qed.
 
 Theorem check_inferred_correct fuel Gamma raw expected inferred :
