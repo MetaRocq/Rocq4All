@@ -86,19 +86,21 @@ Definition infer_child check raw (context : Ast.Env.context) next delta :=
     | None => check raw context next delta
     end.
 
-Definition child_argument check context next delta raw : direct_argument :=
-  (raw, direct_check declarations universes context
-    (infer_child check raw context next delta)).
+Definition inferred_argument infer context raw : direct_argument :=
+  (raw, direct_check declarations universes context (infer raw)).
 
-Definition infer_application check context next delta head args :=
+Definition infer_checked_spine infer context head args :=
   match args with
   | [] => p_ret None
   | _ :: _ =>
       if Ast.isApp head then p_ret None
       else direct_spine declarations universes context
-        (map (child_argument check context next delta) args)
-        (infer_child check head context next delta)
+        (map (inferred_argument infer context) args) (infer head)
   end.
+
+Definition infer_application check context next delta head args :=
+  infer_checked_spine (fun raw => infer_child check raw context next delta)
+    context head args.
 
 Definition recursive_callbacks check next delta (d : TemplateBasicAst.def Ast.term) :
     direct_recursive_input :=
@@ -162,10 +164,29 @@ Lemma infer_open_next guard remaining raw context next delta :
     infer_open_step guard (infer_open guard remaining) raw context next delta.
 Proof. reflexivity. Qed.
 
+Definition infer_relative context index : partial (option Ast.term) :=
+  p_ret (option_map (fun decl =>
+    TemplateSyntaxSharing.shared_lift0 (S index) decl.(TemplateBasicAst.decl_type))
+    (nth_error context index)).
+
+(** Check local application spines when a declaration in the original
+    context cannot be represented in the locally nameless syntax. *)
+Fixpoint infer_local_spine budget context (raw : Ast.term) : partial (option Ast.term) :=
+  match raw with
+  | Ast.tRel index => infer_relative context index
+  | Ast.tApp head args =>
+      match budget with
+      | 0 => p_ret None
+      | S remaining => infer_checked_spine (infer_local_spine remaining context)
+          context head args
+      end
+  | _ => p_ret None
+  end.
+
 Definition infer_open_in_context guard context raw : partial (option Ast.term) :=
   match R.read_context_from context with
   | Some (next, delta) => infer_open guard fuel raw context next delta
-  | None => p_ret None
+  | None => infer_local_spine fuel context raw
   end.
 
 (** The original checker receives the declaration when optional inference declines. *)
@@ -180,10 +201,7 @@ Definition infer_with_retry guard context raw : partial (option Ast.term) :=
   | Some inferred => p_ret (Some inferred)
   | None =>
       match raw with
-      | Ast.tRel index =>
-          p_ret (option_map (fun decl =>
-            TemplateSyntaxSharing.shared_lift0 (S index) decl.(TemplateBasicAst.decl_type))
-            (nth_error context index))
+      | Ast.tRel index => infer_relative context index
       | _ => infer_open_in_context guard context raw
       end
   end.
@@ -366,6 +384,29 @@ Proof.
     apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
     now apply infer_branch_correct.
 Qed.
+Lemma infer_checked_spine_correct infer Gamma head args :
+  (forall raw, direct_inference_correct (Σ := Sigma) Gamma raw (infer raw)) ->
+  direct_inference_correct (Σ := Sigma) Gamma (Ast.tApp head args)
+    (infer_checked_spine declarations universes infer (trans_local Gamma) head args).
+Proof.
+  intro correct. unfold infer_checked_spine.
+  destruct args as [|arg rest].
+  { exists None. split; [apply hasdef_ret|exact I]. }
+  destruct (Ast.isApp head) eqn:canonical.
+  { exists None. split; [apply hasdef_ret|exact I]. }
+  assert (spine : Ast.mkApps head
+    (map fst (map (inferred_argument declarations universes infer
+      (trans_local Gamma)) (arg :: rest))) = Ast.tApp head (arg :: rest)).
+  { rewrite map_map, map_id. destruct head; cbn [Ast.isApp] in canonical;
+      try discriminate; reflexivity. }
+  rewrite <- spine.
+  apply (direct_spine_correct wfSigma hInj hNorm hComparison environment conversion).
+  - apply correct.
+  - clear spine. induction (arg :: rest) as [|value values IH]; cbn [map]; constructor; auto.
+    apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
+    apply correct.
+Qed.
+
 Lemma infer_application_correct fuel check Gamma next delta head args :
   checked_in_context check ->
   TemplateLNTyping.realizes Sigma delta Gamma ->
@@ -375,22 +416,7 @@ Lemma infer_application_correct fuel check Gamma next delta head args :
       check (trans_local Gamma) next delta head args).
 Proof.
   intros correct realized fresh. unfold infer_application.
-  destruct args as [|arg rest].
-  { exists None. split; [apply hasdef_ret|exact I]. }
-  destruct (Ast.isApp head) eqn:canonical.
-  { exists None. split; [apply hasdef_ret|exact I]. }
-  assert (spine : Ast.mkApps head
-    (map fst (map (child_argument declarations universes valid_sort valid_instance
-      fuel check (trans_local Gamma) next delta) (arg :: rest))) =
-    Ast.tApp head (arg :: rest)).
-  { rewrite map_map, map_id. destruct head; cbn [Ast.isApp] in canonical;
-      try discriminate; reflexivity. }
-  rewrite <- spine.
-  apply (direct_spine_correct wfSigma hInj hNorm hComparison environment conversion).
-  - now apply infer_child_correct.
-  - clear spine. induction (arg :: rest) as [|value values IH]; cbn [map]; constructor; auto.
-    apply (direct_check_contract_of wfSigma hInj hNorm hComparison environment conversion).
-    now apply infer_child_correct.
+  apply infer_checked_spine_correct. intros raw. now apply infer_child_correct.
 Qed.
 
 Lemma infer_block_correct fuel check guard
@@ -471,6 +497,34 @@ Proof.
     exact (infer_block_correct fuel _ run_guard guard_sound true Gamma next delta defs k IH realized fresh).
 Qed.
 
+Lemma infer_relative_correct Gamma index :
+  wf_local Sigma Gamma ->
+  direct_inference_correct (Σ := Sigma) Gamma (Ast.tRel index)
+    (infer_relative (trans_local Gamma) index).
+Proof.
+  intro local.
+  unfold infer_relative, trans_local. rewrite nth_error_map.
+  destruct (nth_error Gamma index) as [decl|] eqn:found.
+  + exists (Some (Ast.lift0 (S index) (trans decl.(decl_type)))).
+    split; [apply hasdef_ret|]. apply sq.
+    exists (tRel index), (lift0 (S index) decl.(decl_type)).
+    split; [split; [eapply type_Rel; eassumption|reflexivity]|].
+    apply TemplateConversionFoundations.TemplateConversionTranslation.trans_lift.
+  + exists None. split; [apply hasdef_ret|exact I].
+Qed.
+
+Lemma infer_local_spine_correct budget Gamma raw :
+  wf_local Sigma Gamma ->
+  direct_inference_correct (Σ := Sigma) Gamma raw
+    (infer_local_spine declarations universes budget (trans_local Gamma) raw).
+Proof.
+  intro local. induction budget as [|budget IH] in raw |- *;
+    destruct raw; cbn [infer_local_spine];
+    try solve [apply infer_relative_correct; exact local |
+               exists None; split; [apply hasdef_ret|exact I]].
+  now apply infer_checked_spine_correct.
+Qed.
+
 Lemma infer_open_in_context_correct fuel guard Gamma raw :
   (match guard with
    | Some run_guard => direct_recursive_guard_spec (Σ := Sigma) run_guard
@@ -483,7 +537,7 @@ Lemma infer_open_in_context_correct fuel guard Gamma raw :
 Proof.
   intros guard_sound local. unfold infer_open_in_context.
   destruct (R.read_context_from (trans_local Gamma)) as [[next delta]|] eqn:read.
-  2: { exists None. split; [apply hasdef_ret|exact I]. }
+  2: now apply infer_local_spine_correct.
   destruct (R.read_context_from_sound _ _ _ read) as [ordered [fresh erased]].
   apply infer_open_correct; [exact guard_sound| |exact fresh].
   constructor; [exact ordered|symmetry; exact erased|exact local].
@@ -529,14 +583,7 @@ Proof.
     eapply TemplateLNBinderInference.infer_template_sound; eauto.
     intros u inst. apply instance_spec.
   - destruct raw; try solve [now apply infer_open_in_context_correct].
-    unfold trans_local. rewrite nth_error_map.
-    destruct (nth_error Gamma n) as [decl|] eqn:found.
-    + exists (Some (Ast.lift0 (S n) (trans decl.(decl_type)))).
-      split; [apply hasdef_ret|]. apply sq.
-      exists (tRel n), (lift0 (S n) decl.(decl_type)).
-      split; [split; [eapply type_Rel; eassumption|reflexivity]|].
-      apply TemplateConversionFoundations.TemplateConversionTranslation.trans_lift.
-    + exists None. split; [apply hasdef_ret|exact I].
+    now apply infer_relative_correct.
 Qed.
 
 Theorem check_sorted_correct fuel guard Gamma raw expected check :

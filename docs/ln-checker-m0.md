@@ -707,3 +707,23 @@ used only globals present in the reference audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/root-projection-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/root-projection-assumptions.txt).
+
+## Local applications in the original context
+
+When a binder declaration prevents LN context readback, bounded
+inference can still check an application of local variables in the
+original context. It looks up each relative variable with its original
+lifted type and uses the certified reference spine checker on the
+original arguments. The new fixture applies a local function to a
+variable whose declared type is a case expression.
+
+All 143 LN examples passed under normal universe checking. The native
+pilot matched all 141 constant verdicts at fuel 64, with 107 direct
+accepts. At fuel 8, 82 of 134 import declarations used the direct path.
+The nine accepted environments had identical checked output. S1.r5
+took 16.09 ms with LN and 9.48 ms with the reference. Int32 took 54.27 s
+with LN and 51.05 s with the reference. The assumption audit used only
+globals present in the reference audit.
+
+See the [validation receipt](../tools/benchmarks/ln-checker-m0/local-spine-validation.json)
+and [assumption output](../tools/benchmarks/ln-checker-m0/local-spine-assumptions.txt).

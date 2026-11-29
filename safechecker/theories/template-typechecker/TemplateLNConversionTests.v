@@ -691,7 +691,9 @@ Ltac ln_case_fixture :=
     TemplateLNCaseInference.argument TemplateLNCaseInference.branch
     TemplateLNCaseInference.read_branch_context ln_case ln_case_info
     ln_case_predicate ln_case_branch direct_case direct_case_branches direct_lambda direct_let
-    TemplateLNCaseInference.infer_application TemplateLNCaseInference.child_argument
+    TemplateLNCaseInference.infer_application TemplateLNCaseInference.infer_checked_spine
+    TemplateLNCaseInference.inferred_argument TemplateLNCaseInference.infer_local_spine
+    TemplateLNCaseInference.infer_relative
     direct_spine direct_apply direct_application direct_product_view Ast.isApp
     TemplateLNRecursiveInference.infer TemplateLNCaseInference.infer_block
     TemplateLNCaseInference.recursive_callbacks
@@ -1153,6 +1155,18 @@ Example bidirectional_lambda_checks_a_variable_bound_at_a_case_type :
     (Ast.tRel 0) ln_boolean_function ↦
   Some (Sort.sort_of_product (subst_instance_sort [] Sort.type0)
     (subst_instance_sort [] Sort.type0)).
+Proof.
+  unfold ln_case_type, ln_boolean_function, TemplateLNCaseInference.check_lambda.
+  Timeout 25 ln_case_fixture.
+Qed.
+
+Example bidirectional_lambda_checks_a_local_spine_at_a_case_type :
+  TemplateLNCaseInference.check_lambda direct_env template_exact_universes
+    (backend := template_completed_backend direct_env template_exact_universes)
+    (fun _ => true) always_instance 8 None [Ast.Env.vass label ln_boolean_function]
+    label ln_case_type (Ast.tApp (Ast.tRel 1) [Ast.tRel 0]) ln_boolean_function ↦
+  let s := subst_instance_sort [] Sort.type0 in
+  Some (Sort.sort_of_product s s).
 Proof.
   unfold ln_case_type, ln_boolean_function, TemplateLNCaseInference.check_lambda.
   Timeout 25 ln_case_fixture.
