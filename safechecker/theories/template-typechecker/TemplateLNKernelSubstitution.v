@@ -5930,58 +5930,65 @@ Qed.
 
 (** Covered weak-head shapes. Each constructor records the information needed
     to recover the retained request tree from a stopped encoded term. *)
-Inductive receiver_head : Ast.term -> Prop :=
+(** The leaf rule admits other stable heads, for example a checked singleton
+    at the bottom of a demanded receiver frame. *)
+Inductive receiver_frames (leaf : Ast.term -> Prop) : Ast.term -> Prop :=
+| receiver_leaf raw : leaf raw -> receiver_frames leaf raw
 | receiver_atom raw :
     (match raw with Ast.tApp _ _ | Ast.tCase _ _ _ _ | Ast.tProj _ _ => False | _ => True end) ->
     Untyped.template_relevance declarations raw_context raw = Some Relevant ->
-    receiver_head raw
+    receiver_frames leaf raw
 | receiver_application head arg args :
-    receiver_head head ->
+    receiver_frames leaf head ->
     ordinary_application_head head ->
-    receiver_head (Ast.tApp head (arg :: args))
+    receiver_frames leaf (Ast.tApp head (arg :: args))
 | receiver_fix defs index arg args n selected :
     fix_argument_index defs index = Some n ->
     nth_error (arg :: args) n = Some selected ->
-    receiver_head selected ->
+    receiver_frames leaf selected ->
     (forall ind ctor u fields,
       AstUtils.decompose_app selected = (Ast.tConstruct ind ctor u, fields) ->
       constructor_head selected = true) ->
-    receiver_head (Ast.tApp (Ast.tFix defs index) (arg :: args))
+    receiver_frames leaf (Ast.tApp (Ast.tFix defs index) (arg :: args))
 | receiver_quot name instance arg args n selected :
     quotient_eliminator declarations universes name instance = Some n ->
     nth_error (arg :: args) n = Some selected ->
-    receiver_head selected ->
-    receiver_head (Ast.tApp (Ast.tConst name instance) (arg :: args))
+    receiver_frames leaf selected ->
+    receiver_frames leaf (Ast.tApp (Ast.tConst name instance) (arg :: args))
 | receiver_fix_without_argument defs index arg args :
     (forall n, fix_argument_index defs index = Some n -> nth_error (arg :: args) n = None) ->
-    receiver_head (Ast.tApp (Ast.tFix defs index) (arg :: args))
+    receiver_frames leaf (Ast.tApp (Ast.tFix defs index) (arg :: args))
 | receiver_opaque_constant name instance cb arg args :
     template_lookup declarations name = Some (Ast.Env.ConstantDecl cb) ->
     Ast.Env.cst_body cb = None ->
     (forall n, quotient_eliminator declarations universes name instance = Some n ->
       nth_error (arg :: args) n = None) ->
-    receiver_head (Ast.tApp (Ast.tConst name instance) (arg :: args))
+    receiver_frames leaf (Ast.tApp (Ast.tConst name instance) (arg :: args))
 | receiver_projection projection receiver :
-    receiver_head receiver ->
+    receiver_frames leaf receiver ->
     (forall ind index inst args, AstUtils.decompose_app receiver = (Ast.tConstruct ind index inst, args) ->
       index = 0) ->
-    receiver_head (Ast.tProj projection receiver)
+    receiver_frames leaf (Ast.tProj projection receiver)
 | receiver_case ci predicate receiver branches :
-    receiver_head receiver ->
+    receiver_frames leaf receiver ->
     relevant_case declarations ci = true ->
-    receiver_head (Ast.tCase ci predicate receiver branches).
+    receiver_frames leaf (Ast.tCase ci predicate receiver branches).
 
-Theorem receiver_head_stopping_agrees raw residual cost :
-  receiver_head raw ->
+Definition receiver_head := receiver_frames (fun _ => False).
+
+Theorem receiver_frames_stopping_agrees (leaf : Ast.term -> Prop) raw residual cost :
+  (forall raw residual cost, leaf raw -> work raw residual cost -> raw = residual) ->
+  receiver_frames leaf raw ->
   head_step declarations universes (fun _ => true) locals Relevant (encode raw) = None ->
   work raw residual cost -> raw = residual.
 Proof.
-  intros shape. revert residual cost.
-  induction shape as [raw atomic relevant|fn arg args shape IH ordinary|defs idx arg args n selected chosen found shape IH canonical
+  intros leaf_agrees shape. revert residual cost.
+  induction shape as [raw checked|raw atomic relevant|fn arg args shape IH ordinary|defs idx arg args n selected chosen found shape IH canonical
     |name instance arg args n selected chosen found shape IH
     |defs idx arg args insufficient|name instance cb arg args found opaque insufficient
     |pr recv shape IH zero|ci predicate recv branches shape IH relevant];
     intros residual cost stable execution.
+  - eapply leaf_agrees; eassumption.
   - eapply atomic_head_stopping_agrees; eassumption.
   - apply (ordinary_application_stopping_agrees fn arg args residual cost ordinary); [|exact execution].
     intros exposed used head_execution. symmetry. eapply IH; [|exact head_execution].
@@ -6099,6 +6106,15 @@ Proof.
     rewrite K.read_context_length, contract_case_read in root.
     destruct (raw_case_contract declarations universes (Ast.tCase ci predicate recv branches));
       [discriminate|reflexivity].
+Qed.
+
+Theorem receiver_head_stopping_agrees raw residual cost :
+  receiver_head raw ->
+  head_step declarations universes (fun _ => true) locals Relevant (encode raw) = None ->
+  work raw residual cost -> raw = residual.
+Proof.
+  eapply (receiver_frames_stopping_agrees (fun _ => False)).
+  intros raw' residual' cost' impossible. contradiction.
 Qed.
 
 Lemma singleton_plan_stopping_agrees compare raw residual cost :
@@ -6739,6 +6755,141 @@ Proof.
       c (K.close (length Γ) next) output count equation
       (IH c receiver next receiver_typed shape receiver_step) execution). }
   exact (decreases (trans source) source result typed eq_refl observed residual cost worked).
+Qed.
+
+(** Typed singleton leaves can occur beneath any supported receiver frame.
+    Their guard certificates are used only in the proof of stopping agreement. *)
+Definition stopped_singleton_leaf compare Γ raw : Prop :=
+  exists source T ci p receiver branches md body,
+    ∥ typing Σ Γ source T ∥ /\ trans source = raw /\ raw = Ast.tCase ci p receiver branches /\
+    template_inductive declarations ci.(ci_ind) = Some (md, body) /\
+    body.(Ast.Env.ind_relevance) = Irrelevant /\
+    contract_singleton declarations compare (K.read_context (trans_local Γ))
+      Relevant (K.read (length Γ) raw) ↦ None.
+
+Theorem typed_receiver_frames_stopping_agrees compare Γ raw residual cost :
+  wf_local Σ Γ ->
+  receiver_frames declarations (template_universes Σ) (trans_local Γ)
+    (stopped_singleton_leaf compare Γ) raw ->
+  (forall Δ X Y s,
+    typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) -> ∥ Chain Σ Δ X Y ∥ ->
+    compare (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true) ->
+  head_step declarations (template_universes Σ) (fun _ => true)
+    (K.read_context (trans_local Γ)) Relevant (K.read (length Γ) raw) = None ->
+  @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ) completed
+    (trans_local Γ) raw residual cost ->
+  raw = residual.
+Proof.
+  intros wfΓ frame comparison ordinary execution.
+  rewrite <- trans_local_length in ordinary.
+  eapply (receiver_frames_stopping_agrees declarations (template_universes Σ) completed
+    (trans_local Γ) (fun _ => true)); [ | | |exact frame|exact ordinary|exact execution].
+  - exact (translated_local_bodies_scoped Γ wfΓ).
+  - exact (TemplateDeltaFreeTotality.translated_quotient_bodies_opaque wfΣ
+      (template_constants_of_translation wfΣ translated)).
+  - intros leaf answer used
+      (source & T & ci & p & receiver & branches & md & body & typed & erased & shape & found & marked & stopped)
+      retained.
+    destruct typed as [typed].
+    rewrite <- erased in *.
+    eapply (singleton_case_typed_stopping_agrees compare Γ source T ci p receiver branches md body);
+      eassumption.
+Qed.
+
+Definition typed_singleton_leaf Γ raw : Prop :=
+  exists source T ci p receiver branches md body,
+    ∥ typing Σ Γ source T ∥ /\ trans source = raw /\ raw = Ast.tCase ci p receiver branches /\
+    template_inductive declarations ci.(ci_ind) = Some (md, body) /\
+    body.(Ast.Env.ind_relevance) = Irrelevant.
+
+Local Lemma singleton_bind_none (child : partial (option K.term)) (rebuild : K.term -> K.term) :
+  p_bind child (fun next => p_ret (option_map rebuild next)) ↦ None ->
+  child ↦ None.
+Proof.
+  intros stopped.
+  apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in stopped as [next [observed returned]].
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+  destruct next; [discriminate|exact observed].
+Qed.
+
+Local Abbreviation singleton_compare Γ compare raw :=
+  (contract_singleton_in_head declarations (template_universes Σ) compare
+    (K.read_context (trans_local Γ)) Relevant (K.read (length Γ) raw)).
+
+Local Lemma stopped_singleton_frames compare Γ raw :
+  receiver_frames declarations (template_universes Σ) (trans_local Γ)
+    (typed_singleton_leaf Γ) raw ->
+  singleton_compare Γ compare raw ↦ None ->
+  receiver_frames declarations (template_universes Σ) (trans_local Γ)
+    (stopped_singleton_leaf compare Γ) raw.
+Proof.
+  intros frame.
+  induction frame as [raw leaf|raw atomic relevant|head arg args frame IH ordinary
+    |defs index arg args n selected chosen lookup frame IH canonical
+    |name instance arg args n selected chosen lookup frame IH
+    |defs index arg args insufficient|name instance cb arg args found opaque insufficient
+    |pr receiver frame IH zero|ci predicate receiver branches frame IH relevant]; intros stopped.
+  - destruct leaf as (source & T & ci & p & receiver & branches & md & body &
+      typed & erased & shape & found & marked).
+    apply receiver_leaf. exists source, T, ci, p, receiver, branches, md, body.
+    assert (inactive : relevant_case declarations ci = false).
+    { unfold relevant_case. now rewrite found, marked. }
+    rewrite shape in stopped.
+    cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
+      K.map_free K.map_free_step K.syntax contract_singleton_receiver] in stopped.
+    rewrite inactive in stopped.
+    refine (conj typed (conj erased (conj shape (conj found (conj marked _))))).
+    now rewrite shape.
+  - now apply receiver_atom.
+  - apply receiver_application; [apply IH|exact ordinary].
+    assert (not_fix : is_fixpoint head = false)
+      by (destruct head; cbn [is_fixpoint ordinary_application_head] in *; tauto).
+    assert (not_const : is_constant_head head = false)
+      by (destruct head; cbn [is_constant_head ordinary_application_head] in *; tauto).
+    rewrite (singleton_function_application_read declarations (template_universes Σ)
+      compare Γ head (arg :: args) not_fix not_const) in stopped.
+    destruct (singleton_function head) eqn:capable.
+    + eapply singleton_bind_none; exact stopped.
+    + destruct head; cbn [singleton_function ordinary_application_head] in capable, ordinary;
+        try discriminate capable; try contradiction ordinary; apply hasdef_ret.
+  - eapply receiver_fix; [exact chosen|exact lookup|apply IH|exact canonical].
+    rewrite singleton_fix_argument_read, chosen, lookup in stopped.
+    eapply singleton_bind_none; exact stopped.
+  - eapply receiver_quot; [exact chosen|exact lookup|apply IH].
+    rewrite singleton_quot_argument_read, chosen, lookup in stopped.
+    eapply singleton_bind_none; exact stopped.
+  - now apply receiver_fix_without_argument.
+  - eapply receiver_opaque_constant; eassumption.
+  - apply receiver_projection; [apply IH|exact zero].
+    cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
+      K.map_free K.map_free_step K.syntax contract_singleton_receiver] in stopped.
+    eapply singleton_bind_none; exact stopped.
+  - apply receiver_case; [apply IH|exact relevant].
+    cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
+      K.map_free K.map_free_step K.syntax contract_singleton_receiver] in stopped.
+    rewrite relevant in stopped.
+    eapply singleton_bind_none; exact stopped.
+Qed.
+
+Theorem typed_receiver_head_stopping_agrees compare Γ raw residual cost :
+  wf_local Σ Γ ->
+  receiver_frames declarations (template_universes Σ) (trans_local Γ)
+    (typed_singleton_leaf Γ) raw ->
+  (forall Δ X Y s,
+    typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) -> ∥ Chain Σ Δ X Y ∥ ->
+    compare (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true) ->
+  head_step declarations (template_universes Σ) (fun _ => true)
+    (K.read_context (trans_local Γ)) Relevant (K.read (length Γ) raw) = None ->
+  singleton_compare Γ compare raw ↦ None ->
+  @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ) completed
+    (trans_local Γ) raw residual cost ->
+  raw = residual.
+Proof.
+  intros wfΓ frame comparison ordinary singleton execution.
+  eapply typed_receiver_frames_stopping_agrees; [exact wfΓ| |exact comparison|exact ordinary|exact execution].
+  exact (stopped_singleton_frames compare Γ raw frame singleton).
 Qed.
 
 End TypedWork.

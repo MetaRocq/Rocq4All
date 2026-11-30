@@ -1583,3 +1583,20 @@ reference checker’s globals.
 
 [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-singleton-quot-argument-validation.json)
 and [assumption audit](../tools/benchmarks/ln-checker-m0/kernel-singleton-quot-argument-assumptions.txt).
+
+### Stopping agreement beneath receiver frames
+
+The stopping proof now propagates the absence of a singleton step through
+ordinary application heads, selected fixpoint and quotient arguments,
+projections, and relevant-case scrutinees. When a covered frame ends at a
+typed irrelevant case, the proof uses the encoded guard’s acceptance of
+related types to show that retained evaluation also stops at that case.
+The counted reference execution appears only in the proof.
+
+The theorem requires a covered receiver frame and completeness of the
+singleton guard on chain-related types. Eight modules compiled with normal
+universe checking, all 232 focused Rocq examples passed, and both audited
+theorems used globals already present in the reference audit.
+
+[Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-nested-stopping-validation.json)
+and [assumption audit](../tools/benchmarks/ln-checker-m0/kernel-nested-stopping-assumptions.txt).
