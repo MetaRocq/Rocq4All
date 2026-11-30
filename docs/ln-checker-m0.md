@@ -1283,3 +1283,12 @@ Eight affected modules and 214 focused examples passed ordinary universe checkin
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-global-typing-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-global-typing-assumptions.txt)
+
+## Recursive block typing on encoded terms
+
+The encoded worker checks each fixpoint or cofixpoint signature and its declared relevance, then checks the bodies in the encoded mutual context against the weakened signatures. The configured guard receives the original context and block. The worker selects a signature only after the guard accepts. Its proof reconstructs the annotated block and uses the existing guard specification.
+
+Eight affected modules and 216 focused examples passed ordinary universe checking. The regressions check that the guard sees the original context and that a guard decline rejects the block. The inference assumption audit stays within the reference audit.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-recursive-typing-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-recursive-typing-assumptions.txt)

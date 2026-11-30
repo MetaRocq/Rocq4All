@@ -1832,7 +1832,7 @@ Local Ltac observe_encoded_typing :=
 
 Local Definition kernel_infer_fixture raw_context subject :=
   KTyping.infer direct_env template_exact_universes (fun _ => false) (fun _ => true)
-    (fun _ _ => true)
+    (fun _ _ => true) (fun _ _ _ => false)
     (KFull.read_context raw_context) (KFull.read (length raw_context) subject).
 
 Example kernel_typing_reabstracts_a_dependent_identity_type :
@@ -1851,20 +1851,20 @@ Qed.
 
 Example kernel_typing_validates_a_constant_instance :
   KTyping.infer (global_identity Relevant) template_exact_universes
-    (fun _ => false) (fun _ => true) (fun _ _ => false) []
+    (fun _ => false) (fun _ => true) (fun _ _ => false) (fun _ _ _ => false) []
     (KFull.read 0 (Ast.tConst global_key [])) ↦ None.
 Proof. apply hasdef_ret. Qed.
 
 Example kernel_typing_checks_the_declared_natural_family :
   KTyping.infer tr_declarations template_exact_universes
-    (fun _ => false) (fun _ => true) (fun _ _ => true) []
+    (fun _ => false) (fun _ => true) (fun _ _ => true) (fun _ _ _ => false) []
     (KFull.read 0 (Ast.tNat ln_test_nat (NatLit.of_N 42%N))) ↦
   Some (KFull.read 0 (Ast.tInd ln_test_nat [])).
 Proof. apply hasdef_ret. Qed.
 
 Local Definition kernel_declaration_fixture relevance :=
   KTyping.check_declaration direct_env template_exact_universes
-    (fun _ => false) (fun _ => true) (fun _ _ => true) [] relevance
+    (fun _ => false) (fun _ => true) (fun _ _ => true) (fun _ _ _ => false) [] relevance
     (KFull.read 0 (Ast.tSort (Sort.super Sort.type0)))
     (Some (KFull.read 0 (Ast.tSort Sort.type0))).
 
@@ -1886,7 +1886,7 @@ Proof. observe_kernel_declaration. Qed.
 Example kernel_typing_instantiates_an_encoded_projection :
   let locals := [TemplateBasicAst.mkdecl label None (direct_parameterized_type direct_B)] in
   KTyping.infer direct_parameterized_env template_exact_universes
-    (fun _ => false) (fun _ => true) (fun _ _ => true) (KFull.read_context locals)
+    (fun _ => false) (fun _ => true) (fun _ _ => true) (fun _ _ _ => false) (KFull.read_context locals)
     (KFull.read 1 (Ast.tProj direct_parameterized_projection (Ast.tRel 0))) ↦
   Some (KFull.read 1 direct_B).
 Proof.
@@ -1909,7 +1909,7 @@ Local Definition registered :=
 Local Definition universes :=
   template_environment_universes UnivConstraintSet.empty registered (template_summary_of declared).
 Local Definition infer := KTyping.infer declared universes
-  (fun _ => false) (fun _ => true) (fun _ _ => true) [].
+  (fun _ => false) (fun _ => true) (fun _ _ => true) (fun _ _ _ => false) [].
 
 Example kernel_typing_reads_the_registered_scalar_type :
   infer (KFull.read 0 (Ast.tInt 0%uint63)) ↦
@@ -1933,7 +1933,7 @@ End EncodedPrimitiveFixture.
 
 Local Definition kernel_infer_record_fixture :=
   KTyping.infer direct_parameterized_env template_exact_universes
-    (fun _ => false) (fun _ => true) (fun _ _ => true) [].
+    (fun _ => false) (fun _ => true) (fun _ _ => true) (fun _ _ _ => false) [].
 
 Local Ltac observe_kernel_global :=
   unfold kernel_infer_record_fixture, direct_parameterized_box,
@@ -1954,3 +1954,31 @@ Example kernel_typing_instantiates_a_saturated_constructor_type :
   kernel_infer_record_fixture (KFull.read 0 (direct_parameterized_box direct_B direct_true)) ↦
   Some (KFull.read 0 (direct_parameterized_type direct_B)).
 Proof. observe_kernel_global. Qed.
+
+Local Definition kernel_fix_typing_fixture guard :=
+  KTyping.infer direct_env template_exact_universes
+    (fun _ => false) (fun _ => true) (fun _ _ => true) guard
+    (KFull.read_context [local_def]) (KFull.read 1 (Ast.tFix [complete_identity] 0)).
+
+Local Ltac observe_kernel_fix_typing :=
+  unfold kernel_fix_typing_fixture, complete_identity, identity, ty, KTyping.infer;
+  cbn [length KFull.read_context KFull.read KFull.read_at KFull.syntax KFull.map_free_shared
+    TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at];
+  unfold KTyping.infer_recursive, KTyping.infer_product, KTyping.infer_lambda,
+    KTyping.infer_sort, KTyping.check, KTyping.bind_some;
+  observe_encoded_typing.
+
+Example kernel_typing_checks_a_fixpoint_with_the_original_guard :
+  kernel_fix_typing_fixture (fun kind locals block =>
+    andb (negb kind)
+      (match locals, block with
+       | [decl], [definition] =>
+         andb (Nat.eqb (TemplateBasicAst.rarg definition) 0)
+           (match TemplateBasicAst.decl_body decl with Some _ => true | None => false end)
+       | _, _ => false
+       end)) ↦ Some (KFull.read 1 (Ast.tProd label ty ty)).
+Proof. observe_kernel_fix_typing. Qed.
+
+Example kernel_typing_rejects_a_recursive_guard_decline :
+  kernel_fix_typing_fixture (fun _ _ _ => false) ↦ None.
+Proof. observe_kernel_fix_typing. Qed.
