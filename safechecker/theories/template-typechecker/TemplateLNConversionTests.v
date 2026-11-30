@@ -1266,7 +1266,7 @@ Example kernel_instantiation_preserves_bound_and_free_variables :
 Proof. reflexivity. Qed.
 
 Example kernel_head_comparison_contracts_beta_and_zeta :
-  KSubst.compare_heads [] (fun _ => false) (KFull.read_context [local_type]) 2 Relevant
+  KSubst.compare_heads [] template_exact_universes (fun _ => false) (KFull.read_context [local_type]) 2 Relevant
     (KFull.read 1 (Ast.tApp
       (Ast.tLambda label ty (Ast.tLetIn label (Ast.tRel 0) ty (Ast.tRel 0)))
       [Ast.tRel 0]))
@@ -1288,13 +1288,13 @@ Example kernel_head_contraction_selects_the_original_projection_field :
 Proof. reflexivity. Qed.
 
 Example kernel_head_comparison_does_not_compare_irrelevant_operands :
-  KSubst.compare_heads [] (fun _ => false) [] 2 Irrelevant
+  KSubst.compare_heads [] template_exact_universes (fun _ => false) [] 2 Irrelevant
     (KFull.read 0 (Ast.tApp identity [direct_true]))
     (KFull.read 0 (Ast.tApp identity [direct_true])) = false.
 Proof. reflexivity. Qed.
 
 Example kernel_sorted_comparison_uses_sprop_irrelevance :
-  KSubst.compare_at_sort [] (fun _ => false) [] 0 Sort.sSProp
+  KSubst.compare_at_sort [] template_exact_universes (fun _ => false) [] 0 Sort.sSProp
     (KFull.read 0 (Ast.tRel 0)) (KFull.read 0 (Ast.tRel 1)) = true.
 Proof. reflexivity. Qed.
 
@@ -1312,13 +1312,13 @@ Example kernel_local_contraction_declines_a_dangling_index :
 Proof. reflexivity. Qed.
 
 Example kernel_head_comparison_unfolds_delta_and_beta_on_encoded_arguments :
-  KSubst.compare_heads (global_identity Relevant) (fun _ => true)
+  KSubst.compare_heads (global_identity Relevant) template_exact_universes (fun _ => true)
     (KFull.read_context [local_type]) 2 Relevant
     (KFull.read 1 call_identity) (KFull.read 1 (Ast.tRel 0)) = true.
 Proof. reflexivity. Qed.
 
 Example kernel_head_comparison_exposes_a_local_function_under_an_application :
-  KSubst.compare_heads [] (fun _ => false)
+  KSubst.compare_heads [] template_exact_universes (fun _ => false)
     (KFull.read_context [local_identity; local_type]) 2 Relevant
     (KFull.read 2 (Ast.tApp (Ast.tRel 0) [Ast.tRel 1]))
     (KFull.read 2 (Ast.tRel 1)) = true.
@@ -1328,7 +1328,7 @@ Example kernel_head_comparison_exposes_a_local_projection_receiver :
   let record := direct_parameterized_box direct_B direct_true in
   let declaration := TemplateBasicAst.mkdecl label (Some record)
     (direct_parameterized_type direct_B) in
-  KSubst.compare_heads [] (fun _ => false) (KFull.read_context [declaration]) 2 Relevant
+  KSubst.compare_heads [] template_exact_universes (fun _ => false) (KFull.read_context [declaration]) 2 Relevant
     (KFull.read 1 (Ast.tProj direct_parameterized_projection (Ast.tRel 0)))
     (KFull.read 1 direct_true) = true.
 Proof. reflexivity. Qed.
@@ -1336,6 +1336,18 @@ Proof. reflexivity. Qed.
 Example kernel_global_contraction_checks_declaration_relevance :
   KSubst.contract_global (global_identity Irrelevant) (fun _ => true) 1 Relevant
     (KFull.read 1 call_identity) = None.
+Proof. reflexivity. Qed.
+
+Example kernel_relevance_finds_a_free_proof_beneath_a_relevant_binder :
+  let proof := Ast.Env.vass irrelevant_label ty in
+  KSubst.term_relevance [] (KFull.read_context [proof])
+    (KFull.read 1 (Ast.tLambda label ty (Ast.tRel 1))) = Some Irrelevant.
+Proof. reflexivity. Qed.
+
+Example kernel_relevance_distinguishes_a_bound_variable_from_a_free_proof :
+  let proof := Ast.Env.vass irrelevant_label ty in
+  KSubst.term_relevance [] (KFull.read_context [proof])
+    (KFull.read 1 (Ast.tLambda label ty (Ast.tRel 0))) = Some Relevant.
 Proof. reflexivity. Qed.
 
 Local Definition kernel_block_def : TemplateBasicAst.def Ast.term :=
@@ -1355,6 +1367,44 @@ Example kernel_branch_instantiation_materializes_a_let_field :
     [KFull.read 1 (Ast.tRel 0)]
     (KFull.read_at 1 2 (Ast.tApp (Ast.tRel 0) [Ast.tRel 1; Ast.tRel 2])) =
   Some (KFull.read 1 (Ast.tApp (Ast.tRel 0) [Ast.tRel 0; Ast.tRel 0])).
+Proof. reflexivity. Qed.
+
+Local Definition kernel_parameterized_case receiver :=
+  Ast.tCase direct_parameterized_case_info
+    {| Ast.puinst := []; Ast.pparams := [Ast.tRel 1]; Ast.pcontext := [label];
+       Ast.preturn := Ast.tRel 2; Ast.pinvert := Some [] |}
+    receiver [direct_field_branch (Ast.tRel 0)].
+
+Example kernel_case_contraction_instantiates_an_open_parameter_and_field :
+  let constructor := Ast.mkApps (Ast.tConstruct direct_parameterized_variant 0 [])
+    [Ast.tRel 1; Ast.tRel 0] in
+  KSubst.contract_case direct_parameterized_case_env template_exact_universes 2 Relevant
+    (KFull.read 2 (kernel_parameterized_case constructor)) = Some (KFull.read 2 (Ast.tRel 0)).
+Proof. reflexivity. Qed.
+
+Example kernel_case_contraction_declines_a_different_constructor_family :
+  KSubst.contract_case direct_parameterized_case_env template_exact_universes 2 Relevant
+    (KFull.read 2 (kernel_parameterized_case direct_true)) = None.
+Proof. reflexivity. Qed.
+
+Example kernel_head_comparison_exposes_a_case_receiver_before_iota :
+  let constructor := Ast.mkApps (Ast.tConstruct direct_parameterized_variant 0 [])
+    [Ast.tRel 1; Ast.tRel 0] in
+  let stored := Ast.Env.vdef label constructor (direct_parameterized_variant_type (Ast.tRel 1)) in
+  let locals := KFull.read_context [stored; local_type; local_type] in
+  KSubst.compare_heads direct_parameterized_case_env template_exact_universes
+    (fun _ => false) locals 2 Relevant
+    (KFull.read 3 (kernel_parameterized_case (Ast.tRel 0)))
+    (KFull.read 3 (Ast.tRel 1)) = true.
+Proof. reflexivity. Qed.
+
+Example kernel_head_step_does_not_reduce_an_irrelevant_case_receiver :
+  let info := {| ci_ind := direct_proof; ci_npar := 0; ci_relevance := Irrelevant |} in
+  let proof := Ast.tLetIn irrelevant_label (Ast.tConstruct direct_proof 0 [])
+    (Ast.mkApps (Ast.tInd direct_proof []) [direct_true]) (Ast.tRel 0) in
+  let subject := Ast.tCase info ln_case_predicate proof [ln_case_branch direct_true] in
+  KSubst.contract_step direct_env template_exact_universes (fun _ => false) [] 1 Relevant
+    (KFull.read 0 subject) = None.
 Proof. reflexivity. Qed.
 
 Example kernel_readback_distinguishes_a_bound_index_and_a_free_name :

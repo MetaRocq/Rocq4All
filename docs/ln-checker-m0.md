@@ -951,3 +951,25 @@ audit.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-reduction-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-reduction-assumptions.txt)
+
+### Relevant case reduction on encoded terms
+
+Encoded relevance uses the original binder and declaration annotations. Its
+agreement theorem relates the result to Template relevance, and its typed
+theorem relates it to the sort of the original carrier.
+
+The head reducer can now expose a relevant case scrutinee and contract a
+constructor case directly on the full locally nameless encoding. It checks the
+original inductive family, masked universe instance, constructor and branch.
+It reconstructs the constructor's field telescope, including let fields, and
+substitutes the encoded field values into the encoded branch. The scrutinee
+descent requires a relevant inductive declaration. SProp comparison still uses
+the sorted carrier before inspecting either proof.
+
+The case step and descent preserve encoded syntax and have annotated
+reachability proofs. These rules extend the bounded encoded comparator. The
+complete environment pilot continues to use its existing local conversion
+backend while the standalone comparator is being developed.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-case-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-case-assumptions.txt)
