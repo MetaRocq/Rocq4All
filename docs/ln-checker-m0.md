@@ -1101,3 +1101,26 @@ backend.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-application-head-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-application-head-assumptions.txt)
+
+### Definedness of encoded head reduction on typed inputs
+
+`reduce_head_typed_defined` proves that the encoded head loop terminates
+on well-typed erasures at a relevant carrier under the reference
+normalization and injectivity assumptions. Typed reference head totality
+supplies a counted execution in the proof. Every successful encoded step
+strictly decreases that count and preserves the reference result.
+The executable loop runs only the encoded steps. The same theorem
+establishes definedness of both reductions in
+`compare_head_residuals_typed_defined`.
+
+A malformed empty application around a constructor is rejected when
+testing the recursive argument of a fixpoint. This keeps the step in
+agreement with the canonical argument spine used in the termination proof.
+
+The six-module rebuild and 189 LN examples passed with ordinary universe
+checking. The seventeen-query audit uses only reference globals. The
+complete environment pilot continues to use its existing local
+conversion backend.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-head-definedness-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-head-definedness-assumptions.txt)

@@ -1451,6 +1451,12 @@ Example kernel_fix_contraction_requires_a_constructor_argument :
     (KFull.read 1 (Ast.tApp (Ast.tFix [ln_recursive_identity] 0) [Ast.tRel 0])) = None.
 Proof. reflexivity. Qed.
 
+Example kernel_fix_contraction_declines_an_empty_constructor_application :
+  KSubst.contract_fix Relevant
+    (KFull.read 0 (Ast.tApp (Ast.tFix [ln_recursive_identity] 0)
+      [Ast.tApp direct_true []])) = None.
+Proof. reflexivity. Qed.
+
 Example kernel_fix_contraction_declines_an_irrelevant_recursive_binder :
   let fix_body := {| TemplateBasicAst.dname := label;
     TemplateBasicAst.dtype := Ast.tProd irrelevant_label direct_B direct_B;
