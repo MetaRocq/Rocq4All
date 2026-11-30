@@ -1014,3 +1014,20 @@ checking. All globals in the twelve-query audit occur in the reference audit.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-fix-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-fix-assumptions.txt)
+
+### Recursive-argument exposure on encoded terms
+
+The head reducer now steps the selected recursive argument of an encoded
+fixpoint application. It checks the original binder's relevance before
+inspecting the argument and preserves the rest of the application spine.
+The reachability proof reconstructs the typed argument, lifts its
+conversion to the whole application, and preserves the encoded context.
+A regression exercises a constructor exposed through a local definition
+before fixpoint unfolding.
+
+The six-module rebuild and 181 LN examples passed with ordinary universe
+checking. All globals in the twelve-query audit occur in the reference
+audit.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-fix-argument-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-fix-argument-assumptions.txt)

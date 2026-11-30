@@ -1386,6 +1386,13 @@ Example kernel_head_reduction_unfolds_a_fix_at_a_constructor :
     (KFull.read 0 direct_true) = true.
 Proof. reflexivity. Qed.
 
+Example kernel_head_reduction_exposes_the_selected_fix_argument :
+  let locals := KFull.read_context [TemplateBasicAst.mkdecl label (Some direct_true) direct_B] in
+  KSubst.compare_heads direct_env template_exact_universes (fun _ => false) locals 3 Relevant
+    (KFull.read 1 (Ast.tApp (Ast.tFix [ln_recursive_identity] 0) [Ast.tRel 0]))
+    (KFull.read 1 direct_true) = true.
+Proof. reflexivity. Qed.
+
 Example kernel_fix_contraction_requires_a_constructor_argument :
   KSubst.contract_fix Relevant
     (KFull.read 1 (Ast.tApp (Ast.tFix [ln_recursive_identity] 0) [Ast.tRel 0])) = None.
