@@ -1481,3 +1481,21 @@ reference globals.
 
 [Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-receiver-validation.json) ·
 [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-receiver-assumptions.txt)
+
+### Stopping agreement for encoded receiver frames
+
+For the supported shapes, a stopped encoded term has the same head as any
+successful counted reference execution. The proof follows demanded receivers
+through applications, projections, and relevant cases. It covers selected
+fixpoint and quotient arguments, and fixpoint and opaque constant applications
+that demand no argument. Projection frames carry the constructor-zero
+condition, and fixpoint frames require canonical constructor syntax for the
+selected argument.
+
+The proof uses the reference execution only as evidence. It leaves the general
+typed stopping theorem open, including the comparison-dependent singleton
+cases. Eight modules and all 228 focused examples passed with ordinary universe
+checking. The assumption audit is contained in the reference audit.
+
+[Validation](../tools/benchmarks/ln-checker-m0/kernel-head-stopping-validation.json) ·
+[Assumptions](../tools/benchmarks/ln-checker-m0/kernel-head-stopping-assumptions.txt)

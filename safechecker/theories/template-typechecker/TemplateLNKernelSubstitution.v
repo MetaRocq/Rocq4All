@@ -5118,6 +5118,522 @@ Proof.
   intro execution. apply reduce_head_defined.
   exact (encoded_head_accessible_from_work decreases raw residual cost execution).
 Qed.
+(** For a term without a pending elimination, stability of the encoded
+    step suffices to identify the retained head. *)
+Local Lemma atomic_head_stopping_agrees raw residual cost :
+  (match raw with Ast.tApp _ _ | Ast.tCase _ _ _ _ | Ast.tProj _ _ => False | _ => True end) ->
+  Untyped.template_relevance declarations raw_context raw = Some Relevant ->
+  head_step declarations universes (fun _ => true) (K.read_context raw_context) Relevant
+    (K.read (length raw_context) raw) = None ->
+  work raw residual cost -> raw = residual.
+Proof.
+  intros atomic relevant stable execution.
+  assert (root_stable : contract_root declarations (fun _ => true) (K.read_context raw_context) Relevant
+    (K.read (length raw_context) raw) = None).
+  { destruct (K.read (length raw_context) raw) as [encoded] in stable |- *.
+    destruct encoded; cbn [head_step step_receivers K.syntax] in stable;
+      unfold contract_redex, contract_application in stable;
+      destruct (contract_root _ _ _ _ _) eqn:root in stable |- *.
+    all: try reflexivity; discriminate. }
+  assert (returned : TemplatePartial.whnf_step declarations universes raw_context raw = o_ret (Some raw)).
+  { destruct raw as [index|name|key args|s|subject kind ty|na ty body|na ty body|na v ty body
+      |fn args|kn inst|ind inst|ind index inst|ci p c brs|proj recv|defs index|defs index
+      |i|f|string|u values def ty|ind number];
+      try contradiction; try reflexivity.
+    - cbn [Untyped.template_relevance] in relevant.
+      destruct (nth_error raw_context index) as [decl|] eqn:lookup; cbn [option_map] in relevant; [|discriminate].
+      injection relevant as mark.
+      destruct (TemplateBasicAst.decl_body decl) as [body|] eqn:defined_body.
+      + unfold contract_root in root_stable.
+        rewrite contract_head_read in root_stable.
+        cbn [raw_head_contract option_map] in root_stable.
+        rewrite (contract_local_read _ _ _ _ lookup defined_body mark (scoped_bodies _ _ _ lookup defined_body)) in root_stable.
+        discriminate.
+      + change ((match nth_error raw_context index with
+          | Some d => match TemplateBasicAst.decl_body d with
+            | Some value => TemplatePartial.call_whnf raw_context (shared_lift (S index) 0 value)
+            | None => o_ret (Some (Ast.tRel index)) end
+          | None => o_ret None end) = o_ret (Some (Ast.tRel index))).
+        now rewrite lookup, defined_body.
+    - unfold contract_root in root_stable; discriminate root_stable.
+    - unfold contract_root in root_stable; discriminate root_stable.
+    - cbn [Untyped.template_relevance] in relevant.
+      destruct (template_lookup declarations kn) as [[cb|]|] eqn:lookup; try discriminate.
+      injection relevant as mark.
+      destruct cb.(Ast.Env.cst_body) as [body|] eqn:defined_body.
+      + unfold contract_root in root_stable.
+        rewrite contract_head_read in root_stable. cbn [raw_head_contract option_map] in root_stable.
+        change (contract_global declarations (fun _ => true)
+          (length (K.read_context raw_context)) Relevant (K.read (length raw_context) (Ast.tConst kn inst))
+          = None) in root_stable.
+        rewrite K.read_context_length, contract_global_read in root_stable.
+        cbn [unfold_constant_head global_body] in root_stable. rewrite lookup, mark, defined_body in root_stable.
+        discriminate.
+      + cbn [TemplatePartial.whnf_step TemplatePartial.lift_option TemplatePartial.action_bind orec_bind].
+        now rewrite ?lookup, ?defined_body.
+    - unfold contract_root in root_stable; discriminate root_stable. }
+  apply TemplateDeltaFreeFusion.head_weighted in execution.
+  rewrite returned in execution.
+  depelim execution. reflexivity.
+Qed.
+
+Local Lemma projection_head_stopping_agrees projection receiver residual cost :
+  (forall ind index inst args, AstUtils.decompose_app receiver = (Ast.tConstruct ind index inst, args) ->
+    index = 0) ->
+  raw_projection_step projection receiver = None ->
+  (forall exposed used, work receiver exposed used -> exposed = receiver) ->
+  work (Ast.tProj projection receiver) residual cost ->
+  Ast.tProj projection receiver = residual.
+Proof.
+  intros constructor_zero stopped receiver_stable execution.
+  apply TemplateDeltaFreeFusion.head_weighted in execution.
+  cbn [TemplatePartial.whnf_step TemplatePartial.action_bind TemplatePartial.call_whnf orec_bind]
+    in execution.
+  depelim execution. destruct value as [exposed|]; [|now depelim execution].
+  change (work receiver exposed called) in H.
+  cbn [eq_rect] in execution.
+  rewrite (receiver_stable exposed called H) in execution.
+  unfold raw_projection_step, TemplateDeltaHeights.projection_field,
+    raw_projection_cofix in stopped.
+  unfold TemplatePartial.p_projection_step in execution.
+  destruct (AstUtils.decompose_app receiver) as [head args].
+  destruct head as [i|x|key argv|s|t kind A|na A B|na A b|na v A b|f argv
+    |kn u|ind u|ind n u|ci p c brs|pr c|mfix idx|mfix idx|i|f|string|u vals def A|ind n];
+    try solve [depelim execution; reflexivity].
+  - specialize (constructor_zero ind n u args eq_refl). subst n.
+    destruct (ReflectEq.eqb ind (proj_ind projection)); [|now depelim execution].
+    destruct (nth_error args (proj_npars projection + proj_arg projection));
+      [discriminate stopped|now depelim execution].
+  - destruct (template_unfold true mfix idx) as [[argument body]|];
+      [discriminate stopped|now depelim execution].
+Qed.
+
+Local Lemma relevant_case_head_stopping_agrees ci predicate receiver branches residual cost :
+  relevant_case declarations ci = true ->
+  raw_case_contract declarations universes (Ast.tCase ci predicate receiver branches) = None ->
+  (forall exposed used, work receiver exposed used -> exposed = receiver) ->
+  work (Ast.tCase ci predicate receiver branches) residual cost ->
+  Ast.tCase ci predicate receiver branches = residual.
+Proof.
+  intros relevant stopped receiver_stable execution.
+  unfold relevant_case in relevant.
+  destruct (template_inductive declarations ci.(ci_ind)) as [[md id]|] eqn:lookup; [|discriminate].
+  destruct id.(Ast.Env.ind_relevance) eqn:mark; [|discriminate].
+  apply TemplateDeltaFreeFusion.head_weighted in execution.
+  cbn [TemplatePartial.whnf_step] in execution.
+  unfold TemplatePartial.p_case_step in execution. rewrite lookup in execution.
+  cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in execution.
+  rewrite mark in execution.
+  cbn [TemplatePartial.action_bind TemplatePartial.call_whnf orec_bind] in execution.
+  depelim execution. destruct value as [exposed|]; [|now depelim execution].
+  change (work receiver exposed called) in H.
+  cbn [eq_rect] in execution.
+  rewrite (receiver_stable exposed called H) in execution.
+  cbn [raw_case_contract] in stopped.
+  unfold with_constructor_branch in stopped. rewrite lookup, mark in stopped.
+  destruct (AstUtils.decompose_app receiver) as [head args].
+  destruct head as [i|x|key argv|s|t kind A|na A B|na A b|na v A b|f argv
+    |kn u|ind u|ind n u|ci' p c brs|pr c|defs idx|defs idx|i|f|string|u vals def A|ind n];
+    try solve [depelim execution; reflexivity]; try now depelim execution.
+  destruct (ReflectEq.eqb ind ci.(ci_ind)); [|now depelim execution].
+  destruct (template_masked_compare universes ind u predicate.(Ast.puinst)) as [[|]|];
+    try (now depelim execution).
+  destruct (nth_error branches n) as [br|] eqn:branch; [|now depelim execution].
+  destruct (nth_error id.(Ast.Env.ind_ctors) n) as [ctor|] eqn:constructor_at; [|now depelim execution].
+  destruct (template_fields_context ci.(ci_ind) predicate.(Ast.puinst) md ctor
+    predicate.(Ast.pparams) br.(Ast.bcontext)) as [fields|]; [|now depelim execution].
+  destruct (template_context_values fields (skipn ci.(ci_npar) args));
+    [discriminate stopped|now depelim execution].
+Qed.
+
+Local Definition ordinary_application_head head : Prop :=
+  match head with
+  | Ast.tApp _ _ | Ast.tLambda _ _ _ | Ast.tConst _ _ | Ast.tFix _ _ => False
+  | _ => True
+  end.
+
+Local Lemma ordinary_application_stopping_agrees head arg args residual cost :
+  ordinary_application_head head ->
+  (forall exposed used, work head exposed used -> exposed = head) ->
+  work (Ast.tApp head (arg :: args)) residual cost ->
+  Ast.tApp head (arg :: args) = residual.
+Proof.
+  intros ordinary head_stable execution.
+  assert (atomic : Ast.isApp head = false) by (destruct head; cbn in *; tauto).
+  destruct (atomic_application_dispatch_work _ _ _ _ atomic head_stable execution) as [used [dispatch _]].
+  destruct head; cbn [ordinary_application_head] in ordinary; try contradiction;
+    cbn [TemplatePartial.p_application_step TemplatePartial.lift_option Ast.mkApps] in dispatch;
+    now depelim dispatch.
+Qed.
+
+
+Local Lemma fix_application_stopping_agrees defs index arg args residual cost :
+  (forall n selected ind ctor u fields,
+    fix_argument_index defs index = Some n ->
+    nth_error (arg :: args) n = Some selected ->
+    AstUtils.decompose_app selected = (Ast.tConstruct ind ctor u, fields) ->
+    constructor_head selected = true) ->
+  fix_contraction defs index (arg :: args) = None ->
+  (forall n selected exposed used,
+    fix_argument_index defs index = Some n ->
+    nth_error (arg :: args) n = Some selected ->
+    work selected exposed used -> exposed = selected) ->
+  work (Ast.tApp (Ast.tFix defs index) (arg :: args)) residual cost ->
+  Ast.tApp (Ast.tFix defs index) (arg :: args) = residual.
+Proof.
+  intros canonical stopped selected_stable execution.
+  destruct (atomic_application_dispatch_work (Ast.tFix defs index) (arg :: args)
+    residual cost eq_refl) as [used [dispatch _]].
+  - intros answer called call. apply TemplateDeltaFreeFusion.head_weighted in call.
+    now depelim call.
+  - exact execution.
+  - unfold fix_contraction, fix_argument_index in *.
+    unfold TemplatePartial.p_application_step in dispatch.
+    destruct (nth_error defs index) as [definition|] eqn:definition_at.
+    2:{ unfold template_unfold in dispatch. rewrite definition_at in dispatch. now depelim dispatch. }
+    destruct (nth_error (arg :: args) definition.(TemplateBasicAst.rarg)) as [selected|]
+      eqn:argument_at.
+    2:{ unfold template_unfold in dispatch. rewrite definition_at in dispatch.
+        cbn [option_map TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in dispatch.
+        rewrite argument_at in dispatch. now depelim dispatch. }
+    destruct (template_fix_relevance defs index) as [[|]|] eqn:relevance_at.
+    2,3: unfold template_unfold in dispatch; rewrite definition_at in dispatch;
+      cbn [option_map TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in dispatch;
+      rewrite ?argument_at, ?relevance_at in dispatch; now depelim dispatch.
+    rewrite ?definition_at, ?argument_at in stopped.
+    destruct (constructor_head selected) eqn:not_constructor.
+    { unfold unfold_recursive, template_unfold in stopped. rewrite definition_at in stopped. discriminate. }
+    unfold template_unfold in dispatch. rewrite definition_at in dispatch.
+    cbn [option_map TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in dispatch.
+    rewrite ?argument_at, ?relevance_at in dispatch.
+    cbn [TemplatePartial.action_bind TemplatePartial.call_whnf TemplatePartial.lift_option orec_bind]
+      in dispatch.
+    depelim dispatch. destruct value as [exposed|]; [|now depelim dispatch].
+    change (work selected exposed called) in H.
+    cbn [eq_rect] in dispatch.
+    rewrite (selected_stable _ _ _ _ eq_refl argument_at H) in dispatch.
+    assert (rebuilt : Ast.mkApps (Ast.tFix defs index)
+      (firstn (TemplateBasicAst.rarg definition) (arg :: args) ++
+        selected :: skipn (S (TemplateBasicAst.rarg definition)) (arg :: args)) =
+      Ast.tApp (Ast.tFix defs index) (arg :: args)).
+    { rewrite <- (template_spine_selected_split _ _ _ argument_at). reflexivity. }
+    destruct (AstUtils.decompose_app selected) as [hd spine_args] eqn:shape.
+    destruct hd as [i|x|key argv|s|t kind A|na A B|na A b|na v A b|f argv
+      |kn u|ind u|ind ctor u|ci p c brs|pr c|mfix idx|mfix idx|i|f|string|u vals default A|ind n].
+    all: try solve [
+      change (local_work (o_ret (Some (Ast.mkApps (Ast.tFix defs index)
+        (firstn (TemplateBasicAst.rarg definition) (arg :: args) ++
+          selected :: skipn (S (TemplateBasicAst.rarg definition)) (arg :: args)))))
+        (Some residual) continued) in dispatch;
+      rewrite rebuilt in dispatch; now depelim dispatch].
+    pose proof (canonical _ _ _ _ _ _ eq_refl argument_at shape) as constructed. congruence.
+Qed.
+
+Local Lemma quotient_application_stopping_agrees name instance arg args matched selected residual cost :
+  quotient_eliminator declarations universes name instance = Some matched ->
+  nth_error (arg :: args) matched = Some selected ->
+  quotient_contraction declarations matched (arg :: args) = None ->
+  (forall exposed used, work selected exposed used -> exposed = selected) ->
+  work (Ast.tApp (Ast.tConst name instance) (arg :: args)) residual cost ->
+  Ast.tApp (Ast.tConst name instance) (arg :: args) = residual.
+Proof.
+  intros chose at_index stopped selected_stable execution.
+  destruct (quot_eliminator_selected _ _ _ chose)
+    as [registered [cb [found [opaque [tag relevant]]]]].
+  destruct (atomic_application_dispatch_work (Ast.tConst name instance) (arg :: args)
+    residual cost eq_refl) as [used [dispatch _]].
+  - intros answer called call. eapply opaque_constant_work_result; eassumption.
+  - exact execution.
+  - set (prefix := firstn matched (arg :: args)).
+    set (suffix := skipn (S matched) (arg :: args)).
+    pose proof (template_spine_selected_split (arg :: args) _ _ at_index) as original.
+    fold prefix suffix in original.
+    assert (arity : length prefix = matched).
+    { unfold prefix. rewrite length_firstn. apply Nat.min_l.
+      assert (matched < length (arg :: args)) by (apply nth_error_Some; congruence). lia. }
+    assert (bound : 3 < length prefix).
+    { rewrite arity. destruct tag as [[_ ->]|[_ ->]]; lia. }
+    assert (continued :
+      local_work (TemplatePartial.p_quot_step declarations raw_context
+         (Ast.tConst name instance) cb instance (prefix ++ selected :: suffix) (length prefix))
+        (Some residual) used).
+    { unfold TemplatePartial.p_application_step in dispatch.
+      rewrite registered, found in dispatch.
+      rewrite <- original. rewrite arity.
+      destruct tag as [[kind ->]|[kind ->]]; now rewrite kind in dispatch. }
+    rewrite (TemplateDeltaStrictFocusProgress.quot_prefix declarations raw_context
+      (Ast.tConst name instance) cb instance prefix suffix selected
+      (eq_ind_r (fun n => TemplatePartial.template_quot_relevance cb instance n = Some Relevant)
+        relevant arity) bound) in continued.
+    cbn [TemplatePartial.action_bind TemplatePartial.call_whnf orec_bind] in continued.
+    depelim continued. destruct value as [exposed|]; [|now depelim continued].
+    change (work selected exposed called) in H.
+    pose proof (selected_stable _ _ H) as unchanged. subst exposed.
+    cbn [eq_rect] in continued0.
+    unfold TemplateDeltaStrictFocusProgress.quot_continue in continued0.
+    unfold quotient_contraction in stopped. rewrite at_index in stopped.
+    assert (same_handler : nth_error prefix 3 = nth_error (arg :: args) 3).
+    { unfold prefix. rewrite nth_error_firstn.
+      destruct tag as [[_ ->]|[_ ->]]; reflexivity. }
+    assert (rebuilt : Ast.mkApps (Ast.tConst name instance)
+      (prefix ++ selected :: suffix) = Ast.tApp (Ast.tConst name instance) (arg :: args)).
+    { rewrite <- original. reflexivity. }
+    rewrite same_handler in continued0.
+    destruct (TemplatePartial.p_quot_mk_spine declarations selected),
+      (nth_error (arg :: args) 3); try discriminate stopped;
+      rewrite rebuilt in continued0; now depelim continued0.
+Qed.
+
+Local Lemma stopped_fix_without_argument defs index arg args residual cost :
+  (forall n, fix_argument_index defs index = Some n -> nth_error (arg :: args) n = None) ->
+  work (Ast.tApp (Ast.tFix defs index) (arg :: args)) residual cost ->
+  Ast.tApp (Ast.tFix defs index) (arg :: args) = residual.
+Proof.
+  intros insufficient execution.
+  destruct (atomic_application_dispatch_work (Ast.tFix defs index) (arg :: args)
+    residual cost eq_refl) as [used [dispatch _]].
+  - intros answer called call. apply TemplateDeltaFreeFusion.head_weighted in call.
+    now depelim call.
+  - exact execution.
+  - unfold TemplatePartial.p_application_step, template_unfold in dispatch.
+    unfold fix_argument_index in insufficient.
+    destruct (nth_error defs index) as [definition|] eqn:definition_at;
+      cbn [option_map TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in dispatch;
+      [|now depelim dispatch].
+    destruct (nth_error (arg :: args) definition.(TemplateBasicAst.rarg)) as [selected|]
+      eqn:argument_at; [|now depelim dispatch].
+    destruct (template_fix_relevance defs index) as [[|]|] eqn:relevance_at.
+    + specialize (insufficient _ eq_refl). congruence.
+    + now depelim dispatch.
+    + now depelim dispatch.
+Qed.
+
+Local Lemma stopped_constant_without_argument name instance cb arg args residual cost :
+  template_lookup declarations name = Some (Ast.Env.ConstantDecl cb) ->
+  Ast.Env.cst_body cb = None ->
+  (forall n, quotient_eliminator declarations universes name instance = Some n ->
+    nth_error (arg :: args) n = None) ->
+  work (Ast.tApp (Ast.tConst name instance) (arg :: args)) residual cost ->
+  Ast.tApp (Ast.tConst name instance) (arg :: args) = residual.
+Proof.
+  intros found opaque insufficient execution.
+  destruct (atomic_application_dispatch_work (Ast.tConst name instance) (arg :: args)
+    residual cost eq_refl) as [used [dispatch _]].
+  - intros answer called call. eapply opaque_constant_work_result; eassumption.
+  - exact execution.
+  - unfold TemplatePartial.p_application_step in dispatch.
+    unfold quotient_eliminator in insufficient.
+    destruct (template_quot_registered universes name) eqn:registered;
+      [|now depelim dispatch].
+    rewrite found in dispatch, insufficient.
+    destruct cb.(Ast.Env.cst_quot) as [[]|] eqn:kind;
+      try solve [depelim dispatch; reflexivity].
+    all: unfold TemplatePartial.p_quot_step in dispatch.
+    all: lazymatch type of dispatch with
+      | local_work (match nth_error _ ?n with _ => _ end) _ _ =>
+        destruct (nth_error (arg :: args) n) as [selected|] eqn:argument_at;
+        [destruct (TemplatePartial.template_quot_relevance cb instance n) as [[|]|] eqn:mark;
+          [specialize (insufficient n eq_refl); congruence|now depelim dispatch|now depelim dispatch]
+        |now depelim dispatch]
+      end.
+Qed.
+Local Lemma stopped_redex subject :
+  head_step declarations universes (fun _ => true) locals Relevant subject = None ->
+  contract_redex declarations universes (fun _ => true) locals Relevant subject = None.
+Proof.
+  destruct subject as [term].
+  destruct term; cbn [head_step step_receivers K.syntax]; intros stopped;
+    destruct (contract_redex _ _ _ _ _) in stopped |- *.
+  all: try reflexivity; discriminate.
+Qed.
+
+Local Lemma selected_argument_stable head args n selected :
+  nth_error args n = Some selected ->
+  step_selected_argument (step_receivers declarations universes (fun _ => true) locals)
+    head (map (fun arg => K.syntax (encode arg)) args) (Some n) = None ->
+  head_step declarations universes (fun _ => true) locals Relevant (encode selected) = None.
+Proof.
+  intros found stopped.
+  cbn [step_selected_argument] in stopped.
+  rewrite step_argument_lookup, nth_error_map, found in stopped.
+  cbn [option_map] in stopped.
+  unfold head_step. destruct (step_receivers declarations universes (fun _ => true) locals
+    (K.syntax (encode selected))); [discriminate stopped|reflexivity].
+Qed.
+
+(** Covered weak-head shapes. Each constructor records the information needed
+    to recover the retained request tree from a stopped encoded term. *)
+Inductive receiver_head : Ast.term -> Prop :=
+| receiver_atom raw :
+    (match raw with Ast.tApp _ _ | Ast.tCase _ _ _ _ | Ast.tProj _ _ => False | _ => True end) ->
+    Untyped.template_relevance declarations raw_context raw = Some Relevant ->
+    receiver_head raw
+| receiver_application head arg args :
+    receiver_head head ->
+    ordinary_application_head head ->
+    receiver_head (Ast.tApp head (arg :: args))
+| receiver_fix defs index arg args n selected :
+    fix_argument_index defs index = Some n ->
+    nth_error (arg :: args) n = Some selected ->
+    receiver_head selected ->
+    (forall ind ctor u fields,
+      AstUtils.decompose_app selected = (Ast.tConstruct ind ctor u, fields) ->
+      constructor_head selected = true) ->
+    receiver_head (Ast.tApp (Ast.tFix defs index) (arg :: args))
+| receiver_quot name instance arg args n selected :
+    quotient_eliminator declarations universes name instance = Some n ->
+    nth_error (arg :: args) n = Some selected ->
+    receiver_head selected ->
+    receiver_head (Ast.tApp (Ast.tConst name instance) (arg :: args))
+| receiver_fix_without_argument defs index arg args :
+    (forall n, fix_argument_index defs index = Some n -> nth_error (arg :: args) n = None) ->
+    receiver_head (Ast.tApp (Ast.tFix defs index) (arg :: args))
+| receiver_opaque_constant name instance cb arg args :
+    template_lookup declarations name = Some (Ast.Env.ConstantDecl cb) ->
+    Ast.Env.cst_body cb = None ->
+    (forall n, quotient_eliminator declarations universes name instance = Some n ->
+      nth_error (arg :: args) n = None) ->
+    receiver_head (Ast.tApp (Ast.tConst name instance) (arg :: args))
+| receiver_projection projection receiver :
+    receiver_head receiver ->
+    (forall ind index inst args, AstUtils.decompose_app receiver = (Ast.tConstruct ind index inst, args) ->
+      index = 0) ->
+    receiver_head (Ast.tProj projection receiver)
+| receiver_case ci predicate receiver branches :
+    receiver_head receiver ->
+    relevant_case declarations ci = true ->
+    receiver_head (Ast.tCase ci predicate receiver branches).
+
+Theorem receiver_head_stopping_agrees raw residual cost :
+  receiver_head raw ->
+  head_step declarations universes (fun _ => true) locals Relevant (encode raw) = None ->
+  work raw residual cost -> raw = residual.
+Proof.
+  intros shape. revert residual cost.
+  induction shape as [raw atomic relevant|fn arg args shape IH ordinary|defs idx arg args n selected chosen found shape IH canonical
+    |name instance arg args n selected chosen found shape IH
+    |defs idx arg args insufficient|name instance cb arg args found opaque insufficient
+    |pr recv shape IH zero|ci predicate recv branches shape IH relevant];
+    intros residual cost stable execution.
+  - eapply atomic_head_stopping_agrees; eassumption.
+  - apply (ordinary_application_stopping_agrees fn arg args residual cost ordinary); [|exact execution].
+    intros exposed used head_execution. symmetry. eapply IH; [|exact head_execution].
+    change (step_receivers declarations universes (fun _ => true) locals
+      (Ast.tApp (K.syntax (encode fn)) (map (fun arg => K.syntax (encode arg)) (arg :: args))) =
+      None) in stable.
+    cbn [step_receivers] in stable.
+    destruct (contract_redex declarations universes (fun _ => true) locals Relevant
+      (K.encode (Ast.tApp (K.syntax (encode fn))
+        (map (fun arg => K.syntax (encode arg)) (arg :: args))))) eqn:root in stable; [discriminate|].
+    destruct fn; cbn [ordinary_application_head] in ordinary; try contradiction ordinary;
+      cbn [K.read K.read_at K.map_free_shared TemplateSyntaxSharing.syntax_equal
+        K.map_free K.map_free_step K.syntax] in stable;
+      cbn [map step_spine Ast.isApp] in stable;
+      cbn [head_step K.syntax];
+      lazymatch goal with
+      | H : option_map _ ?step = None |- _ =>
+          destruct step eqn:child in H; [discriminate H|exact child]
+      end.
+  - set (raw := Ast.tApp (Ast.tFix defs idx) (arg :: args)) in *.
+    assert (redex : contract_redex declarations universes (fun _ => true) locals Relevant (encode raw)
+      = None).
+    { now apply stopped_redex. }
+    assert (stopped : fix_contraction defs idx (arg :: args) = None).
+    { unfold contract_redex in redex.
+      destruct (contract_application declarations (fun _ => true) locals Relevant (encode raw));
+        [discriminate|].
+      unfold raw in redex. rewrite contract_fix_read in redex.
+      cbn [contract_fix K.syntax] in redex.
+      destruct (fix_contraction defs idx (arg :: args)); cbn [option_map] in redex;
+        [discriminate|reflexivity]. }
+    assert (child : head_step declarations universes (fun _ => true) locals Relevant (encode selected) = None).
+    { apply (selected_argument_stable (Ast.tFix (read_block (length raw_context) defs) idx)
+        (arg :: args) n selected found).
+      change (step_receivers declarations universes (fun _ => true) locals (K.syntax (encode raw))
+        = None) in stable.
+      unfold raw in stable. rewrite (read_application (Ast.tFix defs idx) (arg :: args)) in stable.
+      cbn [K.syntax step_receivers] in stable.
+      rewrite <- (read_application (Ast.tFix defs idx) (arg :: args)) in stable.
+      fold raw in stable. rewrite redex, read_fix_syntax in stable.
+      unfold step_fix_argument in stable.
+      now rewrite fix_argument_read, chosen in stable. }
+    eapply fix_application_stopping_agrees; [|exact stopped| |exact execution].
+    + intros n' selected' ind ctor u fields chosen' at_index shape'.
+      rewrite chosen in chosen'. injection chosen' as <-.
+      rewrite found in at_index. injection at_index as <-. now apply (canonical _ _ _ _ shape').
+    + intros n' selected' exposed used chosen' found' evaluated.
+      rewrite chosen in chosen'. injection chosen' as <-.
+      rewrite found in found'. injection found' as <-.
+      symmetry. eapply IH; eassumption.
+  - set (raw := Ast.tApp (Ast.tConst name instance) (arg :: args)) in *.
+    assert (redex : contract_redex declarations universes (fun _ => true) locals Relevant (encode raw)
+      = None).
+    { now apply stopped_redex. }
+    assert (stopped : quotient_contraction declarations n (arg :: args) = None).
+    { unfold contract_redex in redex.
+      destruct (contract_application declarations (fun _ => true) locals Relevant (encode raw));
+        [discriminate|].
+      change (match contract_quot declarations universes Relevant (encode raw) with
+        | Some next => Some next
+        | None => contract_case declarations universes (length locals) Relevant (encode raw)
+        end = None) in redex.
+      unfold raw in redex. rewrite contract_quot_read in redex.
+      cbn [raw_quot_contract] in redex. rewrite chosen in redex.
+      destruct (quotient_contraction declarations n (arg :: args)); [discriminate|reflexivity]. }
+    assert (child : head_step declarations universes (fun _ => true) locals Relevant (encode selected) = None).
+    { apply (selected_argument_stable (Ast.tConst name instance) (arg :: args) n selected found).
+      change (match contract_redex declarations universes (fun _ => true) locals Relevant (encode raw)
+      with
+      | Some next => Some next
+      | None => step_quot_argument declarations universes
+          (step_receivers declarations universes (fun _ => true) locals) name instance
+          (map (fun arg => K.syntax (encode arg)) (arg :: args))
+      end = None) in stable.
+      rewrite redex in stable. unfold step_quot_argument in stable.
+      now rewrite chosen in stable. }
+    eapply quotient_application_stopping_agrees; [exact chosen|exact found|exact stopped| |exact execution].
+    intros; symmetry; eapply IH; eassumption.
+  - now eapply stopped_fix_without_argument.
+  - eapply stopped_constant_without_argument; eassumption.
+  - change (match contract_redex declarations universes (fun _ => true) locals Relevant
+      (encode (Ast.tProj pr recv)) with
+    | Some next => Some next
+    | None => option_map (fun next => K.encode (Ast.tProj pr (K.syntax next)))
+        (head_step declarations universes (fun _ => true) locals Relevant (encode recv))
+    end = None) in stable.
+    destruct (contract_redex declarations universes (fun _ => true) locals Relevant
+      (encode (Ast.tProj pr recv))) eqn:root in stable; [discriminate|].
+    destruct (head_step declarations universes (fun _ => true) locals Relevant (encode recv))
+      eqn:child in stable; [discriminate|].
+    eapply projection_head_stopping_agrees; [exact zero| |intros; symmetry; eapply IH; eassumption|exact execution].
+    unfold contract_redex, contract_application, contract_root in root.
+    rewrite contract_head_read in root.
+    cbn [raw_head_contract] in root.
+    destruct (raw_projection_step pr recv); [discriminate|reflexivity].
+  - change (match contract_redex declarations universes (fun _ => true) locals Relevant
+      (encode (Ast.tCase ci predicate recv branches)) with
+    | Some next => Some next
+    | None => if relevant_case declarations ci then
+        option_map (fun next => K.encode (Ast.tCase ci
+          (Ast.map_predicate_k id (K.map_free (K.name_index (length raw_context))) 0 predicate)
+          (K.syntax next) (Ast.map_branches_k (K.map_free (K.name_index (length raw_context))) 0 branches)))
+          (head_step declarations universes (fun _ => true) locals Relevant (encode recv))
+      else None
+    end = None) in stable.
+    destruct (contract_redex declarations universes (fun _ => true) locals Relevant
+      (encode (Ast.tCase ci predicate recv branches))) eqn:root in stable; [discriminate|].
+    rewrite relevant in stable.
+    destruct (head_step declarations universes (fun _ => true) locals Relevant (encode recv))
+      eqn:child in stable; [discriminate|].
+    eapply relevant_case_head_stopping_agrees; [exact relevant| |intros; symmetry; eapply IH; eassumption|exact execution].
+    unfold contract_redex in root.
+    change (contract_case declarations universes (length locals) Relevant
+      (encode (Ast.tCase ci predicate recv branches)) = None) in root.
+    rewrite K.read_context_length, contract_case_read in root.
+    destruct (raw_case_contract declarations universes (Ast.tCase ci predicate recv branches));
+      [discriminate|reflexivity].
+Qed.
+
 End Work.
 
 Section TypedWork.
