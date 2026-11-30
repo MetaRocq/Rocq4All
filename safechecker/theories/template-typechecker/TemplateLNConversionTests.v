@@ -1779,6 +1779,41 @@ Proof.
   - apply hasdef_ret.
 Qed.
 
+Example kernel_conversion_exposes_a_function_carrier_before_eta :
+  let carrier := Ast.tProd label direct_B direct_B in
+  let ctx := [Ast.Env.vass label carrier] in
+  KConv.run_at_type direct_env template_exact_universes (fun _ => false)
+    (KFull.read_context ctx) Sort.type0
+    (KFull.read 1 (Ast.tLetIn label carrier ty (Ast.tRel 0)))
+    (KFull.read 1 (Ast.tRel 0))
+    (KFull.read 1 (Ast.tLambda label direct_B (Ast.tApp (Ast.tRel 1) [Ast.tRel 0])))
+    ↦ Some true.
+Proof.
+  cbv zeta. unfold KConv.run_at_type.
+  eapply hasdef_bind.
+  - apply KSubst.reduce_head_execution. eapply KSubst.head_advance.
+    + reflexivity.
+    + apply KSubst.head_stable. reflexivity.
+  - let application := constr:(Ast.tApp (Ast.tRel 1) [Ast.tRel 0]) in
+    change (kernel_compare [Ast.Env.vass label direct_B;
+      Ast.Env.vass label (Ast.tProd label direct_B direct_B)] application application ↦ Some true).
+    kernel_compare_fixture.
+Qed.
+
+Example kernel_singleton_head_reduction_restarts_after_a_guard_accepts :
+  KConv.reduce_with_singleton direct_env template_exact_universes (fun _ => false)
+    (KFull.read_context kernel_singleton_context) Relevant (KFull.read 1 kernel_singleton_case)
+    ↦ KFull.read 1 direct_true.
+Proof.
+  eapply KConv.reduce_with_singleton_advance.
+  - apply KSubst.reduce_head_execution. apply KSubst.head_stable. reflexivity.
+  - unfold KConv.run_singleton, KSubst.contract_singleton.
+    eapply hasdef_bind; [kernel_compare_fixture|apply hasdef_ret].
+  - eapply KConv.reduce_with_singleton_stop.
+    + apply KSubst.reduce_head_execution. apply KSubst.head_stable. reflexivity.
+    + apply hasdef_ret.
+Qed.
+
 Example kernel_head_step_does_not_reduce_an_irrelevant_case_receiver :
   let info := {| ci_ind := direct_proof; ci_npar := 0; ci_relevance := Irrelevant |} in
   let proof := Ast.tLetIn irrelevant_label (Ast.tConstruct direct_proof 0 [])
@@ -1846,8 +1881,9 @@ Qed.
 
 Local Ltac observe_encoded_typing :=
   first [ solve [apply hasdef_ret]
-        | solve [apply KSubst.reduce_head_execution;
-                 apply KSubst.head_stable; reflexivity]
+        | solve [eapply KConv.reduce_with_singleton_stop;
+                 [apply KSubst.reduce_head_execution; apply KSubst.head_stable; reflexivity
+                 |apply hasdef_ret]]
         | solve [unfold KConv.run_cumul; kernel_compare_fixture]
         | eapply hasdef_bind;
           [observe_encoded_typing | cbn beta iota zeta; observe_encoded_typing] ].

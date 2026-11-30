@@ -47,7 +47,7 @@ Context (declarations : Ast.Env.global_declarations)
   (valid_sort : sort -> bool)
   (valid_instance : universes_decl -> Instance.t -> bool).
 
-Local Abbreviation head := (H.reduce_head declarations universes unfolds).
+Local Abbreviation head := (C.reduce_with_singleton declarations universes unfolds).
 Local Abbreviation cumulative := (C.run_cumul declarations universes unfolds).
 
 Local Definition bind_some {A B} (input : partial (option A))
@@ -485,10 +485,8 @@ Proof.
     (PCUICWfUniverses.typing_wf_sort wfΣ sorted)) as sort_sorted.
   assert (relevant : Sort.is_sprop (Sort.super sA) = false) by (destruct sA; reflexivity).
   rewrite trans_local_length in observed.
-  destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
+  destruct (C.reduce_with_singleton_sound wfΣ hInj hHeads hNorm hComparison translated
     unfolds Γ A (tSort sA) (Sort.super sA) residual
-    (template_constants_of_translation wfΣ translated)
-    (template_completed_environment_view wfΣ declarations translated)
     sorted sort_sorted relevant observed) as [[head [encoded_head converted]]].
   rewrite encoded_head in returned.
   destruct (trans head) eqn:shape; try discriminate.
@@ -672,10 +670,8 @@ Proof.
     (PCUICWfUniverses.typing_wf_sort wfΣ sorted)) as sort_sorted.
   assert (relevant : Sort.is_sprop (Sort.super sX) = false) by (destruct sX; reflexivity).
   rewrite trans_local_length in observed.
-  destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
+  destruct (C.reduce_with_singleton_sound wfΣ hInj hHeads hNorm hComparison translated
     unfolds Γ X (tSort sX) (Sort.super sX) residual
-    (template_constants_of_translation wfΣ translated)
-    (template_completed_environment_view wfΣ declarations translated)
     sorted sort_sorted relevant observed) as [[head [encoded_head converted]]].
   rewrite encoded_head in continued.
   destruct (trans head) eqn:shape; try solve [
@@ -879,10 +875,8 @@ Proof.
   assert (relevant : Sort.is_sprop (Sort.super s) = false)
     by (destruct s; reflexivity).
   rewrite trans_local_length in head_observed.
-  destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
+  destruct (C.reduce_with_singleton_sound wfΣ hInj hHeads hNorm hComparison translated
     unfolds Γ A (tSort s) (Sort.super s) residual
-    (template_constants_of_translation wfΣ translated)
-    (template_completed_environment_view wfΣ declarations translated)
     sorted sort_sorted relevant head_observed) as [[H0 [read_head converted]]].
   pose proof (snd (conv_typing wfΣ _ _ _ _ converted)) as sorted_head.
   assert (typed_head : Σ ⨾ Γ ⊢ c : H0) by (eapply type_Conv; eassumption).

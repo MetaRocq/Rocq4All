@@ -1331,3 +1331,23 @@ Eight modules and 221 focused Rocq examples passed with ordinary universe
 checking. The four assumption queries used only globals in the reference audit.
 [Validation](../tools/benchmarks/ln-checker-m0/kernel-typed-comparison-validation.json)
 [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-typed-comparison-assumptions.txt)
+
+### Function carriers and guarded singleton head exposure
+
+Carrier-aware comparison exposes the encoded carrier before dispatching to
+function or record eta. At a product it compares the eta bodies under an
+encoded assumption. Its soundness proof relates those bodies to the annotated
+eta expansions and transports the conversion to the original carrier.
+
+The encoded typing worker now tries guarded singleton contraction after
+ordinary encoded head exposure. A successful contraction restarts exposure
+on the encoded result. Relevance is checked before inspecting the subject,
+and the singleton rule constructs its result without evaluating the proof
+receiver. The reachability theorem composes the ordinary and singleton
+certificates along an observed run.
+
+Eight modules and 223 focused Rocq examples passed with universe checking.
+The three assumption queries stayed within the reference audit. The complete
+environment entry still uses its existing local conversion backend.
+
+[Validation](../tools/benchmarks/ln-checker-m0/kernel-function-singleton-validation.json) · [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-function-singleton-assumptions.txt)
