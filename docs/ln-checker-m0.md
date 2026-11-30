@@ -868,3 +868,29 @@ Int32, and 21.42/22.37 s on DTreeMap. These are single-run timings.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/closed-summary-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/closed-summary-assumptions.txt)
+
+## Route list equality through ordinary conversion
+
+An explicit `BEq.beq` application at a `List` carrier now goes through
+the ordinary converter without the speculative arithmetic inference pass.
+The selector only controls whether to try that proposal. Conversion still
+checks the original operands. Scalar requests keep their existing schedule.
+The probe agreement and readiness proofs cover the new selector, and two
+scheduling examples cover list deferral and scalar selection.
+
+On a dependency-closed slice of the pinned CSLib export, the complete
+checker checked `Lean.Grind.Ring.OfSemiring.mul_helper@0` in 62.22 s
+after the change, compared with 99.39 s before it. Both runs accepted
+and produced the same checked declaration as their reference run.
+`CommRing.orzechProperty@0` took 130.17 s before and 128.49 s after
+on the same slice. These are single-run timings.
+
+The complete pilot matched 141 constant verdicts and returned identical
+checked output on ten accepted environments. Both workers declined the
+dangling-index fixture. Complete/reference checking took 9.26/9.08 ms
+on S1.r5, 53.38/52.52 s on Int32, and 21.92/23.43 s on DTreeMap. The
+45-module rebuild used normal universe checking. The assumptions audit
+stayed within the reference audit.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/list-conversion-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/list-conversion-assumptions.txt)
