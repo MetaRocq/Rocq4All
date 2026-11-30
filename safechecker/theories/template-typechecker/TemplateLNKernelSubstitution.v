@@ -1151,6 +1151,201 @@ Definition contract_singleton_in_head declarations universes compare locals rel 
   | Relevant => contract_singleton_receiver declarations universes compare locals (K.syntax subject)
   end.
 
+(** A prepared guard retains the encoded comparison request and a suspended
+    reconstruction of the surrounding term. *)
+Record singleton_request := {
+  singleton_locals : K.context;
+  singleton_left : K.term;
+  singleton_right : K.term;
+  singleton_finish : unit -> option K.term;
+}.
+
+Definition execute_singleton_request
+    (compare : K.context -> K.term -> K.term -> partial (option bool))
+    (planned : option singleton_request) : partial (option K.term) :=
+  match planned with
+  | None => p_ret None
+  | Some request =>
+      p_bind (compare request.(singleton_locals) request.(singleton_left) request.(singleton_right))
+        (fun answer =>
+          p_ret (match answer with Some true => request.(singleton_finish) tt | _ => None end))
+  end.
+
+Local Definition singleton_root_request declarations locals (subject : K.term) :=
+  with_singleton declarations (K.syntax subject) (fun ci p receiver md body cd br =>
+    option_map (fun '(fields, lhs, rhs) =>
+      {| singleton_locals := extend_telescope (length locals) fields locals;
+         singleton_left := K.open_binders (length locals) (length fields) (K.encode lhs);
+         singleton_right := K.open_binders (length locals) (length fields) (K.encode rhs);
+         singleton_finish := fun _ =>
+           match singleton_reduct ci p receiver cd br fields with
+           | Some target =>
+               if eqb_template_term (K.syntax subject) (K.syntax target) then None else Some target
+           | None => None
+           end |})
+      (singleton_guard (length locals) ci md body p receiver cd br)).
+
+Local Definition rebuild_singleton_request (rebuild : K.term -> K.term) request :=
+  {| singleton_locals := request.(singleton_locals);
+     singleton_left := request.(singleton_left);
+     singleton_right := request.(singleton_right);
+     singleton_finish := fun _ => option_map rebuild (request.(singleton_finish) tt) |}.
+
+Local Fixpoint selected_request (plan : Ast.term -> option singleton_request)
+    (args : list Ast.term) (index : nat) : option singleton_request :=
+  match args, index with
+  | argument :: _, 0 => plan argument
+  | _ :: tail, S index => selected_request plan tail index
+  | _, _ => None
+  end.
+
+Local Definition singleton_argument_request plan head args selected :=
+  match selected with
+  | Some index =>
+      option_map (rebuild_singleton_request (fun next =>
+        K.encode (Ast.tApp head (firstn index args ++ K.syntax next :: skipn (S index) args))))
+        (selected_request plan args index)
+  | None => None
+  end.
+
+Local Fixpoint singleton_receiver_request declarations universes locals (subject : Ast.term)
+    : option singleton_request :=
+  match subject with
+  | Ast.tCase ci p receiver branches =>
+      if relevant_case declarations ci then
+        option_map (rebuild_singleton_request (fun next =>
+          K.encode (Ast.tCase ci p (K.syntax next) branches)))
+          (singleton_receiver_request declarations universes locals receiver)
+      else singleton_root_request declarations locals (K.encode subject)
+  | Ast.tApp (Ast.tConst name instance) args =>
+      singleton_argument_request (singleton_receiver_request declarations universes locals)
+        (Ast.tConst name instance) args (quotient_eliminator declarations universes name instance)
+  | Ast.tApp (Ast.tFix defs index) args =>
+      singleton_argument_request (singleton_receiver_request declarations universes locals)
+        (Ast.tFix defs index) args (fix_argument_index defs index)
+  | Ast.tApp head ((_ :: _) as args) =>
+      if singleton_function head then
+        option_map (rebuild_singleton_request (fun next => K.encode (Ast.mkApps (K.syntax next) args)))
+          (singleton_receiver_request declarations universes locals head)
+      else None
+  | Ast.tProj p receiver =>
+      option_map (rebuild_singleton_request (fun next => K.encode (Ast.tProj p (K.syntax next))))
+        (singleton_receiver_request declarations universes locals receiver)
+  | _ => singleton_root_request declarations locals (K.encode subject)
+  end.
+
+Definition prepare_singleton_request declarations universes locals rel (subject : K.term) :=
+  match rel with
+  | Irrelevant => None
+  | Relevant => singleton_receiver_request declarations universes locals (K.syntax subject)
+  end.
+
+Local Lemma singleton_root_request_observes declarations compare locals subject result :
+  execute_singleton_request compare (singleton_root_request declarations locals subject) ↦ result <->
+  contract_singleton declarations compare locals Relevant subject ↦ result.
+Proof.
+  unfold singleton_root_request, contract_singleton.
+  destruct subject as [subject].
+  destruct subject as [| | | | | | | | | | | |ci p receiver branches| | | | | | | |];
+    try reflexivity.
+  destruct branches as [|br [|br' branches]]; try reflexivity.
+  unfold with_singleton; cbn [K.syntax].
+  destruct (template_inductive declarations ci.(ci_ind)) as [[md body]|]; try reflexivity.
+  destruct (Ast.Env.ind_relevance body), (Ast.Env.ind_kelim body),
+    (Ast.Env.ind_ctors body) as [|cd [|cd' constructors]]; try reflexivity.
+  destruct (template_constructor_fields_are_proofs cd); try reflexivity.
+  destruct (singleton_guard (length locals) ci md body p receiver cd br)
+    as [[[fields lhs] rhs]|]; reflexivity.
+Qed.
+
+Local Lemma observed_bind_map {A B} (m : partial A) (f : A -> B) result :
+  p_bind m (fun value => p_ret (f value)) ↦ result <->
+  exists value, m ↦ value /\ f value = result.
+Proof.
+  split.
+  - intros observed. apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in observed
+      as [value [observed returned]].
+    exists value. split; [exact observed|].
+    now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+  - intros [value [observed <-]]. now eapply hasdef_bind, hasdef_ret.
+Qed.
+
+Local Lemma rebuild_singleton_request_observes compare plan rebuild result :
+  execute_singleton_request compare (option_map (rebuild_singleton_request rebuild) plan) ↦ result <->
+  p_bind (execute_singleton_request compare plan)
+    (fun next => p_ret (option_map rebuild next)) ↦ result.
+Proof.
+  destruct plan as [[locals lhs rhs finish]|]; cbn [option_map execute_singleton_request
+    rebuild_singleton_request singleton_locals singleton_left singleton_right singleton_finish].
+  - rewrite !observed_bind_map.
+    split.
+    + intros [answer [observed <-]].
+      eexists. split.
+      * apply observed_bind_map. eauto.
+      * destruct answer as [[|]|]; reflexivity.
+    + intros [next [observed <-]].
+      apply observed_bind_map in observed as [answer [observed <-]].
+      exists answer. split; [exact observed|]. destruct answer as [[|]|]; reflexivity.
+  - rewrite observed_bind_map. split.
+    + intros observed. apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed.
+      exists None. split; [apply hasdef_ret|exact observed].
+    + intros [next [observed <-]]. apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed.
+      subst next. apply hasdef_ret.
+Qed.
+
+Local Lemma singleton_argument_request_observes compare plan step head args selected :
+  (forall n child, nth_error args n = Some child -> forall result,
+    execute_singleton_request compare (plan child) ↦ result <-> step child ↦ result) ->
+  forall result,
+  execute_singleton_request compare (singleton_argument_request plan head args selected) ↦ result <->
+  singleton_selected_argument step head args selected ↦ result.
+Proof.
+  intros IH result. unfold singleton_argument_request, singleton_selected_argument.
+  destruct selected as [index|]; [|reflexivity].
+  rewrite selected_computation_lookup.
+  assert (planned : selected_request plan args index =
+    match nth_error args index with Some child => plan child | None => None end).
+  { clear IH. revert index. induction args; intros []; cbn; auto. }
+  rewrite planned.
+  destruct (nth_error args index) as [child|] eqn:found; [|reflexivity].
+  cbn [option_map].
+  rewrite rebuild_singleton_request_observes, !observed_bind_map.
+  now setoid_rewrite (IH index child found).
+Qed.
+
+Theorem prepare_singleton_request_observes declarations universes compare locals rel subject result :
+  execute_singleton_request compare (prepare_singleton_request declarations universes locals rel subject) ↦ result <->
+  contract_singleton_in_head declarations universes compare locals rel subject ↦ result.
+Proof.
+  destruct rel; [|reflexivity].
+  destruct subject as [subject]. cbn [prepare_singleton_request contract_singleton_in_head K.syntax].
+  revert subject result.
+  fix IH 1.
+  intros subject result.
+  destruct subject as [| | | | | | | |head args| | | |ci p receiver branches|pr receiver| | | | | | | ];
+    cbn [singleton_receiver_request contract_singleton_receiver];
+    try apply singleton_root_request_observes.
+  - assert (children : forall n child, nth_error args n = Some child -> forall returned,
+      execute_singleton_request compare (singleton_receiver_request declarations universes locals child) ↦ returned <->
+      contract_singleton_receiver declarations universes compare locals child ↦ returned).
+    { induction args as [|arg args Hargs]; intros [|n] child found returned;
+        cbn in found; try discriminate.
+      - injection found as <-. apply IH.
+      - exact (Hargs n child found returned). }
+    assert (function : forall returned,
+      execute_singleton_request compare (singleton_receiver_request declarations universes locals head) ↦ returned <->
+      contract_singleton_receiver declarations universes compare locals head ↦ returned) by apply IH.
+    destruct head; try (destruct args; reflexivity);
+      cbn [singleton_receiver_request contract_singleton_receiver singleton_function
+        singleton_fix_argument singleton_quot_argument].
+    all: try solve [apply singleton_argument_request_observes; exact children].
+    all: destruct args; [reflexivity|].
+    all: rewrite rebuild_singleton_request_observes, !observed_bind_map; now setoid_rewrite function.
+  - destruct (relevant_case declarations ci); [|apply singleton_root_request_observes].
+    rewrite rebuild_singleton_request_observes, !observed_bind_map. now setoid_rewrite (IH receiver).
+  - rewrite rebuild_singleton_request_observes, !observed_bind_map. now setoid_rewrite (IH receiver).
+Qed.
+
 Local Definition raw_singleton_plan declarations raw :=
   with_singleton declarations raw (fun ci p receiver md body cd br =>
       match p.(Ast.pinvert) with

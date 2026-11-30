@@ -1619,3 +1619,29 @@ examples passed. All three audited theorems used globals from the reference audi
 
 [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-typed-stopping-validation.json)
 and [assumption audit](../tools/benchmarks/ln-checker-m0/kernel-typed-stopping-assumptions.txt).
+
+### Coupled comparison and head exposure
+
+The encoded checker now uses one request graph for comparison and head
+exposure. A comparison can request both heads, and a head request can
+compare a singleton guard in the same graph. Singleton preparation keeps
+the reconstruction suspended until the guard accepts. The finish step
+preserves the original receiver frame and leaves the proof receiver
+unevaluated.
+
+The graph proof certifies comparison replies and exact typed residuals.
+Encoded inference uses these operations for head exposure and cumulative
+checking. Cumulativity reuses its existing proof with the coupled head and
+conversion certificates. The regression observes a singleton guard
+comparison and the ensuing head reduction through the coupled graph.
+
+Eight modules compiled with normal universe checking and all 233 focused
+Rocq examples passed. The encoded environment matched all 63 focused
+native fixture outcomes, with identical checked output on 42 accepted
+inputs. The extracted encoded modules contain no calls to the reference
+converter. All four audited theorems use globals from the reference audit.
+General conversion completeness and validation of original casts remain
+open.
+
+[Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-coupled-validation.json)
+and [assumption audit](../tools/benchmarks/ln-checker-m0/kernel-coupled-assumptions.txt).

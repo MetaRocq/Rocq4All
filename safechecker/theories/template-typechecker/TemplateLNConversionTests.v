@@ -2018,6 +2018,66 @@ Proof.
   end.
 Qed.
 
+Local Ltac enter_coupled_graph :=
+  lazymatch goal with
+  | |- (@computational_pfix ?Q ?B ?step ?q) ↦ ?result =>
+    apply (proj1 (@computational_pfix_graph_iff Q B step q result))
+  end;
+  unfold graph.
+
+Local Ltac coupled_graph :=
+  lazymatch goal with
+  | |- @orec_graph ?Q ?B ?step ?q ?tree ?result =>
+    let tree := eval hnf in tree in
+    change (@orec_graph Q B step q tree result);
+    lazymatch tree with
+    | o_ret ?answer => exact (@ret_graph Q B step q answer)
+    | o_grd (defined (KSubst.reduce_head ?ds ?un ?policy ?locals ?rel ?input)) _ =>
+        let next_step := eval hnf in (KSubst.head_step ds un policy locals rel input) in
+        let residual := lazymatch next_step with Some ?r => r | None => input end in
+        let observed := fresh "observed" in
+        assert (observed : KSubst.reduce_head ds un policy locals rel input ↦ residual);
+        [apply KSubst.reduce_head_execution;
+         first [apply KSubst.head_stable; reflexivity
+               |eapply KSubst.head_advance; [reflexivity|apply KSubst.head_stable; reflexivity]]
+        |let ready := fresh "ready" in
+         destruct observed as [ready observed];
+         refine (@grd_graph Q B step q _ _ result ready _);
+         rewrite (observed ready); clear observed ready; coupled_graph]
+    | o_grd (defined (KConv.expose_coupled ?ds ?un ?policy ?locals ?rel ?input)) _ =>
+        let next_step := eval hnf in (KSubst.head_step ds un policy locals rel input) in
+        let residual := lazymatch next_step with Some ?r => r | None => input end in
+        let observed := fresh "observed" in
+        assert (observed : KConv.expose_coupled ds un policy locals rel input ↦ residual);
+        [unfold KConv.expose_coupled;
+         enter_coupled_graph; coupled_graph
+        |let ready := fresh "ready" in
+         destruct observed as [ready observed];
+         refine (@grd_graph Q B step q _ _ result ready _);
+         rewrite (observed ready); clear observed ready; coupled_graph]
+    | o_grd (defined (KConv.run_coupled ?ds ?un ?policy ?locals ?lhs ?rhs)) _ =>
+        let observed := fresh "observed" in
+        assert (observed : KConv.run_coupled ds un policy locals lhs rhs ↦ Some true);
+        [unfold KConv.run_coupled;
+         enter_coupled_graph; coupled_graph
+        |let ready := fresh "ready" in
+         destruct observed as [ready observed];
+         refine (@grd_graph Q B step q _ _ result ready _);
+         rewrite (observed ready); clear observed ready; coupled_graph]
+    | o_rec ?request ?next =>
+        eapply (@rec_graph Q B step q request next); coupled_graph
+    end
+  end.
+
+Example kernel_coupled_comparison_observes_singleton_guard :
+  KConv.run_coupled direct_env template_exact_universes (fun _ => false)
+    (KFull.read_context kernel_singleton_context) (KFull.read 1 kernel_singleton_case)
+    (KFull.read 1 direct_true) ↦ Some true.
+Proof.
+  unfold KConv.run_coupled.
+  enter_coupled_graph; coupled_graph.
+Qed.
+
 Example kernel_head_step_does_not_reduce_an_irrelevant_case_receiver :
   let info := {| ci_ind := direct_proof; ci_npar := 0; ci_relevance := Irrelevant |} in
   let proof := Ast.tLetIn irrelevant_label (Ast.tConstruct direct_proof 0 [])
@@ -2085,10 +2145,8 @@ Qed.
 
 Local Ltac observe_encoded_typing :=
   first [ solve [apply hasdef_ret]
-        | solve [eapply KConv.reduce_with_singleton_stop;
-                 [apply KSubst.reduce_head_execution; apply KSubst.head_stable; reflexivity
-                 |apply hasdef_ret]]
-        | solve [unfold KConv.run_cumul; kernel_compare_fixture]
+        | solve [unfold KConv.expose_coupled, KConv.run_coupled_cumul;
+                 enter_coupled_graph; coupled_graph]
         | eapply hasdef_bind;
           [observe_encoded_typing | cbn beta iota zeta; observe_encoded_typing] ].
 

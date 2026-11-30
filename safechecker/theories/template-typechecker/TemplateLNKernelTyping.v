@@ -47,8 +47,8 @@ Context (declarations : Ast.Env.global_declarations)
   (valid_sort : sort -> bool)
   (valid_instance : universes_decl -> Instance.t -> bool).
 
-Local Abbreviation head := (TemplateLNKernelConversion.reduce_with_singleton declarations universes unfolds).
-Local Abbreviation cumulative := (TemplateLNKernelConversion.run_cumul declarations universes unfolds).
+Local Abbreviation head := (TemplateLNKernelConversion.expose_coupled declarations universes unfolds).
+Local Abbreviation cumulative := (TemplateLNKernelConversion.run_coupled_cumul declarations universes unfolds).
 
 Local Definition bind_some {A B} (input : partial (option A))
     (next : A -> partial (option B)) : partial (option B) :=
@@ -458,7 +458,7 @@ Proof.
   destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ compared)
     as [[accepted|] [observed returned]]; try (destruct accepted);
     apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; try discriminate.
-  destruct (C.run_cumul_sound wfΣ hInj hHeads hNorm hComparison declarations translated unfolds
+  destruct (C.run_coupled_cumul_sound wfΣ hInj hHeads hNorm hComparison declarations translated unfolds
     Γ B A sB s sortedB sorted observed) as [raised].
   destruct (PCUICRaiseLift.raise_lift wfΣ hNorm hInj hComparison typed sorted raised)
     as [t' [typed' same]].
@@ -485,7 +485,7 @@ Proof.
     (PCUICWfUniverses.typing_wf_sort wfΣ sorted)) as sort_sorted.
   assert (relevant : Sort.is_sprop (Sort.super sA) = false) by (destruct sA; reflexivity).
   rewrite trans_local_length in observed.
-  destruct (C.reduce_with_singleton_sound wfΣ hInj hHeads hNorm hComparison translated
+  destruct (C.expose_coupled_relevant_sound wfΣ hInj hHeads hNorm hComparison declarations translated
     unfolds Γ A (tSort sA) (Sort.super sA) residual
     sorted sort_sorted relevant observed) as [[head [encoded_head converted]]].
   rewrite encoded_head in returned.
@@ -670,7 +670,7 @@ Proof.
     (PCUICWfUniverses.typing_wf_sort wfΣ sorted)) as sort_sorted.
   assert (relevant : Sort.is_sprop (Sort.super sX) = false) by (destruct sX; reflexivity).
   rewrite trans_local_length in observed.
-  destruct (C.reduce_with_singleton_sound wfΣ hInj hHeads hNorm hComparison translated
+  destruct (C.expose_coupled_relevant_sound wfΣ hInj hHeads hNorm hComparison declarations translated
     unfolds Γ X (tSort sX) (Sort.super sX) residual
     sorted sort_sorted relevant observed) as [[head [encoded_head converted]]].
   rewrite encoded_head in continued.
@@ -875,7 +875,7 @@ Proof.
   assert (relevant : Sort.is_sprop (Sort.super s) = false)
     by (destruct s; reflexivity).
   rewrite trans_local_length in head_observed.
-  destruct (C.reduce_with_singleton_sound wfΣ hInj hHeads hNorm hComparison translated
+  destruct (C.expose_coupled_relevant_sound wfΣ hInj hHeads hNorm hComparison declarations translated
     unfolds Γ A (tSort s) (Sort.super s) residual
     sorted sort_sorted relevant head_observed) as [[H0 [read_head converted]]].
   pose proof (snd (conv_typing wfΣ _ _ _ _ converted)) as sorted_head.
