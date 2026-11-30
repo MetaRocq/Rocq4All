@@ -921,3 +921,33 @@ and 19.70/21.03 s on DTreeMap. These are single-run timings.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/cumul-equality-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/cumul-equality-assumptions.txt)
+
+## Reduction on the full locally nameless encoding
+
+Local declarations store their types and definitions under stable free names.
+Reading a well-scoped term after context weakening produces the same encoded
+term. The lookup proof relates the stored type to the lifted type in the
+original context. Parallel substitution, recursive block unfolding, and
+constructor field instantiation commute with reading, including substitutions
+into let fields of a constructor telescope.
+
+The encoded reducer removes casts and lets, batches beta steps, unfolds
+relevant local definitions and permitted global constants, and selects record
+fields. It can reduce an application head or projection receiver while carrying
+the pending arguments in their encoded form. Rocq certifies reachability of
+every result. Positive residual comparisons certify conversion of values or an
+annotated chain between sorted types. The typed SProp entry uses proof
+irrelevance before inspecting either proof.
+
+These are bounded reduction and positive comparison rules. The complete
+checker still uses the existing local backend. A replacement needs an encoded
+decision procedure with definedness and completeness proofs over the
+deep-normalization domain, including elimination and comparison rules beyond
+the head fragment.
+
+The six-module rebuild and all 167 LN examples passed with ordinary universe
+checking. The six-query audit used only assumptions present in the reference
+audit.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-reduction-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-reduction-assumptions.txt)

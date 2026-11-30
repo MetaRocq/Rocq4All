@@ -196,6 +196,109 @@ Proof.
   reflexivity.
 Qed.
 
+Lemma name_index_lift size amount index :
+  index < size -> name_index (amount + size) (amount + index) = name_index size index.
+Proof.
+  intro bound. unfold name_index.
+  rewrite (proj2 (Nat.ltb_lt index size) bound).
+  rewrite (proj2 (Nat.ltb_lt (amount + index) (amount + size)) ltac:(lia)).
+  lia.
+Qed.
+
+(** Lifting an original term across new context entries leaves its
+    encoded free names alone. This applies below binders at the same cutoff. *)
+Local Lemma map_free_weaken size amount raw : forall depth,
+  Ast.closedn (size + depth) raw = true ->
+  map_free (name_index (amount + size)) depth (Ast.lift amount depth raw) =
+  map_free (name_index size) depth raw.
+Proof.
+  revert raw. fix IH 1. intros raw depth scoped.
+  destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
+    |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default A|ind n];
+    cbn [Ast.closedn Ast.lift map_free map_free_step] in *; try reflexivity.
+  - apply Nat.ltb_lt in scoped.
+    destruct (depth <=? i) eqn:shift; cbn [map_free map_free_step Nat.add].
+    + apply Nat.leb_le in shift.
+      rewrite (proj2 (Nat.ltb_ge i depth) shift).
+      rewrite (proj2 (Nat.ltb_ge (amount + i) depth) ltac:(lia)).
+      replace (amount + i - depth) with (amount + (i - depth)) by lia.
+      rewrite name_index_lift by lia. reflexivity.
+    + apply Nat.leb_gt in shift. now rewrite (proj2 (Nat.ltb_lt i depth) shift).
+  - f_equal. rewrite map_map.
+    induction args as [|arg args tail]; cbn [map forallb] in *; [reflexivity|].
+    apply andb_true_iff in scoped as [arg_scoped args_scoped].
+    now rewrite (IH arg depth arg_scoped), (tail args_scoped).
+  - apply andb_true_iff in scoped as [left right].
+    now rewrite (IH t depth left), (IH A depth right).
+  - apply andb_true_iff in scoped as [left right].
+    replace (S (size + depth)) with (size + S depth) in right by lia.
+    now rewrite (IH A depth left), (IH B (S depth) right).
+  - apply andb_true_iff in scoped as [left right].
+    replace (S (size + depth)) with (size + S depth) in right by lia.
+    now rewrite (IH A depth left), (IH b (S depth) right).
+  - repeat rewrite andb_true_iff in scoped. destruct scoped as [[value ty] body].
+    replace (S (size + depth)) with (size + S depth) in body by lia.
+    now rewrite (IH v depth value), (IH A depth ty), (IH b (S depth) body).
+  - apply andb_true_iff in scoped as [head_scoped args_scoped].
+    rewrite (IH head depth head_scoped). f_equal. rewrite map_map.
+    clear head_scoped.
+    induction args as [|arg args tail]; cbn [map forallb] in *; [reflexivity|].
+    apply andb_true_iff in args_scoped as [arg_scoped args_scoped].
+    now rewrite (IH arg depth arg_scoped), (tail args_scoped).
+  - repeat rewrite andb_true_iff in scoped.
+    destruct scoped as [[predicate_scoped scrutinee_scoped] branches_scoped].
+    rewrite (IH c depth scrutinee_scoped). f_equal.
+    + destruct p as [instance params context ret invert].
+      unfold Ast.map_predicate_k, Ast.map_predicate.
+      unfold Ast.test_predicate in predicate_scoped. cbn in *.
+      repeat rewrite andb_true_iff in predicate_scoped.
+      destruct predicate_scoped as [[params_scoped ret_scoped] invert_scoped].
+      replace (length context + (size + depth)) with (size + (length context + depth))
+        in ret_scoped by lia.
+      rewrite (IH ret _ ret_scoped). f_equal.
+      * rewrite map_map. clear ret_scoped invert_scoped.
+        induction params as [|arg params tail]; cbn [map forallb] in *; [reflexivity|].
+        apply andb_true_iff in params_scoped as [arg_scoped params_scoped].
+        now rewrite (IH arg depth arg_scoped), (tail params_scoped).
+      * destruct invert as [indices|]; cbn [option_map] in *; [|reflexivity].
+        f_equal. rewrite map_map. clear ret_scoped params_scoped.
+        induction indices as [|arg indices tail]; cbn [map forallb] in *; [reflexivity|].
+        apply andb_true_iff in invert_scoped as [arg_scoped invert_scoped].
+        now rewrite (IH arg depth arg_scoped), (tail invert_scoped).
+    + rewrite map_map. clear predicate_scoped scrutinee_scoped.
+      induction branches as [|[context body] branches tail]; cbn [map forallb] in *;
+        [reflexivity|].
+      apply andb_true_iff in branches_scoped as [body_scoped branches_scoped].
+      rewrite (tail branches_scoped). unfold Ast.map_branch.
+      cbn in body_scoped |- *.
+      replace (length context + (size + depth)) with (size + (length context + depth))
+        in body_scoped by lia.
+      now rewrite (IH body _ body_scoped).
+  - now rewrite (IH c depth scoped).
+  - f_equal. rewrite length_map, map_map. revert scoped. generalize (length defs) as count.
+    induction defs as [|[name ty body rarg] defs tail];
+      intros count bounded; cbn [map forallb TemplateBasicAst.test_def] in *; [reflexivity|].
+    apply andb_true_iff in bounded as [def_scoped defs_scoped].
+    apply andb_true_iff in def_scoped as [ty_scoped body_scoped].
+    rewrite (tail count defs_scoped). unfold TemplateBasicAst.map_def. cbn in *.
+    replace (count + (size + depth)) with (size + (count + depth)) in body_scoped by lia.
+    now rewrite (IH ty depth ty_scoped), (IH body _ body_scoped).
+  - f_equal. rewrite length_map, map_map. revert scoped. generalize (length defs) as count.
+    induction defs as [|[name ty body rarg] defs tail];
+      intros count bounded; cbn [map forallb TemplateBasicAst.test_def] in *; [reflexivity|].
+    apply andb_true_iff in bounded as [def_scoped defs_scoped].
+    apply andb_true_iff in def_scoped as [ty_scoped body_scoped].
+    rewrite (tail count defs_scoped). unfold TemplateBasicAst.map_def. cbn in *.
+    replace (count + (size + depth)) with (size + (count + depth)) in body_scoped by lia.
+    now rewrite (IH ty depth ty_scoped), (IH body _ body_scoped).
+  - repeat rewrite andb_true_iff in scoped. destruct scoped as [[values_scoped def_scoped] ty_scoped].
+    rewrite (IH default depth def_scoped), (IH A depth ty_scoped). f_equal. rewrite map_map.
+    clear def_scoped ty_scoped.
+    induction values as [|arg values tail]; cbn [map forallb] in *; [reflexivity|].
+    apply andb_true_iff in values_scoped as [arg_scoped values_scoped].
+    now rewrite (IH arg depth arg_scoped), (tail values_scoped).
+Qed.
+
 Record term := encode { syntax : Ast.term }.
 
 Definition read_at size depth raw := encode (map_free_shared (name_index size) depth raw).
@@ -203,10 +306,100 @@ Definition close_at size depth t := map_free_shared (relative_index size) depth 
 Definition read size := read_at size 0.
 Definition close size := close_at size 0.
 
+Lemma read_weaken_at size amount depth raw :
+  Ast.closedn (size + depth) raw = true ->
+  read_at (amount + size) depth (Ast.lift amount depth raw) = read_at size depth raw.
+Proof. intro scoped. unfold read_at, map_free_shared. f_equal. now apply map_free_weaken. Qed.
+
+Lemma read_weaken size amount raw :
+  Ast.closedn size raw = true -> read (amount + size) (Ast.lift amount 0 raw) = read size raw.
+Proof. unfold read. rewrite <- (Nat.add_0_r size) at 1. apply read_weaken_at. Qed.
+
+Lemma read_rel size index :
+  read size (Ast.tRel index) = encode (Ast.tRel (name_index size index)).
+Proof.
+  unfold read, read_at, map_free_shared.
+  cbn [syntax_equal map_free map_free_step Nat.ltb Nat.leb Nat.add].
+  now rewrite Nat.sub_0_r.
+Qed.
+
 Lemma close_read_at size depth raw : close_at size depth (read_at size depth raw) = raw.
 Proof. apply map_free_cancel, relative_name_index. Qed.
 
 Lemma close_read size raw : close size (read size raw) = raw.
 Proof. apply close_read_at. Qed.
+
+(** Store each declaration in the names of its original tail. Lookup
+    returns the stored terms directly, without lifting them. *)
+Definition context := list (TemplateBasicAst.context_decl term).
+
+Fixpoint read_context (raw : Ast.Env.context) : context :=
+  match raw with
+  | [] => []
+  | declaration :: tail =>
+      TemplateBasicAst.map_decl (read (length tail)) declaration :: read_context tail
+  end.
+
+Fixpoint close_context (encoded : context) : Ast.Env.context :=
+  match encoded with
+  | [] => []
+  | declaration :: tail =>
+      TemplateBasicAst.map_decl (close (length tail)) declaration :: close_context tail
+  end.
+
+Lemma read_context_length raw : length (read_context raw) = length raw.
+Proof. induction raw; cbn; congruence. Qed.
+
+Lemma close_read_context raw : close_context (read_context raw) = raw.
+Proof.
+  induction raw as [|[name body ty] tail IH]; [reflexivity|].
+  cbn [read_context close_context]. rewrite read_context_length, IH.
+  unfold TemplateBasicAst.map_decl.
+  cbn [TemplateBasicAst.decl_name TemplateBasicAst.decl_body TemplateBasicAst.decl_type].
+  rewrite close_read. destruct body; cbn [option_map]; [now rewrite close_read|reflexivity].
+Qed.
+
+Definition lookup (encoded : context) name :=
+  if (0 <? name) && (name <=? length encoded) then
+    nth_error encoded (length encoded - name)
+  else None.
+
+Local Lemma nth_read_context (raw : Ast.Env.context) index :
+  nth_error (read_context raw) index =
+  option_map (TemplateBasicAst.map_decl (read (length raw - S index))) (nth_error raw index).
+Proof.
+  revert index. induction raw as [|decl tail IH]; intros [|index]; cbn; try reflexivity.
+  - now rewrite Nat.sub_0_r.
+  - apply IH.
+Qed.
+
+Lemma lookup_read_context (raw : Ast.Env.context) index :
+  lookup (read_context raw) (name_index (length raw) index) =
+  option_map (TemplateBasicAst.map_decl (read (length raw - S index))) (nth_error raw index).
+Proof.
+  unfold lookup, name_index. rewrite read_context_length.
+  destruct (index <? length raw) eqn:bound.
+  - apply Nat.ltb_lt in bound.
+    rewrite (proj2 (Nat.ltb_lt 0 (length raw - index)) ltac:(lia)).
+    rewrite (proj2 (Nat.leb_le (length raw - index) (length raw)) ltac:(lia)). cbn.
+    replace (length raw - (length raw - index)) with index by lia.
+    apply nth_read_context.
+  - apply Nat.ltb_ge in bound.
+    rewrite (proj2 (Nat.leb_gt (S index) (length raw)) ltac:(lia)), (proj2 (nth_error_None raw index) bound).
+    reflexivity.
+Qed.
+
+Lemma lookup_read_type (raw : Ast.Env.context) index declaration :
+  nth_error raw index = Some declaration ->
+  Ast.closedn (length raw - S index) (TemplateBasicAst.decl_type declaration) = true ->
+  option_map TemplateBasicAst.decl_type
+    (lookup (read_context raw) (name_index (length raw) index)) =
+  Some (read (length raw) (Ast.lift (S index) 0 (TemplateBasicAst.decl_type declaration))).
+Proof.
+  intros selected scoped. rewrite lookup_read_context, selected. cbn.
+  replace (length raw) with (S index + (length raw - S index)) at 2
+    by (assert (index < length raw) by (apply nth_error_Some; congruence); lia).
+  now rewrite read_weaken.
+Qed.
 
 End TemplateLNKernelReadback.

@@ -7,7 +7,8 @@ From MetaRocq.SafeChecker Require Import TemplateLNSyntax TemplateLNReadback Tem
   TemplateLNConversion TemplateLNInferenceComparison TemplateLNAtomicInference TemplateLNBinderInference TemplateConversion
   TemplateConversionPartial TemplateConversionTwoContexts TemplateConversionSplitInferred
   TemplateConversionTestFixtures TemplateLNConstantCheck TemplateLNEnvironment
-  TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateLNComplete TemplateLNKernelReadback.
+  TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateLNComplete
+  TemplateLNKernelReadback TemplateLNKernelSubstitution.
 From MetaRocq.Utils Require Import PartialFixpoint.
 From MetaRocq.SafeChecker Require Import TemplateConversionDirectTests.
 From Partial Require Import PFix.
@@ -1256,6 +1257,105 @@ Proof.
 Qed.
 
 Module KFull := TemplateLNKernelReadback.
+Module KSubst := TemplateLNKernelSubstitution.
+
+Example kernel_instantiation_preserves_bound_and_free_variables :
+  KSubst.instantiate [KFull.read 1 (Ast.tRel 0)]
+    (KFull.read_at 1 1 (Ast.tLambda label ty (Ast.tApp (Ast.tRel 1) [Ast.tRel 0]))) =
+  KFull.read 1 (Ast.tLambda label ty (Ast.tApp (Ast.tRel 1) [Ast.tRel 0])).
+Proof. reflexivity. Qed.
+
+Example kernel_head_comparison_contracts_beta_and_zeta :
+  KSubst.compare_heads [] (fun _ => false) (KFull.read_context [local_type]) 2 Relevant
+    (KFull.read 1 (Ast.tApp
+      (Ast.tLambda label ty (Ast.tLetIn label (Ast.tRel 0) ty (Ast.tRel 0)))
+      [Ast.tRel 0]))
+    (KFull.read 1 (Ast.tRel 0)) = true.
+Proof. reflexivity. Qed.
+
+Example kernel_head_contraction_batches_beta_with_a_free_argument :
+  KSubst.contract_head Relevant
+    (KFull.read 1 (Ast.tApp (Ast.tLambda label ty (Ast.tLambda label ty (Ast.tRel 1)))
+      [Ast.tRel 0; direct_true])) =
+  Some (KFull.read 1 (Ast.tRel 0)).
+Proof. reflexivity. Qed.
+
+Example kernel_head_contraction_selects_the_original_projection_field :
+  KSubst.contract_head Relevant (KFull.read 1
+    (Ast.tProj direct_parameterized_projection
+      (direct_parameterized_box direct_B (Ast.tRel 0)))) =
+  Some (KFull.read 1 (Ast.tRel 0)).
+Proof. reflexivity. Qed.
+
+Example kernel_head_comparison_does_not_compare_irrelevant_operands :
+  KSubst.compare_heads [] (fun _ => false) [] 2 Irrelevant
+    (KFull.read 0 (Ast.tApp identity [direct_true]))
+    (KFull.read 0 (Ast.tApp identity [direct_true])) = false.
+Proof. reflexivity. Qed.
+
+Example kernel_sorted_comparison_uses_sprop_irrelevance :
+  KSubst.compare_at_sort [] (fun _ => false) [] 0 Sort.sSProp
+    (KFull.read 0 (Ast.tRel 0)) (KFull.read 0 (Ast.tRel 1)) = true.
+Proof. reflexivity. Qed.
+
+Local Definition kernel_encoded_context :=
+  [Ast.Env.vass label ty; Ast.Env.vdef label (Ast.tRel 0) ty; Ast.Env.vass label ty].
+
+Example kernel_local_contraction_returns_the_stored_free_name :
+  KSubst.contract_local (KFull.read_context kernel_encoded_context) Relevant
+    (KFull.read 3 (Ast.tRel 1)) = Some (KFull.read 3 (Ast.tRel 2)).
+Proof. reflexivity. Qed.
+
+Example kernel_local_contraction_declines_a_dangling_index :
+  KSubst.contract_local (KFull.read_context kernel_encoded_context) Relevant
+    (KFull.read 3 (Ast.tRel 3)) = None.
+Proof. reflexivity. Qed.
+
+Example kernel_head_comparison_unfolds_delta_and_beta_on_encoded_arguments :
+  KSubst.compare_heads (global_identity Relevant) (fun _ => true)
+    (KFull.read_context [local_type]) 2 Relevant
+    (KFull.read 1 call_identity) (KFull.read 1 (Ast.tRel 0)) = true.
+Proof. reflexivity. Qed.
+
+Example kernel_head_comparison_exposes_a_local_function_under_an_application :
+  KSubst.compare_heads [] (fun _ => false)
+    (KFull.read_context [local_identity; local_type]) 2 Relevant
+    (KFull.read 2 (Ast.tApp (Ast.tRel 0) [Ast.tRel 1]))
+    (KFull.read 2 (Ast.tRel 1)) = true.
+Proof. reflexivity. Qed.
+
+Example kernel_head_comparison_exposes_a_local_projection_receiver :
+  let record := direct_parameterized_box direct_B direct_true in
+  let declaration := TemplateBasicAst.mkdecl label (Some record)
+    (direct_parameterized_type direct_B) in
+  KSubst.compare_heads [] (fun _ => false) (KFull.read_context [declaration]) 2 Relevant
+    (KFull.read 1 (Ast.tProj direct_parameterized_projection (Ast.tRel 0)))
+    (KFull.read 1 direct_true) = true.
+Proof. reflexivity. Qed.
+
+Example kernel_global_contraction_checks_declaration_relevance :
+  KSubst.contract_global (global_identity Irrelevant) (fun _ => true) 1 Relevant
+    (KFull.read 1 call_identity) = None.
+Proof. reflexivity. Qed.
+
+Local Definition kernel_block_def : TemplateBasicAst.def Ast.term :=
+  {| TemplateBasicAst.dname := label;
+     TemplateBasicAst.dtype := ty;
+     TemplateBasicAst.dbody := Ast.tApp (Ast.tRel 0) [Ast.tRel 1];
+     TemplateBasicAst.rarg := 0 |}.
+
+Example kernel_recursive_instantiation_keeps_the_outer_free_name :
+  KSubst.unfold_recursive false (KSubst.read_block 1 [kernel_block_def]) 0 =
+  Some (0, KFull.read 1 (Ast.tApp (Ast.tFix [kernel_block_def] 0) [Ast.tRel 0])).
+Proof. reflexivity. Qed.
+
+Example kernel_branch_instantiation_materializes_a_let_field :
+  KSubst.instantiate_branch 1
+    [Ast.Env.vdef label (Ast.tRel 0) ty; Ast.Env.vass label ty]
+    [KFull.read 1 (Ast.tRel 0)]
+    (KFull.read_at 1 2 (Ast.tApp (Ast.tRel 0) [Ast.tRel 1; Ast.tRel 2])) =
+  Some (KFull.read 1 (Ast.tApp (Ast.tRel 0) [Ast.tRel 0; Ast.tRel 0])).
+Proof. reflexivity. Qed.
 
 Example kernel_readback_distinguishes_a_bound_index_and_a_free_name :
   KFull.syntax (KFull.read 2 (Ast.tLambda label (Ast.tRel 0) (Ast.tRel 0))) =
