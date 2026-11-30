@@ -247,17 +247,13 @@ Definition build_mutual_recursors (st : istate) (env : uenv) (uctx : universes_d
   mlet auxiliary := order_nested_helpers (st_globals st)
     (filter (fun kd => negb (existsb (Kername.eqb (fst kd)) primary_keys)) group) in
   mlet inline := nested_inline_keys (st_globals st) auxiliary in
+  mlet auxiliary := mlift (nested_closure_order inline auxiliary) in
   (** Container majors belong to different inductive blocks. Close those
       helpers inside the primary mutual fixpoint, preserving the kernel's
       same-block restriction and leaving primary calls for simultaneous closure. *)
   mlet primary := mlift (imap (fun kd =>
     let '(k,d) := kd in
-    ilet body := fold_left (fun acc child =>
-      ilet body := acc in
-      if nested_occurs (fst child) body then
-        ilet helper := close_nested_rec (nested_closure_fuel (List.length auxiliary)) inline auxiliary child in
-        IOk (nested_replace (fst child) helper 0 body)
-      else IOk body) auxiliary (IOk (dbody d)) in
+    ilet body := nested_ordered_body (nested_closure_fuel (List.length auxiliary)) inline auxiliary (dbody d) in
     IOk (k, {| dname := dname d; dtype := dtype d; dbody := body; rarg := rarg d |})) primary) in
   let definitions := mutual_fix_defs primary in
   mlet (_, st) := smap (fun st entry =>
@@ -269,8 +265,8 @@ Definition build_mutual_recursors (st : istate) (env : uenv) (uctx : universes_d
       Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None; Env.cst_height := definition_height st (Some body); Env.cst_abbrev := false  |}))) st (combine (seq 0 (List.length primary)) primary) in
   mlet (_, st) := smap (fun st kd =>
     let '(k,d) := kd in
-    mlet body := mlift (close_nested_rec (nested_closure_fuel (List.length auxiliary)) inline
-      (pending_nested_helpers (st_globals st) auxiliary) kd) in
+    mlet body := mlift (close_ordered (nested_closure_fuel (List.length auxiliary)) inline
+      (nested_after k auxiliary) kd) in
     mlet body := annotate (st_globals st) [] body in
     mlet s := sort_of (st_globals st) [] (dtype d) in
     mret (tt, push st k (Env.ConstantDecl {| Env.cst_type := dtype d; Env.cst_body := Some body;
