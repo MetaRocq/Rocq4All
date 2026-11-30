@@ -452,6 +452,36 @@ Proof.
   now rewrite (map_free_open size raw 0).
 Qed.
 
+(** Reclose the fresh name introduced by [open_binder]. *)
+Local Definition abstract_name size name :=
+  if name =? S size then 0 else if name <=? size then S name else name.
+
+Definition abstract_binder size (body : term) : term :=
+  encode (map_free_shared (abstract_name size) 0 (syntax body)).
+
+Lemma abstract_open_binder size body :
+  abstract_binder size (open_binder size body) = body.
+Proof.
+  destruct body as [body].
+  unfold abstract_binder, open_binder, map_free_shared, syntax_equal.
+  cbn [syntax]. f_equal. apply map_free_cancel.
+  intros [|name].
+  - change ((if S size =? S size then 0 else if S size <=? size then S (S size) else S size) = 0).
+    now rewrite Nat.eqb_refl.
+  - cbn [open_name]. destruct (name <=? size) eqn:older.
+    + unfold abstract_name.
+      rewrite (proj2 (Nat.eqb_neq name (S size))
+        ltac:(apply Nat.leb_le in older; lia)), older. reflexivity.
+    + unfold abstract_name.
+      assert (outside : size < name) by now apply Nat.leb_gt.
+      rewrite (proj2 (Nat.eqb_neq (S name) (S size)) ltac:(lia)),
+        (proj2 (Nat.leb_gt (S name) size) ltac:(lia)). reflexivity.
+Qed.
+
+Lemma abstract_binder_read size body :
+  abstract_binder size (read (S size) body) = read_at size 1 body.
+Proof. rewrite <- open_binder_read. apply abstract_open_binder. Qed.
+
 (** Open a telescope from its oldest binder to its newest binder. *)
 Fixpoint open_binders size count (body : term) : term :=
   match count with

@@ -8,7 +8,8 @@ From MetaRocq.SafeChecker Require Import TemplateLNSyntax TemplateLNReadback Tem
   TemplateConversionPartial TemplateConversionTwoContexts TemplateConversionSplitInferred
   TemplateConversionTestFixtures TemplateLNConstantCheck TemplateLNEnvironment
   TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateLNComplete
-  TemplateLNKernelReadback TemplateLNKernelSubstitution TemplateLNKernelConversion.
+  TemplateLNKernelReadback TemplateLNKernelSubstitution TemplateLNKernelConversion
+  TemplateLNKernelTyping.
 From MetaRocq.Utils Require Import PartialFixpoint.
 From MetaRocq.SafeChecker Require Import TemplateConversionDirectTests.
 From MetaRocq.SafeChecker Require TemplateDirectQuotTests.
@@ -1622,6 +1623,7 @@ Example kernel_singleton_declines_without_inversion_indices :
     (KFull.read 1 subject) ↦ None.
 Proof. apply hasdef_ret. Qed.
 
+Module KTyping := TemplateLNKernelTyping.
 Module KConv := TemplateLNKernelConversion.
 
 Local Ltac kernel_comparison_graph :=
@@ -1817,4 +1819,81 @@ Proof.
   unfold complete_infer, complete_identity, identity, ty.
   rewrite TemplateLNComplete.infer_agrees.
   Timeout 20 ln_case_fixture.
+Qed.
+
+Local Ltac observe_encoded_typing :=
+  first [ solve [apply hasdef_ret]
+        | solve [apply KSubst.reduce_head_execution;
+                 apply KSubst.head_stable; reflexivity]
+        | solve [unfold KConv.run_cumul; kernel_compare_fixture]
+        | eapply hasdef_bind;
+          [observe_encoded_typing | cbn beta iota zeta; observe_encoded_typing] ].
+
+Local Definition kernel_infer_fixture raw_context subject :=
+  KTyping.infer direct_env template_exact_universes (fun _ => false) (fun _ => true)
+    (fun _ _ => true)
+    (KFull.read_context raw_context) (KFull.read (length raw_context) subject).
+
+Example kernel_typing_reabstracts_a_dependent_identity_type :
+  kernel_infer_fixture []
+    (Ast.tLambda label (Ast.tSort Sort.type0)
+      (Ast.tLambda label (Ast.tRel 0) (Ast.tRel 0))) ↦
+    Some (KFull.read 0 (Ast.tProd label (Ast.tSort Sort.type0)
+      (Ast.tProd label (Ast.tRel 0) (Ast.tRel 1)))).
+Proof.
+  unfold kernel_infer_fixture, KTyping.infer.
+  cbn [length KFull.read_context KFull.syntax KFull.read KFull.read_at
+    KFull.map_free_shared TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at].
+  unfold KTyping.infer_lambda, KTyping.infer_sort, KTyping.bind_some.
+  observe_encoded_typing.
+Qed.
+
+Example kernel_typing_validates_a_constant_instance :
+  KTyping.infer (global_identity Relevant) template_exact_universes
+    (fun _ => false) (fun _ => true) (fun _ _ => false) []
+    (KFull.read 0 (Ast.tConst global_key [])) ↦ None.
+Proof. apply hasdef_ret. Qed.
+
+Example kernel_typing_checks_the_declared_natural_family :
+  KTyping.infer tr_declarations template_exact_universes
+    (fun _ => false) (fun _ => true) (fun _ _ => true) []
+    (KFull.read 0 (Ast.tNat ln_test_nat (NatLit.of_N 42%N))) ↦
+  Some (KFull.read 0 (Ast.tInd ln_test_nat [])).
+Proof. apply hasdef_ret. Qed.
+
+Local Definition kernel_declaration_fixture relevance :=
+  KTyping.check_declaration direct_env template_exact_universes
+    (fun _ => false) (fun _ => true) (fun _ _ => true) [] relevance
+    (KFull.read 0 (Ast.tSort (Sort.super Sort.type0)))
+    (Some (KFull.read 0 (Ast.tSort Sort.type0))).
+
+Local Ltac observe_kernel_declaration :=
+  unfold kernel_declaration_fixture, KTyping.check_declaration, KTyping.sort_term,
+    KTyping.check_term, KTyping.infer, KTyping.infer_sort, KTyping.check, KTyping.bind_some;
+  cbn [length KFull.read_at KFull.read KFull.syntax KFull.map_free_shared
+    TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at];
+  observe_encoded_typing.
+
+Example kernel_typing_checks_a_declaration_body :
+  kernel_declaration_fixture Relevant ↦ Some (Sort.super (Sort.super Sort.type0)).
+Proof. observe_kernel_declaration. Qed.
+
+Example kernel_typing_rejects_a_declaration_relevance_mismatch :
+  kernel_declaration_fixture Irrelevant ↦ None.
+Proof. observe_kernel_declaration. Qed.
+
+Example kernel_typing_instantiates_an_encoded_projection :
+  let locals := [TemplateBasicAst.mkdecl label None (direct_parameterized_type direct_B)] in
+  KTyping.infer direct_parameterized_env template_exact_universes
+    (fun _ => false) (fun _ => true) (fun _ _ => true) (KFull.read_context locals)
+    (KFull.read 1 (Ast.tProj direct_parameterized_projection (Ast.tRel 0))) ↦
+  Some (KFull.read 1 direct_B).
+Proof.
+  cbv zeta.
+  unfold KTyping.infer.
+  cbn [length KFull.read_context KFull.read KFull.read_at KFull.syntax
+    KFull.map_free_shared TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step
+    KTyping.infer_at].
+  unfold KTyping.infer_projection, KTyping.bind_some.
+  observe_encoded_typing.
 Qed.

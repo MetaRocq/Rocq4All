@@ -1,0 +1,864 @@
+(* Distributed under the terms of the MIT license. *)
+From Stdlib Require Import List PeanoNat Lia.
+From MetaRocq.Common Require Import BasicAst Kernames Universes.
+From MetaRocq.Utils Require Import ReflectEq.
+From MetaRocq.Template Require Import TemplateSyntaxSharing.
+From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
+From MetaRocq.PCUIC Require Import PCUICAlphaAdmissible PCUICConversionBoundary.
+From MetaRocq.SafeChecker Require Import TemplateConversion TemplateLNKernelConversion
+  TemplateLNKernelSubstitution TemplateLNKernelReadback.
+From Partial Require Import Util Partial.
+From MetaRocq.SafeChecker Require Import TemplateDirectCheckEliminations TemplateDirectConversionModel.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
+  PCUICAnnotatedTypingBoundary PCUICAnnotatedCumulTyping PCUICWfUniverses.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
+  PCUICNormalInjectivity PCUICNormalComparisonInduction.
+From MetaRocq.SafeChecker Require PCUICRaiseLift.
+From MetaRocq.Utils Require Import MRSquash MRProd.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateNatLiteralInference.
+From MetaRocq.SafeChecker Require Import TemplateConversionLazyDeltaCorrectness
+  TemplateConversionSimulations TemplateConversionEnvironmentModel
+  TemplateConversionBackend TemplateConversionFoundations.
+From MetaRocq.PCUIC.Syntax Require Import PCUICClosed.
+From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
+From MetaRocq.SafeChecker Require Import TemplateNestedPositivitySoundness.
+Import ListNotations.
+
+Module TemplateLNKernelTyping.
+Module C := TemplateLNKernelConversion.
+Module H := TemplateLNKernelSubstitution.
+Module K := TemplateLNKernelReadback.
+
+Section Algorithm.
+Context (declarations : Ast.Env.global_declarations)
+  (universes : template_universe_comparison) (unfolds : kername -> bool)
+  (valid_sort : sort -> bool)
+  (valid_instance : universes_decl -> Instance.t -> bool).
+
+Local Abbreviation head := (H.reduce_head declarations universes unfolds).
+Local Abbreviation cumulative := (C.run_cumul declarations universes unfolds).
+
+Local Definition bind_some {A B} (input : partial (option A))
+    (next : A -> partial (option B)) : partial (option B) :=
+  p_bind input (fun result => match result with Some a => next a | None => p_ret None end).
+
+Local Definition infer_sort locals inferred : partial (option sort) :=
+  bind_some inferred (fun ty =>
+    p_bind (head locals Relevant ty) (fun result =>
+      p_ret (match K.syntax result with Ast.tSort s => Some s | _ => None end))).
+
+Local Definition check locals inferred expected : partial (option unit) :=
+  bind_some inferred (fun actual =>
+    p_bind (cumulative locals actual expected) (fun result =>
+      p_ret (match result with Some true => Some tt | _ => None end))).
+
+Local Definition extend (locals : K.context) name (body : option K.term) (domain : K.term) :=
+  TemplateBasicAst.mkdecl name body domain :: locals.
+
+Local Definition apply_argument locals arg arg_type inferred :=
+  bind_some inferred (fun ty =>
+    p_bind (head locals Relevant ty) (fun result =>
+      match K.syntax result with
+      | Ast.tProd _ A B =>
+          bind_some (check locals arg_type (K.encode A)) (fun _ =>
+            p_ret (Some (H.instantiate [arg] (K.encode B))))
+      | _ => p_ret None
+      end)).
+
+Local Fixpoint apply_arguments locals
+    (args : list (K.term * partial (option K.term))) (inferred : partial (option K.term)) :=
+  match args with
+  | [] => inferred
+  | (arg, arg_type) :: rest =>
+      apply_arguments locals rest (apply_argument locals arg arg_type inferred)
+  end.
+
+Local Definition infer_lambda locals name A domain (body : unit -> partial (option K.term)) :=
+  bind_some (infer_sort locals domain) (fun sa =>
+    if ReflectEq.eqb (relevance_of_sort sa) (binder_relevance name) then
+      bind_some (body tt) (fun ty =>
+        p_ret (Some (K.encode (Ast.tProd name (K.syntax A)
+          (K.syntax (K.abstract_binder (length locals) ty))))))
+    else p_ret None).
+
+Local Definition infer_product locals (name : aname) domain
+    (body_sort : unit -> partial (option sort)) :=
+  bind_some (infer_sort locals domain) (fun sa =>
+    if ReflectEq.eqb (relevance_of_sort sa) (binder_relevance name) then
+      bind_some (body_sort tt) (fun sb =>
+        p_ret (Some (K.encode (Ast.tSort (Sort.sort_of_product sa sb)))))
+    else p_ret None).
+
+Local Definition infer_let locals (name : aname) A value domain value_type
+    (body : unit -> partial (option K.term)) :=
+  bind_some (infer_sort locals domain) (fun sa =>
+    if ReflectEq.eqb (relevance_of_sort sa) (binder_relevance name) then
+      bind_some (check locals value_type A) (fun _ =>
+        bind_some (body tt) (fun ty =>
+          p_ret (Some (H.instantiate [value] (K.abstract_binder (length locals) ty)))))
+    else p_ret None).
+
+Local Definition relative_name size depth index :=
+  if index <? depth then size + depth - index else
+  let name := index - depth in
+  if name <=? size then name else depth + name.
+
+Local Definition infer_constant locals name instance : partial (option K.term) :=
+  p_ret (match template_lookup declarations name with
+  | Some (Ast.Env.ConstantDecl cb) =>
+      if valid_instance cb.(Ast.Env.cst_universes) instance then
+        Some (K.read (length (locals : K.context)) (subst_instance instance cb.(Ast.Env.cst_type)))
+      else None
+  | _ => None
+  end).
+
+Local Definition projection_result size p receiver reduced :=
+  let '(head, args) := AstUtils.decompose_app (K.syntax reduced) in
+  match head with
+  | Ast.tInd ind inst =>
+    if andb (ReflectEq.eqb ind p.(proj_ind)) (Nat.eqb (length args) p.(proj_npars)) then
+      option_map (fun pd =>
+        let values := receiver :: map K.encode (List.rev args) in
+        H.instantiate values
+          (K.read_at size (length values) (subst_instance inst pd.(Ast.Env.proj_type))))
+        (direct_projection_decl declarations p)
+    else None
+  | _ => None
+  end.
+
+Local Definition infer_projection locals p receiver inferred :=
+  bind_some inferred (fun ty =>
+    p_bind (head locals Relevant ty) (fun reduced =>
+      p_ret (projection_result (length locals) p receiver reduced))).
+
+Fixpoint infer_at size depth (raw : Ast.term) (locals : K.context) {struct raw}
+    : partial (option K.term) :=
+  let here subject := infer_at size depth subject locals in
+  let opened subject := K.open_binders size depth (K.encode subject) in
+  let under name body domain := extend locals name body (opened domain) in
+  match raw with
+  | Ast.tRel i => p_ret (option_map TemplateBasicAst.decl_type
+      (K.lookup locals (relative_name size depth i)))
+  | Ast.tSort s => p_ret (if valid_sort s then Some (K.encode (Ast.tSort (Sort.super s))) else None)
+  | Ast.tProd name A B =>
+      infer_product locals name (here A) (fun _ =>
+        let body_locals := under name None A in
+        infer_sort body_locals (infer_at size (S depth) B body_locals))
+  | Ast.tLambda name A b =>
+      infer_lambda locals name (opened A) (here A)
+        (fun _ => infer_at size (S depth) b (under name None A))
+  | Ast.tLetIn name b A t =>
+      infer_let locals name (opened A) (opened b) (here A) (here b)
+        (fun _ => infer_at size (S depth) t (under name (Some (opened b)) A))
+  | Ast.tConst name instance => infer_constant locals name instance
+  | Ast.tProj p c => infer_projection locals p (opened c) (here c)
+  | Ast.tNat ind _ => p_ret (option_map (K.read (length locals))
+      (template_nat_literal_type declarations ind))
+  | Ast.tApp f ((_ :: _) as args) =>
+      if Ast.isApp f then p_ret None else
+      apply_arguments locals (map (fun arg => (opened arg, here arg)) args) (here f)
+  | _ => p_ret None
+  end.
+
+Definition infer locals (subject : K.term) := infer_at (length locals) 0 (K.syntax subject) locals.
+
+Definition sort_term locals subject := infer_sort locals (infer locals subject).
+
+Definition check_term locals subject expected := check locals (infer locals subject) expected.
+
+Definition check_declaration locals relevance A (body : option K.term) :=
+  bind_some (sort_term locals A) (fun s =>
+    if ReflectEq.eqb (relevance_of_sort s) relevance then
+      match body with
+      | None => p_ret (Some s)
+      | Some b => bind_some (check_term locals b A) (fun _ => p_ret (Some s))
+      end
+    else p_ret None).
+
+End Algorithm.
+
+Section Soundness.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  (declarations : Ast.Env.global_declarations)
+  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations)
+  (unfolds : kername -> bool).
+Local Abbreviation universes := (template_universes Σ).
+Local Abbreviation encoded_context Γ := (K.read_context (trans_local Γ)).
+Local Abbreviation quoted Γ t := (K.read (length (trans_local Γ)) (trans t)).
+
+Local Definition positive_inference Γ raw inferred :=
+  forall encoded, inferred ↦ Some encoded ->
+  ∥ { t : term & { A : term & (Σ ⨾ Γ ⊢ t : A) × (trans t = raw) ×
+      (encoded = quoted Γ A) } } ∥.
+
+Local Lemma bind_some_observation {A B} (input : partial (option A))
+    (next : A -> partial (option B)) (result : B) :
+  bind_some input next ↦ Some result ->
+  exists arg, (input ↦ Some arg) /\ (next arg ↦ Some result).
+Proof.
+  unfold bind_some. intros observed.
+  destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ observed)
+    as [[arg|] [input_observed continued]].
+  - now exists arg.
+  - apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in continued. discriminate.
+Qed.
+
+Lemma check_sound Γ raw inferred A s :
+  positive_inference Γ raw inferred ->
+  Σ ⨾ Γ ⊢ A : tSort s ->
+  check declarations universes unfolds (encoded_context Γ) inferred (quoted Γ A) ↦ Some tt ->
+  ∥ { t : term & (Σ ⨾ Γ ⊢ t : A) × (trans t = raw) } ∥.
+Proof.
+  intros inference sorted observation.
+  unfold check in observation.
+  destruct (bind_some_observation _ _ _ observation) as [encoded [computed compared]].
+  destruct (inference _ computed) as [[t [B [typed [erased ->]]]]].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [sB sortedB].
+  destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ compared)
+    as [[accepted|] [observed returned]]; try (destruct accepted);
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; try discriminate.
+  destruct (C.run_cumul_sound wfΣ hInj hHeads hNorm hComparison declarations translated unfolds
+    Γ B A sB s sortedB sorted observed) as [raised].
+  destruct (PCUICRaiseLift.raise_lift wfΣ hNorm hInj hComparison typed sorted raised)
+    as [t' [typed' same]].
+  apply sq. exists t'. split; [exact typed'|].
+  rewrite <- erased. destruct same as [->|[P [b ->]]]; [reflexivity|].
+  apply TemplateConversionSimulations.TemplateConversionReduction.trans_up_at.
+Qed.
+
+
+Lemma infer_sort_sound Γ raw inferred s :
+  positive_inference Γ raw inferred ->
+  infer_sort declarations universes unfolds (encoded_context Γ) inferred ↦ Some s ->
+  ∥ { t : term & (Σ ⨾ Γ ⊢ t : tSort s) × (trans t = raw) } ∥.
+Proof.
+  intros inference observation.
+  unfold infer_sort in observation.
+  destruct (bind_some_observation _ _ _ observation) as [encoded [computed exposed]].
+  destruct (inference _ computed) as [[t [A [typed [erased ->]]]]].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [sA sorted].
+  destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ exposed)
+    as [residual [observed returned]].
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+  pose proof (type_Sort Σ Γ sA (typing_wf_local sorted)
+    (PCUICWfUniverses.typing_wf_sort wfΣ sorted)) as sort_sorted.
+  assert (relevant : Sort.is_sprop (Sort.super sA) = false) by (destruct sA; reflexivity).
+  rewrite trans_local_length in observed.
+  destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
+    unfolds Γ A (tSort sA) (Sort.super sA) residual
+    (template_constants_of_translation wfΣ translated)
+    (template_completed_environment_view wfΣ declarations translated)
+    sorted sort_sorted relevant observed) as [[head [encoded_head converted]]].
+  rewrite encoded_head in returned.
+  destruct (trans head) eqn:shape; try discriminate.
+  injection returned as <-.
+  apply TemplateConversionSimulation.template_trans_sort_inv in shape.
+  apply sq. exists t. split; [|exact erased].
+  rewrite <- shape.
+  eapply (TemplateConversionSimulation.typing_source_surface_core wfΣ hInj hNorm).
+  - eapply type_Conv; [exact typed|exact (snd (conv_typing wfΣ _ _ _ _ converted))|exact converted].
+  - exact (snd (conv_typing wfΣ _ _ _ _ converted)).
+Qed.
+
+
+Local Lemma closed_lookup_type (Γ : context) :
+  PCUICAst.closed_ctx Γ = true ->
+  forall n d, nth_error Γ n = Some d ->
+  PCUICAst.closedn (length Γ - S n) d.(decl_type) = true.
+Proof.
+  induction Γ as [|head tail IH]; intros closed [|n] d found; try discriminate found.
+  all: rewrite PCUICClosed.closedn_ctx_cons in closed.
+  all: apply Bool.andb_true_iff in closed as [tail_closed head_closed].
+  - injection found as <-. unfold test_decl in head_closed.
+    replace (length (head :: tail) - 1) with (length tail) by (cbn [length]; lia).
+    cbn [Nat.add] in head_closed.
+    destruct (decl_body head) in head_closed.
+    + exact (proj2 (proj1 (Bool.andb_true_iff _ _) head_closed)).
+    + exact head_closed.
+  - apply (IH tail_closed n d found).
+Qed.
+
+Local Lemma relative_lookup_sound Γ index :
+  wf_local Σ Γ ->
+  positive_inference Γ (Ast.tRel index)
+    (p_ret (option_map TemplateBasicAst.decl_type (K.lookup (encoded_context Γ)
+      (K.name_index (length (trans_local Γ)) index)))).
+Proof.
+  intros wfΓ result observation.
+  destruct (nth_error Γ index) as [d|] eqn:found.
+  2: {
+    rewrite K.lookup_read_context in observation.
+    unfold trans_local in observation. rewrite nth_error_map, found in observation.
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observation. discriminate.
+  }
+  assert (scoped : Ast.closedn (length (trans_local Γ) - S index)
+    (TemplateBasicAst.decl_type (trans_decl d)) = true).
+  { rewrite trans_local_length. cbn [trans_decl TemplateBasicAst.decl_type].
+    apply nested_trans_closed.
+    now apply (closed_lookup_type Γ (PCUICClosedTyp.closed_wf_local wfΣ wfΓ) index d). }
+  assert (lookup : nth_error (trans_local Γ) index = Some (trans_decl d))
+    by (unfold trans_local; now rewrite nth_error_map, found).
+  rewrite (K.lookup_read_type _ _ _ lookup scoped) in observation.
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observation.
+  injection observation as <-.
+  apply sq. exists (tRel index), (lift (S index) 0 (decl_type d)).
+  split; [eapply type_Rel; eassumption|].
+  split; [reflexivity|now rewrite trans_lift].
+Qed.
+
+
+Lemma infer_lambda_sound Γ na rawA rawb domain body :
+  positive_inference Γ rawA domain ->
+  (forall s A, Σ ⨾ Γ ⊢ A : tSort s -> trans A = rawA ->
+    isSortRel s na.(binder_relevance) ->
+    positive_inference (vass na s A :: Γ) rawb (body tt)) ->
+  positive_inference Γ (Ast.tLambda na rawA rawb)
+    (infer_lambda declarations universes unfolds (encoded_context Γ) na
+      (K.read (length (trans_local Γ)) rawA) domain body).
+Proof.
+  intros domain_sound body_sound result observation.
+  unfold infer_lambda in observation.
+  destruct (bind_some_observation _ _ _ observation) as [s [exposed next]].
+  destruct (infer_sort_sound _ _ _ _ domain_sound exposed) as [[A [sorted erased]]].
+  destruct (ReflectEq.eqb (relevance_of_sort s) na.(binder_relevance)) eqn:relevance.
+  2: { apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in next. discriminate. }
+  apply ReflectEq.eqb_eq in relevance.
+  destruct (bind_some_observation _ _ _ next) as [ty [inferred returned]].
+  destruct (body_sound s A sorted erased relevance _ inferred)
+    as [[b [B [typed [erased_body ->]]]]].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [sb sortedB].
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+  apply sq. exists (tLambda na s sb A B b), (tProd na s sb A B).
+  split.
+  - apply type_Lambda; [|exact sortedB|exact typed].
+    split; [exact tt|]. exists s. split; [exact sorted|].
+    constructor. now split.
+  - split.
+    + cbn [trans]. now rewrite erased, erased_body.
+    + injection returned as <-.
+      change (K.encode (Ast.tProd na (K.syntax (K.read (length (trans_local Γ)) rawA))
+         (K.syntax (K.abstract_binder (length (encoded_context Γ))
+           (K.read (S (length (trans_local Γ))) (trans B))))) = quoted Γ (tProd na s sb A B)).
+      rewrite K.read_context_length, K.abstract_binder_read, <- erased.
+      reflexivity.
+Qed.
+
+
+Lemma infer_product_sound Γ na rawA rawB domain body_sort :
+  positive_inference Γ rawA domain ->
+  (forall s A sb, Σ ⨾ Γ ⊢ A : tSort s -> trans A = rawA ->
+    isSortRel s na.(binder_relevance) -> body_sort tt ↦ Some sb ->
+    ∥ { B : term & (Σ ⨾ (vass na s A :: Γ) ⊢ B : tSort sb) × (trans B = rawB) } ∥) ->
+  positive_inference Γ (Ast.tProd na rawA rawB)
+    (infer_product declarations universes unfolds (encoded_context Γ) na domain body_sort).
+Proof.
+  intros domain_sound body_sound result observation.
+  unfold infer_product in observation.
+  destruct (bind_some_observation _ _ _ observation) as [s [exposed next]].
+  destruct (infer_sort_sound _ _ _ _ domain_sound exposed) as [[A [sorted erased]]].
+  destruct (ReflectEq.eqb (relevance_of_sort s) na.(binder_relevance)) eqn:relevance.
+  2: { apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in next. discriminate. }
+  apply ReflectEq.eqb_eq in relevance.
+  destruct (bind_some_observation _ _ _ next) as [sb [inferred returned]].
+  destruct (body_sound s A sb sorted erased relevance inferred) as [[B [sortedB erasedB]]].
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <-.
+  apply sq. exists (tProd na s sb A B), (tSort (Sort.sort_of_product s sb)).
+  split.
+  - apply type_Prod; [|exact sortedB].
+    split; [exact tt|]. exists s. split; [exact sorted|].
+    constructor. now split.
+  - split; [cbn [trans]; now rewrite erased, erasedB|reflexivity].
+Qed.
+
+Lemma infer_let_sound Γ na rawA rawb rawt domain value_type body :
+  positive_inference Γ rawA domain ->
+  positive_inference Γ rawb value_type ->
+  (forall s A b, Σ ⨾ Γ ⊢ A : tSort s -> trans A = rawA ->
+    Σ ⨾ Γ ⊢ b : A -> trans b = rawb -> isSortRel s na.(binder_relevance) ->
+    positive_inference (vdef na s b A :: Γ) rawt (body tt)) ->
+  positive_inference Γ (Ast.tLetIn na rawb rawA rawt)
+    (infer_let declarations universes unfolds (encoded_context Γ) na
+      (K.read (length (trans_local Γ)) rawA) (K.read (length (trans_local Γ)) rawb)
+      domain value_type body).
+Proof.
+  intros domain_sound value_sound body_sound result observation.
+  unfold infer_let in observation.
+  destruct (bind_some_observation _ _ _ observation) as [s [exposed next]].
+  destruct (infer_sort_sound _ _ _ _ domain_sound exposed) as [[A [sorted erased]]].
+  destruct (ReflectEq.eqb (relevance_of_sort s) na.(binder_relevance)) eqn:relevance.
+  2: { apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in next. discriminate. }
+  apply ReflectEq.eqb_eq in relevance.
+  destruct (bind_some_observation _ _ _ next) as [[] [checked continuation]].
+  rewrite <- erased in checked.
+  destruct (check_sound _ _ _ _ _ value_sound sorted checked) as [[b [typedb erasedb]]].
+  destruct (bind_some_observation _ _ _ continuation) as [ty [inferred returned]].
+  destruct (body_sound s A b sorted erased typedb erasedb relevance _ inferred)
+    as [[t [B [typed [erasedt ->]]]]].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [sb sortedB].
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <-.
+  apply sq. exists (tLetIn na s b A t B), (subst0 [b] B).
+  split.
+  - eapply type_LetIn; [|exact sortedB|exact typed].
+    split; [exact typedb|]. exists s. split; [exact sorted|].
+    constructor. now split.
+  - split.
+    + cbn [trans]. now rewrite erasedb, erased, erasedt.
+    + change (H.instantiate [K.read (length (trans_local Γ)) rawb]
+        (K.abstract_binder (length (encoded_context Γ))
+          (K.read (S (length (trans_local Γ))) (trans B))) = quoted Γ (subst0 [b] B)).
+      rewrite K.read_context_length, K.abstract_binder_read.
+      etransitivity; [exact (H.instantiate_read _ [rawb] (trans B))|].
+      rewrite trans_subst.
+      cbn [map]. now rewrite erasedb.
+Qed.
+
+
+Lemma apply_argument_sound Γ rawf rawa function_type argument_type :
+  positive_inference Γ rawf function_type ->
+  positive_inference Γ rawa argument_type ->
+  positive_inference Γ (Ast.mkApps rawf [rawa])
+    (apply_argument declarations universes unfolds (encoded_context Γ)
+      (K.read (length (trans_local Γ)) rawa) argument_type function_type).
+Proof.
+  intros function_sound argument_sound result observation.
+  unfold apply_argument in observation.
+  destruct (bind_some_observation _ _ _ observation) as [ty [inferred exposed]].
+  destruct (function_sound _ inferred) as [[f [X [typed [erased ->]]]]].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [sX sorted].
+  destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ exposed)
+    as [residual [observed continued]].
+  pose proof (type_Sort Σ Γ sX (typing_wf_local sorted)
+    (PCUICWfUniverses.typing_wf_sort wfΣ sorted)) as sort_sorted.
+  assert (relevant : Sort.is_sprop (Sort.super sX) = false) by (destruct sX; reflexivity).
+  rewrite trans_local_length in observed.
+  destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
+    unfolds Γ X (tSort sX) (Sort.super sX) residual
+    (template_constants_of_translation wfΣ translated)
+    (template_completed_environment_view wfΣ declarations translated)
+    sorted sort_sorted relevant observed) as [[head [encoded_head converted]]].
+  rewrite encoded_head in continued.
+  destruct (trans head) eqn:shape; try solve [
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in continued; discriminate].
+  destruct (TemplateConversionSimulation.template_trans_product_inv _ _ _ _ shape)
+    as [sa [sb [A [B [[shapeH erasedA] erasedB]]]]].
+  pose proof (snd (conv_typing wfΣ _ _ _ _ converted)) as typedH.
+  assert (typedf : Σ ⨾ Γ ⊢ f : tProd na sa sb A B).
+  { rewrite <- shapeH. eapply (TemplateConversionSimulation.typing_source_surface_core wfΣ hInj hNorm).
+    - eapply type_Conv; eassumption.
+    - exact typedH. }
+  destruct (TemplateConversionSimulation.source_surface_core_typing_sort wfΣ hInj hNorm typedH)
+    as [sc typedC].
+  rewrite shapeH in typedC.
+  destruct (inversion_tProd typedC) as [domain sortedB].
+  destruct (bind_some_observation _ _ _ continued) as [[] [checked returned]].
+  change (check declarations universes unfolds (encoded_context Γ) argument_type
+    (K.read (length Γ) t1) ↦ Some tt) in checked.
+  rewrite <- trans_local_length, <- erasedA in checked.
+  destruct (check_sound _ _ _ _ _ argument_sound (unlift_TypUniv domain) checked)
+    as [[a [typeda eraseda]]].
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <-.
+  apply sq. exists (tApp na sa sb A B f a), (subst0 [a] B).
+  split.
+  - eapply type_App; eassumption.
+  - split.
+    + cbn [trans]. now rewrite erased, eraseda.
+    + change (H.instantiate [K.read (length (trans_local Γ)) rawa]
+        (K.read_at (length Γ) 1 t2) = quoted Γ (subst0 [a] B)).
+      rewrite trans_local_length, <- eraseda, <- erasedB.
+      etransitivity; [exact (H.instantiate_read _ [trans a] (trans B))|].
+      rewrite trans_subst.
+      reflexivity.
+Qed.
+
+Lemma apply_arguments_sound Γ rawf rawargs encoded function_type :
+  positive_inference Γ rawf function_type ->
+  Forall2 (fun raw '(encoded, inferred) =>
+    encoded = K.read (length (trans_local Γ)) raw /\ positive_inference Γ raw inferred)
+    rawargs encoded ->
+  positive_inference Γ (Ast.mkApps rawf rawargs)
+    (apply_arguments declarations universes unfolds (encoded_context Γ) encoded function_type).
+Proof.
+  intros sound arguments. revert rawf function_type sound.
+  induction arguments as [|a [encoded inferred] args rest [-> argument_sound] _ IH];
+    intros rawf function_type sound.
+  - exact sound.
+  - cbn [apply_arguments].
+    replace (Ast.mkApps rawf (a :: args)) with (Ast.mkApps (Ast.mkApps rawf [a]) args)
+      by (rewrite AstUtils.mkApps_app; reflexivity).
+    apply IH. now apply apply_argument_sound.
+Qed.
+
+
+Local Lemma relative_name_read size depth index :
+  relative_name size depth
+    (if index <? depth then index else depth + K.name_index size (index - depth)) =
+  K.name_index (depth + size) index.
+Proof.
+  unfold relative_name. destruct (index <? depth) eqn:bound.
+  - rewrite bound. unfold K.name_index.
+    apply Nat.ltb_lt in bound.
+    rewrite (proj2 (Nat.ltb_lt index (depth + size)) ltac:(lia)).
+    lia.
+  - rewrite (proj2 (Nat.ltb_ge (depth + K.name_index size (index - depth)) depth) ltac:(lia)).
+    replace (depth + K.name_index size (index - depth) - depth) with (K.name_index size (index - depth)) by lia.
+    unfold K.name_index.
+    apply Nat.ltb_ge in bound.
+    destruct (index - depth <? size) eqn:scoped.
+    + apply Nat.ltb_lt in scoped.
+      rewrite (proj2 (Nat.ltb_lt index (depth + size)) ltac:(lia)).
+      rewrite (proj2 (Nat.leb_le (size - (index - depth)) size) ltac:(lia)).
+      lia.
+    + apply Nat.ltb_ge in scoped.
+      rewrite (proj2 (Nat.ltb_ge index (depth + size)) ltac:(lia)).
+      rewrite (proj2 (Nat.leb_gt (S (index - depth)) size) ltac:(lia)).
+      lia.
+Qed.
+
+Local Lemma infer_at_relative_sound valid_sort valid_instance Γ size depth index :
+  depth + size = length (trans_local Γ) ->
+  wf_local Σ Γ ->
+  positive_inference Γ (Ast.tRel index)
+    (infer_at declarations universes unfolds valid_sort valid_instance size depth
+      (K.syntax (K.read_at size depth (Ast.tRel index))) (encoded_context Γ)).
+Proof.
+  intros length_eq wfΓ.
+  change (positive_inference Γ (Ast.tRel index)
+    (p_ret (option_map TemplateBasicAst.decl_type
+      (K.lookup (encoded_context Γ)
+        (relative_name size depth
+          (if index <? depth then index else depth + K.name_index size (index - depth))))))).
+  rewrite relative_name_read, length_eq.
+  exact (relative_lookup_sound Γ index wfΓ).
+Qed.
+
+Local Lemma opened_assumption Γ size depth na s A :
+  depth + size = length (trans_local Γ) ->
+  extend (encoded_context Γ) na None (K.open_binders size depth (K.read_at size depth (trans A))) =
+  encoded_context (vass na s A :: Γ).
+Proof.
+  intros lengths. rewrite K.open_binders_read, lengths. reflexivity.
+Qed.
+
+Local Lemma opened_definition Γ size depth na s b A :
+  depth + size = length (trans_local Γ) ->
+  extend (encoded_context Γ) na
+    (Some (K.open_binders size depth (K.read_at size depth (trans b))))
+    (K.open_binders size depth (K.read_at size depth (trans A))) =
+  encoded_context (vdef na s b A :: Γ).
+Proof.
+  intros lengths. rewrite !K.open_binders_read, lengths. reflexivity.
+Qed.
+
+Local Lemma infer_constant_sound valid_instance
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true -> consistent_instance_ext Σ univs inst)
+    Γ name inst (wfΓ : wf_local Σ Γ) :
+  positive_inference Γ (Ast.tConst name inst)
+    (infer_constant declarations valid_instance (encoded_context Γ) name inst).
+Proof.
+  intros result observed. unfold infer_constant in observed.
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed.
+  destruct (template_lookup declarations name) as [[cb|block]|] eqn:lookup; try discriminate.
+  destruct (snd (template_constants_of_translation wfΣ translated) name cb lookup)
+    as [original [declared ->]].
+  cbn [trans_constant_body Ast.Env.cst_universes Ast.Env.cst_type] in observed.
+  destruct (valid_instance original.(cst_universes) inst) eqn:valid; try discriminate.
+  injection observed as <-.
+  apply sq. exists (tConst name inst), (subst_instance inst original.(cst_type)).
+  split.
+  - eapply type_Const; [exact wfΓ|exact declared|now apply valid_instance_spec].
+  - split; [reflexivity|]. now rewrite K.read_context_length, trans_subst_instance.
+Qed.
+
+Local Lemma infer_nat_sound Γ ind n :
+  wf_local Σ Γ ->
+  positive_inference Γ (Ast.tNat ind n)
+    (p_ret (option_map (K.read (length (encoded_context Γ)))
+      (template_nat_literal_type declarations ind))).
+Proof.
+  intros wfΓ result returned.
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+  destruct (template_nat_literal_type declarations ind) as [A|] eqn:found;
+    cbn [option_map] in returned; [|discriminate].
+  injection returned as <-.
+  destruct (template_nat_literal_type_sound Σ wfΣ hNorm hInj declarations Γ ind n A
+    translated wfΓ found) as [[typed erased]].
+  apply sq. exists (tNat ind n), (tInd ind [] []).
+  split; [exact typed|]. split; [reflexivity|].
+  now rewrite K.read_context_length, erased.
+Qed.
+
+Local Lemma projection_result_read size p receiver reduced :
+  projection_result declarations size p (K.read size receiver) (K.read size reduced) =
+  option_map (K.read size) (direct_projection_result declarations p receiver reduced).
+Proof.
+  unfold projection_result, direct_projection_result.
+  destruct (AstUtils.decompose_app reduced) as [head args] eqn:decomposed.
+  assert (encoded :
+    AstUtils.decompose_app (K.syntax (K.read size reduced)) =
+    (K.syntax (K.read size head), map (K.map_free (K.name_index size) 0) args)).
+  { destruct reduced; cbn [AstUtils.decompose_app] in decomposed;
+      injection decomposed as <- <-; reflexivity. }
+  rewrite encoded.
+  destruct head as [| | | | | | | | | |ind inst| | | | | | | | | |];
+    try reflexivity.
+  cbn [K.read K.read_at K.syntax K.map_free_shared syntax_equal K.map_free K.map_free_step].
+  rewrite length_map.
+  destruct (andb (ReflectEq.eqb ind p.(proj_ind)) (Nat.eqb (length args) p.(proj_npars)));
+    [|reflexivity].
+  destruct (direct_projection_decl declarations p) as [pd|]; [|reflexivity].
+  cbn [option_map]. unfold template_projection_type.
+  rewrite <- map_rev, map_map.
+  change (Some (H.instantiate
+    (map (K.read size) (receiver :: List.rev args))
+    (K.read_at size (length (map (K.read size) (receiver :: List.rev args)))
+      (subst_instance inst pd.(Ast.Env.proj_type)))) =
+    Some (K.read size (Ast.subst (receiver :: List.rev args) 0
+      (subst_instance inst pd.(Ast.Env.proj_type))))).
+  rewrite length_map. now rewrite H.instantiate_read.
+Qed.
+
+Local Lemma infer_projection_sound Γ p raw inferred :
+  positive_inference Γ raw inferred ->
+  positive_inference Γ (Ast.tProj p raw)
+    (infer_projection declarations universes unfolds (encoded_context Γ)
+      p (K.read (length (trans_local Γ)) raw) inferred).
+Proof.
+  intros source_sound result observation.
+  unfold infer_projection in observation.
+  destruct (bind_some_observation _ _ _ observation) as [ty [computed next]].
+  destruct (source_sound _ computed) as [[c [A [typed [erased ->]]]]].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [s sorted].
+  destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ next)
+    as [residual [head_observed returned]].
+  pose proof (type_Sort Σ Γ s (typing_wf_local sorted)
+    (PCUICWfUniverses.typing_wf_sort wfΣ sorted)) as sort_sorted.
+  assert (relevant : Sort.is_sprop (Sort.super s) = false)
+    by (destruct s; reflexivity).
+  rewrite trans_local_length in head_observed.
+  destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
+    unfolds Γ A (tSort s) (Sort.super s) residual
+    (template_constants_of_translation wfΣ translated)
+    (template_completed_environment_view wfΣ declarations translated)
+    sorted sort_sorted relevant head_observed) as [[H0 [read_head converted]]].
+  pose proof (snd (conv_typing wfΣ _ _ _ _ converted)) as sorted_head.
+  assert (typed_head : Σ ⨾ Γ ⊢ c : H0) by (eapply type_Conv; eassumption).
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+  rewrite read_head, K.read_context_length, trans_local_length, <- erased,
+    projection_result_read in returned.
+  destruct (direct_projection_result declarations p (trans c) (trans H0))
+    as [T|] eqn:computed_type; [|discriminate].
+  cbn [option_map] in returned. injection returned as <-.
+  destruct (direct_projection_result_sound wfΣ hInj hNorm
+    (completed_direct_environment_contract wfΣ declarations translated)
+    Γ p c H0 s T typed_head sorted_head computed_type)
+    as [[t [B [[typed_projected erased_projected] erased_type]]]].
+  apply sq. exists t, B.
+  split; [exact typed_projected|]. split.
+  - now rewrite erased_projected, erased.
+  - now rewrite trans_local_length, erased_type.
+Qed.
+
+Theorem infer_at_sound valid_sort valid_instance
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true -> consistent_instance_ext Σ univs inst)
+    (valid_sort_spec : forall s, valid_sort s = true -> wf_sort Σ s) :
+  forall raw Γ size depth,
+  depth + size = length (trans_local Γ) ->
+  wf_local Σ Γ ->
+  positive_inference Γ raw (infer_at declarations universes unfolds valid_sort valid_instance size depth
+    (K.syntax (K.read_at size depth raw)) (encoded_context Γ)).
+Proof.
+  fix IH 1. intros raw Γ size depth lengths wfΓ.
+  destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na b A t|f args
+    |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default A|ind n];
+    try solve [apply infer_at_relative_sound; assumption];
+    cbn [K.read_at K.syntax K.map_free_shared syntax_equal K.map_free K.map_free_step infer_at];
+    try solve [intros result returned;
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; discriminate].
+  - intros result returned. destruct (valid_sort s) eqn:valid;
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; [|discriminate].
+    injection returned as <-.
+    apply sq. exists (tSort s), (tSort (Sort.super s)).
+    split; [apply type_Sort; [exact wfΓ|now apply valid_sort_spec]|].
+    split; reflexivity.
+  - apply infer_product_sound.
+    + now apply IH.
+    + intros sa X sb sorted erasure relevance body.
+      change (infer_sort declarations universes unfolds
+        (extend (encoded_context Γ) na None (K.open_binders size depth (K.read_at size depth A)))
+        (infer_at declarations universes unfolds valid_sort valid_instance size (S depth)
+          (K.syntax (K.read_at size (S depth) B))
+          (extend (encoded_context Γ) na None (K.open_binders size depth (K.read_at size depth A))))
+        ↦ Some sb) in body.
+      rewrite <- erasure, opened_assumption with (s := sa) in body by exact lengths.
+      eapply infer_sort_sound; [|exact body].
+      apply IH.
+      * now cbn [Nat.add trans_local map length]; rewrite lengths.
+      * apply All_local_env_snoc; [exact wfΓ|].
+        exact (tt, (sa; (sorted, box (conj eq_refl relevance)))).
+  - change (positive_inference Γ (Ast.tLambda na A b)
+      (infer_lambda declarations universes unfolds (encoded_context Γ) na
+        (K.open_binders size depth (K.read_at size depth A))
+        (infer_at declarations universes unfolds valid_sort valid_instance size depth
+          (K.syntax (K.read_at size depth A)) (encoded_context Γ))
+        (fun _ => infer_at declarations universes unfolds valid_sort valid_instance size (S depth)
+          (K.syntax (K.read_at size (S depth) b))
+          (extend (encoded_context Γ) na None (K.open_binders size depth (K.read_at size depth A)))))).
+    rewrite (K.open_binders_read size depth A), lengths.
+    apply infer_lambda_sound; [now apply IH|].
+    intros sa X sorted erasure relevance.
+    rewrite <- erasure.
+    change (positive_inference (vass na sa X :: Γ) b
+      (infer_at declarations universes unfolds valid_sort valid_instance size (S depth)
+        (K.syntax (K.read_at size (S depth) b)) (encoded_context (vass na sa X :: Γ)))).
+    apply IH.
+    + now cbn [Nat.add trans_local map length]; rewrite lengths.
+    + apply All_local_env_snoc; [exact wfΓ|].
+      exact (tt, (sa; (sorted, box (conj eq_refl relevance)))).
+  - change (positive_inference Γ (Ast.tLetIn na b A t)
+      (infer_let declarations universes unfolds (encoded_context Γ) na
+        (K.open_binders size depth (K.read_at size depth A))
+        (K.open_binders size depth (K.read_at size depth b))
+        (infer_at declarations universes unfolds valid_sort valid_instance size depth
+          (K.syntax (K.read_at size depth A)) (encoded_context Γ))
+        (infer_at declarations universes unfolds valid_sort valid_instance size depth
+          (K.syntax (K.read_at size depth b)) (encoded_context Γ))
+        (fun _ => infer_at declarations universes unfolds valid_sort valid_instance size (S depth)
+          (K.syntax (K.read_at size (S depth) t))
+          (extend (encoded_context Γ) na
+            (Some (K.open_binders size depth (K.read_at size depth b)))
+            (K.open_binders size depth (K.read_at size depth A)))))).
+    rewrite (K.open_binders_read size depth A), (K.open_binders_read size depth b), lengths.
+    apply infer_let_sound; [now apply IH|now apply IH|].
+    intros sa X v sorted erasure typed erased relevance.
+    rewrite <- erasure, <- erased.
+    change (positive_inference (vdef na sa v X :: Γ) t
+      (infer_at declarations universes unfolds valid_sort valid_instance size (S depth)
+        (K.syntax (K.read_at size (S depth) t)) (encoded_context (vdef na sa v X :: Γ)))).
+    apply IH.
+    + now cbn [Nat.add trans_local map length]; rewrite lengths.
+    + apply All_local_env_snoc; [exact wfΓ|].
+      exact (typed, (sa; (sorted, box (conj eq_refl relevance)))).
+  - destruct args as [|arg args].
+    + intros result returned. apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+      discriminate.
+    + cbn [map]. rewrite map_map.
+      change (positive_inference Γ (Ast.tApp f (arg :: args))
+        (if Ast.isApp (K.syntax (K.read_at size depth f)) then p_ret None else
+          apply_arguments declarations universes unfolds (encoded_context Γ)
+            (map (fun a => (K.open_binders size depth (K.read_at size depth a),
+              infer_at declarations universes unfolds valid_sort valid_instance size depth
+                (K.syntax (K.read_at size depth a)) (encoded_context Γ))) (arg :: args))
+            (infer_at declarations universes unfolds valid_sort valid_instance size depth
+              (K.syntax (K.read_at size depth f)) (encoded_context Γ)))).
+      assert (head_shape : Ast.isApp (K.syntax (K.read_at size depth f)) = Ast.isApp f)
+        by (destruct f; reflexivity).
+      rewrite head_shape. destruct (Ast.isApp f) eqn:atomic.
+      { intros result returned. apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+        discriminate. }
+      replace (Ast.tApp f (arg :: args)) with (Ast.mkApps f (arg :: args))
+        by (destruct f; try reflexivity; discriminate atomic).
+      apply apply_arguments_sound; [now apply IH|].
+      induction (arg :: args) as [|a rest recursion]; cbn [map].
+      * constructor.
+      * constructor; [|exact recursion].
+        split; [now rewrite K.open_binders_read, lengths|now apply IH].
+  - now apply infer_constant_sound.
+  - change (positive_inference Γ (Ast.tProj p c)
+      (infer_projection declarations universes unfolds (encoded_context Γ) p
+        (K.open_binders size depth (K.read_at size depth c))
+        (infer_at declarations universes unfolds valid_sort valid_instance size depth
+          (K.syntax (K.read_at size depth c)) (encoded_context Γ)))).
+    rewrite K.open_binders_read, lengths.
+    apply infer_projection_sound. now apply IH.
+  - now apply infer_nat_sound.
+Qed.
+
+Theorem infer_sound valid_sort valid_instance
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true -> consistent_instance_ext Σ univs inst)
+    (valid_sort_spec : forall s, valid_sort s = true -> wf_sort Σ s) Γ raw :
+  wf_local Σ Γ ->
+  positive_inference Γ raw
+    (infer declarations universes unfolds valid_sort valid_instance (encoded_context Γ)
+      (K.read (length (trans_local Γ)) raw)).
+Proof.
+  unfold infer. rewrite K.read_context_length.
+  now apply infer_at_sound.
+Qed.
+
+Corollary sort_term_sound valid_sort valid_instance
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true -> consistent_instance_ext Σ univs inst)
+    (valid_sort_spec : forall s, valid_sort s = true -> wf_sort Σ s) Γ raw s :
+  wf_local Σ Γ ->
+  sort_term declarations universes unfolds valid_sort valid_instance (encoded_context Γ)
+    (K.read (length (trans_local Γ)) raw) ↦ Some s ->
+  ∥ { t : term & (Σ ⨾ Γ ⊢ t : tSort s) × (trans t = raw) } ∥.
+Proof.
+  intros wfΓ observed.
+  eapply infer_sort_sound; [|exact observed].
+  now apply infer_sound.
+Qed.
+
+Corollary check_term_sound valid_sort valid_instance
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true -> consistent_instance_ext Σ univs inst)
+    (valid_sort_spec : forall s, valid_sort s = true -> wf_sort Σ s) Γ raw A s :
+  Σ ⨾ Γ ⊢ A : tSort s ->
+  check_term declarations universes unfolds valid_sort valid_instance (encoded_context Γ)
+    (K.read (length (trans_local Γ)) raw) (quoted Γ A) ↦ Some tt ->
+  ∥ { t : term & (Σ ⨾ Γ ⊢ t : A) × (trans t = raw) } ∥.
+Proof.
+  intros sorted observed.
+  eapply check_sound; [|exact sorted|exact observed].
+  apply infer_sound; [exact valid_instance_spec|exact valid_sort_spec|now eapply typing_wf_local].
+Qed.
+
+Corollary check_declaration_sound valid_sort valid_instance
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true -> consistent_instance_ext Σ univs inst)
+    (valid_sort_spec : forall s, valid_sort s = true -> wf_sort Σ s)
+    Γ relevance rawA rawb s :
+  wf_local Σ Γ ->
+  check_declaration declarations universes unfolds valid_sort valid_instance
+    (encoded_context Γ) relevance (K.read (length (trans_local Γ)) rawA)
+    (option_map (K.read (length (trans_local Γ))) rawb) ↦ Some s ->
+  ∥ { A : term & { b : option term &
+      (Σ ⨾ Γ ⊢ A : tSort s) ×
+      (match b with Some t => Σ ⨾ Γ ⊢ t : A | None => True end) ×
+      (relevance_of_sort s = relevance) ×
+      (trans A = rawA) × (option_map trans b = rawb) } } ∥.
+Proof.
+  intros wfΓ observed.
+  unfold check_declaration in observed.
+  destruct (bind_some_observation _ _ _ observed) as [sa [sorted next]].
+  destruct (sort_term_sound valid_sort valid_instance valid_instance_spec valid_sort_spec
+    Γ rawA sa wfΓ sorted) as [[A [typedA erasedA]]].
+  destruct (ReflectEq.eqb (relevance_of_sort sa) relevance) eqn:relevant.
+  2: { apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in next. discriminate. }
+  apply ReflectEq.eqb_eq in relevant.
+  destruct rawb as [rawb|]; cbn [option_map] in next.
+  - destruct (bind_some_observation _ _ _ next) as [[] [checked returned]].
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+    injection returned as <-.
+    rewrite <- erasedA in checked.
+    destruct (check_term_sound valid_sort valid_instance valid_instance_spec valid_sort_spec
+      Γ rawb A sa typedA checked) as [[b [typedb erasedb]]].
+    apply sq. exists A, (Some b). repeat split; try assumption.
+    cbn [option_map]. now rewrite erasedb.
+  - apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in next.
+    injection next as <-.
+    apply sq. exists A, None. repeat split; assumption.
+Qed.
+
+End Soundness.
+
+End TemplateLNKernelTyping.

@@ -1236,3 +1236,26 @@ environment entry.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-singleton-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-singleton-assumptions.txt)
+
+### Typing and declaration checks on encoded terms
+
+The encoded typing worker takes a locally nameless context and returns locally
+nameless types. Relative lookup reads stored types without lifting them.
+Products, lambdas, and lets extend that context directly. Abstraction closes the
+fresh binder in an inferred lambda type, and encoded substitution specializes
+let and application result types. The worker validates constant instances and
+checks compact natural literals against their original family metadata. Projection
+types are instantiated from original field metadata using the encoded
+receiver and its encoded parameters.
+
+Eight modules compiled with ordinary universe checking and all 210 focused
+examples passed.
+
+The declaration entry sorts the encoded signature, checks its declared
+relevance, and checks the optional body using encoded cumulativity. Positive
+results certify annotated typing and exact erasure of the original signature
+and body. The existing complete environment entry still needs the remaining
+typing rules and completeness proofs before it can switch to this worker.
+
+[Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-typing-validation.json)
+and [assumption audit](../tools/benchmarks/ln-checker-m0/kernel-typing-assumptions.txt).
