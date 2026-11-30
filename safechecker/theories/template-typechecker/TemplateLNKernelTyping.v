@@ -23,6 +23,9 @@ From MetaRocq.SafeChecker Require Import TemplateConversionLazyDeltaCorrectness
 From MetaRocq.PCUIC.Syntax Require Import PCUICClosed.
 From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
 From MetaRocq.SafeChecker Require Import TemplateNestedPositivitySoundness.
+From MetaRocq.PCUIC Require Import PCUICContextSubst PCUICCtxInst.
+From MetaRocq.PCUIC.Conversion Require Import PCUICContextSelfInstantiation.
+From MetaRocq.SafeChecker Require Import TemplateDirectCheck TemplateConversionAgreements TemplateAnnotationSearch.
 Import ListNotations.
 
 Module TemplateLNKernelTyping.
@@ -173,6 +176,63 @@ Local Definition infer_array locals u A type_of default values : partial (option
   | None => p_ret None
   end.
 
+Local Fixpoint check_telescope locals (fields : Ast.Env.context) (values : list K.term)
+    (inputs : list (K.term * partial (option K.term))) : partial (option unit) :=
+  let instantiate_field raw :=
+    H.instantiate values (K.read_at (length locals) (length values) raw) in
+  match fields with
+  | [] => match inputs with [] => p_ret (Some tt) | _ => p_ret None end
+  | field :: rest =>
+    match field.(TemplateBasicAst.decl_body), inputs with
+    | Some body, _ => check_telescope locals rest (instantiate_field body :: values) inputs
+    | None, (value, inferred) :: tail =>
+      bind_some (check locals inferred (instantiate_field field.(TemplateBasicAst.decl_type)))
+        (fun _ => check_telescope locals rest (value :: values) tail)
+    | None, [] => p_ret None
+    end
+  end.
+
+Local Definition constructor_type size ind k_instance md cd telescope (args : list K.term) :=
+  let values := List.rev args in
+  let index_type raw :=
+    let restored := TemplateSyntaxSharing.shared_subst (template_inductive_subst ind k_instance md)
+      (length md.(Ast.Env.ind_params) + length cd.(Ast.Env.cstr_args))
+      (subst_instance k_instance raw) in
+    H.instantiate values
+      (K.read_at size (length values) (template_expand_lets (List.rev telescope) restored)) in
+  K.encode (Ast.mkApps (Ast.tInd ind k_instance)
+    (map K.syntax (firstn (template_assumptions md.(Ast.Env.ind_params)) args ++
+      map index_type cd.(Ast.Env.cstr_indices)))).
+
+Local Definition infer_inductive locals ind inst inputs :=
+  match template_inductive declarations ind with
+  | Some (md, id) =>
+    if valid_instance md.(Ast.Env.ind_universes) inst then
+      bind_some (check_telescope locals (template_inductive_telescope inst md id) [] inputs)
+        (fun _ => p_ret (Some (K.encode (Ast.tSort (subst_instance_sort inst id.(Ast.Env.ind_sort))))))
+    else p_ret None
+  | None => p_ret None
+  end.
+
+Local Definition infer_constructor locals ind index inst inputs :=
+  match template_constructor declarations ind index with
+  | Some (md, cd) =>
+    if valid_instance md.(Ast.Env.ind_universes) inst then
+      let fields := template_constructor_telescope ind inst md cd in
+      bind_some (check_telescope locals fields [] inputs)
+        (fun _ => p_ret (Some (constructor_type (length locals) ind inst md cd fields (map fst inputs))))
+    else p_ret None
+  | None => p_ret None
+  end.
+
+Local Definition infer_spine locals f inputs inferred :=
+  match f with
+  | Ast.tApp _ _ => p_ret None
+  | Ast.tInd ind inst => infer_inductive locals ind inst inputs
+  | Ast.tConstruct ind index inst => infer_constructor locals ind index inst inputs
+  | _ => apply_arguments locals inputs inferred
+  end.
+
 Fixpoint infer_at size depth (raw : Ast.term) (locals : K.context) {struct raw}
     : partial (option K.term) :=
   let here subject := infer_at size depth subject locals in
@@ -201,9 +261,10 @@ Fixpoint infer_at size depth (raw : Ast.term) (locals : K.context) {struct raw}
       (here A) (here default) (map here values)
   | Ast.tNat ind _ => p_ret (option_map (K.read (length locals))
       (template_nat_literal_type declarations ind))
+  | Ast.tInd ind inst => infer_inductive locals ind inst []
+  | Ast.tConstruct ind index inst => infer_constructor locals ind index inst []
   | Ast.tApp f ((_ :: _) as args) =>
-      if Ast.isApp f then p_ret None else
-      apply_arguments locals (map (fun arg => (opened arg, here arg)) args) (here f)
+      infer_spine locals f (map (fun arg => (opened arg, here arg)) args) (here f)
   | _ => p_ret None
   end.
 
@@ -803,6 +864,208 @@ Proof.
     + reflexivity.
 Qed.
 
+Local Definition checked_argument Γ raw input :=
+  let '(encoded, inferred) := input in
+  encoded = K.read (length (trans_local Γ)) raw /\ positive_inference Γ raw inferred.
+
+Local Lemma check_telescope_sound Γ Δ subs raw inputs
+    (wfΔ : wf_local Σ (Γ ,,, List.rev (subst_telescope subs 0 Δ))) :
+  Forall2 (checked_argument Γ) raw inputs ->
+  check_telescope declarations universes unfolds (encoded_context Γ)
+    (trans_local Δ) (map (fun t => quoted Γ t) subs) inputs ↦ Some tt ->
+  ∥ { args : list term & ctx_inst (typing Σ) Γ args (subst_telescope subs 0 Δ) ×
+      (map trans args = raw) } ∥.
+Proof.
+  induction Δ as [|[na [b|] A sd] rest IH] in subs, raw, inputs, wfΔ |- *;
+    intros aligned checked.
+  - destruct aligned.
+    + apply sq. exists []. split; [constructor|reflexivity].
+    + apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in checked. discriminate.
+  - rewrite subst_telescope_cons in wfΔ. cbn [map_decl] in wfΔ.
+    pose proof (wfRest := telescope_definition_context wfΣ wfΔ).
+    change (wf_local Σ (Γ ,,, List.rev
+      (subst_telescope [subst0 subs b] 0 (subst_telescope subs (1 + 0) rest)))) in wfRest.
+    rewrite <- subst_app_telescope in wfRest.
+    cbn [trans_local map trans_decl check_telescope TemplateBasicAst.decl_body option_map decl_body] in checked.
+    rewrite K.read_context_length in checked.
+    rewrite <- (map_map trans (K.read (length (trans_local Γ))) subs) in checked.
+    rewrite (length_map (K.read (length (trans_local Γ))) (map trans subs)) in checked.
+    change (check_telescope declarations universes unfolds (encoded_context Γ)
+      (trans_local rest)
+      (H.instantiate (map (K.read (length (trans_local Γ))) (map trans subs))
+        (K.read_at (length (trans_local Γ)) (length (map trans subs)) (trans b))
+        :: map (K.read (length (trans_local Γ))) (map trans subs)) inputs ↦ Some tt) in checked.
+    rewrite H.instantiate_read, <- trans_subst, map_map in checked.
+    destruct (IH (subst0 subs b :: subs) _ _ wfRest aligned checked)
+      as [[args [typed erased]]].
+    apply sq. exists args. split; [|exact erased].
+    rewrite subst_telescope_cons. constructor. now rewrite <- subst_app_telescope.
+  - rewrite subst_telescope_cons in wfΔ. cbn [map_decl] in wfΔ.
+    destruct aligned as [|x [a inferred] xs args [read_arg source] aligned].
+    { apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in checked. discriminate. }
+    cbn [fst snd] in read_arg, source.
+    cbn [trans_local map trans_decl check_telescope TemplateBasicAst.decl_body
+      TemplateBasicAst.decl_type option_map decl_type decl_body] in checked.
+    rewrite K.read_context_length in checked.
+    rewrite <- (map_map trans (K.read (length (trans_local Γ))) subs) in checked.
+    rewrite (length_map (K.read (length (trans_local Γ))) (map trans subs)) in checked.
+    change (bind_some (check declarations universes unfolds (encoded_context Γ) inferred
+      (H.instantiate (map (K.read (length (trans_local Γ))) (map trans subs))
+        (K.read_at (length (trans_local Γ)) (length (map trans subs)) (trans A)))) (fun _ => check_telescope declarations universes unfolds (encoded_context Γ) (trans_local rest) (a :: map (K.read (length (trans_local Γ))) (map trans subs)) args) ↦ Some tt) in checked.
+    rewrite H.instantiate_read, <- trans_subst, map_map in checked.
+    pose proof (sorted := unlift_TypUniv (All_local_env_tip (telescope_head wfΔ)).2).
+    destruct (bind_some_observation _ _ _ checked) as [[] [value_checked continued]].
+    destruct (check_sound _ _ _ _ _ source sorted value_checked) as [[arg [typed erased]]].
+    pose proof (wfRest := telescope_argument_context wfΣ wfΔ typed).
+    change (wf_local Σ (Γ ,,, List.rev
+      (subst_telescope [arg] 0 (subst_telescope subs (1 + 0) rest)))) in wfRest.
+    rewrite <- subst_app_telescope in wfRest.
+    rewrite read_arg, <- erased in continued.
+    destruct (IH (arg :: subs) _ _ wfRest aligned continued) as [[tail [tail_typed tail_erased]]].
+    apply sq. exists (arg :: tail). split.
+    + rewrite subst_telescope_cons. constructor; [exact typed|now rewrite <- subst_app_telescope].
+    + cbn [map]. now rewrite erased, tail_erased.
+Qed.
+
+Local Lemma constructor_type_read size ind inst md cd telescope args :
+  constructor_type size ind inst md cd telescope (map (K.read size) args) =
+  K.read size (direct_constructor_result ind inst md cd (List.rev telescope) args).
+Proof.
+  unfold direct_constructor_result.
+  set (restored := fun raw => template_expand_lets (List.rev telescope)
+    (TemplateSyntaxSharing.shared_subst (template_inductive_subst ind inst md)
+      (length md.(Ast.Env.ind_params) + length cd.(Ast.Env.cstr_args))
+      (subst_instance inst raw))).
+  set (indices := map (fun raw => Ast.subst0 (List.rev args) (restored raw))
+    cd.(Ast.Env.cstr_indices)).
+  change (constructor_type size ind inst md cd telescope (map (K.read size) args) =
+    K.encode (K.map_free (K.name_index size) 0
+      (Ast.mkApps (Ast.tInd ind inst)
+        (firstn (template_assumptions md.(Ast.Env.ind_params)) args ++ indices)))).
+  rewrite H.map_free_mkApps.
+  unfold constructor_type.
+  rewrite firstn_map, <- map_rev.
+  rewrite (length_map (K.read size) (List.rev args)).
+  assert (computed : forall raw, H.instantiate (map (K.read size) (List.rev args))
+    (K.read_at size (length (List.rev args)) (restored raw)) =
+    K.read size (Ast.subst0 (List.rev args) (restored raw))).
+  { intro raw. apply H.instantiate_read. }
+  change (K.encode (Ast.mkApps (Ast.tInd ind inst)
+    (map K.syntax (map (K.read size) (firstn (template_assumptions md.(Ast.Env.ind_params)) args) ++
+      map (fun raw => H.instantiate (map (K.read size) (List.rev args))
+        (K.read_at size (length (List.rev args)) (restored raw))) cd.(Ast.Env.cstr_indices)))) =
+    K.encode (Ast.mkApps (Ast.tInd ind inst)
+      (map (K.map_free (K.name_index size) 0)
+        (firstn (template_assumptions md.(Ast.Env.ind_params)) args ++ indices)))).
+  f_equal. f_equal.
+  rewrite (map_ext _ _ computed).
+  rewrite <- (map_map (fun raw => Ast.subst0 (List.rev args) (restored raw)) (K.read size)).
+  fold indices. rewrite <- map_app, map_map. reflexivity.
+Qed.
+
+Local Lemma infer_inductive_sound valid_instance
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true -> consistent_instance_ext Σ univs inst)
+    Γ ind inst raw inputs :
+  wf_local Σ Γ ->
+  Forall2 (checked_argument Γ) raw inputs ->
+  positive_inference Γ (Ast.mkApps (Ast.tInd ind inst) raw)
+    (infer_inductive declarations universes unfolds valid_instance (encoded_context Γ) ind inst inputs).
+Proof.
+  intros wfΓ aligned result observed.
+  unfold infer_inductive in observed.
+  destruct (template_inductive declarations ind) as [[md id]|] eqn:found;
+    [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct (valid_instance md.(Ast.Env.ind_universes) inst) eqn:valid;
+    [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct (direct_inductive_lookup (completed_direct_environment_contract wfΣ declarations translated)
+    _ _ _ found) as [M [I [[declared block] body]]].
+  rewrite (direct_translated_universes _ _ _ block) in valid.
+  apply valid_instance_spec in valid.
+  pose proof (boundary := fst (conv_boundary_ind_telescope (wfΣ := wfΣ) wfΓ declared valid)).
+  assert (wfΔ : wf_local Σ (Γ ,,, List.rev (subst_telescope [] 0 (List.rev (ind_telescope M I inst))))).
+  { now rewrite subst_telescope_empty, List.rev_involutive. }
+  destruct (bind_some_observation _ _ _ observed) as [[] [checked returned]].
+  rewrite (template_inductive_telescope_trans _ _ _ _ _ _ block body) in checked.
+  destruct (check_telescope_sound Γ _ [] _ _ wfΔ aligned checked) as [[args [typed erased]]].
+  rewrite subst_telescope_empty in typed.
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <-.
+  apply sq. exists (tInd ind inst args), (tSort (subst_instance_sort inst I.(ind_sort))).
+  split; [eapply type_Ind; eassumption|]. split.
+  - cbn [trans]. now rewrite erased.
+  - rewrite (template_translated_sort _ _ _ _ _ _ body). reflexivity.
+  (*
+    destruct (map_option_out _) eqn:indices; [|discriminate].
+    injection body as <-. reflexivity. *)
+Qed.
+
+Local Lemma checked_arguments_read Γ raw inputs :
+  Forall2 (checked_argument Γ) raw inputs ->
+  map fst inputs = map (K.read (length (trans_local Γ))) raw.
+Proof.
+  intros aligned. induction aligned as [|term [encoded inferred] raw inputs [read_input _] _ IH];
+    cbn [map fst]; [reflexivity|now rewrite read_input, IH].
+Qed.
+
+Local Lemma infer_constructor_sound valid_instance
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true -> consistent_instance_ext Σ univs inst)
+    Γ ind index inst raw inputs :
+  wf_local Σ Γ ->
+  Forall2 (checked_argument Γ) raw inputs ->
+  positive_inference Γ (Ast.mkApps (Ast.tConstruct ind index inst) raw)
+    (infer_constructor declarations universes unfolds valid_instance (encoded_context Γ) ind index inst inputs).
+Proof.
+  intros wfΓ aligned result observed.
+  unfold infer_constructor in observed.
+  destruct (template_constructor declarations ind index) as [[md cd]|] eqn:found;
+    [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct (valid_instance md.(Ast.Env.ind_universes) inst) eqn:valid;
+    [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct (direct_constructor_lookup (completed_direct_environment_contract wfΣ declarations translated)
+    _ _ _ _ found) as [M [I [D [[declared block] body]]]].
+  rewrite (direct_translated_universes _ _ _ block) in valid.
+  apply valid_instance_spec in valid. subst cd.
+  pose proof (boundary := conv_boundary_cstr_telescope (wfΣ := wfΣ) wfΓ declared valid).
+  assert (wfΔ : wf_local Σ (Γ ,,, List.rev (subst_telescope [] 0 (List.rev (cstr_telescope ind M D inst))))).
+  { now rewrite subst_telescope_empty, List.rev_involutive. }
+  destruct (bind_some_observation _ _ _ observed) as [[] [checked returned]].
+  pose proof (fields := template_constructor_telescope_trans ind M D md inst block valid).
+  rewrite fields in checked.
+  destruct (check_telescope_sound Γ _ [] _ _ wfΔ aligned checked) as [[args [typed erased]]].
+  rewrite subst_telescope_empty in typed.
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <-.
+  apply sq. exists (tConstruct ind index inst args), (cstr_node_type ind M D inst args).
+  split; [eapply type_Construct; eassumption|]. split.
+  - cbn [trans]. now rewrite erased.
+  - rewrite K.read_context_length, (checked_arguments_read _ _ _ aligned), constructor_type_read.
+    rewrite fields, direct_telescope_trans, <- erased.
+    now rewrite (direct_constructor_result_trans ind inst M md D args block valid).
+Qed.
+
+Local Lemma infer_spine_sound valid_instance
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true -> consistent_instance_ext Σ univs inst)
+    Γ f a rest inputs inferred :
+  wf_local Σ Γ ->
+  positive_inference Γ f inferred ->
+  Forall2 (checked_argument Γ) (a :: rest) inputs ->
+  positive_inference Γ (Ast.tApp f (a :: rest))
+    (infer_spine declarations universes unfolds valid_instance (encoded_context Γ)
+      (K.syntax (K.read (length (trans_local Γ)) f)) inputs inferred).
+Proof.
+  intros wfΓ fun_sound args_sound.
+  pose proof (ordinary := apply_arguments_sound Γ f (a :: rest) inputs inferred
+    fun_sound args_sound).
+  destruct f; cbn [K.read K.read_at K.syntax K.map_free_shared syntax_equal
+    K.map_free K.map_free_step infer_spine] in *;
+    try exact ordinary.
+  - intros result observed.
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. discriminate.
+  - exact (infer_inductive_sound _ valid_instance_spec Γ ind u (a :: rest) inputs wfΓ args_sound).
+  - exact (infer_constructor_sound _ valid_instance_spec Γ ind idx u (a :: rest) inputs wfΓ args_sound).
+Qed.
+
 Theorem infer_at_sound valid_sort valid_instance
     (valid_instance_spec : forall univs inst,
        valid_instance univs inst = true -> consistent_instance_ext Σ univs inst)
@@ -889,26 +1152,27 @@ Proof.
       discriminate.
     + cbn [map]. rewrite map_map.
       change (positive_inference Γ (Ast.tApp f (arg :: args))
-        (if Ast.isApp (K.syntax (K.read_at size depth f)) then p_ret None else
-          apply_arguments declarations universes unfolds (encoded_context Γ)
-            (map (fun a => (K.open_binders size depth (K.read_at size depth a),
-              infer_at declarations universes unfolds valid_sort valid_instance size depth
-                (K.syntax (K.read_at size depth a)) (encoded_context Γ))) (arg :: args))
-            (infer_at declarations universes unfolds valid_sort valid_instance size depth
-              (K.syntax (K.read_at size depth f)) (encoded_context Γ)))).
-      assert (head_shape : Ast.isApp (K.syntax (K.read_at size depth f)) = Ast.isApp f)
-        by (destruct f; reflexivity).
-      rewrite head_shape. destruct (Ast.isApp f) eqn:atomic.
-      { intros result returned. apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
-        discriminate. }
-      replace (Ast.tApp f (arg :: args)) with (Ast.mkApps f (arg :: args))
-        by (destruct f; try reflexivity; discriminate atomic).
-      apply apply_arguments_sound; [now apply IH|].
+        (infer_spine declarations universes unfolds valid_instance (encoded_context Γ)
+          (K.syntax (K.read_at size depth f))
+          (map (fun a => (K.open_binders size depth (K.read_at size depth a),
+            infer_at declarations universes unfolds valid_sort valid_instance size depth
+              (K.syntax (K.read_at size depth a)) (encoded_context Γ))) (arg :: args))
+          (infer_at declarations universes unfolds valid_sort valid_instance size depth
+            (K.syntax (K.read_at size depth f)) (encoded_context Γ)))).
+      assert (dispatch : forall inputs inferred,
+        infer_spine declarations universes unfolds valid_instance (encoded_context Γ)
+          (K.syntax (K.read_at size depth f)) inputs inferred =
+        infer_spine declarations universes unfolds valid_instance (encoded_context Γ)
+          (K.syntax (K.read (length (trans_local Γ)) f)) inputs inferred).
+      { intros inputs inferred. destruct f; reflexivity. }
+      rewrite dispatch. eapply infer_spine_sound; [exact valid_instance_spec|exact wfΓ|now apply IH|].
       induction (arg :: args) as [|a rest recursion]; cbn [map].
       * constructor.
       * constructor; [|exact recursion].
         split; [now rewrite K.open_binders_read, lengths|now apply IH].
   - now apply infer_constant_sound.
+  - apply (infer_inductive_sound _ valid_instance_spec Γ ind u [] [] wfΓ). constructor.
+  - apply (infer_constructor_sound _ valid_instance_spec Γ ind n u [] [] wfΓ). constructor.
   - change (positive_inference Γ (Ast.tProj p c)
       (infer_projection declarations universes unfolds (encoded_context Γ) p
         (K.open_binders size depth (K.read_at size depth c))

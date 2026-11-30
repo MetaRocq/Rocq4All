@@ -1274,3 +1274,12 @@ The complete environment entry still uses its existing local backend.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-primitives-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-primitives-assumptions.txt)
+
+## Saturated global typing on encoded terms
+
+The encoded worker checks saturated inductive and constructor applications against their declared telescopes. It validates the original universe instance, checks assumptions with encoded cumulativity, and instantiates let declarations without consuming an argument. Constructor results retain the original parameter prefix and recover the indices by substitution on encoded terms.
+
+Eight affected modules and 214 focused examples passed ordinary universe checking. The inference assumption audit stays within the reference audit. The complete environment entry still uses its existing checker.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-global-typing-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-global-typing-assumptions.txt)

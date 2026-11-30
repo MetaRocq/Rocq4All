@@ -1930,3 +1930,27 @@ Proof.
   observe_encoded_typing.
 Qed.
 End EncodedPrimitiveFixture.
+
+Local Definition kernel_infer_record_fixture :=
+  KTyping.infer direct_parameterized_env template_exact_universes
+    (fun _ => false) (fun _ => true) (fun _ _ => true) [].
+
+Local Ltac observe_kernel_global :=
+  unfold kernel_infer_record_fixture, direct_parameterized_box,
+    direct_parameterized_type, direct_B, direct_true, KTyping.infer;
+  cbn [length KFull.read KFull.read_at KFull.syntax KFull.map_free_shared
+    TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at];
+  unfold KTyping.infer_spine, KTyping.infer_inductive, KTyping.infer_constructor;
+  cbn beta iota zeta;
+  unfold KTyping.check, KTyping.bind_some;
+  observe_encoded_typing.
+
+Example kernel_typing_checks_a_saturated_inductive :
+  kernel_infer_record_fixture (KFull.read 0 (direct_parameterized_type direct_B)) ↦
+  Some (KFull.read 0 (Ast.tSort (subst_instance_sort [] Sort.type0))).
+Proof. observe_kernel_global. Qed.
+
+Example kernel_typing_instantiates_a_saturated_constructor_type :
+  kernel_infer_record_fixture (KFull.read 0 (direct_parameterized_box direct_B direct_true)) ↦
+  Some (KFull.read 0 (direct_parameterized_type direct_B)).
+Proof. observe_kernel_global. Qed.
