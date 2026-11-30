@@ -90,6 +90,7 @@ theories/PCUICPositivitySpecification.v
 theories/Conversion/PCUICWeakeningEnvConv.v
 theories/Typing/PCUICWeakeningEnvTyp.v
 theories/Typing/PCUICBodyWeakeningEnv.v
+theories/Typing/PCUICBodyWeakeningWf.v
 theories/PCUICComparisonPositivity.v
 theories/PCUICUniformPositivity.v
 theories/PCUICUniformDeclaration.v
