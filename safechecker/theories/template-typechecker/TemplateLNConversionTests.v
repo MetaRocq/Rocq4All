@@ -11,6 +11,7 @@ From MetaRocq.SafeChecker Require Import TemplateLNSyntax TemplateLNReadback Tem
   TemplateLNKernelReadback TemplateLNKernelSubstitution.
 From MetaRocq.Utils Require Import PartialFixpoint.
 From MetaRocq.SafeChecker Require Import TemplateConversionDirectTests.
+From MetaRocq.SafeChecker Require TemplateDirectQuotTests.
 From Partial Require Import PFix.
 From Partial Require Import Partial.
 Import ListNotations.
@@ -1391,6 +1392,29 @@ Example kernel_head_reduction_exposes_the_selected_fix_argument :
   KSubst.compare_heads direct_env template_exact_universes (fun _ => false) locals 3 Relevant
     (KFull.read 1 (Ast.tApp (Ast.tFix [ln_recursive_identity] 0) [Ast.tRel 0]))
     (KFull.read 1 direct_true) = true.
+Proof. reflexivity. Qed.
+
+Module QuotFixture := TemplateDirectQuotTests.
+
+Local Definition kernel_quot_universes :=
+  template_environment_universes UnivConstraintSet.empty
+    QuotFixture.quot_test_retro (template_summary_of QuotFixture.quot_test_declarations).
+
+Example kernel_quot_contraction_uses_the_registered_constructor :
+  KSubst.contract_quot QuotFixture.quot_test_declarations kernel_quot_universes Relevant
+    (KFull.read 0 QuotFixture.quot_test_lift) =
+  Some (KFull.read 0 (Ast.mkApps QuotFixture.quot_test_f [QuotFixture.quot_test_true])).
+Proof. reflexivity. Qed.
+
+Example kernel_head_comparison_reduces_registered_quotient_lift :
+  KSubst.compare_heads QuotFixture.quot_test_declarations kernel_quot_universes
+    (fun _ => false) [] 2 Relevant (KFull.read 0 QuotFixture.quot_test_lift)
+    (KFull.read 0 QuotFixture.quot_test_true) = true.
+Proof. reflexivity. Qed.
+
+Example kernel_quot_contraction_declines_an_unregistered_eliminator :
+  KSubst.contract_quot QuotFixture.quot_test_declarations template_exact_universes Relevant
+    (KFull.read 0 QuotFixture.quot_test_lift) = None.
 Proof. reflexivity. Qed.
 
 Example kernel_fix_contraction_requires_a_constructor_argument :

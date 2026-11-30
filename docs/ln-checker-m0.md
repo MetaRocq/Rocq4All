@@ -1031,3 +1031,21 @@ audit.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-fix-argument-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-fix-argument-assumptions.txt)
+
+### Quotient contraction on encoded terms
+
+The encoded head reducer contracts a registered quotient lift when its
+selected binder is relevant and the argument already exposes a quotient
+constructor. It checks the original quotient metadata, applies the handler
+to the encoded payload, and preserves the remaining arguments. The typed
+certificate reuses the annotated quotient rule. The executable contraction
+runs on encoded terms.
+
+Three regressions cover contraction to the encoded handler application,
+head comparison after beta reduction, and decline without registration.
+All 184 LN examples passed with ordinary universe checking. All globals
+in the thirteen-query audit occur in the reference audit. The complete
+environment pilot still uses its existing local conversion backend.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-quotient-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-quotient-assumptions.txt)

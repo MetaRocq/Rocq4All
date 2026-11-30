@@ -4,6 +4,7 @@
 From Stdlib Require Import List Arith Lia.
 From MetaRocq.Utils Require Import MRSquash PartialFixpoint.
 From Partial Require Import Util Partial PFix.
+From Equations.Prop Require Import DepElim.
 From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
 From MetaRocq.PCUIC.Syntax Require Import PCUICClosed.
 From MetaRocq.Common Require Import BasicAst config Kernames Universes.
@@ -24,7 +25,8 @@ From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback
   TemplateConversionFoundations TemplateConversion TemplateConversionPartialProofs
   TemplateConversionEnvironmentModel TemplateConversionDeltaFreeCaseSoundness
   TemplateConversionDeltaFreeApplications TemplateConversionDeltaFreeSoundness
-  TemplateConversionDeltaFreeSteps
+  TemplateConversionDeltaFreeSteps TemplateConversionDeltaFreeQuotSoundness
+  TemplateConversionDeltaFreeConstantSoundness
   TemplateNestedPositivitySoundness.
 From MetaRocq.UntypedSafeChecker Require Import
   OracleWhnfAtoms OracleWhnfStatement OracleWhnfApp UntypedConversion UntypedRelevance UntypedSpineNormal.
@@ -588,7 +590,7 @@ Proof.
   rewrite map_free_decompose.
   destruct (template_inductive declarations (ci_ind ci)) as [[md idecl]|]; [|reflexivity].
   destruct (AstUtils.decompose_app receiver) as [head arguments].
-  destruct head as [i|name|key xs|s|t kind A|na A B|na A b|na v A b|f xs
+  destruct head as [i|name|key xs|s|t kind A|na A B|na A b|na v A b|nested xs
     |kn u|ind u|ind n u|info p c brs|p c|defs n|defs n|w|x|str|u array default A|ind n];
     try reflexivity.
   cbn [K.map_free K.map_free_step].
@@ -604,6 +606,99 @@ Proof.
   destruct (template_fields_context (ci_ind ci) (Ast.puinst predicate) md ctor
     (Ast.pparams predicate) (Ast.bcontext branch)) as [fields|]; [|reflexivity].
   now destruct (template_context_values fields (skipn (ci_npar ci) arguments)).
+Qed.
+
+(** Quotient eliminators inspect the registered declarations and the marked
+    argument's relevance before looking for a constructor. *)
+Local Definition quotient_eliminator declarations universes name instance :=
+  if template_quot_registered universes name then
+    match template_lookup declarations name with
+    | Some (Ast.Env.ConstantDecl cb) =>
+        match Ast.Env.cst_quot cb with
+        | Some MetaRocq.Common.Environment.QuotLift =>
+            match TemplatePartial.template_quot_relevance cb instance 5 with
+            | Some Relevant => Some 5
+            | _ => None
+            end
+        | Some MetaRocq.Common.Environment.QuotInd =>
+            match TemplatePartial.template_quot_relevance cb instance 4 with
+            | Some Relevant => Some 4
+            | _ => None
+            end
+        | _ => None
+        end
+    | _ => None
+    end
+  else None.
+
+Local Definition quotient_contraction declarations matched args :=
+  match nth_error args matched with
+  | Some receiver =>
+      match TemplatePartial.p_quot_mk_spine declarations receiver, nth_error args 3 with
+      | Some payload, Some handler =>
+          Some (Ast.mkApps handler (payload :: skipn (S matched) args))
+      | _, _ => None
+      end
+  | None => None
+  end.
+
+Local Definition raw_quot_contract declarations universes (raw : Ast.term) :=
+  match raw with
+  | Ast.tApp (Ast.tConst name instance) args =>
+      match quotient_eliminator declarations universes name instance with
+      | Some matched => quotient_contraction declarations matched args
+      | None => None
+      end
+  | _ => None
+  end.
+
+Definition contract_quot declarations universes r (subject : K.term) :=
+  match r with
+  | Irrelevant => None
+  | Relevant => option_map K.encode (raw_quot_contract declarations universes (K.syntax subject))
+  end.
+
+Local Lemma quotient_payload_map_free declarations f raw :
+  TemplatePartial.p_quot_mk_spine declarations (K.map_free f 0 raw) =
+  option_map (K.map_free f 0) (TemplatePartial.p_quot_mk_spine declarations raw).
+Proof.
+  unfold TemplatePartial.p_quot_mk_spine.
+  rewrite map_free_decompose.
+  destruct (AstUtils.decompose_app raw) as [head args].
+  destruct head as [i|name|key xs|s|t kind A|na A B|na A b|na v A b|nested xs
+    |kn inst|ind inst|ind n inst|ci predicate receiver branches|p c|defs n|defs n|w|x|str|u array default A|ind n];
+    try reflexivity.
+  destruct args as [|ty [|rel [|payload [|extra args]]]]; try reflexivity.
+  cbn [K.map_free K.map_free_step map].
+  destruct (template_lookup declarations kn) as [[cb|md]|]; try reflexivity.
+  destruct (Ast.Env.cst_quot cb) as [kind|]; try reflexivity.
+  now destruct kind.
+Qed.
+
+Lemma contract_quot_read declarations universes size r raw :
+  contract_quot declarations universes r (K.read size raw) =
+  match r with
+  | Relevant => option_map (K.read size) (raw_quot_contract declarations universes raw)
+  | Irrelevant => None
+  end.
+Proof.
+  destruct r; [|reflexivity].
+  destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
+    |kn u|ind u|ind n u|ci predicate receiver branches|p c|defs n|defs n|w|x|str|u array default A|ind n];
+    try reflexivity.
+  destruct head as [i|name|key xs|s|t kind A|na A B|na A b|na v A b|nested xs
+    |kn inst|ind inst|ind n inst|ci predicate receiver branches|p c|defs n|defs n|w|x|str|u array default A|ind n];
+    try reflexivity.
+  cbn [contract_quot raw_quot_contract K.read K.read_at K.syntax K.map_free_shared syntax_equal
+    K.map_free K.map_free_step].
+  destruct (quotient_eliminator declarations universes kn inst) as [matched|]; [|reflexivity].
+  unfold quotient_contraction. rewrite !nth_error_map.
+  destruct (nth_error args matched) as [receiver|]; [|reflexivity].
+  cbn [option_map]. rewrite quotient_payload_map_free.
+  destruct (TemplatePartial.p_quot_mk_spine declarations receiver) as [payload|]; [|reflexivity].
+  destruct (nth_error args 3) as [handler|]; [|reflexivity].
+  cbn [option_map]. rewrite skipn_map. unfold K.read, K.read_at, K.map_free_shared, syntax_equal.
+  rewrite map_free_mkApps. reflexivity.
 Qed.
 
 Local Lemma map_free_beta_spine f args : forall newest older body,
@@ -1021,7 +1116,11 @@ Local Definition contract_redex declarations universes unfolds (locals : K.conte
   | None =>
       match contract_fix r subject with
       | Some next => Some next
-      | None => contract_case declarations universes (length locals) r subject
+      | None =>
+          match contract_quot declarations universes r subject with
+          | Some next => Some next
+          | None => contract_case declarations universes (length locals) r subject
+          end
       end
   end.
 
@@ -1377,6 +1476,124 @@ Proof.
     by (unfold trans_local; now rewrite length_map).
   rewrite term_relevance_read.
   exact (relevance_typed_view wfΣ hInj hNorm view Γ subject A typed s sorted).
+Qed.
+
+Local Definition identity_head_call (q : template_request) : template_response q -> Prop :=
+  match q as q return template_response q -> Prop with
+  | request_whnf _ raw => fun answer => answer = Some raw
+  | _ => fun _ => False
+  end.
+
+Local Lemma identity_head_typed Γ source A answer :
+  typing Σ Γ source A -> is_relevant typing Σ Γ A -> answer <> None ->
+  TemplateDeltaFreeSource.under identity_head_call
+    (TemplatePartial.call_whnf (trans_local Γ) (trans source)) answer ->
+  TemplateDeltaFreeSource.result (Σ := Σ) Γ source A answer.
+Proof.
+  intros typed _ _ execution. cbn [TemplatePartial.call_whnf] in execution.
+  depelim execution. depelim execution. cbn [identity_head_call] in H. subst.
+  now apply TemplateDeltaFreeSource.result_refl.
+Qed.
+
+Local Lemma quotient_contraction_execution declarations Γ name instance cb args matched residual :
+  TemplatePartial.template_quot_relevance cb instance matched = Some Relevant ->
+  quotient_contraction declarations matched args = Some residual ->
+  TemplateDeltaFreeSource.under identity_head_call
+    (TemplatePartial.p_quot_step declarations Γ (Ast.tConst name instance) cb instance args matched)
+    (Some residual).
+Proof.
+  intros mark stepped. unfold quotient_contraction in stepped.
+  unfold TemplatePartial.p_quot_step.
+  destruct (nth_error args matched) as [receiver|]; [|discriminate].
+  rewrite mark. cbn [TemplatePartial.action_bind TemplatePartial.lift_option TemplatePartial.call_whnf orec_bind].
+  eapply TemplateDeltaFreeSource.under_call with (value := Some receiver); [reflexivity|].
+  destruct (TemplatePartial.p_quot_mk_spine declarations receiver) as [payload|]; [|discriminate].
+  destruct (nth_error args 3) as [handler|]; [|discriminate].
+  injection stepped as <-.
+  eapply TemplateDeltaFreeSource.under_call
+    with (value := Some (Ast.mkApps handler (payload :: skipn (S matched) args)));
+    [reflexivity|constructor].
+Qed.
+
+Local Lemma quotient_spine_result declarations universes Γ source A name instance args matched residual :
+  template_constants_translated Σ declarations ->
+  typing Σ Γ source A -> is_relevant typing Σ Γ A ->
+  trans source = Ast.tApp (Ast.tConst name instance) args ->
+  quotient_eliminator declarations universes name instance = Some matched ->
+  quotient_contraction declarations matched args = Some residual ->
+  TemplateDeltaFreeSource.result (Σ := Σ) Γ source A (Some residual).
+Proof.
+  intros translated checked relevant erased selected stepped.
+  destruct (UntypedSpineNormal.spine_normal wfΣ hNorm hInj source Γ A checked)
+    as [normal [normal_erased [normal_conv normal_plain]]].
+  pose proof (snd (conv_typing wfΣ _ _ _ _ normal_conv)) as checked_normal.
+  eapply (TemplateDeltaFreeSource.result_conversion wfΣ); [exact normal_conv|].
+  eapply (TemplateDeltaFreeSteps.result_strip_lifts wfΣ hNorm hInj);
+    [exact checked_normal|exact relevant|].
+  intros B typed related.
+  assert (plain : UntypedSpineNormal.spine_plain (strip_lifts normal)).
+  { unfold UntypedSpineNormal.spine_plain, strip_lifts.
+    now rewrite UntypedSpineNormal.strip_up_strip_lifts. }
+  assert (unlifted : strip_up (strip_lifts normal) = strip_lifts normal).
+  { pose proof (strip_lifts_unlifted normal). destruct (strip_lifts normal); try reflexivity; contradiction. }
+  assert (raw : trans (strip_lifts normal) = Ast.tApp (Ast.tConst name instance) args).
+  { now rewrite trans_strip_lifts, normal_erased. }
+  destruct (TemplateDeltaFreeQuotSource.constant_spine_unlifted
+    wfΣ hNorm hInj Γ _ B name instance args typed unlifted plain raw)
+    as [arguments [shape args_eq]].
+  rewrite shape in typed |- *.
+  destruct (annotated_mkApps_head typed) as [head_type head_typed].
+  destruct (PCUICNormalSound.inversion_Const_parts head_typed) as [cb [declared _]].
+  pose proof (fst translated name cb declared) as found.
+  unfold quotient_eliminator in selected.
+  destruct (template_quot_registered universes name); [|discriminate].
+  rewrite found in selected. cbn [trans_constant_body Ast.Env.cst_quot] in selected.
+  destruct (cst_quot cb) as [kind|] eqn:tag; [|discriminate].
+  destruct kind; try discriminate.
+  - destruct (TemplatePartial.template_quot_relevance (trans_constant_body cb) instance 5)
+      as [[|]|] eqn:mark; try discriminate.
+    injection selected as <-.
+    eapply (TemplateDeltaFreeQuotSource.quot_lift_dispatch_generic wfΣ hNorm hInj hHeads
+      identity_head_call identity_head_typed translated); try eassumption.
+    cbn [trans]. rewrite args_eq. now apply quotient_contraction_execution.
+  - destruct (TemplatePartial.template_quot_relevance (trans_constant_body cb) instance 4)
+      as [[|]|] eqn:mark; try discriminate.
+    injection selected as <-.
+    eapply (TemplateDeltaFreeConstantSource.quot_ind_dispatch_generic wfΣ hNorm hInj
+      identity_head_call); try eassumption.
+    cbn [trans]. rewrite args_eq. now apply quotient_contraction_execution.
+Qed.
+
+Theorem contract_quot_reaches declarations universes Γ source result :
+  template_constants_translated Σ declarations ->
+  typed_relevant (Σ := Σ) Γ source ->
+  contract_quot declarations universes Relevant (K.read (length Γ) (trans source)) = Some result ->
+  result = K.read (length Γ) (K.close (length Γ) result) /\
+  reaches (Σ := Σ) Γ source (K.close (length Γ) result).
+Proof.
+  intros translated (carrier & s & typed & sorted & nonproof) stepped.
+  rewrite contract_quot_read in stepped.
+  destruct (trans source) as
+    [i|name|key args|u|t kind A|na A B|na A b|na v A b|head args
+    |kn u|ind u|ind n u|ci p c brs|p c|defs n|defs n|w|x|str|u array default A|ind n]
+    eqn:erased; try discriminate.
+  destruct head as
+    [i|name|key xs|u|t kind A|na A B|na A b|na v A b|nested xs
+    |kn instance|ind u|ind n u|ci p c brs|p c|defs n|defs n|w|x|str|u array default A|ind n];
+    try discriminate.
+  cbn [raw_quot_contract] in stepped.
+  destruct (quotient_eliminator declarations universes kn instance) as [matched|] eqn:selected;
+    [|discriminate].
+  destruct (quotient_contraction declarations matched args) as [residual|] eqn:reduced;
+    [|discriminate].
+  cbn [option_map] in stepped. injection stepped as <-. rewrite K.close_read. split; [reflexivity|].
+  assert (relevant : is_relevant typing Σ Γ carrier).
+  { exists s. split; [exact sorted|constructor].
+    destruct s; cbn in *; first [reflexivity | discriminate]. }
+  destruct (quotient_spine_result declarations universes Γ source carrier kn instance args matched residual
+    translated typed relevant erased selected reduced) as [[target [shape [_ converted]]]].
+  intros T assigned. apply sq. exists target. injection shape as <-.
+  split; [reflexivity|exact (PCUICNormalSound.conversion_retype wfΣ converted assigned)].
 Qed.
 
 Theorem contract_case_reaches declarations universes Γ source result :
@@ -1888,9 +2105,12 @@ Proof.
   - injection stepped as <-. eapply contract_application_reaches; eassumption.
   - destruct (contract_fix Relevant (K.read (length Γ) (trans source))) as [next|] eqn:fixed.
     + injection stepped as <-. eapply contract_fix_reaches; eassumption.
-    + rewrite K.read_context_length in stepped.
-      unfold trans_local in stepped. rewrite length_map in stepped.
-      eapply contract_case_reaches; eassumption.
+    + destruct (contract_quot declarations universes Relevant
+        (K.read (length Γ) (trans source))) as [next|] eqn:quotient.
+      * injection stepped as <-. eapply contract_quot_reaches; eassumption.
+      * rewrite K.read_context_length in stepped.
+        unfold trans_local in stepped. rewrite length_map in stepped.
+        eapply contract_case_reaches; eassumption.
 Qed.
 
 Local Lemma reaches_encoded_receiver Γ raw residual next
