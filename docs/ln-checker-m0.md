@@ -1516,3 +1516,19 @@ The assumption audit stayed within the reference globals.
 
 [Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-projection-validation.json) ·
 [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-projection-assumptions.txt)
+
+### Guarded singleton exposure in function position
+
+Encoded head reduction can contract a guarded singleton in the function
+position of a nonempty application. It carries the original arguments through
+the step and restarts head reduction, so a branch that returns a lambda can
+then consume those arguments. The annotated certificate and counted replay
+cover the rebuilt spine. The original singleton proof remains unevaluated.
+
+All eight modules and 230 focused Rocq examples passed. The two environment
+entries agreed on all 63 small native fixture outcomes, with identical checked
+output for 42 accepted inputs. The assumption audit stayed within the
+reference globals.
+
+[Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-application-validation.json) ·
+[Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-application-assumptions.txt)

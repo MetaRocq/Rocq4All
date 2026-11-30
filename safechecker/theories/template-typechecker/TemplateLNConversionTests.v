@@ -1912,6 +1912,38 @@ Proof.
     + apply hasdef_ret.
 Qed.
 
+Example kernel_singleton_head_reduction_descends_through_an_application_head :
+  let identity := Ast.tLambda label direct_B (Ast.tRel 0) in
+  let singleton :=
+    match kernel_singleton_case with
+    | Ast.tCase info predicate receiver _ =>
+      Ast.tCase info
+        {| Ast.puinst := predicate.(Ast.puinst); Ast.pparams := predicate.(Ast.pparams);
+           Ast.pcontext := predicate.(Ast.pcontext); Ast.preturn := Ast.tProd label direct_B direct_B;
+           Ast.pinvert := predicate.(Ast.pinvert) |}
+        receiver [ln_case_branch identity]
+    | term => term
+    end in
+  KConv.reduce_with_singleton direct_env template_exact_universes (fun _ => false)
+    (KFull.read_context kernel_singleton_context) Relevant
+    (KFull.read 1 (Ast.mkApps singleton [direct_true]))
+    ↦ KFull.read 1 direct_true.
+Proof.
+  cbv zeta.
+  eapply KConv.reduce_with_singleton_advance.
+  - apply KSubst.reduce_head_execution. apply KSubst.head_stable. reflexivity.
+  - unfold KConv.run_singleton.
+    eapply hasdef_bind.
+    + unfold KSubst.contract_singleton.
+      eapply hasdef_bind; [kernel_compare_fixture|apply hasdef_ret].
+    + apply hasdef_ret.
+  - eapply KConv.reduce_with_singleton_stop.
+    + apply KSubst.reduce_head_execution.
+      eapply KSubst.head_advance; [reflexivity|].
+      apply KSubst.head_stable. reflexivity.
+    + apply hasdef_ret.
+Qed.
+
 Example kernel_conversion_observes_guarded_singleton_reduction :
   KConv.run_with_singleton direct_env template_exact_universes (fun _ => false)
     (KFull.read_context kernel_singleton_context) (KFull.read 1 kernel_singleton_case)

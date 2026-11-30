@@ -1045,6 +1045,16 @@ Local Definition relevant_case declarations ci :=
 
 (** Attempt guarded singleton contraction at the head demanded by a relevant
     case, keeping the surrounding predicate and branches intact. *)
+Local Definition singleton_function (head : Ast.term) : bool :=
+  match head with
+  | Ast.tCase _ _ _ _ | Ast.tProj _ _ => true
+  | _ => false
+  end.
+
+Local Lemma singleton_function_read size (head : Ast.term) :
+  singleton_function (K.syntax (K.read size head)) = singleton_function head.
+Proof. now destruct head. Qed.
+
 Fixpoint contract_singleton_receiver declarations compare locals (subject : Ast.term)
     : partial (option K.term) :=
   match subject with
@@ -1054,6 +1064,12 @@ Fixpoint contract_singleton_receiver declarations compare locals (subject : Ast.
           (fun next => p_ret (option_map (fun next =>
             K.encode (Ast.tCase ci p (K.syntax next) branches)) next))
       else contract_singleton declarations compare locals Relevant (K.encode subject)
+  | Ast.tApp head ((_ :: _) as args) =>
+      if singleton_function head then
+        p_bind (contract_singleton_receiver declarations compare locals head)
+          (fun next => p_ret (option_map (fun next =>
+            K.encode (Ast.mkApps (K.syntax next) args)) next))
+      else p_ret None
   | Ast.tProj p receiver =>
       p_bind (contract_singleton_receiver declarations compare locals receiver)
         (fun next => p_ret (option_map (fun next =>
@@ -4092,6 +4108,28 @@ Proof.
       K.read (length Γ) (Ast.tProj pr (K.close (length Γ) next))).
     { rewrite encoded at 1. reflexivity. }
     rewrite read_projection, K.close_read. exact (conj eq_refl reached). }
+  9: {
+    destruct args as [|arg args].
+    { cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
+        K.map_free K.map_free_step K.syntax contract_singleton_receiver map] in observed.
+      now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. }
+    change ((if singleton_function (K.syntax (K.read (length Γ) fn)) then
+      p_bind (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+        Relevant (K.read (length Γ) fn))
+        (fun next => p_ret (option_map (fun next => K.encode (Ast.mkApps (K.syntax next)
+          (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args)))) next))
+      else p_ret None) ↦ Some result) in observed.
+    rewrite singleton_function_read in observed.
+    destruct (singleton_function fn) eqn:chosen.
+    2:{ now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. }
+    apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in observed as [next [stepped returned]].
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+    destruct next as [next|]; [|discriminate].
+    injection returned as <-.
+    eapply encoded_spine_reaches; try eassumption; try reflexivity.
+    - now destruct fn.
+    - now destruct fn.
+    - intros child child_typed shape. exact (IH fn child next shape child_typed stepped). }
   all: try solve [
     lazymatch type of erased with trans ?t = ?raw =>
       change (contract_singleton declarations compare (K.read_context (trans_local Γ))
@@ -4161,6 +4199,23 @@ Proof.
       cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
         K.map_free K.map_free_step K.syntax contract_singleton_receiver p_bind].
       exists (IH receiver child child_typed shape). constructor. }
+    9: {
+      destruct args as [|arg args]; [constructor|].
+      change (defined (if singleton_function (K.syntax (K.read (length Γ) fn)) then
+        p_bind (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+          Relevant (K.read (length Γ) fn))
+          (fun next => p_ret (option_map (fun next => K.encode (Ast.mkApps (K.syntax next)
+            (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args)))) next))
+        else p_ret None)).
+      rewrite singleton_function_read.
+      destruct (singleton_function fn) eqn:chosen; [|constructor].
+      assert (atomic : Ast.isApp fn = false) by now destruct fn.
+      assert (spine : trans t = Ast.mkApps fn (arg :: args)).
+      { now rewrite atom_mkApps by (assumption || discriminate). }
+      destruct (spine_source wfΣ hInj hNorm Γ fn atomic t (arg :: args) relevant_subject spine)
+        as [rigid|[[child [child_typed shape]]]].
+      { now destruct fn. }
+      cbn [p_bind]. exists (IH fn child child_typed shape). constructor. }
     all: destruct relevant_subject as (A & subject_sort & checked & sorted & marked).
     all: try solve [
       lazymatch type of same with trans ?t = ?raw =>
@@ -5968,6 +6023,46 @@ Proof.
       exact (projection_work_decreases declarations (template_universes Σ) completed
         (trans_local Γ) pr receiver (K.close (length Γ) next) output count
         (IH receiver child next child_typed shape receiver_step) execution). }
+    9: {
+      destruct args as [|arg args].
+      { cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
+          K.map_free K.map_free_step K.syntax contract_singleton_receiver map] in stepped.
+        now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in stepped. }
+      change ((if singleton_function (K.syntax (K.read (length Γ) fn)) then
+        p_bind (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+          Relevant (K.read (length Γ) fn))
+          (fun next => p_ret (option_map (fun next => K.encode (Ast.mkApps (K.syntax next)
+            (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args)))) next))
+        else p_ret None) ↦ Some target) in stepped.
+      rewrite singleton_function_read in stepped.
+      destruct (singleton_function fn) eqn:chosen.
+      2:{ now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in stepped. }
+      apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in stepped as [next [head_step returned]].
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+      destruct next as [next|]; [|discriminate].
+      injection returned as <-.
+      assert (atomic : Ast.isApp fn = false) by now destruct fn.
+      assert (spine : trans t = Ast.mkApps fn (arg :: args)).
+      { now rewrite atom_mkApps by (assumption || discriminate). }
+      destruct (spine_source wfΣ hInj hNorm Γ fn atomic t (arg :: args) subject_typed spine)
+        as [rigid|[[child [child_typed shape]]]].
+      { now destruct fn. }
+      pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations compare Γ
+        view guard_sound fn child next shape child_typed head_step)) as encoded.
+      assert (read_spine : K.encode (Ast.mkApps (K.syntax next)
+        (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args))) =
+        K.read (length Γ) (Ast.mkApps (K.close (length Γ) next) (arg :: args))).
+      { rewrite encoded at 1.
+        unfold K.read, K.read_at, K.map_free_shared, syntax_equal.
+        cbn [K.syntax]. now rewrite map_free_mkApps. }
+      change (exists remaining, work
+        (K.close (length Γ) (K.encode (Ast.mkApps (K.syntax next)
+          (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args)))))
+        output remaining /\ remaining < count).
+      rewrite read_spine, K.close_read.
+      exact (application_work_decreases declarations (template_universes Σ) completed
+        (trans_local Γ) fn (K.close (length Γ) next) (arg :: args) output count
+        (IH fn child next child_typed shape head_step) execution). }
     all: destruct subject_typed as (A & subject_sort & checked & sorted & marked).
     all: try solve [
       lazymatch type of same with trans ?t = ?raw =>
