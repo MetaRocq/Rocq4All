@@ -1186,7 +1186,7 @@ Local Definition raw_case_contract declarations universes (subject : Ast.term) :
   | _ => None
   end.
 
-Local Lemma map_free_decompose f depth receiver :
+Lemma map_free_decompose f depth receiver :
   AstUtils.decompose_app (K.map_free f depth receiver) =
   let '(head, args) := AstUtils.decompose_app receiver in
   (K.map_free f depth head, map (K.map_free f depth) args).
@@ -4597,6 +4597,27 @@ Proof.
   now apply contract_step_decreases.
 Qed.
 
+(** Replaying the retained execution through the encoded steps preserves its
+    result. The terminal encoded term may still require rules absent from the
+    encoded reducer. *)
+Local Lemma head_execution_replays subject result :
+  head_execution declarations universes unfolds locals Relevant subject result ->
+  forall raw residual cost, subject = encode raw -> work raw residual cost ->
+    exists raw' remaining, result = encode raw' /\
+      work raw' residual remaining /\ remaining <= cost.
+Proof.
+  induction 1 as [subject stable|subject next result advanced finished IH].
+  - intros raw residual cost read_source execution.
+    exists raw, cost. now repeat split.
+  - intros raw residual cost read_source execution. subst subject.
+    destruct (head_step_decreases raw next advanced)
+      as [next_raw [read_next decreases]].
+    destruct (decreases residual cost execution) as [next_cost [replayed smaller]].
+    destruct (IH next_raw residual next_cost read_next replayed)
+      as [raw' [remaining [read_result [continued bounded]]]].
+    exists raw', remaining. repeat split; try assumption. lia.
+Qed.
+
 Local Lemma encoded_head_accessible_from_work
   (decreases : forall raw next residual cost, step (encode raw) = Some next ->
     work raw residual cost ->
@@ -4650,6 +4671,22 @@ Proof.
   exists (trans head), cost. exact measured.
 Qed.
 
+Local Lemma translated_local_bodies_scoped Γ (wfΓ : wf_local Σ Γ) :
+  forall index declaration body, nth_error (trans_local Γ) index = Some declaration ->
+  TemplateBasicAst.decl_body declaration = Some body ->
+  Ast.closedn (length (trans_local Γ) - S index) body = true.
+Proof.
+  pose proof (scoped_bodies_from_context Γ (closed_wf_local wfΣ wfΓ)) as scoped.
+  unfold trans_local. rewrite length_map.
+  intros index declaration body selected defined_body. rewrite nth_error_map in selected.
+  destruct (nth_error Γ index) as [decl|] eqn:found; [|discriminate].
+  cbn [option_map] in selected. injection selected as <-.
+  cbn [trans_decl TemplateBasicAst.map_decl TemplateBasicAst.decl_body] in defined_body.
+  destruct (decl_body decl) as [raw_body|] eqn:present; [|discriminate].
+  cbn [option_map] in defined_body. injection defined_body as <-.
+  exact (scoped index decl raw_body found present).
+Qed.
+
 Theorem reduce_head_typed_defined unfolds Γ t A s :
   typing Σ Γ t A -> typing Σ Γ A (tSort s) ->
   Sort.is_sprop s = false ->
@@ -4658,18 +4695,7 @@ Theorem reduce_head_typed_defined unfolds Γ t A s :
 Proof.
   intros typed sorted relevant.
   destruct (typed_head_has_work Γ t A s typed sorted relevant) as [residual [cost execution]].
-  pose proof (scoped_bodies_from_context Γ (closed_wf_local wfΣ (typing_wf_local typed))) as scoped.
-  assert (raw_scoped : forall index declaration body, nth_error (trans_local Γ) index = Some declaration ->
-    TemplateBasicAst.decl_body declaration = Some body ->
-    Ast.closedn (length (trans_local Γ) - S index) body = true).
-  { unfold trans_local. rewrite length_map.
-    intros index declaration body selected defined_body. rewrite nth_error_map in selected.
-    destruct (nth_error Γ index) as [decl|] eqn:found; [|discriminate].
-    cbn [option_map] in selected. injection selected as <-.
-    cbn [trans_decl TemplateBasicAst.map_decl TemplateBasicAst.decl_body] in defined_body.
-    destruct (decl_body decl) as [raw_body|] eqn:present; [|discriminate].
-    cbn [option_map] in defined_body. injection defined_body as <-.
-    exact (scoped index decl raw_body found present). }
+  pose proof (translated_local_bodies_scoped Γ (typing_wf_local typed)) as raw_scoped.
   pose proof (TemplateDeltaFreeTotality.translated_quotient_bodies_opaque wfΣ
     (template_constants_of_translation wfΣ translated)) as opaque.
   replace (length Γ) with (length (trans_local Γ))
@@ -4681,6 +4707,55 @@ Proof.
     as [raw' [-> decreases]].
   destruct (decreases answer measured worked) as [cost' [reduced smaller]].
   now exists raw', cost'.
+Qed.
+
+Theorem reduce_head_typed_replays unfolds Γ t A result residual cost :
+  typing Σ Γ t A ->
+  @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ) completed
+    (trans_local Γ) (trans t) residual cost ->
+  reduce_head declarations (template_universes Σ) unfolds
+    (K.read_context (trans_local Γ)) Relevant (K.read (length Γ) (trans t)) ↦ result ->
+  exists remaining,
+    @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ) completed
+      (trans_local Γ) (K.close (length Γ) result) residual remaining /\ remaining <= cost.
+Proof.
+  intros typed execution observed.
+  apply reduce_head_execution in observed.
+  rewrite <- (trans_local_length Γ) in observed.
+  pose proof (translated_local_bodies_scoped Γ (typing_wf_local typed)) as scoped.
+  pose proof (TemplateDeltaFreeTotality.translated_quotient_bodies_opaque wfΣ
+    (template_constants_of_translation wfΣ translated)) as opaque.
+  destruct (head_execution_replays declarations (template_universes Σ) completed
+    (trans_local Γ) unfolds scoped opaque _ _ observed (trans t) residual cost eq_refl execution)
+    as [raw [remaining [-> [replayed bounded]]]].
+  rewrite <- (trans_local_length Γ), K.close_read.
+  now exists remaining.
+Qed.
+
+(** The encoded residual retains the same annotated head witness. This
+    observation leaves the completeness of the encoded stopping cases as
+    a separate obligation. *)
+Theorem reduce_head_typed_normal_witness unfolds Γ t A s result :
+  typing Σ Γ t A -> typing Σ Γ A (tSort s) ->
+  Sort.is_sprop s = false ->
+  reduce_head declarations (template_universes Σ) unfolds
+    (K.read_context (trans_local Γ)) Relevant (K.read (length Γ) (trans t)) ↦ result ->
+  ∥ {head : term & {cost : nat &
+      (convSpec0 typing Σ Γ t head A *
+       TypingCertificates.whnf Σ Γ head *
+       @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ) completed
+         (trans_local Γ) (K.close (length Γ) result) (trans head) cost)%type}} ∥.
+Proof.
+  intros typed sorted relevant observed.
+  destruct (template_split_value_head_total wfΣ hInj hHeads hNorm hComparison
+    (declarations := declarations) translated Γ t A s typed sorted relevant)
+    as [head [[converted normal] execution]].
+  change (graph (@template_split_body declarations (template_universes Σ) completed)
+    (split_local (request_whnf (trans_local Γ) (trans t))) (Some (trans head))) in execution.
+  apply TemplateDeltaFreeTotality.finite_graph_has_work in execution as [cost measured].
+  destruct (reduce_head_typed_replays unfolds Γ t A result (trans head) cost typed measured observed)
+    as [remaining [replayed bounded]].
+  constructor. exists head, remaining. exact (converted, normal, replayed).
 Qed.
 
 Theorem compare_head_residuals_typed_defined unfolds Γ lhs rhs A s :

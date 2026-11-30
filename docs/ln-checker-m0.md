@@ -1309,3 +1309,25 @@ a completeness proof for its local comparisons.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-case-typing-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-case-typing-assumptions.txt)
+
+## Compare encoded values at a record carrier
+
+The carrier-aware comparison uses the original record metadata to construct
+projections of both encoded operands, then compares the projections recursively
+in the encoded context. The soundness proof relates those comparisons through
+the dependent constructor telescope and derives annotated record eta at the
+supplied carrier. At SProp the entry returns before inspecting either operand.
+Focused examples exercise distinct locals at a zero-field record, a parameterized
+record and its projection expansion, and unequal primitive integers.
+
+The typed head-reduction replay theorem preserves the reference result and its
+annotated normal witness, with a nonincreasing count of retained work. The
+reference execution supplies evidence for the proof. Runtime head reduction
+continues to execute the encoded steps. Establishing agreement of the encoded
+stopping cases and proving recursive conversion completeness remain prerequisites
+for switching the complete environment checker.
+
+Eight modules and 221 focused Rocq examples passed with ordinary universe
+checking. The four assumption queries used only globals in the reference audit.
+[Validation](../tools/benchmarks/ln-checker-m0/kernel-typed-comparison-validation.json)
+[Assumptions](../tools/benchmarks/ln-checker-m0/kernel-typed-comparison-assumptions.txt)

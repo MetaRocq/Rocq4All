@@ -1757,6 +1757,28 @@ Example kernel_conversion_discriminates_compact_naturals_before_exposure :
     (Ast.tNat ln_test_nat (NatLit.of_N 99999%N)) ↦ Some false.
 Proof. kernel_compare_fixture. Qed.
 
+Example kernel_conversion_discriminates_distinct_primitive_integers :
+  kernel_compare [] (Ast.tInt 0%uint63) (Ast.tInt 1%uint63) ↦ Some false.
+Proof. kernel_compare_fixture. Qed.
+
+Example kernel_conversion_at_a_unit_record_accepts_distinct_locals :
+  KConv.run_at_carrier unit_eta_env template_exact_universes (fun _ => false)
+    (KFull.read_context unit_eta_context) Sort.type0 (KFull.read 2 unit_eta_type)
+    (KFull.read 2 (Ast.tRel 0)) (KFull.read 2 (Ast.tRel 1)) ↦ Some true.
+Proof. apply hasdef_ret. Qed.
+
+Example kernel_conversion_at_a_record_compares_its_encoded_fields :
+  KConv.run_at_carrier direct_parameterized_env template_exact_universes (fun _ => false)
+    (KFull.read_context parameterized_eta_context) Sort.type0 (KFull.read 1 parameterized_eta_type)
+    (KFull.read 1 (Ast.tRel 0)) (KFull.read 1 parameterized_eta_expansion) ↦ Some true.
+Proof.
+  unfold KConv.run_at_carrier, parameterized_eta_context, parameterized_eta_type,
+    parameterized_eta_expansion.
+  eapply hasdef_bind.
+  - kernel_compare_fixture.
+  - apply hasdef_ret.
+Qed.
+
 Example kernel_head_step_does_not_reduce_an_irrelevant_case_receiver :
   let info := {| ci_ind := direct_proof; ci_npar := 0; ci_relevance := Irrelevant |} in
   let proof := Ast.tLetIn irrelevant_label (Ast.tConstruct direct_proof 0 [])
