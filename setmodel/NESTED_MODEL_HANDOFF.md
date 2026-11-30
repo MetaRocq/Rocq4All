@@ -9,7 +9,7 @@
 5. **Checks:**
    - real-all -q 0, coverage 0, PA_IDENTICAL.
    - Timings (s, before→after): CtorTyping 32.20→31.97, BornDen 11.18→11.40 (+2%), BornAll 3.95→3.92, BodiesFinal 6.39→6.34, U2 5.99→6.00, CopiesG 6.01→6.01, IContainerIx 3.27→3.20, new Npr 2.37. Gate ModelNestedEnvTests 101.7 (was ~103.6).
-   - long-test-cs re-run: see item 6.
+   - long-test-cs EXIT 0, wall 1913 s. TypingAcceptanceDefs.vo was stale (the Makefile misses the dep on NestedMvpIContainerIx); it was removed and rebuilt.
    - origin/fully-annotated-syntax moved to 7b88c8baf (safechecker only). Not rebased.
 6. **Tools:** design/R159-diag/main.ml.txt (fixed printer; new commands `src i j`, `icn NAME`, `kargs R`). Use with the R158-diag pipeline.
 
