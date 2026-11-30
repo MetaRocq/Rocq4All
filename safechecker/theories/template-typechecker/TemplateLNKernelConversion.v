@@ -1125,7 +1125,7 @@ End Soundness.
 (** Guarded singleton contraction calls encoded type conversion, leaving the
     irrelevant scrutinee untouched. *)
 Definition run_singleton declarations universes unfolds locals rel subject :=
-  TemplateLNKernelSubstitution.contract_singleton_in_head declarations (run declarations universes unfolds) locals rel subject.
+  TemplateLNKernelSubstitution.contract_singleton_in_head declarations universes (run declarations universes unfolds) locals rel subject.
 
 Section SingletonSoundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}

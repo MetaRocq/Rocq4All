@@ -1065,18 +1065,46 @@ Proof.
   revert index. induction args; intros []; cbn; auto.
 Qed.
 
-Local Definition singleton_fix_argument step defs index args :=
-  match fix_argument_index defs index with
+Local Definition quotient_eliminator declarations universes name instance :=
+  if template_quot_registered universes name then
+    match template_lookup declarations name with
+    | Some (Ast.Env.ConstantDecl cb) =>
+        match Ast.Env.cst_quot cb with
+        | Some MetaRocq.Common.Environment.QuotLift =>
+            match TemplatePartial.template_quot_relevance cb instance 5 with
+            | Some Relevant => Some 5
+            | _ => None
+            end
+        | Some MetaRocq.Common.Environment.QuotInd =>
+            match TemplatePartial.template_quot_relevance cb instance 4 with
+            | Some Relevant => Some 4
+            | _ => None
+            end
+        | _ => None
+        end
+    | _ => None
+    end
+  else None.
+
+Local Definition singleton_selected_argument step head args (selected_index : option nat) :=
+  match selected_index with
   | Some selected =>
       match selected_computation step args selected with
       | Some child =>
           p_bind child (fun next =>
-            p_ret (option_map (fun next => K.encode (Ast.tApp (Ast.tFix defs index)
+            p_ret (option_map (fun next => K.encode (Ast.tApp head
               (firstn selected args ++ K.syntax next :: skipn (S selected) args))) next))
       | None => p_ret None
       end
   | None => p_ret None
   end.
+
+Local Definition singleton_fix_argument step defs index args :=
+  singleton_selected_argument step (Ast.tFix defs index) args (fix_argument_index defs index).
+
+Local Definition singleton_quot_argument declarations universes step name instance args :=
+  singleton_selected_argument step (Ast.tConst name instance) args
+    (quotient_eliminator declarations universes name instance).
 
 Local Definition singleton_function (head : Ast.term) : bool :=
   match head with
@@ -1088,34 +1116,37 @@ Local Lemma singleton_function_read size (head : Ast.term) :
   singleton_function (K.syntax (K.read size head)) = singleton_function head.
 Proof. now destruct head. Qed.
 
-Fixpoint contract_singleton_receiver declarations compare locals (subject : Ast.term)
+Fixpoint contract_singleton_receiver declarations universes compare locals (subject : Ast.term)
     : partial (option K.term) :=
   match subject with
   | Ast.tCase ci p receiver branches =>
       if relevant_case declarations ci then
-        p_bind (contract_singleton_receiver declarations compare locals receiver)
+        p_bind (contract_singleton_receiver declarations universes compare locals receiver)
           (fun next => p_ret (option_map (fun next =>
             K.encode (Ast.tCase ci p (K.syntax next) branches)) next))
       else contract_singleton declarations compare locals Relevant (K.encode subject)
+  | Ast.tApp (Ast.tConst name instance) args =>
+      singleton_quot_argument declarations universes
+        (contract_singleton_receiver declarations universes compare locals) name instance args
   | Ast.tApp (Ast.tFix defs index) args =>
-      singleton_fix_argument (contract_singleton_receiver declarations compare locals) defs index args
+      singleton_fix_argument (contract_singleton_receiver declarations universes compare locals) defs index args
   | Ast.tApp head ((_ :: _) as args) =>
       if singleton_function head then
-        p_bind (contract_singleton_receiver declarations compare locals head)
+        p_bind (contract_singleton_receiver declarations universes compare locals head)
           (fun next => p_ret (option_map (fun next =>
             K.encode (Ast.mkApps (K.syntax next) args)) next))
       else p_ret None
   | Ast.tProj p receiver =>
-      p_bind (contract_singleton_receiver declarations compare locals receiver)
+      p_bind (contract_singleton_receiver declarations universes compare locals receiver)
         (fun next => p_ret (option_map (fun next =>
           K.encode (Ast.tProj p (K.syntax next))) next))
   | _ => contract_singleton declarations compare locals Relevant (K.encode subject)
   end.
 
-Definition contract_singleton_in_head declarations compare locals rel (subject : K.term) :=
+Definition contract_singleton_in_head declarations universes compare locals rel (subject : K.term) :=
   match rel with
   | Irrelevant => p_ret None
-  | Relevant => contract_singleton_receiver declarations compare locals (K.syntax subject)
+  | Relevant => contract_singleton_receiver declarations universes compare locals (K.syntax subject)
   end.
 
 Local Definition raw_singleton_plan declarations raw :=
@@ -1318,27 +1349,6 @@ Qed.
 
 (** Quotient eliminators inspect the registered declarations and the marked
     argument's relevance before looking for a constructor. *)
-Local Definition quotient_eliminator declarations universes name instance :=
-  if template_quot_registered universes name then
-    match template_lookup declarations name with
-    | Some (Ast.Env.ConstantDecl cb) =>
-        match Ast.Env.cst_quot cb with
-        | Some MetaRocq.Common.Environment.QuotLift =>
-            match TemplatePartial.template_quot_relevance cb instance 5 with
-            | Some Relevant => Some 5
-            | _ => None
-            end
-        | Some MetaRocq.Common.Environment.QuotInd =>
-            match TemplatePartial.template_quot_relevance cb instance 4 with
-            | Some Relevant => Some 4
-            | _ => None
-            end
-        | _ => None
-        end
-    | _ => None
-    end
-  else None.
-
 Local Definition quotient_contraction declarations matched args :=
   match nth_error args matched with
   | Some receiver =>
@@ -3005,7 +3015,8 @@ Proof.
 Qed.
 
 Local Lemma quotient_argument_typed declarations universes Γ name instance arguments A selected argument :
-  template_constants_translated Σ declarations ->
+  (forall kn cb, declared_constant Σ kn cb ->
+    template_lookup declarations kn = Some (Ast.Env.ConstantDecl (trans_constant_body cb))) ->
   typing Σ Γ (mkApps (tConst name instance) arguments) A ->
   quotient_eliminator declarations universes name instance = Some selected ->
   nth_error arguments selected = Some argument ->
@@ -3014,7 +3025,7 @@ Proof.
   intros translated checked chosen lookup.
   destruct (annotated_mkApps_head checked) as [head_type head_typed].
   destruct (PCUICNormalSound.inversion_Const_parts head_typed) as [cb [declared _]].
-  pose proof (fst translated name cb declared) as found.
+  pose proof (translated name cb declared) as found.
   destruct (ComputationalSoundness.annotated_mkApps_argument checked lookup) as [assigned sorted].
   assert (relevant_sort : Sort.is_sprop (aa_sdom argument) = false).
   { unfold quotient_eliminator in chosen.
@@ -3040,7 +3051,8 @@ Proof.
 Qed.
 
 Local Lemma quotient_argument_origin declarations universes Γ source A name instance args selected argument :
-  template_constants_translated Σ declarations ->
+  (forall kn cb, declared_constant Σ kn cb ->
+    template_lookup declarations kn = Some (Ast.Env.ConstantDecl (trans_constant_body cb))) ->
   typing Σ Γ source A ->
   UntypedSpineNormal.spine_plain source ->
   strip_up source = source ->
@@ -3066,7 +3078,8 @@ Proof.
 Qed.
 
 Local Lemma quotient_argument_result declarations universes Γ source A name instance args selected argument residual :
-  template_constants_translated Σ declarations ->
+  (forall kn cb, declared_constant Σ kn cb ->
+    template_lookup declarations kn = Some (Ast.Env.ConstantDecl (trans_constant_body cb))) ->
   typing Σ Γ source A ->
   is_relevant typing Σ Γ A ->
   trans source = Ast.tApp (Ast.tConst name instance) args ->
@@ -3203,7 +3216,7 @@ Proof.
         assert (core_erased : trans (strip_lifts normal) = Ast.tApp (Ast.tConst kn u) args).
         { now rewrite trans_strip_lifts, normal_erased, erased. }
         destruct (quotient_argument_origin declarations universes Γ _ T kn u args selected argument
-          translated stripped core_plain unlifted core_erased chosen selected_arg)
+          (fst translated) stripped core_plain unlifted core_erased chosen selected_arg)
           as [arguments [a [_ [_ [_ [same rel_arg]]]]]].
         rewrite <- same in reduced.
         exact (proj1 (IH _ _ rel_arg reduced)). }
@@ -3229,7 +3242,7 @@ Proof.
       { exists carrier_sort. split; [exact sorted|constructor].
         destruct carrier_sort; cbn in *; first [reflexivity | discriminate]. }
       destruct (quotient_argument_result declarations universes Γ source carrier kn u args selected argument
-        (K.close (length Γ) next) translated typed carrier_relevant erased chosen selected_arg)
+        (K.close (length Γ) next) (fst translated) typed carrier_relevant erased chosen selected_arg)
         as [[target [target_erased [checked converted]]]].
       { intros arg rel same. rewrite <- same in reduced. exact (proj2 (IH _ _ rel reduced)). }
       intros T assigned. apply sq. exists target. split.
@@ -4134,14 +4147,40 @@ Proof.
   exact (fix_argument_typed Γ _ _ _ _ _ _ stripped chosen found).
 Qed.
 
-Local Lemma singleton_fix_argument_read declarations compare Γ defs index args :
-  contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+Local Lemma relevant_quot_argument declarations universes Γ source name instance args selected argument :
+  template_environment_view Σ declarations ->
+  typed_relevant (Σ := Σ) Γ source ->
+  trans source = Ast.tApp (Ast.tConst name instance) args ->
+  quotient_eliminator declarations universes name instance = Some selected ->
+  nth_error args selected = Some argument ->
+  ∥ {a : term & (trans a = argument × typed_relevant (Σ := Σ) Γ a)} ∥.
+Proof.
+  intros view [carrier [carrier_sort [typed [sorted marked]]]] erased chosen lookup.
+  destruct (UntypedSpineNormal.spine_normal wfΣ hNorm hInj source Γ carrier typed)
+    as [normal [normal_erased [converted plain]]].
+  pose proof (snd (conv_typing wfΣ _ _ _ _ converted)) as normal_typed.
+  destruct (UntypedSpineNormal.strip_lifts_typing normal_typed) as [T stripped].
+  assert (core_plain : UntypedSpineNormal.spine_plain (strip_lifts normal)).
+  { unfold UntypedSpineNormal.spine_plain, strip_lifts.
+    now rewrite UntypedSpineNormal.strip_up_strip_lifts. }
+  assert (unlifted : strip_up (strip_lifts normal) = strip_lifts normal).
+  { pose proof (strip_lifts_unlifted normal).
+    destruct (strip_lifts normal); try reflexivity; contradiction. }
+  rewrite <- normal_erased, <- trans_strip_lifts in erased.
+  destruct (quotient_argument_origin declarations universes Γ _ T name instance args selected argument
+    (template_view_constant Σ declarations view) stripped core_plain unlifted erased chosen lookup)
+    as [arguments [app_arg [_ [_ [_ [same relevant]]]]]].
+  constructor. now exists (aa_arg app_arg).
+Qed.
+
+Local Lemma singleton_fix_argument_read declarations universes compare Γ defs index args :
+  contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
     Relevant (K.read (length Γ) (Ast.tApp (Ast.tFix defs index) args)) =
   match fix_argument_index defs index with
   | Some selected =>
       match nth_error args selected with
       | Some argument =>
-          p_bind (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+          p_bind (contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
             Relevant (K.read (length Γ) argument)) (fun next =>
               p_ret (option_map (fun next => K.encode
                 (Ast.tApp (Ast.tFix (read_block (length Γ) defs) index)
@@ -4156,11 +4195,11 @@ Proof.
   assert (block : K.map_free (K.name_index (length Γ)) 0 (Ast.tFix defs index) =
     Ast.tFix (read_block (length Γ) defs) index).
   { cbn [K.map_free K.map_free_step]. now rewrite Nat.add_0_r. }
-  lazymatch goal with |- _ = ?rhs => change (contract_singleton_receiver declarations compare (K.read_context (trans_local Γ))
+  lazymatch goal with |- _ = ?rhs => change (contract_singleton_receiver declarations universes compare (K.read_context (trans_local Γ))
     (Ast.tApp (K.map_free (K.name_index (length Γ)) 0 (Ast.tFix defs index))
       (map (K.map_free (K.name_index (length Γ)) 0) args)) = rhs) end.
   rewrite block. cbn [contract_singleton_receiver].
-  unfold singleton_fix_argument. rewrite fix_argument_read.
+  unfold singleton_fix_argument, singleton_selected_argument. rewrite fix_argument_read.
   destruct (fix_argument_index defs index) as [selected|]; [|reflexivity].
   rewrite selected_computation_lookup, nth_error_map. now destruct (nth_error args selected).
 Qed.
@@ -4179,18 +4218,66 @@ Proof.
   now rewrite Nat.add_0_r, map_app, firstn_map, skipn_map.
 Qed.
 
+Local Lemma singleton_quot_argument_read declarations universes compare Γ name instance args :
+  contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (Ast.tApp (Ast.tConst name instance) args)) =
+  match quotient_eliminator declarations universes name instance with
+  | Some selected =>
+      match nth_error args selected with
+      | Some argument =>
+          p_bind (contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
+            Relevant (K.read (length Γ) argument)) (fun next =>
+              p_ret (option_map (fun next => K.encode
+                (Ast.tApp (Ast.tConst name instance)
+                  (firstn selected (map (K.map_free (K.name_index (length Γ)) 0) args) ++
+                    K.syntax next :: skipn (S selected)
+                      (map (K.map_free (K.name_index (length Γ)) 0) args)))) next))
+      | None => p_ret None
+      end
+  | None => p_ret None
+  end.
+Proof.
+  assert (block : K.map_free (K.name_index (length Γ)) 0 (Ast.tConst name instance) =
+    Ast.tConst name instance).
+  { reflexivity. }
+  lazymatch goal with |- _ = ?rhs => change (contract_singleton_receiver declarations universes compare (K.read_context (trans_local Γ))
+    (Ast.tApp (K.map_free (K.name_index (length Γ)) 0 (Ast.tConst name instance))
+      (map (K.map_free (K.name_index (length Γ)) 0) args)) = rhs) end.
+  rewrite block. cbn [contract_singleton_receiver].
+  unfold singleton_quot_argument, singleton_selected_argument.
+  destruct (quotient_eliminator declarations universes name instance) as [selected|]; [|reflexivity].
+  rewrite selected_computation_lookup, nth_error_map. now destruct (nth_error args selected).
+Qed.
+
+Local Definition is_constant_head (head : Ast.term) : bool :=
+  match head with Ast.tConst _ _ => true | _ => false end.
+
+Local Lemma singleton_quot_rebuild_read size name instance args selected next :
+  next = K.read size (K.close size next) ->
+  K.encode (Ast.tApp (Ast.tConst name instance)
+    (firstn selected (map (K.map_free (K.name_index size) 0) args) ++
+      K.syntax next :: skipn (S selected) (map (K.map_free (K.name_index size) 0) args))) =
+  K.read size (Ast.tApp (Ast.tConst name instance)
+    (firstn selected args ++ K.close size next :: skipn (S selected) args)).
+Proof.
+  intros encoded. rewrite encoded at 1.
+  unfold K.read, K.read_at, K.map_free_shared, syntax_equal.
+  cbn [K.map_free K.map_free_step K.syntax].
+  now rewrite map_app, firstn_map, skipn_map.
+Qed.
+
 Local Definition is_fixpoint (head : Ast.term) : bool :=
   match head with Ast.tFix _ _ => true | _ => false end.
 
-Local Lemma singleton_function_application_read declarations compare Γ fn args :
-  is_fixpoint fn = false ->
-  contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+Local Lemma singleton_function_application_read declarations universes compare Γ fn args :
+  is_fixpoint fn = false -> is_constant_head fn = false ->
+  contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
     Relevant (K.read (length Γ) (Ast.tApp fn args)) =
   match args with
   | [] => p_ret None
   | _ :: _ =>
       if singleton_function fn then
-        p_bind (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+        p_bind (contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
           Relevant (K.read (length Γ) fn))
           (fun next => p_ret (option_map (fun next => K.encode (Ast.mkApps (K.syntax next)
             (map (K.map_free (K.name_index (length Γ)) 0) args))) next))
@@ -4198,7 +4285,7 @@ Local Lemma singleton_function_application_read declarations compare Γ fn args 
   end.
 Proof. destruct fn, args; discriminate || reflexivity. Qed.
 
-Local Lemma singleton_receiver_reaches declarations compare Γ :
+Local Lemma singleton_receiver_reaches declarations universes compare Γ :
   template_environment_view Σ declarations ->
   (forall Δ X Y s,
     typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
@@ -4206,7 +4293,7 @@ Local Lemma singleton_receiver_reaches declarations compare Γ :
       (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true ->
     ∥ convSpec0 typing Σ Δ X Y (tSort s) ∥) ->
   forall raw source result, trans source = raw -> typed_relevant (Σ := Σ) Γ source ->
-  contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+  contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
     Relevant (K.read (length Γ) raw) ↦ Some result ->
   result = K.read (length Γ) (K.close (length Γ) result) /\
   reaches (Σ := Σ) Γ source (K.close (length Γ) result).
@@ -4236,7 +4323,7 @@ Proof.
         try discriminate is_fix.
       assert (child_certificate : forall n child_raw, nth_error args n = Some child_raw ->
         forall child next, trans child = child_raw -> typed_relevant (Σ := Σ) Γ child ->
-        contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+        contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
           Relevant (K.read (length Γ) child_raw) ↦ Some next ->
         next = K.read (length Γ) (K.close (length Γ) next) /\
         reaches (Σ := Σ) Γ child (K.close (length Γ) next)).
@@ -4272,7 +4359,47 @@ Proof.
       intros T original. constructor. exists target. split.
       - now injection target_erased.
       - exact (PCUICNormalSound.conversion_retype wfΣ converted original). }
-    rewrite singleton_function_application_read in observed by exact is_fix.
+    destruct (is_constant_head fn) eqn:is_constant.
+    { destruct fn as [v|v|ev es|s|subject kind ty|na ty B|na ty body|na v ty body
+        |fn args'|kn u|ind u|ind k u|ci p c brs|pr receiver|defs index|defs index|w|f|string|u vals def ty|ind n];
+        try discriminate is_constant.
+      assert (child_certificate : forall n child_raw, nth_error args n = Some child_raw ->
+        forall child next, trans child = child_raw -> typed_relevant (Σ := Σ) Γ child ->
+        contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
+          Relevant (K.read (length Γ) child_raw) ↦ Some next ->
+        next = K.read (length Γ) (K.close (length Γ) next) /\
+        reaches (Σ := Σ) Γ child (K.close (length Γ) next)).
+      { clear observed erased.
+        induction args as [|a tail cover]; intros [|n] child_raw found; cbn in found;
+          try discriminate.
+        - injection found as <-. exact (IH a).
+        - exact (cover n child_raw found). }
+      rewrite singleton_quot_argument_read in observed.
+      destruct (quotient_eliminator declarations universes kn u) as [selected|] eqn:chosen;
+        [destruct (nth_error args selected) as [argument|] eqn:found|];
+        try solve [now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed].
+      apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in observed as [next [stepped returned]].
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+      destruct next as [next|]; [|discriminate].
+      injection returned as <-.
+      destruct (relevant_quot_argument declarations universes Γ source kn u args selected argument view typed erased chosen found)
+        as [[child [shape child_typed]]].
+      assert (encoded : next = K.read (length Γ) (K.close (length Γ) next)).
+      { exact (proj1 (child_certificate selected argument found child next shape child_typed stepped)). }
+      rewrite singleton_quot_rebuild_read by exact encoded. rewrite K.close_read.
+      split; [reflexivity|].
+      destruct typed as (carrier & r & assigned & sorted & marked).
+      assert (carrier_relevant : is_relevant typing Σ Γ carrier).
+      { exists r. split; [exact sorted|constructor].
+        destruct r; cbn in *; first [reflexivity | discriminate]. }
+      destruct (quotient_argument_result declarations universes Γ source carrier kn u args selected argument
+        (K.close (length Γ) next) (template_view_constant Σ declarations view) assigned carrier_relevant erased chosen found)
+        as [[target [target_erased [checked converted]]]].
+      { intros child' relevant' same. exact (proj2 (child_certificate selected argument found child' next same relevant' stepped)). }
+      intros T original. constructor. exists target. split.
+      - now injection target_erased.
+      - exact (PCUICNormalSound.conversion_retype wfΣ converted original). }
+    rewrite singleton_function_application_read in observed by assumption.
     destruct args as [|arg args].
     { now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. }
     destruct (singleton_function fn) eqn:chosen.
@@ -4315,7 +4442,7 @@ Proof.
   rewrite read_case, K.close_read. exact (conj eq_refl reached).
 Qed.
 
-Theorem contract_singleton_in_head_reaches declarations compare Γ source result :
+Theorem contract_singleton_in_head_reaches declarations universes compare Γ source result :
   template_environment_view Σ declarations ->
   (forall Δ X Y s,
     typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
@@ -4323,27 +4450,27 @@ Theorem contract_singleton_in_head_reaches declarations compare Γ source result
       (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true ->
     ∥ convSpec0 typing Σ Δ X Y (tSort s) ∥) ->
   typed_relevant (Σ := Σ) Γ source ->
-  contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+  contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
     Relevant (K.read (length Γ) (trans source)) ↦ Some result ->
   result = K.read (length Γ) (K.close (length Γ) result) /\
   reaches (Σ := Σ) Γ source (K.close (length Γ) result).
 Proof.
   intros view comparison typed.
-  exact (singleton_receiver_reaches declarations compare Γ view comparison
+  exact (singleton_receiver_reaches declarations universes compare Γ view comparison
     (trans source) source result eq_refl typed).
 Qed.
 
-Theorem contract_singleton_in_head_defined declarations compare Γ source :
+Theorem contract_singleton_in_head_defined declarations universes compare Γ source :
   template_environment_view Σ declarations -> typed_relevant (Σ := Σ) Γ source ->
   (forall Δ X Y s, typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
     defined (compare (K.read_context (trans_local Δ))
       (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)))) ->
-  defined (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+  defined (contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
     Relevant (K.read (length Γ) (trans source))).
 Proof.
   intros view typed compares.
   assert (defined_raw : forall raw t, typed_relevant (Σ := Σ) Γ t -> trans t = raw ->
-    defined (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+    defined (contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
       Relevant (K.read (length Γ) raw))).
   { fix IH 1. intros raw t relevant_subject same.
     destruct raw as [index|var|ev es|s|subject kind ty|na ty B|na ty body|na v ty body
@@ -4361,7 +4488,7 @@ Proof.
           try discriminate is_fix.
         assert (child_defined : forall n child_raw, nth_error args n = Some child_raw ->
           forall child, typed_relevant (Σ := Σ) Γ child -> trans child = child_raw ->
-          defined (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+          defined (contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
             Relevant (K.read (length Γ) child_raw))).
         { clear same.
           induction args as [|a tail cover]; intros [|n] child_raw found; cbn in found;
@@ -4374,7 +4501,26 @@ Proof.
         destruct (relevant_fix_argument Γ t defs index args selected argument relevant_subject same chosen found)
           as [[child [shape child_typed]]].
         cbn [p_bind]. exists (child_defined selected argument found child child_typed shape). constructor. }
-      rewrite singleton_function_application_read by exact is_fix.
+      destruct (is_constant_head fn) eqn:is_constant.
+      { destruct fn as [v|v|ev es|s|subject kind ty|na ty B|na ty body|na v ty body
+          |fn args'|kn u|ind u|ind k u|ci p c brs|pr receiver|defs index|defs index|w|f|string|u vals def ty|ind n];
+          try discriminate is_constant.
+        assert (child_defined : forall n child_raw, nth_error args n = Some child_raw ->
+          forall child, typed_relevant (Σ := Σ) Γ child -> trans child = child_raw ->
+          defined (contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
+            Relevant (K.read (length Γ) child_raw))).
+        { clear same.
+          induction args as [|a tail cover]; intros [|n] child_raw found; cbn in found;
+            try discriminate.
+          - injection found as <-. exact (IH a).
+          - exact (cover n child_raw found). }
+        rewrite singleton_quot_argument_read.
+        destruct (quotient_eliminator declarations universes kn u) as [selected|] eqn:chosen;
+          [destruct (nth_error args selected) as [argument|] eqn:found|]; try constructor.
+        destruct (relevant_quot_argument declarations universes Γ t kn u args selected argument view relevant_subject same chosen found)
+          as [[child [shape child_typed]]].
+        cbn [p_bind]. exists (child_defined selected argument found child child_typed shape). constructor. }
+      rewrite singleton_function_application_read by assumption.
       destruct args as [|arg args]; [constructor|].
       destruct (singleton_function fn) eqn:chosen; [|constructor].
       assert (atomic : Ast.isApp fn = false) by now destruct fn.
@@ -6371,7 +6517,7 @@ Theorem contract_singleton_in_head_typed_work_decreases compare Γ source result
     compare (K.read_context (trans_local Δ))
       (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true ->
     ∥ Chain Σ Δ X Y ∥) ->
-  contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+  contract_singleton_in_head declarations (template_universes Σ) compare (K.read_context (trans_local Γ))
     Relevant (K.read (length Γ) (trans source)) ↦ Some result ->
   @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ) completed
     (trans_local Γ) (trans source) residual cost ->
@@ -6393,7 +6539,7 @@ Proof.
         eauto using PCUICNormalForms.normal_sort_eqb_refl. }
   assert (decreases : forall raw t target,
     typed_relevant (Σ := Σ) Γ t -> trans t = raw ->
-    contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+    contract_singleton_in_head declarations (template_universes Σ) compare (K.read_context (trans_local Γ))
       Relevant (K.read (length Γ) raw) ↦ Some target ->
     forall residual cost, work raw residual cost ->
     exists remaining, work (K.close (length Γ) target) residual remaining /\ remaining < cost).
@@ -6409,7 +6555,7 @@ Proof.
       injection returned as <-.
       destruct (relevant_projection_receiver wfΣ hInj hNorm Γ t pr receiver subject_typed same)
         as [[child [shape child_typed]]].
-      pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations compare Γ
+      pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations (template_universes Σ) compare Γ
         view guard_sound receiver child next shape child_typed receiver_step)) as encoded.
       assert (read_projection : K.encode (Ast.tProj pr (K.syntax next)) =
         K.read (length Γ) (Ast.tProj pr (K.close (length Γ) next))).
@@ -6425,7 +6571,7 @@ Proof.
           try discriminate is_fix.
         assert (child_decreases : forall n child_raw, nth_error args n = Some child_raw ->
           forall child next, typed_relevant (Σ := Σ) Γ child -> trans child = child_raw ->
-          contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+          contract_singleton_in_head declarations (template_universes Σ) compare (K.read_context (trans_local Γ))
             Relevant (K.read (length Γ) child_raw) ↦ Some next ->
           forall residual used, work child_raw residual used ->
           exists remaining, work (K.close (length Γ) next) residual remaining /\ remaining < used).
@@ -6444,7 +6590,7 @@ Proof.
         injection returned as <-.
         destruct (relevant_fix_argument wfΣ hInj hNorm Γ t defs index args selected argument
           subject_typed same chosen found) as [[child [shape child_typed]]].
-        pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations compare Γ
+        pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations (template_universes Σ) compare Γ
           view guard_sound argument child next shape child_typed child_step)) as encoded.
         change (exists remaining, work (K.close (length Γ) (K.encode
           (Ast.tApp (Ast.tFix (read_block (length Γ) defs) index)
@@ -6468,7 +6614,58 @@ Proof.
         exists remaining. split; [|exact smaller].
         rewrite TemplateDeltaStrictFocusProgress.selected_mkApps in replayed by reflexivity.
         exact replayed. }
-      rewrite singleton_function_application_read in stepped by exact is_fix.
+      destruct (is_constant_head fn) eqn:is_constant.
+      { destruct fn as [v|v|ev es|s|subject kind ty|na ty B|na ty body|na v ty body
+          |fn args'|kn u|ind u|ind k u|ci p c brs|pr receiver|defs index|defs index|w|f|string|u vals def ty|ind n];
+          try discriminate is_constant.
+        assert (child_decreases : forall n child_raw, nth_error args n = Some child_raw ->
+          forall child next, typed_relevant (Σ := Σ) Γ child -> trans child = child_raw ->
+          contract_singleton_in_head declarations (template_universes Σ) compare (K.read_context (trans_local Γ))
+            Relevant (K.read (length Γ) child_raw) ↦ Some next ->
+          forall residual used, work child_raw residual used ->
+          exists remaining, work (K.close (length Γ) next) residual remaining /\ remaining < used).
+        { clear stepped execution same.
+          induction args as [|a tail cover]; intros [|n] child_raw found; cbn in found;
+            try discriminate.
+          - injection found as <-. exact (IH a).
+          - exact (cover n child_raw found). }
+        rewrite singleton_quot_argument_read in stepped.
+        destruct (quotient_eliminator declarations (template_universes Σ) kn u) as [selected|] eqn:chosen;
+          [destruct (nth_error args selected) as [argument|] eqn:found|];
+          try solve [now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in stepped].
+        apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in stepped as [next [child_step returned]].
+        apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+        destruct next as [next|]; [|discriminate].
+        injection returned as <-.
+        destruct (relevant_quot_argument wfΣ hInj hNorm declarations (template_universes Σ) Γ t kn u args selected argument
+          view subject_typed same chosen found) as [[child [shape child_typed]]].
+        pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations (template_universes Σ) compare Γ
+          view guard_sound argument child next shape child_typed child_step)) as encoded.
+        change (exists remaining, work (K.close (length Γ) (K.encode
+          (Ast.tApp (Ast.tConst kn u)
+            (firstn selected (map (K.map_free (K.name_index (length Γ)) 0) args) ++
+              K.syntax next :: skipn (S selected)
+                (map (K.map_free (K.name_index (length Γ)) 0) args)))))
+          output remaining /\ remaining < count).
+        rewrite singleton_quot_rebuild_read by exact encoded. rewrite K.close_read.
+        pose proof (template_spine_selected_split args selected argument found) as split_args.
+        assert (prefix_arity : length (firstn selected args) = selected).
+        { rewrite length_firstn. apply Nat.min_l. apply Nat.lt_le_incl.
+          apply nth_error_Some. now rewrite found. }
+        pose proof (quot_selection_demands declarations (template_universes Σ)
+          (TemplateDeltaFreeTotality.translated_quotient_bodies_opaque wfΣ
+            (template_constants_of_translation wfΣ translated)) kn u selected
+          (firstn selected args) chosen prefix_arity) as demanded.
+        rewrite split_args in execution.
+        destruct (TemplateDeltaStrictFocusProgress.demanded_argument_replay declarations
+          (template_universes Σ) completed (trans_local Γ) (Ast.tConst kn u)
+          (firstn selected args) (skipn (S selected) args) argument
+          (K.close (length Γ) next) output count demanded
+          (child_decreases selected argument found child next child_typed shape child_step) execution) as [remaining [replayed smaller]].
+        exists remaining. split; [|exact smaller].
+        rewrite TemplateDeltaStrictFocusProgress.selected_mkApps in replayed by reflexivity.
+        exact replayed. }
+      rewrite singleton_function_application_read in stepped by assumption.
       destruct args as [|arg args].
       { now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in stepped. }
       destruct (singleton_function fn) eqn:chosen.
@@ -6483,7 +6680,7 @@ Proof.
       destruct (spine_source wfΣ hInj hNorm Γ fn atomic t (arg :: args) subject_typed spine)
         as [rigid|[[child [child_typed shape]]]].
       { now destruct fn. }
-      pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations compare Γ
+      pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations (template_universes Σ) compare Γ
         view guard_sound fn child next shape child_typed head_step)) as encoded.
       assert (read_spine : K.encode (Ast.mkApps (K.syntax next)
         (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args))) =
@@ -6522,7 +6719,7 @@ Proof.
     injection returned as <-.
     destruct (relevant_case_receiver wfΣ hInj hNorm declarations Γ t A ci p c brs
       view checked same relevant) as [[receiver [shape receiver_typed]]].
-    pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations compare Γ
+    pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations (template_universes Σ) compare Γ
       view guard_sound c receiver next shape receiver_typed receiver_step)) as encoded.
     assert (read_case :
       K.encode (Ast.tCase ci

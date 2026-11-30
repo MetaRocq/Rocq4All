@@ -1965,6 +1965,39 @@ Proof.
     + apply hasdef_ret.
 Qed.
 
+Example kernel_singleton_head_reduction_descends_through_the_selected_quotient_argument :
+  let declarations := List.app QuotFixture.quot_test_declarations direct_env in
+  let universes := template_environment_universes UnivConstraintSet.empty
+    QuotFixture.quot_test_retro (template_summary_of declarations) in
+  let quotient := Ast.mkApps
+    (Ast.tConst QuotFixture.quot_kn [QuotFixture.quot_test_set])
+    [QuotFixture.quot_test_bool; QuotFixture.quot_test_r] in
+  let singleton :=
+    match kernel_singleton_case with
+    | Ast.tCase ci p receiver _ =>
+        Ast.tCase ci {| Ast.puinst := Ast.puinst p; Ast.pparams := Ast.pparams p;
+          Ast.pcontext := Ast.pcontext p; Ast.preturn := quotient;
+          Ast.pinvert := Ast.pinvert p |} receiver [ln_case_branch QuotFixture.quot_test_mk]
+    | other => other
+    end in
+  let with_argument := fun replacement =>
+    match QuotFixture.quot_test_lift with
+    | Ast.tApp fn [a; r; b; h; respects; _] =>
+        Ast.tApp fn [a; r; b; h; respects; replacement]
+    | other => other
+    end in
+  KSubst.contract_singleton_in_head declarations universes (fun _ _ _ => p_ret (Some true))
+    (KFull.read_context kernel_singleton_context) Relevant (KFull.read 1 (with_argument singleton))
+    ↦ Some (KFull.read 1 (with_argument QuotFixture.quot_test_mk)).
+Proof.
+  cbv beta zeta iota.
+  unfold KSubst.contract_singleton_in_head.
+  eapply hasdef_bind.
+  - unfold KSubst.contract_singleton.
+    eapply hasdef_bind; apply hasdef_ret.
+  - apply hasdef_ret.
+Qed.
+
 Example kernel_conversion_observes_guarded_singleton_reduction :
   KConv.run_with_singleton direct_env template_exact_universes (fun _ => false)
     (KFull.read_context kernel_singleton_context) (KFull.read 1 kernel_singleton_case)

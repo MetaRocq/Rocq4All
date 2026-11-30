@@ -1566,3 +1566,20 @@ checker. All eight modules and 231 focused Rocq examples passed.
 
 [Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-stopping-validation.json) ·
 [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-stopping-assumptions.txt)
+
+### Guarded singleton exposure in quotient arguments
+
+The encoded head loop can expose a guarded singleton in the selected argument
+of a registered quotient eliminator. It checks the original tag and binder
+relevance, preserves the other arguments, and leaves the singleton's proof
+receiver unevaluated. The reachability proof certifies the rebuilt annotated
+spine. The replay proof preserves the retained result at strictly lower counted
+work.
+
+Eight modules compiled with normal universe checking and all 232 focused Rocq
+examples passed. All 63 small native fixture outcomes matched, with identical
+checked output for 42 accepted inputs. The assumption audit stayed within the
+reference checker’s globals.
+
+[Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-singleton-quot-argument-validation.json)
+and [assumption audit](../tools/benchmarks/ln-checker-m0/kernel-singleton-quot-argument-assumptions.txt).
