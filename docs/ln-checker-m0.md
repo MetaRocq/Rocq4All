@@ -1166,3 +1166,20 @@ existing local conversion backend.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-recursive-comparison-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-recursive-comparison-assumptions.txt)
+
+### Comparison of encoded case expressions
+
+The encoded comparator checks the original case metadata and universe
+instances, then compares the parameters, inversion indices, and scrutinees.
+It builds the motive context and each constructor's field telescope from
+the original declarations, including let fields, and opens the paired
+bodies in the encoded context. The Rocq proof relates these executions to
+annotated case conversion.
+
+The seven-module rebuild and 196 LN examples passed under ordinary universe
+checking. The new regression compares two stuck cases whose branches differ
+by a let redex. The complete environment entry still uses the existing
+local conversion backend.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-case-comparison-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-case-comparison-assumptions.txt)

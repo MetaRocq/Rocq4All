@@ -1628,6 +1628,16 @@ Example kernel_conversion_compares_fixpoint_bodies_in_the_encoded_recursive_cont
   kernel_compare [] (Ast.tFix [left] 0) (Ast.tFix [right] 0) ↦ Some true.
 Proof. cbv zeta. kernel_compare_fixture. Qed.
 
+Example kernel_conversion_compares_branches_of_a_stuck_case :
+  let locals := [Ast.Env.vass label direct_B] in
+  let left := Ast.tCase ln_case_info ln_case_predicate (Ast.tRel 0)
+    [ln_case_branch direct_false; ln_case_branch direct_true] in
+  let right := Ast.tCase ln_case_info ln_case_predicate (Ast.tRel 0)
+    [ln_case_branch direct_false;
+     ln_case_branch (Ast.tLetIn label direct_true direct_B (Ast.tRel 0))] in
+  kernel_compare locals left right ↦ Some true.
+Proof. cbv zeta. kernel_compare_fixture. Qed.
+
 Example kernel_conversion_discriminates_compact_naturals_before_exposure :
   kernel_compare [] (Ast.tNat ln_test_nat (NatLit.of_N 100000%N))
     (Ast.tNat ln_test_nat (NatLit.of_N 99999%N)) ↦ Some false.

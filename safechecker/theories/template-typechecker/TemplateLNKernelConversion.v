@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** Conversion requests carry encoded operands and immutable free declarations.
     Head reduction and binder opening keep the operands in that representation. *)
-From Stdlib Require Import List Bool PeanoNat.
+From Stdlib Require Import List Bool PeanoNat Lia.
 From Equations.Prop Require Import DepElim.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICAnnotatedTypingBoundary.
@@ -20,6 +20,7 @@ From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback TemplateLNKern
   TemplateConversion TemplateConversionTwoContexts TemplateConversionSplitNeutrals
   TemplateConversionFoundations TemplateConversionBackend
   TemplateConversionEnvironmentModel.
+From MetaRocq.Utils Require Import All_Forall.
 From Partial Require Import Util Partial PFix.
 Import ListNotations.
 
@@ -87,7 +88,56 @@ Local Definition compare_recursive locals left right :=
           (K.encode (TemplateBasicAst.dbody d)))) right))
   else o_ret (Some false).
 
-Local Definition compare_neutral_step universes locals (lhs rhs : K.term) : comparison_tree :=
+Local Definition case_under locals (names : list aname) fields lhs rhs :=
+  let size := length locals in
+  compare (H.extend_telescope size fields locals)
+    (K.open_binders size (length names) (K.encode lhs))
+    (K.open_binders size (length names) (K.encode rhs)).
+
+Local Fixpoint compare_branches locals ci md id (p : Ast.predicate Ast.term)
+    index (lhs rhs : list (Ast.branch Ast.term)) : comparison_tree :=
+  match lhs, rhs with
+  | [], [] => o_ret (Some true)
+  | b :: lefts, b' :: rights =>
+    if Untyped.context_relevances (Ast.bcontext b) (Ast.bcontext b') then
+      match nth_error id.(Ast.Env.ind_ctors) index with
+      | None => o_ret None
+      | Some constructor =>
+        match H.case_fields (length locals) ci.(ci_ind) (Ast.puinst p) md constructor
+                (Ast.pparams p) (Ast.bcontext b) with
+        | None => o_ret None
+        | Some fields =>
+          and_then (case_under locals (Ast.bcontext b) fields (Ast.bbody b) (Ast.bbody b'))
+            (fun _ => compare_branches locals ci md id p (S index) lefts rights)
+        end
+      end
+    else o_ret (Some false)
+  | _, _ => o_ret (Some false)
+  end.
+
+Local Definition compare_case declarations universes locals ci (p q : Ast.predicate Ast.term)
+    lhs rhs lefts rights :=
+  match template_inductive declarations ci.(ci_ind) with
+  | None => o_ret None
+  | Some (md,id) =>
+    after (o_ret (template_instance_compare universes (Ast.puinst p) (Ast.puinst q))) (fun _ =>
+    after (compare_arguments locals (Ast.pparams p) (Ast.pparams q)) (fun _ =>
+    after (match Ast.pinvert p, Ast.pinvert q with
+           | None, None => o_ret (Some true)
+           | Some indices, Some indices' => compare_arguments locals indices indices'
+           | _, _ => o_ret None end) (fun _ =>
+    and_then (compare locals (K.encode lhs) (K.encode rhs)) (fun _ =>
+      if Untyped.context_relevances (Ast.pcontext p) (Ast.pcontext q) then
+        match H.case_predicate (length locals) ci md id p with
+        | None => o_ret None
+        | Some fields =>
+          and_then (case_under locals (Ast.pcontext p) fields (Ast.preturn p) (Ast.preturn q))
+            (fun _ => compare_branches locals ci md id p 0 lefts rights)
+        end
+      else o_ret (Some false)))))
+  end.
+
+Local Definition compare_neutral_step declarations universes locals (lhs rhs : K.term) : comparison_tree :=
   match K.syntax lhs, K.syntax rhs with
   | Ast.tRel i, Ast.tRel j => o_ret (Some (Nat.eqb i j))
   | Ast.tConst kn u, Ast.tConst kn' u' =>
@@ -109,6 +159,9 @@ Local Definition compare_neutral_step universes locals (lhs rhs : K.term) : comp
                     (fun _ => compare_arguments locals xs ys)
         end
       else o_ret (Some false)
+  | Ast.tCase ci p c bs, Ast.tCase cj q d cs =>
+      if ReflectEq.eqb ci cj then compare_case declarations universes locals ci p q c d bs cs
+      else o_ret (Some false)
   | Ast.tFix ds i, Ast.tFix es j
   | Ast.tCoFix ds i, Ast.tCoFix es j =>
       if Nat.eqb i j then compare_recursive locals ds es else o_ret (Some false)
@@ -123,7 +176,7 @@ Local Definition compare_neutral_step universes locals (lhs rhs : K.term) : comp
   | _, _ => o_ret None
   end.
 
-Local Definition compare_residuals universes locals (left right : K.term) : comparison_tree :=
+Local Definition compare_residuals declarations universes locals (left right : K.term) : comparison_tree :=
   if eqb_template_term (K.syntax left) (K.syntax right) then o_ret (Some true)
   else match K.syntax left, K.syntax right with
   | Ast.tSort s, Ast.tSort t => o_ret (template_sort_compare universes s t)
@@ -135,12 +188,12 @@ Local Definition compare_residuals universes locals (left right : K.term) : comp
   | Ast.tLambda na A b, Ast.tLambda _ _ c => under_binder locals na A b c
   | Ast.tLambda na A b, _ => under_binder locals na A b (H.eta_body right)
   | _, Ast.tLambda na A c => under_binder locals na A (H.eta_body left) c
-  | _, _ => compare_neutral_step universes locals left right
+  | _, _ => compare_neutral_step declarations universes locals left right
   end.
 
 Local Definition compare_step declarations universes unfolds (q : request) : comparison_tree :=
   match q with
-  | compare_neutral locals lhs rhs => compare_neutral_step universes locals lhs rhs
+  | compare_neutral locals lhs rhs => compare_neutral_step declarations universes locals lhs rhs
   | compare locals lhs rhs =>
       match H.term_relevance declarations locals lhs with
       | Some Irrelevant => o_ret (Some true)
@@ -154,7 +207,7 @@ Local Definition compare_step declarations universes unfolds (q : request) : com
             let right_head := H.reduce_head declarations universes unfolds locals Relevant rhs in
             o_grd (defined left_head) (fun l =>
             o_grd (defined right_head) (fun r =>
-            compare_residuals universes locals (value left_head l) (value right_head r)))
+            compare_residuals declarations universes locals (value left_head l) (value right_head r)))
           | _ => o_ret None
           end
       end
@@ -404,9 +457,148 @@ Proof.
   - apply body_replies. now rewrite read_fix_context_length.
 Qed.
 
+Local Lemma relevances_length xs ys :
+  Untyped.context_relevances xs ys = true -> length xs = length ys.
+Proof.
+  unfold Untyped.context_relevances. rewrite lazy_forallb2_forallb2.
+  apply forallb2_length.
+Qed.
+
+Local Lemma case_under_reply Γ names fields lhs rhs answer :
+  length fields = length names ->
+  reply_sound
+    (case_under (K.read_context Γ) names (H.read_telescope (length Γ) 0 fields)
+      (K.map_free (K.name_index (length Γ)) (length names) lhs)
+      (K.map_free (K.name_index (length Γ)) (length names) rhs)) answer ->
+  comparison_sound (Σ := Σ) (fields ++ Γ) lhs rhs answer.
+Proof.
+  intros len certified. unfold case_under in certified. rewrite K.read_context_length in certified.
+  rewrite H.extend_telescope_read in certified.
+  rewrite <- len in certified.
+  change (reply_sound (compare (K.read_context (fields ++ Γ))
+    (K.open_binders (length Γ) (length fields) (K.read_at (length Γ) (length fields) lhs))
+    (K.open_binders (length Γ) (length fields) (K.read_at (length Γ) (length fields) rhs)))
+    answer) in certified.
+  rewrite !K.open_binders_read, <- length_app in certified.
+  exact (certified (fields ++ Γ) lhs rhs eq_refl eq_refl eq_refl).
+Qed.
+
+Local Lemma branches_replies Γ ci md body p predctx index lhs rhs :
+  template_predicate_context ci md body p = Some predctx ->
+  conversion_returns
+    (compare_branches (K.read_context Γ) ci md body
+      (Ast.map_predicate_k id (K.map_free (K.name_index (length Γ))) 0 p)
+      index (Ast.map_branches_k (K.map_free (K.name_index (length Γ))) 0 lhs)
+      (Ast.map_branches_k (K.map_free (K.name_index (length Γ))) 0 rhs)) (Some true) ->
+  semantic (Untyped.case_branches Γ ci md body p index lhs rhs) (Some true).
+Proof.
+  intro motive. induction lhs as [|[left_names left_body] lhs IH] in index, rhs |- *;
+    destruct rhs as [|[right_names right_body] rhs];
+    cbn [map compare_branches Untyped.case_branches Ast.map_branch Ast.bcontext Ast.bbody];
+    intro execution.
+  - constructor.
+  - apply return_sound_value in execution. discriminate.
+  - apply return_sound_value in execution. discriminate.
+  - destruct (Untyped.context_relevances left_names right_names) eqn:relevances;
+      [|apply return_sound_value in execution; discriminate].
+    destruct (nth_error (Ast.Env.ind_ctors body) index) as [constructor|];
+      [|apply return_sound_value in execution; discriminate].
+    unfold Ast.map_predicate_k in execution.
+    cbn [Ast.pparams Ast.puinst id] in execution.
+    unfold id in execution. rewrite !Nat.add_0_r in execution.
+    rewrite K.read_context_length, H.case_fields_read in execution.
+    unfold template_branch_application.
+    destruct (template_fields_context ci.(ci_ind) (Ast.puinst p) md constructor
+      (Ast.pparams p) left_names) as [fields|] eqn:field_map;
+      [|apply return_sound_value in execution; discriminate].
+    cbn [option_map] in execution.
+    assert (parameter_values : exists values,
+      template_parameter_values md (Ast.puinst p) (Ast.pparams p) = Some values).
+    { unfold template_fields_context in field_map.
+      destruct (template_parameter_values md (Ast.puinst p) (Ast.pparams p)) as [values|];
+        [now exists values|discriminate]. }
+    destruct parameter_values as [values parameters]. rewrite parameters.
+    unfold template_motive. rewrite motive.
+    assert (len : length fields = length left_names).
+    { unfold template_fields_context in field_map. rewrite parameters in field_map.
+      exact (proj1 (H.context_names_length _ _ _ field_map)). }
+    unfold and_then in execution. depelim execution.
+    destruct answer as [[|]|]; try (apply return_sound_value in execution; discriminate).
+    unfold Untyped.and_then, Untyped.conv, Untyped.bind.
+    eapply under_call.
+    + eapply case_under_reply; [exact len|].
+      replace (length right_names) with (length left_names) in H
+        by (now apply relevances_length).
+      exact H.
+    + apply IH. unfold Ast.map_predicate_k.
+      unfold id. rewrite Nat.add_0_r. exact execution.
+Qed.
+
+Local Lemma case_replies Γ ci p q lhs rhs lefts rights :
+  conversion_returns
+    (compare_case declarations universes (K.read_context Γ) ci
+      (Ast.map_predicate_k id (K.map_free (K.name_index (length Γ))) 0 p)
+      (Ast.map_predicate_k id (K.map_free (K.name_index (length Γ))) 0 q)
+      (K.map_free (K.name_index (length Γ)) 0 lhs)
+      (K.map_free (K.name_index (length Γ)) 0 rhs)
+      (Ast.map_branches_k (K.map_free (K.name_index (length Γ))) 0 lefts)
+      (Ast.map_branches_k (K.map_free (K.name_index (length Γ))) 0 rights)) (Some true) ->
+  semantic (Untyped.case_step declarations universes Γ ci p q lhs rhs lefts rights) (Some true).
+Proof.
+  unfold compare_case, Untyped.case_step.
+  destruct (template_inductive declarations (ci_ind ci)) as [[md body]|];
+    [|intro execution; apply return_sound_value in execution; discriminate].
+  intro execution.
+  apply after_returns in execution as [instances execution].
+  apply after_returns in execution as [parameters execution].
+  apply after_returns in execution as [indices execution].
+  apply semantic_after; [apply return_sound_value in instances; rewrite <- instances; constructor|].
+  apply semantic_after; [apply argument_replies; exact parameters|].
+  apply semantic_after.
+  { cbn [Ast.map_predicate_k Ast.pinvert] in indices.
+    destruct (Ast.pinvert p), (Ast.pinvert q);
+      cbn [option_map] in indices; try solve [apply return_sound_value in indices; discriminate].
+    - apply argument_replies; exact indices.
+    - constructor. }
+  unfold and_then in execution. depelim execution.
+  destruct answer as [[|]|]; try (apply return_sound_value in execution; discriminate).
+  unfold Untyped.and_then, Untyped.conv, Untyped.bind.
+  eapply under_call.
+  - match goal with
+    | certified : reply_sound _ _ |- _ =>
+      exact (certified Γ lhs rhs eq_refl eq_refl eq_refl)
+    end.
+  - cbn [Ast.map_predicate_k Ast.pcontext] in execution.
+    destruct (Untyped.context_relevances (Ast.pcontext p) (Ast.pcontext q)) eqn:relevances;
+      [|apply return_sound_value in execution; discriminate].
+    rewrite K.read_context_length in execution.
+    rewrite H.case_predicate_read in execution.
+    destruct (template_predicate_context ci md body p) as [fields|] eqn:field_map;
+      [|apply return_sound_value in execution; discriminate].
+    cbn [option_map] in execution.
+    assert (len : length fields = length (Ast.pcontext p)).
+    { unfold template_predicate_context in field_map.
+      destruct (template_indices_context (Ast.puinst p) md body (Ast.pparams p)) as [raw_indices|];
+        [|discriminate].
+      destruct (Ast.pcontext p) as [|self names]; [discriminate|].
+      destruct (template_context_names names raw_indices) as [named|] eqn:names_map;
+        [|discriminate].
+      injection field_map as <-. cbn [length]. f_equal.
+      exact (proj1 (H.context_names_length _ _ _ names_map)). }
+    unfold and_then in execution. depelim execution.
+    destruct answer as [[|]|]; try (apply return_sound_value in execution; discriminate).
+    eapply under_call.
+    + eapply case_under_reply; [exact len|].
+      rewrite !Nat.add_0_r in H0.
+      replace (length (Ast.pcontext q)) with (length (Ast.pcontext p)) in H0
+        by (now apply relevances_length).
+      exact H0.
+    + eapply branches_replies; eassumption.
+Qed.
+
 Local Lemma neutral_replies Γ t u :
   conversion_returns
-    (compare_neutral_step universes (K.read_context Γ)
+    (compare_neutral_step declarations universes (K.read_context Γ)
       (K.read (length Γ) t) (K.read (length Γ) u)) (Some true) ->
   returns_under declarations universes
     (sound_request (Σ := Σ) (declarations := declarations))
@@ -445,6 +637,8 @@ Proof.
   - intro execution. apply return_sound_value in execution. rewrite execution. constructor.
   - intro execution. apply return_sound_value in execution. rewrite execution. constructor.
   - intro execution. apply return_sound_value in execution. rewrite execution. constructor.
+  - destruct (ReflectEq.eqb ci ci0) eqn:info;
+      [apply case_replies|intro execution; inversion execution].
   - destruct (ReflectEq.eqb p p0); [|intro execution; inversion execution].
     intro execution. depelim execution. apply return_sound_value in execution. subst answer.
     unfold Untyped.neutral. eapply under_call.
@@ -482,7 +676,7 @@ Qed.
 
 Local Lemma neutral_step_reply Γ t u result :
   conversion_returns
-    (compare_neutral_step universes (K.read_context Γ)
+    (compare_neutral_step declarations universes (K.read_context Γ)
       (K.read (length Γ) t) (K.read (length Γ) u)) result ->
   neutral_sound (Σ := Σ) Γ t u result.
 Proof.
@@ -496,7 +690,7 @@ Qed.
 
 Local Lemma residuals_sound Γ t u result :
   conversion_returns
-    (compare_residuals universes (K.read_context Γ)
+    (compare_residuals declarations universes (K.read_context Γ)
       (K.read (length Γ) t) (K.read (length Γ) u)) result ->
   comparison_sound (Σ := Σ) Γ t u result.
 Proof.

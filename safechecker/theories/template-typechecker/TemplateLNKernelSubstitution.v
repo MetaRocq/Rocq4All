@@ -495,6 +495,139 @@ Proof.
   reflexivity.
 Qed.
 
+(** Move a prepared telescope's binders to the encoded context. *)
+Fixpoint extend_telescope size (fields : Ast.Env.context) (locals : K.context) : K.context :=
+  match fields with
+  | [] => locals
+  | declaration :: tail =>
+      TemplateBasicAst.map_decl
+        (fun raw => K.open_binders size (length tail) (K.encode raw)) declaration ::
+      extend_telescope size tail locals
+  end.
+
+Lemma extend_telescope_read (Γ fields : Ast.Env.context) :
+  extend_telescope (length Γ) (read_telescope (length Γ) 0 fields) (K.read_context Γ) =
+  K.read_context (fields ++ Γ).
+Proof.
+  induction fields as [|[na body ty] fields IH]; [reflexivity|].
+  cbn [extend_telescope read_telescope app]. rewrite IH.
+  rewrite read_telescope_length, Nat.add_0_r.
+  cbn [K.read_context]. rewrite length_app.
+  destruct body as [body|]; cbn [option_map TemplateBasicAst.map_decl
+    TemplateBasicAst.decl_type TemplateBasicAst.decl_name TemplateBasicAst.decl_body].
+  - change (TemplateBasicAst.mkdecl na
+      (Some (K.open_binders (length Γ) (length fields)
+        (K.encode (K.syntax (K.read_at (length Γ) (length fields) body)))))
+      (K.open_binders (length Γ) (length fields) (K.encode (K.syntax (K.read_at (length Γ) (length fields) ty))))
+      :: K.read_context (fields ++ Γ) =
+      TemplateBasicAst.mkdecl na (Some (K.read (length fields + length Γ) body))
+        (K.read (length fields + length Γ) ty) :: K.read_context (fields ++ Γ)).
+    change (K.encode (K.syntax (K.read_at (length Γ) (length fields) body))) with
+      (K.read_at (length Γ) (length fields) body).
+    change (K.encode (K.syntax (K.read_at (length Γ) (length fields) ty))) with
+      (K.read_at (length Γ) (length fields) ty).
+    now rewrite !K.open_binders_read.
+  - change (TemplateBasicAst.mkdecl na None
+      (K.open_binders (length Γ) (length fields) (K.encode (K.syntax (K.read_at (length Γ) (length fields) ty))))
+      :: K.read_context (fields ++ Γ) =
+      TemplateBasicAst.mkdecl na None (K.read (length fields + length Γ) ty)
+        :: K.read_context (fields ++ Γ)).
+    change (K.encode (K.syntax (K.read_at (length Γ) (length fields) ty))) with
+      (K.read_at (length Γ) (length fields) ty).
+    now rewrite K.open_binders_read.
+Qed.
+
+Definition case_indices size md id u params : option Ast.Env.context :=
+  match template_context_values
+      (read_telescope size 0 (TemplateBasicAst.map_context (subst_instance u) md.(Ast.Env.ind_params)))
+      params with
+  | None => None
+  | Some values =>
+      Some (template_subst_context values 0
+        (read_telescope size (length values)
+          (TemplateBasicAst.map_context (subst_instance u) id.(Ast.Env.ind_indices))))
+  end.
+
+Lemma case_indices_read size md id u params :
+  case_indices size md id u (map (K.map_free (K.name_index size) 0) params) =
+  option_map (read_telescope size 0) (template_indices_context u md id params).
+Proof.
+  unfold case_indices, template_indices_context, template_parameter_values.
+  rewrite context_values_telescope.
+  destruct (template_context_values
+    (TemplateBasicAst.map_context (subst_instance u) md.(Ast.Env.ind_params)) params)
+    as [values|]; [|reflexivity].
+  cbn [option_map]. rewrite length_map, read_telescope_subst. reflexivity.
+Qed.
+
+Definition case_predicate size ci md id (p : Ast.predicate Ast.term) : option Ast.Env.context :=
+  match case_indices size md id (Ast.puinst p) (Ast.pparams p), Ast.pcontext p with
+  | Some indices, self :: names =>
+      match template_context_names names indices with
+      | Some indices =>
+          let count := length indices in
+          let self_type := Ast.mkApps (Ast.tInd (ci_ind ci) (Ast.puinst p))
+            (map (shared_lift count 0) (Ast.pparams p) ++ template_context_arguments indices 0) in
+          Some (Ast.Env.vass self self_type :: indices)
+      | None => None
+      end
+  | _, _ => None
+  end.
+
+Local Lemma read_telescope_arguments size depth fields index :
+  template_context_arguments (read_telescope size depth fields) index =
+  template_context_arguments fields index.
+Proof.
+  induction fields as [|[na body ty] fields IH] in index |- *; [reflexivity|].
+  destruct body; cbn [read_telescope template_context_arguments TemplateBasicAst.map_decl
+    TemplateBasicAst.decl_body option_map]; now rewrite IH.
+Qed.
+
+Local Lemma map_free_context_arguments size fields index depth :
+  depth >= length fields + index ->
+  map (K.map_free (K.name_index size) depth) (template_context_arguments fields index) =
+  template_context_arguments fields index.
+Proof.
+  induction fields as [|[na [body|] ty] fields IH] in index |- *;
+    cbn [map template_context_arguments TemplateBasicAst.decl_body]; intro scoped;
+    try reflexivity.
+  - apply IH. cbn [length] in scoped. lia.
+  - rewrite map_app, IH by (cbn [length] in scoped; lia).
+    cbn [map K.map_free K.map_free_step].
+    rewrite (proj2 (Nat.ltb_lt index depth)) by (cbn [length] in scoped; lia).
+    reflexivity.
+Qed.
+
+Lemma case_predicate_read size ci md body p :
+  case_predicate size ci md body
+      (Ast.map_predicate_k id (K.map_free (K.name_index size)) 0 p) =
+  option_map (read_telescope size 0) (template_predicate_context ci md body p).
+Proof.
+  destruct p as [u params names result invert].
+  unfold case_predicate, template_predicate_context, Ast.map_predicate_k.
+  cbn [Ast.puinst Ast.pparams Ast.pcontext]; unfold id. rewrite case_indices_read.
+  destruct (template_indices_context u md body params) as [indices|]; [|reflexivity].
+  destruct names as [|self names]; [reflexivity|].
+  cbn [option_map]. rewrite read_telescope_names.
+  destruct (template_context_names names indices) as [fields|]; [|reflexivity].
+  cbn [option_map read_telescope]. rewrite read_telescope_length, Nat.add_0_r.
+  apply f_equal. apply f_equal2; [|reflexivity].
+  cbn [Ast.Env.vass TemplateBasicAst.map_decl TemplateBasicAst.decl_body
+    TemplateBasicAst.decl_type TemplateBasicAst.decl_name].
+  change (Ast.Env.vass self (Ast.mkApps (Ast.tInd ci u)
+    (map (shared_lift0 (length fields)) (map (K.map_free (K.name_index size) 0) params)
+      ++ template_context_arguments (read_telescope size 0 fields) 0)) =
+    Ast.Env.vass self (K.map_free (K.name_index size) (length fields)
+      (Ast.mkApps (Ast.tInd ci u) (map (shared_lift0 (length fields)) params ++
+        template_context_arguments fields 0)))).
+  f_equal.
+  rewrite map_free_mkApps, map_app, map_map, read_telescope_arguments.
+  rewrite map_free_context_arguments by lia.
+  f_equal. rewrite !map_map. apply f_equal2; [|reflexivity]. apply map_ext. intro raw.
+  pose proof (map_free_lift (K.name_index size) (length fields) raw 0) as lifted.
+  rewrite Nat.add_0_r in lifted. exact (eq_sym lifted).
+Qed.
+
 Definition case_branch size ind inst md cd params args (branch : Ast.branch Ast.term) :=
   match case_fields size ind inst md cd params branch.(Ast.bcontext) with
   | Some fields =>
