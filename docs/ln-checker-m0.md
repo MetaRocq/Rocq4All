@@ -853,3 +853,18 @@ audit within the existing reference audit.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/completeness-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/completeness-assumptions.txt)
+
+## Skip closed subtrees during kernel readback
+
+The complete worker now uses the existing syntax summary to skip canonical
+subtrees whose variables are bound at the current cutoff. The same traversal
+handles encoding and decoding. `map_free_skipping_exact` proves equality
+with the original traversal on every input, including noncanonical terms.
+
+The complete pilot matched all 141 constant verdicts and produced identical
+checked output on ten accepted environments. All 153 Rocq examples passed.
+Complete/reference checking took 9.06/9.09 ms on S1.r5, 51.06/51.36 s on
+Int32, and 21.42/22.37 s on DTreeMap. These are single-run timings.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/closed-summary-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/closed-summary-assumptions.txt)

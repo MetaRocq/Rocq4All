@@ -34,7 +34,7 @@ Context (declarations : Ast.Env.global_declarations) (universes : template_unive
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
 
 Local Abbreviation view := (direct_cast_view declarations valid_instance).
-Local Abbreviation decode size depth := (K.map_free (K.relative_index size) depth).
+Local Abbreviation decode size depth := (K.map_free_shared (K.relative_index size) depth).
 
 (** Recursion runs on LN syntax. The local direct rules consume the original
     terms and metadata at their boundary, including the actual guard input. *)
@@ -144,7 +144,7 @@ Proof.
     (fun Γ => template_direct_infer_terms declarations universes valid_sort valid_instance guard raw Γ)).
   destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|h args
     |kn u|ind u|ind k u|ci p c brs|p c|defs k|defs k|w|x|str|u values default A|ind n];
-    cbn [K.map_free infer_encoded template_direct_infer_terms];
+    cbn [K.map_free K.map_free_step infer_encoded template_direct_infer_terms];
     try reflexivity.
   all: try solve [rewrite <- (decode_encode size depth (Ast.tRel i)); reflexivity].
   all: unfold direct_check_with.
