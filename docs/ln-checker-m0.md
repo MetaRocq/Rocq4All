@@ -1259,3 +1259,18 @@ typing rules and completeness proofs before it can switch to this worker.
 
 [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-typing-validation.json)
 and [assumption audit](../tools/benchmarks/ln-checker-m0/kernel-typing-assumptions.txt).
+
+### Primitive literals on encoded terms
+
+The encoded typing worker resolves integer, float, and string literal types
+through the original primitive registrations and declaration metadata. For
+arrays, it validates the universe, checks the element type, and checks the
+default and each element with encoded cumulativity. The proof constructs the
+annotated primitive and recovers its exact erasure and encoded type.
+
+Eight modules and all 212 focused Rocq examples passed with ordinary universe
+checking. The inference audit used only globals in the reference audit.
+The complete environment entry still uses its existing local backend.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-primitives-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-primitives-assumptions.txt)

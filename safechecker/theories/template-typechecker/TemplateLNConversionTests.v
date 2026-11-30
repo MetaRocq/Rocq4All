@@ -1,5 +1,6 @@
 (* Distributed under the terms of the MIT license. *)
 From Stdlib Require Import List BinPos BinNat.
+From Stdlib Require Import PrimInt63.
 From MetaRocq.Utils Require Import bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes.
 From MetaRocq.Template Require Ast TemplateBasicAst.
@@ -1897,3 +1898,35 @@ Proof.
   unfold KTyping.infer_projection, KTyping.bind_some.
   observe_encoded_typing.
 Qed.
+
+Module EncodedPrimitiveFixture.
+Import MetaRocq.Common.Environment.Retroknowledge.
+Local Definition declared := global_identity Relevant.
+Local Definition registered :=
+  {| retro_int63 := Some global_key; retro_float64 := None; retro_string := None;
+     retro_array := Some global_key; retro_quot := None; retro_quot_mk := None;
+     retro_eq := None |}.
+Local Definition universes :=
+  template_environment_universes UnivConstraintSet.empty registered (template_summary_of declared).
+Local Definition infer := KTyping.infer declared universes
+  (fun _ => false) (fun _ => true) (fun _ _ => true) [].
+
+Example kernel_typing_reads_the_registered_scalar_type :
+  infer (KFull.read 0 (Ast.tInt 0%uint63)) ↦
+  Some (KFull.read 0 (Ast.tConst global_key [])).
+Proof. apply hasdef_ret. Qed.
+
+Example kernel_typing_checks_the_default_and_elements_of_an_array :
+  let u := Universe.succ (Universe.make LevelExpr.type1) in
+  infer (KFull.read 0
+    (Ast.tArray u [Ast.tSort Sort.type0] (Ast.tSort Sort.type0) (Ast.tSort Sort.type1))) ↦
+  Some (KFull.read 0 (Ast.tApp (Ast.tConst global_key [u]) [Ast.tSort Sort.type1])).
+Proof.
+  cbv zeta.
+  unfold infer, KTyping.infer.
+  cbn [length KFull.read KFull.read_at KFull.syntax KFull.map_free_shared
+    TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at].
+  unfold KTyping.infer_array, KTyping.check, KTyping.bind_some.
+  observe_encoded_typing.
+Qed.
+End EncodedPrimitiveFixture.

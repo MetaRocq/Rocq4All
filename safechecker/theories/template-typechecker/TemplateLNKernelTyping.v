@@ -1,6 +1,6 @@
 (* Distributed under the terms of the MIT license. *)
 From Stdlib Require Import List PeanoNat Lia.
-From MetaRocq.Common Require Import BasicAst Kernames Universes.
+From MetaRocq.Common Require Import BasicAst Kernames Universes Primitive.
 From MetaRocq.Utils Require Import ReflectEq.
 From MetaRocq.Template Require Import TemplateSyntaxSharing.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
@@ -10,7 +10,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateLNKernelConv
 From Partial Require Import Util Partial.
 From MetaRocq.SafeChecker Require Import TemplateDirectCheckEliminations TemplateDirectConversionModel.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICCumulativitySpec PCUICPrimitive PCUICPrimitiveFree
   PCUICAnnotatedTypingBoundary PCUICAnnotatedCumulTyping PCUICWfUniverses.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction.
@@ -132,6 +132,47 @@ Local Definition infer_projection locals p receiver inferred :=
     p_bind (head locals Relevant ty) (fun reduced =>
       p_ret (projection_result (length locals) p receiver reduced))).
 
+Local Definition primitive_registration tag :=
+  let knowledge := template_retroknowledge universes in
+  match tag with
+  | primInt => MetaRocq.Common.Environment.Retroknowledge.retro_int63 knowledge
+  | primFloat => MetaRocq.Common.Environment.Retroknowledge.retro_float64 knowledge
+  | primString => MetaRocq.Common.Environment.Retroknowledge.retro_string knowledge
+  | primArray => MetaRocq.Common.Environment.Retroknowledge.retro_array knowledge
+  end.
+
+Local Definition primitive_type_name tag :=
+  match primitive_registration tag with
+  | Some name =>
+    match template_lookup declarations name with
+    | Some (Ast.Env.ConstantDecl _) => Some name
+    | _ => None
+    end
+  | None => None
+  end.
+
+Local Definition infer_scalar tag : partial (option K.term) :=
+  p_ret (option_map (fun name => K.encode (Ast.tConst name [])) (primitive_type_name tag)).
+
+Local Fixpoint check_elements locals expected elements : partial (option unit) :=
+  match elements with
+  | [] => p_ret (Some tt)
+  | element :: rest => bind_some (check locals element expected) (fun _ =>
+      check_elements locals expected rest)
+  end.
+
+Local Definition infer_array locals u A type_of default values : partial (option K.term) :=
+  match primitive_type_name primArray with
+  | Some name =>
+    if valid_sort (sType u) then
+      bind_some (check locals type_of (K.encode (Ast.tSort (sType u)))) (fun _ =>
+      bind_some (check locals default A) (fun _ =>
+      bind_some (check_elements locals A values) (fun _ =>
+        p_ret (Some (K.encode (Ast.tApp (Ast.tConst name [u]) [K.syntax A]))))))
+    else p_ret None
+  | None => p_ret None
+  end.
+
 Fixpoint infer_at size depth (raw : Ast.term) (locals : K.context) {struct raw}
     : partial (option K.term) :=
   let here subject := infer_at size depth subject locals in
@@ -153,6 +194,11 @@ Fixpoint infer_at size depth (raw : Ast.term) (locals : K.context) {struct raw}
         (fun _ => infer_at size (S depth) t (under name (Some (opened b)) A))
   | Ast.tConst name instance => infer_constant locals name instance
   | Ast.tProj p c => infer_projection locals p (opened c) (here c)
+  | Ast.tInt _ => infer_scalar primInt
+  | Ast.tFloat _ => infer_scalar primFloat
+  | Ast.tString _ => infer_scalar primString
+  | Ast.tArray u values default A => infer_array locals u (opened A)
+      (here A) (here default) (map here values)
   | Ast.tNat ind _ => p_ret (option_map (K.read (length locals))
       (template_nat_literal_type declarations ind))
   | Ast.tApp f ((_ :: _) as args) =>
@@ -181,7 +227,7 @@ End Algorithm.
 Section Soundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
+  {Σ : global_env_ext} (wfΣ : wf Σ) {retro : RetroknowledgeWellformed Σ}
   (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ)
@@ -665,6 +711,98 @@ Proof.
   - now rewrite trans_local_length, erased_type.
 Qed.
 
+Local Lemma primitive_type_name_sound tag name :
+  primitive_type_name declarations universes tag = Some name ->
+  exists cb, primitive_constant Σ tag = Some name /\
+    declared_constant Σ name cb /\ primitive_invariants tag cb.
+Proof.
+  unfold primitive_type_name.
+  assert (registration : primitive_registration universes tag = primitive_constant Σ tag).
+  { destruct tag; reflexivity. }
+  rewrite registration. destruct (primitive_constant Σ tag) as [c|] eqn:registered;
+    [|discriminate].
+  destruct (template_lookup declarations c) as [[raw|]|] eqn:found;
+    [|discriminate|discriminate].
+  intro selected. injection selected as <-.
+  destruct (snd (template_constants_of_translation wfΣ translated) _ _ found)
+    as [cb [declared _]].
+  exists cb. split; [reflexivity|]. split; [exact declared|].
+  exact (proj1 (retroknowledge_wellformed _ _ _ registered declared)).
+Qed.
+
+Local Lemma infer_scalar_sound Γ (wfΓ : wf_local Σ Γ) (p : prim_val term)
+    (scalar : match prim_val_tag p with primArray => False | _ => True end) :
+  positive_inference Γ (trans (tPrim p)) (infer_scalar declarations universes (prim_val_tag p)).
+Proof.
+  intros result observed.
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed.
+  destruct (primitive_type_name declarations universes (prim_val_tag p))
+    as [name|] eqn:selected; [|discriminate].
+  cbn [option_map] in observed. injection observed as <-.
+  destruct (primitive_type_name_sound _ _ selected) as [cb [registered [declared inv]]].
+  assert (hypotheses : primitive_typing_hyps typing Σ Γ p).
+  { destruct p as [tag value]. destruct value; cbn in scalar; [constructor|constructor|constructor|contradiction]. }
+  apply sq. exists (tPrim p), (prim_type p name).
+  split; [exact (type_Prim _ _ p _ _ wfΓ registered declared inv hypotheses)|].
+  split; [reflexivity|].
+  destruct p as [tag value]; destruct value; cbn in scalar; [reflexivity|reflexivity|reflexivity|contradiction].
+Qed.
+
+Local Lemma check_elements_sound Γ A s (sorted : Σ ⨾ Γ ⊢ A : tSort s) raw elements :
+  Forall2 (positive_inference Γ) raw elements ->
+  check_elements declarations universes unfolds (encoded_context Γ) (quoted Γ A) elements ↦ Some tt ->
+  ∥ { values : list term & All_Forall.All (fun value => Σ ⨾ Γ ⊢ value : A) values ×
+      (map trans values = raw) } ∥.
+Proof.
+  intros aligned. induction aligned as [|x input xs rest source aligned IH]; intro checked.
+  - apply sq. exists []; split; constructor.
+  - cbn [check_elements] in checked.
+    destruct (bind_some_observation _ _ _ checked) as [[] [first_checked rest_checked]].
+    destruct (check_sound _ _ _ _ _ source sorted first_checked) as [[a [typed erased]]].
+    destruct (IH rest_checked) as [[args [typed_args erased_args]]].
+    apply sq. exists (a :: args). split; [now constructor|].
+    cbn [map]. now rewrite erased, erased_args.
+Qed.
+
+Local Lemma infer_array_sound valid_sort
+    (valid_sort_spec : forall s, valid_sort s = true -> wf_sort Σ s)
+    Γ (wfΓ : wf_local Σ Γ) u rawA rawd rawxs type_of default values :
+  positive_inference Γ rawA type_of ->
+  positive_inference Γ rawd default ->
+  Forall2 (positive_inference Γ) rawxs values ->
+  positive_inference Γ (Ast.tArray u rawxs rawd rawA)
+    (infer_array declarations universes unfolds valid_sort (encoded_context Γ) u
+      (K.read (length (trans_local Γ)) rawA) type_of default values).
+Proof.
+  intros type_sound default_sound values_sound result observed.
+  unfold infer_array in observed.
+  destruct (primitive_type_name declarations universes primArray) as [name|] eqn:selected;
+    [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct (valid_sort (sType u)) eqn:valid;
+    [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  pose proof (wfu := valid_sort_spec _ valid).
+  destruct (primitive_type_name_sound _ _ selected) as [cb [registered [declared inv]]].
+  destruct (bind_some_observation _ _ _ observed) as [[] [type_checked next]].
+  destruct (check_sound Γ rawA type_of (tSort (sType u)) _
+    type_sound (type_Sort _ _ _ wfΓ wfu) type_checked) as [[A [typedA erasedA]]].
+  rewrite <- erasedA in next.
+  destruct (bind_some_observation _ _ _ next) as [[] [default_checked rest]].
+  destruct (check_sound _ _ _ _ _ default_sound typedA default_checked) as [[d [typedd eras_d]]].
+  destruct (bind_some_observation _ _ _ rest) as [[] [values_checked returned]].
+  destruct (check_elements_sound _ _ _ typedA _ _ values_sound values_checked)
+    as [[xs [typedxs erasedxs]]].
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <-.
+  set (a := {| array_universe := u; array_type := A; array_default := d; array_value := xs |}).
+  apply sq. exists (tPrim (prim_array a)), (prim_type (prim_array a) name).
+  split.
+  - apply (type_Prim _ _ (prim_array a) _ _ wfΓ registered declared inv).
+    exact (prim_array_hyps _ _ _ a wfu typedA typedd typedxs).
+  - split.
+    + change (Ast.tArray u (map trans xs) (trans d) (trans A) = Ast.tArray u rawxs rawd rawA).
+      now rewrite erasedA, eras_d, erasedxs.
+    + reflexivity.
+Qed.
+
 Theorem infer_at_sound valid_sort valid_instance
     (valid_instance_spec : forall univs inst,
        valid_instance univs inst = true -> consistent_instance_ext Σ univs inst)
@@ -778,6 +916,23 @@ Proof.
           (K.syntax (K.read_at size depth c)) (encoded_context Γ)))).
     rewrite K.open_binders_read, lengths.
     apply infer_projection_sound. now apply IH.
+  - exact (infer_scalar_sound Γ wfΓ (prim_int w) I).
+  - exact (infer_scalar_sound Γ wfΓ (prim_float x) I).
+  - exact (infer_scalar_sound Γ wfΓ (prim_string str) I).
+  - cbn [K.map_free K.map_free_step] in *.
+    rewrite map_map.
+    change (positive_inference Γ (Ast.tArray u values default A)
+      (infer_array declarations universes unfolds valid_sort (encoded_context Γ) u
+        (K.open_binders size depth (K.read_at size depth A))
+        (infer_at declarations universes unfolds valid_sort valid_instance size depth
+          (K.syntax (K.read_at size depth A)) (encoded_context Γ))
+        (infer_at declarations universes unfolds valid_sort valid_instance size depth
+          (K.syntax (K.read_at size depth default)) (encoded_context Γ))
+        (map (fun value => infer_at declarations universes unfolds valid_sort valid_instance
+          size depth (K.syntax (K.read_at size depth value)) (encoded_context Γ)) values))).
+    rewrite K.open_binders_read, lengths.
+    apply infer_array_sound; try assumption; try now apply IH.
+    induction values as [|value rest rest_IH]; constructor; [now apply IH|exact rest_IH].
   - now apply infer_nat_sound.
 Qed.
 
