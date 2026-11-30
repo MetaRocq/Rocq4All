@@ -329,6 +329,84 @@ Proof. apply map_free_cancel, relative_name_index. Qed.
 Lemma close_read size raw : close size (read size raw) = raw.
 Proof. apply close_read_at. Qed.
 
+(** Open the outermost binder at the fresh name [S size].
+    Retain older names and keep dangling indices outside the enlarged context. *)
+Local Definition open_name size index :=
+  match index with
+  | 0 => S size
+  | S name => if name <=? size then name else S name
+  end.
+
+Definition open_binder size (body : term) : term :=
+  encode (map_free_shared (open_name size) 0 (syntax body)).
+
+Local Lemma map_free_open size raw : forall depth,
+  map_free (open_name size) depth (map_free (name_index size) (S depth) raw) =
+  map_free (name_index (S size)) depth raw.
+Proof.
+  revert raw. fix ih 1. intros raw depth.
+  destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|h args
+    |kn u|ind u|ind k u|ci p c branches|p c|defs k|defs k|w|x|str|u values default A|ind n];
+    cbn [map_free map_free_step]; try reflexivity.
+  - destruct (i <? depth) eqn:inner.
+    + assert (outer : (i <? S depth) = true) by (apply Nat.ltb_lt; apply Nat.ltb_lt in inner; lia).
+      now rewrite outer, inner.
+    + apply Nat.ltb_ge in inner.
+      destruct (i <? S depth) eqn:outer.
+      * apply Nat.ltb_lt in outer. replace i with depth by lia.
+        rewrite Nat.ltb_irrefl, Nat.sub_diag. cbn [open_name].
+        reflexivity.
+      * apply Nat.ltb_ge in outer.
+        replace (S depth + name_index size (i - S depth) <? depth) with false by
+          (symmetry; apply Nat.ltb_ge; lia).
+        replace (S depth + name_index size (i - S depth) - depth)
+          with (S (name_index size (i - S depth))) by lia.
+        replace (i - depth) with (S (i - S depth)) by lia.
+        f_equal. f_equal. cbn [open_name]. unfold name_index.
+        replace (S (i - S depth) <? S size) with (i - S depth <? size) by reflexivity.
+        destruct (i - S depth <? size) eqn:in_scope.
+        -- apply Nat.ltb_lt in in_scope.
+           rewrite (proj2 (Nat.leb_le (size - (i - S depth)) size) ltac:(lia)). lia.
+        -- apply Nat.ltb_ge in in_scope.
+           rewrite (proj2 (Nat.leb_gt (S (i - S depth)) size) ltac:(lia)). reflexivity.
+  - f_equal. rewrite map_map. induction args as [|arg rest tail]; cbn; [reflexivity|].
+    now rewrite ih, tail.
+  - now rewrite !ih.
+  - now rewrite !ih.
+  - now rewrite !ih.
+  - now rewrite !ih.
+  - rewrite ih. f_equal. rewrite map_map.
+    induction args as [|arg rest tail]; cbn; [reflexivity|]. now rewrite ih, tail.
+  - rewrite ih. f_equal.
+    + destruct p as [instance params context ret invert].
+      unfold Ast.map_predicate_k. cbn.
+      rewrite Nat.add_succ_r, ih. f_equal.
+      * rewrite map_map. induction params as [|arg rest tail]; cbn; [reflexivity|].
+        now rewrite ih, tail.
+      * destruct invert as [indices|]; cbn [option_map]; [|reflexivity].
+        f_equal. rewrite map_map. induction indices as [|arg rest tail]; cbn; [reflexivity|].
+        now rewrite ih, tail.
+    + rewrite map_map. induction branches as [|[context body] rest tail]; cbn [map];
+        [reflexivity|]. rewrite tail. unfold Ast.map_branch; cbn. now rewrite Nat.add_succ_r, ih.
+  - now rewrite ih.
+  - f_equal. rewrite length_map, map_map. generalize (length defs) as block_size.
+    induction defs as [|[name ty body rarg] rest tail]; intros block_size; cbn [map];
+      [reflexivity|]. rewrite tail. unfold TemplateBasicAst.map_def; cbn. now rewrite Nat.add_succ_r, !ih.
+  - f_equal. rewrite length_map, map_map. generalize (length defs) as block_size.
+    induction defs as [|[name ty body rarg] rest tail]; intros block_size; cbn [map];
+      [reflexivity|]. rewrite tail. unfold TemplateBasicAst.map_def; cbn. now rewrite Nat.add_succ_r, !ih.
+  - rewrite !ih. f_equal. rewrite map_map.
+    induction values as [|arg rest tail]; cbn; [reflexivity|]. now rewrite ih, tail.
+Qed.
+
+Lemma open_binder_read size raw :
+  open_binder size (read_at size 1 raw) = read (S size) raw.
+Proof.
+  change (encode (map_free (open_name size) 0 (map_free (name_index size) 1 raw)) =
+    encode (map_free (name_index (S size)) 0 raw)).
+  now rewrite (map_free_open size raw 0).
+Qed.
+
 (** Store each declaration in the names of its original tail. Lookup
     returns the stored terms directly, without lifting them. *)
 Definition context := list (TemplateBasicAst.context_decl term).

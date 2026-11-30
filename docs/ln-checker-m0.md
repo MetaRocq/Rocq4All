@@ -1124,3 +1124,28 @@ conversion backend.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-head-definedness-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-head-definedness-assumptions.txt)
+
+### Recursive comparison on encoded terms
+
+`TemplateLNKernelConversion.run` uses encoded requests for ordinary
+comparison and for neutral heads. It checks relevance before reduction
+and accepts SProp comparison without evaluating either proof. For
+relevant terms it checks exact encoded equality, discriminates distinct
+compact naturals, and exposes heads with the fuel-free encoded reducer.
+
+The comparator handles sorts, dependent products, lambdas and function
+eta, variables, constants, inductive and constructor spines, projections,
+ordinary applications, and arrays. Recursive comparison beneath a
+binder opens both bodies with a fresh name and keeps the encoded local
+context. `run_sound` certifies positive answers, and `run_sorted_sound`
+yields an annotated conversion chain for independently sorted types.
+The certificates reuse the reference typing rules in proofs.
+
+The seven-module rebuild and 194 LN examples passed under ordinary
+universe checking. The assumption audit is contained in the reference
+audit. The complete environment entry still uses its existing
+conversion backend. The new comparison has no recursive verdict
+completeness theorem yet.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-conversion-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-conversion-assumptions.txt)

@@ -110,6 +110,19 @@ Proof.
     induction values as [|arg values tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
 Qed.
 
+(** Form a function eta body while keeping its free names encoded. *)
+Definition eta_body (subject : K.term) : Ast.term :=
+  Ast.mkApps (shared_lift 1 0 (K.syntax subject)) [Ast.tRel 0].
+
+Lemma eta_body_read size subject :
+  eta_body (K.read size subject) =
+  K.syntax (K.read_at size 1 (Ast.mkApps (shared_lift 1 0 subject) [Ast.tRel 0])).
+Proof.
+  unfold eta_body, K.read, K.read_at, K.map_free_shared, syntax_equal.
+  cbn [K.syntax]. rewrite map_free_mkApps, !shared_lift_exact.
+  rewrite <- (map_free_lift (K.name_index size) 1 subject 0). reflexivity.
+Qed.
+
 Local Lemma map_free_subst f values raw : forall depth,
   K.map_free f depth (Ast.subst values depth raw) =
   Ast.subst (map (K.map_free f 0) values) depth
@@ -2745,6 +2758,39 @@ Proof.
     now rewrite erased, <- encoded in IH.
 Qed.
 
+Local Lemma reduce_head_encoded_reaches declarations universes unfolds Γ source result :
+  template_constants_translated Σ declarations ->
+  template_environment_view Σ declarations ->
+  scoped_local_bodies Γ ->
+  typed_relevant (Σ := Σ) Γ source ->
+  reduce_head declarations universes unfolds (K.read_context (trans_local Γ)) Relevant
+    (K.read (length Γ) (trans source)) ↦ result ->
+  result = K.read (length Γ) (K.close (length Γ) result) /\
+  reaches (Σ := Σ) Γ source (K.close (length Γ) result).
+Proof.
+  intros translated view scoped relevant reduced.
+  apply reduce_head_execution in reduced.
+  remember (K.read (length Γ) (trans source)) as initial eqn:encoded in reduced.
+  revert source relevant encoded.
+  induction reduced as [subject stable|subject next residual advanced executed IH];
+    intros source relevant encoded.
+  - rewrite encoded, K.close_read. split; [reflexivity|apply reaches_refl].
+  - subst subject. unfold head_step in advanced.
+    rewrite (step_receivers_agrees _ _ _ _ _
+      (receiver_depth (K.syntax (K.read (length Γ) (trans source)))) (Nat.le_refl _)) in advanced.
+    destruct (contract_step_reaches declarations universes unfolds Γ
+      (receiver_depth (K.syntax (K.read (length Γ) (trans source)))) source next
+      translated view scoped relevant advanced) as [read_next reached].
+    split.
+    + destruct relevant as [A [s [typed [sorted nonproof]]]].
+      destruct (reached A typed) as [[target [erased converted]]].
+      assert (target_relevant : typed_relevant (Σ := Σ) Γ target).
+      { exists A, s. exact ((snd (conv_typing wfΣ _ _ _ _ converted)), (sorted, nonproof)). }
+      refine (proj1 (IH target target_relevant _)). now rewrite erased.
+    + eapply reaches_trans; [exact wfΣ|exact relevant|exact reached|].
+      intros target typed erased. refine (proj2 (IH target typed _)). now rewrite erased.
+Qed.
+
 Theorem reduce_head_reaches declarations universes unfolds Γ source result :
   template_constants_translated Σ declarations ->
   template_environment_view Σ declarations ->
@@ -2754,21 +2800,29 @@ Theorem reduce_head_reaches declarations universes unfolds Γ source result :
     (K.read (length Γ) (trans source)) ↦ result ->
   reaches (Σ := Σ) Γ source (K.close (length Γ) result).
 Proof.
-  intros translated view scoped relevant reduced.
-  apply reduce_head_execution in reduced.
-  remember (K.read (length Γ) (trans source)) as initial eqn:encoded in reduced.
-  revert source relevant encoded.
-  induction reduced as [subject stable|subject next residual advanced executed IH];
-    intros source relevant encoded.
-  - rewrite encoded, K.close_read. apply reaches_refl.
-  - subst subject. unfold head_step in advanced.
-    rewrite (step_receivers_agrees _ _ _ _ _
-      (receiver_depth (K.syntax (K.read (length Γ) (trans source)))) (Nat.le_refl _)) in advanced.
-    destruct (contract_step_reaches declarations universes unfolds Γ
-      (receiver_depth (K.syntax (K.read (length Γ) (trans source)))) source next
-      translated view scoped relevant advanced) as [read_next reached].
-    eapply reaches_trans; [exact wfΣ|exact relevant|exact reached|].
-    intros target typed erased. apply (IH target typed). now rewrite erased.
+  intros translated view scoped relevant evaluated.
+  exact (proj2 (reduce_head_encoded_reaches declarations universes unfolds Γ source result
+    translated view scoped relevant evaluated)).
+Qed.
+
+Theorem reduce_head_typed_result declarations universes unfolds Γ source A s result :
+  template_constants_translated Σ declarations ->
+  template_environment_view Σ declarations ->
+  typing Σ Γ source A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  reduce_head declarations universes unfolds (K.read_context (trans_local Γ)) Relevant
+    (K.read (length Γ) (trans source)) ↦ result ->
+  ∥ {target & (result = K.read (length Γ) (trans target)) *
+    convSpec0 typing Σ Γ source target A} ∥.
+Proof.
+  intros translated view typed sorted relevant evaluated.
+  pose proof (scoped_bodies_from_context Γ
+    (closed_wf_local wfΣ (typing_wf_local typed))) as scoped.
+  assert (source_relevant : typed_relevant (Σ := Σ) Γ source).
+  { exists A, s. exact (typed, (sorted, relevant)). }
+  destruct (reduce_head_encoded_reaches declarations universes unfolds Γ source result
+    translated view scoped source_relevant evaluated) as [encoded reachable].
+  destruct (reachable A typed) as [[target [erased conversion]]].
+  constructor. exists target. split; [now rewrite erased|exact conversion].
 Qed.
 
 Local Lemma join_same_erasure Γ t u : trans t = trans u ->

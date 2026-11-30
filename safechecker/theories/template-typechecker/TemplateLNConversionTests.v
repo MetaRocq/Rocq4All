@@ -8,12 +8,12 @@ From MetaRocq.SafeChecker Require Import TemplateLNSyntax TemplateLNReadback Tem
   TemplateConversionPartial TemplateConversionTwoContexts TemplateConversionSplitInferred
   TemplateConversionTestFixtures TemplateLNConstantCheck TemplateLNEnvironment
   TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateLNComplete
-  TemplateLNKernelReadback TemplateLNKernelSubstitution.
+  TemplateLNKernelReadback TemplateLNKernelSubstitution TemplateLNKernelConversion.
 From MetaRocq.Utils Require Import PartialFixpoint.
 From MetaRocq.SafeChecker Require Import TemplateConversionDirectTests.
 From MetaRocq.SafeChecker Require TemplateDirectQuotTests.
 From Partial Require Import PFix.
-From Partial Require Import Partial.
+From Partial Require Import Util Partial.
 Import ListNotations.
 
 Module R := TemplateLNReadback.
@@ -1549,6 +1549,79 @@ Example kernel_head_residual_comparison_handles_sprop_before_head_reduction :
   KSubst.compare_head_residuals [] template_exact_universes (fun _ => false) [] Sort.sSProp
     (KFull.read 0 (Ast.tRel 0)) (KFull.read 0 (Ast.tRel 1)) ↦ true.
 Proof. apply hasdef_ret. Qed.
+
+Module KConv := TemplateLNKernelConversion.
+
+Local Ltac kernel_comparison_graph :=
+  lazymatch goal with
+  | |- @orec_graph ?Q ?B ?step ?q ?tree ?result =>
+    let tree := eval hnf in tree in
+    change (@orec_graph Q B step q tree result);
+    lazymatch tree with
+    | o_ret ?value => exact (@ret_graph Q B step q value)
+    | o_grd (defined (KSubst.reduce_head ?ds ?un ?policy ?locals ?rel ?input)) _ =>
+        let next_step := eval hnf in (KSubst.head_step ds un policy locals rel input) in
+        let residual := lazymatch next_step with Some ?r => r | None => input end in
+        let observed := fresh "observed" in
+        assert (observed : KSubst.reduce_head ds un policy locals rel input ↦ residual);
+        [ apply KSubst.reduce_head_execution;
+          first [apply KSubst.head_stable; reflexivity
+                | eapply KSubst.head_advance; [reflexivity|apply KSubst.head_stable; reflexivity]]
+        | let ready := fresh "ready" in
+          destruct observed as [ready observed];
+          refine (@grd_graph Q B step q _ _ result ready _);
+          rewrite (observed ready); clear observed ready; kernel_comparison_graph ]
+    | o_rec ?request ?next =>
+        refine (@rec_graph Q B step q request next (Some true) result _ _);
+        kernel_comparison_graph
+    end
+  end.
+
+Local Definition kernel_compare ctx lhs rhs :=
+  KConv.run direct_env template_exact_universes (fun _ => false) (KFull.read_context ctx)
+    (KFull.read (length ctx) lhs) (KFull.read (length ctx) rhs).
+
+Local Ltac kernel_compare_fixture :=
+  unfold kernel_compare, KConv.run;
+  lazymatch goal with
+  | |- (@computational_pfix ?Q ?B ?step ?q) ↦ ?result =>
+    apply (proj1 (@computational_pfix_graph_iff Q B step q result))
+  end;
+  unfold graph; kernel_comparison_graph.
+
+Example kernel_conversion_compares_products_under_an_opened_binder :
+  kernel_compare [] (Ast.tProd label ty (Ast.tRel 0))
+    (Ast.tProd label (Ast.tLetIn label ty ty (Ast.tRel 0)) (Ast.tRel 0)) ↦ Some true.
+Proof.
+  kernel_compare_fixture.
+Qed.
+
+Example kernel_conversion_checks_function_eta_with_a_free_function :
+  let function := Ast.Env.vass label (Ast.tProd label direct_B direct_B) in
+  kernel_compare [function] (Ast.tLambda label direct_B (Ast.tApp (Ast.tRel 1) [Ast.tRel 0]))
+    (Ast.tRel 0) ↦ Some true.
+Proof.
+  cbv zeta. kernel_compare_fixture.
+Qed.
+
+Example kernel_conversion_compares_arguments_of_matching_inductives :
+  let head := Ast.tInd direct_parameterized_variant [] in
+  kernel_compare [] (Ast.tApp head [direct_B])
+    (Ast.tApp head [Ast.tLetIn label direct_B ty (Ast.tRel 0)]) ↦ Some true.
+Proof.
+  cbv zeta. kernel_compare_fixture.
+Qed.
+
+Example kernel_conversion_compares_arguments_of_a_neutral_function :
+  let function := Ast.Env.vass label (Ast.tProd label direct_B direct_B) in
+  kernel_compare [function] (Ast.tApp (Ast.tRel 0) [direct_true])
+    (Ast.tApp (Ast.tRel 0) [Ast.tLetIn label direct_true direct_B (Ast.tRel 0)]) ↦ Some true.
+Proof. cbv zeta. kernel_compare_fixture. Qed.
+
+Example kernel_conversion_discriminates_compact_naturals_before_exposure :
+  kernel_compare [] (Ast.tNat ln_test_nat (NatLit.of_N 100000%N))
+    (Ast.tNat ln_test_nat (NatLit.of_N 99999%N)) ↦ Some false.
+Proof. kernel_compare_fixture. Qed.
 
 Example kernel_head_step_does_not_reduce_an_irrelevant_case_receiver :
   let info := {| ci_ind := direct_proof; ci_npar := 0; ci_relevance := Irrelevant |} in
