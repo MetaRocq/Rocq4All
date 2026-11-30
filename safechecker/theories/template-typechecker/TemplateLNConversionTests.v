@@ -1790,6 +1790,19 @@ Example kernel_conversion_discriminates_distinct_primitive_integers :
   kernel_compare [] (Ast.tInt 0%uint63) (Ast.tInt 1%uint63) ↦ Some false.
 Proof. kernel_compare_fixture. Qed.
 
+Example kernel_conversion_checks_record_eta_in_application_arguments :
+  KConv.run unit_eta_env template_exact_universes (fun _ => false)
+    (KFull.read_context (Ast.Env.vass label (Ast.tProd label unit_eta_type ty) :: unit_eta_context))
+    (KFull.read 3 (Ast.mkApps (Ast.tRel 0) [Ast.tRel 1]))
+    (KFull.read 3 (Ast.mkApps (Ast.tRel 0) [Ast.tRel 2])) ↦ Some true.
+Proof. cbv zeta. kernel_compare_fixture. Qed.
+
+Example kernel_conversion_compares_record_fields_from_a_right_local :
+  KConv.run direct_parameterized_env template_exact_universes (fun _ => false)
+    (KFull.read_context parameterized_eta_context)
+    (KFull.read 1 parameterized_eta_expansion) (KFull.read 1 (Ast.tRel 0)) ↦ Some true.
+Proof. kernel_compare_fixture. Qed.
+
 Example kernel_conversion_at_a_unit_record_accepts_distinct_locals :
   KConv.run_at_carrier unit_eta_env template_exact_universes (fun _ => false)
     (KFull.read_context unit_eta_context) Sort.type0 (KFull.read 2 unit_eta_type)

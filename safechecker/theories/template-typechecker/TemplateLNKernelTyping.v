@@ -47,8 +47,8 @@ Context (declarations : Ast.Env.global_declarations)
   (valid_sort : sort -> bool)
   (valid_instance : universes_decl -> Instance.t -> bool).
 
-Local Abbreviation head := (C.reduce_with_singleton declarations universes unfolds).
-Local Abbreviation cumulative := (C.run_cumul declarations universes unfolds).
+Local Abbreviation head := (TemplateLNKernelConversion.reduce_with_singleton declarations universes unfolds).
+Local Abbreviation cumulative := (TemplateLNKernelConversion.run_cumul declarations universes unfolds).
 
 Local Definition bind_some {A B} (input : partial (option A))
     (next : A -> partial (option B)) : partial (option B) :=
@@ -73,7 +73,7 @@ Local Definition apply_argument locals arg arg_type inferred :=
       match K.syntax result with
       | Ast.tProd _ A B =>
           bind_some (check locals arg_type (K.encode A)) (fun _ =>
-            p_ret (Some (H.instantiate [arg] (K.encode B))))
+            p_ret (Some (TemplateLNKernelSubstitution.instantiate [arg] (K.encode B))))
       | _ => p_ret None
       end)).
 
@@ -107,7 +107,7 @@ Local Definition infer_let locals (name : aname) A value domain value_type
     if ReflectEq.eqb (relevance_of_sort sa) (binder_relevance name) then
       bind_some (check locals value_type A) (fun _ =>
         bind_some (body tt) (fun ty =>
-          p_ret (Some (H.instantiate [value] (K.abstract_binder (length locals) ty)))))
+          p_ret (Some (TemplateLNKernelSubstitution.instantiate [value] (K.abstract_binder (length locals) ty)))))
     else p_ret None).
 
 Local Definition relative_name size depth index :=
@@ -131,7 +131,7 @@ Local Definition projection_result size p receiver reduced :=
     if andb (ReflectEq.eqb ind p.(proj_ind)) (Nat.eqb (length args) p.(proj_npars)) then
       option_map (fun pd =>
         let values := receiver :: map K.encode (List.rev args) in
-        H.instantiate values
+        TemplateLNKernelSubstitution.instantiate values
           (K.read_at size (length values) (subst_instance inst pd.(Ast.Env.proj_type))))
         (direct_projection_decl declarations p)
     else None
@@ -187,7 +187,7 @@ Local Definition infer_array locals u A type_of default values : partial (option
 Local Fixpoint check_telescope locals (fields : Ast.Env.context) (values : list K.term)
     (inputs : list (K.term * partial (option K.term))) : partial (option unit) :=
   let instantiate_field raw :=
-    H.instantiate values (K.read_at (length locals) (length values) raw) in
+    TemplateLNKernelSubstitution.instantiate values (K.read_at (length locals) (length values) raw) in
   match fields with
   | [] => match inputs with [] => p_ret (Some tt) | _ => p_ret None end
   | field :: rest =>
@@ -206,7 +206,7 @@ Local Definition constructor_type size ind k_instance md cd telescope (args : li
     let restored := TemplateSyntaxSharing.shared_subst (template_inductive_subst ind k_instance md)
       (length md.(Ast.Env.ind_params) + length cd.(Ast.Env.cstr_args))
       (subst_instance k_instance raw) in
-    H.instantiate values
+    TemplateLNKernelSubstitution.instantiate values
       (K.read_at size (length values) (template_expand_lets (List.rev telescope) restored)) in
   K.encode (Ast.mkApps (Ast.tInd ind k_instance)
     (map K.syntax (firstn (template_assumptions md.(Ast.Env.ind_params)) args ++
@@ -296,9 +296,9 @@ Local Fixpoint check_case_branches locals ci md id pred index constructors
   | [], [] => p_ret (Some tt)
   | cd :: constructors, (names, body) :: branches =>
       if direct_case_names names cd.(Ast.Env.cstr_args) then
-        match H.case_branch_type (length locals) ci md id pred cd index names with
+        match TemplateLNKernelSubstitution.case_branch_type (length locals) ci md id pred cd index names with
         | Some (fields, expected) =>
-            let branch_locals := H.extend_telescope (length locals) fields locals in
+            let branch_locals := TemplateLNKernelSubstitution.extend_telescope (length locals) fields locals in
             bind_some (check branch_locals (body branch_locals)
               (K.open_binders (length locals) (length fields) (K.encode expected)))
               (fun _ => check_case_branches locals ci md id pred (S index) constructors branches)
@@ -318,9 +318,9 @@ Local Definition infer_case locals ci pred receiver params indices motive scruti
             :: id.(Ast.Env.ind_indices))) then
         bind_some (check_telescope locals
           (template_inductive_telescope pred.(Ast.puinst) md id) [] (params ++ indices)) (fun _ =>
-        match H.case_predicate (length locals) ci md id pred with
+        match TemplateLNKernelSubstitution.case_predicate (length locals) ci md id pred with
         | Some fields =>
-            let motive_locals := H.extend_telescope (length locals) fields locals in
+            let motive_locals := TemplateLNKernelSubstitution.extend_telescope (length locals) fields locals in
             bind_some (infer_sort motive_locals (motive motive_locals)) (fun s =>
             if direct_case_shape ci md id pred s then
               bind_some (check locals scrutinee (K.encode
@@ -328,7 +328,7 @@ Local Definition infer_case locals ci pred receiver params indices motive scruti
                   (pred.(Ast.pparams) ++ inversion)))) (fun _ =>
               bind_some (check_case_branches locals ci md id pred 0 id.(Ast.Env.ind_ctors) branches)
                 (fun _ => p_ret (option_map K.encode
-                  (H.case_motive_application (length locals) ci md id pred inversion receiver))))
+                  (TemplateLNKernelSubstitution.case_motive_application (length locals) ci md id pred inversion receiver))))
             else p_ret None)
         | None => p_ret None
         end)

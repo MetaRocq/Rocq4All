@@ -65,7 +65,8 @@ def main():
       direct_ext_levels direct_ext_constraints direct_sortb direct_prepared_instanceb
       template_recursive_guard stage_completed template_prepared_universes
       template_summary_of completed_direct_signatures
-      pilot_ln_environment pilot_reference_environment ExportJsonEnv.print_env.
+      pilot_ln_environment pilot_reference_environment TemplateLNConstantCheck.check_encoded_view
+      ExportJsonEnv.print_env.
     '''))
     sys.path.insert(0, str(deps / 'tools'))
     from checker_layout import checker_flags, project_flags

@@ -1386,3 +1386,29 @@ The complete environment entry continues to use its existing local backend.
 
 [Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-definedness-validation.json) ·
 [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-definedness-assumptions.txt)
+
+### Encoded checking of constant views
+
+Recursive encoded comparison can use the stored type of a local variable to
+identify a record carrier. It compares the corresponding projections in the
+encoded request graph, including when the local variable is the right
+operand. The certificate reconstructs dependent record eta from the original
+metadata and annotated field telescope. Exact encoded type equality also
+returns immediately in cumulativity.
+
+The native pilot's `--encoded-views` mode checks each ordinary constant's cast
+view with the encoded typing worker and uses the dedicated schema check for
+tagged quotients. The Rocq theorem `check_encoded_view_sound` certifies the
+returned view. The caller is responsible for validating casts in the original
+syntax. This mode exercises per-constant checking against canonical prefixes.
+The complete environment entry continues to use its existing local backend.
+
+Eight modules and 226 examples compiled with ordinary universe checking. The
+three-query audit used globals already present in the reference audit. Native
+extraction and linking passed. Across the 63 small import and crafted inputs,
+the pilot matched all 1,565 constant verdicts and the types and bodies of all
+1,561 accepted results. Four comparisons declined on both sides. Eighteen
+inputs stopped at parsing or import.
+
+[Validation](../tools/benchmarks/ln-checker-m0/kernel-encoded-view-validation.json) ·
+[Assumptions](../tools/benchmarks/ln-checker-m0/kernel-encoded-view-assumptions.txt)

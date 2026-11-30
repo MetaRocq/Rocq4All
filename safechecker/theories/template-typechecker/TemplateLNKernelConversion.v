@@ -13,6 +13,9 @@ From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConvers
 From MetaRocq.UntypedSafeChecker Require UntypedRecordSoundness.
 From MetaRocq.SafeChecker Require Import TemplateConversionAgreements.
 From MetaRocq.PCUIC Require Import PCUICCtxInst.
+From MetaRocq.PCUIC.Syntax Require PCUICClosed.
+From MetaRocq.PCUIC.Typing Require PCUICClosedTyp.
+From MetaRocq.SafeChecker Require Import TemplateNestedPositivitySoundness.
 From MetaRocq.PCUIC.Typing Require PCUICSubstCongr.
 From MetaRocq.SafeChecker Require PCUICConversionCongruence.
 From MetaRocq.Common Require Import BasicAst Kernames Universes Reflect config.
@@ -105,7 +108,7 @@ Local Definition compare_recursive locals left right :=
 
 Local Definition case_under locals (names : list aname) fields lhs rhs :=
   let size := length locals in
-  compare (H.extend_telescope size fields locals)
+  compare (TemplateLNKernelSubstitution.extend_telescope size fields locals)
     (K.open_binders size (length names) (K.encode lhs))
     (K.open_binders size (length names) (K.encode rhs)).
 
@@ -118,7 +121,7 @@ Local Fixpoint compare_branches locals ci md id (p : Ast.predicate Ast.term)
       match nth_error id.(Ast.Env.ind_ctors) index with
       | None => o_ret None
       | Some constructor =>
-        match H.case_fields (length locals) ci.(ci_ind) (Ast.puinst p) md constructor
+        match TemplateLNKernelSubstitution.case_fields (length locals) ci.(ci_ind) (Ast.puinst p) md constructor
                 (Ast.pparams p) (Ast.bcontext b) with
         | None => o_ret None
         | Some fields =>
@@ -143,7 +146,7 @@ Local Definition compare_case declarations universes locals ci (p q : Ast.predic
            | _, _ => o_ret None end) (fun _ =>
     and_then (compare locals (K.encode lhs) (K.encode rhs)) (fun _ =>
       if Untyped.context_relevances (Ast.pcontext p) (Ast.pcontext q) then
-        match H.case_predicate (length locals) ci md id p with
+        match TemplateLNKernelSubstitution.case_predicate (length locals) ci md id p with
         | None => o_ret None
         | Some fields =>
           and_then (case_under locals (Ast.pcontext p) fields (Ast.preturn p) (Ast.preturn q))
@@ -194,6 +197,30 @@ Local Definition compare_neutral_step declarations universes locals (lhs rhs : K
   | _, _ => o_ret None
   end.
 
+Local Definition local_record_fields declarations locals (subject : K.term) :=
+  match K.syntax subject with
+  | Ast.tRel name =>
+      match option_map TemplateBasicAst.decl_type (K.lookup locals name) with
+      | Some ty => Untyped.record_projections_of declarations
+          (K.syntax ty)
+      | None => None
+      end
+  | _ => None
+  end.
+
+Local Definition compare_record_fields locals (fields : list Ast.term -> Ast.term -> list Ast.term) (lhs rhs : K.term) :=
+  compare_arguments locals (fields [] (K.syntax lhs)) (fields [] (K.syntax rhs)).
+
+Local Definition compare_other declarations universes locals lhs rhs : comparison_tree :=
+  match local_record_fields declarations locals lhs with
+  | Some fields => compare_record_fields locals fields lhs rhs
+  | None =>
+      match local_record_fields declarations locals rhs with
+      | Some fields => compare_record_fields locals fields rhs lhs
+      | None => compare_neutral_step declarations universes locals lhs rhs
+      end
+  end.
+
 Local Definition compare_residuals declarations universes locals (left right : K.term) : comparison_tree :=
   if eqb_template_term (K.syntax left) (K.syntax right) then o_ret (Some true)
   else match K.syntax left, K.syntax right with
@@ -204,9 +231,9 @@ Local Definition compare_residuals declarations universes locals (left right : K
           (fun _ => under_binder locals na A B D)
       else o_ret (Some false)
   | Ast.tLambda na A b, Ast.tLambda _ _ c => under_binder locals na A b c
-  | Ast.tLambda na A b, _ => under_binder locals na A b (H.eta_body right)
-  | _, Ast.tLambda na A c => under_binder locals na A (H.eta_body left) c
-  | _, _ => compare_neutral_step declarations universes locals left right
+  | Ast.tLambda na A b, _ => under_binder locals na A b (TemplateLNKernelSubstitution.eta_body right)
+  | _, Ast.tLambda na A c => under_binder locals na A (TemplateLNKernelSubstitution.eta_body left) c
+  | _, _ => compare_other declarations universes locals left right
   end.
 
 Local Definition compare_step declarations universes
@@ -214,13 +241,13 @@ Local Definition compare_step declarations universes
   match q with
   | compare_neutral locals lhs rhs => compare_neutral_step declarations universes locals lhs rhs
   | compare locals lhs rhs =>
-      match H.term_relevance declarations locals lhs with
+      match TemplateLNKernelSubstitution.term_relevance declarations locals lhs with
       | Some Irrelevant => o_ret (Some true)
       | None => o_ret None
       | Some Relevant =>
           if eqb_template_term (K.syntax lhs) (K.syntax rhs) then o_ret (Some true)
           else if template_native_disjoint (K.syntax lhs) (K.syntax rhs) then o_ret (Some false)
-          else match H.term_relevance declarations locals rhs with
+          else match TemplateLNKernelSubstitution.term_relevance declarations locals rhs with
           | Some Relevant =>
             let left_head := head locals Relevant lhs in
             let right_head := head locals Relevant rhs in
@@ -239,7 +266,7 @@ Local Definition run_with_head declarations universes head locals lhs rhs : part
 (** [None] leaves the comparison unresolved. This entry records individual
     conversion calls and never executes a Template comparison. *)
 Definition run declarations universes unfolds locals left right : partial (option bool) :=
-  run_with_head declarations universes (H.reduce_head declarations universes unfolds) locals left right.
+  run_with_head declarations universes (TemplateLNKernelSubstitution.reduce_head declarations universes unfolds) locals left right.
 
 Section Soundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
@@ -713,6 +740,197 @@ Proof.
   - now apply neutral_replies.
 Qed.
 
+Local Lemma closed_lookup_type (Γ : context) index decl :
+  PCUICAst.closed_ctx Γ = true -> nth_error Γ index = Some decl ->
+  PCUICAst.closedn (length Γ - S index) decl.(decl_type) = true.
+Proof.
+  induction Γ as [|d rest IH] in index |- *; intros closed found.
+  - destruct index; discriminate.
+  - rewrite PCUICClosed.closedn_ctx_cons in closed.
+    apply andb_true_iff in closed as [tail head].
+    destruct index as [|index].
+    + injection found as <-. unfold test_decl in head.
+      replace (length (d :: rest) - 1) with (length rest) by (cbn [length]; lia).
+      cbn [Nat.add] in head.
+      destruct (decl_body d) in head; auto using andb_true_iff.
+    + exact (IH index tail found).
+Qed.
+
+Local Lemma record_fields_read (Γ : Ast.Env.context) carrier :
+  Untyped.record_projections_of declarations (K.syntax (K.read (length Γ) carrier)) =
+  Untyped.record_projections_of declarations carrier.
+Proof.
+  unfold Untyped.record_projections_of, K.read, K.read_at, K.map_free_shared, syntax_equal.
+  cbn [K.syntax]. rewrite H.map_free_decompose.
+  destruct (AstUtils.decompose_app carrier) as [head args].
+  destruct head; cbn [K.map_free K.map_free_step]; try reflexivity.
+Qed.
+
+Local Lemma local_record_source Γ subject assigned fields :
+  typing Σ Γ subject assigned ->
+  local_record_fields declarations (K.read_context (trans_local Γ))
+    (K.read (length (trans_local Γ)) (trans subject)) = Some fields ->
+  ∥ { principal : term & PCUICArityRaise.Raise Σ Γ principal assigned ×
+    { s : sort & typing Σ Γ principal (tSort s) ×
+      (Untyped.record_projections_of declarations (trans principal) = Some fields) } } ∥.
+Proof.
+  intros typed selected.
+  destruct (trans subject) eqn:erased;
+    cbn [local_record_fields K.read K.read_at K.map_free_shared syntax_equal
+      K.syntax K.map_free K.map_free_step] in selected; try discriminate.
+  rewrite (proj2 (Nat.ltb_ge n 0) (Nat.le_0_l n)), Nat.sub_0_r in selected.
+  cbn [Nat.add] in selected.
+  destruct (nth_error Γ n) as [decl|] eqn:found.
+  2: { rewrite K.lookup_read_context in selected.
+       unfold trans_local in selected. now rewrite nth_error_map, found in selected. }
+  assert (lookup : nth_error (trans_local Γ) n = Some (trans_decl decl))
+    by (unfold trans_local; now rewrite nth_error_map, found).
+  assert (scoped : Ast.closedn (length (trans_local Γ) - S n)
+    (TemplateBasicAst.decl_type (trans_decl decl)) = true).
+  { rewrite trans_local_length. cbn [trans_decl TemplateBasicAst.decl_type].
+    apply nested_trans_closed.
+    exact (closed_lookup_type Γ n decl (PCUICClosedTyp.closed_wf_local wfΣ (typing_wf_local typed)) found). }
+  rewrite (K.lookup_read_type _ _ _ lookup scoped) in selected.
+  cbn [TemplateBasicAst.decl_type trans_decl] in selected.
+  rewrite record_fields_read in selected.
+  pose proof (source := completed_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated).
+  destruct (source_infer_total _ _ _ source _ _ _ typed) as [w [principal [[[same proof] raised] observed]]].
+  pose proof (direct := TemplateConversionTwoContextsReader.template_split_infer_source_rel
+    (backend := completed) universes Γ n decl found).
+  rewrite erased in observed.
+  pose proof (agrees := PFix.graph_functional (@template_split_body declarations universes completed)
+    _ _ _ observed direct).
+  injection agrees as agrees. rewrite <- trans_lift, <- agrees in selected.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) proof) as [s sorted].
+  constructor. exists principal. split; [exact raised|].
+  exists s. now split.
+Qed.
+
+Local Lemma record_argument_pairs Γ (fields : list Ast.term -> Ast.term -> list Ast.term)
+    ind md id rmd rid ui parameters lhs rhs kn count npars instance :
+  trans_minductive_body kn md = Some rmd ->
+  trans_one_ind_body kn count npars instance id = Some rid ->
+  fields = (fun _ x => template_record_projections ind rmd.(Ast.Env.ind_npars) rid.(Ast.Env.ind_projs) x) ->
+  conversion_returns (compare_record_fields (K.read_context (trans_local Γ)) fields
+    (K.read (length (trans_local Γ)) (trans lhs)) (K.read (length (trans_local Γ)) (trans rhs))) (Some true) ->
+  ∥ All2 (untyped_convertible (Σ := Σ) Γ)
+     (PCUICCumulativitySpec.record_projections ind md id ui parameters lhs)
+     (PCUICCumulativitySpec.record_projections ind md id ui parameters rhs) ∥.
+Proof.
+  intros block one -> observed.
+  unfold compare_record_fields in observed.
+  unfold template_record_projections at 1 2 in observed.
+  assert (projects : forall raw, MRList.mapi
+    (fun i d => Ast.tProj {| proj_ind := ind; proj_npars := rmd.(Ast.Env.ind_npars); proj_arg := i |}
+      (K.syntax (K.read (length (trans_local Γ)) raw))) rid.(Ast.Env.ind_projs) =
+    map (K.map_free (K.name_index (length (trans_local Γ))) 0)
+      (template_record_projections ind rmd.(Ast.Env.ind_npars) rid.(Ast.Env.ind_projs) raw)).
+  { intro raw. unfold template_record_projections. rewrite MRList.map_mapi.
+    apply MRList.mapi_ext. reflexivity. }
+  rewrite !projects in observed.
+  apply argument_replies in observed.
+  rewrite <- (template_record_projections_trans ind md id rmd rid ui parameters lhs _ _ _ _ block one),
+    <- (template_record_projections_trans ind md id rmd rid ui parameters rhs _ _ _ _ block one) in observed.
+  apply under_all_conv_true in observed. apply Forall2_map_inv in observed.
+  constructor. apply Forall2_All2. eapply Forall2_impl; [exact observed|].
+  intros p q h. exact (h eq_refl Γ p q eq_refl eq_refl eq_refl).
+Qed.
+
+Local Lemma record_local_join Γ lhs rhs X Y fields
+    (related : comparable_types (Σ := Σ) Γ X Y) :
+  typing Σ Γ lhs X -> typing Σ Γ rhs Y ->
+  local_record_fields declarations (K.read_context (trans_local Γ))
+    (K.read (length (trans_local Γ)) (trans lhs)) = Some fields ->
+  conversion_returns (compare_record_fields (K.read_context (trans_local Γ)) fields
+    (K.read (length (trans_local Γ)) (trans lhs)) (K.read (length (trans_local Γ)) (trans rhs))) (Some true) ->
+  TemplateConversionSimulations.TemplateConversionJoin.template_erased_join Σ Γ Γ lhs rhs.
+Proof.
+  intros left right selected observed.
+  destruct (local_record_source _ _ _ _ left selected) as [[P [raised [s [sorted found]]]]].
+  unfold Untyped.record_projections_of in found.
+  destruct (AstUtils.decompose_app (trans P)) as [head arguments] eqn:decomposed.
+  destruct head; try discriminate.
+  match goal with instance : Instance.t |- _ => rename instance into ui end.
+  destruct (template_inductive declarations ind) as [[rmd rid]|] eqn:lookup; try discriminate.
+  destruct (template_eta_record rid) eqn:record; try discriminate.
+  injection found as fields_eq.
+  destruct (TemplateConversionSimulations.TemplateConversionSimulation.template_trans_inductive_inv
+    wfΣ hInj hNorm sorted decomposed) as [parameters [core _]].
+  rewrite (UntypedRecordSoundness.surface_core_strip_up_sorted wfΣ hInj hNorm _ sorted) in core.
+  destruct (UntypedRecordSoundness.chain_strip_up _ _ _ sorted) as [sI [sortedI chI]].
+  rewrite core in sortedI, chI.
+  pose proof (chIX := UntypedRecordSoundness.raise_from_ind wfΣ hInj hNorm sortedI
+    (PCUICArityRaise.raise_chain_left Σ (chain_sym chI) raised)).
+  pose proof (left_ind := chain_retype wfΣ (chain_sym chIX) left).
+  assert (right_ind : typing Σ Γ rhs (tInd ind ui parameters)).
+  { destruct related as [[chain|(s1 & s2 & -> & ->)]|arity].
+    - exact (chain_retype wfΣ (chain_sym (PCUICConversionChain.chain_trans chIX chain)) right).
+    - exfalso. eapply (TemplateConversionSimulations.TemplateConversionSimulation.chain_sort_inductive_absurd
+        wfΣ hInj hNorm (typing_wf_local left) (PCUICWfUniverses.typing_wf_sort wfΣ left)).
+      exact (chain_sym chIX).
+    - exfalso. destruct arity as (na & sA & sB & D & B & na' & sA' & sB' & D' & B' & l & l' & [[[[eX _] _] _] _]).
+      destruct (annotated_typing_boundary (wfΣ := wfΣ) left) as [sX sortedX].
+      exact (ind_chain_arity_absurd wfΣ hInj hNorm sortedI sortedX eX chIX). }
+  destruct (inversion_tInd sortedI) as [md [id [_ [declared _]]]].
+  pose proof (environment := template_completed_environment_view wfΣ declarations translated).
+  assert (eta : eta_record id = true).
+  { destruct (eta_record id) eqn:eligible; [reflexivity|].
+    pose proof (template_view_nonrecord _ _ environment _ _ _ declared eligible) as no.
+    rewrite lookup in no. cbn in no. congruence. }
+  destruct (eta_record_inv eta) as [cd [ctors _]].
+  assert (constructor_declared : declared_constructor Σ (ind, 0) md id cd).
+  { split; [exact declared|cbn; now rewrite ctors]. }
+  destruct (template_view_constructor _ _ environment ind 0 md id cd constructor_declared)
+    as [rmd' [rid' [[block one] found']]].
+  rewrite found' in lookup. injection lookup as block_eq body_eq. subst rmd' rid'.
+  destruct (record_argument_pairs Γ fields ind md id rmd rid ui parameters lhs rhs _ _ _ _
+    block one (eq_sym fields_eq) observed) as [pairs].
+  destruct (PCUICConversionCongruence.record_eta_walk (sq wfΣ) constructor_declared eta (sq left_ind)) as [walkL].
+  destruct (PCUICConversionCongruence.record_eta_walk (sq wfΣ) constructor_declared eta (sq right_ind)) as [walkR].
+  destruct (PCUICConversionCongruence.record_eta_telescope_wf (sq wfΣ) constructor_declared (sq left_ind))
+    as [local].
+  destruct (UntypedRecordSoundness.untyped_telescope_walk wfΣ hInj hHeads hNorm hComparison
+    Γ (List.rev (cstr_telescope ind md cd ui)) [] [] [] _ _ local
+    (PCUICSubstCongr.conv_subslet2_nil Γ) ltac:(rewrite subst_telescope_empty; exact walkL)
+    ltac:(rewrite subst_telescope_empty; exact walkR)
+    (All2_app _ _ _ _ _ _ _
+      (UntypedRecordSoundness.all2_untyped_refl wfΣ hInj hHeads hNorm hComparison Γ parameters) pairs))
+    as [walk].
+  rewrite subst_telescope_empty in walk.
+  destruct (PCUICConversionCongruence.record_eta_conversion_walk (sq wfΣ) constructor_declared eta
+    (sq left_ind) (sq right_ind) (sq walk)) as [converted].
+  exact (conversion_join wfΣ converted).
+Qed.
+
+Local Lemma flip_comparable Γ X Y :
+  comparable_types (Σ := Σ) Γ X Y -> comparable_types (Σ := Σ) Γ Y X.
+Proof.
+  intros [[chain|(sx & sy & ex & ey)]|
+    (na & sA & sB & D & B & na' & sA' & sB' & D' & B' & l & l' & [[[[eX eB] eY] eB'] chain])].
+  - exact (inl (inl (chain_sym chain))).
+  - left; right. exists sy, sx. now split.
+  - right. exists na', sA', sB', D', B', na, sA, sB, D, B, l', l.
+    repeat split; try assumption. exact (chain_sym chain).
+Qed.
+
+Local Lemma compare_other_sound Γ t u result :
+  conversion_returns (compare_other declarations universes (K.read_context Γ)
+    (K.read (length Γ) t) (K.read (length Γ) u)) result ->
+  comparison_sound (Σ := Σ) Γ t u result.
+Proof.
+  unfold compare_other.
+  destruct (local_record_fields declarations (K.read_context Γ) (K.read (length Γ) t)) as [fields|] eqn:left.
+  2: destruct (local_record_fields declarations (K.read_context Γ) (K.read (length Γ) u)) as [fields|] eqn:right.
+  3: { intro observed. exact (neutral_convertible_sound wfΣ hInj hHeads hNorm hComparison
+    (neutral_step_reply _ _ _ _ observed)). }
+  all: intros observed -> Δ lhs rhs -> -> -> X Y typedL typedR related.
+  all: refine (convertible_of_joins wfΣ hInj hHeads hNorm hComparison _ X Y typedL typedR related).
+  - exact (record_local_join _ _ _ _ _ _ related typedL typedR left observed).
+  - pose proof (join := record_local_join _ _ _ _ _ _ (flip_comparable _ _ _ related) typedR typedL right observed).
+    intros A B atA atB. destruct (join _ _ atB atA) as [(v & w & cR & cL & same)].
+    constructor. exists w, v. split; [exact cL|]. split; [exact cR|now symmetry].
+Qed.
+
 Local Lemma residuals_sound Γ t u result :
   conversion_returns
     (compare_residuals declarations universes (K.read_context Γ)
@@ -745,8 +963,7 @@ Proof.
       |eapply under_call; [cbn [sound_request]; eapply binder_reply; exact execution|constructor]]].
   all: try solve [
     intros execution;
-    exact (neutral_convertible_sound wfΣ hInj hHeads hNorm hComparison
-      (neutral_step_reply _ _ _ _ execution))].
+    exact (compare_other_sound _ _ _ _ execution)].
   all: intros execution;
     apply (lambda_head_sound wfΣ hInj hHeads hNorm hComparison
       (declarations := declarations) (backend := completed)); [reflexivity|];
@@ -905,7 +1122,7 @@ End Soundness.
 (** Guarded singleton contraction calls encoded type conversion, leaving the
     irrelevant scrutinee untouched. *)
 Definition run_singleton declarations universes unfolds locals rel subject :=
-  H.contract_singleton declarations (run declarations universes unfolds) locals rel subject.
+  TemplateLNKernelSubstitution.contract_singleton declarations (run declarations universes unfolds) locals rel subject.
 
 Section SingletonSoundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
@@ -943,7 +1160,7 @@ Context (declarations : Ast.Env.global_declarations)
   (locals : K.context).
 
 Local Definition singleton_head_step (subject : K.term) : orec K.term (fun _ => K.term) K.term :=
-  orec_bind (o_lift (H.reduce_head declarations universes unfolds locals Relevant subject))
+  orec_bind (o_lift (TemplateLNKernelSubstitution.reduce_head declarations universes unfolds locals Relevant subject))
     (fun exposed =>
       orec_bind (o_lift (run_singleton declarations universes unfolds locals Relevant exposed))
         (fun answer =>
@@ -1165,7 +1382,7 @@ Local Fixpoint run_fields locals (lhs rhs : list Ast.term) : partial (option boo
 Local Definition typed_eta_body (subject : K.term) :=
   match K.syntax subject with
   | Ast.tLambda _ _ body => body
-  | _ => H.eta_body subject
+  | _ => TemplateLNKernelSubstitution.eta_body subject
   end.
 
 Local Definition run_product locals name domain (lhs rhs : K.term) :=
@@ -1376,7 +1593,7 @@ End CarrierSoundness.
 (** Inspect the carrier only after ruling out SProp. *)
 Definition run_at_type declarations universes unfolds locals (s : sort) carrier lhs rhs :=
   if Sort.is_sprop s then p_ret (Some true)
-  else p_bind (H.reduce_head declarations universes unfolds locals Relevant carrier)
+  else p_bind (TemplateLNKernelSubstitution.reduce_head declarations universes unfolds locals Relevant carrier)
     (fun exposed => run_at_carrier declarations universes unfolds locals s exposed lhs rhs).
 
 Section ExposedCarrierSoundness.
@@ -1437,6 +1654,8 @@ Local Definition cumul_compare locals left right : cumul_tree :=
 
 Definition cumul_step (q : cumul_request) : cumul_tree :=
   let '(cumul locals lhs rhs) := q in
+  if eqb_template_term (K.syntax lhs) (K.syntax rhs) then o_ret (Some true)
+  else
   orec_bind (o_lift (reduce_with_singleton declarations universes unfolds locals Relevant lhs)) (fun left =>
   orec_bind (o_lift (reduce_with_singleton declarations universes unfolds locals Relevant rhs)) (fun right =>
   match template_cumul_heads (K.syntax left) (K.syntax right) with
@@ -1526,7 +1745,16 @@ Local Lemma encoded_cumul_step_sound :
   funind (cumul_step declarations universes unfolds) (fun _ => True) encoded_cumul_post.
 Proof.
   intros [locals lhs rhs] _.
-  unfold cumul_step. cbn [orec_bind o_lift orec_ind_step].
+  unfold cumul_step.
+  destruct (eqb_template_term (K.syntax lhs) (K.syntax rhs)) eqn:equal.
+  { cbn [orec_ind_step].
+    intros Γ B A sB sA source hB hA _.
+    injection source as -> -> ->.
+    pose proof (equal_read_sound wfΣ hInj hHeads hNorm hComparison
+      (trans_local Γ) (trans B) (trans A) equal eq_refl Γ B A eq_refl eq_refl eq_refl
+      (tSort sB) (tSort sA) hB hA (inl (inr (sB; (sA; (eq_refl, eq_refl)))))) as chain.
+    destruct chain as [chain]. exact (sq (raise_chain _ _ _ _ chain)). }
+  cbn [orec_bind o_lift orec_ind_step].
   intros bReady aReady.
   (* Recover typed original head representatives before reasoning about
      any plans. The executable comparison works only with their encoding. *)

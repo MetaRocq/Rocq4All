@@ -95,6 +95,7 @@ let () =
   if name_filter = Some "--environment" then check_environment raw
   else begin
     let probe_only = name_filter = Some "--probe" in
+    let encoded_views = name_filter = Some "--encoded-views" in
     if complete && probe_only then invalid_arg "--probe measures the bounded checker";
     let probes = ref 0 and accepted_probes = ref 0 and probe_seconds = ref 0. in
     let env_universes = raw.Ast.Env.universes in
@@ -127,7 +128,7 @@ let () =
         let guard = TemplateGuardSpecification.template_recursive_guard Driver.executable_template_guard
           env_universes udecl retro (TemplateStaged.stage_completed prefix) in
         let shortcut =
-          if complete then None else
+          if complete || encoded_views then None else
           match constant.Ast.Env.cst_quot, constant.Ast.Env.cst_body with
           | None, Some body ->
               let expected = view constant.Ast.Env.cst_type in
@@ -142,11 +143,15 @@ let () =
           | _ -> None
         in
         let result, fast = elapsed (fun () ->
-          force (LN.check_staged_with_mode complete use_cache prefix universes sort instance guard fuel retro name constant)) in
+          if encoded_views then
+            force (LN.check_encoded_view prefix universes sort instance guard retro name constant)
+          else
+            force (LN.check_staged_with_mode complete use_cache prefix universes sort instance guard fuel retro name constant)) in
         let reference, base = elapsed (fun () ->
           force (TemplateNatStagedContext.direct_arithmetic_constant_check prefix universes sort instance guard retro name constant)) in
         Printf.printf "CHECK %s %s %s %s %.9f %.9f\n%!" (Byte_string.to_string (snd name))
-          (if complete then "complete" else verdict shortcut) (verdict result) (verdict reference) fast base;
+          (if encoded_views then "encoded" else if complete then "complete" else verdict shortcut)
+          (verdict result) (verdict reference) fast base;
         match result, reference with
         | None, None -> ()
         | Some a, Some b when
@@ -162,7 +167,7 @@ let () =
       match raws, views with
       | [], [] -> ()
       | ((name, Ast.Env.ConstantDecl constant)::rest), _::tail ->
-          if probe_only || (match name_filter with None -> true | Some n -> n = Byte_string.to_string (snd name))
+          if probe_only || encoded_views || (match name_filter with None -> true | Some n -> n = Byte_string.to_string (snd name))
           then check name constant tail;
           loop rest tail
       | _::rest, _::tail -> loop rest tail
