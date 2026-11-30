@@ -11,7 +11,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
   PCUICConversionBoundary PCUICAnnotatedCumulTyping PCUICCumulativitySpec PCUICConversionChain.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICComputationalNormalSound.
-From MetaRocq.PCUIC Require Import PCUICAnnotatedProjection.
+From MetaRocq.PCUIC Require Import PCUICAnnotatedProjection PCUICAnnotatedSpine PCUICAstUtils.
+From MetaRocq.PCUIC.Syntax Require Import PCUICCases.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.Template Require AstUtils.
 From MetaRocq.Template Require Import TemplateSyntaxSharing.
@@ -23,9 +24,10 @@ From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback
   TemplateConversionFoundations TemplateConversion TemplateConversionPartialProofs
   TemplateConversionEnvironmentModel TemplateConversionDeltaFreeCaseSoundness
   TemplateConversionDeltaFreeApplications TemplateConversionDeltaFreeSoundness
+  TemplateConversionDeltaFreeSteps
   TemplateNestedPositivitySoundness.
 From MetaRocq.UntypedSafeChecker Require Import
-  OracleWhnfAtoms OracleWhnfStatement OracleWhnfApp UntypedConversion UntypedRelevance.
+  OracleWhnfAtoms OracleWhnfStatement OracleWhnfApp UntypedConversion UntypedRelevance UntypedSpineNormal.
 Import ListNotations.
 
 Module TemplateLNKernelSubstitution.
@@ -714,6 +716,104 @@ Definition contract_head (r : relevance) (subject : K.term) : option K.term :=
       end
   end.
 
+Local Definition constructor_head (raw : Ast.term) : bool :=
+  match fst (AstUtils.decompose_app raw) with Ast.tConstruct _ _ _ => true | _ => false end.
+
+Local Definition fix_contraction defs index args :=
+  match template_fix_relevance defs index, nth_error defs index with
+  | Some Relevant, Some selected =>
+      match nth_error args selected.(TemplateBasicAst.rarg) with
+      | Some argument =>
+          if constructor_head argument then
+            option_map (fun '(_, body) => Ast.mkApps (K.syntax body) args)
+              (unfold_recursive false defs index)
+          else None
+      | None => None
+      end
+  | _, _ => None
+  end.
+
+(** A constructor argument enables an encoded fixpoint contraction. The
+    selected binder must be relevant before the argument is examined. *)
+Definition contract_fix r (subject : K.term) : option K.term :=
+  match r with
+  | Irrelevant => None
+  | Relevant =>
+      match K.syntax subject with
+      | Ast.tApp (Ast.tFix defs index) args => option_map K.encode (fix_contraction defs index args)
+      | _ => None
+      end
+  end.
+
+Local Lemma telescope_binder_map_free f raw : forall n depth,
+  template_telescope_binder n (K.map_free f depth raw) = template_telescope_binder n raw.
+Proof.
+  induction raw; intros binder_index depth; try reflexivity.
+  - destruct binder_index; cbn [template_telescope_binder K.map_free K.map_free_step]; try reflexivity.
+    apply IHraw2.
+  - cbn [template_telescope_binder K.map_free K.map_free_step]. apply IHraw3.
+Qed.
+
+Local Lemma fix_relevance_read size defs index :
+  template_fix_relevance (read_block size defs) index = template_fix_relevance defs index.
+Proof.
+  unfold template_fix_relevance, read_block.
+  rewrite nth_error_map. destruct (nth_error defs index) as [[na ty body arg]|]; try reflexivity.
+  change (option_map binder_relevance
+    (template_telescope_binder arg (K.map_free (K.name_index size) 0 ty)) =
+    option_map binder_relevance (template_telescope_binder arg ty)).
+  now rewrite telescope_binder_map_free.
+Qed.
+
+Local Lemma constructor_head_map_free f depth raw :
+  constructor_head (K.map_free f depth raw) = constructor_head raw.
+Proof.
+  unfold constructor_head. rewrite map_free_decompose.
+  destruct (AstUtils.decompose_app raw) as [head args]. destruct head; reflexivity.
+Qed.
+
+Local Lemma fix_contraction_read size defs index args :
+  fix_contraction (read_block size defs) index (map (K.map_free (K.name_index size) 0) args) =
+  option_map (K.map_free (K.name_index size) 0) (fix_contraction defs index args).
+Proof.
+  unfold fix_contraction. rewrite fix_relevance_read.
+  unfold read_block at 1. rewrite nth_error_map.
+  destruct (template_fix_relevance defs index) as [[|]|], (nth_error defs index) as [[na ty body arg]|];
+    try reflexivity.
+  cbn [option_map TemplateBasicAst.map_def TemplateBasicAst.rarg]. rewrite nth_error_map.
+  destruct (nth_error args arg) as [argument|]; [|reflexivity].
+  cbn [option_map]. rewrite constructor_head_map_free.
+  destruct (constructor_head argument); [|reflexivity].
+  rewrite unfold_recursive_read.
+  unfold unfold_recursive.
+  destruct (template_unfold false defs index) as [[rarg reduced]|]; [|reflexivity].
+  cbn [option_map K.syntax]. now rewrite map_free_mkApps.
+Qed.
+
+Theorem contract_fix_read size r raw :
+  contract_fix r (K.read size raw) =
+  option_map (K.read size) (option_map K.syntax (contract_fix r (K.encode raw))).
+Proof.
+  destruct r; [|reflexivity].
+  destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
+    |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default A|ind n];
+    try reflexivity.
+  destruct head as [i|name|key xs|s|t kind A|na A B|na A b|na v A b|fn xs
+    |kn u|ind u|ind n u|ci p c branches|p c|defs index|defs index|w|x|str|u values default A|ind n];
+    try reflexivity.
+  assert (encoded_block :
+    K.map_free (K.name_index size) 0 (Ast.tFix defs index) =
+    Ast.tFix (read_block size defs) index).
+  { cbn [K.map_free K.map_free_step]. now rewrite Nat.add_0_r. }
+  change (contract_fix Relevant
+    (K.encode (Ast.tApp (K.map_free (K.name_index size) 0 (Ast.tFix defs index))
+      (map (K.map_free (K.name_index size) 0) args))) =
+    option_map (K.read size) (option_map K.syntax (contract_fix Relevant
+      (K.encode (Ast.tApp (Ast.tFix defs index) args))))).
+  rewrite encoded_block. cbn [contract_fix K.syntax].
+  rewrite fix_contraction_read. destruct (fix_contraction defs index args); reflexivity.
+Qed.
+
 Local Lemma projection_field_map_free f depth projection receiver :
   TemplateDeltaHeights.projection_field projection (K.map_free f depth receiver) =
   option_map (K.map_free f depth) (TemplateDeltaHeights.projection_field projection receiver).
@@ -918,7 +1018,11 @@ Definition contract_application declarations unfolds locals r subject :=
 Local Definition contract_redex declarations universes unfolds (locals : K.context) r subject :=
   match contract_application declarations unfolds locals r subject with
   | Some next => Some next
-  | None => contract_case declarations universes (length locals) r subject
+  | None =>
+      match contract_fix r subject with
+      | Some next => Some next
+      | None => contract_case declarations universes (length locals) r subject
+      end
   end.
 
 Local Definition relevant_case declarations ci :=
@@ -958,20 +1062,57 @@ Fixpoint contract_heads declarations universes unfolds locals (fuel : nat) (r : 
       end
   end.
 
-(** The receiver traversal has a structural bound computed from the
-    syntax. The head-reduction loop itself uses the partial fixpoint graph. *)
+(** Receiver descent visits syntax structurally. The head-reduction loop
+    below uses the partial fixpoint graph for successive reducts. *)
+Local Fixpoint step_receivers declarations universes unfolds locals (raw : Ast.term) :=
+  match contract_redex declarations universes unfolds locals Relevant (K.encode raw) with
+  | Some next => Some next
+  | None =>
+      match raw with
+      | Ast.tProj projection receiver =>
+          option_map (fun next => K.encode (Ast.tProj projection (K.syntax next)))
+            (step_receivers declarations universes unfolds locals receiver)
+      | Ast.tCase ci predicate receiver branches =>
+          if relevant_case declarations ci then
+            option_map (fun next => K.encode (Ast.tCase ci predicate (K.syntax next) branches))
+              (step_receivers declarations universes unfolds locals receiver)
+          else None
+      | _ => None
+      end
+  end.
+
+Definition head_step declarations universes unfolds locals r subject :=
+  match r with
+  | Irrelevant => None
+  | Relevant => step_receivers declarations universes unfolds locals (K.syntax subject)
+  end.
+
 Local Fixpoint receiver_depth (raw : Ast.term) : nat :=
   match raw with
   | Ast.tProj _ receiver | Ast.tCase _ _ receiver _ => S (receiver_depth receiver)
   | _ => O
   end.
 
-Definition head_step declarations universes unfolds locals r subject :=
-  match r with
-  | Irrelevant => None
-  | Relevant =>
-      contract_step declarations universes unfolds locals (receiver_depth (K.syntax subject)) Relevant subject
-  end.
+Local Lemma step_receivers_agrees declarations universes unfolds locals raw : forall depth,
+  receiver_depth raw <= depth ->
+  step_receivers declarations universes unfolds locals raw =
+  contract_step declarations universes unfolds locals depth Relevant (K.encode raw).
+Proof.
+  revert raw. fix IH 1. intros raw depth bounded.
+  destruct depth as [|depth]; destruct raw as
+    [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
+    |kn u|ind u|ind n u|ci p raw brs|p raw|defs n|defs n|w|x|str|u values default A|ind n];
+    cbn [step_receivers contract_step K.syntax] in *;
+    try reflexivity.
+  all: cbn [receiver_depth] in bounded; try lia.
+  - destruct (contract_redex declarations universes unfolds locals Relevant (K.encode (Ast.tCase ci p raw brs)));
+      [reflexivity|].
+    destruct (relevant_case declarations ci); [|reflexivity].
+    now rewrite (IH raw depth ltac:(lia)).
+  - destruct (contract_redex declarations universes unfolds locals Relevant (K.encode (Ast.tProj p raw)));
+      [reflexivity|].
+    now rewrite (IH raw depth ltac:(lia)).
+Qed.
 
 Section HeadReduction.
 Context (declarations : Ast.Env.global_declarations)
@@ -1030,6 +1171,13 @@ Proof.
     exact (proj2 (computational_pfix_graph_iff head_body subject result) observed).
   - intro execution. apply (proj1 (computational_pfix_graph_iff head_body subject result)).
     now apply head_execution_graph.
+Qed.
+
+Theorem reduce_head_stable subject result :
+  reduce_head subject ↦ result -> step result = None.
+Proof.
+  intro computed. apply reduce_head_execution in computed.
+  induction computed; assumption.
 Qed.
 
 (** Accessibility of successful steps suffices for a defined result.
@@ -1242,6 +1390,124 @@ Proof.
   pose proof (ComputationalSoundness.iota_step_comparison_injective wfΣ hNorm hInj
     declared relevance selected_branch arity typed) as converted.
   constructor. eexists. split; [exact (eq_sym erased_reduct)|exact converted].
+Qed.
+
+Local Lemma plain_fix_result Γ source A defs index args raw :
+  typing Σ Γ source A ->
+  (match source with tUp _ _ _ => False | _ => True end) ->
+  UntypedSpineNormal.plain source ->
+  AstUtils.decompose_app (trans source) = (Ast.tFix defs index, args) ->
+  fix_contraction defs index args = Some raw ->
+  TemplateDeltaFreeSource.result (Σ := Σ) Γ source A (Some raw).
+Proof.
+  intros typed unlifted plain decomposed stepped.
+  destruct (PCUICAstUtils.decompose_app source) as [head arguments] eqn:spine.
+  pose proof (decompose_app_notApp _ _ _ spine) as atomic.
+  pose proof (decompose_app_inv spine) as shape.
+  assert (head_plain : match head with tUp _ _ _ | tUpA _ _ _ => False | _ => True end).
+  { unfold UntypedSpineNormal.plain in plain.
+    rewrite <- TemplateDeltaFreeSteps.decompose_app_head, spine in plain.
+    destruct head; try exact I; [|exact plain].
+    destruct arguments as [|a arguments].
+    - subst source. exact unlifted.
+    - rewrite shape in typed.
+      exact (TemplateConversionSimulation.typed_spine_head_not_lift wfΣ hInj hNorm
+        typed ltac:(discriminate)). }
+  rewrite (TemplateConversionSpine.template_decompose_trans spine) in decomposed.
+  injection decomposed as head_eq args_eq.
+  destruct head; cbn [TemplateConversionSpine.template_origin_head] in head_eq;
+    try discriminate; try discriminate atomic; try contradiction.
+  2: { destruct prim as [tag value]. destruct value; discriminate head_eq. }
+  injection head_eq as <- <-.
+  cbn [TemplateConversionSpine.template_origin_prefix map app] in args_eq. subst args source.
+  unfold fix_contraction in stepped. fold template_erased_definition in stepped.
+  destruct (template_fix_relevance (map template_erased_definition mfix) idx)
+    as [[|]|] eqn:marked; try discriminate.
+  rewrite nth_error_map in stepped.
+  destruct (nth_error mfix idx) as [selected_def|] eqn:definition; cbn [option_map] in stepped; [|discriminate stepped].
+  cbn [option_map template_erased_definition TemplateBasicAst.rarg] in stepped.
+  rewrite nth_error_map in stepped.
+  destruct (nth_error arguments (rarg selected_def)) as [argument|] eqn:selected; [|discriminate].
+  unfold constructor_head in stepped. cbn [option_map] in stepped.
+  destruct (AstUtils.decompose_app (trans (aa_arg argument))) as [raw_head fields] eqn:exposed.
+  destruct raw_head; cbn [fst] in stepped; try discriminate.
+  unfold unfold_recursive in stepped.
+  rewrite TemplateConversionFoundations.TemplateConversionContexts.trans_unfold_fix in stepped.
+  destruct (unfold_fix mfix idx) as [[rarg_index body]|] eqn:unfolded;
+    cbn [option_map K.syntax] in stepped; [|discriminate].
+  injection stepped as <-.
+  assert (same_index : rarg selected_def = rarg_index).
+  { unfold unfold_fix in unfolded. rewrite definition in unfolded. now injection unfolded. }
+  rewrite same_index in selected.
+  destruct (ComputationalSoundness.annotated_mkApps_argument typed selected) as [argument_typed domain_sorted].
+  pose proof (TemplateConversionFoundations.TemplateConversionContexts.template_fix_relevance_typed
+    wfΣ hInj hNorm typed unfolded selected argument_typed domain_sorted) as actual.
+  rewrite marked in actual. injection actual as actual.
+  destruct (TemplateConversionSimulation.template_trans_constructor_inv wfΣ hInj hNorm
+    argument_typed exposed) as [fields' [argument_shape field_erasure]].
+  assert (constructor : is_constructor rarg_index (map aa_arg arguments) = true).
+  { unfold is_constructor. rewrite nth_error_map, selected. cbn [option_map].
+    change (PCUICAstUtils.isConstruct_app (aa_arg argument) = true).
+    now rewrite argument_shape. }
+  pose proof (ComputationalSoundness.fix_step_comparison_sound
+    wfΣ typed unfolded constructor selected (eq_sym actual)) as converted.
+  apply sq. exists (mkApps body arguments). split.
+  - now rewrite trans_mkApps.
+  - split; [exact (snd (conv_typing wfΣ _ _ _ _ converted))|exact converted].
+Qed.
+
+Local Lemma raw_fix_result Γ source A defs index args raw :
+  typing Σ Γ source A ->
+  is_relevant typing Σ Γ A ->
+  AstUtils.decompose_app (trans source) = (Ast.tFix defs index, args) ->
+  fix_contraction defs index args = Some raw ->
+  TemplateDeltaFreeSource.result (Σ := Σ) Γ source A (Some raw).
+Proof.
+  intros typed relevant decomposed stepped.
+  destruct (UntypedSpineNormal.spine_normal wfΣ hNorm hInj source Γ A typed)
+    as [normal [erased [converted plain]]].
+  eapply (TemplateDeltaFreeSource.result_conversion wfΣ); [exact converted|].
+  eapply (TemplateDeltaFreeSteps.result_strip_lifts wfΣ hNorm hInj).
+  - exact (snd (conv_typing wfΣ _ _ _ _ converted)).
+  - exact relevant.
+  - intros B checked _. eapply plain_fix_result; [exact checked| |exact plain| |exact stepped].
+    + pose proof (TemplateConversionPartialSoundness.strip_lifts_unlifted normal) as unlifted.
+      destruct (strip_lifts normal); try exact I; contradiction.
+    + now rewrite TemplateConversionPartialSoundness.trans_strip_lifts, erased.
+Qed.
+
+Theorem contract_fix_reaches Γ source result :
+  typed_relevant (Σ := Σ) Γ source ->
+  contract_fix Relevant (K.read (length Γ) (trans source)) = Some result ->
+  result = K.read (length Γ) (K.close (length Γ) result) /\
+  reaches (Σ := Σ) Γ source (K.close (length Γ) result).
+Proof.
+  intros [A [s [typed [sorted relevant]]]] stepped.
+  rewrite contract_fix_read in stepped.
+  assert (raw_result : exists defs index args residual,
+    AstUtils.decompose_app (trans source) = (Ast.tFix defs index, args) /\
+    fix_contraction defs index args = Some residual /\ result = K.read (length Γ) residual).
+  { destruct (trans source) as [i|name|key args|u|t kind T|na T U|na T b|na v T b|head args
+      |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default T|ind n]
+      eqn:source_erasure; try discriminate stepped.
+    destruct head as [i|name|key xs|u|t kind T|na T U|na T b|na v T b|fn xs
+      |kn u|ind u|ind n u|ci p c branches|p c|defs index|defs index|w|x|str|u values default T|ind n];
+      try discriminate stepped.
+    cbn [contract_fix K.syntax option_map] in stepped.
+    destruct (fix_contraction defs index args) as [residual|] eqn:reduced;
+      cbn [option_map K.syntax] in stepped; [|discriminate].
+    exists defs, index, args, residual. split; [reflexivity|]. split; [exact reduced|].
+    now injection stepped as <-. }
+  destruct raw_result as [defs [index [args [residual [decomposed [step ->]]]]]].
+  rewrite K.close_read. split; [reflexivity|]. intros T assigned.
+  assert (relevance_A : is_relevant typing Σ Γ A).
+  { exists s. split; [exact sorted|constructor].
+    destruct s; cbn in relevant |- *; try discriminate; reflexivity. }
+  destruct (raw_fix_result Γ source A defs index args residual
+    typed relevance_A decomposed step) as [[target [erased [checked converted]]]].
+  apply sq. exists target. split.
+  - now injection erased.
+  - exact (PCUICNormalSound.conversion_retype wfΣ converted assigned).
 Qed.
 
 Local Lemma raw_projection_cofix_reaches Γ source projection receiver result :
@@ -1552,9 +1818,11 @@ Proof.
   destruct (contract_application declarations unfolds (K.read_context (trans_local Γ)) Relevant
     (K.read (length Γ) (trans source))) as [next|] eqn:root.
   - injection stepped as <-. eapply contract_application_reaches; eassumption.
-  - rewrite K.read_context_length in stepped.
-    unfold trans_local in stepped. rewrite length_map in stepped.
-    eapply contract_case_reaches; eassumption.
+  - destruct (contract_fix Relevant (K.read (length Γ) (trans source))) as [next|] eqn:fixed.
+    + injection stepped as <-. eapply contract_fix_reaches; eassumption.
+    + rewrite K.read_context_length in stepped.
+      unfold trans_local in stepped. rewrite length_map in stepped.
+      eapply contract_case_reaches; eassumption.
 Qed.
 
 Local Lemma reaches_encoded_receiver Γ raw residual next
@@ -1740,6 +2008,8 @@ Proof.
     intros source relevant encoded.
   - rewrite encoded, K.close_read. apply reaches_refl.
   - subst subject. unfold head_step in advanced.
+    rewrite (step_receivers_agrees _ _ _ _ _
+      (receiver_depth (K.syntax (K.read (length Γ) (trans source)))) (Nat.le_refl _)) in advanced.
     destruct (contract_step_reaches declarations universes unfolds Γ
       (receiver_depth (K.syntax (K.read (length Γ) (trans source)))) source next
       translated view scoped relevant advanced) as [read_next reached].

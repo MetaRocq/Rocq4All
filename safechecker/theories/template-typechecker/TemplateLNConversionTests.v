@@ -1380,6 +1380,26 @@ Local Definition kernel_block_def : TemplateBasicAst.def Ast.term :=
      TemplateBasicAst.dbody := Ast.tApp (Ast.tRel 0) [Ast.tRel 1];
      TemplateBasicAst.rarg := 0 |}.
 
+Example kernel_head_reduction_unfolds_a_fix_at_a_constructor :
+  KSubst.compare_heads direct_env template_exact_universes (fun _ => false) [] 2 Relevant
+    (KFull.read 0 (Ast.tApp (Ast.tFix [ln_recursive_identity] 0) [direct_true]))
+    (KFull.read 0 direct_true) = true.
+Proof. reflexivity. Qed.
+
+Example kernel_fix_contraction_requires_a_constructor_argument :
+  KSubst.contract_fix Relevant
+    (KFull.read 1 (Ast.tApp (Ast.tFix [ln_recursive_identity] 0) [Ast.tRel 0])) = None.
+Proof. reflexivity. Qed.
+
+Example kernel_fix_contraction_declines_an_irrelevant_recursive_binder :
+  let fix_body := {| TemplateBasicAst.dname := label;
+    TemplateBasicAst.dtype := Ast.tProd irrelevant_label direct_B direct_B;
+    TemplateBasicAst.dbody := Ast.tLambda irrelevant_label direct_B (Ast.tRel 0);
+    TemplateBasicAst.rarg := 0 |} in
+  KSubst.contract_fix Relevant
+    (KFull.read 0 (Ast.tApp (Ast.tFix [fix_body] 0) [direct_true])) = None.
+Proof. reflexivity. Qed.
+
 Example kernel_recursive_instantiation_keeps_the_outer_free_name :
   KSubst.unfold_recursive false (KSubst.read_block 1 [kernel_block_def]) 0 =
   Some (0, KFull.read 1 (Ast.tApp (Ast.tFix [kernel_block_def] 0) [Ast.tRel 0])).

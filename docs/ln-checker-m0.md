@@ -995,3 +995,22 @@ audit.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-head-loop-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-head-loop-assumptions.txt)
+
+### Constructor-triggered fixpoint unfolding on encoded terms
+
+The head reducer unfolds an encoded fixpoint application when the selected
+recursive binder is relevant and its argument already has a constructor at
+the head. It substitutes the entire mutual block into the selected body and
+reapplies the original encoded arguments. The annotated reachability proof
+also covers applications whose erasure passes through arity lifts.
+
+The head loop now traverses projection and case receivers structurally. Its
+stability theorem identifies the returned residual as one on which the
+implemented step reports no reduction. Fixpoint argument exposure and a
+complete locally nameless comparison procedure are still in development.
+
+The six-module rebuild and 180 LN examples passed with ordinary universe
+checking. All globals in the twelve-query audit occur in the reference audit.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-fix-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-fix-assumptions.txt)
