@@ -1646,10 +1646,38 @@ Local Ltac kernel_comparison_graph :=
           destruct observed as [ready observed];
           refine (@grd_graph Q B step q _ _ result ready _);
           rewrite (observed ready); clear observed ready; kernel_comparison_graph ]
+    | o_grd (defined (KConv.reduce_with_singleton ?ds ?un ?policy ?locals ?rel ?input)) _ =>
+        let next_step := eval hnf in (KSubst.head_step ds un policy locals rel input) in
+        let residual := lazymatch next_step with Some ?r => r | None => input end in
+        let observed := fresh "observed" in
+        assert (observed : KConv.reduce_with_singleton ds un policy locals rel input ↦ residual);
+        [ eapply KConv.reduce_with_singleton_stop;
+          [ apply KSubst.reduce_head_execution;
+            first [apply KSubst.head_stable; reflexivity
+                  | eapply KSubst.head_advance; [reflexivity|apply KSubst.head_stable; reflexivity]]
+          | apply hasdef_ret ]
+        | let ready := fresh "ready" in
+          destruct observed as [ready observed];
+          refine (@grd_graph Q B step q _ _ result ready _);
+          rewrite (observed ready); clear observed ready; kernel_comparison_graph ]
+    | o_grd (defined (KConv.run_with_singleton ?ds ?un ?policy ?locals ?lhs ?rhs)) _ =>
+        let observed := fresh "observed" in
+        assert (observed : KConv.run_with_singleton ds un policy locals lhs rhs ↦ Some true);
+        [ unfold KConv.run_with_singleton, KConv.run_with_head;
+          lazymatch goal with
+          | |- (@computational_pfix ?CQ ?CB ?convert ?input) ↦ ?answer =>
+            apply (proj1 (@computational_pfix_graph_iff CQ CB convert input answer))
+          end;
+          unfold graph; kernel_comparison_graph
+        | let ready := fresh "ready" in
+          destruct observed as [ready observed];
+          refine (@grd_graph Q B step q _ _ result ready _);
+          rewrite (observed ready); clear observed ready; kernel_comparison_graph ]
     | o_grd (defined (KConv.run ?ds ?un ?policy ?locals ?lhs ?rhs)) _ =>
         let observed := fresh "observed" in
         assert (observed : KConv.run ds un policy locals lhs rhs ↦ Some true);
         [ unfold KConv.run;
+          unfold KConv.run_with_head;
           lazymatch goal with
           | |- (@computational_pfix ?CQ ?CB ?convert ?input) ↦ ?answer =>
             apply (proj1 (@computational_pfix_graph_iff CQ CB convert input answer))
@@ -1671,6 +1699,7 @@ Local Definition kernel_compare ctx lhs rhs :=
 
 Local Ltac kernel_compare_fixture :=
   unfold kernel_compare, KConv.run;
+  unfold KConv.run_with_head;
   lazymatch goal with
   | |- (@computational_pfix ?Q ?B ?step ?q) ↦ ?result =>
     apply (proj1 (@computational_pfix_graph_iff Q B step q result))
@@ -1812,6 +1841,26 @@ Proof.
   - eapply KConv.reduce_with_singleton_stop.
     + apply KSubst.reduce_head_execution. apply KSubst.head_stable. reflexivity.
     + apply hasdef_ret.
+Qed.
+
+Example kernel_conversion_observes_guarded_singleton_reduction :
+  KConv.run_with_singleton direct_env template_exact_universes (fun _ => false)
+    (KFull.read_context kernel_singleton_context) (KFull.read 1 kernel_singleton_case)
+    (KFull.read 1 direct_true) ↦ Some true.
+Proof.
+  unfold KConv.run_with_singleton, KConv.run_with_head.
+  lazymatch goal with
+  | |- (@computational_pfix ?Q ?B ?step ?q) ↦ ?result =>
+    apply (proj1 (@computational_pfix_graph_iff Q B step q result))
+  end.
+  unfold graph.
+  lazymatch goal with
+  | |- @orec_graph ?Q ?B ?step ?q _ ?result =>
+    destruct kernel_singleton_head_reduction_restarts_after_a_guard_accepts as [ready observed];
+    refine (@grd_graph Q B step q _ _ result ready _);
+    rewrite (observed ready); clear ready observed;
+    kernel_comparison_graph
+  end.
 Qed.
 
 Example kernel_head_step_does_not_reduce_an_irrelevant_case_receiver :

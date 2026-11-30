@@ -1351,3 +1351,21 @@ The three assumption queries stayed within the reference audit. The complete
 environment entry still uses its existing local conversion backend.
 
 [Validation](../tools/benchmarks/ln-checker-m0/kernel-function-singleton-validation.json) · [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-function-singleton-assumptions.txt)
+
+### Singleton-aware encoded conversion and cumulativity
+
+Encoded comparison now accepts a certified head reducer. The singleton-aware
+entry uses guarded singleton exposure on either operand, and encoded
+cumulativity uses that entry for both product domains and other head shapes.
+The singleton guard calls the ordinary encoded comparator. Positive comparison
+and cumulativity results retain their annotated conversion and `Raise`
+certificates.
+
+Eight Rocq modules and 224 focused examples passed under normal universe
+checking, including an encoded comparison that reduces a singleton case on a
+stuck proof. The three-query assumption audit stayed within the reference
+audit. The complete environment entry still uses its existing local backend
+while completeness of encoded comparison is established.
+
+[Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-conversion-validation.json)
+[Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-conversion-assumptions.txt)

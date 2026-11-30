@@ -206,7 +206,8 @@ Local Definition compare_residuals declarations universes locals (left right : K
   | _, _ => compare_neutral_step declarations universes locals left right
   end.
 
-Local Definition compare_step declarations universes unfolds (q : request) : comparison_tree :=
+Local Definition compare_step declarations universes
+  (head : K.context -> relevance -> K.term -> partial K.term) (q : request) : comparison_tree :=
   match q with
   | compare_neutral locals lhs rhs => compare_neutral_step declarations universes locals lhs rhs
   | compare locals lhs rhs =>
@@ -218,8 +219,8 @@ Local Definition compare_step declarations universes unfolds (q : request) : com
           else if template_native_disjoint (K.syntax lhs) (K.syntax rhs) then o_ret (Some false)
           else match H.term_relevance declarations locals rhs with
           | Some Relevant =>
-            let left_head := H.reduce_head declarations universes unfolds locals Relevant lhs in
-            let right_head := H.reduce_head declarations universes unfolds locals Relevant rhs in
+            let left_head := head locals Relevant lhs in
+            let right_head := head locals Relevant rhs in
             o_grd (defined left_head) (fun l =>
             o_grd (defined right_head) (fun r =>
             compare_residuals declarations universes locals (value left_head l) (value right_head r)))
@@ -228,11 +229,14 @@ Local Definition compare_step declarations universes unfolds (q : request) : com
       end
   end.
 
+Local Definition run_with_head declarations universes head locals lhs rhs : partial (option bool) :=
+  @computational_pfix request (fun _ => option bool)
+    (compare_step declarations universes head) (compare locals lhs rhs).
+
 (** [None] leaves the comparison unresolved. This entry records individual
     conversion calls and never executes a Template comparison. *)
 Definition run declarations universes unfolds locals left right : partial (option bool) :=
-  @computational_pfix request (fun _ => option bool)
-    (compare_step declarations universes unfolds) (compare locals left right).
+  run_with_head declarations universes (H.reduce_head declarations universes unfolds) locals left right.
 
 Section Soundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
@@ -750,18 +754,26 @@ Proof.
       |constructor].
 Qed.
 
-Local Lemma step_sound unfolds q result :
-  conversion_returns (compare_step declarations universes unfolds q) result ->
+Local Definition head_certificate
+  (head : K.context -> relevance -> K.term -> partial K.term) :=
+  forall Γ subject A s result,
+    typing Σ Γ subject A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+    head (K.read_context (trans_local Γ)) Relevant (K.read (length Γ) (trans subject)) ↦ result ->
+    ∥ { target : term & (result = K.read (length Γ) (trans target)) ×
+      (Σ ⨾ Γ ⊢ subject ≡ target : A) } ∥.
+
+Local Lemma step_sound head q result :
+  head_certificate head ->
+  conversion_returns (compare_step declarations universes head q) result ->
   reply_sound q result.
 Proof.
-  destruct q as [locals lhs rhs|locals lhs rhs].
+  intro head_sound. destruct q as [locals lhs rhs|locals lhs rhs].
   2: { intros execution Γ t u -> -> ->. now apply neutral_step_reply. }
   intros execution Γ t u -> -> -> accepted Γ' left right -> -> ->.
   subst result. intros A B left_typed right_typed comparable.
   pose proof (template_completed_environment_view wfΣ declarations translated) as view.
-  pose proof (template_constants_of_translation wfΣ translated) as constants.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) left_typed) as [sA sorted_left].
-  change (conversion_returns (compare_step declarations universes unfolds
+  change (conversion_returns (compare_step declarations universes head
     (compare (K.read_context (trans_local Γ')) (K.read (length (trans_local Γ')) (trans left))
       (K.read (length (trans_local Γ')) (trans right)))) (Some true)) in execution.
   unfold trans_local at 2 3 in execution. rewrite !length_map in execution.
@@ -795,11 +807,9 @@ Proof.
     by exact (conj lhs_ready (fun ready => unique_value _ ready lhs_ready)).
   assert (rhs_observed : _ ↦ value _ rhs_ready)
     by exact (conj rhs_ready (fun ready => unique_value _ ready rhs_ready)).
-  destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
-    unfolds Γ' left A sA _ constants view left_typed sorted_left relevant_left lhs_observed)
+  destruct (head_sound Γ' left A sA _ left_typed sorted_left relevant_left lhs_observed)
     as [[lhs [lhs_encoded lhs_conversion]]].
-  destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
-    unfolds Γ' right B sB _ constants view right_typed sorted_right relevant_right rhs_observed)
+  destruct (head_sound Γ' right B sB _ right_typed sorted_right relevant_right rhs_observed)
     as [[rhs [rhs_encoded rhs_conversion]]].
   rewrite lhs_encoded, rhs_encoded in execution.
   eapply (comparable_join_conversions wfΣ hInj hNorm comparable left_typed right_typed
@@ -810,14 +820,29 @@ Proof.
     (snd (conv_typing wfΣ _ _ _ _ lhs_conversion)) (snd (conv_typing wfΣ _ _ _ _ rhs_conversion)) comparable).
 Qed.
 
-Local Lemma graph_replies_sound unfolds q tree result :
-  @orec_graph request (fun _ => option bool) (compare_step declarations universes unfolds)
+Local Lemma graph_replies_sound head q tree result :
+  head_certificate head ->
+  @orec_graph request (fun _ => option bool) (compare_step declarations universes head)
     q tree result -> conversion_returns tree result.
 Proof.
-  intro execution. induction execution.
+  intros head_sound execution. induction execution.
   - constructor.
   - econstructor. eassumption.
   - econstructor; [eapply step_sound|]; eassumption.
+Qed.
+
+Local Lemma run_with_head_sound head Γ lhs rhs result :
+  head_certificate head ->
+  run_with_head declarations universes head (K.read_context Γ)
+    (K.read (length Γ) lhs) (K.read (length Γ) rhs) ↦ result ->
+  comparison_sound (Σ := Σ) Γ lhs rhs result.
+Proof.
+  intros head_sound execution. unfold run_with_head in execution.
+  set (q := compare (K.read_context Γ) (K.read (length Γ) lhs) (K.read (length Γ) rhs)) in *.
+  pose proof (proj2 (computational_pfix_graph_iff
+    (compare_step declarations universes head) q result) execution) as evaluated.
+  pose proof (step_sound head q result head_sound (graph_replies_sound head q _ result head_sound evaluated)) as sound.
+  exact (sound Γ lhs rhs eq_refl eq_refl eq_refl).
 Qed.
 
 Theorem run_sound unfolds Γ lhs rhs result :
@@ -825,12 +850,12 @@ Theorem run_sound unfolds Γ lhs rhs result :
     (K.read (length Γ) lhs) (K.read (length Γ) rhs) ↦ result ->
   comparison_sound (Σ := Σ) Γ lhs rhs result.
 Proof.
-  intro execution. unfold run in execution.
-  set (q := compare (K.read_context Γ) (K.read (length Γ) lhs) (K.read (length Γ) rhs)) in *.
-  pose proof (proj2 (computational_pfix_graph_iff
-    (compare_step declarations universes unfolds) q result) execution) as evaluated.
-  pose proof (step_sound unfolds q result (graph_replies_sound unfolds q _ result evaluated)) as sound.
-  exact (sound Γ lhs rhs eq_refl eq_refl eq_refl).
+  unfold run. apply run_with_head_sound.
+  intros Δ t A s answer typed sorted relevant observed.
+  exact (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
+    unfolds Δ t A s answer (template_constants_of_translation wfΣ translated)
+      (template_completed_environment_view wfΣ declarations translated)
+      typed sorted relevant observed).
 Qed.
 
 Theorem run_sorted_sound unfolds Γ lhs rhs sLeft sRight :
@@ -864,14 +889,228 @@ Proof.
   assert (relevance_of_sort s = Irrelevant) as proof_relevance
     by (destruct s; cbn [relevance_of_sort relevance_of_family Sort.to_family Sort.is_sprop] in *; congruence).
   rewrite proof_relevance in marked.
-  unfold run.
-  apply (proj1 (computational_pfix_graph_iff (compare_step declarations universes unfolds)
+  unfold run, run_with_head.
+  apply (proj1 (computational_pfix_graph_iff
+    (compare_step declarations universes (H.reduce_head declarations universes unfolds))
     (compare (K.read_context (trans_local Γ))
       (K.read (length Γ) (trans lhs)) (K.read (length Γ) (trans rhs))) (Some true))).
   unfold graph. cbn [compare_step]. rewrite marked. constructor.
 Qed.
 
 End Soundness.
+
+(** Guarded singleton contraction calls encoded type conversion, leaving the
+    irrelevant scrutinee untouched. *)
+Definition run_singleton declarations universes unfolds locals rel subject :=
+  H.contract_singleton declarations (run declarations universes unfolds) locals rel subject.
+
+Section SingletonSoundness.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ)
+  (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ).
+
+Theorem run_singleton_sound declarations unfolds Γ source result :
+  trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations ->
+  OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ source ->
+  run_singleton declarations (template_universes Σ) unfolds
+    (K.read_context (trans_local Γ)) Relevant (K.read (length Γ) (trans source)) ↦ Some result ->
+  result = K.read (length Γ) (K.close (length Γ) result) /\
+  OracleWhnfStatement.reaches (Σ := Σ) Γ source (K.close (length Γ) result).
+Proof.
+  intros translated typed observed.
+  eapply (H.contract_singleton_reaches wfΣ hInj hNorm); [| |exact typed|exact observed].
+  - exact (template_completed_environment_view wfΣ declarations translated).
+  - intros Δ X Y s left right guard.
+    destruct (run_sorted_sound wfΣ hInj hHeads hNorm hComparison
+      (declarations := declarations) translated unfolds Δ X Y s s left right guard) as [chain].
+    constructor.
+    eapply (chain_conversion_at_sort wfΣ hNorm hInj hComparison);
+      eauto using PCUICNormalForms.normal_sort_eqb_refl.
+Qed.
+
+End SingletonSoundness.
+
+Section SingletonHead.
+Context (declarations : Ast.Env.global_declarations)
+  (universes : template_universe_comparison) (unfolds : kername -> bool)
+  (locals : K.context).
+
+Local Definition singleton_head_step (subject : K.term) : orec K.term (fun _ => K.term) K.term :=
+  orec_bind (o_lift (H.reduce_head declarations universes unfolds locals Relevant subject))
+    (fun exposed =>
+      orec_bind (o_lift (run_singleton declarations universes unfolds locals Relevant exposed))
+        (fun answer =>
+          match answer with Some target => o_rec target o_ret | None => o_ret exposed end)).
+
+(** Run ordinary encoded head steps, then attempt the guarded rule on the
+    exposed term. Each successful guard restarts encoded head reduction. *)
+Definition reduce_with_singleton (rel : relevance) (subject : K.term) : partial K.term :=
+  match rel with
+  | Irrelevant => p_ret subject
+  | Relevant => computational_pfix singleton_head_step subject
+  end.
+Local Lemma singleton_head_observe subject exposed answer result :
+  H.reduce_head declarations universes unfolds locals Relevant subject ↦ exposed ->
+  run_singleton declarations universes unfolds locals Relevant exposed ↦ answer ->
+  orec_returns singleton_head_step
+    (match answer with Some target => o_rec target o_ret | None => o_ret exposed end) result ->
+  reduce_with_singleton Relevant subject ↦ result.
+Proof.
+  intros head contracted continuation.
+  apply (proj1 (computational_pfix_graph_iff singleton_head_step subject result)).
+  apply orec_returns_graph. unfold singleton_head_step at 2.
+  eapply orec_returns_bind.
+  - exact (TemplateConversionTwoContextsInferredTotal.o_lift_returns singleton_head_step _ _ head).
+  - eapply orec_returns_bind.
+    + exact (TemplateConversionTwoContextsInferredTotal.o_lift_returns singleton_head_step _ _ contracted).
+    + exact continuation.
+Qed.
+
+Lemma reduce_with_singleton_stop subject exposed :
+  H.reduce_head declarations universes unfolds locals Relevant subject ↦ exposed ->
+  run_singleton declarations universes unfolds locals Relevant exposed ↦ None ->
+  reduce_with_singleton Relevant subject ↦ exposed.
+Proof.
+  intros head contracted.
+  eapply singleton_head_observe; [exact head | exact contracted | constructor].
+Qed.
+
+Lemma reduce_with_singleton_advance subject exposed target result :
+  H.reduce_head declarations universes unfolds locals Relevant subject ↦ exposed ->
+  run_singleton declarations universes unfolds locals Relevant exposed ↦ Some target ->
+  reduce_with_singleton Relevant target ↦ result ->
+  reduce_with_singleton Relevant subject ↦ result.
+Proof.
+  intros head contracted continued.
+  apply (proj2 (computational_pfix_graph_iff singleton_head_step target result)) in continued.
+  eapply singleton_head_observe; [exact head | exact contracted |].
+  econstructor; [exact continued | constructor].
+Qed.
+
+End SingletonHead.
+
+Section SingletonHeadSoundness.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations)
+  (unfolds : kername -> bool) (Γ : context).
+
+Local Abbreviation universes := (template_universes Σ).
+Local Abbreviation locals := (K.read_context (trans_local Γ)).
+Local Abbreviation quoted a := (K.read (length Γ) (trans a)).
+
+Local Definition singleton_head_post input result :=
+  forall source A s, input = quoted source ->
+    typing Σ Γ source A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+    ∥ { target : term & (result = quoted target) × (Σ ⨾ Γ ⊢ source ≡ target : A) } ∥.
+
+Local Opaque H.reduce_head run_singleton.
+Local Lemma singleton_head_step_sound :
+  funind (singleton_head_step declarations universes unfolds locals) (fun _ => True) singleton_head_post.
+Proof.
+  intros input _. unfold singleton_head_step.
+  cbn [orec_bind o_lift orec_ind_step].
+  intros head_ready contraction_ready.
+  destruct (value _ contraction_ready) as [next|] eqn:next_result; cbn [orec_ind_step].
+  - split; [exact Logic.I|].
+    intros result IH source A s encoded typed sorted relevant. subst input.
+    assert (head_observed : _ ↦ value _ head_ready)
+      by exact (conj head_ready (fun witness => unique_value _ witness head_ready)).
+    destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
+      unfolds Γ source A s _ (template_constants_of_translation wfΣ translated)
+      (template_completed_environment_view wfΣ declarations translated)
+      typed sorted relevant head_observed) as [[exposed [head_encoding head_conversion]]].
+    pose proof (snd (conv_typing wfΣ _ _ _ _ head_conversion)) as exposed_typed.
+    assert (exposed_relevant : OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ exposed)
+      by (exists A, s; exact (exposed_typed, (sorted, relevant))).
+    assert (contraction_observed : run_singleton declarations universes unfolds locals Relevant
+      (value (H.reduce_head declarations universes unfolds locals Relevant (quoted source)) head_ready)
+        ↦ Some next).
+    { exact (conj contraction_ready (fun witness => eq_trans
+        (unique_value _ witness contraction_ready) next_result)). }
+    rewrite head_encoding in contraction_observed.
+    destruct (run_singleton_sound wfΣ hInj hHeads hNorm hComparison declarations unfolds
+      Γ exposed next translated exposed_relevant contraction_observed) as [next_encoding reached].
+    destruct (reached A exposed_typed) as [[reduct [closed_reduct contracted]]].
+    rewrite <- closed_reduct in next_encoding.
+    pose proof (snd (conv_typing wfΣ _ _ _ _ contracted)) as reduct_typed.
+    destruct (IH reduct A s next_encoding reduct_typed sorted relevant) as [[target [read_target tail]]].
+    apply sq. exists target. split; [exact read_target|].
+    eapply conv_Trans; [exact (PCUICClosedTyp.typing_closed_context typed)|exact head_conversion|].
+    eapply conv_Trans; [exact (PCUICClosedTyp.typing_closed_context typed)|exact contracted|exact tail].
+  - intros source A s encoded typed sorted relevant. subst input.
+    assert (head_observed : _ ↦ value _ head_ready)
+      by exact (conj head_ready (fun witness => unique_value _ witness head_ready)).
+    exact (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
+      unfolds Γ source A s _ (template_constants_of_translation wfΣ translated)
+      (template_completed_environment_view wfΣ declarations translated)
+      typed sorted relevant head_observed).
+Qed.
+
+Theorem reduce_with_singleton_sound source A s result :
+  typing Σ Γ source A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  reduce_with_singleton declarations universes unfolds locals Relevant (quoted source) ↦ result ->
+  ∥ { target : term & (result = quoted target) × (Σ ⨾ Γ ⊢ source ≡ target : A) } ∥.
+Proof.
+  intros typed sorted relevant observed. cbn [reduce_with_singleton] in observed.
+  apply (proj2 (computational_pfix_graph_iff
+    (singleton_head_step declarations universes unfolds locals) (quoted source) result)) in observed.
+  exact (funind_graph _ _ _ _ _ singleton_head_step_sound Logic.I observed
+    source A s eq_refl typed sorted relevant).
+Qed.
+End SingletonHeadSoundness.
+
+Definition run_with_singleton declarations universes unfolds :=
+  run_with_head declarations universes (reduce_with_singleton declarations universes unfolds).
+
+Section SingletonComparisonSoundness.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations).
+
+Theorem run_with_singleton_sound unfolds Γ lhs rhs result :
+  run_with_singleton declarations (template_universes Σ) unfolds (K.read_context Γ)
+    (K.read (length Γ) lhs) (K.read (length Γ) rhs) ↦ result ->
+  comparison_sound (Σ := Σ) Γ lhs rhs result.
+Proof.
+  unfold run_with_singleton.
+  apply (run_with_head_sound wfΣ hInj hHeads hNorm hComparison translated).
+  intros Δ t A s answer.
+  exact (reduce_with_singleton_sound wfΣ hInj hHeads hNorm hComparison translated
+     unfolds Δ t A s answer).
+Qed.
+Theorem run_with_singleton_sorted_sound unfolds Γ lhs rhs sLeft sRight :
+  typing Σ Γ lhs (tSort sLeft) -> typing Σ Γ rhs (tSort sRight) ->
+  run_with_singleton declarations (template_universes Σ) unfolds (K.read_context (trans_local Γ))
+    (K.read (length Γ) (trans lhs)) (K.read (length Γ) (trans rhs)) ↦ Some true ->
+  ∥ PCUICConversionChain.Chain Σ Γ lhs rhs ∥.
+Proof.
+  intros left_sorted right_sorted execution.
+  assert (observed : run_with_singleton declarations (template_universes Σ) unfolds (K.read_context (trans_local Γ))
+    (K.read (length (trans_local Γ)) (trans lhs))
+    (K.read (length (trans_local Γ)) (trans rhs)) ↦ Some true).
+  { now rewrite trans_local_length. }
+  pose proof (run_with_singleton_sound unfolds _ _ _ _ observed) as sound.
+  refine (sound eq_refl Γ lhs rhs eq_refl eq_refl eq_refl
+    (tSort sLeft) (tSort sRight) left_sorted right_sorted (inl (inr _))).
+  exists sLeft, sRight. exact (eq_refl, eq_refl).
+Qed.
+
+End SingletonComparisonSoundness.
 
 (** The caller of this entry supplies the common carrier and its sort.
     Record projection terms are constructed and checked in the encoding. *)
@@ -1160,12 +1399,12 @@ Record cumul_request := cumul
 Local Definition cumul_tree := orec cumul_request (fun _ => option bool) (option bool).
 
 Local Definition cumul_compare locals left right : cumul_tree :=
-  o_lift (run declarations universes unfolds locals left right).
+  o_lift (run_with_singleton declarations universes unfolds locals left right).
 
 Definition cumul_step (q : cumul_request) : cumul_tree :=
   let '(cumul locals lhs rhs) := q in
-  orec_bind (o_lift (H.reduce_head declarations universes unfolds locals Relevant lhs)) (fun left =>
-  orec_bind (o_lift (H.reduce_head declarations universes unfolds locals Relevant rhs)) (fun right =>
+  orec_bind (o_lift (reduce_with_singleton declarations universes unfolds locals Relevant lhs)) (fun left =>
+  orec_bind (o_lift (reduce_with_singleton declarations universes unfolds locals Relevant rhs)) (fun right =>
   match template_cumul_heads (K.syntax left) (K.syntax right) with
   | cumul_heads_sorts b a => o_ret (template_sort_leq universes b a)
   | cumul_heads_prods na D B na' D' A =>
@@ -1202,7 +1441,7 @@ Local Abbreviation universes := (template_universes Σ).
 Local Lemma sorted_encoded_head Γ A s ready :
   Σ ⨾ Γ ⊢ A : tSort s ->
   ∥ { H0 : term & { s0 : sort &
-     (value (H.reduce_head declarations universes unfolds (K.read_context (trans_local Γ))
+     (value (reduce_with_singleton declarations universes unfolds (K.read_context (trans_local Γ))
        Relevant (K.read (length (trans_local Γ)) (trans A))) ready =
        K.read (length (trans_local Γ)) (trans H0)) ×
      (Σ ⨾ Γ ⊢ H0 : tSort s0) × Chain Σ Γ A H0 ×
@@ -1211,18 +1450,16 @@ Proof.
   intro typed.
   pose proof (type_Sort Σ Γ s (typing_wf_local typed)
     (PCUICWfUniverses.typing_wf_sort wfΣ typed)) as sorted.
-  set (head := H.reduce_head declarations universes unfolds (K.read_context (trans_local Γ))
+  set (head := reduce_with_singleton declarations universes unfolds (K.read_context (trans_local Γ))
     Relevant (K.read (length (trans_local Γ)) (trans A))) in *.
   assert (observed : head ↦ value head ready).
   { exact (conj ready (fun witness => unique_value _ witness ready)). }
-  assert (at_size : H.reduce_head declarations universes unfolds (K.read_context (trans_local Γ))
+  assert (at_size : reduce_with_singleton declarations universes unfolds (K.read_context (trans_local Γ))
     Relevant (K.read (length Γ) (trans A)) ↦ value head ready)
     by (now rewrite <- trans_local_length).
-  pose proof (template_constants_of_translation wfΣ translated) as constants.
-  pose proof (template_completed_environment_view wfΣ declarations translated) as view.
   assert (relevant : Sort.is_sprop (Sort.super s) = false) by (destruct s; reflexivity).
-  destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
-    unfolds Γ A (tSort s) (Sort.super s) _ constants view typed sorted relevant at_size)
+  destruct (reduce_with_singleton_sound wfΣ hInj hHeads hNorm hComparison translated
+    unfolds Γ A (tSort s) (Sort.super s) _ typed sorted relevant at_size)
     as [[residual [encoded conversion]]].
   pose proof (snd (conv_typing wfΣ _ _ _ _ conversion)) as checked.
   destruct (strip_up_chain checked) as [s0 [core chain]].
@@ -1249,7 +1486,7 @@ Local Definition encoded_cumul_post q (answer : option bool) : Prop :=
 
 (* Keep the two evaluators folded during kernel checking of the
    dependent transports in this proof. *)
-Local Opaque H.reduce_head run.
+Local Opaque reduce_with_singleton run_with_singleton.
 
 Local Lemma encoded_cumul_step_sound :
   funind (cumul_step declarations universes unfolds) (fun _ => True) encoded_cumul_post.
@@ -1328,7 +1565,7 @@ Proof.
     destruct (inversion_tProd hHA) as [hD0' hY0].
     apply (proj2 (hasdef_equiv _ _ domains_ready)) in domains.
     rewrite trans_local_length in domains.
-    destruct (run_sorted_sound wfΣ hInj hHeads hNorm hComparison (declarations := declarations) translated unfolds
+    destruct (run_with_singleton_sorted_sound wfΣ hInj hHeads hNorm hComparison (declarations := declarations) translated unfolds
       _ _ _ _ _ (conv_boundary_vass_typ hD0) (conv_boundary_vass_typ hD0') domains) as [cd].
     pose proof (normal_ctx_transport_vass_chain (na := na') (na' := na) (s' := sD) wfΣ
       (typing_wf_local hY0) (chain_sym cd)) as tr.
@@ -1349,7 +1586,7 @@ Proof.
     injection source as -> -> ->.
     apply (proj2 (hasdef_equiv _ _ ready)) in accepted.
     rewrite trans_local_length in accepted.
-    destruct (run_sorted_sound wfΣ hInj hHeads hNorm hComparison (declarations := declarations) translated unfolds
+    destruct (run_with_singleton_sorted_sound wfΣ hInj hHeads hNorm hComparison (declarations := declarations) translated unfolds
       _ _ _ _ _ hB hA accepted) as [chain].
     exact (sq (raise_chain _ _ _ _ chain)).
 Qed.
@@ -1372,175 +1609,5 @@ Proof.
 Qed.
 End CumulativitySoundness.
 
-
-(** Guarded singleton contraction calls encoded type conversion, leaving the
-    irrelevant scrutinee untouched. *)
-Definition run_singleton declarations universes unfolds locals rel subject :=
-  H.contract_singleton declarations (run declarations universes unfolds) locals rel subject.
-
-Section SingletonSoundness.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-  {pst : PositivityStable} {gcc : GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : DeepTypeCtorInjStatement Σ)
-  (hHeads : DeclarativeNeutralInjectivity Σ)
-  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ).
-
-Theorem run_singleton_sound declarations unfolds Γ source result :
-  trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations ->
-  OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ source ->
-  run_singleton declarations (template_universes Σ) unfolds
-    (K.read_context (trans_local Γ)) Relevant (K.read (length Γ) (trans source)) ↦ Some result ->
-  result = K.read (length Γ) (K.close (length Γ) result) /\
-  OracleWhnfStatement.reaches (Σ := Σ) Γ source (K.close (length Γ) result).
-Proof.
-  intros translated typed observed.
-  eapply (H.contract_singleton_reaches wfΣ hInj hNorm); [| |exact typed|exact observed].
-  - exact (template_completed_environment_view wfΣ declarations translated).
-  - intros Δ X Y s left right guard.
-    destruct (run_sorted_sound wfΣ hInj hHeads hNorm hComparison
-      (declarations := declarations) translated unfolds Δ X Y s s left right guard) as [chain].
-    constructor.
-    eapply (chain_conversion_at_sort wfΣ hNorm hInj hComparison);
-      eauto using PCUICNormalForms.normal_sort_eqb_refl.
-Qed.
-
-End SingletonSoundness.
-
-Section SingletonHead.
-Context (declarations : Ast.Env.global_declarations)
-  (universes : template_universe_comparison) (unfolds : kername -> bool)
-  (locals : K.context).
-
-Local Definition singleton_head_step (subject : K.term) : orec K.term (fun _ => K.term) K.term :=
-  orec_bind (o_lift (H.reduce_head declarations universes unfolds locals Relevant subject))
-    (fun exposed =>
-      orec_bind (o_lift (run_singleton declarations universes unfolds locals Relevant exposed))
-        (fun answer =>
-          match answer with Some target => o_rec target o_ret | None => o_ret exposed end)).
-
-(** Run ordinary encoded head steps, then attempt the guarded rule on the
-    exposed term. Each successful guard restarts encoded head reduction. *)
-Definition reduce_with_singleton (rel : relevance) (subject : K.term) : partial K.term :=
-  match rel with
-  | Irrelevant => p_ret subject
-  | Relevant => computational_pfix singleton_head_step subject
-  end.
-Local Lemma singleton_head_observe subject exposed answer result :
-  H.reduce_head declarations universes unfolds locals Relevant subject ↦ exposed ->
-  run_singleton declarations universes unfolds locals Relevant exposed ↦ answer ->
-  orec_returns singleton_head_step
-    (match answer with Some target => o_rec target o_ret | None => o_ret exposed end) result ->
-  reduce_with_singleton Relevant subject ↦ result.
-Proof.
-  intros head contracted continuation.
-  apply (proj1 (computational_pfix_graph_iff singleton_head_step subject result)).
-  apply orec_returns_graph. unfold singleton_head_step at 2.
-  eapply orec_returns_bind.
-  - exact (TemplateConversionTwoContextsInferredTotal.o_lift_returns singleton_head_step _ _ head).
-  - eapply orec_returns_bind.
-    + exact (TemplateConversionTwoContextsInferredTotal.o_lift_returns singleton_head_step _ _ contracted).
-    + exact continuation.
-Qed.
-
-Lemma reduce_with_singleton_stop subject exposed :
-  H.reduce_head declarations universes unfolds locals Relevant subject ↦ exposed ->
-  run_singleton declarations universes unfolds locals Relevant exposed ↦ None ->
-  reduce_with_singleton Relevant subject ↦ exposed.
-Proof.
-  intros head contracted.
-  eapply singleton_head_observe; [exact head | exact contracted | constructor].
-Qed.
-
-Lemma reduce_with_singleton_advance subject exposed target result :
-  H.reduce_head declarations universes unfolds locals Relevant subject ↦ exposed ->
-  run_singleton declarations universes unfolds locals Relevant exposed ↦ Some target ->
-  reduce_with_singleton Relevant target ↦ result ->
-  reduce_with_singleton Relevant subject ↦ result.
-Proof.
-  intros head contracted continued.
-  apply (proj2 (computational_pfix_graph_iff singleton_head_step target result)) in continued.
-  eapply singleton_head_observe; [exact head | exact contracted |].
-  econstructor; [exact continued | constructor].
-Qed.
-
-End SingletonHead.
-
-Section SingletonHeadSoundness.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
-  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ)
-  {declarations : Ast.Env.global_declarations}
-  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations)
-  (unfolds : kername -> bool) (Γ : context).
-
-Local Abbreviation universes := (template_universes Σ).
-Local Abbreviation locals := (K.read_context (trans_local Γ)).
-Local Abbreviation quoted a := (K.read (length Γ) (trans a)).
-
-Local Definition singleton_head_post input result :=
-  forall source A s, input = quoted source ->
-    typing Σ Γ source A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
-    ∥ { target : term & (result = quoted target) × (Σ ⨾ Γ ⊢ source ≡ target : A) } ∥.
-
-Local Opaque H.reduce_head run_singleton.
-Local Lemma singleton_head_step_sound :
-  funind (singleton_head_step declarations universes unfolds locals) (fun _ => True) singleton_head_post.
-Proof.
-  intros input _. unfold singleton_head_step.
-  cbn [orec_bind o_lift orec_ind_step].
-  intros head_ready contraction_ready.
-  destruct (value _ contraction_ready) as [next|] eqn:next_result; cbn [orec_ind_step].
-  - split; [exact Logic.I|].
-    intros result IH source A s encoded typed sorted relevant. subst input.
-    assert (head_observed : _ ↦ value _ head_ready)
-      by exact (conj head_ready (fun witness => unique_value _ witness head_ready)).
-    destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
-      unfolds Γ source A s _ (template_constants_of_translation wfΣ translated)
-      (template_completed_environment_view wfΣ declarations translated)
-      typed sorted relevant head_observed) as [[exposed [head_encoding head_conversion]]].
-    pose proof (snd (conv_typing wfΣ _ _ _ _ head_conversion)) as exposed_typed.
-    assert (exposed_relevant : OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ exposed)
-      by (exists A, s; exact (exposed_typed, (sorted, relevant))).
-    assert (contraction_observed : run_singleton declarations universes unfolds locals Relevant
-      (value (H.reduce_head declarations universes unfolds locals Relevant (quoted source)) head_ready)
-        ↦ Some next).
-    { exact (conj contraction_ready (fun witness => eq_trans
-        (unique_value _ witness contraction_ready) next_result)). }
-    rewrite head_encoding in contraction_observed.
-    destruct (run_singleton_sound wfΣ hInj hHeads hNorm hComparison declarations unfolds
-      Γ exposed next translated exposed_relevant contraction_observed) as [next_encoding reached].
-    destruct (reached A exposed_typed) as [[reduct [closed_reduct contracted]]].
-    rewrite <- closed_reduct in next_encoding.
-    pose proof (snd (conv_typing wfΣ _ _ _ _ contracted)) as reduct_typed.
-    destruct (IH reduct A s next_encoding reduct_typed sorted relevant) as [[target [read_target tail]]].
-    apply sq. exists target. split; [exact read_target|].
-    eapply conv_Trans; [exact (PCUICClosedTyp.typing_closed_context typed)|exact head_conversion|].
-    eapply conv_Trans; [exact (PCUICClosedTyp.typing_closed_context typed)|exact contracted|exact tail].
-  - intros source A s encoded typed sorted relevant. subst input.
-    assert (head_observed : _ ↦ value _ head_ready)
-      by exact (conj head_ready (fun witness => unique_value _ witness head_ready)).
-    exact (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
-      unfolds Γ source A s _ (template_constants_of_translation wfΣ translated)
-      (template_completed_environment_view wfΣ declarations translated)
-      typed sorted relevant head_observed).
-Qed.
-
-Theorem reduce_with_singleton_sound source A s result :
-  typing Σ Γ source A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
-  reduce_with_singleton declarations universes unfolds locals Relevant (quoted source) ↦ result ->
-  ∥ { target : term & (result = quoted target) × (Σ ⨾ Γ ⊢ source ≡ target : A) } ∥.
-Proof.
-  intros typed sorted relevant observed. cbn [reduce_with_singleton] in observed.
-  apply (proj2 (computational_pfix_graph_iff
-    (singleton_head_step declarations universes unfolds locals) (quoted source) result)) in observed.
-  exact (funind_graph _ _ _ _ _ singleton_head_step_sound Logic.I observed
-    source A s eq_refl typed sorted relevant).
-Qed.
-End SingletonHeadSoundness.
 
 End TemplateLNKernelConversion.
