@@ -2,7 +2,8 @@
 (** Substitution and head reduction over the full kernel encoding.
     Terms and arguments retain their locally nameless variables. *)
 From Stdlib Require Import List Arith Lia.
-From MetaRocq.Utils Require Import MRSquash.
+From MetaRocq.Utils Require Import MRSquash PartialFixpoint.
+From Partial Require Import Util Partial PFix.
 From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
 From MetaRocq.PCUIC.Syntax Require Import PCUICClosed.
 From MetaRocq.Common Require Import BasicAst config Kernames Universes.
@@ -21,6 +22,7 @@ From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback
   TemplateConversionSimulations TemplateConversionSplitTypes
   TemplateConversionFoundations TemplateConversion TemplateConversionPartialProofs
   TemplateConversionEnvironmentModel TemplateConversionDeltaFreeCaseSoundness
+  TemplateConversionDeltaFreeApplications TemplateConversionDeltaFreeSoundness
   TemplateNestedPositivitySoundness.
 From MetaRocq.UntypedSafeChecker Require Import
   OracleWhnfAtoms OracleWhnfStatement OracleWhnfApp UntypedConversion UntypedRelevance.
@@ -642,6 +644,57 @@ Proof.
     now rewrite normalized.
 Qed.
 
+Local Definition projection_cofix projection receiver : option Ast.term :=
+  match AstUtils.decompose_app receiver with
+  | (Ast.tCoFix defs index, args) =>
+      option_map (fun '(_, body) => Ast.tProj projection (Ast.mkApps (K.syntax body) args))
+        (unfold_recursive true defs index)
+  | _ => None
+  end.
+
+Local Definition raw_projection_cofix projection receiver : option Ast.term :=
+  match AstUtils.decompose_app receiver with
+  | (Ast.tCoFix defs index, args) =>
+      option_map (fun '(_, body) => Ast.tProj projection (Ast.mkApps body args))
+        (template_unfold true defs index)
+  | _ => None
+  end.
+
+Local Lemma projection_cofix_read size projection receiver :
+  projection_cofix projection (K.map_free (K.name_index size) 0 receiver) =
+  option_map (K.map_free (K.name_index size) 0) (raw_projection_cofix projection receiver).
+Proof.
+  unfold projection_cofix, raw_projection_cofix. rewrite map_free_decompose.
+  destruct (AstUtils.decompose_app receiver) as [head args].
+  destruct head; try reflexivity.
+  cbn [K.map_free K.map_free_step]. rewrite Nat.add_0_r.
+  change (option_map (fun '(_, body) => Ast.tProj projection
+    (Ast.mkApps (K.syntax body) (map (K.map_free (K.name_index size) 0) args)))
+    (unfold_recursive true (read_block size mfix) idx) =
+    option_map (K.map_free (K.name_index size) 0)
+      (option_map (fun '(_, body) => Ast.tProj projection (Ast.mkApps body args))
+        (template_unfold true mfix idx))).
+  rewrite unfold_recursive_read.
+  destruct (template_unfold true mfix idx) as [[rarg body]|]; [|reflexivity].
+  cbn [option_map K.read K.read_at K.syntax K.map_free_shared syntax_equal].
+  change (Some (Ast.tProj projection (Ast.mkApps (K.map_free (K.name_index size) 0 body)
+    (map (K.map_free (K.name_index size) 0) args))) =
+    Some (Ast.tProj projection (K.map_free (K.name_index size) 0 (Ast.mkApps body args)))).
+  now rewrite map_free_mkApps.
+Qed.
+
+Local Definition projection_step projection receiver :=
+  match TemplateDeltaHeights.projection_field projection receiver with
+  | Some field => Some field
+  | None => projection_cofix projection receiver
+  end.
+
+Local Definition raw_projection_step projection receiver :=
+  match TemplateDeltaHeights.projection_field projection receiver with
+  | Some field => Some field
+  | None => raw_projection_cofix projection receiver
+  end.
+
 (** One head contraction. The caller
     supplies the relevance of the carrier before the term is inspected. *)
 Definition contract_head (r : relevance) (subject : K.term) : option K.term :=
@@ -655,7 +708,8 @@ Definition contract_head (r : relevance) (subject : K.term) : option K.term :=
           Some (instantiate [K.encode value] (K.encode body))
       | Ast.tCast body _ _ => Some (K.encode body)
       | Ast.tProj projection receiver =>
-          option_map K.encode (TemplateDeltaHeights.projection_field projection receiver)
+          option_map K.encode (projection_step projection receiver)
+      | Ast.tNat ind value => Some (K.encode (Ast.native_nat_constructor ind value))
       | _ => None
       end
   end.
@@ -683,7 +737,8 @@ Local Definition raw_head_contract raw :=
       Some (TemplateBetaSpine.beta_spine arg [] body rest)
   | Ast.tLetIn _ value _ body => Some (Ast.subst0 [value] body)
   | Ast.tCast body _ _ => Some body
-  | Ast.tProj projection receiver => TemplateDeltaHeights.projection_field projection receiver
+  | Ast.tProj projection receiver => raw_projection_step projection receiver
+  | Ast.tNat ind value => Some (Ast.native_nat_constructor ind value)
   | _ => None
   end.
 
@@ -707,9 +762,14 @@ Proof.
       Some (K.encode (K.map_free (K.name_index size) 0 (TemplateBetaSpine.beta_spine arg [] head2 rest)))).
     now rewrite (map_free_beta_spine (K.name_index size) rest arg [] head2).
   - change (option_map K.encode
-        (TemplateDeltaHeights.projection_field p (K.map_free (K.name_index size) 0 c)) =
-      option_map (K.read size) (TemplateDeltaHeights.projection_field p c)).
-    rewrite projection_field_map_free. now destruct (TemplateDeltaHeights.projection_field p c).
+        (projection_step p (K.map_free (K.name_index size) 0 c)) =
+      option_map (K.read size) (raw_projection_step p c)).
+    unfold projection_step, raw_projection_step. rewrite projection_field_map_free.
+    destruct (TemplateDeltaHeights.projection_field p c); [reflexivity|].
+    rewrite projection_cofix_read. now destruct (raw_projection_cofix p c).
+  - change (Some (K.encode (Ast.native_nat_constructor ind n)) =
+      Some (K.read size (Ast.native_nat_constructor ind n))).
+    unfold Ast.native_nat_constructor. destruct (NatLit.pred_view n); reflexivity.
 Qed.
 
 (** A local definition is already stored in the names of its tail.
@@ -897,6 +957,99 @@ Fixpoint contract_heads declarations universes unfolds locals (fuel : nat) (r : 
       | None => subject
       end
   end.
+
+(** The receiver traversal has a structural bound computed from the
+    syntax. The head-reduction loop itself uses the partial fixpoint graph. *)
+Local Fixpoint receiver_depth (raw : Ast.term) : nat :=
+  match raw with
+  | Ast.tProj _ receiver | Ast.tCase _ _ receiver _ => S (receiver_depth receiver)
+  | _ => O
+  end.
+
+Definition head_step declarations universes unfolds locals r subject :=
+  match r with
+  | Irrelevant => None
+  | Relevant =>
+      contract_step declarations universes unfolds locals (receiver_depth (K.syntax subject)) Relevant subject
+  end.
+
+Section HeadReduction.
+Context (declarations : Ast.Env.global_declarations)
+  (universes : template_universe_comparison) (unfolds : kername -> bool)
+  (locals : K.context) (r : relevance).
+
+Local Abbreviation step := (head_step declarations universes unfolds locals r).
+
+Local Definition head_body (subject : K.term) : orec K.term (fun _ => K.term) K.term :=
+  match step subject with
+  | Some next => o_rec next o_ret
+  | None => o_ret subject
+  end.
+
+Definition reduce_head := computational_pfix head_body.
+
+Inductive head_execution : K.term -> K.term -> Prop :=
+| head_stable subject : step subject = None -> head_execution subject subject
+| head_advance subject next residual : step subject = Some next ->
+    head_execution next residual -> head_execution subject residual.
+
+Local Lemma head_graph_execution (subject result : K.term) :
+  graph head_body subject result -> head_execution subject result.
+Proof.
+  assert (run : forall a tree answer, @orec_graph _ _ head_body a tree answer ->
+    forall current, head_body current = tree -> head_execution current answer).
+  { intros a tree answer execution. induction execution; intros current same;
+      unfold head_body in same; destruct (step current) eqn:reduced; try discriminate same.
+    - injection same as ->. now apply head_stable.
+    - injection same as inputs continuation. subst x k.
+      apply orec_graph_returns in execution2.
+      apply orec_returns_ret_inv in execution2. subst w.
+      eapply head_advance; [exact reduced|]. apply IHexecution1. reflexivity. }
+  intro execution. exact (run _ _ _ execution subject eq_refl).
+Qed.
+
+Local Lemma head_execution_graph (subject result : K.term) :
+  head_execution subject result -> graph head_body subject result.
+Proof.
+  induction 1 as [subject stable|subject next residual advanced execution IH].
+  - change (@orec_graph _ _ head_body subject
+      (match step subject with Some next => o_rec next o_ret | None => o_ret subject end)
+      subject).
+    rewrite stable. constructor.
+  - change (@orec_graph _ _ head_body subject
+      (match step subject with Some next => o_rec next o_ret | None => o_ret subject end)
+      residual).
+    rewrite advanced. econstructor; [exact IH|constructor].
+Qed.
+
+Theorem reduce_head_execution subject result :
+  reduce_head subject ↦ result <-> head_execution subject result.
+Proof.
+  split.
+  - intro observed. apply head_graph_execution.
+    exact (proj2 (computational_pfix_graph_iff head_body subject result) observed).
+  - intro execution. apply (proj1 (computational_pfix_graph_iff head_body subject result)).
+    now apply head_execution_graph.
+Qed.
+
+(** Accessibility of successful steps suffices for a defined result.
+    The caller can establish this from the normalization certificate. *)
+Theorem reduce_head_defined subject :
+  Acc (fun next current => step current = Some next) subject ->
+  defined (reduce_head subject).
+Proof.
+  intro accessible.
+  assert (finished : exists residual, head_execution subject residual).
+  { induction accessible as [current smaller IH].
+    destruct (step current) as [next|] eqn:reduced.
+    - destruct (IH next eq_refl) as [residual execution].
+      exists residual. eapply head_advance; eassumption.
+    - exists current. now apply head_stable. }
+  destruct finished as [residual execution].
+  exact (proj1 (proj2 (reduce_head_execution subject residual) execution)).
+Qed.
+
+End HeadReduction.
 
 (** Evidence of conversion from identical residuals. A false result means
     this comparison produced no certificate. *)
@@ -1091,6 +1244,52 @@ Proof.
   constructor. eexists. split; [exact (eq_sym erased_reduct)|exact converted].
 Qed.
 
+Local Lemma raw_projection_cofix_reaches Γ source projection receiver result :
+  typed_relevant (Σ := Σ) Γ source ->
+  trans source = Ast.tProj projection receiver ->
+  raw_projection_cofix projection receiver = Some result ->
+  reaches (Σ := Σ) Γ source result.
+Proof.
+  intros relevant erased stepped.
+  eapply (reaches_lifts wfΣ hInj hNorm Γ _); [|exact relevant|exact erased].
+  intros t unlifted_t typed same.
+  destruct t; try contradiction unlifted_t; try solve [cbn in same; discriminate same].
+  all: try solve [cbn in same; destruct (trans t3); discriminate same].
+  all: try solve [cbn in same; destruct (map trans args); discriminate same].
+  all: try solve [match goal with p : prim_val |- _ =>
+    destruct p as [? []]; cbn in same; discriminate same end].
+  injection same as projection_eq receiver_eq. subst projection receiver.
+  unfold raw_projection_cofix in stepped.
+  destruct (AstUtils.decompose_app (trans t)) as [head args] eqn:decomposed.
+  destruct head; try discriminate stepped.
+  destruct (template_unfold true mfix idx) as [[rarg body]|] eqn:unfolded; [|discriminate stepped].
+  injection stepped as <-. intros A assigned.
+  destruct (TemplateDeltaFreeApplications.projection_cofix_source
+    wfΣ hNorm hInj hHeads _ _ _ _ _ _ _ _ _ _ _ _ assigned decomposed unfolded)
+    as [[target [erasure [_ converted]]]].
+  injection erasure as target_erased. constructor. exists target. split; [exact (eq_sym target_erased)|exact converted].
+Qed.
+
+Local Lemma nat_constructor_reaches Γ source ind value :
+  typed_relevant (Σ := Σ) Γ source -> trans source = Ast.tNat ind value ->
+  reaches (Σ := Σ) Γ source (Ast.native_nat_constructor ind value).
+Proof.
+  intros typed erased. rewrite <- trans_nat_literal_view.
+  eapply (reaches_lifts wfΣ hInj hNorm Γ _); [|exact typed|exact erased].
+  intros t unlifted_t tr same.
+  destruct t; try contradiction unlifted_t; try solve [cbn in same; discriminate same].
+  all: try solve [cbn in same; destruct (trans t3); discriminate same].
+  all: try solve [cbn in same; destruct (map trans args); discriminate same].
+  all: try solve [match goal with p : prim_val |- _ =>
+    destruct p as [? []]; cbn in same; discriminate same end].
+  injection same as -> ->.
+  destruct tr as (A & s & assigned & sorted & rel).
+  eapply (OracleWhnfStatement.reaches_step wfΣ hInj hHeads hNorm).
+  - exact assigned.
+  - apply PCUICDeepNormal.dn_nat_literal.
+  - apply reaches_refl.
+Qed.
+
 Theorem contract_head_reaches Γ source result :
   typed_relevant (Σ := Σ) Γ source ->
   contract_head Relevant (K.read (length Γ) (trans source)) = Some result ->
@@ -1100,6 +1299,7 @@ Proof.
   destruct (trans source) as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
     |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u array default A|ind n]
     eqn:erased; cbn [raw_head_contract] in stepped; try discriminate stepped.
+  all: unfold raw_projection_step in stepped.
   all: try solve [
     lazymatch type of stepped with
     | context [TemplateDeltaHeights.projection_field ?projection ?receiver] =>
@@ -1124,6 +1324,16 @@ Proof.
         [exact wfΣ|exact hInj|exact hNorm|exact relevant|exact erased].
     + intros target typed reduced.
       eapply reaches_beta_spine; [exact wfΣ|exact hInj|exact hNorm|reflexivity|exact typed|exact reduced].
+  - destruct (TemplateDeltaHeights.projection_field p c) eqn:field.
+    + injection stepped as <-. rewrite K.close_read. intros T typed.
+      destruct (prepare_zeta_sound wfΣ hNorm hInj hHeads source Γ T typed)
+        as [target [target_erased [_ converted]]].
+      rewrite erased in target_erased. cbn [TemplateDeltaHeights.prepare_zeta] in target_erased.
+      rewrite field in target_erased. constructor. exists target. now split.
+    + destruct (raw_projection_cofix p c) as [target|] eqn:cofix_step; [|discriminate stepped].
+      injection stepped as <-. rewrite K.close_read.
+      eapply raw_projection_cofix_reaches; eassumption.
+  - injection stepped as <-. rewrite K.close_read. now apply nat_constructor_reaches.
 Qed.
 
 Theorem contract_local_reaches Γ source index declaration body :
@@ -1511,6 +1721,30 @@ Proof.
     eapply reaches_trans; [exact wfΣ|exact relevant|exact reached|].
     intros target typed erased. specialize (IH target typed).
     now rewrite erased, <- encoded in IH.
+Qed.
+
+Theorem reduce_head_reaches declarations universes unfolds Γ source result :
+  template_constants_translated Σ declarations ->
+  template_environment_view Σ declarations ->
+  scoped_local_bodies Γ ->
+  typed_relevant (Σ := Σ) Γ source ->
+  reduce_head declarations universes unfolds (K.read_context (trans_local Γ)) Relevant
+    (K.read (length Γ) (trans source)) ↦ result ->
+  reaches (Σ := Σ) Γ source (K.close (length Γ) result).
+Proof.
+  intros translated view scoped relevant reduced.
+  apply reduce_head_execution in reduced.
+  remember (K.read (length Γ) (trans source)) as initial eqn:encoded in reduced.
+  revert source relevant encoded.
+  induction reduced as [subject stable|subject next residual advanced executed IH];
+    intros source relevant encoded.
+  - rewrite encoded, K.close_read. apply reaches_refl.
+  - subst subject. unfold head_step in advanced.
+    destruct (contract_step_reaches declarations universes unfolds Γ
+      (receiver_depth (K.syntax (K.read (length Γ) (trans source)))) source next
+      translated view scoped relevant advanced) as [read_next reached].
+    eapply reaches_trans; [exact wfΣ|exact relevant|exact reached|].
+    intros target typed erased. apply (IH target typed). now rewrite erased.
 Qed.
 
 (** The same residual test applies to values at a common carrier and

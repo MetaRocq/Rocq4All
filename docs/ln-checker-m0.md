@@ -973,3 +973,25 @@ backend while the standalone comparator is being developed.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-case-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-case-assumptions.txt)
+
+### Encoded head reduction without a caller budget
+
+The encoded head rules now expose one constructor of a compact natural and
+unfold a cofixpoint under a projection. They rebuild the projection over the
+unfolded body with its original arguments. Both steps have annotated
+reachability certificates.
+
+The head-reduction loop uses an executable partial fixpoint. Its graph
+characterizes a sequence of encoded steps ending at a term for which the
+implemented rules report no step. The reachability theorem certifies each
+returned residual. Definedness follows from accessibility of the encoded
+step relation. Connecting the relation to the deep-normalization certificate
+and covering the remaining head and comparison rules are required before
+the complete checker can use this loop for local conversion.
+
+The six-module rebuild and 177 LN examples passed with ordinary universe
+checking. The ten-query assumption audit used only globals in the reference
+audit.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-head-loop-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-head-loop-assumptions.txt)

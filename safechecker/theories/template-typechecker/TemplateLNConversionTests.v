@@ -1287,6 +1287,30 @@ Example kernel_head_contraction_selects_the_original_projection_field :
   Some (KFull.read 1 (Ast.tRel 0)).
 Proof. reflexivity. Qed.
 
+Example kernel_head_comparison_exposes_one_compact_natural_constructor :
+  KSubst.compare_heads [] template_exact_universes (fun _ => false) [] 1 Relevant
+    (KFull.read 0 (Ast.tNat ln_test_nat (NatLit.of_N 100000%N)))
+    (KFull.read 0 (Ast.mkApps (Ast.tConstruct ln_test_nat 1 [])
+      [Ast.tNat ln_test_nat (NatLit.of_N 99999%N)])) = true.
+Proof. reflexivity. Qed.
+
+Local Definition kernel_stream_def : TemplateBasicAst.def Ast.term :=
+  {| TemplateBasicAst.dname := label;
+     TemplateBasicAst.dtype := direct_S;
+     TemplateBasicAst.dbody := Ast.mkApps (Ast.tConstruct direct_stream 0 []) [Ast.tRel 1; Ast.tRel 0];
+     TemplateBasicAst.rarg := 0 |}.
+
+Example kernel_head_comparison_unfolds_a_cofix_under_its_projection :
+  KSubst.compare_heads direct_env template_exact_universes (fun _ => false)
+    (KFull.read_context [local_type]) 2 Relevant
+    (KFull.read 1 (Ast.tProj (mkProjection direct_stream 0 0) (Ast.tCoFix [kernel_stream_def] 0)))
+    (KFull.read 1 (Ast.tRel 0)) = true.
+Proof. reflexivity. Qed.
+
+Example kernel_head_contraction_leaves_a_bare_cofix_suspended :
+  KSubst.contract_head Relevant (KFull.read 1 (Ast.tCoFix [kernel_stream_def] 0)) = None.
+Proof. reflexivity. Qed.
+
 Example kernel_head_comparison_does_not_compare_irrelevant_operands :
   KSubst.compare_heads [] template_exact_universes (fun _ => false) [] 2 Irrelevant
     (KFull.read 0 (Ast.tApp identity [direct_true]))
@@ -1397,6 +1421,22 @@ Example kernel_head_comparison_exposes_a_case_receiver_before_iota :
     (KFull.read 3 (kernel_parameterized_case (Ast.tRel 0)))
     (KFull.read 3 (Ast.tRel 1)) = true.
 Proof. reflexivity. Qed.
+
+Example kernel_head_reduction_reaches_a_stable_case_result :
+  let constructor := Ast.mkApps (Ast.tConstruct direct_parameterized_variant 0 [])
+    [Ast.tRel 1; Ast.tRel 0] in
+  let stored := Ast.Env.vdef label constructor (direct_parameterized_variant_type (Ast.tRel 1)) in
+  let locals := KFull.read_context [stored; local_type; local_type] in
+  KSubst.reduce_head direct_parameterized_case_env template_exact_universes
+    (fun _ => false) locals Relevant (KFull.read 3 (kernel_parameterized_case (Ast.tRel 0))) ↦
+    KFull.read 3 (Ast.tRel 1).
+Proof.
+  cbv zeta.
+  apply KSubst.reduce_head_execution.
+  eapply KSubst.head_advance; [reflexivity|].
+  eapply KSubst.head_advance; [reflexivity|].
+  apply KSubst.head_stable. reflexivity.
+Qed.
 
 Example kernel_head_step_does_not_reduce_an_irrelevant_case_receiver :
   let info := {| ci_ind := direct_proof; ci_npar := 0; ci_relevance := Irrelevant |} in
