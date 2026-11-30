@@ -2071,6 +2071,74 @@ Proof.
   split; [|exact (sorted_core, (normal_core, (unlifted, chain_trans chain (lift_core_chain head_typed))))].
   rewrite TemplateConversionTwoContextsInferredTotal.trans_lift_core, <- result_head. exact observed.
 Qed.
+Definition encoded_guard_complete :=
+  forall Δ A B r,
+    typing Σ Δ A (tSort r) -> typing Σ Δ B (tSort r) -> ∥ Chain Σ Δ A B ∥ ->
+    run declarations universes unfolds (locals Δ) (quote Δ A) (quote Δ B) ↦ Some true.
+
+Theorem value_head_complete_from_typed_stopping Γ X A s :
+  unfolds = (fun _ => true) ->
+  encoded_guard_defined -> encoded_guard_complete ->
+  typing Σ Γ X A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  ∥ {head : term &
+    (reduce_with_singleton declarations universes unfolds (locals Γ) Relevant (quote Γ X) ↦ quote Γ head) ×
+    (Σ ⨾ Γ ⊢ X ≡ head : A) × TypingCertificates.whnf Σ Γ head} ∥.
+Proof.
+  intros policy guard_defined guard_complete typed sorted relevant.
+  destruct (TemplateConversionTwoContextsReaderTotal.template_split_value_head_total
+    wfΣ hInj hHeads hNorm hComparison (declarations := declarations) translated Γ X A s
+    typed sorted relevant) as [head [[converted normal] graph_head]].
+  change (graph (@template_split_body declarations universes completed)
+    (split_local (request_whnf (trans_local Γ) (trans X))) (Some (trans head))) in graph_head.
+  apply TemplateDeltaFreeTotality.finite_graph_has_work in graph_head as [cost measured].
+  pose proof (reduce_with_singleton_typed_defined wfΣ hInj hHeads hNorm hComparison
+    translated unfolds Γ X A s typed sorted relevant guard_defined) as ready.
+  set (result := value _ ready).
+  assert (observed : reduce_with_singleton declarations universes unfolds (locals Γ) Relevant (quote Γ X) ↦ result)
+    by (exact (conj ready (fun witness => unique_value _ witness ready))).
+  destruct (reduce_with_singleton_typed_replays wfΣ hInj hHeads hNorm hComparison
+    translated unfolds Γ X A s result (trans head) cost
+    typed sorted relevant guard_defined measured observed) as [remaining [replayed _]].
+  destruct (reduce_with_singleton_stable declarations universes unfolds
+    (locals Γ) (quote Γ X) result observed) as [ordinary singleton].
+  destruct (reduce_with_singleton_sound wfΣ hInj hHeads hNorm hComparison
+    translated unfolds Γ X A s result typed sorted relevant observed) as [[R [read_R converted_R]]].
+  pose proof (snd (conv_typing wfΣ _ _ _ _ converted_R)) as typed_R.
+  assert (relevant_R : OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ R).
+  { exists A, s. split; [exact typed_R|]. exact (sorted, relevant). }
+  rewrite read_R in observed, ordinary, singleton, replayed.
+  rewrite K.close_read in replayed.
+  rewrite policy in ordinary.
+  pose proof (H.typed_head_stopping_agrees wfΣ hInj hHeads hNorm hComparison
+    translated (run declarations universes unfolds) Γ R (trans head) remaining
+    relevant_R guard_complete ordinary singleton replayed) as same.
+  rewrite same in observed.
+  constructor. exists head. exact (observed, (converted, normal)).
+Qed.
+
+Corollary sorted_head_complete_from_typed_stopping Γ X s :
+  unfolds = (fun _ => true) ->
+  encoded_guard_defined -> encoded_guard_complete ->
+  typing Σ Γ X (tSort s) ->
+  ∥ {head : term & {r : sort &
+    (reduce_with_singleton declarations universes unfolds (locals Γ) Relevant (quote Γ X) ↦ quote Γ head) ×
+    typing Σ Γ head (tSort r) × TypingCertificates.whnf Σ Γ head × not_up head × Chain Σ Γ X head}} ∥.
+Proof.
+  intros policy guard_defined guard_complete typed.
+  pose proof (type_Sort Σ Γ s (typing_wf_local typed) (typing_wf_sort wfΣ typed)) as sorted.
+  assert (relevant : Sort.is_sprop (Sort.super s) = false) by (destruct s; reflexivity).
+  destruct (value_head_complete_from_typed_stopping Γ X (tSort s) (Sort.super s)
+    policy guard_defined guard_complete typed sorted relevant) as [[head [observed [converted normal]]]].
+  pose proof (snd (conv_typing wfΣ _ _ _ _ converted)) as head_typed.
+  destruct (lift_core_typing head_typed) as [r sorted_core].
+  destruct (whnf_lift_core normal) as [normal_core plain_core].
+  assert (unlifted : not_up (lift_core head)).
+  { eapply PCUICErasureNormalDeterminism.not_up_of_type; eassumption. }
+  pose proof (chain_cons (s; converted) (chain_nil Σ Γ head)) as chain.
+  constructor. exists (lift_core head), r.
+  split; [|exact (sorted_core, (normal_core, (unlifted, chain_trans chain (lift_core_chain head_typed))))].
+  now rewrite TemplateConversionTwoContextsInferredTotal.trans_lift_core.
+Qed.
 End HeadAgreement.
 
 (** Lift completeness of encoded head exposure and type conversion to

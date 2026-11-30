@@ -1600,3 +1600,22 @@ theorems used globals already present in the reference audit.
 
 [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-nested-stopping-validation.json)
 and [assumption audit](../tools/benchmarks/ln-checker-m0/kernel-nested-stopping-assumptions.txt).
+
+### Typed head stopping and exposure
+
+Annotated typing now supplies receiver-frame coverage for the stopping theorem.
+The proof derives canonical constructor spines and constructor zero for a
+projection of the matching family. It follows the original function or selected
+argument through applications, fixpoints and quotients.
+
+For all-transparent unfolding, the head-exposure theorem uses the counted
+reference execution to identify the encoded stopping point with the erasure of
+an annotated weak-head normal form. It covers both relevant values and sorted
+types. It still requires defined encoded singleton guards and acceptance of
+same-sort types related by an annotated chain.
+
+Eight modules compiled with normal universe checking and all 232 focused Rocq
+examples passed. All three audited theorems used globals from the reference audit.
+
+[Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-typed-stopping-validation.json)
+and [assumption audit](../tools/benchmarks/ln-checker-m0/kernel-typed-stopping-assumptions.txt).

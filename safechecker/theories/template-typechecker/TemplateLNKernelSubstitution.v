@@ -37,6 +37,8 @@ From MetaRocq.UntypedSafeChecker Require Import
 From MetaRocq.SafeChecker Require Import TemplateConversionAgreements
   TemplateConversionSplitInferred TemplateConversionOrigins PCUICSafeConversionElChains.
 From MetaRocq.PCUIC.Conversion Require Import PCUICComputationalNormalCertification.
+From MetaRocq.PCUIC Require PCUICBranchInstantiation PCUICGlobalEnv.
+From MetaRocq.PCUIC.Typing Require PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC Require PCUICEquality.
 From MetaRocq.Utils Require All_Forall.
 From MetaRocq.Utils Require Import MRProd.
@@ -5646,7 +5648,7 @@ Qed.
 
 Local Lemma projection_head_stopping_agrees projection receiver residual cost :
   (forall ind index inst args, AstUtils.decompose_app receiver = (Ast.tConstruct ind index inst, args) ->
-    index = 0) ->
+    ReflectEq.eqb ind (proj_ind projection) = true -> index = 0) ->
   raw_projection_step projection receiver = None ->
   (forall exposed used, work receiver exposed used -> exposed = receiver) ->
   work (Ast.tProj projection receiver) residual cost ->
@@ -5667,8 +5669,8 @@ Proof.
   destruct head as [i|x|key argv|s|t kind A|na A B|na A b|na v A b|f argv
     |kn u|ind u|ind n u|ci p c brs|pr c|mfix idx|mfix idx|i|f|string|u vals def A|ind n];
     try solve [depelim execution; reflexivity].
-  - specialize (constructor_zero ind n u args eq_refl). subst n.
-    destruct (ReflectEq.eqb ind (proj_ind projection)); [|now depelim execution].
+  - destruct (ReflectEq.eqb ind (proj_ind projection)) eqn:family; [|now depelim execution].
+    specialize (constructor_zero ind n u args eq_refl family). subst n.
     destruct (nth_error args (proj_npars projection + proj_arg projection));
       [discriminate stopped|now depelim execution].
   - destruct (template_unfold true mfix idx) as [[argument body]|];
@@ -5967,7 +5969,7 @@ Inductive receiver_frames (leaf : Ast.term -> Prop) : Ast.term -> Prop :=
 | receiver_projection projection receiver :
     receiver_frames leaf receiver ->
     (forall ind index inst args, AstUtils.decompose_app receiver = (Ast.tConstruct ind index inst, args) ->
-      index = 0) ->
+      ReflectEq.eqb ind (proj_ind projection) = true -> index = 0) ->
     receiver_frames leaf (Ast.tProj projection receiver)
 | receiver_case ci predicate receiver branches :
     receiver_frames leaf receiver ->
@@ -5975,6 +5977,114 @@ Inductive receiver_frames (leaf : Ast.term -> Prop) : Ast.term -> Prop :=
     receiver_frames leaf (Ast.tCase ci predicate receiver branches).
 
 Definition receiver_head := receiver_frames (fun _ => False).
+
+Local Lemma stopped_application_child fn arg args :
+  ordinary_application_head fn ->
+  head_step declarations universes (fun _ => true) locals Relevant (encode (Ast.tApp fn (arg :: args))) = None ->
+  head_step declarations universes (fun _ => true) locals Relevant (encode (fn)) = None.
+Proof.
+  intros ordinary stable.
+    change (step_receivers declarations universes (fun _ => true) locals
+      (Ast.tApp (K.syntax (encode fn)) (map (fun arg => K.syntax (encode arg)) (arg :: args))) =
+      None) in stable.
+    cbn [step_receivers] in stable.
+    destruct (contract_redex declarations universes (fun _ => true) locals Relevant
+      (K.encode (Ast.tApp (K.syntax (encode fn))
+        (map (fun arg => K.syntax (encode arg)) (arg :: args))))) eqn:root in stable; [discriminate|].
+    destruct fn; cbn [ordinary_application_head] in ordinary; try contradiction ordinary;
+      cbn [K.read K.read_at K.map_free_shared TemplateSyntaxSharing.syntax_equal
+        K.map_free K.map_free_step K.syntax] in stable;
+      cbn [map step_spine Ast.isApp] in stable;
+      cbn [head_step K.syntax];
+      lazymatch goal with
+      | H : option_map _ ?step = None |- _ =>
+          destruct step eqn:child in H; [discriminate H|exact child]
+      end.
+Qed.
+
+Local Lemma stopped_fix_child defs idx arg args n selected :
+  fix_argument_index defs idx = Some n -> nth_error (arg :: args) n = Some selected ->
+  head_step declarations universes (fun _ => true) locals Relevant (encode (Ast.tApp (Ast.tFix defs idx) (arg :: args))) = None ->
+  head_step declarations universes (fun _ => true) locals Relevant (encode (selected)) = None.
+Proof.
+  intros chosen found stable.
+    set (raw := Ast.tApp (Ast.tFix defs idx) (arg :: args)) in *.
+    assert (redex : contract_redex declarations universes (fun _ => true) locals Relevant (encode raw)
+      = None).
+    { now apply stopped_redex. }
+  apply (selected_argument_stable (Ast.tFix (read_block (length raw_context) defs) idx)
+        (arg :: args) n selected found).
+      change (step_receivers declarations universes (fun _ => true) locals (K.syntax (encode raw))
+        = None) in stable.
+      unfold raw in stable. rewrite (read_application (Ast.tFix defs idx) (arg :: args)) in stable.
+      cbn [K.syntax step_receivers] in stable.
+      rewrite <- (read_application (Ast.tFix defs idx) (arg :: args)) in stable.
+      fold raw in stable. rewrite redex, read_fix_syntax in stable.
+      unfold step_fix_argument in stable.
+      now rewrite fix_argument_read, chosen in stable.
+Qed.
+
+Local Lemma stopped_quotient_child name instance arg args n selected :
+  quotient_eliminator declarations universes name instance = Some n -> nth_error (arg :: args) n = Some selected ->
+  head_step declarations universes (fun _ => true) locals Relevant (encode (Ast.tApp (Ast.tConst name instance) (arg :: args))) = None ->
+  head_step declarations universes (fun _ => true) locals Relevant (encode (selected)) = None.
+Proof.
+  intros chosen found stable.
+    set (raw := Ast.tApp (Ast.tConst name instance) (arg :: args)) in *.
+    assert (redex : contract_redex declarations universes (fun _ => true) locals Relevant (encode raw)
+      = None).
+    { now apply stopped_redex. }
+  apply (selected_argument_stable (Ast.tConst name instance) (arg :: args) n selected found).
+      change (match contract_redex declarations universes (fun _ => true) locals Relevant (encode raw)
+      with
+      | Some next => Some next
+      | None => step_quot_argument declarations universes
+          (step_receivers declarations universes (fun _ => true) locals) name instance
+          (map (fun arg => K.syntax (encode arg)) (arg :: args))
+      end = None) in stable.
+      rewrite redex in stable. unfold step_quot_argument in stable.
+      now rewrite chosen in stable.
+Qed.
+
+Local Lemma stopped_projection_frame pr recv :
+  head_step declarations universes (fun _ => true) locals Relevant (encode (Ast.tProj pr recv)) = None ->
+  head_step declarations universes (fun _ => true) locals Relevant (encode (recv)) = None.
+Proof.
+  intros stable.
+    change (match contract_redex declarations universes (fun _ => true) locals Relevant
+      (encode (Ast.tProj pr recv)) with
+    | Some next => Some next
+    | None => option_map (fun next => K.encode (Ast.tProj pr (K.syntax next)))
+        (head_step declarations universes (fun _ => true) locals Relevant (encode recv))
+    end = None) in stable.
+    destruct (contract_redex declarations universes (fun _ => true) locals Relevant
+      (encode (Ast.tProj pr recv))) eqn:root in stable; [discriminate|].
+    destruct (head_step declarations universes (fun _ => true) locals Relevant (encode recv))
+      eqn:child in stable; [discriminate|exact child].
+Qed.
+
+Local Lemma stopped_case_frame ci predicate recv branches :
+  relevant_case declarations ci = true ->
+  head_step declarations universes (fun _ => true) locals Relevant (encode (Ast.tCase ci predicate recv branches)) = None ->
+  head_step declarations universes (fun _ => true) locals Relevant (encode (recv)) = None.
+Proof.
+  intros relevant stable.
+    change (match contract_redex declarations universes (fun _ => true) locals Relevant
+      (encode (Ast.tCase ci predicate recv branches)) with
+    | Some next => Some next
+    | None => if relevant_case declarations ci then
+        option_map (fun next => K.encode (Ast.tCase ci
+          (Ast.map_predicate_k id (K.map_free (K.name_index (length raw_context))) 0 predicate)
+          (K.syntax next) (Ast.map_branches_k (K.map_free (K.name_index (length raw_context))) 0 branches)))
+          (head_step declarations universes (fun _ => true) locals Relevant (encode recv))
+      else None
+    end = None) in stable.
+    destruct (contract_redex declarations universes (fun _ => true) locals Relevant
+      (encode (Ast.tCase ci predicate recv branches))) eqn:root in stable; [discriminate|].
+    rewrite relevant in stable.
+    destruct (head_step declarations universes (fun _ => true) locals Relevant (encode recv))
+      eqn:child in stable; [discriminate|exact child].
+Qed.
 
 Theorem receiver_frames_stopping_agrees (leaf : Ast.term -> Prop) raw residual cost :
   (forall raw residual cost, leaf raw -> work raw residual cost -> raw = residual) ->
@@ -5992,22 +6102,7 @@ Proof.
   - eapply atomic_head_stopping_agrees; eassumption.
   - apply (ordinary_application_stopping_agrees fn arg args residual cost ordinary); [|exact execution].
     intros exposed used head_execution. symmetry. eapply IH; [|exact head_execution].
-    change (step_receivers declarations universes (fun _ => true) locals
-      (Ast.tApp (K.syntax (encode fn)) (map (fun arg => K.syntax (encode arg)) (arg :: args))) =
-      None) in stable.
-    cbn [step_receivers] in stable.
-    destruct (contract_redex declarations universes (fun _ => true) locals Relevant
-      (K.encode (Ast.tApp (K.syntax (encode fn))
-        (map (fun arg => K.syntax (encode arg)) (arg :: args))))) eqn:root in stable; [discriminate|].
-    destruct fn; cbn [ordinary_application_head] in ordinary; try contradiction ordinary;
-      cbn [K.read K.read_at K.map_free_shared TemplateSyntaxSharing.syntax_equal
-        K.map_free K.map_free_step K.syntax] in stable;
-      cbn [map step_spine Ast.isApp] in stable;
-      cbn [head_step K.syntax];
-      lazymatch goal with
-      | H : option_map _ ?step = None |- _ =>
-          destruct step eqn:child in H; [discriminate H|exact child]
-      end.
+    now apply (stopped_application_child fn arg args).
   - set (raw := Ast.tApp (Ast.tFix defs idx) (arg :: args)) in *.
     assert (redex : contract_redex declarations universes (fun _ => true) locals Relevant (encode raw)
       = None).
@@ -6021,16 +6116,7 @@ Proof.
       destruct (fix_contraction defs idx (arg :: args)); cbn [option_map] in redex;
         [discriminate|reflexivity]. }
     assert (child : head_step declarations universes (fun _ => true) locals Relevant (encode selected) = None).
-    { apply (selected_argument_stable (Ast.tFix (read_block (length raw_context) defs) idx)
-        (arg :: args) n selected found).
-      change (step_receivers declarations universes (fun _ => true) locals (K.syntax (encode raw))
-        = None) in stable.
-      unfold raw in stable. rewrite (read_application (Ast.tFix defs idx) (arg :: args)) in stable.
-      cbn [K.syntax step_receivers] in stable.
-      rewrite <- (read_application (Ast.tFix defs idx) (arg :: args)) in stable.
-      fold raw in stable. rewrite redex, read_fix_syntax in stable.
-      unfold step_fix_argument in stable.
-      now rewrite fix_argument_read, chosen in stable. }
+    { now apply (stopped_fix_child defs idx arg args n selected). }
     eapply fix_application_stopping_agrees; [|exact stopped| |exact execution].
     + intros n' selected' ind ctor u fields chosen' at_index shape'.
       rewrite chosen in chosen'. injection chosen' as <-.
@@ -6055,16 +6141,7 @@ Proof.
       cbn [raw_quot_contract] in redex. rewrite chosen in redex.
       destruct (quotient_contraction declarations n (arg :: args)); [discriminate|reflexivity]. }
     assert (child : head_step declarations universes (fun _ => true) locals Relevant (encode selected) = None).
-    { apply (selected_argument_stable (Ast.tConst name instance) (arg :: args) n selected found).
-      change (match contract_redex declarations universes (fun _ => true) locals Relevant (encode raw)
-      with
-      | Some next => Some next
-      | None => step_quot_argument declarations universes
-          (step_receivers declarations universes (fun _ => true) locals) name instance
-          (map (fun arg => K.syntax (encode arg)) (arg :: args))
-      end = None) in stable.
-      rewrite redex in stable. unfold step_quot_argument in stable.
-      now rewrite chosen in stable. }
+    { now apply (stopped_quotient_child name instance arg args n selected). }
     eapply quotient_application_stopping_agrees; [exact chosen|exact found|exact stopped| |exact execution].
     intros; symmetry; eapply IH; eassumption.
   - now eapply stopped_fix_without_argument.
@@ -6890,6 +6967,275 @@ Proof.
   intros wfΓ frame comparison ordinary singleton execution.
   eapply typed_receiver_frames_stopping_agrees; [exact wfΓ| |exact comparison|exact ordinary|exact execution].
   exact (stopped_singleton_frames compare Γ raw frame singleton).
+Qed.
+
+Local Lemma translated_constructor_head source ind index instance args :
+  AstUtils.decompose_app (trans source) = (Ast.tConstruct ind index instance, args) ->
+  constructor_head (trans source) = true.
+Proof.
+  intros shape. unfold constructor_head.
+  destruct (trans source) as [i|x|key argv|s|t kind A|na A B|na A b|na v A b|f argv
+    |kn u|ind' u|ind' ctor u|ci p c brs|pr c|mfix idx|mfix idx|i|f|string|u vals default A|ind' n]
+    eqn:erased; try discriminate shape; try reflexivity.
+  destruct argv; [exfalso; exact (OracleWhnfApp.trans_not_empty_app source _ erased)|].
+  cbn [AstUtils.decompose_app] in shape. injection shape as head _.
+  now rewrite head.
+Qed.
+
+Local Lemma plain_projection_constructor_zero Γ core T p receiver ind index instance args :
+  unlifted core ->
+  typing Σ Γ core T ->
+  trans core = Ast.tProj p receiver ->
+  AstUtils.decompose_app receiver = (Ast.tConstruct ind index instance, args) ->
+  ind = p.(proj_ind) ->
+  index = 0.
+Proof.
+  intros plain core_typed core_erased shape family. subst ind.
+  destruct core as [i|x|key argv|s|s r A|na s r C D|na s r C D body|na s v C body D
+    |na s r C D f a|kn u|ind u argv|ind k u argv|ci pred c brs
+    |pr u params s c|defs idx|defs idx|prim|A r f|ind n]; try contradiction plain;
+    try solve [cbn in core_erased; discriminate core_erased].
+  all: try solve [cbn in core_erased; destruct (trans f); discriminate core_erased].
+  all: try solve [cbn in core_erased; destruct (map trans argv); discriminate core_erased].
+  all: try solve [match goal with primitive : prim_val |- _ =>
+      destruct primitive as [? []]; cbn in core_erased; discriminate core_erased end].
+  injection core_erased as projection_eq receiver_eq. subst pr receiver.
+  destruct (annotated_projection_inversion core_typed)
+    as [md [id [cd [pd [decl [instance_ok [receiver_typed rest]]]]]]].
+  destruct (TemplateConversionSimulation.template_trans_constructor_inv
+    wfΣ hInj hNorm receiver_typed shape) as [source_args [source_eq argument_erasure]].
+  subst c. destruct (PCUICBranchInstantiation.inversion_tConstruct_decl receiver_typed)
+    as [md0 [id0 [cd0 [constructor consistent]]]].
+  assert (same : md0 = md /\ id0 = id).
+  { pose proof (proj1 constructor) as left. pose proof (proj1 (proj1 decl)) as right.
+    unshelve eapply declared_inductive_to_gen in left; try eassumption.
+    unshelve eapply declared_inductive_to_gen in right; try eassumption.
+    exact (PCUICGlobalEnv.declared_inductive_inj right left). }
+  destruct same as [-> ->].
+  destruct (PCUICWeakeningEnvTyp.on_declared_projection decl) as [[onind constructors] rest'].
+  destruct constructor as [actual at_index]. rewrite constructors in at_index.
+  destruct index as [|[|index]]; [reflexivity|discriminate|discriminate].
+Qed.
+
+
+Local Lemma typed_projection_constructor_zero Γ source T p receiver ind index instance args :
+  typing Σ Γ source T ->
+  trans source = Ast.tProj p receiver ->
+  AstUtils.decompose_app receiver = (Ast.tConstruct ind index instance, args) ->
+  ind = p.(proj_ind) ->
+  index = 0.
+Proof.
+  intros typed erased shape family.
+  destruct (UntypedSpineNormal.strip_lifts_typing typed) as [B core_typed].
+  eapply plain_projection_constructor_zero;
+    [exact (TemplateConversionPartialSoundness.strip_lifts_unlifted source)
+    |exact core_typed|exact (eq_trans (trans_strip_lifts source) erased)|exact shape|exact family].
+Qed.
+
+Local Lemma plain_case_declared Γ source T ci p c brs :
+  unlifted source -> typing Σ Γ source T ->
+  trans source = Ast.tCase ci p c brs ->
+  exists md body, template_inductive declarations ci.(ci_ind) = Some (md, body).
+Proof.
+  intros plain typed_core erased.
+  destruct source as [index|var|ev es|s|s s' A|na sa sb C D|na sa sb C D body|na sb v C body D
+    |na sa sb C D f a|kn u|ind u args|ind k u args|info pred receiver branches
+    |pr u params sort receiver|defs index|defs index|prim|A s' f|ind n];
+    try contradiction plain; try solve [cbn in erased; discriminate erased].
+  all: try solve [cbn in erased; destruct (trans f); discriminate erased].
+  all: try solve [cbn in erased; destruct (map trans args); discriminate erased].
+  all: try solve [destruct prim as [? []]; discriminate erased].
+  injection erased as info_eq pred_eq receiver_eq branches_eq. subst info.
+  destruct (ComputationalSoundness.annotated_case_parts typed_core)
+    as [ps [md [idecl [declared [returned [scrutinee [side checked_branches]]]]]]].
+  pose proof (template_completed_environment_view wfΣ declarations translated) as view.
+  destruct (template_view_eliminable _ _ view ci.(ci_ind) md idecl declared
+    (template_typed_case_eliminable wfΣ _ _ _ _ _ _ _ _ typed_core declared))
+    as [rawmd [rawid [[block metadata] lookup]]].
+  now exists rawmd, rawid.
+Qed.
+
+Local Lemma typed_case_declared Γ source T ci p c brs :
+  typing Σ Γ source T ->
+  trans source = Ast.tCase ci p c brs ->
+  exists md body, template_inductive declarations ci.(ci_ind) = Some (md, body).
+Proof.
+  intros typed erased.
+  destruct (UntypedSpineNormal.strip_lifts_typing typed) as [A core_typed].
+  eapply plain_case_declared;
+    [exact (TemplateConversionPartialSoundness.strip_lifts_unlifted source)
+    |exact core_typed|exact (eq_trans (trans_strip_lifts source) erased)].
+Qed.
+
+Local Abbreviation global_steps Γ raw :=
+  (head_step declarations (template_universes Σ) (fun _ => true)
+    (K.read_context (trans_local Γ)) Relevant (K.read (List.length (trans_local Γ)) raw)).
+
+Local Lemma stopped_constant_opaque Γ name instance cb arg args :
+  template_lookup declarations name = Some (Ast.Env.ConstantDecl cb) ->
+  cb.(Ast.Env.cst_relevance) = Relevant ->
+  global_steps Γ (Ast.tApp (Ast.tConst name instance) (arg :: args)) = None ->
+  cb.(Ast.Env.cst_body) = None.
+Proof.
+  intros found marked stopped.
+  pose proof (stopped_redex _ _ _ _ stopped) as redex.
+  unfold contract_redex, contract_application, contract_root in redex.
+  rewrite contract_head_read in redex.
+  cbn [raw_head_contract option_map] in redex.
+  assert (local : contract_local (K.read_context (trans_local Γ)) Relevant
+    (K.read (length (trans_local Γ)) (Ast.tApp (Ast.tConst name instance) (arg :: args))) =
+    None) by reflexivity.
+  rewrite local in redex.
+  assert (delta : contract_global declarations (fun _ => true)
+    (length (K.read_context (trans_local Γ))) Relevant
+    (K.read (length (trans_local Γ)) (Ast.tApp (Ast.tConst name instance) (arg :: args))) =
+    None).
+  { destruct (contract_global declarations (fun _ => true)
+      (length (K.read_context (trans_local Γ))) Relevant
+      (K.read (length (trans_local Γ)) (Ast.tApp (Ast.tConst name instance) (arg :: args))));
+      [discriminate redex|reflexivity]. }
+  clear redex. rename delta into redex.
+  rewrite K.read_context_length, contract_global_read in redex.
+  cbn [unfold_constant_head global_body] in redex. rewrite found, marked in redex.
+  destruct cb.(Ast.Env.cst_body); [discriminate|reflexivity].
+Qed.
+
+Local Lemma typed_relevance_in_raw Γ source :
+  typed_relevant (Σ := Σ) Γ source ->
+  Untyped.template_relevance declarations (trans_local Γ) (trans source) = Some Relevant.
+Proof.
+  intros (A & s & assigned & sorted & marked).
+  pose proof (term_relevance_typed wfΣ hInj hNorm declarations Γ source A s
+     (template_completed_environment_view wfΣ declarations translated) assigned sorted) as rel.
+  rewrite <- term_relevance_read, trans_local_length.
+  replace (relevance_of_sort s) with Relevant in rel by
+    (destruct s; cbn [relevance_of_sort relevance_of_family Sort.to_family Sort.is_sprop] in *; congruence).
+  exact rel.
+Qed.
+
+Local Lemma typed_stopping_frame Γ :
+  forall raw source, typed_relevant (Σ := Σ) Γ source -> trans source = raw ->
+  global_steps Γ raw = None ->
+  receiver_frames declarations (template_universes Σ) (trans_local Γ) (typed_singleton_leaf Γ) raw.
+Proof.
+  fix IH 1.
+  intros raw source typed erased stopped.
+  destruct raw as [i|x|key argv|s|t kind A|na A B|na A b|na v A b|fn args
+    |kn u|ind u|ind idx u|ci p c brs|pr c|mfix idx|mfix idx|i|f|string|u vals default A|ind n].
+  all: try solve [apply receiver_atom; [exact I|rewrite <- erased; now apply typed_relevance_in_raw]].
+  2: {
+    destruct typed as (T & r & assigned & sorted & relevant).
+    destruct (typed_case_declared Γ source T ci p c brs assigned erased) as (md & body & lookup).
+    destruct body.(Ast.Env.ind_relevance) eqn:mark.
+    - assert (relevant_case declarations ci = true) as marked.
+      { unfold relevant_case. now rewrite lookup, mark. }
+      apply receiver_case; [|exact marked].
+      destruct (relevant_case_receiver wfΣ hInj hNorm declarations Γ source T ci p c brs
+        (template_completed_environment_view wfΣ declarations translated) assigned erased marked)
+        as [[child [same child_typed]]].
+      apply (IH c child child_typed same).
+      now apply (stopped_case_frame declarations (template_universes Σ) (trans_local Γ) ci p c brs).
+    - apply receiver_leaf. exists source, T, ci, p, c, brs, md, body.
+      split; [now constructor|]. repeat split; assumption || reflexivity. }
+  2: {
+    destruct (relevant_projection_receiver wfΣ hInj hNorm Γ source pr c typed erased)
+      as [[child [same child_typed]]].
+    apply receiver_projection.
+    - apply (IH c child child_typed same).
+      now apply (stopped_projection_frame declarations (template_universes Σ) (trans_local Γ) pr c).
+    - intros ind index inst args shape family. apply ReflectEq.eqb_eq in family.
+      destruct typed as (T & r & assigned & _).
+      eapply typed_projection_constructor_zero; eassumption. }
+  destruct args as [|arg args].
+  { exfalso. exact (OracleWhnfApp.trans_not_empty_app source fn erased). }
+  assert (atomic := OracleWhnfApp.trans_app_atom source fn (arg :: args) erased).
+  assert (spine : trans source = Ast.mkApps fn (arg :: args)).
+  { rewrite erased. symmetry. apply OracleWhnfApp.atom_mkApps; [exact atomic|discriminate]. }
+  destruct (OracleWhnfApp.spine_source wfΣ hInj hNorm Γ fn atomic source (arg :: args) typed spine)
+    as [rigid|[[head [head_typed head_erased]]]].
+  { pose proof (typed_relevance_in_raw Γ source typed) as relevant.
+    rewrite erased in relevant.
+    change (Untyped.template_relevance declarations (trans_local Γ) fn = Some Relevant) in relevant.
+    destruct fn; try contradiction rigid; apply receiver_application; try exact I.
+    all: (apply receiver_atom; [exact I|exact relevant]). }
+  assert (selected_frame : forall n selected, nth_error (arg :: args) n = Some selected ->
+    forall child, typed_relevant (Σ := Σ) Γ child -> trans child = selected ->
+    global_steps Γ selected = None ->
+    receiver_frames declarations (template_universes Σ) (trans_local Γ) (typed_singleton_leaf Γ) selected).
+  { intros [|n] selected lookup child child_typed same stable.
+    - cbn in lookup. injection lookup as <-. exact (IH arg child child_typed same stable).
+    - cbn in lookup. clear erased spine stopped.
+      induction args as [|a rest cover] in n, selected, lookup, child, child_typed, same, stable |- *;
+        [destruct n; discriminate|].
+      destruct n; cbn in lookup.
+      + injection lookup as <-. exact (IH a child child_typed same stable).
+      + exact (cover n selected lookup child child_typed same stable). }
+  pose proof (IH fn head head_typed head_erased) as head_cover.
+  destruct fn as [i|x|key argv|s|t kind A|na A B|na A b|na v A b|fn argv
+    |kn inst|ind inst|ind index inst|ci p c brs|pr c|defs idx|defs idx|i|f|string|u vals default A|ind n];
+    try discriminate atomic.
+  all: lazymatch goal with
+    | |- receiver_frames _ _ _ _ (Ast.tApp (Ast.tLambda _ _ _) _) => idtac
+    | |- receiver_frames _ _ _ _ (Ast.tApp (Ast.tConst _ _) _) => idtac
+    | |- receiver_frames _ _ _ _ (Ast.tApp (Ast.tFix _ _) _) => idtac
+    | |- receiver_frames _ _ _ _ (Ast.tApp ?raw _) =>
+      apply receiver_application; [|exact I];
+      apply head_cover;
+      exact (stopped_application_child declarations (template_universes Σ)
+        (trans_local Γ) raw arg args I stopped)
+    end.
+  - exfalso. pose proof (stopped_redex _ _ _ _ stopped) as no_beta.
+    unfold contract_redex, contract_application, contract_root in no_beta.
+    rewrite contract_head_read in no_beta. cbn [raw_head_contract option_map] in no_beta.
+    discriminate no_beta.
+  - pose proof (typed_relevance_in_raw Γ head head_typed) as metadata.
+    rewrite head_erased in metadata. cbn [Untyped.template_relevance] in metadata.
+    destruct (template_lookup declarations kn) as [[cb|]|] eqn:found; try discriminate metadata.
+    injection metadata as marked.
+    pose proof (stopped_constant_opaque Γ kn inst cb arg args found marked stopped) as opaque.
+    destruct (quotient_eliminator declarations (template_universes Σ) kn inst) as [n|] eqn:chosen.
+    2: { eapply receiver_opaque_constant; [exact found|exact opaque|congruence]. }
+    destruct (nth_error (arg :: args) n) as [selected|] eqn:lookup.
+    2: { eapply receiver_opaque_constant; [exact found|exact opaque|congruence]. }
+    destruct (relevant_quot_argument wfΣ hInj hNorm declarations (template_universes Σ) Γ
+      source kn inst (arg :: args) n selected
+      (template_completed_environment_view wfΣ declarations translated) typed erased chosen lookup)
+      as [[child [same child_typed]]].
+    eapply receiver_quot; [exact chosen|exact lookup|].
+    apply (selected_frame n selected lookup child child_typed same).
+    eapply stopped_quotient_child; eassumption.
+  - destruct (fix_argument_index defs idx) as [n|] eqn:chosen.
+    2: { apply receiver_fix_without_argument. congruence. }
+    destruct (nth_error (arg :: args) n) as [selected|] eqn:lookup.
+    2: { apply receiver_fix_without_argument. congruence. }
+    destruct (relevant_fix_argument wfΣ hInj hNorm Γ source defs idx (arg :: args) n selected
+      typed erased chosen lookup) as [[child [same child_typed]]].
+    eapply receiver_fix; [exact chosen|exact lookup| |].
+    + apply (selected_frame n selected lookup child child_typed same).
+      eapply stopped_fix_child; eassumption.
+    + rewrite <- same. apply translated_constructor_head.
+Qed.
+
+Theorem typed_head_stopping_agrees compare Γ source residual cost :
+  typed_relevant (Σ := Σ) Γ source ->
+  (forall Δ X Y s,
+    typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) -> ∥ Chain Σ Δ X Y ∥ ->
+    compare (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true) ->
+  head_step declarations (template_universes Σ) (fun _ => true)
+    (K.read_context (trans_local Γ)) Relevant (K.read (length Γ) (trans source)) = None ->
+  singleton_compare Γ compare (trans source) ↦ None ->
+  @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ) completed
+    (trans_local Γ) (trans source) residual cost ->
+  trans source = residual.
+Proof.
+  intros relevant comparison ordinary singleton execution.
+  eapply typed_receiver_head_stopping_agrees;
+    [| |exact comparison|exact ordinary|exact singleton|exact execution].
+  - destruct relevant as (? & ? & assigned & _).
+    exact (typing_wf_local assigned).
+  - apply (typed_stopping_frame Γ (trans source) source relevant eq_refl).
+    now rewrite trans_local_length.
 Qed.
 
 End TypedWork.
