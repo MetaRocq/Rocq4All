@@ -29,17 +29,20 @@ From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback TemplateLNKern
   TemplateConversionFoundations TemplateConversionBackend
   TemplateConversionEnvironmentModel.
 From MetaRocq.Utils Require Import All_Forall.
-From MetaRocq.SafeChecker Require Import TemplateConversionCumulSound TemplateConversionCumul.
+From MetaRocq.SafeChecker Require Import TemplateConversionCumulSound TemplateConversionCumul
+  PCUICSafeConversionElChains TemplateConversionSplitTotality.
 From MetaRocq.SafeChecker Require Import TemplateConversionLazyDeltaCorrectness.
 From MetaRocq.SafeChecker Require Import TemplateConversionSplitInferred.
 From MetaRocq.PCUIC Require Import PCUICAlphaAdmissible PCUICConversionChain PCUICWfUniverses PCUICConversionBoundary.
-From MetaRocq.PCUIC.Conversion Require Import PCUICArityRaise PCUICNormalSound PCUICChainCollapse PCUICFixArgumentRelevance.
-From MetaRocq.PCUIC.Conversion Require PCUICErasureNormalDeterminism.
+From MetaRocq.PCUIC.Conversion Require Import PCUICArityRaise PCUICNormalSound PCUICChainCollapse PCUICFixArgumentRelevance
+  PCUICRaiseJoin PCUICNormalStructuralComplete.
+From MetaRocq.PCUIC.Conversion Require Import PCUICErasureNormalDeterminism.
 From MetaRocq.Utils Require Import MRProd.
 From Partial Require Import Util Partial PFix.
 Import ListNotations.
 
-From MetaRocq.SafeChecker Require Import TemplateConversionDeltaFreeWork TemplateConversionDeltaFreeFusion.
+From MetaRocq.SafeChecker Require Import TemplateConversionDeltaFreeWork TemplateConversionDeltaFreeFusion
+  TemplateConversionDeltaFreeTotality TemplateConversionPartial.
 From Stdlib Require Import Arith.Wf_nat.
 
 Module TemplateLNKernelConversion.
@@ -1992,5 +1995,227 @@ Proof.
   now exists remaining.
 Qed.
 End SingletonHeadDefinedness.
+
+
+Section HeadAgreement.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations)
+  (unfolds : kername -> bool).
+Local Abbreviation universes := (template_universes Σ).
+Local Abbreviation quote Γ t := (K.read (length Γ) (trans t)).
+Local Abbreviation locals Γ := (K.read_context (trans_local Γ)).
+Local Abbreviation completed := (template_completed_backend declarations universes).
+Local Abbreviation work Γ := (@TemplateDeltaFreeFusion.head_work declarations universes completed (trans_local Γ)).
+
+Definition encoded_guard_defined :=
+  forall Γ X Y s, typing Σ Γ X (tSort s) -> typing Σ Γ Y (tSort s) ->
+    defined (run declarations universes unfolds (locals Γ) (quote Γ X) (quote Γ Y)).
+
+(** Agreement is only needed after both encoded reduction routes have
+    stopped. The counted execution is a proof witness for the raw residual. *)
+Definition encoded_head_stopping_agrees :=
+  forall Γ R s (k : K.term) residual cost,
+    typing Σ Γ R (tSort s) -> k = quote Γ R ->
+    H.head_step declarations universes unfolds (locals Γ) Relevant k = None ->
+    run_singleton declarations universes unfolds (locals Γ) Relevant k ↦ None ->
+    work Γ (K.close (length Γ) k) residual cost ->
+    K.close (length Γ) k = residual.
+
+Theorem sorted_head_complete_from_stopping Γ X s :
+  encoded_guard_defined -> encoded_head_stopping_agrees ->
+  typing Σ Γ X (tSort s) ->
+  ∥ {head : term & {r : sort &
+    (reduce_with_singleton declarations universes unfolds (locals Γ) Relevant (quote Γ X) ↦ quote Γ head) ×
+    typing Σ Γ head (tSort r) × TypingCertificates.whnf Σ Γ head × not_up head × Chain Σ Γ X head}} ∥.
+Proof.
+  intros guard_defined stopping typed.
+  pose proof (typing_wf_local typed) as wfΓ.
+  pose proof (type_Sort Σ Γ s wfΓ (typing_wf_sort wfΣ typed)) as sorted.
+  assert (relevant : Sort.is_sprop (Sort.super s) = false) by (destruct s; reflexivity).
+  destruct (TemplateConversionTwoContextsReaderTotal.template_split_type_head_total
+    wfΣ hInj hHeads hNorm hComparison (declarations := declarations) translated Γ X s typed)
+    as [head [[converted normal] graph_head]].
+  change (graph (@template_split_body declarations universes completed)
+    (split_local (request_whnf (trans_local Γ) (trans X))) (Some (trans head))) in graph_head.
+  apply TemplateDeltaFreeTotality.finite_graph_has_work in graph_head as [cost measured].
+  pose proof (reduce_with_singleton_typed_defined wfΣ hInj hHeads hNorm hComparison
+    translated unfolds Γ X (tSort s) (Sort.super s) typed sorted relevant guard_defined) as ready.
+  set (result := value _ ready).
+  assert (observed : reduce_with_singleton declarations universes unfolds (locals Γ) Relevant (quote Γ X) ↦ result)
+    by (exact (conj ready (fun witness => unique_value _ witness ready))).
+  destruct (reduce_with_singleton_typed_replays wfΣ hInj hHeads hNorm hComparison
+    translated unfolds Γ X (tSort s) (Sort.super s) result (trans head) cost
+    typed sorted relevant guard_defined measured observed) as [remaining [replayed _]].
+  destruct (reduce_with_singleton_stable declarations universes unfolds
+    (locals Γ) (quote Γ X) result observed) as [stable singleton].
+  destruct (reduce_with_singleton_sound wfΣ hInj hHeads hNorm hComparison
+    translated unfolds Γ X (tSort s) (Sort.super s) result
+    typed sorted relevant observed) as [[R [read_R converted_R]]].
+  pose proof (snd (conv_typing wfΣ _ _ _ _ converted_R)) as typed_R.
+  pose proof (stopping Γ R s result (trans head) remaining typed_R read_R stable singleton replayed) as closed.
+  assert (result_head : result = quote Γ head).
+  { rewrite read_R in closed. rewrite K.close_read in closed.
+    now rewrite read_R, closed. }
+  pose proof (snd (conv_typing wfΣ _ _ _ _ converted)) as head_typed.
+  pose proof (chain_cons (s; converted) (chain_nil Σ Γ head)) as chain.
+  destruct (lift_core_typing head_typed) as [r sorted_core].
+  destruct (whnf_lift_core normal) as [normal_core plain_core].
+  assert (unlifted : not_up (lift_core head)).
+  { eapply PCUICErasureNormalDeterminism.not_up_of_type; eassumption. }
+  constructor. exists (lift_core head), r.
+  split; [|exact (sorted_core, (normal_core, (unlifted, chain_trans chain (lift_core_chain head_typed))))].
+  rewrite TemplateConversionTwoContextsInferredTotal.trans_lift_core, <- result_head. exact observed.
+Qed.
+End HeadAgreement.
+
+(** Lift completeness of encoded head exposure and type conversion to
+    cumulativity. Product recursion follows the expected deep-normal type. *)
+Module N := TypingCertificates.
+Section CumulativityCompleteness.
+Import TemplateConversionTwoContextsInferredTotal.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hNorm : N.DeepNormalizationIn Σ)
+  (declarations : Ast.Env.global_declarations) (unfolds : kername -> bool).
+Local Abbreviation universes := (template_universes Σ).
+Local Abbreviation quote Γ t := (K.read (length (trans_local Γ)) (trans t)).
+Local Abbreviation locals Γ := (K.read_context (trans_local Γ)).
+Local Abbreviation step := (cumul_step declarations universes unfolds).
+Local Abbreviation head Γ t := (reduce_with_singleton declarations universes unfolds
+  (locals Γ) Relevant (quote Γ t)).
+Local Abbreviation compare Γ t u := (run_with_singleton declarations universes unfolds
+  (locals Γ) (quote Γ t) (quote Γ u)).
+
+Context (head_complete : forall Γ t s, Σ ⨾ Γ ⊢ t : tSort s ->
+  ∥ { h : term & { r : sort & (head Γ t ↦ quote Γ h) ×
+    (Σ ⨾ Γ ⊢ h : tSort r) × N.whnf Σ Γ h × not_up h × Chain Σ Γ t h } } ∥).
+Context (chain_complete : forall Γ t u s r,
+  Σ ⨾ Γ ⊢ t : tSort s -> Σ ⨾ Γ ⊢ u : tSort r ->
+  Chain Σ Γ t u -> compare Γ t u ↦ Some true).
+
+Local Lemma encoded_cumul_heads_other Γ HX HY :
+  head_class HX = 2 -> not_up HX ->
+  template_cumul_heads (K.syntax (quote Γ HX)) (K.syntax (quote Γ HY)) = cumul_heads_other.
+Proof.
+  intros class plain.
+  pose proof (template_cumul_heads_other HX HY class plain) as classified.
+  unfold K.read, K.read_at, K.map_free_shared, TemplateSyntaxSharing.syntax_equal.
+  destruct (trans HX), (trans HY); cbn [template_cumul_heads K.syntax K.map_free K.map_free_step]
+    in classified |- *; congruence.
+Qed.
+
+Local Ltac start_cumul runX runA :=
+  unfold graph; apply orec_returns_graph;
+  unfold cumul_step;
+  match goal with
+  | |- orec_returns _ (if ?same then _ else _) _ =>
+    destruct same; [constructor|]
+  end;
+  eapply orec_returns_bind; [exact (o_lift_returns _ _ _ runX)|];
+  eapply orec_returns_bind; [exact (o_lift_returns _ _ _ runA)|];
+  cbv beta iota.
+
+Local Opaque reduce_with_singleton run_with_singleton.
+
+Local Definition cumul_goal n : Prop :=
+  forall Γ Δ X A T sX sA sT,
+  normal_ctx_move Σ Δ Γ ->
+  Σ ⨾ Γ ⊢ X : tSort sX -> Σ ⨾ Γ ⊢ A : tSort sA -> Σ ⨾ Γ ⊢ T : tSort sT ->
+  N.deep_type Σ Δ T n sT -> Chain Σ Γ A T -> Raise Σ Γ X A ->
+  graph step (cumul (locals Γ) (quote Γ X) (quote Γ A)) (Some true).
+
+Local Lemma encoded_cumul_complete_step n :
+  (forall r sa sb nA nB, n = nfProd r sa sb nA nB -> cumul_goal nB) -> cumul_goal n.
+Proof.
+  intros IH Γ Δ X A T sX sA sT mv hX hA hT cert cAT rX.
+  pose proof (typing_wf_local hX) as wΓ.
+  destruct (head_complete Γ X sX hX) as [[HX [sHX [runX [hHX [wX [nX cX]]]]]]].
+  destruct (head_complete Γ A sA hA) as [[HA [sHA [runA [hHA [wA [nA cA]]]]]]].
+  pose proof (raise_chain_right Σ (raise_chain_left Σ (chain_sym cX) rX) cA) as rH.
+  pose proof (raise_heads_class wfΣ hNorm hInj hHX wX nX hHA wA nA hHA rH (raise_refl Σ Γ HA)) as cls.
+  destruct (head_class_view HX) as [[[b ->]|(na & sD & sXc & D & X' & ->)]|kX];
+  destruct (head_class_view HA) as [[[a ->]|(na' & sD' & sAc & D' & A' & ->)]|kA];
+  cbn [head_class] in cls; try (exfalso; rewrite ?kX, ?kA in cls; cbn in cls; discriminate).
+  - destruct (raise_from_sort wfΣ hNorm hInj wΓ (conv_boundary_Sort_wf hHX) rH) as [c [cc [wc le]]].
+    pose proof (chain_sorts wfΣ hNorm hInj wΓ wc cc) as equal.
+    assert (leq : leq_sort (global_ext_constraints Σ) b a)
+      by (etransitivity; [exact le|now apply eq_leq_sort]).
+    start_cumul runX runA.
+    change (orec_returns step (o_ret (template_sort_leq universes b a)) (Some true)).
+    rewrite (template_sort_leq_complete _ _ leq). constructor.
+  - destruct (raise_join_prods wfΣ hNorm hInj hHX hHX hHA rH rH) as [_ [_ [cAD [rX' _]]]].
+    pose proof (prod_chain_relevance wfΣ hNorm hInj hHA hHX cAD) as erel.
+    destruct (inversion_tProd hHX) as [ltD hX'].
+    destruct (inversion_tProd hHA) as [ltD' hA'].
+    pose proof (conv_boundary_vass_typ ltD) as hD.
+    pose proof (conv_boundary_vass_typ ltD') as hD'.
+    pose proof (typing_wf_local hA') as wA'.
+    pose proof (raise_move_vass wfΣ wA' cAD rX') as rX''.
+    pose proof (fst (snd (normal_ctx_transport_vass_chain (na' := na) (s' := sD) wfΣ wA' cAD)) [] _ _ hX')
+      as hX''.
+    destruct (deep_type_reduction_certificate _ _ _ _ _ cert) as [T0 [red whT0]].
+    destruct (deep_red_type_conv red) as [cvΔ whΔ].
+    pose proof (normal_ctx_move_sym wΓ mv) as mv'.
+    pose proof (normal_ctx_move_typing wfΣ mv hT) as hTΔ.
+    pose proof (typing_wf_local hTΔ) as wΔ.
+    pose proof (chain_cons (sT; cvΔ) (chain_nil Σ Δ T0)) as chΔ.
+    destruct (chain_target_sorted_any wfΣ chΔ sT hTΔ) as [s0 hT0Δ].
+    pose proof (normal_ctx_move_typing wfΣ mv' hT0Δ) as hT0.
+    pose proof (chain_transport (fst mv') [] chΔ) as chΓ.
+    pose proof (chain_trans (chain_trans (chain_sym cA) cAT) chΓ) as cHT.
+    destruct (chain_product_right wfΣ hNorm hInj (normal_ctx_bridge_refl wΔ) wΔ
+      (normal_ctx_move_typing wfΣ mv hHA) whΔ (chain_transport (fst mv) [] cHT))
+      as (nT & sTa & sTb & DT & BT & ->).
+    destruct (deep_type_whnf_product_parts whT0) as [nTA [nB [en [certD certB]]]].
+    pose proof (chain_products_codomains wfΣ hNorm hInj hHA cHT) as cod.
+    destruct (chain_products_domains wfΣ hNorm hInj hHA hT0 cHT) as [_ [_ cDT]].
+    destruct (inversion_tProd hT0) as [_ hBT].
+    pose proof (fst (snd (normal_ctx_transport_vass_chain (na' := nT) (s' := sTa) wfΣ wA' cDT)) [] _ _ hBT)
+      as hBT'.
+    pose proof (normal_ctx_move_vass_chain wfΣ mv
+      (typing_wf_local (N.deep_type_has_type _ _ _ _ _ certB)) wA'
+      (chain_transport (fst mv) [] (chain_sym cDT))) as mvB.
+    pose proof (IH _ _ _ _ _ en _ _ X' A' BT sXc sAc sTb mvB hX'' hA' hBT' certB cod rX'') as body.
+    start_cumul runX runA.
+    cbn [trans K.read K.read_at K.syntax K.map_free_shared TemplateSyntaxSharing.syntax_equal
+      K.map_free K.map_free_step template_cumul_heads].
+    rewrite erel, ReflectEq.eqb_refl.
+    eapply orec_returns_bind.
+    { apply o_lift_returns. exact (chain_complete Γ D D' sD sD' hD hD' (chain_sym cAD)). }
+    cbv beta iota. eapply returns_call; [|constructor].
+    change (graph step
+      (cumul (TemplateBasicAst.mkdecl na' None (quote Γ D') :: locals Γ)
+        (K.open_binder (length (locals Γ)) (K.read_at (length (trans_local Γ)) 1 (trans X')))
+        (K.open_binder (length (locals Γ)) (K.read_at (length (trans_local Γ)) 1 (trans A'))))
+      (Some true)).
+    rewrite K.read_context_length, !K.open_binder_read. exact body.
+  - pose proof (raise_core_chain wfΣ hNorm hInj hHX wX nX kX rH) as cXA.
+    start_cumul runX runA.
+    rewrite (encoded_cumul_heads_other Γ HX HA kX nX).
+    apply o_lift_returns. exact (chain_complete Γ X A sX sA hX hA
+      (chain_trans cX (chain_trans cXA (chain_sym cA)))).
+Qed.
+
+Theorem run_cumul_complete_from_heads_and_chains Γ X A sX sA :
+  Σ ⨾ Γ ⊢ X : tSort sX -> Σ ⨾ Γ ⊢ A : tSort sA -> Raise Σ Γ X A ->
+  run_cumul declarations universes unfolds (locals Γ) (quote Γ X) (quote Γ A) ↦ Some true.
+Proof.
+  intros hX hA raised.
+  assert (complete : forall n, cumul_goal n).
+  { induction n; apply encoded_cumul_complete_step; intros * shape; try discriminate shape.
+    injection shape as <- <- <- <- <-. assumption. }
+  destruct (comparison_type_normalization wfΣ hNorm hA) as [n cert].
+  unfold run_cumul.
+  apply (proj1 (computational_pfix_graph_iff step _ (Some true))).
+  exact (complete n Γ Γ X A A sX sA sA (normal_ctx_move_refl (typing_wf_local hX))
+    hX hA hA cert (chain_nil Σ Γ A) raised).
+Qed.
+End CumulativityCompleteness.
 
 End TemplateLNKernelConversion.

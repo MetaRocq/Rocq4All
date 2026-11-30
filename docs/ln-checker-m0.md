@@ -1433,3 +1433,27 @@ assumption audit stayed within the reference globals.
 
 [Validation](../tools/benchmarks/ln-checker-m0/kernel-encoded-environment-validation.json) ·
 [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-encoded-environment-assumptions.txt)
+
+### Completeness of encoded cumulativity from head and chain completeness
+
+`sorted_head_complete_from_stopping` links the observed encoded head of a
+sorted type to an annotated weak-head normal form. It assumes that the
+encoded singleton guard is defined on same-sort types and that an encoded
+stopping result agrees with the retained head execution. Counted execution
+and exact readback supply the proof of that link.
+
+`run_cumul_complete_from_heads_and_chains` then proves that the encoded
+cumulative checker accepts an annotated `Raise` when encoded head exposure
+supplies those typed normal forms and encoded conversion accepts type
+chains. It uses a deep-normal certificate for the expected type to justify
+recursion on a product codomain under the expected binder. Both results are
+conditional. The remaining proof obligations are stopping agreement and
+recursive comparison completeness, including the singleton guard.
+The opt-in encoded environment and the complete entry keep their existing
+behavior.
+
+Eight modules and 227 examples passed under normal universe checking.
+The two-query audit used globals already present in the reference audit.
+
+[Validation](../tools/benchmarks/ln-checker-m0/kernel-cumul-completeness-validation.json) ·
+[Assumptions](../tools/benchmarks/ln-checker-m0/kernel-cumul-completeness-assumptions.txt)
