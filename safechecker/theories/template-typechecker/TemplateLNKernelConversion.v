@@ -12,6 +12,7 @@ From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConvers
   UntypedSource UntypedCaseAssembly.
 From MetaRocq.Common Require Import BasicAst Kernames Universes Reflect config.
 From MetaRocq.Utils Require Import MRSquash PartialFixpoint.
+From MetaRocq.Utils Require MRList.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.Template Require Import TemplateSyntaxSharing.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateSyntaxEquality TemplateNatLiteralComparison.
@@ -56,6 +57,36 @@ Local Fixpoint compare_arguments locals (left right : list Ast.term) : compariso
   | _, _ => o_ret (Some false)
   end.
 
+Local Definition after (first : comparison_tree) (next : unit -> comparison_tree) :=
+  orec_bind first (fun answer =>
+    match answer with Some true => next tt | _ => o_ret answer end).
+
+Local Fixpoint compare_signatures locals
+    (left right : TemplateBasicAst.mfixpoint Ast.term) : comparison_tree :=
+  match left, right with
+  | [], [] => o_ret (Some true)
+  | d :: ds, e :: es =>
+      if Nat.eqb (TemplateBasicAst.rarg d) (TemplateBasicAst.rarg e) &&
+          ReflectEq.eqb (binder_relevance (TemplateBasicAst.dname d))
+            (binder_relevance (TemplateBasicAst.dname e)) then
+        and_then (compare locals (K.encode (TemplateBasicAst.dtype d))
+          (K.encode (TemplateBasicAst.dtype e))) (fun _ => compare_signatures locals ds es)
+      else o_ret (Some false)
+  | _, _ => o_ret (Some false)
+  end.
+
+Local Definition compare_recursive locals left right :=
+  if Nat.eqb (length left) (length right) then
+    after (compare_signatures locals left right) (fun _ =>
+      let under := K.recursive_context locals left in
+      let size := length locals in
+      compare_arguments under
+        (map (fun d => K.syntax (K.open_binders size (length left)
+          (K.encode (TemplateBasicAst.dbody d)))) left)
+        (map (fun d => K.syntax (K.open_binders size (length right)
+          (K.encode (TemplateBasicAst.dbody d)))) right))
+  else o_ret (Some false).
+
 Local Definition compare_neutral_step universes locals (lhs rhs : K.term) : comparison_tree :=
   match K.syntax lhs, K.syntax rhs with
   | Ast.tRel i, Ast.tRel j => o_ret (Some (Nat.eqb i j))
@@ -78,6 +109,9 @@ Local Definition compare_neutral_step universes locals (lhs rhs : K.term) : comp
                     (fun _ => compare_arguments locals xs ys)
         end
       else o_ret (Some false)
+  | Ast.tFix ds i, Ast.tFix es j
+  | Ast.tCoFix ds i, Ast.tCoFix es j =>
+      if Nat.eqb i j then compare_recursive locals ds es else o_ret (Some false)
   | Ast.tArray u xs d A, Ast.tArray v ys e B =>
       match template_instance_compare universes [u] [v] with
       | Some true =>
@@ -242,6 +276,134 @@ Proof.
     now rewrite !K.relative_name_index in same.
 Qed.
 
+Local Lemma after_returns tree next :
+  conversion_returns (after tree next) (Some true) ->
+  conversion_returns tree (Some true) /\ conversion_returns (next tt) (Some true).
+Proof.
+  unfold after.
+  induction tree as [[[|]|]|P continuation IH|q continuation IH]; cbn [orec_bind]; intro run.
+  - split; [constructor|exact run].
+  - apply return_sound_value in run. discriminate.
+  - apply return_sound_value in run. discriminate.
+  - apply guard_returns in run as [evidence tail].
+    destruct (IH evidence tail) as [first last].
+    split; [econstructor; exact first|exact last].
+  - depelim run. destruct (IH answer ltac:(assumption)) as [first last].
+    split; [econstructor; eassumption|exact last].
+Qed.
+
+Local Abbreviation semantic :=
+  (returns_under declarations universes
+    (sound_request (Σ := Σ) (declarations := declarations))).
+
+Local Lemma semantic_after tree next :
+  semantic tree (Some true) -> semantic (next tt) (Some true) ->
+  semantic (Untyped.and_then tree next) (Some true).
+Proof.
+  unfold Untyped.and_then, returns_under.
+  induction tree as [value|P continuation IH|q continuation IH];
+    cbn [Untyped.bind]; intros first last.
+  - depelim first. exact last.
+  - depelim first. econstructor. eapply IH; eassumption.
+  - depelim first. econstructor; [eassumption|]. eapply IH; eassumption.
+Qed.
+
+Local Definition read_signatures size depth (ds : TemplateBasicAst.mfixpoint Ast.term) :=
+  map (TemplateBasicAst.map_def (K.map_free (K.name_index size) 0)
+    (K.map_free (K.name_index size) depth)) ds.
+
+Local Lemma signature_replies Γ dl dr ds es :
+  conversion_returns (compare_signatures (K.read_context Γ)
+    (read_signatures (length Γ) dl ds) (read_signatures (length Γ) dr es)) (Some true) ->
+  semantic (Untyped.all_pairs (fun d e =>
+    if Nat.eqb (TemplateBasicAst.rarg d) (TemplateBasicAst.rarg e) &&
+      ReflectEq.eqb (binder_relevance (TemplateBasicAst.dname d))
+        (binder_relevance (TemplateBasicAst.dname e)) then
+      Untyped.conv Γ (TemplateBasicAst.dtype d) (TemplateBasicAst.dtype e)
+    else Untyped.pure (Some false)) ds es) (Some true).
+Proof.
+  induction ds as [|d ds IH] in es |- *; destruct es as [|e es];
+    cbn [read_signatures map compare_signatures TemplateBasicAst.map_def
+      TemplateBasicAst.rarg TemplateBasicAst.dname TemplateBasicAst.dtype Untyped.all_pairs];
+    intro execution.
+  - constructor.
+  - apply return_sound_value in execution. discriminate.
+  - apply return_sound_value in execution. discriminate.
+  - destruct (_ && _); [|apply return_sound_value in execution; discriminate].
+    unfold and_then in execution. depelim execution.
+    destruct answer as [[|]|]; try (apply return_sound_value in execution; discriminate).
+    unfold Untyped.and_then, Untyped.conv, Untyped.bind.
+    eapply under_call.
+    + exact (H Γ (TemplateBasicAst.dtype d) (TemplateBasicAst.dtype e) eq_refl eq_refl eq_refl).
+    + now apply IH.
+Qed.
+
+Local Lemma read_fix_context_length Γ ds :
+  length (template_fix_context ds ++ Γ) = length ds + length Γ.
+Proof. unfold template_fix_context. rewrite length_app, length_rev, MRList.mapi_length. reflexivity. Qed.
+
+Local Lemma body_replies Γ ds es :
+  conversion_returns (compare_arguments (K.read_context Γ)
+    (map (fun d => K.map_free (K.name_index (length Γ)) 0 (TemplateBasicAst.dbody d)) ds)
+    (map (fun d => K.map_free (K.name_index (length Γ)) 0 (TemplateBasicAst.dbody d)) es))
+    (Some true) ->
+  semantic (Untyped.all_pairs (fun d e =>
+    Untyped.conv Γ (TemplateBasicAst.dbody d) (TemplateBasicAst.dbody e)) ds es) (Some true).
+Proof.
+  induction ds as [|d ds IH] in es |- *; destruct es as [|e es];
+    cbn [map compare_arguments Untyped.all_pairs]; intro execution.
+  - constructor.
+  - apply return_sound_value in execution. discriminate.
+  - apply return_sound_value in execution. discriminate.
+  - unfold and_then in execution. depelim execution.
+    destruct answer as [[|]|]; try (apply return_sound_value in execution; discriminate).
+    unfold Untyped.and_then, Untyped.conv, Untyped.bind.
+    eapply under_call.
+    + exact (H Γ (TemplateBasicAst.dbody d) (TemplateBasicAst.dbody e) eq_refl eq_refl eq_refl).
+    + now apply IH.
+Qed.
+
+Local Lemma recursive_replies Γ ds es :
+  conversion_returns (compare_recursive (K.read_context Γ)
+    (read_signatures (length Γ) (length ds) ds)
+    (read_signatures (length Γ) (length es) es)) (Some true) ->
+  semantic (Untyped.recursive_block Γ ds es) (Some true).
+Proof.
+  unfold compare_recursive, Untyped.recursive_block.
+  unfold read_signatures at 1 2. rewrite !length_map, K.read_context_length.
+  destruct (Nat.eqb (length ds) (length es)) eqn:count; intro execution.
+  2: apply return_sound_value in execution; discriminate.
+  apply after_returns in execution as [signatures bodies].
+  apply Nat.eqb_eq in count.
+  cbv beta zeta in bodies.
+  assert (context_read : K.recursive_context (K.read_context Γ)
+    (map (TemplateBasicAst.map_def (K.map_free (K.name_index (length Γ)) 0)
+      (K.map_free (K.name_index (length Γ)) (length ds))) ds) =
+    K.read_context (template_fix_context ds ++ Γ)).
+  { apply K.recursive_context_read. }
+  unfold read_signatures in bodies.
+  rewrite context_read, !map_map, !length_map in bodies.
+  assert (opened : forall depth (defs : TemplateBasicAst.mfixpoint Ast.term),
+    length defs = depth ->
+    map (fun x => K.syntax (K.open_binders (length Γ) depth
+      (K.encode (TemplateBasicAst.dbody
+        (TemplateBasicAst.map_def (K.map_free (K.name_index (length Γ)) 0)
+          (K.map_free (K.name_index (length Γ)) (length defs)) x))))) defs =
+    map (fun d => K.map_free (K.name_index (depth + length Γ)) 0
+      (TemplateBasicAst.dbody d)) defs).
+  { intros depth defs <-. apply map_ext. intro d. cbn [TemplateBasicAst.map_def TemplateBasicAst.dbody].
+    change (K.syntax (K.open_binders (length Γ) (length defs)
+      (K.read_at (length Γ) (length defs) (TemplateBasicAst.dbody d))) =
+      K.map_free (K.name_index (length defs + length Γ)) 0 (TemplateBasicAst.dbody d)).
+    now rewrite K.open_binders_read. }
+  rewrite opened in bodies by reflexivity.
+  rewrite opened in bodies by reflexivity.
+  rewrite <- count in bodies.
+  apply semantic_after.
+  - now apply signature_replies in signatures.
+  - apply body_replies. now rewrite read_fix_context_length.
+Qed.
+
 Local Lemma neutral_replies Γ t u :
   conversion_returns
     (compare_neutral_step universes (K.read_context Γ)
@@ -288,6 +450,24 @@ Proof.
     unfold Untyped.neutral. eapply under_call.
     + exact (H Γ t u eq_refl eq_refl eq_refl).
     + constructor.
+  - rewrite !Nat.add_0_r.
+    change (conversion_returns
+      (if Nat.eqb k l then compare_recursive (K.read_context Γ)
+        (read_signatures (length Γ) (length defs) defs)
+        (read_signatures (length Γ) (length defs0) defs0)
+       else o_ret (Some false)) (Some true) ->
+      semantic (if Nat.eqb k l then Untyped.recursive_block Γ defs defs0
+                else Untyped.pure (Some false)) (Some true)).
+    destruct (Nat.eqb k l); [apply recursive_replies|intro run; inversion run].
+  - rewrite !Nat.add_0_r.
+    change (conversion_returns
+      (if Nat.eqb k l then compare_recursive (K.read_context Γ)
+        (read_signatures (length Γ) (length defs) defs)
+        (read_signatures (length Γ) (length defs0) defs0)
+       else o_ret (Some false)) (Some true) ->
+      semantic (if Nat.eqb k l then Untyped.recursive_block Γ defs defs0
+                else Untyped.pure (Some false)) (Some true)).
+    destruct (Nat.eqb k l); [apply recursive_replies|intro run; inversion run].
   - destruct (template_instance_compare universes [uu] [vv]) as [[|]|] eqn:instances;
       try solve [intro execution; apply return_sound_value in execution; discriminate].
     unfold and_then. intro execution. depelim execution.

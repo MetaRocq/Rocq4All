@@ -5,6 +5,8 @@
 From Stdlib Require Import List Arith BinPos Bool Lia.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.Template Require Import TemplateSyntaxSharing.
+From MetaRocq.Utils Require MRList.
+From MetaRocq.SafeChecker Require TemplateConversion.
 Import ListNotations.
 
 Module TemplateLNKernelReadback.
@@ -118,6 +120,49 @@ Definition map_free_shared f depth raw :=
   syntax_equal (fun _ => map_free f depth raw)
     (fun _ => syntax_with_state (fun state => map_free_skipping state f depth raw))
     (fun _ => map_free_skipping_exact tt f raw depth).
+
+Lemma map_free_compose f g next (composed : forall i, g (f i) = next i) raw :
+  forall depth, map_free g depth (map_free f depth raw) = map_free next depth raw.
+Proof.
+  revert raw. fix ih 1. intros raw depth.
+  destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|h args
+    |kn u|ind u|ind k u|ci p c branches|p c|defs k|defs k|w|x|str|u values default A|ind n];
+    cbn [map_free map_free_step]; try reflexivity.
+  - destruct (i <? depth) eqn:bound; [now rewrite bound|].
+    apply Nat.ltb_ge in bound.
+    replace (depth + f (i - depth) <? depth) with false by
+      (symmetry; apply Nat.ltb_ge; lia).
+    replace (depth + f (i - depth) - depth) with (f (i - depth)) by lia.
+    now rewrite composed.
+  - f_equal. rewrite map_map. induction args as [|arg rest tail]; cbn; [reflexivity|].
+    now rewrite ih, tail.
+  - now rewrite !ih.
+  - now rewrite !ih.
+  - now rewrite !ih.
+  - now rewrite !ih.
+  - rewrite ih. f_equal. rewrite map_map.
+    induction args as [|arg rest tail]; cbn; [reflexivity|]. now rewrite ih, tail.
+  - rewrite ih. f_equal.
+    + destruct p as [instance params context ret invert].
+      unfold Ast.map_predicate_k. cbn.
+      rewrite ih. f_equal.
+      * rewrite map_map. induction params as [|arg rest tail]; cbn; [reflexivity|].
+        now rewrite ih, tail.
+      * destruct invert as [indices|]; cbn [option_map]; [|reflexivity].
+        f_equal. rewrite map_map. induction indices as [|arg rest tail]; cbn; [reflexivity|].
+        now rewrite ih, tail.
+    + rewrite map_map. induction branches as [|[context body] rest tail]; cbn [map];
+        [reflexivity|]. rewrite tail. unfold Ast.map_branch; cbn. now rewrite ih.
+  - now rewrite ih.
+  - f_equal. rewrite length_map, map_map. generalize (length defs) as size.
+    induction defs as [|[name ty body rarg] rest tail]; intros size; cbn [map];
+      [reflexivity|]. rewrite tail. unfold TemplateBasicAst.map_def; cbn. now rewrite !ih.
+  - f_equal. rewrite length_map, map_map. generalize (length defs) as size.
+    induction defs as [|[name ty body rarg] rest tail]; intros size; cbn [map];
+      [reflexivity|]. rewrite tail. unfold TemplateBasicAst.map_def; cbn. now rewrite !ih.
+  - rewrite !ih. f_equal. rewrite map_map.
+    induction values as [|arg rest tail]; cbn; [reflexivity|]. now rewrite ih, tail.
+Qed.
 
 Lemma map_free_cancel f g (inverse : forall i, g (f i) = i) raw :
   forall depth, map_free g depth (map_free f depth raw) = raw.
@@ -407,6 +452,27 @@ Proof.
   now rewrite (map_free_open size raw 0).
 Qed.
 
+(** Open a telescope from its oldest binder to its newest binder. *)
+Fixpoint open_binders size count (body : term) : term :=
+  match count with
+  | 0 => body
+  | S remaining =>
+      open_binders (S size) remaining (encode (map_free_shared (open_name size) remaining (syntax body)))
+  end.
+
+Lemma open_binders_read size count raw :
+  open_binders size count (read_at size count raw) = read (count + size) raw.
+Proof.
+  revert size. induction count as [|count IH]; intro size; [reflexivity|].
+  cbn [open_binders].
+  assert (oldest : encode (map_free_shared (open_name size) count
+    (syntax (read_at size (S count) raw))) = read_at (S size) count raw).
+  { unfold read_at, map_free_shared, syntax_equal. cbn [syntax].
+    now rewrite map_free_open. }
+  rewrite oldest, IH. replace (count + S size) with (S count + size) by lia.
+  reflexivity.
+Qed.
+
 (** Store each declaration in the names of its original tail. Lookup
     returns the stored terms directly, without lifting them. *)
 Definition context := list (TemplateBasicAst.context_decl term).
@@ -447,7 +513,7 @@ Local Lemma nth_read_context (raw : Ast.Env.context) index :
   option_map (TemplateBasicAst.map_decl (read (length raw - S index))) (nth_error raw index).
 Proof.
   revert index. induction raw as [|decl tail IH]; intros [|index]; cbn; try reflexivity.
-  - now rewrite Nat.sub_0_r.
+  - now replace (S (length tail) - 1) with (length tail) by lia.
   - apply IH.
 Qed.
 
@@ -480,4 +546,126 @@ Proof.
   now rewrite read_weaken.
 Qed.
 
+Local Lemma map_free_lift_rename f amount raw : forall depth,
+  map_free f depth (Ast.lift amount depth raw) =
+  map_free (fun index => f (amount + index)) depth raw.
+Proof.
+  revert raw. fix IH 1. intros raw depth.
+  destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
+    |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default A|ind n];
+    cbn [map_free map_free_step Ast.lift]; try reflexivity.
+  - destruct (depth <=? i) eqn:shift; cbn [map_free map_free_step].
+    + apply Nat.leb_le in shift.
+      rewrite (proj2 (Nat.ltb_ge i depth) shift).
+      rewrite (proj2 (Nat.ltb_ge (amount + i) depth) ltac:(lia)).
+      f_equal. replace (amount + i - depth) with (amount + (i - depth)) by lia.
+      reflexivity.
+    + apply Nat.leb_gt in shift. now rewrite (proj2 (Nat.ltb_lt _ _) shift).
+  - f_equal. rewrite !map_map. induction args as [|arg args tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
+  - now rewrite !IH.
+  - now rewrite !IH.
+  - now rewrite !IH.
+  - now rewrite !IH.
+  - rewrite IH. f_equal. rewrite !map_map. induction args as [|arg args tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
+  - rewrite IH. f_equal.
+    + destruct p as [instance params context ret invert].
+      unfold Ast.map_predicate_k, Ast.map_predicate. cbn.
+      rewrite IH. f_equal.
+      * rewrite !map_map. induction params as [|arg params tail]; cbn [map]; [reflexivity|].
+        now rewrite IH, tail.
+      * destruct invert as [indices|]; cbn [option_map]; [|reflexivity].
+        f_equal. rewrite !map_map. induction indices as [|arg indices tail]; cbn [map]; [reflexivity|].
+        now rewrite IH, tail.
+    + rewrite !map_map.
+      induction branches as [|[context body] branches tail]; cbn [map]; [reflexivity|].
+      rewrite tail. unfold Ast.map_branch. cbn.
+      now rewrite IH.
+  - now rewrite IH.
+  - f_equal. rewrite !length_map, !map_map. generalize (length defs) as size.
+    induction defs as [|[name ty body rarg] defs tail]; intro size; cbn [map]; [reflexivity|].
+    rewrite tail. unfold TemplateBasicAst.map_def. cbn.
+    now rewrite !IH.
+  - f_equal. rewrite !length_map, !map_map. generalize (length defs) as size.
+    induction defs as [|[name ty body rarg] defs tail]; intro size; cbn [map]; [reflexivity|].
+    rewrite tail. unfold TemplateBasicAst.map_def. cbn.
+    now rewrite !IH.
+  - rewrite !IH. f_equal. rewrite !map_map.
+    induction values as [|arg values tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
+Qed.
+
+(** Context extensions retain in-range names and shift dangling names out of range. *)
+Local Definition weaken_name size amount name :=
+  if name <=? size then name else amount + name.
+
+Definition weaken size amount (subject : term) : term :=
+  encode (map_free_shared (weaken_name size amount) 0 (syntax subject)).
+
+Local Lemma weaken_name_read size amount index :
+  weaken_name size amount (name_index size index) = name_index (amount + size) (amount + index).
+Proof.
+  unfold weaken_name, name_index.
+  destruct (index <? size) eqn:scoped.
+  - apply Nat.ltb_lt in scoped.
+    rewrite (proj2 (Nat.leb_le (size - index) size) ltac:(lia)).
+    rewrite (proj2 (Nat.ltb_lt (amount + index) (amount + size)) ltac:(lia)). lia.
+  - apply Nat.ltb_ge in scoped.
+    rewrite (proj2 (Nat.leb_gt (S index) size) ltac:(lia)).
+    rewrite (proj2 (Nat.ltb_ge (amount + index) (amount + size)) ltac:(lia)). lia.
+Qed.
+
+Lemma weaken_read_encoded size amount subject :
+  weaken size amount (read size subject) = read (amount + size) (Ast.lift amount 0 subject).
+Proof.
+  unfold weaken, read, read_at, map_free_shared, syntax_equal. cbn [syntax].
+  rewrite (map_free_compose _ _ _ (weaken_name_read size amount)).
+  now rewrite map_free_lift_rename.
+Qed.
+(** Declare each recursive signature at its original telescope position. *)
+Local Fixpoint extend_recursive_context size added encoded (locals : context) : context :=
+  match encoded with
+  | [] => locals
+  | def :: rest =>
+      extend_recursive_context size (S added) rest
+        (TemplateBasicAst.mkdecl (TemplateBasicAst.dname def) None
+          (weaken size added (encode (TemplateBasicAst.dtype def))) :: locals)
+  end.
+
+Definition recursive_context (locals : context) encoded :=
+  extend_recursive_context (length locals) 0 encoded locals.
+
+Local Lemma extend_recursive_context_read size added raw (defs : TemplateBasicAst.mfixpoint Ast.term)
+    (f : Ast.term -> Ast.term) :
+  length raw = added + size ->
+  extend_recursive_context size added
+    (map (TemplateBasicAst.map_def (fun ty => syntax (read size ty)) f) defs)
+    (read_context raw) =
+  read_context
+    (List.rev (MRList.mapi_rec (fun k def => Ast.Env.vass (TemplateBasicAst.dname def)
+       (TemplateSyntaxSharing.shared_lift k 0 (TemplateBasicAst.dtype def))) defs added) ++ raw).
+Proof.
+  revert added raw. induction defs as [|def defs IH]; intros added raw length_eq; [reflexivity|].
+  cbn [map extend_recursive_context MRList.mapi_rec List.rev].
+  rewrite <- app_assoc.
+  cbn [app].
+  rewrite <- (IH (S added) (Ast.Env.vass (TemplateBasicAst.dname def)
+    (TemplateSyntaxSharing.shared_lift added 0 (TemplateBasicAst.dtype def)) :: raw))
+    by (cbn [length]; lia).
+  cbn [read_context TemplateBasicAst.map_def TemplateBasicAst.map_decl TemplateBasicAst.dtype Ast.Env.vass
+    TemplateBasicAst.dname].
+  rewrite length_eq, TemplateSyntaxSharing.shared_lift_exact.
+  f_equal. f_equal.
+  unfold Ast.Env.vass, TemplateBasicAst.map_decl. f_equal.
+  change (weaken size added (read size (TemplateBasicAst.dtype def)) =
+    read (added + size) (Ast.lift added 0 (TemplateBasicAst.dtype def))).
+  apply weaken_read_encoded.
+Qed.
+
+Lemma recursive_context_read raw defs (f : Ast.term -> Ast.term) :
+  recursive_context (read_context raw)
+    (map (TemplateBasicAst.map_def (fun ty => syntax (read (length raw) ty)) f) defs) =
+  read_context (TemplateConversion.template_fix_context defs ++ raw).
+Proof.
+  unfold recursive_context, TemplateConversion.template_fix_context, MRList.mapi. rewrite read_context_length.
+  now apply extend_recursive_context_read.
+Qed.
 End TemplateLNKernelReadback.

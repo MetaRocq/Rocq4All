@@ -1149,3 +1149,20 @@ completeness theorem yet.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-conversion-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-conversion-assumptions.txt)
+
+### Comparison of encoded recursive blocks
+
+The encoded neutral comparator checks the selected definition index, block
+length, recursive-argument indices, binder relevance, and signatures. It
+then opens the bodies over the left block's encoded recursive context and
+compares them using the same encoded request graph. Opening a telescope and
+building its recursive context agree with reading the corresponding original
+syntax, including signatures lifted through earlier definitions.
+
+The seven-module rebuild and 195 LN examples passed under ordinary universe
+checking. The fixpoint regression compares recursive calls whose bodies
+differ by a let redex. The complete environment entry still uses the
+existing local conversion backend.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-recursive-comparison-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-recursive-comparison-assumptions.txt)

@@ -1618,6 +1618,16 @@ Example kernel_conversion_compares_arguments_of_a_neutral_function :
     (Ast.tApp (Ast.tRel 0) [Ast.tLetIn label direct_true direct_B (Ast.tRel 0)]) ↦ Some true.
 Proof. cbv zeta. kernel_compare_fixture. Qed.
 
+Example kernel_conversion_compares_fixpoint_bodies_in_the_encoded_recursive_context :
+  let recursive_call := Ast.tApp (Ast.tRel 1) [Ast.tRel 0] in
+  let reduced_body := Ast.tLambda label direct_B recursive_call in
+  let wrapped_body := Ast.tLambda label direct_B
+    (Ast.tLetIn label (Ast.tRel 0) direct_B (Ast.tApp (Ast.tRel 2) [Ast.tRel 0])) in
+  let left := TemplateBasicAst.map_def id (fun _ => reduced_body) ln_recursive_identity in
+  let right := TemplateBasicAst.map_def id (fun _ => wrapped_body) ln_recursive_identity in
+  kernel_compare [] (Ast.tFix [left] 0) (Ast.tFix [right] 0) ↦ Some true.
+Proof. cbv zeta. kernel_compare_fixture. Qed.
+
 Example kernel_conversion_discriminates_compact_naturals_before_exposure :
   kernel_compare [] (Ast.tNat ln_test_nat (NatLit.of_N 100000%N))
     (Ast.tNat ln_test_nat (NatLit.of_N 99999%N)) ↦ Some false.
