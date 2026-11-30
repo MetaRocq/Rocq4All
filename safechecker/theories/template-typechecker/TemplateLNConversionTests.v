@@ -1358,6 +1358,20 @@ Example kernel_head_comparison_exposes_a_local_projection_receiver :
     (KFull.read 1 direct_true) = true.
 Proof. reflexivity. Qed.
 
+Example kernel_head_reduction_exposes_an_applied_projection :
+  let function_type := Ast.tProd label direct_B direct_B in
+  let record := direct_parameterized_box function_type (Ast.tLambda label direct_B (Ast.tRel 0)) in
+  let declaration := Ast.Env.vdef label record (direct_parameterized_type function_type) in
+  KSubst.reduce_head direct_parameterized_env template_exact_universes (fun _ => false)
+    (KFull.read_context [declaration]) Relevant
+    (KFull.read 1 (Ast.tApp (Ast.tProj direct_parameterized_projection (Ast.tRel 0)) [direct_true]))
+    ↦ KFull.read 1 direct_true.
+Proof.
+  cbv zeta. apply KSubst.reduce_head_execution.
+  do 3 (eapply KSubst.head_advance; [reflexivity|]).
+  apply KSubst.head_stable. reflexivity.
+Qed.
+
 Example kernel_global_contraction_checks_declaration_relevance :
   KSubst.contract_global (global_identity Irrelevant) (fun _ => true) 1 Relevant
     (KFull.read 1 call_identity) = None.

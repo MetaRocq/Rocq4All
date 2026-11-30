@@ -1091,18 +1091,19 @@ Definition contract_root declarations unfolds (locals : K.context) r subject :=
 
 (** After a root misses, expose the atomic head of a canonical spine.
     Its arguments remain encoded and are carried through unchanged. *)
+Local Definition step_spine (step : Ast.term -> option K.term) head (args : list Ast.term) :=
+  match args with
+  | [] => None
+  | _ :: _ =>
+      if Ast.isApp head then None
+      else option_map (fun residual => K.encode (Ast.mkApps (K.syntax residual) args)) (step head)
+  end.
+
 Definition contract_spine declarations unfolds locals r subject :=
-  match r with
-  | Irrelevant => None
-  | Relevant =>
-      match K.syntax subject with
-      | Ast.tApp head (arg :: args) =>
-          if Ast.isApp head then None
-          else option_map
-            (fun residual => K.encode (Ast.mkApps (K.syntax residual) (arg :: args)))
-            (contract_root declarations unfolds locals r (K.encode head))
-      | _ => None
-      end
+  match r, K.syntax subject with
+  | Relevant, Ast.tApp head args =>
+      step_spine (fun head => contract_root declarations unfolds locals r (K.encode head)) head args
+  | _, _ => None
   end.
 
 Definition contract_application declarations unfolds locals r subject :=
@@ -1190,6 +1191,10 @@ Fixpoint contract_step declarations universes unfolds locals (depth : nat) r sub
               step_quot_argument declarations universes (fun argument =>
                 contract_step declarations universes unfolds locals depth Relevant (K.encode argument))
                 name instance args
+          | S depth, Ast.tApp head args =>
+              step_spine (fun head =>
+                contract_step declarations universes unfolds locals depth Relevant (K.encode head))
+                head args
           | S depth, Ast.tProj projection receiver =>
               option_map (fun next => K.encode (Ast.tProj projection (K.syntax next)))
                 (contract_step declarations universes unfolds locals depth Relevant (K.encode receiver))
@@ -1225,6 +1230,8 @@ Local Fixpoint step_receivers declarations universes unfolds locals (raw : Ast.t
       | Ast.tApp (Ast.tConst name instance) args =>
           step_quot_argument declarations universes
             (step_receivers declarations universes unfolds locals) name instance args
+      | Ast.tApp head args =>
+          step_spine (step_receivers declarations universes unfolds locals) head args
       | Ast.tProj projection receiver =>
           option_map (fun next => K.encode (Ast.tProj projection (K.syntax next)))
             (step_receivers declarations universes unfolds locals receiver)
@@ -1247,7 +1254,8 @@ Local Fixpoint receiver_depth (raw : Ast.term) : nat :=
   match raw with
   | Ast.tApp (Ast.tFix _ _ | Ast.tConst _ _) args =>
       S (fold_right (fun arg depth => Nat.max (receiver_depth arg) depth) 0 args)
-  | Ast.tProj _ receiver | Ast.tCase _ _ receiver _ => S (receiver_depth receiver)
+  | Ast.tApp head _ | Ast.tProj _ head => S (receiver_depth head)
+  | Ast.tCase _ _ receiver _ => S (receiver_depth receiver)
   | _ => O
   end.
 
@@ -1262,7 +1270,21 @@ Proof.
     |kn u|ind u|ind n u|ci p raw brs|p raw|defs n|defs n|w|x|str|u values default A|ind n];
     destruct depth as [|depth]; cbn [step_receivers contract_step K.syntax] in *; try reflexivity.
   all: cbn [receiver_depth] in bounded; try lia.
-  1,2: destruct head; try reflexivity; cbn [receiver_depth] in bounded; try lia.
+  1: exfalso; destruct head; cbn [receiver_depth] in bounded; lia.
+  1: pose proof (IH head depth) as head_agrees;
+    destruct head; cbn [receiver_depth] in bounded.
+  all: try (
+    lazymatch goal with
+    | |- context [step_spine _ ?head ?arguments] =>
+      destruct (contract_redex declarations universes unfolds locals Relevant
+        (K.encode (Ast.tApp head arguments))) eqn:redex;
+      [reflexivity|];
+      unfold step_spine;
+      destruct arguments as [|arg rest]; [reflexivity|];
+      cbn [Ast.isApp];
+      try rewrite (head_agrees ltac:(cbn [receiver_depth]; lia));
+      reflexivity
+    end).
   - destruct (contract_redex declarations universes unfolds locals Relevant
         (K.encode (Ast.tApp (Ast.tConst c u) args))); [reflexivity|].
     unfold step_quot_argument, step_selected_argument.
@@ -2058,6 +2080,50 @@ Proof.
       injection stepped as <-. now rewrite K.close_read.
 Qed.
 
+Local Lemma encoded_spine_reaches Γ source head arg args next result :
+  typed_relevant (Σ := Σ) Γ source ->
+  trans source = Ast.tApp head (arg :: args) ->
+  Ast.isApp head = false ->
+  (match head with Ast.tInd _ _ | Ast.tConstruct _ _ _ => False | _ => True end) ->
+  (forall t, typed_relevant (Σ := Σ) Γ t -> trans t = head ->
+    next = K.read (length Γ) (K.close (length Γ) next) /\
+    reaches (Σ := Σ) Γ t (K.close (length Γ) next)) ->
+  result = K.encode (Ast.mkApps (K.syntax next)
+    (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args))) ->
+  result = K.read (length Γ) (K.close (length Γ) result) /\
+  reaches (Σ := Σ) Γ source (K.close (length Γ) result).
+Proof.
+  intros relevant erased atomic reducible head_certificate rebuilt.
+  assert (source_spine : trans source = Ast.mkApps head (arg :: args)).
+  { now rewrite atom_mkApps by (assumption || discriminate). }
+  assert (stable : match head with
+    | Ast.tInd _ _ | Ast.tConstruct _ _ _ => K.close (length Γ) next = head
+    | _ => True end).
+  { destruct head; try exact I; contradiction. }
+  destruct (spine_source wfΣ hInj hNorm Γ head atomic source (arg :: args) relevant source_spine)
+    as [rigid | [[h [typed erasure]]]].
+  { destruct head; contradiction. }
+  pose proof (proj1 (head_certificate h typed erasure)) as encoded.
+  assert (encoded_spine :
+    K.encode (Ast.mkApps (K.syntax next)
+      (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args))) =
+    K.read (length Γ) (Ast.mkApps (K.close (length Γ) next) (arg :: args))).
+  { rewrite encoded at 1.
+    change (K.encode (Ast.mkApps
+      (K.map_free (K.name_index (length Γ)) 0 (K.close (length Γ) next))
+      (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args))) =
+      K.encode (K.map_free (K.name_index (length Γ)) 0
+        (Ast.mkApps (K.close (length Γ) next) (arg :: args)))).
+    now rewrite map_free_mkApps. }
+  subst result. rewrite encoded_spine.
+  rewrite K.close_read. split; [reflexivity|].
+  assert (answer : OracleWhnfApp.head_answer (Σ := Σ) Γ head (K.close (length Γ) next)).
+  { split; [|exact stable]. intros target target_typed target_erasure.
+    exact (proj2 (head_certificate target target_typed target_erasure)). }
+  exact (spine_head wfΣ hInj hNorm Γ head (K.close (length Γ) next)
+    atomic answer source (arg :: args) relevant source_spine).
+Qed.
+
 Local Lemma contract_spine_reaches declarations unfolds Γ source result :
   template_constants_translated Σ declarations ->
   scoped_local_bodies Γ ->
@@ -2088,36 +2154,10 @@ Proof.
     reaches (Σ := Σ) Γ t (K.close (length Γ) next)).
   { intros t typed erasure. rewrite <- erasure in computed.
     exact (contract_root_reaches declarations unfolds Γ t next translated scoped typed computed). }
-  assert (source_spine : trans source = Ast.mkApps head (arg :: args)).
-  { now rewrite atom_mkApps by (assumption || discriminate). }
-  assert (stable : match head with
-    | Ast.tInd _ _ | Ast.tConstruct _ _ _ => K.close (length Γ) next = head
-    | _ => True end).
+  assert (reducible : match head with
+    | Ast.tInd _ _ | Ast.tConstruct _ _ _ => False | _ => True end).
   { destruct head; try exact I; discriminate computed. }
-  destruct (spine_source wfΣ hInj hNorm Γ head atomic source (arg :: args) relevant source_spine)
-    as [rigid | [[h [typed erasure]]]].
-  { destruct head; try contradiction; discriminate computed. }
-  pose proof (proj1 (head_certificate h typed erasure)) as encoded.
-  assert (encoded_spine :
-    K.encode (Ast.mkApps (K.syntax next)
-      (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args))) =
-    K.read (length Γ) (Ast.mkApps (K.close (length Γ) next) (arg :: args))).
-  { rewrite encoded at 1.
-    change (K.encode (Ast.mkApps
-      (K.map_free (K.name_index (length Γ)) 0 (K.close (length Γ) next))
-      (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args))) =
-      K.encode (K.map_free (K.name_index (length Γ)) 0
-        (Ast.mkApps (K.close (length Γ) next) (arg :: args)))).
-    now rewrite map_free_mkApps. }
-  change (Some (K.encode (Ast.mkApps (K.syntax next)
-    (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args)))) = Some result) in stepped.
-  rewrite encoded_spine in stepped. injection stepped as <-.
-  rewrite K.close_read. split; [reflexivity|].
-  assert (answer : OracleWhnfApp.head_answer (Σ := Σ) Γ head (K.close (length Γ) next)).
-  { split; [|exact stable]. intros target target_typed target_erasure.
-    exact (proj2 (head_certificate target target_typed target_erasure)). }
-  exact (spine_head wfΣ hInj hNorm Γ head (K.close (length Γ) next)
-    atomic answer source (arg :: args) relevant source_spine).
+  injection stepped as <-. eapply encoded_spine_reaches; try eassumption; reflexivity.
 Qed.
 
 Local Lemma contract_application_reaches declarations unfolds Γ source result :
@@ -2393,6 +2433,39 @@ Proof.
       [i|name|key xs|s|t kind A|na A B|na A b|na v A b|fn xs
       |kn u|ind u|ind n u|ci p c branches|p c|defs index|defs index|w|x|str|u array default A|ind n];
       try discriminate stepped.
+    all: try solve [
+      lazymatch type of erased with
+      | _ = Ast.tApp ?head ?arguments =>
+        change (step_spine (fun t =>
+          contract_step declarations universes unfolds (K.read_context (trans_local Γ))
+            depth Relevant (K.encode t))
+          (K.map_free (K.name_index (length Γ)) 0 head)
+          (map (K.map_free (K.name_index (length Γ)) 0) arguments) = Some result) in stepped;
+        destruct arguments as [|arg rest]; [discriminate stepped|];
+        cbn [step_spine map K.map_free K.map_free_step Ast.isApp] in stepped;
+        try discriminate stepped;
+        change (option_map (fun next => K.encode (Ast.mkApps (K.syntax next)
+          (map (K.map_free (K.name_index (length Γ)) 0) (arg :: rest))))
+          (contract_step declarations universes unfolds (K.read_context (trans_local Γ))
+            depth Relevant (K.read (length Γ) head)) = Some result) in stepped;
+        assert (atomic : Ast.isApp head = false) by reflexivity;
+        assert (reducible : match head with
+          | Ast.tInd _ _ | Ast.tConstruct _ _ _ => False | _ => True end)
+          by (exact I || (destruct depth; discriminate stepped));
+        destruct (contract_step declarations universes unfolds (K.read_context (trans_local Γ))
+          depth Relevant (K.read (length Γ) head)) as [next|] eqn:computed; [|discriminate];
+        injection stepped as <-;
+        eapply (encoded_spine_reaches Γ source head arg rest next);
+        [exact relevant | exact erased | exact atomic | exact reducible | | reflexivity];
+        intros subject typed same;
+        exact (IH subject next typed ltac:(now rewrite same))
+      end].
+    all: try (change (None = Some result) in stepped; discriminate stepped).
+    all: try solve [
+      lazymatch type of erased with
+      | _ = Ast.tApp (Ast.tApp _ _) ?args =>
+        destruct args; discriminate stepped
+      end].
     + assert (encoded_application : forall xs,
         K.syntax (K.read (length Γ) (Ast.tApp (Ast.tConst kn u) xs)) =
         Ast.tApp (Ast.tConst kn u)

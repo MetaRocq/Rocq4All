@@ -1084,3 +1084,20 @@ conversion backend.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-head-comparison-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-head-comparison-assumptions.txt)
+
+### Encoded descent through application heads
+
+The head loop steps the function of a canonical application in the
+locally nameless encoding, carrying the pending arguments through
+unchanged. The annotated proof lifts the function's reduction through
+the original application spine. A regression exposes a local record
+receiver, projects its function field, and applies that function to the
+pending argument.
+
+The six-module rebuild and 188 LN examples passed with ordinary universe
+checking. The audited globals are contained in the reference audit.
+The complete environment pilot uses its existing local conversion
+backend.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-application-head-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-application-head-assumptions.txt)
