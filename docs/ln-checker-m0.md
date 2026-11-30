@@ -1292,3 +1292,20 @@ Eight affected modules and 216 focused examples passed ordinary universe checkin
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-recursive-typing-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-recursive-typing-assumptions.txt)
+
+## Case typing in encoded contexts
+
+The encoded worker checks a case against its original inductive metadata. It
+validates the universe instance, checks the parameters and inversion indices,
+sorts the motive under its predicate telescope, and checks the scrutinee and
+each branch. Its inferred type is the encoded application of the checked motive.
+Opening ambient binders preserves the binders of the predicate and its branches.
+
+Eight affected modules and 218 focused examples passed ordinary universe
+checking. The new examples exercise a Boolean case and rejection when inversion
+indices are required but missing. The inference audit uses globals from the
+reference audit. Switching the complete entry to the encoded checker requires
+a completeness proof for its local comparisons.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-case-typing-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-case-typing-assumptions.txt)

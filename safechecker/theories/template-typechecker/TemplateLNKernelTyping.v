@@ -28,6 +28,12 @@ From MetaRocq.SafeChecker Require Import TemplateNestedPositivitySoundness.
 From MetaRocq.PCUIC Require Import PCUICContextSubst PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICContextSelfInstantiation.
 From MetaRocq.SafeChecker Require Import TemplateDirectCheck TemplateConversionAgreements TemplateAnnotationSearch.
+From MetaRocq.PCUIC Require Import PCUICCases PCUICEquality PCUICAnnotatedSpine.
+From MetaRocq.Utils Require Import All_Forall.
+From MetaRocq.Utils Require MRList.
+From Stdlib Require Import Bool.
+From MetaRocq.SafeChecker Require Import TemplateCaseTyping.
+From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp.
 Import ListNotations.
 
 Module TemplateLNKernelTyping.
@@ -278,6 +284,58 @@ Local Definition guard_definitions size depth defs :=
 
 Variable guard : recursive_guard.
 
+Local Definition open_case_predicate size depth (pred : Ast.predicate Ast.term) :=
+  Ast.map_predicate id
+    (fun t => K.syntax (K.open_binders size depth (K.encode t)))
+    (fun t => K.syntax (K.open_binders_at size depth (length pred.(Ast.pcontext)) (K.encode t))) pred.
+
+Local Fixpoint check_case_branches locals ci md id pred index constructors
+    (branches : list (list aname * (K.context -> partial (option K.term))))
+    : partial (option unit) :=
+  match constructors, branches with
+  | [], [] => p_ret (Some tt)
+  | cd :: constructors, (names, body) :: branches =>
+      if direct_case_names names cd.(Ast.Env.cstr_args) then
+        match H.case_branch_type (length locals) ci md id pred cd index names with
+        | Some (fields, expected) =>
+            let branch_locals := H.extend_telescope (length locals) fields locals in
+            bind_some (check branch_locals (body branch_locals)
+              (K.open_binders (length locals) (length fields) (K.encode expected)))
+              (fun _ => check_case_branches locals ci md id pred (S index) constructors branches)
+        | None => p_ret None
+        end
+      else p_ret None
+  | _, _ => p_ret None
+  end.
+
+Local Definition infer_case locals ci pred receiver params indices motive scrutinee branches :=
+  match pred.(Ast.pinvert), template_inductive declarations ci.(ci_ind) with
+  | Some inversion, Some (md, id) =>
+      if andb (andb (valid_instance md.(Ast.Env.ind_universes) pred.(Ast.puinst))
+        (Nat.eqb (length pred.(Ast.pparams)) md.(Ast.Env.ind_npars)))
+        (direct_case_names pred.(Ast.pcontext)
+          (Ast.Env.vass (mkBindAnn nAnon id.(Ast.Env.ind_relevance)) (Ast.tSort Sort.type0)
+            :: id.(Ast.Env.ind_indices))) then
+        bind_some (check_telescope locals
+          (template_inductive_telescope pred.(Ast.puinst) md id) [] (params ++ indices)) (fun _ =>
+        match H.case_predicate (length locals) ci md id pred with
+        | Some fields =>
+            let motive_locals := H.extend_telescope (length locals) fields locals in
+            bind_some (infer_sort motive_locals (motive motive_locals)) (fun s =>
+            if direct_case_shape ci md id pred s then
+              bind_some (check locals scrutinee (K.encode
+                (Ast.mkApps (Ast.tInd ci.(ci_ind) pred.(Ast.puinst))
+                  (pred.(Ast.pparams) ++ inversion)))) (fun _ =>
+              bind_some (check_case_branches locals ci md id pred 0 id.(Ast.Env.ind_ctors) branches)
+                (fun _ => p_ret (option_map K.encode
+                  (H.case_motive_application (length locals) ci md id pred inversion receiver))))
+            else p_ret None)
+        | None => p_ret None
+        end)
+      else p_ret None
+  | _, _ => p_ret None
+  end.
+
 Fixpoint infer_at size depth (raw : Ast.term) (locals : K.context) {struct raw}
     : partial (option K.term) :=
   let here subject := infer_at size depth subject locals in
@@ -312,6 +370,17 @@ Fixpoint infer_at size depth (raw : Ast.term) (locals : K.context) {struct raw}
       let bodies := map (fun d => infer_at size (length defs + depth)
         d.(TemplateBasicAst.dbody) inner) defs in
       infer_recursive guard locals true opened_defs (guard_definitions size depth defs) index types bodies
+  | Ast.tCase ci pred receiver branches =>
+      let inputs args := map (fun t => (opened t, here t)) args in
+      let motive inner := infer_at size (length pred.(Ast.pcontext) + depth) pred.(Ast.preturn) inner in
+      let branch_inputs := map (fun br =>
+        (br.(Ast.bcontext), fun inner => infer_at size (length br.(Ast.bcontext) + depth) br.(Ast.bbody) inner)) branches in
+      let indices := match pred.(Ast.pinvert) with
+        | Some terms => inputs terms
+        | None => []
+        end in
+      infer_case locals ci (open_case_predicate size depth pred) (K.syntax (opened receiver))
+        (inputs pred.(Ast.pparams)) indices motive (here receiver) branch_inputs
   | Ast.tProj p c => infer_projection locals p (opened c) (here c)
   | Ast.tInt _ => infer_scalar primInt
   | Ast.tFloat _ => infer_scalar primFloat
@@ -1294,6 +1363,266 @@ Proof.
 Qed.
 
 
+Local Definition case_input_names (input : Ast.branch Ast.term * (K.context -> partial (option K.term))) :=
+  (Ast.bcontext (fst input), snd input).
+
+Local Lemma encoded_extension Γ Δ :
+  H.extend_telescope (length (trans_local Γ)) (H.read_telescope (length (trans_local Γ)) 0 (trans_local Δ))
+    (encoded_context Γ) = encoded_context (Γ ,,, Δ).
+Proof.
+  unfold encoded_context. rewrite H.extend_telescope_read.
+  unfold app_context, trans_local. now rewrite map_app.
+Qed.
+
+Local Lemma case_branches_sound Γ ci md ind_body p rawmd rawid cds (k : nat)
+    (inputs : list (Ast.branch Ast.term * (K.context -> partial (option K.term))))
+    (wfΓ : wf_local Σ Γ)
+    (declared : declared_inductive Σ ci.(ci_ind) md ind_body)
+    (side : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort) md ind_body p.(pindices)
+      (case_predicate_context ci.(ci_ind) md ind_body p))
+    (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd)
+    (body : trans_one_ind_body ci.(ci_ind).(inductive_mind) (length md.(ind_bodies)) (length md.(ind_params))
+      (Instance.of_level_instance (abstract_instance md.(ind_universes))) ind_body = Some rawid)
+    (returns : Σ ⨾ Γ ,,, case_predicate_context ci.(ci_ind) md ind_body p ⊢ p.(preturn) : tSort p.(psort))
+    (constructors : forall j cd, nth_error cds j = Some cd ->
+      declared_constructor Σ (ci.(ci_ind), k + j) md ind_body cd)
+    (correct : All (fun i => forall Δ, wf_local Σ (Γ ,,, Δ) ->
+      length Δ = length (Ast.bcontext (fst i)) ->
+      positive_inference (Γ ,,, Δ) (Ast.bbody (fst i)) (snd i (encoded_context (Γ ,,, Δ)))) inputs) :
+  check_case_branches declarations universes unfolds (encoded_context Γ) ci rawmd rawid
+    (Ast.map_predicate_k id (K.map_free (K.name_index (length (trans_local Γ)))) 0 (template_erased_predicate p))
+    k (map (trans_constructor_body ci.(ci_ind).(inductive_mind) (length md.(ind_bodies)) (length md.(ind_params))
+      (Instance.of_level_instance (abstract_instance md.(ind_universes)))) cds) (map case_input_names inputs) ↦ Some tt ->
+  ∥ { brs : list (branch term) &
+    (All2i (metadata_branch_condition (Σ := Σ) Γ ci p p.(psort) md ind_body
+       (case_motive (case_predicate_context ci.(ci_ind) md ind_body p) p)) k cds brs *
+     All2 (fun cd br => wf_branch cd br) cds brs) *
+    (map template_erased_branch brs = map fst inputs) } ∥.
+Proof.
+  induction cds as [|cd cds IH] in k, inputs, constructors, correct |- *;
+    destruct inputs as [|[rawbr infer] inputs]; cbn [map case_input_names check_case_branches fst snd];
+    try solve [intro rejected; apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in rejected; discriminate].
+  - intros _. apply sq. exists []. repeat split; constructor.
+  - inversion correct as [|input rest head_correct tail_correct]; subst input rest.
+    destruct (direct_case_names rawbr.(Ast.bcontext)
+      (trans_constructor_body ci.(ci_ind).(inductive_mind) (length md.(ind_bodies)) (length md.(ind_params))
+        (abstract_instance md.(ind_universes)) cd).(Ast.Env.cstr_args)) eqn:names;
+      [|intro rejected; apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in rejected; discriminate].
+    destruct (direct_branch_names_certificate ci.(ci_ind) md cd _ names) as [[cache erased_names] shape].
+    pose (br := {| bcontext := MRList.map2 set_binder_name rawbr.(Ast.bcontext) (cstr_branch_context ci.(ci_ind) md cd);
+      bbody := tRel 0 |}).
+    pose proof (parameters := template_case_parameters wfΣ declared side).
+    pose proof side as side0. destruct side0 as [_ predicate_shape instance _ predcache _ _ _ _ _ _ _].
+    assert (declared_cd : declared_constructor Σ (ci.(ci_ind), k) md ind_body cd).
+    { replace k with (k + 0) by lia. apply constructors. reflexivity. }
+    pose proof (wfBranch := recovered_constructor_context_wf wfΣ wfΓ declared_cd instance parameters (br := br) cache).
+    pose proof (sorted := direct_branch_type_sorting wfΣ Γ ci md ind_body p k cd br wfΓ declared_cd
+      predicate_shape instance predcache parameters returns cache wfBranch).
+    pose proof (computed := template_case_branch_application wfΣ declared_cd side block body (br := br) cache).
+    change (forget_types br.(bcontext) = rawbr.(Ast.bcontext)) in erased_names.
+    change (template_branch_application ci rawmd rawid (template_erased_predicate p)
+      (trans_constructor_body ci.(ci_ind).(inductive_mind) (length md.(ind_bodies)) (length md.(ind_params))
+        (abstract_instance md.(ind_universes)) cd) k (forget_types br.(bcontext)) =
+      Some (trans_local (inst_case_branch_context p br),
+        trans (case_branch_type ci.(ci_ind) md ind_body p br
+          (case_motive (case_predicate_context ci.(ci_ind) md ind_body p) p) k cd).2)) in computed.
+    rewrite erased_names, <- (case_branch_context_eq (p := p) (br := br) cache) in computed.
+    rewrite K.read_context_length, H.case_branch_type_read, computed.
+    cbn [option_map].
+    rewrite encoded_extension, H.read_telescope_length.
+    rewrite trans_local_length.
+    assert (field_length : length (case_branch_context ci.(ci_ind) md p (forget_types br.(bcontext)) cd) = length rawbr.(Ast.bcontext)).
+    { rewrite (case_branch_context_length (br := br)) by
+        (change (wf_branch_gen cd (forget_types br.(bcontext))); now rewrite erased_names).
+      rewrite <- erased_names. unfold forget_types. now rewrite length_map. }
+    intros observed.
+    destruct (bind_some_observation _ _ _ observed) as [[] [checked tail]].
+    assert (typed_body := head_correct _ wfBranch field_length).
+    set (Δ := case_branch_context ci.(ci_ind) md p (forget_types br.(bcontext)) cd) in *.
+    set (B := (case_branch_type ci.(ci_ind) md ind_body p br
+          (case_motive (case_predicate_context ci.(ci_ind) md ind_body p) p) k cd).2) in *.
+    rewrite trans_local_length in checked.
+    change (check declarations universes unfolds (encoded_context (Γ ,,, Δ)) (infer (encoded_context (Γ ,,, Δ)))
+      (K.open_binders (length Γ) (length Δ) (K.read_at (length Γ) (length Δ) (trans B))) ↦ Some tt) in checked.
+    rewrite K.open_binders_read in checked.
+    assert (size_eq : length Δ + length Γ = length (trans_local (Γ ,,, Δ))).
+    { rewrite trans_local_length. unfold app_context. apply eq_sym, length_app. }
+    rewrite size_eq in checked.
+    destruct (check_sound _ _ _ _ _ typed_body sorted checked) as [[b [typed erased]]].
+    assert (constructors_tail : forall j cd', nth_error cds j = Some cd' ->
+      declared_constructor Σ (ci.(ci_ind), S k + j) md ind_body cd').
+    { intros j cd' found. replace (S k + j) with (k + S j) by lia. exact (constructors (S j) cd' found). }
+    rewrite <- (trans_local_length Γ) in tail.
+    destruct (IH (S k) inputs constructors_tail tail_correct tail) as [[brs [[conditions shapes] erased_brs]]].
+    apply sq. exists ({| bcontext := br.(bcontext); bbody := b |} :: brs). split; [split|].
+    + constructor; [split; [exact cache|split; [exact wfBranch|split; assumption]]|exact conditions].
+    + constructor; [change (wf_branch_gen cd (forget_types br.(bcontext))); now rewrite erased_names|exact shapes].
+    + change ({| Ast.bcontext := forget_types br.(bcontext); Ast.bbody := trans b |} :: map template_erased_branch brs =
+        rawbr :: map fst inputs).
+      rewrite erased, erased_names, erased_brs. now destruct rawbr.
+Qed.
+
+Local Lemma infer_case_sound valid_instance
+    (valid_instance_spec : forall univs u,
+      valid_instance univs u = true -> consistent_instance_ext Σ univs u)
+    Γ ci rawp rawc params indices motive scrutinee branches
+    (wfΓ : wf_local Σ Γ)
+    (params_checked : Forall2 (checked_argument Γ) rawp.(Ast.pparams) params)
+    (indices_checked : forall inversion, rawp.(Ast.pinvert) = Some inversion ->
+      Forall2 (checked_argument Γ) inversion indices)
+    (motive_checked : forall Δ, wf_local Σ (Γ ,,, Δ) ->
+      length Δ = length rawp.(Ast.pcontext) ->
+      positive_inference (Γ ,,, Δ) rawp.(Ast.preturn) (motive (encoded_context (Γ ,,, Δ))))
+    (scrutinee_checked : positive_inference Γ rawc scrutinee)
+    (branches_checked : All (fun i => forall Δ, wf_local Σ (Γ ,,, Δ) ->
+      length Δ = length (Ast.bcontext (fst i)) ->
+      positive_inference (Γ ,,, Δ) (Ast.bbody (fst i)) (snd i (encoded_context (Γ ,,, Δ)))) branches) :
+  positive_inference Γ (Ast.tCase ci rawp rawc (map fst branches))
+    (infer_case declarations universes unfolds valid_instance (encoded_context Γ) ci
+      (Ast.map_predicate_k id (K.map_free (K.name_index (length (trans_local Γ)))) 0 rawp)
+      (K.syntax (K.read (length (trans_local Γ)) rawc)) params indices motive scrutinee
+      (map case_input_names branches)).
+Proof.
+  intros result observed. unfold infer_case in observed.
+  cbn [Ast.map_predicate_k Ast.pinvert Ast.puinst Ast.pparams Ast.pcontext id] in observed.
+  destruct (template_inductive declarations ci.(ci_ind)) as [[rmd rid]|] eqn:lookup;
+    destruct rawp.(Ast.pinvert) as [inversion|] eqn:inverted;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  cbn [option_map] in observed. unfold id in observed.
+  rewrite length_map in observed.
+  destruct (andb (andb (valid_instance rmd.(Ast.Env.ind_universes) rawp.(Ast.puinst))
+    (Nat.eqb (length rawp.(Ast.pparams)) rmd.(Ast.Env.ind_npars)))
+    (direct_case_names rawp.(Ast.pcontext)
+      (Ast.Env.vass (mkBindAnn nAnon rid.(Ast.Env.ind_relevance)) (Ast.tSort Sort.type0)
+       :: rid.(Ast.Env.ind_indices)))) eqn:prechecked;
+    [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  apply andb_true_iff in prechecked as [prechecked names].
+  apply andb_true_iff in prechecked as [valid count].
+  destruct (direct_inductive_lookup (completed_direct_environment_contract wfΣ declarations translated) _ _ _ lookup)
+    as [md [ind_body [[declared block] body]]].
+  rewrite (direct_translated_universes _ _ _ block) in valid. apply valid_instance_spec in valid.
+  rewrite (template_translated_npars _ _ _ block) in count. apply Nat.eqb_eq in count.
+  pose proof (boundary := (conv_boundary_ind_telescope (wfΣ := wfΣ) wfΓ declared valid).1).
+  assert (wfΔ : wf_local Σ (Γ ,,, List.rev (subst_telescope [] 0 (List.rev (ind_telescope md ind_body rawp.(Ast.puinst)))))).
+  { now rewrite subst_telescope_empty, List.rev_involutive. }
+  destruct (bind_some_observation _ _ _ observed) as [[] [checked_arguments continued]].
+  rewrite (template_inductive_telescope_trans _ _ _ _ _ _ block body) in checked_arguments.
+  assert (aligned : Forall2 (checked_argument Γ) (rawp.(Ast.pparams) ++ inversion) (params ++ indices)).
+  { apply Forall2_app; [exact params_checked|now apply indices_checked]. }
+  destruct (check_telescope_sound _ _ [] _ _ wfΔ aligned checked_arguments) as [[args [typed_args erased_args]]].
+  rewrite subst_telescope_empty in typed_args.
+  destruct (direct_case_arguments wfΣ declared typed_args erased_args count)
+    as [pars [inds [[[args_split erased_pars] erased_inds] typed_pars]]].
+  destruct (direct_predicate_names_certificate ci.(ci_ind) md ind_body rid rawp.(Ast.pcontext) Sort.type0
+    _ _ _ _ body names) as [cache erased_names].
+  pose (p0 := {| pparams := pars; pindices := inds; psort := Sort.type0; puinst := rawp.(Ast.puinst);
+    pcontext := MRList.map2 set_binder_name rawp.(Ast.pcontext) (ind_predicate_context ci.(ci_ind) md ind_body);
+    preturn := tRel 0 |}).
+  pose proof (wfPred := recovered_cached_predicate_context_wf wfΣ
+    (direct_predicate_context_wf wfΣ Γ ci.(ci_ind) md ind_body rawp.(Ast.puinst) pars wfΓ declared valid typed_pars) cache).
+  change (wf_local Σ (Γ ,,, case_predicate_context ci.(ci_ind) md ind_body p0)) in wfPred.
+  pose proof (computed_context := direct_predicate_context_trans declared (p := p0) valid cache typed_pars block body).
+  assert (same_context : template_predicate_context ci rmd rid rawp =
+    template_predicate_context ci rmd rid (template_erased_predicate p0)).
+  { unfold template_predicate_context. cbn [p0 template_erased_predicate Ast.pparams Ast.puinst Ast.pcontext pparams puinst pcontext].
+    unfold forget_types in erased_names. now rewrite erased_pars, erased_names. }
+  assert (pred_len : length (case_predicate_context ci.(ci_ind) md ind_body p0) = length rawp.(Ast.pcontext)).
+  { apply (f_equal (@length _)) in erased_names.
+    unfold forget_types in erased_names. rewrite length_map in erased_names.
+    rewrite (case_predicate_context_eq (p := p0) cache).
+    now rewrite inst_case_predicate_context_length. }
+  rewrite K.read_context_length, H.case_predicate_read, same_context, computed_context in continued.
+  cbn [option_map] in continued. rewrite encoded_extension in continued.
+  destruct (bind_some_observation _ _ _ continued) as [s [sorted_motive continued']].
+  destruct (infer_sort_sound _ _ _ _ (motive_checked _ wfPred pred_len) sorted_motive)
+    as [[P [typed_motive erased_motive]]].
+  pose (p := {| pparams := pars; pindices := inds; psort := s; puinst := rawp.(Ast.puinst);
+    pcontext := p0.(pcontext); preturn := P |}).
+  assert (erased_p : template_erased_predicate p = rawp).
+  { unfold template_erased_predicate. cbn [p p0 pparams pindices psort puinst pcontext preturn].
+    change (forget_types p0.(pcontext) = rawp.(Ast.pcontext)) in erased_names.
+    change ({| Ast.puinst := rawp.(Ast.puinst); Ast.pparams := map trans pars;
+      Ast.pcontext := forget_types p0.(pcontext); Ast.preturn := trans P; Ast.pinvert := Some (map trans inds) |} = rawp).
+    rewrite erased_pars, erased_names, erased_motive, erased_inds, <- inverted. now destruct rawp. }
+  assert (shape_agrees : direct_case_shape ci rmd rid
+    (Ast.map_predicate_k id (K.map_free (K.name_index (length (trans_local Γ)))) 0 rawp) s =
+    direct_case_shape ci rmd rid rawp s).
+  { unfold direct_case_shape. cbn [Ast.map_predicate_k Ast.pparams Ast.pcontext]. now rewrite length_map. }
+  cbn [Ast.map_predicate_k Ast.pparams Ast.pinvert Ast.puinst Ast.pcontext] in shape_agrees.
+  unfold id in shape_agrees.
+  rewrite shape_agrees in continued'.
+  destruct (direct_case_shape ci rmd rid rawp s) eqn:shape;
+    [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in continued'; discriminate].
+  assert (annotations : case_annotation_constraints (Σ := Σ) ci p s md ind_body inds).
+  { eapply direct_case_shape_sound; [exact block|exact body|exact valid|exact cache|]. now rewrite erased_p. }
+  assert (side : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p s md ind_body inds
+    (case_predicate_context ci.(ci_ind) md ind_body p)).
+  { destruct annotations. constructor; try assumption. cbn [p pparams]. now rewrite <- args_split. }
+  assert (sorted_head : typing Σ Γ (tInd ci.(ci_ind) rawp.(Ast.puinst) (pars ++ inds))
+    (tSort (subst_instance_sort rawp.(Ast.puinst) ind_body.(ind_sort)))).
+  { eapply type_Ind; try eassumption. now rewrite <- args_split. }
+  destruct (bind_some_observation _ _ _ continued') as [[] [checked_scrutinee continued'']].
+  assert (scrutinee_type : K.encode (Ast.mkApps (Ast.tInd ci.(ci_ind) rawp.(Ast.puinst))
+    (map (K.map_free (K.name_index (length (trans_local Γ))) 0) rawp.(Ast.pparams) ++
+     map (K.map_free (K.name_index (length (trans_local Γ))) 0) inversion)) =
+    quoted Γ (tInd ci.(ci_ind) rawp.(Ast.puinst) (pars ++ inds))).
+  { unfold K.read, K.read_at, K.map_free_shared, syntax_equal.
+    cbn [trans]. rewrite H.map_free_mkApps, !map_app, erased_pars, erased_inds. reflexivity. }
+  rewrite scrutinee_type in checked_scrutinee.
+  destruct (check_sound _ _ _ _ _ scrutinee_checked sorted_head checked_scrutinee)
+    as [[c [typed_scrutinee erased_c]]].
+  assert (constructors : forall j cd, nth_error ind_body.(ind_ctors) j = Some cd ->
+    declared_constructor Σ (ci.(ci_ind), 0 + j) md ind_body cd).
+  { intros j cd found. split; assumption. }
+  destruct (bind_some_observation _ _ _ continued'') as [[] [checked_branches returned]].
+  rewrite <- erased_p, (template_translated_inductive_constructors _ _ _ _ _ _ body) in checked_branches.
+  destruct (case_branches_sound _ _ _ _ _ _ _ _ _ _ wfΓ declared side block body typed_motive
+    constructors branches_checked checked_branches) as [[brs [[typed_branches shapes] erased_branches]]].
+  pose proof (result_type := template_case_motive_application wfΣ declared (p := p) (indices := inds)
+    typed_scrutinee side block body).
+  rewrite erased_p, erased_inds, erased_c in result_type.
+  assert (encoded_result := H.case_motive_application_read (length (trans_local Γ)) ci rmd rid rawp inversion rawc).
+  cbn [Ast.map_predicate_k] in encoded_result. unfold id in encoded_result.
+  unfold K.read, K.read_at, K.map_free_shared, syntax_equal in returned. cbn [K.syntax] in returned.
+  rewrite encoded_result, result_type in returned.
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. cbn [option_map] in returned.
+  injection returned as <-.
+  apply sq. exists (tCase ci p c brs), (case_type (case_predicate_context ci.(ci_ind) md ind_body p) p inds c).
+  split.
+  - eapply type_Case; try eassumption.
+    + constructor; [|exact typed_branches].
+      unfold wf_branches, wf_branches_gen. apply All2_Forall2. exact shapes.
+    + exact (case_type_sorting (wfΣ := wfΣ) (p := p) declared typed_motive side typed_scrutinee).
+  - split; [|reflexivity].
+    change (Ast.tCase ci (template_erased_predicate p) (trans c) (map template_erased_branch brs) =
+      Ast.tCase ci rawp rawc (map fst branches)).
+    now rewrite erased_p, erased_c, erased_branches.
+Qed.
+Local Lemma open_case_predicate_read size depth (p : Ast.predicate Ast.term) :
+  open_case_predicate size depth (Ast.map_predicate_k id (K.map_free (K.name_index size)) depth p) =
+  Ast.map_predicate_k id (K.map_free (K.name_index (depth + size))) 0 p.
+Proof.
+  destruct p as [u params names ret inv].
+  unfold open_case_predicate, Ast.map_predicate_k, Ast.map_predicate.
+  cbn [Ast.puinst Ast.pparams Ast.pcontext Ast.preturn Ast.pinvert id].
+  assert (arguments : forall t, K.syntax (K.open_binders size depth
+      (K.encode (K.map_free (K.name_index size) depth t))) =
+      K.map_free (K.name_index (depth + size)) 0 t).
+  { intro. exact (f_equal K.syntax (K.open_binders_read size depth t)). }
+  assert (motive : K.syntax (K.open_binders_at size depth (length names)
+      (K.encode (K.map_free (K.name_index size) (length names + depth) ret))) =
+      K.map_free (K.name_index (depth + size)) (length names + 0) ret).
+  { rewrite Nat.add_0_r, (Nat.add_comm (length names) depth).
+    exact (f_equal K.syntax (K.open_binders_at_read size depth (length names) ret)). }
+  rewrite motive, map_map.
+  assert (mapped : forall xs,
+    map (fun t => K.syntax (K.open_binders size depth
+      (K.encode (K.map_free (K.name_index size) depth t)))) xs =
+    map (K.map_free (K.name_index (depth + size)) 0) xs).
+  { intro. now apply map_ext. }
+  rewrite mapped. destruct inv; cbn [option_map]; [rewrite map_map, mapped|]; reflexivity.
+Qed.
+
 Theorem infer_at_sound valid_sort valid_instance
     (valid_instance_spec : forall univs inst,
        valid_instance univs inst = true -> consistent_instance_ext Σ univs inst)
@@ -1401,6 +1730,69 @@ Proof.
   - now apply infer_constant_sound.
   - apply (infer_inductive_sound _ valid_instance_spec Γ ind u [] [] wfΓ). constructor.
   - apply (infer_constructor_sound _ valid_instance_spec Γ ind n u [] [] wfΓ). constructor.
+  - rewrite open_case_predicate_read.
+    cbn [Ast.map_predicate_k Ast.pparams Ast.pinvert Ast.pcontext Ast.preturn].
+    rewrite !map_map.
+    cbn [Ast.map_branch Ast.bcontext Ast.bbody].
+    lazymatch goal with
+    | |- context [match option_map (map ?encode_arg) ?inversion with
+                  | Some args => map ?callback args | None => [] end] =>
+      replace (match option_map (map encode_arg) inversion with
+               | Some args => map callback args | None => [] end)
+        with (match inversion with
+              | Some args => map (fun a => callback (encode_arg a)) args | None => [] end)
+        by (destruct inversion; cbn [option_map]; [now rewrite map_map|reflexivity])
+    end.
+    change (positive_inference Γ (Ast.tCase ci p c branches)
+      (infer_case declarations universes unfolds valid_instance (encoded_context Γ) ci
+        (Ast.map_predicate_k id (K.map_free (K.name_index (depth + size))) 0 p)
+        (K.syntax (K.open_binders size depth (K.read_at size depth c)))
+        (map (fun a => (K.open_binders size depth (K.read_at size depth a),
+          infer_at declarations universes unfolds valid_sort valid_instance guard size depth
+            (K.syntax (K.read_at size depth a)) (encoded_context Γ))) p.(Ast.pparams))
+        (match p.(Ast.pinvert) with
+        | Some terms => map (fun a => (K.open_binders size depth (K.read_at size depth a),
+            infer_at declarations universes unfolds valid_sort valid_instance guard size depth
+              (K.syntax (K.read_at size depth a)) (encoded_context Γ))) terms
+        | None => []
+        end)
+        (fun inner => infer_at declarations universes unfolds valid_sort valid_instance guard size
+          (length p.(Ast.pcontext) + depth)
+          (K.syntax (K.read_at size (length p.(Ast.pcontext) + depth) p.(Ast.preturn))) inner)
+        (infer_at declarations universes unfolds valid_sort valid_instance guard size depth
+          (K.syntax (K.read_at size depth c)) (encoded_context Γ))
+        (map (fun br =>
+          (br.(Ast.bcontext), fun inner => infer_at declarations universes unfolds valid_sort valid_instance guard size
+            (length br.(Ast.bcontext) + depth)
+            (K.syntax (K.read_at size (length br.(Ast.bcontext) + depth) br.(Ast.bbody))) inner)) branches))).
+    rewrite K.open_binders_read, lengths.
+    lazymatch goal with
+    | |- positive_inference _ _ (infer_case _ _ _ _ _ _ _ _ _ _ _ _ (map ?callback branches)) =>
+      let raw_callback := (eval cbv beta iota zeta delta [snd] in
+        (fun br : Ast.branch Ast.term => (br, snd (callback br)))) in
+      replace (map callback branches) with (map case_input_names (map raw_callback branches))
+        by (rewrite map_map; reflexivity);
+      replace branches with (map fst (map raw_callback branches)) at 1
+        by (rewrite map_map; first [apply List.map_id | symmetry; apply List.map_id])
+    end.
+    eapply infer_case_sound; [exact valid_instance_spec|exact wfΓ| | | |now apply IH|].
+    + destruct p as [instance params names motive inversion].
+      induction params as [|a rest IHrest]; cbn [Ast.pparams map]; constructor.
+      * split; [now rewrite K.open_binders_read, lengths|now apply IH].
+      * exact IHrest.
+    + destruct p as [instance params names motive [indices|]]; cbn [Ast.pinvert];
+        intros inversion selected; [injection selected as <-|discriminate].
+      induction indices as [|a rest IHrest]; cbn [map]; constructor.
+      * split; [now rewrite K.open_binders_read, lengths|now apply IH].
+      * exact IHrest.
+    + destruct p as [instance params names motive inversion].
+      intros Δ wfΔ length_context. apply IH; [|exact wfΔ].
+      rewrite trans_local_length. unfold app_context. rewrite length_app, length_context.
+      rewrite trans_local_length in lengths. cbn [fst]. lia.
+    + induction branches as [|[names body] rest IHrest]; cbn [map]; constructor; [|exact IHrest].
+      intros Δ wfΔ length_context. apply IH; [|exact wfΔ].
+      rewrite trans_local_length. unfold app_context. rewrite length_app, length_context.
+      rewrite trans_local_length in lengths. cbn [fst]. lia.
   - change (positive_inference Γ (Ast.tProj p c)
       (infer_projection declarations universes unfolds (encoded_context Γ) p
         (K.open_binders size depth (K.read_at size depth c))

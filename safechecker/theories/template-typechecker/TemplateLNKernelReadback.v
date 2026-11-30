@@ -503,6 +503,29 @@ Proof.
   reflexivity.
 Qed.
 
+Fixpoint open_binders_at size count depth (body : term) : term :=
+  match count with
+  | 0 => body
+  | S rest =>
+    open_binders_at (S size) rest depth
+      (encode (map_free_shared (open_name size) (rest + depth) (syntax body)))
+  end.
+
+Lemma open_binders_at_read size count depth raw :
+  open_binders_at size count depth (read_at size (count + depth) raw) =
+  read_at (count + size) depth raw.
+Proof.
+  revert size. induction count as [|count IH]; intro size; [reflexivity|].
+  cbn [open_binders_at Nat.add].
+  assert (oldest : encode (map_free_shared (open_name size) (count + depth)
+      (syntax (read_at size (S (count + depth)) raw))) =
+    read_at (S size) (count + depth) raw).
+  { unfold read_at, map_free_shared, syntax_equal. cbn [syntax].
+    now rewrite map_free_open. }
+  rewrite oldest, IH. replace (count + S size) with (S count + size) by lia.
+  reflexivity.
+Qed.
+
 (** Store each declaration in the names of its original tail. Lookup
     returns the stored terms directly, without lifting them. *)
 Definition context := list (TemplateBasicAst.context_decl term).

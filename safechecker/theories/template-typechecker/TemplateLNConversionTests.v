@@ -1982,3 +1982,26 @@ Proof. observe_kernel_fix_typing. Qed.
 Example kernel_typing_rejects_a_recursive_guard_decline :
   kernel_fix_typing_fixture (fun _ _ _ => false) ↦ None.
 Proof. observe_kernel_fix_typing. Qed.
+
+Local Definition kernel_bool_case_for_typing indices :=
+  Ast.tCase ln_case_info
+    {| Ast.puinst := []; Ast.pparams := []; Ast.pcontext := [label];
+      Ast.preturn := direct_B; Ast.pinvert := indices |}
+    direct_true [ln_case_branch direct_true; ln_case_branch direct_true].
+
+Example kernel_typing_checks_a_case_with_its_motive_and_branches :
+  kernel_infer_fixture [] (kernel_bool_case_for_typing (Some [])) ↦
+    Some (KFull.read 0
+      (Ast.mkApps (Ast.tLambda label direct_B direct_B) [direct_true])).
+Proof.
+  unfold kernel_infer_fixture, kernel_bool_case_for_typing, ln_case_branch, KTyping.infer.
+  cbn [length KFull.read_context KFull.read_at KFull.read KFull.syntax KFull.map_free_shared
+    TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at].
+  unfold KTyping.infer_case, KTyping.check_case_branches,
+    KTyping.infer_sort, KTyping.check, KTyping.bind_some.
+  observe_encoded_typing.
+Qed.
+
+Example kernel_typing_declines_a_case_without_inversion_indices :
+  kernel_infer_fixture [] (kernel_bool_case_for_typing None) ↦ None.
+Proof. apply hasdef_ret. Qed.
