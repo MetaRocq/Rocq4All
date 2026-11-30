@@ -1412,3 +1412,24 @@ inputs stopped at parsing or import.
 
 [Validation](../tools/benchmarks/ln-checker-m0/kernel-encoded-view-validation.json) ·
 [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-encoded-view-assumptions.txt)
+
+### Encoded checking over an environment prefix
+
+The opt-in native mode `--encoded-environment` checks cast-free ordinary
+constants with encoded inference and conversion against its own checked
+prefix. Tagged quotient declarations use the quotient schema check.
+Inductives and registered primitive declarations use their dedicated checks.
+The worker declines ordinary constants with casts before constructing the
+checked view. The existing complete entry remains available for original
+Template input.
+
+The positive soundness theorem `check_environment_encoded_sound` certifies
+accepted environments and their checked views. The full environment fixture
+run accepted 42 inputs with identical checked output and declined the same
+three as the reference. Eighteen inputs stopped at parsing or import. Running
+the existing complete entry on the same fixtures produced the same outcomes.
+Eight modules and 227 examples passed under normal universe checking. The
+assumption audit stayed within the reference globals.
+
+[Validation](../tools/benchmarks/ln-checker-m0/kernel-encoded-environment-validation.json) ·
+[Assumptions](../tools/benchmarks/ln-checker-m0/kernel-encoded-environment-assumptions.txt)

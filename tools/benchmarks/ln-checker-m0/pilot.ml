@@ -61,10 +61,11 @@ let same_environment left right =
   same_export left_header right_header
   && compare_declarations left.Ast.Env.declarations right.Ast.Env.declarations
 
-let check_environment raw =
+let check_environment encoded raw =
   let execute computation = computation.Partial.value (Obj.repr ()) in
   let result, fast = elapsed (fun () ->
-    execute (LNComparisonPilot.pilot_ln_environment complete use_cache fuel raw)) in
+    if encoded then execute (LNComparisonPilot.pilot_encoded_environment raw)
+    else execute (LNComparisonPilot.pilot_ln_environment complete use_cache fuel raw)) in
   Printf.eprintf "LN environment %s %.9fs\n%!" (verdict result) fast;
   let reference, base = elapsed (fun () ->
     execute (LNComparisonPilot.pilot_reference_environment raw)) in
@@ -92,7 +93,8 @@ let () =
     | LeanTranslate.ImportOk env -> env
     | _ -> failwith "Lean export translation declined"
   in
-  if name_filter = Some "--environment" then check_environment raw
+  if name_filter = Some "--encoded-environment" then check_environment true raw
+  else if name_filter = Some "--environment" then check_environment false raw
   else begin
     let probe_only = name_filter = Some "--probe" in
     let encoded_views = name_filter = Some "--encoded-views" in

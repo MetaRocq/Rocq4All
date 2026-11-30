@@ -14,6 +14,7 @@ From MetaRocq.SafeChecker Require Import TemplateLNSyntax TemplateLNReadback Tem
 From MetaRocq.Utils Require Import PartialFixpoint.
 From MetaRocq.SafeChecker Require Import TemplateConversionDirectTests.
 From MetaRocq.SafeChecker Require TemplateDirectQuotTests.
+From MetaRocq.SafeChecker Require TemplateDirectDeclarationTests.
 From Partial Require Import PFix.
 From Partial Require Import Util Partial.
 Import ListNotations.
@@ -2125,3 +2126,18 @@ Qed.
 Example kernel_typing_declines_a_case_without_inversion_indices :
   kernel_infer_fixture [] (kernel_bool_case_for_typing None) ↦ None.
 Proof. apply hasdef_ret. Qed.
+
+Example encoded_environment_declines_an_original_cast :
+  let open_prefix := MetaRocq.Common.Environment.Retroknowledge.empty in
+  let raw := Ast.Env.ConstantDecl (TemplateDirectDeclarationTests.declaration_test_constant
+    (Ast.tCast ty Cast (Ast.tSort Sort.sProp)) None) in
+  TemplateLNEnvironment.check_environment_encoded false
+    TemplateDirectDeclarationTests.declaration_test_guard direct_reject_inductive
+    (direct_prefix TemplateDirectDeclarationTests.declaration_test_univs open_prefix
+      [(TemplateDirectDeclarationTests.declaration_test_kn "cast"%bs, raw)]) ↦ None.
+Proof.
+  cbv zeta.
+  eapply direct_bind_none.
+  eapply direct_bind_some; [apply hasdef_ret|].
+  apply direct_bind_none. eapply direct_bind_none. apply hasdef_ret.
+Qed.
