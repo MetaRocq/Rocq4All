@@ -1037,6 +1037,32 @@ Definition contract_singleton declarations
   end.
 
 
+Local Definition relevant_case declarations ci :=
+  match template_inductive declarations ci.(ci_ind) with
+  | Some (_, idecl) => ReflectEq.eqb idecl.(Ast.Env.ind_relevance) Relevant
+  | None => false
+  end.
+
+(** Attempt guarded singleton contraction at the head demanded by a relevant
+    case, keeping the surrounding predicate and branches intact. *)
+Fixpoint contract_singleton_receiver declarations compare locals (subject : Ast.term)
+    : partial (option K.term) :=
+  match subject with
+  | Ast.tCase ci p receiver branches =>
+      if relevant_case declarations ci then
+        p_bind (contract_singleton_receiver declarations compare locals receiver)
+          (fun next => p_ret (option_map (fun next =>
+            K.encode (Ast.tCase ci p (K.syntax next) branches)) next))
+      else contract_singleton declarations compare locals Relevant (K.encode subject)
+  | _ => contract_singleton declarations compare locals Relevant (K.encode subject)
+  end.
+
+Definition contract_singleton_in_head declarations compare locals rel (subject : K.term) :=
+  match rel with
+  | Irrelevant => p_ret None
+  | Relevant => contract_singleton_receiver declarations compare locals (K.syntax subject)
+  end.
+
 Local Definition raw_singleton_plan declarations raw :=
   with_singleton declarations raw (fun ci p receiver md body cd br =>
       match p.(Ast.pinvert) with
@@ -1755,12 +1781,6 @@ Local Definition contract_redex declarations universes unfolds (locals : K.conte
           | None => contract_case declarations universes (length locals) r subject
           end
       end
-  end.
-
-Local Definition relevant_case declarations ci :=
-  match template_inductive declarations ci.(ci_ind) with
-  | Some (_, idecl) => ReflectEq.eqb idecl.(Ast.Env.ind_relevance) Relevant
-  | None => false
   end.
 
 Local Definition fix_argument_index defs index :=
@@ -3875,6 +3895,195 @@ Proof.
   now rewrite erased.
 Qed.
 
+Local Lemma plain_relevant_case_receiver declarations Γ source T ci p c brs :
+  template_environment_view Σ declarations ->
+  unlifted source -> typing Σ Γ source T ->
+  trans source = Ast.tCase ci p c brs ->
+  relevant_case declarations ci = true ->
+  ∥ { predicate : predicate term & { receiver : term & { branches : list (branch term) &
+    (source = tCase ci predicate receiver branches) ×
+    (TemplateConversionCase.template_erased_predicate predicate = p) × (trans receiver = c) ×
+    (map TemplateConversionCase.template_erased_branch branches = brs) ×
+    typed_relevant (Σ := Σ) Γ receiver }}} ∥.
+Proof.
+  intros view plain typed erased relevant.
+  destruct source as [index|var|ev es|s|s s' A|na sa sb C D|na sa sb C D body|na sb v C body D
+    |na sa sb C D f a|kn u|ind u args|ind k u args|info pred receiver branches
+    |pr u params sort receiver|defs index|defs index|prim|A s' f|ind n];
+    try contradiction plain; try solve [cbn in erased; discriminate erased].
+  all: try solve [cbn in erased; destruct (trans f); discriminate erased].
+  all: try solve [cbn in erased; destruct (map trans args); discriminate erased].
+  all: try solve [destruct prim as [? []]; discriminate erased].
+  injection erased as info_eq pred_eq receiver_eq branches_eq. subst info.
+  destruct (ComputationalSoundness.annotated_case_parts typed)
+    as [ps [md [idecl [declared [returned [scrutinee [side checked_branches]]]]]]].
+  destruct (template_view_eliminable _ _ view ci.(ci_ind) md idecl declared
+    (template_typed_case_eliminable wfΣ _ _ _ _ _ _ _ _ typed declared))
+    as [rawmd [rawid [[block metadata] lookup]]].
+  unfold relevant_case in relevant. rewrite lookup in relevant.
+  rewrite (TemplateConversionCase.template_translated_relevance _ _ _ _ _ _ metadata) in relevant.
+  apply ReflectEq.eqb_eq in relevant.
+  destruct (TemplateConversionPartialEndpoint.template_case_scrutinee_relevant
+    wfΣ hInj hNorm declared relevant typed scrutinee) as [r [receiver_sorted [receiver_relevance]]].
+  constructor. exists pred, receiver, branches. split; [reflexivity|].
+  split; [exact pred_eq|]. split; [exact receiver_eq|]. split; [exact branches_eq|].
+  eexists _, r. split; [exact scrutinee|]. split; [exact receiver_sorted|].
+  destruct r; cbn in *; first [reflexivity | discriminate].
+Qed.
+
+Local Lemma relevant_case_receiver declarations Γ source T ci p c brs :
+  template_environment_view Σ declarations ->
+  typing Σ Γ source T ->
+  trans source = Ast.tCase ci p c brs ->
+  relevant_case declarations ci = true ->
+  ∥ { receiver : term & (trans receiver = c) * typed_relevant (Σ := Σ) Γ receiver } ∥.
+Proof.
+  intros view typed erased relevant.
+  destruct (UntypedSpineNormal.strip_lifts_typing typed) as [A core].
+  pose proof (TemplateConversionPartialSoundness.strip_lifts_unlifted source) as plain.
+  rewrite <- trans_strip_lifts in erased.
+  destruct (plain_relevant_case_receiver declarations Γ _ A ci p c brs
+    view plain core erased relevant) as [[pred [receiver [branches [_ [_ [same [_ checked]]]]]]]].
+  constructor. exists receiver. exact (same, checked).
+Qed.
+
+Local Lemma encoded_case_receiver_reaches declarations Γ source ci p c brs next :
+  template_environment_view Σ declarations ->
+  typed_relevant (Σ := Σ) Γ source ->
+  trans source = Ast.tCase ci p c brs ->
+  relevant_case declarations ci = true ->
+  (forall receiver, typed_relevant (Σ := Σ) Γ receiver -> trans receiver = c ->
+    next = K.read (length Γ) (K.close (length Γ) next) /\
+    reaches (Σ := Σ) Γ receiver (K.close (length Γ) next)) ->
+  next = K.read (length Γ) (K.close (length Γ) next) /\
+  reaches (Σ := Σ) Γ source (Ast.tCase ci p (K.close (length Γ) next) brs).
+Proof.
+  intros view typed erased relevant receiver_step.
+  assert (plain_case : forall t, unlifted t -> typed_relevant (Σ := Σ) Γ t ->
+    trans t = Ast.tCase ci p c brs ->
+    next = K.read (length Γ) (K.close (length Γ) next) /\
+    reaches (Σ := Σ) Γ t (Ast.tCase ci p (K.close (length Γ) next) brs)).
+  { intros t plain tr same.
+    destruct tr as (A & s & assigned & sorted & nonproof).
+    destruct (plain_relevant_case_receiver declarations Γ t A ci p c brs
+      view plain assigned same relevant)
+      as [[pred [receiver [branches [shape [pred_eq [receiver_eq [branches_eq receiver_typed]]]]]]]].
+    subst t.
+    destruct (receiver_step receiver receiver_typed receiver_eq) as [encoded reached].
+    split; [exact encoded|].
+    intros T checked.
+    destruct receiver_typed as (Treceiver & r & scrutinee & _).
+    destruct (reached _ scrutinee) as [[target [target_eq converted]]].
+    constructor. exists (tCase ci pred target branches). split.
+    - cbn [trans]. unfold TemplateConversionCase.template_erased_predicate in pred_eq.
+      unfold TemplateConversionCase.template_erased_branch in branches_eq.
+      now rewrite pred_eq, target_eq, branches_eq.
+    - eapply (ComputationalSoundness.case_scrutinee_comparison_sound wfΣ checked).
+      intros U typed_receiver. exact (PCUICNormalSound.conversion_retype wfΣ converted typed_receiver). }
+  exact (reaches_encoded_receiver Γ _ _ next plain_case source typed erased).
+Qed.
+
+Local Lemma singleton_receiver_reaches declarations compare Γ :
+  template_environment_view Σ declarations ->
+  (forall Δ X Y s,
+    typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
+    compare (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true ->
+    ∥ convSpec0 typing Σ Δ X Y (tSort s) ∥) ->
+  forall raw source result, trans source = raw -> typed_relevant (Σ := Σ) Γ source ->
+  contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) raw) ↦ Some result ->
+  result = K.read (length Γ) (K.close (length Γ) result) /\
+  reaches (Σ := Σ) Γ source (K.close (length Γ) result).
+Proof.
+  intros view comparison. fix IH 1.
+  intros raw source result erased typed observed.
+  destruct raw as [index|var|ev es|s|subject kind A|na A B|na A body|na v A body
+    |fn args|kn u|ind u|ind k u|ci p c brs|pr receiver|defs index|defs index|w|f|string|u vals def A|ind n].
+  all: try solve [
+    lazymatch type of erased with trans ?t = ?raw =>
+      change (contract_singleton declarations compare (K.read_context (trans_local Γ))
+        Relevant (K.read (length Γ) raw) ↦ Some result) in observed;
+      rewrite <- erased in observed;
+      exact (contract_singleton_reaches declarations compare Γ source result view comparison typed observed)
+    end].
+  cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
+    K.map_free K.map_free_step K.syntax contract_singleton_receiver] in observed.
+  destruct (relevant_case declarations ci) eqn:relevant.
+  2:{ change (contract_singleton declarations compare (K.read_context (trans_local Γ))
+        Relevant (K.read (length Γ) (Ast.tCase ci p c brs)) ↦ Some result) in observed.
+      rewrite <- erased in observed.
+      exact (contract_singleton_reaches declarations compare Γ source result view comparison typed observed). }
+  apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in observed as [next [stepped returned]].
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+  destruct next as [next|]; [|discriminate].
+  injection returned as <-.
+  destruct (encoded_case_receiver_reaches declarations Γ source ci p c brs next
+    view typed erased relevant) as [encoded reached].
+  { intros receiver receiver_typed shape. exact (IH c receiver next shape receiver_typed stepped). }
+  assert (read_case :
+    K.encode (Ast.tCase ci
+      (Ast.map_predicate_k id (K.map_free (K.name_index (length Γ))) 0 p)
+      (K.syntax next) (Ast.map_branches_k (K.map_free (K.name_index (length Γ))) 0 brs)) =
+    K.read (length Γ) (Ast.tCase ci p (K.close (length Γ) next) brs)).
+  { rewrite encoded at 1. reflexivity. }
+  rewrite read_case, K.close_read. exact (conj eq_refl reached).
+Qed.
+
+Theorem contract_singleton_in_head_reaches declarations compare Γ source result :
+  template_environment_view Σ declarations ->
+  (forall Δ X Y s,
+    typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
+    compare (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true ->
+    ∥ convSpec0 typing Σ Δ X Y (tSort s) ∥) ->
+  typed_relevant (Σ := Σ) Γ source ->
+  contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (trans source)) ↦ Some result ->
+  result = K.read (length Γ) (K.close (length Γ) result) /\
+  reaches (Σ := Σ) Γ source (K.close (length Γ) result).
+Proof.
+  intros view comparison typed.
+  exact (singleton_receiver_reaches declarations compare Γ view comparison
+    (trans source) source result eq_refl typed).
+Qed.
+
+Theorem contract_singleton_in_head_defined declarations compare Γ source T :
+  template_environment_view Σ declarations -> typing Σ Γ source T ->
+  (forall Δ X Y s, typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
+    defined (compare (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)))) ->
+  defined (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (trans source))).
+Proof.
+  intros view typed compares.
+  assert (defined_raw : forall raw t A, typing Σ Γ t A -> trans t = raw ->
+    defined (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+      Relevant (K.read (length Γ) raw))).
+  { fix IH 1. intros raw t A checked same.
+    destruct raw as [index|var|ev es|s|subject kind ty|na ty B|na ty body|na v ty body
+      |fn args|kn u|ind u|ind k u|ci p c brs|pr receiver|defs index|defs index|w|f|string|u vals def ty|ind n].
+    all: try solve [
+      lazymatch type of same with trans ?t = ?raw =>
+        change (defined (contract_singleton declarations compare (K.read_context (trans_local Γ))
+          Relevant (K.read (length Γ) raw)));
+        rewrite <- same;
+        exact (contract_singleton_defined declarations compare Γ t A view checked compares)
+      end].
+    cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
+      K.map_free K.map_free_step K.syntax contract_singleton_receiver].
+    destruct (relevant_case declarations ci) eqn:relevant.
+    - destruct (relevant_case_receiver declarations Γ t A ci p c brs view checked same relevant)
+        as [[receiver [shape receiver_typed]]].
+      destruct receiver_typed as (R & r & assigned & _).
+      cbn [p_bind]. exists (IH c receiver R assigned shape). constructor.
+    - change (defined (contract_singleton declarations compare (K.read_context (trans_local Γ))
+        Relevant (K.read (length Γ) (Ast.tCase ci p c brs)))).
+      pose proof (contract_singleton_defined declarations compare Γ t A view checked compares) as ready.
+      now rewrite same in ready. }
+  exact (defined_raw (trans source) source T typed eq_refl).
+Qed.
+
 End Soundness.
 
 (** Counted reference execution serves as a proof witness for termination.
@@ -5088,6 +5297,88 @@ Proof.
   exists (reduce_head_typed_defined unfolds Γ lhs A s left sorted proof_sort).
   exists (reduce_head_typed_defined unfolds Γ rhs A s right sorted proof_sort).
   constructor.
+Qed.
+
+
+Theorem contract_singleton_in_head_typed_work_decreases compare Γ source T result residual cost :
+  typing Σ Γ source T ->
+  (forall Δ X Y s,
+    typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
+    compare (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true ->
+    ∥ Chain Σ Δ X Y ∥) ->
+  contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (trans source)) ↦ Some result ->
+  @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ) completed
+    (trans_local Γ) (trans source) residual cost ->
+  exists remaining, @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ)
+    completed (trans_local Γ) (K.close (length Γ) result) residual remaining /\ remaining < cost.
+Proof.
+  intros typed comparison observed worked.
+  pose proof (template_completed_environment_view wfΣ declarations translated) as view.
+  pose (work := @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ)
+    completed (trans_local Γ)).
+  assert (decreases : forall raw t A target,
+    typing Σ Γ t A -> trans t = raw ->
+    contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+      Relevant (K.read (length Γ) raw) ↦ Some target ->
+    forall residual cost, work raw residual cost ->
+    exists remaining, work (K.close (length Γ) target) residual remaining /\ remaining < cost).
+  { fix IH 1. intros raw t A target checked same stepped output count execution.
+    destruct raw as [index|var|ev es|s|subject kind ty|na ty B|na ty body|na v ty body
+      |fn args|kn u|ind u|ind k u|ci p c brs|pr receiver|defs index|defs index|w|f|string|u vals def ty|ind n].
+    all: try solve [
+      lazymatch type of same with trans ?t = ?raw =>
+        change (contract_singleton declarations compare (K.read_context (trans_local Γ))
+          Relevant (K.read (length Γ) raw) ↦ Some target) in stepped;
+        rewrite <- same in stepped, execution;
+        exact (contract_singleton_typed_work_decreases compare Γ t A target output count
+          checked comparison stepped execution)
+      end].
+    cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
+      K.map_free K.map_free_step K.syntax contract_singleton_receiver] in stepped.
+    destruct (relevant_case declarations ci) eqn:relevant.
+    2:{ change (contract_singleton declarations compare (K.read_context (trans_local Γ))
+          Relevant (K.read (length Γ) (Ast.tCase ci p c brs)) ↦ Some target) in stepped.
+        rewrite <- same in stepped, execution.
+        exact (contract_singleton_typed_work_decreases compare Γ t A target output count
+          checked comparison stepped execution). }
+    apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in stepped as [next [receiver_step returned]].
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+    destruct next as [next|]; [|discriminate].
+    injection returned as <-.
+    destruct (relevant_case_receiver wfΣ hInj hNorm declarations Γ t A ci p c brs
+      view checked same relevant) as [[receiver [shape receiver_typed]]].
+    assert (guard_sound : forall Δ X Y s,
+        typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
+        compare (K.read_context (trans_local Δ))
+          (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true ->
+        ∥ convSpec0 typing Σ Δ X Y (tSort s) ∥).
+    { intros Δ X Y r X_typed Y_typed accepted.
+      destruct (comparison Δ X Y r X_typed Y_typed accepted) as [chain].
+      constructor. eapply (chain_conversion_at_sort wfΣ hNorm hInj hComparison);
+        eauto using PCUICNormalForms.normal_sort_eqb_refl. }
+    pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations compare Γ
+      view guard_sound c receiver next shape receiver_typed receiver_step)) as encoded.
+    destruct receiver_typed as (Treceiver & r & assigned & _).
+    assert (read_case :
+      K.encode (Ast.tCase ci
+        (Ast.map_predicate_k id (K.map_free (K.name_index (length Γ))) 0 p)
+        (K.syntax next) (Ast.map_branches_k (K.map_free (K.name_index (length Γ))) 0 brs)) =
+      K.read (length Γ) (Ast.tCase ci p (K.close (length Γ) next) brs)).
+    { rewrite encoded at 1. reflexivity. }
+    rewrite read_case, K.close_read.
+    unfold relevant_case in relevant.
+    destruct (template_inductive declarations ci.(ci_ind)) as [[md decl]|] eqn:found;
+      [|discriminate].
+    apply ReflectEq.eqb_eq in relevant.
+    destruct (TemplateDeltaStrictFocusProgress.relevant_case_frame declarations (template_universes Σ)
+      (trans_local Γ) ci p brs md decl found relevant) as [continue equation].
+    exact (TemplateDeltaStrictFocusProgress.frame_replay declarations (template_universes Σ)
+      completed (trans_local Γ) (fun subject => Ast.tCase ci p subject brs) continue
+      c (K.close (length Γ) next) output count equation
+      (IH c receiver Treceiver next assigned shape receiver_step) execution). }
+  exact (decreases (trans source) source T result typed eq_refl observed residual cost worked).
 Qed.
 
 End TypedWork.

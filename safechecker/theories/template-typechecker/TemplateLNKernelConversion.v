@@ -1125,7 +1125,7 @@ End Soundness.
 (** Guarded singleton contraction calls encoded type conversion, leaving the
     irrelevant scrutinee untouched. *)
 Definition run_singleton declarations universes unfolds locals rel subject :=
-  TemplateLNKernelSubstitution.contract_singleton declarations (run declarations universes unfolds) locals rel subject.
+  TemplateLNKernelSubstitution.contract_singleton_in_head declarations (run declarations universes unfolds) locals rel subject.
 
 Section SingletonSoundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
@@ -1145,7 +1145,7 @@ Theorem run_singleton_sound declarations unfolds Γ source result :
   OracleWhnfStatement.reaches (Σ := Σ) Γ source (K.close (length Γ) result).
 Proof.
   intros translated typed observed.
-  eapply (H.contract_singleton_reaches wfΣ hInj hNorm); [| |exact typed|exact observed].
+  eapply (H.contract_singleton_in_head_reaches wfΣ hInj hNorm); [| |exact typed|exact observed].
   - exact (template_completed_environment_view wfΣ declarations translated).
   - intros Δ X Y s left right guard.
     destruct (run_sorted_sound wfΣ hInj hHeads hNorm hComparison
@@ -1920,7 +1920,7 @@ Proof.
   rewrite encoding, K.close_read in replay.
   destruct replay as [remaining [replayed bounded]].
   assert (guard_ready : defined (run_singleton declarations universes unfolds locals Relevant (quoted exposed))).
-  { unfold run_singleton. eapply (H.contract_singleton_defined wfΣ).
+  { unfold run_singleton. eapply (H.contract_singleton_in_head_defined wfΣ hInj hNorm).
     - exact (template_completed_environment_view wfΣ declarations translated).
     - exact exposed_typed.
     - exact guard_defined. }
@@ -1937,7 +1937,7 @@ Proof.
     unfold run_singleton in guard_observed.
     assert (decreased :
       exists count, work (K.close (length Γ) next) residual count /\ count < remaining).
-    { eapply (H.contract_singleton_typed_work_decreases wfΣ hInj hHeads hNorm hComparison
+    { eapply (H.contract_singleton_in_head_typed_work_decreases wfΣ hInj hHeads hNorm hComparison
         translated _ _ _ _ _ _ _ exposed_typed); [|exact guard_observed|exact replayed].
       intros Δ X Y s0 left right compared.
       exact (run_sorted_sound wfΣ hInj hHeads hNorm hComparison

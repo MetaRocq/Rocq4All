@@ -1457,3 +1457,27 @@ The two-query audit used globals already present in the reference audit.
 
 [Validation](../tools/benchmarks/ln-checker-m0/kernel-cumul-completeness-validation.json) ·
 [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-cumul-completeness-assumptions.txt)
+
+### Guarded singleton exposure inside relevant cases
+
+The encoded head loop can now contract a guarded singleton in a relevant
+case's scrutinee. It keeps the enclosing predicate and branches, checks the
+singleton guard in the encoded field context, and leaves the proof receiver
+unevaluated. The loop then continues ordinary encoded head reduction, which
+can select the enclosing case's branch.
+
+The proof derives typed relevance for the demanded scrutinee, lifts the
+encoded step through the original case, and replays the counted head
+execution at strictly smaller cost. The typed replay theorem still assumes
+defined encoded comparisons for the singleton guard.
+
+Eight modules and 228 examples passed under normal universe checking. The
+new regression checks that a guarded singleton under a Bool case exposes
+the constructor and selects the corresponding branch. The extracted
+encoded environment checker matched all 63 focused fixture outcomes,
+including 42 accepted environments with identical checked output and three
+shared kernel declines. The two-query assumption audit stayed within the
+reference globals.
+
+[Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-receiver-validation.json) ·
+[Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-receiver-assumptions.txt)
