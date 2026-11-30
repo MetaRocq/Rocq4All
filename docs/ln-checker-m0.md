@@ -1066,3 +1066,21 @@ conversion backend.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-quotient-argument-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-quotient-argument-assumptions.txt)
+
+### Encoded head comparison without a caller budget
+
+The typed head comparison accepts at an SProp carrier before examining
+either operand. At other sorts, it checks exact encoded equality first.
+If the terms differ, it runs the encoded head loop on both sides and
+checks exact equality of the residuals. The annotated proof composes
+reachability of the two reducts with conversion of equal erasures.
+Definedness follows from accessibility of the head steps. A false result
+indicates that the residual comparison did not establish conversion.
+
+The six-module rebuild and 187 LN examples passed with ordinary universe
+checking. All globals in the fifteen-query audit occur in the reference
+audit. The complete environment pilot still uses its existing local
+conversion backend.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-head-comparison-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-head-comparison-assumptions.txt)

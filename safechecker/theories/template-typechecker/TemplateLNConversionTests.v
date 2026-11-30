@@ -1504,6 +1504,32 @@ Proof.
   apply KSubst.head_stable. reflexivity.
 Qed.
 
+Example kernel_head_residual_comparison_checks_a_reducible_case :
+  let constructor := Ast.mkApps (Ast.tConstruct direct_parameterized_variant 0 [])
+    [Ast.tRel 1; Ast.tRel 0] in
+  let stored := Ast.Env.vdef label constructor (direct_parameterized_variant_type (Ast.tRel 1)) in
+  let locals := KFull.read_context [stored; local_type; local_type] in
+  KSubst.compare_head_residuals direct_parameterized_case_env template_exact_universes
+    (fun _ => false) locals Sort.type0 (KFull.read 3 (kernel_parameterized_case (Ast.tRel 0)))
+    (KFull.read 3 (Ast.tRel 1)) ↦ true.
+Proof.
+  cbv zeta. unfold KSubst.compare_head_residuals. cbn [Sort.is_sprop].
+  assert (different : TemplateSyntaxEquality.eqb_template_term
+    (KFull.syntax (KFull.read 3 (kernel_parameterized_case (Ast.tRel 0))))
+    (KFull.syntax (KFull.read 3 (Ast.tRel 1))) = false) by reflexivity.
+  rewrite different.
+  eapply hasdef_bind.
+  - apply kernel_head_reduction_reaches_a_stable_case_result.
+  - eapply hasdef_bind.
+    + apply KSubst.reduce_head_execution. apply KSubst.head_stable. reflexivity.
+    + apply hasdef_ret.
+Qed.
+
+Example kernel_head_residual_comparison_handles_sprop_before_head_reduction :
+  KSubst.compare_head_residuals [] template_exact_universes (fun _ => false) [] Sort.sSProp
+    (KFull.read 0 (Ast.tRel 0)) (KFull.read 0 (Ast.tRel 1)) ↦ true.
+Proof. apply hasdef_ret. Qed.
+
 Example kernel_head_step_does_not_reduce_an_irrelevant_case_receiver :
   let info := {| ci_ind := direct_proof; ci_npar := 0; ci_relevance := Irrelevant |} in
   let proof := Ast.tLetIn irrelevant_label (Ast.tConstruct direct_proof 0 [])

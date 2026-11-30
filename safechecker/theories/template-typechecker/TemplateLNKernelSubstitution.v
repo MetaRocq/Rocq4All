@@ -21,6 +21,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateSyntaxEqualit
 From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback
   TemplateBetaSpine TemplateConversionDeltaHeights TemplateConversionDeltaHeightSoundness
   TemplateConversionVerdicts TemplateConversionPartial TemplateConversionSplitNeutrals
+  TemplateConversionLazyDeltaCorrectness
   TemplateConversionSimulations TemplateConversionSplitTypes
   TemplateConversionFoundations TemplateConversion TemplateConversionPartialProofs
   TemplateConversionEnvironmentModel TemplateConversionDeltaFreeCaseSoundness
@@ -1383,6 +1384,31 @@ Definition compare_heads declarations universes unfolds locals fuel r (left righ
         (K.syntax (contract_heads declarations universes unfolds locals fuel r right))
   end.
 
+(** Compare stable encoded heads, with a cheap exact comparison before reduction.
+    False means that this test did not produce a conversion certificate. *)
+Definition compare_head_residuals declarations universes unfolds locals
+    (s : sort) (left right : K.term) : partial bool :=
+  if Sort.is_sprop s then p_ret true
+  else if eqb_template_term (K.syntax left) (K.syntax right) then p_ret true
+  else
+    p_bind (reduce_head declarations universes unfolds locals Relevant left) (fun lhs =>
+    p_bind (reduce_head declarations universes unfolds locals Relevant right) (fun rhs =>
+    p_ret (eqb_template_term (K.syntax lhs) (K.syntax rhs)))).
+
+Theorem compare_head_residuals_defined declarations universes unfolds locals s left right :
+  let step := head_step declarations universes unfolds locals Relevant in
+  Acc (fun next current => step current = Some next) left ->
+  Acc (fun next current => step current = Some next) right ->
+  defined (compare_head_residuals declarations universes unfolds locals s left right).
+Proof.
+  cbn zeta. intros left_accessible right_accessible.
+  unfold compare_head_residuals. destruct (Sort.is_sprop s); [constructor|].
+  destruct (eqb_template_term (K.syntax left) (K.syntax right)); [constructor|].
+  cbn [p_bind].
+  exists (reduce_head_defined _ _ _ _ _ _ left_accessible).
+  exists (reduce_head_defined _ _ _ _ _ _ right_accessible). constructor.
+Qed.
+
 (** A sorted SProp carrier is enough for proof irrelevance. No
     comparison or reduction of either proof is needed. *)
 Definition compare_at_sort declarations universes unfolds locals fuel (s : sort) (left right : K.term) : bool :=
@@ -2662,6 +2688,38 @@ Proof.
     intros target typed erased. apply (IH target typed). now rewrite erased.
 Qed.
 
+Local Lemma join_same_erasure Γ t u : trans t = trans u ->
+  TemplateConversionJoin.template_erased_join Σ Γ Γ t u.
+Proof.
+  intros same.
+  apply (TemplateConversionPartialSoundness.template_partial_shortcut_sound wfΣ hInj hNorm).
+  rewrite same. apply TemplateConversionTwoContextsProgress.template_partial_shortcut_reflexive.
+Qed.
+
+Local Lemma equal_encoding_erasure size (t u : K.term) :
+  eqb_template_term (K.syntax t) (K.syntax u) = true ->
+  K.close size t = K.close size u.
+Proof.
+  destruct t as [t], u as [u]. cbn [K.syntax]. intros same.
+  apply (@ReflectEq.eqb_eq Ast.term template_term_reflect) in same. now subst.
+Qed.
+
+Local Lemma join_reachable_residuals Γ left right lhs rhs :
+  reaches (Σ := Σ) Γ left lhs -> reaches (Σ := Σ) Γ right rhs -> lhs = rhs ->
+  TemplateConversionJoin.template_erased_join Σ Γ Γ left right.
+Proof.
+  intros left_run right_run same A B typed_left typed_right.
+  destruct (left_run A typed_left) as [[t [et ct]]].
+  destruct (right_run B typed_right) as [[u [eu cu]]].
+  destruct (conv_typing wfΣ _ _ _ _ ct) as [_ typed_t].
+  destruct (conv_typing wfΣ _ _ _ _ cu) as [_ typed_u].
+  destruct (join_same_erasure Γ t u (eq_trans et (eq_trans same (eq_sym eu)))
+    A B typed_t typed_u) as [[t' [u' [ct' [cu' equal]]]]].
+  constructor. exists t', u'. split; [|split; [|exact equal]].
+  - eapply conv_Trans; [exact (typing_closed_context (wfΣ := wfΣ) typed_left)|exact ct|exact ct'].
+  - eapply conv_Trans; [exact (typing_closed_context (wfΣ := wfΣ) typed_right)|exact cu|exact cu'].
+Qed.
+
 (** The same residual test applies to values at a common carrier and
     to types at different sorts. An erased join retains both typings. *)
 Local Lemma compare_heads_join declarations universes unfolds Γ fuel left right :
@@ -2674,32 +2732,13 @@ Local Lemma compare_heads_join declarations universes unfolds Γ fuel left right
   TemplateConversionJoin.template_erased_join Σ Γ Γ left right.
 Proof.
   intros translated view scoped left_relevant right_relevant accepted.
-  assert (join_same_erasure : forall t u, trans t = trans u ->
-    TemplateConversionJoin.template_erased_join Σ Γ Γ t u).
-  { intros t u same.
-    apply (TemplateConversionPartialSoundness.template_partial_shortcut_sound wfΣ hInj hNorm).
-    rewrite same. apply TemplateConversionTwoContextsProgress.template_partial_shortcut_reflexive. }
-  assert (equal_erasure : forall t u,
-    eqb_template_term (K.syntax t) (K.syntax u) = true ->
-    K.close (length Γ) t = K.close (length Γ) u).
-  { intros [t] [u] equal. cbn [K.syntax] in equal.
-    apply (@ReflectEq.eqb_eq Ast.term template_term_reflect) in equal. now subst. }
   cbn [compare_heads] in accepted. apply Bool.orb_true_iff in accepted as [same|same].
-  - apply equal_erasure in same. rewrite !K.close_read in same.
+  - apply (equal_encoding_erasure (length Γ)) in same. rewrite !K.close_read in same.
     now apply join_same_erasure.
-  - apply equal_erasure in same.
-    intros A B typed_left typed_right.
-    destruct (contract_heads_reaches declarations universes unfolds Γ fuel left translated view scoped left_relevant A typed_left)
-      as [[t [et ct]]].
-    destruct (contract_heads_reaches declarations universes unfolds Γ fuel right translated view scoped right_relevant B typed_right)
-      as [[u [eu cu]]].
-    destruct (conv_typing wfΣ _ _ _ _ ct) as [_ typed_t].
-    destruct (conv_typing wfΣ _ _ _ _ cu) as [_ typed_u].
-    destruct (join_same_erasure t u (eq_trans et (eq_trans same (eq_sym eu)))
-      A B typed_t typed_u) as [[t' [u' [ct' [cu' equal]]]]].
-    constructor. exists t', u'. split; [|split; [|exact equal]].
-    + eapply conv_Trans; [exact (typing_closed_context (wfΣ := wfΣ) typed_left)|exact ct|exact ct'].
-    + eapply conv_Trans; [exact (typing_closed_context (wfΣ := wfΣ) typed_right)|exact cu|exact cu'].
+  - eapply join_reachable_residuals.
+    + eapply contract_heads_reaches; eassumption.
+    + eapply contract_heads_reaches; eassumption.
+    + now apply equal_encoding_erasure.
 Qed.
 
 Theorem compare_heads_sound declarations universes unfolds Γ fuel left right A s :
@@ -2767,6 +2806,46 @@ Proof.
     exists s. split; [exact sorted|].
     constructor. destruct s; try discriminate proof_sort; reflexivity.
   - eapply compare_heads_sound; eassumption.
+Qed.
+
+Theorem compare_head_residuals_sound declarations universes unfolds Γ left right A s :
+  template_constants_translated Σ declarations ->
+  template_environment_view Σ declarations ->
+  typing Σ Γ left A -> typing Σ Γ right A -> typing Σ Γ A (tSort s) ->
+  DeclarativeComparisonInjectivity Σ ->
+  compare_head_residuals declarations universes unfolds (K.read_context (trans_local Γ)) s
+    (K.read (length Γ) (trans left)) (K.read (length Γ) (trans right)) ↦ true ->
+  ∥ convSpec0 typing Σ Γ left right A ∥.
+Proof.
+  intros translated view typed_left typed_right sorted comparison computed.
+  unfold compare_head_residuals in computed.
+  destruct (Sort.is_sprop s) eqn:proof_sort.
+  - constructor. apply conv_PI; [exact typed_left|exact typed_right|].
+    exists s. split; [exact sorted|].
+    constructor. destruct s; try discriminate proof_sort; reflexivity.
+  - pose proof (scoped_bodies_from_context Γ
+      (closed_wf_local wfΣ (typing_wf_local typed_left))) as scoped.
+    destruct (eqb_template_term
+      (K.syntax (K.read (length Γ) (trans left)))
+      (K.syntax (K.read (length Γ) (trans right)))) eqn:same.
+    { eapply (compare_heads_sound declarations universes unfolds Γ 0).
+      1-8: eassumption. cbn [compare_heads]. now rewrite same. }
+    apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in computed as [lhs [left_run tail]].
+    apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in tail as [rhs [right_run returned]].
+    destruct returned as [witness returned]. specialize (returned witness).
+    change (eqb_template_term (K.syntax lhs) (K.syntax rhs) = true) in returned.
+    assert (left_relevant : typed_relevant (Σ := Σ) Γ left).
+    { exists A, s. exact (typed_left, (sorted, proof_sort)). }
+    assert (right_relevant : typed_relevant (Σ := Σ) Γ right).
+    { exists A, s. exact (typed_right, (sorted, proof_sort)). }
+    pose proof (join_reachable_residuals Γ left right _ _
+      (reduce_head_reaches declarations universes unfolds Γ left lhs translated view scoped
+        left_relevant left_run)
+      (reduce_head_reaches declarations universes unfolds Γ right rhs translated view scoped
+        right_relevant right_run)
+      (equal_encoding_erasure (length Γ) lhs rhs returned)) as joined.
+    exact (TemplateConversionErasureCoherence.template_erased_join_conversion
+      wfΣ hInj hHeads hNorm comparison joined typed_left typed_right (chain_nil Σ Γ A)).
 Qed.
 
 End Soundness.
