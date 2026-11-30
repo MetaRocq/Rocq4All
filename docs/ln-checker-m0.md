@@ -1645,3 +1645,25 @@ open.
 
 [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-coupled-validation.json)
 and [assumption audit](../tools/benchmarks/ln-checker-m0/kernel-coupled-assumptions.txt).
+
+### Typed head exposure and cumulativity for the coupled graph
+
+The coupled exposure proof reuses the counted replay induction. It
+preserves the retained weak-head result at no greater counted cost
+and establishes that both ordinary head steps and guarded singleton
+contraction stop at the encoded residual. Typed stopping agreement
+then identifies that residual with an annotated weak-head normal form.
+The retained execution appears in the proof.
+
+The coupled cumulativity theorem applies the existing deep-normal
+induction to the coupled callbacks. It accepts an annotated
+\`Raise\` witness given defined singleton guard comparisons and
+acceptance of annotated type chains by coupled conversion. General
+conversion progress and acceptance of those chains remain obligations.
+
+Eight modules compiled with normal universe checking, all 233 focused
+Rocq examples passed, and the four assumption queries stayed within the
+reference audit. This milestone changes proofs only.
+
+[Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-coupled-completeness-validation.json)
+[Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-coupled-completeness-assumptions.txt)
