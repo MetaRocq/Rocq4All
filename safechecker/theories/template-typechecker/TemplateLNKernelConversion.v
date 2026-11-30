@@ -1061,4 +1061,40 @@ Proof.
 Qed.
 End CumulativitySoundness.
 
+
+(** Guarded singleton contraction calls encoded type conversion, leaving the
+    irrelevant scrutinee untouched. *)
+Definition run_singleton declarations universes unfolds locals rel subject :=
+  H.contract_singleton declarations (run declarations universes unfolds) locals rel subject.
+
+Section SingletonSoundness.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ)
+  (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ).
+
+Theorem run_singleton_sound declarations unfolds Γ source result :
+  trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations ->
+  OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ source ->
+  run_singleton declarations (template_universes Σ) unfolds
+    (K.read_context (trans_local Γ)) Relevant (K.read (length Γ) (trans source)) ↦ Some result ->
+  result = K.read (length Γ) (K.close (length Γ) result) /\
+  OracleWhnfStatement.reaches (Σ := Σ) Γ source (K.close (length Γ) result).
+Proof.
+  intros translated typed observed.
+  eapply (H.contract_singleton_reaches wfΣ hInj hNorm); [| |exact typed|exact observed].
+  - exact (template_completed_environment_view wfΣ declarations translated).
+  - intros Δ X Y s left right guard.
+    destruct (run_sorted_sound wfΣ hInj hHeads hNorm hComparison
+      (declarations := declarations) translated unfolds Δ X Y s s left right guard) as [chain].
+    constructor.
+    eapply (chain_conversion_at_sort wfΣ hNorm hInj hComparison);
+      eauto using PCUICNormalForms.normal_sort_eqb_refl.
+Qed.
+
+End SingletonSoundness.
+
 End TemplateLNKernelConversion.

@@ -1217,3 +1217,22 @@ entry still uses the existing local conversion backend.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-case-types-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-case-types-assumptions.txt)
+
+### Guarded singleton contraction on encoded terms
+
+The singleton rule checks the original elimination metadata, requires
+inversion indices and proof-only fields, and compares the motive and
+branch types in the encoded field context. After a positive guard it
+constructs the field projections, materializes let fields, and
+instantiates the branch without evaluating the proof receiver.
+`run_singleton_sound` certifies the step when encoded conversion
+supplies the guard.
+
+Seven modules and 204 LN examples passed under ordinary universe
+checking. The new fixtures exercise a stuck proof receiver, a negative
+type guard, and missing inversion indices. The standalone singleton rule
+has yet to be connected to the encoded head loop or the complete
+environment entry.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-singleton-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-singleton-assumptions.txt)

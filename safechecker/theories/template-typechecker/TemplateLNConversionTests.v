@@ -1579,6 +1579,49 @@ Example kernel_head_residual_comparison_handles_sprop_before_head_reduction :
     (KFull.read 0 (Ast.tRel 0)) (KFull.read 0 (Ast.tRel 1)) ↦ true.
 Proof. apply hasdef_ret. Qed.
 
+Local Definition kernel_singleton_context :=
+  [Ast.Env.vass irrelevant_label (Ast.mkApps (Ast.tInd direct_proof []) [direct_true])].
+
+Local Definition kernel_singleton_case :=
+  let info := {| ci_ind := direct_proof; ci_npar := 0; ci_relevance := Relevant |} in
+  let predicate : Ast.predicate Ast.term :=
+    {| Ast.puinst := []; Ast.pparams := []; Ast.pcontext := [irrelevant_label; label];
+       Ast.preturn := direct_B; Ast.pinvert := Some [direct_true] |} in
+  Ast.tCase info predicate (Ast.tRel 0) [ln_case_branch direct_true].
+
+Example kernel_singleton_reduces_with_a_stuck_proof_receiver :
+  KSubst.contract_singleton direct_env (fun _ _ _ => p_ret (Some true))
+    (KFull.read_context kernel_singleton_context) Relevant
+    (KFull.read 1 kernel_singleton_case) ↦ Some (KFull.read 1 direct_true).
+Proof.
+  unfold KSubst.contract_singleton.
+  eapply hasdef_bind; apply hasdef_ret.
+Qed.
+
+Example kernel_singleton_requires_a_positive_type_guard :
+  KSubst.contract_singleton direct_env (fun _ _ _ => p_ret (Some false))
+    (KFull.read_context kernel_singleton_context) Relevant
+    (KFull.read 1 kernel_singleton_case) ↦ None.
+Proof.
+  unfold KSubst.contract_singleton.
+  eapply hasdef_bind; apply hasdef_ret.
+Qed.
+
+Example kernel_singleton_declines_without_inversion_indices :
+  let subject :=
+    match kernel_singleton_case with
+    | Ast.tCase info predicate receiver branches =>
+        Ast.tCase info
+          {| Ast.puinst := predicate.(Ast.puinst); Ast.pparams := predicate.(Ast.pparams);
+             Ast.pcontext := predicate.(Ast.pcontext); Ast.preturn := predicate.(Ast.preturn);
+             Ast.pinvert := None |} receiver branches
+    | term => term
+    end in
+  KSubst.contract_singleton direct_env (fun _ _ _ => p_ret (Some true))
+    (KFull.read_context kernel_singleton_context) Relevant
+    (KFull.read 1 subject) ↦ None.
+Proof. apply hasdef_ret. Qed.
+
 Module KConv := TemplateLNKernelConversion.
 
 Local Ltac kernel_comparison_graph :=

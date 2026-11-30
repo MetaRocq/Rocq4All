@@ -34,6 +34,11 @@ From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback
   TemplateConversionHeadStableComplete TemplateConversionSplitTotality.
 From MetaRocq.UntypedSafeChecker Require Import
   OracleWhnfAtoms OracleWhnfStatement OracleWhnfApp UntypedConversion UntypedRelevance UntypedSpineNormal.
+From MetaRocq.SafeChecker Require Import TemplateConversionAgreements.
+From MetaRocq.PCUIC.Conversion Require Import PCUICComputationalNormalCertification.
+From MetaRocq.PCUIC Require PCUICEquality.
+From MetaRocq.Utils Require All_Forall.
+Import TemplateConversionAgreements.TemplateConversionSingleton.
 Import ListNotations.
 
 Module TemplateLNKernelSubstitution.
@@ -56,34 +61,40 @@ Proof.
   now rewrite map_app.
 Qed.
 
-Local Lemma map_free_lift f amount raw : forall depth,
-  K.map_free f (amount + depth) (Ast.lift amount depth raw) =
-  Ast.lift amount depth (K.map_free f depth raw).
+Local Lemma map_free_lift_under f amount raw outer : forall cutoff,
+  K.map_free f (amount + (cutoff + outer)) (Ast.lift amount cutoff raw) =
+  Ast.lift amount cutoff (K.map_free f (cutoff + outer) raw).
 Proof.
-  revert raw. fix IH 1. intros raw depth.
+  revert raw. fix IH 1. intros raw cutoff.
   destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
     |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default A|ind n];
     cbn [K.map_free K.map_free_step Ast.lift]; try reflexivity.
-  - destruct (depth <=? i) eqn:shift; cbn [K.map_free K.map_free_step].
+  - destruct (cutoff <=? i) eqn:shift; cbn [K.map_free K.map_free_step].
     + apply Nat.leb_le in shift.
-      rewrite (proj2 (Nat.ltb_ge i depth) shift).
-      rewrite (proj2 (Nat.ltb_ge (amount + i) (amount + depth)) ltac:(lia)).
-      rewrite (proj2 (Nat.leb_le depth (depth + f (i - depth))) ltac:(lia)).
-      f_equal. replace (amount + i - (amount + depth)) with (i - depth) by lia. lia.
+      destruct (i <? cutoff + outer) eqn:bound.
+      * apply Nat.ltb_lt in bound.
+        now rewrite (proj2 (Nat.ltb_lt (amount + i) (amount + (cutoff + outer))) ltac:(lia)),
+          (proj2 (Nat.leb_le cutoff i) shift).
+      * apply Nat.ltb_ge in bound.
+        rewrite (proj2 (Nat.ltb_ge (amount + i) (amount + (cutoff + outer))) ltac:(lia)),
+          (proj2 (Nat.leb_le cutoff (cutoff + outer + f (i - (cutoff + outer)))) ltac:(lia)).
+        f_equal. replace (amount + i - (amount + (cutoff + outer))) with
+          (i - (cutoff + outer)) by lia. lia.
     + apply Nat.leb_gt in shift.
-      rewrite (proj2 (Nat.ltb_lt i depth) shift).
-      rewrite (proj2 (Nat.ltb_lt i (amount + depth)) ltac:(lia)).
-      now rewrite (proj2 (Nat.leb_gt depth i) shift).
+      now rewrite (proj2 (Nat.ltb_lt i (cutoff + outer)) ltac:(lia)),
+        (proj2 (Nat.ltb_lt i (amount + (cutoff + outer))) ltac:(lia)),
+        (proj2 (Nat.leb_gt cutoff i) shift).
   - f_equal. rewrite !map_map. induction args as [|arg args tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
   - now rewrite !IH.
-  - replace (S (amount + depth)) with (amount + S depth) by lia. now rewrite !IH.
-  - replace (S (amount + depth)) with (amount + S depth) by lia. now rewrite !IH.
-  - replace (S (amount + depth)) with (amount + S depth) by lia. now rewrite !IH.
+  - replace (S (amount + (cutoff + outer))) with (amount + (S cutoff + outer)) by lia. now rewrite !IH.
+  - replace (S (amount + (cutoff + outer))) with (amount + (S cutoff + outer)) by lia. now rewrite !IH.
+  - replace (S (amount + (cutoff + outer))) with (amount + (S cutoff + outer)) by lia. now rewrite !IH.
   - rewrite IH. f_equal. rewrite !map_map. induction args as [|arg args tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
   - rewrite IH. f_equal.
     + destruct p as [instance params context ret invert].
       unfold Ast.map_predicate_k, Ast.map_predicate. cbn.
-      replace (length context + (amount + depth)) with (amount + (length context + depth)) by lia.
+      replace (length context + (amount + (cutoff + outer))) with (amount + ((length context + cutoff) + outer)) by lia.
+      replace (length context + (cutoff + outer)) with ((length context + cutoff) + outer) by lia.
       rewrite IH. f_equal.
       * rewrite !map_map. induction params as [|arg params tail]; cbn [map]; [reflexivity|].
         now rewrite IH, tail.
@@ -93,21 +104,32 @@ Proof.
     + rewrite !map_map.
       induction branches as [|[context body] branches tail]; cbn [map]; [reflexivity|].
       rewrite tail. unfold Ast.map_branch. cbn.
-      replace (length context + (amount + depth)) with (amount + (length context + depth)) by lia.
+      replace (length context + (amount + (cutoff + outer))) with (amount + ((length context + cutoff) + outer)) by lia.
+      replace (length context + (cutoff + outer)) with ((length context + cutoff) + outer) by lia.
       now rewrite IH.
   - now rewrite IH.
   - f_equal. rewrite !length_map, !map_map. generalize (length defs) as size.
     induction defs as [|[name ty body rarg] defs tail]; intro size; cbn [map]; [reflexivity|].
     rewrite tail. unfold TemplateBasicAst.map_def. cbn.
-    replace (size + (amount + depth)) with (amount + (size + depth)) by lia.
+    replace (size + (amount + (cutoff + outer))) with (amount + ((size + cutoff) + outer)) by lia.
+    replace (size + (cutoff + outer)) with ((size + cutoff) + outer) by lia.
     now rewrite !IH.
   - f_equal. rewrite !length_map, !map_map. generalize (length defs) as size.
     induction defs as [|[name ty body rarg] defs tail]; intro size; cbn [map]; [reflexivity|].
     rewrite tail. unfold TemplateBasicAst.map_def. cbn.
-    replace (size + (amount + depth)) with (amount + (size + depth)) by lia.
+    replace (size + (amount + (cutoff + outer))) with (amount + ((size + cutoff) + outer)) by lia.
+    replace (size + (cutoff + outer)) with ((size + cutoff) + outer) by lia.
     now rewrite !IH.
   - rewrite !IH. f_equal. rewrite !map_map.
     induction values as [|arg values tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
+Qed.
+
+Local Lemma map_free_lift f amount raw : forall depth,
+  K.map_free f (amount + depth) (Ast.lift amount depth raw) =
+  Ast.lift amount depth (K.map_free f depth raw).
+Proof.
+  intro depth. pose proof (map_free_lift_under f amount raw 0 depth) as same.
+  now rewrite Nat.add_0_r in same.
 Qed.
 
 (** Form a function eta body while keeping its free names encoded. *)
@@ -123,48 +145,56 @@ Proof.
   rewrite <- (map_free_lift (K.name_index size) 1 subject 0). reflexivity.
 Qed.
 
-Local Lemma map_free_subst f values raw : forall depth,
-  K.map_free f depth (Ast.subst values depth raw) =
-  Ast.subst (map (K.map_free f 0) values) depth
-    (K.map_free f (length values + depth) raw).
+Local Lemma map_free_subst_under f values raw outer : forall cutoff,
+  K.map_free f (cutoff + outer) (Ast.subst values cutoff raw) =
+  Ast.subst (map (K.map_free f outer) values) cutoff
+    (K.map_free f (length values + (cutoff + outer)) raw).
 Proof.
-  revert raw. fix IH 1. intros raw depth.
+  revert raw. fix IH 1. intros raw cutoff.
   destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
     |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u array default A|ind n];
     cbn [K.map_free K.map_free_step Ast.subst]; try reflexivity.
-  - destruct (i <? length values + depth) eqn:bound.
-    + destruct (depth <=? i) eqn:at_cutoff.
+  - destruct (i <? length values + (cutoff + outer)) eqn:bound.
+    + destruct (cutoff <=? i) eqn:at_cutoff.
       * apply Nat.ltb_lt in bound. apply Nat.leb_le in at_cutoff.
         rewrite nth_error_map.
-        destruct (nth_error values (i - depth)) as [arg|] eqn:nth.
-        -- pose proof (map_free_lift f depth arg 0) as lifted.
-           now rewrite Nat.add_0_r in lifted.
-        -- apply nth_error_None in nth. lia.
+        destruct (nth_error values (i - cutoff)) as [arg|] eqn:nth.
+        -- cbn [option_map]. exact (map_free_lift_under f cutoff arg outer 0).
+        -- apply nth_error_None in nth. cbn [K.map_free K.map_free_step option_map].
+           rewrite length_map.
+           now rewrite (proj2 (Nat.ltb_lt (i - length values) (cutoff + outer)) ltac:(lia)).
       * apply Nat.leb_gt in at_cutoff. cbn [K.map_free K.map_free_step].
-        now rewrite (proj2 (Nat.ltb_lt _ _) at_cutoff).
+        now rewrite (proj2 (Nat.ltb_lt i (cutoff + outer)) ltac:(lia)).
     + apply Nat.ltb_ge in bound.
-      rewrite (proj2 (Nat.leb_le depth i) ltac:(lia)).
-      rewrite (proj2 (Nat.leb_le depth (length values + depth + f (i - (length values + depth))))
+      rewrite (proj2 (Nat.leb_le cutoff i) ltac:(lia)).
+      rewrite (proj2 (Nat.leb_le cutoff
+        (length values + (cutoff + outer) + f (i - (length values + (cutoff + outer)))))
         ltac:(lia)).
       rewrite nth_error_map.
-      rewrite (proj2 (nth_error_None values (i - depth)) ltac:(lia)).
+      rewrite (proj2 (nth_error_None values (i - cutoff)) ltac:(lia)).
       rewrite (proj2 (nth_error_None values
-        (length values + depth + f (i - (length values + depth)) - depth)) ltac:(lia)).
+        (length values + (cutoff + outer) + f (i - (length values + (cutoff + outer))) - cutoff))
+        ltac:(lia)).
       cbn [K.map_free K.map_free_step option_map]. rewrite length_map.
-      rewrite (proj2 (Nat.ltb_ge (i - length values) depth) ltac:(lia)).
-      f_equal. replace (i - length values - depth) with (i - (length values + depth)) by lia. lia.
+      rewrite (proj2 (Nat.ltb_ge (i - length values) (cutoff + outer)) ltac:(lia)).
+      f_equal. replace (i - length values - (cutoff + outer)) with
+        (i - (length values + (cutoff + outer))) by lia. lia.
   - f_equal. rewrite !map_map. induction args as [|arg args tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
   - now rewrite !IH.
-  - replace (S (length values + depth)) with (length values + S depth) by lia. now rewrite !IH.
-  - replace (S (length values + depth)) with (length values + S depth) by lia. now rewrite !IH.
-  - replace (S (length values + depth)) with (length values + S depth) by lia. now rewrite !IH.
+  - replace (S (length values + (cutoff + outer))) with (length values + (S cutoff + outer)) by lia.
+    rewrite (IH A cutoff). f_equal. exact (IH B (S cutoff)).
+  - replace (S (length values + (cutoff + outer))) with (length values + (S cutoff + outer)) by lia.
+    rewrite (IH A cutoff). f_equal. exact (IH b (S cutoff)).
+  - replace (S (length values + (cutoff + outer))) with (length values + (S cutoff + outer)) by lia.
+    rewrite (IH v cutoff), (IH A cutoff). f_equal. exact (IH b (S cutoff)).
   - rewrite map_free_mkApps, IH. f_equal. rewrite !map_map.
     induction args as [|arg args tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
   - rewrite IH. f_equal.
     + destruct p as [instance params context ret invert].
       unfold Ast.map_predicate_k, Ast.map_predicate. cbn.
-      replace (length context + (length values + depth)) with
-        (length values + (length context + depth)) by lia.
+      replace (length context + (length values + (cutoff + outer))) with
+        (length values + ((length context + cutoff) + outer)) by lia.
+      replace (length context + (cutoff + outer)) with ((length context + cutoff) + outer) by lia.
       rewrite IH. f_equal.
       * rewrite !map_map. induction params as [|arg params tail]; cbn [map]; [reflexivity|].
         now rewrite IH, tail.
@@ -174,22 +204,34 @@ Proof.
     + rewrite !map_map.
       induction branches as [|[context body] branches tail]; cbn [map]; [reflexivity|].
       rewrite tail. unfold Ast.map_branch. cbn.
-      replace (length context + (length values + depth)) with
-        (length values + (length context + depth)) by lia.
+      replace (length context + (length values + (cutoff + outer))) with
+        (length values + ((length context + cutoff) + outer)) by lia.
+      replace (length context + (cutoff + outer)) with ((length context + cutoff) + outer) by lia.
       now rewrite IH.
   - now rewrite IH.
   - f_equal. rewrite !length_map, !map_map. generalize (length defs) as size.
     induction defs as [|[name ty body rarg] defs tail]; intro size; cbn [map]; [reflexivity|].
     rewrite tail. unfold TemplateBasicAst.map_def. cbn.
-    replace (size + (length values + depth)) with (length values + (size + depth)) by lia.
+    replace (size + (length values + (cutoff + outer))) with (length values + ((size + cutoff) + outer)) by lia.
+    replace (size + (cutoff + outer)) with ((size + cutoff) + outer) by lia.
     now rewrite !IH.
   - f_equal. rewrite !length_map, !map_map. generalize (length defs) as size.
     induction defs as [|[name ty body rarg] defs tail]; intro size; cbn [map]; [reflexivity|].
     rewrite tail. unfold TemplateBasicAst.map_def. cbn.
-    replace (size + (length values + depth)) with (length values + (size + depth)) by lia.
+    replace (size + (length values + (cutoff + outer))) with (length values + ((size + cutoff) + outer)) by lia.
+    replace (size + (cutoff + outer)) with ((size + cutoff) + outer) by lia.
     now rewrite !IH.
   - rewrite !IH. f_equal. rewrite !map_map.
     induction array as [|arg array tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
+Qed.
+
+Local Lemma map_free_subst f values raw : forall depth,
+  K.map_free f depth (Ast.subst values depth raw) =
+  Ast.subst (map (K.map_free f 0) values) depth
+    (K.map_free f (length values + depth) raw).
+Proof.
+  intro depth. pose proof (map_free_subst_under f values raw 0 depth) as same.
+  now rewrite Nat.add_0_r in same.
 Qed.
 
 Theorem instantiate_read_at size depth values body :
@@ -749,6 +791,312 @@ Proof.
       apply map_ext. intro raw.
       pose proof (map_free_lift (K.name_index size) (length fields) raw 0) as same.
       rewrite Nat.add_0_r in same. exact (eq_sym same).
+Qed.
+
+Local Lemma read_telescope_assumptions size depth fields :
+  template_assumptions (read_telescope size depth fields) = template_assumptions fields.
+Proof.
+  induction fields as [|[na [value|] ty] fields IH];
+    cbn [read_telescope template_assumptions TemplateBasicAst.map_decl
+      TemplateBasicAst.decl_body option_map]; now rewrite ?IH.
+Qed.
+
+Local Lemma extended_subst_length fields index :
+  length (template_extended_subst fields index) = length fields.
+Proof.
+  induction fields as [|[na [value|] ty] fields IH] in index |- *;
+    cbn [template_extended_subst length TemplateBasicAst.decl_body]; now rewrite ?IH.
+Qed.
+
+Local Lemma read_extended_subst size fields index :
+  template_extended_subst (read_telescope size 0 fields) index =
+  map (K.map_free (K.name_index size) (template_assumptions fields + index))
+    (template_extended_subst fields index).
+Proof.
+  induction fields as [|[na [value|] ty] fields IH] in index |- *; [reflexivity| |].
+  all: cbn [read_telescope template_extended_subst map template_assumptions
+    TemplateBasicAst.map_decl TemplateBasicAst.decl_body option_map].
+  - rewrite IH, length_map, extended_subst_length, read_telescope_assumptions.
+    f_equal.
+    unfold shared_subst0, shared_subst, shared_lift, K.read_at, K.map_free_shared, syntax_equal.
+    cbn [K.syntax].
+    pose proof (map_free_subst_under (K.name_index size)
+      (template_extended_subst fields index)
+      (Ast.lift (template_assumptions fields + index) (length fields) value)
+      (template_assumptions fields + index) 0) as substitution.
+    cbn [Nat.add] in substitution.
+    rewrite extended_subst_length in substitution.
+    replace (length fields + (template_assumptions fields + index))
+      with ((template_assumptions fields + index) + length fields)
+      in substitution by lia.
+    rewrite map_free_lift in substitution.
+    now rewrite Nat.add_0_r.
+  - rewrite IH. cbn [K.map_free K.map_free_step].
+    rewrite (proj2 (Nat.ltb_lt index (S (template_assumptions fields) + index))) by lia.
+    f_equal. replace (template_assumptions fields + S index)
+      with (S (template_assumptions fields) + index) by lia.
+    reflexivity.
+Qed.
+
+Local Lemma read_expand_lets size fields raw :
+  template_expand_lets (read_telescope size 0 fields)
+    (K.map_free (K.name_index size) (length fields) raw) =
+  K.map_free (K.name_index size) (template_assumptions fields)
+    (template_expand_lets fields raw).
+Proof.
+  unfold template_expand_lets.
+  rewrite read_extended_subst, read_telescope_length, read_telescope_assumptions, Nat.add_0_r.
+  unfold shared_subst0, shared_subst, shared_lift, syntax_equal.
+  pose proof (map_free_subst_under (K.name_index size) (template_extended_subst fields 0)
+    (Ast.lift (template_assumptions fields) (length fields) raw)
+    (template_assumptions fields) 0) as substitution.
+  cbn [Nat.add] in substitution. rewrite extended_subst_length in substitution.
+  rewrite (Nat.add_comm (length fields)) in substitution.
+  now rewrite map_free_lift in substitution.
+Qed.
+
+Local Lemma make_projections_length ci p receiver names count fields :
+  length (template_make_projections ci p receiver names count fields) = template_assumptions fields.
+Proof.
+  induction fields as [|[na [value|] ty] fields IH];
+    cbn [template_make_projections template_assumptions TemplateBasicAst.decl_body length];
+    now rewrite ?IH.
+Qed.
+
+Local Lemma read_make_projections size ci p receiver names count fields :
+  count = length names -> length fields <= count ->
+  template_make_projections ci (Ast.map_predicate_k id (K.map_free (K.name_index size)) 0 p)
+    (K.map_free (K.name_index size) 0 receiver) names count (read_telescope size 0 fields) =
+  map (K.map_free (K.name_index size) 0) (template_make_projections ci p receiver names count fields).
+Proof.
+  intros names_count fits.
+  induction fields as [|[na [value|] ty] fields IH]; [reflexivity| |].
+  all: cbn [read_telescope template_make_projections TemplateBasicAst.map_decl
+    TemplateBasicAst.decl_body TemplateBasicAst.decl_type option_map] in *.
+  all: rewrite ?read_telescope_length, ?Nat.add_0_r, IH by (cbn [length] in fits; lia).
+  - reflexivity.
+  - cbn [K.read_at K.syntax]. unfold K.map_free_shared, syntax_equal.
+    rewrite read_expand_lets.
+    cbn [map K.map_free K.map_free_step].
+    unfold Ast.map_predicate_k, Ast.map_predicate, Ast.map_branch, id.
+    cbn [Ast.pcontext Ast.pparams Ast.puinst Ast.preturn Ast.pinvert Ast.bcontext Ast.bbody
+      K.map_free K.map_free_step].
+    cbn [length].
+    match goal with
+    | |- context [Nat.ltb ?selected ?depth] =>
+      rewrite (proj2 (Nat.ltb_lt selected depth) ltac:(cbn [length] in fits; lia))
+    end.
+    f_equal. f_equal. f_equal.
+    unfold shared_lift0, shared_lift, shared_subst0, shared_subst, syntax_equal.
+    pose proof (map_free_lift (K.name_index size) (length (Ast.pcontext p))
+      (Ast.subst0 (template_make_projections ci p receiver names count fields)
+        (template_expand_lets fields ty)) 0) as lift.
+    rewrite Nat.add_0_r in lift.
+    rewrite Nat.add_0_r, lift.
+    f_equal.
+    symmetry.
+    rewrite map_free_subst.
+    now rewrite make_projections_length, Nat.add_0_r.
+Qed.
+
+(** The guard compares types under the original constructor telescope.
+    Preparing it does not expose the proof scrutinee. *)
+Definition singleton_guard size ci md body p receiver cd (br : Ast.branch Ast.term)
+    : option (Ast.Env.context * Ast.term * Ast.term) :=
+  match p.(Ast.pinvert) with
+  | None => None
+  | Some indices =>
+      match case_motive_application size ci md body p indices receiver,
+          case_branch_type size ci md body p cd 0 br.(Ast.bcontext) with
+      | Some result, Some (fields, branch_type) =>
+          Some (fields, shared_lift0 (length fields) result, branch_type)
+      | _, _ => None
+      end
+  end.
+
+Definition singleton_reduct ci p receiver cd (br : Ast.branch Ast.term) fields :
+    option K.term :=
+  let names := map TemplateBasicAst.decl_name cd.(Ast.Env.cstr_args) in
+  let projections := template_make_projections ci p receiver names (length fields) fields in
+  option_map (fun values => instantiate (map K.encode values) (K.encode br.(Ast.bbody)))
+    (template_context_values fields (List.rev projections)).
+
+Lemma singleton_guard_read size ci md body p receiver cd br :
+  singleton_guard size ci md body
+    (Ast.map_predicate_k id (K.map_free (K.name_index size)) 0 p)
+    (K.map_free (K.name_index size) 0 receiver) cd br =
+  match p.(Ast.pinvert) with
+  | None => None
+  | Some indices =>
+      match template_motive_application ci md body p indices receiver,
+          template_branch_application ci md body p cd 0 br.(Ast.bcontext) with
+      | Some result, Some (fields, branch_type) =>
+          Some (read_telescope size 0 fields,
+            K.map_free (K.name_index size) (length fields) (shared_lift0 (length fields) result),
+            K.map_free (K.name_index size) (length fields) branch_type)
+      | _, _ => None
+      end
+  end.
+Proof.
+  unfold singleton_guard.
+  change (Ast.pinvert (Ast.map_predicate_k id (K.map_free (K.name_index size)) 0 p)) with
+    (option_map (map (K.map_free (K.name_index size) 0)) p.(Ast.pinvert)).
+  destruct p.(Ast.pinvert) as [indices|]; [|reflexivity].
+  cbn [option_map]. rewrite case_motive_application_read, case_branch_type_read.
+  destruct (template_motive_application ci md body p indices receiver) as [result|]; [|reflexivity].
+  destruct (template_branch_application ci md body p cd 0 br.(Ast.bcontext))
+    as [[fields branch_type]|]; [|reflexivity].
+  cbn [option_map]. rewrite read_telescope_length.
+  pose proof (map_free_lift (K.name_index size) (length fields) result 0) as lifted.
+  rewrite Nat.add_0_r in lifted.
+  unfold shared_lift0, shared_lift, syntax_equal. now rewrite lifted.
+Qed.
+
+Lemma singleton_reduct_read size ci p receiver cd (br : Ast.branch Ast.term) fields :
+  length fields = length cd.(Ast.Env.cstr_args) ->
+  length fields = length br.(Ast.bcontext) ->
+  singleton_reduct ci (Ast.map_predicate_k id (K.map_free (K.name_index size)) 0 p)
+    (K.map_free (K.name_index size) 0 receiver) cd
+    (Ast.map_branch (K.map_free (K.name_index size) (length br.(Ast.bcontext))) br)
+    (read_telescope size 0 fields) =
+  option_map (fun values => K.read size (Ast.subst0 values br.(Ast.bbody)))
+    (template_context_values fields (List.rev (template_make_projections ci p receiver
+      (map TemplateBasicAst.decl_name cd.(Ast.Env.cstr_args)) (length fields) fields))).
+Proof.
+  intros ctor_length branch_length.
+  unfold singleton_reduct. rewrite read_telescope_length.
+  rewrite (read_make_projections size ci p receiver
+    (map TemplateBasicAst.decl_name cd.(Ast.Env.cstr_args)) (length fields) fields).
+  2: now rewrite length_map.
+  2: apply Nat.le_refl.
+  rewrite <- List.map_rev, context_values_telescope.
+  destruct (template_context_values fields
+    (List.rev (template_make_projections ci p receiver
+      (map TemplateBasicAst.decl_name cd.(Ast.Env.cstr_args)) (length fields) fields)))
+    as [values|] eqn:built; [|reflexivity].
+  pose proof (context_values_length _ _ _ built) as length_values.
+  cbn [option_map Ast.map_branch Ast.bbody]. rewrite map_map.
+  replace (map (fun raw => K.encode (K.map_free (K.name_index size) 0 raw)) values)
+    with (map (K.read size) values) by reflexivity.
+  rewrite <- branch_length, <- length_values.
+  change (Some (instantiate (map (K.read size) values)
+    (K.read_at size (length values) br.(Ast.bbody))) =
+    Some (K.read size (Ast.subst0 values br.(Ast.bbody)))).
+  now rewrite instantiate_read.
+Qed.
+
+Local Definition with_singleton {A} declarations (raw : Ast.term)
+    (apply_rule : case_info -> Ast.predicate Ast.term -> Ast.term ->
+      Ast.Env.mutual_inductive_body -> Ast.Env.one_inductive_body ->
+      Ast.Env.constructor_body -> Ast.branch Ast.term -> option A) : option A :=
+  match raw with
+  | Ast.tCase ci p receiver [br] =>
+      match template_inductive declarations ci.(ci_ind) with
+      | Some (md, body) =>
+          match body.(Ast.Env.ind_relevance), body.(Ast.Env.ind_kelim), body.(Ast.Env.ind_ctors) with
+          | Irrelevant, IntoAny, [cd] =>
+              if template_constructor_fields_are_proofs cd then apply_rule ci p receiver md body cd br
+              else None
+          | _, _, _ => None
+          end
+      | None => None
+      end
+  | _ => None
+  end.
+
+(** A singleton step delegates just its type guard to encoded comparison. *)
+Definition contract_singleton declarations
+    (compare : K.context -> K.term -> K.term -> partial (option bool))
+    (locals : K.context) rel (subject : K.term) : partial (option K.term) :=
+  match rel with
+  | Irrelevant => p_ret None
+  | Relevant =>
+      match with_singleton declarations (K.syntax subject) (fun ci p receiver md body cd br =>
+          option_map (fun '(fields, lhs, rhs) =>
+            (fields, lhs, rhs, fun _ : unit => singleton_reduct ci p receiver cd br fields))
+            (singleton_guard (length locals) ci md body p receiver cd br)) with
+      | None => p_ret None
+      | Some (fields, lhs, rhs, reduct) =>
+          p_bind (compare (extend_telescope (length locals) fields locals)
+            (K.open_binders (length locals) (length fields) (K.encode lhs))
+            (K.open_binders (length locals) (length fields) (K.encode rhs))) (fun answer =>
+          p_ret (match answer with
+          | Some true =>
+              match reduct tt with
+              | Some target =>
+                  if eqb_template_term (K.syntax subject) (K.syntax target) then None
+                  else Some target
+              | None => None
+              end
+          | _ => None
+          end))
+      end
+  end.
+
+
+Local Definition raw_singleton_step declarations compare (raw_context : Ast.Env.context) raw
+    : partial (option K.term) :=
+  let size := length raw_context in
+  match with_singleton declarations raw (fun ci p receiver md body cd br =>
+      match p.(Ast.pinvert) with
+      | None => None
+      | Some indices =>
+          match template_motive_application ci md body p indices receiver,
+              template_branch_application ci md body p cd 0 br.(Ast.bcontext) with
+          | Some result, Some (fields, branch_type) =>
+              Some (fields, shared_lift0 (length fields) result, branch_type, ci, p, receiver, cd, br)
+          | _, _ => None
+          end
+      end) with
+  | None => p_ret None
+  | Some (fields, lhs, rhs, ci, p, receiver, cd, br) =>
+      let extended := fields ++ raw_context in
+      p_bind (compare (K.read_context extended)
+        (K.read (length extended) lhs) (K.read (length extended) rhs)) (fun answer =>
+      p_ret (match answer with
+      | Some true =>
+          match singleton_reduct ci (Ast.map_predicate_k id (K.map_free (K.name_index size)) 0 p)
+              (K.map_free (K.name_index size) 0 receiver) cd
+              (Ast.map_branch (K.map_free (K.name_index size) (length br.(Ast.bcontext))) br)
+              (read_telescope size 0 fields) with
+          | Some target =>
+              if eqb_template_term (K.syntax (K.read size raw)) (K.syntax target) then None
+              else Some target
+          | None => None
+          end
+      | _ => None
+      end))
+  end.
+
+Local Lemma contract_singleton_read declarations compare raw_context raw :
+  contract_singleton declarations compare (K.read_context raw_context) Relevant
+    (K.read (length raw_context) raw) = raw_singleton_step declarations compare raw_context raw.
+Proof.
+  unfold contract_singleton, raw_singleton_step, with_singleton.
+  rewrite K.read_context_length.
+  destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
+    |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default A|ind n];
+    try reflexivity.
+  destruct branches as [|br [|br' brs]]; try reflexivity.
+  cbn [K.read K.read_at K.map_free_shared syntax_equal K.syntax K.map_free K.map_free_step map].
+  destruct (template_inductive declarations (ci_ind ci)) as [[md body]|]; [|reflexivity].
+  destruct body.(Ast.Env.ind_relevance), body.(Ast.Env.ind_kelim),
+    body.(Ast.Env.ind_ctors) as [|cd [|cd' cds]]; try reflexivity.
+  destruct (template_constructor_fields_are_proofs cd); [|reflexivity].
+  rewrite Nat.add_0_r.
+  rewrite singleton_guard_read.
+  destruct p.(Ast.pinvert) as [indices|]; [|reflexivity].
+  destruct (template_motive_application ci md body p indices c) as [ty|]; [|reflexivity].
+  cbn [Ast.map_branch Ast.bcontext].
+  destruct (template_branch_application ci md body p cd 0 br.(Ast.bcontext))
+    as [[fields branch_type]|]; [|reflexivity].
+  cbn [option_map]. rewrite extend_telescope_read, read_telescope_length, length_app.
+  change (K.encode (K.map_free (K.name_index (length raw_context)) (length fields)
+    (shared_lift0 (length fields) ty))) with
+    (K.read_at (length raw_context) (length fields) (shared_lift0 (length fields) ty)).
+  change (K.encode (K.map_free (K.name_index (length raw_context)) (length fields) branch_type)) with
+    (K.read_at (length raw_context) (length fields) branch_type).
+  now rewrite !K.open_binders_read.
 Qed.
 
 Definition case_branch size ind inst md cd params args (branch : Ast.branch Ast.term) :=
@@ -3239,6 +3587,155 @@ Proof.
       (equal_encoding_erasure (length Γ) lhs rhs returned)) as joined.
     exact (TemplateConversionErasureCoherence.template_erased_join_conversion
       wfΣ hInj hHeads hNorm comparison joined typed_left typed_right (chain_nil Σ Γ A)).
+Qed.
+
+
+Local Lemma raw_singleton_reaches declarations compare Γ source result :
+  template_environment_view Σ declarations ->
+  (forall Δ X Y s,
+    typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
+    compare (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X))
+      (K.read (length Δ) (trans Y)) ↦ Some true ->
+    ∥ convSpec0 typing Σ Δ X Y (tSort s) ∥) ->
+  unlifted source ->
+  typed_relevant (Σ := Σ) Γ source ->
+  raw_singleton_step declarations compare (trans_local Γ) (trans source) ↦ Some result ->
+  result = K.read (length Γ) (K.close (length Γ) result) /\
+  reaches (Σ := Σ) Γ source (K.close (length Γ) result).
+Proof.
+  intros view comparison plain relevant computed.
+  unfold raw_singleton_step, with_singleton in computed.
+  destruct source as [index|var|ev es|s|s s' T|na sa sb C D|na sa sb C D body|na sb value C body D
+    |na sa sb C D f a|kn u|ind u args|ind k u args|ci predicate receiver branches
+    |p u params sort receiver|defs index|defs index|prim|T s' f|ind n]; try contradiction plain;
+    try solve [cbn [trans] in computed; apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in computed; discriminate computed].
+  all: try solve [cbn [trans] in computed; destruct (trans f);
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in computed; discriminate computed].
+  all: try solve [cbn [trans] in computed; destruct (map trans args);
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in computed; discriminate computed].
+  all: try solve [destruct prim as [? []]; apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in computed; discriminate computed].
+  destruct relevant as (T & s & typed & sorted & nonproof).
+  destruct (ComputationalSoundness.annotated_case_parts typed)
+    as [ps [md [body [declared [returned [scrutinee [side checked_branches]]]]]]].
+  destruct (template_view_eliminable _ _ view ci.(ci_ind) md body declared
+    (template_typed_case_eliminable wfΣ _ _ _ _ _ _ _ _ typed declared))
+    as [rawmd [rawbody [[block metadata] lookup]]].
+  cbn [trans] in computed.
+  destruct branches as [|br [|br' branches]]; cbn [map] in computed;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in computed; discriminate computed].
+  rewrite lookup, (TemplateConversionCase.template_translated_relevance _ _ _ _ _ _ metadata)
+    in computed.
+  destruct (ind_relevance body) eqn:relevance;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in computed; discriminate computed].
+  destruct rawbody.(Ast.Env.ind_kelim) eqn:elimination;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in computed; discriminate computed].
+  rewrite (TemplateConversionEnvironment.template_translated_inductive_constructors
+    _ _ _ _ _ _ metadata) in computed.
+  destruct (ind_ctors body) as [|cd [|cd' cds]] eqn:ctors; cbn [map] in computed;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in computed; discriminate computed].
+  assert (permitted : forall r, is_allowed_ind_elimination body.(ind_kelim) r = true).
+  { rewrite (TemplateConversionCase.template_translated_elimination _ _ _ _ _ _ metadata), elimination.
+    reflexivity. }
+  assert (constraints : PCUICDeepNormal.normal_case_constraints Σ ci predicate
+    predicate.(psort) md body).
+  { assert (same : predicate.(psort) = ps) by (destruct side; assumption).
+    rewrite same. constructor; destruct side; assumption. }
+  assert (branch_shape : PCUICEquality.eq_context_upto_names br.(bcontext)
+    (cstr_branch_context ci.(ci_ind) md cd)).
+  { destruct checked_branches as [count checked_branches].
+    pose proof (f_equal (fun ctors => nth_error ctors 0) ctors) as constructor_zero.
+    exact (fst (All_Forall.All2i_nth_error checked_branches constructor_zero
+      (eq_refl : nth_error [br] 0 = Some br))). }
+  pose (data := ({| PCUICDeepNormal.ic_mdecl := md; PCUICDeepNormal.ic_idecl := body;
+    PCUICDeepNormal.ic_cdecl := cd; PCUICDeepNormal.ic_branch := br;
+    PCUICDeepNormal.ic_declared := declared; PCUICDeepNormal.ic_relevance := relevance;
+    PCUICDeepNormal.ic_elimination := permitted; PCUICDeepNormal.ic_one_constructor := ctors;
+    PCUICDeepNormal.ic_one_branch := eq_refl; PCUICDeepNormal.ic_constraints := constraints;
+    PCUICDeepNormal.ic_branch_context := branch_shape |} : PCUICDeepNormal.irrelevant_case_data Σ Γ ci predicate receiver [br])).
+  cbn [Ast.pinvert Ast.bcontext] in computed.
+  fold (TemplateConversionCase.template_erased_predicate predicate) in computed.
+  fold (TemplateConversionCase.template_erased_branch br) in computed.
+  pose proof (TemplateConversionSingleton.template_singleton_motive_application
+    wfΣ data typed block metadata) as motive_application.
+  pose proof (TemplateConversionSingleton.template_singleton_branch_application
+    wfΣ data typed block metadata) as branch_application.
+  cbn [data PCUICDeepNormal.ic_mdecl PCUICDeepNormal.ic_cdecl PCUICDeepNormal.ic_branch] in branch_application.
+  unfold TemplateConversionCase.template_erased_branch in branch_application.
+  cbn [Ast.bcontext] in branch_application.
+  rewrite motive_application, branch_application in computed.
+  rewrite TemplateConversionSingleton.template_constructor_proof_fields in computed.
+  destruct (constructor_fields_are_proofs cd) eqn:proof_fields;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in computed; discriminate computed].
+  cbv beta iota zeta in computed.
+  pose proof (TemplateConversionSingleton.template_singleton_context_trans data) as context_trans.
+  cbn [data PCUICDeepNormal.ic_mdecl PCUICDeepNormal.ic_idecl PCUICDeepNormal.ic_branch
+    PCUICDeepNormal.ic_cdecl] in context_trans.
+  cbn [data PCUICDeepNormal.ic_idecl PCUICDeepNormal.ic_mdecl] in computed.
+  rewrite <- context_trans in computed.
+  rewrite !trans_local_length in computed.
+  lazymatch type of computed with
+  | context[shared_lift0 ?n (trans ?t)] =>
+      change (shared_lift0 n (trans t)) with (Ast.lift n 0 (trans t)) in computed
+  end.
+  rewrite <- trans_lift in computed.
+  fold (PCUICDeepNormal.ic_left data) in computed.
+  destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ computed)
+    as [answer [checked finished]].
+  destruct answer as [[|]|]; try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in finished; discriminate finished].
+  cbn beta iota in finished.
+  destruct (ComputationalCertification.certification_case_data_typing_from_source wfΣ data typed)
+    as [receiver_type [irrelevant [case_type [wf_context [lhs rhs]]]]].
+  destruct (comparison _ _ _ _ lhs rhs checked) as [guard].
+  pose proof (TemplateConversionSingleton.template_singleton_branch_context data) as fields_shape.
+  cbn [data PCUICDeepNormal.ic_mdecl PCUICDeepNormal.ic_idecl PCUICDeepNormal.ic_branch
+    PCUICDeepNormal.ic_cdecl] in fields_shape.
+  rewrite singleton_reduct_read in finished.
+  2: { rewrite fields_shape, trans_local_length.
+       unfold trans_constructor_body, abstract_block_context. cbn [Ast.Env.cstr_args].
+       rewrite MRList.mapi_length, trans_local_length, inst_case_branch_context_length.
+       pose proof (All_Forall.All2_length branch_shape) as same_length.
+       now rewrite cstr_branch_context_length in same_length. }
+  2: { rewrite fields_shape. unfold TemplateConversionCase.template_erased_branch. cbn [Ast.bcontext].
+       now rewrite length_map, trans_local_length, inst_case_branch_context_length. }
+  destruct (TemplateConversionSingleton.template_singleton_reduct_trans data)
+    as [values [values_eq reduct_eq]].
+  cbn [data PCUICDeepNormal.ic_mdecl PCUICDeepNormal.ic_idecl PCUICDeepNormal.ic_branch
+    PCUICDeepNormal.ic_cdecl] in values_eq, reduct_eq.
+  rewrite values_eq in finished. cbn [option_map] in finished.
+  change (Ast.bbody (template_erased_branch br)) with (trans br.(bbody)) in finished.
+  fold Ast.subst in finished.
+  rewrite reduct_eq in finished.
+  destruct (eqb_template_term _ _) eqn:changed in finished;
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in finished; [discriminate|].
+  injection finished as <-. rewrite K.close_read. split; [reflexivity|].
+  intros A assigned.
+  destruct (TemplateDeltaFreeCaseSource.result_singleton wfΣ typed data proof_fields guard)
+    as [[target [shape [_ converted]]]].
+  constructor. exists target. injection shape as <-.
+  split; [reflexivity|exact (PCUICNormalSound.conversion_retype wfΣ converted assigned)].
+Qed.
+
+Theorem contract_singleton_reaches declarations compare Γ source result :
+  template_environment_view Σ declarations ->
+  (forall Δ X Y s,
+    typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
+    compare (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X))
+      (K.read (length Δ) (trans Y)) ↦ Some true ->
+    ∥ convSpec0 typing Σ Δ X Y (tSort s) ∥) ->
+  typed_relevant (Σ := Σ) Γ source ->
+  contract_singleton declarations compare (K.read_context (trans_local Γ)) Relevant
+    (K.read (length Γ) (trans source)) ↦ Some result ->
+  result = K.read (length Γ) (K.close (length Γ) result) /\
+  reaches (Σ := Σ) Γ source (K.close (length Γ) result).
+Proof.
+  intros view comparison typed computed.
+  rewrite <- trans_local_length in computed. rewrite contract_singleton_read in computed.
+  refine (reaches_encoded_receiver Γ (trans source) _ result _ source typed eq_refl).
+  intros target unlifted_target target_typed erased.
+  eapply raw_singleton_reaches; [exact view|exact comparison|exact unlifted_target|exact target_typed|].
+  now rewrite erased.
 Qed.
 
 End Soundness.
