@@ -1919,17 +1919,17 @@ Proof.
     typed execution head_observed) as replay.
   rewrite encoding, K.close_read in replay.
   destruct replay as [remaining [replayed bounded]].
+  assert (exposed_relevant : OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ exposed)
+    by (exists A, s; exact (exposed_typed, (sorted, relevant))).
   assert (guard_ready : defined (run_singleton declarations universes unfolds locals Relevant (quoted exposed))).
   { unfold run_singleton. eapply (H.contract_singleton_in_head_defined wfΣ hInj hNorm).
     - exact (template_completed_environment_view wfΣ declarations translated).
-    - exact exposed_typed.
+    - exact exposed_relevant.
     - exact guard_defined. }
   destruct (value _ guard_ready) as [next|] eqn:contracted.
   - assert (guard_observed : run_singleton declarations universes unfolds locals Relevant
         (quoted exposed) ↦ Some next)
       by exact (conj guard_ready (fun witness => eq_trans (unique_value _ witness guard_ready) contracted)).
-    assert (exposed_relevant : OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ exposed)
-      by (exists A, s; exact (exposed_typed, (sorted, relevant))).
     destruct (run_singleton_sound wfΣ hInj hHeads hNorm hComparison declarations unfolds
       Γ exposed next translated exposed_relevant guard_observed) as [next_encoding reached].
     destruct (reached A exposed_typed) as [[reduct [closed_reduct conversion]]].
@@ -1938,7 +1938,7 @@ Proof.
     assert (decreased :
       exists count, work (K.close (length Γ) next) residual count /\ count < remaining).
     { eapply (H.contract_singleton_in_head_typed_work_decreases wfΣ hInj hHeads hNorm hComparison
-        translated _ _ _ _ _ _ _ exposed_typed); [|exact guard_observed|exact replayed].
+        translated _ _ _ _ _ _ exposed_relevant); [|exact guard_observed|exact replayed].
       intros Δ X Y s0 left right compared.
       exact (run_sorted_sound wfΣ hInj hHeads hNorm hComparison
         translated unfolds Δ X Y s0 s0 left right compared). }

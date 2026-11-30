@@ -1499,3 +1499,20 @@ checking. The assumption audit is contained in the reference audit.
 
 [Validation](../tools/benchmarks/ln-checker-m0/kernel-head-stopping-validation.json) ·
 [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-head-stopping-assumptions.txt)
+
+### Guarded singleton exposure through projections
+
+Encoded head reduction now reaches a guarded singleton beneath a projection.
+The proof recovers a typed relevant receiver, carries its conversion through
+the original projection and annotated lifts, and replays the retained result at
+strictly smaller cost. The regression exposes a singleton whose branch returns
+a parameterized record, then selects the field from that record. The singleton
+guard compares the two encoded types and leaves the original proof unevaluated.
+
+All eight modules and 229 focused examples passed under ordinary universe
+checking. On 63 small native fixtures, both environment entries returned
+identical output for 42 accepted inputs and agreed on the remaining outcomes.
+The assumption audit stayed within the reference globals.
+
+[Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-projection-validation.json) ·
+[Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-projection-assumptions.txt)

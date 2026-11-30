@@ -1054,6 +1054,10 @@ Fixpoint contract_singleton_receiver declarations compare locals (subject : Ast.
           (fun next => p_ret (option_map (fun next =>
             K.encode (Ast.tCase ci p (K.syntax next) branches)) next))
       else contract_singleton declarations compare locals Relevant (K.encode subject)
+  | Ast.tProj p receiver =>
+      p_bind (contract_singleton_receiver declarations compare locals receiver)
+        (fun next => p_ret (option_map (fun next =>
+          K.encode (Ast.tProj p (K.syntax next))) next))
   | _ => contract_singleton declarations compare locals Relevant (K.encode subject)
   end.
 
@@ -3895,6 +3899,80 @@ Proof.
   now rewrite erased.
 Qed.
 
+Local Lemma plain_projection_receiver Γ source p raw :
+  unlifted source -> typed_relevant (Σ := Σ) Γ source ->
+  trans source = Ast.tProj p raw ->
+  ∥ { u : _ & { params : _ & { s : _ & { receiver : term &
+    (source = tProj p u params s receiver) × (trans receiver = raw) ×
+    typed_relevant (Σ := Σ) Γ receiver }}}} ∥.
+Proof.
+  intros plain typed same.
+  destruct source as [index|var|ev es|s|s s' A|na sa sb C D|na sa sb C D body|na sb v C body D
+    |na sa sb C D f a|kn u|ind u args|ind k u args|info pred receiver branches
+    |pr u params sort receiver|defs index|defs index|prim|A s' f|ind n]; try contradiction plain;
+    try solve [cbn in same; discriminate same].
+  all: try solve [cbn in same; destruct (trans f); discriminate same].
+  all: try solve [cbn in same; destruct (map trans args); discriminate same].
+  all: try solve [match goal with primitive : prim_val |- _ =>
+      destruct primitive as [? []]; cbn in same; discriminate same end].
+  injection same as projection_eq receiver_eq. subst pr.
+  destruct typed as (carrier & carrier_sort & typed & sorted & relevant_sort).
+  destruct (annotated_projection_inversion typed)
+    as [md [id [cd [pd [decl [instance_ok [receiver_typed _]]]]]]].
+  assert (carrier_relevant : is_relevant typing Σ Γ carrier).
+  { exists carrier_sort. split; [exact sorted|].
+    constructor. destruct carrier_sort; try discriminate relevant_sort; reflexivity. }
+  destruct (TemplateConversionPartialEndpoint.template_projection_scrutinee_relevant
+    wfΣ hInj hNorm typed carrier_relevant receiver_typed)
+    as [r [receiver_sorted [receiver_relevance]]].
+  constructor. exists u, params, sort, receiver.
+  split; [reflexivity|]. split; [exact receiver_eq|].
+  eexists _, r. split; [exact receiver_typed|]. split; [exact receiver_sorted|].
+  destruct r; cbn in *; first [reflexivity | discriminate].
+Qed.
+
+Local Lemma relevant_projection_receiver Γ source p raw :
+  typed_relevant (Σ := Σ) Γ source -> trans source = Ast.tProj p raw ->
+  ∥ { receiver : term & (trans receiver = raw) × typed_relevant (Σ := Σ) Γ receiver } ∥.
+Proof.
+  intros typed erased.
+  assert (strip_relevant : forall t, typed_relevant (Σ := Σ) Γ t ->
+    typed_relevant (Σ := Σ) Γ (strip_lifts t)).
+  { fix IH 1. intros t relevant.
+    destruct t as [index|var|ev es|s|s s' A|na sa sb C D|na sa sb C D body|na sb v C body D
+      |na sa sb C D f a|kn u|ind u args|ind k u args|info pred receiver branches
+      |pr u params sort receiver|defs index|defs index|prim|A s' f|ind n];
+      try exact relevant.
+    - destruct relevant as (carrier & r & assigned & _).
+      exact (IH A (typed_relevant_up wfΣ _ _ _ _ _ assigned)).
+    - destruct relevant as (carrier & r & assigned & _).
+      exact (IH f (typed_relevant_upA wfΣ hInj hNorm _ _ _ _ _ assigned)). }
+  destruct (plain_projection_receiver Γ (strip_lifts source) p raw
+    (TemplateConversionPartialSoundness.strip_lifts_unlifted source)
+    (strip_relevant source typed) (eq_trans (trans_strip_lifts source) erased))
+    as [[ui [ps [r [child [_ [same child_typed]]]]]]].
+  constructor. exists child. exact (same, child_typed).
+Qed.
+
+Local Lemma encoded_projection_receiver_reaches Γ source p raw next :
+  typed_relevant (Σ := Σ) Γ source ->
+  trans source = Ast.tProj p raw ->
+  (forall receiver, typed_relevant (Σ := Σ) Γ receiver -> trans receiver = raw ->
+    next = K.read (length Γ) (K.close (length Γ) next) /\
+    reaches (Σ := Σ) Γ receiver (K.close (length Γ) next)) ->
+  next = K.read (length Γ) (K.close (length Γ) next) /\
+  reaches (Σ := Σ) Γ source (Ast.tProj p (K.close (length Γ) next)).
+Proof.
+  intros typed erased receiver_step.
+  refine (reaches_encoded_receiver Γ (Ast.tProj p raw)
+    (Ast.tProj p (K.close (length Γ) next)) next _ source typed erased).
+  intros t plain relevant shape.
+  destruct (plain_projection_receiver Γ t p raw plain relevant shape)
+    as [[u [params [s [receiver [-> [same receiver_typed]]]]]]].
+  destruct (receiver_step receiver receiver_typed same) as [encoded reached].
+  split; [exact encoded|now apply (reaches_proj wfΣ)].
+Qed.
+
 Local Lemma plain_relevant_case_receiver declarations Γ source T ci p c brs :
   template_environment_view Σ declarations ->
   unlifted source -> typing Σ Γ source T ->
@@ -4000,6 +4078,20 @@ Proof.
   intros raw source result erased typed observed.
   destruct raw as [index|var|ev es|s|subject kind A|na A B|na A body|na v A body
     |fn args|kn u|ind u|ind k u|ci p c brs|pr receiver|defs index|defs index|w|f|string|u vals def A|ind n].
+  14: {
+    cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
+      K.map_free K.map_free_step K.syntax contract_singleton_receiver] in observed.
+    apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in observed as [next [stepped returned]].
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+    destruct next as [next|]; [|discriminate].
+    injection returned as <-.
+    destruct (encoded_projection_receiver_reaches Γ source pr receiver next typed erased)
+      as [encoded reached].
+    { intros child child_typed shape. exact (IH receiver child next shape child_typed stepped). }
+    assert (read_projection : K.encode (Ast.tProj pr (K.syntax next)) =
+      K.read (length Γ) (Ast.tProj pr (K.close (length Γ) next))).
+    { rewrite encoded at 1. reflexivity. }
+    rewrite read_projection, K.close_read. exact (conj eq_refl reached). }
   all: try solve [
     lazymatch type of erased with trans ?t = ?raw =>
       change (contract_singleton declarations compare (K.read_context (trans_local Γ))
@@ -4048,8 +4140,8 @@ Proof.
     (trans source) source result eq_refl typed).
 Qed.
 
-Theorem contract_singleton_in_head_defined declarations compare Γ source T :
-  template_environment_view Σ declarations -> typing Σ Γ source T ->
+Theorem contract_singleton_in_head_defined declarations compare Γ source :
+  template_environment_view Σ declarations -> typed_relevant (Σ := Σ) Γ source ->
   (forall Δ X Y s, typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
     defined (compare (K.read_context (trans_local Δ))
       (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)))) ->
@@ -4057,12 +4149,19 @@ Theorem contract_singleton_in_head_defined declarations compare Γ source T :
     Relevant (K.read (length Γ) (trans source))).
 Proof.
   intros view typed compares.
-  assert (defined_raw : forall raw t A, typing Σ Γ t A -> trans t = raw ->
+  assert (defined_raw : forall raw t, typed_relevant (Σ := Σ) Γ t -> trans t = raw ->
     defined (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
       Relevant (K.read (length Γ) raw))).
-  { fix IH 1. intros raw t A checked same.
+  { fix IH 1. intros raw t relevant_subject same.
     destruct raw as [index|var|ev es|s|subject kind ty|na ty B|na ty body|na v ty body
       |fn args|kn u|ind u|ind k u|ci p c brs|pr receiver|defs index|defs index|w|f|string|u vals def ty|ind n].
+    14: {
+      destruct (relevant_projection_receiver Γ t pr receiver relevant_subject same)
+        as [[child [shape child_typed]]].
+      cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
+        K.map_free K.map_free_step K.syntax contract_singleton_receiver p_bind].
+      exists (IH receiver child child_typed shape). constructor. }
+    all: destruct relevant_subject as (A & subject_sort & checked & sorted & marked).
     all: try solve [
       lazymatch type of same with trans ?t = ?raw =>
         change (defined (contract_singleton declarations compare (K.read_context (trans_local Γ))
@@ -4075,13 +4174,12 @@ Proof.
     destruct (relevant_case declarations ci) eqn:relevant.
     - destruct (relevant_case_receiver declarations Γ t A ci p c brs view checked same relevant)
         as [[receiver [shape receiver_typed]]].
-      destruct receiver_typed as (R & r & assigned & _).
-      cbn [p_bind]. exists (IH c receiver R assigned shape). constructor.
+      cbn [p_bind]. exists (IH c receiver receiver_typed shape). constructor.
     - change (defined (contract_singleton declarations compare (K.read_context (trans_local Γ))
         Relevant (K.read (length Γ) (Ast.tCase ci p c brs)))).
       pose proof (contract_singleton_defined declarations compare Γ t A view checked compares) as ready.
       now rewrite same in ready. }
-  exact (defined_raw (trans source) source T typed eq_refl).
+  exact (defined_raw (trans source) source typed eq_refl).
 Qed.
 
 End Soundness.
@@ -5816,8 +5914,8 @@ Proof.
 Qed.
 
 
-Theorem contract_singleton_in_head_typed_work_decreases compare Γ source T result residual cost :
-  typing Σ Γ source T ->
+Theorem contract_singleton_in_head_typed_work_decreases compare Γ source result residual cost :
+  typed_relevant (Σ := Σ) Γ source ->
   (forall Δ X Y s,
     typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
     compare (K.read_context (trans_local Δ))
@@ -5834,15 +5932,43 @@ Proof.
   pose proof (template_completed_environment_view wfΣ declarations translated) as view.
   pose (work := @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ)
     completed (trans_local Γ)).
-  assert (decreases : forall raw t A target,
-    typing Σ Γ t A -> trans t = raw ->
+    assert (guard_sound : forall Δ X Y s,
+        typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
+        compare (K.read_context (trans_local Δ))
+          (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true ->
+        ∥ convSpec0 typing Σ Δ X Y (tSort s) ∥).
+    { intros Δ X Y r X_typed Y_typed accepted.
+      destruct (comparison Δ X Y r X_typed Y_typed accepted) as [chain].
+      constructor. eapply (chain_conversion_at_sort wfΣ hNorm hInj hComparison);
+        eauto using PCUICNormalForms.normal_sort_eqb_refl. }
+  assert (decreases : forall raw t target,
+    typed_relevant (Σ := Σ) Γ t -> trans t = raw ->
     contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
       Relevant (K.read (length Γ) raw) ↦ Some target ->
     forall residual cost, work raw residual cost ->
     exists remaining, work (K.close (length Γ) target) residual remaining /\ remaining < cost).
-  { fix IH 1. intros raw t A target checked same stepped output count execution.
+  { fix IH 1. intros raw t target subject_typed same stepped output count execution.
     destruct raw as [index|var|ev es|s|subject kind ty|na ty B|na ty body|na v ty body
       |fn args|kn u|ind u|ind k u|ci p c brs|pr receiver|defs index|defs index|w|f|string|u vals def ty|ind n].
+    14: {
+      cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
+        K.map_free K.map_free_step K.syntax contract_singleton_receiver] in stepped.
+      apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in stepped as [next [receiver_step returned]].
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+      destruct next as [next|]; [|discriminate].
+      injection returned as <-.
+      destruct (relevant_projection_receiver wfΣ hInj hNorm Γ t pr receiver subject_typed same)
+        as [[child [shape child_typed]]].
+      pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations compare Γ
+        view guard_sound receiver child next shape child_typed receiver_step)) as encoded.
+      assert (read_projection : K.encode (Ast.tProj pr (K.syntax next)) =
+        K.read (length Γ) (Ast.tProj pr (K.close (length Γ) next))).
+      { rewrite encoded at 1. reflexivity. }
+      rewrite read_projection, K.close_read.
+      exact (projection_work_decreases declarations (template_universes Σ) completed
+        (trans_local Γ) pr receiver (K.close (length Γ) next) output count
+        (IH receiver child next child_typed shape receiver_step) execution). }
+    all: destruct subject_typed as (A & subject_sort & checked & sorted & marked).
     all: try solve [
       lazymatch type of same with trans ?t = ?raw =>
         change (contract_singleton declarations compare (K.read_context (trans_local Γ))
@@ -5865,18 +5991,8 @@ Proof.
     injection returned as <-.
     destruct (relevant_case_receiver wfΣ hInj hNorm declarations Γ t A ci p c brs
       view checked same relevant) as [[receiver [shape receiver_typed]]].
-    assert (guard_sound : forall Δ X Y s,
-        typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
-        compare (K.read_context (trans_local Δ))
-          (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true ->
-        ∥ convSpec0 typing Σ Δ X Y (tSort s) ∥).
-    { intros Δ X Y r X_typed Y_typed accepted.
-      destruct (comparison Δ X Y r X_typed Y_typed accepted) as [chain].
-      constructor. eapply (chain_conversion_at_sort wfΣ hNorm hInj hComparison);
-        eauto using PCUICNormalForms.normal_sort_eqb_refl. }
     pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations compare Γ
       view guard_sound c receiver next shape receiver_typed receiver_step)) as encoded.
-    destruct receiver_typed as (Treceiver & r & assigned & _).
     assert (read_case :
       K.encode (Ast.tCase ci
         (Ast.map_predicate_k id (K.map_free (K.name_index (length Γ))) 0 p)
@@ -5893,8 +6009,8 @@ Proof.
     exact (TemplateDeltaStrictFocusProgress.frame_replay declarations (template_universes Σ)
       completed (trans_local Γ) (fun subject => Ast.tCase ci p subject brs) continue
       c (K.close (length Γ) next) output count equation
-      (IH c receiver Treceiver next assigned shape receiver_step) execution). }
-  exact (decreases (trans source) source T result typed eq_refl observed residual cost worked).
+      (IH c receiver next receiver_typed shape receiver_step) execution). }
+  exact (decreases (trans source) source result typed eq_refl observed residual cost worked).
 Qed.
 
 End TypedWork.
