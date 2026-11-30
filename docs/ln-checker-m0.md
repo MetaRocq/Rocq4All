@@ -1183,3 +1183,21 @@ local conversion backend.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-case-comparison-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-case-comparison-assumptions.txt)
+
+### Cumulativity on encoded types
+
+The encoded cumulative checker exposes both types using the fuel-free head
+reducer. It checks universe ordering for sorts and requires convertible
+domains for products. It opens the two codomains under the expected binder
+and checks them recursively. Other heads are compared by the encoded
+converter. A successful result proves an annotated `Raise` between the
+original types.
+
+Seven modules and 199 LN examples passed under ordinary universe checking.
+The new examples cover sort raising, rejection in the reverse direction,
+and raising a product codomain. The assumption audit uses only globals
+already present in the reference audit. The complete environment entry
+still uses the existing local conversion backend.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-cumulativity-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-cumulativity-assumptions.txt)

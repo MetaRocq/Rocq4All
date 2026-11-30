@@ -21,6 +21,11 @@ From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback TemplateLNKern
   TemplateConversionFoundations TemplateConversionBackend
   TemplateConversionEnvironmentModel.
 From MetaRocq.Utils Require Import All_Forall.
+From MetaRocq.SafeChecker Require Import TemplateConversionCumulSound TemplateConversionCumul.
+From MetaRocq.PCUIC Require Import PCUICAlphaAdmissible PCUICConversionChain PCUICWfUniverses PCUICConversionBoundary.
+From MetaRocq.PCUIC.Conversion Require Import PCUICArityRaise PCUICNormalSound PCUICChainCollapse PCUICFixArgumentRelevance.
+From MetaRocq.PCUIC.Conversion Require PCUICErasureNormalDeterminism.
+From MetaRocq.Utils Require Import MRProd.
 From Partial Require Import Util Partial PFix.
 Import ListNotations.
 
@@ -833,4 +838,227 @@ Proof.
 Qed.
 
 End Soundness.
+
+Section EncodedCumulativity.
+Context (declarations : Ast.Env.global_declarations)
+  (universes : template_universe_comparison) (unfolds : kername -> bool).
+
+Record cumul_request := cumul
+  { cumul_locals : K.context; cumul_left : K.term; cumul_right : K.term }.
+
+Local Definition cumul_tree := orec cumul_request (fun _ => option bool) (option bool).
+
+Local Definition cumul_compare locals left right : cumul_tree :=
+  o_lift (run declarations universes unfolds locals left right).
+
+Definition cumul_step (q : cumul_request) : cumul_tree :=
+  let '(cumul locals lhs rhs) := q in
+  orec_bind (o_lift (H.reduce_head declarations universes unfolds locals Relevant lhs)) (fun left =>
+  orec_bind (o_lift (H.reduce_head declarations universes unfolds locals Relevant rhs)) (fun right =>
+  match template_cumul_heads (K.syntax left) (K.syntax right) with
+  | cumul_heads_sorts b a => o_ret (template_sort_leq universes b a)
+  | cumul_heads_prods na D B na' D' A =>
+      if ReflectEq.eqb (binder_relevance na) (binder_relevance na') then
+        orec_bind (cumul_compare locals (K.encode D) (K.encode D')) (fun domains =>
+        match domains with
+        | Some true =>
+            let size := length locals in
+            let locals' := TemplateBasicAst.mkdecl na' None (K.encode D') :: locals in
+            o_rec (cumul locals' (K.open_binder size (K.encode B))
+              (K.open_binder size (K.encode A))) o_ret
+        | other => o_ret other
+        end)
+      else o_ret (Some false)
+  | cumul_heads_other => cumul_compare locals lhs rhs
+  end)).
+
+Definition run_cumul locals lhs rhs : partial (option bool) :=
+  computational_pfix cumul_step (cumul locals lhs rhs).
+End EncodedCumulativity.
+
+Section CumulativitySoundness.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  (declarations : Ast.Env.global_declarations)
+  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations)
+  (unfolds : kername -> bool).
+Local Abbreviation universes := (template_universes Σ).
+
+Local Lemma sorted_encoded_head Γ A s ready :
+  Σ ⨾ Γ ⊢ A : tSort s ->
+  ∥ { H0 : term & { s0 : sort &
+     (value (H.reduce_head declarations universes unfolds (K.read_context (trans_local Γ))
+       Relevant (K.read (length (trans_local Γ)) (trans A))) ready =
+       K.read (length (trans_local Γ)) (trans H0)) ×
+     (Σ ⨾ Γ ⊢ H0 : tSort s0) × Chain Σ Γ A H0 ×
+      (strip_up H0 = H0) × arity_unlifted H0 } } ∥.
+Proof.
+  intro typed.
+  pose proof (type_Sort Σ Γ s (typing_wf_local typed)
+    (PCUICWfUniverses.typing_wf_sort wfΣ typed)) as sorted.
+  set (head := H.reduce_head declarations universes unfolds (K.read_context (trans_local Γ))
+    Relevant (K.read (length (trans_local Γ)) (trans A))) in *.
+  assert (observed : head ↦ value head ready).
+  { exact (conj ready (fun witness => unique_value _ witness ready)). }
+  assert (at_size : H.reduce_head declarations universes unfolds (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (trans A)) ↦ value head ready)
+    by (now rewrite <- trans_local_length).
+  pose proof (template_constants_of_translation wfΣ translated) as constants.
+  pose proof (template_completed_environment_view wfΣ declarations translated) as view.
+  assert (relevant : Sort.is_sprop (Sort.super s) = false) by (destruct s; reflexivity).
+  destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
+    unfolds Γ A (tSort s) (Sort.super s) _ constants view typed sorted relevant at_size)
+    as [[residual [encoded conversion]]].
+  pose proof (snd (conv_typing wfΣ _ _ _ _ conversion)) as checked.
+  destruct (strip_up_chain checked) as [s0 [core chain]].
+  assert (plain : strip_up (strip_up residual) = strip_up residual)
+    by (clear; induction residual; cbn; auto).
+  apply sq. exists (strip_up residual), s0.
+  split; [|split; [|split; [|split]]].
+  - rewrite trans_strip_up, trans_local_length. exact encoded.
+  - exact core.
+  - exact (chain_cons (s; conversion) chain).
+  - exact plain.
+  - unfold arity_unlifted. rewrite plain.
+    destruct (strip_up residual) eqn:kind; try exact Logic.I.
+    exact (PCUICErasureNormalDeterminism.upA_not_type wfΣ hNorm hInj core).
+Qed.
+
+Local Definition encoded_cumul_post q (answer : option bool) : Prop :=
+  forall Γ B A sB sA,
+    q = cumul (K.read_context (trans_local Γ))
+      (K.read (length (trans_local Γ)) (trans B))
+      (K.read (length (trans_local Γ)) (trans A)) ->
+    Σ ⨾ Γ ⊢ B : tSort sB -> Σ ⨾ Γ ⊢ A : tSort sA ->
+    answer = Some true -> ∥ Raise Σ Γ B A ∥.
+
+(* Keep the two evaluators folded during kernel checking of the
+   dependent transports in this proof. *)
+Local Opaque H.reduce_head run.
+
+Local Lemma encoded_cumul_step_sound :
+  funind (cumul_step declarations universes unfolds) (fun _ => True) encoded_cumul_post.
+Proof.
+  intros [locals lhs rhs] _.
+  unfold cumul_step. cbn [orec_bind o_lift orec_ind_step].
+  intros bReady aReady.
+  (* Recover typed original head representatives before reasoning about
+     any plans. The executable comparison works only with their encoding. *)
+  remember (value _ bReady) as lhs_head eqn:bComputed.
+  remember (value _ aReady) as rhs_head eqn:aComputed.
+  destruct (cumul_heads_cases (K.syntax lhs_head) (K.syntax rhs_head))
+    as [[(b & a & lhs_sort & rhs_sort) |
+         (na & D & B' & na' & D' & A' & lhs_prod & rhs_prod)] | other].
+  - rewrite lhs_sort, rhs_sort. cbn [orec_ind_step template_cumul_heads].
+    intros Γ B A sB sA source hB hA accepted.
+    injection source as -> -> ->.
+    destruct (sorted_encoded_head _ _ _ bReady hB)
+      as [(HB & s & eB & hHB & chB & sHB & pB)].
+    destruct (sorted_encoded_head _ _ _ aReady hA)
+      as [(HA & r & eA & hHA & chA & sHA & pA)].
+    assert (closeB : trans HB = Ast.tSort b).
+    { rewrite <- (K.close_read (length (trans_local Γ)) (trans HB)).
+      rewrite <- eB, <- bComputed.
+      unfold K.close, K.close_at. rewrite lhs_sort. reflexivity. }
+    assert (closeA : trans HA = Ast.tSort a).
+    { rewrite <- (K.close_read (length (trans_local Γ)) (trans HA)).
+      rewrite <- eA, <- aComputed.
+      unfold K.close, K.close_at. rewrite rhs_sort. reflexivity. }
+    rewrite (trans_strip_up_sort _ _ pB closeB) in sHB.
+    rewrite (trans_strip_up_sort _ _ pA closeA) in sHA. subst HB HA.
+    constructor. exact (raise_sort _ _ _ _ b a chB (chain_sym chA)
+      (typing_sort_wf wfΣ hHA) (template_sort_leq_sound _ _ _ accepted)).
+  - rewrite lhs_prod, rhs_prod. cbn [orec_ind_step template_cumul_heads].
+    destruct (ReflectEq.eqb (binder_relevance na) (binder_relevance na')) eqn:relevance;
+      cbn [orec_bind cumul_compare o_lift orec_ind_step]; [|intros ????? ??? [=]].
+    intro domains_ready.
+    destruct (value _ domains_ready) as [[|]|] eqn:domains;
+      cbn [orec_ind_step]; try (intros ????? ??? [=]).
+    split; [exact Logic.I|]. intros answer IH Γ B A sB sA source hB hA accepted.
+    injection source as -> -> ->.
+    destruct (sorted_encoded_head _ _ _ bReady hB)
+      as [(HB & s & eB & hHB & chB & sHB & pB)].
+    destruct (sorted_encoded_head _ _ _ aReady hA)
+      as [(HA & r & eA & hHA & chA & sHA & pA)].
+    pose proof (f_equal K.syntax eB) as encodedB.
+    pose proof (f_equal K.syntax eA) as encodedA.
+    rewrite <- bComputed, lhs_prod in encodedB.
+    rewrite <- aComputed, rhs_prod in encodedA.
+    assert (closeB : trans HB = Ast.tProd na (K.map_free (K.relative_index (length (trans_local Γ))) 0 D)
+      (K.map_free (K.relative_index (length (trans_local Γ))) 1 B')).
+    { pose proof (f_equal (K.close (length (trans_local Γ)))
+        (f_equal K.encode encodedB)) as eq.
+      change (K.close (length (trans_local Γ)) (K.encode (Ast.tProd na D B')) =
+        K.close (length (trans_local Γ)) (K.read (length (trans_local Γ)) (trans HB))) in eq.
+      rewrite K.close_read in eq. symmetry. exact eq. }
+    assert (closeA : trans HA = Ast.tProd na' (K.map_free (K.relative_index (length (trans_local Γ))) 0 D')
+      (K.map_free (K.relative_index (length (trans_local Γ))) 1 A')).
+    { pose proof (f_equal (K.close (length (trans_local Γ)))
+        (f_equal K.encode encodedA)) as eq.
+      change (K.close (length (trans_local Γ)) (K.encode (Ast.tProd na' D' A')) =
+        K.close (length (trans_local Γ)) (K.read (length (trans_local Γ)) (trans HA))) in eq.
+      rewrite K.close_read in eq. symmetry. exact eq. }
+    destruct (trans_strip_up_prod _ _ _ _ pB closeB) as (sD & sX & D0 & X0 & e & eD & eX).
+    rewrite sHB in e. subst HB.
+    destruct (trans_strip_up_prod _ _ _ _ pA closeA) as (sD' & sY & D0' & Y0 & e & eD' & eY).
+    rewrite sHA in e. subst HA.
+    change (Ast.tProd na D B' = K.map_free (K.name_index (length (trans_local Γ))) 0
+      (Ast.tProd na (trans D0) (trans X0))) in encodedB.
+    change (Ast.tProd na' D' A' = K.map_free (K.name_index (length (trans_local Γ))) 0
+      (Ast.tProd na' (trans D0') (trans Y0))) in encodedA.
+    cbn [K.map_free K.map_free_step] in encodedB, encodedA.
+    injection encodedB as eDenc eXenc. injection encodedA as eD'enc eYenc.
+    subst D B' D' A'.
+    destruct (inversion_tProd hHB) as [hD0 hX0].
+    destruct (inversion_tProd hHA) as [hD0' hY0].
+    apply (proj2 (hasdef_equiv _ _ domains_ready)) in domains.
+    rewrite trans_local_length in domains.
+    destruct (run_sorted_sound wfΣ hInj hHeads hNorm hComparison (declarations := declarations) translated unfolds
+      _ _ _ _ _ (conv_boundary_vass_typ hD0) (conv_boundary_vass_typ hD0') domains) as [cd].
+    pose proof (normal_ctx_transport_vass_chain (na := na') (na' := na) (s' := sD) wfΣ
+      (typing_wf_local hY0) (chain_sym cd)) as tr.
+    pose proof (tr.2.1 [] _ _ hX0) as hX0'. cbn in hX0'.
+    assert (request : cumul (TemplateBasicAst.mkdecl na' None (K.read (length (trans_local Γ)) (trans D0')) ::
+      K.read_context (trans_local Γ))
+      (K.open_binder (length (K.read_context (trans_local Γ))) (K.read_at (length (trans_local Γ)) 1 (trans X0)))
+      (K.open_binder (length (K.read_context (trans_local Γ))) (K.read_at (length (trans_local Γ)) 1 (trans Y0))) =
+      cumul (K.read_context (trans_local (Γ ,, vass na' sD' D0')))
+        (K.read (length (trans_local (Γ ,, vass na' sD' D0'))) (trans X0))
+        (K.read (length (trans_local (Γ ,, vass na' sD' D0'))) (trans Y0))).
+    { rewrite K.read_context_length, !K.open_binder_read. reflexivity. }
+    destruct (IH _ _ _ _ _ request hX0' hY0 accepted) as [raised].
+    constructor. exact (raise_prod _ _ _ _ na sD sX D0 X0 na' sD' sY D0' Y0
+      chB (chain_sym cd) (chain_sym chA) raised).
+  - rewrite other. cbn [cumul_compare o_lift orec_ind_step].
+    intros ready Γ B A sB sA source hB hA accepted.
+    injection source as -> -> ->.
+    apply (proj2 (hasdef_equiv _ _ ready)) in accepted.
+    rewrite trans_local_length in accepted.
+    destruct (run_sorted_sound wfΣ hInj hHeads hNorm hComparison (declarations := declarations) translated unfolds
+      _ _ _ _ _ hB hA accepted) as [chain].
+    exact (sq (raise_chain _ _ _ _ chain)).
+Qed.
+
+Theorem run_cumul_sound Γ B A sB sA :
+  Σ ⨾ Γ ⊢ B : tSort sB -> Σ ⨾ Γ ⊢ A : tSort sA ->
+  run_cumul declarations universes unfolds (K.read_context (trans_local Γ))
+      (K.read (length (trans_local Γ)) (trans B))
+      (K.read (length (trans_local Γ)) (trans A)) ↦ Some true ->
+  ∥ Raise Σ Γ B A ∥.
+Proof.
+  intros left right observation. unfold run_cumul in observation.
+  set (q := cumul (K.read_context (trans_local Γ))
+    (K.read (length (trans_local Γ)) (trans B))
+    (K.read (length (trans_local Γ)) (trans A))) in observation.
+  apply (proj2 (computational_pfix_graph_iff (cumul_step declarations universes unfolds)
+    q (Some true))) in observation.
+  exact (funind_graph _ _ _ _ _ encoded_cumul_step_sound Logic.I observation
+    _ _ _ _ _ eq_refl left right eq_refl).
+Qed.
+End CumulativitySoundness.
+
 End TemplateLNKernelConversion.

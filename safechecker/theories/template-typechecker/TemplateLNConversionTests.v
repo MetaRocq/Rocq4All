@@ -1571,6 +1571,19 @@ Local Ltac kernel_comparison_graph :=
           destruct observed as [ready observed];
           refine (@grd_graph Q B step q _ _ result ready _);
           rewrite (observed ready); clear observed ready; kernel_comparison_graph ]
+    | o_grd (defined (KConv.run ?ds ?un ?policy ?locals ?lhs ?rhs)) _ =>
+        let observed := fresh "observed" in
+        assert (observed : KConv.run ds un policy locals lhs rhs ↦ Some true);
+        [ unfold KConv.run;
+          lazymatch goal with
+          | |- (@computational_pfix ?CQ ?CB ?convert ?input) ↦ ?answer =>
+            apply (proj1 (@computational_pfix_graph_iff CQ CB convert input answer))
+          end;
+          unfold graph; kernel_comparison_graph
+        | let ready := fresh "ready" in
+          destruct observed as [ready observed];
+          refine (@grd_graph Q B step q _ _ result ready _);
+          rewrite (observed ready); clear observed ready; kernel_comparison_graph ]
     | o_rec ?request ?next =>
         refine (@rec_graph Q B step q request next (Some true) result _ _);
         kernel_comparison_graph
@@ -1637,6 +1650,32 @@ Example kernel_conversion_compares_branches_of_a_stuck_case :
      ln_case_branch (Ast.tLetIn label direct_true direct_B (Ast.tRel 0))] in
   kernel_compare locals left right ↦ Some true.
 Proof. cbv zeta. kernel_compare_fixture. Qed.
+
+Local Definition kernel_cumul ctx lhs rhs :=
+  KConv.run_cumul direct_env (template_constraint_universes UnivConstraintSet.empty)
+    (fun _ => false) (KFull.read_context ctx)
+    (KFull.read (length ctx) lhs) (KFull.read (length ctx) rhs).
+
+Local Ltac kernel_cumul_fixture :=
+  unfold kernel_cumul, KConv.run_cumul;
+  lazymatch goal with
+  | |- (@computational_pfix ?Q ?B ?step ?q) ↦ ?result =>
+    apply (proj1 (@computational_pfix_graph_iff Q B step q result))
+  end;
+  unfold graph; kernel_comparison_graph.
+
+Example kernel_cumulativity_raises_a_sort :
+  kernel_cumul [] ty (Ast.tSort Sort.type1) ↦ Some true.
+Proof. kernel_cumul_fixture. Qed.
+
+Example kernel_cumulativity_rejects_a_lower_sort :
+  kernel_cumul [] (Ast.tSort Sort.type1) ty ↦ Some false.
+Proof. kernel_cumul_fixture. Qed.
+
+Example kernel_cumulativity_raises_the_codomain_of_a_product :
+  kernel_cumul [] (Ast.tProd label direct_B ty)
+    (Ast.tProd label direct_B (Ast.tSort Sort.type1)) ↦ Some true.
+Proof. kernel_cumul_fixture. Qed.
 
 Example kernel_conversion_discriminates_compact_naturals_before_exposure :
   kernel_compare [] (Ast.tNat ln_test_nat (NatLit.of_N 100000%N))
