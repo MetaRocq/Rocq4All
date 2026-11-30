@@ -12,7 +12,8 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion.
 From MetaRocq.SafeChecker Require Import TemplateLNBinderInference TemplateDirectDeclarationCheck
   TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectConversionModel
-  TemplateConversionTwoContexts TemplateLNCaseInference TemplateLNRecursiveInference.
+  TemplateConversionTwoContexts TemplateLNCaseInference TemplateLNRecursiveInference TemplateLNComplete
+  TemplateDirectCheckCompleteness TemplateDirectDeclarationCheckCompleteness.
 From MetaRocq.SafeChecker Require TemplateNatStagedContext.
 From Stdlib Require Import List.
 Import ListNotations.
@@ -399,6 +400,22 @@ Definition check_staged_with_cache use_cache declarations universes valid_sort v
     (fun result => p_ret (option_map (fun _ =>
       direct_constant_view declarations valid_instance raw) result)).
 
+Definition check_staged_complete declarations universes valid_sort valid_instance guard retro kn raw :
+    partial (option Ast.Env.constant_body) :=
+  p_bind (TemplateLNComplete.constant declarations universes
+    (backend := TemplateNatStagedContext.arithmetic_staged_context_driver
+      declarations universes valid_sort valid_instance guard)
+    valid_sort valid_instance guard retro kn raw)
+    (fun result => match result with
+     | Some _ => p_ret (Some (direct_constant_view declarations valid_instance raw))
+     | None => p_ret None
+     end).
+
+Definition check_staged_with_mode (complete use_cache : bool) declarations universes valid_sort valid_instance
+    guard fuel retro kn raw :=
+  if complete then check_staged_complete declarations universes valid_sort valid_instance guard retro kn raw
+  else check_staged_with_cache use_cache declarations universes valid_sort valid_instance guard fuel retro kn raw.
+
 Definition check_staged := check_staged_with_cache false.
 
 Section StagedSoundness.
@@ -445,7 +462,56 @@ Proof.
   - exists None. split; [|exact I].
     unfold check_staged_with_cache. eapply hasdef_bind; [exact computed|apply hasdef_ret].
 Qed.
+Theorem check_staged_with_mode_correct
+    (eq_surface : quot_eq_surface Sigma.1 Sigma.1.(retroknowledge).(Retroknowledge.retro_eq))
+    complete use_cache fuel kn raw :
+  exists result, check_staged_with_mode complete use_cache declarations (template_universes Sigma)
+    valid_sort valid_instance guard fuel Sigma.1.(retroknowledge) kn raw ↦ result /\
+  match result with
+  | None => True
+  | Some checked =>
+      (∥ { d : constant_body & on_constant_decl (lift_typing typing) Sigma kn d *
+          (trans_constant_body d = checked) } ∥) /\
+      checked = direct_constant_view declarations valid_instance raw
+  end.
+Proof.
+  destruct complete; [|apply check_staged_with_cache_correct; exact eq_surface].
+  pose (model := TemplateNatStagedContext.arithmetic_direct_check_model wfSigma hInj hHeads
+    hNorm hComparison declarations translated valid_sort valid_instance sorts instances guard guard_sound).
+  destruct (direct_constant_declaration_correct wfSigma hInj hNorm hComparison
+    (direct_model_translation model) (direct_model_conversion model)
+    valid_sort valid_instance sorts instances guard guard_sound eq_surface kn raw)
+    as [[s|] [computed sound]].
+  - exists (Some (direct_constant_view declarations valid_instance raw)).
+    split; [|now split].
+    unfold check_staged_with_mode, check_staged_complete.
+    rewrite TemplateLNComplete.constant_agrees.
+    eapply hasdef_bind; [exact computed|apply hasdef_ret].
+  - exists None. split; [|exact I].
+    unfold check_staged_with_mode, check_staged_complete.
+    rewrite TemplateLNComplete.constant_agrees.
+    eapply hasdef_bind; [exact computed|apply hasdef_ret].
+Qed.
+
 Definition check_staged_correct eq_surface := check_staged_with_cache_correct eq_surface false.
 End StagedSoundness.
+
+Theorem check_staged_complete_accepts {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+    (settings : direct_complete_settings Σ)
+    (translated : trans_global_decls (PCUICEnvironment.declarations (fst_ctx Σ)) =
+      Some settings.(direct_complete_declarations))
+    (forward : direct_forward_translation settings) kn d
+    (typed : on_constant_decl (lift_typing typing) Σ kn d) :
+  check_staged_complete settings.(direct_complete_declarations) (template_universes Σ)
+    settings.(direct_complete_sort) settings.(direct_complete_instance) settings.(direct_complete_guard)
+    Σ.1.(retroknowledge) kn (trans_constant_body d) ↦ Some (trans_constant_body d).
+Proof.
+  destruct (TemplateNatStagedContext.direct_arithmetic_constant_check_complete
+    settings translated forward kn d typed) as [_ accepted].
+  unfold check_staged_complete. rewrite TemplateLNComplete.constant_agrees.
+  exact accepted.
+Qed.
 
 End TemplateLNConstantCheck.

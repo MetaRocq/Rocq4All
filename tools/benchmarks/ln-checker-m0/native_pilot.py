@@ -49,8 +49,8 @@ def main():
       TemplateDirectInductive.
     From MetaRocq.Export Require Import LeanStream LeanImport ExportJsonEnv.
     From Stdlib Require Import Extraction.
-    Definition pilot_ln_environment use_cache fuel :=
-      TemplateLNEnvironment.check_environment_with_cache use_cache true
+    Definition pilot_ln_environment complete use_cache fuel :=
+      TemplateLNEnvironment.check_environment_with_mode complete use_cache true
         (direct_completed_guard (@template_recursive_guard Driver.executable_template_guard))
         (nested_inductive true (@template_recursive_guard Driver.executable_template_guard)
           template_uniform_positivity_check) fuel.
@@ -58,7 +58,7 @@ def main():
       @run_template_nested_kernel_environment Driver.executable_template_guard true.
     Set Extraction Output Directory "native".
     Separate Extraction TemplateLNConstantCheck.probe_with_cache
-      TemplateLNConstantCheck.with_fallback_with_cache TemplateLNConstantCheck.check_staged_with_cache
+      TemplateLNConstantCheck.with_fallback_with_cache TemplateLNConstantCheck.check_staged_with_mode
       TemplateNatStagedContext.direct_arithmetic_constant_check Driver.executable_template_guard
       LeanStream.parse_resolve_lean LeanImport.resolved_import
       TemplateKernelView.kernel_decls_view

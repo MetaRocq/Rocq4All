@@ -11,6 +11,12 @@ let elapsed operation =
 
 let verdict = function Some _ -> "accepted" | None -> "declined"
 
+let complete =
+  match Sys.getenv_opt "ROCQ4ALL_LN_PILOT_COMPLETE" with
+  | None | Some "0" -> false
+  | Some "1" -> true
+  | Some _ -> invalid_arg "ROCQ4ALL_LN_PILOT_COMPLETE must be 0 or 1"
+
 let use_cache =
   match Sys.getenv_opt "ROCQ4ALL_LN_PILOT_CACHE" with
   | None | Some "0" -> false
@@ -58,7 +64,7 @@ let same_environment left right =
 let check_environment raw =
   let execute computation = computation.Partial.value (Obj.repr ()) in
   let result, fast = elapsed (fun () ->
-    execute (LNComparisonPilot.pilot_ln_environment use_cache fuel raw)) in
+    execute (LNComparisonPilot.pilot_ln_environment complete use_cache fuel raw)) in
   Printf.eprintf "LN environment %s %.9fs\n%!" (verdict result) fast;
   let reference, base = elapsed (fun () ->
     execute (LNComparisonPilot.pilot_reference_environment raw)) in
@@ -89,6 +95,7 @@ let () =
   if name_filter = Some "--environment" then check_environment raw
   else begin
     let probe_only = name_filter = Some "--probe" in
+    if complete && probe_only then invalid_arg "--probe measures the bounded checker";
     let probes = ref 0 and accepted_probes = ref 0 and probe_seconds = ref 0. in
     let env_universes = raw.Ast.Env.universes in
     let retro = raw.Ast.Env.retroknowledge in
@@ -120,6 +127,7 @@ let () =
         let guard = TemplateGuardSpecification.template_recursive_guard Driver.executable_template_guard
           env_universes udecl retro (TemplateStaged.stage_completed prefix) in
         let shortcut =
+          if complete then None else
           match constant.Ast.Env.cst_quot, constant.Ast.Env.cst_body with
           | None, Some body ->
               let expected = view constant.Ast.Env.cst_type in
@@ -134,11 +142,11 @@ let () =
           | _ -> None
         in
         let result, fast = elapsed (fun () ->
-          force (LN.check_staged_with_cache use_cache prefix universes sort instance guard fuel retro name constant)) in
+          force (LN.check_staged_with_mode complete use_cache prefix universes sort instance guard fuel retro name constant)) in
         let reference, base = elapsed (fun () ->
           force (TemplateNatStagedContext.direct_arithmetic_constant_check prefix universes sort instance guard retro name constant)) in
         Printf.printf "CHECK %s %s %s %s %.9f %.9f\n%!" (Byte_string.to_string (snd name))
-          (verdict shortcut) (verdict result) (verdict reference) fast base;
+          (if complete then "complete" else verdict shortcut) (verdict result) (verdict reference) fast base;
         match result, reference with
         | None, None -> ()
         | Some a, Some b when

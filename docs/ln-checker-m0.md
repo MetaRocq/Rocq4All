@@ -814,3 +814,42 @@ audit.
 
 See the [validation receipt](../tools/benchmarks/ln-checker-m0/verified-cache-validation.json)
 and [assumption output](../tools/benchmarks/ln-checker-m0/verified-cache-assumptions.txt).
+
+## Fuel-free checking for ordinary constants
+
+`TemplateLNKernelReadback` uses binder depth to distinguish bound indices
+from positive free names in full kernel syntax. It retains original case,
+projection, recursion, and primitive metadata, and proves that closing a
+read term recovers the original syntax. In-scope free names are stable
+when the context grows.
+Out-of-scope relative indices survive the round trip so checking can reject
+them.
+
+`TemplateLNComplete` traverses the encoded syntax by structural recursion
+and invokes the certified direct rules on original rule inputs. Local weak-head
+exposure and cumulativity use the configured reference backend. Its existing
+deep-normalization and injectivity premises certify those requests, including
+the reference proof-irrelevance path. The actual guard checks the original
+fixpoint or cofixpoint block in its original context. The proof establishes
+exact agreement with reference inference on raw inputs. It derives
+definedness and annotated soundness in well-formed contexts, and acceptance
+of typed erasures, including a sorted inferred type that raises to the source
+type.
+
+`ROCQ4ALL_LN_PILOT_COMPLETE=1` selects the fuel-free ordinary-constant
+worker. It checks the original cast views and returns the same checked
+constant view using the reference completeness assumptions, including guard
+completeness. The environment entry retains the dedicated inductive,
+registered-primitive, and quotient paths. The bounded pilot remains the
+default.
+
+The pilot ran with fuel set to zero and the cache disabled. It matched all
+141 reference constant verdicts and produced identical checked output for
+ten accepted environments. Both workers declined the dangling-index
+environment. Complete and reference checking took 9.43/9.25 ms on S1.r5,
+54.43/51.78 s on Int32, and 23.09/22.01 s on DTreeMap. The validation
+includes 153 Rocq examples with normal universe checking and an assumptions
+audit within the existing reference audit.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/completeness-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/completeness-assumptions.txt)
