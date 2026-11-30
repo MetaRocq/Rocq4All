@@ -34,12 +34,15 @@ From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback
   TemplateConversionHeadStableComplete TemplateConversionSplitTotality.
 From MetaRocq.UntypedSafeChecker Require Import
   OracleWhnfAtoms OracleWhnfStatement OracleWhnfApp UntypedConversion UntypedRelevance UntypedSpineNormal.
-From MetaRocq.SafeChecker Require Import TemplateConversionAgreements.
+From MetaRocq.SafeChecker Require Import TemplateConversionAgreements
+  TemplateConversionSplitInferred TemplateConversionOrigins PCUICSafeConversionElChains.
 From MetaRocq.PCUIC.Conversion Require Import PCUICComputationalNormalCertification.
 From MetaRocq.PCUIC Require PCUICEquality.
 From MetaRocq.Utils Require All_Forall.
+From MetaRocq.Utils Require Import MRProd.
 Import TemplateConversionAgreements.TemplateConversionSingleton.
 Import ListNotations.
+Import TemplateConversionTypeOrigins TemplateConversionTwoContextsInferredTotal.
 
 Module TemplateLNKernelSubstitution.
 Module K := TemplateLNKernelReadback.
@@ -1034,10 +1037,8 @@ Definition contract_singleton declarations
   end.
 
 
-Local Definition raw_singleton_step declarations compare (raw_context : Ast.Env.context) raw
-    : partial (option K.term) :=
-  let size := length raw_context in
-  match with_singleton declarations raw (fun ci p receiver md body cd br =>
+Local Definition raw_singleton_plan declarations raw :=
+  with_singleton declarations raw (fun ci p receiver md body cd br =>
       match p.(Ast.pinvert) with
       | None => None
       | Some indices =>
@@ -1047,7 +1048,12 @@ Local Definition raw_singleton_step declarations compare (raw_context : Ast.Env.
               Some (fields, shared_lift0 (length fields) result, branch_type, ci, p, receiver, cd, br)
           | _, _ => None
           end
-      end) with
+      end).
+
+Local Definition raw_singleton_step declarations compare (raw_context : Ast.Env.context) raw
+    : partial (option K.term) :=
+  let size := length raw_context in
+  match raw_singleton_plan declarations raw with
   | None => p_ret None
   | Some (fields, lhs, rhs, ci, p, receiver, cd, br) =>
       let extended := fields ++ raw_context in
@@ -1072,7 +1078,7 @@ Local Lemma contract_singleton_read declarations compare raw_context raw :
   contract_singleton declarations compare (K.read_context raw_context) Relevant
     (K.read (length raw_context) raw) = raw_singleton_step declarations compare raw_context raw.
 Proof.
-  unfold contract_singleton, raw_singleton_step, with_singleton.
+  unfold contract_singleton, raw_singleton_step, raw_singleton_plan, with_singleton.
   rewrite K.read_context_length.
   destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
     |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default A|ind n];
@@ -3590,6 +3596,137 @@ Proof.
 Qed.
 
 
+Local Lemma raw_singleton_plan_plain declarations Γ source T
+    fields lhs rhs ci p receiver cd br :
+  template_environment_view Σ declarations ->
+  unlifted source -> typing Σ Γ source T ->
+  raw_singleton_plan declarations (trans source) = Some (fields, lhs, rhs, ci, p, receiver, cd, br) ->
+  ∥ { Δ : context & { X : term & { Y : term & { s : sort &
+    (fields ++ trans_local Γ = trans_local Δ) × (lhs = trans X) × (rhs = trans Y) ×
+    typing Σ Δ X (tSort s) × typing Σ Δ Y (tSort s) }}}} ∥.
+Proof.
+  intros view plain typed selected. unfold raw_singleton_plan, with_singleton in selected.
+  revert fields lhs rhs ci p receiver cd br selected.
+  destruct source as [index|var|ev es|s|s s' subject_type|na sa sb C D|na sa sb C D body|na sb value C body D
+    |na sa sb C D f a|kn u|ind u args|ind k u args|ci predicate receiver branches
+    |p u params sort receiver|defs index|defs index|prim|T' s' f|ind n];
+    intros fields lhs rhs raw_ci raw_p raw_receiver raw_cd raw_br selected; try contradiction plain;
+    try solve [cbn [trans] in selected; discriminate selected].
+  all: try solve [cbn [trans] in selected; destruct (trans f);
+    discriminate selected].
+  all: try solve [cbn [trans] in selected; destruct (map trans args);
+    discriminate selected].
+  all: try solve [destruct prim as [? []]; discriminate selected].
+  destruct (ComputationalSoundness.annotated_case_parts typed)
+    as [ps [md [body [declared [returned [scrutinee [side checked_branches]]]]]]].
+  destruct (template_view_eliminable _ _ view ci.(ci_ind) md body declared
+    (template_typed_case_eliminable wfΣ _ _ _ _ _ _ _ _ typed declared))
+    as [rawmd [rawbody [[block metadata] lookup]]].
+  cbn [trans] in selected.
+  destruct branches as [|br [|br' branches]]; cbn [map] in selected;
+    try solve [discriminate selected].
+  rewrite lookup, (TemplateConversionCase.template_translated_relevance _ _ _ _ _ _ metadata)
+    in selected.
+  destruct (ind_relevance body) eqn:relevance;
+    try solve [discriminate selected].
+  destruct rawbody.(Ast.Env.ind_kelim) eqn:elimination;
+    try solve [discriminate selected].
+  rewrite (TemplateConversionEnvironment.template_translated_inductive_constructors
+    _ _ _ _ _ _ metadata) in selected.
+  destruct (ind_ctors body) as [|cd [|cd' cds]] eqn:ctors; cbn [map] in selected;
+    try solve [discriminate selected].
+  assert (permitted : forall r, is_allowed_ind_elimination body.(ind_kelim) r = true).
+  { rewrite (TemplateConversionCase.template_translated_elimination _ _ _ _ _ _ metadata), elimination.
+    reflexivity. }
+  assert (constraints : PCUICDeepNormal.normal_case_constraints Σ ci predicate
+    predicate.(psort) md body).
+  { assert (same : predicate.(psort) = ps) by (destruct side; assumption).
+    rewrite same. constructor; destruct side; assumption. }
+  assert (branch_shape : PCUICEquality.eq_context_upto_names br.(bcontext)
+    (cstr_branch_context ci.(ci_ind) md cd)).
+  { destruct checked_branches as [count checked_branches].
+    pose proof (f_equal (fun ctors => nth_error ctors 0) ctors) as constructor_zero.
+    exact (fst (All_Forall.All2i_nth_error checked_branches constructor_zero
+      (eq_refl : nth_error [br] 0 = Some br))). }
+  pose (data := ({| PCUICDeepNormal.ic_mdecl := md; PCUICDeepNormal.ic_idecl := body;
+    PCUICDeepNormal.ic_cdecl := cd; PCUICDeepNormal.ic_branch := br;
+    PCUICDeepNormal.ic_declared := declared; PCUICDeepNormal.ic_relevance := relevance;
+    PCUICDeepNormal.ic_elimination := permitted; PCUICDeepNormal.ic_one_constructor := ctors;
+    PCUICDeepNormal.ic_one_branch := eq_refl; PCUICDeepNormal.ic_constraints := constraints;
+    PCUICDeepNormal.ic_branch_context := branch_shape |} : PCUICDeepNormal.irrelevant_case_data Σ Γ ci predicate receiver [br])).
+  cbn [Ast.pinvert Ast.bcontext] in selected.
+  fold (TemplateConversionCase.template_erased_predicate predicate) in selected.
+  fold (TemplateConversionCase.template_erased_branch br) in selected.
+  pose proof (TemplateConversionSingleton.template_singleton_motive_application
+    wfΣ data typed block metadata) as motive_application.
+  pose proof (TemplateConversionSingleton.template_singleton_branch_application
+    wfΣ data typed block metadata) as branch_application.
+  cbn [data PCUICDeepNormal.ic_mdecl PCUICDeepNormal.ic_cdecl PCUICDeepNormal.ic_branch] in branch_application.
+  unfold TemplateConversionCase.template_erased_branch in branch_application.
+  cbn [Ast.bcontext] in branch_application.
+  rewrite motive_application, branch_application in selected.
+  rewrite TemplateConversionSingleton.template_constructor_proof_fields in selected.
+  destruct (constructor_fields_are_proofs cd) eqn:proof_fields;
+    try solve [discriminate selected].
+  cbv beta iota zeta in selected.
+  pose proof (TemplateConversionSingleton.template_singleton_context_trans data) as context_trans.
+  cbn [data PCUICDeepNormal.ic_mdecl PCUICDeepNormal.ic_idecl PCUICDeepNormal.ic_branch
+    PCUICDeepNormal.ic_cdecl] in context_trans.
+  cbn [data PCUICDeepNormal.ic_idecl PCUICDeepNormal.ic_mdecl] in selected.
+  injection selected as <- <- <- _ _ _ _ _.
+  change (trans_local (PCUICDeepNormal.ic_context data) =
+    trans_local (case_branch_context_gen ci md predicate.(pparams)
+      predicate.(puinst) (forget_types br.(bcontext)) cd) ++ trans_local Γ) in context_trans.
+  rewrite <- context_trans.
+  rewrite trans_local_length.
+  lazymatch goal with
+  | |- context[shared_lift0 ?n (trans ?a)] =>
+    change (shared_lift0 n (trans a)) with (Ast.lift n 0 (trans a))
+  end.
+  rewrite <- trans_lift.
+  destruct (ComputationalCertification.certification_case_data_typing_from_source wfΣ data typed)
+    as [receiver_type [irrelevant [case_type [wf_context [lhs_typed rhs_typed]]]]].
+  constructor. exists (PCUICDeepNormal.ic_context data),
+    (PCUICDeepNormal.ic_left data), (PCUICDeepNormal.ic_right data), predicate.(psort).
+  repeat split; try reflexivity; assumption.
+Qed.
+
+Local Lemma raw_singleton_plan_typed declarations Γ source T
+    fields lhs rhs ci p receiver cd br :
+  template_environment_view Σ declarations -> typing Σ Γ source T ->
+  raw_singleton_plan declarations (trans source) = Some (fields, lhs, rhs, ci, p, receiver, cd, br) ->
+  ∥ { Δ : context & { X : term & { Y : term & { s : sort &
+    (fields ++ trans_local Γ = trans_local Δ) × (lhs = trans X) × (rhs = trans Y) ×
+    typing Σ Δ X (tSort s) × typing Σ Δ Y (tSort s) }}}} ∥.
+Proof.
+  intros view typed selected.
+  destruct (UntypedSpineNormal.strip_lifts_typing typed) as [A core_typed].
+  eapply raw_singleton_plan_plain; [exact view| |exact core_typed|].
+  - exact (TemplateConversionPartialSoundness.strip_lifts_unlifted source).
+  - now rewrite trans_strip_lifts.
+Qed.
+
+Theorem contract_singleton_defined declarations compare Γ source T :
+  template_environment_view Σ declarations -> typing Σ Γ source T ->
+  (forall Δ X Y s, typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
+    defined (compare (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)))) ->
+  defined (contract_singleton declarations compare (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (trans source))).
+Proof.
+  intros view typed compare_defined.
+  rewrite <- trans_local_length, contract_singleton_read.
+  unfold raw_singleton_step.
+  destruct (raw_singleton_plan declarations (trans source)) as [plan|] eqn:planned.
+  2: constructor.
+  destruct plan as [[[[[[[fields lhs] rhs] ci] p] receiver] cd] br].
+  destruct (raw_singleton_plan_typed declarations Γ source T
+    fields lhs rhs ci p receiver cd br view typed planned)
+    as [[Δ [X [Y [s [ctx [left [right [lhs_typed rhs_typed]]]]]]]]].
+  cbn beta iota zeta. rewrite ctx, left, right, trans_local_length.
+  cbn [p_bind]. exists (compare_defined Δ X Y s lhs_typed rhs_typed). constructor.
+Qed.
+
 Local Lemma raw_singleton_reaches declarations compare Γ source result :
   template_environment_view Σ declarations ->
   (forall Δ X Y s,
@@ -3605,7 +3742,7 @@ Local Lemma raw_singleton_reaches declarations compare Γ source result :
   reaches (Σ := Σ) Γ source (K.close (length Γ) result).
 Proof.
   intros view comparison plain relevant computed.
-  unfold raw_singleton_step, with_singleton in computed.
+  unfold raw_singleton_step, raw_singleton_plan, with_singleton in computed.
   destruct source as [index|var|ev es|s|s s' T|na sa sb C D|na sa sb C D body|na sb value C body D
     |na sa sb C D f a|kn u|ind u args|ind k u args|ci predicate receiver branches
     |p u params sort receiver|defs index|defs index|prim|T s' f|ind n]; try contradiction plain;
@@ -3902,6 +4039,136 @@ Proof.
   - intros answer called execution. apply TemplateDeltaFreeFusion.head_weighted in execution.
     now depelim execution.
   - reflexivity.
+Qed.
+
+(** The counted reference observation is used to measure a successful encoded
+    singleton step. The encoded guard need only agree where it accepts. *)
+Lemma contract_singleton_work_decreases compare raw result :
+  (forall fields X Y answer count,
+    (exists fields' ci p receiver cd br,
+      fields = fields' ++ raw_context /\
+      raw_singleton_plan declarations raw = Some (fields', X, Y, ci, p, receiver, cd, br)) ->
+    TemplateDeltaFreeWork.local_calls declarations universes backend
+      (request_compare fields (Ast.tSort Sort.type0) (Sort.super Sort.type0) X Y)
+      answer count ->
+    compare (K.read_context fields) (K.read (length fields) X)
+      (K.read (length fields) Y) ↦ Some true ->
+    answer = Some true) ->
+  contract_singleton declarations compare (K.read_context raw_context) Relevant
+    (K.read (length raw_context) raw) ↦ Some result ->
+  forall residual cost, work raw residual cost ->
+  exists remaining, work (K.close (length raw_context) result) residual remaining /\ remaining < cost.
+Proof.
+  intros agrees observed.
+  rewrite contract_singleton_read in observed.
+  unfold raw_singleton_step, raw_singleton_plan, with_singleton in observed.
+  destruct raw as [n|v|ev es|s|subject kind ty|na dom cod|na dom body|na value ty body|
+    function args|name instance|ind instance|ind index instance|ci p receiver branches|
+    pr receiver|defs index|defs index|int|float|string|u values default ty|ind number];
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct branches as [|br [|br' branches]];
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct (template_inductive declarations ci.(ci_ind)) as [[md body]|] eqn:found;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct body.(Ast.Env.ind_relevance) eqn:marked;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct body.(Ast.Env.ind_kelim) eqn:permitted;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct body.(Ast.Env.ind_ctors) as [|cd [|cd' cds]] eqn:ctors;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct (template_constructor_fields_are_proofs cd) eqn:proof_fields;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct p.(Ast.pinvert) as [indices|] eqn:stored;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct (template_motive_application ci md body p indices receiver) as [motive|] eqn:motive_eq;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct (template_branch_application ci md body p cd 0 br.(Ast.bcontext))
+    as [[fields target]|] eqn:branch_eq;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  assert (planned : raw_singleton_plan declarations (Ast.tCase ci p receiver [br]) =
+    Some (fields, shared_lift0 (length fields) motive, target, ci, p, receiver, cd, br)).
+  { unfold raw_singleton_plan, with_singleton.
+    rewrite found, marked, permitted, ctors, proof_fields, stored, motive_eq, branch_eq.
+    reflexivity. }
+  destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ observed)
+    as [answer [guard finished]].
+  destruct answer as [[|]|]; try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in finished; discriminate].
+  cbn beta iota in finished.
+  assert (field_lengths : length fields = length cd.(Ast.Env.cstr_args) /\
+    length fields = length br.(Ast.bcontext)).
+  { unfold template_branch_application in branch_eq.
+    destruct (template_fields_context ci.(ci_ind) p.(Ast.puinst) md cd
+      p.(Ast.pparams) br.(Ast.bcontext)) as [prepared|] eqn:prepared_fields; [|discriminate].
+    destruct (template_parameter_values md p.(Ast.puinst) p.(Ast.pparams)); [|discriminate].
+    destruct (template_motive ci md body p); [|discriminate].
+    injection branch_eq as <- _.
+    unfold template_fields_context in prepared_fields.
+    destruct (template_parameter_values md p.(Ast.puinst) p.(Ast.pparams)); [|discriminate].
+    destruct (context_names_length _ _ _ prepared_fields) as [names declarations_length].
+    split; [|exact names].
+    rewrite declarations_length.
+    assert (forall values depth ctx, length (template_subst_context values depth ctx) = length ctx)
+      as subst_length by (intros values depth ctx; induction ctx; cbn; congruence).
+    rewrite !subst_length. apply length_map. }
+  destruct field_lengths as [ctor_len branch_len].
+  rewrite singleton_reduct_read in finished by assumption.
+  destruct (template_context_values fields (List.rev (template_make_projections ci p receiver
+      (map TemplateBasicAst.decl_name cd.(Ast.Env.cstr_args)) (length fields) fields)))
+    as [values|] eqn:materialized; cbn [option_map] in finished;
+    try solve [apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in finished; discriminate].
+  destruct (eqb_template_term (K.syntax (K.read (length raw_context) (Ast.tCase ci p receiver [br])))
+    (K.syntax (K.read (length raw_context) (Ast.subst0 values br.(Ast.bbody)))))
+    eqn:different in finished;
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in finished; [discriminate|].
+  injection finished as <-. rewrite K.close_read.
+  intros residual cost execution. apply TemplateDeltaFreeFusion.head_weighted in execution.
+  cbn [TemplatePartial.whnf_step] in execution.
+  unfold TemplatePartial.p_case_step in execution.
+  rewrite found in execution.
+  cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in execution.
+  rewrite marked, ctors, permitted, stored, motive_eq, branch_eq in execution.
+  unfold TemplatePartial.p_compare_types, TemplatePartial.compare in execution.
+  cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in execution.
+  depelim execution.
+  cbn [TemplateDeltaFreeWork.local_calls] in H.
+  assert (accepted : value = Some true).
+  { eapply agrees; [|exact H|exact guard].
+    exists fields, ci, p, receiver, cd, br. split; [reflexivity|exact planned]. }
+  subst value.
+  cbn [eq_rect] in execution. cbn beta iota in execution.
+  rewrite proof_fields in execution.
+  cbn [andb] in execution.
+  unfold TemplatePartial.p_singleton_finish in execution.
+  lazymatch type of execution with
+  | local_work ?tree ?answer ?count =>
+    change (local_work
+      (TemplatePartial.action_bind
+        (TemplatePartial.lift_option (template_context_values fields
+          (List.rev (template_make_projections ci p receiver
+            (map TemplateBasicAst.decl_name cd.(Ast.Env.cstr_args)) (length fields) fields))))
+        (fun values =>
+          if eqb_template_term (shared_subst0 values br.(Ast.bbody)) (Ast.tCase ci p receiver [br])
+          then TemplatePartial.lift_option (Some (Ast.tCase ci p receiver [br]))
+          else TemplatePartial.call_whnf raw_context (shared_subst0 values br.(Ast.bbody))))
+      answer count) in execution
+  end.
+  rewrite materialized in execution.
+  cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in execution.
+  assert (eqb_template_term (Ast.subst0 values br.(Ast.bbody)) (Ast.tCase ci p receiver [br]) = false)
+    as changed.
+  { destruct (eqb_template_term (Ast.subst0 values br.(Ast.bbody)) (Ast.tCase ci p receiver [br]))
+      eqn:same; [|reflexivity].
+    apply (ReflectEq.eqb_eq (H := template_term_reflect)) in same.
+    rewrite same in different.
+    assert (forall t : Ast.term, eqb_template_term t t = true) as refl
+      by (intro t; exact (@ReflectEq.eqb_refl Ast.term template_term_reflect t)).
+    now rewrite refl in different. }
+  change (shared_subst0 values br.(Ast.bbody)) with (Ast.subst0 values br.(Ast.bbody)) in execution.
+  rewrite changed in execution.
+  destruct (TemplateDeltaFreeWork.weighted_request _
+    (request_whnf raw_context (Ast.subst0 values br.(Ast.bbody))) (Some residual) _ execution)
+    as [remaining [replayed reduced_cost]].
+  exists remaining. split; [exact replayed|lia].
 Qed.
 
 Local Lemma receiver_terminal_decreases subject receiver exposed answer residual cost
@@ -4655,7 +4922,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations).
 Local Abbreviation completed := (template_completed_backend declarations (template_universes Σ)).
 
-Local Lemma typed_head_has_work Γ t A s :
+Lemma typed_head_has_work Γ t A s :
   typing Σ Γ t A -> typing Σ Γ A (tSort s) ->
   Sort.is_sprop s = false ->
   exists residual cost, @TemplateDeltaFreeFusion.head_work
@@ -4756,6 +5023,55 @@ Proof.
   destruct (reduce_head_typed_replays unfolds Γ t A result (trans head) cost typed measured observed)
     as [remaining [replayed bounded]].
   constructor. exists head, remaining. exact (converted, normal, replayed).
+Qed.
+
+Theorem contract_singleton_typed_work_decreases compare Γ source T result residual cost :
+  typing Σ Γ source T ->
+  (forall Δ X Y s,
+    typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
+    compare (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true ->
+    ∥ Chain Σ Δ X Y ∥) ->
+  contract_singleton declarations compare (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (trans source)) ↦ Some result ->
+  @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ) completed
+    (trans_local Γ) (trans source) residual cost ->
+  exists remaining, @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ)
+    completed (trans_local Γ) (K.close (length Γ) result) residual remaining /\ remaining < cost.
+Proof.
+  intros typed comparison observed worked.
+  rewrite <- trans_local_length in observed |- *.
+  eapply contract_singleton_work_decreases; [|exact observed|exact worked].
+  intros raw X Y answer count [fields [ci [p [receiver [cd [br [-> planned]]]]]]] execution accepted.
+  pose proof (template_completed_environment_view wfΣ declarations translated) as view.
+  destruct (raw_singleton_plan_typed wfΣ declarations Γ source T fields X Y ci p receiver cd br
+    view typed planned) as [[Δ [left [right [s [ctx [-> [-> [lhs_typed rhs_typed]]]]]]]]].
+  rewrite ctx, trans_local_length in accepted.
+  pose proof (comparison Δ left right s lhs_typed rhs_typed accepted) as chain.
+  pose (problem := {| types_left := template_type_self wfΣ Δ left s (sq lhs_typed);
+    types_right := template_type_self wfΣ Δ right s (sq rhs_typed);
+    types_left_sort := s; types_right_sort := s;
+    types_left_kind := eq_refl; types_right_kind := eq_refl;
+    types_left_shape := eq_refl; types_right_shape := eq_refl;
+    types_contexts := sq (PCUICSafeConversionElChains.ctx_moves_refl (typing_wf_local lhs_typed)) |}).
+  pose (head_rule := TemplateConversionPartialProofs.TemplateConversionPartialHeadProgress.template_partial_head_body
+    wfΣ hInj hHeads hNorm hComparison translated
+    (model := TemplateConversionSplitTypes.TemplateConversionTwoContextsLocalModel.template_split_local_model
+      declarations (template_universes Σ))
+    (TemplateConversionFoundations.TemplateConversionEnvironment.template_universes_quot_complete Σ declarations translated)).
+  destruct (template_backend_types_total wfΣ hInj hHeads hNorm hComparison
+    (backend := completed)
+    (source_reader := template_completed_source_reader wfΣ declarations translated (template_universes Σ))
+    view head_rule problem) as [decision [reference verdict]].
+  pose proof (proj2 verdict chain) as positive. subst decision.
+  cbn [TemplateDeltaFreeWork.local_calls] in execution.
+  unfold TemplateDeltaFreeWork.split_calls in execution.
+  apply TemplateDeltaFreeTotality.execution_work_graph in execution.
+  rewrite ctx in execution.
+  set (q := split_compare (trans_local Δ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
+    (trans_local Δ) (Ast.tSort Sort.type0) (Sort.super Sort.type0) (trans left) (trans right)).
+  exact (graph_functional (@template_split_body declarations (template_universes Σ) completed)
+    q answer (Some true) execution reference).
 Qed.
 
 Theorem compare_head_residuals_typed_defined unfolds Γ lhs rhs A s :

@@ -36,6 +36,9 @@ From MetaRocq.Utils Require Import MRProd.
 From Partial Require Import Util Partial PFix.
 Import ListNotations.
 
+From MetaRocq.SafeChecker Require Import TemplateConversionDeltaFreeWork TemplateConversionDeltaFreeFusion.
+From Stdlib Require Import Arith.Wf_nat.
+
 Module TemplateLNKernelConversion.
 Module K := TemplateLNKernelReadback.
 Module H := TemplateLNKernelSubstitution.
@@ -991,6 +994,37 @@ Proof.
   econstructor; [exact continued | constructor].
 Qed.
 
+Local Definition singleton_head_stable (_ : K.term) result :=
+  H.head_step declarations universes unfolds locals Relevant result = None /\
+  (run_singleton declarations universes unfolds locals Relevant result ↦ None).
+
+Local Opaque H.reduce_head run_singleton.
+Local Lemma singleton_head_step_stable :
+  funind singleton_head_step (fun _ => True) singleton_head_stable.
+Proof.
+  intros input _. unfold singleton_head_step.
+  cbn [orec_bind o_lift orec_ind_step].
+  intros head_ready contraction_ready.
+  destruct (value _ contraction_ready) as [next|] eqn:next_result; cbn [orec_ind_step].
+  - split; [exact Logic.I|]. intros result stable. exact stable.
+  - split.
+    + eapply H.reduce_head_stable.
+      exact (conj head_ready (fun witness => unique_value _ witness head_ready)).
+    + exact (conj contraction_ready (fun witness =>
+        eq_trans (unique_value _ witness contraction_ready) next_result)).
+Qed.
+
+Theorem reduce_with_singleton_stable subject result :
+  reduce_with_singleton Relevant subject ↦ result ->
+  H.head_step declarations universes unfolds locals Relevant result = None /\
+  (run_singleton declarations universes unfolds locals Relevant result ↦ None).
+Proof.
+  intro observed. cbn [reduce_with_singleton] in observed.
+  apply (proj2 (computational_pfix_graph_iff singleton_head_step subject result)) in observed.
+  exact (funind_graph _ _ _ _ _ singleton_head_step_stable Logic.I observed).
+Qed.
+Local Transparent H.reduce_head run_singleton.
+
 End SingletonHead.
 
 Section SingletonHeadSoundness.
@@ -1609,5 +1643,126 @@ Proof.
 Qed.
 End CumulativitySoundness.
 
+
+Section SingletonHeadDefinedness.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations)
+  (unfolds : kername -> bool) (Γ : context).
+
+Local Abbreviation universes := (template_universes Σ).
+Local Abbreviation raw := (trans_local Γ).
+Local Abbreviation locals := (K.read_context raw).
+Local Abbreviation quoted a := (K.read (length Γ) (trans a)).
+Local Abbreviation completed := (template_completed_backend declarations universes).
+Local Abbreviation work := (@TemplateDeltaFreeFusion.head_work declarations universes completed raw).
+
+Local Lemma singleton_head_replays_from_work A s residual :
+  typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  (forall Δ X Y s0,
+    typing Σ Δ X (tSort s0) -> typing Σ Δ Y (tSort s0) ->
+    defined (run declarations universes unfolds (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)))) ->
+  forall cost source, typing Σ Γ source A -> work (trans source) residual cost ->
+  exists result remaining,
+    (reduce_with_singleton declarations universes unfolds locals Relevant (quoted source) ↦ result) /\
+    work (K.close (length Γ) result) residual remaining /\ remaining <= cost.
+Proof.
+  intros sorted relevant guard_defined cost.
+  induction cost as [cost IH] using lt_wf_ind.
+  intros source typed execution.
+  pose proof (H.reduce_head_typed_defined wfΣ hInj hHeads hNorm hComparison
+    translated unfolds Γ source A s typed sorted relevant) as head_done.
+  pose proof (conj head_done (fun witness => unique_value _ witness head_done)) as head_observed.
+  destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
+    unfolds Γ source A s _ (template_constants_of_translation wfΣ translated)
+      (template_completed_environment_view wfΣ declarations translated)
+      typed sorted relevant head_observed) as [[exposed [encoding converted]]].
+  pose proof (snd (conv_typing wfΣ _ _ _ _ converted)) as exposed_typed.
+  pose proof (H.reduce_head_typed_replays wfΣ translated unfolds Γ source A _ residual cost
+    typed execution head_observed) as replay.
+  rewrite encoding, K.close_read in replay.
+  destruct replay as [remaining [replayed bounded]].
+  assert (guard_ready : defined (run_singleton declarations universes unfolds locals Relevant (quoted exposed))).
+  { unfold run_singleton. eapply (H.contract_singleton_defined wfΣ).
+    - exact (template_completed_environment_view wfΣ declarations translated).
+    - exact exposed_typed.
+    - exact guard_defined. }
+  destruct (value _ guard_ready) as [next|] eqn:contracted.
+  - assert (guard_observed : run_singleton declarations universes unfolds locals Relevant
+        (quoted exposed) ↦ Some next)
+      by exact (conj guard_ready (fun witness => eq_trans (unique_value _ witness guard_ready) contracted)).
+    assert (exposed_relevant : OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ exposed)
+      by (exists A, s; exact (exposed_typed, (sorted, relevant))).
+    destruct (run_singleton_sound wfΣ hInj hHeads hNorm hComparison declarations unfolds
+      Γ exposed next translated exposed_relevant guard_observed) as [next_encoding reached].
+    destruct (reached A exposed_typed) as [[reduct [closed_reduct conversion]]].
+    pose proof (snd (conv_typing wfΣ _ _ _ _ conversion)) as reduct_typed.
+    unfold run_singleton in guard_observed.
+    assert (decreased :
+      exists count, work (K.close (length Γ) next) residual count /\ count < remaining).
+    { eapply (H.contract_singleton_typed_work_decreases wfΣ hInj hHeads hNorm hComparison
+        translated _ _ _ _ _ _ _ exposed_typed); [|exact guard_observed|exact replayed].
+      intros Δ X Y s0 left right compared.
+      exact (run_sorted_sound wfΣ hInj hHeads hNorm hComparison
+        translated unfolds Δ X Y s0 s0 left right compared). }
+    destruct decreased as [count [decreased strict]].
+    rewrite <- closed_reduct in next_encoding.
+    rewrite <- closed_reduct in decreased.
+    destruct (IH count ltac:(lia) reduct reduct_typed decreased)
+      as [result [final_count [continued [final_work final_bound]]]].
+    rewrite encoding in head_observed.
+    rewrite <- next_encoding in continued.
+    exists result, final_count. split.
+    + exact (reduce_with_singleton_advance declarations universes unfolds locals
+        (quoted source) (quoted exposed) next result head_observed guard_observed continued).
+    + split; [exact final_work|lia].
+  - assert (guard_observed : run_singleton declarations universes unfolds locals Relevant
+        (quoted exposed) ↦ None)
+      by exact (conj guard_ready (fun witness => eq_trans (unique_value _ witness guard_ready) contracted)).
+    rewrite encoding in head_observed.
+    exists (quoted exposed), remaining. split.
+    + exact (reduce_with_singleton_stop declarations universes unfolds locals
+        (quoted source) (quoted exposed) head_observed guard_observed).
+    + rewrite K.close_read. now split.
+Qed.
+Theorem reduce_with_singleton_typed_defined source A s :
+  typing Σ Γ source A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  (forall Δ X Y s0,
+    typing Σ Δ X (tSort s0) -> typing Σ Δ Y (tSort s0) ->
+    defined (run declarations universes unfolds (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)))) ->
+  defined (reduce_with_singleton declarations universes unfolds locals Relevant (quoted source)).
+Proof.
+  intros typed sorted relevant guard_defined.
+  destruct (H.typed_head_has_work wfΣ hInj hHeads hNorm hComparison translated Γ source A s
+     typed sorted relevant) as [residual [cost execution]].
+  destruct (singleton_head_replays_from_work A s residual sorted relevant guard_defined
+    cost source typed execution) as [result [remaining [observed _]]].
+  exact (proj1 observed).
+Qed.
+Theorem reduce_with_singleton_typed_replays source A s result residual cost :
+  typing Σ Γ source A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  (forall Δ X Y guard_sort,
+    typing Σ Δ X (tSort guard_sort) -> typing Σ Δ Y (tSort guard_sort) ->
+    defined (run declarations universes unfolds (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)))) ->
+  work (trans source) residual cost ->
+  reduce_with_singleton declarations universes unfolds locals Relevant (quoted source) ↦ result ->
+  exists remaining, work (K.close (length Γ) result) residual remaining /\ remaining <= cost.
+Proof.
+  intros typed sorted relevant guard_defined execution observed.
+  destruct (singleton_head_replays_from_work A s residual sorted relevant guard_defined
+    cost source typed execution) as [output [remaining [agrees replayed]]].
+  destruct observed as [ready observed], agrees as [_ agrees].
+  rewrite <- (observed ready), (agrees ready).
+  now exists remaining.
+Qed.
+End SingletonHeadDefinedness.
 
 End TemplateLNKernelConversion.

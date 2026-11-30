@@ -1369,3 +1369,20 @@ while completeness of encoded comparison is established.
 
 [Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-conversion-validation.json)
 [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-conversion-assumptions.txt)
+
+### Definedness and replay for guarded singleton exposure
+
+On typed relevant inputs, the encoded head loop with singleton elimination is
+defined when its encoded comparisons of same-sort guard types are defined.
+Every accepted singleton step preserves the retained head result while strictly
+decreasing its counted work. The replay theorem preserves that result through
+the entire encoded run, and the stopping theorem certifies that neither the
+ordinary encoded step nor the singleton step can continue at the residual.
+The counted reference execution is proof evidence.
+
+All eight affected modules and 224 focused examples passed under normal universe
+checking. The three-query assumption audit stayed within the reference globals.
+The complete environment entry continues to use its existing local backend.
+
+[Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-definedness-validation.json) ·
+[Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-definedness-assumptions.txt)
