@@ -628,6 +628,129 @@ Proof.
   rewrite Nat.add_0_r in lifted. exact (eq_sym lifted).
 Qed.
 
+(** Motive and branch types are built from encoded parameters and bodies.
+    Only the original declaration metadata is read at this boundary. *)
+Definition case_motive size ci md body (p : Ast.predicate Ast.term) : option Ast.term :=
+  option_map (fun fields => template_abstract fields p.(Ast.preturn))
+    (case_predicate size ci md body p).
+
+Definition case_motive_application size ci md body p indices scrutinee : option Ast.term :=
+  option_map (fun motive => Ast.mkApps motive (indices ++ [scrutinee]))
+    (case_motive size ci md body p).
+
+Local Lemma predicate_context_length ci md body p fields :
+  template_predicate_context ci md body p = Some fields ->
+  length fields = length p.(Ast.pcontext).
+Proof.
+  unfold template_predicate_context.
+  destruct (template_indices_context p.(Ast.puinst) md body p.(Ast.pparams)); [|discriminate].
+  destruct (Ast.pcontext p) as [|self names]; [discriminate|].
+  destruct (template_context_names names c) as [indices|] eqn:named; [|discriminate].
+  intros built. injection built as <-. cbn [length].
+  now rewrite (proj1 (context_names_length _ _ _ named)).
+Qed.
+
+Local Lemma read_telescope_abstract size depth fields t :
+  template_abstract (read_telescope size depth fields)
+    (K.map_free (K.name_index size) (length fields + depth) t) =
+  K.map_free (K.name_index size) depth (template_abstract fields t).
+Proof.
+  induction fields as [|[na [value|] ty] fields IH] in depth, t |- *; [reflexivity| |].
+  all: cbn [read_telescope template_abstract TemplateBasicAst.map_decl
+    TemplateBasicAst.decl_body TemplateBasicAst.decl_name TemplateBasicAst.decl_type option_map length].
+  - specialize (IH depth (Ast.tLetIn na value ty t)).
+    exact IH.
+  - specialize (IH depth (Ast.tLambda na ty t)).
+    exact IH.
+Qed.
+
+Lemma case_motive_read size ci md body p :
+  case_motive size ci md body (Ast.map_predicate_k id (K.map_free (K.name_index size)) 0 p) =
+  option_map (K.map_free (K.name_index size) 0) (template_motive ci md body p).
+Proof.
+  unfold case_motive, template_motive. rewrite case_predicate_read.
+  destruct (template_predicate_context ci md body p) as [fields|] eqn:prepared;
+    cbn [option_map Ast.map_predicate_k Ast.preturn]; [|reflexivity].
+  rewrite <- (predicate_context_length _ _ _ _ _ prepared).
+  now rewrite read_telescope_abstract.
+Qed.
+
+Lemma case_motive_application_read size ci md body p indices scrutinee :
+  case_motive_application size ci md body
+    (Ast.map_predicate_k id (K.map_free (K.name_index size)) 0 p)
+    (map (K.map_free (K.name_index size) 0) indices)
+    (K.map_free (K.name_index size) 0 scrutinee) =
+  option_map (K.map_free (K.name_index size) 0)
+    (template_motive_application ci md body p indices scrutinee).
+Proof.
+  unfold case_motive_application, template_motive_application. rewrite case_motive_read.
+  destruct (template_motive ci md body p); cbn [option_map]; [|reflexivity].
+  now rewrite map_free_mkApps, map_app.
+Qed.
+
+Definition case_branch_type size ci md body (p : Ast.predicate Ast.term) cd index names
+  : option (Ast.Env.context * Ast.term) :=
+  let u := p.(Ast.puinst) in
+  let params := p.(Ast.pparams) in
+  let ind := ci.(ci_ind) in
+  match case_fields size ind u md cd params names,
+    template_context_values
+      (read_telescope size 0 (TemplateBasicAst.map_context (subst_instance u) md.(Ast.Env.ind_params))) params,
+    case_motive size ci md body p with
+  | Some fields, Some values, Some motive =>
+      let count := length fields in
+      let indices := map (fun raw =>
+        shared_subst values count (K.map_free_shared (K.name_index size)
+          (length values + count)
+          (shared_subst (template_inductive_subst ind u md)
+            (length md.(Ast.Env.ind_params) + count) (subst_instance u raw)))) cd.(Ast.Env.cstr_indices) in
+      let constructor := Ast.mkApps (Ast.tConstruct ind index u)
+        (map (shared_lift count 0) params ++ template_context_arguments fields 0) in
+      Some (fields, Ast.mkApps (shared_lift count 0 motive) (indices ++ [constructor]))
+  | _, _, _ => None
+  end.
+
+Lemma case_branch_type_read size ci md body p cd index names :
+  case_branch_type size ci md body
+    (Ast.map_predicate_k id (K.map_free (K.name_index size)) 0 p) cd index names =
+  option_map (fun '(fields, ty) =>
+    (read_telescope size 0 fields, K.map_free (K.name_index size) (length fields) ty))
+    (template_branch_application ci md body p cd index names).
+Proof.
+  unfold case_branch_type, template_branch_application, template_parameter_values.
+  rewrite case_motive_read.
+  cbn [Ast.map_predicate_k Ast.puinst Ast.pparams]. unfold id.
+  pose proof (case_fields_read size ci.(ci_ind) p.(Ast.puinst) md cd p.(Ast.pparams) names) as fields_read.
+  change (map (fun raw => K.syntax (K.read size raw)) p.(Ast.pparams)) with
+    (map (K.map_free (K.name_index size) 0) p.(Ast.pparams)) in fields_read.
+  rewrite fields_read, context_values_telescope.
+  destruct (template_fields_context ci.(ci_ind) p.(Ast.puinst) md cd p.(Ast.pparams) names)
+    as [fields|]; [|reflexivity].
+  destruct (template_context_values
+    (TemplateBasicAst.map_context (subst_instance p.(Ast.puinst)) md.(Ast.Env.ind_params))
+    p.(Ast.pparams)) as [values|]; [|reflexivity].
+  destruct (template_motive ci md body p) as [motive|]; [|reflexivity].
+  cbn [option_map]. rewrite read_telescope_length, length_map.
+  repeat rewrite map_free_mkApps.
+  rewrite map_app. cbn [map]. rewrite read_telescope_arguments.
+  replace (K.map_free (K.name_index size) (length fields) (shared_lift (length fields) 0 motive))
+    with (shared_lift (length fields) 0 (K.map_free (K.name_index size) 0 motive)).
+  2: { pose proof (map_free_lift (K.name_index size) (length fields) motive 0) as same.
+       now rewrite Nat.add_0_r in same. }
+  f_equal. f_equal.
+  apply f_equal2.
+  - reflexivity.
+  - apply f_equal2.
+    + rewrite ?map_map. apply map_ext. intro raw.
+      unfold K.map_free_shared, syntax_equal. symmetry. apply map_free_subst.
+    + f_equal. rewrite map_free_mkApps, map_app.
+      rewrite map_free_context_arguments by lia.
+      f_equal. rewrite !map_map. apply f_equal2; [|reflexivity].
+      apply map_ext. intro raw.
+      pose proof (map_free_lift (K.name_index size) (length fields) raw 0) as same.
+      rewrite Nat.add_0_r in same. exact (eq_sym same).
+Qed.
+
 Definition case_branch size ind inst md cd params args (branch : Ast.branch Ast.term) :=
   match case_fields size ind inst md cd params branch.(Ast.bcontext) with
   | Some fields =>

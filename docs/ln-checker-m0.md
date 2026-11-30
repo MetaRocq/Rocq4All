@@ -1201,3 +1201,19 @@ still uses the existing local conversion backend.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-cumulativity-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-cumulativity-assumptions.txt)
+
+### Motive and branch types on encoded terms
+
+The encoded case rules build the motive application and constructor branch
+type from the original inductive metadata. They materialize parameter values,
+instantiate constructor indices, and retain bound field indices and free
+names when lifting parameters and the motive across the field telescope.
+The correspondence lemmas recover the original Template rule results.
+
+Seven modules and 201 LN examples passed under ordinary universe checking.
+The two new regressions exercise an open parameter in the motive and a
+bound constructor field in the branch type. The complete environment
+entry still uses the existing local conversion backend.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-case-types-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-case-types-assumptions.txt)

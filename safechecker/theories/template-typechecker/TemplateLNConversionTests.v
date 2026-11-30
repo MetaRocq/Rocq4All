@@ -1485,6 +1485,35 @@ Local Definition kernel_parameterized_case receiver :=
        Ast.preturn := Ast.tRel 2; Ast.pinvert := Some [] |}
     receiver [direct_field_branch (Ast.tRel 0)].
 
+Local Definition kernel_parameterized_motive :=
+  Ast.tLambda label (direct_parameterized_variant_type (Ast.tRel 1)) (Ast.tRel 2).
+
+Example kernel_case_motive_application_preserves_an_open_parameter :
+  let ci := direct_parameterized_case_info in
+  match template_inductive direct_parameterized_case_env ci.(ci_ind),
+        KFull.syntax (KFull.read 2 (kernel_parameterized_case (Ast.tRel 0))) with
+  | Some (md, body), Ast.tCase _ p receiver _ =>
+      option_map KFull.encode (KSubst.case_motive_application 2 ci md body p [] receiver)
+  | _, _ => None
+  end = Some (KFull.read 2 (Ast.mkApps kernel_parameterized_motive [Ast.tRel 0])).
+Proof. reflexivity. Qed.
+
+Example kernel_case_branch_type_keeps_its_field_bound :
+  let ci := direct_parameterized_case_info in
+  match template_inductive direct_parameterized_case_env ci.(ci_ind),
+        KFull.syntax (KFull.read 2 (kernel_parameterized_case (Ast.tRel 0))) with
+  | Some (md, body), Ast.tCase _ p _ [br] =>
+      match nth_error body.(Ast.Env.ind_ctors) 0 with
+      | Some cd => option_map (fun pair => KFull.encode (snd pair))
+          (KSubst.case_branch_type 2 ci md body p cd 0 br.(Ast.bcontext))
+      | None => None
+      end
+  | _, _ => None
+  end = Some (KFull.read_at 2 1
+    (Ast.mkApps (Ast.tLambda label (direct_parameterized_variant_type (Ast.tRel 2)) (Ast.tRel 3))
+      [Ast.mkApps (Ast.tConstruct direct_parameterized_variant 0 []) [Ast.tRel 2; Ast.tRel 0]])).
+Proof. reflexivity. Qed.
+
 Example kernel_case_contraction_instantiates_an_open_parameter_and_field :
   let constructor := Ast.mkApps (Ast.tConstruct direct_parameterized_variant 0 [])
     [Ast.tRel 1; Ast.tRel 0] in
