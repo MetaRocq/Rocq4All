@@ -1549,3 +1549,20 @@ reference globals.
 
 [Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-fix-argument-validation.json) ·
 [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-fix-argument-assumptions.txt)
+
+### Stopping agreement for guarded singleton cases
+
+For a typed case on an irrelevant inductive, the stopping proof now covers
+both failed singleton planning and a planned guard that leaves the subject
+unchanged. When the original guard request accepts, its typed origin gives
+an annotated type chain. The proof uses completeness of the encoded
+same-sort comparison on that chain to match the guard decision. The
+singleton contraction and the stopping proof share this guard-verdict
+certificate.
+
+This theorem is conditional on encoded guard completeness. It uses counted
+retained execution as proof evidence, with no change to the executable
+checker. All eight modules and 231 focused Rocq examples passed.
+
+[Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-stopping-validation.json) ·
+[Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-stopping-assumptions.txt)

@@ -5955,6 +5955,161 @@ Proof.
       [discriminate|reflexivity].
 Qed.
 
+Lemma singleton_plan_stopping_agrees compare raw residual cost :
+  (exists fields X Y ci p receiver cd br,
+    raw_singleton_plan declarations raw = Some (fields, X, Y, ci, p, receiver, cd, br)) ->
+  (forall fields X Y count,
+    (exists fields' ci p receiver cd br, fields = fields' ++ raw_context /\
+      raw_singleton_plan declarations raw = Some (fields', X, Y, ci, p, receiver, cd, br)) ->
+    TemplateDeltaFreeWork.local_calls declarations universes backend
+      (request_compare fields (Ast.tSort Sort.type0) (Sort.super Sort.type0) X Y)
+      (Some true) count ->
+    compare (K.read_context fields) (K.read (length fields) X)
+      (K.read (length fields) Y) ↦ Some true) ->
+  contract_singleton declarations compare (K.read_context raw_context) Relevant
+    (K.read (length raw_context) raw) ↦ None ->
+  work raw residual cost -> raw = residual.
+Proof.
+  intros [fields' [X [Y [ci' [p' [receiver' [cd' [br' plan]]]]]]]] agrees stopped execution.
+  rewrite contract_singleton_read in stopped.
+  unfold raw_singleton_plan, with_singleton in plan.
+  destruct raw as [n|v|ev es|s|subject kind ty|na dom cod|na dom body|na value ty body|
+    function args|name instance|ind instance|ind index instance|ci p receiver branches|
+    pr receiver|defs index|defs index|int|float|string|u values default ty|ind number];
+    try discriminate plan.
+  destruct branches as [|br [|br'' branches]]; try discriminate plan.
+  destruct (template_inductive declarations ci.(ci_ind)) as [[md body]|] eqn:found;
+    try discriminate plan.
+  destruct body.(Ast.Env.ind_relevance) eqn:marked; try discriminate plan.
+  destruct body.(Ast.Env.ind_kelim) eqn:permitted; try discriminate plan.
+  destruct body.(Ast.Env.ind_ctors) as [|cd [|cd'' cds]] eqn:ctors; try discriminate plan.
+  destruct (template_constructor_fields_are_proofs cd) eqn:proof_fields; try discriminate plan.
+  destruct p.(Ast.pinvert) as [indices|] eqn:stored; try discriminate plan.
+  destruct (template_motive_application ci md body p indices receiver) as [motive|] eqn:motive_eq;
+    try discriminate plan.
+  destruct (template_branch_application ci md body p cd 0 br.(Ast.bcontext))
+    as [[fields target]|] eqn:branch_eq; try discriminate plan.
+  assert (planned : raw_singleton_plan declarations (Ast.tCase ci p receiver [br]) =
+    Some (fields, shared_lift0 (length fields) motive, target, ci, p, receiver, cd, br)).
+  { unfold raw_singleton_plan, with_singleton.
+    rewrite found, marked, permitted, ctors, proof_fields, stored, motive_eq, branch_eq.
+    reflexivity. }
+  apply TemplateDeltaFreeFusion.head_weighted in execution.
+  cbn [TemplatePartial.whnf_step] in execution.
+  unfold TemplatePartial.p_case_step in execution.
+  rewrite found in execution.
+  cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in execution.
+  rewrite marked, ctors, permitted, stored, motive_eq, branch_eq in execution.
+  unfold TemplatePartial.p_compare_types, TemplatePartial.compare in execution.
+  cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in execution.
+  depelim execution.
+  cbn [eq_rect] in execution. cbn beta iota in execution.
+  rewrite proof_fields in execution.
+  destruct value as [[|]|]; cbn [andb] in execution.
+  2-3: depelim execution; reflexivity.
+  cbn [TemplateDeltaFreeWork.local_calls] in H.
+  assert (guard : compare (K.read_context (fields ++ raw_context))
+    (K.read (length (fields ++ raw_context)) (shared_lift0 (length fields) motive))
+    (K.read (length (fields ++ raw_context)) target) ↦ Some true).
+  { eapply agrees; [|exact H].
+    exists fields, ci, p, receiver, cd, br. split; [reflexivity|exact planned]. }
+  unfold raw_singleton_step in stopped. rewrite planned in stopped.
+  apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in stopped as [answer [checked stopped]].
+  pose proof (Partial.unique_value _ (proj1 checked) (proj1 guard)) as agree_answer.
+  rewrite (proj2 checked), (proj2 guard) in agree_answer. subst answer.
+  cbn beta iota in stopped.
+  assert (field_lengths : length fields = length cd.(Ast.Env.cstr_args) /\
+    length fields = length br.(Ast.bcontext)).
+  { unfold template_branch_application in branch_eq.
+    destruct (template_fields_context ci.(ci_ind) p.(Ast.puinst) md cd
+      p.(Ast.pparams) br.(Ast.bcontext)) as [prepared|] eqn:prepared_fields; [|discriminate].
+    destruct (template_parameter_values md p.(Ast.puinst) p.(Ast.pparams)); [|discriminate].
+    destruct (template_motive ci md body p); [|discriminate].
+    injection branch_eq as <- _.
+    unfold template_fields_context in prepared_fields.
+    destruct (template_parameter_values md p.(Ast.puinst) p.(Ast.pparams)); [|discriminate].
+    destruct (context_names_length _ _ _ prepared_fields) as [names declarations_length].
+    split; [|exact names].
+    rewrite declarations_length.
+    assert (forall values depth ctx, length (template_subst_context values depth ctx) = length ctx)
+      as subst_length by (intros values depth ctx; induction ctx; cbn; congruence).
+    rewrite !subst_length. apply length_map. }
+  destruct field_lengths as [ctor_len branch_len].
+  rewrite singleton_reduct_read in stopped by assumption.
+  unfold TemplatePartial.p_singleton_finish in execution.
+  lazymatch type of execution with
+  | local_work ?tree ?answer ?count =>
+    change (local_work
+      (TemplatePartial.action_bind
+        (TemplatePartial.lift_option (template_context_values fields
+          (List.rev (template_make_projections ci p receiver
+            (map TemplateBasicAst.decl_name cd.(Ast.Env.cstr_args)) (length fields) fields))))
+        (fun values =>
+          if eqb_template_term (shared_subst0 values br.(Ast.bbody)) (Ast.tCase ci p receiver [br])
+          then TemplatePartial.lift_option (Some (Ast.tCase ci p receiver [br]))
+          else TemplatePartial.call_whnf raw_context (shared_subst0 values br.(Ast.bbody))))
+      answer count) in execution
+  end.
+  destruct (template_context_values fields (List.rev (template_make_projections ci p receiver
+      (map TemplateBasicAst.decl_name cd.(Ast.Env.cstr_args)) (length fields) fields)))
+    as [values|] eqn:materialized;
+    cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in execution;
+    [|now depelim execution].
+  cbn [option_map] in stopped.
+  destruct (eqb_template_term (K.syntax (K.read (length raw_context) (Ast.tCase ci p receiver [br])))
+    (K.syntax (K.read (length raw_context) (Ast.subst0 values br.(Ast.bbody)))))
+    eqn:same in stopped;
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in stopped; [|discriminate].
+  apply (ReflectEq.eqb_eq (H := template_term_reflect)) in same.
+  apply (f_equal K.encode) in same.
+  apply (f_equal (K.close (length raw_context))) in same.
+  change (K.close (length raw_context) (K.read (length raw_context) (Ast.tCase ci p receiver [br])) =
+    K.close (length raw_context) (K.read (length raw_context) (Ast.subst0 values br.(Ast.bbody)))) in same.
+  rewrite !K.close_read in same.
+  change (shared_subst0 values br.(Ast.bbody)) with (Ast.subst0 values br.(Ast.bbody)) in execution.
+  rewrite <- same, (@ReflectEq.eqb_refl Ast.term template_term_reflect) in execution.
+  now depelim execution.
+Qed.
+
+Lemma singleton_no_plan_stopping_agrees ci p receiver branches body md residual cost :
+  template_inductive declarations ci.(ci_ind) = Some (md, body) ->
+  body.(Ast.Env.ind_relevance) = Irrelevant ->
+  raw_singleton_plan declarations (Ast.tCase ci p receiver branches) = None ->
+  work (Ast.tCase ci p receiver branches) residual cost ->
+  Ast.tCase ci p receiver branches = residual.
+Proof.
+  intros found marked absent execution.
+  unfold raw_singleton_plan, with_singleton in absent.
+  apply TemplateDeltaFreeFusion.head_weighted in execution.
+  cbn [TemplatePartial.whnf_step] in execution.
+  unfold TemplatePartial.p_case_step in execution.
+  rewrite found in execution.
+  cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in execution.
+  rewrite marked in execution.
+  destruct branches as [|br [|br' branches]];
+    destruct body.(Ast.Env.ind_ctors) as [|cd [|cd' tail]] eqn:ctors;
+    destruct body.(Ast.Env.ind_kelim) eqn:kelim;
+    try solve [depelim execution; reflexivity].
+  rewrite found, marked, ctors, kelim in absent.
+  destruct p.(Ast.pinvert) as [indices|] eqn:stored;
+    cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in execution;
+    [|now depelim execution].
+  destruct (template_motive_application ci md body p indices receiver) as [motive|] eqn:motive_eq;
+    cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in execution;
+    [|now depelim execution].
+  destruct (template_branch_application ci md body p cd 0 br.(Ast.bcontext))
+    as [[fields target]|] eqn:branch_eq;
+    cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in execution;
+    [|now depelim execution].
+  destruct (template_constructor_fields_are_proofs cd) eqn:proof_fields; [discriminate absent|].
+  unfold TemplatePartial.p_compare_types, TemplatePartial.compare in execution.
+  cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in execution.
+  depelim execution. cbn [eq_rect] in execution. cbn beta iota in execution.
+  destruct value as [answer|]; [|now depelim execution].
+  cbn [andb] in execution.
+  now depelim execution.
+Qed.
+
 End Work.
 
 Section TypedWork.
@@ -6071,6 +6226,103 @@ Proof.
   constructor. exists head, remaining. exact (converted, normal, replayed).
 Qed.
 
+(** The counted reference guard is only a proof witness for the two sorted
+    operands. Its request carries a dummy sort, so identify its result through
+    the typed origin before using the verdict. *)
+Local Lemma singleton_work_guard_verdict Γ source T fields X Y ci p receiver cd br answer count :
+  typing Σ Γ source T ->
+  raw_singleton_plan declarations (trans source) = Some (fields, X, Y, ci, p, receiver, cd, br) ->
+  TemplateDeltaFreeWork.local_calls declarations (template_universes Σ) completed
+    (request_compare (fields ++ trans_local Γ) (Ast.tSort Sort.type0) (Sort.super Sort.type0) X Y)
+    answer count ->
+  ∥ {Δ : context & {left : term & {right : term & {s : sort &
+    (fields ++ trans_local Γ = trans_local Δ) × (X = trans left) × (Y = trans right) ×
+    typing Σ Δ left (tSort s) × typing Σ Δ right (tSort s) ×
+    (answer = Some true <-> ∥ Chain Σ Δ left right ∥)}}}} ∥.
+Proof.
+  intros typed planned execution.
+  pose proof (template_completed_environment_view wfΣ declarations translated) as view.
+  destruct (raw_singleton_plan_typed wfΣ declarations Γ source T fields X Y ci p receiver cd br
+    view typed planned) as [[Δ [left [right [s [ctx [-> [-> [lhs_typed rhs_typed]]]]]]]]].
+  pose (problem := {| types_left := template_type_self wfΣ Δ left s (sq lhs_typed);
+    types_right := template_type_self wfΣ Δ right s (sq rhs_typed);
+    types_left_sort := s; types_right_sort := s;
+    types_left_kind := eq_refl; types_right_kind := eq_refl;
+    types_left_shape := eq_refl; types_right_shape := eq_refl;
+    types_contexts := sq (PCUICSafeConversionElChains.ctx_moves_refl (typing_wf_local lhs_typed)) |}).
+  pose (head_rule := TemplateConversionPartialProofs.TemplateConversionPartialHeadProgress.template_partial_head_body
+    wfΣ hInj hHeads hNorm hComparison translated
+    (model := TemplateConversionSplitTypes.TemplateConversionTwoContextsLocalModel.template_split_local_model
+      declarations (template_universes Σ))
+    (TemplateConversionFoundations.TemplateConversionEnvironment.template_universes_quot_complete Σ declarations translated)).
+  destruct (template_backend_types_total wfΣ hInj hHeads hNorm hComparison
+    (backend := completed)
+    (source_reader := template_completed_source_reader wfΣ declarations translated (template_universes Σ))
+    view head_rule problem) as [decision [reference verdict]].
+  cbn [TemplateDeltaFreeWork.local_calls] in execution.
+  unfold TemplateDeltaFreeWork.split_calls in execution.
+  apply TemplateDeltaFreeTotality.execution_work_graph in execution.
+  rewrite ctx in execution.
+  set (q := split_compare (trans_local Δ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
+    (trans_local Δ) (Ast.tSort Sort.type0) (Sort.super Sort.type0) (trans left) (trans right)).
+  pose proof (graph_functional (@template_split_body declarations (template_universes Σ) completed)
+    q answer (Some decision) execution reference) as agreed.
+  constructor. exists Δ, left, right, s.
+  split; [exact ctx|]. split; [reflexivity|]. split; [reflexivity|].
+  split; [exact lhs_typed|]. split; [exact rhs_typed|].
+  rewrite agreed. split.
+  - intros equal. injection equal as equal. now apply (proj1 verdict).
+  - intros chain. now rewrite (proj2 verdict chain).
+Qed.
+
+Theorem singleton_plan_typed_stopping_agrees compare Γ source T residual cost :
+  typing Σ Γ source T ->
+  (exists fields X Y ci p receiver cd br,
+    raw_singleton_plan declarations (trans source) = Some (fields, X, Y, ci, p, receiver, cd, br)) ->
+  (forall Δ X Y s,
+    typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) -> ∥ Chain Σ Δ X Y ∥ ->
+    compare (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true) ->
+  contract_singleton declarations compare (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (trans source)) ↦ None ->
+  @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ) completed
+    (trans_local Γ) (trans source) residual cost ->
+  trans source = residual.
+Proof.
+  intros typed planned comparison observed worked.
+  rewrite <- trans_local_length in observed.
+  eapply singleton_plan_stopping_agrees; [exact planned| |exact observed|exact worked].
+  intros raw X Y count [fields [ci [p [receiver [cd [br [-> plan]]]]]]] execution.
+  destruct (singleton_work_guard_verdict Γ source T fields X Y ci p receiver cd br (Some true)
+    count typed plan execution) as [[Δ [left [right [s [ctx [-> [-> [lhs [rhs verdict]]]]]]]]]].
+  rewrite ctx, trans_local_length.
+  apply (comparison Δ left right s lhs rhs). now apply (proj1 verdict).
+Qed.
+
+Theorem singleton_case_typed_stopping_agrees compare Γ source T ci p receiver branches md body residual cost :
+  typing Σ Γ source T ->
+  trans source = Ast.tCase ci p receiver branches ->
+  template_inductive declarations ci.(ci_ind) = Some (md, body) ->
+  body.(Ast.Env.ind_relevance) = Irrelevant ->
+  (forall Δ X Y s,
+    typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) -> ∥ Chain Σ Δ X Y ∥ ->
+    compare (K.read_context (trans_local Δ))
+      (K.read (length Δ) (trans X)) (K.read (length Δ) (trans Y)) ↦ Some true) ->
+  contract_singleton declarations compare (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (trans source)) ↦ None ->
+  @TemplateDeltaFreeFusion.head_work declarations (template_universes Σ) completed
+    (trans_local Γ) (trans source) residual cost ->
+  trans source = residual.
+Proof.
+  intros typed erased found marked comparison stopped execution.
+  destruct (raw_singleton_plan declarations (trans source)) as [plan|] eqn:planned.
+  - destruct plan as [[[[[[[fields X] Y] ci'] p'] receiver'] cd] br].
+    eapply singleton_plan_typed_stopping_agrees; [exact typed| |exact comparison|exact stopped|exact execution].
+    now exists fields, X, Y, ci', p', receiver', cd, br.
+  - rewrite erased in planned, execution |- *.
+    eapply singleton_no_plan_stopping_agrees; eassumption.
+Qed.
+
 Theorem contract_singleton_typed_work_decreases compare Γ source T result residual cost :
   typing Σ Γ source T ->
   (forall Δ X Y s,
@@ -6089,35 +6341,10 @@ Proof.
   rewrite <- trans_local_length in observed |- *.
   eapply contract_singleton_work_decreases; [|exact observed|exact worked].
   intros raw X Y answer count [fields [ci [p [receiver [cd [br [-> planned]]]]]]] execution accepted.
-  pose proof (template_completed_environment_view wfΣ declarations translated) as view.
-  destruct (raw_singleton_plan_typed wfΣ declarations Γ source T fields X Y ci p receiver cd br
-    view typed planned) as [[Δ [left [right [s [ctx [-> [-> [lhs_typed rhs_typed]]]]]]]]].
+  destruct (singleton_work_guard_verdict Γ source T fields X Y ci p receiver cd br answer
+    count typed planned execution) as [[Δ [left [right [s [ctx [-> [-> [lhs [rhs verdict]]]]]]]]]].
   rewrite ctx, trans_local_length in accepted.
-  pose proof (comparison Δ left right s lhs_typed rhs_typed accepted) as chain.
-  pose (problem := {| types_left := template_type_self wfΣ Δ left s (sq lhs_typed);
-    types_right := template_type_self wfΣ Δ right s (sq rhs_typed);
-    types_left_sort := s; types_right_sort := s;
-    types_left_kind := eq_refl; types_right_kind := eq_refl;
-    types_left_shape := eq_refl; types_right_shape := eq_refl;
-    types_contexts := sq (PCUICSafeConversionElChains.ctx_moves_refl (typing_wf_local lhs_typed)) |}).
-  pose (head_rule := TemplateConversionPartialProofs.TemplateConversionPartialHeadProgress.template_partial_head_body
-    wfΣ hInj hHeads hNorm hComparison translated
-    (model := TemplateConversionSplitTypes.TemplateConversionTwoContextsLocalModel.template_split_local_model
-      declarations (template_universes Σ))
-    (TemplateConversionFoundations.TemplateConversionEnvironment.template_universes_quot_complete Σ declarations translated)).
-  destruct (template_backend_types_total wfΣ hInj hHeads hNorm hComparison
-    (backend := completed)
-    (source_reader := template_completed_source_reader wfΣ declarations translated (template_universes Σ))
-    view head_rule problem) as [decision [reference verdict]].
-  pose proof (proj2 verdict chain) as positive. subst decision.
-  cbn [TemplateDeltaFreeWork.local_calls] in execution.
-  unfold TemplateDeltaFreeWork.split_calls in execution.
-  apply TemplateDeltaFreeTotality.execution_work_graph in execution.
-  rewrite ctx in execution.
-  set (q := split_compare (trans_local Δ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
-    (trans_local Δ) (Ast.tSort Sort.type0) (Sort.super Sort.type0) (trans left) (trans right)).
-  exact (graph_functional (@template_split_body declarations (template_universes Σ) completed)
-    q answer (Some true) execution reference).
+  now apply (proj2 verdict), (comparison Δ left right s lhs rhs).
 Qed.
 
 Theorem compare_head_residuals_typed_defined unfolds Γ lhs rhs A s :
