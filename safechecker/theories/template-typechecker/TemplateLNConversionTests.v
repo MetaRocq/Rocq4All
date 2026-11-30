@@ -810,21 +810,32 @@ Ltac ln_case_fixture :=
         unfold direct_check_let; ln_case_fixture
     | |- direct_check_lambda _ _ _ _ _ _ _ _ _ ↦ _ =>
         unfold direct_check_lambda; ln_case_fixture
-    | |- infer_template_backend_conversion _ _ _ _ _ ↦ _ => test_opaque_delta_step
+    | |- @infer_template_backend_conversion ?ds ?universes ?backend ?ctx ?left ?right ↦ ?result =>
+        change (@UntypedNativeBytes.native_opaque_conversion ds universes backend ctx left right ↦ result);
+        test_opaque_delta_step
     | |- direct_check_with _ _ _ _ _ _ _ ↦ _ => unfold direct_check_with; ln_case_fixture
     | |- direct_check _ _ _ _ _ ↦ _ => unfold direct_check; ln_case_fixture
     | |- direct_head _ _ _ _ ↦ _ =>
         unfold direct_head, template_backend_run; cbn [template_completed_backend template_reference_backend template_split_execute];
         ln_fixture_split
     | |- direct_backend_cumul _ _ _ _ _ ↦ _ =>
-        unfold direct_backend_cumul, template_cumul_policy_with;
-        refine (proj1 (computational_pfix_graph_iff _ _ _) _);
-        unfold graph; apply orec_returns_graph;
-        cbn [template_cumul_policy_step];
-        eapply orec_returns_bind;
+        unfold direct_backend_cumul;
+        lazymatch goal with
+        | |- (if ?equal then _ else _) ↦ _ =>
+          let decision := eval vm_compute in equal in
+          let equation := fresh "equal_types" in
+          assert (equation : equal = decision) by (vm_compute; reflexivity);
+          rewrite equation; clear equation
+        end;
+        unfold template_cumul_policy_with;
+        first [apply hasdef_ret
+        | refine (proj1 (computational_pfix_graph_iff _ _ _) _);
+          unfold graph; apply orec_returns_graph;
+          cbn [template_cumul_policy_step];
+          eapply orec_returns_bind;
           [ refine (TemplateConversionTwoContextsInferredTotal.o_lift_returns _ _ _ _);
-            unfold template_cumul_conv, direct_cumul_run; test_opaque_delta_step
-          | cbv beta iota; constructor ]
+            unfold template_cumul_conv, direct_cumul_run; ln_case_fixture
+          | cbv beta iota; constructor ]]
     | |- context [template_inductive ?ds ?ind] =>
         let found := eval vm_compute in (template_inductive ds ind) in
         progress change (template_inductive ds ind) with found; ln_case_fixture

@@ -894,3 +894,30 @@ stayed within the reference audit.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/list-conversion-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/list-conversion-assumptions.txt)
+
+## Return immediately for equal types in cumulativity
+
+When the two original Template types are structurally equal, the direct
+checker returns the conversion plan before constructing the cumulativity
+graph. It uses the existing syntax equality, which can use physical equality
+in the extracted checker. The soundness proof derives an annotated type chain
+from exact equality of the erasures. Completeness and totality use the immediate
+return on equal types and the existing certified policy otherwise. The
+production fixtures exercise both the immediate return and the graph for
+distinct beta-convertible types.
+
+The complete pilot ran with fuel zero and the cache disabled. All 141
+constant verdicts matched, and ten accepted environments produced identical
+checked output. Both workers declined the dangling-index fixture.
+The 160-module rebuild used normal universe checking. The assumptions audit
+stayed within the reference audit.
+
+On the same pinned Ring slice, complete checking of
+`CommRing.orzechProperty@0` went from 135.08 s to 117.56 s.
+`Lean.Grind.Ring.OfSemiring.mul_helper@0` took 65.28 s before and 65.15 s after.
+Both declarations matched the reference checked output. The updated complete
+and reference checkers took 8.28/8.25 ms on S1.r5, 46.70/50.59 s on Int32,
+and 19.70/21.03 s on DTreeMap. These are single-run timings.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/cumul-equality-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/cumul-equality-assumptions.txt)
