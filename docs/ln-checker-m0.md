@@ -1532,3 +1532,20 @@ reference globals.
 
 [Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-application-validation.json) ·
 [Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-application-assumptions.txt)
+
+### Guarded singleton exposure in fixpoint arguments
+
+Encoded head reduction can contract a guarded singleton at the recursive
+argument selected by a fixpoint's original metadata. It checks the binder's
+relevance before inspecting that argument and preserves all other arguments.
+The typed certificate lifts the child step through the original spine, and
+counted replay proves strict progress. The focused regression exposes a
+Boolean constructor this way, then unfolds the fixpoint and reduces its body.
+
+All eight modules and 231 focused Rocq examples passed. The two environment
+entries agreed on the 63 small native fixture outcomes and produced identical
+checked output for 42 accepted inputs. The assumption audit stayed within the
+reference globals.
+
+[Validation](../tools/benchmarks/ln-checker-m0/kernel-singleton-fix-argument-validation.json) ·
+[Assumptions](../tools/benchmarks/ln-checker-m0/kernel-singleton-fix-argument-assumptions.txt)

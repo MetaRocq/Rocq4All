@@ -1944,6 +1944,27 @@ Proof.
     + apply hasdef_ret.
 Qed.
 
+Example kernel_singleton_head_reduction_descends_through_the_selected_fix_argument :
+  KConv.reduce_with_singleton direct_env template_exact_universes (fun _ => false)
+    (KFull.read_context kernel_singleton_context) Relevant
+    (KFull.read 1 (Ast.tApp (Ast.tFix [ln_recursive_identity] 0) [kernel_singleton_case]))
+    ↦ KFull.read 1 direct_true.
+Proof.
+  eapply KConv.reduce_with_singleton_advance.
+  - apply KSubst.reduce_head_execution. apply KSubst.head_stable. reflexivity.
+  - unfold KConv.run_singleton.
+    eapply hasdef_bind.
+    + unfold KSubst.contract_singleton.
+      eapply hasdef_bind; [kernel_compare_fixture|apply hasdef_ret].
+    + apply hasdef_ret.
+  - eapply KConv.reduce_with_singleton_stop.
+    + apply KSubst.reduce_head_execution.
+      eapply KSubst.head_advance; [reflexivity|].
+      eapply KSubst.head_advance; [reflexivity|].
+      apply KSubst.head_stable. reflexivity.
+    + apply hasdef_ret.
+Qed.
+
 Example kernel_conversion_observes_guarded_singleton_reduction :
   KConv.run_with_singleton direct_env template_exact_universes (fun _ => false)
     (KFull.read_context kernel_singleton_context) (KFull.read 1 kernel_singleton_case)

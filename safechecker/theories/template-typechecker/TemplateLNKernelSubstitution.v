@@ -1045,6 +1045,39 @@ Local Definition relevant_case declarations ci :=
 
 (** Attempt guarded singleton contraction at the head demanded by a relevant
     case, keeping the surrounding predicate and branches intact. *)
+Local Definition fix_argument_index defs index :=
+  match template_fix_relevance defs index, nth_error defs index with
+  | Some Relevant, Some selected => Some (TemplateBasicAst.rarg selected)
+  | _, _ => None
+  end.
+
+Local Fixpoint selected_computation {A} (step : Ast.term -> partial A)
+    (args : list Ast.term) (index : nat) : option (partial A) :=
+  match args, index with
+  | argument :: _, 0 => Some (step argument)
+  | _ :: tail, S index => selected_computation step tail index
+  | _, _ => None
+  end.
+
+Local Lemma selected_computation_lookup {A} (step : Ast.term -> partial A) args index :
+  selected_computation step args index = option_map step (nth_error args index).
+Proof.
+  revert index. induction args; intros []; cbn; auto.
+Qed.
+
+Local Definition singleton_fix_argument step defs index args :=
+  match fix_argument_index defs index with
+  | Some selected =>
+      match selected_computation step args selected with
+      | Some child =>
+          p_bind child (fun next =>
+            p_ret (option_map (fun next => K.encode (Ast.tApp (Ast.tFix defs index)
+              (firstn selected args ++ K.syntax next :: skipn (S selected) args))) next))
+      | None => p_ret None
+      end
+  | None => p_ret None
+  end.
+
 Local Definition singleton_function (head : Ast.term) : bool :=
   match head with
   | Ast.tCase _ _ _ _ | Ast.tProj _ _ => true
@@ -1064,6 +1097,8 @@ Fixpoint contract_singleton_receiver declarations compare locals (subject : Ast.
           (fun next => p_ret (option_map (fun next =>
             K.encode (Ast.tCase ci p (K.syntax next) branches)) next))
       else contract_singleton declarations compare locals Relevant (K.encode subject)
+  | Ast.tApp (Ast.tFix defs index) args =>
+      singleton_fix_argument (contract_singleton_receiver declarations compare locals) defs index args
   | Ast.tApp head ((_ :: _) as args) =>
       if singleton_function head then
         p_bind (contract_singleton_receiver declarations compare locals head)
@@ -1801,12 +1836,6 @@ Local Definition contract_redex declarations universes unfolds (locals : K.conte
           | None => contract_case declarations universes (length locals) r subject
           end
       end
-  end.
-
-Local Definition fix_argument_index defs index :=
-  match template_fix_relevance defs index, nth_error defs index with
-  | Some Relevant, Some selected => Some (TemplateBasicAst.rarg selected)
-  | _, _ => None
   end.
 
 Local Fixpoint step_argument (step : Ast.term -> option K.term) (args : list Ast.term)
@@ -4077,6 +4106,98 @@ Proof.
   exact (reaches_encoded_receiver Γ _ _ next plain_case source typed erased).
 Qed.
 
+Local Lemma relevant_fix_argument Γ source defs index args selected argument :
+  typed_relevant (Σ := Σ) Γ source ->
+  trans source = Ast.tApp (Ast.tFix defs index) args ->
+  fix_argument_index defs index = Some selected ->
+  nth_error args selected = Some argument ->
+  ∥ {a : term & (trans a = argument × typed_relevant (Σ := Σ) Γ a)} ∥.
+Proof.
+  intros [carrier [carrier_sort [typed [sorted marked]]]] erased chosen lookup.
+  destruct (UntypedSpineNormal.spine_normal wfΣ hNorm hInj source Γ carrier typed)
+    as [normal [normal_erased [converted plain]]].
+  pose proof (snd (conv_typing wfΣ _ _ _ _ converted)) as normal_typed.
+  destruct (UntypedSpineNormal.strip_lifts_typing normal_typed) as [T stripped].
+  assert (unlifted : match strip_lifts normal with tUp _ _ _ => False | _ => True end).
+  { pose proof (TemplateConversionPartialSoundness.strip_lifts_unlifted normal).
+    destruct (strip_lifts normal); try exact I; contradiction. }
+  assert (decomposed :
+    AstUtils.decompose_app (trans (strip_lifts normal)) = (Ast.tFix defs index, args)).
+  { now rewrite TemplateConversionPartialSoundness.trans_strip_lifts, normal_erased, erased. }
+  destruct (plain_fix_origin Γ _ T defs index args stripped unlifted plain decomposed)
+    as [mfix [arguments [shape [defs_eq args_eq]]]].
+  rewrite shape in stripped. rewrite defs_eq in chosen.
+  rewrite args_eq, nth_error_map in lookup.
+  destruct (nth_error arguments selected) as [a|] eqn:found; [|discriminate].
+  injection lookup as lookup.
+  constructor. exists (aa_arg a). split; [exact lookup|].
+  exact (fix_argument_typed Γ _ _ _ _ _ _ stripped chosen found).
+Qed.
+
+Local Lemma singleton_fix_argument_read declarations compare Γ defs index args :
+  contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (Ast.tApp (Ast.tFix defs index) args)) =
+  match fix_argument_index defs index with
+  | Some selected =>
+      match nth_error args selected with
+      | Some argument =>
+          p_bind (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+            Relevant (K.read (length Γ) argument)) (fun next =>
+              p_ret (option_map (fun next => K.encode
+                (Ast.tApp (Ast.tFix (read_block (length Γ) defs) index)
+                  (firstn selected (map (K.map_free (K.name_index (length Γ)) 0) args) ++
+                    K.syntax next :: skipn (S selected)
+                      (map (K.map_free (K.name_index (length Γ)) 0) args)))) next))
+      | None => p_ret None
+      end
+  | None => p_ret None
+  end.
+Proof.
+  assert (block : K.map_free (K.name_index (length Γ)) 0 (Ast.tFix defs index) =
+    Ast.tFix (read_block (length Γ) defs) index).
+  { cbn [K.map_free K.map_free_step]. now rewrite Nat.add_0_r. }
+  lazymatch goal with |- _ = ?rhs => change (contract_singleton_receiver declarations compare (K.read_context (trans_local Γ))
+    (Ast.tApp (K.map_free (K.name_index (length Γ)) 0 (Ast.tFix defs index))
+      (map (K.map_free (K.name_index (length Γ)) 0) args)) = rhs) end.
+  rewrite block. cbn [contract_singleton_receiver].
+  unfold singleton_fix_argument. rewrite fix_argument_read.
+  destruct (fix_argument_index defs index) as [selected|]; [|reflexivity].
+  rewrite selected_computation_lookup, nth_error_map. now destruct (nth_error args selected).
+Qed.
+
+Local Lemma singleton_fix_rebuild_read size defs index args selected next :
+  next = K.read size (K.close size next) ->
+  K.encode (Ast.tApp (Ast.tFix (read_block size defs) index)
+    (firstn selected (map (K.map_free (K.name_index size) 0) args) ++
+      K.syntax next :: skipn (S selected) (map (K.map_free (K.name_index size) 0) args))) =
+  K.read size (Ast.tApp (Ast.tFix defs index)
+    (firstn selected args ++ K.close size next :: skipn (S selected) args)).
+Proof.
+  intros encoded. rewrite encoded at 1.
+  unfold K.read, K.read_at, K.map_free_shared, syntax_equal.
+  cbn [K.map_free K.map_free_step K.syntax].
+  now rewrite Nat.add_0_r, map_app, firstn_map, skipn_map.
+Qed.
+
+Local Definition is_fixpoint (head : Ast.term) : bool :=
+  match head with Ast.tFix _ _ => true | _ => false end.
+
+Local Lemma singleton_function_application_read declarations compare Γ fn args :
+  is_fixpoint fn = false ->
+  contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (Ast.tApp fn args)) =
+  match args with
+  | [] => p_ret None
+  | _ :: _ =>
+      if singleton_function fn then
+        p_bind (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+          Relevant (K.read (length Γ) fn))
+          (fun next => p_ret (option_map (fun next => K.encode (Ast.mkApps (K.syntax next)
+            (map (K.map_free (K.name_index (length Γ)) 0) args))) next))
+      else p_ret None
+  end.
+Proof. destruct fn, args; discriminate || reflexivity. Qed.
+
 Local Lemma singleton_receiver_reaches declarations compare Γ :
   template_environment_view Σ declarations ->
   (forall Δ X Y s,
@@ -4109,17 +4230,51 @@ Proof.
     { rewrite encoded at 1. reflexivity. }
     rewrite read_projection, K.close_read. exact (conj eq_refl reached). }
   9: {
+    destruct (is_fixpoint fn) eqn:is_fix.
+    { destruct fn as [v|v|ev es|s|subject kind ty|na ty B|na ty body|na v ty body
+        |fn args'|kn u|ind u|ind k u|ci p c brs|pr receiver|defs index|defs index|w|f|string|u vals def ty|ind n];
+        try discriminate is_fix.
+      assert (child_certificate : forall n child_raw, nth_error args n = Some child_raw ->
+        forall child next, trans child = child_raw -> typed_relevant (Σ := Σ) Γ child ->
+        contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+          Relevant (K.read (length Γ) child_raw) ↦ Some next ->
+        next = K.read (length Γ) (K.close (length Γ) next) /\
+        reaches (Σ := Σ) Γ child (K.close (length Γ) next)).
+      { clear observed erased.
+        induction args as [|a tail cover]; intros [|n] child_raw found; cbn in found;
+          try discriminate.
+        - injection found as <-. exact (IH a).
+        - exact (cover n child_raw found). }
+      rewrite singleton_fix_argument_read in observed.
+      destruct (fix_argument_index defs index) as [selected|] eqn:chosen;
+        [destruct (nth_error args selected) as [argument|] eqn:found|];
+        try solve [now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed].
+      apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in observed as [next [stepped returned]].
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+      destruct next as [next|]; [|discriminate].
+      injection returned as <-.
+      destruct (relevant_fix_argument Γ source defs index args selected argument typed erased chosen found)
+        as [[child [shape child_typed]]].
+      assert (encoded : next = K.read (length Γ) (K.close (length Γ) next)).
+      { exact (proj1 (child_certificate selected argument found child next shape child_typed stepped)). }
+      rewrite singleton_fix_rebuild_read by exact encoded. rewrite K.close_read.
+      split; [reflexivity|].
+      destruct typed as (carrier & r & assigned & sorted & marked).
+      assert (carrier_relevant : is_relevant typing Σ Γ carrier).
+      { exists r. split; [exact sorted|constructor].
+        destruct r; cbn in *; first [reflexivity | discriminate]. }
+      assert (decomposed :
+        AstUtils.decompose_app (trans source) = (Ast.tFix defs index, args)) by now rewrite erased.
+      destruct (fix_argument_result Γ source carrier defs index args selected argument
+        (K.close (length Γ) next) assigned carrier_relevant decomposed chosen found)
+        as [[target [target_erased [checked converted]]]].
+      { intros child' relevant' same. exact (proj2 (child_certificate selected argument found child' next same relevant' stepped)). }
+      intros T original. constructor. exists target. split.
+      - now injection target_erased.
+      - exact (PCUICNormalSound.conversion_retype wfΣ converted original). }
+    rewrite singleton_function_application_read in observed by exact is_fix.
     destruct args as [|arg args].
-    { cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
-        K.map_free K.map_free_step K.syntax contract_singleton_receiver map] in observed.
-      now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. }
-    change ((if singleton_function (K.syntax (K.read (length Γ) fn)) then
-      p_bind (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
-        Relevant (K.read (length Γ) fn))
-        (fun next => p_ret (option_map (fun next => K.encode (Ast.mkApps (K.syntax next)
-          (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args)))) next))
-      else p_ret None) ↦ Some result) in observed.
-    rewrite singleton_function_read in observed.
+    { now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. }
     destruct (singleton_function fn) eqn:chosen.
     2:{ now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. }
     apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in observed as [next [stepped returned]].
@@ -4200,14 +4355,27 @@ Proof.
         K.map_free K.map_free_step K.syntax contract_singleton_receiver p_bind].
       exists (IH receiver child child_typed shape). constructor. }
     9: {
+      destruct (is_fixpoint fn) eqn:is_fix.
+      { destruct fn as [v|v|ev es|s|subject kind ty|na ty B|na ty body|na v ty body
+          |fn args'|kn u|ind u|ind k u|ci p c brs|pr receiver|defs index|defs index|w|f|string|u vals def ty|ind n];
+          try discriminate is_fix.
+        assert (child_defined : forall n child_raw, nth_error args n = Some child_raw ->
+          forall child, typed_relevant (Σ := Σ) Γ child -> trans child = child_raw ->
+          defined (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+            Relevant (K.read (length Γ) child_raw))).
+        { clear same.
+          induction args as [|a tail cover]; intros [|n] child_raw found; cbn in found;
+            try discriminate.
+          - injection found as <-. exact (IH a).
+          - exact (cover n child_raw found). }
+        rewrite singleton_fix_argument_read.
+        destruct (fix_argument_index defs index) as [selected|] eqn:chosen;
+          [destruct (nth_error args selected) as [argument|] eqn:found|]; try constructor.
+        destruct (relevant_fix_argument Γ t defs index args selected argument relevant_subject same chosen found)
+          as [[child [shape child_typed]]].
+        cbn [p_bind]. exists (child_defined selected argument found child child_typed shape). constructor. }
+      rewrite singleton_function_application_read by exact is_fix.
       destruct args as [|arg args]; [constructor|].
-      change (defined (if singleton_function (K.syntax (K.read (length Γ) fn)) then
-        p_bind (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
-          Relevant (K.read (length Γ) fn))
-          (fun next => p_ret (option_map (fun next => K.encode (Ast.mkApps (K.syntax next)
-            (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args)))) next))
-        else p_ret None)).
-      rewrite singleton_function_read.
       destruct (singleton_function fn) eqn:chosen; [|constructor].
       assert (atomic : Ast.isApp fn = false) by now destruct fn.
       assert (spine : trans t = Ast.mkApps fn (arg :: args)).
@@ -6024,17 +6192,58 @@ Proof.
         (trans_local Γ) pr receiver (K.close (length Γ) next) output count
         (IH receiver child next child_typed shape receiver_step) execution). }
     9: {
+      destruct (is_fixpoint fn) eqn:is_fix.
+      { destruct fn as [v|v|ev es|s|subject kind ty|na ty B|na ty body|na v ty body
+          |fn args'|kn u|ind u|ind k u|ci p c brs|pr receiver|defs index|defs index|w|f|string|u vals def ty|ind n];
+          try discriminate is_fix.
+        assert (child_decreases : forall n child_raw, nth_error args n = Some child_raw ->
+          forall child next, typed_relevant (Σ := Σ) Γ child -> trans child = child_raw ->
+          contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
+            Relevant (K.read (length Γ) child_raw) ↦ Some next ->
+          forall residual used, work child_raw residual used ->
+          exists remaining, work (K.close (length Γ) next) residual remaining /\ remaining < used).
+        { clear stepped execution same.
+          induction args as [|a tail cover]; intros [|n] child_raw found; cbn in found;
+            try discriminate.
+          - injection found as <-. exact (IH a).
+          - exact (cover n child_raw found). }
+        rewrite singleton_fix_argument_read in stepped.
+        destruct (fix_argument_index defs index) as [selected|] eqn:chosen;
+          [destruct (nth_error args selected) as [argument|] eqn:found|];
+          try solve [now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in stepped].
+        apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in stepped as [next [child_step returned]].
+        apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+        destruct next as [next|]; [|discriminate].
+        injection returned as <-.
+        destruct (relevant_fix_argument wfΣ hInj hNorm Γ t defs index args selected argument
+          subject_typed same chosen found) as [[child [shape child_typed]]].
+        pose proof (proj1 (singleton_receiver_reaches wfΣ hInj hNorm declarations compare Γ
+          view guard_sound argument child next shape child_typed child_step)) as encoded.
+        change (exists remaining, work (K.close (length Γ) (K.encode
+          (Ast.tApp (Ast.tFix (read_block (length Γ) defs) index)
+            (firstn selected (map (K.map_free (K.name_index (length Γ)) 0) args) ++
+              K.syntax next :: skipn (S selected)
+                (map (K.map_free (K.name_index (length Γ)) 0) args)))))
+          output remaining /\ remaining < count).
+        rewrite singleton_fix_rebuild_read by exact encoded. rewrite K.close_read.
+        pose proof (template_spine_selected_split args selected argument found) as split_args.
+        assert (prefix_arity : length (firstn selected args) = selected).
+        { rewrite length_firstn. apply Nat.min_l. apply Nat.lt_le_incl.
+          apply nth_error_Some. now rewrite found. }
+        pose proof (fix_selection_demands declarations (template_universes Σ) defs index selected
+          (firstn selected args) chosen prefix_arity) as demanded.
+        rewrite split_args in execution.
+        destruct (TemplateDeltaStrictFocusProgress.demanded_argument_replay declarations
+          (template_universes Σ) completed (trans_local Γ) (Ast.tFix defs index)
+          (firstn selected args) (skipn (S selected) args) argument
+          (K.close (length Γ) next) output count demanded
+          (child_decreases selected argument found child next child_typed shape child_step) execution) as [remaining [replayed smaller]].
+        exists remaining. split; [|exact smaller].
+        rewrite TemplateDeltaStrictFocusProgress.selected_mkApps in replayed by reflexivity.
+        exact replayed. }
+      rewrite singleton_function_application_read in stepped by exact is_fix.
       destruct args as [|arg args].
-      { cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
-          K.map_free K.map_free_step K.syntax contract_singleton_receiver map] in stepped.
-        now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in stepped. }
-      change ((if singleton_function (K.syntax (K.read (length Γ) fn)) then
-        p_bind (contract_singleton_in_head declarations compare (K.read_context (trans_local Γ))
-          Relevant (K.read (length Γ) fn))
-          (fun next => p_ret (option_map (fun next => K.encode (Ast.mkApps (K.syntax next)
-            (map (K.map_free (K.name_index (length Γ)) 0) (arg :: args)))) next))
-        else p_ret None) ↦ Some target) in stepped.
-      rewrite singleton_function_read in stepped.
+      { now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in stepped. }
       destruct (singleton_function fn) eqn:chosen.
       2:{ now apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in stepped. }
       apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in stepped as [next [head_step returned]].
