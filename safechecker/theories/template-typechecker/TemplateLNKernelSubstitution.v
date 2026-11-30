@@ -1146,12 +1146,19 @@ Local Fixpoint step_argument (step : Ast.term -> option K.term) (args : list Ast
   | _, _ => None
   end.
 
-Local Definition step_fix_argument step defs index args :=
-  match fix_argument_index defs index with
-  | Some selected => option_map (fun args => K.encode (Ast.tApp (Ast.tFix defs index) args))
-      (step_argument step args selected)
+Local Definition step_selected_argument step head args selected :=
+  match selected with
+  | Some index => option_map (fun args => K.encode (Ast.tApp head args))
+      (step_argument step args index)
   | None => None
   end.
+
+Local Definition step_fix_argument step defs index args :=
+  step_selected_argument step (Ast.tFix defs index) args (fix_argument_index defs index).
+
+Local Definition step_quot_argument declarations universes step name instance args :=
+  step_selected_argument step (Ast.tConst name instance) args
+    (quotient_eliminator declarations universes name instance).
 
 Local Lemma step_argument_lookup step args index :
   step_argument step args index =
@@ -1178,6 +1185,10 @@ Fixpoint contract_step declarations universes unfolds locals (depth : nat) r sub
               step_fix_argument (fun argument =>
                 contract_step declarations universes unfolds locals depth Relevant (K.encode argument))
                 defs index args
+          | S depth, Ast.tApp (Ast.tConst name instance) args =>
+              step_quot_argument declarations universes (fun argument =>
+                contract_step declarations universes unfolds locals depth Relevant (K.encode argument))
+                name instance args
           | S depth, Ast.tProj projection receiver =>
               option_map (fun next => K.encode (Ast.tProj projection (K.syntax next)))
                 (contract_step declarations universes unfolds locals depth Relevant (K.encode receiver))
@@ -1210,6 +1221,9 @@ Local Fixpoint step_receivers declarations universes unfolds locals (raw : Ast.t
       match raw with
       | Ast.tApp (Ast.tFix defs index) args =>
           step_fix_argument (step_receivers declarations universes unfolds locals) defs index args
+      | Ast.tApp (Ast.tConst name instance) args =>
+          step_quot_argument declarations universes
+            (step_receivers declarations universes unfolds locals) name instance args
       | Ast.tProj projection receiver =>
           option_map (fun next => K.encode (Ast.tProj projection (K.syntax next)))
             (step_receivers declarations universes unfolds locals receiver)
@@ -1230,7 +1244,7 @@ Definition head_step declarations universes unfolds locals r subject :=
 
 Local Fixpoint receiver_depth (raw : Ast.term) : nat :=
   match raw with
-  | Ast.tApp (Ast.tFix _ _) args =>
+  | Ast.tApp (Ast.tFix _ _ | Ast.tConst _ _) args =>
       S (fold_right (fun arg depth => Nat.max (receiver_depth arg) depth) 0 args)
   | Ast.tProj _ receiver | Ast.tCase _ _ receiver _ => S (receiver_depth receiver)
   | _ => O
@@ -1248,9 +1262,17 @@ Proof.
     destruct depth as [|depth]; cbn [step_receivers contract_step K.syntax] in *; try reflexivity.
   all: cbn [receiver_depth] in bounded; try lia.
   1,2: destruct head; try reflexivity; cbn [receiver_depth] in bounded; try lia.
-  - destruct (contract_redex declarations universes unfolds locals Relevant (K.encode (Ast.tApp (Ast.tFix mfix idx) args)));
-      [reflexivity|].
-    unfold step_fix_argument.
+  - destruct (contract_redex declarations universes unfolds locals Relevant
+        (K.encode (Ast.tApp (Ast.tConst c u) args))); [reflexivity|].
+    unfold step_quot_argument, step_selected_argument.
+    destruct (quotient_eliminator declarations universes c u) as [selected|]; [|reflexivity].
+    apply f_equal. revert selected bounded. induction args as [|argument rest IHargs];
+      intros [|selected] bounded; cbn [step_argument]; try reflexivity.
+    + rewrite (IH argument depth ltac:(cbn in bounded; lia)). reflexivity.
+    + rewrite IHargs; [reflexivity|cbn in bounded; lia].
+  - destruct (contract_redex declarations universes unfolds locals Relevant
+        (K.encode (Ast.tApp (Ast.tFix mfix idx) args))); [reflexivity|].
+    unfold step_fix_argument, step_selected_argument.
     destruct (fix_argument_index mfix idx) as [selected|]; [|reflexivity].
     apply f_equal. revert selected bounded. induction args as [|argument rest IHargs];
       intros [|selected] bounded; cbn [step_argument]; try reflexivity.
@@ -2214,6 +2236,113 @@ Proof.
     destruct (firstn selected (map (fun a => trans (aa_arg a)) arguments)); reflexivity.
 Qed.
 
+Local Lemma quotient_argument_typed declarations universes Γ name instance arguments A selected argument :
+  template_constants_translated Σ declarations ->
+  typing Σ Γ (mkApps (tConst name instance) arguments) A ->
+  quotient_eliminator declarations universes name instance = Some selected ->
+  nth_error arguments selected = Some argument ->
+  typed_relevant (Σ := Σ) Γ (aa_arg argument).
+Proof.
+  intros translated checked chosen lookup.
+  destruct (annotated_mkApps_head checked) as [head_type head_typed].
+  destruct (PCUICNormalSound.inversion_Const_parts head_typed) as [cb [declared _]].
+  pose proof (fst translated name cb declared) as found.
+  destruct (ComputationalSoundness.annotated_mkApps_argument checked lookup) as [assigned sorted].
+  assert (relevant_sort : Sort.is_sprop (aa_sdom argument) = false).
+  { unfold quotient_eliminator in chosen.
+    destruct (template_quot_registered universes name); [|discriminate].
+    rewrite found in chosen. cbn [trans_constant_body Ast.Env.cst_quot] in chosen.
+    destruct (cst_quot cb) as [kind|] eqn:tag; [|discriminate].
+    destruct kind; try discriminate.
+    - destruct (TemplatePartial.template_quot_relevance (trans_constant_body cb) instance 5)
+        as [[|]|] eqn:mark; try discriminate.
+      injection chosen as <-.
+      pose proof (TemplateConversionPartialEndpoint.template_quot_relevance_typed
+        wfΣ hInj hNorm QuotLift declared tag eq_refl checked lookup assigned sorted) as reflected.
+      rewrite mark in reflected. destruct (aa_sdom argument);
+        cbn in *; first [reflexivity|discriminate].
+    - destruct (TemplatePartial.template_quot_relevance (trans_constant_body cb) instance 4)
+        as [[|]|] eqn:mark; try discriminate.
+      injection chosen as <-.
+      pose proof (TemplateConversionPartialEndpoint.template_quot_relevance_typed
+        wfΣ hInj hNorm QuotInd declared tag eq_refl checked lookup assigned sorted) as reflected.
+      rewrite mark in reflected. destruct (aa_sdom argument);
+        cbn in *; first [reflexivity|discriminate]. }
+  eexists _, _. split; [exact assigned|]. now split.
+Qed.
+
+Local Lemma quotient_argument_origin declarations universes Γ source A name instance args selected argument :
+  template_constants_translated Σ declarations ->
+  typing Σ Γ source A ->
+  UntypedSpineNormal.spine_plain source ->
+  strip_up source = source ->
+  trans source = Ast.tApp (Ast.tConst name instance) args ->
+  quotient_eliminator declarations universes name instance = Some selected ->
+  nth_error args selected = Some argument ->
+  { arguments & { a &
+    (source = mkApps (tConst name instance) arguments) *
+    ((map (fun arg => trans arg.(aa_arg)) arguments = args) *
+    ((nth_error arguments selected = Some a) *
+    ((trans (aa_arg a) = argument) * typed_relevant (Σ := Σ) Γ (aa_arg a)))) }}%type.
+Proof.
+  intros translated typed plain unlifted erased chosen selected_arg.
+  destruct (TemplateDeltaFreeQuotSource.constant_spine_unlifted wfΣ hNorm hInj
+    Γ _ A name instance args typed unlifted plain erased) as [arguments [shape <-]].
+  rewrite nth_error_map in selected_arg.
+  destruct (nth_error arguments selected) as [app_arg|] eqn:lookup; [|discriminate].
+  injection selected_arg as <-.
+  exists arguments, app_arg.
+  split; [exact shape|]. split; [reflexivity|]. split; [exact lookup|].
+  split; [reflexivity|].
+  eapply quotient_argument_typed; [exact translated|now rewrite <- shape|exact chosen|exact lookup].
+Qed.
+
+Local Lemma quotient_argument_result declarations universes Γ source A name instance args selected argument residual :
+  template_constants_translated Σ declarations ->
+  typing Σ Γ source A ->
+  is_relevant typing Σ Γ A ->
+  trans source = Ast.tApp (Ast.tConst name instance) args ->
+  quotient_eliminator declarations universes name instance = Some selected ->
+  nth_error args selected = Some argument ->
+  (forall t, typed_relevant (Σ := Σ) Γ t -> trans t = argument ->
+    reaches (Σ := Σ) Γ t residual) ->
+  TemplateDeltaFreeSource.result (Σ := Σ) Γ source A
+    (Some (Ast.tApp (Ast.tConst name instance)
+      (firstn selected args ++ residual :: skipn (S selected) args))).
+Proof.
+  intros translated typed relevant erased chosen selected_arg reached.
+  destruct (UntypedSpineNormal.spine_normal wfΣ hNorm hInj source Γ A typed)
+    as [normal [normal_erased [converted plain]]].
+  eapply (TemplateDeltaFreeSource.result_conversion wfΣ); [exact converted|].
+  eapply (TemplateDeltaFreeSteps.result_strip_lifts wfΣ hNorm hInj).
+  - exact (snd (conv_typing wfΣ _ _ _ _ converted)).
+  - exact relevant.
+  - intros B checked _.
+    assert (core_plain : UntypedSpineNormal.spine_plain (strip_lifts normal)).
+    { unfold UntypedSpineNormal.spine_plain, strip_lifts.
+      now rewrite UntypedSpineNormal.strip_up_strip_lifts. }
+    assert (unlifted : strip_up (strip_lifts normal) = strip_lifts normal).
+    { pose proof (strip_lifts_unlifted normal). destruct (strip_lifts normal); try reflexivity; contradiction. }
+    rewrite <- normal_erased, <- trans_strip_lifts in erased.
+    destruct (quotient_argument_origin declarations universes Γ _ B name instance args selected argument
+      translated checked core_plain unlifted erased chosen selected_arg)
+      as [arguments [app_arg [shape [<- [lookup [same rel_arg]]]]]].
+    rewrite shape in checked |- *.
+    destruct (ComputationalSoundness.annotated_mkApps_argument checked lookup) as [assigned _].
+    destruct (reached _ rel_arg same _ assigned) as [[target [target_erased target_conv]]].
+    pose proof (template_spine_selected_split arguments selected app_arg lookup) as split_args.
+    pose (replacement := mk_app_annot app_arg.(aa_name) app_arg.(aa_sdom) app_arg.(aa_scod)
+      app_arg.(aa_dom) app_arg.(aa_cod) target).
+    pose proof (ComputationalSoundness.mkApps_argument_comparison_sound wfΣ
+      ltac:(rewrite <- split_args; exact checked)
+      (fun T assigned => PCUICNormalSound.conversion_retype wfΣ target_conv assigned)) as whole.
+    rewrite <- split_args in whole.
+    apply sq. eexists. split; [|split; [exact (snd (conv_typing wfΣ _ _ _ _ whole))|exact whole]].
+    rewrite trans_mkApps, map_app, <- firstn_map, skipn_map.
+    cbn [replacement map aa_arg]. rewrite target_erased.
+    destruct (firstn selected (map (fun a => trans (aa_arg a)) arguments)); reflexivity.
+Qed.
+
 Local Lemma contract_step_reaches declarations universes unfolds Γ depth source result :
   template_constants_translated Σ declarations ->
   template_environment_view Σ declarations ->
@@ -2238,85 +2367,152 @@ Proof.
       [i|name|key xs|s|t kind A|na A B|na A b|na v A b|fn xs
       |kn u|ind u|ind n u|ci p c branches|p c|defs index|defs index|w|x|str|u array default A|ind n];
       try discriminate stepped.
-    assert (encoded_block :
-      K.map_free (K.name_index (length Γ)) 0 (Ast.tFix defs index) =
-      Ast.tFix (read_block (length Γ) defs) index).
-    { cbn [K.map_free K.map_free_step]. now rewrite Nat.add_0_r. }
-    assert (encoded_fix : forall xs,
-      K.syntax (K.read (length Γ) (Ast.tApp (Ast.tFix defs index) xs)) =
-      Ast.tApp (Ast.tFix (read_block (length Γ) defs) index)
-        (map (K.map_free (K.name_index (length Γ)) 0) xs)).
-    { intro xs. change (Ast.tApp (K.map_free (K.name_index (length Γ)) 0 (Ast.tFix defs index))
-        (map (K.map_free (K.name_index (length Γ)) 0) xs) =
+    + assert (encoded_application : forall xs,
+        K.syntax (K.read (length Γ) (Ast.tApp (Ast.tConst kn u) xs)) =
+        Ast.tApp (Ast.tConst kn u)
+          (map (K.map_free (K.name_index (length Γ)) 0) xs)).
+      { reflexivity. }
+      rewrite encoded_application in stepped.
+      unfold step_quot_argument, step_selected_argument in stepped.
+      destruct (quotient_eliminator declarations universes kn u) as [selected|] eqn:chosen; [|discriminate].
+      rewrite step_argument_lookup, nth_error_map in stepped.
+      destruct (nth_error args selected) as [argument|] eqn:selected_arg; [|discriminate].
+      set (encode_arg := K.map_free (K.name_index (length Γ)) 0) in *.
+      change (option_map (fun xs => K.encode (Ast.tApp (Ast.tConst kn u) xs))
+        (option_map (fun next => firstn selected (map encode_arg args) ++ K.syntax next ::
+          skipn (S selected) (map encode_arg args))
+          (contract_step declarations universes unfolds (K.read_context (trans_local Γ))
+            depth Relevant (K.read (length Γ) argument))) = Some result) in stepped.
+      destruct (contract_step declarations universes unfolds (K.read_context (trans_local Γ))
+        depth Relevant (K.read (length Γ) argument)) as [next|] eqn:reduced; [|discriminate].
+      injection stepped as <-.
+      assert (read_next : next = K.read (length Γ) (K.close (length Γ) next)).
+      { destruct relevant as (carrier & carrier_sort & typed & sorted & relevant_sort).
+        destruct (UntypedSpineNormal.spine_normal wfΣ hNorm hInj source Γ carrier typed)
+          as [normal [normal_erased [converted plain]]].
+        pose proof (snd (conv_typing wfΣ _ _ _ _ converted)) as normal_typed.
+        destruct (UntypedSpineNormal.strip_lifts_typing normal_typed)
+          as [T stripped].
+        assert (core_plain : UntypedSpineNormal.spine_plain (strip_lifts normal)).
+        { unfold UntypedSpineNormal.spine_plain, strip_lifts.
+          now rewrite UntypedSpineNormal.strip_up_strip_lifts. }
+        assert (unlifted : strip_up (strip_lifts normal) = strip_lifts normal).
+        { pose proof (strip_lifts_unlifted normal).
+          destruct (strip_lifts normal); try reflexivity; contradiction. }
+        assert (core_erased : trans (strip_lifts normal) = Ast.tApp (Ast.tConst kn u) args).
+        { now rewrite trans_strip_lifts, normal_erased, erased. }
+        destruct (quotient_argument_origin declarations universes Γ _ T kn u args selected argument
+          translated stripped core_plain unlifted core_erased chosen selected_arg)
+          as [arguments [a [_ [_ [_ [same rel_arg]]]]]].
+        rewrite <- same in reduced.
+        exact (proj1 (IH _ _ rel_arg reduced)). }
+      assert (read_spine :
+        K.encode (Ast.tApp (Ast.tConst kn u)
+          (firstn selected (map (K.map_free (K.name_index (length Γ)) 0) args) ++
+            K.syntax next :: skipn (S selected) (map (K.map_free (K.name_index (length Γ)) 0) args))) =
+        K.read (length Γ) (Ast.tApp (Ast.tConst kn u)
+          (firstn selected args ++ K.close (length Γ) next :: skipn (S selected) args))).
+      { pose proof (f_equal K.encode
+          (encoded_application (firstn selected args ++ K.close (length Γ) next :: skipn (S selected) args))) as encoded.
+        change (K.read (length Γ) (Ast.tApp (Ast.tConst kn u)
+          (firstn selected args ++ K.close (length Γ) next :: skipn (S selected) args)) =
+          K.encode (Ast.tApp (Ast.tConst kn u)
+            (map encode_arg (firstn selected args ++
+              K.close (length Γ) next :: skipn (S selected) args)))) in encoded.
+        rewrite encoded.
+        rewrite firstn_map, skipn_map, map_app. cbn [map].
+        now rewrite read_next at 1. }
+      fold encode_arg in read_spine. rewrite read_spine, K.close_read. split; [reflexivity|].
+      destruct relevant as (carrier & carrier_sort & typed & sorted & nonproof).
+      assert (carrier_relevant : is_relevant typing Σ Γ carrier).
+      { exists carrier_sort. split; [exact sorted|constructor].
+        destruct carrier_sort; cbn in *; first [reflexivity | discriminate]. }
+      destruct (quotient_argument_result declarations universes Γ source carrier kn u args selected argument
+        (K.close (length Γ) next) translated typed carrier_relevant erased chosen selected_arg)
+        as [[target [target_erased [checked converted]]]].
+      { intros arg rel same. rewrite <- same in reduced. exact (proj2 (IH _ _ rel reduced)). }
+      intros T assigned. apply sq. exists target. split.
+      * now injection target_erased.
+      * exact (PCUICNormalSound.conversion_retype wfΣ converted assigned).
+    + assert (encoded_block :
+        K.map_free (K.name_index (length Γ)) 0 (Ast.tFix defs index) =
+        Ast.tFix (read_block (length Γ) defs) index).
+      { cbn [K.map_free K.map_free_step]. now rewrite Nat.add_0_r. }
+      assert (encoded_fix : forall xs,
+        K.syntax (K.read (length Γ) (Ast.tApp (Ast.tFix defs index) xs)) =
         Ast.tApp (Ast.tFix (read_block (length Γ) defs) index)
           (map (K.map_free (K.name_index (length Γ)) 0) xs)).
-      now rewrite encoded_block. }
-    rewrite encoded_fix in stepped.
-    unfold step_fix_argument in stepped.
-    rewrite fix_argument_read in stepped.
-    destruct (fix_argument_index defs index) as [selected|] eqn:chosen; [|discriminate].
-    rewrite step_argument_lookup, nth_error_map in stepped.
-    destruct (nth_error args selected) as [argument|] eqn:selected_arg; [|discriminate].
-    set (encode_arg := K.map_free (K.name_index (length Γ)) 0) in *.
-    change (option_map (fun xs => K.encode (Ast.tApp (Ast.tFix (read_block (length Γ) defs) index) xs))
-      (option_map (fun next => firstn selected (map encode_arg args) ++ K.syntax next ::
-        skipn (S selected) (map encode_arg args))
-        (contract_step declarations universes unfolds (K.read_context (trans_local Γ))
-          depth Relevant (K.read (length Γ) argument))) = Some result) in stepped.
-    destruct (contract_step declarations universes unfolds (K.read_context (trans_local Γ))
-      depth Relevant (K.read (length Γ) argument)) as [next|] eqn:reduced; [|discriminate].
-    injection stepped as <-.
-    assert (read_next : next = K.read (length Γ) (K.close (length Γ) next)).
-    { destruct relevant as (carrier & carrier_sort & typed & sorted & relevant_sort).
-      destruct (UntypedSpineNormal.spine_normal wfΣ hNorm hInj source Γ carrier typed)
-        as [normal [normal_erased [converted plain]]].
-      pose proof (snd (conv_typing wfΣ _ _ _ _ converted)) as normal_typed.
-      destruct (UntypedSpineNormal.strip_lifts_typing normal_typed)
-        as [T stripped].
-      assert (unlifted : match strip_lifts normal with tUp _ _ _ => False | _ => True end).
-      { pose proof (TemplateConversionPartialSoundness.strip_lifts_unlifted normal).
-        destruct (strip_lifts normal); try exact I; contradiction. }
-      assert (decomposed :
-        AstUtils.decompose_app (trans (strip_lifts normal)) = (Ast.tFix defs index, args)).
-      { now rewrite TemplateConversionPartialSoundness.trans_strip_lifts, normal_erased, erased. }
-      destruct (plain_fix_origin Γ _ T defs index args stripped unlifted plain decomposed)
-        as [mfix [arguments [shape [defs_eq args_eq]]]].
-      rewrite shape in stripped.
-      rewrite defs_eq in chosen.
-      rewrite args_eq, nth_error_map in selected_arg.
-      destruct (nth_error arguments selected) as [a|] eqn:lookup; [|discriminate].
-      injection selected_arg as <-.
-      exact (proj1 (IH _ _ (fix_argument_typed Γ _ _ _ _ _ _ stripped chosen lookup) reduced)). }
-    assert (read_spine :
-      K.encode (Ast.tApp (Ast.tFix (read_block (length Γ) defs) index)
-        (firstn selected (map (K.map_free (K.name_index (length Γ)) 0) args) ++
-          K.syntax next :: skipn (S selected) (map (K.map_free (K.name_index (length Γ)) 0) args))) =
-      K.read (length Γ) (Ast.tApp (Ast.tFix defs index)
-        (firstn selected args ++ K.close (length Γ) next :: skipn (S selected) args))).
-    { pose proof (f_equal K.encode
-        (encoded_fix (firstn selected args ++ K.close (length Γ) next :: skipn (S selected) args))) as encoded.
-      change (K.read (length Γ) (Ast.tApp (Ast.tFix defs index)
-        (firstn selected args ++ K.close (length Γ) next :: skipn (S selected) args)) =
+      { intro xs. change (Ast.tApp (K.map_free (K.name_index (length Γ)) 0 (Ast.tFix defs index))
+          (map (K.map_free (K.name_index (length Γ)) 0) xs) =
+          Ast.tApp (Ast.tFix (read_block (length Γ) defs) index)
+            (map (K.map_free (K.name_index (length Γ)) 0) xs)).
+        now rewrite encoded_block. }
+      rewrite encoded_fix in stepped.
+      unfold step_fix_argument, step_selected_argument in stepped.
+      rewrite fix_argument_read in stepped.
+      destruct (fix_argument_index defs index) as [selected|] eqn:chosen; [|discriminate].
+      rewrite step_argument_lookup, nth_error_map in stepped.
+      destruct (nth_error args selected) as [argument|] eqn:selected_arg; [|discriminate].
+      set (encode_arg := K.map_free (K.name_index (length Γ)) 0) in *.
+      change (option_map (fun xs => K.encode (Ast.tApp (Ast.tFix (read_block (length Γ) defs) index) xs))
+        (option_map (fun next => firstn selected (map encode_arg args) ++ K.syntax next ::
+          skipn (S selected) (map encode_arg args))
+          (contract_step declarations universes unfolds (K.read_context (trans_local Γ))
+            depth Relevant (K.read (length Γ) argument))) = Some result) in stepped.
+      destruct (contract_step declarations universes unfolds (K.read_context (trans_local Γ))
+        depth Relevant (K.read (length Γ) argument)) as [next|] eqn:reduced; [|discriminate].
+      injection stepped as <-.
+      assert (read_next : next = K.read (length Γ) (K.close (length Γ) next)).
+      { destruct relevant as (carrier & carrier_sort & typed & sorted & relevant_sort).
+        destruct (UntypedSpineNormal.spine_normal wfΣ hNorm hInj source Γ carrier typed)
+          as [normal [normal_erased [converted plain]]].
+        pose proof (snd (conv_typing wfΣ _ _ _ _ converted)) as normal_typed.
+        destruct (UntypedSpineNormal.strip_lifts_typing normal_typed)
+          as [T stripped].
+        assert (unlifted : match strip_lifts normal with tUp _ _ _ => False | _ => True end).
+        { pose proof (TemplateConversionPartialSoundness.strip_lifts_unlifted normal).
+          destruct (strip_lifts normal); try exact I; contradiction. }
+        assert (decomposed :
+          AstUtils.decompose_app (trans (strip_lifts normal)) = (Ast.tFix defs index, args)).
+        { now rewrite TemplateConversionPartialSoundness.trans_strip_lifts, normal_erased, erased. }
+        destruct (plain_fix_origin Γ _ T defs index args stripped unlifted plain decomposed)
+          as [mfix [arguments [shape [defs_eq args_eq]]]].
+        rewrite shape in stripped.
+        rewrite defs_eq in chosen.
+        rewrite args_eq, nth_error_map in selected_arg.
+        destruct (nth_error arguments selected) as [a|] eqn:lookup; [|discriminate].
+        injection selected_arg as <-.
+        exact (proj1 (IH _ _ (fix_argument_typed Γ _ _ _ _ _ _ stripped chosen lookup) reduced)). }
+      assert (read_spine :
         K.encode (Ast.tApp (Ast.tFix (read_block (length Γ) defs) index)
-          (map encode_arg (firstn selected args ++
-            K.close (length Γ) next :: skipn (S selected) args)))) in encoded.
-      rewrite encoded.
-      rewrite firstn_map, skipn_map, map_app. cbn [map].
-      now rewrite read_next at 1. }
-    fold encode_arg in read_spine. rewrite read_spine, K.close_read. split; [reflexivity|].
-    destruct relevant as (carrier & carrier_sort & typed & sorted & nonproof).
-    assert (carrier_relevant : is_relevant typing Σ Γ carrier).
-    { exists carrier_sort. split; [exact sorted|constructor].
-      destruct carrier_sort; cbn in *; first [reflexivity | discriminate]. }
-    assert (raw_shape : AstUtils.decompose_app (trans source) = (Ast.tFix defs index, args)).
-    { now rewrite erased. }
-    destruct (fix_argument_result Γ source carrier defs index args selected argument
-      (K.close (length Γ) next) typed carrier_relevant raw_shape chosen selected_arg)
-      as [[target [target_erased [checked converted]]]].
-    { intros arg rel same. rewrite <- same in reduced. exact (proj2 (IH _ _ rel reduced)). }
-    intros T assigned. apply sq. exists target. split.
-    + now injection target_erased.
-    + exact (PCUICNormalSound.conversion_retype wfΣ converted assigned).
+          (firstn selected (map (K.map_free (K.name_index (length Γ)) 0) args) ++
+            K.syntax next :: skipn (S selected) (map (K.map_free (K.name_index (length Γ)) 0) args))) =
+        K.read (length Γ) (Ast.tApp (Ast.tFix defs index)
+          (firstn selected args ++ K.close (length Γ) next :: skipn (S selected) args))).
+      { pose proof (f_equal K.encode
+          (encoded_fix (firstn selected args ++ K.close (length Γ) next :: skipn (S selected) args))) as encoded.
+        change (K.read (length Γ) (Ast.tApp (Ast.tFix defs index)
+          (firstn selected args ++ K.close (length Γ) next :: skipn (S selected) args)) =
+          K.encode (Ast.tApp (Ast.tFix (read_block (length Γ) defs) index)
+            (map encode_arg (firstn selected args ++
+              K.close (length Γ) next :: skipn (S selected) args)))) in encoded.
+        rewrite encoded.
+        rewrite firstn_map, skipn_map, map_app. cbn [map].
+        now rewrite read_next at 1. }
+      fold encode_arg in read_spine. rewrite read_spine, K.close_read. split; [reflexivity|].
+      destruct relevant as (carrier & carrier_sort & typed & sorted & nonproof).
+      assert (carrier_relevant : is_relevant typing Σ Γ carrier).
+      { exists carrier_sort. split; [exact sorted|constructor].
+        destruct carrier_sort; cbn in *; first [reflexivity | discriminate]. }
+      assert (raw_shape : AstUtils.decompose_app (trans source) = (Ast.tFix defs index, args)).
+      { now rewrite erased. }
+      destruct (fix_argument_result Γ source carrier defs index args selected argument
+        (K.close (length Γ) next) typed carrier_relevant raw_shape chosen selected_arg)
+        as [[target [target_erased [checked converted]]]].
+      { intros arg rel same. rewrite <- same in reduced. exact (proj2 (IH _ _ rel reduced)). }
+      intros T assigned. apply sq. exists target. split.
+      * now injection target_erased.
+      * exact (PCUICNormalSound.conversion_retype wfΣ converted assigned).
   - change ((if relevant_case declarations ci then
       option_map (fun next => K.encode (Ast.tCase ci
         (Ast.map_predicate_k id (K.map_free (K.name_index (length Γ))) 0 p)

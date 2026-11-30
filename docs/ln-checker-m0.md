@@ -1049,3 +1049,20 @@ environment pilot still uses its existing local conversion backend.
 
 - [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-quotient-validation.json)
 - [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-quotient-assumptions.txt)
+
+### Quotient argument exposure on encoded terms
+
+The encoded head reducer steps the selected argument of a registered
+quotient eliminator when the original binder is relevant. The annotated
+proof identifies the argument in the typed constant spine and lifts its
+conversion through the unchanged arguments. The regression exposes a
+local definition holding a quotient constructor, then reduces the lift
+and its handler application.
+
+The six-module rebuild and 185 LN examples passed with ordinary universe
+checking. All globals in the thirteen-query audit occur in the reference
+audit. The complete environment pilot still uses its existing local
+conversion backend.
+
+- [Validation receipt](../tools/benchmarks/ln-checker-m0/kernel-quotient-argument-validation.json)
+- [Assumption audit](../tools/benchmarks/ln-checker-m0/kernel-quotient-argument-assumptions.txt)

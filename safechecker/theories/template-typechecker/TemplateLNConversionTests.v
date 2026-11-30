@@ -1412,6 +1412,21 @@ Example kernel_head_comparison_reduces_registered_quotient_lift :
     (KFull.read 0 QuotFixture.quot_test_true) = true.
 Proof. reflexivity. Qed.
 
+Example kernel_head_comparison_exposes_the_selected_quotient_argument :
+  let locals := KFull.read_context
+    [TemplateBasicAst.mkdecl label (Some QuotFixture.quot_test_mk)
+      (Ast.mkApps (Ast.tConst QuotFixture.quot_kn [QuotFixture.quot_test_set])
+        [QuotFixture.quot_test_bool; QuotFixture.quot_test_r])] in
+  let subject :=
+    match QuotFixture.quot_test_lift with
+    | Ast.tApp head args => Ast.tApp head (firstn 5 args ++ [Ast.tRel 0])
+    | raw => raw
+    end in
+  KSubst.compare_heads QuotFixture.quot_test_declarations kernel_quot_universes
+    (fun _ => false) locals 3 Relevant (KFull.read 1 subject)
+    (KFull.read 1 QuotFixture.quot_test_true) = true.
+Proof. reflexivity. Qed.
+
 Example kernel_quot_contraction_declines_an_unregistered_eliminator :
   KSubst.contract_quot QuotFixture.quot_test_declarations template_exact_universes Relevant
     (KFull.read 0 QuotFixture.quot_test_lift) = None.
