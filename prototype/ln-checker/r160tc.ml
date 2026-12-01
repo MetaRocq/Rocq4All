@@ -36,6 +36,7 @@ and node =
   | CoFix of (relevance * t * t * int) array * int
   | Nat of inductive * Z.t
   | Opaque of A.term
+  | Str of string                            (* r174 MEASUREMENT ONLY: Lean string literal, UTF-8 bytes *)
 
 (* ---------- hash-consing ---------- *)
 let mix a b = (a * 1000003) lxor b
@@ -61,6 +62,7 @@ let node_hash = function
   | CoFix (ds, i) -> Array.fold_left (fun h (_, a, b, r) -> mix (mix (mix h a.id) b.id) r) (mix 14 i) ds
   | Nat (_, z) -> mix 15 (Z.hash z)
   | Opaque a -> mix 16 (A.cached_hash a)
+  | Str a -> mix 17 (Hashtbl.hash a)
 let defs_eq a b = Array.length a = Array.length b &&
   (let r = ref true in Array.iteri (fun i (r1, x, y, k) -> let (r2, x', y', k') = b.(i) in if not (r1 = r2 && x == x' && y == y' && k = k') then r := false) a; !r)
 let node_eq x y = match x, y with
@@ -81,6 +83,7 @@ let node_eq x y = match x, y with
   | Fix (ds, i), Fix (ds', i') | CoFix (ds, i), CoFix (ds', i') -> i = i' && defs_eq ds ds'
   | Nat (i, z), Nat (i', z') -> Z.equal z z' && i = i'
   | Opaque a, Opaque b -> a == b || a = b
+  | Str a, Str b -> Stdlib.String.equal a b
   | _ -> false
 module HC = Hashtbl.Make (struct type nonrec t = t let equal a b = node_eq a.n b.n let hash a = a.h land max_int end)
 let hc : t HC.t = HC.create 1000003
@@ -93,7 +96,7 @@ let amax f a = Array.fold_left (fun m x -> max m (f x)) 0 a
 let under k x = max 0 (x - k)
 let node_lb = function
   | Rel i -> i + 1
-  | FVar _ | Sort _ | Const _ | Ind _ | Construct _ | Nat _ | Opaque _ -> 0
+  | FVar _ | Sort _ | Const _ | Ind _ | Construct _ | Nat _ | Opaque _ | Str _ -> 0
   | Prod (_, a, b) | Lam (_, a, b) -> max a.lb (under 1 b.lb)
   | Let (_, d, a, b) -> max (max d.lb a.lb) (under 1 b.lb)
   | App (f, a) -> max f.lb (amax (fun x -> x.lb) a)
@@ -105,7 +108,7 @@ let node_lb = function
   | Fix (ds, _) | CoFix (ds, _) -> let n = Array.length ds in amax (fun (_, a, b, _) -> max a.lb (under n b.lb)) ds
 let node_mf = function
   | FVar i -> i + 1
-  | Rel _ | Sort _ | Const _ | Ind _ | Construct _ | Nat _ | Opaque _ -> 0
+  | Rel _ | Sort _ | Const _ | Ind _ | Construct _ | Nat _ | Opaque _ | Str _ -> 0
   | Prod (_, a, b) | Lam (_, a, b) -> max a.mf b.mf
   | Let (_, d, a, b) -> max (max d.mf a.mf) b.mf
   | App (f, a) -> max f.mf (amax (fun x -> x.mf) a)
@@ -289,6 +292,7 @@ let rec tr (x : A.term) : t =
         | A.Rocq_tFix (_, _, ds, i) -> let r = mk (Fix (tr_defs ds, int_of_nat i)) in (if r.lb = 0 && r.mf = 0 then Hashtbl.replace fix_src r.id x); r
         | A.Rocq_tCoFix (_, _, ds, i) -> mk (CoFix (tr_defs ds, int_of_nat i))
         | A.Rocq_tNat (_, _, i, z) -> mk (Nat (i, z))
+        | A.Rocq_tString (_, _, ps) when R174str.on -> mk (Str (Pstring.to_string ps))
         | _ -> mk (Opaque x) in
       PH.add tr_memo x r; r
 and tr_defs ds = Array.of_list (Stdlib.List.map (fun d -> (rel_of d.TemplateBasicAst.dname, tr d.TemplateBasicAst.dtype, tr d.TemplateBasicAst.dbody, int_of_nat d.TemplateBasicAst.rarg)) ds)
@@ -327,6 +331,7 @@ let rec rb nctx d (t : t) : A.term =
   | Fix (ds, i) -> A.cached_Rocq_tFix (rb_defs nctx d ds) (nat_of_int i)
   | CoFix (ds, i) -> A.cached_Rocq_tCoFix (rb_defs nctx d ds) (nat_of_int i)
   | Nat (i, z) -> A.cached_Rocq_tNat i z
+  | Str a -> A.cached_Rocq_tString (Pstring.unsafe_of_string a)
   | Opaque _ -> raise (Unknown "readback opaque")
 and rb_defs nctx d ds =
   let n = Array.length ds in
@@ -361,7 +366,7 @@ and ctx_fvars0 g =
 let rec relev envr t = match t.n with
   | Rel i -> (match Stdlib.List.nth_opt envr i with Some r -> r | None -> Relevant)
   | FVar i -> (!fv_rel).(i)
-  | Sort _ | Prod _ | Ind _ | Nat _ | Opaque _ -> Relevant
+  | Sort _ | Prod _ | Ind _ | Nat _ | Opaque _ | Str _ -> Relevant
   | Lam (r, _, b) | Let (r, _, _, b) -> relev (r :: envr) b
   | App (f, _) -> relev envr f
   | Const (c, _) -> (match cinfo c with Some ci -> ci.cb.E.cst_relevance | None -> Relevant)
@@ -431,6 +436,37 @@ let ctor_view t = match t.n with
   | App ({ n = Construct (i, k, u); _ }, a) -> Some (i, k, Some u, a)
   | Nat (i, z) -> if Z.sign z = 0 then Some (i, 0, None, [||]) else Some (i, 1, None, [| mk (Nat (i, Z.pred z)) |])
   | _ -> None
+
+(* r174 MEASUREMENT ONLY: lazy view of a string literal, String.ofList [Char.ofNat n1; ...] *)
+let n_strexp = ref 0
+let str_memo : (string, t) Hashtbl.t = Hashtbl.create 64
+let utf8_points (s : string) : int list =
+  let n = Stdlib.String.length s in
+  let b i = Char.code s.[i] in
+  let rec go i acc =
+    if i >= n then Stdlib.List.rev acc else
+    let c = b i in
+    if c < 0x80 then go (i + 1) (c :: acc)
+    else if c < 0xE0 then go (i + 2) ((((c land 0x1F) lsl 6) lor (b (i + 1) land 0x3F)) :: acc)
+    else if c < 0xF0 then go (i + 3) ((((c land 0x0F) lsl 12) lor ((b (i + 1) land 0x3F) lsl 6) lor (b (i + 2) land 0x3F)) :: acc)
+    else go (i + 4) ((((c land 0x07) lsl 18) lor ((b (i + 1) land 0x3F) lsl 12) lor ((b (i + 2) land 0x3F) lsl 6) lor (b (i + 3) land 0x3F)) :: acc) in
+  go 0 []
+let str_parts () = match !R174str.parts with Some p -> p | None -> raise (Unknown "r174 string parts")
+let str_expand (s : string) : t =
+  match Hashtbl.find_opt str_memo s with
+  | Some r -> r
+  | None ->
+    incr n_strexp;
+    let p = str_parts () in
+    let cty = tr p.R174str.char_ty and con = tr p.R174str.char_of_nat in
+    let nil = mk_app (mk (Construct (p.R174str.list_ind, 0, p.R174str.list_u))) [| cty |] in
+    let cons = mk (Construct (p.R174str.list_ind, 1, p.R174str.list_u)) in
+    let l = Stdlib.List.fold_right (fun c rest -> mk_app cons [| cty; mk_app con [| mk (Nat (p.R174str.nat_ind, Z.of_int c)) |]; rest |]) (utf8_points s) nil in
+    let r = mk_app (tr p.R174str.of_list) [| l |] in
+    Hashtbl.replace str_memo s r; r
+let is_of_list (c : int) = match !R174str.parts with
+  | Some p -> (match (tr p.R174str.of_list).n with Const (c', _) -> c = c' | _ -> false)
+  | None -> false
 let rev_sub a from =
   let n = Array.length a - from in Array.init n (fun i -> a.(Array.length a - 1 - i))
 let bool_ind : inductive option ref = ref None
@@ -454,7 +490,7 @@ let closed (x : t) = x.mf = 0 && x.lb = 0
 let succ_lazy = Sys.getenv_opt "R160SUCCLAZY" <> Some "0"
 let rec whnf_core (t : t) : t =
   match t.n with
-  | Sort _ | Prod _ | Lam _ | Const _ | Ind _ | Construct _ | Nat _ | Opaque _ | Fix _ | CoFix _ -> t
+  | Sort _ | Prod _ | Lam _ | Const _ | Ind _ | Construct _ | Nat _ | Opaque _ | Str _ | Fix _ | CoFix _ -> t
   | Rel _ -> raise (Unknown "loose bvar")
   | FVar i -> (match (!fv_body).(i) with Some b -> whnf_core b | None -> t)
   | Let (_, d, _, b) -> tick (); whnf_core (inst [| d |] b)
@@ -498,6 +534,7 @@ and whnf_core_step t =
      | _ -> if f' == f then t else whnf_core (mk_app f' args))
   | Case (ci, pu, _, _, _, _, d, brs) ->
     let d' = whnf d in
+    let d' = (match d'.n with Str a -> whnf (str_expand a) | _ -> d') in
     (match ctor_view d' with
      | Some (ind, k, u, args) when ind = ci.ci_ind ->
        let ok = match u with None -> true | Some u -> TC.template_masked_compare (univ ()) ind u pu = Some true in
@@ -511,6 +548,7 @@ and whnf_core_step t =
      | _ -> (match !k_hook t with Some b -> incr n_kiota; whnf_core b | None -> t))
   | Proj (p, c) ->
     let c' = whnf c in
+    let c' = (match c'.n with Str a -> whnf (str_expand a) | _ -> c') in
     (match c'.n with
      | App ({ n = Construct (ind, _, _); _ }, args) when ind = p.proj_ind ->
        let i = int_of_nat p.proj_npars + int_of_nat p.proj_arg in
@@ -522,6 +560,7 @@ and unfold_fix f ds i args =
   let (r, _, body, rarg) = ds.(i) in
   if r = Irrelevant || rarg >= Array.length args then None else
   let a = whnf args.(rarg) in
+  let a = (match a.n with Str x -> whnf (str_expand x) | _ -> a) in
   if not (is_ctor_app a) then None else begin
     let n = Array.length ds in
     let s = Array.init n (fun j -> mk (Fix (ds, n - 1 - j))) in
@@ -571,7 +610,7 @@ and lit_whnf x =
    | _ -> w)
 and whnf (t : t) : t =
   match t.n with
-  | Sort _ | Prod _ | Lam _ | Ind _ | Construct _ | Nat _ | Opaque _ | Fix _ | CoFix _ -> t
+  | Sort _ | Prod _ | Lam _ | Ind _ | Construct _ | Nat _ | Opaque _ | Str _ | Fix _ | CoFix _ -> t
   | _ ->
     (match Hashtbl.find_opt whnf_cache t.id with
      | Some r -> incr n_whnf_hit; r
@@ -634,6 +673,7 @@ let rec pp d (t : t) : string =
   | Fix (_, i) -> "fix" ^ string_of_int i
   | CoFix _ -> "cofix"
   | Nat (_, z) -> Z.to_string z
+  | Str a -> "\"" ^ Stdlib.String.escaped (if Stdlib.String.length a > 24 then Stdlib.String.sub a 0 24 ^ "..." else a) ^ "\""
   | Opaque _ -> "opaque"
 let infer_hook : (t -> t) ref = ref (fun _ -> raise (Unknown "infer hook"))
 let fresh rs = Array.map (fun r -> new_fvar r None) rs
@@ -666,6 +706,9 @@ and quick t s = match t.n, s.n with
   | Sort a, Sort b -> Some ((univ ()).TC.template_sort_compare a b = Some true)
   | Lam _, Lam _ | Prod _, Prod _ -> Some (deq_binding [] t s)
   | Nat (_, a), Nat (_, b) -> Some (Z.equal a b)
+  | Str a, Str b -> Some (Stdlib.String.equal a b)
+  | Str a, App ({ n = Const (c, _); _ }, [| _ |]) when is_of_list c -> Some (deq (str_expand a) s)
+  | App ({ n = Const (c, _); _ }, [| _ |]), Str b when is_of_list c -> Some (deq t (str_expand b))
   | _ -> None
 and deq_binding sub t s =
   match t.n, s.n with
@@ -739,7 +782,7 @@ and finish t s =
       for_all2a (fun (r, a, b, ra) (r', a', b', ra') -> r = r' && ra = ra' && deq a a' && deq (inst su b) (inst su b')) ds ds')
    | Opaque a, Opaque b -> a = b
    | _ -> false)
-  || eta t s || eta s t || nat_ctor t s || nat_ctor s t || struct_eta t s || struct_eta s t || unit_eta t s
+  || eta t s || eta s t || nat_ctor t s || nat_ctor s t || str_exp t s || str_exp s t || struct_eta t s || struct_eta s t || unit_eta t s
   || add_peel t s || add_peel s t
 and add_peel t s =
   (* a neutral (stuck) addition [a + n] with a literal n >= 1 is definitionally [succ (a + (n-1))]
@@ -788,6 +831,10 @@ and eta t s = match t.n, s.n with
 and nat_ctor t s = match t.n, s.n with
   | Nat (i, z), Construct (i', 0, _) -> i = i' && Z.sign z = 0
   | Nat (i, z), App ({ n = Construct (i', 1, _); _ }, [| x |]) -> i = i' && Z.sign z > 0 && deq (mk (Nat (i, Z.pred z))) x
+  | _ -> false
+and str_exp t s = match t.n, s.n with
+  | Str _, Str _ -> false
+  | Str a, _ -> deq (str_expand a) s
   | _ -> false
 and struct_eta t s =
   match ctor_view t with
@@ -974,6 +1021,7 @@ and infer_step t =
        let (_, ty, _, _) = ds.(i) in ty
      | _ -> raise (Unknown "infer fix open"))
   | CoFix _ -> raise (Unknown "infer cofix")
+  | Str _ -> (match !R174str.parts with Some p -> tr p.R174str.str_ty | None -> raise (Unknown "r174 string parts"))
   | Opaque _ -> raise (Unknown "infer other")
   | FVar _ | Rel _ -> assert false
 and open_ctx (ctxl : A.term TemplateBasicAst.context_decl list) (outer : t array) : t array =
@@ -1253,8 +1301,8 @@ let constant (decls : Obj.t) (univs : Obj.t) (vs : Obj.t) (vi : Obj.t) (g : Obj.
 let summary () =
   Printf.eprintf "R160 SUMMARY mode=%s constants=%d fast_secs=%.3f (envload %.3f, registration %.3f) ref_secs=%.3f envfull=%d envmulti=%d resets=%d reset_secs=%.3f\n" mode !decl_seq !t_fast !t_env !t_reg !t_ref !n_envfull !n_envmulti !n_reset !t_reset; mem_report ();
   Hashtbl.iter (fun k v -> Printf.eprintf "R160 TALLY %-40s %d\n" k v) tally;
-  Printf.eprintf "R160 COUNTS nodes=%d inst=%d abs=%d whnf=%d whnf_hit=%d infer=%d infer_hit=%d deq=%d deq_hit=%d delta=%d beta=%d iota=%d natop=%d kiota=%d reciota=%d closedeval=%d openfix=%d specabort=%d natstuck=%d peel=%d\n%!"
-    !next_id !n_inst !n_abs !n_whnf !n_whnf_hit !n_infer !n_infer_hit !n_deq !n_deq_hit !n_delta !n_beta !n_iota !n_natop !n_kiota !n_reciota !n_closedeval !n_openfix !n_specabort !n_natstuck !n_peel
+  Printf.eprintf "R160 COUNTS nodes=%d inst=%d abs=%d whnf=%d whnf_hit=%d infer=%d infer_hit=%d deq=%d deq_hit=%d delta=%d beta=%d iota=%d natop=%d kiota=%d reciota=%d closedeval=%d openfix=%d specabort=%d natstuck=%d peel=%d strexp=%d\n%!"
+    !next_id !n_inst !n_abs !n_whnf !n_whnf_hit !n_infer !n_infer_hit !n_deq !n_deq_hit !n_delta !n_beta !n_iota !n_natop !n_kiota !n_reciota !n_closedeval !n_openfix !n_specabort !n_natstuck !n_peel !n_strexp
 let () = at_exit (fun () -> if mode <> "off" && !decl_seq > 0 then summary ())
 let () = infer_hook := infer; k_hook := k_reduce
 

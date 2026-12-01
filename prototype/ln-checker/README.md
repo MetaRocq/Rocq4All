@@ -18,6 +18,13 @@ The design document explains how to make them provably sound.
 - `patches/declaration_progress.ml.patch`: a measurement-only stall sampler. When `R160SAMPLE=S` is
   set and no progress event has been written for S seconds, it prints the OCaml call stack to stderr,
   at most every `R160SAMPLEEVERY` seconds.
+- `r174str.ml` and `patches/LeanStringTranslate.ml.patch`: the string literal prototype (measurement
+  only). With `R174STR=1` the translator declares each Lean string literal constant with a
+  `tString` payload instead of elaborating it to a character list with helper constants, and
+  `r160tc.ml` checks it as a `Str` node: type String, equality on bytes, and expansion to
+  `String.ofList [Char.ofNat c, ...]` only when forced (projection, match, recursive argument,
+  comparison against `String.ofList`, or as a last resort). The reference checker cannot check the
+  marker, so use it with `R160=ln` only. Without `R174STR` the behaviour is unchanged.
 - `patches/TemplateCertifiedStrategy.ml{,i}.patch`: a measurement-only log of the shortcut driver's
   requests.
 - `scripts/mk.sh NAME`: an incremental rebuild of `$LN_BUILD` that links `NAME.exe` and

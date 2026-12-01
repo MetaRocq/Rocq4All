@@ -1,0 +1,47 @@
+--- /dev/shm/r167-out/proto/build/LeanStringTranslate.ml	2026-11-27 14:07:09.083372051 +0000
++++ LeanStringTranslate.ml	2026-11-30 16:15:43.646396588 +0000
+@@ -161,6 +161,36 @@
+   | _ -> raw
+ [@@@ocaml.text
+   " val primitive_string_step :\n    symbols -> (call -> (call, cret, cret) orec) -> call -> (call, cret,\n    cret) orec *"]
++
++(* r174 MEASUREMENT ONLY: declare the literal constant with body tString payload, type String; no list, no certificate *)
++let r174_bs x = Byte_string.of_string x
++let r174_parts syms st =
++  match !R174str.parts with
++  | Some p -> mret (p, st)
++  | None ->
++    mbind (reference syms st [NStr (r174_bs "String"); NStr (r174_bs "ofList")] []) (fun (ofl, st0) ->
++    mbind (infer st0.st_globals [] ofl) (fun sg -> mbind (whnf st0.st_globals sg) (fun sg0 ->
++    match sg0 with
++    | Rocq_tProd (_, _, _, domain, codomain) ->
++      (match AstUtils.decompose_app domain with
++       | (Rocq_tInd (_, _, list_ind, lu), [char_ty]) ->
++         mbind (reference syms st0 [NStr (r174_bs "Char"); NStr (r174_bs "ofNat")] []) (fun (con, st1) ->
++         mbind (infer st1.st_globals [] con) (fun cs -> mbind (whnf st1.st_globals cs) (fun cs0 ->
++         match cs0 with
++         | Rocq_tProd (_, _, _, Rocq_tInd (_, _, nat_ind, _), _) ->
++           let p = { R174str.str_ty = codomain; of_list = ofl; list_ind; list_u = lu; char_ty; char_of_nat = con; nat_ind } in
++           R174str.parts := Some p; mret (p, st1)
++         | _ -> mdecline (r174_bs "r174: Char.ofNat signature"))))
++       | _ -> mdecline (r174_bs "r174: String.ofList domain"))
++    | _ -> mdecline (r174_bs "r174: String.ofList signature"))))
++let r174_declare syms state key payload =
++  mbind (r174_parts syms state) (fun (p, state0) ->
++    let body = Rocq4all_Cached_Term_Ast_0.cached_Rocq_tString payload in
++    incr R174str.n_lit; R174str.n_bytes := !R174str.n_bytes + Stdlib.String.length (Pstring.to_string payload);
++    let declaration = { Env.cst_type = p.R174str.str_ty; Env.cst_body = Some body; Env.cst_universes = Monomorphic_ctx;
++      Env.cst_relevance = Relevant; Env.cst_quot = None; Env.cst_height = definition_height state0 (Some body); Env.cst_abbrev = false } in
++    mret (Obj.magic (Rocq4all_Cached_Term_Ast_0.cached_Rocq_tConst key [], push state0 key (Env.ConstantDecl declaration))))
++
+ let primitive_string_step syms base =
+   function
+   | CTranslate (state, env, e) ->
+@@ -238,6 +268,7 @@
+                          (Obj.magic
+                             ((Rocq4all_Cached_Term_Ast_0.cached_Rocq_tConst
+                                 key []), state))
++                     else if R174str.on then r174_declare syms state key payload
+                      else
+                        mbind (primitive_string_construct syms state points)
+                          (fun translated ->

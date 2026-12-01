@@ -1820,3 +1820,30 @@ ran out of memory on `isLower_toUpper_eq_false._proof_1_2`, which stopped the ru
   runs, just after `Lean.Meta.Grind.Arith.Linear.DiseqCnstr.ctorIdx`. A 284-declaration slice
   around `DiseqCnstr.h` reproduces it in 39 s. maxrss was 23.0 GB under the 24 GB cap, so memory
   is the next limit.
+
+### 12.8 Seventh pass: full CSLib accepted, string literals, dropped bodies (2026-11-30)
+
+Pipeline fixes pushed to `fully-annotated-syntax` during this pass: projections of non-first mutual
+structure members (DiseqCnstr.h), nested recursor helpers closed in one global order
+(MsgEmbed.brecOn.go), and stopping the incremental drain after a reject (no more silent hangs).
+
+| run | checker | verdict | unchecked | wall | maxrss |
+|---|---|---|---|---|---|
+| f28 | t36 | ACCEPT | 1 ASSUMED (HTML entity table literal) | 21,869 s | 36.8 GB |
+| s1 | t36 + string node (`R174STR=1`) | ACCEPT | 0 | 16,150 s | 34.7 GB |
+| o1 | t36 + bodies of accepted irrelevant constants cleared | stopped at 584k entries, no reject | 0 | | 27.9 GB at 578k (f28: 32.5 GB) |
+
+- f28 is the first full run of the CSLib export to finish with ACCEPT: 587,741 entries accepted by
+  the fast checker, 2 fuel cases accepted by the reference, 1 entry assumed (the 24,494 character
+  literal behind `Lean.Html.namedCharRefData`, reference capped at 570 s).
+- The string node removes 36,655 generated Scalars, Chars and ByteLists constants; literal checks
+  fall from 4,492 s to 1.4 s, fast checker total from 8,788 s to 4,155 s, reference fallback from
+  649 s to 71 s. A full expansion was needed 11 times in the whole export. The verified version is
+  being built in Template and PCUIC, mirroring `tNat`.
+- Clearing proof bodies lowers RSS by 10 to 29 percent with equal or slightly better time. Most of
+  the remaining growth (about 6 GB per 100k entries) is not proof bodies; a heap census against
+  Lean's discipline (caches reset per declaration, parse indexes freed, one copy of each term) is
+  under way.
+- Late in the export, most of the wall time is translation between declarations (82 percent of a
+  sampled window near entry 483k), not checking.
+
