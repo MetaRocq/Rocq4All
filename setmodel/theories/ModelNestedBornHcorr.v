@@ -72,7 +72,7 @@ Context (Bs : list ZFSet) (hl : #|Bs| = #|md.(ind_params)|).
 Hypothesis hcu : forall k cmd, In k (mvp_bkeys Tf) -> mvp_container Σ k = Some cmd -> closedu_instance 0 k.1.2.
 Hypothesis hkfree : forall k cmd, In k (mvp_bkeys Tf) -> mvp_container Σ k = Some cmd ->
   forallb (tau_free tg 0) (map nb_type (mvp_bcaps Tf k)) = true.
-Hypothesis hreal : forall k cmd b cs Is, In k (mvp_bkeys Tf) -> mvp_container Σ k = Some cmd ->
+Hypothesis hreal : forall k cmd b cs Is, In k (mvp_bkeys Tf) -> In k keys -> mvp_container Σ k = Some cmd ->
   b < #|cmd.(ind_bodies)| -> #|cs| = #|mvp_bcaps Tf k| ->
   (forall p B, nth_error (map nb_type (mvp_bcaps Tf k)) p = Some B -> nth p cs ∅ ∈ interp gt w junk B) ->
   tau_img gt tg mt xpredT caps [] v Bs (#|md.(ind_bodies)| + (mvp_base_in Σ (mvp_bkeys Tf) k + b)) (cs ++ Is)
@@ -80,7 +80,7 @@ Hypothesis hreal : forall k cmd b cs Is, In k (mvp_bkeys Tf) -> mvp_container Σ
 
 Lemma born_container_field_transfer_core oo g q t ind k Es :
   oo = #|md.(ind_bodies)| ->
-  mvp_occurrence_k_ix Σ kn tg md ik g q t = Some (ind, k) -> In k (mvp_bkeys Tf) ->
+  mvp_occurrence_k_ix Σ kn tg md ik g q t = Some (ind, k) -> In k (mvp_bkeys Tf) -> In k keys ->
   mvp_base_in Σ keys k = mvp_base_in Σ (mvp_bkeys Tf) k ->
   (forall i, Es (q + i) ≡ penv gt w mt Bs i) ->
   #|mvp_occ_captures Σ q t| = #|mvp_bcaps Tf k| ->
@@ -99,7 +99,7 @@ Lemma born_container_field_transfer_core oo g q t ind k Es :
   interp g' w Es (nested_field_target tg (mvp_instance md) oo
     (mvp_original_field_sh_ix Σ kn tg md ik keys g q t)).
 Proof.
-  intros hoo hocc hin hbase hγ caplen csfit hinner.
+  intros hoo hocc hin hkk hbase hγ caplen csfit hinner.
   rw /mvp_original_field_sh_ix hocc.
   move: hocc. rw /mvp_occurrence_k_ix. destruct (mvp_iocc_ix Σ kn t) eqn:hn; [|discriminate].
   destruct (g <=? q); [|discriminate].
@@ -110,7 +110,7 @@ Proof.
   remember (mvp_occ_captures Σ q (tInd ind0 ui args)) as occ eqn:eocc. clear eocc.
   intros heq; injection heq; clear heq; intros hk hind; subst ind k.
   rw /mvp_occ_indices.
-  rw ?hnp' in hin hbase caplen csfit hcomp hinner |- *.
+  rw ?hnp' in hin hkk hbase caplen csfit hcomp hinner |- *.
   set (P := firstn (ind_npars cdecl) args) in *.
   set (I := skipn (ind_npars cdecl) args).
   clear hnp' hn.
@@ -126,7 +126,7 @@ Proof.
   have hbl : b < #|ind_bodies cdecl| := nth_error_Some_length hb.
   have utl : #|([] : Instance.t)| = #|abstract_instance (ind_universes mt)| by rw eu.
   pose (Is := map (interp g' w Es) (map (nested_map_names (mvp_rename kn tg)) I)).
-  pose proof (e4 := hreal _ _ b cs Is hin hcmd hbl csl csfit).
+  pose proof (e4 := hreal _ _ b cs Is hin hkk hcmd hbl csl csfit).
   have hCt : (C == tg) = false.
   { destruct (eqb_spec C tg) as [e|]; [|reflexivity]. subst C. congruence. }
   have hrn : mvp_rename kn tg C = C.
@@ -331,7 +331,7 @@ Proof.
     rw hnil in hIH.
     destruct ind1 as [C b1]. cbn [inductive_mind inductive_ind] in *.
     have hbl : b1 < #|ind_bodies cdecl| := nth_error_Some_length hb1.
-    pose proof (hr := hreal k' cdecl b1 (map (scons x E) (List.rev ica)) [] hin' hc' hbl
+    pose proof (hr := hreal k' cdecl b1 (map (scons x E) (List.rev ica)) [] hin' hk'k hc' hbl
       (eq_trans (eq_trans (length_map _ _) (List.length_rev _)) caplen') csfit').
     have e1 : k'.1.1 = C by rw ek'. have e2 : k'.1.2 = u1 by rw ek'. rw e1 e2 in hr.
     rw hinst hbs hbase' hixn app_nil_r.
@@ -411,7 +411,7 @@ Proof.
   refine (trans (TauSourceG.tau_interp_strip_names _ _ _ _ _) _). rw hst.
   destruct ind1 as [C b1]. cbn [inductive_mind inductive_ind] in *.
   have hbl : b1 < #|ind_bodies cdecl| := nth_error_Some_length hb1.
-  pose proof (hr := hreal k' cdecl b1 (map E (List.rev ica)) Isa hin' hc' hbl
+  pose proof (hr := hreal k' cdecl b1 (map E (List.rev ica)) Isa hin' hk'k hc' hbl
     (eq_trans (eq_trans (length_map _ _) (List.length_rev _)) caplen') csfit').
   have e1 : k'.1.1 = C by rw ek'. have e2 : k'.1.2 = u1 by rw ek'. rw e1 e2 in hr.
   (* the reference read in the capture environment *)
@@ -549,7 +549,7 @@ Proof.
       pose proof (h := capinv (q - S i) e hpos he hfx hcl).
       have eqj : q - 1 - (q - S i) = i by lia.
       rw eqj in h. exact h. }
-    exact (hcore hocc hin hbase hEs caplen csfit (hinner ind k eq_refl hEs hin caplen csfit)).
+    exact (hcore hocc hin hk hbase hEs caplen csfit (hinner ind k eq_refl hEs hin caplen csfit)).
   - rw /mvp_original_field_sh_ix hocc mvp_view_of_term_target.
     exact (GR.interp_rename_on _ _ gs g' w Es _ (nested_tau_step_at_rename_on g0 gt kn tg mt caps #|md.(ind_bodies)| tgof)
       (src_occb_ok _ _ _ _ htg)).
@@ -810,7 +810,7 @@ Hypothesis hkfree : forall k cmd, In k (mvp_bkeys Tf) -> mvp_container rest k = 
 (** The born realization of the copies (the [kx_real] shape). *)
 Hypothesis hreal : forall φ v, satisfies v (global_ext_constraints (Σt, φ)) ->
   forall Bs, #|Bs| = #|md.(ind_params)| -> pars_fit gt mt (subst_instance_valuation [] v) Bs ->
-  forall k cmd b cs Is, In k (mvp_bkeys Tf) -> mvp_container rest k = Some cmd ->
+  forall k cmd b cs Is, In k (mvp_bkeys Tf) -> In k keys -> mvp_container rest k = Some cmd ->
   b < #|cmd.(ind_bodies)| -> #|cs| = #|mvp_bcaps Tf k| ->
   (forall p B, nth_error (map nb_type (mvp_bcaps Tf k)) p = Some B ->
      nth p cs ∅ ∈ interp gt (subst_instance_valuation [] v) junk B) ->
