@@ -734,7 +734,7 @@ Hypothesis hkb : forall (k : BornDen.born_K Tf) cs b j Is,
       (BornCorrR.born_fam_Kf gt tg mt caps v [] Bs (BornDen.born_K Tf) (BornDen.born_kkey Tf dk kpm)
          (BornDen.born_kcapTs Tf dk kpm) k cs) Is.
 
-Lemma born_hreal_of_kb k cmd b cs Is : In k (mvp_bkeys Tf) -> BornDen.born_ppm Tf kpm k = None -> mvp_container Σ k = Some cmd ->
+Lemma born_hreal_of_kb k cmd b cs Is : In k (mvp_bkeys Tf) -> BornPermDen.born_ppm Tf kpm k = None -> mvp_container Σ k = Some cmd ->
   b < #|cmd.(ind_bodies)| -> #|cs| = #|mvp_bcaps Tf k| ->
   (forall p B, nth_error (map nb_type (mvp_bcaps Tf k)) p = Some B -> nth p cs ∅ ∈ interp gt w junk B) ->
   tau_img gt tg mt xpredT caps [] v Bs (#|md.(ind_bodies)| + (mvp_base_in Σ (mvp_bkeys Tf) k + b)) (cs ++ Is)
@@ -747,13 +747,13 @@ Proof.
   have ek : BornDen.born_key_of Tf dk kk = k by exact ei.
   assert (hadm : BornCorrR.born_fam_adm gt v [] (BornDen.born_K Tf) (BornDen.born_kcapTs Tf dk kpm) kk cs).
   { constructor.
-    - rw /BornDen.born_kcapTs /BornDen.born_pcapTs ek hnone length_map hcs. exact (eqS_refl _).
-    - intros p B hp. rw /BornDen.born_kcapTs /BornDen.born_pcapTs ek hnone in hp. exact (hfit p B hp). }
+    - rw /BornDen.born_kcapTs /BornPermDen.born_pcapTs ek hnone length_map hcs. exact (eqS_refl _).
+    - intros p B hp. rw /BornDen.born_kcapTs /BornPermDen.born_pcapTs ek hnone in hp. exact (hfit p B hp). }
   have hcp : nth_error (BornDen.born_kcopies Σ md Tf dk kk) b = Some (#|md.(ind_bodies)| + (mvp_base_in Σ (mvp_bkeys Tf) k + b)).
   { rw /BornDen.born_kcopies /BornDen.born_kcmd ek hcmd /BornDen.mvp_bcopy_idx nth_error_map nth_error_seq.
     case: (Nat.ltb_spec b #|ind_bodies cmd|) => [_|h]; [reflexivity|lia]. }
   pose proof (h := hkb kk cs b _ Is hadm hcp).
-  rw /BornCorrR.born_fam_Kf /BornDen.born_kkey /BornDen.born_pkey /BornDen.born_kcapTs /BornDen.born_pcapTs ek hnone length_map in h.
+  rw /BornCorrR.born_fam_Kf /BornDen.born_kkey /BornPermDen.born_pkey /BornDen.born_kcapTs /BornPermDen.born_pcapTs ek hnone length_map in h.
   exact h.
 Qed.
 

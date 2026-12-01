@@ -602,6 +602,7 @@ theories/ModelNestedBornSelf.v
 theories/ModelNestedNokBeta.v
 theories/ModelNestedBetaInst.v
 theories/ModelNestedBornDenMv.v
+theories/ModelNestedBornPermDen.v
 theories/ModelNestedBornDen.v
 theories/NestedMvpBornNoInner.v
 theories/ModelNestedBornHcorr.v
