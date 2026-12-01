@@ -548,6 +548,7 @@ theories/NestedMvpIContainerIx.v
 theories/NestedMvpCompileIx.v
 theories/NestedMvpShareIx.v
 theories/NestedMvpBornNuU.v
+theories/NestedMvpBornPerm.v
 theories/ModelNestedTauNp.v
 theories/NestedMvpBornFinalStepIx.v
 theories/NestedMvpBodyCheckAr.v

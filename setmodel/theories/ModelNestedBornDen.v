@@ -30,6 +30,8 @@ From MetaRocq.SetModel Require Import ModelNestedSourceTransfer ModelNestedNewIn
 From MetaRocq.SetModel Require Import ModelNestedTauSource NestedMvpShare NestedMvpBorn NestedMvpBornDen NestedMvpBornDenIn.
 From MetaRocq.SetModel Require Import ModelNestedTauNewIndG.
 From MetaRocq.SetModel Require Import NestedMvpBornIx NestedMvpBornNu NestedMvpBornIxK NestedMvpBornBeta2 NestedMvpBornDenIn ModelNestedBornTau ModelNestedBornCorrR ModelNestedBornSelf ModelNestedNokBeta ModelNestedBetaInst ModelNestedBornDenMv.
+From MetaRocq.SetModel Require Import NestedMvpBornPerm.
+From MetaRocq.PCUIC Require PCUICSigmaCalculus.
 
 Module ModelNestedBornDen (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedBornDenMv.ModelNestedBornDenMv Z C.
@@ -445,7 +447,7 @@ Lemma born_bky0_den k cmdk Ks cs_k (fd : list term) q R Ec Et tc k' b' itx
   (hb : born_bky0 k fd q tc = Some (k', b', itx))
   (hrd : interp g' w (tau_mix q Ec Et) (tau_spec k.1.2 k.2 q tc) ≡ interp g' w (tau_mix q Ec Et) (rdf k q tc))
   (hfd : tau_fd_inv gt tg mt caps v [] fd Ec)
-  (hnoR : forallb (tau_noR R) itx = true) :
+  (hnoR : forall g0 a, In a itx -> interp g0 w (tau_mix q Ec Et) a ≡ interp g0 w Et a) :
   exS (list ZFSet) (fun cs' => exS (list ZFSet) (fun Is' =>
    ((#|cs'| ≡ #|mvp_bcaps Tf k'|) ∧
     (forall p B, nth_error (map nb_type (mvp_bcaps Tf k')) p = Some B -> nth p cs' ∅ ∈ interp gt w junk B)) ∧
@@ -484,8 +486,7 @@ Proof.
   - rw hl. reflexivity.
   - intros p B hp. destruct (hfit p B hp) as [h]. exact h.
   - assert (e1 : map (interp gt w Et) (mvp_bix_idx cs [] c args) ≡ map (interp gt w E) (mvp_bix_idx cs [] c args)).
-    { apply map_eqS. apply forallb_All in hnoR. eapply All_impl; [exact hnoR|]. intros a ha. constructor.
-      apply sym, (tau_noR_interp gt w R a E Et ha (tau_mix_rel gt mt cmdk v k.1.2 [] #|kc| Ks Bs cs_k q R Ec Et rel)). }
+    { apply map_eqS. apply In_All. intros a ha. constructor. apply sym, (hnoR gt a ha). }
     refine (trans e1 _). rw /mvp_bix_idx /= map_app map_map. cbn [interp]. apply fequal.
     apply map_eqS. apply forallb_All in hfr. eapply All_impl; [exact hfr|]. intros a ha. constructor.
     exact (sym (tau_free_interp gt tg mt caps [] v _ a E ha)).
@@ -508,7 +509,7 @@ Lemma born_bky_den k cmdk Ks cs_k (fd : list term) q R Ec Et tc k' b' itx
   (hrd : interp g' w (tau_mix q Ec Et) (tau_spec k.1.2 k.2 q tc) ≡ interp g' w (tau_mix q Ec Et) (rdf k q tc))
   (fl : #|fd| = q)
   (hfd : tau_fd_inv gt tg mt caps v [] fd Ec)
-  (hnoR : forallb (tau_noR R) itx = true) :
+  (hnoR : forall g0 a, In a itx -> interp g0 w (tau_mix q Ec Et) a ≡ interp g0 w Et a) :
   exS (list ZFSet) (fun cs' => exS (list ZFSet) (fun Is' =>
    ((#|cs'| ≡ #|mvp_bcaps Tf k'|) ∧
     (forall p B, nth_error (map nb_type (mvp_bcaps Tf k')) p = Some B -> nth p cs' ∅ ∈ interp gt w junk B)) ∧
@@ -535,9 +536,7 @@ Proof.
       destruct (BornDenMv.born_bky0m_den Σt gt tg mt caps modeled v Σ md Tf hnp hnd xokf Bs Bsl hk_xok hk_cu
         k fd q (born_cty k fd q) (tau_mix q Ec Et) (rdf k q tc) k' b' itx hγ hcty hmem hm) as [cs' [Is' [hfit [hix heq]]]].
       exists cs'. exists Is'. split; [exact hfit|split].
-      - refine (trans _ hix). apply map_eqS. apply forallb_All in hnoR. eapply All_impl; [exact hnoR|].
-        intros a ha. constructor.
-        apply sym. exact (tau_noR_interp gt w R a (tau_mix q Ec Et) Et ha (tau_mix_rel gt mt cmdk v k.1.2 [] #|mvp_bcaps Tf k| Ks Bs cs_k q R Ec Et rel)).
+      - refine (trans _ hix). apply map_eqS. apply In_All. intros a ha. constructor. apply sym, (hnoR gt a ha).
       - exact (trans hfx (trans hrd heq)). }
     rw /born_bself. destruct (rdok k fd q tc); [|discriminate].
     destruct (rdf k q tc) eqn:hsp; try discriminate.
@@ -556,7 +555,7 @@ Qed.
 Section BornLink.
 (** [born_K] has to live in [Set]; keys are therefore named by their
     position in [mvp_bkeys Tf] ([dk] is never read). *)
-Context (dk : mvp_key).
+Context (dk : mvp_key) (kpm : mvp_key -> option (list nat)).
 Definition born_K : Set := sig (fun i : nat => (i <? #|mvp_bkeys Tf|) = true).
 Definition born_key_of (k : born_K) : mvp_key := nth (proj1_sig k) (mvp_bkeys Tf) dk.
 
@@ -576,8 +575,207 @@ Context (cmd : born_K -> mutual_inductive_body) (selc : born_K -> nat -> bool) (
   (hk_count : forall k, #|(cmd k).(ind_params)| = (cmd k).(ind_npars))
   (hk_key_length : forall k, #|(born_key_of k).2| = (cmd k).(ind_npars))
   (ut_length : #|@nil Level.t| = #|abstract_instance mt.(ind_universes)|).
-Definition born_kkey (k : born_K) : list term := (born_key_of k).2.
-Definition born_kcapTs (k : born_K) : list term := map nb_type (mvp_bcaps Tf (born_key_of k)).
+(** Run 166: capture permutations.  [kpm] proposes a permutation of the
+    captures of a key ([born_kperm] in a gate; [fun _ => None] gives the
+    run 165 layer); it is used only when valid ([born_pokb]).  The key
+    arguments are renamed ([born_rho]), the capture types permuted, the
+    reducts of the earlier fields renamed ([born_pren]) and the target
+    captures permuted ([born_pitx]).  The table layer ([born_okey],
+    [born_ocapTs]) is the one the reducts are checked against. *)
+Definition born_ppm (k : mvp_key) : option (list nat) :=
+  match kpm k with Some pm => if born_pokb #|mvp_bcaps Tf k| pm then Some pm else None | None => None end.
+Definition born_pkey (k : mvp_key) : list term :=
+  match born_ppm k with Some pm => map (PCUICSigmaCalculus.rename (born_rho pm)) k.2 | None => k.2 end.
+Definition born_pcapTs (k : mvp_key) : list term :=
+  match born_ppm k with Some pm => map (fun p => nth p (map nb_type (mvp_bcaps Tf k)) (tRel 0)) pm
+  | None => map nb_type (mvp_bcaps Tf k) end.
+Definition born_pren (k : mvp_key) (q : nat) (t : term) : term :=
+  match born_ppm k with Some pm => PCUICSigmaCalculus.rename (PCUICSigmaCalculus.shiftn q (born_rho pm)) t | None => t end.
+Definition born_prens (k : mvp_key) (q : nat) (l : list term) : list term :=
+  match born_ppm k with Some pm => map (PCUICSigmaCalculus.rename (PCUICSigmaCalculus.shiftn q (born_rho pm))) l | None => l end.
+Definition born_pitx (k : mvp_key) (l : list term) : option (list term) :=
+  match born_ppm k with Some pm => if #|pm| <=? #|l| then Some (born_permute (tRel 0) pm l) else None
+  | None => Some l end.
+Definition born_kkey (k : born_K) : list term := born_pkey (born_key_of k).
+Definition born_kcapTs (k : born_K) : list term := born_pcapTs (born_key_of k).
+Definition born_okey (k : born_K) : list term := (born_key_of k).2.
+Definition born_ocapTs (k : born_K) : list term := map nb_type (mvp_bcaps Tf (born_key_of k)).
+
+(** The semantic side: the renaming of the capture variables, the
+    captures read back in table order ([born_unp]) and forth
+    ([born_repm]), the target environment read in table order. *)
+Definition born_rf (k : mvp_key) : nat -> nat :=
+  match born_ppm k with Some pm => born_rho pm | None => fun i => i end.
+Definition born_unp (k : mvp_key) (cs : list ZFSet) : list ZFSet :=
+  match born_ppm k with Some pm => map (fun i => nth (born_pinv pm i) cs ∅) (seq 0 #|pm|) | None => cs end.
+Definition born_repm (k : mvp_key) (cs : list ZFSet) : list ZFSet :=
+  match born_ppm k with Some pm => map (fun p => nth (nth p pm 0) cs ∅) (seq 0 #|pm|) | None => cs end.
+Definition born_Et0 (k : mvp_key) (q : nat) (Et : nat -> ZFSet) : nat -> ZFSet :=
+  fun i => Et (PCUICSigmaCalculus.shiftn q (born_rf k) i).
+
+Lemma born_ppm_ok k pm : born_ppm k = Some pm -> born_pokb #|mvp_bcaps Tf k| pm = true.
+Proof.
+  rw /born_ppm. destruct (kpm k) as [p|]; [|discriminate].
+  destruct (born_pokb _ p) eqn:h; [|discriminate]. intros e; injection e as <-. exact h.
+Qed.
+
+Lemma born_ppm_len k pm : born_ppm k = Some pm -> #|pm| = #|mvp_bcaps Tf k|.
+Proof. intros h. by have [e _ _ _] := born_pokb_split _ _ (born_ppm_ok _ _ h). Qed.
+
+Lemma born_pcapTs_length k : #|born_pcapTs k| = #|mvp_bcaps Tf k|.
+Proof.
+  rw /born_pcapTs. destruct (born_ppm k) as [pm|] eqn:h; rw length_map; [exact (born_ppm_len _ _ h)|reflexivity].
+Qed.
+
+Lemma born_kcapTs_length k : #|born_kcapTs k| = #|mvp_bcaps Tf (born_key_of k)|.
+Proof. exact (born_pcapTs_length _). Qed.
+
+Lemma born_kkey_length k : #|born_kkey k| = (cmd k).(ind_npars).
+Proof.
+  rw /born_kkey /born_pkey. destruct (born_ppm _); [rw length_map|]; exact (hk_key_length k).
+Qed.
+
+Lemma born_shiftn_id q i : PCUICSigmaCalculus.shiftn q (fun i => i) i = i.
+Proof. rw /PCUICSigmaCalculus.shiftn. destruct (Nat.ltb_spec i q); lia. Qed.
+
+Lemma born_pren_interp g0 k q γ t :
+  interp g0 w γ (born_pren k q t) ≡ interp g0 w (fun i => γ (PCUICSigmaCalculus.shiftn q (born_rf k) i)) t.
+Proof.
+  rw /born_pren /born_rf. destruct (born_ppm k) as [pm|].
+  - exact (interp_rename g0 w _ t γ).
+  - apply interp_ext. intros n. rw born_shiftn_id. exact (eqS_refl _).
+Qed.
+
+Lemma born_prens_map k q l : born_prens k q l = map (born_pren k q) l.
+Proof. rw /born_prens /born_pren. destruct (born_ppm k); [reflexivity|by rw map_id]. Qed.
+
+Lemma born_prens_interp g0 k q γ l :
+  map (interp g0 w γ) (born_prens k q l) ≡ map (interp g0 w (born_Et0 k q γ)) l.
+Proof.
+  rw born_prens_map map_map. apply map_eqS. apply In_All. intros a _. constructor.
+  exact (born_pren_interp g0 k q γ a).
+Qed.
+
+Lemma born_mix_rf q Ec Et f i : tau_mix q Ec (fun i => Et (PCUICSigmaCalculus.shiftn q f i)) i = tau_mix q Ec Et (PCUICSigmaCalculus.shiftn q f i).
+Proof.
+  rw /tau_mix /PCUICSigmaCalculus.shiftn. destruct (Nat.ltb_spec i q) as [lt|ge]; cbn.
+  - rw (proj2 (Nat.ltb_lt i q) lt). reflexivity.
+  - rw (proj2 (Nat.ltb_ge (q + f (i - q)) q) ltac:(lia)). reflexivity.
+Qed.
+
+Lemma born_pitx_in k l l' x : born_pitx k l = Some l' -> In x l -> In x l'.
+Proof.
+  rw /born_pitx. destruct (born_ppm k) as [pm|] eqn:h; [|intros e; injection e as <-; exact (fun h => h)].
+  destruct (Nat.leb_spec #|pm| #|l|) as [hle|]; [|discriminate]. intros e; injection e as <-.
+  have ok := born_ppm_ok _ _ h. have [e _ _ _] := born_pokb_split _ _ ok.
+  intros hx. apply (born_permute_in _ _ ok); [lia|exact hx].
+Qed.
+
+Lemma born_unp_length k cs : #|cs| = #|mvp_bcaps Tf k| -> #|born_unp k cs| = #|mvp_bcaps Tf k|.
+Proof.
+  rw /born_unp. destruct (born_ppm k) as [pm|] eqn:h; [|exact (fun h => h)]. intros _.
+  rw length_map length_seq. exact (born_ppm_len _ _ h).
+Qed.
+
+Lemma born_repm_length k cs : #|cs| = #|mvp_bcaps Tf k| -> #|born_repm k cs| = #|mvp_bcaps Tf k|.
+Proof.
+  rw /born_repm. destruct (born_ppm k) as [pm|] eqn:h; [|exact (fun h => h)]. intros _.
+  rw length_map length_seq. exact (born_ppm_len _ _ h).
+Qed.
+
+Lemma born_unp_repm k cs : #|cs| = #|mvp_bcaps Tf k| -> born_unp k (born_repm k cs) = cs.
+Proof.
+  rw /born_unp /born_repm. destruct (born_ppm k) as [pm|] eqn:h; [|reflexivity]. intros hl.
+  have ok := born_ppm_ok _ _ h. rw (born_ppm_len _ _ h). exact (born_unperm_permute _ _ ok ∅ cs hl).
+Qed.
+
+Lemma born_cap_env_rf k cs : #|cs| = #|mvp_bcaps Tf k| -> forall i,
+  tau_cap_env gt mt v [] #|mvp_bcaps Tf k| Bs cs (born_rf k i) ≡
+  tau_cap_env gt mt v [] #|mvp_bcaps Tf k| Bs (born_unp k cs) i.
+Proof.
+  intros hl i. rw /born_rf /born_unp. destruct (born_ppm k) as [pm|] eqn:h; [|exact (eqS_refl _)].
+  have ok := born_ppm_ok _ _ h. rw (born_ppm_len _ _ h). rw /tau_cap_env.
+  destruct (Nat.ltb_spec i #|mvp_bcaps Tf k|) as [lt|ge].
+  - rw (proj2 (Nat.ltb_lt _ _) (born_rho_lt _ _ ok i lt)). rw (born_rho_nth _ _ ok ∅ cs i hl lt). exact (eqS_refl _).
+  - rw (born_rho_ge _ _ ok i ge). rw (proj2 (Nat.ltb_ge _ _) ge). exact (eqS_refl _).
+Qed.
+
+Lemma born_fit_unp k cs : #|cs| = #|mvp_bcaps Tf k| ->
+  (forall p B, nth_error (born_pcapTs k) p = Some B -> nth p cs ∅ ∈ interp gt w junk B) ->
+  forall p B, nth_error (map nb_type (mvp_bcaps Tf k)) p = Some B -> nth p (born_unp k cs) ∅ ∈ interp gt w junk B.
+Proof.
+  rw /born_pcapTs /born_unp. destruct (born_ppm k) as [pm|] eqn:h; [|intros _; exact (fun h => h)].
+  intros hl hf p B hp. have ok := born_ppm_ok _ _ h. have e := born_ppm_len _ _ h.
+  have hpl : p < #|mvp_bcaps Tf k| by (apply nth_error_Some_length in hp; rw length_map in hp; exact hp).
+  rw e born_nth_mseq; [exact hpl|].
+  apply hf. have hi := born_pinv_lt _ _ ok p hpl.
+  rw nth_error_map (nth_error_nth' pm 0 (n := born_pinv pm p)); [lia|]. cbn.
+  rw (born_pm_pinv _ _ ok p hpl). rw (nth_error_nth _ _ _ hp). reflexivity.
+Qed.
+
+Lemma born_fit_repm k cs : #|cs| = #|mvp_bcaps Tf k| ->
+  (forall p B, nth_error (map nb_type (mvp_bcaps Tf k)) p = Some B -> nth p cs ∅ ∈ interp gt w junk B) ->
+  forall p B, nth_error (born_pcapTs k) p = Some B -> nth p (born_repm k cs) ∅ ∈ interp gt w junk B.
+Proof.
+  rw /born_pcapTs /born_repm. destruct (born_ppm k) as [pm|] eqn:h; [|intros _; exact (fun h => h)].
+  intros hl hf p B hp. have ok := born_ppm_ok _ _ h. have e := born_ppm_len _ _ h.
+  have hpl : p < #|pm| by (apply nth_error_Some_length in hp; rw length_map in hp; exact hp).
+  rw born_nth_mseq; [exact hpl|].
+  have hq := born_pm_lt _ _ ok p ltac:(lia).
+  apply hf. rw nth_error_map (nth_error_nth' pm 0 hpl) in hp. cbn in hp. injection hp as <-.
+  apply nth_error_nth'. rw length_map. exact hq.
+Qed.
+
+Lemma born_Kf_unp kk cs : #|cs| = #|mvp_bcaps Tf (born_key_of kk)| ->
+  born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs kk cs ≡
+  born_fam_Kf gt tg mt caps v [] Bs born_K born_okey born_ocapTs kk (born_unp (born_key_of kk) cs).
+Proof.
+  intros hl. rw /born_fam_Kf born_kcapTs_length /born_ocapTs length_map.
+  have hc := born_cap_env_rf _ cs hl. move: hc.
+  rw /born_kkey /born_pkey /born_okey /born_rf. destruct (born_ppm (born_key_of kk)) as [pm|] eqn:h.
+  - intros hc. rw map_map. apply map_eqS. apply In_All. intros a _. constructor.
+    refine (trans (interp_rename _ _ _ a _) _). apply interp_ext. exact hc.
+  - intros _. rw /born_unp h. exact (eqS_refl _).
+Qed.
+
+Lemma born_adm_unp kk cs : born_fam_adm gt v [] born_K born_kcapTs kk cs ->
+  born_fam_adm gt v [] born_K born_ocapTs kk (born_unp (born_key_of kk) cs).
+Proof.
+  intros ad. have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad.
+  have hf := born_fam_adm_fit gt v [] born_K born_kcapTs _ _ ad.
+  rw born_kcapTs_length in hl. constructor.
+  - rw /born_ocapTs length_map born_unp_length; [exact hl|]. exact (eqS_refl _).
+  - exact (born_fit_unp _ cs hl hf).
+Qed.
+
+Lemma born_rel_unp kk cs q R Ec Et : #|cs| = #|mvp_bcaps Tf (born_key_of kk)| ->
+  tau_ienv_rel gt mt (cmd kk) v (born_key_of kk).1.2 [] #|born_kcapTs kk|
+    (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs kk cs) Bs cs q R Ec Et ->
+  tau_ienv_rel gt mt (cmd kk) v (born_key_of kk).1.2 [] #|born_ocapTs kk|
+    (born_fam_Kf gt tg mt caps v [] Bs born_K born_okey born_ocapTs kk (born_unp (born_key_of kk) cs)) Bs
+    (born_unp (born_key_of kk) cs) q R Ec (born_Et0 (born_key_of kk) q Et).
+Proof.
+  intros hl [h1 [h2 h3]]. split; [|split].
+  - intros i hi hr. rw /born_Et0 /PCUICSigmaCalculus.shiftn. destruct (Nat.ltb_spec i q); [exact (h1 i hi hr)|lia].
+  - intros i. refine (trans (h2 i) _).
+    exact (fequal (fun l => penv gt (subst_instance_valuation (born_key_of kk).1.2 v) (cmd kk) l i) (born_Kf_unp kk cs hl)).
+  - intros i. rw /born_Et0.
+    have e : PCUICSigmaCalculus.shiftn q (born_rf (born_key_of kk)) (q + i) = q + born_rf (born_key_of kk) i.
+    { rw /PCUICSigmaCalculus.shiftn. destruct (Nat.ltb_spec (q + i) q); [lia|]. f_equal. f_equal. lia. }
+    rw e. refine (trans (h3 _) _). rw born_kcapTs_length /born_ocapTs length_map.
+    exact (born_cap_env_rf _ cs hl i).
+Qed.
+
+Lemma born_pitx_interp g0 k l l' γ cs0 Is : born_pitx k l = Some l' -> #|cs0| = #|mvp_bcaps Tf k| ->
+  map (interp g0 w γ) l ≡ cs0 ++ Is -> map (interp g0 w γ) l' ≡ born_repm k cs0 ++ Is.
+Proof.
+  rw /born_pitx /born_repm. destruct (born_ppm k) as [pm|] eqn:h; [|intros e; injection e as <-; intros _; exact (fun h => h)].
+  destruct (#|pm| <=? #|l|); [|discriminate]. intros e; injection e as <-. intros hl e.
+  have ok := born_ppm_ok _ _ h. rw (born_ppm_len _ _ h).
+  rw born_permute_map. refine (trans (fequal (born_permute (interp g0 w γ (tRel 0)) pm) e) _).
+  rw (born_permute_app _ _ ok _ ∅ cs0 Is hl). exact (eqS_refl _).
+Qed.
+
 
 Fixpoint born_kidx (k' : mvp_key) (l : list mvp_key) (n : nat) : option nat :=
   match l with [] => None | k :: l => if k == k' then Some n else born_kidx k' l (S n) end.
@@ -603,34 +801,54 @@ Definition born_bky_k (k : born_K) (fd : list term) (q : nat) (tc : term) : opti
   match born_bky (born_key_of k) fd q tc with
   | Some (k', b', itx) =>
     match born_kidx k' (mvp_bkeys Tf) 0 with
-    | Some j => option_map (fun k0 => (k0, b', itx)) (born_kopt j)
+    | Some j =>
+      match born_kopt j with
+      | Some k0 => option_map (fun itx' => (k0, b', itx')) (born_pitx (born_key_of k0) (born_prens (born_key_of k) q itx))
+      | None => None
+      end
     | None => None
     end
   | None => None
   end.
 
 Lemma born_bky_k_spec k fd q tc k' b' itx : born_bky_k k fd q tc = Some (k', b', itx) ->
-  born_bky (born_key_of k) fd q tc = Some (born_key_of k', b', itx).
+  exists itx0, born_bky (born_key_of k) fd q tc = Some (born_key_of k', b', itx0) /\
+    born_pitx (born_key_of k') (born_prens (born_key_of k) q itx0) = Some itx.
 Proof.
   rw /born_bky_k. destruct (born_bky (born_key_of k) fd q tc) as [[[k1 b1] it1]|]; [|discriminate].
   destruct (born_kidx k1 (mvp_bkeys Tf) 0) as [j|] eqn:hj; [|discriminate].
   destruct (born_kopt j) as [k0|] eqn:ho; [|discriminate].
+  destruct (born_pitx (born_key_of k0) (born_prens (born_key_of k) q it1)) as [it2|] eqn:hp; [|discriminate].
   cbn. intros e; injection e as <- <- <-. destruct (born_kidx_spec _ _ _ _ hj) as [_ [_ h]].
-  rw Nat.sub_0_r in h. by rw /born_key_of (born_kopt_spec _ _ ho) h.
+  rw Nat.sub_0_r in h. exists it1. split; [|exact hp].
+  by rw /born_key_of (born_kopt_spec _ _ ho) h.
 Qed.
 
 (** Soundness of the reduct and of the earlier-field capture types, under
-    the premises of [hk_den] (named hypotheses of the layer). *)
-Hypothesis hk_rd : forall (k : born_K) cs, born_fam_adm gt v [] born_K born_kcapTs k cs ->
+    the premises of [hk_den] (named hypotheses of the layer), in the
+    table order of the captures. *)
+Hypothesis hk_rd : forall (k : born_K) cs, born_fam_adm gt v [] born_K born_ocapTs k cs ->
   forall (fd : list term) q R Ec Et tc,
-  tau_ienv_rel gt mt (cmd k) v (born_key_of k).1.2 [] #|born_kcapTs k|
-    (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs k cs) Bs cs q R Ec Et -> #|fd| = q ->
+  tau_ienv_rel gt mt (cmd k) v (born_key_of k).1.2 [] #|born_ocapTs k|
+    (born_fam_Kf gt tg mt caps v [] Bs born_K born_okey born_ocapTs k cs) Bs cs q R Ec Et -> #|fd| = q ->
   tau_fd_inv gt tg mt caps v [] fd Ec ->
   classify_ifield (born_key_of k).1.1 (selc k) (abstract_instance (cmd k).(ind_universes)) (cmd k).(ind_npars) q tc = ik_fixed ->
   tau_free tg (q + (cmd k).(ind_npars)) tc = true -> rdok (born_key_of k) fd q tc = true ->
   interp g' w (tau_mix q Ec Et) (tau_spec (born_key_of k).1.2 (born_key_of k).2 q tc) ≡
   interp g' w (tau_mix q Ec Et) (rdf (born_key_of k) q tc).
 
+(** The renamed reducts at the permuted environment are the reducts at
+    the environment read in table order. *)
+Lemma born_mix_pren g0 k q R Ec Et a : tau_env_rel R (tau_mix q Ec Et) Et -> tau_noR R (born_pren k q a) = true ->
+  interp g0 w (tau_mix q Ec (born_Et0 k q Et)) a ≡ interp g0 w (born_Et0 k q Et) a.
+Proof.
+  intros mr hn.
+  refine (trans (interp_ext g0 w a _ (fun i => tau_mix q Ec Et (PCUICSigmaCalculus.shiftn q (born_rf k) i)) _) _).
+  { intros n. rw /born_Et0 born_mix_rf. exact (eqS_refl _). }
+  refine (trans (sym (born_pren_interp g0 k q _ a)) _).
+  refine (trans (tau_noR_interp g0 w R _ _ _ hn mr) _).
+  exact (born_pren_interp g0 k q Et a).
+Qed.
 
 Lemma born_hk_den : forall (k : born_K) cs,
   born_fam_adm gt v [] born_K born_kcapTs k cs ->
@@ -648,20 +866,34 @@ Lemma born_hk_den : forall (k : born_K) cs,
       (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs k' cs') Is'))).
 Proof.
   intros k cs ad fd q R Ec Et tc k' b' itx rel fl fi kc0 free hb hnoR.
-  have hb' := born_bky_k_spec _ _ _ _ _ _ _ hb.
-  have hrd := hk_rd k cs ad fd q R Ec Et tc rel fl fi kc0 free (born_bky_rdok _ _ _ _ _ hb').
-  have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad.
-  have hf := born_fam_adm_fit gt v [] born_K born_kcapTs _ _ ad.
-  have hK := born_fam_Kf_key gt tg mt caps v [] Bs born_K born_kkey born_kcapTs cmd (fun k => (born_key_of k).1.2) k cs
-    (hk_pasm k) (hk_count k) (hk_key_length k).
-  rw /born_kcapTs length_map in rel hl hK.
-  destruct (born_bky_den (born_key_of k) (cmd k) _ cs fd q R Ec Et tc (born_key_of k') b' itx (closed_uc k) ut_length
-    (hk_key_length k) hl hf hK rel free hb' hrd fl fi hnoR) as [cs' [Is' [[l' f'] [eI eX]]]].
-  exists cs'. exists Is'. split; [split|split].
-  - rw /born_kcapTs length_map. exact l'.
-  - exact f'.
-  - exact eI.
-  - refine (trans eX _). rw /born_fam_Kf /born_kcapTs length_map. reflexivity.
+  destruct (born_bky_k_spec _ _ _ _ _ _ _ hb) as [itx0 [hb' hpx]].
+  have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad. rw born_kcapTs_length in hl.
+  have ad0 := born_adm_unp k cs ad.
+  have rel0 := born_rel_unp k cs q R Ec Et hl rel.
+  have mr := tau_mix_rel gt mt (cmd k) v (born_key_of k).1.2 [] _ _ Bs cs q R Ec Et rel.
+  have hrd := hk_rd k _ ad0 fd q R Ec _ tc rel0 fl fi kc0 free (born_bky_rdok _ _ _ _ _ hb').
+  have hl0 := born_fam_adm_length gt v [] born_K born_ocapTs _ _ ad0.
+  have hf0 := born_fam_adm_fit gt v [] born_K born_ocapTs _ _ ad0.
+  have hK0 := born_fam_Kf_key gt tg mt caps v [] Bs born_K born_okey born_ocapTs cmd (fun k => (born_key_of k).1.2) k
+    (born_unp (born_key_of k) cs) (hk_pasm k) (hk_count k) (hk_key_length k).
+  rw /born_ocapTs length_map in rel0 hl0 hK0.
+  assert (hnoR0 : forall g0 a, In a itx0 -> interp g0 w (tau_mix q Ec (born_Et0 (born_key_of k) q Et)) a ≡
+    interp g0 w (born_Et0 (born_key_of k) q Et) a).
+  { intros g0 a ha. apply (born_mix_pren g0 _ q R Ec Et a mr).
+    have hn := proj1 (forallb_forall _ _) hnoR. apply hn. apply (born_pitx_in _ _ _ _ hpx).
+    rw born_prens_map. exact (in_map _ _ _ ha). }
+  destruct (born_bky_den (born_key_of k) (cmd k) _ _ fd q R Ec _ tc (born_key_of k') b' itx0 (closed_uc k) ut_length
+    (hk_key_length k) hl0 hf0 hK0 rel0 free hb' hrd fl fi hnoR0) as [cs0' [Is' [[l' f'] [eI eX]]]].
+  have hl' := eqS_nat _ _ l'.
+  exists (born_repm (born_key_of k') cs0'). exists Is'. split; [split|split].
+  - rw born_kcapTs_length born_repm_length; [exact hl'|]. exact (eqS_refl _).
+  - exact (born_fit_repm _ _ hl' f').
+  - exact (born_pitx_interp gt _ _ _ Et cs0' Is' hpx hl' (trans (born_prens_interp gt _ q Et itx0) eI)).
+  - refine (trans eX _).
+    have e := born_Kf_unp k' (born_repm (born_key_of k') cs0') (born_repm_length _ _ hl').
+    rw born_unp_repm in e; [exact hl'|].
+    refine (fequal (fun l => iblock_original gt (born_key_of k').1.1 b' (born_key_of k').1.2 v l Is') _).
+    refine (trans _ (sym e)). rw /born_fam_Kf /born_ocapTs length_map. exact (eqS_refl _).
 Qed.
 (** [born_lok] of [RankedLink] on the born key layer is sound. *)
 Definition born_lok_sound_k :=
@@ -674,11 +906,12 @@ Definition born_lok_sound_k :=
 (** Run 144: the born link extended by a target-image arm: a fixed
     container field whose checked reduct is literally the target field
     [tt] (a reference to a target body) is read through the τ-image
-    ([blink_r], second case). *)
+    ([blink_r], second case).  Run 166: the reduct is renamed to the
+    permuted captures ([born_pren]). *)
 Definition born_lokt (k : born_K) (fd : list term) (q : nat) (tc tt : term) : bool :=
   if born_lok tg mt born_K (fun k => (born_key_of k).1.1) cmd selc copies (fun k => #|born_kcapTs k|) rk born_bky_k born_keqb k fd q tc tt
   then true
-  else if rdok (born_key_of k) fd q tc then rdf (born_key_of k) q tc == tt else false.
+  else if rdok (born_key_of k) fd q tc then born_pren (born_key_of k) q (rdf (born_key_of k) q tc) == tt else false.
 
 Lemma born_lokt_sound k cs : born_fam_adm gt v [] born_K born_kcapTs k cs ->
   forall fd q R Ec Et tc tt j it,
@@ -699,22 +932,32 @@ Proof.
   destruct (born_lok tg mt born_K (fun k => (born_key_of k).1.1) cmd selc copies (fun k => #|born_kcapTs k|) rk born_bky_k born_keqb k fd q tc tt) eqn:h0.
   { intros _. exact (born_lok_sound_k k cs ad fd q R Ec Et tc tt j it rel fl fi ok kc0 kt0 free h0). }
   destruct (rdok (born_key_of k) fd q tc) eqn:hra; [|discriminate].
-  destruct (eqb_spec (rdf (born_key_of k) q tc) tt) as [ert|]; [intros _|discriminate].
-  have hrd := hk_rd k cs ad fd q R Ec Et tc rel fl fi kc0 free hra.
-  have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad.
+  destruct (eqb_spec (born_pren (born_key_of k) q (rdf (born_key_of k) q tc)) tt) as [ert|]; [intros _|discriminate].
+  have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad. rw born_kcapTs_length in hl.
+  have ad0 := born_adm_unp k cs ad.
+  have rel0 := born_rel_unp k cs q R Ec Et hl rel.
+  have hrd := hk_rd k _ ad0 fd q R Ec _ tc rel0 fl fi kc0 free hra.
+  have hl0 := born_fam_adm_length gt v [] born_K born_ocapTs _ _ ad0.
+  have hK0 := born_fam_Kf_key gt tg mt caps v [] Bs born_K born_okey born_ocapTs cmd (fun k => (born_key_of k).1.2) k
+    (born_unp (born_key_of k) cs) (hk_pasm k) (hk_count k) (hk_key_length k).
   have hK := born_fam_Kf_key gt tg mt caps v [] Bs born_K born_kkey born_kcapTs cmd (fun k => (born_key_of k).1.2) k cs
-    (hk_pasm k) (hk_count k) (hk_key_length k).
-  rw /born_kcapTs length_map in rel hl hK.
+    (hk_pasm k) (hk_count k) (born_kkey_length k).
+  rw /born_ocapTs length_map in rel0 hl0 hK0.
+  rw born_kcapTs_length in rel hK.
   right. left. split; [exact ttS|].
   refine (trans (tau_ifixed_corr gt hgt tg mt caps sht (cmd k) (selc k) v (born_key_of k).1.2 [] (closed_uc k) ut_length
-    #|mvp_bcaps Tf (born_key_of k)| (born_key_of k).2 (map nb_type (mvp_bcaps Tf (born_key_of k))) _ Bs cs (hk_key_length k) (length_map _ _) hl Bsl hK q R Ec Et tc rel free) _).
-  rw ert in hrd. refine (trans hrd _).
+    #|mvp_bcaps Tf (born_key_of k)| (born_key_of k).2 (map nb_type (mvp_bcaps Tf (born_key_of k))) _ Bs _ (hk_key_length k) (length_map _ _) hl0 Bsl hK0 q R Ec _ tc rel0 free) _).
+  refine (trans hrd _).
+  refine (trans (interp_ext g' w _ _ (fun i => tau_mix q Ec Et (PCUICSigmaCalculus.shiftn q (born_rf (born_key_of k)) i)) _) _).
+  { intros n. rw /born_Et0 born_mix_rf. exact (eqS_refl _). }
+  refine (trans (sym (born_pren_interp g' (born_key_of k) q _ _)) _).
+  rw ert.
   have e3 := tau_field_interp gt hgt tg mt caps nopi (ibs_count _ _ sht) (ibs_parameters _ _ sht) [] v ut_length Bs Bsl
     (q + #|born_kcapTs k|) R (tau_mix q Ec Et) Et tt ok.
   rw kt0 in e3. apply e3.
-  - intros i. rw /born_kcapTs length_map.
+  - intros i. rw born_kcapTs_length.
     exact (tau_ienv_shift gt tg mt sht (cmd k) (selc k) v (born_key_of k).1.2 [] ut_length #|mvp_bcaps Tf (born_key_of k)|
-      (born_key_of k).2 (map nb_type (mvp_bcaps Tf (born_key_of k))) _ Bs cs (hk_key_length k) (length_map _ _) hl Bsl q R Ec Et rel i).
+      (born_kkey k) (born_kcapTs k) _ Bs cs (born_kkey_length k) (born_kcapTs_length k) hl Bsl q R Ec Et rel i).
   - exact (tau_mix_rel gt mt (cmd k) v (born_key_of k).1.2 [] _ _ Bs cs q R Ec Et rel).
 Qed.
 
@@ -730,10 +973,10 @@ Hypothesis hk_certl : forall k,
 
 (** Run 139 (T3): [hk_rd] at [rdok := born_rdalt], from [tau_spec_beta]
     and the soundness of the key oracles. *)
-Lemma born_hk_rd_alt : forall (k : born_K) cs, born_fam_adm gt v [] born_K born_kcapTs k cs ->
+Lemma born_hk_rd_alt : forall (k : born_K) cs, born_fam_adm gt v [] born_K born_ocapTs k cs ->
   forall (fd : list term) q R Ec Et tc,
-  tau_ienv_rel gt mt (cmd k) v (born_key_of k).1.2 [] #|born_kcapTs k|
-    (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs k cs) Bs cs q R Ec Et -> #|fd| = q ->
+  tau_ienv_rel gt mt (cmd k) v (born_key_of k).1.2 [] #|born_ocapTs k|
+    (born_fam_Kf gt tg mt caps v [] Bs born_K born_okey born_ocapTs k cs) Bs cs q R Ec Et -> #|fd| = q ->
   tau_fd_inv gt tg mt caps v [] fd Ec ->
   born_rdalt (born_key_of k) fd q tc = true ->
   interp g' w (tau_mix q Ec Et) (tau_spec (born_key_of k).1.2 (born_key_of k).2 q tc) ≡
@@ -745,12 +988,12 @@ Proof.
   1:{ (* run 160: the arity lift at the head dropped ([mvp_betahduc]); run 163: [BornBz.mvp_bzcmp] *)
     intros hu.
     have hfr := hk_free _ _ (born_key_of_in k) (hk_cont k).
-    have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad.
-    rw /born_kcapTs length_map in rel hl.
+    have hl := born_fam_adm_length gt v [] born_K born_ocapTs _ _ ad.
+    rw /born_ocapTs length_map in rel hl.
     have mem := tau_dom_mem gt tg mt caps sht (cmd k) xpredT v (born_key_of k).1.2 []
       ut_length #|mvp_bcaps Tf (born_key_of k)| (born_key_of k).2
       (map nb_type (mvp_bcaps Tf (born_key_of k))) _ Bs cs (hk_key_length k) (length_map _ _) hl Bsl hfr
-      (born_fam_adm_fit gt v [] born_K born_kcapTs _ _ ad) fd q R Ec Et rel fl fi.
+      (born_fam_adm_fit gt v [] born_K born_ocapTs _ _ ad) fd q R Ec Et rel fl fi.
     move: hu. destruct (mvp_betahduc _ _ _ _) eqn:hu; intros hz.
     - refine (mvp_betahduc_sound _ _ _ junk _ _ _ _ _ mem hu).
       intros X x A hx. refine (hk_xok (born_key_of k) _ _ _ x A (fun _ => mem) hx).
@@ -761,35 +1004,45 @@ Proof.
   1:{ (* run 144: the two-level β head ([mvp_betahd2c]) *)
     intros _.
     have hfr := hk_free _ _ (born_key_of_in k) (hk_cont k).
-    have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad.
-    rw /born_kcapTs length_map in rel hl.
+    have hl := born_fam_adm_length gt v [] born_K born_ocapTs _ _ ad.
+    rw /born_ocapTs length_map in rel hl.
     have mem := tau_dom_mem gt tg mt caps sht (cmd k) xpredT v (born_key_of k).1.2 []
       ut_length #|mvp_bcaps Tf (born_key_of k)| (born_key_of k).2
       (map nb_type (mvp_bcaps Tf (born_key_of k))) _ Bs cs (hk_key_length k) (length_map _ _) hl Bsl hfr
-      (born_fam_adm_fit gt v [] born_K born_kcapTs _ _ ad) fd q R Ec Et rel fl fi.
+      (born_fam_adm_fit gt v [] born_K born_ocapTs _ _ ad) fd q R Ec Et rel fl fi.
     refine (mvp_betahd2c_sound _ _ _ junk _ _ _ _ _ mem hb2).
     intros X x A hx. refine (hk_xok (born_key_of k) _ _ _ x A (fun _ => mem) hx). }
   rw orbF.
   destruct (mvp_betahdc _ _ _ _) eqn:hb; rw ?orbT ?orbF => h.
   1:{ (* run 143: the β-step at a container head ([mvp_betahdc], run 144) *)
     have hfr := hk_free _ _ (born_key_of_in k) (hk_cont k).
-    have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad.
-    rw /born_kcapTs length_map in rel hl.
+    have hl := born_fam_adm_length gt v [] born_K born_ocapTs _ _ ad.
+    rw /born_ocapTs length_map in rel hl.
     have mem := tau_dom_mem gt tg mt caps sht (cmd k) xpredT v (born_key_of k).1.2 []
       ut_length #|mvp_bcaps Tf (born_key_of k)| (born_key_of k).2
       (map nb_type (mvp_bcaps Tf (born_key_of k))) _ Bs cs (hk_key_length k) (length_map _ _) hl Bsl hfr
-      (born_fam_adm_fit gt v [] born_K born_kcapTs _ _ ad) fd q R Ec Et rel fl fi.
+      (born_fam_adm_fit gt v [] born_K born_ocapTs _ _ ad) fd q R Ec Et rel fl fi.
     refine (mvp_betahdc_sound _ _ _ junk _ _ _ _ _ mem hb).
     intros x A hx. refine (hk_xok (born_key_of k) _ _ _ x A (fun _ => mem) hx). }
-  have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad.
-  have hf := born_fam_adm_fit gt v [] born_K born_kcapTs _ _ ad.
+  have hl := born_fam_adm_length gt v [] born_K born_ocapTs _ _ ad.
+  have hf := born_fam_adm_fit gt v [] born_K born_ocapTs _ _ ad.
   have hfr := hk_free _ _ (born_key_of_in k) (hk_cont k).
-  rw /born_kcapTs length_map in rel hl.
+  rw /born_ocapTs length_map in rel hl.
   exact (tau_spec_beta gt tg mt caps sht (cmd k) xpredT v (born_key_of k).1.2 []
     ut_length #|mvp_bcaps Tf (born_key_of k)| (born_key_of k).2
     (map nb_type (mvp_bcaps Tf (born_key_of k))) _ Bs cs (hk_key_length k) (length_map _ _) hl Bsl hfr hf
     (xokf (born_key_of k)) (hk_xok (born_key_of k)) (nokf (born_key_of k)) (hk_nok (born_key_of k))
     fd q R Ec Et tc (rdf (born_key_of k) q tc) rel fl fi h).
+Qed.
+
+Lemma born_kcapTs_free k : forallb (tau_free tg 0) (born_kcapTs k) = true.
+Proof.
+  have h := hk_free _ _ (born_key_of_in k) (hk_cont k). move: h.
+  rw /born_kcapTs /born_pcapTs. destruct (born_ppm (born_key_of k)) as [pm|] eqn:hp; [|exact id].
+  intros h. apply forallb_forall. intros x hx. apply in_map_iff in hx. destruct hx as [p [<- hpi]].
+  apply (proj1 (forallb_forall _ _) h). apply nth_In.
+  have ok := born_ppm_ok _ _ hp. have [_ hlt _ _] := born_pokb_split _ _ ok.
+  rw length_map. exact (hlt p hpi).
 Qed.
 
 Theorem born_fam_realization_k k cs b j Is :
@@ -799,16 +1052,34 @@ Theorem born_fam_realization_k k cs b j Is :
     (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs k cs) Is.
 Proof.
   have hin := born_key_of_in.
-  refine (born_fam_realization Σt wfr heq0 gt hgt tg mt caps nopi sht modeled dt φ [] instt v valid Bs Bsl fit blk
-    born_K (fun k => (born_key_of k).1.1) cmd selc hk_shape
-    (fun k => hk_decl _ _ (hin k) (hk_cont k)) (fun k => (born_key_of k).1.2) closed_uc
-    (fun k => hk_inst _ _ (hin k) (hk_cont k)) copies rk born_kkey born_kcapTs
-    (fun k => xokf (born_key_of k)) (fun k => nokf (born_key_of k)) _ _ hk_pasm hk_count hk_key_length
-    (fun k => hk_free _ _ (hin k) (hk_cont k)) (fun k => Pk (born_key_of k)) (fun k => hk_pnb _) _ _ (fun k => hk_xok (born_key_of k)) (fun k => hk_nok (born_key_of k))
-    hk_certl born_lokt_sound k cs b j Is).
-  - intros k0 b0 j0. rw hk_copies /born_kcapTs length_map. exact (hk_caps _ _ b0 j0 (hin k0) (hk_cont k0)).
-  - intros k0. rw /born_kcapTs length_map. exact (hk_pm _ _ (hin k0) (hk_cont k0)).
-  - intros k0. rw /born_kcapTs length_map. exact (hk_args _ _ (hin k0) (hk_cont k0)).
+  have hcaps : forall k0 b0 j0, nth_error (copies k0) b0 = Some j0 -> caps j0 = #|born_kcapTs k0|.
+  { intros k0 b0 j0. rw hk_copies born_kcapTs_length. exact (hk_caps _ _ b0 j0 (hin k0) (hk_cont k0)). }
+  assert (hfit : forall k0 cs0, born_fam_adm gt v [] born_K born_kcapTs k0 cs0 ->
+    pars_fit gt (cmd k0) (subst_instance_valuation (born_key_of k0).1.2 v)
+      (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs k0 cs0)).
+  { intros k0 cs0 ad. have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad. rw born_kcapTs_length in hl.
+    refine (transpS (fun l => pars_fit gt (cmd k0) (subst_instance_valuation (born_key_of k0).1.2 v) l)
+      (sym (born_Kf_unp k0 cs0 hl)) _).
+    refine (born_fam_Kf_fit Σt wfr heq0 gt hgt tg mt caps nopi sht modeled dt φ [] instt v valid Bs Bsl fit
+      born_K cmd (fun k => (born_key_of k).1.2) closed_uc born_okey born_ocapTs hk_count
+      (fun k => hk_free _ _ (hin k) (hk_cont k)) (fun k => Pk (born_key_of k)) (fun k => hk_pnb _) _ _
+      k0 _ (born_adm_unp k0 cs0 ad)).
+    - intros k1. rw /born_ocapTs length_map. exact (hk_pm _ _ (hin k1) (hk_cont k1)).
+    - intros k1. rw /born_ocapTs length_map. exact (hk_args _ _ (hin k1) (hk_cont k1)). }
+  refine (born_copy_realization_of_cert gt hgt tg mt caps nopi sht v [] (consistent_instance_length instt) Bs Bsl blk
+    born_K (fun k => (born_key_of k).1.1) cmd selc (fun k => (born_key_of k).1.2) closed_uc copies
+    (fun k => #|born_kcapTs k|) (born_fam_Kf gt tg mt caps v [] Bs born_K born_kkey born_kcapTs)
+    (born_fam_adm gt v [] born_K born_kcapTs) rk born_kkey born_kcapTs
+    (fun k => xokf (born_key_of k)) (fun k => nokf (born_key_of k)) born_lokt born_kkey_length (fun _ => eq_refl)
+    (fun k cs ad => born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad) born_kcapTs_free
+    (fun k cs ad => born_fam_adm_fit gt v [] born_K born_kcapTs _ _ ad)
+    (fun k cs _ => born_fam_Kf_key gt tg mt caps v [] Bs born_K born_kkey born_kcapTs cmd (fun k => (born_key_of k).1.2) k cs
+       (hk_pasm k) (hk_count k) (born_kkey_length k))
+    (fun k => hk_xok (born_key_of k)) (fun k => hk_nok (born_key_of k)) hk_certl born_lokt_sound
+    Σt modeled wfr heq0 dt φ valid instt fit hk_shape (fun k => hk_decl _ _ (hin k) (hk_cont k))
+    (fun k => hk_inst _ _ (hin k) (hk_cont k)) hcaps _ _ hfit k cs b j Is).
+  - intros k0 cs0 ad0. rw (born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad0). exact (eqS_refl _).
+  - intros k0 cs0 _. rw /born_fam_Kf born_fam_Kf_length born_kkey_length. exact (eqS_refl _).
 Qed.
 End BornReal.
 
@@ -826,7 +1097,7 @@ End BornLink.
     read off one decidable check of the table, the container of each key
     being the one of the environment and its copies the emitted ones. *)
 Section BornKeysOk.
-Context (dk : mvp_key) (rk : born_K -> nat).
+Context (dk : mvp_key) (kpm : mvp_key -> option (list nat)) (rk : born_K -> nat).
 Definition born_kcmd (k : born_K) : mutual_inductive_body :=
   match mvp_container Σ (born_key_of dk k) with Some c => c | None => md end.
 Definition born_kcopies (k : born_K) : list nat := mvp_bcopy_idx (born_key_of dk k) (born_kcmd k).
@@ -836,9 +1107,9 @@ Definition born_key_okb (k : born_K) : bool :=
   | Some c =>
     if mvp_icontainer (mvp_npr_full c) then if #|(born_key_of dk k).2| =? c.(ind_npars) then
       tau_icopies_certb_l tg mt (born_key_of dk k).1.1 c xpredT (born_key_of dk k).1.2 (born_kcopies k)
-        #|born_kcapTs dk k| (born_kkey dk k) (born_kcapTs dk k) (fun D X x A => xokf (born_key_of dk k) D X x A)
+        #|born_kcapTs dk kpm k| (born_kkey dk kpm k) (born_kcapTs dk kpm k) (fun D X x A => xokf (born_key_of dk k) D X x A)
         (fun D t t' => nokf (born_key_of dk k) D t t')
-        (born_lokt dk born_kcmd (fun _ => xpredT) born_kcopies rk k)
+        (born_lokt dk kpm born_kcmd (fun _ => xpredT) born_kcopies rk k)
     else false else false
   | None => false
   end.
@@ -865,9 +1136,9 @@ Qed.
 
 Lemma born_kok_facts k : [/\ iblock_shape (born_kcmd k) xpredT, #|(born_key_of dk k).2| = (born_kcmd k).(ind_npars) &
   tau_icopies_certb_l tg mt (born_key_of dk k).1.1 (born_kcmd k) xpredT (born_key_of dk k).1.2 (born_kcopies k)
-    #|born_kcapTs dk k| (born_kkey dk k) (born_kcapTs dk k) (fun D X x A => xokf (born_key_of dk k) D X x A)
+    #|born_kcapTs dk kpm k| (born_kkey dk kpm k) (born_kcapTs dk kpm k) (fun D X x A => xokf (born_key_of dk k) D X x A)
     (fun D t t' => nokf (born_key_of dk k) D t t')
-    (born_lokt dk born_kcmd (fun _ => xpredT) born_kcopies rk k) = true].
+    (born_lokt dk kpm born_kcmd (fun _ => xpredT) born_kcopies rk k) = true].
 Proof.
   have h := born_keys_okb_spec hokb k. move: h. rw /born_key_okb /born_kcopies /born_kcmd.
   destruct (mvp_container Σ (born_key_of dk k)) as [c|]; [|discriminate].
@@ -878,10 +1149,10 @@ Proof.
 Qed.
 
 Theorem born_fam_realization_kb k cs b j Is :
-  born_fam_adm gt v [] born_K (born_kcapTs dk) k cs -> nth_error (born_kcopies k) b = Some j ->
+  born_fam_adm gt v [] born_K (born_kcapTs dk kpm) k cs -> nth_error (born_kcopies k) b = Some j ->
   tau_img gt tg mt xpredT caps [] v Bs j (cs ++ Is) ≡
   iblock_original gt (born_key_of dk k).1.1 b (born_key_of dk k).1.2 v
-    (born_fam_Kf gt tg mt caps v [] Bs born_K (born_kkey dk) (born_kcapTs dk) k cs) Is.
+    (born_fam_Kf gt tg mt caps v [] Bs born_K (born_kkey dk kpm) (born_kcapTs dk kpm) k cs) Is.
 Proof.
   have hin := born_key_of_in dk.
   have hsh : forall k, iblock_shape (born_kcmd k) xpredT := fun k => let (a, _, _) := born_kok_facts k in a.
@@ -889,7 +1160,7 @@ Proof.
   have hpasm : forall k, assumption_context (born_kcmd k).(ind_params) := fun k => ibs_parameters _ _ (hsh k).
   have hcnt : forall k, #|(born_kcmd k).(ind_params)| = (born_kcmd k).(ind_npars) := fun k => ibs_count _ _ (hsh k).
   have hcu : forall k, closedu_instance 0 (born_key_of dk k).1.2 := fun k => hk_cu _ _ (hin k) (born_kok_cont k).
-  refine (born_fam_realization_k dk born_kcmd (fun _ => xpredT) born_kcopies rk hcu hpasm hcnt hkl ut_length
+  refine (born_fam_realization_k dk kpm born_kcmd (fun _ => xpredT) born_kcopies rk hcu hpasm hcnt hkl ut_length
     _ born_kok_cont (fun _ => eq_refl) hsh (fun k => let (_, _, a) := born_kok_facts k in a) k cs b j Is).
   intros k0 cs0 ad fd q R Ec Et tc rel fl fi _ _ hr.
   exact (born_hk_rd_alt dk born_kcmd hkl ut_length born_kok_cont k0 cs0 ad fd q R Ec Et tc rel fl fi

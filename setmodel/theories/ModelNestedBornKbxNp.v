@@ -88,7 +88,7 @@ Context (xokf : mvp_key -> list term -> term -> term -> term -> bool)
   (rdf : mvp_key -> nat -> term -> term) (rdok : mvp_key -> list term -> nat -> term -> bool)
   (dk : mvp_key) (rk : BornDen.born_K Tf -> nat).
 Hypothesis hnd : NoDup (mvp_bkeys Tf).
-Hypothesis hokb : BornDen.born_keys_okb tg mt rest md Tf xokf nokf rdf rdok dk rk = true.
+Hypothesis hokb : BornDen.born_keys_okb tg mt rest md Tf xokf nokf rdf rdok dk (fun _ => None) rk = true.
 Hypothesis hrdok : forall k fd q tc, rdok k fd q tc = true -> BornDen.born_rdalt tg Tf xokf nokf rdf k fd q tc = true.
 Let g' := tau_target_genv_at gt tg mt caps.
 Hypothesis hk_xok : forall φ v, satisfies v (global_ext_constraints (Σt, φ)) ->
