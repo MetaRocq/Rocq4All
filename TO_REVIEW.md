@@ -15832,3 +15832,11 @@ Template node `tStr names payload expansion`, replacing the elaboration into
 - Measurement tests in `setmodel` record the new typing constructor
   (`NestedMvpElabTests`, `NestedMvpElabDTests`, `NestedMvpReannotTests`),
   with the previous values in comments.
+- Decided: a literal denotes its expansion over the environment's own `String.ofList`,
+  `Char.ofNat`, `List` and `Nat`, as in Lean's kernel. A forged helper therefore changes
+  what a literal means but cannot make an ill-typed literal: the import tests that
+  forged `Char.ofNatAux`, `UInt8.ofNat` or `String.ofList` now expect acceptance. The
+  byte-list certificate tests are replaced by tampering with a checked `strLit` record
+  (a changed or shortened payload no longer matches its carried expansion and is rejected).
+  The nightly decision fixtures now locate the literal's user `LiteralLE.value` instead of
+  the deleted generated literal constant.
