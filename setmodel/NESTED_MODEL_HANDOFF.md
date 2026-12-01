@@ -1,3 +1,26 @@
+**RESUME HERE (run 167, 2026-12-01).** Native work only, no theory change. STOPPED at a failure outside the approved classes: the zeta (ZCN) image of the `typing` top produces a rank cycle between distinct born keys.
+1. **Native C2b over convSpec0 (scratch `r167/ext/{main.ml,TyExt.ml}`, built by `r167/mk.sh`; flags are untrusted generator side).**
+   - `RDU=n`: on a `toprd` reduct, iterates `mvp_n2round lk nfl orc tg (mvp_env_consts d)` (delta of env constants such as lift_typing0 and is_irrelevant, then beta), plus the ZW zeta walk, until a fixpoint.
+   - `RDC`: extends this to const-headed fields (`hdc`) and upA-headed fields (`mvp_toupa`) that mention tg.
+   - `RDF`: the first C2b branch applies only if it changes the reduct.
+   - `UPB`: an OCaml copy of mvp_ngen2. When `mvp_nbeta2` fails because the lambda domain is `up [I u ..]` and the app domain is `[I (up u) ..]`, it inserts `nc2_fun (nc2_ldom (nc2_old (nc_upind mi)))`, plus `nc2_lcod (nc2_pdom ..)` when needed, over all masks mi.
+   - `BTU=4`: needed because key 31 (def-All2) only appears under BTU.
+   - `BTR`: a BTU entry for an existing t0 with a different cert replaces the old cert. This fixed the array All_cons field: an old ft2 cert was shadowing the C2BU cert.
+   - Every cert stays inside the mvp_nc/mvp_nc2 grammar: delta/beta/zeta/upind/ldom/lcod/pdom.
+   - Command: `FBR=1 BTR=1 UPE=1 UPU=1 UPB=1 RDF=1 BTU=4 RDC=1 RDU=6 C2B=1 ZW=1 MVS=1 MVR=1 MVD=1 XO3=1 BZ=1 PERM=1 ZCN=1 ./ty.exe all top true` (run with `ulimit -s unlimited`).
+2. **Native result.**
+   - deep tau FAILs: 53 at the ZCN baseline, 0 now. All 80 copy ctors pass tau.
+   - gate fails {7,12,15,33}; 25 now passes. cert fails {21,23}. nkeys=80. keyfails {15,16,17,19,23-31,33,41,42,43,47,60-63}, i.e. the keys reachable from convSpec0.
+   - bfin (okb_final, gate 7 and 12): conjuncts 4 (keyb_bgb_p) and 6 (copy_capb_lb_l) fail; the other six pass.
+3. **Blocker (gate 33, `mvp_brank_okb`, NestedMvpBornRank.v).** The born-link graph has a 2-cycle between distinct keys: k19 = convSpec0 (copy idx 20) links 18 (k17), and k17 = conv_ctx_inst (copy idx 18) links 20 (k19). k15 is the top convSpec0 key; it links k16/k17/k19 and is not itself in the cycle. conv_ctx_inst nests convSpec0 and convSpec0 nests conv_ctx_inst, so this is real mutual nesting, not a generator artefact. `blink_r` / `born_copy_realization_r` allow only self-links (D138-1). Accepting it needs an SCC-level rank (mutually recursive copy groups) in the born realization, a model-core change that needs user approval. Without ZCN, convSpec0 is not a key and rank passes.
+   - Diagnostic: `RKD=1` prints `RK i name nidx links` (`r167/rk.txt`; the no-ZCN run is `r167/rk0.txt`).
+4. **Perf.**
+   - `mvp_brank` recomputes `mvp_blinks` and `mvp_bkey_at` in each of its #keys+1 rounds: 464 s of a 498 s gate at 80 keys.
+   - The native memoized `fast_brank` (`FBR=1`, same Jacobi iteration) brings the gate to 40.8 s.
+   - If this route goes ahead, `mvp_brank` (untrusted; only `mvp_brank_okb_spec` is used) should precompute the link table once.
+   - cert is still 496 s and was not profiled. C2b hook cost: about 16 s.
+5. **Not started:** Rocq let-in layer (R160-letin.md), Rocq C2b layer (R160-C2b.md), PT162 confirmation. They wait on the decision for 3.
+
 **RESUME HERE (run 166, 2026-12-01).** Step 1 (capture permutation in Rocq) is done, with the gate unchanged. Step 2 (let-in + C2b over convSpec0) is diagnosed natively only, with no theory change. Commits: 664543562, d68b91d60, c316c18bb, plus this handoff.
 1. **Rocq, capture permutation (approved option (ii)).**
    - New `NestedMvpBornPerm.v`: pure list facts (born_pmatch/pokb/pinv/rho/permute) and `born_kperm Σ md mt T pk k`. It is None on protected keys `pk`, when m<=1, when there is no copy/ctor, when the match is invalid, and when the match is the identity.
