@@ -15840,3 +15840,29 @@ Template node `tStr names payload expansion`, replacing the elaboration into
   (a changed or shortened payload no longer matches its carried expansion and is rejected).
   The nightly decision fixtures now locate the literal's user `LiteralLE.value` instead of
   the deleted generated literal constant.
+
+## 169. Declaration index: bounded sharing cache and shared AVL heights
+
+Decision: the declaration index keeps the same proved interface; two changes
+reduce what stays live, one in Rocq and one in trusted glue.
+
+- The declaration index map (`TemplateDeclarationIndexKey.Map`) is now
+  `FMapAVL.IntMake SharedZ_as_Int DeclarationKey` instead of
+  `FMapAVL.Make DeclarationKey` (which is `IntMake Z_as_Int`).
+  `SharedZ_as_Int` is `Z_as_Int` except that `add n 1` goes through
+  `shared_succ`, which returns closed literals for heights 1 to 64, so the
+  extracted tree stores one shared height value instead of a freshly
+  allocated binary integer per node. `shared_succ_spec` proves
+  `shared_succ n = Z.add n 1`, and `i2z` is the identity, so every `Int`
+  law holds exactly as for `Z_as_Int`.
+- Trusted glue (not Rocq): `pipeline/declaration_index_cache.ml` keeps at
+  most 16 recently shared indexes, each held through an ephemeron on its
+  environment and only for top-level requests, instead of an ephemeron table
+  keyed by every environment tail. `template_index_witness` shares the index
+  of every tail, and every tail of a live environment is itself live, so the
+  ephemeron keys never died and the index of every tail (each with its own
+  fresh AVL path) stayed reachable. The glue is extracted for
+  `template_share_index ds compute := compute tt`; it still either computes
+  or returns a previously computed result of `compute` for the same
+  (physically equal) list, as before. No new Extract Constant.
+- Statements whose meaning changes: none.
