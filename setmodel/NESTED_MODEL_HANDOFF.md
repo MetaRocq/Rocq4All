@@ -1,3 +1,36 @@
+**RESUME HERE (run 164, 2026-12-01).** Diagnosis run; no theory change committed. STOPPED on a decision: option (a) for keys 16/19 (fix the capture order in the untrusted generator) cannot work. The typing top cannot pass natively without changing how a trusted born key orders its captures.
+1. **Root cause of keys 16/19 and of cert 21** (native, scratch r164/ext over r161/ty/ext, r164/mk.sh):
+   - The two born tables key their occurrences differently. The compile table `mvp_btab_bixk_n3` (via `mvp_bixn_norm`) first replaces inner occurrences in the tInd args with born refs, then keys and orders the captures (`mvp_bix_order`) over those normalized args.
+   - The born-route table `mvp_btabu` and `born_bky0` key over the raw args.
+   - `mvp_bix_idx` lists the captures of an inner born ref in reverse (`map tRel (rev cs)`), so the first-occurrence order differs as soon as a key arg contains a nested occurrence with several captures.
+   - For key 16 (j=20): raw cs = 2,5,6,3,9,10,7,8,4,11 (reversed, this is ITX); normalized cs = 2,5,6,3,11,4,8,7,10,9 (reversed, this is IT). Key 19 (CT vs CAP, first 6 reversed) has the same cause.
+   - Only C2b reducts create such args (the All2i_cons field R i x y reduces to `up [prod.0 [All2 ..] [prod.0 (up [All_local_env_c .. target ..])] ..]`).
+   - The generator only emits reduction certificates. No certificate can change which args are nested, so no generator change can make the two orders agree.
+   - **Decision needed:** make bky0/btabu key over born-normalized args (or make n3 key over raw args), or let `born_lok` compare `it`/`itx` up to the capture permutation. Either is a change to the trusted key or born route, which run 164 was told not to make.
+2. **Generator-only mitigation (tried, NOT committed; patch in scratch r164/cf-filter.patch):**
+   - `mvp_ngen2ru_ents_w wo wc` (selector; old name = `_w true true`), plus `mvp_btab_agreeb` and `mvp_c2b_keep`. `mvp_c2b_keep` keeps each C2b entry, greedily, only if `mvp_btab_bixk_n3` and `mvp_btabu` still agree on keys and capture types with that entry.
+   - It builds and costs nothing in time (NormGenRu 4.06 to 4.04 s, BornGate 7.22 to 7.11, BornFold 7.43 to 7.42).
+   - Native (`CF=2` prototype in main.ml): keyfails {} and cert fails {9} (cert 21 fixed). But it drops the All2i C2b entry, so a tau FAIL comes back at body 17 All2i_cons f12 and the gate stays at {7,12,25}. It is a trade-off, not progress, so it was reverted.
+3. **Gate {7,12,25} diagnosed:**
+   - Gate list layout: 0 to 3 are pre checks; 4 is kkbx_pre; 5 to 24 are stepchk; 25 onwards is xokb.
+     - 7 = `mvp_born_okb_final` on b; 12 = the same on bo; 25 = `tau_block_okb tg mt`.
+     - In both 7 and 12 the failing conjuncts are 5 (`mvp_copies_validb_bsh`) and 7 (`mvp_origs_validb_bsh`); bfin = 1111101011111010.
+   - All three come only from the tau/constructor validity of mt.
+     - Without the filter (current HEAD behaviour), the only tau FAIL is body 0 type_Conv f8 (convSpec0, let-in, same as cert 9).
+     - With the filter there is also body 17 All2i_cons f12.
+   - So the let-in layer is the only thing left on the gate side, and keys 16/19 (item 1) are the only thing left on the cert side.
+4. **Let-in layer, re-simulated natively (`ZCN=1`, now a TyExt.ml env-override hook in r164/ext; env replaced by its `mvp_zeta_block` image):**
+   - Cert 9 passes, but: gate fails {7,12,15,25}; cert fails {21,23}; nkeys 37, keyfails {15,18,30,34} (with CF=2: 34 keys, keyfails {15,18}); gate 52 to 56 s, cert 41 to 47 s.
+   - 56 to 58 tau FAILs inside the convSpec0 copies (bodies 16, 19) and the new keys. Examples:
+     - conv_PI f7: `is_irrelevant @ (upA .. target ..) @ ..` needs δ of an env constant whose body is a Σ/Box container.
+     - localenv_cons_abs f6: `(λ context. upA (lift_typing0 @ λ.. up ((λ.. up target) @ ..)))` needs a β under upA, then δ of lift_typing0.
+   - These are C2b-class fields (constant unfolding plus β), but their keys run into the same capture-order problem as item 1. Building the let-in layer (1050 to 2250 lines) before item 1 is decided would not get the typing top to pass, so it was not started.
+5. **Verification:** HEAD theories equal de976f6c9 (generator edit reverted and rebuilt); make real-all `-q` 0; check-build-coverage 0. No theory edit, so PA and long-test-cs are unchanged from run 163. origin/fully-annotated-syntax has not moved.
+6. **Native tool (scratch r164):**
+   - Baseline: `CF=? C2B=1 ZW=1 MVS=1 MVR=1 MVD=1 XO3=1 BZ=1 ./ty.exe all top true`.
+   - New flags: `CF=1|2` (C2b agreement filter: all-or-nothing or greedy), `BTU=n` (iterate C2b over btabu keys: no new entries), `ZCN=1` (let-in simulation), `RDFP` (rdf/cs debug print in bky0).
+   - Commands: `deep top true all`, `bfin true`, `ctor true I J`.
+
 **RESUME HERE (run 163, 2026-12-01).** Steps 1 to 3 of the approved order are built and proved in Rocq. STOPPED before step 4 (let-in container layer). Typing top still fails natively; keys 16/19 now hit a capture-order mismatch that needs a decision (item 3).
 1. **Commits (linear on a62d16190, not pushed):**
    - 0a0622422 (step 1, key 17). NestedMvpXOracle.v: `mvp_xoko_c cvy` (mvp_xoko = instance at mvp_xo_cvy); `mvp_xo_cvu` = d2, else d2u (lowers an `up` inferred type, then δ-unfolds `context`); `mvp_xo_cvu_sound`; `mvp_xoko_c_inv`/`mvp_xoko_c_typed` (the old names are instances). ModelNestedTauSource.v: `tau_xoko_c_mem_mt` (old `tau_xoko_mem_mt` is an instance) plus `tau_xoku_mem_mt`. ModelNestedBetaInst.v: lazy `mvp_xoko_c rest (mvp_xo_cvu rest)` arm in `born_xokc`, with a new premise on `born_xokc_mem`, discharged in ModelNestedBornOrc.v `born_hk_xokc`.
