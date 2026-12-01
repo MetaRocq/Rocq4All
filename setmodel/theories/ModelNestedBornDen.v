@@ -315,7 +315,10 @@ Definition born_rdalt_r159 (k : mvp_key) (fd : list term) (q : nat) (tc : term) 
     before the β-step ([mvp_betahduc]), as a lazy last disjunct. *)
 Definition born_rdalt (k : mvp_key) (fd : list term) (q : nat) (tc : term) : bool :=
   if born_rdalt_r159 k fd q tc then true
-  else mvp_betahduc (xokf k) (fd ++ List.rev (map nb_type (mvp_bcaps Tf k))) (tau_spec k.1.2 k.2 q tc) (rdf k q tc).
+  else if mvp_betahduc (xokf k) (fd ++ List.rev (map nb_type (mvp_bcaps Tf k))) (tau_spec k.1.2 k.2 q tc) (rdf k q tc)
+  then true
+  (* run 163: β/ζ development under binders on both sides ([BornBz.mvp_bzcmp], key 16) *)
+  else BornBz.mvp_bzcmp (xokf k) (fd ++ List.rev (map nb_type (mvp_bcaps Tf k))) (tau_spec k.1.2 k.2 q tc) (rdf k q tc).
 
 Lemma born_rdalt_of_r159 k fd q tc : born_rdalt_r159 k fd q tc = true -> born_rdalt k fd q tc = true.
 Proof. rw /born_rdalt. by move=> ->. Qed.
@@ -739,7 +742,7 @@ Proof.
   intros k cs ad fd q R Ec Et tc rel fl fi h.
   move: h. rw /born_rdalt.
   destruct (born_rdalt_r159 _ _ _ _) eqn:h0; last first.
-  1:{ (* run 160: the arity lift at the head dropped ([mvp_betahduc]) *)
+  1:{ (* run 160: the arity lift at the head dropped ([mvp_betahduc]); run 163: [BornBz.mvp_bzcmp] *)
     intros hu.
     have hfr := hk_free _ _ (born_key_of_in k) (hk_cont k).
     have hl := born_fam_adm_length gt v [] born_K born_kcapTs _ _ ad.
@@ -748,8 +751,11 @@ Proof.
       ut_length #|mvp_bcaps Tf (born_key_of k)| (born_key_of k).2
       (map nb_type (mvp_bcaps Tf (born_key_of k))) _ Bs cs (hk_key_length k) (length_map _ _) hl Bsl hfr
       (born_fam_adm_fit gt v [] born_K born_kcapTs _ _ ad) fd q R Ec Et rel fl fi.
-    refine (mvp_betahduc_sound _ _ _ junk _ _ _ _ _ mem hu).
-    intros X x A hx. refine (hk_xok (born_key_of k) _ _ _ x A (fun _ => mem) hx). }
+    move: hu. destruct (mvp_betahduc _ _ _ _) eqn:hu; intros hz.
+    - refine (mvp_betahduc_sound _ _ _ junk _ _ _ _ _ mem hu).
+      intros X x A hx. refine (hk_xok (born_key_of k) _ _ _ x A (fun _ => mem) hx).
+    - refine (BornBz.mvp_bzcmp_sound g' w junk (xokf (born_key_of k)) _ _ _ _ _ mem hz).
+      intros D0 γ0 X x A hm hx. exact (hk_xok (born_key_of k) D0 X γ0 x A hm hx). }
   intros _. move: h0. rw /born_rdalt_r159.
   destruct (mvp_betahd2c _ _ _ _) eqn:hb2.
   1:{ (* run 144: the two-level β head ([mvp_betahd2c]) *)
