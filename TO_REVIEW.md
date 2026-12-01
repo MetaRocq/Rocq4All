@@ -15866,3 +15866,20 @@ reduce what stays live, one in Rocq and one in trusted glue.
   or returns a previously computed result of `compute` for the same
   (physically equal) list, as before. No new Extract Constant.
 - Statements whose meaning changes: none.
+
+## 169. Translator parse tables as a three-constructor trie
+
+Decision: the translator parse tables (`rs_names`, `rs_levels`, `rs_exprs`
+of `LeanTranslate.rstate`) are now `ParseTable.t`, a positive trie with
+three constructors (`Leaf`, `Hole l r`, `Entry l x r`) in place of
+`PositiveMap.t` (`Node l (option x) r`): an entry is one block of four words
+instead of a node plus a `Some` box.
+
+- New statements: `ParseTable.gempty`, `gleaf`, `gss`, `gso`, the same
+  facts as their `PositiveMap` namesakes.
+- Statements whose meaning changes: none. Lemmas of `LeanNormProps` that
+  mention `PositiveMap.find` on these fields now mention `ParseTable.find`;
+  they are the same statements over the new table type.
+- Not done: dropping parse entries while streaming. Export ids are
+  deduplicated globally, so any later line may reference any earlier
+  expression; no streaming criterion can prune `rs_exprs` soundly.
