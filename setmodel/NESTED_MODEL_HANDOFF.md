@@ -1,3 +1,21 @@
+**RESUME HERE (run 165, 2026-12-01).** Option (b2) prototyped natively. No theory change committed. STOPPED on a soundness decision (see 3).
+1. **Native (b2) prototype**, scratch r165/ext over r161/ty/ext (build: r165/mk.sh; after editing TyExt.ml, `rm ext/main.cmx` before relinking). Patch source: r165/perm.ml.
+   - `born_kperm k`, active with flag PERM=1 (PERMD=1 prints it). It is computed, not guessed: stable first-unused matching of the first copy's first ctor capture arg types (`firstn m (rev cstr_args)`) against `born_kcapTs k`. It is identity when they agree, when m<=1, or when there is no copy or ctor.
+   - Defines `pm[p]` = the old position at new position p.
+   - Permuted key data: `kcapTs' = map (nth pm) kcapTs` and `kkey' = map (rename rho) kkey`, with `rho i = m-1-pinv(m-1-i)` on i<m (native: `subst s 0 (lift m m t)`).
+   - `born_bky_k` returns `itx' = permute pm_{k'} (map (ren_k at depth q) itx)`. The source key's captures sit at q..q+m-1 and are renamed by rho_k. The `born_lokt` rdf==tt fallback compares `ren_k q (rdf ..)`.
+   - Result (`C2B=1 ZW=1 MVS=1 MVR=1 MVD=1 XO3=1 BZ=1 PERM=1 ./ty.exe all top true`): gate fails {7,12,25} (unchanged, 17.8 s); cert fails {9} only; keyfails {}; nkeys=21 (9.8 s). Only key 19 is permuted (pm=[5,4,3,2,1,0,6,7,8,9]). The run 164 cf-filter is not needed.
+   - Without the renaming of the source captures, key 19's own link (tc=#1, tt=target.19) still failed: the rdf reduct is in raw numbering.
+2. **Rocq plan, BornDen (BornLink)**:
+   - Generalise born_kkey/born_kcapTs/born_bky_k/born_lokt in place, with perm=id giving the old definitions. Conversion lemmas: `interp_rename` (ModelInterp.v:424) with `tau_cap_env m (pi cs)` composed with rho equal pointwise to `tau_cap_env m cs`. adm transfers because the capture types are read in junk env.
+   - hk_rd / born_hk_rd_alt and born_lokt_sound must be restated: the raw world uses env `Et o ren_q`, and `tau_mix q Ec Et o ren_q = tau_mix q Ec (Et o ren_q)`.
+3. **Soundness blocker (decision needed)**:
+   - `born_fam_realization_kb` feeds `born_hreal_of_kb` (ModelNestedBornHcorr.v:737) and `born_block_hreal` (ModelNestedBornBlock.v:140). There `hreal` is stated for ALL table keys in RAW capture order: `tau_img j (cs ++ Is) == iblock_original .. (Kf_raw cs) Is`.
+   - The consumers are the top-block translation `mvp_arg_k_ix` (NestedMvpShareIx.v:35), which references inner keys' copies with `mvp_ref_idx n cs (CAP ..)` in raw order.
+   - For a permuted key, the copy is in n3 order. Raw `hreal` is then false, and only `tau_img j (pi cs ++ Is) == ..` holds.
+   - So (b2) needs either (i) a decidable gate condition that keys referenced by the top-block translation (K = inner keys / `keys`) have identity permutation, with `hreal` restricted to those keys (an interface change in Hcorr/BornBlock), or (ii) a permutation-aware top translation. It is unknown whether key 19 is reachable from the typing top translation. Check natively before choosing (i): is perm(k)=id for every k in the top block inner keys?
+4. Untouched: layers 2 (let-in) and 3 (Rocq typing top). Gate {7,12,25} and cert 9 remain (convSpec0 let-in).
+
 **RESUME HERE (run 164, 2026-12-01).** Diagnosis run; no theory change committed. STOPPED on a decision: option (a) for keys 16/19 (fix the capture order in the untrusted generator) cannot work. The typing top cannot pass natively without changing how a trusted born key orders its captures.
 1. **Root cause of keys 16/19 and of cert 21** (native, scratch r164/ext over r161/ty/ext, r164/mk.sh):
    - The two born tables key their occurrences differently. The compile table `mvp_btab_bixk_n3` (via `mvp_bixn_norm`) first replaces inner occurrences in the tInd args with born refs, then keys and orders the captures (`mvp_bix_order`) over those normalized args.
