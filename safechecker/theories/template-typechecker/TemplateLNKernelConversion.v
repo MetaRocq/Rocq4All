@@ -24596,6 +24596,506 @@ Local Definition counted_neutral_shortcut l h :=
   TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shape h &&
   template_partial_shortcut (trans l) (trans h).
 
+Local Lemma counted_boolean_compare_bind (query : template_split_request)
+    (reply : template_split_response query -> option bool)
+    (next : unit -> TemplateSplit.action bool) answer cost :
+  TemplateDeltaFreeWork.weighted case_calls
+    (o_rec query (fun result => match reply result with
+      | Some true => next tt | Some false => o_ret (Some false) | None => o_ret None
+      end)) (Some answer) cost ->
+  exists result decision used,
+    case_calls query result used /\ reply result = Some decision /\ used < cost /\
+    if decision then
+      exists rest, TemplateDeltaFreeWork.weighted case_calls (next tt) (Some answer) rest /\
+        rest < cost
+    else answer = false.
+Proof.
+  intro measured.
+  destruct (counted_split_option_bind declarations universes query reply
+    (fun decision : bool => if decision then next tt else o_ret (Some false)) answer cost measured)
+    as (result & decision & used & rest & observed & replied & continued & smaller & bounded).
+  exists result, decision, used. repeat split; try assumption.
+  destruct decision; [now exists rest|].
+  now depelim continued.
+Qed.
+
+Local Definition counted_recursive_signatures Γ Δ (ds es : PCUICEnvironment.mfixpoint) :=
+  TemplateSplit.compare_list (fun d e : TemplateBasicAst.def Ast.term =>
+    if Nat.eqb d.(TemplateBasicAst.rarg) e.(TemplateBasicAst.rarg) &&
+      ReflectEq.eqb d.(TemplateBasicAst.dname).(binder_relevance) e.(TemplateBasicAst.dname).(binder_relevance)
+    then TemplateSplit.types (trans_local Γ) (trans_local Δ) d.(TemplateBasicAst.dtype) e.(TemplateBasicAst.dtype)
+    else o_ret (Some false)) (map template_erased_definition ds) (map template_erased_definition es).
+
+Local Lemma counted_split_recursive_signatures Γ Δ target limit depthL depthR :
+  counted_split_comparisons_below limit ->
+  split_comparison_context Γ target -> split_comparison_context Δ target ->
+  forall ds es answer work,
+    All (fun d : BasicAst.def sort term => typing Σ Γ d.(dtype) (tSort d.(dsort))) ds ->
+    All (fun d : BasicAst.def sort term => typing Σ Δ d.(dtype) (tSort d.(dsort))) es ->
+    TemplateDeltaFreeWork.weighted case_calls (counted_recursive_signatures Γ Δ ds es)
+      (Some answer) work ->
+    work < limit ->
+    orec_returns step (lift_comparison (compare_signatures (locals target)
+      (read_signatures (length target) depthL (map template_erased_definition ds))
+      (read_signatures (length target) depthR (map template_erased_definition es)))) (Some answer) /\
+    (answer = true <-> ∥ All2 (ranked_signature_agrees target) ds es ∥).
+Proof.
+  intros earlier movedL movedR ds. induction ds as [|d ds IH];
+    intros es answer work typedL typedR measured bounded; destruct es as [|e es].
+  - depelim measured. split; [constructor|].
+    split; [intros; apply sq; constructor|reflexivity].
+  - depelim measured. split; [constructor|].
+    split; [discriminate|intros [paired]; depelim paired].
+  - depelim measured. split; [constructor|].
+    split; [discriminate|intros [paired]; depelim paired].
+  - depelim typedL. depelim typedR.
+    match goal with
+    | left : typing _ Γ (dtype d) _, right : typing _ Δ (dtype e) _ |- _ =>
+      rename left into sortedL; rename right into sortedR
+    end.
+    cbn [counted_recursive_signatures map TemplateSplit.compare_list template_erased_definition
+      TemplateBasicAst.map_def TemplateBasicAst.rarg TemplateBasicAst.dname TemplateBasicAst.dtype] in measured.
+    cbn [map read_signatures compare_signatures template_erased_definition
+      TemplateBasicAst.map_def TemplateBasicAst.rarg TemplateBasicAst.dname TemplateBasicAst.dtype].
+    destruct (Nat.eqb d.(rarg) e.(rarg) &&
+      ReflectEq.eqb d.(dname).(binder_relevance) e.(dname).(binder_relevance)) eqn:metadata.
+    2: { depelim measured. split; [constructor|]. split; [discriminate|].
+         intros [pairs]. depelim pairs. destruct r as [index [name _]].
+         change (d.(dname).(binder_relevance) = e.(dname).(binder_relevance)) in name.
+         rewrite index, name, Nat.eqb_refl, ReflectEq.eqb_refl in metadata. discriminate. }
+    apply andb_true_iff in metadata as [index relevance].
+    apply Nat.eqb_eq in index. apply ReflectEq.eqb_eq in relevance.
+    set (query := split_compare (trans_local Γ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
+      (trans_local Δ) (Ast.tSort Sort.type0) (Sort.super Sort.type0) (trans d.(dtype)) (trans e.(dtype))).
+    destruct (counted_boolean_compare_bind query (fun x => x) _ answer work measured)
+      as (result & decision & cost & observed & returned & smaller & tail).
+    subst result.
+    pose proof (compared := earlier Γ Δ target d.(dtype) e.(dtype) d.(dsort) e.(dsort)
+      (Some decision) cost (Nat.lt_trans _ _ _ smaller bounded) movedL movedR sortedL sortedR observed).
+    pose proof (correct := counted_split_verdict Γ Δ target d.(dtype) e.(dtype) d.(dsort) e.(dsort)
+      decision cost movedL movedR sortedL sortedR observed).
+    change (orec_returns step (lift_comparison (and_then
+      (compare (locals target) (quote target d.(dtype)) (quote target e.(dtype)))
+      (fun _ => compare_signatures (locals target)
+        (read_signatures (length target) depthL (map template_erased_definition ds))
+        (read_signatures (length target) depthR (map template_erased_definition es))))) (Some answer) /\
+      (answer = true <-> ∥ All2 (ranked_signature_agrees target) (d :: ds) (e :: es) ∥)).
+    destruct decision.
+    + destruct tail as [rest [continued below]].
+      destruct (IH es answer rest typedL typedR
+        continued (Nat.lt_trans _ _ _ below bounded)) as [replayed keeps].
+      split; [eapply coupled_and_then_progress; eassumption|].
+      split.
+      * intro yes. destruct (proj1 keeps yes) as [pairs]. apply sq. constructor.
+        -- exact (conj index (conj relevance (proj1 correct eq_refl))).
+        -- exact pairs.
+      * intros [pairs]. depelim pairs. apply (proj2 keeps). now apply sq.
+    + subst answer. split; [eapply coupled_and_then_progress; [exact compared|constructor]|].
+      split; [discriminate|]. intros [pairs]. depelim pairs.
+      exact (proj2 correct (proj2 (proj2 r))).
+Qed.
+
+Local Lemma counted_read_assumptions_context (fields : Ast.Env.context) raw :
+  Forall (fun d => TemplateBasicAst.decl_body d = None) fields ->
+  H.head_context (K.read_context (fields ++ raw)) =
+    map (fun d => ((TemplateBasicAst.decl_name d).(binder_relevance), @None K.term)) fields ++
+      H.head_context (K.read_context raw).
+Proof.
+  induction 1 as [|[name [body|] ty] rest absent all IH]; [reflexivity|discriminate|].
+  change ((name.(binder_relevance), None) :: H.head_context (K.read_context (rest ++ raw)) =
+    (name.(binder_relevance), None) ::
+      (map (fun d => ((TemplateBasicAst.decl_name d).(binder_relevance), @None K.term)) rest ++
+        H.head_context (K.read_context raw))).
+  exact (f_equal (cons (name.(binder_relevance), @None K.term)) IH).
+Qed.
+
+Local Lemma counted_fix_head_context Γ (ds : PCUICEnvironment.mfixpoint) :
+  H.head_context (locals (Γ ,,, fix_context ds)) =
+    rev (map (fun d => (d.(dname).(binder_relevance), @None K.term)) ds) ++ H.head_context (locals Γ).
+Proof.
+  assert (view : forall k,
+    map (fun d => ((TemplateBasicAst.decl_name d).(binder_relevance), @None K.term))
+      (trans_local (PCUICLiftSubst.fix_context_gen k ds)) =
+    rev (map (fun d => (d.(dname).(binder_relevance), @None K.term)) ds)).
+  { intros k. unfold PCUICLiftSubst.fix_context_gen, trans_local.
+    rewrite !List.map_rev.
+    apply (f_equal (@rev (relevance * option K.term))).
+    revert k. induction ds; intros k; cbn; [reflexivity|now rewrite IHds]. }
+  assert (assumptions : forall k,
+    Forall (fun d => TemplateBasicAst.decl_body d = None) (trans_local (PCUICLiftSubst.fix_context_gen k ds))).
+  { clear view. intros k. unfold PCUICLiftSubst.fix_context_gen, trans_local.
+    rewrite List.map_rev. apply Forall_rev. revert k.
+    induction ds; intros k; cbn; [constructor|constructor; [reflexivity|apply IHds]]. }
+  change (H.head_context (K.read_context (trans_local (fix_context ds ++ Γ))) =
+    rev (map (fun d => (d.(dname).(binder_relevance), @None K.term)) ds) ++ H.head_context (locals Γ)).
+  assert (context_view : trans_local (fix_context ds ++ Γ) = trans_local (fix_context ds) ++ trans_local Γ).
+  { unfold trans_local. apply List.map_app. }
+  rewrite context_view, counted_read_assumptions_context.
+  all: change (fix_context ds) with (PCUICLiftSubst.fix_context_gen 0 ds).
+  - exact (f_equal (fun xs => xs ++ H.head_context (locals Γ)) (view 0)).
+  - exact (assumptions 0).
+Qed.
+
+Local Lemma counted_signature_relevances target ds es :
+  All2 (ranked_signature_agrees target) ds es ->
+  map (fun (d : BasicAst.def sort term) => (d.(dname).(binder_relevance), @None K.term)) ds =
+  map (fun (d : BasicAst.def sort term) => (d.(dname).(binder_relevance), @None K.term)) es.
+Proof.
+  intro signatures. induction signatures as [|d e ds es [_ [same _]] _ IH]; cbn; [reflexivity|].
+  change (d.(dname).(binder_relevance) = e.(dname).(binder_relevance)) in same.
+  now rewrite same, IH.
+Qed.
+
+Local Lemma counted_split_recursive_contexts Γ Δ target ds es :
+  split_comparison_context Γ target -> split_comparison_context Δ target ->
+  wf_local Σ (Γ ,,, fix_context ds) -> wf_local Σ (Δ ,,, fix_context es) ->
+  All2 (ranked_signature_agrees target) ds es ->
+  ∥ split_comparison_context (Γ ,,, fix_context ds) (target ,,, fix_context ds) ×
+    split_comparison_context (Δ ,,, fix_context es) (target ,,, fix_context ds) ∥.
+Proof.
+  intros movedL movedR localL localR signatures.
+  pose (underL := split_context_extend Γ target (fix_context ds) movedL localL).
+  pose (underR := split_context_extend Δ target (fix_context es) movedR localR).
+  assert (chains : ∥ All2 (fun (d e : BasicAst.def sort term) =>
+    Chain Σ target d.(dtype) e.(dtype)) ds es ∥).
+  { apply All2_sq. eapply All2_impl; [exact signatures|].
+    intros d e [_ [_ chain]]. exact (box chain). }
+  destruct chains as [chains].
+  assert (heads : H.head_context (locals (target ,,, fix_context es)) =
+    H.head_context (locals (target ,,, fix_context ds))).
+  { rewrite !counted_fix_head_context.
+    now rewrite (counted_signature_relevances _ _ _ signatures). }
+  apply sq. split; [exact underL|].
+  eapply split_context_trans; [exact underR|]. split; [|exact heads].
+  exact (PCUICSafeConversionView.ctx_moves_fix_context_chain wfΣ target ds es
+    (EC.ctx_moves_left_wf underL.1) (EC.ctx_moves_left_wf underR.1) chains).
+Qed.
+
+Local Definition counted_recursive_body Γ Δ (ds es : PCUICEnvironment.mfixpoint)
+    (d e : TemplateBasicAst.def Ast.term) :=
+  TemplateSplit.compare
+    (template_fix_context (map template_erased_definition ds) ++ trans_local Γ)
+    (TemplateSyntaxSharing.shared_lift (length ds) 0 d.(TemplateBasicAst.dtype))
+    (template_relevance_sort d.(TemplateBasicAst.dname).(binder_relevance))
+    (template_fix_context (map template_erased_definition es) ++ trans_local Δ)
+    (TemplateSyntaxSharing.shared_lift (length es) 0 e.(TemplateBasicAst.dtype))
+    (template_relevance_sort e.(TemplateBasicAst.dname).(binder_relevance))
+    d.(TemplateBasicAst.dbody) e.(TemplateBasicAst.dbody).
+
+Local Lemma counted_split_recursive_bodies Γ Δ target ds es limit :
+  counted_split_values_below limit ->
+  split_comparison_context Γ target -> split_comparison_context Δ target ->
+  split_comparison_context (Γ ,,, fix_context ds) (target ,,, fix_context ds) ->
+  split_comparison_context (Δ ,,, fix_context es) (target ,,, fix_context ds) ->
+  length ds = length es ->
+  forall us vs answer work,
+    All (on_def_type (lift_typing1 (typing Σ)) Γ) us ->
+    All (on_def_type (lift_typing1 (typing Σ)) Δ) vs ->
+    All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) us ->
+    All (on_def_body (lift_typing1 (typing Σ)) (fix_context es) Δ) vs ->
+    All2 (ranked_signature_agrees target) us vs ->
+    TemplateDeltaFreeWork.weighted case_calls
+      (TemplateSplit.compare_list (counted_recursive_body Γ Δ ds es)
+        (map template_erased_definition us) (map template_erased_definition vs)) (Some answer) work ->
+    work < limit ->
+    orec_returns step (lift_comparison (compare_arguments (locals (target ,,, fix_context ds))
+      (map (fun d => K.syntax (quote (target ,,, fix_context ds) d.(dbody))) us)
+      (map (fun d => K.syntax (quote (target ,,, fix_context ds) d.(dbody))) vs))) (Some answer) /\
+    (answer = true <-> ∥ All2 (fun (d e : BasicAst.def sort term) =>
+      Chain Σ target d.(dtype) e.(dtype) ×
+      convSpec0 typing Σ (target ,,, fix_context ds) d.(dbody) e.(dbody)
+        (lift0 (length (fix_context ds)) d.(dtype)) ×
+      Box (d.(rarg) = e.(rarg)) ×
+      Box (eq_binder_annot d.(dname) e.(dname)) ×
+      Box (relevance_of_sort d.(dsort) = relevance_of_sort e.(dsort))) us vs ∥).
+Proof.
+  intros earlier movedL movedR underL underR lengths.
+  assert (contextL : trans_local (Γ ,,, fix_context ds) =
+    template_fix_context (map template_erased_definition ds) ++ trans_local Γ).
+  { unfold app_context, trans_local at 1. rewrite List.map_app. now rewrite <- trans_fix_context. }
+  assert (contextR : trans_local (Δ ,,, fix_context es) =
+    template_fix_context (map template_erased_definition es) ++ trans_local Δ).
+  { unfold app_context, trans_local at 1. rewrite List.map_app. now rewrite <- trans_fix_context. }
+  intros us vs answer work typesL typesR termsL termsR signatures.
+  revert answer work typesL typesR termsL termsR.
+  induction signatures as [|d e us vs [index [name [chain]]] signatures IH]; intros answer work typesL typesR termsL termsR measured bounded.
+  - depelim measured. split; [constructor|].
+    split; [intros; apply sq; constructor|reflexivity].
+  - depelim typesL. depelim typesR. depelim termsL. depelim termsR.
+    set (body_typeL := lift0 (length (fix_context ds)) d.(dtype)).
+    set (body_typeR := lift0 (length (fix_context es)) e.(dtype)).
+    destruct (def_body_typing (sq o1)) as [typedL].
+    destruct (def_body_typing (sq o2)) as [typedR].
+    destruct (def_type_typing (sq o)) as [sortL].
+    destruct (def_type_typing (sq o0)) as [sortR].
+    destruct (def_lifted_sorting (sq wfΣ) (sq typedL) (sq sortL)) as [sortedL].
+    destruct (def_lifted_sorting (sq wfΣ) (sq typedR) (sq sortR)) as [sortedR].
+    assert (types : Chain Σ (target ,,, fix_context ds) body_typeL body_typeR).
+    { unfold body_typeL, body_typeR. rewrite !fix_context_length, <- lengths.
+      pose proof (lifted := chain_weakening_0 wfΣ (Γ' := fix_context ds) (EC.ctx_moves_left_wf underL.1) chain).
+      now rewrite fix_context_length in lifted. }
+    pose proof (flagL := template_binder_relevance_sort o).
+    pose proof (flagR := template_binder_relevance_sort o0).
+    cbn [map TemplateSplit.compare_list counted_recursive_body template_erased_definition
+      TemplateBasicAst.dname TemplateBasicAst.dtype TemplateBasicAst.dbody] in measured.
+    unfold counted_recursive_body, TemplateSplit.compare at 1 in measured.
+    cbn [template_erased_definition TemplateBasicAst.dname TemplateBasicAst.dtype TemplateBasicAst.dbody] in measured.
+    rewrite <- contextL, <- contextR, !shared_lift_exact, <- !fix_context_length, <- !trans_lift in measured.
+    set (query := split_compare (trans_local (Γ ,,, fix_context ds)) (trans body_typeL)
+      (template_relevance_sort d.(dname).(binder_relevance))
+      (trans_local (Δ ,,, fix_context es)) (trans body_typeR)
+      (template_relevance_sort e.(dname).(binder_relevance)) (trans d.(dbody)) (trans e.(dbody))).
+    destruct (counted_boolean_compare_bind query (fun x => x) _ answer work measured)
+      as (result & decision & cost & observed & returned & smaller & tail).
+    subst result.
+    pose proof (compared := earlier _ _ _ _ _ _ _ _ _ _ _ decision cost
+      (Nat.lt_trans _ _ _ smaller bounded) underL underR typedL typedR sortedL sortedR types flagL flagR observed).
+    pose proof (correct := typed_counted_aligned_value_verdict_with_flags wfΣ hInj hHeads hNorm hComparison
+      translated _ _ _ _ _ _ _ _ _ _ _ _ _ typedL typedR sortedL sortedR underL.1 underR.1 types flagL flagR observed).
+    pose proof (sorts := PCUICChainCollapse.chain_sort_relevance wfΣ hNorm hInj chain
+      (EC.ctx_moves_typing wfΣ movedL.1 sortL) (EC.ctx_moves_typing wfΣ movedR.1 sortR)).
+    cbn [map compare_arguments].
+    destruct decision.
+    + destruct tail as [rest [continued below]].
+      rewrite contextL, contextR, !fix_context_length in continued.
+      destruct (IH answer rest typesL typesR termsL termsR continued (Nat.lt_trans _ _ _ below bounded))
+        as [replayed keeps].
+      split; [eapply coupled_and_then_progress; eassumption|].
+      split.
+      * intro yes. destruct (proj1 keeps yes) as [pairs].
+        destruct (proj1 correct eq_refl) as [converted].
+        apply sq. constructor; [|exact pairs].
+        exact (chain, (converted, (box index, (box name, box sorts)))).
+      * intros [pairs]. depelim pairs. apply (proj2 keeps). now apply sq.
+    + subst answer. split; [eapply coupled_and_then_progress; [exact compared|constructor]|].
+      split; [discriminate|]. intros [pairs]. depelim pairs.
+      apply (proj2 correct). exact (sq p.2.1).
+Qed.
+
+Local Lemma counted_split_recursive_blocks Γ Δ target ds es answer work limit :
+  counted_split_comparisons_below limit -> counted_split_values_below limit ->
+  split_comparison_context Γ target -> split_comparison_context Δ target ->
+  wf_local Σ (Γ ,,, fix_context ds) -> wf_local Σ (Δ ,,, fix_context es) ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
+  All (on_def_type (lift_typing1 (typing Σ)) Δ) es ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) ds ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context es) Δ) es ->
+  TemplateDeltaFreeWork.weighted case_calls
+    (TemplateSplit.recursive_block (trans_local Γ) (trans_local Δ)
+      (map template_erased_definition ds) (map template_erased_definition es)) (Some answer) work ->
+  work < limit ->
+  orec_returns step (lift_comparison (compare_recursive (locals target)
+      (read_signatures (length target) (length (map template_erased_definition ds))
+        (map template_erased_definition ds))
+      (read_signatures (length target) (length (map template_erased_definition es))
+        (map template_erased_definition es)))) (Some answer) /\
+  (answer = true <-> ∥ chain_mfixpoint Σ target ds es ∥).
+Proof.
+  intros earlier values movedL movedR localL localR typesL typesR termsL termsR measured bounded.
+  unfold TemplateSplit.recursive_block, TemplateSplit.and_then, TemplateSplit.bind in measured.
+  destruct (TemplateDeltaFreeWork.weighted_bind_inv _ _ _ _ _ measured)
+    as (first & initial & rest & observed & continued & costs).
+  pose proof (positive_first := TemplateDeltaFreeWork.weighted_positive _ _ _ _ observed).
+  pose proof (positive_rest := TemplateDeltaFreeWork.weighted_positive _ _ _ _ continued).
+  destruct first as [decision|]; [|depelim continued].
+  assert (sortedL : All (fun d => typing Σ Γ d.(dtype) (tSort d.(dsort))) ds).
+  { eapply All_impl; [exact typesL|]. intros d [_ (s & sorted & [[same _]])]. cbn in same. subst s. exact sorted. }
+  assert (sortedR : All (fun d => typing Σ Δ d.(dtype) (tSort d.(dsort))) es).
+  { eapply All_impl; [exact typesR|]. intros d [_ (s & sorted & [[same _]])]. cbn in same. subst s. exact sorted. }
+  destruct (counted_split_recursive_signatures Γ Δ target limit
+    (length (map template_erased_definition ds)) (length (map template_erased_definition es))
+    earlier movedL movedR ds es decision initial sortedL sortedR observed ltac:(lia))
+    as [signatures accepts].
+  unfold compare_recursive.
+  assert (lengthL : forall depth, length (read_signatures (length target) depth
+       (map template_erased_definition ds)) = length ds).
+  { intro depth. unfold read_signatures. now rewrite !length_map. }
+  assert (lengthR : forall depth, length (read_signatures (length target) depth
+       (map template_erased_definition es)) = length es).
+  { intro depth. unfold read_signatures. now rewrite !length_map. }
+  rewrite lengthL, lengthR.
+  destruct (length ds =? length es) eqn:lengths.
+  2: { assert (not_related : ~ ∥ chain_mfixpoint Σ target ds es ∥).
+       { intros [paired]. pose proof (All2_length paired). apply Nat.eqb_neq in lengths. contradiction. }
+       assert (decision_false : decision = false).
+       { destruct decision; [|reflexivity].
+         destruct (proj1 accepts eq_refl) as [pairs].
+         pose proof (All2_length pairs). apply Nat.eqb_neq in lengths. contradiction. }
+       subst decision. depelim continued. split; [constructor|].
+       split; [discriminate|tauto]. }
+  destruct decision.
+  2: { depelim continued. split.
+       - eapply lift_comparison_bind_returns; [exact signatures|constructor].
+       - split; [discriminate|]. intros [bodies]. apply (proj2 accepts). apply sq.
+         eapply All2_impl; [exact bodies|].
+         intros d e [types' [body [[index] [[name] sorts]]]].
+         exact (conj index (conj name (sq types'))). }
+  apply Nat.eqb_eq in lengths.
+  destruct (proj1 accepts eq_refl) as [pairs].
+  destruct (counted_split_recursive_contexts Γ Δ target ds es movedL movedR localL localR pairs)
+    as [[underL underR]].
+  rewrite !length_map in continued.
+  destruct (counted_split_recursive_bodies Γ Δ target ds es limit values movedL movedR
+    underL underR lengths ds es answer rest typesL typesR termsL termsR pairs continued ltac:(lia))
+    as [bodies keeps].
+  split; [|exact keeps].
+  eapply lift_comparison_bind_returns; [exact signatures|].
+  cbn beta iota zeta.
+  unfold read_signatures.
+  try rewrite !length_map.
+  pose proof (opened_context := K.recursive_context_read (trans_local target)
+    (map template_erased_definition ds) (K.map_free (K.name_index (length target)) (length ds))).
+  rewrite trans_local_length in opened_context.
+  change (K.recursive_context (locals target)
+    (map (TemplateBasicAst.map_def (K.map_free (K.name_index (length target)) 0)
+      (K.map_free (K.name_index (length target)) (length ds))) (map template_erased_definition ds)) =
+    K.read_context (template_fix_context (map template_erased_definition ds) ++ trans_local target))
+    in opened_context.
+  rewrite opened_context. rewrite !K.read_context_length, !trans_local_length. try rewrite !length_map. rewrite !map_map.
+  assert (opened : forall (defs : PCUICEnvironment.mfixpoint),
+    map (fun d => K.syntax (K.open_binders (length target) (length defs)
+      (K.read_at (length target) (length defs) (trans d.(dbody))))) defs =
+    map (fun d => K.syntax (K.read (length defs + length target) (trans d.(dbody)))) defs).
+  { intro defs. apply map_ext. intro d. now rewrite K.open_binders_read. }
+  cbn [TemplateBasicAst.map_def TemplateBasicAst.dbody template_erased_definition].
+  change (orec_returns step (lift_comparison (compare_arguments
+    (K.read_context (template_fix_context (map template_erased_definition ds) ++ trans_local target))
+    (map (fun d => K.syntax (K.open_binders (length target) (length ds)
+      (K.read_at (length target) (length ds) (trans d.(dbody))))) ds)
+    (map (fun d => K.syntax (K.open_binders (length target) (length es)
+      (K.read_at (length target) (length es) (trans d.(dbody))))) es))) (Some answer)).
+  rewrite !opened, <- lengths, <- trans_fix_context.
+  unfold app_context in bodies.
+  assert (context_view : trans_local (fix_context ds ++ target) =
+    (trans_local (fix_context ds) ++ trans_local target)%list).
+  { unfold trans_local. apply map_app. }
+  rewrite context_view in bodies.
+  rewrite app_length, fix_context_length in bodies.
+  exact bodies.
+Qed.
+
+Local Lemma counted_split_fix_head Γ Δ target ds es index A B answer work limit :
+  counted_split_comparisons_below limit -> counted_split_values_below limit ->
+  split_comparison_context Γ target -> split_comparison_context Δ target ->
+  typing Σ Γ (tFix ds index) A -> typing Σ Δ (tFix es index) B ->
+  template_partial_shortcut (trans (tFix ds index)) (trans (tFix es index)) = false ->
+  case_calls (split_neutral (trans_local Γ) (trans_local Δ)
+    (trans (tFix ds index)) (trans (tFix es index))) (Some answer) work ->
+  work < limit ->
+  neutral_execution target (tFix ds index) (tFix es index).
+Proof.
+  intros earlier values movedL movedR typedL typedR shortcut measured bounded.
+  apply TemplateDeltaFreeWork.execution_weighted in measured.
+  change (TemplateDeltaFreeWork.weighted case_calls
+    (TemplateSplit.neutral_step declarations universes (trans_local Γ) (trans_local Δ)
+      (trans (tFix ds index)) (trans (tFix es index))) (Some answer) work) in measured.
+  unfold TemplateSplit.neutral_step in measured.
+  rewrite shortcut in measured.
+  cbn [trans] in measured. rewrite Nat.eqb_refl in measured.
+  destruct (PCUICConversionCongruence.fix_block_context_wf (sq wfΣ) (sq typedL)) as [localL].
+  destruct (PCUICConversionCongruence.fix_block_context_wf (sq wfΣ) (sq typedR)) as [localR].
+  destruct (PCUICConversionCongruence.fix_block_data (sq wfΣ) (sq typedL)) as [[typesL bodiesL]].
+  destruct (PCUICConversionCongruence.fix_block_data (sq wfΣ) (sq typedR)) as [[typesR bodiesR]].
+  destruct (counted_split_recursive_blocks Γ Δ target ds es answer work limit earlier values
+    movedL movedR localL localR typesL typesR bodiesL bodiesR measured bounded) as [observed accepts].
+  assert (read_node : forall defs,
+    quote target (tFix defs index) =
+    K.encode (Ast.tFix (read_signatures (length target)
+      (length (map template_erased_definition defs)) (map template_erased_definition defs)) index)).
+  { intro defs.
+    change (K.read (length target) (Ast.tFix (map template_erased_definition defs) index) =
+      K.encode (Ast.tFix (read_signatures (length target)
+        (length (map template_erased_definition defs)) (map template_erased_definition defs)) index)).
+    unfold K.read, K.read_at, K.map_free_shared, syntax_equal, read_signatures.
+    cbn [K.map_free K.map_free_step]. now rewrite Nat.add_0_r. }
+  unfold neutral_execution. rewrite !read_node.
+  unfold compare_neutral_step. cbn [K.syntax].
+  destruct (equal_stuck_heads (Ast.tFix
+    (read_signatures (length target) (length (map template_erased_definition ds))
+      (map template_erased_definition ds)) index)
+    (Ast.tFix (read_signatures (length target) (length (map template_erased_definition es))
+      (map template_erased_definition es)) index)).
+  { exists true. split; [constructor|reflexivity]. }
+  rewrite Nat.eqb_refl. exists answer. split; [exact observed|].
+  intros [agree].
+  destruct (declarative_neutral_fix_left agree) as [defs' [same block]].
+  injection same as <-. exact (proj2 accepts (sq block)).
+Qed.
+
+Local Lemma counted_split_cofix_head Γ Δ target ds es index A B answer work limit :
+  counted_split_comparisons_below limit -> counted_split_values_below limit ->
+  split_comparison_context Γ target -> split_comparison_context Δ target ->
+  typing Σ Γ (tCoFix ds index) A -> typing Σ Δ (tCoFix es index) B ->
+  template_partial_shortcut (trans (tCoFix ds index)) (trans (tCoFix es index)) = false ->
+  case_calls (split_neutral (trans_local Γ) (trans_local Δ)
+    (trans (tCoFix ds index)) (trans (tCoFix es index))) (Some answer) work ->
+  work < limit ->
+  neutral_execution target (tCoFix ds index) (tCoFix es index).
+Proof.
+  intros earlier values movedL movedR typedL typedR shortcut measured bounded.
+  apply TemplateDeltaFreeWork.execution_weighted in measured.
+  change (TemplateDeltaFreeWork.weighted case_calls
+    (TemplateSplit.neutral_step declarations universes (trans_local Γ) (trans_local Δ)
+      (trans (tCoFix ds index)) (trans (tCoFix es index))) (Some answer) work) in measured.
+  unfold TemplateSplit.neutral_step in measured.
+  rewrite shortcut in measured.
+  cbn [trans] in measured. rewrite Nat.eqb_refl in measured.
+  destruct (PCUICConversionCongruence.cofix_block_context_wf (sq wfΣ) (sq typedL)) as [localL].
+  destruct (PCUICConversionCongruence.cofix_block_context_wf (sq wfΣ) (sq typedR)) as [localR].
+  destruct (PCUICConversionCongruence.cofix_block_data (sq wfΣ) (sq typedL)) as [[typesL bodiesL]].
+  destruct (PCUICConversionCongruence.cofix_block_data (sq wfΣ) (sq typedR)) as [[typesR bodiesR]].
+  destruct (counted_split_recursive_blocks Γ Δ target ds es answer work limit earlier values
+    movedL movedR localL localR typesL typesR bodiesL bodiesR measured bounded) as [observed accepts].
+  assert (read_node : forall defs,
+    quote target (tCoFix defs index) =
+    K.encode (Ast.tCoFix (read_signatures (length target)
+      (length (map template_erased_definition defs)) (map template_erased_definition defs)) index)).
+  { intro defs.
+    change (K.read (length target) (Ast.tCoFix (map template_erased_definition defs) index) =
+      K.encode (Ast.tCoFix (read_signatures (length target)
+        (length (map template_erased_definition defs)) (map template_erased_definition defs)) index)).
+    unfold K.read, K.read_at, K.map_free_shared, syntax_equal, read_signatures.
+    cbn [K.map_free K.map_free_step]. now rewrite Nat.add_0_r. }
+  unfold neutral_execution. rewrite !read_node.
+  unfold compare_neutral_step. cbn [K.syntax].
+  destruct (equal_stuck_heads (Ast.tCoFix
+    (read_signatures (length target) (length (map template_erased_definition ds))
+      (map template_erased_definition ds)) index)
+    (Ast.tCoFix (read_signatures (length target) (length (map template_erased_definition es))
+      (map template_erased_definition es)) index)).
+  { exists true. split; [constructor|reflexivity]. }
+  rewrite Nat.eqb_refl. exists answer. split; [exact observed|].
+  intros [agree].
+  destruct (declarative_neutral_cofix_left agree) as [defs' [same block]].
+  injection same as <-. exact (proj2 accepts (sq block)).
+Qed.
+
+Local Definition counted_recursive_pair (l h : term) :=
+  match l, h with
+  | tFix _ i, tFix _ j | tCoFix _ i, tCoFix _ j => Nat.eqb i j
+  | _, _ => false
+  end.
+
+Local Lemma counted_split_recursive_heads Γ Δ target l h U V answer work count :
+  counted_split_comparisons_below count -> counted_split_values_below count ->
+  split_comparison_context Γ target -> split_comparison_context Δ target ->
+  typing Σ Γ l U -> typing Σ Δ h V ->
+  counted_recursive_pair l h = true ->
+  template_partial_shortcut (trans l) (trans h) = false ->
+  case_calls (split_neutral (trans_local Γ) (trans_local Δ) (trans l) (trans h))
+    (Some answer) work ->
+  work < count -> neutral_execution target l h.
+Proof.
+  intros earlier values movedL movedR typedL typedR shape shortcut measured bounded.
+  destruct l; try discriminate shape; destruct h; try discriminate shape;
+    cbn [counted_recursive_pair] in shape;
+    apply Nat.eqb_eq in shape; subst.
+  - exact (counted_split_fix_head Γ Δ target _ _ _ U V answer work count
+      earlier values movedL movedR typedL typedR shortcut measured bounded).
+  - exact (counted_split_cofix_head Γ Δ target _ _ _ U V answer work count
+      earlier values movedL movedR typedL typedR shortcut measured bounded).
+Qed.
+
 Inductive counted_split_sorted_neutral (mode : bool) Γ Δ target : bool -> term -> term -> nat -> Prop :=
 | counted_split_neutral_shortcut answer lhs rhs work :
     counted_neutral_shortcut lhs rhs = true ->
@@ -24610,6 +25110,13 @@ Inductive counted_split_sorted_neutral (mode : bool) Γ Δ target : bool -> term
 | counted_split_neutral_case answer lhs rhs work :
     counted_ready_case_for (counted_split_case_inputs mode) (counted_split_branches_ready mode)
     (fun other under => H.head_context (locals other) = H.head_context (locals under)) target lhs rhs answer ->
+    case_calls (split_neutral (trans_local Γ) (trans_local Δ) (trans lhs) (trans rhs))
+      (Some answer) work ->
+    counted_split_sorted_neutral mode Γ Δ target answer lhs rhs work
+| counted_split_neutral_recursive answer lhs rhs work :
+    mode = true ->
+    counted_recursive_pair lhs rhs = true ->
+    template_partial_shortcut (trans lhs) (trans rhs) = false ->
     case_calls (split_neutral (trans_local Γ) (trans_local Δ) (trans lhs) (trans rhs))
       (Some answer) work ->
     counted_split_sorted_neutral mode Γ Δ target answer lhs rhs work
@@ -24635,7 +25142,8 @@ Proof.
   induction work as [work IH] using lt_wf_ind.
   intros answer l h ready bounded U V typedL typedR.
   destruct ready as [answer l h work accepted|answer l h work structural|answer l h work spine|
-    answer l h work ready measured|answer p u v ps qs s r l h work child
+    answer l h work ready measured|answer l h work enabled shape shortcut measured|
+    answer p u v ps qs s r l h work child
     shortcut observed smaller ready].
   - unfold counted_neutral_shortcut in accepted.
     apply andb_true_iff in accepted as [stuck shortcut].
@@ -24652,6 +25160,8 @@ Proof.
     exact (IH cost smaller true f g ready (Nat.lt_trans _ _ _ smaller bounded) T W typedF typedG).
   - exact (counted_split_ready_case_neutral mode Γ Δ target l h U V answer count work
       earlier values movedL movedR typedL typedR measured bounded ready).
+  - exact (counted_split_recursive_heads Γ Δ target l h U V answer work count
+      earlier (values enabled) movedL movedR typedL typedR shape shortcut measured bounded).
   - destruct (projection_receiver_type Γ p u ps s l U typedL) as [ui [indicesL receiverL]].
     destruct (projection_receiver_type Δ p v qs r h V typedR) as [uj [indicesR receiverR]].
     apply coupled_projection_execution.
@@ -24692,17 +25202,27 @@ Proof.
     (EC.ctx_moves_typing wfΣ movedL.1 typedL) (EC.ctx_moves_typing wfΣ movedR.1 typedR))
     as [ready_case|not_case].
   { left. now apply counted_split_neutral_case. }
+  assert (recursive_ready :
+    (mode = true /\ counted_recursive_pair l h = true /\
+      template_partial_shortcut (trans l) (trans h) = false) \/
+    ~ (mode = true /\ counted_recursive_pair l h = true /\
+      template_partial_shortcut (trans l) (trans h) = false)).
+  { destruct mode, (counted_recursive_pair l h), (template_partial_shortcut (trans l) (trans h));
+      intuition discriminate. }
+  destruct recursive_ready as [[enabled [shape rejected]]|not_recursive].
+  { left. now apply counted_split_neutral_recursive. }
   assert (not_structural :
     ranked_projection_pair_ready (ranked_typed_neutral_leaf_ready target) l h <> true)
     by (rewrite structural; discriminate).
   clear structural.
-  destruct l, h; try solve [right; intro ready; inversion ready; contradiction].
+  destruct l, h; try solve [right; intro ready; inversion ready; try contradiction; exfalso; apply not_recursive; auto].
   rename p into left_projection, p0 into right_projection.
   destruct (ReflectEq.eqb_specT left_projection right_projection) as [same|different].
-  2: { right. intro ready. inversion ready; contradiction. }
+  2: { right. intro ready. inversion ready; try contradiction; exfalso; apply not_recursive; auto. }
   subst right_projection.
   destruct (template_partial_shortcut (Ast.tProj left_projection (trans l)) (Ast.tProj left_projection (trans h))) eqn:shortcut.
   { right. intro ready. inversion ready; subst; try contradiction.
+    all: try solve [exfalso; apply not_recursive; auto].
     match goal with
     | rejected : template_partial_shortcut (trans (tProj _ _ _ _ _)) _ = false |- _ =>
         change (template_partial_shortcut (Ast.tProj left_projection (trans l))
@@ -24718,6 +25238,7 @@ Proof.
   destruct (IH child smaller answer l h _ _ receiverL receiverR observed) as [ready|pending].
   - left. eapply counted_split_neutral_projection; eassumption.
   - right. intro ready. inversion ready; subst; try contradiction.
+    all: try solve [exfalso; apply not_recursive; auto].
     apply pending.
     match goal with
     | first : TemplateDeltaFreeWork.split_calls _ _ _ ?request (Some answer) ?first_count,
@@ -32003,29 +32524,6 @@ Proof.
   pose proof (notLambdaR := counted_nonproduct_no_lambda Δ target h B Q r
     movedR typedR typedQ stopQ chainR nonprodR).
   destruct (trans l), (trans h); cbn in *; congruence.
-Qed.
-
-Local Lemma counted_boolean_compare_bind (query : template_split_request)
-    (reply : template_split_response query -> option bool)
-    (next : unit -> TemplateSplit.action bool) answer cost :
-  TemplateDeltaFreeWork.weighted case_calls
-    (o_rec query (fun result => match reply result with
-      | Some true => next tt | Some false => o_ret (Some false) | None => o_ret None
-      end)) (Some answer) cost ->
-  exists result decision used,
-    case_calls query result used /\ reply result = Some decision /\ used < cost /\
-    if decision then
-      exists rest, TemplateDeltaFreeWork.weighted case_calls (next tt) (Some answer) rest /\
-        rest < cost
-    else answer = false.
-Proof.
-  intro measured.
-  destruct (counted_split_option_bind declarations universes query reply
-    (fun decision : bool => if decision then next tt else o_ret (Some false)) answer cost measured)
-    as (result & decision & used & rest & observed & replied & continued & smaller & bounded).
-  exists result, decision, used. repeat split; try assumption.
-  destruct decision; [now exists rest|].
-  now depelim continued.
 Qed.
 
 Local Lemma counted_array_list Γ Δ target A B u v limit :

@@ -1866,6 +1866,9 @@ head mismatches, retaining a carrier wait on the left when one is needed.
 Measured array comparison replays the element type, default and corresponding
 elements at smaller work counts. The nonproduct path also uses typed head
 shape and constructor mismatch evidence before asking for further progress.
+Matching fixpoint and cofixpoint blocks replay their measured signature and
+body comparisons. Each body is checked in its own recursive context before
+the comparison is transported to the shared context.
 For eta records with equal erased carrier types, the proof replays smaller
 measured field comparisons over the shared constructor telescope.
 The joint theorem still assumes progress for the remaining neutral and
