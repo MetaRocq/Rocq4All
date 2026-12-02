@@ -1,0 +1,38 @@
+--- /tmp/claude-1004/-home-rocq4lean/920c3ea4-028b-4634-897e-fde0276c3331/scratchpad/r171/ext/TyExt.ml	2026-12-02 11:33:57.600512770 +0000
++++ ext/TyExt.ml	2026-12-02 12:26:55.286503544 +0000
+@@ -1578,6 +1578,8 @@
+ let rocq_X_ty_run_gate uo r _ =
+   rocq_X_ty_gate uo r rocq_X_ty_base rocq_X_ty_kn rocq_X_ty_md
+ 
++let tp_hook : (term -> string) ref = ref (fun _ -> "?")
++let tf_extra = ref []
+ let init_keys : mvp_key list ref = ref []
+ (** val rocq_X_born_tur :
+     checker_flags -> mvp_orc -> PCUICEnvironment.global_declarations ->
+@@ -1588,7 +1590,8 @@
+   init_keys := NestedMvpBorn.mvp_bkeys (NestedMvpShareIx.mvp_btab_init_ix (mvp_hkcusxwnoplcitbdergyaf_on cf) d kn0 tg md0);
+   let tu = mvp_btabu (mvp_hkcusxwnoplcitbdergyaf_on cf) true d kn0 tg md0
+     (rocq_X_born_ftf d kn0 tg md0) (rocq_X_born_ft2r cf orc d kn0 tg md0) orc in
+-  (if Sys.getenv_opt "KEYS" <> None then Stdlib.List.iteri (fun i k -> Printf.printf "UKEY %d %s init=%b\n%!" i (Byte_string.to_string (snd (fst (fst k)))) (Stdlib.List.mem k !init_keys)) (NestedMvpBorn.mvp_bkeys tu));
++  let tu = if !tf_extra = [] then tu else (Printf.printf "TFADD +%d\n%!" (Stdlib.List.length !tf_extra); tu @ !tf_extra) in
++  (if Sys.getenv_opt "KEYS" <> None then Stdlib.List.iteri (fun i (k, bs) -> Printf.printf "UKEY %d %s/%d init=%b args=[%s] bs=[%s]\n%!" i (Byte_string.to_string (snd (fst (fst k)))) (Stdlib.List.length (snd k)) (Stdlib.List.mem k !init_keys) (String.concat " ; " (Stdlib.List.map !tp_hook (snd k))) (String.concat " ; " (Stdlib.List.map (fun b -> !tp_hook b.nb_type) bs))) tu);
+   tu
+ 
+ (** val rocq_X_born_tu :
+@@ -2120,7 +2123,6 @@
+     -> nat -> term -> (('a1 * nat) * term list) option) -> ('a1 -> 'a1 ->
+     bool) -> 'a1 -> term list -> nat -> term -> term -> bool **)
+ 
+-let tp_hook : (term -> string) ref = ref (fun _ -> "?")
+ let rocq_X_born_lok tg mt kc cmd selc copies m rk bky keqb k fd q tc tt =
+   match classify_ifield tg (fun _ -> true)
+           (Instance.of_level_instance
+@@ -2243,7 +2245,7 @@
+                              then (if Sys.getenv_opt "MVS" = None || (if Sys.getenv_opt "MVR" <> None then (Sys.getenv_opt "MVD" = None || forallb (fun b -> rocq_X_tau_free tg O b.nb_type) kc) && rocq_X_mvchk tg q (length kc) (PCUICEnvironment.ind_npars mt) (if Sys.getenv_opt "MVD" <> None then app fd (rev (map (fun b -> b.nb_type) kc)) else map (fun i -> match rocq_X_born_cty tg tf k fd q i with Some b -> if rocq_X_tau_free tg O b.nb_type then b.nb_type else Rocq_tRel O | None -> Rocq_tRel O) (seq O (add q (length kc)))) l bs else !mvs_hook !cur_xo (map (fun i -> match rocq_X_born_cty tg tf k fd q i with Some b -> b.nb_type | None -> Rocq_tRel O) (seq O (add q (length kc)))) l bs) then Some ((k', ind'.inductive_ind), itx) else (!bky_dbg "mvfit"; ignore (obs "bky:mvfit" (let tp = !tp_hook in Printf.sprintf "k'=%s/%d moved=[%s] bs=[%s]" (Byte_string.to_string (snd (fst (fst k')))) (Stdlib.List.length (snd k')) (String.concat " ; " (Stdlib.List.map tp l)) (String.concat " ; " (Stdlib.List.map (fun b -> tp b.nb_type) bs)))); None))
+                              else (!bky_dbg "taufree"; None)
+                         else (!bky_dbg "kn"; None)
+-                   else (!bky_dbg "tfmiss"; ignore (obs "bky:tfmiss" (let tp = !tp_hook in Printf.sprintf "k'=%s/%d moved=[%s] bs=[%s]" (Byte_string.to_string (snd (fst (fst k')))) (Stdlib.List.length (snd k')) (String.concat " ; " (Stdlib.List.map tp l)) (String.concat " ; " (Stdlib.List.map (fun b -> tp b.nb_type) bs)))); None)
++                   else (!bky_dbg "tfmiss"; (if Sys.getenv_opt "TFADD" <> None && not (Stdlib.List.exists (fun (k0, _) -> k0 = k') !tf_extra) then tf_extra := !tf_extra @ [(k', bs)]); ignore (obs "bky:tfmiss" (let tp = !tp_hook in Printf.sprintf "k'=%s/%d args=[%s] moved=[%s] bs=[%s]" (Byte_string.to_string (snd (fst (fst k')))) (Stdlib.List.length (snd k')) (String.concat " ; " (Stdlib.List.map tp (snd k'))) (String.concat " ; " (Stdlib.List.map tp l)) (String.concat " ; " (Stdlib.List.map (fun b -> tp b.nb_type) bs)))); None)
+                  | None -> (!bky_dbg "nobcont"; None))
+               | _ :: _ -> (!bky_dbg "mvs"; None))
+            | None -> (!bky_dbg "nokey"; None))
