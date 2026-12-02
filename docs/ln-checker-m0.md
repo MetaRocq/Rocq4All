@@ -1774,6 +1774,9 @@ can be accepted by equal erasure or by proof irrelevance before exposure.
 When the left carrier is ready, the proof compares stopped projection chains
 over variables or constants and rejects incompatible neutral heads or metadata.
 It also follows matching projections to a supported receiver comparison.
+For neutral applications, it rejects incompatible spine shapes and combines
+supported head comparisons with arguments decided by equal erasure or proof
+irrelevance.
 Products with equal erased domains and codomains are decided directly.
 Other products compare their domains
 with strictly smaller work and continue to the codomains only after domain

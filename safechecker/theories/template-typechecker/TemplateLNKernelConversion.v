@@ -10044,12 +10044,17 @@ Proof.
   all: destruct args; [contradiction|reflexivity].
 Qed.
 
-Local Lemma coupled_spine_pair_with_heads Γ f g args args' X Y bound :
+Local Lemma coupled_spine_pair_progress Γ f g args args' X Y :
   typing Σ Γ (mkApps f args) X -> typing Σ Γ (mkApps g args') Y ->
   args <> [] -> args' <> [] ->
   spine_head_supported f = true -> spine_head_supported g = true ->
-  All (UntypedNeutralCompleteness.spine_certificate (Σ := Σ) Γ bound) args ->
-  (forall task, UntypedCompleteness.task_size task < bound -> coupled_task_progress task) ->
+  (forall T, convSpec0 typing Σ Γ f g T -> length args = length args' ->
+    exists answer,
+      orec_returns step (lift_comparison (compare_arguments (locals Γ)
+        (map (fun a => K.syntax (quote Γ a.(aa_arg))) args)
+        (map (fun b => K.syntax (quote Γ b.(aa_arg))) args'))) (Some answer) /\
+      (All2 (fun a b => { A : term & convSpec0 typing Σ Γ a.(aa_arg) b.(aa_arg) A })
+        args args' -> answer = true)) ->
   (exists answer,
     orec_returns step (lift_comparison (compare_neutral_step declarations universes (locals Γ)
       (quote Γ f) (quote Γ g))) (Some answer) /\
@@ -10059,7 +10064,7 @@ Local Lemma coupled_spine_pair_with_heads Γ f g args args' X Y bound :
       (quote Γ (mkApps f args)) (quote Γ (mkApps g args')))) (Some answer) /\
     (∥ declarative_neutral_agree Σ Γ (mkApps f args) (mkApps g args') ∥ -> answer = true).
 Proof.
-  intros left right nonempty nonempty' shape shape' certificates earlier head_progress.
+  intros left right nonempty nonempty' shape shape' arguments_progress head_progress.
   pose proof (nonapp := supported_spine_head_nonapp _ shape).
   pose proof (nonapp' := supported_spine_head_nonapp _ shape').
   rewrite (spine_erasure f args shape nonempty), (spine_erasure g args' shape' nonempty').
@@ -10121,8 +10126,7 @@ Proof.
       by (destruct f; cbn [spine_head_supported projection_chain_head] in shape; try discriminate; exact I).
     destruct (UntypedNeutralSoundness.neutral_ordinary_head wfΣ hInj hNorm left nonempty unlifted
       ltac:(destruct f; cbn [spine_head_supported projection_chain_head] in shape; try discriminate; reflexivity) reply _ _ typedF typedG) as [converted].
-    destruct (coupled_spine_arguments_progress Γ bound earlier args args' f g X Y left right
-      certificates same_length (_; converted)) as [result [continued complete]].
+    destruct (arguments_progress _ converted same_length) as [result [continued complete]].
     exists result. split.
     + eapply returns_call with (value := Some true); eassumption.
     + intros [agreed]. apply complete.
@@ -10133,6 +10137,29 @@ Proof.
     + intros [agreed].
       destruct (UntypedNeutralCompleteness.agree_spine_inv Γ _ _ _ _ nonapp nonapp' agreed)
         as [_ [heads _]]. exact (head_complete (sq heads)).
+Qed.
+
+Local Lemma coupled_spine_pair_with_heads Γ f g args args' X Y bound :
+  typing Σ Γ (mkApps f args) X -> typing Σ Γ (mkApps g args') Y ->
+  args <> [] -> args' <> [] ->
+  spine_head_supported f = true -> spine_head_supported g = true ->
+  All (UntypedNeutralCompleteness.spine_certificate (Σ := Σ) Γ bound) args ->
+  (forall task, UntypedCompleteness.task_size task < bound -> coupled_task_progress task) ->
+  (exists answer,
+    orec_returns step (lift_comparison (compare_neutral_step declarations universes (locals Γ)
+      (quote Γ f) (quote Γ g))) (Some answer) /\
+    (∥ declarative_neutral_agree Σ Γ f g ∥ -> answer = true)) ->
+  exists answer,
+    orec_returns step (lift_comparison (compare_neutral_step declarations universes (locals Γ)
+      (quote Γ (mkApps f args)) (quote Γ (mkApps g args')))) (Some answer) /\
+    (∥ declarative_neutral_agree Σ Γ (mkApps f args) (mkApps g args') ∥ -> answer = true).
+Proof.
+  intros left right nonempty nonempty' shape shape' certificates earlier heads_progress.
+  apply (coupled_spine_pair_progress Γ f g args args' X Y left right
+    nonempty nonempty' shape shape'); [|exact heads_progress].
+  intros T converted same_length.
+  exact (coupled_spine_arguments_progress Γ bound earlier args args' f g X Y left right
+    certificates same_length (T; converted)).
 Qed.
 
 Local Lemma value_replay_raw_call Γ lhs rhs next answer result :
@@ -19508,10 +19535,43 @@ Proof.
     rewrite PCUICAstUtils.head_mkApps in shape. discriminate.
 Qed.
 
+Local Definition ranked_opaque_incompatible_spines l h :=
+  let '(f, args) := UntypedNeutralSoundness.spine l in
+  let '(g, args') := UntypedNeutralSoundness.spine h in
+  match args, args' with
+  | _ :: _, _ :: _ =>
+      spine_head_supported f && spine_head_supported g &&
+      incompatible_spines f g (length args) (length args')
+  | _, _ => false
+  end.
+
+Local Definition ranked_opaque_rigid l h :=
+  distinct_opaque_heads (trans l) (trans h) ||
+  opaque_metadata_mismatch (trans l) (trans h) ||
+  ranked_opaque_incompatible_spines l h.
+
+Local Lemma ranked_opaque_rigid_execution Γ l h :
+  ranked_opaque_rigid l h = true -> neutral_execution Γ l h.
+Proof.
+  unfold ranked_opaque_rigid. intros classified.
+  apply orb_true_iff in classified as [heads|spines].
+  - exact (neutral_mismatched_heads Γ l h (proj1 (orb_true_iff _ _) heads)).
+  - unfold ranked_opaque_incompatible_spines in spines.
+    pose proof (sameL := UntypedNeutralSoundness.spine_mkApps l).
+    pose proof (sameR := UntypedNeutralSoundness.spine_mkApps h).
+    destruct (UntypedNeutralSoundness.spine l) as [f args].
+    destruct (UntypedNeutralSoundness.spine h) as [g args'].
+    cbn [fst snd] in sameL, sameR.
+    destruct args as [|a args], args' as [|b args']; try discriminate spines.
+    apply andb_true_iff in spines as [heads mismatch].
+    apply andb_true_iff in heads as [supportedL supportedR].
+    rewrite <- sameL, <- sameR.
+    apply coupled_incompatible_spines; try discriminate; assumption.
+Qed.
+
 Local Definition ranked_neutral_leaf_ready l h :=
   (projection_chain_head l && projection_chain_head h) ||
-  (distinct_opaque_heads (trans l) (trans h) ||
-   opaque_metadata_mismatch (trans l) (trans h)).
+  ranked_opaque_rigid l h.
 
 Local Fixpoint ranked_neutral_pair_ready l h :=
   ranked_neutral_leaf_ready l h ||
@@ -19532,7 +19592,7 @@ Proof.
       destruct (coupled_projection_chain_execution Γ l h left right)
         as [answer [observed accepts]].
       exists answer. split; [exact observed|intros [agreed]; now apply accepts].
-    - apply neutral_mismatched_heads. now apply orb_true_iff. }
+    - now apply ranked_opaque_rigid_execution. }
   destruct (ranked_neutral_leaf_ready l h) eqn:leaf_ready.
   { now apply leaf. }
   clear leaf.
@@ -19544,9 +19604,62 @@ Proof.
   eapply coupled_projection_execution. now apply walk.
 Qed.
 
+Local Lemma ranked_typed_spine_arguments Γ f args X :
+  typing Σ Γ (mkApps f args) X ->
+  All (fun a => { A & typing Σ Γ a A }) (map aa_arg args).
+Proof.
+  revert f X. induction args as [|a args ih]; intros f X typed.
+  - constructor.
+  - cbn [map mkApps] in *.
+    destruct (UntypedNeutralCompleteness.typing_spine_head Γ _ _ _ typed) as [F applied].
+    unfold mkApp in applied.
+    destruct (inversion_App_parts applied) as [binder [_ [function argument]]].
+    constructor.
+    + eexists. exact argument.
+    + exact (ih _ _ typed).
+Qed.
+
+Local Definition ranked_ready_neutral_applications Γ l h :=
+  let '(f, args) := UntypedNeutralSoundness.spine l in
+  let '(g, args') := UntypedNeutralSoundness.spine h in
+  match args, args' with
+  | _ :: _, _ :: _ =>
+      spine_head_supported f && spine_head_supported g &&
+      ranked_neutral_pair_ready f g &&
+      forallb2 (ranked_argument_ready Γ) (map aa_arg args) (map aa_arg args')
+  | _, _ => false
+  end.
+
+Local Lemma ranked_ready_neutral_applications_progress Γ l h X Y :
+  typing Σ Γ l X -> typing Σ Γ h Y ->
+  ranked_ready_neutral_applications Γ l h = true ->
+  neutral_execution Γ l h.
+Proof.
+  intros typedL typedR ready.
+  unfold ranked_ready_neutral_applications in ready.
+  pose proof (sameL := UntypedNeutralSoundness.spine_mkApps l).
+  pose proof (sameR := UntypedNeutralSoundness.spine_mkApps h).
+  destruct (UntypedNeutralSoundness.spine l) as [f [|a args]];
+  destruct (UntypedNeutralSoundness.spine h) as [g [|b args']];
+    try discriminate ready.
+  cbn [fst snd] in sameL, sameR. subst l h.
+  apply andb_true_iff in ready as [heads arguments].
+  apply andb_true_iff in heads as [supported heads].
+  apply andb_true_iff in supported as [supportedL supportedR].
+  apply (coupled_spine_pair_progress Γ f g (a :: args) (b :: args') X Y
+    typedL typedR ltac:(discriminate) ltac:(discriminate) supportedL supportedR).
+  - intros _ _ _. exists true. split; [|reflexivity].
+    pose proof (computed := coupled_ready_arguments Γ _ _
+      (ranked_typed_spine_arguments Γ f _ X typedL) arguments).
+    rewrite !map_map in computed.
+    exact computed.
+  - now apply ranked_neutral_pair_execution.
+Qed.
+
 Local Definition ranked_ready_neutral_heads Γ l h :=
   (ranked_neutral_spine_head (lift_core l) && ranked_neutral_spine_head (lift_core h)) &&
-  ranked_neutral_pair_ready (lift_core l) (lift_core h) &&
+  (ranked_neutral_pair_ready (lift_core l) (lift_core h) ||
+   ranked_ready_neutral_applications Γ (lift_core l) (lift_core h)) &&
   negb (carrier_requires_replay Γ l).
 
 Local Lemma ranked_ready_neutral_heads_progress Γ l h u v :
@@ -19574,7 +19687,11 @@ Proof.
   - intros _. apply (eta_carrier_observation_from_ready_hint Γ l (tSort u) typedL).
     rewrite carrier. discriminate.
   - apply (ranked_sorted_neutral_residual Γ l h u v typedL typedR neutralL neutralR).
-    exact (ranked_neutral_pair_execution Γ _ _ compared).
+    apply orb_true_iff in compared as [leaf|applications].
+    + exact (ranked_neutral_pair_execution Γ _ _ leaf).
+    + destruct (PCUICRaiseJoin.lift_core_typing typedL) as [s typed_coreL].
+      destruct (PCUICRaiseJoin.lift_core_typing typedR) as [r typed_coreR].
+      exact (ranked_ready_neutral_applications_progress Γ _ _ _ _ typed_coreL typed_coreR applications).
 Qed.
 
 Local Definition ranked_equal_product_components l h :=
@@ -23982,40 +24099,6 @@ Proof.
   intro related. apply accepts.
   exact (coupled_certified_neutral_agreement Γ l h A B typedL typedR
     (inl aligned) positive stopL stopR related).
-Qed.
-
-Local Definition ranked_opaque_incompatible_spines l h :=
-  let '(f, args) := UntypedNeutralSoundness.spine l in
-  let '(g, args') := UntypedNeutralSoundness.spine h in
-  match args, args' with
-  | _ :: _, _ :: _ =>
-      spine_head_supported f && spine_head_supported g &&
-      incompatible_spines f g (length args) (length args')
-  | _, _ => false
-  end.
-
-Local Definition ranked_opaque_rigid l h :=
-  distinct_opaque_heads (trans l) (trans h) ||
-  opaque_metadata_mismatch (trans l) (trans h) ||
-  ranked_opaque_incompatible_spines l h.
-
-Local Lemma ranked_opaque_rigid_execution Γ l h :
-  ranked_opaque_rigid l h = true -> neutral_execution Γ l h.
-Proof.
-  unfold ranked_opaque_rigid. intros classified.
-  apply orb_true_iff in classified as [heads|spines].
-  - exact (neutral_mismatched_heads Γ l h (proj1 (orb_true_iff _ _) heads)).
-  - unfold ranked_opaque_incompatible_spines in spines.
-    pose proof (sameL := UntypedNeutralSoundness.spine_mkApps l).
-    pose proof (sameR := UntypedNeutralSoundness.spine_mkApps h).
-    destruct (UntypedNeutralSoundness.spine l) as [f args].
-    destruct (UntypedNeutralSoundness.spine h) as [g args'].
-    cbn [fst snd] in sameL, sameR.
-    destruct args as [|a args], args' as [|b args']; try discriminate spines.
-    apply andb_true_iff in spines as [heads mismatch].
-    apply andb_true_iff in heads as [supportedL supportedR].
-    rewrite <- sameL, <- sameR.
-    apply coupled_incompatible_spines; try discriminate; assumption.
 Qed.
 
 Local Lemma ranked_opaque_value_view Γ Λ x n A nA s
