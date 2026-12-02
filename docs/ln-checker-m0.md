@@ -1857,7 +1857,7 @@ reaches the same worker on translated terms preserved by the cast view.
 that inference theorem and handles tagged quotient constants through the
 shared schema check. For input containing explicit casts, acceptance still
 requires checking each original cast target. The incompatible quotient cast
-shows why staged acceptance alone cannot establish that property.
+shows why staged acceptance alone cannot establish that property. When erased product domains differ, the codomain comparison in the left binder can also replay singleton guards within the enclosing work bound.
 
 ### Complete environment entry
 

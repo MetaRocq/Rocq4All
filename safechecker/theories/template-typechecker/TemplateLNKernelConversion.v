@@ -20258,9 +20258,89 @@ Proof.
         (inr (u; (v; (eq_refl, eq_refl)))) stopL stopR mismatch different).
 Qed.
 
+Section UniqueWork.
+Import TemplateDeltaFreeTotality.
+Context {Q : Type} {R : Q -> Type} (step : forall q, orec Q R (R q)).
+
+Local Lemma execution_work_unique q (tree : orec Q R (R q)) result count :
+  execution_work step tree result count ->
+  forall result' count', execution_work step tree result' count' ->
+    result = result' /\ count = count'.
+Proof.
+  intro execution. induction execution.
+  - intros result' count' computed. depelim computed. split; reflexivity.
+  - intros result' count' computed. depelim computed.
+    assert (ready0 = ready) by apply proof_irrelevance. subst ready0.
+    destruct (IHexecution _ _ computed) as [-> ->]. split; reflexivity.
+  - intros result' count' computed. depelim computed.
+    edestruct IHexecution1 as [same same_count]; [eassumption|].
+    subst intermediate0 called0.
+    edestruct IHexecution2 as [-> ->]; eassumption || (split; reflexivity).
+Qed.
+End UniqueWork.
+
+(** Ordinary carrier replay can pause at a singleton guard. Measured head
+    work within the comparison bound supplies all guards of that exposure. *)
+Local Definition ranked_counted_carrier_wait Γ limit ty :=
+  ranked_head_waits_for_guard Γ ty /\
+  ~ exists input endpoint cost,
+    TemplateDeltaFreeFusion.head_work declarations universes
+      (template_completed_backend declarations universes) (trans_local Γ) input endpoint cost /\
+    K.read (length Γ) input = ty /\ cost <= limit.
+
+Local Lemma ranked_counted_carrier_head_or_wait Γ limit :
+  coupled_counted_guards_below (Σ := Σ) (declarations := declarations) transparent limit ->
+  forall P s, typing Σ Γ P (tSort s) ->
+  (~ ranked_counted_carrier_wait Γ limit (quote Γ P) /\
+   ∥ {head : term & carried_head Γ P head ×
+     convSpec0 typing Σ Γ P head (tSort s) × TypingCertificates.whnf Σ Γ head} ∥) \/
+  ranked_counted_carrier_wait Γ limit (quote Γ P).
+Proof.
+  intros earlier P s sorted.
+  destruct (ranked_carrier_head_or_wait Γ P s sorted) as [[finished head]|waiting].
+  { left. exact (conj (fun blocked => finished (proj1 blocked)) head). }
+  destruct (TemplateConversionTwoContextsReaderTotal.template_split_type_head_total
+    wfΣ hInj hHeads hNorm hComparison (declarations := declarations)
+    translated Γ P s sorted) as [head [[converted normal] retained]].
+  pose (backend := template_completed_backend declarations universes).
+  pose (body := @template_split_body declarations universes backend).
+  pose (query := split_local (request_whnf (trans_local Γ) (trans P))).
+  destruct (TemplateDeltaFreeTotality.finite_graph_has_work body query (body query) (Some (trans head)) retained) as [cost work].
+  destruct (cost <=? limit) eqn:bounded.
+  - apply Nat.leb_le in bounded as within. left. split.
+    + intros [_ missing]. apply missing. exists (trans P), (trans head), cost.
+      exact (conj work (conj eq_refl within)).
+    + apply sq. exists head. split; [|exact (converted, normal)].
+      apply (expose_coupled_from_counted_guards_below wfΣ hInj hHeads hNorm hComparison translated
+        transparent Γ P (tSort s) (Sort.super s) head cost eq_refl).
+      * intros Δ X Y u v answer used smaller left right called.
+        exact (earlier Δ X Y u v answer used (Nat.lt_le_trans _ _ _ smaller within) left right called).
+      * exact sorted.
+      * exact (type_Sort Σ Γ s (typing_wf_local sorted) (typing_wf_sort wfΣ sorted)).
+      * destruct s; reflexivity.
+      * exact work.
+  - apply Nat.leb_gt in bounded as outside. right. split; [exact waiting|].
+    intros (input & endpoint & used & measured & quoted & within).
+    change (K.read (length Γ) input = K.read (length Γ) (trans P)) in quoted.
+    pose proof (same := f_equal (K.close (length Γ)) quoted).
+    cbv beta in same. rewrite !K.close_read in same. subst input.
+    destruct (execution_work_unique body query (body query) _ _ work _ _ measured) as [_ same].
+    lia.
+Qed.
+
+
+
+Section SortedProgressFromHeads.
+Context (blocked : context -> K.term -> Prop).
+Context (heads : forall Γ P s, typing Σ Γ P (tSort s) ->
+  (~ blocked Γ (quote Γ P) /\
+   ∥ {head : term & carried_head Γ P head ×
+     convSpec0 typing Σ Γ P head (tSort s) × TypingCertificates.whnf Σ Γ head} ∥) \/
+  blocked Γ (quote Γ P)).
+
 Local Definition ranked_sorted_heads_need_comparison Γ a b u v :=
-  ranked_head_waits_for_guard Γ (quote Γ a) \/
-  ranked_head_waits_for_guard Γ (quote Γ b) \/
+  blocked Γ (quote Γ a) \/
+  blocked Γ (quote Γ b) \/
   ∥ {l : term & {h : term &
     carried_head Γ a l × carried_head Γ b h ×
     convSpec0 typing Σ Γ a l (tSort u) × convSpec0 typing Σ Γ b h (tSort v) ×
@@ -20272,10 +20352,10 @@ Local Lemma ranked_sorted_head_progress_or_wait Γ a b u v :
   coupled_value_progress Γ a b \/ ranked_sorted_heads_need_comparison Γ a b u v.
 Proof.
   intros typedL typedR.
-  destruct (ranked_carrier_head_or_wait Γ a u typedL)
+  destruct (heads Γ a u typedL)
     as [[_ [(l & exposedL & convL & stopL)]]|waitingL].
   2: { right. now left. }
-  destruct (ranked_carrier_head_or_wait Γ b v typedR)
+  destruct (heads Γ b v typedR)
     as [[_ [(h & exposedR & convR & stopR)]]|waitingR].
   2: { right. right. now left. }
   destruct (ranked_rigid_sorted_heads Γ l h) eqn:rigid.
@@ -20339,8 +20419,8 @@ Proof.
 Qed.
 
 Local Definition ranked_sorts_need_comparison Γ a b u v :=
-  ranked_head_waits_for_guard Γ (quote Γ a) \/
-  ranked_head_waits_for_guard Γ (quote Γ b) \/
+  blocked Γ (quote Γ a) \/
+  blocked Γ (quote Γ b) \/
   ∥ {l : term & {h : term &
     carried_head Γ a l × carried_head Γ b h ×
     convSpec0 typing Σ Γ a l (tSort u) × convSpec0 typing Σ Γ b h (tSort v) ×
@@ -20379,13 +20459,34 @@ Proof.
       exact (related_at_heads Γ a b (tSort u) (tSort v) l h convL convR joined).
 Qed.
 
+End SortedProgressFromHeads.
+
+Local Definition ranked_ordinary_sorts_need_comparison :=
+  ranked_sorts_need_comparison ranked_head_waits_for_guard.
+
+Local Lemma ranked_ordinary_sorted_progress_or_wait Γ a b u v :
+  typing Σ Γ a (tSort u) -> typing Σ Γ b (tSort v) ->
+  coupled_value_progress Γ a b \/ ranked_ordinary_sorts_need_comparison Γ a b u v.
+Proof. exact (ranked_sorted_progress_or_wait ranked_head_waits_for_guard ranked_carrier_head_or_wait Γ a b u v). Qed.
+
+Local Lemma ranked_counted_sorted_progress_or_wait limit Γ a b u v :
+  coupled_counted_guards_below (Σ := Σ) (declarations := declarations) transparent limit ->
+  typing Σ Γ a (tSort u) -> typing Σ Γ b (tSort v) ->
+  coupled_value_progress Γ a b \/
+  ranked_sorts_need_comparison (fun Δ => ranked_counted_carrier_wait Δ limit) Γ a b u v.
+Proof.
+  intros earlier.
+  exact (ranked_sorted_progress_or_wait (fun Δ => ranked_counted_carrier_wait Δ limit)
+    (fun Δ => ranked_counted_carrier_head_or_wait Δ limit earlier) Γ a b u v).
+Qed.
+
 Definition counted_product_context_progress : Prop :=
   forall Γ na nb sa sb sc sd A B C D answer count cost,
     coupled_counted_guards_below (Σ := Σ) (declarations := declarations) transparent count ->
     typing Σ (Γ ,, vass na sa A) B (tSort sb) ->
     typing Σ (Γ ,, vass nb sc C) D (tSort sd) ->
     Chain Σ Γ A C ->
-    ranked_sorts_need_comparison (Γ ,, vass na sa A) B D sb sd ->
+    ranked_sorts_need_comparison (fun Δ => ranked_counted_carrier_wait Δ count) (Γ ,, vass na sa A) B D sb sd ->
     trans A <> trans C ->
     TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
       (split_compare (trans_local (Γ ,, vass na sa A)) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
@@ -20475,7 +20576,7 @@ Proof.
       _ _ _ _ _ _ _ _ eq_refl same_context compared_body) as diagonal.
     exact (counted_child_progress _ B D sb sd answer count cost earlier
       codL codR' diagonal (Nat.lt_trans _ _ _ bound smaller)).
-  - destruct (ranked_sorted_progress_or_wait _ B D sb sd codL codR') as [progress|need_comparison].
+  - destruct (ranked_counted_sorted_progress_or_wait count _ B D sb sd earlier codL codR') as [progress|need_comparison].
     { exact progress. }
     exact (open_product Γ na nb sa sb sc sd A B C D answer count cost earlier
       codL codR domain_chain need_comparison different_domain compared_body (Nat.lt_trans _ _ _ bound smaller)).
@@ -20523,7 +20624,7 @@ Definition counted_guard_shortcut_progress : Prop :=
     typing Σ Γ X (tSort s) -> typing Σ Γ Y (tSort r) ->
     template_partial_shortcut (trans X) (trans Y) = true ->
     trans X <> trans Y ->
-    ranked_sorts_need_comparison Γ X Y s r ->
+    ranked_ordinary_sorts_need_comparison Γ X Y s r ->
     compare_values Γ (quote Γ X) (quote Γ Y) ↦ Some true.
 
 Local Lemma counted_guard_shortcut_from_ordinary_progress Γ X Y :
@@ -20994,77 +21095,6 @@ Proof.
 Qed.
 
 Import TemplateDeltaFreeTotality.
-
-Section UniqueWork.
-Context {Q : Type} {R : Q -> Type} (step : forall q, orec Q R (R q)).
-
-Local Lemma execution_work_unique q (tree : orec Q R (R q)) result count :
-  execution_work step tree result count ->
-  forall result' count', execution_work step tree result' count' ->
-    result = result' /\ count = count'.
-Proof.
-  intro execution. induction execution.
-  - intros result' count' computed. depelim computed. split; reflexivity.
-  - intros result' count' computed. depelim computed.
-    assert (ready0 = ready) by apply proof_irrelevance. subst ready0.
-    destruct (IHexecution _ _ computed) as [-> ->]. split; reflexivity.
-  - intros result' count' computed. depelim computed.
-    edestruct IHexecution1 as [same same_count]; [eassumption|].
-    subst intermediate0 called0.
-    edestruct IHexecution2 as [-> ->]; eassumption || (split; reflexivity).
-Qed.
-End UniqueWork.
-
-(** Ordinary carrier replay can pause at a singleton guard. Measured head
-    work within the comparison bound supplies all guards of that exposure. *)
-Local Definition ranked_counted_carrier_wait Γ limit ty :=
-  ranked_head_waits_for_guard Γ ty /\
-  ~ exists input endpoint cost,
-    TemplateDeltaFreeFusion.head_work declarations universes
-      (template_completed_backend declarations universes) (trans_local Γ) input endpoint cost /\
-    K.read (length Γ) input = ty /\ cost <= limit.
-
-Local Lemma ranked_counted_carrier_head_or_wait Γ limit :
-  coupled_counted_guards_below (Σ := Σ) (declarations := declarations) transparent limit ->
-  forall P s, typing Σ Γ P (tSort s) ->
-  (~ ranked_counted_carrier_wait Γ limit (quote Γ P) /\
-   ∥ {head : term & carried_head Γ P head ×
-     convSpec0 typing Σ Γ P head (tSort s) × TypingCertificates.whnf Σ Γ head} ∥) \/
-  ranked_counted_carrier_wait Γ limit (quote Γ P).
-Proof.
-  intros earlier P s sorted.
-  destruct (ranked_carrier_head_or_wait Γ P s sorted) as [[finished head]|waiting].
-  { left. exact (conj (fun blocked => finished (proj1 blocked)) head). }
-  destruct (TemplateConversionTwoContextsReaderTotal.template_split_type_head_total
-    wfΣ hInj hHeads hNorm hComparison (declarations := declarations)
-    translated Γ P s sorted) as [head [[converted normal] retained]].
-  pose (backend := template_completed_backend declarations universes).
-  pose (body := @template_split_body declarations universes backend).
-  pose (query := split_local (request_whnf (trans_local Γ) (trans P))).
-  destruct (finite_graph_has_work body query (body query) (Some (trans head)) retained) as [cost work].
-  destruct (cost <=? limit) eqn:bounded.
-  - apply Nat.leb_le in bounded as within. left. split.
-    + intros [_ missing]. apply missing. exists (trans P), (trans head), cost.
-      exact (conj work (conj eq_refl within)).
-    + apply sq. exists head. split; [|exact (converted, normal)].
-      apply (expose_coupled_from_counted_guards_below wfΣ hInj hHeads hNorm hComparison translated
-        transparent Γ P (tSort s) (Sort.super s) head cost eq_refl).
-      * intros Δ X Y u v answer used smaller left right called.
-        exact (earlier Δ X Y u v answer used (Nat.lt_le_trans _ _ _ smaller within) left right called).
-      * exact sorted.
-      * exact (type_Sort Σ Γ s (typing_wf_local sorted) (typing_wf_sort wfΣ sorted)).
-      * destruct s; reflexivity.
-      * exact work.
-  - apply Nat.leb_gt in bounded as outside. right. split; [exact waiting|].
-    intros (input & endpoint & used & measured & quoted & within).
-    change (K.read (length Γ) input = K.read (length Γ) (trans P)) in quoted.
-    pose proof (same := f_equal (K.close (length Γ)) quoted).
-    cbv beta in same. rewrite !K.close_read in same. subst input.
-    destruct (execution_work_unique body query (body query) _ _ work _ _ measured) as [_ same].
-    lia.
-Qed.
-
-
 
 Local Lemma ranked_immediate_case_branches Γ (ci : case_info) md id p q c d brs brs' A B rawmd rawid :
   declared_inductive Σ ci md id ->
@@ -21646,7 +21676,7 @@ Proof.
     + refine (run_coupled_equal_erasure_complete wfΣ hInj hNorm translated transparent
         Γ X Y (tSort s) (Sort.super s) typedX _ equal).
       exact (type_Sort Σ Γ s (typing_wf_local typedX) (typing_wf_sort wfΣ typedX)).
-    + destruct (ranked_sorted_progress_or_wait Γ X Y s r typedX typedY) as [progress|needs].
+    + destruct (ranked_ordinary_sorted_progress_or_wait Γ X Y s r typedX typedY) as [progress|needs].
       * exact (counted_guard_shortcut_from_ordinary_progress Γ X Y shortcut progress).
       * exact (shortcut_progress Γ X Y s r typedX typedY shortcut different needs).
   - assert (earlier : coupled_counted_guards_below (Σ := Σ) (declarations := declarations)
@@ -21743,7 +21773,7 @@ Local Lemma ranked_case_motive_children Γ Λ Δ ci p q c d brs brs' A B md id b
       q.(preturn) mret q.(psort)),
   PCUICCertifiedComparisonOrder.certified_derivation_size _ retL + PCUICCertifiedComparisonOrder.certified_derivation_size _ retR < budget ->
   (trans p.(preturn) <> trans q.(preturn) ->
-    ranked_sorts_need_comparison under p.(preturn) q.(preturn) p.(psort) q.(psort) ->
+    ranked_ordinary_sorts_need_comparison under p.(preturn) q.(preturn) p.(psort) q.(psort) ->
     RankedExposure.ReferenceHeadContexts.raw_head_context (trans_local other) <>
       RankedExposure.ReferenceHeadContexts.raw_head_context (trans_local under) ->
     coupled_value_progress under p.(preturn) q.(preturn)) ->
@@ -21762,7 +21792,7 @@ Proof.
   destruct (case_return (sq wfΣ) declared (sq typedR)) as [typed_retR].
   pose proof (in_left := context_conversion_typing (wfΣ := wfΣ) predicates
     (typing_wf_local typed_retL) typed_retR).
-  destruct (ranked_sorted_progress_or_wait under p.(preturn) q.(preturn)
+  destruct (ranked_ordinary_sorted_progress_or_wait under p.(preturn) q.(preturn)
     p.(psort) q.(psort) typed_retL in_left) as [progress|need_comparison].
   { exact progress. }
   destruct (list_eq_dec ranked_raw_body_eq
@@ -21896,7 +21926,7 @@ Local Definition ranked_case_children Γ Λ Δ budget :=
       PCUICCertifiedComparisonOrder.certified_derivation_size _ retL +
       PCUICCertifiedComparisonOrder.certified_derivation_size _ retR < budget ->
       trans p.(preturn) <> trans q.(preturn) ->
-        ranked_sorts_need_comparison under p.(preturn) q.(preturn) p.(psort) q.(psort) ->
+        ranked_ordinary_sorts_need_comparison under p.(preturn) q.(preturn) p.(psort) q.(psort) ->
       ranked_raw_bodies_differ (Γ ,,, case_predicate_context ci.(ci_ind) md id q) under ->
       coupled_value_progress under p.(preturn) q.(preturn)) /\
     (∥ Chain Σ under p.(preturn) q.(preturn) ∥ ->
