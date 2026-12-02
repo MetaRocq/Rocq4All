@@ -1770,7 +1770,9 @@ two operand exposures have strictly smaller work counts. The locally
 nameless proof replays both exposures from the induction hypothesis and
 decides the covered rigid head pairs, including inductive heads whose
 comparison ends at the family or universe check or whose arguments have
-pairwise equal erasures. Products compare their domains
+pairwise equal erasures. It also compares stopped projection chains over
+variables or constants when the left carrier is already exposed.
+Products compare their domains
 with strictly smaller work and continue to the codomains only after domain
 acceptance. When the extended contexts have the same encoding, the counted
 codomain call is strictly smaller in that common context. The operands may

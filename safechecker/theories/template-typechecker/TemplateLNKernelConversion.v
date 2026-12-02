@@ -19473,14 +19473,46 @@ Proof.
         (chain_trans chain (PCUICRaiseJoin.lift_core_chain typedR))).
 Qed.
 
-Local Definition ranked_rigid_sorted_heads l h :=
-  ranked_inductive_heads_ready l h ||
+Local Definition ranked_ready_projection_heads Γ l h :=
+  (projection_chain_head (lift_core l) && projection_chain_head (lift_core h)) &&
+  negb (carrier_requires_replay Γ l).
+
+Local Lemma ranked_ready_projection_heads_progress Γ l h u v :
+  typing Σ Γ l (tSort u) -> typing Σ Γ h (tSort v) ->
+  TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
+  ranked_ready_projection_heads Γ l h = true ->
+  trans l <> trans h -> coupled_residual_answer Γ l h.
+Proof.
+  intros typedL typedR stopL stopR ready different.
+  unfold ranked_ready_projection_heads in ready.
+  apply andb_true_iff in ready as [projection ready].
+  apply negb_true_iff in ready.
+  apply (ranked_plain_sorted_residual Γ l h u v typedL typedR different).
+  - apply andb_true_iff in projection as [shapeL shapeR].
+    destruct (UntypedCompletenessSteps.lift_core_whnf Γ l stopL
+      (UntypedCompletenessSteps.sorted_not_upA wfΣ hInj hNorm Γ l u typedL)) as [coreL _].
+    destruct (UntypedCompletenessSteps.lift_core_whnf Γ h stopR
+      (UntypedCompletenessSteps.sorted_not_upA wfΣ hInj hNorm Γ h v typedR)) as [coreR _].
+    rewrite <- (UntypedCompletenessSteps.trans_lift_core l),
+      <- (UntypedCompletenessSteps.trans_lift_core h).
+    exact (ranked_neutral_value_plain Γ (lift_core l) (lift_core h)
+      (projection_chain_is_neutral Γ _ shapeL coreL)
+      (projection_chain_is_neutral Γ _ shapeR coreR)).
+  - intros _. apply (eta_carrier_observation_from_ready_hint Γ l (tSort u) typedL).
+    rewrite ready. discriminate.
+  - exact (coupled_sorted_projection_chain_pair_progress Γ l h (tSort u) (tSort v)
+      typedL typedR stopL stopR projection).
+Qed.
+
+Local Definition ranked_rigid_sorted_heads Γ l h :=
+  ranked_ready_projection_heads Γ l h ||
+  (ranked_inductive_heads_ready l h ||
   (eqb_template_term (trans l) (trans h) ||
   ((simple_type_head (lift_core l) && simple_type_head (lift_core h) &&
     negb (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h)) ||
   simple_head_mismatch l h) ||
   (negb (simple_type_head (lift_core l) && simple_type_head (lift_core h)) &&
-    negb (simple_head_mismatch l h) && inductive_mismatch l h)).
+    negb (simple_head_mismatch l h) && inductive_mismatch l h))).
 
 Local Lemma counted_sorted_head_shapes Γ t s :
   typing Σ Γ t (tSort s) -> TypingCertificates.whnf Σ Γ t ->
@@ -19505,7 +19537,7 @@ Qed.
 Local Lemma counted_guard_neutral_work Γ l h u v answer cost :
   typing Σ Γ l (tSort u) -> typing Σ Γ h (tSort v) ->
   TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
-  ranked_rigid_sorted_heads l h = false ->
+  ranked_rigid_sorted_heads Γ l h = false ->
   (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = false ->
   TemplateDeltaFreeWork.weighted
     (TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes))
@@ -19526,6 +19558,7 @@ Proof.
     assert (simple_sort : forall t, UntypedHeadCompleteness.shape_sort t = true ->
       simple_type_head t = true) by (destruct t; cbn; congruence).
     unfold ranked_rigid_sorted_heads in rigid.
+    apply orb_false_iff in rigid as [_ rigid].
     apply orb_false_iff in rigid as [_ rigid].
     rewrite (simple_sort _ left), (simple_sort _ right), products in rigid.
     now destruct (eqb_template_term (trans l) (trans h)). }
@@ -19549,7 +19582,7 @@ Local Definition ranked_rigid_sorted_observations Γ a b u v :=
     carried_head Γ a l × carried_head Γ b h ×
     convSpec0 typing Σ Γ a l (tSort u) × convSpec0 typing Σ Γ b h (tSort v) ×
     TypingCertificates.whnf Σ Γ l × TypingCertificates.whnf Σ Γ h ×
-    (ranked_rigid_sorted_heads l h = true)}} ∥.
+    (ranked_rigid_sorted_heads Γ l h = true)}} ∥.
 
 Local Lemma ranked_rigid_sort_progress Γ a b u v :
   typing Σ Γ a (tSort u) -> typing Σ Γ b (tSort v) ->
@@ -19567,6 +19600,11 @@ Proof.
   - destruct v; reflexivity.
   - exact (template_native_disjoint_code_false wfΣ hNorm hInj Γ a b u typedL).
   - unfold ranked_rigid_sorted_heads in shapes.
+    apply orb_true_iff in shapes as [projections|shapes].
+    { destruct (eqb_template_term_spec (trans l) (trans h)) as [same|different].
+      - exact (coupled_equal_residual_progress Γ l h same).
+      - exact (ranked_ready_projection_heads_progress Γ l h u v left right
+          stopL stopR projections different). }
     apply orb_true_iff in shapes as [atomic|shapes].
     { destruct (eqb_template_term_spec (trans l) (trans h)) as [same|different].
       - exact (coupled_equal_residual_progress Γ l h same).
@@ -19599,7 +19637,7 @@ Local Definition ranked_sorts_need_comparison Γ a b u v :=
     carried_head Γ a l × carried_head Γ b h ×
     convSpec0 typing Σ Γ a l (tSort u) × convSpec0 typing Σ Γ b h (tSort v) ×
     TypingCertificates.whnf Σ Γ l × TypingCertificates.whnf Σ Γ h ×
-    (ranked_rigid_sorted_heads l h = false)}} ∥.
+    (ranked_rigid_sorted_heads Γ l h = false)}} ∥.
 
 Local Lemma ranked_sorted_progress_or_wait Γ a b u v :
   typing Σ Γ a (tSort u) -> typing Σ Γ b (tSort v) ->
@@ -19612,7 +19650,7 @@ Proof.
   destruct (ranked_carrier_head_or_wait Γ b v typedR)
     as [[_ [(h & exposedR & convR & stopR)]]|waitingR].
   2: { right. right. now left. }
-  destruct (ranked_rigid_sorted_heads l h) eqn:rigid.
+  destruct (ranked_rigid_sorted_heads Γ l h) eqn:rigid.
   - left. apply (ranked_rigid_sort_progress Γ a b u v typedL typedR).
     apply sq. exists l, h. exact (exposedL, (exposedR, (convL, (convR, (stopL, (stopR, rigid)))))).
   - right. right. right. apply sq. exists l, h.
@@ -19781,7 +19819,7 @@ Definition counted_guard_residual_progress : Prop :=
     carried_head Γ X l -> carried_head Γ Y h ->
     convSpec0 typing Σ Γ X l (tSort s) -> convSpec0 typing Σ Γ Y h (tSort r) ->
     TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
-    ranked_rigid_sorted_heads l h = false ->
+    ranked_rigid_sorted_heads Γ l h = false ->
     (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = false ->
     TemplateDeltaFreeWork.local_calls declarations universes (template_completed_backend declarations universes)
       (request_neutral (trans_local Γ) (trans l) (trans h)) (Some answer) neutral_cost ->
@@ -19817,7 +19855,7 @@ Proof.
       transparent Γ X Y s r reference count eq_refl earlier typedX typedY shortcut called)
       as [(l & h & convertedL & convertedR & stopL & stopR & exposedL & exposedR & residual_cost & measured & bound)].
     assert (progress : coupled_value_progress Γ X Y).
-    { destruct (ranked_rigid_sorted_heads l h) eqn:rigid.
+    { destruct (ranked_rigid_sorted_heads Γ l h) eqn:rigid.
       - apply (ranked_rigid_sort_progress Γ X Y s r typedX typedY).
         apply sq. exists l, h.
         exact (exposedL, (exposedR, (convertedL, (convertedR, (stopL, (stopR, rigid)))))).
