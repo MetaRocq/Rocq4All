@@ -1773,19 +1773,26 @@ comparison ends at the family or universe check. Inductive arguments
 can be accepted by equal erasure or by proof irrelevance before exposure.
 When the left carrier is ready, the proof compares stopped projection chains
 over variables or constants and rejects incompatible neutral heads or metadata.
-It also follows matching projections to a supported receiver comparison.
+It also follows matching projections to a supported receiver comparison,
+including an application whose arguments can be decided directly.
 For neutral applications, it rejects incompatible spine shapes and combines
 supported head comparisons with arguments decided by equal erasure or proof
 irrelevance.
-Products with equal erased domains and codomains are decided directly.
-Other products compare their domains
+Nested products are decided directly if every component pair has equal
+erasures, consists of sorts, or can be compared recursively as products.
+The codomain comparison uses the left binder after an accepted domain
+comparison. Other products compare their domains
 with strictly smaller work and continue to the codomains only after domain
 acceptance. When the extended contexts have the same encoding, the counted
 codomain call is strictly smaller in that common context. The operands may
 have different sorts. Ordinary head comparison also resolves some accepted
 shortcuts on distinct erasures and some codomain comparisons across
 different encoded contexts. The remaining nonproduct head pairs retain
-the exact counted neutral comparison and its strict work bound.
+the exact counted neutral comparison and its strict work bound. For matching
+projections the proof exposes the smaller receiver call. For applications it
+exposes the smaller head comparison and, when that succeeds, the two carrier
+inference calls and the argument comparison. A type-valued argument with
+sort carriers can reuse the guard induction at the same work count.
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
 then reuse the paired neutral proof. Function comparisons reuse retained eta
