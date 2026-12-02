@@ -51,15 +51,43 @@ Definition shortcut_family (t : Ast.term) : option (bool * inductive) :=
   | _ => None
   end.
 
+(** A heterogeneous arithmetic operation whose three carriers are the
+    natural numbers, such as [HPow.hPow Nat Nat Nat inst a b].  The
+    reference compares such applications before unfolding them; here the
+    comparison is nominated at the carrier family. Names are matched up to
+    their exported "@" suffix. *)
+Definition shortcut_carrier_name (name : string) : bool :=
+  existsb (fun head => String.prefix head name)
+   ["[""HAdd"",""hAdd""]@"; "[""HMul"",""hMul""]@"; "[""HPow"",""hPow""]@";
+    "[""HSub"",""hSub""]@"; "[""HDiv"",""hDiv""]@"; "[""HMod"",""hMod""]@"].
+
+Definition shortcut_carrier (t : Ast.term) : option inductive :=
+  match t with
+  | Ast.tApp (Ast.tConst kn _) [Ast.tInd ind []; Ast.tInd _ []; Ast.tInd _ []; _; _; _] =>
+      if shortcut_carrier_name kn.2 && String.eqb ind.(inductive_mind).2 "[""Nat""]@0"
+      then Some ind else None
+  | _ => None
+  end.
+
+Definition shortcut_nominate (lhs rhs : Ast.term) : option (bool * inductive) :=
+  if oracle_trigger lhs rhs then
+    if oracle_literal_shape lhs then shortcut_family lhs else shortcut_family rhs
+  else
+    match shortcut_carrier lhs, shortcut_carrier rhs with
+    | Some ind, _ => if oracle_work_shape rhs then Some (false, ind) else None
+    | None, Some ind => if oracle_work_shape lhs then Some (false, ind) else None
+    | None, None => None
+    end.
+
 Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : option (bool * inductive) :=
-  if oracle_trigger (K.syntax lhs) (K.syntax rhs) then
+  match shortcut_nominate (K.syntax lhs) (K.syntax rhs) with
+  | Some nominated =>
     match TemplateLNKernelSubstitution.term_relevance declarations locals lhs, TemplateLNKernelSubstitution.term_relevance declarations locals rhs with
-    | Some Relevant, Some Relevant =>
-        if oracle_literal_shape (K.syntax lhs) then shortcut_family (K.syntax lhs)
-        else shortcut_family (K.syntax rhs)
+    | Some Relevant, Some Relevant => Some nominated
     | _, _ => None
     end
-  else None.
+  | None => None
+  end.
 
 (** Fixpoints are not accepted by the validation of the operands. *)
 Definition shortcut_guard (_ : bool) (_ : Ast.Env.context) (_ : TemplateBasicAst.mfixpoint Ast.term) : bool :=
@@ -100,7 +128,10 @@ Definition shortcut_roundtrip (locals : K.context) (lhs rhs : K.term) : bool :=
 
 (** The partial part: the round trip of the request through the de Bruijn
     syntax, the reference validations of the context and of both sides, the
-    registration of the operations, and the evaluation of both sides. *)
+    registration of the operations, and the evaluation of both sides.  The
+    validations run only once the evaluations agree: they are what the
+    agreement with the kernel needs, and checking a side the evaluator does
+    not settle can itself be slow. *)
 Definition shortcut_check_with
     (answer : inductive -> oracle_flags -> Ast.Env.context -> Ast.term -> Ast.term -> bool)
     declarations universes valid_sort valid_instance
@@ -115,15 +146,17 @@ Definition shortcut_check_with
   match template_nat_literal_type declarations ind,
         template_boolean_literal_type declarations (oracle_boolean ind) with
   | Some _, Some _ =>
+    p_bind (oracle_registration_share declarations universes ind (oracle_boolean ind)
+      (oracle_registration declarations universes valid_sort valid_instance
+       ind (oracle_boolean ind))) (fun flags =>
+    if answer ind flags context left right then
     direct_bind (shortcut_validate declarations universes valid_sort valid_instance context) (fun _ =>
     direct_bind (arithmetic_guarded_term_check declarations universes valid_sort valid_instance
        shortcut_guard family context left) (fun _ =>
     direct_bind (arithmetic_guarded_term_check declarations universes valid_sort valid_instance
        shortcut_guard family context right) (fun _ =>
-    p_bind (oracle_registration_share declarations universes ind (oracle_boolean ind)
-      (oracle_registration declarations universes valid_sort valid_instance
-       ind (oracle_boolean ind))) (fun flags =>
-    p_ret (Some (answer ind flags context left right))))))
+    p_ret (Some true))))
+    else p_ret (Some false))
   | _, _ => p_ret None
   end
   else p_ret None.
@@ -477,20 +510,11 @@ Proof.
   destruct (template_boolean_literal_type declarations (oracle_boolean ind)) as [bool_type|] eqn:bool_checked;
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   apply arithmetic_validation_bind_inv in observed.
-  destruct observed as [[checked|] [_ observed]];
-    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
-  apply arithmetic_validation_bind_inv in observed.
-  destruct observed as [[left_result|] [_ observed]];
-    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
-  apply arithmetic_validation_bind_inv in observed.
-  destruct observed as [[right_result|] [_ observed]];
-    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
-  apply arithmetic_validation_bind_inv in observed.
   destruct observed as [flags [registered observed]].
-  apply arithmetic_validation_return_inv in observed.
   unfold oracle_registration_share in registered.
-  pose proof (f_equal (fun o => match o with Some b => b | None => false end) observed) as answered.
-  cbv beta iota in answered. clear observed.
+  destruct (answer _ _ _ _ _) eqn:answered;
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  clear observed.
   exists nat_type, bool_type, flags.
   split; [first [exact nat_checked|reflexivity]|]. split; [first [exact bool_checked|reflexivity]|]. split; [exact registered|].
   exact answered.
@@ -513,6 +537,10 @@ Proof.
   destruct (template_nat_literal_type declarations ind) as [nat_type|] eqn:nat_checked;
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   destruct (template_boolean_literal_type declarations (oracle_boolean ind)) as [bool_type|] eqn:bool_checked;
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  apply arithmetic_validation_bind_inv in observed.
+  destruct observed as [flags [_ observed]].
+  destruct (answer _ _ _ _ _);
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   apply arithmetic_validation_bind_inv in observed.
   destruct observed as [[checked|] [validated observed]];
@@ -549,7 +577,7 @@ Lemma shortcut_check_sound boolean ind locals lhs rhs :
 Proof.
   intros plan observed Γ0 t u -> -> -> _ Γ t1 u1 -> -> -> A B left_typed right_typed comparable.
   unfold shortcut_plan in plan.
-  destruct (oracle_trigger _ _); [|discriminate plan].
+  destruct (shortcut_nominate _ _); [|discriminate plan].
   destruct (TemplateLNKernelSubstitution.term_relevance declarations _ (K.read _ (trans t1))) as [[|]|] eqn:rel_left;
     try discriminate plan.
   destruct (TemplateLNKernelSubstitution.term_relevance declarations _ (K.read _ (trans u1))) as [[|]|] eqn:rel_right;
@@ -690,6 +718,9 @@ Proof.
   destruct (template_boolean_literal_type_metadata _ _ _ translated bool_checked) as [[bmd [bfound bview]]].
   destruct (oracle_registration_total wfΣ (retro := retro) hInj hHeads hNorm hComparison translated view found
     bview bfound valid_sort valid_instance sorts instances) as [flags registered].
+  match goal with |- exists r, p_bind _ ?k ↦ r =>
+    enough (exists r, k flags ↦ r) as [r run] by (exists r; eapply hasdef_bind; [exact registered|exact run]) end.
+  cbv beta. destruct (shortcut_answer_at _ _ _ _ _ _ _ _); [|eexists; apply hasdef_ret].
   destruct (arithmetic_stage_correct (arithmetic_context_validation_correct := shortcut_stage) (K.close_context locals)) as [[checked|] [validation validated]];
     [|eexists; unfold shortcut_validate; apply direct_bind_none; exact validation].
   destruct validated as [[Γ [local eq_context]]].
@@ -708,7 +739,7 @@ Proof.
   destruct (checks (K.close (length locals) rhs)) as [[right_checked|] right_run].
   - eexists. eapply direct_bind_some; [rewrite eq_context; exact validation|].
     eapply direct_bind_some; [exact left_run|]. eapply direct_bind_some; [exact right_run|].
-    eapply hasdef_bind; [exact registered|]. apply hasdef_ret.
+    apply hasdef_ret.
   - eexists. eapply direct_bind_some; [rewrite eq_context; exact validation|].
     eapply direct_bind_some; [exact left_run|]. apply direct_bind_none. exact right_run.
   - eexists. eapply direct_bind_some; [rewrite eq_context; exact validation|].

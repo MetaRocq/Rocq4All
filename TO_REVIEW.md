@@ -16090,3 +16090,20 @@ Statement changes (only intermediate statements; option (a)):
 - `TemplateLNConversionTests`: the observation tactics learn the new runner.
 
 Statements whose meaning changes: none at top level.
+
+Addendum (nomination and order of the Nat shortcut). Two changes to
+`TemplateLNNatShortcut.v`, no statement changes. First, besides the
+literal/work trigger of the reference oracle, a comparison is nominated when
+one side is a heterogeneous arithmetic operation (`HAdd.hAdd`, `HMul.hMul`,
+`HPow.hPow`, `HSub.hSub`, `HDiv.hDiv`, `HMod.hMod`, names matched up to their
+exported `@` suffix) whose three carriers are `Nat` and the other side is
+work-shaped, such as `UInt32.size =?= 2 ^ 32`: the reference compares such
+applications before unfolding them. Second, `shortcut_check_with` now
+registers the operations and evaluates both sides first, and runs the
+context and side validations only when the evaluations agree (otherwise it
+answers `Some false`, which falls back to the kernel). The validations are
+only used by the agreement with `run_cached`; running them on a side the
+evaluator does not settle could take longer than the kernel itself (O1.o2
+stalled in the guarded check of a `BitVec.ofNatLT` proof term). Soundness
+is unaffected; the totality and inversion lemmas were adapted. With both
+changes `O1.o2` is accepted under `--ln` (37.0 s; it timed out before).
