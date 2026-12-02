@@ -1,3 +1,27 @@
+**RESUME HERE (run 170, 2026-12-02).** Native-only run. Stopped at step 1: making the remaining typing keys pass natively needs ι-reduction and a semantic membership checker, and both are outside the approved classes. Nothing in Rocq changed: no theory edits, PA untouched. Artifacts are in design/r170/ (main-r170.diff.txt is relative to r169/ext/main.ml; run.sh.txt; *.out.txt).
+
+1. **Baseline** (run 167 flags + GRP=1 DZ=1): 10 key failures {15,16,19,28,29,31,33,47,60,61}, gate fails {21,23}, cert 30 s.
+2. **Native fixes**, each sound in the model and each in an approved class:
+   - DZNC: δ only for constants whose body has no CASE or FIX. This fixes k47 (array_type stays folded on both sides).
+   - BZUA: bzdev goes under tUpA.
+   - Extended β-argument arm `xsem`: strip tUp/tUpA from x; `snf` = deep up/upA strip plus δ; for x = tRel i, D(i) is compared with A by `snf` equality, by born_icmp on the snf'd terms, or by `sleq`. `sleq` is cumulativity through `mvp_upb`: Sort ≤ Sort, and Π with equal domain, covariant codomain and product sort ≤.
+   - Typed I-arm with a snf/sleq-extended conversion.
+   - Result (XSEM=7 BZUA=1 DZNC=1): 8 key failures {15,16,19,28,29,31,33,61}. k47 and k60 are fixed.
+3. **Remaining blockers.** With every β argument accepted (SMEM=9, unsound, measurement only) and the development iterated 4 times (BZIT=4, needed because substituting a λ into a head variable creates new redexes), keys 0/15/16/19/28 still fail on exactly one thing:
+   - ts has `option_default T P (λ.. target ..) (j_term {judgment_ .. {option#1} ..})` and tt has `unit`.
+   - Closing this needs δ of CASE-bearing constants (option_default, j_typ, j_univ, j_rel) plus **ι-reduction** (match on a constructor scrutinee).
+   - The generator cannot keep option_default folded, because the target would then sit under a constant that positivity cannot see through.
+   - k29 also differs on fix_context (folded on one side only).
+4. **Argument membership.** The actual arguments are λ-chains whose bodies are target applications, applications of D variables to constructors, `prod`/`judgment_` applications containing target, and folded constant applications.
+   - PCUIC inference over `rest` cannot type them (target is not in `rest`, CASE is not inferred, references to dropped doms).
+   - A semantic checker needs λ/Π, application-of-variable, constructor-in-ind, env-ind-in-Sort (pars_fit) and target-in-Sort (tau_ind level) arms (prototype `smem`, SMEM=1..3).
+   - That goes well beyond "lift stripping in copy checks".
+5. **Decision needed from the user:**
+   - (a) Approve ι-reduction (plus δ of CASE constants) in the BZ development, and a semantic membership checker (L/App/Ctor/Ind/target-Sort arms) as new classes.
+   - Or (b) defer the typing top block.
+   - Rough Rocq size for (a), on top of R169 §6: hereditary development 150–300 lines, ι via rm_branch/case_sel 300–500, membership checker 800–1500 (the target-Sort arm needs tau_ind level facts).
+6. **Steps not started:** step 2 (group realization), step 3 (let-in/C2b), PT169/orct169, frozen gate arm and long-test-typing.
+
 **RESUME HERE (run 169, 2026-12-02).** Part A done (rebase onto a93ee1d86), Part B (option 2: keep the translated blocks) designed, and its first two layers built in Rocq.
 
 1. **Part A: commit ace545835.**
