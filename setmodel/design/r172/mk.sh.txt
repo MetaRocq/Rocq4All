@@ -9,7 +9,7 @@ ulimit -s unlimited
 P=rocq-runtime.kernel,unix,zarith,str
 L=""
 for f in $(cat $S/r172/order.txt); do
-  m=${f%.ml}; [ "$m" = main ] && L="$L /tmp/claude-1004/-home-rocq4lean/920c3ea4-028b-4634-897e-fde0276c3331/scratchpad/r172/rdx/Rdx.cmx"
+  m=${f%.ml}; [ "$m" = TyExt ] && L="$L /tmp/claude-1004/-home-rocq4lean/920c3ea4-028b-4634-897e-fde0276c3331/scratchpad/r172/rdx/Rdx.cmx"
   if [ -e $O/$f ]; then
     if [ -e $O/$m.mli ] && ! [ $O/$m.cmi -nt $O/$m.mli ]; then ocamlfind ocamlopt -w -a -package $P -I $O -I $B -I /tmp/claude-1004/-home-rocq4lean/920c3ea4-028b-4634-897e-fde0276c3331/scratchpad/r172/rdx -c $m.mli; fi
     if ! [ $O/$m.cmx -nt $O/$f ] || [ -n "$FORCE" ]; then ocamlfind ocamlopt -w -a -package $P -I $O -I $B -I /tmp/claude-1004/-home-rocq4lean/920c3ea4-028b-4634-897e-fde0276c3331/scratchpad/r172/rdx -c $f; fi
