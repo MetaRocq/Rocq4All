@@ -1822,6 +1822,11 @@ ordinary head exposure across contexts with matching encoded declaration
 relevance and bodies, and compares singleton guards in the corresponding
 field extensions. It also replays supported neutral spines, matching
 projections, and ready dependent motives across those source contexts.
+For typed stuck heads, the proof replays accepted syntactic shortcuts through
+matching projections and flattened applications. In the application case it
+compares the smaller heads and sequences the shortcut comparisons of paired
+arguments.
+
 Supported neutral application arguments can use the syntactic shortcut or
 proof irrelevance. A native literal mismatch between relevant arguments rejects
 after the shortcut fails. When replaying counted argument comparisons through a

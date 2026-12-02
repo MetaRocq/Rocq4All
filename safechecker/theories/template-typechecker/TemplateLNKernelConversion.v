@@ -24133,7 +24133,194 @@ Proof.
   right. exact (conj shortcut (names md id declared)).
 Qed.
 
+Local Lemma counted_stuck_spine_shape t :
+  TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shape t = true ->
+  TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shape
+    (UntypedNeutralSoundness.spine t).1 = true /\
+  spine_head_supported (UntypedNeutralSoundness.spine t).1 = true.
+Proof.
+  induction t; cbn [UntypedNeutralSoundness.spine
+    TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shape];
+    try discriminate; try solve [intro stuck; split; [exact stuck|reflexivity]].
+  destruct (UntypedNeutralSoundness.spine t3). exact IHt3.
+Qed.
+
+Local Lemma counted_stuck_erasure t :
+  TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shape t = true ->
+  Untyped.untyped_stuck (trans t) = true.
+Proof.
+  induction t; cbn [TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shape];
+    try discriminate; intro stuck; try reflexivity.
+  - change (Untyped.untyped_stuck (Ast.mkApps (trans t3) [trans t4]) = true).
+    now rewrite UntypedNeutralSoundness.untyped_stuck_app1.
+  - exact (IHt stuck).
+Qed.
+
+
+Local Lemma counted_stuck_exact Γ t u :
+  Untyped.untyped_stuck (trans t) = true ->
+  trans t = trans u ->
+  orec_returns step (lift_comparison
+    (compare_neutral_step declarations universes (locals Γ) (quote Γ t) (quote Γ u))) (Some true).
+Proof.
+  intros stuck same.
+  change (orec_returns step (lift_comparison
+    (compare_neutral_step declarations universes (locals Γ)
+      (K.read (length Γ) (trans t)) (K.read (length Γ) (trans u)))) (Some true)).
+  rewrite <- same.
+  pose proof (encoded := eq_trans (stuck_read (length Γ) (trans t)) stuck).
+  revert encoded. generalize (K.read (length Γ) (trans t)).
+  intros [raw] encoded.
+  unfold compare_neutral_step. cbn [K.syntax] in *.
+  destruct raw; cbn [Untyped.untyped_stuck] in encoded; try discriminate encoded;
+    unfold equal_stuck_heads; cbn [K.syntax Untyped.untyped_stuck].
+  all: try solve [rewrite eqb_template_term_physical; try rewrite encoded; constructor].
+  - rewrite Nat.eqb_refl. constructor.
+  - rewrite ReflectEq.eqb_refl, template_universes_instance_eqb.
+    assert (reflected : normal_form_eqb Σ (normal_instance u0) (normal_instance u0) = true).
+    { apply normal_instance_eqb_spec. apply PCUICEquality.cmp_universe_instance_refl. intro level. reflexivity. }
+    rewrite reflected. constructor.
+Qed.
+
+Local Lemma counted_stuck_shortcut_view l h :
+  Untyped.untyped_stuck l = true -> Untyped.untyped_stuck h = true ->
+  template_partial_structure l h = true ->
+  l = h \/
+  (exists p c d, l = Ast.tProj p c /\ h = Ast.tProj p d /\
+    template_partial_shortcut c d = true) \/
+  (exists f g xs ys, l = Ast.tApp f xs /\ h = Ast.tApp g ys).
+Proof.
+  destruct l as [i| | | | | | | |f xs|name inst| | | |p c| | | | | | | |];
+    cbn [Untyped.untyped_stuck]; try discriminate;
+    destruct h as [j| | | | | | | |g ys|name' inst'| | | |q d| | | | | | | |]; cbn [Untyped.untyped_stuck]; try discriminate;
+    cbn [template_partial_structure]; try discriminate;
+    intros _ _ ready.
+  - left. f_equal. now apply ReflectEq.eqb_eq in ready.
+  - right. right. repeat eexists.
+  - left. destruct (ReflectEq.eqb name name') eqn:names; try discriminate ready.
+    apply ReflectEq.eqb_eq in names, ready. now subst.
+  - right. left.
+    destruct (ReflectEq.eqb p q) eqn:projections; try discriminate ready.
+    apply ReflectEq.eqb_eq in projections. subst q.
+    now exists p, c, d.
+Qed.
+
+Local Lemma counted_stuck_projection t p raw :
+  TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shape t = true ->
+  trans t = Ast.tProj p raw ->
+  exists ui args s c, t = tProj p ui args s c /\ trans c = raw.
+Proof.
+  destruct t; cbn [TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shape];
+    try discriminate; intros stuck erased; try discriminate erased.
+  - exfalso. change (Ast.mkApps (trans t3) [trans t4] = Ast.tProj p raw) in erased.
+    now destruct (trans t3).
+  - injection erased as same body. subst p. repeat eexists; exact body.
+Qed.
+
+Local Lemma counted_stuck_spine_app t f args raw raw_args :
+  TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shape t = true ->
+  UntypedNeutralSoundness.spine t = (f, args) ->
+  trans t = Ast.tApp raw raw_args ->
+  args <> [].
+Proof.
+  intros stuck spine erased empty. subst args.
+  pose proof (supported := proj2 (counted_stuck_spine_shape t stuck)).
+  rewrite spine in supported. cbn in supported.
+  pose proof (decomposed := UntypedNeutralSoundness.spine_mkApps t).
+  rewrite spine in decomposed. cbn in decomposed. subst t.
+  now destruct f; try discriminate supported; try discriminate erased.
+Qed.
+
+Local Lemma counted_split_stuck_shortcut_neutral target l h U V :
+  typing Σ target l U -> typing Σ target h V ->
+  TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shape l = true ->
+  TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shape h = true ->
+  template_partial_shortcut (trans l) (trans h) = true ->
+  neutral_execution target l h.
+Proof.
+  remember (PCUICSize.size l) as measure eqn:sizeL.
+  revert l h U V sizeL.
+  induction measure as [measure IH] using lt_wf_ind.
+  intros l h U V sizeL typedL typedR stuckL stuckR shortcut.
+  pose proof (erasedL := counted_stuck_erasure l stuckL).
+  pose proof (erasedR := counted_stuck_erasure h stuckR).
+  assert (equal : trans l = trans h -> neutral_execution target l h).
+  { intros same. exists true. split; [now apply counted_stuck_exact|reflexivity]. }
+  destruct (TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shortcut_cases
+    l h stuckL stuckR shortcut) as [same|structural]; [now apply equal|].
+  destruct (counted_stuck_shortcut_view (trans l) (trans h) erasedL erasedR structural)
+    as [same|[(p & rawL & rawR & projectionL & projectionR & receivers)|
+      (rawF & rawG & rawArgsL & rawArgsR & applicationL & applicationR)]];
+    [now apply equal| |].
+  - destruct (counted_stuck_projection l p rawL stuckL projectionL)
+      as (ui & ps & s & receiverL & -> & viewL).
+    destruct (counted_stuck_projection h p rawR stuckR projectionR)
+      as (vi & qs & r & receiverR & -> & viewR).
+    destruct (projection_receiver_type target p ui ps s receiverL U typedL)
+      as (instanceL & argsL & left).
+    destruct (projection_receiver_type target p vi qs r receiverR V typedR)
+      as (instanceR & argsR & right).
+    apply coupled_projection_execution.
+    refine (IH (PCUICSize.size receiverL) _ receiverL receiverR _ _
+      eq_refl left right stuckL stuckR _).
+    + rewrite sizeL. cbn [PCUICSize.size]. lia.
+    + now rewrite viewL, viewR.
+  - pose proof (supportedL := counted_stuck_spine_shape l stuckL).
+    pose proof (supportedR := counted_stuck_spine_shape h stuckR).
+    pose proof (spineL := UntypedNeutralSoundness.spine_mkApps l).
+    pose proof (spineR := UntypedNeutralSoundness.spine_mkApps h).
+    destruct (UntypedNeutralSoundness.spine l) as [f args] eqn:decomposedL.
+    destruct (UntypedNeutralSoundness.spine h) as [g args'] eqn:decomposedR.
+    cbn [fst snd] in spineL, spineR, supportedL, supportedR.
+    destruct supportedL as [stuckF shapeL], supportedR as [stuckG shapeR].
+    pose proof (nonemptyL := counted_stuck_spine_app l f args rawF rawArgsL stuckL decomposedL applicationL).
+    pose proof (nonemptyR := counted_stuck_spine_app h g args' rawG rawArgsR stuckR decomposedR applicationR).
+    subst l h.
+    assert (smaller : PCUICSize.size f < measure).
+    { rewrite sizeL, PCUICSize.size_mkApps.
+      destruct args as [|a args]; [contradiction|].
+      destruct a. simpl [PCUICSize.annot_size]. lia. }
+    pose proof (surfaceL := TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_surface_step
+      (mkApps f args) stuckL).
+    pose proof (surfaceR := TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_surface_step
+      (mkApps g args') stuckR).
+    rewrite (spine_erasure f args shapeL nonemptyL), (spine_erasure g args' shapeR nonemptyR)
+      in shortcut.
+    rewrite (spine_erasure f args shapeL nonemptyL) in surfaceL.
+    rewrite (spine_erasure g args' shapeR nonemptyR) in surfaceR.
+    destruct (template_split_stopped_application_shortcut _ _ _ _ surfaceL surfaceR shortcut)
+      as [heads arguments].
+    destruct (UntypedNeutralCompleteness.typing_spine_head target f args U typedL) as [F headL].
+    destruct (UntypedNeutralCompleteness.typing_spine_head target g args' V typedR) as [G headR].
+    apply (coupled_spine_pair_progress_after_head target f g args args' U V
+      typedL typedR nonemptyL nonemptyR shapeL shapeR).
+    + intros _ _ _.
+      exists true. split; [|reflexivity].
+      assert (ready_args : forallb2 (ranked_argument_ready target)
+        (map aa_arg args) (map aa_arg args') = true).
+      { clear -arguments.
+        induction args in args', arguments |- *; destruct args'; cbn in *;
+          try solve [reflexivity | depelim arguments].
+        depelim arguments. unfold ranked_argument_ready at 1.
+        apply andb_true_iff. split.
+        { apply orb_true_iff. now left. }
+        now apply IHargs. }
+      pose proof (computed := coupled_ready_arguments target _ _
+        (ranked_typed_spine_arguments target f args U typedL) ready_args).
+      now rewrite !map_map in computed.
+    + exact (IH _ smaller f g F G eq_refl headL headR stuckF stuckG heads).
+Qed.
+
+
+Local Definition counted_neutral_shortcut l h :=
+  TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shape l &&
+  TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.template_stuck_shape h &&
+  template_partial_shortcut (trans l) (trans h).
+
 Inductive counted_split_sorted_neutral (mode : bool) Γ Δ target : bool -> term -> term -> nat -> Prop :=
+| counted_split_neutral_shortcut answer lhs rhs work :
+    counted_neutral_shortcut lhs rhs = true ->
+    counted_split_sorted_neutral mode Γ Δ target answer lhs rhs work
 | counted_split_neutral_structural answer lhs rhs work :
     ranked_projection_pair_ready (ranked_typed_neutral_leaf_ready target) lhs rhs = true ->
     counted_split_sorted_neutral mode Γ Δ target answer lhs rhs work
@@ -24167,9 +24354,15 @@ Proof.
   revert answer l h ready bounded U V typedL typedR.
   induction work as [work IH] using lt_wf_ind.
   intros answer l h ready bounded U V typedL typedR.
-  destruct ready as [answer l h work structural|answer l h work spine|
+  destruct ready as [answer l h work accepted|answer l h work structural|answer l h work spine|
     answer l h work ready measured|answer p u v ps qs s r l h work child
     shortcut observed smaller ready].
+  - unfold counted_neutral_shortcut in accepted.
+    apply andb_true_iff in accepted as [stuck shortcut].
+    apply andb_true_iff in stuck as [stuckL stuckR].
+    exact (counted_split_stuck_shortcut_neutral target l h U V
+      (EC.ctx_moves_typing wfΣ movedL.1 typedL)
+      (EC.ctx_moves_typing wfΣ movedR.1 typedR) stuckL stuckR shortcut).
   - exact (ranked_typed_neutral_pair_progress target l h U V
       (EC.ctx_moves_typing wfΣ movedL.1 typedL)
       (EC.ctx_moves_typing wfΣ movedR.1 typedR) structural).
@@ -24196,6 +24389,11 @@ Proof.
   intros movedL movedR.
   revert answer. induction work as [work IH] using lt_wf_ind.
   intros answer l h U V typedL typedR measured.
+  destruct (counted_neutral_shortcut l h) eqn:accepted.
+  { left. now apply counted_split_neutral_shortcut. }
+  assert (not_shortcut : counted_neutral_shortcut l h <> true)
+    by (rewrite accepted; discriminate).
+  clear accepted.
   destruct (ranked_projection_pair_ready (ranked_typed_neutral_leaf_ready target) l h)
     eqn:structural.
   { left. now apply counted_split_neutral_structural. }
@@ -24236,7 +24434,7 @@ Proof.
   destruct (projection_receiver_type Δ left_projection ui0 params0 s0 h V typedR)
     as [instR [indicesR receiverR]].
   destruct (IH child smaller answer l h _ _ receiverL receiverR observed) as [ready|pending].
-  - left. econstructor; eassumption.
+  - left. eapply counted_split_neutral_projection; eassumption.
   - right. intro ready. inversion ready; subst; try contradiction.
     apply pending.
     match goal with
