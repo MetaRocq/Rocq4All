@@ -1810,14 +1810,15 @@ measured replay handles matching dependent cases with identical parameters
 and indices when their scrutinees and branch bodies can be compared by
 syntactic shortcuts or proof irrelevance. It also checks the syntactic shortcut
 on motives directly, and uses the strictly smaller motive comparison when the
-translated predicate contexts agree up to binder names. For matching cases at identical universe instances, the joint proof replays
+predicate contexts have the same encoded declaration relevance and optional
+bodies. The diagonal replay also checks equality of the translated binder types. For matching cases at identical universe instances, the joint proof replays
 the measured parameter and index comparisons over the shared typed telescope.
 The resulting conversion walk aligns the scrutinee carriers for a strictly
 smaller measured comparison. The motive and branch checks then use that walk.
 In the joint type
 and value proof, when the reference case comparison reaches the branches
-and the translated branch contexts agree up to binder names, each branch
-body comparison replays at strictly smaller work in the left runtime
+and the branch contexts have the same encoded declaration relevance and
+optional bodies, each branch body comparison replays at strictly smaller work in the left runtime
 branch context. Carrier inference can replay singleton guards when its measured head work fits
 within the comparison bound.
 The split-context induction replays domain and codomain comparisons with
@@ -1862,6 +1863,8 @@ needed to continue under each side's substituted codomain. For nonproduct
 carriers, the proof replays supported neutral heads when the carrier is
 positive and bounded carrier inference succeeds. It also handles primitive
 head mismatches, retaining a carrier wait on the left when one is needed.
+For eta records with equal erased carrier types, the proof replays smaller
+measured field comparisons over the shared constructor telescope.
 The joint theorem still assumes progress for the remaining neutral and
 value comparisons.
 For sorted values, retained carrier certificates let the proof lower both
