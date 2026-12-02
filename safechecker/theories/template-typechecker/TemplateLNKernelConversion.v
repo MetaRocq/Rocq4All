@@ -25905,42 +25905,420 @@ Proof.
   exact (agreement joined).
 Qed.
 
-Local Definition counted_aligned_inductive_heads l h :=
+Local Lemma counted_product_arguments_work Γ Δ na dom cod dom' cod' a b args args' answer cost :
+  TemplateDeltaFreeWork.weighted
+    (TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes))
+    (TemplateSplit.arguments Γ Δ (Ast.tProd na dom cod) (Ast.tProd na dom' cod')
+      (a :: args) (b :: args')) (Some answer) cost ->
+  exists accepted child,
+    TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
+      (split_compare Γ dom (template_relevance_sort na.(binder_relevance))
+        Δ dom' (template_relevance_sort na.(binder_relevance)) a b) (Some accepted) child /\
+    child < cost /\
+    if accepted then exists tail,
+      TemplateDeltaFreeWork.weighted
+        (TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes))
+        (TemplateSplit.arguments Γ Δ (Ast.subst0 [a] cod) (Ast.subst0 [b] cod') args args')
+        (Some answer) tail /\ tail < cost
+    else answer = false.
+Proof.
+  intro measured.
+  destruct (counted_application_argument_work declarations universes Γ Δ
+    (Ast.tProd na dom cod) (Ast.tProd na dom' cod') a b args args' answer cost measured)
+    as (nb & nc & D & C & E & F & left_cost & right_cost & left & right & _ & _ & rest).
+  pose proof (sameL := counted_reference_result
+    (split_local (request_whnf Γ (Ast.tProd na dom cod))) (Some (Ast.tProd na dom cod))
+    (Some (Ast.tProd nb D C)) left_cost
+    (TemplateConversionOrigins.TemplateConversionTwoContextsGraph.template_backend_whnf_product
+      _ _ _ _ _ _) left).
+  pose proof (sameR := counted_reference_result
+    (split_local (request_whnf Δ (Ast.tProd na dom' cod'))) (Some (Ast.tProd na dom' cod'))
+    (Some (Ast.tProd nc E F)) right_cost
+    (TemplateConversionOrigins.TemplateConversionTwoContextsGraph.template_backend_whnf_product
+      _ _ _ _ _ _) right).
+  injection sameL as <- <- <-. injection sameR as <- <- <-.
+  rewrite ReflectEq.eqb_refl in rest. exact rest.
+Qed.
+
+Local Definition counted_movable_entry_ready (d : context_decl sort term) :=
+  match PCUICSafeConversionNodeWalk.entry_kind (decl_type d) with
+  | inl (inr _) => false
+  | _ => true
+  end.
+
+Local Definition counted_ready_movable_entries Γ Δ target u v L R limit :=
+  forall pre xs ys d tel a b answer cost,
+    counted_movable_entry_ready d = true ->
+    entry_movable pre (decl_type d) = true ->
+    movable_tel pre (d :: tel) = true ->
+    PCUICSafeConversionNodeWalk.walk_inv (Σ := Σ) target pre xs ys ->
+    PCUICSafeConversionNodeWalk.entry_cover (Σ := Σ) Γ Δ (fun p q => p = L /\ q = R) a b
+      (subst0 xs (decl_type d)@[u]) (subst0 ys (decl_type d)@[v])
+      (subst_instance_sort u (decl_sort d)) (subst_instance_sort v (decl_sort d)) ->
+    TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
+      (split_compare (trans_local Γ) (trans (subst0 xs (decl_type d)@[u]))
+        (template_relevance_sort (binder_relevance (decl_name d)))
+        (trans_local Δ) (trans (subst0 ys (decl_type d)@[v]))
+        (template_relevance_sort (binder_relevance (decl_name d))) (trans a) (trans b))
+      (Some answer) cost ->
+    Sort.is_sprop (template_relevance_sort (binder_relevance (decl_name d))) =
+      Sort.is_sprop (subst_instance_sort u (decl_sort d)) ->
+    Sort.is_sprop (template_relevance_sort (binder_relevance (decl_name d))) =
+      Sort.is_sprop (subst_instance_sort v (decl_sort d)) ->
+    cost < limit ->
+    (compare_values target (quote target a) (quote target b) ↦ Some answer) /\
+    (answer = true ->
+      PCUICSafeConversionNodeWalk.walk_inv (Σ := Σ) target
+        (PCUICEraseAnnotations.erase_annotations (decl_type d) :: pre) (a :: xs) (b :: ys)) /\
+    (∥ EC.entry_goal (Σ := Σ) target u v xs ys (decl_type d) a b ∥ -> answer = true).
+
+Local Lemma counted_split_ready_movable_walk Γ Δ target u v L R limit :
+  counted_ready_movable_entries Γ Δ target u v L R limit ->
+  forall tel pre xs ys args args' S T S' T' answer cost,
+    Forall (fun d => counted_movable_entry_ready d = true) tel ->
+    TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_movable_relevances u tel ->
+    TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_movable_relevances v tel ->
+    movable_tel pre tel = true ->
+    PCUICSafeConversionNodeWalk.walk_inv (Σ := Σ) target pre xs ys ->
+    PCUICSafeConversionNodeWalk.args_cover (Σ := Σ) Γ Δ u v
+      (fun p q => p = L /\ q = R) xs ys tel args args' ->
+    TemplateDeltaFreeWork.weighted
+      (TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes))
+      (TemplateSplit.arguments (trans_local Γ) (trans_local Δ)
+        (trans (it_mkProd_or_LetIn (List.rev (subst_telescope xs 0 tel@[u])) S T))
+        (trans (it_mkProd_or_LetIn (List.rev (subst_telescope ys 0 tel@[v])) S' T'))
+        (map trans args) (map trans args')) (Some answer) cost ->
+    cost < limit ->
+    exists decision, orec_returns step
+      (lift_comparison (compare_arguments (locals target)
+        (map (fun a => K.syntax (quote target a)) args)
+        (map (fun a => K.syntax (quote target a)) args'))) (Some decision) /\
+      (∥ EC.args_goal (Σ := Σ) target u v xs ys tel args args' ∥ -> decision = true).
+Proof.
+  intros entries.
+  induction tel as [|d tel ih];
+    intros pre xs ys args args' S T S' T' answer cost ready relL relR movable inv cover measured bounded.
+  - destruct (cover L R (conj eq_refl eq_refl)) as [[n [left _]] [m [right _]]].
+    destruct args as [|a args]; [|exfalso; cbn in left; depelim left].
+    destruct args' as [|b args']; [|exfalso; cbn in right; depelim right].
+    exists true; split; [constructor|reflexivity].
+  - destruct (PCUICSafeConversionNodeWalk.movable_cons_inv movable) as [[nolet entry] rest].
+    destruct args as [|a args].
+    { exfalso. destruct (cover L R (conj eq_refl eq_refl)) as [[n [left _]] _].
+      eapply TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_split_movable_nil_absurd;
+        eassumption. }
+    destruct args' as [|b args'].
+    { exfalso. destruct (cover L R (conj eq_refl eq_refl)) as [_ [m [right _]]].
+      eapply TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_split_movable_nil_absurd;
+        eassumption. }
+    pose proof (flagL := Forall_inv relL nolet).
+    pose proof (flagR := Forall_inv relR nolet).
+    pose proof (child := PCUICSafeConversionNodeWalk.args_cover_head Γ Δ u v _ nolet cover).
+    pose proof (tail := PCUICSafeConversionNodeWalk.args_cover_tail Γ Δ u v _ nolet cover).
+    destruct d as [na [body|] A s]; [discriminate nolet|].
+    change (TemplateDeltaFreeWork.weighted
+      (TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes))
+      (TemplateSplit.arguments (trans_local Γ) (trans_local Δ)
+      (trans (it_mkProd_or_LetIn (List.rev (subst_telescope xs 0 (vass na s@[u] A@[u] :: tel@[u]))) S T))
+      (trans (it_mkProd_or_LetIn (List.rev (subst_telescope ys 0 (vass na s@[v] A@[v] :: tel@[v]))) S' T'))
+      (map trans (a :: args)) (map trans (b :: args'))) (Some answer) cost) in measured.
+    rewrite !PCUICContextSubst.subst_telescope_cons,
+      !TemplateConversionSimulations.TemplateConversionTelescope.template_telescope_product_cons in measured.
+    cbn [map_decl decl_body decl_type decl_name decl_sort option_map mkProd_or_LetIn trans map] in measured.
+    destruct (counted_product_arguments_work (trans_local Γ) (trans_local Δ) na
+      (trans (subst0 xs A@[u])) (trans (it_mkProd_or_LetIn (List.rev (subst_telescope xs 1 tel@[u])) S T))
+      (trans (subst0 ys A@[v])) (trans (it_mkProd_or_LetIn (List.rev (subst_telescope ys 1 tel@[v])) S' T'))
+      (trans a) (trans b) (map trans args) (map trans args') answer cost measured)
+      as (decision & used & called & below & continued).
+    destruct (entries pre xs ys (vass na s A) tel a b decision used
+      (Forall_inv ready) entry movable inv child called flagL flagR ltac:(lia)) as (observed & advance & accepts).
+    destruct decision.
+    + destruct continued as (tail_cost & continued & smaller).
+      rewrite <- (trans_subst _ [a] 0), <- (trans_subst _ [b] 0) in continued.
+      rewrite !template_split_subst_products, !PCUICTelescopeType.subst_telescope_cons_subst in continued.
+      destruct (ih _ _ _ args args' S _ S' _ answer tail_cost
+        (Forall_inv_tail ready) (Forall_inv_tail relL) (Forall_inv_tail relR)
+        rest (advance eq_refl) tail continued ltac:(lia)) as (last & execution & accepts_tail).
+      exists last. split.
+      * exact (coupled_and_then_progress target a b _ true _ observed execution).
+      * intros [goal]. apply accepts_tail. apply sq. exact (snd (EC.args_goal_cons_inv goal)).
+    + exists false. split.
+      * exact (coupled_and_then_progress target a b _ false _ observed (returns_ret _)).
+      * intros [goal]. apply accepts. exact (sq (fst (EC.args_goal_cons_inv goal))).
+Qed.
+
+Local Lemma counted_split_movable_other Γ Δ target u v L R limit pre xs ys d a b answer cost :
+  counted_split_values_below limit ->
+  split_comparison_context Γ target -> split_comparison_context Δ target ->
+  entry_movable pre (decl_type d) = true ->
+  EC.entry_other (decl_type d) ->
+  PCUICSafeConversionNodeWalk.walk_inv (Σ := Σ) target pre xs ys ->
+  PCUICSafeConversionNodeWalk.entry_cover (Σ := Σ) Γ Δ (fun p q => p = L /\ q = R) a b
+    (subst0 xs (decl_type d)@[u]) (subst0 ys (decl_type d)@[v])
+    (subst_instance_sort u (decl_sort d)) (subst_instance_sort v (decl_sort d)) ->
+  TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
+    (split_compare (trans_local Γ) (trans (subst0 xs (decl_type d)@[u]))
+      (template_relevance_sort (binder_relevance (decl_name d)))
+      (trans_local Δ) (trans (subst0 ys (decl_type d)@[v]))
+      (template_relevance_sort (binder_relevance (decl_name d))) (trans a) (trans b))
+    (Some answer) cost ->
+  Sort.is_sprop (template_relevance_sort (binder_relevance (decl_name d))) =
+    Sort.is_sprop (subst_instance_sort u (decl_sort d)) ->
+  Sort.is_sprop (template_relevance_sort (binder_relevance (decl_name d))) =
+    Sort.is_sprop (subst_instance_sort v (decl_sort d)) ->
+  cost < limit ->
+  (compare_values target (quote target a) (quote target b) ↦ Some answer) /\
+  (answer = true ->
+    PCUICSafeConversionNodeWalk.walk_inv (Σ := Σ) target
+      (PCUICEraseAnnotations.erase_annotations (decl_type d) :: pre) (a :: xs) (b :: ys)) /\
+  (∥ EC.entry_goal (Σ := Σ) target u v xs ys (decl_type d) a b ∥ -> answer = true).
+Proof.
+  intros earlier movedL movedR movable other inv cover called flagL flagR bounded.
+  destruct (cover L R (conj eq_refl eq_refl))
+    as [[na [nA [typeL [argL boundL]]]] [nb [nB [typeR [argR boundR]]]]].
+  pose proof (typedL := TypingCertificates.normal_derivation_typing Σ _ argL).
+  pose proof (typedR := TypingCertificates.normal_derivation_typing Σ _ argR).
+  pose proof (sortL := TypingCertificates.deep_type_has_type Σ _ _ _ _ typeL).
+  pose proof (sortR := TypingCertificates.deep_type_has_type Σ _ _ _ _ typeR).
+  pose proof (move := EC.ctx_moves_trans (EC.ctx_moves_sym movedL.1) movedR.1).
+  assert (source_inv : PCUICSafeConversionNodeWalk.walk_inv (Σ := Σ) Γ pre xs ys).
+  { intros j l select. destruct (inv j l select) as (f & g & found & found' & [chain]).
+    exists f, g. split; [exact found|split; [exact found'|]].
+    apply sq. destruct movedL as [[[_ [back _]] _] _].
+    exact (PCUICRaiseJoin.chain_transport back [] chain). }
+  destruct (PCUICSafeConversionNodeWalk.other_retype
+    (sq wfΣ) (sq hNorm) (sq hInj) Γ Δ u v (sq move)
+    movable other source_inv (sq sortL) (sq sortR) (sq typedR)) as [same_type].
+  pose proof (left := EC.ctx_moves_typing wfΣ movedL.1 typedL).
+  pose proof (right := EC.ctx_moves_typing wfΣ movedR.1 typedR).
+  pose proof (right_as_left := EC.ctx_moves_typing wfΣ movedL.1 same_type).
+  pose proof (carrier := typing_unique wfΣ _ _ _ _ right_as_left right).
+  split.
+  - exact (earlier _ _ _ _ _ _ _ _ _ _ _ answer cost bounded movedL movedR
+      typedL typedR sortL sortR carrier flagL flagR called).
+  - split.
+    + intros _. apply PCUICSafeConversionNodeWalk.walk_inv_other; [|exact inv].
+      exact (PCUICSafeConversionNodeWalk.other_not_sort (sq wfΣ) (sq hNorm) (sq hInj)
+        Γ u other (sq sortL)).
+    + intros [goal].
+      apply (proj2 (typed_counted_aligned_value_verdict_with_flags wfΣ hInj hHeads hNorm hComparison
+        translated _ _ _ _ _ _ _ _ _ _ _ answer cost
+        typedL typedR sortL sortR movedL.1 movedR.1 carrier flagL flagR called)).
+      exact (sq (EC.entry_goal_other_inv other goal left)).
+Qed.
+
+Local Lemma counted_split_movable_sort Γ Δ target u v L R limit pre xs ys d a b answer cost l :
+  counted_split_comparisons_below limit ->
+  split_comparison_context Γ target -> split_comparison_context Δ target ->
+  PCUICEraseAnnotations.up_core (decl_type d) = tSort l ->
+  PCUICSafeConversionNodeWalk.walk_inv (Σ := Σ) target pre xs ys ->
+  PCUICSafeConversionNodeWalk.entry_cover (Σ := Σ) Γ Δ (fun p q => p = L /\ q = R) a b
+    (subst0 xs (decl_type d)@[u]) (subst0 ys (decl_type d)@[v])
+    (subst_instance_sort u (decl_sort d)) (subst_instance_sort v (decl_sort d)) ->
+  TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
+    (split_compare (trans_local Γ) (trans (subst0 xs (decl_type d)@[u]))
+      (template_relevance_sort (binder_relevance (decl_name d)))
+      (trans_local Δ) (trans (subst0 ys (decl_type d)@[v]))
+      (template_relevance_sort (binder_relevance (decl_name d))) (trans a) (trans b))
+    (Some answer) cost ->
+  Sort.is_sprop (template_relevance_sort (binder_relevance (decl_name d))) =
+    Sort.is_sprop (subst_instance_sort u (decl_sort d)) ->
+  Sort.is_sprop (template_relevance_sort (binder_relevance (decl_name d))) =
+    Sort.is_sprop (subst_instance_sort v (decl_sort d)) ->
+  cost < limit ->
+  (compare_values target (quote target a) (quote target b) ↦ Some answer) /\
+  (answer = true ->
+    PCUICSafeConversionNodeWalk.walk_inv (Σ := Σ) target
+      (PCUICEraseAnnotations.erase_annotations (decl_type d) :: pre) (a :: xs) (b :: ys)) /\
+  (∥ EC.entry_goal (Σ := Σ) target u v xs ys (decl_type d) a b ∥ -> answer = true).
+Proof.
+  intros earlier movedL movedR sort inv cover called flagL flagR bounded.
+  destruct (cover L R (conj eq_refl eq_refl))
+    as [[na [nA [typeL [argL boundL]]]] [nb [nB [typeR [argR boundR]]]]].
+  pose proof (typedL := TypingCertificates.normal_derivation_typing Σ _ argL).
+  pose proof (typedR := TypingCertificates.normal_derivation_typing Σ _ argR).
+  pose proof (sortL := TypingCertificates.deep_type_has_type Σ _ _ _ _ typeL).
+  pose proof (sortR := TypingCertificates.deep_type_has_type Σ _ _ _ _ typeR).
+  pose proof (coreL := PCUICTowerNormal.up_core_subst_inst_sort _ xs 0 u _ sort).
+  pose proof (coreR := PCUICTowerNormal.up_core_subst_inst_sort _ ys 0 v _ sort).
+  pose proof (relevant := PCUICTowerNormal.tower_sort_not_sprop wfΣ hNorm hInj _ _ _ _ sortL coreL).
+  pose proof (lowerL := PCUICErasedRaise.along_lower _ _ _ _ _ _ _ sortL typedL).
+  pose proof (lowerR := PCUICErasedRaise.along_lower _ _ _ _ _ _ _ sortR typedR).
+  rewrite sort in lowerL, lowerR. cbn in lowerL, lowerR.
+  pose proof (rawL := eq_trans
+    (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.trans_up_core
+      (subst0 xs (decl_type d)@[u])) (f_equal trans coreL)).
+  pose proof (rawR := eq_trans
+    (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.trans_up_core
+      (subst0 ys (decl_type d)@[v])) (f_equal trans coreR)).
+  change (trans (subst0 xs (decl_type d)@[u]) = Ast.tSort (subst_instance_sort u l)) in rawL.
+  change (trans (subst0 ys (decl_type d)@[v]) = Ast.tSort (subst_instance_sort v l)) in rawR.
+  rewrite rawL, rawR in called.
+  destruct (counted_exposed_sort_carriers declarations universes (trans_local Γ) (trans_local Δ)
+    (Ast.tSort (subst_instance_sort u l)) (Ast.tSort (subst_instance_sort v l))
+    (subst_instance_sort u l) (subst_instance_sort v l)
+    (template_relevance_sort (binder_relevance (decl_name d)))
+    (template_relevance_sort (binder_relevance (decl_name d))) (trans a) (trans b)
+    answer cost 1 1 ltac:(now rewrite flagL, relevant)
+    (counted_sort_call_return declarations universes _ _)
+    (counted_sort_call_return declarations universes _ _) called) as (used & no_more & measured).
+  split.
+  - exact (earlier Γ Δ target a b _ _ (Some answer) used ltac:(lia) movedL movedR lowerL lowerR measured).
+  - pose proof (verdict := counted_split_verdict Γ Δ target a b _ _ answer used
+      movedL movedR lowerL lowerR measured).
+    split.
+    + intro accepted. rewrite (PCUICSafeConversionNodeWalk.kind_sort_erased sort).
+      exact (PCUICSafeConversionNodeWalk.walk_inv_sort target inv (proj1 verdict accepted)).
+    + intros [goal]. apply (proj2 verdict). apply sq.
+      exact (EC.entry_goal_sort_inv sort goal (EC.ctx_moves_typing wfΣ movedL.1 lowerL)).
+Qed.
+
+Local Lemma counted_split_ready_movable_inductives Γ Δ target i j u v args args' s r limit work answer :
+  counted_split_comparisons_below limit -> counted_split_values_below limit ->
+  split_comparison_context Γ target -> split_comparison_context Δ target ->
+  typing Σ Γ (tInd i u args) (tSort s) ->
+  typing Σ Δ (tInd j v args') (tSort r) ->
+  (forall md id, declared_inductive Σ i md id -> exists variation, ind_var i md id = Some variation /\
+    Forall (fun d => counted_movable_entry_ready d = true) (ind_declared_telescope md id)) ->
+  template_partial_shortcut (trans (tInd i u args)) (trans (tInd j v args')) = false ->
+  TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
+    (split_neutral (trans_local Γ) (trans_local Δ) (trans (tInd i u args)) (trans (tInd j v args')))
+    (Some answer) work ->
+  work < limit ->
+  coupled_neutral_answer target (tInd i u args) (tInd j v args').
+Proof.
+  intros types earlier movedL movedR sourceL sourceR supported shortcut measured smaller.
+  pose proof (typedL := EC.ctx_moves_typing wfΣ movedL.1 sourceL).
+  pose proof (typedR := EC.ctx_moves_typing wfΣ movedR.1 sourceR).
+  apply (coupled_inductive_heads_progress target i j u v args args' s r typedL typedR).
+  intros nonemptyL nonemptyR _ same compared. subst j.
+  destruct (inversion_tInd typedL) as [md [id [local [declared [consistent walkL]]]]].
+  destruct (inversion_tInd typedR) as [md' [id' [_ [declared' [consistent' walkR]]]]].
+  destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
+    (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-].
+  destruct (counted_split_inductive_arguments Γ Δ i i u v args args' md id md id answer work
+    declared declared nonemptyL nonemptyR shortcut measured)
+    as (head_answer & head_cost & head_work & head_bound & rejected & continued).
+  assert (head_accepts : graph
+    (@template_split_body declarations universes (template_completed_backend declarations universes))
+    (split_neutral (trans_local Γ) (trans_local Δ) (Ast.tInd i u) (Ast.tInd i v)) (Some true)).
+  { apply orec_returns_graph.
+    change (orec_returns (TemplateSplit.step declarations universes)
+      (TemplateSplit.neutral_step declarations universes (trans_local Γ) (trans_local Δ)
+        (Ast.tInd i u) (Ast.tInd i v)) (Some true)).
+    unfold TemplateSplit.neutral_step.
+    destruct (template_partial_shortcut (Ast.tInd i u) (Ast.tInd i v)); [constructor|].
+    rewrite ReflectEq.eqb_refl, compared. constructor. }
+  assert (head_yes : head_answer = true).
+  { pose proof (same := counted_reference_result
+      (split_neutral (trans_local Γ) (trans_local Δ) (Ast.tInd i u) (Ast.tInd i v))
+      _ _ head_cost head_accepts head_work).
+    congruence. }
+  destruct (continued head_yes) as (argument_cost & arguments & argument_bound).
+  destruct (supported md id declared) as (variation & varying & ready).
+  destruct (PCUICNormalComparisonInduction.comparison_ind_args_normalization
+    wfΣ hNorm declared sourceL) as [nL normL].
+  destruct (PCUICNormalComparisonInduction.comparison_ind_args_normalization
+    wfΣ hNorm declared sourceR) as [nR normR].
+  assert (tel : forall w, List.rev (ind_telescope md id w) =
+    subst_telescope [] 0 (ind_declared_telescope md id)@[w]).
+  { intro w. rewrite PCUICCtxInst.subst_telescope_empty. unfold ind_telescope, ind_declared_telescope.
+    apply PCUICUnivSubst.rev_subst_instance. }
+  set (L := PCUICSafeConversionNodeWalk.csize normL).
+  set (R := PCUICSafeConversionNodeWalk.csize normR).
+  assert (cover : PCUICSafeConversionNodeWalk.args_cover (Σ := Σ) Γ Δ u v
+    (fun p q => p = L /\ q = R) [] [] (ind_declared_telescope md id) args args').
+  { intros p q [-> ->]. split.
+    - destruct (PCUICSafeConversionNodeWalk.deep_args_transport _ _ _ _ _ (tel u) normL) as [left size].
+      exists nL, left. unfold L. now rewrite size.
+    - destruct (PCUICSafeConversionNodeWalk.deep_args_transport _ _ _ _ _ (tel v) normR) as [right size].
+      exists nR, right. unfold R. now rewrite size. }
+  assert (movable : movable_tel [] (ind_declared_telescope md id) = true).
+  { apply (ind_movable_tel i). exact (PCUICChainCollapse.ind_var_movable _ _ _ _ varying).1. }
+  assert (inv : PCUICSafeConversionNodeWalk.walk_inv (Σ := Σ) target [] [] []).
+  { intros j l absent. destruct j; discriminate absent. }
+  assert (flags : forall Θ w, wf_local Σ (Θ ,,, ind_telescope md id w) ->
+    TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_movable_relevances
+      w (ind_declared_telescope md id)).
+  { intros Θ w formed.
+    apply (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_movable_relevances_typed (Σ := Σ) Θ).
+    rewrite <- PCUICUnivSubst.rev_subst_instance, List.rev_involutive. exact formed. }
+  assert (entries : counted_ready_movable_entries Γ Δ target u v L R limit).
+  { intros pre xs ys d rest a b result cost supported_entry entry _ walk_rel child measured_entry flagL flagR bounded.
+    unfold counted_movable_entry_ready in supported_entry.
+    destruct (PCUICSafeConversionNodeWalk.entry_kind (decl_type d)) as [[(l & sort)|arity]|other];
+      try discriminate supported_entry.
+    - exact (counted_split_movable_sort Γ Δ target u v L R limit pre xs ys d a b result cost l
+        types movedL movedR sort walk_rel child measured_entry flagL flagR bounded).
+    - exact (counted_split_movable_other Γ Δ target u v L R limit pre xs ys d a b result cost
+        earlier movedL movedR entry other walk_rel child measured_entry flagL flagR bounded). }
+  pose proof (formedL := (conv_boundary_ind_telescope (wfΣ := wfΣ) (typing_wf_local sourceL)
+    declared consistent).1).
+  pose proof (formedR := (conv_boundary_ind_telescope (wfΣ := wfΣ) (typing_wf_local sourceR)
+    declared consistent').1).
+  destruct (counted_split_ready_movable_walk Γ Δ target u v L R limit entries
+    (ind_declared_telescope md id) [] [] [] args args'
+    (Sort.super id.(ind_sort)@[u]) (tSort id.(ind_sort)@[u])
+    (Sort.super id.(ind_sort)@[v]) (tSort id.(ind_sort)@[v]) answer argument_cost
+    ready (flags Γ u formedL) (flags Δ v formedR) movable inv cover
+    ltac:(rewrite <- !tel; now rewrite !List.rev_involutive) ltac:(lia))
+    as (decision & observed & accepts).
+  exists decision. split; [exact observed|].
+  intro related. apply accepts.
+  destruct (sorted_related_chain target _ _ s r typedL typedR related) as [chain].
+  apply sq.
+  exact (EC.ind_nodes_goal wfΣ hNorm hInj declared varying typedL typedR chain).2.
+Qed.
+
+Local Definition counted_supported_inductive_heads l h :=
   forall i j u v xs ys md id,
     lift_core l = tInd i u xs ->
     lift_core h = tInd j v ys ->
-    declared_inductive Σ i md id -> u = v \/ ind_var i md id = None.
+    declared_inductive Σ i md id ->
+    (u = v \/ ind_var i md id = None) \/
+    (exists variance, ind_var i md id = Some variance /\
+      Forall (fun d => counted_movable_entry_ready d = true) (ind_declared_telescope md id)).
 
-Local Lemma counted_aligned_inductive_heads_dec Γ l h s :
+Local Lemma counted_supported_inductive_heads_dec Γ l h s :
   typing Σ Γ l (tSort s) ->
   inductive_type_head (lift_core l) = true ->
   inductive_type_head (lift_core h) = true ->
-  counted_aligned_inductive_heads l h \/ ~ counted_aligned_inductive_heads l h.
+  counted_supported_inductive_heads l h \/ ~ counted_supported_inductive_heads l h.
 Proof.
   intros typed shapeL shapeR.
   destruct (PCUICRaiseJoin.lift_core_typing typed) as [r core].
-  unfold counted_aligned_inductive_heads.
-destruct (lift_core l) as [ | | | | | | | | | | i ui xs | | | | | | | | |? ? ?];
+  unfold counted_supported_inductive_heads.
+  destruct (lift_core l) as [ | | | | | | | | | | i ui xs | | | | | | | | |? ? ?];
     try discriminate shapeL.
-destruct (lift_core h) as [ | | | | | | | | | | j uj ys | | | | | | | | |? ? ?];
+  destruct (lift_core h) as [ | | | | | | | | | | j uj ys | | | | | | | | |? ? ?];
     try discriminate shapeR.
   destruct (ReflectEq.eqb_spec ui uj) as [same|different].
   { left. intros i' j' u v args args' md id eqL eqR _.
-    injection eqL as <- <- <-. injection eqR as <- <- <-. now left. }
+    injection eqL as <- <- <-. injection eqR as <- <- <-. now left; left. }
   destruct (inversion_tInd core) as [md [id [_ [declared _]]]].
-  destruct (ind_var i md id) eqn:variance.
-  - right. intro ready. destruct (ready i j ui uj xs ys md id eq_refl eq_refl declared) as [same|plain].
-    + contradiction.
-    + congruence.
+  destruct (ind_var i md id) as [variance|] eqn:variation.
+  - destruct (forallb counted_movable_entry_ready (ind_declared_telescope md id)) eqn:checked.
+    + left. intros i' j' u v args args' md' id' eqL eqR declared'.
+      injection eqL as <- <- <-. injection eqR as <- <- <-.
+      destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
+        (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-].
+      right. exists variance. split; [exact variation|].
+      exact (proj2 (Forall_forall _ _) (proj1 (forallb_forall _ _) checked)).
+    + right. intro ready.
+      destruct (ready i j ui uj xs ys md id eq_refl eq_refl declared) as [[same|plain]|(v & found & entries)].
+      * contradiction.
+      * congruence.
+      * pose proof (accepted := proj2 (forallb_forall _ _) (proj1 (Forall_forall _ _) entries)).
+        congruence.
   - left. intros i' j' u v args args' md' id' eqL eqR declared'.
     injection eqL as <- <- <-. injection eqR as <- <- <-.
     destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
       (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-].
-    now right.
+    now left; right.
 Qed.
 
-Local Lemma counted_split_aligned_inductive_heads Γ Δ target X Y l h s r answer count cost :
-  counted_split_values_below count ->
+Local Lemma counted_split_supported_inductive_heads Γ Δ target X Y l h s r answer count cost :
+  counted_split_comparisons_below count -> counted_split_values_below count ->
   split_comparison_context Γ target -> split_comparison_context Δ target ->
   typing Σ target X (tSort s) -> typing Σ target Y (tSort r) ->
   typing Σ Γ l (tSort s) -> typing Σ Δ h (tSort r) ->
@@ -25948,14 +26326,14 @@ Local Lemma counted_split_aligned_inductive_heads Γ Δ target X Y l h s r answe
   convSpec0 typing Σ target X l (tSort s) -> convSpec0 typing Σ target Y h (tSort r) ->
   inductive_type_head (lift_core l) = true ->
   inductive_type_head (lift_core h) = true ->
-  counted_aligned_inductive_heads l h ->
+  counted_supported_inductive_heads l h ->
   template_partial_shortcut (trans l) (trans h) = false ->
   TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
     (split_neutral (trans_local Γ) (trans_local Δ) (trans l) (trans h)) (Some answer) cost ->
   cost < count -> coupled_value_progress target X Y.
 Proof.
-  intros earlier movedL movedR typedX typedY sourceL sourceR exposedL exposedR convertedL convertedR
-    shapeL shapeR ordinary shortcut measured smaller.
+  intros types earlier movedL movedR typedX typedY sourceL sourceR exposedL exposedR convertedL convertedR
+    shapeL shapeR supported shortcut measured smaller.
   pose proof (typedL := snd (conv_typing wfΣ _ _ _ _ convertedL)).
   pose proof (typedR := snd (conv_typing wfΣ _ _ _ _ convertedR)).
   refine (ranked_value_after_observations target X Y (tSort s) (tSort r)
@@ -25981,15 +26359,28 @@ Proof.
       pose proof (chainR := PCUICRaiseJoin.lift_core_chain typedR).
       pose proof (erasedL := UntypedCompletenessSteps.trans_lift_core l).
       pose proof (erasedR := UntypedCompletenessSteps.trans_lift_core h).
-      unfold counted_aligned_inductive_heads in ordinary.
+      unfold counted_supported_inductive_heads in supported.
       destruct (lift_core l) as [ | | | | | | | | | | i ui xs | | | | | | | | |? ? ?] eqn:headL;
         try discriminate shapeL.
       destruct (lift_core h) as [ | | | | | | | | | | j uj ys | | | | | | | | |? ? ?] eqn:headR;
         try discriminate shapeR.
       rewrite <- erasedL, <- erasedR in shortcut, measured.
-      destruct (counted_split_aligned_inductives Γ Δ target i j ui uj xs ys u v count cost answer
-        earlier movedL movedR left right (fun md id => ordinary _ _ _ _ _ _ md id eq_refl eq_refl) shortcut measured smaller)
-        as [decision [observed accepts]].
+      assert (replayed : coupled_neutral_answer target (tInd i ui xs) (tInd j uj ys)).
+      { destruct (inversion_tInd left) as [md [id [_ [declared _]]]].
+        destruct (supported i j ui uj xs ys md id eq_refl eq_refl declared) as [ordinary|movable].
+        - refine (counted_split_aligned_inductives Γ Δ target i j ui uj xs ys u v count cost answer
+            earlier movedL movedR left right _ shortcut measured smaller).
+          intros md' id' declared'.
+          destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
+            (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-].
+          exact ordinary.
+        - refine (counted_split_ready_movable_inductives Γ Δ target i j ui uj xs ys u v count cost answer
+            types earlier movedL movedR left right _ shortcut measured smaller).
+          intros md' id' declared'.
+          destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
+            (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-].
+          exact movable. }
+      destruct replayed as [decision [observed accepts]].
       exists decision. split.
       * now rewrite erasedL, erasedR in observed.
       * intro joined. apply accepts.
@@ -26018,7 +26409,7 @@ Local Definition counted_split_neutral_progress_at (mode : bool) count : Prop :=
     cost < count ->
     ((inductive_type_head (lift_core l) = true /\
       inductive_type_head (lift_core h) = true /\
-      (mode = false \/ ~ counted_aligned_inductive_heads l h)) \/
+      (mode = false \/ ~ counted_supported_inductive_heads l h)) \/
      (ranked_neutral_spine_head (lift_core l) = true /\
       ranked_neutral_spine_head (lift_core h) = true /\
       (ranked_eta_waits target l (ranked_counted_carrier_wait target count) \/
@@ -26112,11 +26503,11 @@ Proof.
           { destruct inductives as [shapeL shapeR].
             destruct mode eqn:enabled.
             2: { apply finish. left. exact (conj shapeL (conj shapeR (or_introl eq_refl))). }
-            destruct (counted_aligned_inductive_heads_dec target l h s
+            destruct (counted_supported_inductive_heads_dec target l h s
               (snd (conv_typing wfΣ _ _ _ _ convertedL)) shapeL shapeR) as [ordinary|movable].
             2: { apply finish. left. exact (conj shapeL (conj shapeR (or_intror movable))). }
-            exact (counted_split_aligned_inductive_heads Γ Δ target X Y l h s r reference count called_cost
-              (values eq_refl) movedL movedR typedX typedY
+            exact (counted_split_supported_inductive_heads Γ Δ target X Y l h s r reference count called_cost
+              earlier (values eq_refl) movedL movedR typedX typedY
               (snd (conv_typing wfΣ _ _ _ _ sourceL)) (snd (conv_typing wfΣ _ _ _ _ sourceR))
               exposedL exposedR convertedL convertedR shapeL shapeR ordinary head_shortcut neutral_called
               (Nat.lt_trans _ _ _ below bound)). }

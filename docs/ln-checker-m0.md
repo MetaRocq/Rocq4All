@@ -1868,6 +1868,10 @@ elements at smaller work counts. The nonproduct path also uses typed head
 shape and constructor mismatch evidence before asking for further progress.
 Matching nonrecord constructors at the same universe instance replay the
 measured bare-head and argument comparisons over the declared telescope.
+Movable inductives can compare different universe instances when their
+telescopes contain sort and ordinary entries. The measured walk replays each
+argument at a smaller count and transports the dependent telescope after
+each accepted comparison.
 Matching fixpoint and cofixpoint blocks replay their measured signature and
 body comparisons. Each body is checked in its own recursive context before
 the comparison is transported to the shared context.
