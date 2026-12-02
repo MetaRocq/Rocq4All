@@ -1841,9 +1841,12 @@ can reuse type comparison at that count, since replacing those carriers
 with dummy sorts does not increase work. Neutral application spines can
 then replay general value comparisons at strictly smaller counts after
 their heads agree. The accepted argument supplies the typed conversion
-needed to continue under each side's substituted codomain. The joint
-theorem still assumes progress for the remaining neutral cases and for
-value comparisons whose carriers do not both expose to sorts.
+needed to continue under each side's substituted codomain. For nonproduct
+carriers, the proof replays supported neutral heads when the carrier is
+positive and bounded carrier inference succeeds. It also handles primitive
+head mismatches, retaining a carrier wait on the left when one is needed.
+The joint theorem still assumes progress for the remaining neutral and
+value comparisons.
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
 then reuse the paired neutral proof. Function comparisons reuse retained eta
