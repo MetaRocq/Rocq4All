@@ -21448,7 +21448,7 @@ Local Lemma counted_sorted_neutral_heads Γ X Y s r l h answer neutral_cost coun
   TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
   ranked_neutral_spine_head (lift_core l) = true ->
   ranked_neutral_spine_head (lift_core h) = true ->
-  carrier_requires_replay Γ (lift_core l) = false ->
+  eta_carrier_observation Γ l (tSort s) ->
   counted_sorted_neutral Γ answer (lift_core l) (lift_core h) neutral_cost ->
   neutral_cost < count -> coupled_value_progress Γ X Y.
 Proof.
@@ -21476,10 +21476,7 @@ Proof.
     + rewrite <- (UntypedCompletenessSteps.trans_lift_core l),
         <- (UntypedCompletenessSteps.trans_lift_core h).
       exact (ranked_neutral_value_plain Γ _ _ neutralL neutralR).
-    + intros _. apply (eta_carrier_observation_from_ready_hint Γ l (tSort s) typedL).
-      unfold carrier_requires_replay, quote in carrier |- *.
-      rewrite UntypedCompletenessSteps.trans_lift_core in carrier.
-      now rewrite carrier.
+    + intros _. exact carrier.
     + apply (ranked_sorted_neutral_residual Γ l h s r typedL typedR neutralL neutralR).
       destruct (PCUICRaiseJoin.lift_core_typing typedL) as [s' typed_coreL].
       destruct (PCUICRaiseJoin.lift_core_typing typedR) as [r' typed_coreR].
@@ -21505,7 +21502,7 @@ Definition counted_guard_residual_progress : Prop :=
     neutral_cost < count ->
     (ranked_neutral_spine_head (lift_core l) = true ->
      ranked_neutral_spine_head (lift_core h) = true ->
-     carrier_requires_replay Γ (lift_core l) = false ->
+     ~ ranked_eta_waits_for_guard Γ l ->
      ~ counted_sorted_neutral Γ answer (lift_core l) (lift_core h) neutral_cost) ->
     coupled_value_progress Γ X Y.
 
@@ -21558,7 +21555,7 @@ Proof.
           { now rewrite !UntypedCompletenessSteps.trans_lift_core. }
           assert (pending : (ranked_neutral_spine_head (lift_core l) = true ->
              ranked_neutral_spine_head (lift_core h) = true ->
-             carrier_requires_replay Γ (lift_core l) = false ->
+             ~ ranked_eta_waits_for_guard Γ l ->
              ~ counted_sorted_neutral Γ reference (lift_core l) (lift_core h) neutral_cost) ->
              coupled_value_progress Γ X Y).
           { exact (residual_progress Γ X Y s r l h reference count neutral_cost
@@ -21569,17 +21566,18 @@ Proof.
             [|apply pending; discriminate].
           destruct (ranked_neutral_spine_head (lift_core h)) eqn:shapeR;
             [|apply pending; intros _; discriminate].
-          destruct (carrier_requires_replay Γ (lift_core l)) eqn:carrier;
-            [apply pending; discriminate|].
           destruct (PCUICRaiseJoin.lift_core_typing
             (snd (conv_typing wfΣ _ _ _ _ convertedL))) as [sl typedCoreL].
           destruct (PCUICRaiseJoin.lift_core_typing
             (snd (conv_typing wfΣ _ _ _ _ convertedR))) as [sr typedCoreR].
           destruct (counted_sorted_neutral_classify Γ reference neutral_cost
             (lift_core l) (lift_core h) _ _ typedCoreL typedCoreR cores) as [ready|missing].
-          * exact (counted_sorted_neutral_heads Γ X Y s r l h reference neutral_cost count
-              earlier typedX typedY exposedL exposedR convertedL convertedR
-              stopL stopR shapeL shapeR carrier ready lower).
+          * destruct (ranked_carrier_ready_or_wait Γ l (tSort s)
+                (snd (conv_typing wfΣ _ _ _ _ convertedL))) as [[carrier _]|waiting].
+            -- exact (counted_sorted_neutral_heads Γ X Y s r l h reference neutral_cost count
+                 earlier typedX typedY exposedL exposedR convertedL convertedR
+                 stopL stopR shapeL shapeR carrier ready lower).
+            -- apply pending. intros _ _ finished _. exact (finished waiting).
           * apply pending. intros. exact missing. }
   destruct progress as [decision [observed accepts]].
     enough (same : decision = reference) by (now rewrite <- same).
