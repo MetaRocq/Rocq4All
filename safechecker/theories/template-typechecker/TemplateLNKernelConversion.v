@@ -21076,21 +21076,31 @@ Proof.
     (tSort u) Γ s u sortedU eq_refl).
 Qed.
 
+(** A native mismatch is final when the syntactic shortcut has failed
+    and both arguments are relevant. *)
+Local Definition counted_argument_disjoint (a b : app_annot) : Prop :=
+  template_partial_shortcut (trans a.(aa_arg)) (trans b.(aa_arg)) = false /\
+  Sort.is_sprop a.(aa_sdom) = false /\ Sort.is_sprop b.(aa_sdom) = false /\
+  template_native_disjoint (trans a.(aa_arg)) (trans b.(aa_arg)) = true.
+
 Local Definition counted_argument_ready Γ (a b : app_annot) : Prop :=
   (template_partial_shortcut (trans a.(aa_arg)) (trans b.(aa_arg)) = true /\
    Sort.is_sprop a.(aa_sdom) = Sort.is_sprop b.(aa_sdom)) \/
   (Sort.is_sprop a.(aa_sdom) = true /\ Sort.is_sprop b.(aa_sdom) = true) \/
-  (has_sort_domain Γ a /\ has_sort_domain Γ b).
+  (has_sort_domain Γ a /\ has_sort_domain Γ b) \/
+  counted_argument_disjoint a b.
 
 Local Lemma counted_argument_ready_dec Γ a b :
   typing Σ Γ a.(aa_dom) (tSort a.(aa_sdom)) ->
   typing Σ Γ b.(aa_dom) (tSort b.(aa_sdom)) ->
   counted_argument_ready Γ a b \/ ~ counted_argument_ready Γ a b.
 Proof.
-  intros typedL typedR. unfold counted_argument_ready, has_sort_domain.
+  intros typedL typedR. unfold counted_argument_ready, has_sort_domain, counted_argument_disjoint.
   destruct (template_partial_shortcut (trans a.(aa_arg)) (trans b.(aa_arg))),
-    (Sort.is_sprop a.(aa_sdom)), (Sort.is_sprop b.(aa_sdom));
+    (Sort.is_sprop a.(aa_sdom)), (Sort.is_sprop b.(aa_sdom)),
+    (template_native_disjoint (trans a.(aa_arg)) (trans b.(aa_arg)));
     try solve [left; left; auto]; try solve [left; right; left; auto];
+    try solve [left; right; right; right; auto];
     destruct (sorted_domain_dec Γ _ _ typedL), (sorted_domain_dec Γ _ _ typedR); intuition discriminate.
 Qed.
 
@@ -21148,19 +21158,69 @@ Local Lemma counted_ready_argument_relevance Γ a b :
 Proof.
   intros binderL binderR typedL typedR ready.
   assert (names : Sort.is_sprop a.(aa_sdom) = Sort.is_sprop b.(aa_sdom)).
-  { destruct ready as [[_ same]|[[irrelevantL irrelevantR]|[[u [chainL]] [v [chainR]]]]].
+  { destruct ready as [[_ same]|[[irrelevantL irrelevantR]|[[[u [chainL]] [v [chainR]]]|[_ [left [right _]]]]]].
     - exact same.
     - congruence.
     - destruct (sorted_domain_argument Γ _ _ _ u _ binderL chainL typedL) as [_ left].
       destruct (sorted_domain_argument Γ _ _ _ v _ binderR chainR typedR) as [_ right].
       now rewrite (template_binder_relevance_sort binderL) in left;
-        rewrite (template_binder_relevance_sort binderR) in right; rewrite left, right. }
+        rewrite (template_binder_relevance_sort binderR) in right; rewrite left, right.
+    - congruence. }
   destruct a as [na sa sb A F x], b as [nb sc sd B G y].
   cbn [aa_name aa_sdom] in *.
   pose proof (left := template_binder_relevance_sort binderL).
   pose proof (right := template_binder_relevance_sort binderR).
   rewrite <- left, <- right in names.
   destruct na.(binder_relevance), nb.(binder_relevance); try reflexivity; discriminate names.
+Qed.
+
+Local Lemma counted_disjoint_argument_result Γ Δ A B s r X Y answer count :
+  template_partial_shortcut (trans X) (trans Y) = false ->
+  Sort.is_sprop s && Sort.is_sprop r = false ->
+  template_native_disjoint (trans X) (trans Y) = true ->
+  TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
+    (split_compare (trans_local Γ) A s (trans_local Δ) B r (trans X) (trans Y))
+      (Some answer) count ->
+  answer = false.
+Proof.
+  intros shortcut relevance disjoint measured.
+  apply TemplateDeltaFreeWork.execution_weighted in measured.
+  change (TemplateDeltaFreeWork.weighted
+    (TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes))
+    (TemplateSplit.compare_step declarations universes (trans_local Γ) A s
+      (trans_local Δ) B r (trans X) (trans Y)) (Some answer) count) in measured.
+  unfold TemplateSplit.compare_step in measured.
+  rewrite shortcut, relevance, disjoint in measured.
+  now depelim measured.
+Qed.
+
+Local Lemma counted_disjoint_argument_progress Γ X Y A s :
+  typing Σ Γ X A -> typing Σ Γ A (tSort s) ->
+  template_partial_shortcut (trans X) (trans Y) = false ->
+  Sort.is_sprop s = false ->
+  template_native_disjoint (trans X) (trans Y) = true ->
+  (compare_values Γ (quote Γ X) (quote Γ Y) ↦ Some false) /\
+  (forall T, convSpec0 typing Σ Γ X Y T -> false = true).
+Proof.
+  intros typed sorted shortcut relevant disjoint. split.
+  - pose proof (view := template_completed_environment_view wfΣ declarations translated).
+    pose proof (marked := H.term_relevance_typed wfΣ hInj hNorm declarations Γ X A s
+      view typed sorted).
+    assert (mark : relevance_of_sort s = Relevant).
+    { destruct s; cbn [relevance_of_sort relevance_of_family Sort.to_family Sort.is_sprop] in *; congruence. }
+    rewrite mark in marked.
+    assert (read_disjoint : template_native_disjoint (K.syntax (quote Γ X)) (K.syntax (quote Γ Y)) = true).
+    { revert disjoint. generalize (trans X), (trans Y). intros U V. now destruct U,V. }
+    unfold run_coupled.
+    apply (proj1 (computational_pfix_graph_iff step
+      (comparison_request (compare (locals Γ) (quote Γ X) (quote Γ Y))) (Some false))).
+    unfold graph. cbn [kernel_step comparison_in_kernel dispatch_comparison].
+    rewrite marked, (eq_trans (read_shortcut (length Γ) (trans X) (trans Y)) shortcut), read_disjoint.
+    constructor.
+  - intros T converted. exfalso.
+    destruct (conv_typing wfΣ _ _ _ _ converted) as [typedX typedY].
+    exact (template_native_disjoint_not_convertible wfΣ hNorm hInj hHeads
+      Γ X Y T typedX typedY disjoint converted).
 Qed.
 
 Local Lemma counted_ready_argument_progress Γ count a b (nl nr : aname) A B sl sr answer cost :
@@ -21182,7 +21242,7 @@ Local Lemma counted_ready_argument_progress Γ count a b (nl nr : aname) A B sl 
   (forall X, convSpec0 typing Σ Γ a.(aa_arg) b.(aa_arg) X -> answer = true).
 Proof.
   intros earlier binderL binderR typedL typedR sortedL sortedR chainL chainR relL relR ready smaller measured.
-  destruct ready as [[shortcut _]|[[irrelevantL irrelevantR]|[[u [sortL]] [v [sortR]]]]].
+  destruct ready as [[shortcut _]|[[irrelevantL irrelevantR]|[[[u [sortL]] [v [sortR]]]|[shortcut [relevantL [relevantR disjoint]]]]]].
   - assert (yes : answer = true) by (eapply counted_immediate_argument; [left; exact shortcut|exact measured]).
     subst answer.
     split; [|reflexivity].
@@ -21217,6 +21277,11 @@ Proof.
       injection result_eq as <-.
       apply verdict. exact (sq (chain_cons (u; conversion_retype wfΣ converted typedX)
         (chain_nil Σ Γ b.(aa_arg)))).
+  - assert (no : answer = false).
+    { eapply counted_disjoint_argument_result; [exact shortcut| |exact disjoint|exact measured].
+      now rewrite relL, (template_binder_relevance_sort binderL), relevantL. }
+    subst answer.
+    exact (counted_disjoint_argument_progress _ _ _ _ _ typedL (conv_boundary_vass_typ binderL) shortcut relevantL disjoint).
 Qed.
 
 Local Lemma counted_sorted_spine_arguments Γ count :
@@ -22539,7 +22604,7 @@ Proof.
   intros earlier movedL movedR binderL binderR typedL typedR sortedL sortedR chainL chainR relL relR ready smaller measured.
   pose proof (typed_at_target := EC.ctx_moves_typing wfΣ movedL.1 typedL).
   pose proof (dom_at_target := EC.ctx_moves_typing wfΣ movedL.1 (conv_boundary_vass_typ binderL)).
-  destruct ready as [[shortcut _]|[[irrelevantL irrelevantR]|[[u [sortL]] [v [sortR]]]]].
+  destruct ready as [[shortcut _]|[[irrelevantL irrelevantR]|[[[u [sortL]] [v [sortR]]]|[shortcut [relevantL [relevantR disjoint]]]]]].
   - assert (yes : answer = true) by
       (eapply counted_split_immediate_argument; [left; exact shortcut|exact measured]).
     subst answer. split; [|reflexivity].
@@ -22574,6 +22639,11 @@ Proof.
         typedX typedY observed)).
       exact (sq (chain_cons (u; conversion_retype wfΣ converted (EC.ctx_moves_typing wfΣ movedL.1 typedX))
         (chain_nil Σ target b.(aa_arg)))).
+  - assert (no : answer = false).
+    { eapply counted_disjoint_argument_result; [exact shortcut| |exact disjoint|exact measured].
+      now rewrite relL, (template_binder_relevance_sort binderL), relevantL. }
+    subst answer.
+    exact (counted_disjoint_argument_progress _ _ _ _ _ typed_at_target dom_at_target shortcut relevantL disjoint).
 Qed.
 
 Local Lemma counted_split_spine_arguments Γ Δ target count :

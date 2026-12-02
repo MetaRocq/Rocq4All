@@ -1820,7 +1820,8 @@ relevance and bodies, and compares singleton guards in the corresponding
 field extensions. It also replays supported neutral spines, matching
 projections, and ready dependent motives across those source contexts.
 Supported neutral application arguments can use the syntactic shortcut or
-proof irrelevance. When replaying counted argument comparisons through a
+proof irrelevance. A native literal mismatch between relevant arguments rejects
+after the shortcut fails. When replaying counted argument comparisons through a
 shortcut, the proof checks that the two binder sorts agree in relevance.
 The measured neutral classifier also reuses structural observations for
 ready heads under matching projections.
