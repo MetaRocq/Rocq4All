@@ -20128,7 +20128,7 @@ Proof.
         (inr (u; (v; (eq_refl, eq_refl)))) stopL stopR mismatch different).
 Qed.
 
-Local Definition ranked_sorts_need_comparison Γ a b u v :=
+Local Definition ranked_sorted_heads_need_comparison Γ a b u v :=
   ranked_head_waits_for_guard Γ (quote Γ a) \/
   ranked_head_waits_for_guard Γ (quote Γ b) \/
   ∥ {l : term & {h : term &
@@ -20137,9 +20137,9 @@ Local Definition ranked_sorts_need_comparison Γ a b u v :=
     TypingCertificates.whnf Σ Γ l × TypingCertificates.whnf Σ Γ h ×
     (ranked_rigid_sorted_heads Γ l h = false)}} ∥.
 
-Local Lemma ranked_sorted_progress_or_wait Γ a b u v :
+Local Lemma ranked_sorted_head_progress_or_wait Γ a b u v :
   typing Σ Γ a (tSort u) -> typing Σ Γ b (tSort v) ->
-  coupled_value_progress Γ a b \/ ranked_sorts_need_comparison Γ a b u v.
+  coupled_value_progress Γ a b \/ ranked_sorted_heads_need_comparison Γ a b u v.
 Proof.
   intros typedL typedR.
   destruct (ranked_carrier_head_or_wait Γ a u typedL)
@@ -20153,6 +20153,100 @@ Proof.
     apply sq. exists l, h. exact (exposedL, (exposedR, (convL, (convR, (stopL, (stopR, rigid)))))).
   - right. right. right. apply sq. exists l, h.
     exact (exposedL, (exposedR, (convL, (convR, (stopL, (stopR, rigid)))))).
+Qed.
+
+Local Definition ranked_product_children_need_comparison Γ l h :=
+  match l, h with
+  | tProd na sa sb A B, tProd nb sc sd C D =>
+      ReflectEq.eqb na.(binder_relevance) nb.(binder_relevance) = true /\
+      (ranked_sorted_heads_need_comparison Γ A C sa sc \/
+       ∥ Chain Σ Γ A C ∥ /\
+       ranked_sorted_heads_need_comparison (Γ ,, vass na sa A) B D sb sd)
+  | _, _ => True
+  end.
+
+Local Lemma ranked_ordinary_product_children Γ l h u v :
+  typing Σ Γ l (tSort u) -> typing Σ Γ h (tSort v) ->
+  (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = true ->
+  coupled_residual_answer Γ l h \/ ranked_product_children_need_comparison Γ l h.
+Proof.
+  intros typedL typedR products.
+  destruct l as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
+    try discriminate products.
+  destruct h as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
+    try discriminate products.
+  destruct (inversion_tProd typedL) as [domL codL].
+  destruct (inversion_tProd typedR) as [domR codR].
+  pose proof (typedA := conv_boundary_vass_typ domL).
+  pose proof (typedC := conv_boundary_vass_typ domR).
+  pose proof (residual := coupled_product_residual_progress_when Γ na nb sa sb sc sd A B C D
+    (type_Prod _ _ _ _ _ _ _ domL codL) (type_Prod _ _ _ _ _ _ _ domR codR)).
+  destruct (ReflectEq.eqb na.(binder_relevance) nb.(binder_relevance)) eqn:relevance.
+  2: { left. apply residual. congruence. }
+  destruct (ranked_sorted_head_progress_or_wait Γ A C sa sc typedA typedC)
+    as [[answer [observed accepts]]|pending].
+  2: { right. split; [exact relevance|now left]. }
+  destruct answer.
+  2: { left. apply residual. intros _. split.
+       - exists false. exact (conj observed accepts).
+       - intros chain. exfalso.
+         exact (Bool.diff_false_true (accepts (inr (sa; (sc; (typedA, (typedC, chain))))))). }
+  pose proof (sound := run_coupled_sound wfΣ hInj hHeads hNorm hComparison
+    translated transparent (trans_local Γ) (trans A) (trans C) (Some true)).
+  rewrite trans_local_length in sound.
+  destruct (sound observed eq_refl Γ A C eq_refl eq_refl eq_refl
+    (tSort sa) (tSort sc) typedA typedC (inl (inr (sa; (sc; (eq_refl, eq_refl))))))
+    as [chain].
+  destruct (normal_ctx_transport_vass_chain wfΣ (na' := nb) (s' := sc)
+    (typing_wf_local codL) chain) as [_ [toL _]].
+  pose proof (codR' := toL [] _ _ codR).
+  destruct (ranked_sorted_head_progress_or_wait (Γ ,, vass na sa A) B D sb sd codL codR')
+    as [codomain|pending].
+  - left. apply residual. intros _. split.
+    + exists true. exact (conj observed accepts).
+    + intros _. exact codomain.
+  - right. split; [exact relevance|]. right. exact (conj (sq chain) pending).
+Qed.
+
+Local Definition ranked_sorts_need_comparison Γ a b u v :=
+  ranked_head_waits_for_guard Γ (quote Γ a) \/
+  ranked_head_waits_for_guard Γ (quote Γ b) \/
+  ∥ {l : term & {h : term &
+    carried_head Γ a l × carried_head Γ b h ×
+    convSpec0 typing Σ Γ a l (tSort u) × convSpec0 typing Σ Γ b h (tSort v) ×
+    TypingCertificates.whnf Σ Γ l × TypingCertificates.whnf Σ Γ h ×
+    (ranked_rigid_sorted_heads Γ l h = false) ×
+    Box (ranked_product_children_need_comparison Γ l h)}} ∥.
+
+Local Lemma ranked_sorted_progress_or_wait Γ a b u v :
+  typing Σ Γ a (tSort u) -> typing Σ Γ b (tSort v) ->
+  coupled_value_progress Γ a b \/ ranked_sorts_need_comparison Γ a b u v.
+Proof.
+  intros typedL typedR.
+  destruct (ranked_sorted_head_progress_or_wait Γ a b u v typedL typedR)
+    as [progress|[waitingL|[waitingR|[(l & h & exposedL & exposedR & convL & convR & stopL & stopR & rigid)]]]].
+  - now left.
+  - right. now left.
+  - right. right. now left.
+  - assert (pending : ranked_product_children_need_comparison Γ l h ->
+      ranked_sorts_need_comparison Γ a b u v).
+    { intro need. right. right. apply sq. exists l, h.
+      exact (exposedL, (exposedR, (convL, (convR, (stopL, (stopR, (rigid, box need))))))). }
+    destruct (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h)%bool eqn:products.
+    2: { right. apply pending. destruct l; try exact I;
+          destruct h; try exact I; discriminate products. }
+    destruct (ranked_ordinary_product_children Γ l h u v
+      (snd (conv_typing wfΣ _ _ _ _ convL)) (snd (conv_typing wfΣ _ _ _ _ convR)) products)
+      as [[answer [observed accepts]]|children].
+    2: { right. exact (pending children). }
+    left.
+    pose proof (stitched := run_coupled_type_residuals_observe wfΣ hInj hNorm translated transparent
+      Γ a b u v (quote Γ l) (quote Γ h) (Some answer) typedL typedR exposedL exposedR observed).
+    destruct (eqb_template_term (K.syntax (quote Γ a)) (K.syntax (quote Γ b))).
+    + exists true. split; [exact stitched|reflexivity].
+    + exists answer. split; [exact stitched|].
+      intros joined. apply accepts.
+      exact (related_at_heads Γ a b (tSort u) (tSort v) l h convL convR joined).
 Qed.
 
 Definition counted_product_context_progress : Prop :=

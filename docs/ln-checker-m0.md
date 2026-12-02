@@ -1787,7 +1787,9 @@ acceptance. When the extended contexts have the same encoding, the counted
 codomain call is strictly smaller in that common context. The operands may
 have different sorts. Ordinary head comparison also resolves some accepted
 shortcuts on distinct erasures and some codomain comparisons across
-different encoded contexts. The remaining nonproduct head pairs retain
+different encoded contexts. When both exposed heads are products, it tries
+the domain and, after domain acceptance, the codomain in the left binder.
+The remaining nonproduct head pairs retain
 the exact counted neutral comparison and its strict work bound. For matching
 projections the proof exposes the smaller receiver call. For applications it
 exposes the smaller head comparison and, when that succeeds, the two carrier
