@@ -1791,8 +1791,9 @@ different encoded contexts. The remaining nonproduct head pairs retain
 the exact counted neutral comparison and its strict work bound. For matching
 projections the proof exposes the smaller receiver call. For applications it
 exposes the smaller head comparison and, when that succeeds, the two carrier
-inference calls and the argument comparison. A type-valued argument with
-sort carriers can reuse the guard induction at the same work count.
+inference calls and the argument comparison. When both carriers of a
+type-valued argument expose to sorts, its comparison can reuse the guard
+induction without increasing the work count.
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
 then reuse the paired neutral proof. Function comparisons reuse retained eta

@@ -6344,12 +6344,22 @@ Proof.
   now depelim execution.
 Qed.
 
-Local Lemma counted_head_bind {X} Γ t (next : Ast.term -> TemplateSplit.action X) (answer : X) count :
+Local Lemma counted_sort_call_return Γ s :
+  calls (split_local (request_whnf Γ (Ast.tSort s))) (Some (Ast.tSort s)) 1.
+Proof.
+  change (@TemplateDeltaFreeTotality.execution_work _ _ (TemplateSplit.step declarations universes)
+    (split_local (request_whnf Γ (Ast.tSort s)))
+    (o_ret (Some (Ast.tSort s))) (Some (Ast.tSort s)) 1).
+  constructor.
+Qed.
+
+Local Lemma counted_head_bind {X} Γ t
+    (next : Ast.term -> TemplateSplit.action X) (answer : X) count :
   weighted calls (TemplateSplit.bind (TemplateSplit.head Γ t) next) (Some answer) count ->
   exists head called continued,
     calls (split_local (request_whnf Γ t)) (Some head) called /\
     weighted calls (next head) (Some answer) continued /\
-    called < count /\ continued < count.
+    count = S (called + continued).
 Proof.
   unfold TemplateSplit.bind.
   intro execution.
@@ -6362,69 +6372,65 @@ Proof.
   exists head, called, last. repeat split; try assumption; lia.
 Qed.
 
-Local Lemma counted_sort_call Γ s result count :
-  calls (split_local (request_whnf Γ (Ast.tSort s))) result count ->
-  result = Some (Ast.tSort s) /\ count = 1.
+Local Lemma counted_head_result Γ t l r first last :
+  calls (split_local (request_whnf Γ t)) l first ->
+  calls (split_local (request_whnf Γ t)) r last -> l = r.
 Proof.
-  intro execution.
-  change (@TemplateDeltaFreeTotality.execution_work _ _ (TemplateSplit.step declarations universes)
-    (split_local (request_whnf Γ (Ast.tSort s)))
-    (o_ret (Some (Ast.tSort s))) result count) in execution.
-  depelim execution. split; reflexivity.
+  intros observed other.
+  exact (PFix.graph_functional (TemplateSplit.step declarations universes)
+    (split_local (request_whnf Γ t)) _ _
+    (TemplateDeltaFreeTotality.execution_work_graph _ _ _ _ _ observed)
+    (TemplateDeltaFreeTotality.execution_work_graph _ _ _ _ _ other)).
 Qed.
 
-Local Lemma counted_sort_call_return Γ s :
-  calls (split_local (request_whnf Γ (Ast.tSort s))) (Some (Ast.tSort s)) 1.
-Proof.
-  change (@TemplateDeltaFreeTotality.execution_work _ _ (TemplateSplit.step declarations universes)
-    (split_local (request_whnf Γ (Ast.tSort s)))
-    (o_ret (Some (Ast.tSort s))) (Some (Ast.tSort s)) 1).
-  constructor.
-Qed.
-
-Local Lemma counted_sort_bind Γ s {X} (next : Ast.term -> TemplateSplit.action X) answer cost :
-  weighted calls (TemplateSplit.bind (TemplateSplit.head Γ (Ast.tSort s)) next)
-    answer cost ->
-  exists rest, weighted calls (next (Ast.tSort s)) answer rest /\ cost = S (1 + rest).
-Proof.
-  unfold TemplateSplit.bind.
-  intro execution.
-  destruct (weighted_bind_inv _ _ _ _ _ execution)
-    as [result [first [rest [started [finished total]]]]].
-  unfold TemplateSplit.head in started.
-  destruct (weighted_request calls (split_local (request_whnf Γ (Ast.tSort s))) result first started)
-    as [called [observed used]].
-  destruct (counted_sort_call Γ s result called observed) as [-> ->].
-  exists rest. split; [exact finished|lia].
-Qed.
-
-Local Lemma counted_sort_carrier_compare Γ Δ u v s r X Y result count :
+Local Lemma counted_exposed_sort_carriers Γ Δ A B u v s r X Y answer count left right :
   Sort.is_sprop s && Sort.is_sprop r = false ->
-  calls (split_compare Γ (Ast.tSort u) s Δ (Ast.tSort v) r X Y) result count ->
-  calls (split_compare Γ guard_sort (Sort.super Sort.type0)
-    Δ guard_sort (Sort.super Sort.type0) X Y) result count.
+  calls (split_local (request_whnf Γ A)) (Some (Ast.tSort u)) left ->
+  calls (split_local (request_whnf Δ B)) (Some (Ast.tSort v)) right ->
+  calls (split_compare Γ A s Δ B r X Y) (Some answer) count ->
+  exists cost, cost <= count /\
+    calls (split_compare Γ guard_sort (Sort.super Sort.type0)
+      Δ guard_sort (Sort.super Sort.type0) X Y) (Some answer) cost.
 Proof.
-  intros relevant execution.
+  intros relevant exposedL exposedR execution.
   apply execution_weighted in execution.
   change (weighted calls
-    (TemplateSplit.compare_step declarations universes Γ (Ast.tSort u) s
-      Δ (Ast.tSort v) r X Y) result count) in execution.
-  apply weighted_execution.
-  change (weighted calls
-    (TemplateSplit.compare_step declarations universes Γ guard_sort (Sort.super Sort.type0)
-      Δ guard_sort (Sort.super Sort.type0) X Y) result count).
-  unfold TemplateSplit.compare_step in *.
-  rewrite relevant in execution.
+    (TemplateSplit.compare_step declarations universes Γ A s Δ B r X Y)
+    (Some answer) count) in execution.
+  unfold TemplateSplit.compare_step in execution. rewrite relevant in execution.
+  assert (finish : forall cost,
+    weighted calls (TemplateSplit.compare_step declarations universes
+      Γ guard_sort (Sort.super Sort.type0) Δ guard_sort (Sort.super Sort.type0) X Y)
+      (Some answer) cost ->
+    calls (split_compare Γ guard_sort (Sort.super Sort.type0)
+      Δ guard_sort (Sort.super Sort.type0) X Y) (Some answer) cost).
+  { intros cost observed. apply weighted_execution. exact observed. }
+  destruct (template_partial_shortcut X Y) eqn:shortcut.
+  { exists count. split; [lia|]. apply finish.
+    unfold TemplateSplit.compare_step. now rewrite shortcut. }
+  destruct (template_native_disjoint X Y) eqn:disjoint.
+  { exists count. split; [lia|]. apply finish.
+    unfold TemplateSplit.compare_step. rewrite shortcut, disjoint. exact execution. }
+  apply counted_head_bind in execution
+    as [headL [usedL [rest [callL [execution ->]]]]].
+  apply counted_head_bind in execution
+    as [headR [usedR [tail [callR [execution ->]]]]].
+  apply (counted_head_result _ _ _ _ _ _ callL) in exposedL. injection exposedL as ->.
+  apply (counted_head_result _ _ _ _ _ _ callR) in exposedR. injection exposedR as ->.
+  assert (positive : forall Γ t result used,
+    calls (split_local (request_whnf Γ t)) result used -> 0 < used).
+  { intros. eapply TemplateDeltaFreeTotality.execution_work_positive. exact H. }
+  pose proof (positive _ _ _ _ callL).
+  pose proof (positive _ _ _ _ callR).
+  exists (S (1 + S (1 + tail))). split; [lia|].
+  apply finish. unfold TemplateSplit.compare_step. rewrite shortcut, disjoint.
   cbn [Sort.is_sprop andb].
-  destruct (template_partial_shortcut X Y); [exact execution|].
-  destruct (template_native_disjoint X Y); [exact execution|].
-  apply counted_sort_bind in execution as [rest [execution ->]].
-  apply counted_sort_bind in execution as [tail [execution ->]].
   unfold TemplateSplit.bind, TemplateSplit.head. cbn [orec_bind].
   eapply weighted_call; [apply counted_sort_call_return|].
   eapply weighted_call; [apply counted_sort_call_return|].
   exact execution.
 Qed.
+
 Local Lemma counted_split_option_bind {X Y} (query : template_split_request)
   (as_option : template_split_response query -> option X)
   (next : X -> TemplateSplit.action Y) (answer : Y) cost :
@@ -6582,12 +6588,12 @@ Proof.
   unfold TemplateSplit.compare_step in execution.
   rewrite shortcut, disjoint in execution.
   cbn [Sort.is_sprop andb] in execution.
-  apply counted_head_bind in execution as [sort_left [first [rest [left_sort [execution [_ rest_bound]]]]]].
+  apply counted_head_bind in execution as [sort_left [first [rest [left_sort [execution count_work]]]]].
   apply counted_guard_sort_head in left_sort. injection left_sort as ->.
-  apply counted_head_bind in execution as [sort_right [second [rest' [right_sort [execution [_ bound]]]]]].
+  apply counted_head_bind in execution as [sort_right [second [rest' [right_sort [execution rest_work]]]]].
   apply counted_guard_sort_head in right_sort. injection right_sort as ->.
-  apply counted_head_bind in execution as [left [left_count [next [left_head [execution [left_bound next_bound]]]]]].
-  apply counted_head_bind in execution as [right [right_count [last [right_head [execution [right_bound last_bound]]]]]].
+  apply counted_head_bind in execution as [left [left_count [next [left_head [execution operands_work]]]]].
+  apply counted_head_bind in execution as [right [right_count [last [right_head [execution next_work]]]]].
   change (weighted calls (counted_guard_heads Γ left right) (Some answer) last) in execution.
   exists left, right, left_count, right_count, last. repeat split; try assumption; lia.
 Qed.
@@ -20303,27 +20309,35 @@ Proof.
   now rewrite (accepts (inl join)) in observed.
 Qed.
 
-(** A type-valued argument may be compared at a universe other than
-    the dummy carrier used for singleton requests. Its sort exposures
-    each cost one, so the same induction bound applies. *)
+(** A type-valued argument can be replayed as a singleton guard comparison
+    when both reference carriers expose to sorts. The replacement spends
+    no more reference work than the original comparison. *)
 Local Definition counted_sorted_children_below count : Prop :=
-  forall Γ X Y s r u v ru rv answer cost,
+  forall Γ X Y s r A B u v ru rv answer cost carrierL carrierR,
     cost < count ->
     Sort.is_sprop ru && Sort.is_sprop rv = false ->
     typing Σ Γ X (tSort s) -> typing Σ Γ Y (tSort r) ->
+    TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+      (trans_local Γ) A (Ast.tSort u) carrierL ->
+    TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+      (trans_local Γ) B (Ast.tSort v) carrierR ->
     TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
-      (split_compare (trans_local Γ) (Ast.tSort u) ru (trans_local Γ) (Ast.tSort v) rv
-        (trans X) (trans Y)) answer cost ->
-    compare_values Γ (quote Γ X) (quote Γ Y) ↦ answer.
+      (split_compare (trans_local Γ) A ru (trans_local Γ) B rv (trans X) (trans Y))
+      (Some answer) cost ->
+    compare_values Γ (quote Γ X) (quote Γ Y) ↦ Some answer.
 
 Local Lemma counted_sorted_children_from_guards count :
   coupled_counted_guards_below (Σ := Σ) (declarations := declarations) transparent count ->
   counted_sorted_children_below count.
 Proof.
-  intros earlier Γ X Y s r u v ru rv answer cost smaller relevant typedX typedY measured.
-  apply (earlier Γ X Y s r answer cost smaller typedX typedY).
-  exact (counted_sort_carrier_compare declarations universes (trans_local Γ) (trans_local Γ)
-    u v ru rv (trans X) (trans Y) answer cost relevant measured).
+  intros earlier Γ X Y s r A B u v ru rv answer cost carrierL carrierR
+    smaller relevant typedX typedY exposedL exposedR measured.
+  destruct (counted_exposed_sort_carriers declarations universes
+    (trans_local Γ) (trans_local Γ) A B u v ru rv (trans X) (trans Y)
+    answer cost carrierL carrierR relevant exposedL exposedR measured)
+    as [used [bounded observed]].
+  exact (earlier Γ X Y s r (Some answer) used
+    (Nat.le_lt_trans _ _ _ bounded smaller) typedX typedY observed).
 Qed.
 
 Definition counted_guard_residual_progress : Prop :=
