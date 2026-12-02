@@ -13,6 +13,7 @@ From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConvers
 From MetaRocq.UntypedSafeChecker Require UntypedRecordSoundness
   UntypedCompleteness UntypedCompletenessSteps UntypedHeadCompleteness.
 From MetaRocq.SafeChecker Require Import TemplateConversionAgreements.
+From MetaRocq.SafeChecker Require Import TemplateConversionContextNames.
 From MetaRocq.SafeChecker Require TemplateDirectCheck.
 From MetaRocq.PCUIC Require Import PCUICCtxInst PCUICCases.
 From MetaRocq.PCUIC.Syntax Require PCUICClosed PCUICReflect.
@@ -20370,7 +20371,7 @@ Definition counted_product_context_progress : Prop :=
     typing Σ (Γ ,, vass nb sc C) D (tSort sd) ->
     Chain Σ Γ A C ->
     ranked_sorts_need_comparison (Γ ,, vass na sa A) B D sb sd ->
-    trans_local (Γ ,, vass na sa A) <> trans_local (Γ ,, vass nb sc C) ->
+    trans A <> trans C ->
     TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
       (split_compare (trans_local (Γ ,, vass na sa A)) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
         (trans_local (Γ ,, vass nb sc C)) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
@@ -20441,24 +20442,28 @@ Proof.
     (split_compare (trans_local (Γ ,, vass na sa A)) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
       (trans_local (Γ ,, vass nb sc C)) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
       (trans B) (trans D)) (Some answer) cost) in compared_body.
-  destruct (same_encoded_context (locals (Γ ,, vass na sa A)) (locals (Γ ,, vass nb sc C))) eqn:contexts.
-  - apply same_encoded_context_sound in contexts.
-    pose proof (f_equal K.close_context contexts) as same_context.
-    rewrite !K.close_read_context in same_context.
-    rewrite <- same_context in compared_body.
-    change (TemplateDeltaFreeWork.local_calls declarations universes (template_completed_backend declarations universes)
-      (request_compare (trans_local (Γ ,, vass na sa A)) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
-        (trans B) (trans D)) (Some answer) cost) in compared_body.
+  destruct (eqb_template_term_spec (trans A) (trans C)) as [same_domain|different_domain].
+  - assert (same_context :
+      CountedContextNames.forget_context_names (trans_local (Γ ,, vass nb sc C)) =
+      CountedContextNames.forget_context_names (trans_local (Γ ,, vass na sa A))).
+    { apply ReflectEq.eqb_eq in relevance.
+      destruct na as [nameL relL], nb as [nameR relR].
+      cbn in relevance. subst relR.
+      change (Ast.Env.vass (mkBindAnn nAnon relL) (trans C) ::
+      CountedContextNames.forget_context_names (trans_local Γ) =
+      Ast.Env.vass (mkBindAnn nAnon relL) (trans A) ::
+      CountedContextNames.forget_context_names (trans_local Γ)).
+      now rewrite same_domain. }
+    pose proof (CountedContextNames.counted_type_call_context_names declarations universes
+      (trans_local (Γ ,, vass na sa A)) (trans_local (Γ ,, vass na sa A))
+      (trans_local (Γ ,, vass nb sc C)) (trans_local (Γ ,, vass na sa A))
+      _ _ _ _ _ _ _ _ eq_refl same_context compared_body) as diagonal.
     exact (counted_child_progress _ B D sb sd answer count cost earlier
-      codL codR' compared_body (Nat.lt_trans _ _ _ bound smaller)).
+      codL codR' diagonal (Nat.lt_trans _ _ _ bound smaller)).
   - destruct (ranked_sorted_progress_or_wait _ B D sb sd codL codR') as [progress|need_comparison].
     { exact progress. }
-    assert (different_context : trans_local (Γ ,, vass na sa A) <> trans_local (Γ ,, vass nb sc C)).
-    { intro same. change (same_encoded_context (K.read_context (trans_local (Γ ,, vass na sa A)))
-        (K.read_context (trans_local (Γ ,, vass nb sc C))) = false) in contexts.
-      rewrite same, same_encoded_context_refl in contexts. discriminate. }
     exact (open_product Γ na nb sa sb sc sd A B C D answer count cost earlier
-      codL codR domain_chain need_comparison different_context compared_body (Nat.lt_trans _ _ _ bound smaller)).
+      codL codR domain_chain need_comparison different_domain compared_body (Nat.lt_trans _ _ _ bound smaller)).
 Qed.
 
 Local Lemma counted_product_heads_progress Γ X Y s r left right answer count residual_cost :

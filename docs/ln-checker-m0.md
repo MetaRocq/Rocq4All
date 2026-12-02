@@ -1783,9 +1783,10 @@ erasures, consists of sorts, or can be compared recursively as products.
 The codomain comparison uses the left binder after an accepted domain
 comparison. Other products compare their domains
 with strictly smaller work and continue to the codomains only after domain
-acceptance. When the extended contexts have the same encoding, the counted
-codomain call is strictly smaller in that common context. The operands may
-have different sorts. Ordinary head comparison also resolves some accepted
+acceptance. When the erased domains agree, the comparison replays the
+strictly smaller codomain call in the left context. Changing only ambient
+binder names preserves the reference comparison's result and exact work count.
+The operands may have different sorts. Ordinary head comparison also resolves some accepted
 shortcuts on distinct erasures and some codomain comparisons across
 different encoded contexts. When both exposed heads are products, it tries
 the domain and, after domain acceptance, the codomain in the left binder.
