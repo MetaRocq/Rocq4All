@@ -604,6 +604,25 @@ Proof.
     (prefix Σ decls formed injectivity normalization comparison translated)).
 Qed.
 
+Lemma encoded_prefix_comparison_from_counted_split_steps
+    {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} :
+  (forall (Σ : global_env_ext) decls (formed : wf Σ)
+    (injectivity : DeepTypeCtorInjStatement Σ)
+    (normalization : TypingCertificates.DeepNormalizationIn Σ)
+    (comparison : DeclarativeComparisonInjectivity Σ),
+    trans_global_decls Σ.1.(declarations) = Some decls ->
+    C.counted_guard_shortcut_progress (Σ := Σ) (declarations := decls) /\
+    C.counted_split_neutral_progress (Σ := Σ) (declarations := decls)) ->
+  encoded_prefix_comparison.
+Proof.
+  intros prefix Σ decls formed injectivity normalization comparison translated.
+  destruct (prefix Σ decls formed injectivity normalization comparison translated)
+    as [shortcuts neutrals].
+  exact (C.coupled_certified_head_progress_from_counted_split_steps formed injectivity
+    (comparison_neutral_injectivity comparison) normalization comparison translated shortcuts neutrals).
+Qed.
+
 Lemma encoded_prefix_comparison_without_singletons {cf : checker_flags} {gc : GuardChecker}
     {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} :
   (forall (Σ : global_env_ext) decls (formed : wf Σ)

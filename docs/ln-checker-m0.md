@@ -1810,6 +1810,15 @@ directly. Otherwise, when the translated predicate contexts differ only in
 binder names, replay uses the strictly smaller motive comparison. Carrier
 inference can replay singleton guards when its measured head work fits
 within the comparison bound.
+The split-context induction replays domain and codomain comparisons with
+independent source binders in a common runtime context. It transports
+ordinary head exposure across contexts with matching encoded declaration
+relevance and bodies, and compares singleton guards in the corresponding
+field extensions. It also replays supported neutral spines, matching
+projections, and ready dependent motives across those source contexts.
+This removes the separate product-context premise from the split-context
+induction. The theorem still requires progress for accepted reference
+shortcuts outside ordinary comparison and for the remaining neutral cases.
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
 then reuse the paired neutral proof. Function comparisons reuse retained eta
