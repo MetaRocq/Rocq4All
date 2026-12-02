@@ -29314,7 +29314,7 @@ Proof.
     (EC.ctx_moves_typing wfΣ moved.1 (conv_boundary_vass_typ binderR))).
 Qed.
 
-Local Lemma counted_split_value_lambda Γ Δ target X Y A B s r s' r'
+Local Lemma counted_split_value_eta_or_wait Γ Δ target X Y A B s r s' r'
     na nb dom cod dom' cod' rawL rawR carrierL carrierR headL headR used count answer :
   counted_split_values_below count -> counted_split_comparisons_below count ->
   used < count -> headL < count -> headR < count ->
@@ -29337,13 +29337,13 @@ Local Lemma counted_split_value_lambda Γ Δ target X Y A B s r s' r'
       (Ast.Env.vass nb dom' :: trans_local Δ) cod' r'
       (Ast.mkApps (shared_lift 1 0 rawL) [Ast.tRel 0])
       (Ast.mkApps (shared_lift 1 0 rawR) [Ast.tRel 0])) (Some answer) used ->
-  (Ast.isLambda rawL || Ast.isLambda rawR) = true ->
-  exists result,
-    compare_values target (quote target X) (quote target Y) ↦ Some result /\
-    (answer = true -> result = true).
+  (exists result, compare_values target (quote target X) (quote target Y) ↦ Some result /\
+    (answer = true -> result = true)) \/
+  (exists l, trans l = rawL /\
+    ranked_eta_waits target l (ranked_counted_carrier_wait target count)).
 Proof.
   intros earlier types smaller lowerL lowerR movedL movedR sourceX sourceY sourceA sourceB carriers
-    relevantL relevantR flagL flagR disjoint workA workB workX workY measured lambda.
+    relevantL relevantR flagL flagR disjoint workA workB workX workY measured.
   destruct (counted_split_eta_measured_work Γ Δ target X Y A B s r s' r'
     na nb dom cod dom' cod' rawL rawR carrierL carrierR headL headR used count answer
     earlier smaller movedL movedR sourceX sourceY sourceA sourceB carriers
@@ -29388,21 +29388,19 @@ Proof.
     - exact sourceB.
     - exact relevantR.
     - now rewrite erasedR. }
-  assert (residual : exists decision, orec_returns step
+  assert (residual : (exists decision, orec_returns step
     (dispatch_residuals universes (locals target) (quote target l) (quote target h)
       lift_comparison (fun _ => compare_coupled_other declarations universes (locals target)
         (quote target l) (quote target h))) (Some decision) /\
-    (answer = true -> decision = true)).
-  { assert (finish : forall name sortZ Z raw,
+    (answer = true -> decision = true)) \/
+    ranked_eta_waits target l (ranked_counted_carrier_wait target count)).
+  { assert (finish : forall name sortZ Z,
       wf_local Σ (target ,, vass name sortZ Z) -> Chain Σ target D Z ->
-      (trans l = Ast.tLambda name (trans Z) raw \/
-       Ast.isLambda (trans l) = false /\ trans h = Ast.tLambda name (trans Z) raw) ->
-      exists decision, orec_returns step
-        (dispatch_residuals universes (locals target) (quote target l) (quote target h)
-          lift_comparison (fun _ => compare_coupled_other declarations universes (locals target)
-            (quote target l) (quote target h))) (Some decision) /\
+      exists decision, compare_values (target ,, vass name sortZ Z)
+        (quote (target ,, vass name sortZ Z) (eta_body na sa sb D C l))
+        (quote (target ,, vass name sortZ Z) (eta_body nb sc sd E F h)) ↦ Some decision /\
         (answer = true -> decision = true)).
-    { intros name sortZ Z raw beneath domain agrees_lambda.
+    { intros name sortZ Z beneath domain.
       pose proof (under_left := split_vass_move target Γ name na sortZ sa Z D movedL
         beneath (typing_wf_local sortedC) (chain_sym domain)).
       pose proof (under_right := split_vass_move target Δ name nb sortZ sc Z E movedR
@@ -29413,42 +29411,120 @@ Proof.
       pose proof (codomain_chain := PCUICRaiseJoin.chain_transport under_target.1.1.1 [] codomains).
       pose proof (eta_observed := earlier _ _ _ _ _ C F sb sd s' r' answer used smaller
         under_left under_right appL appR sortedC sortedF codomain_chain flagsL flagsR body_work).
-      apply (ranked_lambda_eta target l h name sortZ Z raw
-        (eta_body na sa sb D C l) (eta_body nb sc sd E F h) (answer = true) agrees_lambda).
-      - rewrite (eta_body_trans wfΣ hInj hNorm Γ _ na sa sb D C l functionL).
-        unfold ranked_raw_eta_body. destruct (trans l); reflexivity.
-      - rewrite (eta_body_trans wfΣ hInj hNorm Δ _ nb sc sd E F h functionR).
-        unfold ranked_raw_eta_body. destruct (trans h); reflexivity.
-      - exact (replay_observed_eta_bodies (target ,, vass name sortZ Z) l h Γ Δ
+      exact (replay_observed_eta_bodies (target ,, vass name sortZ Z) l h Γ Δ
           na nb sa sb sc sd D C E F answer functionL functionR stopL stopR
           (EC.ctx_moves_typing wfΣ under_left.1 appL)
           (EC.ctx_moves_typing wfΣ under_right.1 appR)
           (EC.ctx_moves_typing wfΣ under_left.1 sortedC)
           (EC.ctx_moves_typing wfΣ under_right.1 sortedF)
           codomain_chain eta_observed). }
-    rewrite <- erasedL, <- erasedR in lambda.
+    assert (use_lambda : forall name sortZ Z raw,
+      wf_local Σ (target ,, vass name sortZ Z) -> Chain Σ target D Z ->
+      (trans l = Ast.tLambda name (trans Z) raw \/
+       Ast.isLambda (trans l) = false /\ trans h = Ast.tLambda name (trans Z) raw) ->
+      exists decision, orec_returns step
+        (dispatch_residuals universes (locals target) (quote target l) (quote target h)
+          lift_comparison (fun _ => compare_coupled_other declarations universes (locals target)
+            (quote target l) (quote target h))) (Some decision) /\
+        (answer = true -> decision = true)).
+    { intros name sortZ Z raw beneath domain agrees_lambda.
+      apply (ranked_lambda_eta target l h name sortZ Z raw
+        (eta_body na sa sb D C l) (eta_body nb sc sd E F h) (answer = true) agrees_lambda).
+      - rewrite (eta_body_trans wfΣ hInj hNorm Γ _ na sa sb D C l functionL).
+        unfold ranked_raw_eta_body. destruct (trans l); reflexivity.
+      - rewrite (eta_body_trans wfΣ hInj hNorm Δ _ nb sc sd E F h functionR).
+        unfold ranked_raw_eta_body. destruct (trans h); reflexivity.
+      - exact (finish name sortZ Z beneath domain). }
     destruct (Ast.isLambda (trans l)) eqn:left_lambda.
-    - destruct (ast_lambda_inv _ left_lambda) as [name [raw [body shape]]].
+    - left. destruct (ast_lambda_inv _ left_lambda) as [name [raw [body shape]]].
       pose proof (runtime := EC.ctx_moves_typing wfΣ movedL.1 functionL).
       destruct (annotated_typing_boundary (wfΣ := wfΣ) runtime) as [sp product].
       destruct (ranked_lambda_domain target l na sa sb D C sp name raw body product runtime shape)
         as (sr & Z & [[read beneath] domain]).
-      apply (finish name sr Z body beneath domain). left. now rewrite read.
-    - cbn [orb] in lambda.
-      destruct (ast_lambda_inv _ lambda) as [name [raw [body shape]]].
+      apply (use_lambda name sr Z body beneath domain). left. now rewrite read.
+    - destruct (Ast.isLambda (trans h)) eqn:right_lambda.
+      1: { left. destruct (ast_lambda_inv _ right_lambda) as [name [raw [body shape]]].
       pose proof (runtime := EC.ctx_moves_typing wfΣ movedR.1 functionR).
       destruct (annotated_typing_boundary (wfΣ := wfΣ) runtime) as [sp product].
       destruct (ranked_lambda_domain target h nb sc sd E F sp name raw body product runtime shape)
         as (sr & Z & [[read beneath] domain]).
-      apply (finish name sr Z body beneath (chain_trans domains domain)).
+      apply (use_lambda name sr Z body beneath (chain_trans domains domain)).
       right. split; [reflexivity|now rewrite read]. }
-  destruct residual as [decision [observed preserves]].
+      destruct (eqb_template_term_spec (trans l) (trans h)) as [same|different].
+      { left. exists true. split; [|reflexivity].
+        unfold dispatch_residuals. rewrite same, eqb_template_term_physical by reflexivity. constructor. }
+      pose proof (function_target := EC.ctx_moves_typing wfΣ movedL.1 functionL).
+      assert (diagonal : coupled_counted_guards_below (Σ := Σ) (declarations := declarations)
+        transparent count).
+      { intros Ξ U V u v decision cost lower typedU typedV called.
+        pose proof (identity := split_context_refl Ξ (typing_wf_local typedU)).
+        exact (types Ξ Ξ Ξ U V u v decision cost lower identity identity typedU typedV called). }
+      destruct (ranked_carrier_ready_or_blocked target l _ (ranked_counted_carrier_wait target count)
+        (ranked_counted_carrier_head_or_wait target count diagonal) function_target)
+        as [[carrier _]|waiting]; [left|now right].
+      destruct (ranked_product_head_shape Γ l na sa sb D C functionL stopL) as [simpleL indL].
+      destruct (ranked_product_head_shape Δ h nb sc sd E F functionR stopR) as [simpleR indR].
+      assert (plain : UntypedHeadCompleteness.head_plain (trans l) (trans h) = true).
+      { clear - simpleL simpleR left_lambda right_lambda.
+        destruct (trans l), (trans h); cbn in *; congruence. }
+      assert (skip : (raw_inductive_head (K.syntax (quote target l)) ||
+        raw_inductive_head (K.syntax (quote target h))) = false).
+      { change ((raw_inductive_head (K.syntax (K.read (length target) (trans l))) ||
+          raw_inductive_head (K.syntax (K.read (length target) (trans h)))) = false).
+        now rewrite !raw_inductive_head_read, indL, indR. }
+      assert (seed : carrier_seed declarations universes (locals target)
+        (K.syntax (quote target (carrier_base l))) <> None).
+      { destruct (carrier_base_canonical Γ l _ functionL stopL) as [canonical|[sorted|[[primitive equal]|lambda]]].
+        - destruct (carrier_base_typing target l _ function_target) as [T typed_base].
+          destruct (neutral_carrier_base_hint target (carrier_base l) T typed_base canonical)
+            as [C' exists_seed]. congruence.
+        - exfalso. destruct sorted as [q [sorted]].
+          destruct (annotated_typing_boundary (wfΣ := wfΣ) functionL) as [q' product].
+          exact (UntypedHeadCompleteness.sorted_not_at_product wfΣ hInj hNorm Γ l q
+            na sa sb D C q' sorted functionL product).
+        - exfalso. subst l. apply (carrier_primitive_no_eta Γ primitive _ functionL).
+          left. do 5 eexists. apply sq. apply chain_nil.
+        - congruence. }
+      rewrite (coupled_plain_residual_dispatch target l h different plain).
+      refine (ranked_product_selection target l h na sa sb D C (answer = true) skip carrier seed _).
+      intros P sortP name raw sorted raised selected.
+      assert (shape : exists A B, trans P = Ast.tProd name A B /\
+        raw = K.syntax (K.read (length target) A)).
+      { unfold product_carrier in selected. destruct (trans P) eqn:erased;
+          cbn [K.read K.read_at K.map_free_shared K.syntax K.map_free K.map_free_step] in selected;
+          try discriminate selected.
+        injection selected as <- <-. eexists _, _. split; reflexivity. }
+      destruct shape as (rawA & rawB & shape & ->).
+      destruct (UntypedRecordSoundness.trans_prod_inv wfΣ hInj hNorm _ _ _ _ sorted shape)
+        as (sr & ss & Z & W & core & erasedZ & erasedW).
+      destruct (UntypedRecordSoundness.chain_strip_up _ _ _ sorted) as [sC [carrierC chain]].
+      rewrite core in carrierC, chain.
+      destruct (annotated_typing_boundary (wfΣ := wfΣ) function_target) as [sD sortedD].
+      pose proof (domain := fst (PCUICArityRaise.raise_prod_inv wfΣ hNorm hInj carrierC sortedD
+        (PCUICArityRaise.raise_chain_left Σ (chain_sym chain) raised))).
+      destruct (inversion_tProd carrierC) as [_ typingW].
+      destruct (finish name sr Z (typing_wf_local typingW) domain) as [decision [observed accepts]].
+      exists decision. split; [|exact accepts].
+      assert (body_readL : typed_eta_body (quote target l) =
+          K.syntax (K.read_at (length target) 1 (trans (eta_body na sa sb D C l)))).
+      { rewrite typed_eta_body_read, (eta_body_trans wfΣ hInj hNorm Γ _ na sa sb D C l functionL).
+        destruct (trans l); reflexivity. }
+      assert (body_readR : typed_eta_body (quote target h) =
+          K.syntax (K.read_at (length target) 1 (trans (eta_body nb sc sd E F h)))).
+      { rewrite typed_eta_body_read, (eta_body_trans wfΣ hInj hNorm Δ _ nb sc sd E F h functionR).
+        destruct (trans h); reflexivity. }
+      rewrite <- erasedZ, body_readL, body_readR.
+      now apply (coupled_under_binder_progress target name Z sr). }
+  destruct residual as [[decision [observed preserves]]|wait].
+  2: { right. exists l. exact (conj erasedL wait). }
+  left.
   destruct (ranked_observe_after_heads target X Y A B s r l h decision
     typedX typedY typedA typedB relevantL relevantR exposedL exposedR disjoint observed)
     as [result [computed accepts_result]].
   exists result. split; [exact computed|].
   intro yes. exact (accepts_result (preserves yes)).
 Qed.
+
 
 Local Lemma counted_split_product_carrier_relevance Γ Δ target A B s r na nb dom cod dom' cod' costL costR :
   split_comparison_context Γ target -> split_comparison_context Δ target ->
@@ -29473,7 +29549,7 @@ Proof.
   unfold eq_binder_annot in same. rewrite same. apply ReflectEq.eqb_refl.
 Qed.
 
-Local Definition counted_value_eta_pending Γ Δ X Y s' r' (na nb : aname) dom cod dom' cod'
+Local Definition counted_value_eta_pending Γ Δ target X Y s' r' (na nb : aname) dom cod dom' cod'
     answer count : Prop :=
 exists x y x_cost y_cost child,
     TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
@@ -29485,7 +29561,8 @@ exists x y x_cost y_cost child,
         (Ast.Env.vass nb dom' :: trans_local Δ) cod' r'
         (Ast.mkApps (shared_lift 1 0 x) [Ast.tRel 0])
         (Ast.mkApps (shared_lift 1 0 y) [Ast.tRel 0])) (Some answer) child /\
-    x_cost < count /\ y_cost < count /\ child < count /\ (Ast.isLambda x || Ast.isLambda y) = false.
+    x_cost < count /\ y_cost < count /\ child < count /\ (exists l, trans l = x /\
+      ranked_eta_waits target l (ranked_counted_carrier_wait target count)).
 
 Local Lemma counted_split_value_products Γ Δ target X Y A B s r s' r' answer count
     na nb dom cod dom' cod' left_cost right_cost :
@@ -29505,7 +29582,7 @@ Local Lemma counted_split_value_products Γ Δ target X Y A B s r s' r' answer c
   TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
     (trans_local Δ) (trans B) (Ast.tProd nb dom' cod') right_cost ->
   (compare_values target (quote target X) (quote target Y) ↦ Some answer) \/
-  counted_value_eta_pending Γ Δ X Y s' r' na nb dom cod dom' cod' answer count.
+  counted_value_eta_pending Γ Δ target X Y s' r' na nb dom cod dom' cod' answer count.
 Proof.
   intros values types movedL movedR typedX typedY sortedA sortedB carriers flagL flagR
     relevantL relevantR shortcut disjoint measured workL workR.
@@ -29529,22 +29606,20 @@ Proof.
     na nb dom cod dom' cod' left_cost right_cost movedL movedR sortedA sortedB carriers workL workR).
   rewrite relevance in exposed.
   destruct exposed as (x & y & x_cost & y_cost & child & headL & headR & body & lowerL & lowerR & smaller).
-  destruct (Ast.isLambda x || Ast.isLambda y) eqn:lambda.
-  - left.
-    apply (counted_split_value_exact_result Γ Δ target X Y A B s r s' r' answer count
-      movedL movedR typedX typedY sortedA sortedB carriers flagL flagR measured).
-    apply (counted_split_value_lambda Γ Δ target X Y A B s r s' r'
-      na nb dom cod dom' cod' x y left_cost right_cost x_cost y_cost child count answer
-      values types smaller lowerL lowerR movedL movedR typedX typedY sortedA sortedB carriers
-      relevantL relevantR flagL flagR disjoint workL workR headL headR body).
-    exact lambda.
-  - right. unfold counted_value_eta_pending. exists x, y, x_cost, y_cost, child. repeat split; assumption.
+  destruct (counted_split_value_eta_or_wait Γ Δ target X Y A B s r s' r'
+    na nb dom cod dom' cod' x y left_cost right_cost x_cost y_cost child count answer
+    values types smaller lowerL lowerR movedL movedR typedX typedY sortedA sortedB carriers
+    relevantL relevantR flagL flagR disjoint workL workR headL headR body) as [observed|waiting].
+  - left. exact (counted_split_value_exact_result Γ Δ target X Y A B s r s' r' answer count
+      movedL movedR typedX typedY sortedA sortedB carriers flagL flagR measured observed).
+  - right. unfold counted_value_eta_pending. exists x, y, x_cost, y_cost, child.
+    repeat split; assumption.
 Qed.
 
-Local Definition counted_value_after_eta Γ Δ X Y s' r' left right answer count :=
+Local Definition counted_value_after_eta Γ Δ target X Y s' r' left right answer count :=
   match left, right with
   | Ast.tProd na dom cod, Ast.tProd nb dom' cod' =>
-    counted_value_eta_pending Γ Δ X Y s' r' na nb dom cod dom' cod' answer count
+    counted_value_eta_pending Γ Δ target X Y s' r' na nb dom cod dom' cod' answer count
   | _, _ => counted_value_pending Γ Δ X Y left right answer count
   end.
 
@@ -29567,7 +29642,7 @@ Local Lemma counted_split_value_after_eta Γ Δ target X Y A B s r s' r' answer 
     (trans_local Δ) (trans B) right right_cost ->
   left_cost < count -> right_cost < count ->
   (compare_values target (quote target X) (quote target Y) ↦ Some answer) \/
-  counted_value_after_eta Γ Δ X Y s' r' left right answer count.
+  counted_value_after_eta Γ Δ target X Y s' r' left right answer count.
 Proof.
   intros values types movedL movedR typedX typedY sortedA sortedB carriers flagL flagR
     relevantL relevantR shortcut disjoint measured workL workR smallerL smallerR.
@@ -29608,7 +29683,7 @@ Local Definition counted_split_value_step count : Prop :=
         (trans_local Δ) (trans B) right right_cost ->
       left_cost < count -> right_cost < count ->
       (forall u v, left = Ast.tSort u -> right = Ast.tSort v -> False) ->
-      counted_value_after_eta Γ Δ X Y s' r' left right answer count ->
+      counted_value_after_eta Γ Δ target X Y s' r' left right answer count ->
       compare_values target (quote target X) (quote target Y) ↦ Some answer.
 
 Lemma counted_split_type_and_value_comparisons
