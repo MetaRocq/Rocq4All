@@ -1875,8 +1875,13 @@ each accepted comparison.
 Matching fixpoint and cofixpoint blocks replay their measured signature and
 body comparisons. Each body is checked in its own recursive context before
 the comparison is transported to the shared context.
-For eta records with equal erased carrier types, the proof replays smaller
-measured field comparisons over the shared constructor telescope.
+For eta records, convertible parameters and equivalent universe instances
+align the independently instantiated constructor telescopes. The measured
+parameter comparisons extend the dependent substitutions, and the remaining
+comparisons replay the projected fields. Nonproduct cofixpoint values use the
+same measured replay as cofixpoint heads. When carrier inference returns a
+hint that reaches the same ordinary head as the assigned carrier, the proof
+can reuse the measured exposure of the assigned carrier.
 The joint theorem still assumes progress for the remaining neutral and
 value comparisons.
 For sorted values, retained carrier certificates let the proof lower both
