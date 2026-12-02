@@ -1805,9 +1805,11 @@ each codomain substitution. It can reach an application below matching
 projections, using a ready carrier at the outer comparison. The same
 measured replay handles matching dependent cases with identical parameters
 and indices when their scrutinees and branch bodies can be compared by
-erased equality or proof irrelevance. It replays the
-strictly smaller motive comparison when the translated predicate contexts
-differ only in binder names.
+erased equality or proof irrelevance. Motives with equal erasures compare
+directly. Otherwise, when the translated predicate contexts differ only in
+binder names, replay uses the strictly smaller motive comparison. Carrier
+inference can replay singleton guards when its measured head work fits
+within the comparison bound.
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
 then reuse the paired neutral proof. Function comparisons reuse retained eta

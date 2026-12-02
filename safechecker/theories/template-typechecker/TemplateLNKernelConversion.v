@@ -18673,11 +18673,14 @@ Qed.
 Local Definition ranked_head_waits_for_guard Γ ty :=
   (head_waits_at_guard (declarations := declarations) (Σ := Σ) transparent Γ ty).
 
-Local Definition ranked_eta_waits_for_guard Γ t :=
+Local Definition ranked_eta_waits Γ t (blocked : K.term -> Prop) :=
   let tree := infer_coupled_carrier declarations universes (locals Γ) (K.syntax (quote Γ t)) in
-  carrier_waits (locals Γ) (ranked_head_waits_for_guard Γ) tree \/
+  carrier_waits (locals Γ) blocked tree \/
   exists ty, orec_returns step tree (Some ty) /\
-    carrier_already_exposed ty = false /\ ranked_head_waits_for_guard Γ ty.
+    carrier_already_exposed ty = false /\ blocked ty.
+
+Local Definition ranked_eta_waits_for_guard Γ t :=
+  ranked_eta_waits Γ t (ranked_head_waits_for_guard Γ).
 
 Local Definition ranked_eta_waits_at_typed_guard Γ t :=
   let tree := infer_coupled_carrier declarations universes (locals Γ) (K.syntax (quote Γ t)) in
@@ -18719,19 +18722,23 @@ Proof.
     ltac:(destruct s; reflexivity)).
 Qed.
 
-Local Lemma ranked_carrier_ready_or_wait Γ t A :
+Local Lemma ranked_carrier_ready_or_blocked Γ t A (blocked : K.term -> Prop) :
+  (forall P s, typing Σ Γ P (tSort s) ->
+    (~ blocked (quote Γ P) /\
+     ∥ {head : term & carried_head Γ P head ×
+       convSpec0 typing Σ Γ P head (tSort s) × TypingCertificates.whnf Σ Γ head} ∥) \/
+    blocked (quote Γ P)) ->
   typing Σ Γ t A ->
-  (eta_carrier_observation Γ t A /\ ~ ranked_eta_waits_for_guard Γ t) \/ ranked_eta_waits_for_guard Γ t.
+  (eta_carrier_observation Γ t A /\ ~ ranked_eta_waits Γ t blocked) \/ ranked_eta_waits Γ t blocked.
 Proof.
-  intro typed.
-  destruct (infer_coupled_carrier_progress_or_wait Γ t A (ranked_head_waits_for_guard Γ)
-    (ranked_carrier_head_or_wait Γ) typed)
+  intros heads typed.
+  destruct (infer_coupled_carrier_progress_or_wait Γ t A blocked heads typed)
     as [[answer [observed [ready_calls [sound seed]]]]|waiting].
   2: { right. now left. }
   assert (final_does_not_wait :
     (forall ty, answer = Some ty -> carrier_already_exposed ty = false ->
-      ~ ranked_head_waits_for_guard Γ ty) ->
-    ~ ranked_eta_waits_for_guard Γ t).
+      ~ blocked ty) ->
+    ~ ranked_eta_waits Γ t blocked).
   { intros last [pending|(ty & returned & needs & pending)].
     - exact (ready_calls pending).
     - exact (last ty (carrier_observations_agree step _ _ _ observed returned) needs pending). }
@@ -18746,7 +18753,7 @@ Proof.
     split; [exact observed|]. split; [exact sorted|].
     split; [exact raised|].
     intro needed. rewrite ready in needed. discriminate needed. }
-  destruct (ranked_carrier_head_or_wait Γ P s sorted)
+  destruct (heads P s sorted)
     as [[head_ready [(head & exposed & converted & stopped)]]|waiting].
   - left. split.
     2: { apply final_does_not_wait. intros ty equal _. injection equal as <-. exact head_ready. }
@@ -18754,6 +18761,14 @@ Proof.
     split; [exact observed|]. split; [exact sorted|]. split; [exact raised|].
     intros _. exact (carrier_head_from_conversion Γ P head s exposed converted stopped).
   - right. right. exists (quote Γ P). exact (conj observed (conj ready waiting)).
+Qed.
+
+Local Lemma ranked_carrier_ready_or_wait Γ t A :
+  typing Σ Γ t A ->
+  (eta_carrier_observation Γ t A /\ ~ ranked_eta_waits_for_guard Γ t) \/ ranked_eta_waits_for_guard Γ t.
+Proof.
+  exact (ranked_carrier_ready_or_blocked Γ t A (ranked_head_waits_for_guard Γ)
+    (ranked_carrier_head_or_wait Γ)).
 Qed.
 
 Local Lemma ranked_carrier_or_wait Γ t A :
@@ -21000,6 +21015,57 @@ Proof.
 Qed.
 End UniqueWork.
 
+(** Ordinary carrier replay can pause at a singleton guard. Measured head
+    work within the comparison bound supplies all guards of that exposure. *)
+Local Definition ranked_counted_carrier_wait Γ limit ty :=
+  ranked_head_waits_for_guard Γ ty /\
+  ~ exists input endpoint cost,
+    TemplateDeltaFreeFusion.head_work declarations universes
+      (template_completed_backend declarations universes) (trans_local Γ) input endpoint cost /\
+    K.read (length Γ) input = ty /\ cost <= limit.
+
+Local Lemma ranked_counted_carrier_head_or_wait Γ limit :
+  coupled_counted_guards_below (Σ := Σ) (declarations := declarations) transparent limit ->
+  forall P s, typing Σ Γ P (tSort s) ->
+  (~ ranked_counted_carrier_wait Γ limit (quote Γ P) /\
+   ∥ {head : term & carried_head Γ P head ×
+     convSpec0 typing Σ Γ P head (tSort s) × TypingCertificates.whnf Σ Γ head} ∥) \/
+  ranked_counted_carrier_wait Γ limit (quote Γ P).
+Proof.
+  intros earlier P s sorted.
+  destruct (ranked_carrier_head_or_wait Γ P s sorted) as [[finished head]|waiting].
+  { left. exact (conj (fun blocked => finished (proj1 blocked)) head). }
+  destruct (TemplateConversionTwoContextsReaderTotal.template_split_type_head_total
+    wfΣ hInj hHeads hNorm hComparison (declarations := declarations)
+    translated Γ P s sorted) as [head [[converted normal] retained]].
+  pose (backend := template_completed_backend declarations universes).
+  pose (body := @template_split_body declarations universes backend).
+  pose (query := split_local (request_whnf (trans_local Γ) (trans P))).
+  destruct (finite_graph_has_work body query (body query) (Some (trans head)) retained) as [cost work].
+  destruct (cost <=? limit) eqn:bounded.
+  - apply Nat.leb_le in bounded as within. left. split.
+    + intros [_ missing]. apply missing. exists (trans P), (trans head), cost.
+      exact (conj work (conj eq_refl within)).
+    + apply sq. exists head. split; [|exact (converted, normal)].
+      apply (expose_coupled_from_counted_guards_below wfΣ hInj hHeads hNorm hComparison translated
+        transparent Γ P (tSort s) (Sort.super s) head cost eq_refl).
+      * intros Δ X Y u v answer used smaller left right called.
+        exact (earlier Δ X Y u v answer used (Nat.lt_le_trans _ _ _ smaller within) left right called).
+      * exact sorted.
+      * exact (type_Sort Σ Γ s (typing_wf_local sorted) (typing_wf_sort wfΣ sorted)).
+      * destruct s; reflexivity.
+      * exact work.
+  - apply Nat.leb_gt in bounded as outside. right. split; [exact waiting|].
+    intros (input & endpoint & used & measured & quoted & within).
+    change (K.read (length Γ) input = K.read (length Γ) (trans P)) in quoted.
+    pose proof (same := f_equal (K.close (length Γ)) quoted).
+    cbv beta in same. rewrite !K.close_read in same. subst input.
+    destruct (execution_work_unique body query (body query) _ _ work _ _ measured) as [_ same].
+    lia.
+Qed.
+
+
+
 Local Lemma ranked_immediate_case_branches Γ (ci : case_info) md id p q c d brs brs' A B rawmd rawid :
   declared_inductive Σ ci md id ->
   typing Σ Γ (tCase ci p c brs) A ->
@@ -21147,21 +21213,24 @@ Local Lemma counted_ready_case_motive Γ ci p q c d brs brs' A B md id rawmd raw
   let under := Γ ,,, case_predicate_context ci.(ci_ind) md id p in
   let other := Γ ,,, case_predicate_context ci.(ci_ind) md id q in
   conv_ctx Σ under other ->
-  CountedContextNames.forget_context_names (trans_local other) =
-    CountedContextNames.forget_context_names (trans_local under) ->
-  template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')) = false ->
+  (trans p.(preturn) = trans q.(preturn) \/
+    template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')) = false /\
+    CountedContextNames.forget_context_names (trans_local other) =
+      CountedContextNames.forget_context_names (trans_local under)) ->
   case_calls (split_neutral (trans_local Γ) (trans_local Γ)
     (trans (tCase ci p c brs)) (trans (tCase ci q d brs'))) (Some true) work ->
   work < bound ->
   ∥ typing Σ under q.(preturn) (tSort q.(psort)) ∥ /\
   coupled_value_progress under p.(preturn) q.(preturn).
 Proof.
-  intros earlier typedL typedR declared found block body under other moved same shortcut counted smaller.
+  intros earlier typedL typedR declared found block body under other moved ready counted smaller.
   destruct (case_node_data (sq wfΣ) declared (sq typedL)) as [[returnL [_ [sideL _]]]].
   destruct (case_node_data (sq wfΣ) declared (sq typedR)) as [[returnR [_ [sideR _]]]].
   pose proof (underR := context_conversion_typing (wfΣ := wfΣ) moved
     (typing_wf_local returnL) returnR).
   split; [exact (sq underR)|].
+  destruct ready as [same | [shortcut same]].
+  { exact (ranked_equal_sorted_progress under p.(preturn) q.(preturn) p.(psort) returnL same). }
   destruct (counted_case_motive_work (trans_local Γ) (trans_local Γ) ci
     (template_erased_predicate p) (template_erased_predicate q) (trans c) (trans d)
     (map template_erased_branch brs) (map template_erased_branch brs') work counted shortcut)
@@ -21200,17 +21269,18 @@ Local Lemma counted_ready_case_execution Γ ci p q c d brs brs' A B md id bound 
     H.term_relevance declarations (locals Γ) (quote Γ c) = Some Irrelevant) ->
   (ci.(ci_relevance) = Irrelevant \/
     map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs') ->
-  CountedContextNames.forget_context_names
-    (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id q)) =
-  CountedContextNames.forget_context_names
-    (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id p)) ->
-  template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')) = false ->
+  (trans p.(preturn) = trans q.(preturn) \/
+    template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')) = false /\
+    CountedContextNames.forget_context_names
+      (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id q)) =
+    CountedContextNames.forget_context_names
+      (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id p))) ->
   case_calls (split_neutral (trans_local Γ) (trans_local Γ)
     (trans (tCase ci p c brs)) (trans (tCase ci q d brs'))) (Some true) work ->
   work < bound ->
   neutral_execution Γ (tCase ci p c brs) (tCase ci q d brs').
 Proof.
-  intros earlier typedL typedR declared params indices scrutinees branches names shortcut counted smaller.
+  intros earlier typedL typedR declared params indices scrutinees branches motive counted smaller.
   apply (ranked_case_metadata Γ ci p q c d brs brs' A B typedL typedR).
   intro instances.
   destruct (declared_inductive_to_gen (wfΣ := wfΣ) declared) as [lookup nth].
@@ -21224,7 +21294,7 @@ Proof.
   destruct (case_predicate_ctx_conv (sq wfΣ) instances declared (sq typedL) (sq typedR) args)
     as [moved].
   destruct (counted_ready_case_motive Γ ci p q c d brs brs' A B md id rawmd rawid bound work
-    earlier typedL typedR declared found block body moved names shortcut counted smaller)
+    earlier typedL typedR declared found block body moved motive counted smaller)
     as [[returnR] progress].
   pose proof (returns := ranked_case_motive_replay Γ ci p q c d brs brs' A B md id rawmd rawid
     typedL typedR declared block body returnR progress).
@@ -21320,12 +21390,13 @@ Local Definition counted_ready_case Γ l h (answer : bool) : Prop :=
       H.term_relevance declarations (locals Γ) (quote Γ c) = Some Irrelevant) /\
     (ci.(ci_relevance) = Irrelevant \/
       map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs') /\
-    template_partial_shortcut (trans l) (trans h) = false /\
-    (forall md id, declared_inductive Σ ci md id ->
-      CountedContextNames.forget_context_names
-        (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id q)) =
-      CountedContextNames.forget_context_names
-        (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id p)))
+    (trans p.(preturn) = trans q.(preturn) \/
+      template_partial_shortcut (trans l) (trans h) = false /\
+      (forall md id, declared_inductive Σ ci md id ->
+        CountedContextNames.forget_context_names
+          (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id q)) =
+        CountedContextNames.forget_context_names
+          (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id p))))
   | _, _ => False
   end.
 
@@ -21361,6 +21432,8 @@ Proof.
       (map (fun br => trans br.(bbody)) brs')); [tauto|].
     destruct ci.(ci_relevance); intuition discriminate. }
   destruct branches; [|right; tauto].
+  destruct (ranked_raw_term_eq (trans p.(preturn)) (trans q.(preturn))) as [same_motive|different_motives].
+  { left. repeat split; try assumption. now left. }
   destruct (template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')));
     [right; intuition discriminate|].
   destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts typedL)
@@ -21370,13 +21443,14 @@ Proof.
       (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id q)))
     (CountedContextNames.forget_context_names
       (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id p)))) as [same|different].
-  - left. repeat split; try assumption.
+  - left. repeat split; try assumption. right. split; [reflexivity|].
     intros md' id' declared'.
     destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared)
       (declared_inductive_to_gen (wfΣ := wfΣ) declared')) as [<- <-].
     exact same.
-  - right. intros (_ & _ & _ & _ & _ & _ & _ & names).
-    exact (different (names md id declared)).
+  - right. intros (_ & _ & _ & _ & _ & _ & [same_motive | [_ names]]).
+    + exact (different_motives same_motive).
+    + exact (different (names md id declared)).
 Qed.
 
 Local Lemma counted_ready_case_neutral Γ l h U V answer bound work :
@@ -21391,12 +21465,13 @@ Proof.
   intros earlier typedL typedR measured smaller ready.
   destruct l as [| | | | | | | | | | | |ci p c brs| | | | | | |]; try contradiction.
   destruct h as [| | | | | | | | | | | |cj q d brs'| | | | | | |]; try contradiction.
-  destruct ready as (-> & <- & params & indices & scrutinees & branches & shortcut & names).
+  destruct ready as (-> & <- & params & indices & scrutinees & branches & motive).
   destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts typedL)
     as (pars & md & id & declared & _).
-  exact (counted_ready_case_execution Γ ci p q c d brs brs' U V md id bound work
-    earlier typedL typedR declared params indices scrutinees branches (names md id declared)
-    shortcut measured smaller).
+  refine (counted_ready_case_execution Γ ci p q c d brs brs' U V md id bound work
+    earlier typedL typedR declared params indices scrutinees branches _ measured smaller).
+  destruct motive as [same | [shortcut names]]; [now left|].
+  right. exact (conj shortcut (names md id declared)).
 Qed.
 
 (** The measured neutral call can reach an application or a dependent
@@ -21548,7 +21623,7 @@ Definition counted_guard_residual_progress : Prop :=
     neutral_cost < count ->
     (ranked_neutral_spine_head (lift_core l) = true ->
      ranked_neutral_spine_head (lift_core h) = true ->
-     ~ ranked_eta_waits_for_guard Γ l ->
+     ~ ranked_eta_waits Γ l (ranked_counted_carrier_wait Γ count) ->
      ~ counted_sorted_neutral Γ answer (lift_core l) (lift_core h) neutral_cost) ->
     coupled_value_progress Γ X Y.
 
@@ -21601,7 +21676,7 @@ Proof.
           { now rewrite !UntypedCompletenessSteps.trans_lift_core. }
           assert (pending : (ranked_neutral_spine_head (lift_core l) = true ->
              ranked_neutral_spine_head (lift_core h) = true ->
-             ~ ranked_eta_waits_for_guard Γ l ->
+             ~ ranked_eta_waits Γ l (ranked_counted_carrier_wait Γ count) ->
              ~ counted_sorted_neutral Γ reference (lift_core l) (lift_core h) neutral_cost) ->
              coupled_value_progress Γ X Y).
           { exact (residual_progress Γ X Y s r l h reference count neutral_cost
@@ -21618,7 +21693,9 @@ Proof.
             (snd (conv_typing wfΣ _ _ _ _ convertedR))) as [sr typedCoreR].
           destruct (counted_sorted_neutral_classify Γ reference neutral_cost
             (lift_core l) (lift_core h) _ _ typedCoreL typedCoreR cores) as [ready|missing].
-          * destruct (ranked_carrier_ready_or_wait Γ l (tSort s)
+          * destruct (ranked_carrier_ready_or_blocked Γ l (tSort s)
+                (ranked_counted_carrier_wait Γ count)
+                (ranked_counted_carrier_head_or_wait Γ count earlier)
                 (snd (conv_typing wfΣ _ _ _ _ convertedL))) as [[carrier _]|waiting].
             -- exact (counted_sorted_neutral_heads Γ X Y s r l h reference neutral_cost count
                  earlier typedX typedY exposedL exposedR convertedL convertedR
