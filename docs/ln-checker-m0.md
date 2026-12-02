@@ -1833,6 +1833,11 @@ before any argument comparison is needed.
 After both operands are exposed, the coupled checker also tries the verified
 syntactic shortcut on their heads before inferring an eta carrier or dispatching
 a neutral comparison. The measured replay proof preserves the exact verdict.
+In the joint induction, saturated inductive heads use the measured comparison
+of their bare heads and the smaller comparisons of their telescope arguments.
+This covers ordinary inductives and inductives with identical universe
+instances. An accepted argument extends the typed substitution used to compare
+the remaining arguments.
 The split-context theorem requires progress for paired inductive heads with
 unresolved argument comparisons, and for paired neutral heads when bounded
 carrier replay waits or the measured neutral comparison is outside the proved
