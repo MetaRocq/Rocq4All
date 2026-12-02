@@ -1866,6 +1866,8 @@ head mismatches, retaining a carrier wait on the left when one is needed.
 Measured array comparison replays the element type, default and corresponding
 elements at smaller work counts. The nonproduct path also uses typed head
 shape and constructor mismatch evidence before asking for further progress.
+Matching nonrecord constructors at the same universe instance replay the
+measured bare-head and argument comparisons over the declared telescope.
 Matching fixpoint and cofixpoint blocks replay their measured signature and
 body comparisons. Each body is checked in its own recursive context before
 the comparison is transported to the shared context.
