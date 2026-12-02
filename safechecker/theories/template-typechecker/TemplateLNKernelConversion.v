@@ -19490,37 +19490,6 @@ Proof.
         (chain_trans chain (PCUICRaiseJoin.lift_core_chain typedR))).
 Qed.
 
-Local Definition ranked_ready_projection_heads Γ l h :=
-  (projection_chain_head (lift_core l) && projection_chain_head (lift_core h)) &&
-  negb (carrier_requires_replay Γ l).
-
-Local Lemma ranked_ready_projection_heads_progress Γ l h u v :
-  typing Σ Γ l (tSort u) -> typing Σ Γ h (tSort v) ->
-  TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
-  ranked_ready_projection_heads Γ l h = true ->
-  trans l <> trans h -> coupled_residual_answer Γ l h.
-Proof.
-  intros typedL typedR stopL stopR ready different.
-  unfold ranked_ready_projection_heads in ready.
-  apply andb_true_iff in ready as [projection ready].
-  apply negb_true_iff in ready.
-  apply (ranked_plain_sorted_residual Γ l h u v typedL typedR different).
-  - apply andb_true_iff in projection as [shapeL shapeR].
-    destruct (UntypedCompletenessSteps.lift_core_whnf Γ l stopL
-      (UntypedCompletenessSteps.sorted_not_upA wfΣ hInj hNorm Γ l u typedL)) as [coreL _].
-    destruct (UntypedCompletenessSteps.lift_core_whnf Γ h stopR
-      (UntypedCompletenessSteps.sorted_not_upA wfΣ hInj hNorm Γ h v typedR)) as [coreR _].
-    rewrite <- (UntypedCompletenessSteps.trans_lift_core l),
-      <- (UntypedCompletenessSteps.trans_lift_core h).
-    exact (ranked_neutral_value_plain Γ (lift_core l) (lift_core h)
-      (projection_chain_is_neutral Γ _ shapeL coreL)
-      (projection_chain_is_neutral Γ _ shapeR coreR)).
-  - intros _. apply (eta_carrier_observation_from_ready_hint Γ l (tSort u) typedL).
-    rewrite ready. discriminate.
-  - exact (coupled_sorted_projection_chain_pair_progress Γ l h (tSort u) (tSort v)
-      typedL typedR stopL stopR projection).
-Qed.
-
 Local Definition ranked_neutral_spine_head t :=
   match PCUICAstUtils.head t with
   | tRel _ | tConst _ _ | tProj _ _ _ _ _ | tCase _ _ _ _ | tFix _ _ => true
@@ -19539,21 +19508,57 @@ Proof.
     rewrite PCUICAstUtils.head_mkApps in shape. discriminate.
 Qed.
 
-Local Definition ranked_ready_neutral_mismatch Γ l h :=
+Local Definition ranked_neutral_leaf_ready l h :=
+  (projection_chain_head l && projection_chain_head h) ||
+  (distinct_opaque_heads (trans l) (trans h) ||
+   opaque_metadata_mismatch (trans l) (trans h)).
+
+Local Fixpoint ranked_neutral_pair_ready l h :=
+  ranked_neutral_leaf_ready l h ||
+  match l, h with
+  | tProj p _ _ _ l', tProj q _ _ _ h' =>
+    ReflectEq.eqb p q && ranked_neutral_pair_ready l' h'
+  | _, _ => false
+  end.
+
+Local Lemma ranked_neutral_pair_execution Γ l h :
+  ranked_neutral_pair_ready l h = true -> neutral_execution Γ l h.
+Proof.
+  revert l h. fix walk 1. intros l h ready.
+  assert (leaf : ranked_neutral_leaf_ready l h = true -> neutral_execution Γ l h).
+  { unfold ranked_neutral_leaf_ready. intros classified.
+    apply orb_true_iff in classified as [projection|mismatch].
+    - apply andb_true_iff in projection as [left right].
+      destruct (coupled_projection_chain_execution Γ l h left right)
+        as [answer [observed accepts]].
+      exists answer. split; [exact observed|intros [agreed]; now apply accepts].
+    - apply neutral_mismatched_heads. now apply orb_true_iff. }
+  destruct (ranked_neutral_leaf_ready l h) eqn:leaf_ready.
+  { now apply leaf. }
+  clear leaf.
+  destruct l; cbn [ranked_neutral_pair_ready] in ready;
+    rewrite leaf_ready in ready; try discriminate ready.
+  destruct h; cbn [orb] in ready; try discriminate ready.
+  apply andb_true_iff in ready as [projection children].
+  apply ReflectEq.eqb_eq in projection. subst.
+  eapply coupled_projection_execution. now apply walk.
+Qed.
+
+Local Definition ranked_ready_neutral_heads Γ l h :=
   (ranked_neutral_spine_head (lift_core l) && ranked_neutral_spine_head (lift_core h)) &&
-  (distinct_opaque_heads (trans l) (trans h) || opaque_metadata_mismatch (trans l) (trans h)) &&
+  ranked_neutral_pair_ready (lift_core l) (lift_core h) &&
   negb (carrier_requires_replay Γ l).
 
-Local Lemma ranked_ready_neutral_mismatch_progress Γ l h u v :
+Local Lemma ranked_ready_neutral_heads_progress Γ l h u v :
   typing Σ Γ l (tSort u) -> typing Σ Γ h (tSort v) ->
   TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
-  ranked_ready_neutral_mismatch Γ l h = true ->
+  ranked_ready_neutral_heads Γ l h = true ->
   trans l <> trans h -> coupled_residual_answer Γ l h.
 Proof.
   intros typedL typedR stopL stopR ready different.
-  unfold ranked_ready_neutral_mismatch in ready.
+  unfold ranked_ready_neutral_heads in ready.
   apply andb_true_iff in ready as [heads carrier].
-  apply andb_true_iff in heads as [shapes mismatch].
+  apply andb_true_iff in heads as [shapes compared].
   apply andb_true_iff in shapes as [shapeL shapeR].
   apply negb_true_iff in carrier.
   destruct (UntypedCompletenessSteps.lift_core_whnf Γ l stopL
@@ -19569,12 +19574,48 @@ Proof.
   - intros _. apply (eta_carrier_observation_from_ready_hint Γ l (tSort u) typedL).
     rewrite carrier. discriminate.
   - apply (ranked_sorted_neutral_residual Γ l h u v typedL typedR neutralL neutralR).
-    apply neutral_mismatched_heads.
-    now rewrite !UntypedCompletenessSteps.trans_lift_core, <- orb_true_iff.
+    exact (ranked_neutral_pair_execution Γ _ _ compared).
+Qed.
+
+Local Definition ranked_equal_product_components l h :=
+  match l, h with
+  | tProd _ _ _ A B, tProd _ _ _ C D =>
+    eqb_template_term (trans A) (trans C) && eqb_template_term (trans B) (trans D)
+  | _, _ => false
+  end.
+
+Local Lemma ranked_equal_sorted_progress Γ X Y s :
+  typing Σ Γ X (tSort s) -> trans X = trans Y -> coupled_value_progress Γ X Y.
+Proof.
+  intros typed equal. exists true. split; [|reflexivity].
+  apply (run_coupled_equal_erasure_complete wfΣ hInj hNorm translated transparent
+    Γ X Y (tSort s) (Sort.super s) typed).
+  - exact (type_Sort Σ Γ s (typing_wf_local typed) (typing_wf_sort wfΣ typed)).
+  - exact equal.
+Qed.
+
+Local Lemma ranked_equal_product_progress Γ l h u v :
+  typing Σ Γ l (tSort u) -> typing Σ Γ h (tSort v) ->
+  ranked_equal_product_components l h = true -> coupled_residual_answer Γ l h.
+Proof.
+  intros typedL typedR components.
+  destruct l as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
+    try discriminate components.
+  destruct h as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
+    try discriminate components.
+  apply andb_true_iff in components as [domains codomains].
+  destruct (inversion_tProd typedL) as [domL codL].
+  destruct (inversion_tProd typedR) as [domR codR].
+  apply (coupled_product_residual_progress Γ na nb sa sb sc sd A B C D
+    (type_Prod _ _ _ _ _ _ _ domL codL) (type_Prod _ _ _ _ _ _ _ domR codR)).
+  - exact (ranked_equal_sorted_progress Γ A C sa (conv_boundary_vass_typ domL)
+      (ReflectEq.elimP (eqb_template_term_spec _ _) domains)).
+  - intros _. exact (ranked_equal_sorted_progress (Γ ,, vass na sa A) B D sb codL
+      (ReflectEq.elimP (eqb_template_term_spec _ _) codomains)).
 Qed.
 
 Local Definition ranked_rigid_sorted_heads Γ l h :=
-  (ranked_ready_projection_heads Γ l h || ranked_ready_neutral_mismatch Γ l h) ||
+  (ranked_ready_neutral_heads Γ l h || ranked_equal_product_components l h) ||
   (ranked_inductive_heads_ready Γ l h ||
   (eqb_template_term (trans l) (trans h) ||
   ((simple_type_head (lift_core l) && simple_type_head (lift_core h) &&
@@ -19669,14 +19710,13 @@ Proof.
   - destruct v; reflexivity.
   - exact (template_native_disjoint_code_false wfΣ hNorm hInj Γ a b u typedL).
   - unfold ranked_rigid_sorted_heads in shapes.
-    apply orb_true_iff in shapes as [neutral|shapes].
-    { destruct (eqb_template_term_spec (trans l) (trans h)) as [same|different].
-      - exact (coupled_equal_residual_progress Γ l h same).
-      - apply orb_true_iff in neutral as [projections|mismatch].
-        + exact (ranked_ready_projection_heads_progress Γ l h u v left right
-            stopL stopR projections different).
-        + exact (ranked_ready_neutral_mismatch_progress Γ l h u v left right
-            stopL stopR mismatch different). }
+    apply orb_true_iff in shapes as [ready|shapes].
+    { apply orb_true_iff in ready as [neutral|product].
+      - destruct (eqb_template_term_spec (trans l) (trans h)) as [same|different].
+        + exact (coupled_equal_residual_progress Γ l h same).
+        + exact (ranked_ready_neutral_heads_progress Γ l h u v left right
+            stopL stopR neutral different).
+      - exact (ranked_equal_product_progress Γ l h u v left right product). }
     apply orb_true_iff in shapes as [atomic|shapes].
     { destruct (eqb_template_term_spec (trans l) (trans h)) as [same|different].
       - exact (coupled_equal_residual_progress Γ l h same).

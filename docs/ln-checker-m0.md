@@ -1773,7 +1773,9 @@ comparison ends at the family or universe check. Inductive arguments
 can be accepted by equal erasure or by proof irrelevance before exposure.
 When the left carrier is ready, the proof compares stopped projection chains
 over variables or constants and rejects incompatible neutral heads or metadata.
-Products compare their domains
+It also follows matching projections to a supported receiver comparison.
+Products with equal erased domains and codomains are decided directly.
+Other products compare their domains
 with strictly smaller work and continue to the codomains only after domain
 acceptance. When the extended contexts have the same encoding, the counted
 codomain call is strictly smaller in that common context. The operands may
