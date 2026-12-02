@@ -16033,3 +16033,60 @@ Statements whose meaning changes: none.
 
 Not proved: agreement of the `--ln` and default verdicts (completeness of the
 LN walk relative to the reference walk is not stated here).
+
+## 175. Nat literal shortcut in the LN kernel conversion (`--ln`)
+
+The LN checker's cumulativity runner (`TemplateLNKernelTyping.check`, through
+the `cumulative` abbreviation) now uses
+`TemplateLNNatShortcut.run_short_cumul arithmetic_oracle_fuel`: at each
+comparison request whose sides are relevant and match `oracle_trigger`, it
+first runs the Nat oracle (literal type checks, staged context validation,
+guarded checks of both sides at the Nat or Bool family with an always-false
+guard, oracle registration, then `oracle_eval` of both sides) and answers
+`true` when both evaluate to the same raw term. In every other case (no
+plan, a failed validation, different or missing values) it runs the
+unchanged `kernel_step`. The shortcut never answers `false`.
+
+Proved:
+- `run_short_sound`, `run_short_cumul_sound` (soundness of the new runner,
+  from `evaluator_sound`/`nat_rule_sound`, `shortcut_sound` and
+  `comparable_join_conversions`).
+- `run_short_cumul_of_cached`: on transparent unfolding, every answer of
+  `run_cached_cumul` is an answer of `run_short_cumul` (a fired request has
+  typed preimages from the validations, so the kernel answer there is
+  `true` by `run_coupled_complete_from_certificates`; then a simulation by
+  induction on `orec_graph`). The existing completeness statements
+  therefore carry over.
+
+Statement changes (only intermediate statements; option (a)):
+- The oracle's registration and guarded checks are proved under
+  `RetroknowledgeWellformed` and the iff validator specifications
+  (`valid_sort s = true <-> wf_sort Σ s`,
+  `valid_instance u i = true <-> consistent_instance_ext Σ u i`).
+  In `TemplateLNKernelTyping`, section `Soundness`: `check_sound` gains
+  `valid_sort valid_instance` and both iff specs; the one-directional specs of
+  the soundness lemmas (`infer_at_sound`, `infer_sound`,
+  `check_declaration_with_casts_sound`, ...) become iff; lemmas that did not
+  take validators (`infer_let_sound`, `apply_argument(s)_sound`,
+  `check_elements_sound`, `check_telescope_sound`,
+  `check_recursive_bodies_sound`, `infer_recursive_sound`,
+  `case_branches_sound`, `check_declaration_from_inference_sound`) gain them.
+- Section `DeclarationAcceptance` gains `{retro}`; `check_accepts_from_raise`
+  and the lemmas that reach it (`*_accepts_from_subterms` for array, spine,
+  application, let, recursive, case, casts; `original_arguments_accept`,
+  `infer_at_arguments_accept`, `check_elements_accepts`,
+  `apply_argument(s)_accepts_from_raise`, `check_recursive_bodies_accepts`,
+  `infer_case_branches_accept`, `infer_indexed_case_accepts_from_subterms`,
+  `check_declaration_with_casts_accepts_from_inference`) gain the iff specs;
+  helpers that only mention `check` gain the validator arguments.
+- `inference_resources` gains `inference_retro`, `inference_sorts_valid`,
+  `inference_instances_valid` (the converse directions).
+- Discharged in `TemplateLNConstantCheck`: `check_encoded_view_sound` already
+  had `retro` and the iff specs; `check_encoded_view_complete` fills the new
+  fields from `direct_complete_settings` (`direct_complete_retro`, the iff
+  `direct_complete_sorts`/`direct_complete_instances`). No statement of
+  `TemplateLNConstantCheck`, `TemplateLNEnvironment`, `TemplateLNSealedKernel`
+  or `Driver` changes.
+- `TemplateLNConversionTests`: the observation tactics learn the new runner.
+
+Statements whose meaning changes: none at top level.
