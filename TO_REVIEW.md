@@ -15867,7 +15867,7 @@ reduce what stays live, one in Rocq and one in trusted glue.
   (physically equal) list, as before. No new Extract Constant.
 - Statements whose meaning changes: none.
 
-## 169. Translator parse tables as a three-constructor trie
+## 170. Translator parse tables as a three-constructor trie
 
 Decision: the translator parse tables (`rs_names`, `rs_levels`, `rs_exprs`
 of `LeanTranslate.rstate`) are now `ParseTable.t`, a positive trie with
@@ -15884,7 +15884,7 @@ instead of a node plus a `Some` box.
   deduplicated globally, so any later line may reference any earlier
   expression; no streaming criterion can prune `rs_exprs` soundly.
 
-## 170. Checked constants share the translated terms
+## 171. Checked constants share the translated terms
 
 Decision: `direct_global_declaration` stores
 `direct_constant_view_shared` instead of `direct_constant_view`.
