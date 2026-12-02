@@ -164,3 +164,47 @@ gate 7/12/15, cert 21/23, the let-in layer (R160-letin.md, 1050–2250), C2b
   old arms are untouched, so gate timing of the passing tests is unchanged.
 - ModelNestedBornRealBwd.v was already +16% in run 139; the group disjunct goes in a new
   section at the end of the file, or a new file if the budget is exceeded.
+
+## 6. Native measurements after the build of §2.1/§2.2' (run 169, scratch r169/, archived in design/r169/)
+
+The prototypes are on the pre-rebase extraction (r167/ext overlay). The upstream change only adds the
+`conv_str_view` constructor to convSpec0.
+
+1. **SCC as one rank node** (`design/r169/TyExt-grp.diff.txt`, flag `GRP=1`).
+   - `fast_brank` gives every key of a nontrivial SCC the same rank. A link inside the SCC is accepted through
+     an index table, which is what the group realization of §2.4 justifies.
+   - Run 167 flags + `GRP=1` on the typing top:
+     - gate fails {7,12,15,33} (unchanged);
+     - cert fails {21,23} (unchanged);
+     - key failures drop from 22 to 10: {15,16,19,28,29,31,33,47,60,61}.
+   - The cert also runs in 30 s instead of 489 s: the cert path now uses `fast_brank` when `FBR=1`. Before, it
+     always used the Rocq `mvp_brank`, which hits the iteration cap (rank 81) on the cycle.
+   - So the cycle accounts for 12 of the 22 key failures. The 10 that remain do not fail on rank.
+2. **The 10 remaining keys** (`BKY=1 RDD=2`, `design/r169/dz_argfail.out.txt`).
+   - k15, k16, k19, k28, k29, k31, k33, k47 and k60: the redirect check `born_rdalt` fails (`nordok`).
+   - k61: `mvfit`/`mvr` (moved-argument fit).
+   - Prototype `DZ=1` (`design/r169/main-dz.diff.txt`) adds two things, in the comparison only:
+     - δ-unfolding of the environment constants in the BZ β-comparison (lift_typing0, on_def_type, ...);
+     - β through `upA`.
+     It changes no key result. The developments still fail the β-argument domain check (`BZ argfail`): the
+     argument and the binder domain differ only by `up` lifts and the typing instantiation of the parameters,
+     e.g. `list (context_decl (up t) (up term))` against `list (context_decl (up (t_ (up t))) (up term))`, or
+     `(up Sort)` against `Sort`.
+     - k60 is the only one left with a plain DIFF after the upA β.
+     - k33 also has an XO failure on one argument.
+   - Next native step: a lift-insensitive β-argument check, i.e. the domain check up to `up`/instantiation, which
+     is the approved "lift stripping in copy checks" class. Then rerun.
+3. **Consequence for the estimate (§4).**
+   - The group node is confirmed as the right rank structure: no new failure appears when the SCC is collapsed.
+   - The redirect/argument layer (the C2b and lift-stripping classes) is independent of the group realization and
+     still needed after it.
+   - §4 (central about 2700 lines for the group) stands. Built so far: about 300 lines (§2.1 FoldK about 257,
+     §2.2' alias about 45).
+   - Still to build for the group:
+     - genv agreement of `tau_rel`/`tau_img` along later fold steps, which kept_ok (a) needs: about 150–250 lines.
+       It needs a `tau_operator` agreement over `genv_agree` names, via `interp_genv` + wfm of the mt fields; the
+       existing `tau_rel_agree` only covers universe instances.
+     - FoldK kept_ok threading: about 150–250.
+     - Group rank in Rocq (`mvp_brank` group node + `born_lok` SCC table): about 300–600.
+     - Group bwd: about 400–700.
+     - Den/CorrR transport: about 400–700.

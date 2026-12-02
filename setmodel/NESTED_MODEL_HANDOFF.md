@@ -1,3 +1,30 @@
+**RESUME HERE (run 169, 2026-12-02).** Part A done (rebase onto a93ee1d86), Part B (option 2: keep the translated blocks) designed, and its first two layers built in Rocq.
+
+1. **Part A: commit ace545835.**
+   - The rebase onto a93ee1d86 was a fast-forward. Upstream had already repaired the setmodel theories and the NestedMvpElabTests pins.
+   - One repair outside setmodel: `safechecker/.../TemplateDirectDeclarationCheck.v` needed the 22nd destruct branch for the Template `tStr`.
+   - The levels `PCUICCumulativitySpec.1232/1236/1254/1262/1486` shifted by +5.
+   - New universe tables: P169/orc169 (tests-long/ConvSpecDefs.v, used by ConvSpec*.v and tests-extracted) and PT169/orct169 (TypingTopDefs.v). Both are re-recorded natively and certified with mvp_tab_certw (456/456 pairs). orc161 fails at ConvSpecC1.lc_k. Archive: design/upb-recorder/r169/.
+   - long-test-cs EXIT 0 in 1943 s. Gate 102.6 s. PA_IDENTICAL.
+2. **Part B design:** design/R169-keep-translated.md (§1–§6).
+   - Public theorems are unchanged. The new fold is an additive wrapper.
+   - Group estimate: central about 2700 lines, range 1740–3470. About 300 lines are built.
+3. **Built: commit 7645ff44d.**
+   - New file `ModelNestedBornFoldK.v`: the fold `mvp_env_okb_nbk` keeps every translated top. It is restricted at the end by `realized_env_model_restr`. Wrapper `mvp_env_okb_nbx := if mvp_env_okb_nb then true else mvp_env_okb_nbk`, with `checked_consistency_gen_nbx`.
+   - `born_step_model` now gives `wf pcuic` of the top (via `mvp_kkb_top_wf` at pcuic).
+   - `born_alias` threads the explicit alias through `born_kbx_insert`, `born_np_kbx`, `born_kbx_tau_t`, the `kbx_tau` field, `mvp_kkbx_born_core` and `born_step_model`: g'(kn,j) = tau_ind gt tg mt caps j for j < nb, with g' agreeing with gt off kn.
+   - All edited files are within ±2% (two runs each against a before-library in scratch r169/smb). FoldK 7.8 s (new).
+   - Final checks on the final theories: long-test-cs EXIT 0 in 1933 s, PA_IDENTICAL, real-all -q 0, coverage 0.
+4. **Native, Part B prototype** (design/r169/, §6 of the note):
+   - The SCC as one rank node takes the typing top key failures from 22 to 10: {15,16,19,28,29,31,33,47,60,61}. Cert 489 s → 30 s.
+   - The 10 that remain fail the redirect β-argument domain check up to `up` lifts and instantiation (k61: mvfit).
+   - δ + upA-β alone fixes none of them.
+5. **Next:**
+   (a) Native: a lift-insensitive β-argument check, then rerun (flags: run 167 + `GRP=1 DZ=1`).
+   (b) Rocq: a `tau_operator`/`tau_rel` genv-agreement lemma (via `interp_genv`), then kept_ok threading in FoldK.
+   (c) Group rank node in Rocq, then group bwd (§2.3–2.4).
+   Gate 7/12/15, cert 21/23, the let-in/C2b layers and PT169 confirmation are still open.
+
 **RESUME HERE (run 168, 2026-12-01).** STOPPED at the model core: decision (a) (joint realization of SCC groups of born copies) is not provable within the approved layers. The only theory change is the `mvp_brank` cost fix. See design/R168-scc.md.
 1. **SCC of the run 167 link graph** (`design/r168/scc.py` on scratch `r167/rk.txt`): one nontrivial SCC, 15 keys (17/23 conv_ctx_inst, 19 convSpec0, 24/25/26/43/61/62/63 prod, 27 All3, 30/41/42 All2, 33 conv_prims). The containers come from 7 distinct mibs, and every cycle goes through k19.
 2. **Obstruction.**
