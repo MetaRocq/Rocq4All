@@ -24863,54 +24863,24 @@ Proof.
   exact (conj bothL (conj bothR (conj convL (conj convR (conj eL eR))))).
 Qed.
 
-Local Lemma run_coupled_residual_observation decls ops unfolds ctx lhs rhs left right result :
-  H.term_relevance decls ctx lhs = Some Relevant ->
-  H.term_relevance decls ctx rhs = Some Relevant ->
-  template_native_disjoint (K.syntax lhs) (K.syntax rhs) = false ->
-  template_partial_shortcut (K.syntax lhs) (K.syntax rhs) = false ->
-  expose_coupled decls ops unfolds ctx Relevant lhs ↦ left ->
-  expose_coupled decls ops unfolds ctx Relevant rhs ↦ right ->
-  run_coupled decls ops unfolds ctx lhs rhs ↦ result ->
-  orec_returns (kernel_step decls ops unfolds)
-    (coupled_residuals decls ops ctx left right) result.
-Proof.
-  intros relL relR native different seenL seenR observed.
-  pose (body := kernel_step decls ops unfolds).
-  pose (request := comparison_request (compare ctx lhs rhs)).
-  pose proof (run := proj2 (computational_pfix_graph_iff body request result) observed).
-  unfold graph in run. apply orec_graph_returns in run.
-  unfold request, body in run.
-  cbn [kernel_step comparison_in_kernel dispatch_comparison] in run.
-  rewrite relL, different, native, relR in run.
-  apply orec_returns_call_inv in run as [l [l_run tail]].
-  apply orec_returns_call_inv in tail as [r [r_run tail]].
-  pose (requestL := exposure_request ctx Relevant lhs).
-  pose (requestR := exposure_request ctx Relevant rhs).
-  pose proof (sameL := PFix.graph_functional body requestL l left l_run
-    (proj2 (computational_pfix_graph_iff body requestL left) seenL)).
-  pose proof (sameR := PFix.graph_functional body requestR r right r_run
-    (proj2 (computational_pfix_graph_iff body requestR right) seenR)).
-  subst l r. exact tail.
-Qed.
-
-Local Lemma run_coupled_resume_comparison decls ops unfolds ctx lhs rhs bodyL bodyR left right answer :
+Local Lemma run_coupled_resume_comparison decls ops unfolds ctx lhs rhs bodyL bodyR answer :
   H.term_relevance decls ctx lhs = Some Relevant ->
   H.term_relevance decls ctx rhs = Some Relevant ->
   H.term_relevance decls ctx bodyL = Some Relevant ->
   H.term_relevance decls ctx bodyR = Some Relevant ->
   template_native_disjoint (K.syntax lhs) (K.syntax rhs) = false ->
   template_native_disjoint (K.syntax bodyL) (K.syntax bodyR) = false ->
-  expose_coupled decls ops unfolds ctx Relevant lhs ↦ left ->
-  expose_coupled decls ops unfolds ctx Relevant rhs ↦ right ->
-  expose_coupled decls ops unfolds ctx Relevant bodyL ↦ left ->
-  expose_coupled decls ops unfolds ctx Relevant bodyR ↦ right ->
-  run_coupled decls ops unfolds ctx lhs rhs ↦ Some answer ->
+  (forall left, expose_coupled decls ops unfolds ctx Relevant lhs ↦ left ->
+    expose_coupled decls ops unfolds ctx Relevant bodyL ↦ left) ->
+  (forall right, expose_coupled decls ops unfolds ctx Relevant rhs ↦ right ->
+    expose_coupled decls ops unfolds ctx Relevant bodyR ↦ right) ->
   (template_partial_shortcut (K.syntax lhs) (K.syntax rhs) = true ->
     template_partial_shortcut (K.syntax bodyL) (K.syntax bodyR) = true) ->
+  run_coupled decls ops unfolds ctx lhs rhs ↦ Some answer ->
   exists result, run_coupled decls ops unfolds ctx bodyL bodyR ↦ Some result /\
     (answer = true -> result = true).
 Proof.
-  intros relL relR relBL relBR native bodies seenL seenR headL headR observed shortcut.
+  intros relL relR relBL relBR native bodies moveL moveR shortcut observed.
   destruct (template_partial_shortcut (K.syntax bodyL) (K.syntax bodyR)) eqn:body_eq.
   { exists true. split; [|reflexivity].
     unfold run_coupled.
@@ -24921,11 +24891,20 @@ Proof.
     rewrite relBL, body_eq. apply returns_ret. }
   destruct (template_partial_shortcut (K.syntax lhs) (K.syntax rhs)) eqn:initial.
   { specialize (shortcut eq_refl). discriminate. }
+  pose (body := kernel_step decls ops unfolds).
+  pose (request := comparison_request (compare ctx lhs rhs)).
+  pose proof (run := proj2 (computational_pfix_graph_iff body request (Some answer)) observed).
+  unfold graph in run. apply orec_graph_returns in run.
+  unfold request, body in run.
+  cbn [kernel_step comparison_in_kernel dispatch_comparison] in run.
+  rewrite relL, initial, native, relR in run.
+  apply orec_returns_call_inv in run as [l [l_run tail]].
+  apply orec_returns_call_inv in tail as [r [r_run tail]].
   exists answer. split; [|exact (fun accepted => accepted)].
-  exact (run_coupled_after_exposure_tree decls ops unfolds ctx bodyL bodyR left right
-    relBL relBR bodies headL headR (Some answer)
-    (run_coupled_residual_observation decls ops unfolds ctx lhs rhs left right (Some answer)
-      relL relR native initial seenL seenR observed) body_eq).
+  refine (run_coupled_after_exposure_tree decls ops unfolds ctx bodyL bodyR l r
+    relBL relBR bodies (moveL _ _) (moveR _ _) (Some answer) tail body_eq).
+  - exact (proj1 (computational_pfix_graph_iff body (exposure_request ctx Relevant lhs) l) l_run).
+  - exact (proj1 (computational_pfix_graph_iff body (exposure_request ctx Relevant rhs) r) r_run).
 Qed.
 
 Local Lemma ranked_eta_lambda_step decls ops unfolds locals size x na domain body :
@@ -24994,20 +24973,18 @@ Proof.
   rewrite erased. exact observed.
 Qed.
 
-Local Lemma ranked_replay_eta_bodies Γ l h a b A B s r u v left right answer {Ξ Ψ : context} :
+Local Lemma ranked_replay_eta_bodies Γ l h a b A B s r u v answer {Ξ Ψ : context} :
   trans a = Ast.mkApps (Ast.lift 1 0 (trans l)) [Ast.tRel 0] ->
   trans b = Ast.mkApps (Ast.lift 1 0 (trans h)) [Ast.tRel 0] ->
   trans A = ranked_raw_eta_body l -> trans B = ranked_raw_eta_body h ->
   TypingCertificates.whnf Σ Ξ l -> TypingCertificates.whnf Σ Ψ h ->
   typing Σ Γ a (tSort s) -> typing Σ Γ b (tSort r) ->
   typing Σ Γ A (tSort u) -> typing Σ Γ B (tSort v) ->
-  expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ a) ↦ left ->
-  expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ b) ↦ right ->
   compare_values Γ (quote Γ a) (quote Γ b) ↦ Some answer ->
   exists result, compare_values Γ (quote Γ A) (quote Γ B) ↦ Some result /\
     (answer = true -> result = true).
 Proof.
-  intros appL appR bodyL bodyR stopL stopR typedL typedR typedBL typedBR exposedL exposedR compared.
+  intros appL appR bodyL bodyR stopL stopR typedL typedR typedBL typedBR compared.
   pose proof (view := template_completed_environment_view wfΣ declarations translated).
   assert (marked : forall x S,
     typing Σ Γ x (tSort S) -> H.term_relevance declarations (locals Γ) (quote Γ x) = Some Relevant).
@@ -25016,12 +24993,16 @@ Proof.
     pose proof (relevance := H.term_relevance_typed wfΣ hInj hNorm declarations Γ x (tSort S)
       (Sort.super S) view typed sorted).
     destruct S; exact relevance. }
-  assert (exposeL : expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ A) ↦ left).
-  { unfold quote in *.
+  assert (exposeL : forall left,
+    expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ a) ↦ left ->
+    expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ A) ↦ left).
+  { intros left exposedL. unfold quote in *.
     rewrite appL in exposedL. rewrite bodyL.
     exact (ranked_eta_body_exposure Γ l left exposedL). }
-  assert (exposeR : expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ B) ↦ right).
-  { unfold quote in *.
+  assert (exposeR : forall right,
+    expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ b) ↦ right ->
+    expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ B) ↦ right).
+  { intros right exposedR. unfold quote in *.
     rewrite appR in exposedR. rewrite bodyR.
     exact (ranked_eta_body_exposure Γ h right exposedR). }
   assert (native : forall x y S, typing Σ Γ x (tSort S) ->
@@ -25038,9 +25019,9 @@ Proof.
     rewrite !ranked_raw_eta_body_shortcut.
     exact (quoted_stopped_eta_bodies_preserve_shortcut Ξ Ψ (length Γ) l h stopL stopR). }
   exact (run_coupled_resume_comparison declarations universes transparent (locals Γ)
-    (quote Γ a) (quote Γ b) (quote Γ A) (quote Γ B) left right answer
+    (quote Γ a) (quote Γ b) (quote Γ A) (quote Γ B) answer
     (marked _ _ typedL) (marked _ _ typedR) (marked _ _ typedBL) (marked _ _ typedBR)
-    (native _ _ _ typedL) (native _ _ _ typedBL) exposedL exposedR exposeL exposeR compared shortcut).
+    (native _ _ _ typedL) (native _ _ _ typedBL) exposeL exposeR shortcut compared).
 Qed.
 
 Local Lemma ranked_lambda_eta Γ l h name sr domain lambda_body
@@ -25116,27 +25097,13 @@ Local Lemma ranked_compare_eta_bodies Γ Λ Δ budget l h XL XR
     (∥ Chain Σ Γ a b ∥ -> answer = true).
 Proof.
   cbn zeta.
-  intros rank contextL contextR typedHeadL typedHeadR stopL stopR types values.
+  intros rank contextL contextR typedHeadL typedHeadR stopL stopR _ values.
   pose (a := tApp na sa sb (lift0 1 D) (lift 1 1 C) (lift0 1 l) (tRel 0)).
   pose (b := tApp nb sc sd (lift0 1 E) (lift 1 1 F) (lift0 1 h) (tRel 0)).
   pose (moveL := ranked_to_target _ _ contextL).
   pose (moveR := ranked_to_target _ _ contextR).
   pose proof (typedL := moveL.2.1 [] _ _ (TypingCertificates.normal_derivation_typing Σ _ left)).
   pose proof (typedR := moveR.2.1 [] _ _ (TypingCertificates.normal_derivation_typing Σ _ right)).
-  pose proof (sortedL := TypingCertificates.deep_type_has_type Σ _ _ _ _
-    (TypingCertificates.deep_normal_boundary Σ _ _ _ _ _ _ left)).
-  pose proof (sortedR := TypingCertificates.deep_type_has_type Σ _ _ _ _
-    (TypingCertificates.deep_normal_boundary Σ _ _ _ _ _ _ right)).
-  pose proof (relL := PCUICTowerNormal.tower_sort_not_sprop wfΣ hNorm hInj (tSort u) Λ s u sortedL eq_refl).
-  pose proof (relR := PCUICTowerNormal.tower_sort_not_sprop wfΣ hNorm hInj (tSort v) Δ r v sortedR eq_refl).
-  destruct (TemplateConversionHeadRanks.TemplateConversionRank.template_retained_value_heads
-    _ left relL) as [_ [headL rankL]].
-  destruct (TemplateConversionHeadRanks.TemplateConversionRank.template_retained_value_heads
-    _ right relR) as [_ [headR rankR]].
-  pose proof (actualL := ranked_value_head_observation Γ Λ a _ n nU s budget left headL
-    (Nat.lt_trans _ _ _ (Nat.lt_le_trans _ _ _ rankL (Nat.le_add_r _ _)) rank) contextL types relL).
-  pose proof (actualR := ranked_value_head_observation Γ Δ b _ m nV r budget right headR
-    (Nat.lt_trans _ _ _ (Nat.lt_le_trans _ _ _ rankR (Nat.le_add_l _ _)) rank) contextR types relR).
   pose proof (typedEtaL := snd (conv_typing wfΣ _ _ _ _
     (eta_body_conversion_app wfΣ hInj hNorm l Γ na sa sb D C _ typedL))).
   pose proof (typedEtaR := snd (conv_typing wfΣ _ _ _ _
@@ -25150,10 +25117,10 @@ Proof.
   { rewrite (eta_body_trans wfΣ hInj hNorm XR _ nb sc sd E F h typedHeadR).
     unfold ranked_raw_eta_body. destruct (trans h); reflexivity. }
   destruct (ranked_replay_eta_bodies Γ l h a b
-    (eta_body na sa sb D C l) (eta_body nb sc sd E F h) u v u v _ _ answer
+    (eta_body na sa sb D C l) (eta_body nb sc sd E F h) u v u v answer
     (template_trans_eta _ _ _ _ _ _) (template_trans_eta _ _ _ _ _ _)
     bodyL bodyR stopL stopR
-    typedL typedR typedEtaL typedEtaR actualL actualR observed)
+    typedL typedR typedEtaL typedEtaR observed)
     as [result [computed preserved]].
   exists result. split; [exact computed|].
   intro chain. apply preserved, accepts. right.
@@ -27827,7 +27794,7 @@ Local Lemma ranked_function_eta_children Γ Λ Δ budget l h XL XR
     (related Γ a b -> answer = true).
 Proof.
   cbn zeta.
-  intros rank contextL contextR typedHeadL typedHeadR aligned stopL stopR types values.
+  intros rank contextL contextR typedHeadL typedHeadR aligned stopL stopR _ values.
   pose (a := tApp na sa sb (lift0 1 D) (lift 1 1 C) (lift0 1 l) (tRel 0)).
   pose (b := tApp nb sc sd (lift0 1 E) (lift 1 1 F) (lift0 1 h) (tRel 0)).
   pose (etaL := eta_body na sa sb D C l).
@@ -27855,14 +27822,6 @@ Proof.
       as [answer [observed accepts]].
     exists answer. split; [exact observed|].
     intro related_apps. apply accepts. exact (related_at_heads Γ a b C F etaL etaR convL convR related_apps). }
-  destruct (TemplateConversionHeadRanks.TemplateConversionRank.template_retained_value_heads
-    _ left relL) as [_ [headL rankL]].
-  destruct (TemplateConversionHeadRanks.TemplateConversionRank.template_retained_value_heads
-    _ right relR) as [_ [headR rankR]].
-  pose proof (actualL := ranked_value_head_observation Γ Λ a _ n nC sb budget left headL
-    (Nat.lt_trans _ _ _ (Nat.lt_le_trans _ _ _ rankL (Nat.le_add_r _ _)) rank) contextL types relL).
-  pose proof (actualR := ranked_value_head_observation Γ Δ b _ m nF sd budget right headR
-    (Nat.lt_trans _ _ _ (Nat.lt_le_trans _ _ _ rankR (Nat.le_add_l _ _)) rank) contextR types relR).
   destruct (values a b C F nC nF n m sb sd left right rank aligned)
     as [answer [observed accepts]].
   assert (bodyL : trans etaL = ranked_raw_eta_body l).
@@ -27871,22 +27830,16 @@ Proof.
   assert (bodyR : trans etaR = ranked_raw_eta_body h).
   { unfold etaR. rewrite (eta_body_trans wfΣ hInj hNorm XR _ nb sc sd E F h typedHeadR).
     unfold ranked_raw_eta_body. destruct (trans h); reflexivity. }
-  assert (exposeL : expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ etaL) ↦
-    quote Γ (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headL)).
-  { change (expose_coupled declarations universes transparent (locals Γ) Relevant
-      (K.read (length Γ) (trans etaL)) ↦ quote Γ (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headL)).
-    rewrite bodyL. apply (ranked_eta_body_exposure Γ l).
-    change (expose_coupled declarations universes transparent (locals Γ) Relevant
-      (K.read (length Γ) (trans a)) ↦ quote Γ (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headL)) in actualL.
-    unfold a in actualL. rewrite (template_trans_eta _ _ _ _ _ _) in actualL. exact actualL. }
-  assert (exposeR : expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ etaR) ↦
-    quote Γ (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headR)).
-  { change (expose_coupled declarations universes transparent (locals Γ) Relevant
-      (K.read (length Γ) (trans etaR)) ↦ quote Γ (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headR)).
-    rewrite bodyR. apply (ranked_eta_body_exposure Γ h).
-    change (expose_coupled declarations universes transparent (locals Γ) Relevant
-      (K.read (length Γ) (trans b)) ↦ quote Γ (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headR)) in actualR.
-    unfold b in actualR. rewrite (template_trans_eta _ _ _ _ _ _) in actualR. exact actualR. }
+  assert (exposeL : forall left,
+    expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ a) ↦ left ->
+    expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ etaL) ↦ left).
+  { intros exposed seen. unfold quote in *. rewrite bodyL. unfold a in seen.
+    rewrite template_trans_eta in seen. exact (ranked_eta_body_exposure Γ l exposed seen). }
+  assert (exposeR : forall right,
+    expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ b) ↦ right ->
+    expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ etaR) ↦ right).
+  { intros exposed seen. unfold quote in *. rewrite bodyR. unfold b in seen.
+    rewrite template_trans_eta in seen. exact (ranked_eta_body_exposure Γ h exposed seen). }
   pose proof (view := template_completed_environment_view wfΣ declarations translated).
   assert (marked : forall x T S, typing Σ Γ x T -> typing Σ Γ T (tSort S) -> Sort.is_sprop S = false ->
     H.term_relevance declarations (locals Γ) (quote Γ x) = Some Relevant).
@@ -27906,10 +27859,10 @@ Proof.
     rewrite !ranked_raw_eta_body_shortcut.
     exact (quoted_stopped_eta_bodies_preserve_shortcut XL XR (length Γ) l h stopL stopR). }
   destruct (run_coupled_resume_comparison declarations universes transparent (locals Γ)
-    (quote Γ a) (quote Γ b) (quote Γ etaL) (quote Γ etaR) _ _ answer
+    (quote Γ a) (quote Γ b) (quote Γ etaL) (quote Γ etaR) answer
     (marked _ _ _ typedL sortedL relL) (marked _ _ _ typedR sortedR relR)
     (marked _ _ _ typedEtaL sortedL relL) (marked _ _ _ typedEtaR sortedR relR)
-    app_disjoint runtime_disjoint actualL actualR exposeL exposeR observed shortcut)
+    app_disjoint runtime_disjoint exposeL exposeR shortcut observed)
     as [result [computed preserved]].
   exists result. split; [exact computed|].
   intro good. exact (preserved (accepts good)).
