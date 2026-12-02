@@ -21427,6 +21427,9 @@ Qed.
 
 Import TemplateDeltaFreeTotality.
 
+Local Definition case_branch_shortcuts (left right : list (branch term)) : bool :=
+  forallb2 (fun l r => template_partial_shortcut (trans l.(bbody)) (trans r.(bbody))) left right.
+
 Local Lemma ranked_immediate_case_branches Γ (ci : case_info) md id p q c d brs brs' A B rawmd rawid :
   declared_inductive Σ ci md id ->
   typing Σ Γ (tCase ci p c brs) A ->
@@ -21441,7 +21444,7 @@ Local Lemma ranked_immediate_case_branches Γ (ci : case_info) md id p q c d brs
     ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id q q.(psort)
       (PCUICNormalSyntax.case_predicate_term ci md id q)) k ctors ds ∥ ->
     (ci.(ci_relevance) = Irrelevant \/
-      map (fun br => trans br.(bbody)) bs = map (fun br => trans br.(bbody)) ds) ->
+      case_branch_shortcuts bs ds = true) ->
     orec_returns value_replay_step
       (Untyped.case_branches (trans_local Γ) ci rawmd rawid (template_erased_predicate p) k
         (map template_erased_branch bs) (map template_erased_branch ds)) (Some true).
@@ -21455,13 +21458,15 @@ Proof.
   - destruct judgesL as [left], judgesR as [right]. inversion right; subst; inversion left.
   - destruct ctors as [|cd ctors].
     { destruct judgesL as [impossible]. inversion impossible. }
-    assert (ready_body : ci.(ci_relevance) = Irrelevant \/ trans br.(bbody) = trans br'.(bbody)).
+    assert (ready_body : ci.(ci_relevance) = Irrelevant \/ template_partial_shortcut (trans br.(bbody)) (trans br'.(bbody)) = true).
     { destruct ready as [irrelevant|same]; [now left|].
-      right. now injection same. }
+      unfold case_branch_shortcuts in same. cbn [forallb2] in same.
+      now apply andb_true_iff in same as [? ?]. }
     assert (ready_tail : ci.(ci_relevance) = Irrelevant \/
-        map (fun br => trans br.(bbody)) bs = map (fun br => trans br.(bbody)) ds).
+        case_branch_shortcuts bs ds = true).
     { destruct ready as [irrelevant|same]; [now left|].
-      right. now injection same. }
+      unfold case_branch_shortcuts in same. cbn [forallb2] in same.
+      now apply andb_true_iff in same as [? ?]. }
     pose (hd := map_squash fst (all2i_head_squash judgesL).1).
     pose (judgeL := map_squash snd (all2i_head_squash judgesL).1).
     pose (judgeR := (all2i_head_squash judgesR).1).
@@ -21483,7 +21488,7 @@ Proof.
         rewrite irrelevant in sprop.
         exact (run_coupled_irrelevant_complete wfΣ hInj hNorm translated
           transparent _ _ _ _ _ typed_body sorted_body (eq_sym sprop)).
-      - exact (run_coupled_equal_erasure_complete wfΣ hInj hNorm translated
+      - exact (run_coupled_shortcut_complete wfΣ hInj hNorm translated
           transparent _ _ _ _ _ typed_body sorted_body same_body). }
     cbn [map Untyped.case_branches template_erased_branch Ast.bcontext].
     rewrite names.
@@ -21574,7 +21579,7 @@ Local Lemma counted_ready_case_motive Γ ci p q c d brs brs' A B md id rawmd raw
   let under := Γ ,,, case_predicate_context ci.(ci_ind) md id p in
   let other := Γ ,,, case_predicate_context ci.(ci_ind) md id q in
   conv_ctx Σ under other ->
-  (trans p.(preturn) = trans q.(preturn) \/
+  (template_partial_shortcut (trans p.(preturn)) (trans q.(preturn)) = true \/
     template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')) = false /\
     CountedContextNames.forget_context_names (trans_local other) =
       CountedContextNames.forget_context_names (trans_local under)) ->
@@ -21591,7 +21596,10 @@ Proof.
     (typing_wf_local returnL) returnR).
   split; [exact (sq underR)|].
   destruct ready as [same | [shortcut same]].
-  { exact (ranked_equal_sorted_progress under p.(preturn) q.(preturn) p.(psort) returnL same). }
+  { exists true. split; [|reflexivity].
+    refine (run_coupled_shortcut_complete wfΣ hInj hNorm translated transparent under
+      _ _ _ _ returnL _ same).
+    exact (type_Sort Σ under p.(psort) (typing_wf_local returnL) (typing_wf_sort wfΣ returnL)). }
   destruct (counted_case_motive_work (trans_local Γ) (trans_local Γ) ci
     (template_erased_predicate p) (template_erased_predicate q) (trans c) (trans d)
     (map template_erased_branch brs) (map template_erased_branch brs') work counted shortcut)
@@ -21626,11 +21634,11 @@ Local Lemma counted_ready_case_execution Γ ci p q c d brs brs' A B md id bound 
   declared_inductive Σ ci md id ->
   p.(pparams) = q.(pparams) ->
   p.(pindices) = q.(pindices) ->
-  (trans c = trans d \/
+  (template_partial_shortcut (trans c) (trans d) = true \/
     H.term_relevance declarations (locals Γ) (quote Γ c) = Some Irrelevant) ->
   (ci.(ci_relevance) = Irrelevant \/
-    map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs') ->
-  (trans p.(preturn) = trans q.(preturn) \/
+    case_branch_shortcuts brs brs' = true) ->
+  (template_partial_shortcut (trans p.(preturn)) (trans q.(preturn)) = true \/
     template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')) = false /\
     CountedContextNames.forget_context_names
       (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id q)) =
@@ -21684,7 +21692,7 @@ Proof.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typedC) as [s typedCarrier].
   assert (scrutinee : compare_values Γ (quote Γ c) (quote Γ d) ↦ Some true).
   { destruct scrutinees as [same|irrelevant].
-    - exact (run_coupled_equal_erasure_complete wfΣ hInj hNorm translated
+    - exact (run_coupled_shortcut_complete wfΣ hInj hNorm translated
         transparent Γ c d _ s typedC typedCarrier same).
     - pose proof (view := template_completed_environment_view wfΣ declarations translated).
       pose proof (relevance := H.term_relevance_typed wfΣ hInj hNorm declarations Γ c _ s
@@ -21747,11 +21755,11 @@ Local Definition counted_ready_case Γ l h (answer : bool) : Prop :=
   | tCase ci p c brs, tCase cj q d brs' =>
     answer = true /\ ci = cj /\
     p.(pparams) = q.(pparams) /\ p.(pindices) = q.(pindices) /\
-    (trans c = trans d \/
+    (template_partial_shortcut (trans c) (trans d) = true \/
       H.term_relevance declarations (locals Γ) (quote Γ c) = Some Irrelevant) /\
     (ci.(ci_relevance) = Irrelevant \/
-      map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs') /\
-    (trans p.(preturn) = trans q.(preturn) \/
+      case_branch_shortcuts brs brs' = true) /\
+    (template_partial_shortcut (trans p.(preturn)) (trans q.(preturn)) = true \/
       template_partial_shortcut (trans l) (trans h) = false /\
       (forall md id, declared_inductive Σ ci md id ->
         CountedContextNames.forget_context_names
@@ -21777,23 +21785,22 @@ Proof.
     [|right; tauto].
   destruct (list_eq_dec PCUICReflect.PCUICTermDecide.term_eq_dec p.(pindices) q.(pindices));
     [|right; tauto].
-  assert (scrutinees : (trans c = trans d \/
+  assert (scrutinees : (template_partial_shortcut (trans c) (trans d) = true \/
       H.term_relevance declarations (locals Γ) (quote Γ c) = Some Irrelevant) \/
-    ~ (trans c = trans d \/
+    ~ (template_partial_shortcut (trans c) (trans d) = true \/
       H.term_relevance declarations (locals Γ) (quote Γ c) = Some Irrelevant)).
-  { destruct (ranked_raw_term_eq (trans c) (trans d)); [tauto|].
+  { destruct (template_partial_shortcut (trans c) (trans d)); [tauto|].
     destruct (H.term_relevance declarations (locals Γ) (quote Γ c)) as [[|]|];
       intuition discriminate. }
   destruct scrutinees; [|right; tauto].
   assert (branches : (ci.(ci_relevance) = Irrelevant \/
-      map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs') \/
+      case_branch_shortcuts brs brs' = true) \/
     ~ (ci.(ci_relevance) = Irrelevant \/
-      map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs')).
-  { destruct (list_eq_dec ranked_raw_term_eq (map (fun br => trans br.(bbody)) brs)
-      (map (fun br => trans br.(bbody)) brs')); [tauto|].
+      case_branch_shortcuts brs brs' = true)).
+  { destruct (case_branch_shortcuts brs brs'); [tauto|].
     destruct ci.(ci_relevance); intuition discriminate. }
   destruct branches; [|right; tauto].
-  destruct (ranked_raw_term_eq (trans p.(preturn)) (trans q.(preturn))) as [same_motive|different_motives].
+  destruct (template_partial_shortcut (trans p.(preturn)) (trans q.(preturn))) eqn:motives.
   { left. repeat split; try assumption. now left. }
   destruct (template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')));
     [right; intuition discriminate|].
@@ -21810,7 +21817,7 @@ Proof.
       (declared_inductive_to_gen (wfΣ := wfΣ) declared')) as [<- <-].
     exact same.
   - right. intros (_ & _ & _ & _ & _ & _ & [same_motive | [_ names]]).
-    + exact (different_motives same_motive).
+    + discriminate same_motive.
     + exact (different (names md id declared)).
 Qed.
 
@@ -22851,7 +22858,7 @@ Local Lemma counted_split_case_motive Γ Δ target ci p q c d brs brs' A B md id
   let under := target ,,, case_predicate_context ci.(ci_ind) md id p in
   let other := target ,,, case_predicate_context ci.(ci_ind) md id q in
   conv_ctx Σ under other ->
-  (trans p.(preturn) = trans q.(preturn) \/
+  (template_partial_shortcut (trans p.(preturn)) (trans q.(preturn)) = true \/
     template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')) = false /\
     CountedContextNames.forget_context_names (trans_local other) =
       CountedContextNames.forget_context_names (trans_local under)) ->
@@ -22874,7 +22881,10 @@ Proof.
     (typing_wf_local underL) otherR).
   split; [exact (sq underR)|].
   destruct ready as [same | [shortcut same]].
-  { exact (ranked_equal_sorted_progress under p.(preturn) q.(preturn) p.(psort) underL same). }
+  { exists true. split; [|reflexivity].
+    refine (run_coupled_shortcut_complete wfΣ hInj hNorm translated transparent under
+      _ _ _ _ underL _ same).
+    exact (type_Sort Σ under p.(psort) (typing_wf_local underL) (typing_wf_sort wfΣ underL)). }
   destruct (counted_case_motive_work (trans_local Γ) (trans_local Δ) ci
     (template_erased_predicate p) (template_erased_predicate q) (trans c) (trans d)
     (map template_erased_branch brs) (map template_erased_branch brs') work counted shortcut)
@@ -22910,11 +22920,11 @@ Local Lemma counted_split_case_execution sourceL sourceR Γ ci p q c d brs brs' 
   declared_inductive Σ ci md id ->
   p.(pparams) = q.(pparams) ->
   p.(pindices) = q.(pindices) ->
-  (trans c = trans d \/
+  (template_partial_shortcut (trans c) (trans d) = true \/
     H.term_relevance declarations (locals Γ) (quote Γ c) = Some Irrelevant) ->
   (ci.(ci_relevance) = Irrelevant \/
-    map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs') ->
-  (trans p.(preturn) = trans q.(preturn) \/
+    case_branch_shortcuts brs brs' = true) ->
+  (template_partial_shortcut (trans p.(preturn)) (trans q.(preturn)) = true \/
     template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')) = false /\
     CountedContextNames.forget_context_names
       (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id q)) =
@@ -22970,7 +22980,7 @@ Proof.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typedC) as [s typedCarrier].
   assert (scrutinee : compare_values Γ (quote Γ c) (quote Γ d) ↦ Some true).
   { destruct scrutinees as [same|irrelevant].
-    - exact (run_coupled_equal_erasure_complete wfΣ hInj hNorm translated
+    - exact (run_coupled_shortcut_complete wfΣ hInj hNorm translated
         transparent Γ c d _ s typedC typedCarrier same).
     - pose proof (view := template_completed_environment_view wfΣ declarations translated).
       pose proof (relevance := H.term_relevance_typed wfΣ hInj hNorm declarations Γ c _ s

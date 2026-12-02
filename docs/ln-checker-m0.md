@@ -1807,9 +1807,9 @@ each codomain substitution. It can reach an application below matching
 projections, using a ready carrier at the outer comparison. The same
 measured replay handles matching dependent cases with identical parameters
 and indices when their scrutinees and branch bodies can be compared by
-erased equality or proof irrelevance. Motives with equal erasures compare
-directly. Otherwise, when the translated predicate contexts differ only in
-binder names, replay uses the strictly smaller motive comparison. Carrier
+syntactic shortcuts or proof irrelevance. It also checks the syntactic shortcut
+on motives directly, and uses the strictly smaller motive comparison when the
+translated predicate contexts agree up to binder names. Carrier
 inference can replay singleton guards when its measured head work fits
 within the comparison bound.
 The split-context induction replays domain and codomain comparisons with
