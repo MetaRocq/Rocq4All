@@ -1810,8 +1810,11 @@ measured replay handles matching dependent cases with identical parameters
 and indices when their scrutinees and branch bodies can be compared by
 syntactic shortcuts or proof irrelevance. It also checks the syntactic shortcut
 on motives directly, and uses the strictly smaller motive comparison when the
-translated predicate contexts agree up to binder names. Carrier
-inference can replay singleton guards when its measured head work fits
+translated predicate contexts agree up to binder names. In the joint type
+and value proof, when the reference case comparison reaches the branches
+and the translated branch contexts agree up to binder names, each branch
+body comparison replays at strictly smaller work in the left runtime
+branch context. Carrier inference can replay singleton guards when its measured head work fits
 within the comparison bound.
 The split-context induction replays domain and codomain comparisons with
 independent source binders in a common runtime context. It transports
