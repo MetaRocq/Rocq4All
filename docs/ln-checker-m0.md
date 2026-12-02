@@ -1876,6 +1876,8 @@ contexts and can report a carrier wait.
 Case heads with matching metadata and incompatible universe instances use the
 runtime instance check. At matching instances, measured case replay also
 reproduces rejection during parameter, index, or scrutinee comparison.
+When the case predicate and branch head contexts agree, it also replays
+a rejected motive or branch comparison at strictly smaller measured work.
 Matching fixpoint and cofixpoint blocks replay their measured signature and
 body comparisons. Each body is checked in its own recursive context before
 the comparison is transported to the shared context.
