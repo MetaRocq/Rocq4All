@@ -33,10 +33,9 @@ From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback TemplateLNKern
 From Partial Require Import Partial Util PFix.
 
 Module TemplateLNNatShortcut.
-Module C := TemplateLNKernelConversion.TemplateLNKernelConversion.
-Import C.
+(* No alias of the conversion module: extraction would extract it whole. *)
+Import TemplateLNKernelConversion.TemplateLNKernelConversion.
 Module K := TemplateLNKernelReadback.
-Module H := TemplateLNKernelSubstitution.
 
 (** The natural number type nominated by the literal side of a triggered
     comparison, with [true] when that side is a Boolean constructor. *)
@@ -54,7 +53,7 @@ Definition shortcut_family (t : Ast.term) : option (bool * inductive) :=
 
 Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : option (bool * inductive) :=
   if oracle_trigger (K.syntax lhs) (K.syntax rhs) then
-    match H.term_relevance declarations locals lhs, H.term_relevance declarations locals rhs with
+    match TemplateLNKernelSubstitution.term_relevance declarations locals lhs, TemplateLNKernelSubstitution.term_relevance declarations locals rhs with
     | Some Relevant, Some Relevant =>
         if oracle_literal_shape (K.syntax lhs) then shortcut_family (K.syntax lhs)
         else shortcut_family (K.syntax rhs)
@@ -95,7 +94,7 @@ Definition shortcut_answer_at fuel declarations universes ind flags context lhs 
 
 Definition shortcut_roundtrip (locals : K.context) (lhs rhs : K.term) : bool :=
   let size := length locals in
-  C.same_encoded_context (K.read_context (K.close_context locals)) locals &&
+  TemplateLNKernelConversion.TemplateLNKernelConversion.same_encoded_context (K.read_context (K.close_context locals)) locals &&
   eqb_template_term (K.syntax (K.read size (K.close size lhs))) (K.syntax lhs) &&
   eqb_template_term (K.syntax (K.read size (K.close size rhs))) (K.syntax rhs).
 
@@ -164,10 +163,10 @@ Definition short_cached_kernel_step (q : cached_request) :
       | exposure_request locals Relevant subject =>
           match find_exposure locals subject entries with
           | Some residual => o_ret (residual, entries)
-          | None => C.thread_exposure_cache (step (exposure_request locals Relevant subject)) entries
+          | None => TemplateLNKernelConversion.TemplateLNKernelConversion.thread_exposure_cache (step (exposure_request locals Relevant subject)) entries
               (fun residual updated => (residual, remember_exposure locals subject residual updated))
           end
-      | req => C.thread_exposure_cache (step req) entries pair
+      | req => TemplateLNKernelConversion.TemplateLNKernelConversion.thread_exposure_cache (step req) entries pair
       end
   end.
 
@@ -182,10 +181,10 @@ Local Lemma short_find_exposure_sound locals subject entries residual :
 Proof.
   intros valid. induction valid as [|[ctx input answer] entries known valid IH]; cbn; [discriminate|].
   destruct (eqb_template_term (K.syntax subject) (K.syntax input) &&
-    C.same_encoded_context locals ctx) eqn:matches; [|exact IH].
+    TemplateLNKernelConversion.TemplateLNKernelConversion.same_encoded_context locals ctx) eqn:matches; [|exact IH].
   intros [= <-]. apply andb_true_iff in matches as [term_equal context_equal].
   apply (ReflectEq.elimP (eqb_template_term_spec _ _)) in term_equal.
-  apply C.same_encoded_context_sound in context_equal. subst ctx.
+  apply TemplateLNKernelConversion.TemplateLNKernelConversion.same_encoded_context_sound in context_equal. subst ctx.
   destruct subject, input. cbn in term_equal. now subst.
 Qed.
 
@@ -215,13 +214,13 @@ Derive Signature for short_cached_returns.
 Local Lemma short_thread_exposure_cache_sound {A B} (tree : orec kernel_request kernel_response A)
     entries (finish : A -> exposure_cache -> B) result :
   short_exposure_cache_valid entries ->
-  short_cached_returns (C.thread_exposure_cache tree entries finish) result ->
+  short_cached_returns (TemplateLNKernelConversion.TemplateLNKernelConversion.thread_exposure_cache tree entries finish) result ->
   exists answer updated, orec_returns step tree answer /\ short_exposure_cache_valid updated /\
     result = finish answer updated.
 Proof.
   revert entries result.
   induction tree as [answer|P next IH|q next IH]; intros entries result valid execution;
-    cbn [C.thread_exposure_cache] in execution; depelim execution.
+    cbn [TemplateLNKernelConversion.TemplateLNKernelConversion.thread_exposure_cache] in execution; depelim execution.
   - exists answer, entries. repeat split; constructor || assumption.
   - destruct (IH witness entries _ valid execution) as (answer & updated & observed & ready & ->).
     exists answer, updated. repeat split; auto. econstructor; exact observed.
@@ -280,7 +279,7 @@ Local Lemma short_cached_kernel_step_complete q result :
     short_exposure_cache_valid entries ->
     exists updated, short_exposure_cache_valid updated /\
       orec_returns short_cached_kernel_step
-        (C.thread_exposure_cache (step q) entries finish) (finish result updated)) ->
+        (TemplateLNKernelConversion.TemplateLNKernelConversion.thread_exposure_cache (step q) entries finish) (finish result updated)) ->
   forall entries, short_exposure_cache_valid entries -> graph step q result ->
   exists updated, short_exposure_cache_valid updated /\
     graph short_cached_kernel_step (q, entries) (result, updated).
@@ -314,7 +313,7 @@ Local Lemma short_thread_exposure_cache_complete q
   forall B entries (finish : kernel_response q -> exposure_cache -> B),
     short_exposure_cache_valid entries ->
     exists updated, short_exposure_cache_valid updated /\
-      orec_returns short_cached_kernel_step (C.thread_exposure_cache tree entries finish) (finish result updated).
+      orec_returns short_cached_kernel_step (TemplateLNKernelConversion.TemplateLNKernelConversion.thread_exposure_cache tree entries finish) (finish result updated).
 Proof.
   intros execution. induction execution; intros B entries finish valid.
   - exists entries. split; [exact valid|constructor].
@@ -407,8 +406,8 @@ Local Lemma evaluated_join (eval : Ast.Env.context -> Ast.term -> option Ast.ter
   (right_eval : whnf_sound (Σ := Σ) Γ0 rhs0 (eval Γ0 rhs0))
   Γ t1 u1 A B w (left_typed : Σ ⨾ Γ ⊢ t1 : A) (right_typed : Σ ⨾ Γ ⊢ u1 : B) comparable :
   Γ0 = trans_local Γ -> lhs0 = trans t1 -> rhs0 = trans u1 ->
-  H.term_relevance declarations (K.read_context (trans_local Γ)) (K.read (length (trans_local Γ)) (trans t1)) = Some Relevant ->
-  H.term_relevance declarations (K.read_context (trans_local Γ)) (K.read (length (trans_local Γ)) (trans u1)) = Some Relevant ->
+  TemplateLNKernelSubstitution.term_relevance declarations (K.read_context (trans_local Γ)) (K.read (length (trans_local Γ)) (trans t1)) = Some Relevant ->
+  TemplateLNKernelSubstitution.term_relevance declarations (K.read_context (trans_local Γ)) (K.read (length (trans_local Γ)) (trans u1)) = Some Relevant ->
   eval Γ0 lhs0 = Some w -> eval Γ0 rhs0 = Some w ->
   comparable_join (Σ := Σ) Γ t1 u1 A B comparable.
 Proof.
@@ -417,8 +416,8 @@ Proof.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) left_typed) as [sA sorted_left].
   destruct (annotated_typing_boundary (wfΣ := wfΣ) right_typed) as [sB sorted_right].
   rewrite trans_local_length in rel_left, rel_right.
-  rewrite (H.term_relevance_typed wfΣ hInj hNorm declarations Γ t1 A sA view_env left_typed sorted_left) in rel_left.
-  rewrite (H.term_relevance_typed wfΣ hInj hNorm declarations Γ u1 B sB view_env right_typed sorted_right) in rel_right.
+  rewrite (TemplateLNKernelSubstitution.term_relevance_typed wfΣ hInj hNorm declarations Γ t1 A sA view_env left_typed sorted_left) in rel_left.
+  rewrite (TemplateLNKernelSubstitution.term_relevance_typed wfΣ hInj hNorm declarations Γ u1 B sB view_env right_typed sorted_right) in rel_right.
   assert (left_sort : Sort.is_sprop sA = false).
   { destruct sA; cbn [relevance_of_sort relevance_of_family Sort.to_family Sort.is_sprop] in *; congruence. }
   assert (right_sort : Sort.is_sprop sB = false).
@@ -551,9 +550,9 @@ Proof.
   intros plan observed Γ0 t u -> -> -> _ Γ t1 u1 -> -> -> A B left_typed right_typed comparable.
   unfold shortcut_plan in plan.
   destruct (oracle_trigger _ _); [|discriminate plan].
-  destruct (H.term_relevance declarations _ (K.read _ (trans t1))) as [[|]|] eqn:rel_left;
+  destruct (TemplateLNKernelSubstitution.term_relevance declarations _ (K.read _ (trans t1))) as [[|]|] eqn:rel_left;
     try discriminate plan.
-  destruct (H.term_relevance declarations _ (K.read _ (trans u1))) as [[|]|] eqn:rel_right;
+  destruct (TemplateLNKernelSubstitution.term_relevance declarations _ (K.read _ (trans u1))) as [[|]|] eqn:rel_right;
     try discriminate plan.
   clear plan.
   destruct (shortcut_check_evaluates boolean ind _ _ _ observed) as [eval [evaluation answered]].
@@ -667,9 +666,11 @@ Local Abbreviation kstep := (kernel_step declarations universes (fun _ : kername
 Local Abbreviation sstep :=
   (shortcut_step fuel declarations universes (fun _ : kername => true) valid_sort valid_instance).
 
-Local Definition shortcut_stage :=
-  TemplateNatStagedContext.staged_context_correct wfΣ (retro := retro) hInj hHeads hNorm hComparison
-    declarations translated valid_sort valid_instance sorts instances.
+(* A notation rather than a definition: the correctness instance mentions
+   proofs in a product, which extraction cannot handle. *)
+Local Notation shortcut_stage :=
+  (TemplateNatStagedContext.staged_context_correct wfΣ (retro := retro) hInj hHeads hNorm hComparison
+    declarations translated valid_sort valid_instance sorts instances).
 
 Lemma shortcut_check_total boolean ind locals lhs rhs :
   exists result, shortcut_check fuel declarations universes valid_sort valid_instance
@@ -730,7 +731,7 @@ Proof.
   unfold shortcut_roundtrip in roundtrip. cbv zeta in roundtrip.
   apply andb_true_iff in roundtrip as [roundtrip right_round].
   apply andb_true_iff in roundtrip as [context_round left_round].
-  apply C.same_encoded_context_sound in context_round.
+  apply TemplateLNKernelConversion.TemplateLNKernelConversion.same_encoded_context_sound in context_round.
   apply read_close_syntax in left_round. apply read_close_syntax in right_round.
   destruct (arithmetic_stage_correct (arithmetic_context_validation_correct := shortcut_stage) (K.close_context locals)) as [result [validation spec]].
   unfold shortcut_validate in validated.
