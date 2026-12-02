@@ -497,6 +497,38 @@ Proof.
   exact answered.
 Qed.
 
+Lemma shortcut_check_with_validated answer boolean ind locals lhs rhs :
+  shortcut_check_with answer declarations universes valid_sort valid_instance boolean ind locals lhs rhs ↦ Some true ->
+  shortcut_roundtrip locals lhs rhs = true /\
+  (exists nat_type, template_nat_literal_type declarations ind = Some nat_type) /\
+  (exists bool_type, template_boolean_literal_type declarations (oracle_boolean ind) = Some bool_type) /\
+  (exists c, shortcut_validate declarations universes valid_sort valid_instance (K.close_context locals) ↦ Some c) /\
+  (exists c, arithmetic_guarded_term_check declarations universes valid_sort valid_instance shortcut_guard
+     (if boolean then oracle_boolean ind else ind) (K.close_context locals) (K.close (length locals) lhs) ↦ Some c) /\
+  (exists c, arithmetic_guarded_term_check declarations universes valid_sort valid_instance shortcut_guard
+     (if boolean then oracle_boolean ind else ind) (K.close_context locals) (K.close (length locals) rhs) ↦ Some c).
+Proof.
+  intros observed. unfold shortcut_check_with in observed. cbv zeta in observed.
+  destruct (shortcut_roundtrip _ _ _) eqn:roundtrip;
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  destruct (template_nat_literal_type declarations ind) as [nat_type|] eqn:nat_checked;
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  destruct (template_boolean_literal_type declarations (oracle_boolean ind)) as [bool_type|] eqn:bool_checked;
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  apply arithmetic_validation_bind_inv in observed.
+  destruct observed as [[checked|] [validated observed]];
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  apply arithmetic_validation_bind_inv in observed.
+  destruct observed as [[left_result|] [left_checked observed]];
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  apply arithmetic_validation_bind_inv in observed.
+  destruct observed as [[right_result|] [right_checked observed]];
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  split; [reflexivity|]. split; [eexists; first [exact nat_checked|reflexivity]|].
+  split; [eexists; first [exact bool_checked|reflexivity]|].
+  split; [eexists; exact validated|]. split; [eexists; exact left_checked|]. eexists; exact right_checked.
+Qed.
+
 Lemma shortcut_check_evaluates boolean ind locals lhs rhs :
   shortcut_check fuel declarations universes valid_sort valid_instance boolean ind locals lhs rhs ↦ Some true ->
   exists eval, eval_sound (Σ := Σ) eval /\
@@ -597,5 +629,249 @@ Proof.
     + exists sX, sY. split; reflexivity.
 Qed.
 End ShortSoundness.
+
+(** * Completeness: the shortcut runner agrees with the kernel runner *)
+
+Lemma shortcut_guard_valid {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {Σ : global_env_ext} :
+  direct_recursive_guard_spec (Σ := Σ) shortcut_guard.
+Proof. unfold direct_recursive_guard_spec, shortcut_guard. intros. discriminate. Qed.
+
+Lemma read_close_syntax size (t : K.term) :
+  eqb_template_term (K.syntax (K.read size (K.close size t))) (K.syntax t) = true ->
+  K.read size (K.close size t) = t.
+Proof.
+  intros same.
+  destruct (eqb_template_term_spec (K.syntax (K.read size (K.close size t))) (K.syntax t)) as [e|];
+    [|discriminate same].
+  destruct (K.read size (K.close size t)), t. cbn in e. subst. reflexivity.
+Qed.
+
+Section ShortCompleteness.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ) {retro : RetroknowledgeWellformed Σ}
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations)
+  (fuel : nat)
+  (valid_sort : Sort.t -> bool) (valid_instance : _ -> _ -> bool)
+  (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
+  (instances : forall uctx u, valid_instance uctx u = true <->
+    consistent_instance_ext Σ uctx u)
+  (head_progress : coupled_certified_head_progress (Σ := Σ) (declarations := declarations)
+    (fun _ : kername => true)).
+Local Abbreviation universes := (template_universes Σ).
+Local Abbreviation kstep := (kernel_step declarations universes (fun _ : kername => true)).
+Local Abbreviation sstep :=
+  (shortcut_step fuel declarations universes (fun _ : kername => true) valid_sort valid_instance).
+
+Local Definition shortcut_stage :=
+  TemplateNatStagedContext.staged_context_correct wfΣ (retro := retro) hInj hHeads hNorm hComparison
+    declarations translated valid_sort valid_instance sorts instances.
+
+Lemma shortcut_check_total boolean ind locals lhs rhs :
+  exists result, shortcut_check fuel declarations universes valid_sort valid_instance
+    boolean ind locals lhs rhs ↦ result.
+Proof.
+  unfold shortcut_check, shortcut_check_with. cbv zeta.
+  destruct (shortcut_roundtrip locals lhs rhs); [|eexists; apply hasdef_ret].
+  destruct (template_nat_literal_type declarations ind) as [nat_type|] eqn:nat_checked;
+    [|eexists; apply hasdef_ret].
+  destruct (template_boolean_literal_type declarations (oracle_boolean ind)) as [bool_type|] eqn:bool_checked;
+    [|eexists; apply hasdef_ret].
+  destruct (template_nat_literal_type_sound Σ wfΣ hNorm hInj declarations [] ind (NatLit.of_N 0) nat_type
+    translated (ltac:(constructor)) nat_checked) as [[typed_native _]].
+  destruct (literal_typed_metadata Σ [] (tNat ind (NatLit.of_N 0)) (tInd ind [] []) typed_native)
+    as [md [[view found] member]].
+  destruct ind as [key index]; cbn in member; subst index.
+  destruct (template_boolean_literal_type_metadata _ _ _ translated bool_checked) as [[bmd [bfound bview]]].
+  destruct (oracle_registration_total wfΣ (retro := retro) hInj hHeads hNorm hComparison translated view found
+    bview bfound valid_sort valid_instance sorts instances) as [flags registered].
+  destruct (arithmetic_stage_correct (arithmetic_context_validation_correct := shortcut_stage) (K.close_context locals)) as [[checked|] [validation validated]];
+    [|eexists; unfold shortcut_validate; apply direct_bind_none; exact validation].
+  destruct validated as [[Γ [local eq_context]]].
+  rewrite <- eq_context.
+  assert (checks : forall raw, exists result,
+    arithmetic_guarded_term_check declarations universes valid_sort valid_instance shortcut_guard
+      (if boolean then oracle_boolean (mkInd key 0) else mkInd key 0) (trans_local Γ) raw ↦ result).
+  { intros raw. destruct boolean.
+    - destruct (oracle_guarded_boolean_check_correct wfΣ (retro := retro) hInj hHeads hNorm hComparison
+        declarations translated valid_sort valid_instance sorts instances shortcut_guard shortcut_guard_valid
+        _ bmd bview bfound Γ raw local) as [answer [run _]]. exists answer. exact run.
+    - destruct (arithmetic_guarded_term_check_correct wfΣ (retro := retro) hInj hHeads hNorm hComparison
+        translated valid_sort valid_instance sorts instances view found shortcut_guard shortcut_guard_valid
+        Γ raw local) as [answer [run _]]. exists answer. exact run. }
+  destruct (checks (K.close (length locals) lhs)) as [[left_checked|] left_run];
+  destruct (checks (K.close (length locals) rhs)) as [[right_checked|] right_run].
+  - eexists. eapply direct_bind_some; [rewrite eq_context; exact validation|].
+    eapply direct_bind_some; [exact left_run|]. eapply direct_bind_some; [exact right_run|].
+    eapply hasdef_bind; [exact registered|]. apply hasdef_ret.
+  - eexists. eapply direct_bind_some; [rewrite eq_context; exact validation|].
+    eapply direct_bind_some; [exact left_run|]. apply direct_bind_none. exact right_run.
+  - eexists. eapply direct_bind_some; [rewrite eq_context; exact validation|].
+    apply direct_bind_none. exact left_run.
+  - eexists. eapply direct_bind_some; [rewrite eq_context; exact validation|].
+    apply direct_bind_none. exact left_run.
+Qed.
+
+Lemma shortcut_check_typed boolean ind locals lhs rhs :
+  shortcut_check fuel declarations universes valid_sort valid_instance boolean ind locals lhs rhs ↦ Some true ->
+  exists Γ T s l r, ∥ (Σ ⨾ Γ ⊢ l : T) × (Σ ⨾ Γ ⊢ r : T) × (Σ ⨾ Γ ⊢ T : tSort s) ∥ /\
+    locals = K.read_context (trans_local Γ) /\ lhs = K.read (length Γ) (trans l) /\
+    rhs = K.read (length Γ) (trans r).
+Proof.
+  intros fired.
+  destruct (shortcut_check_with_validated (Σ := Σ) (declarations := declarations)
+    valid_sort valid_instance _ boolean ind locals lhs rhs fired)
+    as [roundtrip [[nat_type nat_checked] [[bool_type bool_checked] [[c validated] [[cl left_checked] [cr right_checked]]]]]].
+  clear fired.
+  unfold shortcut_roundtrip in roundtrip. cbv zeta in roundtrip.
+  apply andb_true_iff in roundtrip as [roundtrip right_round].
+  apply andb_true_iff in roundtrip as [context_round left_round].
+  apply C.same_encoded_context_sound in context_round.
+  apply read_close_syntax in left_round. apply read_close_syntax in right_round.
+  destruct (arithmetic_stage_correct (arithmetic_context_validation_correct := shortcut_stage) (K.close_context locals)) as [result [validation spec]].
+  unfold shortcut_validate in validated.
+  rewrite (direct_hasdef_unique _ _ _ validation validated) in spec.
+  destruct spec as [[Γ [local eq_context]]].
+  assert (size : length locals = length Γ).
+  { rewrite <- context_round, K.read_context_length, <- eq_context. apply trans_local_length. }
+  rewrite <- eq_context in left_checked, right_checked.
+  destruct (template_nat_literal_type_sound Σ wfΣ hNorm hInj declarations [] ind (NatLit.of_N 0) nat_type
+    translated (ltac:(constructor)) nat_checked) as [[typed_native _]].
+  destruct (literal_typed_metadata Σ [] (tNat ind (NatLit.of_N 0)) (tInd ind [] []) typed_native)
+    as [md [[view found] member]].
+  destruct ind as [key index]; cbn in member; subst index.
+  destruct (template_boolean_literal_type_metadata _ _ _ translated bool_checked) as [[bmd [bfound bview]]].
+  assert (sources : exists k, forall raw c0, arithmetic_guarded_term_check declarations universes valid_sort
+      valid_instance shortcut_guard (if boolean then oracle_boolean (mkInd key 0) else mkInd key 0)
+      (trans_local Γ) raw ↦ Some c0 -> ∥ ∑ source, Σ ⨾ Γ ⊢ source : literal_nat_type k × trans source = raw ∥).
+  { destruct boolean.
+    - eexists. intros raw c0 checked.
+      destruct (oracle_guarded_boolean_check_correct wfΣ (retro := retro) hInj hHeads hNorm hComparison
+        declarations translated valid_sort valid_instance sorts instances shortcut_guard shortcut_guard_valid
+        _ bmd bview bfound Γ raw local) as [answer [run typed]].
+      rewrite (direct_hasdef_unique _ _ _ run checked) in typed. exact typed.
+    - exists key. intros raw c0 checked.
+      destruct (arithmetic_guarded_term_check_correct wfΣ (retro := retro) hInj hHeads hNorm hComparison
+        translated valid_sort valid_instance sorts instances view found shortcut_guard shortcut_guard_valid
+        Γ raw local) as [answer [run typed]].
+      rewrite (direct_hasdef_unique _ _ _ run checked) in typed. exact typed. }
+  destruct sources as [k sources].
+  destruct (sources _ _ left_checked) as [[l [left_typed left_trans]]].
+  destruct (sources _ _ right_checked) as [[r [right_typed right_trans]]].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) left_typed) as [s sorted].
+  exists Γ, (literal_nat_type k), s, l, r. split; [exact (sq (left_typed, (right_typed, sorted)))|].
+  repeat split.
+  - rewrite eq_context. symmetry. exact context_round.
+  - rewrite left_trans, <- size. symmetry. exact left_round.
+  - rewrite right_trans, <- size. symmetry. exact right_round.
+Qed.
+
+Lemma shortcut_fired_agrees boolean ind locals lhs rhs result :
+  shortcut_plan declarations locals lhs rhs = Some (boolean, ind) ->
+  shortcut_check fuel declarations universes valid_sort valid_instance boolean ind locals lhs rhs ↦ Some true ->
+  graph kstep (comparison_request (compare locals lhs rhs)) result -> result = Some true.
+Proof.
+  intros plan fired execution.
+  pose proof (shortcut_check_sound wfΣ (retro := retro) hInj hHeads hNorm hComparison translated fuel
+    valid_sort valid_instance sorts instances boolean ind locals lhs rhs plan fired) as sound.
+  destruct (shortcut_check_typed boolean ind locals lhs rhs fired)
+    as [Γ [T [s [l [r [[[left_typed [right_typed sorted]]] [-> [-> ->]]]]]]]].
+  destruct (run_coupled_complete_from_certificates wfΣ hInj hHeads hNorm hComparison translated head_progress
+    Γ l r T s left_typed right_typed sorted) as [answer [run verdict]].
+  assert (converted : ∥ Σ ⨾ Γ ⊢ l ≡ r : T ∥).
+  { pose proof (same := PCUICConversionChain.chain_nil Σ Γ T).
+    refine (TemplateConversionVerdicts.TemplateConversionErasureCoherence.template_erased_join_conversion
+      wfΣ hInj hHeads hNorm hComparison
+      (sound (trans_local Γ) (trans l) (trans r) eq_refl _ _ eq_refl Γ l r eq_refl eq_refl eq_refl
+        T T left_typed right_typed (inl (inl same))) left_typed right_typed same);
+      now rewrite trans_local_length. }
+  apply (proj2 verdict) in converted. subst answer.
+  unfold run_coupled in run.
+  pose proof (proj2 (computational_pfix_graph_iff kstep _ _) run) as run_graph.
+  exact (graph_functional kstep _ _ _ execution run_graph).
+Qed.
+
+Lemma shortcut_step_compare locals lhs rhs :
+  sstep (comparison_request (compare locals lhs rhs)) =
+  match shortcut_plan declarations locals lhs rhs with
+  | Some (boolean, ind) =>
+      orec_bind (o_lift (shortcut_check fuel declarations universes valid_sort valid_instance
+        boolean ind locals lhs rhs)) (fun fired =>
+      match fired with
+      | Some true => o_ret (Some true)
+      | _ => kstep (comparison_request (compare locals lhs rhs))
+      end)
+  | None => kstep (comparison_request (compare locals lhs rhs))
+  end.
+Proof. reflexivity. Qed.
+
+Lemma shortcut_node q result :
+  graph kstep q result -> orec_graph sstep (kstep q) result ->
+  orec_graph sstep (sstep q) result.
+Proof.
+  intros execution simulated.
+  destruct q as [[locals lhs rhs|locals lhs rhs]|ctx rel subject]; [|exact simulated|exact simulated].
+  rewrite shortcut_step_compare.
+  destruct (shortcut_plan declarations locals lhs rhs) as [[boolean ind]|] eqn:plan; [|exact simulated].
+  destruct (shortcut_check_total boolean ind locals lhs rhs) as [fired run].
+  pose proof run as [ready values].
+  cbn [o_lift orec_bind].
+  refine (@grd_graph _ _ _ _ _ _ _ ready _).
+  rewrite (values ready).
+  destruct fired as [[|]|]; [|exact simulated|exact simulated].
+  rewrite (shortcut_fired_agrees boolean ind locals lhs rhs result plan run execution).
+  constructor.
+Qed.
+
+Lemma shortcut_simulates q tree result :
+  @orec_graph _ _ kstep q tree result -> @orec_graph _ _ sstep q tree result.
+Proof.
+  intros execution. induction execution.
+  - constructor.
+  - econstructor. eassumption.
+  - econstructor; [apply shortcut_node; eassumption|eassumption].
+Qed.
+
+Theorem run_short_of_coupled locals lhs rhs result :
+  run_coupled declarations universes (fun _ => true) locals lhs rhs ↦ result ->
+  run_short fuel declarations universes (fun _ => true) valid_sort valid_instance locals lhs rhs ↦ result.
+Proof.
+  intros observed. unfold run_coupled in observed. unfold run_short, run_short_request.
+  apply (proj2 (short_run_cached_request_spec sstep _ _)).
+  apply (proj1 (computational_pfix_graph_iff sstep _ _)).
+  pose proof (proj2 (computational_pfix_graph_iff kstep _ _) observed) as kgraph.
+  exact (shortcut_node _ _ kgraph (shortcut_simulates _ _ _ kgraph)).
+Qed.
+
+Theorem run_short_of_cached locals lhs rhs result :
+  run_cached declarations universes (fun _ => true) locals lhs rhs ↦ result ->
+  run_short fuel declarations universes (fun _ => true) valid_sort valid_instance locals lhs rhs ↦ result.
+Proof.
+  intros observed. unfold run_cached in observed.
+  apply (proj1 (run_cached_request_spec _ _ _ _ _)) in observed.
+  exact (run_short_of_coupled locals lhs rhs result observed).
+Qed.
+
+Theorem run_short_cumul_of_cached locals lhs rhs result :
+  run_cached_cumul declarations universes (fun _ => true) locals lhs rhs ↦ result ->
+  run_short_cumul fuel declarations universes (fun _ => true) valid_sort valid_instance locals lhs rhs ↦ result.
+Proof.
+  unfold run_cached_cumul, run_short_cumul. intros observed.
+  apply (proj1 (computational_pfix_graph_iff (cumul_step_with universes
+    (expose_cached declarations universes (fun _ => true))
+    (run_short fuel declarations universes (fun _ => true) valid_sort valid_instance)) _ result)).
+  pose proof (proj2 (computational_pfix_graph_iff (cumul_step_with universes
+    (expose_cached declarations universes (fun _ => true))
+    (run_cached declarations universes (fun _ => true))) _ result) observed) as cgraph.
+  unfold graph in *.
+  eapply TemplateLNKernelConversion.TemplateLNKernelConversion.cumul_graph_replays; [|exact cgraph|].
+  all: apply TemplateLNKernelConversion.TemplateLNKernelConversion.cumul_steps_replay;
+    [intros; assumption|intros; apply run_short_of_cached; assumption].
+Qed.
+End ShortCompleteness.
 
 End TemplateLNNatShortcut.
