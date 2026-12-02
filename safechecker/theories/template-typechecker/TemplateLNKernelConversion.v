@@ -22673,20 +22673,23 @@ Proof.
       exact (accepts_head _ converted).
 Qed.
 
-Local Definition counted_split_sorted_application Γ Δ target l h answer neutral_cost :=
-  let '(f, args) := UntypedNeutralSoundness.spine l in
-  let '(g, args') := UntypedNeutralSoundness.spine h in
+Local Definition counted_split_rejected_head target f g : Prop :=
+  ranked_projection_pair_ready ranked_neutral_leaf_ready f g = true /\
+  orec_returns step (lift_comparison (compare_neutral_step declarations universes (locals target)
+    (quote target f) (quote target g))) (Some false).
+
+Local Definition counted_split_sorted_application_args Γ Δ target
+    (head_ready : term -> term -> nat -> Prop) f g args args' answer neutral_cost :=
   args <> [] /\ args' <> [] /\
   spine_head_supported f = true /\ spine_head_supported g = true /\
-  ranked_projection_pair_ready ranked_neutral_leaf_ready f g = true /\
-  (orec_returns step (lift_comparison (compare_neutral_step declarations universes (locals target)
-      (quote target f) (quote target g))) (Some false) \/
+  (counted_split_rejected_head target f g \/
   (Forall2 (counted_argument_ready target) args args' /\
   template_partial_shortcut (Ast.tApp (trans f) (map (fun a => trans a.(aa_arg)) args))
     (Ast.tApp (trans g) (map (fun a => trans a.(aa_arg)) args')) = false /\
   (exists A B inferL inferR arguments_cost heads_cost,
     TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
       (split_neutral (trans_local Γ) (trans_local Δ) (trans f) (trans g)) (Some true) heads_cost /\
+    heads_cost < neutral_cost /\ head_ready f g heads_cost /\
     TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
       (split_local (request_infer (trans_local Γ) (trans f))) (Some A) inferL /\
     TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
@@ -22698,27 +22701,76 @@ Local Definition counted_split_sorted_application Γ Δ target l h answer neutra
       (Some answer) arguments_cost /\
     arguments_cost < neutral_cost))).
 
-Local Lemma counted_split_sorted_application_execution Γ Δ target l h U V answer neutral_cost count :
+Local Definition counted_split_sorted_application Γ Δ target
+    (head_ready : term -> term -> nat -> Prop) l h answer neutral_cost :=
+  exists f g args args',
+    UntypedNeutralSoundness.spine l = (f, args) /\
+    UntypedNeutralSoundness.spine h = (g, args') /\
+    counted_split_sorted_application_args Γ Δ target head_ready f g args args'
+      answer neutral_cost.
+
+Local Lemma counted_split_sorted_application_view Γ Δ target head_ready l h answer neutral_cost :
+  counted_split_sorted_application Γ Δ target head_ready l h answer neutral_cost <->
+  let '(f, args) := UntypedNeutralSoundness.spine l in
+  let '(g, args') := UntypedNeutralSoundness.spine h in
+  counted_split_sorted_application_args Γ Δ target head_ready f g args args'
+    answer neutral_cost.
+Proof.
+  unfold counted_split_sorted_application.
+  destruct (UntypedNeutralSoundness.spine l) as [f args].
+  destruct (UntypedNeutralSoundness.spine h) as [g args'].
+  split.
+  - intros (f' & g' & xs & ys & left & right & ready).
+    now inversion left; inversion right; subst.
+  - intro ready. exists f, g, args, args'. now split; [|split].
+Qed.
+
+Local Lemma counted_split_rejected_head_classify target f g :
+  counted_split_rejected_head target f g \/ ~ counted_split_rejected_head target f g.
+Proof.
+  unfold counted_split_rejected_head.
+  destruct (ranked_projection_pair_ready ranked_neutral_leaf_ready f g) eqn:heads;
+    [|right; intuition discriminate].
+  assert (head_progress : neutral_execution target f g).
+  { apply (ranked_projection_pair_execution target ranked_neutral_leaf_ready (fun _ _ => True)).
+    - intros x y _. apply ranked_neutral_leaf_execution.
+    - intros. exact I.
+    - exact I.
+    - exact heads. }
+  destruct head_progress as [[|] [head_observed _]].
+  - right. intros [_ rejected].
+    pose (head := comparison_request (compare_neutral (locals target) (quote target f) (quote target g))).
+    assert (yes : graph step head (Some true)) by (apply orec_returns_graph; exact head_observed).
+    assert (no : graph step head (Some false)) by (apply orec_returns_graph; exact rejected).
+    discriminate (PFix.graph_functional step head _ _ yes no).
+  - left. split; [reflexivity|exact head_observed].
+Qed.
+
+Local Lemma counted_split_sorted_application_execution Γ Δ target (head_ready : term -> term -> nat -> Prop) l h U V answer neutral_cost count :
   counted_split_comparisons_below count ->
   split_comparison_context Γ target -> split_comparison_context Δ target ->
   typing Σ Γ l U -> typing Σ Δ h V ->
-  counted_split_sorted_application Γ Δ target l h answer neutral_cost ->
+  (forall f g T W child, child < neutral_cost ->
+    typing Σ Γ f T -> typing Σ Δ g W ->
+    head_ready f g child -> neutral_execution target f g) ->
+  counted_split_sorted_application Γ Δ target head_ready l h answer neutral_cost ->
   neutral_cost < count -> neutral_execution target l h.
 Proof.
-  intros earlier movedL movedR typedL typedR ready lower.
-  unfold counted_split_sorted_application in ready.
+  intros earlier movedL movedR typedL typedR head_execution ready lower.
+  apply counted_split_sorted_application_view in ready.
+  unfold counted_split_sorted_application_args in ready.
   pose proof (sameL := UntypedNeutralSoundness.spine_mkApps l).
   pose proof (sameR := UntypedNeutralSoundness.spine_mkApps h).
   destruct (UntypedNeutralSoundness.spine l) as [f args].
   destruct (UntypedNeutralSoundness.spine h) as [g args'].
   cbn [fst snd] in sameL, sameR. subst l h.
-  destruct ready as (nonemptyL & nonemptyR & supportedL & supportedR & heads & ready).
+  destruct ready as (nonemptyL & nonemptyR & supportedL & supportedR & ready).
   apply (coupled_spine_pair_progress_after_head target f g args args' U V
     (EC.ctx_moves_typing wfΣ movedL.1 typedL) (EC.ctx_moves_typing wfΣ movedR.1 typedR) nonemptyL nonemptyR supportedL supportedR).
   - intros _ _ lengths accepted_head.
-    destruct ready as [rejected_head|
+    destruct ready as [[_ rejected_head]|
       (arguments_ready & _ & carrierL & carrierR & inferL & inferR & args_cost & heads_cost &
-        _ & inferredL & inferredR & measured & bound)].
+        _ & _ & _ & inferredL & inferredR & measured & bound)].
     { exfalso.
       pose (head := comparison_request (compare_neutral (locals target) (quote target f) (quote target g))).
       assert (yes : graph step head (Some true)) by (apply orec_returns_graph; exact accepted_head).
@@ -22740,23 +22792,34 @@ Proof.
     exists answer. exact (counted_split_spine_arguments Γ Δ target count earlier movedL movedR args args' lengths
       arguments_ready f g U V A C s r T U' answer args_cost typedL typedR typedF typedG
       typedA typedC raisedA raisedC measured (Nat.lt_trans _ _ _ bound lower)).
-  - apply (ranked_projection_pair_execution target ranked_neutral_leaf_ready (fun _ _ => True)).
-    + intros x y _. apply ranked_neutral_leaf_execution.
-    + intros. exact I.
-    + exact I.
-    + exact heads.
+  - destruct ready as [[heads _]|
+      (_ & _ & _ & _ & _ & _ & _ & head_cost & _ & smaller & ready_head & _)].
+    + apply (ranked_projection_pair_execution target ranked_neutral_leaf_ready (fun _ _ => True)).
+      * intros x y _. apply ranked_neutral_leaf_execution.
+      * intros. exact I.
+      * exact I.
+      * exact heads.
+    + destruct (UntypedNeutralCompleteness.typing_spine_head Γ _ _ _ typedL) as [T typedF].
+      destruct (UntypedNeutralCompleteness.typing_spine_head Δ _ _ _ typedR) as [W typedG].
+      exact (head_execution f g T W head_cost smaller typedF typedG ready_head).
 Qed.
 
-Local Lemma counted_split_sorted_application_classify Γ Δ target l h U V answer neutral_cost :
+Local Lemma counted_split_sorted_application_classify Γ Δ target (head_ready : term -> term -> nat -> Prop) l h U V answer neutral_cost :
   split_comparison_context Γ target -> split_comparison_context Δ target ->
   typing Σ Γ l U -> typing Σ Δ h V ->
   counted_split_neutral_children (trans_local Γ) (trans_local Δ)
     (trans l) (trans h) answer neutral_cost ->
-  counted_split_sorted_application Γ Δ target l h answer neutral_cost \/
-  ~ counted_split_sorted_application Γ Δ target l h answer neutral_cost.
+  (forall f g T W cost,
+    cost < neutral_cost -> typing Σ Γ f T -> typing Σ Δ g W ->
+    TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
+      (split_neutral (trans_local Γ) (trans_local Δ) (trans f) (trans g)) (Some true) cost ->
+    head_ready f g cost \/ ~ head_ready f g cost) ->
+  counted_split_sorted_application Γ Δ target head_ready l h answer neutral_cost \/
+  ~ counted_split_sorted_application Γ Δ target head_ready l h answer neutral_cost.
 Proof.
-  intros movedL movedR typedL typedR children.
-  unfold counted_split_sorted_application.
+  intros movedL movedR typedL typedR children head_classify.
+  rewrite !counted_split_sorted_application_view.
+  unfold counted_split_sorted_application_args.
   pose proof (sameL := UntypedNeutralSoundness.spine_mkApps l).
   pose proof (sameR := UntypedNeutralSoundness.spine_mkApps h).
   destruct (UntypedNeutralSoundness.spine l) as [f [|a args]];
@@ -22765,24 +22828,8 @@ Proof.
   cbn [fst snd] in sameL, sameR. subst l h.
   destruct (spine_head_supported f) eqn:headL; [|right; intuition discriminate].
   destruct (spine_head_supported g) eqn:headR; [|right; intuition discriminate].
-  destruct (ranked_projection_pair_ready ranked_neutral_leaf_ready f g) eqn:heads;
-    [|right; intuition discriminate].
-  assert (head_progress : neutral_execution target f g).
-  { apply (ranked_projection_pair_execution target ranked_neutral_leaf_ready (fun _ _ => True)).
-    - intros x y _. apply ranked_neutral_leaf_execution.
-    - intros. exact I.
-    - exact I.
-    - exact heads. }
-  destruct head_progress as [[|] [head_observed _]].
-  2: { left. repeat split; try discriminate; try reflexivity. left. exact head_observed. }
-  assert (head_not_rejected : ~ orec_returns step
-    (lift_comparison (compare_neutral_step declarations universes (locals target)
-      (quote target f) (quote target g))) (Some false)).
-  { intro rejected.
-    pose (head := comparison_request (compare_neutral (locals target) (quote target f) (quote target g))).
-    assert (yes : graph step head (Some true)) by (apply orec_returns_graph; exact head_observed).
-    assert (no : graph step head (Some false)) by (apply orec_returns_graph; exact rejected).
-    discriminate (PFix.graph_functional step head _ _ yes no). }
+  destruct (counted_split_rejected_head_classify target f g) as [rejected|not_rejected].
+  { left. repeat split; try discriminate; try reflexivity. now left. }
   destruct (spine_has_ready_arguments_dec target f g (a :: args) (b :: args') U V
     (EC.ctx_moves_typing wfΣ movedL.1 typedL) (EC.ctx_moves_typing wfΣ movedR.1 typedR))
     as [arguments_ready|]; [|right; tauto].
@@ -22793,20 +22840,29 @@ Proof.
     (Ast.tApp (trans f) (map (fun a => trans a.(aa_arg)) (a :: args)))
     (Ast.tApp (trans g) (map (fun a => trans a.(aa_arg)) (b :: args'))));
     [right; intuition discriminate|].
-  destruct (children eq_refl) as [accepted [cost [measured [_ continued]]]].
+  destruct (children eq_refl) as (accepted & cost & measured & smaller & continued).
   destruct accepted.
-  - left.
-    destruct continued as (carrierL & carrierR & inferL & inferR & args_cost &
-      inferredL & inferredR & arguments & _ & _ & bound).
-    split; [discriminate|]. split; [discriminate|].
-    split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
-    right. split; [exact arguments_ready|]. split; [reflexivity|].
-    exists carrierL, carrierR, inferL, inferR, args_cost, cost.
-    repeat split; assumption.
-  - right. intros (_ & _ & _ & _ & _ & [rejected|(_ & _ &
+  - destruct (UntypedNeutralCompleteness.typing_spine_head Γ _ _ _ typedL) as [T typedF].
+    destruct (UntypedNeutralCompleteness.typing_spine_head Δ _ _ _ typedR) as [W typedG].
+    destruct (head_classify f g T W cost smaller typedF typedG measured) as [ready_head|pending].
+    + left.
+      destruct continued as (carrierL & carrierR & inferL & inferR & args_cost &
+        inferredL & inferredR & arguments & _ & _ & bound).
+      split; [discriminate|]. split; [discriminate|].
+      split; [reflexivity|]. split; [reflexivity|].
+      right. split; [exact arguments_ready|]. split; [reflexivity|].
+      exists carrierL, carrierR, inferL, inferR, args_cost, cost.
+      repeat split; assumption.
+    + right. intros (_ & _ & _ & _ & [rejected|(_ & _ &
+        carrierL & carrierR & inferL & inferR & args_cost & heads_cost &
+        accepted & _ & ready_head & _)]).
+      { exact (not_rejected rejected). }
+      pose proof (same_count := proj2 (execution_work_unique _ _ _ _ _ measured _ _ accepted)).
+      apply pending. now rewrite same_count.
+  - right. intros (_ & _ & _ & _ & [rejected|(_ & _ &
       carrierL & carrierR & inferL & inferR & args_cost & heads_cost &
-      accepted & _ & _ & _)]).
-    { exact (head_not_rejected rejected). }
+      accepted & _ & _)]).
+    { exact (not_rejected rejected). }
     unfold TemplateDeltaFreeWork.split_calls in measured.
     apply TemplateDeltaFreeTotality.execution_work_graph in measured.
     pose proof (different := counted_reference_result
@@ -23051,19 +23107,20 @@ Proof.
   right. exact (conj shortcut (names md id declared)).
 Qed.
 
-Inductive counted_split_sorted_neutral Γ Δ target answer : term -> term -> nat -> Prop :=
-| counted_split_neutral_structural lhs rhs work :
+Inductive counted_split_sorted_neutral Γ Δ target : bool -> term -> term -> nat -> Prop :=
+| counted_split_neutral_structural answer lhs rhs work :
     ranked_projection_pair_ready (ranked_typed_neutral_leaf_ready target) lhs rhs = true ->
     counted_split_sorted_neutral Γ Δ target answer lhs rhs work
-| counted_split_neutral_spine lhs rhs work :
-    counted_split_sorted_application Γ Δ target lhs rhs answer work ->
+| counted_split_neutral_spine answer lhs rhs work :
+    counted_split_sorted_application Γ Δ target
+      (counted_split_sorted_neutral Γ Δ target true) lhs rhs answer work ->
     counted_split_sorted_neutral Γ Δ target answer lhs rhs work
-| counted_split_neutral_case lhs rhs work :
+| counted_split_neutral_case answer lhs rhs work :
     counted_ready_case target lhs rhs answer ->
     case_calls (split_neutral (trans_local Γ) (trans_local Δ) (trans lhs) (trans rhs))
       (Some answer) work ->
     counted_split_sorted_neutral Γ Δ target answer lhs rhs work
-| counted_split_neutral_projection p u v ps qs s r lhs rhs work child :
+| counted_split_neutral_projection answer p u v ps qs s r lhs rhs work child :
     template_partial_shortcut (trans (tProj p u ps s lhs))
       (trans (tProj p v qs r rhs)) = false ->
     TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
@@ -23079,19 +23136,26 @@ Local Lemma counted_split_sorted_neutral_execution Γ Δ target answer l h work 
   work < count ->
   forall U V, typing Σ Γ l U -> typing Σ Δ h V -> neutral_execution target l h.
 Proof.
-  intros earlier movedL movedR ready. induction ready as [l h work structural|l h work spine|l h work ready measured|p u v ps qs s r l h work child
-    shortcut observed smaller ready IH]; intros bounded U V typedL typedR.
+  intros earlier movedL movedR ready bounded U V typedL typedR.
+  revert answer l h ready bounded U V typedL typedR.
+  induction work as [work IH] using lt_wf_ind.
+  intros answer l h ready bounded U V typedL typedR.
+  destruct ready as [answer l h work structural|answer l h work spine|
+    answer l h work ready measured|answer p u v ps qs s r l h work child
+    shortcut observed smaller ready].
   - exact (ranked_typed_neutral_pair_progress target l h U V
       (EC.ctx_moves_typing wfΣ movedL.1 typedL)
       (EC.ctx_moves_typing wfΣ movedR.1 typedR) structural).
-  - exact (counted_split_sorted_application_execution Γ Δ target l h U V answer work count
-      earlier movedL movedR typedL typedR spine bounded).
+  - refine (counted_split_sorted_application_execution Γ Δ target _ l h U V answer work count
+      earlier movedL movedR typedL typedR _ spine bounded).
+    intros f g T W cost smaller typedF typedG ready.
+    exact (IH cost smaller true f g ready (Nat.lt_trans _ _ _ smaller bounded) T W typedF typedG).
   - exact (counted_split_ready_case_neutral Γ Δ target l h U V answer count work
       earlier movedL movedR typedL typedR measured bounded ready).
   - destruct (projection_receiver_type Γ p u ps s l U typedL) as [ui [indicesL receiverL]].
     destruct (projection_receiver_type Δ p v qs r h V typedR) as [uj [indicesR receiverR]].
     apply coupled_projection_execution.
-    exact (IH (Nat.lt_trans _ _ _ smaller bounded) _ _ receiverL receiverR).
+    exact (IH child smaller answer l h ready (Nat.lt_trans _ _ _ smaller bounded) _ _ receiverL receiverR).
 Qed.
 
 Local Lemma counted_split_sorted_neutral_classify Γ Δ target answer work :
@@ -23103,15 +23167,18 @@ Local Lemma counted_split_sorted_neutral_classify Γ Δ target answer work :
     counted_split_sorted_neutral Γ Δ target answer l h work \/ ~ counted_split_sorted_neutral Γ Δ target answer l h work.
 Proof.
   intros movedL movedR.
-  induction work as [work IH] using lt_wf_ind.
-  intros l h U V typedL typedR measured.
+  revert answer. induction work as [work IH] using lt_wf_ind.
+  intros answer l h U V typedL typedR measured.
   destruct (ranked_projection_pair_ready (ranked_typed_neutral_leaf_ready target) l h)
     eqn:structural.
   { left. now apply counted_split_neutral_structural. }
   pose proof (children := counted_split_neutral_children_of_call
     (trans_local Γ) (trans_local Δ) (trans l) (trans h) answer work measured).
-  destruct (counted_split_sorted_application_classify Γ Δ target l h U V answer work movedL movedR typedL typedR children)
-    as [spine|not_spine].
+  destruct (counted_split_sorted_application_classify Γ Δ target
+    (counted_split_sorted_neutral Γ Δ target true) l h U V answer work
+    movedL movedR typedL typedR children
+    (fun f g T W cost smaller typedF typedG observed =>
+      IH cost smaller true f g T W typedF typedG observed)) as [spine|not_spine].
   { left. now apply counted_split_neutral_spine. }
   destruct (counted_ready_case_classify target l h U V answer
     (EC.ctx_moves_typing wfΣ movedL.1 typedL) (EC.ctx_moves_typing wfΣ movedR.1 typedR))
@@ -23140,7 +23207,7 @@ Proof.
     as [instL [indicesL receiverL]].
   destruct (projection_receiver_type Δ left_projection ui0 params0 s0 h V typedR)
     as [instR [indicesR receiverR]].
-  destruct (IH child smaller l h _ _ receiverL receiverR observed) as [ready|pending].
+  destruct (IH child smaller answer l h _ _ receiverL receiverR observed) as [ready|pending].
   - left. econstructor; eassumption.
   - right. intro ready. inversion ready; subst; try contradiction.
     apply pending.

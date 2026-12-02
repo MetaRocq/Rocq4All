@@ -1795,8 +1795,9 @@ and, after domain acceptance, the codomain in the left binder.
 The remaining nonproduct head pairs retain
 the exact counted neutral comparison and its strict work bound. For matching
 projections the proof exposes the smaller receiver call. For applications it
-exposes the smaller head comparison and, when that succeeds, the two carrier
-inference calls and the argument comparison. When both carriers of a
+recurses on the smaller neutral head comparison. When the head comparison
+succeeds, the proof uses the two carrier inference calls and the smaller
+argument comparison. When both carriers of a
 type-valued argument expose to sorts, its comparison can reuse the guard
 induction without increasing the work count. For neutral applications with supported heads, the proof compares arguments
 with equal erasures, accepts proof-irrelevant arguments before exposure, and
