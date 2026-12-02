@@ -1874,7 +1874,8 @@ smaller counts and transports the dependent telescope after each accepted
 comparison. Arity replay compares the eta bodies under related binder
 contexts and can report a carrier wait.
 Case heads with matching metadata and incompatible universe instances use the
-runtime instance check.
+runtime instance check. At matching instances, measured case replay also
+reproduces rejection during parameter, index, or scrutinee comparison.
 Matching fixpoint and cofixpoint blocks replay their measured signature and
 body comparisons. Each body is checked in its own recursive context before
 the comparison is transported to the shared context.
