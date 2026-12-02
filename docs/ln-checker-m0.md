@@ -1786,10 +1786,12 @@ with strictly smaller work and continue to the codomains only after domain
 acceptance. When the erased domains agree, the comparison replays the
 strictly smaller codomain call in the left context. Changing only ambient
 binder names preserves the reference comparison's result and exact work count.
-The operands may have different sorts. Ordinary head comparison also resolves some accepted
-shortcuts on distinct erasures and some codomain comparisons across
-different encoded contexts. When both exposed heads are products, it tries
-the domain and, after domain acceptance, the codomain in the left binder.
+The operands may have different sorts. The coupled comparison recognizes the
+syntactic shortcut directly on locally nameless quotations. The proof
+preserves the shortcut when opening eta bodies of stopped functions and
+preserves negative ordinary guard verdicts using typed disjointness.
+When both exposed heads are products, ordinary comparison tries the domain
+and, after domain acceptance, the codomain in the left binder.
 The remaining nonproduct head pairs retain
 the exact counted neutral comparison and its strict work bound. For matching
 projections the proof exposes the smaller receiver call. For applications it
@@ -1816,9 +1818,9 @@ ordinary head exposure across contexts with matching encoded declaration
 relevance and bodies, and compares singleton guards in the corresponding
 field extensions. It also replays supported neutral spines, matching
 projections, and ready dependent motives across those source contexts.
-This removes the separate product-context premise from the split-context
-induction. The theorem still requires progress for accepted reference
-shortcuts outside ordinary comparison and for the remaining neutral cases.
+The split-context theorem requires progress for the remaining neutral
+comparisons. The domain, codomain, and accepted shortcut cases are proved
+within the induction.
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
 then reuse the paired neutral proof. Function comparisons reuse retained eta

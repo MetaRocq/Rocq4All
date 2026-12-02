@@ -2883,6 +2883,15 @@ Proof.
   enter_coupled_graph; constructor.
 Qed.
 
+Example kernel_coupled_comparison_accepts_renamed_product_binders_before_exposure :
+  KConv.run_coupled [] template_exact_universes (fun _ => false)
+    [] (KFull.read 0 (Ast.tProd label ty ty))
+    (KFull.read 0 (Ast.tProd renamed_label ty ty)) ↦ Some true.
+Proof.
+  unfold KConv.run_coupled.
+  enter_coupled_graph; constructor.
+Qed.
+
 Example kernel_coupled_comparison_rejects_a_sort_product_mismatch :
   KConv.run_coupled [] template_exact_universes (fun _ => false)
     [] (KFull.read 0 ty) (KFull.read 0 (Ast.tProd label ty ty)) ↦ Some false.
