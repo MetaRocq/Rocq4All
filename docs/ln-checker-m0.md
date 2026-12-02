@@ -1818,6 +1818,11 @@ ordinary head exposure across contexts with matching encoded declaration
 relevance and bodies, and compares singleton guards in the corresponding
 field extensions. It also replays supported neutral spines, matching
 projections, and ready dependent motives across those source contexts.
+Supported neutral application arguments can use the syntactic shortcut or
+proof irrelevance. When replaying counted argument comparisons through a
+shortcut, the proof checks that the two binder sorts agree in relevance.
+The measured neutral classifier also reuses structural observations for
+ready heads under matching projections.
 The split-context theorem requires progress for the remaining neutral
 comparisons. The domain, codomain, and accepted shortcut cases are proved
 within the induction.

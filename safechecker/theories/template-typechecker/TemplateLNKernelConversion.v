@@ -19987,7 +19987,7 @@ Proof.
 Qed.
 
 Local Definition ranked_argument_ready Γ a b :=
-  eqb_template_term (trans a) (trans b) ||
+  template_partial_shortcut (trans a) (trans b) ||
   match TemplateLNKernelSubstitution.term_relevance declarations (locals Γ) (quote Γ a) with
   | Some Irrelevant => true
   | _ => false
@@ -20009,10 +20009,9 @@ Proof.
     destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [s sorted].
     apply (coupled_and_then_progress Γ a b _ true (Some true)); [|exact (ih ys tail)].
     unfold ranked_argument_ready in head.
-    apply orb_true_iff in head as [same|irrelevant].
-    + exact (run_coupled_equal_erasure_complete wfΣ hInj hNorm translated transparent
-        Γ a b A s typed sorted
-        (ReflectEq.elimP (eqb_template_term_spec (trans a) (trans b)) same)).
+    apply orb_true_iff in head as [shortcut|irrelevant].
+    + exact (run_coupled_shortcut_complete wfΣ hInj hNorm translated transparent
+        Γ a b A s typed sorted shortcut).
     + pose proof (view := template_completed_environment_view wfΣ declarations translated).
       rewrite (TemplateLNKernelSubstitution.term_relevance_typed wfΣ hInj hNorm declarations
         Γ a A s view typed sorted) in irrelevant.
@@ -20962,7 +20961,8 @@ Proof.
 Qed.
 
 Local Definition counted_argument_ready Γ (a b : app_annot) : Prop :=
-  trans a.(aa_arg) = trans b.(aa_arg) \/
+  (template_partial_shortcut (trans a.(aa_arg)) (trans b.(aa_arg)) = true /\
+   Sort.is_sprop a.(aa_sdom) = Sort.is_sprop b.(aa_sdom)) \/
   (Sort.is_sprop a.(aa_sdom) = true /\ Sort.is_sprop b.(aa_sdom) = true) \/
   (has_sort_domain Γ a /\ has_sort_domain Γ b).
 
@@ -20972,9 +20972,9 @@ Local Lemma counted_argument_ready_dec Γ a b :
   counted_argument_ready Γ a b \/ ~ counted_argument_ready Γ a b.
 Proof.
   intros typedL typedR. unfold counted_argument_ready, has_sort_domain.
-  destruct (eqb_template_term_spec (trans a.(aa_arg)) (trans b.(aa_arg))); [now left; left|].
-  destruct (Sort.is_sprop a.(aa_sdom)), (Sort.is_sprop b.(aa_sdom));
-    try solve [left; right; left; auto];
+  destruct (template_partial_shortcut (trans a.(aa_arg)) (trans b.(aa_arg))),
+    (Sort.is_sprop a.(aa_sdom)), (Sort.is_sprop b.(aa_sdom));
+    try solve [left; left; auto]; try solve [left; right; left; auto];
     destruct (sorted_domain_dec Γ _ _ typedL), (sorted_domain_dec Γ _ _ typedR); intuition discriminate.
 Qed.
 
@@ -21003,7 +21003,7 @@ Proof.
 Qed.
 
 Local Lemma counted_immediate_argument Γ A B s r X Y answer count :
-  (trans X = trans Y \/ Sort.is_sprop s && Sort.is_sprop r = true) ->
+  (template_partial_shortcut (trans X) (trans Y) = true \/ Sort.is_sprop s && Sort.is_sprop r = true) ->
   TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
     (split_compare (trans_local Γ) A s (trans_local Γ) B r (trans X) (trans Y))
     (Some answer) count -> answer = true.
@@ -21015,9 +21015,9 @@ Proof.
     (TemplateSplit.compare_step declarations universes (trans_local Γ) A s
       (trans_local Γ) B r (trans X) (trans Y)) (Some answer) count) in measured.
   unfold TemplateSplit.compare_step in measured.
-  destruct immediate as [same|irrelevant].
+  destruct immediate as [shortcut|irrelevant].
   - unfold TemplateSplit.pure in measured.
-    rewrite same, TemplateConversionTwoContextsProgress.template_partial_shortcut_reflexive in measured.
+    rewrite shortcut in measured.
     now depelim measured.
   - destruct (template_partial_shortcut (trans X) (trans Y)) in measured;
       [|rewrite irrelevant in measured]; now depelim measured.
@@ -21032,14 +21032,8 @@ Local Lemma counted_ready_argument_relevance Γ a b :
 Proof.
   intros binderL binderR typedL typedR ready.
   assert (names : Sort.is_sprop a.(aa_sdom) = Sort.is_sprop b.(aa_sdom)).
-  { destruct ready as [same|[[irrelevantL irrelevantR]|[[u [chainL]] [v [chainR]]]]].
-    - pose proof (view := template_completed_environment_view wfΣ declarations translated).
-      pose proof (markedL := H.term_relevance_typed wfΣ hInj hNorm declarations Γ
-        a.(aa_arg) a.(aa_dom) a.(aa_sdom) view typedL (conv_boundary_vass_typ binderL)).
-      pose proof (markedR := H.term_relevance_typed wfΣ hInj hNorm declarations Γ
-        b.(aa_arg) b.(aa_dom) b.(aa_sdom) view typedR (conv_boundary_vass_typ binderR)).
-      rewrite same, markedR in markedL.
-      injection markedL as names'. exact (template_is_sprop_relevance _ _ (eq_sym names')).
+  { destruct ready as [[_ same]|[[irrelevantL irrelevantR]|[[u [chainL]] [v [chainR]]]]].
+    - exact same.
     - congruence.
     - destruct (sorted_domain_argument Γ _ _ _ u _ binderL chainL typedL) as [_ left].
       destruct (sorted_domain_argument Γ _ _ _ v _ binderR chainR typedR) as [_ right].
@@ -21072,12 +21066,12 @@ Local Lemma counted_ready_argument_progress Γ count a b (nl nr : aname) A B sl 
   (forall X, convSpec0 typing Σ Γ a.(aa_arg) b.(aa_arg) X -> answer = true).
 Proof.
   intros earlier binderL binderR typedL typedR sortedL sortedR chainL chainR relL relR ready smaller measured.
-  destruct ready as [same|[[irrelevantL irrelevantR]|[[u [sortL]] [v [sortR]]]]].
-  - assert (yes : answer = true) by (eapply counted_immediate_argument; [left; exact same|exact measured]).
+  destruct ready as [[shortcut _]|[[irrelevantL irrelevantR]|[[u [sortL]] [v [sortR]]]]].
+  - assert (yes : answer = true) by (eapply counted_immediate_argument; [left; exact shortcut|exact measured]).
     subst answer.
     split; [|reflexivity].
-    exact (run_coupled_equal_erasure_complete wfΣ hInj hNorm translated transparent Γ
-      _ _ _ _ typedL (conv_boundary_vass_typ binderL) same).
+    exact (run_coupled_shortcut_complete wfΣ hInj hNorm translated transparent Γ
+      _ _ _ _ typedL (conv_boundary_vass_typ binderL) shortcut).
   - assert (yes : answer = true).
     { eapply counted_immediate_argument; [|exact measured].
       right. now rewrite relL, relR, (template_binder_relevance_sort binderL),
@@ -21589,7 +21583,7 @@ Proof.
   { induction xs as [|x xs IH]; cbn [forallb2].
     - reflexivity.
     - unfold ranked_argument_ready at 1.
-      rewrite (eqb_template_term_physical _ _ eq_refl). exact IH. }
+      rewrite TemplateConversionTwoContextsProgress.template_partial_shortcut_reflexive. exact IH. }
   pose proof (arguments := coupled_ready_arguments Γ _ _ (ctx_inst_args_typed walk) (ready _)).
   rewrite !map_app in arguments.
   apply ranked_compare_arguments_split in arguments; [|now rewrite !length_map].
@@ -22373,7 +22367,7 @@ Qed.
 
 End SplitNeutralInversion.
 Local Lemma counted_split_immediate_argument Γ Δ A B s r X Y answer count :
-  (trans X = trans Y \/ Sort.is_sprop s && Sort.is_sprop r = true) ->
+  (template_partial_shortcut (trans X) (trans Y) = true \/ Sort.is_sprop s && Sort.is_sprop r = true) ->
   TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
     (split_compare (trans_local Γ) A s (trans_local Δ) B r (trans X) (trans Y))
     (Some answer) count -> answer = true.
@@ -22385,9 +22379,9 @@ Proof.
     (TemplateSplit.compare_step declarations universes (trans_local Γ) A s
       (trans_local Δ) B r (trans X) (trans Y)) (Some answer) count) in measured.
   unfold TemplateSplit.compare_step in measured.
-  destruct immediate as [same|irrelevant].
+  destruct immediate as [shortcut|irrelevant].
   - unfold TemplateSplit.pure in measured.
-    rewrite same, TemplateConversionTwoContextsProgress.template_partial_shortcut_reflexive in measured.
+    rewrite shortcut in measured.
     now depelim measured.
   - destruct (template_partial_shortcut (trans X) (trans Y)) in measured;
       [|rewrite irrelevant in measured]; now depelim measured.
@@ -22422,12 +22416,12 @@ Proof.
   intros earlier movedL movedR binderL binderR typedL typedR sortedL sortedR chainL chainR relL relR ready smaller measured.
   pose proof (typed_at_target := EC.ctx_moves_typing wfΣ movedL.1 typedL).
   pose proof (dom_at_target := EC.ctx_moves_typing wfΣ movedL.1 (conv_boundary_vass_typ binderL)).
-  destruct ready as [same|[[irrelevantL irrelevantR]|[[u [sortL]] [v [sortR]]]]].
+  destruct ready as [[shortcut _]|[[irrelevantL irrelevantR]|[[u [sortL]] [v [sortR]]]]].
   - assert (yes : answer = true) by
-      (eapply counted_split_immediate_argument; [left; exact same|exact measured]).
+      (eapply counted_split_immediate_argument; [left; exact shortcut|exact measured]).
     subst answer. split; [|reflexivity].
-    exact (run_coupled_equal_erasure_complete wfΣ hInj hNorm translated transparent target
-      _ _ _ _ typed_at_target dom_at_target same).
+    exact (run_coupled_shortcut_complete wfΣ hInj hNorm translated transparent target
+      _ _ _ _ typed_at_target dom_at_target shortcut).
   - assert (yes : answer = true).
     { eapply counted_split_immediate_argument; [|exact measured].
       right. now rewrite relL, relR, (template_binder_relevance_sort binderL),
@@ -22849,7 +22843,7 @@ Proof.
   { induction xs as [|x xs IH]; cbn [forallb2].
     - reflexivity.
     - unfold ranked_argument_ready at 1.
-      rewrite (eqb_template_term_physical _ _ eq_refl). exact IH. }
+      rewrite TemplateConversionTwoContextsProgress.template_partial_shortcut_reflexive. exact IH. }
   pose proof (arguments := coupled_ready_arguments Γ _ _ (ctx_inst_args_typed walk) (ready _)).
   rewrite !map_app in arguments.
   apply ranked_compare_arguments_split in arguments; [|now rewrite !length_map].
@@ -22906,6 +22900,9 @@ Proof.
 Qed.
 
 Inductive counted_split_sorted_neutral Γ Δ target answer : term -> term -> nat -> Prop :=
+| counted_split_neutral_structural lhs rhs work :
+    ranked_projection_pair_ready (ranked_typed_neutral_leaf_ready target) lhs rhs = true ->
+    counted_split_sorted_neutral Γ Δ target answer lhs rhs work
 | counted_split_neutral_spine lhs rhs work :
     counted_split_sorted_application Γ Δ target lhs rhs answer work ->
     counted_split_sorted_neutral Γ Δ target answer lhs rhs work
@@ -22930,8 +22927,11 @@ Local Lemma counted_split_sorted_neutral_execution Γ Δ target answer l h work 
   work < count ->
   forall U V, typing Σ Γ l U -> typing Σ Δ h V -> neutral_execution target l h.
 Proof.
-  intros earlier movedL movedR ready. induction ready as [l h work spine|l h work ready measured|p u v ps qs s r l h work child
+  intros earlier movedL movedR ready. induction ready as [l h work structural|l h work spine|l h work ready measured|p u v ps qs s r l h work child
     shortcut observed smaller ready IH]; intros bounded U V typedL typedR.
+  - exact (ranked_typed_neutral_pair_progress target l h U V
+      (EC.ctx_moves_typing wfΣ movedL.1 typedL)
+      (EC.ctx_moves_typing wfΣ movedR.1 typedR) structural).
   - exact (counted_split_sorted_application_execution Γ Δ target l h U V answer work count
       earlier movedL movedR typedL typedR spine bounded).
   - exact (counted_split_ready_case_neutral Γ Δ target l h U V answer count work
@@ -22953,6 +22953,9 @@ Proof.
   intros movedL movedR.
   induction work as [work IH] using lt_wf_ind.
   intros l h U V typedL typedR measured.
+  destruct (ranked_projection_pair_ready (ranked_typed_neutral_leaf_ready target) l h)
+    eqn:structural.
+  { left. now apply counted_split_neutral_structural. }
   pose proof (children := counted_split_neutral_children_of_call
     (trans_local Γ) (trans_local Δ) (trans l) (trans h) answer work measured).
   destruct (counted_split_sorted_application_classify Γ Δ target l h U V answer work movedL movedR typedL typedR children)
@@ -22962,6 +22965,10 @@ Proof.
     (EC.ctx_moves_typing wfΣ movedL.1 typedL) (EC.ctx_moves_typing wfΣ movedR.1 typedR))
     as [ready_case|not_case].
   { left. now apply counted_split_neutral_case. }
+  assert (not_structural :
+    ranked_projection_pair_ready (ranked_typed_neutral_leaf_ready target) l h <> true)
+    by (rewrite structural; discriminate).
+  clear structural.
   destruct l, h; try solve [right; intro ready; inversion ready; contradiction].
   rename p into left_projection, p0 into right_projection.
   destruct (ReflectEq.eqb_specT left_projection right_projection) as [same|different].
