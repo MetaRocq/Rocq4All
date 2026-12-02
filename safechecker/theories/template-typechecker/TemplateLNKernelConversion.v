@@ -4491,13 +4491,23 @@ Local Definition compare_coupled_other declarations universes locals lhs rhs :
           end
       end).
 
+Local Definition input_or_head_shortcut (lhs rhs left right : K.term) :=
+  template_partial_shortcut (K.syntax lhs) (K.syntax rhs) ||
+  template_partial_shortcut (K.syntax left) (K.syntax right).
+
+Local Definition coupled_residuals declarations universes locals left right :
+    orec kernel_request kernel_response (option bool) :=
+  if template_partial_shortcut (K.syntax left) (K.syntax right)
+  then o_ret (Some true)
+  else dispatch_residuals universes locals left right lift_comparison
+    (fun _ => compare_coupled_other declarations universes locals left right).
+
 Local Definition comparison_in_kernel declarations universes (q : request) :
     orec kernel_request kernel_response (option bool) :=
   dispatch_comparison declarations universes template_partial_shortcut q lift_comparison (fun locals lhs rhs =>
     o_rec (exposure_request locals Relevant lhs) (fun lhs_head =>
     o_rec (exposure_request locals Relevant rhs) (fun rhs_head =>
-      dispatch_residuals universes locals lhs_head rhs_head lift_comparison
-        (fun _ => compare_coupled_other declarations universes locals lhs_head rhs_head)))).
+      coupled_residuals declarations universes locals lhs_head rhs_head))).
 
 Local Definition expose_in_kernel declarations universes unfolds locals rel subject :
     orec kernel_request kernel_response K.term :=
@@ -4531,6 +4541,17 @@ Definition kernel_step declarations universes unfolds (q : kernel_request) : ker
   | exposure_request locals rel subject => expose_in_kernel declarations universes unfolds locals rel subject
   end.
 
+Local Lemma coupled_residuals_observe declarations universes unfolds locals left right result :
+  orec_returns (kernel_step declarations universes unfolds)
+    (dispatch_residuals universes locals left right lift_comparison
+      (fun _ => compare_coupled_other declarations universes locals left right)) result ->
+  orec_returns (kernel_step declarations universes unfolds)
+    (coupled_residuals declarations universes locals left right)
+    (if template_partial_shortcut (K.syntax left) (K.syntax right) then Some true else result).
+Proof.
+  unfold coupled_residuals. destruct (template_partial_shortcut _ _); [intros; constructor|trivial].
+Qed.
+
 Definition run_coupled declarations universes unfolds locals lhs rhs : partial (option bool) :=
   computational_pfix (kernel_step declarations universes unfolds)
     (comparison_request (compare locals lhs rhs)).
@@ -4539,7 +4560,7 @@ Definition expose_coupled declarations universes unfolds locals rel subject : pa
   computational_pfix (kernel_step declarations universes unfolds)
     (exposure_request locals rel subject).
 
-Local Lemma run_coupled_after_exposure declarations universes unfolds locals lhs rhs left right :
+Local Lemma run_coupled_after_exposure_tree declarations universes unfolds locals lhs rhs left right :
   H.term_relevance declarations locals lhs = Some Relevant ->
   H.term_relevance declarations locals rhs = Some Relevant ->
   template_native_disjoint (K.syntax lhs) (K.syntax rhs) = false ->
@@ -4547,8 +4568,7 @@ Local Lemma run_coupled_after_exposure declarations universes unfolds locals lhs
   expose_coupled declarations universes unfolds locals Relevant rhs ↦ right ->
   forall result,
     orec_returns (kernel_step declarations universes unfolds)
-      (dispatch_residuals universes locals left right lift_comparison
-        (fun _ => compare_coupled_other declarations universes locals left right)) result ->
+      (coupled_residuals declarations universes locals left right) result ->
     template_partial_shortcut (K.syntax lhs) (K.syntax rhs) = false ->
     run_coupled declarations universes unfolds locals lhs rhs ↦ result.
 Proof.
@@ -4566,6 +4586,27 @@ Proof.
   { exact (proj2 (computational_pfix_graph_iff (kernel_step declarations universes unfolds)
     (exposure_request locals Relevant rhs) right) right_head). }
   exact observed.
+Qed.
+
+Local Lemma run_coupled_after_exposure declarations universes unfolds locals lhs rhs left right :
+  H.term_relevance declarations locals lhs = Some Relevant ->
+  H.term_relevance declarations locals rhs = Some Relevant ->
+  template_native_disjoint (K.syntax lhs) (K.syntax rhs) = false ->
+  expose_coupled declarations universes unfolds locals Relevant lhs ↦ left ->
+  expose_coupled declarations universes unfolds locals Relevant rhs ↦ right ->
+  forall result,
+    orec_returns (kernel_step declarations universes unfolds)
+      (dispatch_residuals universes locals left right lift_comparison
+        (fun _ => compare_coupled_other declarations universes locals left right)) result ->
+    template_partial_shortcut (K.syntax lhs) (K.syntax rhs) = false ->
+    run_coupled declarations universes unfolds locals lhs rhs ↦
+      (if template_partial_shortcut (K.syntax left) (K.syntax right) then Some true else result).
+Proof.
+  intros relL relR disjoint observedL observedR result computed shortcut.
+  exact (run_coupled_after_exposure_tree declarations universes unfolds locals lhs rhs left right
+    relL relR disjoint observedL observedR _
+    (coupled_residuals_observe declarations universes unfolds locals left right result computed)
+    shortcut).
 Qed.
 
 Section CoupledSoundness.
@@ -5218,7 +5259,11 @@ Proof.
   eapply (comparable_join_conversions wfΣ hInj hNorm comparable left_typed right_typed
     lhs_conversion rhs_conversion).
   assert (sound : comparison_sound (Σ := Σ) (trans_local Γ') (trans lhs) (trans rhs) (Some true)).
-  { eapply (dispatch_residuals_sound (declarations := declarations) wfΣ hInj hHeads hNorm hComparison
+  { unfold coupled_residuals in execution.
+    destruct (template_partial_shortcut (K.syntax (K.read (length Γ') (trans lhs)))
+      (K.syntax (K.read (length Γ') (trans rhs)))) eqn:head_shortcut.
+    { apply shortcut_sound; try assumption. now rewrite read_shortcut in head_shortcut. }
+    eapply (dispatch_residuals_sound (declarations := declarations) wfΣ hInj hHeads hNorm hComparison
       kernel_returns lift_comparison lifted_comparison_returns
       (compare_coupled_other declarations universes) compare_coupled_other_sound).
     now rewrite trans_local_length. }
@@ -5369,7 +5414,7 @@ Local Lemma run_coupled_type_residuals_observe Γ lhs rhs s r left right result 
     (dispatch_residuals universes (locals Γ) left right lift_comparison
       (fun _ => compare_coupled_other declarations universes (locals Γ) left right)) result ->
   run_coupled declarations universes unfolds (locals Γ) (quote Γ lhs) (quote Γ rhs) ↦
-    (if template_partial_shortcut (K.syntax (quote Γ lhs)) (K.syntax (quote Γ rhs))
+    (if input_or_head_shortcut (quote Γ lhs) (quote Γ rhs) left right
      then Some true else result).
 Proof.
   intros lhs_sorted rhs_sorted left_head right_head residuals.
@@ -5384,6 +5429,7 @@ Proof.
   { rewrite lhs_marked. destruct s; reflexivity. }
   assert (rhs_relevant : H.term_relevance declarations (locals Γ) (quote Γ rhs) = Some Relevant).
   { rewrite rhs_marked. destruct r; reflexivity. }
+  unfold input_or_head_shortcut.
   destruct (template_partial_shortcut (K.syntax (quote Γ lhs)) (K.syntax (quote Γ rhs))) eqn:equal.
   - unfold run_coupled.
     apply (proj1 (computational_pfix_graph_iff encoded_step
@@ -5409,7 +5455,7 @@ Proof.
   intros lhs_sorted rhs_sorted left_head right_head residuals.
   pose proof (observed := run_coupled_type_residuals_observe Γ lhs rhs s r left right
     (Some true) lhs_sorted rhs_sorted left_head right_head residuals).
-  now destruct (template_partial_shortcut (K.syntax (quote Γ lhs)) (K.syntax (quote Γ rhs))) in observed.
+  now destruct (input_or_head_shortcut _ _ _ _) in observed.
 Qed.
 
 Theorem run_coupled_equal_type_heads_complete Γ lhs rhs s r head :
@@ -7299,18 +7345,47 @@ Proof.
 
   pose proof (observed := run_coupled_type_residuals_observe wfΣ hInj hNorm translated unfolds
     Δ X Y s s hx hy (Some answer) left right).
-  assert (same_answer : (if template_partial_shortcut (K.syntax (quoted Δ X))
-      (K.syntax (quoted Δ Y)) then Some true else Some answer) = Some answer).
-  { change ((if template_partial_shortcut (K.syntax (K.read (length Δ) (trans X)))
-      (K.syntax (K.read (length Δ) (trans Y))) then Some true else Some answer) = Some answer).
+  assert (same_answer : (if input_or_head_shortcut (quoted Δ X) (quoted Δ Y) hx hy
+      then Some true else Some answer) = Some answer).
+  { unfold input_or_head_shortcut. change ((if template_partial_shortcut (K.syntax (K.read (length Δ) (trans X)))
+      (K.syntax (K.read (length Δ) (trans Y))) || template_partial_shortcut (K.syntax hx) (K.syntax hy) then Some true else Some answer) = Some answer).
     rewrite read_shortcut.
-    destruct answer; [now destruct (template_partial_shortcut (trans X) (trans Y))|].
-    destruct (template_partial_shortcut (trans X) (trans Y)) eqn:shortcut; [|reflexivity].
-    exfalso. apply (ordinary_rejected_heads_are_disjoint Δ X Y s hx hy left right left_obs right_obs verdict).
-    exact (TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.erased_join_type_chain
+    destruct answer.
+    { now destruct (template_partial_shortcut (trans X) (trans Y)),
+        (template_partial_shortcut (K.syntax hx) (K.syntax hy)). }
+    destruct (template_partial_shortcut (trans X) (trans Y)) eqn:shortcut.
+    - exfalso. apply (ordinary_rejected_heads_are_disjoint Δ X Y s hx hy left right left_obs right_obs verdict).
+      exact (TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.erased_join_type_chain
       wfΣ hInj hHeads hNorm hComparison
       (TemplateConversionPartialSoundness.template_partial_shortcut_sound
-        wfΣ hInj hNorm X Y Δ Δ shortcut) left right). }
+        wfΣ hInj hNorm X Y Δ Δ shortcut) left right).
+    - destruct (template_partial_shortcut (K.syntax hx) (K.syntax hy)) eqn:head_shortcut; [|reflexivity].
+      exfalso. apply (ordinary_rejected_heads_are_disjoint Δ X Y s hx hy left right left_obs right_obs verdict).
+      assert (head_chain : forall Z head,
+        typing Σ Δ Z (tSort s) ->
+        H.reduce_head declarations universes unfolds (locals Δ) Relevant (quoted Δ Z) ↦ head ->
+        ∥ {U : term & typing Σ Δ U (tSort s) × (head = quoted Δ U) × Chain Σ Δ Z U} ∥).
+      { intros Z head sortedZ reduced.
+        pose proof (sort_kind := type_Sort Σ Δ s (typing_wf_local sortedZ) (typing_wf_sort wfΣ sortedZ)).
+        assert (head_relevant : Sort.is_sprop (Sort.super s) = false) by (destruct s; reflexivity).
+        destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes
+          unfolds Δ Z (tSort s) (Sort.super s) head
+          (template_constants_of_translation wfΣ translated)
+          (template_completed_environment_view wfΣ declarations translated)
+          sortedZ sort_kind head_relevant reduced) as [(U & encoded & converted)].
+        exact (sq (U; (snd (conv_typing wfΣ _ _ _ _ converted),
+          (encoded, chain_cons (s; converted) (chain_nil Σ Δ U))))). }
+      destruct (head_chain X hx left left_obs) as [(L & typedL & quotedL & chainL)].
+      destruct (head_chain Y hy right right_obs) as [(R & typedR & quotedR & chainR)].
+      rewrite quotedL, quotedR in head_shortcut.
+      change (template_partial_shortcut (K.syntax (K.read (length Δ) (trans L)))
+        (K.syntax (K.read (length Δ) (trans R))) = true) in head_shortcut.
+      rewrite read_shortcut in head_shortcut.
+      destruct (TemplateConversionSplitTypes.TemplateConversionTwoContextsShortcuts.erased_join_type_chain
+        wfΣ hInj hHeads hNorm hComparison
+        (TemplateConversionPartialSoundness.template_partial_shortcut_sound
+          wfΣ hInj hNorm L R Δ Δ head_shortcut) typedL typedR) as [chain].
+      exact (sq (chain_trans chainL (chain_trans chain (chain_sym chainR)))). }
   rewrite same_answer in observed. apply observed.
   - apply expose_coupled_stop; [exact left_obs|].
     apply H.prepare_singleton_request_observes. rewrite stopL. apply hasdef_ret.
@@ -14758,8 +14833,19 @@ Proof.
          exact inductive_shape | exact constructor_shape | exact constructors |
          exact primitive_shape | exact positive_opaque]. }
   destruct at_heads as [answer [observed complete]].
+  destruct (template_partial_shortcut (K.syntax (quote Γ t')) (K.syntax (quote Γ t'0))) eqn:head_shortcut.
+  { exists true. split; [|reflexivity].
+    pose proof (computed := ltac:(eapply run_coupled_after_exposure; eassumption) :
+      run_coupled declarations universes transparent (locals Γ) (quote Γ lhs) (quote Γ rhs) ↦
+      (if template_partial_shortcut (K.syntax (quote Γ t')) (K.syntax (quote Γ t'0))
+       then Some true else Some answer)).
+    now rewrite head_shortcut in computed. }
   exists answer. split.
-  - eapply run_coupled_after_exposure; eassumption.
+  - pose proof (computed := ltac:(eapply run_coupled_after_exposure; eassumption) :
+      run_coupled declarations universes transparent (locals Γ) (quote Γ lhs) (quote Γ rhs) ↦
+      (if template_partial_shortcut (K.syntax (quote Γ t')) (K.syntax (quote Γ t'0))
+       then Some true else Some answer)).
+    now rewrite head_shortcut in computed.
   - intro joined. apply complete. exact (related_at_heads Γ lhs rhs A B t' t'0 left_conv right_conv joined).
 Qed.
 
@@ -15110,7 +15196,7 @@ Proof.
     left2 right2 ltac:(lia) earlier) as [answer [observed accepts]].
   pose proof (stitched := run_coupled_type_residuals_observe wfΣ hInj hNorm translated
     transparent Γ lhs rhs u v _ _ (Some answer) typedL typedR observedL observedR observed).
-  destruct (template_partial_shortcut (K.syntax (quote Γ lhs)) (K.syntax (quote Γ rhs))).
+  destruct (input_or_head_shortcut _ _ _ _) in stitched.
   - exists true. split; [exact stitched|reflexivity].
   - exists answer. split; [exact stitched|].
     intro joined. apply accepts.
@@ -15402,7 +15488,7 @@ Proof.
     left2 right2 ltac:(lia) contextL contextR earlier) as [answer [observed accepts]].
   pose proof (stitched := run_coupled_type_residuals_observe wfΣ hInj hNorm translated
     transparent Γ lhs rhs u v _ _ (Some answer) typedL' typedR' observedL observedR observed).
-  destruct (template_partial_shortcut (K.syntax (quote Γ lhs)) (K.syntax (quote Γ rhs))).
+  destruct (input_or_head_shortcut _ _ _ _) in stitched.
   - exists true. split; [exact stitched|reflexivity].
   - exists answer. split; [exact stitched|].
     intro joined. apply accepts.
@@ -15555,7 +15641,7 @@ Proof.
     (snd (conv_typing wfΣ _ _ _ _ convertedR))) as [answer [observed accepts]].
   pose proof (stitched := run_coupled_type_residuals_observe wfΣ hInj hNorm translated
     transparent Γ lhs rhs u v _ _ (Some answer) typedL' typedR' observedL observedR observed).
-  destruct (template_partial_shortcut (K.syntax (quote Γ lhs)) (K.syntax (quote Γ rhs))).
+  destruct (input_or_head_shortcut _ _ _ _) in stitched.
   - exists true. split; [exact stitched|reflexivity].
   - exists answer. split; [exact stitched|].
     intro joined. apply accepts.
@@ -16962,11 +17048,13 @@ Proof.
       (comparison_request (compare (locals Γ) (quote Γ a) (quote Γ b))) (Some true))).
     unfold graph. cbn [kernel_step comparison_in_kernel dispatch_comparison].
     rewrite markedL, equal. constructor.
-  - exists answer. split; [|exact (fun accepted => accepted)].
-    rewrite <- read_disjoint in compatible.
-    exact (run_coupled_after_exposure declarations universes transparent (locals Γ)
+  - rewrite <- read_disjoint in compatible.
+    pose proof (computed := run_coupled_after_exposure declarations universes transparent (locals Γ)
       (quote Γ a) (quote Γ b) l h
       markedL markedR compatible exposedL exposedR (Some answer) observed equal).
+    destruct (template_partial_shortcut (K.syntax l) (K.syntax h)) in computed.
+    + exists true. split; [exact computed|reflexivity].
+    + exists answer. split; [exact computed|exact (fun accepted => accepted)].
 Qed.
 
 Local Lemma ranked_observe_after_heads Γ a b D E s r l h answer :
@@ -20346,7 +20434,7 @@ Proof.
   intros left right exposedL exposedR [answer [observed accepts]].
   pose proof (result := run_coupled_type_residuals_observe wfΣ hInj hNorm translated transparent
     Γ l h u v (quote Γ l) (quote Γ h) (Some answer) left right exposedL exposedR observed).
-  destruct (template_partial_shortcut (K.syntax (quote Γ l)) (K.syntax (quote Γ h))).
+  destruct (input_or_head_shortcut _ _ _ _) in result.
   - exists true. split; [exact result|reflexivity].
   - exists answer. exact (conj result accepts).
 Qed.
@@ -20723,7 +20811,7 @@ Proof.
     left.
     pose proof (stitched := run_coupled_type_residuals_observe wfΣ hInj hNorm translated transparent
       Γ a b u v (quote Γ l) (quote Γ h) (Some answer) typedL typedR exposedL exposedR observed).
-    destruct (template_partial_shortcut (K.syntax (quote Γ a)) (K.syntax (quote Γ b))).
+    destruct (input_or_head_shortcut _ _ _ _) in stitched.
     + exists true. split; [exact stitched|reflexivity].
     + exists answer. split; [exact stitched|].
       intros joined. apply accepts.
@@ -20879,7 +20967,7 @@ Proof.
     measured smaller) as [decision [observed accepts]].
   pose proof (stitched := run_coupled_type_residuals_observe wfΣ hInj hNorm translated transparent
     Γ X Y s r _ _ (Some decision) typedX typedY exposeL exposeR observed).
-  destruct (template_partial_shortcut (K.syntax (quote Γ X)) (K.syntax (quote Γ Y))).
+  destruct (input_or_head_shortcut _ _ _ _) in stitched.
   - exists true. split; [exact stitched|reflexivity].
   - exists decision. split; [exact stitched|].
     intro joined. apply accepts.
@@ -23158,7 +23246,29 @@ Proof.
     destruct (counted_split_operand Δ target Y r rawR usedR count earlier boundR movedR sourceY workR)
       as [(h & <- & sourceR & convertedR & stopR & exposedR)].
     assert (progress : coupled_value_progress target X Y).
-    { destruct (ranked_rigid_sorted_heads target l h) eqn:rigid.
+    { destruct (template_partial_shortcut (trans l) (trans h)) eqn:head_shortcut.
+      { exists true. split; [|reflexivity].
+        apply (run_coupled_after_exposure_tree declarations universes transparent (locals target)
+          (quote target X) (quote target Y) (quote target l) (quote target h)).
+        - pose proof (marked := H.term_relevance_typed wfΣ hInj hNorm declarations target X
+            (tSort s) (Sort.super s) (template_completed_environment_view wfΣ declarations translated)
+            typedX (type_Sort Σ target s (typing_wf_local typedX) (typing_wf_sort wfΣ typedX))).
+          rewrite marked. destruct s; reflexivity.
+        - pose proof (marked := H.term_relevance_typed wfΣ hInj hNorm declarations target Y
+            (tSort r) (Sort.super r) (template_completed_environment_view wfΣ declarations translated)
+            typedY (type_Sort Σ target r (typing_wf_local typedY) (typing_wf_sort wfΣ typedY))).
+          rewrite marked. destruct r; reflexivity.
+        - generalize (template_native_disjoint_code_false wfΣ hNorm hInj target X Y s typedX).
+          generalize (trans X), (trans Y). intros U V. destruct U, V; trivial.
+        - exact exposedL.
+        - exact exposedR.
+        - unfold coupled_residuals.
+          assert (encoded : template_partial_shortcut (K.syntax (quote target l))
+            (K.syntax (quote target h)) = true).
+          { exact (eq_trans (read_shortcut (length target) (trans l) (trans h)) head_shortcut). }
+          rewrite encoded. constructor.
+        - exact (eq_trans (read_shortcut (length target) (trans X) (trans Y)) shortcut). }
+      destruct (ranked_rigid_sorted_heads target l h) eqn:rigid.
       - apply (ranked_rigid_sort_progress target X Y s r typedX typedY).
         exact (sq (l; (h; (exposedL, (exposedR, (convertedL, (convertedR, (stopL, (stopR, rigid))))))))).
       - destruct (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) eqn:products.
@@ -24514,8 +24624,7 @@ Local Lemma run_coupled_residual_observation decls ops unfolds ctx lhs rhs left 
   expose_coupled decls ops unfolds ctx Relevant rhs ↦ right ->
   run_coupled decls ops unfolds ctx lhs rhs ↦ result ->
   orec_returns (kernel_step decls ops unfolds)
-    (dispatch_residuals ops ctx left right lift_comparison
-      (fun _ => compare_coupled_other decls ops ctx left right)) result.
+    (coupled_residuals decls ops ctx left right) result.
 Proof.
   intros relL relR native different seenL seenR observed.
   pose (body := kernel_step decls ops unfolds).
@@ -24565,7 +24674,7 @@ Proof.
   destruct (template_partial_shortcut (K.syntax lhs) (K.syntax rhs)) eqn:initial.
   { specialize (shortcut eq_refl). discriminate. }
   exists answer. split; [|exact (fun accepted => accepted)].
-  exact (run_coupled_after_exposure decls ops unfolds ctx bodyL bodyR left right
+  exact (run_coupled_after_exposure_tree decls ops unfolds ctx bodyL bodyR left right
     relBL relBR bodies headL headR (Some answer)
     (run_coupled_residual_observation decls ops unfolds ctx lhs rhs left right (Some answer)
       relL relR native initial seenL seenR observed) body_eq).

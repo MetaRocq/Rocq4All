@@ -1825,6 +1825,9 @@ The measured neutral classifier also reuses structural observations for
 ready heads under matching projections.
 An observed rejection of neutral application heads decides the application
 before any argument comparison is needed.
+After both operands are exposed, the coupled checker also tries the verified
+syntactic shortcut on their heads before inferring an eta carrier or dispatching
+a neutral comparison. The measured replay proof preserves the exact verdict.
 The split-context theorem requires progress for the remaining neutral
 comparisons. The domain, codomain, and accepted shortcut cases are proved
 within the induction.
