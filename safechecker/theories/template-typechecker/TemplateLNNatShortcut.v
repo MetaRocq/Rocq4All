@@ -1,0 +1,601 @@
+(* Distributed under the terms of the MIT license. *)
+(** A Nat literal arithmetic shortcut for the locally nameless kernel
+    conversion.  At a comparison request whose sides look like a literal
+    and an arithmetic computation, the shortcut validates the request with
+    the reference arithmetic checks and evaluates both sides with the native
+    weak head evaluator.  It answers [Some true] when both results coincide
+    syntactically; otherwise the request goes to the unchanged kernel step. *)
+From Stdlib Require Import List Bool PeanoNat Lia.
+From Equations.Prop Require Import DepElim.
+From MetaRocq.Utils Require Import utils PartialFixpoint CertifiedShortcut.
+From MetaRocq.Common Require Import config BasicAst Universes NatRegistration.
+From MetaRocq.Common Require NatLit.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
+ PCUICPrimitiveFree PCUICNatLiteralShape PCUICNatLiteralSyntax PCUICNatLiteralTyping
+ PCUICNatLiteralInversion PCUICNatLiteralInjectivity PCUICAnnotatedCumulTyping PCUICClosedTyp.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
+ PCUICNormalComparisonInduction.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateSyntaxEquality
+ TemplateNatBooleanType TemplateNatLiteralInference.
+From MetaRocq.SafeChecker Require Import PCUICSafeConversionView TemplateConversion TemplateConversionPartial
+ TemplateConversionTwoContexts TemplateConversionOrigins TemplateConversionSplitNeutrals TemplateConversionSplitTotality
+ TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectConversionModel TemplateNatBooleanFrameValidation TemplateNatArithmeticValidation TemplateNatArithmeticBackend
+ TemplateNatCheckedNumeral TemplateNatArithmeticEvaluator TemplateCertifiedStrategy TemplateNatOracleRegistry
+ TemplateNatLocalBooleanHeadProposal.
+From MetaRocq.PCUIC Require Import PCUICNatBoolean PCUICNatBooleanInjectivity.
+From MetaRocq.UntypedSafeChecker Require Import OracleWhnfStatement OracleWhnfEvaluator OracleNatSpine OracleNatRule.
+From MetaRocq.Common Require Import Kernames Reflect.
+From MetaRocq.Template Require Ast TemplateBasicAst.
+From MetaRocq.PCUIC Require Import PCUICGuardSpecification PCUICAnnotatedTypingBoundary.
+From MetaRocq.UntypedSafeChecker Require Import UntypedConversionSoundness UntypedConversionStepSoundness.
+From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback TemplateLNKernelSubstitution
+  TemplateLNKernelConversion TemplateNatContextStage TemplateNatStagedContext TemplateNatOracleProposal.
+From Partial Require Import Partial Util PFix.
+
+Module TemplateLNNatShortcut.
+Module C := TemplateLNKernelConversion.TemplateLNKernelConversion.
+Import C.
+Module K := TemplateLNKernelReadback.
+Module H := TemplateLNKernelSubstitution.
+
+(** The natural number type nominated by the literal side of a triggered
+    comparison, with [true] when that side is a Boolean constructor. *)
+Definition shortcut_family (t : Ast.term) : option (bool * inductive) :=
+  match t with
+  | Ast.tNat ind _ => Some (false, ind)
+  | Ast.tConstruct ind _ _ =>
+      if String.eqb ind.(inductive_mind).2 "[""Bool""]@0" then Some (true, oracle_natural ind)
+      else Some (false, oracle_natural ind)
+  | Ast.tApp (Ast.tConstruct ind _ _) _ => Some (false, oracle_natural ind)
+  | Ast.tApp (Ast.tConst kn _) [_; Ast.tNat ind _; _] => Some (false, ind)
+  | Ast.tApp (Ast.tConst kn _) [_; _] => Some (false, oracle_natural (mkInd kn 0))
+  | _ => None
+  end.
+
+Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : option (bool * inductive) :=
+  if oracle_trigger (K.syntax lhs) (K.syntax rhs) then
+    match H.term_relevance declarations locals lhs, H.term_relevance declarations locals rhs with
+    | Some Relevant, Some Relevant =>
+        if oracle_literal_shape (K.syntax lhs) then shortcut_family (K.syntax lhs)
+        else shortcut_family (K.syntax rhs)
+    | _, _ => None
+    end
+  else None.
+
+(** Fixpoints are not accepted by the validation of the operands. *)
+Definition shortcut_guard (_ : bool) (_ : Ast.Env.context) (_ : TemplateBasicAst.mfixpoint Ast.term) : bool :=
+  false.
+
+Definition shortcut_validate declarations universes valid_sort valid_instance context :=
+  @arithmetic_stage_validate arithmetic_stage_context declarations universes valid_sort valid_instance context.
+
+(** Whether two raw terms evaluate to the same form. *)
+Definition same_evaluation (eval : Ast.Env.context -> Ast.term -> option Ast.term)
+    context lhs rhs : bool :=
+  match eval context lhs, eval context rhs with
+  | Some w, Some w' => eqb_template_term w w'
+  | _, _ => false
+  end.
+
+Lemma same_evaluation_true eval context lhs rhs :
+  same_evaluation eval context lhs rhs = true ->
+  exists w, eval context lhs = Some w /\ eval context rhs = Some w.
+Proof.
+  unfold same_evaluation.
+  destruct (eval context lhs) as [w|]; [|discriminate].
+  destruct (eval context rhs) as [w'|]; [|discriminate].
+  destruct (eqb_template_term_spec w w') as [<-|]; [|discriminate].
+  intros _. exists w. split; reflexivity.
+Qed.
+
+Definition shortcut_answer_at fuel declarations universes ind flags context lhs rhs : bool :=
+  oracle_rule_scope ind flags (fun _ =>
+    same_evaluation (oracle_eval declarations universes ind flags fuel) context lhs rhs).
+
+
+Definition shortcut_roundtrip (locals : K.context) (lhs rhs : K.term) : bool :=
+  let size := length locals in
+  C.same_encoded_context (K.read_context (K.close_context locals)) locals &&
+  eqb_template_term (K.syntax (K.read size (K.close size lhs))) (K.syntax lhs) &&
+  eqb_template_term (K.syntax (K.read size (K.close size rhs))) (K.syntax rhs).
+
+(** The partial part: the round trip of the request through the de Bruijn
+    syntax, the reference validations of the context and of both sides, the
+    registration of the operations, and the evaluation of both sides. *)
+Definition shortcut_check_with
+    (answer : inductive -> oracle_flags -> Ast.Env.context -> Ast.term -> Ast.term -> bool)
+    declarations universes valid_sort valid_instance
+    (boolean : bool) (ind : inductive) (locals : K.context) (lhs rhs : K.term)
+    : partial (option bool) :=
+  let size := length locals in
+  let context := K.close_context locals in
+  let left := K.close size lhs in
+  let right := K.close size rhs in
+  if shortcut_roundtrip locals lhs rhs then
+  let family := if boolean then oracle_boolean ind else ind in
+  match template_nat_literal_type declarations ind,
+        template_boolean_literal_type declarations (oracle_boolean ind) with
+  | Some _, Some _ =>
+    direct_bind (shortcut_validate declarations universes valid_sort valid_instance context) (fun _ =>
+    direct_bind (arithmetic_guarded_term_check declarations universes valid_sort valid_instance
+       shortcut_guard family context left) (fun _ =>
+    direct_bind (arithmetic_guarded_term_check declarations universes valid_sort valid_instance
+       shortcut_guard family context right) (fun _ =>
+    p_bind (oracle_registration_share declarations universes ind (oracle_boolean ind)
+      (oracle_registration declarations universes valid_sort valid_instance
+       ind (oracle_boolean ind))) (fun flags =>
+    p_ret (Some (answer ind flags context left right))))))
+  | _, _ => p_ret None
+  end
+  else p_ret None.
+
+(** The check with the evaluation of the arithmetic oracle as its answer. *)
+Definition shortcut_check fuel declarations universes valid_sort valid_instance :=
+  shortcut_check_with (shortcut_answer_at fuel declarations universes) declarations universes
+    valid_sort valid_instance.
+
+Definition shortcut_step fuel declarations universes unfolds valid_sort valid_instance
+    (q : kernel_request) : orec kernel_request kernel_response (kernel_response q) :=
+  match q as q' return orec kernel_request kernel_response (kernel_response q') with
+  | comparison_request (compare locals lhs rhs) =>
+      match shortcut_plan declarations locals lhs rhs with
+      | Some (boolean, ind) =>
+          orec_bind (o_lift (shortcut_check fuel declarations universes valid_sort valid_instance
+            boolean ind locals lhs rhs)) (fun fired =>
+          match fired with
+          | Some true => o_ret (Some true)
+          | _ => kernel_step declarations universes unfolds
+              (comparison_request (compare locals lhs rhs))
+          end)
+      | None => kernel_step declarations universes unfolds
+          (comparison_request (compare locals lhs rhs))
+      end
+  | q' => kernel_step declarations universes unfolds q'
+  end.
+
+Section ShortCache.
+Context (step : forall q : kernel_request, orec kernel_request kernel_response (kernel_response q)).
+
+Definition short_cached_kernel_step (q : cached_request) :
+    orec cached_request cached_response (cached_response q) :=
+  match q as state return orec cached_request cached_response (cached_response state) with
+  | (request, entries) =>
+      match request as req return orec cached_request cached_response (kernel_response req * exposure_cache) with
+      | exposure_request locals Relevant subject =>
+          match find_exposure locals subject entries with
+          | Some residual => o_ret (residual, entries)
+          | None => C.thread_exposure_cache (step (exposure_request locals Relevant subject)) entries
+              (fun residual updated => (residual, remember_exposure locals subject residual updated))
+          end
+      | req => C.thread_exposure_cache (step req) entries pair
+      end
+  end.
+
+Definition short_exposure_cache_valid (entries : exposure_cache) : Prop :=
+  Forall (fun entry => graph step (exposure_request entry.(cached_locals) Relevant entry.(cached_subject))
+    entry.(cached_residual)) entries.
+
+Local Lemma short_find_exposure_sound locals subject entries residual :
+  short_exposure_cache_valid entries ->
+  find_exposure locals subject entries = Some residual ->
+  graph step (exposure_request locals Relevant subject) residual.
+Proof.
+  intros valid. induction valid as [|[ctx input answer] entries known valid IH]; cbn; [discriminate|].
+  destruct (eqb_template_term (K.syntax subject) (K.syntax input) &&
+    C.same_encoded_context locals ctx) eqn:matches; [|exact IH].
+  intros [= <-]. apply andb_true_iff in matches as [term_equal context_equal].
+  apply (ReflectEq.elimP (eqb_template_term_spec _ _)) in term_equal.
+  apply C.same_encoded_context_sound in context_equal. subst ctx.
+  destruct subject, input. cbn in term_equal. now subst.
+Qed.
+
+Local Lemma short_remember_exposure_valid locals subject residual entries :
+  graph step (exposure_request locals Relevant subject) residual ->
+  short_exposure_cache_valid entries ->
+  short_exposure_cache_valid (remember_exposure locals subject residual entries).
+Proof.
+  intros known valid. constructor; [exact known|].
+  unfold short_exposure_cache_valid in *. generalize 7.
+  induction valid; destruct n; cbn; auto.
+Qed.
+
+Local Definition short_cache_reply_sound (q : cached_request) (answer : cached_response q) : Prop :=
+  short_exposure_cache_valid (snd q) -> graph step (fst q) (fst answer) /\ short_exposure_cache_valid (snd answer).
+
+Inductive short_cached_returns {T} : orec cached_request cached_response T -> T -> Prop :=
+| short_cached_return result : short_cached_returns (o_ret result) result
+| short_cached_guard (P : hProp) next result (witness : P) :
+    short_cached_returns (next witness) result -> short_cached_returns (o_grd P next) result
+| short_cached_call q next answer result :
+    short_cache_reply_sound q answer ->
+    short_cached_returns (next answer) result -> short_cached_returns (o_rec q next) result.
+
+Derive Signature for short_cached_returns.
+
+Local Lemma short_thread_exposure_cache_sound {A B} (tree : orec kernel_request kernel_response A)
+    entries (finish : A -> exposure_cache -> B) result :
+  short_exposure_cache_valid entries ->
+  short_cached_returns (C.thread_exposure_cache tree entries finish) result ->
+  exists answer updated, orec_returns step tree answer /\ short_exposure_cache_valid updated /\
+    result = finish answer updated.
+Proof.
+  revert entries result.
+  induction tree as [answer|P next IH|q next IH]; intros entries result valid execution;
+    cbn [C.thread_exposure_cache] in execution; depelim execution.
+  - exists answer, entries. repeat split; constructor || assumption.
+  - destruct (IH witness entries _ valid execution) as (answer & updated & observed & ready & ->).
+    exists answer, updated. repeat split; auto. econstructor; exact observed.
+  - destruct answer as [value updated]. cbn in H, execution.
+    destruct (H valid) as [observed ready].
+    destruct (IH value updated _ ready execution) as (answer & final & rest & final_valid & ->).
+    exists answer, final. repeat split; auto. econstructor; eassumption.
+Qed.
+
+Local Lemma short_cached_kernel_step_sound q answer :
+  short_cached_returns (short_cached_kernel_step q) answer -> short_cache_reply_sound q answer.
+Proof.
+  destruct q as [q entries], q as [compare|locals rel subject].
+  - intros execution valid.
+    apply (short_thread_exposure_cache_sound _ _ _ _ valid) in execution
+      as (result & updated & observed & ready & ->).
+    split; [now apply orec_returns_graph|exact ready].
+  - destruct rel.
+    + cbn [short_cached_kernel_step].
+      destruct (find_exposure locals subject entries) as [cached|] eqn:found.
+      * intros execution valid. depelim execution.
+        split; [eapply short_find_exposure_sound; eassumption|exact valid].
+      * intros execution valid.
+        apply (short_thread_exposure_cache_sound _ _ _ _ valid) in execution
+          as (result & updated & observed & ready & ->).
+        assert (head : graph step (exposure_request locals Relevant subject) result)
+          by now apply orec_returns_graph.
+        split; [exact head|now apply short_remember_exposure_valid].
+    + intros execution valid.
+      apply (short_thread_exposure_cache_sound _ _ _ _ valid) in execution
+        as (result & updated & observed & ready & ->).
+      split; [now apply orec_returns_graph|exact ready].
+Qed.
+
+Local Lemma short_cached_graph_returns q tree answer :
+  @orec_graph cached_request cached_response short_cached_kernel_step q tree answer ->
+  short_cached_returns tree answer.
+Proof.
+  intros execution. induction execution.
+  - constructor.
+  - eapply short_cached_guard; eassumption.
+  - econstructor; [eapply short_cached_kernel_step_sound|]; eassumption.
+Qed.
+
+Theorem short_cached_kernel_sound q entries answer updated :
+  short_exposure_cache_valid entries ->
+  graph short_cached_kernel_step (q, entries) (answer, updated) ->
+  graph step q answer /\ short_exposure_cache_valid updated.
+Proof.
+  intros valid execution.
+  exact (short_cached_kernel_step_sound _ _ (short_cached_graph_returns _ _ _ execution) valid).
+Qed.
+
+Local Lemma short_cached_kernel_step_complete q result :
+  (forall B entries (finish : kernel_response q -> exposure_cache -> B),
+    short_exposure_cache_valid entries ->
+    exists updated, short_exposure_cache_valid updated /\
+      orec_returns short_cached_kernel_step
+        (C.thread_exposure_cache (step q) entries finish) (finish result updated)) ->
+  forall entries, short_exposure_cache_valid entries -> graph step q result ->
+  exists updated, short_exposure_cache_valid updated /\
+    graph short_cached_kernel_step (q, entries) (result, updated).
+Proof.
+  intros execute entries valid observed.
+  unfold graph.
+  destruct q as [compare|locals rel subject].
+  - destruct (execute _ entries pair valid) as [updated [ready run]].
+    exists updated. split; [exact ready|now apply orec_returns_graph].
+  - destruct rel.
+    + cbn [short_cached_kernel_step].
+      destruct (find_exposure locals subject entries) as [cached|] eqn:found.
+      * pose proof (hit := short_find_exposure_sound locals subject entries cached valid found).
+        pose proof (same := graph_functional step (exposure_request locals Relevant subject)
+          cached result hit observed).
+        change (cached = result) in same. subst cached.
+        exists entries. split; [exact valid|constructor].
+      * destruct (execute _ entries
+          (fun head cache => (head, remember_exposure locals subject head cache)) valid)
+          as [updated [ready run]].
+        exists (remember_exposure locals subject result updated). split.
+        -- now apply short_remember_exposure_valid.
+        -- now apply orec_returns_graph.
+    + destruct (execute _ entries pair valid) as [updated [ready run]].
+      exists updated. split; [exact ready|now apply orec_returns_graph].
+Qed.
+
+Local Lemma short_thread_exposure_cache_complete q
+    (tree : orec kernel_request kernel_response (kernel_response q)) result :
+  @orec_graph kernel_request kernel_response step q tree result ->
+  forall B entries (finish : kernel_response q -> exposure_cache -> B),
+    short_exposure_cache_valid entries ->
+    exists updated, short_exposure_cache_valid updated /\
+      orec_returns short_cached_kernel_step (C.thread_exposure_cache tree entries finish) (finish result updated).
+Proof.
+  intros execution. induction execution; intros B entries finish valid.
+  - exists entries. split; [exact valid|constructor].
+  - destruct (IHexecution B entries finish valid) as [updated [ready run]].
+    exists updated. split; [exact ready|]. econstructor. exact run.
+  - edestruct (short_cached_kernel_step_complete _ _ IHexecution1 entries valid) as [next [ready called]];
+      [eassumption|].
+    destruct (IHexecution2 B next finish ready) as [updated [final run]].
+    exists updated. split; [exact final|].
+    exact (@returns_call cached_request cached_response short_cached_kernel_step B (x, entries)
+      _ (v, next) (finish w updated) called run).
+Qed.
+
+Theorem short_cached_kernel_complete q entries result :
+  short_exposure_cache_valid entries ->
+  graph step q result ->
+  exists updated, short_exposure_cache_valid updated /\ graph short_cached_kernel_step (q, entries) (result, updated).
+Proof.
+  intros valid observed. eapply short_cached_kernel_step_complete; [|exact valid|exact observed].
+  exact (short_thread_exposure_cache_complete q _ _ observed).
+Qed.
+
+Definition short_run_cached_request (q : kernel_request) : partial (kernel_response q) :=
+  p_bind (computational_pfix short_cached_kernel_step (q, []))
+    (fun answer => p_ret (fst answer)).
+
+Theorem short_run_cached_request_spec q result :
+  short_run_cached_request q ↦ result <-> computational_pfix step q ↦ result.
+Proof.
+  unfold short_run_cached_request. split.
+  - intros observed.
+    destruct (arithmetic_validation_bind_inv _ _ _ observed) as [[answer updated] [cached computed]].
+    apply arithmetic_validation_return_inv in computed. cbn in computed. subst answer.
+    apply (proj1 (computational_pfix_graph_iff step q result)).
+    apply (proj2 (computational_pfix_graph_iff short_cached_kernel_step (q, []) (result, updated))) in cached.
+    exact (proj1 (short_cached_kernel_sound q [] result updated (Forall_nil _) cached)).
+  - intros observed. apply (proj2 (computational_pfix_graph_iff step q result)) in observed.
+    destruct (short_cached_kernel_complete q [] result (Forall_nil _) observed) as [updated [_ cached]].
+    eapply hasdef_bind.
+    + exact (proj1 (computational_pfix_graph_iff short_cached_kernel_step (q, []) (result, updated)) cached).
+    + apply hasdef_ret.
+Qed.
+End ShortCache.
+
+Definition run_short_request fuel declarations universes unfolds valid_sort valid_instance :=
+  short_run_cached_request (shortcut_step fuel declarations universes unfolds valid_sort valid_instance).
+
+Definition run_short fuel declarations universes unfolds valid_sort valid_instance locals lhs rhs :=
+  run_short_request fuel declarations universes unfolds valid_sort valid_instance
+    (comparison_request (compare locals lhs rhs)).
+
+(** The cumulativity runner with the shortcut in its comparisons; the
+    exposures stay those of the cached kernel. *)
+Definition run_short_cumul fuel declarations universes unfolds valid_sort valid_instance locals lhs rhs
+    : partial (option bool) :=
+  computational_pfix
+    (cumul_step_with universes (expose_cached declarations universes unfolds)
+      (run_short fuel declarations universes unfolds valid_sort valid_instance))
+    (cumul locals lhs rhs).
+
+
+Section ShortSoundness.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ) {retro : RetroknowledgeWellformed Σ}
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations)
+  (unfolds : kername -> bool) (fuel : nat)
+  (valid_sort : Sort.t -> bool) (valid_instance : _ -> _ -> bool)
+  (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
+  (instances : forall uctx u, valid_instance uctx u = true <->
+    consistent_instance_ext Σ uctx u).
+Local Abbreviation universes := (template_universes Σ).
+Local Abbreviation step := (shortcut_step fuel declarations universes unfolds valid_sort valid_instance).
+
+Local Lemma short_returns_guard {T} (P : hProp) next (result : T) :
+  kernel_returns (Σ := Σ) (o_grd P next) result -> exists witness, kernel_returns (Σ := Σ) (next witness) result.
+Proof. intros execution. depelim execution. eauto. Qed.
+
+Local Lemma short_returns_ret {T} (value result : T) :
+  kernel_returns (Σ := Σ) (o_ret value) result -> value = result.
+Proof. intros execution. now depelim execution. Qed.
+
+(** Two relevant sides evaluated to the same weak head form are joined. *)
+Local Lemma evaluated_join (eval : Ast.Env.context -> Ast.term -> option Ast.term) Γ0 lhs0 rhs0
+  (left_eval : whnf_sound (Σ := Σ) Γ0 lhs0 (eval Γ0 lhs0))
+  (right_eval : whnf_sound (Σ := Σ) Γ0 rhs0 (eval Γ0 rhs0))
+  Γ t1 u1 A B w (left_typed : Σ ⨾ Γ ⊢ t1 : A) (right_typed : Σ ⨾ Γ ⊢ u1 : B) comparable :
+  Γ0 = trans_local Γ -> lhs0 = trans t1 -> rhs0 = trans u1 ->
+  H.term_relevance declarations (K.read_context (trans_local Γ)) (K.read (length (trans_local Γ)) (trans t1)) = Some Relevant ->
+  H.term_relevance declarations (K.read_context (trans_local Γ)) (K.read (length (trans_local Γ)) (trans u1)) = Some Relevant ->
+  eval Γ0 lhs0 = Some w -> eval Γ0 rhs0 = Some w ->
+  comparable_join (Σ := Σ) Γ t1 u1 A B comparable.
+Proof.
+  intros -> -> -> rel_left rel_right left_value right_value.
+  pose proof (view_env := TemplateConversionEnvironmentModel.template_completed_environment_view wfΣ declarations translated).
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) left_typed) as [sA sorted_left].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) right_typed) as [sB sorted_right].
+  rewrite trans_local_length in rel_left, rel_right.
+  rewrite (H.term_relevance_typed wfΣ hInj hNorm declarations Γ t1 A sA view_env left_typed sorted_left) in rel_left.
+  rewrite (H.term_relevance_typed wfΣ hInj hNorm declarations Γ u1 B sB view_env right_typed sorted_right) in rel_right.
+  assert (left_sort : Sort.is_sprop sA = false).
+  { destruct sA; cbn [relevance_of_sort relevance_of_family Sort.to_family Sort.is_sprop] in *; congruence. }
+  assert (right_sort : Sort.is_sprop sB = false).
+  { destruct sB; cbn [relevance_of_sort relevance_of_family Sort.to_family Sort.is_sprop] in *; congruence. }
+  destruct (left_eval Γ t1 A sA eq_refl eq_refl left_typed sorted_left
+    left_sort w left_value) as [[t0 [left_erased left_conv]]].
+  destruct (right_eval Γ u1 B sB eq_refl eq_refl right_typed sorted_right
+    right_sort w right_value) as [[u0 [right_erased right_conv]]].
+  pose proof (joined := shortcut_sound wfΣ hInj hHeads hNorm hComparison (trans_local Γ) w w
+    (TemplateConversionSplitNeutrals.TemplateConversionTwoContextsProgress.template_partial_shortcut_reflexive w)
+    eq_refl Γ t0 u0 eq_refl (eq_sym left_erased) (eq_sym right_erased)).
+  apply (comparable_join_conversions wfΣ hInj hNorm comparable left_typed right_typed left_conv right_conv).
+  apply joined.
+  - exact (conv_typing wfΣ _ _ _ _ left_conv).2.
+  - exact (conv_typing wfΣ _ _ _ _ right_conv).2.
+Qed.
+
+(** A fired shortcut is sound: both sides are converted to their evaluated
+    forms, which coincide. *)
+(** A fired check provides a sound evaluator under which both sides of the
+    closed request evaluate to the same form. *)
+(** The evaluator of a registered family is sound. *)
+Lemma shortcut_oracle_eval_sound ind nat_type bool_type flags depth :
+  template_nat_literal_type declarations ind = Some nat_type ->
+  template_boolean_literal_type declarations (oracle_boolean ind) = Some bool_type ->
+  oracle_registration declarations universes valid_sort valid_instance ind (oracle_boolean ind) ↦ flags ->
+  eval_sound (Σ := Σ) (oracle_eval declarations universes ind flags depth).
+Proof.
+  intros nat_checked bool_checked registered.
+  destruct (template_nat_literal_type_sound Σ wfΣ hNorm hInj declarations [] ind (NatLit.of_N 0) nat_type
+    translated (ltac:(constructor)) nat_checked) as [[typed_native _]].
+  destruct (literal_typed_metadata Σ [] (tNat ind (NatLit.of_N 0)) (tInd ind [] []) typed_native)
+    as [md [[view found] member]].
+  destruct ind as [key index]; cbn in member; subst index.
+  destruct (template_boolean_literal_type_metadata _ _ _ translated bool_checked) as [[bmd [bfound bview]]].
+  pose proof (oracle_registration_sound wfΣ hInj hHeads hNorm hComparison translated view found
+    bview bfound valid_sort valid_instance sorts instances flags registered) as ops_sound.
+  exact (evaluator_sound wfΣ hInj hHeads hNorm translated (oracle_keep (mkInd key 0) flags) _
+      (nat_rule_sound wfΣ hInj hHeads hNorm hComparison view found bview bfound _ depth ops_sound)
+      depth).
+Qed.
+
+(** The inversion of a fired check, for any answer. *)
+Lemma shortcut_check_with_fires answer boolean ind locals lhs rhs :
+  shortcut_check_with answer declarations universes valid_sort valid_instance boolean ind locals lhs rhs ↦ Some true ->
+  exists nat_type bool_type flags,
+    template_nat_literal_type declarations ind = Some nat_type /\
+    template_boolean_literal_type declarations (oracle_boolean ind) = Some bool_type /\
+    oracle_registration declarations universes valid_sort valid_instance ind (oracle_boolean ind) ↦ flags /\
+    answer ind flags (K.close_context locals) (K.close (length locals) lhs) (K.close (length locals) rhs) = true.
+Proof.
+  intros observed. unfold shortcut_check_with in observed. cbv zeta in observed.
+  destruct (shortcut_roundtrip _ _ _);
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  destruct (template_nat_literal_type declarations ind) as [nat_type|] eqn:nat_checked;
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  destruct (template_boolean_literal_type declarations (oracle_boolean ind)) as [bool_type|] eqn:bool_checked;
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  apply arithmetic_validation_bind_inv in observed.
+  destruct observed as [[checked|] [_ observed]];
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  apply arithmetic_validation_bind_inv in observed.
+  destruct observed as [[left_result|] [_ observed]];
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  apply arithmetic_validation_bind_inv in observed.
+  destruct observed as [[right_result|] [_ observed]];
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  apply arithmetic_validation_bind_inv in observed.
+  destruct observed as [flags [registered observed]].
+  apply arithmetic_validation_return_inv in observed.
+  unfold oracle_registration_share in registered.
+  pose proof (f_equal (fun o => match o with Some b => b | None => false end) observed) as answered.
+  cbv beta iota in answered. clear observed.
+  exists nat_type, bool_type, flags.
+  split; [first [exact nat_checked|reflexivity]|]. split; [first [exact bool_checked|reflexivity]|]. split; [exact registered|].
+  exact answered.
+Qed.
+
+Lemma shortcut_check_evaluates boolean ind locals lhs rhs :
+  shortcut_check fuel declarations universes valid_sort valid_instance boolean ind locals lhs rhs ↦ Some true ->
+  exists eval, eval_sound (Σ := Σ) eval /\
+    same_evaluation eval (K.close_context locals) (K.close (length locals) lhs)
+      (K.close (length locals) rhs) = true.
+Proof.
+  intros observed.
+  destruct (shortcut_check_with_fires _ boolean ind locals lhs rhs observed)
+    as [nat_type [bool_type [flags [nat_checked [bool_checked [registered answered]]]]]].
+  exists (oracle_eval declarations universes ind flags fuel).
+  split; [exact (shortcut_oracle_eval_sound ind _ _ flags fuel nat_checked bool_checked registered)
+    |exact answered].
+Qed.
+
+Lemma shortcut_check_sound boolean ind locals lhs rhs :
+  shortcut_plan declarations locals lhs rhs = Some (boolean, ind) ->
+  shortcut_check fuel declarations universes valid_sort valid_instance boolean ind locals lhs rhs ↦ Some true ->
+  TemplateLNKernelConversion.TemplateLNKernelConversion.reply_sound (Σ := Σ) (compare locals lhs rhs) (Some true).
+Proof.
+  intros plan observed Γ0 t u -> -> -> _ Γ t1 u1 -> -> -> A B left_typed right_typed comparable.
+  unfold shortcut_plan in plan.
+  destruct (oracle_trigger _ _); [|discriminate plan].
+  destruct (H.term_relevance declarations _ (K.read _ (trans t1))) as [[|]|] eqn:rel_left;
+    try discriminate plan.
+  destruct (H.term_relevance declarations _ (K.read _ (trans u1))) as [[|]|] eqn:rel_right;
+    try discriminate plan.
+  clear plan.
+  destruct (shortcut_check_evaluates boolean ind _ _ _ observed) as [eval [evaluation answered]].
+  rewrite K.read_context_length, K.close_read_context, !K.close_read in answered.
+  destruct (same_evaluation_true _ _ _ _ answered) as [w [left_value right_value]].
+  exact (evaluated_join _ _ _ _ (proj1 (evaluation (trans_local Γ) (trans t1))) (proj1 (evaluation (trans_local Γ) (trans u1)))
+    Γ t1 u1 A B w left_typed right_typed comparable eq_refl eq_refl eq_refl rel_left rel_right left_value right_value).
+Qed.
+
+Local Lemma shortcut_step_sound q result :
+  kernel_returns (Σ := Σ) (step q) result ->
+  TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_reply_sound (Σ := Σ) q result.
+Proof.
+  destruct q as [[locals lhs rhs|locals lhs rhs]|ctx rel subject];
+    [|exact (TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_step_sound
+      wfΣ hInj hHeads hNorm hComparison translated unfolds _ result)
+     |exact (TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_step_sound
+      wfΣ hInj hHeads hNorm hComparison translated unfolds _ result)].
+  unfold step, shortcut_step.
+  destruct (shortcut_plan declarations locals lhs rhs) as [[boolean ind]|] eqn:plan;
+    [|exact (TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_step_sound
+      wfΣ hInj hHeads hNorm hComparison translated unfolds _ result)].
+  intros execution. cbn [o_lift orec_bind] in execution.
+  apply short_returns_guard in execution as [ready execution].
+  destruct (value _ ready) as [[|]|] eqn:fired.
+  - apply short_returns_ret in execution. subst result.
+    apply (shortcut_check_sound boolean ind locals lhs rhs plan).
+    apply (proj2 (hasdef_equiv _ _ ready)). exact fired.
+  - exact (TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_step_sound
+      wfΣ hInj hHeads hNorm hComparison translated unfolds _ result execution).
+  - exact (TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_step_sound
+      wfΣ hInj hHeads hNorm hComparison translated unfolds _ result execution).
+Qed.
+
+Local Lemma shortcut_graph_replies q tree result :
+  @orec_graph kernel_request kernel_response step q tree result ->
+  kernel_returns (Σ := Σ) tree result.
+Proof.
+  intros execution. induction execution.
+  - constructor.
+  - econstructor. eassumption.
+  - econstructor; [eapply shortcut_step_sound|]; eassumption.
+Qed.
+
+Theorem run_short_sound Γ lhs rhs result :
+  run_short fuel declarations universes unfolds valid_sort valid_instance (K.read_context Γ)
+    (K.read (length Γ) lhs) (K.read (length Γ) rhs) ↦ result ->
+  comparison_sound (Σ := Σ) Γ lhs rhs result.
+Proof.
+  intros observed. unfold run_short, run_short_request in observed.
+  apply short_run_cached_request_spec in observed.
+  set (q := comparison_request (compare (K.read_context Γ) (K.read (length Γ) lhs) (K.read (length Γ) rhs))) in *.
+  apply (proj2 (computational_pfix_graph_iff step q result)) in observed.
+  pose proof (shortcut_step_sound q result (shortcut_graph_replies q _ result observed)) as sound.
+  exact (sound Γ lhs rhs eq_refl eq_refl eq_refl).
+Qed.
+
+Theorem run_short_cumul_sound Γ B A sB sA :
+  Σ ⨾ Γ ⊢ B : tSort sB -> Σ ⨾ Γ ⊢ A : tSort sA ->
+  run_short_cumul fuel declarations universes unfolds valid_sort valid_instance (K.read_context (trans_local Γ))
+    (K.read (length (trans_local Γ)) (trans B))
+    (K.read (length (trans_local Γ)) (trans A)) ↦ Some true ->
+  ∥ PCUICArityRaise.Raise Σ Γ B A ∥.
+Proof.
+  unfold run_short_cumul.
+  apply (run_cumul_with_sound wfΣ hInj hHeads hNorm hComparison).
+  - exact (expose_cached_relevant_sound wfΣ hInj hHeads hNorm hComparison declarations translated unfolds).
+  - intros Δ X Y sX sY hX hY observed.
+    refine (run_short_sound (trans_local Δ) (trans X) (trans Y)
+      (Some true) _ eq_refl Δ X Y eq_refl eq_refl eq_refl
+      (tSort sX) (tSort sY) hX hY (inl (inr _))).
+    + now rewrite trans_local_length.
+    + exists sX, sY. split; reflexivity.
+Qed.
+End ShortSoundness.
+
+End TemplateLNNatShortcut.
