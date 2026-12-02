@@ -192,7 +192,7 @@ Fixpoint direct_cast_view_shared_eq (raw : Ast.term) {struct raw} :
   direct_cast_view_shared raw = view raw.
 Proof.
   unfold direct_cast_view_shared.
-  destruct raw as [| | | |t k v|na A B|na A b|na b A t|f args| | | |ci p c brs|pr c|ds n|ds n| | | |u xs d A|];
+  destruct raw as [| | | |t k v|na A B|na A b|na b A t|f args| | | |ci p c brs|pr c|ds n|ds n| | | |u xs d A| |];
     cbn [direct_cast_view_delta direct_cast_view]; try reflexivity.
   all: try (unfold TemplateDirectCheckApplication.direct_global_checked_view; now destruct TemplateDirectCheckApplication.direct_saturated).
   - exact (direct_cast_view_shared_eq t).
