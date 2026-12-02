@@ -21000,7 +21000,7 @@ Proof.
 Qed.
 End UniqueWork.
 
-Local Lemma ranked_equal_case_branches Γ (ci : case_info) md id p q c d brs brs' A B rawmd rawid :
+Local Lemma ranked_immediate_case_branches Γ (ci : case_info) md id p q c d brs brs' A B rawmd rawid :
   declared_inductive Σ ci md id ->
   typing Σ Γ (tCase ci p c brs) A ->
   typing Σ Γ (tCase ci q d brs') B ->
@@ -21013,19 +21013,28 @@ Local Lemma ranked_equal_case_branches Γ (ci : case_info) md id p q c d brs brs
       (PCUICNormalSyntax.case_predicate_term ci md id p)) k ctors bs ∥ ->
     ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id q q.(psort)
       (PCUICNormalSyntax.case_predicate_term ci md id q)) k ctors ds ∥ ->
-    map (fun br => trans br.(bbody)) bs = map (fun br => trans br.(bbody)) ds ->
+    (ci.(ci_relevance) = Irrelevant \/
+      map (fun br => trans br.(bbody)) bs = map (fun br => trans br.(bbody)) ds) ->
     orec_returns value_replay_step
       (Untyped.case_branches (trans_local Γ) ci rawmd rawid (template_erased_predicate p) k
         (map template_erased_branch bs) (map template_erased_branch ds)) (Some true).
 Proof.
   intros declared typedL typedR block body bs.
   destruct (case_node_data (sq wfΣ) declared (sq typedL)) as [[_ [_ [side _]]]].
-  induction bs as [|br bs IH]; intros ds k ctors judgesL judgesR same;
-    destruct ds as [|br' ds]; try discriminate same.
+  induction bs as [|br bs IH]; intros ds k ctors judgesL judgesR ready;
+    destruct ds as [|br' ds].
   - constructor.
+  - destruct judgesL as [left], judgesR as [right]. inversion left; subst; inversion right.
+  - destruct judgesL as [left], judgesR as [right]. inversion right; subst; inversion left.
   - destruct ctors as [|cd ctors].
     { destruct judgesL as [impossible]. inversion impossible. }
-    cbn [map] in same. injection same as same_body same_tail.
+    assert (ready_body : ci.(ci_relevance) = Irrelevant \/ trans br.(bbody) = trans br'.(bbody)).
+    { destruct ready as [irrelevant|same]; [now left|].
+      right. now injection same. }
+    assert (ready_tail : ci.(ci_relevance) = Irrelevant \/
+        map (fun br => trans br.(bbody)) bs = map (fun br => trans br.(bbody)) ds).
+    { destruct ready as [irrelevant|same]; [now left|].
+      right. now injection same. }
     pose (hd := map_squash fst (all2i_head_squash judgesL).1).
     pose (judgeL := map_squash snd (all2i_head_squash judgesL).1).
     pose (judgeR := (all2i_head_squash judgesR).1).
@@ -21038,8 +21047,17 @@ Proof.
         (map decl_name br.(bcontext)) (map decl_name br'.(bcontext)) = true).
       apply TemplateConversionSplitTypes.TemplateConversionTwoContextsCaseBranches.template_split_context_relevances_names.
       eapply PCUICEquality.alpha_eq_trans; [exact cacheL|now apply PCUICEquality.alpha_eq_symmmetric]. }
-    pose proof (observed := run_coupled_equal_erasure_complete wfΣ hInj hNorm
-      translated transparent _ _ _ _ _ typed_body sorted_body same_body).
+    lazymatch type of typed_body with
+    | typing _ ?ctx _ _ => pose (under := ctx)
+    end.
+    assert (observed : compare_values under (quote under br.(bbody)) (quote under br'.(bbody)) ↦ Some true).
+    { destruct ready_body as [irrelevant|same_body].
+      - pose proof (sprop := template_case_branch_relevance side).
+        rewrite irrelevant in sprop.
+        exact (run_coupled_irrelevant_complete wfΣ hInj hNorm translated
+          transparent _ _ _ _ _ typed_body sorted_body (eq_sym sprop)).
+      - exact (run_coupled_equal_erasure_complete wfΣ hInj hNorm translated
+          transparent _ _ _ _ _ typed_body sorted_body same_body). }
     cbn [map Untyped.case_branches template_erased_branch Ast.bcontext].
     rewrite names.
     rewrite (template_translated_inductive_constructors _ _ _ _ _ _ body), nth_error_map.
@@ -21055,7 +21073,7 @@ Proof.
         (trans br.(bbody)) (trans br'.(bbody))) (Some true)) in called.
       rewrite (PCUICRenameTyp.case_branch_context_eq cacheL) in called.
       unfold trans_local, app_context in called. now rewrite map_app in called.
-    + exact (IH ds (S k) ctors (all2i_head_squash judgesL).2 (all2i_head_squash judgesR).2 same_tail).
+    + exact (IH ds (S k) ctors (all2i_head_squash judgesL).2 (all2i_head_squash judgesR).2 ready_tail).
 Qed.
 
 Import TemplateDeltaFreeWork.
@@ -21178,8 +21196,10 @@ Local Lemma counted_ready_case_execution Γ ci p q c d brs brs' A B md id bound 
   declared_inductive Σ ci md id ->
   p.(pparams) = q.(pparams) ->
   p.(pindices) = q.(pindices) ->
-  trans c = trans d ->
-  map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs' ->
+  (trans c = trans d \/
+    H.term_relevance declarations (locals Γ) (quote Γ c) = Some Irrelevant) ->
+  (ci.(ci_relevance) = Irrelevant \/
+    map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs') ->
   CountedContextNames.forget_context_names
     (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id q)) =
   CountedContextNames.forget_context_names
@@ -21213,7 +21233,7 @@ Proof.
       (ranked_case_branch_views Γ brs) (ranked_case_branch_views Γ brs'))) (Some true)).
   { pose proof (judgesL := case_right_branches (sq wfΣ) eq_refl declared (sq typedL)).
     pose proof (judgesR := case_right_branches (sq wfΣ) eq_refl declared (sq typedR)).
-    pose proof (observed := ranked_equal_case_branches Γ ci md id p q c d brs brs' A B rawmd rawid
+    pose proof (observed := ranked_immediate_case_branches Γ ci md id p q c d brs brs' A B rawmd rawid
       declared typedL typedR block body brs brs' 0 id.(ind_ctors)
       (case_branches_declared declared judgesL) judgesR branches).
     destruct (case_node_data (sq wfΣ) declared (sq typedL)) as [[_ [_ [side _]]]].
@@ -21231,8 +21251,19 @@ Proof.
     as [answer [continued accepts]].
   destruct (case_scrutinee (sq wfΣ) declared (sq typedL)) as [typedC].
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typedC) as [s typedCarrier].
-  pose proof (scrutinee := run_coupled_equal_erasure_complete wfΣ hInj hNorm translated
-    transparent Γ c d _ s typedC typedCarrier scrutinees).
+  assert (scrutinee : compare_values Γ (quote Γ c) (quote Γ d) ↦ Some true).
+  { destruct scrutinees as [same|irrelevant].
+    - exact (run_coupled_equal_erasure_complete wfΣ hInj hNorm translated
+        transparent Γ c d _ s typedC typedCarrier same).
+    - pose proof (view := template_completed_environment_view wfΣ declarations translated).
+      pose proof (relevance := H.term_relevance_typed wfΣ hInj hNorm declarations Γ c _ s
+        view typedC typedCarrier).
+      change (H.term_relevance declarations (locals Γ) (quote Γ c) =
+        Some (relevance_of_sort s)) in relevance.
+      rewrite irrelevant in relevance.
+      apply (run_coupled_irrelevant_complete wfΣ hInj hNorm translated
+        transparent Γ c d _ s typedC typedCarrier).
+      destruct s; exact eq_refl || discriminate relevance. }
   assert (ready : forall xs, forallb2 (ranked_argument_ready Γ) xs xs = true).
   { induction xs as [|x xs IH]; cbn [forallb2].
     - reflexivity.
@@ -21285,8 +21316,10 @@ Local Definition counted_ready_case Γ l h (answer : bool) : Prop :=
   | tCase ci p c brs, tCase cj q d brs' =>
     answer = true /\ ci = cj /\
     p.(pparams) = q.(pparams) /\ p.(pindices) = q.(pindices) /\
-    trans c = trans d /\
-    map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs' /\
+    (trans c = trans d \/
+      H.term_relevance declarations (locals Γ) (quote Γ c) = Some Irrelevant) /\
+    (ci.(ci_relevance) = Irrelevant \/
+      map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs') /\
     template_partial_shortcut (trans l) (trans h) = false /\
     (forall md id, declared_inductive Σ ci md id ->
       CountedContextNames.forget_context_names
@@ -21312,9 +21345,22 @@ Proof.
     [|right; tauto].
   destruct (list_eq_dec PCUICReflect.PCUICTermDecide.term_eq_dec p.(pindices) q.(pindices));
     [|right; tauto].
-  destruct (ranked_raw_term_eq (trans c) (trans d)); [|right; tauto].
-  destruct (list_eq_dec ranked_raw_term_eq (map (fun br => trans br.(bbody)) brs)
-    (map (fun br => trans br.(bbody)) brs')); [|right; tauto].
+  assert (scrutinees : (trans c = trans d \/
+      H.term_relevance declarations (locals Γ) (quote Γ c) = Some Irrelevant) \/
+    ~ (trans c = trans d \/
+      H.term_relevance declarations (locals Γ) (quote Γ c) = Some Irrelevant)).
+  { destruct (ranked_raw_term_eq (trans c) (trans d)); [tauto|].
+    destruct (H.term_relevance declarations (locals Γ) (quote Γ c)) as [[|]|];
+      intuition discriminate. }
+  destruct scrutinees; [|right; tauto].
+  assert (branches : (ci.(ci_relevance) = Irrelevant \/
+      map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs') \/
+    ~ (ci.(ci_relevance) = Irrelevant \/
+      map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs')).
+  { destruct (list_eq_dec ranked_raw_term_eq (map (fun br => trans br.(bbody)) brs)
+      (map (fun br => trans br.(bbody)) brs')); [tauto|].
+    destruct ci.(ci_relevance); intuition discriminate. }
+  destruct branches; [|right; tauto].
   destruct (template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')));
     [right; intuition discriminate|].
   destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts typedL)

@@ -1804,7 +1804,8 @@ The proof preserves typing and the relation to the annotated carrier after
 each codomain substitution. It can reach an application below matching
 projections, using a ready carrier at the outer comparison. The same
 measured replay handles matching dependent cases with identical parameters
-and indices and equal erased scrutinees and branch bodies. It replays the
+and indices when their scrutinees and branch bodies can be compared by
+erased equality or proof irrelevance. It replays the
 strictly smaller motive comparison when the translated predicate contexts
 differ only in binder names.
 For sorted values, retained carrier certificates let the proof lower both
