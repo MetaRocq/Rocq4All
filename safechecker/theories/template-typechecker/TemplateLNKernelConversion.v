@@ -19393,26 +19393,44 @@ Proof.
       (inr (u; (v; (eq_refl, eq_refl)))) stopL stopR inductive).
 Qed.
 
-Local Lemma coupled_equal_arguments Γ xs ys :
+Local Definition ranked_argument_ready Γ a b :=
+  eqb_template_term (trans a) (trans b) ||
+  match TemplateLNKernelSubstitution.term_relevance declarations (locals Γ) (quote Γ a) with
+  | Some Irrelevant => true
+  | _ => false
+  end.
+
+Local Lemma coupled_ready_arguments Γ xs ys :
   All (fun a => { A & typing Σ Γ a A }) xs ->
-  map trans xs = map trans ys ->
+  forallb2 (ranked_argument_ready Γ) xs ys = true ->
   orec_returns step (lift_comparison (compare_arguments (locals Γ)
     (map (fun a => K.syntax (quote Γ a)) xs)
     (map (fun b => K.syntax (quote Γ b)) ys))) (Some true).
 Proof.
   intros typed. revert ys.
-  induction typed as [|a xs [A typed] rest ih]; intros [|b ys] erasure;
-    cbn [map] in erasure; try discriminate erasure.
+  induction typed as [|a xs [A typed] rest ih]; intros [|b ys] ready;
+    cbn [forallb2] in ready; try discriminate ready.
   - apply returns_ret.
-  - injection erasure as head tail.
+  - apply andb_true_iff in ready as [head tail].
     cbn [map compare_arguments].
     destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [s sorted].
-    exact (coupled_and_then_progress Γ a b _ true (Some true)
-      (run_coupled_equal_erasure_complete wfΣ hInj hNorm translated transparent
-        Γ a b A s typed sorted head) (ih ys tail)).
+    apply (coupled_and_then_progress Γ a b _ true (Some true)); [|exact (ih ys tail)].
+    unfold ranked_argument_ready in head.
+    apply orb_true_iff in head as [same|irrelevant].
+    + exact (run_coupled_equal_erasure_complete wfΣ hInj hNorm translated transparent
+        Γ a b A s typed sorted
+        (ReflectEq.elimP (eqb_template_term_spec (trans a) (trans b)) same)).
+    + pose proof (view := template_completed_environment_view wfΣ declarations translated).
+      rewrite (TemplateLNKernelSubstitution.term_relevance_typed wfΣ hInj hNorm declarations
+        Γ a A s view typed sorted) in irrelevant.
+      assert (proof_sort : Sort.is_sprop s = true) by
+        (destruct s; cbn [relevance_of_sort relevance_of_family Sort.to_family Sort.is_sprop]
+          in irrelevant |- *; congruence).
+      exact (run_coupled_irrelevant_complete wfΣ hInj hNorm translated transparent
+        Γ a b A s typed sorted proof_sort).
 Qed.
 
-Local Definition ranked_inductive_heads_ready l h :=
+Local Definition ranked_inductive_heads_ready Γ l h :=
   match lift_core l with
   | tInd i u xs =>
     match lift_core h with
@@ -19422,7 +19440,7 @@ Local Definition ranked_inductive_heads_ready l h :=
       | _, _ =>
         negb (ReflectEq.eqb i j) ||
         match template_masked_compare universes i u v with
-        | Some true => ReflectEq.eqb (map trans xs) (map trans ys)
+        | Some true => forallb2 (ranked_argument_ready Γ) xs ys
         | _ => true
         end
       end
@@ -19433,7 +19451,7 @@ Local Definition ranked_inductive_heads_ready l h :=
 
 Local Lemma ranked_inductive_heads_ready_progress Γ l h u v :
   typing Σ Γ l (tSort u) -> typing Σ Γ h (tSort v) ->
-  ranked_inductive_heads_ready l h = true ->
+  ranked_inductive_heads_ready Γ l h = true ->
   trans l <> trans h ->
   coupled_residual_answer Γ l h.
 Proof.
@@ -19458,10 +19476,9 @@ Proof.
     { intros nonemptyL nonemptyR same compared.
       subst j. destruct xs as [|x xs], ys as [|y ys]; try contradiction.
       rewrite ReflectEq.eqb_refl, compared in shapes.
-      apply ReflectEq.eqb_eq in shapes.
       destruct (inversion_tInd left) as [md [id [_ [_ [_ walk]]]]].
       exists true. split; [|reflexivity].
-      exact (coupled_equal_arguments Γ _ _ (ctx_inst_args_typed walk) shapes). }
+      exact (coupled_ready_arguments Γ _ _ (ctx_inst_args_typed walk) shapes). }
     exists answer. split.
     + rewrite <- headL, <- headR in observed.
       now rewrite !UntypedCompletenessSteps.trans_lift_core in observed.
@@ -19504,9 +19521,61 @@ Proof.
       typedL typedR stopL stopR projection).
 Qed.
 
+Local Definition ranked_neutral_spine_head t :=
+  match PCUICAstUtils.head t with
+  | tRel _ | tConst _ _ | tProj _ _ _ _ _ | tCase _ _ _ _ | tFix _ _ => true
+  | _ => false
+  end.
+
+Local Lemma ranked_neutral_spine_is_neutral Γ t :
+  ranked_neutral_spine_head t = true ->
+  TypingCertificates.whnf Σ Γ t -> TypingCertificates.whne Σ Γ t.
+Proof.
+  intros shape stopped.
+  unfold TypingCertificates.whnf in stopped.
+  depelim stopped; try discriminate shape.
+  - assumption.
+  - unfold ranked_neutral_spine_head in shape.
+    rewrite PCUICAstUtils.head_mkApps in shape. discriminate.
+Qed.
+
+Local Definition ranked_ready_neutral_mismatch Γ l h :=
+  (ranked_neutral_spine_head (lift_core l) && ranked_neutral_spine_head (lift_core h)) &&
+  (distinct_opaque_heads (trans l) (trans h) || opaque_metadata_mismatch (trans l) (trans h)) &&
+  negb (carrier_requires_replay Γ l).
+
+Local Lemma ranked_ready_neutral_mismatch_progress Γ l h u v :
+  typing Σ Γ l (tSort u) -> typing Σ Γ h (tSort v) ->
+  TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
+  ranked_ready_neutral_mismatch Γ l h = true ->
+  trans l <> trans h -> coupled_residual_answer Γ l h.
+Proof.
+  intros typedL typedR stopL stopR ready different.
+  unfold ranked_ready_neutral_mismatch in ready.
+  apply andb_true_iff in ready as [heads carrier].
+  apply andb_true_iff in heads as [shapes mismatch].
+  apply andb_true_iff in shapes as [shapeL shapeR].
+  apply negb_true_iff in carrier.
+  destruct (UntypedCompletenessSteps.lift_core_whnf Γ l stopL
+    (UntypedCompletenessSteps.sorted_not_upA wfΣ hInj hNorm Γ l u typedL)) as [coreL _].
+  destruct (UntypedCompletenessSteps.lift_core_whnf Γ h stopR
+    (UntypedCompletenessSteps.sorted_not_upA wfΣ hInj hNorm Γ h v typedR)) as [coreR _].
+  pose proof (neutralL := ranked_neutral_spine_is_neutral Γ _ shapeL coreL).
+  pose proof (neutralR := ranked_neutral_spine_is_neutral Γ _ shapeR coreR).
+  apply (ranked_plain_sorted_residual Γ l h u v typedL typedR different).
+  - rewrite <- (UntypedCompletenessSteps.trans_lift_core l),
+      <- (UntypedCompletenessSteps.trans_lift_core h).
+    exact (ranked_neutral_value_plain Γ _ _ neutralL neutralR).
+  - intros _. apply (eta_carrier_observation_from_ready_hint Γ l (tSort u) typedL).
+    rewrite carrier. discriminate.
+  - apply (ranked_sorted_neutral_residual Γ l h u v typedL typedR neutralL neutralR).
+    apply neutral_mismatched_heads.
+    now rewrite !UntypedCompletenessSteps.trans_lift_core, <- orb_true_iff.
+Qed.
+
 Local Definition ranked_rigid_sorted_heads Γ l h :=
-  ranked_ready_projection_heads Γ l h ||
-  (ranked_inductive_heads_ready l h ||
+  (ranked_ready_projection_heads Γ l h || ranked_ready_neutral_mismatch Γ l h) ||
+  (ranked_inductive_heads_ready Γ l h ||
   (eqb_template_term (trans l) (trans h) ||
   ((simple_type_head (lift_core l) && simple_type_head (lift_core h) &&
     negb (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h)) ||
@@ -19600,11 +19669,14 @@ Proof.
   - destruct v; reflexivity.
   - exact (template_native_disjoint_code_false wfΣ hNorm hInj Γ a b u typedL).
   - unfold ranked_rigid_sorted_heads in shapes.
-    apply orb_true_iff in shapes as [projections|shapes].
+    apply orb_true_iff in shapes as [neutral|shapes].
     { destruct (eqb_template_term_spec (trans l) (trans h)) as [same|different].
       - exact (coupled_equal_residual_progress Γ l h same).
-      - exact (ranked_ready_projection_heads_progress Γ l h u v left right
-          stopL stopR projections different). }
+      - apply orb_true_iff in neutral as [projections|mismatch].
+        + exact (ranked_ready_projection_heads_progress Γ l h u v left right
+            stopL stopR projections different).
+        + exact (ranked_ready_neutral_mismatch_progress Γ l h u v left right
+            stopL stopR mismatch different). }
     apply orb_true_iff in shapes as [atomic|shapes].
     { destruct (eqb_template_term_spec (trans l) (trans h)) as [same|different].
       - exact (coupled_equal_residual_progress Γ l h same).

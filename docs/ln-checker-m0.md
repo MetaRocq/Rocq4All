@@ -1769,9 +1769,10 @@ When a counted comparison bypasses the reference syntactic shortcut, its
 two operand exposures have strictly smaller work counts. The locally
 nameless proof replays both exposures from the induction hypothesis and
 decides the covered rigid head pairs, including inductive heads whose
-comparison ends at the family or universe check or whose arguments have
-pairwise equal erasures. It also compares stopped projection chains over
-variables or constants when the left carrier is already exposed.
+comparison ends at the family or universe check. Inductive arguments
+can be accepted by equal erasure or by proof irrelevance before exposure.
+When the left carrier is ready, the proof compares stopped projection chains
+over variables or constants and rejects incompatible neutral heads or metadata.
 Products compare their domains
 with strictly smaller work and continue to the codomains only after domain
 acceptance. When the extended contexts have the same encoding, the counted
