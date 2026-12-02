@@ -1829,9 +1829,11 @@ before any argument comparison is needed.
 After both operands are exposed, the coupled checker also tries the verified
 syntactic shortcut on their heads before inferring an eta carrier or dispatching
 a neutral comparison. The measured replay proof preserves the exact verdict.
-The split-context theorem requires progress for the remaining neutral
-comparisons. The domain, codomain, and accepted shortcut cases are proved
-within the induction.
+The split-context theorem requires progress for paired inductive heads with
+unresolved argument comparisons, and for paired neutral heads when bounded
+carrier replay waits or the measured neutral comparison is outside the proved
+cases. The domain, codomain, and accepted shortcut cases are proved within
+the induction.
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
 then reuse the paired neutral proof. Function comparisons reuse retained eta

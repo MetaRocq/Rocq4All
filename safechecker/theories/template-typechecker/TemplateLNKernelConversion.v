@@ -23270,6 +23270,110 @@ Proof.
 Qed.
 
 
+Local Lemma neutral_spine_head_of_whne Γ t :
+  TypingCertificates.whne Σ Γ t -> ranked_neutral_spine_head t = true.
+Proof.
+  unfold TypingCertificates.whne.
+  refine (fun d => (fix walk j (cert : TypingCertificates.certified_derivation Σ j) {struct cert} :
+    match j with
+    | TypingCertificates.nj_whne _ t => ranked_neutral_spine_head t = true
+    | _ => True
+    end := _) _ d).
+  destruct cert; try exact I; try reflexivity.
+  all: unfold ranked_neutral_spine_head;
+    try rewrite PCUICAstUtils.head_mkApps; try reflexivity.
+  change (ranked_neutral_spine_head
+    (mkApps f [mk_app_annot na sA sB A B a]) = true).
+  unfold ranked_neutral_spine_head. rewrite PCUICAstUtils.head_mkApps.
+  exact (walk _ cert).
+Qed.
+Local Lemma sorted_stopped_core_shape Γ t s :
+  typing Σ Γ t (tSort s) -> TypingCertificates.whnf Σ Γ t ->
+  TemplateConversionSplitTypes.TemplateConversionTwoContextsMixedTypes.template_split_canonical_type (lift_core t) = true \/
+  ranked_neutral_spine_head (lift_core t) = true.
+Proof.
+  intros typed stopped.
+  destruct (PCUICRaiseJoin.lift_core_typing typed) as [r sorted].
+  destruct (UntypedCompletenessSteps.lift_core_whnf Γ t stopped
+    (UntypedCompletenessSteps.sorted_not_upA wfΣ hInj hNorm Γ t s typed)) as [stop no_lift].
+  destruct (TemplateConversionSplitTypes.TemplateConversionTwoContextsMixedTypes.template_split_stopped_type_shape wfΣ hInj hHeads hNorm hComparison
+    Γ (lift_core t) r sorted stop) as [canonical|[[neutral]|[u [v [A lifted]]]]].
+  - now left.
+  - right. exact (neutral_spine_head_of_whne Γ _ neutral).
+  - rewrite lifted in no_lift. contradiction.
+Qed.
+Local Lemma counted_neutral_core_not_inductive Γ t s :
+  typing Σ Γ t (tSort s) -> TypingCertificates.whnf Σ Γ t ->
+  ranked_neutral_spine_head (lift_core t) = true ->
+  raw_inductive_head (trans t) = false.
+Proof.
+  intros typed stopped shape.
+  destruct (UntypedCompletenessSteps.lift_core_whnf Γ t stopped
+    (UntypedCompletenessSteps.sorted_not_upA wfΣ hInj hNorm Γ t s typed)) as [stop _].
+  pose proof (neutral := ranked_neutral_spine_is_neutral Γ _ shape stop).
+  pose proof (raw :=
+    TemplateConversionComparisonRanks.TemplateConversionNeutralProgress.template_certified_neutral_type_head_only
+      Γ _ neutral).
+  rewrite UntypedCompletenessSteps.trans_lift_core in raw.
+  unfold TemplateConversionComparisonRanks.TemplateConversionNeutralProgress.template_neutral_type_head in raw.
+  destruct (trans t); try reflexivity; try contradiction.
+  match goal with
+  | |- context [raw_inductive_head (Ast.tApp ?head _)] =>
+      destruct head; simpl in raw; try contradiction; reflexivity
+  end.
+Qed.
+
+Local Lemma counted_plain_heads_not_simple l h :
+  UntypedHeadCompleteness.head_plain l h = true ->
+  (UntypedHeadCompleteness.ast_shape_sort l || UntypedHeadCompleteness.ast_shape_prod l) = false /\
+  (UntypedHeadCompleteness.ast_shape_sort h || UntypedHeadCompleteness.ast_shape_prod h) = false.
+Proof.
+  intro plain.
+  destruct l; try discriminate; split; try reflexivity;
+    destruct h; try discriminate; reflexivity.
+Qed.
+
+Local Lemma counted_remaining_sorted_heads Γ l h s r :
+  typing Σ Γ l (tSort s) -> typing Σ Γ h (tSort r) ->
+  TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
+  ranked_rigid_sorted_heads Γ l h = false ->
+  (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = false ->
+  (inductive_type_head (lift_core l) = true /\ inductive_type_head (lift_core h) = true) \/
+  (ranked_neutral_spine_head (lift_core l) = true /\ ranked_neutral_spine_head (lift_core h) = true).
+Proof.
+  intros typedL typedR stopL stopR rigid not_products.
+  unfold ranked_rigid_sorted_heads in rigid.
+  repeat rewrite orb_false_iff in rigid.
+  destruct rigid as [_ [_ [[_ [nonproduct mismatch]] not_inductive_mismatch]]].
+  rewrite not_products, Bool.andb_true_r in nonproduct.
+  rewrite nonproduct, mismatch in not_inductive_mismatch.
+  cbn in not_inductive_mismatch.
+  pose proof (plain := coupled_remaining_heads_plain Γ l h _ _ typedL typedR stopL stopR
+    nonproduct ltac:(now rewrite (sorted_lambda_excluded Γ l s typedL),
+      (sorted_lambda_excluded Γ h r typedR)) mismatch).
+  destruct (counted_plain_heads_not_simple _ _ plain) as [left right].
+  rewrite (simple_type_head_erased Γ l _ typedL stopL) in left.
+  rewrite (simple_type_head_erased Γ h _ typedR stopR) in right.
+  assert (classify : forall t,
+    simple_type_head t = false ->
+    TemplateConversionSplitTypes.TemplateConversionTwoContextsMixedTypes.template_split_canonical_type t = true ->
+    inductive_type_head t = true).
+  { destruct t; discriminate || reflexivity. }
+  destruct (sorted_stopped_core_shape Γ l s typedL stopL) as [canonicalL|neutralL].
+  - pose proof (indL := classify _ left canonicalL).
+    destruct (sorted_stopped_core_shape Γ h r typedR stopR) as [canonicalR|neutralR].
+    + left. exact (conj indL (classify _ right canonicalR)).
+    + unfold inductive_mismatch in not_inductive_mismatch.
+      rewrite indL, (counted_neutral_core_not_inductive Γ h r typedR stopR neutralR)
+        in not_inductive_mismatch. discriminate.
+  - destruct (sorted_stopped_core_shape Γ h r typedR stopR) as [canonicalR|neutralR].
+    + pose proof (indR := classify _ right canonicalR).
+      unfold inductive_mismatch in not_inductive_mismatch.
+      rewrite indR, (counted_neutral_core_not_inductive Γ l s typedL stopL neutralL),
+        Bool.andb_true_r, Bool.orb_true_r in not_inductive_mismatch. discriminate.
+    + now right.
+Qed.
+
 Definition counted_split_neutral_progress : Prop :=
   forall Γ Δ target X Y l h s r answer count cost,
     counted_split_comparisons_below count ->
@@ -23285,10 +23389,12 @@ Definition counted_split_neutral_progress : Prop :=
     TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
       (split_neutral (trans_local Γ) (trans_local Δ) (trans l) (trans h)) (Some answer) cost ->
     cost < count ->
-    (ranked_neutral_spine_head (lift_core l) = true ->
-      ranked_neutral_spine_head (lift_core h) = true ->
-      ~ ranked_eta_waits target l (ranked_counted_carrier_wait target count) ->
-      ~ counted_split_sorted_neutral Γ Δ target answer (lift_core l) (lift_core h) cost) ->
+    ((inductive_type_head (lift_core l) = true /\
+      inductive_type_head (lift_core h) = true) \/
+     (ranked_neutral_spine_head (lift_core l) = true /\
+      ranked_neutral_spine_head (lift_core h) = true /\
+      (ranked_eta_waits target l (ranked_counted_carrier_wait target count) \/
+       ~ counted_split_sorted_neutral Γ Δ target answer (lift_core l) (lift_core h) cost))) ->
     coupled_value_progress target X Y.
 
 Lemma counted_split_comparisons_from_steps :
@@ -23363,19 +23469,14 @@ Proof.
         + destruct (counted_split_guard_neutral_work Γ Δ target l h s r reference cost
             (snd (conv_typing wfΣ _ _ _ _ convertedL)) (snd (conv_typing wfΣ _ _ _ _ convertedR))
             stopL stopR rigid products measured) as (called_cost & neutral_called & below).
-          assert (finish :
-            (ranked_neutral_spine_head (lift_core l) = true ->
-              ranked_neutral_spine_head (lift_core h) = true ->
-              ~ ranked_eta_waits target l (ranked_counted_carrier_wait target count) ->
-              ~ counted_split_sorted_neutral Γ Δ target reference (lift_core l) (lift_core h) called_cost) ->
-            coupled_value_progress target X Y).
-          { exact (residual_progress Γ Δ target X Y l h s r reference count called_cost earlier movedL movedR
-              sourceX sourceY shortcut exposedL exposedR sourceL sourceR convertedL convertedR
-              stopL stopR rigid products neutral_called (Nat.lt_trans _ _ _ below bound)). }
-          destruct (ranked_neutral_spine_head (lift_core l)) eqn:shapeL;
-            [|apply finish; discriminate].
-          destruct (ranked_neutral_spine_head (lift_core h)) eqn:shapeR;
-            [|apply finish; intros _; discriminate].
+          pose proof (finish := residual_progress Γ Δ target X Y l h s r reference count called_cost
+            earlier movedL movedR sourceX sourceY shortcut exposedL exposedR sourceL sourceR
+            convertedL convertedR stopL stopR rigid products neutral_called
+            (Nat.lt_trans _ _ _ below bound)).
+          destruct (counted_remaining_sorted_heads target l h s r
+            (snd (conv_typing wfΣ _ _ _ _ convertedL)) (snd (conv_typing wfΣ _ _ _ _ convertedR))
+            stopL stopR rigid products) as [inductives|[shapeL shapeR]].
+          { apply finish. now left. }
           pose proof (typedL := snd (conv_typing wfΣ _ _ _ _ sourceL)).
           pose proof (typedR := snd (conv_typing wfΣ _ _ _ _ sourceR)).
           destruct (PCUICRaiseJoin.lift_core_typing typedL) as [s' coreL].
@@ -23384,7 +23485,7 @@ Proof.
             <- (UntypedCompletenessSteps.trans_lift_core h) in neutral_called.
           destruct (counted_split_sorted_neutral_classify Γ Δ target reference called_cost
             movedL movedR _ _ _ _ coreL coreR neutral_called) as [ready|pending];
-            [|apply finish; intros _ _ _; exact pending].
+            [|apply finish; right; exact (conj shapeL (conj shapeR (or_intror pending)))].
           assert (diagonal : coupled_counted_guards_below (Σ := Σ) (declarations := declarations)
             transparent count).
           { intros Ξ A B u v answer cost' lower typedA typedB measured'.
@@ -23397,7 +23498,7 @@ Proof.
           * exact (counted_split_sorted_neutral_heads Γ Δ target X Y s r l h reference called_cost count
               earlier movedL movedR typedL typedR typedX typedY exposedL exposedR convertedL convertedR
               stopL stopR shapeL shapeR carrier ready (Nat.lt_trans _ _ _ below bound)).
-          * apply finish. intros _ _ no_wait _. exact (no_wait waiting). }
+          * apply finish. right. exact (conj shapeL (conj shapeR (or_introl waiting))). }
     destruct progress as [decision [observed accepts]].
     enough (same : decision = reference) by (now rewrite <- same).
     destruct decision, reference; try reflexivity.
