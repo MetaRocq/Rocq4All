@@ -21000,11 +21000,369 @@ Proof.
 Qed.
 End UniqueWork.
 
-(** The measured neutral call can reach an application below matching
-    projections. Only dispatch at the outermost comparison needs a carrier. *)
+Local Lemma ranked_equal_case_branches Γ (ci : case_info) md id p q c d brs brs' A B rawmd rawid :
+  declared_inductive Σ ci md id ->
+  typing Σ Γ (tCase ci p c brs) A ->
+  typing Σ Γ (tCase ci q d brs') B ->
+  trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd ->
+  trans_one_ind_body ci.(ci_ind).(inductive_mind) (length md.(ind_bodies))
+    (length md.(ind_params)) (Instance.of_level_instance (abstract_instance md.(ind_universes)))
+      id = Some rawid ->
+  forall bs ds k ctors,
+    ∥ All2i (branch_declared (Σ := Σ) Γ ci md id p p.(psort)
+      (PCUICNormalSyntax.case_predicate_term ci md id p)) k ctors bs ∥ ->
+    ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id q q.(psort)
+      (PCUICNormalSyntax.case_predicate_term ci md id q)) k ctors ds ∥ ->
+    map (fun br => trans br.(bbody)) bs = map (fun br => trans br.(bbody)) ds ->
+    orec_returns value_replay_step
+      (Untyped.case_branches (trans_local Γ) ci rawmd rawid (template_erased_predicate p) k
+        (map template_erased_branch bs) (map template_erased_branch ds)) (Some true).
+Proof.
+  intros declared typedL typedR block body bs.
+  destruct (case_node_data (sq wfΣ) declared (sq typedL)) as [[_ [_ [side _]]]].
+  induction bs as [|br bs IH]; intros ds k ctors judgesL judgesR same;
+    destruct ds as [|br' ds]; try discriminate same.
+  - constructor.
+  - destruct ctors as [|cd ctors].
+    { destruct judgesL as [impossible]. inversion impossible. }
+    cbn [map] in same. injection same as same_body same_tail.
+    pose (hd := map_squash fst (all2i_head_squash judgesL).1).
+    pose (judgeL := map_squash snd (all2i_head_squash judgesL).1).
+    pose (judgeR := (all2i_head_squash judgesR).1).
+    destruct hd as [hd].
+    destruct (branch_body_typing judgeL) as [[typed_body] [[sorted_body] [cacheL]]].
+    destruct (branch_body_typing judgeR).2.2 as [cacheR].
+    assert (names : Untyped.context_relevances
+      (map decl_name br.(bcontext)) (map decl_name br'.(bcontext)) = true).
+    { change (TemplateSplit.context_relevances
+        (map decl_name br.(bcontext)) (map decl_name br'.(bcontext)) = true).
+      apply TemplateConversionSplitTypes.TemplateConversionTwoContextsCaseBranches.template_split_context_relevances_names.
+      eapply PCUICEquality.alpha_eq_trans; [exact cacheL|now apply PCUICEquality.alpha_eq_symmmetric]. }
+    pose proof (observed := run_coupled_equal_erasure_complete wfΣ hInj hNorm
+      translated transparent _ _ _ _ _ typed_body sorted_body same_body).
+    cbn [map Untyped.case_branches template_erased_branch Ast.bcontext].
+    rewrite names.
+    rewrite (template_translated_inductive_constructors _ _ _ _ _ _ body), nth_error_map.
+    pose proof (selected := proj2 hd). cbn in selected. rewrite selected.
+    cbn [option_map Untyped.bind orec_bind].
+    rewrite (template_case_branch_application wfΣ hd side block body cacheL).
+    cbv beta iota zeta.
+    unfold Untyped.and_then, Untyped.bind, Untyped.conv.
+    eapply returns_call with (value := Some true).
+    + pose proof (called := proj2 (value_replay_observation _ br.(bbody) br'.(bbody) (Some true)) observed).
+      change (graph value_replay_step (untyped_conv
+        (trans_local (Γ ,,, case_branch_context ci.(ci_ind) md p (forget_types br.(bcontext)) cd))
+        (trans br.(bbody)) (trans br'.(bbody))) (Some true)) in called.
+      rewrite (PCUICRenameTyp.case_branch_context_eq cacheL) in called.
+      unfold trans_local, app_context in called. now rewrite map_app in called.
+    + exact (IH ds (S k) ctors (all2i_head_squash judgesL).2 (all2i_head_squash judgesR).2 same_tail).
+Qed.
+
+Import TemplateDeltaFreeWork.
+Local Abbreviation case_calls := (split_calls declarations universes (template_completed_backend declarations universes)).
+Local Abbreviation tsort := (Ast.tSort Sort.type0).
+
+Local Lemma counted_and_then_true (a b : TemplateSplit.action bool) count :
+  weighted case_calls (TemplateSplit.and_then a (fun _ => b)) (Some true) count ->
+  exists used rest, weighted case_calls a (Some true) used /\ weighted case_calls b (Some true) rest /\
+    used <= count /\ rest <= count.
+Proof.
+  unfold TemplateSplit.and_then, TemplateSplit.bind.
+  intro measured.
+  apply weighted_bind_inv in measured as [result [used [rest [first [last count_eq]]]]].
+  destruct result as [[|]|]; try solve [now depelim last].
+  exists used, rest. repeat split; try assumption;
+    pose proof (weighted_positive _ _ _ _ first);
+    pose proof (weighted_positive _ _ _ _ last); lia.
+Qed.
+
+Local Lemma counted_case_motive_work Γ Δ ci p q c d bs cs count :
+  case_calls (split_neutral Γ Δ (Ast.tCase ci p c bs) (Ast.tCase ci q d cs)) (Some true) count ->
+  template_partial_shortcut (Ast.tCase ci p c bs) (Ast.tCase ci q d cs) = false ->
+  exists md id predL predR used,
+    template_inductive declarations ci.(ci_ind) = Some (md, id) /\
+    template_predicate_context ci md id p = Some predL /\
+    template_predicate_context ci md id q = Some predR /\
+    case_calls (split_compare (predL ++ Γ) tsort (Sort.super Sort.type0)
+      (predR ++ Δ) tsort (Sort.super Sort.type0) p.(Ast.preturn) q.(Ast.preturn))
+      (Some true) used /\ used < count.
+Proof.
+  intros measured shortcut.
+  apply execution_weighted in measured.
+  change (weighted case_calls
+    (TemplateSplit.neutral_step declarations universes Γ Δ (Ast.tCase ci p c bs) (Ast.tCase ci q d cs))
+    (Some true) count) in measured.
+  unfold TemplateSplit.neutral_step in measured.
+  rewrite shortcut, ReflectEq.eqb_refl in measured.
+  unfold TemplateSplit.case_step in measured.
+  cbn [TemplateSplit.bind TemplateSplit.pure orec_bind] in measured.
+  destruct (template_inductive declarations ci.(ci_ind)) as [[md id]|] eqn:inductive
+    in measured; [|now depelim measured].
+  apply counted_and_then_true in measured as [u [rest [_ [measured [_ below]]]]].
+  apply counted_and_then_true in measured as [v [motives [_ [measured [_ after_components]]]]].
+  destruct (TemplateSplit.context_relevances p.(Ast.pcontext) q.(Ast.pcontext))
+    in measured; [|now depelim measured].
+  cbn [TemplateSplit.bind TemplateSplit.pure orec_bind] in measured.
+  destruct (template_predicate_context ci md id p) as [predL|] eqn:predL_eq
+    in measured; [|now depelim measured].
+  destruct (template_predicate_context ci md id q) as [predR|] eqn:predR_eq
+    in measured; [|now depelim measured].
+  apply counted_and_then_true in measured as [motive [branches [measured [_ [after_motive _]]]]].
+  unfold TemplateSplit.types, TemplateSplit.compare in measured.
+  destruct (weighted_request case_calls
+    (split_compare (predL ++ Γ) tsort (Sort.super Sort.type0)
+      (predR ++ Δ) tsort (Sort.super Sort.type0) p.(Ast.preturn) q.(Ast.preturn))
+    (Some true) motive measured) as [used [computed cost]].
+  exists md, id, predL, predR, used. repeat split; try assumption; lia.
+Qed.
+
+Local Lemma counted_ready_case_motive Γ ci p q c d brs brs' A B md id rawmd rawid bound work :
+  coupled_counted_guards_below (Σ := Σ) (declarations := declarations) transparent bound ->
+  typing Σ Γ (tCase ci p c brs) A ->
+  typing Σ Γ (tCase ci q d brs') B ->
+  declared_inductive Σ ci md id ->
+  template_inductive declarations ci.(ci_ind) = Some (rawmd, rawid) ->
+  trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd ->
+  trans_one_ind_body ci.(ci_ind).(inductive_mind) (length md.(ind_bodies))
+    (length md.(ind_params)) (Instance.of_level_instance (abstract_instance md.(ind_universes)))
+      id = Some rawid ->
+  let under := Γ ,,, case_predicate_context ci.(ci_ind) md id p in
+  let other := Γ ,,, case_predicate_context ci.(ci_ind) md id q in
+  conv_ctx Σ under other ->
+  CountedContextNames.forget_context_names (trans_local other) =
+    CountedContextNames.forget_context_names (trans_local under) ->
+  template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')) = false ->
+  case_calls (split_neutral (trans_local Γ) (trans_local Γ)
+    (trans (tCase ci p c brs)) (trans (tCase ci q d brs'))) (Some true) work ->
+  work < bound ->
+  ∥ typing Σ under q.(preturn) (tSort q.(psort)) ∥ /\
+  coupled_value_progress under p.(preturn) q.(preturn).
+Proof.
+  intros earlier typedL typedR declared found block body under other moved same shortcut counted smaller.
+  destruct (case_node_data (sq wfΣ) declared (sq typedL)) as [[returnL [_ [sideL _]]]].
+  destruct (case_node_data (sq wfΣ) declared (sq typedR)) as [[returnR [_ [sideR _]]]].
+  pose proof (underR := context_conversion_typing (wfΣ := wfΣ) moved
+    (typing_wf_local returnL) returnR).
+  split; [exact (sq underR)|].
+  destruct (counted_case_motive_work (trans_local Γ) (trans_local Γ) ci
+    (template_erased_predicate p) (template_erased_predicate q) (trans c) (trans d)
+    (map template_erased_branch brs) (map template_erased_branch brs') work counted shortcut)
+    as (rmd & rid & predL & predR & used & looked & shapedL & shapedR & measured & used_bound).
+  rewrite found in looked. injection looked as <- <-.
+  rewrite (template_predicate_context_source wfΣ declared sideL block body) in shapedL.
+  rewrite (template_predicate_context_source wfΣ declared sideR block body) in shapedR.
+  injection shapedL as <-. injection shapedR as <-.
+  change (case_calls (split_compare
+    (trans_local (case_predicate_context ci.(ci_ind) md id p) ++ trans_local Γ)
+    tsort (Sort.super Sort.type0)
+    (trans_local (case_predicate_context ci.(ci_ind) md id q) ++ trans_local Γ)
+    tsort (Sort.super Sort.type0) (trans p.(preturn)) (trans q.(preturn))) (Some true) used) in measured.
+  assert (translated_under : trans_local under =
+    trans_local (case_predicate_context ci.(ci_ind) md id p) ++ trans_local Γ).
+  { unfold under, trans_local, app_context. apply map_app. }
+  assert (translated_other : trans_local other =
+    trans_local (case_predicate_context ci.(ci_ind) md id q) ++ trans_local Γ).
+  { unfold other, trans_local, app_context. apply map_app. }
+  rewrite <- translated_under, <- translated_other in measured.
+  pose proof (diagonal := CountedContextNames.counted_type_call_context_names declarations universes
+    (trans_local under) (trans_local under) (trans_local other) (trans_local under)
+    _ _ _ _ _ _ _ _ eq_refl same measured).
+  exact (counted_child_progress under _ _ _ _ true bound used earlier
+    returnL underR diagonal (Nat.lt_trans _ _ _ used_bound smaller)).
+Qed.
+
+Local Lemma counted_ready_case_execution Γ ci p q c d brs brs' A B md id bound work :
+  coupled_counted_guards_below (Σ := Σ) (declarations := declarations) transparent bound ->
+  typing Σ Γ (tCase ci p c brs) A ->
+  typing Σ Γ (tCase ci q d brs') B ->
+  declared_inductive Σ ci md id ->
+  p.(pparams) = q.(pparams) ->
+  p.(pindices) = q.(pindices) ->
+  trans c = trans d ->
+  map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs' ->
+  CountedContextNames.forget_context_names
+    (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id q)) =
+  CountedContextNames.forget_context_names
+    (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id p)) ->
+  template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')) = false ->
+  case_calls (split_neutral (trans_local Γ) (trans_local Γ)
+    (trans (tCase ci p c brs)) (trans (tCase ci q d brs'))) (Some true) work ->
+  work < bound ->
+  neutral_execution Γ (tCase ci p c brs) (tCase ci q d brs').
+Proof.
+  intros earlier typedL typedR declared params indices scrutinees branches names shortcut counted smaller.
+  apply (ranked_case_metadata Γ ci p q c d brs brs' A B typedL typedR).
+  intro instances.
+  destruct (declared_inductive_to_gen (wfΣ := wfΣ) declared) as [lookup nth].
+  destruct (template_inductive_translated _ _ _ _ _ translated lookup nth)
+    as (rawmd & rawid & [block body] & found).
+  destruct (case_parameters (sq wfΣ) declared (sq typedL)) as [walk].
+  assert (args : ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ
+    (p.(pparams) ++ p.(pindices)) (q.(pparams) ++ q.(pindices))
+    (List.rev (ind_telescope md id p.(puinst))) ∥).
+  { rewrite <- params, <- indices. exact (sq (conv_ctx_inst_refl_typed walk)). }
+  destruct (case_predicate_ctx_conv (sq wfΣ) instances declared (sq typedL) (sq typedR) args)
+    as [moved].
+  destruct (counted_ready_case_motive Γ ci p q c d brs brs' A B md id rawmd rawid bound work
+    earlier typedL typedR declared found block body moved names shortcut counted smaller)
+    as [[returnR] progress].
+  pose proof (returns := ranked_case_motive_replay Γ ci p q c d brs brs' A B md id rawmd rawid
+    typedL typedR declared block body returnR progress).
+  assert (branches_observed : orec_returns step (lift_comparison
+    (compare_branches (locals Γ) ci rawmd rawid (ranked_case_predicate Γ p) 0
+      (ranked_case_branch_views Γ brs) (ranked_case_branch_views Γ brs'))) (Some true)).
+  { pose proof (judgesL := case_right_branches (sq wfΣ) eq_refl declared (sq typedL)).
+    pose proof (judgesR := case_right_branches (sq wfΣ) eq_refl declared (sq typedR)).
+    pose proof (observed := ranked_equal_case_branches Γ ci md id p q c d brs brs' A B rawmd rawid
+      declared typedL typedR block body brs brs' 0 id.(ind_ctors)
+      (case_branches_declared declared judgesL) judgesR branches).
+    destruct (case_node_data (sq wfΣ) declared (sq typedL)) as [[_ [_ [side _]]]].
+    pose proof (predicate := template_predicate_context_source wfΣ declared side block body).
+    pose proof (replayed := value_replay_branches (trans_local Γ) ci rawmd rawid
+      (template_erased_predicate p) _ 0 _ _ true predicate observed).
+    rewrite trans_local_length in replayed.
+    assert (views : forall bs,
+      ranked_case_branch_views Γ bs =
+      Ast.map_branches_k (K.map_free (K.name_index (length Γ))) 0
+        (map template_erased_branch bs)).
+    { unfold ranked_case_branch_views, Ast.map_branches_k. symmetry. apply map_map. }
+    rewrite !views. unfold ranked_case_predicate. exact replayed. }
+  destruct (returns (fun _ => ex_intro _ true (conj branches_observed (fun _ => eq_refl))))
+    as [answer [continued accepts]].
+  destruct (case_scrutinee (sq wfΣ) declared (sq typedL)) as [typedC].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) typedC) as [s typedCarrier].
+  pose proof (scrutinee := run_coupled_equal_erasure_complete wfΣ hInj hNorm translated
+    transparent Γ c d _ s typedC typedCarrier scrutinees).
+  assert (ready : forall xs, forallb2 (ranked_argument_ready Γ) xs xs = true).
+  { induction xs as [|x xs IH]; cbn [forallb2].
+    - reflexivity.
+    - unfold ranked_argument_ready at 1.
+      rewrite (eqb_template_term_physical _ _ eq_refl). exact IH. }
+  pose proof (arguments := coupled_ready_arguments Γ _ _ (ctx_inst_args_typed walk) (ready _)).
+  rewrite !map_app in arguments.
+  apply ranked_compare_arguments_split in arguments; [|now rewrite !length_map].
+  unfold after in arguments.
+  apply ranked_lift_comparison_bind_inv in arguments as [prefix [compared_params compared_indices]].
+  destruct prefix as [[|]|]; try solve [apply orec_returns_ret_inv in compared_indices; discriminate].
+  unfold neutral_execution, compare_neutral_step.
+  cbn [trans K.read K.read_at K.map_free_shared syntax_equal K.syntax K.map_free K.map_free_step].
+  lazymatch goal with
+  | |- context [equal_stuck_heads ?lhs ?rhs] => destruct (equal_stuck_heads lhs rhs)
+  end.
+  { exists true. split; [constructor|reflexivity]. }
+  rewrite ReflectEq.eqb_refl.
+  unfold compare_case. rewrite found, template_universes_instance_eqb.
+  apply normal_instance_eqb_spec in instances.
+  lazymatch goal with
+  | |- context [normal_form_eqb ?phi (normal_instance ?u) (normal_instance ?v)] =>
+    change (normal_form_eqb phi (normal_instance u) (normal_instance v))
+      with (normal_form_eqb Σ (normal_instance p.(puinst)) (normal_instance q.(puinst)))
+  end.
+  rewrite instances.
+  cbn [Ast.map_predicate_k Ast.pparams Ast.pinvert option_map].
+  rewrite !map_map.
+  rewrite <- params, <- indices.
+  exists answer. split; [|exact accepts].
+  unfold after. cbn [orec_bind].
+  eapply lift_comparison_bind_returns; [exact compared_params|].
+  eapply lift_comparison_bind_returns; [exact compared_indices|].
+  change (orec_returns step (lift_comparison (ranked_case_tail_view Γ ci rawmd rawid p q c d brs brs'))
+    (Some answer)).
+  exact (coupled_and_then_progress Γ c d _ true (Some answer) scrutinee continued).
+Qed.
+
+Local Definition counted_case_decl_eq (d e : Ast.Env.context_decl) : {d = e} + {d <> e}.
+Proof.
+  decide equality.
+  - apply ranked_raw_term_eq.
+  - apply ranked_raw_body_eq.
+  - match goal with |- {?na = ?nb} + {?na <> ?nb} =>
+      destruct (ReflectEq.eqb_specT na nb); [now left|now right] end.
+Defined.
+
+Local Definition counted_ready_case Γ l h (answer : bool) : Prop :=
+  match l, h with
+  | tCase ci p c brs, tCase cj q d brs' =>
+    answer = true /\ ci = cj /\
+    p.(pparams) = q.(pparams) /\ p.(pindices) = q.(pindices) /\
+    trans c = trans d /\
+    map (fun br => trans br.(bbody)) brs = map (fun br => trans br.(bbody)) brs' /\
+    template_partial_shortcut (trans l) (trans h) = false /\
+    (forall md id, declared_inductive Σ ci md id ->
+      CountedContextNames.forget_context_names
+        (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id q)) =
+      CountedContextNames.forget_context_names
+        (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id p)))
+  | _, _ => False
+  end.
+
+Local Lemma counted_ready_case_classify Γ l h U V answer :
+  typing Σ Γ l U -> typing Σ Γ h V ->
+  counted_ready_case Γ l h answer \/ ~ counted_ready_case Γ l h answer.
+Proof.
+  intros typedL typedR.
+  destruct l as [| | | | | | | | | | | |ci p c brs| | | | | | |];
+    try solve [right; cbn [counted_ready_case]; tauto].
+  destruct h as [| | | | | | | | | | | |cj q d brs'| | | | | | |];
+    try solve [right; cbn [counted_ready_case]; tauto].
+  unfold counted_ready_case.
+  destruct answer; [|right; intuition discriminate].
+  destruct (ReflectEq.eqb_spec ci cj) as [<-|]; [|right; tauto].
+  destruct (list_eq_dec PCUICReflect.PCUICTermDecide.term_eq_dec p.(pparams) q.(pparams));
+    [|right; tauto].
+  destruct (list_eq_dec PCUICReflect.PCUICTermDecide.term_eq_dec p.(pindices) q.(pindices));
+    [|right; tauto].
+  destruct (ranked_raw_term_eq (trans c) (trans d)); [|right; tauto].
+  destruct (list_eq_dec ranked_raw_term_eq (map (fun br => trans br.(bbody)) brs)
+    (map (fun br => trans br.(bbody)) brs')); [|right; tauto].
+  destruct (template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')));
+    [right; intuition discriminate|].
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts typedL)
+    as (pars & md & id & declared & _).
+  destruct (list_eq_dec counted_case_decl_eq
+    (CountedContextNames.forget_context_names
+      (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id q)))
+    (CountedContextNames.forget_context_names
+      (trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id p)))) as [same|different].
+  - left. repeat split; try assumption.
+    intros md' id' declared'.
+    destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared)
+      (declared_inductive_to_gen (wfΣ := wfΣ) declared')) as [<- <-].
+    exact same.
+  - right. intros (_ & _ & _ & _ & _ & _ & _ & names).
+    exact (different (names md id declared)).
+Qed.
+
+Local Lemma counted_ready_case_neutral Γ l h U V answer bound work :
+  coupled_counted_guards_below (Σ := Σ) (declarations := declarations) transparent bound ->
+  typing Σ Γ l U -> typing Σ Γ h V ->
+  case_calls (split_neutral (trans_local Γ) (trans_local Γ) (trans l) (trans h))
+    (Some answer) work ->
+  work < bound ->
+  counted_ready_case Γ l h answer ->
+  neutral_execution Γ l h.
+Proof.
+  intros earlier typedL typedR measured smaller ready.
+  destruct l as [| | | | | | | | | | | |ci p c brs| | | | | | |]; try contradiction.
+  destruct h as [| | | | | | | | | | | |cj q d brs'| | | | | | |]; try contradiction.
+  destruct ready as (-> & <- & params & indices & scrutinees & branches & shortcut & names).
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts typedL)
+    as (pars & md & id & declared & _).
+  exact (counted_ready_case_execution Γ ci p q c d brs brs' U V md id bound work
+    earlier typedL typedR declared params indices scrutinees branches (names md id declared)
+    shortcut measured smaller).
+Qed.
+
+(** The measured neutral call can reach an application or a dependent
+    case below matching projections. Only the outermost dispatch needs a carrier. *)
 Inductive counted_sorted_neutral Γ answer : term -> term -> nat -> Prop :=
 | counted_neutral_spine lhs rhs work :
     counted_sorted_application Γ lhs rhs answer work ->
+    counted_sorted_neutral Γ answer lhs rhs work
+| counted_neutral_case lhs rhs work :
+    counted_ready_case Γ lhs rhs answer ->
+    case_calls (split_neutral (trans_local Γ) (trans_local Γ) (trans lhs) (trans rhs))
+      (Some answer) work ->
     counted_sorted_neutral Γ answer lhs rhs work
 | counted_neutral_projection p u v ps qs s r lhs rhs work child :
     template_partial_shortcut (trans (tProj p u ps s lhs))
@@ -21021,10 +21379,12 @@ Local Lemma counted_sorted_neutral_execution Γ answer l h work count :
   work < count ->
   forall U V, typing Σ Γ l U -> typing Σ Γ h V -> neutral_execution Γ l h.
 Proof.
-  intros earlier ready. induction ready as [l h work spine|p u v ps qs s r l h work child
+  intros earlier ready. induction ready as [l h work spine|l h work ready measured|p u v ps qs s r l h work child
     shortcut observed smaller ready IH]; intros bounded U V typedL typedR.
   - exact (counted_sorted_application_execution Γ l h U V answer work count
       earlier typedL typedR spine bounded).
+  - exact (counted_ready_case_neutral Γ l h U V answer count work
+      earlier typedL typedR measured bounded ready).
   - destruct (projection_receiver_type Γ p u ps s l U typedL) as [ui [indicesL receiverL]].
     destruct (projection_receiver_type Γ p v qs r h V typedR) as [uj [indicesR receiverR]].
     apply coupled_projection_execution.
@@ -21042,15 +21402,18 @@ Proof.
   intros l h U V typedL typedR measured.
   pose proof (children := counted_neutral_children_of_call declarations universes
     (trans_local Γ) (trans l) (trans h) answer work measured).
-  destruct (counted_sorted_application_classify Γ l h U V answer work typedL typedR children) as [spine|not_spine].
-  { left. now constructor. }
+  destruct (counted_sorted_application_classify Γ l h U V answer work typedL typedR children)
+    as [spine|not_spine].
+  { left. now apply counted_neutral_spine. }
+  destruct (counted_ready_case_classify Γ l h U V answer typedL typedR) as [ready_case|not_case].
+  { left. now apply counted_neutral_case. }
   destruct l, h; try solve [right; intro ready; inversion ready; contradiction].
   rename p into left_projection, p0 into right_projection.
   destruct (ReflectEq.eqb_specT left_projection right_projection) as [same|different].
   2: { right. intro ready. inversion ready; contradiction. }
   subst right_projection.
   destruct (template_partial_shortcut (Ast.tProj left_projection (trans l)) (Ast.tProj left_projection (trans h))) eqn:shortcut.
-  { right. intro ready. inversion ready; subst; [contradiction|].
+  { right. intro ready. inversion ready; subst; try contradiction.
     match goal with
     | rejected : template_partial_shortcut (trans (tProj _ _ _ _ _)) _ = false |- _ =>
         change (template_partial_shortcut (Ast.tProj left_projection (trans l))
@@ -21065,7 +21428,7 @@ Proof.
     as [instR [indicesR receiverR]].
   destruct (IH child smaller l h _ _ receiverL receiverR observed) as [ready|pending].
   - left. econstructor; eassumption.
-  - right. intro ready. inversion ready; subst; [contradiction|].
+  - right. intro ready. inversion ready; subst; try contradiction.
     apply pending.
     match goal with
     | first : TemplateDeltaFreeWork.local_calls _ _ _ ?request (Some answer) ?first_count,

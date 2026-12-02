@@ -1802,7 +1802,11 @@ replays smaller comparisons of type-valued arguments. A type-valued argument
 may have an annotated domain that is connected to a sort by a typed chain.
 The proof preserves typing and the relation to the annotated carrier after
 each codomain substitution. It can reach an application below matching
-projections, using a ready carrier at the outer comparison.
+projections, using a ready carrier at the outer comparison. The same
+measured replay handles matching dependent cases with identical parameters
+and indices and equal erased scrutinees and branch bodies. It replays the
+strictly smaller motive comparison when the translated predicate contexts
+differ only in binder names.
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
 then reuse the paired neutral proof. Function comparisons reuse retained eta
