@@ -1823,6 +1823,8 @@ proof irrelevance. When replaying counted argument comparisons through a
 shortcut, the proof checks that the two binder sorts agree in relevance.
 The measured neutral classifier also reuses structural observations for
 ready heads under matching projections.
+An observed rejection of neutral application heads decides the application
+before any argument comparison is needed.
 The split-context theorem requires progress for the remaining neutral
 comparisons. The domain, codomain, and accepted shortcut cases are proved
 within the induction.
