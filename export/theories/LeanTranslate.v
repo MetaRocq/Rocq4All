@@ -1356,9 +1356,157 @@ Fixpoint tmemo (st : istate) (env : uenv) (m : tmemo_table) (e : xexpr) (k : xsk
   end.
 
 (** [translate_annotated] through [tmemo]. *)
+(** [annotate] once per stamp and context stamp ([amemo]).  A context
+    stamp names a context of [am_ctxs]; [amemo] is only called at a stamp
+    naming its context ([rwp_amemo]), so the key [(cs, s)] determines both
+    the term (the translation of [s]) and the context.  A binder's context
+    is interned on the parent context, the stamp of the binder type and the
+    annotated name ([am_bind]); a stamp already in use stops the memo. *)
+Record amstate := {
+  am_next : positive;
+  am_ctxs : ParseTable.t Env.context;
+  am_memo : ParseTable.t (ParseTable.t term);
+  am_intern : ParseTable.t (ParseTable.t (list (aname * positive)))
+}.
+
+Definition pt_find2 {A} (i j : positive) (m : ParseTable.t (ParseTable.t A)) : option A :=
+  match ParseTable.find i m with Some m' => ParseTable.find j m' | None => None end.
+
+Definition pt_add2 {A} (i j : positive) (x : A) (m : ParseTable.t (ParseTable.t A)) :=
+  ParseTable.add i (ParseTable.add j x (match ParseTable.find i m with Some m' => m' | None => ParseTable.empty _ end)) m.
+
+Definition am_init (ctx : Env.context) : amstate :=
+  {| am_next := 2; am_ctxs := ParseTable.add 1 ctx (ParseTable.empty _);
+     am_memo := ParseTable.empty _; am_intern := ParseTable.empty _ |}.
+
+Definition am_find (cs s : positive) (a : amstate) : option term := pt_find2 cs s (am_memo a).
+
+Definition am_ret (cs s : positive) (t : term) (a : amstate) : M (term * amstate) :=
+  match am_find cs s a with
+  | Some t0 => mret (t0, a)
+  | None => mret (t, {| am_next := am_next a; am_ctxs := am_ctxs a;
+      am_memo := pt_add2 cs s t (am_memo a); am_intern := am_intern a |})
+  end.
+
+(** A fresh context stamp for [ctx]. *)
+Definition am_fresh (ctx : Env.context) (a : amstate) : option (positive * amstate) :=
+  let c := am_next a in
+  match ParseTable.find c (am_ctxs a) with
+  | Some _ => None
+  | None => Some (c, {| am_next := Pos.succ c; am_ctxs := ParseTable.add c ctx (am_ctxs a);
+      am_memo := am_memo a; am_intern := am_intern a |})
+  end.
+
+Fixpoint am_lookup (n : aname) (l : list (aname * positive)) : option positive :=
+  match l with
+  | [] => None
+  | (n', c) :: l => if Classes.eq_dec n n' then Some c else am_lookup n l
+  end.
+
+(** The context stamp of [vass n a' :: ctx], where [cs] names [ctx] and [a']
+    is the annotation of the binder type of skeleton [ka] at [cs]. *)
+Definition am_bind (cs : positive) (ka : tsk) (n : aname) (a' : term) (ctx : Env.context) (a : amstate) :
+    option (positive * amstate) :=
+  let ctx' := Env.vass n a' :: ctx in
+  match ka with
+  | TkN sa _ =>
+    let l := match pt_find2 cs sa (am_intern a) with Some l => l | None => [] end in
+    match am_lookup n l with
+    | Some c => Some (c, a)
+    | None =>
+      match am_fresh ctx' a with
+      | Some (c, a1) => Some (c, {| am_next := am_next a1; am_ctxs := am_ctxs a1; am_memo := am_memo a1;
+          am_intern := pt_add2 cs sa ((n, c) :: l) (am_intern a1) |})
+      | None => None
+      end
+    end
+  | TkL => am_fresh ctx' a
+  end.
+
+Definition am_list (g : genv) (f : tsk -> positive -> Env.context -> term -> amstate -> M (term * amstate))
+    (cs : positive) (ctx : Env.context) :=
+  fix go (ks : list tsk) (ts : list term) (a : amstate) {struct ks} : M (list term * amstate) :=
+    match ks, ts with
+    | k :: ks, t :: ts =>
+      mlet (t', a) := f k cs ctx t a in mlet (ts', a) := go ks ts a in mret (t' :: ts', a)
+    | _, _ => mlet ts' := mmap (annotate g ctx) ts in mret (ts', a)
+    end.
+
+(** Annotate [b] in [ctx'] at the context stamp [o] when there is one. *)
+Definition am_body (g : genv) (f : positive -> Env.context -> term -> amstate -> M (term * amstate))
+    (o : option (positive * amstate)) (ctx' : Env.context) (b : term) (a : amstate) : M (term * amstate) :=
+  match o with
+  | Some (c, a) => f c ctx' b a
+  | None => mlet b' := annotate g ctx' b in mret (b', a)
+  end.
+
+(** [step_annotate], case by case, with the memo. *)
+Fixpoint amemo (g : genv) (k : tsk) (cs : positive) (ctx : Env.context) (t : term) (a : amstate) {struct k} :
+    M (term * amstate) :=
+  match k with
+  | TkL => mlet t' := annotate g ctx t in mret (t', a)
+  | TkN s ks =>
+    match am_find cs s a with
+    | Some t' => mret (t', a)
+    | None =>
+      mlet (t', a) := match t, ks with
+        | tProd n ta tb, [ka; kb] =>
+          mlet (a', a) := amemo g ka cs ctx ta a in
+          mlet n := annotate_name g ctx n a' in
+          mlet (b', a) := am_body g (amemo g kb) (am_bind cs ka n a' ctx a) (Env.vass n a' :: ctx) tb a in
+          mret (tProd n a' b', a)
+        | tLambda n ta tb, [ka; kb] =>
+          mlet (a', a) := amemo g ka cs ctx ta a in
+          mlet n := annotate_name g ctx n a' in
+          mlet (b', a) := am_body g (amemo g kb) (am_bind cs ka n a' ctx a) (Env.vass n a' :: ctx) tb a in
+          mret (tLambda n a' b', a)
+        | tLetIn n v ta tb, [kv; ka; kb] =>
+          mlet (a', a) := amemo g ka cs ctx ta a in
+          mlet n := annotate_name g ctx n a' in
+          mlet (v', a) := amemo g kv cs ctx v a in
+          mlet (b', a) := am_body g (amemo g kb) (am_fresh (Env.vdef n v' a' :: ctx) a)
+            (Env.vdef n v' a' :: ctx) tb a in
+          mret (tLetIn n v' a' b', a)
+        | tApp (tVar encoded) (c :: rest), _ :: kc :: krest =>
+          if negb (String.prefix projection_prefix encoded) then mdecline "unsupported free variable" else
+          match last_colon encoded 0 None with
+          | None => mdecline "String.rindex"
+          | Some split =>
+            if Nat.ltb split 11 then mdecline "String.sub" else
+            let name := String.substring 11 (split - 11) encoded in
+            match parse_decimal (String.substring (S split) (String.length encoded - split - 1) encoded) with
+            | None => mdecline "int_of_string"
+            | Some j =>
+              mlet (c, a) := amemo g kc cs ctx c a in
+              mlet ty := infer g ctx c in
+              mlet ty := whnf g ty in
+              match fst (deapp ty) with
+              | tInd i _ =>
+                let actual := snd (inductive_mind i) in
+                if negb (String.prefix (name ^ "@") actual) then mreject "projection structure name mismatch"
+                else
+                  mlet (rest, a) := am_list g (amemo g) cs ctx krest rest a in
+                  mlet p := project g ctx (N.to_nat j) c in
+                  mret (app p rest, a)
+              | _ => mreject "projection scrutinee is not an inductive"
+              end
+            end
+          end
+        | tApp (tVar _) _, _ => mlet t' := annotate g ctx t in mret (t', a)
+        | tApp f xs, kf :: kxs =>
+          mlet (xs, a) := am_list g (amemo g) cs ctx kxs xs a in
+          mlet (f, a) := amemo g kf cs ctx f a in
+          mret (app f xs, a)
+        | _, _ => mlet t' := annotate g ctx t in mret (t', a)
+        end in
+      am_ret cs s t' a
+    end
+  end.
+
+
 Definition translate_annotated_sk (st : istate) (env : uenv) (e : xexpr) (k : xsk) : M (term * istate) :=
-  mlet (t, _, st, _) := tmemo st env (ParseTable.empty _) e k in
-  mlet t := annotate (st_globals st) [] t in
+  mlet (t, kt, st, _) := tmemo st env (ParseTable.empty _) e k in
+  mlet (t, _) := amemo (st_globals st) kt 1 [] t (am_init []) in
   mret (t, st).
 
 Definition translate_annotated (st : istate) (env : uenv) (e : xexpr) : M (term * istate) :=

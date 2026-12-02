@@ -15957,3 +15957,32 @@ tree nodes).
 - Not proved: that the sealed runtime's skeletons satisfy `Hsks`; the
   sealed verdict's theorems are about kernel acceptance only, and the memo's
   answers are checked by the kernel like any translator output.
+
+## 173. Annotate once per shared subterm and context stamp
+
+Decision: `translate_annotated_sk` annotates the memoized translation with
+`amemo`, which memoizes `annotate` on the pair (term stamp, context stamp).
+The term stamps come from the term skeleton returned by `tmemo` (section
+172); a context stamp names a local context in a runtime table `am_ctxs`.
+A binder's context stamp is interned on (parent context stamp, stamp of the
+binder type, annotated binder name), so two occurrences of the same
+binder under the same context share the body's memo; let bodies and
+binder types without a stamp get a fresh context stamp. If the next fresh
+stamp is already in use, or a skeleton does not match the term, `amemo`
+falls back to the plain `annotate` call.
+
+- "The context stamp determines the context" is proved, not assumed:
+  `rwp_amemo` requires `ParseTable.find cs (am_ctxs a) = Some ctx` at every
+  call, and the invariant `AMinv` (its second half) says each interned
+  stamp names exactly `vass n a0 :: ctx` with `a0` the memoized annotation of
+  the binder type at the parent stamp. The first half of `AMinv` says each
+  memo entry is an annotation (`annR`) of the term stored at its stamp.
+- Statements whose meaning changes: none. `run_post (CAnnotate _ _ _)` and
+  `rwp_translate_annotated_sk_p` are unchanged; the latter's proof now goes
+  through `rwp_amemo`.
+- Moved, unchanged: `rwp_mmap_rel`, `rwp_pure`, `annR`, `rwp_mmap_ann`,
+  `f2_annR_erd`, `f2_annR_ann`, `rshb_var` now precede `build_constant_ok`
+  in `LeanTranslateRun`, since `rwp_amemo` uses them.
+- New statements: `rwp_amemo`, `rwp_am_list`, `rwp_am_body`, `rwp_am_ret`,
+  `am_bind_ok`, `am_fresh_ok`, `AMinv_init`, `annR_prod`, `annR_lam`,
+  `annR_let`, `annR_app`, `rwp_okbind`, `tsk_ind'`.
