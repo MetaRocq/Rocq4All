@@ -10051,7 +10051,7 @@ Qed.
 Local Lemma coupled_inductive_heads_progress Γ i j u v args args' s r :
   typing Σ Γ (tInd i u args) (tSort s) ->
   typing Σ Γ (tInd j v args') (tSort r) ->
-  (args <> [] -> args' <> [] -> j = i ->
+  (args <> [] -> args' <> [] -> length args = length args' -> j = i ->
     template_masked_compare universes i u v = Some true ->
     exists answer,
       orec_returns step (lift_comparison (compare_arguments (locals Γ)
@@ -10125,7 +10125,7 @@ Proof.
       as [[|] compared]; rewrite compared.
     2: { exists false. split; [apply returns_ret|].
          intro joined. destruct (agree joined) as [_ accepted]. congruence. }
-    exact (residual ltac:(discriminate) ltac:(discriminate) eq_refl compared).
+    exact (residual ltac:(discriminate) ltac:(discriminate) same eq_refl compared).
 Qed.
 
 Local Lemma coupled_sorted_inductive_progress Γ i j u v args args' s r n AL nA sL :
@@ -10137,7 +10137,7 @@ Local Lemma coupled_sorted_inductive_progress Γ i j u v args args' s r n AL nA 
 Proof.
   intros left right normal earlier.
   apply (coupled_inductive_heads_progress Γ i j u v args args' s r left right).
-  intros _ _ same compared. subst j.
+  intros _ _ _ same compared. subst j.
   destruct (inversion_tInd left) as [md [id [local [declared [consistent walkL]]]]].
   assert (chain := sorted_related_chain Γ _ _ s r left right).
   destruct (inversion_tInd right) as [md' [id' [_ [declared' [consistent' walkR]]]]].
@@ -16445,7 +16445,7 @@ Local Lemma ranked_ordinary_inductive_progress Γ Λ Δ i j u v args args' s r n
 Proof.
   intros bound moveL moveR typedL typedR plain smaller.
   apply (coupled_inductive_heads_progress Γ i j u v args args' s r typedL typedR).
-  intros _ _ same compared. subst j.
+  intros _ _ _ same compared. subst j.
   destruct (inversion_tInd typedL) as [md [id [local [declared [consistent walkL]]]]].
   pose proof (ordinary := plain md id declared).
   destruct (inversion_tInd typedR) as [md' [id' [_ [declared' [consistent' walkR]]]]].
@@ -16880,7 +16880,7 @@ Local Lemma ranked_movable_inductive_progress Γ Λ Δ i j u v args args' s r n 
 Proof.
   intros bound declared variance typedL typedR smaller.
   apply (coupled_inductive_heads_progress Γ i j u v args args' s r typedL typedR).
-  intros nonemptyL nonemptyR same compared. subst j.
+  intros nonemptyL nonemptyR _ same compared. subst j.
   destruct (retained_inductive_walk_at _ _ _ _ _ _ _ _ left declared)
     as (nL & walkL & rankL).
   destruct (retained_inductive_walk_at _ _ _ _ _ _ _ _ right declared)
@@ -20146,7 +20146,7 @@ Local Definition ranked_inductive_heads_ready Γ l h :=
       match xs, ys with
       | [], _ | _, [] => true
       | _, _ =>
-        negb (ReflectEq.eqb i j) ||
+        negb (Nat.eqb (length xs) (length ys)) || negb (ReflectEq.eqb i j) ||
         match template_masked_compare universes i u v with
         | Some true => forallb2 (ranked_argument_ready Γ) xs ys
         | _ => true
@@ -20181,9 +20181,9 @@ Proof.
   - rewrite !raw_inductive_head_read, rawL. discriminate.
   - destruct (coupled_inductive_heads_progress Γ i j ui uj xs ys s r left right)
       as [answer [observed accepts]].
-    { intros nonemptyL nonemptyR same compared.
+    { intros nonemptyL nonemptyR lengths same compared.
       subst j. destruct xs as [|x xs], ys as [|y ys]; try contradiction.
-      rewrite ReflectEq.eqb_refl, compared in shapes.
+      rewrite lengths, Nat.eqb_refl, ReflectEq.eqb_refl, compared in shapes.
       destruct (inversion_tInd left) as [md [id [_ [_ [_ walk]]]]].
       exists true. split; [|reflexivity].
       exact (coupled_ready_arguments Γ _ _ (ctx_inst_args_typed walk) shapes). }
