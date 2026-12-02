@@ -1810,7 +1810,11 @@ measured replay handles matching dependent cases with identical parameters
 and indices when their scrutinees and branch bodies can be compared by
 syntactic shortcuts or proof irrelevance. It also checks the syntactic shortcut
 on motives directly, and uses the strictly smaller motive comparison when the
-translated predicate contexts agree up to binder names. In the joint type
+translated predicate contexts agree up to binder names. For matching cases at identical universe instances, the joint proof replays
+the measured parameter and index comparisons over the shared typed telescope.
+The resulting conversion walk aligns the scrutinee carriers for a strictly
+smaller measured comparison. The motive and branch checks then use that walk.
+In the joint type
 and value proof, when the reference case comparison reaches the branches
 and the translated branch contexts agree up to binder names, each branch
 body comparison replays at strictly smaller work in the left runtime
