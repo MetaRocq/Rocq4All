@@ -1835,6 +1835,15 @@ unresolved argument comparisons, and for paired neutral heads when bounded
 carrier replay waits or the measured neutral comparison is outside the proved
 cases. The domain, codomain, and accepted shortcut cases are proved within
 the induction.
+The joint type and value induction proves type comparison first at each
+measured work count. A comparison of values whose carriers expose to sorts
+can reuse type comparison at that count, since replacing those carriers
+with dummy sorts does not increase work. Neutral application spines can
+then replay general value comparisons at strictly smaller counts after
+their heads agree. The accepted argument supplies the typed conversion
+needed to continue under each side's substituted codomain. The joint
+theorem still assumes progress for the remaining neutral cases and for
+value comparisons whose carriers do not both expose to sorts.
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
 then reuse the paired neutral proof. Function comparisons reuse retained eta
