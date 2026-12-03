@@ -1,6 +1,10 @@
 (* Distributed under the terms of the MIT license. *)
 (** Conversion requests carry encoded operands and immutable free declarations.
     Head reduction and binder opening keep the operands in that representation. *)
+From MetaRocq.PCUIC.Typing Require PCUICClosedTyp.
+From MetaRocq.PCUIC.Syntax Require PCUICClosed.
+From MetaRocq.Utils Require Import MROption.
+From MetaRocq.PCUIC.Typing Require PCUICWeakeningEnvTyp.
 From Stdlib Require Import List Bool PeanoNat Lia.
 From Equations.Prop Require Import DepElim.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
@@ -17,7 +21,6 @@ From MetaRocq.SafeChecker Require Import TemplateConversionContextNames.
 From MetaRocq.SafeChecker Require TemplateDirectCheck.
 From MetaRocq.PCUIC Require Import PCUICCtxInst PCUICCases.
 From MetaRocq.PCUIC.Syntax Require PCUICClosed PCUICReflect.
-From MetaRocq.PCUIC.Typing Require PCUICClosedTyp.
 From MetaRocq.SafeChecker Require Import TemplateNestedPositivitySoundness.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICContextConversionTyp.
 From MetaRocq.SafeChecker Require PCUICConversionCongruence PCUICSafeConversionView.
@@ -543,14 +546,17 @@ Local Definition projection_from_carrier declarations size (p : projection) rece
   let '(head, args) := AstUtils.decompose_app (K.syntax carrier) in
   match head with
   | Ast.tInd ind inst =>
-      if ReflectEq.eqb ind p.(proj_ind) then
+      if ReflectEq.eqb ind p.(proj_ind) && (p.(proj_npars) <=? length args) then
         match template_inductive declarations ind with
-        | Some (_, id) =>
+        | Some (md, id) =>
+            if (Ast.Env.ind_npars md =? p.(proj_npars)) &&
+               match Ast.Env.ind_ctors id with [] => false | _ :: _ => true end then
             option_map (fun pd =>
               let values := receiver :: List.rev (firstn p.(proj_npars) args) in
               TemplateLNKernelSubstitution.instantiate (map K.encode values)
                 (K.read_at size (length values) (subst_instance inst pd.(Ast.Env.proj_type))))
               (nth_error id.(Ast.Env.ind_projs) p.(proj_arg))
+            else None
         | None => None
         end
       else None
@@ -1817,9 +1823,13 @@ Proof.
   destruct (AstUtils.decompose_app head) as [fn args] eqn:spine.
   destruct fn; cbn [K.map_free K.map_free_step] in selected; try discriminate.
   destruct (ReflectEq.eqb ind p.(proj_ind)) eqn:matched; try discriminate.
+  rewrite length_map in selected.
+  destruct (p.(proj_npars) <=? length args) eqn:enough; try discriminate.
   destruct (template_inductive declarations ind) as [[md id]|] eqn:lookup; try discriminate.
+  destruct (Ast.Env.ind_npars md =? p.(proj_npars)); try discriminate.
+  destruct (Ast.Env.ind_ctors id); try discriminate.
   destruct (nth_error id.(Ast.Env.ind_projs) p.(proj_arg)) as [pd|] eqn:projected; try discriminate.
-  cbn [option_map] in selected. injection selected as <-.
+  cbn [andb option_map] in selected. injection selected as <-.
   set (values := receiver :: List.rev (firstn p.(proj_npars) args)).
   exists (template_projection_type u pd receiver (firstn p.(proj_npars) args)).
   split.
@@ -4456,10 +4466,15 @@ Local Definition carrier_seed declarations universes (locals : K.context) subjec
   let '(head, args) := AstUtils.decompose_app subject in
   match head with
   | Ast.tConstruct ind index inst =>
-      option_map (fun '(md, cd) =>
-        constructor_type (length locals) ind inst md cd
-          (template_constructor_telescope ind inst md cd) (map K.encode args))
-        (template_constructor declarations ind index)
+      match template_constructor declarations ind index with
+      | Some (md, cd) =>
+          if (length inst =? length (abstract_instance md.(Ast.Env.ind_universes))) &&
+             (length args =? md.(Ast.Env.ind_npars) + cd.(Ast.Env.cstr_arity))
+          then Some (constructor_type (length locals) ind inst md cd
+            (template_constructor_telescope ind inst md cd) (map K.encode args))
+          else None
+      | None => None
+      end
   | _ => carrier_hint declarations universes locals subject
   end.
 
@@ -5133,6 +5148,32 @@ Local Lemma native_disjoint_moves lhs rhs :
   template_native_disjoint (move lhs) (move rhs) = template_native_disjoint lhs rhs.
 Proof. destruct lhs, rhs; reflexivity. Qed.
 
+Local Lemma record_projections_agree declarations raw :
+  Untyped.record_projections_of declarations (move raw) =
+  Untyped.record_projections_of declarations raw.
+Proof.
+  unfold Untyped.record_projections_of. rewrite H.map_free_decompose.
+  destruct (AstUtils.decompose_app raw) as [head args].
+  destruct head; reflexivity.
+Qed.
+
+Local Lemma record_projection_list_moves declarations carrier fields :
+  Untyped.record_projections_of declarations carrier = Some fields ->
+  forall value, fields [] (move value) = map move (fields [] value).
+Proof.
+  unfold Untyped.record_projections_of.
+  destruct (AstUtils.decompose_app carrier) as [head args].
+  destruct head; try discriminate.
+  match goal with
+  | |- context [template_inductive declarations ?i] =>
+      destruct (template_inductive declarations i) as [[md idecl]|]
+  end; try discriminate.
+  destruct (template_eta_record idecl); [|discriminate].
+  intros same value. injection same as <-.
+  unfold template_record_projections.
+  rewrite MRList.map_mapi. reflexivity.
+Qed.
+
 Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison).
 Context (valid_context : K.context -> Prop).
 Hypothesis relevance_moves : forall locals subject, valid_context locals ->
@@ -5234,6 +5275,1312 @@ Proof.
   intros valid fallback. apply comparison_in_kernel_moves; [|exact valid|exact fallback].
   intros. now apply lift_comparison_moves.
 Qed.
+
+Local Lemma read_at_closed size depth raw :
+  Ast.closedn depth raw = true ->
+  K.read_at size depth raw = K.encode raw.
+Proof.
+  intro scoped. unfold K.read_at, K.map_free_shared, syntax_equal.
+  now rewrite (K.map_free_closed _ _ _ scoped).
+Qed.
+
+Local Lemma projection_from_carrier_moves_with_scoped_type size larger p receiver carrier :
+  (forall ind inst args md idecl projection,
+    AstUtils.decompose_app (K.syntax carrier) = (Ast.tInd ind inst, args) ->
+    ReflectEq.eqb ind p.(proj_ind) = true ->
+    p.(proj_npars) <= length args ->
+    template_inductive declarations ind = Some (md, idecl) ->
+    Ast.Env.ind_npars md = p.(proj_npars) ->
+    nth_error idecl.(Ast.Env.ind_ctors) 0 <> None ->
+    nth_error idecl.(Ast.Env.ind_projs) p.(proj_arg) = Some projection ->
+    Ast.closedn (S (length (firstn p.(proj_npars) args)))
+      (subst_instance inst projection.(Ast.Env.proj_type)) = true) ->
+  projection_from_carrier declarations larger p (move receiver) (renamed carrier) =
+    option_map (fun term => renamed term)
+      (projection_from_carrier declarations size p receiver carrier).
+Proof.
+  intro scoped. unfold projection_from_carrier. cbn [K.syntax].
+  rewrite H.map_free_decompose.
+  destruct (AstUtils.decompose_app (K.syntax carrier)) as [head args] eqn:spine.
+  destruct head as [| | | | | | | | | |ind inst| | | | | | | | | | |]; try reflexivity.
+  cbn [K.map_free K.map_free_step].
+  rewrite length_map.
+  destruct (ReflectEq.eqb ind p.(proj_ind)) eqn:family; [|reflexivity].
+  destruct (p.(proj_npars) <=? length args) eqn:enough; [|reflexivity].
+  apply Nat.leb_le in enough.
+  destruct (template_inductive declarations ind) as [[md idecl]|] eqn:declared; [|reflexivity].
+  destruct (Ast.Env.ind_npars md =? p.(proj_npars)) eqn:parameters; [|reflexivity].
+  apply Nat.eqb_eq in parameters.
+  destruct (Ast.Env.ind_ctors idecl) as [|ctor ctors] eqn:constructors; [reflexivity|].
+  assert (ctor_exists : nth_error idecl.(Ast.Env.ind_ctors) 0 <> None) by (rewrite constructors; discriminate).
+  destruct (nth_error idecl.(Ast.Env.ind_projs) p.(proj_arg)) as [projection|] eqn:field; [|reflexivity].
+  cbn [option_map].
+  rewrite firstn_map, <- map_rev.
+  pose proof (scoped ind inst args md idecl projection eq_refl family enough declared parameters ctor_exists field) as closed.
+  assert (body_closed : Ast.closedn (length (receiver :: List.rev (firstn p.(proj_npars) args)))
+      (subst_instance inst projection.(Ast.Env.proj_type)) = true).
+  { cbn [length]. now rewrite length_rev. }
+  cbn [map length] in body_closed |- *.
+  rewrite length_map.
+  rewrite !(read_at_closed _ _ _ body_closed).
+  cbn [andb option_map]. f_equal.
+  pose proof (H.instantiate_map_free rename (receiver :: List.rev (firstn p.(proj_npars) args))
+    (subst_instance inst projection.(Ast.Env.proj_type))) as instantiates.
+  rewrite (K.map_free_closed _ _ _ body_closed) in instantiates.
+  cbn [map] in instantiates. rewrite map_map. exact instantiates.
+Qed.
+Local Lemma carrier_bound_head_moves depth shape :
+  rename 0 = 0 ->
+  (forall n, rename n = 0 -> n = 0) ->
+  carrier_bound_head (K.map_free rename depth shape) = carrier_bound_head shape.
+Proof.
+  intros at_zero injective_zero.
+  destruct shape as [n| | | | | | | | | | | | | | | | | | | | | ]; try reflexivity.
+  destruct depth as [|depth], n as [|n]; try reflexivity.
+  - change (carrier_bound_head (Ast.tRel (rename 0)) = true).
+    now rewrite at_zero.
+  - change (carrier_bound_head (Ast.tRel (rename (S n))) = false).
+    destruct (rename (S n)) eqn:mapped; [|reflexivity].
+    now apply injective_zero in mapped.
+  - cbn [K.map_free K.map_free_step Nat.add carrier_bound_head].
+    destruct (S n <? S depth); reflexivity.
+Qed.
+
+Local Lemma carrier_shape_view_moves shape :
+  rename 0 = 0 ->
+  (forall n, rename n = 0 -> n = 0) ->
+  forall depth raw,
+    carrier_shape_view (K.map_free rename depth shape) (K.encode (move raw)) =
+    renamed (carrier_shape_view shape (K.encode raw)).
+Proof.
+  intros at_zero injective_zero.
+  revert shape. fix IH 1. intros shape depth raw.
+  destruct shape as [n|name|key values|s|subject kind ty|ann A B|ann A body
+    |ann value ty body|head args|kn inst|ind inst|ind k inst|ci p c branches|p c
+    |defs k|defs k|w|x|str|inst values d A|ind n|names payload body]; try reflexivity.
+  - destruct raw as [| | | | | | |ann' value' ty' body'| | | | | | | | | | | | | |];
+      try reflexivity.
+    cbn [K.map_free K.map_free_step carrier_shape_view K.syntax].
+    rewrite (carrier_bound_head_moves (S depth) body at_zero injective_zero).
+    pose proof (H.instantiate_map_free rename [value'] body') as instantiated.
+    cbn [map length] in instantiated.
+    rewrite instantiated.
+    destruct (carrier_bound_head body).
+    + exact (IH value depth (K.syntax (H.instantiate [K.encode value'] (K.encode body')))).
+    + exact (IH body (S depth) (K.syntax (H.instantiate [K.encode value'] (K.encode body')))).
+  - destruct head as [| | | | | |ann A body| | | | | | | | | | | | | | |]; try reflexivity.
+    destruct args as [|arg args]; [reflexivity|].
+    destruct raw as [| | | | | | | |head' args'| | | | | | | | | | | | |]; try reflexivity.
+    destruct head' as [| | | | | |ann' A' body'| | | | | | | | | | | | | | |]; try reflexivity.
+    destruct args' as [|arg' args']; [reflexivity|].
+    cbn [K.map_free K.map_free_step carrier_shape_view K.syntax map].
+    rewrite (carrier_bound_head_moves (S depth) body at_zero injective_zero).
+    pose proof (H.map_free_beta_spine rename args' arg' [] body') as reduced.
+    cbn [map length] in reduced.
+    rewrite <- reduced.
+    destruct (carrier_bound_head body).
+    + exact (IH arg depth (TemplateBetaSpine.beta_spine arg' [] body' args')).
+    + exact (IH body (S depth) (TemplateBetaSpine.beta_spine arg' [] body' args')).
+  - destruct raw; try reflexivity.
+    change (K.encode (Ast.native_nat_constructor ind0 value) =
+      K.encode (move (Ast.native_nat_constructor ind0 value))).
+    unfold Ast.native_nat_constructor.
+    destruct (NatLit.pred_view value); reflexivity.
+Qed.
+
+Local Lemma carrier_alias_view_moves size larger prefix ty :
+  rename 0 = 0 ->
+  (forall n, rename n = 0 -> n = 0) ->
+  (forall kn inst cb body,
+    template_lookup declarations kn = Some (Ast.Env.ConstantDecl cb) ->
+    cb.(Ast.Env.cst_body) = Some body ->
+    Ast.closedn 0 (subst_instance inst body) = true) ->
+  carrier_alias_view declarations larger prefix (renamed ty) =
+    option_map (fun term => renamed term) (carrier_alias_view declarations size prefix ty).
+Proof.
+  intros at_zero injective_zero closed. revert ty.
+  induction prefix as [|[alias decl] prefix IH]; intros [raw].
+  all: cbn [carrier_alias_view K.syntax].
+  all: rewrite (carrier_shape_view_moves raw at_zero injective_zero 0 raw).
+  all: destruct (carrier_shape_view raw (K.encode raw)) as [head].
+  all: destruct head as [| | | | | | | | |kn inst| | | | | | | | | | | |];
+    cbn [K.syntax K.map_free K.map_free_step]; try reflexivity.
+  destruct (ReflectEq.eqb kn alias) eqn:equal; [|exact (IH (K.encode (Ast.tConst kn inst)))].
+  destruct (template_lookup declarations kn) as [constant|] eqn:found; [|reflexivity].
+  destruct constant as [cb|]; [|reflexivity].
+  destruct (Ast.Env.cst_body cb) as [body|] eqn:defined; [|reflexivity].
+  pose proof (closed kn inst cb body found defined) as scoped.
+  unfold K.read.
+  rewrite !(read_at_closed _ _ _ scoped).
+  pose proof (IH (K.encode (subst_instance inst body))) as moved.
+  cbn [K.syntax] in moved.
+  now rewrite (K.map_free_closed _ _ _ scoped) in moved.
+Qed.
+
+Local Lemma carrier_hint_relative_moves locals name :
+  K.lookup (insert locals) (rename name) =
+    option_map (TemplateBasicAst.map_decl (fun term => renamed term)) (K.lookup locals name) ->
+  carrier_hint declarations universes (insert locals) (move (Ast.tRel name)) =
+    option_map (fun term => renamed term) (carrier_hint declarations universes locals (Ast.tRel name)).
+Proof.
+  intro moved.
+  assert (shifted : move (Ast.tRel name) = Ast.tRel (rename name)).
+  { cbn [K.map_free K.map_free_step].
+    now rewrite (proj2 (Nat.ltb_ge name 0) (Nat.le_0_l _)), Nat.sub_0_r. }
+  rewrite shifted. change (
+    option_map TemplateBasicAst.decl_type (K.lookup (insert locals) (rename name)) =
+    option_map (fun term => renamed term) (option_map TemplateBasicAst.decl_type (K.lookup locals name))).
+  rewrite moved.
+  now destruct (K.lookup locals name).
+Qed.
+
+Local Lemma carrier_local_view_skip declarations' locals inserted prefix cutoff amount name :
+  (name <= cutoff \/ cutoff + amount < name) ->
+  length inserted = amount ->
+  carrier_local_view declarations' locals (inserted ++ prefix) (cutoff + amount)
+     (K.encode (Ast.tRel name)) =
+  carrier_local_view declarations' locals prefix cutoff (K.encode (Ast.tRel name)).
+Proof.
+  intros outside length_inserted. subst amount.
+  induction inserted as [|decl tail IH]; [now rewrite Nat.add_0_r|].
+  cbn [length] in outside |- *.
+  cbn [app carrier_local_view carrier_shape_view K.syntax].
+  change ((if Nat.eqb name (cutoff + S (length tail))
+    then match H.contract_local locals Relevant (K.encode (Ast.tRel name)) with
+         | Some body => carrier_local_view declarations' locals (tail ++ prefix)
+             (Nat.pred (cutoff + S (length tail))) body
+         | None => Some (K.encode (Ast.tRel name)) end
+    else carrier_local_view declarations' locals (tail ++ prefix)
+       (Nat.pred (cutoff + S (length tail))) (K.encode (Ast.tRel name))) =
+    carrier_local_view declarations' locals prefix cutoff (K.encode (Ast.tRel name))).
+  assert (different : name <> cutoff + S (length tail)) by lia.
+  rewrite (proj2 (Nat.eqb_neq _ _) different).
+  rewrite Nat.add_succ_r. cbn [Nat.pred].
+  apply IH. lia.
+Qed.
+
+Section CarrierEliminations.
+Context (locals target : K.context) (before after : K.term -> option K.term).
+Hypothesis relevance_insertion : forall subject,
+  H.term_relevance declarations target (renamed subject) =
+  H.term_relevance declarations locals subject.
+Hypothesis receiver_insertion : forall subject,
+  after (renamed subject) = option_map (fun term => renamed term) (before subject).
+
+Local Definition moved_block (defs : list (TemplateBasicAst.def Ast.term)) :=
+  map (TemplateBasicAst.map_def move (K.map_free rename (length defs))) defs.
+
+Hypothesis fix_index_insertion : forall defs index,
+  H.fix_argument_index (moved_block defs) index = H.fix_argument_index defs index.
+Hypothesis fix_insertion : forall raw,
+  H.contract_fix Relevant (K.encode (move raw)) =
+    option_map (fun term => renamed term) (H.contract_fix Relevant (K.encode raw)).
+Hypothesis head_insertion : forall raw,
+  H.contract_head Relevant (K.encode (move raw)) =
+    option_map (fun term => renamed term) (H.contract_head Relevant (K.encode raw)).
+Hypothesis case_insertion : forall raw,
+  H.contract_case declarations universes (length target) Relevant (K.encode (move raw)) =
+    option_map (fun term => renamed term)
+      (H.contract_case declarations universes (length locals) Relevant (K.encode raw)).
+
+Local Lemma carrier_fix_reduce_moves defs index args :
+  carrier_fix_reduce declarations target after (moved_block defs) index (map move args) =
+    option_map (fun term => renamed term) (carrier_fix_reduce declarations locals before defs index args).
+Proof.
+  unfold carrier_fix_reduce.
+  rewrite fix_index_insertion.
+  destruct (H.fix_argument_index defs index) as [selected|]; [|reflexivity].
+  rewrite nth_error_map.
+  destruct (nth_error args selected) as [argument|]; [|reflexivity].
+  cbn [option_map].
+  pose proof (relevance_insertion (K.encode argument)) as relevance.
+  change (H.term_relevance declarations target (K.encode (move argument)) =
+    H.term_relevance declarations locals (K.encode argument)) in relevance.
+  rewrite relevance.
+  destruct (H.term_relevance declarations locals (K.encode argument)) as [[]|]; try reflexivity.
+  pose proof (receiver_insertion (K.encode argument)) as observes.
+  change (after (K.encode (move argument)) = option_map (fun term => renamed term)
+    (before (K.encode argument))) in observes.
+  rewrite observes.
+  destruct (before (K.encode argument)) as [[head]|]; [|reflexivity].
+  cbn [option_map K.syntax].
+  rewrite firstn_map, skipn_map, <- map_cons, <- map_app.
+  assert (same : move (Ast.tApp (Ast.tFix defs index)
+     (firstn selected args ++ head :: skipn (S selected) args)) =
+     Ast.tApp (Ast.tFix (moved_block defs) index)
+       (map move (firstn selected args ++ head :: skipn (S selected) args))).
+  { cbn [K.map_free K.map_free_step]. unfold moved_block. now rewrite Nat.add_0_r. }
+  rewrite <- same. apply fix_insertion.
+Qed.
+
+Local Lemma carrier_elimination_reduce_moves raw :
+  carrier_elimination_reduce declarations universes target after (K.encode (move raw)) =
+  option_map (fun pair => (fst pair, renamed (snd pair)))
+    (carrier_elimination_reduce declarations universes locals before (K.encode raw)).
+Proof.
+  destruct raw as [n|var|evar args|s|term kind ty|na ty body|na ty body|na def ty body|fn args|
+    kn inst|ind inst|ind idx inst|ci p receiver branches|proj receiver|defs idx|defs idx|
+    int|float|string|inst values default ty|ind number|names payload body]; try reflexivity.
+  - destruct fn as [i|x|x ys|r|x k T|na D C|na D v|na v D b|f ys|
+      c u|j u|j k u|ci p v brs|proj v|block index|block index|i|x|s|u vs d A|j v|ns ps b];
+      try reflexivity.
+    change (option_map (fun term => (@None nat, term))
+      (carrier_fix_reduce declarations target after
+        (map (TemplateBasicAst.map_def move (K.map_free rename (length block + 0))) block) index
+        (map move args)) =
+      option_map (fun pair => (fst pair, renamed (snd pair)))
+        (option_map (fun term => (@None nat, term))
+          (carrier_fix_reduce declarations locals before block index args))).
+    rewrite Nat.add_0_r. fold (moved_block block). rewrite carrier_fix_reduce_moves.
+    now destruct (carrier_fix_reduce declarations locals before block index args).
+  - cbn [carrier_elimination_reduce K.syntax].
+    change (move (Ast.tCase ci p receiver branches)) with
+      (Ast.tCase ci (Ast.map_predicate_k id (K.map_free rename) 0 p) (move receiver)
+        (map (fun b => Ast.map_branch (K.map_free rename (length (Ast.bcontext b) + 0)) b) branches)).
+    cbn [carrier_elimination_reduce K.syntax].
+    destruct (H.relevant_case declarations ci); [|reflexivity].
+    pose proof (receiver_insertion (K.encode receiver)) as observes.
+    change (after (K.encode (move receiver)) = option_map (fun term => renamed term)
+      (before (K.encode receiver))) in observes.
+    rewrite observes.
+    destruct (before (K.encode receiver)) as [[head]|]; [|reflexivity].
+    cbn [option_map K.syntax]. rewrite H.map_free_decompose.
+    destruct (AstUtils.decompose_app head) as [constructor args].
+    destruct constructor; try reflexivity.
+    assert (same : move (Ast.tCase ci p head branches) =
+      Ast.tCase ci (Ast.map_predicate_k id (K.map_free rename) 0 p) (move head)
+        (map (fun b => Ast.map_branch (K.map_free rename (length (Ast.bcontext b) + 0)) b) branches))
+      by reflexivity.
+    rewrite <- same, case_insertion.
+    now destruct (H.contract_case declarations universes (length locals) Relevant
+      (K.encode (Ast.tCase ci p head branches))).
+  - cbn [carrier_elimination_reduce K.syntax K.map_free K.map_free_step].
+    pose proof (relevance_insertion (K.encode receiver)) as relevance.
+    change (H.term_relevance declarations target (K.encode (move receiver)) =
+      H.term_relevance declarations locals (K.encode receiver)) in relevance.
+    rewrite relevance.
+    destruct (H.term_relevance declarations locals (K.encode receiver)) as [[]|]; try reflexivity.
+    pose proof (receiver_insertion (K.encode receiver)) as observes.
+    change (after (K.encode (move receiver)) = option_map (fun term => renamed term)
+      (before (K.encode receiver))) in observes.
+    rewrite observes.
+    destruct (before (K.encode receiver)) as [[head]|]; [|reflexivity].
+    cbn [option_map K.syntax]. change (Ast.tProj proj (move head)) with (move (Ast.tProj proj head)).
+    rewrite head_insertion.
+    now destruct (H.contract_head Relevant (K.encode (Ast.tProj proj head))).
+Qed.
+End CarrierEliminations.
+Section LocalCarrierInsertion.
+Context (locals target base added : K.context).
+Local Abbreviation cutoff := (length base).
+Local Abbreviation amount := (length added).
+Hypothesis shifted_name : forall n, rename n = if n <=? cutoff then n else amount + n.
+Hypothesis global_body_scope : forall kn inst cb body,
+    template_lookup declarations kn = Some (Ast.Env.ConstantDecl cb) ->
+    cb.(Ast.Env.cst_body) = Some body ->
+    Ast.closedn 0 (subst_instance inst body) = true.
+Hypothesis local_body_moves : forall n,
+  H.contract_local target Relevant (K.encode (Ast.tRel (rename n))) =
+  option_map (fun term => renamed term) (H.contract_local locals Relevant (K.encode (Ast.tRel n))).
+
+Local Lemma shifted_zero : rename 0 = 0.
+Proof. now rewrite shifted_name. Qed.
+
+Local Lemma shifted_zero_inv n : rename n = 0 -> n = 0.
+Proof. rewrite shifted_name. destruct (n <=? cutoff); lia. Qed.
+
+Local Lemma shifted_rel n : move (Ast.tRel n) = Ast.tRel (rename n).
+Proof.
+  cbn [K.map_free K.map_free_step].
+  now rewrite (proj2 (Nat.ltb_ge n 0) (Nat.le_0_l _)), Nat.sub_0_r.
+Qed.
+
+Local Lemma shifted_matches_inside n size :
+  size <= cutoff -> Nat.eqb (rename n) size = Nat.eqb n size.
+Proof.
+  intro bounded. rewrite shifted_name.
+  destruct (n <=? cutoff) eqn:inside; [reflexivity|].
+  apply Nat.leb_gt in inside.
+  rewrite (proj2 (Nat.eqb_neq n size) ltac:(lia)).
+  apply Nat.eqb_neq. lia.
+Qed.
+
+Local Lemma shifted_matches_outside n size :
+  cutoff < size -> Nat.eqb (rename n) (amount + size) = Nat.eqb n size.
+Proof.
+  intro outside. rewrite shifted_name.
+  destruct (n <=? cutoff) eqn:inside.
+  - apply Nat.leb_le in inside.
+    rewrite (proj2 (Nat.eqb_neq n size) ltac:(lia)).
+    apply Nat.eqb_neq. lia.
+  - destruct (n =? size) eqn:same.
+    + apply Nat.eqb_eq in same. subst n. apply Nat.eqb_refl.
+    + apply Nat.eqb_neq in same. apply Nat.eqb_neq. lia.
+Qed.
+
+Local Lemma carrier_local_view_inside prefix : forall size ty,
+  size <= cutoff ->
+  carrier_local_view declarations target prefix size (renamed ty) =
+  option_map (fun term => renamed term) (carrier_local_view declarations locals prefix size ty).
+Proof.
+  induction prefix as [|decl tail IH]; intros size [raw] bounded;
+    cbn [carrier_local_view K.syntax].
+  all: rewrite (carrier_shape_view_moves raw shifted_zero shifted_zero_inv 0 raw).
+  all: destruct (carrier_shape_view raw (K.encode raw)) as [head].
+  all: destruct head as [n| | | | | | | | | | | | | | | | | | | | | ].
+  all: try solve [exact (carrier_alias_view_moves (length locals) (length target) declarations
+      (K.encode _) shifted_zero shifted_zero_inv global_body_scope)].
+  all: cbn [K.syntax]; rewrite shifted_rel.
+  - cbn [option_map K.syntax]. now rewrite shifted_rel.
+  - rewrite (shifted_matches_inside n size bounded).
+    destruct (n =? size).
+    + rewrite local_body_moves.
+      destruct (H.contract_local locals Relevant (K.encode (Ast.tRel n))) as [body|];
+        cbn [option_map].
+      * apply IH. lia.
+      * cbn [option_map K.syntax]. now rewrite shifted_rel.
+    + pose proof (IH (Nat.pred size) (K.encode (Ast.tRel n)) ltac:(lia)) as moved.
+      cbn [K.syntax] in moved. now rewrite shifted_rel in moved.
+Qed.
+
+Local Lemma carrier_local_view_as_head declarations' context prefix size ty :
+  let head := carrier_shape_view (K.syntax ty) ty in
+  carrier_local_view declarations' context prefix size ty =
+  match K.syntax head with
+  | Ast.tRel name =>
+      carrier_local_view declarations' context prefix size (K.encode (Ast.tRel name))
+  | _ => carrier_alias_view declarations' (length context) declarations' head
+  end.
+Proof.
+  destruct prefix; cbn [carrier_local_view];
+    destruct (carrier_shape_view (K.syntax ty) ty) as [head];
+    destruct head; reflexivity.
+Qed.
+
+Local Lemma carrier_local_view_insert newer ty :
+  carrier_local_view declarations target
+    (map (TemplateBasicAst.map_decl (fun term => renamed term)) newer ++ added ++ base)
+    (amount + (length newer + cutoff)) (renamed ty) =
+  option_map (fun term => renamed term)
+    (carrier_local_view declarations locals (newer ++ base) (length newer + cutoff) ty).
+Proof.
+  revert ty. induction newer as [|decl tail IH]; intros [raw].
+  - cbn [map app length].
+    rewrite !carrier_local_view_as_head.
+    cbn [K.syntax].
+    rewrite (carrier_shape_view_moves raw shifted_zero shifted_zero_inv 0 raw).
+    destruct (carrier_shape_view raw (K.encode raw)) as [head].
+    destruct head as [n| | | | | | | | | | | | | | | | | | | | | ];
+      try solve [exact (carrier_alias_view_moves (length locals) (length target) declarations
+          (K.encode _) shifted_zero shifted_zero_inv global_body_scope)].
+    cbn [K.syntax]. rewrite shifted_rel.
+    assert (outside : rename n <= cutoff \/ cutoff + amount < rename n).
+    { rewrite shifted_name. destruct (n <=? cutoff) eqn:old.
+      - left. now apply Nat.leb_le in old.
+      - right. apply Nat.leb_gt in old. lia. }
+    rewrite Nat.add_0_l, (Nat.add_comm amount cutoff).
+    rewrite (carrier_local_view_skip declarations target added base cutoff amount
+      (rename n) outside eq_refl).
+    pose proof (carrier_local_view_inside base cutoff (K.encode (Ast.tRel n))
+      (Nat.le_refl _)) as moved.
+    cbn [K.syntax] in moved. now rewrite shifted_rel in moved.
+  - cbn [map app length carrier_local_view K.syntax].
+    rewrite (carrier_shape_view_moves raw shifted_zero shifted_zero_inv 0 raw).
+    destruct (carrier_shape_view raw (K.encode raw)) as [head].
+    destruct head as [n| | | | | | | | | | | | | | | | | | | | | ];
+      try solve [exact (carrier_alias_view_moves (length locals) (length target) declarations
+        (K.encode _) shifted_zero shifted_zero_inv global_body_scope)].
+    cbn [K.syntax]. rewrite shifted_rel.
+    rewrite (shifted_matches_outside n (S (length tail) + cutoff) ltac:(lia)).
+    replace (Nat.pred (amount + (S (length tail) + cutoff)))
+      with (amount + (length tail + cutoff)) by lia.
+    cbn [Nat.add Nat.pred].
+    destruct (n =? S (length tail + cutoff)).
+    + rewrite local_body_moves.
+      destruct (H.contract_local locals Relevant (K.encode (Ast.tRel n))) as [body|];
+        cbn [option_map].
+      * apply IH.
+      * cbn [option_map K.syntax]. now rewrite shifted_rel.
+    + pose proof (IH (K.encode (Ast.tRel n))) as moved.
+      cbn [K.syntax] in moved. now rewrite shifted_rel in moved.
+Qed.
+End LocalCarrierInsertion.
+
+Section CarrierContextInsertion.
+Context (locals target base added : K.context).
+Local Abbreviation cutoff := (length base).
+Local Abbreviation amount := (length added).
+Context (newer : K.context).
+Hypothesis source_shape : locals = newer ++ base.
+Hypothesis target_shape :
+  target = map (TemplateBasicAst.map_decl (fun term => renamed term)) newer ++ added ++ base.
+Hypothesis shifted_name : forall n, rename n = if n <=? cutoff then n else amount + n.
+Hypothesis global_body_scope : forall kn inst cb body,
+    template_lookup declarations kn = Some (Ast.Env.ConstantDecl cb) ->
+    cb.(Ast.Env.cst_body) = Some body ->
+    Ast.closedn 0 (subst_instance inst body) = true.
+Hypothesis local_body_moves : forall n,
+  H.contract_local target Relevant (K.encode (Ast.tRel (rename n))) =
+  option_map (fun term => renamed term)
+    (H.contract_local locals Relevant (K.encode (Ast.tRel n))).
+
+Local Lemma carrier_head_view_insert ty :
+  carrier_head_view declarations target (renamed ty) =
+  option_map (fun term => renamed term) (carrier_head_view declarations locals ty).
+Proof.
+  unfold carrier_head_view.
+  pose proof (carrier_local_view_insert locals target base added shifted_name
+    global_body_scope local_body_moves newer ty) as scan.
+  assert (source_length : length locals = length newer + cutoff).
+  { now rewrite source_shape, app_length. }
+  assert (target_length : length target = amount + (length newer + cutoff)).
+  { rewrite target_shape, !app_length, length_map. lia. }
+  rewrite source_length, target_length.
+  rewrite target_shape at 2.
+  rewrite source_shape at 2.
+  exact scan.
+Qed.
+End CarrierContextInsertion.
+
+Local Lemma carrier_iota_with_receiver_moves locals target before after before_reduct after_reduct carrier :
+  (forall ty, carrier_head_view declarations target (renamed ty) =
+    option_map (fun term => renamed term) (carrier_head_view declarations locals ty)) ->
+  (forall head, carrier_elimination_reduce declarations universes target after (renamed head) =
+    option_map (fun pair => (fst pair, renamed (snd pair)))
+      (carrier_elimination_reduce declarations universes locals before head)) ->
+  (forall selected reduced,
+    after_reduct selected (renamed reduced) =
+      option_map (fun term => renamed term) (before_reduct selected reduced)) ->
+  carrier_iota_with_receiver declarations universes target after after_reduct (renamed carrier) =
+    option_map (fun term => renamed term)
+      (carrier_iota_with_receiver declarations universes locals before before_reduct carrier).
+Proof.
+  intros moved_head moved_elimination moved_reduct.
+  unfold carrier_iota_with_receiver. rewrite moved_head.
+  destruct (carrier_head_view declarations locals carrier) as [head|]; [|reflexivity].
+  cbn [option_map]. rewrite moved_elimination.
+  destruct (carrier_elimination_reduce declarations universes locals before head)
+    as [[selected reduced]|]; [apply moved_reduct|reflexivity].
+Qed.
+
+
+Local Lemma carrier_alias_key_moves depth receiver :
+  carrier_alias_key depth (K.map_free rename depth receiver) =
+    move (carrier_alias_key depth receiver).
+Proof.
+  destruct depth as [|depth]; [reflexivity|].
+  unfold carrier_alias_key. rewrite H.map_free_decompose.
+  destruct (AstUtils.decompose_app receiver) as [head args].
+  cbn [fst]. destruct head as [n| | | | | | | | | | | | | | | | | | | | | ];
+    cbn [K.map_free K.map_free_step]; try reflexivity.
+  destruct (n <? S depth) eqn:bound; [now rewrite bound|].
+  apply Nat.ltb_ge in bound.
+  assert (outside : (S depth + rename (n - S depth) <? S depth) = false).
+  { apply Nat.ltb_ge. lia. }
+  rewrite outside.
+  replace (S depth + rename (n - S depth) - S depth) with (rename (n - S depth)) by lia.
+  cbn [K.map_free K.map_free_step].
+  now rewrite (proj2 (Nat.ltb_ge (n - S depth) 0) (Nat.le_0_l _)), Nat.sub_0_r.
+Qed.
+
+Section CarrierIotaWalk.
+Context (locals target : K.context).
+Local Abbreviation moved_option := (option_map (fun term => renamed term)).
+Local Abbreviation before_head := (carrier_head_view declarations locals).
+Local Abbreviation after_head := (carrier_head_view declarations target).
+
+Hypothesis head_view_moves : forall ty, after_head (renamed ty) = moved_option (before_head ty).
+Hypothesis elimination_moves : forall before after,
+  (forall ty, after (renamed ty) = moved_option (before ty)) ->
+  forall head, carrier_elimination_reduce declarations universes target after (renamed head) =
+    option_map (fun pair => (fst pair, renamed (snd pair)))
+      (carrier_elimination_reduce declarations universes locals before head).
+Hypothesis fix_index_moves_at : forall defs depth i,
+  H.fix_argument_index (map (TemplateBasicAst.map_def (K.map_free rename depth)
+     (K.map_free rename (length defs + depth))) defs) i = H.fix_argument_index defs i.
+Hypothesis name_at_zero : rename 0 = 0.
+Hypothesis zero_reflected : forall name, rename name = 0 -> name = 0.
+
+Context (before_alias after_alias : Ast.term -> K.term -> option K.term).
+Hypothesis alias_moves_at : forall shape ty,
+  after_alias (move shape) (renamed ty) =
+    moved_option (before_alias shape ty).
+
+Local Lemma carrier_iota_replay before after before_reduct after_reduct ty :
+  (forall subject, after (renamed subject) = moved_option (before subject)) ->
+  (forall selected reduced,
+    after_reduct selected (renamed reduced) = moved_option (before_reduct selected reduced)) ->
+  carrier_iota_with_receiver declarations universes target after after_reduct (renamed ty) =
+    moved_option (carrier_iota_with_receiver declarations universes locals before before_reduct ty).
+Proof.
+  intros receiver reduct. apply carrier_iota_with_receiver_moves.
+  - exact head_view_moves.
+  - exact (elimination_moves before after receiver).
+  - exact reduct.
+Qed.
+
+Local Lemma carrier_iota_walk_moves shape : forall depth ty,
+  carrier_iota_walk declarations universes target after_alias (K.map_free rename depth shape) depth (renamed ty) =
+    moved_option (carrier_iota_walk declarations universes locals before_alias shape depth ty).
+Proof.
+  revert shape. fix IH 1. intros shape depth ty.
+  destruct shape as [n|var|evar args|s|term kind A|na A B|na A body|na value A body|fn args|
+    kn inst|ind inst|ind idx inst|ci p receiver branches|proj receiver|defs idx|defs idx|
+    int|float|string|inst values default A|ind number|names payload body];
+    cbn [K.map_free K.map_free_step carrier_iota_walk];
+    try solve [apply carrier_iota_replay; intros; apply head_view_moves];
+    try solve [rewrite carrier_alias_key_moves; apply alias_moves_at].
+  - assert (key := carrier_alias_key_moves depth (Ast.tRel n)).
+    cbn [K.map_free K.map_free_step] in key.
+    destruct (n <? depth); rewrite key at 1; apply alias_moves_at.
+  - rewrite (carrier_bound_head_moves (S depth) body name_at_zero zero_reflected).
+    destruct (carrier_bound_head body); apply IH.
+  - destruct fn as [i|x|x ys|r|x k T|na D C|na D v|na v D b|f ys|
+      c u|j u|j k u|ci p v brs|proj v|block index|block index|i|x|s|u vs d A|j v|ns ps b];
+      cbn [K.map_free K.map_free_step carrier_iota_walk];
+      try solve [apply carrier_iota_replay; intros; apply head_view_moves].
+    + destruct args as [|arg args]; cbn [map].
+      * apply carrier_iota_replay; intros; apply head_view_moves.
+      * rewrite (carrier_bound_head_moves (S depth) v name_at_zero zero_reflected).
+        destruct (carrier_bound_head v); apply IH.
+    + rewrite fix_index_moves_at.
+      apply carrier_iota_replay.
+      * intro subject. destruct (H.fix_argument_index block index) as [selected|]; [|apply head_view_moves].
+        induction args as [|arg args tail] in selected |- *; [apply head_view_moves|].
+        destruct selected as [|selected]; cbn [map]; [apply IH|apply tail].
+      * intros [selected|] reduced; [apply head_view_moves|].
+        rewrite length_map.
+        generalize (length block) as count. induction block as [|def block tail] in index |- *;
+          [intros; apply head_view_moves|].
+        destruct index as [|index]; cbn [map TemplateBasicAst.map_def TemplateBasicAst.dbody].
+        ** intro count. apply IH.
+        ** apply tail.
+  - pose proof (carrier_alias_key_moves depth (Ast.tConst kn inst)) as key.
+    cbn [K.map_free K.map_free_step] in key. rewrite key at 1. apply alias_moves_at.
+  - apply carrier_iota_replay.
+    + intros. apply IH.
+    + intros [selected|] reduced; [|apply head_view_moves].
+      induction branches as [|branch branches tail] in selected |- *; [apply head_view_moves|].
+      destruct selected as [|selected]; cbn [map Ast.map_branch Ast.bbody Ast.bcontext].
+      * apply IH.
+      * apply tail.
+  - apply carrier_iota_replay.
+    + intros. apply IH.
+    + intros _ reduced.
+      destruct receiver as [i|x|x args|r|x k T|na D C|na D v|na v D b|f args|
+        c u|j u|j k u|ci p v brs|p v|block index|block index|i|x|s|u vs d A|j v|ns ps b];
+        try solve [rewrite carrier_alias_key_moves; apply alias_moves_at].
+      destruct f; try solve [rewrite carrier_alias_key_moves; apply alias_moves_at].
+      destruct idx as [|idx].
+      2: rewrite carrier_alias_key_moves; apply alias_moves_at.
+      cbn [K.map_free K.map_free_step].
+      generalize (proj_npars proj + proj_arg proj) as selected.
+      intro selected. induction args as [|arg args tail] in selected |- *; [apply head_view_moves|].
+      destruct selected as [|selected]; cbn [map]; [apply IH|apply tail].
+Qed.
+End CarrierIotaWalk.
+
+Section CarrierIotaAliases.
+Context (locals target : K.context).
+Local Abbreviation moved_option := (option_map (fun term => renamed term)).
+Hypothesis head_view_moves : forall ty,
+  carrier_head_view declarations target (renamed ty) =
+  moved_option (carrier_head_view declarations locals ty).
+Hypothesis elimination_moves : forall before after,
+  (forall ty, after (renamed ty) = moved_option (before ty)) ->
+  forall head, carrier_elimination_reduce declarations universes target after (renamed head) =
+    option_map (fun pair => (fst pair, renamed (snd pair)))
+      (carrier_elimination_reduce declarations universes locals before head).
+Hypothesis fix_index_moves_at : forall defs depth i,
+  H.fix_argument_index (map (TemplateBasicAst.map_def (K.map_free rename depth)
+     (K.map_free rename (length defs + depth))) defs) i = H.fix_argument_index defs i.
+Hypothesis name_at_zero : rename 0 = 0.
+Hypothesis zero_reflected : forall name, rename name = 0 -> name = 0.
+
+Local Lemma carrier_revealed_view_moves before after reduced :
+  (forall receiver ty, after (move receiver) (renamed ty) =
+    moved_option (before receiver ty)) ->
+  carrier_revealed_view declarations universes target after (renamed reduced) =
+  moved_option (carrier_revealed_view declarations universes locals before reduced).
+Proof.
+  intro aliases. unfold carrier_revealed_view. rewrite head_view_moves.
+  destruct (carrier_head_view declarations locals reduced) as [[head]|]; [|reflexivity].
+  cbn [option_map K.syntax].
+  exact (carrier_iota_walk_moves locals target head_view_moves elimination_moves
+    fix_index_moves_at name_at_zero zero_reflected before after aliases head 0 (K.encode head)).
+Qed.
+
+Local Lemma carrier_alias_walk_moves prefix receiver reduced :
+  carrier_alias_walk declarations universes target prefix
+    (move receiver) (renamed reduced) =
+  moved_option (carrier_alias_walk declarations universes locals prefix receiver reduced).
+Proof.
+  revert receiver reduced.
+  induction prefix as [|[kn entry] prefix IH]; intros receiver reduced.
+  - cbn [carrier_alias_walk]. apply carrier_revealed_view_moves.
+    intros. apply head_view_moves.
+  - cbn [carrier_alias_walk]. rewrite H.map_free_decompose.
+    destruct (AstUtils.decompose_app receiver) as [head args].
+    cbn [fst]. destruct head as [n| | | | | | | | |c inst| | | | | | | | | | | |];
+      cbn [K.map_free K.map_free_step];
+      try solve [apply carrier_revealed_view_moves; intros; apply head_view_moves].
+    destruct (ReflectEq.eqb c kn).
+    + apply carrier_revealed_view_moves. exact IH.
+    + apply IH.
+Qed.
+
+Local Lemma carrier_local_walk_skip added base cutoff name receiver reduced :
+  fst (AstUtils.decompose_app receiver) = Ast.tRel name ->
+  name <= cutoff \/ cutoff + length added < name ->
+  carrier_local_walk declarations universes target (added ++ base)
+    (cutoff + length added) receiver reduced =
+  carrier_local_walk declarations universes target base cutoff receiver reduced.
+Proof.
+  intros head outside.
+  induction added as [|decl tail IH]; [now rewrite Nat.add_0_r|].
+  cbn [app length carrier_local_walk]. rewrite head.
+  assert (different : name <> cutoff + S (length tail)) by (cbn [length] in outside; lia).
+  rewrite (proj2 (Nat.eqb_neq _ _) different).
+  rewrite Nat.add_succ_r. cbn [Nat.pred].
+  apply IH. cbn [length] in outside. lia.
+Qed.
+
+Section LocalWalkInsertion.
+Context (base added : K.context).
+Local Abbreviation cutoff := (length base).
+Local Abbreviation amount := (length added).
+Hypothesis shifted_name : forall n, rename n = if n <=? cutoff then n else amount + n.
+
+Local Lemma relative_head_moves receiver name :
+  fst (AstUtils.decompose_app receiver) = Ast.tRel name ->
+  fst (AstUtils.decompose_app (move receiver)) = Ast.tRel (rename name).
+Proof.
+  rewrite H.map_free_decompose.
+  destruct (AstUtils.decompose_app receiver) as [head args].
+  cbn [fst]. intro same. subst head.
+  cbn [K.map_free K.map_free_step].
+  now rewrite (proj2 (Nat.ltb_ge name 0) (Nat.le_0_l _)), Nat.sub_0_r.
+Qed.
+
+Local Lemma carrier_local_walk_nonrelative context prefix size receiver reduced :
+  (forall n, fst (AstUtils.decompose_app receiver) <> Ast.tRel n) ->
+  carrier_local_walk declarations universes context prefix size receiver reduced =
+  carrier_alias_walk declarations universes context declarations receiver reduced.
+Proof.
+  intro nonrelative.
+  destruct prefix; cbn [carrier_local_walk];
+    destruct (fst (AstUtils.decompose_app receiver)) eqn:head; try reflexivity;
+    exfalso; eapply nonrelative; reflexivity.
+Qed.
+
+Local Lemma carrier_local_walk_nonrelative_moves prefix prefix' size size' receiver reduced :
+  (forall n, fst (AstUtils.decompose_app receiver) <> Ast.tRel n) ->
+  carrier_local_walk declarations universes target prefix' size'
+    (move receiver) (renamed reduced) =
+  moved_option (carrier_local_walk declarations universes locals prefix size receiver reduced).
+Proof.
+  intro nonrelative.
+  assert (mapped : forall name, fst (AstUtils.decompose_app (move receiver)) <> Ast.tRel name).
+  { rewrite H.map_free_decompose.
+    destruct (AstUtils.decompose_app receiver) as [head args].
+    cbn [fst] in nonrelative |- *.
+    destruct head; try discriminate.
+    exfalso. eapply nonrelative. reflexivity. }
+  rewrite (carrier_local_walk_nonrelative target prefix' size' _ _ mapped).
+  rewrite (carrier_local_walk_nonrelative locals prefix size _ _ nonrelative).
+  apply carrier_alias_walk_moves.
+Qed.
+
+Local Lemma carrier_local_walk_inside prefix size :
+  size <= cutoff ->
+  forall receiver reduced,
+  carrier_local_walk declarations universes target prefix size
+    (move receiver) (renamed reduced) =
+  moved_option (carrier_local_walk declarations universes locals prefix size receiver reduced).
+Proof.
+  revert size. induction prefix as [|decl tail IH]; intros size bounded receiver reduced;
+    destruct (fst (AstUtils.decompose_app receiver)) as [n| | | | | | | | | | | | | | | | | | | | | ] eqn:head;
+    try solve [apply carrier_local_walk_nonrelative_moves; rewrite head; discriminate];
+    cbn [carrier_local_walk]; rewrite head, (relative_head_moves receiver n head).
+  - apply carrier_revealed_view_moves. intros. apply head_view_moves.
+  - rewrite (shifted_matches_inside base added shifted_name n size bounded).
+    destruct (n =? size).
+    + apply carrier_revealed_view_moves. apply IH. lia.
+    + apply IH. lia.
+Qed.
+
+Local Lemma carrier_local_walk_insert newer receiver reduced :
+  carrier_local_walk declarations universes target
+    (map (TemplateBasicAst.map_decl (fun term => renamed term)) newer ++ added ++ base)
+    (amount + (length newer + cutoff)) (move receiver) (renamed reduced) =
+  moved_option
+    (carrier_local_walk declarations universes locals
+      (newer ++ base) (length newer + cutoff) receiver reduced).
+Proof.
+  revert receiver reduced.
+  induction newer as [|decl tail IH]; intros receiver reduced.
+  - cbn [map app length Nat.add].
+    destruct (fst (AstUtils.decompose_app receiver)) as [n| | | | | | | | | | | | | | | | | | | | | ] eqn:head;
+      try solve [apply carrier_local_walk_nonrelative_moves; rewrite head; discriminate].
+    assert (outside : rename n <= cutoff \/ cutoff + amount < rename n).
+    { rewrite shifted_name. destruct (n <=? cutoff) eqn:within.
+      - left. now apply Nat.leb_le in within.
+      - right. apply Nat.leb_gt in within. lia. }
+    rewrite (Nat.add_comm amount cutoff).
+    rewrite (carrier_local_walk_skip added base cutoff (rename n) (move receiver)
+      (renamed reduced) (relative_head_moves receiver n head) outside).
+    apply carrier_local_walk_inside. lia.
+  - cbn [map app length].
+    destruct (fst (AstUtils.decompose_app receiver)) as [n| | | | | | | | | | | | | | | | | | | | | ] eqn:head;
+      try solve [apply carrier_local_walk_nonrelative_moves; rewrite head; discriminate].
+    cbn [carrier_local_walk]. rewrite head, (relative_head_moves receiver n head).
+    rewrite (shifted_matches_outside base added shifted_name n (S (length tail) + cutoff) ltac:(lia)).
+    replace (Nat.pred (amount + (S (length tail) + cutoff)))
+      with (amount + (length tail + cutoff)) by lia.
+    cbn [Nat.add Nat.pred].
+    destruct (n =? S (length tail + cutoff)).
+    + apply carrier_revealed_view_moves. exact IH.
+    + apply IH.
+Qed.
+
+Context (newer : K.context).
+Hypothesis source_shape : locals = newer ++ base.
+Hypothesis target_shape :
+  target = map (TemplateBasicAst.map_decl (fun term => renamed term)) newer ++ added ++ base.
+
+Local Lemma carrier_local_walk_context_moves receiver reduced :
+  carrier_local_walk declarations universes target target
+    (length target) (move receiver) (renamed reduced) =
+  moved_option (carrier_local_walk declarations universes locals locals (length locals) receiver reduced).
+Proof.
+  assert (source_length : length locals = length newer + cutoff).
+  { now rewrite source_shape, app_length. }
+  assert (target_length : length target = amount + (length newer + cutoff)).
+  { rewrite target_shape, !app_length, length_map. lia. }
+  rewrite source_length, target_length.
+  rewrite target_shape at 2.
+  rewrite source_shape at 2.
+  apply carrier_local_walk_insert.
+Qed.
+
+Local Lemma carrier_iota_view_moves carrier :
+  carrier_iota_view declarations universes target (renamed carrier) =
+  moved_option (carrier_iota_view declarations universes locals carrier).
+Proof.
+  unfold carrier_iota_view. rewrite head_view_moves.
+  destruct (carrier_head_view declarations locals carrier) as [[head]|]; [|reflexivity].
+  cbn [option_map K.syntax].
+  assert (walk := carrier_iota_walk_moves locals target head_view_moves elimination_moves
+    fix_index_moves_at name_at_zero zero_reflected
+    (carrier_local_walk declarations universes locals locals (length locals))
+    (carrier_local_walk declarations universes target target (length target))
+    carrier_local_walk_context_moves head 0 (K.encode head)).
+  destruct head as [n|var|evar args|s|term kind A|na A B|na A body|na value A body|fn args|
+    kn inst|ind inst|ind idx inst|ci p receiver branches|proj receiver|defs idx|defs idx|
+    int|float|string|inst values default A|ind number|names payload body];
+    cbn [K.map_free K.map_free_step];
+    try reflexivity; try solve [exact walk].
+  destruct fn; cbn [K.map_free K.map_free_step]; try reflexivity; exact walk.
+Qed.
+
+Local Lemma apply_carrier_moves args carrier :
+  apply_carrier declarations universes target (renamed carrier) (map move args) =
+  moved_option (apply_carrier declarations universes locals carrier args).
+Proof.
+  revert carrier.
+  induction args as [|arg rest IH]; intro carrier; [reflexivity|].
+  cbn [map apply_carrier]. rewrite carrier_iota_view_moves.
+  destruct (carrier_iota_view declarations universes locals carrier) as [[head]|]; [|reflexivity].
+  cbn [option_map K.syntax].
+  destruct head as [n|var|evar args|s|term kind A|na A B|na A body|na value A body|fn args|
+    kn inst|ind inst|ind idx inst|ci p receiver branches|proj receiver|defs idx|defs idx|
+    int|float|string|inst values default A|ind number|names payload body];
+    cbn [K.map_free K.map_free_step]; try reflexivity.
+  pose proof (H.instantiate_map_free rename [arg] B) as moved.
+  cbn [map length] in moved.
+  rewrite moved. apply IH.
+Qed.
+
+Local Lemma projection_carrier_moves p receiver carrier :
+  (forall head,
+    projection_from_carrier declarations (length target) p (move receiver) (renamed head) =
+    moved_option (projection_from_carrier declarations (length locals) p receiver head)) ->
+  projection_carrier declarations universes target p (move receiver) (renamed carrier) =
+  moved_option (projection_carrier declarations universes locals p receiver carrier).
+Proof.
+  intro projection. unfold projection_carrier. rewrite carrier_iota_view_moves.
+  destruct (carrier_iota_view declarations universes locals carrier); [apply projection|reflexivity].
+Qed.
+End LocalWalkInsertion.
+End CarrierIotaAliases.
+Section CarrierHints.
+Context (locals target : K.context).
+Local Abbreviation renamed_option := (option_map (fun term => renamed term)).
+Hypothesis relative_hint_lookup : forall n,
+  K.lookup target (rename n) =
+    option_map (TemplateBasicAst.map_decl (fun term => renamed term)) (K.lookup locals n).
+
+Hypothesis read_constant_type : forall kn inst cb,
+  template_lookup declarations kn = Some (Ast.Env.ConstantDecl cb) ->
+  Ast.closedn 0 (subst_instance inst cb.(Ast.Env.cst_type)) = true.
+Hypothesis read_inductive_type : forall ind inst md id,
+  template_inductive declarations ind = Some (md, id) ->
+  Ast.closedn 0 (subst_instance inst id.(Ast.Env.ind_type)) = true.
+Hypothesis read_constructor_type : forall ind k inst md cd,
+  template_constructor declarations ind k = Some (md, cd) ->
+  Ast.closedn 0 (template_constructor_type ind inst md cd) = true.
+
+Hypothesis case_motive_moves : forall ci md id p indices receiver,
+  template_inductive declarations ci.(ci_ind) = Some (md, id) ->
+  H.case_motive_application (length target) ci md id
+    (Ast.map_predicate_k Datatypes.id (K.map_free rename) 0 p) (map move indices) (move receiver) =
+  option_map move (H.case_motive_application (length locals) ci md id p indices receiver).
+Hypothesis projected_hint_moves : forall p receiver ty,
+  projection_carrier declarations universes target p (move receiver) (renamed ty) =
+  renamed_option (projection_carrier declarations universes locals p receiver ty).
+Hypothesis applied_hint_moves : forall ty args,
+  apply_carrier declarations universes target (renamed ty) (map move args) =
+  renamed_option (apply_carrier declarations universes locals ty args).
+
+Local Lemma carrier_read_moves raw :
+  Ast.closedn 0 raw = true ->
+  K.read (length target) raw = renamed (K.read (length locals) raw).
+Proof.
+  intro scoped. unfold K.read.
+  rewrite !(read_at_closed _ _ _ scoped).
+  change (K.encode raw = K.encode (move raw)).
+  now rewrite (K.map_free_closed _ _ _ scoped).
+Qed.
+
+Local Lemma carrier_hint_moves subject :
+  carrier_hint declarations universes target (move subject) =
+    renamed_option (carrier_hint declarations universes locals subject).
+Proof.
+  induction subject as [n|var|evar args|s|term kind ty IHty|na ty IHty body IHbody|
+    na ty IHty body IHbody|na def IHdef ty IHty body IHbody|fn IHfn args|
+    kn inst|ind inst|ind idx inst|ci p receiver IHreceiver branches|
+    pr receiver IHreceiver|defs idx|defs idx|int|float|string|inst values default IHdefault ty IHty|
+    ind number|names payload body IHbody]; try reflexivity.
+  - assert (shifted : move (Ast.tRel n) = Ast.tRel (rename n)).
+    { cbn [K.map_free K.map_free_step].
+      now rewrite (proj2 (Nat.ltb_ge n 0) (Nat.le_0_l _)), Nat.sub_0_r. }
+    rewrite shifted. cbn [carrier_hint]. rewrite relative_hint_lookup.
+    now destruct (K.lookup locals n).
+  - cbn [K.map_free K.map_free_step carrier_hint].
+    rewrite IHfn. destruct (carrier_hint declarations universes locals fn) as [ty|]; [|reflexivity].
+    apply applied_hint_moves.
+  - cbn [K.map_free K.map_free_step carrier_hint].
+    destruct (template_lookup declarations kn) as [[cb|]|] eqn:found; try reflexivity.
+    cbn [option_map]. f_equal. apply carrier_read_moves. now apply (read_constant_type kn inst).
+  - cbn [K.map_free K.map_free_step carrier_hint].
+    destruct (template_inductive declarations ind) as [[md id]|] eqn:found; [|reflexivity].
+    cbn [option_map]. f_equal. apply carrier_read_moves. exact (read_inductive_type ind inst md id found).
+  - cbn [K.map_free K.map_free_step carrier_hint].
+    destruct (template_constructor declarations ind idx) as [[md cd]|] eqn:found; [|reflexivity].
+    cbn [option_map]. f_equal. apply carrier_read_moves. exact (read_constructor_type ind idx inst md cd found).
+  - cbn [K.map_free K.map_free_step carrier_hint].
+    destruct p as [inst params names motive [indices|]]; [|reflexivity].
+    destruct (template_inductive declarations (ci_ind ci)) as [[md id]|] eqn:declared; [|reflexivity].
+    pose proof (case_motive_moves ci md id
+      {| Ast.puinst := inst; Ast.pparams := params; Ast.pcontext := names;
+         Ast.preturn := motive; Ast.pinvert := Some indices |} indices receiver declared) as moved.
+    cbn [Ast.map_predicate_k Ast.pinvert option_map] in *.
+    rewrite moved.
+    match goal with
+    | |- context[H.case_motive_application (length locals) ?ci ?md ?ib ?p ?indices ?receiver] =>
+         destruct (H.case_motive_application (length locals) ci md ib p indices receiver)
+    end; reflexivity.
+  - cbn [K.map_free K.map_free_step carrier_hint].
+    rewrite IHreceiver.
+    destruct (carrier_hint declarations universes locals receiver) as [ty|]; [|reflexivity].
+    apply projected_hint_moves.
+  - cbn [K.map_free K.map_free_step carrier_hint].
+    rewrite nth_error_map. now destruct (nth_error defs idx).
+  - cbn [K.map_free K.map_free_step carrier_hint].
+    rewrite nth_error_map. now destruct (nth_error defs idx).
+Qed.
+End CarrierHints.
+
+Section InsertedCarrierHints.
+Context (locals target base added newer : K.context).
+Local Abbreviation cutoff := (length base).
+Local Abbreviation amount := (length added).
+Local Abbreviation moved_option := (option_map (fun term => renamed term)).
+Hypothesis source_shape : locals = newer ++ base.
+Hypothesis target_shape :
+  target = map (TemplateBasicAst.map_decl (fun term => renamed term)) newer ++ added ++ base.
+Hypothesis shifted_name : forall n, rename n = if n <=? cutoff then n else amount + n.
+Hypothesis global_body_scope : forall kn inst cb body,
+    template_lookup declarations kn = Some (Ast.Env.ConstantDecl cb) ->
+    cb.(Ast.Env.cst_body) = Some body ->
+    Ast.closedn 0 (subst_instance inst body) = true.
+Hypothesis relative_hint_lookup : forall n,
+  K.lookup target (rename n) =
+    option_map (TemplateBasicAst.map_decl (fun term => renamed term)) (K.lookup locals n).
+Hypothesis global_constant_scope : forall kn inst cb,
+  template_lookup declarations kn = Some (Ast.Env.ConstantDecl cb) ->
+  Ast.closedn 0 (subst_instance inst cb.(Ast.Env.cst_type)) = true.
+Hypothesis global_inductive_scope : forall ind inst md id,
+  template_inductive declarations ind = Some (md, id) ->
+  Ast.closedn 0 (subst_instance inst id.(Ast.Env.ind_type)) = true.
+Hypothesis global_constructor_scope : forall ind k inst md cd,
+  template_constructor declarations ind k = Some (md, cd) ->
+  Ast.closedn 0 (template_constructor_type ind inst md cd) = true.
+Hypothesis case_motive_insertion : forall ci md id p indices receiver,
+  template_inductive declarations ci.(ci_ind) = Some (md, id) ->
+  H.case_motive_application (length target) ci md id
+    (Ast.map_predicate_k Datatypes.id (K.map_free rename) 0 p) (map move indices) (move receiver) =
+  option_map move (H.case_motive_application (length locals) ci md id p indices receiver).
+Hypothesis projection_insertion : forall p receiver carrier,
+  projection_from_carrier declarations (length target) p (move receiver) (renamed carrier) =
+    moved_option (projection_from_carrier declarations (length locals) p receiver carrier).
+Hypothesis relevance_insertion : forall subject,
+  H.term_relevance declarations target (renamed subject) =
+    H.term_relevance declarations locals subject.
+Hypothesis fix_index_insertion : forall defs depth i,
+  H.fix_argument_index (map (TemplateBasicAst.map_def (K.map_free rename depth)
+     (K.map_free rename (length defs + depth))) defs) i =
+    H.fix_argument_index defs i.
+Hypothesis fix_insertion : forall raw,
+  H.contract_fix Relevant (K.encode (move raw)) =
+    moved_option (H.contract_fix Relevant (K.encode raw)).
+Hypothesis pure_insertion : forall raw,
+  H.contract_head Relevant (K.encode (move raw)) =
+    moved_option (H.contract_head Relevant (K.encode raw)).
+Hypothesis case_insertion : forall raw,
+  H.contract_case declarations universes (length target) Relevant (K.encode (move raw)) =
+    moved_option (H.contract_case declarations universes (length locals) Relevant (K.encode raw)).
+
+Local Lemma inserted_local_contraction n :
+  H.contract_local target Relevant (K.encode (Ast.tRel (rename n))) =
+    moved_option (H.contract_local locals Relevant (K.encode (Ast.tRel n))).
+Proof.
+  unfold H.contract_local. cbn [K.syntax H.K.syntax].
+  rewrite relative_hint_lookup.
+  destruct (K.lookup locals n) as [[na body ty]|];
+    cbn [option_map TemplateBasicAst.map_decl TemplateBasicAst.decl_name TemplateBasicAst.decl_body];
+    [destruct (binder_relevance na), body|]; reflexivity.
+Qed.
+
+Local Lemma inserted_carrier_head_view ty :
+  carrier_head_view declarations target (renamed ty) =
+  moved_option (carrier_head_view declarations locals ty).
+Proof.
+  exact (carrier_head_view_insert locals target base added newer source_shape target_shape
+    shifted_name global_body_scope inserted_local_contraction ty).
+Qed.
+
+Local Lemma inserted_carrier_elimination before after :
+  (forall ty, after (renamed ty) = moved_option (before ty)) ->
+  forall head, carrier_elimination_reduce declarations universes target after (renamed head) =
+    option_map (fun pair => (fst pair, renamed (snd pair)))
+      (carrier_elimination_reduce declarations universes locals before head).
+Proof.
+  intros receivers [head].
+  apply carrier_elimination_reduce_moves; try assumption.
+  intro defs. pose proof (fix_index_insertion defs 0) as mapped.
+  now rewrite Nat.add_0_r in mapped.
+Qed.
+
+Local Lemma carrier_hint_inserted subject :
+  carrier_hint declarations universes target (move subject) =
+    moved_option (carrier_hint declarations universes locals subject).
+Proof.
+  assert (zero : rename 0 = 0) by now apply (shifted_zero base added).
+  assert (reflect : forall n, rename n = 0 -> n = 0) by now apply (shifted_zero_inv base added).
+  apply carrier_hint_moves; try assumption.
+  - intros p receiver ty.
+    exact (projection_carrier_moves locals target inserted_carrier_head_view
+      inserted_carrier_elimination fix_index_insertion zero reflect base added
+      shifted_name newer source_shape target_shape p receiver ty (projection_insertion p receiver)).
+  - intros ty args.
+    exact (apply_carrier_moves locals target inserted_carrier_head_view
+      inserted_carrier_elimination fix_index_insertion zero reflect base added
+      shifted_name newer source_shape target_shape args ty).
+Qed.
+End InsertedCarrierHints.
+
+Local Lemma constructor_type_moves smaller larger ind inst md cd telescope args :
+  (forall raw, In raw cd.(Ast.Env.cstr_indices) ->
+    Ast.closedn (length args)
+      (template_expand_lets (List.rev telescope)
+        (shared_subst (template_inductive_subst ind inst md)
+          (length md.(Ast.Env.ind_params) + length cd.(Ast.Env.cstr_args))
+          (subst_instance inst raw))) = true) ->
+  constructor_type larger ind inst md cd telescope (map K.encode (map move args)) =
+    renamed (constructor_type smaller ind inst md cd telescope (map K.encode args)).
+Proof.
+  intro scoped.
+  set (expanded := fun raw =>
+    template_expand_lets (List.rev telescope)
+      (shared_subst (template_inductive_subst ind inst md)
+        (length md.(Ast.Env.ind_params) + length cd.(Ast.Env.cstr_args))
+        (subst_instance inst raw))) in *.
+  set (read_index := fun size (values : list K.term) raw =>
+    H.instantiate (List.rev values)
+      (K.read_at size (length (List.rev values)) (expanded raw))).
+  unfold constructor_type. cbn zeta. rewrite !map_app. fold expanded read_index.
+  cbn [K.syntax H.K.syntax].
+  rewrite H.map_free_mkApps, map_app.
+  apply f_equal. apply f_equal.
+  apply f_equal2.
+  - now rewrite !List.firstn_map, !List.map_map.
+  - rewrite !List.map_map. apply List.map_ext_in. intros raw member.
+    pose proof (scoped raw member) as closed.
+    unfold read_index.
+    rewrite !List.length_rev, !List.length_map.
+    rewrite (read_at_closed smaller _ _ closed), (read_at_closed larger _ _ closed).
+    rewrite <- !List.map_rev.
+    pose proof (H.instantiate_map_free rename (List.rev args) (expanded raw)) as calculated.
+    rewrite List.length_rev, (K.map_free_closed _ _ _ closed) in calculated.
+    exact (f_equal K.syntax calculated).
+Qed.
+
+Local Lemma carrier_seed_moves_with_scope locals target subject :
+  carrier_hint declarations universes target (move subject) =
+    option_map (fun term => renamed term) (carrier_hint declarations universes locals subject) ->
+  (forall ind index inst args md cd,
+    AstUtils.decompose_app subject = (Ast.tConstruct ind index inst, args) ->
+    template_constructor declarations ind index = Some (md, cd) ->
+    length inst = length (abstract_instance md.(Ast.Env.ind_universes)) ->
+    length args = md.(Ast.Env.ind_npars) + cd.(Ast.Env.cstr_arity) ->
+    forall raw, In raw cd.(Ast.Env.cstr_indices) ->
+    Ast.closedn (length args)
+      (template_expand_lets (List.rev (template_constructor_telescope ind inst md cd))
+        (shared_subst (template_inductive_subst ind inst md)
+          (length md.(Ast.Env.ind_params) + length cd.(Ast.Env.cstr_args))
+          (subst_instance inst raw))) = true) ->
+  carrier_seed declarations universes target (move subject) =
+    option_map (fun term => renamed term) (carrier_seed declarations universes locals subject).
+Proof.
+  intros hints scoped.
+  unfold carrier_seed. rewrite H.map_free_decompose.
+  destruct (AstUtils.decompose_app subject) as [head args] eqn:spine.
+  destruct head as [n|var|evar inputs|s|term kind A|na A B|na A body|na value A body|fn inputs|
+    kn inst|ind inst|ind idx inst|ci p receiver branches|proj receiver|defs idx|defs idx|
+    int|float|string|inst values default A|ind number|names payload body];
+    cbn [K.map_free K.map_free_step]; try exact hints.
+  - destruct (template_constructor declarations ind idx) as [[md cd]|] eqn:found; [|reflexivity].
+    rewrite length_map.
+    destruct (length inst =? length (abstract_instance md.(Ast.Env.ind_universes))) eqn:instance_length;
+      [|reflexivity].
+    destruct (length args =? md.(Ast.Env.ind_npars) + cd.(Ast.Env.cstr_arity)) eqn:argument_count;
+      [|reflexivity].
+    cbn [andb option_map].
+    f_equal. apply constructor_type_moves.
+    apply Nat.eqb_eq in instance_length, argument_count.
+    exact (scoped ind idx inst args md cd eq_refl found instance_length argument_count).
+Qed.
+
+Section CarrierStep.
+Context (locals : K.context).
+Context (kept : valid_context locals).
+Local Definition carrier_result_moves (before after : option K.term) :=
+  after = option_map (fun term => renamed term) before.
+
+Hypothesis moved_hint : forall subject,
+  carrier_result_moves (carrier_hint declarations universes locals subject)
+    (carrier_hint declarations universes (insert locals) (move subject)).
+Hypothesis moved_seed : forall subject,
+  carrier_result_moves (carrier_seed declarations universes locals subject)
+    (carrier_seed declarations universes (insert locals) (move subject)).
+Hypothesis moved_projection : forall p receiver head,
+  carrier_result_moves (projection_from_carrier declarations (length locals) p receiver head)
+    (projection_from_carrier declarations (length (insert locals)) p (move receiver) (renamed head)).
+Local Lemma carrier_codomain_moves arg head :
+  carrier_result_moves (carrier_codomain (K.encode arg) head)
+    (carrier_codomain (K.encode (move arg)) (renamed head)).
+Proof.
+  destruct head as [head]. destruct head;
+    cbn [carrier_codomain K.syntax K.map_free K.map_free_step];
+    try reflexivity.
+  unfold carrier_result_moves. cbn [option_map].
+  f_equal. apply (H.instantiate_map_free rename [arg]).
+Qed.
+
+Local Lemma apply_carrier_argument_moves before after arg :
+  kernel_tree_moves carrier_result_moves before after ->
+  kernel_tree_moves carrier_result_moves (apply_carrier_argument locals before arg)
+    (apply_carrier_argument (insert locals) after (move arg)).
+Proof.
+  intro moved. unfold apply_carrier_argument.
+  apply kernel_bind_moves with (ab := carrier_result_moves); [exact moved|].
+  intros [ty|] answer ->; cbn [option_map].
+  - apply (kernel_call_moves carrier_result_moves (exposure_request locals Relevant ty)).
+    intro head. constructor. apply carrier_codomain_moves.
+  - constructor. reflexivity.
+Qed.
+
+Local Lemma project_carrier_moves before after p receiver :
+  kernel_tree_moves carrier_result_moves before after ->
+  kernel_tree_moves carrier_result_moves (project_carrier declarations locals p receiver before)
+    (project_carrier declarations (insert locals) p (move receiver) after).
+Proof.
+  intro moved. unfold project_carrier.
+  apply kernel_bind_moves with (ab := carrier_result_moves); [exact moved|].
+  intros [ty|] answer ->; cbn [option_map].
+  - apply (kernel_call_moves carrier_result_moves (exposure_request locals Relevant ty)).
+    intro head. constructor. apply moved_projection.
+  - constructor. reflexivity.
+Qed.
+
+Local Lemma apply_carrier_spine_moves args before after :
+  kernel_tree_moves carrier_result_moves before after ->
+  kernel_tree_moves carrier_result_moves
+    (fold_left (apply_carrier_argument locals) args before)
+    (fold_left (apply_carrier_argument (insert locals)) (map move args) after).
+Proof.
+  induction args in before, after |- *; cbn [fold_left map]; intro moved.
+  - exact moved.
+  - apply IHargs. now apply apply_carrier_argument_moves.
+Qed.
+
+Local Lemma infer_carrier_fallback_moves subject :
+  kernel_tree_moves carrier_result_moves (infer_carrier_fallback declarations universes locals subject)
+    (infer_carrier_fallback declarations universes (insert locals) (move subject)).
+Proof.
+  induction subject as
+    [index|name|key args|sort|body kind ty|na dom cod|na dom body|na value ty body|
+     fn IHfn args|kn inst|ind inst|ind index inst|ci p sub branches|
+     p sub IHsub|defs index|defs index|word|float|string|inst values default ty|ind number|names payload body IHbody];
+    try solve [
+      match goal with
+      | |- kernel_tree_moves _ (infer_carrier_fallback _ _ _ ?raw) _ =>
+        exact (kernel_return_moves carrier_result_moves _ _ (moved_seed raw))
+      end].
+  - cbn [infer_carrier_fallback K.map_free K.map_free_step].
+    assert (ordinary : TemplateRecovery.ordinary_template_head (move fn) =
+      TemplateRecovery.ordinary_template_head fn) by (destruct fn; reflexivity).
+    rewrite ordinary.
+    destruct (TemplateRecovery.ordinary_template_head fn).
+    + apply apply_carrier_spine_moves. exact IHfn.
+    + exact (kernel_return_moves carrier_result_moves _ _ (moved_seed (Ast.tApp fn args))).
+  - cbn [infer_carrier_fallback K.map_free K.map_free_step].
+    now apply project_carrier_moves.
+Qed.
+
+Local Lemma infer_coupled_carrier_moves subject :
+  kernel_tree_moves carrier_result_moves (infer_coupled_carrier declarations universes locals subject)
+    (infer_coupled_carrier declarations universes (insert locals) (move subject)).
+Proof.
+  unfold infer_coupled_carrier. pose proof (moved_hint subject) as hint.
+  unfold carrier_result_moves in hint. rewrite hint.
+  destruct (carrier_hint declarations universes locals subject); cbn [option_map].
+  - constructor. reflexivity.
+  - apply infer_carrier_fallback_moves.
+Qed.
+
+Local Lemma right_fallback_moves lhs rhs :
+  comparison_tree_moves insert rename
+    (compare_right_record_or_neutral declarations universes locals (K.encode lhs) (K.encode rhs))
+    (compare_right_record_or_neutral declarations universes (insert locals)
+      (K.encode (move lhs)) (K.encode (move rhs))).
+Proof.
+  unfold compare_right_record_or_neutral, record_fields_hint. cbn [K.syntax].
+  pose proof (moved_hint rhs) as hint. unfold carrier_result_moves in hint. rewrite hint.
+  destruct (carrier_hint declarations universes locals rhs) as [[ty]|]; cbn [option_map K.syntax];
+    [|now apply neutral_moves].
+  rewrite record_projections_agree.
+  destruct (Untyped.record_projections_of declarations ty) as [fields|] eqn:projected;
+    [|now apply neutral_moves].
+  unfold compare_record_fields. cbn [K.syntax].
+  rewrite !(record_projection_list_moves declarations ty fields projected). apply compare_arguments_moves.
+Qed.
+
+Local Lemma typed_eta_moves subject :
+  typed_eta_body (K.encode (move subject)) =
+    K.map_free rename 1 (typed_eta_body (K.encode subject)).
+Proof.
+  pose proof (H.eta_body_map_free rename subject) as mapped.
+  destruct subject; cbn [K.map_free K.map_free_step K.syntax typed_eta_body] in *; assumption || reflexivity.
+Qed.
+
+Local Definition selected_trees_move (source target : option comparison_tree) :=
+  match source, target with
+  | Some before, Some after => comparison_tree_moves insert rename before after
+  | None, None => True
+  | _, _ => False
+  end.
+
+Local Lemma record_selection_moves lhs rhs ty :
+  selected_trees_move
+    (option_map (fun fields => compare_record_fields locals fields (K.encode lhs) (K.encode rhs))
+      (Untyped.record_projections_of declarations ty))
+    (option_map (fun fields => compare_record_fields (insert locals) fields (K.encode (move lhs)) (K.encode (move rhs)))
+      (Untyped.record_projections_of declarations (move ty))).
+Proof.
+  rewrite record_projections_agree.
+  destruct (Untyped.record_projections_of declarations ty) as [fields|] eqn:projected; [|exact I].
+  unfold selected_trees_move, compare_record_fields. cbn [K.syntax option_map].
+  rewrite !(record_projection_list_moves declarations ty fields projected). apply compare_arguments_moves.
+Qed.
+
+Local Lemma compare_at_carrier_moves lhs rhs ty :
+  selected_trees_move
+    (compare_at_carrier declarations locals (K.encode lhs) (K.encode rhs) (K.encode ty))
+    (compare_at_carrier declarations (insert locals) (K.encode (move lhs)) (K.encode (move rhs))
+      (K.encode (move ty))).
+Proof.
+  unfold compare_at_carrier, product_carrier. cbn [K.syntax].
+  destruct ty; try solve [apply record_selection_moves].
+  cbn [K.map_free K.map_free_step selected_trees_move].
+  rewrite !typed_eta_moves. now apply binder_moves.
+Qed.
+
+
+Local Lemma raw_inductive_head_moves raw :
+  raw_inductive_head (move raw) = raw_inductive_head raw.
+Proof.
+  destruct raw; try reflexivity.
+  match goal with head : Ast.term |- _ => destruct head; reflexivity end.
+Qed.
+
+Local Lemma carrier_already_exposed_moves ty :
+  carrier_already_exposed (renamed ty) = carrier_already_exposed ty.
+Proof.
+  destruct ty as [raw]. unfold carrier_already_exposed. cbn [K.syntax].
+  destruct raw; try reflexivity.
+  match goal with head : Ast.term |- _ => destruct head; reflexivity end.
+Qed.
+
+Local Lemma lift_select_carrier_moves lhs rhs ty before after :
+  kernel_tree_moves eq before after ->
+  kernel_tree_moves eq
+    (match compare_at_carrier declarations locals (K.encode lhs) (K.encode rhs) (K.encode ty) with
+      | Some tree => lift_comparison tree
+      | None => before
+      end)
+    (match compare_at_carrier declarations (insert locals) (K.encode (move lhs)) (K.encode (move rhs))
+      (K.encode (move ty)) with
+      | Some tree => lift_comparison tree
+      | None => after
+      end).
+Proof.
+  intro fallback. pose proof (compare_at_carrier_moves lhs rhs ty) as selected.
+  destruct (compare_at_carrier declarations locals (K.encode lhs) (K.encode rhs) (K.encode ty));
+    destruct (compare_at_carrier declarations (insert locals) (K.encode (move lhs))
+      (K.encode (move rhs)) (K.encode (move ty))); cbn [selected_trees_move] in selected;
+    [now apply lift_comparison_moves | contradiction | contradiction | exact fallback].
+Qed.
+
+Local Lemma compare_coupled_other_moves lhs rhs :
+  kernel_tree_moves eq (compare_coupled_other declarations universes locals (K.encode lhs) (K.encode rhs))
+    (compare_coupled_other declarations universes (insert locals) (K.encode (move lhs)) (K.encode (move rhs))).
+Proof.
+  unfold compare_coupled_other. cbn [K.syntax]. rewrite !raw_inductive_head_moves.
+  assert (fallback := lift_comparison_moves _ _ (right_fallback_moves lhs rhs)).
+  destruct (raw_inductive_head lhs || raw_inductive_head rhs); [exact fallback|].
+  apply kernel_bind_moves with (ab := carrier_result_moves).
+  - apply infer_coupled_carrier_moves.
+  - intros [[ty]|] answer ->; cbn [option_map]; [|exact fallback].
+    apply lift_select_carrier_moves.
+    rewrite (carrier_already_exposed_moves (K.encode ty)).
+    destruct (carrier_already_exposed (K.encode ty)); [exact fallback|].
+    apply (kernel_call_moves eq (exposure_request locals Relevant (K.encode ty))).
+    intros [head]. apply (lift_select_carrier_moves lhs rhs head).
+    exact fallback.
+Qed.
+End CarrierStep.
 
 End DispatchInsertion.
 
@@ -5586,8 +6933,91 @@ Qed.
 End CallsBelowContext.
 
 
+Local Lemma scoped_translated_projection
+  {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {Σ : global_env_ext} (wfΣ : wf Σ) declarations p rawmd rawid rawpd inst :
+  trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations ->
+  template_inductive declarations p.(proj_ind) = Some (rawmd, rawid) ->
+  Ast.Env.ind_npars rawmd = p.(proj_npars) ->
+  nth_error rawid.(Ast.Env.ind_projs) p.(proj_arg) = Some rawpd ->
+  nth_error rawid.(Ast.Env.ind_ctors) 0 <> None ->
+  Ast.closedn (S p.(proj_npars)) (subst_instance inst rawpd.(Ast.Env.proj_type)) = true.
+Proof.
+  intros translated looked count found constructor_exists.
+  destruct (H.inductive_translated_lookup _ _ _ _ _ translated looked)
+    as (md & idecl & lookup & source_body & block & body).
+  rewrite (TemplateConversionSimulations.TemplateConversionProjection.template_translated_projections _ _ _ _ _ _ body), nth_error_map in found.
+  destruct (nth_error idecl.(ind_projs) p.(proj_arg)) as [pd|] eqn:source_projection;
+    [|discriminate].
+  cbn [option_map] in found. injection found as <-.
+  rewrite (template_translated_inductive_constructors _ _ _ _ _ _ body),
+    nth_error_map in constructor_exists.
+  destruct (nth_error idecl.(ind_ctors) 0) as [cd|] eqn:source_constructor.
+  2: { exfalso. apply constructor_exists. reflexivity. }
+  assert (declared : declared_projection Σ p md idecl cd pd).
+  { unfold declared_projection, declared_constructor, declared_inductive. cbn.
+    repeat split; try assumption.
+    - now apply lookup_global_Some_if_In.
+    - now rewrite <- (template_translated_npars _ _ _ block). }
+  cbn [trans_projection_body Ast.Env.proj_type].
+  rewrite <- trans_subst_instance.
+  apply nested_trans_closed. rewrite PCUICClosed.closedn_subst_instance.
+  rewrite <- count, (template_translated_npars _ _ _ block).
+  exact (PCUICClosedTyp.declared_projection_closed_type declared).
+Qed.
+
+Section CarrierMetadataScope.
+Context
+  {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+
+Local Lemma scoped_translated_inductive_type ind inst rawmd rawid :
+  template_inductive declarations ind = Some (rawmd, rawid) ->
+  Ast.closedn 0 (subst_instance inst rawid.(Ast.Env.ind_type)) = true.
+Proof.
+  intro found.
+  destruct (H.inductive_translated_lookup _ _ _ _ _ translated found)
+    as (md & idecl & lookup & source_body & block & body).
+  assert (declared : declared_inductive Σ ind md idecl).
+  { split; [now apply lookup_global_Some_if_In|exact source_body]. }
+  rewrite (template_translated_inductive_type _ _ _ _ _ _ body).
+  rewrite <- trans_subst_instance.
+  apply nested_trans_closed. rewrite PCUICClosed.closedn_subst_instance.
+  exact (PCUICClosedTyp.declared_inductive_closed_type Σ md ind idecl wfΣ declared).
+Qed.
+
+Local Lemma scoped_translated_constructor_type ind k inst rawmd rawcd :
+  template_constructor declarations ind k = Some (rawmd, rawcd) ->
+  Ast.closedn 0 (template_constructor_type ind inst rawmd rawcd) = true.
+Proof.
+  unfold template_constructor.
+  destruct (template_inductive declarations ind) as [[md rawid]|] eqn:looked; [|discriminate].
+  destruct (nth_error rawid.(Ast.Env.ind_ctors) k) as [cd|] eqn:ctor; [|discriminate].
+  intro found. injection found as <- <-.
+  destruct (H.constructor_translated_lookup _ _ _ _ _ _ _ translated looked ctor)
+    as (source_md & source_id & source_cd & lookup & body_lookup & constructor & block & body & erased).
+  subst cd.
+  assert (declared : declared_constructor Σ (ind, k) source_md source_id source_cd).
+  { split; [split|].
+    - apply lookup_global_Some_if_In. exact lookup.
+    - exact body_lookup.
+    - exact constructor. }
+  pose proof (PCUICClosedTyp.declared_constructor_closed_type (wfΣ := wfΣ) (u := inst) declared) as scoped.
+  unfold type_of_constructor in scoped.
+  rewrite PCUICClosed.closedn_subst_instance in scoped.
+  unfold template_constructor_type, shared_subst0.
+  apply (H.restored_constructor_index_scope ind inst source_md md 0 0
+    source_cd.(cstr_type) block).
+  apply nested_trans_closed. now rewrite PCUICClosed.closedn_subst_instance.
+Qed.
+End CarrierMetadataScope.
+
+
 Section ComparisonUnderInsertion.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {gcc : GuardCheckerCorrect}
   {Σ : global_env_ext} (wfΣ : wf Σ)
   (declarations : Ast.Env.global_declarations)
   (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
@@ -5914,12 +7344,81 @@ Proof.
   subst result. apply orec_returns_graph. exact replay.
 Qed.
 
-Hypothesis inferred_comparison_replays : forall locals lhs rhs,
+
+Local Lemma projection_under_insertion locals p receiver carrier :
+  projection_from_carrier declarations (length (insert locals)) p
+    (K.map_free shift 0 receiver) (weakened carrier) =
+    option_map weakened (projection_from_carrier declarations (length locals) p receiver carrier).
+Proof.
+  apply projection_from_carrier_moves_with_scoped_type.
+  intros ind inst args md idecl projection spine family enough found parameters ctor field.
+  apply ReflectEq.eqb_eq in family. subst ind.
+  rewrite length_firstn, Nat.min_l by exact enough.
+  exact (scoped_translated_projection wfΣ declarations p md idecl projection inst
+    translated found parameters field ctor).
+Qed.
+
+Local Lemma carrier_hint_under_insertion locals subject :
+  includes_context prefix locals ->
+  carrier_hint declarations universes (insert locals) (K.map_free shift 0 subject) =
+    option_map weakened (carrier_hint declarations universes locals subject).
+Proof.
+  intros kept. destruct kept as [newer ->].
+  apply (carrier_hint_inserted shift declarations universes
+    (newer ++ prefix) (insert (newer ++ prefix)) prefix extra newer eq_refl).
+  - exact (K.insert_context_at_prefix prefix extra newer).
+  - reflexivity.
+  - intros kn inst cb body found defined.
+    exact (proj2 (H.translated_constant_scope wfΣ declarations kn cb inst translated found) body defined).
+  - intro name.
+    change (K.lookup (K.insert_context_at prefix extra (newer ++ prefix)) (shift name) =
+      option_map (TemplateBasicAst.map_decl weakened) (K.lookup (newer ++ prefix) name)).
+    rewrite K.insert_context_at_prefix, quoted_prefix.
+    exact (K.lookup_inserted_read_context (trans_local base) extra newer
+      (scoped_translated_context base formed) name).
+  - intros kn inst cb found.
+    exact (proj1 (H.translated_constant_scope wfΣ declarations kn cb inst translated found)).
+  - exact (scoped_translated_inductive_type wfΣ translated).
+  - exact (scoped_translated_constructor_type wfΣ translated).
+  - exact (H.translated_case_motive_application_moves wfΣ declarations translated shift
+      (length (newer ++ prefix)) (length (insert (newer ++ prefix)))).
+  - exact (projection_under_insertion (newer ++ prefix)).
+  - intros term. apply relevance_under_insertion. now exists newer.
+  - intros defs depth i. exact (H.fix_argument_index_map_at shift depth defs i).
+  - exact (H.contract_fix_map_free shift Relevant).
+  - exact (H.contract_head_map_free shift Relevant).
+  - intro raw. apply H.contract_case_map_free.
+    apply (H.translated_case_metadata_scoped wfΣ declarations translated).
+Qed.
+
+Local Lemma carrier_seed_under_insertion locals subject :
+  includes_context prefix locals ->
+  carrier_seed declarations universes (insert locals) (K.map_free shift 0 subject) =
+    option_map weakened (carrier_seed declarations universes locals subject).
+Proof.
+  intro kept. apply carrier_seed_moves_with_scope.
+  - now apply carrier_hint_under_insertion.
+  - intros ind index inst args md cd spine selected instance_length arity.
+    exact (H.scoped_translated_constructor_carrier_index
+      wfΣ declarations ind index md cd inst (length args) translated selected instance_length arity).
+Qed.
+
+Local Lemma inferred_comparison_replays locals lhs rhs :
   includes_context prefix locals ->
   kernel_tree_moves insert shift eq
     (compare_coupled_other declarations universes locals lhs rhs)
     (compare_coupled_other declarations universes (insert locals) (weakened lhs) (weakened rhs)).
-
+Proof.
+  intros kept. destruct lhs as [lhs], rhs as [rhs].
+  apply (compare_coupled_other_moves insert shift declarations universes
+    (includes_context prefix)
+    (fun locals lhs rhs kept => neutral_under_insertion locals kept lhs rhs)
+    (fun locals na dom lhs rhs kept => inserted_binder locals kept na dom lhs rhs)
+    locals kept).
+  - intro t. exact (carrier_hint_under_insertion locals t kept).
+  - intro t. exact (carrier_seed_under_insertion locals t kept).
+  - exact (projection_under_insertion locals).
+Qed.
 Local Lemma ordinary_step_replays query answer :
   orec_returns_with step kernel_observation_moves (step (comparison_request query)) answer ->
   kernel_observation_moves (comparison_request query) answer.
@@ -5964,6 +7463,47 @@ Qed.
 
 End ExposureUnderInsertion.
 End ComparisonUnderInsertion.
+
+Section QuotedExtension.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {gcc : GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (declarations : Ast.Env.global_declarations)
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+  (universes : template_universe_comparison) (unfolds : kername -> bool).
+Lemma expose_coupled_under_quoted_extension (base newer : context) rel subject endpoint :
+  wf_local Σ base ->
+  expose_coupled declarations universes unfolds (K.read_context (trans_local base)) rel
+    (K.read (length base) (trans subject)) ↦ K.read (length base) (trans endpoint) ->
+  expose_coupled declarations universes unfolds (K.read_context (trans_local (newer ++ base))) rel
+    (K.read (length (newer ++ base)) (trans (lift0 (length newer) subject))) ↦
+    K.read (length (newer ++ base)) (trans (lift0 (length newer) endpoint)).
+Proof.
+  intros formed observed.
+  pose (prefix := K.read_context (trans_local base)).
+  assert (extension : exists extra : K.context, length extra = length newer /\
+    K.read_context (trans_local (newer ++ base)) = extra ++ prefix).
+  { unfold prefix; clear observed. induction newer as [|decl tail [extra [count read]]].
+    - exists []; now split.
+    - change (exists opened : K.context, length opened = S (length tail) /\
+        TemplateBasicAst.map_decl (K.read (length (trans_local (tail ++ base)))) (trans_decl decl) ::
+          K.read_context (trans_local (tail ++ base)) =
+        opened ++ K.read_context (trans_local base)).
+      exists (TemplateBasicAst.map_decl (K.read (length (trans_local (tail ++ base))))
+        (trans_decl decl) :: extra). cbn [length app]. now rewrite count, read. }
+  destruct extension as (extra & count & context_eq).
+  assert (prefix_length : length prefix = length base).
+  { unfold prefix. now rewrite K.read_context_length, trans_local_length. }
+  assert (inserted : K.insert_context_at prefix extra prefix = extra ++ prefix).
+  { exact (K.insert_context_at_prefix prefix extra []). }
+  rewrite context_eq, <- inserted, !trans_lift, length_app, <- prefix_length, <- count.
+  rewrite <- !K.weaken_read_encoded.
+  rewrite <- prefix_length in observed.
+  exact (expose_coupled_under_insertion wfΣ declarations translated universes unfolds prefix extra
+    base formed eq_refl prefix rel _ _ (includes_context_refl prefix) observed).
+Qed.
+
+End QuotedExtension.
 
 Section CoupledSoundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
@@ -6338,7 +7878,31 @@ Proof.
   rewrite H.map_free_decompose, AstUtils.decompose_app_mkApps by reflexivity.
   cbn [K.map_free K.map_free_step].
   rewrite found, K.read_context_length, trans_local_length.
-  cbn [option_map].
+  assert (univs : raw.(Ast.Env.ind_universes) = md.(ind_universes)).
+  { unfold trans_minductive_body in block.
+    destruct (map_option_out _) as [bodies|]; [|discriminate].
+    now inversion block. }
+  assert (instance_length : (length u =? length (abstract_instance raw.(Ast.Env.ind_universes))) = true).
+  { apply Nat.eqb_eq. rewrite univs. now eapply consistent_instance_length. }
+  assert (arity : length args = Ast.Env.ind_npars raw + cd.(cstr_arity)).
+  { rewrite (template_translated_npars _ _ _ block).
+    destruct (PCUICWeakeningEnvTyp.on_declared_constructor (wfΣ := wfΣ) declared) as [[onblock onbody] [r [selected onconstructor]]].
+    pose proof (count := ctx_inst_length params).
+    change (length args = context_assumptions (List.rev (cstr_telescope ind md cd u))) in count.
+    rewrite context_assumptions_rev in count.
+    unfold cstr_telescope, app_context in count.
+    rewrite context_assumptions_app, !context_assumptions_subst_instance,
+      (cstr_args_length onconstructor) in count.
+    pose proof (declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 declared)) as npars.
+    lia. }
+  rewrite !length_map, instance_length.
+  match goal with
+  | |- context[(length args =? ?declared_count)] =>
+      assert (count_ok : (length args =? declared_count) = true)
+        by (apply Nat.eqb_eq; exact arity);
+      rewrite count_ok
+  end.
+  cbn [andb].
   rewrite (template_constructor_telescope_trans ind md cd raw u block consistent).
   rewrite map_map.
   change (Some (constructor_type (length Γ) ind u raw
@@ -6442,6 +8006,18 @@ Proof.
   change (template_inductive declarations p.(proj_ind) = Some (rmd, rid)) in lookup.
   try rewrite ReflectEq.eqb_refl.
   rewrite lookup.
+  assert (parameters : (Ast.Env.ind_npars rmd =? p.(proj_npars)) = true).
+  { apply Nat.eqb_eq. rewrite (template_translated_npars _ _ _ block).
+    exact (proj2 (proj2 declared)). }
+  assert (enough : (p.(proj_npars) <=? length (map (K.map_free (K.name_index (length Γ)) 0) fields)) = true).
+  { apply Nat.leb_le. rewrite length_map, <- erased, length_map.
+    rewrite <- (proj2 (proj2 declared)). lia. }
+  assert (ctor : match Ast.Env.ind_ctors rid with [] => false | _ :: _ => true end = true).
+  { rewrite (template_translated_inductive_constructors
+      _ _ _ _ _ _ body).
+    pose proof (selected := proj2 (proj1 declared)).
+    destruct (ind_ctors id); [discriminate selected|reflexivity]. }
+  rewrite enough, parameters, ctor. cbn [andb].
   rewrite (TemplateConversionSimulations.TemplateConversionProjection.template_translated_projections _ _ _ _ _ _ body), nth_error_map,
     (proj1 (proj2 declared)).
   assert (subsequence : firstn p.(proj_npars) (map trans bs) = map trans bs).
@@ -15306,7 +16882,8 @@ Local Lemma carrier_projection_head Γ p u args c X sx head :
   convSpec0 typing Σ Γ X head (tSort sx) ->
   TypingCertificates.whnf Σ Γ head ->
   exists v bs, AstUtils.decompose_app (trans head) =
-    (Ast.tInd p.(proj_ind) v, map trans bs).
+    (Ast.tInd p.(proj_ind) v, map trans bs) /\
+    ∥ typing Σ Γ c (tInd p.(proj_ind) v bs) ∥.
 Proof.
   intros receiver sortedX raised converted stopped.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) receiver) as [si sortedI].
@@ -15315,7 +16892,10 @@ Proof.
     (chain_cons (sx; converted) (chain_nil Σ Γ head))).
   destruct (chain_inductive_core Γ _ _ _ si head sx sortedI
     (conv_typing wfΣ _ _ _ _ converted).2 stopped chain) as [v [bs shape]].
-  exists v, bs.
+  exists v, bs. split.
+  2: { constructor. rewrite <- shape.
+    pose proof (sortedH := (conv_typing wfΣ _ _ _ _ converted).2).
+    exact (chain_retype wfΣ (chain_trans chain (lift_core_chain sortedH)) receiver). }
   rewrite <- (UntypedCompletenessSteps.trans_lift_core head), shape.
   cbn [trans]. apply AstUtils.decompose_app_mkApps. reflexivity.
 Qed.
@@ -15323,10 +16903,11 @@ Qed.
 Local Lemma carrier_projection_lookup Γ p c md id cd pd head v bs
     (declared : declared_projection Σ p md id cd pd) :
   AstUtils.decompose_app (trans head) = (Ast.tInd p.(proj_ind) v, map trans bs) ->
+  p.(proj_npars) <= length bs ->
   exists ty, projection_from_carrier declarations (length (locals Γ)) p
     (K.syntax (quote Γ c)) (quote Γ head) = Some ty.
 Proof.
-  intro spine. unfold projection_from_carrier.
+  intros spine enough. unfold projection_from_carrier.
   rewrite K.read_context_length, trans_local_length.
   change (K.syntax (quote Γ head)) with
     (K.map_free (K.name_index (length Γ)) 0 (trans head)).
@@ -15336,7 +16917,17 @@ Proof.
   destruct (template_inductive_translated _ _ _ _ _ translated member
     (proj2 (proj1 (proj1 declared)))) as [rmd [rid [[block body] lookup]]].
   change (template_inductive declarations p.(proj_ind) = Some (rmd, rid)) in lookup.
-  rewrite lookup.
+  rewrite lookup, !length_map.
+  assert (count : (p.(proj_npars) <=? length bs) = true) by now apply Nat.leb_le.
+  assert (parameters : (Ast.Env.ind_npars rmd =? p.(proj_npars)) = true).
+  { apply Nat.eqb_eq. rewrite (template_translated_npars _ _ _ block).
+    exact (proj2 (proj2 declared)). }
+  assert (ctor : match Ast.Env.ind_ctors rid with [] => false | _ :: _ => true end = true).
+  { rewrite (template_translated_inductive_constructors
+      _ _ _ _ _ _ body).
+    pose proof (selected := proj2 (proj1 declared)).
+    destruct (ind_ctors id); [discriminate selected|reflexivity]. }
+  rewrite count, parameters, ctor. cbn [andb].
   rewrite (TemplateConversionSimulations.TemplateConversionProjection.template_translated_projections _ _ _ _ _ _ body), nth_error_map,
     (proj1 (proj2 declared)).
   eexists. reflexivity.
@@ -15455,6 +17046,18 @@ Proof.
     (proj2 (proj1 (proj1 declared)))) as [rmd [rid [[block body] lookup]]].
   change (template_inductive declarations p.(proj_ind) = Some (rmd, rid)) in lookup.
   rewrite lookup.
+  assert (parameters : (Ast.Env.ind_npars rmd =? p.(proj_npars)) = true).
+  { apply Nat.eqb_eq. rewrite (template_translated_npars _ _ _ block).
+    exact (proj2 (proj2 declared)). }
+  rewrite length_map, length_map.
+  assert (enough : (p.(proj_npars) <=? length args) = true).
+  { apply Nat.leb_le. rewrite <- (proj2 (proj2 declared)). lia. }
+  assert (ctor : match Ast.Env.ind_ctors rid with [] => false | _ :: _ => true end = true).
+  { rewrite (template_translated_inductive_constructors
+      _ _ _ _ _ _ body).
+    pose proof (selected := proj2 (proj1 declared)).
+    destruct (ind_ctors id); [discriminate selected|reflexivity]. }
+  rewrite enough, parameters, ctor. cbn [andb].
   rewrite (TemplateConversionSimulations.TemplateConversionProjection.template_translated_projections _ _ _ _ _ _ body), nth_error_map,
     (proj1 (proj2 declared)).
   assert (subsequence : firstn p.(proj_npars) (map trans args) = map trans args).
@@ -15903,8 +17506,13 @@ Proof.
       * exact (carrier_projection_typed wfΣ hInj hNorm translated Γ p u args s c md id cd pd head fresh_sort head
           declared receiver projected sorted sorted_head raised_head self).
       * destruct (carrier_projection_head Γ p u args c head fresh_sort head receiver sorted_head raised_head self stopped)
-          as [v [bs spine]].
-        destruct (carrier_projection_lookup Γ p c md id cd pd head v bs declared spine) as [ty ->].
+          as [v [bs [spine receiver_typed]]].
+        destruct receiver_typed as [typedI].
+        destruct (PCUICProjectionRetyping.projection_retyping_full wfΣ hNorm hInj
+          projected declared typedI) as [[count _] _].
+        assert (enough : p.(proj_npars) <= length bs).
+        { rewrite <- (proj2 (proj2 declared)). lia. }
+        destruct (carrier_projection_lookup Γ p c md id cd pd head v bs declared spine enough) as [ty ->].
         discriminate.
   - intros t X Y worker chain [[res [observed [ready [IH seed]]]]|waiting]; [left|now right]. exists res. split; [exact observed|]. split; [exact ready|]. split; [|exact seed].
     destruct res; [|exact I].
@@ -31356,6 +32964,40 @@ Proof.
       (ranked_context_refl Θ) (ranked_context_refl Θ)).
 Qed.
 
+Local Lemma ranked_relative_carrier_from_exposed_head Γ i decl A
+    (query : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task
+      (Σ := Σ) Γ (lift0 (S i) decl.(decl_type))) :
+  nth_error Γ i = Some decl ->
+  typing Σ Γ (tRel i) A ->
+  carried_head Γ (lift0 (S i) decl.(decl_type))
+    (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end query) ->
+  eta_carrier_observation Γ (tRel i) A.
+Proof.
+  intros found typed observed.
+  pose proof (formed := typing_wf_local typed).
+  pose proof (hint := carrier_hint_relative (declarations := declarations) wfΣ Γ i decl formed found).
+  rewrite trans_local_length in hint.
+  pose (P := lift0 (S i) decl.(decl_type)).
+  pose proof (principal := type_Rel Σ Γ i decl formed found).
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) principal) as [s sorted].
+  right. apply sq. exists P, s.
+  split.
+  { unfold infer_coupled_carrier. rewrite hint. apply returns_ret. }
+  split; [exact sorted|].
+  split.
+  { apply raise_chain. exact (typing_unique wfΣ Γ _ _ _ principal typed). }
+  intros _.
+  apply (carrier_head_from_conversion Γ P _ s observed).
+  - pose proof (computed := PCUICCertifiedHeadComputation.certified_whred_computation
+      wfΣ hNorm hInj hHeads
+      (PCUICCertifiedNormalComputation.certified_type_computation wfΣ hNorm hInj hHeads hComparison)
+      (PCUICCertifiedNormalComputation.certified_args_computation wfΣ hNorm hInj hHeads hComparison)
+      _ _ _ _ (TemplateConversionHeadRanks.TemplateConversionRank.head_task_red query) sorted).
+    exact (snd (PCUICComputationalNormalCertification.ComputationalCertification.computation_red_sound
+      wfΣ hNorm hInj hHeads computed sorted)).
+  - exact (TemplateConversionHeadRanks.TemplateConversionRank.head_task_stop query).
+Qed.
+
 Local Lemma ranked_relative_carrier_from_head Γ i decl A
     (query : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task
       (Σ := Σ) Γ (lift0 (S i) decl.(decl_type))) :
@@ -31374,35 +33016,80 @@ Local Lemma ranked_relative_carrier_from_head Γ i decl A
   eta_carrier_observation Γ (tRel i) A.
 Proof.
   intros found typed types.
+  apply (ranked_relative_carrier_from_exposed_head Γ i decl A query found typed).
   pose proof (formed := typing_wf_local typed).
-  pose proof (hint := carrier_hint_relative (declarations := declarations) wfΣ Γ i decl formed found).
-  rewrite trans_local_length in hint.
-  pose (P := lift0 (S i) decl.(decl_type)).
   pose proof (principal := type_Rel Σ Γ i decl formed found).
   destruct (annotated_typing_boundary (wfΣ := wfΣ) principal) as [s sorted].
-  right. apply sq. exists P, s.
-  split.
-  { unfold infer_coupled_carrier. rewrite hint. apply returns_ret. }
-  split; [exact sorted|].
-  split.
-  { apply raise_chain. exact (typing_unique wfΣ Γ _ _ _ principal typed). }
-  intros _.
-  assert (observed : carried_head Γ P
-    (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end query)).
+  refine (RankedExposure.expose_ranked_head_with_prepared_guards wfΣ hInj hHeads hNorm hComparison
+      translated Γ _ (tSort s) (Sort.super s) query sorted _ _ _).
+  - exact (type_Sort Σ Γ s formed (typing_wf_sort wfΣ sorted)).
+  - destruct s; reflexivity.
+  - exact types.
+Qed.
+
+
+(** The declaration's carrier can be exposed in its original prefix. Only the
+    resulting graph observation needs to cross the context extension. *)
+Local Lemma ranked_relative_carrier_at_prefix Γ fields nΓ i decl A
+    (certificate : TypingCertificates.deep_context Σ nil Γ nΓ) :
+  List.nth_error Γ i = Some decl ->
+  typing Σ (fields ++ Γ) (tRel (List.length fields + i)) A ->
+  (forall nPrefix
+    (prefix : TypingCertificates.deep_context Σ nil (List.skipn (S i) Γ) nPrefix)
+    more X Y r n m
+    (left : TypingCertificates.deep_type Σ (more ++ List.skipn (S i) Γ) X n r)
+    (right : TypingCertificates.deep_type Σ (more ++ List.skipn (S i) Γ) Y m r),
+    PCUICIrrelevantFields.assumptions_prop more ->
+    PCUICCertifiedComparisonOrder.certified_derivation_size _ prefix +
+      (PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
+        PCUICCertifiedComparisonOrder.certified_derivation_size _ right) <
+      PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate ->
+    run_coupled_sorted declarations universes transparent
+      (locals (more ++ List.skipn (S i) Γ))
+      (quote (more ++ List.skipn (S i) Γ) X) (quote (more ++ List.skipn (S i) Γ) Y)
+      ↦ Some (PCUICNormalForms.normal_form_eqb Σ n m)) ->
+  eta_carrier_observation (fields ++ Γ) (tRel (List.length fields + i)) A.
+Proof.
+  intros selected typed guards.
+  pose proof (formed := typing_wf_local typed).
+  pose (index := List.length fields + i).
+  assert (found : List.nth_error (fields ++ Γ) index = Some decl).
+  { assert (outside : List.length fields <= index) by (unfold index; lia).
+    rewrite (List.nth_error_app2 fields Γ outside).
+    now replace (index - List.length fields) with i by (unfold index; lia). }
+  destruct (TemplateConversionPrincipalReaders.TemplateConversionPartialTransport.template_retained_outer_declaration_heads
+    (wfΣ := wfΣ) Γ fields nΓ certificate formed i decl selected)
+    as (nPrefix & prefix & prefix_head & query & endpoint & same_rank & smaller).
+  cbn zeta in endpoint, same_rank, smaller.
+  apply (ranked_relative_carrier_from_exposed_head (fields ++ Γ) index decl A query found typed).
+  pose proof (formedΓ := wf_local_app_l Σ Γ fields formed).
+  pose proof (at_prefix := All_local_env_nth_error formedΓ selected).
+  destruct at_prefix as [_ [s [sorted _]]].
+  assert (observed : carried_head (List.skipn (S i) Γ) decl.(decl_type)
+    (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end prefix_head)).
   { refine (RankedExposure.expose_ranked_head_with_prepared_guards wfΣ hInj hHeads hNorm hComparison
-      translated Γ P (tSort s) (Sort.super s) query sorted _ _ _).
-    - exact (type_Sort Σ Γ s formed (typing_wf_sort wfΣ sorted)).
+      translated _ _ (tSort s) (Sort.super s) prefix_head sorted _ _ _).
+    - exact (type_Sort Σ _ s (typing_wf_local sorted) (typing_wf_sort wfΣ sorted)).
     - destruct s; reflexivity.
-    - exact types. }
-  apply (carrier_head_from_conversion Γ P _ s observed).
-  - pose proof (computed := PCUICCertifiedHeadComputation.certified_whred_computation
-      wfΣ hNorm hInj hHeads
-      (PCUICCertifiedNormalComputation.certified_type_computation wfΣ hNorm hInj hHeads hComparison)
-      (PCUICCertifiedNormalComputation.certified_args_computation wfΣ hNorm hInj hHeads hComparison)
-      _ _ _ _ (TemplateConversionHeadRanks.TemplateConversionRank.head_task_red query) sorted).
-    exact (snd (PCUICComputationalNormalCertification.ComputationalCertification.computation_red_sound
-      wfΣ hNorm hInj hHeads computed sorted)).
-  - exact (TemplateConversionHeadRanks.TemplateConversionRank.head_task_stop query).
+    - intros more X Y r n m left right proof_fields lower.
+      apply (guards nPrefix prefix more X Y r n m left right proof_fields).
+      rewrite same_rank in smaller.
+      exact (Nat.le_lt_trans _ _ _ (proj1 (Nat.add_le_mono_l _ _ _) lower) smaller). }
+  assert (lifted : carried_head ((fields ++ List.firstn (S i) Γ) ++ List.skipn (S i) Γ)
+    (lift0 (List.length (fields ++ List.firstn (S i) Γ)) decl.(decl_type))
+    (lift0 (List.length (fields ++ List.firstn (S i) Γ))
+      (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end prefix_head))).
+  { unfold carried_head in observed |- *.
+    exact (expose_coupled_under_quoted_extension wfΣ declarations translated universes transparent
+      (List.skipn (S i) Γ) (fields ++ List.firstn (S i) Γ) Relevant _ _
+      (typing_wf_local sorted) observed). }
+  rewrite <- List.app_assoc, List.firstn_skipn, List.app_length, List.firstn_length in lifted.
+  assert (selected_index : i < List.length Γ).
+  { apply List.nth_error_Some. now rewrite selected. }
+  replace (Nat.min (S i) (List.length Γ)) with (S i) in lifted by lia.
+  replace (List.length fields + S i) with (S index) in lifted by (unfold index; lia).
+  exact (eq_rect _ (carried_head (fields ++ Γ) (lift0 (S index) decl.(decl_type)))
+    lifted _ (eq_sym endpoint)).
 Qed.
 
 (** A local carrier hint can be observed at the rank of the retained runtime
@@ -31438,27 +33125,25 @@ Lemma ranked_proof_fields_relative_carrier_observation Γ fields nΓ i A s
   (forall index nPrefix
     (prefix : TypingCertificates.deep_context Σ nil (List.skipn (S index) Γ) nPrefix)
     more X Y r n m
-    (left : TypingCertificates.deep_type Σ (more ++ (fields ++ Γ)) X n r)
-    (right : TypingCertificates.deep_type Σ (more ++ (fields ++ Γ)) Y m r),
+    (left : TypingCertificates.deep_type Σ (more ++ List.skipn (S index) Γ) X n r)
+    (right : TypingCertificates.deep_type Σ (more ++ List.skipn (S index) Γ) Y m r),
     PCUICIrrelevantFields.assumptions_prop more ->
     PCUICCertifiedComparisonOrder.certified_derivation_size _ prefix +
       (PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
         PCUICCertifiedComparisonOrder.certified_derivation_size _ right) <
       PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate ->
     run_coupled_sorted declarations universes transparent
-      (locals (more ++ (fields ++ Γ)))
-      (quote (more ++ (fields ++ Γ)) X) (quote (more ++ (fields ++ Γ)) Y)
+      (locals (more ++ List.skipn (S index) Γ))
+      (quote (more ++ List.skipn (S index) Γ) X) (quote (more ++ List.skipn (S index) Γ) Y)
       ↦ Some (PCUICNormalForms.normal_form_eqb Σ n m)) ->
   eta_carrier_observation (fields ++ Γ) (tRel i) A.
 Proof.
   intros proofs typed sorted relevant stopped guards.
-  destruct (TemplateConversionPrincipalReaders.TemplateConversionPartialTransport.template_retained_proof_fields_relative_head
-    (wfΣ := wfΣ) Γ fields nΓ certificate i A s typed sorted relevant stopped hNorm hInj proofs)
-    as (decl & index & nPrefix & prefix & query & found & _ & smaller).
-  apply (ranked_relative_carrier_from_head (fields ++ Γ) i decl A query found typed).
-  intros more X Y r n m left right proof_fields lower.
-  apply (guards index nPrefix prefix more X Y r n m left right proof_fields).
-  exact (Nat.le_lt_trans _ _ _ (proj1 (Nat.add_le_mono_l _ _ _) lower) smaller).
+  destruct (TemplateConversionPrincipalReaders.TemplateConversionPartialTransport.template_proof_fields_relative_lookup
+    (wfΣ := wfΣ) Γ fields i A s typed sorted relevant stopped hNorm hInj proofs)
+    as (decl & index & selected & <-).
+  exact (ranked_relative_carrier_at_prefix Γ fields nΓ index decl A certificate selected typed
+    (guards index)).
 Qed.
 
 Local Definition ranked_shared_carrier_hint source target t :=
@@ -34334,6 +36019,7 @@ Proof.
     rewrite H.map_free_decompose, AstUtils.decompose_app_mkApps in lookup by reflexivity.
     cbn [K.map_free K.map_free_step] in lookup.
     destruct (template_constructor declarations ind k) as [[md cd]|] eqn:declared; try discriminate lookup.
+    destruct (_ && _) eqn:checked; try discriminate lookup.
     apply (f_equal (option_map carrier_already_exposed)) in lookup.
     cbn [option_map] in lookup.
     injection lookup as <-.

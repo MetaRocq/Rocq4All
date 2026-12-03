@@ -1,10 +1,11 @@
+(* Distributed under the terms of the MIT license. *)
+(** Substitution and head reduction over the full kernel encoding.
+    Terms and arguments retain their locally nameless variables. *)
+From Stdlib Require ssreflect.
 From Stdlib Require Import Bool.
 From MetaRocq.Utils Require Import MRList MROption All_Forall.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificateRename PCUICUnivSubstitutionConv.
 From MetaRocq.SafeChecker Require Import TemplateBlockReadback.
-(* Distributed under the terms of the MIT license. *)
-(** Substitution and head reduction over the full kernel encoding.
-    Terms and arguments retain their locally nameless variables. *)
 From Stdlib Require Import List Arith Lia Arith.Wf_nat Logic.ProofIrrelevance.
 From MetaRocq.Utils Require Import MRSquash PartialFixpoint.
 From Partial Require Import Util Partial PFix.
@@ -9324,7 +9325,7 @@ Qed.
 
 Local Definition map_names f subject := K.encode (K.map_free f 0 (K.syntax subject)).
 
-Local Lemma contract_head_map_free f r raw :
+Lemma contract_head_map_free f r raw :
   contract_head r (map_names f (K.encode raw)) =
   option_map (map_names f) (contract_head r (K.encode raw)).
 Proof.
@@ -9475,7 +9476,7 @@ Proof.
   rewrite map_free_mkApps. reflexivity.
 Qed.
 
-Local Lemma instantiate_map_free f values body :
+Lemma instantiate_map_free f values body :
   instantiate (map (fun raw => K.encode (K.map_free f 0 raw)) values)
     (K.encode (K.map_free f (length values) body)) =
   map_names f (instantiate (map K.encode values) (K.encode body)).
@@ -9670,7 +9671,7 @@ Proof.
   exact (f_equal Some (instantiate_map_free f values body)).
 Qed.
 
-Local Lemma contract_case_map_free declarations universes f smaller larger r raw :
+Lemma contract_case_map_free declarations universes f smaller larger r raw :
   (forall ind inst md idecl index cd,
     template_inductive declarations ind = Some (md, idecl) ->
     nth_error idecl.(Ast.Env.ind_ctors) index = Some cd ->
@@ -9918,6 +9919,20 @@ Proof.
   unfold map_block.
   rewrite nth_error_map. now destruct (nth_error defs index).
 Qed.
+
+Lemma fix_argument_index_map_at f depth defs index :
+  fix_argument_index
+    (map (TemplateBasicAst.map_def (K.map_free f depth)
+      (K.map_free f (length defs + depth))) defs) index =
+  fix_argument_index defs index.
+Proof.
+  unfold fix_argument_index, template_fix_relevance.
+  rewrite nth_error_map.
+  destruct (nth_error defs index) as [[na ty body arg]|]; cbn [option_map]; [|reflexivity].
+  cbn [TemplateBasicAst.map_def TemplateBasicAst.dtype TemplateBasicAst.rarg].
+  now rewrite telescope_binder_map_free.
+Qed.
+
 
 Local Lemma selected_request_insert context_insert f before after args index :
   (forall raw, In raw args -> singleton_request_insertion context_insert (map_names f)
@@ -10509,7 +10524,7 @@ Proof.
     split; [intros raw impossible; discriminate|now apply IH].
 Qed.
 
-Local Lemma inductive_translated_lookup source declarations ind rawmd rawid :
+Lemma inductive_translated_lookup source declarations ind rawmd rawid :
   trans_global_decls source = Some declarations ->
   template_inductive declarations ind = Some (rawmd, rawid) ->
   {md : mutual_inductive_body & {idecl : one_inductive_body &
@@ -10550,7 +10565,7 @@ Proof.
   exists md, idecl. repeat split; assumption.
 Qed.
 
-Local Lemma constructor_translated_lookup source declarations ind rawmd rawid k rawcd :
+Lemma constructor_translated_lookup source declarations ind rawmd rawid k rawcd :
   trans_global_decls source = Some declarations ->
   template_inductive declarations ind = Some (rawmd, rawid) ->
   nth_error rawid.(Ast.Env.ind_ctors) k = Some rawcd ->
@@ -10740,7 +10755,7 @@ Proof.
   - intros field impossible. discriminate.
 Qed.
 
-Local Lemma restored_constructor_index_scope ind inst md rawmd depth check term :
+Lemma restored_constructor_index_scope ind inst md rawmd depth check term :
   trans_minductive_body ind.(inductive_mind) md = Some rawmd ->
   Ast.closedn check (trans (subst_instance inst term)) = true ->
   Ast.closedn check
@@ -11210,4 +11225,203 @@ Proof.
   now rewrite lifted.
 Qed.
 
+Lemma subst_abstract_instance_of_length (inst : Instance.t) universes :
+  length inst = length (abstract_instance universes) ->
+  (Instance.of_level_instance (abstract_instance universes))@[inst] = inst.
+Proof.
+  destruct universes as [|[levels constraints]].
+  - destruct inst; cbn; [reflexivity|discriminate].
+  - cbn.
+    unfold Instance.of_level_instance. rewrite List.map_map, MRList.map_mapi. simpl.
+    intro size. rewrite mapi_length in size.
+    rewrite mapi_unfold.
+    set (f := fun i : nat => _).
+    apply unfold_eq. split; [exact size|].
+    intros i bounded. subst f. cbn.
+    rewrite subst_instance_level_expr_make. simpl.
+    destruct (nth_error inst i) eqn:found; [now rewrite plus_0|].
+    apply nth_error_None in found. lia.
+Qed.
+
+Section ConstructorFields.
+Import ssreflect.
+
+Theorem restore_constructor_fields_with_instance_length
+  ind inst md raw cd
+  (translated : trans_minductive_body ind.(inductive_mind) md = Some raw)
+  (consistent : List.length inst = List.length (abstract_instance md.(ind_universes))) :
+  template_subst_context (template_inductive_subst ind inst raw) #|md.(ind_params)|
+    (TemplateBasicAst.map_context (subst_instance inst)
+      (trans_constructor_body ind.(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
+        (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd).(Ast.Env.cstr_args)) =
+  trans_local cd.(cstr_args)@[inst].
+Proof.
+  unfold template_inductive_subst.
+  fold (template_block_values ind.(inductive_mind) inst raw.(Ast.Env.ind_bodies)).
+  rw template_subst_block_context (template_translated_block_length _ _ _ translated).
+  pose proof (identity := subst_abstract_instance_of_length inst md.(ind_universes) consistent).
+  rw -{1}identity -template_name_block_context_instance.
+  destruct (translated_constructor_naming ind.(inductive_mind) #|md.(ind_bodies)|
+    #|md.(ind_params)| (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd) as [fields rest].
+  rw fields.
+  now rw trans_local_subst_instance.
+Qed.
+
+
+Lemma template_constructor_telescope_with_instance_length ind md cd rawmd inst
+ (block : trans_minductive_body ind.(inductive_mind) md = Some rawmd)
+ (consistent : List.length inst = List.length (abstract_instance md.(ind_universes))) :
+ template_constructor_telescope ind inst rawmd
+   (trans_constructor_body ind.(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
+     (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd) =
+ trans_local (List.rev (cstr_telescope ind md cd inst)).
+Proof.
+ unfold template_constructor_telescope.
+ pose proof (parameters := template_translated_parameters _ _ _ block).
+ assert (count : List.length rawmd.(Ast.Env.ind_params) = #|md.(ind_params)|).
+ { now rw parameters trans_local_length. }
+ rw count (restore_constructor_fields_with_instance_length ind inst md rawmd cd block consistent).
+ rw parameters -trans_local_subst_instance.
+ unfold cstr_telescope, app_context, trans_local. now rw map_rev map_app.
+Qed.
+
+
+End ConstructorFields.
+Local Lemma restore_constructor_index_with_instance_length
+    {cf : checker_flags} {Σ : global_env_ext} ind inst md rawmd depth term :
+  trans_minductive_body ind.(inductive_mind) md = Some rawmd ->
+  List.length inst = List.length (abstract_instance md.(ind_universes)) ->
+  shared_subst (template_inductive_subst ind inst rawmd) depth
+    (subst_instance inst (abstract_inductive_block ind.(inductive_mind)
+      (length md.(ind_bodies)) depth
+      (Instance.of_level_instance (abstract_instance md.(ind_universes))) (trans term))) =
+  trans (subst_instance inst term).
+Proof.
+  intros translated consistent.
+  unfold shared_subst, syntax_equal, template_inductive_subst.
+  fold (template_block_values ind.(inductive_mind) inst rawmd.(Ast.Env.ind_bodies)).
+  rewrite template_subst_block, (template_translated_block_length _ _ _ translated).
+  pose proof (subst_abstract_instance_of_length inst md.(ind_universes) consistent) as same.
+  rewrite <- same at 1.
+  rewrite <- template_name_block_instance, name_abstract_trans, trans_subst_instance.
+  reflexivity.
+Qed.
+Section ConstructorIndexScope.
+Context
+  {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Lemma scoped_constructor_carrier_index ind index md idecl cd rawmd inst count :
+  declared_constructor Σ (ind, index) md idecl cd ->
+  trans_minductive_body ind.(inductive_mind) md = Some rawmd ->
+  List.length inst = List.length (abstract_instance md.(ind_universes)) ->
+  count = context_assumptions (cstr_telescope ind md cd inst) ->
+  let rawcd := trans_constructor_body ind.(inductive_mind) (length md.(ind_bodies))
+    (length md.(ind_params)) (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd in
+  forall raw, In raw rawcd.(Ast.Env.cstr_indices) ->
+  Ast.closedn count
+    (template_expand_lets (List.rev (template_constructor_telescope ind inst rawmd rawcd))
+      (shared_subst (template_inductive_subst ind inst rawmd)
+        (length rawmd.(Ast.Env.ind_params) + length rawcd.(Ast.Env.cstr_args))
+        (subst_instance inst raw))) = true.
+Proof.
+  cbv zeta.
+  intros declared block consistent count_eq raw member.
+  rewrite (template_constructor_telescope_with_instance_length ind md cd rawmd inst block consistent).
+  rewrite TemplateDirectCheck.direct_telescope_trans.
+  rewrite (template_translated_parameters _ _ _ block), trans_local_length.
+  cbn [trans_constructor_body Ast.Env.cstr_args Ast.Env.cstr_indices] in member |- *.
+  unfold abstract_block_context. rewrite MRList.mapi_length, trans_local_length.
+  apply in_map_iff in member as [source [<- member]].
+  rewrite (restore_constructor_index_with_instance_length (cf := cf) (Σ := Σ) ind inst md rawmd _ source block consistent).
+  rewrite <- trans_expand_lets. apply nested_trans_closed.
+  pose proof (declared_inductive_closed_pars_indices (proj1 declared)) as telescope.
+  rewrite PCUICClosed.closedn_ctx_app in telescope.
+  apply Bool.andb_true_iff in telescope as [params_scope _].
+  pose proof (declared_constructor_closed_args declared) as fields_scope.
+  assert (tel_scope : PCUICAst.closed_ctx (cstr_telescope ind md cd inst) = true).
+  { unfold cstr_telescope, PCUICAst.closed_ctx.
+    change (PCUICAst.closedn_ctx 0 (subst_instance inst md.(ind_params) ,,, subst_instance inst cd.(cstr_args)) = true).
+    rewrite PCUICClosed.closedn_ctx_app.
+    apply Bool.andb_true_iff. split.
+    - now rewrite PCUICClosed.closedn_subst_instance_context.
+    - rewrite PCUICClosed.closedn_subst_instance_context.
+      change (PCUICAst.closedn_ctx (length md.(ind_params)@[inst]) cd.(cstr_args) = true).
+      now rewrite PCUICEnvironment.subst_instance_length. }
+  subst count.
+  pose proof (PCUICClosed.closedn_expand_lets_eq 0 (cstr_telescope ind md cd inst) 0
+    (subst_instance inst source) tel_scope) as expanded.
+  change (PCUICAst.closedn (context_assumptions (cstr_telescope ind md cd inst))
+    (expand_lets_k (cstr_telescope ind md cd inst) 0 (subst_instance inst source)) = true).
+  etransitivity; [exact expanded|].
+  rewrite PCUICClosed.closedn_subst_instance.
+  pose proof (declared_constructor_closed_indices declared) as scoped.
+  apply forallb_forall with (x := source) in scoped; [|exact member].
+  unfold cstr_telescope, app_context.
+  rewrite List.length_app, !PCUICEnvironment.subst_instance_length.
+  match goal with
+  | |- PCUICAst.closedn ?depth source = true =>
+    replace depth with (length md.(ind_params) + length cd.(cstr_args)) by lia
+  end.
+  exact scoped.
+Qed.
+End ConstructorIndexScope.
+
+Section RuntimeConstructorScope.
+Context
+  {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {gcc : GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Lemma declared_constructor_telescope_count ind k md id cd inst :
+  declared_constructor Σ (ind, k) md id cd ->
+  context_assumptions (cstr_telescope ind md cd inst) = md.(ind_npars) + cd.(cstr_arity).
+Proof.
+  intro declared.
+  destruct (PCUICWeakeningEnvTyp.on_declared_constructor (wfΣ := wfΣ) declared) as [[block body] [sorts [shape constructor]]].
+  unfold cstr_telescope, app_context.
+  rewrite context_assumptions_app, !context_assumptions_subst_instance,
+    (cstr_args_length constructor), (PCUICGlobalEnv.declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 (proj1 declared))).
+  apply Nat.add_comm.
+Qed.
+
+Lemma scoped_translated_constructor_carrier_index declarations ind k md cd inst count :
+  trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations ->
+  template_constructor declarations ind k = Some (md, cd) ->
+  length inst = length (abstract_instance md.(Ast.Env.ind_universes)) ->
+  count = md.(Ast.Env.ind_npars) + cd.(Ast.Env.cstr_arity) ->
+  forall raw, In raw cd.(Ast.Env.cstr_indices) ->
+  Ast.closedn count
+    (template_expand_lets (List.rev (template_constructor_telescope ind inst md cd))
+       (shared_subst (template_inductive_subst ind inst md)
+          (length md.(Ast.Env.ind_params) + length cd.(Ast.Env.cstr_args))
+          (subst_instance inst raw))) = true.
+Proof.
+  intros translated selected instance_length arity raw contained.
+  unfold template_constructor in selected.
+  destruct (template_inductive declarations ind) as [[rawmd rawid]|] eqn:looked; [|discriminate].
+  destruct (nth_error rawid.(Ast.Env.ind_ctors) k) as [rawcd|] eqn:found; [|discriminate].
+  injection selected as <- <-.
+  destruct (constructor_translated_lookup Σ.1.(PCUICEnvironment.declarations) declarations
+    ind rawmd rawid k rawcd translated looked found)
+    as (source_md & source_id & source_cd & lookup & source_body & constructor & block & body & erased).
+  subst rawcd.
+  assert (declared : declared_constructor Σ (ind, k) source_md source_id source_cd).
+  { split; [split|].
+    - apply lookup_global_Some_if_In. exact lookup.
+    - exact source_body.
+    - exact constructor. }
+  assert (univs : rawmd.(Ast.Env.ind_universes) = source_md.(ind_universes)).
+  { unfold trans_minductive_body in block.
+    destruct (map_option_out _) as [bodies|]; [|discriminate].
+    now inversion block. }
+  rewrite univs in instance_length.
+  rewrite (template_translated_npars _ _ _ block) in arity.
+  cbn [Ast.Env.cstr_arity] in arity.
+  apply (scoped_constructor_carrier_index wfΣ ind k source_md source_id source_cd rawmd inst count
+    declared block instance_length).
+  - rewrite (declared_constructor_telescope_count ind k source_md source_id source_cd inst declared).
+    exact arity.
+  - exact contained.
+Qed.
+End RuntimeConstructorScope.
 End TemplateLNKernelSubstitution.

@@ -1008,23 +1008,16 @@ Qed.
 (** The extra assumptions created by a singleton guard are proofs. A
     relevant stopped relative therefore comes from the original context.
     Retain its declaration prefix for further descent. *)
-Lemma template_retained_proof_fields_relative_head
-    (Γ fields : context) nΓ (certificate : deep_context Σ nil Γ nΓ) i A s
+Lemma template_proof_fields_relative_lookup
+    (Γ fields : context) i A s
     (typed : typing Σ (fields ++ Γ) (tRel i) A)
     (sorted : typing Σ (fields ++ Γ) A (tSort s))
     (relevant : s <> sSProp)
     (stopped : whne Σ (fields ++ Γ) (tRel i))
     (hNorm : DeepNormalizationIn Σ) (hInj : PCUICNormalInjectivity.DeepTypeCtorInjStatement Σ) :
   PCUICIrrelevantFields.assumptions_prop fields ->
-  {decl : context_decl &
-   {index : nat &
-   {nPrefix : normal_form &
-   {prefix : deep_context Σ nil (List.skipn (S index) Γ) nPrefix &
-   {head : template_head_task (Σ := Σ) (fields ++ Γ) (lift0 (S i) decl.(decl_type)) &
-    (List.nth_error (fields ++ Γ) i = Some decl) /\
-    (List.nth_error Γ index = Some decl) /\
-    (certified_derivation_size _ prefix + template_head_task_size head <
-      certified_derivation_size _ certificate)}}}}}.
+  {decl : context_decl & {index : nat &
+    List.nth_error Γ index = Some decl /\ List.length fields + index = i}}.
 Proof.
   intro proofs.
   pose proof (formed := typing_wf_local typed).
@@ -1053,12 +1046,39 @@ Proof.
   rw found in outer.
   pose (index := i - List.length fields).
   assert (shifted : List.length fields + index = i) by (unfold index; lia).
+  exists decl, index. exact (conj (eq_sym outer) shifted).
+Qed.
+
+Lemma template_retained_proof_fields_relative_head
+    (Γ fields : context) nΓ (certificate : deep_context Σ nil Γ nΓ) i A s
+    (typed : typing Σ (fields ++ Γ) (tRel i) A)
+    (sorted : typing Σ (fields ++ Γ) A (tSort s))
+    (relevant : s <> sSProp)
+    (stopped : whne Σ (fields ++ Γ) (tRel i))
+    (hNorm : DeepNormalizationIn Σ) (hInj : PCUICNormalInjectivity.DeepTypeCtorInjStatement Σ) :
+  PCUICIrrelevantFields.assumptions_prop fields ->
+  {decl : context_decl &
+   {index : nat &
+   {nPrefix : normal_form &
+   {prefix : deep_context Σ nil (List.skipn (S index) Γ) nPrefix &
+   {head : template_head_task (Σ := Σ) (fields ++ Γ) (lift0 (S i) decl.(decl_type)) &
+    (List.nth_error (fields ++ Γ) i = Some decl) /\
+    (List.nth_error Γ index = Some decl) /\
+    (certified_derivation_size _ prefix + template_head_task_size head <
+      certified_derivation_size _ certificate)}}}}}.
+Proof.
+  intro proofs.
+  destruct (template_proof_fields_relative_lookup Γ fields i A s
+    typed sorted relevant stopped hNorm hInj proofs) as (decl & index & selected & <-).
+  pose proof (formed := typing_wf_local typed).
+  assert (outside : List.length fields <= List.length fields + index) by lia.
+  assert (found : List.nth_error (fields ++ Γ) (List.length fields + index) = Some decl).
+  { rw (List.nth_error_app2 fields Γ outside).
+    now replace (List.length fields + index - List.length fields) with index by lia. }
   destruct (template_retained_outer_declaration_head Γ fields nΓ certificate
-    formed index decl (eq_sym outer)) as (nPrefix & prefix & head & smaller).
-  cbn zeta in head, smaller.
-  revert head smaller. rw shifted. intros head smaller.
+    formed index decl selected) as (nPrefix & prefix & head & smaller).
   exists decl, index, nPrefix, prefix, head.
-  exact (conj eq_refl (conj (eq_sym outer) smaller)).
+  exact (conj found (conj selected smaller)).
 Qed.
 
 End DeclarationHead.
