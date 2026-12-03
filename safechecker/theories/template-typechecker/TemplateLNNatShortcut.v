@@ -159,7 +159,10 @@ Definition shortcut_nominate declarations (lhs rhs : Ast.term) : option (bool * 
         end
     end.
 
+(** Syntactically equal sides are left to the runner, which settles them
+    without reading the context back. *)
 Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : option (bool * inductive) :=
+  if eqb_template_term (K.syntax lhs) (K.syntax rhs) then None else
   match shortcut_nominate declarations (K.syntax lhs) (K.syntax rhs) with
   | Some nominated =>
     match TemplateLNKernelSubstitution.term_relevance declarations locals lhs, TemplateLNKernelSubstitution.term_relevance declarations locals rhs with
@@ -221,9 +224,10 @@ Definition shortcut_roundtrip (locals : K.context) (lhs rhs : K.term) : bool :=
 (** The partial part: the round trip of the request through the de Bruijn
     syntax, the reference validations of the context and of both sides, the
     registration of the operations, and the evaluation of both sides.  The
-    validations run only once the evaluations agree: they are what the
-    agreement with the kernel needs, and checking a side the evaluator does
-    not settle can itself be slow. *)
+    round trip and the validations run only once the answer is yes: they are
+    what the agreement with the kernel needs, and reading back a large
+    context or checking a side the evaluator does not settle can itself be
+    slow. *)
 Definition shortcut_check_with
     (answer : inductive -> oracle_flags -> Ast.Env.context -> Ast.term -> Ast.term -> bool)
     declarations universes valid_sort valid_instance
@@ -233,7 +237,6 @@ Definition shortcut_check_with
   let context := K.close_context locals in
   let left := K.close size lhs in
   let right := K.close size rhs in
-  if shortcut_roundtrip locals lhs rhs then
   match template_nat_literal_type declarations ind,
         template_boolean_literal_type declarations (oracle_boolean ind) with
   | Some _, Some _ =>
@@ -241,14 +244,15 @@ Definition shortcut_check_with
       (oracle_registration declarations universes valid_sort valid_instance
        ind (oracle_boolean ind))) (fun flags =>
     if answer ind flags context left right then
+    if shortcut_roundtrip locals lhs rhs then
     direct_bind (shortcut_validate declarations universes valid_sort valid_instance context) (fun _ =>
     direct_bind (shortcut_pair_check declarations universes valid_sort valid_instance
        shortcut_guard context left right) (fun _ =>
     p_ret (Some true)))
+    else p_ret None
     else p_ret (Some false))
   | _, _ => p_ret None
-  end
-  else p_ret None.
+  end.
 
 (** The check with the evaluation of the arithmetic oracle as its answer. *)
 Definition shortcut_check fuel declarations universes valid_sort valid_instance :=
@@ -607,8 +611,6 @@ Lemma shortcut_check_with_fires answer boolean ind locals lhs rhs :
     answer ind flags (K.close_context locals) (K.close (length locals) lhs) (K.close (length locals) rhs) = true.
 Proof.
   intros observed. unfold shortcut_check_with in observed. cbv zeta in observed.
-  destruct (shortcut_roundtrip _ _ _);
-    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   destruct (template_nat_literal_type declarations ind) as [nat_type|] eqn:nat_checked;
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   destruct (template_boolean_literal_type declarations (oracle_boolean ind)) as [bool_type|] eqn:bool_checked;
@@ -617,6 +619,8 @@ Proof.
   destruct observed as [flags [registered observed]].
   unfold oracle_registration_share in registered.
   destruct (answer _ _ _ _ _) eqn:answered;
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  destruct (shortcut_roundtrip _ _ _);
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   clear observed.
   exists nat_type, bool_type, flags.
@@ -634,8 +638,6 @@ Lemma shortcut_check_with_validated answer boolean ind locals lhs rhs :
      (K.close_context locals) (K.close (length locals) lhs) (K.close (length locals) rhs) ↦ Some c).
 Proof.
   intros observed. unfold shortcut_check_with in observed. cbv zeta in observed.
-  destruct (shortcut_roundtrip _ _ _) eqn:roundtrip;
-    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   destruct (template_nat_literal_type declarations ind) as [nat_type|] eqn:nat_checked;
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   destruct (template_boolean_literal_type declarations (oracle_boolean ind)) as [bool_type|] eqn:bool_checked;
@@ -643,6 +645,8 @@ Proof.
   apply arithmetic_validation_bind_inv in observed.
   destruct observed as [flags [_ observed]].
   destruct (answer _ _ _ _ _);
+    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
+  destruct (shortcut_roundtrip _ _ _) eqn:roundtrip;
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   apply arithmetic_validation_bind_inv in observed.
   destruct observed as [[checked|] [validated observed]];
@@ -681,6 +685,7 @@ Lemma shortcut_check_sound boolean ind locals lhs rhs :
 Proof.
   intros plan observed Γ0 t u -> -> -> _ Γ t1 u1 -> -> -> A B left_typed right_typed comparable.
   unfold shortcut_plan in plan.
+  destruct (eqb_template_term _ _); [discriminate plan|].
   destruct (shortcut_nominate _ _ _); [|discriminate plan].
   destruct (TemplateLNKernelSubstitution.term_relevance declarations _ (K.read _ (trans t1))) as [[|]|] eqn:rel_left;
     try discriminate plan.
@@ -842,7 +847,6 @@ Lemma shortcut_check_total boolean ind locals lhs rhs :
     boolean ind locals lhs rhs ↦ result.
 Proof.
   unfold shortcut_check, shortcut_check_with. cbv zeta.
-  destruct (shortcut_roundtrip locals lhs rhs); [|eexists; apply hasdef_ret].
   destruct (template_nat_literal_type declarations ind) as [nat_type|] eqn:nat_checked;
     [|eexists; apply hasdef_ret].
   destruct (template_boolean_literal_type declarations (oracle_boolean ind)) as [bool_type|] eqn:bool_checked;
@@ -858,6 +862,7 @@ Proof.
   match goal with |- exists r, p_bind _ ?k ↦ r =>
     enough (exists r, k flags ↦ r) as [r run] by (exists r; eapply hasdef_bind; [exact registered|exact run]) end.
   cbv beta. destruct (shortcut_answer_at _ _ _ _ _ _ _ _); [|eexists; apply hasdef_ret].
+  destruct (shortcut_roundtrip locals lhs rhs); [|eexists; apply hasdef_ret].
   destruct (arithmetic_stage_correct (arithmetic_context_validation_correct := shortcut_stage) (K.close_context locals)) as [[checked|] [validation validated]];
     [|eexists; unfold shortcut_validate; apply direct_bind_none; exact validation].
   destruct validated as [[Γ [local eq_context]]].
