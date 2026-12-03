@@ -10056,22 +10056,70 @@ Proof.
     now injection verdict.
 Qed.
 
-Local Lemma coupled_product_residual_progress_when Γ na nb sa sb sc sd A B C D :
+Local Definition counted_type_comparison direct Γ X Y :=
+  if direct : bool
+  then run_coupled_sorted declarations universes transparent (locals Γ) (quote Γ X) (quote Γ Y)
+  else compare_values Γ (quote Γ X) (quote Γ Y).
+
+Local Definition type_comparison_progress direct Γ X Y : Prop :=
+  exists answer, counted_type_comparison direct Γ X Y ↦ Some answer /\
+    (related Γ X Y -> answer = true).
+
+Local Definition product_comparison_answer (direct : bool) Γ lhs rhs : Prop :=
+  exists answer,
+    orec_returns step
+      (dispatch_residuals universes (locals Γ) (quote Γ lhs) (quote Γ rhs)
+        (if direct then lift_sorted_products (quote Γ lhs) (quote Γ rhs) else lift_comparison)
+        (fun _ => if direct
+          then lift_comparison (compare_neutral_step declarations universes (locals Γ) (quote Γ lhs) (quote Γ rhs))
+          else compare_coupled_other declarations universes (locals Γ) (quote Γ lhs) (quote Γ rhs)))
+      (Some answer) /\
+    (related Γ lhs rhs -> answer = true).
+
+Local Lemma product_child_observation direct Γ A C answer :
+  counted_type_comparison direct Γ A C ↦ answer ->
+  if direct
+  then graph step (sorted_comparison_request (locals Γ) (quote Γ A) (quote Γ C)) answer
+  else graph step (comparison_request (compare (locals Γ) (quote Γ A) (quote Γ C))) answer.
+Proof.
+  destruct direct.
+  - exact (proj2 (computational_pfix_graph_iff step
+      (sorted_comparison_request (locals Γ) (quote Γ A) (quote Γ C)) answer)).
+  - exact (proj2 (computational_pfix_graph_iff step
+      (comparison_request (compare (locals Γ) (quote Γ A) (quote Γ C))) answer)).
+Qed.
+
+Local Lemma product_child_chain direct Γ A C sa sc :
+  typing Σ Γ A (tSort sa) -> typing Σ Γ C (tSort sc) ->
+  counted_type_comparison direct Γ A C ↦ Some true -> ∥ Chain Σ Γ A C ∥.
+Proof.
+  intros typedA typedC observed.
+  destruct direct;
+    [pose proof (sound := run_coupled_sorted_sound wfΣ hInj hHeads hNorm hComparison
+      translated transparent (trans_local Γ) (trans A) (trans C) (Some true))
+    |pose proof (sound := run_coupled_sound wfΣ hInj hHeads hNorm hComparison
+      translated transparent (trans_local Γ) (trans A) (trans C) (Some true))];
+    rewrite trans_local_length in sound;
+    exact (sound observed eq_refl Γ A C eq_refl eq_refl eq_refl
+      (tSort sa) (tSort sc) typedA typedC (inl (inr (sa; (sc; (eq_refl, eq_refl)))))).
+Qed.
+
+Local Lemma product_residual_progress_when direct Γ na nb sa sb sc sd A B C D :
   let lhs := tProd na sa sb A B in
   let rhs := tProd nb sc sd C D in
   typing Σ Γ lhs (tSort (Sort.sort_of_product sa sb)) ->
   typing Σ Γ rhs (tSort (Sort.sort_of_product sc sd)) ->
   (ReflectEq.eqb na.(binder_relevance) nb.(binder_relevance) = true ->
-    coupled_value_progress Γ A C /\
-    (∥ Chain Σ Γ A C ∥ -> coupled_value_progress (Γ ,, vass na sa A) B D)) ->
-  coupled_residual_answer Γ lhs rhs.
+    type_comparison_progress direct Γ A C /\
+    (∥ Chain Σ Γ A C ∥ -> type_comparison_progress direct (Γ ,, vass na sa A) B D)) ->
+  product_comparison_answer direct Γ lhs rhs.
 Proof.
   cbn zeta. intros left right children.
   set (lhs := tProd na sa sb A B) in *.
   set (rhs := tProd nb sc sd C D) in *.
   assert (chain := sorted_related_chain Γ lhs rhs _ _ left right).
   destruct (eqb_template_term (K.syntax (quote Γ lhs)) (K.syntax (quote Γ rhs))) eqn:equal.
-  { exists true. split; [unfold dispatch_residuals; rewrite equal; constructor|reflexivity]. }
+  { exists true. split; [unfold dispatch_residuals; rewrite equal; destruct direct; constructor|reflexivity]. }
   destruct (inversion_tProd left) as [domL codL].
   destruct (inversion_tProd right) as [domR codR].
   pose proof (typedA := conv_boundary_vass_typ domL).
@@ -10081,65 +10129,70 @@ Proof.
     (Ast.tProd na (K.syntax (quote Γ A)) (K.syntax (K.read_at (length Γ) 1 (trans B))))
     (Ast.tProd nb (K.syntax (quote Γ C)) (K.syntax (K.read_at (length Γ) 1 (trans D)))) =
     false) in equal.
-  unfold coupled_residual_answer, dispatch_residuals, lhs, rhs.
+  unfold product_comparison_answer, dispatch_residuals, lhs, rhs.
   change (exists answer,
     orec_returns step
       (if eqb_template_term
         (Ast.tProd na (K.syntax (quote Γ A)) (K.syntax (K.read_at (length Γ) 1 (trans B))))
         (Ast.tProd nb (K.syntax (quote Γ C)) (K.syntax (K.read_at (length Γ) 1 (trans D))))
-       then o_ret (Some true)
+       then (if direct then lift_sorted_children else lift_comparison) (o_ret (Some true))
        else if ReflectEq.eqb na.(binder_relevance) nb.(binder_relevance)
-            then lift_comparison (and_then (compare (locals Γ) (quote Γ A) (quote Γ C))
+            then (if direct then lift_sorted_children else lift_comparison) (and_then (compare (locals Γ) (quote Γ A) (quote Γ C))
               (fun _ => under_binder (locals Γ) na (K.syntax (quote Γ A))
                 (K.syntax (K.read_at (length Γ) 1 (trans B))) (K.syntax (K.read_at (length Γ) 1 (trans D)))))
-            else o_ret (Some false))
+            else (if direct then lift_sorted_children else lift_comparison) (o_ret (Some false)))
       (Some answer) /\
     (related Γ lhs rhs -> answer = true)).
   rewrite equal.
   destruct (ReflectEq.eqb na.(binder_relevance) nb.(binder_relevance)) eqn:relevance.
-  2:{ exists false. split; [constructor|].
+  2:{ exists false. split; [destruct direct; constructor|].
       intro joined. destruct (chain joined) as [ch].
       destruct (PCUICSafeConversionElChains.chain_products_domains wfΣ hNorm hInj left right ch)
         as [same _].
       rewrite same, ReflectEq.eqb_refl in relevance. discriminate. }
   destruct (children eq_refl) as [domains codomains].
-  cbn [and_then lift_comparison].
+
   destruct domains as [domain [checked_domain complete_domain]].
-  apply (proj2 (computational_pfix_graph_iff step (comparison_request
-    (compare (locals Γ) (quote Γ A) (quote Γ C))) (Some domain))) in checked_domain as domain_call.
+  pose proof (domain_call := product_child_observation direct Γ A C (Some domain) checked_domain).
   destruct domain.
   2:{ exists false. split.
-      - eapply returns_call with (value := Some false); [exact domain_call|constructor].
+      - destruct direct; cbn [and_then lift_sorted_children lift_comparison] in *;
+          (eapply returns_call with (value := Some false); [exact domain_call|constructor]).
       - intro joined. destruct (chain joined) as [ch].
         destruct (PCUICSafeConversionElChains.chain_products_domains wfΣ hNorm hInj left right ch)
           as [_ [_ domain]].
         exact (complete_domain (inr (sa; (sc; (typedA, (typedC, sq domain)))))). }
   assert (domain_chain : ∥ Chain Σ Γ A C ∥).
-  { pose proof (sound := run_coupled_sound wfΣ hInj hHeads hNorm hComparison
-      translated transparent (trans_local Γ) (trans A) (trans C) (Some true)).
-    rewrite trans_local_length in sound.
-    exact (sound checked_domain eq_refl Γ A C eq_refl eq_refl eq_refl
-      (tSort sa) (tSort sc) typedA typedC (inl (inr (sa; (sc; (eq_refl, eq_refl)))))). }
+  { exact (product_child_chain direct Γ A C sa sc typedA typedC checked_domain). }
   destruct (codomains domain_chain) as [codomain [checked_codomain complete_codomain]].
   exists codomain. split.
-  - eapply returns_call with (value := Some true); [exact domain_call|].
-    cbn [under_binder compare_child lift_comparison].
-    assert (context_read : locals (Γ ,, vass na sa A) =
+  - assert (context_read : locals (Γ ,, vass na sa A) =
       TemplateBasicAst.mkdecl na None (quote Γ A) :: locals Γ).
     { change (K.read_context (Ast.Env.vass na (trans A) :: trans_local Γ) =
         TemplateBasicAst.mkdecl na None (quote Γ A) :: locals Γ).
       cbn [K.read_context TemplateBasicAst.map_decl].
       now rewrite trans_local_length. }
-    eapply returns_call with (value := Some codomain); [|constructor].
-    change (graph step
-      (comparison_request (compare (TemplateBasicAst.mkdecl na None (quote Γ A) :: locals Γ)
-        (K.open_binder (length (locals Γ)) (K.read_at (length Γ) 1 (trans B)))
-        (K.open_binder (length (locals Γ)) (K.read_at (length Γ) 1 (trans D))))) (Some codomain)).
-    rewrite <- context_read.
-    rewrite K.read_context_length, trans_local_length, !K.open_binder_read.
-    exact (proj2 (computational_pfix_graph_iff step (comparison_request
-      (compare (locals (Γ ,, vass na sa A)) (quote (Γ ,, vass na sa A) B)
-        (quote (Γ ,, vass na sa A) D))) (Some codomain)) checked_codomain).
+    destruct direct; cbn [and_then lift_sorted_children lift_comparison] in domain_call |- *;
+      (eapply returns_call with (value := Some true); [exact domain_call|]);
+      cbn [under_binder compare_child lift_sorted_children lift_comparison];
+      eapply returns_call with (value := Some codomain).
+    all: try solve [apply returns_ret].
+    all: lazymatch goal with
+    | |- graph step (sorted_comparison_request _ _ _) _ =>
+      change (graph step
+        (sorted_comparison_request (TemplateBasicAst.mkdecl na None (quote Γ A) :: locals Γ)
+          (K.open_binder (length (locals Γ)) (K.read_at (length Γ) 1 (trans B)))
+          (K.open_binder (length (locals Γ)) (K.read_at (length Γ) 1 (trans D)))) (Some codomain))
+    | |- graph step (comparison_request (compare _ _ _)) _ =>
+      change (graph step
+        (comparison_request (compare (TemplateBasicAst.mkdecl na None (quote Γ A) :: locals Γ)
+          (K.open_binder (length (locals Γ)) (K.read_at (length Γ) 1 (trans B)))
+          (K.open_binder (length (locals Γ)) (K.read_at (length Γ) 1 (trans D))))) (Some codomain))
+    end.
+    all: rewrite <- context_read, K.read_context_length, trans_local_length, !K.open_binder_read.
+    all: first
+      [exact (product_child_observation true (Γ ,, vass na sa A) B D (Some codomain) checked_codomain)
+      |exact (product_child_observation false (Γ ,, vass na sa A) B D (Some codomain) checked_codomain)].
   - intro joined. destruct (chain joined) as [ch].
     destruct (PCUICSafeConversionElChains.chain_products_domains wfΣ hNorm hInj left right ch)
       as [_ [_ dom]].
@@ -10149,6 +10202,17 @@ Proof.
     pose proof (cod := PCUICSafeConversionElChains.chain_products_codomains wfΣ hNorm hInj left ch).
     exact (complete_codomain (inr (sb; (sd; (codL, (codR', sq cod)))))).
 Qed.
+
+Local Lemma coupled_product_residual_progress_when Γ na nb sa sb sc sd A B C D :
+  let lhs := tProd na sa sb A B in
+  let rhs := tProd nb sc sd C D in
+  typing Σ Γ lhs (tSort (Sort.sort_of_product sa sb)) ->
+  typing Σ Γ rhs (tSort (Sort.sort_of_product sc sd)) ->
+  (ReflectEq.eqb na.(binder_relevance) nb.(binder_relevance) = true ->
+    coupled_value_progress Γ A C /\
+    (∥ Chain Σ Γ A C ∥ -> coupled_value_progress (Γ ,, vass na sa A) B D)) ->
+  coupled_residual_answer Γ lhs rhs.
+Proof. exact (product_residual_progress_when false Γ na nb sa sb sc sd A B C D). Qed.
 
 Lemma coupled_product_residual_progress Γ na nb sa sb sc sd A B C D :
   let lhs := tProd na sa sb A B in
@@ -23607,17 +23671,19 @@ Proof.
     exact (sq (PCUICRaiseJoin.chain_transport back [] chain)).
 Qed.
 
-Local Lemma counted_split_child_progress Γ Δ target X Y s r answer outer count :
-  counted_split_comparisons_below outer ->
+Local Lemma counted_split_type_child_progress (direct : bool) Γ Δ target X Y s r answer outer count :
+  (if direct then counted_split_sorted_comparisons_below outer
+   else counted_split_comparisons_below outer) ->
   count < outer ->
   split_comparison_context Γ target -> split_comparison_context Δ target ->
   typing Σ Γ X (tSort s) -> typing Σ Δ Y (tSort r) ->
   counted_type_call Γ Δ X Y (Some answer) count ->
-  coupled_value_progress target X Y.
+  type_comparison_progress direct target X Y.
 Proof.
   intros earlier smaller movedX movedY typedX typedY measured.
   exists answer. split.
-  - exact (earlier _ _ _ _ _ _ _ _ _ smaller movedX movedY typedX typedY measured).
+  - destruct direct;
+      exact (earlier _ _ _ _ _ _ _ _ _ smaller movedX movedY typedX typedY measured).
   - intro joined.
     apply (proj2 (counted_split_verdict Γ Δ target X Y s r answer count
       movedX movedY typedX typedY measured)).
@@ -23627,8 +23693,18 @@ Proof.
       (EC.ctx_moves_typing wfΣ movedX.1 typedX) (EC.ctx_moves_typing wfΣ movedY.1 typedY)).
 Qed.
 
-Local Lemma counted_split_product_children Γ Δ target na nb sa sb sc sd A B C D answer outer count :
+Local Lemma counted_split_child_progress Γ Δ target X Y s r answer outer count :
   counted_split_comparisons_below outer ->
+  count < outer ->
+  split_comparison_context Γ target -> split_comparison_context Δ target ->
+  typing Σ Γ X (tSort s) -> typing Σ Δ Y (tSort r) ->
+  counted_type_call Γ Δ X Y (Some answer) count ->
+  coupled_value_progress target X Y.
+Proof. exact (counted_split_type_child_progress false Γ Δ target X Y s r answer outer count). Qed.
+
+Local Lemma counted_split_product_children (direct : bool) Γ Δ target na nb sa sb sc sd A B C D answer outer count :
+  (if direct then counted_split_sorted_comparisons_below outer
+   else counted_split_comparisons_below outer) ->
   split_comparison_context Γ target -> split_comparison_context Δ target ->
   typing Σ Γ A (tSort sa) -> typing Σ Δ C (tSort sc) ->
   typing Σ (Γ ,, vass na sa A) B (tSort sb) ->
@@ -23638,16 +23714,16 @@ Local Lemma counted_split_product_children Γ Δ target na nb sa sb sc sd A B C 
     (Ast.tProd na (trans A) (trans B)) (Ast.tProd nb (trans C) (trans D))) (Some answer) count ->
   count < outer ->
   ReflectEq.eqb na.(binder_relevance) nb.(binder_relevance) = true ->
-  coupled_value_progress target A C /\
+  type_comparison_progress direct target A C /\
   (∥ Chain Σ target A C ∥ ->
-    coupled_value_progress (target ,, vass na sa A) B D).
+    type_comparison_progress direct (target ,, vass na sa A) B D).
 Proof.
   intros earlier movedL movedR typedA typedC typedB typedD measured smaller relevance.
   destruct (counted_split_product_work declarations universes (trans_local Γ) (trans_local Δ)
     na nb (trans A) (trans B) (trans C) (trans D) answer count relevance measured)
     as (domain & called & compared & smaller_domain & continued).
   split.
-  { exact (counted_split_child_progress Γ Δ target A C sa sc domain outer called
+  { exact (counted_split_type_child_progress direct Γ Δ target A C sa sc domain outer called
       earlier ltac:(lia) movedL movedR typedA typedC compared). }
   intros [domains].
   assert (domain_true : domain = true).
@@ -23657,7 +23733,7 @@ Proof.
   assert (local_target : wf_local Σ (target ,, vass na sa A)).
   { exact (fst movedL.1.1.1 [vass na sa A] (typing_wf_local typedB)). }
   apply ReflectEq.eqb_eq in relevance.
-  exact (counted_split_child_progress (Γ ,, vass na sa A) (Δ ,, vass nb sc C) (target ,, vass na sa A)
+  exact (counted_split_type_child_progress direct (Γ ,, vass na sa A) (Δ ,, vass nb sc C) (target ,, vass na sa A)
     B D sb sd answer outer used earlier ltac:(lia)
     (split_comparison_context_assumption target Γ na na sa sa A A movedL local_target
       (typing_wf_local typedB) (chain_nil Σ target A) eq_refl)
@@ -23820,8 +23896,9 @@ Proof.
   exact (unit, (u; (EC.ctx_moves_typing wfΣ moved typed, facts))).
 Qed.
 
-Local Lemma counted_split_product_residual Γ Δ target l h s r answer count cost :
-  counted_split_comparisons_below count ->
+Local Lemma counted_split_product_residual (direct : bool) Γ Δ target l h s r answer count cost :
+  (if direct then counted_split_sorted_comparisons_below count
+   else counted_split_comparisons_below count) ->
   split_comparison_context Γ target -> split_comparison_context Δ target ->
   typing Σ Γ l (tSort s) -> typing Σ Δ h (tSort r) ->
   (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = true ->
@@ -23829,7 +23906,7 @@ Local Lemma counted_split_product_residual Γ Δ target l h s r answer count cos
       (template_completed_backend declarations universes)) (counted_split_guard_heads universes (trans_local Γ) (trans_local Δ)
     (trans l) (trans h)) (Some answer) cost ->
   cost < count ->
-  coupled_residual_answer target l h.
+  product_comparison_answer direct target l h.
 Proof.
   intros earlier moveL moveR typedL typedR products measured smaller.
   destruct l as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
@@ -23840,7 +23917,7 @@ Proof.
   destruct (inversion_tProd typedR) as [domR codR].
   pose proof (typedA := conv_boundary_vass_typ domL).
   pose proof (typedC := conv_boundary_vass_typ domR).
-  apply coupled_product_residual_progress_when.
+  apply product_residual_progress_when.
   - apply type_Prod.
     + exact (split_vass_typing Γ target (na : aname) A sa moveL.1 domL).
     + exact (EC.ctx_moves_typing wfΣ
@@ -23850,7 +23927,7 @@ Proof.
     + exact (EC.ctx_moves_typing wfΣ
         (EC.ctx_moves_same_extension [vass nb sc C] moveR.1 (typing_wf_local codR)) codR).
   - intro relevance.
-    exact (counted_split_product_children Γ Δ target na nb sa sb sc sd A B C D answer count cost
+    exact (counted_split_product_children (direct : bool) Γ Δ target na nb sa sb sc sd A B C D answer count cost
       earlier moveL moveR typedA typedC codL codR measured smaller relevance).
 Qed.
 
@@ -28974,11 +29051,6 @@ Definition counted_split_neutral_progress : Prop :=
   forall count, counted_split_neutral_progress_at false count.
 
 
-Local Definition counted_type_comparison direct Γ X Y :=
-  if direct : bool
-  then run_coupled_sorted declarations universes transparent (locals Γ) (quote Γ X) (quote Γ Y)
-  else compare_values Γ (quote Γ X) (quote Γ Y).
-
 Local Lemma counted_split_type_step_with_request direct mode count :
   counted_split_neutral_progress_for_request direct mode count ->
   counted_split_comparisons_below count ->
@@ -29056,18 +29128,31 @@ Proof.
         apply (ranked_rigid_sort_progress target X Y s r typedX typedY).
         exact (sq (l; (h; (exposedL, (exposedR, (convertedL, (convertedR, (stopL, (stopR, rigid))))))))).
       - destruct (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) eqn:products.
-        + apply lift_progress.
-          refine (ranked_value_after_observations target X Y (tSort s) (tSort r)
-            (Sort.super s) (Sort.super r) l h typedX typedY _ _ _ _ exposedL exposedR _
-            convertedL convertedR _).
-          * exact (type_Sort Σ target s (typing_wf_local typedX) (typing_wf_sort wfΣ typedX)).
-          * exact (type_Sort Σ target r (typing_wf_local typedY) (typing_wf_sort wfΣ typedY)).
-          * destruct s; reflexivity.
-          * destruct r; reflexivity.
-          * exact (template_native_disjoint_code_false wfΣ hNorm hInj target X Y s typedX).
-          * exact (counted_split_product_residual Γ Δ target l h s r reference count cost earlier
+        + destruct direct.
+          * destruct (counted_split_product_residual true Γ Δ target l h s r reference count cost earlier_guards
               movedL movedR (snd (conv_typing wfΣ _ _ _ _ sourceL))
-              (snd (conv_typing wfΣ _ _ _ _ sourceR)) products measured bound).
+              (snd (conv_typing wfΣ _ _ _ _ sourceR)) products measured bound)
+              as [decision [residual accepts]].
+            pose proof (observed := run_coupled_sorted_residuals_observe wfΣ hInj hNorm translated transparent
+              target X Y s r (quote target l) (quote target h) (Some decision)
+              typedX typedY exposedL exposedR residual).
+            destruct (input_or_head_shortcut (quote target X) (quote target Y) (quote target l) (quote target h)).
+            { exists true. split; [exact observed|reflexivity]. }
+            exists decision. split; [exact observed|].
+            intro relatedXY. apply accepts.
+            exact (related_at_heads target X Y (tSort s) (tSort r) l h convertedL convertedR relatedXY).
+          * apply lift_progress.
+            refine (ranked_value_after_observations target X Y (tSort s) (tSort r)
+              (Sort.super s) (Sort.super r) l h typedX typedY _ _ _ _ exposedL exposedR _
+              convertedL convertedR _).
+            -- exact (type_Sort Σ target s (typing_wf_local typedX) (typing_wf_sort wfΣ typedX)).
+            -- exact (type_Sort Σ target r (typing_wf_local typedY) (typing_wf_sort wfΣ typedY)).
+            -- destruct s; reflexivity.
+            -- destruct r; reflexivity.
+            -- exact (template_native_disjoint_code_false wfΣ hNorm hInj target X Y s typedX).
+            -- exact (counted_split_product_residual false Γ Δ target l h s r reference count cost earlier
+                movedL movedR (snd (conv_typing wfΣ _ _ _ _ sourceL))
+                (snd (conv_typing wfΣ _ _ _ _ sourceR)) products measured bound).
         + destruct (counted_split_guard_neutral_work Γ Δ target l h s r reference cost
             (snd (conv_typing wfΣ _ _ _ _ convertedL)) (snd (conv_typing wfΣ _ _ _ _ convertedR))
             stopL stopR rigid products measured) as (called_cost & neutral_called & below).
