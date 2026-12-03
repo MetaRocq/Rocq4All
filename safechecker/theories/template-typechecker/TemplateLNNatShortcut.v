@@ -29,7 +29,8 @@ From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification PCUICAnnotatedTypingBoundary.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversionSoundness UntypedConversionStepSoundness.
 From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback TemplateLNKernelSubstitution
-  TemplateLNKernelConversion TemplateNatContextStage TemplateNatStagedContext TemplateNatOracleProposal.
+  TemplateLNKernelConversion TemplateNatContextStage TemplateNatStagedContext TemplateNatOracleProposal
+  TemplateLNSameHeadShortcut.
 From Partial Require Import Partial Util PFix.
 
 Module TemplateLNNatShortcut.
@@ -69,18 +70,48 @@ Definition shortcut_carrier (t : Ast.term) : option inductive :=
   | _ => None
   end.
 
-Definition shortcut_nominate (lhs rhs : Ast.term) : option (bool * inductive) :=
+(** Two applications of the same constant to as many arguments.  The
+    comparison is nominated at the Boolean family: the reference validation
+    then accepts it only for Boolean computations, such as the decision
+    procedures of reflective proofs. *)
+Fixpoint shortcut_codomain (arity : nat) (type : Ast.term) : option Ast.term :=
+  match arity, type with
+  | 0, _ => Some type
+  | S arity, Ast.tProd _ _ body => shortcut_codomain arity body
+  | _, _ => None
+  end.
+
+Definition shortcut_boolean_head declarations (kn : kername) (arity : nat) : bool :=
+  match template_lookup declarations kn with
+  | Some (Ast.Env.ConstantDecl body) =>
+      match shortcut_codomain arity body.(Ast.Env.cst_type) with
+      | Some (Ast.tInd ind []) => String.eqb ind.(inductive_mind).2 "[""Bool""]@0"
+      | _ => false
+      end
+  | _ => false
+  end.
+
+Definition shortcut_same_head declarations (lhs rhs : Ast.term) : option (bool * inductive) :=
+  match lhs, rhs with
+  | Ast.tApp (Ast.tConst kn _) xs, Ast.tApp (Ast.tConst kn' _) ys =>
+      if eqb kn kn' && Nat.eqb (length xs) (length ys) && shortcut_boolean_head declarations kn (length xs)
+      then Some (true, oracle_natural (mkInd kn 0))
+      else None
+  | _, _ => None
+  end.
+
+Definition shortcut_nominate declarations (lhs rhs : Ast.term) : option (bool * inductive) :=
   if oracle_trigger lhs rhs then
     if oracle_literal_shape lhs then shortcut_family lhs else shortcut_family rhs
   else
     match shortcut_carrier lhs, shortcut_carrier rhs with
     | Some ind, _ => if oracle_work_shape rhs then Some (false, ind) else None
     | None, Some ind => if oracle_work_shape lhs then Some (false, ind) else None
-    | None, None => None
+    | None, None => shortcut_same_head declarations lhs rhs
     end.
 
 Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : option (bool * inductive) :=
-  match shortcut_nominate (K.syntax lhs) (K.syntax rhs) with
+  match shortcut_nominate declarations (K.syntax lhs) (K.syntax rhs) with
   | Some nominated =>
     match TemplateLNKernelSubstitution.term_relevance declarations locals lhs, TemplateLNKernelSubstitution.term_relevance declarations locals rhs with
     | Some Relevant, Some Relevant => Some nominated
@@ -115,9 +146,15 @@ Proof.
   intros _. exists w. split; reflexivity.
 Qed.
 
+(** The depth of the comparison of the arguments of two applications of the
+    same head: each level is one constructor or one application. *)
+Definition shortcut_same_head_depth : nat := 64.
+
 Definition shortcut_answer_at fuel declarations universes ind flags context lhs rhs : bool :=
   oracle_rule_scope ind flags (fun _ =>
-    same_evaluation (oracle_eval declarations universes ind flags fuel) context lhs rhs).
+    same_evaluation (oracle_eval declarations universes ind flags fuel) context lhs rhs ||
+    TemplateLNSameHeadShortcut.same_head_compare declarations universes
+      (oracle_eval declarations universes ind flags fuel) shortcut_same_head_depth context lhs rhs).
 
 
 Definition shortcut_roundtrip (locals : K.context) (lhs rhs : K.term) : bool :=
@@ -559,8 +596,10 @@ Qed.
 Lemma shortcut_check_evaluates boolean ind locals lhs rhs :
   shortcut_check fuel declarations universes valid_sort valid_instance boolean ind locals lhs rhs ↦ Some true ->
   exists eval, eval_sound (Σ := Σ) eval /\
-    same_evaluation eval (K.close_context locals) (K.close (length locals) lhs)
-      (K.close (length locals) rhs) = true.
+    (same_evaluation eval (K.close_context locals) (K.close (length locals) lhs)
+      (K.close (length locals) rhs) ||
+     TemplateLNSameHeadShortcut.same_head_compare declarations universes eval shortcut_same_head_depth
+      (K.close_context locals) (K.close (length locals) lhs) (K.close (length locals) rhs)) = true.
 Proof.
   intros observed.
   destruct (shortcut_check_with_fires _ boolean ind locals lhs rhs observed)
@@ -577,7 +616,7 @@ Lemma shortcut_check_sound boolean ind locals lhs rhs :
 Proof.
   intros plan observed Γ0 t u -> -> -> _ Γ t1 u1 -> -> -> A B left_typed right_typed comparable.
   unfold shortcut_plan in plan.
-  destruct (shortcut_nominate _ _); [|discriminate plan].
+  destruct (shortcut_nominate _ _ _); [|discriminate plan].
   destruct (TemplateLNKernelSubstitution.term_relevance declarations _ (K.read _ (trans t1))) as [[|]|] eqn:rel_left;
     try discriminate plan.
   destruct (TemplateLNKernelSubstitution.term_relevance declarations _ (K.read _ (trans u1))) as [[|]|] eqn:rel_right;
@@ -585,6 +624,9 @@ Proof.
   clear plan.
   destruct (shortcut_check_evaluates boolean ind _ _ _ observed) as [eval [evaluation answered]].
   rewrite K.read_context_length, K.close_read_context, !K.close_read in answered.
+  apply orb_true_iff in answered as [answered|compared].
+  2: exact (TemplateLNSameHeadShortcut.same_head_compare_sound wfΣ hInj hHeads hNorm hComparison translated
+    eval evaluation _ _ _ _ compared eq_refl Γ t1 u1 eq_refl eq_refl eq_refl A B left_typed right_typed comparable).
   destruct (same_evaluation_true _ _ _ _ answered) as [w [left_value right_value]].
   exact (evaluated_join _ _ _ _ (proj1 (evaluation (trans_local Γ) (trans t1))) (proj1 (evaluation (trans_local Γ) (trans u1)))
     Γ t1 u1 A B w left_typed right_typed comparable eq_refl eq_refl eq_refl rel_left rel_right left_value right_value).
