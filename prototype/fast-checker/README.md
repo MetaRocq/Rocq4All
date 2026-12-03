@@ -107,6 +107,12 @@ replay timings compare the complete builds.
   returns them early in the annotator. Context-sensitive terms, including
   encoded projections, still use the ordinary annotation path. Full-export
   performance and a Rocq proof of the shortcut remain open.
+- **Binder relevance can use a sort-family query.** With the annotation
+  shortcut enabled in both arms, this reduced translation from 69.8s to
+  62.6s on 30,817 sources and produced a structurally identical environment.
+  The query follows a product's codomain or a reference's signature and
+  falls back to full inference when it cannot decide.
+  [Experiment and proof sketch](../../tools/benchmarks/cslib-compact-full/README.md#binder-relevance-without-full-type-inference)
 - **Replay costs are spread across ordinary constants.** The native worker's
   timers account for 1,676.6s of the 1,724.7s replay. The slowest 100 checks
   account for 12.8% of logged check time. Hash-table operations, structural

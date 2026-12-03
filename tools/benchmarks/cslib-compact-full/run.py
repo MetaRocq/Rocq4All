@@ -43,7 +43,12 @@ def main():
     (root / "input.sha256").write_text(f"{digest(source)}  {source}\n")
     experiment = {
         key: os.environ[key]
-        for key in ("CSLIB_MARK_ANNOTATION", "CSLIB_SKIP_ANNOTATION")
+        for key in (
+            "CSLIB_MARK_ANNOTATION",
+            "CSLIB_SKIP_ANNOTATION",
+            "CSLIB_RELEVANCE",
+            "CSLIB_RELEVANCE_STATS",
+        )
         if key in os.environ
     }
     (root / "config").write_text(

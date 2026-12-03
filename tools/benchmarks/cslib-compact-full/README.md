@@ -59,3 +59,62 @@ The separate whole-theorem fusion experiment increased elapsed time from
 444.6s to 518.4s on 60,000 sources with matching raw and checked environments.
 Its prototype and parity logs are in
 `/home/rocq4lean/artifacts/efficient-cslib-whole-theorem.9WibBk`.
+
+## Binder relevance without full type inference
+
+[relevance-shortcut.patch](relevance-shortcut.patch) adds an experimental
+sort-family query to the extracted translator. Apply it after the annotation
+shortcut and rebuild the archive and checker as above. The existing
+`annotate_name` infers the full type of a binder domain, reduces it to a sort,
+and discards everything except whether the sort is `SProp`. For relevance,
+a product inherits that answer from its codomain. A variable, constant, or
+inductive application can also answer directly when its signature has exactly
+enough syntactic products and ends in a literal sort. Argument substitution,
+lifting, and universe instantiation preserve that head and sort family.
+Other shapes still use the original inference. Rocq's
+`get_sort_quality_or_set_of` in `pretyping/retyping.ml` uses the same
+codomain-first principle.
+
+Run both arms with `CSLIB_MARK_ANNOTATION=1 CSLIB_SKIP_ANNOTATION=1`.
+Use `CSLIB_RELEVANCE=fast` for treatment, leave it unset for control, and set
+`CSLIB_RELEVANCE_STATS=1` to count hits and fallbacks. `CSLIB_RELEVANCE=verify`
+also invokes the original routine on each hit and checks agreement.
+
+| Sources | Original relevance | Shortcut | Shortcut hits |
+|---|---:|---:|---:|
+| 10,000 | 12.786s | 11.810s | 285,526 of 286,240 |
+| 30,817 | 69.793s | 62.564s | 1,360,328 of 1,362,892 |
+
+These are import-only translation timings with `OCAMLRUNPARAM=o=120`.
+Both pairs produced structurally identical translated environments. On the
+larger prefix, minor allocation dropped from 9.05 to 7.21 billion words.
+Verification runs on both prefixes agreed with the original sort query on
+every hit. The 182 incremental and 10 compact-parser differential cases passed.
+
+The strict native replay comparison on 30,817 sources used the same binary,
+with carried indexing, native LN inference, and native LN cumulativity.
+
+| Metric | Original relevance | Shortcut |
+|---|---:|---:|
+| Translation | 71.224s | 63.233s |
+| Total wall time | 158.08s | 145.39s |
+| Peak RSS | 1,694,864 KiB | 1,456,916 KiB |
+
+Both runs accepted the same 58,286 declarations in order, and all 56,637
+ordinary constants used the native worker with zero fallbacks. Replay time
+and peak RSS also differed in this pair. Repeat the run before attributing
+those changes to the shortcut.
+
+An additional 10,000-source trial used the same query for ordinary constant
+declarations and reused the successful theorem sort check when assigning
+declaration relevance. That trial reduced translation from 11.777s to
+11.443s relative to the binder shortcut alone, with structural parity.
+
+The prototype computes relevance for terms that the checker subsequently
+validates. It can skip a diagnostic the translator would otherwise emit
+while inspecting a malformed product domain. [RelevanceSketch.v](RelevanceSketch.v)
+proves that products inherit the `SProp` test from the codomain and that
+lifting, substitution, and universe instantiation preserve a syntactic
+signature's answer. Connecting those facts to the translation contract and
+settling diagnostic behavior are open. Code and logs are in
+`/home/rocq4lean/artifacts/efficient-cslib-relevance.B4ttAC`.
