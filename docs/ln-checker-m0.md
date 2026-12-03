@@ -1908,6 +1908,13 @@ do not consume that bound. A blocked request retains its typed operands and
 the reference guard work that exceeds the strict comparison bound.
 Measured carrier shape determines whether value comparison takes the
 product eta path or the nonproduct path.
+Primitive mismatch replay also reuses measured carrier exposure when the
+inferred carrier needs it. The remaining carrier waits identify the exact
+typed singleton request, its measured guard cost, and the path through
+inference or final exposure. The nested-singleton regression measures 11
+reference work units for comparing two local variables and 41 for a guard
+in the inferred carrier. A proof that uses the enclosing work count as a
+strict bound therefore needs a separate argument for this carrier request.
 The joint theorem still assumes progress for the remaining neutral and
 value comparisons.
 For sorted values, retained carrier certificates let the proof lower both

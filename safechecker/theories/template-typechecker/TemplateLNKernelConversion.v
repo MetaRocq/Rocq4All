@@ -21273,9 +21273,7 @@ Local Lemma ranked_counted_eta_waits_has_typed_guard Γ t limit :
     (counted_guard_available (Σ := Σ) (declarations := declarations) transparent limit) Γ t.
 Proof. exact (ranked_eta_waits_has_guard _ Γ t). Qed.
 
-Local Lemma counted_unavailable_guard_work limit request :
-  typed_unavailable_guard (Σ := Σ) (declarations := declarations)
-    (counted_guard_available (Σ := Σ) (declarations := declarations) transparent limit) request ->
+Local Definition counted_guard_work_at_least limit (request : H.singleton_request) :=
   ∥ {Γ : context & {X : term & {Y : term & {s : sort &
     typing Σ Γ X (tSort s) × typing Σ Γ Y (tSort s) ×
     (request.(H.singleton_locals) = locals Γ) ×
@@ -21286,6 +21284,11 @@ Local Lemma counted_unavailable_guard_work limit request :
         (template_completed_backend declarations universes)
         (request_compare (trans_local Γ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
           (trans X) (trans Y)) answer cost)}}}} ∥.
+
+Local Lemma counted_unavailable_guard_work limit request :
+  typed_unavailable_guard (Σ := Σ) (declarations := declarations)
+    (counted_guard_available (Σ := Σ) (declarations := declarations) transparent limit) request ->
+  counted_guard_work_at_least limit request.
 Proof.
   intros (source & subject & residual & remaining & worked & [(Γ & X & Y & s & left & right & ctx & lhs & rhs &
     (answer & cost & bounded & called))] & unavailable).
@@ -21295,6 +21298,27 @@ Proof.
   apply Nat.nlt_ge. intro smaller. apply unavailable. right.
   exists (trans_local Γ), (trans X), (trans Y), answer, cost.
   rewrite trans_local_length. exact (conj ctx (conj lhs (conj rhs (conj smaller called)))).
+Qed.
+
+Local Definition counted_eta_guard_wait Γ t limit : Prop :=
+  exists request,
+    counted_guard_work_at_least limit request /\
+    let blocked := head_waits_for_unavailable_request (Σ := Σ) (declarations := declarations)
+      transparent (counted_guard_available (Σ := Σ) (declarations := declarations) transparent limit)
+      Γ request in
+    (carrier_waits (locals Γ) blocked
+      (infer_coupled_carrier declarations universes (locals Γ) (K.syntax (quote Γ t))) \/
+     exists ty, orec_returns step
+       (infer_coupled_carrier declarations universes (locals Γ) (K.syntax (quote Γ t))) (Some ty) /\
+       carrier_already_exposed ty = false /\ blocked ty).
+
+Local Lemma counted_eta_guard_wait_of_eta_wait Γ t limit :
+  ranked_eta_waits Γ t (ranked_counted_carrier_wait Γ limit) ->
+  counted_eta_guard_wait Γ t limit.
+Proof.
+  intro waiting.
+  destruct (ranked_counted_eta_waits_has_typed_guard Γ t limit waiting) as (request & typed & path).
+  exists request. split; [exact (counted_unavailable_guard_work limit request typed)|exact path].
 Qed.
 
 Local Lemma ranked_counted_carrier_head_or_wait Γ limit :
@@ -27748,7 +27772,7 @@ Proof.
 Qed.
 
 Local Definition counted_movable_carrier_wait target limit :=
-  exists l, ranked_eta_waits target l (ranked_counted_carrier_wait target limit).
+  exists l, counted_eta_guard_wait target l limit.
 
 Local Definition counted_movable_entries Γ Δ target u v L R limit :=
   forall pre xs ys d tel a b answer cost,
@@ -27775,6 +27799,13 @@ Local Definition counted_movable_entries Γ Δ target u v L R limit :=
         (PCUICEraseAnnotations.erase_annotations (decl_type d) :: pre) (a :: xs) (b :: ys)) /\
     (∥ EC.entry_goal (Σ := Σ) target u v xs ys (decl_type d) a b ∥ -> answer = true)) \/
     counted_movable_carrier_wait target limit.
+
+Local Lemma counted_movable_carrier_wait_of_eta_wait target limit :
+  (exists l, ranked_eta_waits target l (ranked_counted_carrier_wait target limit)) ->
+  counted_movable_carrier_wait target limit.
+Proof.
+  intros [l waiting]. exists l. now apply counted_eta_guard_wait_of_eta_wait.
+Qed.
 
 Local Definition counted_movable_arity_at limit :=
   forall Γ Δ target u v L R pre xs ys d tel a b answer cost na sa sb D C j s,
@@ -28290,7 +28321,7 @@ Local Definition counted_split_neutral_progress_at (mode : bool) count : Prop :=
       (mode = false \/ counted_movable_carrier_wait target count)) \/
      (ranked_neutral_spine_head (lift_core l) = true /\
       ranked_neutral_spine_head (lift_core h) = true /\
-      (ranked_eta_waits target l (ranked_counted_carrier_wait target count) \/
+      (counted_eta_guard_wait target l count \/
        ~ counted_split_sorted_neutral mode Γ Δ target answer (lift_core l) (lift_core h) cost))) ->
     coupled_value_progress target X Y.
 
@@ -28409,7 +28440,8 @@ Proof.
           * exact (counted_split_sorted_neutral_heads mode Γ Δ target X Y s r l h reference called_cost count
               earlier values movedL movedR typedL typedR typedX typedY exposedL exposedR convertedL convertedR
               stopL stopR shapeL shapeR carrier ready (Nat.lt_trans _ _ _ below bound)).
-          * apply finish. right. exact (conj shapeL (conj shapeR (or_introl waiting))). }
+          * apply finish. right. exact (conj shapeL (conj shapeR (or_introl
+              (counted_eta_guard_wait_of_eta_wait target l count waiting)))). }
     destruct progress as [decision [observed accepts]].
     enough (same : decision = reference) by (now rewrite <- same).
     destruct decision, reference; try reflexivity.
@@ -34405,7 +34437,7 @@ Local Lemma counted_split_movable_arity Γ Δ target u v L R limit pre xs ys d t
      PCUICSafeConversionNodeWalk.walk_inv (Σ := Σ) target
        (PCUICEraseAnnotations.erase_annotations (decl_type d) :: pre) (a :: xs) (b :: ys)) /\
    (∥ EC.entry_goal (Σ := Σ) target u v xs ys (decl_type d) a b ∥ -> answer = true)) \/
-  (exists l, ranked_eta_waits target l (ranked_counted_carrier_wait target limit)).
+  counted_movable_carrier_wait target limit.
 Proof.
   intros earlier movedL movedR movable product domain codomain inv cover measured flagL flagR bounded.
   assert (advance : answer = true ->
@@ -34467,7 +34499,7 @@ Proof.
   destruct (counted_split_arity_replay_verdict Γ Δ target a b _ _ _ _ _ _ na _ _ _ _ _ _ _ _
     _ _ answer cost limit earlier bounded beneath movedL movedR target_domains typedL typedR sortedL sortedR
     coreL coreR sortL sortR (eq_trans flagL relL) (eq_trans flagR relR) shortcut measured)
-    as [[observed verdict]|waiting]; [left|now right].
+    as [[observed verdict]|waiting]; [left|right; now apply counted_movable_carrier_wait_of_eta_wait].
   split; [exact observed|split; [exact advance|]].
   intros goal. apply verdict.
   destruct (accepts goal) as [apps].
@@ -34727,7 +34759,7 @@ exists x y x_cost y_cost child,
         (Ast.mkApps (shared_lift 1 0 x) [Ast.tRel 0])
         (Ast.mkApps (shared_lift 1 0 y) [Ast.tRel 0])) (Some answer) child /\
     x_cost < count /\ y_cost < count /\ child < count /\ (exists l, trans l = x /\
-      ranked_eta_waits target l (ranked_counted_carrier_wait target count)).
+      counted_eta_guard_wait target l count).
 
 Local Lemma counted_split_value_products Γ Δ target X Y A B s r s' r' answer count
     na nb dom cod dom' cod' left_cost right_cost :
@@ -34778,7 +34810,9 @@ Proof.
   - left. exact (counted_split_value_exact_result Γ Δ target X Y A B s r s' r' answer count
       movedL movedR typedX typedY sortedA sortedB carriers flagL flagR measured observed).
   - right. unfold counted_value_eta_pending. exists x, y, x_cost, y_cost, child.
-    repeat split; assumption.
+    destruct waiting as [l [erased waiting]].
+    assert (blocked := counted_eta_guard_wait_of_eta_wait target l count waiting).
+    repeat split; try assumption. now exists l.
 Qed.
 
 Local Lemma counted_non_eta_value_stop source target l A s :
@@ -35742,7 +35776,7 @@ Proof.
 Qed.
 
 Local Lemma counted_split_value_primitive_mismatch Γ Δ target X Y A B s r s' r' answer count
-    rawL rawR workL workR :
+    rawL rawR workL workR rawA workA :
   counted_split_comparisons_below count -> workL < count -> workR < count ->
   split_comparison_context Γ target -> split_comparison_context Δ target ->
   typing Σ Γ X A -> typing Σ Δ Y B ->
@@ -35757,14 +35791,17 @@ Local Lemma counted_split_value_primitive_mismatch Γ Δ target X Y A B s r s' r
     (trans_local Γ) (trans X) rawL workL ->
   TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
     (trans_local Δ) (trans Y) rawR workR ->
+  TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+    (trans_local Γ) (trans A) rawA workA ->
+  workA < count ->
   xorb (raw_primitive_head rawL) (raw_primitive_head rawR) = true ->
   (compare_values target (quote target X) (quote target Y) ↦ Some answer) \/
   (raw_primitive_head rawL = false /\ raw_primitive_head rawR = true /\
     exists h, trans h = rawL /\
-      ranked_eta_waits target h (ranked_counted_carrier_wait target count)).
+      counted_eta_guard_wait target h count).
 Proof.
   intros types smallerL smallerR movedL movedR sourceX sourceY sourceA sourceB carriers
-    flagsL flagsR relevantL relevantR disjoint measured workX workY mismatch.
+    flagsL flagsR relevantL relevantR disjoint measured workX workY exposedA smallerA mismatch.
   destruct (counted_split_value_operand Γ target X A s rawL workL count types smallerL
     movedL sourceX sourceA relevantL workX) as [(l & <- & source_convL & stopL & convertedL & exposedL)].
   destruct (counted_split_value_operand Δ target Y B r rawR workR count types smallerR
@@ -35789,16 +35826,12 @@ Proof.
     { exact (comparable_no_eta target (tPrim p) l B A targetR targetL
         (inl (chain_sym carriers)) (carrier_primitive_no_eta target p B targetR)). }
     pose proof (headL := counted_non_eta_value_stop Γ target l A s movedL typedL sourceA relevantL stopL no_etaL).
-    assert (diagonal : coupled_counted_guards_below (Σ := Σ) (declarations := declarations)
-      transparent count).
-    { intros Ξ U V u v decision used lower typedU typedV called.
-      pose proof (identity := split_context_refl Ξ (typing_wf_local typedU)).
-      exact (types Ξ Ξ Ξ U V u v decision used lower identity identity typedU typedV called). }
-    destruct (ranked_carrier_ready_or_blocked target l A (ranked_counted_carrier_wait target count)
-      (ranked_counted_carrier_head_or_wait target count diagonal) targetL) as [[carrier _]|waiting].
+    destruct (counted_carrier_observation Γ target l A s rawA workA count
+      types movedL targetL sourceA exposedA smallerA) as [carrier|waiting].
     + left. apply finish. exact (ranked_primitive_mismatch_right target l p A B targetL targetR
         carriers headL shapeL (fun _ => carrier)).
-    + right. exact (conj eq_refl (conj eq_refl (ex_intro _ l (conj eq_refl waiting)))).
+    + right. exact (conj eq_refl (conj eq_refl (ex_intro _ l
+        (conj eq_refl (counted_eta_guard_wait_of_eta_wait target l count waiting))))).
 Qed.
 
 Local Lemma ranked_record_plain_head Γ t ind u args :
@@ -36601,18 +36634,18 @@ Qed.
 Local Definition counted_value_nonproduct_blocked Γ Δ target left x y answer count residual_cost : Prop :=
   (raw_primitive_head x = false /\ raw_primitive_head y = true /\
     exists h, trans h = x /\
-      ranked_eta_waits target h (ranked_counted_carrier_wait target count)) \/
+      counted_eta_guard_wait target h count) \/
   (exists ind u args md id cd,
     left = trans (tInd ind u args) /\ declared_constructor Σ (ind, 0) md id cd /\
     eta_record id = true /\
-    (exists k, trans k = x /\ ranked_eta_waits target k (ranked_counted_carrier_wait target count))) \/
+    (exists k, trans k = x /\ counted_eta_guard_wait target k count)) \/
   (exists used, used < residual_cost /\
     TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
       (split_neutral (trans_local Γ) (trans_local Δ) x y) (Some answer) used /\
     exists l h, trans l = x /\ trans h = y /\
       (~ counted_split_sorted_neutral true Γ Δ target answer l h used \/
        counted_movable_carrier_wait target count \/
-       ranked_eta_waits target l (ranked_counted_carrier_wait target count))).
+       counted_eta_guard_wait target l count)).
 
 Local Definition counted_value_nonproduct_pending Γ Δ target X Y left right answer count :=
    exists x y x_cost y_cost residual_cost,
@@ -36676,8 +36709,8 @@ Proof.
   }
   destruct (xorb (raw_primitive_head x) (raw_primitive_head y)) eqn:mismatch.
   { destruct (counted_split_value_primitive_mismatch Γ Δ target X Y A B s r s' r' answer count
-      x y x_cost y_cost types boundL boundR movedL movedR typedX typedY sortedA sortedB carriers
-      flagL flagR relevantL relevantR disjoint measured headL headR mismatch) as [observed|waiting].
+      x y x_cost y_cost left left_cost types boundL boundR movedL movedR typedX typedY sortedA sortedB carriers
+      flagL flagR relevantL relevantR disjoint measured headL headR workL smallerL mismatch) as [observed|waiting].
     - now left.
     - apply unhandled. now left. }
   assert (nonprimitives : raw_primitive_head x = false /\ raw_primitive_head y = false).
@@ -36714,7 +36747,9 @@ Proof.
       typedI reach raw_record declared eta raw_recordR) as [done|waiting].
     - now left.
     - apply unhandled. right. left.
-      exists ind, u, args, md, id, cd. exact (conj raw_record (conj declared (conj eta waiting))).
+      exists ind, u, args, md, id, cd. destruct waiting as (h & erased & wait).
+      exact (conj raw_record (conj declared (conj eta (ex_intro _ h
+        (conj erased (counted_eta_guard_wait_of_eta_wait target h count wait)))))).
   }
   destruct (counted_split_value_positive_nonproduct Γ Δ target X Y A B s r s' r' answer count
     left right x y x_cost y_cost left_cost right_cost residual_cost values types
@@ -36722,7 +36757,14 @@ Proof.
     flagL flagR relevantL relevantR disjoint measured headL headR workL workR residual shortcut plain nonsort nonprimitiveL nonprimitiveR positive)
     as [observed|waiting].
   - now left.
-  - apply unhandled. right. now right.
+  - apply unhandled. right. right.
+    destruct waiting as (used & smaller & called & l & h & erasedL & erasedR & reason).
+    exists used. split; [exact smaller|]. split; [exact called|].
+    exists l, h. split; [exact erasedL|]. split; [exact erasedR|].
+    destruct reason as [unclassified|[movable|carrier]].
+    + now left.
+    + now right; left.
+    + right; right. exact (counted_eta_guard_wait_of_eta_wait target l count carrier).
 Qed.
 
 Local Definition counted_value_after_eta Γ Δ target X Y s' r' left right answer count :=

@@ -9,7 +9,8 @@ From MetaRocq.Export Require TemplateContract.
 From MetaRocq.SafeChecker Require Import TemplateLNSyntax TemplateLNReadback TemplateLNContexts
   TemplateLNConversion TemplateLNInferenceComparison TemplateLNAtomicInference TemplateLNBinderInference TemplateConversion
   TemplateConversionPartial TemplateConversionTwoContexts TemplateConversionSplitInferred
-  TemplateConversionTestFixtures TemplateLNConstantCheck TemplateLNEnvironment
+  TemplateConversionTestFixtures TemplateConversionDeltaFreeWork TemplateConversionDeltaFreeTotality
+  TemplateLNConstantCheck TemplateLNEnvironment
   TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateLNComplete
   TemplateLNKernelReadback TemplateLNKernelSubstitution TemplateLNKernelConversion
   TemplateLNKernelTyping.
@@ -2402,6 +2403,89 @@ Proof.
   cbn zeta.
   unfold KConv.run_coupled.
   enter_coupled_graph; coupled_graph.
+Qed.
+
+Local Definition nested_singleton_type_case motive receiver body :=
+  Ast.tCase
+    {| ci_ind := direct_proof; ci_npar := 0; ci_relevance := Relevant |}
+    {| Ast.puinst := []; Ast.pparams := [];
+       Ast.pcontext := [irrelevant_label; label]; Ast.preturn := motive;
+       Ast.pinvert := Some [direct_true] |}
+    receiver [ln_case_branch body].
+
+Local Definition nested_singleton_sort_carrier :=
+  let higher := Ast.tSort (Sort.super Sort.type0) in
+  let top := Ast.tSort (Sort.super (Sort.super Sort.type0)) in
+  nested_singleton_type_case
+    (nested_singleton_type_case top (Ast.tRel 0) higher) (Ast.tRel 0) ty.
+
+Local Definition nested_singleton_sort_locals :=
+  ([Ast.Env.vass label (Ast.lift0 1 nested_singleton_sort_carrier);
+   Ast.Env.vass label nested_singleton_sort_carrier] ++ kernel_singleton_context)%list.
+
+Local Definition nested_singleton_sort_guard :=
+  KSubst.prepare_singleton_request direct_env template_exact_universes
+    (KFull.read_context nested_singleton_sort_locals) Relevant
+    (KFull.read 3 (Ast.lift0 2 nested_singleton_sort_carrier)).
+
+Local Fixpoint counted_trace_cost (trace : test_trace) : nat :=
+  match trace with
+  | trace_ret => 1
+  | trace_call called rest => S (counted_trace_cost called + counted_trace_cost rest)
+  end.
+
+Local Lemma counted_trace_execution {Q R}
+    (step : forall q : Q, orec Q R (R q)) trace :
+  forall q (tree : orec Q R (R q)) answer,
+    trace_run step trace tree = Some answer ->
+    TemplateDeltaFreeTotality.execution_work step tree answer (counted_trace_cost trace).
+Proof.
+  induction trace as [|called IHcall rest IHrest]; intros q tree answer ran;
+    destruct tree as [value|condition next|query next];
+    cbn [trace_run counted_trace_cost] in *; try discriminate ran.
+  - injection ran as <-. constructor.
+  - destruct (trace_run step called (step query)) as [intermediate|] eqn:child;
+      try discriminate ran.
+    exact (@TemplateDeltaFreeTotality.work_call Q R step q query next intermediate answer
+      (counted_trace_cost called) (counted_trace_cost rest)
+      (IHcall query _ intermediate child) (IHrest q _ answer ran)).
+Qed.
+
+Local Ltac counted_execution :=
+  lazymatch goal with
+  | |- @TemplateDeltaFreeTotality.execution_work ?Q ?R ?step ?q ?tree ?answer ?cost =>
+    trace_certificate step tree ltac:(fun value trace =>
+      refine (@counted_trace_execution Q R step trace q tree answer _);
+      vm_compute; reflexivity)
+  end.
+
+(** The reference comparison of two distinct relatives does not expose
+    their declaration types. LN carrier inference exposes the left
+    declaration type, whose singleton guard has more reference work. *)
+Example nested_singleton_carrier_guard_exceeds_sorted_comparison_work :
+  match nested_singleton_sort_guard with
+  | None => False
+  | Some request =>
+    let backend := template_completed_backend direct_env template_exact_universes in
+    request.(KSubst.singleton_locals) = KFull.read_context nested_singleton_sort_locals /\
+    TemplateDeltaFreeWork.split_calls direct_env template_exact_universes backend
+      (split_compare nested_singleton_sort_locals ty (Sort.super Sort.type0)
+        nested_singleton_sort_locals ty (Sort.super Sort.type0) (Ast.tRel 0) (Ast.tRel 1))
+      (Some false) 11 /\
+    TemplateDeltaFreeWork.local_calls direct_env template_exact_universes backend
+      (request_compare nested_singleton_sort_locals ty (Sort.super Sort.type0)
+        (KFull.close 3 request.(KSubst.singleton_left))
+        (KFull.close 3 request.(KSubst.singleton_right))) (Some true) 41
+  end.
+Proof.
+  cbv zeta.
+  unfold nested_singleton_sort_guard.
+  cbn.
+  split; [reflexivity|].
+  split.
+  - unfold TemplateDeltaFreeWork.split_calls. counted_execution.
+  - unfold TemplateDeltaFreeWork.local_calls, TemplateDeltaFreeWork.split_calls.
+    counted_execution.
 Qed.
 
 Example kernel_coupled_comparison_exposes_cases_behind_carrier_aliases :
