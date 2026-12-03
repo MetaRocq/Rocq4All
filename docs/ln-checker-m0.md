@@ -1887,8 +1887,9 @@ runtime instance check. With equivalent instances, measured replay compares
 parameters and indices over independently instantiated telescopes and
 reproduces rejection during parameter, index, or scrutinee comparison.
 When the predicate head contexts agree, motive replay uses strictly smaller
-measured work. A rejected motive ends the comparison. Branch replay after an
-accepted motive requires compatible branch head contexts.
+measured work. A rejected motive ends the comparison. After an accepted
+motive, each visited branch requires compatible head contexts. Branch replay
+stops on the first rejection, so it needs no context evidence for later branches.
 Matching fixpoint and cofixpoint blocks replay their measured signature and
 body comparisons. Each body is checked in its own recursive context before
 the comparison is transported to the shared context.
