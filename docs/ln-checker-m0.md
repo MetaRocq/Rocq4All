@@ -1980,13 +1980,19 @@ motives also use the verified sort and mixed-head verdicts when those heads
 suffice to determine the comparison. When predicate or branch contexts have
 matching stored local bodies, the retained left context certificate pays for
 extending the runtime context. The paired motive or branch-body comparison
-then decreases the combined budget. Movable inductives use both retained
-telescope walks. Rankable sort entries use smaller type certificates.
+then decreases the combined budget. Movable inductives and nonrecord
+constructors with ready carriers use both retained telescope walks.
+Constructor parameters with pairwise equal erasures take the equality
+shortcut. Rankable sort entries use smaller type certificates.
 Complex sort entries at equal sorts use smaller value certificates. At
 distinct sorts, the proof compares smaller neutral certificates and supplies
 carrier evidence when generic comparison requests it. For arity entries,
 the proof follows the comparator's choice of binder from a lambda head or
-an inferred product. General ranked comparison still needs carrier replay
+an inferred product. When the selected domain has the same erasure as the
+retained domain, the retained certificate pays for extending the runtime
+context. Eta bodies at equal sorts use smaller value certificates. Rankable
+eta bodies at distinct sorts use smaller type certificates. General ranked
+comparison still needs carrier replay
 where the retained hints do not suffice, case replay across different
 stored bodies, and comparison of the remaining arity entries and value
 heads.

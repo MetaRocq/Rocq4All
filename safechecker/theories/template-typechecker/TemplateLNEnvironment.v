@@ -613,7 +613,7 @@ Lemma encoded_prefix_comparison_from_runtime_rank
     (comparison : DeclarativeComparisonInjectivity Σ),
     trans_global_decls Σ.1.(declarations) = Some decls ->
     C.runtime_ranked_neutral_requirements (declarations := decls) formed injectivity normalization /\
-    C.runtime_ranked_value_requirements (Σ := Σ) (declarations := decls)) ->
+    C.runtime_ranked_value_requirements (declarations := decls) formed injectivity normalization) ->
   encoded_prefix_comparison.
 Proof.
   intros prefix Σ decls formed injectivity normalization comparison translated.
