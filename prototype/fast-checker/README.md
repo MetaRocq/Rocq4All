@@ -56,6 +56,17 @@ the other inductive optimizations, the carried index, and the LN hooks. The
 reported runs used snapshots based on `4542ae5d0`. The compact importer and
 the update to the base branch came after the measured runs.
 
+## Compact parser benchmark
+
+On a prefix with 30,817 source declarations, the compact importer cut parsing
+from **65.5s to 7.2s** with `OCAMLRUNPARAM=o=120`. Both importers produced
+structurally identical environments with 58,286 translated declarations.
+Peak RSS for parsing and translation was about 2.24 GiB in each run.
+
+A separate parse-only probe processed the full 2.56 GB export in **106.3s**
+and recovered all 409,596 source declarations, with **5.99 GiB** peak RSS.
+The probe ended after parsing and post-parse garbage collection.
+
 ## Build and run
 
 Run these commands from the repository root with the Rocq switch described
