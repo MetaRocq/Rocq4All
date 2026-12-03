@@ -1903,7 +1903,10 @@ head. Movable arity replay also retains the measured exposure of its assigned
 carrier for this check.
 Carrier exposure checks the comparison bound separately for each singleton
 guard it reaches. Ordinary reduction steps and guards with ordinary verdicts
-do not consume that bound.
+do not consume that bound. A blocked request retains its typed operands and
+the reference guard work that exceeds the strict comparison bound.
+Measured carrier shape determines whether value comparison takes the
+product eta path or the nonproduct path.
 The joint theorem still assumes progress for the remaining neutral and
 value comparisons.
 For sorted values, retained carrier certificates let the proof lower both
