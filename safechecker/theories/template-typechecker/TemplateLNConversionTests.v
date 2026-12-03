@@ -2543,6 +2543,18 @@ Proof.
   enter_coupled_graph; coupled_graph.
 Qed.
 
+Example kernel_record_eta_replays_a_stopped_local_with_a_singleton_carrier :
+  let declarations := List.app unit_eta_env direct_env in
+  let carrier := nested_singleton_type_case direct_true ty (Ast.tRel 0) unit_eta_type in
+  let locals := KFull.read_context (Ast.Env.vass label carrier :: kernel_singleton_context) in
+  KConv.run_coupled declarations template_exact_universes (fun _ => true)
+    locals (KFull.read 2 (Ast.tRel 0)) (KFull.read 2 (Ast.tConstruct direct_wrapper 0 []))
+    ↦ Some true.
+Proof.
+  cbv zeta. unfold KConv.run_coupled.
+  enter_coupled_graph; coupled_graph.
+Qed.
+
 Example kernel_sorted_comparison_skips_the_nested_singleton_carrier :
   KConv.run_coupled_sorted direct_env template_exact_universes (fun _ => false)
     (KFull.read_context nested_singleton_sort_locals)

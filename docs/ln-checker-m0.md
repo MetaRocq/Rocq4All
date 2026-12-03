@@ -1973,9 +1973,11 @@ exactly. Opaque mismatches use the same carrier observations. Function
 comparisons reuse retained eta bodies for lambda heads and available product
 carriers. When the selected binder agrees in erasure with either retained
 domain, that domain pays for extending the runtime context and the paired
-eta-body comparison decreases the combined budget. Record comparisons align the fields of convertible
-carriers in the same record family, including carriers exposed through a
-universe lift, and use the smaller value comparison for their fields.
+eta-body comparison decreases the combined budget. Record comparisons
+align convertible carriers in the same record family, including carriers
+exposed through a universe lift. When the left operand is a stopped local,
+the proof replays its carrier from its declaration prefix. Field comparisons
+use smaller retained value certificates.
 Dependent case replay uses smaller paired certificates for parameters, indices,
 and neutral scrutinees. It rejects natively disjoint branch bodies directly.
 It accepts motives and branch bodies that reach the same erased head after

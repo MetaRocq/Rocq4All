@@ -44348,7 +44348,7 @@ Proof.
     now rewrite <- (PCUICSafeConversionView.sort_relevance_sprop same).
 Qed.
 
-Local Definition ranked_aligned_record_values_ready Γ Λ Δ a b D E n m nD nE s r l
+Local Definition ranked_aligned_record_values_ready_when (extra : Prop) Γ Λ Δ a b D E n m nD nE s r l
     (left : TypingCertificates.deep_normal Σ Λ a n D nD s)
     (right : TypingCertificates.deep_normal Σ Δ b m E nE r) :=
   ranked_aligned_record_endpoint_pair
@@ -44359,7 +44359,45 @@ Local Definition ranked_aligned_record_values_ready Γ Λ Δ a b D E n m nD nE s
       (ranked_record_carrier Δ E nE r
         (TypingCertificates.deep_normal_boundary Σ Δ b m E nE r right)))) = true /\
   (ranked_constructor_carrier_without_replay Γ l = true \/
-    ranked_retained_hint_available Γ l D).
+    ranked_retained_hint_available Γ l D \/ extra).
+
+Local Definition ranked_aligned_record_values_ready :=
+  ranked_aligned_record_values_ready_when False.
+
+Local Lemma ranked_aligned_record_values_ready_dec_when (extra : Prop) Γ Λ Δ a b D E n m nD nE s r l
+    (left : TypingCertificates.deep_normal Σ Λ a n D nD s)
+    (right : TypingCertificates.deep_normal Σ Δ b m E nE r) :
+  ranked_context (Σ := Σ) Λ Γ -> typing Σ Γ l D ->
+  extra \/ ~ extra ->
+  let ready := ranked_aligned_record_values_ready_when extra Γ Λ Δ a b D E n m nD nE s r l left right in
+  ready \/ ~ ready.
+Proof.
+  intros move typed [available|unavailable]. all: cbn zeta.
+  - unfold ranked_aligned_record_values_ready_when.
+    lazymatch goal with
+    | |- (?records = true /\ _) \/ _ => destruct records
+    end.
+    + left. split; [reflexivity|now right; right].
+    + right. intros [impossible _]. discriminate impossible.
+  - unfold ranked_aligned_record_values_ready_when.
+    lazymatch goal with
+    | |- (?records = true /\ _) \/ _ => destruct records
+    end.
+    2: { right. intros [impossible _]. discriminate impossible. }
+    destruct (ranked_constructor_carrier_without_replay Γ l) eqn:hint.
+    + left. split; [reflexivity|now left].
+    + destruct (ranked_assigned_carrier_hint Γ l D) eqn:assigned.
+      { left. split; [reflexivity|right; left; now left]. }
+      destruct (ranked_ordinary_observable_carrier_cases Γ Λ l D nD s D
+        (TypingCertificates.deep_normal_boundary Σ Λ a n D nD s left) move typed)
+        as [same|different].
+      * left. split; [reflexivity|right; left; now right].
+      * right. intros [_ [impossible|[[hinted|observed]|available]]].
+        -- discriminate impossible.
+        -- discriminate (eq_trans (eq_sym assigned) hinted).
+        -- exact (different observed).
+        -- exact (unavailable available).
+Qed.
 
 Local Lemma ranked_aligned_record_values_ready_dec Γ Λ Δ a b D E n m nD nE s r l
     (left : TypingCertificates.deep_normal Σ Λ a n D nD s)
@@ -44368,26 +44406,13 @@ Local Lemma ranked_aligned_record_values_ready_dec Γ Λ Δ a b D E n m nD nE s 
   let ready := ranked_aligned_record_values_ready Γ Λ Δ a b D E n m nD nE s r l left right in
   ready \/ ~ ready.
 Proof.
-  intros move typed. cbn zeta. unfold ranked_aligned_record_values_ready.
-  lazymatch goal with
-  | |- (?records = true /\ _) \/ _ => destruct records eqn:shape
-  end.
-  2: { right. intros [impossible _]. discriminate impossible. }
-  destruct (ranked_constructor_carrier_without_replay Γ l) eqn:hint.
-  - left. split; [reflexivity|now left].
-  - destruct (ranked_assigned_carrier_hint Γ l D) eqn:assigned.
-    { left. split; [reflexivity|right; now left]. }
-    destruct (ranked_ordinary_observable_carrier_cases Γ Λ l D nD s D
-      (TypingCertificates.deep_normal_boundary Σ Λ a n D nD s left) move typed)
-      as [same|different].
-    + left. split; [reflexivity|right; now right].
-    + right. intros [_ [impossible|[hinted|available]]].
-      * discriminate impossible.
-      * discriminate (eq_trans (eq_sym assigned) hinted).
-      * exact (different available).
+  intros move typed.
+  exact (ranked_aligned_record_values_ready_dec_when False Γ Λ Δ a b D E n m nD nE s r
+    l left right move typed (or_intror (fun impossible => impossible))).
 Qed.
 
 Local Lemma ranked_aligned_record_values_residual_with_replay Γ Λ Δ a b D E n m nD nE s r budget
+    (extra : Prop)
     (left : TypingCertificates.deep_normal Σ Λ a n D nD s)
     (right : TypingCertificates.deep_normal Σ Δ b m E nE r)
     (headL : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) Λ a)
@@ -44400,11 +44425,14 @@ Local Lemma ranked_aligned_record_values_residual_with_replay Γ Λ Δ a b D E n
   PCUICCertifiedComparisonOrder.certified_derivation_size _ right <= budget ->
   Chain Σ Γ D E ->
   trans l <> trans h ->
-  ranked_aligned_record_values_ready Γ Λ Δ a b D E n m nD nE s r l left right ->
+  ranked_aligned_record_values_ready_when extra Γ Λ Δ a b D E n m nD nE s r l left right ->
+  (extra -> forall A u, Sort.is_sprop u = false ->
+    TypingCertificates.whnf Σ Λ l -> typing Σ Γ A (tSort u) -> typing Σ Γ l A ->
+    eta_carrier_observation Γ l A) ->
   ranked_head_replay_at Λ Γ budget -> ranked_value_children_at Γ Λ Δ budget ->
   coupled_residual_answer Γ l h.
 Proof.
-  intros l h relL relR moveL moveR bound chained distinct ready heads values.
+  intros l h relL relR moveL moveR bound chained distinct ready use_extra heads values.
   destruct ready as [record carriers].
   destruct (ranked_value_at_carrier_core Λ a D n nD s left relL)
     as [(codeL & sortL & p & sizeL & relevantL & chainL)].
@@ -44438,7 +44466,7 @@ Proof.
   assert (carrier : eta_carrier_observation Γ l (tInd ind ui args)).
   { pose proof (typed := snd (conv_typing wfΣ _ _ _ _
       (ranked_value_head_conversion Γ Λ a n _ codeL sortL p headL (ranked_to_target _ _ moveL) relevantL))).
-    destruct carriers as [immediate|common].
+    destruct carriers as [immediate|[common|available]].
     - exact (ranked_constructor_carrier_observed Γ l _ typed immediate).
     - pose (retained := TypingCertificates.deep_normal_boundary Σ _ _ _ _ _ _ left).
       destruct (TemplateConversionHeadRanks.TemplateConversionRank.template_retained_value_heads
@@ -44451,7 +44479,12 @@ Proof.
       + destruct (ranked_carrier_or_wait Γ l _ typed) as [observed|pending];
           [exact observed|contradiction].
       + exact (ranked_common_ordinary_hint_replay_with_head Γ Λ l D nD s _ budget
-          retained query query_bound moveL typed heads common). }
+          retained query query_bound moveL typed heads common).
+    - pose proof (sorted := TypingCertificates.deep_type_has_type Σ _ _ _ _
+        (TypingCertificates.deep_normal_boundary Σ _ _ _ _ _ _ p)).
+      exact (use_extra available _ sortL relevantL
+        (TemplateConversionHeadRanks.TemplateConversionRank.head_task_stop headL)
+        ((ranked_to_target _ _ moveL).2.1 [] _ _ sorted) typed). }
   refine (ranked_record_value_aligned Γ Λ Δ a b ind ui uiR args argsR md id cd n m
     codeL codeR sortL sortR budget p q headL headR ctor record relevantL relevantR moveL moveR _
     (chain_trans (chain_sym runtimeL) (chain_trans chained runtimeR)) distinct carrier values).
@@ -44477,7 +44510,8 @@ Local Lemma ranked_aligned_record_values_residual Γ Λ Δ a b D E n m nD nE s r
 Proof.
   intros l h relL relR moveL moveR bound chained distinct ready types values.
   exact (ranked_aligned_record_values_residual_with_replay Γ Λ Δ a b D E n m nD nE s r
-    budget left right headL headR relL relR moveL moveR bound chained distinct ready
+    budget False left right headL headR relL relR moveL moveR bound chained distinct ready
+    (fun impossible => False_rect _ impossible)
     (ranked_head_replay_from_type_children Λ Γ budget moveL types) values).
 Qed.
 
@@ -45476,6 +45510,13 @@ Local Definition runtime_ranked_function_ready Γ l h D nD nE :=
   ((ranked_product_code nD && ranked_product_code nE) = true /\
     exists index, l = tRel index).
 
+Local Lemma runtime_ranked_relative_head_dec l :
+  (exists index, l = tRel index) \/ ~(exists index, l = tRel index).
+Proof.
+  destruct l; try (right; intros [index impossible]; discriminate).
+  left. eexists. reflexivity.
+Qed.
+
 Local Lemma runtime_ranked_function_ready_dec Γ Λ l h D E nD nE s
     (carrier : deep_type Σ Λ D nD s) :
   ranked_context (Σ := Σ) Λ Γ -> typing Σ Γ l E ->
@@ -45490,15 +45531,12 @@ Proof.
     2: { right. intros [ready|[impossible _]].
       - contradiction.
       - discriminate (eq_trans (eq_sym products) impossible). }
-    assert (relative : (exists index, l = tRel index) \/ ~(exists index, l = tRel index)).
-    { destruct l; try (right; intros [index impossible]; discriminate).
-      left. eexists. reflexivity. }
-    destruct relative as [found|absent].
+    destruct (runtime_ranked_relative_head_dec l) as [found|absent].
     + left. right. now split.
     + right. intros [ready|[_ found]]; contradiction.
 Qed.
 
-Local Lemma runtime_ranked_function_relative_carrier target Λ rank work
+Local Lemma runtime_ranked_stopped_relative_carrier target Λ rank work
     (runtime : retained_runtime_context target rank) l s :
   ranked_context (Σ := Σ) Λ target ->
   type_observations_in_runtime_context (rank + work) ->
@@ -45530,7 +45568,7 @@ Definition runtime_ranked_value_requirements :=
     type_observations_in_runtime_context (rank + work) ->
     value_observations_in_runtime_context (rank + work) ->
     runtime_primitive_constructor_or_opaque_uncovered target l h na nb ->
-    ~ ranked_aligned_record_values_ready target Λ Δ a b A B na nb nA nB s r l left right ->
+    ~ ranked_aligned_record_values_ready_when (exists index, l = tRel index) target Λ Δ a b A B na nb nA nB s r l left right ->
     ~ (runtime_opaque_pair l h na nb = true /\
       runtime_opaque_carrier_available Λ target l A) ->
     (runtime_constructor_pair_when false target l h = true ->
@@ -45559,14 +45597,17 @@ Proof.
     earlier smaller_values uncovered.
   pose (work := certified_derivation_size _ left + certified_derivation_size _ right).
   pose proof (heads := runtime_ranked_head_replay Λ target rank work runtime moveL earlier).
-  destruct (ranked_aligned_record_values_ready_dec target Λ Δ a b A B na nb nA nB s r
-    l left right moveL typedL) as [record|other].
+  destruct (ranked_aligned_record_values_ready_dec_when (exists index, l = tRel index)
+    target Λ Δ a b A B na nb nA nB s r l left right moveL typedL (runtime_ranked_relative_head_dec l)) as [record|other].
   - refine (ranked_aligned_record_values_residual_with_replay target Λ Δ a b A B na nb nA nB s r
-      work left right headL headR relevantL relevantR moveL moveR (Nat.le_refl _) chain distinct
-      record heads _).
-    intros X Y T U nT nU n m u v p q smaller compatible.
-    exact (smaller_values target Λ Δ rank runtime X Y T U n m nT nU u v p q
-      (proj1 (Nat.add_lt_mono_l _ _ _) smaller) moveL moveR compatible).
+      work (exists index, l = tRel index) left right headL headR relevantL relevantR moveL moveR
+      (Nat.le_refl _) chain distinct record _ heads _).
+    + intros relative P u relevant stopped sorted typed.
+      exact (runtime_ranked_stopped_relative_carrier target Λ rank work runtime l u
+        moveL earlier relevant relative P stopped sorted typed).
+    + intros X Y T U nT nU n m u v p q smaller compatible.
+      exact (smaller_values target Λ Δ rank runtime X Y T U n m nT nU u v p q
+        (proj1 (Nat.add_lt_mono_l _ _ _) smaller) moveL moveR compatible).
   - assert (covered : (runtime_opaque_pair l h na nb = true /\
         runtime_opaque_carrier_available Λ target l A) \/
         ~ (runtime_opaque_pair l h na nb = true /\
@@ -45675,7 +45716,7 @@ Proof.
     exact (ranked_function_value_residual_with_replay target Λ Δ a b A B na nb nA nB s r
       work (exists index, l = tRel index) left right headL headR (Nat.le_refl _)
       moveL moveR relevantL relevantR chain distinct ready
-      (runtime_ranked_function_relative_carrier target Λ rank work runtime l s
+      (runtime_ranked_stopped_relative_carrier target Λ rank work runtime l s
         moveL earlier relevantL) heads (runtime_ranked_function_body target Λ Δ rank work runtime moveL moveR
         smaller_values (body ready))).
 Qed.
