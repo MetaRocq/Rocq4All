@@ -1866,8 +1866,11 @@ head mismatches, retaining a carrier wait on the left when one is needed.
 Measured comparison also replays rejection when one primitive head is a
 scalar and the other is an array.
 Measured array comparison replays the element type, default and corresponding
-elements at smaller work counts. The nonproduct path also uses typed head
-shape and constructor mismatch evidence before asking for further progress.
+elements at smaller work counts. At positive carriers, typed nonprimitive
+heads classify as nonrecord constructors or neutral and cofixpoint spines.
+Mixed constructor and opaque heads use the constructor mismatch check.
+Opaque head and spine mismatches can reject directly before measured neutral
+replay.
 Matching nonrecord constructors replay the measured bare-head and argument
 comparisons over declared constructor telescopes. For movable instances, the
 comparison replays parameters before aligning and comparing the constructor
@@ -1892,8 +1895,9 @@ align the independently instantiated constructor telescopes. The measured
 parameter comparisons extend the dependent substitutions, and the remaining
 comparisons replay the projected fields. Nonproduct cofixpoint values use the
 same measured replay as cofixpoint heads. When carrier inference returns a
-hint that reaches the same ordinary head as the assigned carrier, the proof
-can reuse the measured exposure of the assigned carrier.
+type that reaches the same ordinary head as the assigned carrier, the proof
+can reuse the measured exposure of the assigned carrier. This applies to
+both direct hints and types recovered through applications or projections.
 Carrier exposure checks the comparison bound separately for each singleton
 guard it reaches. Ordinary reduction steps and guards with ordinary verdicts
 do not consume that bound.
