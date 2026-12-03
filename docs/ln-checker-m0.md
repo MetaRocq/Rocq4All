@@ -1955,9 +1955,13 @@ rank and compares the bodies under the extended binders at a smaller budget.
 Singleton proof fields leave the
 context rank unchanged. Prepared singleton guards use their retained source
 certificates to request a smaller sorted comparison in the runtime context.
-The joint induction uses the same budget for nested sorted queries and value
-queries. A value at `SProp` is compared by proof irrelevance before head
-exposure. A sorted neutral head can use the neutral result directly.
+The joint induction uses the same budget for direct sorted comparisons,
+generic type comparisons, and value comparisons. Sorted singleton guards
+use the direct mode. Recursive signatures and array element types use the
+generic mode. At `SProp`, value comparison uses proof irrelevance before
+head exposure. A direct sorted neutral comparison can use the neutral result
+immediately. Generic comparison also accounts for its carrier request,
+including replay from the declaration prefix for stopped local variables.
 
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
@@ -1971,10 +1975,10 @@ and neutral scrutinees. It rejects natively disjoint branch bodies directly.
 It accepts motives and branch bodies that reach the same erased head after
 ordinary reduction and replay of the supported singleton guards. Sorted
 motives also use the verified sort and mixed-head verdicts when those heads
-suffice to determine the comparison. When branch contexts have matching
-stored local bodies, the left context certificate pays for extending the
-runtime context, and the paired branch-body comparison decreases the combined
-budget. Movable inductives use both
+suffice to determine the comparison. When predicate or branch contexts have
+matching stored local bodies, the retained left context certificate pays for
+extending the runtime context. The paired motive or branch-body comparison
+then decreases the combined budget. Movable inductives use both
 retained telescope walks. The proof compares ordinary entries, rankable sort
 entries, and supported eta bodies at smaller certificate sizes. For arity
 entries, it follows the comparator's choice of binder from a lambda head or
