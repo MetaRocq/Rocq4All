@@ -1867,8 +1867,10 @@ Measured array comparison replays the element type, default and corresponding
 elements at smaller work counts. The nonproduct path also uses typed head
 shape and constructor mismatch evidence before asking for further progress.
 Matching nonrecord constructors replay the measured bare-head and argument
-comparisons over the declared telescope at the same universe instance or,
-for declarations without variance, at equivalent instances.
+comparisons over declared constructor telescopes. For movable instances, the
+comparison replays parameters before aligning and comparing the constructor
+fields. Typed heads with different constructor families or indices replay the
+corresponding rejection.
 The movable inductive walk replays sort, arity, and ordinary arguments at
 smaller counts and transports the dependent telescope after each accepted
 comparison. Arity replay compares the eta bodies under related binder
