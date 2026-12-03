@@ -2062,7 +2062,7 @@ Local Ltac coupled_plain_reduction :=
   solve [apply KSubst.head_stable; reflexivity
         |eapply KSubst.head_advance; [reflexivity|coupled_plain_reduction]].
 
-Local Ltac coupled_graph :=
+Local Ltac coupled_graph_using allow_request :=
   lazymatch goal with
   | |- @orec_graph ?Q ?B ?step ?q ?tree ?result =>
     let tree := eval hnf in tree in
@@ -2077,62 +2077,64 @@ Local Ltac coupled_graph :=
         |let ready := fresh "ready" in
          destruct observed as [ready observed];
          refine (@grd_graph Q B step q _ _ result ready _);
-         rewrite (observed ready); clear observed ready; coupled_graph]
+         rewrite (observed ready); clear observed ready; coupled_graph_using allow_request]
     | o_grd (defined (KConv.expose_coupled ?ds ?un ?policy ?locals ?rel ?input)) _ =>
         let residual := fresh "residual" in
         evar (residual : KFull.term);
         let observed := fresh "observed" in
         assert (observed : KConv.expose_coupled ds un policy locals rel input ↦ residual);
         [unfold residual, KConv.expose_coupled;
-         enter_coupled_graph; coupled_graph
+         enter_coupled_graph; coupled_graph_using allow_request
         |unfold residual in observed; clear residual;
          let ready := fresh "ready" in
          destruct observed as [ready observed];
          refine (@grd_graph Q B step q _ _ result ready _);
-         rewrite (observed ready); clear observed ready; coupled_graph]
+         rewrite (observed ready); clear observed ready; coupled_graph_using allow_request]
     | o_grd (defined (KConv.run_coupled ?ds ?un ?policy ?locals ?lhs ?rhs)) _ =>
         let observed := fresh "observed" in
         assert (observed : KConv.run_coupled ds un policy locals lhs rhs ↦ Some true);
         [unfold KConv.run_coupled;
-         enter_coupled_graph; coupled_graph
+         enter_coupled_graph; coupled_graph_using allow_request
         |let ready := fresh "ready" in
          destruct observed as [ready observed];
          refine (@grd_graph Q B step q _ _ result ready _);
-         rewrite (observed ready); clear observed ready; coupled_graph]
+         rewrite (observed ready); clear observed ready; coupled_graph_using allow_request]
     | o_grd (defined (KConv.run_coupled_sorted ?ds ?un ?policy ?locals ?lhs ?rhs)) _ =>
         let observed := fresh "observed" in
         assert (observed : KConv.run_coupled_sorted ds un policy locals lhs rhs ↦ Some true);
         [unfold KConv.run_coupled_sorted;
-         enter_coupled_graph; coupled_graph
+         enter_coupled_graph; coupled_graph_using allow_request
         |let ready := fresh "ready" in
          destruct observed as [ready observed];
          refine (@grd_graph Q B step q _ _ result ready _);
-         rewrite (observed ready); clear observed ready; coupled_graph]
+         rewrite (observed ready); clear observed ready; coupled_graph_using allow_request]
     | o_grd (defined (KConv.expose_cached ?ds ?un ?policy ?locals ?rel ?input)) _ =>
         let residual := fresh "residual" in
         evar (residual : KFull.term);
         let observed := fresh "observed" in
         assert (observed : KConv.expose_cached ds un policy locals rel input ↦ residual);
         [unfold residual, KConv.expose_cached; apply KConv.run_cached_request_spec;
-         enter_coupled_graph; coupled_graph
+         enter_coupled_graph; coupled_graph_using allow_request
         |unfold residual in observed; clear residual;
          let ready := fresh "ready" in
          destruct observed as [ready observed];
          refine (@grd_graph Q B step q _ _ result ready _);
-         rewrite (observed ready); clear observed ready; coupled_graph]
+         rewrite (observed ready); clear observed ready; coupled_graph_using allow_request]
     | o_grd (defined (NS.run_short ?fuel ?ds ?un ?policy ?vs ?vi ?locals ?lhs ?rhs)) _ =>
         let observed := fresh "observed" in
         assert (observed : NS.run_short fuel ds un policy vs vi locals lhs rhs ↦ Some true);
         [unfold NS.run_short, NS.run_short_request; apply NS.short_run_cached_request_spec;
-         enter_coupled_graph; coupled_graph
+         enter_coupled_graph; coupled_graph_using allow_request
         |let ready := fresh "ready" in
          destruct observed as [ready observed];
          refine (@grd_graph Q B step q _ _ result ready _);
-         rewrite (observed ready); clear observed ready; coupled_graph]
+         rewrite (observed ready); clear observed ready; coupled_graph_using allow_request]
     | o_rec ?request ?next =>
-        eapply (@rec_graph Q B step q request next); coupled_graph
+        allow_request request; eapply (@rec_graph Q B step q request next); coupled_graph_using allow_request
     end
   end.
+
+Local Ltac coupled_graph := coupled_graph_using ltac:(fun _ => idtac).
 
 Example kernel_cached_exposure_checks_local_definition :
   let input := KFull.read 1 (Ast.tRel 0) in
@@ -2538,6 +2540,21 @@ Example kernel_sorted_comparison_skips_the_nested_singleton_carrier :
 Proof.
   unfold KConv.run_coupled_sorted.
   enter_coupled_graph; coupled_graph.
+Qed.
+
+Example kernel_sorted_product_compares_under_a_sorted_binder :
+  KConv.run_coupled_sorted direct_env template_exact_universes (fun _ => false)
+    (KFull.read_context nested_singleton_sort_locals)
+    (KFull.read 3 (Ast.tProd label ty (Ast.tRel 1)))
+    (KFull.read 3 (Ast.tProd label ty (Ast.tRel 2))) ↦ Some false.
+Proof.
+  unfold KConv.run_coupled_sorted.
+  enter_coupled_graph.
+  coupled_graph_using ltac:(fun request =>
+    lazymatch request with
+    | KConv.comparison_request _ => fail "Expected only sorted comparisons and exposures"
+    | _ => idtac
+    end).
 Qed.
 
 Example kernel_coupled_comparison_exposes_cases_behind_carrier_aliases :

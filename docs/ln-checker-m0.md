@@ -1977,6 +1977,7 @@ shows why staged acceptance alone cannot establish that property. When erased pr
 
 `check_environment_complete` runs the encoded worker over the checked
 prefix. Ordinary constant typing uses cached sorted LN cumulativity.
+Sorted comparison also uses sorted requests for product domains and codomains.
 `run_cached_sorted_cumul_spec` proves agreement with the uncached sorted
 graph. The separately callable Nat shortcut runner validates its candidates
 with the reference checker. `check_environment_complete_correct` certifies
