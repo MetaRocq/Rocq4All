@@ -1913,8 +1913,13 @@ inferred carrier needs it. The remaining carrier waits identify the exact
 typed singleton request, its measured guard cost, and the path through
 inference or final exposure. The nested-singleton regression measures 11
 reference work units for comparing two local variables and 41 for a guard
-in the inferred carrier. A proof that uses the enclosing work count as a
-strict bound therefore needs a separate argument for this carrier request.
+in the inferred carrier. Singleton guards use a sorted comparison request.
+When their exposed heads require neutral comparison, this request compares
+them directly, bypassing carrier inference. The nested-singleton regression
+checks that the sorted request returns the same rejection. The cached kernel
+and the native natural-number shortcut runner handle sorted requests through
+their verified execution graphs. When a value comparison needs carrier
+inference, a guard reached there can still exceed the enclosing work bound.
 The joint theorem still assumes progress for the remaining neutral and
 value comparisons.
 For sorted values, retained carrier certificates let the proof lower both

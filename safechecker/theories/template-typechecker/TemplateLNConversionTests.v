@@ -2522,6 +2522,15 @@ Proof.
   enter_coupled_graph; coupled_graph.
 Qed.
 
+Example kernel_sorted_comparison_skips_the_nested_singleton_carrier :
+  KConv.run_coupled_sorted direct_env template_exact_universes (fun _ => false)
+    (KFull.read_context nested_singleton_sort_locals)
+    (KFull.read 3 (Ast.tRel 0)) (KFull.read 3 (Ast.tRel 1)) ↦ Some false.
+Proof.
+  unfold KConv.run_coupled_sorted.
+  enter_coupled_graph; coupled_graph.
+Qed.
+
 Example kernel_coupled_comparison_exposes_cases_behind_carrier_aliases :
   let branches := [ln_case_branch direct_true; ln_case_branch direct_true] in
   let inner := TemplateDirectDeclarationTests.declaration_test_kn "inner_case_alias"%bs in

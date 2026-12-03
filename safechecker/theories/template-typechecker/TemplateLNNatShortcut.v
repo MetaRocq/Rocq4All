@@ -350,11 +350,12 @@ Qed.
 Local Lemma short_cached_kernel_step_sound q answer :
   short_cached_returns (short_cached_kernel_step q) answer -> short_cache_reply_sound q answer.
 Proof.
-  destruct q as [q entries], q as [compare|locals rel subject].
-  - intros execution valid.
+  destruct q as [q entries], q as [compare|ctx lhs rhs|locals rel subject].
+  1,2: (
+    intros execution valid;
     apply (short_thread_exposure_cache_sound _ _ _ _ valid) in execution
-      as (result & updated & observed & ready & ->).
-    split; [now apply orec_returns_graph|exact ready].
+      as (result & updated & observed & ready & ->);
+    split; [now apply orec_returns_graph|exact ready]).
   - destruct rel.
     + cbn [short_cached_kernel_step].
       destruct (find_exposure locals subject entries) as [cached|] eqn:found.
@@ -403,9 +404,10 @@ Local Lemma short_cached_kernel_step_complete q result :
 Proof.
   intros execute entries valid observed.
   unfold graph.
-  destruct q as [compare|locals rel subject].
-  - destruct (execute _ entries pair valid) as [updated [ready run]].
-    exists updated. split; [exact ready|now apply orec_returns_graph].
+  destruct q as [compare|ctx lhs rhs|locals rel subject].
+  1,2: (
+    destruct (execute _ entries pair valid) as [updated [ready run]];
+    exists updated; split; [exact ready|now apply orec_returns_graph]).
   - destruct rel.
     + cbn [short_cached_kernel_step].
       destruct (find_exposure locals subject entries) as [cached|] eqn:found.
@@ -683,11 +685,9 @@ Local Lemma shortcut_step_sound q result :
   kernel_returns (Σ := Σ) (step q) result ->
   TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_reply_sound (Σ := Σ) q result.
 Proof.
-  destruct q as [[locals lhs rhs|locals lhs rhs]|ctx rel subject];
-    [|exact (TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_step_sound
-      wfΣ hInj hHeads hNorm hComparison translated unfolds _ result)
-     |exact (TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_step_sound
-      wfΣ hInj hHeads hNorm hComparison translated unfolds _ result)].
+  destruct q as [[locals lhs rhs|locals lhs rhs]|ctx lhs rhs|ctx rel subject];
+    try exact (TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_step_sound
+      wfΣ hInj hHeads hNorm hComparison translated unfolds _ result).
   unfold step, shortcut_step.
   destruct (shortcut_plan declarations locals lhs rhs) as [[boolean ind]|] eqn:plan;
     [|exact (TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_step_sound
@@ -935,7 +935,7 @@ Lemma shortcut_node q result :
   orec_graph sstep (sstep q) result.
 Proof.
   intros execution simulated.
-  destruct q as [[locals lhs rhs|locals lhs rhs]|ctx rel subject]; [|exact simulated|exact simulated].
+  destruct q as [[locals lhs rhs|locals lhs rhs]|ctx lhs rhs|ctx rel subject]; try exact simulated.
   rewrite shortcut_step_compare.
   destruct (shortcut_plan declarations locals lhs rhs) as [[boolean ind]|] eqn:plan; [|exact simulated].
   destruct (shortcut_check_total boolean ind locals lhs rhs) as [fired run].
