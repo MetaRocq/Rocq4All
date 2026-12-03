@@ -205,11 +205,11 @@ Definition shortcut_peek_depth : nat := 32.
 
 Definition shortcut_answer_at fuel declarations universes ind flags context lhs rhs : bool :=
   oracle_rule_scope ind flags (fun _ =>
-    same_evaluation (oracle_eval declarations universes ind flags fuel) context lhs rhs ||
     TemplateLNSameHeadShortcut.same_head_compare declarations universes
       (oracle_eval declarations universes ind flags fuel)
       (TemplateLNSameHeadShortcut.lazy_eval declarations universes (oracle_keep ind flags) shortcut_peek_depth)
-      shortcut_same_head_depth context lhs rhs).
+      shortcut_same_head_depth context lhs rhs ||
+    same_evaluation (oracle_eval declarations universes ind flags fuel) context lhs rhs).
 
 
 Definition shortcut_roundtrip (locals : K.context) (lhs rhs : K.term) : bool :=
@@ -658,11 +658,11 @@ Qed.
 Lemma shortcut_check_evaluates boolean ind locals lhs rhs :
   shortcut_check fuel declarations universes valid_sort valid_instance boolean ind locals lhs rhs ↦ Some true ->
   exists eval peek, eval_sound (Σ := Σ) eval /\ eval_sound (Σ := Σ) peek /\
-    (same_evaluation eval (K.close_context locals) (K.close (length locals) lhs)
-      (K.close (length locals) rhs) ||
-     TemplateLNSameHeadShortcut.same_head_compare declarations universes eval peek
+    (TemplateLNSameHeadShortcut.same_head_compare declarations universes eval peek
       shortcut_same_head_depth
-      (K.close_context locals) (K.close (length locals) lhs) (K.close (length locals) rhs)) = true.
+      (K.close_context locals) (K.close (length locals) lhs) (K.close (length locals) rhs) ||
+     same_evaluation eval (K.close_context locals) (K.close (length locals) lhs)
+      (K.close (length locals) rhs)) = true.
 Proof.
   intros observed.
   destruct (shortcut_check_with_fires _ boolean ind locals lhs rhs observed)
@@ -689,8 +689,8 @@ Proof.
   clear plan.
   destruct (shortcut_check_evaluates boolean ind _ _ _ observed) as [eval [peek [evaluation [peeking answered]]]].
   rewrite K.read_context_length, K.close_read_context, !K.close_read in answered.
-  apply orb_true_iff in answered as [answered|compared].
-  2: exact (TemplateLNSameHeadShortcut.same_head_compare_sound wfΣ hInj hHeads hNorm hComparison translated
+  apply orb_true_iff in answered as [compared|answered].
+  1: exact (TemplateLNSameHeadShortcut.same_head_compare_sound wfΣ hInj hHeads hNorm hComparison translated
     eval evaluation peek peeking _ _ _ _ compared eq_refl Γ t1 u1 eq_refl eq_refl eq_refl A B left_typed right_typed comparable).
   destruct (same_evaluation_true _ _ _ _ answered) as [w [left_value right_value]].
   exact (evaluated_join _ _ _ _ (proj1 (evaluation (trans_local Γ) (trans t1))) (proj1 (evaluation (trans_local Γ) (trans u1)))
