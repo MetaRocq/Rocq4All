@@ -25636,6 +25636,78 @@ Proof.
     rewrite !views. unfold ranked_case_predicate. exact replayed.
 Qed.
 
+Local Definition counted_case_motive_call sourceL sourceR (p q : predicate term)
+    predL predR decision used :=
+  case_calls (split_compare (predL ++ trans_local sourceL) tsort (Sort.super Sort.type0)
+    (predR ++ trans_local sourceR) tsort (Sort.super Sort.type0)
+    (trans p.(preturn)) (trans q.(preturn))) (Some decision) used.
+
+Local Definition counted_case_motive_rejected sourceL sourceR (ci : case_info) p q :=
+  exists rawmd rawid predL predR used,
+    template_inductive declarations ci.(ci_ind) = Some (rawmd, rawid) /\
+    template_predicate_context ci rawmd rawid (template_erased_predicate p) = Some predL /\
+    template_predicate_context ci rawmd rawid (template_erased_predicate q) = Some predR /\
+    counted_case_motive_call sourceL sourceR p q predL predR false used.
+
+Local Lemma counted_case_typed_tail_work sourceL sourceR Γ (ci : case_info) p q c d brs brs'
+    A B md id rawmd rawid work used called answer :
+  typing Σ Γ (tCase ci p c brs) A ->
+  typing Σ Γ (tCase ci q d brs') B ->
+  declared_inductive Σ ci md id ->
+  template_inductive declarations ci.(ci_ind) = Some (rawmd, rawid) ->
+  PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) p.(puinst) q.(puinst) ->
+  template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')) = false ->
+  counted_case_telescope_work sourceL sourceR p q rawmd rawid true used ->
+  counted_case_scrutinee_work sourceL sourceR ci p q c d rawid true called ->
+  case_calls (split_neutral (trans_local sourceL) (trans_local sourceR)
+    (trans (tCase ci p c brs)) (trans (tCase ci q d brs'))) (Some answer) work ->
+  exists rawmd' rawid' predL predR decision cost,
+    template_inductive declarations ci.(ci_ind) = Some (rawmd', rawid') /\
+    template_predicate_context ci rawmd' rawid' (template_erased_predicate p) = Some predL /\
+    template_predicate_context ci rawmd' rawid' (template_erased_predicate q) = Some predR /\
+    counted_case_motive_call sourceL sourceR p q predL predR decision cost /\ cost < work /\
+    if decision then exists rest,
+      TemplateDeltaFreeWork.weighted case_calls
+        (counted_case_branches (trans_local sourceL) (trans_local sourceR) ci rawmd' rawid'
+          (template_erased_predicate p) (template_erased_predicate q) 0
+          (map template_erased_branch brs) (map template_erased_branch brs'))
+        (Some answer) rest /\ rest <= work
+    else answer = false.
+Proof.
+  intros typedL typedR declared found instances shortcut telescope scrutinee measured.
+  assert (instance_checked : template_instance_compare universes p.(puinst) q.(puinst) = Some true).
+  { rewrite template_universes_instance_eqb. f_equal. now apply normal_instance_eqb_spec. }
+  assert (names : TemplateSplit.context_relevances
+    (Ast.pcontext (template_erased_predicate p)) (Ast.pcontext (template_erased_predicate q)) = true).
+  { destruct (case_predicate_cache (sq wfΣ) declared (sq typedL)) as [cacheL].
+    destruct (case_predicate_cache (sq wfΣ) declared (sq typedR)) as [cacheR].
+    apply TemplateConversionSplitTypes.TemplateConversionTwoContextsCaseBranches.template_split_context_relevances_names.
+    eapply PCUICEquality.alpha_eq_trans; [exact cacheL|now apply PCUICEquality.alpha_eq_symmmetric]. }
+  exact (counted_case_tail_work (trans_local sourceL) (trans_local sourceR)
+    ci (template_erased_predicate p) (template_erased_predicate q) (trans c) (trans d)
+    (map template_erased_branch brs) (map template_erased_branch brs') answer work
+    (map trans p.(pindices)) (map trans q.(pindices)) measured shortcut eq_refl eq_refl names
+    ltac:(intros m i lookup; rewrite found in lookup; injection lookup as <- <-;
+      exact (counted_case_components_return sourceL sourceR ci p q c d rawmd rawid used called telescope scrutinee))
+    instance_checked).
+Qed.
+
+Local Lemma counted_case_motive_rejected_unique sourceL sourceR ci p q rawmd rawid predL predR used :
+  template_inductive declarations ci.(ci_ind) = Some (rawmd, rawid) ->
+  template_predicate_context ci rawmd rawid (template_erased_predicate p) = Some predL ->
+  template_predicate_context ci rawmd rawid (template_erased_predicate q) = Some predR ->
+  counted_case_motive_call sourceL sourceR p q predL predR true used ->
+  ~ counted_case_motive_rejected sourceL sourceR ci p q.
+Proof.
+  intros found shapeL shapeR accepted
+    (md' & id' & predL' & predR' & cost & looked & otherL & otherR & rejected).
+  rewrite found in looked. injection looked as <- <-.
+  rewrite shapeL in otherL. injection otherL as <-.
+  rewrite shapeR in otherR. injection otherR as <-.
+  unfold counted_case_motive_call in accepted, rejected.
+  discriminate (proj1 (execution_work_unique _ _ _ _ _ accepted _ _ rejected)).
+Qed.
+
 Local Lemma counted_case_tail_at_instances sourceL sourceR Γ (ci : case_info) p q c d brs brs'
     A B md id rawmd rawid bound work used called answer :
   counted_split_comparisons_below bound ->
@@ -25652,7 +25724,8 @@ Local Lemma counted_case_tail_at_instances sourceL sourceR Γ (ci : case_info) p
   template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs')) = false ->
   H.head_context (locals (Γ ,,, case_predicate_context ci.(ci_ind) md id q)) =
     H.head_context (locals (Γ ,,, case_predicate_context ci.(ci_ind) md id p)) ->
-  counted_case_branch_contexts Γ p q brs brs' = true ->
+  (counted_case_branch_contexts Γ p q brs brs' = true \/
+   counted_case_motive_rejected sourceL sourceR ci p q) ->
   counted_case_telescope_work sourceL sourceR p q rawmd rawid true used ->
   counted_case_scrutinee_work sourceL sourceR ci p q c d rawid true called ->
   used <= work -> called < work -> work < bound ->
@@ -25664,21 +25737,9 @@ Proof.
     contexts branch_contexts telescope scrutinee used_bound called_bound bound_work measured.
   pose proof (typedL := EC.ctx_moves_typing wfΣ fromL.1 originalL).
   pose proof (typedR := EC.ctx_moves_typing wfΣ fromR.1 originalR).
-  assert (instance_checked : template_instance_compare universes p.(puinst) q.(puinst) = Some true).
-  { rewrite template_universes_instance_eqb. f_equal. now apply normal_instance_eqb_spec. }
-  assert (names : TemplateSplit.context_relevances
-    (Ast.pcontext (template_erased_predicate p)) (Ast.pcontext (template_erased_predicate q)) = true).
-  { destruct (case_predicate_cache (sq wfΣ) declared (sq typedL)) as [cacheL].
-    destruct (case_predicate_cache (sq wfΣ) declared (sq typedR)) as [cacheR].
-    apply TemplateConversionSplitTypes.TemplateConversionTwoContextsCaseBranches.template_split_context_relevances_names.
-    eapply PCUICEquality.alpha_eq_trans; [exact cacheL|now apply PCUICEquality.alpha_eq_symmmetric]. }
-  destruct (counted_case_tail_work (trans_local sourceL) (trans_local sourceR)
-    ci (template_erased_predicate p) (template_erased_predicate q) (trans c) (trans d)
-    (map template_erased_branch brs) (map template_erased_branch brs') answer work
-    (map trans p.(pindices)) (map trans q.(pindices)) measured shortcut eq_refl eq_refl names
-    ltac:(intros m i lookup; rewrite found in lookup; injection lookup as <- <-;
-      exact (counted_case_components_return sourceL sourceR ci p q c d rawmd rawid used called telescope scrutinee))
-    instance_checked) as (m & i & predL & predR & decision & cost &
+  destruct (counted_case_typed_tail_work sourceL sourceR Γ ci p q c d brs brs'
+    A B md id rawmd rawid work used called answer typedL typedR declared found instances shortcut
+    telescope scrutinee measured) as (m & i & predL & predR & decision & cost &
       lookup & shapeL & shapeR & motive & smaller & tail).
   rewrite found in lookup. injection lookup as <- <-.
   destruct (counted_case_arguments_at_instances sourceL sourceR Γ ci p q c d brs brs' A B md id
@@ -25703,6 +25764,9 @@ Proof.
     typedL typedR declared block body returnR progress) as [result [continued accepts]].
   { intro chain. destruct decision.
     2: { discriminate (proj2 verdict chain). }
+    destruct branch_contexts as [branch_contexts|rejected].
+    2: { exfalso. exact (counted_case_motive_rejected_unique sourceL sourceR ci p q
+      rawmd rawid predL predR cost found shapeL shapeR motive rejected). }
     destruct tail as [rest [replay rest_bound]].
     pose proof (judgesL := case_right_branches (sq wfΣ) eq_refl declared (sq typedL)).
     pose proof (judgesR := case_right_branches (sq wfΣ) eq_refl declared (sq typedR)).
@@ -25721,24 +25785,28 @@ Proof.
   exact (coupled_and_then_progress Γ c d _ true (Some result) observed_scrutinee continued).
 Qed.
 
-Local Definition counted_case_contexts_ready mode Γ l h : Prop :=
+Local Definition counted_case_contexts_ready mode sourceL sourceR Γ l h : Prop :=
   match l, h with
   | tCase ci p c brs, tCase cj q d brs' =>
       mode = true /\ ci = cj /\
       PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) p.(puinst) q.(puinst) /\
       template_partial_shortcut (trans l) (trans h) = false /\
-      counted_case_branch_contexts Γ p q brs brs' = true /\
+      (counted_case_branch_contexts Γ p q brs brs' = true \/
+       counted_case_motive_rejected sourceL sourceR ci p q) /\
       (forall md id, declared_inductive Σ ci md id ->
         H.head_context (locals (Γ ,,, case_predicate_context ci.(ci_ind) md id q)) =
         H.head_context (locals (Γ ,,, case_predicate_context ci.(ci_ind) md id p)))
   | _, _ => False
   end.
 
-Local Lemma counted_case_contexts_ready_dec mode Γ l h U :
-  typing Σ Γ l U ->
-  counted_case_contexts_ready mode Γ l h \/ ~ counted_case_contexts_ready mode Γ l h.
+Local Lemma counted_case_contexts_ready_dec mode sourceL sourceR Γ l h U V answer work :
+  typing Σ Γ l U -> typing Σ Γ h V ->
+  case_calls (split_neutral (trans_local sourceL) (trans_local sourceR) (trans l) (trans h))
+    (Some answer) work ->
+  ~ counted_rejected_case_ready mode sourceL sourceR l h answer work ->
+  counted_case_contexts_ready mode sourceL sourceR Γ l h \/ ~ counted_case_contexts_ready mode sourceL sourceR Γ l h.
 Proof.
-  intro typed.
+  intros typedL typedR measured not_prefix.
   destruct l as [| | | | | | | | | | | |ci p c brs| | | | | | |];
     try solve [right; cbn [counted_case_contexts_ready]; tauto].
   destruct h as [| | | | | | | | | | | |cj q d brs'| | | | | | |];
@@ -25751,20 +25819,46 @@ Proof.
   apply normal_instance_eqb_spec in instances.
   destruct (template_partial_shortcut (trans (tCase ci p c brs)) (trans (tCase ci q d brs'))) eqn:shortcut.
   { right; intuition discriminate. }
-  destruct (counted_case_branch_contexts Γ p q brs brs') eqn:branches.
-  2: { right; intuition discriminate. }
-  destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts typed)
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts typedL)
     as (pars & md & id & declared & _).
   destruct (counted_head_context_eq
     (Γ ,,, case_predicate_context ci.(ci_ind) md id q)
     (Γ ,,, case_predicate_context ci.(ci_ind) md id p)) as [same|different].
-  - left. repeat split; try assumption.
-    intros md' id' declared'.
+  2: { right. intros (_ & _ & _ & _ & _ & contexts).
+       exact (different (contexts md id declared)). }
+  assert (contexts : forall md' id', declared_inductive Σ ci md' id' ->
+    H.head_context (locals (Γ ,,, case_predicate_context ci.(ci_ind) md' id' q)) =
+    H.head_context (locals (Γ ,,, case_predicate_context ci.(ci_ind) md' id' p))).
+  { intros md' id' declared'.
     destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared)
       (declared_inductive_to_gen (wfΣ := wfΣ) declared')) as [<- <-].
-    exact same.
-  - right. intros (_ & _ & _ & _ & _ & contexts).
-    exact (different (contexts md id declared)).
+    exact same. }
+  destruct (counted_case_branch_contexts Γ p q brs brs') eqn:branches.
+  { left. repeat split; auto. }
+  assert (instance_checked : template_instance_compare universes p.(puinst) q.(puinst) = Some true).
+  { rewrite template_universes_instance_eqb. f_equal. now apply normal_instance_eqb_spec. }
+  destruct (counted_case_prefix_work (trans_local sourceL) (trans_local sourceR)
+    ci (template_erased_predicate p) (template_erased_predicate q) (trans c) (trans d)
+    (map template_erased_branch brs) (map template_erased_branch brs') answer work
+    (map trans p.(pindices)) (map trans q.(pindices)) measured shortcut instance_checked eq_refl eq_refl)
+    as (rawmd & rawid & looked &
+      [(-> & rejected) | [(-> & rejected) | (used & called & telescope & below & scrutinee & bounded)]]).
+  - exfalso. apply not_prefix.
+    refine (conj eq_refl (conj eq_refl (conj eq_refl (conj instances (conj shortcut _))))).
+    exists rawmd, rawid. split; [exact looked|now left].
+  - exfalso. apply not_prefix.
+    refine (conj eq_refl (conj eq_refl (conj eq_refl (conj instances (conj shortcut _))))).
+    exists rawmd, rawid. split; [exact looked|now right].
+  - destruct (counted_case_typed_tail_work sourceL sourceR Γ ci p q c d brs brs'
+      U V md id rawmd rawid work used called answer typedL typedR declared looked instances shortcut
+      telescope scrutinee measured) as (m & i & predL & predR & decision & cost &
+        lookup & shapeL & shapeR & motive & smaller & tail).
+    destruct decision.
+    + right. intros (_ & _ & _ & _ & [impossible|rejected] & _); [discriminate|].
+      exact (counted_case_motive_rejected_unique sourceL sourceR ci p q m i predL predR cost
+        lookup shapeL shapeR motive rejected).
+    + left. repeat split; try assumption. right.
+      exists m, i, predL, predR, cost. repeat split; assumption.
 Qed.
 
 Local Lemma counted_case_contexts_ready_execution mode sourceL sourceR target l h U V answer work count :
@@ -25772,7 +25866,7 @@ Local Lemma counted_case_contexts_ready_execution mode sourceL sourceR target l 
   (mode = true -> counted_split_values_below count) ->
   split_comparison_context sourceL target -> split_comparison_context sourceR target ->
   typing Σ sourceL l U -> typing Σ sourceR h V ->
-  counted_case_contexts_ready mode target l h ->
+  counted_case_contexts_ready mode sourceL sourceR target l h ->
   case_calls (split_neutral (trans_local sourceL) (trans_local sourceR) (trans l) (trans h))
     (Some answer) work ->
   work < count ->
@@ -26538,7 +26632,7 @@ Inductive counted_split_sorted_neutral (mode : bool) Γ Δ target : bool -> term
     counted_rejected_case_ready mode Γ Δ lhs rhs answer work ->
     counted_split_sorted_neutral mode Γ Δ target answer lhs rhs work
 | counted_split_neutral_case_tail answer lhs rhs work :
-    counted_case_contexts_ready mode target lhs rhs ->
+    counted_case_contexts_ready mode Γ Δ target lhs rhs ->
     case_calls (split_neutral (trans_local Γ) (trans_local Δ) (trans lhs) (trans rhs))
       (Some answer) work ->
     counted_split_sorted_neutral mode Γ Δ target answer lhs rhs work
@@ -26638,8 +26732,9 @@ Proof.
   { left. now apply counted_split_neutral_case. }
   destruct (counted_rejected_case_ready_dec mode Γ Δ l h answer work measured) as [rejected_case|not_rejected_case].
   { left. now apply counted_split_neutral_rejected_case. }
-  destruct (counted_case_contexts_ready_dec mode target l h U
-    (EC.ctx_moves_typing wfΣ movedL.1 typedL)) as [case_tail|not_case_tail].
+  destruct (counted_case_contexts_ready_dec mode Γ Δ target l h U V answer work
+    (EC.ctx_moves_typing wfΣ movedL.1 typedL) (EC.ctx_moves_typing wfΣ movedR.1 typedR)
+    measured not_rejected_case) as [case_tail|not_case_tail].
   { left. eapply counted_split_neutral_case_tail; eassumption. }
   assert (recursive_ready :
     (mode = true /\ counted_recursive_pair l h = true /\

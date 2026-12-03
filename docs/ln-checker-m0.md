@@ -1819,8 +1819,8 @@ In the joint type
 and value proof, when the reference case comparison reaches the branches
 and the branch contexts have the same encoded declaration relevance and
 optional bodies, each branch body comparison replays at strictly smaller work in the left runtime
-branch context. Carrier inference can replay singleton guards when its measured head work fits
-within the comparison bound.
+branch context. Carrier inference can replay singleton guards whose
+individual comparisons fit within the enclosing comparison bound.
 The split-context induction replays domain and codomain comparisons with
 independent source binders in a common runtime context. It transports
 ordinary head exposure across contexts with matching encoded declaration
@@ -1879,8 +1879,9 @@ Case heads with matching metadata and incompatible universe instances use the
 runtime instance check. With equivalent instances, measured replay compares
 parameters and indices over independently instantiated telescopes and
 reproduces rejection during parameter, index, or scrutinee comparison.
-When the case predicate and branch head contexts agree, it also replays
-motive and branch comparisons at strictly smaller measured work.
+When the predicate head contexts agree, motive replay uses strictly smaller
+measured work. A rejected motive ends the comparison. Branch replay after an
+accepted motive requires compatible branch head contexts.
 Matching fixpoint and cofixpoint blocks replay their measured signature and
 body comparisons. Each body is checked in its own recursive context before
 the comparison is transported to the shared context.
