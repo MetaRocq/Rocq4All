@@ -1937,6 +1937,11 @@ Retained reference traces carry the guard certificates used to identify the
 reference verdict. Replay asks for a sorted LN comparison only when LN
 prepares the singleton request. This gives recursive guard replay the
 proof-field context and the rank of the two operands.
+Context insertion transports structural comparison, including cases,
+recursive blocks, and sorted product comparisons. The coupled graph replay
+combines this with ordinary reduction and singleton request transport. Its
+generic comparison case still requires transport of carrier inference and
+eta selection.
 
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons

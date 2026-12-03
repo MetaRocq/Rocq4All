@@ -4687,6 +4687,1284 @@ Proof.
     shortcut).
 Qed.
 
+Section NeutralInsertion.
+Context (insert : K.context -> K.context) (rename : nat -> nat)
+  (inverse : nat -> nat) (undo : forall name, inverse (rename name) = name).
+Local Abbreviation move := (K.map_free rename 0).
+Local Abbreviation renamed term := (K.encode (move (K.syntax term))).
+
+Local Definition moved_request q :=
+  match q with
+  | compare locals lhs rhs => compare (insert locals) (renamed lhs) (renamed rhs)
+  | compare_neutral locals lhs rhs => compare_neutral (insert locals) (renamed lhs) (renamed rhs)
+  end.
+
+Inductive comparison_tree_moves : comparison_tree -> comparison_tree -> Prop :=
+| comparison_return_moves answer :
+    comparison_tree_moves (o_ret answer) (o_ret answer)
+| comparison_call_moves query before after :
+    (forall answer, comparison_tree_moves (before answer) (after answer)) ->
+    comparison_tree_moves (o_rec query before) (o_rec (moved_request query) after).
+
+Local Lemma comparison_then_moves query before after :
+  (forall value, comparison_tree_moves (before value) (after value)) ->
+  comparison_tree_moves (and_then query before) (and_then (moved_request query) after).
+Proof.
+  intro next. unfold and_then. constructor. intros [[|]|]; [apply next|constructor|constructor].
+Qed.
+
+Local Lemma comparison_bind_moves before after left right :
+  comparison_tree_moves before after ->
+  (forall answer, comparison_tree_moves (left answer) (right answer)) ->
+  comparison_tree_moves (orec_bind before left) (orec_bind after right).
+Proof.
+  intros moved continued. induction moved; cbn [orec_bind]; [apply continued|now constructor].
+Qed.
+
+Local Lemma comparison_after_moves before next before' next' :
+  comparison_tree_moves before before' ->
+  (forall value, comparison_tree_moves (next value) (next' value)) ->
+  comparison_tree_moves (after before next) (after before' next').
+Proof.
+  intros moved continued. apply comparison_bind_moves; [exact moved|].
+  intros [[|]|]; [apply continued|constructor|constructor].
+Qed.
+
+Local Lemma compare_arguments_moves locals lhs rhs :
+  comparison_tree_moves (compare_arguments locals lhs rhs)
+    (compare_arguments (insert locals) (map move lhs) (map move rhs)).
+Proof.
+  induction lhs as [|x xs IH] in rhs |- *; destruct rhs as [|y ys]; cbn [compare_arguments map];
+    try solve [constructor].
+  apply (comparison_then_moves (compare locals (K.encode x) (K.encode y))).
+  intros []. apply IH.
+Qed.
+
+Local Lemma insert_term_eqb depth lhs rhs :
+  eqb_template_term (K.map_free rename depth lhs) (K.map_free rename depth rhs) =
+  eqb_template_term lhs rhs.
+Proof.
+  destruct (eqb_template_term_spec lhs rhs) as [->|different].
+  - now destruct (eqb_template_term_spec (K.map_free rename depth rhs)
+      (K.map_free rename depth rhs)).
+  - destruct (eqb_template_term_spec (K.map_free rename depth lhs)
+      (K.map_free rename depth rhs)) as [same|]; [|reflexivity].
+    exfalso. apply different.
+    apply (f_equal (K.map_free inverse depth)) in same.
+    now rewrite !K.map_free_cancel in same by exact undo.
+Qed.
+
+Local Lemma insert_untyped_stuck depth raw :
+  Untyped.untyped_stuck (K.map_free rename depth raw) = Untyped.untyped_stuck raw.
+Proof.
+  induction raw in depth |- *; cbn [K.map_free K.map_free_step Untyped.untyped_stuck];
+    try reflexivity; auto.
+Qed.
+
+Local Lemma insert_equal_stuck_heads lhs rhs :
+  equal_stuck_heads (move lhs) (move rhs) = equal_stuck_heads lhs rhs.
+Proof.
+  destruct lhs; cbn [K.map_free K.map_free_step equal_stuck_heads]; try reflexivity.
+  all: lazymatch goal with
+    | |- _ = (eqb_template_term ?left ?right && Untyped.untyped_stuck ?left) =>
+      change (eqb_template_term (move left) (move right) && Untyped.untyped_stuck (move left) =
+        eqb_template_term left right && Untyped.untyped_stuck left)
+    end.
+  all: now rewrite insert_term_eqb, insert_untyped_stuck.
+Qed.
+
+Local Lemma insert_relative_eqb i j :
+  Nat.eqb (rename i) (rename j) = Nat.eqb i j.
+Proof.
+  destruct (Nat.eqb_spec i j) as [->|different]; [apply Nat.eqb_refl|].
+  apply Nat.eqb_neq. intro same. apply different.
+  now rewrite <- (undo i), <- (undo j), same.
+Qed.
+
+Local Lemma insert_global_heads universes lhs rhs :
+  Untyped.global_heads universes (move lhs) (move rhs) = Untyped.global_heads universes lhs rhs.
+Proof. destruct lhs, rhs; reflexivity. Qed.
+
+Local Definition mapped_block defs :=
+  map (TemplateBasicAst.map_def move (K.map_free rename (length defs))) defs.
+
+
+Local Lemma compare_signatures_moves left_depth right_depth locals lhs rhs :
+  comparison_tree_moves (compare_signatures locals lhs rhs)
+    (compare_signatures (insert locals)
+      (map (TemplateBasicAst.map_def move (K.map_free rename left_depth)) lhs)
+      (map (TemplateBasicAst.map_def move (K.map_free rename right_depth)) rhs)).
+Proof.
+  induction lhs as [|d ds IH] in rhs |- *; destruct rhs as [|e es];
+    cbn [compare_signatures map TemplateBasicAst.map_def TemplateBasicAst.dname
+      TemplateBasicAst.dtype TemplateBasicAst.rarg]; try solve [constructor].
+  destruct (Nat.eqb (TemplateBasicAst.rarg d) (TemplateBasicAst.rarg e) &&
+    ReflectEq.eqb (binder_relevance (TemplateBasicAst.dname d))
+      (binder_relevance (TemplateBasicAst.dname e))); [|constructor].
+  apply (comparison_then_moves (compare locals (K.encode (TemplateBasicAst.dtype d))
+    (K.encode (TemplateBasicAst.dtype e)))).
+  intros []. apply IH.
+Qed.
+
+Local Lemma compare_recursive_moves locals left right :
+  K.recursive_context (insert locals) (mapped_block left) =
+    insert (K.recursive_context locals left) ->
+  (forall count body,
+    K.open_binders (length (insert locals)) count (K.encode (K.map_free rename count body)) =
+    renamed (K.open_binders (length locals) count (K.encode body))) ->
+  comparison_tree_moves (compare_recursive locals left right)
+    (compare_recursive (insert locals) (mapped_block left) (mapped_block right)).
+Proof.
+  intros under opens. unfold compare_recursive.
+  assert (block_length : forall block, length (mapped_block block) = length block)
+    by (intro block; apply length_map).
+  rewrite !block_length.
+  destruct (Nat.eqb (length left) (length right)); [|constructor].
+  apply comparison_after_moves.
+  - apply compare_signatures_moves.
+  - intros []. cbv zeta. rewrite under.
+    unfold mapped_block. rewrite !map_map.
+    cbn [TemplateBasicAst.map_def TemplateBasicAst.dbody].
+    assert (bodies : forall defs,
+      map (fun d => K.syntax (K.open_binders (length (insert locals)) (length defs)
+        (K.encode (K.map_free rename (length defs) (TemplateBasicAst.dbody d))))) defs =
+      map move (map (fun d => K.syntax (K.open_binders (length locals) (length defs)
+        (K.encode (TemplateBasicAst.dbody d)))) defs)).
+    { intro defs. rewrite map_map. apply map_ext. intro d. now rewrite opens. }
+    rewrite !bodies. apply compare_arguments_moves.
+Qed.
+
+Local Definition mapped_predicate := Ast.map_predicate_k id (K.map_free rename) 0.
+Local Definition mapped_branch b := Ast.map_branch (K.map_free rename (length (Ast.bcontext b))) b.
+
+Section CaseInsertion.
+Context (move_fields : Ast.Env.context -> Ast.Env.context) (locals : K.context).
+Hypothesis opened_fields : forall fields,
+  H.extend_telescope (length (insert locals)) (move_fields fields) (insert locals) =
+  insert (H.extend_telescope (length locals) fields locals).
+Hypothesis opened_bodies : forall count body,
+  K.open_binders (length (insert locals)) count (K.encode (K.map_free rename count body)) =
+  renamed (K.open_binders (length locals) count (K.encode body)).
+
+Local Lemma case_under_moves names fields lhs rhs :
+  case_under (insert locals) names (move_fields fields)
+    (K.map_free rename (length names) lhs) (K.map_free rename (length names) rhs) =
+  moved_request (case_under locals names fields lhs rhs).
+Proof.
+  unfold case_under. rewrite opened_fields, !opened_bodies. reflexivity.
+Qed.
+
+Local Lemma matching_context_lengths left right :
+  Untyped.context_relevances left right = true -> length left = length right.
+Proof.
+  unfold Untyped.context_relevances. rewrite lazy_forallb2_forallb2.
+  apply forallb2_length.
+Qed.
+
+Local Lemma compare_branches_moves ci md idecl p :
+  (forall index constructor names,
+    nth_error idecl.(Ast.Env.ind_ctors) index = Some constructor ->
+    H.case_fields (length (insert locals)) ci.(ci_ind) p.(Ast.puinst) md constructor
+      (map move p.(Ast.pparams)) names =
+    option_map move_fields
+      (H.case_fields (length locals) ci.(ci_ind) p.(Ast.puinst) md constructor p.(Ast.pparams) names)) ->
+  forall index lhs rhs, comparison_tree_moves (compare_branches locals ci md idecl p index lhs rhs)
+    (compare_branches (insert locals) ci md idecl (mapped_predicate p) index
+      (map mapped_branch lhs) (map mapped_branch rhs)).
+Proof.
+  intros fields index lhs; induction lhs as [|b bs IH] in index |- *; intros [|c cs];
+    cbn [compare_branches map mapped_branch Ast.map_branch Ast.bcontext Ast.bbody];
+    try solve [constructor].
+  destruct (Untyped.context_relevances (Ast.bcontext b) (Ast.bcontext c)) eqn:relevance;
+    [|constructor].
+  destruct (nth_error idecl.(Ast.Env.ind_ctors) index) as [ctor|] eqn:found; [|constructor].
+  match goal with
+  | |- context [H.case_fields (length (insert locals)) ?ind ?inst md ctor ?params ?names] =>
+    replace (H.case_fields (length (insert locals)) ind inst md ctor params names)
+      with (option_map move_fields
+        (H.case_fields (length locals) ci.(ci_ind)
+          p.(Ast.puinst) md ctor p.(Ast.pparams) (Ast.bcontext b)))
+      by (symmetry; exact (fields index ctor (Ast.bcontext b) found))
+  end.
+  destruct (H.case_fields (length locals) ci.(ci_ind) p.(Ast.puinst) md ctor
+    p.(Ast.pparams) (Ast.bcontext b)) as [telescope|] eqn:formed; [|constructor].
+  cbn [option_map].
+  pose proof (matching_context_lengths _ _ relevance) as lengths.
+  rewrite <- lengths. rewrite case_under_moves.
+  apply comparison_then_moves. intros []. apply IH.
+Qed.
+
+Lemma compare_case_moves declarations universes ci md idecl p q lhs rhs bs cs :
+  template_inductive declarations ci.(ci_ind) = Some (md, idecl) ->
+  (forall index constructor names,
+    nth_error idecl.(Ast.Env.ind_ctors) index = Some constructor ->
+    H.case_fields (length (insert locals)) ci.(ci_ind) p.(Ast.puinst) md constructor
+      (map move p.(Ast.pparams)) names =
+    option_map move_fields
+      (H.case_fields (length locals) ci.(ci_ind) p.(Ast.puinst) md constructor p.(Ast.pparams) names)) ->
+  H.case_predicate (length (insert locals)) ci md idecl (mapped_predicate p) =
+    option_map move_fields (H.case_predicate (length locals) ci md idecl p) ->
+  comparison_tree_moves (compare_case declarations universes locals ci p q lhs rhs bs cs)
+    (compare_case declarations universes (insert locals) ci (mapped_predicate p) (mapped_predicate q)
+      (move lhs) (move rhs) (map mapped_branch bs) (map mapped_branch cs)).
+Proof.
+  intros lookup branch_fields predicate_fields.
+  unfold compare_case. rewrite lookup.
+  apply comparison_after_moves; [constructor|]. intros [].
+  apply comparison_after_moves; [apply compare_arguments_moves|]. intros [].
+  apply comparison_after_moves.
+  - cbn [mapped_predicate Ast.map_predicate_k Ast.pinvert].
+    destruct (Ast.pinvert p) as [ps|], (Ast.pinvert q) as [qs|]; cbn [option_map];
+      try solve [constructor]; apply compare_arguments_moves.
+  - intros [].
+    apply (comparison_then_moves (compare locals (K.encode lhs) (K.encode rhs))). intros [].
+    cbn [mapped_predicate Ast.map_predicate_k Ast.pcontext Ast.preturn].
+    destruct (Untyped.context_relevances (Ast.pcontext p) (Ast.pcontext q)) eqn:relevance;
+      [|constructor].
+    rewrite predicate_fields.
+    destruct (H.case_predicate (length locals) ci md idecl p)
+      as [fields|]; [|constructor].
+    cbn [option_map].
+    pose proof (matching_context_lengths _ _ relevance) as lengths.
+    rewrite !Nat.add_0_r, <- lengths, case_under_moves.
+    apply comparison_then_moves. intros []. now apply compare_branches_moves.
+Qed.
+
+End CaseInsertion.
+
+Lemma compare_neutral_moves declarations universes locals lhs rhs :
+  (forall ci p q left right bs cs,
+    comparison_tree_moves (compare_case declarations universes locals ci p q left right bs cs)
+      (compare_case declarations universes (insert locals) ci
+        (Ast.map_predicate_k id (K.map_free rename) 0 p)
+        (Ast.map_predicate_k id (K.map_free rename) 0 q) (move left) (move right)
+        (map (fun b => Ast.map_branch (K.map_free rename (length (Ast.bcontext b))) b) bs)
+        (map (fun b => Ast.map_branch (K.map_free rename (length (Ast.bcontext b))) b) cs))) ->
+  (forall left right, comparison_tree_moves (compare_recursive locals left right)
+    (compare_recursive (insert locals) (mapped_block left) (mapped_block right))) ->
+  comparison_tree_moves
+    (compare_neutral_step declarations universes locals (K.encode lhs) (K.encode rhs))
+    (compare_neutral_step declarations universes (insert locals)
+      (K.encode (move lhs)) (K.encode (move rhs))).
+Proof.
+  intros cases recursive.
+  unfold compare_neutral_step; cbn [K.syntax]. rewrite insert_equal_stuck_heads.
+  destruct (equal_stuck_heads lhs rhs); [constructor|].
+  destruct lhs as [n|var|ev eas|sort|cast kind ty|pn dom cod|ln ldom lbod|dn val dty dbod|
+      lhs l|const inst|ind inst|ctor k inst|ci p0 lhs bs|p lhs|ds n|ds n|int|flt|str|
+      u l lhs1 lhs2|natind num|? ? ?];
+    destruct rhs as [n0|var'|ev' eas'|sort'|cast' kind' ty'|pn' dom' cod'|ln' ldom' lbod'|
+      dn' val' dty' dbod'|rhs l0|const' inst'|ind' inst'|ctor' k' inst'|ci0 q0 rhs cs|
+      p0' rhs|es n0|es n0|int'|flt'|str'|u0 l0 rhs1 rhs2|natind' num'|? ? ?];
+      cbn [K.map_free K.map_free_step]; try solve [constructor].
+  - assert (left_free : (n <? 0) = false) by (apply Nat.ltb_ge; lia).
+    assert (right_free : (n0 <? 0) = false) by (apply Nat.ltb_ge; lia).
+    rewrite left_free, right_free, !Nat.sub_0_r. cbn [Nat.add].
+    rewrite insert_relative_eqb. constructor.
+  - rewrite !length_map.
+    destruct (Nat.eqb (length l) (length l0)); [|constructor].
+    change (comparison_tree_moves
+      (match Untyped.global_heads universes lhs rhs with
+       | Some (Some true) => compare_arguments locals l l0
+       | Some answer => o_ret answer
+       | None => and_then (compare_neutral locals (K.encode lhs) (K.encode rhs))
+           (fun _ => compare_arguments locals l l0) end)
+      (match Untyped.global_heads universes (move lhs) (move rhs) with
+       | Some (Some true) => compare_arguments (insert locals) (map move l) (map move l0)
+       | Some answer => o_ret answer
+       | None => and_then (compare_neutral (insert locals) (K.encode (move lhs)) (K.encode (move rhs)))
+           (fun _ => compare_arguments (insert locals) (map move l) (map move l0)) end)).
+    rewrite insert_global_heads.
+    destruct (Untyped.global_heads universes lhs rhs) as [[[|]|]|]; try solve [constructor].
+    + apply compare_arguments_moves.
+    + apply (comparison_then_moves (compare_neutral locals (K.encode lhs) (K.encode rhs))).
+      intros []. apply compare_arguments_moves.
+  - destruct (ReflectEq.eqb ci ci0); [|constructor].
+    assert (branch_depth : forall branches,
+      map (fun b => Ast.map_branch (K.map_free rename (length (Ast.bcontext b) + 0)) b) branches =
+      map (fun b => Ast.map_branch (K.map_free rename (length (Ast.bcontext b))) b) branches).
+    { intro branches. apply map_ext. intro b. now rewrite Nat.add_0_r. }
+    rewrite !branch_depth.
+    exact (cases ci p0 q0 lhs rhs bs cs).
+  - destruct (ReflectEq.eqb p p0'); [|constructor].
+    apply (comparison_call_moves (compare_neutral locals (K.encode lhs) (K.encode rhs))).
+    intro decision. constructor.
+  - destruct (Nat.eqb n n0); [|constructor].
+    rewrite ?Nat.add_0_r. apply recursive.
+  - destruct (Nat.eqb n n0); [|constructor].
+    rewrite ?Nat.add_0_r. apply recursive.
+  - destruct (template_instance_compare universes [u] [u0]) as [[|]|]; try solve [constructor].
+    apply (comparison_then_moves (compare locals (K.encode lhs2) (K.encode rhs2))).
+    intros [].
+    apply (comparison_then_moves (compare locals (K.encode lhs1) (K.encode rhs1))).
+    intros []. apply compare_arguments_moves.
+Qed.
+End NeutralInsertion.
+
+Section DispatchInsertion.
+Context (insert : K.context -> K.context) (rename inverse : nat -> nat).
+Hypothesis undo : forall name, inverse (rename name) = name.
+Local Abbreviation move := (K.map_free rename 0).
+Local Abbreviation renamed t := (K.encode (move (K.syntax t))).
+Local Definition moved_kernel_request q :=
+  match q with
+  | comparison_request r => comparison_request (moved_request insert rename r)
+  | sorted_comparison_request locals lhs rhs =>
+      sorted_comparison_request (insert locals) (renamed lhs) (renamed rhs)
+  | exposure_request locals rel subject => exposure_request (insert locals) rel (renamed subject)
+  end.
+
+Local Definition moved_reply q :
+  kernel_response q -> kernel_response (moved_kernel_request q) :=
+  match q return kernel_response q -> kernel_response (moved_kernel_request q) with
+  | comparison_request _ => fun answer => answer
+  | sorted_comparison_request _ _ _ => fun answer => answer
+  | exposure_request _ _ _ => fun subject => renamed subject
+  end.
+
+Inductive kernel_tree_moves {A B} (result_moves : A -> B -> Prop) :
+    orec kernel_request kernel_response A -> orec kernel_request kernel_response B -> Prop :=
+| kernel_return_moves lhs rhs :
+    result_moves lhs rhs -> kernel_tree_moves result_moves (o_ret lhs) (o_ret rhs)
+| kernel_call_moves query before after :
+    (forall answer, kernel_tree_moves result_moves (before answer) (after (moved_reply query answer))) ->
+    kernel_tree_moves result_moves (o_rec query before) (o_rec (moved_kernel_request query) after).
+
+Local Lemma kernel_bind_moves {A B C D} (ab : A -> B -> Prop) (cd : C -> D -> Prop)
+  source target left right :
+  kernel_tree_moves ab source target ->
+  (forall lhs rhs, ab lhs rhs -> kernel_tree_moves cd (left lhs) (right rhs)) ->
+  kernel_tree_moves cd (orec_bind source left) (orec_bind target right).
+Proof.
+  intros moved next. induction moved; cbn [orec_bind].
+  - now apply next.
+  - constructor. exact H0.
+Qed.
+
+Local Lemma lift_comparison_moves before after :
+  comparison_tree_moves insert rename before after ->
+  kernel_tree_moves eq (lift_comparison before) (lift_comparison after).
+Proof.
+  intro moved. induction moved; cbn [lift_comparison].
+  - constructor. reflexivity.
+  - apply (kernel_call_moves eq (comparison_request query)).
+    exact H0.
+Qed.
+
+Local Lemma lift_sorted_children_moves before after :
+  comparison_tree_moves insert rename before after ->
+  kernel_tree_moves eq (lift_sorted_children before) (lift_sorted_children after).
+Proof.
+  intro moved. induction moved; cbn [lift_sorted_children].
+  - constructor. reflexivity.
+  - destruct query as [locals lhs rhs|locals lhs rhs].
+    + apply (kernel_call_moves eq (sorted_comparison_request locals lhs rhs)).
+      exact H0.
+    + apply (kernel_call_moves eq (comparison_request (compare_neutral locals lhs rhs))).
+      exact H0.
+Qed.
+
+Local Lemma lift_sorted_products_moves left right before after :
+  comparison_tree_moves insert rename before after ->
+  kernel_tree_moves eq (lift_sorted_products (K.encode left) (K.encode right) before)
+    (lift_sorted_products (K.encode (move left)) (K.encode (move right)) after).
+Proof.
+  intro moved. unfold lift_sorted_products.
+  destruct left, right; cbn [K.syntax K.map_free K.map_free_step];
+    first [now apply lift_comparison_moves | now apply lift_sorted_children_moves].
+Qed.
+
+Local Lemma under_binder_moves locals name domain left right :
+  insert (TemplateBasicAst.mkdecl name None (K.encode domain) :: locals) =
+    TemplateBasicAst.mkdecl name None (renamed (K.encode domain)) :: insert locals ->
+  (forall raw, K.open_binder (length (insert locals)) (K.encode (K.map_free rename 1 raw)) =
+    renamed (K.open_binder (length locals) (K.encode raw))) ->
+  comparison_tree_moves insert rename (under_binder locals name domain left right)
+    (under_binder (insert locals) name (move domain)
+      (K.map_free rename 1 left) (K.map_free rename 1 right)).
+Proof.
+  intros binder opened. unfold under_binder, compare_child. cbv zeta.
+  rewrite !opened. cbn [K.syntax] in binder. rewrite <- binder. apply (comparison_call_moves _ _
+    (compare (TemplateBasicAst.mkdecl name None (K.encode domain) :: locals)
+      (K.open_binder (length locals) (K.encode left))
+      (K.open_binder (length locals) (K.encode right)))).
+  intro answer. constructor.
+Qed.
+
+Lemma dispatch_head_moves universes locals lhs rhs :
+  (forall name domain left right,
+    comparison_tree_moves insert rename (under_binder locals name domain left right)
+      (under_binder (insert locals) name (move domain)
+        (K.map_free rename 1 left) (K.map_free rename 1 right))) ->
+  (forall subject, H.eta_body (K.encode (move subject)) =
+    K.map_free rename 1 (H.eta_body (K.encode subject))) ->
+  forall (finish finish' : comparison_tree -> orec kernel_request kernel_response (option bool))
+    (other other' : unit -> orec kernel_request kernel_response (option bool)),
+    (forall left right, comparison_tree_moves insert rename left right ->
+      kernel_tree_moves eq (finish left) (finish' right)) ->
+    kernel_tree_moves eq (other tt) (other' tt) ->
+    kernel_tree_moves eq
+      (dispatch_residuals universes locals (K.encode lhs) (K.encode rhs) finish other)
+      (dispatch_residuals universes (insert locals) (K.encode (move lhs)) (K.encode (move rhs)) finish' other').
+Proof.
+  intros under eta finish finish' other other' finish_moves other_moves.
+  unfold dispatch_residuals. cbn [K.syntax]. rewrite (insert_term_eqb rename inverse undo).
+  destruct (eqb_template_term lhs rhs); [apply finish_moves; constructor|].
+  destruct lhs, rhs; cbn [K.map_free K.map_free_step K.syntax];
+    try solve [apply finish_moves; constructor | exact other_moves].
+  all: try solve [apply finish_moves; apply under].
+  all: try solve [
+    match goal with
+    | |- context [H.eta_body {| K.syntax := ?raw |}] =>
+      let mapped := fresh in
+      pose proof (eta raw) as mapped;
+      cbn [K.map_free K.map_free_step K.syntax] in mapped;
+      rewrite mapped; apply finish_moves, under
+    end].
+  all: match goal with
+  | |- context [ReflectEq.eqb (binder_relevance ?left) (binder_relevance ?right)] =>
+    destruct (ReflectEq.eqb (binder_relevance left) (binder_relevance right))
+  end.
+  - apply finish_moves, comparison_then_moves. intros []. apply under.
+  - apply finish_moves. constructor.
+Qed.
+
+Local Lemma native_disjoint_moves lhs rhs :
+  template_native_disjoint (move lhs) (move rhs) = template_native_disjoint lhs rhs.
+Proof. destruct lhs, rhs; reflexivity. Qed.
+
+Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison).
+Context (valid_context : K.context -> Prop).
+Hypothesis relevance_moves : forall locals subject, valid_context locals ->
+  H.term_relevance declarations (insert locals) (renamed subject) =
+  H.term_relevance declarations locals subject.
+Hypothesis shortcut_moves : forall lhs rhs,
+  template_partial_shortcut (move lhs) (move rhs) = template_partial_shortcut lhs rhs.
+Hypothesis neutral_moves : forall locals lhs rhs, valid_context locals ->
+  comparison_tree_moves insert rename
+    (compare_neutral_step declarations universes locals lhs rhs)
+    (compare_neutral_step declarations universes (insert locals) (renamed lhs) (renamed rhs)).
+Hypothesis binder_moves : forall locals name domain left right, valid_context locals ->
+  comparison_tree_moves insert rename (under_binder locals name domain left right)
+    (under_binder (insert locals) name (move domain)
+      (K.map_free rename 1 left) (K.map_free rename 1 right)).
+Hypothesis eta_moves : forall subject,
+  H.eta_body (K.encode (move subject)) = K.map_free rename 1 (H.eta_body (K.encode subject)).
+
+Local Lemma residual_moves locals lhs rhs finish finish' other other' :
+  valid_context locals ->
+  (forall left right, comparison_tree_moves insert rename left right ->
+    kernel_tree_moves eq (finish (K.encode lhs) (K.encode rhs) left)
+      (finish' (K.encode (move lhs)) (K.encode (move rhs)) right)) ->
+  kernel_tree_moves eq (other locals (K.encode lhs) (K.encode rhs))
+    (other' (insert locals) (K.encode (move lhs)) (K.encode (move rhs))) ->
+  kernel_tree_moves eq
+    (coupled_residuals_with universes locals (K.encode lhs) (K.encode rhs) finish other)
+    (coupled_residuals_with universes (insert locals) (K.encode (move lhs)) (K.encode (move rhs))
+      finish' other').
+Proof.
+  intros valid lift fallback.
+  unfold coupled_residuals_with. cbn [K.syntax]. rewrite shortcut_moves.
+  destruct (template_partial_shortcut lhs rhs).
+  - constructor. reflexivity.
+  - apply dispatch_head_moves; [intros; now apply binder_moves|exact eta_moves|exact lift|exact fallback].
+Qed.
+
+Local Lemma comparison_in_kernel_moves q finish finish' other other' :
+  (forall lhs rhs left right, comparison_tree_moves insert rename left right ->
+    kernel_tree_moves eq (finish (K.encode lhs) (K.encode rhs) left)
+      (finish' (K.encode (move lhs)) (K.encode (move rhs)) right)) ->
+  (match q with compare locals _ _ | compare_neutral locals _ _ => valid_context locals end) ->
+  (forall locals lhs rhs, valid_context locals -> kernel_tree_moves eq (other locals lhs rhs)
+    (other' (insert locals) (renamed lhs) (renamed rhs))) ->
+  kernel_tree_moves eq
+    (comparison_in_kernel_with declarations universes q finish other)
+    (comparison_in_kernel_with declarations universes (moved_request insert rename q) finish' other').
+Proof.
+  intros lift valid fallback.
+  destruct q as [locals [lhs] [rhs]|locals lhs rhs].
+  2: { unfold comparison_in_kernel_with. cbn [moved_request dispatch_comparison].
+       apply lift_comparison_moves, neutral_moves; assumption. }
+  unfold comparison_in_kernel_with. cbn [moved_request dispatch_comparison].
+  rewrite relevance_moves by exact valid.
+  destruct (H.term_relevance declarations locals (K.encode lhs)) as [[|]|];
+    try solve [constructor; reflexivity].
+  cbn [K.syntax]. rewrite shortcut_moves.
+  destruct (template_partial_shortcut lhs rhs); try solve [constructor; reflexivity].
+  rewrite native_disjoint_moves.
+  destruct (template_native_disjoint lhs rhs); try solve [constructor; reflexivity].
+  pose proof (relevance_moves locals (K.encode rhs) valid) as right_relevance.
+  cbn [K.syntax] in right_relevance.
+  unfold H.term_relevance in right_relevance |- *.
+  rewrite right_relevance.
+  destruct (H.relevance_at declarations locals [] (H.K.syntax (K.encode rhs))) as [[|]|];
+    try solve [constructor; reflexivity].
+  apply (kernel_call_moves eq (exposure_request locals Relevant (K.encode lhs))).
+  intros [left].
+  apply (kernel_call_moves eq (exposure_request locals Relevant (K.encode rhs))).
+  intros [right].
+  change (kernel_tree_moves eq
+    (coupled_residuals_with universes locals (K.encode left) (K.encode right) finish other)
+    (coupled_residuals_with universes (insert locals) (K.encode (move left)) (K.encode (move right))
+      finish' other')).
+  exact (residual_moves locals left right finish finish' other other' valid
+    (lift left right) (fallback locals (K.encode left) (K.encode right) valid)).
+Qed.
+
+Lemma sorted_kernel_step_moves unfolds locals lhs rhs :
+  valid_context locals ->
+  kernel_tree_moves eq (kernel_step declarations universes unfolds (sorted_comparison_request locals lhs rhs))
+    (kernel_step declarations universes unfolds
+      (moved_kernel_request (sorted_comparison_request locals lhs rhs))).
+Proof.
+  intro valid. apply comparison_in_kernel_moves.
+  - intros. now apply lift_sorted_products_moves.
+  - exact valid.
+  - intros. apply lift_comparison_moves, neutral_moves; assumption.
+Qed.
+
+Lemma comparison_kernel_step_moves unfolds q :
+  (match q with compare locals _ _ | compare_neutral locals _ _ => valid_context locals end) ->
+  (forall locals lhs rhs, valid_context locals ->
+    kernel_tree_moves eq (compare_coupled_other declarations universes locals lhs rhs)
+      (compare_coupled_other declarations universes (insert locals) (renamed lhs) (renamed rhs))) ->
+  kernel_tree_moves eq (kernel_step declarations universes unfolds (comparison_request q))
+    (kernel_step declarations universes unfolds (moved_kernel_request (comparison_request q))).
+Proof.
+  intros valid fallback. apply comparison_in_kernel_moves; [|exact valid|exact fallback].
+  intros. now apply lift_comparison_moves.
+Qed.
+
+End DispatchInsertion.
+
+Section CallsBelowContext.
+Local Definition includes_context (base locals : K.context) : Prop :=
+  exists fields, locals = fields ++ base.
+
+Local Lemma includes_context_refl base : includes_context base base.
+Proof. exists []. reflexivity. Qed.
+
+Local Lemma includes_context_app base locals fields :
+  includes_context base locals -> includes_context base (fields ++ locals).
+Proof. intros [opened ->]. exists (fields ++ opened). now rewrite <- app_assoc. Qed.
+
+Local Definition comparison_locals q :=
+  match q with compare locals _ _ | compare_neutral locals _ _ => locals end.
+
+Local Definition kernel_locals q :=
+  match q with
+  | comparison_request cmp => comparison_locals cmp
+  | sorted_comparison_request locals _ _ | exposure_request locals _ _ => locals
+  end.
+
+Local Fixpoint calls_in {Q : Type} {R : Q -> Type} {A : Type}
+    (valid : Q -> Prop) (tree : orec Q R A) : Prop :=
+  match tree with
+  | o_ret _ => True
+  | o_grd P k => forall proof : P, calls_in valid (k proof)
+  | o_rec q k => valid q /\ forall response, calls_in valid (k response)
+  end.
+
+Local Lemma calls_bind {Q : Type} {R : Q -> Type} {A B : Type} (valid : Q -> Prop)
+    (source : orec Q R A) (next : A -> orec Q R B) :
+  calls_in valid source ->
+  (forall value, calls_in valid (next value)) ->
+  calls_in valid (orec_bind source next).
+Proof.
+  induction source; cbn [orec_bind calls_in]; intuition auto.
+Qed.
+
+Local Abbreviation comparison_calls base := (calls_in (fun q => includes_context base (comparison_locals q))).
+Local Abbreviation kernel_calls base := (calls_in (fun q => includes_context base (kernel_locals q))).
+
+Local Lemma and_then_calls base q next :
+  includes_context base (comparison_locals q) ->
+  (forall x, comparison_calls base (next x)) ->
+  comparison_calls base (and_then q next).
+Proof. unfold and_then. cbn [calls_in]. intros below continued.
+  split; [exact below|]. intros [[|]|]; cbn [calls_in]; auto.
+Qed.
+
+Local Lemma after_calls base source next :
+  comparison_calls base source ->
+  (forall x, comparison_calls base (next x)) ->
+  comparison_calls base (after source next).
+Proof.
+  intros below continued. apply calls_bind; [exact below|].
+  intros [[|]|]; cbn [calls_in]; auto.
+Qed.
+
+Local Lemma compare_arguments_calls base locals lhs rhs :
+  includes_context base locals -> comparison_calls base (compare_arguments locals lhs rhs).
+Proof.
+  intros below. induction lhs in rhs |- *; destruct rhs;
+    cbn [compare_arguments]; try exact I.
+  apply and_then_calls; [exact below|]. intros []. apply IHlhs.
+Qed.
+
+Local Lemma compare_signatures_calls base locals lhs rhs :
+  includes_context base locals -> comparison_calls base (compare_signatures locals lhs rhs).
+Proof.
+  intros below. induction lhs in rhs |- *; destruct rhs;
+    cbn [compare_signatures]; try exact I.
+  destruct (Nat.eqb (TemplateBasicAst.rarg a) (TemplateBasicAst.rarg d) &&
+    ReflectEq.eqb (binder_relevance (TemplateBasicAst.dname a))
+      (binder_relevance (TemplateBasicAst.dname d))); [|exact I].
+  apply and_then_calls; [exact below|]. intros []. apply IHlhs.
+Qed.
+
+Local Lemma extend_telescope_keeps_context size fields locals :
+  includes_context locals (H.extend_telescope size fields locals).
+Proof.
+  induction fields as [|field fields IH]; cbn [H.extend_telescope].
+  - apply includes_context_refl.
+  - destruct IH as [opened found]. rewrite found.
+    eexists (_ :: opened). reflexivity.
+Qed.
+
+Local Lemma case_under_calls base locals names fields lhs rhs :
+  includes_context base locals ->
+  includes_context base (comparison_locals (case_under locals names fields lhs rhs)).
+Proof.
+  intros [opened ->]. unfold case_under. cbn [comparison_locals].
+  destruct (extend_telescope_keeps_context (length (opened ++ base)) fields (opened ++ base))
+    as [extension ->]. apply includes_context_app. now exists opened.
+Qed.
+
+Local Lemma compare_branches_calls base locals ci md id p index lhs rhs :
+  includes_context base locals ->
+  comparison_calls base (compare_branches locals ci md id p index lhs rhs).
+Proof.
+  intros below. induction lhs as [|lhs left IH] in index, rhs |- *;
+    destruct rhs as [|rhs right]; cbn [compare_branches]; try exact I.
+  destruct (Untyped.context_relevances (Ast.bcontext lhs) (Ast.bcontext rhs)); [|exact I].
+  destruct (nth_error (Ast.Env.ind_ctors id) index) as [ctor|]; [|exact I].
+  destruct (H.case_fields (length locals) (ci_ind ci) (Ast.puinst p) md ctor
+    (Ast.pparams p) (Ast.bcontext lhs)) as [fields|]; [|exact I].
+  apply and_then_calls; [now apply case_under_calls|].
+  intros []. apply IH.
+Qed.
+
+Local Lemma compare_case_calls base declarations universes locals ci p q lhs rhs left right :
+  includes_context base locals ->
+  comparison_calls base (compare_case declarations universes locals ci p q lhs rhs left right).
+Proof.
+  intro below. unfold compare_case.
+  destruct (template_inductive declarations (ci_ind ci)) as [[md id]|]; [|exact I].
+  apply after_calls; [exact I|]. intros [].
+  apply after_calls; [now apply compare_arguments_calls|]. intros [].
+  apply after_calls.
+  - destruct (Ast.pinvert p), (Ast.pinvert q); try exact I. now apply compare_arguments_calls.
+  - intros []. apply and_then_calls; [exact below|]. intros [].
+    destruct (Untyped.context_relevances (Ast.pcontext p) (Ast.pcontext q)); [|exact I].
+    destruct (H.case_predicate (length locals) ci md id p) as [fields|]; [|exact I].
+    apply and_then_calls; [now apply case_under_calls|].
+    intros []. now apply compare_branches_calls.
+Qed.
+
+
+Local Lemma compare_recursive_calls base locals lhs rhs :
+  includes_context base locals -> comparison_calls base (compare_recursive locals lhs rhs).
+Proof.
+  intro below. unfold compare_recursive.
+  destruct (Nat.eqb (length lhs) (length rhs)); [|exact I].
+  apply after_calls; [now apply compare_signatures_calls|]. intros [].
+  apply compare_arguments_calls.
+  destruct (K.recursive_context_extends locals lhs) as [fields ->].
+  now apply includes_context_app.
+Qed.
+
+Local Lemma compare_neutral_calls base declarations universes locals lhs rhs :
+  includes_context base locals ->
+  comparison_calls base (compare_neutral_step declarations universes locals lhs rhs).
+Proof.
+  intros below. unfold compare_neutral_step.
+  destruct (equal_stuck_heads (K.syntax lhs) (K.syntax rhs)); [exact I|].
+  destruct (K.syntax lhs), (K.syntax rhs); try exact I;
+    try solve [repeat match goal with
+      | |- comparison_calls _ (if ?b then _ else _) => destruct b
+      | |- comparison_calls _ (match ?q with _ => _ end) => destruct q
+      end; exact I].
+  all: repeat match goal with
+    | |- comparison_calls _ (if ?b then _ else _) => destruct b
+    | |- comparison_calls _ (match ?q with _ => _ end) => destruct q
+    end.
+  all: try exact I.
+  all: try solve [split; [exact below|intros; exact I]].
+  all: try solve [now apply compare_arguments_calls].
+  all: try solve [now apply compare_case_calls].
+  all: try solve [now apply compare_recursive_calls].
+  all: repeat (apply and_then_calls; [exact below|intros []]).
+  all: now apply compare_arguments_calls.
+Qed.
+
+Local Lemma under_binder_calls base locals na dom lhs rhs :
+  includes_context base locals ->
+  comparison_calls base (under_binder locals na dom lhs rhs).
+Proof.
+  intros below. cbn [under_binder compare_child comparison_locals calls_in].
+  split; [exact (includes_context_app base locals [_] below)|intros; exact I].
+Qed.
+
+Local Lemma lift_comparison_calls base tree :
+  comparison_calls base tree -> kernel_calls base (lift_comparison tree).
+Proof.
+  induction tree as [|? ? IH|q ? IH]; cbn [lift_comparison calls_in]; auto.
+  intros [below continued]. split; [exact below|].
+  intro value. now apply IH.
+Qed.
+
+Local Lemma lift_sorted_children_calls base tree :
+  comparison_calls base tree -> kernel_calls base (lift_sorted_children tree).
+Proof.
+  induction tree as [|? ? IH|q ? IH]; cbn [lift_sorted_children calls_in]; auto.
+  intros [below continued]. destruct q; split; try exact below; intro value; now apply IH.
+Qed.
+
+Local Lemma lift_sorted_products_calls base lhs rhs tree :
+  comparison_calls base tree -> kernel_calls base (lift_sorted_products lhs rhs tree).
+Proof.
+  intro below. unfold lift_sorted_products. destruct (K.syntax lhs), (K.syntax rhs).
+  all: first [exact (lift_comparison_calls base tree below)
+             |exact (lift_sorted_children_calls base tree below)].
+Qed.
+
+Local Lemma residual_calls base universes locals lhs rhs
+    (finish : comparison_tree -> orec kernel_request kernel_response (option bool))
+    (other : unit -> orec kernel_request kernel_response (option bool)) :
+  includes_context base locals ->
+  (forall tree, comparison_calls base tree -> kernel_calls base (finish tree)) ->
+  (forall x, kernel_calls base (other x)) ->
+  kernel_calls base (dispatch_residuals universes locals lhs rhs finish other).
+Proof.
+  intros below process fallback. unfold dispatch_residuals.
+  destruct (eqb_template_term (K.syntax lhs) (K.syntax rhs)); [now apply process|].
+  destruct (K.syntax lhs), (K.syntax rhs); try now apply process; try now apply fallback;
+    try solve [apply process, under_binder_calls; exact below].
+  all: try solve [apply fallback].
+  all: repeat lazymatch goal with
+    | |- context [ReflectEq.eqb (binder_relevance ?left) (binder_relevance ?right)] =>
+        destruct (ReflectEq.eqb (binder_relevance left) (binder_relevance right))
+    end.
+  all: try solve [apply process; exact I].
+  all: try solve [apply process, under_binder_calls; exact below].
+  all: apply process, and_then_calls; [exact below|]. intros [].
+  all: now apply under_binder_calls.
+Qed.
+
+Local Lemma apply_carrier_argument_calls base locals arg source :
+  includes_context base locals -> kernel_calls base source ->
+  kernel_calls base (apply_carrier_argument locals source arg).
+Proof.
+  intros below source_calls. unfold apply_carrier_argument.
+  apply calls_bind; [exact source_calls|].
+  intros [ty|]; cbn [calls_in kernel_locals]; auto.
+Qed.
+
+Local Lemma project_carrier_calls base declarations locals p recv source :
+  includes_context base locals -> kernel_calls base source ->
+  kernel_calls base (project_carrier declarations locals p recv source).
+Proof.
+  intros below source_calls. unfold project_carrier.
+  apply calls_bind; [exact source_calls|].
+  intros [ty|]; cbn [calls_in kernel_locals]; auto.
+Qed.
+
+Local Lemma infer_carrier_calls base declarations universes locals raw :
+  includes_context base locals ->
+  kernel_calls base (infer_coupled_carrier declarations universes locals raw).
+Proof.
+  intro below. unfold infer_coupled_carrier.
+  destruct (carrier_hint declarations universes locals raw); [exact I|].
+  induction raw as
+    [n|var|ev args|s|x IHx cast A IHA|na A IHA B IHB|na A IHA b IHb
+     |na v IHv A IHA b IHb|f IHf args|kn inst|ind inst|ind index inst
+     |ci p recv IHrecv branches|p recv IHrecv|ds idx|ds idx|w|fl|str|inst xs def IHdef ty IHty|ind n|names payload body IHbody];
+    cbn [infer_carrier_fallback]; try exact I.
+  - destruct (TemplateRecovery.ordinary_template_head f); [|exact I].
+    revert IHf. generalize (infer_carrier_fallback declarations universes locals f).
+    induction args as [|arg args IH]; intros source moved; [exact moved|].
+    cbn [fold_left]. apply IH. now apply apply_carrier_argument_calls.
+  - now apply project_carrier_calls.
+Qed.
+
+Local Lemma compare_record_calls base locals fields lhs rhs :
+  includes_context base locals ->
+  comparison_calls base (compare_record_fields locals fields lhs rhs).
+Proof.
+  intro below. unfold compare_record_fields. now apply compare_arguments_calls.
+Qed.
+
+Local Lemma compare_right_fallback_calls base declarations universes locals lhs rhs :
+  includes_context base locals ->
+  comparison_calls base (compare_right_record_or_neutral declarations universes locals lhs rhs).
+Proof.
+  intro below. unfold compare_right_record_or_neutral.
+  destruct (record_fields_hint declarations universes locals rhs);
+    auto using compare_record_calls, compare_neutral_calls.
+Qed.
+
+Local Lemma carrier_selection_calls base declarations locals lhs rhs ty tree :
+  includes_context base locals ->
+  compare_at_carrier declarations locals lhs rhs ty = Some tree ->
+  comparison_calls base tree.
+Proof.
+  intros below selected. unfold compare_at_carrier in selected.
+  destruct (product_carrier ty) as [[na dom]|]; [|].
+  - injection selected as <-. now apply under_binder_calls.
+  - destruct (Untyped.record_projections_of declarations (K.syntax ty)); cbn [option_map] in selected;
+      [|discriminate].
+    injection selected as <-. now apply compare_record_calls.
+Qed.
+
+Local Lemma compare_coupled_other_calls base declarations universes locals lhs rhs :
+  includes_context base locals ->
+  kernel_calls base (compare_coupled_other declarations universes locals lhs rhs).
+Proof.
+  intro below. unfold compare_coupled_other. cbv zeta.
+  assert (fallback : kernel_calls base
+    (lift_comparison (compare_right_record_or_neutral declarations universes locals lhs rhs))).
+  { apply lift_comparison_calls. now apply compare_right_fallback_calls. }
+  destruct (raw_inductive_head (K.syntax lhs) || raw_inductive_head (K.syntax rhs)); [exact fallback|].
+  apply calls_bind; [now apply infer_carrier_calls|].
+  intros [ty|]; [|exact fallback].
+  destruct (compare_at_carrier declarations locals lhs rhs ty) as [tree|] eqn:selected.
+  - apply lift_comparison_calls. exact (carrier_selection_calls base declarations locals lhs rhs ty tree below selected).
+  - destruct (carrier_already_exposed ty); [exact fallback|].
+    cbn [calls_in kernel_locals]. split; [exact below|].
+    intro head. destruct (compare_at_carrier declarations locals lhs rhs head) as [tree|] eqn:selected_head;
+      [|exact fallback].
+    apply lift_comparison_calls.
+    exact (carrier_selection_calls base declarations locals lhs rhs head tree below selected_head).
+Qed.
+
+Local Lemma comparison_in_kernel_calls base declarations universes q finish other :
+  includes_context base (comparison_locals q) ->
+  (forall lhs rhs tree, comparison_calls base tree -> kernel_calls base (finish lhs rhs tree)) ->
+  (forall locals lhs rhs, includes_context base locals -> kernel_calls base (other locals lhs rhs)) ->
+  kernel_calls base (comparison_in_kernel_with declarations universes q finish other).
+Proof.
+  intros below process fallback.
+  unfold comparison_in_kernel_with, dispatch_comparison.
+  destruct q as [locals lhs rhs|locals lhs rhs].
+  - destruct (H.term_relevance declarations locals lhs) as [[|]|]; try exact I.
+    destruct (template_partial_shortcut (K.syntax lhs) (K.syntax rhs)); [exact I|].
+    destruct (template_native_disjoint (K.syntax lhs) (K.syntax rhs)); [exact I|].
+    destruct (H.term_relevance declarations locals rhs) as [[|]|]; try exact I.
+    cbn [calls_in kernel_locals]. split; [exact below|]. intro left.
+    split; [exact below|]. intro right.
+    unfold coupled_residuals_with.
+    destruct (template_partial_shortcut (K.syntax left) (K.syntax right)); [exact I|].
+    apply residual_calls; [exact below|apply process|]. intros []. now apply fallback.
+  - apply lift_comparison_calls. now apply compare_neutral_calls.
+Qed.
+
+Local Lemma kernel_moves_observed_below {A B} (result_moves : A -> B -> Prop)
+    insert rename base declarations universes unfolds source target answer :
+  kernel_tree_moves insert rename result_moves source target ->
+  kernel_calls base source ->
+  orec_returns_with (kernel_step declarations universes unfolds)
+    (fun q v => includes_context base (kernel_locals q) ->
+      graph (kernel_step declarations universes unfolds) (moved_kernel_request insert rename q)
+        (moved_reply insert rename q v))
+    source answer ->
+  exists result, result_moves answer result /\
+    orec_returns (kernel_step declarations universes unfolds) target result.
+Proof.
+  intros moved. induction moved in answer |- *; intros within observed.
+  - apply orec_returns_with_ret_inv in observed as <-.
+    exists rhs. split; [exact H|constructor].
+  - apply orec_returns_with_call_inv in observed as [value [_ [moved continued]]].
+    destruct within as [called within].
+    destruct (H0 value _ (within value) continued) as [result [agrees ran]].
+    exists result. split; [exact agrees|].
+    eapply returns_call with (a := moved_kernel_request insert rename query) (value := moved_reply insert rename query value).
+    + exact (moved called).
+    + exact ran.
+Qed.
+
+End CallsBelowContext.
+
+
+Section ComparisonUnderInsertion.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (declarations : Ast.Env.global_declarations)
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+  (universes : template_universe_comparison) (unfolds : kername -> bool)
+  (prefix extra : K.context).
+
+Local Abbreviation insert := (K.insert_context_at prefix extra).
+Local Abbreviation shift := (K.weaken_name (length prefix) (length extra)).
+Local Abbreviation weakened := (K.weaken (length prefix) (length extra)).
+Local Abbreviation map_fields := (H.map_telescope shift 0).
+Local Abbreviation step := (kernel_step declarations universes unfolds).
+
+Local Definition unshift name :=
+  if name <=? length prefix then name else name - length extra.
+
+Local Lemma unshift_shift name : unshift (shift name) = name.
+Proof.
+  unfold unshift, K.weaken_name.
+  destruct (name <=? length prefix) eqn:in_range.
+  - now rewrite in_range.
+  - apply Nat.leb_gt in in_range.
+    rewrite (proj2 (Nat.leb_gt (length extra + name) (length prefix))) by lia.
+    lia.
+Qed.
+
+Local Lemma insertion_shortcut lhs rhs :
+  template_partial_shortcut (K.map_free shift 0 lhs) (K.map_free shift 0 rhs) =
+  template_partial_shortcut lhs rhs.
+Proof.
+  destruct (template_partial_shortcut lhs rhs) eqn:original.
+  - now apply TemplateLNKernelShortcuts.map_free_shortcut.
+  - destruct (template_partial_shortcut (K.map_free shift 0 lhs) (K.map_free shift 0 rhs))
+      eqn:weakened_shortcut; [|reflexivity].
+    pose proof (TemplateLNKernelShortcuts.map_free_shortcut unshift _ 0 _ weakened_shortcut) as reflected.
+    rewrite !K.map_free_cancel in reflected by apply unshift_shift.
+    congruence.
+Qed.
+
+Local Lemma insertion_length_bound locals :
+  includes_context prefix locals -> length prefix <= length locals.
+Proof. intros [opened ->]. rewrite length_app. lia. Qed.
+
+Local Lemma inserted_open_binders locals :
+  includes_context prefix locals ->
+  forall count body,
+  K.open_binders (length (insert locals)) count (K.encode (K.map_free shift count body)) =
+  weakened (K.open_binders (length locals) count (K.encode body)).
+Proof.
+  intros kept count body.
+  rewrite K.insert_context_at_length by now apply insertion_length_bound.
+  symmetry. apply K.weaken_open_binders. now apply insertion_length_bound.
+Qed.
+
+Local Lemma inserted_binder locals :
+  includes_context prefix locals ->
+  forall name domain left right,
+    comparison_tree_moves insert shift (under_binder locals name domain left right)
+      (under_binder (insert locals) name (K.map_free shift 0 domain)
+        (K.map_free shift 1 left) (K.map_free shift 1 right)).
+Proof.
+  intros kept name domain left right.
+  apply under_binder_moves.
+  - change (insert ([TemplateBasicAst.mkdecl name None (K.encode domain)] ++ locals) =
+      TemplateBasicAst.mkdecl name None (K.encode (K.map_free shift 0 domain)) :: insert locals).
+    rewrite K.insert_context_at_extension by now apply insertion_length_bound.
+    reflexivity.
+  - intro body. rewrite K.insert_context_at_length by now apply insertion_length_bound.
+    symmetry. apply K.weaken_open_binder. now apply insertion_length_bound.
+Qed.
+
+Local Lemma inserted_telescope locals :
+  includes_context prefix locals ->
+  forall fields,
+  H.extend_telescope (length (insert locals)) (map_fields fields) (insert locals) =
+    insert (H.extend_telescope (length locals) fields locals).
+Proof.
+  intros [opened ->] fields.
+  rewrite K.insert_context_at_prefix.
+  pose proof (H.extend_telescope_insert prefix extra opened fields) as extends.
+  cbv zeta in extends.
+  change (H.extend_telescope (length (K.insert_context prefix extra opened)) (map_fields fields)
+      (K.insert_context prefix extra opened) =
+    K.insert_context prefix extra (H.extend_telescope (length (opened ++ prefix)) fields opened)) in extends.
+  rewrite extends.
+  rewrite (H.extend_telescope_prefix _ _ (opened ++ prefix)).
+  rewrite app_assoc, K.insert_context_at_prefix.
+  unfold K.insert_context. rewrite map_app.
+  rewrite (H.extend_telescope_prefix _ _ opened).
+  rewrite map_app. now rewrite <- !app_assoc.
+Qed.
+
+Local Lemma recursive_context_map_body locals defs (f g g' : Ast.term -> Ast.term) :
+  K.recursive_context locals (map (TemplateBasicAst.map_def f g) defs) =
+  K.recursive_context locals (map (TemplateBasicAst.map_def f g') defs).
+Proof.
+  unfold K.recursive_context.
+  generalize (length locals) as size.
+  generalize 0 as added.
+  revert locals. induction defs as [|d defs IH]; intros added size locals.
+  - reflexivity.
+  - cbn [map K.extend_recursive_context TemplateBasicAst.map_def
+      TemplateBasicAst.dname TemplateBasicAst.dtype].
+    apply IH.
+Qed.
+
+Local Lemma inserted_recursive locals :
+  includes_context prefix locals ->
+  forall defs,
+    K.recursive_context (insert locals) (mapped_block shift defs) =
+      insert (K.recursive_context locals defs).
+Proof.
+  intros [opened ->] defs.
+  rewrite K.insert_context_at_prefix.
+  destruct (K.recursive_context_insert prefix extra opened defs) as [fields [before after]].
+  rewrite before, app_assoc, K.insert_context_at_prefix.
+  etransitivity; [|exact after].
+  unfold mapped_block.
+  apply recursive_context_map_body.
+Qed.
+
+Local Lemma neutral_under_insertion locals :
+  includes_context prefix locals ->
+  forall lhs rhs,
+  comparison_tree_moves insert shift
+    (compare_neutral_step declarations universes locals lhs rhs)
+    (compare_neutral_step declarations universes (insert locals) (weakened lhs) (weakened rhs)).
+Proof.
+  intros kept [lhs] [rhs]. apply (compare_neutral_moves insert shift unshift unshift_shift).
+  - intros ci p q left right bs cs.
+    destruct (template_inductive declarations ci.(ci_ind)) as [[md idecl]|] eqn:lookup.
+    + eapply (compare_case_moves insert shift map_fields locals).
+      * exact (inserted_telescope locals kept).
+      * exact (inserted_open_binders locals kept).
+      * exact lookup.
+      * intros. eapply H.translated_case_fields_moves; eassumption.
+      * eapply H.translated_case_predicate_moves; eassumption.
+    + unfold compare_case. rewrite lookup. constructor.
+  - intros defs other. apply compare_recursive_moves.
+    + now apply inserted_recursive.
+    + now apply inserted_open_binders.
+Qed.
+
+Local Lemma relevance_under_insertion locals subject :
+  includes_context prefix locals ->
+  H.term_relevance declarations (insert locals) (weakened subject) =
+    H.term_relevance declarations locals subject.
+Proof.
+  intros [opened ->]. rewrite K.insert_context_at_prefix.
+  now apply H.relevance_context_insertion.
+Qed.
+
+Local Lemma sorted_step_under_insertion locals lhs rhs :
+  includes_context prefix locals ->
+  kernel_tree_moves insert shift eq (step (sorted_comparison_request locals lhs rhs))
+    (step (moved_kernel_request insert shift (sorted_comparison_request locals lhs rhs))).
+Proof.
+  intro kept.
+  eapply (sorted_kernel_step_moves insert shift unshift unshift_shift declarations universes
+    (includes_context prefix)).
+  - exact relevance_under_insertion.
+  - exact insertion_shortcut.
+  - intros. now apply neutral_under_insertion.
+  - intros. now apply inserted_binder.
+  - exact (H.eta_body_map_free shift).
+  - exact kept.
+Qed.
+
+Local Lemma scoped_translated_context Γ :
+  wf_local Σ Γ ->
+  forall i d, nth_error (trans_local Γ) i = Some d ->
+    Ast.closedn (length (trans_local Γ) - S i) (TemplateBasicAst.decl_type d) = true /\
+    (forall b, TemplateBasicAst.decl_body d = Some b ->
+      Ast.closedn (length (trans_local Γ) - S i) b = true).
+Proof.
+  intro formed.
+  pose proof (PCUICClosedTyp.closed_wf_local wfΣ formed) as scope.
+  clear formed wfΣ.
+  induction Γ as [|decl tail IH]; intros [|i] d found; try discriminate.
+  all: rewrite PCUICClosed.closedn_ctx_cons in scope.
+  all: apply Bool.andb_true_iff in scope as [rest current].
+  - cbn [trans_local map] in found. injection found as <-.
+    rewrite trans_local_length. cbn [length].
+    replace (S (length tail) - 1) with (length tail) by lia.
+    unfold PCUICAst.closed_decl, test_decl in current.
+    cbn [Nat.add] in current.
+    destruct decl as [na [body|] ty]; cbn [trans_decl decl_type decl_body
+      TemplateBasicAst.decl_type TemplateBasicAst.decl_body] in *.
+    + apply andb_true_iff in current as [body_scope type_scope].
+      split; [now apply nested_trans_closed|].
+      intros b eq. injection eq as <-. now apply nested_trans_closed.
+    + split; [now apply nested_trans_closed|discriminate].
+  - exact (IH rest i d found).
+Qed.
+
+
+Section ExposureUnderInsertion.
+Context (base : context) (formed : wf_local Σ base)
+  (quoted_prefix : prefix = K.read_context (trans_local base)).
+Local Lemma ordinary_under_insertion locals rel subject endpoint :
+  includes_context prefix locals ->
+  H.reduce_head declarations universes unfolds locals rel subject ↦ endpoint ->
+  H.reduce_head declarations universes unfolds (insert locals) rel
+    (weakened subject) ↦ weakened endpoint.
+Proof.
+  intros [opened ->] observed.
+  rewrite quoted_prefix in *.
+  rewrite K.insert_context_at_prefix.
+  apply (H.reduce_head_under_insertion wfΣ declarations translated
+    universes unfolds (trans_local base) extra opened (scoped_translated_context base formed) rel subject endpoint).
+  exact observed.
+Qed.
+
+Local Lemma prepare_under_insertion locals rel subject :
+  includes_context prefix locals ->
+  H.prepare_singleton_request declarations universes (insert locals) rel (weakened subject) =
+  option_map (fun plan =>
+    {| H.singleton_locals := insert plan.(H.singleton_locals);
+       H.singleton_left := weakened plan.(H.singleton_left);
+       H.singleton_right := weakened plan.(H.singleton_right);
+       H.singleton_finish := fun _ => option_map weakened (plan.(H.singleton_finish) tt) |})
+    (H.prepare_singleton_request declarations universes locals rel subject).
+Proof.
+  intros [opened ->].
+  rewrite quoted_prefix in *.
+  rewrite K.insert_context_at_prefix.
+  exact (H.prepare_singleton_under_insertion wfΣ declarations translated
+    universes (trans_local base) extra opened rel subject).
+Qed.
+
+Local Lemma singleton_extends_prefix locals rel subject plan :
+  includes_context prefix locals ->
+  H.prepare_singleton_request declarations universes locals rel subject = Some plan ->
+  includes_context prefix (H.singleton_locals plan).
+Proof.
+  intros [opened ->] found.
+  pose proof (H.prepare_singleton_request_contexts declarations universes
+    (opened ++ prefix) (opened ++ prefix) rel subject eq_refl) as observed.
+  rewrite found in observed. depelim observed.
+  exists (fields ++ opened). now rewrite <- app_assoc.
+Qed.
+Local Lemma lift_bind_with_inv {A B} (Q : forall q, kernel_response q -> Prop)
+  (m : partial A) (next : A -> orec kernel_request kernel_response B) (result : B) :
+  orec_returns_with step Q (orec_bind (o_lift m) next) result ->
+  exists x, m ↦ x /\ orec_returns_with step Q (next x) result.
+Proof.
+  unfold o_lift. cbn [orec_bind]. intro observed. depelim observed.
+  exists (value m h). split.
+  - apply (proj2 (hasdef_equiv m (value m h) h)). reflexivity.
+  - exact observed.
+Qed.
+
+Local Definition kernel_observation_moves (q : kernel_request) (answer : kernel_response q) : Prop :=
+  includes_context prefix (kernel_locals q) ->
+  graph step ((moved_kernel_request insert shift q)) ((moved_reply insert shift q answer)).
+
+Lemma exposure_step_moves locals rel subject endpoint :
+  orec_returns_with step kernel_observation_moves
+    (step (exposure_request locals rel subject)) endpoint ->
+  kernel_observation_moves (exposure_request locals rel subject) endpoint.
+Proof.
+  unfold kernel_step. destruct rel;
+    cbn [expose_in_kernel kernel_observation_moves moved_kernel_request moved_reply K.syntax].
+  2: { intros observed kept. depelim observed. constructor. }
+  intros observed kept.
+  apply lift_bind_with_inv in observed as [exposed [head_observed observed]].
+  unfold moved_kernel_request, moved_reply, graph.
+  unfold kernel_step. cbn [expose_in_kernel]. apply orec_returns_graph.
+  eapply orec_returns_bind; [exact (o_lift_returns _ _ _ (ordinary_under_insertion locals Relevant subject exposed kept head_observed))|].
+  cbn zeta in observed |- *.
+  rewrite (prepare_under_insertion locals Relevant exposed kept).
+  destruct (H.prepare_singleton_request declarations universes locals Relevant exposed) as [plan|] eqn:planned.
+  2: { apply orec_returns_with_ret_inv in observed as <-. constructor. }
+  cbn [option_map H.singleton_locals H.singleton_left H.singleton_right H.singleton_finish].
+  apply orec_returns_with_call_inv in observed as [decision [_ [moved_guard continued]]].
+  eapply returns_call with
+    (a := sorted_comparison_request (insert plan.(H.singleton_locals))
+      (weakened plan.(H.singleton_left)) (weakened plan.(H.singleton_right)))
+    (value := decision).
+  - exact (moved_guard (singleton_extends_prefix locals Relevant exposed plan kept planned)).
+  - destruct decision as [[|]|]; try (apply orec_returns_with_ret_inv in continued as <-; constructor).
+    destruct (H.singleton_finish plan tt) as [next|].
+    2: { apply orec_returns_with_ret_inv in continued as <-. constructor. }
+    apply orec_returns_with_call_inv in continued as [result [_ [moved returned]]].
+    apply orec_returns_with_ret_inv in returned as <-.
+    eapply returns_call with (a := exposure_request (insert locals) Relevant (weakened next))
+      (value := weakened result); [exact (moved kept)|constructor].
+Qed.
+
+
+
+Local Lemma ordinary_comparison_calls q :
+  includes_context prefix (comparison_locals q) ->
+  calls_in (fun q => includes_context prefix (kernel_locals q)) (step (comparison_request q)).
+Proof.
+  intro kept. cbn [kernel_step].
+  unfold comparison_in_kernel.
+  apply comparison_in_kernel_calls.
+  - exact kept.
+  - intros. now apply lift_comparison_calls.
+  - intros. now apply compare_coupled_other_calls.
+Qed.
+
+Local Lemma sorted_comparison_calls locals x y :
+  includes_context prefix locals ->
+  calls_in (fun q => includes_context prefix (kernel_locals q)) (step (sorted_comparison_request locals x y)).
+Proof.
+  intro kept. cbn [kernel_step].
+  unfold sorted_comparison_in_kernel.
+  apply comparison_in_kernel_calls.
+  - exact kept.
+  - intros. now apply lift_sorted_products_calls.
+  - intros. now apply lift_comparison_calls, compare_neutral_calls.
+Qed.
+
+Local Lemma sorted_step_replays locals lhs rhs answer :
+  orec_returns_with step kernel_observation_moves (step (sorted_comparison_request locals lhs rhs)) answer ->
+  kernel_observation_moves (sorted_comparison_request locals lhs rhs) answer.
+Proof.
+  intros observed kept.
+  pose proof (sorted_step_under_insertion locals lhs rhs kept) as moved.
+  pose proof (sorted_comparison_calls locals lhs rhs kept) as closed.
+  destruct (kernel_moves_observed_below eq insert shift prefix declarations universes unfolds _ _ _
+    moved closed observed) as [result [same replay]].
+  subst result. apply orec_returns_graph. exact replay.
+Qed.
+
+Hypothesis inferred_comparison_replays : forall locals lhs rhs,
+  includes_context prefix locals ->
+  kernel_tree_moves insert shift eq
+    (compare_coupled_other declarations universes locals lhs rhs)
+    (compare_coupled_other declarations universes (insert locals) (weakened lhs) (weakened rhs)).
+
+Local Lemma ordinary_step_replays query answer :
+  orec_returns_with step kernel_observation_moves (step (comparison_request query)) answer ->
+  kernel_observation_moves (comparison_request query) answer.
+Proof.
+  intros observed kept.
+  assert (valid : match query with
+    | compare locals _ _ | compare_neutral locals _ _ => includes_context prefix locals
+    end) by (destruct query; exact kept).
+  pose proof (comparison_kernel_step_moves insert shift unshift unshift_shift declarations universes
+    (includes_context prefix) relevance_under_insertion insertion_shortcut
+    (fun locals lhs rhs kept => neutral_under_insertion locals kept lhs rhs) (fun locals na dom lhs rhs kept => inserted_binder locals kept na dom lhs rhs) (H.eta_body_map_free shift)
+    unfolds query valid inferred_comparison_replays) as moved.
+  pose proof (ordinary_comparison_calls query kept) as closed.
+  destruct (kernel_moves_observed_below eq insert shift prefix declarations universes unfolds _ _ _
+    moved closed observed) as [result [same replay]].
+  subst result. apply orec_returns_graph. exact replay.
+Qed.
+
+Lemma kernel_insertion_observation q answer :
+  graph step q answer -> kernel_observation_moves q answer.
+Proof.
+  apply graph_strong_ind. intros [query|locals lhs rhs|locals rel subject] result _ children.
+  - now apply ordinary_step_replays.
+  - now apply sorted_step_replays.
+  - now apply exposure_step_moves.
+Qed.
+
+Lemma expose_coupled_under_insertion locals rel subject endpoint :
+  includes_context prefix locals ->
+  expose_coupled declarations universes unfolds locals rel subject ↦ endpoint ->
+  expose_coupled declarations universes unfolds (insert locals) rel
+    (weakened subject) ↦ weakened endpoint.
+Proof.
+  intros kept observed.
+  unfold expose_coupled in *.
+  apply (proj1 (computational_pfix_graph_iff step
+    (exposure_request (insert locals) rel (weakened subject)) (weakened endpoint))).
+  exact (kernel_insertion_observation (exposure_request locals rel subject) endpoint
+    (proj2 (computational_pfix_graph_iff step (exposure_request locals rel subject) endpoint) observed)
+    kept).
+Qed.
+
+End ExposureUnderInsertion.
+End ComparisonUnderInsertion.
+
 Section CoupledSoundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}

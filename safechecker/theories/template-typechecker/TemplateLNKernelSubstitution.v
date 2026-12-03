@@ -9533,7 +9533,7 @@ Proof.
     exact (IH (arg :: values) args).
 Qed.
 
-Local Fixpoint map_telescope f outer (fields : Ast.Env.context) : Ast.Env.context :=
+Fixpoint map_telescope f outer (fields : Ast.Env.context) : Ast.Env.context :=
   match fields with
   | [] => []
   | declaration :: tail =>
@@ -10509,22 +10509,18 @@ Proof.
     split; [intros raw impossible; discriminate|now apply IH].
 Qed.
 
-Local Lemma constructor_translated_lookup source declarations ind rawmd rawid k rawcd :
+Local Lemma inductive_translated_lookup source declarations ind rawmd rawid :
   trans_global_decls source = Some declarations ->
   template_inductive declarations ind = Some (rawmd, rawid) ->
-  nth_error rawid.(Ast.Env.ind_ctors) k = Some rawcd ->
-  {md : mutual_inductive_body & {idecl : one_inductive_body & {cd : constructor_body &
+  {md : mutual_inductive_body & {idecl : one_inductive_body &
     lookup_global source ind.(inductive_mind) = Some (InductiveDecl md) /\
     nth_error md.(ind_bodies) ind.(inductive_ind) = Some idecl /\
-    nth_error idecl.(ind_ctors) k = Some cd /\
     trans_minductive_body ind.(inductive_mind) md = Some rawmd /\
     trans_one_ind_body ind.(inductive_mind) (length md.(ind_bodies))
       (length md.(ind_params)) (Instance.of_level_instance (abstract_instance md.(ind_universes)))
-      idecl = Some rawid /\
-    rawcd = trans_constructor_body ind.(inductive_mind) (length md.(ind_bodies))
-      (length md.(ind_params)) (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd}}}.
+      idecl = Some rawid}}.
 Proof.
-  intros translated looked ctors.
+  intros translated looked.
   unfold template_inductive in looked.
   rewrite (template_lookup_translated _ _ _ translated) in looked.
   destruct (lookup_global source (inductive_mind ind)) as [[constant|md]|] eqn:block_lookup;
@@ -10551,6 +10547,27 @@ Proof.
   destruct (template_translated_nth _ _ _ _ _ translated_bodies found)
     as [erased [erased_lookup erase]].
   rewrite body_lookup in erased_lookup. injection erased_lookup as <-.
+  exists md, idecl. repeat split; assumption.
+Qed.
+
+Local Lemma constructor_translated_lookup source declarations ind rawmd rawid k rawcd :
+  trans_global_decls source = Some declarations ->
+  template_inductive declarations ind = Some (rawmd, rawid) ->
+  nth_error rawid.(Ast.Env.ind_ctors) k = Some rawcd ->
+  {md : mutual_inductive_body & {idecl : one_inductive_body & {cd : constructor_body &
+    lookup_global source ind.(inductive_mind) = Some (InductiveDecl md) /\
+    nth_error md.(ind_bodies) ind.(inductive_ind) = Some idecl /\
+    nth_error idecl.(ind_ctors) k = Some cd /\
+    trans_minductive_body ind.(inductive_mind) md = Some rawmd /\
+    trans_one_ind_body ind.(inductive_mind) (length md.(ind_bodies))
+      (length md.(ind_params)) (Instance.of_level_instance (abstract_instance md.(ind_universes)))
+      idecl = Some rawid /\
+    rawcd = trans_constructor_body ind.(inductive_mind) (length md.(ind_bodies))
+      (length md.(ind_params)) (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd}}}.
+Proof.
+  intros translated looked ctors.
+  destruct (inductive_translated_lookup _ _ _ _ _ translated looked)
+    as (md & idecl & block_lookup & found & block_translation & erase).
   pose proof (template_translated_inductive_constructors _ _ _ _ _ _ erase) as constructors.
   rewrite constructors, nth_error_map in ctors.
   destruct (nth_error idecl.(ind_ctors) k) as [cd|] eqn:constructor_lookup; [|discriminate].
@@ -11114,5 +11131,83 @@ Proof.
 Qed.
 
 End InsertionReplay.
+
+
+Section CaseMetadataTransport.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (declarations : Ast.Env.global_declarations)
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+
+Lemma scoped_translated_case_context ind inst rawmd rawid :
+  template_inductive declarations ind = Some (rawmd, rawid) ->
+  let parameters := TemplateBasicAst.map_context (subst_instance inst) rawmd.(Ast.Env.ind_params) in
+  scoped_telescope 0 parameters /\
+  scoped_telescope (length parameters)
+    (TemplateBasicAst.map_context (subst_instance inst) rawid.(Ast.Env.ind_indices)).
+Proof.
+  intro found. cbv zeta.
+  destruct (inductive_translated_lookup _ _ _ _ _ translated found)
+    as (md & idecl & lookup & source_body & block & body).
+  assert (declared : declared_inductive Σ ind md idecl).
+  { split; [now apply lookup_global_Some_if_In|exact source_body]. }
+  pose proof (declared_inductive_closed_pars_indices declared) as scopes.
+  rewrite PCUICClosed.closedn_ctx_app in scopes.
+  apply Bool.andb_true_iff in scopes as [parameters indices].
+  rewrite (template_translated_parameters _ _ _ block),
+    (template_translated_indices _ _ _ _ _ _ body), <- !trans_local_subst_instance,
+    trans_local_length.
+  split; apply scoped_trans_local; rewrite PCUICClosed.closedn_subst_instance_context.
+  - exact parameters.
+  - now rewrite PCUICEnvironment.subst_instance_length.
+Qed.
+
+
+Lemma translated_case_predicate_moves f before after ci md idecl p :
+  template_inductive declarations ci.(ci_ind) = Some (md, idecl) ->
+  case_predicate after ci md idecl (Ast.map_predicate_k id (K.map_free f) 0 p) =
+  option_map (map_telescope f 0) (case_predicate before ci md idecl p).
+Proof.
+  intro found. apply case_predicate_map_free.
+  destruct (scoped_translated_case_context ci.(ci_ind) p.(Ast.puinst) md idecl found) as [parameters types].
+  apply case_indices_map_free; now apply read_closed_telescope.
+Qed.
+
+Lemma translated_case_fields_moves f before after ind inst md idecl index cd params names :
+  template_inductive declarations ind = Some (md, idecl) ->
+  nth_error idecl.(Ast.Env.ind_ctors) index = Some cd ->
+  case_fields after ind inst md cd (map (K.map_free f 0) params) names =
+  option_map (map_telescope f 0) (case_fields before ind inst md cd params names).
+Proof.
+  intros found lookup. apply case_fields_map_free.
+  all: apply (translated_case_metadata_scoped wfΣ declarations translated f before after
+    ind inst md idecl index cd found lookup).
+Qed.
+
+Lemma translated_case_motive_application_moves f before after ci md idecl p indices receiver :
+  template_inductive declarations ci.(ci_ind) = Some (md, idecl) ->
+  case_motive_application after ci md idecl
+    (Ast.map_predicate_k id (K.map_free f) 0 p)
+    (map (K.map_free f 0) indices) (K.map_free f 0 receiver) =
+  option_map (K.map_free f 0) (case_motive_application before ci md idecl p indices receiver).
+Proof.
+  intro found.
+  apply case_motive_application_map_free, case_motive_map_free.
+  now apply translated_case_predicate_moves.
+Qed.
+End CaseMetadataTransport.
+
+
+Lemma eta_body_map_free f raw :
+  eta_body (K.encode (K.map_free f 0 raw)) = K.map_free f 1 (eta_body (K.encode raw)).
+Proof.
+  unfold eta_body. cbn [K.syntax].
+  rewrite map_free_mkApps, !shared_lift_exact.
+  pose proof (map_free_lift f 1 raw 0) as lifted.
+  rewrite Nat.add_0_r in lifted.
+  change (Ast.mkApps (Ast.lift 1 0 (K.map_free f 0 raw)) [Ast.tRel 0] =
+          Ast.mkApps (K.map_free f 1 (Ast.lift 1 0 raw)) [Ast.tRel 0]).
+  now rewrite lifted.
+Qed.
 
 End TemplateLNKernelSubstitution.
