@@ -1918,10 +1918,12 @@ When their exposed heads require neutral comparison, this request compares
 them directly, bypassing carrier inference. The nested-singleton regression
 checks that the sorted request returns the same rejection. The cached kernel
 and the native natural-number shortcut runner handle sorted requests through
-their verified execution graphs. When a value comparison needs carrier
-inference, a guard reached there can still exceed the enclosing work bound.
-The joint theorem still assumes progress for the remaining neutral and
-value comparisons.
+their verified execution graphs. The measured proof of singleton-guard
+replay also compares supported neutral heads directly. Its residual for
+sorted neutral heads therefore only needs progress for unclassified work.
+When a value comparison needs carrier inference, a guard reached there can
+still exceed the enclosing work bound. The joint theorem still assumes
+progress for the remaining neutral and value comparisons.
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
 then reuse the paired neutral proof. Function comparisons reuse retained eta
