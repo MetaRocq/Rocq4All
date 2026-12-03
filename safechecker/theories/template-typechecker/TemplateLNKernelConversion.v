@@ -378,9 +378,22 @@ Local Definition carrier_iota_with_receiver declarations universes (locals : K.c
   | None => None
   end.
 
+(** Subterms visited by the carrier probe can still be under binders.
+    Only a free relative in such a subterm denotes a local declaration. *)
+Local Definition carrier_alias_key (depth : nat) (receiver : Ast.term) : Ast.term :=
+  match depth with
+  | 0 => receiver
+  | S _ =>
+      match fst (AstUtils.decompose_app receiver) with
+      | Ast.tRel n => if n <? depth then Ast.tSort Sort.type0 else Ast.tRel (n - depth)
+      | Ast.tConst kn inst => Ast.tConst kn inst
+      | _ => Ast.tSort Sort.type0
+      end
+  end.
+
 Local Fixpoint carrier_iota_walk declarations universes locals
     (expose_alias : Ast.term -> K.term -> option K.term) (shape : Ast.term)
-    (carrier : K.term) {struct shape} : option K.term :=
+    (depth : nat) (carrier : K.term) {struct shape} : option K.term :=
   match shape with
   | Ast.tCase _ _ receiver branches =>
       let fix expose_branch branches index reduced :=
@@ -388,12 +401,12 @@ Local Fixpoint carrier_iota_walk declarations universes locals
         | [] => carrier_head_view declarations locals reduced
         | branch :: rest =>
             match index with
-            | 0 => carrier_iota_walk declarations universes locals expose_alias (Ast.bbody branch) reduced
+            | 0 => carrier_iota_walk declarations universes locals expose_alias (Ast.bbody branch) (length (Ast.bcontext branch) + depth) reduced
             | S index => expose_branch rest index reduced
             end
         end in
       carrier_iota_with_receiver declarations universes locals
-        (carrier_iota_walk declarations universes locals expose_alias receiver)
+        (carrier_iota_walk declarations universes locals expose_alias receiver depth)
         (fun selected => match selected with
           | Some index => expose_branch branches index
           | None => carrier_head_view declarations locals
@@ -404,16 +417,16 @@ Local Fixpoint carrier_iota_walk declarations universes locals
         | [] => carrier_head_view declarations locals reduced
         | field :: rest =>
             match index with
-            | 0 => carrier_iota_walk declarations universes locals expose_alias field reduced
+            | 0 => carrier_iota_walk declarations universes locals expose_alias field depth reduced
             | S index => expose_field rest index reduced
             end
         end in
       carrier_iota_with_receiver declarations universes locals
-        (carrier_iota_walk declarations universes locals expose_alias receiver)
+        (carrier_iota_walk declarations universes locals expose_alias receiver depth)
         (fun _ => match receiver with
           | Ast.tApp (Ast.tConstruct _ 0 _) fields =>
               expose_field fields (projection.(proj_npars) + projection.(proj_arg))
-          | _ => expose_alias receiver
+          | _ => expose_alias (carrier_alias_key depth receiver)
           end) carrier
   | Ast.tApp (Ast.tFix defs index) args =>
       let fix expose_argument args selected :=
@@ -421,7 +434,7 @@ Local Fixpoint carrier_iota_walk declarations universes locals
         | [] => carrier_head_view declarations locals
         | arg :: rest =>
             match selected with
-            | 0 => carrier_iota_walk declarations universes locals expose_alias arg
+            | 0 => carrier_iota_walk declarations universes locals expose_alias arg depth
             | S selected => expose_argument rest selected
             end
         end in
@@ -430,12 +443,13 @@ Local Fixpoint carrier_iota_walk declarations universes locals
         | Some selected => expose_argument args selected
         | None => carrier_head_view declarations locals
         end in
+      let count := length defs in
       let fix expose_body defs index reduced :=
         match defs with
         | [] => carrier_head_view declarations locals reduced
         | def :: rest =>
             match index with
-            | 0 => carrier_iota_walk declarations universes locals expose_alias def.(TemplateBasicAst.dbody) reduced
+            | 0 => carrier_iota_walk declarations universes locals expose_alias def.(TemplateBasicAst.dbody) (count + depth) reduced
             | S index => expose_body rest index reduced
             end
         end in
@@ -444,12 +458,12 @@ Local Fixpoint carrier_iota_walk declarations universes locals
           | Some _ => carrier_head_view declarations locals
           | None => expose_body defs index
           end) carrier
-  | Ast.tRel _ | Ast.tConst _ _ => expose_alias shape carrier
+  | Ast.tRel _ | Ast.tConst _ _ => expose_alias (carrier_alias_key depth shape) carrier
   | Ast.tLetIn _ value _ body
   | Ast.tApp (Ast.tLambda _ _ body) (value :: _) =>
       if carrier_bound_head body then
-        carrier_iota_walk declarations universes locals expose_alias value carrier
-      else carrier_iota_walk declarations universes locals expose_alias body carrier
+        carrier_iota_walk declarations universes locals expose_alias value depth carrier
+      else carrier_iota_walk declarations universes locals expose_alias body (S depth) carrier
   | _ =>
       carrier_iota_with_receiver declarations universes locals
         (carrier_head_view declarations locals) (fun _ => carrier_head_view declarations locals) carrier
@@ -457,7 +471,7 @@ Local Fixpoint carrier_iota_walk declarations universes locals
 
 Local Definition carrier_revealed_view declarations universes locals expose_alias reduced :=
   match carrier_head_view declarations locals reduced with
-  | Some head => carrier_iota_walk declarations universes locals expose_alias (K.syntax head) head
+  | Some head => carrier_iota_walk declarations universes locals expose_alias (K.syntax head) 0 head
   | None => None
   end.
 
@@ -503,7 +517,7 @@ Local Definition carrier_iota_view declarations universes locals carrier :=
       match K.syntax head with
       | Ast.tCase _ _ _ _ | Ast.tProj _ _ | Ast.tApp (Ast.tFix _ _) _ =>
           carrier_iota_walk declarations universes locals
-            (carrier_local_walk declarations universes locals locals (length locals)) (K.syntax head) head
+            (carrier_local_walk declarations universes locals locals (length locals)) (K.syntax head) 0 head
       | _ => Some head
       end
   | None => None
@@ -1627,14 +1641,14 @@ Qed.
 
 Local Lemma carrier_iota_walk_source Γ (scoped : scoped_definitions Γ) expose_alias :
   (forall receiver, carrier_view_replays Γ (expose_alias receiver)) ->
-  forall shape, carrier_view_replays Γ
-    (carrier_iota_walk declarations universes (K.read_context Γ) expose_alias shape).
+  forall shape depth, carrier_view_replays Γ
+    (carrier_iota_walk declarations universes (K.read_context Γ) expose_alias shape depth).
 Proof.
   intro projected.
   assert (head_view : carrier_view_replays Γ (carrier_head_view declarations (K.read_context Γ))).
   { intros raw residual found. exact (carrier_head_view_source Γ raw residual scoped found). }
   fix IH 1.
-  intros shape.
+  intros shape depth.
   destruct shape as [i|x|key args|s|subject kind A|na A B|na A b|na value A body|fn args
     |kn u|ind u|ind n u|ci predicate receiver branches|p c|defs n|defs n|w|x|str|u values default A|ind n|? ? ?];
     cbn [carrier_iota_walk]; try (apply carrier_iota_with_receiver_source; [exact scoped|idtac|idtac]).
@@ -1655,7 +1669,7 @@ Proof.
       * exact head_view.
       * destruct selected as [|selected]; [apply IH|exact (earlier selected)].
     + intros [|]; [exact head_view|].
-      revert index. induction block as [|def rest earlier]; intros index.
+      generalize (length block) as count. revert index. induction block as [|def rest earlier]; intros index count.
       * exact head_view.
       * destruct index; [apply IH|apply earlier].
   - apply IH.
@@ -1688,7 +1702,7 @@ Proof.
   destruct (carrier_head_view declarations (K.read_context Γ) (K.read (length Γ) raw))
     as [initial|] eqn:inspected; [|discriminate selected].
   destruct (carrier_head_view_source Γ raw initial scoped inspected) as [root [-> replay]].
-  destruct (carrier_iota_walk_source Γ scoped expose_alias projects _ root residual selected)
+  destruct (carrier_iota_walk_source Γ scoped expose_alias projects _ 0 root residual selected)
     as [head [same executes]].
   exists head. split; [exact same|intros answer proved; now apply replay, executes].
 Qed.
@@ -1742,7 +1756,7 @@ Proof.
 
   all: try (lazymatch type of shape with _ = Ast.tApp ?head _ => destruct head end).
   all: try solve [injection selected as <-; exists root; split; [reflexivity|exact replay]].
-  all: destruct (carrier_iota_walk_source Γ scoped _ (carrier_local_walk_source Γ scoped _ _) _ root residual selected) as [head [same executes]];
+  all: destruct (carrier_iota_walk_source Γ scoped _ (carrier_local_walk_source Γ scoped _ _) _ 0 root residual selected) as [head [same executes]];
     exists head; split; [exact same|intros answer proved; now apply replay, executes].
 Qed.
 
