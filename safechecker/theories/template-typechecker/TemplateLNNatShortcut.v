@@ -197,11 +197,17 @@ Qed.
     same head: each level is one constructor or one application. *)
 Definition shortcut_same_head_depth : nat := 64.
 
+(** The depth of the evaluation of open arguments, which keeps recursive
+    definitions and the oracle's operations folded. *)
+Definition shortcut_peek_depth : nat := 32.
+
 Definition shortcut_answer_at fuel declarations universes ind flags context lhs rhs : bool :=
   oracle_rule_scope ind flags (fun _ =>
     same_evaluation (oracle_eval declarations universes ind flags fuel) context lhs rhs ||
     TemplateLNSameHeadShortcut.same_head_compare declarations universes
-      (oracle_eval declarations universes ind flags fuel) shortcut_same_head_depth context lhs rhs).
+      (oracle_eval declarations universes ind flags fuel)
+      (TemplateLNSameHeadShortcut.lazy_eval declarations universes (oracle_keep ind flags) shortcut_peek_depth)
+      shortcut_same_head_depth context lhs rhs).
 
 
 Definition shortcut_roundtrip (locals : K.context) (lhs rhs : K.term) : bool :=
@@ -644,17 +650,20 @@ Qed.
 
 Lemma shortcut_check_evaluates boolean ind locals lhs rhs :
   shortcut_check fuel declarations universes valid_sort valid_instance boolean ind locals lhs rhs ↦ Some true ->
-  exists eval, eval_sound (Σ := Σ) eval /\
+  exists eval peek, eval_sound (Σ := Σ) eval /\ eval_sound (Σ := Σ) peek /\
     (same_evaluation eval (K.close_context locals) (K.close (length locals) lhs)
       (K.close (length locals) rhs) ||
-     TemplateLNSameHeadShortcut.same_head_compare declarations universes eval shortcut_same_head_depth
+     TemplateLNSameHeadShortcut.same_head_compare declarations universes eval peek
+      shortcut_same_head_depth
       (K.close_context locals) (K.close (length locals) lhs) (K.close (length locals) rhs)) = true.
 Proof.
   intros observed.
   destruct (shortcut_check_with_fires _ boolean ind locals lhs rhs observed)
     as [nat_type [bool_type [flags [nat_checked [bool_checked [registered answered]]]]]].
-  exists (oracle_eval declarations universes ind flags fuel).
-  split; [exact (shortcut_oracle_eval_sound ind _ _ flags fuel nat_checked bool_checked registered)
+  exists (oracle_eval declarations universes ind flags fuel),
+    (TemplateLNSameHeadShortcut.lazy_eval declarations universes (oracle_keep ind flags) shortcut_peek_depth).
+  split; [exact (shortcut_oracle_eval_sound ind _ _ flags fuel nat_checked bool_checked registered)|].
+  split; [exact (TemplateLNSameHeadShortcut.lazy_eval_sound wfΣ hInj hHeads hNorm translated _ _)
     |exact answered].
 Qed.
 
@@ -671,11 +680,11 @@ Proof.
   destruct (TemplateLNKernelSubstitution.term_relevance declarations _ (K.read _ (trans u1))) as [[|]|] eqn:rel_right;
     try discriminate plan.
   clear plan.
-  destruct (shortcut_check_evaluates boolean ind _ _ _ observed) as [eval [evaluation answered]].
+  destruct (shortcut_check_evaluates boolean ind _ _ _ observed) as [eval [peek [evaluation [peeking answered]]]].
   rewrite K.read_context_length, K.close_read_context, !K.close_read in answered.
   apply orb_true_iff in answered as [answered|compared].
   2: exact (TemplateLNSameHeadShortcut.same_head_compare_sound wfΣ hInj hHeads hNorm hComparison translated
-    eval evaluation _ _ _ _ compared eq_refl Γ t1 u1 eq_refl eq_refl eq_refl A B left_typed right_typed comparable).
+    eval evaluation peek peeking _ _ _ _ compared eq_refl Γ t1 u1 eq_refl eq_refl eq_refl A B left_typed right_typed comparable).
   destruct (same_evaluation_true _ _ _ _ answered) as [w [left_value right_value]].
   exact (evaluated_join _ _ _ _ (proj1 (evaluation (trans_local Γ) (trans t1))) (proj1 (evaluation (trans_local Γ) (trans u1)))
     Γ t1 u1 A B w left_typed right_typed comparable eq_refl eq_refl eq_refl rel_left rel_right left_value right_value).
