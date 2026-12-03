@@ -215,11 +215,17 @@ Definition shortcut_answer_at fuel declarations universes ind flags context lhs 
     same_evaluation (oracle_eval declarations universes ind flags fuel) context lhs rhs).
 
 
+(** The round trip from the closed context and sides already computed by
+    the check, so that they are not closed a second time. *)
+Definition shortcut_roundtrip_with (size : nat) (context : Ast.Env.context) (left right : Ast.term)
+    (locals : K.context) (lhs rhs : K.term) : bool :=
+  TemplateLNKernelConversion.TemplateLNKernelConversion.same_encoded_context (K.read_context context) locals &&
+  eqb_template_term (K.syntax (K.read size left)) (K.syntax lhs) &&
+  eqb_template_term (K.syntax (K.read size right)) (K.syntax rhs).
+
 Definition shortcut_roundtrip (locals : K.context) (lhs rhs : K.term) : bool :=
   let size := length locals in
-  TemplateLNKernelConversion.TemplateLNKernelConversion.same_encoded_context (K.read_context (K.close_context locals)) locals &&
-  eqb_template_term (K.syntax (K.read size (K.close size lhs))) (K.syntax lhs) &&
-  eqb_template_term (K.syntax (K.read size (K.close size rhs))) (K.syntax rhs).
+  shortcut_roundtrip_with size (K.close_context locals) (K.close size lhs) (K.close size rhs) locals lhs rhs.
 
 (** The partial part: the round trip of the request through the de Bruijn
     syntax, the reference validations of the context and of both sides, the
@@ -244,7 +250,7 @@ Definition shortcut_check_with
       (oracle_registration declarations universes valid_sort valid_instance
        ind (oracle_boolean ind))) (fun flags =>
     if answer ind flags context left right then
-    if shortcut_roundtrip locals lhs rhs then
+    if shortcut_roundtrip_with size context left right locals lhs rhs then
     direct_bind (shortcut_validate declarations universes valid_sort valid_instance context) (fun _ =>
     direct_bind (shortcut_pair_check declarations universes valid_sort valid_instance
        shortcut_guard context left right) (fun _ =>
@@ -620,7 +626,7 @@ Proof.
   unfold oracle_registration_share in registered.
   destruct (answer _ _ _ _ _) eqn:answered;
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
-  destruct (shortcut_roundtrip _ _ _);
+  destruct (shortcut_roundtrip_with _ _ _ _ _ _ _);
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   clear observed.
   exists nat_type, bool_type, flags.
@@ -646,7 +652,7 @@ Proof.
   destruct observed as [flags [_ observed]].
   destruct (answer _ _ _ _ _);
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
-  destruct (shortcut_roundtrip _ _ _) eqn:roundtrip;
+  destruct (shortcut_roundtrip_with _ _ _ _ _ _ _) eqn:roundtrip;
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   apply arithmetic_validation_bind_inv in observed.
   destruct observed as [[checked|] [validated observed]];
@@ -654,7 +660,7 @@ Proof.
   apply arithmetic_validation_bind_inv in observed.
   destruct observed as [[pair_result|] [pair_checked observed]];
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
-  split; [reflexivity|]. split; [eexists; first [exact nat_checked|reflexivity]|].
+  split; [exact roundtrip|]. split; [eexists; first [exact nat_checked|reflexivity]|].
   split; [eexists; first [exact bool_checked|reflexivity]|].
   split; [eexists; exact validated|]. eexists; exact pair_checked.
 Qed.
@@ -862,7 +868,7 @@ Proof.
   match goal with |- exists r, p_bind _ ?k ↦ r =>
     enough (exists r, k flags ↦ r) as [r run] by (exists r; eapply hasdef_bind; [exact registered|exact run]) end.
   cbv beta. destruct (shortcut_answer_at _ _ _ _ _ _ _ _); [|eexists; apply hasdef_ret].
-  destruct (shortcut_roundtrip locals lhs rhs); [|eexists; apply hasdef_ret].
+  destruct (shortcut_roundtrip_with _ _ _ _ _ _ _); [|eexists; apply hasdef_ret].
   destruct (arithmetic_stage_correct (arithmetic_context_validation_correct := shortcut_stage) (K.close_context locals)) as [[checked|] [validation validated]];
     [|eexists; unfold shortcut_validate; apply direct_bind_none; exact validation].
   destruct validated as [[Γ [local eq_context]]].
@@ -887,7 +893,7 @@ Proof.
     valid_sort valid_instance _ boolean ind locals lhs rhs fired)
     as [roundtrip [[nat_type nat_checked] [[bool_type bool_checked] [[c validated] [cp pair_checked]]]]].
   clear fired.
-  unfold shortcut_roundtrip in roundtrip. cbv zeta in roundtrip.
+  unfold shortcut_roundtrip, shortcut_roundtrip_with in roundtrip. cbv zeta in roundtrip.
   apply andb_true_iff in roundtrip as [roundtrip right_round].
   apply andb_true_iff in roundtrip as [context_round left_round].
   apply TemplateLNKernelConversion.TemplateLNKernelConversion.same_encoded_context_sound in context_round.
