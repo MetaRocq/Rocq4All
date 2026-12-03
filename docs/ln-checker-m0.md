@@ -1971,8 +1971,10 @@ and neutral scrutinees. It rejects natively disjoint branch bodies directly.
 It accepts motives and branch bodies that reach the same erased head after
 ordinary reduction and replay of the supported singleton guards. Sorted
 motives also use the verified sort and mixed-head verdicts when those heads
-suffice to determine the comparison. Other motives and branches use the same
-bounds when their contexts have matching stored local bodies. Movable inductives use both
+suffice to determine the comparison. When branch contexts have matching
+stored local bodies, the left context certificate pays for extending the
+runtime context, and the paired branch-body comparison decreases the combined
+budget. Movable inductives use both
 retained telescope walks. The proof compares ordinary entries, rankable sort
 entries, and supported eta bodies at smaller certificate sizes. For arity
 entries, it follows the comparator's choice of binder from a lambda head or

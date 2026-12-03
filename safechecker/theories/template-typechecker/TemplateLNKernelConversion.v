@@ -24449,22 +24449,20 @@ Proof.
     typedL typedR declared block body returnR (motives nret mret retL retR ltac:(lia)) branches).
 Qed.
 
-Local Lemma ranked_case_branch_observed_walk Γ Λ Δ (ci : case_info) md id p q c d brs brs' A B rawmd rawid budget :
-  declared_inductive Σ ci md id ->
-  typing Σ Γ (tCase ci p c brs) A ->
-  typing Σ Γ (tCase ci q d brs') B ->
-  trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd ->
-  trans_one_ind_body ci.(ci_ind).(inductive_mind) (length md.(ind_bodies))
-    (length md.(ind_params)) (Instance.of_level_instance (abstract_instance md.(ind_universes)))
-    id = Some rawid ->
-  (forall k cd br br' n m T U i j s r
+Local Definition ranked_case_branch_queries Γ Λ Δ (ci : case_info) md id p q budget :=
+  forall k cd br br' n m T U i j s r normal_fields
+    (fields : TypingCertificates.deep_context Σ Λ
+      (case_branch_type ci md id p br (PCUICNormalSyntax.case_predicate_term ci md id p) k cd).1
+      normal_fields)
     (normalL : TypingCertificates.deep_normal Σ
       (Λ ,,, (case_branch_type ci md id p br (PCUICNormalSyntax.case_predicate_term ci md id p) k cd).1)
       br.(bbody) n T i s)
     (normalR : TypingCertificates.deep_normal Σ
       (Δ ,,, (case_branch_type ci md id q br' (PCUICNormalSyntax.case_predicate_term ci md id q) k cd).1)
       br'.(bbody) m U j r),
-    PCUICCertifiedComparisonOrder.certified_derivation_size _ normalL + PCUICCertifiedComparisonOrder.certified_derivation_size _ normalR < budget ->
+    PCUICCertifiedComparisonOrder.certified_derivation_size _ fields +
+      PCUICCertifiedComparisonOrder.certified_derivation_size _ normalL +
+      PCUICCertifiedComparisonOrder.certified_derivation_size _ normalR < budget ->
     declared_constructor Σ (ci.(ci_ind), k) md id cd ->
     ∥ branch_judgement (Σ := Σ) Γ ci md id p p.(psort)
       (PCUICNormalSyntax.case_predicate_term ci md id p) k cd br ∥ ->
@@ -24474,7 +24472,17 @@ Local Lemma ranked_case_branch_observed_walk Γ Λ Δ (ci : case_info) md id p q
     trans br.(bbody) <> trans br'.(bbody) ->
     coupled_value_progress
       (Γ ,,, (case_branch_type ci md id p br (PCUICNormalSyntax.case_predicate_term ci md id p) k cd).1)
-      br.(bbody) br'.(bbody)) ->
+      br.(bbody) br'.(bbody).
+
+Local Lemma ranked_case_branch_observed_walk Γ Λ Δ (ci : case_info) md id p q c d brs brs' A B rawmd rawid budget :
+  declared_inductive Σ ci md id ->
+  typing Σ Γ (tCase ci p c brs) A ->
+  typing Σ Γ (tCase ci q d brs') B ->
+  trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd ->
+  trans_one_ind_body ci.(ci_ind).(inductive_mind) (length md.(ind_bodies))
+    (length md.(ind_params)) (Instance.of_level_instance (abstract_instance md.(ind_universes)))
+    id = Some rawid ->
+  ranked_case_branch_queries Γ Λ Δ ci md id p q budget ->
   forall bs ds k ctors n m
     (left : TypingCertificates.deep_branches Σ Λ ci md id p k ctors bs n)
     (right : TypingCertificates.deep_branches Σ Δ ci md id q k ctors ds m),
@@ -24512,7 +24520,9 @@ Proof.
     change (S (PCUICCertifiedComparisonOrder.certified_derivation_size _ left1 + PCUICCertifiedComparisonOrder.certified_derivation_size _ left2 + PCUICCertifiedComparisonOrder.certified_derivation_size _ left3 + PCUICCertifiedComparisonOrder.certified_derivation_size _ left4) +
       S (PCUICCertifiedComparisonOrder.certified_derivation_size _ right1 + PCUICCertifiedComparisonOrder.certified_derivation_size _ right2 + PCUICCertifiedComparisonOrder.certified_derivation_size _ right3 + PCUICCertifiedComparisonOrder.certified_derivation_size _ right4) <= budget)
       in bound.
-    assert (smaller : PCUICCertifiedComparisonOrder.certified_derivation_size _ left3 + PCUICCertifiedComparisonOrder.certified_derivation_size _ right3 < budget) by lia.
+    assert (smaller : PCUICCertifiedComparisonOrder.certified_derivation_size _ left1 +
+      PCUICCertifiedComparisonOrder.certified_derivation_size _ left3 +
+      PCUICCertifiedComparisonOrder.certified_derivation_size _ right3 < budget) by lia.
     assert (progress : coupled_value_progress
       (Γ ,,, (case_branch_type ci md id p br (PCUICNormalSyntax.case_predicate_term ci md id p) k cd).1)
       br.(bbody) br'.(bbody)).
@@ -24525,7 +24535,8 @@ Proof.
         + exists true. split; [|reflexivity].
           exact (run_coupled_equal_erasure_complete wfΣ hInj hNorm translated transparent
             _ _ _ _ _ typed_body sorted_body same).
-        + exact (child k cd br br' _ _ _ _ _ _ _ _ left3 right3 smaller hd judgeL judgeR eq_refl different). }
+        + exact (child k cd br br' _ _ _ _ _ _ _ _ _ left1 left3 right3 smaller
+            hd judgeL judgeR irrelevant different). }
     destruct progress as [verdict [observed accepts]].
     assert (replay : forall answer,
       orec_returns value_replay_step (if verdict then
@@ -24566,27 +24577,6 @@ Proof.
       destruct (branch_body_conversion_inverse (sq wfΣ) judgeL (sq entry)) as [converted_body].
       apply accepts. left. exact (conversion_join wfΣ converted_body).
 Qed.
-
-Local Definition ranked_case_branch_queries Γ Λ Δ (ci : case_info) md id p q budget :=
-forall k cd br br' n m T U i j s r
-    (normalL : TypingCertificates.deep_normal Σ
-      (Λ ,,, (case_branch_type ci md id p br (PCUICNormalSyntax.case_predicate_term ci md id p) k cd).1)
-      br.(bbody) n T i s)
-    (normalR : TypingCertificates.deep_normal Σ
-      (Δ ,,, (case_branch_type ci md id q br' (PCUICNormalSyntax.case_predicate_term ci md id q) k cd).1)
-      br'.(bbody) m U j r),
-    PCUICCertifiedComparisonOrder.certified_derivation_size _ normalL + PCUICCertifiedComparisonOrder.certified_derivation_size _ normalR < budget ->
-    declared_constructor Σ (ci.(ci_ind), k) md id cd ->
-    ∥ branch_judgement (Σ := Σ) Γ ci md id p p.(psort)
-      (PCUICNormalSyntax.case_predicate_term ci md id p) k cd br ∥ ->
-    ∥ branch_judgement (Σ := Σ) Γ ci md id q q.(psort)
-      (PCUICNormalSyntax.case_predicate_term ci md id q) k cd br' ∥ ->
-    Sort.is_sprop p.(psort) = false ->
-    trans br.(bbody) <> trans br'.(bbody) ->
-    coupled_value_progress
-      (Γ ,,, (case_branch_type ci md id p br (PCUICNormalSyntax.case_predicate_term ci md id p) k cd).1)
-      br.(bbody) br'.(bbody).
-
 
 Local Lemma ranked_replay_case_branches Γ Λ Δ ci p q c d brs brs' A B n m s r budget
     (left : TypingCertificates.deep_neutral Σ Λ (tCase ci p c brs) n A s)
@@ -33169,6 +33159,18 @@ Local Definition ranked_case_unmatched_branches Γ Λ Δ (ci : case_info) md id 
       (Γ ,,, (case_branch_type ci md id p br (PCUICNormalSyntax.case_predicate_term ci md id p) k cd).1)
       br.(bbody) br'.(bbody).
 
+Local Definition ranked_case_branch_values_at Γ Λ Δ budget :=
+  forall fieldsL fieldsR nctx (fields : TypingCertificates.deep_context Σ Λ fieldsL nctx),
+    ranked_context (Σ := Σ) (Λ ,,, fieldsL) (Γ ,,, fieldsL) ->
+    ranked_context (Σ := Σ) (Δ ,,, fieldsR) (Γ ,,, fieldsL) ->
+    forall a b T U nT nU n m s r
+      (left : TypingCertificates.deep_normal Σ (Λ ,,, fieldsL) a n T nT s)
+      (right : TypingCertificates.deep_normal Σ (Δ ,,, fieldsR) b m U nU r),
+      PCUICCertifiedComparisonOrder.certified_derivation_size _ fields +
+        PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
+        PCUICCertifiedComparisonOrder.certified_derivation_size _ right < budget ->
+      Chain Σ (Γ ,,, fieldsL) T U -> coupled_value_progress (Γ ,,, fieldsL) a b.
+
 Local Lemma ranked_case_branch_children_from_values Γ Λ Δ ci p q c d brs brs' A B md id budget :
   ranked_context (Σ := Σ) Λ Γ -> ranked_context (Σ := Σ) Δ Γ ->
   typing Σ Γ (tCase ci p c brs) A ->
@@ -33179,14 +33181,12 @@ Local Lemma ranked_case_branch_children_from_values Γ Λ Δ ci p q c d brs brs'
     (p.(pparams) ++ p.(pindices)) (q.(pparams) ++ q.(pindices))
     (List.rev (ind_telescope md id p.(puinst))) ∥ ->
   ∥ Chain Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) p.(preturn) q.(preturn) ∥ ->
-  (forall target sourceL sourceR, ranked_context (Σ := Σ) sourceL target ->
-    ranked_context (Σ := Σ) sourceR target ->
-    ranked_value_children_at target sourceL sourceR budget) ->
+  ranked_case_branch_values_at Γ Λ Δ budget ->
   ranked_case_unmatched_branches Γ Λ Δ ci md id p q budget ->
   ranked_case_branch_queries Γ Λ Δ ci md id p q budget.
 Proof.
   intros moveL moveR typedL typedR declared instances indices chain values unequal
-    k cd br br' n m T U i j s r normalL normalR smaller hd judgeL judgeR relevant different.
+    k cd br br' n m T U i j s r nctx fields normalL normalR smaller hd judgeL judgeR relevant different.
   pose (fieldsL := (case_branch_type ci md id p br
     (PCUICNormalSyntax.case_predicate_term ci md id p) k cd).1).
   pose (fieldsR := (case_branch_type ci md id q br'
@@ -33225,7 +33225,8 @@ Proof.
     (RankedExposure.ReferenceHeadContexts.raw_head_context (trans_local other))
     (RankedExposure.ReferenceHeadContexts.raw_head_context (trans_local under)))
     as [bodies|bodies].
-  2: exact (unequal k cd br br' n m T U i j s r normalL normalR smaller relevant different disjoint need_comparison bodies).
+  2: exact (unequal k cd br br' n m T U i j s r normalL normalR ltac:(lia)
+    relevant different disjoint need_comparison bodies).
   pose proof (rebased := ranked_context_from_conv under other wfL wfR converted bodies).
   pose proof (to_left := ranked_context_extend Λ Γ fieldsL moveL).
   pose proof (to_right := ranked_context_compose _ other under
@@ -33234,7 +33235,7 @@ Proof.
     (TypingCertificates.normal_derivation_typing Σ _ normalL)).
   pose proof (ownR := (ranked_to_target _ _ to_right).2.1 [] _ _
     (TypingCertificates.normal_derivation_typing Σ _ normalR)).
-  exact (values under _ _ to_left to_right _ _ _ _ _ _ _ _ _ _ normalL normalR smaller
+  exact (values fieldsL fieldsR nctx fields to_left to_right _ _ _ _ _ _ _ _ _ _ normalL normalR smaller
     (chain_trans (typing_unique wfΣ under _ _ _ ownL typed_body)
       (typing_unique wfΣ under _ _ _ right_at_left ownR))).
 Qed.
@@ -33565,9 +33566,7 @@ Local Lemma ranked_case_step_from_children Γ Λ Δ budget sub :
   ranked_context (Σ := Σ) Λ Γ -> ranked_context (Σ := Σ) Δ Γ ->
   ranked_value_children_at Γ Λ Δ budget ->
   ranked_type_children_at budget ->
-  (forall target sourceL sourceR, ranked_context (Σ := Σ) sourceL target ->
-    ranked_context (Σ := Σ) sourceR target ->
-    ranked_value_children_at target sourceL sourceR budget) ->
+  ranked_case_branch_values_at Γ Λ Δ budget ->
   ranked_case_children Γ Λ Δ budget ->
   sub <= budget ->
   ranked_neutral_children Γ Λ Δ sub ->
@@ -33667,13 +33666,11 @@ Proof.
         contextL contextR typedL typedR declared instances indices chain values (branches chain)).
 Qed.
 
-Local Lemma ranked_cases_from_children Γ Λ Δ budget :
+Local Lemma ranked_cases_from_ranked_branches Γ Λ Δ budget :
   ranked_context (Σ := Σ) Λ Γ -> ranked_context (Σ := Σ) Δ Γ ->
   ranked_value_children_at Γ Λ Δ budget ->
   ranked_type_children_at budget ->
-  (forall target sourceL sourceR, ranked_context (Σ := Σ) sourceL target ->
-    ranked_context (Σ := Σ) sourceR target ->
-    ranked_value_children_at target sourceL sourceR budget) ->
+  ranked_case_branch_values_at Γ Λ Δ budget ->
   ranked_case_children Γ Λ Δ budget ->
   ranked_neutral_shape_branch Γ Λ Δ budget ranked_neutral_shape_fix ->
   ranked_case_neutral_carriers Γ Λ budget ->
@@ -33706,6 +33703,25 @@ Proof.
   exact (observes budget (Nat.le_refl _)).
 Qed.
 
+
+Local Lemma ranked_cases_from_children Γ Λ Δ budget :
+  ranked_context (Σ := Σ) Λ Γ -> ranked_context (Σ := Σ) Δ Γ ->
+  ranked_value_children_at Γ Λ Δ budget ->
+  ranked_type_children_at budget ->
+  (forall target sourceL sourceR, ranked_context (Σ := Σ) sourceL target ->
+    ranked_context (Σ := Σ) sourceR target ->
+    ranked_value_children_at target sourceL sourceR budget) ->
+  ranked_case_children Γ Λ Δ budget ->
+  ranked_neutral_shape_branch Γ Λ Δ budget ranked_neutral_shape_fix ->
+  ranked_case_neutral_carriers Γ Λ budget ->
+  ranked_neutral_shape_branch Γ Λ Δ budget ranked_neutral_shape_case.
+Proof.
+  intros moveL moveR children types values tails fixpoints carriers.
+  refine (ranked_cases_from_ranked_branches Γ Λ Δ budget moveL moveR children types
+    _ tails fixpoints carriers).
+  intros fieldsL fieldsR nctx fields viewL viewR a b T U nT nU n m s r p q smaller.
+  exact (values _ _ _ viewL viewR a b T U nT nU n m s r p q ltac:(lia)).
+Qed.
 
 Local Definition ranked_movable_complex_sorts Γ Λ Δ budget :=
   forall a b n m nA nB u v s r
@@ -34469,6 +34485,20 @@ Proof.
   pose proof (right_bound := recursive_work_bounded right).
   cbn [recursive_work_bounded_index] in left_bound, right_bound.
   unfold under_rank. lia.
+Qed.
+
+Local Lemma runtime_ranked_case_branch_values target Λ Δ rank work
+    (runtime : retained_runtime_context target rank) :
+  ranked_context (Σ := Σ) Λ target ->
+  value_observations_in_runtime_context (rank + work) ->
+  ranked_case_branch_values_at target Λ Δ work.
+Proof.
+  intros contextL earlier fieldsL fieldsR nctx fields viewL viewR
+    a b T U nT nU n m s r left right smaller chain.
+  destruct (runtime_context_extend_from_source fields target rank contextL runtime)
+    as (under_rank & under & extended).
+  exact (earlier _ _ _ under_rank under a b T U n m nT nU s r left right
+    ltac:(lia) viewL viewR chain).
 Qed.
 
 Local Lemma runtime_ranked_relative_carrier Γ rank
@@ -36598,8 +36628,9 @@ Local Definition runtime_ranked_neutral_requirements :=
     ranked_rigid_sorted_heads target (head_task_end headL) (head_task_end headR) = false ->
     sorted_observations_in_runtime_context (rank + work) ->
     value_observations_in_runtime_context (rank + work) ->
-    ranked_neutral_shape_branch target Λ Δ work ranked_neutral_shape_case /\
-    ranked_type_children_in target Λ Δ work /\
+    ranked_case_children target Λ Δ work /\
+    ranked_case_neutral_carriers target Λ work /\
+    ranked_type_children_at work /\
     ranked_movable_arguments_at target Λ Δ work.
 
 Local Lemma runtime_ranked_nonrigid_from_neutral_children :
@@ -36635,14 +36666,21 @@ Proof.
   destruct (ranked_type_endpoint Λ X n s left headL) as [endL sizeL].
   destruct (ranked_type_endpoint Δ Y m r right headR) as [endR sizeR].
   destruct (children target Λ Δ rank X Y n m s r runtime left right headL headR
-    contextL contextR rigid earlier smaller_values) as (cases & signatures & movable).
+    contextL contextR rigid earlier smaller_values) as (case_tails & case_carriers & types & movable).
   assert (values : ranked_value_children_at target Λ Δ work).
   { intros a b A B nA nB na nb u v p q smaller chain.
     exact (smaller_values target Λ Δ rank runtime a b A B na nb nA nB u v p q
       (proj1 (Nat.add_lt_mono_l _ _ _) smaller) contextL contextR chain). }
   pose proof (fixpoints := ranked_fixpoints_with_body_budget target Λ Δ work
-    contextL contextR signatures values
+    contextL contextR
+    (fun X' Y' n' m' s' r' p q smaller =>
+      types target Λ Δ X' Y' n' m' s' r' p q smaller contextL contextR)
+    values
     (runtime_ranked_fixpoint_bodies target Λ Δ rank work runtime contextL smaller_values)).
+  pose proof (cases := ranked_cases_from_ranked_branches target Λ Δ work
+    contextL contextR values types
+    (runtime_ranked_case_branch_values target Λ Δ rank work runtime contextL smaller_values)
+    case_tails fixpoints case_carriers).
   apply (sorted_ranked_observe_residual target X Y s r l h targetL targetR
     observedL observedR convertedL convertedR).
   destruct (ranked_plain_neutral_children target Λ Δ l h n m s r work endL endR
