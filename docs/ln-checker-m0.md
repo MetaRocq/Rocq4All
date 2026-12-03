@@ -1968,11 +1968,12 @@ carriers to sorts without increasing their sizes. Complex sorted comparisons
 reuse the paired neutral proof after observing the retained heads.
 Cofixpoint and rigid opaque comparisons can replay carrier inference when
 the erased contexts or carrier hints agree. They can also reuse a common
-ordinary carrier head. Function comparisons reuse retained eta
-bodies for lambda heads and available product carriers. When the selected
-binder and the retained domain have the same erasure, the retained domain pays
-for extending the runtime context and the paired eta-body comparison decreases
-the combined budget. Record comparisons align the fields of convertible
+ordinary carrier head or replay a hint that names the assigned carrier
+exactly. Opaque mismatches use the same carrier observations. Function
+comparisons reuse retained eta bodies for lambda heads and available product
+carriers. When the selected binder agrees in erasure with either retained
+domain, that domain pays for extending the runtime context and the paired
+eta-body comparison decreases the combined budget. Record comparisons align the fields of convertible
 carriers in the same record family, including carriers exposed through a
 universe lift, and use the smaller value comparison for their fields.
 Dependent case replay uses smaller paired certificates for parameters, indices,
@@ -1992,7 +1993,7 @@ distinct sorts, the proof compares smaller neutral certificates and supplies
 carrier evidence when generic comparison requests it. For arity entries,
 the proof follows the comparator's choice of binder from a lambda head or
 an inferred product. When the selected domain has the same erasure as the
-retained domain, the retained certificate pays for extending the runtime
+retained domain on either side, that certificate pays for extending the runtime
 context. Eta bodies at equal sorts use smaller value certificates. At
 distinct sorts, rankable eta bodies use smaller type certificates, and
 complex eta bodies use smaller neutral certificates with case and carrier
