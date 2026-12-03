@@ -710,6 +710,39 @@ Section ContextOrder.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext}.
 Local Abbreviation csize c := (certified_derivation_size _ c).
 
+(** Both the context prefix and the declaration type remain below the
+    context certificate. A lookup can reuse the prefix for the next query. *)
+Definition template_context_entry_with_prefix_statement j (parent : C.certified_derivation Σ j) : Type :=
+  match j as j' return C.certified_derivation Σ j' -> Type with
+  | C.nj_context Γ Ξ nΞ => fun parent => forall i decl,
+      nth_error Ξ i = Some decl ->
+      {nPrefix : normal_form &
+      {prefix : C.deep_context Σ Γ (skipn (S i) Ξ) nPrefix &
+      {nEntry : normal_form &
+      {entry : C.deep_type Σ (Γ ,,, skipn (S i) Ξ) decl.(decl_type) nEntry decl.(decl_sort) &
+       csize prefix + csize entry < csize parent}}}}
+  | _ => fun _ => unit
+  end parent.
+
+Lemma template_context_entry_with_prefix j (parent : C.certified_derivation Σ j) :
+  template_context_entry_with_prefix_statement j parent.
+Proof.
+  induction parent; cbn [template_context_entry_with_prefix_statement] in *; try exact tt.
+  - intros i decl missing. destruct i; discriminate missing.
+  - intros [|i] decl selected.
+    + cbn in selected. injection selected as <-. eexists; exists parent1, nA, parent2.
+      change (csize parent1 + csize parent2 < S (csize parent1 + csize parent2)). lia.
+    + destruct (IHparent1 i decl selected) as (nPrefix & prefix & nEntry & entry & lower).
+      exists nPrefix, prefix, nEntry, entry.
+      change (csize prefix + csize entry < S (csize parent1 + csize parent2)). lia.
+  - intros [|i] decl selected.
+    + cbn in selected. injection selected as <-. eexists; exists parent1, nA, parent2.
+      change (csize parent1 + csize parent2 < S (csize parent1 + csize parent2 + csize parent3)). lia.
+    + destruct (IHparent1 i decl selected) as (nPrefix & prefix & nEntry & entry & lower).
+      exists nPrefix, prefix, nEntry, entry.
+      change (csize prefix + csize entry < S (csize parent1 + csize parent2 + csize parent3)). lia.
+Qed.
+
 Definition template_context_entry_statement j (parent : C.certified_derivation Σ j) : Type :=
  match j as j' return C.certified_derivation Σ j' -> Type with
  | C.nj_context Γ Ξ nΞ => fun parent => forall i decl,
@@ -725,18 +758,11 @@ Definition template_context_entry_statement j (parent : C.certified_derivation �
 Lemma template_context_entry j (parent : C.certified_derivation Σ j) :
  template_context_entry_statement j parent.
 Proof.
- induction parent; cbn [template_context_entry_statement] in *; try exact tt.
- - intros i decl missing. destruct i; discriminate missing.
- - intros [|i] decl selected.
-   + cbn in selected. injection selected as <-. exists nA, parent2.
-     change (csize parent2 < Datatypes.S (csize parent1 + csize parent2)). lia.
-   + destruct (IHparent1 i decl selected) as [n [entry lower]]. exists n, entry.
-     change (csize entry < Datatypes.S (csize parent1 + csize parent2)). lia.
- - intros [|i] decl selected.
-   + cbn in selected. injection selected as <-. exists nA, parent2.
-     change (csize parent2 < Datatypes.S (csize parent1 + csize parent2 + csize parent3)). lia.
-   + destruct (IHparent1 i decl selected) as [n [entry lower]]. exists n, entry.
-     change (csize entry < Datatypes.S (csize parent1 + csize parent2 + csize parent3)). lia.
+  destruct j; cbn [template_context_entry_statement]; try exact tt.
+  intros i decl selected.
+  destruct (template_context_entry_with_prefix _ parent i decl selected)
+    as (nPrefix & prefix & nEntry & entry & smaller).
+  exists nEntry, entry. lia.
 Qed.
 
 End ContextOrder.
@@ -824,6 +850,8 @@ End TemplateConversionPrincipalOrder.
 
 (** * [TemplateConversionPartialTransport] *)
 From MetaRocq.TemplatePCUIC Require TemplateSyntaxEquality.
+From MetaRocq.PCUIC Require PCUICIrrelevantFields PCUICWeakeningTyp PCUICAnnotatedTypingUnique.
+From MetaRocq.PCUIC.Conversion Require PCUICChainCollapse PCUICNormalSyntax.
 Module TemplateConversionPartialTransport.
 Arguments existT {A P}.
 (** Retained head certificates preserve their size under renaming.
@@ -865,6 +893,175 @@ Proof.
 Qed.
 
 End Lookup.
+
+Section DeclarationHead.
+Context {cf : checker_flags} {gc : GuardChecker}
+  {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {pc : PositivityCriterion} {pst : PositivityStable}
+  {Σ : global_env_ext} {wfΣ : wf Σ}.
+Import TypingCertificates PCUICCertifiedComparisonOrder TemplateConversionContextOrder.
+Import Equations PCUICNormalSyntax.
+Local Open Scope nat_scope.
+
+Local Definition retained_head_task_rename Γ Δ f
+    (move : nren (Σ := Σ) Γ Δ f) t
+    (head : template_head_task (Σ := Σ) Γ t) :
+  template_head_task (Σ := Σ) Δ (rename f t) :=
+  {| head_task_end := rename f (head_task_end head);
+     head_task_red := certified_derivation_rename (head_task_red head) Δ f move;
+     head_task_stop := certified_derivation_rename (head_task_stop head) Δ f move |}.
+
+Local Lemma retained_head_task_rename_size Γ Δ f move t head :
+  template_head_task_size (retained_head_task_rename Γ Δ f move t head) =
+  template_head_task_size head.
+Proof.
+  unfold retained_head_task_rename, template_head_task_size.
+  cbn [head_task_red head_task_stop].
+  pose proof (red := certified_derivation_rename_size (wfΣ := wfΣ) _ (head_task_red head) Δ f move).
+  pose proof (stop := certified_derivation_rename_size (wfΣ := wfΣ) _ (head_task_stop head) Δ f move).
+  exact (f_equal2 Nat.add red stop).
+Qed.
+
+(** Weakening past added declarations preserves the size of the head task.
+    The old prefix is available for further carrier lookups. *)
+Lemma template_retained_outer_declaration_heads
+  (Γ fields : context) nΓ (certificate : deep_context Σ nil Γ nΓ)
+  (formed : wf_local Σ (fields ++ Γ))
+  i decl (selected : List.nth_error Γ i = Some decl) :
+  let index := List.length fields + i in
+  {nPrefix : normal_form &
+   {context_prefix : deep_context Σ nil (List.skipn (S i) Γ) nPrefix &
+    {prefix_head : template_head_task (Σ := Σ) (List.skipn (S i) Γ) decl.(decl_type) &
+     {head : template_head_task (Σ := Σ) (fields ++ Γ) (lift0 (S index) decl.(decl_type)) &
+      head_task_end head = lift0 (S index) (head_task_end prefix_head) /\
+      template_head_task_size head = template_head_task_size prefix_head /\
+      certified_derivation_size _ context_prefix + template_head_task_size head <
+        certified_derivation_size _ certificate}}}}.
+Proof.
+  intros index.
+  assert (outside : List.length fields <= index).
+  { unfold index. apply Nat.le_add_r. }
+  assert (found : List.nth_error (fields ++ Γ) index = Some decl).
+  { rewrite (List.nth_error_app2 fields Γ outside).
+    replace (index - List.length fields) with i; [exact selected|unfold index; lia]. }
+  assert (prefix : List.skipn (S index) (fields ++ Γ) = List.skipn (S i) Γ).
+  { rewrite List.skipn_app.
+    assert (skipped : List.skipn (S index) fields = nil) by (apply List.skipn_all2; lia).
+    rewrite skipped. cbn.
+    replace (S index - List.length fields) with (S i); [reflexivity|unfold index; lia]. }
+  destruct (template_context_entry_with_prefix _ certificate i decl selected)
+    as (nPrefix & context_prefix & nEntry & entry & smaller).
+  exists nPrefix, context_prefix.
+  assert (move : nren (Σ := Σ) (List.skipn (S i) Γ) (fields ++ Γ)
+    (lift_renaming (S index) 0)).
+  { rw -prefix.
+    exact (template_declaration_prefix_renaming (fields ++ Γ) formed index decl found). }
+  revert entry smaller. rw BasicAst.app_context_nil_l.
+  intros entry smaller.
+  destruct (template_retained_type_head _ entry) as [prefix_head head_smaller].
+  exists prefix_head.
+  pose (renamed := retained_head_task_rename _ _ _ move _ prefix_head).
+  pose proof (same := retained_head_task_rename_size _ _ _ move _ prefix_head).
+  change (template_head_task_size renamed = template_head_task_size prefix_head) in same.
+  assert (endpoint : head_task_end renamed = lift0 (S index) (head_task_end prefix_head)).
+  { unfold renamed, retained_head_task_rename. cbn [head_task_end].
+    rw -(lift_rename (S index) 0 (head_task_end prefix_head)). reflexivity. }
+  assert (bound : certified_derivation_size _ context_prefix + template_head_task_size renamed <
+    certified_derivation_size _ certificate).
+  { rw same. lia. }
+  clearbody renamed. clear move entry head_smaller smaller.
+  revert renamed same endpoint bound. rw -(lift_rename (S index) 0 (decl_type decl)).
+  intros head same endpoint bound. exists head.
+  exact (conj endpoint (conj same bound)).
+Qed.
+
+Lemma template_retained_outer_declaration_head
+  (Γ fields : context) nΓ (certificate : deep_context Σ nil Γ nΓ)
+  (formed : wf_local Σ (fields ++ Γ))
+  i decl (selected : List.nth_error Γ i = Some decl) :
+  let index := List.length fields + i in
+  {nPrefix : normal_form &
+   {context_prefix : deep_context Σ nil (List.skipn (S i) Γ) nPrefix &
+    {head : template_head_task (Σ := Σ) (fields ++ Γ) (lift0 (S index) decl.(decl_type)) &
+     certified_derivation_size _ context_prefix + template_head_task_size head <
+       certified_derivation_size _ certificate}}}.
+Proof.
+  destruct (template_retained_outer_declaration_heads Γ fields nΓ certificate formed i decl selected)
+    as (nPrefix & prefix & prefix_head & head & endpoint & same & smaller).
+  exists nPrefix, prefix, head. exact smaller.
+Qed.
+
+Lemma template_retained_declaration_head
+  Γ nΓ (certificate : deep_context Σ nil Γ nΓ) (formed : wf_local Σ Γ)
+  i decl (selected : List.nth_error Γ i = Some decl) :
+  {head : template_head_task (Σ := Σ) Γ (lift0 (S i) decl.(decl_type)) &
+    template_head_task_size head < certified_derivation_size _ certificate}.
+Proof.
+  destruct (template_retained_outer_declaration_head Γ nil nΓ certificate formed i decl selected)
+    as (normal & prefix & head & smaller).
+  exists head.
+  change (certified_derivation_size _ prefix + template_head_task_size head <
+    certified_derivation_size _ certificate) in smaller.
+  exact (Nat.le_lt_trans _ _ _ (Nat.le_add_l _ _) smaller).
+Qed.
+
+(** The extra assumptions created by a singleton guard are proofs. A
+    relevant stopped relative therefore comes from the original context.
+    Retain its declaration prefix for further descent. *)
+Lemma template_retained_proof_fields_relative_head
+    (Γ fields : context) nΓ (certificate : deep_context Σ nil Γ nΓ) i A s
+    (typed : typing Σ (fields ++ Γ) (tRel i) A)
+    (sorted : typing Σ (fields ++ Γ) A (tSort s))
+    (relevant : s <> sSProp)
+    (stopped : whne Σ (fields ++ Γ) (tRel i))
+    (hNorm : DeepNormalizationIn Σ) (hInj : PCUICNormalInjectivity.DeepTypeCtorInjStatement Σ) :
+  PCUICIrrelevantFields.assumptions_prop fields ->
+  {decl : context_decl &
+   {index : nat &
+   {nPrefix : normal_form &
+   {prefix : deep_context Σ nil (List.skipn (S index) Γ) nPrefix &
+   {head : template_head_task (Σ := Σ) (fields ++ Γ) (lift0 (S i) decl.(decl_type)) &
+    (List.nth_error (fields ++ Γ) i = Some decl) /\
+    (List.nth_error Γ index = Some decl) /\
+    (certified_derivation_size _ prefix + template_head_task_size head <
+      certified_derivation_size _ certificate)}}}}}.
+Proof.
+  intro proofs.
+  pose proof (formed := typing_wf_local typed).
+  assert (body : option_map decl_body (List.nth_error (fields ++ Γ) i) = Some None).
+  { depelim stopped; try head_absurd; assumption. }
+  destruct (List.nth_error (fields ++ Γ) i) as [decl|] eqn:found;
+    cbn in body; try discriminate.
+  injection body as body.
+  pose proof (principal := type_Rel Σ (fields ++ Γ) i decl formed found).
+  pose proof (principal_sorted := unlift_TypUniv
+    (PCUICWeakeningTyp.All_local_env_nth_error_weaken wfΣ formed found)).
+  assert (decl_relevant : decl.(decl_sort) <> sSProp).
+  { intro irrelevant.
+    pose proof (same := PCUICChainCollapse.chain_sort_relevance wfΣ hNorm hInj
+      (PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ principal typed)
+      principal_sorted sorted).
+    rw irrelevant in same. destruct s; [contradiction|discriminate|discriminate]. }
+  assert (outside : List.length fields <= i).
+  { destruct (Nat.lt_ge_cases i (List.length fields)) as [inside|outside]; [|exact outside].
+    exfalso. apply decl_relevant.
+    pose proof (selected := List.nth_error_app1 fields Γ inside).
+    rw found in selected.
+    exact (proj1 (List.Forall_forall _ _) proofs decl
+      (List.nth_error_In fields i (eq_sym selected)) body). }
+  pose proof (outer := List.nth_error_app2 fields Γ outside).
+  rw found in outer.
+  pose (index := i - List.length fields).
+  assert (shifted : List.length fields + index = i) by (unfold index; lia).
+  destruct (template_retained_outer_declaration_head Γ fields nΓ certificate
+    formed index decl (eq_sym outer)) as (nPrefix & prefix & head & smaller).
+  cbn zeta in head, smaller.
+  revert head smaller. rw shifted. intros head smaller.
+  exists decl, index, nPrefix, prefix, head.
+  exact (conj eq_refl (conj (eq_sym outer) smaller)).
+Qed.
+
+End DeclarationHead.
 End TemplateConversionPartialTransport.
 
 (** * [TemplateConversionContextualJoint] *)

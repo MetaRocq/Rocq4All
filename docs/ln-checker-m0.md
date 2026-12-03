@@ -1922,8 +1922,22 @@ their verified execution graphs. The measured proof of singleton-guard
 replay also compares supported neutral heads directly. Its residual for
 sorted neutral heads therefore only needs progress for unclassified work.
 When a value comparison needs carrier inference, a guard reached there can
-still exceed the enclosing work bound. The joint theorem still assumes
-progress for the remaining neutral and value comparisons.
+still exceed the enclosing work bound. For a local variable, its declaration
+type's retained normalization certificate keeps its size when weakened from
+the declaration prefix to the runtime context. Its exposure task is therefore
+strictly smaller than the retained runtime context certificate. A stopped
+relevant variable under singleton proof fields refers to an outer declaration.
+Its weakened exposure task and the original declaration prefix together fit
+below the original context rank. A blocked singleton request records the
+field extension and its proof assumptions alongside the typed guard work.
+The ranked replay lemma observes a local carrier from smaller guard
+comparisons. The joint theorem still assumes progress for the remaining
+neutral and value comparisons.
+Retained reference traces carry the guard certificates used to identify the
+reference verdict. Replay asks for a sorted LN comparison only when LN
+prepares the singleton request. This gives recursive guard replay the
+proof-field context and the rank of the two operands.
+
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
 then reuse the paired neutral proof. Function comparisons reuse retained eta

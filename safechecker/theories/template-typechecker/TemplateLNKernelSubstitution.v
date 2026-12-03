@@ -40,7 +40,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversionAgreements
 From MetaRocq.PCUIC.Conversion Require Import PCUICComputationalNormalCertification.
 From MetaRocq.PCUIC Require PCUICBranchInstantiation PCUICGlobalEnv.
 From MetaRocq.PCUIC.Typing Require PCUICWeakeningEnvTyp.
-From MetaRocq.PCUIC Require PCUICEquality.
+From MetaRocq.PCUIC Require PCUICEquality PCUICIrrelevantFields.
 From MetaRocq.Utils Require All_Forall.
 From MetaRocq.Utils Require Import MRProd.
 Import TemplateConversionAgreements.TemplateConversionSingleton.
@@ -4256,6 +4256,7 @@ Local Lemma raw_singleton_plan_plain_under declarations Γ source T
   raw_singleton_plan declarations (trans source) = Some (fields, lhs, rhs, ci, p, receiver, cd, br) ->
   ∥ { extension : context & { X : term & { Y : term & { s : sort &
     (fields ++ trans_local Γ = trans_local (extension ++ Γ)) × (lhs = trans X) × (rhs = trans Y) ×
+    PCUICIrrelevantFields.assumptions_prop extension ×
     typing Σ (extension ++ Γ) X (tSort s) × typing Σ (extension ++ Γ) Y (tSort s) }}}} ∥.
 Proof.
   intros view plain typed selected. unfold raw_singleton_plan, with_singleton in selected.
@@ -4343,7 +4344,13 @@ Proof.
     data.(PCUICDeepNormal.ic_idecl) predicate data.(PCUICDeepNormal.ic_branch)
     data.(PCUICDeepNormal.ic_cdecl)).1),
     (PCUICDeepNormal.ic_left data), (PCUICDeepNormal.ic_right data), predicate.(psort).
-  repeat split; try reflexivity; assumption.
+  repeat split; try reflexivity; try assumption.
+  unfold case_branch_result. rewrite PCUICCases.case_branch_type_fst.
+  apply (PCUICIrrelevantFields.irrelevant_branch_fields (wfΣ := wfΣ)
+    declared relevance permitted).
+  - rewrite ctors. reflexivity.
+  - exact proof_fields.
+  - exact branch_shape.
 Qed.
 
 Local Lemma raw_singleton_plan_typed_under declarations Γ source T
@@ -4352,6 +4359,7 @@ Local Lemma raw_singleton_plan_typed_under declarations Γ source T
   raw_singleton_plan declarations (trans source) = Some (fields, lhs, rhs, ci, p, receiver, cd, br) ->
   ∥ { extension : context & { X : term & { Y : term & { s : sort &
     (fields ++ trans_local Γ = trans_local (extension ++ Γ)) × (lhs = trans X) × (rhs = trans Y) ×
+    PCUICIrrelevantFields.assumptions_prop extension ×
     typing Σ (extension ++ Γ) X (tSort s) × typing Σ (extension ++ Γ) Y (tSort s) }}}} ∥.
 Proof.
   intros view typed selected.
@@ -4371,8 +4379,8 @@ Local Lemma raw_singleton_plan_typed declarations Γ source T
 Proof.
   intros view typed planned.
   destruct (raw_singleton_plan_typed_under declarations Γ source T fields lhs rhs ci p receiver cd br
-    view typed planned) as [(extension & X & Y & s & ready)].
-  exact (sq ((extension ++ Γ); (X; (Y; (s; ready))))).
+    view typed planned) as [(extension & X & Y & s & context_eq & left & right & fields_proofs & lhs_typed & rhs_typed)].
+  constructor. exists (extension ++ Γ), X, Y, s. now repeat split.
 Qed.
 
 Local Lemma singleton_case_ordinary_stable declarations universes unfolds Γ ci p c brs :
@@ -4512,9 +4520,10 @@ Proof.
     (trans (PCUICDeepNormal.ic_reduct d))); apply hasdef_ret.
 Qed.
 
-Theorem contract_singleton_defined_under declarations compare Γ source T :
+Local Lemma contract_singleton_defined_under_proof_fields declarations compare Γ source T :
   template_environment_view Σ declarations -> typing Σ Γ source T ->
-  (forall extension X Y s, typing Σ (extension ++ Γ) X (tSort s) -> typing Σ (extension ++ Γ) Y (tSort s) ->
+  (forall extension X Y s, PCUICIrrelevantFields.assumptions_prop extension ->
+    typing Σ (extension ++ Γ) X (tSort s) -> typing Σ (extension ++ Γ) Y (tSort s) ->
     defined (compare (K.read_context (trans_local (extension ++ Γ)))
       (K.read (length (extension ++ Γ)) (trans X)) (K.read (length (extension ++ Γ)) (trans Y)))) ->
   defined (contract_singleton declarations compare (K.read_context (trans_local Γ))
@@ -4528,9 +4537,22 @@ Proof.
   destruct plan as [[[[[[[fields lhs] rhs] ci] p] receiver] cd] br].
   destruct (raw_singleton_plan_typed_under declarations Γ source T
     fields lhs rhs ci p receiver cd br view typed planned)
-    as [[extension [X [Y [s [ctx [left [right [lhs_typed rhs_typed]]]]]]]]].
+    as [[extension [X [Y [s [ctx [left [right [fields_proofs [lhs_typed rhs_typed]]]]]]]]]].
   cbn beta iota zeta. rewrite ctx, left, right, trans_local_length.
-  cbn [p_bind]. exists (compare_defined extension X Y s lhs_typed rhs_typed). constructor.
+  cbn [p_bind]. exists (compare_defined extension X Y s fields_proofs lhs_typed rhs_typed). constructor.
+Qed.
+
+Theorem contract_singleton_defined_under declarations compare Γ source T :
+  template_environment_view Σ declarations -> typing Σ Γ source T ->
+  (forall extension X Y s, typing Σ (extension ++ Γ) X (tSort s) -> typing Σ (extension ++ Γ) Y (tSort s) ->
+    defined (compare (K.read_context (trans_local (extension ++ Γ)))
+      (K.read (length (extension ++ Γ)) (trans X)) (K.read (length (extension ++ Γ)) (trans Y)))) ->
+  defined (contract_singleton declarations compare (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (trans source))).
+Proof.
+  intros view typed compares.
+  apply (contract_singleton_defined_under_proof_fields declarations compare Γ source T view typed).
+  intros extension X Y s _ left right. exact (compares extension X Y s left right).
 Qed.
 
 Theorem contract_singleton_defined declarations compare Γ source T :
@@ -5199,9 +5221,10 @@ Qed.
 
 (** The request extracted from a typed head has two typed comparison operands,
     including when the singleton case sits inside a receiver frame. *)
-Theorem contract_singleton_in_head_defined_under declarations universes compare Γ source :
+Theorem contract_singleton_in_head_defined_under_proof_fields declarations universes compare Γ source :
   template_environment_view Σ declarations -> typed_relevant (Σ := Σ) Γ source ->
-  (forall extension X Y s, typing Σ (extension ++ Γ) X (tSort s) -> typing Σ (extension ++ Γ) Y (tSort s) ->
+  (forall extension X Y s, PCUICIrrelevantFields.assumptions_prop extension ->
+    typing Σ (extension ++ Γ) X (tSort s) -> typing Σ (extension ++ Γ) Y (tSort s) ->
     defined (compare (K.read_context (trans_local (extension ++ Γ)))
       (K.read (length (extension ++ Γ)) (trans X)) (K.read (length (extension ++ Γ)) (trans Y)))) ->
   defined (contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
@@ -5275,7 +5298,7 @@ Proof.
         change (defined (contract_singleton declarations compare (K.read_context (trans_local Γ))
           Relevant (K.read (length Γ) raw)));
         rewrite <- same;
-        exact (contract_singleton_defined_under declarations compare Γ t A view checked compares)
+        exact (contract_singleton_defined_under_proof_fields declarations compare Γ t A view checked compares)
       end].
     cbn [contract_singleton_in_head K.read K.read_at K.map_free_shared syntax_equal
       K.map_free K.map_free_step K.syntax contract_singleton_receiver].
@@ -5285,14 +5308,61 @@ Proof.
       cbn [p_bind]. exists (IH c receiver receiver_typed shape). constructor.
     - change (defined (contract_singleton declarations compare (K.read_context (trans_local Γ))
         Relevant (K.read (length Γ) (Ast.tCase ci p c brs)))).
-      pose proof (contract_singleton_defined_under declarations compare Γ t A view checked compares) as ready.
+      pose proof (contract_singleton_defined_under_proof_fields declarations compare Γ t A view checked compares) as ready.
       now rewrite same in ready. }
   exact (defined_raw (trans source) source typed eq_refl).
 Qed.
 
-(** The request extracted from a typed head has two typed comparison operands,
-    including when the singleton case sits inside a receiver frame. *)
-(** A prepared guard extends the original local context with fields. *)
+(** A prepared guard extends the original local context with proof
+    assumptions, including when its case occurs inside a receiver frame. *)
+Theorem prepare_singleton_request_proof_fields declarations universes Γ source plan :
+  template_environment_view Σ declarations -> typed_relevant (Σ := Σ) Γ source ->
+  prepare_singleton_request declarations universes (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (trans source)) = Some plan ->
+  ∥ { extension : context & { left : term & { right : term & { s : sort &
+    (plan.(singleton_locals) = K.read_context (trans_local (extension ++ Γ))) ×
+    (plan.(singleton_left) = K.read (length (extension ++ Γ)) (trans left)) ×
+    (plan.(singleton_right) = K.read (length (extension ++ Γ)) (trans right)) ×
+    PCUICIrrelevantFields.assumptions_prop extension ×
+    typing Σ (extension ++ Γ) left (tSort s) × typing Σ (extension ++ Γ) right (tSort s) } } } } ∥.
+Proof.
+  intros view typed planned.
+  pose (readiness := fun locals lhs rhs =>
+    ∥ { extension : context & { left : term & { right : term & { s : sort &
+      (locals = K.read_context (trans_local (extension ++ Γ))) ×
+      (lhs = K.read (length (extension ++ Γ)) (trans left)) ×
+      (rhs = K.read (length (extension ++ Γ)) (trans right)) ×
+      PCUICIrrelevantFields.assumptions_prop extension ×
+      typing Σ (extension ++ Γ) left (tSort s) × typing Σ (extension ++ Γ) right (tSort s) } } } } ∥).
+  pose (witness := fun locals lhs rhs =>
+    @guarded (option bool) (mkprop (readiness locals lhs rhs)) (fun _ => Some false)).
+  assert (supports : forall extension X Y s, PCUICIrrelevantFields.assumptions_prop extension ->
+    typing Σ (extension ++ Γ) X (tSort s) -> typing Σ (extension ++ Γ) Y (tSort s) ->
+    defined (witness (K.read_context (trans_local (extension ++ Γ)))
+      (K.read (length (extension ++ Γ)) (trans X)) (K.read (length (extension ++ Γ)) (trans Y)))).
+  { intros extension X Y s fields_proofs TX TY. constructor. exists extension, X, Y, s. now repeat split. }
+  pose proof (ready := contract_singleton_in_head_defined_under_proof_fields declarations universes witness Γ source
+    view typed supports).
+  pose proof (conj ready (fun witness => unique_value _ witness ready)) as observed.
+  apply prepare_singleton_request_observes in observed.
+  rewrite planned in observed. cbn [execute_singleton_request] in observed.
+  apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in observed as [? [[origin _] _]].
+  exact origin.
+Qed.
+
+Theorem contract_singleton_in_head_defined_under declarations universes compare Γ source :
+  template_environment_view Σ declarations -> typed_relevant (Σ := Σ) Γ source ->
+  (forall extension X Y s, typing Σ (extension ++ Γ) X (tSort s) -> typing Σ (extension ++ Γ) Y (tSort s) ->
+    defined (compare (K.read_context (trans_local (extension ++ Γ)))
+      (K.read (length (extension ++ Γ)) (trans X)) (K.read (length (extension ++ Γ)) (trans Y)))) ->
+  defined (contract_singleton_in_head declarations universes compare (K.read_context (trans_local Γ))
+    Relevant (K.read (length Γ) (trans source))).
+Proof.
+  intros view typed compares.
+  apply (contract_singleton_in_head_defined_under_proof_fields declarations universes compare Γ source view typed).
+  intros extension X Y s _ left right. exact (compares extension X Y s left right).
+Qed.
+
 Theorem prepare_singleton_request_typed_under declarations universes Γ source plan :
   template_environment_view Σ declarations -> typed_relevant (Σ := Σ) Γ source ->
   prepare_singleton_request declarations universes (K.read_context (trans_local Γ))
@@ -5304,26 +5374,9 @@ Theorem prepare_singleton_request_typed_under declarations universes Γ source p
     typing Σ (extension ++ Γ) left (tSort s) × typing Σ (extension ++ Γ) right (tSort s) } } } } ∥.
 Proof.
   intros view typed planned.
-  pose (readiness := fun locals lhs rhs =>
-    ∥ { extension : context & { left : term & { right : term & { s : sort &
-      (locals = K.read_context (trans_local (extension ++ Γ))) ×
-      (lhs = K.read (length (extension ++ Γ)) (trans left)) ×
-      (rhs = K.read (length (extension ++ Γ)) (trans right)) ×
-      typing Σ (extension ++ Γ) left (tSort s) × typing Σ (extension ++ Γ) right (tSort s) } } } } ∥).
-  pose (witness := fun locals lhs rhs =>
-    @guarded (option bool) (mkprop (readiness locals lhs rhs)) (fun _ => Some false)).
-  assert (supports : forall extension X Y s,
-    typing Σ (extension ++ Γ) X (tSort s) -> typing Σ (extension ++ Γ) Y (tSort s) ->
-    defined (witness (K.read_context (trans_local (extension ++ Γ)))
-      (K.read (length (extension ++ Γ)) (trans X)) (K.read (length (extension ++ Γ)) (trans Y)))).
-  { intros extension X Y s TX TY. constructor. exists extension, X, Y, s. now repeat split. }
-  pose proof (ready := contract_singleton_in_head_defined_under declarations universes witness Γ source
-    view typed supports).
-  pose proof (conj ready (fun witness => unique_value _ witness ready)) as observed.
-  apply prepare_singleton_request_observes in observed.
-  rewrite planned in observed. cbn [execute_singleton_request] in observed.
-  apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in observed as [? [[origin _] _]].
-  exact origin.
+  destruct (prepare_singleton_request_proof_fields declarations universes Γ source plan view typed planned)
+    as [(extension & left & right & s & locals & lhs & rhs & fields_proofs & left_typed & right_typed)].
+  constructor. exists extension, left, right, s. now repeat split.
 Qed.
 
 Theorem contract_singleton_in_head_defined declarations universes compare Γ source :
