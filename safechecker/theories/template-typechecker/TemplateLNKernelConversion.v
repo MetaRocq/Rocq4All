@@ -44347,7 +44347,7 @@ Local Definition ranked_aligned_record_values_ready Γ Λ Δ a b D E n m nD nE s
       (ranked_record_carrier Δ E nE r
         (TypingCertificates.deep_normal_boundary Σ Δ b m E nE r right)))) = true /\
   (ranked_constructor_carrier_without_replay Γ l = true \/
-    ranked_carrier_ordinary_observable Γ l D).
+    ranked_retained_hint_available Γ l D).
 
 Local Lemma ranked_aligned_record_values_ready_dec Γ Λ Δ a b D E n m nD nE s r l
     (left : TypingCertificates.deep_normal Σ Λ a n D nD s)
@@ -44363,11 +44363,16 @@ Proof.
   2: { right. intros [impossible _]. discriminate impossible. }
   destruct (ranked_constructor_carrier_without_replay Γ l) eqn:hint.
   - left. split; [reflexivity|now left].
-  - destruct (ranked_ordinary_observable_carrier_cases Γ Λ l D nD s D
+  - destruct (ranked_assigned_carrier_hint Γ l D) eqn:assigned.
+    { left. split; [reflexivity|right; now left]. }
+    destruct (ranked_ordinary_observable_carrier_cases Γ Λ l D nD s D
       (TypingCertificates.deep_normal_boundary Σ Λ a n D nD s left) move typed)
       as [same|different].
-    + left. split; [reflexivity|now right].
-    + right. intros [_ [impossible|same]]; [discriminate impossible|exact (different same)].
+    + left. split; [reflexivity|right; now right].
+    + right. intros [_ [impossible|[hinted|available]]].
+      * discriminate impossible.
+      * discriminate (eq_trans (eq_sym assigned) hinted).
+      * exact (different available).
 Qed.
 
 Local Lemma ranked_aligned_record_values_residual_with_replay Γ Λ Δ a b D E n m nD nE s r budget
@@ -44426,13 +44431,15 @@ Proof.
     - pose (retained := TypingCertificates.deep_normal_boundary Σ _ _ _ _ _ _ left).
       destruct (TemplateConversionHeadRanks.TemplateConversionRank.template_retained_value_heads
         _ left relL) as [[query head_size] _].
-      destruct common as [canonical|common].
+      pose proof (query_bound := Nat.lt_le_trans _ _ _ head_size
+        (Nat.le_trans _ _ _ (Nat.le_add_r _ _) bound)).
+      destruct common as [assigned|[canonical|common]].
+      + exact (ranked_hint_carrier_replay_with_head Γ Λ l D nD s _ budget
+          retained query query_bound moveL (raise_chain _ _ _ _ runtimeL) heads assigned).
       + destruct (ranked_carrier_or_wait Γ l _ typed) as [observed|pending];
           [exact observed|contradiction].
-      + refine (ranked_common_ordinary_hint_replay_with_head Γ Λ l D nD s _ budget
-          retained query _ moveL typed heads common).
-        exact (Nat.lt_le_trans _ _ _ head_size
-          (Nat.le_trans _ _ _ (Nat.le_add_r _ _) bound)). }
+      + exact (ranked_common_ordinary_hint_replay_with_head Γ Λ l D nD s _ budget
+          retained query query_bound moveL typed heads common). }
   refine (ranked_record_value_aligned Γ Λ Δ a b ind ui uiR args argsR md id cd n m
     codeL codeR sortL sortR budget p q headL headR ctor record relevantL relevantR moveL moveR _
     (chain_trans (chain_sym runtimeL) (chain_trans chained runtimeR)) distinct carrier values).
