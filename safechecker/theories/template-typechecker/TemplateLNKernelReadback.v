@@ -1143,6 +1143,167 @@ Local Fixpoint extend_recursive_context size added encoded (locals : context) : 
 Definition recursive_context (locals : context) encoded :=
   extend_recursive_context (length locals) 0 encoded locals.
 
+Local Lemma weaken_recursive_name prefix size amount added name :
+  prefix <= size ->
+  weaken_name prefix amount (weaken_name size added name) =
+  weaken_name (amount + size) added (weaken_name prefix amount name).
+Proof.
+  intro bounded. unfold weaken_name.
+  destruct (name <=? prefix) eqn:prefix_name.
+  - assert (fits : (name <=? size) = true) by (apply Nat.leb_le; apply Nat.leb_le in prefix_name; lia).
+    rewrite fits, prefix_name.
+    assert (fits' : (name <=? amount + size) = true)
+      by (apply Nat.leb_le; apply Nat.leb_le in fits; lia).
+    now rewrite fits'.
+  - destruct (name <=? size) eqn:local_name.
+    + rewrite prefix_name.
+      assert (fits : (amount + name <=? amount + size) = true)
+        by (apply Nat.leb_le; apply Nat.leb_le in local_name; lia).
+      now rewrite fits.
+    + assert (outside : (added + name <=? prefix) = false)
+        by (apply Nat.leb_gt; apply Nat.leb_gt in local_name; lia).
+      assert (outside' : (amount + name <=? amount + size) = false)
+        by (apply Nat.leb_gt; apply Nat.leb_gt in local_name; lia).
+      rewrite outside, outside'. lia.
+Qed.
+
+Lemma weaken_recursive prefix size amount added subject :
+  prefix <= size ->
+  weaken prefix amount (weaken size added subject) =
+  weaken (amount + size) added (weaken prefix amount subject).
+Proof.
+  intro bounded.
+  change (encode (map_free (weaken_name prefix amount) 0
+    (map_free (weaken_name size added) 0 (syntax subject))) =
+    encode (map_free (weaken_name (amount + size) added) 0
+      (map_free (weaken_name prefix amount) 0 (syntax subject)))) .
+  rewrite (map_free_compose (weaken_name size added) (weaken_name prefix amount)
+    (fun name => weaken_name (amount + size) added (weaken_name prefix amount name))
+    (fun name => weaken_recursive_name prefix size amount added name bounded)).
+  now rewrite (map_free_compose (weaken_name prefix amount)
+    (weaken_name (amount + size) added)
+    (fun name => weaken_name (amount + size) added (weaken_name prefix amount name))
+    (fun _ => eq_refl)).
+Qed.
+
+
+Lemma extend_recursive_context_insert prefix size amount added defs left right :
+  prefix <= size ->
+  let shift := weaken prefix amount in
+  let defs' := map (TemplateBasicAst.map_def
+    (fun raw => syntax (shift (encode raw))) id) defs in
+  exists opened,
+    extend_recursive_context size added defs left = opened ++ left /\
+    extend_recursive_context (amount + size) added defs' right =
+      map (TemplateBasicAst.map_decl shift) opened ++ right.
+Proof.
+  intro bounded. cbv zeta.
+  revert added left right. induction defs as [|d defs IH]; intros added left right.
+  - exists []. split; reflexivity.
+  - cbn [map extend_recursive_context TemplateBasicAst.map_def
+      TemplateBasicAst.dname TemplateBasicAst.dtype].
+    change (encode (syntax (weaken prefix amount (encode (TemplateBasicAst.dtype d)))))
+      with (weaken prefix amount (encode (TemplateBasicAst.dtype d))).
+    rewrite <- (weaken_recursive prefix size amount added (encode (TemplateBasicAst.dtype d)) bounded).
+    set (declaration := TemplateBasicAst.mkdecl (TemplateBasicAst.dname d) None
+      (weaken size added (encode (TemplateBasicAst.dtype d)))).
+    change (TemplateBasicAst.mkdecl (TemplateBasicAst.dname d) None
+       (weaken prefix amount (weaken size added (encode (TemplateBasicAst.dtype d)))))
+      with (TemplateBasicAst.map_decl (weaken prefix amount) declaration).
+    destruct (IH (S added) (declaration :: left)
+      (TemplateBasicAst.map_decl (weaken prefix amount) declaration :: right))
+      as [opened [source target]].
+    exists (opened ++ [declaration]). rewrite source, target, map_app, <- !app_assoc.
+    split; reflexivity.
+Qed.
+
+Section InsertAtPrefix.
+Context (prefix extra : context).
+
+Local Definition shift_declaration :=
+  TemplateBasicAst.map_decl (weaken (length prefix) (length extra)).
+
+Definition insert_context_at (locals : context) :=
+  map shift_declaration (firstn (length locals - length prefix) locals) ++
+  extra ++ skipn (length locals - length prefix) locals.
+
+Lemma insert_context_at_prefix opened :
+  insert_context_at (opened ++ prefix) = insert_context prefix extra opened.
+Proof.
+  unfold insert_context_at, insert_context, remap_declaration, shift_declaration.
+  rewrite length_app.
+  replace (length opened + length prefix - length prefix) with (length opened) by lia.
+  rewrite firstn_app, skipn_app, firstn_all, skipn_all, Nat.sub_diag.
+  now cbn; rewrite app_nil_r.
+Qed.
+
+Lemma insert_context_at_extension locals fields :
+  length prefix <= length locals ->
+  insert_context_at (fields ++ locals) = map shift_declaration fields ++ insert_context_at locals.
+Proof.
+  intro included. unfold insert_context_at.
+  rewrite length_app.
+  replace (length fields + length locals - length prefix)
+    with (length fields + (length locals - length prefix)) by lia.
+  rewrite firstn_app, skipn_app.
+  rewrite firstn_all2, skipn_all2 by lia.
+  replace (length fields + (length locals - length prefix) - length fields)
+    with (length locals - length prefix) by lia.
+  rewrite map_app.
+  now rewrite <- app_assoc.
+Qed.
+
+Lemma insert_context_at_length locals :
+  length prefix <= length locals ->
+  length (insert_context_at locals) = length extra + length locals.
+Proof.
+  intro included. unfold insert_context_at.
+  rewrite !length_app, length_map, length_firstn, length_skipn.
+  rewrite Nat.min_l by lia. lia.
+Qed.
+
+End InsertAtPrefix.
+
+Lemma recursive_context_insert prefix extra opened defs :
+  let rename := weaken (length prefix) (length extra) in
+  let locals := opened ++ prefix in
+  let defs' := map (TemplateBasicAst.map_def (fun raw => syntax (rename (encode raw))) id) defs in
+  exists fields,
+    recursive_context locals defs = fields ++ locals /\
+    recursive_context (insert_context prefix extra opened) defs' =
+      insert_context prefix extra (fields ++ opened).
+Proof.
+  cbv zeta.
+  unfold recursive_context.
+  assert (length prefix <= length (opened ++ prefix)) by (rewrite length_app; lia).
+  assert (length (insert_context prefix extra opened) =
+    length extra + length (opened ++ prefix)).
+  { unfold insert_context. rewrite !length_app, length_map. lia. }
+  rewrite H0.
+  destruct (extend_recursive_context_insert (length prefix) (length (opened ++ prefix))
+    (length extra) 0 defs (opened ++ prefix) (insert_context prefix extra opened) H)
+    as [fields [source target]].
+  exists fields. split; [exact source|].
+  rewrite target. unfold insert_context. now rewrite map_app, <- app_assoc.
+Qed.
+
+Lemma recursive_context_extends locals defs :
+  exists fields, recursive_context locals defs = fields ++ locals.
+Proof.
+  unfold recursive_context.
+  assert (extends : forall size added entries (tail : context),
+    exists fields, extend_recursive_context size added entries tail = fields ++ tail).
+  { intros size added entries.
+    induction entries as [|d rest IH] in added |- *; intro tail.
+    - exists []. reflexivity.
+    - cbn [extend_recursive_context].
+      set (decl := TemplateBasicAst.mkdecl (TemplateBasicAst.dname d) None
+        (weaken size added (encode (TemplateBasicAst.dtype d)))).
+      destruct (IH (S added) (decl :: tail)) as [fields expanded].
+      exists (fields ++ [decl]). now rewrite expanded, <- app_assoc. }
+  apply extends.
+Qed.
+
 Local Lemma extend_recursive_context_read size added raw (defs : TemplateBasicAst.mfixpoint Ast.term)
     (f : Ast.term -> Ast.term) :
   length raw = added + size ->
