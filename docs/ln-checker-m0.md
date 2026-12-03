@@ -1966,10 +1966,12 @@ including replay from the declaration prefix for stopped local variables.
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
 then reuse the paired neutral proof. Function comparisons reuse retained eta
-bodies for lambda heads and available product carriers. Record comparisons
-align the fields of convertible carriers in the same record family, including
-carriers exposed through a universe lift, and replay the field comparisons
-with strictly smaller certificates.
+bodies for lambda heads and available product carriers. When the selected
+binder and the retained domain have the same erasure, the retained domain pays
+for extending the runtime context and the paired eta-body comparison decreases
+the combined budget. Record comparisons align the fields of convertible
+carriers in the same record family, including carriers exposed through a
+universe lift, and use the smaller value comparison for their fields.
 Dependent case replay uses smaller paired certificates for parameters, indices,
 and neutral scrutinees. It rejects natively disjoint branch bodies directly.
 It accepts motives and branch bodies that reach the same erased head after
@@ -1978,15 +1980,16 @@ motives also use the verified sort and mixed-head verdicts when those heads
 suffice to determine the comparison. When predicate or branch contexts have
 matching stored local bodies, the retained left context certificate pays for
 extending the runtime context. The paired motive or branch-body comparison
-then decreases the combined budget. Movable inductives use both
-retained telescope walks. The proof compares ordinary entries, rankable sort
-entries, and supported eta bodies at smaller certificate sizes. For arity
-entries, it follows the comparator's choice of binder from a lambda head or
-an inferred product. Carrier replay requires a final exposure witness only
-when the comparator requests it. General ranked comparison still needs
-carrier lookup and case comparison across the remaining context changes,
-comparison of the remaining value heads, and the remaining sort and arity
-entries.
+then decreases the combined budget. Movable inductives use both retained
+telescope walks. Rankable sort entries use smaller type certificates.
+Complex sort entries at equal sorts use smaller value certificates. At
+distinct sorts, the proof compares smaller neutral certificates and supplies
+carrier evidence when generic comparison requests it. For arity entries,
+the proof follows the comparator's choice of binder from a lambda head or
+an inferred product. General ranked comparison still needs carrier replay
+where the retained hints do not suffice, case replay across different
+stored bodies, and comparison of the remaining arity entries and value
+heads.
 The coupled comparison skips eta carrier lookup when either weak head is an
 inductive type, since a typed inductive head has a sort as its type. When declaration metadata
 rules out all singleton guards,
@@ -2018,6 +2021,9 @@ shows why staged acceptance alone cannot establish that property. When erased pr
 
 `check_environment_complete` runs the encoded worker over the checked
 prefix. Ordinary constant typing uses cached sorted LN cumulativity.
+Inductive declarations use the supplied inductive worker. The pipeline
+supplies `direct_uniform_inductive`, which uses the staged checker for
+constructors and projections.
 Sorted comparison also uses sorted requests for product domains and codomains.
 Measured replay supplies those child verdicts directly at smaller work counts.
 `run_cached_sorted_cumul_spec` proves agreement with the uncached sorted
@@ -2028,8 +2034,8 @@ accepted results.
 translated well-formed environment unchanged, given ordinary positivity,
 uniformity certificates, the existing inductive checker and guard resources,
 and certified head progress at each prefix. The
-lemma `encoded_prefix_comparison_from_ranked_requirements` derives head
-progress from the remaining paired certificate obligations at each prefix.
+lemma `encoded_prefix_comparison_from_runtime_rank` derives head progress
+from the remaining neutral and value replay requirements at each prefix.
 `check_environment_complete_with_ordinary_guards` proves acceptance
 when every prepared guard with a reference comparison call in each checked
 prefix can be decided by ordinary reduction and the supported head

@@ -159,10 +159,23 @@ Definition template_model_spine_statement j (cert : C.certified_derivation Σ j)
  | _ => fun _ => unit
  end cert.
 
-Lemma template_model_spine_reader j (cert : C.certified_derivation Σ j) :
- template_model_spine_statement j cert.
+Definition template_model_spine_statement_in_context j (cert : C.certified_derivation Σ j) : Type :=
+ match j as j0 return C.certified_derivation Σ j0 -> Type with
+ | C.nj_spine Γ h T args _ A => fun cert => forall R,
+     template_principal_spine (Σ := Σ) Γ T args R ->
+     (R = A) *
+     (forall budget, csize cert <= budget ->
+       (forall U (query : template_head_task (Σ := Σ) Γ U),
+         template_head_task_size query < budget -> forall u, Σ ⨾ Γ ⊢ U : tSort u ->
+         reader_head model Γ U query.(head_task_end)) ->
+       reader_spine model Γ T args R)
+ | _ => fun _ => unit
+ end cert.
+
+Lemma template_model_spine_reader_in_context j (cert : C.certified_derivation Σ j) :
+ template_model_spine_statement_in_context j cert.
 Proof.
- induction cert; cbn [template_model_spine_statement] in *; try exact tt.
+ induction cert; cbn [template_model_spine_statement_in_context] in *; try exact tt.
  - intros R source. depelim source. split; [reflexivity|]. intros budget bounded earlier. apply reader_nil.
  - intros R source. depelim source.
    (* the certificate and the source read the same product: both are the
@@ -182,7 +195,7 @@ Proof.
      change (template_head_task_size query < Datatypes.S
        (csize cert1 + csize cert2 + csize cert3 + csize cert4 + csize cert5 + csize cert6
         + csize cert7 + csize cert8)). lia. }
-   pose proof (exposed := earlier Γ T query lower _ (C.deep_type_has_type Σ _ _ _ _ cert8)).
+   pose proof (exposed := earlier T query lower _ (C.deep_type_has_type Σ _ _ _ _ cert8)).
    pose proof (same := whnf_reduct_unique wfΣ hNorm hInj query.(head_task_red) query.(head_task_stop)
      w (C.dn_whnf_prod Σ Γ nb sc sd D E)).
    rw same in exposed.
@@ -193,6 +206,18 @@ Proof.
      change (csize cert7 <= Datatypes.S
        (csize cert1 + csize cert2 + csize cert3 + csize cert4 + csize cert5 + csize cert6
         + csize cert7 + csize cert8)). lia.
+Qed.
+
+Lemma template_model_spine_reader j (cert : C.certified_derivation Σ j) :
+  template_model_spine_statement j cert.
+Proof.
+  pose proof (template_model_spine_reader_in_context j cert) as scoped.
+  destruct j; cbn [template_model_spine_statement template_model_spine_statement_in_context] in *;
+    try exact tt.
+  intros R source. destruct (scoped R source) as [same run].
+  split; [exact same|]. intros budget bounded earlier.
+  eapply run; [exact bounded|]. intros U query lower u sorted.
+  exact (earlier _ U query lower u sorted).
 Qed.
 
 (** The type a neutral's principal type exposes: the neutral's own type, or,
@@ -258,12 +283,28 @@ Definition template_model_reader_statement j (cert : C.certified_derivation Σ j
  | _ => fun _ => unit
  end cert.
 
+Definition template_model_reader_statement_in_context j (cert : C.certified_derivation Σ j) : Type :=
+ match j as j0 return C.certified_derivation Σ j0 -> Type with
+ | C.nj_neutral Γ f _ A s => fun cert => forall T,
+     template_principal_source (Σ := Σ) Γ f T ->
+     {W : term & {s0 : sort & principal_exposure W A s0 s *
+     {trace : C.whred Σ Γ T W &
+       ((Σ ⨾ Γ ⊢ T : tSort s0) * (csize trace < csize cert)) *
+       (forall budget : nat, csize cert <= budget ->
+        (forall U (query : template_head_task (Σ := Σ) Γ U),
+          template_head_task_size query < budget ->
+          forall u, Σ ⨾ Γ ⊢ U : tSort u ->
+          reader_head model Γ U query.(head_task_end)) ->
+        reader_infer model Γ f T)}}}
+ | _ => fun _ => unit
+ end cert.
+
 (** The projection and application queries below select strictly smaller
     evidence in the existing shared order. No normal-form-size reset occurs. *)
-Theorem template_model_reader j (cert : C.certified_derivation Σ j) :
- template_model_reader_statement j cert.
+Theorem template_model_reader_in_context j (cert : C.certified_derivation Σ j) :
+ template_model_reader_statement_in_context j cert.
 Proof.
- induction cert; cbn [template_model_reader_statement] in *; try exact tt.
+ induction cert; cbn [template_model_reader_statement_in_context] in *; try exact tt.
  all: intros T source.
  - depelim source. depelim t0. rw e in e1. injection e1 as <-.
    eexists; eexists; split; [left; split; reflexivity|]. exists (C.dn_red_refl Σ Γ _). split; [split; [exact t|]|].
@@ -296,7 +337,7 @@ Proof.
          head_task_stop := C.dn_whnf_prod Σ Γ na sA sB A B |} : template_head_task (Σ := Σ) Γ T0)).
        assert (lower : template_head_task_size query < budget).
        { change (csize trace + 1 < budget). lia. }
-       pose proof (exposed := earlier Γ T0 query lower _ sorted).
+       pose proof (exposed := earlier T0 query lower _ sorted).
        exact (reader_app model Γ na sA sB A B f a T0 na sA sB A B read_f exposed).
    + destruct (IHcert2 _ source) as [W0 [s00 [[[-> ->]|(?&?&?&eA&_)] [trace [[sorted smaller] read]]]]]; [|discriminate eA].
      pose proof (same := whnf_reduct_unique wfΣ hNorm hInj trace
@@ -317,7 +358,7 @@ Proof.
          head_task_stop := C.dn_whnf_prod Σ Γ na' sA' sB' A' B' |} : template_head_task (Σ := Σ) Γ T0)).
        assert (lower : template_head_task_size query < budget).
        { change (csize trace + 1 < budget). lia. }
-       pose proof (exposed := earlier Γ T0 query lower _ sorted).
+       pose proof (exposed := earlier T0 query lower _ sorted).
        exact (reader_app model Γ na sA sB A B f a T0 na' sA' sB' A' B' read_f exposed).
  - depelim source.
    + match goal with d : template_declared_head_type _ _ _ |- _ => depelim d end.
@@ -325,9 +366,7 @@ Proof.
      destruct (IHcert4 _ source) as [W0 [s00 [ex [trace [[sorted smaller] read]]]]].
      assert (eW0 : strip_ind_up W0 = tInd p.(proj_ind) u' args).
      { destruct ex as [[-> ->]|(?&?&?&eA&->)]; [reflexivity|]. cbn. now rw eA. }
-     match goal with stripped : strip_ind_up W = tInd _ _ _ |- _ =>
-       pose proof (same := principal_strip_agree _ _ _ _ _ _ _ _ _ _ trace w eW0 stripped)
-     end.
+     pose proof (same := principal_strip_agree _ _ _ _ _ _ _ _ _ _ trace w eW0 e3).
      injection same as insts parameters. subst v args0.
      destruct (principal_ind_head_task _ _ _ _ _ _ trace eW0) as [query [qend qsize]].
      eexists; eexists; split; [left; split; reflexivity|]. exists (C.dn_red_refl Σ Γ _). split; [split|].
@@ -348,7 +387,7 @@ Proof.
          eapply Nat.le_lt_trans; [exact qsize|]. eapply Nat.lt_le_trans; [|exact bounded].
          change (csize trace + 3 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
            csize cert4 + csize cert5 + csize cert6 + csize cert7)). lia. }
-       pose proof (exposed := earlier Γ T0 query lower _ sorted).
+       pose proof (exposed := earlier T0 query lower _ sorted).
        eapply reader_projection; [exact d|eassumption|exact read_c|exact exposed|exact qend].
  - depelim source.
    + match goal with d : template_declared_head_type _ _ _ |- _ => depelim d end.
@@ -394,7 +433,7 @@ Proof.
    depelim head.
    + match goal with d : template_declared_head_type _ _ _ |- _ => depelim d end.
    + rw e in e0. injection e0 as <-.
-     destruct (template_model_spine_reader _ cert3 _ spine) as [same run]. subst T.
+     destruct (template_model_spine_reader_in_context _ cert3 _ spine) as [same run]. subst T.
      eexists; eexists; split; [left; split; reflexivity|]. exists (C.dn_red_refl Σ Γ _). split; [split; [exact t0|]|].
      * change (1 < Datatypes.S (csize cert1 + csize cert2 + csize cert3)).
        pose proof (certified_derivation_size_positive _ cert1). lia.
@@ -428,6 +467,19 @@ Proof.
    + intros budget bounded earlier. apply (read budget); [|exact earlier].
      eapply Nat.le_trans; [|exact bounded].
      change (csize cert1 <= Datatypes.S (csize cert1 + Datatypes.S (csize cert2_1 + csize cert2_2))). lia.
+Qed.
+Theorem template_model_reader j (cert : C.certified_derivation Σ j) :
+  template_model_reader_statement j cert.
+Proof.
+  pose proof (template_model_reader_in_context j cert) as scoped.
+  destruct j; cbn [template_model_reader_statement template_model_reader_statement_in_context] in *;
+    try exact tt.
+  intros T source.
+  destruct (scoped T source) as (W & level & shape & trace & facts & run).
+  exists W, level. split; [exact shape|]. exists trace. split; [exact facts|].
+  intros budget bounded earlier.
+  eapply run; [exact bounded|]. intros U query lower u sorted.
+  exact (earlier _ U query lower u sorted).
 Qed.
 
 End Reader.
