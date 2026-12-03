@@ -1858,7 +1858,9 @@ measured work count. A comparison of values whose carriers expose to sorts
 can reuse type comparison at that count, since replacing those carriers
 with dummy sorts does not increase work. Neutral application spines can
 then replay general value comparisons at strictly smaller counts after
-their heads agree. The accepted argument supplies the typed conversion
+their heads agree. If a smaller head comparison rejects in both the
+reference and locally nameless graphs, application replay stops there.
+The accepted argument supplies the typed conversion
 needed to continue under each side's substituted codomain. For nonproduct
 carriers, the proof replays supported neutral heads when the carrier is
 positive and bounded carrier inference succeeds. It also handles primitive
