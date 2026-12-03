@@ -439,6 +439,74 @@ Qed.
 End MemSound.
 End BornBz.
 
+(** ** The run 177 membership oracles of the born keys
+
+    Sort cumulativity: equal sorts, or closed sorts certified by the
+    universe oracle; a variable's closed type and a λ's domain compared
+    up to outer ups; no inductive telescope yet ([mo_ik] is [None]). *)
+Definition born_memo {orc : NestedMvpInfer.mvp_orc} : BornBz.mvp_memo := {|
+  BornBz.mo_sk := fun s s' => if s == s' then true
+                  else if closedu_sort 0 s then (if closedu_sort 0 s' then NestedMvpInfer.mvp_upb s s' else false)
+                  else false;
+  BornBz.mo_teq := fun B A => NestedMvpIContainer.mvp_strip_up B == NestedMvpIContainer.mvp_strip_up A;
+  BornBz.mo_deq := fun A A' => NestedMvpIContainer.mvp_strip_up A == NestedMvpIContainer.mvp_strip_up A';
+  BornBz.mo_ik := fun _ _ _ => None |}.
+
+Lemma interp_sort_closedu_nil v s : closedu_sort 0 s ->
+  interp_sort (subst_instance_valuation [] v) s = interp_sort v s.
+Proof.
+  intros hc. rw /interp_sort -subst_instance_sort_val' (closedu_subst_instance_univ [] s hc). reflexivity.
+Qed.
+
+Section BornMemo.
+Context {cf : checker_flags} {orc : NestedMvpInfer.mvp_orc} (Σt : global_env)
+  (hup : NestedMvpInfer.mvp_up_sound (global_constraints Σt))
+  φ v (valid : satisfies v (global_ext_constraints (Σt, φ))) (g : genv) (junk : nat -> ZFSet).
+
+Lemma born_memo_sk s s' X : BornBz.mo_sk born_memo s s' = true ->
+  X ∈ interp_sort (subst_instance_valuation [] v) s -> X ∈ interp_sort (subst_instance_valuation [] v) s'.
+Proof.
+  cbn. destruct (eqb_spec s s') as [<-|_]; [intros _ h; exact h|].
+  destruct (closedu_sort 0 s) eqn:c1; [|intros hh; discriminate hh].
+  destruct (closedu_sort 0 s') eqn:c2; [|intros hh; discriminate hh].
+  intros e. rw (interp_sort_closedu_nil v s c1) (interp_sort_closedu_nil v s' c2).
+  exact (interp_sort_leq _ v s s' X valid (NestedMvpInfer.mvp_up_sound_ext (Σt, φ) hup s s' e)).
+Qed.
+
+Lemma born_memo_teq B A γ X : BornBz.mo_teq born_memo B A = true -> mvp_wfu 0 B = true ->
+  X ∈ interp g (subst_instance_valuation [] v) junk B -> X ∈ interp g (subst_instance_valuation [] v) γ A.
+Proof.
+  cbn. intros e hB h.
+  have h1 := GR.interp_closed0_mem g _ _ junk γ X (mvp_wfu_wfm 0 _ hB) h.
+  rw -(GR.interp_strip_up g _ γ A). rw -(GR.interp_strip_up g _ γ B) in h1.
+  apply eqb_eq in e. rw -e. exact h1.
+Qed.
+
+Lemma born_memo_deq A A' γ : BornBz.mo_deq born_memo A A' = true ->
+  interp g (subst_instance_valuation [] v) γ A ≡ interp g (subst_instance_valuation [] v) γ A'.
+Proof.
+  cbn. intros e. rw -(GR.interp_strip_up g _ γ A) -(GR.interp_strip_up g _ γ A').
+  apply eqb_eq in e. rw e. reflexivity.
+Qed.
+
+Lemma born_memo_ik ind u args Ts s0 γ : BornBz.mo_ik born_memo ind u args = Some (Ts, s0) ->
+  (forall n a T, nth_error args n = Some a -> nth_error Ts n = Some T ->
+     interp g (subst_instance_valuation [] v) γ a ∈ interp g (subst_instance_valuation [] v) γ T) ->
+  interp g (subst_instance_valuation [] v) γ (tInd ind u args) ∈ interp_sort (subst_instance_valuation [] v) s0.
+Proof. intros hh; discriminate hh. Qed.
+
+(** The open oracle extended by [n] sound membership rounds. *)
+Lemma born_xkm_sound n (xk : list term -> term -> term -> term -> bool)
+  (hx : forall D γ X x A, (mvp_is_app X = true -> BornBz.bz_mem g (subst_instance_valuation [] v) junk D γ) ->
+     xk D X x A = true -> interp g (subst_instance_valuation [] v) γ x ∈ interp g (subst_instance_valuation [] v) γ A) :
+  forall D γ X x A, (mvp_is_app X = true -> BornBz.bz_mem g (subst_instance_valuation [] v) junk D γ) ->
+     BornBz.mvp_xkm born_memo n xk D X x A = true ->
+     interp g (subst_instance_valuation [] v) γ x ∈ interp g (subst_instance_valuation [] v) γ A.
+Proof.
+  exact (BornBz.mvp_xkm_sound g _ junk born_memo born_memo_sk born_memo_teq born_memo_deq born_memo_ik n xk hx).
+Qed.
+End BornMemo.
+
 Module BornDenMv.
 
 Lemma mvp_bix_order_in d ps cs i : In i cs -> In i (mvp_bix_order d ps cs).
