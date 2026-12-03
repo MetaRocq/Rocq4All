@@ -926,6 +926,100 @@ Proof.
       ltac:(lia) ty_scoped).
 Qed.
 
+Lemma lookup_retained_name (extra base : context) name :
+  name <= length base ->
+  lookup (extra ++ base) name = lookup base name.
+Proof.
+  intro bounded.
+  unfold lookup.
+  destruct (0 <? name) eqn:positive; cbn [andb]; [|reflexivity].
+  rewrite length_app.
+  rewrite (proj2 (Nat.leb_le name (length extra + length base)) ltac:(lia)).
+  rewrite (proj2 (Nat.leb_le name (length base)) bounded).
+  replace (length extra + length base - name) with
+    (length extra + (length base - name)) by lia.
+  assert (outside : length extra <= length extra + (length base - name)) by lia.
+  rewrite (nth_error_app2 extra base outside).
+  f_equal. lia.
+Qed.
+Section InsertContext.
+
+Context (prefix extra opened : context).
+
+Local Definition remap_declaration :=
+  TemplateBasicAst.map_decl (weaken (length prefix) (length extra)).
+
+Definition insert_context :=
+  map remap_declaration opened ++ extra ++ prefix.
+
+Lemma lookup_inserted_context name :
+  let moved_name := if name <=? length prefix then name else length extra + name in
+  lookup insert_context moved_name =
+  if name <=? length prefix then lookup (opened ++ prefix) name
+  else option_map remap_declaration (lookup (opened ++ prefix) name).
+Proof.
+  cbv zeta.
+  destruct (name <=? length prefix) eqn:in_prefix.
+  - apply Nat.leb_le in in_prefix.
+    unfold insert_context. rewrite app_assoc.
+    rewrite !lookup_retained_name by exact in_prefix.
+    reflexivity.
+  - apply Nat.leb_gt in in_prefix.
+    unfold insert_context, lookup.
+    rewrite !length_app, length_map.
+    assert (positive : (0 <? name) = true) by (apply Nat.ltb_lt; lia).
+    assert (positive_moved : (0 <? length extra + name) = true) by (apply Nat.ltb_lt; lia).
+    rewrite positive, positive_moved. cbn [andb].
+    assert (inside :
+      (length extra + name <=? length opened + (length extra + length prefix)) =
+      (name <=? length opened + length prefix)).
+    { destruct (name <=? length opened + length prefix) eqn:valid.
+      - apply Nat.leb_le in valid. apply Nat.leb_le. lia.
+      - apply Nat.leb_gt in valid. apply Nat.leb_gt. lia. }
+    rewrite inside.
+    destruct (name <=? length opened + length prefix) eqn:valid; [|reflexivity].
+    apply Nat.leb_le in valid.
+    replace (length opened + (length extra + length prefix) - (length extra + name)) with
+      (length opened + length prefix - name) by lia.
+    assert (before_prefix : length opened + length prefix - name < length opened) by lia.
+    assert (before_extra : length opened + length prefix - name <
+      length (map remap_declaration opened)).
+    { now rewrite length_map. }
+    rewrite (nth_error_app1 _ _ before_extra), (nth_error_app1 _ _ before_prefix).
+    apply nth_error_map.
+Qed.
+End InsertContext.
+
+Section ReadContextInsertion.
+Context (original : Ast.Env.context) (extra opened : context).
+Local Abbreviation prefix := (read_context original).
+Local Abbreviation relocate := (weaken (length prefix) (length extra)).
+Local Abbreviation shifted := (weaken_name (length prefix) (length extra)).
+Local Abbreviation inserted := (insert_context prefix extra opened).
+Hypothesis scoped : forall i d,
+  nth_error original i = Some d ->
+  Ast.closedn (length original - S i) (TemplateBasicAst.decl_type d) = true /\
+  (forall b, TemplateBasicAst.decl_body d = Some b ->
+    Ast.closedn (length original - S i) b = true).
+
+Lemma lookup_inserted_read_context name :
+  lookup inserted (shifted name) =
+  option_map (TemplateBasicAst.map_decl relocate) (lookup (opened ++ prefix) name).
+Proof.
+  unfold weaken_name.
+  change (lookup (insert_context prefix extra opened)
+    (if name <=? length prefix then name else length extra + name) =
+    option_map (TemplateBasicAst.map_decl relocate) (lookup (opened ++ prefix) name)).
+  rewrite (lookup_inserted_context prefix extra opened name).
+  destruct (name <=? length prefix) eqn:in_prefix; [|reflexivity].
+  apply Nat.leb_le in in_prefix.
+  rewrite (lookup_retained_name opened prefix name in_prefix).
+  symmetry. rewrite read_context_length in in_prefix |- *.
+  exact (weaken_lookup_read_context original extra name scoped in_prefix).
+Qed.
+
+End ReadContextInsertion.
+
 Lemma open_inserted_name prefix size amount index :
   prefix <= size ->
   weaken_name prefix amount (open_name size index) =

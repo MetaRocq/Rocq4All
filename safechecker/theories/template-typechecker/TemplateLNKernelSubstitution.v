@@ -2265,6 +2265,41 @@ Definition contract_local (locals : K.context) (r : relevance) (subject : K.term
       end
   end.
 
+Section ReadContextInsertion.
+Context (original : Ast.Env.context) (extra opened : K.context).
+Local Abbreviation prefix := (K.read_context original).
+Local Abbreviation relocate := (K.weaken (length prefix) (length extra)).
+Local Abbreviation shifted := (K.weaken_name (length prefix) (length extra)).
+Local Abbreviation inserted :=
+  (K.insert_context prefix extra opened).
+Hypothesis scoped : forall i d,
+  nth_error original i = Some d ->
+  Ast.closedn (length original - S i) (TemplateBasicAst.decl_type d) = true /\
+  (forall b, TemplateBasicAst.decl_body d = Some b ->
+    Ast.closedn (length original - S i) b = true).
+
+Lemma contract_inserted_local name r :
+  contract_local inserted r (K.encode (Ast.tRel (shifted name))) =
+  option_map relocate (contract_local (opened ++ prefix) r (K.encode (Ast.tRel name))).
+Proof.
+  destruct r; [|reflexivity].
+  change ((match K.lookup inserted (shifted name) with
+    | Some d => match binder_relevance (TemplateBasicAst.decl_name d) with
+      | Relevant => TemplateBasicAst.decl_body d
+      | Irrelevant => None
+      end
+    | None => None
+    end) = option_map relocate (contract_local (opened ++ prefix) Relevant
+      (K.encode (Ast.tRel name)))).
+  rewrite (K.lookup_inserted_read_context original extra opened scoped name).
+  unfold contract_local. cbn [K.syntax].
+  destruct (K.lookup (opened ++ prefix) name) as [[na body ty]|] eqn:found;
+    cbn [option_map TemplateBasicAst.map_decl TemplateBasicAst.decl_name TemplateBasicAst.decl_body].
+  - repeat destruct binder_relevance; reflexivity.
+  - reflexivity.
+Qed.
+End ReadContextInsertion.
+
 Lemma contract_local_read (raw : Ast.Env.context) index declaration body :
   nth_error raw index = Some declaration ->
   TemplateBasicAst.decl_body declaration = Some body ->
@@ -2741,6 +2776,48 @@ Local Fixpoint relevance_at declarations (locals : K.context) (bound : list rele
 
 Definition term_relevance declarations locals (subject : K.term) :=
   relevance_at declarations locals [] (K.syntax subject).
+
+Section InsertContext.
+Context (prefix extra opened : K.context).
+
+Lemma relevance_at_context_insertion declarations subject : forall bound,
+  relevance_at declarations (K.insert_context prefix extra opened) bound
+    (K.map_free (K.weaken_name (length prefix) (length extra)) (length bound) subject) =
+  relevance_at declarations (opened ++ prefix) bound subject.
+Proof.
+  induction subject; intro bound; cbn [K.map_free K.map_free_step relevance_at];
+    try reflexivity; try apply IHsubject; try apply IHsubject1; try apply IHsubject3.
+  - destruct (n <? length bound) eqn:bound_name; [now rewrite bound_name|].
+    apply Nat.ltb_ge in bound_name.
+    assert (free : (length bound + (K.weaken_name (length prefix) (length extra)) (n - length bound) <? length bound) = false).
+    { apply Nat.ltb_ge. lia. }
+    rewrite free.
+    replace (length bound + (K.weaken_name (length prefix) (length extra)) (n - length bound) - length bound)
+      with ((K.weaken_name (length prefix) (length extra)) (n - length bound)) by lia.
+    unfold K.weaken_name. rewrite K.lookup_inserted_context.
+    destruct (n - length bound <=? length prefix); [reflexivity|].
+    destruct (K.lookup (opened ++ prefix) (n - length bound)); reflexivity.
+  - exact (IHsubject2 (binder_relevance na :: bound)).
+  - rewrite nth_error_map.
+    match goal with |- context [nth_error ?defs ?index] =>
+      now destruct (nth_error defs index) end.
+  - rewrite nth_error_map.
+    match goal with |- context [nth_error ?defs ?index] =>
+      now destruct (nth_error defs index) end.
+Qed.
+
+Lemma relevance_context_insertion declarations subject :
+  term_relevance declarations (K.insert_context prefix extra opened)
+    (K.weaken (length prefix) (length extra) subject) =
+  term_relevance declarations (opened ++ prefix) subject.
+Proof.
+  change (relevance_at declarations (K.insert_context prefix extra opened) []
+    (K.map_free (K.weaken_name (length prefix) (length extra)) 0 (K.syntax subject)) =
+    relevance_at declarations (opened ++ prefix) [] (K.syntax subject)).
+  exact (relevance_at_context_insertion declarations (K.syntax subject) []).
+Qed.
+
+End InsertContext.
 
 Local Lemma relevance_at_read declarations locals : forall raw (bound : Ast.Env.context),
   relevance_at declarations (K.read_context locals) (map declaration_relevance bound)
