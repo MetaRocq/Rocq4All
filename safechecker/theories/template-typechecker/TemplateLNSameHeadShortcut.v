@@ -178,10 +178,28 @@ Definition lazy_rule : (Ast.Env.context -> Ast.term -> option Ast.term) ->
     Ast.Env.context -> Ast.term -> rule_answer :=
   fun _ _ _ => rule_none.
 
+(** The weak head evaluation that leaves the constants of [keep] folded and
+    applies no rule. Like [unfold_head] it has no sharing hook: the
+    sharing hook of [evaluator] is keyed by the rule in force but not by
+    the constants left folded, so an answer that stops at a folded
+    recursor would otherwise be replayed for the full evaluation. *)
+Fixpoint quiet_evaluator declarations universes (keep : kername -> bool) (fuel : nat) Γ t
+    : option Ast.term :=
+  match fuel with
+  | 0 => None
+  | S fuel =>
+      if keep_term keep t then Some t else
+      match interpret (oracle_reply (quiet_evaluator declarations universes keep fuel))
+        (TemplatePartial.whnf_step declarations universes Γ t) with
+      | Some (Some w) => Some w
+      | _ => None
+      end
+  end.
+
 (** The open evaluation: weak head evaluation of depth [fuel] that leaves
     the constants of [folded] and recursive definitions folded. *)
 Definition lazy_eval declarations universes (folded : kername -> bool) fuel :=
-  evaluator declarations universes (fun kn => folded kn || lazy_keep declarations kn) lazy_rule fuel.
+  quiet_evaluator declarations universes (fun kn => folded kn || lazy_keep declarations kn) fuel.
 
 Section Soundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
@@ -383,8 +401,26 @@ Proof.
 Qed.
 
 
+(** The quiet evaluation is the evaluator with the rule that never fires,
+    without its sharing hook. *)
+Lemma quiet_evaluator_evaluator keep fuel Γ t :
+  quiet_evaluator declarations universes keep fuel Γ t =
+  evaluator declarations universes keep lazy_rule fuel Γ t.
+Proof.
+  induction fuel as [|fuel IH] in Γ, t |- *; [reflexivity|].
+  cbn [quiet_evaluator evaluator]. unfold eval_share.
+  destruct (keep_term _ t); [reflexivity|].
+  rewrite (interpret_ext (oracle_reply (quiet_evaluator declarations universes keep fuel))
+    (oracle_reply (evaluator declarations universes keep lazy_rule fuel))).
+  - destruct (interpret _ _) as [[w|]|]; try reflexivity. destruct w; reflexivity.
+  - intros [Γ' t'|Γ' t'|Γ' t'|Γ' A s t' u'|Γ' t' u']; cbn; try reflexivity. apply IH.
+Qed.
+
 Lemma lazy_eval_sound folded fuel : eval_sound (Σ := Σ) (lazy_eval declarations universes folded fuel).
-Proof. unfold lazy_eval. eapply evaluator_sound; eauto. exact lazy_rule_sound. Qed.
+Proof.
+  intros Γ t. unfold lazy_eval. rewrite quiet_evaluator_evaluator.
+  exact (evaluator_sound wfΣ hInj hHeads hNorm translated _ _ lazy_rule_sound fuel Γ t).
+Qed.
 End Soundness.
 
 End TemplateLNSameHeadShortcut.
