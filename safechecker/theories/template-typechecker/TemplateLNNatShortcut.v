@@ -100,6 +100,48 @@ Definition shortcut_same_head declarations (lhs rhs : Ast.term) : option (bool *
   | _, _ => None
   end.
 
+(** A closed call of an arithmetic operation of the oracle, such as
+    [Nat.beq fixedVar fixedVar], buried under the head of a natural-number
+    computation (for instance the scrutinee of a [Bool.rec] into [Nat]).
+    The kernel would compute it in unary; the comparison is nominated at
+    the natural-number family, the reference validation then accepts it
+    only for natural-number computations. *)
+Definition shortcut_operation_name (name : string) : bool :=
+  oracle_operation_name name ||
+  existsb (String.eqb name) ["[""Nat"",""beq""]@0"; "[""Nat"",""ble""]@0"].
+
+Fixpoint shortcut_buried (depth : nat) (t : Ast.term) : option kername :=
+  match depth with
+  | 0 => None
+  | S depth =>
+    match t with
+    | Ast.tApp (Ast.tConst kn _) [a; b] =>
+        if shortcut_operation_name kn.2 && Ast.closedn 0 t then Some kn
+        else match shortcut_buried depth a with
+             | Some kn => Some kn
+             | None => shortcut_buried depth b end
+    | Ast.tApp f args =>
+        match shortcut_buried depth f with
+        | Some kn => Some kn
+        | None => fold_right (fun a found => match found with
+                    | Some kn => Some kn
+                    | None => shortcut_buried depth a end) None args end
+    | Ast.tProj _ c => shortcut_buried depth c
+    | Ast.tCase _ _ c _ => shortcut_buried depth c
+    | _ => None
+    end
+  end.
+
+Definition shortcut_buried_depth := 6.
+
+Definition shortcut_buried_operation (lhs rhs : Ast.term) : option (bool * inductive) :=
+  match shortcut_buried shortcut_buried_depth lhs with
+  | Some kn => Some (false, oracle_natural (mkInd kn 0))
+  | None =>
+    match shortcut_buried shortcut_buried_depth rhs with
+    | Some kn => Some (false, oracle_natural (mkInd kn 0))
+    | None => None end end.
+
 Definition shortcut_nominate declarations (lhs rhs : Ast.term) : option (bool * inductive) :=
   if oracle_trigger lhs rhs then
     if oracle_literal_shape lhs then shortcut_family lhs else shortcut_family rhs
@@ -107,7 +149,12 @@ Definition shortcut_nominate declarations (lhs rhs : Ast.term) : option (bool * 
     match shortcut_carrier lhs, shortcut_carrier rhs with
     | Some ind, _ => if oracle_work_shape rhs then Some (false, ind) else None
     | None, Some ind => if oracle_work_shape lhs then Some (false, ind) else None
-    | None, None => shortcut_same_head declarations lhs rhs
+    | None, None =>
+        match shortcut_same_head declarations lhs rhs with
+        | Some nominated => Some nominated
+        | None => if oracle_work_shape lhs && oracle_work_shape rhs
+                  then shortcut_buried_operation lhs rhs else None
+        end
     end.
 
 Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : option (bool * inductive) :=
