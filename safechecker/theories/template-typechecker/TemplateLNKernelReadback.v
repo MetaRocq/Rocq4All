@@ -254,26 +254,83 @@ Proof.
   lia.
 Qed.
 
-(** Lifting an original term across new context entries leaves its
-    encoded free names alone. This applies below binders at the same cutoff. *)
-Local Lemma map_free_weaken size amount raw : forall depth,
-  Ast.closedn (size + depth) raw = true ->
-  map_free (name_index (amount + size)) depth (Ast.lift amount depth raw) =
-  map_free (name_index size) depth raw.
+Local Lemma map_free_lift_insert f amount cutoff raw : forall depth,
+  map_free f depth (Ast.lift amount (cutoff + depth) raw) =
+  map_free (fun index => f (if cutoff <=? index then amount + index else index)) depth raw.
 Proof.
-  revert raw. fix IH 1. intros raw depth scoped.
+  revert raw. fix IH 1. intros raw depth.
   destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
     |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default A|ind n|names payload body];
-    cbn [Ast.closedn Ast.lift map_free map_free_step] in *; try reflexivity.
+    cbn [map_free map_free_step Ast.lift]; try reflexivity.
+  - destruct (depth <=? i) eqn:free.
+    + apply Nat.leb_le in free.
+      rewrite (proj2 (Nat.ltb_ge i depth) free).
+      destruct (cutoff + depth <=? i) eqn:shift.
+      * apply Nat.leb_le in shift.
+        cbn [map_free map_free_step].
+        rewrite (proj2 (Nat.ltb_ge (amount + i) depth) ltac:(lia)).
+        rewrite (proj2 (Nat.leb_le cutoff (i - depth)) ltac:(lia)).
+        replace (amount + i - depth) with (amount + (i - depth)) by lia.
+        reflexivity.
+      * apply Nat.leb_gt in shift. cbn [map_free map_free_step].
+        rewrite (proj2 (Nat.ltb_ge i depth) free).
+        rewrite (proj2 (Nat.leb_gt cutoff (i - depth)) ltac:(lia)).
+        reflexivity.
+    + apply Nat.leb_gt in free.
+      rewrite (proj2 (Nat.leb_gt (cutoff + depth) i) ltac:(lia)).
+      cbn [map_free map_free_step].
+      now rewrite (proj2 (Nat.ltb_lt i depth) free).
+  - f_equal. rewrite !map_map. induction args as [|arg args tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
+  - now rewrite !IH.
+  - now rewrite <- Nat.add_succ_r, !IH.
+  - now rewrite <- Nat.add_succ_r, !IH.
+  - now rewrite <- Nat.add_succ_r, !IH.
+  - rewrite IH. f_equal. rewrite !map_map. induction args as [|arg args tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
+  - rewrite IH. f_equal.
+    + destruct p as [instance params context ret invert].
+      unfold Ast.map_predicate_k, Ast.map_predicate. cbn.
+      replace (length context + (cutoff + depth)) with (cutoff + (length context + depth)) by lia.
+      rewrite IH. f_equal.
+      * rewrite !map_map. induction params as [|arg params tail]; cbn [map]; [reflexivity|].
+        now rewrite IH, tail.
+      * destruct invert as [indices|]; cbn [option_map]; [|reflexivity].
+        f_equal. rewrite !map_map. induction indices as [|arg indices tail]; cbn [map]; [reflexivity|].
+        now rewrite IH, tail.
+    + rewrite !map_map.
+      induction branches as [|[context body] branches tail]; cbn [map]; [reflexivity|].
+      rewrite tail. unfold Ast.map_branch. cbn.
+      replace (length context + (cutoff + depth)) with (cutoff + (length context + depth)) by lia.
+      now rewrite IH.
+  - now rewrite IH.
+  - f_equal. rewrite !length_map, !map_map. generalize (length defs) as size.
+    induction defs as [|[name ty body rarg] defs tail]; intro size; cbn [map]; [reflexivity|].
+    rewrite tail. unfold TemplateBasicAst.map_def. cbn.
+    replace (size + (cutoff + depth)) with (cutoff + (size + depth)) by lia.
+    now rewrite !IH.
+  - f_equal. rewrite !length_map, !map_map. generalize (length defs) as size.
+    induction defs as [|[name ty body rarg] defs tail]; intro size; cbn [map]; [reflexivity|].
+    rewrite tail. unfold TemplateBasicAst.map_def. cbn.
+    replace (size + (cutoff + depth)) with (cutoff + (size + depth)) by lia.
+    now rewrite !IH.
+  - rewrite !IH. f_equal. rewrite !map_map.
+    induction values as [|arg values tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
+  - now rewrite IH.
+Qed.
+
+(** A scoped term only uses the free names within its bound. *)
+Lemma map_free_scoped_congr f g size raw :
+  (forall n, n < size -> f n = g n) ->
+  forall depth, Ast.closedn (size + depth) raw = true ->
+  map_free f depth raw = map_free g depth raw.
+Proof.
+  intro maps. revert raw. fix IH 1. intros raw depth scoped.
+  destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
+    |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default A|ind n|names payload body];
+    cbn [Ast.closedn map_free map_free_step] in *; try reflexivity.
   - apply Nat.ltb_lt in scoped.
-    destruct (depth <=? i) eqn:shift; cbn [map_free map_free_step Nat.add].
-    + apply Nat.leb_le in shift.
-      rewrite (proj2 (Nat.ltb_ge i depth) shift).
-      rewrite (proj2 (Nat.ltb_ge (amount + i) depth) ltac:(lia)).
-      replace (amount + i - depth) with (amount + (i - depth)) by lia.
-      rewrite name_index_lift by lia. reflexivity.
-    + apply Nat.leb_gt in shift. now rewrite (proj2 (Nat.ltb_lt i depth) shift).
-  - f_equal. rewrite map_map.
+    destruct (i <? depth) eqn:bound; [reflexivity|].
+    apply Nat.ltb_ge in bound. rewrite maps; [reflexivity|lia].
+  - f_equal.
     induction args as [|arg args tail]; cbn [map forallb] in *; [reflexivity|].
     apply andb_true_iff in scoped as [arg_scoped args_scoped].
     now rewrite (IH arg depth arg_scoped), (tail args_scoped).
@@ -289,7 +346,7 @@ Proof.
     replace (S (size + depth)) with (size + S depth) in body by lia.
     now rewrite (IH v depth value), (IH A depth ty), (IH b (S depth) body).
   - apply andb_true_iff in scoped as [head_scoped args_scoped].
-    rewrite (IH head depth head_scoped). f_equal. rewrite map_map.
+    rewrite (IH head depth head_scoped). f_equal.
     clear head_scoped.
     induction args as [|arg args tail]; cbn [map forallb] in *; [reflexivity|].
     apply andb_true_iff in args_scoped as [arg_scoped args_scoped].
@@ -305,16 +362,16 @@ Proof.
       replace (length context + (size + depth)) with (size + (length context + depth))
         in ret_scoped by lia.
       rewrite (IH ret _ ret_scoped). f_equal.
-      * rewrite map_map. clear ret_scoped invert_scoped.
+      * clear ret_scoped invert_scoped.
         induction params as [|arg params tail]; cbn [map forallb] in *; [reflexivity|].
         apply andb_true_iff in params_scoped as [arg_scoped params_scoped].
         now rewrite (IH arg depth arg_scoped), (tail params_scoped).
       * destruct invert as [indices|]; cbn [option_map] in *; [|reflexivity].
-        f_equal. rewrite map_map. clear ret_scoped params_scoped.
+        f_equal. clear ret_scoped params_scoped.
         induction indices as [|arg indices tail]; cbn [map forallb] in *; [reflexivity|].
         apply andb_true_iff in invert_scoped as [arg_scoped invert_scoped].
         now rewrite (IH arg depth arg_scoped), (tail invert_scoped).
-    + rewrite map_map. clear predicate_scoped scrutinee_scoped.
+    + clear predicate_scoped scrutinee_scoped.
       induction branches as [|[context body] branches tail]; cbn [map forallb] in *;
         [reflexivity|].
       apply andb_true_iff in branches_scoped as [body_scoped branches_scoped].
@@ -324,7 +381,7 @@ Proof.
         in body_scoped by lia.
       now rewrite (IH body _ body_scoped).
   - now rewrite (IH c depth scoped).
-  - f_equal. rewrite length_map, map_map. revert scoped. generalize (length defs) as count.
+  - f_equal. revert scoped. generalize (length defs) as count.
     induction defs as [|[name ty body rarg] defs tail];
       intros count bounded; cbn [map forallb TemplateBasicAst.test_def] in *; [reflexivity|].
     apply andb_true_iff in bounded as [def_scoped defs_scoped].
@@ -332,7 +389,7 @@ Proof.
     rewrite (tail count defs_scoped). unfold TemplateBasicAst.map_def. cbn in *.
     replace (count + (size + depth)) with (size + (count + depth)) in body_scoped by lia.
     now rewrite (IH ty depth ty_scoped), (IH body _ body_scoped).
-  - f_equal. rewrite length_map, map_map. revert scoped. generalize (length defs) as count.
+  - f_equal. revert scoped. generalize (length defs) as count.
     induction defs as [|[name ty body rarg] defs tail];
       intros count bounded; cbn [map forallb TemplateBasicAst.test_def] in *; [reflexivity|].
     apply andb_true_iff in bounded as [def_scoped defs_scoped].
@@ -341,12 +398,39 @@ Proof.
     replace (count + (size + depth)) with (size + (count + depth)) in body_scoped by lia.
     now rewrite (IH ty depth ty_scoped), (IH body _ body_scoped).
   - repeat rewrite andb_true_iff in scoped. destruct scoped as [[values_scoped def_scoped] ty_scoped].
-    rewrite (IH default depth def_scoped), (IH A depth ty_scoped). f_equal. rewrite map_map.
+    rewrite (IH default depth def_scoped), (IH A depth ty_scoped). f_equal.
     clear def_scoped ty_scoped.
     induction values as [|arg values tail]; cbn [map forallb] in *; [reflexivity|].
     apply andb_true_iff in values_scoped as [arg_scoped values_scoped].
     now rewrite (IH arg depth arg_scoped), (tail values_scoped).
   - now rewrite (IH body depth scoped).
+Qed.
+
+Lemma map_free_closed f raw depth :
+  Ast.closedn depth raw = true -> map_free f depth raw = raw.
+Proof.
+  intro scoped.
+  assert (names : forall n, n < 0 -> f n = n).
+  { intros n outside. lia. }
+  rewrite (map_free_scoped_congr f (fun n => n) 0 raw names depth scoped).
+  pose proof (map_free_compose (fun n => n) (fun n => n) (fun n => n)
+    (fun n => eq_refl) raw depth) as composed.
+  rewrite <- composed.
+  apply (map_free_cancel (fun n => n) (fun n => n) (fun n => eq_refl)).
+Qed.
+
+(** Lifting an original term across new context entries leaves its
+    encoded free names alone. This applies below binders at the same cutoff. *)
+Local Lemma map_free_weaken size amount raw : forall depth,
+  Ast.closedn (size + depth) raw = true ->
+  map_free (name_index (amount + size)) depth (Ast.lift amount depth raw) =
+  map_free (name_index size) depth raw.
+Proof.
+  intros depth scoped.
+  pose proof (map_free_lift_insert (name_index (amount + size)) amount 0 raw depth) as lifted.
+  cbn [Nat.add Nat.leb] in lifted. rewrite lifted.
+  apply (map_free_scoped_congr _ _ size raw); [|exact scoped].
+  apply name_index_lift.
 Qed.
 
 Record term := encode { syntax : Ast.term }.
@@ -736,69 +820,6 @@ Proof.
   now rewrite read_weaken.
 Qed.
 
-Local Lemma map_free_lift_insert f amount cutoff raw : forall depth,
-  map_free f depth (Ast.lift amount (cutoff + depth) raw) =
-  map_free (fun index => f (if cutoff <=? index then amount + index else index)) depth raw.
-Proof.
-  revert raw. fix IH 1. intros raw depth.
-  destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
-    |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default A|ind n|names payload body];
-    cbn [map_free map_free_step Ast.lift]; try reflexivity.
-  - destruct (depth <=? i) eqn:free.
-    + apply Nat.leb_le in free.
-      rewrite (proj2 (Nat.ltb_ge i depth) free).
-      destruct (cutoff + depth <=? i) eqn:shift.
-      * apply Nat.leb_le in shift.
-        cbn [map_free map_free_step].
-        rewrite (proj2 (Nat.ltb_ge (amount + i) depth) ltac:(lia)).
-        rewrite (proj2 (Nat.leb_le cutoff (i - depth)) ltac:(lia)).
-        replace (amount + i - depth) with (amount + (i - depth)) by lia.
-        reflexivity.
-      * apply Nat.leb_gt in shift. cbn [map_free map_free_step].
-        rewrite (proj2 (Nat.ltb_ge i depth) free).
-        rewrite (proj2 (Nat.leb_gt cutoff (i - depth)) ltac:(lia)).
-        reflexivity.
-    + apply Nat.leb_gt in free.
-      rewrite (proj2 (Nat.leb_gt (cutoff + depth) i) ltac:(lia)).
-      cbn [map_free map_free_step].
-      now rewrite (proj2 (Nat.ltb_lt i depth) free).
-  - f_equal. rewrite !map_map. induction args as [|arg args tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
-  - now rewrite !IH.
-  - now rewrite <- Nat.add_succ_r, !IH.
-  - now rewrite <- Nat.add_succ_r, !IH.
-  - now rewrite <- Nat.add_succ_r, !IH.
-  - rewrite IH. f_equal. rewrite !map_map. induction args as [|arg args tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
-  - rewrite IH. f_equal.
-    + destruct p as [instance params context ret invert].
-      unfold Ast.map_predicate_k, Ast.map_predicate. cbn.
-      replace (length context + (cutoff + depth)) with (cutoff + (length context + depth)) by lia.
-      rewrite IH. f_equal.
-      * rewrite !map_map. induction params as [|arg params tail]; cbn [map]; [reflexivity|].
-        now rewrite IH, tail.
-      * destruct invert as [indices|]; cbn [option_map]; [|reflexivity].
-        f_equal. rewrite !map_map. induction indices as [|arg indices tail]; cbn [map]; [reflexivity|].
-        now rewrite IH, tail.
-    + rewrite !map_map.
-      induction branches as [|[context body] branches tail]; cbn [map]; [reflexivity|].
-      rewrite tail. unfold Ast.map_branch. cbn.
-      replace (length context + (cutoff + depth)) with (cutoff + (length context + depth)) by lia.
-      now rewrite IH.
-  - now rewrite IH.
-  - f_equal. rewrite !length_map, !map_map. generalize (length defs) as size.
-    induction defs as [|[name ty body rarg] defs tail]; intro size; cbn [map]; [reflexivity|].
-    rewrite tail. unfold TemplateBasicAst.map_def. cbn.
-    replace (size + (cutoff + depth)) with (cutoff + (size + depth)) by lia.
-    now rewrite !IH.
-  - f_equal. rewrite !length_map, !map_map. generalize (length defs) as size.
-    induction defs as [|[name ty body rarg] defs tail]; intro size; cbn [map]; [reflexivity|].
-    rewrite tail. unfold TemplateBasicAst.map_def. cbn.
-    replace (size + (cutoff + depth)) with (cutoff + (size + depth)) by lia.
-    now rewrite !IH.
-  - rewrite !IH. f_equal. rewrite !map_map.
-    induction values as [|arg values tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
-  - now rewrite IH.
-Qed.
-
 (** Context extensions retain in-range names and shift dangling names out of range. *)
 Local Definition weaken_name size amount name :=
   if name <=? size then name else amount + name.
@@ -827,6 +848,23 @@ Proof.
     rewrite (proj2 (Nat.ltb_ge (amount + index) (amount + (binders + prefix))) ltac:(lia)). lia.
 Qed.
 
+Lemma weaken_read_closed_below prefix depth amount raw :
+  depth <= prefix -> Ast.closedn depth raw = true ->
+  weaken prefix amount (read depth raw) = read depth raw.
+Proof.
+  intros bound closed.
+  unfold weaken, read, read_at, map_free_shared.
+  change (encode (map_free (weaken_name prefix amount) 0
+    (map_free (name_index depth) 0 raw)) =
+    encode (map_free (name_index depth) 0 raw)).
+  rewrite (map_free_compose (name_index depth) (weaken_name prefix amount)
+    (fun n => weaken_name prefix amount (name_index depth n)) (fun _ => eq_refl)).
+  f_equal. apply (map_free_scoped_congr _ _ depth raw); [|now rewrite Nat.add_0_r].
+  intros n within. unfold weaken_name, name_index.
+  rewrite (proj2 (Nat.ltb_lt _ _) within).
+  now rewrite (proj2 (Nat.leb_le (depth - n) prefix) ltac:(lia)).
+Qed.
+
 Lemma weaken_read_insert prefix binders amount raw :
   weaken prefix amount (read (binders + prefix) raw) =
   read (amount + (binders + prefix)) (Ast.lift amount binders raw).
@@ -846,7 +884,49 @@ Proof. exact (weaken_read_insert size 0 amount subject). Qed.
 
 (** Inserting declarations below a group of new binders shifts their fresh
     names, while the names in the original prefix stay fixed. *)
-Local Lemma open_inserted_name prefix size amount index :
+Local Lemma weaken_lookup_read_context raw (extra : context) name :
+  (forall i d,
+    nth_error raw i = Some d ->
+    Ast.closedn (length raw - S i) (TemplateBasicAst.decl_type d) = true /\
+    (forall b, TemplateBasicAst.decl_body d = Some b ->
+      Ast.closedn (length raw - S i) b = true)) ->
+  name <= length raw ->
+  option_map (TemplateBasicAst.map_decl (weaken (length raw) (length extra)))
+      (lookup (read_context raw) name) = lookup (read_context raw) name.
+Proof.
+  intros scoped bounded.
+  destruct (Nat.eq_dec name 0) as [->|positive]; [reflexivity|].
+  pose (i := length raw - name).
+  assert (index_bound : i < length raw) by (unfold i; lia).
+  assert (lookup_index : name_index (length raw) i = name).
+  { unfold name_index. rewrite (proj2 (Nat.ltb_lt _ _) index_bound).
+    unfold i. lia. }
+  rewrite <- lookup_index, !lookup_read_context.
+  change (option_map (TemplateBasicAst.map_decl (weaken (length raw) (length extra)))
+    (option_map (TemplateBasicAst.map_decl (read (length raw - S i))) (nth_error raw i)) =
+    option_map (TemplateBasicAst.map_decl (read (length raw - S i))) (nth_error raw i)).
+  destruct (nth_error raw i) as [[an body ty]|] eqn:found; [|reflexivity].
+  cbn [option_map TemplateBasicAst.map_decl TemplateBasicAst.decl_type TemplateBasicAst.decl_body].
+  specialize (scoped i _ found) as [ty_scoped body_scoped].
+  cbn [TemplateBasicAst.decl_type TemplateBasicAst.decl_body] in *.
+  destruct body as [b|]; cbn [option_map TemplateBasicAst.map_decl].
+  - change (Some (TemplateBasicAst.mkdecl an
+      (Some (weaken (length raw) (length extra) (read (length raw - S i) b)))
+      (weaken (length raw) (length extra) (read (length raw - S i) ty))) =
+      Some (TemplateBasicAst.mkdecl an
+        (Some (read (length raw - S i) b)) (read (length raw - S i) ty))).
+    rewrite (weaken_read_closed_below (length raw) (length raw - S i) (length extra) ty
+      ltac:(lia) ty_scoped).
+    now rewrite (weaken_read_closed_below (length raw) (length raw - S i) (length extra) b
+      ltac:(lia) (body_scoped b eq_refl)).
+  - change (Some (TemplateBasicAst.mkdecl an None
+      (weaken (length raw) (length extra) (read (length raw - S i) ty))) =
+      Some (TemplateBasicAst.mkdecl an None (read (length raw - S i) ty))).
+    now rewrite (weaken_read_closed_below (length raw) (length raw - S i) (length extra) ty
+      ltac:(lia) ty_scoped).
+Qed.
+
+Lemma open_inserted_name prefix size amount index :
   prefix <= size ->
   weaken_name prefix amount (open_name size index) =
   open_name (amount + size) (under_indices (weaken_name prefix amount) 1 index).
