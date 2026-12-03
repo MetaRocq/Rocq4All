@@ -13507,6 +13507,17 @@ Proof.
   - destruct IHwaiting as [request reaches]. exists request. now eapply carrier_waits_call.
 Qed.
 
+Local Lemma carrier_waits_mono locals' blocked waiting tree :
+  (forall ty, blocked ty -> waiting ty) ->
+  carrier_waits locals' blocked tree ->
+  carrier_waits locals' waiting tree.
+Proof.
+  intros include_wait waiting_path. induction waiting_path.
+  - apply carrier_waits_exposure. now apply include_wait.
+  - now eapply carrier_waits_guard.
+  - now eapply carrier_waits_call.
+Qed.
+
 Local Lemma carrier_waits_bind locals' blocked tree next :
   carrier_waits locals' blocked tree ->
   carrier_waits locals' blocked (orec_bind tree next).
@@ -13579,10 +13590,27 @@ Proof.
     now apply done; rewrite same.
 Qed.
 
-Local Lemma infer_coupled_carrier_progress_or_wait Γ subject A (blocked : K.term -> Prop) :
+Local Definition carrier_head_observation Γ P :=
+  ∥ {head : term & {u : sort &
+    carried_head Γ P head × typing Σ Γ head (tSort u) ×
+    Chain Σ Γ head P × TypingCertificates.whnf Σ Γ head}} ∥.
+
+Local Lemma carrier_head_from_conversion Γ P head u :
+  carried_head Γ P head ->
+  convSpec0 typing Σ Γ P head (tSort u) ->
+  TypingCertificates.whnf Σ Γ head ->
+  carrier_head_observation Γ P.
+Proof.
+  intros observed converted stopped.
+  apply sq. exists head, u.
+  split; [exact observed|].
+  split; [exact (snd (conv_typing wfΣ _ _ _ _ converted))|].
+  exact (chain_sym (chain_cons (u; converted) (chain_nil Σ Γ head)), stopped).
+Qed.
+
+Local Lemma infer_observed_carrier_or_wait Γ subject A (blocked : K.term -> Prop) :
   (forall P s, typing Σ Γ P (tSort s) ->
-    (~ blocked (quote Γ P) /\ ∥ {head : term & carried_head Γ P head ×
-      convSpec0 typing Σ Γ P head (tSort s) × TypingCertificates.whnf Σ Γ head} ∥) \/
+    (~ blocked (quote Γ P) /\ carrier_head_observation Γ P) \/
     blocked (quote Γ P)) ->
   typing Σ Γ subject A ->
   (exists answer,
@@ -13622,10 +13650,12 @@ Proof.
          split; [eapply carrier_bind_does_not_wait; [exact observed|exact ready|apply carrier_return_does_not_wait]|].
          split; [exact I|exact seed]. }
     destruct sound as [[P [s [sorted [raised ->]]]]].
-    destruct (head_progress P s sorted) as [[head_ready [(head & exposed & converted & stopped)]]|waiting].
+    destruct (head_progress P s sorted) as [[head_ready [(head & fresh_sort & exposed & sorted_head & chain & stopped)]]|waiting].
     2: { right. eapply carrier_waits_after; [exact observed|].
          now apply carrier_waits_exposure. }
     left.
+    pose proof (raised_head := raise_chain_left Σ chain raised).
+    pose proof (self := conv_Refl _ _ _ _ _ sorted_head).
     assert (call : graph step (exposure_request (locals Γ) Relevant (quote Γ P)) (quote Γ head)).
     { exact (proj2 (computational_pfix_graph_iff step
         (exposure_request (locals Γ) Relevant (quote Γ P)) (quote Γ head)) exposed). }
@@ -13637,9 +13667,9 @@ Proof.
         eapply carrier_exposure_does_not_wait; [exact call|exact head_ready|].
         intros pending. exact (carrier_return_does_not_wait _ _ _ pending). }
       split.
-      * exact (carrier_codomain_typed wfΣ hInj hNorm Γ na sa sb D E f a P s head
-          fn arg sorted raised converted).
-      * destruct (carrier_product_head Γ P s head na sa sb D E sorted raised converted stopped)
+      * exact (carrier_codomain_typed wfΣ hInj hNorm Γ na sa sb D E f a head fresh_sort head
+          fn arg sorted_head raised_head self).
+      * destruct (carrier_product_head Γ head fresh_sort head na sa sb D E sorted_head raised_head self stopped)
           as [name [dom [cod shape]]].
         unfold carrier_codomain. change (K.syntax (quote Γ head)) with
           (K.map_free (K.name_index (length Γ)) 0 (trans head)).
@@ -13653,10 +13683,12 @@ Proof.
          split; [eapply carrier_bind_does_not_wait; [exact observed|exact ready|apply carrier_return_does_not_wait]|].
          split; [exact I|exact seed]. }
     destruct sound as [[X [sx [sortedX [raised ->]]]]].
-    destruct (head_progress X sx sortedX) as [[head_ready [(head & exposed & converted & stopped)]]|waiting].
+    destruct (head_progress X sx sortedX) as [[head_ready [(head & fresh_sort & exposed & sorted_head & chain & stopped)]]|waiting].
     2: { right. eapply carrier_waits_after; [exact observed|].
          now apply carrier_waits_exposure. }
     left.
+    pose proof (raised_head := raise_chain_left Σ chain raised).
+    pose proof (self := conv_Refl _ _ _ _ _ sorted_head).
     assert (call : graph step (exposure_request (locals Γ) Relevant (quote Γ X)) (quote Γ head)).
     { exact (proj2 (computational_pfix_graph_iff step
         (exposure_request (locals Γ) Relevant (quote Γ X)) (quote Γ head)) exposed). }
@@ -13669,9 +13701,9 @@ Proof.
         eapply carrier_exposure_does_not_wait; [exact call|exact head_ready|].
         intros pending. exact (carrier_return_does_not_wait _ _ _ pending). }
       split.
-      * exact (carrier_projection_typed wfΣ hInj hNorm translated Γ p u args s c md id cd pd X sx head
-          declared receiver projected sorted sortedX raised converted).
-      * destruct (carrier_projection_head Γ p u args c X sx head receiver sortedX raised converted stopped)
+      * exact (carrier_projection_typed wfΣ hInj hNorm translated Γ p u args s c md id cd pd head fresh_sort head
+          declared receiver projected sorted sorted_head raised_head self).
+      * destruct (carrier_projection_head Γ p u args c head fresh_sort head receiver sorted_head raised_head self stopped)
           as [v [bs spine]].
         destruct (carrier_projection_lookup Γ p c md id cd pd head v bs declared spine) as [ty ->].
         discriminate.
@@ -13697,6 +13729,32 @@ Proof.
     split; [|reflexivity].
     exact (PCUICRaiseLift.raise_arity_up wfΣ hNorm hInj (tProd na sa sb D E)
       Γ P s s' r' r typedP sorted concl valid le raised).
+Qed.
+
+Local Lemma infer_coupled_carrier_progress_or_wait Γ subject A (blocked : K.term -> Prop) :
+  (forall P s, typing Σ Γ P (tSort s) ->
+    (~ blocked (quote Γ P) /\ ∥ {head : term & carried_head Γ P head ×
+      convSpec0 typing Σ Γ P head (tSort s) × TypingCertificates.whnf Σ Γ head} ∥) \/
+    blocked (quote Γ P)) ->
+  typing Σ Γ subject A ->
+  (exists answer,
+    orec_returns step (infer_coupled_carrier declarations universes (locals Γ)
+      (K.syntax (quote Γ subject))) answer /\
+    ~ carrier_waits (locals Γ) blocked
+      (infer_coupled_carrier declarations universes (locals Γ) (K.syntax (quote Γ subject))) /\
+    carrier_typed (Σ := Σ) Γ A answer /\
+    (answer = None -> carrier_seed declarations universes (locals Γ)
+      (K.syntax (quote Γ (carrier_base subject))) = None)) \/
+  carrier_waits (locals Γ) blocked
+    (infer_coupled_carrier declarations universes (locals Γ) (K.syntax (quote Γ subject))).
+Proof.
+  intros observe typed.
+  apply (infer_observed_carrier_or_wait Γ subject A blocked); [|exact typed].
+  intros P s sorted.
+  destruct (observe P s sorted) as [[ready [(head & exposed & converted & stopped)]]|waiting].
+  - left. split; [exact ready|].
+    exact (carrier_head_from_conversion Γ P head s exposed converted stopped).
+  - now right.
 Qed.
 
 Local Lemma infer_coupled_carrier_progress Γ subject A :
@@ -13888,24 +13946,6 @@ Proof.
 Qed.
 
 
-
-Local Definition carrier_head_observation Γ P :=
-  ∥ {head : term & {u : sort &
-    carried_head Γ P head × typing Σ Γ head (tSort u) ×
-    Chain Σ Γ head P × TypingCertificates.whnf Σ Γ head}} ∥.
-
-Local Lemma carrier_head_from_conversion Γ P head u :
-  carried_head Γ P head ->
-  convSpec0 typing Σ Γ P head (tSort u) ->
-  TypingCertificates.whnf Σ Γ head ->
-  carrier_head_observation Γ P.
-Proof.
-  intros observed converted stopped.
-  apply sq. exists head, u.
-  split; [exact observed|].
-  split; [exact (snd (conv_typing wfΣ _ _ _ _ converted))|].
-  exact (chain_sym (chain_cons (u; converted) (chain_nil Σ Γ head)), stopped).
-Qed.
 
 Local Definition eta_carrier_observation Γ subject A :=
   let observe := orec_returns step (infer_coupled_carrier declarations universes (locals Γ)
@@ -33396,13 +33436,15 @@ Proof.
   { intros Ξ U V u v decision used lower typedU typedV called.
     pose proof (identity := split_context_refl Ξ (typing_wf_local typedU)).
     exact (earlier Ξ Ξ Ξ U V u v decision used lower identity identity typedU typedV called). }
-  pose (waiting := fun ty => ranked_counted_carrier_wait target limit ty).
-  assert (final : forall P u, typing Σ target P (tSort u) ->
-    carrier_head_observation target P \/ waiting (quote target P)).
+  pose (waiting := fun ty => ranked_counted_carrier_wait target limit ty /\
+    ~ common_ordinary_carrier target A ty).
+  assert (observe : forall P u, typing Σ target P (tSort u) ->
+    (~ waiting (quote target P) /\ carrier_head_observation target P) \/
+    waiting (quote target P)).
   { intros P u sortedP.
     assert (targetA := EC.ctx_moves_typing wfΣ moved.1 sorted).
-    destruct (common_ordinary_carrier_dec target A P s u targetA sortedP) as [shared|_].
-    - left.
+    destruct (common_ordinary_carrier_dec target A P s u targetA sortedP) as [shared|different].
+    - left. split; [intros [_ no_shared]; exact (no_shared shared)|].
       apply (common_ordinary_carrier_observation target A P s u targetA sortedP shared).
       destruct (counted_split_value_operand Γ target A (tSort s) (Sort.super s) raw work limit
         earlier bounded moved sorted
@@ -33412,14 +33454,14 @@ Proof.
       exact (ranked_stopped_type_transport Γ target head s (split_context_ranked Γ target moved)
         (snd (conv_typing wfΣ _ _ _ _ converted)) stopped).
     - destruct (ranked_counted_carrier_head_or_wait target limit diagonal P u sortedP)
-        as [[_ [(head & exposed & converted & stopped)]]|pending].
-      + left.
+        as [[bounded_ready [(head & exposed & converted & stopped)]]|pending].
+      + left. split; [intros [blocked _]; exact (bounded_ready blocked)|].
         exact (carrier_head_from_conversion target P head u exposed converted stopped).
-      + now right. }
-  destruct (infer_coupled_carrier_progress_or_wait target t A waiting
-    (ranked_counted_carrier_head_or_wait target limit diagonal) typed)
+      + right. exact (conj pending different). }
+  destruct (infer_observed_carrier_or_wait target t A waiting observe typed)
     as [[answer [observed [_ [sound seed]]]]|pending].
-  2: { right. now left. }
+  2: { right. left. exact (carrier_waits_mono _ waiting
+         (ranked_counted_carrier_wait target limit) _ (fun _ blocked => proj1 blocked) pending). }
   destruct answer as [ty|].
   2: { left. left. exact (conj observed (seed eq_refl)). }
   destruct sound as [(P & u & sortedP & raised & quoted)]. subst ty.
@@ -33427,7 +33469,7 @@ Proof.
   - left. right. apply sq. exists P, u.
     split; [exact observed|]. split; [exact sortedP|]. split; [exact raised|].
     congruence.
-  - destruct (final P u sortedP) as [exposed|pending].
+  - destruct (observe P u sortedP) as [[_ exposed]|[pending _]].
     + left. right. apply sq. exists P, u.
       exact (observed, (sortedP, (raised, (fun _ => exposed)))).
     + right. right. exists (quote target P). exact (conj observed (conj already_exposed pending)).
@@ -33470,7 +33512,11 @@ Local Lemma counted_split_arity_work Γ Δ a b T U s r na dom cod dom' cod' answ
   template_native_disjoint (trans a) (trans b) = false ->
   case_calls (split_compare (trans_local Γ) (trans T) s
     (trans_local Δ) (trans U) r (trans a) (trans b)) (Some answer) cost ->
-  exists left right left_cost right_cost body_cost,
+  exists carrier_cost left right left_cost right_cost body_cost,
+    TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+      (trans_local Γ) (trans T) (Ast.tProd na dom cod) carrier_cost /\
+    carrier_cost < cost /\
+
     TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
       (trans_local Γ) (trans a) left left_cost /\
     TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
@@ -33496,7 +33542,10 @@ Proof.
     _ _ usedR
     (TemplateConversionOrigins.TemplateConversionTwoContextsGraph.template_backend_whnf_product _ _ _ _ _ _) workR).
   injection sameL as <-. injection sameR as <-.
-  now rewrite ReflectEq.eqb_refl in residual by reflexivity.
+  rewrite ReflectEq.eqb_refl in residual by reflexivity.
+  destruct residual as (l & h & headL & headR & bodies & tail).
+  exists usedL, l, h, headL, headR, bodies.
+  rewrite coreL. exact (conj workL (conj boundL tail)).
 Qed.
 
 Local Lemma counted_split_arity_operand Γ a T s na sa sb D C u raw cost :
@@ -33959,11 +34008,16 @@ Proof.
 Qed.
 
 Local Lemma counted_split_arity_exposed Γ Δ target l h na nb sa sb sc sd D C E F
-    u v flagsL flagsR answer used limit :
+    T s carrier_cost u v flagsL flagsR answer used limit :
   counted_split_comparisons_below limit ->
   used < limit ->
   split_comparison_context Γ target -> split_comparison_context Δ target ->
   Chain Σ target D E ->
+  typing Σ Γ T (tSort s) ->
+  PCUICEraseAnnotations.up_core T = tProd na sa sb D C ->
+  TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+    (trans_local Γ) (trans T) (Ast.tProd na (trans D) (trans C)) carrier_cost ->
+  carrier_cost < limit ->
   typing Σ Γ l (tProd na sa sb D C) -> typing Σ Δ h (tProd nb sc sd E F) ->
   TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Δ h ->
   PCUICEraseAnnotations.up_core C = tSort u ->
@@ -33985,7 +34039,8 @@ Local Lemma counted_split_arity_exposed Γ Δ target l h na nb sa sb sc sd D C E
       (quote target l) (quote target h))) (Some answer)) \/
   ranked_eta_waits target l (ranked_counted_carrier_wait target limit).
 Proof.
-  intros earlier bounded movedL movedR domains functionL functionR stopL stopR coreL coreR nonproofL nonproofR.
+  intros earlier bounded movedL movedR domains carrier_typed carrier_core carrier_work carrier_bounded
+    functionL functionR stopL stopR coreL coreR nonproofL nonproofR.
   cbn zeta.
   intros typedL typedR erasedL erasedR measured.
   destruct (eqb_template_term_spec (trans l) (trans h)) as [same|different].
@@ -34023,20 +34078,22 @@ Proof.
       typedL typedR erasedL erasedR measured). }
   apply orb_false_iff in lambda as [lambdaL lambdaR].
   pose proof (runtime := EC.ctx_moves_typing wfΣ movedL.1 functionL).
-  assert (diagonal : coupled_counted_guards_below (Σ := Σ) (declarations := declarations)
-    transparent limit).
-  { intros Ξ U V p q result cost smaller typedU typedV called.
-    pose proof (identity := split_context_refl Ξ (typing_wf_local typedU)).
-    exact (earlier Ξ Ξ Ξ U V p q result cost smaller identity identity typedU typedV called). }
   assert (selection :
     (ranked_product_carrier_hint target l = true \/
       eta_carrier_observation target l (tProd na sa sb D C)) \/
     ranked_eta_waits target l (ranked_counted_carrier_wait target limit)).
   { destruct (ranked_product_carrier_hint target l) eqn:hint.
     - now left; left.
-    - destruct (ranked_carrier_ready_or_blocked target l _ (ranked_counted_carrier_wait target limit)
-        (ranked_counted_carrier_head_or_wait target limit diagonal) runtime)
-        as [[carrier _]|waiting]; [now left; right|now right]. }
+    - pose proof (typed_at_assigned := PCUICLiftTower.tower_raise carrier_typed
+        (eq_rect _ (typing Σ Γ l) functionL _ (eq_sym carrier_core))).
+      destruct (counted_carrier_observation Γ target l T s _ carrier_cost limit
+        earlier movedL (EC.ctx_moves_typing wfΣ movedL.1 typed_at_assigned)
+        carrier_typed carrier_work carrier_bounded)
+        as [carrier|waiting]; [|now right].
+      left. right.
+      apply (eta_carrier_observation_chain target l T (tProd na sa sb D C)); [|exact carrier].
+      exact (split_chain_forward Γ target _ _ movedL
+        (eq_rect _ (Chain Σ Γ T) (PCUICLiftTower.chain_to_core carrier_typed) _ carrier_core)). }
   destruct selection as [carrier|waiting]; [left|now right].
   apply (counted_split_arity_product_replay Γ Δ target l h na nb sa sb sc sd D C E F answer
     functionL functionR runtime stopL stopR lambdaL lambdaR different carrier).
@@ -34109,7 +34166,8 @@ Proof.
       (f_equal trans coreR)). }
   destruct (counted_split_arity_work Γ Δ a b T U flagsL flagsR na (trans D) (trans C)
     (trans E) (trans F) answer cost rawT rawU shortcut nonproofL native measured)
-    as (rawL & rawR & costL & costR & used & workL & workR & body & boundL & boundR & smaller).
+    as (carrier_cost & rawL & rawR & costL & costR & used & carrier_work & carrier_bound &
+        workL & workR & body & boundL & boundR & smaller).
   destruct (counted_split_arity_operand Γ a T s na sa sb D C u rawL costL
     typedL sortedL coreL sortL workL) as [(l & <- & stopL & convertedL & headL & typedC & appsL & erasedL)].
   destruct (counted_split_arity_operand Δ b U r na sc sd E F v rawR costR
@@ -34148,7 +34206,8 @@ Proof.
     (quote target b) ↦ K.read (length target) (trans h')) in exposedR.
   rewrite equalL in exposedL. rewrite equalR in exposedR.
   destruct (counted_split_arity_exposed Γ Δ target l h na na sa sb sc sd D C E F
-    u v flagsL flagsR answer used limit earlier ltac:(lia) movedL movedR domains
+    T s carrier_cost u v flagsL flagsR answer used limit earlier ltac:(lia) movedL movedR domains
+    sortedL coreL carrier_work ltac:(lia)
     headL headR stopL stopR sortL sortR nonproofL nonproofR
     (snd (conv_typing wfΣ _ _ _ _ appsL)) (snd (conv_typing wfΣ _ _ _ _ appsR)) erasedL erasedR body)
     as [residual|waiting]; [left|right; now exists l].

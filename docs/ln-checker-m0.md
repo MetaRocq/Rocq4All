@@ -1896,10 +1896,11 @@ For eta records, convertible parameters and equivalent universe instances
 align the independently instantiated constructor telescopes. The measured
 parameter comparisons extend the dependent substitutions, and the remaining
 comparisons replay the projected fields. Nonproduct cofixpoint values use the
-same measured replay as cofixpoint heads. When carrier inference returns a
-type that reaches the same ordinary head as the assigned carrier, the proof
-can reuse the measured exposure of the assigned carrier. This applies to
-both direct hints and types recovered through applications or projections.
+same measured replay as cofixpoint heads. The proof can reuse the measured
+exposure of an assigned carrier when an intermediate application or
+projection request, or the final inferred carrier, reaches the same ordinary
+head. Movable arity replay also retains the measured exposure of its assigned
+carrier for this check.
 Carrier exposure checks the comparison bound separately for each singleton
 guard it reaches. Ordinary reduction steps and guards with ordinary verdicts
 do not consume that bound.
