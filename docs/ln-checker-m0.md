@@ -1945,7 +1945,15 @@ type. The typing proofs establish those checks for well-formed requests.
 Coupled graph replay combines these facts with ordinary reduction and
 singleton request transport. The local carrier proof now replays guards in
 the original declaration prefix and transports the resulting exposure into
-the extended runtime context.
+the extended runtime context. A combined budget counts the retained domains
+in the runtime context together with the two current derivations. Adding a
+product binder charges its retained domain to that budget and still leaves
+both codomain comparisons strictly smaller. Singleton proof fields leave the
+context rank unchanged. Prepared singleton guards use their retained source
+certificates to request a smaller sorted comparison in the runtime context.
+The joint induction uses the same budget for nested sorted queries and value
+queries. A value at `SProp` is compared by proof irrelevance before head
+exposure. A sorted neutral head can use the neutral result directly.
 
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
