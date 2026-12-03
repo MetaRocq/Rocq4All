@@ -43838,7 +43838,7 @@ Local Definition ranked_function_body_replay_when (needed : term -> term -> term
         (tApp na sa sb (lift0 1 D) (lift 1 1 C) (lift0 1 l) (tRel 0))
         (tApp nb sc sd (lift0 1 E) (lift 1 1 F) (lift0 1 h) (tRel 0)).
 
-Local Lemma ranked_function_value_residual_with_replay Γ Λ Δ a b D E n m nD nE s r budget
+Local Lemma ranked_function_value_residual_with_replay Γ Λ Δ a b D E n m nD nE s r budget (extra : Prop)
     (left : TypingCertificates.deep_normal Σ Λ a n D nD s)
     (right : TypingCertificates.deep_normal Σ Δ b m E nE r)
     (headL : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) Λ a)
@@ -43850,14 +43850,24 @@ Local Lemma ranked_function_value_residual_with_replay Γ Λ Δ a b D E n m nD n
   ranked_context (Σ := Σ) Λ Γ -> ranked_context (Σ := Σ) Δ Γ ->
   Sort.is_sprop s = false -> Sort.is_sprop r = false ->
   Chain Σ Γ D E -> trans l <> trans h ->
-  ranked_function_values_ready Γ l h D nD nE ->
+  (ranked_function_values_ready Γ l h D nD nE \/
+    ((ranked_product_code nD && ranked_product_code nE) = true /\ extra)) ->
+  (extra -> forall A, TypingCertificates.whnf Σ Λ l ->
+    typing Σ Γ A (tSort s) -> typing Σ Γ l A -> eta_carrier_observation Γ l A) ->
   ranked_head_replay_at Λ Γ budget ->
   ranked_function_body_replay_when (fun _ _ _ => True) Γ Λ Δ budget ->
   coupled_residual_answer Γ l h.
 Proof.
-  intros l h bounded moveL moveR relevantL relevantR aligned distinct ready heads values.
-  unfold ranked_function_values_ready in ready.
-  destruct ready as [codes path].
+  intros l h bounded moveL moveR relevantL relevantR aligned distinct ready use_extra heads values.
+  assert (ready_path :
+    (ranked_product_code nD && ranked_product_code nE) = true /\
+    (((Ast.isLambda (trans l) || Ast.isLambda (trans h) ||
+        ranked_product_carrier_hint Γ l) = true \/
+       ranked_retained_hint_available Γ l D) \/ extra)).
+  { destruct ready as [[codes path]|[codes available]].
+    - exact (conj codes (or_introl path)).
+    - exact (conj codes (or_intror available)). }
+  destruct ready_path as [codes path].
   apply andb_true_iff in codes as [codeL codeR].
   destruct (ranked_function_value_plan Λ a D n nD s left headL relevantL codeL)
     as [(na & sa & sb & A & B & nA & domainL & nf & nB & bodyL & sortedL & convertedL & typedL & smallerL)].
@@ -43919,7 +43929,7 @@ Proof.
     pose proof (seed := ranked_product_head_seed Λ Γ l na sa sb A B typedL stopL runtimeL lambdaL).
     assert (carrier : ranked_product_carrier_hint Γ l = true \/
         eta_carrier_observation Γ l (tProd na sa sb A B)).
-    { destruct path as [hint|common].
+    { destruct path as [[hint|common]|available].
       - now left.
       - right.
         pose (carrier := TypingCertificates.deep_normal_boundary Σ _ _ _ _ _ _ left).
@@ -43934,7 +43944,8 @@ Proof.
         + destruct (ranked_carrier_or_wait Γ l _ runtimeL) as [observed|pending];
             [exact observed|contradiction].
         + exact (ranked_common_ordinary_hint_replay_with_head Γ Λ l D nD s
-            (tProd na sa sb A B) budget carrier query query_bound moveL runtimeL heads common). }
+            (tProd na sa sb A B) budget carrier query query_bound moveL runtimeL heads common).
+      - right. exact (use_extra available _ stopL productL runtimeL). }
     destruct (ranked_function_product_residual Γ Λ Δ l h na nb sa sb sc sd A B X Y
       nf ng nB nY bodyL bodyR _ moveL moveR typedL typedR stopL stopR domains codomains replay_body accepts
       distinct plain skip carrier seed) as [answer [observed affirmative]].
@@ -43961,8 +43972,9 @@ Local Lemma ranked_function_value_residual Γ Λ Δ a b D E n m nD nE s r budget
 Proof.
   intros l h bounded viewL viewR relevantL relevantR aligned distinct ready types values.
   apply (ranked_function_value_residual_with_replay Γ Λ Δ a b D E n m nD nE s r
-    budget left right headL headR bounded viewL viewR relevantL relevantR aligned
-    distinct ready (ranked_head_replay_from_type_children Λ Γ budget viewL types)).
+    budget False left right headL headR bounded viewL viewR relevantL relevantR aligned
+    distinct (or_introl ready) (fun impossible => False_rect _ impossible)
+    (ranked_head_replay_from_type_children Λ Γ budget viewL types)).
   intros x y na nb sa sb sc sd A B X Y nA nX nf ng nB nY domainL domainR bodyL bodyR smaller
     name sr Z underL underR domainsL domainsR codomains _.
   exact (values _ _ _ underL underR _ _ B Y nB nY nf ng sb sd bodyL bodyR
@@ -45459,6 +45471,52 @@ Proof.
     p headL left_size viewL typedL noninductive earlier (carriers u nU su p headL left_size)).
 Qed.
 
+Local Definition runtime_ranked_function_ready Γ l h D nD nE :=
+  ranked_function_values_ready Γ l h D nD nE \/
+  ((ranked_product_code nD && ranked_product_code nE) = true /\
+    exists index, l = tRel index).
+
+Local Lemma runtime_ranked_function_ready_dec Γ Λ l h D E nD nE s
+    (carrier : deep_type Σ Λ D nD s) :
+  ranked_context (Σ := Σ) Λ Γ -> typing Σ Γ l E ->
+  runtime_ranked_function_ready Γ l h D nD nE \/
+  ~ runtime_ranked_function_ready Γ l h D nD nE.
+Proof.
+  intros move typed.
+  destruct (ranked_function_values_ready_dec Γ Λ l h D E nD nE s carrier move typed)
+    as [ready|unready].
+  - left. now left.
+  - destruct (ranked_product_code nD && ranked_product_code nE) eqn:products.
+    2: { right. intros [ready|[impossible _]].
+      - contradiction.
+      - discriminate (eq_trans (eq_sym products) impossible). }
+    assert (relative : (exists index, l = tRel index) \/ ~(exists index, l = tRel index)).
+    { destruct l; try (right; intros [index impossible]; discriminate).
+      left. eexists. reflexivity. }
+    destruct relative as [found|absent].
+    + left. right. now split.
+    + right. intros [ready|[_ found]]; contradiction.
+Qed.
+
+Local Lemma runtime_ranked_function_relative_carrier target Λ rank work
+    (runtime : retained_runtime_context target rank) l s :
+  ranked_context (Σ := Σ) Λ target ->
+  type_observations_in_runtime_context (rank + work) ->
+  Sort.is_sprop s = false ->
+  (exists index, l = tRel index) ->
+  forall A, whnf Σ Λ l -> typing Σ target A (tSort s) -> typing Σ target l A ->
+    eta_carrier_observation target l A.
+Proof.
+  intros move earlier relevant [index ->] A stopped sorted typed.
+  refine (runtime_ranked_carrier_from_ready_or_relative target (tRel index) A s rank runtime
+    typed sorted _ (ranked_relative_whnf_transport Λ target index move stopped) _ _).
+  - intros ->. discriminate relevant.
+  - intros direct Γ Ξ Ω k retained X Y n m p q left right below viewL viewR.
+    exact (earlier direct Γ Ξ Ω k retained X Y n m p q left right
+      (Nat.lt_le_trans _ _ _ below (Nat.le_add_r _ _)) viewL viewR).
+  - unfold runtime_carrier_ready. now destruct (carrier_requires_replay target (tRel index)).
+Qed.
+
 Definition runtime_ranked_value_requirements :=
   forall target Λ Δ rank a b A B na nb nA nB s r
     (runtime : retained_runtime_context target rank)
@@ -45483,10 +45541,10 @@ Definition runtime_ranked_value_requirements :=
       runtime_ranked_case_requirements target Λ Δ work /\
       runtime_ranked_complex_sorted_carriers target Λ a na work) /\
     (runtime_complex_sorted_pair nA nB na nb = false ->
-    (ranked_function_values_ready target l h A nA nB ->
+    (runtime_ranked_function_ready target l h A nA nB ->
       ranked_function_body_replay_when
         (fun Z D E => trans Z <> trans D /\ trans Z <> trans E) target Λ Δ work) /\
-    (~ ranked_function_values_ready target l h A nA nB ->
+    (~ runtime_ranked_function_ready target l h A nA nB ->
       ((neutral_nf na && neutral_nf nb) = true ->
         runtime_ranked_case_requirements target Λ Δ work /\
         runtime_ranked_neutral_value_carriers target Λ a na A nA s work left headL) /\
@@ -45567,7 +45625,7 @@ Proof.
         runtime left right headL headR (Nat.le_refl _) moveL moveR relevantL relevantR
         earlier neutrals carriers complex_pair). }
     destruct (function_work eq_refl) as [body residual].
-    destruct (ranked_function_values_ready_dec target Λ l h A A nA nB s
+    destruct (runtime_ranked_function_ready_dec target Λ l h A A nA nB s
       (deep_normal_boundary Σ Λ a na A nA s left) moveL typedL) as [ready|unready].
     2: {
       destruct (residual unready) as [neutral_work fallback].
@@ -45615,8 +45673,10 @@ Proof.
                destruct (ranked_same_erasure_dec Λ target); [discriminate rebased|].
                discriminate (eq_trans (eq_sym rebased) shared). }
     exact (ranked_function_value_residual_with_replay target Λ Δ a b A B na nb nA nB s r
-      work left right headL headR (Nat.le_refl _) moveL moveR relevantL relevantR chain distinct
-      ready heads (runtime_ranked_function_body target Λ Δ rank work runtime moveL moveR
+      work (exists index, l = tRel index) left right headL headR (Nat.le_refl _)
+      moveL moveR relevantL relevantR chain distinct ready
+      (runtime_ranked_function_relative_carrier target Λ rank work runtime l s
+        moveL earlier relevantL) heads (runtime_ranked_function_body target Λ Δ rank work runtime moveL moveR
         smaller_values (body ready))).
 Qed.
 
