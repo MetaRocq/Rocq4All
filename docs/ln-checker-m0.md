@@ -1863,6 +1863,8 @@ needed to continue under each side's substituted codomain. For nonproduct
 carriers, the proof replays supported neutral heads when the carrier is
 positive and bounded carrier inference succeeds. It also handles primitive
 head mismatches, retaining a carrier wait on the left when one is needed.
+Measured comparison also replays rejection when one primitive head is a
+scalar and the other is an array.
 Measured array comparison replays the element type, default and corresponding
 elements at smaller work counts. The nonproduct path also uses typed head
 shape and constructor mismatch evidence before asking for further progress.

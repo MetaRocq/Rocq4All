@@ -28361,24 +28361,26 @@ Qed.
 Local Definition counted_scalar_head (t : Ast.term) :=
   match t with Ast.tInt _ | Ast.tFloat _ | Ast.tString _ => true | _ => false end.
 
-Local Lemma counted_scalar_view Γ t T :
-  typing Σ Γ t T -> counted_scalar_head (trans t) = true ->
-  exists p, t = tPrim p /\ scalar_head t = true.
+Local Lemma counted_primitive_view Γ t T :
+  typing Σ Γ t T -> raw_primitive_head (trans t) = true -> exists p, t = tPrim p.
 Proof.
-  intros typed scalar.
-  assert (primitive : raw_primitive_head (trans t) = true).
-  { unfold counted_scalar_head in scalar.
-    destruct (trans t); try discriminate scalar; reflexivity. }
-  pose proof (shape := typed_primitive_raw_head Γ t T typed primitive).
-  destruct t; try discriminate shape.
-  match type of typed with typing _ _ (tPrim ?literal) _ => rename literal into p end.
-  exists p. split; [reflexivity|].
-  destruct p as [tag []]; cbn in *; try discriminate scalar; reflexivity.
+  intros typed raw.
+  pose proof (looks := typed_primitive_raw_head Γ t T typed raw).
+  destruct t; try discriminate looks.
+  eexists; reflexivity.
 Qed.
+
+Local Definition counted_scalar_pair (left right : Ast.term) :=
+  (raw_primitive_head left && raw_primitive_head right) &&
+    (counted_scalar_head left || counted_scalar_head right).
+
+Local Lemma counted_erased_scalar p :
+  counted_scalar_head (trans (tPrim p)) = scalar_head (tPrim p).
+Proof. destruct p as [? []]; reflexivity. Qed.
 
 Local Lemma counted_scalar_residual Γ p q A B :
   typing Σ Γ (tPrim p) A -> typing Σ Γ (tPrim q) B ->
-  Chain Σ Γ A B -> scalar_head (tPrim p) = true ->
+  Chain Σ Γ A B -> scalar_head (tPrim p) || scalar_head (tPrim q) = true ->
   trans (tPrim p) <> trans (tPrim q) ->
   coupled_residual_answer Γ (tPrim p) (tPrim q).
 Proof.
@@ -28393,8 +28395,13 @@ Proof.
   - exact distinct.
   - destruct p as [tag []], q as [tag' []]; reflexivity.
   - intros _. left. destruct p as [tag []]; split; try reflexivity; apply (@returns_ret _ _ step _ None).
-  - apply (coupled_scalar_progress Γ (tPrim p) (tPrim q) A B typedL typedR (inl aligned) scalar).
-    now exists q.
+  - destruct (scalar_head (tPrim p)) eqn:left_scalar.
+    + exact (coupled_scalar_progress Γ (tPrim p) (tPrim q) A B typedL typedR
+        (inl aligned) left_scalar (ex_intro _ q eq_refl)).
+    + cbn [orb] in scalar.
+      apply (coupled_array_scalar_progress Γ (tPrim p) (tPrim q) A B typedL typedR (inl aligned)).
+      pose proof (primitive_head_split (tPrim p) eq_refl) as shape.
+      rewrite left_scalar in shape. cbn [orb] in shape. now rewrite shape.
 Qed.
 
 Local Lemma counted_split_value_scalars Γ Δ target X Y A B s r s' r' answer count
@@ -28415,11 +28422,11 @@ Local Lemma counted_split_value_scalars Γ Δ target X Y A B s r s' r' answer co
   TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
     (trans_local Δ) (trans Y) rawR workR ->
   template_partial_shortcut rawL rawR = false ->
-  counted_scalar_head rawL = true -> counted_scalar_head rawR = true ->
+  counted_scalar_pair rawL rawR = true ->
   compare_values target (quote target X) (quote target Y) ↦ Some answer.
 Proof.
   intros earlier smallerL smallerR movedL movedR sourceX sourceY sourceA sourceB carriers flagsL flagsR
-    relevantL relevantR disjoint measured workX workY shortcut scalarL scalarR.
+    relevantL relevantR disjoint measured workX workY shortcut scalars.
   apply (counted_split_value_exact_result Γ Δ target X Y A B s r s' r' answer count
     movedL movedR sourceX sourceY sourceA sourceB carriers flagsL flagsR measured).
   destruct (counted_split_value_operand Γ target X A s rawL workL count earlier smallerL
@@ -28428,13 +28435,17 @@ Proof.
     movedR sourceY sourceB relevantR workY) as [(h & <- & _ & _ & convertedR & exposedR)].
   destruct (conv_typing wfΣ _ _ _ _ convertedL) as [typedX typedL].
   destruct (conv_typing wfΣ _ _ _ _ convertedR) as [typedY typedR].
-  destruct (counted_scalar_view target l A typedL scalarL) as (p & -> & scalar).
-  destruct (counted_scalar_view target h B typedR scalarR) as (q & -> & _).
+  unfold counted_scalar_pair in scalars.
+  apply andb_true_iff in scalars as [primitives scalars].
+  apply andb_true_iff in primitives as [primitiveL primitiveR].
+  destruct (counted_primitive_view target l A typedL primitiveL) as [p ->].
+  destruct (counted_primitive_view target h B typedR primitiveR) as [q ->].
+  rewrite !counted_erased_scalar in scalars.
   assert (distinct : trans (tPrim p) <> trans (tPrim q)).
   { intros same. rewrite same,
       TemplateConversionTwoContextsProgress.template_partial_shortcut_reflexive in shortcut.
     discriminate. }
-  pose proof (residual := counted_scalar_residual target p q A B typedL typedR carriers scalar distinct).
+  pose proof (residual := counted_scalar_residual target p q A B typedL typedR carriers scalars distinct).
   pose proof (progress := ranked_value_after_observations target X Y A B s r _ _
     typedX typedY (EC.ctx_moves_typing wfΣ movedL.1 sourceA) (EC.ctx_moves_typing wfΣ movedR.1 sourceB)
     relevantL relevantR exposedL exposedR disjoint convertedL convertedR residual).
@@ -28464,7 +28475,7 @@ Local Definition counted_value_pending Γ Δ X Y left right answer count : Prop 
        (Some answer) residual_cost /\
      x_cost < count /\ y_cost < count /\ residual_cost < count /\
      template_partial_shortcut x y = false /\
-     (counted_scalar_head x && counted_scalar_head y) = false).
+     (counted_scalar_pair x y) = false).
 
 Local Lemma counted_split_value_after_carriers Γ Δ target X Y A B s r s' r' answer count
     left right left_cost right_cost :
@@ -28519,12 +28530,12 @@ Proof.
   - left. exact (counted_split_value_exposed_shortcut Γ Δ target X Y A B s r s' r' answer count
       x y x_cost y_cost earlier boundL boundR movedL movedR typedX typedY sortedA sortedB
       carriers flagL flagR relevantL relevantR shortcut disjoint measured exposedL exposedR exposed_shortcut).
-  - destruct (counted_scalar_head x && counted_scalar_head y) eqn:scalars.
-    + left. apply andb_true_iff in scalars as [scalarL scalarR].
+  - destruct (counted_scalar_pair x y) eqn:scalars.
+    + left.
       exact (counted_split_value_scalars Γ Δ target X Y A B s r s' r' answer count
         x y x_cost y_cost earlier boundL boundR movedL movedR typedX typedY sortedA sortedB
         carriers flagL flagR relevantL relevantR disjoint measured exposedL exposedR
-        exposed_shortcut scalarL scalarR).
+        exposed_shortcut scalars).
     + right. right. split; [reflexivity|]. split; [exact productR|].
       exists x, y, x_cost, y_cost, residual_cost. repeat split; assumption.
 Qed.
@@ -35382,15 +35393,6 @@ Proof.
     exact (eq_sym core, (ctor, (eta, (typed_core, reached)))).
 Qed.
 
-Local Lemma counted_primitive_view Γ t T :
-  typing Σ Γ t T -> raw_primitive_head (trans t) = true -> exists p, t = tPrim p.
-Proof.
-  intros typed raw.
-  pose proof (looks := typed_primitive_raw_head Γ t T typed raw).
-  destruct t; try discriminate looks.
-  eexists; reflexivity.
-Qed.
-
 Local Lemma counted_split_value_primitive_mismatch Γ Δ target X Y A B s r s' r' answer count
     rawL rawR workL workR :
   counted_split_comparisons_below count -> workL < count -> workR < count ->
@@ -36342,7 +36344,7 @@ Local Definition counted_value_nonproduct_pending Γ Δ target X Y left right an
        (Some answer) residual_cost /\
      x_cost < count /\ y_cost < count /\ residual_cost < count /\
      template_partial_shortcut x y = false /\
-     (counted_scalar_head x && counted_scalar_head y) = false /\
+     (counted_scalar_pair x y) = false /\
      (counted_array_head x && counted_array_head y) = false /\
      counted_value_nonproduct_blocked Γ Δ target left x y answer count residual_cost).
 
