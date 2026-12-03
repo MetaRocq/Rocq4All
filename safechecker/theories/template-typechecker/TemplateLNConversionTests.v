@@ -2077,12 +2077,14 @@ Local Ltac coupled_graph :=
          refine (@grd_graph Q B step q _ _ result ready _);
          rewrite (observed ready); clear observed ready; coupled_graph]
     | o_grd (defined (KConv.expose_coupled ?ds ?un ?policy ?locals ?rel ?input)) _ =>
-        let residual := coupled_plain_head ds un policy locals rel input in
+        let residual := fresh "residual" in
+        evar (residual : KFull.term);
         let observed := fresh "observed" in
         assert (observed : KConv.expose_coupled ds un policy locals rel input ↦ residual);
-        [unfold KConv.expose_coupled;
+        [unfold residual, KConv.expose_coupled;
          enter_coupled_graph; coupled_graph
-        |let ready := fresh "ready" in
+        |unfold residual in observed; clear residual;
+         let ready := fresh "ready" in
          destruct observed as [ready observed];
          refine (@grd_graph Q B step q _ _ result ready _);
          rewrite (observed ready); clear observed ready; coupled_graph]
@@ -2405,19 +2407,19 @@ Proof.
   enter_coupled_graph; coupled_graph.
 Qed.
 
-Local Definition nested_singleton_type_case motive receiver body :=
+Local Definition nested_singleton_type_case index motive receiver body :=
   Ast.tCase
     {| ci_ind := direct_proof; ci_npar := 0; ci_relevance := Relevant |}
     {| Ast.puinst := []; Ast.pparams := [];
        Ast.pcontext := [irrelevant_label; label]; Ast.preturn := motive;
-       Ast.pinvert := Some [direct_true] |}
+       Ast.pinvert := Some [index] |}
     receiver [ln_case_branch body].
 
 Local Definition nested_singleton_sort_carrier :=
   let higher := Ast.tSort (Sort.super Sort.type0) in
   let top := Ast.tSort (Sort.super (Sort.super Sort.type0)) in
-  nested_singleton_type_case
-    (nested_singleton_type_case top (Ast.tRel 0) higher) (Ast.tRel 0) ty.
+  nested_singleton_type_case direct_true
+    (nested_singleton_type_case (Ast.tRel 1) top (Ast.tRel 0) higher) (Ast.tRel 0) ty.
 
 Local Definition nested_singleton_sort_locals :=
   ([Ast.Env.vass label (Ast.lift0 1 nested_singleton_sort_carrier);
@@ -2486,6 +2488,15 @@ Proof.
   - unfold TemplateDeltaFreeWork.split_calls. counted_execution.
   - unfold TemplateDeltaFreeWork.local_calls, TemplateDeltaFreeWork.split_calls.
     counted_execution.
+Qed.
+
+Example kernel_coupled_comparison_replays_the_nested_singleton_guard :
+  KConv.run_coupled direct_env template_exact_universes (fun _ => false)
+    (KFull.read_context nested_singleton_sort_locals)
+    (KFull.read 3 (Ast.tRel 0)) (KFull.read 3 (Ast.tRel 1)) ↦ Some false.
+Proof.
+  unfold KConv.run_coupled.
+  enter_coupled_graph; coupled_graph.
 Qed.
 
 Example kernel_coupled_comparison_exposes_cases_behind_carrier_aliases :
@@ -3245,6 +3256,23 @@ Proof.
   unfold kernel_infer_fixture, kernel_bool_case_for_typing, ln_case_branch, KTyping.infer.
   cbn [length KFull.read_context KFull.read_at KFull.read KFull.syntax KFull.map_free_shared
     TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at].
+  unfold KTyping.infer_case, KTyping.check_case_branches,
+    KTyping.infer_sort, KTyping.check, KTyping.bind_some.
+  observe_encoded_typing.
+Qed.
+
+Example kernel_typing_checks_the_nested_singleton_carrier :
+  KTyping.check_term direct_env template_exact_universes
+    (fun _ => false) (fun _ => true) (fun _ _ => true) (fun _ _ _ => false)
+    (KFull.read_context kernel_singleton_context)
+    (KFull.read 1 nested_singleton_sort_carrier)
+    (KFull.read 1 (Ast.tSort (Sort.super Sort.type0))) ↦ Some tt.
+Proof.
+  unfold nested_singleton_sort_carrier, nested_singleton_type_case, ty,
+    KTyping.check_term, KTyping.infer, KTyping.check.
+  cbn [length KFull.read_context KFull.read KFull.read_at KFull.syntax
+    KFull.map_free_shared TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step
+    KTyping.infer_at].
   unfold KTyping.infer_case, KTyping.check_case_branches,
     KTyping.infer_sort, KTyping.check, KTyping.bind_some.
   observe_encoded_typing.
