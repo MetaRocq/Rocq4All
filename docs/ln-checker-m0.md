@@ -1976,7 +1976,11 @@ shows why staged acceptance alone cannot establish that property. When erased pr
 ### Complete environment entry
 
 `check_environment_complete` runs the encoded worker over the checked
-prefix. `check_environment_complete_correct` certifies accepted results.
+prefix. Ordinary constant typing uses cached sorted LN cumulativity.
+`run_cached_sorted_cumul_spec` proves agreement with the uncached sorted
+graph. The separately callable Nat shortcut runner validates its candidates
+with the reference checker. `check_environment_complete_correct` certifies
+accepted results.
 `check_environment_complete_accepts` proves that the entry returns a
 translated well-formed environment unchanged, given ordinary positivity,
 uniformity certificates, the existing inductive checker and guard resources,

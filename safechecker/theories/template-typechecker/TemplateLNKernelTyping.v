@@ -46,7 +46,6 @@ Import ListNotations.
 
 From MetaRocq.PCUIC Require PCUICProjectionRetyping PCUICAnnotatedProjection.
 From MetaRocq.PCUIC Require Import PCUICGlobalEnv.
-From MetaRocq.SafeChecker Require TemplateNatContextStage TemplateLNNatShortcut.
 
 Module TemplateLNKernelTyping.
 Module C := TemplateLNKernelConversion.
@@ -60,8 +59,8 @@ Context (declarations : Ast.Env.global_declarations)
   (valid_instance : universes_decl -> Instance.t -> bool).
 
 Local Abbreviation head := (TemplateLNKernelConversion.expose_cached declarations universes unfolds).
-Local Abbreviation cumulative := (TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_cumul
-  TemplateNatContextStage.arithmetic_oracle_fuel declarations universes unfolds valid_sort valid_instance).
+Local Abbreviation cumulative :=
+  (TemplateLNKernelConversion.run_cached_sorted_cumul declarations universes unfolds).
 
 Local Definition bind_some {A B} (input : partial (option A))
     (next : A -> partial (option B)) : partial (option B) :=
@@ -72,10 +71,13 @@ Local Definition infer_sort locals inferred : partial (option sort) :=
     p_bind (head locals Relevant ty) (fun result =>
       p_ret (match K.syntax result with Ast.tSort s => Some s | _ => None end))).
 
-Local Definition check locals inferred expected : partial (option unit) :=
-  bind_some inferred (fun actual =>
+Local Definition check (locals : K.context) (inferred : partial (option K.term))
+    (expected : K.term) : partial (option unit).
+Proof using declarations universes unfolds valid_sort valid_instance.
+  exact (bind_some inferred (fun actual =>
     p_bind (cumulative locals actual expected) (fun result =>
-      p_ret (match result with Some true => Some tt | _ => None end))).
+      p_ret (match result with Some true => Some tt | _ => None end)))).
+Defined.
 
 Local Definition extend (locals : K.context) name (body : option K.term) (domain : K.term) :=
   TemplateBasicAst.mkdecl name body domain :: locals.
@@ -557,8 +559,7 @@ Proof.
   destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ compared)
     as [[accepted|] [observed returned]]; try (destruct accepted);
     apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; try discriminate.
-  destruct (TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_cumul_sound wfΣ hInj hHeads hNorm
-    hComparison translated unfolds _ valid_sort valid_instance valid_sort_spec valid_instance_spec
+  destruct (C.run_cached_sorted_cumul_sound wfΣ hInj hHeads hNorm hComparison declarations translated unfolds
     Γ B A sB s sortedB sorted observed) as [raised].
   destruct (PCUICRaiseLift.raise_lift wfΣ hNorm hInj hComparison typed sorted raised)
     as [t' [typed' same]].
@@ -2507,10 +2508,8 @@ Proof.
   intros sorted_actual sorted_expected raised observed.
   unfold check. eapply bind_some_accepts; [exact observed|].
   eapply hasdef_bind.
-  - exact (TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_cumul_of_cached wfΣ hInj hHeads hNorm
-      hComparison translated _ valid_sort valid_instance valid_sort_spec valid_instance_spec head_progress
-      _ _ _ _ (C.run_cached_cumul_complete_from_certificates wfΣ hInj hHeads hNorm hComparison
-        translated head_progress Γ actual expected s r sorted_actual sorted_expected raised)).
+  - exact (C.run_cached_sorted_cumul_complete_from_certificates wfΣ hInj hHeads hNorm hComparison
+      translated head_progress Γ actual expected s r sorted_actual sorted_expected raised).
   - apply hasdef_ret.
 Qed.
 

@@ -2099,6 +2099,15 @@ Local Ltac coupled_graph :=
          destruct observed as [ready observed];
          refine (@grd_graph Q B step q _ _ result ready _);
          rewrite (observed ready); clear observed ready; coupled_graph]
+    | o_grd (defined (KConv.run_coupled_sorted ?ds ?un ?policy ?locals ?lhs ?rhs)) _ =>
+        let observed := fresh "observed" in
+        assert (observed : KConv.run_coupled_sorted ds un policy locals lhs rhs ↦ Some true);
+        [unfold KConv.run_coupled_sorted;
+         enter_coupled_graph; coupled_graph
+        |let ready := fresh "ready" in
+         destruct observed as [ready observed];
+         refine (@grd_graph Q B step q _ _ result ready _);
+         rewrite (observed ready); clear observed ready; coupled_graph]
     | o_grd (defined (KConv.expose_cached ?ds ?un ?policy ?locals ?rel ?input)) _ =>
         let residual := fresh "residual" in
         evar (residual : KFull.term);
@@ -3115,6 +3124,8 @@ Qed.
 Local Ltac observe_encoded_typing :=
   first [ solve [apply hasdef_ret]
         | solve [unfold KConv.expose_cached; apply KConv.run_cached_request_spec;
+                 enter_coupled_graph; coupled_graph]
+        | solve [apply KConv.run_cached_sorted_cumul_spec; unfold KConv.run_coupled_sorted_cumul;
                  enter_coupled_graph; coupled_graph]
         | solve [apply KConv.run_cached_cumul_spec; unfold KConv.run_coupled_cumul;
                  enter_coupled_graph; coupled_graph]
