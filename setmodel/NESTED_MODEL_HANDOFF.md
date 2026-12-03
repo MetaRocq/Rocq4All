@@ -23,7 +23,7 @@
    - Correction to run 174: its "PROPC gives cert {}" was measured under the native `rec` oracle. Under CERTF=rec174.txt the run 174 exe gives {23} even with PROPC, because it lacked the 11 pairs.
 4. **Checks.**
    - Isolated timings: 41 edited files against originals in a shadow tree (r175/shadow, edited files restored from HEAD). Total 318.3 s before, 315.5 s after (-0.9%). The largest per-file change was CopiesG at +3.2% on the first measurement; re-timed it was 6.31/6.28 s before vs 6.22/6.19 s after. Infer 8.08 vs 8.07 s, Target 36.5 vs 35.6 s, CtorTyping 33.1 vs 33.7 s.
-   - PA_IDENTICAL; `make -q real-all` 0; coverage 0; long-test-cs (see run 175 commit message / below).
+   - PA_IDENTICAL; `make -q real-all` 0; coverage 0; `make -j8 long-test-cs tests-long/TypingTopDefs.vo` EXIT 0 (1938 s, was ~1944 s).
 5. **Next.** R171 step 3 (development layer). The native prototypes to certify are ACCRD (ι + hereditary development modulo deep up-strip, main.ml:637), DZNC (generator-side δ restriction, main.ml:336) and BZUA (bzdev under tUpA, main.ml:450). Without them the keyfails gain {16,28,29,31,47}.
    - The certificate type is `mvp_nc2` (NestedMvpNorm2.v: old/beta2/seq/fun/arg/up/lam/cod/ind/scrut/fold/cstr/ldom/lcod/pdom). It has no ι, zeta or upA constructor yet, so add those with model soundness, plus generator support in NestedMvpNormGenRd.v (untrusted).
    - Then NEW-B, then NEW-A moved-argument keys.
