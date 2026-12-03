@@ -2032,9 +2032,15 @@ shows why staged acceptance alone cannot establish that property. When erased pr
 
 `check_environment_complete` runs the encoded worker over the checked
 prefix. Ordinary constant typing uses cached sorted LN cumulativity.
-Inductive declarations use the supplied inductive worker. The pipeline
-supplies `direct_uniform_inductive`, which uses the staged checker for
-constructors and projections.
+Inductive declarations use the supplied inductive worker. The existing
+complete-acceptance theorem supplies `direct_uniform_inductive`.
+The `check_environment_with_ln_arities` entry checks parameter and index
+telescopes with the cached LN declaration checker and stages the resulting
+signatures for constructor and projection checking. Its soundness theorem
+establishes well-formedness, translated output, and well-formed
+retroknowledge. Its acceptance theorem uses the same prefix comparison
+premise as `check_environment_complete_accepts`.
+
 Sorted comparison also uses sorted requests for product domains and codomains.
 Measured replay supplies those child verdicts directly at smaller work counts.
 `run_cached_sorted_cumul_spec` proves agreement with the uncached sorted

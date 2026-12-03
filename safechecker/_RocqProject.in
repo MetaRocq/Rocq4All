@@ -502,6 +502,7 @@ theories/template-typechecker/TemplateLNCaseInference.v
 theories/template-typechecker/TemplateLNRecursiveInference.v
 theories/template-typechecker/TemplateLNComplete.v
 theories/template-typechecker/TemplateLNConstantCheck.v
+theories/template-typechecker/TemplateLNInductiveArities.v
 theories/template-typechecker/TemplateLNEnvironment.v
 theories/template-typechecker/TemplateLNInferenceComparison.v
 theories/template-typechecker/TemplateLNContextTests.v
