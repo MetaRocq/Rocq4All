@@ -17,7 +17,7 @@
      - (iii) `CASE : binder_annot` / `CASE : prod` (NEW-A proper);
      - (iv) variables whose D entry is a constant (`context`) or differs by inner `up`/polymorphic `list` instance (δ- and instance-aware teq);
      - (v) `up [term] : Sort` cross-universe.
-3. **Checks.** ModelNestedBornDenMv isolated 10.59/10.77 s before (run 177 end), 10.97/10.98 s after (+2.9%/+1.9%). The gate does not depend on it. real-all EXIT 0; `make -q real-all` 0; coverage 0; PA and long tests: see the commit message / below.
+3. **Checks.** ModelNestedBornDenMv isolated 10.59/10.77 s before (run 177 end), 10.97/10.98 s after (+2.9%/+1.9%). The gate does not depend on it. real-all EXIT 0; `make -q real-all` 0; coverage 0; PA_IDENTICAL; `make -j8 long-test-cs tests-long/TypingTopDefs.vo` EXIT 0 (wall 1925 s; TypingAcceptanceDefs.vo and Defs3.vo were stale and recompiled in place, 10.8 s / 11.5 s; no new universe pairs).
 4. **Next.** (1) A tConstruct membership arm (ctor args against the instantiated cstr_args telescope via rm_ctor/ind_sem membership). (2) β-guard alternatives for λ arguments with a CASE body (membership of the λ against Π with a stuck body, which needs NEW-A typing inversion). (3) ι + hereditary development in `mvp_bzdevg` (needed by 16/28/29/31 once the guard passes). (4) A δ/instance teq. (5) Wire born_ik via a `rest`-based lookup. Measure each layer with CMACC/CERTM first: a layer is worth formalising only if the combined probes show closures.
 
 **RESUME HERE (run 177, 2026-12-03).** Step 0: no-op (merge-base with origin/fully-annotated-syntax = 0941a4a74). Done: plan item (a) membership checker [V] and item (d) wiring [V] with the certified subset of arms; items (b) ι/δ/zeta and (c) NEW-A, plus the concrete ind-in-sort oracle, are still open.
