@@ -736,30 +736,42 @@ Proof.
   now rewrite read_weaken.
 Qed.
 
-Local Lemma map_free_lift_rename f amount raw : forall depth,
-  map_free f depth (Ast.lift amount depth raw) =
-  map_free (fun index => f (amount + index)) depth raw.
+Local Lemma map_free_lift_insert f amount cutoff raw : forall depth,
+  map_free f depth (Ast.lift amount (cutoff + depth) raw) =
+  map_free (fun index => f (if cutoff <=? index then amount + index else index)) depth raw.
 Proof.
   revert raw. fix IH 1. intros raw depth.
   destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
     |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default A|ind n|names payload body];
     cbn [map_free map_free_step Ast.lift]; try reflexivity.
-  - destruct (depth <=? i) eqn:shift; cbn [map_free map_free_step].
-    + apply Nat.leb_le in shift.
-      rewrite (proj2 (Nat.ltb_ge i depth) shift).
-      rewrite (proj2 (Nat.ltb_ge (amount + i) depth) ltac:(lia)).
-      f_equal. replace (amount + i - depth) with (amount + (i - depth)) by lia.
-      reflexivity.
-    + apply Nat.leb_gt in shift. now rewrite (proj2 (Nat.ltb_lt _ _) shift).
+  - destruct (depth <=? i) eqn:free.
+    + apply Nat.leb_le in free.
+      rewrite (proj2 (Nat.ltb_ge i depth) free).
+      destruct (cutoff + depth <=? i) eqn:shift.
+      * apply Nat.leb_le in shift.
+        cbn [map_free map_free_step].
+        rewrite (proj2 (Nat.ltb_ge (amount + i) depth) ltac:(lia)).
+        rewrite (proj2 (Nat.leb_le cutoff (i - depth)) ltac:(lia)).
+        replace (amount + i - depth) with (amount + (i - depth)) by lia.
+        reflexivity.
+      * apply Nat.leb_gt in shift. cbn [map_free map_free_step].
+        rewrite (proj2 (Nat.ltb_ge i depth) free).
+        rewrite (proj2 (Nat.leb_gt cutoff (i - depth)) ltac:(lia)).
+        reflexivity.
+    + apply Nat.leb_gt in free.
+      rewrite (proj2 (Nat.leb_gt (cutoff + depth) i) ltac:(lia)).
+      cbn [map_free map_free_step].
+      now rewrite (proj2 (Nat.ltb_lt i depth) free).
   - f_equal. rewrite !map_map. induction args as [|arg args tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
   - now rewrite !IH.
-  - now rewrite !IH.
-  - now rewrite !IH.
-  - now rewrite !IH.
+  - now rewrite <- Nat.add_succ_r, !IH.
+  - now rewrite <- Nat.add_succ_r, !IH.
+  - now rewrite <- Nat.add_succ_r, !IH.
   - rewrite IH. f_equal. rewrite !map_map. induction args as [|arg args tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
   - rewrite IH. f_equal.
     + destruct p as [instance params context ret invert].
       unfold Ast.map_predicate_k, Ast.map_predicate. cbn.
+      replace (length context + (cutoff + depth)) with (cutoff + (length context + depth)) by lia.
       rewrite IH. f_equal.
       * rewrite !map_map. induction params as [|arg params tail]; cbn [map]; [reflexivity|].
         now rewrite IH, tail.
@@ -769,15 +781,18 @@ Proof.
     + rewrite !map_map.
       induction branches as [|[context body] branches tail]; cbn [map]; [reflexivity|].
       rewrite tail. unfold Ast.map_branch. cbn.
+      replace (length context + (cutoff + depth)) with (cutoff + (length context + depth)) by lia.
       now rewrite IH.
   - now rewrite IH.
   - f_equal. rewrite !length_map, !map_map. generalize (length defs) as size.
     induction defs as [|[name ty body rarg] defs tail]; intro size; cbn [map]; [reflexivity|].
     rewrite tail. unfold TemplateBasicAst.map_def. cbn.
+    replace (size + (cutoff + depth)) with (cutoff + (size + depth)) by lia.
     now rewrite !IH.
   - f_equal. rewrite !length_map, !map_map. generalize (length defs) as size.
     induction defs as [|[name ty body rarg] defs tail]; intro size; cbn [map]; [reflexivity|].
     rewrite tail. unfold TemplateBasicAst.map_def. cbn.
+    replace (size + (cutoff + depth)) with (cutoff + (size + depth)) by lia.
     now rewrite !IH.
   - rewrite !IH. f_equal. rewrite !map_map.
     induction values as [|arg values tail]; cbn [map]; [reflexivity|]. now rewrite IH, tail.
@@ -791,26 +806,156 @@ Local Definition weaken_name size amount name :=
 Definition weaken size amount (subject : term) : term :=
   encode (map_free_shared (weaken_name size amount) 0 (syntax subject)).
 
-Local Lemma weaken_name_read size amount index :
-  weaken_name size amount (name_index size index) = name_index (amount + size) (amount + index).
+Local Lemma weaken_name_insert prefix binders amount index :
+  weaken_name prefix amount (name_index (binders + prefix) index) =
+  name_index (amount + (binders + prefix))
+    (if binders <=? index then amount + index else index).
 Proof.
   unfold weaken_name, name_index.
-  destruct (index <? size) eqn:scoped.
-  - apply Nat.ltb_lt in scoped.
-    rewrite (proj2 (Nat.leb_le (size - index) size) ltac:(lia)).
-    rewrite (proj2 (Nat.ltb_lt (amount + index) (amount + size)) ltac:(lia)). lia.
-  - apply Nat.ltb_ge in scoped.
-    rewrite (proj2 (Nat.leb_gt (S index) size) ltac:(lia)).
-    rewrite (proj2 (Nat.ltb_ge (amount + index) (amount + size)) ltac:(lia)). lia.
+  destruct (index <? binders + prefix) eqn:inside.
+  - apply Nat.ltb_lt in inside.
+    destruct (binders <=? index) eqn:raised.
+    + apply Nat.leb_le in raised.
+      rewrite (proj2 (Nat.leb_le (binders + prefix - index) prefix) ltac:(lia)).
+      rewrite (proj2 (Nat.ltb_lt (amount + index) (amount + (binders + prefix))) ltac:(lia)). lia.
+    + apply Nat.leb_gt in raised.
+      rewrite (proj2 (Nat.leb_gt (binders + prefix - index) prefix) ltac:(lia)).
+      rewrite (proj2 (Nat.ltb_lt index (amount + (binders + prefix))) ltac:(lia)). lia.
+  - apply Nat.ltb_ge in inside.
+    rewrite (proj2 (Nat.leb_le binders index) ltac:(lia)).
+    rewrite (proj2 (Nat.leb_gt (S index) prefix) ltac:(lia)).
+    rewrite (proj2 (Nat.ltb_ge (amount + index) (amount + (binders + prefix))) ltac:(lia)). lia.
+Qed.
+
+Lemma weaken_read_insert prefix binders amount raw :
+  weaken prefix amount (read (binders + prefix) raw) =
+  read (amount + (binders + prefix)) (Ast.lift amount binders raw).
+Proof.
+  unfold weaken, read, read_at, map_free_shared, syntax_equal.
+  cbn [syntax].
+  rewrite (map_free_compose _ _ _ (weaken_name_insert prefix binders amount)).
+  pose proof (map_free_lift_insert (name_index (amount + (binders + prefix)))
+    amount binders raw 0) as lifted.
+  rewrite Nat.add_0_r in lifted.
+  now rewrite lifted.
 Qed.
 
 Lemma weaken_read_encoded size amount subject :
   weaken size amount (read size subject) = read (amount + size) (Ast.lift amount 0 subject).
+Proof. exact (weaken_read_insert size 0 amount subject). Qed.
+
+(** Inserting declarations below a group of new binders shifts their fresh
+    names, while the names in the original prefix stay fixed. *)
+Local Lemma open_inserted_name prefix size amount index :
+  prefix <= size ->
+  weaken_name prefix amount (open_name size index) =
+  open_name (amount + size) (under_indices (weaken_name prefix amount) 1 index).
 Proof.
-  unfold weaken, read, read_at, map_free_shared, syntax_equal. cbn [syntax].
-  rewrite (map_free_compose _ _ _ (weaken_name_read size amount)).
-  now rewrite map_free_lift_rename.
+  intro bounded.
+  destruct index as [|name].
+  - cbn [open_name under_indices Nat.ltb Nat.leb].
+    unfold weaken_name.
+    rewrite (proj2 (Nat.leb_gt (S size) prefix) ltac:(lia)). lia.
+  - unfold under_indices.
+    rewrite (proj2 (Nat.ltb_ge (S name) 1) ltac:(lia)).
+    replace (S name - 1) with name by lia.
+    change (weaken_name prefix amount (open_name size (S name)) =
+      open_name (amount + size) (S (weaken_name prefix amount name))).
+    cbn [open_name].
+    destruct (name <=? prefix) eqn:original.
+    + apply Nat.leb_le in original.
+      rewrite (proj2 (Nat.leb_le name size) ltac:(lia)).
+      unfold weaken_name. rewrite (proj2 (Nat.leb_le name prefix) original).
+      cbn [open_name].
+      rewrite (proj2 (Nat.leb_le name (amount + size)) ltac:(lia)).
+      reflexivity.
+    + apply Nat.leb_gt in original.
+      unfold weaken_name. rewrite (proj2 (Nat.leb_gt name prefix) original).
+      cbn [open_name].
+      destruct (name <=? size) eqn:known.
+      * apply Nat.leb_le in known.
+        rewrite (proj2 (Nat.leb_gt name prefix) original).
+        rewrite (proj2 (Nat.leb_le (amount + name) (amount + size)) ltac:(lia)).
+        reflexivity.
+      * apply Nat.leb_gt in known.
+        rewrite (proj2 (Nat.leb_gt (S name) prefix) ltac:(lia)).
+        rewrite (proj2 (Nat.leb_gt (amount + name) (amount + size)) ltac:(lia)).
+        lia.
 Qed.
+
+Lemma weaken_open_binder prefix size amount body :
+  prefix <= size ->
+  weaken prefix amount (open_binder size body) =
+  open_binder (amount + size)
+    (encode (map_free_shared (weaken_name prefix amount) 1 (syntax body))).
+Proof.
+  intro bounded.
+  unfold weaken, open_binder, map_free_shared, syntax_equal.
+  cbn [syntax].
+  rewrite (map_free_under_indices _ 1 _ 0).
+  rewrite (map_free_compose _ _
+    (fun i => open_name (amount + size) (under_indices (weaken_name prefix amount) 1 i))
+    (fun i => open_inserted_name prefix size amount i bounded)).
+  now rewrite (map_free_compose (under_indices (weaken_name prefix amount) 1)
+    (open_name (amount + size)) _ (fun _ => eq_refl)).
+Qed.
+
+
+Local Lemma open_inserted_telescope_name prefix size amount count index :
+  prefix <= size ->
+  weaken_name prefix amount (open_telescope_name size count index) =
+  open_telescope_name (amount + size) count
+    (under_indices (weaken_name prefix amount) count index).
+Proof.
+  intro bounded. unfold open_telescope_name, under_indices.
+  destruct (index <? count) eqn:bound.
+  - rewrite bound. apply Nat.ltb_lt in bound. unfold weaken_name.
+    rewrite (proj2 (Nat.leb_gt (size + (count - index)) prefix) ltac:(lia)).
+    lia.
+  - apply Nat.ltb_ge in bound.
+    set (name := index - count).
+    assert (shifted : count <= count + weaken_name prefix amount name) by lia.
+    rewrite (proj2 (Nat.ltb_ge (count + weaken_name prefix amount name) count) shifted).
+    replace (count + weaken_name prefix amount name - count)
+      with (weaken_name prefix amount name) by lia.
+    unfold weaken_name.
+    destruct (name <=? prefix) eqn:in_prefix.
+    + apply Nat.leb_le in in_prefix.
+      rewrite (proj2 (Nat.leb_le name size) ltac:(lia)).
+      rewrite (proj2 (Nat.leb_le name (amount + size)) ltac:(lia)).
+      now rewrite (proj2 (Nat.leb_le name prefix) in_prefix).
+    + apply Nat.leb_gt in in_prefix.
+      destruct (name <=? size) eqn:in_scope.
+      * apply Nat.leb_le in in_scope.
+        rewrite (proj2 (Nat.leb_le (amount + name) (amount + size)) ltac:(lia)).
+        now rewrite (proj2 (Nat.leb_gt name prefix) in_prefix).
+      * apply Nat.leb_gt in in_scope.
+        rewrite (proj2 (Nat.leb_gt (amount + name) (amount + size)) ltac:(lia)).
+        rewrite (proj2 (Nat.leb_gt index prefix) ltac:(unfold name in in_scope; lia)).
+        unfold name. lia.
+Qed.
+
+Lemma weaken_open_binders prefix size amount count body :
+  prefix <= size ->
+  weaken prefix amount (open_binders size count body) =
+  open_binders (amount + size) count
+    (encode (map_free_shared (weaken_name prefix amount) count (syntax body))).
+Proof.
+  intro bounded. destruct count as [|count].
+  - reflexivity.
+  - unfold open_binders, open_binders_at, weaken, map_free_shared, syntax_equal.
+    rewrite !open_binders_reference_exact.
+    unfold map_free_shared, syntax_equal. cbn [syntax].
+    pose proof (map_free_under_indices (weaken_name prefix amount) (S count) (syntax body) 0) as shifted.
+    rewrite Nat.add_0_r in shifted. rewrite shifted.
+    rewrite (map_free_compose _ _
+      (fun i => open_telescope_name (amount + size) (S count)
+        (under_indices (weaken_name prefix amount) (S count) i))
+      (fun i => open_inserted_telescope_name prefix size amount (S count) i bounded)).
+    now rewrite (map_free_compose (under_indices (weaken_name prefix amount) (S count))
+      (open_telescope_name (amount + size) (S count)) _ (fun _ => eq_refl)).
+Qed.
+
 (** Declare each recursive signature at its original telescope position. *)
 Local Fixpoint extend_recursive_context size added encoded (locals : context) : context :=
   match encoded with
