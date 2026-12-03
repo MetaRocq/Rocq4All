@@ -37020,7 +37020,7 @@ Local Definition ranked_arity_carrier_at Γ Λ Δ a b T U s r budget
     PCUICEraseAnnotations.up_core bodyL = tSort sortL ->
     PCUICEraseAnnotations.up_core bodyR = tSort sortR ->
     trans l <> trans h -> pending l h nL nR ->
-    ~ ranked_carrier_ordinary_observable Γ l T ->
+    ~ ranked_retained_hint_available Γ l T ->
     ranked_eta_waits_at_typed_guard Γ l ->
     eta_carrier_observation Γ l (tProd na sa sortBodyL D bodyL).
 
@@ -37094,26 +37094,41 @@ Proof.
        { pose proof (rel := PCUICSafeConversionNodeWalk.arity_entry_nonproof
            (sq wfΣ) (sq hNorm) (sq hInj) xs u _ product codomain (sq sortedL)).
          pose (carrier := TypingCertificates.deep_normal_boundary Σ _ _ _ _ _ _ valueL).
+         change (PCUICCertifiedComparisonOrder.certified_derivation_size _ valueL < L) in sizeL.
+         destruct (TemplateConversionHeadRanks.TemplateConversionRank.template_retained_value_heads
+           _ valueL rel) as [[query head_size] _].
+         pose proof (query_bound := Nat.lt_trans _ _ _ head_size
+           (Nat.lt_trans _ _ _ (Nat.lt_le_trans _ _ _ sizeL (Nat.le_add_r _ _)) smaller)).
+         destruct (ranked_assigned_carrier_hint Γ f (subst0 xs (decl_type d)@[u])) eqn:hint.
+         { destruct prodL as [[_ converted_prod]].
+           assert (raised : Raise Σ Γ (subst0 xs (decl_type d)@[u])
+             (tProd na (subst_instance_sort u sA) sb (subst0 xs D@[u]) CL)).
+           { apply raise_chain.
+             exact (chain_cons
+               (existT (subst_instance_sort u (decl_sort d))
+                 ((ranked_to_target _ _ contextL).2.2 [] _ _ _ converted_prod))
+               (chain_nil Σ Γ _)). }
+           exact (ranked_hint_carrier_replay_with_head Γ Λ f (subst0 xs (decl_type d)@[u])
+             nT (subst_instance_sort u d.(decl_sort)) _ budget carrier query query_bound
+             contextL raised replay hint). }
          destruct (ranked_ordinary_observable_carrier_cases Γ Λ f (subst0 xs (decl_type d)@[u])
-           nT (subst_instance_sort u d.(decl_sort)) _ carrier contextL runtime) as [common|different].
+           nT (subst_instance_sort u d.(decl_sort)) _ carrier contextL runtime) as [available|different].
          2: {
            destruct (ranked_carrier_or_wait Γ f _ runtime) as [observed|waiting];
              [exact observed|].
-           exact (residual u v L R smaller pre xs ys d tel a b na sA sB D C j l
+           refine (residual u v L R smaller pre xs ys d tel a b na sA sB D C j l
              entry movable product domain codomain inv cover headL headR sb CL sd CR nL nR nAL nAR sl sr
-             p q ltac:(lia) prodL prodR (sq left) (sq right) coreL coreR distinct can_replay different
-          (ranked_eta_waits_has_typed_guard Γ f waiting)). }
-         destruct common as [canonical|common].
+             p q ltac:(lia) prodL prodR (sq left) (sq right) coreL coreR distinct can_replay _
+             (ranked_eta_waits_has_typed_guard Γ f waiting)).
+           intros [assigned|ordinary].
+           - discriminate (eq_trans (eq_sym hint) assigned).
+           - exact (different ordinary). }
+         destruct available as [canonical|common].
          { destruct (ranked_carrier_or_wait Γ f _ runtime) as [observed|waiting];
              [exact observed|contradiction]. }
-         destruct (TemplateConversionHeadRanks.TemplateConversionRank.template_retained_value_heads
-           _ valueL rel) as [[query head_size] _].
-         refine (ranked_common_ordinary_hint_replay_with_head Γ Λ f (subst0 xs (decl_type d)@[u])
-           nT (subst_instance_sort u d.(decl_sort)) _ budget carrier query _
-           contextL runtime replay common).
-         change (PCUICCertifiedComparisonOrder.certified_derivation_size _ valueL < L) in sizeL.
-         exact (Nat.lt_trans _ _ _ head_size
-           (Nat.lt_trans _ _ _ (Nat.lt_le_trans _ _ _ sizeL (Nat.le_add_r _ _)) smaller)). }
+         exact (ranked_common_ordinary_hint_replay_with_head Γ Λ f (subst0 xs (decl_type d)@[u])
+           nT (subst_instance_sort u d.(decl_sort)) _ budget carrier query query_bound
+           contextL runtime replay common). }
        destruct (ranked_product_head_shape _ _ _ _ _ _ _ functionL
          (TemplateConversionHeadRanks.TemplateConversionRank.head_task_stop headL)) as [simpleL indL].
        destruct (ranked_product_head_shape _ _ _ _ _ _ _ functionR
@@ -43779,7 +43794,7 @@ Local Definition ranked_function_values_ready Γ l h D nD nE :=
   ranked_product_code nD && ranked_product_code nE = true /\
     ((Ast.isLambda (trans l) || Ast.isLambda (trans h) ||
       ranked_product_carrier_hint Γ l) = true \/
-      ranked_carrier_ordinary_observable Γ l D).
+      ranked_retained_hint_available Γ l D).
 
 Local Lemma ranked_function_values_ready_dec Γ Λ l h D E nD nE s
     (carrier : TypingCertificates.deep_type Σ Λ D nD s) :
@@ -43793,9 +43808,15 @@ Proof.
   destruct (Ast.isLambda (trans l) || Ast.isLambda (trans h) ||
     ranked_product_carrier_hint Γ l) eqn:path.
   - left. split; [reflexivity|now left].
-  - destruct (ranked_ordinary_observable_carrier_cases Γ Λ l D nD s E carrier move typed) as [same|different].
-    + left. split; [reflexivity|now right].
-    + right. intros [_ [impossible|same]]; [discriminate impossible|exact (different same)].
+  - destruct (ranked_assigned_carrier_hint Γ l D) eqn:assigned.
+    { left. split; [reflexivity|right; now left]. }
+    destruct (ranked_ordinary_observable_carrier_cases Γ Λ l D nD s E carrier move typed)
+      as [same|different].
+    + left. split; [reflexivity|right; now right].
+    + right. intros [_ [impossible|[hint|ordinary]]].
+      * discriminate impossible.
+      * discriminate (eq_trans (eq_sym assigned) hint).
+      * exact (different ordinary).
 Qed.
 
 Local Definition ranked_function_body_replay_when (needed : term -> term -> term -> Prop) Γ Λ Δ budget :=
@@ -43904,13 +43925,16 @@ Proof.
         pose (carrier := TypingCertificates.deep_normal_boundary Σ _ _ _ _ _ _ left).
         destruct (TemplateConversionHeadRanks.TemplateConversionRank.template_retained_value_heads
           _ left relevantL) as [[query head_size] _].
-        destruct common as [canonical|common].
+        pose proof (query_bound := Nat.lt_le_trans _ _ _ head_size
+          (Nat.le_trans _ _ _ (Nat.le_add_r _ _) bounded)).
+        destruct common as [assigned|[canonical|common]].
+        + refine (ranked_hint_carrier_replay_with_head Γ Λ l D nD s
+            (tProd na sa sb A B) budget carrier query query_bound moveL _ heads assigned).
+          apply raise_chain. exact (chain_cons (_; conversionL) (chain_nil _ _ _)).
         + destruct (ranked_carrier_or_wait Γ l _ runtimeL) as [observed|pending];
             [exact observed|contradiction].
         + exact (ranked_common_ordinary_hint_replay_with_head Γ Λ l D nD s
-            (tProd na sa sb A B) budget carrier query
-            (Nat.lt_le_trans _ _ _ head_size
-              (Nat.le_trans _ _ _ (Nat.le_add_r _ _) bounded)) moveL runtimeL heads common). }
+            (tProd na sa sb A B) budget carrier query query_bound moveL runtimeL heads common). }
     destruct (ranked_function_product_residual Γ Λ Δ l h na nb sa sb sc sd A B X Y
       nf ng nB nY bodyL bodyR _ moveL moveR typedL typedR stopL stopR domains codomains replay_body accepts
       distinct plain skip carrier seed) as [answer [observed affirmative]].
