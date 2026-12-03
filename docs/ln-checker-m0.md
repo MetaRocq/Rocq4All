@@ -1891,6 +1891,9 @@ comparisons replay the projected fields. Nonproduct cofixpoint values use the
 same measured replay as cofixpoint heads. When carrier inference returns a
 hint that reaches the same ordinary head as the assigned carrier, the proof
 can reuse the measured exposure of the assigned carrier.
+Carrier exposure checks the comparison bound separately for each singleton
+guard it reaches. Ordinary reduction steps and guards with ordinary verdicts
+do not consume that bound.
 The joint theorem still assumes progress for the remaining neutral and
 value comparisons.
 For sorted values, retained carrier certificates let the proof lower both

@@ -3558,9 +3558,10 @@ Proof.
       exact (sq (exposed; (exposed_relevant, eq_refl))).
 Qed.
 
-Local Lemma singleton_head_replays_ordinary_guards
+Local Lemma singleton_head_replays_guards_or_wait
   (compare_guard : K.context -> K.term -> K.term -> partial (option bool))
-  (expose : K.term -> partial K.term) A s residual (pending : K.term -> Prop) :
+  (expose : K.term -> partial K.term) A s residual (pending : K.term -> Prop)
+  (available : H.singleton_request -> Prop) :
   (forall Δ X Y guard_sort,
     typing Σ Δ X (tSort guard_sort) -> typing Σ Δ Y (tSort guard_sort) ->
     compare_guard (K.read_context (trans_local Δ)) (K.read (length Δ) (trans X))
@@ -3577,7 +3578,7 @@ Local Lemma singleton_head_replays_ordinary_guards
     H.reduce_head declarations universes unfolds locals Relevant input ↦ quoted exposed ->
     H.prepare_singleton_request declarations universes locals Relevant (quoted exposed) = Some request ->
     work (trans exposed) residual remaining ->
-    ~ guard_has_ordinary_verdict declarations universes unfolds request ->
+    ~ available request ->
     pending input) ->
   (forall subject exposed target,
     H.reduce_head declarations universes unfolds locals Relevant subject ↦ exposed ->
@@ -3587,20 +3588,22 @@ Local Lemma singleton_head_replays_ordinary_guards
     H.reduce_head declarations universes unfolds locals Relevant subject ↦ exposed ->
     (forall request,
       H.prepare_singleton_request declarations universes locals Relevant exposed = Some request ->
-      guard_has_ordinary_verdict declarations universes unfolds request) ->
+      available request) ->
     H.contract_singleton_in_head declarations universes compare_guard locals Relevant exposed ↦ next ->
     match next with
     | None => ~ pending subject
     | Some target => ~ pending target -> ~ pending subject
     end) ->
   typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
-  (forall source request,
+  (forall source request remaining,
     OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ source ->
     H.prepare_singleton_request declarations universes locals Relevant (quoted source) = Some request ->
+    H.head_step declarations universes unfolds locals Relevant (quoted source) = None ->
+    work (trans source) residual remaining ->
     (exists answer,
       compare_guard request.(H.singleton_locals)
         request.(H.singleton_left) request.(H.singleton_right) ↦ Some answer /\
-      guard_has_ordinary_verdict declarations universes unfolds request /\
+      available request /\
       (answer = false -> exists oracle, (forall Δ X Y guard_sort,
       typing Σ Δ X (tSort guard_sort) -> typing Σ Δ Y (tSort guard_sort) ->
       ∥ Chain Σ Δ X Y ∥ ->
@@ -3608,7 +3611,7 @@ Local Lemma singleton_head_replays_ordinary_guards
         (K.read (length Δ) (trans Y)) ↦ Some true) /\
         oracle request.(H.singleton_locals) request.(H.singleton_left)
           request.(H.singleton_right) ↦ Some false)) \/
-    ~ guard_has_ordinary_verdict declarations universes unfolds request) ->
+    ~ available request) ->
   forall cost source, typing Σ Γ source A -> work (trans source) residual cost ->
   (~ pending (quoted source) /\ exists result remaining,
     (expose (quoted source) ↦ result) /\
@@ -3640,7 +3643,9 @@ Proof.
     by (exists A, s; exact (exposed_typed, (sorted, relevant))).
   destruct (H.prepare_singleton_request declarations universes locals Relevant (quoted exposed))
     as [request|] eqn:planned.
-  destruct (guard_equal exposed request exposed_relevant planned)
+  assert (stable_head : H.head_step declarations universes unfolds locals Relevant (quoted exposed) = None).
+  { rewrite <- encoding. eapply H.reduce_head_stable; exact head_observed. }
+  destruct (guard_equal exposed request remaining exposed_relevant planned stable_head replayed)
     as [(answer & verdict & shortcut & rejection)|different].
   2: {
     right. rewrite encoding in head_observed.
@@ -7039,6 +7044,27 @@ End CountedArgumentTyping.
 
 
 
+Section UniqueWork.
+Import TemplateDeltaFreeTotality.
+Context {Q : Type} {R : Q -> Type} (step : forall q, orec Q R (R q)).
+
+Local Lemma execution_work_unique q (tree : orec Q R (R q)) result count :
+  execution_work step tree result count ->
+  forall result' count', execution_work step tree result' count' ->
+    result = result' /\ count = count'.
+Proof.
+  intro execution. induction execution.
+  - intros result' count' computed. depelim computed. split; reflexivity.
+  - intros result' count' computed. depelim computed.
+    assert (ready0 = ready) by apply proof_irrelevance. subst ready0.
+    destruct (IHexecution _ _ computed) as [-> ->]. split; reflexivity.
+  - intros result' count' computed. depelim computed.
+    edestruct IHexecution1 as [same same_count]; [eassumption|].
+    subst intermediate0 called0.
+    edestruct IHexecution2 as [-> ->]; eassumption || (split; reflexivity).
+Qed.
+End UniqueWork.
+
 Section CoupledExposureReplay.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
   {pst : PositivityStable} {gcc : GuardCheckerCorrect}
@@ -7081,23 +7107,26 @@ Local Definition reference_guard_call (request : H.singleton_request) (limit : n
       (template_completed_backend declarations universes)
       (request_compare raw (Ast.tSort Sort.type0) (Sort.super Sort.type0) X Y) answer count.
 
-Inductive head_waits_for_request Γ (request : H.singleton_request) : K.term -> Prop :=
+Section HeadWaiting.
+Context (available : H.singleton_request -> Prop).
+
+Inductive head_waits_for_unavailable_request Γ (request : H.singleton_request) : K.term -> Prop :=
 | head_waits_at_request input subject residual remaining :
     OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ subject ->
     H.reduce_head declarations universes unfolds (locals Γ) Relevant input ↦ quoted Γ subject ->
     H.prepare_singleton_request declarations universes (locals Γ) Relevant (quoted Γ subject) = Some request ->
     work Γ (trans subject) residual remaining ->
     reference_guard_call request remaining ->
-    ~ guard_has_ordinary_verdict declarations universes unfolds request ->
-    head_waits_for_request Γ request input
+    ~ available request ->
+    head_waits_for_unavailable_request Γ request input
 | head_waits_after_contraction input reached target :
     H.reduce_head declarations universes unfolds (locals Γ) Relevant input ↦ reached ->
     H.contract_singleton_in_head declarations universes compare_guard (locals Γ) Relevant reached ↦ Some target ->
-    head_waits_for_request Γ request target ->
-    head_waits_for_request Γ request input.
+    head_waits_for_unavailable_request Γ request target ->
+    head_waits_for_unavailable_request Γ request input.
 
-Local Definition head_waits_at_guard Γ input :=
-  exists request, head_waits_for_request Γ request input.
+Local Definition head_waits_for_guard Γ input :=
+  exists request, head_waits_for_unavailable_request Γ request input.
 
 Local Lemma head_waits_here Γ input subject request residual remaining :
   unfolds = (fun _ => true) ->
@@ -7105,8 +7134,8 @@ Local Lemma head_waits_here Γ input subject request residual remaining :
   H.reduce_head declarations universes unfolds (locals Γ) Relevant input ↦ quoted Γ subject ->
   H.prepare_singleton_request declarations universes (locals Γ) Relevant (quoted Γ subject) = Some request ->
   work Γ (trans subject) residual remaining ->
-  ~ guard_has_ordinary_verdict declarations universes unfolds request ->
-  head_waits_at_guard Γ input.
+  ~ available request ->
+  head_waits_for_guard Γ input.
 Proof.
   intros policy typed ordinary planned worked missing.
   assert (stopped : H.head_step declarations universes unfolds (locals Γ) Relevant (quoted Γ subject) = None).
@@ -7123,9 +7152,17 @@ Qed.
 Local Lemma head_waits_after Γ input reached target :
   H.reduce_head declarations universes unfolds (locals Γ) Relevant input ↦ reached ->
   H.contract_singleton_in_head declarations universes compare_guard (locals Γ) Relevant reached ↦ Some target ->
-  head_waits_at_guard Γ target ->
-  head_waits_at_guard Γ input.
+  head_waits_for_guard Γ target ->
+  head_waits_for_guard Γ input.
 Proof. intros ordinary contracted [request waiting]. exists request. now eapply head_waits_after_contraction. Qed.
+
+End HeadWaiting.
+
+Local Definition head_waits_for_request Γ request input :=
+  head_waits_for_unavailable_request (guard_has_ordinary_verdict declarations universes unfolds)
+    Γ request input.
+Local Definition head_waits_at_guard Γ input :=
+  head_waits_for_guard (guard_has_ordinary_verdict declarations universes unfolds) Γ input.
 
 Local Definition typed_reference_guard_call (request : H.singleton_request) (limit : nat) :=
   ∥ {Δ : context & {X : term & {Y : term & {s : sort &
@@ -7184,22 +7221,23 @@ Proof.
   exact (eq_trans (eq_sym (value_x defined_x)) (value_y defined_x)).
 Qed.
 
-Local Lemma head_waits_guard_exclusive Γ input reached (next : option K.term) :
+Local Lemma head_waits_guard_exclusive
+    (available : H.singleton_request -> Prop) Γ input reached (next : option K.term) :
   H.reduce_head declarations universes unfolds (locals Γ) Relevant input ↦ reached ->
   (forall request,
     H.prepare_singleton_request declarations universes (locals Γ) Relevant reached = Some request ->
-    guard_has_ordinary_verdict declarations universes unfolds request) ->
+    available request) ->
   H.contract_singleton_in_head declarations universes compare_guard (locals Γ) Relevant reached ↦ next ->
   match next with
-  | None => ~ head_waits_at_guard Γ input
-  | Some target => ~ head_waits_at_guard Γ target -> ~ head_waits_at_guard Γ input
+  | None => ~ head_waits_for_guard available Γ input
+  | Some target => ~ head_waits_for_guard available Γ target -> ~ head_waits_for_guard available Γ input
   end.
 Proof.
   intros ordinary accepted contraction.
   assert (finish : forall (target : option K.term),
-    (forall value, target = Some value -> ~ head_waits_at_guard Γ value) ->
+    (forall value, target = Some value -> ~ head_waits_for_guard available Γ value) ->
     H.contract_singleton_in_head declarations universes compare_guard (locals Γ) Relevant reached ↦ target ->
-    ~ head_waits_at_guard Γ input).
+    ~ head_waits_for_guard available Γ input).
   { intros target rest observes [request pending].
     destruct pending as [input' subject residual remaining typed other planned worked counted missing
       |input' exposed reduct other contracted pending].
@@ -7524,15 +7562,29 @@ Proof.
     constructor.
 Qed.
 
-Local Lemma replay_coupled_ordinary_guards_or_wait Γ source A s head cost :
+Local Lemma replay_coupled_guards_or_wait (available : H.singleton_request -> Prop) Γ source A s head cost :
   unfolds = (fun _ => true) ->
+  (forall exposed request remaining,
+    OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ exposed ->
+    H.prepare_singleton_request declarations universes (locals Γ) Relevant (quoted Γ exposed) = Some request ->
+    H.head_step declarations universes unfolds (locals Γ) Relevant (quoted Γ exposed) = None ->
+    work Γ (trans exposed) (trans head) remaining ->
+    (exists answer, compare_guard request.(H.singleton_locals)
+      request.(H.singleton_left) request.(H.singleton_right) ↦ Some answer /\
+      available request /\
+      (answer = false -> exists oracle, (forall Θ P Q u,
+        typing Σ Θ P (tSort u) -> typing Σ Θ Q (tSort u) -> ∥ Chain Σ Θ P Q ∥ ->
+        oracle (locals Θ) (quoted Θ P) (quoted Θ Q) ↦ Some true) /\
+        oracle request.(H.singleton_locals) request.(H.singleton_left)
+          request.(H.singleton_right) ↦ Some false)) \/
+    ~ available request) ->
   typing Σ Γ source A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
   work Γ (trans source) (trans head) cost ->
-  (~ head_waits_at_guard Γ (quoted Γ source) /\
+  (~ head_waits_for_guard available Γ (quoted Γ source) /\
     expose Γ (quoted Γ source) ↦ quoted Γ head) \/
-  head_waits_at_guard Γ (quoted Γ source).
+  head_waits_for_guard available Γ (quoted Γ source).
 Proof.
-  intros policy typed sorted relevant measured.
+  intros policy observe_guard typed sorted relevant measured.
   assert (observe : forall input reached next,
     H.reduce_head declarations universes unfolds (locals Γ) Relevant input ↦ reached ->
     H.contract_singleton_in_head declarations universes compare_guard (locals Γ) Relevant reached ↦ next ->
@@ -7545,14 +7597,14 @@ Proof.
         input reached target result ordinary contracted).
     - exact (expose_coupled_stop declarations universes unfolds (locals Γ)
         input reached ordinary contracted). }
-  destruct (singleton_head_replays_ordinary_guards wfΣ hInj hHeads hNorm hComparison translated unfolds Γ
-    compare_guard (fun t => expose Γ t) A s (trans head) (head_waits_at_guard Γ)
+  destruct (singleton_head_replays_guards_or_wait wfΣ hInj hHeads hNorm hComparison translated unfolds Γ
+    compare_guard (fun t => expose Γ t) A s (trans head) (head_waits_for_guard available Γ) available
     run_coupled_guard_sound observe
     (fun input exposed request remaining typed ordinary planned replayed missing =>
-      head_waits_here Γ input exposed request (trans head) remaining
+      head_waits_here available Γ input exposed request (trans head) remaining
         policy typed ordinary planned replayed missing)
-    (head_waits_after Γ) (head_waits_guard_exclusive Γ) sorted relevant
-    (ordinary_guard_observed_or_pending Γ) cost source typed measured)
+    (head_waits_after available Γ) (head_waits_guard_exclusive available Γ) sorted relevant
+    observe_guard cost source typed measured)
     as [[finished [result [remaining [observed [replayed [_ [ordinary singleton]]]]]]]|pending].
   2: { now right. }
   destruct (expose_coupled_relevant_sound wfΣ hInj hHeads hNorm hComparison declarations
@@ -7567,6 +7619,21 @@ Proof.
     translated oracle Γ R (trans head) remaining
     relevant_R accepts ordinary stopped replayed).
   left. split; [exact finished|now rewrite same in observed].
+Qed.
+
+Local Lemma replay_coupled_ordinary_guards_or_wait Γ source A s head cost :
+  unfolds = (fun _ => true) ->
+  typing Σ Γ source A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  work Γ (trans source) (trans head) cost ->
+  (~ head_waits_at_guard Γ (quoted Γ source) /\
+    expose Γ (quoted Γ source) ↦ quoted Γ head) \/
+  head_waits_at_guard Γ (quoted Γ source).
+Proof.
+  intro policy.
+  apply (replay_coupled_guards_or_wait (guard_has_ordinary_verdict declarations universes unfolds)
+    Γ source A s head cost policy).
+  intros subject request remaining typed planned _ _.
+  exact (ordinary_guard_observed_or_pending Γ subject request typed planned).
 Qed.
 
 Local Lemma expose_coupled_ordinary_guards_or_wait Γ source A s :
@@ -7884,6 +7951,106 @@ Proof.
       compare_guard Γ R (trans head) remaining); try eassumption.
     intros Δ X Y u answer count smaller left right called.
     exact (observes Δ X Y u u answer count ltac:(lia) left right called).
+Qed.
+
+Local Definition counted_guard_available limit request :=
+  guard_has_ordinary_verdict declarations universes unfolds request \/
+  reference_guard_call request limit.
+
+Local Lemma counted_guard_rejection_oracle Δ X Y s request count :
+  typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
+  request.(H.singleton_locals) = locals Δ ->
+  request.(H.singleton_left) = quoted Δ X ->
+  request.(H.singleton_right) = quoted Δ Y ->
+  TemplateDeltaFreeWork.local_calls declarations universes
+    (template_completed_backend declarations universes)
+    (request_compare (trans_local Δ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
+      (trans X) (trans Y)) (Some false) count ->
+  exists oracle, (forall Θ P Q u,
+    typing Σ Θ P (tSort u) -> typing Σ Θ Q (tSort u) -> ∥ Chain Σ Θ P Q ∥ ->
+    oracle (locals Θ) (quoted Θ P) (quoted Θ Q) ↦ Some true) /\
+    oracle request.(H.singleton_locals) request.(H.singleton_left)
+      request.(H.singleton_right) ↦ Some false.
+Proof.
+  intros typedL typedR context_eq left_eq right_eq measured.
+  exists (fun ctx lhs rhs => p_ret (Some (negb (rejects_exact_guard request ctx lhs rhs)))).
+  split.
+  2: { unfold rejects_exact_guard.
+       rewrite same_encoded_context_refl, !eqb_template_term_physical by reflexivity.
+       apply hasdef_ret. }
+  intros Θ P Q u typedP typedQ chain.
+  destruct (rejects_exact_guard request (locals Θ) (quoted Θ P) (quoted Θ Q))
+    eqn:exact_guard; [|apply hasdef_ret].
+  exfalso. unfold rejects_exact_guard in exact_guard.
+  apply andb_true_iff in exact_guard as [first eqR].
+  apply andb_true_iff in first as [ctx eqL].
+  apply same_encoded_context_sound in ctx.
+  apply (@ReflectEq.eqb_eq Ast.term template_term_reflect) in eqL, eqR.
+  apply guard_syntax_injective in eqL, eqR.
+  rewrite context_eq in ctx. rewrite left_eq in eqL. rewrite right_eq in eqR.
+  pose proof (raw := f_equal K.close_context ctx).
+  rewrite !K.close_read_context in raw.
+  pose proof (lengths := f_equal (@length _) raw).
+  rewrite !trans_local_length in lengths.
+  rewrite lengths in eqL, eqR.
+  pose proof (left := f_equal (K.close (length Δ)) eqL).
+  pose proof (right := f_equal (K.close (length Δ)) eqR).
+  rewrite !K.close_read in left, right.
+  rewrite <- raw, <- left, <- right in measured.
+  destruct (H.typed_counted_guard_verdict wfΣ hInj hHeads hNorm hComparison translated
+    Θ P Q u u (Some false) count typedP typedQ measured) as [decision [same criterion]].
+  injection same as <-. discriminate (proj2 criterion chain).
+Qed.
+
+Local Lemma counted_guard_observed_or_wait Γ head limit source request remaining :
+  unfolds = (fun _ => true) ->
+  coupled_counted_guards_below limit ->
+  OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ source ->
+  H.prepare_singleton_request declarations universes (locals Γ) Relevant (quoted Γ source) = Some request ->
+  H.head_step declarations universes unfolds (locals Γ) Relevant (quoted Γ source) = None ->
+  work Γ (trans source) head remaining ->
+  (exists answer, compare_guard request.(H.singleton_locals)
+    request.(H.singleton_left) request.(H.singleton_right) ↦ Some answer /\
+    counted_guard_available limit request /\
+    (answer = false -> exists oracle, (forall Θ P Q u,
+      typing Σ Θ P (tSort u) -> typing Σ Θ Q (tSort u) -> ∥ Chain Σ Θ P Q ∥ ->
+      oracle (locals Θ) (quoted Θ P) (quoted Θ Q) ↦ Some true) /\
+      oracle request.(H.singleton_locals) request.(H.singleton_left)
+        request.(H.singleton_right) ↦ Some false)) \/
+  ~ counted_guard_available limit request.
+Proof.
+  intros policy earlier typed planned stable worked.
+  destruct (ordinary_guard_observed_or_pending Γ source request typed planned)
+    as [(answer & observed & ordinary & rejected)|not_ordinary].
+  { left. exists answer. split; [exact observed|]. split; [now left|exact rejected]. }
+  rewrite policy in stable.
+  pose proof (counted := H.prepared_singleton_trace_call_bounded wfΣ hInj hNorm translated
+    (template_completed_backend declarations universes) Γ source head remaining
+    request typed stable planned worked).
+  destruct (reference_guard_call_typed Γ source request remaining typed planned counted)
+    as [(Δ & X & Y & s & left & right & context_eq & left_eq & right_eq & answer & count & smaller & called)].
+  destruct (count <? limit) eqn:bounded.
+  - apply Nat.ltb_lt in bounded.
+    destruct (H.typed_counted_guard_verdict wfΣ hInj hHeads hNorm hComparison translated
+      Δ X Y s s answer count left right called) as [decision [-> _]].
+    left. exists decision. split.
+    { rewrite context_eq, left_eq, right_eq. now apply (earlier Δ X Y s s (Some decision) count). }
+    split.
+    { right. exists (trans_local Δ), (trans X), (trans Y), (Some decision), count.
+      rewrite trans_local_length. repeat split; assumption. }
+    intros ->. exact (counted_guard_rejection_oracle Δ X Y s request count
+      left right context_eq left_eq right_eq called).
+  - apply Nat.ltb_ge in bounded. right.
+    intros [ordinary|(raw & a & b & result & used & context_raw & left_raw & right_raw & within & measured)].
+    { exact (not_ordinary ordinary). }
+    pose proof (raw_eq := f_equal K.close_context (eq_trans (eq_sym context_raw) context_eq)).
+    rewrite !K.close_read_context in raw_eq. subst raw.
+    rewrite trans_local_length in left_raw, right_raw.
+    pose proof (a_eq := f_equal (K.close (length Δ)) (eq_trans (eq_sym left_raw) left_eq)).
+    pose proof (b_eq := f_equal (K.close (length Δ)) (eq_trans (eq_sym right_raw) right_eq)).
+    rewrite !K.close_read in a_eq, b_eq. subst a b.
+    destruct (execution_work_unique _ _ _ _ _ called _ _ measured) as [_ same].
+    lia.
 Qed.
 
 Local Lemma replay_counted_guard_operand Γ source s endpoint cost limit :
@@ -21042,35 +21209,12 @@ Proof.
         (inr (u; (v; (eq_refl, eq_refl)))) stopL stopR mismatch different).
 Qed.
 
-Section UniqueWork.
-Import TemplateDeltaFreeTotality.
-Context {Q : Type} {R : Q -> Type} (step : forall q, orec Q R (R q)).
-
-Local Lemma execution_work_unique q (tree : orec Q R (R q)) result count :
-  execution_work step tree result count ->
-  forall result' count', execution_work step tree result' count' ->
-    result = result' /\ count = count'.
-Proof.
-  intro execution. induction execution.
-  - intros result' count' computed. depelim computed. split; reflexivity.
-  - intros result' count' computed. depelim computed.
-    assert (ready0 = ready) by apply proof_irrelevance. subst ready0.
-    destruct (IHexecution _ _ computed) as [-> ->]. split; reflexivity.
-  - intros result' count' computed. depelim computed.
-    edestruct IHexecution1 as [same same_count]; [eassumption|].
-    subst intermediate0 called0.
-    edestruct IHexecution2 as [-> ->]; eassumption || (split; reflexivity).
-Qed.
-End UniqueWork.
-
-(** Ordinary carrier replay can pause at a singleton guard. Measured head
-    work within the comparison bound supplies all guards of that exposure. *)
+(** Charge the comparison bound to each singleton guard reached during
+    carrier exposure. Ordinary steps and ordinary guard verdicts use no
+    work from the enclosing comparison. *)
 Local Definition ranked_counted_carrier_wait Γ limit ty :=
-  ranked_head_waits_for_guard Γ ty /\
-  ~ exists input endpoint cost,
-    TemplateDeltaFreeFusion.head_work declarations universes
-      (template_completed_backend declarations universes) (trans_local Γ) input endpoint cost /\
-    K.read (length Γ) input = ty /\ cost <= limit.
+  head_waits_for_guard (Σ := Σ) (declarations := declarations) transparent
+    (counted_guard_available (Σ := Σ) (declarations := declarations) transparent limit) Γ ty.
 
 Local Lemma ranked_counted_carrier_head_or_wait Γ limit :
   coupled_counted_guards_below (Σ := Σ) (declarations := declarations) transparent limit ->
@@ -21081,38 +21225,20 @@ Local Lemma ranked_counted_carrier_head_or_wait Γ limit :
   ranked_counted_carrier_wait Γ limit (quote Γ P).
 Proof.
   intros earlier P s sorted.
-  destruct (ranked_carrier_head_or_wait Γ P s sorted) as [[finished head]|waiting].
-  { left. exact (conj (fun blocked => finished (proj1 blocked)) head). }
   destruct (TemplateConversionTwoContextsReaderTotal.template_split_type_head_total
     wfΣ hInj hHeads hNorm hComparison (declarations := declarations)
     translated Γ P s sorted) as [head [[converted normal] retained]].
-  pose (backend := template_completed_backend declarations universes).
-  pose (body := @template_split_body declarations universes backend).
-  pose (query := split_local (request_whnf (trans_local Γ) (trans P))).
-  destruct (TemplateDeltaFreeTotality.finite_graph_has_work body query (body query) (Some (trans head)) retained) as [cost work].
-  destruct (cost <=? limit) eqn:bounded.
-  - apply Nat.leb_le in bounded as within. left. split.
-    + intros [_ missing]. apply missing. exists (trans P), (trans head), cost.
-      exact (conj work (conj eq_refl within)).
-    + apply sq. exists head. split; [|exact (converted, normal)].
-      apply (expose_coupled_from_counted_guards_below wfΣ hInj hHeads hNorm hComparison translated
-        transparent Γ P (tSort s) (Sort.super s) head cost eq_refl).
-      * intros Δ X Y u v answer used smaller left right called.
-        exact (earlier Δ X Y u v answer used (Nat.lt_le_trans _ _ _ smaller within) left right called).
-      * exact sorted.
-      * exact (type_Sort Σ Γ s (typing_wf_local sorted) (typing_wf_sort wfΣ sorted)).
-      * destruct s; reflexivity.
-      * exact work.
-  - apply Nat.leb_gt in bounded as outside. right. split; [exact waiting|].
-    intros (input & endpoint & used & measured & quoted & within).
-    change (K.read (length Γ) input = K.read (length Γ) (trans P)) in quoted.
-    pose proof (same := f_equal (K.close (length Γ)) quoted).
-    cbv beta in same. rewrite !K.close_read in same. subst input.
-    destruct (execution_work_unique body query (body query) _ _ work _ _ measured) as [_ same].
-    lia.
+  apply TemplateDeltaFreeTotality.finite_graph_has_work in retained as [cost work].
+  pose proof (carrier := type_Sort Σ Γ s (typing_wf_local sorted) (typing_wf_sort wfΣ sorted)).
+  assert (relevant : Sort.is_sprop (Sort.super s) = false) by (destruct s; reflexivity).
+  destruct (replay_coupled_guards_or_wait wfΣ hInj hHeads hNorm hComparison translated
+    transparent (counted_guard_available (Σ := Σ) (declarations := declarations) transparent limit) Γ P (tSort s) (Sort.super s) head cost
+    eq_refl (fun subject request remaining => counted_guard_observed_or_wait wfΣ hInj hHeads hNorm
+      hComparison translated transparent Γ (trans head) limit subject request remaining eq_refl earlier)
+    sorted carrier relevant work) as [[finished exposed]|waiting].
+  - left. split; [exact finished|]. apply sq. exists head. exact (exposed, (converted, normal)).
+  - now right.
 Qed.
-
-
 
 Section SortedProgressFromHeads.
 Context (blocked : context -> K.term -> Prop).
