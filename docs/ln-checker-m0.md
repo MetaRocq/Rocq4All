@@ -1948,7 +1948,11 @@ the original declaration prefix and transports the resulting exposure into
 the extended runtime context. A combined budget counts the retained domains
 in the runtime context together with the two current derivations. Adding a
 product binder charges its retained domain to that budget and still leaves
-both codomain comparisons strictly smaller. Singleton proof fields leave the
+both codomain comparisons strictly smaller. Recursive contexts retain each
+signature in its original context and record the intervening fields needed to
+lift it. The paired fixpoint proof charges those signatures to the context
+rank and compares the bodies under the extended binders at a smaller budget.
+Singleton proof fields leave the
 context rank unchanged. Prepared singleton guards use their retained source
 certificates to request a smaller sorted comparison in the runtime context.
 The joint induction uses the same budget for nested sorted queries and value
