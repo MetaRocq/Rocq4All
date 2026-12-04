@@ -48,6 +48,7 @@ def main():
             "CSLIB_SKIP_ANNOTATION",
             "CSLIB_RELEVANCE",
             "CSLIB_RELEVANCE_STATS",
+            "CSLIB_TRANSFORM",
         )
         if key in os.environ
     }

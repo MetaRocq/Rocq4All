@@ -91,7 +91,7 @@ archive used an older upstream base and extraction and had no CPU sampler.
 Parsing accounts for 62% of the measured wall-time reduction. Translation and
 replay timings compare the complete builds.
 
-### Remaining costs
+### Profile of the compact-parser run
 
 - **Translation takes 57% of wall time.** Two intervals, sources
   250,001–260,000 and 340,001–350,000, took 316s and 373s and together account
@@ -105,8 +105,8 @@ replay timings compare the complete builds.
   [experimental extraction patch](../../tools/benchmarks/cslib-compact-full/annotation-shortcut.patch)
   marks canonical applications whose children are annotation-invariant and
   returns them early in the annotator. Context-sensitive terms, including
-  encoded projections, still use the ordinary annotation path. Full-export
-  performance and a Rocq proof of the shortcut remain open.
+  encoded projections, still use the ordinary annotation path. The full
+  run below includes this shortcut. Its Rocq proof remains open.
 - **Binder relevance can use a sort-family query.** With the annotation
   shortcut enabled in both arms, this reduced translation from 69.8s to
   62.6s on 30,817 sources and produced a structurally identical environment.
@@ -122,6 +122,18 @@ replay timings compare the complete builds.
 The [benchmark tools](../../tools/benchmarks/cslib-compact-full/README.md)
 document the reproduction commands, archived artifacts, and the annotation
 prototype's control and treatment.
+
+## Full CSLib run with subtree shortcuts
+
+The Dec 4 run finished in **41m 33s**, with **12m 28s** in translation,
+**27m 32s** in replay, and **17.33 GiB** peak RSS. It accepted the same
+539,647 ordered declarations. The build used the compact parser, sort-family
+query, annotation and transform shortcuts, reference weak interning, and
+the bounded native replay memo. The transform and annotation shortcuts
+are enabled through the separate experimental build.
+
+- [Full comparison and build commands](../../tools/benchmarks/cslib-compact-full/README.md#full-run-with-subtree-shortcuts)
+- [Proof handoff](../../tools/benchmarks/cslib-compact-full/PROOF-HANDOFF.md)
 
 ## Build and run
 
