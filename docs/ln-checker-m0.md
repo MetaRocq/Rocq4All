@@ -2064,29 +2064,20 @@ checker for arity telescopes. They pass the resulting pending signatures
 to the staged constructor and projection checker with the configured
 nested positivity check.
 
-Sorted comparison also uses sorted requests for product domains and codomains.
-Measured replay supplies those child verdicts directly at smaller work counts.
-`run_cached_sorted_cumul_spec` proves agreement with the uncached sorted
-graph. The separately callable Nat shortcut runner validates its candidates
-with the reference checker.
-`check_environment_complete_accepts` proves that the entry returns a
-translated well-formed environment unchanged, given ordinary positivity,
-uniformity certificates, the existing inductive checker and guard resources,
-and certified head progress at each prefix. The
-lemma `encoded_prefix_comparison_from_runtime_rank` derives head progress
-from the remaining neutral and value replay requirements at each prefix.
-`check_environment_complete_with_ordinary_guards` proves acceptance
-when every prepared guard with a reference comparison call in each checked
-prefix can be decided by ordinary reduction and the supported head
-comparisons.
-`check_environment_complete_without_singletons` permits `SProp` when the
-translated declaration metadata rules out singleton guards. Well-formedness
-gives unique declaration names, so this condition passes to every checked
-prefix.
-`check_environment_complete_without_sprop` derives head progress from
-well-formedness when the checker disables `SProp`. Certified head progress
-for environments that permit singleton guards remains a premise of the
-general acceptance theorem.
+The complete environment checker uses cached LN head exposure and compares
+product domains and codomains with sorted LN requests. At a neutral leaf it
+closes both exposed operands in the current local context and invokes the
+reference type comparator. This lets the reference checker compare dependent
+indices at their own types, including beneath a product binder.
+
+`TemplateLNReferenceLeaves.sorted_total` proves that comparing two well-sorted
+types returns a Boolean and that acceptance is equivalent to their `Chain`.
+The corresponding head and cumulativity theorems supply encoded constant
+typing and LN inductive arity checking. `check_environment_complete_accepts`
+therefore proves acceptance for general `SProp` from the inductive and guard
+resources, well-formedness, ordinary positivity, uniformity certificates,
+translation and well-formed retroknowledge. Custom unfolding policies on the
+standalone LN typing API continue to select the original cached conversion.
 
 When structural lookup misses an application or projection carrier, the
 coupled checker uses encoded head exposure. It evaluates singleton guards

@@ -1,8 +1,24 @@
-# Resuming the locally nameless termination proof
+# Locally nameless environment completeness
 
-The proof is on the local branch `integrate-ln-fully-annotated-syntax` in `/home/rocq4lean/wt-ln-fas-integration`. General `SProp` termination is open. The completion criterion is a kernel-checked `check_environment_complete_accepts` whose caller supplies the existing mathematical assumptions and no `encoded_prefix_comparison`. Keep the optimized, fuel-free LN runtime and verified cache. The reference checker supplies proof evidence. Keep changes local and skip CSLib benchmarking.
+`TemplateLNEnvironment.check_environment_complete_accepts` proves general
+`SProp` acceptance for the complete environment checker. Its statement takes
+the existing mathematical and guard hypotheses directly. The complete checker
+uses the reference type comparator at sorted neutral leaves. LN head exposure,
+singleton contraction, sorted product comparison and the verified cache
+remain on the execution path. [Environment checker](../safechecker/theories/template-typechecker/TemplateLNEnvironment.v)
 
-## What to pick up
+`TemplateLNReferenceLeaves` replays counted split comparisons in the selected
+LN context. After product domains agree, it replays the right codomain under
+the left binder. At a neutral leaf it closes both operands at the current
+context length and proves the reference verdict agrees with the counted one.
+The resulting sorted, head and cumulative contracts supply the prefix checks
+used by the environment induction. [Conversion proof](../safechecker/theories/template-typechecker/TemplateLNReferenceLeaves.v)
+
+## Earlier work on the all-LN comparator
+
+The work below concerns the separately callable comparator that executes
+neutral leaves using the LN value worker. Its general termination remains a
+separate question.
 
 The checker opens both case branches in the telescope instantiated with the left parameters. A right operand can expose a different weak head and encounter a singleton guard there. In the checked count regression the split comparison takes 15 reference steps, the target head 51, and its guard 41. The guard count decreases from the target head, while the enclosing source count cannot justify entry into that head. Use the actual target context and its retained certificates. [Conversion regressions](../safechecker/theories/template-typechecker/TemplateLNConversionTests.v)
 
@@ -28,30 +44,27 @@ For the changed-case-telescope route, `ranked_sorted_progress_or_wait` now recur
 
 The split-context route still needs `split_sorted_neutral_leaves`. This asks for execution and acceptance of related inputs by `compare_neutral_step` after head exposure and the shortcut and ready-head checks. The leaf has a smaller measured neutral call and access to smaller sorted comparisons. Its worker can issue ordinary value comparisons, for example on application arguments or case motives in the selected telescope. The regression `sorted_product_reaches_a_value_comparison_of_indices` proves two actual `partial_lt` edges. The product reaches the sorted codomain call under the left binder. That codomain reaches the ordinary value comparison of the two indices. Both depend on that binder, and reaching the codomain requires a successful comparison of unequal domains. Proving termination of the general neutral children is still open. For an immediate subcase, inspect `counted_split_value_exposed_shortcut`. It closes a generic child whose exposed heads pass the shortcut, but its operand helper currently expects `counted_split_comparisons_below`. The available induction hypothesis is `counted_split_sorted_comparisons_below`. The sorted-guard replay used in `counted_split_operand` is a candidate for weakening that helper’s premise.
 
-## Next proof steps
+## Open work for the all-LN comparator
 
 1. **Discharge the guards reached by a semantic task.** `coupled_certified_head_progress_from_reached_guards` and `encoded_prefix_comparison_from_reached_guards` give a second route to the environment theorem. The induction in `coupled_progress_from_large_operand_guards` supplies all smaller semantic tasks to structural comparison, head exposure of both operands, and eta-carrier inference. This includes changed-telescope motives: after parameter agreement, `case_motive_semantic_descent` gives each selected return certificate a strictly smaller normal form than its enclosing case. `infer_queried_carrier_or_wait` records exposures inside the carrier worker and `semantic_eta_carrier_progress` also handles exposure of the carrier it returns.
 2. **Use the target head count on the remaining guard.** `large_operand_guard_progress` retains the actual path from the operand to the prepared request, the proof-field extension, the two submitted terms, and a left guard form at least as large as the original semantic task. Ordinary sorted progress has already been tried. The counted guard comparison costs strictly less than the measured target head. This inequality permits induction within that head execution. Constructing the guard comparison may cross into a changed binder or telescope, where the target count can increase. In particular, related parameters need only give convertible substitutions. Their applications can expose distinct heads, or can require the unresolved guard before convergence. The shared-head transfer requires a witness for each accepting step, and typed suffix strengthening stops when an operand uses the newest definition. A proof for these remaining calls is still required; instantiating the new environment bridge with general head progress would be circular.
 3. **Distinguish surviving and erased application frames.** `surviving_application_guard_verdict` uses the domain and codomain stored by a surviving neutral application to pay for a singleton guard in function position, even when the certificate records a different function and argument. In `advancing_singleton_application_exposes_a_sort` the guard's left operand encounters another singleton, then exposes a product. The outer guard accepts, and applying the returned constant function yields a sort. The regression proves that this prepared request has no ordinary verdict. For any typed application with a singleton in function position, `application_guard_exceeds_a_sort` gives the left guard form a lower bound of three nodes. A final sort has only one. For an unframed sorted singleton, the left guard form still has size one. For a stopped application with a rejected singleton in function position, `stopped_application_guard_core_bound` bounds both guard forms by the application form.
 4. **Keep the certificate-size fallback for other calls.** The stored-definition and syntactic-product providers above still give strict decreases in their original runtime budget. For complex neutral endpoints, `SortedNeutralRebuild` proves the extra stopping witness must cost fewer than four nodes for the stationary-sort reconstruction to decrease. A rejected singleton stop costs at least twelve. The semantic motive bound avoids that reconstruction. Changed-telescope branch comparisons still require their own descent argument.
 5. **If using the runtime-rank route, close its remaining request families.** Check `runtime_ranked_case_requirements`, `runtime_ranked_neutral_requirements` and `runtime_ranked_value_requirements` against their consumers. Supply the actual carrier inference/exposure and eta-body edges, movable argument and arity edges, and remaining constructor and value comparisons. Use `coupled_certified_head_progress_from_runtime_rank` once those premises are discharged. `coupled_progress_from_certificates` then reuses reference well-founded induction on the left normal form.
-6. **Remove the public premise and verify.** Construct `encoded_prefix_comparison` internally at each translated well-formed prefix and update `check_environment_complete_accepts` and its callers. Check the printed theorem type, the general-`SProp` regressions, and the assumptions of the final public theorem. [Environment acceptance](../safechecker/theories/template-typechecker/TemplateLNEnvironment.v)
 
-## Validation after restart
+## Validating the complete checker
 
-The local harness in `/home/rocq4lean/ln-fas-validation` copies the worktree sources into a shared compilation overlay. Run one integration build at a time. The kernel conversion proof, environment, `Driver`, and the full `TemplateLNConversionTests` suite passed in `resume-product-path-build.log`. To repeat the integration build:
+The validation overlay is `/home/rocq4lean/ln-fas-validation`.
 
 ```sh
-cd /home/rocq4lean/ln-fas-validation
 python3 build.py TemplateLNConversionTests Driver
+python3 top.py -batch -l HybridSortedAudit.v
+python3 top.py -batch -l HybridEnvironmentAudit.v
 ```
 
-The runtime bridge assumptions in `resume-deep-product-runtime-axioms.log` match the baseline verbatim. `resume-deep-product-axioms.log` audits recursive product descent, the induction on sorted comparisons, its head-progress theorem, and the environment prefix bridge. All four printed reports match the same 34 baseline assumptions. The compiled public theorem still takes `encoded_prefix_comparison`. For an assumptions audit against the rebuilt object:
-
-```sh
-python3 top.py -batch -l RuntimeBridgeAxioms.v > runtime-resumed-axioms.log 2>&1
-diff -u <(sed -n '/^Axioms:/,$p' runtime-bridge-axioms-before.log | sed '/^Chars /d') \
-        <(sed -n '/^Axioms:/,$p' runtime-resumed-axioms.log | sed '/^Chars /d')
-```
-
-Run the audit commands in Bash or Zsh. The fixture prints the assumptions of the conditional runtime-rank theorem. Once the public premise is removed, also audit the public theorem itself.
+The two audits print the assumptions of the cached sorted comparison theorem
+and the public environment acceptance theorem. The environment audit also
+prints the full theorem type. The reports in `hybrid-sorted-audit.log` and
+`hybrid-environment-audit.log` both match the 34 declarations in
+`runtime-bridge-axioms-before.log`. The product regression exercises accepting and
+rejecting indexed types under a binder through the actual cached runner.

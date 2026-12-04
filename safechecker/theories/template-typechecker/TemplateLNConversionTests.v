@@ -1647,6 +1647,8 @@ Example kernel_singleton_declines_without_inversion_indices :
 Proof. apply hasdef_ret. Qed.
 
 Module KTyping := TemplateLNKernelTyping.
+From MetaRocq.SafeChecker Require TemplateLNReferenceLeaves.
+Module RefLeaves := TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.
 Module KConv := TemplateLNKernelConversion.
 Module NS := TemplateLNNatShortcut.TemplateLNNatShortcut.
 
@@ -2065,6 +2067,35 @@ Local Ltac coupled_graph_using allow_request :=
     change (@orec_graph Q B step q tree result);
     lazymatch tree with
     | o_ret ?answer => exact (@ret_graph Q B step q answer)
+    | o_grd (defined (RefLeaves.head ?ds ?un RefLeaves.reference_leaves ?ctx ?rel ?input)) _ =>
+        let reply := fresh "reply" in evar (reply : KFull.term);
+        let seen := fresh "seen" in
+        assert (seen : RefLeaves.head ds un RefLeaves.reference_leaves ctx rel input ↦ reply);
+        [unfold reply, RefLeaves.head, RefLeaves.run;
+         apply NS.short_run_cached_request_spec;
+         enter_coupled_graph; coupled_graph_using allow_request
+        |let ready := fresh "ready" in destruct seen as [ready seen];
+         refine (@grd_graph Q B step q _ _ result ready _);
+         rewrite (seen ready); subst reply; clear seen ready; coupled_graph_using allow_request]
+    | o_grd (defined (RefLeaves.sorted ?ds ?un ?ctx ?lhs ?rhs)) _ =>
+        let reply := fresh "reply" in evar (reply : option bool);
+        let seen := fresh "seen" in
+        assert (seen : RefLeaves.sorted ds un ctx lhs rhs ↦ reply);
+        [unfold reply, RefLeaves.sorted, RefLeaves.run;
+         apply NS.short_run_cached_request_spec;
+         enter_coupled_graph; coupled_graph_using allow_request
+        |let ready := fresh "ready" in destruct seen as [ready seen];
+         refine (@grd_graph Q B step q _ _ result ready _);
+         rewrite (seen ready); subst reply; clear seen ready; coupled_graph_using allow_request]
+    | o_grd (defined (RefLeaves.reference_leaf ?ds ?un ?ctx ?lhs ?rhs)) _ =>
+        let seen := fresh "seen" in
+        let verdict := fresh "verdict" in evar (verdict : option bool);
+        assert (seen : RefLeaves.reference_leaf ds un ctx lhs rhs ↦ verdict);
+        [unfold verdict, RefLeaves.reference_leaf, template_types_conv;
+         apply template_split_graph_value; solve_partial_graph
+        |let ready := fresh "ready" in destruct seen as [ready seen];
+         refine (@grd_graph Q B step q _ _ result ready _);
+         rewrite (seen ready); subst verdict; clear seen ready; coupled_graph_using allow_request]
     | o_grd (defined (KSubst.reduce_head ?ds ?un ?policy ?locals ?rel ?input)) _ =>
         let residual := coupled_plain_head ds un policy locals rel input in
         let observed := fresh "observed" in
@@ -2731,6 +2762,21 @@ Proof.
               |eapply (@rec_lt Q B step q req next); [unfold graph; coupled_graph|]]
       end
     end.
+Qed.
+
+Example reference_leaf_compares_indices_under_a_product_binder :
+  let beta T x := Ast.tApp (Ast.tLambda label T (Ast.tRel 0)) [x] in
+  let family x := Ast.mkApps (Ast.tInd direct_proof []) [x] in
+  let product x := Ast.tProd label direct_B (family x) in
+  let lhs := product (Ast.tRel 0) in
+  let check rhs := RefLeaves.sorted direct_env template_exact_universes []
+    (KFull.read 0 lhs) (KFull.read 0 (product (beta direct_B (beta direct_B rhs)))) in
+  check (Ast.tRel 0) ↦ Some true /\ check direct_false ↦ Some false.
+Proof.
+  cbv zeta. split; unfold RefLeaves.sorted, RefLeaves.run;
+    apply NS.short_run_cached_request_spec;
+    enter_coupled_graph; coupled_graph_using ltac:(fun request =>
+      lazymatch request with KConv.comparison_request _ => fail | _ => idtac end).
 Qed.
 
 Example kernel_coupled_comparison_exposes_cases_behind_carrier_aliases :
@@ -3614,6 +3660,10 @@ Qed.
 
 Local Ltac observe_encoded_typing :=
   first [ solve [apply hasdef_ret]
+        | progress unfold KTyping.cumulative; cbn beta iota; observe_encoded_typing
+        | solve [cbn [RefLeaves.head]; unfold RefLeaves.run;
+                 apply NS.short_run_cached_request_spec; enter_coupled_graph; coupled_graph]
+        | solve [cbn [RefLeaves.cumulative]; enter_coupled_graph; coupled_graph]
         | solve [unfold KConv.expose_cached; apply KConv.run_cached_request_spec;
                  enter_coupled_graph; coupled_graph]
         | solve [apply KConv.run_cached_sorted_cumul_spec; unfold KConv.run_coupled_sorted_cumul;
@@ -3659,7 +3709,7 @@ Example kernel_typing_reabstracts_a_dependent_identity_type :
     Some (KFull.read 0 (Ast.tProd label (Ast.tSort Sort.type0)
       (Ast.tProd label (Ast.tRel 0) (Ast.tRel 1)))).
 Proof.
-  unfold kernel_infer_fixture, KTyping.infer.
+  unfold kernel_infer_fixture, KTyping.infer; rewrite ?KTyping.infer_with_policy_exact.
   cbn [length KFull.read_context KFull.syntax KFull.read KFull.read_at
     KFull.map_free_shared TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at].
   unfold KTyping.infer_lambda, KTyping.infer_sort, KTyping.bind_some.
@@ -3686,8 +3736,8 @@ Local Definition kernel_declaration_fixture relevance :=
     (Some (KFull.read 0 (Ast.tSort Sort.type0))).
 
 Local Ltac observe_kernel_declaration :=
-  unfold kernel_declaration_fixture, KTyping.check_declaration, KTyping.check_declaration_from_inference,
-    KTyping.infer, KTyping.infer_sort, KTyping.check, KTyping.bind_some;
+  unfold kernel_declaration_fixture, KTyping.check_declaration, KTyping.check_declaration_with_policy, KTyping.check_declaration_from_inference,
+    KTyping.infer, KTyping.infer_sort, KTyping.check, KTyping.bind_some; rewrite ?KTyping.infer_with_policy_exact;
   cbn [length KFull.read_at KFull.read KFull.syntax KFull.map_free_shared
     TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at];
   observe_encoded_typing.
@@ -3708,7 +3758,7 @@ Example kernel_typing_instantiates_an_encoded_projection :
   Some (KFull.read 1 direct_B).
 Proof.
   cbv zeta.
-  unfold KTyping.infer.
+  unfold KTyping.infer; rewrite ?KTyping.infer_with_policy_exact.
   cbn [length KFull.read_context KFull.read KFull.read_at KFull.syntax
     KFull.map_free_shared TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step
     KTyping.infer_at].
@@ -3740,7 +3790,7 @@ Example kernel_typing_checks_the_default_and_elements_of_an_array :
   Some (KFull.read 0 (Ast.tApp (Ast.tConst global_key [u]) [Ast.tSort Sort.type1])).
 Proof.
   cbv zeta.
-  unfold infer, KTyping.infer.
+  unfold infer, KTyping.infer; rewrite ?KTyping.infer_with_policy_exact.
   cbn [length KFull.read KFull.read_at KFull.syntax KFull.map_free_shared
     TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at].
   unfold KTyping.infer_array, KTyping.check, KTyping.bind_some.
@@ -3779,7 +3829,7 @@ Local Definition kernel_fix_typing_fixture guard :=
     (KFull.read_context [local_def]) (KFull.read 1 (Ast.tFix [complete_identity] 0)).
 
 Local Ltac observe_kernel_fix_typing :=
-  unfold kernel_fix_typing_fixture, complete_identity, identity, ty, KTyping.infer;
+  unfold kernel_fix_typing_fixture, complete_identity, identity, ty, KTyping.infer; rewrite ?KTyping.infer_with_policy_exact;
   cbn [length KFull.read_context KFull.read KFull.read_at KFull.syntax KFull.map_free_shared
     TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at];
   unfold KTyping.infer_recursive, KTyping.infer_product, KTyping.infer_lambda,
@@ -3812,7 +3862,7 @@ Example kernel_typing_checks_a_case_with_its_motive_and_branches :
     Some (KFull.read 0
       (Ast.mkApps (Ast.tLambda label direct_B direct_B) [direct_true])).
 Proof.
-  unfold kernel_infer_fixture, kernel_bool_case_for_typing, ln_case_branch, KTyping.infer.
+  unfold kernel_infer_fixture, kernel_bool_case_for_typing, ln_case_branch, KTyping.infer; rewrite ?KTyping.infer_with_policy_exact.
   cbn [length KFull.read_context KFull.read_at KFull.read KFull.syntax KFull.map_free_shared
     TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at].
   unfold KTyping.infer_case, KTyping.check_case_branches,
@@ -3828,7 +3878,7 @@ Example kernel_typing_checks_the_nested_singleton_carrier :
     (KFull.read 1 (Ast.tSort (Sort.super Sort.type0))) ↦ Some tt.
 Proof.
   unfold nested_singleton_sort_carrier, nested_singleton_type_case, ty,
-    KTyping.check_term, KTyping.infer, KTyping.check.
+    KTyping.check_term, KTyping.check_term_with_policy, KTyping.infer, KTyping.check; rewrite ?KTyping.infer_with_policy_exact.
   cbn [length KFull.read_context KFull.read KFull.read_at KFull.syntax
     KFull.map_free_shared TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step
     KTyping.infer_at].
@@ -3846,11 +3896,11 @@ Local Definition kernel_cast_fixture declarations guard raw :=
     (fun _ => true) (fun _ _ => true) guard [] raw.
 
 Local Ltac observe_kernel_cast :=
-  unfold kernel_cast_fixture, KTyping.infer_original;
+  unfold kernel_cast_fixture, KTyping.infer_original, KTyping.infer_original_with_policy;
   cbn [KTyping.infer_casts TemplateContract.cast_free TemplateContract.term_forall
     TemplateDirectCheckEliminations.direct_cast_view];
   unfold KTyping.infer, KTyping.infer_lambda, KTyping.infer_product,
-    KTyping.infer_sort, KTyping.check, KTyping.bind_some;
+    KTyping.infer_sort, KTyping.check, KTyping.bind_some; rewrite ?KTyping.infer_with_policy_exact;
   cbn [TemplateDirectCheckApplication.direct_saturated KTyping.apply_arguments];
   unfold KTyping.apply_argument, KTyping.check, KTyping.bind_some;
   cbn [length KFull.read_at KFull.read KFull.syntax KFull.map_free_shared
@@ -3898,11 +3948,11 @@ Example kernel_typing_casts_recursive_bodies_before_calling_the_guard :
     end) (Ast.tFix [definition] 0) ↦ Some (KFull.read 0 (Ast.tProd label ty ty)).
 Proof.
   cbv zeta.
-  unfold kernel_cast_fixture, KTyping.infer_original.
+  unfold kernel_cast_fixture, KTyping.infer_original, KTyping.infer_original_with_policy.
   cbn [KTyping.infer_casts TemplateContract.cast_free TemplateContract.term_forall
     TemplateDirectCheckEliminations.direct_cast_view].
   unfold KTyping.infer_recursive, KTyping.infer, KTyping.infer_product, KTyping.infer_lambda,
-    KTyping.infer_sort, KTyping.check, KTyping.bind_some.
+    KTyping.infer_sort, KTyping.check, KTyping.bind_some; rewrite ?KTyping.infer_with_policy_exact.
   cbn [length KFull.read_at KFull.read KFull.syntax KFull.map_free_shared
     TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at].
   observe_encoded_typing.
@@ -3922,12 +3972,12 @@ Proof.
   cbv zeta.
   unfold TemplateLNConstantCheck.check_encoded_view,
     TemplateDirectDeclarationTests.declaration_test_constant,
-    KTyping.check_declaration_with_casts, KTyping.check_declaration_from_inference,
-    KTyping.infer_original.
+    KTyping.check_declaration_with_casts, KTyping.check_cast_declaration_with_policy, KTyping.check_declaration_from_inference,
+    KTyping.infer_original, KTyping.infer_original_with_policy.
   cbn [Ast.Env.cst_type Ast.Env.cst_body Ast.Env.cst_relevance Ast.Env.cst_quot option_map
     KTyping.infer_casts TemplateContract.cast_free TemplateContract.term_forall
     direct_constant_view TemplateDirectCheckEliminations.direct_cast_view].
-  unfold KTyping.infer, KTyping.infer_sort, KTyping.check, KTyping.bind_some.
+  unfold KTyping.infer, KTyping.infer_sort, KTyping.check, KTyping.bind_some; rewrite ?KTyping.infer_with_policy_exact.
   cbn [length KFull.read_at KFull.read KFull.syntax KFull.map_free_shared
     TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at].
   observe_encoded_typing.
@@ -3956,11 +4006,11 @@ Local Ltac observe_encoded_quotient :=
       let checked := eval vm_compute in schema in
       replace schema with checked by (vm_compute; reflexivity)
   end;
-  unfold KTyping.check_declaration_with_casts, KTyping.check_declaration_from_inference,
-    KTyping.infer_original;
+  unfold KTyping.check_declaration_with_casts, KTyping.check_cast_declaration_with_policy, KTyping.check_declaration_from_inference,
+    KTyping.infer_original, KTyping.infer_original_with_policy;
   cbn [KTyping.infer_casts TemplateContract.cast_free TemplateContract.term_forall
     TemplateDirectCheckEliminations.direct_cast_view];
-  unfold KTyping.infer, KTyping.infer_sort, KTyping.check, KTyping.bind_some, KTyping.infer_product;
+  unfold KTyping.infer, KTyping.infer_sort, KTyping.check, KTyping.bind_some, KTyping.infer_product; rewrite ?KTyping.infer_with_policy_exact;
   cbn [length KFull.read_at KFull.read KFull.syntax KFull.map_free_shared
     TemplateSyntaxSharing.syntax_equal KFull.map_free KFull.map_free_step KTyping.infer_at];
   observe_encoded_typing.
