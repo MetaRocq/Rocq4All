@@ -753,6 +753,23 @@ Proof.
     neutrals values).
 Qed.
 
+Lemma encoded_prefix_comparison_from_sorted_neutral_leaves
+    {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} :
+  (forall (Σ : global_env_ext) decls (formed : wf Σ)
+    (injectivity : DeepTypeCtorInjStatement Σ)
+    (normalization : TypingCertificates.DeepNormalizationIn Σ)
+    (comparison : DeclarativeComparisonInjectivity Σ),
+    trans_global_decls Σ.1.(declarations) = Some decls ->
+    C.split_sorted_neutral_leaves (Σ := Σ) (declarations := decls)) ->
+  encoded_prefix_comparison.
+Proof.
+  intros prefix Σ decls formed injectivity normalization comparison translated.
+  pose proof (neutrals := prefix Σ decls formed injectivity normalization comparison translated).
+  exact (C.coupled_certified_head_progress_from_sorted_neutral_leaves formed injectivity
+    (comparison_neutral_injectivity comparison) normalization comparison translated neutrals).
+Qed.
+
 Lemma encoded_prefix_comparison_from_counted_split_steps
     {cf : checker_flags} {gc : GuardChecker}
     {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} :

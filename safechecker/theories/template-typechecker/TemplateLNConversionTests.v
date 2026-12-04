@@ -2685,6 +2685,54 @@ Proof.
     end).
 Qed.
 
+(** The right product and both of its domains reduce before the checker can
+    enter their binders. The final comparison reads the outer type variable. *)
+Example sorted_dependent_products_compare_under_two_convertible_binders :
+  let beta T x := Ast.mkApps (Ast.tLambda label T (Ast.tRel 0)) [x] in
+  let universe := Ast.tSort (Sort.super Sort.type0) in
+  let left := Ast.tProd label ty (Ast.tProd label (Ast.tRel 0) (Ast.tRel 1)) in
+  let right body := beta universe
+    (Ast.tProd label (beta universe (beta universe ty))
+      (Ast.tProd label (beta ty (beta ty (Ast.tRel 0))) body)) in
+  let check body := KConv.run_coupled_sorted direct_env template_exact_universes
+    (fun _ => true) [] (KFull.read 0 left) (KFull.read 0 (right body)) in
+  check (beta ty (beta ty (Ast.tRel 1))) ↦ Some true /\ check ty ↦ Some false.
+Proof.
+  cbv zeta. split; unfold KConv.run_coupled_sorted; enter_coupled_graph;
+    coupled_graph_using ltac:(fun request =>
+      lazymatch request with
+      | KConv.comparison_request _ => fail "Expected a sorted product child"
+      | _ => idtac
+      end).
+Qed.
+
+(** After the unequal domains agree, the sorted codomain comparison runs
+    under the left binder. Comparing the indices there issues a value call. *)
+Example sorted_product_reaches_a_value_comparison_of_indices :
+  let beta T x := Ast.mkApps (Ast.tLambda label T (Ast.tRel 0)) [x] in
+  let family x := Ast.mkApps (Ast.tInd direct_proof []) [x] in
+  let x := Ast.tRel 0 in let y := beta direct_B (beta direct_B x) in
+  let locals := KFull.read_context [Ast.Env.vass label direct_B] in
+  let indexed := KConv.sorted_comparison_request locals
+    (KFull.read 1 (family x)) (KFull.read 1 (family y)) in
+  let product := KConv.sorted_comparison_request []
+    (KFull.read 0 (Ast.tProd label direct_B (family x)))
+    (KFull.read 0 (Ast.tProd label (beta ty (beta ty direct_B)) (family y))) in
+  let value := KConv.comparison_request (KConv.compare locals (KFull.read 1 x) (KFull.read 1 y)) in
+  let child := partial_lt (KConv.kernel_step direct_env template_exact_universes (fun _ => true)) in
+  child indexed product /\ child value indexed.
+Proof.
+  cbv zeta. split; unfold partial_lt;
+    repeat lazymatch goal with
+    | |- @orec_lt ?Q ?B ?step ?q ?child ?tree =>
+      let tree := eval hnf in tree in
+      lazymatch tree with o_rec ?req ?next =>
+        first [exact (@top_lt Q B step q req next)
+              |eapply (@rec_lt Q B step q req next); [unfold graph; coupled_graph|]]
+      end
+    end.
+Qed.
+
 Example kernel_coupled_comparison_exposes_cases_behind_carrier_aliases :
   let branches := [ln_case_branch direct_true; ln_case_branch direct_true] in
   let inner := TemplateDirectDeclarationTests.declaration_test_kn "inner_case_alias"%bs in

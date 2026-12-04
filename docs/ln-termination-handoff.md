@@ -20,7 +20,13 @@ Two executions can read different local definitions before meeting at a common o
 
 `prepared_guard_in_shorter_telescope` reflects a guard prepared at a weakened outer head back below the inserted fields, including any proof fields opened by preparation. Both the exact sorted verdict and accessibility transfer. In the runtime bridge, `sorted_guard_drop_definitions` substitutes and removes consecutive unused definitions from a reached guard, preserving both operand typings and the counted answer’s chain criterion. The remaining exact verdict may be proved in that shorter context. `guard_replay_keeps_the_referenced_definition` checks that strengthening stops at the definition read by an operand.
 
-For the distinct-product case, `counted_product_progress` already extracts smaller domain and codomain comparisons. After domain agreement the reference codomain call still uses separate binders, while LN executes both sides under the left binder. `counted_product_context_progress` states the remaining transport obligation when the two erased domains differ. A substitution invariant for this step must relate the recursive codomain comparison and the replies that select its continuations. Equality of the exposed products would exclude the checked example above.
+## Sorted comparison under different product binders
+
+`encoded_prefix_comparison_from_sorted_neutral_leaves` reduces prefix comparison to the neutral worker at two exposed heads. Its proof inducts on the number of calls in the reference sorted comparison. A product domain uses a strictly smaller call. Once its comparison accepts, `split_comparison_context_assumption` relates the right reference binder to the selected left binder, even when the two domain types have different erasures. The codomain uses its own strictly smaller call under that relation. The same induction pays for sorted guards encountered while exposing either operand. This resolves the product step in the split-context proof. The older diagonal proof retains its `counted_product_context_progress` premise.
+
+For the changed-case-telescope route, `ranked_sorted_progress_or_wait` now recurses through exposed products to arbitrary depth. It reconstructs the left product's normal form from the normalized domain and codomain and proves equality of core sizes with the original certificate. Each child is strictly smaller. A pending path ends at a blocked exposure or a pair of nonrigid heads other than two products. Each codomain edge retains the domain agreement needed to type the right codomain under the left binder. The executable regression `sorted_dependent_products_compare_under_two_convertible_binders` checks both verdicts under two successive binders with beta-convertible domains.
+
+The split-context route still needs `split_sorted_neutral_leaves`. This asks for execution and acceptance of related inputs by `compare_neutral_step` after head exposure and the shortcut and ready-head checks. The leaf has a smaller measured neutral call and access to smaller sorted comparisons. Its worker can issue ordinary value comparisons, for example on application arguments or case motives in the selected telescope. The regression `sorted_product_reaches_a_value_comparison_of_indices` proves two actual `partial_lt` edges. The product reaches the sorted codomain call under the left binder. That codomain reaches the ordinary value comparison of the two indices. Both depend on that binder, and reaching the codomain requires a successful comparison of unequal domains. Proving termination of the general neutral children is still open. For an immediate subcase, inspect `counted_split_value_exposed_shortcut`. It closes a generic child whose exposed heads pass the shortcut, but its operand helper currently expects `counted_split_comparisons_below`. The available induction hypothesis is `counted_split_sorted_comparisons_below`. The sorted-guard replay used in `counted_split_operand` is a candidate for weakening that helper’s premise.
 
 ## Next proof steps
 
@@ -33,14 +39,14 @@ For the distinct-product case, `counted_product_progress` already extracts small
 
 ## Validation after restart
 
-The local harness in `/home/rocq4lean/ln-fas-validation` copies the worktree sources into a shared compilation overlay. Run one integration build at a time. The kernel conversion proof, environment and `Driver` passed in `resume-accessibility-final.log`. The full `TemplateLNConversionTests` suite, including the distinct-product regression, passed in `resume-accessibility-regressions.log`. To repeat the integration build:
+The local harness in `/home/rocq4lean/ln-fas-validation` copies the worktree sources into a shared compilation overlay. Run one integration build at a time. The kernel conversion proof, environment, `Driver`, and the full `TemplateLNConversionTests` suite passed in `resume-product-path-build.log`. To repeat the integration build:
 
 ```sh
 cd /home/rocq4lean/ln-fas-validation
 python3 build.py TemplateLNConversionTests Driver
 ```
 
-The runtime bridge assumptions in `resume-accessibility-runtime-axioms.log` match the baseline verbatim. `resume-accessibility-axioms.log` audits insertion accessibility, cross-telescope exposure, accessibility of a reached guard, guard preparation below inserted fields, typed definition strengthening, and the environment prefix bridge. All six reports match the same 34 baseline assumptions. The compiled public theorem still takes `encoded_prefix_comparison`. For an assumptions audit against the rebuilt object:
+The runtime bridge assumptions in `resume-deep-product-runtime-axioms.log` match the baseline verbatim. `resume-deep-product-axioms.log` audits recursive product descent, the induction on sorted comparisons, its head-progress theorem, and the environment prefix bridge. All four printed reports match the same 34 baseline assumptions. The compiled public theorem still takes `encoded_prefix_comparison`. For an assumptions audit against the rebuilt object:
 
 ```sh
 python3 top.py -batch -l RuntimeBridgeAxioms.v > runtime-resumed-axioms.log 2>&1

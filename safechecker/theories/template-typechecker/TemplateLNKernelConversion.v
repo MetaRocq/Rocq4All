@@ -26617,16 +26617,19 @@ Local Definition ranked_product_children_need_comparison Γ l h :=
   | _, _ => True
   end.
 
-Local Lemma ranked_ordinary_product_children Γ l h u v :
-  typing Σ Γ l (tSort u) -> typing Σ Γ h (tSort v) ->
-  (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = true ->
-  coupled_residual_answer Γ l h \/ ranked_product_children_need_comparison Γ l h.
+Local Lemma inspect_product_children Γ na nb sa sb sc sd A B C D u v (P Q : Prop) :
+  typing Σ Γ (tProd na sa sb A B) (tSort u) ->
+  typing Σ Γ (tProd nb sc sd C D) (tSort v) ->
+  (typing Σ Γ A (tSort sa) -> typing Σ Γ C (tSort sc) ->
+    coupled_value_progress Γ A C \/ P) ->
+  (let under := Γ ,, vass na sa A in
+   typing Σ under B (tSort sb) -> typing Σ under D (tSort sd) ->
+    coupled_value_progress under B D \/ Q) ->
+  coupled_residual_answer Γ (tProd na sa sb A B) (tProd nb sc sd C D) \/
+    (ReflectEq.eqb na.(binder_relevance) nb.(binder_relevance) = true /\
+      (P \/ ∥ Chain Σ Γ A C ∥ /\ Q)).
 Proof.
-  intros typedL typedR products.
-  destruct l as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
-    try discriminate products.
-  destruct h as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
-    try discriminate products.
+  intros typedL typedR domain codomain.
   destruct (inversion_tProd typedL) as [domL codL].
   destruct (inversion_tProd typedR) as [domR codR].
   pose proof (typedA := conv_boundary_vass_typ domL).
@@ -26635,9 +26638,9 @@ Proof.
     (type_Prod _ _ _ _ _ _ _ domL codL) (type_Prod _ _ _ _ _ _ _ domR codR)).
   destruct (ReflectEq.eqb na.(binder_relevance) nb.(binder_relevance)) eqn:relevance.
   2: { left. apply residual. congruence. }
-  destruct (ranked_sorted_head_progress_or_wait Γ A C sa sc typedA typedC)
+  destruct (domain typedA typedC)
     as [[answer [observed accepts]]|pending].
-  2: { right. split; [exact relevance|now left]. }
+  2: { right. split; [reflexivity|now left]. }
   destruct answer.
   2: { left. apply residual. intros _. split.
        - exists false. exact (conj observed accepts).
@@ -26652,53 +26655,104 @@ Proof.
   destruct (normal_ctx_transport_vass_chain wfΣ (na' := nb) (s' := sc)
     (typing_wf_local codL) chain) as [_ [toL _]].
   pose proof (codR' := toL [] _ _ codR).
-  destruct (ranked_sorted_head_progress_or_wait (Γ ,, vass na sa A) B D sb sd codL codR')
-    as [codomain|pending].
+  destruct (codomain codL codR')
+    as [done|pending].
   - left. apply residual. intros _. split.
     + exists true. exact (conj observed accepts).
-    + intros _. exact codomain.
-  - right. split; [exact relevance|]. right. exact (conj (sq chain) pending).
+    + intros _. exact done.
+  - right. split; [reflexivity|]. right. exact (conj (sq chain) pending).
 Qed.
 
-Local Definition ranked_sorts_need_comparison Γ a b u v :=
-  blocked Γ (quote Γ a) \/
-  blocked Γ (quote Γ b) \/
-  ∥ {l : term & {h : term &
-    carried_head Γ a l × carried_head Γ b h ×
-    convSpec0 typing Σ Γ a l (tSort u) × convSpec0 typing Σ Γ b h (tSort v) ×
-    TypingCertificates.whnf Σ Γ l × TypingCertificates.whnf Σ Γ h ×
-    (ranked_rigid_sorted_heads Γ l h = false) ×
-    Box (ranked_product_children_need_comparison Γ l h)}} ∥.
+Local Lemma ranked_ordinary_product_children Γ l h u v :
+  typing Σ Γ l (tSort u) -> typing Σ Γ h (tSort v) ->
+  (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = true ->
+  coupled_residual_answer Γ l h \/ ranked_product_children_need_comparison Γ l h.
+Proof.
+  intros typedL typedR products.
+  destruct l as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
+    try discriminate products.
+  destruct h as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
+    try discriminate products.
+  exact (inspect_product_children Γ na nb sa sb sc sd A B C D u v _ _ typedL typedR
+    (ranked_sorted_head_progress_or_wait Γ A C sa sc)
+    (ranked_sorted_head_progress_or_wait (Γ ,, vass na sa A) B D sb sd)).
+Qed.
+
+(* Record the actual route to the outstanding request. A codomain is
+   reached only after the comparison of the two domains accepts. *)
+Inductive ranked_sorts_need_comparison : context -> term -> term -> sort -> sort -> Prop :=
+| sorted_path_wait Γ a b u v : blocked Γ (quote Γ a) \/ blocked Γ (quote Γ b) ->
+    ranked_sorts_need_comparison Γ a b u v
+| sorted_path_heads Γ a b u v l h :
+    carried_head Γ a l -> carried_head Γ b h ->
+    convSpec0 typing Σ Γ a l (tSort u) -> convSpec0 typing Σ Γ b h (tSort v) ->
+    TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
+    ranked_rigid_sorted_heads Γ l h = false ->
+    (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = false ->
+    ranked_sorts_need_comparison Γ a b u v
+| sorted_path_product Γ a b u v na nb sa sb sc sd A B C D :
+    let l := tProd na sa sb A B in let h := tProd nb sc sd C D in
+    carried_head Γ a l -> carried_head Γ b h ->
+    convSpec0 typing Σ Γ a l (tSort u) -> convSpec0 typing Σ Γ b h (tSort v) ->
+    ReflectEq.eqb na.(binder_relevance) nb.(binder_relevance) = true ->
+    (ranked_sorts_need_comparison Γ A C sa sc \/
+     ∥ Chain Σ Γ A C ∥ /\ ranked_sorts_need_comparison (Γ ,, vass na sa A) B D sb sd) ->
+    ranked_sorts_need_comparison Γ a b u v.
 
 Local Lemma ranked_sorted_progress_or_wait Γ a b u v :
   typing Σ Γ a (tSort u) -> typing Σ Γ b (tSort v) ->
   coupled_value_progress Γ a b \/ ranked_sorts_need_comparison Γ a b u v.
 Proof.
   intros typedL typedR.
+  destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm typedL)
+    as [n certificate].
+  remember (nf_core_size n) as size eqn:weight.
+  revert Γ a b u v n typedL typedR certificate weight.
+  induction size as [size walk] using lt_wf_ind.
+  intros Γ a b u v n typedL typedR certificate weight.
   destruct (ranked_sorted_head_progress_or_wait Γ a b u v typedL typedR)
-    as [progress|[waitingL|[waitingR|[(l & h & exposedL & exposedR & convL & convR & stopL & stopR & rigid)]]]].
+    as [done|[waitL|[waitR|[(l & h & exposedL & exposedR & convL & convR & stopL & stopR & rigid)]]]].
   - now left.
-  - right. now left.
-  - right. right. now left.
-  - assert (pending : ranked_product_children_need_comparison Γ l h ->
-      ranked_sorts_need_comparison Γ a b u v).
-    { intro need. right. right. apply sq. exists l, h.
-      exact (exposedL, (exposedR, (convL, (convR, (stopL, (stopR, (rigid, box need))))))). }
-    destruct (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h)%bool eqn:products.
-    2: { right. apply pending. destruct l; try exact I;
-          destruct h; try exact I; discriminate products. }
-    destruct (ranked_ordinary_product_children Γ l h u v
-      (snd (conv_typing wfΣ _ _ _ _ convL)) (snd (conv_typing wfΣ _ _ _ _ convR)) products)
-      as [[answer [observed accepts]]|children].
-    2: { right. exact (pending children). }
-    left.
-    pose proof (stitched := run_coupled_type_residuals_observe wfΣ hInj hNorm translated transparent
-      Γ a b u v (quote Γ l) (quote Γ h) (Some answer) typedL typedR exposedL exposedR observed).
-    destruct (input_or_head_shortcut _ _ _ _) in stitched.
-    + exists true. split; [exact stitched|reflexivity].
-    + exists answer. split; [exact stitched|].
-      intros joined. apply accepts.
-      exact (related_at_heads Γ a b (tSort u) (tSort v) l h convL convR joined).
+  - right. apply sorted_path_wait. now left.
+  - right. apply sorted_path_wait. now right.
+  - destruct (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h)%bool eqn:products.
+    2: { right. eapply sorted_path_heads; eassumption. }
+    destruct l as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
+      try discriminate products.
+    destruct h as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
+      try discriminate products.
+    pose proof (prodL := snd (conv_typing wfΣ _ _ _ _ convL)).
+    pose proof (prodR := snd (conv_typing wfΣ _ _ _ _ convR)).
+    destruct (inversion_tProd prodL) as [domL codL].
+    destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm
+      (conv_boundary_vass_typ domL)) as [nA certA].
+    destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm codL) as [nB certB].
+    pose (product := type_Prod Σ Γ na A B sa sb domL codL).
+    pose (form := TypingCertificates.dn_type_prod Σ _ _ _ _ _ _ _ _ _ product
+      (PCUICNormalForms.normal_sort_eqb_refl Σ _) certA certB).
+    pose (stationary := TypingCertificates.dn_red_type Σ _ _ _ _ product
+      (TypingCertificates.dn_red_refl Σ _ _) (TypingCertificates.dn_whnf_prod Σ _ _ _ _ _ _)
+      (conv_refl_sort product)).
+    destruct (PCUICNormalComparisonInduction.joint_comparison_induction wfΣ hNorm hInj hComparison
+      (S (PCUICNormalRenaming.nf_size n))) as [types _].
+    pose proof (same := UntypedCompleteness.normal_form_eqb_size _ _ _ (types _ (Nat.lt_succ_diag_r _)
+      _ _ _ _ _ _ _ _ (normal_ctx_bridge_refl (typing_wf_local typedL)) certificate
+      (TypingCertificates.dn_type_red Σ _ _ _ _ _ stationary form) convL)).
+    cbn [nf_core_size] in same.
+    destruct (inspect_product_children Γ na nb sa sb sc sd A B C D u v
+      (ranked_sorts_need_comparison Γ A C sa sc)
+      (ranked_sorts_need_comparison (Γ ,, vass na sa A) B D sb sd) prodL prodR
+      (fun left right => walk (nf_core_size nA) ltac:(lia) Γ A C sa sc nA left right certA eq_refl)
+      (fun left right => walk (nf_core_size nB) ltac:(lia) _ B D sb sd nB left right certB eq_refl))
+      as [[answer [observed accepts]]|[relevance pending]].
+    + left.
+      pose proof (stitched := run_coupled_type_residuals_observe wfΣ hInj hNorm translated transparent
+        Γ a b u v _ _ (Some answer) typedL typedR exposedL exposedR observed).
+      destruct (input_or_head_shortcut _ _ _ _) in stitched.
+      * exists true. split; [exact stitched|reflexivity].
+      * exists answer. split; [exact stitched|]. intro joined. apply accepts.
+        exact (related_at_heads Γ a b _ _ _ _ convL convR joined).
+    + right. eapply sorted_path_product; eassumption.
 Qed.
 
 End SortedProgressFromHeads.
@@ -33685,19 +33739,36 @@ Definition counted_split_neutral_progress : Prop :=
   forall count, counted_split_neutral_progress_at false count.
 
 
-Local Lemma counted_split_type_step_with_request direct mode count :
-  counted_split_neutral_progress_for_request direct mode count ->
-  counted_split_comparisons_below count ->
+(* Product domains and codomains recurse in the comparison mode actually
+   used by the kernel. Head exposure can always request a smaller sorted guard. *)
+Local Definition split_exposed_neutral_progress (direct : bool) count : Prop :=
+  forall Γ Δ target X Y l h s r answer cost,
+    split_comparison_context Γ target -> split_comparison_context Δ target ->
+    typing Σ Γ X (tSort s) -> typing Σ Δ Y (tSort r) ->
+    template_partial_shortcut (trans X) (trans Y) = false ->
+    template_partial_shortcut (trans l) (trans h) = false ->
+    carried_head target X l -> carried_head target Y h ->
+    convSpec0 typing Σ Γ X l (tSort s) -> convSpec0 typing Σ Δ Y h (tSort r) ->
+    convSpec0 typing Σ target X l (tSort s) -> convSpec0 typing Σ target Y h (tSort r) ->
+    TypingCertificates.whnf Σ target l -> TypingCertificates.whnf Σ target h ->
+    ranked_rigid_sorted_heads target l h = false ->
+    (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = false ->
+    TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
+      (split_neutral (trans_local Γ) (trans_local Δ) (trans l) (trans h)) (Some answer) cost ->
+    cost < count ->
+    type_comparison_progress direct target X Y.
+
+Local Lemma counted_split_type_structure (direct : bool) count :
+  split_exposed_neutral_progress direct count ->
+  (if direct then counted_split_sorted_comparisons_below count else counted_split_comparisons_below count) ->
   counted_split_sorted_comparisons_below count ->
-  (mode = true -> counted_split_values_below count) ->
-  (mode = true -> counted_movable_arity_at count) ->
   forall Γ Δ target X Y s r result,
     split_comparison_context Γ target -> split_comparison_context Δ target ->
     typing Σ Γ X (tSort s) -> typing Σ Δ Y (tSort r) ->
     counted_type_call Γ Δ X Y result count ->
     counted_type_comparison direct target X Y ↦ result.
 Proof.
-  intros residual_progress earlier earlier_guards values arities Γ Δ target X Y s r result movedL movedR sourceX sourceY called.
+  intros residual_progress earlier earlier_guards Γ Δ target X Y s r result movedL movedR sourceX sourceY called.
   pose proof (typedX := EC.ctx_moves_typing wfΣ movedL.1 sourceX).
   pose proof (typedY := EC.ctx_moves_typing wfΣ movedR.1 sourceY).
   assert (lift_observation : forall verdict,
@@ -33790,50 +33861,9 @@ Proof.
         + destruct (counted_split_guard_neutral_work Γ Δ target l h s r reference cost
             (snd (conv_typing wfΣ _ _ _ _ convertedL)) (snd (conv_typing wfΣ _ _ _ _ convertedR))
             stopL stopR rigid products measured) as (called_cost & neutral_called & below).
-          pose proof (finish := residual_progress Γ Δ target X Y l h s r reference called_cost
-            earlier movedL movedR sourceX sourceY shortcut exposedL exposedR sourceL sourceR
-            convertedL convertedR stopL stopR rigid products neutral_called
-            (Nat.lt_trans _ _ _ below bound)).
-          destruct (counted_remaining_sorted_heads target l h s r
-            (snd (conv_typing wfΣ _ _ _ _ convertedL)) (snd (conv_typing wfΣ _ _ _ _ convertedR))
-            stopL stopR rigid products) as [inductives|[shapeL shapeR]].
-          { apply lift_progress. destruct inductives as [shapeL shapeR].
-            destruct mode eqn:enabled.
-            2: { apply finish. left. exact (conj shapeL (conj shapeR (or_introl eq_refl))). }
-            destruct (counted_split_inductive_heads Γ Δ target X Y l h s r reference count called_cost
-              earlier (values eq_refl) (arities eq_refl) movedL movedR typedX typedY
-              (snd (conv_typing wfΣ _ _ _ _ sourceL)) (snd (conv_typing wfΣ _ _ _ _ sourceR))
-              exposedL exposedR convertedL convertedR shapeL shapeR head_shortcut neutral_called
-              (Nat.lt_trans _ _ _ below bound)) as [ready|waiting]; [exact ready|].
-            apply finish. left. exact (conj shapeL (conj shapeR (or_intror waiting))). }
-          pose proof (typedL := snd (conv_typing wfΣ _ _ _ _ sourceL)).
-          pose proof (typedR := snd (conv_typing wfΣ _ _ _ _ sourceR)).
-          destruct (PCUICRaiseJoin.lift_core_typing typedL) as [s' coreL].
-          destruct (PCUICRaiseJoin.lift_core_typing typedR) as [r' coreR].
-          rewrite <- (UntypedCompletenessSteps.trans_lift_core l),
-            <- (UntypedCompletenessSteps.trans_lift_core h) in neutral_called.
-          destruct (counted_split_sorted_neutral_classify mode Γ Δ target reference called_cost count
-            earlier values (Nat.lt_trans _ _ _ below bound) movedL movedR _ _ _ _ coreL coreR neutral_called) as [ready|pending];
-            [|apply lift_progress; apply finish; right; exact (conj shapeL (conj shapeR (or_intror pending)))].
-          destruct direct.
-          { exact (counted_split_direct_neutral_heads mode Γ Δ target X Y s r l h reference called_cost count
-              earlier values movedL movedR typedL typedR typedX typedY exposedL exposedR convertedL convertedR
-              stopL stopR shapeL shapeR ready (Nat.lt_trans _ _ _ below bound)). }
-          apply lift_progress.
-          assert (diagonal : coupled_counted_guards_below (Σ := Σ) (declarations := declarations)
-            transparent count).
-          { intros Ξ A B u v answer cost' lower typedA typedB measured'.
-            pose proof (identity := split_context_refl Ξ (typing_wf_local typedA)).
-            exact (earlier Ξ Ξ Ξ A B u v answer cost' lower identity identity typedA typedB measured'). }
-          destruct (ranked_carrier_ready_or_blocked target l (tSort s)
-            (ranked_counted_carrier_wait target count)
-            (ranked_counted_carrier_head_or_wait target count diagonal)
-            (EC.ctx_moves_typing wfΣ movedL.1 typedL)) as [[carrier _]|waiting].
-          * exact (counted_split_sorted_neutral_heads mode Γ Δ target X Y s r l h reference called_cost count
-              earlier values movedL movedR typedL typedR typedX typedY exposedL exposedR convertedL convertedR
-              stopL stopR shapeL shapeR carrier ready (Nat.lt_trans _ _ _ below bound)).
-          * apply finish. right. exact (conj shapeL (conj shapeR (or_introl
-              (counted_eta_guard_wait_of_eta_wait target l count waiting)))). }
+          exact (residual_progress Γ Δ target X Y l h s r reference called_cost movedL movedR
+            sourceX sourceY shortcut head_shortcut exposedL exposedR sourceL sourceR convertedL convertedR
+            stopL stopR rigid products neutral_called (Nat.lt_trans _ _ _ below bound)). }
     destruct progress as [decision [observed accepts]].
     enough (same : decision = reference) by (now rewrite <- same).
     destruct decision, reference; try reflexivity.
@@ -33849,6 +33879,139 @@ Proof.
       exact (sound eq_refl target X Y eq_refl eq_refl eq_refl
         (tSort s) (tSort r) typedX typedY (inl (inr (s; (r; (eq_refl, eq_refl)))))).
     + exact (accepts (inr (s; (r; (typedX, (typedY, proj1 verdict eq_refl)))))).
+Qed.
+
+Local Lemma counted_split_type_step_with_request direct mode count :
+  counted_split_neutral_progress_for_request direct mode count ->
+  counted_split_comparisons_below count ->
+  counted_split_sorted_comparisons_below count ->
+  (mode = true -> counted_split_values_below count) ->
+  (mode = true -> counted_movable_arity_at count) ->
+  forall Γ Δ target X Y s r result,
+    split_comparison_context Γ target -> split_comparison_context Δ target ->
+    typing Σ Γ X (tSort s) -> typing Σ Δ Y (tSort r) ->
+    counted_type_call Γ Δ X Y result count ->
+    counted_type_comparison direct target X Y ↦ result.
+Proof.
+  intros residual_progress earlier earlier_guards values arities.
+  apply (counted_split_type_structure direct count); [|destruct direct; assumption|exact earlier_guards].
+  intros Γ Δ target X Y l h s r reference called_cost movedL movedR sourceX sourceY shortcut
+    head_shortcut exposedL exposedR sourceL sourceR convertedL convertedR stopL stopR
+    rigid products neutral_called lower.
+  pose proof (typedX := EC.ctx_moves_typing wfΣ movedL.1 sourceX).
+  pose proof (typedY := EC.ctx_moves_typing wfΣ movedR.1 sourceY).
+  assert (lift_progress : coupled_value_progress target X Y -> type_comparison_progress direct target X Y).
+  { intros [answer [observed accepts]]. exists answer. split; [|exact accepts].
+    destruct direct; [|exact observed].
+    exact (run_coupled_sorted_refines wfΣ hInj hHeads hNorm hComparison translated transparent
+      target X Y s r _ typedX typedY observed). }
+  pose proof (finish := residual_progress Γ Δ target X Y l h s r reference called_cost
+    earlier movedL movedR sourceX sourceY shortcut exposedL exposedR sourceL sourceR
+    convertedL convertedR stopL stopR rigid products neutral_called
+    lower).
+  destruct (counted_remaining_sorted_heads target l h s r
+    (snd (conv_typing wfΣ _ _ _ _ convertedL)) (snd (conv_typing wfΣ _ _ _ _ convertedR))
+    stopL stopR rigid products) as [inductives|[shapeL shapeR]].
+  { apply lift_progress. destruct inductives as [shapeL shapeR].
+    destruct mode eqn:enabled.
+    2: { apply finish. left. exact (conj shapeL (conj shapeR (or_introl eq_refl))). }
+    destruct (counted_split_inductive_heads Γ Δ target X Y l h s r reference count called_cost
+      earlier (values eq_refl) (arities eq_refl) movedL movedR typedX typedY
+      (snd (conv_typing wfΣ _ _ _ _ sourceL)) (snd (conv_typing wfΣ _ _ _ _ sourceR))
+      exposedL exposedR convertedL convertedR shapeL shapeR head_shortcut neutral_called
+      lower) as [ready|waiting]; [exact ready|].
+    apply finish. left. exact (conj shapeL (conj shapeR (or_intror waiting))). }
+  pose proof (typedL := snd (conv_typing wfΣ _ _ _ _ sourceL)).
+  pose proof (typedR := snd (conv_typing wfΣ _ _ _ _ sourceR)).
+  destruct (PCUICRaiseJoin.lift_core_typing typedL) as [s' coreL].
+  destruct (PCUICRaiseJoin.lift_core_typing typedR) as [r' coreR].
+  rewrite <- (UntypedCompletenessSteps.trans_lift_core l),
+    <- (UntypedCompletenessSteps.trans_lift_core h) in neutral_called.
+  destruct (counted_split_sorted_neutral_classify mode Γ Δ target reference called_cost count
+    earlier values lower movedL movedR _ _ _ _ coreL coreR neutral_called) as [ready|pending];
+    [|apply lift_progress; apply finish; right; exact (conj shapeL (conj shapeR (or_intror pending)))].
+  destruct direct.
+  { exact (counted_split_direct_neutral_heads mode Γ Δ target X Y s r l h reference called_cost count
+      earlier values movedL movedR typedL typedR typedX typedY exposedL exposedR convertedL convertedR
+      stopL stopR shapeL shapeR ready lower). }
+  apply lift_progress.
+  assert (diagonal : coupled_counted_guards_below (Σ := Σ) (declarations := declarations)
+    transparent count).
+  { intros Ξ A B u v answer cost' child_lower typedA typedB measured'.
+    pose proof (identity := split_context_refl Ξ (typing_wf_local typedA)).
+    exact (earlier Ξ Ξ Ξ A B u v answer cost' child_lower identity identity typedA typedB measured'). }
+  destruct (ranked_carrier_ready_or_blocked target l (tSort s)
+    (ranked_counted_carrier_wait target count)
+    (ranked_counted_carrier_head_or_wait target count diagonal)
+    (EC.ctx_moves_typing wfΣ movedL.1 typedL)) as [[carrier _]|waiting].
+  * exact (counted_split_sorted_neutral_heads mode Γ Δ target X Y s r l h reference called_cost count
+      earlier values movedL movedR typedL typedR typedX typedY exposedL exposedR convertedL convertedR
+      stopL stopR shapeL shapeR carrier ready lower).
+  * apply finish. right. exact (conj shapeL (conj shapeR (or_introl
+      (counted_eta_guard_wait_of_eta_wait target l count waiting)))).
+Qed.
+
+(* The remaining call is the neutral worker at the exposed heads.  Its
+   reference count is strictly smaller, even under different product binders. *)
+Definition split_sorted_neutral_leaves : Prop :=
+  forall count, counted_split_sorted_comparisons_below count ->
+  forall Γ Δ target l h s r answer cost,
+    split_comparison_context Γ target -> split_comparison_context Δ target ->
+    typing Σ Γ l (tSort s) -> typing Σ Δ h (tSort r) ->
+    TypingCertificates.whnf Σ target l -> TypingCertificates.whnf Σ target h ->
+    template_partial_shortcut (trans l) (trans h) = false ->
+    ranked_rigid_sorted_heads target l h = false ->
+    ranked_sorted_neutral_ready target l h = false ->
+    UntypedHeadCompleteness.head_plain (trans l) (trans h) = true ->
+    TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
+      (split_neutral (trans_local Γ) (trans_local Δ) (trans l) (trans h)) (Some answer) cost ->
+    cost < count -> coupled_neutral_answer target l h.
+
+Local Lemma split_sorted_comparisons_from_neutral_leaves :
+  split_sorted_neutral_leaves ->
+  forall limit, counted_split_sorted_comparisons_below limit.
+Proof.
+  intros leaves limit Γ Δ target X Y s r result count lower.
+  clear limit lower. revert Γ Δ target X Y s r result.
+  induction count as [count IH] using lt_wf_ind.
+  assert (earlier : counted_split_sorted_comparisons_below count).
+  { intros Γ Δ target X Y s r result cost smaller. exact (IH cost smaller Γ Δ target X Y s r result). }
+  apply (counted_split_type_structure true count); [|exact earlier|exact earlier].
+  intros Γ Δ target X Y l h s r answer cost movedL movedR sourceX sourceY shortcut head_shortcut
+    exposedL exposedR sourceL sourceR convertedL convertedR stopL stopR rigid products measured lower.
+  pose proof (typedL := snd (conv_typing wfΣ _ _ _ _ convertedL)).
+  pose proof (typedR := snd (conv_typing wfΣ _ _ _ _ convertedR)).
+  assert (plain : UntypedHeadCompleteness.head_plain (trans l) (trans h) = true).
+  {
+    unfold ranked_rigid_sorted_heads in rigid.
+    repeat rewrite orb_false_iff in rigid.
+    destruct rigid as [_ [_ [[_ [nonproduct mismatch]] _]]].
+    rewrite products, Bool.andb_true_r in nonproduct.
+    exact (coupled_remaining_heads_plain target l h _ _ typedL typedR stopL stopR nonproduct
+      ltac:(now rewrite (sorted_lambda_excluded target l s typedL),
+        (sorted_lambda_excluded target h r typedR)) mismatch). }
+  apply (direct_sorted_neutral_heads target X Y s r l h
+    (EC.ctx_moves_typing wfΣ movedL.1 sourceX) (EC.ctx_moves_typing wfΣ movedR.1 sourceY)
+    exposedL exposedR convertedL convertedR).
+  - exact plain.
+  - destruct (ranked_sorted_neutral_ready target l h) eqn:ready.
+    + exact (proj2 (ranked_ready_neutral_answer target l h s r typedL typedR stopL stopR ready)).
+    + exact (leaves count earlier Γ Δ target l h s r answer cost movedL movedR
+        (snd (conv_typing wfΣ _ _ _ _ sourceL)) (snd (conv_typing wfΣ _ _ _ _ sourceR))
+        stopL stopR head_shortcut rigid ready plain measured lower).
+Qed.
+
+Theorem coupled_certified_head_progress_from_sorted_neutral_leaves :
+  split_sorted_neutral_leaves ->
+  coupled_certified_head_progress (Σ := Σ) (declarations := declarations) transparent.
+Proof.
+  intro leaves.
+  apply (coupled_certified_head_progress_from_counted_sorted_guards wfΣ hInj hHeads hNorm
+    hComparison translated transparent eq_refl).
+  intros Γ X Y s r result count typedX typedY measured.
+  pose proof (identity := split_context_refl Γ (typing_wf_local typedX)).
+  exact (split_sorted_comparisons_from_neutral_leaves leaves (S count)
+    Γ Γ Γ X Y s r result count (Nat.lt_succ_diag_r count) identity identity typedX typedY measured).
 Qed.
 
 Local Lemma counted_split_type_step mode count :
