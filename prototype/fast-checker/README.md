@@ -147,6 +147,11 @@ most of that variation between runs of the same candidate binary.
 The [benchmark guide](../../tools/benchmarks/cslib-compact-full/README.md#full-runs-with-translation-indices-and-compact-memos)
 describes the opt-in build, configuration, and both control comparisons.
 
+A separate opt-in build stores [integer memo keys](../../tools/benchmarks/cslib-compact-full/README.md#integer-memo-keys)
+when stamps are assigned. It cut translation from 86.8s to 74.9s on
+60,000 CSLib source records, with structurally identical output. The
+full-export timing above predates this change.
+
 ## Build and run
 
 Run these commands from the repository root with the Rocq switch described

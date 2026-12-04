@@ -116,6 +116,15 @@ and `LeanMutualTranslate.v`.
   from source stamps. Use the existing translation and annotation memo
   invariants in `LeanTranslateRun.v` to connect observations of the
   new tables to the reference computation.
+- For the [integer memo keys patch](integer-memo-keys.patch), give each
+  stored key a reference positive stamp. Show that compact parsing
+  assigns the positive successor of each expression ID on both dense
+  and sparse paths, including the machine-integer boundary. Metadata
+  records reuse their child skeleton and its stamp. Show that advancing
+  the annotation context stamp implements positive successor across the
+  same boundary. Extend the pointwise trie refinement to the context and
+  binder-interning maps and use it to preserve the fresh-context and
+  binder-reuse invariants.
 
 ## Full-path correctness
 

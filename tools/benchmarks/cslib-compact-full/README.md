@@ -233,3 +233,27 @@ are in `/home/rocq4lean/artifacts/cslib-translation-index-full.0dfRVp`
 and `/home/rocq4lean/artifacts/cslib-translation-index-repeat.mBNdgU`.
 The [proof handoff](PROOF-HANDOFF.md#5-translation-indices-and-compact-memos)
 records the remaining refinement obligations.
+
+## Integer memo keys
+
+The [integer memo keys patch](integer-memo-keys.patch) stores a machine
+integer when an expression or annotation context receives its stamp.
+The Patricia tries use that integer directly. Stamps outside the machine
+range retain their exact positive representation and use `ParseTable`.
+
+| CSLib source records | Translation index control | Integer memo keys |
+|---:|---:|---:|
+| 30,817 | 41.650s | 36.707s |
+| 60,000 | 86.753s | 74.905s |
+
+Both experiments used the compact parser, scoped name indices,
+annotation and subtree skipping, reference weak interning, and
+`OCAMLRUNPARAM=o=120`. Each pair ran sequentially on one core, and the
+30,817-source pair ran the integer-key variant first. The 60,000-source
+pair produced structurally identical 98,124-declaration environments.
+The full runs above used the earlier memo representation.
+
+Use `--integer-memo-keys` in place of `--translation-index` in the
+command above. The builder applies the translation index patch first.
+The 60,000-source and reverse-order prefix results are in
+`/home/rocq4lean/artifacts/cslib-memo-stamps.0dI0iJ/summary.txt`.
