@@ -610,11 +610,6 @@ Local Definition ln_test_inductive : direct_inductive_worker := fun _ _ _ => p_r
 Local Definition ln_test_retro := MetaRocq.Common.Environment.Retroknowledge.empty.
 Local Definition ln_test_declaration := Ast.Env.ConstantDecl (constant_fixture (Some dependent_identity)).
 
-Example ln_complete_environment_uses_the_encoded_worker :
-  TemplateLNEnvironment.check_environment_complete true ln_test_guard ln_test_inductive =
-  TemplateLNEnvironment.check_environment_encoded true ln_test_guard ln_test_inductive.
-Proof. reflexivity. Qed.
-
 Example ln_environment_rejects_a_duplicate_declared_name :
   TemplateLNEnvironment.check_declaration true ln_test_guard ln_test_inductive
     8 ContextSet.empty ln_test_retro [(global_key, ln_test_declaration)]
@@ -3181,10 +3176,11 @@ Local Definition ln_arity_test_env := direct_prefix TemplateDirectDeclarationTes
   MetaRocq.Common.Environment.Retroknowledge.empty [(TemplateDirectDeclarationTests.declaration_test_kn (Ast.Env.ind_name (arity_test_canonical [] [])), Ast.Env.InductiveDecl ln_arity_test_block)].
 
 Example ln_checks_a_dependent_inductive_arity_with_a_local_definition :
-  TemplateLNEnvironment.check_environment_with_ln_arities true ln_arity_test_guard ln_arity_test_env
+  TemplateLNEnvironment.check_environment_complete true ln_arity_test_guard ln_arity_test_env
   ↦ Some ln_arity_test_env.
 Proof.
-  unfold TemplateLNEnvironment.check_environment_with_ln_arities,
+  unfold TemplateLNEnvironment.check_environment_complete,
+    TemplateLNEnvironment.check_environment_with_ln_arities,
     TemplateLNEnvironment.check_environment_encoded,
     TemplateLNEnvironment.TemplateLNEnvironment.check_environment_using.
   replace (ssrbool.is_left

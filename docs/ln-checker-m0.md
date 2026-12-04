@@ -2034,14 +2034,12 @@ shows why staged acceptance alone cannot establish that property. When erased pr
 
 `check_environment_complete` runs the encoded worker over the checked
 prefix. Ordinary constant typing uses cached sorted LN cumulativity.
-Inductive declarations use the supplied inductive worker. The existing
-complete-acceptance theorem supplies `direct_uniform_inductive`.
-The `check_environment_with_ln_arities` entry checks parameter and index
-telescopes with the cached LN declaration checker and stages the resulting
-signatures for constructor and projection checking. Its soundness theorem
-establishes well-formedness, translated output, and well-formed
-retroknowledge. Its acceptance theorem uses the same prefix comparison
-premise as `check_environment_complete_accepts`.
+Parameter and index telescopes use the cached LN declaration checker.
+Constructor and projection checking uses the resulting staged signatures.
+`check_environment_complete_correct` certifies well-formedness, translated
+output, and well-formed retroknowledge for accepted environments.
+`check_environment_with_ln_arities` names the same checker.
+`check_environment_encoded` takes an explicit inductive worker.
 The sealed and incremental LN checkers also use the cached LN declaration
 checker for arity telescopes. They pass the resulting pending signatures
 to the staged constructor and projection checker with the configured
@@ -2051,8 +2049,7 @@ Sorted comparison also uses sorted requests for product domains and codomains.
 Measured replay supplies those child verdicts directly at smaller work counts.
 `run_cached_sorted_cumul_spec` proves agreement with the uncached sorted
 graph. The separately callable Nat shortcut runner validates its candidates
-with the reference checker. `check_environment_complete_correct` certifies
-accepted results.
+with the reference checker.
 `check_environment_complete_accepts` proves that the entry returns a
 translated well-formed environment unchanged, given ordinary positivity,
 uniformity certificates, the existing inductive checker and guard resources,

@@ -116,13 +116,14 @@ Definition check_environment_encoded :=
 
 Definition check_environment_with_cache := check_environment_with_mode false.
 Definition check_environment := check_environment_with_cache false.
-Definition check_environment_complete := check_environment_encoded.
 
 (** Encoded constant checking and encoded parameter and index telescopes.
     Constructor and projection checking uses the pending signature. *)
 Definition check_environment_with_ln_arities sprop guard :=
   check_environment_encoded sprop (direct_completed_guard guard)
     (check_ln_uniform_inductive sprop guard).
+
+Definition check_environment_complete := check_environment_with_ln_arities.
 
 Definition check_environment_staged_complete sprop guard check_ind :=
   check_environment_with_mode true false sprop guard check_ind 0.
@@ -532,10 +533,7 @@ Proof.
 Qed.
 
 (** Soundness of accepted results from the complete entry. *)
-Definition check_environment_complete_correct {cf : checker_flags} {gc : GuardChecker}
-    {pc : PositivityCriterion} {pst : PositivityStable}
-    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard check_ind :=
-  @check_environment_encoded_sound cf gc pc pst gcc guard check_ind.
+Definition check_environment_complete_correct := @check_environment_with_ln_arities_sound.
 
 Local Lemma encoded_and_staged_constant_output declarations universes valid_sort valid_instance
     guard retro kn raw encoded staged :
@@ -987,7 +985,7 @@ Proof.
   change (option_map (fun decls => direct_prefix univs retro decls) (trans_global_decls ds) = Some raw) in erased.
   destruct (trans_global_decls ds) as [decls|] eqn:translated; [|discriminate].
   cbn in erased. injection erased as <-.
-  unfold check_environment_complete, check_environment_encoded, check_environment_using.
+  unfold check_environment_encoded, check_environment_using.
   cbn [Ast.Env.universes Ast.Env.retroknowledge Ast.Env.declarations direct_prefix].
   destruct (on_global_univs_dec univs) as [ambient|bad]; [|exact (False_rect _ (bad (unbox valid.1)))].
   eapply direct_bind_some; [|apply hasdef_ret].
@@ -996,7 +994,7 @@ Proof.
 Qed.
 
 Local Theorem check_environment_complete_accepts_at_prefixes {cf : checker_flags} {gc : GuardChecker}
-    {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+    {gcc : GuardCheckerCorrect}
     guard (resources : direct_inductive_resources guard) (complete : direct_inductive_guard_complete guard)
     Σ raw
     (comparison_progress : forall newer prefix, Ast.Env.declarations raw = newer ++ prefix ->
@@ -1004,49 +1002,11 @@ Local Theorem check_environment_complete_accepts_at_prefixes {cf : checker_flags
     (valid : wf Σ) (ordinary : direct_environment_ordinary_positivity Σ)
     (certificates : uniform_declaration_certificates Σ.(universes) Σ.(retroknowledge) Σ.(declarations))
     (erased : trans_global_env Σ = Some raw) (hretro : retroknowledge_wellformed_env Σ) :
-  check_environment_complete use_sprop (direct_completed_guard guard)
-    (direct_uniform_inductive use_sprop guard) raw ↦ Some raw.
+  check_environment_complete use_sprop guard raw ↦ Some raw.
 Proof.
+  unfold check_environment_complete, check_environment_with_ln_arities.
   eapply (check_environment_encoded_accepts_with_inductive_at_prefixes guard resources complete Σ raw
     comparison_progress valid ordinary certificates erased hretro).
-  intros ds decls _ formed translated kn md rawmd typed positive body hprefix uniform.
-  eapply (direct_kernel_declaration_complete guard resources complete
-    Σ.(universes) Σ.(retroknowledge) (unbox valid.1) ds decls formed translated kn (InductiveDecl md));
-    try eassumption.
-  - cbn. now rewrite body.
-  - intros tag cdecl _ impossible. discriminate impossible.
-Qed.
-
-Theorem check_environment_complete_accepts {cf : checker_flags} {gc : GuardChecker}
-    {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}
-    guard (resources : direct_inductive_resources guard) (complete : direct_inductive_guard_complete guard)
-    (comparison_progress : encoded_prefix_comparison)
-    Σ raw (valid : wf Σ) (ordinary : direct_environment_ordinary_positivity Σ)
-    (certificates : uniform_declaration_certificates Σ.(universes) Σ.(retroknowledge) Σ.(declarations))
-    (erased : trans_global_env Σ = Some raw) (hretro : retroknowledge_wellformed_env Σ) :
-  check_environment_complete use_sprop (direct_completed_guard guard)
-    (direct_uniform_inductive use_sprop guard) raw ↦ Some raw.
-Proof.
-  eapply (check_environment_complete_accepts_at_prefixes guard resources complete Σ raw);
-    try eassumption.
-  intros newer prefix _ Θ formed injectivity normalization comparison translated.
-  exact (comparison_progress Θ prefix formed injectivity normalization comparison translated).
-Qed.
-
-Theorem check_environment_with_ln_arities_accepts {cf : checker_flags} {gc : GuardChecker}
-    {gcc : GuardCheckerCorrect}
-    guard (resources : direct_inductive_resources guard) (complete : direct_inductive_guard_complete guard)
-    (comparison_progress : encoded_prefix_comparison)
-    Σ raw (valid : wf Σ) (ordinary : direct_environment_ordinary_positivity Σ)
-    (certificates : uniform_declaration_certificates Σ.(universes) Σ.(retroknowledge) Σ.(declarations))
-    (erased : trans_global_env Σ = Some raw) (hretro : retroknowledge_wellformed_env Σ) :
-  check_environment_with_ln_arities use_sprop guard raw ↦ Some raw.
-Proof.
-  unfold check_environment_with_ln_arities.
-  eapply (check_environment_encoded_accepts_with_inductive_at_prefixes guard resources complete Σ raw
-    (fun _ prefix _ Θ formed injectivity normalization comparison translated =>
-      comparison_progress Θ prefix formed injectivity normalization comparison translated)
-    valid ordinary certificates erased hretro).
   intros ds decls progress formed translated kn md rawmd typed positive body hprefix uniform.
   destruct typed as [fresh own valid_universes typed].
   pose (prefix := (mk_global_env Σ.(universes) ds Σ.(retroknowledge),
@@ -1075,10 +1035,26 @@ Proof.
   eapply direct_bind_some; [exact accepted|apply hasdef_ret].
 Qed.
 
+Theorem check_environment_complete_accepts {cf : checker_flags} {gc : GuardChecker}
+    {gcc : GuardCheckerCorrect}
+    guard (resources : direct_inductive_resources guard) (complete : direct_inductive_guard_complete guard)
+    (comparison_progress : encoded_prefix_comparison)
+    Σ raw (valid : wf Σ) (ordinary : direct_environment_ordinary_positivity Σ)
+    (certificates : uniform_declaration_certificates Σ.(universes) Σ.(retroknowledge) Σ.(declarations))
+    (erased : trans_global_env Σ = Some raw) (hretro : retroknowledge_wellformed_env Σ) :
+  check_environment_complete use_sprop guard raw ↦ Some raw.
+Proof.
+  eapply (check_environment_complete_accepts_at_prefixes guard resources complete Σ raw);
+    try eassumption.
+  intros newer prefix _ Θ formed injectivity normalization comparison translated.
+  exact (comparison_progress Θ prefix formed injectivity normalization comparison translated).
+Qed.
+
+Definition check_environment_with_ln_arities_accepts := @check_environment_complete_accepts.
 
 (** Singleton elimination may use ordinary head comparison in every checked prefix. *)
 Corollary check_environment_complete_with_ordinary_guards {cf : checker_flags} {gc : GuardChecker}
-    {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+    {gcc : GuardCheckerCorrect}
     guard (resources : direct_inductive_resources guard) (complete : direct_inductive_guard_complete guard)
     Σ raw (valid : wf Σ) (ordinary : direct_environment_ordinary_positivity Σ)
     (certificates : uniform_declaration_certificates Σ.(universes) Σ.(retroknowledge) Σ.(declarations))
@@ -1087,8 +1063,7 @@ Corollary check_environment_complete_with_ordinary_guards {cf : checker_flags} {
       forall (Θ : global_env_ext), wf Θ ->
       trans_global_decls Θ.1.(declarations) = Some prefix ->
       C.coupled_ordinary_guards (Σ := Θ) (declarations := prefix) (fun _ => true)) :
-  check_environment_complete use_sprop (direct_completed_guard guard)
-    (direct_uniform_inductive use_sprop guard) raw ↦ Some raw.
+  check_environment_complete use_sprop guard raw ↦ Some raw.
 Proof.
   eapply (check_environment_complete_accepts_at_prefixes guard resources complete Σ raw);
     try eassumption.
@@ -1138,14 +1113,13 @@ Qed.
 
 (** Prefixes with no guarded singleton eliminations may still use [SProp]. *)
 Corollary check_environment_complete_without_singletons {cf : checker_flags} {gc : GuardChecker}
-    {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+    {gcc : GuardCheckerCorrect}
     guard (resources : direct_inductive_resources guard) (complete : direct_inductive_guard_complete guard)
     Σ raw (valid : wf Σ) (ordinary : direct_environment_ordinary_positivity Σ)
     (certificates : uniform_declaration_certificates Σ.(universes) Σ.(retroknowledge) Σ.(declarations))
     (erased : trans_global_env Σ = Some raw) (hretro : retroknowledge_wellformed_env Σ)
     (no_singletons : C.H.no_singleton_guards (Ast.Env.declarations raw)) :
-  check_environment_complete use_sprop (direct_completed_guard guard)
-    (direct_uniform_inductive use_sprop guard) raw ↦ Some raw.
+  check_environment_complete use_sprop guard raw ↦ Some raw.
 Proof.
   eapply (check_environment_complete_accepts_at_prefixes guard resources complete Σ raw);
     try eassumption.
@@ -1176,14 +1150,13 @@ Qed.
 (** With [SProp] disabled, well-formed prefixes cannot prepare singleton
     guards, so the encoded environment checker needs no comparison premise. *)
 Corollary check_environment_complete_without_sprop {cf : checker_flags} {gc : GuardChecker}
-    {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+    {gcc : GuardCheckerCorrect}
     guard (resources : direct_inductive_resources guard) (complete : direct_inductive_guard_complete guard)
     (disabled : use_sprop = false)
     Σ raw (valid : wf Σ) (ordinary : direct_environment_ordinary_positivity Σ)
     (certificates : uniform_declaration_certificates Σ.(universes) Σ.(retroknowledge) Σ.(declarations))
     (erased : trans_global_env Σ = Some raw) (hretro : retroknowledge_wellformed_env Σ) :
-  check_environment_complete use_sprop (direct_completed_guard guard)
-    (direct_uniform_inductive use_sprop guard) raw ↦ Some raw.
+  check_environment_complete use_sprop guard raw ↦ Some raw.
 Proof.
   exact (check_environment_complete_accepts guard resources complete
     (encoded_prefix_comparison_without_sprop disabled) Σ raw valid ordinary certificates erased hretro).
