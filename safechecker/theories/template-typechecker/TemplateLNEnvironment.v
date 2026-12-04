@@ -716,6 +716,23 @@ Proof.
     (prefix Σ decls formed injectivity normalization comparison translated)).
 Qed.
 
+Lemma encoded_prefix_comparison_from_reached_guards
+    {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} :
+  (forall (Σ : global_env_ext) decls (formed : wf Σ)
+    (injectivity : DeepTypeCtorInjStatement Σ)
+    (normalization : TypingCertificates.DeepNormalizationIn Σ)
+    (comparison : DeclarativeComparisonInjectivity Σ),
+    trans_global_decls Σ.1.(declarations) = Some decls ->
+    C.reached_guard_requirements (Σ := Σ) (declarations := decls)) ->
+  encoded_prefix_comparison.
+Proof.
+  intros prefix Σ decls formed injectivity normalization comparison translated.
+  exact (C.coupled_certified_head_progress_from_reached_guards formed injectivity
+    (comparison_neutral_injectivity comparison) normalization comparison translated
+    (prefix Σ decls formed injectivity normalization comparison translated)).
+Qed.
+
 Lemma encoded_prefix_comparison_from_runtime_rank
     {cf : checker_flags} {gc : GuardChecker}
     {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} :

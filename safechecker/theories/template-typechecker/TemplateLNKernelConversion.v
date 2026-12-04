@@ -3607,7 +3607,11 @@ Local Lemma singleton_head_replays_guards_or_wait
   (compare_guard : K.context -> K.term -> K.term -> partial (option bool))
   (expose : K.term -> partial K.term) A s residual (pending : K.term -> Prop)
   (available : H.singleton_request -> Prop) (settled : K.term -> Prop)
-  (blocked : term -> H.singleton_request -> nat -> Prop) (limit : nat) :
+  (blocked : term -> H.singleton_request -> nat -> Prop) (limit : nat) (visited : K.term -> Prop) :
+  (forall input exposed target, visited input ->
+    H.reduce_head declarations universes unfolds locals Relevant input ↦ exposed ->
+    H.contract_singleton_in_head declarations universes compare_guard locals Relevant exposed ↦ Some target ->
+    visited target) ->
   (forall Δ X Y guard_sort,
     typing Σ Δ X (tSort guard_sort) -> typing Σ Δ Y (tSort guard_sort) ->
     compare_guard (K.read_context (trans_local Δ)) (K.read (length Δ) (trans X))
@@ -3646,6 +3650,8 @@ Local Lemma singleton_head_replays_guards_or_wait
     H.prepare_singleton_request declarations universes locals Relevant (quoted source) = Some request ->
     H.head_step declarations universes unfolds locals Relevant (quoted source) = None ->
     work (trans source) residual remaining -> remaining <= limit ->
+    (exists input, visited input /\
+      H.reduce_head declarations universes unfolds locals Relevant input ↦ quoted source) ->
     (exists answer,
       compare_guard request.(H.singleton_locals)
         request.(H.singleton_left) request.(H.singleton_right) ↦ Some answer /\
@@ -3658,7 +3664,7 @@ Local Lemma singleton_head_replays_guards_or_wait
         oracle request.(H.singleton_locals) request.(H.singleton_left)
           request.(H.singleton_right) ↦ Some false)) \/
     blocked source request remaining) ->
-  forall cost source, typing Σ Γ source A -> work (trans source) residual cost -> cost <= limit ->
+  forall cost source, typing Σ Γ source A -> work (trans source) residual cost -> cost <= limit -> visited (quoted source) ->
   (settled (quoted source) /\ exists result remaining,
     (expose (quoted source) ↦ result) /\
     work (K.close (length Γ) result) residual remaining /\ remaining <= cost /\
@@ -3670,9 +3676,9 @@ Local Lemma singleton_head_replays_guards_or_wait
         (K.read (length Δ) (trans Y)) ↦ Some true) /\
       H.contract_singleton_in_head declarations universes oracle locals Relevant result ↦ None)) \/ pending (quoted source).
 Proof.
-  intros guard_sound expose_observe wait_here wait_after finish_progress sorted relevant guard_equal cost.
+  intros visit_next guard_sound expose_observe wait_here wait_after finish_progress sorted relevant guard_equal cost.
   induction cost as [cost IH] using lt_wf_ind.
-  intros source typed execution within.
+  intros source typed execution within visited_source.
   pose proof (H.reduce_head_typed_defined wfΣ hInj hHeads hNorm hComparison
     translated unfolds Γ source A s typed sorted relevant) as head_done.
   pose proof (conj head_done (fun witness => unique_value _ witness head_done)) as head_observed.
@@ -3691,7 +3697,10 @@ Proof.
     as [request|] eqn:planned.
   assert (stable_head : H.head_step declarations universes unfolds locals Relevant (quoted exposed) = None).
   { rewrite <- encoding. eapply H.reduce_head_stable; exact head_observed. }
-  destruct (guard_equal exposed request remaining exposed_relevant planned stable_head replayed ltac:(lia))
+  assert (prior : exists input, visited input /\
+    H.reduce_head declarations universes unfolds locals Relevant input ↦ quoted exposed).
+  { exists (quoted source). split; [exact visited_source|now rewrite <- encoding]. }
+  destruct (guard_equal exposed request remaining exposed_relevant planned stable_head replayed ltac:(lia) prior)
     as [(answer & verdict & shortcut & rejection)|different].
   2: {
     right. rewrite encoding in head_observed.
@@ -3747,7 +3756,10 @@ Proof.
     destruct decreased as [count [decreased strict]].
     rewrite <- closed_reduct in next_encoding.
     rewrite <- closed_reduct in decreased.
-    destruct (IH count ltac:(lia) reduct reduct_typed decreased ltac:(lia))
+    assert (visited_reduct : visited (quoted reduct)).
+    { change (visited (K.read (length Γ) (trans reduct))). rewrite <- next_encoding.
+      eapply visit_next; [exact visited_source|now rewrite encoding in head_observed|exact guard_observed]. }
+    destruct (IH count ltac:(lia) reduct reduct_typed decreased ltac:(lia) visited_reduct)
       as [[done [result [final_count [continued [final_work final_bound]]]]]|waiting].
     2: { right. rewrite encoding in head_observed.
          eapply wait_after; [exact head_observed|exact guard_observed|].
@@ -10990,6 +11002,9 @@ Local Lemma replay_coupled_guard_trace (available : H.singleton_request -> Prop)
     H.prepare_singleton_request declarations universes (locals Γ) Relevant (quoted Γ exposed) = Some request ->
     H.head_step declarations universes unfolds (locals Γ) Relevant (quoted Γ exposed) = None ->
     work Γ (trans exposed) (trans head) remaining -> remaining <= cost ->
+    (reference_guard_call request remaining ->
+      ~ guard_has_ordinary_verdict declarations universes unfolds request ->
+      head_waits_for_request Γ request (quoted Γ source)) ->
     (exists answer, compare_guard request.(H.singleton_locals)
       request.(H.singleton_left) request.(H.singleton_right) ↦ Some answer /\
       available request /\
@@ -11018,10 +11033,24 @@ Proof.
         input reached target result ordinary contracted).
     - exact (expose_coupled_stop declarations universes unfolds (locals Γ)
         input reached ordinary contracted). }
+  (* Carry the already executed prefix forward. A request at the current
+     input can then be located in the original operand's head execution. *)
+  pose (visited := fun input => forall request, head_waits_for_request Γ request input ->
+    head_waits_for_request Γ request (quoted Γ source)).
+  assert (next : forall input reached target, visited input ->
+    H.reduce_head declarations universes unfolds (locals Γ) Relevant input ↦ reached ->
+    H.contract_singleton_in_head declarations universes compare_guard (locals Γ) Relevant reached ↦ Some target ->
+    visited target).
+  { intros input reached target prior ordinary contract request waiting. apply prior.
+    eapply head_waits_after_contraction; eassumption. }
   destruct (singleton_head_replays_guards_or_wait wfΣ hInj hHeads hNorm hComparison translated unfolds Γ
-    compare_guard (fun t => expose Γ t) A s (trans head) pending available settled blocked cost
+    compare_guard (fun t => expose Γ t) A s (trans head) pending available settled blocked cost visited next
     run_coupled_guard_sound observe wait_here wait_after finish_progress sorted relevant
-    observe_guard cost source typed measured (Nat.le_refl _))
+    (fun exposed request remaining relevant' planned stable worked within prior =>
+      observe_guard exposed request remaining relevant' planned stable worked within
+        ltac:(destruct prior as (input & prefix & ordinary); intros counted nonordinary;
+          apply (prefix request); eapply head_waits_at_request; eassumption))
+    cost source typed measured (Nat.le_refl _) (fun _ waiting => waiting))
     as [[finished [result [remaining [observed [replayed [_ [ordinary singleton]]]]]]]|waiting].
   2: { now right. }
   destruct (expose_coupled_relevant_sound wfΣ hInj hHeads hNorm hComparison declarations
@@ -11574,6 +11603,9 @@ Local Lemma target_counted_head_or_residual Γ X A s head cost (residual : Prop)
     TemplateDeltaFreeWork.local_calls declarations universes (template_completed_backend declarations universes)
       (request_compare (trans_local (fields ++ Γ)) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
         (trans P) (trans Q)) answer used ->
+    forall request, head_waits_for_request Γ request (quoted Γ X) ->
+    request.(H.singleton_locals) = locals (fields ++ Γ) ->
+    request.(H.singleton_left) = quoted (fields ++ Γ) P -> request.(H.singleton_right) = quoted (fields ++ Γ) Q ->
     compare_guard (locals (fields ++ Γ)) (quoted (fields ++ Γ) P) (quoted (fields ++ Γ) Q) ↦ answer \/ residual) ->
   typing Σ Γ X A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
   work Γ (trans X) (trans head) cost ->
@@ -11585,7 +11617,7 @@ Proof.
   - intros. assumption.
   - intros. assumption.
   - intros input reached [next|]; simpl; auto.
-  - intros subject request remaining hsubject planned stable work within.
+  - intros subject request remaining hsubject planned stable work within reached.
     destruct (ordinary_guard_observed_or_pending Γ subject request hsubject planned)
       as [(answer & seen & _ & rejected)|nonordinary].
     { left. exists answer. tauto. }
@@ -11595,7 +11627,8 @@ Proof.
       request hsubject stable planned work).
     destruct (reference_guard_call_typed Γ subject request remaining hsubject planned counted)
       as [(Δ & L & R & u & hl & hr & ctx & lhs & rhs & (fields & -> & proofs) & answer & used & below & called)].
-    destruct (children fields L R u answer used ltac:(lia) proofs hl hr called) as [seen|pending].
+    destruct (children fields L R u answer used ltac:(lia) proofs hl hr called
+      request (reached counted nonordinary) ctx lhs rhs) as [seen|pending].
     2: { now right. }
     destruct (H.typed_counted_guard_verdict wfΣ hInj hHeads hNorm hComparison translated
       _ L R u u answer used hl hr called) as [verdict [-> agrees]].
@@ -11646,7 +11679,7 @@ Proof.
     exists request. split; [|exact large].
     exact (head_waits_after_contraction _ Γ request input reached next ordinary contracted waiting).
   - intros input reached [next|]; simpl; auto.
-  - intros subject request remaining hsubject planned stable work within.
+  - intros subject request remaining hsubject planned stable work within _.
     destruct (ordinary_guard_observed_or_pending Γ subject request
       hsubject planned) as [(answer & seen & _ & rejected)|nonordinary].
     { left. exists answer. tauto. }
@@ -17840,8 +17873,10 @@ Proof.
   exact (chain_sym (chain_cons (u; converted) (chain_nil Σ Γ head)), stopped).
 Qed.
 
-Local Lemma infer_observed_carrier_or_wait Γ subject A (blocked : K.term -> Prop) :
-  (forall P s, typing Σ Γ P (tSort s) ->
+Local Lemma infer_queried_carrier_or_wait Γ subject A (blocked queried : K.term -> Prop) :
+  (forall ty, carrier_waits (locals Γ) (eq ty) (infer_coupled_carrier declarations universes (locals Γ)
+    (K.syntax (quote Γ subject))) -> queried ty) ->
+  (forall P s, typing Σ Γ P (tSort s) -> queried (quote Γ P) ->
     (~ blocked (quote Γ P) /\ carrier_head_observation Γ P) \/
     blocked (quote Γ P)) ->
   typing Σ Γ subject A ->
@@ -17856,25 +17891,28 @@ Local Lemma infer_observed_carrier_or_wait Γ subject A (blocked : K.term -> Pro
   carrier_waits (locals Γ) blocked
     (infer_coupled_carrier declarations universes (locals Γ) (K.syntax (quote Γ subject))).
 Proof.
-  intros head_progress typed. unfold infer_coupled_carrier.
+  intros reaches head_progress typed. unfold infer_coupled_carrier in reaches |- *.
   destruct (carrier_hint declarations universes (locals Γ) (K.syntax (quote Γ subject))) as [ty|] eqn:fast.
   { left. exists (Some ty). split; [apply returns_ret|]. split; [apply carrier_return_does_not_wait|]. split; [|discriminate].
     exact (carrier_hint_typed wfΣ hInj hHeads hNorm hComparison translated Γ subject A ty typed fast). }
   refine (infer_carrier_fallback_induction wfΣ hInj hHeads hNorm (declarations := declarations) Γ
-    (fun t assigned worker => (exists answer, orec_returns step worker answer /\
+    (fun t assigned worker => (forall ty, carrier_waits (locals Γ) (eq ty) worker -> queried ty) ->
+      (exists answer, orec_returns step worker answer /\
        ~ carrier_waits (locals Γ) blocked worker /\
        carrier_typed (Σ := Σ) Γ assigned answer /\
        (answer = None -> carrier_seed declarations universes (locals Γ)
          (K.syntax (quote Γ (carrier_base t))) = None)) \/
        carrier_waits (locals Γ) blocked worker)
-    _ _ _ _ _ _ subject A typed).
-  - intros t T checked base. left.
+    _ _ _ _ _ _ subject A typed reaches).
+  - intros t T checked base path. left.
     rewrite base.
     destruct (carrier_seed declarations universes (locals Γ) (K.syntax (quote Γ t))) as [ty|] eqn:hint.
     + exists (Some ty). split; [apply returns_ret|]. split; [apply carrier_return_does_not_wait|]. split; [|discriminate].
       exact (carrier_seed_typed wfΣ hInj hHeads hNorm hComparison translated Γ t T ty checked base hint).
     + exists None. split; [apply returns_ret|]. split; [apply carrier_return_does_not_wait|]. split; [exact I|reflexivity].
-  - intros na sa sb D E f a worker fn arg [[inferred [observed [ready [sound seed]]]]|waiting].
+  - intros na sa sb D E f a worker fn arg child path.
+    destruct (child ltac:(intros ty where_; apply path; unfold apply_carrier_argument; now apply carrier_waits_bind))
+      as [[inferred [observed [ready [sound seed]]]] | waiting].
     2: { right. unfold apply_carrier_argument. now apply carrier_waits_bind. }
     unfold apply_carrier_argument.
     destruct inferred as [ty|].
@@ -17882,7 +17920,8 @@ Proof.
          split; [eapply carrier_bind_does_not_wait; [exact observed|exact ready|apply carrier_return_does_not_wait]|].
          split; [exact I|exact seed]. }
     destruct sound as [[P [s [sorted [raised ->]]]]].
-    destruct (head_progress P s sorted) as [[head_ready [(head & fresh_sort & exposed & sorted_head & chain & stopped)]]|waiting].
+    destruct (head_progress P s sorted ltac:(apply path; eapply carrier_waits_after; [exact observed|];
+      apply carrier_waits_exposure; reflexivity)) as [[head_ready [(head & fresh_sort & exposed & sorted_head & chain & stopped)]]|waiting].
     2: { right. eapply carrier_waits_after; [exact observed|].
          now apply carrier_waits_exposure. }
     left.
@@ -17907,7 +17946,9 @@ Proof.
           (K.map_free (K.name_index (length Γ)) 0 (trans head)).
         rewrite shape. discriminate.
   - intros p u args s c md id cd pd worker declared receiver projected sorted
-      [[inferred [observed [ready [sound seed]]]]|waiting].
+      child path.
+    destruct (child ltac:(intros ty where_; apply path; unfold project_carrier; now apply carrier_waits_bind))
+      as [[inferred [observed [ready [sound seed]]]] | waiting].
     2: { right. unfold project_carrier. now apply carrier_waits_bind. }
     unfold project_carrier.
     destruct inferred as [ty|].
@@ -17915,7 +17956,8 @@ Proof.
          split; [eapply carrier_bind_does_not_wait; [exact observed|exact ready|apply carrier_return_does_not_wait]|].
          split; [exact I|exact seed]. }
     destruct sound as [[X [sx [sortedX [raised ->]]]]].
-    destruct (head_progress X sx sortedX) as [[head_ready [(head & fresh_sort & exposed & sorted_head & chain & stopped)]]|waiting].
+    destruct (head_progress X sx sortedX ltac:(apply path; eapply carrier_waits_after; [exact observed|];
+      apply carrier_waits_exposure; reflexivity)) as [[head_ready [(head & fresh_sort & exposed & sorted_head & chain & stopped)]]|waiting].
     2: { right. eapply carrier_waits_after; [exact observed|].
          now apply carrier_waits_exposure. }
     left.
@@ -17944,20 +17986,20 @@ Proof.
         { rewrite <- (proj2 (proj2 declared)). lia. }
         destruct (carrier_projection_lookup Γ p c md id cd pd head v bs declared spine enough) as [ty ->].
         discriminate.
-  - intros t X Y worker chain [[res [observed [ready [IH seed]]]]|waiting]; [left|now right]. exists res. split; [exact observed|]. split; [exact ready|]. split; [|exact seed].
+  - intros t X Y worker chain child path. destruct (child path) as [[res [observed [ready [IH seed]]]]|waiting]; [left|now right]. exists res. split; [exact observed|]. split; [exact ready|]. split; [|exact seed].
     destruct res; [|exact I].
     destruct IH as [[P [s [sorted [raised ->]]]]].
     constructor. exists P, s. split; [exact sorted|].
     split; [exact (raise_chain_right Σ raised chain)|reflexivity].
-  - intros t s s' worker valid valid' le [[res [observed [ready [IH seed]]]]|waiting]; [left|now right]. exists res. split; [exact observed|]. split; [exact ready|]. split; [|exact seed].
+  - intros t s s' worker valid valid' le child path. destruct (child path) as [[res [observed [ready [IH seed]]]]|waiting]; [left|now right]. exists res. split; [exact observed|]. split; [exact ready|]. split; [|exact seed].
     destruct res; [|exact I].
     destruct IH as [[P [r [sorted [raised ->]]]]].
     constructor. exists P, r. split; [exact sorted|].
     split; [|reflexivity].
     exact (raise_up wfΣ hNorm hInj (typing_wf_local sorted) valid valid' le
       (chain_nil Σ Γ _) raised).
-  - intros f na sa sb D E s s' r worker sorted concl valid le
-      [[res [observed [ready [IH seed]]]]|waiting].
+  - intros f na sa sb D E s s' r worker sorted concl valid le child path.
+    destruct (child path) as [[res [observed [ready [IH seed]]]]|waiting].
     2: { now right. }
     left. exists res. split; [exact observed|]. split; [exact ready|]. split; [|exact seed].
     destruct res; [|exact I].
@@ -17966,6 +18008,26 @@ Proof.
     split; [|reflexivity].
     exact (PCUICRaiseLift.raise_arity_up wfΣ hNorm hInj (tProd na sa sb D E)
       Γ P s s' r' r typedP sorted concl valid le raised).
+Qed.
+
+Local Lemma infer_observed_carrier_or_wait Γ subject A (blocked : K.term -> Prop) :
+  (forall P s, typing Σ Γ P (tSort s) ->
+    (~ blocked (quote Γ P) /\ carrier_head_observation Γ P) \/
+    blocked (quote Γ P)) ->
+  typing Σ Γ subject A ->
+  (exists answer,
+    orec_returns step (infer_coupled_carrier declarations universes (locals Γ)
+      (K.syntax (quote Γ subject))) answer /\
+    ~ carrier_waits (locals Γ) blocked
+      (infer_coupled_carrier declarations universes (locals Γ) (K.syntax (quote Γ subject))) /\
+    carrier_typed (Σ := Σ) Γ A answer /\
+    (answer = None -> carrier_seed declarations universes (locals Γ)
+      (K.syntax (quote Γ (carrier_base subject))) = None)) \/
+  carrier_waits (locals Γ) blocked
+    (infer_coupled_carrier declarations universes (locals Γ) (K.syntax (quote Γ subject))).
+Proof.
+  intros observe typed. apply (infer_queried_carrier_or_wait Γ subject A blocked (fun _ => True));
+    [trivial|intros P u sorted _; exact (observe P u sorted)|exact typed].
 Qed.
 
 Local Lemma infer_coupled_carrier_progress_or_wait Γ subject A (blocked : K.term -> Prop) :
@@ -19772,8 +19834,8 @@ Proof.
   unfold run_cached. now apply run_cached_request_spec.
 Qed.
 
-Theorem run_coupled_sorted_progress_from_certificates
-  (head_progress : coupled_certified_head_progress (Σ := Σ) (declarations := declarations) transparent)
+Local Lemma sorted_progress_from_tasks
+  (progress : forall task, coupled_task_progress task)
   Γ lhs rhs s r :
   typing Σ Γ lhs (tSort s) -> typing Σ Γ rhs (tSort r) ->
   exists answer,
@@ -19785,7 +19847,7 @@ Proof.
   pose proof (type_Sort _ _ r (typing_wf_local right) (typing_wf_sort wfΣ right)) as sortedR.
   destruct (@TypingCertificates.deep_type_normalization_in cf gc Σ hNorm Γ lhs
     (tSort s) (Sort.super s) left sortedL) as [nA [n certificate]].
-  destruct (coupled_progress_from_certificates head_progress
+  destruct (progress
     (UntypedCompleteness.utask_values Γ lhs rhs (tSort s) (tSort r) (Sort.super s) (Sort.super r) n nA certificate)
     left right sortedL sortedR (inr (s; (r; (eq_refl, eq_refl))))) as [answer [observed complete]].
   exists answer. split; [exact observed|].
@@ -19799,6 +19861,31 @@ Proof.
   - intro chain. exact (complete (inr (s; (r; (left, (right, chain)))))).
 Qed.
 
+Theorem run_coupled_sorted_progress_from_certificates
+  (head_progress : coupled_certified_head_progress (Σ := Σ) (declarations := declarations) transparent)
+  Γ lhs rhs s r :
+  typing Σ Γ lhs (tSort s) -> typing Σ Γ rhs (tSort r) ->
+  exists answer,
+    compare_values Γ (quote Γ lhs) (quote Γ rhs) ↦ Some answer /\
+    (answer = true <-> ∥ Chain Σ Γ lhs rhs ∥).
+Proof. exact (sorted_progress_from_tasks (coupled_progress_from_certificates head_progress) Γ lhs rhs s r). Qed.
+
+Local Lemma counted_guards_from_tasks :
+  (forall task, coupled_task_progress task) ->
+  coupled_counted_guards (Σ := Σ) (declarations := declarations) transparent.
+Proof.
+  intros progress Γ X Y s r answer count left right called.
+  destruct (H.typed_counted_guard_verdict wfΣ hInj hHeads hNorm hComparison translated
+    Γ X Y s r answer count left right called) as [reference [shape verdict]].
+  destruct (sorted_progress_from_tasks progress Γ X Y s r left right)
+    as [decision [observed accepts]].
+  assert (same : decision = reference).
+  { destruct decision, reference; try reflexivity.
+    - symmetry. exact (proj2 verdict (proj1 accepts eq_refl)).
+    - exact (proj2 accepts (proj1 verdict eq_refl)). }
+  now rewrite shape, <- same.
+Qed.
+
 Theorem coupled_certified_head_progress_iff_counted_guards :
   coupled_certified_head_progress (Σ := Σ) (declarations := declarations) transparent <->
   coupled_counted_guards (Σ := Σ) (declarations := declarations) transparent.
@@ -19806,16 +19893,7 @@ Proof.
   split.
   2: { exact (coupled_certified_head_progress_from_counted_guards wfΣ hInj hHeads hNorm hComparison
          translated transparent eq_refl). }
-  intros progress Γ X Y s r answer count left right called.
-  destruct (H.typed_counted_guard_verdict wfΣ hInj hHeads hNorm hComparison translated
-    Γ X Y s r answer count left right called) as [reference [shape verdict]].
-  destruct (run_coupled_sorted_progress_from_certificates progress Γ X Y s r left right)
-    as [decision [observed accepts]].
-  assert (same : decision = reference).
-  { destruct decision, reference; try reflexivity.
-    - symmetry. exact (proj2 verdict (proj1 accepts eq_refl)).
-    - exact (proj2 accepts (proj1 verdict eq_refl)). }
-  now rewrite shape, <- same.
+  intro progress. exact (counted_guards_from_tasks (coupled_progress_from_certificates progress)).
 Qed.
 
 Lemma run_coupled_sorted_certificate_verdict_from_progress Γ A B n m s
@@ -33675,7 +33753,7 @@ Proof.
   intros within fields X A s head proofs Γ typed sorted relevant measured.
   eapply (target_counted_head_or_residual wfΣ hInj hHeads hNorm hComparison translated transparent
     Γ X A s head cost _ eq_refl); [|exact typed|exact sorted|exact relevant|exact measured].
-  intros extra P Q u answer used smaller extra_proofs typedP typedQ called.
+  intros extra P Q u answer used smaller extra_proofs typedP typedQ called request reached ctx lhs rhs.
   subst Γ. rewrite app_assoc in typedP, typedQ, called |- *.
   pose (all_fields := extra ++ fields). pose (Δ := all_fields ++ root).
   assert (all_proofs : PCUICIrrelevantFields.assumptions_prop all_fields).
@@ -34338,6 +34416,63 @@ Proof.
   intros z w small same. exact (PCUICNormalCoreSize.normal_form_eqb_core Σ _ z w small same).
 Qed.
 
+(** If the application survives head reduction, its neutral certificate
+    records the domain and codomain of the function's product type. The
+    original singleton receiver can already have contracted at this point. *)
+Local Lemma surviving_application_guard_size Γ na sa sb A B ci p c brs a
+    f arg rel u v fn dom cod val T s U
+    (app : TypingCertificates.deep_neutral Σ Γ (tApp na sa sb A B f arg)
+      (PCUICNormalForms.nfApp rel u v fn dom cod val) T s)
+    (d : TypingCertificates.irrelevant_case_data Σ Γ ci p c brs) l
+    (left : TypingCertificates.deep_type Σ (TypingCertificates.ic_context d)
+      (TypingCertificates.ic_left d) l d.(TypingCertificates.ic_sort)) :
+  typing Σ Γ (tApp na sa sb A B (tCase ci p c brs) a) U ->
+  nf_core_size l < nf_core_size (PCUICNormalForms.nfApp rel u v fn dom cod val).
+Proof.
+  intro typed.
+  destruct (PCUICNormalSound.normal_derivation_neutral_app_inv app)
+    as (binder & domain & range & receiver & actual & sort & carrier &
+      same & rel_eq & valid & _ & _ & dA & dB & _).
+  injection same as <- <- <- <- <- <- <-.
+  pose proof (prod_typed := type_Prod Σ Γ na A B sa sb valid
+    (TypingCertificates.deep_type_has_type Σ _ _ _ _ dB)).
+  pose (code := TypingCertificates.dn_type_prod Σ _ _ _ _ _ _ _ _ _ prod_typed
+    (PCUICNormalForms.normal_sort_eqb_refl Σ _) dA dB).
+  pose (stationary := TypingCertificates.dn_red_type Σ _ _ _ _ prod_typed
+    (TypingCertificates.dn_red_refl Σ _ _)
+    (TypingCertificates.dn_whnf_prod Σ _ _ _ _ _ _) (conv_refl_sort prod_typed)).
+  destruct (PCUICNormalSound.inversion_App_parts typed) as [_ [_ [typedF _]]].
+  pose proof (weight := singleton_guard_carrier_core_size Γ ci p c brs _ _ _ d l
+    (TypingCertificates.dn_type_red Σ _ _ _ _ _ stationary code) left typedF).
+  cbn [nf_core_size] in weight |- *.
+  pose proof (UntypedCompleteness.nf_core_size_pos fn). lia.
+Qed.
+
+Local Lemma surviving_application_guard_verdict Γ na sa sb A B ci p c brs a
+    f arg rel u v fn dom cod val T s U
+    (app : TypingCertificates.deep_neutral Σ Γ (tApp na sa sb A B f arg)
+      (PCUICNormalForms.nfApp rel u v fn dom cod val) T s)
+    (d : TypingCertificates.irrelevant_case_data Σ Γ ci p c brs) l h
+    (left : TypingCertificates.deep_type Σ (TypingCertificates.ic_context d)
+      (TypingCertificates.ic_left d) l d.(TypingCertificates.ic_sort))
+    (right : TypingCertificates.deep_type Σ (TypingCertificates.ic_context d)
+      (TypingCertificates.ic_right d) h d.(TypingCertificates.ic_sort)) :
+  typing Σ Γ (tApp na sa sb A B (tCase ci p c brs) a) U ->
+  let bound := nf_core_size (PCUICNormalForms.nfApp rel u v fn dom cod val) in
+  (forall task, UntypedCompleteness.task_size task < bound -> coupled_task_progress task) ->
+  run_coupled_sorted declarations universes transparent (locals (TypingCertificates.ic_context d))
+    (quote (TypingCertificates.ic_context d) (TypingCertificates.ic_left d))
+    (quote (TypingCertificates.ic_context d) (TypingCertificates.ic_right d)) ↦
+    Some (PCUICNormalForms.normal_form_eqb Σ l h).
+Proof.
+  intros typed bound earlier.
+  apply (sorted_guard_verdict_from_progress _ _ _ _ _ _ left right).
+  apply (coupled_type_child_progress _ _ _ _ _ _ bound left
+    (TypingCertificates.ic_left_typing d) (TypingCertificates.ic_right_typing d)); [|exact earlier].
+  exact (surviving_application_guard_size Γ na sa sb A B ci p c brs a
+    f arg rel u v fn dom cod val T s U app d l left typed).
+Qed.
+
 Local Lemma sorted_singleton_left_core_size Γ ci p c brs u
     (d : TypingCertificates.irrelevant_case_data Σ Γ ci p c brs) l
     (left : TypingCertificates.deep_type Σ (TypingCertificates.ic_context d)
@@ -34393,6 +34528,147 @@ Proof.
   - intros head continued.
     exact (expose_coupled_advance declarations universes transparent (locals Γ) _ _ _ _ prefix contracted continued).
   - exact (expose_coupled_stop declarations universes transparent (locals Γ) _ _ prefix contracted).
+Qed.
+
+(** On either operand, replay the measured head computation. Semantic
+    induction pays for every reached guard whose left type is smaller.
+    Only a larger guard actually requested by this operand needs a separate
+    comparison argument. *)
+Local Definition large_operand_guard_progress Γ X bound :=
+  forall request, head_waits_for_request (Σ := Σ) (declarations := declarations)
+    transparent Γ request (quote Γ X) ->
+  forall fields P Q u n, let Δ := fields ++ Γ in
+    PCUICIrrelevantFields.assumptions_prop fields ->
+    request.(H.singleton_locals) = locals Δ ->
+    request.(H.singleton_left) = quote Δ P -> request.(H.singleton_right) = quote Δ Q ->
+    TypingCertificates.deep_type Σ Δ P n u -> typing Σ Δ Q (tSort u) ->
+    bound <= nf_core_size n -> ranked_ordinary_sorts_need_comparison Δ P Q u u ->
+    forall (task : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) Γ X)
+      cost answer used,
+    TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+      (trans_local Γ) (trans X) (trans (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end task)) cost ->
+    used < cost ->
+    TemplateDeltaFreeWork.local_calls declarations universes (template_completed_backend declarations universes)
+      (request_compare (trans_local Δ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
+        (trans P) (trans Q)) answer used -> coupled_value_progress Δ P Q.
+
+Local Lemma semantic_operand_head_progress Γ X A s bound :
+  (forall task, UntypedCompleteness.task_size task < bound -> coupled_task_progress task) ->
+  large_operand_guard_progress Γ X bound -> coupled_operand_head_progress Γ X A s.
+Proof.
+  intros earlier large task typed sorted relevant.
+  pose (head := TemplateConversionHeadRanks.TemplateConversionRank.head_task_end task).
+  assert (execution : graph (@template_split_body declarations universes
+      (template_completed_backend declarations universes))
+    (split_local (request_whnf (trans_local Γ) (trans X))) (Some (trans head))).
+  { apply (TemplateConversionTwoContextsReaderTotal.template_split_head_task_total
+      wfΣ hInj hHeads hNorm hComparison translated Γ X task A typed).
+    exists s. split; [exact sorted|].
+    destruct s; cbn in relevant; try discriminate; constructor; constructor. }
+  apply TemplateDeltaFreeTotality.finite_graph_has_work in execution as [cost measured].
+  enough (seen : carried_head Γ X head \/ False) by tauto.
+  eapply (target_counted_head_or_residual wfΣ hInj hHeads hNorm hComparison translated transparent
+    Γ X A s head cost False eq_refl); [|exact typed|exact sorted|exact relevant|exact measured].
+  intros fields P Q u answer used smaller proofs typedP typedQ called request reached ctx lhs rhs.
+  pose (Δ := fields ++ Γ).
+  destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm typedP) as [n left].
+  assert (progress : coupled_value_progress Δ P Q).
+  { destruct (Nat.lt_ge_cases (nf_core_size n) bound) as [below|over].
+    - exact (coupled_type_child_progress Δ P Q u u n bound left typedP typedQ below earlier).
+    - destruct (ranked_ordinary_sorted_progress_or_wait Δ P Q u u typedP typedQ) as [done|pending].
+      + exact done.
+      + exact (large request reached fields P Q u n proofs ctx lhs rhs left typedQ over pending
+          task cost answer used measured smaller called). }
+  destruct (H.typed_counted_guard_verdict wfΣ hInj hHeads hNorm hComparison translated
+    Δ P Q u u answer used typedP typedQ called) as [decision [-> agrees]].
+  destruct progress as [b [seen accepts]].
+  assert (same : b = decision).
+  { destruct b, decision; try reflexivity.
+    - symmetry. apply (proj2 agrees). exact (product_child_chain false Δ P Q u u typedP typedQ seen).
+    - apply accepts. right. exists u, u. exact (typedP, (typedQ, proj1 agrees eq_refl)). }
+  subst b. left. exact (run_coupled_sorted_refines wfΣ hInj hHeads hNorm hComparison translated transparent
+    Δ P Q u u _ typedP typedQ seen).
+Qed.
+
+(** Carrier inference may expose an intermediate function or projection
+    carrier before it returns the carrier inspected for record eta. In
+    either position the same semantic guard induction applies. *)
+Local Lemma semantic_eta_carrier_progress Γ subject A bound :
+  typing Σ Γ subject A ->
+  (forall task, UntypedCompleteness.task_size task < bound -> coupled_task_progress task) ->
+  (forall P u, typing Σ Γ P (tSort u) ->
+    ranked_eta_waits Γ subject (eq (quote Γ P)) -> large_operand_guard_progress Γ P bound) ->
+  eta_carrier_observation Γ subject A.
+Proof.
+  intros typed earlier guards.
+  pose (queried := fun ty => ranked_eta_waits Γ subject (eq ty)).
+  assert (head : forall P u, typing Σ Γ P (tSort u) -> queried (quote Γ P) ->
+    carrier_head_observation Γ P).
+  { intros P u sorted reached.
+    destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm sorted)
+      as [n certificate].
+    depelim certificate. depelim certificate1.
+    pose (task := {| TemplateConversionHeadRanks.TemplateConversionRank.head_task_end := A';
+      TemplateConversionHeadRanks.TemplateConversionRank.head_task_red := certificate1_1;
+      TemplateConversionHeadRanks.TemplateConversionRank.head_task_stop := certificate1_2 |}).
+    exact (carrier_head_from_conversion Γ P A' u
+      (semantic_operand_head_progress Γ P (tSort u) (Sort.super u) bound earlier
+        (guards P u sorted reached) task sorted
+        (type_Sort Σ Γ u (typing_wf_local sorted) (typing_wf_sort wfΣ sorted))
+        ltac:(destruct u; reflexivity)) c certificate1_2). }
+  destruct (infer_queried_carrier_or_wait Γ subject A (fun _ => False) queried
+    (fun _ reached => or_introl reached)
+    (fun P u sorted reached => or_introl (conj (fun f => f) (head P u sorted reached))) typed)
+    as [(answer & observed & _ & sound & seed)|waiting].
+  2: { exfalso. induction waiting; assumption. }
+  destruct answer as [ty|]; [|left; exact (conj observed (seed eq_refl))].
+  destruct sound as [[P [u [sorted [raised ->]]]]].
+  right. apply sq. exists P, u. split; [exact observed|]. split; [exact sorted|].
+  split; [exact raised|]. intro needed. apply (head P u sorted).
+  right. exists (quote Γ P). exact (conj observed (conj needed eq_refl)).
+Qed.
+
+(** Semantic induction now supplies the smaller comparisons used in head
+    exposure as well as the structural children in [coupled_value_step]. *)
+Definition reached_guard_requirements : Prop :=
+  forall Γ lhs rhs A B s r n nA
+      (left : TypingCertificates.deep_normal Σ Γ lhs n A nA s),
+    typing Σ Γ lhs A -> typing Σ Γ rhs B ->
+    typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort r) -> lazy_delta_base_types Σ Γ A B ->
+    (forall child, UntypedCompleteness.task_size child < nf_core_size n -> coupled_task_progress child) ->
+    large_operand_guard_progress Γ lhs (nf_core_size n) /\
+    large_operand_guard_progress Γ rhs (nf_core_size n) /\
+    (forall task : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) Γ lhs,
+      let head := TemplateConversionHeadRanks.TemplateConversionRank.head_task_end task in
+      typing Σ Γ head A -> raw_inductive_head (K.syntax (quote Γ head)) = false ->
+      carrier_requires_replay Γ head = true ->
+      forall P u, typing Σ Γ P (tSort u) -> ranked_eta_waits Γ head (eq (quote Γ P)) ->
+      large_operand_guard_progress Γ P (nf_core_size n)).
+
+Theorem coupled_progress_from_large_operand_guards :
+  reached_guard_requirements -> forall task, coupled_task_progress task.
+Proof.
+  intro guards. apply (well_founded_induction UntypedCompleteness.task_lt_wf).
+  intros [Γ lhs rhs A B s r n nA left] earlier typedL typedR sortedL sortedR comparable.
+  destruct (guards Γ lhs rhs A B s r n nA left typedL typedR sortedL sortedR comparable earlier)
+    as [largeL [largeR eta]].
+  destruct (@TypingCertificates.deep_type_normalization_in cf gc Σ hNorm Γ rhs B r typedR sortedR)
+    as [nB [m right]].
+  exact (coupled_value_step Γ lhs rhs A B s r n m nA nB left right earlier
+    (fun task head_typed raw => eta_carrier_observation_from_ready_hint Γ _ A head_typed
+      (fun needed => semantic_eta_carrier_progress Γ _ A _ head_typed earlier
+        (eta task head_typed raw needed)))
+    (semantic_operand_head_progress Γ lhs A s _ earlier largeL)
+    (semantic_operand_head_progress Γ rhs B r _ earlier largeR)
+    typedL typedR sortedL sortedR comparable).
+Qed.
+
+Theorem coupled_certified_head_progress_from_reached_guards :
+  reached_guard_requirements ->
+  coupled_certified_head_progress (Σ := Σ) (declarations := declarations) transparent.
+Proof.
+  intro guards. apply (proj2 coupled_certified_head_progress_iff_counted_guards).
+  exact (counted_guards_from_tasks (coupled_progress_from_large_operand_guards guards)).
 Qed.
 
 Local Definition ranked_case_children_when

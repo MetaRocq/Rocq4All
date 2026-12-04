@@ -3195,6 +3195,66 @@ Proof.
   - apply KSubst.reduce_head_execution; coupled_plain_reduction.
 Qed.
 
+(** The left guard reaches a second singleton before exposing its product.
+    The outer singleton then returns a constant function, so beta reduction
+    erases the entire application and exposes a sort. *)
+Example advancing_singleton_application_exposes_a_sort :
+  let base := [Ast.Env.vass irrelevant_label (Ast.mkApps (Ast.tInd direct_proof []) [direct_true])] in
+  let locals := KFull.read_context base in
+  let carrier := Ast.tProd label direct_B (Ast.tSort (Sort.super Sort.type0)) in
+  let fn := Ast.tLambda label direct_B ty in
+  let top := Ast.tSort (Sort.super (Sort.super Sort.type0)) in
+  let motive := nested_singleton_type_case (Ast.tRel 1) top (Ast.tRel 0) carrier in
+  let inner := KFull.read 1 (nested_singleton_type_case direct_true top (Ast.tRel 0) carrier) in
+  let receiver := nested_singleton_type_case direct_true motive (Ast.tRel 0) fn in
+  let input := KFull.read 1 (Ast.mkApps receiver [direct_true]) in
+  let reduct := KFull.read 1 (Ast.mkApps fn [direct_true]) in
+  match KSubst.prepare_singleton_request direct_env template_exact_universes locals Relevant input with
+  | Some request =>
+    KSubst.reduce_head direct_env template_exact_universes (fun _ => true)
+      request.(KSubst.singleton_locals) Relevant request.(KSubst.singleton_left) ↦ inner /\
+    KConv.expose_coupled direct_env template_exact_universes (fun _ => true)
+      request.(KSubst.singleton_locals) Relevant request.(KSubst.singleton_left) ↦ KFull.read 1 carrier /\
+    (~ KConv.guard_has_ordinary_verdict direct_env template_exact_universes (fun _ => true) request) /\
+    KConv.run_coupled_sorted direct_env template_exact_universes (fun _ => true)
+      request.(KSubst.singleton_locals) request.(KSubst.singleton_left)
+      request.(KSubst.singleton_right) ↦ Some true /\
+    KSubst.contract_singleton_in_head direct_env template_exact_universes
+      (KConv.run_coupled_sorted direct_env template_exact_universes (fun _ => true))
+      locals Relevant input ↦ Some reduct /\
+    KConv.expose_coupled direct_env template_exact_universes (fun _ => true) locals Relevant input ↦
+      KFull.read 1 ty
+  | None => False end.
+Proof.
+  cbv zeta.
+  lazymatch goal with |- match ?query with Some _ => _ | None => _ end =>
+    let prepared := eval vm_compute in query in change query with prepared
+  end. cbv iota.
+  lazymatch goal with |- ?observation /\ _ =>
+    assert (left_reduces : observation) by (apply KSubst.reduce_head_execution; coupled_plain_reduction)
+  end. split; [exact left_reduces|].
+  split; [unfold KConv.expose_coupled; enter_coupled_graph; coupled_graph|]. split.
+  { intros [equal | (l & h & [ready lhs] & rhs & finished & rest)]; [discriminate|].
+    rewrite <- (eq_trans (eq_sym ((proj2 left_reduces) ready)) (lhs ready)) in finished.
+    discriminate. }
+  lazymatch goal with |- ?verdict /\ _ =>
+    assert (accepts : verdict) by (unfold KConv.run_coupled_sorted; enter_coupled_graph; coupled_graph)
+  end. split; [exact accepts|].
+  lazymatch goal with |- ?step /\ _ => assert (contract : step)
+  end.
+  { apply KSubst.prepare_singleton_request_observes.
+    lazymatch goal with |- KSubst.execute_singleton_request _ ?plan ↦ _ =>
+      let prepared := eval vm_compute in plan in change plan with prepared
+    end. cbn [KSubst.execute_singleton_request].
+    eapply hasdef_bind; [exact accepts|apply hasdef_ret]. }
+  split; [exact contract|]. eapply KConv.expose_coupled_advance.
+  - apply KSubst.reduce_head_execution. coupled_plain_reduction.
+  - exact contract.
+  - eapply KConv.expose_coupled_stop.
+    + apply KSubst.reduce_head_execution. coupled_plain_reduction.
+    + apply KSubst.prepare_singleton_request_observes. apply hasdef_ret.
+Qed.
+
 (** The right motive ignores the changed definition. Beta reduction exposes a
     singleton at the root; testing its false index against the constructor's
     true index compares a sort with Bool and leaves the case stationary. *)
@@ -4119,6 +4179,34 @@ Proof.
     neutral d nl nr left right).
   cbn [nf_core_size]. lia.
 Qed.
+(** If beta erases the frame and leaves a sort, its one-node form
+    cannot pay for the product carrier of the reached singleton. *)
+Example application_guard_exceeds_a_sort Γ na sa sb A B ci p c brs a
+    U
+    (d : TypingCertificates.irrelevant_case_data Σ Γ ci p c brs) l
+    (left : TypingCertificates.deep_type Σ (TypingCertificates.ic_context d)
+      (TypingCertificates.ic_left d) l d.(TypingCertificates.ic_sort)) :
+  typing Σ Γ (tApp na sa sb A B (tCase ci p c brs) a) U ->
+  3 <= nf_core_size l.
+Proof.
+  intro typed. destruct (PCUICNormalSound.inversion_App_parts typed) as [valid [sorted [typedF _]]].
+  destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm
+    (PCUICProductChains.vass_s_sorted valid)) as [dom dA].
+  destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm sorted) as [cod dB].
+  pose proof (prod_typed := type_Prod Σ Γ na A B sa sb valid
+    (TypingCertificates.deep_type_has_type Σ _ _ _ _ dB)).
+  pose (code := TypingCertificates.dn_type_prod Σ _ _ _ _ _ _ _ _ _ prod_typed
+    (PCUICNormalForms.normal_sort_eqb_refl Σ _) dA dB).
+  pose (stationary := TypingCertificates.dn_red_type Σ _ _ _ _ prod_typed
+    (TypingCertificates.dn_red_refl Σ _ _)
+    (TypingCertificates.dn_whnf_prod Σ _ _ _ _ _ _) (PCUICChainCollapse.conv_refl_sort prod_typed)).
+  pose proof (weight := KConv.singleton_guard_carrier_core_size wfΣ hInj hNorm hComparison Γ ci p c brs _ _ _ d l
+    (TypingCertificates.dn_type_red Σ _ _ _ _ _ stationary code) left typedF).
+  cbn [nf_core_size] in weight |- *.
+  pose proof (UntypedCompleteness.nf_core_size_pos dom).
+  pose proof (UntypedCompleteness.nf_core_size_pos cod). lia.
+Qed.
+
 End Descent.
 End RejectedSingletonReceiver.
 
