@@ -3,7 +3,16 @@ set -euo pipefail
 
 tools=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$tools/../../.." && pwd)
-output=${1:?Usage: build-experiments.sh NEW_OUTPUT_DIRECTORY}
+translation_index=0
+if [[ ${1:-} == --translation-index ]]; then
+  translation_index=1
+  shift
+fi
+if [[ $# != 1 ]]; then
+  echo "Usage: build-experiments.sh [--translation-index] NEW_OUTPUT_DIRECTORY" >&2
+  exit 2
+fi
+output=$1
 pipeline="$root/pipeline/_build"
 test -f "$pipeline/pipeline.cmxa"
 mkdir "$output"
@@ -31,6 +40,9 @@ done
 
 patch --directory="$build" --strip=1 --fuzz=0 --batch --forward < "$tools/annotation-shortcut.patch"
 python3 "$tools/prepare-transforms.py" "$build/Ast.ml"
+if (( translation_index )); then
+  patch --directory="$build" --strip=1 --fuzz=0 --batch --forward < "$tools/translation-index.patch"
+fi
 python3 "$root/pipeline/prepare_reference_transforms.py" "$build/reference_transforms.ml"
 cp "$root/pipeline/exact_sharing_tests.ml" "$tools/transform_edges.ml" "$build/"
 (

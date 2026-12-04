@@ -177,3 +177,59 @@ The ordered declaration digest is
 `13029a8f4258014cb6b05e9ba573e6eed0d2d0d1370e29565c073587dc14b77e`.
 
 See the [proof handoff](PROOF-HANDOFF.md) for the open correctness work.
+
+## Full runs with translation indices and compact memos
+
+The [translation index patch](translation-index.patch) adds hash indices for
+the fixed symbol and skeleton maps, a mirror of the current completed-name set,
+and bounded reuse of generated kernel names. The driver clears those indices
+at the end of translation, including on exceptions. The patch also replaces
+the per-root translation memo and the nested annotation term memo with
+persistent Patricia tries. Wide stamps use the original `ParseTable`.
+
+| Metric | Archived control | Fresh control | First candidate | Candidate repeat |
+|---|---:|---:|---:|---:|
+| Parsing | 93.529s | 109.147s | 94.938s | 93.945s |
+| Translation | 747.528s | 923.262s | 657.445s | 618.594s |
+| Replay | 1,651.781s | 1,988.703s | 2,090.947s | 1,725.933s |
+| Wall time | 2,493.160s | 3,021.490s | 2,843.770s | 2,438.840s |
+| Peak RSS | 17.328 GiB | 17.319 GiB | 17.320 GiB | 17.320 GiB |
+
+Both candidates translated faster than both controls. Translation took
+12–17% less time than the archived control. The first candidate and repeat
+used the same binary and configuration, and replay differed by 365s.
+The controls also used the same binary and differed by 528s in wall time.
+The size of the end-to-end gain therefore remains uncertain.
+
+All full runs accepted the same 539,647 ordered declarations and kinds
+from the pinned 409,596-source export. All 533,103 ordinary constants
+used the native worker with zero fallbacks, and all 2,854 LN
+cumulativity calls succeeded. The prefix import-only comparison also
+produced structurally identical 58,286-declaration environments, with
+translation decreasing from 48.497s to 39.649s. A 60,000-source test
+cross-checked the scoped indices against the reference lookups and
+matched all 98,124 translated declarations structurally.
+
+Use the optional builder flag after building the regular pipeline. In
+this build the compact memos are active in every mode. `CSLIB_LOOKUP=all`
+enables the name indices, and `CSLIB_LOOKUP=verify` additionally checks
+index answers against the reference operations. Build the control without
+the optional flag to retain the original memos as well as the original
+lookups.
+
+```sh
+tools=tools/benchmarks/cslib-compact-full
+bench_build=/absolute/path/to/new-build-directory
+ulimit -s unlimited
+bash "$tools/build-experiments.sh" --translation-index "$bench_build"
+CSLIB_MARK_ANNOTATION=1 CSLIB_SKIP_ANNOTATION=1 CSLIB_TRANSFORM=skip CSLIB_LOOKUP=all \
+  taskset -c 11 python3 "$tools/run.py" --sample "$bench_build/fast_checker" "$input" "$run"
+python3 "$tools/compare.py" "$baseline" "$run" > "$run/comparison.txt"
+```
+
+The Dec 4 full measurements used the historical subtree-shortcut extraction
+described above, with this patch applied to the candidate. Their reports
+are in `/home/rocq4lean/artifacts/cslib-translation-index-full.0dfRVp`
+and `/home/rocq4lean/artifacts/cslib-translation-index-repeat.mBNdgU`.
+The [proof handoff](PROOF-HANDOFF.md#5-translation-indices-and-compact-memos)
+records the remaining refinement obligations.

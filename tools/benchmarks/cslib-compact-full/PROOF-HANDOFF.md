@@ -1,4 +1,4 @@
-# Proof handoff for the 41-minute CSLib run
+# CSLib optimization proof handoff
 
 Start with the three transform operations. The benchmark workers in
 [prepare-transforms.py](prepare-transforms.py) use the cached syntax cutoff
@@ -86,6 +86,37 @@ and satisfies the kernel judgment. Account for the native carried index
 against the reference lookups. The proved staged carrier already merged
 on this branch is a separate component with its own exactness lemmas.
 
+## 5. Translation indices and compact memos
+
+The opt-in [translation index patch](translation-index.patch) changes
+lookups and memo storage in the extracted translator. Establish their
+refinement against the persistent maps and sets in `LeanTranslate.v`
+and `LeanMutualTranslate.v`.
+
+- For the frozen symbol and skeleton indices, prove that converting
+  the identifier to a native byte string preserves equality. Show that
+  folding over the map indexes exactly the empty module path, that the
+  cache belongs to the current map root, and that other paths use the
+  reference lookup.
+- For the completed-name mirror, track exact membership for the
+  `LeanDirect` and `LeanDirect.Rec` paths at the anchored set root.
+  Show that each intercepted insertion advances the anchor with the
+  corresponding mirror update. Cover duplicate insertion, off-anchor
+  states, and scope exit. Kernel-name cache hits must agree with the
+  reference constructor for the rendered name, module path, and exact
+  universe mask.
+- Relate each Patricia trie to `ParseTable` by pointwise lookup. Prove
+  that integer stamp conversion is injective on its accepted range,
+  that wide keys stay exact through the fallback, and that compressed
+  branches preserve the common low-bit prefix and discriminate on the
+  next differing bit. Cover update, preservation of earlier roots,
+  and insert-if-absent behavior.
+- Lift the trie refinement to `tm_store`, `am_find`, and `am_ret`.
+  The nested annotation memo must still distinguish context stamps
+  from source stamps. Use the existing translation and annotation memo
+  invariants in `LeanTranslateRun.v` to connect observations of the
+  new tables to the reference computation.
+
 ## Full-path correctness
 
 For end-to-end equivalence, connect
@@ -110,6 +141,9 @@ Run the exact-sharing suite and the deep-binder and noncanonical-spine
 comparisons in [transform_edges.ml](transform_edges.ml). Re-run the
 incremental and compact-parser fixtures. For the annotation changes,
 compare whole translated environments as well as native verdicts. For
+the translation indices, also run with `CSLIB_LOOKUP=verify` and check
+the compact memo against `ParseTable` with wide keys, duplicate entries,
+and earlier persistent roots. For
 CSLib use the pinned export, `OCAMLRUNPARAM=o=120`, reference weak
 interning, and identical parser and checker settings when comparing
 arms. The [benchmark guide](README.md#full-run-with-subtree-shortcuts)
