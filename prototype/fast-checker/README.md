@@ -135,6 +135,18 @@ are enabled through the separate experimental build.
 - [Full comparison and build commands](../../tools/benchmarks/cslib-compact-full/README.md#full-run-with-subtree-shortcuts)
 - [Proof handoff](../../tools/benchmarks/cslib-compact-full/PROOF-HANDOFF.md)
 
+## Full CSLib runs with translation indices and compact memos
+
+The candidate translated the full export in **10m 19s to 10m 57s** across two
+runs, down from **12m 28s** in the archived control and **15m 23s** in the
+fresh control. Both candidate runs accepted all **539,647 declarations**
+in the same order, with zero native checker fallbacks and **17.32 GiB**
+peak RSS. Wall time was **40m 39s** and **47m 24s**. Replay accounted for
+most of that variation between runs of the same candidate binary.
+
+The [benchmark guide](../../tools/benchmarks/cslib-compact-full/README.md#full-runs-with-translation-indices-and-compact-memos)
+describes the opt-in build, configuration, and both control comparisons.
+
 ## Build and run
 
 Run these commands from the repository root with the Rocq switch described

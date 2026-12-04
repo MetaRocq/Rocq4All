@@ -49,6 +49,7 @@ def main():
             "CSLIB_RELEVANCE",
             "CSLIB_RELEVANCE_STATS",
             "CSLIB_TRANSFORM",
+            "CSLIB_LOOKUP",
         )
         if key in os.environ
     }
