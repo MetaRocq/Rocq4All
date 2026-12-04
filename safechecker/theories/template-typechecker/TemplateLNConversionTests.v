@@ -3195,6 +3195,66 @@ Proof.
   - apply KSubst.reduce_head_execution; coupled_plain_reduction.
 Qed.
 
+(** The right motive ignores the changed definition. Beta reduction exposes a
+    singleton at the root; testing its false index against the constructor's
+    true index compares a sort with Bool and leaves the case stationary. *)
+Example selected_motive_rejects_a_root_guard_without_unfolding_a_local :
+  let ind := mkInd (MPfile [], "MotiveGuard"%bs) 0 in
+  let bool_info := {| ci_ind := direct_bool; ci_npar := 0; ci_relevance := Relevant |} in
+  let family := Ast.tCase bool_info
+    {| Ast.puinst := []; Ast.pparams := []; Ast.pcontext := [label];
+       Ast.preturn := Ast.tSort (Sort.super Sort.type0); Ast.pinvert := Some [] |}
+    (Ast.tRel 1) [ln_case_branch ty; ln_case_branch direct_B] in
+  let guarded := nested_singleton_type_case direct_false family (Ast.tRel 0) direct_true in
+  let base := [Ast.Env.vass irrelevant_label (Ast.mkApps (Ast.tInd direct_proof []) [direct_false])] in
+  let parameters := [Ast.Env.vass label ty] in
+  let indices := [Ast.Env.vdef label (Ast.tRel 0) ty] in
+  let constructor := heads_ctor [] [] (Ast.tProd label ty (Ast.tApp (Ast.tRel 1) [Ast.tRel 0])) in
+  let declarations := (ind.(inductive_mind), heads_decl ind parameters indices [constructor]) :: direct_env in
+  let info := {| ci_ind := ind; ci_npar := 1; ci_relevance := Relevant |} in
+  let predicate param := {| Ast.puinst := []; Ast.pparams := [param];
+    Ast.pcontext := [label; label]; Ast.preturn := ty; Ast.pinvert := Some [] |} in
+  let beta := Ast.mkApps (Ast.tLambda label ty (Ast.tRel 0)) [direct_B] in
+  match TemplateConversion.template_inductive declarations ind with
+  | Some (md, id) =>
+    match KSubst.case_predicate 1 info md id (predicate direct_B),
+          KSubst.case_predicate 1 info md id (predicate beta) with
+    | Some selected, Some original =>
+      let locals := KSubst.extend_telescope 1 selected (KFull.read_context base) in
+      let input := Ast.mkApps (Ast.tLambda label ty (Ast.lift0 1 (Ast.lift0 2 guarded))) [direct_B] in
+      let reached := KFull.read 3 (Ast.lift0 2 guarded) in
+      selected <> original /\
+      KSubst.reduce_head declarations template_exact_universes (fun _ => true) locals Relevant
+        (KFull.read 3 input) ↦ reached /\
+      match KSubst.prepare_singleton_request declarations template_exact_universes locals Relevant reached with
+      | Some request => KConv.run_coupled_sorted declarations template_exact_universes (fun _ => true)
+          request.(KSubst.singleton_locals) request.(KSubst.singleton_left)
+          request.(KSubst.singleton_right) ↦ Some false /\
+          KConv.expose_coupled declarations template_exact_universes (fun _ => true) locals Relevant
+            (KFull.read 3 input) ↦ reached
+      | None => False end
+    | _, _ => False end
+  | None => False end.
+Proof.
+  cbv zeta. split; [discriminate|].
+  lazymatch goal with |- ?prefix /\ _ =>
+    assert (ordinary : prefix) by (apply KSubst.reduce_head_execution; coupled_plain_reduction)
+  end. split; [exact ordinary|].
+  lazymatch goal with
+    | |- match ?query with Some _ => _ | None => _ end =>
+      let request := eval vm_compute in query in change query with request
+    end. cbv iota.
+  lazymatch goal with |- ?verdict /\ _ =>
+    assert (rejects : verdict) by (unfold KConv.run_coupled_sorted; enter_coupled_graph; coupled_graph)
+  end. split; [exact rejects|].
+  eapply KConv.expose_coupled_stop; [exact ordinary|].
+  apply KSubst.prepare_singleton_request_observes.
+  lazymatch goal with |- KSubst.execute_singleton_request _ ?plan ↦ _ =>
+    let prepared := eval vm_compute in plan in change plan with prepared
+  end. cbn [KSubst.execute_singleton_request].
+  eapply hasdef_bind; [exact rejects|apply hasdef_ret].
+Qed.
+
 Example kernel_coupled_comparison_checks_an_applied_stuck_case :
   let predicate :=
     {| Ast.puinst := []; Ast.pparams := []; Ast.pcontext := [label];
@@ -3983,6 +4043,84 @@ Proof.
 Qed.
 End EncodedObservations.
 End ConvertibleDefinitionContexts.
+
+Module RejectedSingletonReceiver.
+From Stdlib Require Import Lia PeanoNat.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormalCertificate
+  PCUICNormalInjectivity PCUICNormalSound PCUICNormalComplete PCUICNormalCoreSize PCUICNormalComparisonInduction.
+From MetaRocq.UntypedSafeChecker Require UntypedCompleteness.
+From MetaRocq.Utils Require Import MRProd.
+Import PCUICEnvironment TypingCertificates.
+Local Open Scope pcuic.
+Section Descent.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hNorm : DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ).
+
+(** A stopped irrelevant case keeps both tested forms in its neutral form.
+    Recover the bound for the certificates of the actual guard request; its
+    case-data witness may differ from the one inside the neutral certificate. *)
+Local Lemma stopped_case_guard_core_bound Γ ci p c brs n T s
+    (neutral : TypingCertificates.deep_neutral Σ Γ (tCase ci p c brs) n T s)
+    (d : TypingCertificates.irrelevant_case_data Σ Γ ci p c brs) nl nr
+    (left : TypingCertificates.deep_type Σ (TypingCertificates.ic_context d)
+      (TypingCertificates.ic_left d) nl d.(TypingCertificates.ic_sort))
+    (right : TypingCertificates.deep_type Σ (TypingCertificates.ic_context d)
+      (TypingCertificates.ic_right d) nr d.(TypingCertificates.ic_sort)) :
+  Nat.max (nf_core_size nl) (nf_core_size nr) < nf_core_size n.
+Proof.
+  destruct (PCUICNormalComplete.normal_derivation_neutral_case_irrel wfΣ _ neutral d)
+    as (pars & ctx & ret & bs & scr & l & h & ->).
+  destruct (PCUICNormalSound.normal_derivation_neutral_case_irrel_inv neutral)
+    as (ci' & p' & c' & brs' & recorded & ni & ps & same & _ & _ & _ & _ & _ &
+      savedL & savedR & _).
+  injection same as <- <- <- <-.
+  rewrite (PCUICNormalComplete.ic_context_unique wfΣ recorded d),
+    (PCUICNormalComplete.ic_left_unique wfΣ recorded d) in savedL.
+  rewrite (PCUICNormalComplete.ic_context_unique wfΣ recorded d),
+    (PCUICNormalComplete.ic_right_unique wfΣ recorded d) in savedR.
+  assert (weight : forall Δ X a b u v, TypingCertificates.deep_type Σ Δ X a u ->
+      TypingCertificates.deep_type Σ Δ X b v -> nf_core_size a = nf_core_size b).
+  { intros Δ X a b u v first second.
+    pose proof (typed := TypingCertificates.deep_type_has_type Σ _ _ _ _ first).
+    destruct (PCUICNormalComparisonInduction.joint_comparison_induction wfΣ hNorm hInj hComparison
+      (S (PCUICNormalRenaming.nf_size a))) as [types _].
+    exact (UntypedCompleteness.normal_form_eqb_size _ _ _ (types _ (Nat.lt_succ_diag_r _)
+      _ _ _ _ _ _ _ _ (normal_ctx_bridge_refl (typing_wf_local typed)) first second
+      (conv_Refl _ _ _ _ _ typed))). }
+  rewrite (weight _ _ _ _ _ _ left savedL), (weight _ _ _ _ _ _ right savedR).
+  cbn [nf_core_size]. lia.
+Qed.
+
+(** A stopped application retains the function's neutral form. If the
+    function is a rejected singleton, its actual guard operands are smaller
+    than the application even when the singleton has a product carrier. *)
+Example stopped_application_guard_core_bound Γ na sA sB A B ci p c brs a
+    rel u v f dom cod arg T s
+    (application : TypingCertificates.deep_neutral Σ Γ
+      (tApp na sA sB A B (tCase ci p c brs) a)
+      (nfApp rel u v f dom cod arg) T s)
+    (d : TypingCertificates.irrelevant_case_data Σ Γ ci p c brs) nl nr
+    (left : TypingCertificates.deep_type Σ (TypingCertificates.ic_context d)
+      (TypingCertificates.ic_left d) nl d.(TypingCertificates.ic_sort))
+    (right : TypingCertificates.deep_type Σ (TypingCertificates.ic_context d)
+      (TypingCertificates.ic_right d) nr d.(TypingCertificates.ic_sort)) :
+  Nat.max (nf_core_size nl) (nf_core_size nr) < nf_core_size (nfApp rel u v f dom cod arg).
+Proof.
+  destruct (PCUICNormalSound.normal_derivation_neutral_app_inv application)
+    as (binder & domain & range & receiver & argument & sort & carrier &
+      same & _ & _ & _ & neutral & _).
+  injection same as <- <- <- <- <- <- <-.
+  pose proof (smaller := stopped_case_guard_core_bound Γ ci p c brs f carrier sort
+    neutral d nl nr left right).
+  cbn [nf_core_size]. lia.
+Qed.
+End Descent.
+End RejectedSingletonReceiver.
 
 Module SortedNeutralRebuild.
 From Stdlib Require Import Lia.

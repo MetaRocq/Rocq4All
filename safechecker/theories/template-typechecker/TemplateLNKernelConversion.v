@@ -34241,6 +34241,160 @@ Proof.
       (typing_unique wfΣ under _ _ _ right_at_left ownR))).
 Qed.
 
+(** The right motive executes in the left predicate context. Recomputing its
+    certificate there preserves the size of its normal form even when local
+    definition bodies, reduction traces, and singleton guards change. *)
+Local Lemma case_return_core_bound source target ci p c brs n T s md id :
+  TypingCertificates.deep_neutral Σ source (tCase ci p c brs) n T s ->
+  declared_inductive Σ ci.(ci_ind) md id ->
+  normal_ctx_bridge Σ target (source ,,, case_predicate_context ci.(ci_ind) md id p) ->
+  forall X m u, TypingCertificates.deep_type Σ target X m u ->
+  Σ ⨾ target ⊢ X ≡ p.(preturn) : tSort u ->
+  nf_core_size m < nf_core_size n.
+Proof.
+  intros parent declared move X m u rebuilt related.
+  destruct (UntypedCaseCompleteness.case_certificates wfΣ hInj hNorm
+    _ parent source ci p c brs n T s eq_refl)
+    as [md' id' declared' _ _ [ret [original smaller]] _].
+  destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared)
+    (declared_inductive_to_gen (wfΣ := wfΣ) declared')) as [<- <-].
+  destruct (PCUICNormalComparisonInduction.joint_comparison_induction wfΣ hNorm hInj hComparison
+    (S (PCUICNormalRenaming.nf_size m))) as [types _].
+  pose proof (agrees := types _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _ _ move
+    rebuilt original related).
+  now rewrite (UntypedCompleteness.normal_form_eqb_size _ _ _ agrees).
+Qed.
+
+Local Lemma case_motive_semantic_descent Γ Λ Δ ci p q c d brs brs' A B n m s r md id :
+  ranked_context (Σ := Σ) Λ Γ -> ranked_context (Σ := Σ) Δ Γ ->
+  TypingCertificates.deep_neutral Σ Λ (tCase ci p c brs) n A s ->
+  TypingCertificates.deep_neutral Σ Δ (tCase ci q d brs') m B r ->
+  declared_inductive Σ ci.(ci_ind) md id ->
+  PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) p.(puinst) q.(puinst) ->
+  ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ
+    (p.(pparams) ++ p.(pindices)) (q.(pparams) ++ q.(pindices))
+    (List.rev (ind_telescope md id p.(puinst))) ∥ ->
+  let under := Γ ,,, case_predicate_context ci.(ci_ind) md id p in
+  ∥ { l & { h & TypingCertificates.deep_type Σ under p.(preturn) l p.(psort) ×
+    TypingCertificates.deep_type Σ under q.(preturn) h q.(psort) ×
+    (nf_core_size l < nf_core_size n) × (nf_core_size h < nf_core_size m) }} ∥.
+Proof.
+  intros viewL viewR left right declared instances indices under.
+  pose proof (typedL := (ranked_to_target _ _ viewL).2.1 [] _ _
+    (TypingCertificates.normal_derivation_typing Σ _ left)).
+  pose proof (typedR := (ranked_to_target _ _ viewR).2.1 [] _ _
+    (TypingCertificates.normal_derivation_typing Σ _ right)).
+  destruct (case_return (sq wfΣ) declared (sq typedL)) as [retL].
+  destruct (case_return (sq wfΣ) declared (sq typedR)) as [retR].
+  destruct (case_predicate_ctx_conv (sq wfΣ) instances declared (sq typedL) (sq typedR) indices)
+    as [contexts].
+  pose proof (change_fields := EC.ctx_moves_of_conv wfΣ (typing_wf_local retL) (typing_wf_local retR) contexts).
+  pose proof (typed := EC.ctx_moves_typing wfΣ change_fields retR).
+  destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm retL) as [l certL].
+  destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm typed) as [h certR].
+  pose (fieldsL := case_predicate_context ci.(ci_ind) md id p).
+  pose (fieldsR := case_predicate_context ci.(ci_ind) md id q).
+  pose proof (extL := ranked_context_extend Λ Γ fieldsL viewL).
+  pose proof (extR := ranked_context_extend Δ Γ fieldsR viewR).
+  pose proof (movesL := ranked_context_moves _ _ extL
+    ((ranked_to_source _ _ extL).1 [] (typing_wf_local retL)) (typing_wf_local retL)).
+  pose proof (movesR := ranked_context_moves _ _ extR
+    ((ranked_to_source _ _ extR).1 [] (typing_wf_local retR)) (typing_wf_local retR)).
+  apply sq. exists l, h. split; [exact certL|split; [exact certR|split]].
+  - exact (case_return_core_bound Λ under ci p c brs n A s md id left declared
+      (EC.ctx_moves_bridge (EC.ctx_moves_sym movesL)) _ l _ certL (conv_Refl _ _ _ _ _ retL)).
+  - exact (case_return_core_bound Δ under ci q d brs' m B r md id right declared
+      (EC.ctx_moves_bridge (EC.ctx_moves_trans change_fields (EC.ctx_moves_sym movesR)))
+      _ h _ certR (conv_Refl _ _ _ _ _ typed)).
+Qed.
+
+(** Guard comparison uses the case's result type lifted into its branch
+    context. Its left operand therefore has the same core size as any
+    certified carrier assigned to this receiver, including inside a frame. *)
+Local Lemma singleton_guard_carrier_core_size Γ ci p c brs T nT s
+    (d : TypingCertificates.irrelevant_case_data Σ Γ ci p c brs) l
+    (carrier : TypingCertificates.deep_type Σ Γ T nT s)
+    (left : TypingCertificates.deep_type Σ (TypingCertificates.ic_context d)
+      (TypingCertificates.ic_left d) l d.(TypingCertificates.ic_sort)) :
+  typing Σ Γ (tCase ci p c brs) T -> nf_core_size l = nf_core_size nT.
+Proof.
+  intro typed.
+  pose (fields := (case_branch_result ci d.(TypingCertificates.ic_mdecl)
+    d.(TypingCertificates.ic_idecl) p d.(TypingCertificates.ic_branch)
+    d.(TypingCertificates.ic_cdecl)).1).
+  pose proof (sorted := PCUICWeakeningTyp.weakening Σ Γ _ _ _ wfΣ
+    (TypingCertificates.ic_context_wf d) typed).
+  pose proof (assigned := PCUICWeakeningTyp.weakening Σ Γ _ _ _ wfΣ
+    (TypingCertificates.ic_context_wf d) (TypingCertificates.ic_case_typing d)).
+  pose proof (chain := PCUICAnnotatedTypingUnique.typing_unique wfΣ _ _ _ _ sorted assigned).
+  change (Chain Σ (TypingCertificates.ic_context d) (lift0 (length fields) T)
+    (TypingCertificates.ic_left d)) in chain.
+  pose proof (lifted := PCUICNormalCertificateRename.deep_type_lift (wfΣ := wfΣ)
+    (Ξ := fields) (TypingCertificates.ic_context_wf d) carrier).
+  pose proof (matches := PCUICNormalizationCompleteness.certified_type_chain_agreement
+    wfΣ hNorm hInj hComparison _ _ _ chain _ _ _ _ lifted left).
+  rewrite <- (UntypedNeutralCompleteness.nf_core_size_rename (PCUICSigmaCalculus.lift_renaming (length fields) 0) nT).
+  symmetry. eapply PCUICNormalCoreSize.el_gen_core; [apply Nat.le_refl| |exact matches].
+  intros z w small same. exact (PCUICNormalCoreSize.normal_form_eqb_core Σ _ z w small same).
+Qed.
+
+Local Lemma sorted_singleton_left_core_size Γ ci p c brs u
+    (d : TypingCertificates.irrelevant_case_data Σ Γ ci p c brs) l
+    (left : TypingCertificates.deep_type Σ (TypingCertificates.ic_context d)
+      (TypingCertificates.ic_left d) l d.(TypingCertificates.ic_sort)) :
+  typing Σ Γ (tCase ci p c brs) (tSort u) -> nf_core_size l = 1.
+Proof.
+  intro typed.
+  pose proof (valid := type_Sort Σ Γ u
+    (typing_wf_local typed) (typing_wf_sort wfΣ typed)).
+  pose (red := TypingCertificates.dn_red_type Σ _ (tSort u) (tSort u) (Sort.super u)
+    valid (TypingCertificates.dn_red_refl Σ _ _) (TypingCertificates.dn_whnf_sort Σ _ u)
+    (conv_refl_sort valid)).
+  pose (code := TypingCertificates.dn_type_red Σ _ _ _ _ _ red
+    (TypingCertificates.dn_type_sort Σ _ u (Sort.super u) valid
+      (PCUICNormalForms.normal_sort_eqb_refl Σ _))).
+  exact (singleton_guard_carrier_core_size Γ ci p c brs (tSort u) (PCUICNormalForms.nfSort u) (Sort.super u)
+    d l code left typed).
+Qed.
+
+(** At the root of a sorted term the guard comparison is a smaller task for
+    every enclosing neutral case. The left guard form alone determines the
+    task size, also when the right operand is large and comparison rejects. *)
+Local Lemma sorted_case_guard_exposure_below Γ Y ci p c brs u parent
+    (d : TypingCertificates.irrelevant_case_data Σ Γ ci p c brs) l h
+    (left : TypingCertificates.deep_type Σ (TypingCertificates.ic_context d)
+      (TypingCertificates.ic_left d) l d.(TypingCertificates.ic_sort))
+    (right : TypingCertificates.deep_type Σ (TypingCertificates.ic_context d)
+      (TypingCertificates.ic_right d) h d.(TypingCertificates.ic_sort)) :
+  typing Σ Γ (tCase ci p c brs) (tSort u) -> 1 < parent ->
+  (forall task, UntypedCompleteness.task_size task < parent -> coupled_task_progress task) ->
+  H.reduce_head declarations universes transparent (locals Γ) Relevant (quote Γ Y) ↦
+    quote Γ (tCase ci p c brs) ->
+  let advance := (PCUICNormalForms.normal_case_guard Σ d.(TypingCertificates.ic_cdecl) l h &&
+    negb (eqb_template_term (trans (tCase ci p c brs)) (trans (TypingCertificates.ic_reduct d))))%bool in
+  if advance then forall head, carried_head Γ (TypingCertificates.ic_reduct d) head -> carried_head Γ Y head
+  else carried_head Γ Y (tCase ci p c brs).
+Proof.
+  intros typed room earlier prefix advance.
+  pose proof (progress := coupled_type_child_progress _ _ _ _ _ _ parent left
+    (TypingCertificates.ic_left_typing d) (TypingCertificates.ic_right_typing d)
+    ltac:(now rewrite (sorted_singleton_left_core_size _ _ _ _ _ _ d _ left typed)) earlier).
+  pose proof (observed := sorted_guard_verdict_from_progress _ _ _ _ _ _ left right progress).
+  pose (data := PCUICCertifiedHeadComputation.computational_case_data wfΣ Γ ci p c brs d).
+  destruct (H.contract_certified_singleton wfΣ declarations
+    (run_coupled_sorted declarations universes transparent) Γ ci p c brs _ data
+    (PCUICNormalForms.normal_form_eqb Σ l h) translated d.(TypingCertificates.ic_case_typing)
+    (fun _ => observed)) as [_ contracted].
+  change (H.contract_singleton_in_head declarations universes
+    (run_coupled_sorted declarations universes transparent) (locals Γ) Relevant
+    (quote Γ (tCase ci p c brs)) ↦
+    (if advance then Some (quote Γ (TypingCertificates.ic_reduct d)) else None)) in contracted.
+  destruct advance.
+  - intros head continued.
+    exact (expose_coupled_advance declarations universes transparent (locals Γ) _ _ _ _ prefix contracted continued).
+  - exact (expose_coupled_stop declarations universes transparent (locals Γ) _ _ prefix contracted).
+Qed.
+
 Local Definition ranked_case_children_when
     (pending_motive : context -> context -> term -> term -> nat -> Prop)
     (pending : context -> term -> sort -> nat -> Prop) Γ Λ Δ budget :=
@@ -34258,6 +34412,7 @@ Local Definition ranked_case_children_when
     (∥ Σ ⨾ Γ ⊢ c ≡ d :
       tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) ∥ ->
     let under := Γ ,,, case_predicate_context ci.(ci_ind) md id p in
+    ((forall task, UntypedCompleteness.task_size task < nf_core_size n -> coupled_task_progress task) \/
     (forall nctx nret mret
       (fields : TypingCertificates.deep_context Σ Λ (case_predicate_context ci.(ci_ind) md id p) nctx)
       (retL : TypingCertificates.deep_type Σ (Λ ,,, case_predicate_context ci.(ci_ind) md id p)
@@ -34274,7 +34429,10 @@ Local Definition ranked_case_children_when
       case_type_over_budget (Λ ,,, case_predicate_context ci.(ci_ind) md id p) under p.(preturn) q.(preturn) q.(psort)
         (case_context_cost fields + PCUICCertifiedComparisonOrder.certified_derivation_size _ retL)
       (budget - case_context_cost fields) budget ->
-      coupled_value_progress under p.(preturn) q.(preturn)) /\
+      forall l h, TypingCertificates.deep_type Σ under p.(preturn) l p.(psort) ->
+      TypingCertificates.deep_type Σ under q.(preturn) h q.(psort) ->
+      Nat.max (nf_core_size l) (nf_core_size h) < Nat.max (nf_core_size n) (nf_core_size m) ->
+      coupled_value_progress under p.(preturn) q.(preturn))) /\
     (∥ Chain Σ under p.(preturn) q.(preturn) ∥ ->
       ranked_case_unmatched_branches_when pending Γ Λ Δ ci md id p q budget)).
 
@@ -34798,9 +34956,20 @@ Proof.
     apply (ranked_case_motives Γ Λ Δ _ _ _ _ _ _ _ A B n m s r budget left right
       md id rawmd rawid contextL contextR outer_bound declared found instances indices).
     + intros nctx nret mret fields retL retR smaller.
-      exact (ranked_case_motive_children Γ Λ Δ _ _ _ _ _ _ _ X Y md id budget pending_motive
+      destruct (case_motive_semantic_descent Γ Λ Δ _ _ _ _ _ _ _ _ _ _ _ _ _ md id
+        contextL contextR left right declared instances indices)
+        as [(l & h & normalizedL & normalizedR & smallerL & smallerR)].
+      destruct motives as [earlier|residual].
+      * exact (coupled_type_child_progress _ _ _ _ _ _ _ normalizedL
+          (TypingCertificates.deep_type_has_type Σ _ _ _ _ normalizedL)
+          (TypingCertificates.deep_type_has_type Σ _ _ _ _ normalizedR) smallerL earlier).
+      * refine (ranked_case_motive_children Γ Λ Δ _ _ _ _ _ _ _ X Y md id budget pending_motive
         contextL contextR typedL typedR declared instances indices case_heads motive_values definition_motives
-        nctx nret mret fields retL retR smaller (motives nctx nret mret fields retL retR ltac:(lia))).
+        nctx nret mret fields retL retR smaller _).
+        intros distinct ordinary changed path over_budget.
+        apply (residual nctx nret mret fields retL retR ltac:(lia)
+          distinct ordinary changed path over_budget l h normalizedL normalizedR).
+        lia.
     + intro chain.
       apply (ranked_replay_case_branches Γ Λ Δ _ _ _ _ _ _ _ A B n m s r budget left right
         md id rawmd rawid contextL contextR outer_bound declared found).
