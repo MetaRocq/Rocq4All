@@ -2564,6 +2564,82 @@ Proof.
   - unfold TemplateDeltaFreeWork.local_calls, TemplateDeltaFreeWork.split_calls. counted_execution.
 Qed.
 
+(** The right motive reads the changed definition. In the source the read
+    reaches the outer sort by ordinary reduction. In the selected telescope
+    the same read executes the nested singleton guard before reaching it. *)
+Example changed_telescope_guard_reaches_a_shared_sort :
+  let prefix := KFull.read_context kernel_singleton_context in
+  let fields body := [TemplateBasicAst.map_decl (KFull.read 1)
+    (Ast.Env.vdef label body (Ast.tSort (Sort.super Sort.type0)))] in
+  let input := KFull.read 2 (Ast.mkApps
+    (Ast.tLambda label (Ast.tSort (Sort.super Sort.type0)) (Ast.tRel 0)) [Ast.tRel 0]) in
+  let head := KFull.read 1 ty in
+  let reached body := KConv.exposure_reaches_shared_head direct_env template_exact_universes
+    (fun _ => true) prefix (fields body) input head in
+  reached ty /\ reached nested_singleton_sort_carrier.
+Proof.
+  cbv zeta. split.
+  - exists (KFull.read 2 (Ast.mkApps
+      (Ast.tLambda label (Ast.tSort (Sort.super Sort.type0)) (Ast.tRel 0)) [Ast.tRel 0])).
+    split; [apply KConv.singleton_prefix_refl|].
+    apply KSubst.reduce_head_execution. coupled_plain_reduction.
+  - exists (KFull.read 2 ty). split.
+    + lazymatch goal with |- _ _ _ _ ?ctx _ _ =>
+        let prepared := eval vm_compute in
+          (KSubst.prepare_singleton_request direct_env template_exact_universes ctx Relevant
+            (KFull.read 2 (Ast.lift0 1 nested_singleton_sort_carrier))) in
+        lazymatch prepared with Some ?computed =>
+          eapply KConv.singleton_prefix_advance with (plan := computed) (exposed := KFull.read 2 (Ast.lift0 1 nested_singleton_sort_carrier))
+        end
+      end.
+      * apply KSubst.reduce_head_execution. coupled_plain_reduction.
+      * reflexivity.
+      * unfold KConv.run_coupled_sorted. enter_coupled_graph; coupled_graph.
+      * reflexivity.
+      * apply KConv.singleton_prefix_refl.
+    + apply KSubst.reduce_head_execution. coupled_plain_reduction.
+Qed.
+
+Local Lemma shared_head_at_ordinary_stop (prefix fields : KFull.context) input head stop :
+  KSubst.reduce_head direct_env template_exact_universes (fun _ => true)
+    (List.app fields prefix) Relevant input ↦ stop ->
+  KSubst.prepare_singleton_request direct_env template_exact_universes
+    (List.app fields prefix) Relevant stop = None ->
+  KConv.exposure_reaches_shared_head direct_env template_exact_universes (fun _ => true)
+    prefix fields input head -> KFull.weaken (List.length prefix) (List.length fields) head = stop.
+Proof.
+  intros seen unavailable [last [steps final]].
+  destruct steps as [input|input exposed plan next last ordinary prepared accepted advanced tail].
+  - destruct seen as [defined fixed]. exact (eq_trans (eq_sym (proj2 final defined)) (fixed defined)).
+  - destruct ordinary as [defined fixed].
+    assert (same : exposed = stop) by exact (eq_trans (eq_sym (fixed defined)) (proj2 seen defined)).
+    now rewrite same, unavailable in prepared.
+Qed.
+
+(** The two stored products compare equal, but weak-head exposure retains
+    the beta-redex inside one codomain. A shared outer head is unavailable. *)
+Example convertible_stored_products_have_distinct_outer_heads :
+  let beta := Ast.mkApps (Ast.tLambda label (Ast.tSort (Sort.super Sort.type0)) (Ast.tRel 0)) [ty] in
+  let product body := Ast.tProd label ty body in
+  let fields body := KFull.read_context [Ast.Env.vdef label (product body) (Ast.tSort (Sort.super Sort.type0))] in
+  let reached body head := KConv.exposure_reaches_shared_head direct_env template_exact_universes (fun _ => true)
+    [] (fields body) (KFull.read 1 (Ast.tRel 0)) head in
+  KConv.run_coupled_sorted direct_env template_exact_universes (fun _ => true) []
+    (KFull.read 0 (product ty)) (KFull.read 0 (product beta)) ↦ Some true /\
+  ~ exists head, reached ty head /\ reached beta head.
+Proof.
+  cbv zeta. split.
+  - unfold KConv.run_coupled_sorted. enter_coupled_graph; coupled_graph.
+  - intros [head [one two]].
+    eapply shared_head_at_ordinary_stop in one.
+    2: { apply KSubst.reduce_head_execution. coupled_plain_reduction. }
+    2: { reflexivity. }
+    eapply shared_head_at_ordinary_stop in two.
+    2: { apply KSubst.reduce_head_execution. coupled_plain_reduction. }
+    2: { reflexivity. }
+    pose proof (distinct := eq_trans (eq_sym one) two). discriminate distinct.
+Qed.
+
 Example kernel_coupled_comparison_replays_the_nested_singleton_guard :
   KConv.run_coupled direct_env template_exact_universes (fun _ => false)
     (KFull.read_context nested_singleton_sort_locals)
@@ -4103,6 +4179,45 @@ Proof.
 Qed.
 End EncodedObservations.
 End ConvertibleDefinitionContexts.
+
+Module GuardDefinitionSuffix.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst.
+Import PCUICAst.
+
+Section GuardSuffixRegression.
+  Context (Γ : context) (na : aname) (s : sort).
+  Let T := tSort s.
+  Let decl := vdef na (Sort.super (Sort.super s)) T (tSort (Sort.super s)).
+  Let base := decl :: Γ.
+  (** The left operand reads the oldest of three definitions. Exactly the
+      two more recent declarations may be deleted by the guard replay. *)
+  Example guard_replay_keeps_the_referenced_definition Δ L R :
+    KConv.guard_definition_suffix (decl :: decl :: base) (tRel 2) (tSort s) Δ L R ->
+    KConv.guard_needs_last_definition Δ L R ->
+    Δ = base /\ L = tRel 0 /\ R = tSort s.
+  Proof.
+    intros path. remember (decl :: decl :: base) as start eqn:e in path.
+    remember (tRel 2) as lhs eqn:l in path. remember (tSort s) as rhs eqn:r in path.
+    destruct path as [G X Y|G binder u body A X Y Δ L R path]; subst.
+    - cbn [KConv.guard_needs_last_definition]. intros [bad|bad]; exfalso; apply bad; reflexivity.
+    - inversion e; subst. destruct X; cbn in l; try discriminate l.
+      injection l as l. simpl in l. subst. destruct Y; cbn in r; try discriminate r.
+      injection r as r. subst.
+      remember (decl :: base) as mid eqn:e2 in path.
+      remember (tRel 1) as lhs eqn:l2 in path. remember (tSort s) as rhs eqn:r2 in path.
+      destruct path as [G X Y|G binder u body A X Y Δ L R path]; subst.
+      + cbn [KConv.guard_needs_last_definition]. intros [bad|bad]; exfalso; apply bad; reflexivity.
+      + inversion e2; subst. destruct X; cbn in l2; try discriminate l2.
+        injection l2 as ix. simpl in ix. subst. destruct Y; cbn in r2; try discriminate r2.
+        injection r2 as sx. subst.
+        remember base as last eqn:e3 in path. remember (tRel 0) as lhs eqn:l3 in path.
+        remember (tSort s) as rhs eqn:r3 in path.
+        destruct path as [G X Y|G binder u body A X Y Δ L R path]; subst.
+        * intros _. repeat split.
+        * destruct X; discriminate l3.
+  Qed.
+End GuardSuffixRegression.
+End GuardDefinitionSuffix.
 
 Module RejectedSingletonReceiver.
 From Stdlib Require Import Lia PeanoNat.

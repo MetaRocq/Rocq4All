@@ -7475,6 +7475,279 @@ Proof.
     kept).
 Qed.
 
+(** Recover the execution before insertion, including the answer to every
+    exposure. A comparison continuation can inspect that answer to decide
+    which binder or case telescope to open next. *)
+Local Definition reflects_inserted_graph q (answer : kernel_response q) : Prop :=
+  forall original (same : moved_kernel_request insert shift original = q),
+    includes_context prefix (kernel_locals original) ->
+    exists v, graph step original v /\
+      eq_rect _ kernel_response (moved_reply insert shift original v) _ same = answer.
+
+Local Lemma reflect_comparison_tree {A B} (R : A -> B -> Prop) source target result :
+  kernel_tree_moves insert shift R source target ->
+  calls_in (fun req => includes_context prefix (kernel_locals req)) source ->
+  orec_returns_with step reflects_inserted_graph target result ->
+  exists v, R v result /\ orec_returns step source v.
+Proof.
+  intro moves. induction moves in result |- *; intros within observed.
+  - apply orec_returns_with_ret_inv in observed as <-.
+    exists lhs. split; [assumption|constructor].
+  - destruct within as [called within].
+    apply orec_returns_with_call_inv in observed as [reply [_ [child continued]]].
+    destruct (child query eq_refl called) as [v [before_child <-]].
+    destruct (H0 v _ (within v) continued) as [last [same ran]].
+    exists last. split; [exact same|]. eapply returns_call; eassumption.
+Qed.
+
+Local Lemma ordinary_reflect_insertion locals rel subject endpoint :
+  includes_context prefix locals ->
+  H.reduce_head declarations universes unfolds (insert locals) rel (weakened subject) ↦ endpoint ->
+  exists v, H.reduce_head declarations universes unfolds locals rel subject ↦ v /\ weakened v = endpoint.
+Proof.
+  intros [opened ->]. rewrite quoted_prefix, K.insert_context_at_prefix.
+  apply (H.reduce_head_reflect_insertion wfΣ declarations translated
+    universes unfolds (trans_local base) extra opened (scoped_translated_context base formed)).
+Qed.
+
+Local Lemma exposure_reflect_insertion locals rel subject result :
+  includes_context prefix locals ->
+  orec_returns_with step reflects_inserted_graph
+    (step (exposure_request (insert locals) rel (weakened subject))) result ->
+  exists v, graph step (exposure_request locals rel subject) v /\ weakened v = result.
+Proof.
+  intros kept observed. destruct rel.
+  2: { cbn [kernel_step expose_in_kernel] in observed.
+       apply orec_returns_with_ret_inv in observed as <-. exists subject. split; [constructor|reflexivity]. }
+  cbn [kernel_step expose_in_kernel] in observed.
+  apply lift_bind_with_inv in observed as [after [reduced observed]].
+  destruct (ordinary_reflect_insertion locals Relevant subject after kept reduced) as [before [replay <-]].
+  rewrite (prepare_under_insertion locals Relevant before kept) in observed.
+  destruct (H.prepare_singleton_request declarations universes locals Relevant before) as [plan|] eqn:planned.
+  2: { apply orec_returns_with_ret_inv in observed as <-. exists before. split; [|reflexivity].
+       apply orec_returns_graph. cbn [kernel_step expose_in_kernel].
+       eapply orec_returns_bind; [exact (o_lift_returns _ _ _ replay)|].
+       rewrite planned. constructor. }
+  cbn [option_map H.singleton_locals H.singleton_left H.singleton_right H.singleton_finish] in observed.
+  apply orec_returns_with_call_inv in observed as [decision [_ [guard continued]]].
+  pose (request := sorted_comparison_request plan.(H.singleton_locals) plan.(H.singleton_left) plan.(H.singleton_right)).
+  destruct (guard request eq_refl (singleton_extends_prefix locals Relevant before plan kept planned))
+    as [b [compared equal]]. change (b = decision) in equal. subst decision.
+  assert (finish : forall v, orec_returns step
+    (match b with
+     | Some true => match H.singleton_finish plan tt with
+                    | Some next => o_rec (exposure_request locals Relevant next) o_ret
+                    | None => o_ret before end
+     | _ => o_ret before end) v ->
+     graph step (exposure_request locals Relevant subject) v).
+  { intros v last. apply orec_returns_graph. cbn [kernel_step expose_in_kernel].
+    eapply orec_returns_bind; [exact (o_lift_returns _ _ _ replay)|]. rewrite planned.
+    eapply returns_call; [exact compared|exact last]. }
+  destruct b as [[|]|]; try (apply orec_returns_with_ret_inv in continued as <-;
+    exists before; split; [apply finish; constructor|reflexivity]).
+  destruct (H.singleton_finish plan tt) as [next|].
+  2: { apply orec_returns_with_ret_inv in continued as <-.
+       exists before. split; [apply finish; constructor|reflexivity]. }
+  apply orec_returns_with_call_inv in continued as [moved [_ [child returned]]].
+  apply orec_returns_with_ret_inv in returned as <-.
+  destruct (child (exposure_request locals Relevant next) eq_refl kept) as [v [ran same]].
+  exists v. split; [apply finish; eapply returns_call; [exact ran|constructor]|exact same].
+Qed.
+
+Lemma kernel_insertion_reflection q answer :
+  graph step q answer -> reflects_inserted_graph q answer.
+Proof.
+  apply graph_strong_ind. intros target result _ observed original same kept.
+  subst target. destruct original as [query|locals lhs rhs|locals rel subject].
+  - assert (valid : match query with
+      | compare locals _ _ | compare_neutral locals _ _ => includes_context prefix locals
+      end) by (destruct query; exact kept).
+    pose proof (comparison_kernel_step_moves insert shift unshift unshift_shift declarations universes
+      (includes_context prefix) relevance_under_insertion insertion_shortcut
+      (fun locals lhs rhs kept => neutral_under_insertion locals kept lhs rhs)
+      (fun locals na dom lhs rhs kept => inserted_binder locals kept na dom lhs rhs)
+      (H.eta_body_map_free shift) unfolds query valid inferred_comparison_replays) as moves.
+    destruct (reflect_comparison_tree _ _ _ _ moves (ordinary_comparison_calls query kept) observed)
+      as [v [same ran]]. exists v. split; [now apply orec_returns_graph|exact same].
+  - destruct (reflect_comparison_tree _ _ _ _ (sorted_step_under_insertion locals lhs rhs kept)
+      (sorted_comparison_calls locals lhs rhs kept) observed) as [v [same ran]].
+    exists v. split; [now apply orec_returns_graph|exact same].
+  - exact (exposure_reflect_insertion locals rel subject result kept observed).
+Qed.
+
+Local Definition insertion_edges {p q} (before : kernel_tree p) (after : kernel_tree q) :=
+  (forall z, orec_lt step z before -> includes_context prefix (kernel_locals z) /\ orec_lt step (moved_kernel_request insert shift z) after) /\
+  (forall z, orec_lt step z after -> exists y,
+    moved_kernel_request insert shift y = z /\ includes_context prefix (kernel_locals y) /\ orec_lt step y before).
+
+Local Lemma insert_tree_edges p q R (before : kernel_tree p) (after : kernel_tree q) :
+  kernel_tree_moves insert shift R before after -> calls_in (fun req => includes_context prefix (kernel_locals req)) before -> insertion_edges before after.
+Proof.
+  intro moves. induction moves; intro within.
+  - split; intros z impossible; now apply orec_lt_ret_inv in impossible.
+  - destruct within as [called within]. split.
+    + intros z edge. apply orec_lt_rec_inv in edge as [<-|(v & ran & edge)]; [split; [exact called|constructor]|].
+      destruct (proj1 (H0 v (within v)) _ edge) as [kept child]. split; [exact kept|].
+      eapply rec_lt; [exact (kernel_insertion_observation _ _ ran called)|].
+      exact child.
+    + intros z edge. apply orec_lt_rec_inv in edge as [<-|(w & ran & edge)].
+      * exists query. repeat split; try assumption; constructor.
+      * destruct (kernel_insertion_reflection _ _ ran query eq_refl called) as [v [before_child <-]].
+        destruct (proj2 (H0 v (within v)) _ edge) as [y [same [kept child]]].
+        exists y. split; [exact same|]. split; [exact kept|]. eapply rec_lt; eassumption.
+Qed.
+
+Local Lemma lift_bind_edges p child {A} (m : partial A) (next : A -> kernel_tree p) :
+  orec_lt step child (orec_bind (o_lift m) next) <->
+  exists v, m ↦ v /\ orec_lt step child (next v).
+Proof.
+  unfold o_lift; cbn [orec_bind]. split.
+  - intro edge. destruct (orec_lt_guard_inv step edge) as [h sub].
+    exists (value m h). split; [apply (proj2 (hasdef_equiv _ _ h)); reflexivity|exact sub].
+  - intros [v [seen edge]]. destruct seen as [h same]. rewrite <- (same h) in edge. econstructor; exact edge.
+Qed.
+
+Local Definition after_ordinary locals exposed : kernel_tree (exposure_request locals Relevant exposed) :=
+  match H.prepare_singleton_request declarations universes locals Relevant exposed with
+  | Some plan => @o_rec kernel_request kernel_response K.term
+      (sorted_comparison_request plan.(H.singleton_locals) plan.(H.singleton_left) plan.(H.singleton_right))
+      (fun answer => match answer with Some true =>
+        match plan.(H.singleton_finish) tt with
+        | Some next => @o_rec kernel_request kernel_response K.term (exposure_request locals Relevant next) o_ret
+        | None => o_ret exposed end | _ => o_ret exposed end)
+  | None => o_ret exposed end.
+
+Local Lemma converged_continuation_edges locals subject target exposed : includes_context prefix locals ->
+  insertion_edges (p := exposure_request locals Relevant subject)
+    (q := exposure_request (insert locals) Relevant target)
+    (after_ordinary locals exposed) (after_ordinary (insert locals) (weakened exposed)).
+Proof.
+  intro kept. apply (insert_tree_edges (exposure_request locals Relevant subject) (exposure_request (insert locals) Relevant target) (fun x y => weakened x = y)).
+  - unfold after_ordinary. rewrite (prepare_under_insertion locals Relevant exposed kept).
+    destruct (H.prepare_singleton_request declarations universes locals Relevant exposed) as [plan|];
+      [|constructor; reflexivity].
+    cbn [option_map H.singleton_locals H.singleton_left H.singleton_right H.singleton_finish].
+    apply (kernel_call_moves _ _ _ (sorted_comparison_request _ _ _)).
+    intros [[|]|]; try (constructor; reflexivity).
+    destruct (H.singleton_finish plan tt) as [next|]; [|constructor; reflexivity].
+    apply (kernel_call_moves _ _ _ (exposure_request locals Relevant next)). intro; constructor; reflexivity.
+  - unfold after_ordinary. destruct (H.prepare_singleton_request declarations universes locals Relevant exposed)
+      as [plan|] eqn:planned; [|exact I].
+    split; [exact (singleton_extends_prefix _ _ _ _ kept planned)|].
+    intros [[|]|]; try exact I. destruct (H.singleton_finish plan tt); [|exact I].
+    split; [exact kept|exact (fun _ => I)].
+Qed.
+
+
+Local Lemma inserted_request_edges original : includes_context prefix (kernel_locals original) ->
+  insertion_edges (step original) (step (moved_kernel_request insert shift original)).
+Proof.
+  intro kept. destruct original as [query|locals lhs rhs|locals rel subject].
+  - assert (valid : match query with
+      | compare locals _ _ | compare_neutral locals _ _ => includes_context prefix locals
+      end) by (destruct query; exact kept).
+    eapply (insert_tree_edges (comparison_request query) (moved_kernel_request insert shift (comparison_request query)) eq).
+    + exact (comparison_kernel_step_moves insert shift unshift unshift_shift declarations universes
+        (includes_context prefix) relevance_under_insertion insertion_shortcut
+        (fun locals lhs rhs kept => neutral_under_insertion locals kept lhs rhs)
+        (fun locals na dom lhs rhs kept => inserted_binder locals kept na dom lhs rhs)
+        (H.eta_body_map_free shift) unfolds query valid inferred_comparison_replays).
+    + exact (ordinary_comparison_calls query kept).
+  - exact (insert_tree_edges (sorted_comparison_request locals lhs rhs) (moved_kernel_request insert shift (sorted_comparison_request locals lhs rhs)) eq _ _ (sorted_step_under_insertion locals lhs rhs kept)
+      (sorted_comparison_calls locals lhs rhs kept)).
+  - destruct rel.
+    2: { split; intros z impossible; exfalso.
+         - exact (@orec_lt_ret_inv _ _ step (exposure_request locals Irrelevant subject) z _ impossible).
+         - exact (@orec_lt_ret_inv _ _ step (exposure_request (insert locals) Irrelevant (weakened subject)) z _ impossible). }
+    pose (before := fun y => lift_bind_edges (exposure_request locals Relevant subject) y
+      (H.reduce_head declarations universes unfolds locals Relevant subject) (after_ordinary locals)).
+    pose (after := fun y => lift_bind_edges (exposure_request (insert locals) Relevant (weakened subject)) y
+      (H.reduce_head declarations universes unfolds (insert locals) Relevant (weakened subject)) (after_ordinary (insert locals))).
+    split; intros z edge.
+    + destruct (proj1 (before z) edge) as [head [reduced child]].
+      destruct (proj1 (converged_continuation_edges locals subject (weakened subject) head kept) z child) as [within sub].
+      split; [exact within|]. apply (proj2 (after _)). exists (weakened head).
+      split; [exact (ordinary_under_insertion _ _ _ _ kept reduced)|exact sub].
+    + destruct (proj1 (after z) edge) as [head [reduced child]].
+      destruct (ordinary_reflect_insertion _ _ _ _ kept reduced) as [v [observed <-]].
+      destruct (proj2 (converged_continuation_edges locals subject (weakened subject) v kept) z child) as [y [same [within sub]]].
+      exists y. split; [exact same|]. split; [exact within|].
+      apply (proj2 (before _)). exists v. exact (conj observed sub).
+Qed.
+
+Lemma kernel_insertion_accessibility original :
+  includes_context prefix (kernel_locals original) ->
+  (Acc (partial_lt step) original <-> Acc (partial_lt step) (moved_kernel_request insert shift original)).
+Proof.
+  intro kept. split.
+  - intro accessible. induction accessible as [x _ IH] in kept |- *. constructor. intros z edge.
+    destruct (proj2 (inserted_request_edges x kept) z edge) as [y [<- [within child]]].
+    exact (IH y child within).
+  - intro accessible. remember (moved_kernel_request insert shift original) as x eqn:same.
+    induction accessible as [x _ IH] in original, kept, same |- *.
+    subst x. constructor. intros y edge.
+    destruct (proj1 (inserted_request_edges original kept) y edge) as [within moved].
+    exact (IH _ moved y within eq_refl).
+Qed.
+
+(** Compare recursive calls after two ordinary prefixes have reached the same
+    outer term. The prefixes themselves may unfold different local bodies. *)
+Local Lemma converged_exposure_edges locals subject target head :
+  includes_context prefix locals ->
+  H.reduce_head declarations universes unfolds locals Relevant subject ↦ head ->
+  H.reduce_head declarations universes unfolds (insert locals) Relevant target ↦ weakened head ->
+  insertion_edges (step (exposure_request locals Relevant subject))
+    (step (exposure_request (insert locals) Relevant target)).
+Proof.
+  intros kept left right.
+  pose (before := fun y => lift_bind_edges (exposure_request locals Relevant subject) y
+    (H.reduce_head declarations universes unfolds locals Relevant subject) (after_ordinary locals)).
+  pose (after := fun y => lift_bind_edges (exposure_request (insert locals) Relevant target) y
+    (H.reduce_head declarations universes unfolds (insert locals) Relevant target) (after_ordinary (insert locals))).
+  pose proof (children := converged_continuation_edges locals subject target head kept).
+  split; intros z edge.
+  - destruct (proj1 (before z) edge) as [v [[h same] child]].
+    rewrite <- (proj2 left h), (same h) in children.
+    destruct (proj1 children z child) as [within moved]. split; [exact within|].
+    apply (proj2 (after _)). exists (weakened v). split; [|exact moved].
+    rewrite <- (same h), (proj2 left h). exact right.
+  - destruct (proj1 (after z) edge) as [v [[h same] child]].
+    rewrite <- (same h), (proj2 right h) in child.
+    destruct (proj2 children z child) as [y [eq [within sub]]]. exists y.
+    split; [exact eq|]. split; [exact within|]. apply (proj2 (before _)). exists head. tauto.
+Qed.
+
+Lemma converged_exposure_accessibility locals subject target head :
+  includes_context prefix locals ->
+  H.reduce_head declarations universes unfolds locals Relevant subject ↦ head ->
+  H.reduce_head declarations universes unfolds (insert locals) Relevant target ↦ weakened head ->
+  (Acc (partial_lt step) (exposure_request locals Relevant subject) <->
+   Acc (partial_lt step) (exposure_request (insert locals) Relevant target)).
+Proof.
+  intros kept left right. destruct (converged_exposure_edges _ _ _ _ kept left right) as [forth back].
+  split; intros accessible; constructor; intros z edge.
+  - destruct (back _ edge) as [y [<- [within child]]].
+    exact (proj1 (kernel_insertion_accessibility y within) (Acc_inv accessible child)).
+  - destruct (forth _ edge) as [within child].
+    exact (proj2 (kernel_insertion_accessibility z within) (Acc_inv accessible child)).
+Qed.
+
+Local Lemma ordinary_shared_head_stable locals target head :
+  includes_context prefix locals ->
+  H.reduce_head declarations universes unfolds (insert locals) Relevant target ↦ weakened head ->
+  H.reduce_head declarations universes unfolds locals Relevant head ↦ head.
+Proof.
+  intros kept prefix_run.
+  assert (stationary : H.reduce_head declarations universes unfolds (insert locals) Relevant
+    (weakened head) ↦ weakened head).
+  { apply H.reduce_head_execution. apply H.head_stable.
+    exact (H.reduce_head_stable _ _ _ _ _ _ _ prefix_run). }
+  destruct (ordinary_reflect_insertion _ _ _ _ kept stationary) as [v [before same]].
+  destruct v as [v], head as [h]. injection same as same.
+  apply (f_equal (K.map_free unshift 0)) in same.
+  rewrite !K.map_free_cancel in same by apply unshift_shift. now subst h.
+Qed.
+
 End ExposureUnderInsertion.
 End ComparisonUnderInsertion.
 
@@ -7515,6 +7788,39 @@ Proof.
   rewrite <- prefix_length in observed.
   exact (expose_coupled_under_insertion wfΣ declarations translated universes unfolds prefix extra
     base formed eq_refl prefix rel _ _ (includes_context_refl prefix) observed).
+Qed.
+
+(** The right motive may read a changed local definition before the first
+    singleton request. Ordinary prefixes in the two telescopes can differ;
+    only the residual head must come from their common context. *)
+Lemma exposure_accessible_across_telescopes (base : context) (source target : K.context)
+    (x y head : K.term) :
+  let prefix := K.read_context (trans_local base) in
+  let step := kernel_step declarations universes unfolds in
+  wf_local Σ base ->
+  H.reduce_head declarations universes unfolds (source ++ prefix) Relevant x ↦
+    K.weaken (length prefix) (length source) head ->
+  H.reduce_head declarations universes unfolds (target ++ prefix) Relevant y ↦
+    K.weaken (length prefix) (length target) head ->
+  (Acc (partial_lt step) (exposure_request (source ++ prefix) Relevant x) <->
+   Acc (partial_lt step) (exposure_request (target ++ prefix) Relevant y)).
+Proof.
+  intros prefix step formed from to.
+  assert (transfer : forall fields subject,
+    H.reduce_head declarations universes unfolds (fields ++ prefix) Relevant subject ↦
+      K.weaken (length prefix) (length fields) head ->
+    (Acc (partial_lt step) (exposure_request prefix Relevant head) <->
+     Acc (partial_lt step) (exposure_request (fields ++ prefix) Relevant subject))).
+  { intros fields subject reduced.
+    assert (inserted : K.insert_context_at prefix fields prefix = fields ++ prefix)
+      by exact (K.insert_context_at_prefix prefix fields []).
+    rewrite <- inserted in reduced |- *.
+    pose proof (kept := includes_context_refl prefix).
+    pose proof (stable := ordinary_shared_head_stable wfΣ declarations translated universes unfolds
+      prefix fields base formed eq_refl prefix subject head kept reduced).
+    exact (converged_exposure_accessibility wfΣ declarations translated universes unfolds
+      prefix fields base formed eq_refl prefix head subject head kept stable reduced). }
+  exact (iff_trans (iff_sym (transfer source x from)) (transfer target y to)).
 Qed.
 
 End QuotedExtension.
@@ -9549,6 +9855,304 @@ Proof.
 Qed.
 
 End CoupledExposureObservations.
+
+(** Prefixes of an exposure can have different lengths and guard verdicts
+    in the two telescopes. Record each accepted guard with its actual graph. *)
+Inductive singleton_prefix (declarations : Ast.Env.global_declarations)
+    (universes : template_universe_comparison) (unfolds : kername -> bool) (locals : K.context)
+    : K.term -> K.term -> Prop :=
+| singleton_prefix_refl input : singleton_prefix declarations universes unfolds locals input input
+| singleton_prefix_advance input exposed plan next head :
+    H.reduce_head declarations universes unfolds locals Relevant input ↦ exposed ->
+    H.prepare_singleton_request declarations universes locals Relevant exposed = Some plan ->
+    run_coupled_sorted declarations universes unfolds plan.(H.singleton_locals)
+      plan.(H.singleton_left) plan.(H.singleton_right) ↦ Some true ->
+    plan.(H.singleton_finish) tt = Some next ->
+    singleton_prefix declarations universes unfolds locals next head ->
+    singleton_prefix declarations universes unfolds locals input head.
+
+Local Lemma singleton_prefix_accessible declarations universes unfolds locals input head :
+  let step := kernel_step declarations universes unfolds in
+  singleton_prefix declarations universes unfolds locals input head ->
+  (Acc (partial_lt step) (exposure_request locals Relevant input) <->
+   Acc (partial_lt step) (exposure_request locals Relevant head)).
+Proof.
+  intros step prefix. induction prefix as [input|input exposed plan next head seen prepared yes finish tail IH].
+  { reflexivity. }
+  pose (guard := sorted_comparison_request plan.(H.singleton_locals) plan.(H.singleton_left) plan.(H.singleton_right)).
+  pose proof (ran := proj2 (computational_pfix_graph_iff step guard (Some true)) yes).
+  pose (edges := fun z => lift_bind_edges declarations universes unfolds
+    (exposure_request locals Relevant input) z (H.reduce_head declarations universes unfolds locals Relevant input) (after_ordinary declarations universes locals)).
+  split; intros accessible.
+  - apply (proj1 IH). apply (Acc_inv accessible). apply (proj2 (edges _)). exists exposed. split; [exact seen|].
+    unfold after_ordinary. rewrite prepared. refine (@rec_lt _ _ step (exposure_request locals Relevant input) guard _ (Some true) _ ran _).
+    rewrite finish. exact (@top_lt _ _ step (exposure_request locals Relevant input) (exposure_request locals Relevant next) o_ret).
+  - constructor. intros child edge.
+    destruct (proj1 (edges _) edge) as [actual [[d value_at] sub]].
+    rewrite <- (value_at d), (proj2 seen d) in sub.
+    unfold after_ordinary in sub. rewrite prepared in sub.
+    destruct (orec_lt_rec_inv step sub) as [<-|[answer [observed more]]].
+    + apply partial_lt_acc. exists (Some true). exact ran.
+    + pose proof (reply := graph_functional step guard _ _ observed ran). subst answer.
+      rewrite finish in more. destruct (orec_lt_rec_inv step more) as [<-|[v [_ impossible]]].
+      * exact (proj2 IH accessible).
+      * exfalso. exact (@orec_lt_ret_inv _ _ step (exposure_request locals Relevant input) child v impossible).
+Qed.
+
+Definition exposure_reaches_shared_head declarations universes unfolds (prefix fields : K.context) input head :=
+  exists last, singleton_prefix declarations universes unfolds (fields ++ prefix) input last /\
+    H.reduce_head declarations universes unfolds (fields ++ prefix) Relevant last ↦
+      K.weaken (length prefix) (length fields) head.
+
+Section TelescopeExposure.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {gcc : GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
+  (declarations : Ast.Env.global_declarations)
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+  (universes : template_universe_comparison) (unfolds : kername -> bool).
+Local Abbreviation step := (kernel_step declarations universes unfolds).
+Local Abbreviation expose ctx := (expose_coupled declarations universes unfolds ctx Relevant).
+Local Abbreviation ordinary ctx := (H.reduce_head declarations universes unfolds ctx Relevant).
+Local Lemma ordinary_lift_result {A} (m : partial A) v :
+  orec_returns step (o_lift m) v -> m ↦ v.
+Proof.
+  unfold o_lift. intro lifted. depelim lifted. apply orec_returns_ret_inv in lifted.
+  exact (proj2 (hasdef_equiv m v h) lifted).
+Qed.
+Local Lemma singleton_prefix_observation locals input head result :
+  singleton_prefix declarations universes unfolds locals input head ->
+  (expose locals input ↦ result <-> expose locals head ↦ result).
+Proof.
+  intro prefix. induction prefix as [input|input exposed plan next head seen prepared yes finish tail IH].
+  { reflexivity. }
+  transitivity (expose locals next ↦ result); [|exact IH]. split.
+  - intro run. apply (proj2 (computational_pfix_graph_iff step (exposure_request locals Relevant input) result)) in run.
+    apply orec_graph_returns in run. change (orec_returns step (orec_bind (o_lift (ordinary locals input)) (after_ordinary declarations universes locals)) result) in run. apply orec_returns_bind_inv in run as [actual [lifted continuation]].
+    pose proof (before := ordinary_lift_result (ordinary locals input) actual lifted).
+    assert (same : actual = exposed) by exact (eq_trans (eq_sym (proj2 before (proj1 seen))) (proj2 seen (proj1 seen))). rewrite same in continuation.
+    change (orec_returns step (after_ordinary declarations universes locals exposed) result) in continuation.
+    unfold after_ordinary in continuation. rewrite prepared in continuation.
+    apply orec_returns_call_inv in continuation as [answer [guard last]].
+    pose (guard_request := sorted_comparison_request plan.(H.singleton_locals) plan.(H.singleton_left) plan.(H.singleton_right)).
+    pose proof (accepted := proj2 (computational_pfix_graph_iff step guard_request (Some true)) yes).
+    pose proof (equal_answer := graph_functional step guard_request answer (Some true) guard accepted). rewrite equal_answer in last.
+    rewrite finish in last. apply orec_returns_call_inv in last as [v [ran done]].
+    apply orec_returns_ret_inv in done as <-. exact (proj1 (computational_pfix_graph_iff step (exposure_request locals Relevant next) _) ran).
+  - intro run. apply (proj1 (computational_pfix_graph_iff step (exposure_request locals Relevant input) result)).
+    apply orec_returns_graph. cbn [kernel_step expose_in_kernel].
+    eapply orec_returns_bind; [exact (o_lift_returns _ _ _ seen)|]. rewrite prepared.
+    eapply returns_call with (value := Some true).
+    + exact (proj2 (computational_pfix_graph_iff step (sorted_comparison_request plan.(H.singleton_locals) plan.(H.singleton_left) plan.(H.singleton_right)) _) yes).
+    + rewrite finish. eapply returns_call; [|constructor].
+      exact (proj2 (computational_pfix_graph_iff step (exposure_request locals Relevant next) _) run).
+Qed.
+
+Local Lemma telescope_exposure_observation base (formed : wf_local Σ base) fields input head result :
+  let prefix := K.read_context (trans_local base) in
+  let weaken := K.weaken (length prefix) (length fields) in
+  ordinary (fields ++ prefix) input ↦ weaken head ->
+  (expose (fields ++ prefix) input ↦ result <->
+   exists v, expose prefix head ↦ v /\ weaken v = result).
+Proof.
+  intros prefix weaken reduced.
+  assert (inserted : K.insert_context_at prefix fields prefix = fields ++ prefix)
+    by exact (K.insert_context_at_prefix prefix fields []).
+  assert (stable : ordinary (fields ++ prefix) (weaken head) ↦ weaken head).
+  { apply H.reduce_head_execution. apply H.head_stable. exact (H.reduce_head_stable _ _ _ _ _ _ _ reduced). }
+  split.
+  - intro run. pose proof (moved := expose_coupled_common_ordinary_head declarations universes unfolds _
+      _ _ _ _ stable reduced run). rewrite <- inserted in moved.
+    pose (original := exposure_request prefix Relevant head).
+    pose (target := moved_kernel_request (K.insert_context_at prefix fields)
+      (K.weaken_name (length prefix) (length fields)) original).
+    pose proof (observed := proj2 (computational_pfix_graph_iff step target result) moved).
+    destruct (kernel_insertion_reflection wfΣ declarations translated universes unfolds prefix fields base
+      formed eq_refl target result observed original eq_refl (includes_context_refl prefix)) as [v [before same]].
+    exists v. split; [exact (proj1 (computational_pfix_graph_iff step original v) before)|exact same].
+  - intros [v [base_run <-]]. eapply (expose_coupled_common_ordinary_head declarations universes unfolds
+      (fields ++ prefix) input (weaken head) _ _ reduced stable).
+    rewrite <- inserted. exact (expose_coupled_under_insertion wfΣ declarations translated universes unfolds
+      prefix fields base formed eq_refl prefix Relevant head v (includes_context_refl prefix) base_run).
+Qed.
+
+(** A presented guard has the same verdict in any two extensions when both
+    of its operands are weakenings of terms in their common prefix. *)
+Lemma replay_sorted_guard_across_telescopes base (formed : wf_local Σ base) source target lhs rhs answer :
+  let prefix := K.read_context (trans_local base) in
+  let compare fields := let weaken := K.weaken (length prefix) (length fields) in
+    run_coupled_sorted declarations universes unfolds (fields ++ prefix) (weaken lhs) (weaken rhs) in
+  compare source ↦ answer -> compare target ↦ answer.
+Proof.
+  intros prefix compare observed. pose (original := sorted_comparison_request prefix lhs rhs).
+  pose (moved := fun fields => moved_kernel_request (K.insert_context_at prefix fields)
+    (K.weaken_name (length prefix) (length fields)) original).
+  assert (inserted : forall fields, K.insert_context_at prefix fields prefix = fields ++ prefix)
+    by (intro fields; exact (K.insert_context_at_prefix prefix fields [])).
+  unfold compare in observed |- *. rewrite <- inserted in observed |- *.
+  pose proof (ran := proj2 (computational_pfix_graph_iff step (moved source) answer) observed).
+  destruct (kernel_insertion_reflection wfΣ declarations translated universes unfolds prefix source base
+    formed eq_refl (moved source) answer ran original eq_refl (includes_context_refl prefix)) as [v [before same]].
+  change (v = answer) in same. subst v.
+  apply (proj1 (computational_pfix_graph_iff step (moved target) answer)).
+  exact (kernel_insertion_observation wfΣ declarations translated universes unfolds prefix target base
+    formed eq_refl original answer before (includes_context_refl prefix)).
+Qed.
+
+(** Moving the head of a singleton moves the guard even when preparing it
+    opens proof fields. The comparison can be made in the shorter context
+    before the telescope was inserted, with either answer. *)
+Lemma prepared_guard_in_shorter_telescope base (formed : wf_local Σ base) fields head request :
+  let prefix := K.read_context (trans_local base) in
+  let guard plan := sorted_comparison_request plan.(H.singleton_locals)
+    plan.(H.singleton_left) plan.(H.singleton_right) in
+  let verdict plan := run_coupled_sorted declarations universes unfolds plan.(H.singleton_locals)
+    plan.(H.singleton_left) plan.(H.singleton_right) in
+  H.prepare_singleton_request declarations universes (fields ++ prefix) Relevant
+    (K.weaken (length prefix) (length fields) head) = Some request ->
+  exists original, H.prepare_singleton_request declarations universes prefix Relevant head = Some original /\
+    length request.(H.singleton_locals) = length fields + length original.(H.singleton_locals) /\
+    (Acc (partial_lt step) (guard original) <-> Acc (partial_lt step) (guard request)) /\
+    (forall answer, verdict original ↦ answer <-> verdict request ↦ answer).
+Proof.
+  intros prefix guard verdict prepared.
+  assert (inserted : K.insert_context_at prefix fields prefix = fields ++ prefix) by exact (K.insert_context_at_prefix prefix fields []). rewrite <- inserted in prepared.
+  rewrite (prepare_under_insertion wfΣ declarations translated universes prefix fields base
+    eq_refl prefix Relevant head (includes_context_refl prefix)) in prepared.
+  destruct (H.prepare_singleton_request declarations universes prefix Relevant head) as [original|] eqn:planned;
+    cbn [option_map] in prepared; [|discriminate]. injection prepared as <-.
+  pose proof (kept := singleton_extends_prefix declarations universes prefix prefix Relevant head original
+    (includes_context_refl prefix) planned).
+  exists original. split; [reflexivity|]. split.
+  - apply K.insert_context_at_length. destruct kept as [newer ->]. rewrite length_app. lia.
+  - pose (q := guard original). pose (moved := moved_kernel_request (K.insert_context_at prefix fields)
+      (K.weaken_name (length prefix) (length fields)) q).
+    split.
+    + exact (kernel_insertion_accessibility wfΣ declarations translated universes unfolds prefix fields base
+        formed eq_refl q kept).
+    + intro answer. split; intro observed.
+      * apply (proj1 (computational_pfix_graph_iff step moved answer)).
+        exact (kernel_insertion_observation wfΣ declarations translated universes unfolds prefix fields base
+          formed eq_refl q answer (proj2 (computational_pfix_graph_iff step q answer) observed) kept).
+      * destruct (kernel_insertion_reflection wfΣ declarations translated universes unfolds prefix fields base
+          formed eq_refl moved answer (proj2 (computational_pfix_graph_iff step moved answer) observed)
+          q eq_refl kept) as [v [before same]]. change (v = answer) in same. subst v.
+        exact (proj1 (computational_pfix_graph_iff step q answer) before).
+Qed.
+
+Lemma replay_exposure_across_telescopes base (formed : wf_local Σ base) source target
+    x y head result :
+  let prefix := K.read_context (trans_local base) in
+  let reached := exposure_reaches_shared_head declarations universes unfolds prefix in
+  reached source x head -> reached target y head ->
+  expose (source ++ prefix) x ↦ result ->
+  exists v, result = K.weaken (length prefix) (length source) v /\
+    expose (target ++ prefix) y ↦ K.weaken (length prefix) (length target) v.
+Proof.
+  intros prefix reached [x' [first left]] [y' [second right]] source_run.
+  apply (singleton_prefix_observation _ _ _ _ first) in source_run.
+  destruct (proj1 (telescope_exposure_observation _ formed _ _ _ _ left) source_run) as [v [ran <-]].
+  exists v. split; [reflexivity|]. apply (proj2 (singleton_prefix_observation _ _ _ _ second)).
+  apply (proj2 (telescope_exposure_observation _ formed _ _ _ _ right)). now exists v.
+Qed.
+
+Lemma replay_accessibility_across_telescopes base (formed : wf_local Σ base) source target
+    x y head :
+  let prefix := K.read_context (trans_local base) in
+  let reached := exposure_reaches_shared_head declarations universes unfolds prefix in
+  let accessible fields input := Acc (partial_lt step) (exposure_request (fields ++ prefix) Relevant input) in
+  reached source x head -> reached target y head -> (accessible source x <-> accessible target y).
+Proof.
+  intros prefix reached accessible [x' [first left]] [y' [second right]].
+  transitivity (accessible source x'); [exact (singleton_prefix_accessible _ _ _ _ _ _ first)|].
+  transitivity (accessible target y').
+  - exact (exposure_accessible_across_telescopes wfΣ declarations translated universes unfolds
+      base source target x' y' head formed left right).
+  - symmetry. exact (singleton_prefix_accessible _ _ _ _ _ _ second).
+Qed.
+End TelescopeExposure.
+
+(** Each step records the exact operands the checker can replay below a
+    definition. Their types and the truth of the comparison are preserved. *)
+Inductive guard_definition_suffix : context -> term -> term -> context -> term -> term -> Prop :=
+| guard_suffix_here Γ X Y : guard_definition_suffix Γ X Y Γ X Y
+| guard_suffix_drop Γ na sd body A X Y Δ L R :
+    guard_definition_suffix Γ X Y Δ L R ->
+    guard_definition_suffix (Γ ,, vdef na sd body A) (lift0 1 X) (lift0 1 Y) Δ L R.
+
+Definition guard_needs_last_definition (Γ : context) X Y :=
+  match Γ with
+  | {| decl_body := Some body |} :: _ =>
+      X <> lift0 1 (subst0 [body] X) \/ Y <> lift0 1 (subst0 [body] Y)
+  | _ => True
+  end.
+
+Section DropGuardDefinitions.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {gcc : GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
+  (declarations : Ast.Env.global_declarations)
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+  (universes : template_universe_comparison) (unfolds : kername -> bool).
+Local Abbreviation prefix Γ := (K.read_context (trans_local Γ)).
+Local Abbreviation quote Γ t := (K.read (length Γ) (trans t)).
+Local Abbreviation verdict Γ X Y := (run_coupled_sorted declarations universes unfolds (prefix Γ) (quote Γ X) (quote Γ Y)).
+Local Abbreviation step := (kernel_step declarations universes unfolds).
+
+Local Lemma sorted_guard_weaken_decl Γ (decl : PCUICEnvironment.context_decl) L R answer :
+  wf_local Σ Γ -> verdict Γ L R ↦ answer ->
+  verdict (decl :: Γ) (lift0 1 L) (lift0 1 R) ↦ answer.
+Proof.
+  intros formed run. pose (ctx := prefix Γ).
+  pose (fields := [TemplateBasicAst.map_decl (K.read (length (trans_local Γ))) (trans_decl decl)]).
+  pose (q := sorted_comparison_request ctx (quote Γ L) (quote Γ R)).
+  pose (moved := moved_kernel_request (K.insert_context_at ctx fields) (K.weaken_name (length ctx) 1) q).
+  pose proof (seen := kernel_insertion_observation wfΣ declarations translated universes unfolds
+    ctx fields Γ formed eq_refl q answer (proj2 (computational_pfix_graph_iff step q answer) run)
+    (includes_context_refl ctx)).
+  pose proof (target := proj1 (computational_pfix_graph_iff step moved answer) seen).
+  change (run_coupled_sorted declarations universes unfolds (K.insert_context_at ctx fields ctx)
+    (K.weaken (length ctx) 1 (quote Γ L)) (K.weaken (length ctx) 1 (quote Γ R)) ↦ answer) in target.
+  assert (inserted : K.insert_context_at ctx fields ctx = fields ++ ctx) by exact (K.insert_context_at_prefix ctx fields []).
+  assert (size : length ctx = length Γ) by (unfold ctx; now rewrite K.read_context_length, trans_local_length).
+  rewrite inserted, size, !K.weaken_read_encoded in target. unfold lift0. rewrite !trans_lift. exact target.
+Qed.
+
+Lemma sorted_guard_drop_definitions Γ X Y u answer (done : Prop) :
+  typing Σ Γ X (tSort u) -> typing Σ Γ Y (tSort u) ->
+  (answer = Some true <-> ∥ Chain Σ Γ X Y ∥) ->
+  (forall Δ L R, guard_definition_suffix Γ X Y Δ L R -> guard_needs_last_definition Δ L R ->
+    typing Σ Δ L (tSort u) -> typing Σ Δ R (tSort u) -> (answer = Some true <-> ∥ Chain Σ Δ L R ∥) ->
+    done \/ verdict Δ L R ↦ answer) ->
+  done \/ verdict Γ X Y ↦ answer.
+Proof.
+  induction Γ as [|[na [body|] A sd] Γ IH] in X, Y |- *; intros typedX typedY agrees solve_guard.
+  - exact (solve_guard _ _ _ (guard_suffix_here _ _ _) I typedX typedY agrees).
+  - pose (L := subst0 [body] X). pose (R := subst0 [body] Y).
+    destruct (PCUICReflect.PCUICTermDecide.term_eq_dec X (lift0 1 L)) as [left|used].
+    2: { apply (solve_guard _ _ _ (guard_suffix_here _ _ _) (or_introl used) typedX typedY agrees). }
+    destruct (PCUICReflect.PCUICTermDecide.term_eq_dec Y (lift0 1 R)) as [right|used].
+    2: { apply (solve_guard _ _ _ (guard_suffix_here _ _ _) (or_intror used) typedX typedY agrees). }
+    pose proof (extended := typing_wf_local typedX).
+    pose proof (body_typed := unlift_TermTyp (All_local_env_tip extended).2).
+    pose proof (sub := PCUICSubslet.subslet_def_tip (na := na) (sT := sd) body_typed).
+    assert (lower : forall Z, typing Σ (Γ ,, vdef na sd body A) Z (tSort u) ->
+      typing Σ Γ (subst0 [body] Z) (tSort u)).
+    { intros Z typed. exact (PCUICSubstitution.substitution_prop (wfΣ := wfΣ) (Γ := Γ) (Δ := [])
+        sub (typing_wf_local body_typed) typed). }
+    assert (base_agrees : answer = Some true <-> ∥ Chain Σ Γ L R ∥).
+    { split.
+      - intro yes. destruct (proj1 agrees yes) as [chain]. constructor.
+        exact (PCUICArityRaise.chain_substitution wfΣ (Δ := []) sub chain).
+      - intros [chain]. apply (proj2 agrees). constructor. rewrite left, right.
+        exact (PCUICNormalSound.chain_weakening_0 wfΣ (Γ' := [vdef na sd body A]) extended chain). }
+    destruct (IH L R (lower _ typedX) (lower _ typedY) base_agrees) as [finished|observed].
+    + intros Δ l r suffix needed typedL typedR decides. eapply solve_guard; try eassumption.
+      rewrite left, right. now apply guard_suffix_drop.
+    + now left.
+    + right. rewrite left, right. exact (sorted_guard_weaken_decl _ _ _ _ _ (typing_wf_local body_typed) observed).
+  - exact (solve_guard _ _ _ (guard_suffix_here _ _ _) I typedX typedY agrees).
+Qed.
+End DropGuardDefinitions.
+
 
 Section RankedSingletonExposure.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
@@ -12101,6 +12705,75 @@ Proof.
 Qed.
 
 End CoupledExposureReplay.
+
+Section ReachedGuardEdges.
+Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} (declarations : Ast.Env.global_declarations)
+  (unfolds : kername -> bool).
+Local Abbreviation universes := (template_universes Σ).
+Local Abbreviation step := (kernel_step declarations universes unfolds).
+Local Abbreviation locals Γ := (K.read_context (trans_local Γ)).
+Local Abbreviation compare_guard := (run_coupled_sorted declarations universes unfolds).
+Local Abbreviation guard plan := (sorted_comparison_request plan.(H.singleton_locals)
+  plan.(H.singleton_left) plan.(H.singleton_right)).
+Lemma reached_guard_call_path Γ request input :
+  head_waits_for_request (Σ := Σ) (declarations := declarations) unfolds Γ request input ->
+  forall P : kernel_request -> Prop,
+    (forall parent child, partial_lt step child parent -> P parent -> P child) ->
+    P (exposure_request (locals Γ) Relevant input) -> P (guard request).
+Proof.
+  intro path. induction path as [input subject residual remaining typed seen prep work called unavailable
+    |input exposed target seen contracted tail IH]; intros P child root.
+  - eapply child; [|exact root]. apply (proj2 (lift_bind_edges declarations universes unfolds
+      (exposure_request (locals Γ) Relevant input) (guard request)
+      (H.reduce_head declarations universes unfolds (locals Γ) Relevant input)
+      (after_ordinary declarations universes (locals Γ)))).
+    eexists. split; [exact seen|]. unfold after_ordinary. rewrite prep. exact (@top_lt _ _ step (exposure_request (locals Γ) Relevant input) (guard request) _).
+  - apply (IH P child). eapply child; [|exact root].
+    apply (proj2 (lift_bind_edges declarations universes unfolds
+      (exposure_request (locals Γ) Relevant input) (exposure_request (locals Γ) Relevant target)
+      (H.reduce_head declarations universes unfolds (locals Γ) Relevant input)
+      (after_ordinary declarations universes (locals Γ)))).
+    exists exposed. split; [exact seen|]. unfold after_ordinary.
+    apply (proj2 (H.prepare_singleton_request_observes _ _ _ _ _ _ _)) in contracted.
+    destruct (H.prepare_singleton_request declarations universes (locals Γ) Relevant exposed)
+      as [plan|] eqn:planned.
+    2: { apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in contracted. discriminate. }
+    apply TemplateLazyDeltaCorrectness.hasdef_bind_inv in contracted as [answer [accepted finish]].
+    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in finish.
+    destruct answer as [[|]|]; try discriminate.
+    refine (@rec_lt _ _ step (exposure_request (locals Γ) Relevant input) (guard plan) _ (Some true) _
+      (proj2 (computational_pfix_graph_iff step (guard plan) _) accepted) _).
+    rewrite finish. exact (@top_lt _ _ step (exposure_request (locals Γ) Relevant input) (exposure_request (locals Γ) Relevant target) _).
+Qed.
+End ReachedGuardEdges.
+
+Section ReachedAcrossTelescopes.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+  {gcc : GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
+  (declarations : Ast.Env.global_declarations)
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+  (unfolds : kername -> bool).
+Local Abbreviation universes := (template_universes Σ).
+Local Abbreviation step := (kernel_step declarations universes unfolds).
+Local Abbreviation locals Γ := (K.read_context (trans_local Γ)).
+Lemma reached_guard_accessible_across_telescopes base (formed : wf_local Σ base) source target
+    x y head Γ request :
+  let prefix := locals base in
+  let reached := exposure_reaches_shared_head declarations universes unfolds prefix in
+  reached source x head -> reached target y head -> locals Γ = target ++ prefix ->
+  head_waits_for_request (Σ := Σ) (declarations := declarations) unfolds Γ request y ->
+  Acc (partial_lt step) (exposure_request (source ++ prefix) Relevant x) ->
+  Acc (partial_lt step) (sorted_comparison_request request.(H.singleton_locals)
+    request.(H.singleton_left) request.(H.singleton_right)).
+Proof.
+  intros prefix reached first second ctx waiting accessible.
+  eapply (reached_guard_call_path declarations unfolds Γ request y waiting (Acc (partial_lt step))).
+  - intros parent child edge acc. exact (Acc_inv acc edge).
+  - rewrite ctx. exact (proj1 (replay_accessibility_across_telescopes wfΣ declarations translated
+      universes unfolds base formed source target x y head first second) accessible).
+Qed.
+End ReachedAcrossTelescopes.
+
 
 (** These models supply proof traces. The executable comparator still
     interprets comparison and exposure in [kernel_step]. *)
@@ -34550,7 +35223,12 @@ Local Definition large_operand_guard_progress Γ X bound :=
     used < cost ->
     TemplateDeltaFreeWork.local_calls declarations universes (template_completed_backend declarations universes)
       (request_compare (trans_local Δ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
-        (trans P) (trans Q)) answer used -> coupled_value_progress Δ P Q.
+        (trans P) (trans Q)) answer used ->
+    forall base L R, guard_definition_suffix Δ P Q base L R -> guard_needs_last_definition base L R ->
+      typing Σ base L (tSort u) -> typing Σ base R (tSort u) ->
+      (answer = Some true <-> ∥ Chain Σ base L R ∥) ->
+      coupled_value_progress Δ P Q \/
+        run_coupled_sorted declarations universes transparent (locals base) (quote base L) (quote base R) ↦ answer.
 
 Local Lemma semantic_operand_head_progress Γ X A s bound :
   (forall task, UntypedCompleteness.task_size task < bound -> coupled_task_progress task) ->
@@ -34572,13 +35250,21 @@ Proof.
   intros fields P Q u answer used smaller proofs typedP typedQ called request reached ctx lhs rhs.
   pose (Δ := fields ++ Γ).
   destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm typedP) as [n left].
-  assert (progress : coupled_value_progress Δ P Q).
+  assert (progress : coupled_value_progress Δ P Q \/
+    run_coupled_sorted declarations universes transparent (locals Δ) (quote Δ P) (quote Δ Q) ↦ answer).
   { destruct (Nat.lt_ge_cases (nf_core_size n) bound) as [below|over].
-    - exact (coupled_type_child_progress Δ P Q u u n bound left typedP typedQ below earlier).
+    - left. exact (coupled_type_child_progress Δ P Q u u n bound left typedP typedQ below earlier).
     - destruct (ranked_ordinary_sorted_progress_or_wait Δ P Q u u typedP typedQ) as [done|pending].
-      + exact done.
-      + exact (large request reached fields P Q u n proofs ctx lhs rhs left typedQ over pending
-          task cost answer used measured smaller called). }
+      + now left.
+      + eapply (sorted_guard_drop_definitions wfΣ declarations translated universes transparent
+          Δ P Q u answer (coupled_value_progress Δ P Q) typedP typedQ).
+        * destruct (H.typed_counted_guard_verdict wfΣ hInj hHeads hNorm hComparison translated
+            Δ P Q u u answer used typedP typedQ called) as [b [-> agrees]].
+          split; [intros same; apply (proj1 agrees); now injection same|].
+          intro linked. now rewrite (proj2 agrees linked).
+        * exact (large request reached fields P Q u n proofs ctx lhs rhs left typedQ over pending
+            task cost answer used measured smaller called). }
+  destruct progress as [progress|observed]; [|now left].
   destruct (H.typed_counted_guard_verdict wfΣ hInj hHeads hNorm hComparison translated
     Δ P Q u u answer used typedP typedQ called) as [decision [-> agrees]].
   destruct progress as [b [seen accepts]].
