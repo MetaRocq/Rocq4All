@@ -1,0 +1,98 @@
+# Proof handoff for the 41-minute CSLib run
+
+Start with the three transform operations. The benchmark workers in
+[prepare-transforms.py](prepare-transforms.py) use the cached syntax cutoff
+before descending into a subtree. Implement the corresponding optimization
+at the Rocq level and use the extraction hooks for the cached implementation.
+Keep the generated-source rewrite available for benchmark comparison.
+
+## 1. Subtree shortcuts for lift, substitution, and closedness
+
+Prove pointwise equality of the optimized workers with `Ast.lift`,
+`Ast.subst`, and `Ast.closedn` for every term, cutoff, and lift or
+substitution argument. Reuse `syntax_closed_lift` and
+`syntax_supported_subst` in
+[`TemplateSyntaxSharing.v`](../../../template/theories/TemplateSyntaxSharing.v)
+and `syntax_summary_exact` in
+[`TemplateSyntaxSummary.v`](../../../template/theories/TemplateSyntaxSummary.v).
+
+- Connect a finite cached cutoff to `syntax_supported` and to both answers
+  of `Ast.closedn`. Prove that a requested depth below the recorded cutoff
+  makes `Ast.closedn` false. Track the unknown and noncanonical sentinels
+  through extraction.
+- Substitution can normalize a nested application spine even when a term is
+  closed. Use supportedness for the identity step and retain the reference
+  recursion and `mkApps` on noncanonical or unknown summaries.
+- Prove that the machine-integer cutoff tracks the Rocq natural under
+  binders, predicates, branches, and recursive definitions. Cover bounds
+  for cutoff conversion and arithmetic. Include array and string expansion
+  children in the summary invariant.
+- Show that a memo hit has the current operation and argument, exact cutoff,
+  and identical source term. Preserve this invariant across nested scopes
+  and cache disposal. The summary metadata and annotation bit must remain
+  independent in the extracted representation.
+
+## 2. Skipping annotation on invariant terms
+
+State an annotation identity predicate in Rocq. Show that every marked
+term satisfies it, then prove that the active `CAnnotate` program returns
+the original term for any admissible environment and context. Cover the
+mutual-projection override in
+[`LeanMutualTranslate.v`](../../../export/theories/LeanMutualTranslate.v)
+and application rebuilding. The prototype marks canonical applications
+whose head and arguments are annotation-invariant.
+
+Prove the corresponding refinement of `amemo`. An early return omits
+memo writes, so relate states by the existing memo invariants and equality
+of subsequent annotations. Include fallback to `CAnnotate`, and check
+that a memo lookup for a context and source stamp remains correct across
+both paths. The implementation under review is
+[annotation-shortcut.patch](annotation-shortcut.patch).
+
+## 3. Sort-family query
+
+In [`LeanTranslate.v`](../../../export/theories/LeanTranslate.v), prove
+that each successful `infer_sprop` answer agrees with `Sort.is_sprop`
+applied to the result of `sort_of` under the translator's admissible
+context and environment invariants. Extend
+[RelevanceSketch.v](RelevanceSketch.v) through application arity,
+local definitions, instantiated global signatures, and both sides of
+a product. Carry the result through `annotate_name`, the theorem sort
+check, and declaration relevance.
+
+`rwp_is_sprop_of` in
+[`LeanTranslateRun.v`](../../../export/theories/LeanTranslateRun.v)
+already checks the continuation for either boolean. A separate theorem
+must establish agreement with the reference result. Check failure and
+diagnostic behavior separately, especially when resolving a signature or
+validating a product domain. Keep dependent signatures and unresolved
+forms on the `sort_of` fallback.
+
+## 4. Native replay and the bounded memo
+
+In [`fast_constant.ml`](../../../prototype/fast-checker/fast_constant.ml),
+show that each memo entry maps an identical Template object to the
+translation for the current declaration scope. A structural hash chooses a
+bucket and a hit requires physical identity. Clearing or evicting entries
+must preserve the translated result, including native interning and
+fixpoint side data used by the guard checker. Cover declaration reset and
+the separate native arena used for reentrant literal validation.
+
+That cache argument is one part of a larger obligation. Relate the
+experimental native inference, cumulativity, and constant-checking hooks to
+the extracted LN checker for the same checked prefix and configuration.
+Show that an accepted native declaration has the reference checked view
+and satisfies the kernel judgment. Account for the native carried index
+against the reference lookups. The proved staged carrier already merged
+on this branch is a separate component with its own exactness lemmas.
+
+## Validation for the proof-backed implementation
+
+Run the exact-sharing suite and the deep-binder and noncanonical-spine
+comparisons in [transform_edges.ml](transform_edges.ml). Re-run the
+incremental and compact-parser fixtures. For the annotation changes,
+compare whole translated environments as well as native verdicts. For
+CSLib use the pinned export, `OCAMLRUNPARAM=o=120`, reference weak
+interning, and identical parser and checker settings when comparing
+arms. The [benchmark guide](README.md#full-run-with-subtree-shortcuts)
+records the measured configuration and the full-run parity check.
