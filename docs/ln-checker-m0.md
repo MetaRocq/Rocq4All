@@ -1969,10 +1969,11 @@ the requested sort.
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
 reuse the paired neutral proof after observing the retained heads.
-Sorted values and case scrutinees can replay fallback carrier inference in
-the target context using smaller retained head queries for applications and
-projections. If the spine starts at a local variable, this replay requires
-its erased declaration type to agree in the source and target contexts.
+Sorted values, case scrutinees, and opaque values can replay fallback carrier
+inference in the target context using smaller retained head queries. This
+covers applications, projections, and cofixpoint spines. If the spine
+starts at a local variable, this replay requires its erased declaration
+type to agree in the source and target contexts.
 Cofixpoint and rigid opaque comparisons can replay carrier inference when
 the erased contexts or carrier hints agree. They can also reuse a common
 ordinary carrier head or replay a hint that names the assigned carrier
