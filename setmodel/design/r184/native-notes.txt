@@ -30,3 +30,12 @@ basecm: gate r=true [1111111011110110111111111111111110] fails={7,12,15,33} 40.1
 FLAGS_EFFECTIVE: BKD=1 BTR=1 BTU=4 BZ=1 C2B=1 CAPN=1 CAPO=1 CERT180=1 CERTF=rec181b.txt CERTM=1 CERTX=1 CMACC=STRICT CMR=4 DZ=1 FBR=1 FDL=1 FDLF=1 GRP=1 MVD=1 MVR=1 MVS=1 PERM=1 RDC=1 RDF=1 RDG=1 RDU=6 UPB=1 UPE=1 UPU=1 XO3=1 ZCN=1 ZW=1
 STRICT_EFFECTIVE: true
 => gate {7,12,15,33}, cert {21}, keyfails {15,16,19,28,29,33,61} with and without the guard: matches run 183 expectation.
+
+T1 (cert 21), interrupted by machine shutdown; measurement only, no theory change.
+- New diagnostic mode `ty.exe lvfind NAME` (main.ml): Stdlib.MSets.MSetInterface.28 is a global level
+  and IS in mvp_env_levels of the base (253 decls mention it).
+- LVDIAG at the cert call (CF=rec181b.txt, certified flags + LVDIAG=1): "MSetInterface.28 inL=true
+  inEnv=true", and no CAPDIAG line: every cap binder passes mvp_cap_binder_wb (Some L).
+  So the R171 §3.6 diagnosis (level missing from L) is stale since L became mvp_tab_levels_e
+  (env levels); cert 21 fails elsewhere in born_kargs_arb / born_kargsb_s on conv_prims/3.
+  Next: instrument born_kargs_arb sub-checks on conv_prims/3 to find the real failing conjunct.
