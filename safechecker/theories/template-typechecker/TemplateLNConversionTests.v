@@ -2982,6 +2982,30 @@ Proof.
   enter_coupled_graph; coupled_graph.
 Qed.
 
+Example kernel_case_comparison_replays_a_definition_from_the_left_branch_telescope :
+  let ind := mkInd (MPfile [], "BranchDefinition"%bs) 0 in
+  let parameters := [Ast.Env.vass label ty] in
+  let fields := [Ast.Env.vdef label (Ast.tRel 0) ty] in
+  let constructor := heads_ctor fields []
+    (Ast.tProd label ty (Ast.tLetIn label (Ast.tRel 0) ty (Ast.tApp (Ast.tRel 2) [Ast.tRel 1]))) in
+  let declarations :=
+    (ind.(inductive_mind), heads_decl ind parameters [] [constructor]) :: direct_env in
+  let ctx := [Ast.Env.vass label (Ast.tApp (Ast.tInd ind []) [direct_B])] in
+  let info := {| ci_ind := ind; ci_npar := 1; ci_relevance := Relevant |} in
+  let subject param body :=
+    Ast.tCase info
+      {| Ast.puinst := []; Ast.pparams := [param]; Ast.pcontext := [label];
+         Ast.preturn := ty; Ast.pinvert := Some [] |}
+      (Ast.tRel 0) [{| Ast.bcontext := [label]; Ast.bbody := body |}] in
+  let alternate := Ast.tLetIn label direct_B ty (Ast.tRel 0) in
+  KConv.run_coupled declarations template_exact_universes (fun _ => false)
+    (KFull.read_context ctx) (KFull.read 1 (subject direct_B direct_B))
+    (KFull.read 1 (subject alternate (Ast.tRel 0))) ↦ Some true.
+Proof.
+  cbv zeta. unfold KConv.run_coupled.
+  enter_coupled_graph; coupled_graph.
+Qed.
+
 Example kernel_coupled_comparison_checks_an_applied_stuck_case :
   let predicate :=
     {| Ast.puinst := []; Ast.pparams := []; Ast.pcontext := [label];

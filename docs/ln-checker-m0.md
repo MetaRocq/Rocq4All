@@ -1994,8 +1994,11 @@ motives also use the verified sort and mixed-head verdicts when those heads
 suffice to determine the comparison. When predicate or branch contexts have
 matching stored local bodies, the retained left context certificate pays for
 extending the runtime context. The paired motive or branch-body comparison
-then decreases the combined budget. Movable inductives and nonrecord
-constructors with ready carriers use both retained telescope walks.
+then decreases the combined budget. If the right branch directly references
+a relevant definition in the selected left telescope, the left field
+certificate also pays for unfolding that definition and comparing the
+resulting value. Movable inductives and nonrecord constructors with ready
+carriers use both retained telescope walks.
 Constructor parameters with pairwise equal erasures take the equality
 shortcut. Rankable sort entries use smaller type certificates.
 Complex sort entries at equal sorts use smaller value certificates. At
