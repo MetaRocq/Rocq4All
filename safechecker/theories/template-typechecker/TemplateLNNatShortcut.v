@@ -215,25 +215,14 @@ Definition shortcut_answer_at fuel declarations universes ind flags context lhs 
     same_evaluation (oracle_eval declarations universes ind flags fuel) context lhs rhs).
 
 
-(** The round trip from the closed context and sides already computed by
-    the check, so that they are not closed a second time. *)
-Definition shortcut_roundtrip_with (size : nat) (context : Ast.Env.context) (left right : Ast.term)
-    (locals : K.context) (lhs rhs : K.term) : bool :=
-  TemplateLNKernelConversion.TemplateLNKernelConversion.same_encoded_context (K.read_context context) locals &&
-  eqb_template_term (K.syntax (K.read size left)) (K.syntax lhs) &&
-  eqb_template_term (K.syntax (K.read size right)) (K.syntax rhs).
-
-Definition shortcut_roundtrip (locals : K.context) (lhs rhs : K.term) : bool :=
-  let size := length locals in
-  shortcut_roundtrip_with size (K.close_context locals) (K.close size lhs) (K.close size rhs) locals lhs rhs.
-
-(** The partial part: the round trip of the request through the de Bruijn
-    syntax, the reference validations of the context and of both sides, the
-    registration of the operations, and the evaluation of both sides.  The
-    round trip and the validations run only once the answer is yes: they are
-    what the agreement with the kernel needs, and reading back a large
-    context or checking a side the evaluator does not settle can itself be
-    slow. *)
+(** The partial part: the reference validations of the context and of both
+    sides, the registration of the operations, and the evaluation of both
+    sides.  The validations run only once the answer is yes: they are what
+    the agreement with the kernel needs, and checking a side the evaluator
+    does not settle can itself be slow.  No round trip of the request
+    through the de Bruijn syntax is needed: the validated closed request is
+    scoped, and reading back a scoped closed request gives the request
+    itself ([read_close_context_scoped], [read_close_scoped]). *)
 Definition shortcut_check_with
     (answer : inductive -> oracle_flags -> Ast.Env.context -> Ast.term -> Ast.term -> bool)
     declarations universes valid_sort valid_instance
@@ -250,12 +239,10 @@ Definition shortcut_check_with
       (oracle_registration declarations universes valid_sort valid_instance
        ind (oracle_boolean ind))) (fun flags =>
     if answer ind flags context left right then
-    if shortcut_roundtrip_with size context left right locals lhs rhs then
     direct_bind (shortcut_validate declarations universes valid_sort valid_instance context) (fun _ =>
     direct_bind (shortcut_pair_check declarations universes valid_sort valid_instance
        shortcut_guard context left right) (fun _ =>
     p_ret (Some true)))
-    else p_ret None
     else p_ret (Some false))
   | _, _ => p_ret None
   end.
@@ -626,8 +613,6 @@ Proof.
   unfold oracle_registration_share in registered.
   destruct (answer _ _ _ _ _) eqn:answered;
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
-  destruct (shortcut_roundtrip_with _ _ _ _ _ _ _);
-    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   clear observed.
   exists nat_type, bool_type, flags.
   split; [first [exact nat_checked|reflexivity]|]. split; [first [exact bool_checked|reflexivity]|]. split; [exact registered|].
@@ -636,7 +621,6 @@ Qed.
 
 Lemma shortcut_check_with_validated answer boolean ind locals lhs rhs :
   shortcut_check_with answer declarations universes valid_sort valid_instance boolean ind locals lhs rhs ↦ Some true ->
-  shortcut_roundtrip locals lhs rhs = true /\
   (exists nat_type, template_nat_literal_type declarations ind = Some nat_type) /\
   (exists bool_type, template_boolean_literal_type declarations (oracle_boolean ind) = Some bool_type) /\
   (exists c, shortcut_validate declarations universes valid_sort valid_instance (K.close_context locals) ↦ Some c) /\
@@ -652,15 +636,13 @@ Proof.
   destruct observed as [flags [_ observed]].
   destruct (answer _ _ _ _ _);
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
-  destruct (shortcut_roundtrip_with _ _ _ _ _ _ _) eqn:roundtrip;
-    [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   apply arithmetic_validation_bind_inv in observed.
   destruct observed as [[checked|] [validated observed]];
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
   apply arithmetic_validation_bind_inv in observed.
   destruct observed as [[pair_result|] [pair_checked observed]];
     [|apply arithmetic_validation_return_inv in observed; discriminate observed].
-  split; [exact roundtrip|]. split; [eexists; first [exact nat_checked|reflexivity]|].
+  split; [eexists; first [exact nat_checked|reflexivity]|].
   split; [eexists; first [exact bool_checked|reflexivity]|].
   split; [eexists; exact validated|]. eexists; exact pair_checked.
 Qed.
@@ -811,14 +793,135 @@ Lemma shortcut_guard_valid {cf : checker_flags} {gc : GuardChecker} {pc : Positi
   direct_recursive_guard_spec (Σ := Σ) shortcut_guard.
 Proof. unfold direct_recursive_guard_spec, shortcut_guard. intros. discriminate. Qed.
 
-Lemma read_close_syntax size (t : K.term) :
-  eqb_template_term (K.syntax (K.read size (K.close size t))) (K.syntax t) = true ->
-  K.read size (K.close size t) = t.
+(** Reading back a closed term gives the term itself as soon as the closed
+    term is scoped in the context: the only name that closing does not
+    invert is the unused name zero, which closing sends out of scope. *)
+Lemma map_free_cancel_scoped (f g : nat -> nat) size (inverse : forall n, f n < size -> g (f n) = n) :
+  forall raw depth, Ast.closedn (size + depth) (K.map_free f depth raw) = true ->
+  K.map_free g depth (K.map_free f depth raw) = raw.
 Proof.
-  intros same.
-  destruct (eqb_template_term_spec (K.syntax (K.read size (K.close size t))) (K.syntax t)) as [e|];
-    [|discriminate same].
-  destruct (K.read size (K.close size t)), t. cbn in e. subst. reflexivity.
+  fix IH 1. intros raw depth scoped.
+  destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
+    |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default A|ind n|names payload body];
+    cbn [Ast.closedn K.map_free K.map_free_step] in *; try reflexivity.
+  - destruct (i <? depth) eqn:bound; cbn [K.map_free K.map_free_step]; [now rewrite bound|].
+    apply Nat.ltb_ge in bound. apply Nat.ltb_lt in scoped.
+    replace (depth + f (i - depth) <? depth) with false by (symmetry; apply Nat.ltb_ge; lia).
+    replace (depth + f (i - depth) - depth) with (f (i - depth)) by lia.
+    rewrite inverse by lia. f_equal. lia.
+  - f_equal. rewrite map_map.
+    induction args as [|arg args tail]; cbn [map forallb] in *; [reflexivity|].
+    apply andb_true_iff in scoped as [arg_scoped args_scoped].
+    now rewrite (IH arg depth arg_scoped), (tail args_scoped).
+  - apply andb_true_iff in scoped as [left right].
+    now rewrite (IH t depth left), (IH A depth right).
+  - apply andb_true_iff in scoped as [left right].
+    replace (S (size + depth)) with (size + S depth) in right by lia.
+    now rewrite (IH A depth left), (IH B (S depth) right).
+  - apply andb_true_iff in scoped as [left right].
+    replace (S (size + depth)) with (size + S depth) in right by lia.
+    now rewrite (IH A depth left), (IH b (S depth) right).
+  - repeat rewrite andb_true_iff in scoped. destruct scoped as [[value ty] body].
+    replace (S (size + depth)) with (size + S depth) in body by lia.
+    now rewrite (IH v depth value), (IH A depth ty), (IH b (S depth) body).
+  - apply andb_true_iff in scoped as [head_scoped args_scoped].
+    rewrite (IH head depth head_scoped). f_equal. rewrite map_map.
+    clear head_scoped.
+    induction args as [|arg args tail]; cbn [map forallb] in *; [reflexivity|].
+    apply andb_true_iff in args_scoped as [arg_scoped args_scoped].
+    now rewrite (IH arg depth arg_scoped), (tail args_scoped).
+  - repeat rewrite andb_true_iff in scoped.
+    destruct scoped as [[predicate_scoped scrutinee_scoped] branches_scoped].
+    rewrite (IH c depth scrutinee_scoped). f_equal.
+    + destruct p as [instance params context ret invert].
+      unfold Ast.map_predicate_k, Ast.map_predicate in *.
+      unfold Ast.test_predicate in predicate_scoped. cbn in *.
+      repeat rewrite andb_true_iff in predicate_scoped.
+      destruct predicate_scoped as [[params_scoped ret_scoped] invert_scoped].
+      replace (length context + (size + depth)) with (size + (length context + depth))
+        in ret_scoped by lia.
+      rewrite (IH ret _ ret_scoped). f_equal.
+      * rewrite map_map. clear ret_scoped invert_scoped.
+        induction params as [|arg params tail]; cbn [map forallb] in *; [reflexivity|].
+        apply andb_true_iff in params_scoped as [arg_scoped params_scoped].
+        now rewrite (IH arg depth arg_scoped), (tail params_scoped).
+      * destruct invert as [indices|]; cbn [option_map] in *; [|reflexivity].
+        f_equal. rewrite map_map. clear ret_scoped params_scoped.
+        induction indices as [|arg indices tail]; cbn [map forallb] in *; [reflexivity|].
+        apply andb_true_iff in invert_scoped as [arg_scoped invert_scoped].
+        now rewrite (IH arg depth arg_scoped), (tail invert_scoped).
+    + rewrite map_map. clear predicate_scoped scrutinee_scoped.
+      induction branches as [|[context body] branches tail]; cbn [map forallb] in *;
+        [reflexivity|].
+      apply andb_true_iff in branches_scoped as [body_scoped branches_scoped].
+      rewrite (tail branches_scoped). unfold Ast.map_branches_k, Ast.map_branch in *.
+      cbn in body_scoped |- *.
+      replace (length context + (size + depth)) with (size + (length context + depth))
+        in body_scoped by lia.
+      now rewrite (IH body _ body_scoped).
+  - now rewrite (IH c depth scoped).
+  - f_equal. rewrite length_map, map_map. revert scoped. rewrite length_map. generalize (length defs) as count.
+    induction defs as [|[name ty body rarg] defs tail];
+      intros count bounded; cbn [map forallb TemplateBasicAst.test_def] in *; [reflexivity|].
+    apply andb_true_iff in bounded as [def_scoped defs_scoped].
+    apply andb_true_iff in def_scoped as [ty_scoped body_scoped].
+    rewrite (tail count defs_scoped). unfold TemplateBasicAst.map_def. cbn in *.
+    replace (count + (size + depth)) with (size + (count + depth)) in body_scoped by lia.
+    now rewrite (IH ty depth ty_scoped), (IH body _ body_scoped).
+  - f_equal. rewrite length_map, map_map. revert scoped. rewrite length_map. generalize (length defs) as count.
+    induction defs as [|[name ty body rarg] defs tail];
+      intros count bounded; cbn [map forallb TemplateBasicAst.test_def] in *; [reflexivity|].
+    apply andb_true_iff in bounded as [def_scoped defs_scoped].
+    apply andb_true_iff in def_scoped as [ty_scoped body_scoped].
+    rewrite (tail count defs_scoped). unfold TemplateBasicAst.map_def. cbn in *.
+    replace (count + (size + depth)) with (size + (count + depth)) in body_scoped by lia.
+    now rewrite (IH ty depth ty_scoped), (IH body _ body_scoped).
+  - repeat rewrite andb_true_iff in scoped. destruct scoped as [[values_scoped def_scoped] ty_scoped].
+    rewrite (IH default depth def_scoped), (IH A depth ty_scoped). f_equal. rewrite map_map.
+    clear def_scoped ty_scoped.
+    induction values as [|arg values tail]; cbn [map forallb] in *; [reflexivity|].
+    apply andb_true_iff in values_scoped as [arg_scoped values_scoped].
+    now rewrite (IH arg depth arg_scoped), (tail values_scoped).
+  - now rewrite (IH body depth scoped).
+Qed.
+
+Lemma read_close_scoped size (t : K.term) :
+  Ast.closedn size (K.close size t) = true -> K.read size (K.close size t) = t.
+Proof.
+  destruct t as [raw]. intros scoped.
+  change (K.encode (K.map_free (K.name_index size) 0 (K.map_free (K.relative_index size) 0 raw)) = K.encode raw).
+  f_equal. apply (map_free_cancel_scoped _ _ size); [|rewrite Nat.add_0_r; exact scoped].
+  intros n bound. unfold K.relative_index, K.name_index in *.
+  destruct (n =? 0) eqn:zero; [lia|]. apply Nat.eqb_neq in zero.
+  destruct (n <=? size) eqn:below.
+  - apply Nat.leb_le in below.
+    replace (size - n <? size) with true by (symmetry; apply Nat.ltb_lt; lia). lia.
+  - apply Nat.leb_gt in below. lia.
+Qed.
+
+Lemma close_context_length locals : length (K.close_context locals) = length locals.
+Proof. induction locals; cbn; congruence. Qed.
+
+Lemma read_close_context_scoped locals : forall Γ,
+  K.close_context locals = trans_local Γ -> closed_ctx Γ = true ->
+  K.read_context (K.close_context locals) = locals.
+Proof.
+  induction locals as [|[name body ty] tail IH]; intros Γ closed_eq scoped; [reflexivity|].
+  destruct Γ as [|[name' body' ty'] Γ]; [discriminate closed_eq|].
+  cbn [K.close_context trans_local map] in closed_eq.
+  injection closed_eq as name_eq body_eq ty_eq tail_eq.
+  change (K.close_context tail = trans_local Γ) in tail_eq.
+  rewrite PCUICClosed.closedn_ctx_cons in scoped. apply andb_true_iff in scoped as [tail_scoped head_scoped].
+  unfold test_decl in head_scoped. cbn [decl_body decl_type Nat.add] in head_scoped.
+  apply andb_true_iff in head_scoped as [body_scoped ty_scoped].
+  assert (size : length tail = length Γ).
+  { rewrite <- close_context_length, tail_eq. apply trans_local_length. }
+  cbn [K.close_context K.read_context]. rewrite (IH Γ tail_eq tail_scoped), close_context_length.
+  unfold TemplateBasicAst.map_decl. cbn [TemplateBasicAst.decl_name TemplateBasicAst.decl_body TemplateBasicAst.decl_type].
+  rewrite read_close_scoped; [|rewrite ty_eq, size; now apply TemplateNestedPositivitySoundness.nested_trans_closed].
+  f_equal. destruct body as [value|], body' as [value'|]; cbn in body_eq |- *; try discriminate body_eq; [|reflexivity].
+  injection body_eq as value_eq.
+  rewrite read_close_scoped; [reflexivity|rewrite value_eq, size; now apply TemplateNestedPositivitySoundness.nested_trans_closed].
 Qed.
 
 Section ShortCompleteness.
@@ -868,7 +971,6 @@ Proof.
   match goal with |- exists r, p_bind _ ?k ↦ r =>
     enough (exists r, k flags ↦ r) as [r run] by (exists r; eapply hasdef_bind; [exact registered|exact run]) end.
   cbv beta. destruct (shortcut_answer_at _ _ _ _ _ _ _ _); [|eexists; apply hasdef_ret].
-  destruct (shortcut_roundtrip_with _ _ _ _ _ _ _); [|eexists; apply hasdef_ret].
   destruct (arithmetic_stage_correct (arithmetic_context_validation_correct := shortcut_stage) (K.close_context locals)) as [[checked|] [validation validated]];
     [|eexists; unfold shortcut_validate; apply direct_bind_none; exact validation].
   destruct validated as [[Γ [local eq_context]]].
@@ -891,23 +993,26 @@ Proof.
   intros fired.
   destruct (shortcut_check_with_validated (Σ := Σ) (declarations := declarations)
     valid_sort valid_instance _ boolean ind locals lhs rhs fired)
-    as [roundtrip [[nat_type nat_checked] [[bool_type bool_checked] [[c validated] [cp pair_checked]]]]].
+    as [[nat_type nat_checked] [[bool_type bool_checked] [[c validated] [cp pair_checked]]]].
   clear fired.
-  unfold shortcut_roundtrip, shortcut_roundtrip_with in roundtrip. cbv zeta in roundtrip.
-  apply andb_true_iff in roundtrip as [roundtrip right_round].
-  apply andb_true_iff in roundtrip as [context_round left_round].
-  apply TemplateLNKernelConversion.TemplateLNKernelConversion.same_encoded_context_sound in context_round.
-  apply read_close_syntax in left_round. apply read_close_syntax in right_round.
   destruct (arithmetic_stage_correct (arithmetic_context_validation_correct := shortcut_stage) (K.close_context locals)) as [result [validation spec]].
   unfold shortcut_validate in validated.
   rewrite (direct_hasdef_unique _ _ _ validation validated) in spec.
   destruct spec as [[Γ [local eq_context]]].
   assert (size : length locals = length Γ).
-  { rewrite <- context_round, K.read_context_length, <- eq_context. apply trans_local_length. }
+  { rewrite <- close_context_length, <- eq_context. apply trans_local_length. }
+  pose proof (read_close_context_scoped locals Γ (eq_sym eq_context)
+    (PCUICClosedTyp.closed_wf_local wfΣ local)) as context_round.
   rewrite <- eq_context in pair_checked.
   destruct (shortcut_pair_check_accepted wfΣ (retro := retro) hInj hHeads hNorm hComparison
     translated valid_sort valid_instance sorts instances shortcut_guard shortcut_guard_valid
     Γ _ _ cp local pair_checked) as [[l [r [T [[[left_typed right_typed] left_trans] right_trans]]]]].
+  assert (left_round : K.read (length locals) (K.close (length locals) lhs) = lhs).
+  { apply read_close_scoped. rewrite <- left_trans, size.
+    exact (TemplateNestedPositivitySoundness.nested_trans_closed _ _ (PCUICClosedTyp.subject_closed (wfΣ := wfΣ) left_typed)). }
+  assert (right_round : K.read (length locals) (K.close (length locals) rhs) = rhs).
+  { apply read_close_scoped. rewrite <- right_trans, size.
+    exact (TemplateNestedPositivitySoundness.nested_trans_closed _ _ (PCUICClosedTyp.subject_closed (wfΣ := wfΣ) right_typed)). }
   destruct (annotated_typing_boundary (wfΣ := wfΣ) left_typed) as [s sorted].
   exists Γ, T, s, l, r. split; [exact (sq (left_typed, (right_typed, sorted)))|].
   repeat split.
