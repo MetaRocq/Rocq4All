@@ -1266,12 +1266,12 @@ Proof.
     [|exists None; split; [apply direct_bind_none; exact computed|exact I]].
   destruct (TemplateSyntaxEquality.eqb_template_term A (T.tInd n.(sn_string) [])) eqn:hA0.
   2:{ exists None. split; [|exact I]. eapply direct_bind_some; [exact computed|].
-      cbv beta. rewrite hA0. apply hasdef_ret. }
+      cbv beta. rw hA0. apply hasdef_ret. }
   exists (Some (T.tInd n.(sn_string) [])). split.
-  { eapply direct_bind_some; [exact computed|]. cbv beta. rewrite hA0. apply hasdef_ret. }
+  { eapply direct_bind_some; [exact computed|]. cbv beta. rw hA0. apply hasdef_ret. }
   destruct (TemplateSyntaxEquality.eqb_template_term_spec A (T.tInd n.(sn_string) [])) as [hA|];
     [|discriminate hA0].
-  destruct sound as [[t [T0 [[typed erased] type_erased]]]]. rewrite hA in type_erased.
+  destruct sound as [[t [T0 [[typed erased] type_erased]]]]. rw hA in type_erased.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [s sorted].
   assert (decomposed : AstUtils.decompose_app (trans T0) = (T.tInd n.(sn_string) [], [])).
   { rw type_erased. reflexivity. }
