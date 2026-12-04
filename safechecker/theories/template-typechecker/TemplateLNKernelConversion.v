@@ -34999,6 +34999,50 @@ Proof.
     + exact earlier.
 Qed.
 
+Local Definition runtime_sorted_carrier_ready Γ subject :=
+  runtime_carrier_ready Γ subject ||
+  match subject with tUp _ _ (tRel _) => true | _ => false end.
+
+Local Lemma runtime_ranked_sorted_carrier_from_ready Γ subject s rank
+    (runtime : retained_runtime_context Γ rank) :
+  typing Σ Γ subject (tSort s) -> whnf Σ Γ subject ->
+  type_observations_in_runtime_context rank ->
+  runtime_sorted_carrier_ready Γ subject = true ->
+  eta_carrier_observation Γ subject (tSort s).
+Proof.
+  intros typed stopped earlier ready.
+  apply orb_true_iff in ready as [ready|lifted].
+  - exact (runtime_ranked_carrier_from_ready_or_relative Γ subject (tSort s)
+      (Sort.super s) rank runtime typed
+      (type_Sort Σ Γ s (typing_wf_local typed) (typing_wf_sort wfΣ typed))
+      ltac:(destruct s; discriminate) stopped earlier ready).
+  - destruct subject; try discriminate lifted.
+    match type of typed with
+    | typing _ _ (tUp ?u ?v ?body) _ =>
+      destruct body; try discriminate lifted;
+      match type of typed with
+      | typing _ _ (tUp u v (tRel ?index)) _ =>
+        pose (carrier := tSort u);
+        destruct (inversion_tUp typed) as [inner [valid le]];
+        pose proof (inner_stop := (certified_whnf_up_body Σ Γ u v (tRel index) stopped).1);
+        assert (smaller : eta_carrier_observation Γ (tRel index) carrier)
+      end
+    end.
+    { apply (runtime_ranked_carrier_from_ready_or_relative Γ _ carrier _ rank runtime
+        inner (type_Sort Σ Γ _ (typing_wf_local inner) (typing_wf_sort wfΣ inner))
+        ltac:(match goal with |- Sort.super ?u <> sSProp => destruct u; discriminate end) inner_stop earlier).
+      unfold runtime_carrier_ready. now rewrite orb_true_r. }
+    destruct smaller as [[observed seed]|[inferred]].
+    + left. exact (conj observed seed).
+    + right. constructor.
+      destruct inferred as (P & level & observed & sorted & raised & exposed).
+      exists P, level. split; [exact observed|]. split; [exact sorted|].
+      split; [|exact exposed].
+      exact (raise_up wfΣ hNorm hInj (typing_wf_local inner)
+        (typing_wf_sort wfΣ inner) valid le
+        (typing_unique wfΣ Γ _ _ _ (type_Up _ _ _ _ _ inner valid le) typed) raised).
+Qed.
+
 Local Definition runtime_primitive_mismatch Γ l h :=
   if primitive_head l then negb (primitive_head h)
   else primitive_head h && runtime_carrier_ready Γ l.
@@ -37383,18 +37427,15 @@ Local Lemma runtime_ranked_sorted_carrier target Λ rank work X n s
   typing Σ target X (tSort s) -> typing Σ target l (tSort s) ->
   raw_inductive_head (K.syntax (quote target l)) = false ->
   type_observations_in_runtime_context (rank + work) ->
-  (runtime_carrier_ready target l = false ->
+  (runtime_sorted_carrier_ready target l = false ->
     ~ ranked_carrier_inference_rebases Λ target l ->
     ~ ranked_endpoint_carrier_hint_available Λ target X n s left head ->
     eta_carrier_observation target l (tSort s)) ->
   eta_carrier_observation target l (tSort s).
 Proof.
   intros l bounded view input typed non_inductive earlier fallback.
-  destruct (runtime_carrier_ready target l) eqn:ready.
-  - refine (runtime_ranked_carrier_from_ready_or_relative target l (tSort s) (Sort.super s)
-      rank runtime typed
-      (type_Sort Σ target s (typing_wf_local typed) (typing_wf_sort wfΣ typed))
-      ltac:(destruct s; discriminate)
+  destruct (runtime_sorted_carrier_ready target l) eqn:ready.
+  - refine (runtime_ranked_sorted_carrier_from_ready target l s rank runtime typed
       (ranked_head_stop_in_context Λ target X n s left head view (typing_wf_local input)) _ ready).
     intros direct Γ Ξ Ω k retained V W i j u v p q smaller viewL viewR.
     exact (earlier direct Γ Ξ Ω k retained V W i j u v p q
@@ -37423,7 +37464,7 @@ Local Definition runtime_ranked_movable_sort_carriers target Λ Δ work :=
            (headR : template_head_task (Σ := Σ) Δ b),
     let l := head_task_end headL in
     let h := head_task_end headR in
-    runtime_carrier_ready target l = false ->
+    runtime_sorted_carrier_ready target l = false ->
     ~ ranked_carrier_inference_rebases Λ target l ->
     ~ ranked_sorted_value_hint_available target Λ a n u nA s left headL ->
     raw_inductive_head (K.syntax (quote target l)) ||
@@ -37440,7 +37481,7 @@ Local Lemma runtime_ranked_sorted_value_carrier target Λ rank work a n u nA s
   typing Σ target l (tSort u) ->
   raw_inductive_head (K.syntax (quote target l)) = false ->
   type_observations_in_runtime_context (rank + work) ->
-  (runtime_carrier_ready target l = false ->
+  (runtime_sorted_carrier_ready target l = false ->
     ~ ranked_carrier_inference_rebases Λ target l ->
     ~ ranked_sorted_value_hint_available target Λ a n u nA s left head ->
     eta_carrier_observation target l (tSort u)) ->
@@ -37448,10 +37489,8 @@ Local Lemma runtime_ranked_sorted_value_carrier target Λ rank work a n u nA s
 Proof.
   intros l bounded view typed non_inductive earlier fallback.
   pose proof (replay := runtime_ranked_head_replay Λ target rank work runtime view earlier).
-  destruct (runtime_carrier_ready target l) eqn:ready.
-  - refine (runtime_ranked_carrier_from_ready_or_relative target l (tSort u) (Sort.super u)
-      rank runtime typed (type_Sort Σ target u (typing_wf_local typed) (typing_wf_sort wfΣ typed))
-      ltac:(destruct u; discriminate)
+  destruct (runtime_sorted_carrier_ready target l) eqn:ready.
+  - refine (runtime_ranked_sorted_carrier_from_ready target l u rank runtime typed
       (ranked_head_stop_in_context Λ target a n u
         (PCUICNormalComplete.deep_normal_sort_type wfΣ left) head view (typing_wf_local typed)) _ ready).
     intros direct Γ Ξ Ω k retained V W i j p q x y smaller viewL viewR.
@@ -37843,7 +37882,7 @@ Local Definition runtime_ranked_neutral_requirements :=
     runtime_ranked_case_requirements target Λ Δ work /\
     runtime_ranked_movable_requirements target Λ Δ work /\
     (direct = false ->
-      runtime_carrier_ready target (head_task_end headL) = false ->
+      runtime_sorted_carrier_ready target (head_task_end headL) = false ->
       ~ ranked_carrier_inference_rebases Λ target (head_task_end headL) ->
       ~ ranked_endpoint_carrier_hint_available Λ target X n s left headL ->
       (raw_inductive_head (K.syntax (quote target (head_task_end headL))) ||
@@ -45454,7 +45493,7 @@ Local Definition runtime_ranked_complex_sorted_carriers target Λ a n work :=
     (head : template_head_task (Σ := Σ) Λ a),
     let l := head_task_end head in
     certified_derivation_size _ left <= work ->
-    runtime_carrier_ready target l = false ->
+    runtime_sorted_carrier_ready target l = false ->
     ~ ranked_carrier_inference_rebases Λ target l ->
     ~ ranked_sorted_value_hint_available target Λ a n u nU s left head ->
     eta_carrier_observation target l (tSort u).

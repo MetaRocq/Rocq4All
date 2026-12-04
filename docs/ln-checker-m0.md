@@ -1962,6 +1962,9 @@ generic mode. At `SProp`, value comparison uses proof irrelevance before
 head exposure. A direct sorted neutral comparison can use the neutral result
 immediately. Generic comparison also accounts for its carrier request,
 including replay from the declaration prefix for stopped local variables.
+For a sorted head that is a universe lift of a stopped variable, replay
+uses the variable's declaration prefix and raises the carrier witness to
+the requested sort.
 
 For sorted values, retained carrier certificates let the proof lower both
 carriers to sorts without increasing their sizes. Complex sorted comparisons
