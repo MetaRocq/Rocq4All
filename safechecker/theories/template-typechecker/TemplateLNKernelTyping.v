@@ -420,7 +420,400 @@ Fixpoint infer_at size depth (raw : Ast.term) (locals : K.context) {struct raw}
   | _ => p_ret None
   end.
 
-Definition infer locals (subject : K.term) := infer_at (length locals) 0 (K.syntax subject) locals.
+(** Linear opening.  [infer_at] opens every argument afresh at every node.
+    [infer_open] carries the already opened form of its subject and hands
+    the opened children to the recursive calls; only a change of depth asks
+    for a new traversal.  [infer_at] stays the specification. *)
+Section PairInputs.
+Context {X : Type} (handle : Ast.term -> option Ast.term -> X).
+
+Fixpoint pair_inputs (args opened_args : list Ast.term) : list (K.term * X) :=
+  match args, opened_args with
+  | arg :: args, opened_arg :: opened_args =>
+      (K.encode opened_arg, handle arg (Some opened_arg)) :: pair_inputs args opened_args
+  | _, _ => []
+  end.
+End PairInputs.
+
+Local Definition opened_form size depth (carried : option Ast.term) (raw : Ast.term) :=
+  match carried with
+  | Some opened => opened
+  | None => K.syntax (K.open_binders size depth (K.encode raw))
+  end.
+
+Fixpoint infer_open size depth (raw : Ast.term) (carried : option Ast.term)
+    (locals : K.context) {struct raw} : partial (option K.term) :=
+  let here subject opened := infer_open size depth subject opened locals in
+  let whole := opened_form size depth carried in
+  let fresh subject := K.syntax (K.open_binders size depth (K.encode subject)) in
+  match raw with
+  | Ast.tRel i => p_ret (option_map TemplateBasicAst.decl_type
+      (K.lookup locals (relative_name size depth i)))
+  | Ast.tSort s => p_ret (if valid_sort s then Some (K.encode (Ast.tSort (Sort.super s))) else None)
+  | Ast.tProd name A B =>
+      let A' := match carried with Some (Ast.tProd _ A' _) => A' | _ => fresh A end in
+      infer_product locals name (here A (Some A')) (fun _ =>
+        let body_locals := extend locals name None (K.encode A') in
+        infer_sort body_locals (infer_open size (S depth) B None body_locals))
+  | Ast.tLambda name A b =>
+      let A' := match carried with Some (Ast.tLambda _ A' _) => A' | _ => fresh A end in
+      infer_lambda locals name (K.encode A') (here A (Some A'))
+        (fun _ => infer_open size (S depth) b None (extend locals name None (K.encode A')))
+  | Ast.tLetIn name b A t =>
+      let A' := match carried with Some (Ast.tLetIn _ _ A' _) => A' | _ => fresh A end in
+      let b' := match carried with Some (Ast.tLetIn _ b' _ _) => b' | _ => fresh b end in
+      infer_let locals name (K.encode A') (K.encode b') (here A (Some A')) (here b (Some b'))
+        (fun _ => infer_open size (S depth) t None
+          (extend locals name (Some (K.encode b')) (K.encode A')))
+  | Ast.tConst name instance => infer_constant locals name instance
+  | Ast.tFix defs index =>
+      let opened_defs := open_signatures size depth defs in
+      let types := map (fun d => here d.(TemplateBasicAst.dtype) None) defs in
+      let inner := K.recursive_context locals opened_defs in
+      let bodies := map (fun d => infer_open size (length defs + depth)
+        d.(TemplateBasicAst.dbody) None inner) defs in
+      infer_recursive guard locals false opened_defs (guard_definitions size depth defs) index types bodies
+  | Ast.tCoFix defs index =>
+      let opened_defs := open_signatures size depth defs in
+      let types := map (fun d => here d.(TemplateBasicAst.dtype) None) defs in
+      let inner := K.recursive_context locals opened_defs in
+      let bodies := map (fun d => infer_open size (length defs + depth)
+        d.(TemplateBasicAst.dbody) None inner) defs in
+      infer_recursive guard locals true opened_defs (guard_definitions size depth defs) index types bodies
+  | Ast.tCase ci pred receiver branches =>
+      match whole (Ast.tCase ci pred receiver branches) with
+      | Ast.tCase _ pred' receiver' _ =>
+          let motive inner := infer_open size (length pred.(Ast.pcontext) + depth)
+            pred.(Ast.preturn) None inner in
+          let branch_inputs := map (fun br =>
+            (br.(Ast.bcontext), fun inner => infer_open size (length br.(Ast.bcontext) + depth)
+              br.(Ast.bbody) None inner)) branches in
+          let indices := match pred.(Ast.pinvert), pred'.(Ast.pinvert) with
+            | Some terms, Some terms' => pair_inputs here terms terms'
+            | _, _ => []
+            end in
+          infer_case locals ci pred' receiver'
+            (pair_inputs here pred.(Ast.pparams) pred'.(Ast.pparams)) indices motive
+            (here receiver (Some receiver')) branch_inputs
+      | _ => p_ret None
+      end
+  | Ast.tProj p c =>
+      match whole (Ast.tProj p c) with
+      | Ast.tProj _ c' => infer_projection locals p (K.encode c') (here c (Some c'))
+      | _ => p_ret None
+      end
+  | Ast.tInt _ => infer_scalar primInt
+  | Ast.tFloat _ => infer_scalar primFloat
+  | Ast.tString _ => infer_scalar primString
+  | Ast.tStr names payload expansion =>
+      match whole (Ast.tStr names payload expansion) with
+      | Ast.tStr _ _ expansion' =>
+          infer_string locals names payload (K.encode expansion') (here expansion (Some expansion'))
+      | _ => p_ret None
+      end
+  | Ast.tArray u values default A =>
+      match whole (Ast.tArray u values default A) with
+      | Ast.tArray _ values' default' A' =>
+          infer_array locals u (K.encode A') (here A (Some A')) (here default (Some default'))
+            (map snd (pair_inputs here values values'))
+      | _ => p_ret None
+      end
+  | Ast.tNat ind _ => p_ret (option_map (K.read (length locals))
+      (template_nat_literal_type declarations ind))
+  | Ast.tInd ind inst => infer_inductive locals ind inst []
+  | Ast.tConstruct ind index inst => infer_constructor locals ind index inst []
+  | Ast.tApp f ((_ :: _) as args) =>
+      match whole (Ast.tApp f args) with
+      | Ast.tApp f' args' => infer_spine locals f (pair_inputs here args args') (here f (Some f'))
+      | _ => p_ret None
+      end
+  | _ => p_ret None
+  end.
+
+(** One traversal describes every opening, including the empty one. *)
+Local Lemma open_binders_at_exact size count depth body :
+  K.open_binders_at size count depth body =
+  K.encode (K.map_free (K.open_telescope_name size count) depth (K.syntax body)).
+Proof.
+  replace (K.open_binders_at size count depth body)
+    with (K.open_binders_reference size count depth body)
+    by (destruct count; reflexivity).
+  now rewrite K.open_binders_reference_exact.
+Qed.
+
+Local Definition opened_term size depth raw :=
+  K.map_free (K.open_telescope_name size depth) 0 raw.
+
+Local Lemma open_binders_opened_term size depth raw :
+  K.open_binders size depth (K.encode raw) = K.encode (opened_term size depth raw).
+Proof. unfold K.open_binders. now rewrite open_binders_at_exact. Qed.
+
+Local Definition carried_valid size depth raw (carried : option Ast.term) :=
+  carried = None \/ carried = Some (opened_term size depth raw).
+
+Local Lemma opened_form_valid size depth raw carried :
+  carried_valid size depth raw carried ->
+  opened_form size depth carried raw = opened_term size depth raw.
+Proof.
+  intros [->| ->]; cbn [opened_form]; [|reflexivity].
+  now rewrite open_binders_opened_term.
+Qed.
+
+Local Lemma pair_inputs_exact {X} (handle : Ast.term -> option Ast.term -> X)
+    (reference : Ast.term -> X) size depth args :
+  Forall (fun arg => handle arg (Some (opened_term size depth arg)) = reference arg) args ->
+  pair_inputs handle args (map (opened_term size depth) args) =
+  map (fun arg => (K.open_binders size depth (K.encode arg), reference arg)) args.
+Proof.
+  induction 1 as [|arg args same _ IH]; [reflexivity|].
+  cbn [pair_inputs map]. now rewrite same, IH, open_binders_opened_term.
+Qed.
+
+Local Lemma open_case_predicate_opened size depth pred :
+  open_case_predicate size depth pred =
+  Ast.map_predicate_k id (K.map_free (K.open_telescope_name size depth)) 0 pred.
+Proof.
+  unfold open_case_predicate, Ast.map_predicate, Ast.map_predicate_k. f_equal.
+  - apply map_ext. intro t. now rewrite open_binders_opened_term.
+  - rewrite open_binders_at_exact. cbn [K.syntax]. now rewrite Nat.add_0_r.
+  - destruct (Ast.pinvert pred) as [terms|]; [|reflexivity]. cbn [option_map]. f_equal.
+    apply map_ext. intro t. now rewrite open_binders_opened_term.
+Qed.
+
+Local Lemma check_case_branches_ext locals ci md id pred constructors :
+  forall index branches branches',
+  Forall2 (fun br br' => fst br = fst br' /\ forall inner, snd br inner = snd br' inner)
+    branches branches' ->
+  check_case_branches locals ci md id pred index constructors branches =
+  check_case_branches locals ci md id pred index constructors branches'.
+Proof.
+  induction constructors as [|cd constructors IH]; intros index branches branches' same.
+  - destruct same; reflexivity.
+  - destruct same as [|[names body] [names' body'] branches branches' [same_names same_body] same];
+      [reflexivity|].
+    cbn [fst snd] in same_names, same_body. subst names'. cbn [check_case_branches].
+    destruct (direct_case_names names (Ast.Env.cstr_args cd)); [|reflexivity].
+    destruct (TemplateLNKernelSubstitution.case_branch_type (length locals) ci md id pred cd index names)
+      as [[fields expected]|]; [|reflexivity].
+    cbv zeta. now rewrite same_body, (IH (S index) branches branches' same).
+Qed.
+
+Local Lemma infer_case_ext locals ci pred receiver params indices motive motive' scrutinee
+    branches branches' :
+  (forall inner, motive inner = motive' inner) ->
+  Forall2 (fun br br' => fst br = fst br' /\ forall inner, snd br inner = snd br' inner)
+    branches branches' ->
+  infer_case locals ci pred receiver params indices motive scrutinee branches =
+  infer_case locals ci pred receiver params indices motive' scrutinee branches'.
+Proof.
+  intros same_motive same_branches. unfold infer_case.
+  destruct (Ast.pinvert pred) as [inversion|]; [|reflexivity].
+  destruct (template_inductive declarations (ci_ind ci)) as [[md id]|]; [|reflexivity].
+  destruct (andb _ _); [|reflexivity].
+  destruct (TemplateLNKernelSubstitution.case_predicate (length locals) ci md id pred)
+    as [fields|]; [|reflexivity].
+  cbv zeta. rewrite same_motive.
+  now rewrite (check_case_branches_ext locals ci md id pred (Ast.Env.ind_ctors id) 0
+    branches branches' same_branches).
+Qed.
+
+Theorem infer_open_exact : forall raw size depth carried locals,
+  carried_valid size depth raw carried ->
+  infer_open size depth raw carried locals = infer_at size depth raw locals.
+Proof.
+  fix IH 1. intros raw size depth carried locals valid.
+  pose (all_same := fun args => Forall (fun arg => infer_open size depth arg (Some (opened_term size depth arg)) locals =
+      infer_at size depth arg locals) args).
+  destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na b A t|f args
+    |kn u|ind u|ind n u|ci p c branches|p c|defs n|defs n|w|x|str|u values default A|ind n|names payload expansion];
+    try reflexivity.
+  - (* tProd *)
+    cbn [infer_open infer_at].
+    replace (match carried with Some (Ast.tProd _ A' _) => A' | _ => K.syntax (K.open_binders size depth (K.encode A)) end)
+      with (opened_term size depth A)
+      by (destruct valid as [->| ->]; [now rewrite open_binders_opened_term|reflexivity]).
+    rewrite open_binders_opened_term.
+    rewrite (IH A size depth _ locals (or_intror eq_refl)).
+    now rewrite (IH B size (S depth) None _ (or_introl eq_refl)).
+  - (* tLambda *)
+    cbn [infer_open infer_at].
+    replace (match carried with Some (Ast.tLambda _ A' _) => A' | _ => K.syntax (K.open_binders size depth (K.encode A)) end)
+      with (opened_term size depth A)
+      by (destruct valid as [->| ->]; [now rewrite open_binders_opened_term|reflexivity]).
+    rewrite open_binders_opened_term.
+    rewrite (IH A size depth _ locals (or_intror eq_refl)).
+    now rewrite (IH b size (S depth) None _ (or_introl eq_refl)).
+  - (* tLetIn *)
+    cbn [infer_open infer_at].
+    replace (match carried with Some (Ast.tLetIn _ _ A' _) => A' | _ => K.syntax (K.open_binders size depth (K.encode A)) end)
+      with (opened_term size depth A)
+      by (destruct valid as [->| ->]; [now rewrite open_binders_opened_term|reflexivity]).
+    replace (match carried with Some (Ast.tLetIn _ b' _ _) => b' | _ => K.syntax (K.open_binders size depth (K.encode b)) end)
+      with (opened_term size depth b)
+      by (destruct valid as [->| ->]; [now rewrite open_binders_opened_term|reflexivity]).
+    rewrite !open_binders_opened_term.
+    rewrite (IH A size depth _ locals (or_intror eq_refl)), (IH b size depth _ locals (or_intror eq_refl)).
+    now rewrite (IH t size (S depth) None _ (or_introl eq_refl)).
+  - (* tApp *)
+    destruct args as [|arg args]; [reflexivity|].
+    change (match opened_form size depth carried (Ast.tApp f (arg :: args)) with
+      | Ast.tApp f' args' => infer_spine locals f
+          (pair_inputs (fun subject opened => infer_open size depth subject opened locals) (arg :: args) args')
+          (infer_open size depth f (Some f') locals)
+      | _ => p_ret None
+      end = infer_spine locals f
+        (map (fun a => (K.open_binders size depth (K.encode a), infer_at size depth a locals)) (arg :: args))
+        (infer_at size depth f locals)).
+    rewrite (opened_form_valid _ _ _ _ valid).
+    change (opened_term size depth (Ast.tApp f (arg :: args))) with
+      (Ast.tApp (opened_term size depth f) (map (opened_term size depth) (arg :: args))).
+    cbv beta iota.
+    assert (lists : all_same (arg :: args)).
+    { exact ((fix lists (l : list Ast.term) : all_same l :=
+        match l with
+        | [] => Forall_nil _
+        | x :: rest => Forall_cons x (IH x size depth _ locals (or_intror eq_refl)) (lists rest)
+        end) (arg :: args)). }
+    rewrite (pair_inputs_exact _ (fun a => infer_at size depth a locals) size depth (arg :: args) lists).
+    now rewrite (IH f size depth _ locals (or_intror eq_refl)).
+  - (* tCase *)
+    cbn [infer_open infer_at].
+    rewrite (opened_form_valid _ _ _ _ valid).
+    unfold opened_term. cbn [K.map_free K.map_free_step].
+    rewrite open_case_predicate_opened, open_binders_opened_term.
+    cbn [K.syntax Ast.pparams Ast.pinvert Ast.map_predicate_k].
+    change (K.map_free (K.open_telescope_name size depth) 0) with (opened_term size depth).
+    assert (params : all_same (Ast.pparams p)).
+    { exact ((fix lists (l : list Ast.term) : all_same l :=
+        match l with
+        | [] => Forall_nil _
+        | x :: rest => Forall_cons x (IH x size depth _ locals (or_intror eq_refl)) (lists rest)
+        end) (Ast.pparams p)). }
+    rewrite (pair_inputs_exact _ (fun a => infer_at size depth a locals) size depth _ params).
+    rewrite (IH c size depth (Some (opened_term size depth c)) locals (or_intror eq_refl)).
+    assert (indices : match Ast.pinvert p with Some terms => all_same terms | None => True end).
+    { exact (match Ast.pinvert p as o return match o with Some terms => all_same terms | None => True end with
+        | Some terms => (fix lists (l : list Ast.term) : all_same l :=
+        match l with
+        | [] => Forall_nil _
+        | x :: rest => Forall_cons x (IH x size depth _ locals (or_intror eq_refl)) (lists rest)
+        end) terms
+        | None => I
+        end). }
+    assert (same_indices : forall o : option (list Ast.term),
+      match o with Some terms => all_same terms | None => True end ->
+      match o with
+      | Some terms =>
+          match option_map (map (opened_term size depth)) o with
+          | Some terms' => pair_inputs (fun subject opened =>
+              infer_open size depth subject opened locals) terms terms'
+          | None => []
+          end
+      | None => []
+      end = match o with
+      | Some terms => map (fun t => (K.open_binders size depth (K.encode t), infer_at size depth t locals)) terms
+      | None => []
+      end).
+    { intros [terms|] same; [|reflexivity]. cbn [option_map].
+      exact (pair_inputs_exact _ (fun a => infer_at size depth a locals) size depth _ same). }
+    rewrite (same_indices _ indices).
+    apply infer_case_ext.
+    * intro inner. exact (IH _ size _ None inner (or_introl eq_refl)).
+    * pose (same_branches := fun l : list (Ast.branch Ast.term) =>
+        Forall2 (fun br br' : list aname * (K.context -> partial (option K.term)) =>
+            fst br = fst br' /\ forall inner, snd br inner = snd br' inner)
+          (map (fun br : Ast.branch Ast.term => (Ast.bcontext br, fun inner =>
+            infer_open size (length (Ast.bcontext br) + depth) (Ast.bbody br) None inner)) l)
+          (map (fun br : Ast.branch Ast.term => (Ast.bcontext br, fun inner =>
+            infer_at size (length (Ast.bcontext br) + depth) (Ast.bbody br) inner)) l)).
+      refine ((fix same (l : list (Ast.branch Ast.term)) : same_branches l :=
+        match l as l0 return same_branches l0 with
+        | [] => _
+        | br :: rest => _
+        end) branches).
+      { constructor. }
+      { unfold same_branches. cbn [map]. constructor; [split; [reflexivity|]|exact (same rest)].
+        intro inner. exact (IH (Ast.bbody br) size _ None inner (or_introl eq_refl)). }
+  - (* tProj *)
+    cbn [infer_open infer_at].
+    rewrite (opened_form_valid _ _ _ _ valid).
+    unfold opened_term. cbn [K.map_free K.map_free_step].
+    change (K.map_free (K.open_telescope_name size depth) 0) with (opened_term size depth).
+    rewrite open_binders_opened_term.
+    now rewrite (IH c size depth (Some (opened_term size depth c)) locals (or_intror eq_refl)).
+  - (* tFix *)
+    cbn [infer_open infer_at].
+    f_equal.
+    + exact ((fix types (l : list (TemplateBasicAst.def Ast.term)) :
+        map (fun d => infer_open size depth (TemplateBasicAst.dtype d) None locals) l =
+        map (fun d => infer_at size depth (TemplateBasicAst.dtype d) locals) l :=
+        match l with
+        | [] => eq_refl
+        | d :: rest => f_equal2 cons
+            (IH (TemplateBasicAst.dtype d) size depth None locals (or_introl eq_refl)) (types rest)
+        end) defs).
+    + generalize (K.recursive_context locals (open_signatures size depth defs)).
+      generalize (length defs + depth). intros inner_depth inner.
+      exact ((fix bodies (l : list (TemplateBasicAst.def Ast.term)) :
+        map (fun d => infer_open size inner_depth (TemplateBasicAst.dbody d) None inner) l =
+        map (fun d => infer_at size inner_depth (TemplateBasicAst.dbody d) inner) l :=
+        match l with
+        | [] => eq_refl
+        | d :: rest => f_equal2 cons
+            (IH (TemplateBasicAst.dbody d) size inner_depth None inner (or_introl eq_refl)) (bodies rest)
+        end) defs).
+  - (* tCoFix *)
+    cbn [infer_open infer_at].
+    f_equal.
+    + exact ((fix types (l : list (TemplateBasicAst.def Ast.term)) :
+        map (fun d => infer_open size depth (TemplateBasicAst.dtype d) None locals) l =
+        map (fun d => infer_at size depth (TemplateBasicAst.dtype d) locals) l :=
+        match l with
+        | [] => eq_refl
+        | d :: rest => f_equal2 cons
+            (IH (TemplateBasicAst.dtype d) size depth None locals (or_introl eq_refl)) (types rest)
+        end) defs).
+    + generalize (K.recursive_context locals (open_signatures size depth defs)).
+      generalize (length defs + depth). intros inner_depth inner.
+      exact ((fix bodies (l : list (TemplateBasicAst.def Ast.term)) :
+        map (fun d => infer_open size inner_depth (TemplateBasicAst.dbody d) None inner) l =
+        map (fun d => infer_at size inner_depth (TemplateBasicAst.dbody d) inner) l :=
+        match l with
+        | [] => eq_refl
+        | d :: rest => f_equal2 cons
+            (IH (TemplateBasicAst.dbody d) size inner_depth None inner (or_introl eq_refl)) (bodies rest)
+        end) defs).
+  - (* tArray *)
+    cbn [infer_open infer_at].
+    rewrite (opened_form_valid _ _ _ _ valid).
+    unfold opened_term. cbn [K.map_free K.map_free_step].
+    change (K.map_free (K.open_telescope_name size depth) 0) with (opened_term size depth).
+    assert (lists : all_same values).
+    { exact ((fix lists (l : list Ast.term) : all_same l :=
+        match l with
+        | [] => Forall_nil _
+        | x :: rest => Forall_cons x (IH x size depth _ locals (or_intror eq_refl)) (lists rest)
+        end) values). }
+    rewrite (pair_inputs_exact _ (fun a => infer_at size depth a locals) size depth _ lists).
+    rewrite map_map. cbn [snd].
+    rewrite open_binders_opened_term.
+    rewrite (IH A size depth (Some (opened_term size depth A)) locals (or_intror eq_refl)).
+    now rewrite (IH default size depth (Some (opened_term size depth default)) locals (or_intror eq_refl)).
+  - (* tStr *)
+    cbn [infer_open infer_at].
+    rewrite (opened_form_valid _ _ _ _ valid).
+    unfold opened_term. cbn [K.map_free K.map_free_step].
+    change (K.map_free (K.open_telescope_name size depth) 0) with (opened_term size depth).
+    rewrite open_binders_opened_term.
+    now rewrite (IH expansion size depth (Some (opened_term size depth expansion)) locals (or_intror eq_refl)).
+Qed.
+
+Definition infer locals (subject : K.term) :=
+  infer_open (length locals) 0 (K.syntax subject) None locals.
+
+Lemma infer_exact locals subject :
+  infer locals subject = infer_at (length locals) 0 (K.syntax subject) locals.
+Proof. apply infer_open_exact. now left. Qed.
 
 Definition sort_term locals subject := infer_sort locals (infer locals subject).
 
@@ -2043,7 +2436,7 @@ Theorem infer_sound valid_sort valid_instance
     (infer declarations universes unfolds valid_sort valid_instance guard (encoded_context Γ)
       (K.read (length (trans_local Γ)) raw)).
 Proof.
-  unfold infer. rewrite K.read_context_length.
+  rewrite infer_exact. rewrite K.read_context_length.
   now apply infer_at_sound.
 Qed.
 
@@ -2374,7 +2767,7 @@ Lemma infer_original_translated valid_sort valid_instance guard Γ t :
     (locals Γ) (trans t) =
   infer_read valid_sort valid_instance guard Γ (length (trans_local Γ)) 0 (trans t).
 Proof.
-  intro view. unfold infer_original, infer.
+  intro view. unfold infer_original. rewrite ?infer_exact.
   now rewrite translated_term_cast_free, view, K.read_context_length.
 Qed.
 
@@ -2431,7 +2824,7 @@ Lemma infer_original_relative_accepts valid_sort valid_instance guard Γ index d
   infer_original declarations universes transparent valid_sort valid_instance guard (locals Γ)
     (Ast.tRel index) ↦ Some (quote Γ (lift (S index) 0 d.(decl_type))).
 Proof.
-  unfold infer_original, infer. cbn [TemplateContract.cast_free direct_cast_view].
+  unfold infer_original. rewrite ?infer_exact. cbn [TemplateContract.cast_free direct_cast_view].
   rewrite K.read_context_length.
   apply infer_at_relative_accepts. reflexivity.
 Qed.
@@ -2440,13 +2833,19 @@ Lemma infer_original_sort_accepts valid_sort valid_instance guard Γ s :
   valid_sort s = true ->
   infer_original declarations universes transparent valid_sort valid_instance guard (locals Γ)
     (Ast.tSort s) ↦ Some (quote Γ (tSort (Sort.super s))).
-Proof. apply infer_at_sort_accepts. Qed.
+Proof.
+  unfold infer_original. cbn [TemplateContract.cast_free direct_cast_view].
+  rewrite infer_exact. apply infer_at_sort_accepts.
+Qed.
 
 Lemma infer_original_constant_accepts valid_sort valid_instance guard Γ name instance cb :
   declared_constant Σ name cb -> valid_instance cb.(cst_universes) instance = true ->
   infer_original declarations universes transparent valid_sort valid_instance guard (locals Γ)
     (Ast.tConst name instance) ↦ Some (quote Γ (subst_instance instance cb.(cst_type))).
-Proof. apply infer_at_constant_accepts. Qed.
+Proof.
+  unfold infer_original. cbn [TemplateContract.cast_free direct_cast_view].
+  rewrite infer_exact. apply infer_at_constant_accepts.
+Qed.
 
 Local Lemma bind_some_accepts {A B} (input : partial (option A))
   (next : A -> partial (option B)) a b :
@@ -2789,7 +3188,10 @@ Lemma infer_original_nat_accepts valid_sort valid_instance guard Γ ind value T 
   typing Σ Γ (tNat ind value) T ->
   infer_original declarations universes transparent valid_sort valid_instance guard (locals Γ)
     (Ast.tNat ind value) ↦ Some (K.read (length (trans_local Γ)) (Ast.tInd ind [])).
-Proof. apply infer_at_nat_accepts. Qed.
+Proof.
+  unfold infer_original. cbn [TemplateContract.cast_free direct_cast_view].
+  rewrite infer_exact. apply infer_at_nat_accepts.
+Qed.
 
 Local Lemma primitive_type_name_accepts tag name cb :
   primitive_constant Σ tag = Some name ->
