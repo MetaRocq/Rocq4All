@@ -3555,3 +3555,218 @@ Proof.
     encoded_quotient_rejects_an_incompatible_cast observed) as impossible.
   discriminate impossible.
 Qed.
+
+(** A relative variable can expose to different products in convertible
+    definition contexts. Weak-head replay must allow different endpoints. *)
+Module ConvertibleDefinitionContexts.
+From MetaRocq.Common Require Import BasicAst Universes config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst
+  PCUICWfUniverses PCUICTyping PCUICCumulativitySpec PCUICGuardSpecification
+  PCUICContextConversionTyp.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalSound.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+Import ListNotations.
+Import PCUICEnvironment.
+Local Open Scope pcuic.
+Local Definition binder := mkBindAnn nAnon Relevant.
+Local Definition body_sort := tSort Sort.type0.
+Local Definition body_type := tSort (Sort.super Sort.type0).
+Local Definition domain_sort := Sort.super (Sort.super Sort.type0).
+Local Definition long_value := tLetIn binder domain_sort body_sort body_type body_sort body_type.
+
+Local Definition short_head := tProd binder (Sort.super Sort.type0) domain_sort body_sort body_type.
+Local Definition long_head := tProd binder (Sort.super Sort.type0) domain_sort long_value body_type.
+Local Definition head_sort := Sort.sort_of_product (Sort.super Sort.type0) domain_sort.
+Local Definition head_type := tSort head_sort.
+Local Definition storage_sort := Sort.super head_sort.
+Local Definition short_context := [vdef binder storage_sort short_head head_type].
+Local Definition long_context := [vdef binder storage_sort long_head head_type].
+
+Section Typing.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+  {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext}.
+
+Local Lemma value_typed Γ : wf_local Σ Γ -> typing Σ Γ body_sort body_type.
+Proof. intro w. exact (type_Sort Σ Γ _ w (wf_sort_type0 Σ)). Qed.
+
+Local Lemma domain_typed Γ : wf_local Σ Γ -> typing Σ Γ body_type (tSort domain_sort).
+Proof. intro w. exact (type_Sort Σ Γ _ w (wf_sort_super (wf_sort_type0 Σ))). Qed.
+
+Local Lemma body_declaration Γ : wf_local Σ Γ ->
+  lift_typing0 (typing Σ Γ) (Judge (Some body_sort) body_type (Some domain_sort) (Some Relevant)).
+Proof.
+  intro w. split; [now apply value_typed|].
+  exists domain_sort. split; [now apply domain_typed|].
+  constructor. split; reflexivity.
+Qed.
+
+Local Lemma under_definition Γ : wf_local Σ Γ ->
+  wf_local Σ (Γ ,, vdef binder domain_sort body_sort body_type).
+Proof.
+  intro w. apply wf_local_of_wf_local_c, (localenv_c_def (s' := domain_sort)).
+  - constructor. split; reflexivity.
+  - now apply value_typed.
+  - now apply domain_typed.
+  - now apply wf_local_c_of_wf_local.
+Qed.
+
+Local Lemma bodies_convertible Γ : wf_local Σ Γ ->
+    convSpec0 typing Σ Γ long_value body_sort body_type.
+Proof.
+  intro w.
+  change (convSpec0 typing Σ Γ long_value (subst0 [body_sort] body_sort) (subst0 [body_sort] body_type)).
+  unfold long_value. eapply conv_zeta with (sB := domain_sort).
+  - exact (body_declaration Γ w).
+  - now apply value_typed, under_definition.
+  - now apply domain_typed, under_definition.
+Qed.
+
+Local Lemma long_value_typed Γ : wf_local Σ Γ -> typing Σ Γ long_value body_type.
+Proof.
+  intro w.
+  change (typing Σ Γ long_value (subst0 [body_sort] body_type)).
+  unfold long_value. eapply type_LetIn.
+  - exact (body_declaration Γ w).
+  - now apply domain_typed, under_definition.
+  - now apply value_typed, under_definition.
+Qed.
+
+Local Lemma product_binder Γ A : typing Σ Γ A body_type ->
+  lift_typing0 (typing Σ Γ) (j_vass_s binder A (Sort.super Sort.type0)).
+Proof.
+  intro h. split; [exact tt|].
+  exists (Sort.super Sort.type0). split; [exact h|].
+  constructor. split; reflexivity.
+Qed.
+
+Local Lemma product_context Γ A : wf_local Σ Γ -> typing Σ Γ A body_type ->
+  wf_local Σ (Γ ,, vass binder (Sort.super Sort.type0) A).
+Proof.
+  intros w h. apply wf_local_of_wf_local_c, (localenv_c_abs (s' := Sort.super Sort.type0)).
+  - constructor. split; reflexivity.
+  - exact h.
+  - now apply wf_local_c_of_wf_local.
+Qed.
+
+Local Lemma product_heads_convertible :
+  convSpec0 typing Σ [] long_head short_head head_type.
+Proof.
+  unfold long_head, short_head, head_type, head_sort.
+  apply conv_Prod.
+  - reflexivity.
+  - apply eq_sort_refl.
+  - apply wf_sort_super, wf_sort_type0.
+  - apply eq_sort_refl.
+  - apply wf_sort_super, wf_sort_super, wf_sort_type0.
+  - apply product_binder, long_value_typed. constructor.
+  - apply bodies_convertible. constructor.
+  - apply conv_Sort.
+    + apply product_context; [constructor|apply long_value_typed; constructor].
+    + apply wf_sort_super, wf_sort_type0.
+    + apply wf_sort_super, wf_sort_type0.
+    + apply eq_sort_refl.
+Qed.
+
+Local Lemma head_sort_wf : wf_sort Σ head_sort.
+Proof. apply wf_sort_product; repeat apply wf_sort_super; apply wf_sort_type0. Qed.
+
+Local Lemma head_type_typed : typing Σ [] head_type (tSort storage_sort).
+Proof. apply type_Sort; [constructor|exact head_sort_wf]. Qed.
+
+Local Lemma short_head_typed : typing Σ [] short_head head_type.
+Proof.
+  apply type_Prod.
+  - apply product_binder, value_typed. constructor.
+  - apply domain_typed, product_context; [constructor|apply value_typed; constructor].
+Qed.
+
+Lemma convertible_product_contexts : conv_ctx Σ long_context short_context.
+Proof.
+  constructor.
+  - apply conv_ctx_refl. constructor.
+  - apply all_decls_alpha_vdef.
+    + reflexivity.
+    + apply eq_sort_refl.
+    + exact (product_heads_convertible, short_head_typed).
+    + split; [|exact head_type_typed].
+      apply conv_Sort; [constructor|exact head_sort_wf|exact head_sort_wf|apply eq_sort_refl].
+Qed.
+End Typing.
+
+Module Exposure := KConv.RankedExposure.
+Section Observations.
+Context (declarations : Ast.Env.global_declarations)
+  (universes : template_universe_comparison)
+  (foreign : forall q, partial (template_response q)).
+Local Notation step := (Exposure.oracle_body declarations universes foreign).
+
+Local Lemma short_context_head :
+  graph step (request_whnf (trans_local short_context) (Ast.tRel 0))
+    (Some (trans short_head)).
+Proof.
+  apply orec_returns_graph.
+  change (orec_returns step (TemplatePartial.call_whnf (trans_local short_context) (trans short_head))
+    (Some (trans short_head))).
+  econstructor; [apply orec_returns_graph; constructor | constructor].
+Qed.
+
+Local Lemma long_context_head :
+  graph step (request_whnf (trans_local long_context) (Ast.tRel 0))
+    (Some (trans long_head)).
+Proof.
+  apply orec_returns_graph.
+  change (orec_returns step (TemplatePartial.call_whnf (trans_local long_context) (trans long_head))
+    (Some (trans long_head))).
+  econstructor; [apply orec_returns_graph; constructor | constructor].
+Qed.
+
+Lemma convertible_product_contexts_do_not_share_a_weak_head answer :
+  graph step (request_whnf (trans_local short_context) (Ast.tRel 0)) answer ->
+  graph step (request_whnf (trans_local long_context) (Ast.tRel 0)) answer ->
+  False.
+Proof.
+  intros short long.
+  pose proof (graph_functional _ _ _ _ short_context_head short) as e1.
+  pose proof (graph_functional _ _ _ _ long_context_head long) as e2.
+  discriminate (eq_trans e1 (eq_sym e2)).
+Qed.
+End Observations.
+
+Section EncodedObservations.
+Context (declarations : Ast.Env.global_declarations)
+  (universes : template_universe_comparison).
+
+Local Definition observe_in Γ :=
+  KConv.expose_coupled declarations universes (fun _ => true)
+    (KFull.read_context (trans_local Γ)) Relevant (KFull.read 1 (Ast.tRel 0)).
+
+Local Lemma short_context_exposed :
+  observe_in short_context ↦ KFull.read 1 (trans short_head).
+Proof.
+  unfold observe_in. eapply KConv.expose_coupled_stop.
+  - apply KSubst.reduce_head_execution.
+    eapply KSubst.head_advance; [reflexivity|]. apply KSubst.head_stable. reflexivity.
+  - apply hasdef_ret.
+Qed.
+
+Local Lemma long_context_exposed :
+  observe_in long_context ↦ KFull.read 1 (trans long_head).
+Proof.
+  unfold observe_in. eapply KConv.expose_coupled_stop.
+  - apply KSubst.reduce_head_execution.
+    eapply KSubst.head_advance; [reflexivity|]. apply KSubst.head_stable. reflexivity.
+  - apply hasdef_ret.
+Qed.
+
+Lemma convertible_product_contexts_have_different_ln_endpoints endpoint :
+  observe_in short_context ↦ endpoint -> observe_in long_context ↦ endpoint -> False.
+Proof.
+  intros short long.
+  destruct short as [readyS short], short_context_exposed as [readyS' short'].
+  destruct long as [readyL long], long_context_exposed as [readyL' long'].
+  pose proof (eq_trans (eq_sym (short' readyS')) (short readyS')) as short_eq.
+  pose proof (eq_trans (eq_sym (long' readyL')) (long readyL')) as long_eq.
+  discriminate (eq_trans short_eq (eq_sym long_eq)).
+Qed.
+End EncodedObservations.
+End ConvertibleDefinitionContexts.

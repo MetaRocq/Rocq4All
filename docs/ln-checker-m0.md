@@ -2003,6 +2003,11 @@ evidence. General ranked comparison still needs carrier replay
 where the retained hints do not suffice, case replay across different
 stored bodies, and comparison of the remaining arity entries and value
 heads.
+Convertible contexts can bind the same variable to different weak-head
+products. The conversion tests construct such a pair by inserting a let in
+one product domain. Both exposure engines stop at the product, so replay
+across different stored bodies must establish the target exposure and relate
+its endpoint to the source endpoint.
 The coupled comparison skips eta carrier lookup when either weak head is an
 inductive type, since a typed inductive head has a sort as its type. When declaration metadata
 rules out all singleton guards,
