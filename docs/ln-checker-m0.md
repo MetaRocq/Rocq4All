@@ -1997,7 +1997,10 @@ extending the runtime context. The paired motive or branch-body comparison
 then decreases the combined budget. If the right branch directly references
 a relevant definition in the selected left telescope, the left field
 certificate also pays for unfolding that definition and comparing the
-resulting value. Movable inductives and nonrecord constructors with ready
+resulting value. The motive comparison uses the same bound when the right
+return directly references a relevant definition in the selected predicate
+telescope with a syntactic sort as its declared type and a rankable normal
+form. Movable inductives and nonrecord constructors with ready
 carriers use both retained telescope walks.
 Constructor parameters with pairwise equal erasures take the equality
 shortcut. Rankable sort entries use smaller type certificates.

@@ -33242,7 +33242,25 @@ Local Definition ranked_case_motive_values_at Γ Λ Δ budget :=
         PCUICCertifiedComparisonOrder.certified_derivation_size _ right < budget ->
       coupled_value_progress (Γ ,,, fieldsL) X Y.
 
-Local Lemma ranked_case_motive_children Γ Λ Δ ci p q c d brs brs' A B md id budget :
+Local Definition ranked_case_definition_motive_pending (Λ fields : context) (subject : term) :=
+  forall i decl body u, subject = tRel i -> nth_error fields i = Some decl ->
+    decl.(decl_body) = Some body -> decl.(decl_type) = tSort u ->
+    decl.(decl_sort) <> sSProp ->
+    ∥ {n : normal_form & {nA : normal_form &
+      {certificate : TypingCertificates.deep_normal Σ (skipn (S i) (Λ ,,, fields))
+        body n decl.(decl_type) nA decl.(decl_sort) &
+       rankable_sorted_form
+         (PCUICNormalRenaming.rename_nf (PCUICSigmaCalculus.lift_renaming (S i) 0) n) = false}}} ∥.
+
+Local Definition ranked_case_definition_motives_at Γ Λ budget
+    (pending : context -> context -> term -> Prop) :=
+  forall fields nctx (extension : TypingCertificates.deep_context Σ Λ fields nctx)
+    X Y n s (left : TypingCertificates.deep_type Σ (Λ ,,, fields) X n s),
+    PCUICCertifiedComparisonOrder.certified_derivation_size _ extension +
+      PCUICCertifiedComparisonOrder.certified_derivation_size _ left < budget ->
+    or (coupled_value_progress (Γ ,,, fields) X Y) (pending Λ fields Y).
+
+Local Lemma ranked_case_motive_children Γ Λ Δ ci p q c d brs brs' A B md id budget pending :
   ranked_context (Σ := Σ) Λ Γ -> ranked_context (Σ := Σ) Δ Γ ->
   typing Σ Γ (tCase ci p c brs) A ->
   typing Σ Γ (tCase ci q d brs') B ->
@@ -33252,6 +33270,7 @@ Local Lemma ranked_case_motive_children Γ Λ Δ ci p q c d brs brs' A B md id b
     (p.(pparams) ++ p.(pindices)) (q.(pparams) ++ q.(pindices))
     (List.rev (ind_telescope md id p.(puinst))) ∥ ->
   ranked_case_motive_values_at Γ Λ Δ budget ->
+  ranked_case_definition_motives_at Γ Λ budget pending ->
   let under := Γ ,,, case_predicate_context ci.(ci_ind) md id p in
   let other := Γ ,,, case_predicate_context ci.(ci_ind) md id q in
   forall nctx nret mret
@@ -33267,10 +33286,11 @@ Local Lemma ranked_case_motive_children Γ Λ Δ ci p q c d brs brs' A B md id b
     ranked_ordinary_sorts_need_comparison under p.(preturn) q.(preturn) p.(psort) q.(psort) ->
     RankedExposure.ReferenceHeadContexts.raw_head_context (trans_local other) <>
       RankedExposure.ReferenceHeadContexts.raw_head_context (trans_local under) ->
+    pending Λ (case_predicate_context ci.(ci_ind) md id p) q.(preturn) ->
     coupled_value_progress under p.(preturn) q.(preturn)) ->
   coupled_value_progress under p.(preturn) q.(preturn).
 Proof.
-  intros moveL moveR typedL typedR declared instances indices types under other
+  intros moveL moveR typedL typedR declared instances indices types definition_motives under other
     nctx nret mret fields retL retR bound different.
   destruct (case_return (sq wfΣ) declared (sq typedL)) as [typed_retL].
   destruct (eqb_template_term_spec (trans p.(preturn)) (trans q.(preturn))) as [same|distinct].
@@ -33290,7 +33310,11 @@ Proof.
     (RankedExposure.ReferenceHeadContexts.raw_head_context (trans_local other))
     (RankedExposure.ReferenceHeadContexts.raw_head_context (trans_local under)))
     as [bodies|bodies].
-  2: exact (different distinct need_comparison bodies).
+  2: {
+    destruct (definition_motives _ nctx fields p.(preturn) q.(preturn) nret _ retL
+      (Nat.le_lt_trans _ _ _ (Nat.le_add_r _ _) bound)) as [progress|pending_case].
+    - exact progress.
+    - exact (different distinct need_comparison bodies pending_case). }
   pose proof (rebased := ranked_context_from_conv under other
     (typing_wf_local typed_retL) (typing_wf_local typed_retR) predicates bodies).
   exact (types _ _ nctx fields (ranked_context_extend Λ Γ _ moveL)
@@ -33437,7 +33461,9 @@ Proof.
       (typing_unique wfΣ under _ _ _ right_at_left ownR))).
 Qed.
 
-Local Definition ranked_case_children_when (pending : context -> term -> Prop) Γ Λ Δ budget :=
+Local Definition ranked_case_children_when
+    (pending_motive : context -> context -> term -> Prop)
+    (pending : context -> term -> Prop) Γ Λ Δ budget :=
   forall ci p q c d brs brs' A B n m s r
     (left : TypingCertificates.deep_neutral Σ Λ (tCase ci p c brs) n A s)
     (right : TypingCertificates.deep_neutral Σ Δ (tCase ci q d brs') m B r)
@@ -33462,11 +33488,13 @@ Local Definition ranked_case_children_when (pending : context -> term -> Prop) �
       trans p.(preturn) <> trans q.(preturn) ->
         ranked_ordinary_sorts_need_comparison under p.(preturn) q.(preturn) p.(psort) q.(psort) ->
       ranked_raw_bodies_differ (Γ ,,, case_predicate_context ci.(ci_ind) md id q) under ->
+      pending_motive Λ (case_predicate_context ci.(ci_ind) md id p) q.(preturn) ->
       coupled_value_progress under p.(preturn) q.(preturn)) /\
     (∥ Chain Σ under p.(preturn) q.(preturn) ∥ ->
       ranked_case_unmatched_branches_when pending Γ Λ Δ ci md id p q budget)).
 
-Local Notation ranked_case_children := (ranked_case_children_when (fun _ _ => True)).
+Local Notation ranked_case_children :=
+  (ranked_case_children_when (fun _ _ _ => True) (fun _ _ => True)).
 
 Local Lemma ranked_source_carrier_head budget :
   ranked_type_children_at budget ->
@@ -33888,20 +33916,21 @@ Proof.
     + exact (ordinary available).
 Qed.
 
-Local Lemma ranked_case_step_from_children Γ Λ Δ budget sub pending :
+Local Lemma ranked_case_step_from_children Γ Λ Δ budget sub pending_motive pending :
   ranked_context (Σ := Σ) Λ Γ -> ranked_context (Σ := Σ) Δ Γ ->
   ranked_value_children_at Γ Λ Δ budget ->
   ranked_head_replay_at Λ Γ budget -> ranked_head_replay_at Δ Γ budget ->
   ranked_case_motive_values_at Γ Λ Δ budget ->
+  ranked_case_definition_motives_at Γ Λ budget pending_motive ->
   ranked_case_branch_values_at Γ Λ Δ budget ->
   ranked_case_definition_values_at Γ Λ budget pending ->
-  ranked_case_children_when pending Γ Λ Δ budget ->
+  ranked_case_children_when pending_motive pending Γ Λ Δ budget ->
   sub <= budget ->
   ranked_neutral_children Γ Λ Δ sub ->
   ranked_case_neutral_carriers Γ Λ budget ->
   ranked_neutral_shape_branch Γ Λ Δ sub ranked_neutral_shape_case.
 Proof.
-  intros contextL contextR children replayL replayR motive_values values definition_values tail within neutrals carriers lhs rhs X Y n m A B s r shapeL shapeR typedL typedR left right bound.
+  intros contextL contextR children replayL replayR motive_values definition_motives values definition_values tail within neutrals carriers lhs rhs X Y n m A B s r shapeL shapeR typedL typedR left right bound.
   destruct lhs; cbn [ranked_neutral_shape_case] in shapeL; try discriminate shapeL.
   destruct rhs; cbn [ranked_neutral_shape_case] in shapeR; try discriminate shapeR.
   lazymatch type of typedL with
@@ -33983,8 +34012,8 @@ Proof.
     apply (ranked_case_motives Γ Λ Δ _ _ _ _ _ _ _ A B n m s r budget left right
       md id rawmd rawid contextL contextR outer_bound declared found instances indices).
     + intros nctx nret mret fields retL retR smaller.
-      exact (ranked_case_motive_children Γ Λ Δ _ _ _ _ _ _ _ X Y md id budget
-        contextL contextR typedL typedR declared instances indices motive_values
+      exact (ranked_case_motive_children Γ Λ Δ _ _ _ _ _ _ _ X Y md id budget pending_motive
+        contextL contextR typedL typedR declared instances indices motive_values definition_motives
         nctx nret mret fields retL retR smaller (motives nret mret retL retR ltac:(lia))).
     + intro chain.
       apply (ranked_replay_case_branches Γ Λ Δ _ _ _ _ _ _ _ A B n m s r budget left right
@@ -33993,24 +34022,25 @@ Proof.
         contextL contextR typedL typedR declared instances indices chain values definition_values (branches chain)).
 Qed.
 
-Local Lemma ranked_cases_from_ranked_replay Γ Λ Δ budget pending :
+Local Lemma ranked_cases_from_ranked_replay Γ Λ Δ budget pending_motive pending :
   ranked_context (Σ := Σ) Λ Γ -> ranked_context (Σ := Σ) Δ Γ ->
   ranked_value_children_at Γ Λ Δ budget ->
   ranked_head_replay_at Λ Γ budget -> ranked_head_replay_at Δ Γ budget ->
   ranked_case_motive_values_at Γ Λ Δ budget ->
+  ranked_case_definition_motives_at Γ Λ budget pending_motive ->
   ranked_case_branch_values_at Γ Λ Δ budget ->
   ranked_case_definition_values_at Γ Λ budget pending ->
-  ranked_case_children_when pending Γ Λ Δ budget ->
+  ranked_case_children_when pending_motive pending Γ Λ Δ budget ->
   ranked_neutral_shape_branch Γ Λ Δ budget ranked_neutral_shape_fix ->
   ranked_case_neutral_carriers Γ Λ budget ->
   ranked_neutral_shape_branch Γ Λ Δ budget ranked_neutral_shape_case.
 Proof.
-  intros moveL moveR children replayL replayR motive_values values definition_values tails fixpoints carriers.
+  intros moveL moveR children replayL replayR motive_values definition_motives values definition_values tails fixpoints carriers.
   assert (observes : forall k, k <= budget ->
     ranked_neutral_shape_branch Γ Λ Δ k ranked_neutral_shape_case).
   { induction k as [k IH] using lt_wf_ind.
     intro within.
-    refine (ranked_case_step_from_children Γ Λ Δ budget k pending moveL moveR children replayL replayR motive_values values definition_values tails within
+    refine (ranked_case_step_from_children Γ Λ Δ budget k pending_motive pending moveL moveR children replayL replayR motive_values definition_motives values definition_values tails within
       _ carriers).
     intros c d nc nd C D sc sd left right smaller.
     set (size := PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
@@ -34046,12 +34076,14 @@ Local Lemma ranked_cases_from_children Γ Λ Δ budget :
   ranked_neutral_shape_branch Γ Λ Δ budget ranked_neutral_shape_case.
 Proof.
   intros moveL moveR children types values tails fixpoints carriers.
-  refine (ranked_cases_from_ranked_replay Γ Λ Δ budget (fun _ _ => True) moveL moveR children
+  refine (ranked_cases_from_ranked_replay Γ Λ Δ budget (fun _ _ _ => True) (fun _ _ => True)
+    moveL moveR children
     (ranked_head_replay_from_type_children Λ Γ budget moveL types)
     (ranked_head_replay_from_type_children Δ Γ budget moveR types)
-    _ _ _ tails fixpoints carriers).
+    _ _ _ _ tails fixpoints carriers).
   - intros fieldsL fieldsR nctx fields viewL viewR X Y n m s r p q smaller.
     exact (types _ _ _ X Y n m s r p q ltac:(lia) viewL viewR).
+  - intros. now right.
   - intros fieldsL fieldsR nctx fields viewL viewR a b T U nT nU n m s r p q smaller.
     exact (values _ _ _ viewL viewR a b T U nT nU n m s r p q ltac:(lia)).
   - intros. now right.
@@ -35022,6 +35054,51 @@ Proof.
         i _ variable_step). lia.
     - exact (False_rect _ (relevant e)). }
   now rewrite <- same.
+Qed.
+
+Local Lemma runtime_ranked_case_definition_motives target Λ rank work
+    (runtime : retained_runtime_context target rank) :
+  ranked_context (Σ := Σ) Λ target ->
+  type_observations_in_runtime_context (rank + work) ->
+  ranked_case_definition_motives_at target Λ work ranked_case_definition_motive_pending.
+Proof.
+  intros view earlier fields nctx extension X Y n s left smaller.
+  destruct Y as [i| | | | | | | | | | | | | | | | | | | ];
+    try solve [right; intros j picked stored level shape; discriminate shape].
+  destruct (nth_error fields i) as [decl|] eqn:lookup.
+  2: { right. intros j d b level [= <-]. now rewrite lookup. }
+  destruct decl.(decl_body) as [body|] eqn:defined.
+  2: { right. intros j d b level [= <-]. rewrite lookup. intros [= <-]. now rewrite defined. }
+  destruct decl.(decl_type) eqn:carrier;
+    try solve [right; intros j d b level [= <-]; rewrite lookup; intros [= <-] _;
+      rewrite carrier; discriminate].
+  destruct (Sort.is_sprop decl.(decl_sort)) eqn:irrelevant.
+  { right. intros j d b level [= <-]. rewrite lookup. intros [= <-] _ _ relevant.
+    exfalso. apply relevant. destruct decl.(decl_sort); try discriminate; reflexivity. }
+  assert (relevant : decl.(decl_sort) <> sSProp) by
+    (intro same; rewrite same in irrelevant; discriminate).
+  destruct (runtime_case_definition_budget extension target rank view runtime i decl body lookup defined)
+    as (under_rank & under & nb & nB & certificate & room).
+  destruct (rankable_sorted_form
+    (PCUICNormalRenaming.rename_nf (PCUICSigmaCalculus.lift_renaming (S i) 0) nb)) eqn:rankable.
+  2: { right. intros j d b level [= <-]. rewrite lookup. intros [= <-].
+    rewrite defined. intros [= <-] _ _. apply sq. now exists nb, nB, certificate. }
+  left.
+  pose proof (formed := typing_wf_local (deep_type_has_type Σ _ _ _ _ left)).
+  assert (found : nth_error (Λ ,,, fields) i = Some decl).
+  { unfold app_context. rewrite nth_error_app1; [exact lookup|].
+    apply nth_error_Some. now rewrite lookup. }
+  destruct (ranked_stored_definition_normal (Λ ,,, fields) i decl body nb nB
+    formed found defined relevant certificate) as [normal bounded].
+  assert (lifted_sort : lift0 (S i) decl.(decl_type) = tSort u) by (now rewrite carrier).
+  revert normal bounded. rewrite lifted_sort.
+  intros normal bounded.
+  destruct (ranked_sort_value_smaller _ _ _ _ _ _ normal rankable) as [right less].
+  pose proof (move := ranked_context_extend Λ target fields view).
+  apply (ranked_type_observation_progress false (target ,,, fields) X (tRel i) s u).
+  - exact ((ranked_to_target _ _ move).2.1 [] _ _ (deep_type_has_type Σ _ _ _ _ left)).
+  - exact ((ranked_to_target _ _ move).2.1 [] _ _ (deep_type_has_type Σ _ _ _ _ right)).
+  - exact (earlier false _ _ _ under_rank under _ _ _ _ _ _ left right ltac:(lia) move move).
 Qed.
 
 Local Lemma runtime_ranked_case_definition_values target Λ rank work
@@ -38109,7 +38186,7 @@ Proof.
 Qed.
 
 Local Definition runtime_ranked_case_requirements target Λ Δ work :=
-  ranked_case_children_when
+  ranked_case_children_when ranked_case_definition_motive_pending
     (fun fields b => ranked_case_definition_value fields b = false) target Λ Δ work /\
   ranked_case_neutral_carriers_with target Λ work
     (fun c T => runtime_carrier_ready target c = false ->
@@ -38139,10 +38216,12 @@ Proof.
     values
     (runtime_ranked_recursive_bodies target Λ Δ rank work runtime contextL smaller_values)).
   pose proof (cases := ranked_cases_from_ranked_replay target Λ Δ work
+    ranked_case_definition_motive_pending
     (fun fields b => ranked_case_definition_value fields b = false) contextL contextR values
     (runtime_ranked_head_replay Λ target rank work runtime contextL earlier)
     (runtime_ranked_head_replay Δ target rank work runtime contextR earlier)
     (runtime_ranked_case_motive_values target Λ Δ rank work runtime contextL earlier)
+    (runtime_ranked_case_definition_motives target Λ rank work runtime contextL earlier)
     (runtime_ranked_case_branch_values target Λ Δ rank work runtime contextL smaller_values)
     (runtime_ranked_case_definition_values target Λ rank work runtime contextL smaller_values)
     case_tails fixpoints
