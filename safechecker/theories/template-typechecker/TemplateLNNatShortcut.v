@@ -252,6 +252,50 @@ Definition shortcut_check fuel declarations universes valid_sort valid_instance 
   shortcut_check_with (shortcut_answer_at fuel declarations universes) declarations universes
     valid_sort valid_instance.
 
+(** The check on a context closed beforehand: the runner below remembers
+    the last closed context instead of closing it again at each request. *)
+Definition shortcut_check_closed
+    (answer : inductive -> oracle_flags -> Ast.Env.context -> Ast.term -> Ast.term -> bool)
+    declarations universes valid_sort valid_instance (context : Ast.Env.context)
+    (boolean : bool) (ind : inductive) (locals : K.context) (lhs rhs : K.term)
+    : partial (option bool) :=
+  let size := length locals in
+  let left := K.close size lhs in
+  let right := K.close size rhs in
+  match template_nat_literal_type declarations ind,
+        template_boolean_literal_type declarations (oracle_boolean ind) with
+  | Some _, Some _ =>
+    p_bind (oracle_registration_share declarations universes ind (oracle_boolean ind)
+      (oracle_registration declarations universes valid_sort valid_instance
+       ind (oracle_boolean ind))) (fun flags =>
+    if answer ind flags context left right then
+    direct_bind (shortcut_validate declarations universes valid_sort valid_instance context) (fun _ =>
+    direct_bind (shortcut_pair_check declarations universes valid_sort valid_instance
+       shortcut_guard context left right) (fun _ =>
+    p_ret (Some true)))
+    else p_ret (Some false))
+  | _, _ => p_ret None
+  end.
+
+Lemma shortcut_check_closed_close answer declarations universes valid_sort valid_instance
+    boolean ind locals lhs rhs :
+  shortcut_check_closed answer declarations universes valid_sort valid_instance
+    (K.close_context locals) boolean ind locals lhs rhs =
+  shortcut_check_with answer declarations universes valid_sort valid_instance boolean ind locals lhs rhs.
+Proof. reflexivity. Qed.
+
+(** The step of a comparison request once the shortcut is planned, on a
+    closed context given beforehand. *)
+Definition shortcut_fire_closed fuel declarations universes unfolds valid_sort valid_instance
+    (context : Ast.Env.context) (boolean : bool) (ind : inductive) (locals : K.context) (lhs rhs : K.term)
+    : orec kernel_request kernel_response (kernel_response (comparison_request (compare locals lhs rhs))) :=
+  orec_bind (o_lift (shortcut_check_closed (shortcut_answer_at fuel declarations universes)
+    declarations universes valid_sort valid_instance context boolean ind locals lhs rhs)) (fun fired =>
+  match fired with
+  | Some true => o_ret (Some true)
+  | _ => kernel_step declarations universes unfolds (comparison_request (compare locals lhs rhs))
+  end).
+
 Definition shortcut_step fuel declarations universes unfolds valid_sort valid_instance
     (q : kernel_request) : orec kernel_request kernel_response (kernel_response q) :=
   match q as q' return orec kernel_request kernel_response (kernel_response q') with
@@ -479,8 +523,311 @@ Proof.
 Qed.
 End ShortCache.
 
+(** * The runner with a memo of the last closed context
+
+    Consecutive shortcut requests of one run mostly share their local
+    context, and closing it dominated the shortcut.  The runner carries,
+    next to the exposure cache, the last context it closed; a request on
+    the same context, or on an extension of it, closes only the new
+    entries.  The memo changes no answer: a remembered closed context is
+    the closing of the remembered context ([close_memo_valid]), so each
+    step of the runner is the step of [shortcut_step]. *)
+
+Definition close_memo := option (K.context * Ast.Env.context).
+
+Definition close_memo_valid (memo : close_memo) : Prop :=
+  match memo with
+  | Some (known, closed) => closed = K.close_context known
+  | None => True
+  end.
+
+(** Closes [locals], reusing [closed] for the suffix equal to [known]. *)
+Fixpoint close_from (known : K.context) (closed : Ast.Env.context) (locals : K.context) : Ast.Env.context :=
+  if Nat.eqb (length locals) (length known) && TemplateLNKernelConversion.TemplateLNKernelConversion.same_encoded_context locals known then closed else
+  match locals with
+  | [] => []
+  | declaration :: tail =>
+      TemplateBasicAst.map_decl (K.close (length tail)) declaration :: close_from known closed tail
+  end.
+
+Definition close_with_memo (memo : close_memo) (locals : K.context) : Ast.Env.context :=
+  match memo with
+  | Some (known, closed) => close_from known closed locals
+  | None => K.close_context locals
+  end.
+
+Lemma close_from_spec known locals :
+  close_from known (K.close_context known) locals = K.close_context locals.
+Proof.
+  induction locals as [|declaration tail IH]; cbn [close_from];
+    (destruct (_ && _) eqn:hit;
+     [apply andb_true_iff in hit as [_ same]; apply TemplateLNKernelConversion.TemplateLNKernelConversion.same_encoded_context_sound in same; now subst|]).
+  - reflexivity.
+  - cbn [K.close_context]. now rewrite IH.
+Qed.
+
+Lemma close_with_memo_spec memo locals :
+  close_memo_valid memo -> close_with_memo memo locals = K.close_context locals.
+Proof.
+  destruct memo as [[known closed]|]; cbn; [intros ->; apply close_from_spec|reflexivity].
+Qed.
+
+Section ShortMemo.
+Context (fuel : nat) (declarations : Ast.Env.global_declarations)
+  (universes : template_universe_comparison) (unfolds : kername -> bool)
+  (valid_sort : Sort.t -> bool) (valid_instance : universes_decl -> Instance.t -> bool).
+Local Abbreviation step := (shortcut_step fuel declarations universes unfolds valid_sort valid_instance).
+
+Definition memo_state := (exposure_cache * close_memo)%type.
+Definition memo_request := (kernel_request * memo_state)%type.
+Definition memo_response (q : memo_request) := (kernel_response (fst q) * memo_state)%type.
+
+Fixpoint thread_memo {A B} (tree : orec kernel_request kernel_response A) (state : memo_state)
+    (finish : A -> memo_state -> B) : orec memo_request memo_response B :=
+  match tree with
+  | o_ret result => o_ret (finish result state)
+  | o_grd ready next => o_grd ready (fun witness => thread_memo (next witness) state finish)
+  | o_rec q next =>
+      o_rec (q, state) (fun '(result, updated) => thread_memo (next result) updated finish)
+  end.
+
+Definition memo_kernel_step (q : memo_request) : orec memo_request memo_response (memo_response q) :=
+  match q as state return orec memo_request memo_response (memo_response state) with
+  | (request, (entries, memo)) =>
+      match request as req return orec memo_request memo_response (kernel_response req * memo_state) with
+      | exposure_request locals Relevant subject =>
+          match find_exposure locals subject entries with
+          | Some residual => o_ret (residual, (entries, memo))
+          | None => thread_memo (step (exposure_request locals Relevant subject)) (entries, memo)
+              (fun residual updated =>
+                (residual, (remember_exposure locals subject residual (fst updated), snd updated)))
+          end
+      | comparison_request (compare locals lhs rhs) =>
+          match shortcut_plan declarations locals lhs rhs with
+          | Some (boolean, ind) =>
+              let context := close_with_memo memo locals in
+              thread_memo (shortcut_fire_closed fuel declarations universes unfolds valid_sort valid_instance
+                context boolean ind locals lhs rhs) (entries, Some (locals, context)) pair
+          | None => thread_memo (step (comparison_request (compare locals lhs rhs))) (entries, memo) pair
+          end
+      | req => thread_memo (step req) (entries, memo) pair
+      end
+  end.
+
+Lemma shortcut_fire_memo memo boolean ind locals lhs rhs :
+  close_memo_valid memo ->
+  shortcut_plan declarations locals lhs rhs = Some (boolean, ind) ->
+  shortcut_fire_closed fuel declarations universes unfolds valid_sort valid_instance
+    (close_with_memo memo locals) boolean ind locals lhs rhs =
+  step (comparison_request (compare locals lhs rhs)).
+Proof.
+  intros valid planned. rewrite (close_with_memo_spec memo locals valid).
+  cbn [shortcut_step]. now rewrite planned.
+Qed.
+
+Definition memo_state_valid (state : memo_state) : Prop :=
+  short_exposure_cache_valid step (fst state) /\ close_memo_valid (snd state).
+
+Local Definition memo_reply_sound (q : memo_request) (answer : memo_response q) : Prop :=
+  memo_state_valid (snd q) -> graph step (fst q) (fst answer) /\ memo_state_valid (snd answer).
+
+Inductive memo_returns {T} : orec memo_request memo_response T -> T -> Prop :=
+| memo_return result : memo_returns (o_ret result) result
+| memo_guard (P : hProp) next result (witness : P) :
+    memo_returns (next witness) result -> memo_returns (o_grd P next) result
+| memo_call q next answer result :
+    memo_reply_sound q answer ->
+    memo_returns (next answer) result -> memo_returns (o_rec q next) result.
+
+Derive Signature for memo_returns.
+
+Local Lemma thread_memo_sound {A B} (tree : orec kernel_request kernel_response A)
+    state (finish : A -> memo_state -> B) result :
+  memo_state_valid state ->
+  memo_returns (thread_memo tree state finish) result ->
+  exists answer updated, orec_returns step tree answer /\ memo_state_valid updated /\
+    result = finish answer updated.
+Proof.
+  revert state result.
+  induction tree as [answer|P next IH|q next IH]; intros state result valid execution;
+    cbn [thread_memo] in execution; depelim execution.
+  - exists answer, state. split; [constructor|split; [exact valid|reflexivity]].
+  - destruct (IH witness state _ valid execution) as (answer & updated & observed & ready & ->).
+    exists answer, updated. split; [econstructor; exact observed|split; [exact ready|reflexivity]].
+  - destruct answer as [value updated]. cbn in H, execution.
+    destruct (H valid) as [observed ready].
+    destruct (IH value updated _ ready execution) as (answer & final & rest & final_valid & ->).
+    exists answer, final. split; [econstructor; eassumption|split; [exact final_valid|reflexivity]].
+Qed.
+
+Local Lemma memo_kernel_step_sound q answer :
+  memo_returns (memo_kernel_step q) answer -> memo_reply_sound q answer.
+Proof.
+  destruct q as [q [entries memo]], q as [[locals lhs rhs|locals lhs rhs]|ctx lhs rhs|locals rel subject].
+  - cbn [memo_kernel_step].
+    destruct (shortcut_plan declarations locals lhs rhs) as [[boolean ind]|] eqn:planned.
+    + intros execution valid. destruct valid as [ready_entries ready_memo]. cbn [fst snd] in *.
+      rewrite (shortcut_fire_memo memo boolean ind locals lhs rhs ready_memo planned) in execution.
+      assert (state_valid : memo_state_valid (entries, Some (locals, close_with_memo memo locals))).
+      { split; [exact ready_entries|cbn; now apply close_with_memo_spec]. }
+      apply (thread_memo_sound _ _ _ _ state_valid) in execution
+        as (result & updated & observed & ready & ->).
+      split; [now apply orec_returns_graph|exact ready].
+    + intros execution valid.
+      apply (thread_memo_sound _ _ _ _ valid) in execution
+        as (result & updated & observed & ready & ->).
+      split; [now apply orec_returns_graph|exact ready].
+  - intros execution valid.
+    apply (thread_memo_sound _ _ _ _ valid) in execution
+      as (result & updated & observed & ready & ->).
+    split; [now apply orec_returns_graph|exact ready].
+  - intros execution valid.
+    apply (thread_memo_sound _ _ _ _ valid) in execution
+      as (result & updated & observed & ready & ->).
+    split; [now apply orec_returns_graph|exact ready].
+  - destruct rel.
+    + cbn [memo_kernel_step].
+      destruct (find_exposure locals subject entries) as [cached|] eqn:found.
+      * intros execution valid. depelim execution.
+        split; [eapply short_find_exposure_sound; [apply valid|eassumption]|exact valid].
+      * intros execution valid.
+        apply (thread_memo_sound _ _ _ _ valid) in execution
+          as (result & updated & observed & ready & ->).
+        assert (head : graph step (exposure_request locals Relevant subject) result)
+          by now apply orec_returns_graph.
+        destruct ready as [ready_entries ready_memo].
+        split; [exact head|split; [now apply short_remember_exposure_valid|exact ready_memo]].
+    + intros execution valid.
+      apply (thread_memo_sound _ _ _ _ valid) in execution
+        as (result & updated & observed & ready & ->).
+      split; [now apply orec_returns_graph|exact ready].
+Qed.
+
+Local Lemma memo_graph_returns q tree answer :
+  @orec_graph memo_request memo_response memo_kernel_step q tree answer ->
+  memo_returns tree answer.
+Proof.
+  intros execution. induction execution.
+  - constructor.
+  - eapply memo_guard; eassumption.
+  - econstructor; [eapply memo_kernel_step_sound|]; eassumption.
+Qed.
+
+Theorem memo_kernel_sound q state answer updated :
+  memo_state_valid state ->
+  graph memo_kernel_step (q, state) (answer, updated) ->
+  graph step q answer /\ memo_state_valid updated.
+Proof.
+  intros valid execution.
+  exact (memo_kernel_step_sound _ _ (memo_graph_returns _ _ _ execution) valid).
+Qed.
+
+Local Lemma memo_kernel_step_complete q result :
+  (forall B state (finish : kernel_response q -> memo_state -> B),
+    memo_state_valid state ->
+    exists updated, memo_state_valid updated /\
+      orec_returns memo_kernel_step (thread_memo (step q) state finish) (finish result updated)) ->
+  forall state, memo_state_valid state -> graph step q result ->
+  exists updated, memo_state_valid updated /\ graph memo_kernel_step (q, state) (result, updated).
+Proof.
+  intros execute [entries memo] valid observed.
+  unfold graph.
+  destruct q as [[locals lhs rhs|locals lhs rhs]|ctx lhs rhs|locals rel subject].
+  - cbn [memo_kernel_step].
+    destruct (shortcut_plan declarations locals lhs rhs) as [[boolean ind]|] eqn:planned.
+    + destruct valid as [ready_entries ready_memo]. cbn [fst snd] in *.
+      rewrite (shortcut_fire_memo memo boolean ind locals lhs rhs ready_memo planned).
+      assert (state_valid : memo_state_valid (entries, Some (locals, close_with_memo memo locals))).
+      { split; [exact ready_entries|cbn; now apply close_with_memo_spec]. }
+      destruct (execute _ _ pair state_valid) as [updated [ready run]].
+      exists updated. split; [exact ready|now apply orec_returns_graph].
+    + destruct (execute _ _ pair valid) as [updated [ready run]].
+      exists updated. split; [exact ready|now apply orec_returns_graph].
+  - destruct (execute _ _ pair valid) as [updated [ready run]].
+    exists updated. split; [exact ready|now apply orec_returns_graph].
+  - destruct (execute _ _ pair valid) as [updated [ready run]].
+    exists updated. split; [exact ready|now apply orec_returns_graph].
+  - destruct rel.
+    + cbn [memo_kernel_step].
+      destruct (find_exposure locals subject entries) as [cached|] eqn:found.
+      * pose proof (hit := short_find_exposure_sound step locals subject entries cached (proj1 valid) found).
+        pose proof (same := graph_functional step (exposure_request locals Relevant subject)
+          cached result hit observed).
+        change (cached = result) in same. subst cached.
+        exists (entries, memo). split; [exact valid|constructor].
+      * destruct (execute _ (entries, memo)
+          (fun residual updated =>
+            (residual, (remember_exposure locals subject residual (fst updated), snd updated))) valid)
+          as [updated [ready run]].
+        exists (remember_exposure locals subject result (fst updated), snd updated). split.
+        -- destruct ready as [ready_entries ready_memo].
+           split; [now apply short_remember_exposure_valid|exact ready_memo].
+        -- now apply orec_returns_graph.
+    + destruct (execute _ _ pair valid) as [updated [ready run]].
+      exists updated. split; [exact ready|now apply orec_returns_graph].
+Qed.
+
+Local Lemma thread_memo_complete q
+    (tree : orec kernel_request kernel_response (kernel_response q)) result :
+  @orec_graph kernel_request kernel_response step q tree result ->
+  forall B state (finish : kernel_response q -> memo_state -> B),
+    memo_state_valid state ->
+    exists updated, memo_state_valid updated /\
+      orec_returns memo_kernel_step (thread_memo tree state finish) (finish result updated).
+Proof.
+  intros execution. induction execution; intros B state finish valid.
+  - exists state. split; [exact valid|constructor].
+  - destruct (IHexecution B state finish valid) as [updated [ready run]].
+    exists updated. split; [exact ready|]. econstructor. exact run.
+  - edestruct (memo_kernel_step_complete _ _ IHexecution1 state valid) as [next [ready called]];
+      [eassumption|].
+    destruct (IHexecution2 B next finish ready) as [updated [final run]].
+    exists updated. split; [exact final|].
+    exact (@returns_call memo_request memo_response memo_kernel_step B (x, state)
+      _ (v, next) (finish w updated) called run).
+Qed.
+
+Theorem memo_kernel_complete q state result :
+  memo_state_valid state ->
+  graph step q result ->
+  exists updated, memo_state_valid updated /\ graph memo_kernel_step (q, state) (result, updated).
+Proof.
+  intros valid observed. eapply memo_kernel_step_complete; [|exact valid|exact observed].
+  exact (thread_memo_complete q _ _ observed).
+Qed.
+
+Definition memo_run_request (q : kernel_request) : partial (kernel_response q) :=
+  p_bind (computational_pfix memo_kernel_step (q, ([], None)))
+    (fun answer => p_ret (fst answer)).
+
+Lemma memo_state_valid_initial : memo_state_valid ([], None).
+Proof. split; [apply Forall_nil|exact I]. Qed.
+
+Theorem memo_run_request_spec q result :
+  memo_run_request q ↦ result <-> computational_pfix step q ↦ result.
+Proof.
+  unfold memo_run_request. split.
+  - intros observed.
+    destruct (arithmetic_validation_bind_inv _ _ _ observed) as [[answer updated] [cached computed]].
+    apply arithmetic_validation_return_inv in computed. cbn in computed. subst answer.
+    apply (proj1 (computational_pfix_graph_iff step q result)).
+    apply (proj2 (computational_pfix_graph_iff memo_kernel_step (q, ([], None)) (result, updated))) in cached.
+    exact (proj1 (memo_kernel_sound q _ result updated memo_state_valid_initial cached)).
+  - intros observed. apply (proj2 (computational_pfix_graph_iff step q result)) in observed.
+    destruct (memo_kernel_complete q _ result memo_state_valid_initial observed) as [updated [_ cached]].
+    eapply hasdef_bind.
+    + exact (proj1 (computational_pfix_graph_iff memo_kernel_step (q, ([], None)) (result, updated)) cached).
+    + apply hasdef_ret.
+Qed.
+End ShortMemo.
+
 Definition run_short_request fuel declarations universes unfolds valid_sort valid_instance :=
-  short_run_cached_request (shortcut_step fuel declarations universes unfolds valid_sort valid_instance).
+  memo_run_request fuel declarations universes unfolds valid_sort valid_instance.
+
+Theorem run_short_request_spec fuel declarations universes unfolds valid_sort valid_instance q result :
+  run_short_request fuel declarations universes unfolds valid_sort valid_instance q ↦ result <->
+  computational_pfix (shortcut_step fuel declarations universes unfolds valid_sort valid_instance) q ↦ result.
+Proof. apply memo_run_request_spec. Qed.
 
 Definition run_short fuel declarations universes unfolds valid_sort valid_instance locals lhs rhs :=
   run_short_request fuel declarations universes unfolds valid_sort valid_instance
@@ -728,8 +1075,8 @@ Theorem run_short_sound Γ lhs rhs result :
     (K.read (length Γ) lhs) (K.read (length Γ) rhs) ↦ result ->
   comparison_sound (Σ := Σ) Γ lhs rhs result.
 Proof.
-  intros observed. unfold run_short, run_short_request in observed.
-  apply short_run_cached_request_spec in observed.
+  intros observed. unfold run_short in observed.
+  apply run_short_request_spec in observed.
   set (q := comparison_request (compare (K.read_context Γ) (K.read (length Γ) lhs) (K.read (length Γ) rhs))) in *.
   apply (proj2 (computational_pfix_graph_iff step q result)) in observed.
   pose proof (shortcut_step_sound q result (shortcut_graph_replies q _ result observed)) as sound.
@@ -759,8 +1106,8 @@ Theorem run_short_sorted_sound Γ lhs rhs result :
     (K.read (length Γ) lhs) (K.read (length Γ) rhs) ↦ result ->
   comparison_sound (Σ := Σ) Γ lhs rhs result.
 Proof.
-  intros observed. unfold run_short_sorted, run_short_request in observed.
-  apply short_run_cached_request_spec in observed.
+  intros observed. unfold run_short_sorted in observed.
+  apply run_short_request_spec in observed.
   set (q := sorted_comparison_request (K.read_context Γ) (K.read (length Γ) lhs) (K.read (length Γ) rhs)) in *.
   apply (proj2 (computational_pfix_graph_iff step q result)) in observed.
   pose proof (shortcut_step_sound q result (shortcut_graph_replies q _ result observed)) as sound.
@@ -1091,8 +1438,8 @@ Theorem run_short_of_coupled locals lhs rhs result :
   run_coupled declarations universes (fun _ => true) locals lhs rhs ↦ result ->
   run_short fuel declarations universes (fun _ => true) valid_sort valid_instance locals lhs rhs ↦ result.
 Proof.
-  intros observed. unfold run_coupled in observed. unfold run_short, run_short_request.
-  apply (proj2 (short_run_cached_request_spec sstep _ _)).
+  intros observed. unfold run_coupled in observed. unfold run_short.
+  apply (proj2 (run_short_request_spec _ _ _ _ _ _ _ _)).
   apply (proj1 (computational_pfix_graph_iff sstep _ _)).
   pose proof (proj2 (computational_pfix_graph_iff kstep _ _) observed) as kgraph.
   exact (shortcut_node _ _ kgraph (shortcut_simulates _ _ _ kgraph)).
@@ -1130,8 +1477,8 @@ Theorem run_short_sorted_of_coupled locals lhs rhs result :
   run_coupled_sorted declarations universes (fun _ => true) locals lhs rhs ↦ result ->
   run_short_sorted fuel declarations universes (fun _ => true) valid_sort valid_instance locals lhs rhs ↦ result.
 Proof.
-  intros observed. unfold run_coupled_sorted in observed. unfold run_short_sorted, run_short_request.
-  apply (proj2 (short_run_cached_request_spec sstep _ _)).
+  intros observed. unfold run_coupled_sorted in observed. unfold run_short_sorted.
+  apply (proj2 (run_short_request_spec _ _ _ _ _ _ _ _)).
   apply (proj1 (computational_pfix_graph_iff sstep _ _)).
   pose proof (proj2 (computational_pfix_graph_iff kstep _ _) observed) as kgraph.
   exact (shortcut_node _ _ kgraph (shortcut_simulates _ _ _ kgraph)).
