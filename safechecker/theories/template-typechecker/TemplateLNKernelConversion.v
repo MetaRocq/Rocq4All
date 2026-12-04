@@ -22571,31 +22571,58 @@ Proof.
 Qed.
 Local Definition rankable_sorted_form n :=
   match n with
-  | nfRel _ | nfConst _ _ => true
+  | nfRel _ | nfConst _ _ | nfApp _ _ _ (nfRel _) _ _ _ => true
   | _ => negb (neutral_nf n)
   end.
 
-Local Definition ranked_atomic_neutral_stop_statement j : Type :=
+Local Definition relative_neutral_subject_statement j :=
+  match j with
+  | TypingCertificates.nj_neutral _ t n _ _ => forall i, n = nfRel i -> t = tRel i
+  | _ => True end.
+
+Local Lemma relative_neutral_subject {j} (certificate : TypingCertificates.certified_derivation Σ j) :
+  relative_neutral_subject_statement j.
+Proof.
+  induction certificate; cbn [relative_neutral_subject_statement] in *; try exact I;
+    try assumption; intros i' shape; try discriminate; now injection shape as ->.
+Qed.
+
+(* An application of a local assumption has a two-node stopping witness,
+   the application frame and its variable. *)
+Local Definition ranked_sorted_neutral_stop_statement j : Type :=
   match j with
   | TypingCertificates.nj_neutral Γ t n _ _ =>
       rankable_sorted_form n = true ->
-      { stop : TypingCertificates.whne Σ Γ t & PCUICCertifiedComparisonOrder.certified_derivation_size _ stop <= 1 }
+      { stop : TypingCertificates.whne Σ Γ t & PCUICCertifiedComparisonOrder.certified_derivation_size _ stop <= 2 }
   | _ => unit
   end.
 
-Local Lemma ranked_atomic_neutral_stop j
+Local Lemma ranked_sorted_neutral_stop j
     (certificate : TypingCertificates.certified_derivation Σ j) :
-  ranked_atomic_neutral_stop_statement j.
+  ranked_sorted_neutral_stop_statement j.
 Proof.
-  induction certificate; cbn [ranked_atomic_neutral_stop_statement
+  induction certificate; cbn [ranked_sorted_neutral_stop_statement
     rankable_sorted_form neutral_nf] in *; try exact tt; try discriminate.
   all: try solve [assumption].
-  all: intros _; exists certificate; depelim certificate; try apply Nat.le_refl.
-  all: match goal with
+  all: try match goal with
+    | H : TypingCertificates.certified_derivation _ (TypingCertificates.nj_neutral _ ?f ?nf _ _) |- _ =>
+      destruct nf; try discriminate; pose proof (relative_neutral_subject H _ eq_refl) as -> end.
+  all: intros _; match goal with
+    | stop : TypingCertificates.certified_derivation _ (TypingCertificates.nj_whne _ _) |- _ =>
+      exists stop; depelim stop end.
+  all: try solve [match goal with
     | same : _ = mkApps _ _ |- _ =>
       pose proof (f_equal PCUICAstUtils.head same) as head_eq;
       rewrite PCUICAstUtils.head_mkApps in head_eq; discriminate head_eq
-    end.
+    end | cbn [PCUICCertifiedComparisonOrder.certified_derivation_size TypingCertificates.certified_derivation_rec]; lia].
+  all: match goal with
+    | stop : TypingCertificates.certified_derivation _ (TypingCertificates.nj_whne _ (tRel _)) |- _ =>
+      depelim stop end.
+  all: try reflexivity.
+  all: match goal with
+    | same : _ = mkApps _ _ |- _ =>
+      pose proof (f_equal PCUICAstUtils.head same) as head_eq;
+      rewrite PCUICAstUtils.head_mkApps in head_eq; discriminate head_eq end.
 Qed.
 
 Local Lemma ranked_sort_value_endpoint Γ t n S nS s
@@ -22603,9 +22630,9 @@ Local Lemma ranked_sort_value_endpoint Γ t n S nS s
   rankable_sorted_form n = true ->
   { view : TypingCertificates.deep_type_whnf Σ Γ t n S &
     PCUICCertifiedComparisonOrder.certified_derivation_size _ view <=
-    PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate }.
+    Datatypes.S (PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate) }.
 Proof.
-  intros nonneutral.
+  intros rankable.
   remember (tSort S) as A eqn:assigned.
   depelim certificate; try discriminate assigned.
   - try injection assigned as <-. unshelve eexists. { eapply TypingCertificates.dn_type_sort; eassumption. }
@@ -22618,14 +22645,14 @@ Proof.
     cbn [PCUICCertifiedComparisonOrder.certified_derivation_size TypingCertificates.certified_derivation_rec]. lia.
   - subst A. depelim certificate1.
     2: { exfalso. exact (PCUICNormalInjectivity.deep_whne_not_sort Σ _ _ certificate1_1). }
-    destruct (ranked_atomic_neutral_stop _ certificate2 nonneutral) as [stop size].
+    destruct (ranked_sorted_neutral_stop _ certificate2 rankable) as [stop size].
     unshelve eexists.
     { apply (TypingCertificates.dn_type_neutral Σ Γ t n S A' nA' s');
         try eassumption.
       refine (normal_type_el_eqb_core_retype_l _ (normal_sort_eqb_sym _ _ _ _) _);
         [reflexivity|eassumption|eassumption]. }
     change (Datatypes.S (PCUICCertifiedComparisonOrder.certified_derivation_size _ stop + PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate2 + PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate3)
-      <= Datatypes.S (1 + PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate2 + PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate3)).
+      <= Datatypes.S (Datatypes.S (1 + PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate2 + PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate3))).
     lia.
   - try injection assigned as <-.
     match goal with typed : typing Σ _ (tUp _ _ _) (tSort _) |- _ =>
@@ -22640,13 +22667,13 @@ Local Lemma ranked_sort_value_smaller Γ t n S nS s
   { view : TypingCertificates.deep_type Σ Γ t n S &
     PCUICCertifiedComparisonOrder.certified_derivation_size _ view < PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate }.
 Proof.
-  intros nonneutral.
+  intros rankable.
   unfold TypingCertificates.deep_normal in certificate.
   remember (tSort S) as A eqn:assigned. depelim certificate.
   - subst A. depelim certificate1.
     pose proof (PCUICNormalComplete.red_from_sort certificate1_1) as same. subst A'.
     depelim certificate2.
-    destruct (ranked_sort_value_endpoint _ _ _ _ _ _ certificate3 nonneutral)
+    destruct (ranked_sort_value_endpoint _ _ _ _ _ _ certificate3 rankable)
       as [view bounded].
     unshelve eexists.
     { apply (TypingCertificates.dn_type_red Σ Γ t t' n S).
@@ -22657,7 +22684,7 @@ Proof.
       < Datatypes.S (Datatypes.S
         (PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate1_1 + PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate1_2) +
         Datatypes.S (PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate2_1 + PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate2_2) + PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate3)).
-    lia.
+    pose proof (TemplateConversionHeadRanks.TemplateConversionRank.certified_derivation_size_positive _ certificate1_1). lia.
   - exfalso. subst A.
     unfold TypingCertificates.deep_type in certificate. depelim certificate.
     depelim certificate1.
@@ -33546,8 +33573,29 @@ Local Definition case_definition_index room b :=
   | None => None
   end.
 
-Local Definition ranked_case_definition_motive_pending (Λ fields : context) (subject : term) :=
-  forall witness i decl body, case_definition_index witness subject = Some i -> nth_error fields i = Some decl ->
+Local Definition selected_case_definition (fields : context) b :=
+  match b with
+  | tRel i => match nth_error fields i with
+    | Some decl => match decl.(decl_body) with
+      | Some _ => negb (Sort.is_sprop decl.(decl_sort))
+      | None => false end
+    | None => false end
+  | _ => false end.
+
+(* Inspect the retained reduction in the selected telescope. Count the
+   complete step, including any singleton guard, before entering its tail. *)
+Local Fixpoint retained_case_definition_index {j} (c : TypingCertificates.certified_derivation Σ j) fields room : option nat :=
+  match c with
+  | TypingCertificates.dn_red_refl _ t =>
+      if selected_case_definition fields t then case_definition_relative t else None
+  | TypingCertificates.dn_red_step _ t _ _ step tail =>
+      if selected_case_definition fields t then case_definition_relative t else
+      let used := S (PCUICCertifiedComparisonOrder.certified_derivation_size _ step) in
+      if used <=? room then retained_case_definition_index tail fields (room - used) else None
+  | _ => None end.
+
+Local Definition case_motive_index_pending (Λ fields : context) (index : option nat) :=
+  forall i decl body, index = Some i -> nth_error fields i = Some decl ->
     decl.(decl_body) = Some body -> decl.(decl_sort) <> sSProp ->
     ∥ {n : normal_form & {nA : normal_form &
       {certificate : TypingCertificates.deep_normal Σ (skipn (S i) (Λ ,,, fields))
@@ -33555,8 +33603,14 @@ Local Definition ranked_case_definition_motive_pending (Λ fields : context) (su
        rankable_sorted_form
          (PCUICNormalRenaming.rename_nf (PCUICSigmaCalculus.lift_renaming (S i) 0) n) = false}}} ∥.
 
+Local Definition ranked_case_definition_motive_pending Λ fields subject room :=
+  (forall witness, case_motive_index_pending Λ fields (case_definition_index witness subject)) /\
+  exists head : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) (Λ ,,, fields) subject,
+    case_motive_index_pending Λ fields (retained_case_definition_index
+      (TemplateConversionHeadRanks.TemplateConversionRank.head_task_red head) fields room).
+
 Local Definition ranked_case_definition_motives_at Γ Λ budget
-    (pending : context -> context -> term -> Prop) :=
+    (pending : context -> context -> term -> term -> nat -> Prop) :=
   forall fields nctx (extension : TypingCertificates.deep_context Σ Λ fields nctx)
     sourceR X Y n m s r (left : TypingCertificates.deep_type Σ (Λ ,,, fields) X n s)
     (right : TypingCertificates.deep_type Σ sourceR Y m r),
@@ -33564,7 +33618,7 @@ Local Definition ranked_case_definition_motives_at Γ Λ budget
       PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
       PCUICCertifiedComparisonOrder.certified_derivation_size _ right < budget ->
     typing Σ (Γ ,,, fields) Y (tSort r) ->
-    or (coupled_value_progress (Γ ,,, fields) X Y) (pending Λ fields Y).
+    or (coupled_value_progress (Γ ,,, fields) X Y) (pending Λ fields X Y (PCUICCertifiedComparisonOrder.certified_derivation_size _ right)).
 
 Local Lemma retained_sorted_head_conversion Γ X s
     (task : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) Γ X) :
@@ -33868,7 +33922,8 @@ Local Lemma ranked_case_motive_children Γ Λ Δ ci p q c d brs brs' A B md id b
     ranked_ordinary_sorts_need_comparison under p.(preturn) q.(preturn) p.(psort) q.(psort) ->
     RankedExposure.ReferenceHeadContexts.raw_head_context (trans_local other) <>
       RankedExposure.ReferenceHeadContexts.raw_head_context (trans_local under) ->
-    pending Λ (case_predicate_context ci.(ci_ind) md id p) q.(preturn) ->
+    pending Λ (case_predicate_context ci.(ci_ind) md id p) p.(preturn) q.(preturn)
+      (PCUICCertifiedComparisonOrder.certified_derivation_size _ retR) ->
     case_type_over_budget (Λ ,,, case_predicate_context ci.(ci_ind) md id p) under p.(preturn) q.(preturn) q.(psort)
       (case_context_cost fields + PCUICCertifiedComparisonOrder.certified_derivation_size _ retL)
       (budget - case_context_cost fields) budget ->
@@ -34187,7 +34242,7 @@ Proof.
 Qed.
 
 Local Definition ranked_case_children_when
-    (pending_motive : context -> context -> term -> Prop)
+    (pending_motive : context -> context -> term -> term -> nat -> Prop)
     (pending : context -> term -> sort -> nat -> Prop) Γ Λ Δ budget :=
   forall ci p q c d brs brs' A B n m s r
     (left : TypingCertificates.deep_neutral Σ Λ (tCase ci p c brs) n A s)
@@ -34214,7 +34269,8 @@ Local Definition ranked_case_children_when
       trans p.(preturn) <> trans q.(preturn) ->
         ranked_ordinary_sorts_need_comparison under p.(preturn) q.(preturn) p.(psort) q.(psort) ->
       ranked_raw_bodies_differ (Γ ,,, case_predicate_context ci.(ci_ind) md id q) under ->
-      pending_motive Λ (case_predicate_context ci.(ci_ind) md id p) q.(preturn) ->
+      pending_motive Λ (case_predicate_context ci.(ci_ind) md id p) p.(preturn) q.(preturn)
+      (PCUICCertifiedComparisonOrder.certified_derivation_size _ retR) ->
       case_type_over_budget (Λ ,,, case_predicate_context ci.(ci_ind) md id p) under p.(preturn) q.(preturn) q.(psort)
         (case_context_cost fields + PCUICCertifiedComparisonOrder.certified_derivation_size _ retL)
       (budget - case_context_cost fields) budget ->
@@ -34223,7 +34279,7 @@ Local Definition ranked_case_children_when
       ranked_case_unmatched_branches_when pending Γ Λ Δ ci md id p q budget)).
 
 Local Notation ranked_case_children :=
-  (ranked_case_children_when (fun _ _ _ => True) (fun _ _ _ _ => True)).
+  (ranked_case_children_when (fun _ _ _ _ _ => True) (fun _ _ _ _ => True)).
 
 Local Lemma ranked_source_carrier_head budget :
   ranked_type_children_at budget ->
@@ -34807,7 +34863,7 @@ Local Lemma ranked_cases_from_children Γ Λ Δ budget :
   ranked_neutral_shape_branch Γ Λ Δ budget ranked_neutral_shape_case.
 Proof.
   intros moveL moveR children types values tails fixpoints carriers.
-  refine (ranked_cases_from_ranked_replay Γ Λ Δ budget (fun _ _ _ => True) (fun _ _ _ _ => True)
+  refine (ranked_cases_from_ranked_replay Γ Λ Δ budget (fun _ _ _ _ _ => True) (fun _ _ _ _ => True)
     moveL moveR children
     (ranked_head_replay_from_type_children Λ Γ budget moveL types)
     (ranked_head_replay_from_type_children Δ Γ budget moveR types)
@@ -36063,111 +36119,224 @@ Proof.
   destruct (nf_strip_up nA); try discriminate shape. eexists. reflexivity.
 Qed.
 
-Local Lemma runtime_ranked_case_definition_motives target Λ rank work
-    (runtime : retained_runtime_context target rank) :
-  ranked_context (Σ := Σ) Λ target ->
-  type_observations_in_runtime_context (rank + work) ->
-  ranked_case_definition_motives_at target Λ work ranked_case_definition_motive_pending.
-Proof.
-  intros view earlier fields nctx extension sourceR X Y n m s r left original smaller typedY.
-  pose (allowance := certified_derivation_size _ original).
-  destruct (template_retained_type_head _ original) as [head head_cost].
-  assert (observed : forall witness i, case_definition_index witness Y = Some i ->
-    case_definition_index allowance Y = Some i).
-  { intros witness i found. exact (case_definition_index_bound sourceR i witness Y (tSort r)
-      (deep_type_has_type Σ _ _ _ _ original) _ (head_task_red head) (head_task_stop head) allowance
-      ltac:(unfold allowance; unfold template_head_task_size in head_cost; lia) found). }
-  destruct (case_definition_index allowance Y) as [i|] eqn:selected.
-  2: { right. intros witness j d b found. discriminate (observed witness j found). }
-  destruct (nth_error fields i) as [decl|] eqn:lookup.
-  2: { right. intros witness j d b found. specialize (observed witness j found) as [= <-]. now rewrite lookup. }
-  destruct decl.(decl_body) as [body|] eqn:defined.
-  2: { right. intros witness j d b found. specialize (observed witness j found) as [= <-]. rewrite lookup. intros [= <-]. now rewrite defined. }
-  destruct (Sort.is_sprop decl.(decl_sort)) eqn:irrelevant.
-  { right. intros witness j d b found. specialize (observed witness j found) as [= <-]. rewrite lookup. intros [= <-] _ relevant.
-    exfalso. apply relevant. destruct decl.(decl_sort); try discriminate; reflexivity. }
-  assert (relevant : decl.(decl_sort) <> sSProp) by
-    (intro same; rewrite same in irrelevant; discriminate).
-  pose proof (typed_at_source := (ranked_to_source _ _ (ranked_context_extend Λ target fields view)).2.1 [] _ _ typedY).
-  destruct (case_definition_trace _ i allowance Y _ typed_at_source selected) as [prefix bounded].
-  destruct (case_definition_operand_decreases Λ target rank fields nctx extension view runtime
-    Y (tSort r) allowance i decl body typedY prefix bounded lookup defined relevant)
-    as (under_rank & under & nb & nB & certificate & expanded & cost).
-  destruct (rankable_sorted_form
-    (PCUICNormalRenaming.rename_nf (PCUICSigmaCalculus.lift_renaming (S i) 0) nb)) eqn:rankable.
-  2: { right. intros witness j d b found. specialize (observed witness j found) as [= <-].
-    rewrite lookup. intros [= <-]. rewrite defined. intros [= <-] _.
-    apply sq. now exists nb, nB, certificate. }
-  left.
-  destruct (sorted_value_carrier_form _ _ _ _ _ _ r expanded typed_at_source) as [u carrier_is_sort].
-  pose proof (move := ranked_context_extend Λ target fields view).
-  destruct (ranked_value_at_retained_sort _ _ _ _ _ _ _ expanded carrier_is_sort irrelevant rankable)
-    as [(right_sort & right & less)].
-  unfold allowance in cost.
-  apply (ranked_type_observation_progress false (target ,,, fields) X Y s right_sort).
-  - exact ((ranked_to_target _ _ move).2.1 [] _ _ (deep_type_has_type Σ _ _ _ _ left)).
-  - exact ((ranked_to_target _ _ move).2.1 [] _ _ (deep_type_has_type Σ _ _ _ _ right)).
-  - exact (earlier false _ _ _ under_rank under _ _ _ _ _ _ left right ltac:(lia) move move).
-Qed.
-
 Local Definition bounded_case_definition_prefix Λ fields b room :=
   exists i decl body (prefix : whred Σ (Λ ,,, fields) b (tRel i)),
     nth_error fields i = Some decl /\ decl.(decl_body) = Some body /\ decl.(decl_sort) <> sSProp /\
     certified_derivation_size _ prefix <= S room.
 
-Local Definition selected_case_definition (fields : context) b :=
-  match b with
-  | tRel i => match nth_error fields i with
-    | Some decl => match decl.(decl_body) with
-      | Some _ => negb (Sort.is_sprop decl.(decl_sort))
-      | None => false end
-    | None => false end
-  | _ => false end.
-
-(* Inspect the certificate in the telescope in which the checker opens the
-   branch. A successful singleton step carries its own guard certificates. *)
-Local Fixpoint retained_case_definition {j} (c : certified_derivation Σ j) fields room : bool :=
-  match c with
-  | dn_red_refl _ t => selected_case_definition fields t
-  | dn_red_step _ t _ _ step tail =>
-    selected_case_definition fields t ||
-    (let used := S (certified_derivation_size _ step) in
-     (used <=? room) && retained_case_definition tail fields (room - used))
-  | _ => false end.
-
-Local Lemma selected_case_definition_refl Λ fields b room :
-  selected_case_definition fields b = true -> bounded_case_definition_prefix Λ fields b room.
+Local Lemma selected_case_definition_root Λ fields b i room :
+  selected_case_definition fields b = true -> case_definition_relative b = Some i ->
+  exists decl body (prefix : whred Σ (Λ ,,, fields) b (tRel i)),
+    nth_error fields i = Some decl /\ decl.(decl_body) = Some body /\ decl.(decl_sort) <> sSProp /\
+    certified_derivation_size _ prefix <= S room.
 Proof.
-  destruct b; cbn [selected_case_definition]; try discriminate.
-  destruct (nth_error fields n) as [decl|] eqn:lookup; [|discriminate].
-  destruct decl.(decl_body) as [body|] eqn:defined; [|discriminate].
-  intros relevant. exists n, decl, body, (dn_red_refl Σ (Λ ,,, fields) (tRel n)).
-  repeat split; try assumption.
-  - intros same. rewrite same in relevant. discriminate.
+  destruct b; cbn [selected_case_definition case_definition_relative]; try discriminate.
+  intros selected [= <-]. destruct (nth_error fields n) as [decl|] eqn:lookup; try discriminate.
+  destruct decl.(decl_body) as [body|] eqn:defined; try discriminate.
+  exists decl, body, (dn_red_refl Σ (Λ ,,, fields) (tRel n)). repeat split; try assumption.
+  - intros same. rewrite same in selected. discriminate.
   - change (1 <= S room). lia.
 Qed.
 
-Local Lemma retained_case_definition_prefix Λ fields b v (red : whred Σ (Λ ,,, fields) b v) room :
-  retained_case_definition red fields room = true -> bounded_case_definition_prefix Λ fields b room.
+Local Lemma retained_case_definition_prefix Λ fields b v (red : whred Σ (Λ ,,, fields) b v) room i :
+  retained_case_definition_index red fields room = Some i ->
+  exists decl body (prefix : whred Σ (Λ ,,, fields) b (tRel i)),
+    nth_error fields i = Some decl /\ decl.(decl_body) = Some body /\ decl.(decl_sort) <> sSProp /\
+    certified_derivation_size _ prefix <= S room.
 Proof.
   remember (certified_derivation_size _ red) as work eqn:bound.
   revert b v red bound room. induction work as [work before] using lt_wf_ind.
-  intros b v red bound room found. depelim red.
-  - now apply selected_case_definition_refl.
-  - cbn [retained_case_definition] in found. apply orb_true_iff in found as [at_root|later].
-    + now apply selected_case_definition_refl.
-    + apply andb_true_iff in later as [fits child]. apply Nat.leb_le in fits.
+  intros b v red bound room found. depelim red; cbn [retained_case_definition_index] in found.
+  - destruct (selected_case_definition fields _) eqn:root; try discriminate.
+    eapply selected_case_definition_root; eassumption.
+  - destruct (selected_case_definition fields _) eqn:root.
+    + eapply selected_case_definition_root; eassumption.
+    + destruct (S (certified_derivation_size _ red1) <=? room) eqn:fits; try discriminate.
+      apply Nat.leb_le in fits.
       change (work = S (certified_derivation_size _ red1 + certified_derivation_size _ red2)) in bound.
-      destruct (before (certified_derivation_size _ red2) ltac:(lia) _ _ red2 eq_refl _ child)
-        as (i & decl & body & tail & lookup & defined & relevant & small).
-      exists i, decl, body, (dn_red_step Σ _ _ _ _ red1 tail).
+      destruct (before (certified_derivation_size _ red2) ltac:(lia) _ _ red2 eq_refl _ found)
+        as (decl & body & tail & lookup & defined & relevant & small).
+      exists decl, body, (dn_red_step Σ _ _ _ _ red1 tail).
       repeat split; try assumption.
       change (S (certified_derivation_size _ red1 + certified_derivation_size _ tail) <= S room). lia.
 Qed.
 
+Local Lemma runtime_ranked_case_definition_motives target Λ rank work
+    (runtime : retained_runtime_context target rank) :
+  ranked_context (Σ := Σ) Λ target ->
+  type_observations_in_runtime_context (rank + work) ->
+  ranked_case_definition_motives_at target Λ work (fun Ξ F _ => ranked_case_definition_motive_pending Ξ F).
+Proof.
+  intros view earlier fields nctx extension sourceR X Y n m s r left original smaller typedY.
+  pose (allowance := certified_derivation_size _ original).
+  pose proof (move := ranked_context_extend Λ target fields view).
+  pose proof (typed_at_source := (ranked_to_source _ _ move).2.1 [] _ _ typedY).
+  assert (inspect : forall index,
+    (forall i, index = Some i -> exists prefix : whred Σ (Λ ,,, fields) Y (tRel i),
+      certified_derivation_size _ prefix <= S allowance) ->
+    coupled_value_progress (target ,,, fields) X Y \/ case_motive_index_pending Λ fields index).
+  { intros [i|] path; [|right; intros j d b; discriminate].
+    destruct (nth_error fields i) as [decl|] eqn:lookup.
+    2: { right. intros j d b [= <-]. now rewrite lookup. }
+    destruct decl.(decl_body) as [body|] eqn:defined.
+    2: { right. intros j d b [= <-]. rewrite lookup. intros [= <-]. now rewrite defined. }
+    destruct (Sort.is_sprop decl.(decl_sort)) eqn:irrelevant.
+    { right. intros j d b [= <-]. rewrite lookup. intros [= <-] _ relevant.
+      exfalso. apply relevant. destruct decl.(decl_sort); try discriminate; reflexivity. }
+    assert (relevant : decl.(decl_sort) <> sSProp) by
+      (intro same; rewrite same in irrelevant; discriminate).
+    destruct (path i eq_refl) as [prefix bounded].
+    destruct (case_definition_operand_decreases Λ target rank fields nctx extension view runtime
+      Y (tSort r) allowance i decl body typedY prefix bounded lookup defined relevant)
+      as (under_rank & under & nb & nB & certificate & expanded & cost).
+    destruct (rankable_sorted_form
+      (PCUICNormalRenaming.rename_nf (PCUICSigmaCalculus.lift_renaming (S i) 0) nb)) eqn:rankable.
+    2: { right. intros j d b [= <-]. rewrite lookup. intros [= <-]. rewrite defined. intros [= <-] _.
+      apply sq. now exists nb, nB, certificate. }
+    left.
+    destruct (sorted_value_carrier_form _ _ _ _ _ _ r expanded typed_at_source) as [u carrier_is_sort].
+    destruct (ranked_value_at_retained_sort _ _ _ _ _ _ _ expanded carrier_is_sort irrelevant rankable)
+      as [(right_sort & right & less)].
+    unfold allowance in cost.
+    apply (ranked_type_observation_progress false (target ,,, fields) X Y s right_sort).
+    - exact ((ranked_to_target _ _ move).2.1 [] _ _ (deep_type_has_type Σ _ _ _ _ left)).
+    - exact ((ranked_to_target _ _ move).2.1 [] _ _ (deep_type_has_type Σ _ _ _ _ right)).
+    - exact (earlier false _ _ _ under_rank under _ _ _ _ _ _ left right ltac:(lia) move move). }
+  destruct (inspect (case_definition_index allowance Y)) as [done|syntactic].
+  - intros i selected. destruct (case_definition_trace _ i allowance Y _ typed_at_source selected)
+      as [prefix bounded]. now exists prefix.
+  - now left.
+  - destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm typed_at_source)
+      as [nf normalized].
+    destruct (template_retained_type_head _ normalized) as [head _].
+    destruct (inspect (retained_case_definition_index (head_task_red head) fields allowance))
+      as [done|retained].
+    + intros i found. destruct (retained_case_definition_prefix Λ fields Y _ (head_task_red head) allowance i found)
+        as (d & b & prefix & _ & _ & _ & bounded). now exists prefix.
+    + now left.
+    + right. split; [|now exists head].
+      intros witness i decl body found. apply (syntactic i decl body).
+      destruct (template_retained_type_head _ original) as [source_head head_cost].
+      exact (case_definition_index_bound sourceR i witness Y (tSort r)
+        (deep_type_has_type Σ _ _ _ _ original) _ (head_task_red source_head) (head_task_stop source_head)
+        allowance ltac:(unfold allowance; unfold template_head_task_size in head_cost; lia) found).
+Qed.
+
+(* A product splits into two requests. Keep the original right child's
+   allowance at each split, even when the target telescope changes. *)
+Inductive case_motive_path_pending (Λ : context) : context -> term -> term -> nat -> Prop :=
+| case_motive_leaf fields X Y room :
+    trans X <> trans Y -> (PCUICAstUtils.isProd X && PCUICAstUtils.isProd Y) = false ->
+    ranked_case_definition_motive_pending Λ fields Y room ->
+    case_motive_path_pending Λ fields X Y room
+| case_motive_domain fields na sa sb A B nb sc sd C D room source n
+    (right : deep_type Σ source C n sc) :
+    certified_derivation_size _ right < room ->
+    case_motive_path_pending Λ fields A C (certified_derivation_size _ right) ->
+    case_motive_path_pending Λ fields (tProd na sa sb A B) (tProd nb sc sd C D) room
+| case_motive_codomain fields na sa sb A B nb sc sd C D room source n
+    (right : deep_type Σ (source ,, vass nb sc C) D n sd) :
+    certified_derivation_size _ right < room -> ∥ Chain Σ (Λ ,,, fields) A C ∥ ->
+    case_motive_path_pending Λ (vass na sa A :: fields) B D (certified_derivation_size _ right) ->
+    case_motive_path_pending Λ fields (tProd na sa sb A B) (tProd nb sc sd C D) room.
+
+Local Lemma ranked_case_product_components Γ na sa sb A B n s
+    (certificate : deep_type Σ Γ (tProd na sa sb A B) n s) :
+  {nA : normal_form & {nB : normal_form &
+   {domain : deep_type Σ Γ A nA sa & {codomain : deep_type Σ (Γ ,, vass na sa A) B nB sb &
+    S (certified_derivation_size _ domain + certified_derivation_size _ codomain) <
+      certified_derivation_size _ certificate}}}}.
+Proof.
+  pose (head := {| head_task_red := dn_red_refl Σ Γ (tProd na sa sb A B);
+                   head_task_stop := dn_whnf_prod Σ Γ na sa sb A B |}).
+  destruct (ranked_type_endpoint _ _ _ _ certificate head) as [endpoint smaller].
+  change (deep_type_whnf Σ Γ (tProd na sa sb A B) n s) in endpoint.
+  change (certified_derivation_size _ endpoint < certified_derivation_size _ certificate) in smaller. depelim endpoint.
+  - repeat eexists. exact smaller.
+  - exfalso. match goal with
+    | neutral : certified_derivation _ (nj_neutral _ (tProd _ _ _ _ _) _ _ _) |- _ =>
+      pose proof (impossible := UntypedNeutralCompleteness.whne_shape _ _
+        (PCUICNormalComplete.normal_derivation_neutral_whne wfΣ neutral)); discriminate impossible end.
+Qed.
+
+Local Lemma runtime_ranked_case_motive_paths target Λ rank work
+    (runtime : retained_runtime_context target rank) :
+  ranked_context (Σ := Σ) Λ target ->
+  type_observations_in_runtime_context (rank + work) ->
+  ranked_case_definition_motives_at target Λ work case_motive_path_pending.
+Proof.
+  intros view earlier fields nctx extension sourceR X Y n m s r left original smaller typedY.
+  remember (certified_derivation_size _ original) as room eqn:bound.
+  revert fields nctx extension sourceR X Y n m s r left original smaller typedY bound.
+  induction room as [room walk] using lt_wf_ind.
+  intros fields nctx extension sourceR X Y n m s r left original smaller typedY bound.
+  pose (move := ranked_context_extend Λ target fields view).
+  pose proof (typedX := (ranked_to_target _ _ move).2.1 [] _ _ (deep_type_has_type Σ _ _ _ _ left)).
+  destruct (eqb_template_term_spec (trans X) (trans Y)) as [same|different].
+  { left. exact (ranked_equal_sorted_progress _ _ _ _ typedX same). }
+  destruct (ranked_ordinary_sorted_progress_or_wait _ _ _ _ _ typedX typedY) as [done|_]; [now left|].
+  destruct (PCUICAstUtils.isProd X && PCUICAstUtils.isProd Y) eqn:products.
+  2: { destruct (runtime_ranked_case_definition_motives target Λ rank work runtime view earlier
+         fields nctx extension sourceR X Y n m s r left original ltac:(lia) typedY) as [done|pending].
+       - now left.
+       - right. apply case_motive_leaf; [exact different|exact products|now subst room]. }
+  destruct X as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
+    try discriminate products.
+  destruct Y as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
+    try discriminate products.
+  destruct (ranked_case_product_components _ _ _ _ _ _ _ _ left)
+    as (nA & nB & domL & codL & sizeL).
+  destruct (ranked_case_product_components _ _ _ _ _ _ _ _ original)
+    as (nC & nD & domR & codR & sizeR).
+  destruct (inversion_tProd typedX) as [domainL bodyL].
+  destruct (inversion_tProd typedY) as [domainR bodyR].
+  pose proof (typedA := conv_boundary_vass_typ domainL).
+  pose proof (typedC := conv_boundary_vass_typ domainR).
+  assert (finish : (ReflectEq.eqb na.(binder_relevance) nb.(binder_relevance) = true ->
+    coupled_value_progress (target ,,, fields) A C /\
+    (∥ Chain Σ (target ,,, fields) A C ∥ ->
+     coupled_value_progress ((target ,,, fields) ,, vass na sa A) B D)) ->
+    coupled_value_progress (target ,,, fields) (tProd na sa sb A B) (tProd nb sc sd C D)).
+  { intros children. apply (ranked_sorted_progress_from_stable_heads _ _ _ s r typedX typedY).
+    1,2: unfold carried_head; apply expose_coupled_stop;
+      [apply H.reduce_head_execution; apply H.head_stable; reflexivity
+      |apply H.prepare_singleton_request_observes; apply hasdef_ret].
+    exact (coupled_product_residual_progress_when _ _ _ _ _ _ _ _ _ _ _
+      (type_Prod _ _ _ _ _ _ _ domainL bodyL) (type_Prod _ _ _ _ _ _ _ domainR bodyR) children). }
+  destruct (ReflectEq.eqb na.(binder_relevance) nb.(binder_relevance)) eqn:relevance.
+  2: { left. apply finish. congruence. }
+  destruct (walk (certified_derivation_size _ domR) ltac:(lia)
+    fields nctx extension sourceR A C nA nC sa sc domL domR ltac:(lia) typedC eq_refl)
+    as [[answer [observed accepts]]|pending].
+  2: { right. eapply case_motive_domain; [|exact pending]. lia. }
+  destruct answer.
+  2: { left. apply finish. intros _. split.
+       - exists false. exact (conj observed accepts).
+       - intros chain. discriminate (accepts (inr (sa; (sc; (typedA, (typedC, chain)))))). }
+  pose proof (sound := run_coupled_sound wfΣ hInj hHeads hNorm hComparison
+    translated transparent (trans_local (target ,,, fields)) (trans A) (trans C) (Some true)).
+  rewrite trans_local_length in sound.
+  destruct (sound observed eq_refl _ A C eq_refl eq_refl eq_refl (tSort sa) (tSort sc)
+    typedA typedC (inl (inr (sa; (sc; (eq_refl, eq_refl)))))) as [chain].
+  destruct (normal_ctx_transport_vass_chain wfΣ (na' := nb) (s' := sc)
+    (typing_wf_local bodyL) chain) as [_ [toL _]].
+  pose (extended := dn_context_assum Σ Λ fields na sa A _ _ extension domL).
+  assert (fits : certified_derivation_size _ extended + certified_derivation_size _ codL +
+    certified_derivation_size _ codR < work).
+  { change (S (certified_derivation_size _ extension + certified_derivation_size _ domL) +
+      certified_derivation_size _ codL + certified_derivation_size _ codR < work). lia. }
+  destruct (walk (certified_derivation_size _ codR) ltac:(lia)
+    (vass na sa A :: fields) _ extended (sourceR ,, vass nb sc C) B D nB nD sb sd
+    codL codR fits (toL [] _ _ bodyR) eq_refl) as [done|pending].
+  - left. apply finish. intros _. split; [exists true; exact (conj observed accepts)|intros _; exact done].
+  - right. eapply case_motive_codomain; [| |exact pending].
+    + lia.
+    + apply sq. exact (PCUICRaiseJoin.chain_transport (ranked_to_source _ _ move) [] chain).
+Qed.
+
 Local Definition ranked_case_definition_value_pending Λ fields b (r : sort) room :=
   (exists head : template_head_task (Σ := Σ) (Λ ,,, fields) b,
-    retained_case_definition (head_task_red head) fields room = false) /\
+    retained_case_definition_index (head_task_red head) fields room = None) /\
   (Sort.is_sprop r = false -> forall witness, ranked_case_definition_value fields b witness = false).
 
 Local Lemma runtime_ranked_case_definition_values target Λ rank work
@@ -36195,8 +36364,8 @@ Proof.
       destruct (@TypingCertificates.deep_type_normalization_in cf gc Σ hNorm _ _ _ _ typed_at_source sorted_at_source)
         as [nfU [nfb normalized]].
       destruct (template_retained_value_heads _ normalized relevant_target) as [_ [head _]].
-      destruct (retained_case_definition (head_task_red head) fields allowance) eqn:inspected.
-      + left. now apply (retained_case_definition_prefix Λ fields b _ (head_task_red head)).
+      destruct (retained_case_definition_index (head_task_red head) fields allowance) as [i|] eqn:inspected.
+      + left. exists i. now apply (retained_case_definition_prefix Λ fields b _ (head_task_red head)).
       + right. split; [now exists head|].
         intro relevant. exact (case_branch_definition_value_complete sourceR fields b m V nV r
           original relevant recognized). }
@@ -37023,7 +37192,7 @@ Qed.
 Local Lemma ranked_unrankable_is_neutral n :
   rankable_sorted_form n = false -> neutral_nf n = true.
 Proof.
-  destruct n; cbn [rankable_sorted_form]; intros test; try discriminate test;
+  destruct n; cbn [rankable_sorted_form]; intros test; try discriminate test; try reflexivity;
     apply negb_false_iff in test; exact test.
 Qed.
 
@@ -37115,9 +37284,7 @@ Local Lemma ranked_unrankable_sorted_head Γ Λ X n s nS r
 Proof.
   cbn zeta.
   intros contexts typed relevant shape.
-  assert (neutral : neutral_nf n = true).
-  { destruct n; cbn [rankable_sorted_form] in shape; try discriminate shape;
-      now apply negb_false_iff in shape. }
+  pose proof (neutral := ranked_unrankable_is_neutral n shape).
   destruct (ranked_sorted_neutral_value_children Λ X n s nS r certificate task relevant neutral)
     as (T & nT & u & child & carrier & _ & _).
   pose (l := TemplateConversionHeadRanks.TemplateConversionRank.head_task_end task).
@@ -39268,7 +39435,7 @@ Proof.
 Qed.
 
 Local Definition runtime_ranked_case_requirements target Λ Δ work :=
-  ranked_case_children_when ranked_case_definition_motive_pending
+  ranked_case_children_when case_motive_path_pending
     (ranked_case_definition_value_pending Λ) target Λ Δ work /\
   ranked_case_neutral_carriers_with target Λ work
     (fun c T => runtime_carrier_ready target c = false ->
@@ -39298,13 +39465,13 @@ Proof.
     values
     (runtime_ranked_recursive_bodies target Λ Δ rank work runtime contextL smaller_values)).
   pose proof (cases := ranked_cases_from_ranked_replay target Λ Δ work
-    ranked_case_definition_motive_pending
+    case_motive_path_pending
     (ranked_case_definition_value_pending Λ) contextL contextR values
     (runtime_ranked_head_replay Λ target rank work runtime contextL earlier)
     (runtime_ranked_head_replay Δ target rank work runtime contextR earlier)
     (runtime_ranked_case_head_replay target Λ rank work runtime contextL earlier)
     (runtime_ranked_case_motive_values target Λ rank work runtime contextL earlier)
-    (runtime_ranked_case_definition_motives target Λ rank work runtime contextL earlier)
+    (runtime_ranked_case_motive_paths target Λ rank work runtime contextL earlier)
     (runtime_ranked_case_branch_values target Λ rank work runtime contextL smaller_values)
     (runtime_ranked_case_definition_values target Λ rank work runtime contextL smaller_values)
     case_tails fixpoints

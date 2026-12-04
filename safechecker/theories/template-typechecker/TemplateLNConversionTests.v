@@ -3152,6 +3152,49 @@ Proof.
   enter_coupled_graph; coupled_graph.
 Qed.
 
+Example kernel_case_comparison_unfolds_a_stored_function_in_the_left_predicate_telescope :
+  let ind := mkInd (MPfile [], "PredicateDefinition"%bs) 0 in
+  let parameters := [Ast.Env.vass label ty] in
+  let index_type := Ast.tLetIn label ty (Ast.tSort (Sort.super Sort.type0)) (Ast.tRel 0) in
+  let indices := [Ast.Env.vdef label (Ast.tLambda label ty (Ast.tRel 1)) (Ast.tProd label ty ty);
+                  Ast.Env.vdef label (Ast.tRel 0) index_type] in
+  let constructor := heads_ctor [] []
+    (Ast.tProd label ty (Ast.tApp (Ast.tRel 1) [Ast.tRel 0])) in
+  let declarations :=
+    (ind.(inductive_mind), heads_decl ind parameters indices [constructor]) :: direct_env in
+  let guarded := nested_singleton_type_case direct_true ty (Ast.tRel 0) direct_B in
+  let ctx :=
+    Ast.Env.vass label (Ast.tApp (Ast.tInd ind []) [guarded]) :: kernel_singleton_context in
+  let info := {| ci_ind := ind; ci_npar := 1; ci_relevance := Relevant |} in
+  let subject param motive body :=
+    Ast.tCase info
+      {| Ast.puinst := []; Ast.pparams := [param]; Ast.pcontext := [label; label; label];
+         Ast.preturn := motive; Ast.pinvert := Some [] |}
+      (Ast.tRel 0) [{| Ast.bcontext := []; Ast.bbody := body |}] in
+  let compare lhs rhs := KConv.run_coupled declarations template_exact_universes (fun _ => false)
+    (KFull.read_context ctx) (KFull.read 2 lhs) (KFull.read 2 rhs) in
+  let function_at index := Ast.mkApps (Ast.tRel index) [direct_B] in
+  (compare (subject (Ast.lift0 1 guarded) direct_B direct_true)
+    (subject direct_B (function_at 1) direct_true) ↦ Some true) /\
+  match TemplateConversion.template_inductive declarations ind with
+  | Some (md, id) =>
+      let p := {| Ast.puinst := []; Ast.pparams := [KFull.syntax (KFull.read 2 (Ast.lift0 1 guarded))];
+                  Ast.pcontext := [label; label; label]; Ast.preturn := direct_B; Ast.pinvert := Some [] |} in
+      match KSubst.case_predicate 2 info md id p with
+      | Some fields =>
+          let locals := KSubst.extend_telescope 2 fields (KFull.read_context ctx) in
+          let under := KSubst.extend_telescope 5 [Ast.Env.vass label direct_B] locals in
+          KSubst.reduce_head declarations template_exact_universes (fun _ => false) under Relevant
+            (KFull.open_binders 2 4 (KFull.encode (function_at 2))) ↦
+            KFull.read 6 (Ast.lift0 5 guarded)
+      | None => False end
+  | None => False end.
+Proof.
+  cbv zeta. split.
+  - unfold KConv.run_coupled. enter_coupled_graph; coupled_graph.
+  - apply KSubst.reduce_head_execution; coupled_plain_reduction.
+Qed.
+
 Example kernel_coupled_comparison_checks_an_applied_stuck_case :
   let predicate :=
     {| Ast.puinst := []; Ast.pparams := []; Ast.pcontext := [label];
@@ -3941,7 +3984,80 @@ Qed.
 End EncodedObservations.
 End ConvertibleDefinitionContexts.
 
+Module SortedNeutralRebuild.
+From Stdlib Require Import Lia.
+From Equations.Prop Require Import DepElim.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormalCertificate.
+From MetaRocq.SafeChecker Require Import PCUICCertifiedComparisonOrder TemplateConversionHeadRanks.
+Import PCUICEnvironment TypingCertificates TemplateConversionHeadRanks.TemplateConversionRank.
+Local Open Scope pcuic.
+Section Cost.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {Σ : global_env_ext}.
+Lemma type_certificate_room Γ t n r
+    (right : deep_type Σ Γ t n r) :
+  5 <= certified_derivation_size _ right.
+Proof.
+  depelim right. depelim right1.
+  change (5 <= S (S (certified_derivation_size _ right1_1 + certified_derivation_size _ right1_2) +
+    certified_derivation_size _ right2)).
+  pose proof (certified_derivation_size_positive _ right1_1).
+  pose proof (certified_derivation_size_positive _ right1_2).
+  pose proof (certified_derivation_size_positive _ right2). lia.
+Qed.
+
+(* Reusing the same neutral and carrier certificates in both requests
+   isolates the cost of the second copy of the stopping witness. *)
+Example neutral_sort_rebuild_cost Γ x h u v inferred n m w
+    (sort_typed : typing Σ Γ (tSort u) (tSort v))
+    (typed : typing Σ Γ x (tSort u)) (head_typed : typing Σ Γ h (tSort u))
+    (rv : whred Σ Γ x h) (stopped : whnf Σ Γ h)
+    (conversion : convSpec0 typing Σ Γ x h (tSort u))
+    (neutral_stop : whne Σ Γ h)
+    (neutral : deep_neutral Σ Γ h n inferred w)
+    (carrier : deep_type Σ Γ inferred m w)
+    sort_eq sort_conv other records same_value same_type rel nonproof rank left :
+  let sort_red := dn_red_type Σ Γ (tSort u) (tSort u) v sort_typed
+    (dn_red_refl Σ Γ _) (dn_whnf_sort Σ Γ _) sort_conv in
+  let value := dn_normal_red Σ Γ x h (tSort u) (tSort u) n (nfSort u) v sort_red
+    (dn_red_term Σ Γ x h (tSort u) v sort_typed typed rv stopped conversion)
+    (dn_normal_neutral Σ Γ h (tSort u) n (nfSort u) v inferred m w
+      head_typed (dn_type_sort Σ Γ u v sort_typed sort_eq) other records neutral carrier same_value rel) nonproof in
+  let rebuilt := dn_type_red Σ Γ x h n u
+    (dn_red_type Σ Γ x h u typed rv stopped conversion)
+    (dn_type_neutral Σ Γ h n u inferred m w head_typed neutral_stop neutral carrier same_type) in
+  rank + left + certified_derivation_size _ rebuilt < rank + left + certified_derivation_size _ value <->
+    certified_derivation_size _ neutral_stop < 4.
+Proof.
+  change (rank + left + S (S (certified_derivation_size _ rv + certified_derivation_size _ stopped) +
+    S (certified_derivation_size _ neutral_stop + certified_derivation_size _ neutral +
+       certified_derivation_size _ carrier)) <
+    rank + left + S (3 + S (certified_derivation_size _ rv + certified_derivation_size _ stopped) +
+      S (1 + certified_derivation_size _ neutral + certified_derivation_size _ carrier))
+    <-> certified_derivation_size _ neutral_stop < 4). lia.
+Qed.
+(* A rejected singleton guard carries three positive certificates in its stop. *)
+Example rejected_singleton_stop_cost Γ ci p c brs
+    (d : irrelevant_case_data Σ Γ ci p c brs) nl nr nparams
+    (lhs : deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort))
+    (rhs : deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort))
+    rejected params :
+  12 <= certified_derivation_size _
+    (dn_whne_case_irrel Σ Γ ci p c brs d nl nr nparams lhs rhs rejected params).
+Proof.
+  change (12 <= S (certified_derivation_size _ lhs + certified_derivation_size _ rhs +
+    certified_derivation_size _ params)).
+  pose proof (type_certificate_room _ _ _ _ lhs).
+  pose proof (type_certificate_room _ _ _ _ rhs).
+  pose proof (certified_derivation_size_positive _ params). lia.
+Qed.
+End Cost.
+End SortedNeutralRebuild.
+
 Module StoredFunctionBranch.
+From MetaRocq.UntypedSafeChecker Require UntypedNeutralCompleteness.
 From Stdlib Require Import Lia PeanoNat.
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Common Require Import config.
@@ -3999,6 +4115,37 @@ Proof.
   exfalso. apply (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj (dn_whnf_lambda Σ Γ nb sc sd C D rhs) step).
 Qed.
 
+(* The function unfolding and beta step cost three and two nodes respectively.
+   The trace identifies the same selected variable for either kind of case child. *)
+Local Lemma stored_function_selected_index Λ fields j function i na sa sb A B arg nb sc sd C D rhs room
+    (found : option_map decl_body (List.nth_error (Λ ,,, fields) j) = Some (Some function))
+    (lambda : lift0 (S j) function = tLambda nb sc sd C D rhs)
+    (result : subst10 arg rhs = tRel i)
+    (selected : KConv.selected_case_definition fields (tRel i) = true) (enough_room : 5 <= room)
+    (head : template_head_task (Σ := Σ) (Λ ,,, fields) (tApp na sa sb A B (tRel j) arg)) :
+  KConv.retained_case_definition_index (head_task_red head) fields room = Some i.
+Proof.
+  destruct head as [u red stopped]. cbn [head_task_red].
+  pose (first := dn_step_app Σ (Λ ,,, fields) na sa sb A B _ _ arg (dn_rel Σ _ j function found)).
+  unfold whred in red. depelim red.
+  - exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj stopped first).
+  - pose proof (same := PCUICNormalComplete.weak_head_step_unique wfΣ hNorm hInj _ _ _ _ red1 first).
+    pose proof (first_size := stored_function_first_step _ _ _ _ _ _ _ _ _ red1).
+    cbn [KConv.retained_case_definition_index KConv.selected_case_definition]. rewrite first_size.
+    assert (fits1 : (Nat.leb 3 room) = true) by (apply Nat.leb_le; lia).
+    rewrite fits1.
+    subst u0. clear first red1 first_size. revert red2. rewrite lambda. intros red2.
+    pose (second := dn_beta Σ (Λ ,,, fields) na sa sb A B nb sc sd C D rhs arg).
+    depelim red2.
+    + exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj stopped second).
+    + pose proof (same := PCUICNormalComplete.weak_head_step_unique wfΣ hNorm hInj _ _ _ _ red2_1 second).
+      pose proof (second_size := stored_function_beta_step _ _ _ _ _ _ _ _ _ _ _ _ _ _ red2_1).
+      cbn [KConv.retained_case_definition_index KConv.selected_case_definition]. rewrite second_size.
+      assert (fits2 : (Nat.leb 2 (room - 3)) = true) by (apply Nat.leb_le; lia).
+      rewrite fits2.
+      rewrite result in same. subst u0. depelim red2_2; cbn [KConv.retained_case_definition_index]; rewrite selected; reflexivity.
+Qed.
+
 (* Any stopped target trace follows the stored function unfolding and beta
    reduction. The original branch certificate pays for both steps. *)
 Example stored_function_branch_discharges_the_definition_residual Λ fields j function i na sa sb A B arg nb sc sd C D rhs
@@ -4012,29 +4159,82 @@ Example stored_function_branch_discharges_the_definition_residual Λ fields j fu
   ~ KConv.ranked_case_definition_value_pending (Σ := Σ) Λ fields
       (tApp na sa sb A B (tRel j) arg) r (certified_derivation_size _ right).
 Proof.
-  intros [[head failed] _]. destruct head as [u red stopped]. cbn in failed.
-  enough (KConv.retained_case_definition red fields (certified_derivation_size _ right) = true) by congruence.
-  pose (room := certified_derivation_size _ right). fold room.
-  pose proof (enough_room := relevant_value_room _ _ _ _ _ _ right relevant).
-  fold room in enough_room.
-  pose (first := dn_step_app Σ (Λ ,,, fields) na sa sb A B _ _ arg (dn_rel Σ _ j function found)).
-  unfold whred in red. depelim red.
-  - exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj stopped first).
-  - pose proof (same := PCUICNormalComplete.weak_head_step_unique wfΣ hNorm hInj _ _ _ _ red1 first).
-    pose proof (first_size := stored_function_first_step _ _ _ _ _ _ _ _ _ red1).
-    cbn [KConv.retained_case_definition]. rewrite first_size.
-    assert (fits1 : (Nat.leb 3 room) = true) by (apply Nat.leb_le; lia).
-    rewrite fits1. cbn [orb andb KConv.selected_case_definition].
-    clear failed. subst u0. clear first red1 first_size. revert red2. rewrite lambda. intros red2.
-    pose (second := dn_beta Σ (Λ ,,, fields) na sa sb A B nb sc sd C D rhs arg).
-    depelim red2.
-    + exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj stopped second).
-    + pose proof (same := PCUICNormalComplete.weak_head_step_unique wfΣ hNorm hInj _ _ _ _ red2_1 second).
-      pose proof (second_size := stored_function_beta_step _ _ _ _ _ _ _ _ _ _ _ _ _ _ red2_1).
-      cbn [KConv.retained_case_definition]. rewrite second_size.
-      assert (fits2 : (Nat.leb 2 (room - 3)) = true) by (apply Nat.leb_le; lia).
-      rewrite fits2. cbn [orb andb KConv.selected_case_definition].
-      rewrite result in same. subst u0. depelim red2_2; cbn [KConv.retained_case_definition]; rewrite selected; reflexivity.
+  intros [[head failed] _].
+  pose proof (hit := stored_function_selected_index _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+    found lambda result selected (relevant_value_room _ _ _ _ _ _ right relevant) head).
+  congruence.
+Qed.
+
+Example stored_function_motive_discharges_the_definition_residual Λ fields j function i na sa sb A B arg nb sc sd C D rhs
+    sourceR n r (right : deep_type Σ sourceR (tApp na sa sb A B (tRel j) arg) n r)
+    (found : option_map decl_body (List.nth_error (Λ ,,, fields) j) = Some (Some function))
+    (lambda : lift0 (S j) function = tLambda nb sc sd C D rhs)
+    (result : subst10 arg rhs = tRel i)
+    name level u carrier_type body end_term
+    (lookup : List.nth_error fields i = Some (vdef name level body carrier_type))
+    (sorts : whred Σ (skipn (S i) (Λ ,,, fields)) carrier_type (tSort u))
+    (reduces : whred Σ (skipn (S i) (Λ ,,, fields)) body end_term)
+    (stops : whnf Σ (skipn (S i) (Λ ,,, fields)) end_term)
+    (canonical : UntypedNeutralCompleteness.neutral_shape end_term = false)
+    (relevant : Sort.is_sprop level = false) :
+  ~ KConv.ranked_case_definition_motive_pending (Σ := Σ) Λ fields
+      (tApp na sa sb A B (tRel j) arg) (certified_derivation_size _ right).
+Proof.
+  intros [_ [head pending]].
+  assert (selected : KConv.selected_case_definition fields (tRel i) = true).
+  { cbn [KConv.selected_case_definition]. rewrite lookup. cbn. now rewrite relevant. }
+  pose proof (hit := stored_function_selected_index _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+    found lambda result selected (SortedNeutralRebuild.type_certificate_room _ _ _ _ right) head).
+  destruct (pending i _ _ hit lookup eq_refl ltac:(cbn; intro same; rewrite same in relevant; discriminate))
+    as [(nf & carrier & stored & unrankable)].
+  cbn in stored. depelim stored; try discriminate relevant.
+  depelim stored1.
+  pose proof (same := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj
+    stored1_1 stored1_2 sorts (dn_whnf_sort Σ _ u)). subst A'.
+  depelim stored2.
+  pose proof (same := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj
+    stored2_1 stored2_2 reduces stops). subst end_term.
+  depelim stored3; try discriminate unrankable; try (destruct nA; discriminate unrankable).
+  pose proof (shape := UntypedNeutralCompleteness.whne_shape _ _
+    (PCUICNormalComplete.normal_derivation_neutral_whne _ stored3_2)). congruence.
+Qed.
+
+Local Lemma same_domain_has_no_motive_residual Λ fields X Y room :
+  KConv.case_motive_path_pending (Σ := Σ) Λ fields X Y room -> X <> Y.
+Proof.
+  intro path. induction path; intro same.
+  - subst. contradiction.
+  - injection same. congruence.
+  - injection same. congruence.
+Qed.
+
+Example stored_function_product_motive_discharges_the_codomain_residual Λ fields binder domain_sort domain
+    sB sD X room j function i na sa sb A B arg nb sc sd C D rhs name level u carrier_type body end_term
+    (extended := vass binder domain_sort domain :: fields)
+    (tail := skipn (S i) (Λ ,,, extended))
+    (found : option_map decl_body (List.nth_error (Λ ,,, extended) j) = Some (Some function))
+    (lambda : lift0 (S j) function = tLambda nb sc sd C D rhs)
+    (result : subst10 arg rhs = tRel i)
+    (lookup : List.nth_error extended i =
+      Some (vdef name level body carrier_type))
+    (sorts : whred Σ tail carrier_type (tSort u))
+    (reduces : whred Σ tail body end_term)
+    (stops : whnf Σ tail end_term)
+    (canonical : UntypedNeutralCompleteness.neutral_shape end_term = false)
+    (relevant : Sort.is_sprop level = false) :
+  ~ KConv.case_motive_path_pending (Σ := Σ) Λ fields
+    (tProd binder domain_sort sB domain X)
+    (tProd binder domain_sort sD domain (tApp na sa sb A B (tRel j) arg)) room.
+Proof.
+  intro path. depelim path.
+  - discriminate.
+  - exact (same_domain_has_no_motive_residual _ _ _ _ _ path eq_refl).
+  - depelim path.
+    eapply (stored_function_motive_discharges_the_definition_residual Λ
+      extended j function i na sa sb A B arg
+      nb sc sd C D rhs _ _ _ right found lambda result name level u carrier_type body end_term
+      lookup sorts reduces stops canonical relevant).
+    assumption.
 Qed.
 End Decrease.
 End StoredFunctionBranch.
