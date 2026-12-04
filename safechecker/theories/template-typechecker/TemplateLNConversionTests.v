@@ -3009,22 +3009,24 @@ Qed.
 Example kernel_case_comparison_replays_a_definition_from_the_left_predicate_telescope :
   let ind := mkInd (MPfile [], "PredicateDefinition"%bs) 0 in
   let parameters := [Ast.Env.vass label ty] in
-  let indices := [Ast.Env.vdef label (Ast.tRel 0) ty] in
+  let index_type := Ast.tLetIn label ty (Ast.tSort (Sort.super Sort.type0)) (Ast.tRel 0) in
+  let indices := [Ast.Env.vdef label (Ast.tRel 0) index_type] in
   let constructor := heads_ctor [] []
     (Ast.tProd label ty (Ast.tApp (Ast.tRel 1) [Ast.tRel 0])) in
   let declarations :=
     (ind.(inductive_mind), heads_decl ind parameters indices [constructor]) :: direct_env in
-  let ctx := [Ast.Env.vass label (Ast.tApp (Ast.tInd ind []) [direct_B])] in
+  let guarded := nested_singleton_type_case direct_true ty (Ast.tRel 0) direct_B in
+  let ctx :=
+    Ast.Env.vass label (Ast.tApp (Ast.tInd ind []) [guarded]) :: kernel_singleton_context in
   let info := {| ci_ind := ind; ci_npar := 1; ci_relevance := Relevant |} in
   let subject param motive :=
     Ast.tCase info
       {| Ast.puinst := []; Ast.pparams := [param]; Ast.pcontext := [label; label];
          Ast.preturn := motive; Ast.pinvert := Some [] |}
       (Ast.tRel 0) [{| Ast.bcontext := []; Ast.bbody := direct_true |}] in
-  let alternate := Ast.tLetIn label direct_B ty (Ast.tRel 0) in
   KConv.run_coupled declarations template_exact_universes (fun _ => false)
-    (KFull.read_context ctx) (KFull.read 1 (subject direct_B direct_B))
-    (KFull.read 1 (subject alternate (Ast.tRel 1))) ↦ Some true.
+    (KFull.read_context ctx) (KFull.read 2 (subject (Ast.lift0 1 guarded) direct_B))
+    (KFull.read 2 (subject direct_B (Ast.tRel 1))) ↦ Some true.
 Proof.
   cbv zeta. unfold KConv.run_coupled.
   enter_coupled_graph; coupled_graph.

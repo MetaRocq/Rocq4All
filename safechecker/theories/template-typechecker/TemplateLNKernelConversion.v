@@ -33243,12 +33243,12 @@ Local Definition ranked_case_motive_values_at Γ Λ Δ budget :=
       coupled_value_progress (Γ ,,, fieldsL) X Y.
 
 Local Definition ranked_case_definition_motive_pending (Λ fields : context) (subject : term) :=
-  forall i decl body u, subject = tRel i -> nth_error fields i = Some decl ->
-    decl.(decl_body) = Some body -> decl.(decl_type) = tSort u ->
-    decl.(decl_sort) <> sSProp ->
+  forall i decl body, subject = tRel i -> nth_error fields i = Some decl ->
+    decl.(decl_body) = Some body -> decl.(decl_sort) <> sSProp ->
     ∥ {n : normal_form & {nA : normal_form &
       {certificate : TypingCertificates.deep_normal Σ (skipn (S i) (Λ ,,, fields))
         body n decl.(decl_type) nA decl.(decl_sort) &
+       (forall u, nf_strip_up nA <> nfSort u) \/
        rankable_sorted_form
          (PCUICNormalRenaming.rename_nf (PCUICSigmaCalculus.lift_renaming (S i) 0) n) = false}}} ∥.
 
@@ -35064,25 +35064,29 @@ Local Lemma runtime_ranked_case_definition_motives target Λ rank work
 Proof.
   intros view earlier fields nctx extension X Y n s left smaller.
   destruct Y as [i| | | | | | | | | | | | | | | | | | | ];
-    try solve [right; intros j picked stored level shape; discriminate shape].
+    try solve [right; intros j picked stored shape; discriminate shape].
   destruct (nth_error fields i) as [decl|] eqn:lookup.
-  2: { right. intros j d b level [= <-]. now rewrite lookup. }
+  2: { right. intros j d b [= <-]. now rewrite lookup. }
   destruct decl.(decl_body) as [body|] eqn:defined.
-  2: { right. intros j d b level [= <-]. rewrite lookup. intros [= <-]. now rewrite defined. }
-  destruct decl.(decl_type) eqn:carrier;
-    try solve [right; intros j d b level [= <-]; rewrite lookup; intros [= <-] _;
-      rewrite carrier; discriminate].
+  2: { right. intros j d b [= <-]. rewrite lookup. intros [= <-]. now rewrite defined. }
   destruct (Sort.is_sprop decl.(decl_sort)) eqn:irrelevant.
-  { right. intros j d b level [= <-]. rewrite lookup. intros [= <-] _ _ relevant.
+  { right. intros j d b [= <-]. rewrite lookup. intros [= <-] _ relevant.
     exfalso. apply relevant. destruct decl.(decl_sort); try discriminate; reflexivity. }
   assert (relevant : decl.(decl_sort) <> sSProp) by
     (intro same; rewrite same in irrelevant; discriminate).
   destruct (runtime_case_definition_budget extension target rank view runtime i decl body lookup defined)
     as (under_rank & under & nb & nB & certificate & room).
+  assert (pending : (forall u, nf_strip_up nB <> nfSort u) \/
+    rankable_sorted_form
+      (PCUICNormalRenaming.rename_nf (PCUICSigmaCalculus.lift_renaming (S i) 0) nb) = false ->
+    ranked_case_definition_motive_pending Λ fields (tRel i)).
+  { intros blocked j d b [= <-]. rewrite lookup. intros [= <-].
+    rewrite defined. intros [= <-] _. apply sq. now exists nb, nB, certificate. }
+  destruct (nf_strip_up nB) eqn:sort_code;
+    try solve [right; apply pending; left; intros u; discriminate].
   destruct (rankable_sorted_form
     (PCUICNormalRenaming.rename_nf (PCUICSigmaCalculus.lift_renaming (S i) 0) nb)) eqn:rankable.
-  2: { right. intros j d b level [= <-]. rewrite lookup. intros [= <-].
-    rewrite defined. intros [= <-] _ _. apply sq. now exists nb, nB, certificate. }
+  2: { right. apply pending. now right. }
   left.
   pose proof (formed := typing_wf_local (deep_type_has_type Σ _ _ _ _ left)).
   assert (found : nth_error (Λ ,,, fields) i = Some decl).
@@ -35090,10 +35094,12 @@ Proof.
     apply nth_error_Some. now rewrite lookup. }
   destruct (ranked_stored_definition_normal (Λ ,,, fields) i decl body nb nB
     formed found defined relevant certificate) as [normal bounded].
-  assert (lifted_sort : lift0 (S i) decl.(decl_type) = tSort u) by (now rewrite carrier).
-  revert normal bounded. rewrite lifted_sort.
-  intros normal bounded.
-  destruct (ranked_sort_value_smaller _ _ _ _ _ _ normal rankable) as [right less].
+  assert (carrier_is_sort :
+    nf_strip_up (PCUICNormalRenaming.rename_nf
+      (PCUICSigmaCalculus.lift_renaming (S i) 0) nB) = nfSort s0).
+  { rewrite <- PCUICNormalRenaming.rename_nf_strip_up, sort_code. reflexivity. }
+  destruct (ranked_value_at_retained_sort _ _ _ _ _ _ _ normal carrier_is_sort irrelevant rankable)
+    as [(u & right & less)].
   pose proof (move := ranked_context_extend Λ target fields view).
   apply (ranked_type_observation_progress false (target ,,, fields) X (tRel i) s u).
   - exact ((ranked_to_target _ _ move).2.1 [] _ _ (deep_type_has_type Σ _ _ _ _ left)).
