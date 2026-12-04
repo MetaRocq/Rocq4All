@@ -17,6 +17,7 @@ From MetaRocq.PCUIC.Syntax Require Import PCUICCases.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.Template Require AstUtils.
 From MetaRocq.Template Require Import TemplateSyntaxSharing.
+From MetaRocq.SafeChecker Require TemplateLNSpineSubstitution.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateSyntaxEquality.
 From MetaRocq.SafeChecker Require Import TemplateLNKernelReadback
   TemplateBetaSpine TemplateConversionDeltaHeights TemplateConversionDeltaHeightSoundness
@@ -9089,6 +9090,38 @@ Proof.
   eapply hasdef_bind; [|exact returned].
   apply guards; [|exact guard_observed].
   eexists. repeat split; reflexivity.
+Qed.
+
+(** * Instantiating a spine of read arguments at once
+
+    Arguments read from kernel terms are stable values, so the
+    instantiations of a spine compose into one parallel instantiation
+    ([TemplateLNSpineSubstitution.subst_cons]). *)
+Lemma read_stable size a b :
+  TemplateLNSpineSubstitution.TemplateLNSpineSubstitution.stable_under
+    (K.syntax (K.read size (trans a))) (K.syntax (K.read size (trans b))).
+Proof.
+  intro k. unfold K.read, K.read_at. cbn [K.syntax]. unfold K.map_free_shared, syntax_equal.
+  rewrite <- (map_free_lift (K.name_index size) (S k) (trans b) 0), Nat.add_0_r.
+  rewrite <- (map_free_lift (K.name_index size) k (trans b) 0), Nat.add_0_r.
+  rewrite <- !trans_lift.
+  pose proof (map_free_subst (K.name_index size) [trans a] (trans (lift0 (S k) b)) k) as moved.
+  cbn [map length Nat.add] in moved. rewrite <- moved.
+  change [trans a] with (map trans [a]). rewrite <- trans_subst.
+  pose proof (PCUICLiftSubst.simpl_subst [a] b k k (le_n k)) as cancelled.
+  cbn [length Nat.add] in cancelled. now rewrite cancelled.
+Qed.
+
+Lemma instantiate_cons size a values body :
+  Forall (fun value => exists b, value = K.read size (trans b)) values ->
+  instantiate (K.read size (trans a) :: values) body =
+  instantiate [K.read size (trans a)] (instantiate_at 1 values body).
+Proof.
+  intro read. unfold instantiate, instantiate_at. cbn [K.syntax map]. f_equal.
+  rewrite !shared_subst_exact.
+  apply TemplateLNSpineSubstitution.TemplateLNSpineSubstitution.subst_cons.
+  induction read as [|value values [b ->] _ IH]; cbn [map]; constructor; [|exact IH].
+  apply read_stable.
 Qed.
 
 End TemplateLNKernelSubstitution.
