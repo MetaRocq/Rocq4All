@@ -2529,6 +2529,41 @@ Proof.
     counted_execution.
 Qed.
 
+(** A split comparison unfolds the right relative in its source context.
+    Opening the same operand in the left telescope reaches a singleton whose
+    guard alone costs more reference steps than the split comparison. *)
+Example case_telescope_target_guard_exceeds_split_comparison_work :
+  let higher := Ast.tSort (Sort.super Sort.type0) in
+  let ctx body := Ast.Env.vdef label body higher :: kernel_singleton_context in
+  let target := ctx nested_singleton_sort_carrier in
+  let source := ctx ty in
+  let backend := template_completed_backend direct_env template_exact_universes in
+  let input := Ast.mkApps (Ast.tLambda label higher (Ast.tRel 0)) [Ast.tRel 0] in
+  match KSubst.prepare_singleton_request direct_env template_exact_universes
+    (KFull.read_context target) Relevant (KFull.read 2 (Ast.lift0 1 nested_singleton_sort_carrier)) with
+  | None => False
+  | Some request =>
+    request.(KSubst.singleton_locals) = KFull.read_context target /\
+    KSubst.reduce_head direct_env template_exact_universes (fun _ => true) (KFull.read_context target)
+      Relevant (KFull.read 2 input) ↦ KFull.read 2 (Ast.lift0 1 nested_singleton_sort_carrier) /\
+    TemplateDeltaFreeWork.split_calls direct_env template_exact_universes backend
+      (split_compare target ty (Sort.super Sort.type0) source ty (Sort.super Sort.type0) ty input)
+      (Some true) 15 /\
+    TemplateDeltaFreeWork.local_calls direct_env template_exact_universes backend
+      (request_compare target ty (Sort.super Sort.type0)
+        (KFull.close 2 request.(KSubst.singleton_left))
+        (KFull.close 2 request.(KSubst.singleton_right))) (Some true) 41 /\
+    TemplateDeltaFreeWork.local_calls direct_env template_exact_universes backend
+      (request_whnf target input) (Some ty) 51
+  end.
+Proof.
+  cbv zeta. cbn. split; [reflexivity|]. split; [|split; [|split]].
+  - apply KSubst.reduce_head_execution. coupled_plain_reduction.
+  - unfold TemplateDeltaFreeWork.split_calls. counted_execution.
+  - unfold TemplateDeltaFreeWork.local_calls, TemplateDeltaFreeWork.split_calls. counted_execution.
+  - unfold TemplateDeltaFreeWork.local_calls, TemplateDeltaFreeWork.split_calls. counted_execution.
+Qed.
+
 Example kernel_coupled_comparison_replays_the_nested_singleton_guard :
   KConv.run_coupled direct_env template_exact_universes (fun _ => false)
     (KFull.read_context nested_singleton_sort_locals)
@@ -3004,6 +3039,91 @@ Example kernel_case_comparison_replays_a_definition_from_the_left_branch_telesco
 Proof.
   cbv zeta. unfold KConv.run_coupled.
   enter_coupled_graph; coupled_graph.
+Qed.
+
+Local Definition selected_branch_guard (definition domain branch : Ast.term) : Prop :=
+  let ind := mkInd (MPfile [], "BranchDefinition"%bs) 0 in
+  let fields := [Ast.Env.vass label ty; Ast.Env.vdef label definition domain;
+                 Ast.Env.vdef label (Ast.tRel 0) ty] in
+  let constructor := heads_ctor fields []
+    (Ast.tProd label ty (Ast.tLetIn label (Ast.tRel 0) ty
+      (Ast.tLetIn label definition domain (Ast.tProd label ty (Ast.tApp (Ast.tRel 4) [Ast.tRel 3]))))) in
+  let declarations :=
+    (ind.(inductive_mind), heads_decl ind [Ast.Env.vass label ty] [] [constructor]) :: direct_env in
+  let guarded := nested_singleton_type_case direct_true ty (Ast.tRel 0) direct_B in
+  let ctx := Ast.Env.vass label (Ast.tApp (Ast.tInd ind []) [guarded]) :: kernel_singleton_context in
+  let info := {| ci_ind := ind; ci_npar := 1; ci_relevance := Relevant |} in
+  let subject param body := Ast.tCase info
+    {| Ast.puinst := []; Ast.pparams := [param]; Ast.pcontext := [label];
+       Ast.preturn := ty; Ast.pinvert := Some [] |}
+    (Ast.tRel 0) [{| Ast.bcontext := [label; label; label]; Ast.bbody := body |}] in
+  KConv.run_coupled declarations template_exact_universes (fun _ => true)
+    (KFull.read_context ctx) (KFull.read 2 (subject (Ast.lift0 1 guarded) direct_B))
+    (KFull.read 2 (subject direct_B branch)) ↦ Some true /\
+  match TemplateConversion.template_inductive declarations ind with
+  | Some (md, _) =>
+      match KSubst.case_fields 2 ind [] md constructor
+        [KFull.syntax (KFull.read 2 (Ast.lift0 1 guarded))] [label; label; label] with
+      | Some selected =>
+          let locals := KSubst.extend_telescope 2 selected (KFull.read_context ctx) in
+          let reached := KFull.read 5 (Ast.lift0 4 guarded) in
+          KSubst.reduce_head declarations template_exact_universes (fun _ => true) locals Relevant
+            (KFull.open_binders 2 3 (KFull.encode branch)) ↦ reached /\
+          match KSubst.prepare_singleton_request declarations template_exact_universes locals Relevant reached with
+          | Some request => KConv.run_coupled_sorted declarations template_exact_universes (fun _ => true)
+              request.(KSubst.singleton_locals) request.(KSubst.singleton_left)
+              request.(KSubst.singleton_right) ↦ Some true
+          | None => False
+          end
+      | None => False
+      end
+  | None => False
+  end.
+
+Local Ltac check_selected_branch_guard :=
+  unfold selected_branch_guard; cbv zeta; split;
+  [ unfold KConv.run_coupled; enter_coupled_graph; coupled_graph
+  | split;
+    [ apply KSubst.reduce_head_execution; coupled_plain_reduction
+    | lazymatch goal with
+      | |- match ?query with Some _ => _ | None => _ end =>
+          let request := eval vm_compute in query in change query with request
+      end; unfold KConv.run_coupled_sorted; enter_coupled_graph; coupled_graph ] ].
+
+Example kernel_branch_function_reduction_reaches_a_guard_through_two_definitions :
+  let identity := Ast.tLambda label ty (Ast.tRel 0) in
+  let branch := Ast.mkApps (Ast.tLetIn label identity (Ast.tProd label ty ty) (Ast.tRel 0))
+    [Ast.tLetIn label (Ast.tRel 1) ty (Ast.tRel 0)] in
+  selected_branch_guard (Ast.tRel 0) ty branch.
+Proof. check_selected_branch_guard. Qed.
+
+Example kernel_branch_unfolds_a_stored_function_before_reaching_the_guard :
+  selected_branch_guard (Ast.tLambda label ty (Ast.tRel 1)) (Ast.tProd label ty ty)
+    (Ast.mkApps (Ast.tRel 1) [direct_B]).
+Proof. check_selected_branch_guard. Qed.
+
+Example kernel_case_definition_replay_can_change_the_head_and_require_a_guard :
+  let beta value := Ast.mkApps (Ast.tLambda label ty (Ast.tRel 0)) [value] in
+  let short := Ast.tProd label direct_B direct_B in
+  let long := Ast.tProd label (beta direct_B) direct_B in
+  let guarded := nested_singleton_type_case direct_true ty (Ast.tRel 0) long in
+  let ctx body := KFull.read_context (Ast.Env.vdef label body ty :: kernel_singleton_context) in
+  let input := KFull.read 2 (beta (Ast.tRel 0)) in
+  let expose body := KConv.expose_coupled direct_env template_exact_universes
+    (fun _ => true) (ctx body) Relevant input in
+  (expose short ↦ KFull.read 2 short) /\
+  (expose guarded ↦ KFull.read 2 long) /\
+  KSubst.prepare_singleton_request direct_env template_exact_universes (ctx guarded) Relevant
+    (KFull.read 2 (Ast.lift0 1 guarded)) <> None /\ short <> long /\
+  KConv.run_coupled_sorted direct_env template_exact_universes (fun _ => true) (ctx guarded)
+    input (KFull.read 2 short) ↦ Some true.
+Proof.
+  cbv zeta. split; [|split; [|split; [|split]]].
+  - unfold KConv.expose_coupled. enter_coupled_graph; coupled_graph.
+  - unfold KConv.expose_coupled. enter_coupled_graph; coupled_graph.
+  - discriminate.
+  - discriminate.
+  - unfold KConv.run_coupled_sorted. enter_coupled_graph; coupled_graph.
 Qed.
 
 Example kernel_case_comparison_replays_a_definition_from_the_left_predicate_telescope :
@@ -3820,3 +3940,101 @@ Proof.
 Qed.
 End EncodedObservations.
 End ConvertibleDefinitionContexts.
+
+Module StoredFunctionBranch.
+From Stdlib Require Import Lia PeanoNat.
+From Equations.Prop Require Import DepElim.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICTyping PCUICGuardSpecification.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComplete.
+From MetaRocq.SafeChecker Require Import PCUICCertifiedComparisonOrder TemplateConversionHeadRanks TemplateConversionComparisonRanks.
+Import PCUICEnvironment TypingCertificates TemplateConversionHeadRanks.TemplateConversionRank.
+Local Open Scope pcuic.
+Section Decrease.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ)
+  (hNorm : DeepNormalizationIn Σ).
+
+Local Lemma relevant_value_room Γ b n T nT r
+    (right : deep_normal Σ Γ b n T nT r) (relevant : Sort.is_sprop r = false) :
+  5 <= certified_derivation_size _ right.
+Proof.
+  depelim right; try discriminate relevant. depelim right2.
+  change (5 <= S (certified_derivation_size _ right1 +
+    S (certified_derivation_size _ right2_1 + certified_derivation_size _ right2_2) +
+    certified_derivation_size _ right3)).
+  pose proof (certified_derivation_size_positive _ right1).
+  pose proof (certified_derivation_size_positive _ right2_1).
+  pose proof (certified_derivation_size_positive _ right2_2).
+  pose proof (certified_derivation_size_positive _ right3). lia.
+Qed.
+
+Local Lemma stored_function_first_step Γ na sa sb A B i arg u
+    (step : whred1 Σ Γ (tApp na sa sb A B (tRel i) arg) u) :
+  certified_derivation_size _ step = 2.
+Proof.
+  unfold whred1 in step. depelim step.
+  all: try solve [match goal with
+    | e : _ = mkApps _ _ |- _ =>
+      pose proof (f_equal PCUICAstUtils.head e) as impossible;
+      rewrite PCUICAstUtils.head_mkApps in impossible; discriminate impossible
+    end].
+  change (S (certified_derivation_size _ step) = 2).
+  rewrite (TemplateConversionComparisonRanks.TemplateConversionCertificateRenameSize.any_rel_step_size i _ step).
+  reflexivity.
+Qed.
+
+Local Lemma stored_function_beta_step Γ na sa sb A B nb sc sd C D rhs arg u
+    (step : whred1 Σ Γ (tApp na sa sb A B (tLambda nb sc sd C D rhs) arg) u) :
+  certified_derivation_size _ step = 1.
+Proof.
+  unfold whred1 in step. depelim step; try reflexivity.
+  all: try solve [match goal with
+    | e : _ = mkApps _ _ |- _ =>
+      pose proof (f_equal PCUICAstUtils.head e) as impossible;
+      rewrite PCUICAstUtils.head_mkApps in impossible; discriminate impossible
+    end].
+  exfalso. apply (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj (dn_whnf_lambda Σ Γ nb sc sd C D rhs) step).
+Qed.
+
+(* Any stopped target trace follows the stored function unfolding and beta
+   reduction. The original branch certificate pays for both steps. *)
+Example stored_function_branch_discharges_the_definition_residual Λ fields j function i na sa sb A B arg nb sc sd C D rhs
+    sourceR n T nT r
+    (right : deep_normal Σ sourceR (tApp na sa sb A B (tRel j) arg) n T nT r)
+    (relevant : Sort.is_sprop r = false)
+    (found : option_map decl_body (List.nth_error (Λ ,,, fields) j) = Some (Some function))
+    (lambda : lift0 (S j) function = tLambda nb sc sd C D rhs)
+    (result : subst10 arg rhs = tRel i)
+    (selected : KConv.selected_case_definition fields (tRel i) = true) :
+  ~ KConv.ranked_case_definition_value_pending (Σ := Σ) Λ fields
+      (tApp na sa sb A B (tRel j) arg) r (certified_derivation_size _ right).
+Proof.
+  intros [[head failed] _]. destruct head as [u red stopped]. cbn in failed.
+  enough (KConv.retained_case_definition red fields (certified_derivation_size _ right) = true) by congruence.
+  pose (room := certified_derivation_size _ right). fold room.
+  pose proof (enough_room := relevant_value_room _ _ _ _ _ _ right relevant).
+  fold room in enough_room.
+  pose (first := dn_step_app Σ (Λ ,,, fields) na sa sb A B _ _ arg (dn_rel Σ _ j function found)).
+  unfold whred in red. depelim red.
+  - exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj stopped first).
+  - pose proof (same := PCUICNormalComplete.weak_head_step_unique wfΣ hNorm hInj _ _ _ _ red1 first).
+    pose proof (first_size := stored_function_first_step _ _ _ _ _ _ _ _ _ red1).
+    cbn [KConv.retained_case_definition]. rewrite first_size.
+    assert (fits1 : (Nat.leb 3 room) = true) by (apply Nat.leb_le; lia).
+    rewrite fits1. cbn [orb andb KConv.selected_case_definition].
+    clear failed. subst u0. clear first red1 first_size. revert red2. rewrite lambda. intros red2.
+    pose (second := dn_beta Σ (Λ ,,, fields) na sa sb A B nb sc sd C D rhs arg).
+    depelim red2.
+    + exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj stopped second).
+    + pose proof (same := PCUICNormalComplete.weak_head_step_unique wfΣ hNorm hInj _ _ _ _ red2_1 second).
+      pose proof (second_size := stored_function_beta_step _ _ _ _ _ _ _ _ _ _ _ _ _ _ red2_1).
+      cbn [KConv.retained_case_definition]. rewrite second_size.
+      assert (fits2 : (Nat.leb 2 (room - 3)) = true) by (apply Nat.leb_le; lia).
+      rewrite fits2. cbn [orb andb KConv.selected_case_definition].
+      rewrite result in same. subst u0. depelim red2_2; cbn [KConv.retained_case_definition]; rewrite selected; reflexivity.
+Qed.
+End Decrease.
+End StoredFunctionBranch.
