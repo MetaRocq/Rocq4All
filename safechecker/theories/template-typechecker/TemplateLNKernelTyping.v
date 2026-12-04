@@ -67,9 +67,23 @@ Local Definition bind_some {A B} (input : partial (option A))
     (next : A -> partial (option B)) : partial (option B) :=
   p_bind input (fun result => match result with Some a => next a | None => p_ret None end).
 
+(** A type that is already a sort, or already a product, is its own exposed
+    head: only the other shapes need a run of the conversion kernel. *)
+Local Definition expose_sort locals (ty : K.term) : partial K.term :=
+  match K.syntax ty with
+  | Ast.tSort _ => p_ret ty
+  | _ => head locals Relevant ty
+  end.
+
+Local Definition expose_product locals (ty : K.term) : partial K.term :=
+  match K.syntax ty with
+  | Ast.tProd _ _ _ => p_ret ty
+  | _ => head locals Relevant ty
+  end.
+
 Local Definition infer_sort locals inferred : partial (option sort) :=
   bind_some inferred (fun ty =>
-    p_bind (head locals Relevant ty) (fun result =>
+    p_bind (expose_sort locals ty) (fun result =>
       p_ret (match K.syntax result with Ast.tSort s => Some s | _ => None end))).
 
 Local Definition check (locals : K.context) (inferred : partial (option K.term))
@@ -85,7 +99,7 @@ Local Definition extend (locals : K.context) name (body : option K.term) (domain
 
 Local Definition apply_argument locals arg arg_type inferred :=
   bind_some inferred (fun ty =>
-    p_bind (head locals Relevant ty) (fun result =>
+    p_bind (expose_product locals ty) (fun result =>
       match K.syntax result with
       | Ast.tProd _ A B =>
           bind_some (check locals arg_type (K.encode A)) (fun _ =>
@@ -463,7 +477,7 @@ Local Definition check_hinted (locals : K.context) (closed : closing locals)
 
 Local Definition apply_argument_hinted locals closed arg arg_type inferred :=
   bind_some inferred (fun ty =>
-    p_bind (head locals Relevant ty) (fun result =>
+    p_bind (expose_product locals ty) (fun result =>
       match K.syntax result with
       | Ast.tProd _ A B =>
           bind_some (check_hinted locals closed arg_type (K.encode A)) (fun _ =>
@@ -1113,6 +1127,34 @@ Proof.
 Qed.
 
 
+Local Lemma expose_sort_sound Γ source A s result :
+  Σ ⨾ Γ ⊢ source : A -> Σ ⨾ Γ ⊢ A : tSort s -> Sort.is_sprop s = false ->
+  expose_sort declarations universes unfolds (K.read_context (trans_local Γ))
+    (K.read (length Γ) (trans source)) ↦ result ->
+  ∥ { head : term & (result = K.read (length Γ) (trans head)) × (Σ ⨾ Γ ⊢ source ≡ head : A) } ∥.
+Proof.
+  intros typed sorted relevant observed. unfold expose_sort in observed.
+  destruct (K.syntax (K.read (length Γ) (trans source)));
+    try exact (C.expose_cached_relevant_sound wfΣ hInj hHeads hNorm hComparison declarations translated
+      unfolds Γ source A s result typed sorted relevant observed).
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. subst result.
+  apply sq. exists source. split; [reflexivity|]. now apply conv_Refl.
+Qed.
+
+Local Lemma expose_product_sound Γ source A s result :
+  Σ ⨾ Γ ⊢ source : A -> Σ ⨾ Γ ⊢ A : tSort s -> Sort.is_sprop s = false ->
+  expose_product declarations universes unfolds (K.read_context (trans_local Γ))
+    (K.read (length Γ) (trans source)) ↦ result ->
+  ∥ { head : term & (result = K.read (length Γ) (trans head)) × (Σ ⨾ Γ ⊢ source ≡ head : A) } ∥.
+Proof.
+  intros typed sorted relevant observed. unfold expose_product in observed.
+  destruct (K.syntax (K.read (length Γ) (trans source)));
+    try exact (C.expose_cached_relevant_sound wfΣ hInj hHeads hNorm hComparison declarations translated
+      unfolds Γ source A s result typed sorted relevant observed).
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. subst result.
+  apply sq. exists source. split; [reflexivity|]. now apply conv_Refl.
+Qed.
+
 Lemma infer_sort_sound Γ raw inferred s :
   positive_inference Γ raw inferred ->
   infer_sort declarations universes unfolds (encoded_context Γ) inferred ↦ Some s ->
@@ -1130,8 +1172,7 @@ Proof.
     (PCUICWfUniverses.typing_wf_sort wfΣ sorted)) as sort_sorted.
   assert (relevant : Sort.is_sprop (Sort.super sA) = false) by (destruct sA; reflexivity).
   rewrite trans_local_length in observed.
-  destruct (C.expose_cached_relevant_sound wfΣ hInj hHeads hNorm hComparison declarations translated
-    unfolds Γ A (tSort sA) (Sort.super sA) residual
+  destruct (expose_sort_sound Γ A (tSort sA) (Sort.super sA) residual
     sorted sort_sorted relevant observed) as [[head [encoded_head converted]]].
   rewrite encoded_head in returned.
   destruct (trans head) eqn:shape; try discriminate.
@@ -1323,8 +1364,7 @@ Proof.
     (PCUICWfUniverses.typing_wf_sort wfΣ sorted)) as sort_sorted.
   assert (relevant : Sort.is_sprop (Sort.super sX) = false) by (destruct sX; reflexivity).
   rewrite trans_local_length in observed.
-  destruct (C.expose_cached_relevant_sound wfΣ hInj hHeads hNorm hComparison declarations translated
-    unfolds Γ X (tSort sX) (Sort.super sX) residual
+  destruct (expose_product_sound Γ X (tSort sX) (Sort.super sX) residual
     sorted sort_sorted relevant observed) as [[head [encoded_head converted]]].
   rewrite encoded_head in continued.
   destruct (trans head) eqn:shape; try solve [
@@ -3008,6 +3048,55 @@ Context
   (head_progress : C.coupled_certified_head_progress (Σ := Σ) (declarations := declarations) transparent)
   {retro : RetroknowledgeWellformed Σ}.
 
+Local Lemma read_sort_shape n raw u :
+  K.syntax (K.read n raw) = Ast.tSort u -> raw = Ast.tSort u.
+Proof.
+  destruct raw; cbn [K.read K.read_at K.syntax K.map_free_shared syntax_equal K.map_free
+    K.map_free_step]; try discriminate.
+  exact (fun same => same).
+Qed.
+
+Local Lemma read_product_shape n raw na A B :
+  K.syntax (K.read n raw) = Ast.tProd na A B -> exists A' B', raw = Ast.tProd na A' B'.
+Proof.
+  destruct raw; cbn [K.read K.read_at K.syntax K.map_free_shared syntax_equal K.map_free
+    K.map_free_step]; try discriminate.
+  intros [= <- _ _]. eauto.
+Qed.
+
+Local Lemma expose_sort_other locals ty result :
+  (forall u, K.syntax ty <> Ast.tSort u) ->
+  C.expose_cached declarations universes transparent locals Relevant ty ↦ result ->
+  expose_sort declarations universes transparent locals ty ↦ result.
+Proof.
+  intros other observed. unfold expose_sort.
+  destruct (K.syntax ty); try exact observed. now destruct (other _ eq_refl).
+Qed.
+
+Local Lemma expose_product_other locals ty result :
+  (forall na A B, K.syntax ty <> Ast.tProd na A B) ->
+  C.expose_cached declarations universes transparent locals Relevant ty ↦ result ->
+  expose_product declarations universes transparent locals ty ↦ result.
+Proof.
+  intros other observed. unfold expose_product.
+  destruct (K.syntax ty); try exact observed. now destruct (other _ _ _ eq_refl).
+Qed.
+
+(** A sorted type is joined to its core below the lifts. *)
+Local Lemma surface_core_chain Γ X s :
+  typing Σ Γ X (tSort s) ->
+  { s' : sort & (typing Σ Γ (TemplateConversionSimulations.TemplateConversionReduction.source_surface_core X) (tSort s') *
+    Chain Σ Γ X (TemplateConversionSimulations.TemplateConversionReduction.source_surface_core X))%type }.
+Proof.
+  revert s. induction X; intros s0 typed;
+    try (exists s0; split; [exact typed|apply chain_nil]).
+  - destruct (PCUICConversionBoundary.inversion_tUp typed) as [inner [valid le]].
+    destruct (IHX _ inner) as [score [core chain]].
+    exists score. split; [exact core|].
+    exact (chain_trans (chain_sym (chain_raise inner valid le (chain_nil _ _ _))) chain).
+  - exfalso. exact (TemplateConversionSimulations.TemplateConversionReduction.arity_lift_not_sorted wfΣ hInj hNorm typed).
+Qed.
+
 Local Lemma infer_sort_accepts_from_raise Γ inferred kind r s :
   typing Σ Γ kind (tSort r) -> wf_sort Σ s -> Raise Σ Γ kind (tSort s) ->
   inferred ↦ Some (quote Γ kind) ->
@@ -3020,6 +3109,24 @@ Proof.
   pose proof (local := typing_wf_local sorted).
   destruct (raise_to_sort wfΣ hNorm hInj local valid raised) as [a [source levels]].
   pose proof (sort_r := type_Sort _ _ r local (typing_wf_sort wfΣ sorted)).
+  assert (decide : (exists u, K.syntax (quote Γ kind) = Ast.tSort u) \/
+    (forall u, K.syntax (quote Γ kind) <> Ast.tSort u)).
+  { destruct (K.syntax (quote Γ kind)); try (right; intros ? ?; discriminate). left. eauto. }
+  destruct decide as [[u shape]|other].
+  { pose proof (core_shape := TemplateConversionSimulation.template_trans_sort_inv _ _
+      (read_sort_shape _ _ _ shape)).
+    destruct (surface_core_chain _ _ _ sorted) as [rc [core chain]].
+    rewrite core_shape in core, chain.
+    pose proof (equal := chain_sorts wfΣ hNorm hInj local (typing_sort_wf wfΣ core)
+      (chain_trans (chain_sym chain) source)).
+    exists u.
+    assert (le : leq_sort (global_ext_constraints Σ) u a) by now apply eq_leq_sort.
+    assert (lower : leq_sort (global_ext_constraints Σ) u s) by (etransitivity; eassumption).
+    split; [exact lower|]. split; [exact (leq_relevance_eq lower)|].
+    split; [exact (typing_sort_wf wfΣ core)|].
+    unfold infer_sort. eapply bind_some_accepts; [exact observed|].
+    unfold expose_sort. rewrite shape.
+    eapply hasdef_bind; [apply hasdef_ret|]. rewrite shape. apply hasdef_ret. }
   destruct (C.expose_coupled_typed_whnf_from_certificates wfΣ hNorm transparent
       Γ kind (tSort r) (Sort.super r) head_progress sorted sort_r
       ltac:(destruct r; reflexivity)) as [[result [head [reduced normal]]]].
@@ -3043,7 +3150,7 @@ Proof.
   rewrite <- (UntypedCompletenessSteps.trans_lift_core result), <- reduct_shape in head.
     rewrite <- !trans_local_length in head. apply C.run_cached_request_spec in head.
     unfold infer_sort. eapply bind_some_accepts; [exact observed|].
-    eapply hasdef_bind; [exact head|apply hasdef_ret].
+    eapply hasdef_bind; [exact (expose_sort_other _ _ _ other head)|apply hasdef_ret].
 Qed.
 
 Local Lemma check_accepts_from_raise valid_sort valid_instance
@@ -3499,20 +3606,46 @@ Local Lemma apply_argument_accepts_from_raise valid_sort valid_instance
     ∥ {s : sort & (typing Σ Γ result (tSort s) × Raise Σ Γ result (subst0 [a] B))%type} ∥.
 Proof.
   intros sortedX sortedY product typed raisedX raisedY observedX observedY.
-  pose proof (sort_x := type_Sort _ _ x (typing_wf_local sortedX) (typing_wf_sort wfΣ sortedX)).
-  destruct (C.expose_coupled_typed_whnf_from_certificates wfΣ hNorm transparent
-      Γ X (tSort x) (Sort.super x) head_progress sortedX sort_x
-      ltac:(destruct x; reflexivity)) as [[result [head [reduced normal]]]].
-  pose proof (typed_head := snd (conv_typing wfΣ _ _ _ _ reduced)).
-  destruct (lift_core_typing typed_head) as [s core].
-  destruct (UntypedCompletenessSteps.lift_core_whnf Γ result normal
-    (UntypedCompletenessSteps.sorted_not_upA wfΣ hInj hNorm Γ result x typed_head)) as [stopped flat].
-  pose proof (raised := raise_chain_left Σ
-    (chain_trans (chain_sym (lift_core_chain typed_head))
-      (chain_sym (chain_cons (x; reduced) (chain_nil _ _ _)))) raisedX).
-  destruct (raise_prod_target wfΣ hNorm hInj core stopped raised)
-    as [nb [sc [sd [D [E shape]]]]].
-  rewrite shape in core, raised.
+  assert (exposure : exists nb sc sd D E s,
+    expose_product declarations universes transparent (locals Γ) (quote Γ X) ↦
+      quote Γ (tProd nb sc sd D E) /\
+    ∥ typing Σ Γ (tProd nb sc sd D E) (tSort s) ×
+      Raise Σ Γ (tProd nb sc sd D E) (tProd na sa sb A B) ∥).
+  { assert (decide : (exists nb A' B', K.syntax (quote Γ X) = Ast.tProd nb A' B') \/
+      (forall nb A' B', K.syntax (quote Γ X) <> Ast.tProd nb A' B')).
+    { destruct (K.syntax (quote Γ X)); try (right; intros ? ? ? ?; discriminate).
+      left. eauto. }
+    destruct decide as [[nb [A' [B' shape]]]|other].
+    { destruct (read_product_shape _ _ _ _ _ shape) as [A0 [B0 raw_shape]].
+      destruct (TemplateConversionSimulation.template_trans_product_inv _ _ _ _ raw_shape)
+        as [sc [sd [D [E [[core_shape _] _]]]]].
+      destruct (surface_core_chain _ _ _ sortedX) as [s [core chain]].
+      rewrite core_shape in core, chain.
+      exists nb, sc, sd, D, E, s. split.
+      - unfold expose_product. rewrite shape.
+        rewrite <- (TemplateConversionSimulation.template_trans_source_surface_core X), core_shape.
+        apply hasdef_ret.
+      - constructor. split; [exact core|].
+        exact (raise_chain_left Σ (chain_sym chain) raisedX). }
+    pose proof (sort_x := type_Sort _ _ x (typing_wf_local sortedX) (typing_wf_sort wfΣ sortedX)).
+    destruct (C.expose_coupled_typed_whnf_from_certificates wfΣ hNorm transparent
+        Γ X (tSort x) (Sort.super x) head_progress sortedX sort_x
+        ltac:(destruct x; reflexivity)) as [[result [head [reduced normal]]]].
+    pose proof (typed_head := snd (conv_typing wfΣ _ _ _ _ reduced)).
+    destruct (lift_core_typing typed_head) as [s core].
+    destruct (UntypedCompletenessSteps.lift_core_whnf Γ result normal
+      (UntypedCompletenessSteps.sorted_not_upA wfΣ hInj hNorm Γ result x typed_head)) as [stopped flat].
+    pose proof (raised := raise_chain_left Σ
+      (chain_trans (chain_sym (lift_core_chain typed_head))
+        (chain_sym (chain_cons (x; reduced) (chain_nil _ _ _)))) raisedX).
+    destruct (raise_prod_target wfΣ hNorm hInj core stopped raised)
+      as [nb [sc [sd [D [E shape]]]]].
+    rewrite shape in core, raised.
+    rewrite <- (UntypedCompletenessSteps.trans_lift_core result), shape in head.
+    rewrite <- !trans_local_length in head. apply C.run_cached_request_spec in head.
+    exists nb, sc, sd, D, E, s. split; [exact (expose_product_other _ _ _ other head)|].
+    constructor. split; assumption. }
+  destruct exposure as [nb [sc [sd [D [E [s [head [[core raised]]]]]]]]].
   destruct (raise_prod_inv wfΣ hNorm hInj core product raised)
     as [domain codomain].
   destruct (inversion_tProd core) as [sortedD sortedE].
@@ -3522,8 +3655,6 @@ Proof.
       exact (substitution0 (wfΣ := wfΣ) sortedE
         (chain_retype wfΣ domain typed)).
     - exact (codomain a typed). }
-  rewrite <- (UntypedCompletenessSteps.trans_lift_core result), shape in head.
-  rewrite <- !trans_local_length in head. apply C.run_cached_request_spec in head.
   unfold apply_argument. eapply bind_some_accepts; [exact observedX|].
   eapply hasdef_bind; [exact head|].
   change (bind_some
