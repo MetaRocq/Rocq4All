@@ -86,6 +86,24 @@ and satisfies the kernel judgment. Account for the native carried index
 against the reference lookups. The proved staged carrier already merged
 on this branch is a separate component with its own exactness lemmas.
 
+## Full-path correctness
+
+For end-to-end equivalence, connect
+[`Lean_compact.prepare`](../../../pipeline/lean_compact.ml) to the
+extracted decoder and resolver. Compare source order, resolved expressions,
+mutual groups, and the skeleton information supplied to the translator.
+Include fallback at chunk boundaries, sparse IDs, duplicate definitions,
+and invalid references.
+
+Relate the batch driver in
+[`template_first.ml`](../../../pipeline/template_first.ml) to the
+reference import and checked-prefix semantics. Account for the final
+universe and retroknowledge validation and for the order of sealing.
+[`Driver.v`](../../../pipeline/Driver.v) provides
+`incremental_ln_verdict_reference` and
+`incremental_ln_verdict_lean_sound` for the incremental LN entry point.
+Use those as references when stating the corresponding batch theorem.
+
 ## Validation for the proof-backed implementation
 
 Run the exact-sharing suite and the deep-binder and noncanonical-spine
