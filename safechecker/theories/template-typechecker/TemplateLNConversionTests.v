@@ -2604,6 +2604,66 @@ Proof.
   - unfold TemplateDeltaFreeWork.local_calls, TemplateDeltaFreeWork.split_calls. counted_execution.
 Qed.
 
+(** These definitions have the same final sort. The selected telescope
+    nonetheless introduces a recursive sorted call absent from the source. *)
+Example changed_telescope_adds_an_ln_guard_call :
+  let fields body := KFull.read_context
+    (Ast.Env.vdef label body (Ast.tSort (Sort.super Sort.type0)) :: kernel_singleton_context) in
+  let input := KFull.read 2 (Ast.mkApps
+    (Ast.tLambda label (Ast.tSort (Sort.super Sort.type0)) (Ast.tRel 0)) [Ast.tRel 0]) in
+  let step := KConv.kernel_step direct_env template_exact_universes (fun _ => true) in
+  let expose body := KConv.exposure_request (fields body) Relevant input in
+  KConv.bounded_call_depth step 1 (expose ty) /\
+  ~ KConv.bounded_call_depth step 1 (expose nested_singleton_sort_carrier).
+Proof.
+  cbv zeta. split.
+  - intros child edge.
+    unfold partial_lt in edge. cbn [KConv.kernel_step KConv.expose_in_kernel o_lift orec_bind] in edge.
+    lazymatch type of edge with
+    | @orec_lt ?Q ?B ?step ?request _ (o_grd ?P ?next) =>
+      destruct (@orec_lt_guard_inv Q B step request child P next edge) as [ready tail]
+    end.
+    assert (seen : KSubst.reduce_head direct_env template_exact_universes (fun _ => true)
+      (KFull.read_context (Ast.Env.vdef label ty
+        (Ast.tSort (Sort.super Sort.type0)) :: kernel_singleton_context))
+      Relevant (KFull.read 2 (Ast.mkApps
+        (Ast.tLambda label (Ast.tSort (Sort.super Sort.type0)) (Ast.tRel 0)) [Ast.tRel 0]))
+      ↦ KFull.read 2 ty)
+      by (apply KSubst.reduce_head_execution; coupled_plain_reduction).
+    rewrite (proj2 seen ready) in tail.
+    lazymatch type of tail with
+    | @orec_lt ?Q ?B ?step ?request _ ?tree =>
+      let tree := eval hnf in tree in
+      lazymatch tree with o_ret ?result =>
+        exact (@orec_lt_ret_inv Q B step request child result tail)
+      end
+    end.
+  - intro bounded.
+    pose (exposed := KFull.read 2 (Ast.lift0 1 nested_singleton_sort_carrier)).
+    assert (seen : KSubst.reduce_head direct_env template_exact_universes (fun _ => true)
+      (KFull.read_context (Ast.Env.vdef label nested_singleton_sort_carrier
+        (Ast.tSort (Sort.super Sort.type0)) :: kernel_singleton_context))
+      Relevant (KFull.read 2 (Ast.mkApps
+        (Ast.tLambda label (Ast.tSort (Sort.super Sort.type0)) (Ast.tRel 0)) [Ast.tRel 0]))
+      ↦ exposed)
+      by (apply KSubst.reduce_head_execution; coupled_plain_reduction).
+    destruct seen as [ready equals].
+    eapply bounded. unfold partial_lt.
+    cbn [KConv.kernel_step KConv.expose_in_kernel o_lift orec_bind].
+    lazymatch goal with
+    | |- @orec_lt ?Q ?B ?step ?request _ (o_grd ?P ?next) =>
+      refine (@guard_lt Q B step request P next ready _ _)
+    end.
+    rewrite (equals ready).
+    lazymatch goal with
+    | |- @orec_lt ?Q ?B ?step ?request _ ?tree =>
+      let tree := eval hnf in tree in
+      lazymatch tree with o_rec ?query ?next =>
+        exact (@top_lt Q B step request query next)
+      end
+    end.
+Qed.
+
 (** The right motive reads the changed definition. In the source the read
     reaches the outer sort by ordinary reduction. In the selected telescope
     the same read executes the nested singleton guard before reaching it. *)
