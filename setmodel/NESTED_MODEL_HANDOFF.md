@@ -1,3 +1,31 @@
+**RESUME HERE (run 190, 2026-12-05).** Base 808ae828f (upstream 803dd9332). Read `design/R190-proj-arm.md`; archives are in `design/r190/`.
+
+Native line (real re-extracted code, `OCAMLRUNPARAM=o=120`, 3 interleaved runs; "before" means the same binary with `R189=1`, i.e. the new arm off):
+- Pure before = after: `gate {7,12,25} | cert {9} nkeys=21 keyfails={}`. Times went from 15.9/7.3 s to 15.8/7.2 s; the pristine binary gives 15.6/7.2 s.
+- ZCN before = after at headline level: `gate {7,12,15,25} | cert {21} nkeys=37 keyfails={15,18}`, 19.8/9.6 s → 19.7/9.6 s.
+- Field level: all five PROJ fields now pass in both convSpec0 copies (keys 15 and 18). These are ctor 22 q12, 26 q26/q29 and 27 q24/q27. Only C2b ctors 14 q11, 15 q11 and 16 q10 remain, which is the same set as r189's H1P simulation.
+- H1P is gone. With H2 alone: `cert {} keyfails={}`, 11.7 s. With H2+H3: `gate {7,12,25} | cert {}`, 19.8/11.7 s.
+
+1. **T1 [built, proved].** The tProj arm of the xok oracle.
+   - New file `NestedMvpXOracleP.v`:
+     - `mvp_levels_xpb` is `mvp_levels_xb` plus a tProj case.
+     - `mvp_xoko_gp` is `mvp_xoko_g` using run 119's sound `mvp_check_cvpi`.
+     - `mvp_xoko_sp` adds run 189's strengthening.
+     - Proofs: `_typed` and the inversion lemmas.
+   - TauSource: `tau_xokp_mem_mt` and `tau_xokps_mem_mt`, plus the factored `tau_xoko_typed_mem_mt`.
+   - BetaInst: `born_xokc_r189` frozen; new `born_xokc` = `if r189 then true else if mvp_is_app Y then mvp_xoko_sp … else false`. `born_xokc_mem` gets the premise `hwp`.
+   - BornOrc discharges `hwp`.
+   - Size: +199 new lines, +124/-20 elsewhere.
+   - Design: the full tProj inference was chosen because it already existed and was proved (run 119). No cause C was hit. PCUICNativeTypingData.v was not edited.
+2. **Verification.**
+   - real-all `-q` = 0; coverage = 0; PA byte-identical to `design/r185/PA10.out.txt`; long-test-cs exit 0 (20:02, ConvSpecA/B/T/C1/C2/C3 + ConvSpec rebuilt).
+   - Compile deltas are within ±1%: BetaInst 8.2 s, TauSource 19.3 s, XOracleP 4.9 s (new), BornOrc 9.6 s, Env 20.7 s, EnvTests 94.5-95.0 s.
+3. **Build note.** tests-long `*Defs.vo` files are not dependency-tracked. Rebuild them by hand (about 13 min) after any theory change before running TyList or long tests.
+
+Open questions:
+- (i) The ZCN upper bound now depends on H2 (C2b, not approved) and H3 (gate 15, T2 options from run 189). Which comes next?
+- (ii) Gate 25 is still only closable via L (run 189 T3).
+
 **RESUME HERE (run 189, 2026-12-05).** Base 3d73f36b0. Read `design/R189-strengthen-g25.md`; archives are in `design/r189/`.
 
 Native line (real re-extracted code, `OCAMLRUNPARAM=o=120`, 3 interleaved runs):
