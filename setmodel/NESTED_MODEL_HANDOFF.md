@@ -1,3 +1,43 @@
+**RESUME HERE (run 191, 2026-12-05).** Base d38bfb248. This was a scratch-only measurement run: no `.v` edited. Read `design/R191-gate25-sizing.md`; archives (hack patch, driver, outputs) are in `design/r191/`. Tags: [M] measured, [I] inferred, [G] guess.
+
+Native line (scratch build from r190 toggles plus r191 hooks, `OCAMLRUNPARAM=o=120`, medians of 3 interleaved runs):
+- Baseline reproduced [M]. ZCN+H2+H3: `gate {7,12,25} | cert {}`, 19.7/11.7 s. Pure: `gate {7,12,25} | cert {9}`, 15.7/7.2 s.
+- With all gate-25 classes hacked (env `R191C`, scratch, NOT a fix) [M]: `gate {7,12} | cert {} nkeys=37 keyfails={}`, 19.7/11.6 s. **Nothing new fails downstream.** The mt-rewrite probe (`R191M`) also changes no other bit.
+
+1. **T1 [M + I]. Where the 60 ZCN failures are and what they need.**
+   - All 60 are in second-generation copy bodies (16 and up), which hold raw, unreduced container instantiations. First-generation copies are reduced, and typing's own 49 target fields all pass. Generator budgets NB/NR/NZ change nothing.
+   - Classes:
+     - D, up-strip only: 5.
+     - A, lift_typing → prod/sigT: 16.
+     - A2, the same but with ι refused only on `cstr_node_type` because a constant `t` is δ-unfolded; ι modulo δ fixes all of them [M]: 8.
+     - B, is_relevant → sigT/prod/eq: 12.
+     - C, nested convSpec0 (bare, All2, conv_ctx_inst, All3): 16.
+     - C2, nested All_local_env: 2.
+     - E, FixObligation prod: 1.
+     - Pure: 1 field, class C, which is L itself.
+   - `ik_fixed` is not a classifier error. The gap is that the copy generator and born keys do not reach one generation deeper.
+   - The 24 stuck-CASE fields all have a constructor scrutinee, so they need δι, not the set-aside keys 16/28/29 arm.
+   - Probably new keys: All3, the is_relevant sigT/eq instantiation, and the FixObligation prod [I].
+2. **T2 [M].**
+   - Per-class toggles are narrow (60 → 55/44/52/48/44/58/59 for D/A/A2/B/C/C2/E alone; 0 with all on).
+   - Gate 25 flips only when all 7 classes are on.
+   - The hack has no time cost (it runs on failing fields only).
+   - Not measured: the new keys a real implementation would add.
+3. **T3 [G].**
+   - L 1050-2250 (user decision pending).
+   - β in the zeta image 150-400 (approved, conditional on L).
+   - C2b: not approved, not sized on its own.
+   - Gate 25 under L: 650-1650 (D 50-150, A+B+E 300-700, A2 100-300, C+C2 200-500). It may overlap L.
+   - Cause C: C1 500-1200 (approved) + C2 NEW-A 1000-2000 (not approved).
+   - Every piece is unavoidable for `typing` unless the scope changes.
+   - L alone already costs +25% gate / +62% cert over pure [M].
+4. **Verification.** Docs-only commit; `git status` clean; coverage = 0.
+
+Open questions:
+- (i) Go / re-scope for L, given T3.
+- (ii) If go: is A2's ι modulo δ covered by the approved "δ-developed comparison" class?
+- (iii) Next measurable step: extend the untrusted generator (NestedMvpNormGenRd) to the second generation in scratch. That would count the real new keys and their cert cost, which is the main item still not determined.
+
 **RESUME HERE (run 190, 2026-12-05).** Base 808ae828f (upstream 803dd9332). Read `design/R190-proj-arm.md`; archives are in `design/r190/`.
 
 Native line (real re-extracted code, `OCAMLRUNPARAM=o=120`, 3 interleaved runs; "before" means the same binary with `R189=1`, i.e. the new arm off):
