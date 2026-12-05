@@ -1,3 +1,21 @@
+**RESUME HERE (run 194, 2026-12-05).** Base de03c2ae9. This was a measurement run only: no theory file changed; the experiments ran in scratch copies. Read `design/R194-threading-measure.md`; archives (experiment diffs, timings, native lines, site list) are in `design/r194/`. Tags: [B] built/proved, [M] measured, [I] inferred, [G] guess.
+
+Native line (`OCAMLRUNPARAM=o=120`, 3 interleaved rounds; load average ~3 on 32 cores): HEAD real extraction against the same extraction with `mvp_container` patched to A1. Both print `gate {7,12,25} | cert {9} nkeys=21 keyfails={}`, the identical bit strings, 16.1/7.4 s against 16.3/7.4 s medians [M]. No bit moved.
+
+1. **[M] (A) costs nothing on the protected gate.** `ModelNestedEnvTests` compile, 3 interleaved rounds: head 110.43 s mean, A1 (unconditional zeta-or) 110.28 s (-0.1%), A2 (lazy early-exit scan) 109.25 s (-1.1%). All 481 vm assertions pass under both variants.
+2. **[M] (A) is value-neutral**: same native line and same env-test values. Why [I]: the recognisers read the raw lookup plus `mvp_icontainer`, which refuses let-in arguments.
+3. **[M] Proof sites (A1, ModelNestedEnvTests closure, 58 files):** 17 Qed proofs break: Target ×5, CtorTyping ×5, SourceTransfer ×1, TauSource ×2, Env ×4. Classes [I]: 11 are raw-lookup shape (one rewrite lemma each) and 6 are declared/typing (CtorTyping ×5, Env `tau_container_free_typed`), which need `container_decl_z` or a no-let fact. Real-all-wide: ~30-35 [I], not measured.
+4. **[I] (B)** checker unchanged, so zero gate cost. It touches 17 files holding both `mvp_container` and `wf Σr` (28-35 counting the wider born layer). The riskiest point is every `wf Σr`-based container fact once lookup env ≠ typing env. 900-1800 lines, 2-4 runs [G].
+5. **[I] (C)** value-neutral when off. Proof work is ≥ A's (case split on `mvp_zx` in generic-hxf proofs) plus 27 instance literals and 9 test files. The riskiest point is lemmas composing different hxf instances. 600-1400 lines, 2-3 runs [G].
+6. **Recommendation [I]: A1** (300-700 lines, 1-2 runs [G]); see the T3 table in the note.
+7. **Stub technique, for future measurement runs:** to stub a section lemma without breaking the `mvp_ag_ty` wrappers, use `Proof using <list>`, taking the list from compiling HEAD with `Set Suggest Proof Using`. `Admitted` and a plain `exact axiom` both change the section abstraction.
+
+Open questions:
+- (i) Choose A1, A2, B or C for step 1 (recommendation: A1).
+- (ii) Under A1, is the Compile → NestedMvpZeta import acceptable, or should `mvp_has_letb`/`mvp_zeta_block` move to a light file first? The compile-time effect on the ~320 rebuilt files was not measured.
+
+---
+
 **RESUME HERE (run 193, 2026-12-05).** Base 64164fb6e. Let-in layer step 1, partial: the model side of the born pipeline now accepts zeta-image containers (`container_model`, disjunctive `hk_decl`). Value-neutral: no gate or cert definition was touched, so the native line is unchanged. Steps 1 (lookup threading), 2, 3 and 4 were NOT done; they wait on a design decision (below). Read `design/R193-letin-threading.md`; archives are in `design/r193/`. Tags: [B] built/proved, [M] measured, [I] inferred, [G] guess.
 
 Native line (`OCAMLRUNPARAM=o=120`, 3 interleaved rounds; shared machine, two unrelated checker.exe at 100% CPU): real re-extraction of this commit, pure: `gate {7,12,25} | cert {9} nkeys=21 keyfails={}` 16.5/7.6 s medians (before, r190 binary: same line, 16.6/7.5 s). No extracted file changed. The acceptance lines are NOT reached (the arm is not wired). For reference: plain ZCN (r190) `gate {7,12,15,25} | cert {21} nkeys=37 keyfails={15,18}` 20.4/10.3 s; ZCN+β simulation `gate {7,12,25} | cert {21} nkeys=37 keyfails={15,18}` 23.4/10.1 s.
