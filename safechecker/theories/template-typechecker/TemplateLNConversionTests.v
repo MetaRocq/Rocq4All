@@ -2859,6 +2859,32 @@ Proof.
       end).
 Qed.
 
+(** The neutral head and the first argument agree before the worker requests
+    the second argument comparison. *)
+Example neutral_application_reaches_its_second_argument_comparison :
+  let beta x := Ast.tApp (Ast.tLambda label direct_B (Ast.tRel 0)) [x] in
+  let domain := Ast.tProd label direct_B (Ast.tProd label direct_B direct_B) in
+  let locals := KFull.read_context [Ast.Env.vass label domain] in
+  let lhs := Ast.mkApps (Ast.tRel 0) [direct_true; direct_true] in
+  let rhs := Ast.mkApps (Ast.tRel 0) [beta (beta direct_true); direct_false] in
+  let child := KConv.comparison_request
+    (KConv.compare locals (KFull.read 1 direct_true) (KFull.read 1 direct_false)) in
+  let parent := KConv.comparison_request
+    (KConv.compare_neutral locals (KFull.read 1 lhs) (KFull.read 1 rhs)) in
+  partial_lt (KConv.kernel_step direct_env template_exact_universes (fun _ => true))
+    child parent.
+Proof.
+  cbv zeta. unfold partial_lt.
+  repeat lazymatch goal with
+  | |- @orec_lt ?Q ?B ?step ?q ?child ?tree =>
+    let tree := eval hnf in tree in
+    lazymatch tree with o_rec ?req ?next =>
+      first [exact (@top_lt Q B step q req next)
+            |eapply (@rec_lt Q B step q req next); [unfold graph; coupled_graph|]]
+    end
+  end.
+Qed.
+
 (** After the unequal domains agree, the sorted codomain comparison runs
     under the left binder. Comparing the indices there issues a value call. *)
 Example sorted_product_reaches_a_value_comparison_of_indices :

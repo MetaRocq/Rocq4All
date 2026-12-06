@@ -21699,6 +21699,153 @@ Qed.
 
 Import TemplateConversionSplitValues.TemplateConversionTwoContextsOrdinarySpines.
 
+Local Lemma ranked_spine_argument_domains Γ f g na nb sa sb sc sd D E F G u v :
+  typing Σ Γ f (tProd na sa sb D E) ->
+  typing Σ Γ g (tProd nb sc sd F G) ->
+  typing Σ Γ (tProd na sa sb D E) (tSort u) ->
+  typing Σ Γ (tProd nb sc sd F G) (tSort v) ->
+  { T : term & convSpec0 typing Σ Γ f g T } ->
+  Chain Σ Γ D F.
+Proof.
+  intros headL headR productL productR [T agree].
+  pose proof (heads := conversion_retype wfΣ agree headL).
+  destruct (conv_typing wfΣ _ _ _ _ heads) as [_ right_at_left].
+  destruct (chain_products_domains wfΣ hNorm hInj
+    productL productR
+    (typing_unique wfΣ _ _ _ _ right_at_left headR)) as [_ [_ domains]].
+  exact domains.
+Qed.
+
+Local Lemma ranked_spine_next_agreement Γ a b args args' f g X Y D F :
+  typing Σ Γ (mkApps f (a :: args)) X ->
+  typing Σ Γ (mkApps g (b :: args')) Y ->
+  typing Σ Γ a.(aa_arg) D -> typing Σ Γ b.(aa_arg) F ->
+  Chain Σ Γ D F ->
+  compare_values Γ (quote Γ a.(aa_arg)) (quote Γ b.(aa_arg)) ↦ Some true ->
+  { T : term & convSpec0 typing Σ Γ f g T } ->
+  ∥ { T : term & convSpec0 typing Σ Γ (mkApp a f) (mkApp b g) T } ∥.
+Proof.
+  intros left right actualL actualR domains observed [T agree].
+  pose proof (sound := run_coupled_sound wfΣ hInj hHeads hNorm hComparison
+    translated transparent (trans_local Γ) (trans a.(aa_arg)) (trans b.(aa_arg)) (Some true)).
+  rewrite trans_local_length in sound.
+  destruct (UntypedConversionSoundness.untyped_convertible_conversion
+    wfΣ hInj hHeads hNorm hComparison
+    (sound observed eq_refl Γ a.(aa_arg) b.(aa_arg) eq_refl eq_refl eq_refl)
+    actualL actualR domains) as [converted].
+  cbn [mkApps] in left, right.
+  destruct (UntypedNeutralCompleteness.typing_spine_head Γ _ _ _ left) as [XA application].
+  destruct (UntypedNeutralCompleteness.typing_spine_head Γ _ _ _ right) as [YB application'].
+  unfold mkApp in application, application'.
+  destruct (inversion_App_parts application) as [binder [_ [function argument]]].
+  destruct (inversion_App_parts application') as [binder' [_ [function' argument']]].
+  pose proof (next := TemplateCheckCompleteness.reconstructed_application_conversion
+    wfΣ hInj hNorm (conversion_retype wfΣ agree function)
+    (conversion_retype wfΣ converted argument) function').
+  exact (sq (_; next)).
+Qed.
+
+(** The next argument needs certificates before it runs. The tail needs a
+    witnessed accepting reply, which gives agreement of the applied heads. *)
+Local Definition ranked_spine_value_call Γ Λ Δ budget (child : kernel_request) : Prop :=
+  exists a b A B nA nB na nb s r
+    (left : TypingCertificates.deep_normal Σ Λ a na A nA s)
+    (right : TypingCertificates.deep_normal Σ Δ b nb B nB r),
+    child = comparison_request (compare (locals Γ) (quote Γ a) (quote Γ b)) /\
+    PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
+      PCUICCertifiedComparisonOrder.certified_derivation_size _ right < budget /\
+    ∥ Chain Σ Γ A B ∥.
+
+(** The measured call belongs to the target context and is available without
+    a graph for the LN child. The retained certificates still pay for the edge. *)
+Lemma ranked_spine_value_call_work Γ Λ Δ budget child :
+  normal_ctx_transport Σ Γ Λ -> normal_ctx_transport Σ Γ Δ ->
+  ranked_spine_value_call Γ Λ Δ budget child ->
+  exists a b A B nA nB na nb s r
+    (left : TypingCertificates.deep_normal Σ Λ a na A nA s)
+    (right : TypingCertificates.deep_normal Σ Δ b nb B nB r),
+    child = comparison_request (compare (locals Γ) (quote Γ a) (quote Γ b)) /\
+    PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
+      PCUICCertifiedComparisonOrder.certified_derivation_size _ right < budget /\
+    ∥ Chain Σ Γ A B ∥ /\
+    exists answer count,
+      TemplateDeltaFreeWork.split_calls declarations universes
+        (template_completed_backend declarations universes)
+        (split_compare (trans_local Γ) (trans A) s (trans_local Γ) (trans B) r
+          (trans a) (trans b)) (Some answer) count /\
+      (answer = true <-> ∥ convSpec0 typing Σ Γ a b A ∥).
+Proof.
+  intros moveL moveR
+    (a & b & A & B & nA & nB & na & nb & s & r & left & right & requested & smaller & [carriers]).
+  exists a, b, A, B, nA, nB, na, nb, s, r, left, right.
+  split; [exact requested|]. split; [exact smaller|]. split; [exact (sq carriers)|].
+  pose proof (typedL := moveL.2.1 [] _ _
+    (TypingCertificates.deep_normal_soundness Σ _ _ _ _ _ _ left)).
+  pose proof (typedR := moveR.2.1 [] _ _
+    (TypingCertificates.deep_normal_soundness Σ _ _ _ _ _ _ right)).
+  pose proof (sortedL := moveL.2.1 [] _ _ (TypingCertificates.deep_type_has_type Σ _ _ _ _
+    (TypingCertificates.deep_normal_boundary Σ _ _ _ _ _ _ left))).
+  pose proof (sortedR := moveR.2.1 [] _ _ (TypingCertificates.deep_type_has_type Σ _ _ _ _
+    (TypingCertificates.deep_normal_boundary Σ _ _ _ _ _ _ right))).
+  exact (typed_counted_split_value_work wfΣ hInj hHeads hNorm hComparison translated Γ Γ a b A B s r
+    typedL (chain_retype wfΣ (chain_sym carriers) typedR) typedR sortedL sortedR
+    (chain_sort_relevance wfΣ hNorm hInj carriers sortedL sortedR)
+    (sq (EC.ctx_moves_refl (typing_wf_local typedL)))).
+Qed.
+
+Local Lemma ranked_ordinary_spine_calls Γ Λ Δ boundL boundR :
+  normal_ctx_transport Σ Γ Λ ->
+  normal_ctx_transport Σ Γ Δ ->
+  forall args args' f g X Y P Q U V,
+    template_split_ordinary_walk (Σ := Σ) Λ boundL f P args U ->
+    template_split_ordinary_walk (Σ := Σ) Δ boundR g Q args' V ->
+    typing Σ Γ (mkApps f args) X -> typing Σ Γ (mkApps g args') Y ->
+    length args = length args' ->
+    { A : term & convSpec0 typing Σ Γ f g A } ->
+    forall parent child,
+      @orec_lt _ _ step (comparison_request parent) child
+        (lift_comparison (compare_arguments (locals Γ)
+          (map (fun a => K.syntax (quote Γ a.(aa_arg))) args)
+          (map (fun a => K.syntax (quote Γ a.(aa_arg))) args'))) ->
+      ranked_spine_value_call Γ Λ Δ (boundL + boundR) child.
+Proof.
+  intros moveL moveR args. induction args as [|a args IH];
+    intros [|b args'] f g X Y P Q U V walkL walkR left right length_eq agrees
+      parent child edge; try discriminate length_eq.
+  { exfalso. exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child (Some true) edge). }
+  cbn [length] in length_eq. injection length_eq as lengths.
+  destruct (template_split_ordinary_step_of _ _ _ _ _ _ _ walkL)
+    as [na sa sb D E sT nx nD redL argL sortedL productL headL redBoundL argBoundL restL].
+  destruct (template_split_ordinary_step_of _ _ _ _ _ _ _ walkR)
+    as [nb sc sd F G sU ny nF redR argR sortedR productR headR redBoundR argBoundR restR].
+  pose proof (domains := ranked_spine_argument_domains Γ f g na nb sa sb sc sd D E F G
+    sT sU (moveL.2.1 [] _ _ headL) (moveR.2.1 [] _ _ headR)
+    (moveL.2.1 [] _ _ productL) (moveR.2.1 [] _ _ productR) agrees).
+  cbn [map compare_arguments and_then lift_comparison] in edge.
+  destruct (@orec_lt_rec_inv _ _ step (comparison_request parent) _ child _ edge)
+    as [<-|(reply & seen & reached)].
+  - exists a.(aa_arg), b.(aa_arg), D, F, nD, nF, nx, ny, sa, sc, argL, argR.
+    split; [now destruct (quote Γ a.(aa_arg)), (quote Γ b.(aa_arg))|].
+    split; [lia|exact (sq domains)].
+  - destruct reply as [[|]|].
+    2: { exfalso. exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child (Some false) reached). }
+    2: { exfalso. exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child None reached). }
+    pose proof (actualL := moveL.2.1 [] _ _
+      (TypingCertificates.deep_normal_soundness Σ _ _ _ _ _ _ argL)).
+    pose proof (actualR := moveR.2.1 [] _ _
+      (TypingCertificates.deep_normal_soundness Σ _ _ _ _ _ _ argR)).
+    assert (observed : compare_values Γ (quote Γ a.(aa_arg)) (quote Γ b.(aa_arg)) ↦ Some true).
+    { apply (proj1 (computational_pfix_graph_iff step
+        (comparison_request (compare (locals Γ) (quote Γ a.(aa_arg)) (quote Γ b.(aa_arg))))
+        (Some true))).
+      now destruct (quote Γ a.(aa_arg)), (quote Γ b.(aa_arg)). }
+    destruct (ranked_spine_next_agreement Γ a b args args' f g X Y D F
+      left right actualL actualR domains observed agrees) as [next].
+    cbn [mkApps] in left, right.
+    exact (IH args' _ _ _ _ _ _ _ _ restL restR left right lengths next
+      parent child reached).
+Qed.
+
 Local Lemma ranked_ordinary_spine_arguments Γ Λ Δ boundL boundR :
   normal_ctx_transport Σ Γ Λ ->
   normal_ctx_transport Σ Γ Δ ->
@@ -21730,14 +21877,9 @@ Proof.
     as [na sa sb D E sT nx nD redL argL sortedL productL headL redBoundL argBoundL restL].
   destruct (template_split_ordinary_step_of _ _ _ _ _ _ _ walkR)
     as [nb sc sd F G sU ny nF redR argR sortedR productR headR redBoundR argBoundR restR].
-  destruct agrees as [T agree].
-  pose proof (functionL := moveL.2.1 [] _ _ headL).
-  pose proof (functionR := moveR.2.1 [] _ _ headR).
-  pose proof (heads := conversion_retype wfΣ agree functionL).
-  destruct (conv_typing wfΣ _ _ _ _ heads) as [_ right_at_left].
-  destruct (chain_products_domains wfΣ hNorm hInj
-    (moveL.2.1 [] _ _ productL) (moveR.2.1 [] _ _ productR)
-    (typing_unique wfΣ _ _ _ _ right_at_left functionR)) as [_ [_ domains]].
+  pose proof (domains := ranked_spine_argument_domains Γ f g na nb sa sb sc sd D E F G
+    sT sU (moveL.2.1 [] _ _ headL) (moveR.2.1 [] _ _ headR)
+    (moveL.2.1 [] _ _ productL) (moveR.2.1 [] _ _ productR) agrees).
   pose proof (actualL := moveL.2.1 [] _ _
     (TypingCertificates.deep_normal_soundness Σ _ _ _ _ _ _ argL)).
   pose proof (actualR := moveR.2.1 [] _ _
@@ -21746,23 +21888,10 @@ Proof.
     as [answer [observed accepts]].
   cbn [map compare_arguments].
   destruct answer.
-  - pose proof (sound := run_coupled_sound wfΣ hInj hHeads hNorm hComparison
-      translated transparent (trans_local Γ) (trans a.(aa_arg)) (trans b.(aa_arg)) (Some true)).
-    rewrite trans_local_length in sound.
-    destruct (UntypedConversionSoundness.untyped_convertible_conversion
-      wfΣ hInj hHeads hNorm hComparison
-      (sound observed eq_refl Γ a.(aa_arg) b.(aa_arg) eq_refl eq_refl eq_refl)
-      actualL actualR domains) as [converted].
+  - destruct (ranked_spine_next_agreement Γ a b args args' f g X Y D F
+      left right actualL actualR domains observed agrees) as [next].
     cbn [mkApps] in left, right.
-    destruct (UntypedNeutralCompleteness.typing_spine_head Γ _ _ _ left) as [XA application].
-    destruct (UntypedNeutralCompleteness.typing_spine_head Γ _ _ _ right) as [YB application'].
-    unfold mkApp in application, application'.
-    destruct (inversion_App_parts application) as [binder [_ [function argument]]].
-    destruct (inversion_App_parts application') as [binder' [_ [function' argument']]].
-    pose proof (next := TemplateCheckCompleteness.reconstructed_application_conversion
-      wfΣ hInj hNorm (conversion_retype wfΣ agree function)
-      (conversion_retype wfΣ converted argument) function').
-    destruct (IH args' _ _ _ _ _ _ _ _ restL restR left right lengths (_; next))
+    destruct (IH args' _ _ _ _ _ _ _ _ restL restR left right lengths next)
       as [answer [continued complete]].
     exists answer. split.
     + eapply coupled_and_then_progress; eassumption.
@@ -21772,6 +21901,144 @@ Proof.
     + intro arguments. depelim arguments. apply accepts. left.
       eapply conversion_join; [exact wfΣ|].
       match goal with H : sigT _ |- _ => exact (projT2 H) end.
+Qed.
+
+Local Lemma ranked_spine_neutral_tree Γ f g args args' :
+  args <> [] -> args' <> [] ->
+  spine_head_supported f = true -> spine_head_supported g = true ->
+  compare_neutral_step declarations universes (locals Γ)
+    (quote Γ (mkApps f args)) (quote Γ (mkApps g args')) =
+  let largs := map (fun a => K.syntax (quote Γ a.(aa_arg))) args in
+  let rargs := map (fun a => K.syntax (quote Γ a.(aa_arg))) args' in
+  if equal_stuck_heads (Ast.tApp (K.syntax (quote Γ f)) largs)
+      (Ast.tApp (K.syntax (quote Γ g)) rargs) then o_ret (Some true)
+  else if Nat.eqb (length args) (length args') then
+    and_then (compare_neutral (locals Γ) (quote Γ f) (quote Γ g))
+      (fun _ => compare_arguments (locals Γ) largs rargs)
+  else o_ret (Some false).
+Proof.
+  intros nonempty nonempty' shape shape'.
+  rewrite (spine_erasure f args shape nonempty), (spine_erasure g args' shape' nonempty').
+  assert (read_app : forall z xs, K.read (length Γ)
+      (Ast.tApp (trans z) (map (fun a => trans a.(aa_arg)) xs)) =
+    K.encode (Ast.tApp (K.syntax (quote Γ z))
+      (map (fun a => K.syntax (quote Γ a.(aa_arg))) xs))).
+  { intros z xs.
+    change (K.encode (Ast.tApp (K.map_free (K.name_index (length Γ)) 0 (trans z))
+      (map (K.map_free (K.name_index (length Γ)) 0) (map (fun a => trans a.(aa_arg)) xs))) =
+      K.encode (Ast.tApp (K.syntax (quote Γ z))
+        (map (fun a => K.syntax (quote Γ a.(aa_arg))) xs))).
+    now rewrite map_map. }
+  rewrite !read_app.
+  set (largs := map (fun a => K.syntax (quote Γ a.(aa_arg))) args).
+  set (rargs := map (fun a => K.syntax (quote Γ a.(aa_arg))) args').
+  assert (globals : Untyped.global_heads universes (K.syntax (quote Γ f)) (K.syntax (quote Γ g)) = None).
+  { destruct f, g; cbn [spine_head_supported projection_chain_head] in shape, shape';
+    try discriminate; reflexivity. }
+  unfold compare_neutral_step. cbn [K.syntax].
+  assert (lengthL : length largs = length args) by (unfold largs; apply length_map).
+  assert (lengthR : length rargs = length args') by (unfold rargs; apply length_map).
+  rewrite globals, lengthL, lengthR.
+  destruct (quote Γ f), (quote Γ g). reflexivity.
+Qed.
+
+Local Lemma ranked_spine_heads_agree Γ f g args args' X Y :
+  typing Σ Γ (mkApps f args) X -> typing Σ Γ (mkApps g args') Y ->
+  args <> [] ->
+  spine_head_supported f = true -> spine_head_supported g = true ->
+  graph step (comparison_request (compare_neutral (locals Γ) (quote Γ f) (quote Γ g)))
+    (Some true) ->
+  ∥ { T : term & convSpec0 typing Σ Γ f g T } ∥.
+Proof.
+  intros left right nonempty shape shape' head_graph.
+  set (q := comparison_request (compare_neutral (locals Γ) (quote Γ f) (quote Γ g))) in *.
+  pose proof (reply := kernel_step_sound wfΣ hInj hHeads hNorm hComparison
+    translated transparent q (Some true)
+    (kernel_graph_replies wfΣ hInj hHeads hNorm hComparison translated transparent
+      q _ (Some true) head_graph)).
+  assert (plain : forall z, spine_head_supported z = true ->
+    UntypedSpineNormal.spine_plain z /\ strip_up z = z).
+  { intros z shaped. destruct z; cbn [spine_head_supported projection_chain_head] in shaped; try discriminate.
+    all: split; [exact I|reflexivity]. }
+  destruct (plain f shape) as [plainF stripF].
+  destruct (plain g shape') as [plainG stripG].
+  unfold q, kernel_reply_sound, reply_sound in reply.
+  specialize (reply (trans_local Γ) (trans f) (trans g) eq_refl).
+  rewrite trans_local_length in reply.
+  specialize (reply eq_refl eq_refl eq_refl Γ f g eq_refl eq_refl eq_refl plainF plainG).
+  rewrite stripF, stripG in reply.
+  destruct (UntypedNeutralCompleteness.typing_spine_head Γ _ _ _ left) as [TF typedF].
+  destruct (UntypedNeutralCompleteness.typing_spine_head Γ _ _ _ right) as [TG typedG].
+  assert (unlifted : match f with tUpA _ _ _ => False | _ => True end)
+    by (destruct f; cbn [spine_head_supported projection_chain_head] in shape; try discriminate; exact I).
+  destruct (UntypedNeutralSoundness.neutral_ordinary_head wfΣ hInj hNorm left nonempty unlifted
+    ltac:(destruct f; cbn [spine_head_supported projection_chain_head] in shape; try discriminate; reflexivity) reply _ _ typedF typedG) as [converted].
+  exact (sq (_; converted)).
+Qed.
+
+Lemma ranked_ordinary_neutral_spine_calls Γ Λ Δ lhs rhs n m A B s r X Y budget
+  (left : TypingCertificates.deep_neutral Σ Λ lhs n A s)
+  (right : TypingCertificates.deep_neutral Σ Δ rhs m B r) :
+  PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
+  PCUICCertifiedComparisonOrder.certified_derivation_size _ right <= budget ->
+  typing Σ Γ lhs X -> typing Σ Γ rhs Y ->
+  normal_ctx_transport Σ Γ Λ -> normal_ctx_transport Σ Γ Δ ->
+  TemplateConversionSplitNeutrals.TemplateConversionTwoContextsApplications.template_split_application_head
+    (PCUICAstUtils.head lhs) = true ->
+  TemplateConversionSplitNeutrals.TemplateConversionTwoContextsApplications.template_split_application_head
+    (PCUICAstUtils.head rhs) = true ->
+  isApp lhs = true -> isApp rhs = true ->
+  forall parent child,
+    @orec_lt _ _ step (comparison_request parent) child
+      (lift_comparison (compare_neutral_step declarations universes
+        (locals Γ) (quote Γ lhs) (quote Γ rhs))) ->
+    (exists f g nf ng D E sf sg
+      (headL : TypingCertificates.deep_neutral Σ Λ f nf D sf)
+      (headR : TypingCertificates.deep_neutral Σ Δ g ng E sg),
+      child = comparison_request (compare_neutral (locals Γ) (quote Γ f) (quote Γ g)) /\
+      PCUICCertifiedComparisonOrder.certified_derivation_size _ headL +
+        PCUICCertifiedComparisonOrder.certified_derivation_size _ headR < budget) \/
+    ranked_spine_value_call Γ Λ Δ budget child.
+Proof.
+  intros bound typedL typedR moveL moveR ordinaryL ordinaryR appliedL appliedR parent child edge.
+  destruct (template_split_ordinary_plan_of wfΣ hInj hNorm (template_completed_environment_view wfΣ declarations translated) universes lhs Λ n A s left ordinaryL)
+    as [h args T R nh Ah sh bareL bare_shapeL shapeL source_h source_t typed_t walkL head_boundL head_strictL].
+  destruct (template_split_ordinary_plan_of wfΣ hInj hNorm (template_completed_environment_view wfΣ declarations translated) universes rhs Δ m B r right ordinaryR)
+    as [k bs U V nk Ak sk bareR bare_shapeR shapeR source_k source_u typed_u walkR head_boundR head_strictR].
+  assert (nonemptyL : args <> []).
+  { eapply template_split_ordinary_source_nonempty; [exact bare_shapeL|now rewrite <- shapeL]. }
+  assert (nonemptyR : bs <> []).
+  { eapply template_split_ordinary_source_nonempty; [exact bare_shapeR|now rewrite <- shapeR]. }
+  assert (supported : forall t,
+    TemplateConversionSplitNeutrals.TemplateConversionTwoContextsApplications.template_split_application_head t = true ->
+    spine_head_supported t = true).
+  { intros t shape. destruct t; try discriminate shape; reflexivity. }
+  pose proof (supportedL := supported h bare_shapeL).
+  pose proof (supportedR := supported k bare_shapeR).
+  rewrite shapeL in typedL. rewrite shapeR in typedR.
+  rewrite shapeL, shapeR in edge.
+  rewrite (ranked_spine_neutral_tree Γ h k args bs nonemptyL nonemptyR supportedL supportedR) in edge.
+  cbn beta zeta in edge.
+  destruct (equal_stuck_heads _ _) in edge.
+  { exfalso. exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child (Some true) edge). }
+  destruct (Nat.eqb_spec (length args) (length bs)) as [lengths|different].
+  2: { exfalso. exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child (Some false) edge). }
+  cbn [and_then lift_comparison] in edge.
+  destruct (@orec_lt_rec_inv _ _ step (comparison_request parent) _ child _ edge)
+    as [<-|(reply & seen & reached)].
+  - left. exists h, k, nh, nk, Ah, Ak, sh, sk, bareL, bareR. split; [reflexivity|].
+    specialize (head_strictL nonemptyL). specialize (head_strictR nonemptyR). lia.
+  - destruct reply as [[|]|].
+    2: { exfalso. exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child (Some false) reached). }
+    2: { exfalso. exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child None reached). }
+    destruct (ranked_spine_heads_agree Γ h k args bs X Y typedL typedR
+      nonemptyL supportedL supportedR seen) as [agrees].
+    right.
+    destruct (ranked_ordinary_spine_calls Γ Λ Δ _ _ moveL moveR
+      args bs h k X Y T U R V walkL walkR typedL typedR lengths agrees parent child reached)
+      as (a & b & A' & B' & nA & nB & na & nb & sa & sb & argL & argR & chosen & lower & chain).
+    exists a, b, A', B', nA, nB, na, nb, sa, sb, argL, argR.
+    split; [exact chosen|]. split; [lia|exact chain].
 Qed.
 
 Local Lemma ranked_spine_pair_with_heads Γ Λ Δ f g args args' X Y P Q U V boundL boundR :
@@ -21800,31 +22067,10 @@ Proof.
   intros left right nonempty nonempty' shape shape' moveL moveR walkL walkR earlier head_progress.
   pose proof (nonapp := supported_spine_head_nonapp _ shape).
   pose proof (nonapp' := supported_spine_head_nonapp _ shape').
-  rewrite (spine_erasure f args shape nonempty), (spine_erasure g args' shape' nonempty').
-  assert (read_app : forall z xs, K.read (length Γ)
-      (Ast.tApp (trans z) (map (fun a => trans a.(aa_arg)) xs)) =
-    K.encode (Ast.tApp (K.syntax (quote Γ z))
-      (map (fun a => K.syntax (quote Γ a.(aa_arg))) xs))).
-  { intros z xs.
-    change (K.encode (Ast.tApp (K.map_free (K.name_index (length Γ)) 0 (trans z))
-      (map (K.map_free (K.name_index (length Γ)) 0) (map (fun a => trans a.(aa_arg)) xs))) =
-      K.encode (Ast.tApp (K.syntax (quote Γ z))
-        (map (fun a => K.syntax (quote Γ a.(aa_arg))) xs))).
-    now rewrite map_map. }
-  rewrite !read_app.
-  set (largs := map (fun a => K.syntax (quote Γ a.(aa_arg))) args).
-  set (rargs := map (fun a => K.syntax (quote Γ a.(aa_arg))) args').
-  assert (globals : Untyped.global_heads universes (K.syntax (quote Γ f)) (K.syntax (quote Γ g)) = None).
-  { destruct f, g; cbn [spine_head_supported projection_chain_head] in shape, shape';
-    try discriminate; reflexivity. }
-  unfold compare_neutral_step. cbn [K.syntax].
-  destruct (equal_stuck_heads
-    (Ast.tApp (K.syntax (quote Γ f)) largs)
-    (Ast.tApp (K.syntax (quote Γ g)) rargs)) eqn:equal.
+  rewrite (ranked_spine_neutral_tree Γ f g args args' nonempty nonempty' shape shape').
+  cbn beta zeta.
+  destruct (equal_stuck_heads _ _).
   { exists true. split; [apply returns_ret|reflexivity]. }
-  assert (lengthL : length largs = length args) by (unfold largs; apply length_map).
-  assert (lengthR : length rargs = length args') by (unfold rargs; apply length_map).
-  rewrite globals, lengthL, lengthR.
   destruct (Nat.eqb_spec (length args) (length args')) as [same_length|different_length].
   2: { exists false. split; [apply returns_ret|].
        intros [agreed].
@@ -21838,29 +22084,10 @@ Proof.
     apply orec_returns_graph. exact head_step. }
   cbn [and_then lift_comparison].
   destruct head.
-  - pose proof (reply := kernel_step_sound wfΣ hInj hHeads hNorm hComparison
-      translated transparent q (Some true)
-      (kernel_graph_replies wfΣ hInj hHeads hNorm hComparison translated transparent
-        q _ (Some true) head_graph)).
-    assert (plain : forall z, spine_head_supported z = true ->
-      UntypedSpineNormal.spine_plain z /\ strip_up z = z).
-    { intros z shaped. destruct z; cbn [spine_head_supported projection_chain_head] in shaped; try discriminate.
-      all: split; [exact I|reflexivity]. }
-    destruct (plain f shape) as [plainF stripF].
-    destruct (plain g shape') as [plainG stripG].
-    unfold q, kernel_reply_sound, reply_sound in reply.
-    specialize (reply (trans_local Γ) (trans f) (trans g) eq_refl).
-    rewrite trans_local_length in reply.
-    specialize (reply eq_refl eq_refl eq_refl Γ f g eq_refl eq_refl eq_refl plainF plainG).
-    rewrite stripF, stripG in reply.
-    destruct (UntypedNeutralCompleteness.typing_spine_head Γ _ _ _ left) as [TF typedF].
-    destruct (UntypedNeutralCompleteness.typing_spine_head Γ _ _ _ right) as [TG typedG].
-    assert (unlifted : match f with tUpA _ _ _ => False | _ => True end)
-      by (destruct f; cbn [spine_head_supported projection_chain_head] in shape; try discriminate; exact I).
-    destruct (UntypedNeutralSoundness.neutral_ordinary_head wfΣ hInj hNorm left nonempty unlifted
-      ltac:(destruct f; cbn [spine_head_supported projection_chain_head] in shape; try discriminate; reflexivity) reply _ _ typedF typedG) as [converted].
+  - destruct (ranked_spine_heads_agree Γ f g args args' X Y left right
+      nonempty shape shape' head_graph) as [converted].
     destruct (ranked_ordinary_spine_arguments Γ Λ Δ boundL boundR moveL moveR earlier
-      args args' f g X Y P Q U V walkL walkR left right same_length (_; converted)) as [result [continued complete]].
+      args args' f g X Y P Q U V walkL walkR left right same_length converted) as [result [continued complete]].
     exists result. split.
     + eapply returns_call with (value := Some true); eassumption.
     + intros [agreed]. apply complete.
@@ -22281,14 +22508,8 @@ Qed.
 Import PCUICConversionCongruence.
 Import TemplateConversionSplitNeutrals.TemplateConversionTwoContextsDeclaredArguments.
 
-Local Lemma ranked_declared_walk Γ Λ Δ budget
-  (moveL : normal_ctx_transport Σ Γ Λ) (moveR : normal_ctx_transport Σ Γ Δ)
-  (smaller : forall a b A B nA nB na nb s r
-    (left : TypingCertificates.deep_normal Σ Λ a na A nA s)
-    (right : TypingCertificates.deep_normal Σ Δ b nb B nB r),
-    PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
-    PCUICCertifiedComparisonOrder.certified_derivation_size _ right < budget ->
-    Chain Σ Γ A B -> coupled_value_progress Γ a b) :
+Lemma ranked_declared_walk_with_calls Γ Λ Δ budget
+  (moveL : normal_ctx_transport Σ Γ Λ) (moveR : normal_ctx_transport Σ Γ Δ) :
   forall telescope prefix values values' args args' n m own,
     forall (left : TypingCertificates.deep_args Σ Λ args (subst_telescope values 0 telescope) n)
     (right : TypingCertificates.deep_args Σ Δ args' own m),
@@ -22298,19 +22519,34 @@ Local Lemma ranked_declared_walk Γ Λ Δ budget
     ∥ ctx_inst (typing Σ) Γ args' (subst_telescope values' 0 telescope) ∥ ->
     PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
       PCUICCertifiedComparisonOrder.certified_derivation_size _ right <= budget ->
+    (forall parent child,
+      @orec_lt _ _ step (comparison_request parent) child
+        (lift_comparison (compare_arguments (locals Γ)
+          (map (fun a => K.syntax (quote Γ a)) args)
+          (map (fun a => K.syntax (quote Γ a)) args'))) ->
+      ranked_spine_value_call Γ Λ Δ budget child) /\
+    ((forall a b A B nA nB na nb s r
+    (left : TypingCertificates.deep_normal Σ Λ a na A nA s)
+    (right : TypingCertificates.deep_normal Σ Δ b nb B nB r),
+    PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
+    PCUICCertifiedComparisonOrder.certified_derivation_size _ right < budget ->
+    Chain Σ Γ A B -> coupled_value_progress Γ a b) ->
     exists answer,
       orec_returns step (lift_comparison (compare_arguments (locals Γ)
         (map (fun a => K.syntax (quote Γ a)) args)
         (map (fun a => K.syntax (quote Γ a)) args'))) (Some answer) /\
       (answer = true <-> ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ args args'
-          (subst_telescope values 0 telescope) ∥).
+          (subst_telescope values 0 telescope) ∥)).
 Proof.
   induction telescope as [|[binder [value|] T sort] telescope IH];
     intros prefix values values' args args' n m own left right local paired typedL typedR bound.
   - destruct typedL as [typedL], typedR as [typedR].
     cbn [subst_telescope map] in typedL, typedR.
     depelim typedL. depelim typedR.
-    exists true. split; [constructor|]. split; [intros; apply sq; constructor|reflexivity].
+    split.
+    + intros parent child edge. exfalso.
+      exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child (Some true) edge).
+    + intros _. exists true. split; [constructor|]. split; [intros; apply sq; constructor|reflexivity].
   - destruct (template_split_args_reindex _ _ _ _ _
       (subst_telescope_cons values 0 _ telescope) left) as [source source_size].
     cbn [map_decl] in source. depelim source.
@@ -22328,7 +22564,9 @@ Proof.
       ltac:(change (PCUICCertifiedComparisonOrder.certified_derivation_size _ tail +
           PCUICCertifiedComparisonOrder.certified_derivation_size _ right <= budget);
         rewrite tail_size; eapply Nat.le_trans; [|exact bound];
-        apply Nat.add_le_mono_r; rewrite <- source_size; apply Nat.le_succ_diag_r)) as [answer [observed accepts]].
+        apply Nat.add_le_mono_r; rewrite <- source_size; apply Nat.le_succ_diag_r)) as [calls replay].
+    split; [exact calls|].
+    intro smaller. destruct (replay smaller) as [answer [observed accepts]].
     exists answer. split; [exact observed|].
     split.
     + intro yes. apply conv_ctx_inst_cons_move.
@@ -22356,23 +22594,23 @@ Proof.
     pose proof (ownL := moveL.2.1 [] _ _
       (TypingCertificates.deep_normal_soundness Σ _ _ _ _ _ _ source2)).
     pose proof (domains := typing_unique wfΣ _ _ _ _ common ownR).
-    destruct (smaller _ _ _ _ _ _ _ _ _ _ source2 childR ltac:(lia) domains)
-      as [answer [observed accepts]].
-    cbn [map compare_arguments].
-    destruct answer.
-    + pose proof (sound := run_coupled_sound wfΣ hInj hHeads hNorm hComparison
+    assert (agree : compare_values Γ (quote Γ a) (quote Γ b) ↦ Some true ->
+      ∥ typed_conv (Σ := Σ) Γ a b (subst0 values T) ∥).
+    { intro observed. pose proof (sound := run_coupled_sound wfΣ hInj hHeads hNorm hComparison
         translated transparent (trans_local Γ) (trans a) (trans b) (Some true)).
       rewrite trans_local_length in sound.
       destruct (UntypedConversionSoundness.untyped_convertible_conversion
         wfΣ hInj hHeads hNorm hComparison (sound observed eq_refl Γ a b eq_refl eq_refl eq_refl)
         ownL ownR domains) as [converted].
-      destruct (template_split_args_reindex _ _ _ _ _
+      exact (sq (converted, conv_typing wfΣ _ _ _ _ converted)). }
+    destruct (template_split_args_reindex _ _ _ _ _
         (eq_sym (subst_app_telescope [a] values 0 telescope)) source3) as [tailL tail_size].
-      destruct (IH (prefix ,, vass binder sort T) (a :: values) (b :: values')
+    pose proof (continue := fun (converted : typed_conv (Σ := Σ) Γ a b (subst0 values T)) =>
+      IH (prefix ,, vass binder sort T) (a :: values) (b :: values')
         args args' _ _ _ tailL restR
         (prefix_tail_wf local)
         (prefix_extend (na := binder) paired (sq ownL)
-          (ctx_inst_ass_head (ctx_inst_cons_move typedR)) (sq converted))
+          (ctx_inst_ass_head (ctx_inst_cons_move typedR)) (sq (fst converted)))
         (ctx_inst_prefix_move (ctx_inst_ass_tail (ctx_inst_cons_move typedL)))
         (ctx_inst_prefix_move (ctx_inst_ass_tail (ctx_inst_cons_move typedR)))
         ltac:(change (PCUICCertifiedComparisonOrder.certified_derivation_size _ tailL +
@@ -22384,23 +22622,75 @@ Proof.
              S (PCUICCertifiedComparisonOrder.certified_derivation_size _ source1 +
                 PCUICCertifiedComparisonOrder.certified_derivation_size _ source2 +
                 PCUICCertifiedComparisonOrder.certified_derivation_size _ source3)); lia
-          |lia])) as [result [continued complete]].
-      exists result. split.
-      * eapply coupled_and_then_progress; eassumption.
-      * split.
-        -- intro yes. apply conv_ctx_inst_cons_move.
-           destruct (conv_ctx_inst_prefix_move (proj1 complete yes)) as [rest].
-           apply sq. constructor; [|exact rest].
-           exact (converted, conv_typing wfΣ _ _ _ _ converted).
-        -- intro walk. apply (proj2 complete).
-           exact (conv_ctx_inst_prefix_unmove (conv_ctx_inst_ass_rest (conv_ctx_inst_cons_unmove walk))).
-    + exists false. split.
-      * eapply coupled_and_then_progress; [exact observed|constructor].
-      * split; [discriminate|]. intro walk. apply accepts. left.
-        destruct (conv_ctx_inst_ass_component (conv_ctx_inst_cons_unmove walk)) as [[converted _]].
-        exact (conversion_join wfΣ converted).
+          |lia])).
+    split.
+    + intros parent child edge. cbn [map compare_arguments and_then lift_comparison] in edge.
+      destruct (@orec_lt_rec_inv _ _ step (comparison_request parent) _ child _ edge)
+        as [<-|(reply & seen & reached)].
+      * exists a, b, _, B, _, nB, _, nb, _, r, source2, childR.
+        split; [now destruct (quote Γ a), (quote Γ b)|].
+        split; [lia|exact (sq domains)].
+      * destruct reply as [[|]|].
+        2: { exfalso. exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child (Some false) reached). }
+        2: { exfalso. exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child None reached). }
+        assert (observed : compare_values Γ (quote Γ a) (quote Γ b) ↦ Some true).
+        { apply (proj1 (computational_pfix_graph_iff step (comparison_request
+            (compare (locals Γ) (quote Γ a) (quote Γ b))) (Some true))).
+          now destruct (quote Γ a), (quote Γ b). }
+        destruct (agree observed) as [converted].
+        exact (proj1 (continue converted) parent child reached).
+    + intro smaller.
+      destruct (smaller _ _ _ _ _ _ _ _ _ _ source2 childR ltac:(lia) domains)
+        as [answer [observed accepts]].
+      cbn [map compare_arguments].
+      destruct answer.
+      * destruct (agree observed) as [converted].
+        destruct (proj2 (continue converted) smaller) as [result [continued complete]].
+        exists result. split.
+        -- eapply coupled_and_then_progress; eassumption.
+        -- split.
+           ++ intro yes. apply conv_ctx_inst_cons_move.
+              destruct (conv_ctx_inst_prefix_move (proj1 complete yes)) as [rest].
+              apply sq. constructor; [|exact rest].
+              exact converted.
+           ++ intro walk. apply (proj2 complete).
+              exact (conv_ctx_inst_prefix_unmove (conv_ctx_inst_ass_rest (conv_ctx_inst_cons_unmove walk))).
+      * exists false. split.
+        -- eapply coupled_and_then_progress; [exact observed|constructor].
+        -- split; [discriminate|]. intro walk. apply accepts. left.
+           destruct (conv_ctx_inst_ass_component (conv_ctx_inst_cons_unmove walk)) as [[converted _]].
+           exact (conversion_join wfΣ converted).
 Qed.
 
+
+Local Lemma ranked_declared_walk Γ Λ Δ budget
+  (moveL : normal_ctx_transport Σ Γ Λ) (moveR : normal_ctx_transport Σ Γ Δ)
+  (smaller : forall a b A B nA nB na nb s r
+    (left : TypingCertificates.deep_normal Σ Λ a na A nA s)
+    (right : TypingCertificates.deep_normal Σ Δ b nb B nB r),
+    PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
+    PCUICCertifiedComparisonOrder.certified_derivation_size _ right < budget ->
+    Chain Σ Γ A B -> coupled_value_progress Γ a b) :
+  forall telescope prefix values values' args args' n m own,
+    forall (left : TypingCertificates.deep_args Σ Λ args (subst_telescope values 0 telescope) n)
+    (right : TypingCertificates.deep_args Σ Δ args' own m),
+    ∥ wf_local Σ (Γ ,,, prefix ,,, List.rev telescope) ∥ ->
+    ∥ conv_subslet2 (Σ := Σ) Γ values values' prefix prefix ∥ ->
+    ∥ ctx_inst (typing Σ) Γ args (subst_telescope values 0 telescope) ∥ ->
+    ∥ ctx_inst (typing Σ) Γ args' (subst_telescope values' 0 telescope) ∥ ->
+    PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
+      PCUICCertifiedComparisonOrder.certified_derivation_size _ right <= budget ->
+    exists answer,
+      orec_returns step (lift_comparison (compare_arguments (locals Γ)
+        (map (fun a => K.syntax (quote Γ a)) args)
+        (map (fun a => K.syntax (quote Γ a)) args'))) (Some answer) /\
+      (answer = true <-> ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ args args'
+          (subst_telescope values 0 telescope) ∥).
+Proof.
+  intros telescope prefix values values' args args' n m own left right local paired typedL typedR bound.
+  exact (proj2 (ranked_declared_walk_with_calls Γ Λ Δ budget moveL moveR
+    telescope prefix values values' args args' n m own left right local paired typedL typedR bound) smaller).
+Qed.
 
 Local Lemma retained_inductive_walk_at Γ i u args n s md id
   (certificate : TypingCertificates.deep_type_whnf Σ Γ (tInd i u args) n s) :
@@ -22428,25 +22718,34 @@ Proof.
   all: eexists _, certificate; exact (Nat.lt_succ_diag_r _).
 Qed.
 
-Local Lemma ranked_ordinary_inductive_progress Γ Λ Δ i j u v args args' s r n m budget
+Local Lemma ranked_ordinary_inductive_arguments Γ Λ Δ i u v args args' s r n m budget
   (left : TypingCertificates.deep_type_whnf Σ Λ (tInd i u args) n s)
-  (right : TypingCertificates.deep_type_whnf Σ Δ (tInd j v args') m r) :
+  (right : TypingCertificates.deep_type_whnf Σ Δ (tInd i v args') m r) :
   PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
   PCUICCertifiedComparisonOrder.certified_derivation_size _ right <= budget ->
   normal_ctx_transport Σ Γ Λ -> normal_ctx_transport Σ Γ Δ ->
-  typing Σ Γ (tInd i u args) (tSort s) -> typing Σ Γ (tInd j v args') (tSort r) ->
+  typing Σ Γ (tInd i u args) (tSort s) -> typing Σ Γ (tInd i v args') (tSort r) ->
   (forall md id, declared_inductive Σ i md id -> ind_var i md id = None) ->
-  (forall a b A B nA nB na nb sx rx
+  template_masked_compare universes i u v = Some true ->
+  (forall parent child,
+    @orec_lt _ _ step (comparison_request parent) child
+      (lift_comparison (compare_arguments (locals Γ)
+        (map (fun a => K.syntax (quote Γ a)) args)
+        (map (fun a => K.syntax (quote Γ a)) args'))) ->
+    ranked_spine_value_call Γ Λ Δ budget child) /\
+  ((forall a b A B nA nB na nb sx rx
     (childL : TypingCertificates.deep_normal Σ Λ a na A nA sx)
     (childR : TypingCertificates.deep_normal Σ Δ b nb B nB rx),
     PCUICCertifiedComparisonOrder.certified_derivation_size _ childL +
-    PCUICCertifiedComparisonOrder.certified_derivation_size _ childR < budget ->
+      PCUICCertifiedComparisonOrder.certified_derivation_size _ childR < budget ->
     Chain Σ Γ A B -> coupled_value_progress Γ a b) ->
-  coupled_neutral_answer Γ (tInd i u args) (tInd j v args').
+    exists answer,
+      orec_returns step (lift_comparison (compare_arguments (locals Γ)
+        (map (fun a => K.syntax (quote Γ a)) args)
+        (map (fun a => K.syntax (quote Γ a)) args'))) (Some answer) /\
+      (related Γ (tInd i u args) (tInd i v args') -> answer = true)).
 Proof.
-  intros bound moveL moveR typedL typedR plain smaller.
-  apply (coupled_inductive_heads_progress Γ i j u v args args' s r typedL typedR).
-  intros _ _ _ same compared. subst j.
+  intros bound moveL moveR typedL typedR plain compared.
   destruct (inversion_tInd typedL) as [md [id [local [declared [consistent walkL]]]]].
   pose proof (ordinary := plain md id declared).
   destruct (inversion_tInd typedR) as [md' [id' [_ [declared' [consistent' walkR]]]]].
@@ -22467,14 +22766,88 @@ Proof.
   set (tel := List.rev (ind_telescope md id u)) in *.
   destruct (template_split_args_reindex _ _ _ _ _ (eq_sym (subst_telescope_empty 0 tel)) certL)
     as [certL' same_size].
-  destruct (ranked_declared_walk Γ Λ Δ budget moveL moveR smaller tel [] [] [] args args'
+  destruct (ranked_declared_walk_with_calls Γ Λ Δ budget moveL moveR tel [] [] [] args args'
     _ _ _ certL' certR (sq tel_wf) (sq (PCUICSubstCongr.conv_subslet2_nil Γ))
     ltac:(rewrite subst_telescope_empty; exact (sq walkL))
     ltac:(rewrite subst_telescope_empty; exact (sq walkR'))
-    ltac:(rewrite same_size; lia)) as [answer [observed accepts]].
+    ltac:(rewrite same_size; lia)) as [calls replay].
+  split; [exact calls|].
+  intro smaller. destruct (replay smaller) as [answer [observed accepts]].
   exists answer. split; [exact observed|].
   intro joined. apply (proj2 accepts). rewrite subst_telescope_empty.
   exact (proj2 (proj2 (agreement joined))).
+Qed.
+
+Lemma ranked_ordinary_inductive_calls Γ Λ Δ i j u v args args' s r n m budget
+  (left : TypingCertificates.deep_type_whnf Σ Λ (tInd i u args) n s)
+  (right : TypingCertificates.deep_type_whnf Σ Δ (tInd j v args') m r) :
+  PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
+  PCUICCertifiedComparisonOrder.certified_derivation_size _ right <= budget ->
+  normal_ctx_transport Σ Γ Λ -> normal_ctx_transport Σ Γ Δ ->
+  typing Σ Γ (tInd i u args) (tSort s) -> typing Σ Γ (tInd j v args') (tSort r) ->
+  (forall md id, declared_inductive Σ i md id -> ind_var i md id = None) ->
+  forall parent child,
+    @orec_lt _ _ step (comparison_request parent) child
+      (lift_comparison (compare_neutral_step declarations universes (locals Γ)
+        (quote Γ (tInd i u args)) (quote Γ (tInd j v args')))) ->
+    ranked_spine_value_call Γ Λ Δ budget child.
+Proof.
+  intros bound moveL moveR typedL typedR plain parent child edge.
+  destruct args as [|a args], args' as [|b args'].
+  - exfalso.
+    change (@orec_lt _ _ step (comparison_request parent) child
+      (o_ret (if ReflectEq.eqb i j then template_masked_compare universes i u v
+        else Some false))) in edge.
+    exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child _ edge).
+  - exfalso.
+    change (@orec_lt _ _ step (comparison_request parent) child (o_ret (Some false))) in edge.
+    exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child _ edge).
+  - exfalso.
+    change (@orec_lt _ _ step (comparison_request parent) child
+       (lift_comparison
+         (if equal_stuck_heads (K.syntax (quote Γ (tInd i u (a :: args)))) (Ast.tInd j v)
+          then o_ret (Some true) else o_ret (Some false)))) in edge.
+    rewrite coupled_inductive_read_app in edge.
+    unfold equal_stuck_heads in edge. cbn [K.syntax Untyped.untyped_stuck] in edge.
+    rewrite andb_false_r in edge.
+    exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child _ edge).
+  - rewrite !coupled_inductive_read_app in edge.
+    unfold compare_neutral_step in edge.
+    cbn [K.syntax Untyped.global_heads equal_stuck_heads Untyped.untyped_stuck] in edge.
+    try rewrite andb_false_r in edge.
+    rewrite !length_map in edge.
+    destruct (Nat.eqb (length (a :: args)) (length (b :: args'))) in edge.
+    2: { exfalso. exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child _ edge). }
+    destruct (ReflectEq.eqb i j) eqn:family.
+    2: { exfalso. exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child _ edge). }
+    apply ReflectEq.eqb_eq in family. subst j.
+    destruct (template_masked_compare universes i u v) as [[|]|] eqn:compared.
+    2,3: exfalso; exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child _ edge).
+    exact (proj1 (ranked_ordinary_inductive_arguments Γ Λ Δ i u v (a :: args) (b :: args')
+      s r n m budget left right bound moveL moveR typedL typedR plain compared) parent child edge).
+Qed.
+
+Local Lemma ranked_ordinary_inductive_progress Γ Λ Δ i j u v args args' s r n m budget
+  (left : TypingCertificates.deep_type_whnf Σ Λ (tInd i u args) n s)
+  (right : TypingCertificates.deep_type_whnf Σ Δ (tInd j v args') m r) :
+  PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
+  PCUICCertifiedComparisonOrder.certified_derivation_size _ right <= budget ->
+  normal_ctx_transport Σ Γ Λ -> normal_ctx_transport Σ Γ Δ ->
+  typing Σ Γ (tInd i u args) (tSort s) -> typing Σ Γ (tInd j v args') (tSort r) ->
+  (forall md id, declared_inductive Σ i md id -> ind_var i md id = None) ->
+  (forall a b A B nA nB na nb sx rx
+    (childL : TypingCertificates.deep_normal Σ Λ a na A nA sx)
+    (childR : TypingCertificates.deep_normal Σ Δ b nb B nB rx),
+    PCUICCertifiedComparisonOrder.certified_derivation_size _ childL +
+    PCUICCertifiedComparisonOrder.certified_derivation_size _ childR < budget ->
+    Chain Σ Γ A B -> coupled_value_progress Γ a b) ->
+  coupled_neutral_answer Γ (tInd i u args) (tInd j v args').
+Proof.
+  intros bound moveL moveR typedL typedR plain smaller.
+  apply (coupled_inductive_heads_progress Γ i j u v args args' s r typedL typedR).
+  intros _ _ _ same compared. subst j.
+  exact (proj2 (ranked_ordinary_inductive_arguments Γ Λ Δ i u v args args'
+    s r n m budget left right bound moveL moveR typedL typedR plain compared) smaller).
 Qed.
 
 Local Lemma ranked_type_endpoint Γ t n s

@@ -60,7 +60,18 @@ For a certified neutral operand, `ranked_neutral_carrier_calls` charges carrier 
 
 `selected_eta_body_calls_decrease` normalizes the optimized eta bodies under the actual binder selected by LN. The new forms are strictly smaller than the original function forms. Their typed comparison has a fresh reference work witness. `comparison_calls_selected_eta` connects the body comparison to the original generic request, both when carrier inference returns a product and when a carrier exposure finds it. The regression `generic_comparison_reaches_eta_bodies_under_the_selected_binder` checks both call paths.
 
-On `ln-sprop-well-founded`, `TemplateLNConversionTests` and `Driver` pass in the validation overlay. See `context-fresh-final.log` for the build and `context-fresh-audit.log` for the assumptions of the call-order and target-count results. The order and graph-construction lemmas are closed under the global context. The typed results use only baseline assumptions. The carrier-call checkpoint passed the same build and assumptions check. See `carrier-order-final.log` and `carrier-order-audit.log`. The rebased carrier and selected eta-body proofs use only baseline assumptions as well. See `carrier-eta-final.log` and `carrier-eta-audit.log`.
+On `ln-sprop-well-founded`, `TemplateLNConversionTests` and `Driver` pass in the validation overlay. See `context-fresh-final.log` for the build and `context-fresh-audit.log` for the assumptions of the call-order and target-count results. The order and graph-construction lemmas are closed under the global context. The typed results use only baseline assumptions. The carrier-call checkpoint passed the same build and assumptions check. See `carrier-order-final.log` and `carrier-order-audit.log`. The rebased carrier and selected eta-body proofs use only baseline assumptions as well. See `carrier-eta-final.log` and `carrier-eta-audit.log`. The spine and declared-telescope call proofs passed the same checks. See `spine-order-final.log` and `spine-order-audit.log`.
+
+`ranked_ordinary_neutral_spine_calls`, `ranked_declared_walk_with_calls` and
+`ranked_ordinary_inductive_calls` recover smaller retained certificates for
+actual neutral application and ordinary inductive index calls. A generic
+argument call also retains the carrier chain in the target context.
+`ranked_spine_value_call_work` uses that evidence to obtain fresh typed
+reference work for the actual argument in that context. The first call
+needs no argument reply. Subsequent calls use the earlier accepting replies
+already carried by the call edge to type the dependent arguments.
+`neutral_application_reaches_its_second_argument_comparison` checks this
+continuation in the actual worker.
 
 ## Open work for the all-LN comparator
 
