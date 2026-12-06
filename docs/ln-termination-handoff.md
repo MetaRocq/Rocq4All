@@ -73,6 +73,32 @@ already carried by the call edge to type the dependent arguments.
 `neutral_application_reaches_its_second_argument_comparison` checks this
 continuation in the actual worker.
 
+For a measured exposure, `counted_target_exposure_children` classifies
+every actual recursive child. The prepared guard has smaller typed work.
+After a witnessed accepting reply and successful contraction, the next
+exposure has the same carrier and endpoint with strictly less remaining
+work. `counted_target_exposure_domain` constructs the exposure graph from
+domains of the sorted guards reachable from it. Reachability uses actual
+`partial_lt` paths, including the observed replies needed to enter
+continuations. `domain_from_contextual_comparison_calls` incorporates
+this result into the global induction criterion. The invariant can pay
+for an exposure by supplying its fresh target trace and a smaller state
+for each reachable guard. The trace handles the intervening exposure calls.
+Ordinary and sorted comparison trees have no local guarded nodes, so this
+criterion only requires a decreasing classification of their actual children.
+The beta-erasing singleton example also checks the actual edge to exposure
+of the contracted application.
+
+This criterion concludes `domain step`, so a comparison graph may return
+`None`. For typed sorted guards the completeness bridge needs the exact
+Boolean verdict. A global comparison invariant should therefore carry the
+verdict criterion alongside its termination evidence. The target exposure
+replay already consumes exact observations of smaller sorted guards.
+
+The exposure and comparison readiness proofs passed `TemplateLNConversionTests`
+and `Driver`. The assumptions audit found only baseline assumptions.
+See `exposure-order-final.log` and `exposure-order-audit.log`.
+
 ## Open work for the all-LN comparator
 
 1. **Discharge the guards reached by a semantic task.** `coupled_certified_head_progress_from_reached_guards` and `encoded_prefix_comparison_from_reached_guards` give a second route to the environment theorem. The induction in `coupled_progress_from_large_operand_guards` supplies all smaller semantic tasks to structural comparison, head exposure of both operands, and eta-carrier inference. This includes changed-telescope motives: after parameter agreement, `case_motive_semantic_descent` gives each selected return certificate a strictly smaller normal form than its enclosing case. `infer_queried_carrier_or_wait` records exposures inside the carrier worker and `semantic_eta_carrier_progress` also handles exposure of the carrier it returns.

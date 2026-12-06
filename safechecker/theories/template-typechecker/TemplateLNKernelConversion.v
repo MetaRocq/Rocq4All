@@ -5,7 +5,7 @@ From MetaRocq.PCUIC.Typing Require PCUICClosedTyp.
 From MetaRocq.PCUIC.Syntax Require PCUICClosed.
 From MetaRocq.Utils Require Import MROption.
 From MetaRocq.PCUIC.Typing Require PCUICWeakeningEnvTyp.
-From Stdlib Require Import List Bool PeanoNat Lia.
+From Stdlib Require Import List Bool PeanoNat Lia Relation_Operators.
 From Equations.Prop Require Import DepElim.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICAnnotatedTypingBoundary PCUICAnnotatedTypingUnique.
@@ -7161,6 +7161,186 @@ Proof.
   exact (IH (child_size, child) lower allowed).
 Qed.
 End ContextualCallDomain.
+
+Section ComparisonReadiness.
+
+Local Fixpoint unguarded_tree {Query Reply Result}
+    (tree : orec Query Reply Result) : Prop :=
+  match tree with
+  | o_ret _ => True
+  | o_grd _ _ => False
+  | o_rec _ next => forall answer, unguarded_tree (next answer)
+  end.
+
+Local Lemma unguarded_bind {Query Reply A B} (tree : orec Query Reply A)
+    (next : A -> orec Query Reply B) :
+  unguarded_tree tree -> (forall answer, unguarded_tree (next answer)) ->
+  unguarded_tree (orec_bind tree next).
+Proof.
+  induction tree; cbn [orec_bind unguarded_tree]; firstorder.
+Qed.
+
+Local Lemma unguarded_ready {Query Reply Result}
+    (body : forall q : Query, orec Query Reply (Reply q)) (tree : orec Query Reply Result) :
+  unguarded_tree tree -> local_guards_ready body tree.
+Proof.
+  induction tree; cbn [unguarded_tree local_guards_ready]; firstorder.
+Qed.
+
+Local Ltac unguarded_compare :=
+  first [exact I | assumption |
+    progress cbn beta iota zeta delta [compare_child under_binder and_then unguarded_tree] |
+    match goal with
+    | |- unguarded_tree (orec_bind _ _) => apply unguarded_bind
+    | |- forall _, _ => intro
+    | |- context [match ?x with _ => _ end] => destruct x
+    end].
+
+Local Lemma unguarded_arguments locals left right :
+  unguarded_tree (compare_arguments locals left right).
+Proof.
+  induction left in right |- *; destruct right; cbn [compare_arguments];
+    repeat unguarded_compare; auto.
+Qed.
+
+Local Lemma unguarded_signatures locals left right :
+  unguarded_tree (compare_signatures locals left right).
+Proof.
+  induction left in right |- *; destruct right; cbn [compare_signatures];
+    repeat unguarded_compare; auto.
+Qed.
+
+Local Lemma unguarded_recursive locals left right :
+  unguarded_tree (compare_recursive locals left right).
+Proof.
+  unfold compare_recursive, after.
+  repeat first [apply unguarded_signatures | apply unguarded_arguments | unguarded_compare].
+Qed.
+
+Local Lemma unguarded_branches locals ci md id p index left right :
+  unguarded_tree (compare_branches locals ci md id p index left right).
+Proof.
+  induction left in index, right |- *; destruct right; cbn [compare_branches];
+    repeat first [solve [auto] | unguarded_compare].
+Qed.
+
+Local Lemma unguarded_case declarations universes locals ci p q lhs rhs lefts rights :
+  unguarded_tree (compare_case declarations universes locals ci p q lhs rhs lefts rights).
+Proof.
+  unfold compare_case, after.
+  repeat first [apply unguarded_arguments | apply unguarded_branches | unguarded_compare].
+Qed.
+
+Local Lemma unguarded_neutral declarations universes locals lhs rhs :
+  unguarded_tree (compare_neutral_step declarations universes locals lhs rhs).
+Proof.
+  unfold compare_neutral_step.
+  destruct (equal_stuck_heads (K.syntax lhs) (K.syntax rhs)); [exact I|].
+  destruct (K.syntax lhs), (K.syntax rhs);
+    repeat first [apply unguarded_arguments | apply unguarded_case |
+      apply unguarded_recursive | unguarded_compare].
+Qed.
+
+Local Lemma unguarded_lift_comparison tree :
+  unguarded_tree tree -> unguarded_tree (lift_comparison tree).
+Proof.
+  induction tree; cbn [lift_comparison unguarded_tree]; firstorder.
+Qed.
+
+Local Lemma unguarded_lift_sorted_products lhs rhs tree :
+  unguarded_tree tree -> unguarded_tree (lift_sorted_products lhs rhs tree).
+Proof.
+  unfold lift_sorted_products.
+  destruct (K.syntax lhs), (K.syntax rhs); try apply unguarded_lift_comparison.
+  induction tree as [| |q next IH]; [exact id|exact id|].
+  destruct q; cbn [lift_sorted_children unguarded_tree]; firstorder.
+Qed.
+
+Local Lemma unguarded_carrier_fallback declarations universes locals subject :
+  unguarded_tree (infer_carrier_fallback declarations universes locals subject).
+Proof.
+  revert subject. fix IH 1. intro subject.
+  destruct subject; cbn [infer_carrier_fallback]; try exact I.
+  - match goal with |- unguarded_tree (if ?b then _ else _) => destruct b end; [|exact I].
+    match goal with
+    | |- unguarded_tree (fold_left _ ?args ?seed) =>
+      assert (ready : unguarded_tree seed) by apply IH;
+      generalize dependent seed; induction args; intros accumulated ready
+    end; cbn [fold_left]; [exact ready|].
+    match goal with H : forall _, _ |- _ => apply H end.
+    unfold apply_carrier_argument.
+    repeat unguarded_compare.
+  - unfold project_carrier.
+    repeat first [apply IH | unguarded_compare].
+Qed.
+
+Local Lemma unguarded_carrier_selection declarations locals lhs rhs ty tree :
+  compare_at_carrier declarations locals lhs rhs ty = Some tree -> unguarded_tree tree.
+Proof.
+  unfold compare_at_carrier, compare_record_fields.
+  destruct (product_carrier ty) as [[name domain]|].
+  - intros equal. injection equal as computed. subst tree. repeat unguarded_compare.
+  - destruct (Untyped.record_projections_of declarations (K.syntax ty)); cbn [option_map].
+    + intros equal. injection equal as computed. subst tree. apply unguarded_arguments.
+    + discriminate.
+Qed.
+
+Local Lemma unguarded_carrier_comparison declarations universes locals lhs rhs :
+  unguarded_tree (compare_coupled_other declarations universes locals lhs rhs).
+Proof.
+  assert (fallback : unguarded_tree
+      (compare_right_record_or_neutral declarations universes locals lhs rhs)).
+  { unfold compare_right_record_or_neutral, compare_record_fields.
+    destruct (record_fields_hint declarations universes locals rhs);
+      [apply unguarded_arguments | apply unguarded_neutral]. }
+  unfold compare_coupled_other, infer_coupled_carrier.
+  repeat first [apply unguarded_lift_comparison | apply unguarded_carrier_fallback |
+    solve [eapply unguarded_carrier_selection; eassumption] |
+    match goal with
+    | |- context [match compare_at_carrier ?d ?ctx ?l ?r ?ty with _ => _ end] =>
+        destruct (compare_at_carrier d ctx l r ty) eqn:?
+    end | unguarded_compare].
+Qed.
+
+Local Lemma unguarded_comparison_with declarations universes request finish other :
+  (forall lhs rhs tree, unguarded_tree tree -> unguarded_tree (finish lhs rhs tree)) ->
+  (forall locals lhs rhs, unguarded_tree (other locals lhs rhs)) ->
+  unguarded_tree (comparison_in_kernel_with declarations universes request finish other).
+Proof.
+  intros lifted rest.
+  assert (residual : forall locals lhs rhs,
+    unguarded_tree (coupled_residuals_with universes locals lhs rhs finish other)).
+  { intros locals lhs rhs. unfold coupled_residuals_with, dispatch_residuals.
+    destruct (template_partial_shortcut (K.syntax lhs) (K.syntax rhs)); [exact I|].
+    destruct (eqb_template_term (K.syntax lhs) (K.syntax rhs)); [apply lifted; exact I|].
+    destruct (K.syntax lhs), (K.syntax rhs);
+      repeat first [apply lifted | apply rest | unguarded_compare]. }
+  unfold comparison_in_kernel_with, dispatch_comparison.
+  destruct request;
+    repeat first [apply unguarded_lift_comparison | apply unguarded_neutral |
+      apply residual | unguarded_compare].
+Qed.
+
+Lemma comparison_local_guards_ready declarations universes unfolds request :
+  local_guards_ready (kernel_step declarations universes unfolds)
+    (kernel_step declarations universes unfolds (comparison_request request)).
+Proof.
+  apply unguarded_ready. unfold kernel_step, comparison_in_kernel.
+  apply unguarded_comparison_with.
+  - intros. now apply unguarded_lift_comparison.
+  - apply unguarded_carrier_comparison.
+Qed.
+
+Lemma sorted_comparison_local_guards_ready declarations universes unfolds locals lhs rhs :
+  local_guards_ready (kernel_step declarations universes unfolds)
+    (kernel_step declarations universes unfolds (sorted_comparison_request locals lhs rhs)).
+Proof.
+  apply unguarded_ready. unfold kernel_step, sorted_comparison_in_kernel.
+  apply unguarded_comparison_with.
+  - apply unguarded_lift_sorted_products.
+  - intros. apply unguarded_lift_comparison, unguarded_neutral.
+Qed.
+End ComparisonReadiness.
 
 Section ExposureReadiness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
@@ -36217,6 +36397,193 @@ Proof.
   exact (earlier Δ Δ Δ P Q u v answer used smaller diagonal diagonal typedP typedQ called).
 Qed.
 
+(** Invert the actual exposure tree before asking for the result of its child. *)
+Local Lemma exposure_child_after_ordinary Γ X child :
+  partial_lt step child (exposure_request (locals Γ) Relevant (quote Γ X)) ->
+  exists exposed request,
+    H.reduce_head declarations universes transparent (locals Γ) Relevant (quote Γ X) ↦ exposed /\
+    H.prepare_singleton_request declarations universes (locals Γ) Relevant exposed = Some request /\
+    let guard := sorted_comparison_request request.(H.singleton_locals)
+      request.(H.singleton_left) request.(H.singleton_right) in
+    child = guard \/
+    (exists next, graph step guard (Some true) /\
+      request.(H.singleton_finish) tt = Some next /\ child = exposure_request (locals Γ) Relevant next).
+Proof.
+  intro edge.
+  pose (parent := exposure_request (locals Γ) Relevant (quote Γ X)).
+  apply (proj1 (lift_bind_edges declarations universes transparent parent child
+    (H.reduce_head declarations universes transparent (locals Γ) Relevant (quote Γ X))
+    (after_ordinary declarations universes (locals Γ)))) in edge.
+  destruct edge as (exposed & ordinary & edge).
+  unfold after_ordinary in edge.
+  destruct (H.prepare_singleton_request declarations universes (locals Γ) Relevant exposed)
+    as [request|] eqn:planned.
+  2: { exact (False_rect _ (@orec_lt_ret_inv _ _ step parent child _ edge)). }
+  exists exposed, request. split; [exact ordinary|]. split; [exact planned|].
+  pose (guard := sorted_comparison_request request.(H.singleton_locals)
+    request.(H.singleton_left) request.(H.singleton_right)).
+  destruct (@orec_lt_rec_inv _ _ step parent guard child _ edge) as [same | (reply & seen & reached)].
+  - now left.
+  - destruct reply as [[|]|]; cbn beta iota in reached.
+    2-3: exact (False_rect _ (@orec_lt_ret_inv _ _ step parent child _ reached)).
+    destruct (request.(H.singleton_finish) tt) as [next|] eqn:finished.
+    2: { exact (False_rect _ (@orec_lt_ret_inv _ _ step parent child _ reached)). }
+    destruct (@orec_lt_rec_inv _ _ step parent (exposure_request (locals Γ) Relevant next) child _ reached)
+      as [same | (head & _ & impossible)].
+    + right. exists next. auto.
+    + exact (False_rect _ (@orec_lt_ret_inv _ _ step parent child _ impossible)).
+Qed.
+
+(** The measured target trace pays for either recursive child. The guard
+    need not have replied in the first case. In the second case the edge
+    itself supplies the accepting reply, and the next exposure still has
+    the original carrier and endpoint with strictly less work. *)
+Lemma counted_target_exposure_children Γ X A s head cost child :
+  typing Σ Γ X A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+    (trans_local Γ) (trans X) head cost ->
+  partial_lt step child (exposure_request (locals Γ) Relevant (quote Γ X)) ->
+  (exists request,
+    child = sorted_comparison_request request.(H.singleton_locals)
+      request.(H.singleton_left) request.(H.singleton_right) /\
+    typed_reference_guard_call (Σ := Σ) (declarations := declarations) Γ request cost) \/
+  (exists Y remaining,
+    child = exposure_request (locals Γ) Relevant (quote Γ Y) /\
+    ∥ typing Σ Γ Y A ∥ /\ remaining < cost /\
+    TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+      (trans_local Γ) (trans Y) head remaining).
+Proof.
+  intros typed sorted relevant measured edge.
+  destruct (exposure_child_after_ordinary Γ X child edge)
+    as (exposed & request & ordinary & planned & reached).
+  destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes transparent
+      Γ X A s exposed (template_constants_of_translation wfΣ translated)
+      (template_completed_environment_view wfΣ declarations translated)
+      typed sorted relevant ordinary) as [[subject [encoding converted]]].
+  pose proof (typed_subject := (conv_typing wfΣ _ _ _ _ converted).2).
+  assert (marked : OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ subject) by
+    (exists A, s; exact (typed_subject, (sorted, relevant))).
+  pose proof (stable := H.reduce_head_stable _ _ _ _ _ _ _ ordinary).
+  destruct (H.reduce_head_typed_replays wfΣ translated transparent Γ X A exposed _ cost
+    typed measured ordinary) as [remaining [replayed bounded]].
+  rewrite encoding in planned, stable, replayed.
+  rewrite K.close_read in replayed.
+  destruct reached as [same | (next & accepted & finished & same)].
+  - left. exists request. split; [exact same|].
+    apply (reference_guard_call_typed wfΣ hInj hNorm translated Γ subject request cost marked planned).
+    destruct (H.prepared_singleton_trace_call_bounded wfΣ hInj hNorm translated
+      (template_completed_backend declarations universes) Γ subject _ remaining
+      request marked stable planned replayed)
+      as (raw & P & Q & answer & used & ctx & lhs & rhs & below & called).
+    exists raw, P, Q, answer, used. repeat split; try assumption. lia.
+  - set (guard := run_coupled_sorted declarations universes transparent).
+    assert (guard_sound : forall Δ P Q u,
+      typing Σ Δ P (tSort u) -> typing Σ Δ Q (tSort u) ->
+      guard (locals Δ) (quote Δ P) (quote Δ Q) ↦ Some true -> ∥ Chain Σ Δ P Q ∥).
+    { intros. eapply (product_child_chain true); eassumption. }
+    assert (contracted : H.contract_singleton_in_head declarations universes guard
+      (locals Γ) Relevant (quote Γ subject) ↦ Some next).
+    { apply H.prepare_singleton_request_observes. rewrite planned.
+      cbn [H.execute_singleton_request].
+      eapply hasdef_bind.
+      - exact (proj1 (computational_pfix_graph_iff step
+          (sorted_comparison_request request.(H.singleton_locals)
+            request.(H.singleton_left) request.(H.singleton_right)) (Some true)) accepted).
+      - rewrite finished. apply hasdef_ret. }
+    assert (next_reaches : next = K.read (length Γ) (K.close (length Γ) next) /\
+      OracleWhnfStatement.reaches (Σ := Σ) Γ subject (K.close (length Γ) next)).
+    { eapply (H.contract_singleton_in_head_reaches wfΣ hInj hNorm);
+        [exact (template_completed_environment_view wfΣ declarations translated)| |exact marked|exact contracted].
+      intros Δ P Q u typedP typedQ observed.
+      destruct (guard_sound Δ P Q u typedP typedQ observed) as [chain].
+      constructor. eapply (chain_conversion_at_sort wfΣ hNorm hInj hComparison);
+        eauto using PCUICNormalForms.normal_sort_eqb_refl. }
+    destruct next_reaches as [next_encoding reached].
+    destruct (reached A typed_subject) as [[Y [closed conversion]]].
+    destruct (H.contract_singleton_in_head_typed_work_decreases wfΣ hInj hHeads hNorm hComparison
+      translated guard Γ subject next head remaining marked guard_sound contracted replayed)
+      as [count [work strict]].
+    rewrite <- closed in next_encoding, work.
+    right. exists Y, count. rewrite same, next_encoding.
+    split; [reflexivity|]. split; [exact (sq (conv_typing wfΣ _ _ _ _ conversion).2)|].
+    split; [lia|exact work].
+Qed.
+
+(** All exposure-to-exposure calls stay within the same measured trace.
+    A larger induction can consume just the reached sorted guard domains. *)
+Lemma counted_target_exposure_domain :
+  forall cost Γ X A s head,
+  typing Σ Γ X A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+    (trans_local Γ) (trans X) head cost ->
+  (forall request,
+    let guard := sorted_comparison_request request.(H.singleton_locals)
+      request.(H.singleton_left) request.(H.singleton_right) in
+    clos_trans kernel_request (partial_lt step) guard
+      (exposure_request (locals Γ) Relevant (quote Γ X)) ->
+    typed_reference_guard_call (Σ := Σ) (declarations := declarations) Γ request cost ->
+    domain step guard) ->
+  domain step (exposure_request (locals Γ) Relevant (quote Γ X)).
+Proof.
+  induction cost as [cost IH] using lt_wf_ind.
+  intros Γ X A s head typed sorted relevant measured guards.
+  apply (guards_and_children_domain step (exposure_request (locals Γ) Relevant (quote Γ X))).
+  - exact (exposure_local_guards_ready wfΣ hInj hHeads hNorm hComparison
+      translated transparent Γ X A s typed sorted relevant).
+  - intros child edge.
+    destruct (counted_target_exposure_children Γ X A s head cost child
+      typed sorted relevant measured edge) as [(request & -> & checked) | (Y & used & -> & [typedY] & lt & work)].
+    + exact (guards request (t_step _ _ _ _ edge) checked).
+    + refine (IH used lt Γ Y A s head typedY sorted relevant work _).
+      intros request guard path
+        [(Δ & P & Q & u & typedP & typedQ & ctx & lhs & rhs & fields & answer & count & smaller & called)].
+      apply (guards request).
+      * exact (t_trans _ _ _ _ _ path (t_step _ _ _ _ edge)).
+      * constructor. exists Δ, P, Q, u. repeat split; try assumption.
+        exists answer, count. split; [lia|exact called].
+Qed.
+
+(** The comparison invariant can account for an exposure in one step.
+    It owes a decrease only for the sorted guards actually reached from
+    that exposure; the measured head trace handles the intervening calls. *)
+Lemma domain_from_contextual_comparison_calls (eligible : nat -> kernel_request -> Prop) :
+  (forall size ctx rel t, ~ eligible size (exposure_request ctx rel t)) ->
+  (forall size parent child, eligible size parent -> partial_lt step child parent ->
+    (exists child_size, eligible child_size child /\
+      contextual_call_lt step (child_size, child) (size, parent)) \/
+    (exists Γ X A s head cost,
+      child = exposure_request (locals Γ) Relevant (quote Γ X) /\
+      ∥ typing Σ Γ X A ∥ /\ ∥ typing Σ Γ A (tSort s) ∥ /\ Sort.is_sprop s = false /\
+      TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+        (trans_local Γ) (trans X) head cost /\
+      (forall request,
+        let guard := sorted_comparison_request request.(H.singleton_locals)
+          request.(H.singleton_left) request.(H.singleton_right) in
+        clos_trans kernel_request (partial_lt step) guard child ->
+        typed_reference_guard_call (Σ := Σ) (declarations := declarations) Γ request cost ->
+        exists guard_size, eligible guard_size guard /\
+          contextual_call_lt step (guard_size, guard) (size, parent)))) ->
+  forall size parent, eligible size parent -> domain step parent.
+Proof.
+  intros comparisons descends size request.
+  refine (well_founded_induction (contextual_call_lt_well_founded step)
+    (fun q => eligible (fst q) (snd q) -> domain step (snd q)) _ (size, request)).
+  intros [parent_size parent] IH allowed_parent. cbn in allowed_parent |- *.
+  apply guards_and_children_domain.
+  { destruct parent as [query|ctx lhs rhs|ctx rel t].
+    - apply comparison_local_guards_ready.
+    - apply sorted_comparison_local_guards_ready.
+    - exfalso. exact (comparisons parent_size ctx rel t allowed_parent). }
+  intros child edge.
+  destruct (descends parent_size parent child allowed_parent edge)
+    as [(child_size & allowed & lower) | (Γ & X & A & s & head & cost & -> & [typed] & [sorted] & relevant & work & guards)].
+  - exact (IH (child_size, child) lower allowed).
+  - apply (counted_target_exposure_domain cost Γ X A s head typed sorted relevant work).
+    intros request' guard path counted.
+    destruct (guards request' path counted) as (guard_size & allowed & lower).
+    exact (IH (guard_size, guard) lower allowed).
+Qed.
+
 (** The first prepared guard is an actual LN child. Its strictly smaller
     reference count can be extracted before any LN guard reply is known. *)
 Lemma counted_target_first_guard Γ X A s
@@ -36236,8 +36603,11 @@ Lemma counted_target_first_guard Γ X A s
     typed_reference_guard_call (Σ := Σ) (declarations := declarations) Γ request cost.
 Proof.
   intros typed sorted relevant ordinary planned.
-  split.
-  - apply (proj2 (lift_bind_edges declarations universes transparent
+  assert (edge : partial_lt step
+    (sorted_comparison_request request.(H.singleton_locals)
+      request.(H.singleton_left) request.(H.singleton_right))
+    (exposure_request (locals Γ) Relevant (quote Γ X))).
+  { apply (proj2 (lift_bind_edges declarations universes transparent
       (exposure_request (locals Γ) Relevant (quote Γ X))
       (sorted_comparison_request request.(H.singleton_locals)
         request.(H.singleton_left) request.(H.singleton_right))
@@ -36245,27 +36615,17 @@ Proof.
       (after_ordinary declarations universes (locals Γ)))).
     exists exposed. split; [exact ordinary|].
     unfold after_ordinary. rewrite planned.
-    exact (@top_lt _ _ step (exposure_request (locals Γ) Relevant (quote Γ X)) _ _).
-  - destruct (counted_target_head_work Γ X A s task typed sorted relevant) as [cost measured].
-    exists cost. split; [exact measured|].
-    destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes transparent
-      Γ X A s exposed (template_constants_of_translation wfΣ translated)
-      (template_completed_environment_view wfΣ declarations translated)
-      typed sorted relevant ordinary) as [[subject [encoding converted]]].
-    pose proof (typed_subject := (conv_typing wfΣ _ _ _ _ converted).2).
-    assert (marked : OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ subject) by
-      (exists A, s; exact (typed_subject, (sorted, relevant))).
-    pose proof (stable := H.reduce_head_stable _ _ _ _ _ _ _ ordinary).
-    destruct (H.reduce_head_typed_replays wfΣ translated transparent Γ X A exposed _ cost
-      typed measured ordinary) as [remaining [replayed smaller]].
-    rewrite encoding in planned, stable, replayed.
-    rewrite K.close_read in replayed.
-    apply (reference_guard_call_typed wfΣ hInj hNorm translated Γ subject request cost marked planned).
-    destruct (H.prepared_singleton_trace_call_bounded wfΣ hInj hNorm translated
-      (template_completed_backend declarations universes) Γ subject _ remaining
-      request marked stable planned replayed)
-      as (raw & P & Q & answer & used & ctx & lhs & rhs & below & called).
-    exists raw, P, Q, answer, used. repeat split; try assumption. lia.
+    exact (@top_lt _ _ step (exposure_request (locals Γ) Relevant (quote Γ X)) _ _). }
+  split; [exact edge|].
+  destruct (counted_target_head_work Γ X A s task typed sorted relevant) as [cost measured].
+  exists cost. split; [exact measured|].
+  destruct (counted_target_exposure_children Γ X A s _ cost _
+    typed sorted relevant measured edge) as [(actual & same & checked) | (Y & count & impossible & _)].
+  - destruct checked as [(Δ & P & Q & u & typedP & typedQ & ctx & lhs & rhs & fields & answer & used & below & called)].
+    injection same as same_ctx same_left same_right.
+    constructor. exists Δ, P, Q, u. repeat split; try assumption; try congruence.
+    exists answer, used. now split.
+  - discriminate impossible.
 Qed.
 
 (** On either operand, replay the measured head computation. Semantic

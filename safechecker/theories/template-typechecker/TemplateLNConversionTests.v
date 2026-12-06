@@ -3567,7 +3567,10 @@ Example advancing_singleton_application_exposes_a_sort :
       (KConv.run_coupled_sorted direct_env template_exact_universes (fun _ => true))
       locals Relevant input ↦ Some reduct /\
     KConv.expose_coupled direct_env template_exact_universes (fun _ => true) locals Relevant input ↦
-      KFull.read 1 ty
+      KFull.read 1 ty /\
+    partial_lt (KConv.kernel_step direct_env template_exact_universes (fun _ => true))
+      (KConv.exposure_request locals Relevant reduct)
+      (KConv.exposure_request locals Relevant input)
   | None => False end.
 Proof.
   cbv zeta.
@@ -3591,12 +3594,36 @@ Proof.
       let prepared := eval vm_compute in plan in change plan with prepared
     end. cbn [KSubst.execute_singleton_request].
     eapply hasdef_bind; [exact accepts|apply hasdef_ret]. }
-  split; [exact contract|]. eapply KConv.expose_coupled_advance.
-  - apply KSubst.reduce_head_execution. coupled_plain_reduction.
-  - exact contract.
-  - eapply KConv.expose_coupled_stop.
+  split; [exact contract|]. split.
+  - eapply KConv.expose_coupled_advance.
     + apply KSubst.reduce_head_execution. coupled_plain_reduction.
-    + apply KSubst.prepare_singleton_request_observes. apply hasdef_ret.
+    + exact contract.
+    + eapply KConv.expose_coupled_stop.
+      * apply KSubst.reduce_head_execution. coupled_plain_reduction.
+      * apply KSubst.prepare_singleton_request_observes. apply hasdef_ret.
+  - lazymatch goal with
+    | |- partial_lt ?worker ?child (KConv.exposure_request ?locals Relevant ?input) =>
+      apply (proj2 (KConv.lift_bind_edges direct_env template_exact_universes
+        (fun _ => true) (KConv.exposure_request locals Relevant input) child
+        (KSubst.reduce_head direct_env template_exact_universes (fun _ => true) locals Relevant input)
+        (KConv.after_ordinary direct_env template_exact_universes locals)));
+      exists input; split; [apply KSubst.reduce_head_execution; coupled_plain_reduction|]
+    end.
+    lazymatch goal with
+    | |- @orec_lt ?Q ?B ?worker ?parent ?child ?tree =>
+      let tree := eval hnf in tree in
+      lazymatch tree with o_rec ?guard ?next =>
+        eapply (@rec_lt Q B worker parent guard next (Some true) child);
+          [exact (proj2 (computational_pfix_graph_iff worker guard (Some true)) accepts)|]
+      end
+    end.
+    lazymatch goal with
+    | |- @orec_lt ?Q ?B ?worker ?parent ?child ?tree =>
+      let tree := eval hnf in tree in
+      lazymatch tree with o_rec ?next ?finish =>
+        exact (@top_lt Q B worker parent next finish)
+      end
+    end.
 Qed.
 
 (** The right motive ignores the changed definition. Beta reduction exposes a
