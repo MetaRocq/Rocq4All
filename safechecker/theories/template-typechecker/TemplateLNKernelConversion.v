@@ -18433,48 +18433,73 @@ Proof.
     (H.instantiate_read (length Γ) (map trans (c :: List.rev args)) _)).
 Qed.
 
-Local Definition carried_inference Γ t T :=
+Local Lemma orec_returns_with_bind P {X Y} (tree : orec kernel_request kernel_response X)
+    (next : X -> orec kernel_request kernel_response Y) x y :
+  orec_returns_with step P tree x ->
+  orec_returns_with step P (next x) y ->
+  orec_returns_with step P (orec_bind tree next) y.
+Proof.
+  intros first. induction first; cbn [orec_bind]; intro rest.
+  - exact rest.
+  - econstructor. now apply IHfirst.
+  - econstructor; [eassumption|eassumption|now apply IHfirst].
+Qed.
+
+Local Lemma forget_carrier_calls P {X} (tree : orec kernel_request kernel_response X) result :
+  orec_returns_with step P tree result -> orec_returns step tree result.
+Proof. induction 1; econstructor; eassumption. Qed.
+
+Local Lemma annotate_carrier_calls {X} (tree : orec kernel_request kernel_response X) result :
+  orec_returns step tree result -> orec_returns_with step (fun _ _ => True) tree result.
+Proof. induction 1; econstructor; eauto. Qed.
+
+Section CarrierObservations.
+Context (observes : forall q : kernel_request, kernel_response q -> Prop).
+
+Local Definition carried_inference_with Γ t T :=
   forall A, typing Σ Γ t A ->
-    orec_returns step (infer_carrier_fallback declarations universes (locals Γ)
+    orec_returns_with step observes (infer_carrier_fallback declarations universes (locals Γ)
       (K.syntax (quote Γ t))) (Some (quote Γ T)).
 
-Local Definition carried_head Γ T W :=
-  expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ T) ↦ quote Γ W.
+Local Definition carried_head_with Γ T W :=
+  expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ T) ↦ quote Γ W /\
+  observes (exposure_request (locals Γ) Relevant (quote Γ T)) (quote Γ W).
 
-Local Lemma carried_application Γ na sa sb A B f a T nb sc sd D E :
-  carried_inference Γ f T -> carried_head Γ T (tProd nb sc sd D E) ->
-  carried_inference Γ (tApp na sa sb A B f a) (subst0 [a] E).
+Local Lemma carried_application_with Γ na sa sb A B f a T nb sc sd D E :
+  carried_inference_with Γ f T -> carried_head_with Γ T (tProd nb sc sd D E) ->
+  carried_inference_with Γ (tApp na sa sb A B f a) (subst0 [a] E).
 Proof.
-  intros infer exposed Assigned typed.
+  intros infer [exposed at_head] Assigned typed.
   destruct (inversion_App_parts typed) as [_ [_ [function _]]].
   pose proof (ordinary := TemplateRecovery.typed_function_ordinary_head wfΣ hInj hHeads hNorm function na sa sb A B function).
-  change (orec_returns step (infer_carrier_fallback declarations universes (locals Γ)
+  change (orec_returns_with step observes (infer_carrier_fallback declarations universes (locals Γ)
     (K.syntax (quote Γ (tApp (mkBindAnn nAnon Relevant) sProp sProp (tSort sProp) (tSort sProp) f a))))
     (Some (quote Γ (subst0 [a] E)))).
   rewrite (infer_carrier_fallback_app (declarations := declarations) Γ f a ordinary).
   unfold apply_carrier_argument.
-  apply orec_returns_bind with (x := Some (quote Γ T)).
+  apply orec_returns_with_bind with (x := Some (quote Γ T)).
   - exact (infer _ function).
-  - cbn [orec_bind]. eapply returns_call.
+  - cbn [orec_bind]. eapply returns_with_call.
     + exact (proj2 (computational_pfix_graph_iff step
         (exposure_request (locals Γ) Relevant (quote Γ T))
         (quote Γ (tProd nb sc sd D E))) exposed).
-    + change (orec_returns step
+    + exact at_head.
+    + change (orec_returns_with step observes
         (o_ret (Some (H.instantiate [quote Γ a] (K.read_at (length Γ) 1 (trans E)))))
         (Some (quote Γ (subst0 [a] E)))).
       rewrite trans_subst.
       replace (H.instantiate [quote Γ a] (K.read_at (length Γ) 1 (trans E)))
         with (K.read (length Γ) (Ast.subst0 [trans a] (trans E)))
         by (symmetry; exact (H.instantiate_read (length Γ) [trans a] (trans E))).
-      apply returns_ret.
+      apply returns_with_ret.
 Qed.
 
-Local Lemma carried_projection Γ p u pars s c X md id cd pd v args W :
+Local Lemma carried_projection_with Γ p u pars s c X md id cd pd v args W :
   declared_projection Σ p md id cd pd -> length args = md.(ind_npars) ->
-  carried_inference Γ c X -> carried_head Γ X W -> strip_ind_up W = tInd p.(proj_ind) v args ->
-  carried_inference Γ (tProj p u pars s c) (subst0 (c :: List.rev args) pd.(proj_type)@[v]).
+  carried_inference_with Γ c X -> carried_head_with Γ X W -> strip_ind_up W = tInd p.(proj_ind) v args ->
+  carried_inference_with Γ (tProj p u pars s c) (subst0 (c :: List.rev args) pd.(proj_type)@[v]).
 Proof.
-  intros declared count infer exposed ind Assign typed.
+  intros declared count infer [exposed at_head] ind Assign typed.
   destruct (inversion_tProj typed) as (md' & id' & cd' & pd' & declared' & instance &
     receiver & npars & param_typing & sorted & sort_eq).
   assert (spine : AstUtils.decompose_app (trans W) = (Ast.tInd p.(proj_ind) v, map trans args)).
@@ -18483,22 +18508,23 @@ Proof.
   cbn [trans K.read K.read_at K.map_free_shared syntax_equal K.map_free K.map_free_step K.syntax
     infer_carrier_fallback].
   unfold project_carrier.
-  apply orec_returns_bind with (x := Some (quote Γ X)).
+  apply orec_returns_with_bind with (x := Some (quote Γ X)).
   - exact (infer _ receiver).
-  - cbn [orec_bind]. eapply returns_call.
+  - cbn [orec_bind]. eapply returns_with_call.
     + exact (proj2 (computational_pfix_graph_iff step
         (exposure_request (locals Γ) Relevant (quote Γ X)) (quote Γ W)) exposed).
-    + change (orec_returns step
+    + exact at_head.
+    + change (orec_returns_with step observes
         (o_ret (projection_from_carrier declarations (length (locals Γ)) p
           (K.syntax (quote Γ c)) (quote Γ W)))
         (Some (quote Γ (subst0 (c :: List.rev args) pd.(proj_type)@[v])))).
       rewrite (carrier_projection_read Γ p c md id cd pd W v args declared spine count).
-      apply returns_ret.
+      apply returns_with_ret.
 Qed.
 
-Local Lemma carried_declaration Γ f T :
+Local Lemma carried_declaration_with Γ f T :
   TemplateConversionComparisonRanks.TemplateConversionApplicationProgress.template_declared_head_type (Σ := Σ) Γ f T ->
-  carried_inference Γ f T.
+  carried_inference_with Γ f T.
 Proof.
   intros declared Assigned typed. depelim declared.
   - rewrite <- trans_local_length.
@@ -18515,17 +18541,17 @@ Proof.
       exact (closed_lookup_type Γ i d
         (PCUICClosedTyp.closed_wf_local wfΣ (typing_wf_local typed)) e). }
     rewrite (K.lookup_read_type _ _ _ lookup scoped).
-    rewrite trans_local_length, trans_lift. apply returns_ret.
+    rewrite trans_local_length, trans_lift. apply returns_with_ret.
   - cbn [trans K.read K.read_at K.map_free_shared syntax_equal
       K.syntax K.map_free K.map_free_step infer_carrier_fallback carrier_seed carrier_hint AstUtils.decompose_app].
     pose proof (lookup := template_declared_constant wfΣ translated kn cb d).
     rewrite lookup, K.read_context_length, trans_local_length.
-    rewrite trans_subst_instance. apply returns_ret.
+    rewrite trans_subst_instance. apply returns_with_ret.
 Qed.
 
-Local Lemma carried_case Γ ci p c brs md id T :
+Local Lemma carried_case_with Γ ci p c brs md id T :
   declared_inductive Σ ci.(ci_ind) md id -> typing Σ Γ (tCase ci p c brs) T ->
-  carried_inference Γ (tCase ci p c brs) (PCUICNormalSyntax.case_result_type ci md id p p.(pindices) c).
+  carried_inference_with Γ (tCase ci p c brs) (PCUICNormalSyntax.case_result_type ci md id p p.(pindices) c).
 Proof.
   intros declared typed Assigned _.
   destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts typed)
@@ -18534,7 +18560,7 @@ Proof.
   destruct (template_declared_inductive wfΣ translated declared) as [rawmd [rawid [[block body] lookup]]].
   pose proof (computed := template_case_motive_application wfΣ declared scrutinee side block body).
   set (raw := template_erased_predicate p) in *.
-  change (orec_returns step
+  change (orec_returns_with step observes
     (o_ret (carrier_seed declarations universes (locals Γ)
       (K.syntax (K.read (length Γ) (Ast.tCase ci raw (trans c) (map template_erased_branch brs))))))
     (Some (quote Γ (PCUICNormalSyntax.case_result_type ci md' id' p p.(pindices) c)))).
@@ -18544,16 +18570,100 @@ Proof.
   change raw.(Ast.pinvert) with (Some (map trans p.(pindices))).
   rewrite lookup, K.read_context_length, trans_local_length.
   cbn [option_map]. rewrite H.case_motive_application_read, computed.
-  apply returns_ret.
+  apply returns_with_ret.
+Qed.
+
+Local Lemma carried_fix_with Γ ds idx decl : nth_error ds idx = Some decl ->
+  carried_inference_with Γ (tFix ds idx) decl.(dtype).
+Proof.
+  intros selected Assigned typed.
+  cbn [trans K.read K.read_at K.map_free_shared syntax_equal
+    K.syntax K.map_free K.map_free_step infer_carrier_fallback carrier_seed carrier_hint AstUtils.decompose_app].
+  rewrite !nth_error_map, selected. apply returns_with_ret.
+Qed.
+
+Local Definition carried_spine_with Γ T args R :=
+  forall f, carried_inference_with Γ f T -> carried_inference_with Γ (mkApps f args) R.
+
+Local Lemma carried_cons_with Γ T nb sc sd D E a args R :
+  carried_head_with Γ T (tProd nb sc sd D E) ->
+  carried_spine_with Γ (subst0 [a.(aa_arg)] E) args R -> carried_spine_with Γ T (a :: args) R.
+Proof.
+  intros exposed rest f inferred.
+  destruct a. cbn [mkApps mkApp]. apply rest.
+  exact (carried_application_with Γ aa_name aa_sdom aa_scod aa_dom aa_cod f aa_arg T nb sc sd D E inferred exposed).
+Qed.
+
+Local Definition coupled_carrier_reader_with :
+    TemplateConversionPrincipalReaders.TemplateConversionPrincipalReaderOrder.template_reader_model (Σ := Σ).
+Proof.
+  refine {| TemplateConversionPrincipalReaders.TemplateConversionPrincipalReaderOrder.reader_head := carried_head_with;
+    TemplateConversionPrincipalReaders.TemplateConversionPrincipalReaderOrder.reader_infer := carried_inference_with;
+    TemplateConversionPrincipalReaders.TemplateConversionPrincipalReaderOrder.reader_spine := carried_spine_with |}.
+  - exact carried_declaration_with.
+  - intros Γ T f inferred. exact inferred.
+  - exact carried_cons_with.
+  - exact carried_application_with.
+  - intros Γ p u pars s c X md id cd pd v args declared count infer W exposed shape.
+    exact (carried_projection_with Γ p u pars s c X md id cd pd v args W declared count infer exposed shape).
+  - exact carried_case_with.
+  - exact carried_fix_with.
+  - intros Γ f T args R inferred spine. exact (spine f inferred).
+Defined.
+
+End CarrierObservations.
+
+Local Definition carried_inference Γ t T :=
+  forall A, typing Σ Γ t A ->
+    orec_returns step (infer_carrier_fallback declarations universes (locals Γ)
+      (K.syntax (quote Γ t))) (Some (quote Γ T)).
+
+Local Definition carried_head Γ T W :=
+  expose_coupled declarations universes transparent (locals Γ) Relevant (quote Γ T) ↦ quote Γ W.
+
+Local Lemma carried_application Γ na sa sb A B f a T nb sc sd D E :
+  carried_inference Γ f T -> carried_head Γ T (tProd nb sc sd D E) ->
+  carried_inference Γ (tApp na sa sb A B f a) (subst0 [a] E).
+Proof.
+  intros infer exposed Assigned typed.
+  eapply forget_carrier_calls.
+  eapply (carried_application_with (fun _ _ => True)); [|now split|exact typed].
+  intros X checked. now apply annotate_carrier_calls, infer with (A := X).
+Qed.
+
+Local Lemma carried_projection Γ p u pars s c X md id cd pd v args W :
+  declared_projection Σ p md id cd pd -> length args = md.(ind_npars) ->
+  carried_inference Γ c X -> carried_head Γ X W -> strip_ind_up W = tInd p.(proj_ind) v args ->
+  carried_inference Γ (tProj p u pars s c) (subst0 (c :: List.rev args) pd.(proj_type)@[v]).
+Proof.
+  intros declared count infer exposed shape Assigned typed.
+  eapply forget_carrier_calls.
+  eapply (carried_projection_with (fun _ _ => True));
+    [exact declared|exact count| |now split|exact shape|exact typed].
+  intros U checked. now apply annotate_carrier_calls, infer with (A := U).
+Qed.
+
+Local Lemma carried_declaration Γ f T :
+  TemplateConversionComparisonRanks.TemplateConversionApplicationProgress.template_declared_head_type (Σ := Σ) Γ f T ->
+  carried_inference Γ f T.
+Proof.
+  intros declared A typed. eapply forget_carrier_calls.
+  exact (carried_declaration_with (fun _ _ => True) Γ f T declared A typed).
+Qed.
+
+Local Lemma carried_case Γ ci p c brs md id T :
+  declared_inductive Σ ci.(ci_ind) md id -> typing Σ Γ (tCase ci p c brs) T ->
+  carried_inference Γ (tCase ci p c brs) (PCUICNormalSyntax.case_result_type ci md id p p.(pindices) c).
+Proof.
+  intros declared typed A checked. eapply forget_carrier_calls.
+  exact (carried_case_with (fun _ _ => True) Γ ci p c brs md id T declared typed A checked).
 Qed.
 
 Local Lemma carried_fix Γ ds idx decl : nth_error ds idx = Some decl ->
   carried_inference Γ (tFix ds idx) decl.(dtype).
 Proof.
-  intros selected Assigned typed.
-  cbn [trans K.read K.read_at K.map_free_shared syntax_equal
-    K.syntax K.map_free K.map_free_step infer_carrier_fallback carrier_seed carrier_hint AstUtils.decompose_app].
-  rewrite !nth_error_map, selected. apply returns_ret.
+  intros selected A typed. eapply forget_carrier_calls.
+  exact (carried_fix_with (fun _ _ => True) Γ ds idx decl selected A typed).
 Qed.
 
 Local Definition carried_spine Γ T args R :=
@@ -18595,17 +18705,18 @@ Local Definition retained_neutral_carrier_evidence Γ subject code A r
       PCUICCertifiedComparisonOrder.certified_derivation_size _ trace <
       PCUICCertifiedComparisonOrder.certified_derivation_size _ neutral}}}} ∥.
 
-Local Lemma retained_neutral_carrier_in_context Γ subject code A s budget
-    (cert : TypingCertificates.deep_neutral Σ Γ subject code A s) :
+Local Lemma retained_neutral_carrier_with Γ subject code A s budget
+    (cert : TypingCertificates.deep_neutral Σ Γ subject code A s)
+    (observes : forall q : kernel_request, kernel_response q -> Prop) :
   PCUICCertifiedComparisonOrder.certified_derivation_size _ cert < budget ->
   (carrier_hint declarations universes (locals Γ) (K.syntax (quote Γ subject)) = None ->
     forall U (query : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) Γ U),
     TemplateConversionHeadRanks.TemplateConversionRank.template_head_task_size query < budget ->
     forall u, typing Σ Γ U (tSort u) ->
-    carried_head Γ U (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end query)) ->
+    carried_head_with observes Γ U (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end query)) ->
 
   retained_neutral_carrier_evidence Γ subject code A s cert
-    (fun T => orec_returns step
+    (fun T => orec_returns_with step observes
     (infer_coupled_carrier declarations universes (locals Γ)
       (K.syntax (quote Γ subject))) (Some (quote Γ T))).
 Proof.
@@ -18613,7 +18724,7 @@ Proof.
   destruct (TemplateConversionPrincipalReaders.TemplateConversionPrincipalSources.template_neutral_principal_source
     wfΣ hInj hNorm Γ subject code A s cert) as [T [source typed]].
   destruct (TemplateConversionPrincipalReaders.TemplateConversionPrincipalReaderOrder.template_model_reader_in_context
-    wfΣ hNorm hInj coupled_carrier_reader _ cert T source) as [W [s0 [shape [trace [[sorted rank] read]]]]].
+    wfΣ hNorm hInj (coupled_carrier_reader_with observes) _ cert T source) as [W [s0 [shape [trace [[sorted rank] read]]]]].
   constructor. exists T, W, s0. split.
   2: { split; [exact typed|]. split; [exact sorted|].
        split; [exact shape|]. now exists trace. }
@@ -18640,7 +18751,30 @@ Proof.
     - constructor. change (relevance_of_sort (Sort.super r) = Relevant). destruct r; reflexivity. }
   pose proof (same := PFix.graph_functional (@template_split_body declarations universes backend)
     _ _ _ hinted reference).
-  injection same as ->. rewrite trans_local_length. apply returns_ret.
+  injection same as ->. rewrite trans_local_length. apply returns_with_ret.
+Qed.
+
+Local Lemma retained_neutral_carrier_in_context Γ subject code A s budget
+    (cert : TypingCertificates.deep_neutral Σ Γ subject code A s) :
+  PCUICCertifiedComparisonOrder.certified_derivation_size _ cert < budget ->
+  (carrier_hint declarations universes (locals Γ) (K.syntax (quote Γ subject)) = None ->
+    forall U (query : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) Γ U),
+    TemplateConversionHeadRanks.TemplateConversionRank.template_head_task_size query < budget ->
+    forall u, typing Σ Γ U (tSort u) ->
+    carried_head Γ U (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end query)) ->
+
+  retained_neutral_carrier_evidence Γ subject code A s cert
+    (fun T => orec_returns step
+    (infer_coupled_carrier declarations universes (locals Γ)
+      (K.syntax (quote Γ subject))) (Some (quote Γ T))).
+Proof.
+  intros bound smaller.
+  destruct (retained_neutral_carrier_with Γ subject code A s budget cert
+    (fun _ _ => True) bound) as [(T & W & u & observed & typed & sorted & shape & trace)].
+  { intros absent U query lower r checked. split; [now apply (smaller absent U query lower r)|exact I]. }
+  apply sq. exists T, W, u.
+  split; [exact (forget_carrier_calls _ _ _ observed)|].
+  exact (typed, (sorted, (shape, trace))).
 Qed.
 
 Local Lemma retained_neutral_carrier Γ subject code A s budget
@@ -36672,6 +36806,143 @@ Proof.
   pose proof (TemplateConversionHeadRanks.TemplateConversionRank.certified_derivation_size_positive _ carrier).
   refine (ranked_neutral_carrier_query_from_reader Γ subject n A nA r budget neutral carrier _ bound _).
   exact (retained_neutral_carrier_in_context Γ subject n A r budget neutral ltac:(lia) smaller).
+Qed.
+
+(** The inference trace annotates every executed internal exposure with the
+    retained head task used to prove it. The returned carrier has a separate
+    bound, since the comparison can expose it after inference returns. *)
+Local Definition ranked_carrier_call Γ budget (q : kernel_request) (reply : kernel_response q) : Prop :=
+  match q return kernel_response q -> Prop with
+  | exposure_request ctx rel subject => fun head =>
+      exists U u (query : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) Γ U),
+        ctx = locals Γ /\ rel = Relevant /\ subject = quote Γ U /\
+        head = quote Γ (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end query) /\
+        ∥ typing Σ Γ U (tSort u) ∥ /\
+        TemplateConversionHeadRanks.TemplateConversionRank.template_head_task_size query < budget
+  | _ => fun _ => False
+  end reply.
+
+Local Lemma recorded_carrier_bind_edges observes {X}
+    (tree : orec kernel_request kernel_response X) result parent
+    (next : X -> orec kernel_request kernel_response (kernel_response parent)) :
+  orec_returns_with step observes tree result ->
+  forall child, @orec_lt _ _ step parent child (orec_bind tree next) ->
+    (exists reply, observes child reply) \/ @orec_lt _ _ step parent child (next result).
+Proof.
+  intros observed. induction observed; cbn [orec_bind]; intros child edge.
+  - now right.
+  - destruct (orec_lt_guard_inv step edge) as [ready reached].
+    replace ready with h in reached by apply proof_irrelevance.
+    now apply IHobserved.
+  - destruct (orec_lt_rec_inv step edge) as [<-|(reply & seen & reached)].
+    + left. now exists value.
+    + assert (reply = value) by (eapply PFix.graph_functional; eassumption).
+      subst reply. now apply IHobserved.
+Qed.
+
+Lemma ranked_neutral_carrier_calls Γ subject n A nA r budget
+    (neutral : TypingCertificates.deep_neutral Σ Γ subject n A r)
+    (carrier : TypingCertificates.deep_type Σ Γ A nA r) :
+  PCUICCertifiedComparisonOrder.certified_derivation_size _ neutral +
+    PCUICCertifiedComparisonOrder.certified_derivation_size _ carrier <= budget ->
+  (carrier_hint declarations universes (locals Γ) (K.syntax (quote Γ subject)) = None ->
+    forall U (query : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) Γ U),
+    TemplateConversionHeadRanks.TemplateConversionRank.template_head_task_size query < budget ->
+    forall u, typing Σ Γ U (tSort u) ->
+    carried_head Γ U (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end query)) ->
+  ∥ {T : term & {u : sort &
+    orec_returns_with step (ranked_carrier_call Γ budget) (infer_coupled_carrier declarations universes
+      (locals Γ) (K.syntax (quote Γ subject))) (Some (quote Γ T)) ×
+    (forall parent (next : option K.term -> orec kernel_request kernel_response (kernel_response parent)) child,
+      @orec_lt _ _ step parent child
+        (orec_bind (infer_coupled_carrier declarations universes (locals Γ)
+          (K.syntax (quote Γ subject))) next) ->
+      (exists reply, ranked_carrier_call Γ budget child reply) \/
+      @orec_lt _ _ step parent child (next (Some (quote Γ T)))) ×
+    typing Σ Γ subject T × typing Σ Γ T (tSort u) ×
+    {query : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) Γ T &
+      TemplateConversionHeadRanks.TemplateConversionRank.template_head_task_size query < budget ×
+      convSpec0 typing Σ Γ T
+        (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end query) (tSort u)}}} ∥.
+Proof.
+  intros bound smaller.
+  pose proof (TemplateConversionHeadRanks.TemplateConversionRank.certified_derivation_size_positive _ carrier).
+  assert (evidence : retained_neutral_carrier_evidence Γ subject n A r neutral
+    (fun T => orec_returns_with step (ranked_carrier_call Γ budget)
+      (infer_coupled_carrier declarations universes (locals Γ)
+        (K.syntax (quote Γ subject))) (Some (quote Γ T)))).
+  { apply (retained_neutral_carrier_with Γ subject n A r budget neutral
+    (ranked_carrier_call Γ budget)); [lia|].
+    intros absent U query lower u checked. split.
+    - exact (smaller absent U query lower u checked).
+    - exists U, u, query. repeat split; assumption. }
+  destruct (ranked_neutral_carrier_query_from_reader Γ subject n A nA r budget neutral carrier _
+    bound evidence) as [(T & u & observed & typed & sorted & query)].
+  constructor. exists T, u. split; [exact observed|].
+  split; [|exact (typed, (sorted, query))].
+  intros parent next child edge.
+  exact (recorded_carrier_bind_edges _ _ _ parent next observed child edge).
+Qed.
+
+Local Lemma carrier_edge_after_return {X}
+    (tree : orec kernel_request kernel_response X) result parent child
+    (next : X -> orec kernel_request kernel_response (kernel_response parent)) :
+  orec_returns step tree result ->
+  @orec_lt _ _ step parent child (next result) ->
+  @orec_lt _ _ step parent child (orec_bind tree next).
+Proof.
+  intros observed. induction observed; cbn [orec_bind]; intro reached.
+  - exact reached.
+  - eapply guard_lt. now apply IHobserved.
+  - eapply rec_lt; [eassumption|now apply IHobserved].
+Qed.
+
+(** The continuation for a plain generic comparison really does query the
+    returned carrier when neither dispatch shortcut applies. *)
+Lemma comparison_queries_returned_carrier Γ lhs rhs left right T :
+  H.term_relevance declarations (locals Γ) (quote Γ lhs) = Some Relevant ->
+  H.term_relevance declarations (locals Γ) (quote Γ rhs) = Some Relevant ->
+  template_native_disjoint (K.syntax (quote Γ lhs)) (K.syntax (quote Γ rhs)) = false ->
+  template_partial_shortcut (K.syntax (quote Γ lhs)) (K.syntax (quote Γ rhs)) = false ->
+  carried_head Γ lhs left -> carried_head Γ rhs right ->
+  template_partial_shortcut (K.syntax (quote Γ left)) (K.syntax (quote Γ right)) = false ->
+  trans left <> trans right ->
+  UntypedHeadCompleteness.head_plain (trans left) (trans right) = true ->
+  (raw_inductive_head (K.syntax (quote Γ left)) ||
+    raw_inductive_head (K.syntax (quote Γ right))) = false ->
+  orec_returns step (infer_coupled_carrier declarations universes (locals Γ)
+    (K.syntax (quote Γ left))) (Some (quote Γ T)) ->
+  compare_at_carrier declarations (locals Γ) (quote Γ left) (quote Γ right) (quote Γ T) = None ->
+  carrier_already_exposed (quote Γ T) = false ->
+  partial_lt step (exposure_request (locals Γ) Relevant (quote Γ T))
+    (comparison_request (compare (locals Γ) (quote Γ lhs) (quote Γ rhs))).
+Proof.
+  intros relL relR disjoint shortcut exposedL exposedR heads different plain
+    nonind inferred select pending.
+  unfold partial_lt.
+  cbn [kernel_step comparison_in_kernel comparison_in_kernel_with dispatch_comparison].
+  rewrite relL, shortcut, disjoint, relR.
+  match goal with
+  | |- @orec_lt _ _ _ ?parent ?child (o_rec ?request ?next) =>
+      refine (@rec_lt _ _ step parent request next (quote Γ left) child _ _)
+  end.
+  { exact (proj2 (computational_pfix_graph_iff step
+      (exposure_request (locals Γ) Relevant (quote Γ lhs)) (quote Γ left)) exposedL). }
+  match goal with
+  | |- @orec_lt _ _ _ ?parent ?child (o_rec ?request ?next) =>
+      refine (@rec_lt _ _ step parent request next (quote Γ right) child _ _)
+  end.
+  { exact (proj2 (computational_pfix_graph_iff step
+      (exposure_request (locals Γ) Relevant (quote Γ rhs)) (quote Γ right)) exposedR). }
+  unfold coupled_residuals, coupled_residuals_with. rewrite heads.
+  rewrite (coupled_plain_residual_dispatch Γ left right different plain).
+  unfold compare_coupled_other. rewrite nonind.
+  eapply carrier_edge_after_return; [exact inferred|].
+  cbn beta iota. rewrite select, pending.
+  match goal with
+  | |- @orec_lt _ _ _ ?parent ?child (o_rec ?request ?next) =>
+      exact (@top_lt _ _ step parent request next)
+  end.
 Qed.
 
 Local Lemma ranked_neutral_carrier_query Γ subject n A nA r budget
