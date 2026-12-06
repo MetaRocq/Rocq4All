@@ -14234,6 +14234,38 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 Local Abbreviation universes := (template_universes Σ).
 Local Abbreviation completed := (template_completed_backend declarations universes).
 
+(** The counted query can be constructed after transporting typing. Its
+    count belongs to its own contexts and does not depend on a source call. *)
+Local Lemma typed_counted_split_value_work Γ Δ left right A B s r :
+  typing Σ Γ left A ->
+  typing Σ Γ right A ->
+  typing Σ Δ right B ->
+  typing Σ Γ A (tSort s) ->
+  typing Σ Δ B (tSort r) ->
+  relevance_of_sort s = relevance_of_sort r ->
+  ∥ PCUICSafeConversionElChains.ctx_moves (Σ := Σ) Γ Δ ∥ ->
+  exists answer count,
+    TemplateDeltaFreeWork.split_calls declarations universes completed
+      (split_compare (trans_local Γ) (trans A) s (trans_local Δ) (trans B) r
+        (trans left) (trans right)) (Some answer) count /\
+    (answer = true <-> ∥ convSpec0 typing Σ Γ left right A ∥).
+Proof.
+  intros typedL commonR typedR sortedL sortedR relevance contexts.
+  pose (problem := {| problem_context := Γ; problem_left := left; problem_right := right;
+    problem_type := A; problem_kind := CompareValue; problem_sort := s;
+    problem_left_typed := sq typedL; problem_right_typed := sq commonR;
+    problem_type_sorted := sq sortedL |}).
+  pose (origin := @Build_view_problem_origin cf gc Σ problem Δ B r
+      (sq typedR) (sq sortedR) contexts relevance).
+  destruct (template_split_value_total wfΣ hInj hHeads hNorm hComparison translated
+    {| origin_request := problem; request_origin := origin |} eq_refl)
+    as [decision [reference verdict]].
+  cbn [problem origin origin_request request_origin problem_context problem_type
+    problem_sort problem_left problem_right origin_context origin_type origin_sort] in reference, verdict.
+  apply TemplateDeltaFreeTotality.finite_graph_has_work in reference as [count measured].
+  exists decision, count. exact (conj measured verdict).
+Qed.
+
 Local Lemma typed_counted_split_value_verdict Γ Δ left right A B s r answer count :
   typing Σ Γ left A ->
   typing Σ Γ right A ->
@@ -14248,22 +14280,10 @@ Local Lemma typed_counted_split_value_verdict Γ Δ left right A B s r answer co
   answer = true <-> ∥ convSpec0 typing Σ Γ left right A ∥.
 Proof.
   intros typedL commonR typedR sortedL sortedR relevance contexts measured.
-  pose (problem := {| problem_context := Γ; problem_left := left; problem_right := right;
-    problem_type := A; problem_kind := CompareValue; problem_sort := s;
-    problem_left_typed := sq typedL; problem_right_typed := sq commonR;
-    problem_type_sorted := sq sortedL |}).
-  pose (origin := @Build_view_problem_origin cf gc Σ problem Δ B r
-      (sq typedR) (sq sortedR) contexts relevance).
-  destruct (template_split_value_total wfΣ hInj hHeads hNorm hComparison translated
-    {| origin_request := problem; request_origin := origin |} eq_refl)
-    as [decision [reference verdict]].
-  unfold TemplateDeltaFreeWork.split_calls in measured.
-  apply TemplateDeltaFreeTotality.execution_work_graph in measured.
-  cbn [problem origin origin_request request_origin problem_context problem_type
-    problem_sort problem_left problem_right origin_context origin_type origin_sort] in reference, verdict.
-  pose proof (same := graph_functional (@template_split_body declarations universes completed)
-    (split_compare (trans_local Γ) (trans A) s (trans_local Δ) (trans B) r
-      (trans left) (trans right)) (Some answer) (Some decision) measured reference).
+  destruct (typed_counted_split_value_work Γ Δ left right A B s r
+    typedL commonR typedR sortedL sortedR relevance contexts) as (decision & fresh & execution & verdict).
+  unfold TemplateDeltaFreeWork.split_calls in measured, execution.
+  pose proof (same := proj1 (execution_work_unique _ _ _ _ _ measured _ _ execution)).
   now injection same as ->.
 Qed.
 
@@ -28501,6 +28521,33 @@ Local Definition counted_type_call Γ Δ X Y answer count :=
     (split_compare (trans_local Γ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
     (trans_local Δ) (Ast.tSort Sort.type0) (Sort.super Sort.type0) (trans X) (trans Y)) answer count.
 
+(** Obtain a new measure in the selected context. Retyping alone does not
+    bound this count by the count in the original context. *)
+Local Lemma counted_target_types Γ X Y s r :
+  typing Σ Γ X (tSort s) -> typing Σ Γ Y (tSort r) ->
+  exists answer count, counted_type_call Γ Γ X Y (Some answer) count /\
+    (answer = true <-> ∥ Chain Σ Γ X Y ∥).
+Proof.
+  intros typedL typedR.
+  pose (backend := template_completed_backend declarations universes).
+  pose (reader := template_completed_source_reader wfΣ declarations translated universes).
+  destruct (TemplateConversionSplitInferred.TemplateConversionTwoContextsInferredTotal.template_reference_types_total
+    wfΣ hInj hHeads hNorm hComparison (template_completed_environment_view wfΣ declarations translated)
+    (TemplateConversionPartialProofs.TemplateConversionPartialHeadProgress.template_partial_head_body
+      wfΣ hInj hHeads hNorm hComparison translated
+      (model := TemplateConversionSplitTypes.TemplateConversionTwoContextsLocalModel.template_split_local_model
+        declarations universes)
+      (TemplateConversionFoundations.TemplateConversionEnvironment.template_universes_quot_complete
+        Σ declarations translated))
+    Γ X Y s r typedL typedR) as (answer & observed & agrees).
+  pose (query := split_compare (trans_local Γ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
+    (trans_local Γ) (Ast.tSort Sort.type0) (Sort.super Sort.type0) (trans X) (trans Y)).
+  pose (body := @template_split_body declarations universes (template_completed_backend declarations universes)).
+  pose proof (execution := proj2 (computational_pfix_graph_iff body query (Some answer)) observed).
+  apply TemplateDeltaFreeTotality.finite_graph_has_work in execution as [count measured].
+  exists answer, count. exact (conj measured agrees).
+Qed.
+
 Local Definition split_comparison_context source target :=
   EC.ctx_moves (Σ := Σ) target source ×
   (H.head_context (locals source) = H.head_context (locals target)).
@@ -35488,6 +35535,8 @@ Lemma selected_motive_call_decreases Γ Λ Δ ci p q c d brs brs' A B n m s r md
   ∥ { l & { h &
     TypingCertificates.deep_type Σ under p.(preturn) l p.(psort) ×
     TypingCertificates.deep_type Σ under q.(preturn) h q.(psort) ×
+    (exists answer count, counted_type_call under under p.(preturn) q.(preturn) (Some answer) count /\
+      (answer = true <-> ∥ Chain Σ under p.(preturn) q.(preturn) ∥)) ×
     contextual_call_lt step
       (Nat.max (nf_core_size l) (nf_core_size h), child)
       (Nat.max (nf_core_size n) (nf_core_size m), parent) }} ∥.
@@ -35497,7 +35546,11 @@ Proof.
     Γ Λ Δ ci p q c d brs brs' A B n m s r md id
     movedL movedR left right declared instances indices) as [(l & h & certL & certR & lessL & lessR)].
   apply sq. exists l, h. split; [exact certL|]. split; [exact certR|].
-  left. cbn. lia.
+  split.
+  - exact (counted_target_types under p.(preturn) q.(preturn) p.(psort) q.(psort)
+      (TypingCertificates.deep_type_has_type Σ _ _ _ _ certL)
+      (TypingCertificates.deep_type_has_type Σ _ _ _ _ certR)).
+  - left. cbn. lia.
 Qed.
 
 (** The branch body keeps its core size when it is checked again in the
@@ -35549,9 +35602,15 @@ Lemma selected_branch_call_decreases Γ Λ Δ ci p q c d brs brs' A B n m s r
   typing Σ selected br'.(bbody) R ->
   typing Σ selected L (tSort u) ->
   typing Σ selected R (tSort v) ->
+  Chain Σ selected L R ->
   ∥ { nL & { nR & { l & { h &
     TypingCertificates.deep_normal Σ selected br.(bbody) l L nL u ×
     TypingCertificates.deep_normal Σ selected br'.(bbody) h R nR v ×
+    (exists answer count,
+      TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
+        (split_compare (trans_local selected) (trans L) u (trans_local selected) (trans R) v
+          (trans br.(bbody)) (trans br'.(bbody))) (Some answer) count /\
+      (answer = true <-> ∥ convSpec0 typing Σ selected br.(bbody) br'.(bbody) L ∥)) ×
     contextual_call_lt step
     (Nat.max (nf_core_size l) (nf_core_size h),
       comparison_request (compare (locals selected)
@@ -35560,7 +35619,7 @@ Lemma selected_branch_call_decreases Γ Λ Δ ci p q c d brs brs' A B n m s r
       comparison_request (compare_neutral (locals Γ)
         (quote Γ (tCase ci p c brs)) (quote Γ (tCase ci q d brs')))) }}}} ∥.
 Proof.
-  intros left right declared ctor branchL branchR selected moveL moveR typedL typedR sortedL sortedR.
+  intros left right declared ctor branchL branchR selected moveL moveR typedL typedR sortedL sortedR carriers.
   destruct (TypingCertificates.deep_type_normalization_in (DeepNormalizationIn := hNorm) typedL sortedL)
     as (nL & l & rebuiltL).
   destruct (TypingCertificates.deep_type_normalization_in (DeepNormalizationIn := hNorm) typedR sortedR)
@@ -35570,7 +35629,14 @@ Proof.
   pose proof (lessR := selected_branch_core_bound _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
     right declared ctor branchR moveR rebuiltR).
   apply sq. exists nL, nR, l, h. split; [exact rebuiltL|]. split; [exact rebuiltR|].
-  left. cbn. lia.
+  split.
+  - pose proof (back := chain_sym carriers).
+    pose proof (common := chain_retype wfΣ back typedR).
+    exact (typed_counted_split_value_work wfΣ hInj hHeads hNorm hComparison translated
+      selected selected br.(bbody) br'.(bbody) L R u v typedL common typedR sortedL sortedR
+      (chain_sort_relevance wfΣ hNorm hInj carriers sortedL sortedR)
+      (sq (EC.ctx_moves_refl (typing_wf_local typedL)))).
+  - left. cbn. lia.
 Qed.
 
 (** Guard comparison uses the case's result type lifted into its branch
@@ -35603,9 +35669,98 @@ Proof.
   intros z w small same. exact (PCUICNormalCoreSize.normal_form_eqb_core Σ _ z w small same).
 Qed.
 
-(** If the application survives head reduction, its neutral certificate
-    records the domain and codomain of the function's product type. The
-    original singleton receiver can already have contracted at this point. *)
+Lemma counted_target_head_work Γ X A s
+    (task : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) Γ X) :
+  typing Σ Γ X A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  exists cost, TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+    (trans_local Γ) (trans X) (trans (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end task)) cost.
+Proof.
+  intros typed sorted relevant.
+  pose (head := TemplateConversionHeadRanks.TemplateConversionRank.head_task_end task).
+  assert (execution : graph (@template_split_body declarations universes
+      (template_completed_backend declarations universes))
+    (split_local (request_whnf (trans_local Γ) (trans X))) (Some (trans head))).
+  { apply (TemplateConversionTwoContextsReaderTotal.template_split_head_task_total
+      wfΣ hInj hHeads hNorm hComparison translated Γ X task A typed).
+    exists s. split; [exact sorted|].
+    destruct s; cbn in relevant; try discriminate; constructor; constructor. }
+  exact (TemplateDeltaFreeTotality.finite_graph_has_work _ _ _ _ execution).
+Qed.
+
+(** A context change starts a fresh head trace. Its recursively requested
+    singleton guards use the selected context's count, including any proof
+    fields opened by preparation. *)
+Lemma counted_target_head_replay Γ X A s
+    (task : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) Γ X) :
+  typing Σ Γ X A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  let head := TemplateConversionHeadRanks.TemplateConversionRank.head_task_end task in
+  exists cost,
+    TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+      (trans_local Γ) (trans X) (trans head) cost /\
+    (counted_split_sorted_comparisons_below cost -> carried_head Γ X head).
+Proof.
+  intros typed sorted relevant head.
+  destruct (counted_target_head_work Γ X A s task typed sorted relevant) as [cost measured].
+  exists cost. split; [exact measured|].
+  intro earlier.
+  eapply (expose_coupled_from_counted_sorted_guards_below wfΣ hInj hHeads hNorm hComparison translated
+    transparent Γ X A s head cost eq_refl); [|exact typed|exact sorted|exact relevant|exact measured].
+  intros Δ P Q u v answer used smaller typedP typedQ called.
+  pose proof (diagonal := split_context_refl Δ (typing_wf_local typedP)).
+  exact (earlier Δ Δ Δ P Q u v answer used smaller diagonal diagonal typedP typedQ called).
+Qed.
+
+(** The first prepared guard is an actual LN child. Its strictly smaller
+    reference count can be extracted before any LN guard reply is known. *)
+Lemma counted_target_first_guard Γ X A s
+    (task : TemplateConversionHeadRanks.TemplateConversionRank.template_head_task (Σ := Σ) Γ X)
+    exposed request :
+  typing Σ Γ X A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  H.reduce_head declarations universes transparent (locals Γ) Relevant (quote Γ X) ↦ exposed ->
+  H.prepare_singleton_request declarations universes (locals Γ) Relevant exposed = Some request ->
+  partial_lt step
+    (sorted_comparison_request request.(H.singleton_locals)
+      request.(H.singleton_left) request.(H.singleton_right))
+    (exposure_request (locals Γ) Relevant (quote Γ X)) /\
+  exists cost,
+    TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+      (trans_local Γ) (trans X)
+      (trans (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end task)) cost /\
+    typed_reference_guard_call (Σ := Σ) (declarations := declarations) Γ request cost.
+Proof.
+  intros typed sorted relevant ordinary planned.
+  split.
+  - apply (proj2 (lift_bind_edges declarations universes transparent
+      (exposure_request (locals Γ) Relevant (quote Γ X))
+      (sorted_comparison_request request.(H.singleton_locals)
+        request.(H.singleton_left) request.(H.singleton_right))
+      (H.reduce_head declarations universes transparent (locals Γ) Relevant (quote Γ X))
+      (after_ordinary declarations universes (locals Γ)))).
+    exists exposed. split; [exact ordinary|].
+    unfold after_ordinary. rewrite planned.
+    exact (@top_lt _ _ step (exposure_request (locals Γ) Relevant (quote Γ X)) _ _).
+  - destruct (counted_target_head_work Γ X A s task typed sorted relevant) as [cost measured].
+    exists cost. split; [exact measured|].
+    destruct (H.reduce_head_typed_result wfΣ hInj hHeads hNorm declarations universes transparent
+      Γ X A s exposed (template_constants_of_translation wfΣ translated)
+      (template_completed_environment_view wfΣ declarations translated)
+      typed sorted relevant ordinary) as [[subject [encoding converted]]].
+    pose proof (typed_subject := (conv_typing wfΣ _ _ _ _ converted).2).
+    assert (marked : OracleWhnfAtoms.typed_relevant (Σ := Σ) Γ subject) by
+      (exists A, s; exact (typed_subject, (sorted, relevant))).
+    pose proof (stable := H.reduce_head_stable _ _ _ _ _ _ _ ordinary).
+    destruct (H.reduce_head_typed_replays wfΣ translated transparent Γ X A exposed _ cost
+      typed measured ordinary) as [remaining [replayed smaller]].
+    rewrite encoding in planned, stable, replayed.
+    rewrite K.close_read in replayed.
+    apply (reference_guard_call_typed wfΣ hInj hNorm translated Γ subject request cost marked planned).
+    destruct (H.prepared_singleton_trace_call_bounded wfΣ hInj hNorm translated
+      (template_completed_backend declarations universes) Γ subject _ remaining
+      request marked stable planned replayed)
+      as (raw & P & Q & answer & used & ctx & lhs & rhs & below & called).
+    exists raw, P, Q, answer, used. repeat split; try assumption. lia.
+Qed.
+
 (** On either operand, replay the measured head computation. Semantic
     induction pays for every reached guard whose left type is smaller.
     Only a larger guard actually requested by this operand needs a separate
@@ -35639,14 +35794,7 @@ Local Lemma semantic_operand_head_progress Γ X A s bound :
 Proof.
   intros earlier large task typed sorted relevant.
   pose (head := TemplateConversionHeadRanks.TemplateConversionRank.head_task_end task).
-  assert (execution : graph (@template_split_body declarations universes
-      (template_completed_backend declarations universes))
-    (split_local (request_whnf (trans_local Γ) (trans X))) (Some (trans head))).
-  { apply (TemplateConversionTwoContextsReaderTotal.template_split_head_task_total
-      wfΣ hInj hHeads hNorm hComparison translated Γ X task A typed).
-    exists s. split; [exact sorted|].
-    destruct s; cbn in relevant; try discriminate; constructor; constructor. }
-  apply TemplateDeltaFreeTotality.finite_graph_has_work in execution as [cost measured].
+  destruct (counted_target_head_work Γ X A s task typed sorted relevant) as [cost measured].
   enough (seen : carried_head Γ X head \/ False) by tauto.
   eapply (target_counted_head_or_residual wfΣ hInj hHeads hNorm hComparison translated transparent
     Γ X A s head cost False eq_refl); [|exact typed|exact sorted|exact relevant|exact measured].

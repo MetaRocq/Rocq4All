@@ -2569,6 +2569,59 @@ Proof.
     counted_execution.
 Qed.
 
+(** The generic comparison reaches a carrier exposure before deciding
+    that the two neutral variables differ. Its next edge is the singleton
+    guard whose separate reference count is 41. *)
+Example generic_comparison_reaches_the_nested_carrier_guard :
+  let locals := KFull.read_context nested_singleton_sort_locals in
+  let carrier := KFull.read 3 (Ast.lift0 2 nested_singleton_sort_carrier) in
+  let child := partial_lt (KConv.kernel_step direct_env template_exact_universes (fun _ => false)) in
+  let query := KConv.comparison_request
+    (KConv.compare locals (KFull.read 3 (Ast.tRel 0)) (KFull.read 3 (Ast.tRel 1))) in
+  let expose := KConv.exposure_request locals Relevant carrier in
+  match nested_singleton_sort_guard with
+  | None => False
+  | Some request =>
+    child expose query /\
+    child (KConv.sorted_comparison_request request.(KSubst.singleton_locals)
+      request.(KSubst.singleton_left) request.(KSubst.singleton_right)) expose
+  end.
+Proof.
+  cbv zeta.
+  unfold nested_singleton_sort_guard.
+  cbn.
+  split.
+  - unfold partial_lt.
+    repeat lazymatch goal with
+    | |- @orec_lt ?Q ?B ?step ?q ?child ?tree =>
+      let tree := eval hnf in tree in
+      lazymatch tree with o_rec ?req ?next =>
+        first [exact (@top_lt Q B step q req next)
+              |eapply (@rec_lt Q B step q req next); [unfold graph; coupled_graph|]]
+      end
+    end.
+  - pose (carrier := KFull.read 3 (Ast.lift0 2 nested_singleton_sort_carrier)).
+    assert (seen : KSubst.reduce_head direct_env template_exact_universes (fun _ => false)
+      (KFull.read_context nested_singleton_sort_locals) Relevant carrier ↦ carrier)
+      by (apply KSubst.reduce_head_execution; coupled_plain_reduction).
+    unfold partial_lt.
+    lazymatch goal with
+    | |- @orec_lt ?Q ?B ?step ?parent ?child _ =>
+      apply (proj2 (KConv.lift_bind_edges direct_env template_exact_universes
+        (fun _ => false) parent child
+        (KSubst.reduce_head direct_env template_exact_universes (fun _ => false)
+          (KFull.read_context nested_singleton_sort_locals) Relevant carrier)
+        (KConv.after_ordinary direct_env template_exact_universes
+          (KFull.read_context nested_singleton_sort_locals))))
+    end.
+    exists carrier. split; [exact seen|].
+    lazymatch goal with
+    | |- @orec_lt ?Q ?B ?step ?request _ ?tree =>
+      let tree := eval hnf in tree in
+      lazymatch tree with o_rec ?req ?next => exact (@top_lt Q B step request req next) end
+    end.
+Qed.
+
 (** A split comparison unfolds the right relative in its source context.
     Opening the same operand in the left telescope reaches a singleton whose
     guard alone costs more reference steps than the split comparison. *)
