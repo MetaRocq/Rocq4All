@@ -3258,6 +3258,31 @@ Proof.
   enter_coupled_graph; coupled_graph.
 Qed.
 
+Example generic_comparison_reaches_eta_bodies_under_the_selected_binder :
+  forall delayed : bool,
+  let product := Ast.tProd label ty ty in
+  let carrier := if delayed then Ast.tLetIn label ty (Ast.tSort (Sort.super Sort.type0))
+    product else product in
+  let locals := KFull.read_context [Ast.Env.vass label carrier; Ast.Env.vass label carrier] in
+  let selected := KFull.read_context
+    [Ast.Env.vass label ty; Ast.Env.vass label carrier; Ast.Env.vass label carrier] in
+  let body index := KFull.read 3 (Ast.mkApps (Ast.tRel (S index)) [Ast.tRel 0]) in
+  partial_lt (KConv.kernel_step direct_env template_exact_universes (fun _ => false))
+    (KConv.comparison_request (KConv.compare selected (body 0) (body 1)))
+    (KConv.comparison_request
+      (KConv.compare locals (KFull.read 2 (Ast.tRel 0)) (KFull.read 2 (Ast.tRel 1)))).
+Proof.
+  intros []; cbv zeta; unfold partial_lt;
+    repeat lazymatch goal with
+    | |- @orec_lt ?Q ?B ?step ?q ?child ?tree =>
+      let tree := eval hnf in tree in
+      lazymatch tree with o_rec ?req ?next =>
+        first [exact (@top_lt Q B step q req next)
+              |eapply (@rec_lt Q B step q req next); [unfold graph; coupled_graph|]]
+      end
+    end.
+Qed.
+
 Example kernel_coupled_comparison_reaches_record_eta_under_a_function_binder :
   let carrier := Ast.tProd label ty unit_eta_type in
   let ctx := [Ast.Env.vass label carrier; Ast.Env.vass label carrier] in
