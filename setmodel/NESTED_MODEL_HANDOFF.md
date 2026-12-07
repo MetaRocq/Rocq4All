@@ -1,3 +1,21 @@
+**RESUME HERE (run 203, 2026-12-07).** Base 3b7401c81. SCRATCH ONLY: no `.v` file changed, and the real native line is unchanged: `gate {7,12,15,25} 25.4-25.8 s | cert {21} nkeys=41 keyfails={15,18} 13.1-13.4 s`, gate-25 47. This run sized the prod-key route on hacked extracted ML. Write-up: `design/R203-prodkey-sizing.md`. Archives: `design/r203/` (hacks.diff.txt, runs.txt, t3-timings.txt, diag-g33-scc.txt, diag-g16.txt, diag-c23.txt, kf-cert21.txt, g25-*.txt). Tags: [M] measured, [I] inferred, [G] guess.
+
+1. **[M] Correction.** Run 202's "prod route gives gate-25 = 0" was a counting error: its own `xh-REC,prod,sigT-4.txt` has 17 G25 lines. With heads sigT,prod the floor is 17 for every δ list (from K2 up to all 880 constants) and every round count from 2 up. Broad heads (HA, 14 container names) reach 5. Of the remaining 5, ≤3 need ζ inside fields (zeta env, not approved) and 2 are All2_cons over mfixpoint (cause unknown).
+2. **[M] Gate 33.** There is one SCC, {key19 convSpec0/5, key26, key25, key24 prod/2}: a convSpec0 ↔ prod chain, NOT convSpec0 ↔ conv_ctx_inst. A scratch SCC-rank hack (intra-SCC links allowed) passes gate 33, and nothing new fails. [I] `born_copy_bwd_r` needs IH across keys, and the SCC mixes different containers (convSpec0, prod), so this needs a **joint fixed point (a new SCC container model), not a reordering**. [G] 0.9-1.8k lines.
+3. **[M] Gate 16.** Only key48 All2i/4 q=4 fails. Its target is the prod copy body 53, which sits at the max of its field levels, against the expected `Type@{All_Forall.353}`, and the check is exact equality. [I] Fix: emit the copy body at the instance level, with a level fact (approved class "levels change with level fact"), [G] 150-400 lines.
+4. **[M] Cert 23.** Only key52 prod/2 fails, arg 1, n14: infer of `up(All2 … (bcontext …) (cstr_branch_context …))` is NONE in the hole context; the 5th argument has type `context` (an alias) against `list A`, plus up-composition. [I] Fix: δ-developed comparison (approved), [G] 100-300 lines. Gate 16 and cert 23 come from one spot, the All2i over case branches.
+5. **[M] All hacks on.** The failing sets go back to the base (gate {7,12,15,25}, cert {21}). Cert 21's failing key fields go from 36 to 106 (keys {15,16,19,24-28,48}).
+6. **[M] T3** (3 interleaved rounds, o=120, load 6.1-7.5):
+   - P2 (sigT,prod + K2, R=2, 17 fields): gate 35.3-36.1 s, cert 19.2-19.7 s, nkeys 71.
+   - HA2 (5 fields): gate 35.7-36.1 s, cert 17.9 s, nkeys 73.
+   - **Both are over the bounds (27 / 15 s).** No cheap key set exists: K1 leaves 42 fields; R=1 leaves 27 at ~30 / 16 s (unclean timing).
+7. Checks: no theory file changed, so real-all, PA10 and long-test-cs were not rerun. Coverage reports only the upstream RelevanceSketch line.
+8. **Decisions needed:**
+   - (i) Approve the joint SCC construction (item 2)? Without it the prod route cannot land, since gate 33 breaks as soon as K2 keys exist.
+   - (ii) Accept ~36 s gate / ~18 s cert, or stop the prod route and keep gate 25 at 47?
+   - (iii) ζ in fields is still unapproved, so gate 25 cannot reach 0 on this route even with (i) and (ii).
+   - (iv) If proceeding, the order is: K2 generator → cert 23 δ → gate 16 levels → SCC model → HA heads.
+
 **RESUME HERE (run 202, 2026-12-07).** Base 106551b93. Gate 25 (second-level copy fields): classes D and B landed (commits f8bf2dfd9 D, 1f45dec85 B). Stopped before A/E/C: they need prod keys, and prod keys break gates 16 and 33 and cert 23 (needs an SCC-level rank, not approved). Archives: `design/r202/` (T1-experiments.txt holds all the measurements).
 
 1. **[M] T0, real run-198 code.** `gate {7,12,15,25} | cert {21} nkeys=37 keyfails={15,18}` at 22.8-23.5 / 10.9-11.3 s. Gate 25 = 60 failing ik_fixed fields. The run-191 classes are identical to the simulation (empty diff): D 5, A 16, A2 8, B 12, C 16, C2 2, E 1 (`t0-classes.txt`; t1cls counts the 2 C2 rows as A2).
