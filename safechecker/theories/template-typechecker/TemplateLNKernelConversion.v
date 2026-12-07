@@ -39016,6 +39016,74 @@ Proof.
   exists under_rank, under, nb, nB, stored, rebuilt. lia.
 Qed.
 
+(* Charge both exposures to disjoint subderivations of the value. The
+   carrier reduction may retain guards absent from its stopped form. *)
+Local Lemma retained_value_head_pair Γ t n A nA s
+    (value : deep_normal Σ Γ t n A nA s) :
+  Sort.is_sprop s = false ->
+  {carrier : template_head_task (Σ := Σ) Γ A &
+   {subject : template_head_task (Σ := Σ) Γ t &
+    template_head_task_size carrier + template_head_task_size subject <
+      certified_derivation_size _ value}}.
+Proof.
+  intro relevant.
+  depelim value; [|discriminate relevant].
+  destruct (template_retained_type_head _ value1) as [carrier small_carrier].
+  destruct (template_retained_value_heads _ value2) as [subject small_subject].
+  exists carrier, subject.
+  change (template_head_task_size carrier + template_head_task_size subject <
+    S (certified_derivation_size _ value1 + certified_derivation_size _ value2 +
+       certified_derivation_size _ value3)).
+  lia.
+Qed.
+
+(* Once a bounded prefix reaches a selected definition, its stored certificate
+   pays for the rebuilt value and carrier together. Replay uses that retained
+   evidence in the selected telescope, including its singleton guard traces. *)
+Lemma selected_definition_retained_heads Λ target rank fields nctx
+    (extension : deep_context Σ Λ fields nctx)
+    (view : ranked_context (Σ := Σ) Λ target) (runtime : retained_runtime_context target rank)
+    b U allowance i decl body
+    (typed : typing Σ (target ,,, fields) b U)
+    (prefix : whred Σ (Λ ,,, fields) b (tRel i))
+    (bounded : certified_derivation_size _ prefix <= S allowance)
+    (lookup : nth_error fields i = Some decl) (defined : decl.(decl_body) = Some body)
+    (relevant : decl.(decl_sort) <> sSProp) :
+  let budget := rank + certified_derivation_size _ extension + allowance in
+  type_observations_in_runtime_context budget ->
+  {under_rank : nat & {under : retained_runtime_context (target ,,, fields) under_rank &
+    {carrier : template_head_task (Σ := Σ) (Λ ,,, fields) (lift0 (S i) decl.(decl_type)) &
+     {subject : template_head_task (Σ := Σ) (Λ ,,, fields) b &
+      under_rank + (template_head_task_size carrier + template_head_task_size subject) < budget /\
+      carried_head (target ,,, fields) (lift0 (S i) decl.(decl_type)) (head_task_end carrier) /\
+      carried_head (target ,,, fields) b (head_task_end subject)}}}}.
+Proof.
+  cbv zeta. intros earlier.
+  destruct (case_definition_operand_decreases Λ target rank fields nctx extension view runtime
+    b U allowance i decl body typed prefix bounded lookup defined relevant)
+    as (under_rank & under & nb & nB & stored & rebuilt & room).
+  assert (nonproof : Sort.is_sprop decl.(decl_sort) = false).
+  { destruct (decl_sort decl); try reflexivity. contradiction. }
+  destruct (retained_value_head_pair _ _ _ _ _ _ rebuilt nonproof)
+    as (carrier & subject & combined).
+  pose proof (move := ranked_context_extend Λ target fields view).
+  pose proof (sorted := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ rebuilt)).
+  assert (carrier_smaller : under_rank + template_head_task_size carrier <
+    rank + certified_derivation_size _ extension + allowance) by lia.
+  assert (subject_smaller : under_rank + template_head_task_size subject <
+    rank + certified_derivation_size _ extension + allowance) by lia.
+  pose proof (sort_typed := type_Sort Σ _ _ (typing_wf_local sorted) (typing_wf_sort wfΣ sorted)).
+  assert (sort_relevant : Sort.is_sprop (Sort.super decl.(decl_sort)) = false)
+    by (destruct (decl_sort decl); reflexivity).
+  exists under_rank, under, carrier, subject. split; [lia|].
+  split.
+  - exact (expose_rebased_with_context_rank _ _ _ _ _ _ _ under carrier
+      move sorted sort_typed sort_relevant carrier_smaller earlier).
+  - exact (expose_rebased_with_context_rank _ _ _ _ _ _ _ under subject
+      move (normal_derivation_typing Σ _ rebuilt) sorted nonproof subject_smaller earlier).
+Qed.
+
 Local Lemma sorted_value_carrier_form Γ t n A nA s r (value : deep_normal Σ Γ t n A nA s)
     (typed : typing Σ Γ t (tSort r)) :
   exists u, nf_strip_up nA = nfSort u.

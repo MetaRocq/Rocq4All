@@ -4862,6 +4862,34 @@ Proof.
   pose proof (UntypedCompleteness.nf_core_size_pos cod). lia.
 Qed.
 
+(** The resulting sort and its carrier both have core size one. The
+    singleton in function position still compares a product carrier. *)
+Lemma framed_guard_exceeds_value_and_carrier_core_size Γ na sa sb A B ci p c brs a
+    n T nT r u v
+    (d : irrelevant_case_data Σ Γ ci p c brs) l
+    (left : deep_type Σ (ic_context d) (ic_left d) l d.(ic_sort))
+    (value : deep_normal Σ Γ (tApp na sa sb A B (tCase ci p c brs) a) n T nT r) :
+  typing Σ Γ (tApp na sa sb A B (tCase ci p c brs) a) (tSort u) ->
+  whred Σ Γ (tApp na sa sb A B (tCase ci p c brs) a) (tSort v) ->
+  nf_core_size n + nf_core_size nT < nf_core_size l.
+Proof.
+  intros typed red.
+  pose proof (small_value := RepeatedMotiveSelection.sorted_value_core_size_at_atom
+    wfΣ hNorm hInj _ _ _ _ _ _ _ _ value typed red (dn_whnf_sort Σ Γ v) I).
+  destruct (KConv.sorted_value_carrier_form wfΣ hInj hNorm hComparison
+    _ _ _ _ _ _ _ value typed) as [s shape].
+  assert (strip_size : forall form, nf_core_size (nf_strip_up form) = nf_core_size form).
+  { fix IH 1. intros []; try reflexivity.
+    match goal with
+    | |- nf_core_size (nf_strip_up (nfUp _ _ ?body)) = _ => exact (IH body)
+    end. }
+  assert (small_carrier : nf_core_size nT = 1).
+  { rewrite <- (strip_size nT), shape. reflexivity. }
+  pose proof (large_guard := application_guard_exceeds_a_sort Γ na sa sb A B ci p c brs a
+    (tSort u) d l left typed).
+  lia.
+Qed.
+
 End Descent.
 End RejectedSingletonReceiver.
 

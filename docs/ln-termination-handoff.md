@@ -193,6 +193,34 @@ starting comparison must satisfy the typed invariant's carrier premises.
 The regression and size lemma checked against the rebuilt kernel in
 `TypedShapeSelection.v` in the validation directory.
 
+The measure should include carrier normalization evidence.
+`ranked_neutral_value_children` already pays for the stopped neutral and
+its inferred carrier certificate from the enclosing value derivation.
+Counting only the final carrier form still leaves a gap for framed
+guards. The typed lemma
+`framed_guard_exceeds_value_and_carrier_core_size` shows that when an
+application with a singleton in function position has a sort as its type
+and reduces to a sort, its value and final carrier forms each have core
+size one. The singleton's left guard form is a product of core size at
+least three. The retained reduction derivation can still account for
+the guard's operand certificates even when the frame disappears from
+the final form.
+
+`selected_definition_retained_heads` gives a shared derivation budget
+for exposing a rebuilt operand and its carrier in the selected
+telescope. When a certified prefix within the original allowance
+reaches a relevant stored definition, the selected telescope pays
+for unfolding the definition. The carrier and operand head tasks
+come from disjoint parts of the rebuilt value certificate. Their
+combined size plus the extended context rank stays strictly below the
+original rank, telescope certificate size, and prefix allowance
+combined. Both exact head observations then follow from the smaller
+typed guard comparisons. Extending this argument to traces without a
+bounded prefix to a stored definition remains open.
+The full conversion suite, Driver, and the assumptions audit passed.
+See `selected-carrier-budget-build.log` and
+`selected-carrier-budget-audit.log` in the validation directory.
+
 A structural alternative is to relate segment starts through retained
 certificate forests. This requires a representation in which the selected
 child can keep its source components and the context support used to
