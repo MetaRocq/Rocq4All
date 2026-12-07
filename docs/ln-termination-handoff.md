@@ -304,3 +304,20 @@ prints the full theorem type. The reports in `hybrid-sorted-audit.log` and
 `hybrid-environment-audit.log` both match the 34 declarations in
 `runtime-bridge-axioms-before.log`. The product regression exercises accepting and
 rejecting indexed types under a binder through the actual cached runner.
+
+### Two distinct stored definitions under one selected telescope
+
+`selected_identity_application_budget` handles an application whose
+function reduces through one stored definition to the identity lambda
+and whose argument reduces through a different stored definition.
+The context certificate pays for both retained bodies once, including
+the two definition unfoldings. The application spends the two prefix
+allowances, one frame node per function step, and one beta node.
+The proof constructs a retained application certificate and bounds
+its subject and carrier head tasks jointly by that certificate.
+Repeated use of the same stored body and arbitrary dependent
+instantiation still need a compositional bound.
+
+The private overlay build passed `TemplateLNConversionTests` and
+`Driver` (`definition-weights-final.log`). The new theorem uses only
+baseline assumptions (`definition-weights-audit.log`).

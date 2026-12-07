@@ -39351,6 +39351,209 @@ Proof.
   exists under_rank, under, function_head, carrier, normal, subject. lia.
 Qed.
 
+(* A definition keeps its own body certificate in the telescope, even
+   when extending the runtime context adds no charge for the definition. *)
+Local Fixpoint selected_definition_costs {j} (c : certified_derivation Σ j) : list nat :=
+  match c with
+  | dn_context_assum _ _ _ _ _ _ _ prefix _ => 0 :: selected_definition_costs prefix
+  | dn_context_def _ _ _ _ _ _ _ _ _ prefix _ body =>
+      (2 + certified_derivation_size _ body) :: selected_definition_costs prefix
+  | _ => []
+  end.
+
+Local Lemma selected_definition_costs_bound Γ fields nctx
+    (extension : deep_context Σ Γ fields nctx) :
+  case_context_cost extension + fold_right Nat.add 0 (selected_definition_costs extension) <
+    certified_derivation_size _ extension.
+Proof.
+  induction fields as [|decl fields ih] in nctx, extension |- *; depelim extension.
+  - exact (Nat.lt_0_succ 0).
+  - specialize (ih _ extension1).
+    change ((if Sort.is_sprop s then case_context_cost extension1
+             else S (case_context_cost extension1 + certified_derivation_size _ extension2)) +
+      fold_right Nat.add 0 (selected_definition_costs extension1) <
+      S (certified_derivation_size _ extension1 + certified_derivation_size _ extension2)).
+    destruct (Sort.is_sprop s); lia.
+  - specialize (ih _ extension1).
+    change (case_context_cost extension1 +
+      (2 + certified_derivation_size _ extension3 +
+        fold_right Nat.add 0 (selected_definition_costs extension1)) <
+      S (certified_derivation_size _ extension1 + certified_derivation_size _ extension2 +
+        certified_derivation_size _ extension3)).
+    pose proof (certified_derivation_size_positive _ extension2). lia.
+Qed.
+
+Local Lemma selected_definition_at_cost Γ fields nctx
+    (extension : deep_context Σ Γ fields nctx) i decl body :
+  nth_error fields i = Some decl ->
+  decl.(decl_body) = Some body ->
+  {nb : normal_form & {nA : normal_form &
+   {stored : deep_normal Σ (skipn (S i) (Γ ,,, fields)) body nb decl.(decl_type) nA decl.(decl_sort) &
+    nth_error (selected_definition_costs extension) i =
+      Some (2 + certified_derivation_size _ stored)}}}.
+Proof.
+  induction fields as [|field fields ih] in nctx, extension, i |- *; depelim extension.
+  - destruct i; discriminate.
+  - destruct i as [|i]; cbn [nth_error selected_definition_costs].
+    + intros [= <-] defined. discriminate.
+    + exact (ih _ extension1 i).
+  - destruct i as [|i]; cbn [nth_error selected_definition_costs].
+    + intros [= <-] [= <-]. exists nb, nA, extension3. reflexivity.
+    + exact (ih _ extension1 i).
+Qed.
+
+Local Lemma distinct_definition_costs (costs : list nat) i j left right :
+  i <> j ->
+  nth_error costs i = Some left ->
+  nth_error costs j = Some right ->
+  left + right <= fold_right Nat.add 0 costs.
+Proof.
+  assert (single : forall costs k cost, nth_error costs k = Some cost ->
+    cost <= fold_right Nat.add 0 costs).
+  { intro entries. induction entries as [|cost entries ih]; intros [|k] value found;
+      cbn in found |- *; try discriminate.
+    - injection found as <-. lia.
+    - specialize (ih _ _ found). lia. }
+  induction costs as [|cost costs ih] in i, j |- *.
+  - destruct i; discriminate.
+  - destruct i as [|i], j as [|j]; cbn; intros distinct foundL foundR.
+    + contradiction.
+    + injection foundL as <-. specialize (single _ _ _ foundR). lia.
+    + injection foundR as <-. specialize (single _ _ _ foundL). lia.
+    + assert (different : i <> j) by congruence.
+      specialize (ih _ _ different foundL foundR). lia.
+Qed.
+
+Local Lemma rebuild_selected_definition_at_cost Γ fields nctx
+    (extension : deep_context Σ Γ fields nctx) i decl body f U allowance
+    (typed : typing Σ (Γ ,,, fields) f U)
+    (prefix : whred Σ (Γ ,,, fields) f (tRel i))
+    (bounded : certified_derivation_size _ prefix <= S allowance)
+    (lookup : nth_error fields i = Some decl)
+    (defined : decl.(decl_body) = Some body)
+    (relevant : decl.(decl_sort) <> sSProp) :
+  {cost : nat & {nf : normal_form & {nA : normal_form &
+   {rebuilt : deep_normal Σ (Γ ,,, fields) f nf
+      (lift0 (S i) decl.(decl_type)) nA decl.(decl_sort) &
+    nth_error (selected_definition_costs extension) i = Some cost /\
+    certified_derivation_size _ rebuilt <= cost + allowance}}}}.
+Proof.
+  destruct (selected_definition_at_cost Γ fields nctx extension i decl body lookup defined)
+    as (nf & nA & stored & cost).
+  assert (found : nth_error (Γ ,,, fields) i = Some decl).
+  { unfold app_context. rewrite nth_error_app1; [exact lookup|].
+    apply nth_error_Some. now rewrite lookup. }
+  destruct (ranked_stored_definition_normal (Γ ,,, fields) i decl body nf nA
+    (typing_wf_local typed) found defined relevant stored) as [variable variable_size].
+  destruct (case_definition_certified_normal (Γ ,,, fields) f (tRel i) prefix U _ _ _ _ typed variable)
+    as [rebuilt rebuilt_size].
+  exists (2 + certified_derivation_size _ stored), _, _, rebuilt.
+  split; [exact cost|lia].
+Qed.
+
+(* The two distinct definitions contribute their stored certificates once.
+   The only extra charges are the two prefixes, application framing, and beta. *)
+Lemma selected_identity_application_budget
+    Γ target rank fields nctx (extension : deep_context Σ Γ fields nctx)
+    (view : ranked_context (Σ := Σ) Γ target)
+    (runtime : retained_runtime_context target rank)
+    f a U W V allowance_f allowance_a i j decl_f decl_a body_f body_a
+    na sa sb A B name s r D E
+    (function_typed : typing Σ (Γ ,,, fields) f U)
+    (argument_typed : typing Σ (Γ ,,, fields) a W)
+    (application_typed : typing Σ (Γ ,,, fields) (tApp na sa sb A B f a) V)
+    (function_prefix : whred Σ (Γ ,,, fields) f (tRel i))
+    (argument_prefix : whred Σ (Γ ,,, fields) a (tRel j))
+    (function_bounded : certified_derivation_size _ function_prefix <= S allowance_f)
+    (argument_bounded : certified_derivation_size _ argument_prefix <= S allowance_a)
+    (distinct : i <> j)
+    (function_lookup : nth_error fields i = Some decl_f)
+    (argument_lookup : nth_error fields j = Some decl_a)
+    (function_defined : decl_f.(decl_body) = Some body_f)
+    (argument_defined : decl_a.(decl_body) = Some body_a)
+    (function_relevant : decl_f.(decl_sort) <> sSProp)
+    (argument_relevant : decl_a.(decl_sort) <> sSProp)
+    (identity : whred Σ (Γ ,,, fields) f (tLambda name s r D E (tRel 0))) :
+  let under_rank := rank + case_context_cost extension in
+  {under : retained_runtime_context (target ,,, fields) under_rank &
+   {function_head : template_head_task (Σ := Σ) (Γ ,,, fields) f &
+    {n : normal_form & {nA : normal_form &
+     {value : deep_normal Σ (Γ ,,, fields) (tApp na sa sb A B f a)
+       n (lift0 (S j) decl_a.(decl_type)) nA decl_a.(decl_sort) &
+      {carrier : template_head_task (Σ := Σ) (Γ ,,, fields) (lift0 (S j) decl_a.(decl_type)) &
+       {subject : template_head_task (Σ := Σ) (Γ ,,, fields) (tApp na sa sb A B f a) &
+        under_rank + certified_derivation_size _ value <
+           rank + certified_derivation_size _ extension + allowance_f + allowance_a +
+             TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length
+               (head_task_red function_head) + 1 /\
+        template_head_task_size carrier + template_head_task_size subject <
+          certified_derivation_size _ value}}}}}}}.
+Proof.
+  cbv zeta.
+  destruct (rebuild_selected_definition_at_cost Γ fields nctx extension i decl_f body_f f U allowance_f
+    function_typed function_prefix function_bounded function_lookup function_defined function_relevant)
+    as (cost_f & nf & nF & function & at_f & size_f).
+  destruct (rebuild_selected_definition_at_cost Γ fields nctx extension j decl_a body_a a W allowance_a
+    argument_typed argument_prefix argument_bounded argument_lookup argument_defined argument_relevant)
+    as (cost_a & n & nA & argument & at_a & size_a).
+  pose proof (both := distinct_definition_costs _ _ _ _ _ distinct at_f at_a).
+  pose proof (extension_size := selected_definition_costs_bound Γ fields nctx extension).
+  assert (nonproof_f : Sort.is_sprop decl_f.(decl_sort) = false).
+  { destruct (decl_sort decl_f); try reflexivity; contradiction. }
+  destruct (retained_value_head_pair _ _ _ _ _ _ function nonproof_f)
+    as (function_carrier & function_head & smaller_f).
+  pose proof (same := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj
+    (head_task_red function_head) (head_task_stop function_head) identity
+    (dn_whnf_lambda Σ (Γ ,,, fields) name s r D E (tRel 0))).
+  destruct (retained_spine_reduction _ (head_task_red function_head)
+    [mk_app_annot na sa sb A B a]) as [framed size].
+  change (certified_derivation_size _ framed = certified_derivation_size _ (head_task_red function_head) +
+    1 * TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length
+      (head_task_red function_head)) in size.
+  assert (lifted :
+    {red : whred Σ (Γ ,,, fields) (tApp na sa sb A B f a)
+      (tApp na sa sb A B (tLambda name s r D E (tRel 0)) a) &
+     certified_derivation_size _ red = certified_derivation_size _ framed}).
+  { generalize framed. rewrite same. intro red. exists red. reflexivity. }
+  destruct lifted as [red same_size].
+  (* Transport the argument certificate together with its size bound. *)
+  assert (tail_bound :
+    {tail : deep_normal Σ (Γ ,,, fields) (mkApps (subst10 a (tRel 0)) [])
+       n (lift0 (S j) decl_a.(decl_type)) nA decl_a.(decl_sort) &
+     certified_derivation_size _ tail <= cost_a + allowance_a}).
+  { change ({tail : deep_normal Σ (Γ ,,, fields) (lift0 0 a)
+       n (lift0 (S j) decl_a.(decl_type)) nA decl_a.(decl_sort) &
+     certified_derivation_size _ tail <= cost_a + allowance_a}).
+    rewrite PCUICLiftSubst.lift0_id. now exists argument. }
+  destruct tail_bound as [tail size_tail].
+  destruct (retained_spine_beta_normal (Γ ,,, fields) f na sa sb A B a
+    name s r D E (tRel 0) [] V n _ nA _ red application_typed tail)
+    as [value size_value].
+  assert (nonproof_a : Sort.is_sprop decl_a.(decl_sort) = false).
+  { destruct (decl_sort decl_a); try reflexivity; contradiction. }
+  destruct (retained_value_head_pair _ _ _ _ _ _ value nonproof_a) as (carrier & subject & smaller).
+  exists (runtime_context_extend_at_cost _ _ _ extension target rank view runtime),
+    function_head, n, nA, value, carrier, subject.
+  split; [|exact smaller].
+  change (certified_derivation_size _ value <=
+    certified_derivation_size _ tail + certified_derivation_size _ red + 1) in size_value.
+  rewrite Nat.mul_1_l in size.
+  assert (frame_room : certified_derivation_size _ red <=
+    cost_f + allowance_f +
+    TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length
+      (head_task_red function_head)).
+  { change (template_head_task_size function_carrier +
+      (certified_derivation_size _ (head_task_red function_head) +
+       certified_derivation_size _ (head_task_stop function_head)) <
+      certified_derivation_size _ function) in smaller_f.
+    lia. }
+  change (rank + case_context_cost extension + certified_derivation_size _ value <
+    rank + certified_derivation_size _ extension + allowance_f + allowance_a +
+    TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length
+      (head_task_red function_head) + 1).
+  lia.
+Qed.
+
 Local Lemma sorted_value_carrier_form Γ t n A nA s r (value : deep_normal Σ Γ t n A nA s)
     (typed : typing Σ Γ t (tSort r)) :
   exists u, nf_strip_up nA = nfSort u.
