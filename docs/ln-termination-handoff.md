@@ -107,6 +107,106 @@ See `exposure-order-final.log` and `exposure-order-audit.log`.
 The exact-reply proofs passed the same build and assumptions check. See
 `exact-reply-final.log` and `exact-reply-audit.log`.
 
+## Planning test for repeated context changes
+
+Separate the descent proof at points where normalization certificates are
+rebuilt in a selected context. A state retains the request and its evidence
+at the last such point, as well as a witness for the current request. Calls
+within a segment keep that starting state fixed. A transition that starts a
+new segment compares the new starting state with the old one. Include guarded
+exposure in the segment and follow a reply continuation only with the
+witnessed reply required by `partial_lt`. When using
+`exact_from_contextual_comparison_calls`, discharge each reached guard against
+the originating comparison as required by its exposure premise.
+
+A sufficient paper argument is a well-founded local order and a
+well-founded order on segment starts. For the latter, show that a finite
+sequence of local calls followed by a transition to a new segment
+strictly decreases from the original segment start. On the extended state,
+the lexicographic order then decreases in its local component within a
+segment and in its first component when starting a new one. The local
+certificate decreases and target trace counts are candidates for the local
+order. A common local rank for all supported transitions still has to be
+shown.
+
+The test path is a selected motive or branch, a generic comparison in
+that telescope, a carrier exposure, a sorted guard, and a second selected
+motive or branch reached from the guard comparison. The first selection has
+semantic descent, and the fresh target trace pays for each guard within
+its exposure. For the second selection, the current case lemmas bound the
+child by the normalized forms of its immediate enclosing neutral case.
+They give no inequality between those enclosing forms and the semantic
+allowance at the start of the segment. Carrier bounds compare retained
+derivation sizes and therefore supply no such inequality on their own.
+The two numerical counterexamples measure different paths and do not show
+that this whole path is realized by one executable example.
+
+Before extending the Rocq induction, prove that a segment ending in a case
+selection still has a smaller next starting state. For a first component
+based on normal-form core size, let `M` be the maximum of the two operand
+form sizes at the old segment start, `G` the maximum at the enclosing
+guard case, and `M'` the maximum at the next selected comparison. The case
+lemmas give `M' < G`. The missing fact is `M' < M`. One sufficient bridge
+would be `G <= M`, but the local lemmas neither establish that inequality
+nor require it. A direct proof of `M' < M` could use the specific case
+children being compared. A trace built solely from reference work for the
+original comparison cannot supply this fact.
+
+There is a restriction on where to look for the second selection. If the
+singleton being exposed is unframed and the case itself has a sort as its
+carrier, its left guard endpoint erases to a sort. The branch context
+weakening of the case's two typings gives a chain from the sort to the
+left guard operand. Certified type agreement and
+`type_whnf_sort_el_core` identify the stopped head. The right guard head
+has a sort as its type, so its erasure is never a lambda. The sorted
+residual then finishes with a return for all right head shapes. This
+rules out a second selection from that residual. Either guard operand
+may still issue recursive requests during exposure. An unframed
+singleton with a nonsort carrier, or a singleton under a frame with a
+nonsort receiver carrier, still needs a descent argument. The focused
+Rocq fixture `SortGuardPlan.v` in the validation directory checks the
+typed head restriction and a source extract of `dispatch_residuals`.
+
+The regression `carrier_guard_reaches_a_second_selected_case_motive`
+checks the executable path with a nonsort carrier. The first neutral case
+comparison selects the left predicate telescope and requests a generic
+comparison of two local assumptions. This comparison exposes its carrier,
+which has a singleton in function position. The prepared guard compares
+two products. The sorted domain comparison of those products compares
+two neutral cases and selects the second left predicate telescope. The
+test checks both differences in predicate fields and ordinary reduction
+of the second right motive by unfolding the selected definition.
+Its `partial_lt` witnesses use the observed replies needed to enter
+each continuation.
+
+The executable path uses raw syntax. The accompanying lemma
+`relative_and_sort_selections_have_equal_core_size` calculates the
+bound given PCUIC typing and certificates. For two assumptions typed at
+sorts in the first comparison, each retained value form has core size
+one. For two motives reducing to stopped sorts at the second selection,
+each retained type form has core size one as well. The proof uses
+weak-head uniqueness to identify the certified endpoints. Under those
+premises, the two maxima are equal. A well-formed PCUIC interpretation
+of the concrete executable fixture is still needed to instantiate the
+lemma and rule out strict descent for this example. In particular, the
+starting comparison must satisfy the typed invariant's carrier premises.
+The regression and size lemma checked against the rebuilt kernel in
+`TypedShapeSelection.v` in the validation directory.
+
+A structural alternative is to relate segment starts through retained
+certificate forests. This requires a representation in which the selected
+child can keep its source components and the context support used to
+replay them. `origin_forest_components_lower` is a model for lowering two
+retained components, but ordinary `ctx_moves` transports typing and
+conversion without transporting the size of a certified reduction. The
+critical lemma for this alternative would consume a strict part of the old
+forest, including support for the changed fields the child uses, and
+produce a representation of the actual selected request. That support
+has to come from the parent and the witnessed parameter replies. Simply
+normalizing in the selected telescope and recording the resulting forest
+does not give the requisite decrease. Exact Boolean replies remain a
+separate local preservation obligation.
+
 ## Open work for the all-LN comparator
 
 1. **Discharge the guards reached by a semantic task.** `coupled_certified_head_progress_from_reached_guards` and `encoded_prefix_comparison_from_reached_guards` give a second route to the environment theorem. The induction in `coupled_progress_from_large_operand_guards` supplies all smaller semantic tasks to structural comparison, head exposure of both operands, and eta-carrier inference. This includes changed-telescope motives: after parameter agreement, `case_motive_semantic_descent` gives each selected return certificate a strictly smaller normal form than its enclosing case. `infer_queried_carrier_or_wait` records exposures inside the carrier worker and `semantic_eta_carrier_progress` also handles exposure of the carrier it returns.
