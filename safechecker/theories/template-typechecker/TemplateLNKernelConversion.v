@@ -39171,6 +39171,94 @@ Proof.
   lia.
 Qed.
 
+(* A beta step under the remaining arguments costs one beta node and
+   one application node per remaining argument. The contractum's
+   certificate accounts for all subsequent normalization. *)
+Local Lemma retained_spine_beta_normal Γ f na sa sb A B a
+    name s r D E body args U n T nT u
+    (framed : whred Σ Γ
+      (mkApps (tApp na sa sb A B f a) args)
+      (mkApps (tApp na sa sb A B (tLambda name s r D E body) a) args))
+    (typed : typing Σ Γ (mkApps (tApp na sa sb A B f a) args) U)
+    (tail : deep_normal Σ Γ (mkApps (subst10 a body) args) n T nT u) :
+  {normal : deep_normal Σ Γ (mkApps (tApp na sa sb A B f a) args) n T nT u &
+    certified_derivation_size _ normal <= certified_derivation_size _ tail +
+      certified_derivation_size _ framed + S (length args)}.
+Proof.
+  pose (beta := dn_beta Σ Γ na sa sb A B name s r D E body a).
+  destruct (retained_spine_step_size _ _ _ args beta) as [step size].
+  change (certified_derivation_size _ step = 1 + length args) in size.
+  pose (one := dn_red_step Σ Γ _ _ _ step (dn_red_refl Σ Γ _)).
+  pose (computed := PCUICCertifiedHeadComputation.certified_whred_computation
+    wfΣ hNorm hInj hHeads
+    (PCUICCertifiedNormalComputation.certified_type_computation wfΣ hNorm hInj hHeads hComparison)
+    (PCUICCertifiedNormalComputation.certified_args_computation wfΣ hNorm hInj hHeads hComparison)
+    _ _ _ _ framed typed).
+  destruct (PCUICComputationalNormalCertification.ComputationalCertification.computation_red_sound
+    wfΣ hNorm hInj hHeads computed typed) as [at_lambda _].
+  destruct (case_definition_certified_normal Γ _ _ one U n T nT u at_lambda tail)
+    as [after_prefix beta_bound].
+  change (S (certified_derivation_size _ after_prefix) <= certified_derivation_size _ tail +
+    S (certified_derivation_size _ step + 1)) in beta_bound.
+  destruct (case_definition_certified_normal Γ _ _ framed U n T nT u typed after_prefix)
+    as [normal bound].
+  exists normal. lia.
+Qed.
+
+(* The certificate for the instantiated body may come from the retained
+   argument for an identity body, or from the retained body when the
+   binder is unused. The frame and beta steps require their own budget. *)
+Lemma selected_definition_application_beta_heads
+    Λ target rank fields nctx (extension : deep_context Σ Λ fields nctx)
+    (view : ranked_context (Σ := Σ) Λ target) (runtime : retained_runtime_context target rank)
+    f U allowance i decl body
+    na sa sb A B a name s r D E lambda_body args V
+    v n T nT u
+    (typed : typing Σ (target ,,, fields) f U)
+    (prefix : whred Σ (Λ ,,, fields) f (tRel i))
+    (bounded : certified_derivation_size _ prefix <= S allowance)
+    (lookup : nth_error fields i = Some decl) (defined : decl.(decl_body) = Some body)
+    (relevant : decl.(decl_sort) <> sSProp)
+    (lambda_red : whred Σ (Λ ,,, fields) f (tLambda name s r D E lambda_body))
+    (application_typed : typing Σ (Λ ,,, fields) (mkApps (tApp na sa sb A B f a) args) V)
+    (contractum : mkApps (subst10 a lambda_body) args = v)
+    (tail : deep_normal Σ (Λ ,,, fields) v n T nT u)
+    (nonproof : Sort.is_sprop u = false) :
+  {under_rank : nat & {under : retained_runtime_context (target ,,, fields) under_rank &
+    {function_head : template_head_task (Σ := Σ) (Λ ,,, fields) f &
+     {carrier : template_head_task (Σ := Σ) (Λ ,,, fields) T &
+      {rebuilt : deep_normal Σ (Λ ,,, fields) (mkApps (tApp na sa sb A B f a) args) n T nT u &
+       {subject : template_head_task (Σ := Σ) (Λ ,,, fields)
+         (mkApps (tApp na sa sb A B f a) args) &
+       under_rank + (template_head_task_size carrier + template_head_task_size subject) <
+         rank + certified_derivation_size _ extension + allowance +
+         S (length args) *
+           TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length
+             (head_task_red function_head) +
+         (certified_derivation_size _ tail + S (length args))}}}}}}.
+Proof.
+  pose (first := mk_app_annot na sa sb A B a).
+  destruct (selected_definition_application_prefix Λ target rank fields nctx extension view runtime
+    f U allowance i decl body (first :: args) typed prefix bounded lookup defined relevant)
+    as (under_rank & under & function_carrier & function_head & framed & size & room).
+  pose proof (same := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj
+    (head_task_red function_head) (head_task_stop function_head) lambda_red
+    (dn_whnf_lambda Σ (Λ ,,, fields) name s r D E lambda_body)).
+  assert (lifted :
+    {red : whred Σ (Λ ,,, fields) (mkApps (tApp na sa sb A B f a) args)
+      (mkApps (tApp na sa sb A B (tLambda name s r D E lambda_body) a) args) &
+     certified_derivation_size _ red = certified_derivation_size _ framed}).
+  { generalize framed. rewrite same. intro red. exists red. reflexivity. }
+  destruct lifted as [red same_size].
+  subst v.
+  destruct (retained_spine_beta_normal (Λ ,,, fields) f na sa sb A B a
+    name s r D E lambda_body args V n T nT u red application_typed tail) as [normal normal_size].
+  destruct (retained_value_head_pair _ _ _ _ _ _ normal nonproof)
+    as (carrier & subject & smaller).
+  cbn [length] in room.
+  exists under_rank, under, function_head, carrier, normal, subject. lia.
+Qed.
+
 Local Lemma sorted_value_carrier_form Γ t n A nA s r (value : deep_normal Σ Γ t n A nA s)
     (typed : typing Σ Γ t (tSort r)) :
   exists u, nf_strip_up nA = nfSort u.

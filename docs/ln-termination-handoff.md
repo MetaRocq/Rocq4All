@@ -230,12 +230,26 @@ step keeps its original certificate, including any singleton guard
 evidence. The strict selected-telescope budget for the carrier and
 function therefore extends to this prefix with exactly that additional
 cost. This accounts for reaching the exposed function under the spine.
-The application budget must supply the extra frame cost. The
-continuation still needs its own bound, for example when beta
-reduction instantiates the function with an argument.
+The application budget must supply the extra frame cost.
+`selected_definition_application_beta_heads` extends the accounting
+through a beta step when a retained certificate is available for the
+instantiated body applied to the remaining arguments. It adds that
+certificate's size and one node for beta plus one node per remaining
+argument. The result retains a certificate for the entire application
+and strictly bounds its carrier and subject head tasks together.
+For an identity body the tail is the argument applied to the remaining
+spine. For a body that ignores its binder, the tail is the unlifted
+body applied to that spine. When the spine is empty, a certificate
+already available in the selected context for the argument or unlifted
+body can be reused directly. General dependent substitution
+still needs a bound on the instantiated certificate inherited from the
+earlier comparison. Even substitution by a relative `tRel i` sends both
+indices `0` and `S i` to `i` in the full binder context. The
+size-preserving renaming theorem requires an injective map, so this
+substitution needs separate certificate evidence.
 Validation passed for `TemplateLNConversionTests` and `Driver`
-(`framed-prefix-final.log`). The assumptions audit found only baseline
-assumptions (`framed-prefix-audit.log`).
+(`retained-beta-final.log`). The assumptions audit found only baseline
+assumptions (`retained-beta-audit.log`).
 
 A structural alternative is to relate segment starts through retained
 certificate forests. This requires a representation in which the selected
