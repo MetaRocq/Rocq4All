@@ -1,3 +1,29 @@
+**RESUME HERE (run 199, 2026-12-07).** Base 7cd0012b6. T0 done; T1 NOT started. The brief's stop condition was hit: the approved hypotheses cannot be supplied where the β typing is needed. This commit changes no `.v` file. The native line is unchanged from run 198: `gate {7,12,15,25} | cert {21} nkeys=37 keyfails={15,18}` (not re-measured, since no code changed). Tags: [B] built, [M] measured, [I] inferred.
+
+1. **[I] T0(i), Pi-injectivity.**
+   - `type_ctor_inj_product_injective` (pcuic `Conversion/PCUICNormalInjectivity.v:654`), under `hInj : DeepTypeCtorInjStatement Σ`.
+   - Its source is the `dtca_Prod` case of `DeepTypeCtorInjStatement` (same file, :117).
+2. **[I] T0(ii), typed β.** It EXISTS, so no general subject reduction is needed.
+   - `beta_step_comparison_injective` (pcuic `Conversion/PCUICComputationalNormalSound.v:209`), with arguments `wfΣ (hNorm : DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ)`.
+   - It states: `Σ ⨾ Γ ⊢ tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a : T -> Σ ⨾ Γ ⊢ tApp .. ≡ b{0:=a} : T`, and it allows differing λ annotations.
+   - Together with the conv_App congruence and `conv_typing` (`PCUICAnnotatedCumulTyping.v:195`), this would type the contracted indices: a local typed-β argument, of the size the brief accepts.
+3. **[I] BLOCKER: placement.** The hypotheses are needed at the wrong environment.
+   - The zeta image is typed (`mvp_zeta_on_inductive`, used at ModelNestedEnv.v:1891/3638/4261) in the stage environment `arities_env (mk_global_env univs rest retro, md.(ind_universes)) kn md`. That is the prefix `rest` before `kn`, plus `kn` declared as `arities_decl md` (no constructors), at the BLOCK's universe declaration.
+   - So `beta_step_comparison_injective` needs `DeepNormalizationIn` / `DeepTypeCtorInjStatement` for THAT environment, once per block. The gate-side lead check (`mvp_lead_instb_g`) runs at the same stage.
+   - The 17 public theorems quantify over the full `Σ`. The stage environment is not a sub-environment of `Σ`: `kn` has a different declaration there and the universe context is `ind_universes`, not `Σ.2`.
+   - pcuic has NO lemma that produces or transfers either class: it has no weakening, no strengthening and no arities-env instance. I grepped every occurrence; all of them are consumers.
+   - Hence adding "exactly these two hypotheses" (on `Σ`) to the public statements gives nothing usable.
+   - Making it usable needs a different hypothesis shape, e.g. "for every block `kn` of `Σ.1` with prefix `rest`, `DeepNormalizationIn (arities_env (rest, ind_universes) kn md)` and the same for `DeepTypeCtorInjStatement`". That shape is NOT approved, so this run stopped.
+   - The setmodel files that already carry these hypotheses (ModelNestedMarker, ModelNestedLawfulSlices, ...) are off the public path. None of them feeds `nested_env_model*`.
+4. **Options for the user (sizes are GUESSES; basis: the zeta typing files are 313+117 lines and `mvp_nbeta2_sound` is about 30 lines).**
+   - (P) Approve the per-stage hypothesis family above as a premise of the public theorems, threaded to the zeta typing at the three ModelNestedEnv sites.
+     - Estimate: 500-900 lines. That is the β traversal of the indices plus its typing through conv_App/ctx_inst congruence (300-500), the model side (`zt_cindices` conditional on tsat, membership from the context, 150-300), and threading.
+   - (H) Hypothesis-free route: extend `mvp_lrel` (NestedMvpBetaChain.v, used by `mvp_nbeta2`, whose soundness takes NO hNorm/hInj) with an inductive-application arm, so that the λ codomain `list@{970} (up term)` relates to the node's `list@{625} term`.
+     - This only works if the universe oracle proves the needed relation between BasicAst.625 and List.970. If the let body typechecks, the constraints may force it; that is NOT probed.
+     - Estimate: 150-300 lines for the arm and its soundness, plus the same β traversal and model work as (P), without hypotheses.
+     - Probe first: about 1 h, by adding an oracle query to the scratch driver.
+   - (C) Leave gate 15 failing.
+
 **RESUME HERE (run 198, 2026-12-07).** Base 564dbfc6a. Step 3 (option O2, approved) is LANDED with full proofs. Step 4 STOPPED by the brief's stop condition (it needs general subject reduction / Pi-injectivity). Archives are in `design/r198/`. Tags: [B] built/proved, [M] measured, [I] inferred.
 
 Native line (`OCAMLRUNPARAM=o=120`, interleaved, load 4.7-5.1), from `design/r198/runs-step3.txt`:
