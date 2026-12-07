@@ -1,3 +1,19 @@
+**RESUME HERE (run 200, 2026-12-07).** Base 22d13f2ea. Scratch-only run; no `.v` changed. Route (H) is VIABLE. Note: `design/R200-beta-oracle.md`. Archives: `design/r200/`. Tags: [M] measured, [I] inferred, [G] guess.
+
+1. **[M] T1.** The redex (convSpec0 ctor 21, index 1) has node `B = list@{625} term` at `0⊔625` and λ `B' = list@{970} (up[625→970] term)` at `0⊔970`.
+   - The only universe fact needed is **BasicAst.625 ≤ List.970** (leq, from the app annotation to the λ annotation; no eq).
+   - The chain is `conv_Sym (conv_up_Ind)`, then `sch_lower`, then `sch_resort`.
+   - `upb(625,970)` is true in PT181 (`orct181`) and in o=base. `leq0_universe_check` on cs_U gives 625≤970 true and 970≤625 false.
+   - The existing `mvp_cv_rup (Γ,x:A) sB' B B'` (NestedMvpConvRup, run 116) returns TRUE on this redex. No new table pair is needed.
+2. **[M] T2.** I simulated an oracle-checked β of let-bound λ heads in `mvp_zeta_ctor` (driver hook, check `bdom && (lrel || (seqb sT sB && cv_rup))`).
+   - Result: **`gate {7,12,25} | cert {21} nkeys=37 keyfails={15,18}`** at 24.5/24.4/24.6 s gate and 11.3/11.2/11.3 s cert.
+   - The run-198 exe gives 23.2/23.0/23.0 and 11.0/11.0/11.1 (o=120, interleaved, load 3.8-4.2). That is +6% gate and +2% cert.
+   - Negative control (empty oracle): gate 15 fails again.
+3. **[I] T3.** `mvp_nbeta3_sound` is a copy of `mvp_nbeta2_sound`, with the chain headed by `mvp_cv_rup_sound`. It needs no hNorm, no hInj and no Pi-injectivity.
+   - Gaps: (a) ctx_inst transport for dependent index telescopes (convSpec0 is non-dependent; add a guard); (b) model β needs `⟦a⟧∈⟦A'⟧`, from tsat because the argument is a telescope variable; (c) placement: `mvp_zeta_gd` has no env/oracle, so lk + oracle, or env universes for `mvp_orc_check`, must be threaded to it.
+   - [G] Estimate: 450-900 lines. Everything is within the approved list.
+4. **Next.** Decide the placement option ((a) thread the gate oracle with `mvp_up_sound` at the stage env, or (b) use `mvp_orc_check` on the stage env's constraints). Then build in this order: nbeta3 + soundness, image typing, model, threading.
+
 **RESUME HERE (run 199, 2026-12-07).** Base 7cd0012b6. T0 done; T1 NOT started. The brief's stop condition was hit: the approved hypotheses cannot be supplied where the β typing is needed. This commit changes no `.v` file. The native line is unchanged from run 198: `gate {7,12,15,25} | cert {21} nkeys=37 keyfails={15,18}` (not re-measured, since no code changed). Tags: [B] built, [M] measured, [I] inferred.
 
 1. **[I] T0(i), Pi-injectivity.**
