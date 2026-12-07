@@ -39402,24 +39402,28 @@ Proof.
     + exact (ih _ extension1 i).
 Qed.
 
+Local Lemma single_definition_cost (costs : list nat) i cost :
+  nth_error costs i = Some cost ->
+  cost <= fold_right Nat.add 0 costs.
+Proof.
+  induction costs as [|entry costs ih] in i |- *; destruct i; cbn;
+    intro found; try discriminate.
+  - injection found as <-. lia.
+  - specialize (ih _ found). lia.
+Qed.
+
 Local Lemma distinct_definition_costs (costs : list nat) i j left right :
   i <> j ->
   nth_error costs i = Some left ->
   nth_error costs j = Some right ->
   left + right <= fold_right Nat.add 0 costs.
 Proof.
-  assert (single : forall costs k cost, nth_error costs k = Some cost ->
-    cost <= fold_right Nat.add 0 costs).
-  { intro entries. induction entries as [|cost entries ih]; intros [|k] value found;
-      cbn in found |- *; try discriminate.
-    - injection found as <-. lia.
-    - specialize (ih _ _ found). lia. }
   induction costs as [|cost costs ih] in i, j |- *.
   - destruct i; discriminate.
   - destruct i as [|i], j as [|j]; cbn; intros distinct foundL foundR.
     + contradiction.
-    + injection foundL as <-. specialize (single _ _ _ foundR). lia.
-    + injection foundR as <-. specialize (single _ _ _ foundL). lia.
+    + injection foundL as <-. specialize (single_definition_cost _ _ _ foundR). lia.
+    + injection foundR as <-. specialize (single_definition_cost _ _ _ foundL). lia.
     + assert (different : i <> j) by congruence.
       specialize (ih _ _ different foundL foundR). lia.
 Qed.
@@ -39462,6 +39466,141 @@ Proof.
     _ _ _ _ red source).
   exact (fst (PCUICComputationalNormalCertification.ComputationalCertification.computation_red_sound
     wfΣ hNorm hInj hHeads computed source)).
+Qed.
+
+Local Definition retained_reduction_snoc_statement j
+    (certificate : certified_derivation Σ j) : Type :=
+  match j as j' return certified_derivation Σ j' -> Type with
+  | nj_red Γ t u => fun prefix =>
+    forall v (step : whred1 Σ Γ u v),
+      {red : whred Σ Γ t v &
+        certified_derivation_size _ red =
+          certified_derivation_size _ prefix + S (certified_derivation_size _ step) /\
+        TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length red =
+          S (TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length prefix)}
+  | _ => fun _ => unit
+  end certificate.
+
+Local Lemma retained_reduction_snoc j (certificate : certified_derivation Σ j) :
+  retained_reduction_snoc_statement j certificate.
+Proof.
+  induction certificate; cbn [retained_reduction_snoc_statement] in *; try exact tt.
+  - intros endpoint step. exists (dn_red_step Σ Γ _ _ _ step (dn_red_refl Σ Γ endpoint)).
+    rewrite size_red_step.
+    change (S (certified_derivation_size _ step + 1) =
+            1 + S (certified_derivation_size _ step) /\ 1 = 1).
+    split; [lia|reflexivity].
+  - intros endpoint step. destruct (IHcertificate2 endpoint step) as (tail & size & steps).
+    exists (dn_red_step Σ Γ _ _ _ certificate1 tail).
+    split.
+    + rewrite !size_red_step, size. lia.
+    + change (S (TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length tail) =
+        S (S (TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length certificate2))).
+      now rewrite steps.
+Qed.
+
+(* Once a certified function trace is supplied, the only stored body
+   certificate used here belongs to the beta continuation. *)
+Local Lemma retained_application_contractum_at_cost
+    Γ fields nctx (extension : deep_context Σ Γ fields nctx)
+    f a V allowance j decl body_tail na sa sb A B name s r D E body args
+    (application_typed : typing Σ (Γ ,,, fields) (mkApps (tApp na sa sb A B f a) args) V)
+    (function_red : whred Σ (Γ ,,, fields) f (tLambda name s r D E body))
+    (contractum_prefix : whred Σ (Γ ,,, fields) (mkApps (subst10 a body) args) (tRel j))
+    (bounded : certified_derivation_size _ contractum_prefix <= S allowance)
+    (lookup : nth_error fields j = Some decl)
+    (defined : decl.(decl_body) = Some body_tail)
+    (relevant : decl.(decl_sort) <> sSProp) :
+  {cost : nat & {n : normal_form & {nA : normal_form &
+   {value : deep_normal Σ (Γ ,,, fields) (mkApps (tApp na sa sb A B f a) args)
+     n (lift0 (S j) decl.(decl_type)) nA decl.(decl_sort) &
+    nth_error (selected_definition_costs extension) j = Some cost /\
+    certified_derivation_size _ value <=
+      cost + allowance + certified_derivation_size _ function_red +
+      S (length args) * TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length
+        function_red + S (length args)}}}}.
+Proof.
+  destruct (retained_spine_reduction _ function_red (mk_app_annot na sa sb A B a :: args))
+    as [framed size].
+  pose proof (at_lambda := typing_after_certified_head_reduction _ _ _ _ framed application_typed).
+  pose (beta := dn_beta Σ (Γ ,,, fields) na sa sb A B name s r D E body a).
+  destruct (retained_spine_step_size _ _ _ args beta) as [beta_under_spine _].
+  pose (beta_trace := dn_red_step Σ (Γ ,,, fields) _ _ _ beta_under_spine
+    (dn_red_refl Σ (Γ ,,, fields) _)).
+  pose proof (contractum_typed := typing_after_certified_head_reduction
+    _ _ _ _ beta_trace at_lambda).
+  destruct (rebuild_selected_definition_at_cost Γ fields nctx extension j decl body_tail
+    (mkApps (subst10 a body) args) V allowance contractum_typed contractum_prefix bounded
+    lookup defined relevant) as (cost & n & nA & contractum & at_cost & size_tail).
+  destruct (retained_spine_beta_normal (Γ ,,, fields) f na sa sb A B a
+    name s r D E body args V n _ nA _ framed application_typed contractum) as [value size_value].
+  change (certified_derivation_size
+    (nj_red (Γ ,,, fields) (mkApps (tApp na sa sb A B f a) args)
+      (mkApps (tApp na sa sb A B (tLambda name s r D E body) a) args)) framed =
+    certified_derivation_size _ function_red +
+    S (length args) * TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length function_red) in size.
+  exists cost, n, nA, value. split; [exact at_cost|lia].
+Qed.
+
+(* A stored syntactic lambda in function position costs one delta step.
+   The continuation can use the certificate of that same definition. *)
+Lemma selected_stored_lambda_application_budget
+    Γ target rank fields nctx (extension : deep_context Σ Γ fields nctx)
+    (view : ranked_context (Σ := Σ) Γ target)
+    (runtime : retained_runtime_context target rank)
+    f a V allowance_f allowance_body i j decl_f decl_tail stored_function stored_contractum
+    na sa sb A B name s r D E body args
+    (application_typed : typing Σ (Γ ,,, fields) (mkApps (tApp na sa sb A B f a) args) V)
+    (function_prefix : whred Σ (Γ ,,, fields) f (tRel i))
+    (contractum_prefix : whred Σ (Γ ,,, fields) (mkApps (subst10 a body) args) (tRel j))
+    (function_bounded : certified_derivation_size _ function_prefix <= S allowance_f)
+    (contractum_bounded : certified_derivation_size _ contractum_prefix <= S allowance_body)
+    (function_lookup : nth_error fields i = Some decl_f)
+    (contractum_lookup : nth_error fields j = Some decl_tail)
+    (function_defined : decl_f.(decl_body) = Some stored_function)
+    (contractum_defined : decl_tail.(decl_body) = Some stored_contractum)
+    (lambda : lift0 (S i) stored_function = tLambda name s r D E body)
+    (contractum_relevant : decl_tail.(decl_sort) <> sSProp) :
+  let under_rank := rank + case_context_cost extension in
+  {under : retained_runtime_context (target ,,, fields) under_rank &
+   {n : normal_form & {nA : normal_form &
+    {value : deep_normal Σ (Γ ,,, fields) (mkApps (tApp na sa sb A B f a) args)
+      n (lift0 (S j) decl_tail.(decl_type)) nA decl_tail.(decl_sort) &
+     {carrier : template_head_task (Σ := Σ) (Γ ,,, fields) (lift0 (S j) decl_tail.(decl_type)) &
+      {subject : template_head_task (Σ := Σ) (Γ ,,, fields) (mkApps (tApp na sa sb A B f a) args) &
+       under_rank + certified_derivation_size _ value <
+         rank + certified_derivation_size _ extension + allowance_f + allowance_body + 3 +
+           S (length args) *
+             S (TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length
+                  function_prefix) + S (length args) /\
+       template_head_task_size carrier + template_head_task_size subject <
+         certified_derivation_size _ value}}}}}}.
+Proof.
+  cbv zeta.
+  assert (found : nth_error (Γ ,,, fields) i = Some decl_f).
+  { unfold app_context. rewrite nth_error_app1; [exact function_lookup|].
+    apply nth_error_Some. now rewrite function_lookup. }
+  assert (unfolds : whred1 Σ (Γ ,,, fields) (tRel i) (tLambda name s r D E body)).
+  { rewrite <- lambda. apply dn_rel. rewrite found.
+    change (Some (decl_body decl_f) = Some (Some stored_function)).
+    now rewrite function_defined. }
+  destruct (retained_reduction_snoc _ function_prefix _ unfolds) as (function_red & size & steps).
+  rewrite (TemplateConversionComparisonRanks.TemplateConversionCertificateRenameSize.any_rel_step_size
+    i _ unfolds) in size.
+  destruct (retained_application_contractum_at_cost Γ fields nctx extension
+    f a V allowance_body j decl_tail stored_contractum na sa sb A B name s r D E body args
+    application_typed function_red contractum_prefix contractum_bounded
+    contractum_lookup contractum_defined contractum_relevant)
+    as (cost & n & nA & value & at_cost & size_value).
+  pose proof (room := single_definition_cost _ _ _ at_cost).
+  pose proof (extension_size := selected_definition_costs_bound Γ fields nctx extension).
+  assert (nonproof : Sort.is_sprop decl_tail.(decl_sort) = false).
+  { destruct (decl_sort decl_tail); try reflexivity; contradiction. }
+  destruct (retained_value_head_pair _ _ _ _ _ _ value nonproof) as (carrier & subject & head_room).
+  exists (runtime_context_extend_at_cost _ _ _ extension target rank view runtime),
+    n, nA, value, carrier, subject.
+  split; [|exact head_room].
+  rewrite steps in size_value. lia.
 Qed.
 
 (* A common reduct would give one term both the product carrier and its
@@ -39545,48 +39684,32 @@ Proof.
   pose proof (same := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj
     (head_task_red function_head) (head_task_stop function_head) lambda
     (dn_whnf_lambda Σ (Γ ,,, fields) name s r D E body)).
-  destruct (retained_spine_reduction _ (head_task_red function_head)
-    (mk_app_annot na sa sb A B a :: args)) as [framed size].
-  change (certified_derivation_size _ framed = certified_derivation_size _ (head_task_red function_head) +
-    S (length args) * TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length
-      (head_task_red function_head)) in size.
   assert (lifted :
-    {red : whred Σ (Γ ,,, fields) (mkApps (tApp na sa sb A B f a) args)
-      (mkApps (tApp na sa sb A B (tLambda name s r D E body) a) args) &
-     certified_derivation_size _ red = certified_derivation_size _ framed}).
-  { generalize framed. rewrite same. intro red. exists red. reflexivity. }
-  destruct lifted as [red same_size].
-  pose proof (at_lambda := typing_after_certified_head_reduction _ _ _ _ red application_typed).
-  pose (beta := dn_beta Σ (Γ ,,, fields) na sa sb A B name s r D E body a).
-  destruct (retained_spine_step_size _ _ _ args beta) as [beta_under_spine _].
-  pose (beta_trace := dn_red_step Σ (Γ ,,, fields) _ _ _ beta_under_spine
-    (dn_red_refl Σ (Γ ,,, fields) _)).
-  pose proof (contractum_typed := typing_after_certified_head_reduction
-    _ _ _ _ beta_trace at_lambda).
-  destruct (rebuild_selected_definition_at_cost Γ fields nctx extension j decl_tail
-    stored_contractum (mkApps (subst10 a body) args) V allowance_body contractum_typed
-    contractum_prefix contractum_bounded contractum_lookup contractum_defined contractum_relevant)
-    as (cost_body & n & nA & contractum & at_body & size_body).
+    {red : whred Σ (Γ ,,, fields) f (tLambda name s r D E body) &
+     certified_derivation_size _ red = certified_derivation_size _ (head_task_red function_head) /\
+     TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length red =
+       TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length (head_task_red function_head)}).
+  { generalize (head_task_red function_head). rewrite same.
+    intro red. exists red. split; reflexivity. }
+  destruct lifted as (red & same_size & same_length).
+  destruct (retained_application_contractum_at_cost Γ fields nctx extension
+    f a V allowance_body j decl_tail stored_contractum na sa sb A B name s r D E body args
+    application_typed red contractum_prefix contractum_bounded
+    contractum_lookup contractum_defined contractum_relevant)
+    as (cost_body & n & nA & value & at_body & size_value).
   pose proof (both := distinct_definition_costs _ _ _ _ _ distinct at_f at_body).
   pose proof (extension_size := selected_definition_costs_bound Γ fields nctx extension).
-  destruct (retained_spine_beta_normal (Γ ,,, fields) f na sa sb A B a
-    name s r D E body args V n _ nA _ red application_typed contractum)
-    as [value size_value].
   assert (nonproof_tail : Sort.is_sprop decl_tail.(decl_sort) = false).
   { destruct (decl_sort decl_tail); try reflexivity; contradiction. }
   destruct (retained_value_head_pair _ _ _ _ _ _ value nonproof_tail) as (carrier & subject & smaller).
   exists (runtime_context_extend_at_cost _ _ _ extension target rank view runtime),
     function_head, n, nA, value, carrier, subject.
   split; [|exact smaller].
-  assert (frame_room : certified_derivation_size _ red <=
-    cost_f + allowance_f +
-    S (length args) * TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length
-      (head_task_red function_head)).
-  { change (template_head_task_size function_carrier +
-      (certified_derivation_size _ (head_task_red function_head) +
-       certified_derivation_size _ (head_task_stop function_head)) <
-      certified_derivation_size _ function) in smaller_f.
-    lia. }
+  change (template_head_task_size function_carrier +
+    (certified_derivation_size _ (head_task_red function_head) +
+     certified_derivation_size _ (head_task_stop function_head)) <
+    certified_derivation_size _ function) in smaller_f.
+  rewrite same_size, same_length in size_value.
   lia.
 Qed.
 

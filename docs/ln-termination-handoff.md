@@ -329,9 +329,17 @@ A bounded prefix from this continuation to a selected definition
 at an index distinct from the function read then supplies its
 retained certificate. The frame surcharge is one node per argument
 per function step, and the beta surcharge is one node plus the
-length of the trailing spine. A continuation without a bounded
-read of a distinct stored definition still needs an inherited
-certificate bound.
+length of the trailing spine.
+
+`selected_stored_lambda_application_budget` also covers a read of the
+same definition when the function slot stores a syntactic lambda.
+The bounded prefix and a single delta step expose the lambda, leaving
+the stored body certificate available to fund the beta continuation.
+The result still bounds the full application certificate and both
+retained head tasks. If exposing the function requires more than this
+delta step, the argument needs an independent bound for the longer
+function trace or a distinct definition read. Continuations without
+a bounded definition read still need an inherited certificate bound.
 
 The private overlay build passed `TemplateLNConversionTests` and
 `Driver` (`definition-weights-final.log`). The new theorem uses only
@@ -340,3 +348,7 @@ baseline assumptions (`definition-weights-audit.log`).
 The generalized contractum budget passed `TemplateLNConversionTests`
 and `Driver` (`application-contractum-final.log`). All three audited
 lemmas use only baseline assumptions (`application-contractum-audit.log`).
+
+The stored-lambda budget passed `TemplateLNConversionTests` and `Driver`
+(`stored-lambda-final.log`). The theorem uses only baseline assumptions
+(`stored-lambda-audit.log`).
