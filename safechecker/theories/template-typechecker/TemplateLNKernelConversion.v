@@ -39468,6 +39468,220 @@ Proof.
     wfΣ hNorm hInj hHeads computed source)).
 Qed.
 
+(* Beta and zeta steps determined by the term alone can be replayed
+   after a context change. The cost includes application frames. *)
+Inductive syntactic_head_prefix : term -> term -> nat -> Type :=
+| syntactic_head_refl t : syntactic_head_prefix t t 0
+| syntactic_head_step t u v cost rest :
+    case_definition_reduct t = Some (u, cost) ->
+    syntactic_head_prefix u v rest ->
+    syntactic_head_prefix t v (S cost + rest).
+
+Local Lemma syntactic_head_prefix_replays Γ t v cost
+    (prefix : syntactic_head_prefix t v cost) U :
+  typing Σ Γ t U ->
+  {red : whred Σ Γ t v &
+    certified_derivation_size _ red = S cost}.
+Proof.
+  induction prefix as [t|t u v cost rest computed prefix before]; intro typed.
+  - exists (dn_red_refl Σ Γ t). reflexivity.
+  - destruct (case_definition_reduct_sound Γ t u cost U typed computed)
+      as (step & size_step & converted).
+    destruct (before (conv_typing wfΣ Γ _ _ _ converted).2) as [red size_red].
+    exists (dn_red_step Σ Γ t u v step red).
+    rewrite size_red_step, size_step, size_red. lia.
+Qed.
+
+Local Lemma syntactic_head_prefix_cost Γ t v cost
+    (prefix : syntactic_head_prefix t v cost) U
+    (typed : typing Σ Γ t U)
+    w (red : whred Σ Γ t w) (stopped : whnf Σ Γ w) :
+  S cost <= certified_derivation_size _ red.
+Proof.
+  induction prefix as [t|t u v cost rest computed prefix before] in w, red, stopped, typed |- *.
+  - apply certified_derivation_size_positive.
+  - destruct (case_definition_reduct_sound Γ t u cost U typed computed)
+      as (step & size_step & converted).
+    depelim red.
+    + exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj stopped step).
+    + pose proof (same := PCUICNormalComplete.weak_head_step_unique
+        wfΣ hNorm hInj _ _ _ _ red1 step).
+      subst u. pose proof (first := case_definition_step_size _ red1 _ _ computed).
+      specialize (before (conv_typing wfΣ Γ _ _ _ converted).2 _ red2 stopped).
+      rewrite size_red_step. lia.
+Qed.
+
+Local Lemma retained_stationary_sort Γ u U (typed : typing Σ Γ (tSort u) U) :
+  {value : deep_normal Σ Γ (tSort u) (nfSort u) (tSort (Sort.super u))
+      (nfSort (Sort.super u)) (Sort.super (Sort.super u)) &
+    certified_derivation_size _ value = 9}.
+Proof.
+  pose proof (formed := typing_wf_local typed).
+  pose proof (valid := PCUICErasureNormalDeterminism.inversion_Sort_wf
+    wfΣ hNorm hInj hComparison typed).
+  pose (s := Sort.super u).
+  pose (typed_sort := type_Sort Σ Γ u formed valid).
+  pose (typed_carrier := type_Sort Σ Γ s formed (wf_sort_super valid)).
+  pose (carrier := dn_type_sort Σ Γ s (Sort.super s) typed_carrier (normal_sort_eqb_refl Σ _)).
+  pose (carrier_red := dn_red_type Σ Γ (tSort s) (tSort s) (Sort.super s) typed_carrier
+    (dn_red_refl Σ Γ _) (dn_whnf_sort Σ Γ s) (conv_refl_sort typed_carrier)).
+  pose (value_red := dn_red_term Σ Γ (tSort u) (tSort u) (tSort s) (Sort.super s)
+    typed_carrier typed_sort (dn_red_refl Σ Γ _) (dn_whnf_sort Σ Γ u)
+    (conv_refl_sort typed_sort)).
+  exists (dn_normal_red Σ Γ _ _ _ _ _ _ _ carrier_red value_red
+    (dn_normal_sort Σ Γ u s (Sort.super s) typed_sort carrier (normal_sort_eqb_refl Σ _))
+    (PCUICCertifiedHeadExposure.super_sort_not_sprop s)).
+  reflexivity.
+Qed.
+
+Local Lemma normal_whnf_has_child Γ t n A nA s
+    (value : deep_normal_whnf Σ Γ t n A nA s) :
+  2 <= certified_derivation_size _ value.
+Proof.
+  depelim value.
+  all: first
+    [ match goal with child : certified_derivation _ _ |- _ =>
+        change (2 <= Datatypes.S (certified_derivation_size _ child));
+        pose proof (certified_derivation_size_positive _ child); lia
+      end
+    | match goal with
+      | a : certified_derivation _ _, b : certified_derivation _ _ |- _ =>
+        change (2 <= Datatypes.S (certified_derivation_size _ a + certified_derivation_size _ b));
+        pose proof (certified_derivation_size_positive _ a); lia
+      end
+    | match goal with
+      | a : certified_derivation _ _, b : certified_derivation _ _,
+        c : certified_derivation _ _ |- _ =>
+        change (2 <= Datatypes.S (certified_derivation_size _ a + certified_derivation_size _ b +
+                        certified_derivation_size _ c));
+        pose proof (certified_derivation_size_positive _ a); lia
+      end
+    | match goal with
+      | a : certified_derivation _ _, b : certified_derivation _ _,
+        c : certified_derivation _ _, d : certified_derivation _ _ |- _ =>
+        change (2 <= Datatypes.S (certified_derivation_size _ a + certified_derivation_size _ b +
+                        certified_derivation_size _ c + certified_derivation_size _ d));
+        pose proof (certified_derivation_size_positive _ a); lia
+      end ].
+Qed.
+
+Local Lemma retained_sort_endpoint_room Γ t n A nA s
+    (value : deep_normal Σ Γ t n A nA s)
+    (relevant : Sort.is_sprop s = false)
+    u (red : whred Σ Γ t (tSort u)) :
+  {subject_red : whred Σ Γ t (tSort u) &
+    certified_derivation_size _ subject_red + 8 <= certified_derivation_size _ value}.
+Proof.
+  depelim value; [|discriminate relevant].
+  depelim value2.
+  pose proof (same := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj
+    value2_1 value2_2 red (dn_whnf_sort Σ Γ u)).
+  subst t'.
+  exists value2_1.
+  pose proof (endpoint := normal_whnf_has_child _ _ _ _ _ _ value3).
+  depelim value1.
+  pose proof (carrier_red := certified_derivation_size_positive _ value1_1).
+  pose proof (carrier_stop := certified_derivation_size_positive _ value1_2).
+  pose proof (subject_stop := certified_derivation_size_positive _ value2_2).
+  change (certified_derivation_size _ value2_1 + 8 <=
+    S (S (certified_derivation_size _ value1_1 + certified_derivation_size _ value1_2) +
+      S (certified_derivation_size _ value2_1 + certified_derivation_size _ value2_2) +
+      certified_derivation_size _ value3)).
+  lia.
+Qed.
+
+(* The retained source value pays for the same syntactic trace and the
+   canonical sort endpoint in a different telescope. *)
+Lemma retained_syntactic_sort_across_contexts Γ Δ t u cost U V n A nA s
+    (prefix : syntactic_head_prefix t (tSort u) cost)
+    (source : typing Σ Γ t U) (target : typing Σ Δ t V)
+    (original : deep_normal Σ Γ t n A nA s)
+    (relevant : Sort.is_sprop s = false) :
+  {value : deep_normal Σ Δ t (nfSort u) (tSort (Sort.super u))
+       (nfSort (Sort.super u)) (Sort.super (Sort.super u)) &
+    certified_derivation_size _ value <= certified_derivation_size _ original}.
+Proof.
+  destruct (syntactic_head_prefix_replays Γ _ _ _ prefix U source) as [red _].
+  destruct (retained_sort_endpoint_room _ _ _ _ _ _ original relevant u red)
+    as [subject_red room].
+  pose proof (paid := syntactic_head_prefix_cost Γ _ _ _ prefix U source _ subject_red
+    (dn_whnf_sort Σ Γ u)).
+  destruct (syntactic_head_prefix_replays Δ _ _ _ prefix V target) as [replayed size].
+  pose proof (typed_sort := typing_after_certified_head_reduction _ _ _ _ replayed target).
+  destruct (retained_stationary_sort _ _ _ typed_sort) as [stationary terminal].
+  destruct (case_definition_certified_normal Δ _ _ replayed V _ _ _ _ target stationary)
+    as [value bound].
+  exists value. lia.
+Qed.
+
+Local Lemma typing_of_framed_beta_contractum Γ f na sa sb A B a
+    name s r D E body args U
+    (framed : whred Σ Γ
+      (mkApps (tApp na sa sb A B f a) args)
+      (mkApps (tApp na sa sb A B (tLambda name s r D E body) a) args))
+    (typed : typing Σ Γ (mkApps (tApp na sa sb A B f a) args) U) :
+  typing Σ Γ (mkApps (subst10 a body) args) U.
+Proof.
+  pose proof (at_lambda := typing_after_certified_head_reduction _ _ _ _ framed typed).
+  pose (beta := dn_beta Σ Γ na sa sb A B name s r D E body a).
+  destruct (retained_spine_step_size _ _ _ args beta) as [step _].
+  pose (trace := dn_red_step Σ Γ _ _ _ step (dn_red_refl Σ Γ _)).
+  exact (typing_after_certified_head_reduction _ _ _ _ trace at_lambda).
+Qed.
+
+(* The function's definition and an existing source certificate for the
+   contractum, together with the explicit frame costs, pay for replay. *)
+Lemma selected_definition_application_sort_budget
+    Γ target rank fields nctx (extension : deep_context Σ Γ fields nctx)
+    (view : ranked_context (Σ := Σ) Γ target)
+    (runtime : retained_runtime_context target rank)
+    f U allowance i decl body_f na sa sb A B a name s r D E body args V
+    source u cost n T nT sort
+    (typed : typing Σ (target ,,, fields) f U)
+    (function_prefix : whred Σ (Γ ,,, fields) f (tRel i))
+    (bounded : certified_derivation_size _ function_prefix <= S allowance)
+    (lookup : nth_error fields i = Some decl)
+    (defined : decl.(decl_body) = Some body_f)
+    (relevant : decl.(decl_sort) <> sSProp)
+    (lambda_red : whred Σ (Γ ,,, fields) f (tLambda name s r D E body))
+    (application_typed : typing Σ (Γ ,,, fields) (mkApps (tApp na sa sb A B f a) args) V)
+    (contractum_prefix : syntactic_head_prefix (mkApps (subst10 a body) args) (tSort u) cost)
+    (source_framed : whred Σ source
+      (mkApps (tApp na sa sb A B f a) args)
+      (mkApps (tApp na sa sb A B (tLambda name s r D E body) a) args))
+    (original : deep_normal Σ source (mkApps (tApp na sa sb A B f a) args) n T nT sort)
+    (source_relevant : Sort.is_sprop sort = false) :
+  {under_rank : nat & {under : retained_runtime_context (target ,,, fields) under_rank &
+    {function_head : template_head_task (Σ := Σ) (Γ ,,, fields) f &
+     {carrier : template_head_task (Σ := Σ) (Γ ,,, fields) (tSort (Sort.super u)) &
+      {value : deep_normal Σ (Γ ,,, fields) (mkApps (tApp na sa sb A B f a) args)
+        (nfSort u) (tSort (Sort.super u)) (nfSort (Sort.super u)) (Sort.super (Sort.super u)) &
+       {subject : template_head_task (Σ := Σ) (Γ ,,, fields) (mkApps (tApp na sa sb A B f a) args) &
+        under_rank + (template_head_task_size carrier + template_head_task_size subject) +
+          2 + 2 * TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length source_framed <
+          rank + certified_derivation_size _ extension + allowance +
+          S (length args) *
+            TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length
+              (head_task_red function_head) +
+          (certified_derivation_size _ original + S (length args))}}}}}}.
+Proof.
+  destruct (retained_spine_reduction _ lambda_red (mk_app_annot na sa sb A B a :: args)) as [framed _].
+  pose proof (contractum_typed := typing_of_framed_beta_contractum (Γ ,,, fields)
+    f na sa sb A B a name s r D E body args V framed application_typed).
+  destruct (retained_application_beta_continuation source f na sa sb A B a
+    name s r D E body args T n nT sort source_framed original source_relevant)
+    as [source_tail saved].
+  destruct (retained_syntactic_sort_across_contexts source (Γ ,,, fields) _ u cost T V n T nT sort
+    contractum_prefix (deep_normal_soundness Σ _ _ _ _ _ _ source_tail)
+    contractum_typed source_tail source_relevant) as [tail cost_bound].
+  destruct (selected_definition_application_beta_heads Γ target rank fields nctx extension view runtime
+    f U allowance i decl body_f na sa sb A B a name s r D E body args V
+    _ _ _ _ _ typed function_prefix bounded lookup defined relevant lambda_red application_typed
+    eq_refl tail (PCUICCertifiedHeadExposure.super_sort_not_sprop (Sort.super u)))
+    as (under_rank & under & function_head & carrier & value & subject & room).
+  exists under_rank, under, function_head, carrier, value, subject. lia.
+Qed.
+
 Local Definition retained_reduction_snoc_statement j
     (certificate : certified_derivation Σ j) : Type :=
   match j as j' return certified_derivation Σ j' -> Type with
@@ -39522,13 +39736,8 @@ Local Lemma retained_application_contractum_at_cost
 Proof.
   destruct (retained_spine_reduction _ function_red (mk_app_annot na sa sb A B a :: args))
     as [framed size].
-  pose proof (at_lambda := typing_after_certified_head_reduction _ _ _ _ framed application_typed).
-  pose (beta := dn_beta Σ (Γ ,,, fields) na sa sb A B name s r D E body a).
-  destruct (retained_spine_step_size _ _ _ args beta) as [beta_under_spine _].
-  pose (beta_trace := dn_red_step Σ (Γ ,,, fields) _ _ _ beta_under_spine
-    (dn_red_refl Σ (Γ ,,, fields) _)).
-  pose proof (contractum_typed := typing_after_certified_head_reduction
-    _ _ _ _ beta_trace at_lambda).
+  pose proof (contractum_typed := typing_of_framed_beta_contractum (Γ ,,, fields)
+    f na sa sb A B a name s r D E body args V framed application_typed).
   destruct (rebuild_selected_definition_at_cost Γ fields nctx extension j decl body_tail
     (mkApps (subst10 a body) args) V allowance contractum_typed contractum_prefix bounded
     lookup defined relevant) as (cost & n & nA & contractum & at_cost & size_tail).

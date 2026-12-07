@@ -352,3 +352,27 @@ lemmas use only baseline assumptions (`application-contractum-audit.log`).
 The stored-lambda budget passed `TemplateLNConversionTests` and `Driver`
 (`stored-lambda-final.log`). The theorem uses only baseline assumptions
 (`stored-lambda-audit.log`).
+
+### Sort continuations without a selected definition read
+
+`retained_syntactic_sort_across_contexts` replays context-independent
+beta and zeta steps ending at a sort. The source certificate bounds the
+size of the replayed trace and leaves room for the canonical sort
+certificate. Typing in the target context validates the replay even
+when local definition bodies differ.
+
+`selected_definition_application_sort_budget` uses that bound after beta
+reduction of a function reached through a selected definition. Cutting
+the prefix and beta step out of the retained source application provides
+the source continuation certificate and saves at least two nodes per
+removed step. The selected telescope pays for exposing the function
+and the inherited source certificate pays for the rebuilt sort
+continuation, with explicit costs for framing the function trace and
+beta step. The proof requires the source application to reach the same
+lambda and the continuation to reach a sort using syntactic steps.
+A context-sensitive continuation without a separately funded definition
+read still needs a bound.
+
+The private overlay build passed `TemplateLNConversionTests` and `Driver`
+(`sort-tail-final.log`). Both new results use only baseline assumptions
+(`sort-tail-audit.log`).
