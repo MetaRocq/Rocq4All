@@ -7124,10 +7124,18 @@ Fixpoint local_guards_ready {Result} (tree : orec Query Reply Result) : Prop :=
     forall answer, graph body request answer -> local_guards_ready (next answer)
   end.
 
-Local Lemma guards_and_children_domain request (tree : orec Query Reply (Reply request)) :
+Local Lemma forget_call_annotations
+    (Q : forall query, Reply query -> Prop) {Result}
+    (tree : orec Query Reply Result) result :
+  orec_returns_with body Q tree result -> orec_returns body tree result.
+Proof. induction 1; econstructor; eassumption. Qed.
+
+Local Lemma guards_and_children_observe
+    (Q : forall query, Reply query -> Prop) request
+    (tree : orec Query Reply (Reply request)) :
   local_guards_ready tree ->
-  (forall child, orec_lt body child tree -> domain body child) ->
-  exists answer, orec_graph body tree answer.
+  (forall child, orec_lt body child tree -> exists reply, graph body child reply /\ Q child reply) ->
+  exists answer, orec_returns_with body Q tree answer.
 Proof.
   induction tree as [answer|P next IH|query next IH]; cbn.
   - intros. exists answer. constructor.
@@ -7136,10 +7144,24 @@ Proof.
     { intros child edge. apply children. exact (@guard_lt _ _ body request _ _ witness child edge). }
     exists answer. econstructor. exact observed.
   - intros ready children.
-    destruct (children query (@top_lt _ _ body request query next)) as [reply ran].
+    destruct (children query (@top_lt _ _ body request query next)) as [reply [ran correct]].
     destruct (IH reply (ready reply ran)) as [answer observed].
     { intros child edge. apply children. eapply rec_lt; eassumption. }
     exists answer. econstructor; eassumption.
+Qed.
+
+Local Lemma guards_and_children_domain request (tree : orec Query Reply (Reply request)) :
+  local_guards_ready tree ->
+  (forall child, orec_lt body child tree -> domain body child) ->
+  exists answer, orec_graph body tree answer.
+Proof.
+  intros ready children.
+  destruct (guards_and_children_observe (fun _ _ => True) request tree ready)
+    as [answer observed].
+  { intros child edge. destruct (children child edge) as [reply ran].
+    exists reply. now split. }
+  exists answer. apply (orec_returns_graph body request).
+  exact (forget_call_annotations _ _ _ observed).
 Qed.
 
 (** A typed invariant can choose a fresh allowance for each reached
@@ -18627,7 +18649,7 @@ Qed.
 
 Local Lemma forget_carrier_calls P {X} (tree : orec kernel_request kernel_response X) result :
   orec_returns_with step P tree result -> orec_returns step tree result.
-Proof. induction 1; econstructor; eassumption. Qed.
+Proof. apply forget_call_annotations. Qed.
 
 Local Lemma annotate_carrier_calls {X} (tree : orec kernel_request kernel_response X) result :
   orec_returns step tree result -> orec_returns_with step (fun _ _ => True) tree result.
@@ -36582,6 +36604,146 @@ Proof.
     intros request' guard path counted.
     destruct (guards request' path counted) as (guard_size & allowed & lower).
     exact (IH (guard_size, guard) lower allowed).
+Qed.
+
+(** On typed sorted inputs an exact answer is a Boolean with the chain
+    criterion. The specification is stated on the submitted request. *)
+Definition sorted_reply_exact (q : kernel_request) : kernel_response q -> Prop :=
+  match q as request return kernel_response request -> Prop with
+  | sorted_comparison_request ctx lhs rhs =>
+    fun reply => forall Δ P Q u v,
+      ctx = locals Δ -> lhs = quote Δ P -> rhs = quote Δ Q ->
+      typing Σ Δ P (tSort u) -> typing Σ Δ Q (tSort v) ->
+      exists answer, reply = Some answer /\ (answer = true <-> ∥ Chain Σ Δ P Q ∥)
+  | _ => fun _ => True
+  end.
+
+(** Exact replies are needed only at guards actually reached from the
+    exposure. The measured trace determines the returned head. *)
+Lemma counted_target_exposure_exact Γ X A s head cost :
+  typing Σ Γ X A -> typing Σ Γ A (tSort s) -> Sort.is_sprop s = false ->
+  TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+    (trans_local Γ) (trans X) (trans head) cost ->
+  (forall request,
+    let guard := sorted_comparison_request request.(H.singleton_locals)
+      request.(H.singleton_left) request.(H.singleton_right) in
+    clos_trans kernel_request (partial_lt step) guard
+      (exposure_request (locals Γ) Relevant (quote Γ X)) ->
+    typed_reference_guard_call (Σ := Σ) (declarations := declarations) Γ request cost ->
+    exists reply, graph step guard reply /\ sorted_reply_exact guard reply) ->
+  carried_head Γ X head.
+Proof.
+  intros typed sorted relevant work guards.
+  destruct (target_counted_head_or_residual wfΣ hInj hHeads hNorm hComparison translated
+    transparent Γ X A s head cost False eq_refl) as [observed|[]];
+    [|exact typed|exact sorted|exact relevant|exact work|exact observed].
+  intros fields P Q u expected used smaller proof_fields typedP typedQ counted plan waiting ctx lhs rhs.
+  left.
+  assert (path : clos_trans kernel_request (partial_lt step)
+    (sorted_comparison_request plan.(H.singleton_locals) plan.(H.singleton_left) plan.(H.singleton_right))
+    (exposure_request (locals Γ) Relevant (quote Γ X))).
+  { pose (root := exposure_request (locals Γ) Relevant (quote Γ X)).
+    destruct (reached_guard_call_path declarations transparent Γ plan (quote Γ X) waiting
+      (fun child => child = root \/ clos_trans kernel_request (partial_lt step) child root))
+      as [impossible|reached].
+    - intros parent child edge [->|reached]; right.
+      + exact (t_step _ _ _ _ edge).
+      + exact (t_trans _ _ _ _ _ (t_step _ _ _ _ edge) reached).
+    - now left.
+    - discriminate impossible.
+    - exact reached. }
+  destruct (guards plan path) as [reply [observed exact_reply]].
+  { constructor. exists (fields ++ Γ), P, Q, u.
+    refine (typedP, (typedQ, (ctx, (lhs, (rhs, (_, _)))))).
+    - now exists fields.
+    - now exists expected, used. }
+  destruct (exact_reply _ _ _ _ _ ctx lhs rhs typedP typedQ) as [answer [-> criterion]].
+  destruct (H.typed_counted_guard_verdict wfΣ hInj hHeads hNorm hComparison translated
+    _ P Q u u expected used typedP typedQ counted) as [expected_bool [-> expected_criterion]].
+  assert (answer = expected_bool).
+  { destruct answer, expected_bool; try reflexivity.
+    - discriminate (proj2 expected_criterion (proj1 criterion eq_refl)).
+    - discriminate (proj2 criterion (proj1 expected_criterion eq_refl)). }
+  subst answer.
+  rewrite <- ctx, <- lhs, <- rhs.
+  exact (proj1 (computational_pfix_graph_iff step
+    (sorted_comparison_request plan.(H.singleton_locals) plan.(H.singleton_left) plan.(H.singleton_right))
+    (Some expected_bool)) observed).
+Qed.
+
+(** Local preservation is checked on the actual recorded comparison tree.
+    The annotations give exact observations for its exposure children and
+    allow the invariant to carry a separate contract for ordinary replies. *)
+Lemma exact_from_contextual_comparison_calls
+    (eligible : nat -> kernel_request -> Prop)
+    (reply_ok : forall query, kernel_response query -> Prop) :
+  (forall size ctx rel t, ~ eligible size (exposure_request ctx rel t)) ->
+  (forall query reply, reply_ok query reply -> sorted_reply_exact query reply) ->
+  (forall size parent reply, eligible size parent ->
+    orec_returns_with step reply_ok (step parent) reply -> reply_ok parent reply) ->
+  (forall size parent child, eligible size parent -> partial_lt step child parent ->
+    (exists child_size, eligible child_size child /\
+      contextual_call_lt step (child_size, child) (size, parent)) \/
+    (exists Γ X A s head cost,
+      child = exposure_request (locals Γ) Relevant (quote Γ X) /\
+      ∥ typing Σ Γ X A ∥ /\ ∥ typing Σ Γ A (tSort s) ∥ /\ Sort.is_sprop s = false /\
+      TemplateDeltaFreeFusion.head_work declarations universes (template_completed_backend declarations universes)
+        (trans_local Γ) (trans X) (trans head) cost /\
+      reply_ok (exposure_request (locals Γ) Relevant (quote Γ X)) (quote Γ head) /\
+      (forall request,
+        let guard := sorted_comparison_request request.(H.singleton_locals)
+          request.(H.singleton_left) request.(H.singleton_right) in
+        clos_trans kernel_request (partial_lt step) guard child ->
+        typed_reference_guard_call (Σ := Σ) (declarations := declarations) Γ request cost ->
+        exists guard_size, eligible guard_size guard /\
+          contextual_call_lt step (guard_size, guard) (size, parent)))) ->
+  forall size parent, eligible size parent ->
+    exists reply, graph step parent reply /\ reply_ok parent reply.
+Proof.
+  intros comparisons exact_sorted preserves descends size request.
+  refine (well_founded_induction (contextual_call_lt_well_founded step)
+    (fun q => eligible (fst q) (snd q) ->
+      exists reply, graph step (snd q) reply /\ reply_ok (snd q) reply) _ (size, request)).
+  intros [parent_size parent] IH allowed_parent. cbn in allowed_parent |- *.
+  assert (ready : local_guards_ready step (step parent)).
+  { destruct parent as [query|ctx lhs rhs|ctx rel t].
+    - apply comparison_local_guards_ready.
+    - apply sorted_comparison_local_guards_ready.
+    - exfalso. exact (comparisons parent_size ctx rel t allowed_parent). }
+  destruct (guards_and_children_observe step reply_ok parent (step parent) ready)
+    as [reply observed].
+  { intros child edge.
+    destruct (descends parent_size parent child allowed_parent edge)
+      as [(child_size & allowed & lower) |
+        (Γ & X & A & s & head & cost & -> & [typed] & [sorted] & relevant & work & correct & guards)].
+    - exact (IH (child_size, child) lower allowed).
+    - exists (quote Γ head). split; [|exact correct].
+      apply (proj2 (computational_pfix_graph_iff step
+        (exposure_request (locals Γ) Relevant (quote Γ X)) (quote Γ head))).
+      apply (counted_target_exposure_exact Γ X A s head cost typed sorted relevant work).
+      intros plan. cbn zeta. intros path counted.
+      destruct (guards plan path counted) as (guard_size & allowed & lower).
+      destruct (IH (guard_size, _) lower allowed) as [reply [graph correct_reply]].
+      exists reply. split; [exact graph|now apply exact_sorted]. }
+  exists reply. split.
+  - exact (orec_returns_graph step parent _ _ (forget_call_annotations step reply_ok _ _ observed)).
+  - exact (preserves parent_size parent reply allowed_parent observed).
+Qed.
+
+(** This is the interface needed for all-LN certified head progress.
+    Typed sorted requests enter the invariant in their own context. *)
+Lemma head_progress_from_exact_sorted_replies :
+  (forall Γ P Q u v, typing Σ Γ P (tSort u) -> typing Σ Γ Q (tSort v) ->
+    let guard := sorted_comparison_request (locals Γ) (quote Γ P) (quote Γ Q) in
+    exists reply, graph step guard reply /\ sorted_reply_exact guard reply) ->
+  coupled_certified_head_progress (Σ := Σ) (declarations := declarations) transparent.
+Proof.
+  intros compares Γ X A s task typed sorted relevant.
+  destruct (counted_target_head_work Γ X A s task typed sorted relevant) as [cost work].
+  eapply counted_target_exposure_exact; try eassumption.
+  intros plan. cbn zeta. intros _ evidence.
+  destruct evidence as [(Δ & P & Q & u & typedP & typedQ & ctx & lhs & rhs & _ & _)].
+  rewrite ctx, lhs, rhs. exact (compares Δ P Q u u typedP typedQ).
 Qed.
 
 (** The first prepared guard is an actual LN child. Its strictly smaller

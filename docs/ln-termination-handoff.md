@@ -89,15 +89,23 @@ criterion only requires a decreasing classification of their actual children.
 The beta-erasing singleton example also checks the actual edge to exposure
 of the contracted application.
 
-This criterion concludes `domain step`, so a comparison graph may return
-`None`. For typed sorted guards the completeness bridge needs the exact
-Boolean verdict. A global comparison invariant should therefore carry the
-verdict criterion alongside its termination evidence. The target exposure
-replay already consumes exact observations of smaller sorted guards.
+The exact counterpart, `exact_from_contextual_comparison_calls`, constructs
+an execution with a reply contract. It records that contract at each call
+in the actual comparison tree, including continuations after witnessed
+replies. For a typed sorted guard, `sorted_reply_exact` requires a Boolean
+and acceptance exactly when the submitted types are related by `Chain`.
+`counted_target_exposure_exact` uses that criterion to identify each reached
+guard's reply with the measured reference trace and recover the exact LN
+head. Once the comparison invariant supplies exact replies for typed sorted
+requests, `head_progress_from_exact_sorted_replies` gives the certified head
+progress required by the all-LN completeness proof. The remaining proof
+must establish both descent and local reply preservation for that invariant.
 
 The exposure and comparison readiness proofs passed `TemplateLNConversionTests`
 and `Driver`. The assumptions audit found only baseline assumptions.
 See `exposure-order-final.log` and `exposure-order-audit.log`.
+The exact-reply proofs passed the same build and assumptions check. See
+`exact-reply-final.log` and `exact-reply-audit.log`.
 
 ## Open work for the all-LN comparator
 
