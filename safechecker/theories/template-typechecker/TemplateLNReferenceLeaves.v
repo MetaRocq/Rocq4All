@@ -22,7 +22,7 @@ From MetaRocq.UntypedSafeChecker Require UntypedHeadCompleteness OracleWhnfAtoms
 From MetaRocq.Utils Require Import MRProd.
 From Partial Require Import Util Partial PFix.
 From MetaRocq.SafeChecker Require TemplateNatWorkerBackend TemplateNatWorkerBackendProofs TemplateLNLeafBackend TemplateNatArithmeticSource.
-From MetaRocq.UntypedSafeChecker Require UntypedConversion UntypedRecursiveCompleteness.
+From MetaRocq.UntypedSafeChecker Require UntypedConversion UntypedRecursiveCompleteness UntypedNativeBytes.
 
 Module TemplateLNReferenceLeaves.
 (* Extracted definitions must name the kernel module directly: a reference through
@@ -40,12 +40,12 @@ Definition reference_leaf declarations universes (locals : K.context) (lhs rhs :
     (K.close_context locals)
     (K.close (length locals) lhs) (K.close (length locals) rhs).
 
-(** The same leaf with the completed backend extended with certified
-    arithmetic proposals: those of the arithmetic worker backend of the
-    reference checker, preceded by its context-validated Boolean oracle. *)
+(** The sorted leaf used at run time: the lazy-unfolding comparator of the
+    reference checker with its shared argument comparisons, over the
+    arithmetic worker backend. *)
 Definition arithmetic_leaf declarations universes valid_sort valid_instance
     (locals : K.context) (lhs rhs : K.term) :=
-  @MetaRocq.UntypedSafeChecker.UntypedConversion.untyped_conversion declarations universes
+  @MetaRocq.UntypedSafeChecker.UntypedNativeBytes.native_opaque_conversion declarations universes
     (TemplateNatWorkerBackend.arithmetic_worker_driver declarations universes valid_sort valid_instance)
     (K.close_context locals)
     (K.close (length locals) lhs) (K.close (length locals) rhs).
@@ -757,7 +757,7 @@ Theorem arithmetic_leaf_total Γ X Y s r :
 Proof.
   intros typedX typedY. unfold arithmetic_leaf.
   rewrite K.close_read_context, K.read_context_length, trans_local_length, !K.close_read.
-  exact (MetaRocq.UntypedSafeChecker.UntypedRecursiveCompleteness.untyped_types_complete
+  exact (MetaRocq.UntypedSafeChecker.UntypedNativeBytes.native_opaque_types_complete
     wfΣ hInj hHeads hNorm hComparison
     (TemplateNatArithmeticSource.arithmetic_untyped_source wfΣ hInj hHeads hNorm hComparison
       declarations translated valid_sort valid_instance sorts instances)
