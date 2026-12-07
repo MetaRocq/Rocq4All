@@ -251,6 +251,21 @@ Validation passed for `TemplateLNConversionTests` and `Driver`
 (`retained-beta-final.log`). The assumptions audit found only baseline
 assumptions (`retained-beta-audit.log`).
 
+`retained_application_beta_continuation` handles the complementary
+case where a relevant application already has a retained normalization
+certificate in the selected telescope. It cuts the certified prefix
+and framed beta step out of the subject trace. The resulting certificate
+types the instantiated body applied to the remaining arguments, with
+the same carrier and normal forms. Its size, plus two nodes per removed
+step including beta, is bounded by the original certificate size.
+This needs no separate normalization of the instantiated body. The
+remaining obligation is to obtain a certificate for the application in
+the selected telescope within the budget inherited from the earlier
+comparison when the used definition changes.
+The full conversion regression suite and Driver passed
+(`retained-beta-tail-final.log`). Both new results use only baseline
+assumptions (`retained-beta-tail-audit.log`).
+
 A structural alternative is to relate segment starts through retained
 certificate forests. This requires a representation in which the selected
 child can keep its source components and the context support used to

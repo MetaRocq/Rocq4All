@@ -39171,6 +39171,98 @@ Proof.
   lia.
 Qed.
 
+(* Cut the subject trace at a certified step. The retained carrier and
+   normal endpoint are shared, including their guard certificates. *)
+Local Lemma retained_value_cut_step Γ t v n A nA s
+    (value : deep_normal Σ Γ t n A nA s)
+    (relevant : Sort.is_sprop s = false)
+    (step : whred1 Σ Γ t v) :
+  {rest : deep_normal Σ Γ v n A nA s &
+   2 + certified_derivation_size _ rest <= certified_derivation_size _ value}.
+Proof.
+  depelim value; [|discriminate relevant].
+  depelim value2.
+  depelim value2_1.
+  - exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj value2_2 step).
+  - pose proof (same := PCUICNormalComplete.weak_head_step_unique
+      wfΣ hNorm hInj _ _ _ _ value2_1_1 step).
+    subst u.
+    match type of c with
+    | convSpec0 typing _ _ ?subject _ ?carrier =>
+      match goal with
+      | checked : typing _ _ subject carrier,
+        sorted : typing _ _ carrier (tSort s) |- _ =>
+        pose (source_typed := checked); pose (carrier_typed := sorted)
+      end
+    end.
+    pose (single := dn_red_step Σ Γ _ _ _ value2_1_1 (dn_red_refl Σ Γ _)).
+    pose (computed := PCUICCertifiedHeadComputation.certified_whred_computation
+      wfΣ hNorm hInj hHeads
+      (PCUICCertifiedNormalComputation.certified_type_computation wfΣ hNorm hInj hHeads hComparison)
+      (PCUICCertifiedNormalComputation.certified_args_computation wfΣ hNorm hInj hHeads hComparison)
+      _ _ _ _ single source_typed).
+    destruct (PCUICComputationalNormalCertification.ComputationalCertification.computation_red_sound
+      wfΣ hNorm hInj hHeads computed source_typed) as [typed converted].
+    pose (tail_conv := PCUICChainCollapse.conv_trans wfΣ
+      (conv_Sym typing Σ Γ _ _ _ converted) c).
+    exists (dn_normal_red Σ Γ _ _ _ _ _ _ _ value1
+      (dn_red_term Σ Γ _ _ _ _ carrier_typed typed value2_1_2 value2_2 tail_conv) value3 e).
+    pose proof (certified_derivation_size_positive _ value2_1_1).
+    change (2 + S (certified_derivation_size _ value1 +
+      S (certified_derivation_size _ value2_1_2 + certified_derivation_size _ value2_2) +
+      certified_derivation_size _ value3) <= S (certified_derivation_size _ value1 +
+      S (S (certified_derivation_size _ value2_1_1 + certified_derivation_size _ value2_1_2) +
+        certified_derivation_size _ value2_2) + certified_derivation_size _ value3)).
+    lia.
+Qed.
+
+Lemma retained_value_cut_prefix Γ t v n A nA s
+    (prefix : whred Σ Γ t v) (value : deep_normal Σ Γ t n A nA s)
+    (relevant : Sort.is_sprop s = false) :
+  {rest : deep_normal Σ Γ v n A nA s &
+   certified_derivation_size _ rest +
+     2 * TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length prefix
+     <= certified_derivation_size _ value}.
+Proof.
+  remember (certified_derivation_size _ prefix) as work eqn:bound.
+  revert t v prefix bound value.
+  induction work as [work before] using (well_founded_induction_type lt_wf).
+  intros t v prefix bound value. depelim prefix.
+  - exists value. cbn. lia.
+  - change (work = S (certified_derivation_size _ prefix1 +
+      certified_derivation_size _ prefix2)) in bound.
+    destruct (retained_value_cut_step _ _ _ _ _ _ _ value relevant prefix1)
+      as [next cut].
+    destruct (before (certified_derivation_size _ prefix2) ltac:(lia)
+      _ _ prefix2 eq_refl next) as [rest smaller].
+    exists rest.
+    change (certified_derivation_size _ rest + 2 *
+      S (TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length prefix2)
+      <= certified_derivation_size _ value).
+    lia.
+Qed.
+
+Lemma retained_application_beta_continuation Γ f na sa sb A B a
+    name s r D E body args T n nT u
+    (framed : whred Σ Γ
+      (mkApps (tApp na sa sb A B f a) args)
+      (mkApps (tApp na sa sb A B (tLambda name s r D E body) a) args))
+    (parent : deep_normal Σ Γ (mkApps (tApp na sa sb A B f a) args) n T nT u)
+    (relevant : Sort.is_sprop u = false) :
+  {tail : deep_normal Σ Γ (mkApps (subst10 a body) args) n T nT u &
+   certified_derivation_size _ tail + 2 +
+     2 * TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length framed
+     <= certified_derivation_size _ parent}.
+Proof.
+  destruct (retained_value_cut_prefix _ _ _ _ _ _ _ framed parent relevant)
+    as [at_lambda prefix_budget].
+  pose (beta := dn_beta Σ Γ na sa sb A B name s r D E body a).
+  destruct (retained_spine_step_size _ _ _ args beta) as [step _].
+  destruct (retained_value_cut_step _ _ _ _ _ _ _ at_lambda relevant step)
+    as [tail beta_budget].
+  exists tail. lia.
+Qed.
+
 (* A beta step under the remaining arguments costs one beta node and
    one application node per remaining argument. The contractum's
    certificate accounts for all subsequent normalization. *)
