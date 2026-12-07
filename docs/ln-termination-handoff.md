@@ -221,6 +221,22 @@ The full conversion suite, Driver, and the assumptions audit passed.
 See `selected-carrier-budget-build.log` and
 `selected-carrier-budget-audit.log` in the validation directory.
 
+For a definition read in function position,
+`selected_definition_application_prefix` retains the function carrier
+task and lifts its certified reduction through the application spine.
+The cost of the lifted reduction is the original certificate size plus
+the number of arguments times the length of the reduction. Each lifted
+step keeps its original certificate, including any singleton guard
+evidence. The strict selected-telescope budget for the carrier and
+function therefore extends to this prefix with exactly that additional
+cost. This accounts for reaching the exposed function under the spine.
+The application budget must supply the extra frame cost. The
+continuation still needs its own bound, for example when beta
+reduction instantiates the function with an argument.
+Validation passed for `TemplateLNConversionTests` and `Driver`
+(`framed-prefix-final.log`). The assumptions audit found only baseline
+assumptions (`framed-prefix-audit.log`).
+
 A structural alternative is to relate segment starts through retained
 certificate forests. This requires a representation in which the selected
 child can keep its source components and the context support used to

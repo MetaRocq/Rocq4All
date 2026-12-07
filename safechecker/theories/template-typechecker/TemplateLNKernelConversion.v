@@ -39084,6 +39084,93 @@ Proof.
       move (normal_derivation_typing Σ _ rebuilt) sorted nonproof subject_smaller earlier).
 Qed.
 
+(* Applying a fixed spine adds one frame constructor per argument to
+   each retained step. The inner step, including any guard evidence,
+   remains the very same certificate. *)
+Local Lemma retained_spine_step_size Γ f g args (step : whred1 Σ Γ f g) :
+  {framed : whred1 Σ Γ (mkApps f args) (mkApps g args) &
+    certified_derivation_size _ framed = certified_derivation_size _ step + length args}.
+Proof.
+  induction args as [|a args ih] in f, g, step |- *.
+  - exists step. cbn. lia.
+  - destruct a as [na sa sb A B a].
+    cbn [mkApps mkApp length].
+    pose (first := dn_step_app Σ Γ na sa sb A B f g a step).
+    destruct (ih _ _ first) as [framed size].
+    exists framed. etransitivity; [exact size|].
+    change (S (certified_derivation_size _ step) + length args =
+            certified_derivation_size _ step + S (length args)). lia.
+Qed.
+
+Local Definition retained_spine_reduction_statement j (certificate : certified_derivation Σ j) : Type :=
+  match j as j' return certified_derivation Σ j' -> Type with
+  | nj_red Γ f g => fun (red : whred Σ Γ f g) =>
+      forall args, {framed : whred Σ Γ (mkApps f args) (mkApps g args) &
+        certified_derivation_size _ framed =
+        certified_derivation_size _ red +
+        length args * TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length red}
+  | _ => fun _ => unit
+  end certificate.
+
+Local Lemma retained_spine_reduction j (certificate : certified_derivation Σ j) :
+  retained_spine_reduction_statement j certificate.
+Proof.
+  induction certificate; cbn [retained_spine_reduction_statement] in *; try exact tt.
+  - intro args. exists (dn_red_refl Σ Γ (mkApps t args)).
+    change (1 = 1 + length args * 0). lia.
+  - intro args. destruct (retained_spine_step_size _ _ _ args certificate1) as [step size_step].
+    destruct (IHcertificate2 args) as [tail size_tail].
+    exists (dn_red_step Σ Γ _ _ _ step tail).
+    rewrite !size_red_step, size_step, size_tail.
+    change (S ((certified_derivation_size _ certificate1 + length args) +
+               (certified_derivation_size _ certificate2 +
+                length args * TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length certificate2)) =
+            S (certified_derivation_size _ certificate1 + certified_derivation_size _ certificate2) +
+              length args * S (TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length certificate2)).
+    rewrite Nat.mul_succ_r. lia.
+Qed.
+
+(* The selected definition funds exposure of its carrier and reduction of
+   its value in function position. Only the repeated application nodes
+   require an additional allowance. *)
+Lemma selected_definition_application_prefix Λ target rank fields nctx
+    (extension : deep_context Σ Λ fields nctx)
+    (view : ranked_context (Σ := Σ) Λ target)
+    (runtime : retained_runtime_context target rank)
+    f U allowance i decl body args
+    (typed : typing Σ (target ,,, fields) f U)
+    (prefix : whred Σ (Λ ,,, fields) f (tRel i))
+    (bounded : certified_derivation_size _ prefix <= S allowance)
+    (lookup : nth_error fields i = Some decl) (defined : decl.(decl_body) = Some body)
+    (relevant : decl.(decl_sort) <> sSProp) :
+  {under_rank : nat & {under : retained_runtime_context (target ,,, fields) under_rank &
+    {carrier : template_head_task (Σ := Σ) (Λ ,,, fields) (lift0 (S i) decl.(decl_type)) &
+     {subject : template_head_task (Σ := Σ) (Λ ,,, fields) f &
+      {framed : whred Σ (Λ ,,, fields) (mkApps f args) (mkApps (head_task_end subject) args) &
+       certified_derivation_size _ framed = certified_derivation_size _ (head_task_red subject) +
+         length args * TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length (head_task_red subject) /\
+       under_rank + (template_head_task_size carrier +
+         (certified_derivation_size _ framed + certified_derivation_size _ (head_task_stop subject))) <
+         rank + certified_derivation_size _ extension + allowance +
+         length args * TemplateConversionHeadRanks.TemplateConversionHeadOrder.template_red_length (head_task_red subject)}}}}}.
+Proof.
+  destruct (case_definition_operand_decreases Λ target rank fields nctx extension view runtime
+    f U allowance i decl body typed prefix bounded lookup defined relevant)
+    as (under_rank & under & nb & nB & stored & rebuilt & room).
+  assert (nonproof : Sort.is_sprop decl.(decl_sort) = false).
+  { destruct (decl_sort decl); try reflexivity. contradiction. }
+  destruct (retained_value_head_pair _ _ _ _ _ _ rebuilt nonproof)
+    as (carrier & subject & combined).
+  destruct (retained_spine_reduction _ (head_task_red subject) args) as [framed size].
+  exists under_rank, under, carrier, subject, framed.
+  split; [exact size|].
+  change (template_head_task_size carrier +
+    (certified_derivation_size _ (head_task_red subject) +
+     certified_derivation_size _ (head_task_stop subject)) <
+    certified_derivation_size _ rebuilt) in combined.
+  lia.
+Qed.
+
 Local Lemma sorted_value_carrier_form Γ t n A nA s r (value : deep_normal Σ Γ t n A nA s)
     (typed : typing Σ Γ t (tSort r)) :
   exists u, nf_strip_up nA = nfSort u.
