@@ -69,10 +69,12 @@ Definition born_fold_topk_r201 univs retro (base : global_declarations) kn md : 
     ([born_fold_topk_r201], frozen): the copy table [born_ft2s] =
     [born_ft2r] with the untrusted entries of [NestedMvpNormGenS.v] in
     front (second-level copy fields of the ix born table reduced to plain
-    recursive fields, gate 25). *)
+    recursive fields (class D) or to [sigT] containers through
+    [is_relevant]/[is_irrelevant]/[lift_typing] (class B), gate 25). *)
 Definition born_ft2s (d' : global_declarations) (kn tg : kername) (md2 : mutual_inductive_body) : mvp_ftab2 :=
   mvp_ft2_s (hxf := mvp_hkcusxwnoplcitbdergyaf_on) (ft := born_ftf d' kn tg md2) (ft2 := born_ft2r (orc := orc) d' kn tg md2)
-    (orc := orc) true 12 mvp_gens_okb d' kn tg md2.
+    (orc := orc) true 12 (mvp_gens_okh ["sigT"])
+    ["is_relevant"; "is_irrelevant"; "lift_typing0"; "lift_typing"; "lift_typing1"] d' kn tg md2.
 Definition born_tus (d : global_declarations) (kn : kername) (md : mutual_inductive_body) : mvp_btab :=
   let tg := mvp_target_name d kn in
   mvp_btabu (hxf := mvp_hkcusxwnoplcitbdergyaf_on) true d kn tg md

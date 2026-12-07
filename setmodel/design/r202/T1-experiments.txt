@@ -21,3 +21,12 @@ Experiments (hack driver x202-hack-TyExt.ml.txt; envs X202/X202X/X202H/X202R):
 
 D landed (NestedMvpNormGenS.v + third lazy arm in ModelNestedBornFoldK.v): generator without the
 mvp_ngen_full step (that step cost 18.6 s per table and is not needed: ents 0.05 s, btab_ix 0.66 s).
+
+B (real arm, after D; driver g): generator variants
+  heads sigT, no delta walk                   : g25=55 (no change)
+  heads sigT, delta over ALL env constants    : g25=47, nkeys=41, gate 61.3s, cert 49.6s (too slow)
+  heads sigT, delta over is_relevant, lift_typing{,0,1}            : g25=49, gate 24.8s, cert 12.9s
+  heads sigT, delta over is_relevant, is_irrelevant, lift_typing{,0,1}: g25=47, nkeys=41, gate 25.6s, cert 13.3s  <- landed
+  heads sigT,prod (no delta)                  : gate {..,16,25}, cert {21,23}, keyfails {15,18,31}
+B closes all 12 class-B fields; 4 new failing fields appear in the new sigT copies (existT q4/q6 of
+bodies 27,29,30,31: prod(target.., Box(eq ..)) = third level, needs the prod route of A/E).

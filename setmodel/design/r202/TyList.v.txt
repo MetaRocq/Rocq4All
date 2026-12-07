@@ -198,7 +198,8 @@ Definition ty_stepchk_t {ft : mvp_ftab} {ft2 : mvp_ftab2} (Σ0 : global_env) (kn
 Definition ty_ft2g (d : global_declarations) (kn tg : kername) (md : mutual_inductive_body) : mvp_ftab2 :=
   (* run 202: g = the third arm born_ft2s of ModelNestedBornFoldK (same expression) *)
   mvp_ft2_s (hxf := ty_hf) (ft := born_ftf d kn tg md) (ft2 := born_ft2r (orc := ty_orc) d kn tg md)
-    (orc := ty_orc) true 12 mvp_gens_okb d kn tg md.
+    (orc := ty_orc) true 12 (mvp_gens_okh ["sigT"])
+    ["is_relevant"; "is_irrelevant"; "lift_typing0"; "lift_typing"; "lift_typing1"] d kn tg md.
 Definition ty_tug (d : global_declarations) (kn : kername) (md : mutual_inductive_body) : mvp_btab :=
   let tg := mvp_target_name d kn in
   mvp_btabu (hxf := ty_hf) true d kn tg md (ft := born_ftf d kn tg md) (ft2 := ty_ft2g d kn tg md) (orc := ty_orc).

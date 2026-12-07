@@ -8,9 +8,8 @@
     [mvp_ngens_ents ok] proposes, for each field of a key of the ix table
     that mentions the target and has no [mvp_beta] reduct, the current
     certificate extended by the upA-β walk ([mvp_ngenk]) and the β walk
-    ([mvp_ngen2]) while the replay makes progress (at most [n] steps; the
-    δ/ι walk [mvp_ngen_full] is not tried: it is not needed by the plain
-    recursive fields and costs about 18 s on the typing-top env);
+    ([mvp_ngen2]) and, for a given list of constants, the δ/ι/β walk
+    ([mvp_ngen_full]) while the replay makes progress (at most [n] steps);
     the entry is kept when the final reduct passes the shape filter [ok]
     ([mvp_gens_okb]: the target occurs only as the head of the field,
     i.e. a plain recursive field).  [mvp_ft2_s] prepends these entries to
@@ -44,9 +43,22 @@ Fixpoint mvp_gens_rec (tg : kername) (t : term) : bool :=
 Definition mvp_gens_okb (tg : kername) (r : term) : bool :=
   mvp_gens_rec tg (if mvp_up_occ tg r then mvp_strip_up r else r).
 
+Fixpoint mvp_gens_unup (t : term) : term :=
+  match t with tUp _ _ a => mvp_gens_unup a | _ => t end.
+
+(** Run 202 (class B): also accept a field whose reduct is, under lifts, an
+    application of one of the inductives named in [hs] (e.g. [sigT]): the
+    container then gets its own born key and copy. *)
+Definition mvp_gens_okh (hs : list ident) (tg : kername) (r : term) : bool :=
+  if mvp_gens_okb tg r then true else
+  match head (mvp_gens_unup r) with
+  | tInd i _ _ => existsb (fun h => eqb h i.(inductive_mind).2) hs
+  | _ => false
+  end.
+
 Section GenS.
 Context {ft : mvp_ftab} {ft2 : mvp_ftab2} {orc : mvp_orc}.
-Context (Σ : global_declarations) (target : kername) (ok : term -> bool).
+Context (Σ : global_declarations) (target : kername) (ok : term -> bool) (ks : list kername).
 
 Definition mvp_ngens_step (t : term) (c : mvp_nc2) (r : term) : option (mvp_nc2 × term) :=
   let lk := lookup_global Σ in
@@ -57,7 +69,11 @@ Definition mvp_ngens_step (t : term) (c : mvp_nc2) (r : term) : option (mvp_nc2 
     | None => k tt
     end in
   try1 (nc2_old (mvp_ngenk lk (nfl := mvp_ft_nfl) target None false r)) (fun _ =>
-  try1 (mvp_ngen2 lk (nfl := mvp_ft_nfl) r) (fun _ => None)).
+  try1 (mvp_ngen2 lk (nfl := mvp_ft_nfl) r) (fun _ =>
+  match ks with
+  | [] => None
+  | _ => try1 (nc2_old (mvp_ngen_full lk (nfl := mvp_ft_nfl) target ks r)) (fun _ => None)
+  end)).
 
 Fixpoint mvp_ngens_loop (n : nat) (t : term) (c : mvp_nc2) (r : term) : mvp_nc2 × term :=
   match n with
@@ -92,8 +108,13 @@ Definition mvp_ngens_ents (n : nat) (T : mvp_btab) : list (term × mvp_nc2) :=
 
 End GenS.
 
-(** The copy table [ft2] with the entries over the ix born table in front. *)
+(** The copy table [ft2] with the entries over the ix born table in front.
+    [ksn]: names of the environment constants the δ/ι/β walk
+    [mvp_ngen_full] may unfold (empty: the walk is not tried; with all the
+    environment constants it costs about 18 s on the typing-top env). *)
 Definition mvp_ft2_s {hxf : mvp_hxf} {ft : mvp_ftab} {ft2 : mvp_ftab2} {orc : mvp_orc} (sb : bool) (n : nat)
-  (ok : kername -> term -> bool) (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body) : mvp_ftab2 :=
+  (ok : kername -> term -> bool) (ksn : list ident) (Σ : global_declarations) (kn target : kername)
+  (md : mutual_inductive_body) : mvp_ftab2 :=
+  let ks := filter (fun k => existsb (fun h => eqb h k.2) ksn) (mvp_env_consts Σ) in
   mvp_ft2_of_list_k (@mvp_ftk ft2)
-    (mvp_ngens_ents Σ target (ok target) n (mvp_btab_bixk_n3_ix sb Σ kn target md) ++ @mvp_ftl2 ft2).
+    (mvp_ngens_ents Σ target (ok target) ks n (mvp_btab_bixk_n3_ix sb Σ kn target md) ++ @mvp_ftl2 ft2).
