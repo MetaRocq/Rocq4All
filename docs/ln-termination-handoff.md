@@ -315,9 +315,28 @@ the two definition unfoldings. The application spends the two prefix
 allowances, one frame node per function step, and one beta node.
 The proof constructs a retained application certificate and bounds
 its subject and carrier head tasks jointly by that certificate.
-Repeated use of the same stored body and arbitrary dependent
-instantiation still need a compositional bound.
+`application_operands_have_no_common_head_reduct` proves that the
+function and argument of a well-typed application cannot reduce to
+the same term. Typing uniqueness would equate the product carrier
+with its domain, whose normal-form core size is strictly smaller.
+The identity specialization therefore derives the distinct indices
+from typing and the two certified prefixes.
+
+`selected_application_contractum_budget` allows an arbitrary lambda
+body and trailing application spine. Certified subject reduction
+provides typing for the substituted body applied to that spine.
+A bounded prefix from this continuation to a selected definition
+at an index distinct from the function read then supplies its
+retained certificate. The frame surcharge is one node per argument
+per function step, and the beta surcharge is one node plus the
+length of the trailing spine. A continuation without a bounded
+read of a distinct stored definition still needs an inherited
+certificate bound.
 
 The private overlay build passed `TemplateLNConversionTests` and
 `Driver` (`definition-weights-final.log`). The new theorem uses only
 baseline assumptions (`definition-weights-audit.log`).
+
+The generalized contractum budget passed `TemplateLNConversionTests`
+and `Driver` (`application-contractum-final.log`). All three audited
+lemmas use only baseline assumptions (`application-contractum-audit.log`).
