@@ -1,3 +1,24 @@
+**RESUME HERE (run 201, 2026-12-07).** Base d749c85a2. STOPPED at coordinator call 1, the threading limit (signature change across more than ~15 files). No `.v` file changed. The native line is unchanged from run 198, `gate {7,12,15,25} | cert {21} nkeys=37 keyfails={15,18}`; it was not re-measured because no code changed. Archive: `design/r201/threading-count.txt`. Tags: [M] measured, [I] inferred.
+
+1. **[I] Option (b), computing the oracle from the env, is impossible at the container.**
+   - `mvp_container`/`mvp_bcontainer` receive only `D : global_declarations`.
+   - The needed fact (BasicAst.625 ≤ List.970) is a monomorphic global constraint. Such constraints live in `Σ.universes`, not in any declaration.
+   - So (b) needs `D` to carry universes: the same call graph as (a) plus a type change.
+2. **[I] The oracle cannot be avoided.** The let's own typing gives only `tProd A' B' ≤ tProd A B`. Getting 625 ≤ 970 out of it needs Pi-injectivity, which was the run-198/199 blocker. With `mvp_orc_none` the cv_rup arm refuses (run-200 negative control).
+3. **[M] Option (a), threading orc into the image function, exceeds the bound.**
+   - Gate 15 needs the β'd image to be the container the born pipeline reads: `mvp_born_ctor_chkb` (NestedMvpBornBodiesFinal) runs `mvp_lead_instb_g` on `c.(cstr_indices)` of `cmd` from `mvp_container D k`. The emitted copies (`mvp_compile`/born) must agree with that same container.
+   - Hence `mvp_container`, `mvp_bcontainer` and `mvp_compile` all need an orc.
+   - These functions are used directly in 160 theory files. 62 of them use them outside any Section that binds an orc (top files: NestedMvpCompile 40 uses, NestedMvpBorn 30, NestedMvpIContainerIx 13, NestedMvpBornLevels 11, NestedMvpZeta 11, NestedMvpShare 10).
+   - Separately, container typing (`mvp_zeta_gd_onI`, `container_decl_z`, 10 files) would need `mvp_up_sound` at the stage env, threaded to its transitive consumers.
+   - A gate-only β'd container would need a twin born pipeline, which is not allowed (no twins). Putting the oracle in `mvp_hxf` is not approved.
+4. **Nothing was built.** The brief says "measure before proving", and the measurement hit the stop rule.
+   - The pieces that do not depend on the threading choice (the `mvp_nbeta3` checker and walk, `mvp_nbeta3_sound`, both env/orc-parametric) are still estimated at 110-190 lines. They could be landed unwired if the user wants.
+5. **Decisions needed:**
+   - (i) Approve a signature change adding `{orc : mvp_orc}` to `mvp_container`/`mvp_bcontainer`/`mvp_compile`/`mvp_zeta_gd` (about 60+ files), plus `mvp_up_sound` at the stage env for container typing. Base gate users would use `mvp_orc_none`.
+   - (ii) Approve the oracle in `mvp_hxf` (or a similar global table class) instead.
+   - (iii) Land only the unwired verified checker and soundness (`mvp_nbeta3`, `mvp_nbeta3_sound`) now.
+   - (iv) Leave gate 15 failing.
+
 **RESUME HERE (run 200, 2026-12-07).** Base 22d13f2ea. Scratch-only run; no `.v` changed. Route (H) is VIABLE. Note: `design/R200-beta-oracle.md`. Archives: `design/r200/`. Tags: [M] measured, [I] inferred, [G] guess.
 
 1. **[M] T1.** The redex (convSpec0 ctor 21, index 1) has node `B = list@{625} term` at `0⊔625` and λ `B' = list@{970} (up[625→970] term)` at `0⊔970`.
