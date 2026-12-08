@@ -541,6 +541,22 @@ reductions costs `2 + 2*n`. The latter charge plus the target runtime
 context cost is at most two plus the target telescope certificate size.
 The stored body’s retained trace pays for the extra reductions.
 
+`paired_case_sort_motive_budget_from_definition` derives the charge
+inequality when the right motive reaches a relevant definition in the
+selected left telescope through a certified prefix of size at most
+`S source_cost`. The proof reconstructs a retained value using the
+definition’s body certificate. Weak-head endpoint uniqueness then
+identifies its subject trace with a trace to the target sort, so the
+selected telescope funds the target charge, including work after the
+read. A direct reference to the definition has a reflexive prefix and
+meets the prefix bound for any source charge. The theorem still needs
+both sort-ending replay traces. General motives require a way to fund
+the target certificate when this prefix condition fails.
+
+The private overlay build passed `TemplateLNConversionTests` and `Driver`
+(`paired-read-final.log`). The public and new theorem assumptions
+passed the baseline audit (`paired-read-audit.log`).
+
 `TemplateLNConversionTests` and `Driver` passed in the private overlay
 (`paired-motive-final.log`). The public and new theorem assumptions
 passed the baseline audit (`paired-motive-audit.log`).

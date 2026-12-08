@@ -52337,6 +52337,84 @@ Proof.
   unfold under, fields, fieldsR in *. lia.
 Qed.
 
+(* Pay for the target trace with the retained certificate of the first
+   stored definition it reaches, plus the charge of the prefix to it. *)
+Local Lemma selected_definition_sort_trace_fits Γ fields nctx
+    (extension : deep_context Σ Γ fields nctx) Y U u i decl body allowance cost
+    (typed : typing Σ (Γ ,,, fields) Y U)
+    (prefix : whred Σ (Γ ,,, fields) Y (tRel i))
+    (prefix_size : certified_derivation_size _ prefix <= S allowance)
+    (lookup : nth_error fields i = Some decl)
+    (defined : decl.(decl_body) = Some body)
+    (relevant : decl.(decl_sort) <> sSProp)
+    (target : local_sort_replay_prefix (Γ ,,, fields) Y (tSort u) cost) :
+  cost + case_context_cost extension <=
+    allowance + certified_derivation_size _ extension.
+Proof.
+  destruct (rebuild_selected_definition_at_cost Γ fields nctx extension i decl body Y U
+    allowance typed prefix prefix_size lookup defined relevant)
+    as (charge & nf & nA & rebuilt & found & rebuilt_size).
+  assert (relevant' : Sort.is_sprop decl.(decl_sort) = false).
+  { destruct (decl_sort decl); cbn; congruence. }
+  destruct (local_sort_replay_prefix_replays _ _ _ _ target U typed) as [red _].
+  destruct (retained_sort_endpoint_room _ _ _ _ _ _ rebuilt relevant' u red)
+    as [trace trace_room].
+  pose proof (trace_cost := local_sort_replay_prefix_cost _ _ _ _ target
+    U typed _ trace (dn_whnf_sort Σ (Γ ,,, fields) u)).
+  pose proof (telescope_room := selected_definition_costs_bound Γ fields nctx extension).
+  pose proof (charge_room := single_definition_cost _ _ _ found).
+  lia.
+Qed.
+
+Lemma paired_case_sort_motive_budget_from_definition Γ ci p q c d brs brs'
+    A B n m s r md id rank
+    (runtime : retained_runtime_context Γ rank)
+    (left : deep_neutral Σ Γ (tCase ci p c brs) n A s)
+    (right : deep_neutral Σ Γ (tCase ci q d brs') m B r)
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (instances : PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) p.(puinst) q.(puinst))
+    (indices : ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ
+      (p.(pparams) ++ p.(pindices)) (q.(pparams) ++ q.(pindices))
+      (List.rev (ind_telescope md id p.(puinst))) ∥) :
+  let fields := case_predicate_context ci.(ci_ind) md id p in
+  let fieldsR := case_predicate_context ci.(ci_ind) md id q in
+  let under := Γ ,,, fields in
+  forall u source_cost target_cost,
+    local_sort_replay_prefix (Γ ,,, fieldsR) q.(preturn) (tSort u) source_cost ->
+    local_sort_replay_prefix under q.(preturn) (tSort u) target_cost ->
+    forall i decl body (prefix : whred Σ under q.(preturn) (tRel i)),
+      certified_derivation_size _ prefix <= S source_cost ->
+      nth_error fields i = Some decl ->
+      decl.(decl_body) = Some body ->
+      decl.(decl_sort) <> sSProp ->
+    ∥ { under_rank : nat & { support : retained_runtime_context under under_rank &
+      { nL : normal_form & { nR : normal_form &
+      { left_motive : deep_type Σ under p.(preturn) nL p.(psort) &
+      { right_motive : deep_type Σ under q.(preturn) nR q.(psort) &
+        under_rank + certified_derivation_size _ left_motive +
+          certified_derivation_size _ right_motive <
+        rank + certified_derivation_size _ left + certified_derivation_size _ right }}}}}} ∥.
+Proof.
+  intros fields fieldsR under u source_cost target_cost source target
+    i decl body prefix prefix_size lookup defined relevant.
+  pose proof (typedL := normal_derivation_typing Σ _ left).
+  pose proof (typedR := normal_derivation_typing Σ _ right).
+  destruct (case_return (sq wfΣ) declared (sq typedL)) as [retL].
+  destruct (case_return (sq wfΣ) declared (sq typedR)) as [retR].
+  destruct (case_predicate_ctx_conv (sq wfΣ) instances declared (sq typedL) (sq typedR) indices)
+    as [contexts].
+  pose proof (typed := context_conversion_typing (wfΣ := wfΣ) contexts
+    (typing_wf_local retL) retR).
+  apply (paired_case_sort_motive_budget Γ ci p q c d brs brs'
+    A B n m s r md id rank runtime left right declared instances indices
+    u source_cost target_cost source target).
+  intros nctx nctxR extension extensionR.
+  pose proof (fits := selected_definition_sort_trace_fits Γ fields nctx extension
+    q.(preturn) (tSort q.(psort)) u i decl body source_cost target_cost
+    typed prefix prefix_size lookup defined relevant target).
+  unfold fields in *. lia.
+Qed.
+
 (* A guard located in a retained value's carrier keeps both type
    certificates, even when the value itself is a stopped relative. *)
 Local Lemma retained_carrier_guard_certificates Γ x n T nT s
