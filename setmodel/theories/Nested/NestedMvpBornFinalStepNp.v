@@ -25,14 +25,16 @@ From MetaRocq.SetModel Require Import SupportedNestedSpec
 From MetaRocq.SetModel Require Import NestedMvpBodyCheck NestedSupportedTarget ModelNestedBlockRealization NestedMvpBornBody ModelNestedGenv.
 From MetaRocq.SetModel Require Import NestedMutualChecking NestedStagedTyping NestedInductiveRenaming NestedMvpTyping
   NestedMvpNorm NestedMvpNormPass NestedMvpNctConv NestedMvpXOracle
-  NestedMvpBetaX NestedMvpXOracleS NestedMvpXOracleSTyp NestedMvpBornL12 NestedMvpBornL15 NestedMvpBornFinal.
+  NestedMvpBetaX NestedMvpXOracleS NestedMvpBornL12 NestedMvpBornL15 NestedMvpBornFinal.
+Import MetaRocq.SetModel.Nested.NestedMvpXOracleS.NestedMvpXOracleSTyp.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.SetModel Require Import NestedMvpBornFinalStep NestedMvpShareIx.
 Set Default Goal Selector "!".
 From MetaRocq.Common Require Import UniversesDec.
 From MetaRocq.SafeChecker Require Import PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import NestedMvpNonUniform NestedMvpNonUniformCheck2 NestedMvpNonUniformCheck2Sound
-  NestedMvpNpOnInd NestedMvpNpIndSorts NestedMvpNpIndSortsB NestedMvpBornFinalStepIx.
+  NestedMvpNpOnInd NestedMvpNpIndSortsB NestedMvpBornFinalStepIx.
+Import MetaRocq.SetModel.Nested.NestedMvpNpIndSortsB.NestedMvpNpIndSorts.
 Set Default Goal Selector "!".
 Import PCUICEnvironment.
 

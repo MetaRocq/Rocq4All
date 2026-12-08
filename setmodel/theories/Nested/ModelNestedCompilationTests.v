@@ -8,7 +8,7 @@ Require MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.
 Require MetaRocq.SetModel.Nested.NestedMutualSyntaxTests.
 Require MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests.
 Require MetaRocq.SetModel.Nested.NestedCapturePruningTests Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
-Require MetaRocq.SetModel.Nested.NestedSharedParameters MetaRocq.SetModel.Nested.NestedFamilyArity.
+Require MetaRocq.SetModel.Nested.NestedConstructorRecords MetaRocq.SetModel.Nested.NestedFamilyArity.
 Require MetaRocq.SetModel.Nested.NestedGenericCompilation MetaRocq.SetModel.Nested.NestedMutualDeclarations.
 
 (* ---- run 212: merged from NestedSharedParametersTests.v ---- *)
@@ -62,7 +62,7 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config MetaRocq.Common.BasicAst MetaRocq.Common.Universes.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICGuardSpecification.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.Nested.NestedSharedParameters MetaRocq.SetModel.Nested.NestedFamilyArity MetaRocq.SetModel.Nested.NestedGenericCompilation MetaRocq.SetModel.Nested.NestedConstructorRecords MetaRocq.SetModel.Nested.NestedMutualDeclarations MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedCapturePruningTests.
+Import MetaRocq.SetModel.Nested.NestedConstructorRecords MetaRocq.SetModel.Nested.NestedConstructorRecords.NestedSharedParameters MetaRocq.SetModel.Nested.NestedFamilyArity MetaRocq.SetModel.Nested.NestedGenericCompilation MetaRocq.SetModel.Nested.NestedMutualDeclarations MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedCapturePruningTests.
 Import MetaRocq.SetModel.Nested.NestedCapturePruningTests.NestedOriginalConstructorRecordsTests MetaRocq.SetModel.Nested.NestedCapturePruningTests.NestedMutualCheckingTests.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Set Default Goal Selector "!".
@@ -237,9 +237,9 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
-From MetaRocq.SetModel Require Import SetTheory SetLogic ModelNestedCatalogCompilation
- NestedCatalogCompilation NestedGenericHeadCapturesTests NestedRepeatedSpecializationTests
+From MetaRocq.SetModel Require Import SetTheory SetLogic ModelNestedJointPositivity NestedGenericHeadCapturesTests NestedRepeatedSpecializationTests
  NestedRepeatedCheckingTests.
+Import MetaRocq.SetModel.Nested.ModelNestedJointPositivity.ModelNestedCatalogCompilation MetaRocq.SetModel.Nested.ModelNestedJointPositivity.NestedCatalogCompilation.
 Import MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedEnvironmentCatalogTests.
 Module ModelNestedCatalogCompilationTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedCatalogCompilation Z C.
@@ -319,7 +319,8 @@ End ModelNestedCheckingTests.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
-From MetaRocq.SetModel Require Import NestedPositivityExpansion NestedGenericActiveRefinement NestedHeadTranslation NestedHeadCaptureSupport NestedExpansionNumbering NestedNumberedCompilation NestedActiveCompilation.
+From MetaRocq.SetModel Require Import NestedPositivityExpansion NestedGenericActiveRefinement NestedHeadTranslation NestedHeadCaptureSupport NestedExpansionNumbering NestedNumberedCompilation ModelNestedJointCompilation.
+Import MetaRocq.SetModel.Nested.ModelNestedJointCompilation.NestedActiveCompilation.
 Set Default Goal Selector "!".
 Definition active_emitted_name := active_test_name "Target".
 Definition active_emitted_head := mkInd active_emitted_name 1.

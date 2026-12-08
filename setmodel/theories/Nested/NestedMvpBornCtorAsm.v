@@ -18,8 +18,9 @@ From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpIContainer Ne
   NestedMvpCtorTyping NestedMvpBornTyping NestedMvpBornChecksN3 NestedMvpFixN2 NestedMvpBornN2Bridge
   NestedMvpBornFieldCk NestedMvpILead NestedMvpCvLead NestedMvpBornOld NestedMvpBornLeadN2
   NestedMvpArgSOpenD15 NestedMvpBornCtorN2 NestedMvpUeMono
-  NestedMvpBornCtorN15 NestedMvpBornLeadGx2 NestedMvpBornL12 NestedMvpXOracleS NestedMvpXOracleSTyp NestedMvpBornFields NestedMvpBetaX
+  NestedMvpBornCtorN15 NestedMvpBornLeadGx2 NestedMvpBornL12 NestedMvpXOracleS NestedMvpBornFields NestedMvpBetaX
   NestedMvpBornChecks NestedMvpBornCtor.
+Import MetaRocq.SetModel.Nested.NestedMvpXOracleS.NestedMvpXOracleSTyp.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.SetModel Require Import NestedMvpS2L.
 Set Default Goal Selector "!".

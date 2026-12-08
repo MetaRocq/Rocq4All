@@ -134,9 +134,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
  PCUICComparisonPositivity PCUICWfUniverses PCUICAnnotatedSpine PCUICTelescopeWf.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedSupportedSlices
- ModelNestedNonrecursiveFixedPoint ModelNestedStagedUniformity NestedFixedPoint SupportedSpec SupportedDec
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedLawfulSlices ModelNestedStagedUniformity NestedFixedPoint SupportedSpec SupportedDec
  NestedMutualSyntaxTests NestedMutualDeclarations NestedMutualDeclarationsTests NestedCapturePruningTests.
+Import MetaRocq.SetModel.Nested.ModelNestedLawfulSlices.ModelNestedSupportedSlices MetaRocq.SetModel.Nested.ModelNestedLawfulSlices.ModelNestedNonrecursiveFixedPoint.
 Import MetaRocq.SetModel.Nested.NestedCapturePruningTests.NestedMutualCheckingTests.
 Section Certificate.
 Context {cf : checker_flags} {gcc : GuardCheckerCorrect} {Σ : global_env_ext} (valid : wf Σ).

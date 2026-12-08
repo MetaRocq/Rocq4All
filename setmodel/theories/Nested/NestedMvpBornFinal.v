@@ -50,7 +50,8 @@ From MetaRocq.PCUIC Require Import PCUICWeakeningEnv.
 From MetaRocq.PCUIC Require PCUICContextConversionTyp.
 From MetaRocq.SetModel Require Import NestedMutualChecking NestedStagedTyping NestedInductiveRenaming NestedMvpTyping
   NestedMvpNorm NestedMvpNormPass NestedMvpNctConv NestedMvpXOracle
-  NestedMvpBetaX NestedMvpXOracleS NestedMvpXOracleSTyp NestedMvpBornL12 NestedMvpBornL15 NestedMvpS2L.
+  NestedMvpBetaX NestedMvpXOracleS NestedMvpBornL12 NestedMvpBornL15 NestedMvpS2L.
+Import MetaRocq.SetModel.Nested.NestedMvpXOracleS.NestedMvpXOracleSTyp.
 Set Default Goal Selector "!".
 Set Default Goal Selector "!".
 Import PCUICEnvironment.

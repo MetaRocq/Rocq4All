@@ -26,7 +26,8 @@ From MetaRocq.SetModel Require Import ModelNestedBlockRealization ModelNestedInd
 From MetaRocq.SetModel Require Import ModelNestedSourceTransfer ModelNestedNewInd ModelNestedTau ModelNestedTauCopy ModelNestedTauGenv ModelNestedTauCorr.
 From MetaRocq.SetModel Require Import ModelNestedTauSource NestedMvpShare NestedMvpBorn NestedMvpBornDen NestedMvpBornDenIn.
 From MetaRocq.SetModel Require Import ModelNestedTauNewIndG.
-From MetaRocq.SetModel Require Import NestedMvpBornIx NestedMvpBornNu NestedMvpBornIxK NestedMvpBornBeta2 NestedMvpBornDenIn ModelNestedBornTau ModelNestedBornCorrR ModelNestedBornSelf ModelNestedNokBeta ModelNestedBetaInst.
+From MetaRocq.SetModel Require Import NestedMvpBornIx NestedMvpBornNu NestedMvpBornIxK NestedMvpBornBeta2 NestedMvpBornDenIn ModelNestedBornTau ModelNestedBornCorrR ModelNestedBornSelf ModelNestedBetaInst.
+Import MetaRocq.SetModel.Nested.ModelNestedBetaInst.ModelNestedNokBeta.
 
 
 Module ModelNestedBornDenMv (Import Z : IZFU) (Import C : ChoiceOp Z).

@@ -11,9 +11,9 @@ Require MetaRocq.SetModel.Nested.NestedGenericCopyCaptures MetaRocq.SetModel.Nes
 Require MetaRocq.SetModel.Nested.NestedCapturePruningTests.
 Require MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests.
 Require MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.SetLogic.
-Require MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.ModelCopyCaptures.
-Require MetaRocq.SetModel.Nested.NestedCaptureOpening MetaRocq.SetModel.Nested.ModelGenericCopyCaptures.
-Require MetaRocq.SetModel.Nested.ModelGenericHeadCaptures MetaRocq.SetModel.Nested.NestedHeadCaptureSupport.
+Require MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.NestedCopyCaptures.
+Require MetaRocq.SetModel.Nested.NestedCopyCaptures.
+Require MetaRocq.SetModel.Nested.NestedCopyCaptures MetaRocq.SetModel.Nested.NestedHeadCaptureSupport.
 Require MetaRocq.SetModel.Nested.NestedGenericHeadCaptures MetaRocq.PCUIC.Conversion.PCUICNormalInjectivity.
 Require MetaRocq.SafeChecker.PCUICNestedPositivitySyntax MetaRocq.SetModel.Nested.ModelNestedAbstraction.
 Require MetaRocq.PCUIC.PCUICCaseInstantiation MetaRocq.PCUIC.Conversion.PCUICUnivSubstitutionConv.
@@ -27,8 +27,8 @@ Require MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nes
 Require MetaRocq.SetModel.Nested.NestedCompositionalOpening MetaRocq.SetModel.Nested.NestedSourceExtraction.
 Require MetaRocq.SetModel.Nested.NestedPolynomialOpening MetaRocq.SetModel.Nested.NestedHeadTranslation.
 Require MetaRocq.SetModel.Nested.NestedFreshMarkers MetaRocq.SetModel.Nested.NestedMutualSyntax.
-Require MetaRocq.SetModel.Nested.NestedEnvironmentCatalog MetaRocq.SetModel.Nested.NestedCatalogShape.
-Require MetaRocq.SetModel.Nested.NestedCompositionalShape MetaRocq.SetModel.Nested.NestedCatalogCompilation.
+Require MetaRocq.SetModel.Nested.NestedEnvironmentCatalog.
+Require MetaRocq.SetModel.Nested.NestedCompositionalShape MetaRocq.SetModel.Nested.ModelNestedJointPositivity.
 Require MetaRocq.SetModel.Nested.NestedFiniteTarget MetaRocq.SetModel.Nested.NestedFiniteTargetReading.
 Require MetaRocq.SetModel.Nested.NestedGenericMaterialReduction.
 Require MetaRocq.SetModel.Nested.NestedLexicalHeadBindings.
@@ -330,7 +330,7 @@ Module ModelCapturesTests.
 Import MetaRocq.Utils.utils.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.ModelCopyCaptures MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedCapturePruningTests MetaRocq.SetModel.Nested.NestedCaptureOpening.
+Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.NestedCopyCaptures MetaRocq.SetModel.Nested.NestedCopyCaptures.ModelCopyCaptures MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedCapturePruningTests MetaRocq.SetModel.Nested.NestedCopyCaptures.NestedCaptureOpening.
 Import MetaRocq.SetModel.Nested.NestedCapturePruningTests.NestedCopyCapturesTests.
 Definition ncc_indexed_constructor :=
  tProd cp_name Sort.type0 Sort.type0 (tRel 0) (tInd ncc_marker [] [tRel 1]).
@@ -354,7 +354,7 @@ End ModelCopyCapturesTests.
 Import MetaRocq.Utils.utils.
 Import MetaRocq.PCUIC.PCUICAst.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.ModelGenericCopyCaptures MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedGenericCopyCapturesTests MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedUniformInstantiationTests.
+Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.NestedCopyCaptures MetaRocq.SetModel.Nested.NestedCopyCaptures.ModelGenericCopyCaptures MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedGenericCopyCapturesTests MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedUniformInstantiationTests.
 Module ModelGenericCopyCapturesTests (Import Z : IZFU).
 Include ModelGenericCopyCaptures.ModelGenericCopyCaptures Z.
 Import M.
@@ -373,7 +373,7 @@ End ModelGenericCopyCapturesTests.
 Import MetaRocq.Utils.utils.
 Import MetaRocq.PCUIC.PCUICAst.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.ModelGenericHeadCaptures MetaRocq.SetModel.Nested.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedGenericHeadCaptures MetaRocq.SetModel.Nested.NestedCapturePruningTests MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests.
+Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.NestedCopyCaptures MetaRocq.SetModel.Nested.NestedCopyCaptures.ModelGenericHeadCaptures MetaRocq.SetModel.Nested.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedGenericHeadCaptures MetaRocq.SetModel.Nested.NestedCapturePruningTests MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests.
 Module ModelGenericHeadCapturesTests (Import Z : IZFU).
 Include ModelGenericHeadCaptures.ModelGenericHeadCaptures Z.
 Import M.
@@ -1083,7 +1083,7 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.Nested.NestedEnvironmentCatalog MetaRocq.SetModel.Nested.NestedCompositionalOpening MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedCompositionalOpeningTests MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedSourceExtractionTests MetaRocq.SetModel.Nested.NestedRepeatedSpecializationTests MetaRocq.SetModel.Nested.NestedRepeatedSpecialization MetaRocq.SetModel.Nested.NestedGenericExpansion MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedNumberedCompilation MetaRocq.SetModel.Nested.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedParameterViews MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedCatalogShape MetaRocq.SetModel.Nested.NestedCompositionalShape MetaRocq.SetModel.Nested.NestedCatalogCompilation.
+Import MetaRocq.SetModel.Nested.NestedEnvironmentCatalog MetaRocq.SetModel.Nested.NestedCompositionalOpening MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedCompositionalOpeningTests MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedSourceExtractionTests MetaRocq.SetModel.Nested.NestedRepeatedSpecializationTests MetaRocq.SetModel.Nested.NestedRepeatedSpecialization MetaRocq.SetModel.Nested.NestedGenericExpansion MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedNumberedCompilation MetaRocq.SetModel.Nested.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedParameterViews MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedEnvironmentCatalog.NestedCatalogShape MetaRocq.SetModel.Nested.NestedCompositionalShape MetaRocq.SetModel.Nested.ModelNestedJointPositivity MetaRocq.SetModel.Nested.ModelNestedJointPositivity.NestedCatalogCompilation.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Set Default Goal Selector "!".
 Section Catalog.

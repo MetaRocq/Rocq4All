@@ -331,7 +331,8 @@ End ModelNestedGenericObservationTests.
     absent from the outer constructor encoding and cannot be recovered
     without the source constraint. *)
 From Stdlib Require Import List ssreflect Lia.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedObservationRecovery.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedConstrainedFibres.
+Import MetaRocq.SetModel.Nested.ModelNestedConstrainedFibres.ModelNestedObservationRecovery.
 Import ListNotations.
 Module ModelNestedObservationRecoveryTests (Import Z : IZFU).
 Include ModelNestedObservationRecovery.ModelNestedObservationRecovery Z.
@@ -374,7 +375,8 @@ End ModelNestedObservationRecoveryTests.
 (** Projection observations retain a type code and forget both a recursive
     payload and unused captures. Reconstruction still enforces family bounds. *)
 From Stdlib Require Import List ssreflect Lia.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedObservedChildren.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedTypedReconstruction.
+Import MetaRocq.SetModel.Nested.ModelNestedTypedReconstruction.ModelNestedObservedChildren.
 Import ListNotations.
 Module ModelNestedObservedChildrenTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedObservedChildren.ModelNestedObservedChildren Z C.
