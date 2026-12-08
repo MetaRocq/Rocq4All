@@ -1,3 +1,30 @@
+**RESUME HERE (run 209, 2026-12-08).** Base 87887acf6. **Scratch check only: no `.v` file changed.** Study: `design/R209-letkeep-check.md`; archives in `design/r209/`. Tags: [M] measured, [I] inferred, [G] guess.
+
+Native line, mode `g top`, `OCAMLRUNPARAM=o=120`, load 4.1-5.1:
+- before (HEAD binary, and a same-binary control): `gate {7,12,15,25} 25.4-26.2 s | cert {} nkeys=41 keyfails={} 16.2-16.6 s`;
+- after: unchanged, nothing was wired.
+- Simulated: the let-keep declaration (11 lets of `convSpec0` kept, only the head use of `get_proj` in ctor 21 index 1 inlined and β-contracted) replaces env `convSpec0`. Printed: `gate {7,12,25} 28.9 s | cert {} nkeys=41 keyfails={} 17.7 s`. Both variants: `gate {7,12,25}` at 28.8-29.4 s, cert 17.7-18.1 s.
+
+Findings:
+1. [M] The gate never sees let entries: every container read goes through `mvp_zeta_gd`.
+   - The guarded image of the let-keep declaration fires, and it is structurally equal (OCaml `=`) to the P1 (ζ+β) declaration.
+   - So let-keep = P1 seen through the zeta image. Only the raw recognisers (`mvp_icontainer`) refuse let entries.
+2. [M] Perf: the gate takes +12-14% against HEAD and +29% against P1. [I] The cause is that `mvp_zeta_gd` rebuilds the image at every lookup of a let-ful declaration, which breaks the >10% rule unless memoised.
+3. [I] Soundness is unchanged from run 208.
+   - `wf_branch` is fixed (same `cstr_args` shape).
+   - But `cstr_indices` of ctor 21 changes, so `type_Construct` result types and branch-21 types change in every later declaration.
+   - The fork has no lemma replacing a declaration by a convertible one, and no SR.
+   - The lookup-only alternative is exactly the R200 β-after-zeta hook, blocked by run 201's threading limit (625 ≤ 970 lives in `Σ.universes`, which is not available in `mvp_container`).
+4. [I] Q3: after the zeta, R200's `mvp_nbeta3` argument applies unchanged. In the let-kept form it additionally needs `conv_rel` (PCUICCumulativitySpec.v:1491) through `tApp`, so it is not simpler.
+5. Verdict: **no cheaper than the alias route (2.5-4k)**.
+
+Decision questions (unchanged from run 208, plus one):
+- (a) alias route A;
+- (b) B/C/D;
+- (c) R201 (i)/(ii) oracle threading for the lookup-side β;
+- (d) R201 (iii): land the unwired `mvp_nbeta3` + soundness (110-190 lines);
+- (e) leave gate 15 failing.
+
 **RESUME HERE (run 208, 2026-12-08).** Base 447630dee. **Stopped at T0 under the brief's stop rule: no `.v` file changed.** Study: `design/R208-prepass-design.md`; archives in `design/r208/`.
 
 Native line, mode `g top`, `OCAMLRUNPARAM=o=120`, load 3.1-3.8 on 32 cores:
