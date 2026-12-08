@@ -99,3 +99,24 @@ Expected effect: 18 files absorbed in batch A, 57 files fewer in batch B: 663 ->
 - Baseline measured at af5ec37b0 (scratch copy, from scratch `make -j8 -f Makefile.rocq real-all TIMED=1`, load avg 5.5-9.9,
   partly another user's jobs): wall 919 s, sum of per-file user times 3268 s (real 3736 s); ModelNestedEnv 20.5 s user,
   ModelNestedEnvTests 108.3 s, ModelNestedBornCorrR 4.5 s, ModelNestedBornNp 6.3 s, ModelNestedTauNp 12.1 s.
+
+## 5. Result (executed)
+
+Commits: 21133938d move; 096b1e649 batch A; d720ec84b batch B; 826e5e689 batch C (ModelNestedBornIxTests ->
+ModelNestedKKBornFoldTests, NestedGenericActiveRefinementTests -> ModelNestedCompilationTests); 0594d72d7 README links;
+final docs commit (handoff, file map, perf).
+
+- Files: 663 -> 586 (root 42, Nested 544); files < 150 lines: 321 -> 223 (Nested: 311 -> 213).
+- Every commit: `make -j8` ok, `make -f Makefile.rocq -q real-all` = 0, check-build-coverage only the upstream
+  RelevanceSketch line, PA10 byte-identical to design/r185/PA10.out.txt, glob streams of every new file equal to
+  the concatenation of its sources' streams (0 mismatches over the whole tree).
+- Text check af5ec37b0 -> final: modulo Require sentences, blank lines, separators and the MIT header line, every
+  final file equals the concatenation of its sources; ModelNestedEnv.v, ModelNestedEnvTests.v,
+  NestedEnvConsistency.v byte-identical.
+- Perf (design/r211/perf.txt): from-scratch wall 919 s -> 880 s (-4.2%); sum of user times 3280 s -> 3021 s
+  (-7.9%; files not touched by merges -1.0%); interleaved medians: ModelNestedEnv -0.3%, ModelNestedEnvTests +0.1%,
+  ModelNestedBornCorrR -0.6%, ModelNestedBornNp +1.8%. Every merged file is faster than the sum of its sources
+  (largest: NestedMvpMutualizeKVariantTests 28 s, ModelNestedLetterTests 25 s).
+- Remaining small Nested files: multi-client leaves of the dependency graph (≈130, many used externally),
+  functor units with qualified clients, and ~17 genuine dead-end leaves on distinct topics (listed in §3); merging
+  them would need Module wrappers or would touch the protected set.
