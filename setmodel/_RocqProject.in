@@ -30,7 +30,6 @@ theories/Nested/ModelHeadCaptureSupport.v
 theories/Nested/ModelHeadTranslation.v
 theories/Nested/ModelGenericHeadCaptures.v
 theories/Nested/ModelGenericLexicalCaptures.v
-theories/Nested/ModelCapturesTests.v
 theories/NestedUnaryObservations.v
 theories/ModelInductive.v
 theories/ModelFibreSmall.v
@@ -60,8 +59,6 @@ theories/Nested/NestedExpansionNumbering.v
 theories/Nested/NestedPositivityMaterialization.v
 theories/Nested/NestedMutualSyntaxTests.v
 theories/Nested/ModelNestedTelescopeTests.v
-theories/Nested/ModelNestedParameterLetsTests.v
-theories/Nested/NestedUniformInstantiationTests.v
 theories/Nested/NestedMutualDeclarations.v
 theories/Nested/NestedCaptureBinders.v
 theories/Nested/NestedMutualDeclarationsTests.v
@@ -73,8 +70,6 @@ theories/Nested/NestedCaptureIndependence.v
 theories/Nested/NestedCaptureReduction.v
 theories/Nested/NestedCaptureZeta.v
 theories/Nested/NestedCapturePruningTests.v
-theories/Nested/NestedCaptureMinimalityTests.v
-theories/Nested/NestedCaptureIndependenceTests.v
 theories/Nested/NestedCaptureTests.v
 theories/Nested/NestedCaptureRenaming.v
 theories/Nested/NestedCaptureTyping.v
@@ -115,18 +110,10 @@ theories/Nested/NestedTypedGenericEnvironment.v
 theories/Nested/ModelCopyCaptures.v
 theories/Nested/ModelGenericCopyCaptures.v
 theories/Nested/NestedMutualTyping.v
-theories/Nested/NestedMutualTypingTests.v
 theories/Nested/NestedMutualChecking.v
 theories/Nested/NestedStagedTyping.v
-theories/Nested/NestedMutualCheckingTests.v
 theories/Nested/NestedCompiledTests.v
-theories/Nested/NestedCopyCapturesTests.v
-theories/Nested/NestedGenericCopyCapturesTests.v
 theories/Nested/NestedGenericHeadCapturesTests.v
-theories/Nested/NestedGenericLexicalCapturesTests.v
-theories/Nested/NestedNumberedCompilationTests.v
-theories/Nested/NestedOriginalConstructorRecordsTests.v
-theories/Nested/NestedSharedParametersTests.v
 theories/ConsistencySpec.v
 theories/AccNExample.v
 theories/AxiomExamples.v
@@ -172,7 +159,6 @@ theories/Nested/ModelNestedCandidateObservationsTests.v
 theories/Nested/ModelNestedObservationMonotonicity.v
 theories/Nested/ModelNestedProjectionParameterLets.v
 theories/Nested/ModelNestedSubstitutedPrefixTests.v
-theories/Nested/ModelNestedProjectionCaptureTests.v
 theories/Nested/ModelNestedProjectionMutual.v
 theories/Nested/ModelNestedMarker.v
 theories/Nested/ModelNestedAbstraction.v
@@ -198,9 +184,7 @@ theories/Nested/ModelNestedRealizationTests.v
 theories/Nested/ModelNestedComparisonRecursiveOpening.v
 theories/Nested/ModelNestedOpeningTests.v
 theories/Nested/ModelNestedInstantiation.v
-theories/Nested/ModelNestedAbstractionTests.v
 theories/Nested/ModelNestedConstructorAbstractionTests.v
-theories/Nested/ModelNestedConstructorParameterLetsTests.v
 theories/ModelRelBlock.v
 theories/Nested/ModelNestedProjectionData.v
 theories/Nested/ModelNestedTelescopeSignature.v
@@ -221,21 +205,15 @@ theories/Nested/NestedParameterViews.v
 theories/Nested/NestedRepeatedSpecialization.v
 theories/Nested/NestedParameterViewOpening.v
 theories/Nested/NestedRepeatedSpecializationTests.v
-theories/Nested/NestedParameterViewsTests.v
 theories/Nested/NestedRepeatedCheckingTests.v
-theories/Nested/ModelNestedRepeatedSpecializationTests.v
 
 theories/Nested/NestedPolynomialOpening.v
-theories/Nested/NestedPolynomialOpeningTests.v
 theories/Nested/NestedCompositionalOpening.v
 theories/Nested/NestedCompositionalShape.v
 theories/Nested/NestedSourceExtraction.v
 theories/Nested/NestedEnvironmentCatalog.v
 theories/Nested/NestedCatalogShape.v
 theories/Nested/NestedCatalogCompilation.v
-theories/Nested/NestedCompositionalOpeningTests.v
-theories/Nested/NestedSourceExtractionTests.v
-theories/Nested/NestedEnvironmentCatalogTests.v
 theories/Nested/ModelNestedUniverseGuardTests.v
 theories/Nested/NestedMutualBoxTests.v
 theories/Nested/ModelNestedMutualRealization.v
@@ -243,11 +221,9 @@ theories/Nested/ModelNestedMutualBoxTests.v
 theories/Nested/NestedFiniteTarget.v
 theories/Nested/NestedFiniteTargetReading.v
 theories/Nested/ModelNestedFiniteTarget.v
-theories/Nested/NestedFiniteTargetTests.v
 theories/Nested/ModelNestedFiniteAlgebra.v
 theories/Nested/ModelNestedMutualListTests.v
 theories/Nested/ModelNestedPolynomialRealization.v
-theories/Nested/ModelNestedPolynomialRealizationTests.v
 theories/Nested/ModelNestedFinitePair.v
 theories/Nested/ModelNestedCompositionalRealizationTests.v
 theories/Nested/ModelNestedFiniteFamily.v
@@ -582,8 +558,6 @@ theories/Nested/ModelNestedUxTests.v
 theories/Nested/ModelNestedPassTests.v
 theories/Nested/ModelNestedCvTests.v
 theories/Nested/ModelNestedLetterTests.v
-theories/Nested/ModelNestedGxTests.v
-theories/Nested/ModelNestedAxTests.v
 theories/Nested/ModelNestedBornTests.v
 theories/Nested/ModelNestedBornChecksTests.v
 theories/Nested/NestedMvpReannotTests.v

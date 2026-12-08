@@ -237,8 +237,8 @@ From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySyntax.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedGenericObservation
- NestedUniformInstantiation NestedUniformInstantiationTests NestedMutualSyntaxTests
- NestedGenericHeadCapturesTests ModelNestedConstructorParameterLetsTests NestedMutualDeclarations NestedMutualDeclarationsTests.
+ NestedUniformInstantiation NestedGenericHeadCapturesTests NestedMutualSyntaxTests NestedMutualDeclarations NestedMutualDeclarationsTests.
+Import MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedUniformInstantiationTests MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.ModelNestedConstructorParameterLetsTests.
 Definition ngo_source := tProd nm_name Sort.type0 Sort.type0 (tRel 1)
  (tInd ngh_self [] [tRel 1;tRel 2]).
 Definition ngo_call := it_mkProd_or_LetIn

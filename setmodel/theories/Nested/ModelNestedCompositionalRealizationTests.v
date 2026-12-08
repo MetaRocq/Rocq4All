@@ -7,9 +7,10 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SetModel Require Import SetTheory SetLogic NestedFixedPoint
- ModelNestedFinitePair NestedFiniteTarget NestedFiniteTargetTests
+ ModelNestedFinitePair NestedFiniteTarget NestedGenericHeadCapturesTests
  NestedRepeatedSpecializationTests NestedMutualSyntaxTests NestedMutualDeclarationsTests
  NestedUnaryObservations NestedMutualDeclarations.
+Import MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedFiniteTargetTests.
 Definition ncr_box_observation : unary_observation_view nrs_box_body.
 Proof. let result := eval vm_compute in (unary_observation_extract nrs_box_body) in
  lazymatch result with Some ?view => exact view end. Defined.

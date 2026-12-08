@@ -71,9 +71,9 @@ Proof. reflexivity. Qed.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
-From MetaRocq.SetModel Require Import NestedCapturePruning NestedCapturePruningTests
- NestedCaptureMinimalityTests NestedCaptureIndependenceTests NestedCaptureNonrecursive
+From MetaRocq.SetModel Require Import NestedCapturePruning NestedCapturePruningTests NestedCaptureNonrecursive
  NestedMutualDeclarations NestedCaptureBinders.
+Import MetaRocq.SetModel.Nested.NestedCapturePruningTests.NestedCaptureMinimalityTests MetaRocq.SetModel.Nested.NestedCapturePruningTests.NestedCaptureIndependenceTests.
 Set Default Goal Selector "!".
 Definition ncb_target := (MPfile [], "capture_target").
 Example ncb_binders : nested_capture_binders [false;true] nci_context =
@@ -212,8 +212,9 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SetModel Require Import NestedMutualSyntax NestedMutualDeclarations
- NestedMutualSyntaxTests NestedMutualDeclarationsTests NestedCopyCapturesTests
+ NestedMutualSyntaxTests NestedMutualDeclarationsTests NestedCapturePruningTests
  NestedPositivitySelection.
+Import MetaRocq.SetModel.Nested.NestedCapturePruningTests.NestedCopyCapturesTests.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Definition npm_params := [nmd_parameter;nmd_parameter].
