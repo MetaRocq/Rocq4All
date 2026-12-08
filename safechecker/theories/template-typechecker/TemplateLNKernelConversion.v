@@ -40304,6 +40304,55 @@ Proof.
       change (S (certified_derivation_size _ red1 + certified_derivation_size _ tail) <= S room). lia.
 Qed.
 
+(* A stored-definition budget can pay for exposure even when the resulting
+   value cannot be converted to a smaller deep type certificate. *)
+Local Lemma runtime_ranked_funded_motive_heads source target rank budget X Y s r n m A nA u
+    (runtime : retained_runtime_context target rank)
+    (left : deep_type Σ source X n s)
+    (right : deep_normal Σ source Y m A nA u) :
+  ranked_context (Σ := Σ) source target ->
+  typing Σ target Y (tSort r) -> Sort.is_sprop u = false ->
+  rank + (certified_derivation_size _ left + certified_derivation_size _ right) < budget ->
+  type_observations_in_runtime_context budget ->
+  coupled_value_progress target X Y \/
+  exists l h, carried_head target X l /\ carried_head target Y h /\
+    ranked_rigid_sorted_heads target l h = false.
+Proof.
+  intros view typedR relevant room earlier.
+  pose proof (move := ranked_to_target _ _ view).
+  pose proof (sourceL := deep_type_has_type Σ _ _ _ _ left).
+  pose proof (targetL := move.2.1 [] _ _ sourceL).
+  pose proof (sourceR := (ranked_to_source _ _ view).2.1 [] _ _ typedR).
+  destruct (template_retained_type_head _ left) as [headL boundL].
+  destruct (template_retained_value_heads _ right relevant) as [_ [headR boundR]].
+  pose (l := head_task_end headL).
+  pose (h := head_task_end headR).
+  assert (observedL : carried_head target X l).
+  { exact (expose_rebased_with_context_rank source target rank X (tSort s) (Sort.super s) budget runtime headL view sourceL
+      (type_Sort Σ _ _ (typing_wf_local sourceL) (typing_wf_sort wfΣ sourceL))
+      ltac:(destruct s; reflexivity) ltac:(lia) earlier). }
+  assert (observedR : carried_head target Y h).
+  { exact (expose_rebased_with_context_rank source target rank Y A u budget runtime headR view
+      (normal_derivation_typing Σ _ right)
+      (deep_type_has_type Σ _ _ _ _ (deep_normal_boundary Σ _ _ _ _ _ _ right))
+      relevant ltac:(lia) earlier). }
+  destruct (ranked_rigid_sorted_heads target l h) eqn:shapes.
+  2: { right. now exists l, h. }
+  left. apply (ranked_rigid_sort_progress target X Y s r targetL typedR).
+  pose proof (convertedL := retained_sorted_head_conversion _ _ _ headL sourceL).
+  pose proof (convertedR := retained_sorted_head_conversion _ _ _ headR sourceR).
+  apply sq. exists l, h.
+  repeat apply pair.
+  - exact observedL.
+  - exact observedR.
+  - exact (move.2.2 [] _ _ _ convertedL).
+  - exact (move.2.2 [] _ _ _ convertedR).
+  - exact (ranked_head_stop_in_context _ target _ _ _ left headL view (typing_wf_local targetL)).
+  - exact (ranked_stopped_type_transport source target h r view
+      (snd (conv_typing wfΣ _ _ _ _ convertedR)) (head_task_stop headR)).
+  - exact shapes.
+Qed.
+
 Local Lemma runtime_ranked_case_definition_motives target Λ rank work
     (runtime : retained_runtime_context target rank) :
   ranked_context (Σ := Σ) Λ target ->
@@ -40334,8 +40383,13 @@ Proof.
       as (under_rank & under & nb & nB & certificate & expanded & cost).
     destruct (rankable_sorted_form
       (PCUICNormalRenaming.rename_nf (PCUICSigmaCalculus.lift_renaming (S i) 0) nb)) eqn:rankable.
-    2: { right. intros j d b [= <-]. rewrite lookup. intros [= <-]. rewrite defined. intros [= <-] _.
-      apply sq. now exists nb, nB, certificate. }
+    2: {
+      destruct (runtime_ranked_funded_motive_heads _ _ under_rank (rank + work) _ _ _ _ _ _ _ _ _
+        under left expanded move typedY irrelevant ltac:(unfold allowance in cost; lia) earlier)
+        as [done|_].
+      - now left.
+      - right. intros j d b [= <-]. rewrite lookup. intros [= <-]. rewrite defined. intros [= <-] _.
+        apply sq. now exists nb, nB, certificate. }
     left.
     destruct (sorted_value_carrier_form _ _ _ _ _ _ r expanded typed_at_source) as [u carrier_is_sort].
     destruct (ranked_value_at_retained_sort _ _ _ _ _ _ _ expanded carrier_is_sort irrelevant rankable)

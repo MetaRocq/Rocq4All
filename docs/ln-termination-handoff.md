@@ -263,6 +263,17 @@ The kernel and reference leaves compiled in `selected-right-head-kernel.log`.
 `selected-right-head-audit.log` reports only baseline assumptions for the
 right operand edge and the selected right motive exposure.
 
+The runtime-ranked motive provider can apply the selected-definition
+budget directly to head exposure. Even when the rebuilt right value
+cannot be converted to a smaller type certificate by
+`rankable_sorted_form`, its subject head task and the left type's head
+task fit the originating comparison budget. The provider replays both
+heads with smaller exact guard observations and discharges rigid head
+pairs. Other head pairs and traces without a bounded selected-definition
+read still require independent descent. The kernel, conversion tests and Driver passed
+in `funded-motive-final.log`. The public theorem and runtime-rank bridge
+use only the baseline assumptions (`funded-motive-audit.log`).
+
 The kernel, `TemplateLNConversionTests`, and `Driver` passed in the
 validation overlay. See `segment-carrier-final.log` and
 `segment-carrier-audit.log` under `ln-fas-validation`. The public
