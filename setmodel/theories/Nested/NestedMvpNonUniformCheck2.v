@@ -148,7 +148,7 @@ From MetaRocq.Common Require Import config BasicAst Universes Environment.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst.
 From MetaRocq.SetModel Require Import NestedMvpInfer NestedMvpConv NestedMvpInferA NestedMvpInferAP NestedMvpConvTmpl
   NestedMvpConvRup3 NestedMvpArgSOpen NestedMvpNonUniform.
-Import MetaRocq.SetModel.Nested.NestedMvpNonUniformCheck2.NestedMvpConvPTmpl.
+Import NestedMvpNonUniformCheck2.NestedMvpConvPTmpl.
 
 Section NpCheck2.
 Context {orc : mvp_orc}.

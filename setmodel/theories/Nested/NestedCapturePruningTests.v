@@ -116,7 +116,7 @@ Module NestedCaptureIndependenceTests.
 Import MetaRocq.Utils.utils.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICPositivityReduction MetaRocq.PCUIC.Syntax.PCUICOnFreeVars MetaRocq.PCUIC.PCUICSigmaCalculus.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.SupportedSpec MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedCaptureMinimality MetaRocq.SetModel.Nested.NestedCapturePruningTests.NestedCaptureMinimalityTests MetaRocq.SetModel.Nested.NestedCaptureNonrecursive MetaRocq.SetModel.Nested.NestedCaptureIndependence MetaRocq.SetModel.Nested.NestedCaptureReduction MetaRocq.SetModel.Nested.NestedCaptureZeta.
+Import MetaRocq.SetModel.SupportedSpec MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedCaptureMinimality NestedCapturePruningTests.NestedCaptureMinimalityTests MetaRocq.SetModel.Nested.NestedCaptureNonrecursive MetaRocq.SetModel.Nested.NestedCaptureIndependence MetaRocq.SetModel.Nested.NestedCaptureReduction MetaRocq.SetModel.Nested.NestedCaptureZeta.
 Set Default Goal Selector "!".
 Definition nci_context := [ncm_recursive; cp_type].
 Definition nci_container := mkInd (MPfile [], "capture_container") 0.
@@ -353,7 +353,7 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config MetaRocq.Common.BasicAst MetaRocq.Common.Universes.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICWfUniverses.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.Nested.NestedMutualSyntax MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedMutualDeclarations MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests MetaRocq.SetModel.Nested.NestedMutualTyping MetaRocq.SetModel.Nested.NestedCapturePruningTests.NestedMutualTypingTests MetaRocq.SetModel.Nested.NestedMutualChecking MetaRocq.SetModel.SupportedSpec MetaRocq.SetModel.SupportedDec MetaRocq.SetModel.ConsistencySpec.
+Import MetaRocq.SetModel.Nested.NestedMutualSyntax MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedMutualDeclarations MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests MetaRocq.SetModel.Nested.NestedMutualTyping NestedCapturePruningTests.NestedMutualTypingTests MetaRocq.SetModel.Nested.NestedMutualChecking MetaRocq.SetModel.SupportedSpec MetaRocq.SetModel.SupportedDec MetaRocq.SetModel.ConsistencySpec.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Set Default Goal Selector "!".
 
@@ -469,7 +469,7 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config MetaRocq.Common.BasicAst MetaRocq.Common.Universes.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICGuardSpecification.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.Nested.NestedMutualSyntax MetaRocq.SetModel.Nested.NestedMutualDeclarations MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests MetaRocq.SetModel.Nested.NestedCapturePruningTests.NestedMutualCheckingTests MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedCopyCaptures.
+Import MetaRocq.SetModel.Nested.NestedMutualSyntax MetaRocq.SetModel.Nested.NestedMutualDeclarations MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests NestedCapturePruningTests.NestedMutualCheckingTests MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedCopyCaptures.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Set Default Goal Selector "!".
 
@@ -547,7 +547,7 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config MetaRocq.Common.BasicAst MetaRocq.Common.Universes.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICGuardSpecification.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.Nested.NestedOriginalConstructorRecords MetaRocq.SetModel.Nested.NestedConstructorRecords MetaRocq.SetModel.Nested.NestedGenericCompilation MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedGenericExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedNumberedCompilation MetaRocq.SetModel.Nested.NestedLexicalHeadBindings MetaRocq.SetModel.Nested.NestedCompiledArity MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests MetaRocq.SetModel.Nested.NestedCapturePruningTests.NestedMutualCheckingTests.
+Import MetaRocq.SetModel.Nested.NestedOriginalConstructorRecords MetaRocq.SetModel.Nested.NestedConstructorRecords MetaRocq.SetModel.Nested.NestedGenericCompilation MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedGenericExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedNumberedCompilation MetaRocq.SetModel.Nested.NestedLexicalHeadBindings MetaRocq.SetModel.Nested.NestedCompiledArity MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests NestedCapturePruningTests.NestedMutualCheckingTests.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Set Default Goal Selector "!".
 Definition nor_target := (MPfile [],"original_records").

@@ -103,7 +103,7 @@ From MetaRocq.PCUIC Require Import PCUICConversionBoundary PCUICWfUniverses PCUI
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivityTransport PCUICNestedPositivitySyntax.
 From MetaRocq.SetModel Require Import SetLogic SetTheory NestedGenericExpansion
  NestedGenericMaterialReduction.
-Import MetaRocq.SetModel.Nested.ModelNestedExpandedSource.ModelNestedExpandedGuards.
+Import ModelNestedExpandedSource.ModelNestedExpandedGuards.
 Module ModelNestedExpandedSource (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedExpandedGuards.ModelNestedExpandedGuards Z C.
 Import L.

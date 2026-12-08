@@ -65,7 +65,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICUnivSubst PCUICLi
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelInductive NestedFixedPoint NestedFixedPointTransport.
-Import MetaRocq.SetModel.Nested.ModelNestedUniformTelescope.NestedUniformTelescope.
+Import ModelNestedUniformTelescope.NestedUniformTelescope.
 From Stdlib Require Import ssreflect.
 Module ModelNestedUniformTelescope (Import Z : IZFU).
 Include ModelInductive.ModelInductive Z.

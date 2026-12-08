@@ -14,12 +14,13 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICRe
   PCUICGuardSpecification.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpIContainer NestedMutualSyntax NestedMutualDeclarations
   NestedMutualTyping NestedMvpCompile NestedMvpShare NestedMvpTarget NestedMvpBorn NestedMvpInfer NestedMvpConv
-  NestedMvpLateG NestedMvpBornIxW NestedMvpBornBeta2 NestedMvpBornNu NestedMvpCapT NestedMvpCapTSound NestedMvpFixT
+  NestedMvpLateG NestedMvpBornIxW NestedMvpBornBeta2 NestedMvpBornNu NestedMvpCapT NestedMvpFixT
   NestedMvpCtorTyping NestedMvpBornTyping NestedMvpBornChecksN3 NestedMvpFixN2 NestedMvpBornN2Bridge
   NestedMvpBornFieldCk NestedMvpILead NestedMvpCvLead NestedMvpBornOld NestedMvpBornLeadN2
   NestedMvpArgSOpenD15 NestedMvpBornCtorN2 NestedMvpUeMono
   NestedMvpBornCtorN15 NestedMvpBornLeadGx2 NestedMvpBornL12 NestedMvpXOracleS NestedMvpBornFields NestedMvpBetaX
   NestedMvpBornChecks NestedMvpBornCtor.
+Import MetaRocq.SetModel.Nested.NestedMvpBornIxW.NestedMvpCapTSound.
 Import MetaRocq.SetModel.Nested.NestedMvpXOracleS.NestedMvpXOracleSTyp.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.SetModel Require Import NestedMvpS2L.

@@ -110,7 +110,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGlobalEnv PCUICGuar
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelPCUICLemmas ModelNestedTypedReduction NestedGenericCopyCaptures NestedExpansionNumbering NestedGenericCompilation.
-Import MetaRocq.SetModel.Nested.ModelNestedConstructorObservations.ModelNestedObservedConstructors.
+Import ModelNestedConstructorObservations.ModelNestedObservedConstructors.
 Module ModelNestedConstructorObservations (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedTypedReduction.ModelNestedTypedReduction Z C.
 Module Constructors := ModelNestedObservedConstructors.ModelNestedObservedConstructors Z.

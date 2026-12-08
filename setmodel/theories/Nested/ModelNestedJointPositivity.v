@@ -390,7 +390,7 @@ Module ModelNestedCatalogCompilation.
 Import MetaRocq.Utils.utils.
 Import MetaRocq.PCUIC.PCUICAst.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.SetTheory MetaRocq.SetModel.SetLogic MetaRocq.SetModel.Nested.ModelNestedJointPositivity.NestedCatalogCompilation MetaRocq.SetModel.Nested.NestedCompositionalShape MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedNumberedCompilation.
+Import MetaRocq.SetModel.SetTheory MetaRocq.SetModel.SetLogic ModelNestedJointPositivity.NestedCatalogCompilation MetaRocq.SetModel.Nested.NestedCompositionalShape MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedNumberedCompilation.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Set Default Goal Selector "!".
 Definition nullary_head_references t := match t with tInd ind u _ => [(ind,u)] | _ => [] end.

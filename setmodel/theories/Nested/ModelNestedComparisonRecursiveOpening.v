@@ -168,7 +168,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICUnivSu
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySyntax.
 From MetaRocq.SetModel Require Import SetLogic SetTheory NestedUniformInstantiation.
-Import MetaRocq.SetModel.Nested.ModelNestedComparisonRecursiveOpening.ModelNestedComparisonGenericObservation.
+Import ModelNestedComparisonRecursiveOpening.ModelNestedComparisonGenericObservation.
 Module ModelNestedComparisonRecursiveOpening (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedComparisonGenericObservation.ModelNestedComparisonGenericObservation Z C.
 Import L.

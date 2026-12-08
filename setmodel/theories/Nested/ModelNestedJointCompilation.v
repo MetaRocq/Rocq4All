@@ -116,7 +116,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICOn
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SetModel Require Import SetTheory ModelNestedJointPositivity
  NestedHeadTranslation NestedNumberedCompilation NestedGenericActiveRefinement NestedHeadCaptureSupport NestedExpansionNumbering.
-Import MetaRocq.SetModel.Nested.ModelNestedJointCompilation.NestedActiveCompilation.
+Import ModelNestedJointCompilation.NestedActiveCompilation.
 Module ModelNestedJointCompilation (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedJointPositivity.ModelNestedJointPositivity Z C.
 Import L.

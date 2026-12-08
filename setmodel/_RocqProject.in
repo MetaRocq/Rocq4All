@@ -104,7 +104,6 @@ theories/ModelSound.v
 theories/ModelRecursive.v
 theories/Nested/ModelNestedInvariantFixedPoint.v
 theories/Nested/ModelNestedFamilies.v
-theories/Nested/ModelNestedSyntax.v
 theories/ModelW.v
 theories/Nested/ModelNestedGuardedW.v
 theories/Nested/ModelNestedPaths.v
@@ -236,14 +235,10 @@ theories/Nested/NestedMvpFxMono.v
 theories/Nested/NestedMvpBorn.v
 theories/Nested/NestedMvpBornChecks.v
 theories/Nested/NestedMvpBornTyping.v
-theories/Nested/NestedMvpBornLeadX.v
 theories/Nested/NestedMvpBornCtor.v
 theories/Nested/NestedMvpBornOld.v
 theories/Nested/NestedMvpBornIdx.v
 theories/Nested/NestedMvpBornKey.v
-theories/Nested/NestedMvpBornCons.v
-theories/Nested/NestedMvpBornAll.v
-theories/Nested/NestedMvpBornDen.v
 theories/Nested/NestedMvpBornDenIn.v
 theories/Nested/NestedMvpDxMono.v
 theories/Nested/NestedMvpExMono.v
@@ -277,7 +272,6 @@ theories/Nested/NestedMvpSrcArity.v
 theories/Nested/NestedMvpArgSOpenZ12.v
 theories/Nested/NestedMvpBornN12.v
 theories/Nested/NestedMvpArgSOpenZ13.v
-theories/Nested/NestedMvpBornN13.v
 theories/Nested/NestedMvpArgSOpenZ14.v
 theories/Nested/NestedMvpBornN14.v
 theories/Nested/NestedMvpArgSOpenD15.v
@@ -292,7 +286,6 @@ theories/Nested/NestedMvpBornL10.v
 theories/Nested/NestedMvpBornMt.v
 theories/Nested/NestedMvpBornL11.v
 theories/Nested/NestedMvpBornFields.v
-theories/Nested/NestedMvpBornCtorB.v
 theories/Nested/NestedMvpBornLeadGx2.v
 theories/Nested/NestedMvpBornMtB.v
 theories/Nested/NestedMvpBornL12.v
@@ -334,7 +327,6 @@ theories/Nested/NestedMvpMutualizeKCheck.v
 theories/Nested/NestedMvpMutualizeKKept.v
 theories/Nested/NestedMvpMutualizeKKeptP.v
 theories/Nested/NestedMvpMutualizeKK.v
-theories/Nested/ModelNestedBornPass.v
 theories/Nested/NestedMvpMutualizeKKModel.v
 theories/Nested/NestedMvpMutualizeKKEnv.v
 theories/Nested/ModelGenericBlocks.v
@@ -353,7 +345,6 @@ theories/Nested/ModelNestedTauSource.v
 theories/Nested/ModelNestedTauNewInd.v
 theories/Nested/ModelNestedTauSourceG.v
 theories/Nested/ModelNestedTauNewIndG.v
-theories/Nested/ModelNestedBornInst.v
 theories/Nested/ModelNestedBornTau.v
 theories/Nested/ModelNestedBornReal.v
 theories/Nested/ModelNestedBornRealBwd.v
@@ -372,9 +363,7 @@ theories/Nested/NestedMvpBornIx.v
 theories/Nested/NestedMvpBornIxK.v
 theories/Nested/NestedMvpBornIxC.v
 theories/Nested/NestedMvpBornIxW.v
-theories/Nested/NestedMvpCapTSound.v
 theories/Nested/NestedMvpOrigSortU.v
-theories/Nested/NestedMvpBornSortA.v
 theories/Nested/NestedMvpNormGen.v
 theories/Nested/NestedMvpNormGenCopy.v
 theories/Nested/NestedMvpBornStrip.v
@@ -410,10 +399,8 @@ theories/Nested/NestedMvpBornOrigCv.v
 theories/Nested/NestedMvpBornBodiesFinal.v
 theories/Nested/NestedMvpBornBodiesFinalU2.v
 theories/Nested/NestedMvpBornFinalStepU.v
-theories/Nested/NestedMvpBornFinalStepU2.v
 theories/Nested/ModelNestedKKBornFinalU.v
 theories/Nested/ModelNestedKKBornFinalU2.v
-theories/Nested/NestedMvpBornBodiesFinalU3.v
 theories/Nested/NestedMvpBornFinalStepU3.v
 theories/Nested/ModelNestedKKBornFinalU3.v
 theories/Nested/NestedMvpNonUniform.v
@@ -446,7 +433,6 @@ theories/Nested/NestedMvpCtorTypingIx.v
 theories/Nested/NestedMvpCopyZ.v
 theories/Nested/NestedMvpBornOrigIx.v
 theories/Nested/NestedMvpBornBodiesIx.v
-theories/Nested/NestedMvpBornFinalStepNpIx.v
 theories/Nested/ModelNestedKKBornFoldIx.v
 theories/Nested/ModelNestedBornKbx.v
 theories/Nested/ModelNestedBornKbxNp.v
@@ -458,9 +444,6 @@ theories/Nested/ModelNestedBornKargs.v
 theories/Nested/ModelNestedBornAr.v
 theories/Nested/ModelNestedBornPkAr.v
 theories/Nested/ModelNestedBornArgs.v
-theories/Nested/ModelNestedBornArgsAr.v
-theories/Nested/ModelNestedBornArgsArX.v
-theories/Nested/ModelNestedBornCertAr.v
 theories/Nested/ModelNestedBornCert.v
 theories/Nested/ModelNestedBornWf.v
 theories/Nested/ModelNestedBornEnv.v
@@ -472,7 +455,6 @@ theories/Nested/ModelNestedBornFold.v
 theories/Nested/ModelNestedBornFoldK.v
 theories/Nested/NestedMvpBornRank.v
 theories/Nested/NestedMvpBornInstIx.v
-theories/Nested/ModelNestedBornPk.v
 theories/Nested/ModelNestedBornCorrR.v
 theories/Nested/ModelNestedBornSelf.v
 theories/Nested/ModelNestedBetaInst.v
@@ -483,11 +465,8 @@ theories/Nested/NestedMvpBornNoInner.v
 theories/Nested/ModelNestedBornHcorr.v
 theories/Nested/ModelNestedBornBlock.v
 theories/Nested/ModelNestedBornNp.v
-theories/Nested/NestedMvpBornBodyN2.v
 theories/Nested/NestedMvpFixLeq.v
 theories/Nested/NestedMvpFixLeq2.v
-theories/Nested/NestedMvpBodySortsN2.v
-theories/Nested/NestedMvpBodySortsU2.v
 theories/Nested/NestedMvpBornArityN2.v
 theories/Nested/NestedMvpBornValidN2.v
 theories/Nested/NestedMvpBornArityFinal.v
@@ -503,7 +482,6 @@ theories/Nested/NestedMvpEnvLevels.v
 theories/Nested/NestedMvpZetaTypingG.v
 theories/Nested/NestedMvpBornPreG.v
 theories/Nested/NestedMvpBornUp.v
-theories/Nested/ModelNestedBornUp.v
 theories/Nested/ModelNestedPosUp.v
 theories/Nested/NestedMvpArgSOpen.v
 theories/Nested/NestedMvpInferZ.v

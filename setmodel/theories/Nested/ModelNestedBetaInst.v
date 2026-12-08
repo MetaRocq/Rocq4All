@@ -99,7 +99,7 @@ From MetaRocq.SetModel Require Import ModelSets ModelInterp ModelSound ModelGlob
 From MetaRocq.SetModel Require Import NestedMvpInfer ModelNestedNewInd.
 From MetaRocq.SetModel Require Import NestedMvpIContainer NestedMvpCompile NestedMvpInferX NestedMvpTarget NestedMvpXOracle NestedMvpXOracleP.
 From MetaRocq.SetModel Require Import ModelGenericBlockRealization ModelNestedTauCorr ModelNestedBornSelf.
-Import MetaRocq.SetModel.Nested.ModelNestedBetaInst.ModelNestedNokBeta.
+Import ModelNestedBetaInst.ModelNestedNokBeta.
 
 Definition beta_argc (aok : term -> bool) (xok : term -> term -> bool) (doms : list term)
   (a : (sort × term) × term) (sB' : sort) (A' : term) : bool :=

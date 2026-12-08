@@ -667,7 +667,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICUnivSubstitutionCon
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SetModel Require Import SetTheory SetLogic NestedFiniteTarget
  ModelNestedPolynomialSets ModelNestedUniverseGuardTests.
-Import MetaRocq.SetModel.Nested.ModelNestedRealizationTests.ModelNestedPolynomialRealizationTests.
+Import ModelNestedRealizationTests.ModelNestedPolynomialRealizationTests.
 Module ModelNestedPolynomialSetsTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedPolynomialSets.ModelNestedPolynomialSets Z C.
 Module Fixture := ModelNestedPolynomialRealizationTests.ModelNestedPolynomialRealizationTests Z C.

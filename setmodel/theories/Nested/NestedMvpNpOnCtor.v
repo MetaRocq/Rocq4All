@@ -119,7 +119,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLi
   PCUICWfUniverses PCUICUnivSubstitutionConv PCUICAbstractUniverseIdentity PCUICTelescopeType.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpCompile NestedMvpTarget NestedMvpCtxInst
   NestedMvpCtorTyping NestedMvpNonUniform.
-Import MetaRocq.SetModel.Nested.NestedMvpNpOnCtor.NestedMvpNonUniformTyping.
+Import NestedMvpNpOnCtor.NestedMvpNonUniformTyping.
 Set Default Goal Selector "!".
 Import PCUICEnvironment.
 

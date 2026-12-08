@@ -154,7 +154,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint
  NestedExpansionNumbering NestedNumberedCompilation NestedCapturePruning NestedGenericCopyCaptures NestedGenericHeadCaptures.
-Import MetaRocq.SetModel.Nested.ModelNestedConstructorErasure.ModelNestedSignature.
+Import ModelNestedConstructorErasure.ModelNestedSignature.
 Module ModelNestedConstructorErasure (Import Z : IZFU).
 Include ModelNestedSignature.ModelNestedSignature Z.
 Import W L.

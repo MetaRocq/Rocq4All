@@ -127,7 +127,7 @@ Module ModelNestedGuardedTransport.
     their result guards costs no universe level and requires no small domain
     of source indices. *)
 Import Stdlib.ssr.ssreflect.
-Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.NestedFixedPoint MetaRocq.SetModel.Nested.NestedGuardedObservation MetaRocq.SetModel.Nested.ModelNestedSignatures.ModelNestedObservedTransport.
+Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.NestedFixedPoint MetaRocq.SetModel.Nested.NestedGuardedObservation ModelNestedSignatures.ModelNestedObservedTransport.
 Module ModelNestedGuardedTransport (Import Z : IZFU).
 Include ModelNestedObservedTransport.ModelNestedObservedTransport Z.
 Import L.
@@ -253,7 +253,7 @@ End ModelNestedGuardedTransport.
     no universe bound is required for raw capture indices. *)
 From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint
  NestedGuardedObservation ModelNestedConstrainedStratified.
-Import MetaRocq.SetModel.Nested.ModelNestedSignatures.ModelNestedGuardedTransport.
+Import ModelNestedSignatures.ModelNestedGuardedTransport.
 Module ModelNestedGuardedSignature (Import Z : IZFU).
 Include ModelNestedConstrainedStratified.ModelNestedConstrainedStratified Z.
 Module T := ModelNestedGuardedTransport.ModelNestedGuardedTransport Z.
@@ -352,7 +352,7 @@ End ModelNestedGuardedSignature.
     indices need no bound, encoding, inverse, or pruned-context typing. *)
 From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint
  NestedObservationMutual ModelNestedStratified.
-Import MetaRocq.SetModel.Nested.ModelNestedSignatures.ModelNestedObservedTransport.
+Import ModelNestedSignatures.ModelNestedObservedTransport.
 Module ModelNestedObservedSignature (Import Z : IZFU).
 Include ModelNestedStratified.ModelNestedStratified Z.
 Module T := ModelNestedObservedTransport.ModelNestedObservedTransport Z.

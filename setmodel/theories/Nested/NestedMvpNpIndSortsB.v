@@ -109,7 +109,7 @@ From MetaRocq.Common Require Import config BasicAst Universes UniversesDec Envir
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICGuardSpecification.
 From MetaRocq.SetModel Require Import NestedMvpInfer NestedMvpNonUniform NestedMvpNonUniformCheck2 NestedMvpNonUniformCheck2Sound NestedMvpNpOnInd.
-Import MetaRocq.SetModel.Nested.NestedMvpNpIndSortsB.NestedMvpNpIndSorts.
+Import NestedMvpNpIndSortsB.NestedMvpNpIndSorts.
 Set Default Goal Selector "!".
 Import PCUICEnvironment.
 

@@ -563,7 +563,7 @@ From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SetModel Require Import SetTheory ModelBlocks SupportedSpec SupportedDec NestedMutualSyntaxTests NestedMutualDeclarationsTests.
-Import MetaRocq.SetModel.Nested.ModelNestedCompilationTests.NestedSharedParametersTests.
+Import ModelNestedCompilationTests.NestedSharedParametersTests.
 Module ModelSharedParametersTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelBlocks.ModelBlocks Z C.
 Set Default Goal Selector "!".

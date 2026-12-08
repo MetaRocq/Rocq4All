@@ -440,7 +440,7 @@ Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
 Import MetaRocq.PCUIC.Conversion.PCUICUnivSubstitutionConv MetaRocq.PCUIC.Conversion.PCUICNormalInjectivity.
-Import MetaRocq.SetModel.SetTheory MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SupportedSpec MetaRocq.SetModel.Nested.NestedFixedPoint MetaRocq.SetModel.Nested.ModelNestedStagedUniformity MetaRocq.SetModel.Nested.ModelNestedLawfulSlices.ModelNestedSupportedSlices.
+Import MetaRocq.SetModel.SetTheory MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SupportedSpec MetaRocq.SetModel.Nested.NestedFixedPoint MetaRocq.SetModel.Nested.ModelNestedStagedUniformity ModelNestedLawfulSlices.ModelNestedSupportedSlices.
 Module ModelNestedNonrecursiveFixedPoint (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedSupportedSlices.ModelNestedSupportedSlices Z C.
 Import L.

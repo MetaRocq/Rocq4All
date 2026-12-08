@@ -137,7 +137,7 @@ Module ModelNestedAxTests.
     One statement, checked once by a VM cast. *)
 Import MetaRocq.Utils.utils.
 Import MetaRocq.PCUIC.PCUICAst.
-Import MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.NestedMutualSyntax MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedMutualDeclarations MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests MetaRocq.SetModel.Nested.NestedMutualBoxTests MetaRocq.SetModel.Nested.ModelNestedUniverseGuardTests MetaRocq.SetModel.Nested.NestedSupportedTarget MetaRocq.SetModel.Nested.NestedMvpIContainer MetaRocq.SetModel.Nested.NestedMvpCompile MetaRocq.SetModel.Nested.NestedMvpTarget MetaRocq.SetModel.Nested.NestedRepeatedSpecializationTests MetaRocq.SetModel.Nested.NestedMvpCompileTests MetaRocq.SetModel.Nested.NestedMvpInfer MetaRocq.SetModel.Nested.NestedMvpConv MetaRocq.SetModel.Nested.NestedMvpNorm MetaRocq.SetModel.Nested.NestedMvpNormPass MetaRocq.SetModel.Nested.NestedMvpNormPassOn MetaRocq.SetModel.Nested.NestedMvpStripPass MetaRocq.SetModel.Nested.ModelNestedGenv MetaRocq.SetModel.Nested.ModelNestedEnv MetaRocq.SetModel.Nested.ModelNestedEnvTests MetaRocq.SetModel.Nested.ModelNestedUxTests MetaRocq.SetModel.Nested.ModelNestedLetterTests.ModelNestedGxTests MetaRocq.SetModel.Nested.SupportedNestedSpec.
+Import MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.NestedMutualSyntax MetaRocq.SetModel.Nested.NestedMutualSyntaxTests MetaRocq.SetModel.Nested.NestedMutualDeclarations MetaRocq.SetModel.Nested.NestedMutualDeclarationsTests MetaRocq.SetModel.Nested.NestedMutualBoxTests MetaRocq.SetModel.Nested.ModelNestedUniverseGuardTests MetaRocq.SetModel.Nested.NestedSupportedTarget MetaRocq.SetModel.Nested.NestedMvpIContainer MetaRocq.SetModel.Nested.NestedMvpCompile MetaRocq.SetModel.Nested.NestedMvpTarget MetaRocq.SetModel.Nested.NestedRepeatedSpecializationTests MetaRocq.SetModel.Nested.NestedMvpCompileTests MetaRocq.SetModel.Nested.NestedMvpInfer MetaRocq.SetModel.Nested.NestedMvpConv MetaRocq.SetModel.Nested.NestedMvpNorm MetaRocq.SetModel.Nested.NestedMvpNormPass MetaRocq.SetModel.Nested.NestedMvpNormPassOn MetaRocq.SetModel.Nested.NestedMvpStripPass MetaRocq.SetModel.Nested.ModelNestedGenv MetaRocq.SetModel.Nested.ModelNestedEnv MetaRocq.SetModel.Nested.ModelNestedEnvTests MetaRocq.SetModel.Nested.ModelNestedUxTests ModelNestedLetterTests.ModelNestedGxTests MetaRocq.SetModel.Nested.SupportedNestedSpec.
 
 Module ModelNestedAxTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Module Import G := ModelNestedGxTests.ModelNestedGxTests Z C.
@@ -319,7 +319,7 @@ From MetaRocq.SetModel Require Import SetTheory NestedMutualSyntax NestedMutualS
   NestedSupportedTarget NestedMvpIContainer NestedMvpCompile NestedMvpTarget NestedRepeatedSpecializationTests
   NestedMvpCompileTests NestedMvpInfer NestedMvpConv NestedMvpNorm NestedMvpNormPass NestedMvpNormPassOn NestedMvpStripPass
   ModelNestedGenv ModelNestedEnv ModelNestedEnvTests ModelNestedUxTests SupportedNestedSpec.
-Import MetaRocq.SetModel.Nested.ModelNestedLetterTests.ModelNestedGxTests.
+Import ModelNestedLetterTests.ModelNestedGxTests.
 
 Module ModelNestedGx2Tests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Module Import G := ModelNestedGxTests.ModelNestedGxTests Z C.
@@ -429,7 +429,7 @@ From MetaRocq.SetModel Require Import SetTheory NestedMutualSyntax NestedMutualS
   NestedSupportedTarget NestedMvpIContainer NestedMvpCompile NestedMvpTarget NestedRepeatedSpecializationTests
   NestedMvpCompileTests NestedMvpInfer NestedMvpConv NestedMvpNorm NestedMvpNormPass NestedMvpNormPassOn NestedMvpStripPass
   ModelNestedGenv ModelNestedEnv ModelNestedEnvTests ModelNestedUxTests SupportedNestedSpec.
-Import MetaRocq.SetModel.Nested.ModelNestedLetterTests.ModelNestedGxTests.
+Import ModelNestedLetterTests.ModelNestedGxTests.
 
 Module ModelNestedYxTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Module Import G := ModelNestedGxTests.ModelNestedGxTests Z C.
@@ -511,7 +511,7 @@ From MetaRocq.SetModel Require Import SetTheory NestedMutualSyntax NestedMutualS
   NestedSupportedTarget NestedMvpIContainer NestedMvpCompile NestedMvpTarget NestedRepeatedSpecializationTests
   NestedMvpCompileTests NestedMvpInfer NestedMvpConv NestedMvpNorm NestedMvpNormPass NestedMvpNormPassOn NestedMvpStripPass
   ModelNestedGenv ModelNestedEnv ModelNestedEnvTests ModelNestedUxTests SupportedNestedSpec.
-Import MetaRocq.SetModel.Nested.ModelNestedLetterTests.ModelNestedGxTests MetaRocq.SetModel.Nested.ModelNestedLetterTests.ModelNestedAxTests.
+Import ModelNestedLetterTests.ModelNestedGxTests ModelNestedLetterTests.ModelNestedAxTests.
 
 Module ModelNestedFxTests (Import Z : IZFU) (Import C : ChoiceOp Z).
   Module Import A := ModelNestedAxTests.ModelNestedAxTests Z C.

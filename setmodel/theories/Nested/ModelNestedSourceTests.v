@@ -172,7 +172,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedObservationMonotonicity NestedGenericHeadCapturesTests
  NestedGenericMaterialCapturesTests NestedUnaryObservations NestedGenericCompilation.
 Import MetaRocq.SetModel.Nested.ModelNestedObservationMonotonicity.ModelNestedProjectionParameterLets.
-Import MetaRocq.SetModel.Nested.ModelNestedSourceTests.ModelNestedParameterLetsTests MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.ModelNestedConstructorParameterLetsTests.
+Import ModelNestedSourceTests.ModelNestedParameterLetsTests MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.ModelNestedConstructorParameterLetsTests.
 Module ModelNestedProjectionParameterLetsTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module Import M := ModelNestedProjectionParameterLets.ModelNestedProjectionParameterLets Z C.
 Import L.
@@ -232,7 +232,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICCaseInstantiation.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SetModel Require Import SetLogic SetTheory
   ModelNestedStagedConstructorLocality.
-Import MetaRocq.SetModel.Nested.ModelNestedSourceTests.ModelNestedParameterLetsTests.
+Import ModelNestedSourceTests.ModelNestedParameterLetsTests.
 Module ModelNestedStagedConstructorLocalityTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedStagedConstructorLocality.ModelNestedStagedConstructorLocality Z C.
 Import L.
