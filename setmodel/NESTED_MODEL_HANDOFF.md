@@ -1,3 +1,27 @@
+**RESUME HERE (run 208, 2026-12-08).** Base 447630dee. **Stopped at T0 under the brief's stop rule: no `.v` file changed.** Study: `design/R208-prepass-design.md`; archives in `design/r208/`.
+
+Native line, mode `g top`, `OCAMLRUNPARAM=o=120`, load 3.1-3.8 on 32 cores:
+- before (HEAD binary): `gate {7,12,15,25} 25.2 s | cert {} nkeys=41 keyfails={} 16.0 s`;
+- after: unchanged, nothing was wired.
+- Simulated alias route: `gate {7,12,25} 22.4 s | cert {} nkeys=41 14.3 s`.
+- Plain `top`: 22.6/13.0 s with gate 15 failing → simulated 20.3/11.6 s with gate 15 passing.
+
+Findings:
+1. The approved "gate/cert on the normalised env" cannot reuse the soundness of the unchanged gate.
+   - `mvp_kkbx_born_core` needs `wf d'` for the declarations it is given.
+   - `wf (prenorm rest)` fails: ζ changes `cstr_args` lengths, which breaks `wf_branch` for later `tCase`; later `type_Construct` sees changed constructor types.
+   - Repairing this needs an env-conversion metatheorem, which is absent; PCUIC in this fork has no subject reduction either.
+   - R207 §4 was wrong on this point.
+2. Natively, normalising only the checked block does NOT close gate 15. Normalising only the env declaration `convSpec0` closes it, and this is both necessary and sufficient.
+3. The alias variant reaches the line in both modes.
+   - Definition: `(convSpec0_r208, ζβ(convSpec0)) :: rest`, an extension (not a replacement), with the checked block's references to `convSpec0` renamed.
+   - It is not in the approved list, so it was not built.
+
+Decision questions:
+- (a) Approve option A (alias decl plus renaming of the checked block)? Plan, files and pieces: R208 §3. 2 new files plus `ModelNestedEnv.v`, about 2.5-4k lines, several runs.
+- (b) Or one of B/C/D, all very large.
+- (c) If A: may the β of the alias be checked by `mvp_nbeta3` (R200), with SR left aside?
+
 **RESUME HERE (run 207, 2026-12-08).** Base c10fc9a0d. **Scratch-only sizing: no `.v` file changed or added.**
 
 Topic: an untrusted pre-pass normalises the quoted environment once (ζ, oracle-checked β, δ of wrapper constants, ι, upA-β), plus an "unpack" isomorphism (split prod/sigT premises containing the target). Then the unchanged gate/cert runs on the result.
