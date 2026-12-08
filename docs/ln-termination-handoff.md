@@ -211,6 +211,41 @@ parameter and index agreement, certified heads and lookup evidence. It
 requires no execution of the second motive comparison. The concrete raw
 regression still needs a typed instance of those premises. General carrier
 inference and motive paths without such a prefix remain open.
+
+`retained_carrier_guard_selected_motive_values` gives the certificates
+for the generic motive comparison under the same strict inherited
+budget. It keeps the rebuilt right motive's value certificate, so this
+route can handle a stored body with a neutral endpoint outside
+`rankable_sorted_form`. If the left motive's stopped head has no
+root lift, its type certificate can be read as a value certificate for
+at most four extra nodes. These nodes fit in the budget released
+between the carrier reduction and the two stopped domain cases. Typing
+uniqueness relates the rebuilt right motive's declared carrier to its
+own predicate sort. The theorem obtains fresh measured comparison work
+from the two independently sorted motives, with acceptance characterized
+by their `Chain`. Its LN replay corollary also uses a chain between the
+two predicate sorts to invoke the existing smaller-value observer.
+The bounded read of a selected definition on the right is still
+required. At a stopped lift on the left, the value rule also needs
+stopping evidence inside the endpoint certificate, so the four-node
+bound does not cover that case. The focused `MotiveLiftCostFocus.v`
+check reconstructs the value with at most four extra nodes plus the
+size of its retained stopping certificate. Applying that conversion
+in the inherited budget needs a separate bound for this additional
+copy of the stop.
+
+`ranked_case_motive_edge_after_scrutinee` also identifies the generic
+motive request in the actual neutral-case tail. It uses the observed
+acceptance of the scrutinee comparison to enter the continuation and
+aligns the encoded context and both operands with the PCUIC motive
+typings. This edge uses no reply from the motive comparison.
+
+The kernel and reference leaves compiled in `motive-value-kernel.log`.
+`TemplateLNConversionTests` and `Driver` passed in
+`motive-value-final.log`. The public assumptions matched the baseline,
+and `motive-value-audit.log` reported only baseline assumptions for the
+two motive lemmas and the call-edge lemma.
+
 The kernel, `TemplateLNConversionTests`, and `Driver` passed in the
 validation overlay. See `segment-carrier-final.log` and
 `segment-carrier-audit.log` under `ln-fas-validation`. The public

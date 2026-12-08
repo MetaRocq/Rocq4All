@@ -26384,6 +26384,101 @@ Proof.
         (case_scrutinee (sq wfΣ) declared (sq typedL)) agreement).
 Qed.
 
+Local Lemma ranked_case_motive_tree Γ ci p q c d brs brs' A B md id rawmd rawid :
+  typing Σ Γ (tCase ci p c brs) A ->
+  typing Σ Γ (tCase ci q d brs') B ->
+  declared_inductive Σ ci md id ->
+  trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd ->
+  trans_one_ind_body ci.(ci_ind).(inductive_mind) (length md.(ind_bodies))
+    (length md.(ind_params)) (Instance.of_level_instance (abstract_instance md.(ind_universes)))
+    id = Some rawid ->
+  let under := Γ ,,, case_predicate_context ci.(ci_ind) md id p in
+  ranked_case_return_view Γ ci rawmd rawid p q brs brs' =
+    and_then (compare (locals under) (quote under p.(preturn)) (quote under q.(preturn)))
+      (fun _ => compare_branches (locals Γ) ci rawmd rawid (ranked_case_predicate Γ p) 0
+        (ranked_case_branch_views Γ brs) (ranked_case_branch_views Γ brs')).
+Proof.
+  intros typedL typedR declared block body under.
+  destruct (case_node_data (sq wfΣ) declared (sq typedL)) as [[returnL [_ [sideL _]]]].
+  destruct (case_node_data (sq wfΣ) declared (sq typedR)) as [[_ [_ [sideR _]]]].
+  destruct (case_predicate_cache (sq wfΣ) declared (sq typedL)) as [cacheL].
+  destruct (case_predicate_cache (sq wfΣ) declared (sq typedR)) as [cacheR].
+  assert (names : Untyped.context_relevances
+    (map decl_name p.(pcontext)) (map decl_name q.(pcontext)) = true).
+  { change (TemplateSplit.context_relevances
+      (map decl_name p.(pcontext)) (map decl_name q.(pcontext)) = true).
+    apply TemplateConversionSplitTypes.TemplateConversionTwoContextsCaseBranches.template_split_context_relevances_names.
+    eapply PCUICEquality.alpha_eq_trans; [exact cacheL|now apply PCUICEquality.alpha_eq_symmmetric]. }
+  pose proof (fields := template_predicate_context_source wfΣ declared sideL block body).
+  assert (lenL : length (case_predicate_context ci.(ci_ind) md id p) = length p.(pcontext)).
+  { destruct sideL as [_ pred _ _ _ _ _ _ _ _ _ _].
+    exact (case_predicate_context_length (ci := ci) pred). }
+  assert (lenR : length q.(pcontext) = length p.(pcontext)).
+  { exact (eq_trans (All2_length cacheR) (eq_sym (All2_length cacheL))). }
+  unfold ranked_case_return_view.
+  change (Untyped.context_relevances (Ast.pcontext (ranked_case_predicate Γ p))
+    (Ast.pcontext (ranked_case_predicate Γ q))) with
+    (Untyped.context_relevances (map decl_name p.(pcontext)) (map decl_name q.(pcontext))).
+  rewrite names, K.read_context_length, trans_local_length.
+  unfold ranked_case_predicate at 1.
+  rewrite <- (trans_local_length Γ), H.case_predicate_read, fields.
+  cbn [option_map]. unfold case_under.
+  rewrite K.read_context_length, H.extend_telescope_read.
+  repeat rewrite trans_local_length.
+  cbn [ranked_case_predicate Ast.map_predicate_k Ast.pcontext Ast.preturn template_erased_predicate].
+  rewrite !length_map, !Nat.add_0_r, lenR, <- lenL.
+  change (K.open_binders (length Γ) (length (case_predicate_context ci md id p))
+    (K.encode (K.map_free (K.name_index (length Γ)) (length (case_predicate_context ci md id p))
+      (trans p.(preturn))))) with
+    (K.open_binders (length Γ) (length (case_predicate_context ci md id p))
+      (K.read_at (length Γ) (length (case_predicate_context ci md id p)) (trans p.(preturn)))).
+  change (K.open_binders (length Γ) (length (case_predicate_context ci md id p))
+    (K.encode (K.map_free (K.name_index (length Γ)) (length (case_predicate_context ci md id p))
+      (trans q.(preturn))))) with
+    (K.open_binders (length Γ) (length (case_predicate_context ci md id p))
+      (K.read_at (length Γ) (length (case_predicate_context ci md id p)) (trans q.(preturn)))).
+  assert (translated_under : trans_local under =
+    trans_local (case_predicate_context ci md id p) ++ trans_local Γ).
+  { unfold under, trans_local, app_context. apply map_app. }
+  rewrite !K.open_binders_read, <- translated_under.
+  replace (length (case_predicate_context ci md id p) + length Γ)
+    with (length under) by (unfold under, app_context; now rewrite length_app).
+  reflexivity.
+Qed.
+
+Lemma ranked_case_motive_edge_after_scrutinee Γ ci p q c d brs brs' A B md id rawmd rawid :
+  typing Σ Γ (tCase ci p c brs) A ->
+  typing Σ Γ (tCase ci q d brs') B ->
+  declared_inductive Σ ci md id ->
+  trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd ->
+  trans_one_ind_body ci.(ci_ind).(inductive_mind) (length md.(ind_bodies))
+    (length md.(ind_params)) (Instance.of_level_instance (abstract_instance md.(ind_universes)))
+    id = Some rawid ->
+  let under := Γ ,,, case_predicate_context ci.(ci_ind) md id p in
+  forall parent : request,
+  compare_values Γ (quote Γ c) (quote Γ d) ↦ Some true ->
+  @orec_lt kernel_request kernel_response step (comparison_request parent)
+    (comparison_request (compare (locals under) (quote under p.(preturn)) (quote under q.(preturn))))
+    (lift_comparison (ranked_case_tail_view Γ ci rawmd rawid p q c d brs brs')).
+Proof.
+  intros typedL typedR declared block body under parent observed.
+  unfold ranked_case_tail_view.
+  rewrite (ranked_case_motive_tree Γ ci p q c d brs brs' A B md id rawmd rawid
+    typedL typedR declared block body).
+  cbn [and_then lift_comparison].
+  match goal with
+  | |- @orec_lt _ _ _ ?parent_query ?child (o_rec ?scrutinee ?next) =>
+      refine (@rec_lt _ _ step parent_query scrutinee next (Some true) child _ _)
+  end.
+  - unfold run_coupled in observed.
+    apply computational_pfix_graph_iff. exact observed.
+  - cbn [and_then lift_comparison].
+    match goal with
+    | |- @orec_lt _ _ _ ?parent_query ?child (o_rec ?motive ?next) =>
+        exact (@top_lt _ _ step parent_query motive next)
+    end.
+Qed.
+
 Local Lemma ranked_case_motive_replay Γ ci p q c d brs brs' A B md id rawmd rawid :
   typing Σ Γ (tCase ci p c brs) A ->
   typing Σ Γ (tCase ci q d brs') B ->
@@ -26414,47 +26509,9 @@ Proof.
   destruct (case_node_data (sq wfΣ) declared (sq typedR)) as [[_ [_ [sideR _]]]].
   destruct (case_predicate_cache (sq wfΣ) declared (sq typedL)) as [cacheL].
   destruct (case_predicate_cache (sq wfΣ) declared (sq typedR)) as [cacheR].
-  assert (names : Untyped.context_relevances
-    (map decl_name p.(pcontext)) (map decl_name q.(pcontext)) = true).
-  { change (TemplateSplit.context_relevances
-      (map decl_name p.(pcontext)) (map decl_name q.(pcontext)) = true).
-    apply TemplateConversionSplitTypes.TemplateConversionTwoContextsCaseBranches.template_split_context_relevances_names.
-    eapply PCUICEquality.alpha_eq_trans; [exact cacheL|now apply PCUICEquality.alpha_eq_symmmetric]. }
-  pose proof (fields := template_predicate_context_source wfΣ declared sideL block body).
-  assert (lenL : length (case_predicate_context ci.(ci_ind) md id p) = length p.(pcontext)).
-  { destruct sideL as [_ pred _ _ _ _ _ _ _ _ _ _].
-    exact (case_predicate_context_length (ci := ci) pred). }
-  assert (lenR : length q.(pcontext) = length p.(pcontext)).
-  { exact (eq_trans (All2_length cacheR) (eq_sym (All2_length cacheL))). }
   destruct progress as [verdict [observed accepts]].
-  unfold ranked_case_return_view.
-  change (Untyped.context_relevances (Ast.pcontext (ranked_case_predicate Γ p))
-    (Ast.pcontext (ranked_case_predicate Γ q))) with
-    (Untyped.context_relevances (map decl_name p.(pcontext)) (map decl_name q.(pcontext))).
-  rewrite names, K.read_context_length, trans_local_length.
-  unfold ranked_case_predicate at 1.
-  rewrite <- (trans_local_length Γ), H.case_predicate_read, fields.
-  cbn [option_map]. unfold case_under.
-  rewrite K.read_context_length, H.extend_telescope_read.
-  repeat rewrite trans_local_length.
-  cbn [ranked_case_predicate Ast.map_predicate_k Ast.pcontext Ast.preturn template_erased_predicate].
-  rewrite !length_map, !Nat.add_0_r, lenR, <- lenL.
-  change (K.open_binders (length Γ) (length (case_predicate_context ci md id p))
-    (K.encode (K.map_free (K.name_index (length Γ)) (length (case_predicate_context ci md id p))
-      (trans p.(preturn))))) with
-    (K.open_binders (length Γ) (length (case_predicate_context ci md id p))
-      (K.read_at (length Γ) (length (case_predicate_context ci md id p)) (trans p.(preturn)))).
-  change (K.open_binders (length Γ) (length (case_predicate_context ci md id p))
-    (K.encode (K.map_free (K.name_index (length Γ)) (length (case_predicate_context ci md id p))
-      (trans q.(preturn))))) with
-    (K.open_binders (length Γ) (length (case_predicate_context ci md id p))
-      (K.read_at (length Γ) (length (case_predicate_context ci md id p)) (trans q.(preturn)))).
-  assert (translated_under : trans_local under =
-    trans_local (case_predicate_context ci md id p) ++ trans_local Γ).
-  { unfold under, trans_local, app_context. apply map_app. }
-  rewrite !K.open_binders_read, <- translated_under.
-  replace (length (case_predicate_context ci md id p) + length Γ)
-    with (length under) by (unfold under, app_context; now rewrite length_app).
+  rewrite (ranked_case_motive_tree Γ ci p q c d brs brs' A B md id rawmd rawid
+    typedL typedR declared block body).
   destruct verdict.
   - pose proof (sound := run_coupled_sound wfΣ hInj hHeads hNorm hComparison
       translated transparent (trans_local under) (trans p.(preturn)) (trans q.(preturn)) (Some true)).
@@ -51806,7 +51863,7 @@ Local Lemma retained_carrier_guard_certificates Γ x n T nT s
   exists nl nr
     (left : deep_type Σ guard_context (PCUICSafeConversionView.singleton_guard_left d c) nl p.(psort))
     (right : deep_type Σ guard_context (PCUICSafeConversionView.singleton_guard_right d) nr p.(psort)),
-    certified_derivation_size _ left + certified_derivation_size _ right <
+    2 + certified_derivation_size _ left + certified_derivation_size _ right <
       certified_derivation_size _ value.
 Proof.
   cbv zeta.
@@ -51817,9 +51874,11 @@ Proof.
   exists nl, nr, left, right.
   change (certified_derivation_size _ left + certified_derivation_size _ right <
     certified_derivation_size _ value1) in smaller.
-  change (certified_derivation_size _ left + certified_derivation_size _ right <
+  change (2 + certified_derivation_size _ left + certified_derivation_size _ right <
     S (certified_derivation_size _ value1 + certified_derivation_size _ value2 +
        certified_derivation_size _ value3)).
+  pose proof (subject_positive := certified_derivation_size_positive _ value2).
+  pose proof (endpoint_positive := certified_derivation_size_positive _ value3).
   lia.
 Qed.
 
@@ -51884,7 +51943,7 @@ Local Lemma retained_carrier_guard_case_domains Γ x n T nT s
   exists nL nR A B sL sR
     (left : deep_neutral Σ under (tCase ci' l cL brsL) nL A sL)
     (right : deep_neutral Σ under (tCase ci' r cR brsR) nR B sR),
-    certified_derivation_size _ left + certified_derivation_size _ right <
+    4 + certified_derivation_size _ left + certified_derivation_size _ right <
       certified_derivation_size _ value.
 Proof.
   intros under ci' l r cL cR brsL brsR left_head right_head
@@ -52025,6 +52084,242 @@ Proof.
     [(under_rank & support & nl & nr & u & left_motive & right_motive & motive_room)].
   apply sq. exists under_rank, support, nl, nr, u, left_motive, right_motive.
   unfold under, fields, guard_context in *. lia.
+Qed.
+
+Local Lemma sorted_guard_endpoint_as_value Γ t n s
+    (cert : deep_type_whnf Σ Γ t n s) (plain : not_up t)
+    (sort_typed : typing Σ Γ (tSort s) (tSort (Sort.super s))) :
+    { value : deep_normal_whnf Σ Γ t n (tSort s) (nfSort s) (Sort.super s) &
+      certified_derivation_size _ value <= certified_derivation_size _ cert + 1 }.
+Proof.
+  pose (sort_normal := dn_type_sort Σ Γ s (Sort.super s) sort_typed
+    (PCUICNormalForms.normal_sort_eqb_refl Σ (Sort.super s))).
+  depelim cert.
+  - unshelve eexists (dn_normal_sort Σ Γ _ s _ _ sort_normal _); try eassumption. change (2 <= 1 + 1). lia.
+  - unshelve eexists (dn_normal_prod Σ Γ _ _ _ _ _ s _ _ _ _ sort_normal _ cert1 cert2); try eassumption.
+    change (S (1 + certified_derivation_size _ cert1 + certified_derivation_size _ cert2)
+         <= S (certified_derivation_size _ cert1 + certified_derivation_size _ cert2) + 1). lia.
+  - unshelve eexists (dn_normal_ind Σ Γ _ _ _ _ _ s _ _ _ _ _ sort_normal _ cert); try eassumption.
+    change (S (1 + certified_derivation_size _ cert) <= S (certified_derivation_size _ cert) + 1). lia.
+  - unshelve eexists (dn_normal_indV Σ Γ _ _ _ _ _ _ s _ _ _ _ _ sort_normal _ cert); try eassumption.
+    change (S (1 + certified_derivation_size _ cert) <= S (certified_derivation_size _ cert) + 1). lia.
+  - assert (same_rel : relevance_of_sort (Sort.super s) = relevance_of_sort S).
+    { match goal with
+      | neutral : certified_derivation _ (nj_neutral _ ?a ?code ?T ?r),
+        inferred : certified_derivation _ (nj_type _ ?T ?form ?r),
+        sorted : typing _ _ ?a (tSort s) |- _ =>
+        pose proof (actual := normal_derivation_typing Σ _ neutral);
+        pose proof (kind := deep_type_has_type Σ _ _ _ _ inferred);
+        exact (chain_sort_relevance wfΣ hNorm hInj
+          (typing_unique wfΣ Γ a _ _ sorted actual) sort_typed kind)
+      end. }
+    unshelve eexists (dn_normal_neutral Σ Γ t (tSort s) n (nfSort s)
+      (Sort.super s) A' nA' S t0 sort_normal I _ cert2 cert3 e same_rel); try discriminate.
+    change (Datatypes.S (1 + certified_derivation_size _ cert2 + certified_derivation_size _ cert3) <=
+      Datatypes.S (certified_derivation_size _ cert1 + certified_derivation_size _ cert2 +
+        certified_derivation_size _ cert3) + 1). lia.
+  - contradiction.
+Qed.
+
+Local Lemma retained_plain_sorted_value Γ t n s
+    (certificate : deep_type Σ Γ t n s)
+    (plain : forall W, whred Σ Γ t W -> whnf Σ Γ W -> not_up W) :
+    { value : deep_normal Σ Γ t n (tSort s) (nfSort s) (Sort.super s) &
+      certified_derivation_size _ value <= certified_derivation_size _ certificate + 4 }.
+Proof.
+  pose proof (typed := deep_type_has_type Σ _ _ _ _ certificate).
+  pose proof (sort_typed := type_Sort Σ Γ s (typing_wf_local typed) (typing_wf_sort wfΣ typed)).
+  pose (sort_red := dn_red_type Σ Γ (tSort s) (tSort s) (Sort.super s)
+    sort_typed (dn_red_refl Σ Γ _) (dn_whnf_sort Σ Γ s) (conv_refl_sort sort_typed)).
+  depelim certificate. depelim certificate1.
+  destruct (sorted_guard_endpoint_as_value Γ A' n s certificate2
+    (plain _ certificate1_1 certificate1_2) sort_typed) as [endpoint room].
+  assert (relevant : Sort.is_sprop (Sort.super s) = false) by (destruct s; reflexivity).
+  eexists (dn_normal_red Σ Γ _ _ _ _ _ _ _ sort_red
+    (dn_red_term Σ Γ _ _ _ _ sort_typed typed certificate1_1 certificate1_2 c)
+    endpoint relevant).
+  change (S (3 + S (certified_derivation_size _ certificate1_1 +
+    certified_derivation_size _ certificate1_2) + certified_derivation_size _ endpoint)
+    <= S (S (certified_derivation_size _ certificate1_1 +
+      certified_derivation_size _ certificate1_2) + certified_derivation_size _ certificate2) + 4).
+  lia.
+Qed.
+
+Local Lemma selected_definition_motive_value_budget Γ ci p q c d brs brs'
+    A B n m s r md id rank
+    (runtime : retained_runtime_context Γ rank)
+    (left : deep_neutral Σ Γ (tCase ci p c brs) n A s)
+    (right : deep_neutral Σ Γ (tCase ci q d brs') m B r)
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (instances : PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) p.(puinst) q.(puinst))
+    (indices : ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ
+      (p.(pparams) ++ p.(pindices)) (q.(pparams) ++ q.(pindices))
+      (List.rev (ind_telescope md id p.(puinst))) ∥) :
+  let fields := case_predicate_context ci.(ci_ind) md id p in
+  let under := Γ ,,, fields in
+  forall i decl body (prefix : whred Σ under q.(preturn) (tRel i)),
+    nth_error fields i = Some decl ->
+    decl.(decl_body) = Some body ->
+    decl.(decl_sort) <> sSProp ->
+    (forall nR (original : deep_type Σ
+      (Γ ,,, case_predicate_context ci.(ci_ind) md id q) q.(preturn) nR q.(psort)),
+      certified_derivation_size _ prefix <= S (certified_derivation_size _ original)) ->
+    (forall W, whred Σ under p.(preturn) W -> whnf Σ under W -> not_up W) ->
+    ∥ { under_rank : nat & { support : retained_runtime_context under under_rank &
+      { nL : normal_form & { nR : normal_form & { nT : normal_form &
+      { left_motive : deep_normal Σ under p.(preturn) nL
+          (tSort p.(psort)) (nfSort p.(psort)) (Sort.super p.(psort)) &
+      { right_motive : deep_normal Σ under q.(preturn) nR
+          (lift0 (S i) decl.(decl_type)) nT decl.(decl_sort) &
+        ∥ Chain Σ under (tSort q.(psort)) (lift0 (S i) decl.(decl_type)) ∥ /\
+        under_rank + certified_derivation_size _ left_motive +
+          certified_derivation_size _ right_motive <
+        rank + certified_derivation_size _ left + certified_derivation_size _ right + 4 }}}}}}} ∥.
+Proof.
+  intros fields under i decl body prefix lookup defined relevant bounded plain.
+  pose proof (typedL := normal_derivation_typing Σ _ left).
+  pose proof (typedR := normal_derivation_typing Σ _ right).
+  destruct (case_return (sq wfΣ) declared (sq typedL)) as [retL].
+  destruct (case_return (sq wfΣ) declared (sq typedR)) as [retR].
+  destruct (case_predicate_ctx_conv (sq wfΣ) instances declared (sq typedL) (sq typedR) indices)
+    as [contexts].
+  pose proof (typed := context_conversion_typing (wfΣ := wfΣ) contexts
+    (typing_wf_local retL) retR).
+  destruct (PCUICSafeConversionView.retained_neutral_case_motive_fields (sq wfΣ) _ left md id declared) as (nctx & nL & extension & left_motive & left_room).
+  destruct (PCUICSafeConversionView.retained_neutral_case_motive_fields (sq wfΣ) _ right md id declared) as (nctxR & nR & extensionR & original & right_room).
+  destruct (case_definition_operand_decreases Γ Γ rank fields nctx extension
+    (ranked_context_refl Γ) runtime q.(preturn) (tSort q.(psort))
+    (certified_derivation_size _ original) i decl body typed prefix
+    (bounded _ original) lookup defined relevant)
+    as (under_rank & support & nbody & ntype & stored & rebuilt & room).
+  destruct (retained_plain_sorted_value under p.(preturn) nL p.(psort) left_motive plain)
+    as [left_value value_room].
+  pose proof (actual := normal_derivation_typing Σ _ rebuilt).
+  pose proof (carriers := typing_unique wfΣ under q.(preturn) _ _ typed actual).
+  apply sq. exists under_rank, support, nL, _, _, left_value, rebuilt. split.
+  - exact (sq carriers).
+  - cbv zeta in room. unfold under, fields in *. lia.
+Qed.
+
+Lemma retained_carrier_guard_selected_motive_values Γ x n T nT s
+    (value : deep_normal Σ Γ x n T nT s)
+    (relevant : Sort.is_sprop s = false)
+    ci p c brs U
+    (singleton : PCUICSafeConversionView.singleton_case_view (Σ := Σ) ci p brs)
+    (typed : ∥ typing Σ Γ (tCase ci p c brs) U ∥)
+    (located : PCUICSafeConversionView.retained_guard_position (Σ := Σ) Γ T (tCase ci p c brs)) :
+  let guard_context := PCUICSafeConversionView.singleton_guard_context Γ singleton in
+  (exists fields, guard_context = fields ++ Γ /\
+    PCUICIrrelevantFields.assumptions_prop fields) ->
+  forall ci' l r cL cR brsL brsR
+    (left_head : template_head_task (Σ := Σ) guard_context (PCUICSafeConversionView.singleton_guard_left singleton c))
+    (right_head : template_head_task (Σ := Σ) guard_context (PCUICSafeConversionView.singleton_guard_right singleton)),
+  (exists na sa sb B, head_task_end left_head = tProd na sa sb (tCase ci' l cL brsL) B) ->
+  (exists na sa sb B, head_task_end right_head = tProd na sa sb (tCase ci' r cR brsR) B) ->
+  whnf Σ guard_context (tCase ci' l cL brsL) ->
+  whnf Σ guard_context (tCase ci' r cR brsR) ->
+  forall md id rank,
+  retained_runtime_context Γ rank ->
+  declared_inductive Σ ci'.(ci_ind) md id ->
+  PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) l.(puinst) r.(puinst) ->
+  ∥ conv_ctx_inst (typed_conv (Σ := Σ)) guard_context
+    (l.(pparams) ++ l.(pindices)) (r.(pparams) ++ r.(pindices))
+    (List.rev (ind_telescope md id l.(puinst))) ∥ ->
+  let fields := case_predicate_context ci'.(ci_ind) md id l in
+  let under := guard_context ,,, fields in
+  forall i decl body (prefix : whred Σ under r.(preturn) (tRel i)),
+    nth_error fields i = Some decl ->
+    decl.(decl_body) = Some body ->
+    decl.(decl_sort) <> sSProp ->
+    (forall nR (original : deep_type Σ
+      (guard_context ,,, case_predicate_context ci'.(ci_ind) md id r) r.(preturn) nR r.(psort)),
+      certified_derivation_size _ prefix <= S (certified_derivation_size _ original)) ->
+    (forall W, whred Σ under l.(preturn) W -> whnf Σ under W -> not_up W) ->
+    ∥ { under_rank : nat & { support : retained_runtime_context under under_rank &
+      { nL : normal_form & { nR : normal_form & { nT : normal_form &
+      { left_motive : deep_normal Σ under l.(preturn) nL
+          (tSort l.(psort)) (nfSort l.(psort)) (Sort.super l.(psort)) &
+      { right_motive : deep_normal Σ under r.(preturn) nR
+          (lift0 (S i) decl.(decl_type)) nT decl.(decl_sort) &
+        ∥ Chain Σ under (tSort r.(psort)) (lift0 (S i) decl.(decl_type)) ∥ /\
+        under_rank + certified_derivation_size _ left_motive +
+          certified_derivation_size _ right_motive <
+        rank + certified_derivation_size _ value /\
+        (exists answer count,
+          counted_type_call under under l.(preturn) r.(preturn) (Some answer) count /\
+          (answer = true <-> ∥ Chain Σ under l.(preturn) r.(preturn) ∥)) }}}}}}} ∥.
+Proof.
+  intros guard_context (opened & guard_context_eq & proof_fields) ci' l r cL cR brsL brsR left_head right_head
+    left_prod right_prod left_stop right_stop md id rank runtime declared instances indices
+    fields under i decl body prefix lookup defined relevant_decl bounded plain.
+  destruct (retained_carrier_guard_case_domains _ _ _ _ _ _ value relevant ci p c brs U singleton
+    typed located ci' l r cL cR brsL brsR left_head right_head left_prod right_prod left_stop right_stop)
+    as (nL & nR & A & B & sL & sR & left & right & guard_room).
+  assert (guard_support : retained_runtime_context guard_context rank).
+  { rewrite guard_context_eq. exact (runtime_context_add_proof_fields Γ rank runtime opened proof_fields). }
+  destruct (selected_definition_motive_value_budget guard_context ci' l r cL cR brsL brsR
+    A B nL nR sL sR md id rank guard_support left right declared instances indices i decl body prefix
+    lookup defined relevant_decl bounded plain) as
+    [(under_rank & support & nl & nr & nt & left_motive & right_motive & carriers & motive_room)].
+  apply sq. exists under_rank, support, nl, nr, nt, left_motive, right_motive.
+  split; [exact carriers|]. split.
+  - unfold under, fields, guard_context in *. lia.
+  - destruct carriers as [carrier_chain].
+    pose proof (typedL := deep_normal_soundness Σ _ _ _ _ _ _ left_motive).
+    pose proof (typedR := deep_normal_soundness Σ _ _ _ _ _ _ right_motive).
+    exact (counted_target_types under l.(preturn) r.(preturn) l.(psort) r.(psort)
+      typedL (chain_retype wfΣ (chain_sym carrier_chain) typedR)).
+Qed.
+
+Lemma replay_retained_carrier_guard_selected_motives Γ x n T nT s
+    (value : deep_normal Σ Γ x n T nT s)
+    (relevant : Sort.is_sprop s = false)
+    ci p c brs U
+    (singleton : PCUICSafeConversionView.singleton_case_view (Σ := Σ) ci p brs)
+    (typed : ∥ typing Σ Γ (tCase ci p c brs) U ∥)
+    (located : PCUICSafeConversionView.retained_guard_position (Σ := Σ) Γ T (tCase ci p c brs)) :
+  let guard_context := PCUICSafeConversionView.singleton_guard_context Γ singleton in
+  (exists fields, guard_context = fields ++ Γ /\
+    PCUICIrrelevantFields.assumptions_prop fields) ->
+  forall ci' l r cL cR brsL brsR
+    (left_head : template_head_task (Σ := Σ) guard_context (PCUICSafeConversionView.singleton_guard_left singleton c))
+    (right_head : template_head_task (Σ := Σ) guard_context (PCUICSafeConversionView.singleton_guard_right singleton)),
+  (exists na sa sb B, head_task_end left_head = tProd na sa sb (tCase ci' l cL brsL) B) ->
+  (exists na sa sb B, head_task_end right_head = tProd na sa sb (tCase ci' r cR brsR) B) ->
+  whnf Σ guard_context (tCase ci' l cL brsL) ->
+  whnf Σ guard_context (tCase ci' r cR brsR) ->
+  forall md id rank,
+  retained_runtime_context Γ rank ->
+  declared_inductive Σ ci'.(ci_ind) md id ->
+  PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) l.(puinst) r.(puinst) ->
+  ∥ conv_ctx_inst (typed_conv (Σ := Σ)) guard_context
+    (l.(pparams) ++ l.(pindices)) (r.(pparams) ++ r.(pindices))
+    (List.rev (ind_telescope md id l.(puinst))) ∥ ->
+  let fields := case_predicate_context ci'.(ci_ind) md id l in
+  let under := guard_context ,,, fields in
+  forall i decl body (prefix : whred Σ under r.(preturn) (tRel i)),
+    nth_error fields i = Some decl ->
+    decl.(decl_body) = Some body ->
+    decl.(decl_sort) <> sSProp ->
+    (forall nR (original : deep_type Σ
+      (guard_context ,,, case_predicate_context ci'.(ci_ind) md id r) r.(preturn) nR r.(psort)),
+      certified_derivation_size _ prefix <= S (certified_derivation_size _ original)) ->
+    (forall W, whred Σ under l.(preturn) W -> whnf Σ under W -> not_up W) ->
+    ∥ Chain Σ under (tSort l.(psort)) (tSort r.(psort)) ∥ ->
+    value_observations_in_runtime_context (rank + certified_derivation_size _ value) ->
+    coupled_value_progress under l.(preturn) r.(preturn).
+Proof.
+  intros guard_context opened ci' l r cL cR brsL brsR left_head right_head
+    left_prod right_prod left_stop right_stop md id rank runtime declared instances indices
+    fields under i decl body prefix lookup defined relevant_decl bounded plain [sorts] earlier.
+  destruct (retained_carrier_guard_selected_motive_values Γ x n T nT s value relevant
+    ci p c brs U singleton typed located opened ci' l r cL cR brsL brsR
+    left_head right_head left_prod right_prod left_stop right_stop md id rank runtime
+    declared instances indices i decl body prefix lookup defined relevant_decl bounded plain)
+    as [(under_rank & support & nl & nr & nt & left & right & [carriers] & smaller & _)].
+  exact (earlier under under under under_rank support l.(preturn) r.(preturn)
+    _ _ nl nr _ nt _ _ left right ltac:(unfold under, fields, guard_context; lia)
+    (ranked_context_refl under) (ranked_context_refl under) (chain_trans sorts carriers)).
 Qed.
 
 End RetainedCarrierMotiveBudget.
