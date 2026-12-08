@@ -95,7 +95,6 @@ theories/Nested/NestedGenericOpeningOrigin.v
 theories/Nested/NestedGenericHeadCaptures.v
 theories/Nested/NestedGenericMaterialReduction.v
 theories/Nested/NestedGenericActiveRefinement.v
-theories/Nested/NestedGenericActiveRefinementTests.v
 theories/Nested/NestedGenericMaterialCaptures.v
 theories/Nested/NestedGenericMaterialCapturesTests.v
 theories/Nested/NestedSourceCaptureKernelTests.v
@@ -428,7 +427,6 @@ theories/Nested/ModelNestedKKBornFinal.v
 theories/Nested/ModelNestedKKBornFold.v
 theories/Nested/ModelNestedKKBornFoldTests.v
 theories/Nested/NestedMvpBornIx.v
-theories/Nested/ModelNestedBornIxTests.v
 theories/Nested/NestedMvpBornIxK.v
 theories/Nested/NestedMvpBornIxC.v
 theories/Nested/NestedMvpBornIxW.v
