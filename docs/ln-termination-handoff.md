@@ -246,6 +246,23 @@ The kernel and reference leaves compiled in `motive-value-kernel.log`.
 and `motive-value-audit.log` reported only baseline assumptions for the
 two motive lemmas and the call-edge lemma.
 
+`selected_right_motive_exposure` uses the normalization certificate for
+the right motive in the selected left telescope to recover its certified
+stopped head and exact LN exposure. It follows the witnessed left exposure
+reply to the actual right exposure call. Its remaining premise asks for
+exact Boolean replies only for typed sorted guards reachable from that
+exposure, with a path back to the generic motive comparison. This result
+allows different local definition bodies and arbitrary right motive
+reduction. The fresh target work count bounds those guards against the
+target head trace. To apply the global induction, each guard still needs
+a smaller eligible state relative to the originating comparison.
+
+The kernel and reference leaves compiled in `selected-right-head-kernel.log`.
+`TemplateLNConversionTests` and `Driver` passed in
+`selected-right-head-final.log`.
+`selected-right-head-audit.log` reports only baseline assumptions for the
+right operand edge and the selected right motive exposure.
+
 The kernel, `TemplateLNConversionTests`, and `Driver` passed in the
 validation overlay. See `segment-carrier-final.log` and
 `segment-carrier-audit.log` under `ln-fas-validation`. The public

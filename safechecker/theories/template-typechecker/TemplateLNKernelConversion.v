@@ -36728,6 +36728,101 @@ Proof.
     (Some expected_bool)) observed).
 Qed.
 
+(** Right exposure is reached only after the actual left exposure reply. *)
+Lemma comparison_queries_right_operand Γ lhs rhs left :
+  H.term_relevance declarations (locals Γ) (quote Γ lhs) = Some Relevant ->
+  H.term_relevance declarations (locals Γ) (quote Γ rhs) = Some Relevant ->
+  template_native_disjoint (K.syntax (quote Γ lhs)) (K.syntax (quote Γ rhs)) = false ->
+  template_partial_shortcut (K.syntax (quote Γ lhs)) (K.syntax (quote Γ rhs)) = false ->
+  carried_head Γ lhs left ->
+  partial_lt step (exposure_request (locals Γ) Relevant (quote Γ rhs))
+    (comparison_request (compare (locals Γ) (quote Γ lhs) (quote Γ rhs))).
+Proof.
+  intros relL relR disjoint shortcut exposedL.
+  unfold partial_lt.
+  cbn [kernel_step comparison_in_kernel comparison_in_kernel_with dispatch_comparison].
+  rewrite relL, shortcut, disjoint, relR.
+  match goal with
+  | |- @orec_lt _ _ _ ?parent ?child (o_rec ?request ?next) =>
+      refine (@rec_lt _ _ step parent request next (quote Γ left) child _ _)
+  end.
+  - exact (proj2 (computational_pfix_graph_iff step
+      (exposure_request (locals Γ) Relevant (quote Γ lhs)) (quote Γ left)) exposedL).
+  - match goal with
+    | |- @orec_lt _ _ _ ?parent _ (o_rec ?request ?next) =>
+        exact (@top_lt _ _ step parent request next)
+    end.
+Qed.
+
+(** The selected context supplies the retained right endpoint. Guards are
+    requested from that context and must be descendants of the actual
+    motive comparison, including the witnessed left exposure. *)
+Lemma selected_right_motive_exposure Γ Λ Δ ci p q c d brs brs' A B n m s r md id :
+  ranked_context (Σ := Σ) Λ Γ -> ranked_context (Σ := Σ) Δ Γ ->
+  TypingCertificates.deep_neutral Σ Λ (tCase ci p c brs) n A s ->
+  TypingCertificates.deep_neutral Σ Δ (tCase ci q d brs') m B r ->
+  declared_inductive Σ ci.(ci_ind) md id ->
+  PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) p.(puinst) q.(puinst) ->
+  ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ
+    (p.(pparams) ++ p.(pindices)) (q.(pparams) ++ q.(pindices))
+    (List.rev (ind_telescope md id p.(puinst))) ∥ ->
+  let under := Γ ,,, case_predicate_context ci.(ci_ind) md id p in
+  let motive := comparison_request
+    (compare (locals under) (quote under p.(preturn)) (quote under q.(preturn))) in
+  forall left_head,
+  template_partial_shortcut (K.syntax (quote under p.(preturn)))
+    (K.syntax (quote under q.(preturn))) = false ->
+  carried_head under p.(preturn) left_head ->
+  (forall cost request,
+    let guard := sorted_comparison_request request.(H.singleton_locals)
+      request.(H.singleton_left) request.(H.singleton_right) in
+    clos_trans kernel_request (partial_lt step) guard motive ->
+    typed_reference_guard_call (Σ := Σ) (declarations := declarations) under request cost ->
+    exists reply, graph step guard reply /\ sorted_reply_exact guard reply) ->
+  ∥ { head & { form &
+    TypingCertificates.deep_type_whnf Σ under head form q.(psort) ×
+    (nf_core_size form < nf_core_size m) × carried_head under q.(preturn) head }} ∥.
+Proof.
+  intros viewL viewR left right declared instances indices under motive left_head
+    shortcut observedL guards.
+  destruct (case_motive_semantic_descent Γ Λ Δ ci p q c d brs brs' A B n m s r md id
+    viewL viewR left right declared instances indices) as [(formL & form & certL & cert & _ & smaller)].
+  pose proof (typedL := TypingCertificates.deep_type_has_type Σ _ _ _ _ certL).
+  pose proof (typed := TypingCertificates.deep_type_has_type Σ _ _ _ _ cert).
+  pose proof (sortedL := type_Sort Σ under p.(psort)
+    (typing_wf_local typedL) (typing_wf_sort wfΣ typedL)).
+  pose proof (sorted := type_Sort Σ under q.(psort)
+    (typing_wf_local typed) (typing_wf_sort wfΣ typed)).
+  pose proof (view := template_completed_environment_view wfΣ declarations translated).
+  assert (relevantL : H.term_relevance declarations (locals under)
+      (quote under p.(preturn)) = Some Relevant).
+  { rewrite (H.term_relevance_typed wfΣ hInj hNorm declarations under _ _ _ view typedL sortedL).
+    destruct (p.(psort)); reflexivity. }
+  assert (relevantR : H.term_relevance declarations (locals under)
+      (quote under q.(preturn)) = Some Relevant).
+  { rewrite (H.term_relevance_typed wfΣ hInj hNorm declarations under _ _ _ view typed sorted).
+    destruct (q.(psort)); reflexivity. }
+  assert (disjoint : template_native_disjoint (K.syntax (quote under p.(preturn)))
+      (K.syntax (quote under q.(preturn))) = false).
+  { transitivity (template_native_disjoint (trans p.(preturn)) (trans q.(preturn))).
+    - generalize (trans p.(preturn)), (trans q.(preturn)). intros t u. now destruct t, u.
+    - exact (template_native_disjoint_code_false wfΣ hNorm hInj under _ _ _ typedL). }
+  pose proof (edge := comparison_queries_right_operand under p.(preturn) q.(preturn) left_head
+    relevantL relevantR disjoint shortcut observedL).
+  destruct (TemplateConversionHeadRanks.TemplateConversionRank.template_retained_type_head _ cert)
+    as [task _].
+  pose (head := TemplateConversionHeadRanks.TemplateConversionRank.head_task_end task).
+  assert (relevant : Sort.is_sprop (Sort.super q.(psort)) = false)
+    by (destruct (q.(psort)); reflexivity).
+  destruct (counted_target_head_work under _ _ _ task typed sorted relevant) as [cost work].
+  destruct (ranked_type_endpoint under _ _ _ cert task) as [endpoint _].
+  apply sq. exists head, form. split; [exact endpoint|]. split; [exact smaller|].
+  apply (counted_target_exposure_exact under _ _ _ head cost typed sorted relevant work).
+  intros request. cbn zeta. intros path evidence.
+  apply (guards cost request); [|exact evidence].
+  exact (t_trans _ _ _ _ _ path (t_step _ _ _ _ edge)).
+Qed.
+
 (** Local preservation is checked on the actual recorded comparison tree.
     The annotations give exact observations for its exposure children and
     allow the invariant to carry a separate contract for ordinary replies. *)
