@@ -41,7 +41,7 @@ theories/ModelAbsSyntax.v
 theories/ModelAbsSem.v
 theories/SupportedSpec.v
 theories/SupportedPositivity.v
-theories/SupportedPositivityUp.v
+theories/Nested/SupportedPositivityUp.v
 theories/Nested/NestedMutualSyntax.v
 theories/Nested/NestedHeadTranslation.v
 theories/Nested/NestedHeadTranslationRenaming.v
@@ -265,7 +265,7 @@ theories/Nested/NestedMvpCompileTests.v
 theories/Nested/NestedMvpShare.v
 theories/Nested/NestedMvpCapT.v
 theories/Nested/NestedMvpFixT.v
-theories/FreshNameInvariance.v
+theories/Nested/FreshNameInvariance.v
 theories/Nested/NestedMvpCapSort.v
 theories/Nested/NestedMvpTarget.v
 theories/Nested/NestedMvpArgsMt.v
