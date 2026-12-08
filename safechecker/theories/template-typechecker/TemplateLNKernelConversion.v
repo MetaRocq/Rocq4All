@@ -51789,6 +51789,246 @@ Proof.
               (runtime_ranked_value_step_from_opaque_rigid _ (runtime_ranked_replay_records_and_functions values)))))))).
 Qed.
 
+Section RetainedCarrierMotiveBudget.
+Import TypingCertificates TemplateConversionHeadRanks.TemplateConversionRank.
+Import PCUICCertifiedComparisonOrder PCUICNormalCoreSize.
+
+(* A guard located in a retained value's carrier keeps both type
+   certificates, even when the value itself is a stopped relative. *)
+Local Lemma retained_carrier_guard_certificates Γ x n T nT s
+    (value : deep_normal Σ Γ x n T nT s)
+    (relevant : Sort.is_sprop s = false)
+    ci p c brs U
+    (d : PCUICSafeConversionView.singleton_case_view (Σ := Σ) ci p brs)
+    (typed : ∥ typing Σ Γ (tCase ci p c brs) U ∥)
+    (located : PCUICSafeConversionView.retained_guard_position (Σ := Σ) Γ T (tCase ci p c brs)) :
+  let guard_context := PCUICSafeConversionView.singleton_guard_context Γ d in
+  exists nl nr
+    (left : deep_type Σ guard_context (PCUICSafeConversionView.singleton_guard_left d c) nl p.(psort))
+    (right : deep_type Σ guard_context (PCUICSafeConversionView.singleton_guard_right d) nr p.(psort)),
+    certified_derivation_size _ left + certified_derivation_size _ right <
+      certified_derivation_size _ value.
+Proof.
+  cbv zeta.
+  depelim value; [|discriminate relevant].
+  pose proof (covered := PCUICSafeConversionView.retained_singleton_spine_requests
+    (sq wfΣ) (sq hInj) (sq hNorm) _ value1 _ located).
+  destruct (covered d U typed) as (nl & nr & left & right & smaller).
+  exists nl, nr, left, right.
+  change (certified_derivation_size _ left + certified_derivation_size _ right <
+    certified_derivation_size _ value1) in smaller.
+  change (certified_derivation_size _ left + certified_derivation_size _ right <
+    S (certified_derivation_size _ value1 + certified_derivation_size _ value2 +
+       certified_derivation_size _ value3)).
+  lia.
+Qed.
+
+Local Lemma retained_product_domain_at_head Γ t n s
+    (certificate : deep_type Σ Γ t n s) (head : template_head_task (Σ := Σ) Γ t)
+    na sa sb A B :
+  head_task_end head = tProd na sa sb A B ->
+  {nA : normal_form & {domain : deep_type Σ Γ A nA sa &
+    certified_derivation_size _ domain < certified_derivation_size _ certificate}}.
+Proof.
+  intro shape.
+  destruct (ranked_type_endpoint Γ t n s certificate head) as [endpoint smaller].
+  revert smaller. revert endpoint. rewrite shape. intros endpoint smaller.
+  depelim endpoint.
+  - exists nA, endpoint1.
+    change (S (certified_derivation_size _ endpoint1 + certified_derivation_size _ endpoint2) <
+      certified_derivation_size _ certificate) in smaller.
+    lia.
+  - exfalso. match goal with
+    | neutral : certified_derivation _ (nj_neutral _ (tProd _ _ _ _ _) _ _ _) |- _ =>
+      pose proof (impossible := UntypedNeutralCompleteness.whne_shape _ _
+        (PCUICNormalComplete.normal_derivation_neutral_whne wfΣ neutral)); discriminate impossible end.
+Qed.
+
+Local Lemma retained_case_neutral_at_head Γ ci p c brs n s
+    (certificate : deep_type Σ Γ (tCase ci p c brs) n s)
+    (stop : whnf Σ Γ (tCase ci p c brs)) :
+  {A : term & {r : sort &
+   {neutral : deep_neutral Σ Γ (tCase ci p c brs) n A r &
+     certified_derivation_size _ neutral < certified_derivation_size _ certificate}}}.
+Proof.
+  pose (head := {| head_task_red := dn_red_refl Σ Γ (tCase ci p c brs);
+                   head_task_stop := stop |}).
+  destruct (ranked_type_endpoint _ _ _ _ certificate head) as [endpoint smaller].
+  change (deep_type_whnf Σ Γ (tCase ci p c brs) n s) in endpoint.
+  change (certified_derivation_size _ endpoint < certified_derivation_size _ certificate) in smaller.
+  depelim endpoint.
+  exists A', S, endpoint2.
+  change (Datatypes.S (certified_derivation_size _ endpoint1 +
+    certified_derivation_size _ endpoint2 + certified_derivation_size _ endpoint3) <
+    certified_derivation_size _ certificate) in smaller.
+  lia.
+Qed.
+
+(* The domains of the two guard products can be neutral cases. Their
+   certificates still fit the original value's carrier budget. *)
+Local Lemma retained_carrier_guard_case_domains Γ x n T nT s
+    (value : deep_normal Σ Γ x n T nT s)
+    (relevant : Sort.is_sprop s = false)
+    ci p c brs U
+    (singleton : PCUICSafeConversionView.singleton_case_view (Σ := Σ) ci p brs)
+    (typed : ∥ typing Σ Γ (tCase ci p c brs) U ∥)
+    (located : PCUICSafeConversionView.retained_guard_position (Σ := Σ) Γ T (tCase ci p c brs)) :
+  let under := PCUICSafeConversionView.singleton_guard_context Γ singleton in
+  forall ci' l r cL cR brsL brsR
+    (left_head : template_head_task (Σ := Σ) under (PCUICSafeConversionView.singleton_guard_left singleton c))
+    (right_head : template_head_task (Σ := Σ) under (PCUICSafeConversionView.singleton_guard_right singleton)),
+  (exists na sa sb B, head_task_end left_head = tProd na sa sb (tCase ci' l cL brsL) B) ->
+  (exists na sa sb B, head_task_end right_head = tProd na sa sb (tCase ci' r cR brsR) B) ->
+  whnf Σ under (tCase ci' l cL brsL) ->
+  whnf Σ under (tCase ci' r cR brsR) ->
+  exists nL nR A B sL sR
+    (left : deep_neutral Σ under (tCase ci' l cL brsL) nL A sL)
+    (right : deep_neutral Σ under (tCase ci' r cR brsR) nR B sR),
+    certified_derivation_size _ left + certified_derivation_size _ right <
+      certified_derivation_size _ value.
+Proof.
+  intros under ci' l r cL cR brsL brsR left_head right_head
+    (na & sa & sb & C & left_prod) (nb & ta & tb & D & right_prod) left_stop right_stop.
+  destruct (retained_carrier_guard_certificates Γ x n T nT s value relevant ci p c brs U singleton typed located)
+    as (gL & gR & left_guard & right_guard & guard_room).
+  destruct (retained_product_domain_at_head _ _ _ _ left_guard left_head _ _ _ _ _ left_prod)
+    as (nL & left_domain & left_room).
+  destruct (retained_product_domain_at_head _ _ _ _ right_guard right_head _ _ _ _ _ right_prod)
+    as (nR & right_domain & right_room).
+  destruct (retained_case_neutral_at_head _ _ _ _ _ _ _ left_domain left_stop)
+    as (A & sL & left & smallerL).
+  destruct (retained_case_neutral_at_head _ _ _ _ _ _ _ right_domain right_stop)
+    as (B & sR & right & smallerR).
+  exists nL, nR, A, B, sL, sR, left, right. unfold under in *. lia.
+Qed.
+
+(* Charge the selected telescope to the left case and the prefix of the
+   rebuilt right motive to its original certificate. *)
+Local Lemma selected_definition_motive_certificate_budget Γ ci p q c d brs brs'
+    A B n m s r md id rank
+    (runtime : retained_runtime_context Γ rank)
+    (left : deep_neutral Σ Γ (tCase ci p c brs) n A s)
+    (right : deep_neutral Σ Γ (tCase ci q d brs') m B r)
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (instances : PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) p.(puinst) q.(puinst))
+    (indices : ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ
+      (p.(pparams) ++ p.(pindices)) (q.(pparams) ++ q.(pindices))
+      (List.rev (ind_telescope md id p.(puinst))) ∥) :
+  let fields := case_predicate_context ci.(ci_ind) md id p in
+  let under := Γ ,,, fields in
+  forall i decl body (prefix : whred Σ under q.(preturn) (tRel i)),
+    nth_error fields i = Some decl ->
+    decl.(decl_body) = Some body ->
+    decl.(decl_sort) <> sSProp ->
+    (forall nR (original : deep_type Σ
+      (Γ ,,, case_predicate_context ci.(ci_ind) md id q) q.(preturn) nR q.(psort)),
+      certified_derivation_size _ prefix <= S (certified_derivation_size _ original)) ->
+    (forall nbody ntype,
+      deep_normal Σ (skipn (S i) under) body nbody decl.(decl_type) ntype decl.(decl_sort) ->
+      rankable_sorted_form
+        (PCUICNormalRenaming.rename_nf (PCUICSigmaCalculus.lift_renaming (S i) 0) nbody) = true) ->
+    ∥ { under_rank : nat & { support : retained_runtime_context under under_rank &
+      { nL : normal_form & { nR : normal_form & { u : sort &
+      { left_motive : deep_type Σ under p.(preturn) nL p.(psort) &
+      { right_motive : deep_type Σ under q.(preturn) nR u &
+        under_rank + certified_derivation_size _ left_motive +
+          certified_derivation_size _ right_motive <
+        rank + certified_derivation_size _ left + certified_derivation_size _ right }}}}}}} ∥.
+Proof.
+  intros fields under i decl body prefix lookup defined relevant bounded rankable.
+  pose proof (typedL := normal_derivation_typing Σ _ left).
+  pose proof (typedR := normal_derivation_typing Σ _ right).
+  destruct (case_return (sq wfΣ) declared (sq typedL)) as [retL].
+  destruct (case_return (sq wfΣ) declared (sq typedR)) as [retR].
+  destruct (case_predicate_ctx_conv (sq wfΣ) instances declared (sq typedL) (sq typedR) indices)
+    as [contexts].
+  pose proof (typed := context_conversion_typing (wfΣ := wfΣ) contexts
+    (typing_wf_local retL) retR).
+  destruct (PCUICSafeConversionView.retained_neutral_case_motive_fields
+    (sq wfΣ) _ left md id declared) as (nctx & nL & extension & left_motive & left_room).
+  destruct (PCUICSafeConversionView.retained_neutral_case_motive_fields
+    (sq wfΣ) _ right md id declared) as (nctxR & nR & extensionR & original & right_room).
+  destruct (case_definition_operand_decreases Γ Γ rank fields nctx extension
+    (ranked_context_refl Γ) runtime q.(preturn) (tSort q.(psort))
+    (certified_derivation_size _ original) i decl body typed prefix
+    (bounded _ original) lookup defined relevant)
+    as (under_rank & support & nbody & ntype & stored & rebuilt & room).
+  destruct (sorted_value_carrier_form _ _ _ _ _ _ q.(psort) rebuilt typed) as [k carrier].
+  assert (nonproof : Sort.is_sprop decl.(decl_sort) = false).
+  { destruct (decl_sort decl); try reflexivity. contradiction. }
+  destruct (ranked_value_at_retained_sort _ _ _ _ _ _ _ rebuilt carrier nonproof
+    (rankable _ _ stored)) as [(u & motive & smaller)].
+  apply sq. exists under_rank, support, nL, _, u, left_motive, motive.
+  pose proof (positive := certified_derivation_size_positive _ extensionR).
+  cbv zeta in room. unfold under, fields in *. lia.
+Qed.
+
+(* A second motive selection can spend the retained carrier evidence of
+   the first comparison. The guard's head tasks are normalization
+   witnesses, available independently of any LN replies. *)
+Lemma retained_carrier_guard_selected_motives Γ x n T nT s
+    (value : deep_normal Σ Γ x n T nT s)
+    (relevant : Sort.is_sprop s = false)
+    ci p c brs U
+    (singleton : PCUICSafeConversionView.singleton_case_view (Σ := Σ) ci p brs)
+    (typed : ∥ typing Σ Γ (tCase ci p c brs) U ∥)
+    (located : PCUICSafeConversionView.retained_guard_position (Σ := Σ) Γ T (tCase ci p c brs)) :
+  let guard_context := PCUICSafeConversionView.singleton_guard_context Γ singleton in
+  (exists fields, guard_context = fields ++ Γ /\
+    PCUICIrrelevantFields.assumptions_prop fields) ->
+  forall ci' l r cL cR brsL brsR
+    (left_head : template_head_task (Σ := Σ) guard_context (PCUICSafeConversionView.singleton_guard_left singleton c))
+    (right_head : template_head_task (Σ := Σ) guard_context (PCUICSafeConversionView.singleton_guard_right singleton)),
+  (exists na sa sb B, head_task_end left_head = tProd na sa sb (tCase ci' l cL brsL) B) ->
+  (exists na sa sb B, head_task_end right_head = tProd na sa sb (tCase ci' r cR brsR) B) ->
+  whnf Σ guard_context (tCase ci' l cL brsL) ->
+  whnf Σ guard_context (tCase ci' r cR brsR) ->
+  forall md id rank,
+  retained_runtime_context Γ rank ->
+  declared_inductive Σ ci'.(ci_ind) md id ->
+  PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) l.(puinst) r.(puinst) ->
+  ∥ conv_ctx_inst (typed_conv (Σ := Σ)) guard_context
+    (l.(pparams) ++ l.(pindices)) (r.(pparams) ++ r.(pindices))
+    (List.rev (ind_telescope md id l.(puinst))) ∥ ->
+  let fields := case_predicate_context ci'.(ci_ind) md id l in
+  let under := guard_context ,,, fields in
+  forall i decl body (prefix : whred Σ under r.(preturn) (tRel i)),
+    nth_error fields i = Some decl ->
+    decl.(decl_body) = Some body ->
+    decl.(decl_sort) <> sSProp ->
+    (forall nR (original : deep_type Σ
+      (guard_context ,,, case_predicate_context ci'.(ci_ind) md id r) r.(preturn) nR r.(psort)),
+      certified_derivation_size _ prefix <= S (certified_derivation_size _ original)) ->
+    (forall nbody ntype,
+      deep_normal Σ (skipn (S i) under) body nbody decl.(decl_type) ntype decl.(decl_sort) ->
+      rankable_sorted_form
+        (PCUICNormalRenaming.rename_nf (PCUICSigmaCalculus.lift_renaming (S i) 0) nbody) = true) ->
+    ∥ { under_rank : nat & { support : retained_runtime_context under under_rank &
+      { nL : normal_form & { nR : normal_form & { u : sort &
+      { left_motive : deep_type Σ under l.(preturn) nL l.(psort) &
+      { right_motive : deep_type Σ under r.(preturn) nR u &
+        under_rank + certified_derivation_size _ left_motive +
+          certified_derivation_size _ right_motive <
+        rank + certified_derivation_size _ value }}}}}}} ∥.
+Proof.
+  intros guard_context (opened & guard_context_eq & proof_fields) ci' l r cL cR brsL brsR left_head right_head
+    left_prod right_prod left_stop right_stop md id rank runtime declared instances indices
+    fields under i decl body prefix lookup defined relevant_decl bounded rankable.
+  destruct (retained_carrier_guard_case_domains _ _ _ _ _ _ value relevant ci p c brs U singleton
+    typed located ci' l r cL cR brsL brsR left_head right_head left_prod right_prod left_stop right_stop)
+    as (nL & nR & A & B & sL & sR & left & right & guard_room).
+  assert (guard_support : retained_runtime_context guard_context rank).
+  { rewrite guard_context_eq. exact (runtime_context_add_proof_fields Γ rank runtime opened proof_fields). }
+  destruct (selected_definition_motive_certificate_budget guard_context ci' l r cL cR brsL brsR
+    A B nL nR sL sR md id rank guard_support left right declared instances indices i decl body prefix
+    lookup defined relevant_decl bounded rankable) as
+    [(under_rank & support & nl & nr & u & left_motive & right_motive & motive_room)].
+  apply sq. exists under_rank, support, nl, nr, u, left_motive, right_motive.
+  unfold under, fields, guard_context in *. lia.
+Qed.
+
+End RetainedCarrierMotiveBudget.
+
 End CoupledValueProgress.
 
 Section CoupledCumulativityCompleteness.

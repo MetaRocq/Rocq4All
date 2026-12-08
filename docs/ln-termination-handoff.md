@@ -193,6 +193,30 @@ starting comparison must satisfy the typed invariant's carrier premises.
 The regression and size lemma checked against the rebuilt kernel in
 `TypedShapeSelection.v` in the validation directory.
 
+The certificate calculation for this path is now
+`retained_carrier_guard_selected_motives`. A retained relevant value carries
+a reduction certificate for its carrier. When the singleton has a retained
+guard position in that carrier and both guard heads are products with
+stopped case domains, this reduction pays for both guard certificates.
+The two domain certificates in turn pay for the two neutral cases. Their
+retained children pay for the left predicate telescope and motive and the
+original right motive. When a certified prefix reaches a relevant selected
+definition within the original right motive's allowance, and the stored
+body has a rankable sorted endpoint, the proof reconstructs the right
+motive under the selected fields. When the guard context opens only proof
+assumptions and definitions, it preserves the initial runtime rank. The
+new runtime rank plus both motive certificate sizes is strictly below the
+initial rank plus the first value certificate size. This calculation uses
+parameter and index agreement, certified heads and lookup evidence. It
+requires no execution of the second motive comparison. The concrete raw
+regression still needs a typed instance of those premises. General carrier
+inference and motive paths without such a prefix remain open.
+The kernel, `TemplateLNConversionTests`, and `Driver` passed in the
+validation overlay. See `segment-carrier-final.log` and
+`segment-carrier-audit.log` under `ln-fas-validation`. The public
+assumptions matched baseline, and the new lemma used only baseline
+assumptions.
+
 The measure should include carrier normalization evidence.
 `ranked_neutral_value_children` already pays for the stopped neutral and
 its inferred carrier certificate from the enclosing value derivation.
