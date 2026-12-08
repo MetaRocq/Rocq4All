@@ -1,3 +1,41 @@
+**RESUME HERE (run 207, 2026-12-08).** Base c10fc9a0d. **Scratch-only sizing: no `.v` file changed or added.**
+
+Topic: an untrusted pre-pass normalises the quoted environment once (ζ, oracle-checked β, δ of wrapper constants, ι, upA-β), plus an "unpack" isomorphism (split prod/sigT premises containing the target). Then the unchanged gate/cert runs on the result.
+
+Study: `design/R207-prepass-sizing.md`; archives in `design/r207/`.
+
+1. **[M] Lines on the native `g top` driver** (hooks in TyExt, OCaml normaliser `r207/Pre.ml.txt`):
+
+   | variant | gate | cert | G25 fields | timing (3 rounds, load 7) |
+   |---|---|---|---|---|
+   | HEAD | {7,12,15,25} | {} nkeys 41 | 47 | gate 25.0–25.2 s, cert 16.0–16.1 s |
+   | **P1** (ζ + β of substituted let heads) | **{7,12,25}** | **{}** nkeys 41 | 47 | gate 22.3 s, cert 14.2 s, pre 0.6 s |
+   | P2 (+δ wrappers W3 +ι) | {1,7,12,15,16,25,33} | {21,23} nkeys 56 (15 prod, 10 sigT) | 23 | not timed |
+   | P3 (+unpack/strip/distribute) | {7,12,15,16,25} | {21,23} nkeys 41 (0 prod, 2 sigT) | 19 | not timed |
+   | P4 (+copy-level unpack, gate 25 only) | {7,12,15,16,25} | {21,23} | 11 | gate 7.6 s, cert 6.6 s (failing run) |
+
+2. **[M] Verdict: pre-pass + unpack does not close `typing`.**
+   - Unpack removes the prod keys and the R203 key cycle (gate 33 passes).
+   - It leaves 9 class-C fields: bare nested convSpec0 inside container copies. [I] These are intrinsic and need copy keys plus a joint fixed point.
+   - It leaves 2 nested-All_local_env fields, a key-consistency issue.
+   - δ+unpack add key-consistency failures: gate 15/cert 21 at convSpec0 keys 9/12 (ctors 8–11), cert 23, gate 16.
+   - Gates 7/12 are unchanged everywhere. Unfolding `context` up front (1659 sites) does not fix them and breaks gate 18 and the cert keys. [I] Cause C needs NEW-A.
+3. **[I] Soundness.** The conversion part reuses ModelNestedNormBlock / container_model_zeta. But `nb_nonrec` forbids exactly the recursive fields that δ changes, so it needs an open `teqv` under the block variable (≈ R206 H2/H3). Unpack is a same-carrier operator isomorphism with tCase/`rm_*` re-association.
+4. **[G] Estimate:** ≈4.3–9.6k lines, central 6.5k, 15–30 runs. That is not clearly cheaper than R206 (central 8k), and it keeps the joint fixed point and NEW-A.
+5. **Recommended next step: I-P1 (one run).**
+   - New `NestedMvpPreEnv.v`: env-level ζ + R200 oracle-checked β, computed once, plus a transfer lemma from container_model_zeta.
+   - Acceptance: `g top` = `gate {7,12,25} | cert {} nkeys=41`, gate ≤ 25.3 s, cert ≤ 16.2 s.
+   - Do not start unpack.
+6. **Pending decisions:**
+   - (i) revive the normalised env (one pass);
+   - (ii) env-level β instead of R200's in-checker arm;
+   - (iii) the unpack iso;
+   - (iv) DIST;
+   - (v) copy-level unpack;
+   - (vi) SCC rank / joint fixed point (class C);
+   - (vii) NEW-A (cause C);
+   - (viii) this route vs R206 I1.
+
 **RESUME HERE (run 206, 2026-12-08).** Base 6a541e2fb (PR 19 merged). **Design study only: no `.v` file changed or added.** Topic: is a semantic route (monotone containers + least fixed point, no copies) a drastically simpler way to justify nested occurrences? Study: `design/R206-semantic-nested.md`. Archives: `design/r206/` (R206Mono.v.txt, R206Mono.out.txt).
 
 1. **[I] What the copies do today.** They are not just typing evidence: they *construct* the model.
