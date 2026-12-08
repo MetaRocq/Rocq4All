@@ -263,6 +263,21 @@ The kernel and reference leaves compiled in `selected-right-head-kernel.log`.
 `selected-right-head-audit.log` reports only baseline assumptions for the
 right operand edge and the selected right motive exposure.
 
+`selected_right_motive_exposure_with_retained_guards` strengthens the
+selected-context replay with certificate evidence for both operands of
+each reached guard. It follows actual edges through the witnessed left
+exposure and accepting singleton replies. Each guard's combined
+certificate size is strictly below the right motive's retained type
+certificate in the selected context. The opened proof fields preserve
+the runtime context rank. This bound is local to the rebuilt right
+certificate. Global induction still needs a bound on that certificate
+or an independent decrease at the transition into the selected
+telescope.
+
+`TemplateLNConversionTests` and `Driver` passed in
+`reached-retained-final.log`. `reached-retained-audit.log` records only
+baseline assumptions for the two reached-guard results.
+
 The runtime-ranked motive provider can apply the selected-definition
 budget directly to head exposure. Even when the rebuilt right value
 cannot be converted to a smaller type certificate by
