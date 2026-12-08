@@ -39828,15 +39828,57 @@ Inductive syntactic_head_prefix : term -> term -> nat -> Type :=
     syntactic_head_prefix u v rest ->
     syntactic_head_prefix t v (S cost + rest).
 
+Local Definition relative_head_step_size_statement j
+    (certificate : certified_derivation Σ j) : Prop :=
+  match j as j' return certified_derivation Σ j' -> Prop with
+  | nj_step Γ t u => fun (step : whred1 Σ Γ t u) =>
+      forall i, PCUICAstUtils.head t = tRel i ->
+        certified_derivation_size _ step = S (length (PCUICAstUtils.arguments t))
+  | _ => fun _ => True
+  end certificate.
+
+Local Lemma relative_head_step_size j (certificate : certified_derivation Σ j) :
+  relative_head_step_size_statement j certificate.
+Proof.
+  induction certificate; cbn [relative_head_step_size_statement] in *; try exact I;
+    intros i' headed;
+    try (rewrite PCUICAstUtils.head_mkApps in headed; discriminate headed);
+    try discriminate headed.
+  - reflexivity.
+  - change (PCUICAstUtils.head (mkApps f [mk_app_annot na sA sB A B a]) =
+      tRel i') in headed.
+    rewrite PCUICAstUtils.head_mkApps in headed.
+    change (S (certified_derivation_size _ certificate) =
+      S (length (PCUICAstUtils.arguments (mkApps f [mk_app_annot na sA sB A B a])))).
+    rewrite PCUICAstUtils.arguments_mkApps, length_app.
+    specialize (IHcertificate _ headed). cbn [length]. lia.
+Qed.
+
+Local Lemma framed_definition_step_size Γ i args v
+    (step : whred1 Σ Γ (mkApps (tRel i) args) v) :
+  certified_derivation_size _ step = S (length args).
+Proof.
+  pose proof (size := relative_head_step_size _ step).
+  cbn [relative_head_step_size_statement] in size.
+  rewrite PCUICAstUtils.arguments_mkApps in size.
+  apply (size i). now rewrite PCUICAstUtils.head_mkApps.
+Qed.
+
 (* A local read is justified by its actual declaration, so the two
    telescopes may use different bodies and even reach different sorts. *)
 Inductive local_sort_replay_step (Γ : context) : term -> term -> nat -> Type :=
 | local_sort_syntax t u cost :
     case_definition_reduct t = Some (u, cost) ->
     local_sort_replay_step Γ t u cost
-| local_sort_read i body :
+| local_sort_spine_read i body args :
     option_map decl_body (nth_error Γ i) = Some (Some body) ->
-    local_sort_replay_step Γ (tRel i) (lift0 (S i) body) 1.
+    local_sort_replay_step Γ (mkApps (tRel i) args) (mkApps (lift0 (S i) body) args)
+      (S (length args)).
+
+Definition local_sort_read Γ i body
+    (lookup : option_map decl_body (nth_error Γ i) = Some (Some body)) :
+  local_sort_replay_step Γ (tRel i) (lift0 (S i) body) 1 :=
+  local_sort_spine_read Γ i body [] lookup.
 
 Inductive local_sort_replay_prefix (Γ : context) : term -> term -> nat -> Type :=
 | local_sort_replay_refl t : local_sort_replay_prefix Γ t t 0
@@ -39849,19 +39891,19 @@ Local Lemma local_sort_replay_step_sound Γ t u cost U
     (step : local_sort_replay_step Γ t u cost) (typed : typing Σ Γ t U) :
   {red : whred1 Σ Γ t u & certified_derivation_size _ red = cost}.
 Proof.
-  destruct step as [t u cost computed|i body lookup].
+  destruct step as [t u cost computed|i body args lookup].
   - destruct (case_definition_reduct_sound Γ t u cost U typed computed)
       as (red & size & _). now exists red.
-  - exists (dn_rel Σ Γ i body lookup). reflexivity.
+  - exact (retained_spine_step_size Γ _ _ args (dn_rel Σ Γ i body lookup)).
 Qed.
 
 Local Lemma local_sort_replay_step_bound Γ t u cost
     (step : local_sort_replay_step Γ t u cost) v (red : whred1 Σ Γ t v) :
   cost <= certified_derivation_size _ red.
 Proof.
-  destruct step as [t u cost computed|i body lookup].
+  destruct step as [t u cost computed|i body args lookup].
   - exact (case_definition_step_size _ red _ _ computed).
-  - apply certified_derivation_size_positive.
+  - rewrite (framed_definition_step_size Γ i args v red). reflexivity.
 Qed.
 
 Local Lemma local_sort_replay_prefix_replays Γ t v cost

@@ -481,12 +481,14 @@ The private overlay build passed `TemplateLNConversionTests` and `Driver`
 
 ### Sort continuations that read changed definitions
 
-`local_sort_replay_prefix` also records local definition reads. Each
-read is justified by lookup in the context where it takes place,
-and costs one step node and one reduction node. Syntax-directed beta
-and zeta steps keep their existing costs, including application
-frames. The two traces can use different bodies and end at different
-sorts.
+`local_sort_replay_prefix` also records local definition reads, including
+when the relative is the function of an annotated application spine.
+Each read uses the declaration in its own telescope. With `k` pending
+arguments, the certified step has size `1 + k` and the trace charges one
+further reduction node. Inverting any certified step with a relative
+head gives the same size, so the source budget comparison accounts for
+the frames as well. The two traces can use different bodies and end at
+different sorts.
 
 `retained_local_sort_across_contexts` rebuilds the target certificate
 within the retained source certificate size when the target trace's
@@ -495,10 +497,20 @@ charge is at most the source trace's charge.
 after cutting the retained source application at beta. This allows
 the continuation to read a changed definition without drawing a
 second stored-body certificate from the selected telescope. It still
-requires both traces and a proof of the charge inequality. In
-particular, local reads under application frames and cases where the
-target trace costs more need further accounting.
+requires both traces and a proof of the charge inequality. A target
+trace with a larger charge still needs budget from the originating
+comparison.
+
+The focused `ConvertibleSortCostFocus.v` proof shows that context
+conversion alone cannot give the charge inequality. In the source,
+`tRel 0` reads a stored sort in a certified reduction of size three.
+The target stores the same sort under `n` unused lets. The definition
+contexts are convertible, but every certified target reduction to a
+stopped head has size at least `3 + 2*n`. The source has a full value
+certificate of size at most eleven, while every relevant target value
+certificate has size at least `11 + 2*n`. The bound must therefore
+account for evidence about the target's stored body.
 
 The private overlay build passed `TemplateLNConversionTests` and `Driver`
-(`local-sort-final.log`). Both results use only baseline assumptions
-(`local-sort-audit.log`).
+(`framed-local-sort-final.log`). Both results use only baseline assumptions
+(`framed-local-sort-audit.log`).
