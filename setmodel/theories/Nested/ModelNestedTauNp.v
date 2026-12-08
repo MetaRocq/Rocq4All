@@ -1,3 +1,118 @@
+(* Distributed under the terms of the MIT license. *)
+(** Run 135 (A4/A5): the recursive-argument premises [hrecarg] and [hrec_lt]
+    of the np block record ([ModelNestedTauNiBlockNp]) from the field check
+    [mvp_fields_okb] of the source block, as [tau_ni_recarg] and
+    [rec_arg_facts] do for the uniform block. *)
+From Stdlib Require Import ssreflect ssrbool Lia.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICInductiveRenaming.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
+From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpIContainer NestedMvpCompile NestedMvpTarget ModelNestedNewInd.
+
+Section RecArgNp.
+Context {hxf : mvp_hxf} (rest : global_declarations) (kn tg : kername) (md : mutual_inductive_body)
+  (fok : mvp_fields_okb rest kn tg md).
+
+Lemma np_field_cases j bj k c q dd Δd ind' u' args' s' : nth_error md.(ind_bodies) j = Some bj ->
+  nth_error bj.(ind_ctors) k = Some c -> nth_error c.(cstr_args) q = Some dd ->
+  PCUICInductiveRenaming.decompose_prods dd.(decl_type) Sort.sProp = (Δd, tInd ind' u' args', s') ->
+  ind'.(inductive_mind) = kn ->
+  u' = mvp_instance md /\ nth_error (mvp_arities (mvp_npars md) md.(ind_bodies)) ind'.(inductive_ind) = Some #|args'|.
+Proof.
+  intros hb hk hq hdec hm.
+  have hbi := nth_error_In _ _ hb. have hci := nth_error_In _ _ hk.
+  assert (h : mvp_field_okb rest kn tg md dd.(decl_type)).
+  { move: fok => /forallb_forall /(_ bj hbi) /forallb_forall /(_ c hci) /forallb_forall
+      /(_ dd (nth_error_In _ _ hq)). exact. }
+  move: h => /andP [_ /orP [/orP [hn|hn]|hn]].
+  - exfalso. destruct (decl_type dd) eqn:et; cbn in hn; try discriminate.
+    cbn in hdec. injection hdec as _ e1 _ _ _. rw -e1 in hm.
+    move: hn => /andP [hn _]. by rw hm eqb_refl in hn.
+  - exfalso. have h := decompose_prods_noocc kn _ _ _ _ _ hn hdec. cbn in h.
+    move: h => /andP [h _]. by rw hm eqb_refl in h.
+  - destruct (decompose_prods_rec_shape _ _ _ _ _ _ _ _ hn hdec) as [ind0 [args0 [e [_ [hlt _]]]]].
+    injection e as e1 e2 e3. subst ind0 args0. split; [exact e2|exact hlt].
+Qed.
+
+Lemma np_hrecarg j bj k c q dd Δd ind' u' args' s' : nth_error md.(ind_bodies) j = Some bj ->
+  nth_error bj.(ind_ctors) k = Some c -> nth_error c.(cstr_args) q = Some dd ->
+  PCUICInductiveRenaming.decompose_prods dd.(decl_type) Sort.sProp = (Δd, tInd ind' u' args', s') ->
+  ind'.(inductive_mind) = kn -> u' = abstract_ind_instance md.
+Proof. intros hb hk hq hdec hm. exact (proj1 (np_field_cases j bj k c q dd Δd ind' u' args' s' hb hk hq hdec hm)). Qed.
+
+Lemma np_hrec_lt j bj k c q dd Δd ind' u' args' s' : nth_error md.(ind_bodies) j = Some bj ->
+  nth_error bj.(ind_ctors) k = Some c -> nth_error c.(cstr_args) q = Some dd ->
+  PCUICInductiveRenaming.decompose_prods dd.(decl_type) Sort.sProp = (Δd, tInd ind' u' args', s') ->
+  ind'.(inductive_mind) = kn -> ind'.(inductive_ind) < #|md.(ind_bodies)|.
+Proof.
+  intros hb hk hq hdec hm.
+  have hlt := proj2 (np_field_cases j bj k c q dd Δd ind' u' args' s' hb hk hq hdec hm).
+  have hs : nth_error (mvp_arities (mvp_npars md) md.(ind_bodies)) (inductive_ind ind') <> None by rw hlt.
+  apply nth_error_Some in hs. by rw /mvp_arities length_map in hs.
+Qed.
+
+End RecArgNp.
+
+(* ---- run 211: merged from NestedMvpNpCtorShape.v ---- *)
+(** * Option (A′), layer A4 (run 135): the constructors of an np-compiled
+    original body are [mvp_np_tctor]s with the moved parameters before the
+    first occurrence
+
+    For a target body [nested_declaration_body tg u o params j
+    (mvp_original_body (mvp_np_body gs b))] whose moved parameters [gs] do
+    not mention [kn], every constructor is [mvp_np_tctor c] for a source
+    constructor [c] of [b], with [#|gs| <= mvp_first_occ (rev (args c ++ gs))]:
+    the premise [hct]/[hctb] of ModelNestedTauCapNpC.v / ModelNestedTauCapNpB.v.
+    Additive: nothing existing is edited.  No axiom, no admitted statement. *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICInductiveRenaming.
+From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclarations NestedMutualSyntax
+  NestedMvpCompile NestedMvpInfer NestedMvpIContainer NestedMvpTarget NestedMvpNonUniform.
+From Stdlib Require Import ssreflect ssrbool Lia.
+Set Default Goal Selector "!".
+
+From MetaRocq.SetModel Require Import NestedMvpNonUniform NestedMvpNpCapSyn.
+
+Set Default Goal Selector "!".
+
+Section NpCtorShape.
+Context {hxf : mvp_hxf} {ft : mvp_ftab}.
+Context (Σ : global_declarations) (kn target : kername) (md : mutual_inductive_body).
+
+Lemma mvp_first_occ_noocc_app (A T : context) :
+  (forall d, In d A -> no_ind_occ kn d.(decl_type)) -> #|A| <= mvp_first_occ Σ kn (A ++ T).
+Proof.
+  induction A as [|d A IH]; intros h; [cbn; lia|]. cbn.
+  rw /mvp_genuine (h d (or_introl eq_refl)) andb_false_r /=.
+  have := IH (fun d' hd => h d' (or_intror hd)). lia.
+Qed.
+
+Lemma mvp_np_first_occ (gs : context) (c : constructor_body) :
+  (forall d, In d gs -> no_ind_occ kn d.(decl_type)) ->
+  #|gs| <= mvp_first_occ Σ kn (List.rev (c.(cstr_args) ++ gs)).
+Proof.
+  intros h. rw List.rev_app_distr -(List.length_rev gs). apply mvp_first_occ_noocc_app.
+  intros d hd. apply h. now apply List.in_rev.
+Qed.
+
+Lemma mvp_np_body_ctors (gs : context) (tg : kername) (u : Instance.t) (o : nat) (params : list nested_binder)
+    (j : nat) (b : one_inductive_body) :
+  (forall d, In d gs -> no_ind_occ kn d.(decl_type)) ->
+  forall k (t : constructor_body), nth_error (nested_declaration_body tg u o params j
+                 (mvp_original_body Σ kn target md (mvp_np_body gs b))).(ind_ctors) k = Some t ->
+  exists c, t = mvp_np_tctor Σ kn target md gs tg u o params j b.(ind_sort) c /\
+    #|gs| <= mvp_first_occ Σ kn (List.rev (c.(cstr_args) ++ gs)).
+Proof.
+  intros h k t ht. cbn in ht. rw !nth_error_map in ht.
+  destruct (nth_error (ind_ctors b) k) as [c|] eqn:hc; cbn in ht; [|discriminate].
+  injection ht as <-. exists c. split; [reflexivity|]. now apply mvp_np_first_occ.
+Qed.
+
+End NpCtorShape.
+
+(* ---- run 211: merged from ModelNestedTauNp.v ---- *)
 (** * The np chain of the tau route, in one functor (run 142)
 
     Run 142 merged the twenty files of the np chain
@@ -22,7 +137,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import NestedMutualDeclarations NestedMutualSyntax NestedMvpCompile NestedMvpInfer NestedMvpIContainer NestedMvpTarget NestedMvpNpCapSyn ModelNestedTauGenv.
 From MetaRocq.SetModel Require Import ModelNestedTauSource ModelFixOk ModelRealizedEnvironment.
 From MetaRocq.PCUIC Require Import PCUICInduction.
-From MetaRocq.SetModel Require Import ModelGenericBlockRealization NestedMvpNpCtorShape ModelNestedTauRecArgNp.
+From MetaRocq.SetModel Require Import ModelGenericBlockRealization.
 
 Definition mvp_np_noocb (kn tg : kername) (md : mutual_inductive_body) : bool :=
   forallb (fun d => no_ind_occ kn d.(decl_type) && no_ind_occ tg d.(decl_type)) md.(ind_params) &&

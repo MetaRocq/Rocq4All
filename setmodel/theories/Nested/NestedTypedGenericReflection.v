@@ -1,4 +1,218 @@
 (* Distributed under the terms of the MIT license. *)
+(** Structural invariants needed to reflect generic opening certificates back
+    into PCUIC. These apply before any typing of the symbolic copy head. *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICClosed PCUICLiftSubst PCUICTyping.
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
+From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySyntax.
+From MetaRocq.SetModel Require Import NestedUniformInstantiation.
+From Stdlib Require Import ssreflect ssrbool Lia.
+Local Open Scope type_scope.
+Set Default Goal Selector "!".
+
+Lemma nested_saturated_context_prefix signature (Γ : context) n :
+ test_context (nested_head_saturated signature) Γ ->
+ test_context (nested_head_saturated signature) (firstn n Γ).
+Proof.
+ induction Γ as [|d Γ ih] in n |- *; destruct n; cbn; try easy.
+ move/andP=> [tail head]. apply/andP; split; [now apply ih|exact head].
+Qed.
+
+Lemma nested_uniform_source_saturated signature nrec params s abstracted :
+ test_context (nested_head_saturated signature) (smash_context [] params) ->
+ nested_head_saturated signature abstracted ->
+ nested_head_saturated signature (nested_uniform_source nrec params s abstracted).
+Proof.
+ intros parameters source. unfold nested_uniform_source.
+ rw nested_telescope_saturation. apply/andP; split; [|exact source].
+ now apply nested_saturated_context_prefix.
+Qed.
+
+Lemma nested_uniform_source_telescope marker nrec params s abstracted :
+ nested_constructor_telescope marker abstracted ->
+ nested_constructor_telescope marker (nested_uniform_source nrec params s abstracted).
+Proof. intro shape. apply nested_constructor_telescope_products. exact shape. Qed.
+
+Theorem nested_uniform_callback_invariants signature marker u nrec actual params s abstracted depth :
+ #|actual| = context_assumptions params -> nrec <= #|actual| ->
+ closedn_ctx 0 (smash_context [] params) -> closedn #|actual| abstracted ->
+ forallb (closedn depth) (firstn nrec actual) ->
+ test_context (nested_head_saturated signature) (smash_context [] params) ->
+ nested_head_saturated signature abstracted ->
+ forallb (nested_head_saturated signature) (firstn nrec actual) ->
+ nested_constructor_telescope marker abstracted ->
+ let result := it_mkProd_or_LetIn (nested_uniform_context u nrec actual params)
+   s@[u] (nested_uniform_instance u nrec actual abstracted) in
+ closedn depth result * nested_head_saturated signature result *
+ nested_constructor_telescope marker result.
+Proof.
+ intros count bound context_scope source_scope arguments_scope parameters source arguments shape.
+ cbn zeta. rw -(nested_uniform_source_instance u nrec actual params s abstracted count).
+ have prefix_count : #|firstn nrec actual| = nrec by (rw length_firstn; apply Nat.min_l; exact bound).
+ have wrapped_scope : closedn nrec (nested_uniform_source nrec params s abstracted).
+ { apply nested_uniform_source_scoped; rw ?smash_context_length -?count; assumption. }
+ split; [split|].
+ - unfold nested_constructor_instance. apply closedn_subst0; [now rw forallb_rev|].
+   rw closedn_subst_instance List.length_rev prefix_count.
+   eapply closed_upwards; [exact wrapped_scope|lia].
+ - unfold nested_constructor_instance. apply nested_head_saturated_subst.
+   + rw nested_head_saturated_instance. now apply nested_uniform_source_saturated.
+   + now rw forallb_rev.
+ - apply nested_constructor_instance_telescope. now apply nested_uniform_source_telescope.
+Qed.
+
+(* ---- run 211: merged from NestedUniformInstantiationTemplate.v ---- *)
+(** Relate the executable generic-opening adapter to PCUIC prefix substitution.
+    This is a syntax correspondence, not the still-required typing or positivity
+    correspondence for the generic worker. *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICLiftSubst.
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.SafeChecker Require Import TemplateConstructorReadback TemplateDirectInductive TemplateConversionFoundations TemplateNestedGenericPositivity.
+From MetaRocq.SetModel Require Import NestedUniformInstantiation.
+From Stdlib Require Import ssreflect ssrbool.
+Import TemplateConversionFoundations.TemplateConversionTranslation.
+Set Default Goal Selector "!".
+
+Lemma nested_generic_source_readback md params nrec s abstracted :
+ md.(Ast.Env.ind_params) = trans_local params ->
+ nested_template_generic_source md nrec (trans abstracted) =
+ trans (lift0 (#|smash_context [] params| - nrec)
+   (nested_uniform_source nrec params s abstracted)).
+Proof.
+ intro parameters. unfold nested_template_generic_source, nested_uniform_source.
+ rw parameters (direct_smash_context_trans [] params) trans_lift.
+ unfold trans_local. rw length_map firstn_map.
+ rw (template_products_trans _ s _). reflexivity.
+Qed.
+
+Theorem nested_generic_callback_readback md params nrec u actual s abstracted :
+ md.(Ast.Env.ind_params) = trans_local params ->
+ #|actual| = context_assumptions params ->
+ Ast.subst0 (List.rev (map trans actual))
+   (nested_template_generic_source md nrec (trans abstracted))@[u] =
+ trans (it_mkProd_or_LetIn (nested_uniform_context u nrec actual params) s@[u]
+   (nested_uniform_instance u nrec actual abstracted)).
+Proof.
+ intros parameters count.
+ rw (nested_generic_source_readback md params nrec s abstracted parameters).
+ rw -trans_subst_instance -map_rev. rw -trans_subst.
+ replace (#|smash_context [] params| - nrec) with #|skipn nrec actual|
+   by (rw length_skipn smash_context_length count; reflexivity).
+ change (trans (nested_constructor_instance u actual
+   (lift #|skipn nrec actual| 0 (nested_uniform_source nrec params s abstracted))) =
+   trans (it_mkProd_or_LetIn (nested_uniform_context u nrec actual params) (subst_instance u s)
+     (nested_uniform_instance u nrec actual abstracted))).
+ rw nested_uniform_padded_instance (nested_uniform_source_instance u nrec actual params s abstracted count).
+ reflexivity.
+Qed.
+
+(* ---- run 211: merged from NestedTypedGenericFieldReadback.v ---- *)
+(** Typed readback of generic constructor inspection. Only the original
+    container source is typed; the symbolic copy is handled structurally. *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICClosed PCUICCaseInstantiation PCUICGuardSpecification PCUICPositivityReduction.
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
+From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateOccurrence.
+From MetaRocq.SafeChecker Require Import TemplateConversionFoundations TemplateConversionSimulations TemplateConversionEnvironmentModel TemplateNestedPositivityChecker TemplateNestedPositivitySoundness TemplateNestedPositivityReflection PCUICNestedPositivitySyntax PCUICNestedPositivityTransport PCUICNestedPositivityAbstraction.
+From Stdlib Require Import ssreflect ssrbool Lia.
+Import TemplateConversionTranslation TemplateConversionEnvironment TemplateConversionSimulation.
+Local Open Scope type_scope.
+Set Default Goal Selector "!".
+From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTypedChecker TemplateNestedPositivityTypedGenericSoundness TemplateNestedPositivitySoundness PCUICNestedPositivityTransport TemplateDirectKernelEnvironment.
+From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
+From MetaRocq.SetModel Require Import NestedUniformInstantiation NestedGenericPositivity.
+Section GenericReadback.
+Context {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect}
+ {Σ:global_env_ext} (wfΣ:wf Σ) {hretroW:RetroknowledgeWellformed Σ} (kernel:direct_kernel_assumptions)
+ (declarations:Ast.Env.global_declarations)
+ (translated:trans_global_decls Σ.1.(PCUICEnvironment.declarations)=Some declarations).
+
+Lemma nested_typed_generic_field_reflect signature name container body cd rawmd marker nrec raw_output u actual (Γ:context) T s
+ (models:nested_signature_models Σ signature)
+ (block:trans_minductive_body name container=Some rawmd)
+ (parameters:container.(ind_npars)=context_assumptions container.(ind_params))
+ {ind other}(declared:declared_inductive Σ.1 ind container other)(named:ind.(inductive_mind)=name)
+ (owner_count:signature(mkInd name 0) None=Some(ind_realargs body))
+ (marker_missing:signature(mkInd marker 0) None=None)
+ (length_actual:#|firstn container.(ind_npars) actual|=#|smash_context [] container.(ind_params)|)
+ (bounded:nrec<=container.(ind_npars))
+ (actual_saturated:forallb(nested_head_saturated signature) actual)
+ (closed_arguments:forallb(closedn #|Γ|) actual)
+ (typed:(Σ.1,container.(ind_universes)) ⨾ smash_context [] container.(ind_params) ⊢
+   nested_constructor_source name container body cd : T)
+ (original:nested_typed_generic_abstraction declarations (nested_positivity_environment_of Σ.1) (mkInd name 0) (mkInd marker 0) rawmd nrec
+   (nested_template_source (mkInd name 0) rawmd
+     (trans_constructor_body name 1 #|container.(ind_params)| (abstract_ind_instance container) cd)) raw_output) :
+ ∥ ∑ abstracted,
+   comparison_abstract_nested_constructor (convSpec0 typing) (Σ.1,container.(ind_universes)) (mkInd name 0) (mkInd marker 0) (abstract_ind_instance container) nrec
+     (firstn nrec (to_extended_list(smash_context [] container.(ind_params))))
+     (smash_context [] container.(ind_params)) (nested_constructor_source name container body cd) abstracted *
+   let result := it_mkProd_or_LetIn
+     (nested_uniform_context u nrec (firstn container.(ind_npars) actual) container.(ind_params))
+     s@[u]
+     (nested_uniform_instance u nrec (firstn container.(ind_npars) actual) abstracted) in
+   (trans result=Ast.subst0 (List.rev(firstn rawmd.(Ast.Env.ind_npars) (map trans actual)))
+      raw_output@[u]) *
+   closedn #|Γ| result *
+   nested_head_saturated (nested_signature_add signature (mkInd marker 0) (ind_realargs body-nrec)) result *
+   nested_constructor_telescope (mkInd marker 0) result ∥.
+Proof.
+ destruct original as [raw_abstracted [original output]]. subst raw_output.
+ destruct(nested_translated_block_data _ _ _ block) as [params [universes npars]].
+ destruct(nested_original_typed_abstraction_reflect wfΣ kernel declarations translated
+   name container body cd rawmd (mkInd marker 0) nrec raw_abstracted T block
+   (eq_sym parameters) declared named typed original) as [[abstracted [abstraction_here erased]]].
+ pose(target_signature:=nested_signature_add signature (mkInd marker 0) (ind_realargs body-nrec)).
+ have extends : nested_signature_extension signature target_signature
+   by (apply nested_signature_add_extends; exact marker_missing).
+ have source_models : nested_signature_models (Σ.1,container.(ind_universes)) signature by exact models.
+ have target_models : nested_signature_models (Σ.1,container.(ind_universes)) target_signature
+   by (eapply nested_signature_models_extension; eassumption).
+ have source_sat : nested_head_saturated signature (nested_constructor_source name container body cd).
+ { exact(env_prop_typing typing_head_saturation (Σ.1,container.(ind_universes)) wfΣ _ _ _ typed signature source_models). }
+ have abstracted_sat : nested_head_saturated target_signature abstracted.
+ { exact (nested_comparison_head_saturated (convSpec0 typing)
+     (Σ:=(Σ.1,container.(ind_universes))) wfΣ signature source_models
+     (mkInd name 0) (mkInd marker 0) (abstract_ind_instance container) nrec
+     (ind_realargs body) owner_count marker_missing _ _ _ _ abstraction_here source_sat). }
+ have params_sat : test_context (nested_head_saturated target_signature) (smash_context [] container.(ind_params)).
+ { exact(env_prop_wf_local typing_head_saturation (Σ.1,container.(ind_universes)) wfΣ _ (typing_wf_local typed) target_signature target_models). }
+ have count : #|firstn container.(ind_npars) actual|=context_assumptions container.(ind_params)
+   by now rw length_actual smash_context_length.
+ have scoped : closedn #|firstn container.(ind_npars) actual| abstracted.
+ { eapply nested_comparison_abstraction_closed; [exact abstraction_here|].
+   rw length_actual. exact(subject_closed (Σ:=(Σ.1,container.(ind_universes))) (wfΣ:=wfΣ) typed). }
+ have context_scope : closedn_ctx 0 (smash_context [] container.(ind_params)).
+ { exact(closed_wf_local (Σ:=(Σ.1,container.(ind_universes))) wfΣ (typing_wf_local typed)). }
+ have args_scope : forallb (closedn #|Γ|) (firstn nrec (firstn container.(ind_npars) actual))
+   by (apply All_forallb,All_firstn,All_firstn; now apply forallb_All).
+ have args_sat : forallb (nested_head_saturated target_signature) (firstn nrec (firstn container.(ind_npars) actual)).
+ { apply All_forallb,All_firstn,All_firstn. apply forallb_All in actual_saturated.
+   eapply All_impl; [exact actual_saturated|].
+   intros t sat. exact(nested_head_saturated_extension _ _ extends _ sat). }
+ have shape : nested_constructor_telescope (mkInd marker 0) abstracted.
+ { eapply nested_comparison_abstraction_telescope; [exact abstraction_here|apply nested_constructor_source_telescope]. }
+ have bound : nrec<=#|firstn container.(ind_npars) actual| by (rw count -parameters; exact bounded).
+ destruct(nested_uniform_callback_invariants target_signature (mkInd marker 0) u nrec
+   (firstn container.(ind_npars) actual) container.(ind_params) s abstracted #|Γ|
+   count bound context_scope scoped args_scope params_sat abstracted_sat args_sat shape)
+   as [[result_scope result_sat] result_shape].
+ apply sq. exists abstracted. split; [exact abstraction_here|].
+ repeat split; try assumption.
+ rw -(nested_generic_callback_readback rawmd container.(ind_params) nrec u
+   (firstn container.(ind_npars) actual) s abstracted params count).
+ rw erased -firstn_map npars. reflexivity.
+Qed.
+End GenericReadback.
+
+(* ---- run 211: merged from NestedTypedGenericReflection.v ---- *)
 (** Recursive readback keeps the generic policy at every nested opening. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -15,7 +229,7 @@ Set Default Goal Selector "!".
 From MetaRocq.Utils Require Import PartialFixpoint.
 From MetaRocq.SafeChecker Require Import TemplateNestedGenericPositivity.
 From Partial Require Import Util Partial PFix.
-From MetaRocq.SetModel Require Import NestedGenericPositivity NestedTypedGenericFieldReadback.
+From MetaRocq.SetModel Require Import NestedGenericPositivity.
 From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
 From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTypedGeneric TemplateNestedPositivityTypedChecker TemplateNestedPositivityTypedGenericSoundness TemplateDirectKernelEnvironment.
 Section GenericReflection.

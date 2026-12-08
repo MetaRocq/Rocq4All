@@ -53,9 +53,6 @@ theories/Nested/NestedPositivitySelection.v
 theories/Nested/NestedUniformInstantiation.v
 theories/Nested/NestedUniformTelescope.v
 theories/Nested/NestedParameterLetInstantiation.v
-theories/Nested/NestedUniformInstantiationInvariants.v
-theories/Nested/NestedUniformInstantiationTemplate.v
-theories/Nested/NestedTypedGenericFieldReadback.v
 theories/Nested/NestedGenericPositivity.v
 theories/Nested/NestedTypedGenericReflection.v
 theories/Nested/NestedGenericExpansion.v
@@ -94,7 +91,6 @@ theories/Nested/NestedCopyCaptures.v
 # NESTED_MODEL_HANDOFF.md "Generalization plan" G0): R2/R3 and capture certificates.
 theories/Nested/NestedCaptureCertificates.v
 theories/Nested/NestedFaithfulAnnotations.v
-theories/Nested/NestedRigidExpansion.v
 theories/Nested/NestedRigidSources.v
 theories/Nested/NestedRigidCaptures.v
 theories/Nested/NestedCaptureCertificatesTests.v
@@ -113,7 +109,6 @@ theories/Nested/NestedLexicalHeadBindings.v
 theories/Nested/NestedGenericLexicalCaptures.v
 theories/Nested/NestedNumberedCompilation.v
 theories/Nested/NestedActiveCompilation.v
-theories/Nested/NestedActiveCompilationTests.v
 theories/Nested/NestedCompiledArity.v
 theories/Nested/NestedCompiledConclusion.v
 theories/Nested/NestedConstructorRecords.v
@@ -138,7 +133,6 @@ theories/Nested/NestedGenericLexicalCapturesTests.v
 theories/Nested/NestedNumberedCompilationTests.v
 theories/Nested/NestedCompiledArityTests.v
 theories/Nested/NestedCompiledConclusionTests.v
-theories/Nested/NestedConstructorRecordsTests.v
 theories/Nested/NestedOriginalConstructorRecordsTests.v
 theories/Nested/NestedFamilyArityTests.v
 theories/Nested/NestedSharedParametersTests.v
@@ -306,7 +300,6 @@ theories/Nested/NestedInductiveRenamingCases.v
 theories/Nested/NestedInductiveRenamingTyping.v
 theories/Nested/NestedInductiveRenamingPrefix.v
 theories/Nested/NestedSupportedTarget.v
-theories/Nested/NestedSupportedTargetTests.v
 theories/Nested/ModelNestedSupportedCorr.v
 theories/Nested/ModelNestedMvpParsFit.v
 theories/Nested/ModelNestedSupportedCorrTests.v
@@ -375,7 +368,6 @@ theories/Nested/NestedMvpConvTmpl.v
 theories/Nested/NestedMvpArgSOpenZ10.v
 theories/Nested/NestedMvpOrcTab.v
 theories/Nested/NestedMvpInferA.v
-theories/Nested/NestedMvpArgCoverN10.v
 theories/Nested/NestedMvpArgSOpenZ11.v
 theories/Nested/NestedMvpArgCoverN11.v
 theories/Nested/NestedMvpCopyArity.v
@@ -431,7 +423,6 @@ theories/Nested/NestedMvpCtxInst.v
 theories/Nested/SupportedNestedDec.v
 theories/Nested/ModelNestedGenv.v
 theories/Nested/NestedMvpMutualize.v
-theories/Nested/NestedMvpMutualizeWf.v
 theories/Nested/NestedMvpMutualizeTests.v
 theories/Nested/NestedMvpMutualizePos.v
 theories/Nested/NestedMvpMutualizeK.v
@@ -446,7 +437,6 @@ theories/Nested/NestedMvpMutualizeKGuard.v
 theories/Nested/NestedMvpMutualizeKCheck.v
 theories/Nested/NestedMvpMutualizeKKept.v
 theories/Nested/NestedMvpMutualizeKKeptTests.v
-theories/Nested/NestedMvpConvP.v
 theories/Nested/NestedMvpMutualizeKKeptP.v
 theories/Nested/NestedMvpMutualizeKK.v
 theories/Nested/ModelNestedBornPass.v
@@ -480,7 +470,6 @@ theories/Nested/ModelTypedOccurrences.v
 theories/Nested/ModelNestedNormBlock.v
 theories/Nested/NestedMvpNormPassOn.v
 theories/Nested/ModelNestedZetaBlock.v
-theories/Nested/NestedMvpContainerZ.v
 theories/Nested/ModelNestedBornStep.v
 theories/Nested/ModelNestedKKBorn.v
 theories/Nested/NestedMvpBornFinalStep.v
@@ -490,7 +479,6 @@ theories/Nested/ModelNestedKKBornFoldTests.v
 theories/Nested/NestedMvpBornIx.v
 theories/Nested/ModelNestedBornIxTests.v
 theories/Nested/NestedMvpBornIxK.v
-theories/Nested/ModelNestedBornIxKTests.v
 theories/Nested/NestedMvpBornIxC.v
 theories/Nested/NestedMvpBornIxW.v
 theories/Nested/NestedMvpCapTSound.v
@@ -520,7 +508,6 @@ theories/Nested/NestedMvpFixN2.v
 theories/Nested/NestedMvpBornN2Bridge.v
 theories/Nested/NestedMvpBornLeadN2.v
 theories/Nested/NestedMvpBornFieldCk.v
-theories/Nested/NestedMvpUnivL.v
 theories/Nested/NestedMvpBornFieldCkC.v
 theories/Nested/NestedMvpBornTyckAll.v
 theories/Nested/NestedMvpBornCtorN2.v
@@ -562,15 +549,11 @@ theories/Nested/NestedMvpBornTwinsIx.v
 theories/Nested/NestedMvpNpCapSyn.v
 theories/Nested/NestedMvpNpCapSynIx.v
 theories/Nested/ModelNestedTauCapNpB.v
-theories/Nested/NestedMvpNpCtorShape.v
-theories/Nested/ModelNestedTauRecArgNp.v
-theories/Nested/NestedMvpNpPositivity.v
 theories/Nested/NestedMvpNpOnCtor.v
 theories/Nested/NestedMvpNpOnInd.v
 theories/Nested/NestedMvpNpIndSorts.v
 theories/Nested/NestedMvpNpIndSortsB.v
 theories/Nested/NestedMvpBornFinalStepNp.v
-theories/Nested/NestedMvpBornCopiesIx3.v
 theories/Nested/NestedMvpOrigIxChecks.v
 theories/Nested/NestedMvpOrigIxChecks2.v
 theories/Nested/NestedMvpCtorTypingIx.v
@@ -632,7 +615,6 @@ theories/Nested/NestedMvpArgUp.v
 theories/Nested/NestedMvpBornSortEq.v
 theories/Nested/NestedMvpBornLevelsSrc.v
 theories/Nested/NestedMvpEnvLevels.v
-theories/Nested/NestedMvpBornPre.v
 theories/Nested/NestedMvpZetaTypingG.v
 theories/Nested/NestedMvpBornPreG.v
 theories/Nested/NestedMvpBornUp.v
