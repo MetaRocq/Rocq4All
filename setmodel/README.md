@@ -1288,7 +1288,7 @@ Constructor values are supplied by the signature, so administrative indices do
 not have to be encoded in values. These results provide semantic bounds; they do
 not derive the signature or its obligations from arbitrary PCUIC declarations.
 
-[`ModelNestedFibresTests.v`](theories/Nested/ModelNestedFibresTests.v) checks a recursive
+[`ModelNestedFibresTests.v`](theories/Nested/ModelNestedTelescopeTests.v) checks a recursive
 family whose administrative index changes to its powerset at every edge, even
 starting above the value universe. It also constructs all captured-type box
 fibres in one universe and characterizes their values exactly as the tagged
@@ -1312,7 +1312,7 @@ change those source equations' realization, without function extensionality.
 This is still a semantic-signature theorem: extracting its operators and local
 obligations from arbitrary checked PCUIC declarations remains open.
 
-[`ModelNestedStratifiedTests.v`](theories/Nested/ModelNestedStratifiedTests.v) supplies
+[`ModelNestedStratifiedTests.v`](theories/Nested/ModelNestedTelescopeTests.v) supplies
 all obligations for two alternating recursive families with a captured small
 type and an unrestricted administrative key. Each edge replaces the key by its
 powerset. The model places the main family in `𝕍 (S n)` and the container family
@@ -1546,7 +1546,7 @@ Transport through generic expansion and discharge of these typing, readiness,
 and child-correspondence premises for arbitrary checked nested source blocks
 remain open; these results do not extend `only_supported`.
 
-[`ModelNestedTelescopeSignatureTests.v`](theories/Nested/ModelNestedTelescopeSignatureTests.v)
+[`ModelNestedTelescopeSignatureTests.v`](theories/Nested/ModelNestedTelescopeTests.v)
 discharges all signature obligations for a list telescope with a captured small
 type. It checks recursive placeholders, recovery of child parameters,
 constructor values without the captured type, small nested main/container sets
@@ -1639,7 +1639,7 @@ The rose/list block also satisfies `supported_decl` and `plain_decl`.
 [`ModelNestedChecking.v`](theories/Nested/ModelNestedChecking.v) connects these checked
 views to `ModelBlocks`: when the generated block passes the existing decidable
 support predicates, installing it preserves both environment well-formedness
-and the environment model. [`ModelNestedCheckingTests.v`](theories/Nested/ModelNestedCheckingTests.v)
+and the environment model. [`ModelNestedCheckingTests.v`](theories/Nested/ModelNestedCompilationTests.v)
 proves this for rose/list over any well-formed modeled base with a fresh target
 name, then derives soundness of typing and conversion in the extended environment,
 including cases and guarded recursive eliminators. These are results for the
@@ -1852,10 +1852,10 @@ proves that every successful run produces structural certificates using this
 policy at **every** recursive opening. Each abstraction witness records the
 original abstraction and its generic telescope adapter, so it cannot be confused
 with the older actual-only abstraction certificate.
-[`NestedUniformInstantiationTemplate.v`](theories/Nested/NestedUniformInstantiationTemplate.v)
+[`NestedUniformInstantiationTemplate.v`](theories/Nested/NestedTypedGenericReflection.v)
 proves that its full-substitution callback is exactly the Template translation of
 the proved PCUIC generic telescope instance.
-[`NestedUniformInstantiationInvariants.v`](theories/Nested/NestedUniformInstantiationInvariants.v)
+[`NestedUniformInstantiationInvariants.v`](theories/Nested/NestedTypedGenericReflection.v)
 proves scope, saturated heads, and constructor-telescope shape for that instance.
 [`NestedGenericFieldReadback.v`](theories/NestedGenericFieldReadback.v) reflects a
 generic abstraction certificate into a PCUIC abstraction and proves exact
@@ -1962,7 +1962,7 @@ numbering, and computed-mask witnesses. The nonempty box-copy regression in
 contains an ancestor marker in a field closed relative to the original owner:
 old capture roots discard a variable needed after translation, whereas the new
 plan retains it and also correctly lifts the self prefix under that field.
-[`ModelGenericHeadCapturesTests.v`](theories/Nested/ModelGenericHeadCapturesTests.v)
+[`ModelGenericHeadCapturesTests.v`](theories/Nested/ModelCapturesTests.v)
 checks interpretation of the explicit resulting constructor. These fixtures
 certify syntax and semantics, not generated-declaration typing.
 
@@ -2047,7 +2047,7 @@ constructor has exactly `ncompiled_erased_prefix + cstr_arity` assumptions, wher
 argument tuples consequently split into exactly that administrative prefix and
 the original number of fields, as required by constructor-value erasure. This count
 holds independently of the capture-support flag and does not imply typing or
-support. [`NestedCompiledArityTests.v`](theories/Nested/NestedCompiledArityTests.v)
+support. [`NestedCompiledArityTests.v`](theories/Nested/NestedCompiledTests.v)
 checks function fields, zeta, residual versus fully uniform parameters, and the
 concrete parent/child/sibling constructor counts.
 
@@ -2059,7 +2059,7 @@ preserves that order. The resulting `to_extended_list_k` prefix equation is
 available for constructor reconstruction. Original constructors conclude in their
 unchanged family positions in the target block. Both facts are exported for every
 `generic_compilation_candidate`, without an additional head-layout premise.
-[`NestedCompiledConclusionTests.v`](theories/Nested/NestedCompiledConclusionTests.v)
+[`NestedCompiledConclusionTests.v`](theories/Nested/NestedCompiledTests.v)
 checks multiple binder shifts, rejects stale capture variables and wrong result
 families, and checks the computed parent/child/sibling conclusions. These proofs
 establish result shape and capture uniformity, not field positivity, result-index
@@ -2083,7 +2083,7 @@ IDs, erasure counts, capture contexts, support flags, and constructor counts agr
 with the preceding emitted candidates. In particular, it retains a false support
 flag rather than treating record construction as certification. These are
 constructor records, not yet well-formed mutual declarations.
-[`NestedConstructorRecordsTests.v`](theories/Nested/NestedConstructorRecordsTests.v)
+[`NestedConstructorRecordsTests.v`](theories/Nested/NestedSharedParametersTests.v)
 checks canonical versus stale annotations, malformed spines, mismatched source
 lists, concrete parent/child/sibling metadata, and the protected-child failure.
 
@@ -2120,7 +2120,7 @@ well-formed instantiated formal context. This typing result precedes symbolic-he
 translation and capture compression: it does not establish typing of the final
 target arity, or exclude recursive dependencies in that arity. Capture declaration
 types still need their source-to-target justification.
-[`NestedFamilyArityTests.v`](theories/Nested/NestedFamilyArityTests.v) checks dependent
+[`NestedFamilyArityTests.v`](theories/Nested/NestedCompiledTests.v) checks dependent
 residual parameters and indices, parameter lets, omitted suffix values, full
 specialization, a typed partial substitution, and computed box, rose/list, and
 parent/child/sibling family layouts.
@@ -2140,7 +2140,7 @@ parameter into a constructor field prevents a box from retaining result sort
 `Set`. [`NestedSharedParametersTests.v`](theories/Nested/NestedSharedParametersTests.v)
 checks that boundary with the host kernel and computes the full compiler output
 back to a shared-parameter box with a complete `on_inductive` certificate.
-[`ModelSharedParametersTests.v`](theories/Nested/ModelSharedParametersTests.v) installs
+[`ModelSharedParametersTests.v`](theories/Nested/ModelNestedCompilationTests.v) installs
 that computed output over a well-formed modeled base with a fresh name and proves
 typing/conversion soundness. The constructor-erasure model also proves that
 restoring shared parameters, which ordinary constructor interpretation already
@@ -2186,7 +2186,7 @@ and applies the existing W-bound and nested fixed-point theorem to derive
 family-index equations, field smallness/extensionality, and injectivity of the
 full constructor encoding; they still need to be obtained from arbitrary PCUIC
 source declarations. It does not equate ordinary generated constructor values
-with source values. [`ModelNestedConstructorErasureTests.v`](theories/Nested/ModelNestedConstructorErasureTests.v)
+with source values. [`ModelNestedConstructorErasureTests.v`](theories/Nested/ModelNestedCompilationTests.v)
 checks the parameterized-box constructor and branch equations and discharges all
 signature obligations for its universe-small erased-value model. These results
 cover the representation of constructors; they do not yet prove compatibility
@@ -2392,8 +2392,7 @@ The field readback and its completion dependency can be audited with:
 ```coq
 From MetaRocq.PCUIC.Typing Require Import PCUICCompletion.
 From MetaRocq.SetModel Require Import
-  NestedUniformInstantiationInvariants NestedTypedGenericFieldReadback
-  NestedGenericPositivity NestedTypedGenericReflection NestedGenericExpansion NestedGenericNumbering.
+  NestedTypedGenericReflection NestedGenericPositivity NestedGenericExpansion NestedGenericNumbering.
 Print Assumptions typing_complete.
 Print Assumptions conv_complete.
 Print Assumptions nested_uniform_callback_invariants.
@@ -2419,10 +2418,7 @@ The checked nested-specialization results can be audited independently:
 
 ```coq
 From MetaRocq.SetModel Require Import
-  NestedExpansionNumbering NestedCaptureMinimality NestedCaptureNonrecursive
-  NestedCopyCaptures ModelCopyCaptures NestedCaptureIndependence
-  NestedCaptureReduction NestedCaptureBinders
-  NestedMutualCheckingTests ModelNestedCheckingTests.
+  NestedExpansionNumbering NestedCaptureMinimality NestedCaptureNonrecursive NestedCopyCaptures ModelCopyCaptures NestedCaptureIndependence NestedCaptureReduction NestedCaptureBinders NestedMutualCheckingTests ModelNestedCompilationTests.
 Print Assumptions capture_prune_least.
 Print Assumptions capture_rec_args_reduced_opening_total.
 Print Assumptions capture_support_reduction.
@@ -2437,7 +2433,7 @@ Print Assumptions nested_numbered_reference_lookup.
 Print Assumptions nmc_rose_checked.
 Print Assumptions nmc_parameter_checked.
 Module NC := NoChoice Z.
-Module N := ModelNestedCheckingTests.ModelNestedCheckingTests Z NC.
+Module N := ModelNestedCompilationTests.ModelNestedCheckingTests Z NC.
 Print Assumptions N.rose_environment_sound.
 ```
 
@@ -2537,14 +2533,14 @@ Print Assumptions H.nested_head_alias_capture_interpretation.
 Combined generic head/capture audit:
 
 ```coq
-From MetaRocq.SetModel Require Import NestedGenericHeadCaptures
-  ModelGenericHeadCaptures ModelGenericHeadCapturesTests.
+From MetaRocq.SetModel Require Import
+  NestedGenericHeadCaptures ModelGenericHeadCaptures ModelCapturesTests.
 Print Assumptions nested_capture_arguments_compress.
 Print Assumptions generic_head_capture_total.
 Print Assumptions generic_head_capture_block.
 Module GH := ModelGenericHeadCaptures.ModelGenericHeadCaptures Z.
 Print Assumptions GH.generic_head_capture_block_interpreted.
-Module GHT := ModelGenericHeadCapturesTests.ModelGenericHeadCapturesTests Z.
+Module GHT := ModelCapturesTests.ModelGenericHeadCapturesTests Z.
 Print Assumptions GHT.ngh_hidden_head_interpretation.
 ```
 
@@ -2579,14 +2575,14 @@ Print Assumptions nnc_protected_child_reports_missing_parent_capture.
 Constructor-prefix erasure audit (continuing with `Z : IZFU`):
 
 ```coq
-From MetaRocq.SetModel Require Import ModelNestedConstructorErasure
-  ModelNestedConstructorErasureTests.
+From MetaRocq.SetModel Require Import
+  ModelNestedConstructorErasure ModelNestedCompilationTests.
 Module CE := ModelNestedConstructorErasure.ModelNestedConstructorErasure Z.
 Print Assumptions CE.emitted_copy_source_constructor.
 Print Assumptions CE.erased_branch_interpretation.
 Print Assumptions CE.erased_signature_injective.
 Print Assumptions CE.erased_specialized_signature_set_model.
-Module CET := ModelNestedConstructorErasureTests.ModelNestedConstructorErasureTests Z.
+Module CET := ModelNestedCompilationTests.ModelNestedConstructorErasureTests Z.
 Print Assumptions CET.nce_erased_box_set_model.
 ```
 
@@ -2635,15 +2631,16 @@ Print Assumptions nested_record_originals_total.
 Print Assumptions generic_compiled_original_record_families.
 Print Assumptions generic_compiled_original_record_arities.
 
-From MetaRocq.SetModel Require Import NestedSharedParameters NestedSharedParametersTests
- ModelSharedParametersTests.
+From MetaRocq.SetModel Require Import
+  NestedSharedParameters NestedSharedParametersTests ModelNestedCompilationTests.
 Print Assumptions nested_restore_constructor_reconstruction.
 Print Assumptions nested_record_capture_parameter_layout.
 Print Assumptions nsp_pipeline_checked.
-Module SharedParameterModel := ModelSharedParametersTests.ModelSharedParametersTests Z NC.
+Module SharedParameterModel := ModelNestedCompilationTests.ModelSharedParametersTests Z NC.
 Print Assumptions SharedParameterModel.shared_parameter_compiler_sound.
 
-From MetaRocq.SetModel Require Import NestedFamilyArity NestedFamilyArityTests.
+From MetaRocq.SetModel Require Import
+  NestedFamilyArity NestedCompiledTests.
 Print Assumptions nested_family_indices_complete.
 Print Assumptions nested_family_generic_substitution.
 Print Assumptions nested_family_generic_context_typed.
@@ -2659,7 +2656,8 @@ Print Assumptions nor_mutual_pipeline_records_compute.
 Reachable-family universe bounds and their unrestricted fixed-point agreement:
 
 ```coq
-From MetaRocq.SetModel Require Import ModelNestedFibres ModelNestedFibresTests.
+From MetaRocq.SetModel Require Import
+  ModelNestedFibres ModelNestedTelescopeTests.
 Module NF := ModelNestedFibres.ModelNestedFibres Z.
 Print Assumptions NF.nested_paths_small.
 Print Assumptions NF.nested_reachable_bound.
@@ -2668,7 +2666,7 @@ Print Assumptions NF.nested_fibre_set_equation.
 Print Assumptions NF.nested_fibre_set_induction.
 Print Assumptions NF.nested_fibre_guard_irrelevant.
 Print Assumptions NF.nested_fibre_source_membership.
-Module NFT := ModelNestedFibresTests.ModelNestedFibresTests Z.
+Module NFT := ModelNestedTelescopeTests.ModelNestedFibresTests Z.
 Print Assumptions NFT.nfp_large_index_small_values.
 Print Assumptions NFT.nfb_exact_values.
 Print Assumptions NFT.nfb_unrestricted_source.
@@ -2677,7 +2675,8 @@ Print Assumptions NFT.nfb_unrestricted_source.
 Nested specialization with separate universe cutoffs:
 
 ```coq
-From MetaRocq.SetModel Require Import ModelNestedStratified ModelNestedStratifiedTests.
+From MetaRocq.SetModel Require Import
+  ModelNestedStratified ModelNestedTelescopeTests.
 Module NS := ModelNestedStratified.ModelNestedStratified Z.
 Print Assumptions NS.stratified_main_bound_small.
 Print Assumptions NS.stratified_container_bound_small.
@@ -2688,7 +2687,7 @@ Print Assumptions NS.stratified_main_set_closed.
 Print Assumptions NS.stratified_container_set_closed.
 Print Assumptions NS.stratified_nested_induction.
 Print Assumptions NS.stratified_nested_model_unique.
-Module NST := ModelNestedStratifiedTests.ModelNestedStratifiedTests Z.
+Module NST := ModelNestedTelescopeTests.ModelNestedStratifiedTests Z.
 Print Assumptions NST.nst_nested_different_universes.
 Print Assumptions NST.nst_recursive_change.
 Print Assumptions NST.nst_main_leaf.
@@ -2700,7 +2699,8 @@ The telescope-signature adapter and its source-step correspondence can be audite
 without adding choice:
 
 ```coq
-From MetaRocq.SetModel Require Import ModelNestedTelescopeSignature ModelNestedTelescopeSignatureTests.
+From MetaRocq.SetModel Require Import
+  ModelNestedTelescopeSignature ModelNestedTelescopeTests.
 Module NTChoice := NoChoice Z.
 Module NT := ModelNestedTelescopeSignature.ModelNestedTelescopeSignature Z NTChoice.
 Print Assumptions NT.nested_guarded_small.
@@ -2708,7 +2708,7 @@ Print Assumptions NT.telescope_checked_local_typing.
 Print Assumptions NT.telescope_value_inj.
 Print Assumptions NT.telescope_source_constructor_step.
 Print Assumptions NT.telescope_selected_nested_set_model.
-Module NTT := ModelNestedTelescopeSignatureTests.ModelNestedTelescopeSignatureTests Z.
+Module NTT := ModelNestedTelescopeTests.ModelNestedTelescopeSignatureTests Z.
 Print Assumptions NTT.nts_captured_list_set_model.
 Print Assumptions NTT.nts_result_constraint_not_forgotten.
 ```
@@ -2736,8 +2736,8 @@ Uniform constructor semantics and its existing-container fixed-point bridge can
 be audited with:
 
 ```coq
-From MetaRocq.SetModel Require Import SetTheory NestedUniformTelescope
-  ModelNestedUniformTelescope ModelNestedUniformTelescopeTests.
+From MetaRocq.SetModel Require Import
+  SetTheory NestedUniformTelescope ModelNestedUniformTelescope ModelNestedTelescopeTests.
 Print Assumptions nested_uniform_fields_complete.
 Print Assumptions nested_uniform_result_complete.
 Declare Module Z : IZFU.
@@ -2746,7 +2746,7 @@ Print Assumptions U.nested_uniform_source_constructor_fits.
 Print Assumptions U.nested_uniform_model_constructor_fits.
 Print Assumptions U.nested_uniform_container_membership.
 Print Assumptions U.nested_uniform_existing_container_lfp.
-Module UT := ModelNestedUniformTelescopeTests.ModelNestedUniformTelescopeTests Z.
+Module UT := ModelNestedTelescopeTests.ModelNestedUniformTelescopeTests Z.
 Print Assumptions UT.nut_existing_model_membership.
 ```
 
@@ -2771,8 +2771,8 @@ Print Assumptions PLT.npl_mixed_source.
 Fresh-marker abstraction, typed normalization, and instantiation can be audited with:
 
 ```coq
-From MetaRocq.SetModel Require Import SetTheory ModelNestedInstantiation
- ModelNestedMarkerTests ModelNestedAbstractionTests ModelNestedInstantiationTests.
+From MetaRocq.SetModel Require Import
+  SetTheory ModelNestedInstantiation ModelNestedCompilationTests ModelNestedAbstractionTests.
 Declare Module Z : IZFU.
 Module NC := NoChoice Z.
 Module Abs := ModelNestedInstantiation.ModelNestedInstantiation Z NC.
@@ -2781,7 +2781,7 @@ Print Assumptions Abs.nested_marker_under_binders_interpretation.
 Print Assumptions Abs.nested_abstraction_interpretation.
 Print Assumptions Abs.nested_modeled_abstraction.
 Print Assumptions Abs.nested_declared_abstraction_instantiated.
-Module AbsTest := ModelNestedInstantiationTests.ModelNestedInstantiationTests Z.
+Module AbsTest := ModelNestedCompilationTests.ModelNestedInstantiationTests Z.
 Print Assumptions AbsTest.nmi_checked_box.
 ```
 
@@ -2811,8 +2811,8 @@ Print Assumptions CAT.nca_existing_container.
 Supplied residuals and modeled generic opening can be audited with:
 
 ```coq
-From MetaRocq.SetModel Require Import SetTheory ModelNestedModeledOpening
- ModelNestedModeledOpeningTests.
+From MetaRocq.SetModel Require Import
+  SetTheory ModelNestedModeledOpening ModelNestedOpeningTests.
 Declare Module Z : IZFU.
 Module NC := NoChoice Z.
 Module Opening := ModelNestedModeledOpening.ModelNestedModeledOpening Z NC.
@@ -2826,15 +2826,15 @@ Print Assumptions Opening.nested_typed_generic_opening.
 Print Assumptions Opening.nested_typed_application_opening.
 Print Assumptions Opening.nested_modeled_opening_operator.
 Print Assumptions Opening.nested_modeled_opening_lfp.
-Module OpeningTests := ModelNestedModeledOpeningTests.ModelNestedModeledOpeningTests Z.
+Module OpeningTests := ModelNestedOpeningTests.ModelNestedModeledOpeningTests Z.
 Print Assumptions OpeningTests.nmo_actual_constructor.
 ```
 
 Recursive-arity opening can be audited without a choice operator:
 
 ```coq
-From MetaRocq.SetModel Require Import SetTheory ModelNestedRecursiveOpening
- ModelNestedRecursiveOpeningTests.
+From MetaRocq.SetModel Require Import
+  SetTheory ModelNestedRecursiveOpening ModelNestedOpeningTests.
 Declare Module Z : IZFU.
 Module NC := NoChoice Z.
 Module RO := ModelNestedRecursiveOpening.ModelNestedRecursiveOpening Z NC.
@@ -2844,7 +2844,7 @@ Print Assumptions RO.nested_recursive_container_realized.
 Print Assumptions RO.nested_recursive_arity_sound.
 Print Assumptions RO.nested_recursive_generic_opening.
 Print Assumptions RO.nested_recursive_application_opening.
-Module ROT := ModelNestedRecursiveOpeningTests.ModelNestedRecursiveOpeningTests Z.
+Module ROT := ModelNestedOpeningTests.ModelNestedRecursiveOpeningTests Z.
 Print Assumptions ROT.nro_empty_family.
 Print Assumptions ROT.nro_typed_application.
 Print Assumptions ROT.nro_constructor_at_recursive_family.
