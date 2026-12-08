@@ -1,3 +1,16 @@
+**RESUME HERE (run 210, 2026-12-08).** Base 06a8e204b. **Scratch check only: no `.v` file changed.** Study: does a global-environment conversion lemma (shape-preserving convertible re-declaration) unlock most of `typing`? See `design/R210-globalconv-unlock.md`; archives in `design/r210/` (hacks.diff.txt, variants.txt, g7g12-diag.txt, diag-g16-c23-kb.txt, timing.txt, scripts.sh.txt). Tags: [M] measured, [I] inferred, [G] guess.
+- Native line (`g top`, o=120, 3 sequential interleaved rounds): HEAD `gate {7,12,15,25} 25.3-25.9 s | cert {} nkeys=41 keyfails={} 16.3-16.5 s`. Best admissible conversion L4 (let-keep on convSpec0 + δ of `context` at 2 sites inside the `case_branch_typing` param-2 instantiation in `typing`, all shapes checked OK): `gate {7,12,25} 25.9-26.1 s | cert {} 41 15.7-15.8 s`, G25 = 47. With a scratch memo of `mvp_zeta_gd`: 22.2-22.3 s / 13.8-14.1 s.
+1. [M] The run-207 P1 is NOT an admissible conversion: it removes let entries, and the shape check prints BAD for it. Let-keep prints OK.
+2. [M] Gate 15 is closed by conversion. The let-keep +12-14% is mostly recomputation of the zeta image: the memo recovers about 3.7 s at an unchanged call count (28088).
+3. [M] Diagnostic for gates 7/12: of the gulb conjuncts, kb, copies and capb are false. kb is cause C (key#36 prod/2), and the 2-site `context` δ closes it with no side effects. Forcing `mvp_beta_argb` true does nothing. The global unfold breaks the containers that expect `Γ:context`. copies/capb fail at A2 conv_App q21 (closed by δ of lift_typing0+lift_sorting), then at class C conv_Case q25/27, then at the generated All_local_env copy redex. **Gates 7/12 are not closable by conversion.**
+4. [M] Gate 25 goes from 47 to 35 (wrapper δ), 27 (+conv_* δ) and 23 (all W3), never lower. A/A2/C fields turn into prod/sigT-copy fields. C intrinsic (4), C2 (2), E (2) and existT (4) are unchanged. The P2 regressions are inherent: gate 16 is the level generator (R203, approved class), cert 23 is the δ-developed comparison plus stale upA levels (partly a hack artefact), and gate 33/cert 21 are the joint SCC fixed point (not approved).
+5. Verdict: **No.** [G] Conversion covers about 15-25% of the remaining work (gate 15 and the cause-C half of gates 7/12). What dominates is the SCC fixed point, the unpack isomorphism and NEW-A. [G] The lemma itself needs SR-strength machinery the fork lacks.
+- Decision questions:
+  - (a) Land a once-per-env zeta image (memo) together with let-keep for gate 15? This is a checker change; L4+memo is -13% gate.
+  - (b) Should the 2-site `context` δ (cause C) be done as a real declaration change in `typing` instead of the lemma? That changes a .v file and the public typing decl.
+  - (c) Approve the joint SCC fixed point (R203 item 4)? Without it, neither conversion nor the prod route moves gate 25 below 23.
+  - (d) Alternatively, unpack (P3/P4: G25 11-19) plus the NEW-A arm for C2?
+
 **RESUME HERE (run 209, 2026-12-08).** Base 87887acf6. **Scratch check only: no `.v` file changed.** Study: `design/R209-letkeep-check.md`; archives in `design/r209/`. Tags: [M] measured, [I] inferred, [G] guess.
 
 Native line, mode `g top`, `OCAMLRUNPARAM=o=120`, load 4.1-5.1:
