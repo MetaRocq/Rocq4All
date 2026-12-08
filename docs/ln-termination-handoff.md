@@ -376,3 +376,27 @@ read still needs a bound.
 The private overlay build passed `TemplateLNConversionTests` and `Driver`
 (`sort-tail-final.log`). Both new results use only baseline assumptions
 (`sort-tail-audit.log`).
+
+### Sort continuations that read changed definitions
+
+`local_sort_replay_prefix` also records local definition reads. Each
+read is justified by lookup in the context where it takes place,
+and costs one step node and one reduction node. Syntax-directed beta
+and zeta steps keep their existing costs, including application
+frames. The two traces can use different bodies and end at different
+sorts.
+
+`retained_local_sort_across_contexts` rebuilds the target certificate
+within the retained source certificate size when the target trace's
+charge is at most the source trace's charge.
+`selected_definition_application_local_sort_budget` uses that replay
+after cutting the retained source application at beta. This allows
+the continuation to read a changed definition without drawing a
+second stored-body certificate from the selected telescope. It still
+requires both traces and a proof of the charge inequality. In
+particular, local reads under application frames and cases where the
+target trace costs more need further accounting.
+
+The private overlay build passed `TemplateLNConversionTests` and `Driver`
+(`local-sort-final.log`). Both results use only baseline assumptions
+(`local-sort-audit.log`).
