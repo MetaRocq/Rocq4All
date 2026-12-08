@@ -514,3 +514,33 @@ account for evidence about the target's stored body.
 The private overlay build passed `TemplateLNConversionTests` and `Driver`
 (`framed-local-sort-final.log`). Both results use only baseline assumptions
 (`framed-local-sort-audit.log`).
+
+### Joint budget for a selected pair of motives
+
+`paired_case_sort_motive_budget` extracts both original motive and
+predicate-context certificates from the two neutral cases. It transports
+the right motive's typing into the selected left telescope. For two
+certified local replay prefixes that end at the same sort, it rebuilds
+the right motive while preserving its normal form and predicate sort.
+
+The child keeps the selected runtime context and both motive certificates.
+The extra replay charge can use the unused part of the left telescope
+certificate and the right telescope certificate, which the child no longer
+needs. If the target trace charge plus the selected context's runtime cost
+fits the source trace charge plus the two telescope certificate sizes,
+the joint child budget strictly decreases relative to the two enclosing
+case certificates and the initial runtime rank. This allows some target
+traces to cost more than their source traces. The charge bound and the
+sort-ending traces are premises. General head shapes and a proof that
+arbitrary context changes supply the required evidence remain open.
+
+The focused `delayed_sort_growth_fits_selected_context` result checks the
+charge premise on the target side of the delayed-sort example above. A
+source read costs two trace nodes. A target read followed by `n` let
+reductions costs `2 + 2*n`. The latter charge plus the target runtime
+context cost is at most two plus the target telescope certificate size.
+The stored body’s retained trace pays for the extra reductions.
+
+`TemplateLNConversionTests` and `Driver` passed in the private overlay
+(`paired-motive-final.log`). The public and new theorem assumptions
+passed the baseline audit (`paired-motive-audit.log`).

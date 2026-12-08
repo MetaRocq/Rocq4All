@@ -52240,6 +52240,103 @@ Section RetainedCarrierMotiveBudget.
 Import TypingCertificates TemplateConversionHeadRanks.TemplateConversionRank.
 Import PCUICCertifiedComparisonOrder PCUICNormalCoreSize.
 
+(* A replay can spend extra work in the selected context while preserving
+   the source normal form and the sort at which the motive was checked. *)
+Local Lemma retained_sort_motive_with_slack Γ Δ X Y u n s source_cost target_cost slack
+    (original : deep_type Σ Γ X n s)
+    (source : local_sort_replay_prefix Γ X (tSort u) source_cost)
+    (target : local_sort_replay_prefix Δ Y (tSort u) target_cost)
+    (typed : typing Σ Δ Y (tSort s))
+    (cost : target_cost <= source_cost + slack) :
+  { cert : deep_type Σ Δ Y n s &
+    certified_derivation_size _ cert <= certified_derivation_size _ original + slack }.
+Proof.
+  pose proof (typed_source := deep_type_has_type Σ _ _ _ _ original).
+  destruct (local_sort_replay_prefix_replays _ _ _ _ source _ typed_source) as [source_red _].
+  pose (stop := dn_whnf_sort Σ Γ u).
+  depelim original. depelim original1.
+  pose proof (same := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj
+    original1_1 original1_2 source_red stop).
+  subst A'.
+  pose proof (source_size := local_sort_replay_prefix_cost _ _ _ _ source
+    _ typed_source _ original1_1 original1_2).
+  pose proof (source_stop := certified_derivation_size_positive _ original1_2).
+  depelim original2.
+  2: { exfalso. exact (PCUICNormalInjectivity.deep_whne_not_sort Σ _ _ original2_1). }
+  destruct (local_sort_replay_prefix_replays _ _ _ _ target _ typed) as [target_red target_size].
+  pose proof (at_sort := typing_after_certified_head_reduction _ _ _ _ target_red typed).
+  pose (target_stop := dn_whnf_sort Σ Δ u).
+  pose (task := {| head_task_end := tSort u; head_task_red := target_red;
+    head_task_stop := target_stop |} : template_head_task (Σ := Σ) Δ Y).
+  pose proof (agrees := retained_sorted_head_conversion Δ Y s task typed).
+  exists (dn_type_red Σ Δ Y (tSort u) (nfSort u) s
+    (dn_red_type Σ Δ Y (tSort u) s typed target_red target_stop agrees)
+    (dn_type_sort Σ Δ u s at_sort e)).
+  change (S (S (certified_derivation_size _ target_red + 1) + 1) <=
+    S (S (certified_derivation_size _ original1_1 +
+      certified_derivation_size _ original1_2) + 1) + slack).
+  lia.
+Qed.
+
+(* The two source case certificates fund the selected motive pair. Replay
+   may use the context evidence that is no longer needed by the child. *)
+Lemma paired_case_sort_motive_budget Γ ci p q c d brs brs'
+    A B n m s r md id rank
+    (runtime : retained_runtime_context Γ rank)
+    (left : deep_neutral Σ Γ (tCase ci p c brs) n A s)
+    (right : deep_neutral Σ Γ (tCase ci q d brs') m B r)
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (instances : PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) p.(puinst) q.(puinst))
+    (indices : ∥ conv_ctx_inst (typed_conv (Σ := Σ)) Γ
+      (p.(pparams) ++ p.(pindices)) (q.(pparams) ++ q.(pindices))
+      (List.rev (ind_telescope md id p.(puinst))) ∥) :
+  let fields := case_predicate_context ci.(ci_ind) md id p in
+  let fieldsR := case_predicate_context ci.(ci_ind) md id q in
+  let under := Γ ,,, fields in
+  forall u source_cost target_cost,
+    local_sort_replay_prefix (Γ ,,, fieldsR) q.(preturn) (tSort u) source_cost ->
+    local_sort_replay_prefix under q.(preturn) (tSort u) target_cost ->
+    (forall nctx nctxR (extension : deep_context Σ Γ fields nctx)
+      (extensionR : deep_context Σ Γ fieldsR nctxR),
+      target_cost + case_context_cost extension <=
+        source_cost + certified_derivation_size _ extension +
+          certified_derivation_size _ extensionR) ->
+    ∥ { under_rank : nat & { support : retained_runtime_context under under_rank &
+      { nL : normal_form & { nR : normal_form &
+      { left_motive : deep_type Σ under p.(preturn) nL p.(psort) &
+      { right_motive : deep_type Σ under q.(preturn) nR q.(psort) &
+        under_rank + certified_derivation_size _ left_motive +
+          certified_derivation_size _ right_motive <
+        rank + certified_derivation_size _ left + certified_derivation_size _ right }}}}}} ∥.
+Proof.
+  intros fields fieldsR under u source_cost target_cost source target funded.
+  pose proof (typedL := normal_derivation_typing Σ _ left).
+  pose proof (typedR := normal_derivation_typing Σ _ right).
+  destruct (case_return (sq wfΣ) declared (sq typedL)) as [retL].
+  destruct (case_return (sq wfΣ) declared (sq typedR)) as [retR].
+  destruct (case_predicate_ctx_conv (sq wfΣ) instances declared (sq typedL) (sq typedR) indices)
+    as [contexts].
+  pose proof (typed := context_conversion_typing (wfΣ := wfΣ) contexts
+    (typing_wf_local retL) retR).
+  destruct (PCUICSafeConversionView.retained_neutral_case_motive_fields
+    (sq wfΣ) _ left md id declared) as (nctx & nL & extension & left_motive & left_room).
+  destruct (PCUICSafeConversionView.retained_neutral_case_motive_fields
+    (sq wfΣ) _ right md id declared) as (nctxR & nR & extensionR & original & right_room).
+  pose proof (context_room := case_context_cost_bound _ _ _ extension).
+  pose proof (trace_room := funded _ _ extension extensionR).
+  set (slack := certified_derivation_size _ extension +
+    certified_derivation_size _ extensionR - case_context_cost extension).
+  assert (bound : target_cost <= source_cost + slack) by (unfold slack, fields, fieldsR in *; lia).
+  destruct (retained_sort_motive_with_slack _ _ _ _ _ _ _ _ _ _ original
+    source target typed bound) as [right_motive motive_room].
+  pose (support := runtime_context_extend_at_cost _ _ _ extension Γ rank
+    (ranked_context_refl Γ) runtime).
+  apply sq. exists (rank + case_context_cost extension), support,
+    nL, nR, left_motive, right_motive.
+  unfold slack in motive_room.
+  unfold under, fields, fieldsR in *. lia.
+Qed.
+
 (* A guard located in a retained value's carrier keeps both type
    certificates, even when the value itself is a stopped relative. *)
 Local Lemma retained_carrier_guard_certificates Γ x n T nT s
