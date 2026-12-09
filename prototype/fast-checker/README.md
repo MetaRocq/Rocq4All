@@ -129,10 +129,10 @@ The Dec 4 run finished in **41m 33s**, with **12m 28s** in translation,
 **27m 32s** in replay, and **17.33 GiB** peak RSS. It accepted the same
 539,647 ordered declarations. The build used the compact parser, sort-family
 query, annotation and transform shortcuts, reference weak interning, and
-the bounded native replay memo. The transform and annotation shortcuts
-are enabled through the separate experimental build.
+the bounded native replay memo. The [benchmark build](../../tools/benchmarks/cslib-compact-full/README.md#build-and-run)
+used for current Mathlib and CSLib runs includes those shortcuts.
 
-- [Full comparison and build commands](../../tools/benchmarks/cslib-compact-full/README.md#full-run-with-subtree-shortcuts)
+- [Historical comparison](../../tools/benchmarks/cslib-compact-full/README.md#full-run-with-subtree-shortcuts)
 - [Proof handoff](../../tools/benchmarks/cslib-compact-full/PROOF-HANDOFF.md)
 
 ## Full CSLib runs with translation indices and compact memos
@@ -145,9 +145,9 @@ peak RSS. Wall time was **40m 39s** and **47m 24s**. Replay accounted for
 most of that variation between runs of the same candidate binary.
 
 The [benchmark guide](../../tools/benchmarks/cslib-compact-full/README.md#full-runs-with-translation-indices-and-compact-memos)
-describes the opt-in build, configuration, and both control comparisons.
+describes the historical configurations and both control comparisons.
 
-A separate opt-in build stores [integer memo keys](../../tools/benchmarks/cslib-compact-full/README.md#integer-memo-keys)
+A separate experiment stored [integer memo keys](../../tools/benchmarks/cslib-compact-full/README.md#integer-memo-keys)
 when stamps are assigned. It cut translation from 86.8s to 74.9s on
 60,000 CSLib source records, with structurally identical output. The
 full-export timing above predates this change.
