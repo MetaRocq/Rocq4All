@@ -5,12 +5,14 @@ tools=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$tools/../../.." && pwd)
 translation_index=0
 integer_memo_keys=0
+mathlib=0
 case ${1:-} in
   --translation-index) translation_index=1; shift ;;
   --integer-memo-keys) translation_index=1; integer_memo_keys=1; shift ;;
+  --mathlib) translation_index=1; mathlib=1; shift ;;
 esac
 if [[ $# != 1 ]]; then
-  echo "Usage: build-experiments.sh [--translation-index | --integer-memo-keys] NEW_OUTPUT_DIRECTORY" >&2
+  echo "Usage: build-experiments.sh [--translation-index | --integer-memo-keys | --mathlib] NEW_OUTPUT_DIRECTORY" >&2
   exit 2
 fi
 output=$1
@@ -46,6 +48,9 @@ if (( translation_index )); then
 fi
 if (( integer_memo_keys )); then
   patch --directory="$build" --strip=1 --fuzz=0 --batch --forward --ignore-whitespace < "$tools/integer-memo-keys.patch"
+fi
+if (( mathlib )); then
+  patch --directory="$build" --strip=1 --fuzz=0 --batch --forward < "$tools/mathlib-replay.patch"
 fi
 python3 "$root/pipeline/prepare_reference_transforms.py" "$build/reference_transforms.ml"
 cp "$root/pipeline/exact_sharing_tests.ml" "$tools/transform_edges.ml" "$build/"
