@@ -5,10 +5,10 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICPrimitiveFree PCUICAst PCUICAstUtils PCUICEquality PCUICTyping PCUICCumulSize PCUICGuardSpecification PCUICGlobalEnv
   PCUICContextSubst PCUICCtxInst PCUICCases PCUICLiftSubst PCUICUnivSubst PCUICSigmaCalculus
   PCUICInduction PCUICClosed PCUICCaseInstantiation PCUICNatLiteralTyping PCUICNatLiteralShape PCUICNatLiteralSyntax.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelPCUICLemmas ModelInterp ModelTelescope
-  ModelInductive ModelCase ModelAbsSyntax ModelAbsSem ConsistencySpec ModelQuot.
+  ModelInductive ModelCase ModelAbsSyntax ModelAbsSem ModelQuot.
 
 (** * Soundness of typing and conversion in the model
 
