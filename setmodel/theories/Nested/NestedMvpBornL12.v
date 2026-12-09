@@ -52,7 +52,8 @@ From MetaRocq.SetModel Require Import SupportedNestedSpec
   NestedMvpBornFields NestedMvpBornMtB NestedMvpBornLeadGx2.
 Import MetaRocq.SetModel.Nested.NestedMvpBornN14.NestedMvpBornN13 MetaRocq.SetModel.Nested.NestedMvpBornChecks.NestedMvpBornLeadX MetaRocq.SetModel.Nested.NestedMvpBornMtB.NestedMvpBornCtorB.
 From Stdlib Require Import ssreflect ssrbool.
-From MetaRocq.SetModel Require Import NestedMvpLateG NestedMvpS2L.
+From MetaRocq.SetModel Require Import NestedMvpLateG.
+Import MetaRocq.SetModel.Nested.NestedMvpLateG.NestedMvpS2L.
 From MetaRocq.PCUIC Require Import PCUICWeakeningEnv.
 From MetaRocq.PCUIC Require PCUICContextConversionTyp.
 From MetaRocq.SetModel Require Import NestedMutualChecking NestedStagedTyping NestedInductiveRenaming NestedMvpTyping

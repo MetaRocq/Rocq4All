@@ -8,7 +8,7 @@ Require MetaRocq.SetModel.Nested.SupportedNestedSpec MetaRocq.SetModel.Nested.Ne
 Require MetaRocq.SetModel.Nested.NestedMutualSyntax MetaRocq.SetModel.Nested.NestedMutualTyping.
 Require MetaRocq.SetModel.Nested.NestedMvpCompile MetaRocq.SetModel.Nested.NestedMvpTarget.
 Require MetaRocq.SetModel.Nested.NestedMvpInfer MetaRocq.SetModel.Nested.NestedMvpIContainer.
-Require MetaRocq.SetModel.Nested.NestedMvpXOracle MetaRocq.SetModel.Nested.NestedMvpXOracleTyp.
+Require MetaRocq.SetModel.Nested.NestedMvpXOracle MetaRocq.SetModel.Nested.NestedMvpBetaX.
 Require MetaRocq.SetModel.Nested.NestedMvpBetaX MetaRocq.SetModel.Nested.NestedMvpCtorTyping.
 Require Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 (** * Run 122 (T2, class c6): the open-argument oracle over a selection of
@@ -44,7 +44,8 @@ From MetaRocq.Common Require Import config BasicAst Universes Environment Enviro
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICTyping PCUICCumulativitySpec
   PCUICGuardSpecification PCUICWfUniverses PCUICClosed PCUICWeakeningTyp PCUICSubstitution PCUICSubslet.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpCompile NestedMvpInfer NestedMvpILead NestedMvpConv
-  NestedMvpCvLead NestedMvpConvD NestedMvpInferP NestedMvpXOracle NestedMvpXOracleTyp NestedMvpBetaX NestedMvpBornLevels.
+  NestedMvpCvLead NestedMvpConvD NestedMvpInferP NestedMvpXOracle NestedMvpBetaX NestedMvpBornLevels.
+Import MetaRocq.SetModel.Nested.NestedMvpBetaX.NestedMvpXOracleTyp.
 Set Default Goal Selector "!".
 
 (** ** The selection *)
@@ -190,7 +191,7 @@ Module NestedMvpXOracleSTyp.
 Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config MetaRocq.Common.BasicAst MetaRocq.Common.Universes MetaRocq.Common.Environment MetaRocq.Common.EnvironmentTyping.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.Syntax.PCUICLiftSubst MetaRocq.PCUIC.Syntax.PCUICClosed MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICGuardSpecification.
-Import MetaRocq.SetModel.Nested.SupportedNestedSpec MetaRocq.SetModel.Nested.NestedMutualDeclarations MetaRocq.SetModel.Nested.NestedMutualSyntax MetaRocq.SetModel.Nested.NestedMutualTyping MetaRocq.SetModel.Nested.NestedMvpCompile MetaRocq.SetModel.Nested.NestedMvpTarget MetaRocq.SetModel.Nested.NestedMvpInfer MetaRocq.SetModel.Nested.NestedMvpIContainer MetaRocq.SetModel.Nested.NestedMvpXOracle MetaRocq.SetModel.Nested.NestedMvpXOracleTyp MetaRocq.SetModel.Nested.NestedMvpBetaX MetaRocq.SetModel.Nested.NestedMvpCtorTyping.
+Import MetaRocq.SetModel.Nested.SupportedNestedSpec MetaRocq.SetModel.Nested.NestedMutualDeclarations MetaRocq.SetModel.Nested.NestedMutualSyntax MetaRocq.SetModel.Nested.NestedMutualTyping MetaRocq.SetModel.Nested.NestedMvpCompile MetaRocq.SetModel.Nested.NestedMvpTarget MetaRocq.SetModel.Nested.NestedMvpInfer MetaRocq.SetModel.Nested.NestedMvpIContainer MetaRocq.SetModel.Nested.NestedMvpXOracle MetaRocq.SetModel.Nested.NestedMvpBetaX MetaRocq.SetModel.Nested.NestedMvpBetaX.NestedMvpXOracleTyp MetaRocq.SetModel.Nested.NestedMvpCtorTyping.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Set Default Goal Selector "!".
 Import PCUICEnvironment.

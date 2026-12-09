@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (* run 212: libraries required by the merged modules below *)
 Require MetaRocq.Utils.utils MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory.
-Require MetaRocq.SetModel.ModelInductive MetaRocq.SetModel.Nested.ModelNestedObservedFamily.
+Require MetaRocq.SetModel.ModelInductive MetaRocq.SetModel.Nested.ModelNestedFibres.
 Require MetaRocq.SetModel.NestedUnaryObservations Stdlib.ssr.ssreflect.
 (** A fixed phantom value must not become a recursive administrative index.
     These scope/expansion fixtures make no generated-typing claim. *)
@@ -12,7 +12,8 @@ From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SetModel Require Import NestedUnaryObservations NestedGenericMaterialCaptures NestedGenericHeadCaptures
  NestedGenericHeadCapturesTests NestedGenericCopyCaptures NestedGenericPositivity NestedGenericExpansion
  NestedExpansionNumbering NestedPositivityExpansion NestedMutualSyntax NestedMutualDeclarations NestedMutualDeclarationsTests NestedMutualSyntaxTests
- NestedCapturePruning NestedCaptureNonrecursive NestedCapturePruningTests.
+ NestedCapturePruning NestedCaptureMinimality NestedCapturePruningTests.
+Import MetaRocq.SetModel.Nested.NestedCaptureMinimality.NestedCaptureNonrecursive.
 Import MetaRocq.SetModel.Nested.NestedCapturePruningTests.NestedCaptureMinimalityTests.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
@@ -376,7 +377,7 @@ Module ModelNestedProjectionCaptureTests.
     This verifies factorization and the observation bound for this concrete
     container. It is not the general source/copy model-extension theorem. *)
 Import MetaRocq.Utils.utils.
-Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.ModelInductive MetaRocq.SetModel.Nested.ModelNestedObservedFamily MetaRocq.SetModel.NestedUnaryObservations.
+Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.ModelInductive MetaRocq.SetModel.Nested.ModelNestedFibres MetaRocq.SetModel.Nested.ModelNestedFibres.ModelNestedObservedFamily MetaRocq.SetModel.NestedUnaryObservations.
 Import Stdlib.ssr.ssreflect.
 Module ModelNestedProjectionCaptureTests (Import Z : IZFU).
 Module Import M := ModelInductive.ModelInductive Z.

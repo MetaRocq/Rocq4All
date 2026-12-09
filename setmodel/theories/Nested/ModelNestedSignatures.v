@@ -1,8 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
 (* run 212: libraries required by the merged modules below *)
 Require MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.NestedFixedPoint.
-Require MetaRocq.SetModel.Nested.NestedObservationMutual MetaRocq.SetModel.Nested.ModelNested.
-Require Stdlib.ssr.ssreflect MetaRocq.SetModel.Nested.NestedGuardedObservation.
+Require MetaRocq.SetModel.Nested.NestedFixedPoint MetaRocq.SetModel.Nested.ModelNested.
+Require Stdlib.ssr.ssreflect MetaRocq.SetModel.Nested.NestedFixedPoint.
 
 (* ---- run 212: merged from ModelNestedObservedTransport.v ---- *)
 Module ModelNestedObservedTransport.
@@ -10,7 +10,7 @@ Module ModelNestedObservedTransport.
     supplied only for observed fibres, never for raw captured contexts. The
     observation equation is a source-operator obligation, not a typing premise
     for generated declarations. *)
-Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.NestedFixedPoint MetaRocq.SetModel.Nested.NestedObservationMutual MetaRocq.SetModel.Nested.ModelNested.
+Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.NestedFixedPoint MetaRocq.SetModel.Nested.NestedFixedPoint.NestedObservationMutual MetaRocq.SetModel.Nested.ModelNested.
 Module ModelNestedObservedTransport (Import Z : IZFU).
 Include ModelNested.ModelNested Z.
 Import L.
@@ -127,7 +127,7 @@ Module ModelNestedGuardedTransport.
     their result guards costs no universe level and requires no small domain
     of source indices. *)
 Import Stdlib.ssr.ssreflect.
-Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.NestedFixedPoint MetaRocq.SetModel.Nested.NestedGuardedObservation ModelNestedSignatures.ModelNestedObservedTransport.
+Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory MetaRocq.SetModel.Nested.NestedFixedPoint MetaRocq.SetModel.Nested.NestedFixedPoint.NestedGuardedObservation ModelNestedSignatures.ModelNestedObservedTransport.
 Module ModelNestedGuardedTransport (Import Z : IZFU).
 Include ModelNestedObservedTransport.ModelNestedObservedTransport Z.
 Import L.
@@ -251,8 +251,8 @@ End ModelNestedGuardedTransport.
 (** Bounds for indexed source families, derived from reachable observed
     signatures. Source result constraints remain attached to shared fibres;
     no universe bound is required for raw capture indices. *)
-From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint
- NestedGuardedObservation ModelNestedConstrainedStratified.
+From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint ModelNestedConstrainedStratified.
+Import MetaRocq.SetModel.Nested.NestedFixedPoint.NestedGuardedObservation.
 Import ModelNestedSignatures.ModelNestedGuardedTransport.
 Module ModelNestedGuardedSignature (Import Z : IZFU).
 Include ModelNestedConstrainedStratified.ModelNestedConstrainedStratified Z.
@@ -350,8 +350,8 @@ End ModelNestedGuardedSignature.
 (* ---- run 211: merged from ModelNestedObservedSignature.v ---- *)
 (** Derive source bounds from a reachable observed signature. Raw capture
     indices need no bound, encoding, inverse, or pruned-context typing. *)
-From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint
- NestedObservationMutual ModelNestedStratified.
+From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint ModelNestedStratified.
+Import MetaRocq.SetModel.Nested.NestedFixedPoint.NestedObservationMutual.
 Import ModelNestedSignatures.ModelNestedObservedTransport.
 Module ModelNestedObservedSignature (Import Z : IZFU).
 Include ModelNestedStratified.ModelNestedStratified Z.

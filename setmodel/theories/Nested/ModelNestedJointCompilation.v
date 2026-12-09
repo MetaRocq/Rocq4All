@@ -6,8 +6,8 @@ Require MetaRocq.PCUIC.Syntax.PCUICOnFreeVars MetaRocq.PCUIC.Syntax.PCUICLiftSub
 Require MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
 Require MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering.
 Require MetaRocq.SetModel.Nested.NestedGenericActiveRefinement.
-Require MetaRocq.SetModel.Nested.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedHeadTranslation.
-Require MetaRocq.SetModel.Nested.NestedLexicalHeadBindings MetaRocq.SetModel.Nested.NestedNumberedCompilation.
+Require MetaRocq.SetModel.Nested.NestedCapturePruning.
+Require MetaRocq.SetModel.Nested.NestedGenericHeadCaptures MetaRocq.SetModel.Nested.NestedNumberedCompilation.
 
 (* ---- run 212: merged from NestedActiveCompilation.v ---- *)
 Module NestedActiveCompilation.
@@ -16,7 +16,7 @@ Import Stdlib.ssr.ssreflect Stdlib.micromega.Lia.
 Import MetaRocq.Utils.utils.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.Syntax.PCUICInduction MetaRocq.PCUIC.Syntax.PCUICOnFreeVars MetaRocq.PCUIC.Syntax.PCUICLiftSubst.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedGenericActiveRefinement MetaRocq.SetModel.Nested.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedLexicalHeadBindings MetaRocq.SetModel.Nested.NestedNumberedCompilation.
+Import MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedGenericActiveRefinement MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedGenericHeadCaptures MetaRocq.SetModel.Nested.NestedGenericHeadCaptures.NestedLexicalHeadBindings MetaRocq.SetModel.Nested.NestedNumberedCompilation.
 Set Default Goal Selector "!".
 Lemma active_translation_shift t ρ σ n :
  (forall depth ind u, ρ (depth+n) ind u = σ depth ind u) -> forall k,
@@ -115,7 +115,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICOnFreeVars PCUICLiftSubst.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SetModel Require Import SetTheory ModelNestedJointPositivity
- NestedHeadTranslation NestedNumberedCompilation NestedGenericActiveRefinement NestedHeadCaptureSupport NestedExpansionNumbering.
+ NestedCapturePruning NestedNumberedCompilation NestedGenericActiveRefinement NestedExpansionNumbering.
+Import MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadCaptureSupport.
 Import ModelNestedJointCompilation.NestedActiveCompilation.
 Module ModelNestedJointCompilation (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedJointPositivity.ModelNestedJointPositivity Z C.

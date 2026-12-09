@@ -10,12 +10,12 @@ Require MetaRocq.PCUIC.Conversion.PCUICRenameConv MetaRocq.PCUIC.PCUICSigmaCalcu
 Require MetaRocq.PCUIC.Typing.PCUICClosedTyp MetaRocq.PCUIC.PCUICGuardSpecification.
 Require MetaRocq.PCUIC.PCUICCaseInstantiation MetaRocq.SafeChecker.PCUICNestedPositivitySyntax.
 Require MetaRocq.SafeChecker.PCUICNestedPositivityTransport MetaRocq.SetModel.Nested.NestedPositivitySelection.
-Require MetaRocq.SetModel.Nested.NestedCaptureInstantiation Stdlib.micromega.Lia.
+Require MetaRocq.SetModel.Nested.NestedCapturePruning Stdlib.micromega.Lia.
 Require MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering.
 Require MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedGenericExpansion.
-Require MetaRocq.SetModel.Nested.NestedGenericCaptureInstance.
-Require MetaRocq.SetModel.Nested.NestedGenericCopyCaptures MetaRocq.SetModel.Nested.NestedHeadTranslation.
-Require MetaRocq.SetModel.Nested.NestedHeadCaptureSupport MetaRocq.PCUIC.utils.PCUICAstUtils.
+Require MetaRocq.SetModel.Nested.NestedGenericCopyCaptures.
+Require MetaRocq.SetModel.Nested.NestedGenericCopyCaptures MetaRocq.SetModel.Nested.NestedCapturePruning.
+Require MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.PCUIC.utils.PCUICAstUtils.
 Require MetaRocq.PCUIC.Syntax.PCUICInduction Stdlib.Logic.StrictProp.
 Require MetaRocq.SetModel.Nested.NestedGenericHeadCaptures.
 Require MetaRocq.SetModel.Nested.NestedGenericMaterialCaptures.
@@ -313,7 +313,7 @@ Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.Syntax.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
 Import MetaRocq.SafeChecker.PCUICNestedPositivitySyntax MetaRocq.SafeChecker.PCUICNestedPositivityTransport.
 Import MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedPositivitySelection.
-Export MetaRocq.SetModel.Nested.NestedCaptureInstantiation.
+Export MetaRocq.SetModel.Nested.NestedCapturePruning.NestedCaptureInstantiation.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool Stdlib.micromega.Lia.
 Set Default Goal Selector "!".
 
@@ -419,9 +419,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICClosed PCUICOnFreeV
  PCUICGuardSpecification PCUICCaseInstantiation PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp PCUICLiftSubst.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySyntax PCUICNestedPositivityTransport.
-From MetaRocq.SetModel Require Import NestedFreshMarkers NestedPositivityExpansion NestedExpansionNumbering NestedCapturePruning NestedCaptureMinimality NestedCaptureNonrecursive.
+From MetaRocq.SetModel Require Import NestedPositivityExpansion NestedExpansionNumbering NestedCapturePruning NestedCaptureMinimality.
+Import MetaRocq.SetModel.Nested.NestedPositivityExpansion.NestedFreshMarkers MetaRocq.SetModel.Nested.NestedCaptureMinimality.NestedCaptureNonrecursive.
 Import NestedCopyCaptures.NestedCaptureOpening.
-From MetaRocq.SetModel Require Export NestedCaptureSourceScope.
+From MetaRocq.SetModel Require Export NestedExpansionNumbering.
+Export MetaRocq.SetModel.Nested.NestedExpansionNumbering.NestedCaptureSourceScope.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 
@@ -933,7 +935,7 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICGuardSpecification.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory NestedCopyCaptures.ModelCapturePruning MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedGenericExpansion MetaRocq.SetModel.Nested.NestedGenericCaptureInstance MetaRocq.SetModel.Nested.NestedGenericCopyCaptures.
+Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory NestedCopyCaptures.ModelCapturePruning MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedGenericExpansion MetaRocq.SetModel.Nested.NestedGenericCopyCaptures MetaRocq.SetModel.Nested.NestedGenericCopyCaptures.NestedGenericCaptureInstance.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Module ModelGenericCopyCaptures (Import Z : IZFU).
 Include ModelCapturePruning.ModelCapturePruning Z.
@@ -1022,7 +1024,7 @@ Module ModelHeadCaptureSupport.
 (** Capture compression preserves interpretation after symbolic arity-head
     translation. Correspondence with the original global environment is separate. *)
 Import MetaRocq.Utils.utils.
-Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory NestedCopyCaptures.ModelCapturePruning MetaRocq.SetModel.Nested.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedCapturePruning.
+Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory NestedCopyCaptures.ModelCapturePruning MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadCaptureSupport.
 Module ModelHeadCaptureSupport (Import Z : IZFU).
 Include ModelCapturePruning.ModelCapturePruning Z.
 Import M.
@@ -1051,7 +1053,7 @@ Module ModelHeadTranslation.
 Import MetaRocq.Utils.utils.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.Syntax.PCUICInduction.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory NestedCopyCaptures.ModelHeadCaptureSupport MetaRocq.SetModel.Nested.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedCapturePruning.
+Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory NestedCopyCaptures.ModelHeadCaptureSupport MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadCaptureSupport.
 Import Stdlib.Logic.StrictProp Stdlib.micromega.Lia Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Module ModelHeadTranslation (Import Z : IZFU).
 Include ModelHeadCaptureSupport.ModelHeadCaptureSupport Z.
@@ -1171,7 +1173,7 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICGuardSpecification.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory NestedCopyCaptures.ModelHeadTranslation MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedGenericCopyCaptures MetaRocq.SetModel.Nested.NestedGenericHeadCaptures MetaRocq.SetModel.Nested.NestedGenericMaterialCaptures MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedGenericExpansion.
+Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory NestedCopyCaptures.ModelHeadTranslation MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedGenericCopyCaptures MetaRocq.SetModel.Nested.NestedGenericHeadCaptures MetaRocq.SetModel.Nested.NestedGenericMaterialCaptures MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedGenericExpansion.
 Module ModelGenericHeadCaptures (Import Z : IZFU).
 Include ModelHeadTranslation.ModelHeadTranslation Z.
 Import M.
@@ -1271,7 +1273,7 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICGuardSpecification.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory NestedCopyCaptures.ModelHeadTranslation MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedGenericCopyCaptures MetaRocq.SetModel.Nested.NestedGenericHeadCaptures MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedGenericExpansion.
+Import MetaRocq.SetModel.SetLogic MetaRocq.SetModel.SetTheory NestedCopyCaptures.ModelHeadTranslation MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedGenericCopyCaptures MetaRocq.SetModel.Nested.NestedGenericHeadCaptures MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedGenericExpansion.
 Import NestedCopyCaptures.ModelGenericHeadCaptures MetaRocq.SetModel.Nested.NestedGenericLexicalCaptures.
 Module ModelGenericLexicalCaptures (Import Z : IZFU).
 Include ModelGenericHeadCaptures.ModelGenericHeadCaptures Z.

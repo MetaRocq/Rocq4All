@@ -137,7 +137,8 @@ From MetaRocq.PCUIC Require Import PCUICInductiveRenamingFacts PCUICWeakeningEnv
 From MetaRocq.PCUIC Require PCUICWeakeningEnvTyp.
 From MetaRocq.SafeChecker Require PCUICStructuralGuardCorrect.
 From MetaRocq.SetModel Require Import NestedMvpCtorTyping.
-From MetaRocq.SetModel Require Import NestedMvpXOracle NestedMvpXOracleTyp.
+From MetaRocq.SetModel Require Import NestedMvpXOracle NestedMvpBetaX.
+Import MetaRocq.SetModel.Nested.NestedMvpBetaX.NestedMvpXOracleTyp.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualSyntax NestedMvpInfer NestedMvpIContainer NestedMvpILead ModelNestedMvpCorr.
 From MetaRocq.SetModel Require Import NestedMvpCtorTyping NestedMvpBodyCheck.
 From MetaRocq.SetModel Require Import ModelNestedBlockRealization ModelNestedIndexedRealization ModelGenericBlockRealization.

@@ -2,7 +2,7 @@
 (* run 212: libraries required by the merged modules below *)
 Require MetaRocq.Utils.utils MetaRocq.Common.config MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping.
 Require MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Require MetaRocq.SetModel.Nested.NestedCompositionalOpening MetaRocq.SetModel.Nested.NestedCompositionalShape.
+Require MetaRocq.SetModel.Nested.NestedCompositionalOpening.
 Require MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedParameterViews.
 (** Build specialization operators in declaration order. Each operator closes
     over the catalog for the strictly earlier suffix. Direct self calls are
@@ -12,8 +12,9 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
-From MetaRocq.SetModel Require Import NestedSourceExtraction NestedCompositionalOpening NestedCompositionalShape
- NestedGenericPositivity NestedRepeatedSpecialization NestedParameterViews.
+From MetaRocq.SetModel Require Import NestedSourceExtraction NestedCompositionalOpening
+ NestedGenericPositivity NestedGenericActiveRefinement NestedParameterViews.
+Import MetaRocq.SetModel.Nested.NestedCompositionalOpening.NestedCompositionalShape MetaRocq.SetModel.Nested.NestedGenericActiveRefinement.NestedRepeatedSpecialization.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
@@ -183,7 +184,7 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.Nested.NestedCompositionalOpening MetaRocq.SetModel.Nested.NestedCompositionalShape MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedParameterViews.
+Import MetaRocq.SetModel.Nested.NestedCompositionalOpening MetaRocq.SetModel.Nested.NestedCompositionalOpening.NestedCompositionalShape MetaRocq.SetModel.Nested.NestedGenericPositivity MetaRocq.SetModel.Nested.NestedParameterViews.
 Section Catalog.
 Context {cf : checker_flags} {gc : GuardChecker}
  (Σ : global_env_ext) (owner : kername) (md : mutual_inductive_body) (recorded : inductive -> option nat).

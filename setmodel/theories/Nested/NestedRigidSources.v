@@ -6,7 +6,7 @@ Require MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping MetaRocq.P
 Require MetaRocq.PCUIC.PCUICGuardSpecification MetaRocq.PCUIC.PCUICPositivityDefault.
 Require MetaRocq.SetModel.Nested.SupportedNestedSpec MetaRocq.SetModel.Nested.NestedPositivityExpansion.
 Require MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedCapturePruning.
-Require MetaRocq.SetModel.Nested.NestedCaptureNonrecursive MetaRocq.SetModel.Nested.NestedCaptureCertificates.
+Require MetaRocq.SetModel.Nested.NestedCaptureMinimality MetaRocq.SetModel.Nested.NestedCaptureCertificates.
 Require MetaRocq.SetModel.Nested.NestedFaithfulAnnotations MetaRocq.SetModel.Nested.NestedCopyCaptures.
 Require Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 (** M2 (b), explicit route: positivity reductions cannot fire on rigid
@@ -175,7 +175,8 @@ From MetaRocq.Common Require Import config BasicAst Universes Environment Enviro
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICPositivityReduction.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICInduction PCUICLiftSubst PCUICClosed.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySyntax.
-From MetaRocq.SetModel Require Import SupportedNestedSpec NestedFaithfulAnnotations NestedFreshMarkers NestedCopyCaptures.
+From MetaRocq.SetModel Require Import SupportedNestedSpec NestedFaithfulAnnotations NestedPositivityExpansion NestedCopyCaptures.
+Import MetaRocq.SetModel.Nested.NestedPositivityExpansion.NestedFreshMarkers.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 
@@ -451,7 +452,7 @@ Module NestedRigidCaptures.
 Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config MetaRocq.Common.BasicAst MetaRocq.Common.Universes MetaRocq.Common.Environment MetaRocq.Common.EnvironmentTyping.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICGuard MetaRocq.PCUIC.PCUICGuardSpecification MetaRocq.PCUIC.PCUICPositivityDefault.
-Import MetaRocq.SetModel.Nested.SupportedNestedSpec MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedCaptureNonrecursive MetaRocq.SetModel.Nested.NestedCaptureCertificates MetaRocq.SetModel.Nested.NestedFaithfulAnnotations MetaRocq.SetModel.Nested.NestedCopyCaptures.
+Import MetaRocq.SetModel.Nested.SupportedNestedSpec MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedCaptureMinimality MetaRocq.SetModel.Nested.NestedCaptureMinimality.NestedCaptureNonrecursive MetaRocq.SetModel.Nested.NestedCaptureCertificates MetaRocq.SetModel.Nested.NestedFaithfulAnnotations MetaRocq.SetModel.Nested.NestedCopyCaptures.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Set Default Goal Selector "!".
 

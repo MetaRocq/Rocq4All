@@ -1,10 +1,10 @@
 (* Distributed under the terms of the MIT license. *)
 (* run 212: libraries required by the merged modules below *)
 Require MetaRocq.Utils.utils MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICPositivityDefault.
-Require MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp MetaRocq.SetModel.Nested.NestedCompositionalShape.
+Require MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp MetaRocq.SetModel.Nested.NestedCompositionalOpening.
 Require MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering.
-Require MetaRocq.SetModel.Nested.NestedNumberedCompilation MetaRocq.SetModel.Nested.NestedHeadTranslation.
-Require MetaRocq.SetModel.Nested.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedLexicalHeadBindings.
+Require MetaRocq.SetModel.Nested.NestedNumberedCompilation MetaRocq.SetModel.Nested.NestedCapturePruning.
+Require MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedGenericHeadCaptures.
 Require MetaRocq.SetModel.Nested.NestedCapturePruning Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Require MetaRocq.SetModel.SetTheory MetaRocq.SetModel.SetLogic.
 (** Simultaneous positivity for a finite collection of named recursive heads.
@@ -258,7 +258,7 @@ Module NestedCatalogCompilation.
 Import MetaRocq.Utils.utils.
 Import MetaRocq.PCUIC.PCUICAst.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.Nested.NestedCompositionalShape MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedNumberedCompilation MetaRocq.SetModel.Nested.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedLexicalHeadBindings MetaRocq.SetModel.Nested.NestedCapturePruning.
+Import MetaRocq.SetModel.Nested.NestedCompositionalOpening MetaRocq.SetModel.Nested.NestedCompositionalOpening.NestedCompositionalShape MetaRocq.SetModel.Nested.NestedPositivityExpansion MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedNumberedCompilation MetaRocq.SetModel.Nested.NestedCapturePruning MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedGenericHeadCaptures MetaRocq.SetModel.Nested.NestedGenericHeadCaptures.NestedLexicalHeadBindings.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Set Default Goal Selector "!".
 Definition nullary_numbered_field f := nullary_expanded_field (nested_numbered_field_erase f).
@@ -390,7 +390,7 @@ Module ModelNestedCatalogCompilation.
 Import MetaRocq.Utils.utils.
 Import MetaRocq.PCUIC.PCUICAst.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.SetTheory MetaRocq.SetModel.SetLogic ModelNestedJointPositivity.NestedCatalogCompilation MetaRocq.SetModel.Nested.NestedCompositionalShape MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedNumberedCompilation.
+Import MetaRocq.SetModel.SetTheory MetaRocq.SetModel.SetLogic ModelNestedJointPositivity.NestedCatalogCompilation MetaRocq.SetModel.Nested.NestedCompositionalOpening MetaRocq.SetModel.Nested.NestedCompositionalOpening.NestedCompositionalShape MetaRocq.SetModel.Nested.NestedExpansionNumbering MetaRocq.SetModel.Nested.NestedNumberedCompilation.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Set Default Goal Selector "!".
 Definition nullary_head_references t := match t with tInd ind u _ => [(ind,u)] | _ => [] end.

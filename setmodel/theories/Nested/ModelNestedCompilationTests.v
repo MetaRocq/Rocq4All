@@ -274,9 +274,10 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
-From MetaRocq.SetModel Require Import SetTheory ModelNestedChecking
+From MetaRocq.SetModel Require Import SetTheory ModelNestedMutualRealization
  NestedMutualSyntaxTests NestedMutualDeclarations NestedMutualDeclarationsTests
  NestedCapturePruningTests.
+Import MetaRocq.SetModel.Nested.ModelNestedMutualRealization.ModelNestedChecking.
 Import MetaRocq.SetModel.Nested.NestedCapturePruningTests.NestedMutualCheckingTests.
 
 Module ModelNestedCheckingTests (Import Z : IZFU) (Import C : ChoiceOp Z).
@@ -319,7 +320,8 @@ End ModelNestedCheckingTests.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
-From MetaRocq.SetModel Require Import NestedPositivityExpansion NestedGenericActiveRefinement NestedHeadTranslation NestedHeadCaptureSupport NestedExpansionNumbering NestedNumberedCompilation ModelNestedJointCompilation.
+From MetaRocq.SetModel Require Import NestedPositivityExpansion NestedGenericActiveRefinement NestedCapturePruning NestedExpansionNumbering NestedNumberedCompilation ModelNestedJointCompilation.
+Import MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadCaptureSupport.
 Import MetaRocq.SetModel.Nested.ModelNestedJointCompilation.NestedActiveCompilation.
 Set Default Goal Selector "!".
 Definition active_emitted_name := active_test_name "Target".
@@ -358,7 +360,8 @@ From Stdlib Require Import ssreflect Lia.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
-From MetaRocq.SetModel Require Import SetTheory ModelNestedJointCompilation ModelNestedJointPositivityTests NestedHeadTranslation NestedHeadCaptureSupport NestedNumberedCompilation NestedGenericActiveRefinement.
+From MetaRocq.SetModel Require Import SetTheory ModelNestedJointCompilation ModelNestedJointPositivityTests NestedCapturePruning NestedNumberedCompilation NestedGenericActiveRefinement.
+Import MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadCaptureSupport.
 Module ModelNestedJointCompilationTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedJointCompilation.ModelNestedJointCompilation Z C.
 Module F := ModelNestedJointPositivityTests.ModelNestedJointPositivityTests Z C.
@@ -463,7 +466,8 @@ End ModelNestedJointCompilationTests.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedMarker NestedMutualSyntaxTests.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedTypedReduction NestedMutualSyntaxTests.
+Import MetaRocq.SetModel.Nested.ModelNestedTypedReduction.ModelNestedMarker.
 From Stdlib Require Import ssreflect.
 Module ModelNestedMarkerTests (Import Z : IZFU).
 Module NC := NoChoice Z.
@@ -519,8 +523,9 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedInstantiation NestedGenericHeadCapturesTests
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedTypedReduction NestedGenericHeadCapturesTests
  NestedMutualSyntaxTests NestedMutualDeclarations NestedMutualDeclarationsTests.
+Import MetaRocq.SetModel.Nested.ModelNestedTypedReduction.ModelNestedInstantiation.
 Import MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.ModelNestedAbstractionTests.
 Module ModelNestedInstantiationTests (Import Z : IZFU).
 Module NC := NoChoice Z.
