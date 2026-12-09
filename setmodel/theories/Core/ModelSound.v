@@ -284,7 +284,7 @@ Definition projs_ok (idecl : one_inductive_body) (x : ZFSet) : SProp :=
   else forall i pdecl, nth_error idecl.(ind_projs) i = Some pdecl ->
          Sort.is_propositional pdecl.(proj_sort) -> dnth i (psnd x) ≡ ∅.
 
-Lemma proj_inv {cf : checker_flags} (Σ : global_env_ext) Γ p u pars s c T :
+Lemma proj_inv {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) Γ p u pars s c T :
   Σ ⨾ Γ ⊢ tProj p u pars s c : T ->
   ∑ mdecl idecl cdecl pdecl, declared_projection Σ p mdecl idecl cdecl pdecl ×
     consistent_instance_ext Σ mdecl.(ind_universes) u ×
@@ -610,7 +610,7 @@ Qed.
     valuations that agree outside the irrelevant levels, at an assignment
     that satisfies the context at both; and the same of the occurrences the
     check accepts as the block's own. *)
-Definition par_stmt {cf : checker_flags} (Σ : global_env_ext) (g : genv)
+Definition par_stmt {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv)
     (irr : nat -> bool) (own : inductive -> Instance.t -> bool) : SProp :=
   forall Γ t T w w' γ, Σ ⨾ Γ ⊢ t : T -> irr_agree irr w w' ->
     satisfies w (global_ext_constraints Σ) -> satisfies w' (global_ext_constraints Σ) ->
@@ -629,7 +629,7 @@ Definition own_stmt {cf : checker_flags} (Σ : global_env_ext) (g : genv)
     g.(g_ind) ind u w a ≡ g.(g_ind) ind u w' a.
 
 Section Sound.
-  Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
+  Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv).
   Context (hg : genv_ok g).
 
   Context (hconst : forall c cb u v γ,
@@ -4296,7 +4296,7 @@ End Sound.
 
 (** ** Telescopes at two valuations that agree outside the irrelevant levels *)
 Section ParTel.
-Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv).
 Context (irr : nat -> bool) (own : inductive -> Instance.t -> bool).
 Context (hsnd : forall Γ t T, Σ ;;; Γ |- t : T -> Pty Σ g Γ t T).
 Context (hpar : par_stmt Σ g irr own).
