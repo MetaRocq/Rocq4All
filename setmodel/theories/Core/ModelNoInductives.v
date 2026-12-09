@@ -14,7 +14,13 @@
       inductive and (co)fixpoint obligations hold for any interpretation of
       the constants;
     - [triv_decl_facts]: the syntactic facts, given the scope of the
-      parameters.
+      parameters;
+    - [consistency_no_inductives]: in an axiom-free environment checked
+      with [no_positivity], no closed proof of [forall P : Prop, P] (or
+      [SProp]); the constants are interpreted by [gconst_of], by induction
+      on the environment ([consts_inv_all]).  Quotient constants need no
+      separate hypothesis: they require a non-empty retroknowledge, which
+      [PrimitiveFree] excludes.
 
     Nothing here depends on [Mutual] or [Nested]. *)
 From Stdlib Require Import ssreflect ssrbool.
@@ -24,6 +30,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec PCUICGuardSpecification
   PCUICGlobalEnv PCUICTelescopeWf PCUICAnnotatedSmash.
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningEnvTyp.
+From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalCoreSize.
 
 From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
@@ -35,6 +42,14 @@ Definition no_positivity : PositivityCriterion := {| positive_inductive _ _ _ :=
 Definition no_positivity_stable : @PositivityStable no_positivity.
 Proof. constructor. intros Σ Σ' φ kn md _ h. exact h. Defined.
 
+
+(** No axiom: every constant without a body is a quotient constant (and
+    there are none when the retroknowledge is empty). *)
+Definition axiom_free (Σ : global_env) : Prop :=
+  Forall (fun d => match d.2 with
+                   | ConstantDecl cb => cb.(cst_quot) = None -> cb.(cst_body) <> None
+                   | InductiveDecl _ => True
+                   end) Σ.(declarations).
 
 Section Inv.
 Context {pc : PositivityCriterion} {pst : PositivityStable}
@@ -316,4 +331,300 @@ Proof.
 Qed.
 End Triv.
 
+(** ** Environment lemmas *)
+Lemma declared_name_fresh univs retro kn rest c :
+  fresh_global kn rest -> declared_name (mk_global_env univs rest retro) c -> c <> kn.
+Proof.
+  intros hfresh hc ->. unfold declared_name in hc. cbn in hc.
+  apply existsb_exists in hc. destruct hc as [[c d] [hin e]]. cbn in e.
+  apply eqb_eq in e. subst c.
+  unfold fresh_global in hfresh. rw Forall_forall in hfresh.
+  exact (hfresh _ hin eq_refl).
+Qed.
+
+(** The interpretation of the declarations before a fresh one agrees with
+    the extended one on the names declared before it. *)
+Lemma declared_cons_inv univs retro kn d rest c cb :
+  fresh_global kn rest ->
+  declared_constant (mk_global_env univs ((kn, d) :: rest) retro) c cb ->
+  (c = kn /\ d = ConstantDecl cb) \/
+  (c <> kn /\ declared_constant (mk_global_env univs rest retro) c cb).
+Proof.
+  intros hfresh [e|hin].
+  - left. injection e as -> ->. now split.
+  - right. split; [|exact hin].
+    intros ->. unfold fresh_global in hfresh. rw Forall_forall in hfresh.
+    exact (hfresh _ hin eq_refl).
+Qed.
+
+Lemma declared_name_cons univs retro kn d rest c :
+  declared_name (mk_global_env univs rest retro) c ->
+  declared_name (mk_global_env univs ((kn, d) :: rest) retro) c.
+Proof. unfold declared_name. cbn. intros ->. now rw orb_true_r. Qed.
+
+Lemma declared_minductive_cons_inv univs retro kn d rest c m :
+  fresh_global kn rest ->
+  declared_minductive (mk_global_env univs ((kn, d) :: rest) retro) c m ->
+  (c = kn /\ d = InductiveDecl m) \/
+  (c <> kn /\ declared_minductive (mk_global_env univs rest retro) c m).
+Proof.
+  intros hfresh [e|hin].
+  - left. injection e as -> ->. now split.
+  - right. split; [|exact hin].
+    intros ->. unfold fresh_global in hfresh. rw Forall_forall in hfresh.
+    exact (hfresh _ hin eq_refl).
+Qed.
+
+Lemma tclosed_impl (P Q : kername -> bool) k T :
+  (forall c, P c -> Q c) -> tclosed P k T -> tclosed Q k T.
+Proof.
+  intros h. induction T as [|d T IH] in k |- *; cbn; [easy|].
+  intros hd. apply andb_prop in hd as [hd h3]. apply andb_prop in hd as [h1 h2].
+  rw (wfm_impl _ _ _ _ h h1) (IH _ h3).
+  destruct (decl_body d); cbn in *; [now rw (wfm_impl _ _ _ _ h h2)|reflexivity].
+Qed.
+
+
+Lemma tclosed_app P k T1 T2 :
+  tclosed P k (T1 ++ T2) = tclosed P k T1 && tclosed P (#|T1| + k) T2.
+Proof.
+  induction T1 as [|d T1 IH] in k |- *; cbn; [reflexivity|].
+  rw IH Nat.add_succ_r. now rw !andb_assoc.
+Qed.
+
+(** The valuation a declaration is interpreted at satisfies the constraints
+    of the declaration's universe declaration.  Only the environment's
+    universes matter, so any well-formed environment with the same ones
+    serves. *)
+Lemma instance_valuation_satisfies {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (Σ Σ0 : global_env) φ univs u v :
+  wf Σ0 -> Σ0.(universes) = Σ.(universes) -> on_udecl Σ.(universes) univs ->
+  consistent_instance_ext (Σ, φ) univs u ->
+  satisfies v (global_ext_constraints (Σ, φ)) ->
+  satisfies (subst_instance_valuation u v) (global_ext_constraints (Σ, univs)).
+Proof.
+  destruct Σ as [univs0 decls retro], Σ0 as [univs1 decls0 retro0]; cbn.
+  intros wfΣ -> hud hu hv.
+  change (satisfies (subst_instance_valuation u v)
+            (global_ext_constraints (mk_global_env univs0 decls0 retro0, univs))).
+  eapply satisfies_subst_instance; [|exact hv].
+  eapply (consistent_instance_valid_constraints (mk_global_env univs0 decls0 retro0)); [|exact hu].
+  split; [exact wfΣ|].
+  destruct univs as [|ctx]; [intros x hx; cbn in hx; ucsets|].
+  now apply on_udecl_on_udecl_prop.
+Qed.
+
+(** A type without constructors is empty, so it is in its sort. *)
+
+(** The scope of a well-formed context, given the scope of typed terms. *)
+Lemma wfl_tclosed {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} (Σ : global_env_ext)
+    (hsnd : forall Γ t T, Σ ;;; Γ |- t : T -> wfm (declared_name Σ.1) #|Γ| t) Γ :
+  All_local_env (lift_typing typing Σ) Γ -> tclosed (declared_name Σ.1) 0 (List.rev Γ).
+Proof.
+  induction 1 as [|Γ na s t hΓ IH hj|Γ na s b t hΓ IH hj]; cbn; [reflexivity| |];
+    rw tclosed_app IH List.length_rev Nat.add_0_r; cbn.
+  - destruct (lift_sort hj) as [hty _]. now rw (hsnd _ _ _ hty).
+  - destruct (lift_sort hj) as [hty hb]. now rw (hsnd _ _ _ hty) (hsnd _ _ _ hb).
+Qed.
+
+(** ** The interpretation of the constants *)
+
+Fixpoint gconst_of (Σf : global_env) (decls : global_declarations) : kername -> Instance.t -> valuation -> ZFSet :=
+  match decls with
+  | [] => fun _ _ _ => ∅
+  | (kn, ConstantDecl cb) :: rest => fun c u v =>
+    if c == kn then
+      match cb.(cst_body) with
+      | Some b => interp (g_triv Σf (gconst_of Σf rest)) (subst_instance_valuation u v) (fun _ => ∅) b
+      | None => ∅
+      end
+    else gconst_of Σf rest c u v
+  | (_, InductiveDecl _) :: rest => gconst_of Σf rest
+  end.
+
+Lemma gconst_of_ok Σf decls c u1 u2 v1 v2 :
+  inst_agree u1 u2 v1 v2 -> gconst_of Σf decls c u1 v1 ≡ gconst_of Σf decls c u2 v2.
+Proof.
+  induction decls as [|[kn [cb|m]] rest IH] in c, u1, u2, v1, v2 |- *; cbn; intros hu; [reflexivity| |exact (IH _ _ _ _ _ hu)].
+  destruct (c == kn); [|exact (IH _ _ _ _ _ hu)]. destruct cst_body; [|reflexivity].
+  apply interp_agree; [exact (g_triv_ok _ _ IH)|]. destruct hu as [hm hp]. split; [exact hm|intros n; exact (hp n)].
+Qed.
+
+Lemma gtriv_ok Σf decls : genv_ok (g_triv Σf (gconst_of Σf decls)).
+Proof. apply g_triv_ok. intros. now apply gconst_of_ok. Qed.
+
+Lemma g_triv_const Σf gc c u v : g_const (g_triv Σf gc) c u v = gc c u v.
+Proof. reflexivity. Qed.
+
+Lemma gconst_of_head Σf kn cb rest u v :
+  gconst_of Σf ((kn, ConstantDecl cb) :: rest) kn u v =
+  match cb.(cst_body) with
+  | Some b => interp (g_triv Σf (gconst_of Σf rest)) (subst_instance_valuation u v) (fun _ => ∅) b
+  | None => ∅
+  end.
+Proof. cbn. now rw eqb_refl. Qed.
+
+Lemma gconst_of_fresh Σf kn d rest c u v :
+  c <> kn -> gconst_of Σf ((kn, d) :: rest) c u v = gconst_of Σf rest c u v.
+Proof. intros hc. destruct d; cbn; [|reflexivity]. destruct (eqb_spec c kn); [contradiction|reflexivity]. Qed.
+
+Section Consts.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
+#[local] Existing Instance no_positivity.
+#[local] Existing Instance no_positivity_stable.
+
+(** What holds of every prefix [Σr] of a constants-only environment [Σf]. *)
+Record consts_inv (Σf Σr : global_env) : Type := {
+  inv_wfm : forall c cb, declared_constant Σr c cb ->
+    wfm (declared_name Σr) 0 cb.(cst_type) /\
+    (forall b, cb.(cst_body) = Some b -> wfm (declared_name Σr) 0 b);
+  inv_const : forall φ, const_interp (Σr, φ) (g_triv Σf (gconst_of Σf Σr.(declarations)));
+  inv_params : forall ind m id, declared_inductive Σr ind m id ->
+    tclosed (declared_name Σr) 0 (List.rev m.(ind_params)) }.
+
+Lemma consts_sound (Σf Σr : global_env) φ :
+  wf Σf -> wf Σr -> Σr.(retroknowledge) = Retroknowledge.empty ->
+  (forall kn m, declared_minductive Σr kn m -> declared_minductive Σf kn m) ->
+  consts_inv Σf Σr -> sound_par (Σr, φ) (g_triv Σf (gconst_of Σf Σr.(declarations))).
+Proof.
+  intros wff wfr hr hsub hi. apply model_sound_rec.
+  - apply gtriv_ok.
+  - exact (inv_const _ _ hi φ).
+  - exact (triv_decl_facts (Σr, φ) wfr hr (inv_params _ _ hi)).
+  - exact (triv_ind_fix_interp_gen (Σr, φ) Σf _ wfr wff hsub).
+Qed.
+
+Lemma consts_inv_all univs retro declsF decls :
+  retro = Retroknowledge.empty ->
+  on_global_univs univs ->
+  wf (mk_global_env univs declsF retro) ->
+  on_global_decls (lift_typing typing) univs retro decls ->
+  (forall d, In d decls -> In d declsF) ->
+  axiom_free (mk_global_env univs decls retro) ->
+  consts_inv (mk_global_env univs declsF retro) (mk_global_env univs decls retro).
+Proof.
+  set (Σf := mk_global_env univs declsF retro).
+  intros hretro hu wff hdecls. induction hdecls as [|rest kn d hrest IH hd]; intros hsub hax.
+  { constructor.
+    - intros c cb [].
+    - intros φ. constructor; intros * hc; destruct hc.
+    - intros ind m id [[] _]. }
+  have wfr : wf (mk_global_env univs rest retro) by (split; [exact (MRSquash.box hu)|exact hrest]).
+  have hsub' : forall d, In d rest -> In d declsF by (intros d' h; exact (hsub d' (or_intror h))).
+  specialize (IH hsub' (Forall_inv_tail hax)).
+  pose proof (kn_fresh _ _ _ _ _ _ hd) as hfresh. pose proof (on_udecl_udecl _ _ _ _ _ _ hd) as hud.
+  pose proof (on_global_decl_d _ _ _ _ _ _ hd) as hon. cbn in hud, hon.
+  have hsnd := fun φ => consts_sound Σf (mk_global_env univs rest retro) φ wff wfr hretro (fun _ _ h => hsub' _ h) IH.
+  have hquot : forall c cb, declared_constant (mk_global_env univs ((kn, d) :: rest) retro) c cb -> cst_quot cb = None.
+  { intros c cb hc. exact (no_positivity_quot (Σf, Monomorphic_ctx) wff c cb hretro (hsub _ hc)). }
+  set (g := g_triv Σf (gconst_of Σf rest)).
+  set (g' := g_triv Σf (gconst_of Σf ((kn, d) :: rest))).
+  assert (hok : genv_ok g) by exact (gtriv_ok _ _).
+  assert (hok' : genv_ok g') by exact (gtriv_ok _ _).
+  assert (hag : genv_agree (declared_name (mk_global_env univs rest retro)) g' g).
+  { split; [|split; [|split]]; try (intros; reflexivity).
+    intros c u v hc. cbn. destruct d as [cb|m]; [|reflexivity].
+    destruct (eqb_spec c kn) as [e|]; [|reflexivity].
+    exfalso. exact (declared_name_fresh univs retro kn rest c hfresh hc e). }
+  assert (hgenv : forall v γ k t, wfm (declared_name (mk_global_env univs rest retro)) k t ->
+    interp g' v γ t ≡ interp g v γ t).
+  { intros v γ k t ht. exact (interp_genv g' g v k t γ _ ht hag). }
+  destruct d as [cb|m]; cbn.
+  - unfold on_constant_decl in hon. destruct hon as [hon _]. destruct hon as [hbody' [s [hty _]]].
+    cbn in hbody', hty.
+    have hq : cst_quot cb = None by exact (hquot kn cb (or_introl eq_refl)).
+    pose proof (Forall_inv hax) as hb0. cbn in hb0. specialize (hb0 hq).
+    destruct (cst_body cb) as [b|] eqn:hb; [|now destruct hb0]. cbn in hbody'.
+    destruct (fst (fst (hsnd (cst_universes cb))) [] _ _ hty) as [hwty _].
+    destruct (fst (fst (hsnd (cst_universes cb))) [] _ _ hbody') as [hwb [hsem _]].
+    constructor.
+    + intros c cb' hc. destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> e]|[hne hc']].
+      * injection e as <-. split; [exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) hwty)|].
+        intros b' e. rw hb in e. injection e as <-. exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) hwb).
+      * destruct (inv_wfm _ _ IH c cb' hc') as [h1 h2]. split; [exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) h1)|].
+        intros b' e. exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) (h2 b' e)).
+    + intros φ. constructor.
+      * intros c cb' u v γ hc hcu hv.
+        destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> e]|[hne hc']].
+        -- injection e as <-.
+           pose proof (instance_valuation_satisfies (mk_global_env univs ((kn, ConstantDecl cb) :: rest) retro)
+                         Σf φ (cst_universes cb) u v wff eq_refl hud hcu hv) as hv'.
+           rw g_triv_const gconst_of_head hb.
+           refine (transpS (fun X => _ ∈ X) _ (hsem _ (fun _ => ∅) hv' ttS)).
+           refine (trans _ (sym (interp_subst_instance _ _ _ _ _ hok'))).
+           refine (trans _ (sym (hgenv _ γ 0 _ hwty))).
+           apply (interp_closed _ _ 0 _ _ _ _ hwty). intros n hn. lia.
+        -- rw g_triv_const (gconst_of_fresh _ _ _ _ _ _ _ hne).
+           have h := ci_const _ _ (inv_const _ _ IH φ) c cb' u v γ hc' hcu hv.
+           destruct (inv_wfm _ _ IH c cb' hc') as [hwty' _].
+           refine (transpS (fun X => _ ∈ X) _ h).
+           refine (trans (interp_subst_instance _ _ _ _ _ hok) _).
+           refine (trans _ (sym (interp_subst_instance _ _ _ _ _ hok'))).
+           exact (sym (hgenv _ γ 0 _ hwty')).
+      * intros c cb' b' u v γ hc hb'.
+        destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> e]|[hne hc']].
+        -- injection e as <-. rw hb in hb'. injection hb' as <-.
+           rw g_triv_const gconst_of_head hb.
+           refine (trans _ (sym (interp_subst_instance _ _ _ _ _ hok'))).
+           refine (trans _ (sym (hgenv _ γ 0 _ hwb))).
+           apply (interp_closed _ _ 0 _ _ _ _ hwb). intros n hn. lia.
+        -- rw g_triv_const (gconst_of_fresh _ _ _ _ _ _ _ hne).
+           have h := ci_delta _ _ (inv_const _ _ IH φ) c cb' b' u v γ hc' hb'.
+           destruct (inv_wfm _ _ IH c cb' hc') as [_ hwb'].
+           refine (trans h _).
+           refine (trans (interp_subst_instance _ _ _ _ _ hok) _).
+           refine (trans _ (sym (interp_subst_instance _ _ _ _ _ hok'))).
+           exact (sym (hgenv _ γ 0 _ (hwb' b' hb'))).
+      * intros c cb' k u v hc hk. rw (hquot _ _ hc) in hk. discriminate.
+      * intros c cb' k hc hk. rw (hquot _ _ hc) in hk. discriminate.
+      * intros c cb' u v hc hk. rw (hquot _ _ hc) in hk. discriminate.
+    + intros ind m id [hm hn].
+      destruct (declared_minductive_cons_inv _ _ _ _ _ _ _ hfresh hm) as [[_ e]|[_ hm']]; [discriminate e|].
+      exact (tclosed_impl _ _ _ _ (declared_name_cons _ _ _ _ _) (inv_params _ _ IH ind m id (conj hm' hn))).
+  - constructor.
+    + intros c cb hc. destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[_ e]|[_ hc']]; [discriminate e|].
+      destruct (inv_wfm _ _ IH c cb hc') as [h1 h2]. split; [exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) h1)|].
+      intros b e. exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) (h2 b e)).
+    + intros φ. have IHc := inv_const _ _ IH φ. constructor.
+      * intros c cb u v γ hc hcu hv. destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[_ e]|[_ hc']]; [discriminate e|].
+        exact (ci_const _ _ IHc c cb u v γ hc' hcu hv).
+      * intros c cb b u v γ hc hb. destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[_ e]|[_ hc']]; [discriminate e|].
+        exact (ci_delta _ _ IHc c cb b u v γ hc' hb).
+      * intros c cb k u v hc hk. rw (hquot _ _ hc) in hk. discriminate.
+      * intros c cb k hc hk. rw (hquot _ _ hc) in hk. discriminate.
+      * intros c cb u v hc hk. rw (hquot _ _ hc) in hk. discriminate.
+    + intros ind m' id [hm hn].
+      destruct (declared_minductive_cons_inv _ _ _ _ _ _ _ hfresh hm) as [[_ e]|[_ hm']].
+      * injection e as <-.
+        pose proof (wfl_tclosed (mk_global_env univs rest retro, ind_universes m)
+                     (fun Γ t T h => fst (fst (fst (hsnd (ind_universes m))) Γ t T h)) _ (onParams hon)) as hw.
+        exact (tclosed_impl _ _ _ _ (declared_name_cons _ _ _ _ _) hw).
+      * exact (tclosed_impl _ _ _ _ (declared_name_cons _ _ _ _ _) (inv_params _ _ IH ind m' id (conj hm' hn))).
+Qed.
+
+(** ** CIC without inductive types is consistent
+
+    No closed proof of [forall P : s, P] for a propositional sort [s], in
+    an axiom-free environment checked with the criterion rejecting every
+    inductive block.  The model is [g_triv] over [gconst_of]: nothing is
+    proved about inductive types beyond [triv_ind_fix_interp]. *)
+Theorem consistency_no_inductives (Σ : global_env_ext) na s t :
+  Σ.1.(retroknowledge) = Retroknowledge.empty ->
+  @wf_ext no_positivity cf gc Σ -> axiom_free Σ.1 ->
+  Sort.is_propositional s = true ->
+  Σ ⨾ [] ⊢ t : tProd na (Sort.super s) s (tSort s) (tRel 0) -> False.
+Proof.
+  intros hretro.
+  destruct Σ as [[univs decls retro] φ].
+  intros [hwf hud] hax hs ht.
+  have hwf' := hwf. destruct hwf' as [[hu] hdecls].
+  have hi := consts_inv_all univs retro decls decls hretro hu hwf hdecls (fun _ h => h) hax.
+  have hsp := consts_sound _ _ φ hwf hwf hretro (fun _ _ h => h) hi.
+  destruct (fst (fst hsp) [] _ _ ht) as [_ [hsem _]].
+  destruct hud as [[_ [_ [v hv]]]].
+  pose proof (hsem v (fun _ => ∅) hv ttS) as h. cbn in h. rw hs in h.
+  pose proof (propPi_app _ _ _ ∅ h (empty_in_interp_sort v s)) as hcontra. cbn in hcontra.
+  destruct (ZFinempty _ hcontra).
+Qed.
+
+End Consts.
 End ModelNoInductives.
