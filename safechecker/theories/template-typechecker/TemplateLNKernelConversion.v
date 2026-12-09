@@ -52240,41 +52240,40 @@ Section RetainedCarrierMotiveBudget.
 Import TypingCertificates TemplateConversionHeadRanks.TemplateConversionRank.
 Import PCUICCertifiedComparisonOrder PCUICNormalCoreSize.
 
-(* A replay can spend extra work in the selected context while preserving
-   the source normal form and the sort at which the motive was checked. *)
-Local Lemma retained_sort_motive_with_slack Γ Δ X Y u n s source_cost target_cost slack
+(* The source trace supplies a lower bound. Build the target certificate
+   from its own certified trace and the sort at which it was checked. *)
+Local Lemma retained_sort_motive_with_slack Γ Δ X Y U v n s source_cost slack
     (original : deep_type Σ Γ X n s)
-    (source : local_sort_replay_prefix Γ X (tSort u) source_cost)
-    (target : local_sort_replay_prefix Δ Y (tSort u) target_cost)
+    (source : local_sort_replay_prefix Γ X U source_cost)
+    (target_red : whred Σ Δ Y (tSort v))
     (typed : typing Σ Δ Y (tSort s))
-    (cost : target_cost <= source_cost + slack) :
-  { cert : deep_type Σ Δ Y n s &
+    (cost : certified_derivation_size _ target_red <= S (source_cost + slack)) :
+  { cert : deep_type Σ Δ Y (nfSort v) s &
     certified_derivation_size _ cert <= certified_derivation_size _ original + slack }.
 Proof.
   pose proof (typed_source := deep_type_has_type Σ _ _ _ _ original).
-  destruct (local_sort_replay_prefix_replays _ _ _ _ source _ typed_source) as [source_red _].
-  pose (stop := dn_whnf_sort Σ Γ u).
   depelim original. depelim original1.
-  pose proof (same := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj
-    original1_1 original1_2 source_red stop).
-  subst A'.
   pose proof (source_size := local_sort_replay_prefix_cost _ _ _ _ source
     _ typed_source _ original1_1 original1_2).
   pose proof (source_stop := certified_derivation_size_positive _ original1_2).
-  depelim original2.
-  2: { exfalso. exact (PCUICNormalInjectivity.deep_whne_not_sort Σ _ _ original2_1). }
-  destruct (local_sort_replay_prefix_replays _ _ _ _ target _ typed) as [target_red target_size].
+  pose proof (source_head := certified_derivation_size_positive _ original2).
   pose proof (at_sort := typing_after_certified_head_reduction _ _ _ _ target_red typed).
-  pose (target_stop := dn_whnf_sort Σ Δ u).
-  pose (task := {| head_task_end := tSort u; head_task_red := target_red;
+  pose proof (canonical := type_Sort Σ Δ v (typing_wf_local at_sort)
+    (PCUICWfUniverses.typing_sort_wf wfΣ at_sort)).
+  assert (sort_agrees : normal_sort_eqb Σ s (Sort.super v) = true).
+  { apply normal_sort_eqb_spec.
+    exact (PCUICChainCollapse.sort_of_type_compare wfΣ hNorm hInj at_sort canonical). }
+  pose (target_stop := dn_whnf_sort Σ Δ v).
+  pose (task := {| head_task_end := tSort v; head_task_red := target_red;
     head_task_stop := target_stop |} : template_head_task (Σ := Σ) Δ Y).
   pose proof (agrees := retained_sorted_head_conversion Δ Y s task typed).
-  exists (dn_type_red Σ Δ Y (tSort u) (nfSort u) s
-    (dn_red_type Σ Δ Y (tSort u) s typed target_red target_stop agrees)
-    (dn_type_sort Σ Δ u s at_sort e)).
+  exists (dn_type_red Σ Δ Y (tSort v) (nfSort v) s
+    (dn_red_type Σ Δ Y (tSort v) s typed target_red target_stop agrees)
+    (dn_type_sort Σ Δ v s at_sort sort_agrees)).
   change (S (S (certified_derivation_size _ target_red + 1) + 1) <=
     S (S (certified_derivation_size _ original1_1 +
-      certified_derivation_size _ original1_2) + 1) + slack).
+      certified_derivation_size _ original1_2) +
+      certified_derivation_size _ original2) + slack).
   lia.
 Qed.
 
@@ -52293,23 +52292,24 @@ Lemma paired_case_sort_motive_budget Γ ci p q c d brs brs'
   let fields := case_predicate_context ci.(ci_ind) md id p in
   let fieldsR := case_predicate_context ci.(ci_ind) md id q in
   let under := Γ ,,, fields in
-  forall u source_cost target_cost,
-    local_sort_replay_prefix (Γ ,,, fieldsR) q.(preturn) (tSort u) source_cost ->
-    local_sort_replay_prefix under q.(preturn) (tSort u) target_cost ->
+  forall U v source_cost,
+    local_sort_replay_prefix (Γ ,,, fieldsR) q.(preturn) U source_cost ->
     (forall nctx nctxR (extension : deep_context Σ Γ fields nctx)
       (extensionR : deep_context Σ Γ fieldsR nctxR),
-      target_cost + case_context_cost extension <=
-        source_cost + certified_derivation_size _ extension +
-          certified_derivation_size _ extensionR) ->
+      typing Σ under q.(preturn) (tSort q.(psort)) ->
+      ∥ { trace : whred Σ under q.(preturn) (tSort v) &
+        certified_derivation_size _ trace + case_context_cost extension <=
+          S (source_cost + certified_derivation_size _ extension +
+            certified_derivation_size _ extensionR) } ∥) ->
     ∥ { under_rank : nat & { support : retained_runtime_context under under_rank &
-      { nL : normal_form & { nR : normal_form &
+      { nL : normal_form &
       { left_motive : deep_type Σ under p.(preturn) nL p.(psort) &
-      { right_motive : deep_type Σ under q.(preturn) nR q.(psort) &
+      { right_motive : deep_type Σ under q.(preturn) (nfSort v) q.(psort) &
         under_rank + certified_derivation_size _ left_motive +
           certified_derivation_size _ right_motive <
-        rank + certified_derivation_size _ left + certified_derivation_size _ right }}}}}} ∥.
+        rank + certified_derivation_size _ left + certified_derivation_size _ right }}}}} ∥.
 Proof.
-  intros fields fieldsR under u source_cost target_cost source target funded.
+  intros fields fieldsR under U v source_cost source funded.
   pose proof (typedL := normal_derivation_typing Σ _ left).
   pose proof (typedR := normal_derivation_typing Σ _ right).
   destruct (case_return (sq wfΣ) declared (sq typedL)) as [retL].
@@ -52323,16 +52323,16 @@ Proof.
   destruct (PCUICSafeConversionView.retained_neutral_case_motive_fields
     (sq wfΣ) _ right md id declared) as (nctxR & nR & extensionR & original & right_room).
   pose proof (context_room := case_context_cost_bound _ _ _ extension).
-  pose proof (trace_room := funded _ _ extension extensionR).
+  destruct (funded _ _ extension extensionR typed) as [[target_red trace_room]].
   set (slack := certified_derivation_size _ extension +
     certified_derivation_size _ extensionR - case_context_cost extension).
-  assert (bound : target_cost <= source_cost + slack) by (unfold slack, fields, fieldsR in *; lia).
+  assert (bound : certified_derivation_size _ target_red <= S (source_cost + slack)) by (unfold slack, fields, fieldsR in *; lia).
   destruct (retained_sort_motive_with_slack _ _ _ _ _ _ _ _ _ _ original
-    source target typed bound) as [right_motive motive_room].
+    source target_red typed bound) as [right_motive motive_room].
   pose (support := runtime_context_extend_at_cost _ _ _ extension Γ rank
     (ranked_context_refl Γ) runtime).
   apply sq. exists (rank + case_context_cost extension), support,
-    nL, nR, left_motive, right_motive.
+    nL, left_motive, right_motive.
   unfold slack in motive_room.
   unfold under, fields, fieldsR in *. lia.
 Qed.
@@ -52340,27 +52340,26 @@ Qed.
 (* Pay for the target trace with the retained certificate of the first
    stored definition it reaches, plus the charge of the prefix to it. *)
 Local Lemma selected_definition_sort_trace_fits Γ fields nctx
-    (extension : deep_context Σ Γ fields nctx) Y U u i decl body allowance cost
+    (extension : deep_context Σ Γ fields nctx) Y U u i decl body allowance
     (typed : typing Σ (Γ ,,, fields) Y U)
     (prefix : whred Σ (Γ ,,, fields) Y (tRel i))
     (prefix_size : certified_derivation_size _ prefix <= S allowance)
     (lookup : nth_error fields i = Some decl)
     (defined : decl.(decl_body) = Some body)
     (relevant : decl.(decl_sort) <> sSProp)
-    (target : local_sort_replay_prefix (Γ ,,, fields) Y (tSort u) cost) :
-  cost + case_context_cost extension <=
-    allowance + certified_derivation_size _ extension.
+    (target : whred Σ (Γ ,,, fields) Y (tSort u)) :
+  { trace : whred Σ (Γ ,,, fields) Y (tSort u) &
+    certified_derivation_size _ trace + case_context_cost extension <=
+      allowance + certified_derivation_size _ extension }.
 Proof.
   destruct (rebuild_selected_definition_at_cost Γ fields nctx extension i decl body Y U
     allowance typed prefix prefix_size lookup defined relevant)
     as (charge & nf & nA & rebuilt & found & rebuilt_size).
   assert (relevant' : Sort.is_sprop decl.(decl_sort) = false).
   { destruct (decl_sort decl); cbn; congruence. }
-  destruct (local_sort_replay_prefix_replays _ _ _ _ target U typed) as [red _].
-  destruct (retained_sort_endpoint_room _ _ _ _ _ _ rebuilt relevant' u red)
+  destruct (retained_sort_endpoint_room _ _ _ _ _ _ rebuilt relevant' u target)
     as [trace trace_room].
-  pose proof (trace_cost := local_sort_replay_prefix_cost _ _ _ _ target
-    U typed _ trace (dn_whnf_sort Σ (Γ ,,, fields) u)).
+  exists trace.
   pose proof (telescope_room := selected_definition_costs_bound Γ fields nctx extension).
   pose proof (charge_room := single_definition_cost _ _ _ found).
   lia.
@@ -52379,39 +52378,32 @@ Lemma paired_case_sort_motive_budget_from_definition Γ ci p q c d brs brs'
   let fields := case_predicate_context ci.(ci_ind) md id p in
   let fieldsR := case_predicate_context ci.(ci_ind) md id q in
   let under := Γ ,,, fields in
-  forall u source_cost target_cost,
-    local_sort_replay_prefix (Γ ,,, fieldsR) q.(preturn) (tSort u) source_cost ->
-    local_sort_replay_prefix under q.(preturn) (tSort u) target_cost ->
+  forall U v source_cost,
+    local_sort_replay_prefix (Γ ,,, fieldsR) q.(preturn) U source_cost ->
+    whred Σ under q.(preturn) (tSort v) ->
     forall i decl body (prefix : whred Σ under q.(preturn) (tRel i)),
       certified_derivation_size _ prefix <= S source_cost ->
       nth_error fields i = Some decl ->
       decl.(decl_body) = Some body ->
       decl.(decl_sort) <> sSProp ->
     ∥ { under_rank : nat & { support : retained_runtime_context under under_rank &
-      { nL : normal_form & { nR : normal_form &
+      { nL : normal_form &
       { left_motive : deep_type Σ under p.(preturn) nL p.(psort) &
-      { right_motive : deep_type Σ under q.(preturn) nR q.(psort) &
+      { right_motive : deep_type Σ under q.(preturn) (nfSort v) q.(psort) &
         under_rank + certified_derivation_size _ left_motive +
           certified_derivation_size _ right_motive <
-        rank + certified_derivation_size _ left + certified_derivation_size _ right }}}}}} ∥.
+        rank + certified_derivation_size _ left + certified_derivation_size _ right }}}}} ∥.
 Proof.
-  intros fields fieldsR under u source_cost target_cost source target
+  intros fields fieldsR under U v source_cost source target
     i decl body prefix prefix_size lookup defined relevant.
-  pose proof (typedL := normal_derivation_typing Σ _ left).
-  pose proof (typedR := normal_derivation_typing Σ _ right).
-  destruct (case_return (sq wfΣ) declared (sq typedL)) as [retL].
-  destruct (case_return (sq wfΣ) declared (sq typedR)) as [retR].
-  destruct (case_predicate_ctx_conv (sq wfΣ) instances declared (sq typedL) (sq typedR) indices)
-    as [contexts].
-  pose proof (typed := context_conversion_typing (wfΣ := wfΣ) contexts
-    (typing_wf_local retL) retR).
   apply (paired_case_sort_motive_budget Γ ci p q c d brs brs'
     A B n m s r md id rank runtime left right declared instances indices
-    u source_cost target_cost source target).
-  intros nctx nctxR extension extensionR.
-  pose proof (fits := selected_definition_sort_trace_fits Γ fields nctx extension
-    q.(preturn) (tSort q.(psort)) u i decl body source_cost target_cost
-    typed prefix prefix_size lookup defined relevant target).
+    U v source_cost source).
+  intros nctx nctxR extension extensionR typed.
+  destruct (selected_definition_sort_trace_fits Γ fields nctx extension
+    q.(preturn) (tSort q.(psort)) v i decl body source_cost
+    typed prefix prefix_size lookup defined relevant target) as [trace fits].
+  apply sq. exists trace.
   unfold fields in *. lia.
 Qed.
 

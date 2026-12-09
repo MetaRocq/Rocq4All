@@ -519,20 +519,24 @@ The private overlay build passed `TemplateLNConversionTests` and `Driver`
 
 `paired_case_sort_motive_budget` extracts both original motive and
 predicate-context certificates from the two neutral cases. It transports
-the right motive's typing into the selected left telescope. For two
-certified local replay prefixes that end at the same sort, it rebuilds
-the right motive while preserving its normal form and predicate sort.
+the right motive's typing into the selected left telescope. A source
+local replay prefix can end at any term. The retained source trace
+bounds the prefix's charge. Given a certified reduction of the right
+motive to a sort in the selected telescope, the theorem builds its type
+certificate using that endpoint and the transported predicate sort.
 
 The child keeps the selected runtime context and both motive certificates.
 The extra replay charge can use the unused part of the left telescope
 certificate and the right telescope certificate, which the child no longer
-needs. If the target trace charge plus the selected context's runtime cost
-fits the source trace charge plus the two telescope certificate sizes,
+needs. If the size of the certified target reduction plus the selected
+context's runtime cost is at most one plus the source prefix charge
+and the two telescope certificate sizes,
 the joint child budget strictly decreases relative to the two enclosing
 case certificates and the initial runtime rank. This allows some target
-traces to cost more than their source traces. The charge bound and the
-sort-ending traces are premises. General head shapes and a proof that
-arbitrary context changes supply the required evidence remain open.
+traces to cost more than their source prefixes. The target needs a
+certified reduction to a sort within the joint charge bound. General
+head shapes and a proof that arbitrary context changes supply the
+required evidence remain open.
 
 The focused `delayed_sort_growth_fits_selected_context` result checks the
 charge premise on the target side of the delayed-sort example above. A
@@ -549,9 +553,14 @@ definition’s body certificate. Weak-head endpoint uniqueness then
 identifies its subject trace with a trace to the target sort, so the
 selected telescope funds the target charge, including work after the
 read. A direct reference to the definition has a reflexive prefix and
-meets the prefix bound for any source charge. The theorem still needs
-both sort-ending replay traces. General motives require a way to fund
-the target certificate when this prefix condition fails.
+meets the prefix bound for any source charge. The stored-value
+certificate supplies the charged reduction to the target sort.
+General motives require a way to fund the target certificate when this
+prefix condition fails.
+
+The private overlay build passed `TemplateLNConversionTests` and `Driver`
+(`paired-target-final.log`). Both paired budget theorems use only
+baseline assumptions (`paired-target-audit.log`).
 
 The private overlay build passed `TemplateLNConversionTests` and `Driver`
 (`paired-read-final.log`). The public and new theorem assumptions
