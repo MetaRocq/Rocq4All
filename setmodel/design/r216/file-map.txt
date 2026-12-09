@@ -35,3 +35,7 @@ theories/Nested/FreshNameInvariance.v theories/Mutual/FreshNameInvariance.v Meta
 theories/Nested/NestedInductiveRenaming.v theories/Mutual/NestedInductiveRenaming.v MetaRocq.SetModel.Nested.NestedInductiveRenaming MetaRocq.SetModel.Mutual.NestedInductiveRenaming
 theories/Nested/NestedInductiveRenamingPrefix.v theories/Mutual/NestedInductiveRenamingPrefix.v MetaRocq.SetModel.Nested.NestedInductiveRenamingPrefix MetaRocq.SetModel.Mutual.NestedInductiveRenamingPrefix
 theories/Nested/ModelNestedGuardedW.v theories/Mutual/ModelNestedGuardedW.v MetaRocq.SetModel.Nested.ModelNestedGuardedW MetaRocq.SetModel.Mutual.ModelNestedGuardedW
+# S3 splits (text moved verbatim; old line ranges at 7895a810c)
+# theories/Mutual/ModelRecursive.v:28-69 (fam, fam_le, Section Lfp) -> theories/Core/ModelLfp.v  MetaRocq.SetModel.Core.ModelLfp
+# theories/Mutual/ModelFix.v:29-121 (WfRec comment, Section WfRec) -> theories/Core/ModelWfRec.v  MetaRocq.SetModel.Core.ModelWfRec
+# Include chain: ModelSound -> ModelLfp -> ModelWfRec -> ModelRecursive -> ModelW -> ModelRel -> ModelFix -> ...
