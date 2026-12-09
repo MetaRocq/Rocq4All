@@ -257,3 +257,32 @@ Use `--integer-memo-keys` in place of `--translation-index` in the
 command above. The builder applies the translation index patch first.
 The 60,000-source and reverse-order prefix results are in
 `/home/rocq4lean/artifacts/cslib-memo-stamps.0dI0iJ/summary.txt`.
+
+## Full Mathlib replay
+
+Build the regular pipeline with `make pipeline` in a locally configured
+checkout. Then build and run the strict native variant used for full Mathlib.
+
+```sh
+tools=tools/benchmarks/cslib-compact-full
+bench_build=/absolute/path/to/new-build-directory
+input=/absolute/path/to/mathlib.ndjson
+run=/absolute/path/to/new-run-directory
+
+bash "$tools/build-experiments.sh" --mathlib "$bench_build"
+ulimit -s unlimited
+CSLIB_MARK_ANNOTATION=1 CSLIB_SKIP_ANNOTATION=1 CSLIB_TRANSFORM=skip \
+  CSLIB_LOOKUP=all CSLIB_TERM_CACHE=reference \
+  python3 "$tools/run.py" "$bench_build/fast_checker" "$input" "$run"
+```
+
+This variant uses selective universe specialization, indexed translation,
+annotation and closed-subtree shortcuts, weak-head reduction for hidden
+inductive arities, and scoped cast-view memoization. The driver uses
+`--lean --template-first` and `OCAMLRUNPARAM=o=120`.
+
+The full Mathlib export from Lean 4.37.0-nightly-2026-11-17 produced
+763,613 checked declarations from 731,671 importer entries. All 756,322
+ordinary constants used the native worker with zero fallbacks. Wall
+time was 2h 03m 12s and peak RSS was 34.8 GiB. Input SHA-256 is
+`abd8102532783ffa0401346884de311982188f24f9460f40c27f55c114d3664c`.

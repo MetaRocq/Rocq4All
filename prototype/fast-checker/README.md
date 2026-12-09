@@ -181,6 +181,20 @@ retroknowledge condition as in incremental LN mode. Phase checkpoints report
 elapsed time and declaration counts. This mode returns a verdict without a
 serialized environment.
 
+Use the same native build with `--rocq --prop --template-first INPUT.ndjson`
+for a rocq4all export in Prop mode. Use `--sprop` for an SProp export.
+The Rocq parser prepares the complete Template environment directly. Replay
+uses the same LN declaration worker, native inference and cumulativity hooks,
+and carried checked-prefix index as Lean. Parsing and replay have separate
+checkpoints. The `translated` checkpoint marks the replay boundary for both
+dialects.
+
+For Rocq exports that require the encoded checker fallback, build with
+`FAST_CHECKER_CARRY_INDEX=1` and leave `FAST_CHECKER_LN_INFERENCE` and
+`FAST_CHECKER_LN_CUMUL` unset. This keeps the native constant worker and the
+carried index and enables the encoded checker fallback for constants the
+native worker cannot check.
+
 Set `FAST_CHECKER_CARRY_INDEX=1` when invoking `build.sh` to test a carried
 name and positivity-rank index in Template-first replay. Each accepted
 declaration extends one native hash table. Temporary extensions of the

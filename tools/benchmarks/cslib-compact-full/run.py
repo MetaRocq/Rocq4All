@@ -50,6 +50,7 @@ def main():
             "CSLIB_RELEVANCE_STATS",
             "CSLIB_TRANSFORM",
             "CSLIB_LOOKUP",
+            "CSLIB_TERM_CACHE",
         )
         if key in os.environ
     }
