@@ -177,7 +177,6 @@ theories/Nested/NestedMvpCompileTests.v
 theories/Nested/NestedMvpShare.v
 theories/Nested/NestedMvpCapT.v
 theories/Nested/FreshNameInvariance.v
-theories/Nested/NestedMvpCapSort.v
 theories/Nested/NestedMvpTarget.v
 theories/Nested/NestedMvpArgsMt.v
 theories/Nested/NestedMvpLamX.v

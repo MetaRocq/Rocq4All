@@ -23,7 +23,8 @@ From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMutualDeclaratio
   ModelPCUICLemmas NestedMvpInfer NestedMvpCtxInst NestedMvpILead NestedMvpIContainer NestedMvpNorm NestedMvpNormPass NestedMvpNctConv
   NestedMvpXOracle NestedMvpBetaX NestedMvpShare.
 Import MetaRocq.SetModel.Nested.NestedMvpBetaX.NestedMvpXOracleTyp.
-From MetaRocq.SetModel Require Import NestedMvpCapSort NestedMvpLateG NestedMvpBetaMt.
+From MetaRocq.SetModel Require Import NestedMvpBetaChain NestedMvpLateG NestedMvpBetaMt.
+Import MetaRocq.SetModel.Nested.NestedMvpBetaChain.NestedMvpCapSort.
 From MetaRocq.SetModel Require Import NestedMvpCapT.
 Import MetaRocq.SetModel.Nested.NestedMvpCapT.NestedMvpFixT.
 From Stdlib Require Import ssreflect ssrbool.
