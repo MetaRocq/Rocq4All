@@ -16,8 +16,9 @@ theories/Core/ModelQuot.v
 theories/Core/ModelTelescope.v
 theories/Nested/ModelNestedUniformTelescope.v
 theories/Nested/ModelNestedParameterLets.v
-theories/Core/NestedUnaryObservations.v
+theories/Nested/NestedUnaryObservations.v
 theories/Core/ModelInductive.v
+theories/Nested/ModelObservations.v
 theories/Mutual/ModelFibreSmall.v
 theories/Nested/ModelNestedSourceIndexGuard.v
 theories/Core/ModelCase.v

@@ -58,10 +58,11 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetTheory SetLogic NestedUnaryObservations.
+From MetaRocq.SetModel Require Import SetTheory SetLogic NestedUnaryObservations ModelObservations.
 Import ModelNestedMutualRealization.ModelNestedChecking.
 Module ModelNestedMutualRealization (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedChecking.ModelNestedChecking Z C.
+Include ModelObservations.ModelObservations Z.
 Import L.
 Set Default Goal Selector "!".
 (** Completed informative families are small sets, not merely subsets of
