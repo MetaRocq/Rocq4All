@@ -1065,6 +1065,7 @@ Proof.
     * exact (em_uniq _ hm).
     * intros kn mdecl u v P hd _ _ hu hs j a x hx. destruct (em_rec _ hm kn mdecl u v P hd hu hs j a x hx) as [h].
       exact h.
+  - intros Γ0 mfix0 [_ [hcg _]]. exact (PCUICGuardCorrectProofs.structural_cofix_guard_false _ _ _ hcg).
   - exact (em_uniq _ hm).
   - exact (em_prim_free _ hm).
   - intros ind mdecl idecl vr u u' v args hd hvr hu hu' hv hag hpf hpf'.
@@ -2225,6 +2226,7 @@ Proof.
                      hd' hinf hu hv hx) as [h].
          exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_tclosed _ _ _ _ _ _ hra (em_idxcl _ IH _ _ _ hd'))
                   (penv_agree _ _ _ _ _ _ (fstS ha)) h).
+  - intros Γ0 mfix0 [_ [hcg _]]. exact (PCUICGuardCorrectProofs.structural_cofix_guard_false _ _ _ hcg).
   - exact (em_uniq _ hma).
   - exact (em_prim_free _ hma).
   - intros ind m idecl vr u u' v args hd hvr hu hu' hv hag hpf hpf'.

@@ -193,10 +193,6 @@ Qed.
 
 (** ** The fragment *)
 
-(** The structural guard rejects every cofixpoint. *)
-Lemma cofix_guard_false {cf : checker_flags} Σ Γ mfix :
-  cofix_guard Σ Γ mfix -> False.
-Proof. exact (PCUICGuardCorrectProofs.structural_cofix_guard_false Σ Γ mfix). Qed.
 
 Lemma wfm_mkApps P k f args : wfm P k (mkApps f args) -> wfm P k f.
 Proof.
@@ -2196,6 +2192,17 @@ Section Sound.
     Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
            exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))))).
 
+  (** Blocks of cofixpoints: the model has none (the fragment [wfm] excludes
+      [tCoFix]).  What it asks: the premises of [type_CoFix] never hold. *)
+  Definition cofix_prems (Γ : context) (mfix : mfixpoint) : Type :=
+    (All_local_env (lift_typing1 TPΓ) Γ ×
+     cofix_guard Σ Γ mfix ×
+     All (on_def_type (lift_typing1 TPΓ) Γ) mfix ×
+     All (on_def_body (lift_typing1 TPΓ) (fix_context mfix) Γ) mfix ×
+     wf_cofixpoint Σ mfix)%type.
+
+  Context (hcofix : forall Γ mfix, cofix_prems Γ mfix -> False).
+
   Lemma nth_fix_tys v γ mfix k d :
     nth_error mfix k = Some d -> nth k (fix_tys g v γ mfix) ∅ = interp g v γ d.(dtype).
   Proof.
@@ -3378,7 +3385,9 @@ Section Sound.
           rw -(nth_fix_tys v γ mfix n decl hn). exact (fstS (sndS (fstS hu) n hi)).
         * exists l. exact hu.
     - (* type_CoFix *)
-      intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false _ _ _ h) end.
+      intros Γ mfix n decl hwf hgd hn hty hbod hwfl hwff. exfalso.
+      apply wfl_tp in hwf. apply def_types_tp in hty. apply def_bodies_tp in hbod.
+      exact (hcofix Γ mfix (hwf, (hgd, (hty, (hbod, hwff))))).
     - (* type_Prim *)
       intros. exfalso. match goal with h : primitive_constant _ _ = Some _ |- _ =>
         rw (primitive_free_constant _ _ hfree) in h; discriminate h end.
@@ -3564,7 +3573,9 @@ Section Sound.
         refine (trans _ (sym (fix_val_eq _ _ _ idx _ hu' ltac:(lia)))).
         exact (fequal (fun l => nth idx l ∅) (sym e)).
     - (* conv_CoFix *)
-      intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false _ _ _ h) end.
+      intros Γ mfix mfix' idx decl hn hwf hgd hgd' hty hbod hty' hbod' hwfl hwfl' hwff hwff' hm. exfalso.
+      apply wfl_tp in hwf. apply def_types_tp in hty. apply def_bodies_tp in hbod.
+      exact (hcofix Γ mfix (hwf, (hgd, (hty, (hbod, hwff))))).
     - (* conv_Prim *)
       intros. exfalso. match goal with h : primitive_constant _ _ = Some _ |- _ =>
         rw (primitive_free_constant _ _ hfree) in h; discriminate h end.
@@ -4237,7 +4248,9 @@ Section Sound.
         refine (trans _ (sym (fix_val_eq _ _ _ n _ hu' hi))).
         exact (fequal (fun l => nth n l ∅) (sym e)).
       - (* type_CoFix *)
-        intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false _ _ _ h) end.
+        intros Γ mfix n decl hwf hgd hn hty hbod hwfl hwff. exfalso.
+        apply wfl_pp in hwf. apply def_types_pp in hty. apply def_bodies_pp in hbod.
+        exact (hcofix Γ mfix (hwf, (hgd, (hty, (hbod, hwff))))).
       - (* type_Prim *)
         intros. exfalso. match goal with h : primitive_constant _ _ = Some _ |- _ =>
           rw (primitive_free_constant _ _ hfree) in h; discriminate h end.
