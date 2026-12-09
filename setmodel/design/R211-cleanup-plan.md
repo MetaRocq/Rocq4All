@@ -257,7 +257,7 @@ and listed.
 - `NestedGenericCopyCaptures` (289) ← NestedCaptureBinders (94), NestedGenericCaptureInstance (115), NestedGenericOpeningOrigin (63, down)
 - `NestedGenericHeadCaptures` (219) ← NestedLexicalHeadBindings (100, down)
 - `NestedInductiveRenamingTyping` (1017) ← NestedInductiveRenamingCases (12)
-- `NestedMvpBetaChain` (422) ← NestedMvpCapSort (81, down)
+- `NestedMvpBetaChain` (422) ← NestedMvpCapSort (81, down) — **SKIPPED** (see R212.4)
 - `NestedMvpBetaX` (94) ← NestedMvpXOracleTyp (74)
 - `NestedMvpCapT` (91) ← NestedMvpFixT (39, down)
 - `NestedMvpIContainer` (1647) ← NestedMvpIContainerNpr (26, down)
@@ -272,3 +272,41 @@ and listed.
 - named-by-protected (3): `NestedMutualBoxTests`, `NestedMutualDeclarationsTests`, `NestedMutualSyntaxTests`
 - no-client (3): `ModelNestedFamilies`, `ModelNestedProjectionData`, `NestedMvpCopyZ`
 - file-level Local (4): `ModelNestedBornChecksTests`, `ModelNestedBornTests`, `NestedMvpMutualizeKTests`, `NestedMvpMutualizeTests`
+
+### R212.4 Result (executed)
+
+Commits: 648d4b601 (move FreshNameInvariance.v, SupportedPositivityUp.v to theories/Nested; this plan),
+fa3c72858 (batch T), bb1b93bdd (batch N), 33fb5bb46 (batch B; self wrapper imports written `H.X`),
+d22f2bbf0 (batch P), then the docs/archives commit.
+
+- Absorbed 127 files into 73 hosts (T 26/8, N 40/26, B 22/16, P 39/23). Files 586 → 459 (root 42 → 40,
+  Nested 544 → 419). Under 150 lines: 223 → 85 (Nested 213 → 76, root 10 → 9). The count is lower than
+  planned (85) because several small hosts grew above 150 lines.
+- Skipped: `NestedMvpBetaChain` ← `NestedMvpCapSort`. `ModelNestedTauSource.v` (in the protected closure)
+  writes `NestedMvpCapSort.mvp_cap_sort_cvb_sound` but never Requires `NestedMvpCapSort`; the library was
+  loaded transitively, and a loaded library is reachable by its qualified name without any Import. A wrapper
+  is not reachable that way: `H.X.name` only resolves once H is Imported. Fixing it needs a new
+  `Import …NestedMvpBetaChain` in ModelNestedTauSource, which brings the whole host into scope, so the merge was
+  dropped. `tools/qscan.py` (archived) now checks this case before every build. The only hits it still reports are
+  references made from inside wrappers that import their host chain; those compile.
+- Scheme lessons:
+  1. After `Import …H.X`, the short name `X` denotes the functor `X.X`, so every generated Import uses the
+     full path `MetaRocq.SetModel.Nested.H.X`.
+  2. A file's references to its own wrappers must be written `H.X`, not the full path. With
+     `rocq c … -o <scratch>/H.vo` the library dirpath differs, and full self-paths fail.
+  3. Clients that use `X.name` need `Import H` before `Import H.X` (fixq).
+- Kernames: `…Nested.X.name` becomes `…Nested.H.X.name`. No test, quote or hard-coded dirpath names an absorbed
+  library. PA10 output is **byte-identical** to design/r185/PA10.out.txt after every commit, so there is no
+  r212 copy. Functor instance paths in TyList (`TyList.F.…`) are unchanged.
+- Verification after each commit: `make -q real-all` = 0; coverage reports only RelevanceSketch; globcmp2
+  (wrapper-aware glob streams) 0 mismatches; textcheck (sources = concatenation, ignoring
+  Require/Import/Export, wrappers, separators, blanks, MIT line) 0 mismatches; PA identical.
+- Perf (design/r212/perf.txt):
+  - From-scratch `make -j8` wall: 880 → 851 s. Sum of user times: 3021 → 2758 s.
+  - Protected files, interleaved median: ModelNestedEnv -1.1%, ModelNestedEnvTests +1.1% (mean +1.6%).
+  - Protected-closure compile sum: 1216 → 1120 s (-7.9%).
+  - Born hosts are all faster: BornCorrR+Pk 10.4 → 6.6 s, BornCert 35 → 16 s, NestedMvpBornUp 12.3 → 5.8 s.
+- Driver (design/r205): no source edit needed. Absorbed files are never named by exthead/TyList/gen.py/main.ml.
+  At the next re-extraction, every absorbed module X becomes submodule H.X of H.ml. `ext.sh` never deletes
+  files, so first remove the stale `$S/ty/ext/X.ml{,i}` for each absorbed X (the `[module X]` lines in
+  design/r212/file-map.txt).
