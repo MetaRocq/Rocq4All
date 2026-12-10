@@ -242,7 +242,6 @@ theories/Nested/Pipeline/ModelNestedTauNewIndG.v
 theories/Nested/Pipeline/ModelNestedBornTau.v
 theories/Nested/Pipeline/ModelNestedBornReal.v
 theories/Nested/Pipeline/ModelNestedBornRealBwd.v
-theories/Nested/ModelNestedTauCert.v
 theories/Nested/ModelTypedOccurrences.v
 theories/Nested/ModelNestedNormBlock.v
 theories/Nested/NestedMvpNormPassOn.v
