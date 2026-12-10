@@ -176,22 +176,37 @@ What the model needs of positivity is the statement `positivity_sound`
 of [`Mutual/ModelBlocks.v`](theories/Mutual/ModelBlocks.v), the
 counterpart of `guard_sound`: a supported block that the kernel accepts
 (positivity is part of `on_inductive`) over an environment that has a
-model gives a model of the extended environment.
+model gives a model of the extended environment. It is stated for any
+generic model `genv_model Sp` whose `Sp` contains the constraints and is
+stable under dropping declarations, so one statement serves both chains:
+the ordinary one (`Sp` trivial, `genv_of`) and the realized one (`Sp` the
+satisfaction of the constraints, any `genv`).
 
 ```
 Definition positivity_sound {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} : Type :=
-  forall univs retro kn mdecl rest,
+  forall (Sp : global_env -> universes_decl -> valuation -> Prop),
+    (forall Σ φ v, satisfies v (global_ext_constraints (Σ, φ)) -> Sp Σ φ v) ->
+    (forall univs d rest retro φ v,
+       Sp (mk_global_env univs (d :: rest) retro) φ v -> Sp (mk_global_env univs rest retro) φ v) ->
+  forall (g : genv) univs retro kn mdecl rest,
     wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
-    env_model (mk_global_env univs rest retro) ->
+    genv_model Sp (mk_global_env univs rest retro) g ->
     on_udecl univs mdecl.(ind_universes) ->
     on_inductive (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes)) kn mdecl ->
     supported_decl kn mdecl -> plain_decl kn mdecl ->
-    env_model (mk_global_env univs ((kn, InductiveDecl mdecl) :: rest) retro).
+    genv_model Sp (mk_global_env univs ((kn, InductiveDecl mdecl) :: rest) retro) (block_step g kn mdecl).
 ```
 
 `env_model_wf_pos` (same file) takes it as a hypothesis, and
 `comparison_positivity_sound` proves it for the positivity criterion of
-PCUIC. The layer is not generic in the criterion: `wf` and `on_inductive`
+PCUIC; `env_model_wf_gen` is the instance. On the realized side,
+`realized_cons_block_pos` of
+[`Mutual/ModelGenericBlocks.v`](theories/Mutual/ModelGenericBlocks.v)
+extends a `realized_env_model` by a block under the same hypothesis, and
+`realized_cons_block` (statement unchanged) is its instance at
+`comparison_positivity_sound`. The environment-level induction of the
+realized chain is in the Nested layer, which calls `realized_cons_block`.
+The layer is not generic in the criterion: `wf` and `on_inductive`
 are read at the PCUIC default throughout.
 
 `env_model_wf` (same file)

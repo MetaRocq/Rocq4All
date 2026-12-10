@@ -849,24 +849,34 @@ Qed.
     that the kernel accepts over an environment that has a model (its
     positivity is part of [on_inductive], through [on_inductive_positive])
     has an interpretation, that is, the environment extended by the block
-    has a model.  The model of a well-formed environment
-    ([env_model_wf_pos]) takes it as a hypothesis; the comparison
-    criterion of PCUIC provides it ([comparison_positivity_sound]). *)
+    has a model.  The statement is over any generic model [genv_model Sp]
+    whose satisfaction predicate [Sp] contains the constraints and is
+    stable under dropping declarations, so it serves both the ordinary chain
+    ([Sp] trivial, [genv_of]) and the realized one ([Sp] the satisfaction of
+    the constraints, any [genv]).  The model of a well-formed environment
+    ([env_model_wf_pos]) and the realized block step
+    ([ModelGenericBlocks.G.realized_cons_block_pos]) take it as a
+    hypothesis; the comparison criterion of PCUIC provides it
+    ([comparison_positivity_sound]). *)
 Definition positivity_sound {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} : Type :=
-  forall univs retro kn mdecl rest,
+  forall (Sp : global_env -> universes_decl -> valuation -> Prop),
+    (forall Σ φ v, satisfies v (global_ext_constraints (Σ, φ)) -> Sp Σ φ v) ->
+    (forall univs d rest retro φ v,
+       Sp (mk_global_env univs (d :: rest) retro) φ v -> Sp (mk_global_env univs rest retro) φ v) ->
+  forall (g : genv) univs retro kn mdecl rest,
     wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
-    env_model (mk_global_env univs rest retro) ->
+    genv_model Sp (mk_global_env univs rest retro) g ->
     on_udecl univs mdecl.(ind_universes) ->
     on_inductive (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes)) kn mdecl ->
     supported_decl kn mdecl -> plain_decl kn mdecl ->
-    env_model (mk_global_env univs ((kn, InductiveDecl mdecl) :: rest) retro).
+    genv_model Sp (mk_global_env univs ((kn, InductiveDecl mdecl) :: rest) retro) (block_step g kn mdecl).
 
 Lemma comparison_positivity_sound {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {gsh : GuardShape} :
   positivity_sound.
 Proof.
-  intros univs retro kn mdecl rest wfr hfresh IH hud hon hs hp.
-  apply (env_model_cons univs retro kn (InductiveDecl mdecl) rest _ wfr eq_refl hfresh IH).
-  exact (hs, block_ok_of univs retro kn mdecl rest wfr hfresh IH hud hon hs hp).
+  intros Sp hS hSu g univs retro kn mdecl rest wfr hfresh IH hud hon hs hp.
+  exact (GM.env_model_cons (g:=g) Sp hSu univs retro kn (InductiveDecl mdecl) rest _ wfr eq_refl hfresh IH
+    (hs, GMB.block_ok_of (g:=g) Sp hS hSu (fun _ => shape_guard_sound) univs retro kn mdecl rest wfr hfresh IH hud hon hs hp)).
 Qed.
 
 (** By induction on a well-formed environment with supported blocks whose
@@ -924,7 +934,8 @@ Proof.
       * assert (hP : P rest (cst_type cb)) by (destruct hna as [h _]; exact (h eq_refl eq_refl)).
         constructor. intros v hv. unfold const_val. rw hb hk. exact (hval _ _ _ _ IH wfr hP hty v hv).
   - have hvar : supported_decl kn mdecl /\ plain_decl kn mdecl by (inversion hov; assumption).
-    exact (hpos univs retro kn mdecl rest wfr hfresh IH hud hon (proj1 hvar) (proj2 hvar)).
+    exact (gm_fields _ _ _ (hpos (fun _ _ _ => True) (fun _ _ _ _ => I) (fun _ _ _ _ _ _ x => x) (genv_of rest)
+      univs retro kn mdecl rest wfr hfresh (env_gm _ IH) hud hon (proj1 hvar) (proj2 hvar))).
 Qed.
 
 (** The same with the positivity criterion of PCUIC. *)

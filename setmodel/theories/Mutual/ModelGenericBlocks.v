@@ -129,7 +129,8 @@ Proof. exact (@env_model_cons g cf gc gcc gsh univs retro kn (ConstantDecl cb) r
 
 (** A supported plain block, checked against the environment before it,
     extends a realized model over any [g] by [block_step g kn mdecl]. *)
-Theorem realized_cons_block {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {gsh : GuardShape} univs retro kn mdecl rest (g : genv) :
+Theorem realized_cons_block_pos {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} univs retro kn mdecl rest (g : genv) :
+  positivity_sound ->
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   realized_env_model (mk_global_env univs rest retro) g ->
   on_udecl univs mdecl.(ind_universes) ->
@@ -137,10 +138,18 @@ Theorem realized_cons_block {cf : checker_flags} {gc : GuardChecker} {gcc : Guar
   supported_decl kn mdecl -> plain_decl kn mdecl ->
   realized_env_model (mk_global_env univs ((kn, InductiveDecl mdecl) :: rest) retro) (block_step g kn mdecl).
 Proof.
-  intros wfr hfresh IH hud hoi hsup hpl.
-  exact (@env_model_cons g cf gc gcc gsh univs retro kn (InductiveDecl mdecl) rest _ wfr eq_refl hfresh IH
-           (hsup, @block_ok_of g cf gc gcc gsh univs retro kn mdecl rest wfr hfresh IH hud hoi hsup hpl)).
+  intros hpos. exact (hpos _ (fun _ _ _ h => h) (fun _ _ _ _ _ _ h => h) g univs retro kn mdecl rest).
 Qed.
+
+(** The same with the positivity criterion of PCUIC. *)
+Theorem realized_cons_block {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {gsh : GuardShape} univs retro kn mdecl rest (g : genv) :
+  wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
+  realized_env_model (mk_global_env univs rest retro) g ->
+  on_udecl univs mdecl.(ind_universes) ->
+  on_inductive (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes)) kn mdecl ->
+  supported_decl kn mdecl -> plain_decl kn mdecl ->
+  realized_env_model (mk_global_env univs ((kn, InductiveDecl mdecl) :: rest) retro) (block_step g kn mdecl).
+Proof. exact (realized_cons_block_pos univs retro kn mdecl rest g comparison_positivity_sound). Qed.
 
 End G.
 
