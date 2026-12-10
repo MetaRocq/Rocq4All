@@ -7,7 +7,7 @@
     NestedMvpTarget.v) and, on the copy side, only by the last arm of the
     key-argument dispatcher [mvp_arg_capb] ([mvp_clamn_arg_db]: the open
     argument class at the extended oracle, tried after the telescope
-    class).  This file is the counterpart of NestedMvpTxMono.v for that
+    class).  This file is the counterpart of Section [TxMono] of NestedMvpOxMono.v for that
     switch: the copy-side checks are monotone, and equal at [ue = None]
     (the open argument class refuses there, [mvp_clamn_arg_db_none]), in
     the form the generic [HxMonoEnv] of ModelNestedEnv.v expects

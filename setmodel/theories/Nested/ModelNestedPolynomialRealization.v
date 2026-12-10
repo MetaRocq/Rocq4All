@@ -13,7 +13,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICUnivSubstitutionConv PCUICLiftSubst PCUICClosed.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SetModel Require Import SetTheory SetLogic NestedFixedPoint
- ModelNestedFiniteAlgebra NestedFiniteTarget NestedPolynomialOpening NestedMutualDeclarations NestedFiniteTargetReading.
+ ModelNestedFiniteAlgebra NestedFiniteTarget NestedPolynomialOpening NestedMutualDeclarations.
 Module ModelNestedPolynomialRealization (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedFiniteAlgebra.ModelNestedFiniteAlgebra Z C.
 Import L.

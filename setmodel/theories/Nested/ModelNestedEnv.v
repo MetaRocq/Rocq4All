@@ -13,7 +13,7 @@ From MetaRocq.SetModel Require Import NestedMvpBodyCheck ModelNestedTau.
 From MetaRocq.SetModel Require Import NestedMvpNorm NestedMvpNormPass ModelNestedNormBlock NestedMvpStripPass NestedMvpNormPassOn.
 From MetaRocq.SetModel Require Import NestedMvpZeta NestedMvpZetaTyping ModelNestedZetaBlock.
 From MetaRocq.SafeChecker Require Import PCUICStructuralGuardCorrect.
-From MetaRocq.SetModel Require Import NestedMvpShareChecks NestedMvpOxMono NestedMvpTxMono NestedMvpBxMono NestedMvpDxMono NestedMvpExMono NestedMvpRxMono NestedMvpYxMono NestedMvpAxMono NestedMvpFxMono.
+From MetaRocq.SetModel Require Import NestedMvpShareChecks NestedMvpOxMono NestedMvpBxMono NestedMvpDxMono NestedMvpExMono NestedMvpRxMono NestedMvpYxMono NestedMvpAxMono NestedMvpFxMono.
 
 (** ** G6b: the capture counts of the compiled target block
 

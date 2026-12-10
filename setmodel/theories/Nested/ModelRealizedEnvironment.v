@@ -142,7 +142,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICStructuralGuard.
-From MetaRocq.SetModel Require Import SetTheory NestedFiniteTarget NestedFiniteTargetReading.
+From MetaRocq.SetModel Require Import SetTheory NestedFiniteTarget.
 Import MetaRocq.SetModel.Nested.ModelNestedPolynomialRealization.ModelNestedFinitePair ModelRealizedEnvironment.ModelNestedMvpParsFit.
 Module ModelRealizedEnvironment (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedMvpParsFit.ModelNestedMvpParsFit Z C.
