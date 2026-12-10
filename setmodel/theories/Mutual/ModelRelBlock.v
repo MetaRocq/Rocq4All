@@ -2046,7 +2046,8 @@ Section Gen.
 Context {g : genv} (Sp : global_env -> universes_decl -> valuation -> Prop)
   (hS : forall Σ φ v, satisfies v (global_ext_constraints (Σ, φ)) -> Sp Σ φ v)
   (hSu : forall univs d rest retro φ v,
-     Sp (mk_global_env univs (d :: rest) retro) φ v -> Sp (mk_global_env univs rest retro) φ v).
+     Sp (mk_global_env univs (d :: rest) retro) φ v -> Sp (mk_global_env univs rest retro) φ v)
+  (GS : forall cf : checker_flags, @guard_sound cf).
 
 Section RelOk.
 Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
@@ -2068,7 +2069,7 @@ Abbreviation nb := #|mdecl.(ind_bodies)|.
 
 Lemma ro_sndr : (forall Γ t T, (Σr, mdecl.(ind_universes)) ⨾ Γ ⊢ t : T ->
   Pty (Σr, mdecl.(ind_universes)) (g) Γ t T).
-Proof. exact (fst (gm_sound_in Sp hS _ _ (ind_universes mdecl) _ IH wfr eq_refl)). Qed.
+Proof. exact (fst (gm_sound_in Sp hS (GS _) _ _ (ind_universes mdecl) _ IH wfr eq_refl)). Qed.
 
 Lemma ro_hp : tclosed (declared_name Σr) 0 (List.rev mdecl.(ind_params)).
 Proof. exact (wfl_tclosed _ _ ro_sndr _ (onParams hoi)). Qed.
@@ -2160,8 +2161,8 @@ Lemma ro_sndT :
   (forall Γ  t u A, (Σa, mdecl.(ind_universes)) ⨾ Γ ⊢ t ≡ u : A ->
      Pcm (Σa, mdecl.(ind_universes)) gT Γ  t u A).
 Proof.
-  apply (GM.arities_rec_sound Sp hS univs retro kn mdecl rest _ Tfam wfr hfresh IH hma Tfam_inv
-    (fix_blocks_of_checks (_, _) _ (kernel_fix_checks_ok _))).
+  apply (GM.arities_rec_sound Sp hS GS univs retro kn mdecl rest _ Tfam wfr hfresh IH hma Tfam_inv
+    (gs_fix (GS _) (_, _) _)).
   intros u v j idecl args _ _ _ _ _. apply sub_oneS_in_univ.
   intros x hx. apply ZFincomp in hx. apply in_oneS. exact (sndS hx).
 Qed.
@@ -2376,8 +2377,8 @@ Lemma ro_sndL :
      Pty (Σa, mdecl.(ind_universes)) (GM.gAr g kn mdecl L) Γ t T) ×
   (forall Γ  t u A, (Σa, mdecl.(ind_universes)) ⨾ Γ ⊢ t ≡ u : A ->
      Pcm (Σa, mdecl.(ind_universes)) (GM.gAr g kn mdecl L) Γ  t u A).
-Proof. exact (GM.arities_rec_sound Sp hS univs retro kn mdecl rest _ L wfr hfresh IH hma (block_lfp_inv _ kn mdecl)
-  (fix_blocks_of_checks (_, _) _ (kernel_fix_checks_ok _)) ro_hX). Qed.
+Proof. exact (GM.arities_rec_sound Sp hS GS univs retro kn mdecl rest _ L wfr hfresh IH hma (block_lfp_inv _ kn mdecl)
+  (gs_fix (GS _) (_, _) _) ro_hX). Qed.
 
 Lemma ro_hag' R : genv_agree (fun c => negb (kn == c)) (gV g0 kn mdecl R) (GM.gAr g kn mdecl R).
 Proof.
@@ -2399,8 +2400,8 @@ Lemma rel_small_le R (hRi : vfam_inv R) (hRl : vfam_le R L) i idecl k cdecl v pv
   tsmall (gV g0 kn mdecl R) v (lvl v idecl.(ind_sort)) (ctel cdecl) (penv (gV g0 kn mdecl R) v mdecl pv).
 Proof.
   intros hn hk hv hps hpv hs.
-  have hsR := GM.arities_rec_sound Sp hS univs retro kn mdecl rest _ R wfr hfresh IH hma hRi
-                (fix_blocks_of_checks (_, _) _ (kernel_fix_checks_ok _)) (ro_hX_le R hRl).
+  have hsR := GM.arities_rec_sound Sp hS GS univs retro kn mdecl rest _ R wfr hfresh IH hma hRi
+                (gs_fix (GS _) (_, _) _) (ro_hX_le R hRl).
   have hq := ro_hq i idecl k cdecl v hn hk hv hps.
   destruct (ro_hctor i idecl k cdecl hn hk) as [hb [cunivs [hcu oc]]]. cbn in hq.
   have ha := ro_ptel (gV g0 kn mdecl R) (GM.gAr g kn mdecl R) v (ro_rest_agree' R)
@@ -2495,9 +2496,8 @@ Lemma ro_hX {cf : checker_flags} univs retro kn mdecl rest :
     𝕍 (lvl (subst_instance_valuation u v) idecl.(ind_sort)).
 Proof.
   intros wfr hfresh IH hud hoi hrel hma hpp.
-  exact (GMRel.ro_hX (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I)
+  exact (GMRel.ro_hX (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I) (@structural_guard_sound)
     univs retro kn mdecl rest wfr hfresh (env_gm _ IH) hud hoi hrel (env_gm _ hma) hpp).
 Qed.
-
 
 End ModelRelBlock.

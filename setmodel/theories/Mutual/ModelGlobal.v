@@ -1143,6 +1143,15 @@ Definition fix_blocks {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Ty
     (forall obs (bf : block_facts Σ mfix obs),
        fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)).
 
+(** The guard facts the model needs (run 221, S5b): every block of
+    fixpoints that passes the guard is a block of [fix_blocks], and no
+    block of cofixpoints passes it.  The generic soundness and block
+    developments below take them as a parameter; the structural guard
+    provides them ([structural_guard_sound]). *)
+Record guard_sound {cf : checker_flags} : Type := {
+  gs_fix : forall (Σ : global_env_ext) (g : genv), fix_blocks Σ g;
+  gs_cofix : forall (Σ : global_env_ext) Γ mfix, cofix_guard Σ Γ mfix -> False }.
+
 (** ** The concrete instance of the boundary records
 
     At a model [g] of an environment with [genv_model Sp] whose blocks
@@ -1154,7 +1163,8 @@ Definition fix_blocks {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Ty
     [env_model]/[genv_of] and [realized_env_model] copies are instances. *)
 Section GenericSound.
 Context {cf : checker_flags} (Sp : global_env -> universes_decl -> valuation -> Prop)
-  (hS : forall Σ φ v, satisfies v (global_ext_constraints (Σ, φ)) -> Sp Σ φ v).
+  (hS : forall Σ φ v, satisfies v (global_ext_constraints (Σ, φ)) -> Sp Σ φ v)
+  (GS : guard_sound).
 
 (** The indices of a value of an inductive type are in the telescope of
     its indices: it is a constructor's value, whose indices are. *)
@@ -1205,9 +1215,9 @@ Qed.
 
 Lemma gm_ind_fix_interp (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
   genv_model Sp Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
-  fix_blocks (Σ, φ) g -> ind_fix_interp (Σ, φ) g.
+  ind_fix_interp (Σ, φ) g.
 Proof.
-  intros hm wf0 e hfb. constructor.
+  intros hm wf0 e. constructor.
   - intros ind mdecl idecl u v args hd hinf hu hv hpf.
     destruct (gm_ind _ _ _ hm φ ind mdecl idecl u v args hd hinf hu hv hpf) as [h]. exact h.
   - intros ind mdecl idecl u v args x hd hinf hv hx.
@@ -1230,7 +1240,7 @@ Proof.
     have hv' := instance_valuation_satisfies Σ Σ0 φ _ u v wf0 e (gm_udecl _ _ _ hm _ _ (proj1 hd)) hu hv.
     destruct (gm_field_prop _ _ _ hm ind mdecl idecl cdecl _ pv bs hd hne hk hv' hpv hf hbl hbs j hj hjs) as [h].
     exact h.
-  - intros Γ mfix hp. have hh := hfb Γ mfix hp.
+  - intros Γ mfix hp. have hh := gs_fix GS (Σ, φ) g Γ mfix hp.
     apply (fix_ok_block (Σ, φ) _ (gm_ok _ _ _ hm)); [| | | | | | | |exact hp|
       intros obs bf;
       exact (block_hyps_of (Σ, φ) _ (gm_ok _ _ _ hm) (gm_closed _ _ _ hm) (gm_uniq _ _ _ hm) (gm_recarg _ _ _ hm)
@@ -1257,17 +1267,22 @@ Proof.
     * intros kn mdecl u v P hd _ hv hu hs j a x hx.
       destruct (gm_rec _ _ _ hm φ kn mdecl u v P hd (hS _ _ _ hv) hu hs j a x hx) as [h].
       exact h.
-  - intros Γ0 mfix0 [_ [hcg _]]. exact (PCUICGuardCorrectProofs.structural_cofix_guard_false _ _ _ hcg).
+  - intros Γ0 mfix0 [_ [hcg _]]. exact (gs_cofix GS _ _ _ hcg).
 Qed.
 
-Lemma gm_sound_in_fix_par (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
-  genv_model Sp Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
-  fix_blocks (Σ, φ) g -> sound_par (Σ, φ) g.
+Lemma gm_sound_in_par (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
+  genv_model Sp Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) -> sound_par (Σ, φ) g.
 Proof.
-  intros hm wf0 e hfb.
+  intros hm wf0 e.
   exact (model_sound_rec _ _ (gm_ok _ _ _ hm) (gm_const_interp Σ g φ hm)
-           (gm_decl_facts Σ g φ hm) (gm_ind_fix_interp Σ g φ Σ0 hm wf0 e hfb)).
+           (gm_decl_facts Σ g φ hm) (gm_ind_fix_interp Σ g φ Σ0 hm wf0 e)).
 Qed.
+
+Lemma gm_sound_in (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
+  genv_model Sp Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  (forall Γ t T, (Σ, φ) ⨾ Γ ⊢ t : T -> Pty (Σ, φ) g Γ t T) ×
+  (forall Γ  t u A, (Σ, φ) ⨾ Γ ⊢ t ≡ u : A -> Pcm (Σ, φ) g Γ  t u A).
+Proof. intros hm wf0 e. exact (fst (gm_sound_in_par Σ g φ Σ0 hm wf0 e)). Qed.
 End GenericSound.
 
 (** ** Fixpoints
@@ -1303,35 +1318,22 @@ Proof.
   exact (hk mfix obs' _ _ _ ho (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)).
 Qed.
 
-Section GenericSoundChecked.
-Context {cf : checker_flags} (Sp : global_env -> universes_decl -> valuation -> Prop)
-  (hS : forall Σ φ v, satisfies v (global_ext_constraints (Σ, φ)) -> Sp Σ φ v).
-
-Lemma gm_sound_in_par (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
-  genv_model Sp Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) -> sound_par (Σ, φ) g.
-Proof.
-  intros hm wf0 e.
-  exact (gm_sound_in_fix_par Sp hS Σ g φ Σ0 hm wf0 e (fix_blocks_of_checks (Σ, φ) g (kernel_fix_checks_ok Σ))).
-Qed.
-
-Lemma gm_sound_in (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
-  genv_model Sp Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
-  (forall Γ t T, (Σ, φ) ⨾ Γ ⊢ t : T -> Pty (Σ, φ) g Γ t T) ×
-  (forall Γ  t u A, (Σ, φ) ⨾ Γ ⊢ t ≡ u : A -> Pcm (Σ, φ) g Γ  t u A).
-Proof. intros hm wf0 e. exact (fst (gm_sound_in_par Σ g φ Σ0 hm wf0 e)). Qed.
-End GenericSoundChecked.
+(** The structural guard provides the guard facts. *)
+Definition structural_guard_sound {cf : checker_flags} : guard_sound :=
+  {| gs_fix := fun Σ g => fix_blocks_of_checks Σ g (kernel_fix_checks_ok Σ.1);
+     gs_cofix := fun Σ Γ mfix h => PCUICGuardCorrectProofs.structural_cofix_guard_false _ _ _ h |}.
 
 Lemma sound_in {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
   (forall Γ t T, (Σ, φ) ⨾ Γ ⊢ t : T -> Pty (Σ, φ) (genv_of Σ.(declarations)) Γ t T) ×
   (forall Γ  t u A, (Σ, φ) ⨾ Γ ⊢ t ≡ u : A ->
      Pcm (Σ, φ) (genv_of Σ.(declarations)) Γ  t u A).
-Proof. intros m. exact (gm_sound_in _ (fun _ _ _ _ => I) Σ (genv_of Σ.(declarations)) φ Σ0 (env_gm _ m)). Qed.
+Proof. intros m. exact (gm_sound_in _ (fun _ _ _ _ => I) structural_guard_sound Σ (genv_of Σ.(declarations)) φ Σ0 (env_gm _ m)). Qed.
 
 Lemma sound_in_par {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
   sound_par (Σ, φ) (genv_of Σ.(declarations)).
-Proof. intros m. exact (gm_sound_in_par _ (fun _ _ _ _ => I) Σ (genv_of Σ.(declarations)) φ Σ0 (env_gm _ m)). Qed.
+Proof. intros m. exact (gm_sound_in_par _ (fun _ _ _ _ => I) structural_guard_sound Σ (genv_of Σ.(declarations)) φ Σ0 (env_gm _ m)). Qed.
 
 Lemma neq_negb (x y : kername) : x <> y -> negb (y == x).
 Proof. intros h. destruct (eqb_spec y x); [congruence|reflexivity]. Qed.
@@ -1551,7 +1553,8 @@ Section Gen.
 Context {g : genv} (Sp : global_env -> universes_decl -> valuation -> Prop)
   (hS : forall Σ φ v, satisfies v (global_ext_constraints (Σ, φ)) -> Sp Σ φ v)
   (hSu : forall univs d rest retro φ v,
-     Sp (mk_global_env univs (d :: rest) retro) φ v -> Sp (mk_global_env univs rest retro) φ v).
+     Sp (mk_global_env univs (d :: rest) retro) φ v -> Sp (mk_global_env univs rest retro) φ v)
+  (GS : forall cf : checker_flags, @guard_sound cf).
 
 (** What an inductive block, checked against the environment [Σr] before
     it, provides: its terms are in scope, its constructors' arguments are
@@ -2262,7 +2265,7 @@ Lemma block_ok_arities {cf : checker_flags} univs retro kn mdecl rest :
   block_ok (mk_global_env univs rest retro) g kn (arities_decl mdecl).
 Proof.
   intros wfr IH hud hoi.
-  destruct (gm_sound_in Sp hS _ _ (ind_universes mdecl) _ IH wfr eq_refl) as [snd _].
+  destruct (gm_sound_in Sp hS (GS _) _ _ (ind_universes mdecl) _ IH wfr eq_refl) as [snd _].
   have hp := wfl_tclosed _ _ snd _ (onParams hoi).
   split.
   - exact hud.
@@ -2577,7 +2580,7 @@ Proof.
                      hd' hinf hu hv hx) as [h].
          exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_tclosed _ _ _ _ _ _ hra (gm_idxcl _ _ _ IH _ _ _ hd'))
                   (penv_agree _ _ _ _ _ _ (fstS ha)) h).
-  - intros Γ0 mfix0 [_ [hcg _]]. exact (PCUICGuardCorrectProofs.structural_cofix_guard_false _ _ _ hcg).
+  - intros Γ0 mfix0 [_ [hcg _]]. exact (gs_cofix (GS _) _ _ _ hcg).
   - exact (gm_uniq _ _ _ hma).
   - exact (gm_prim_free _ _ _ hma).
   - intros ind m idecl vr u u' v args hd hvr hu hu' hv hag hpf hpf'.
@@ -2722,7 +2725,7 @@ Lemma block_ok_arities {cf : checker_flags} univs retro kn mdecl rest :
   on_inductive (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes)) kn mdecl ->
   block_ok (mk_global_env univs rest retro) kn (arities_decl mdecl).
 Proof.
-  intros w m. exact (GM.block_ok_arities (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I) univs retro kn mdecl rest w (env_gm _ m)).
+  intros w m. exact (GM.block_ok_arities (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I) (@structural_guard_sound) univs retro kn mdecl rest w (env_gm _ m)).
 Qed.
 
 Lemma gV_agree_rest' univs retro kn m m' rest R :
@@ -2750,7 +2753,7 @@ Lemma arities_rec_sound_source_par {cf : checker_flags} (completed : bool) univs
     (gAr_source completed rest kn mdecl X).
 Proof.
   intros w f m m'.
-  exact (GM.arities_rec_sound_source_par (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I) completed univs retro kn mdecl rest φ X w f (env_gm _ m) (env_gm _ m')).
+  exact (GM.arities_rec_sound_source_par (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I) (@structural_guard_sound) completed univs retro kn mdecl rest φ X w f (env_gm _ m) (env_gm _ m')).
 Qed.
 
 Lemma arities_rec_sound_source {cf : checker_flags} (completed : bool) univs retro kn mdecl rest φ (X : vfam) :
@@ -2779,7 +2782,7 @@ Lemma arities_rec_sound_source {cf : checker_flags} (completed : bool) univs ret
       (gAr_source completed rest kn mdecl X) Γ  t u A).
 Proof.
   intros w f m m'.
-  exact (GM.arities_rec_sound_source (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I) completed univs retro kn mdecl rest φ X w f (env_gm _ m) (env_gm _ m')).
+  exact (GM.arities_rec_sound_source (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I) (@structural_guard_sound) completed univs retro kn mdecl rest φ X w f (env_gm _ m) (env_gm _ m')).
 Qed.
 
 Lemma arities_rec_sound {cf : checker_flags} univs retro kn mdecl rest φ (X : vfam) :
@@ -2808,7 +2811,7 @@ Lemma arities_rec_sound {cf : checker_flags} univs retro kn mdecl rest φ (X : v
       (gAr rest kn mdecl X) Γ  t u A).
 Proof.
   intros w f m m'.
-  exact (GM.arities_rec_sound (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I) univs retro kn mdecl rest φ X w f (env_gm _ m) (env_gm _ m')).
+  exact (GM.arities_rec_sound (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I) (@structural_guard_sound) univs retro kn mdecl rest φ X w f (env_gm _ m) (env_gm _ m')).
 Qed.
 
 

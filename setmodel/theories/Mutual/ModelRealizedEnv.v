@@ -12,7 +12,6 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets ModelFixOk ModelBlocks.
 Module ModelRealizedEnv (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelBlocks.ModelBlocks Z C.
@@ -81,12 +80,12 @@ Proof. exact (gm_indices _ (fun _ _ _ h => h) Σ g φ Σ0). Qed.
 
 Theorem realized_sound_in_par {cf : checker_flags} (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
  realized_env_model Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) -> sound_par (Σ, φ) g.
-Proof. exact (gm_sound_in_par _ (fun _ _ _ h => h) Σ g φ Σ0). Qed.
+Proof. exact (gm_sound_in_par _ (fun _ _ _ h => h) structural_guard_sound Σ g φ Σ0). Qed.
 Theorem realized_sound_in {cf : checker_flags} (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
  realized_env_model Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
  (forall Γ t T, (Σ, φ) ⨾ Γ ⊢ t : T -> Pty (Σ, φ) g Γ t T) ×
  (forall Γ  t u A, (Σ, φ) ⨾ Γ ⊢ t ≡ u : A -> Pcm (Σ, φ) g Γ  t u A).
-Proof. exact (gm_sound_in _ (fun _ _ _ h => h) Σ g φ Σ0). Qed.
+Proof. exact (gm_sound_in _ (fun _ _ _ h => h) structural_guard_sound Σ g φ Σ0). Qed.
 
 (** These consistency consequences require the complete semantic contract.
     They do not claim that arbitrary nested declarations already construct it. *)
