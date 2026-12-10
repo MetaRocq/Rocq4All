@@ -2,10 +2,9 @@
 (* run 212: libraries required by the merged modules below *)
 Require MetaRocq.Utils.utils MetaRocq.Common.config MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping.
 Require MetaRocq.PCUIC.Conversion.PCUICUnivSubstitutionConv MetaRocq.PCUIC.PCUICPositivityDefault.
-Require MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp MetaRocq.SetModel.Core.SetTheory MetaRocq.SetModel.Core.SetLogic.
-Require MetaRocq.SetModel.Nested.ModelNestedMutualRealization MetaRocq.SetModel.Nested.NestedFiniteTarget.
-Require MetaRocq.SetModel.Nested.NestedFiniteTargetReading MetaRocq.SetModel.Nested.NestedMutualDeclarations.
-Require MetaRocq.SetModel.Nested.NestedMutualChecking.
+Require MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
+Require MetaRocq.SetModel.Nested.ModelNestedMutualRealization.
+Require MetaRocq.SetModel.Nested.NestedFiniteTargetReading.
 Require Stdlib.ssr.ssreflect.
 
 Module ModelNestedFiniteTarget.

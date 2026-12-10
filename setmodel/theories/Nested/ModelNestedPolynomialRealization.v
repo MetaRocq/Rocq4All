@@ -2,8 +2,7 @@
 (* run 212: libraries required by the merged modules below *)
 Require Stdlib.ssr.ssreflect MetaRocq.Utils.utils MetaRocq.Common.config MetaRocq.PCUIC.PCUICAst.
 Require MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICPositivityDefault.
-Require MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp MetaRocq.SetModel.Core.SetTheory MetaRocq.SetModel.Core.SetLogic.
-Require MetaRocq.SetModel.Nested.NestedFixedPoint MetaRocq.SetModel.Nested.NestedFiniteTarget.
+Require MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
 (** The parameter/self cases of the paper's structural views share one
     constructor algebra. This module retains all constructor tags and field
     positions; it does not assume that a source container has already been

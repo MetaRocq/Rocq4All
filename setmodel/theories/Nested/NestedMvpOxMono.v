@@ -3,9 +3,9 @@ From Stdlib Require Import List ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config Universes BasicAst.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils.
-From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpIContainer NestedMutualSyntax NestedMutualDeclarations
- NestedSupportedTarget NestedMvpCompile ModelNestedBlockRealization NestedMvpInfer NestedMvpILead NestedMvpConv NestedMvpCvLead NestedMvpInferX.
-From MetaRocq.SetModel Require Import NestedMvpTarget NestedMvpShare NestedMvpShareChecks.
+From MetaRocq.SetModel Require Import NestedMvpIContainer
+ NestedMvpCompile NestedMvpInfer.
+From MetaRocq.SetModel Require Import NestedMvpTarget.
 
 (** * Run 35: the flag record and the eighth switch [mvp_ox]
 
