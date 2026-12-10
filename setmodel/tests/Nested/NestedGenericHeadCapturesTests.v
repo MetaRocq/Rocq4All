@@ -168,7 +168,7 @@ From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SetModel Require Import NestedMutualDeclarations NestedMutualDeclarationsTests
  NestedMutualSyntaxTests NestedCapturePruning NestedCapturePruningTests NestedPositivityExpansion
  NestedExpansionNumbering NestedGenericPositivity NestedGenericExpansion NestedGenericCopyCaptures NestedGenericHeadCaptures NestedCaptureReduction.
-Import MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.NestedCaptureReduction.NestedCaptureZeta.
+Import MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadTranslation MetaRocq.SetModel.Nested.NestedCapturePruning.NestedHeadCaptureSupport MetaRocq.SetModel.Nested.Pipeline.NestedCaptureReduction.NestedCaptureZeta.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Definition ngh_parent := mkInd (MPfile [],"ancestor") 0.

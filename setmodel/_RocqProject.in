@@ -28,7 +28,7 @@ theories/Mutual/SupportedPositivity.v
 theories/Mutual/GuardShape.v
 theories/Mutual/Instance/GuardInst.v
 theories/Nested/NestedMutualSyntax.v
-theories/Nested/NestedPositivitySelection.v
+theories/Nested/Pipeline/NestedPositivitySelection.v
 theories/Nested/NestedUniformInstantiation.v
 theories/Nested/Pipeline/NestedParameterLetInstantiation.v
 theories/Nested/NestedGenericPositivity.v
@@ -37,13 +37,13 @@ theories/Nested/NestedPositivityExpansion.v
 theories/Nested/NestedExpansionNumbering.v
 theories/Nested/NestedMutualDeclarations.v
 theories/Nested/NestedCapturePruning.v
-theories/Nested/NestedCaptureMinimality.v
-theories/Nested/NestedCaptureIndependence.v
-theories/Nested/NestedCaptureReduction.v
+theories/Nested/Pipeline/NestedCaptureMinimality.v
+theories/Nested/Pipeline/NestedCaptureIndependence.v
+theories/Nested/Pipeline/NestedCaptureReduction.v
 theories/Nested/Pipeline/NestedCopyCaptures.v
 # Capture route (historical, not on the route-(B) critical path, see
 # NESTED_MODEL_HANDOFF.md "Generalization plan" G0): R2/R3 and capture certificates.
-theories/Nested/NestedCaptureCertificates.v
+theories/Nested/Pipeline/NestedCaptureCertificates.v
 # End of capture route.
 theories/Nested/Pipeline/NestedGenericCopyCaptures.v
 theories/Nested/Pipeline/NestedGenericHeadCaptures.v
