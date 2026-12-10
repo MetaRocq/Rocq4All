@@ -68,7 +68,7 @@ Local Definition cumulative :=
   | TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.custom_unfolding policy =>
       TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_sorted_cumul
         TemplateNatContextStage.arithmetic_oracle_fuel declarations universes policy valid_sort valid_instance
-  | _ => R.cumulative declarations universes valid_sort valid_instance unfolds
+  | _ => TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.cumulative declarations universes valid_sort valid_instance unfolds
   end.
 
 Local Definition bind_some {A B} (input : partial (option A))
@@ -738,7 +738,7 @@ Local Definition check_hinted (locals : K.context) (closed : closing locals)
           TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_sorted_cumul_hinted
             TemplateNatContextStage.arithmetic_oracle_fuel declarations universes policy valid_sort valid_instance
             (closing_hint locals closed) (closing_hint_valid locals closed)
-      | _ => R.cumulative declarations universes valid_sort valid_instance unfolds
+      | _ => TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.cumulative declarations universes valid_sort valid_instance unfolds
       end locals actual expected) (fun result =>
       p_ret (match result with Some true => Some tt | _ => None end))).
 
