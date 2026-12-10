@@ -12,7 +12,6 @@ theories/Nested/Pipeline/ModelNested.v
 theories/Nested/Pipeline/ModelNestedRose.v
 theories/Core/ModelPCUICLemmas.v
 theories/Core/ModelInterp.v
-theories/Core/ModelQuot.v
 theories/Core/ModelTelescope.v
 theories/Nested/Pipeline/ModelNestedUniformTelescope.v
 theories/Nested/Pipeline/ModelNestedParameterLets.v
