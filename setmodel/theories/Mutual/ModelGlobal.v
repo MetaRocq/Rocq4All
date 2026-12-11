@@ -1618,7 +1618,7 @@ Section Rec.
     set (w := subst_instance_valuation u v) in *.
     have hg0 := block_base_ok (g) kn m gok.
     have hnp := rec_npars _ _ hn.
-    have hpos := bo_pos _ _ _ _ bo.
+    have hpos := ctor_mono_of_postel g0 kn m hnp (bo_pos _ _ _ _ bo).
     assert (hfit : (if m.(ind_npars) <=? #|args| then TrueS else FalseS) ∧
                    tsat (gV g0 kn m L) w (ptel m) junk (firstn m.(ind_npars) args)).
     { destruct hpre as [[hle hp]|[x hx]]; [split; [exact hle|exact hp]|].
@@ -1663,7 +1663,7 @@ Section Rec.
     intros em hn hx. rw (block_step_rec g kn m hno) in hx |- *.
     rw ind_sem_v_eq. cbn [g_ind gV] in hx. rw em eqb_refl in hx.
     have hg0 := block_base_ok (g) kn m gok.
-    destruct (fib_lfp_params g0 kn m hg0 (rec_npars _ _ hn) rec_hpar (bo_pos _ _ _ _ bo)
+    destruct (fib_lfp_params g0 kn m hg0 (rec_npars _ _ hn) rec_hpar (ctor_mono_of_postel g0 kn m (rec_npars _ _ hn) (bo_pos _ _ _ _ bo))
                 _ _ idecl args x hn hx) as [h1 [h2 [h3 h4]]].
     split; [split; [exact h1|exact h2]|split; [exact h3|exact h4]].
   Qed.
@@ -1690,13 +1690,13 @@ Section Rec.
     cbn [g_ind gV inductive_mind inductive_ind] in hx. rw eqb_refl in hx.
     apply ZFincomp in hx. destruct hx as [_ hx].
     have hg0 := block_base_ok (g) kn m gok.
-    have hpos := bo_pos _ _ _ _ bo.
     destruct (nth_error m.(ind_bodies) 0) as [idecl0|] eqn:hn0.
     2:{ assert (hnil : m.(ind_bodies) = []) by (destruct (ind_bodies m); [reflexivity|discriminate]).
         assert (hf : vfam_le (blockΨ g0 kn m (fun _ _ _ _ => FalseS)) (fun _ _ _ _ => FalseS)).
         { intros w1 j1 a1 x1. unfold blockΨ. rw hnil. destruct j1; intros h; exact h. }
         destruct (block_lfp_least g0 kn m (fun _ _ _ _ => FalseS) (fun _ _ _ _ _ _ h => h) hf _ _ _ _ hx). }
     have hnp := rec_npars _ _ hn0.
+    have hpos := ctor_mono_of_postel g0 kn m hnp (bo_pos _ _ _ _ bo).
     set (w := subst_instance_valuation u v) in *.
     pose (R := fun w1 j1 a1 x1 => L w1 j1 a1 x1 ∧ (vagree w1 w -> P j1 a1 x1)).
     assert (hRi : vfam_inv R).
@@ -1713,7 +1713,7 @@ Section Rec.
         apply in_ind_sem_v in hxs. destruct hxs as [k [bs [ex hfit]]].
         destruct (Nat.leb_spec m.(ind_npars) #|a1|) as [hle'|]; [|destruct hle].
         have hpv : #|firstn (ind_npars m) a1| = ind_npars m by (rw length_firstn; lia).
-        have hfitL := ctor_fits_vmono g0 kn m hnp hpos R L w j1 idecl _ _ k bs hRl hn hpv hp hfit.
+        have hfitL := hpos R L w j1 idecl _ _ k bs hRl hn hpv hp hfit.
         have hpL := tsat_agree _ _ _ _ _ _ _ _ (rec_hpar R L w) (fun _ => eqS_refl _) hp.
         unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk; [|destruct hfit].
         destruct hfit as [_ [hts _]].
@@ -1761,7 +1761,7 @@ Section Rec.
   Proof.
     intros em hn hc hx. rw (block_step_rec g kn m hno) in hx. cbn [g_ind gV] in hx. rw em eqb_refl in hx.
     have hg0 := block_base_ok (g) kn m gok.
-    destruct (fib_lfp_params g0 kn m hg0 (rec_npars _ _ hn) rec_hpar (bo_pos _ _ _ _ bo) _ _ idecl args x hn hx)
+    destruct (fib_lfp_params g0 kn m hg0 (rec_npars _ _ hn) rec_hpar (ctor_mono_of_postel g0 kn m (rec_npars _ _ hn) (bo_pos _ _ _ _ bo)) _ _ idecl args x hn hx)
       as [_ [_ [h _]]].
     apply in_ind_sem_v in h. destruct h as [k [bs [_ hf]]].
     unfold ctor_fits in hf. rw hc in hf. destruct k; destruct hf.

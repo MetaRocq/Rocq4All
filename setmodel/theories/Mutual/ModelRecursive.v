@@ -649,10 +649,6 @@ Section Block.
 
   Context (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
   Context (hpar : forall R R' w, tagree (gV R) w (gV R') w (ptel mdecl)).
-  Context (hpos : forall j idecl k cdecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
-    nth_error idecl.(ind_ctors) k = Some cdecl ->
-    postel kn mdecl j (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl j cdecl)).
-
   Lemma gV_agree R R' : genv_agree (fun c => negb (kn == c)) (gV R) (gV R').
   Proof.
     have fr : forall c, negb (kn == c) -> (c == kn) = false.
@@ -667,6 +663,23 @@ Section Block.
   Proof.
     intros hR ind args hk. cbn. rw hk eqb_refl. apply fib_mono. apply hR.
   Qed.
+
+  (** The block's constructors grow with the family: what the fixed point
+      needs of positivity ([blockΨ_mono]).  Every block whose constructors
+      are positive in the syntactic sense [postel] has it
+      ([ctor_fits_vmono]); a block nested through a container has it from
+      the container's accessibility (design note R243). *)
+  Definition ctor_mono : SProp :=
+    forall R R' w j idecl pv iv k bs,
+      vfam_le R R' -> nth_error mdecl.(ind_bodies) j = Some idecl ->
+      #|pv| = mdecl.(ind_npars) ->
+      tsat (gV R) w (ptel mdecl) junk pv ->
+      ctor_fits (gV R) w mdecl idecl pv iv k bs -> ctor_fits (gV R') w mdecl idecl pv iv k bs.
+
+  Section PosMono.
+  Context (hpos : forall j idecl k cdecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    postel kn mdecl j (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl j cdecl)).
 
   Lemma ctor_fits_vmono R R' w j idecl pv iv k bs :
     vfam_le R R' -> nth_error mdecl.(ind_bodies) j = Some idecl ->
@@ -707,6 +720,12 @@ Section Block.
       exact (map_interp_ext _ _ _ _ _ (hen (gV R))).
   Qed.
 
+  Lemma ctor_mono_of_postel : ctor_mono.
+  Proof. exact ctor_fits_vmono. Qed.
+  End PosMono.
+
+  Context (hmono : ctor_mono).
+
   Lemma blockΨ_mono R R' : vfam_le R R' -> vfam_le (blockΨ R) (blockΨ R').
   Proof.
     intros hR w j args x. unfold blockΨ.
@@ -716,7 +735,7 @@ Section Block.
     - apply in_ind_sem_v in hx. apply in_ind_sem_v.
       destruct hx as [k [bs [e hfit]]]. exists k. exists bs. split; [exact e|].
       destruct (Nat.leb_spec mdecl.(ind_npars) #|args|) as [hl|hl]; [|destruct hle].
-      apply (ctor_fits_vmono R R' w j idecl _ _ k bs hR hj); [rw length_firstn; lia|exact hp|exact hfit].
+      apply (hmono R R' w j idecl _ _ k bs hR hj); [rw length_firstn; lia|exact hp|exact hfit].
   Qed.
 
   Lemma block_lfp_closed : vfam_le (blockΨ block_lfp) block_lfp.
@@ -853,7 +872,7 @@ Section Block.
           unfold blockΨ. rw hj.
           split; [exact hle|split; [exact hfit'|split; [|exact hpo]]].
           apply in_ind_sem_v. exists k. exists bs. split; [exact e|].
-          exact (ctor_fits_vmono Rirr _ w' j idecl _ _ k bs Rirr_le hj hlen hp' hfit2).
+          exact (hmono Rirr _ w' j idecl _ _ k bs Rirr_le hj hlen hp' hfit2).
         + apply (hbnd Rirr Rirr_inv Rirr_le Rirr_fib w' j idecl args hG' hj hle' hp').
           apply in_ind_sem_v. exists k. exists bs. split; [exact e|exact hfit2].
     Qed.
