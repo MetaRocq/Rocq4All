@@ -1,3 +1,30 @@
+**RESUME HERE (run 242, 2026-12-11).** Base 40a8525c6. **Direct route for nested inductives, step 2.** This run proves that positive argument types are accessible (`acc_of_cpa`), adds parallel nested-aware records (`postel_n`, `block_ok_n`), and identifies `block_lfp` with the least tuple of an accessible operator. T3 (`env_model_cons_n`/`positivity_sound_n`) was STOPPED: it needs a change to `block_ok`/`hpos`, see `design/R242-nested-block.md` §4. No existing statement changed. Details are in `design/R242-nested-block.md`.
+- Commits (author tabareau, no trailer):
+  - 27b113d8b (T0): the layer checks r218/r220/r224 count only files listed in `_RocqProject.in`. Run 241's "25 before and after" came from an untracked `ModelFixNested.v` that was on disk when the check ran.
+  - 1b242b76e (T1): `theories/Mutual/ModelAccPos.v`, containing `opT`, `accd`, `apos`, `acc_of_mpos`, `nest_sem`, `red_sem`, `acc_of_cpa`, `container_inv`, `acc_nested1`.
+  - 2bd63c742 (T2): `ModelBlockN.v` (`postel_n`, `postel_n_of_postel`, `nested_tel`, `postel_n_of_cpc`, `block_ok_n`, `block_ok_n_of_plain`) and `ModelBlockLfp.v` (`lfp_factors`, `block_lfp_at`, `block_lfp_T`, `block_lfp_small`, `block_is_lfp_of_step`). This commit put `ModelAccPos` into the main Include chain via `ModelAbsTyped`.
+  - 58caaa3d2 (T4): `tests/Mutual/ModelBlockNTests.v` (rose through list: `rose_field_apos`, `rose_postel_n`, `plain_is_n`), registered in `_RocqTests.in` and in the `EXTERNAL` dict of `tools/check-build-coverage.py`.
+  - 08de3f255 (T2 perf fix): the 2bd63c742 chain edit cost up to +16% downstream, so it was undone. `ModelAbsTyped` is back to base. The bodies of `ModelFixNested`/`ModelAccPos` are now functors `ModelFixNestedF`/`ModelAccPosF` over `Module Type FixOkT`. `ModelBlockN` includes `ModelAccPosF Z` on top of `ModelGlobal`. The modules `ModelFixNested`/`ModelAccPos` are kept with the same contents.
+  - This docs commit: `design/R242-nested-block.md`, README (Mutual 28).
+- Open:
+  - T3 minimal change, (a)/(b)/(c) in R242 §4, needs approval.
+  - Building `Ψ`/`Φ` from `postel_n` (`acc_tagsum`/`acc_sigma`) and discharging `lfp_decodes`.
+  - B1: deriving `container_inv` from an already-modelled block.
+  - B2: deriving `nest_sem` at a `cpa_nested` derivation (abstraction/instantiation soundness).
+  - `red_sem`: invariance of `interp` under `positivity_red`.
+  - Guard obligations under containers.
+- Verification (measured, final tree):
+  - make -j8 0, `make -f Makefile.rocq -q real-all` 0, make tests 0; coverage lists no setmodel file.
+  - PA10 and no-inductives PA byte-identical.
+  - coredep 18/0, mutualdep 28/0, pipelinedep 75/218/0.
+  - Statement script vs base: 0 changed, 0 missing.
+  - `rm -f tests-long/*.vo; make -j8 long-test-typing long-test-cs`: exit 0 (2040 s, max 5.1 GB, load 4.8–5.5).
+  - Native: the closure of the driver's Require graph includes `ModelFixNested`/`ModelAccPos`. The r231 build (incremental, from the run-238 ext state) printed `changed files: 4`. `OCAMLRUNPARAM=o=120 ty.exe g top` gives gate fails={7,12,15,25} (25.4 s) and cert fails={} nkeys=41 keyfails={} (16.2 s).
+- Perf (3 interleaved rounds, user median, final tree vs base, load 4.1–6.2):
+  - `ModelFixNested` +8.1% (2.83 → 3.06 s; its body moved into a functor, and only new files depend on it).
+  - `ModelAbsTyped` −0.2%, `ModelGlobal` +0.1%, `ModelNestedEnv` +0.3%, `NestedEnvConsistency` +0.4%, `ModelNestedEnvTests` +0.2%.
+  - KbxNp −0.2%, BornSelf +0.3%, BornFold −0.3%, BornFoldK −0.1%, BornEnv −0.1%.
+
 **RESUME HERE (run 241, 2026-12-11).** Base c0bc409f2. **Direct route for nested inductives, step 1: the accessibility library and the nested recursion hypothesis landed as NEW files only.** No existing statement changed. What remains is in `design/R241-direct-route.md`.
 - Commits (author tabareau, no trailer):
   - 5aebd1e52 (T1): `theories/Core/ModelAccess.v` (1282 lines, Core, plain IZFU, Includes `ModelWfRec` and reuses its `rval`) and `tests/Core/ModelAccessTests.v` (rose trees). Tuples are `ZFSet -> ZFSet` indexed by sets, and occurrences are codes `⟨i;y⟩`. Contents:
