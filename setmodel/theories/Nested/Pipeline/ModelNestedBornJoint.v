@@ -599,6 +599,21 @@ End GroupJoint.
     [gt], [tg], [mt], [caps]) do not move along the fold; only the current
     genv [g] does.  The key data [Kf]/[adm] depend on the valuation, the
     instance and the parameters, as [born_fam_Kf]/[born_fam_adm]. *)
+(** g_ind-only agreement: all a born group reads of the current genv. *)
+Definition gind_agree {cf : checker_flags} (P : kername -> bool) (g g' : genv) : SProp :=
+ forall ind u v args, P ind.(inductive_mind) -> g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args.
+
+Lemma gind_agree_of_genv {cf : checker_flags} (P : kername -> bool) g g' : genv_agree P g g' -> gind_agree P g g'.
+Proof. intros [_ [ai _]]. exact ai. Qed.
+
+Lemma gind_agree_trans {cf : checker_flags} (P : kername -> bool) g1 g2 g3 :
+ gind_agree P g1 g2 -> gind_agree P g2 g3 -> gind_agree P g1 g3.
+Proof. intros a b ind u v args h. exact (trans (a ind u v args h) (b ind u v args h)). Qed.
+
+Lemma gind_agree_mono {cf : checker_flags} (P Q : kername -> bool) g1 g2 :
+ (forall c, Q c = true -> P c = true) -> gind_agree P g1 g2 -> gind_agree Q g1 g2.
+Proof. intros s a ind u v args h. exact (a ind u v args (s _ h)). Qed.
+
 Section GroupField.
 Context {cf : checker_flags} (Σt : global_env) (kn : kername) (gt : genv) (tg : kername)
  (mt : mutual_inductive_body) (caps : nat -> nat) (nb : nat)
@@ -617,10 +632,10 @@ Definition born_group_field (g : genv) : SProp :=
 (** (b) The field is preserved by any step that keeps the interpretation
     of the born name and of the container names. *)
 Lemma born_group_field_transport (g1 g2 : genv) (P : kername -> bool) :
- P kn = true -> (forall k, P (kc k) = true) -> genv_agree P g1 g2 ->
+ P kn = true -> (forall k, P (kc k) = true) -> gind_agree P g1 g2 ->
  born_group_field g1 -> born_group_field g2.
 Proof.
- intros pk pc [_ [ai _]] [al re]. split.
+ intros pk pc ai [al re]. split.
  - intros j u v a lt. exact (trans (sym (ai (mkInd kn j) u v a pk)) (al j u v a lt)).
  - intros φ ut v ins val Bs hl fit k cs b j Is ad eb. refine (trans (re φ ut v ins val Bs hl fit k cs b j Is ad eb) _).
    unfold kcont, iblock_original. exact (ai (mkInd (kc k) b) (uc k) v _ (pc k)).
@@ -655,7 +670,7 @@ Arguments bgr_copies {cf P g}. Arguments bgr_m {cf P g}. Arguments bgr_Kf {cf P 
 Definition born_groups {cf : checker_flags} (P : kername -> bool) (g : genv) : Type := list (born_group P g).
 
 Definition born_group_transport {cf : checker_flags} (P P' : kername -> bool) (g1 g2 : genv)
- (sub : forall c, P c = true -> P' c = true) (ag : ModelSets.Box (genv_agree P g1 g2)) (G : born_group P g1) :
+ (sub : forall c, P c = true -> P' c = true) (ag : ModelSets.Box (gind_agree P g1 g2)) (G : born_group P g1) :
  born_group P' g2.
 Proof.
  destruct ag as [ag]. destruct G as [Σt kn gt tg mt caps nb K kc cmd selc uc copies m Kf adm shc cc al [pk pc] fld].
@@ -667,7 +682,7 @@ Proof.
 Defined.
 
 Definition born_groups_transport {cf : checker_flags} (P P' : kername -> bool) (g1 g2 : genv)
- (sub : forall c, P c = true -> P' c = true) (ag : ModelSets.Box (genv_agree P g1 g2)) (Gs : born_groups P g1) :
+ (sub : forall c, P c = true -> P' c = true) (ag : ModelSets.Box (gind_agree P g1 g2)) (Gs : born_groups P g1) :
  born_groups P' g2 := map (born_group_transport P P' g1 g2 sub ag) Gs.
 
 End ModelNestedBornJoint.
