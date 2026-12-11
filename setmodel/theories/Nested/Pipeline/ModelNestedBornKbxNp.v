@@ -182,6 +182,11 @@ Include ModelNestedBornKbx.ModelNestedBornKbx Z C.
 Import FX FX.BX FX.BX.BF FX.BX.BF.KE FX.BX.BF.KE.KM FX.BX.BF.KE.KM.E FX.BX.BF.KE.KM.E.L FX.BX.BF.KE.KM.E.TauGenv FX.BX.BF.KE.KM.E.TauCorr FX.BX.BF.KE.KM.E.TauSource FX.BX.BF.KE.KM.E.BornTau FX.BX.BF.KE.KM.E.BornHcorr FX.BX.BF.KE.KM.E.BornNp.
 Import FX.BX.BF.KE.KM.E.TauGenvNp FX.BX.BF.KE.KM.E.TauCorrNp FX.BX.BF.KE.KM.E.BornCorrR FX.BX.BF.KE.KM.E.BornBlock.
 
+(** Run 236: a monomorphic block's only consistent instance is empty. *)
+Lemma born_np_mono_inst {cf : checker_flags} (Σ : global_env_ext) (ud : universes_decl) (u : Instance.t) :
+  ud = Monomorphic_ctx -> consistent_instance_ext Σ ud u -> #|u| = 0.
+Proof. intros ->. exact id. Qed.
+
 Section BornKbxNp.
 Context {orc : NestedMvpInfer.mvp_orc} {ft : NestedMvpCompile.mvp_ftab} {hxf : NestedMvpIContainer.mvp_hxf}.
 Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
@@ -328,7 +333,8 @@ Proof.
   - intros φ ut v hci hv Bs Bsl fit k cs b j Is ad hc.
     have eu : ind_universes mt = Monomorphic_ctx.
     { rw mt_univ /md /mvp_np_md. by case: (mvp_np_okb X). }
-    destruct ut as [|? ?]; [|move: hci; rw /consistent_instance_ext eu /=; discriminate].
+    have ut0 := born_np_mono_inst _ _ ut eu hci.
+    destruct ut as [|? ?]; [|discriminate].
     have hgt : genv_ok gt := rm_ok _ _ modeled.
     have dt : declared_minductive Σt tg mt.
     { rw /declared_minductive /lookup_env /=; now left. }

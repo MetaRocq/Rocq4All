@@ -527,6 +527,64 @@ Proof.
 Qed.
 End BKeyJoint.
 
+(** * Part 3b (run 236, G3): the backward key step whose field invariant
+    sees the indices supplied by the born links.  [bkey_bwd_step_RE]
+    (BornRealBwd) at [R := jlink Qn]: in the fixed/rec case, [hfrec] gets
+    [∃ Is', frec j Is' (interp g wc Ec tc) ∧ Qn j Is' a'] for the field's
+    own container environment [Ec]; the walk supplies [jlinks]. *)
+Section BKeyBwdJoint.
+Context {cf : checker_flags} (Σ : global_env) (g : genv) (modeled : realized_env_model Σ g)
+ (kc : kername) (cmd : mutual_inductive_body) (selc : nat -> bool) (shc : iblock_shape cmd selc)
+ (kt : kername) (mt : mutual_inductive_body) (selt : nat -> bool) (sht : iblock_shape mt selt)
+ φ v (valid : satisfies v (global_ext_constraints (Σ,φ)))
+ uc (instc : consistent_instance_ext (Σ,φ) cmd.(ind_universes) uc)
+ (ut : Instance.t) (caps : nat -> nat)
+ (copies : list nat) (m : nat) (Ks Bs cs : list ZFSet)
+ (caps_copies : forall b j, nth_error copies b = Some j -> caps j = m)
+ (cs_length : #|cs| = m)
+ (Ks_length : #|Ks| = cmd.(ind_npars)) (Ks_fit : pars_fit g cmd (subst_instance_valuation uc v) Ks)
+ (frec : nat -> list ZFSet -> ZFSet -> SProp).
+Let wc := subst_instance_valuation uc v.
+Let trel := tau_rel g kt mt selt caps ut v Bs.
+Local Abbreviation jlinkQ := (jlink g kc cmd selc kt mt selt v uc m frec).
+Local Abbreviation jlinksQ := (jlinks g kc cmd selc kt mt selt v uc m frec).
+Local Abbreviation bblocks_corr := (TauCopy.bblocks_corr g kc cmd selc kt mt selt v uc ut copies m Ks Bs cs frec).
+
+Lemma jlinks_RE Qn Tc : forall Tt Ec vs q,
+ jlinksQ Qn q Tc Tt Ec vs -> BornRealBwd.bfields_RE (jlinkQ Qn) q Tc Tt Ec vs.
+Proof.
+ induction Tc as [|d Tc IH]; intros [|e Tt] Ec [|a vs] q h; cbn in h |- *; try exact ttS.
+ destruct h as [h0 h1]. split; [exact h0|exact (IH _ _ _ _ h1)].
+Qed.
+
+Lemma bkey_bwd_step_jlinks (Pc : nested_pred (nat * (list ZFSet * ZFSet))) (Qn : nat -> list ZFSet -> ZFSet -> SProp) :
+ (forall q Ec tc tt b ic Is a',
+    classify_ifield kc selc (abstract_instance cmd.(ind_universes)) cmd.(ind_npars) q tc = ik_rec b ic ->
+    jlinkQ Qn q Ec tc tt a' -> Pc (b,(Is,a')) -> forall j, nth_error copies b = Some j ->
+    exS ZFSet (fun a => trel (j,(cs ++ Is,(a,a'))))) ->
+ (forall q Ec tc tt j it Is X a',
+    classify_ifield kc selc (abstract_instance cmd.(ind_universes)) cmd.(ind_npars) q tc = ik_fixed ->
+    classify_ifield kt selt (abstract_instance mt.(ind_universes)) mt.(ind_npars) (q + m) tt = ik_rec j it ->
+    exS (list ZFSet) (fun Is' => frec j Is' (interp g wc Ec tc) ∧ Qn j Is' a') ->
+    frec j Is X -> a' ∈ X -> exS ZFSet (fun a => trel (j,(Is,(a,a'))))) ->
+ bblocks_corr -> forall b Is y j,
+ (forall bc bt k cc ct values', nth_error cmd.(ind_bodies) b = Some bc -> nth_error mt.(ind_bodies) j = Some bt ->
+    nth_error bc.(ind_ctors) k = Some cc -> nth_error bt.(ind_ctors) k = Some ct ->
+    iblock_fields g kc cmd selc uc v Pc 0 (penv g wc cmd Ks) (List.rev cc.(cstr_args)) values' ->
+    y ≡ ⟨tag k;enc values'⟩ -> jlinksQ Qn 0 (List.rev cc.(cstr_args)) (skipn m (List.rev ct.(cstr_args))) (penv g wc cmd Ks) values') ->
+ iblock_operator g kc cmd selc uc v Ks Pc (b,(Is,y)) ->
+ nth_error copies b = Some j -> exS ZFSet (fun x => trel (j,(cs ++ Is,(x,y)))).
+Proof.
+ intros hstep hfrec corr b Is y j walk.
+ refine (BornRealBwd.bkey_bwd_step_RE g kc cmd selc shc kt mt selt sht v uc ut caps
+   copies m Ks Bs cs caps_copies cs_length frec Pc (jlinkQ Qn) hstep _ corr b Is y j
+   (fun bc bt k cc ct values' f1 f2 f3 f4 f5 f6 => jlinks_RE Qn _ _ _ _ 0 (walk bc bt k cc ct values' f1 f2 f3 f4 f5 f6))).
+ intros q Ec tc tt j' it Is' X a' c1 c2 r.
+ refine (hfrec q Ec tc tt j' it Is' X a' c1 c2 _).
+ move: r. rw /jlink c1 c2. exact (fun x => x).
+Qed.
+End BKeyBwdJoint.
+
 (** * Part 4: (a) on the real records — the joint recursor of a born
     group in CONTAINER form.  For every key copy, membership in the key's
     container is provable by a container-level step whose recursive fields

@@ -346,17 +346,20 @@ Proof. intros ind u v a h. cbn. rw h. reflexivity. Qed.
 Lemma born_offk_zeta kn g h kn' md : born_offk kn g h -> born_offk kn g (zeta_genv h kn' md).
 Proof. intros e ind u v a hi. exact (e ind u v a hi). Qed.
 
+Lemma born_offk_if kn g (c : bool) h1 h2 : born_offk kn g h1 -> born_offk kn g h2 -> born_offk kn g (if c then h1 else h2).
+Proof. by case: c. Qed.
+
 Ltac born_offk_t :=
   lazymatch goal with
-  | |- born_offk ?kn ?g ?g => apply born_offk_refl
-  | |- born_offk ?kn ?g (if ?b then _ else _) => destruct b; born_offk_t
+  | |- born_offk ?kn ?g ?g => exact (born_offk_refl kn g)
+  | |- born_offk ?kn ?g (if ?b then _ else _) => refine (born_offk_if _ _ _ _ _ _ _); born_offk_t
   | |- born_offk ?kn ?g (match ?x with Some _ => _ | None => _ end) => destruct x; born_offk_t
   | |- born_offk ?kn ?g (block_step ?g ?kn _) => apply born_offk_block
   | |- born_offk ?kn ?g (nested_step ?g ?kn _ _ _) => apply born_offk_nested
   | |- born_offk ?kn ?g (TauGenv.nested_tau_step ?g ?kn _ _ _ _) => apply born_offk_tau
   | |- born_offk ?kn ?g (zeta_genv _ _ _) => apply born_offk_zeta; born_offk_t
   | |- born_offk ?kn ?g (let x := _ in _) => cbv zeta; born_offk_t
-  | |- born_offk ?kn ?g ?h => let h' := eval red in h in change (born_offk kn g h'); born_offk_t
+  | |- born_offk ?kn ?g ?h => let h' := eval red in h in change_no_check (born_offk kn g h'); born_offk_t
   end.
 
 Lemma born_offk_step_nx {cf : checker_flags} {orc : mvp_orc} ncs g rest kn md :
