@@ -309,7 +309,7 @@ with `Prop` read as `sSProp` and the levels as `Level.lvar 0` and
   shape check, every `respect_ty` would be inhabited, and the reduction
   of `Quot.lift f h (Quot.mk r a)` to `f a` would be unsound for the
   intended semantics (nothing would tie `f` to the relation). The model's
-  `eq_shape` (`setmodel/theories/ConsistencySpec.v`) pins the same
+  `eq_shape` (`setmodel/theories/ModelAxiomDefinitions.v`) pins the same
   constructor. The Template check (`direct_eq_shape`) reads the index on
   the declaration as stored, open over the block's arity below the
   parameters; its soundness and completeness use the well-formedness of the
@@ -534,7 +534,7 @@ eliminator spine is stuck only on a stuck argument. Choices to check:
   `h` makes `f` constant on classes, read off `Eq` by `eq_elim`), and
   `Quot.ind` is a proof (`ModelSets` quotient section, `ModelSound.quot_val`,
   `ModelBlocks.quot_lift_facts`). In that model `Quot.sound` holds, so it
-  is a safe axiom: `ConsistencySpec.quot_sound_type` recognises exactly
+  is a safe axiom: `ModelAxiomDefinitions.quot_sound_type` recognises exactly
   `forall α r a b, r a b -> Quot.mk α r a = Quot.mk α r b` with both
   `Quot.mk` the constant of kind `QuotMk` at the same instance and `Eq` of
   `eq_shape`; `ModelAxioms.quot_sound_valid` proves it. The importer no
@@ -897,8 +897,8 @@ it at `8571bf412`.
 - **The direct Template environment checker** (3e).
 - **Consistency** for the recursor-shaped guard `structural_guard_checker`, in
   every model of an intuitionistic set theory with universes
-  (`setmodel/theories/ConsistencySpec.v`, `SupportedSpec.v`,
-  `CheckerConsistencySpec.v`; see
+  (`setmodel/theories/ModelAxiomDefinitions.v`, `SupportedSpec.v`,
+  `ModelCheckerConsistency.v`; see
   [setmodel/README.md](setmodel/README.md)).
 
 ### Assumed (the general completeness theorem's hypotheses)

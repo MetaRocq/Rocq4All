@@ -2,7 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst.
-From MetaRocq.SetModel Require Import ConsistencySpec.
+From MetaRocq.SetModel Require Import ModelAxiomDefinitions.
 
 (** * Example (checks the spec predicates, not [wf_ext]): the axioms
     [safe_axiom_type] admits

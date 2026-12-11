@@ -3,12 +3,12 @@ From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICTyping.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
+From MetaRocq.PCUIC Require Import PCUICRecursionSyntax.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelCase ModelAbsSyntax.
 
 (** * Replacing recursive calls, semantically
 
-    The semantics of [FixShape.abstract], which replaces the recursive calls
+    The semantics of [PCUICRecursionSyntax.RecursionSyntax.abstract], which replaces the recursive calls
     of a block's bodies by induction hypotheses: the untyped replacement
     lemma [abstract_sem], and the facts on application spines, blocks of
     fixpoints and matches that its typed version (the typed replacement
@@ -23,14 +23,14 @@ Set Default Goal Selector "!".
 
 (** ** Replacing recursive calls, semantically
 
-    [FixShape.abstract] maps a term in the context of a block's functions
+    [PCUICRecursionSyntax.RecursionSyntax.abstract] maps a term in the context of a block's functions
     and a branch's [nloc] variables to one in the context of the branch and
     [nih] induction hypotheses.  It preserves the value of the term when the
     two contexts agree on the variables they share and every call it
     replaces denotes what its replacement denotes ([hcall]). *)
 
 Lemma obind_inv {A B} (o : option A) (f : A -> option B) r :
-  FixShape.obind o f = Some r -> ∑ a, (o = Some a) × (f a = Some r).
+  PCUICRecursionSyntax.RecursionSyntax.obind o f = Some r -> ∑ a, (o = Some a) × (f a = Some r).
 Proof. destruct o as [a|]; cbn; [intros h; exact (a; (eq_refl, h))|discriminate]. Qed.
 
 Lemma map_option_out_map_inv {A B} (f : A -> option B) l l' :
@@ -67,9 +67,9 @@ Section AbsSem.
 
   Lemma agree_var k Eo Ea i :
     AgreeE k Eo Ea -> ((k + nloc <=? i) && (i <? k + nloc + nfix)) = false ->
-    interp g v Ea (FixShape.abstract_var nloc nfix nih k i) ≡ Eo i.
+    interp g v Ea (PCUICRecursionSyntax.RecursionSyntax.abstract_var nloc nfix nih k i) ≡ Eo i.
   Proof.
-    intros [h1 h2] hi. unfold FixShape.abstract_var.
+    intros [h1 h2] hi. unfold PCUICRecursionSyntax.RecursionSyntax.abstract_var.
     destruct (Nat.ltb_spec i k) as [hk|hk]; [exact (h1 i hk)|].
     destruct (Nat.ltb_spec i (k + nloc)) as [hl|hl]; cbn.
     - have e := hbase_loc _ _ h2 (i - k) ltac:(lia). cbn in e.
@@ -114,7 +114,7 @@ Section AbsSem.
     exact (fequal2 (fun x y => x :: y) h IH).
   Qed.
 
-  Abbreviation abs := (FixShape.abstract nloc nfix nih call).
+  Abbreviation abs := (PCUICRecursionSyntax.RecursionSyntax.abstract nloc nfix nih call).
 
   Definition AbsP (t : term) : Prop :=
     Box (forall k stk r Eo Ea so, abs k stk t = Some r -> AgreeE k Eo Ea -> StkRel Eo Ea so stk ->
@@ -307,10 +307,10 @@ Lemma abstract_nocall_sem g v nloc nfix nih BaseRel
   (hbase_loc : forall Bo Ba, BaseRel Bo Ba -> forall i, i < nloc -> Ba (nih + i) ≡ Bo i)
   (hbase_out : forall Bo Ba, BaseRel Bo Ba -> forall i, nloc + nfix <= i -> Ba (i - nfix + nih) ≡ Bo i)
   k stk t r Eo Ea so :
-  FixShape.abstract nloc nfix nih FixShape.no_call k stk t = Some r -> AgreeE BaseRel k Eo Ea ->
+  PCUICRecursionSyntax.RecursionSyntax.abstract nloc nfix nih PCUICRecursionSyntax.RecursionSyntax.no_call k stk t = Some r -> AgreeE BaseRel k Eo Ea ->
   StkRel g v Eo Ea so stk -> interp g v Ea r ≡ interp g v Eo (mkApps t so).
 Proof.
-  destruct (abstract_sem g v nloc nfix nih FixShape.no_call BaseRel hbase_ext hbase_loc hbase_out
+  destruct (abstract_sem g v nloc nfix nih PCUICRecursionSyntax.RecursionSyntax.no_call BaseRel hbase_ext hbase_loc hbase_out
               (fun _ _ _ _ _ _ _ e => ltac:(discriminate e)) t) as [h].
   exact (h k stk r Eo Ea so).
 Qed.

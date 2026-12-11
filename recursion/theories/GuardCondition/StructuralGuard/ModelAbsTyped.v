@@ -1,3 +1,4 @@
+From MetaRocq.Recursion.GuardCondition.StructuralGuard Require Import PCUICStructuralCallSyntax.
 (* Distributed under the terms of the MIT license. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
@@ -6,7 +7,13 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLi
   PCUICCases PCUICCtxInst.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelAbsSem ModelFix ModelFixOk ModelAbsSyntax.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelAbsSem ModelFix ModelAbsSyntax.
+From MetaRocq.Recursion.GuardCondition.StructuralGuard Require Import ModelFixOk.
+
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuardCorrect.
+
+#[local] Existing Instances PCUICStructuralGuard.structural_guard_checker
+  PCUICStructuralGuardCorrect.structural_guard_checker_correct.
 
 (** * Replacing recursive calls, semantically, relative to typing
 

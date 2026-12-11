@@ -1,17 +1,11 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require Import PCUICWfUniverses.
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config.
+From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICTyping
   PCUICWeakeningEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SafeChecker.GuardChecker Require PCUICStructuralGuard PCUICStructuralGuardCorrect.
-
-(* The model is about the structural guard [structural_guard_checker]: it
-   and its laws are instances in every file that loads this one. *)
-#[global] Existing Instances PCUICStructuralGuard.structural_guard_checker
-  PCUICStructuralGuardCorrect.structural_guard_checker_correct.
-
 (** * Lemmas about PCUIC that the model uses
 
     Upstream removed these from the PCUIC theories as unused there; the
@@ -70,3 +64,26 @@ Proof.
   eapply LevelSet.union_spec. apply LevelSet.union_spec in hin'.
   intuition auto.
 Qed.
+
+Section InstanceValuation.
+Context {cf : checker_flags} {gc : GuardChecker}
+  {pc : PositivityCriterion} {pst : PositivityStable}.
+
+Lemma instance_valuation_satisfies (Σ Σ0 : global_env) φ univs u v :
+  wf Σ0 -> Σ0.(universes) = Σ.(universes) -> on_udecl Σ.(universes) univs ->
+  consistent_instance_ext (Σ, φ) univs u ->
+  satisfies v (global_ext_constraints (Σ, φ)) ->
+  satisfies (subst_instance_valuation u v) (global_ext_constraints (Σ, univs)).
+Proof.
+  destruct Σ as [univs0 decls retro], Σ0 as [univs1 decls0 retro0]; cbn.
+  intros wfΣ -> hud hu hv.
+  change (satisfies (subst_instance_valuation u v)
+            (global_ext_constraints (mk_global_env univs0 decls0 retro0, univs))).
+  eapply satisfies_subst_instance; [|exact hv].
+  eapply (consistent_instance_valid_constraints (positivity_stable := pst)
+    (mk_global_env univs0 decls0 retro0)); [|exact hu].
+  split; [exact wfΣ|].
+  destruct univs as [|ctx]; [intros x hx; cbn in hx; clear -hx; ucsets|].
+  now apply on_udecl_on_udecl_prop.
+Qed.
+End InstanceValuation.

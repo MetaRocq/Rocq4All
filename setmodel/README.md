@@ -2,67 +2,80 @@
 
 This subproject proves that the kernel of `pcuic/` is consistent, by
 interpreting well-formed environments and typed terms in every model of an
-intuitionistic set theory with universes. It depends on `pcuic/` and on the
-structural guard in `safechecker/theories/GuardChecker/`, not on the checker. Build it
-with `make setmodel` from the repository root (which builds `safechecker`
-first); `make` (`make all`) builds it too.
+intuitionistic set theory with universes. Its generic proofs take positivity
+and guard interfaces from `recursion/theories/Specification/`. The terminal assembly selects syntactic positivity with the structural guard
+and an independently proved always-reject pair.
+Build it with `make setmodel` from the repository root (which builds
+`safechecker` first); `make` (`make all`) builds it too. SetModel and Recursion
+share a generated Rocq dependency graph, so this builds the Recursion
+specifications and concrete model instances required by SetModel without
+requiring unrelated Recursion tests. Source registration remains in their
+separate `_RocqProject.in` manifests.
 
 ## What is proved
 
-The two review-surface files state the theorems as module types; the files
-proving them implement those module types for every model of the set theory.
+The generic results are in
+[`ModelSemanticConsistency.v`](theories/ModelSemanticConsistency.v), using
+[`ModelSemanticSound.v`](theories/ModelSemanticSound.v) and the recursion
+specifications. They prove that a well-formed environment satisfying the
+explicit model restrictions and semantic axiom-validity premises has:
 
-- [`theories/ConsistencySpec.v`](theories/ConsistencySpec.v), proved in
-  `Consistency.v`. `ConsistencySig` (`Consistency`): for `wf_ext Σ`,
-  `only_supported Σ` and `axiom_free Σ` (no constant without a body but the
-  quotient constants), there is
-  no closed term of type `forall P : SProp, P` (`sprop_consistency`, with
-  `sprop_checker_flags`) nor of type `forall P : Prop, P` (`prop_consistency`,
-  with `prop_checker_flags`), and no closed term inhabits a declared inductive
-  type without constructors (`empty_inductive`, any flags).
-- [`theories/CheckerConsistencySpec.v`](theories/CheckerConsistencySpec.v),
-  proved in `CheckerConsistency.v`. `CheckerConsistencySig`
-  (`CheckerConsistency`): the corollary for global environments, at the
-  judgement a checker establishes (`wf Σ`). In a well-formed global
-  environment satisfying the same side conditions, no declared constant has
-  type `forall P : s, P` for a propositional sort `s`, whatever the
-  annotations of the product (`wf_env_no_forall_P_P`), nor a declared
-  inductive type without constructors as its type
-  (`wf_env_no_empty_constant`).
+- No closed inhabitant of `forall P : Prop, P` or `forall P : SProp, P`.
+- No closed inhabitant of a declared inductive type without constructors.
+- No declared constant of these impossible types.
 
-Both are stated for typing at the recursor-shaped guard
-`structural_guard_checker`
-(`safechecker/theories/GuardChecker/PCUICStructuralGuard.v`), whose contract
-`GuardCheckerCorrect` is proved
-(`PCUICStructuralGuardCorrect.structural_guard_checker_correct`). The
-statements have no premise about the guard.
+Axiom-free corollaries discharge the axiom-validity premise. The generic
+axiom interpretation supplies the proofs for the supported axiom shapes;
+excluded middle and global choice require the corresponding set-theory
+hypotheses. Neither choice of positivity nor choice of guard is fixed by
+these results.
 
-Each theorem has three variants with axioms, stated after the axiom shapes:
-`ConsistencyAxiomsSig`/`CheckerConsistencyAxiomsSig` (`ConsistencyAxioms`,
-`CheckerConsistencyAxioms`; every model of `IZFU`, `safe_axioms`),
-`ConsistencyEMSig`/`CheckerConsistencyEMSig` (every model of `IZFU_EM`,
-`classical_safe_axioms`, adding excluded middle) and
-`ConsistencyACSig`/`CheckerConsistencyACSig` (every model of `IZFU_AC`,
-`choice_safe_axioms`, adding excluded middle and the axiom of choice).
+### Semantic contracts and final instances
+
+| Contract | Required evidence |
+|---|---|
+| `PositivityModelSpecification` | PCUIC stability, a monotone lifting of induction predicates, and certified inductive interpretation laws for accepted environments under the explicit restrictions. |
+| Inductive interpretation laws | Carrier sorts and universe coherence, constructor introduction/decomposition, case/projection laws, and induction using the supplied predicate lifting. |
+| `GuardModelSpecification` | PCUIC guard correctness, CoFix rejection, and unique typed solutions for accepted Fix blocks over the certified interpretation. |
+
+The public contracts do not prescribe a concrete positivity checker, direct recursive
+field syntax, or a particular least-fixed-point construction. A future
+nested interpretation can supply different carriers and predicate lifting;
+no nested instance is implemented here.
+
+[`ModelInterface.v`](theories/ModelInterface.v) describes the inputs to the
+model theorem suite: a guard, a positivity criterion, interpretation operations,
+and their correctness proofs. Its `Instantiate` functor exports the generic
+consistency and empty-inductive theorems once for any certified implementation.
+
+[`ModelInstantiation.v`](theories/ModelInstantiation.v) assembles the certified pairs,
+each through one `Include Instantiate` line:
+
+- `SyntacticStructuralModel` selects syntactic positivity with the structural
+  guard. Its independent semantic correctness proof does not use the
+  a comparison with another positivity implementation.
+- `AlwaysRejectModel` selects the independently certified rejecting pair.
+  Positivity rejects every constructor, while empty inductive declarations
+  remain admissible; the guard rejects every Fix and CoFix block.
+
+Generic theorem and audit files do not import this terminal assembly.
+The common interface preserves each implementation's exact semantic core,
+so its correctness proofs can be used without transporting record types.
 
 ### The side conditions
 
-These are syntactic and decidable: [`theories/SupportedDec.v`](theories/SupportedDec.v)
-gives `only_supportedb`, `axiom_freeb`, `safe_axiomsb`, `classical_safe_axiomsb`
-and `choice_safe_axiomsb` with reflection lemmas.
+The model's explicit declaration restrictions are defined in
+`recursion/theories/Specification/PositivityModelSpecification.v` as
+`model_inductive_restrictions`. They cover the current supported block/sort
+combinations, dependencies between recursive fields, SProp elimination, and
+recursive heads using the block's abstract universe instance.
+They are separate from the selected positivity criterion and its semantic
+correctness proof; there is no caller-chosen `support` premise.
 
-- `only_supported` ([`theories/SupportedSpec.v`](theories/SupportedSpec.v)):
-  every inductive block is a `variant_decl` (no constructor mentions the
-  block), a `prop_block` (all types propositions, possibly
-  recursive, `Finite` allowed, large elimination of singletons allowed) or a
-  `rel_block` (all types in `Type`, in any universes, recursive arguments of
-  the form `forall Δ, I pars idx` with block-free, possibly non-uniform
-  parameters, no later argument depending on a recursive one), and satisfies
-  `plain_decl`: direct recursive positivity without reduction or nested containers
-  (`plain_positivity`) and, for a
-  strict proposition with non-propositional elimination, only proofs as
-  fields (`sprop_elim_proofs`). The kernel accepts more: these two features
-  are not covered by the model.
+[`SupportedDec.v`](theories/SupportedDec.v) contains generic side-condition
+checks. The old plain-constructor checks belong to the concrete positivity
+implementation and are not prerequisites of the generic specification.
+
 - `axiom_free`: no constant without a body, but the quotient constants
   (`cst_quot = Some _`). It implies `safe_axioms`.
 - Quotients: the four quotient constants (`Quot`, `Quot.mk`, `Quot.lift`,
@@ -75,8 +88,8 @@ and `choice_safe_axiomsb` with reflection lemmas.
   image of `q` under `f`, and `Quot.ind` a proof. Each value is an
   abstraction over the binders of the constant's schema (`quot_val` in
   `ModelSound.v`), so it inhabits the schema (`quot_mem` in
-  `ModelBlocks.v`): the equality `h` proves, read through `eq_elim` (the
-  schema's `Eq` has `eq_shape`, `quot_eq_shaped` in `ModelAxioms.v`), makes
+  `PCUICSyntacticPositivitySemanticsCorrect.v`): the equality `h` proves, read through `eq_elim` (the
+  schema's `Eq` has `eq_shape`, `quot_eq_shaped` in `ModelSemanticAxioms.v`), makes
   `f` constant on the classes, so the union is `f a` on the class of `a`.
   The two quotient reductions hold (`cumul_quot_lift`, `cumul_quot_ind` in
   `model_sound`). The lift reduction relies on its premise that the stored
@@ -89,7 +102,7 @@ and `choice_safe_axiomsb` with reflection lemmas.
   `forall α r a b, r a b -> Quot.mk α r a = Quot.mk α r b`, its `Quot.mk`
   the quotient constant of kind `QuotMk` and its `Eq` of `eq_shape`; valid
   since `Quot.mk` denotes the class of its argument, `quot_sound_valid` in
-  `ModelAxioms.v`), and an equality between two proofs of a proposition
+  `ModelSemanticAxioms.v`), and an equality between two proofs of a proposition
   under propositional hypotheses (`sprop_eq_type`: `Eq` at a type in
   `SProp`, the shape of `Quot.sound` specialised to `α : SProp`;
   `sprop_eq_valid`) (and excluded middle for
@@ -131,11 +144,11 @@ recursion of `Acc_rect`; the guard reads non-uniform parameters as indices).
   global axioms; the theorems are functors over them.
 - The axioms of Rocq's primitive types (`PrimInt63`, `PrimFloat`,
   `PrimString` and their specifications), which the PCUIC syntax mentions.
-- The definition of the guard, `structural_guard_checker` in
-  `safechecker/theories/GuardChecker/PCUICStructuralGuard.v` (review surface), and the
-  definitions the statements use: `wf_ext`/`wf`, `typing`, and the side
-  conditions `only_supported` and `plain_decl` of `SupportedSpec.v` and
-  `axiom_free` and `safe_axioms` of `ConsistencySpec.v`.
+- The definitions used in the statements: `wf_ext`/`wf`, `typing`, the
+  semantic recursion contracts and `model_inductive_restrictions`, and
+  `axiom_free`/`safe_axioms` in `ModelAxiomDefinitions.v`. Concrete results
+  additionally select the certified implementations in `recursion/`;
+  their correctness proofs discharge the generic model contracts.
 
 There is no `Admitted`, and no global `Axiom` or `Parameter` in this
 subproject outside the module types.
@@ -143,9 +156,10 @@ subproject outside the module types.
 ### Reproducing the assumptions
 
 [`theories/Assumptions.v`](theories/Assumptions.v), part of the build,
-instantiates the axiom-free and safe-axioms theorems at an arbitrary model
-`Z : IZFU`, and the classical and choice variants at `ZE : IZFU_EM` and
-`ZA : IZFU_AC`. Compilation does not print their assumptions.
+exposes the generic consistency theorems over `Z : IZFU`, `ZE : IZFU_EM`
+and `ZA : IZFU_AC`. Positivity, the guard and their correctness contracts
+remain parameters; no concrete recursion instance is selected. Compilation
+does not print their assumptions.
 
 For an interactive audit, start Rocq with the project's load paths:
 
@@ -158,19 +172,23 @@ Then inspect the desired theorem, for example:
 
 ```coq
 From MetaRocq.SetModel Require Import Assumptions.
-Print Assumptions C.sprop_consistency.
-Print Assumptions K.wf_env_no_forall_P_P.
+Check @C.consistency_gen.
+Print Assumptions C.consistency_gen.
+Check @C.wf_env_no_forall_P_P_gen.
+Print Assumptions C.wf_env_no_forall_P_P_gen.
 ```
 
-The corresponding modules are `CX`/`KX` for safe axioms, `CE`/`KE` for
-excluded middle and `CA`/`KA` for choice. The expected assumptions are
-only the model parameters and axioms (`Z.*`, `ZE.*`, `ZA.*`) and Rocq's
-primitive-type axioms.
+The corresponding modules are `CE` over classical set theory and
+`CA` with global choice. The signatures expose the recursion contracts
+and the hypotheses controlling safe axioms, excluded middle and choice.
+`Print Assumptions` reports foundational dependencies, including the set-theory
+parameters (`Z.*`, `ZE.*`, `ZA.*`) and Rocq's primitive-type axioms; it does
+not list contracts bound as theorem parameters.
 
 To inspect the guard results in the same session:
 
 ```coq
-From MetaRocq.SafeChecker.GuardChecker Require Import
+From MetaRocq.Recursion.GuardCondition.StructuralGuard Require Import
   PCUICStructuralGuardCorrect PCUICFixShapeSkeletonCheck.
 Print Assumptions structural_guard_checker_correct.
 Print Assumptions fix_obligations_skeleton.
@@ -186,20 +204,23 @@ These guard results depend only on primitive-type axioms.
 | `SetLogic.v`, `ZFLibrary.v`, `ZFNat.v`, `ZFAcc.v` | Vendored ZF library (see below), as functors over `IZFU` |
 | `SetTheory.v` | The module types `IZFU`, `IZFU_EM`, `IZFU_AC` (review surface); the choice operator `ChoiceOp` of the model, `NoChoice`, `ChoiceOf` |
 | `ModelSets.v` | Set-theoretic constructions: graphs, dependent and impredicative products, pairs, lists |
-| `ModelPCUICLemmas.v` | PCUIC lemmas the model uses; the global guard instances |
+| `ModelPCUICLemmas.v` | PCUIC lemmas the model uses, without selecting a guard instance |
 | `ModelInterp.v` | Interpretation of raw terms |
 | `ModelQuot.v` | The arities of the values of the quotient constants (the values are `quot_val` in `ModelSound.v`) |
 | `ModelTelescope.v`, `ModelCase.v` | Telescopes; the contexts of a match |
-| `ModelInductive.v`, `ModelRecursive.v`, `ModelW.v`, `ModelRel.v`, `ModelRelBlock.v` | Inductive types: variants, least fixed points, smallness of recursive blocks in `Type` |
-| `ModelFix.v`, `ModelFixOk.v`, `ModelFixSol.v`, `ModelFixType.v` | Fixpoints: well-founded recursion, the shapes the guard accepts, their unique solutions |
-| `ModelAbsSyntax.v`, `ModelAbsSem.v`, `ModelAbsTyped.v` | Replacing recursive calls by induction hypotheses |
-| `ModelSound.v` | Soundness of typing and conversion in the model |
-| `ModelGlobal.v`, `ModelAxioms.v`, `ModelBlocks.v` | Global environments, axioms, and the model of a well-formed environment |
-| `SupportedSpec.v` | The supported inductive types `only_supported` (review surface) |
-| `ConsistencySpec.v`, `Consistency.v` | The consistency theorems and the admitted axioms (review surface) and their proofs |
-| `CheckerConsistencySpec.v`, `CheckerConsistency.v` | The corollary for well-formed global environments (review surface) and its proof |
+| `ModelInductive.v`, `ModelLeastFixedPoint.v`, `ModelW.v`, `ModelRel.v` | Shared inductive interpretation, least-fixed-point, W-type and function-semantics helpers |
+| `ModelFix.v` | Shared semantic solution constructions for fixpoints |
+| `ModelSyntax.v` | Generic typing and telescope scope lemmas |
+| `ModelEnvironment.v` | Declaration interpreter parameterised by inductive operations |
+| `ModelSemanticSound.v` | Environment construction and typing/conversion soundness from semantic contracts |
+| `ModelSemanticAxioms.v` | Generic correctness proofs for the supported axiom shapes |
+| `ModelSemanticConsistency.v` | Generic term and checker-facing consistency results |
+| `ModelInterface.v` | Certified implementation interface and shared theorem exports |
+| `ModelInstantiation.v` | Terminal assembly of the syntactic/structural and always-reject instances |
+| `recursion/theories/GuardCondition/StructuralGuard/` | StructuralGuard interpretation and semantic correctness proof |
+| `ModelAxiomDefinitions.v` | Shapes of supported axioms, without selecting positivity or guard instances |
 | `SupportedDec.v` | Decision procedures for the side conditions |
-| `AccNExample.v`, `AxiomExamples.v` | Examples: an `Acc_rect`-style environment and the admitted axiom types satisfy the side conditions (they check the spec predicates, not `wf_ext`) |
+| `AxiomExamples.v` | Generic examples of the supported axiom-type predicates |
 | `Assumptions.v` | Instantiations for interactive assumption audits |
 
 ## Vendored ZF library
@@ -212,9 +233,10 @@ for the source and the changes.
 
 ## Known limits
 
-- Not covered: recursive mutual blocks mixing propositions and types in
-  `Type`; nested containers, positivity up to reduction, and large elimination of strict
-  propositions with data fields determined by indices (`plain_decl`);
+- The current syntactic instance does not cover recursive mutual blocks mixing
+  propositions and types in `Type`, nested containers, positivity up to
+  reduction, or large elimination of strict propositions with data fields
+  determined by indices;
   cofixpoints (the structural guard rejects them); primitive values (excluded by the
   empty-retroknowledge hypothesis); axioms outside `safe_axiom_type`, in
   particular Rocq's `eq_rect_eq` and `JMeq_eq`.
@@ -239,3 +261,7 @@ for the source and the changes.
 - `quot_sound_type` requires the two `Quot.mk` to be the same constant at the
   same universe instance; the annotations and the type argument of `Eq` are
   not matched.
+
+The former `Model` functor and plain-positivity backend have been removed.
+Use `ModelInstantiation.SyntacticStructuralModel` for the structural model;
+`AlwaysRejectModel` remains the independent rejecting instance.

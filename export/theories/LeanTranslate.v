@@ -158,7 +158,7 @@ Definition r_params (st : rstate) (ids : list N) : ires (list lean_name) :=
     declared twice.  [Quot.sound] is an ordinary axiom: quotients are
     the kernel's quotient primitives ([build_quotient]), which have no
     representative projection, and the set model admits [Quot.sound]
-    ([setmodel/theories/ConsistencySpec.v], [quot_sound_type]). *)
+    ([setmodel/theories/ModelAxiomDefinitions.v], [quot_sound_type]). *)
 Definition reserve (st : rstate) (n : lean_name) : ires rstate :=
   if KernameSet.mem (name_key n) (rs_reserved st) then IReject ("duplicate declaration " ^ show_name n)
   else IOk {| rs_names := rs_names st; rs_levels := rs_levels st; rs_exprs := rs_exprs st;

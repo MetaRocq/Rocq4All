@@ -1,4 +1,6 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.Recursion.GuardCondition.StructuralGuard Require Import
+  PCUICStructuralGuardCertificates.
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
@@ -6,7 +8,13 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTy
   PCUICReflect PCUICContextSubst PCUICUnivSubst PCUICSigmaCalculus.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICStructuralGuard.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+From MetaRocq.Recursion.Specification Require Import ModelGuardSpecification.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelFix.
+
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuardCorrect.
+
+#[local] Existing Instances PCUICStructuralGuard.structural_guard_checker
+  PCUICStructuralGuardCorrect.structural_guard_checker_correct.
 
 (** * The blocks of fixpoints the kernel accepts have unique solutions
 
@@ -20,7 +28,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp M
     definition ([ModelFix.fix_sol_prop]) when they are into propositions. *)
 
 Module ModelFixOk (Import Z : IZFU).
-Include ModelFix.ModelFix Z.
+Include PCUICStructuralGuardCertificates.StructuralGuardCertificates Z.
 Import L.
 
 Set Default Goal Selector "!".
@@ -826,41 +834,6 @@ Section IHEntries.
   Qed.
 End IHEntries.
 
-(** ** Induction on the values of a block
-
-    [rec_ih g kn u v w P cdecl E]: [P] holds of the value of each recursive
-    argument of the constructor [cdecl] of a block [kn], at every tuple of
-    the values of the argument's domains, at the indices of its conclusion,
-    where the value there is in the block at the instance [u].  The
-    arguments' values are [E]: the [q]-th declaration of [cstr_args] has
-    the value [E q], and its type is read at [fun i => E (S q + i)]. *)
-Definition rec_ih (g : genv) (kn : kername) (u : Instance.t) (v w : valuation)
-    (P : nat -> list ZFSet -> ZFSet -> SProp) (cdecl : constructor_body) (E : nat -> ZFSet) : SProp :=
-  forall q dd Δd ind' u' args' s',
-    nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
-    FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
-    ind'.(inductive_mind) = kn ->
-    ∀ e ∈ dsetp g w #|Δd| dd.(decl_type) (fun i => E (S q + i)),
-      uncn #|Δd| dd.(decl_type) (E q) e ∈
-        g.(g_ind) ind' u v (map (interp g w (tenvn #|Δd| (fun i => E (S q + i)) e)) args') ->
-      P ind'.(inductive_ind) (map (interp g w (tenvn #|Δd| (fun i => E (S q + i)) e)) args')
-        (uncn #|Δd| dd.(decl_type) (E q) e).
-
-(** The premise of the induction principle on the values of a block [kn]
-    at the instance [u]: [P] holds of a constructor's value whose arguments
-    fit, at the parameters and indices it has, as soon as it holds of the
-    values of the constructor's recursive arguments. *)
-Definition rec_step (g : genv) (kn : kername) (mdecl : mutual_inductive_body) (u : Instance.t)
-    (v : valuation) (P : nat -> list ZFSet -> ZFSet -> SProp) : SProp :=
-  forall j idecl k cdecl pv iv bs,
-    nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-    #|pv| = mdecl.(ind_npars) ->
-    tsat g (subst_instance_valuation u v) (ptel mdecl) junk pv ->
-    ctor_fits g (subst_instance_valuation u v) mdecl idecl pv iv k bs ->
-    rec_ih g kn u v (subst_instance_valuation u v) P cdecl
-      (tenv g (subst_instance_valuation u v) (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv) bs) ->
-    P j (pv ++ iv) (ctor_val idecl k bs).
-
 (** ** Arguments as lists
 
     The tuple of the values of a definition's first arguments is built from
@@ -1327,16 +1300,6 @@ Proof.
     replace (S #|l| - 1) with (#|l| + 0) in h' by lia.
     refine (transpS (fun X => _ ∈ X) (interp_ext _ _ _ _ _ _) h').
     intros i. now replace (S #|l| - 0 + i) with (#|l| + S i) by lia.
-Qed.
-
-Lemma tclosed_nth P k T q d :
-  tclosed P k T -> nth_error T q = Some d -> wfm P (q + k) d.(decl_type).
-Proof.
-  induction T as [|d0 T IH] in k, q |- *; [destruct q; discriminate|].
-  cbn. intros h hq. apply andb_prop in h as [h hT]. apply andb_prop in h as [hty _].
-  destruct q as [|q]; cbn in hq.
-  - injection hq as <-. exact hty.
-  - replace (S q + k) with (q + S k) by lia. exact (IH _ _ hT hq).
 Qed.
 
 (** A recursive argument of a constructor, as a branch context declares it:

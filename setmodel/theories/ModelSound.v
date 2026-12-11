@@ -2,13 +2,15 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICPrimitiveFree PCUICAst PCUICAstUtils PCUICEquality PCUICTyping PCUICCumulSize PCUICGuardSpecification PCUICGlobalEnv
-  PCUICContextSubst PCUICCtxInst PCUICCases PCUICLiftSubst PCUICUnivSubst PCUICSigmaCalculus
-  PCUICInduction PCUICClosed PCUICCaseInstantiation.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
+From MetaRocq.PCUIC Require Import PCUICPrimitiveFree PCUICAst PCUICAstUtils PCUICEquality
+  PCUICTyping PCUICCumulSize PCUICGlobalEnv PCUICContextSubst PCUICCtxInst PCUICCases
+  PCUICLiftSubst PCUICUnivSubst PCUICSigmaCalculus PCUICInduction PCUICClosed
+  PCUICCaseInstantiation.
+From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelPCUICLemmas ModelInterp ModelTelescope
-  ModelInductive ModelCase ModelAbsSyntax ModelAbsSem ConsistencySpec ModelQuot.
+From MetaRocq.PCUIC Require Import PCUICRecursionSyntax.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelPCUICLemmas ModelInterp
+  ModelTelescope ModelInductive ModelCase ModelAbsSyntax ModelAbsSem ModelQuot.
 
 (** * Soundness of typing and conversion in the model
 
@@ -60,8 +62,7 @@ Qed.
 
 (** ** Sorts *)
 
-Lemma interp_tSort g v γ s : interp g v γ (tSort s) = interp_sort v s.
-Proof. reflexivity. Qed.
+
 
 Lemma to_csort_eq φ v (s s' : sort) :
   satisfies v φ -> eq_sort φ s s' -> Sort.to_csort v s = Sort.to_csort v s'.
@@ -74,9 +75,7 @@ Lemma eq_sort_propositional φ (s s' : sort) :
   eq_sort φ s s' -> Sort.is_propositional s = Sort.is_propositional s'.
 Proof. destruct s, s'; cbn; easy. Qed.
 
-Lemma interp_sort_prop v (s : sort) :
-  Sort.is_propositional s = true -> interp_sort v s = 𝒫 oneS.
-Proof. destruct s; easy. Qed.
+
 
 Lemma irrelevant_propositional (s : sort) :
   isSortRel s Irrelevant -> Sort.is_propositional s = true.
@@ -144,11 +143,6 @@ Qed.
 
 (** ** The fragment *)
 
-(** The structural guard rejects every cofixpoint. *)
-Lemma cofix_guard_false {cf : checker_flags} Σ Γ mfix :
-  cofix_guard Σ Γ mfix -> False.
-Proof. exact (PCUICGuardCorrectProofs.structural_cofix_guard_false Σ Γ mfix). Qed.
-
 Lemma wfm_mkApps P k f args : wfm P k (mkApps f args) -> wfm P k f.
 Proof.
   induction args in f |- *; cbn; auto.
@@ -191,8 +185,6 @@ Proof.
 Qed.
 
 (** The global names of an environment. *)
-Definition declared_name (Σ : global_env) (c : kername) : bool :=
-  existsb (fun d => eqb d.1 c) Σ.(declarations).
 
 Lemma declared_name_In (Σ : global_env) c d :
   In (c, d) Σ.(declarations) -> declared_name Σ c.
@@ -203,8 +195,6 @@ Qed.
 
 (** ** Soundness *)
 
-Definition ind_informative (idecl : one_inductive_body) : Prop :=
-  idecl.(ind_ctors) <> [] \/ idecl.(ind_kelim) <> None.
 
 Lemma ind_informative_dec idecl : sumbool (ind_informative idecl) (~ ind_informative idecl).
 Proof.
@@ -218,10 +208,6 @@ Lemma allowed_informative idecl s :
   is_allowed_ind_elimination idecl.(ind_kelim) s -> ind_informative idecl.
 Proof. intros h. right. intros e. rw e in h. discriminate h. Qed.
 
-Definition pars_fit (g : genv) (mdecl : mutual_inductive_body) (w : valuation)
-    (args : list ZFSet) : SProp :=
-  (if mdecl.(ind_npars) <=? #|args| then TrueS else FalseS) ∧
-  tsat g w (ptel mdecl) junk (firstn mdecl.(ind_npars) args).
 
 Lemma pars_fit_intro g mdecl w pv iv :
   #|pv| = mdecl.(ind_npars) -> tsat g w (ptel mdecl) junk pv -> pars_fit g mdecl w (pv ++ iv).
@@ -234,12 +220,8 @@ Qed.
 
 (** A value of a relevant record whose fields that are proofs hold the one
     proof. *)
-Definition projs_ok (idecl : one_inductive_body) (x : ZFSet) : SProp :=
-  if Sort.is_propositional idecl.(ind_sort) then TrueS
-  else forall i pdecl, nth_error idecl.(ind_projs) i = Some pdecl ->
-         Sort.is_propositional pdecl.(proj_sort) -> dnth i (psnd x) ≡ ∅.
 
-Lemma proj_inv {cf : checker_flags} (Σ : global_env_ext) Γ p u pars s c T :
+Lemma proj_inv {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) Γ p u pars s c T :
   Σ ;;; Γ |- tProj p u pars s c : T ->
   ∑ mdecl idecl cdecl pdecl, declared_projection Σ p mdecl idecl cdecl pdecl ×
     consistent_instance_ext Σ mdecl.(ind_universes) u ×
@@ -256,11 +238,8 @@ Qed.
     telescope admits the same values of the assumptions, with the same
     sorts. *)
 
-Definition is_ass (d : context_decl) : bool :=
-  match d.(decl_body) with None => true | Some _ => false end.
 
 (** The sorts of the assumptions of a context, outermost first. *)
-Definition asorts (Δ : context) : list sort := List.rev (map decl_sort (filter is_ass Δ)).
 
 Lemma filter_subst_context_sorts s k Γ :
   map decl_sort (filter is_ass (subst_context s k Γ)) = map decl_sort (filter is_ass Γ).
@@ -466,7 +445,12 @@ Proof.
 Qed.
 
 Section Sound.
-  Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
+  Context {cf : checker_flags}.
+  Context {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
+  Context {pc : PositivityCriterion} {pst : @PositivityStable pc}.
+  Context (cofix_guard_false : forall Σ Γ mfix,
+    @cofix_guard gc Σ Γ mfix -> False).
+  Context (Σ : global_env_ext) (g : genv).
   Context (hg : genv_ok g).
 
   Context (hconst : forall c cb u v γ,
@@ -532,7 +516,7 @@ Section Sound.
     (forall k k' stk r so Eo Ea, call k k' stk = Some r ->
        All2 (annot_abs nloc nfix nih call k) so stk -> AgreeE BaseRel k Eo Ea ->
        ArgsIn g v Ea (spine_annots r) ->
-       All (fun a => Box (forall b, FixShape.abstract nloc nfix nih call k [] b = Some a.(aa_arg) ->
+       All (fun a => Box (forall b, PCUICRecursionSyntax.RecursionSyntax.abstract nloc nfix nih call k [] b = Some a.(aa_arg) ->
                             interp g v Ea a.(aa_arg) ≡ interp g v Eo b)) (spine_annots r) ->
        interp g v Ea r ≡ interp g v Eo (mkApps (tRel (k + nloc + nfix - 1 - k')) so)).
 
@@ -545,7 +529,7 @@ Section Sound.
       forall (nloc nfix nih : nat) (call : nat -> nat -> list app_annot -> option term)
         (BaseRel : (nat -> ZFSet) -> (nat -> ZFSet) -> SProp) (n1 : nat -> nat),
       AbsHyps v nloc nfix nih call BaseRel -> CallSyn nloc nfix nih call n1 ->
-      forall k body Eo Ea, FixShape.abstract nloc nfix nih call k [] body = Some t' ->
+      forall k body Eo Ea, PCUICRecursionSyntax.RecursionSyntax.abstract nloc nfix nih call k [] body = Some t' ->
         AgreeE BaseRel k Eo Ea -> sat_ctx g v Ea Γ' -> interp g v Ea t' ≡ interp g v Eo body).
 
   (** Values of the binders [Δ] of a prefix of abstractions under [Γ] that
@@ -769,13 +753,9 @@ Section Sound.
     tsmall g (subst_instance_valuation u v) (lvl (subst_instance_valuation u v) idecl.(ind_sort))
       (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv)).
 
-  Lemma interp_sort_relevant v (s : sort) :
-    Sort.is_propositional s = false -> interp_sort v s = 𝕍 (lvl v s).
-  Proof. destruct s; easy. Qed.
 
-  Lemma lvl_subst_instance v u (s : sort) :
-    lvl v (subst_instance_sort u s) = lvl (subst_instance_valuation u v) s.
-  Proof. unfold lvl. now rw subst_instance_sort_val'. Qed.
+
+
 
   Lemma ind_telescope_split v u mdecl idecl γ av :
     mdecl.(ind_npars) = context_assumptions mdecl.(ind_params) ->
@@ -2032,10 +2012,10 @@ Section Sound.
     constructor; intros v hv nloc nfix nih call BaseRel n1 hh hcs k body Eo Ea e ha hsat.
 
   Ltac pabs_atom :=
-    match goal with e : FixShape.abstract _ _ _ _ _ _ ?body = Some _, hcs : CallSyn _ _ _ _ _ |- _ =>
+    match goal with e : PCUICRecursionSyntax.RecursionSyntax.abstract _ _ _ _ _ _ ?body = Some _, hcs : CallSyn _ _ _ _ _ |- _ =>
       let hp := fresh "hp" in let htag := fresh "htag" in
       destruct (abs_atom _ _ _ _ _ _ _ _ hcs e eq_refl ltac:(discriminate)) as [hp htag];
-      destruct body; try discriminate htag; cbn [FixShape.abstract] in e; obinds e;
+      destruct body; try discriminate htag; cbn [PCUICRecursionSyntax.RecursionSyntax.abstract] in e; obinds e;
       injection e; intros; subst
     end.
 
@@ -2114,7 +2094,7 @@ Section Sound.
   Lemma pabs_list Γ v nloc nfix nih call BaseRel n1 k Eo Ea l l' :
     satisfies v (global_ext_constraints Σ) -> AbsHyps v nloc nfix nih call BaseRel ->
     CallSyn nloc nfix nih call n1 -> All (PabsT0 Γ) l' ->
-    map_option_out (map (FixShape.abstract nloc nfix nih call k []) l) = Some l' ->
+    map_option_out (map (PCUICRecursionSyntax.RecursionSyntax.abstract nloc nfix nih call k []) l) = Some l' ->
     AgreeE BaseRel k Eo Ea -> sat_ctx g v Ea Γ -> map (interp g v Ea) l' ≡ map (interp g v Eo) l.
   Proof.
     intros hv hh hcs hl e ha hsat. apply map_interp_All2.
@@ -2170,7 +2150,7 @@ Section Sound.
     satisfies v (global_ext_constraints Σ) -> AbsHyps v nloc nfix nih call BaseRel ->
     CallSyn nloc nfix nih call n1 -> AgreeE BaseRel k Eo Ea -> sat_ctx g v Ea Γ ->
     All (fun a => Pty Γ a.(aa_arg) a.(aa_dom) × PabsT0 Γ a.(aa_arg)) l ->
-    All (fun a => Box (forall b, FixShape.abstract nloc nfix nih call k [] b = Some a.(aa_arg) ->
+    All (fun a => Box (forall b, PCUICRecursionSyntax.RecursionSyntax.abstract nloc nfix nih call k [] b = Some a.(aa_arg) ->
                          interp g v Ea a.(aa_arg) ≡ interp g v Eo b)) l.
   Proof.
     intros hv hh hcs ha hsat hl. eapply All_impl; [exact hl|]. intros a [_ [hp]].
@@ -2307,7 +2287,7 @@ Section Sound.
                 (ctx_inst_impl _ _ _ _ _ ind_inst (fun t T h => h.1))) as [s hsub].
     pabs_intro.
     destruct (abs_atom _ _ _ _ _ _ _ _ hcs e eq_refl ltac:(discriminate)) as [hp htag].
-    destruct body; try discriminate htag. cbn [FixShape.abstract] in e. obinds e.
+    destruct body; try discriminate htag. cbn [PCUICRecursionSyntax.RecursionSyntax.abstract] in e. obinds e.
     injection e as eci ep ec ebrs. subst indn c brs.
     have hpl : pparams p = l by rw -ep.
     have hpsort : psort p0 = psort p by rw -ep.
@@ -2330,7 +2310,7 @@ Section Sound.
     have hbcl : #|br.(bcontext)| = #|cdecl.(cstr_args)|
       by (rw (All2_length heq); apply cstr_branch_context_length).
     destruct (All2_nth_error_Some_r _ _ (map_option_out_map_inv _ _ _ eo3) hbr) as [br0 [hbr0 ebr]].
-    destruct (FixShape.abstract _ _ _ _ _ _ (bbody br0)) as [b'|] eqn:eb; cbn in ebr; [|discriminate].
+    destruct (PCUICRecursionSyntax.RecursionSyntax.abstract _ _ _ _ _ _ (bbody br0)) as [b'|] eqn:eb; cbn in ebr; [|discriminate].
     injection ebr as ebr.
     have hbc : bcontext br = bcontext br0 by rw -ebr.
     have hbb : bbody br = b' by rw -ebr.
@@ -2377,7 +2357,7 @@ Section Sound.
   Proof.
     intros hw hty hbo. pabs_intro.
     destruct (abs_atom _ _ _ _ _ _ _ _ hcs e eq_refl ltac:(discriminate)) as [hp htag].
-    destruct body; try discriminate htag. cbn [FixShape.abstract] in e. obinds e.
+    destruct body; try discriminate htag. cbn [PCUICRecursionSyntax.RecursionSyntax.abstract] in e. obinds e.
     injection e as emfix en. subst.
     have hall := map_option_out_map_inv _ _ _ eo.
     have hlen := All2_length hall.
@@ -2388,15 +2368,15 @@ Section Sound.
       apply All2_map. clear eo hlen hw hbo hp htag.
       induction hall as [|d0 d ms ms' hd _ IH]; [constructor|].
       inversion hty as [|? ? [hd'] hty']; subst. constructor; [|exact (IH hty')].
-      destruct (FixShape.abstract _ _ _ _ _ _ (dtype d0)) as [ty|] eqn:ety; cbn in hd; [|discriminate].
-      destruct (FixShape.abstract _ _ _ _ _ _ (dbody d0)); cbn in hd; [|discriminate].
+      destruct (PCUICRecursionSyntax.RecursionSyntax.abstract _ _ _ _ _ _ (dtype d0)) as [ty|] eqn:ety; cbn in hd; [|discriminate].
+      destruct (PCUICRecursionSyntax.RecursionSyntax.abstract _ _ _ _ _ _ (dbody d0)); cbn in hd; [|discriminate].
       injection hd as <-. constructor. exact (hd' v hv nloc nfix nih call BaseRel n1 hh hcs k _ Eo Ea ety ha hsat).
     - (* the bodies *)
       intros l hl hin kk hk. apply (eqS_nat_elim _ _ _ hl). intros hl'.
       destruct (nth_error mfix kk) as [d|] eqn:hdk; [|exfalso; apply nth_error_None in hdk; lia].
       destruct (All2_nth_error_Some_r _ _ hall hdk) as [d0 [hd0k hd]].
-      destruct (FixShape.abstract _ _ _ _ _ _ (dtype d0)); cbn in hd; [|discriminate].
-      destruct (FixShape.abstract _ _ _ _ _ _ (dbody d0)) as [bo|] eqn:ebo; cbn in hd; [|discriminate].
+      destruct (PCUICRecursionSyntax.RecursionSyntax.abstract _ _ _ _ _ _ (dtype d0)); cbn in hd; [|discriminate].
+      destruct (PCUICRecursionSyntax.RecursionSyntax.abstract _ _ _ _ _ _ (dbody d0)) as [bo|] eqn:ebo; cbn in hd; [|discriminate].
       injection hd as <-.
       rw (nth_fix_bods v Ea mfix kk _ _ hdk) (nth_fix_bods v Eo mfix0 kk _ _ hd0k).
       destruct (All_nth_error _ _ _ _ _ hbo hdk) as [hb]. cbn [dbody] in hb |- *.

@@ -2,25 +2,22 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCtxInst PCUICAlphaAdmissible PCUICTelescopeWf.
-From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelGlobal
-  ModelRelBlock ConsistencySpec.
-From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
-From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICUnivSubstitutionConv
+  PCUICAlphaAdmissible PCUICTelescopeWf.
+From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
+From MetaRocq.Recursion.Specification Require Import ModelPositivitySpecification.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelTelescope
+  ModelInductive ModelQuot ModelPCUICLemmas ModelAxiomDefinitions ModelSemanticSound.
 
-(** * Axioms in the model
-
-    An axiom, a constant without a body, denotes the element [ZFchoice]
-    chooses in its type ([const_val]).  It is therefore sound when that
-    element belongs to the interpretation of its type ([axiom_ok]): when
-    its type is a proposition true in the model ([axiom_valid]), whose
-    proof [∅] is chosen ([ZFchoice_empty]), or, under global choice
-    ([ac_hyp]), when its type has an element ([axiom_inhabited]), as the
-    type of the axiom of choice does. *)
-
-Module ModelAxioms (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelRelBlock.ModelRelBlock Z C.
+(** Validity of the supported logical axioms is independent of the selected
+    positivity and guard implementations. *)
+Module ModelSemanticAxioms (Import Z : IZFU) (Import C : ChoiceOp Z).
+Module Model := ModelSemanticSound.ModelSemanticSound Z C.
+Import Model.
+Section Interpretation.
+Context (operations : InductiveModelOperations).
+Let genv_of := Model.genv_of operations.
+Local Notation env_model := (Model.env_model operations).
 Import L.
 
 Set Default Goal Selector "!".
@@ -87,28 +84,6 @@ Lemma axiom_inhabited_ok {cf : checker_flags} (hac : ac_hyp) Σr φ T :
   axiom_inhabited Σr φ T -> axiom_ok Σr φ T.
 Proof. intros h v hv. exact (hac _ (h v hv)). Qed.
 
-(** The axioms of [decls] have types satisfying [P], each read in the
-    declarations before it.  A quotient constant is not an axiom: the
-    model gives it a value ([ModelSound.quot_val]). *)
-Fixpoint axioms_ok (P : global_declarations -> term -> Prop) (decls : global_declarations) : Prop :=
-  match decls with
-  | [] => True
-  | (_, ConstantDecl cb) :: rest =>
-    (cb.(cst_body) = None -> cb.(cst_quot) = None -> P rest cb.(cst_type)) /\ axioms_ok P rest
-  | (_, InductiveDecl _) :: rest => axioms_ok P rest
-  end.
-
-Lemma axioms_ok_tail P kn d rest : axioms_ok P ((kn, d) :: rest) -> axioms_ok P rest.
-Proof. destruct d; cbn; [intros [_ h]; exact h|exact id]. Qed.
-
-Lemma safe_axioms_ok em ac decls :
-  safe_axioms_decls em ac decls -> axioms_ok (fun rest T => safe_axiom_type em ac rest T) decls.
-Proof.
-  induction decls as [|[kn [cb|mdecl]] rest IH]; cbn; [easy| |exact IH].
-  intros [h1 h2]. exact (conj h1 (IH h2)).
-Qed.
-
-
 (** ** Generic lemmas *)
 
 (** Takes apart a boolean shape [h : shape x = true] by destructing the
@@ -133,8 +108,17 @@ Lemma type_sort_false s : type_sort s -> Sort.is_propositional s = false.
 Proof. unfold type_sort. now destruct (Sort.is_propositional s). Qed.
 
 Section Axioms.
-Context {cf : checker_flags} (Σr : global_env) (hm : env_model Σr) (wfr : wf Σr).
+Context {cf : checker_flags} {gc : GuardChecker}
+  {pc : PositivityCriterion} {pst : @PositivityStable pc}.
+Context (Σr : global_env) (hm : env_model Σr) (wfr : wf Σr).
 Local Notation g := (genv_of Σr.(declarations)).
+Context (soundness : forall φ Γ t T,
+  (Σr, φ) ;;; Γ |- t : T -> Pty (Σr, φ) g Γ t T).
+
+
+Lemma current_environment_ok : genv_ok g.
+Proof. destruct (Model.em_ok operations Σr hm) as [coherent]. exact coherent. Qed.
+
 
 Lemma ind_shaped_inv shape ind :
   ind_shaped shape Σr.(declarations) ind ->
@@ -175,14 +159,14 @@ Proof.
   intros ht hv hγ.
   destruct (inversion_tInd ht) as [mdecl [idecl [_ [hd [hu hinst]]]]].
   exists mdecl, idecl. split; [exact hd|]. split; [exact hu|].
-  destruct (sound_in Σr φ Σr hm wfr eq_refl) as [snd _].
+  pose proof (soundness φ) as snd.
   assert (hinst' : ctx_inst (fun Δ t T => ((Σr, φ) ;;; Δ |- t : T) × Pty (Σr, φ) g Δ t T)
                      Γ args (List.rev (ind_telescope mdecl idecl u))).
   { eapply ctx_inst_impl; [exact hinst|]. intros t U h. exact (h, snd _ _ _ h). }
   destruct (ctx_inst_sem _ _ _ _ _ hinst') as [_ [hs]].
-  have hcl := em_closed _ hm _ _ _ hd.
+  have hcl := Model.em_closed operations _ hm _ _ _ hd.
   set (av := map (interp g v γ) args). constructor.
-  destruct (ind_telescope_split _ (genv_of_ok _) v u mdecl idecl γ av (ic_npars _ _ _ hcl) (hs v γ hv hγ))
+  destruct (ind_telescope_split _ current_environment_ok v u mdecl idecl γ av (ic_npars _ _ _ hcl) (hs v γ hv hγ))
     as [hp _].
   have hlen : mdecl.(ind_npars) <= #|av|.
   { unfold av. rw length_map (ctx_inst_length hinst) (ic_npars _ _ _ hcl).
@@ -199,7 +183,7 @@ Lemma prop_ind_proof ind mdecl idecl u v args x :
   x ∈ g.(g_ind) ind u v args -> x ≡ ∅.
 Proof.
   intros hd hc hp hx.
-  destruct (em_sub _ hm ind mdecl idecl u v args x hd (or_introl hc) hx) as [[_ [hx' _]]].
+  destruct (Model.em_sub operations _ hm ind mdecl idecl u v args x hd (or_introl hc) hx) as [[_ [hx' _]]].
   unfold ind_sem, ind_carrier in hx'. rw hp in hx'. apply ZFincomp in hx'.
   apply in_oneS. exact (fstS hx').
 Qed.
@@ -209,7 +193,7 @@ Lemma prop_ctor ind k mdecl idecl u v args :
   declared_inductive Σr ind mdecl idecl -> Sort.is_propositional idecl.(ind_sort) ->
   g.(g_ctor) ind k u v args ≡ ∅.
 Proof.
-  intros hd hp. destruct (em_ctor _ hm ind k mdecl idecl u v args hd) as [h].
+  intros hd hp. destruct (Model.em_ctor operations _ hm ind k mdecl idecl u v args hd) as [h].
   refine (trans h _). unfold ctor_sem, ctor_val. now rw hp.
 Qed.
 
@@ -243,7 +227,7 @@ Proof.
   destruct (eq_shape_inv _ hsh) as [dx [dA [idecl [cdecl [hn [hp [hbx [hbA [htx [hb [hprop [hc [ha hidx]]]]]]]]]]]]].
   have hd := declared_ind0 _ _ _ hdm hi hb.
   have hinf : ind_informative idecl by (left; rw hc; discriminate).
-  destruct (em_sub _ hm _ _ _ u v _ _ hd hinf hx) as [[_ [hx' _]]].
+  destruct (Model.em_sub operations _ hm _ _ _ u v _ _ hd hinf hx) as [[_ [hx' _]]].
   have hc' := ind_sem_elim g mdecl idecl u v [A; x] [y] ∅ (eq_sym hn) hx'. clear hx'.
   destruct hc' as [k [bs [_ hfit]]].
   unfold ctor_fits in hfit. rw hc in hfit.
@@ -262,11 +246,11 @@ Proof.
   intros he ht hv hγ exy.
   destruct (ind_node_fit φ Γ ind u _ T v γ ht hv hγ) as [mdecl' [idecl' [hd [hu [hpf]]]]].
   destruct (ind_shaped_inv _ _ he) as [mdecl [hdm [hi hsh]]].
-  have e := em_uniq _ hm _ _ _ hdm (proj1 hd). subst mdecl'.
+  have e := Model.em_uniq operations _ hm _ _ _ hdm (proj1 hd). subst mdecl'.
   destruct (eq_shape_inv _ hsh) as [dx [dA [idecl [cdecl [hn [hp [hbx [hbA [htx [hb [hprop [hc [ha hidx]]]]]]]]]]]]].
   have ei := declared_single _ _ _ _ hd hb. subst idecl'.
   have hinf : ind_informative idecl by (left; rw hc; discriminate).
-  destruct (em_ind _ hm φ ind _ _ u v _ hd hinf hu hv hpf) as [hind].
+  destruct (Model.em_ind operations _ hm φ ind _ _ u v _ hd hinf hu hv hpf) as [hind].
   cbn [interp]. refine (transpS (fun X => ∅ ∈ X) (sym hind) _).
   set (A := interp g v γ a). set (X := interp g v γ x). set (Y := interp g v γ y).
   change (map (interp g v γ) [a; x; y]) with ([A; X] ++ [Y]).
@@ -343,7 +327,7 @@ Proof.
   exists da.(decl_type), db.(decl_type). split; [exact hta|]. split; [exact htb|].
   have hd := declared_ind0 _ _ _ hdm hi hb.
   have hinf : ind_informative idecl by (left; rw hc; discriminate).
-  destruct (em_sub _ hm _ _ _ u v _ _ hd hinf hx) as [hsub].
+  destruct (Model.em_sub operations _ hm _ _ _ u v _ _ hd hinf hx) as [hsub].
   constructor. destruct hsub as [hpf [hx' _]].
   have hc' := ind_sem_elim g mdecl idecl u v [X; Y] [] x (eq_sym hn) hx'. clear hx'.
   destruct hc' as [k [bs [_ hfit]]].
@@ -388,8 +372,8 @@ Proof.
   intros hc hP hQ h. destruct (const_shaped_inv _ _ hc) as [cb [hdc hsh]].
   unfold iff_shape in hsh. destruct (cst_body cb) as [b|] eqn:hb; [|discriminate].
   dmatch hsh. cbn [forallb] in hsh. rtoProp.
-  destruct (em_body _ hm c cb _ u v (fun _ => ∅) hdc hb) as [e].
-  have e' := trans e (interp_subst_instance _ _ _ _ _ (genv_of_ok _)). clear e.
+  destruct (Model.em_body operations _ hm c cb _ u v (fun _ => ∅) hdc hb) as [e].
+  have e' := trans e (interp_subst_instance _ _ _ _ _ current_environment_ok). clear e.
   repeat match goal with h : is_true (prop_sort _) |- _ => unfold prop_sort in h end.
   repeat match goal with h : is_true (type_sort _) |- _ => apply type_sort_false in h end.
   cbn in e'.
@@ -440,7 +424,7 @@ Lemma prod_step_rel φ Γ γ v na sA sB A B T f :
   lam (interp g v γ A) f ∈ interp g v γ (tProd na sA sB A B).
 Proof.
   intros ht hs hv hγ h. cbn [interp]. rw hs. have hB := inversion_Prod_codom ht.
-  destruct (sound_in Σr φ Σr hm wfr eq_refl) as [snd _].
+  pose proof (soundness φ) as snd.
   destruct (snd _ _ _ hB) as [_ [hsem]].
   apply lam_in_pi; intros a ha.
   all: assert (hγ' : sat_ctx g v (scons a γ) (Γ ,, vass na sA A))
@@ -519,7 +503,7 @@ Lemma streicher_k_valid φ T s :
 Proof.
   intros h hty v hv. unfold streicher_k_type in h. dmatch h.
   cbn [forallb] in h. unfold prop_sort, type_sort in h. rtoProp.
-  destruct (sound_in Σr φ Σr hm wfr eq_refl) as [snd _].
+  pose proof (soundness φ) as snd.
   apply (prod_step _ _ _ _ _ _ _ _ _ _ hty); [assumption|exact ttS|]. intros U hU hγ1 ht1.
   apply (prod_step _ _ _ _ _ _ _ _ _ _ ht1); [assumption|exact hγ1|]. intros x hx hγ2 ht2.
   apply (prod_step _ _ _ _ _ _ _ _ _ _ ht2); [assumption|exact hγ2|]. intros P hP hγ3 ht3.
@@ -596,8 +580,8 @@ Lemma quot_mk_value_lam mk u v : const_shaped quot_mk_shape Σr.(declarations) m
 Proof.
   intros h. destruct (const_shaped_inv _ _ h) as [cb [hd hs]]. unfold quot_mk_shape in hs.
   destruct (cst_quot cb) as [[]|] eqn:hk; try discriminate hs.
-  destruct (em_quot _ hm mk cb QuotMk u v hd hk) as [e].
-  destruct (em_quot_ty _ hm mk cb QuotMk hd hk) as [_ [q' [m' [e' hT]]]].
+  destruct (Model.em_quot operations _ hm mk cb QuotMk u v hd hk) as [e].
+  destruct (Model.em_quot_ty operations _ hm mk cb QuotMk hd hk) as [_ [q' [m' [e' hT]]]].
   rw hT in e. cbn in e. exact (exS_intro _ _ _ (exS_intro _ _ _ e)).
 Qed.
 
@@ -644,14 +628,14 @@ Proof.
   intros ht hv hγ.
   destruct (inversion_tInd ht) as [mdecl [idecl [_ [hd [hu hinst]]]]].
   exists mdecl, idecl. split; [exact hd|].
-  destruct (sound_in Σr φ Σr hm wfr eq_refl) as [snd _].
+  pose proof (soundness φ) as snd.
   assert (hinst' : ctx_inst (fun Δ t T => ((Σr, φ) ;;; Δ |- t : T) × Pty (Σr, φ) g Δ t T)
                      Γ args (List.rev (ind_telescope mdecl idecl u))).
   { eapply ctx_inst_impl; [exact hinst|]. intros t U h. exact (h, snd _ _ _ h). }
   destruct (ctx_inst_sem _ _ _ _ _ hinst') as [_ [hs]].
-  have hcl := em_closed _ hm _ _ _ hd.
+  have hcl := Model.em_closed operations _ hm _ _ _ hd.
   constructor.
-  exact (ind_telescope_split _ (genv_of_ok _) v u mdecl idecl γ _ (ic_npars _ _ _ hcl) (hs v γ hv hγ)).
+  exact (ind_telescope_split _ current_environment_ok v u mdecl idecl γ _ (ic_npars _ _ _ hcl) (hs v γ hv hγ)).
 Qed.
 
 Lemma sprop_eq_shaped decls e :
@@ -689,7 +673,7 @@ Proof.
     refine (eq_intro φ _ _ _ _ _ _ _ v _ he ht hv hγ _).
     destruct (ind_node_tele φ Γ _ _ _ _ v γ ht hv hγ) as [mdecl' [idecl' [hd [[hpar hidx']]]]].
     destruct (ind_shaped_inv _ _ h) as [mdecl [hdm [hi hsh]]].
-    have e := em_uniq _ hm _ _ _ hdm (proj1 hd). subst mdecl'.
+    have e := Model.em_uniq operations _ hm _ _ _ hdm (proj1 hd). subst mdecl'.
     destruct (sprop_eq_shape_inv _ hsh) as [dx [dA [idecl [di [sA [hn [hp [hbx [htx [hbA [htA [hsA [hb [hii [hbi hti]]]]]]]]]]]]]]].
     have ei := declared_single _ _ _ _ hd hb. subst idecl'.
     rw hn hp in hpar. rw hn hp hii in hidx'. cbn in hpar, hidx'.
@@ -728,12 +712,12 @@ Proof.
   intros ho ht hv hγ hab.
   destruct (ind_node_fit φ Γ ind u _ T v γ ht hv hγ) as [mdecl' [idecl' [hd [hu [hpf]]]]].
   destruct (ind_shaped_inv _ _ ho) as [mdecl [hdm [hi hsh]]].
-  have e := em_uniq _ hm _ _ _ hdm (proj1 hd). subst mdecl'.
+  have e := Model.em_uniq operations _ hm _ _ _ hdm (proj1 hd). subst mdecl'.
   destruct (or_shape_inv _ hsh) as [dB [dA [idecl [c1 [c2 [d1 [d2 [hn [hp [hbB [hbA [hb [hprop [hc
     [ha1 [hb1 [ht1 [hi1 [ha2 [hb2 [ht2 hi2]]]]]]]]]]]]]]]]]]]]].
   have ei := declared_single _ _ _ _ hd hb. subst idecl'.
   have hinf : ind_informative idecl by (left; rw hc; discriminate).
-  destruct (em_ind _ hm φ ind _ _ u v _ hd hinf hu hv hpf) as [hind].
+  destruct (Model.em_ind operations _ hm φ ind _ _ u v _ hd hinf hu hv hpf) as [hind].
   cbn [interp]. refine (transpS (fun X => ∅ ∈ X) (sym hind) _).
   set (X := interp g v γ a). set (Y := interp g v γ b).
   change (map (interp g v γ) [a; b]) with ([X; Y] ++ []).
@@ -763,8 +747,8 @@ Proof.
   unfold not_shape in hsh. destruct (cst_body cb) as [b|] eqn:hb; [|discriminate].
   dmatch hsh. unfold prop_sort in hsh. rtoProp.
   repeat match goal with e : is_true (type_sort _) |- _ => apply type_sort_false in e end.
-  destruct (em_body _ hm c cb _ u v (fun _ => ∅) hdc hb) as [e].
-  have e' := trans e (interp_subst_instance _ _ _ _ _ (genv_of_ok _)). clear e.
+  destruct (Model.em_body operations _ hm c cb _ u v (fun _ => ∅) hdc hb) as [e].
+  have e' := trans e (interp_subst_instance _ _ _ _ _ current_environment_ok). clear e.
   cbn in e'.
   repeat match goal with
   | e : Sort.is_propositional ?s = false |- _ => rw e in e'; clear e
@@ -822,7 +806,7 @@ Proof.
     as [dA [sA [idecl [cdecl [da [hn [hp [hbA [htA [hb [hprop [hc [hargs [hba [hta hidx]]]]]]]]]]]]]]].
   have hd := declared_ind0 _ _ _ hdm hi hb.
   have hinf : ind_informative idecl by (left; rw hc; discriminate).
-  destruct (em_sub _ hm _ _ _ u v _ _ hd hinf hx) as [[_ [hx' _]]].
+  destruct (Model.em_sub operations _ hm _ _ _ u v _ _ hd hinf hx) as [[_ [hx' _]]].
   have hc' := ind_sem_elim g mdecl idecl u v [A] [] x (eq_sym hn) hx'. clear hx'.
   destruct hc' as [k [bs [_ hfit]]].
   unfold ctor_fits in hfit. rw hc in hfit.
@@ -898,7 +882,7 @@ Proof.
     [na [sA' [A' [B' htp]]]] hrel].
   have hd := declared_ind0 _ _ _ hdm hi hb.
   have hinf : ind_informative idecl by (left; rw hc; discriminate).
-  destruct (em_sub _ hm _ _ _ u v _ _ hd hinf hx) as [[_ [hx' _]]].
+  destruct (Model.em_sub operations _ hm _ _ _ u v _ _ hd hinf hx) as [[_ [hx' _]]].
   have hc' := ind_sem_elim g mdecl idecl u v [A; P] [] x (eq_sym hn) hx'. clear hx'.
   destruct hc' as [k [bs [_ hfit]]].
   unfold ctor_fits in hfit. rw hc in hfit.
@@ -918,12 +902,12 @@ Proof.
   intros hs ht hv hγ hx hy.
   destruct (ind_node_fit φ Γ ind u _ T v γ ht hv hγ) as [mdecl' [idecl' [hd [hu [hpf]]]]].
   destruct (ind_shaped_inv _ _ hs) as [mdecl [hdm [hi hsh]]].
-  have e := em_uniq _ hm _ _ _ hdm (proj1 hd). subst mdecl'.
+  have e := Model.em_uniq operations _ hm _ _ _ hdm (proj1 hd). subst mdecl'.
   destruct (sigma_shape_inv _ _ hsh) as [dP dA idecl cdecl dp dx sa hn hp hbP hbA hb hsort hc hargs hidx
     hbp hbx htx [na [sA' [A' [B' htp]]]] hrel].
   have ei := declared_single _ _ _ _ hd hb. subst idecl'.
   have hinf : ind_informative idecl by (left; rw hc; discriminate).
-  destruct (em_ind _ hm φ ind _ _ u v _ hd hinf hu hv hpf) as [hind].
+  destruct (Model.em_ind operations _ hm φ ind _ _ u v _ hd hinf hu hv hpf) as [hind].
   cbn [interp]. refine (transpS (fun X => _ ∈ X) (sym hind) _).
   set (A := interp g v γ a). set (P := interp g v γ p). fold A in hx. fold P in hy.
   change (map (interp g v γ) [a; p]) with ([A; P] ++ []).
@@ -1067,4 +1051,51 @@ Qed.
 
 End Axioms.
 
-End ModelAxioms.
+Section SafeEnvironments.
+Context {cf : checker_flags} {gc : GuardChecker}
+  {pc : PositivityCriterion} {pst : @PositivityStable pc}.
+Context {guard_model : Guard.GuardModelSpecification gc pc operations}.
+Context {positivity : Positivity.PositivityModelSpecification pc operations}.
+
+(** The syntactically supported axioms are semantically valid for every
+    certified interpretation. Only their preceding declarations are used. *)
+Theorem safe_axioms_valid em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
+    (Σ : global_env) :
+  Σ.(retroknowledge) = Retroknowledge.empty -> wf Σ ->
+  model_inductive_restrictions Σ -> safe_axioms_decls em ac Σ.(declarations) ->
+  Environment.axioms_valid operations Σ.
+Proof.
+  destruct Σ as [univs decls retro]. cbn.
+  intros no_retro [[universes] formed]. cbn in universes, formed.
+  induction formed as [|rest kn d formed IH checked]; intros restricted safe.
+  - intros pre name cb suffix equality. cbn in equality. destruct pre; discriminate equality.
+  - have restricted_tail := model_inductive_restrictions_tail _ _ _ _ _ restricted.
+    have safe_tail : safe_axioms_decls em ac rest.
+    { destruct d; cbn in safe; [exact (proj2 safe)|exact safe]. }
+    have prefix_axioms := IH restricted_tail safe_tail.
+    have prefix_wf : wf (mk_global_env univs rest retro).
+    { split; [exact (MRSquash.box universes)|exact formed]. }
+    have prefix_model := Model.env_model_wf (pst := pst) (guard_model := guard_model)
+      (positivity := positivity) operations (mk_global_env univs rest retro)
+      no_retro prefix_wf restricted_tail prefix_axioms.
+    intros pre name cb suffix equality body quotient v valid.
+    destruct pre as [|[earlier earlier_decl] pre]; cbn in equality.
+    + destruct d as [declaration|mib]; [|discriminate equality].
+      injection equality as same_name same_cb same_tail. subst name cb suffix.
+      pose proof (on_global_decl_d _ _ _ _ _ _ checked) as declaration_typed.
+      cbn in declaration_typed. unfold on_constant_decl in declaration_typed.
+      destruct declaration_typed as [[_ [sort [type_typed _]]] _].
+      cbn in safe. destruct safe as [accepted _].
+      unfold Environment.const_val. rw body quotient.
+      exact (safe_axiom_ok _ prefix_model
+        (fun φ Γ t T typed => fst (Model.sound_in operations _ φ prefix_model prefix_wf restricted_tail) Γ t T typed)
+        em ac hem hac _ _ sort
+        (accepted body quotient) type_typed v valid).
+    + have tail_equality : rest = pre ++ (name, ConstantDecl cb) :: suffix.
+      { exact (f_equal (@List.tl (kername * global_decl)) equality). }
+      exact (prefix_axioms pre name cb suffix tail_equality body quotient v valid).
+Qed.
+End SafeEnvironments.
+
+End Interpretation.
+End ModelSemanticAxioms.

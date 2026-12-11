@@ -7,7 +7,13 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTy
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICStructuralGuard.
 From MetaRocq.SafeChecker.GuardChecker Require PCUICGuardCorrectProofs.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelFix ModelFixOk ModelAbsTyped.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelFix.
+From MetaRocq.Recursion.GuardCondition.StructuralGuard Require Import ModelFixOk ModelAbsTyped.
+
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuardCorrect.
+
+#[local] Existing Instances PCUICStructuralGuard.structural_guard_checker
+  PCUICStructuralGuardCorrect.structural_guard_checker_correct.
 
 (** * The solutions of the blocks the kernel accepts
 

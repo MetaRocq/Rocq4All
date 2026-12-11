@@ -1,9 +1,13 @@
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
-From MetaRocq.SetModel Require Import ConsistencySpec.
+From MetaRocq.SetModel Require Import ModelAxiomDefinitions.
+From MetaRocq.Recursion.Specification Require Import ModelPositivitySpecification.
+From MetaRocq.Recursion.PositivityCondition.SyntacticPositivity Require Import
+  PCUICSyntacticPositivity.
+From MetaRocq.SetModel Require Import SupportedDec.
 
 (** * Example (checks the spec predicates, not [wf_ext]): an accessibility
     predicate with [Acc_rect]-style recursion
@@ -15,8 +19,8 @@ From MetaRocq.SetModel Require Import ConsistencySpec.
     fixpoint [fix F x (a : AccN x) : nat := match a with AccN_intro h =>
     step x (fun y r => F y (h y r)) end] (the declarations of
     [safechecker/theories/GuardChecker/PCUICStructuralGuardTests.v]) satisfies the
-    predicates of [ConsistencySpec] on environments: [AccN] is a [Finite]
-    [prop_block], and the environment is [only_supported] and
+    generic model predicates and [ModelAxiomDefinitions] on environments: [AccN] is a [Finite]
+    [prop_block], and the environment satisfies the model restrictions and
     [axiom_free].  The fixpoint passes the recursor-shaped guard: its
     obligations exist.  Its well-formedness ([wf_ext], with the typing of
     every declaration) is not checked here. *)
@@ -145,23 +149,6 @@ Proof. repeat constructor. Qed.
 Example nat_rel_block : rel_block nat_kn nat_block.
 Proof. repeat constructor. Qed.
 
-Ltac plain_tac :=
-  cbn;
-  repeat first [ apply Forall_nil | apply Forall_cons | split
-               | intros h; discriminate h
-               | intros _; vm_compute; reflexivity
-               | vm_compute; reflexivity ].
-
-Example accn_env_supported : only_supported accn_env.
-Proof.
-  unfold only_supported. cbn.
-  constructor; [exact I|]. constructor; [exact I|].
-  constructor; [split; [right; left; exact accn_prop_block|plain_tac]|].
-  constructor; [split; [right; left; exact le_prop_block|plain_tac]|].
-  constructor; [split; [right; right; exact nat_rel_block|plain_tac]|].
-  constructor.
-Qed.
-
 Example accn_env_axiom_free : axiom_free accn_env.
 Proof. repeat constructor; cbn; intros _; discriminate. Qed.
 
@@ -235,20 +222,49 @@ Proof. reflexivity. Qed.
 Example mu_rel_block : rel_block mu_kn mu_block.
 Proof. repeat constructor. Qed.
 
-Example nu_plain_decl : plain_decl nu_kn nu_block.
-Proof. plain_tac. Qed.
-
-Example mu_plain_decl : plain_decl mu_kn mu_block.
-Proof. plain_tac. Qed.
-
-(** [accn_env] extended with both blocks is [only_supported]. *)
+(** Extend the environment with both supported blocks. *)
 Definition widen_env : global_env :=
   add_global_decl (add_global_decl accn_env (nu_kn, InductiveDecl nu_block)) (mu_kn, InductiveDecl mu_block).
 
-Example widen_env_supported : only_supported widen_env.
-Proof.
-  unfold only_supported. cbn.
-  constructor; [split; [right; right; exact mu_rel_block|exact mu_plain_decl]|].
-  constructor; [split; [right; right; exact nu_rel_block|exact nu_plain_decl]|].
-  exact accn_env_supported.
-Qed.
+(** These fixtures test syntax and model restrictions, not declaration typing.
+    Rebuild constructor types from their telescope metadata for the Boolean checker. *)
+Definition complete_constructor kn mib i ctor :=
+  {| cstr_name := ctor.(cstr_name); cstr_args := ctor.(cstr_args);
+     cstr_indices := ctor.(cstr_indices);
+     cstr_type := it_mkProd_or_LetIn (ctor.(cstr_args) ++ mib.(ind_params)) Sort.type0
+       (tInd (mkInd kn i) (abstract_ind_instance mib) ctor.(cstr_indices));
+     cstr_arity := ctor.(cstr_arity) |}.
+Definition complete_component kn mib i component :=
+  {| ind_name := component.(ind_name); ind_indices := component.(ind_indices);
+     ind_sort := component.(ind_sort); ind_type := component.(ind_type);
+     ind_type_sort := component.(ind_type_sort); ind_kelim := component.(ind_kelim);
+     ind_ctors := map (complete_constructor kn mib i) component.(ind_ctors);
+     ind_projs := component.(ind_projs); ind_relevance := component.(ind_relevance) |}.
+Definition complete_block kn mib :=
+  {| ind_finite := mib.(ind_finite); ind_npars := mib.(ind_npars);
+     ind_npars_rec := mib.(ind_npars_rec); ind_params := mib.(ind_params);
+     ind_bodies := mapi (complete_component kn mib) mib.(ind_bodies);
+     ind_universes := mib.(ind_universes); ind_variance := mib.(ind_variance) |}.
+Definition fixture_positive kn mib := check_syntactic_positivity kn (complete_block kn mib).
+Example nat_positive : fixture_positive nat_kn nat_block = true.
+Proof. vm_compute. reflexivity. Qed.
+Example le_positive : fixture_positive le_kn le_block = true.
+Proof. vm_compute. reflexivity. Qed.
+Example accn_positive : fixture_positive accn_kn accn_block = true.
+Proof. vm_compute. reflexivity. Qed.
+Example nu_positive : fixture_positive nu_kn nu_block = true.
+Proof. vm_compute. reflexivity. Qed.
+Example mu_positive : fixture_positive mu_kn mu_block = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example accn_sprop_elimination : sprop_elim_proofs accn_block.
+Proof. repeat constructor; intros; discriminate. Qed.
+Example nu_sprop_elimination : sprop_elim_proofs nu_block.
+Proof. repeat constructor; intros; discriminate. Qed.
+Example mu_sprop_elimination : sprop_elim_proofs mu_block.
+Proof. repeat constructor; intros; discriminate. Qed.
+
+Example accn_model_restrictions : model_inductive_restrictionsb accn_env = true.
+Proof. vm_compute. reflexivity. Qed.
+Example widened_model_restrictions : model_inductive_restrictionsb widen_env = true.
+Proof. vm_compute. reflexivity. Qed.

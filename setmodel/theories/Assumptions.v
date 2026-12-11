@@ -1,29 +1,24 @@
 (* Distributed under the terms of the MIT license. *)
-From MetaRocq.SetModel Require Import SetTheory Consistency CheckerConsistency.
+From MetaRocq.SetModel Require Import SetTheory ModelSemanticConsistency.
 
-(** * Instantiations of the consistency theorems
+(** * Parameterised consistency audits
 
-    Instantiate [ConsistencySpec.v] and [CheckerConsistencySpec.v] at
-    arbitrary models of [IZFU], [IZFU_EM] and [IZFU_AC].  Compilation is
-    silent; see [setmodel/README.md] for interactive assumption audits. *)
+    Only the underlying set theory and choice operator are selected here.
+    Positivity, the guard and their correctness evidence remain quantified
+    parameters of the theorems. No concrete recursion instance is imported.
+    Inspect signatures as well as [Print Assumptions]: quantified contracts
+    occur in signatures, rather than in the list of axioms. *)
 
 Declare Module Z : SetTheory.IZFU.
+Module ZC := SetTheory.NoChoice Z.
+Module C := ModelSemanticConsistency.ModelSemanticConsistency Z ZC.
 
-(** Without axioms. *)
-Module C := Consistency.Consistency Z.
-Module K := CheckerConsistency.CheckerConsistency Z.
-
-(** With the axioms of [safe_axioms]. *)
-Module CX := Consistency.ConsistencyAxioms Z.
-Module KX := CheckerConsistency.CheckerConsistencyAxioms Z.
-
-(** In a model of [IZFU_EM]: the same, and excluded middle [ZE.ZFem]. *)
+(** The same generic theorems over classical set theory. *)
 Declare Module ZE : SetTheory.IZFU_EM.
-Module CE := Consistency.ConsistencyEM ZE.
-Module KE := CheckerConsistency.CheckerConsistencyEM ZE.
+Module ZEC := SetTheory.NoChoice ZE.
+Module CE := ModelSemanticConsistency.ModelSemanticConsistency ZE ZEC.
 
-(** In a model of [IZFU_AC]: the same, [ZA.ZFem], [ZA.ZFchoice] and
-    [ZA.ZFchoice_spec]. *)
+(** The same generic theorems with a global choice operator. *)
 Declare Module ZA : SetTheory.IZFU_AC.
-Module CA := Consistency.ConsistencyAC ZA.
-Module KA := CheckerConsistency.CheckerConsistencyAC ZA.
+Module ZAC := SetTheory.ChoiceOf ZA.
+Module CA := ModelSemanticConsistency.ModelSemanticConsistency ZA ZAC.

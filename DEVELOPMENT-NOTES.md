@@ -14,6 +14,40 @@ Source comments describe contracts, local proof invariants, and the reasons
 for semantic constraints. The public theorem signatures specify the required
 assumptions.
 
+## Specification organization
+
+The canonical contracts live in `recursion/theories/Specification/`, grouped
+into PCUIC, Template, Model, and Eliminator interfaces; its README lists the
+modules. Old specification import paths are removed rather than forwarded.
+The nested-positivity implementation and its stability proof remain in PCUIC,
+under `PCUICPositivitySpecification.v`.
+
+`Common.EnvironmentTyping` defines the positivity interfaces. PCUIC defines
+its guard and typing obligations in `PCUICGuard.v` and `PCUICFixObligation.v`,
+with preservation laws in `PCUICGuardSpecification.v`.
+`RecursionHelpers.v` contains the concrete syntax aliases and helpers used
+by the recursion development.
+
+`RecursionSpecification.v` retains the single dependent record connecting
+Template implementations, PCUIC laws, generated eliminators, and the two model
+certificates over shared operations. Semantic eliminator adequacy remains a
+separate contract. The vector-prefix plan is saved for later and is not part
+of this organizational refactoring.
+
+## Recursion model contracts
+
+`ModelImplementation` supplies positivity stability and the semantic
+positivity and guard certificates. A guard satisfying `GuardModelSpecification`
+rejects cofixpoints and gives a unique semantic solution for each typed,
+accepted fixpoint. The independent
+`GuardCheckerCorrect` certificate belongs to the PCUIC interface.
+
+The syntactic positivity interpretation provides induction hypotheses for
+recursive fields with product and let binders. Products quantify over
+semantic arguments, and lets extend the semantic environment with their
+interpreted values. The StructuralGuard adapter uses the product-spine
+hypotheses it needs via implication from the selected lifting.
+
 ## Template annotation recovery
 
 [TemplateGlobalHeadCompleteness.v](safechecker/theories/TemplateGlobalHeadCompleteness.v)

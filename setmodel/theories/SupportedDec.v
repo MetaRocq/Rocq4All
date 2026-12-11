@@ -3,12 +3,13 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
-From MetaRocq.SetModel Require Import ConsistencySpec.
+From MetaRocq.SetModel Require Import ModelAxiomDefinitions.
+From MetaRocq.Recursion.Specification Require Import ModelPositivitySpecification.
 
 (** * Deciding the side conditions of the consistency theorem
 
-    Boolean versions of [only_supported], [axiom_free] and the [safe_axioms]
-    predicates, with reflection lemmas. *)
+    Boolean versions of the explicit model restrictions, [axiom_free] and
+    the [safe_axioms] predicates, independent of a positivity implementation. *)
 
 Lemma forallb_Forall_iff {A} (P : A -> Prop) (p : A -> bool) l :
   (forall x, p x <-> P x) -> forallb p l <-> Forall P l.
@@ -117,35 +118,6 @@ Proof.
   rw -(variant_declb_spec kn mdecl) -(prop_blockb_spec kn mdecl) -(rel_blockb_spec kn mdecl). tauto.
 Qed.
 
-Definition plain_telb (kn : kername) (Δ : context) : bool :=
-  forallb (fun d => option_default (no_ind_occ kn) d.(decl_body) true &&
-    match d.(decl_body) with
-    | None => no_ind_occ kn d.(decl_type) || prod_ind_shape kn d.(decl_type)
-    | Some _ => true
-    end) Δ.
-
-Lemma plain_telb_spec kn Δ : plain_telb kn Δ <-> plain_tel kn Δ.
-Proof.
-  apply forallb_Forall_iff. intros d. rw andb_and.
-  destruct (decl_body d); cbn; split; intros [h1 h2]; split; try easy.
-Qed.
-
-Definition plain_positivityb (kn : kername) (mdecl : mutual_inductive_body) : bool :=
-  forallb (fun d => no_ind_occ kn d.(decl_type) && option_default (no_ind_occ kn) d.(decl_body) true)
-    mdecl.(ind_params) &&
-  forallb (fun idecl => forallb (fun cdecl => plain_telb kn cdecl.(cstr_args)) idecl.(ind_ctors))
-    mdecl.(ind_bodies).
-
-Lemma plain_positivityb_spec kn mdecl : plain_positivityb kn mdecl <-> plain_positivity kn mdecl.
-Proof.
-  unfold plain_positivityb, plain_positivity. rw andb_and.
-  rw (forallb_Forall_iff (fun d => no_ind_occ kn d.(decl_type) /\ option_default (no_ind_occ kn) d.(decl_body) true)).
-  { intros d. rw andb_and. reflexivity. }
-  rw (forallb_Forall_iff (fun idecl => Forall (fun cdecl => plain_tel kn cdecl.(cstr_args)) idecl.(ind_ctors))).
-  { intros idecl. apply forallb_Forall_iff. intros cdecl. apply plain_telb_spec. }
-  reflexivity.
-Qed.
-
 (** A non-propositional sort is allowed exactly when the eliminations are
     [IntoAny]. *)
 Definition sprop_elim_proofsb (mdecl : mutual_inductive_body) : bool :=
@@ -169,25 +141,87 @@ Proof.
              | (apply hf; apply (h eq_refl Sort.type0); reflexivity) ].
 Qed.
 
-Definition plain_declb (kn : kername) (mdecl : mutual_inductive_body) : bool :=
-  plain_positivityb kn mdecl && sprop_elim_proofsb mdecl.
+(** Check recursive universe agreement separately from positivity acceptance. *)
+Fixpoint recursive_head_instanceb kn u (t : term) : bool :=
+  match t with
+  | tProd _ _ _ _ body | tLetIn _ _ _ _ body _ => recursive_head_instanceb kn u body
+  | tInd ind ui _ => if eqb kn ind.(inductive_mind) then eqb ui u else true
+  | _ => true
+  end.
 
-Lemma plain_declb_spec kn mdecl : plain_declb kn mdecl <-> plain_decl kn mdecl.
+Lemma recursive_head_instanceb_spec kn u t :
+  recursive_head_instanceb kn u t <-> recursive_head_instance kn u t.
 Proof.
-  unfold plain_declb, plain_decl. rw andb_and plain_positivityb_spec sprop_elim_proofsb_spec.
-  reflexivity.
+  induction t; cbn; try tauto.
+  all: try solve [split; intros; trivial].
+  match goal with |- context [eqb kn ?name] => destruct (eqb kn name) end;
+    cbn.
+  - split.
+    + intros h _. now apply eqb_eq.
+    + intros h. specialize (h eq_refl). subst ui. apply eqb_refl.
+  - split; [intros _ h; discriminate|reflexivity].
 Qed.
 
-Definition only_supportedb (Σ : global_env) : bool :=
-  forallb (fun d => match d.2 with
-                    | InductiveDecl mdecl => supported_declb d.1 mdecl && plain_declb d.1 mdecl
-                    | ConstantDecl _ => true end)
-    Σ.(declarations).
+Definition recursive_instances_are_abstractb kn (mib : mutual_inductive_body) :=
+  forallb (fun component => forallb (fun ctor => forallb (fun d =>
+    match d.(decl_body) with
+    | Some _ => true
+    | None => recursive_head_instanceb kn (abstract_ind_instance mib) d.(decl_type)
+    end) ctor.(cstr_args)) component.(ind_ctors)) mib.(ind_bodies).
 
-Lemma only_supportedb_spec Σ : only_supportedb Σ <-> only_supported Σ.
+Lemma all_certificate_spec {A} (p : A -> bool) (P : A -> Type) l :
+  (forall x, (p x -> P x) × (P x -> p x)) ->
+  (forallb p l -> All P l) × (All P l -> forallb p l).
 Proof.
-  apply forallb_Forall_iff. intros [kn [cb|mdecl]]; cbn; [easy|].
-  rw andb_and supported_declb_spec plain_declb_spec. reflexivity.
+  intros witness. split.
+  - intros accepted. apply forallb_All in accepted.
+    eapply All_impl; [exact accepted|]. intros x hx. exact ((witness x).1 hx).
+  - intros accepted. apply All_forallb.
+    eapply All_impl; [exact accepted|]. intros x hx. exact ((witness x).2 hx).
+Qed.
+
+Lemma recursive_instances_are_abstractb_spec kn mib :
+  (recursive_instances_are_abstractb kn mib -> recursive_instances_are_abstract kn mib) ×
+  (recursive_instances_are_abstract kn mib -> recursive_instances_are_abstractb kn mib).
+Proof.
+  apply all_certificate_spec. intros component.
+  apply all_certificate_spec. intros ctor.
+  apply all_certificate_spec. intros [na [value|] ty s]; cbn.
+  - split; [intros _ impossible; discriminate|reflexivity].
+  - split.
+    + intros h _. exact (proj1 (recursive_head_instanceb_spec _ _ _) h).
+    + intros h. exact (proj2 (recursive_head_instanceb_spec _ _ _) (h eq_refl)).
+Qed.
+
+(** Check the declaration restrictions of the generic semantic contract. *)
+Definition model_inductive_restrictionsb (Σ : global_env) : bool :=
+  forallb (fun d => match d.2 with
+    | InductiveDecl mib => (supported_declb d.1 mib && sprop_elim_proofsb mib) &&
+        recursive_instances_are_abstractb d.1 mib
+    | ConstantDecl _ => true
+    end) Σ.(declarations).
+
+Lemma model_inductive_restrictionsb_spec Σ :
+  (model_inductive_restrictionsb Σ -> model_inductive_restrictions Σ) ×
+  (model_inductive_restrictions Σ -> model_inductive_restrictionsb Σ).
+Proof.
+  apply all_certificate_spec. intros [kn [cb|mib]]; cbn.
+  - split; [intros _; exact I|reflexivity].
+  - split.
+    + intros accepted. apply andb_and in accepted as [supported instances].
+      apply andb_and in supported as [block elimination]. split.
+      * split; [now apply supported_declb_spec|now apply sprop_elim_proofsb_spec].
+      * exact ((recursive_instances_are_abstractb_spec kn mib).1 instances).
+    + intros [[block elimination] instances]. apply andb_and. split.
+      * apply andb_and. split; [now apply supported_declb_spec|now apply sprop_elim_proofsb_spec].
+      * exact ((recursive_instances_are_abstractb_spec kn mib).2 instances).
+Qed.
+
+Lemma model_inductive_restrictionsP Σ :
+  reflectT (model_inductive_restrictions Σ) (model_inductive_restrictionsb Σ).
+Proof.
+  apply equiv_reflectT; [exact (model_inductive_restrictionsb_spec Σ).2|
+    exact (model_inductive_restrictionsb_spec Σ).1].
 Qed.
 
 Definition axiom_freeb (Σ : global_env) : bool :=
@@ -214,6 +248,3 @@ Proof. apply iff_reflect. symmetry. apply classical_safe_axiomsb_spec. Qed.
 
 Lemma choice_safe_axiomsP Σ : reflect (choice_safe_axioms Σ) (choice_safe_axiomsb Σ).
 Proof. apply iff_reflect. symmetry. apply choice_safe_axiomsb_spec. Qed.
-
-Lemma only_supportedP Σ : reflect (only_supported Σ) (only_supportedb Σ).
-Proof. apply iff_reflect. symmetry. apply only_supportedb_spec. Qed.

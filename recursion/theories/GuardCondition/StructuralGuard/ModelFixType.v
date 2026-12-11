@@ -1,4 +1,6 @@
+From MetaRocq.Recursion.GuardCondition.StructuralGuard Require Import PCUICStructuralCallSyntax.
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.SetModel Require Import ModelInterp ModelTelescope ModelInductive.
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
@@ -8,7 +10,13 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICStructu
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require PCUICAstUtils PCUICLiftSubst.
 From MetaRocq.SafeChecker.GuardChecker Require PCUICFixShapeInst.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelAbsSyntax ModelFix ModelFixOk ModelFixSol.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelAbsSyntax ModelFix.
+From MetaRocq.Recursion.GuardCondition.StructuralGuard Require Import ModelFixOk ModelFixSol.
+
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuardCorrect.
+
+#[local] Existing Instances PCUICStructuralGuard.structural_guard_checker
+  PCUICStructuralGuardCorrect.structural_guard_checker_correct.
 
 (** * The solutions of the blocks into types
 
@@ -2340,13 +2348,6 @@ Record fix_block_checks (shapes : list FixShape.fix_def_shape) (kn : kername) (m
     firstn (FixShape.uniform_prefix kn mdecl) args' =
       firstn (FixShape.uniform_prefix kn mdecl)
         (to_extended_list_k mdecl.(ind_params) (#|Δd| + (#|cdecl.(cstr_args)| - S q))) }.
-
-Lemma tclosed_app P k T1 T2 :
-  tclosed P k (T1 ++ T2) = tclosed P k T1 && tclosed P (#|T1| + k) T2.
-Proof.
-  induction T1 as [|d T1 IH] in k |- *; cbn; [reflexivity|].
-  rw IH Nat.add_succ_r. now rw !andb_assoc.
-Qed.
 
 (** The parameters of an inductive block are its non-uniform parameters,
     assumptions, under its [P] uniform ones. *)

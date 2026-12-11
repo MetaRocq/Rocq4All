@@ -22,6 +22,38 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ZFLibrary ModelSets Mod
     universe [𝕍 (val v u)].  Products into a proposition are impredicative:
     they are the subset of [oneS] that holds when every instance holds. *)
 
+Record semantic_global_environment (S : Set) := mk_genv {
+  g_const : kername -> Instance.t -> valuation -> S;
+  g_ind : inductive -> Instance.t -> valuation -> list S -> S;
+  g_ctor : inductive -> nat -> Instance.t -> valuation -> list S -> S;
+  g_branch : inductive -> nat -> Instance.t -> valuation -> list S -> S -> list S
+}.
+Arguments mk_genv {S}.
+Arguments g_const {S}.
+Arguments g_ind {S}.
+Arguments g_ctor {S}.
+Arguments g_branch {S}.
+
+Fixpoint wfm (P : kername -> bool) (k : nat) (t : term) : bool :=
+  match t with
+  | tRel n => n <? k
+  | tSort _ => true
+  | tProd _ _ _ A B => wfm P k A && wfm P (S k) B
+  | tLambda _ _ _ A B t => wfm P k A && wfm P (S k) B && wfm P (S k) t
+  | tLetIn _ _ b B t T => wfm P k b && wfm P k B && wfm P (S k) t && wfm P (S k) T
+  | tApp _ _ _ A B u w => wfm P k A && wfm P (S k) B && wfm P k u && wfm P k w
+  | tConst c _ => P c
+  | tInd ind _ args => P ind.(inductive_mind) && forallb (wfm P k) args
+  | tConstruct ind _ _ args => P ind.(inductive_mind) && forallb (wfm P k) args
+  | tCase ci p c brs =>
+    P ci.(ci_ind).(inductive_mind) && forallb (wfm P k) p.(pparams) && wfm P k c &&
+    forallb (fun br => wfm P (#|br.(bcontext)| + k) br.(bbody)) brs
+  | tProj p _ _ _ c => P p.(proj_ind).(inductive_mind) && wfm P k c
+  | tFix mfix _ =>
+    forallb (fun d => wfm P k d.(dtype) && wfm P (#|mfix| + k) d.(dbody)) mfix
+  | _ => false
+  end.
+
 Module ModelInterp (Import Z : IZFU).
 Include ModelSets.ModelSets Z.
 Import L.
@@ -79,12 +111,12 @@ Definition lvl (v : valuation) (s : sort) : nat :=
     each constant, each inductive type and each constructor, given the
     arguments of the node, and for a match, the values of the variables a
     branch binds, given the parameters and the scrutinee. *)
-Record genv := mk_genv {
-  g_const : kername -> Instance.t -> valuation -> ZFSet;
-  g_ind : inductive -> Instance.t -> valuation -> list ZFSet -> ZFSet;
-  g_ctor : inductive -> nat -> Instance.t -> valuation -> list ZFSet -> ZFSet;
-  g_branch : inductive -> nat -> Instance.t -> valuation -> list ZFSet -> ZFSet -> list ZFSet
-}.
+Definition genv := semantic_global_environment ZFSet.
+Notation mk_genv := ModelInterp.mk_genv.
+Notation g_const := ModelInterp.g_const.
+Notation g_ind := ModelInterp.g_ind.
+Notation g_ctor := ModelInterp.g_ctor.
+Notation g_branch := ModelInterp.g_branch.
 
 Definition scons (a : ZFSet) (γ : nat -> ZFSet) : nat -> ZFSet :=
   fun n => match n with 0 => a | S n => γ n end.
@@ -645,25 +677,7 @@ Proof. intros hg. destruct (interp_subst_instance_box g v u t hg) as [h]. apply 
     the declarations outside [P].  Only what the interpretation reads is
     checked: a match's parameters, scrutinee and branches, a projection's
     record. *)
-Fixpoint wfm (P : kername -> bool) (k : nat) (t : term) : bool :=
-  match t with
-  | tRel n => n <? k
-  | tSort _ => true
-  | tProd _ _ _ A B => wfm P k A && wfm P (S k) B
-  | tLambda _ _ _ A B t => wfm P k A && wfm P (S k) B && wfm P (S k) t
-  | tLetIn _ _ b B t T => wfm P k b && wfm P k B && wfm P (S k) t && wfm P (S k) T
-  | tApp _ _ _ A B u w => wfm P k A && wfm P (S k) B && wfm P k u && wfm P k w
-  | tConst c _ => P c
-  | tInd ind _ args => P ind.(inductive_mind) && forallb (wfm P k) args
-  | tConstruct ind _ _ args => P ind.(inductive_mind) && forallb (wfm P k) args
-  | tCase ci p c brs =>
-    P ci.(ci_ind).(inductive_mind) && forallb (wfm P k) p.(pparams) && wfm P k c &&
-    forallb (fun br => wfm P (#|br.(bcontext)| + k) br.(bbody)) brs
-  | tProj p _ _ _ c => P p.(proj_ind).(inductive_mind) && wfm P k c
-  | tFix mfix _ =>
-    forallb (fun d => wfm P k d.(dtype) && wfm P (#|mfix| + k) d.(dbody)) mfix
-  | _ => false
-  end.
+Abbreviation wfm := ModelInterp.wfm.
 
 Lemma wfm_impl (P Q : kername -> bool) k t :
   (forall c, P c -> Q c) -> wfm P k t -> wfm Q k t.
@@ -850,5 +864,48 @@ Lemma interp_genv_noocc g g' v t γ kn :
   genv_agree (fun c => negb (kn == c)) g g' ->
   no_ind_occ kn t -> interp g v γ t ≡ interp g' v γ t.
 Proof. intros hc hg ht. destruct (interp_genv_noocc_box g g' v t kn hc hg) as [h]. exact (h γ ht). Qed.
+
+(** Basic laws of sort and universe interpretation. *)
+Lemma interp_tSort g v γ s : interp g v γ (tSort s) = interp_sort v s.
+Proof. reflexivity. Qed.
+
+Lemma interp_sort_prop v (s : sort) :
+  Sort.is_propositional s = true -> interp_sort v s = 𝒫 oneS.
+Proof. destruct s; easy. Qed.
+
+Lemma interp_sort_relevant v (s : sort) :
+  Sort.is_propositional s = false -> interp_sort v s = 𝕍 (lvl v s).
+Proof. destruct s; easy. Qed.
+
+Lemma lvl_subst_instance v u (s : sort) :
+  lvl v (subst_instance_sort u s) = lvl (subst_instance_valuation u v) s.
+Proof. unfold lvl. now rw subst_instance_sort_val'. Qed.
+
+Lemma vagree_refl' w : vagree w w.
+Proof. split; reflexivity. Qed.
+
+Lemma vagree_trans'' w1 w2 w3 : vagree w1 w2 -> vagree w2 w3 -> vagree w1 w3.
+Proof. intros [h1 h2] [h3 h4]. split; intros; [now rw h1 h3|now rw h2 h4]. Qed.
+
+Lemma wfm_prod P k na s1 s2 A B :
+  wfm P k (tProd na s1 s2 A B) = true -> wfm P k A = true /\ wfm P (S k) B = true.
+Proof. cbn. intros h. apply andb_prop in h. exact h. Qed.
+
+Lemma vagree_sym v v' : vagree v v' -> vagree v' v.
+Proof. intros [h1 h2]. split; intros; [now rw h1|now rw h2]. Qed.
+
+Lemma vagree_inst u1 u2 v1 v2 :
+  inst_agree u1 u2 v1 v2 -> vagree (subst_instance_valuation u1 v1) (subst_instance_valuation u2 v2).
+Proof. intros [hm hp]. split; [exact hm|intros n; exact (hp n)]. Qed.
+
+Lemma genv_agree_trans P g1 g2 g3 :
+  genv_agree P g1 g2 -> genv_agree P g2 g3 -> genv_agree P g1 g3.
+Proof.
+  intros [hc [hi [hk hb]]] [hc' [hi' [hk' hb']]]. split; [|split; [|split]]; intros.
+  - eapply trans; [now apply hc|now apply hc'].
+  - eapply trans; [now apply hi|now apply hi'].
+  - eapply trans; [now apply hk|now apply hk'].
+  - eapply trans; [now apply hb|now apply hb'].
+Qed.
 
 End ModelInterp.

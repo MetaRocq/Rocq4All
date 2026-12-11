@@ -20,6 +20,13 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp.
     [tsat], and the substitution a telescope's arguments make
     ([context_subst]) denotes [tenv]. *)
 
+Fixpoint tclosed (P : kername -> bool) (k : nat) (T : list context_decl) : bool :=
+  match T with
+  | [] => true
+  | d :: T =>
+    wfm P k d.(decl_type) && option_default (wfm P k) d.(decl_body) true && tclosed P (S k) T
+  end.
+
 Module ModelTelescope (Import Z : IZFU).
 Include ModelInterp.ModelInterp Z.
 Import L.
@@ -532,12 +539,24 @@ Qed.
 
 (** ** Closed telescopes *)
 
-Fixpoint tclosed (P : kername -> bool) (k : nat) (T : list context_decl) : bool :=
-  match T with
-  | [] => true
-  | d :: T =>
-    wfm P k d.(decl_type) && option_default (wfm P k) d.(decl_body) true && tclosed P (S k) T
-  end.
+Abbreviation tclosed := ModelTelescope.tclosed.
+
+Lemma tclosed_app P k T1 T2 :
+  tclosed P k (T1 ++ T2) = tclosed P k T1 && tclosed P (#|T1| + k) T2.
+Proof.
+  induction T1 as [|d T1 IH] in k |- *; cbn; [reflexivity|].
+  rw IH Nat.add_succ_r. now rw !andb_assoc.
+Qed.
+
+Lemma tclosed_nth P k T q d :
+  tclosed P k T -> nth_error T q = Some d -> wfm P (q + k) d.(decl_type).
+Proof.
+  induction T as [|d0 T IH] in k, q |- *; [destruct q; discriminate|].
+  cbn. intros h hq. apply andb_prop in h as [h hT]. apply andb_prop in h as [hty _].
+  destruct q as [|q]; cbn in hq.
+  - injection hq as <-. exact hty.
+  - replace (S q + k) with (q + S k) by lia. exact (IH _ _ hT hq).
+Qed.
 
 Lemma tclosed_sem P k T Ea Eb bs :
   tclosed P k T -> (forall i, i < k -> Ea i ≡ Eb i) ->
@@ -606,4 +625,13 @@ Proof.
       * exact (transpS (fun X => _ ∈ X) (sym hty) ha).
       * exact (sndS h1 hs).
 Qed.
+Lemma tclosed_impl (P Q : kername -> bool) k T :
+  (forall c, P c -> Q c) -> tclosed P k T -> tclosed Q k T.
+Proof.
+  intros h. induction T as [|d T IH] in k |- *; cbn; [easy|].
+  intros hd. apply andb_prop in hd as [hd h3]. apply andb_prop in hd as [h1 h2].
+  rw (wfm_impl _ _ _ _ h h1) (IH _ h3).
+  destruct (decl_body d); cbn in *; [now rw (wfm_impl _ _ _ _ h h2)|reflexivity].
+Qed.
+
 End ModelTelescope.

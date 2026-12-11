@@ -207,7 +207,7 @@ point it at `run.sh` (same arguments, same exit codes).
   constant motive. Each specialisation also has its certificate.
 * `Quot.sound` is an ordinary axiom: the quotients are the kernel's
   primitives, which have no representative projection, and the set model
-  admits it (`setmodel/theories/ConsistencySpec.v`, `quot_sound_type`).
+  admits it (`setmodel/theories/ModelAxiomDefinitions.v`, `quot_sound_type`).
 
 Only the environment checker can produce acceptance. Translation and relevance
 discovery are unverified (Rocq code ported from the old OCaml importer, with no

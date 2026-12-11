@@ -122,13 +122,13 @@ Module Type IZFU.
 
 End IZFU.
 
-(** IZFU with excluded middle on membership ([ConsistencySpec.ConsistencyEMSig]). *)
+(** IZFU with excluded middle on membership. *)
 Module Type IZFU_EM.
   Include IZFU.
   Axiom ZFem : forall a A : ZFSet, a ∈ A ∨ ¬ (a ∈ A).
 End IZFU_EM.
 
-(** IZFU_EM with a global choice operator ([ConsistencySpec.ConsistencyACSig]).
+(** IZFU_EM with a global choice operator.
     Excluded middle is kept since choice proves it in the kernel (Diaconescu).
     In [V_θ], [ZFchoice] is a choice function on [V_θ \ {∅}]. *)
 Module Type IZFU_AC.

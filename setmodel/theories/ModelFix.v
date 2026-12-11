@@ -3,22 +3,20 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelRel.
+From MetaRocq.PCUIC Require Import PCUICRecursionSyntax.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelRel ModelSound.
 
 (** * Blocks of fixpoints in the model
 
     A block of fixpoints denotes the unique solution of its equations
-    ([ModelInterp.fix_val]).  The solution is built by recursion on the
-    values of the inductive type the block recurses on: the value at a
-    constructor value is the block's branch for that constructor, read with
-    the induction hypotheses bound to the values at the constructor's
-    recursive arguments. *)
+    ([ModelInterp.fix_val]).  The generic construction takes a well-founded
+    relation on semantic arguments, together with typing and locality laws
+    for the defining step. It selects no positivity criterion or guard. *)
 
 (** The first [m] products of a type, each into a proposition, resp. into
     a type: the kernel's, which checks them of a recursor-shaped block. *)
-Abbreviation proprods := FixShape.proprods.
-Abbreviation relprods := FixShape.relprods.
+Abbreviation proprods := PCUICRecursionSyntax.RecursionSyntax.proprods.
+Abbreviation relprods := PCUICRecursionSyntax.RecursionSyntax.relprods.
 
 Module ModelFix (Import Z : IZFU).
 Include ModelRel.ModelRel Z.
@@ -119,69 +117,6 @@ Section WfRec.
     apply sym, Hext; [exact hL|intros c hcc; exact (sndS (IH c hcc))|intros c hcc; exact (sym (fstS (IH c hcc)))].
   Qed.
 End WfRec.
-
-(** ** Induction on the values of a block
-
-    The children of a value [x] of a block's [j]-th type are the values
-    that every family [R] holds of when [x] is built from [R]'s values: the
-    values of its recursive arguments, at the tuples of their domains.  On
-    the least fixed point, they are well founded. *)
-
-Lemma vagree_refl' w : vagree w w.
-Proof. split; reflexivity. Qed.
-
-Lemma vagree_trans'' w1 w2 w3 : vagree w1 w2 -> vagree w2 w3 -> vagree w1 w3.
-Proof. intros [h1 h2] [h3 h4]. split; intros; [now rw h1 h3|now rw h2 h4]. Qed.
-
-Definition bnode : Set := (nat * list ZFSet * ZFSet)%type.
-
-Section BlockWf.
-  Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body).
-  Context (hg0 : genv_ok g0).
-  Context (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
-  Context (hpar : forall R R' w, tagree (gV g0 kn mdecl R) w (gV g0 kn mdecl R') w (ptel mdecl)).
-  Context (hpos : forall j idecl k cdecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
-    nth_error idecl.(ind_ctors) k = Some cdecl ->
-    postel kn mdecl j (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl j cdecl)).
-
-  Definition bchild (w : valuation) (c t : bnode) : SProp :=
-    let '(j', a', x') := c in
-    let '(j, a, x) := t in
-    match nth_error mdecl.(ind_bodies) j with
-    | Some idecl => forall R : vfam, vfam_inv R ->
-        x ∈ ind_sem_v (gV g0 kn mdecl R) mdecl idecl w a -> R w j' a' x'
-    | None => TrueS
-    end.
-
-  Definition bL (w : valuation) (t : bnode) : SProp :=
-    let '(j, a, x) := t in block_lfp g0 kn mdecl w j a x.
-
-  Lemma block_wf_ind w (P : bnode -> SProp) :
-    (forall t, bL w t -> (forall c, bchild w c t -> P c) -> P t) -> forall t, bL w t -> P t.
-  Proof.
-    intros hP.
-    pose (R := fun w1 j a x => block_lfp g0 kn mdecl w1 j a x ∧ (vagree w1 w -> P (j, a, x))).
-    assert (hRi : vfam_inv R).
-    { intros w1 w2 h12 j a x [h1 h2]. split; [exact (block_lfp_inv _ _ _ w1 w2 h12 j a x h1)|].
-      intros h2w. apply h2. exact (vagree_trans'' _ _ _ h12 h2w). }
-    assert (hRl : vfam_le R (block_lfp g0 kn mdecl)) by (intros w1 j a x h; exact (fstS h)).
-    assert (hRc : vfam_le (blockΨ g0 kn mdecl R) R).
-    { intros w1 j a x h. split.
-      - apply (block_lfp_closed g0 kn mdecl hnpars hpar hpos).
-        exact (blockΨ_mono g0 kn mdecl hnpars hpar hpos R _ hRl w1 j a x h).
-      - intros hw.
-        have h1 := blockΨ_inv g0 kn mdecl hg0 R hRi w1 w hw j a x h.
-        apply hP.
-        + apply (block_lfp_closed g0 kn mdecl hnpars hpar hpos).
-          exact (blockΨ_mono g0 kn mdecl hnpars hpar hpos R _ hRl w j a x h1).
-        + intros [[j2 a2] x2] hc. cbn in hc. unfold blockΨ in h1.
-          destruct (nth_error (ind_bodies mdecl) j) as [idecl|]; [|destruct h1].
-          destruct h1 as [_ [_ [hx _]]].
-          exact (sndS (hc R hRi hx) (vagree_refl' w)). }
-    intros [[j a] x] hL.
-    exact (sndS (block_lfp_least g0 kn mdecl R hRi hRc w j a x hL) (vagree_refl' w)).
-  Qed.
-End BlockWf.
 
 (** ** Closed forms of typing judgments
 
@@ -336,8 +271,8 @@ Proof.
   now destruct Sort.is_propositional.
 Qed.
 
-Lemma strip_lambdas_S m t inner : FixShape.strip_lambdas (S m) t = Some inner ->
-  ∑ na s1 s2 A B b, (t = tLambda na s1 s2 A B b) × FixShape.strip_lambdas m b = Some inner.
+Lemma strip_lambdas_S m t inner : PCUICRecursionSyntax.RecursionSyntax.strip_lambdas (S m) t = Some inner ->
+  ∑ na s1 s2 A B b, (t = tLambda na s1 s2 A B b) × PCUICRecursionSyntax.RecursionSyntax.strip_lambdas m b = Some inner.
 Proof.
   destruct t; cbn; try discriminate. intros h. eexists _, _, _, _, _, _. split; [reflexivity|exact h].
 Qed.
@@ -461,7 +396,7 @@ Section PrefixLemmas.
   (** A function given by [m] abstractions, in a type, read at a tuple, is
       its body at the tuple. *)
   Lemma uncn_lambdas m t γ body inner E e :
-    FixShape.strip_lambdas m body = Some inner -> relprods m t ->
+    PCUICRecursionSyntax.RecursionSyntax.strip_lambdas m body = Some inner -> relprods m t ->
     interp g v E body ∈ interp g v γ t -> e ∈ dsetn g v m t γ ->
     uncn m t (interp g v E body) e ≡ interp g v (tenvn m E e) inner.
   Proof.
@@ -532,7 +467,7 @@ Section FixRec.
   Context (hmem : forall t rec, fnodes t -> (forall c, child c t -> rec c ∈ fconcl c) ->
     fstep t rec ∈ fconcl t).
   Context (hrel : forall k, k < #|mfix| -> relprods (m k) (fdty k)).
-  Context (hstrip : forall k, k < #|mfix| -> FixShape.strip_lambdas (m k) (fdbody k) = Some (inner k)).
+  Context (hstrip : forall k, k < #|mfix| -> PCUICRecursionSyntax.RecursionSyntax.strip_lambdas (m k) (fdbody k) = Some (inner k)).
   Context (hok : forall k, k < #|mfix| -> headok g v γ (fdty k)).
   Context (hbody : forall l, #|l| = #|mfix| ->
     (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty k)) ->
@@ -784,31 +719,61 @@ Proof.
   apply scons_ext; [reflexivity|exact e].
 Qed.
 
-(** The products [FixShape.decompose_prods] takes apart. *)
+(** The products [PCUICRecursionSyntax.RecursionSyntax.decompose_prods] takes apart. *)
 Lemma decompose_prods_concl t s Δ T s' :
-  FixShape.decompose_prods t s = (Δ, T, s') -> dconcln #|Δ| t = T.
+  PCUICRecursionSyntax.RecursionSyntax.decompose_prods t s = (Δ, T, s') -> dconcln #|Δ| t = T.
 Proof.
   induction t in s, Δ, T, s' |- *; cbn; try (intros h; injection h as <- <- _; reflexivity).
-  destruct (FixShape.decompose_prods t2 sB) as [[Δ' T'] s''] eqn:e. intros h. injection h as <- <- _.
+  destruct (PCUICRecursionSyntax.RecursionSyntax.decompose_prods t2 sB) as [[Δ' T'] s''] eqn:e. intros h. injection h as <- <- _.
   rw length_app Nat.add_comm. cbn. exact (IHt2 _ _ _ _ e).
 Qed.
 
+(** A product-only view reads the same tuples and observations as the
+    induction traversal through products and local definitions. *)
+Lemma dsetp_spine_products g v t s Δ ind u args s' γ :
+  PCUICRecursionSyntax.RecursionSyntax.decompose_prods t s =
+    (Δ, tInd ind u args, s') ->
+  dsetp_spine g v t γ ≡ dsetp g v #|Δ| t γ.
+Proof.
+  induction t in s, Δ, s', γ |- *; cbn; try discriminate.
+  - destruct (PCUICRecursionSyntax.RecursionSyntax.decompose_prods t2 sB)
+      as [[tail head] sort] eqn:view.
+    intros [= <- -> _]. rw length_app /= Nat.add_1_r. cbn [dsetp].
+    apply fequal. apply repl_ext; [reflexivity|]. intros a _.
+    apply repl_ext; [exact (IHt2 _ _ _ _ view)|]. intros e _. reflexivity.
+  - now intros [= <-].
+Qed.
+
+Lemma spine_products_observation g v t s Δ ind u args s' γ f e :
+  PCUICRecursionSyntax.RecursionSyntax.decompose_prods t s =
+    (Δ, tInd ind u args, s') ->
+  (denv g v t γ e = tenvn #|Δ| γ e) /\
+  unc t f e = uncn #|Δ| t f e.
+Proof.
+  induction t in s, Δ, s', γ, f, e |- *; cbn; try discriminate.
+  - destruct (PCUICRecursionSyntax.RecursionSyntax.decompose_prods t2 sB)
+      as [[tail head] sort] eqn:view.
+    intros [= <- -> _]. rw length_app /= Nat.add_1_r.
+    exact (IHt2 _ _ _ _ _ _ view).
+  - intros [= <-]. now split.
+Qed.
+
 Lemma decompose_prods_wfm (P : kername -> bool) k t s Δ ind u args s' :
-  wfm P k t -> FixShape.decompose_prods t s = (Δ, tInd ind u args, s') ->
+  wfm P k t -> PCUICRecursionSyntax.RecursionSyntax.decompose_prods t s = (Δ, tInd ind u args, s') ->
   forallb (wfm P (#|Δ| + k)) args.
 Proof.
   induction t in k, s, Δ, s' |- *; cbn; try (intros _ h; discriminate h).
-  - intros ht. destruct (FixShape.decompose_prods t2 sB) as [[Δ' T'] s''] eqn:e. intros h.
+  - intros ht. destruct (PCUICRecursionSyntax.RecursionSyntax.decompose_prods t2 sB) as [[Δ' T'] s''] eqn:e. intros h.
     injection h as <- -> _. apply andb_prop in ht as [_ hB].
     rw length_app. cbn. replace (#|Δ'| + 1 + k) with (#|Δ'| + S k) by lia. exact (IHt2 _ _ _ _ hB e).
   - intros ht h. injection h as <- <- <- <- _. apply andb_prop in ht as [_ h]. exact h.
 Qed.
 
 Lemma decompose_prods_noocc kn t s Δ T s' :
-  no_ind_occ kn t -> FixShape.decompose_prods t s = (Δ, T, s') -> no_ind_occ kn T.
+  no_ind_occ kn t -> PCUICRecursionSyntax.RecursionSyntax.decompose_prods t s = (Δ, T, s') -> no_ind_occ kn T.
 Proof.
   induction t in s, Δ, T, s' |- *; cbn; try (intros ht h; injection h as <- <- _; exact ht).
-  intros ht. destruct (FixShape.decompose_prods t2 sB) as [[Δ' T'] s''] eqn:e. intros h.
+  intros ht. destruct (PCUICRecursionSyntax.RecursionSyntax.decompose_prods t2 sB) as [[Δ' T'] s''] eqn:e. intros h.
   injection h as <- <- _. apply andb_prop in ht as [_ hB]. exact (IHt2 _ _ _ _ hB e).
 Qed.
 
