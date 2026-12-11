@@ -45,6 +45,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 THEORIES = [
     os.path.join(ROOT, "pcuic", "theories"),
     os.path.join(ROOT, "safechecker", "theories"),
+    os.path.join(ROOT, "recursion", "theories"),
 ]
 DEPFILE = os.path.join(ROOT, "pcuic", ".Makefile.rocq.d")
 
