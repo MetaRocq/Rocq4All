@@ -1,3 +1,22 @@
+**RESUME HERE (run 241, 2026-12-11).** Base c0bc409f2. **Direct route for nested inductives, step 1: the accessibility library and the nested recursion hypothesis landed as NEW files only.** No existing statement changed. What remains is in `design/R241-direct-route.md`.
+- Commits (author tabareau, no trailer):
+  - 5aebd1e52 (T1): `theories/Core/ModelAccess.v` (1282 lines, Core, plain IZFU, Includes `ModelWfRec` and reuses its `rval`) and `tests/Core/ModelAccessTests.v` (rose trees). Tuples are `ZFSet -> ZFSet` indexed by sets, and occurrences are codes `⟨i;y⟩`. Contents:
+    - `AccR`/`AccC`, `mu`, `mu_small_C`, `closed_of_accC`;
+    - nested `lfpP_acc : AccC n Nest (Paths n AX AY) Bmu gmu`, `nested_small`;
+    - closure `acc_const`, `acc_hole`, `acc_pi`, `acc_arr`, `acc_sigma`, `acc_sig_free`, `acc_prod`, `acc_comp`, `acc_tagsum`, `accE_union`;
+    - `AllC`, `T_ind`, `subC_wf`, `recC_exists_unique`;
+    - the `lfp_fam` bridge `fcode`, `T_ind_fam`, `lfp_fam_T`.
+  - f0251c53f (T2): `theories/Mutual/ModelFixNested.v` (187 lines): `nest_occ`, `nest_ann`, `nest_ih`, `rec_ih_nested`, `rec_step_nested`; (a) `hrec_nested_of_lfp` (under `block_is_lfp`, `lfp_decodes`); (b) `rec_step_nested_of`, `hrec_of_nested`, `hrec_of_lfp`; `nest_ih_of_cover`.
+  - this docs commit (`design/R241-direct-route.md`, README counts Core 18, Mutual 25).
+- Print Assumptions of the main theorems shows only the IZFU fields (plus the stdlib primitive axioms for T2): no ZFchoice, no ZFem.
+- Open: (i) `acc_of_cpa` from `comparison_positive_argument`/`cpa_nested`; (ii) guard obligations under containers (FixShape emits none today); (iii) `block_ok`/`postel`/`positivity_sound` variants for nested blocks (`supported_decl`/`plain_decl` forbid nesting). The estimates in R241 are guesses.
+- Coverage: `tools/check-build-coverage.py` reports `setmodel/tests/Core/ModelAccessTests.v` as unregistered. The tool lists setmodel test files in its EXTERNAL dict outside setmodel/, which this run was not allowed to touch. A one-line EXTERNAL entry is needed (coordinator).
+- Verification (measured):
+  - each code commit: make -j8 0, real-all -q 0, tests 0, PA10/PANI identical, coredep 18/0, mutualdep 25/0, pipelinedep 75/218/0;
+  - 0 changed or missing statements: no existing .v file was edited;
+  - native line not run: no existing file imports the new files, so the extraction closure is unchanged (inferred).
+- Perf (same tree, 3 rounds, load ~4.1; there was no base worktree and the dependency closures of these files are unchanged): ModelAccess 3.6 s, ModelFixNested 3.3 s, ModelNestedEnv 20.2–21.4 s, NestedEnvConsistency 6.0 s, ModelNestedEnvTests 103.8–104.7 s.
+
 **RESUME HERE (run 238, 2026-12-11).** Base 35fd7d20d. **T3 go/no-go: NO-GO for the τ step simulation as specified (T1), so T1, T2 and T4 were not attempted.** 120 measured fields of the typing step fit neither T1 kind: 119 of key 19 (convSpec0/5, copy body 20, compared with the convSpec0 original G body 0) and 1 of key 23 (conv_ctx_inst, ctor 1 q 8). See `design/r238/T3-RESULT.txt`; the verbatim field list is in `design/r238/t3-fields.txt`. No theory, test or tool file changed.
 - Commits (author tabareau, no trailer):
   - dbac53c0a (T3): archives `design/r238/`. These are `T3-RESULT.txt`, `t3-fields.txt` with its generator `t3.py.txt`, `fpairs.txt`/`fpair.py.txt` (keys 23..26 vs G keys 0,1,2,4), `o38.diff.txt` (a new driver dump mode `o38` that prints every field of every bsh_mt body, on top of r231 + r235 hooks) and `run.sh.txt`.
