@@ -331,8 +331,8 @@ Proof.
   intros al ak. split.
   - intros j u v a hj. rw (al j u v a hj). exact (eqS_refl _).
   - intros φ ut v hci hv Bs Bsl fit k cs b j Is ad hc.
-    have eu : ind_universes mt = Monomorphic_ctx.
-    { rw mt_univ /md /mvp_np_md. by case: (mvp_np_okb X). }
+    have eu : ind_universes mt = Monomorphic_ctx :=
+      eq_trans mt_univ (eq_trans (mvp_np_md_universes X) mono).
     have ut0 := born_np_mono_inst _ _ ut eu hci.
     destruct ut as [|? ?]; [|discriminate].
     have hgt : genv_ok gt := rm_ok _ _ modeled.
