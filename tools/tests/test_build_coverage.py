@@ -46,6 +46,11 @@ class BuildCoverageTests(unittest.TestCase):
         self.write("core/_RocqProject", (self.root / self.manifest).read_text())
         self.assertEqual(self.errors(), [])
 
+    def test_local_legacy_archive_is_outside_coverage(self):
+        self.write("legacy/theories/Old.v", "Definition old := 0.\n")
+        self.write("legacy/_RocqProject.in", "theories/Old.v\n")
+        self.assertEqual(self.errors(), [])
+
     def test_new_source_needs_registration(self):
         self.write("core/theories/Forgotten.v", "Definition forgotten := 0.\n")
         self.assertIn("unregistered source: core/theories/Forgotten.v", self.errors())
@@ -83,6 +88,35 @@ class BuildCoverageTests(unittest.TestCase):
         path.write_text(path.read_text().splitlines()[0] + "\n")
         self.assertIn("no successful build for current source: pipeline/Inputs.v",
                       self.errors(built=True, local=True))
+
+
+class SharedBuildProjectTests(unittest.TestCase):
+    def test_merge_covers_all_shared_components_without_duplicate_load_paths(self):
+        spec = importlib.util.spec_from_file_location(
+            "shared_build", Path(__file__).resolve().parents[1] / "model-recursion-project.py")
+        project = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(project)
+        self.assertEqual(project.COMPONENTS,
+                         ("common", "pcuic", "safechecker", "setmodel", "recursion"))
+        with tempfile.TemporaryDirectory() as directory:
+            project.ROOT = Path(directory)
+            for component in project.COMPONENTS:
+                folder = project.ROOT / component
+                folder.mkdir()
+                (folder / "_RocqProject.in").write_text(
+                    f"-R theories Example.{component}\ntheories/One.v\n")
+                (folder / "metarocq-config").write_text(
+                    "-R ../recursion/theories Example.recursion\n")
+            import contextlib
+            import io
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                project.main()
+            lines = output.getvalue().splitlines()
+            for component in project.COMPONENTS:
+                self.assertIn(f"{component}/theories/One.v", lines)
+            self.assertEqual(lines.count("-R recursion/theories Example.recursion"), 1)
+            self.assertNotIn("template-rocq/theories/One.v", lines)
 
 
 if __name__ == "__main__":

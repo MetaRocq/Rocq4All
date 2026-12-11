@@ -60,13 +60,14 @@ def reachable(graph, target):
 
 def inspect(root, built=False, local=False):
     sources = {p.relative_to(root).as_posix() for p in root.rglob("*.v")
-               if not (set(p.relative_to(root).parts) & IGNORED_DIRS)}
+               if p.relative_to(root).parts[0] != "legacy"
+               and not (set(p.relative_to(root).parts) & IGNORED_DIRS)}
     registrations = defaultdict(list)
     errors = []
     graph, projects = make_graph(root)
     core_targets = reachable(graph, "all")
     local_targets = reachable(graph, "all-local")
-    for directory in sorted(p for p in root.iterdir() if p.is_dir()):
+    for directory in sorted(p for p in root.iterdir() if p.is_dir() and p.name != "legacy"):
         manifests = list(directory.glob("_*RocqProject.in"))
         # Prefer source templates over the generated project files.
         manifests += [p for p in directory.glob("_*RocqProject")

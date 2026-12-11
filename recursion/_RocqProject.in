@@ -1,0 +1,14 @@
+-R theories MetaRocq.Recursion
+
+theories/Specification/TemplatePositivityCoincideSpecification.v
+theories/PositivityCondition/SyntacticPositivity/PCUICSyntacticPositivity.v
+theories/PositivityCondition/SyntacticPositivity/PCUICSyntacticPositivityCorrect.v
+theories/PositivityCondition/SyntacticPositivity/PCUICSyntacticPositivityLemmas.v
+theories/PositivityCondition/SyntacticPositivity/TemplateSyntacticPositivity.v
+theories/PositivityCondition/SyntacticPositivity/TemplateSyntacticPositivityCoincide.v
+theories/PositivityCondition/SyntacticPositivity/TemplateSyntacticPositivityTests.v
+
+
+
+
+theories/Specification/RecursionHelpers.v
