@@ -28,6 +28,7 @@ From MetaRocq.SetModel Require Import ModelGlobal ModelAccPos SupportedSpec Supp
     [ModelAccPos.acc_of_cpa].  No existing statement is changed. *)
 Module ModelBlockN (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelGlobal.ModelGlobal Z C.
+Include ModelAccPosF Z.
 Import L.
 Set Default Goal Selector "!".
 

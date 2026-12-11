@@ -30,8 +30,13 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelFixOk Mo
     - [hrec_of_nested] (b): the nested principle implies the [rec_step]
       one, in the form of the [hrec] context of [ModelFixSol]/[ModelFixType]. *)
 
-Module ModelFixNested (Import Z : IZFU).
-Include ModelFixOk.ModelFixOk Z.
+(** Run 242: the body is the functor [ModelFixNestedF] over [FixOkT], so that it can
+    also be [Include]d on top of any module that already contains [ModelFixOk] (the
+    [ModelGlobal] chain, see [ModelBlockN]) without entering the main Include chain.
+    [ModelFixNested] below is the former module, with the same contents. *)
+Module Type FixOkT (Z : IZFU). Include ModelFixOk.ModelFixOk Z. End FixOkT.
+
+Module ModelFixNestedF (Import Z : IZFU) (Import M : FixOkT Z).
 Import L.
 Set Default Goal Selector "!".
 
@@ -184,4 +189,9 @@ Proof.
 Qed.
 End Lfp.
 
+End ModelFixNestedF.
+
+Module ModelFixNested (Import Z : IZFU).
+Include ModelFixOk.ModelFixOk Z.
+Include ModelFixNestedF Z.
 End ModelFixNested.

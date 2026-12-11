@@ -6,7 +6,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLi
   PCUICCases PCUICCtxInst.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelFixOk ModelAbsSyntax ModelAccPos.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelFixOk ModelAbsSyntax.
 
 (** * Replacing recursive calls, semantically, relative to typing
 
@@ -20,7 +20,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelFixOk ModelAbsSynt
     kernel's induction hypotheses, and the call site of a branch. *)
 
 Module ModelAbsTyped (Import Z : IZFU).
-Include ModelAccPos.ModelAccPos Z.
+Include ModelFixOk.ModelFixOk Z.
 Import L.
 
 Set Default Goal Selector "!".

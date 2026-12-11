@@ -23,8 +23,10 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelFixNeste
       occurrence.  Discharging these from the container's own model and the
       soundness of [comparison_abstract_nested_constructor] is not done here
       (design note [design/R242-nested-block.md]). *)
-Module ModelAccPos (Import Z : IZFU).
-Include ModelFixNested.ModelFixNested Z.
+(** The body is a functor over [FixOkT] (see [ModelFixNested]); [ModelBlockN] includes
+    it on top of [ModelGlobal]. [ModelAccPos] below is the standalone instance. *)
+Module ModelAccPosF (Import Z : IZFU) (Import M : FixOkT Z).
+Include ModelFixNestedF Z M.
 Import L.
 Set Default Goal Selector "!".
 
@@ -267,4 +269,9 @@ Proof.
   - exact (ci_eq _ _ _ ci _ _ (hsmall X hX)).
 Defined.
 End AccPos.
+End ModelAccPosF.
+
+Module ModelAccPos (Import Z : IZFU).
+Include ModelFixOk.ModelFixOk Z.
+Include ModelAccPosF Z.
 End ModelAccPos.
