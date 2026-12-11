@@ -49,7 +49,6 @@ theories/TemplateElaborationCompleteness.v
 theories/TemplateGlobalApplicationCompleteness.v
 theories/TemplateCaseCompleteness.v
 theories/TemplateCaseContextTransport.v
-theories/TemplateProjectionCompleteness.v
 theories/TemplateFixpointCompleteness.v
 theories/TemplateTypingCompleteness.v
 theories/TemplateRecoverySkeleton.v

@@ -1555,3 +1555,32 @@ Proof.
   - intros [= <- <-]. auto.
   - apply ih.
 Qed.
+
+Lemma skipn_firstn_partition {A : Type} (args : list A) count boundary :
+  count <= boundary ->
+  skipn count (firstn boundary args) ++ skipn boundary args = skipn count args.
+Proof.
+  induction count as [|count ih] in args, boundary |- *.
+  - intro bound. cbn [skipn]. apply firstn_skipn.
+  - destruct boundary as [|boundary]; [lia|].
+    destruct args as [|arg args]; cbn; [reflexivity|]. intro bound. apply ih. lia.
+Qed.
+
+Lemma firstn_seq_bound start count total :
+  count <= total -> firstn count (seq start total) = seq start count.
+Proof.
+  induction count as [|count ih] in start, total |- *; [reflexivity|].
+  destruct total; [lia|]. intro bound. cbn [firstn seq].
+  f_equal. apply ih. lia.
+Qed.
+
+(** A fold of minima is bounded by every entry, not just by its initial
+    accumulator. Both mutual components and constructors use this fold. *)
+Lemma fold_min_member {A : Type} (measure : A -> nat) xs initial x :
+  In x xs -> fold_left (fun n a => Nat.min n (measure a)) xs initial <= measure x.
+Proof.
+  induction xs as [|a xs ih] in initial |- *; cbn; [contradiction|].
+  intros [<-|member].
+  - eapply Nat.le_trans; [apply fold_left_le_acc; intros; apply Nat.le_min_l|apply Nat.le_min_r].
+  - now apply ih.
+Qed.

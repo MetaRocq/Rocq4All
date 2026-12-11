@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC.Conversion Require PCUICProjectionRetyping.
 (** * Direct checking of projections
 
     Infer the scrutinee before exposing its type. Declaration lookup and
@@ -9,13 +10,14 @@ From MetaRocq.Common Require Import config BasicAst Universes Reflect.
 From MetaRocq.Template Require Ast AstUtils.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICAnnotatedTypingBoundary PCUICAnnotatedProjection.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity
-  PCUICNormalCertificate PCUICNormalComparisonInduction.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalCertificate
+  PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations
-  TemplateConversionSimulations TemplateConversionAgreements TemplateProjectionCompleteness
-  TemplateAnnotationSearch TemplateDirectCheck TemplateDirectCheckHeads.
-From MetaRocq.SafeChecker Require Import TemplateDirectConversionModel TemplateConversionEnvironmentModel TemplateConversionTwoContexts.
+  TemplateConversionSimulations TemplateConversionAgreements TemplateAnnotationSearch
+  TemplateDirectCheck TemplateDirectCheckHeads.
+From MetaRocq.SafeChecker Require Import TemplateDirectConversionModel
+  TemplateConversionEnvironmentModel TemplateConversionTwoContexts.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -144,7 +146,7 @@ Proof.
   destruct (template_trans_inductive_inv wfΣ hInj sorted decomposed) as [pars [-> <-]].
   rw length_map -(proj2 (proj2 declared)) in count.
   pose proof (parameters := typed_inductive_arguments wfΣ (proj1 (proj1 declared)) sorted).
-  rw (projection_parameter_telescope wfΣ declared u) in parameters.
+  rw (PCUICProjectionRetyping.projection_inductive_telescope wfΣ declared u) in parameters.
   apply sq. exists (tProj p u pars pd.(proj_sort)@[u] c),
     (subst0 (c :: List.rev pars) pd.(proj_type)@[u]).
   split; [split; [|reflexivity]|].

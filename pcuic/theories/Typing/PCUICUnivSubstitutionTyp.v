@@ -8,14 +8,12 @@ From MetaRocq.Common Require Import config Universes uGraph.
 (* [PCUICReduction] is DROPPED from the import list, as in
    [Conversion/PCUICUnivSubstitutionConv.v]: it is the legacy reduction theory,
    stated for the unannotated syntax, and nothing here reads it. *)
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCases
-  PCUICInduction PCUICLiftSubst PCUICUnivSubst PCUICEquality
-  PCUICTyping PCUICGlobalEnv PCUICClosed
-  PCUICOnFreeVars PCUICGuardSpecification
-  PCUICCumulativitySpec PCUICCumulSize
-  PCUICWeakeningEnv PCUICWeakeningEnvConv PCUICWeakeningEnvTyp
-  PCUICClosedConv PCUICClosedTyp PCUICOnFreeVarsSpec
-  PCUICWfUniverses PCUICUnivSubstitutionConv PCUICFixObligationSubst.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCases PCUICInduction
+  PCUICLiftSubst PCUICUnivSubst PCUICEquality PCUICTyping PCUICGlobalEnv PCUICClosed
+  PCUICOnFreeVars PCUICCumulativitySpec PCUICCumulSize PCUICWeakeningEnv PCUICWeakeningEnvConv
+  PCUICWeakeningEnvTyp PCUICClosedConv PCUICClosedTyp PCUICOnFreeVarsSpec PCUICWfUniverses
+  PCUICUnivSubstitutionConv PCUICFixObligationSubst.
+From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -30,7 +28,11 @@ Implicit Types (cf : checker_flags).
 
 Section SubstInstanceTyping.
 
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
+Context {cf : checker_flags} {gc : GuardChecker} {goc : GuardObligationsCorrect}.
+Context (guard_si : forall kind (Σ : global_env_ext) Γ mfix u univs,
+  consistent_instance_ext (Σ.1, univs) Σ.2 u ->
+  guard kind Σ Γ mfix ->
+  guard kind (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u)).
 Context {Σ : global_env_ext} {wfΣ : wf_ext_wk Σ}.
 
 Local Definition wfΣ1 : wf Σ := wf_ext_wk_wf _ wfΣ.
@@ -354,7 +356,7 @@ Proof using Type.
   cbn. rw map_map_compose. now rw subst_instance_check_one_cofix.
 Qed.
 
-(** The fixpoint and cofixpoint cases of [typing_cumulSpec0_subst_instance]
+(** The fixpoint and cofixpoint cases of [typing_cumulSpec0_subst_instance_guard]
     differ only in the rule, the guard lemma and the [wf_*fixpoint_ui] lemma,
     which are the arguments of these scripts. *)
 Ltac su_fix_types cu hty :=
@@ -378,7 +380,7 @@ Ltac su_fix_typing rule guard_su wf_su :=
   intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix u univs cu;
   cbn; eapply meta_conv; [eapply rule;
     [ exact (wfl_su wfΓ cu)
-    | eapply guard_su; tea
+    | eapply (guard_su CoFix); tea
     | rw nth_error_map hdecl //
     | su_fix_types cu hmfixt
     | su_fix_bodies cu hmfixb
@@ -394,8 +396,8 @@ Ltac su_fix_cumul rule guard_su wf_su :=
   eapply rule;
   [ rw nth_error_map hnth //
   | exact (wfl_su wfΓ cu)
-  | eapply guard_su; tea
-  | eapply guard_su; tea
+  | eapply (guard_su CoFix); tea
+  | eapply (guard_su CoFix); tea
   | su_fix_types cu hty1
   | su_fix_bodies cu hbod1
   | su_fix_types cu hty2
@@ -431,7 +433,7 @@ Proof.
   now rw !subst_instance_univ_super.
 Qed.
 
-Lemma typing_cumulSpec0_subst_instance :
+Lemma typing_cumulSpec0_subst_instance_guard :
   (forall Γ t A, Σ ;;; Γ |- t : A -> su_typing_pred Γ t A)
   × (forall Γ pb t u A, @cumulSpec0 cf gc typing Σ Γ pb t u A -> su_cumul_pred Γ pb t u A).
 Proof using All.
@@ -571,7 +573,7 @@ Proof using All.
     cbn. eapply meta_conv.
     + eapply type_Fix.
       * exact (wfl_su wfΓ cu).
-      * eapply fix_guard_subst_instance; tea.
+      * eapply (guard_si Fix); tea.
       * rw nth_error_map hdecl //.
       * apply All_map. eapply All_impl; [exact hmfixt|].
         intros d Hd. unfold on_def_type in *.
@@ -595,7 +597,7 @@ Proof using All.
     + reflexivity.
 
   (* T13. type_CoFix *)
-  - su_fix_typing type_CoFix cofix_guard_subst_instance @wf_cofixpoint_ui.
+  - su_fix_typing type_CoFix guard_si @wf_cofixpoint_ui.
 
   (* T13b. type_Prim *)
   - intros Γ p prim_ty cdecl wfΓ hprim hdecl hinv hp u univs cu.
@@ -863,8 +865,8 @@ Proof using All.
     eapply cumul_Fix.
     + rw nth_error_map hnth //.
     + exact (wfl_su wfΓ cu).
-    + eapply fix_guard_subst_instance; tea.
-    + eapply fix_guard_subst_instance; tea.
+    + eapply (guard_si Fix); tea.
+    + eapply (guard_si Fix); tea.
     + apply All_map. eapply All_impl; [exact hty1|].
       intros d Hd. unfold on_def_type in *.
       exact (lt_su (j := TypUnivRel d.(dtype) d.(dsort)
@@ -917,7 +919,7 @@ Proof using All.
       intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
 
   (* C16. cumul_CoFix *)
-  - su_fix_cumul cumul_CoFix cofix_guard_subst_instance @wf_cofixpoint_ui.
+  - su_fix_cumul cumul_CoFix guard_si @wf_cofixpoint_ui.
 
   (* C16b. cumul_Prim *)
   - intros Γ pb p p' prim_ty cdecl wfΓ hprim hdecl hinv hp hp' hps u univs cu.
@@ -1162,23 +1164,23 @@ Qed.
 
 (** ** The convenient corollaries *)
 
-Lemma typing_subst_instance {Γ t A u univs} :
+Lemma typing_subst_instance_guard {Γ t A u univs} :
   consistent_instance_ext (Σ.1, univs) Σ.2 u ->
   Σ ;;; Γ |- t : A ->
   (Σ.1, univs) ;;; Γ@[u] |- t@[u] : A@[u].
 Proof using All.
-  intros cu h. exact (fst typing_cumulSpec0_subst_instance _ _ _ h _ _ cu).
+  intros cu h. exact (fst typing_cumulSpec0_subst_instance_guard _ _ _ h _ _ cu).
 Qed.
 
-Lemma cumulSpec0_subst_instance {Γ pb t v A u univs} :
+Lemma cumulSpec0_subst_instance_guard {Γ pb t v A u univs} :
   consistent_instance_ext (Σ.1, univs) Σ.2 u ->
   @cumulSpec0 cf gc typing Σ Γ pb t v A ->
   @cumulSpec0 cf gc typing (Σ.1, univs) Γ@[u] pb t@[u] v@[u] A@[u].
 Proof using All.
-  intros cu h. exact (snd typing_cumulSpec0_subst_instance _ _ _ _ _ h _ _ cu).
+  intros cu h. exact (snd typing_cumulSpec0_subst_instance_guard _ _ _ _ _ h _ _ cu).
 Qed.
 
-Lemma wf_local_subst_instance {Γ u univs} :
+Lemma wf_local_subst_instance_guard {Γ u univs} :
   consistent_instance_ext (Σ.1, univs) Σ.2 u ->
   wf_local Σ Γ ->
   wf_local (Σ.1, univs) Γ@[u].
@@ -1188,7 +1190,7 @@ Proof using All.
   eapply All_local_env_impl; [exact h|].
   intros Δ j Hj. eapply lift_typing_impl; [exact Hj|].
   intros t T HT. split; [exact HT|].
-  intros u' univs' cu'. exact (typing_subst_instance cu' HT).
+  intros u' univs' cu'. exact (typing_subst_instance_guard cu' HT).
 Qed.
 
 End SubstInstanceTyping.
@@ -1198,7 +1200,103 @@ End SubstInstanceTyping.
 (* ------------------------------------------------------------------------ *)
 
 Section Decl.
+Context {cf : checker_flags} {gc : GuardChecker} {goc : GuardObligationsCorrect}.
+Context (guard_si : forall kind (Σ : global_env_ext) Γ mfix u univs,
+  consistent_instance_ext (Σ.1, univs) Σ.2 u ->
+  guard kind Σ Γ mfix ->
+  guard kind (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u)).
+
+Lemma typing_subst_instance'_guard Σ φ Γ t T u univs :
+  wf_ext_wk (Σ, univs) ->
+  (Σ, univs) ;;; Γ |- t : T ->
+  consistent_instance_ext (Σ, φ) univs u ->
+  (Σ, φ) ;;; Γ@[u] |- t@[u] : T@[u].
+Proof using All.
+  intros wfΣ h cu.
+  exact (typing_subst_instance_guard guard_si (Σ := (Σ, univs)) (wfΣ := wfΣ) (univs := φ) cu h).
+Qed.
+
+Lemma typing_subst_instance_decl_guard Σ Γ t T c decl u :
+  wf Σ.1 ->
+  lookup_env Σ.1 c = Some decl ->
+  (Σ.1, universes_decl_of_decl decl) ;;; Γ |- t : T ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  Σ ;;; Γ@[u] |- t@[u] : T@[u].
+Proof using All.
+  destruct Σ as [Σ φ]. intros wfΣ look h cu.
+  eapply typing_subst_instance'_guard; tea.
+  split; [exact wfΣ|].
+  eapply weaken_lookup_on_global_env'; tea.
+Qed.
+
+Lemma cumulSpec0_subst_instance_decl_guard Σ Γ pb t v A c decl u :
+  wf Σ.1 ->
+  lookup_env Σ.1 c = Some decl ->
+  @cumulSpec0 cf gc typing (Σ.1, universes_decl_of_decl decl) Γ pb t v A ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  @cumulSpec0 cf gc typing Σ Γ@[u] pb t@[u] v@[u] A@[u].
+Proof using All.
+  destruct Σ as [Σ φ]. intros wfΣ look h cu.
+  unshelve eapply (cumulSpec0_subst_instance_guard guard_si
+                     (Σ := (Σ, universes_decl_of_decl decl)) (univs := φ) cu h).
+  split; [exact wfΣ|].
+  eapply weaken_lookup_on_global_env'; tea.
+Qed.
+
+Lemma wf_local_subst_instance_decl_guard Σ Γ c decl u :
+  wf Σ.1 ->
+  lookup_env Σ.1 c = Some decl ->
+  wf_local (Σ.1, universes_decl_of_decl decl) Γ ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  wf_local Σ Γ@[u].
+Proof using All.
+  destruct Σ as [Σ φ]. intros wfΣ look h cu.
+  unshelve eapply (wf_local_subst_instance_guard guard_si
+                     (Σ := (Σ, universes_decl_of_decl decl)) (univs := φ) cu h).
+  split; [exact wfΣ|].
+  eapply weaken_lookup_on_global_env'; tea.
+Qed.
+
+End Decl.
+
+Section Compatibility.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
+
+Section SubstInstance.
+Context {Σ : global_env_ext} {wfΣ : wf_ext_wk Σ}.
+
+Lemma typing_cumulSpec0_subst_instance :
+  (forall Γ t A, Σ ;;; Γ |- t : A -> su_typing_pred (Σ := Σ) Γ t A)
+  × (forall Γ pb t u A, @cumulSpec0 cf gc typing Σ Γ pb t u A -> su_cumul_pred (Σ := Σ) Γ pb t u A).
+Proof using All.
+  exact (typing_cumulSpec0_subst_instance_guard (@guard_subst_instance cf gc gcc cf) (Σ := Σ) (wfΣ := wfΣ)).
+Qed.
+
+Lemma typing_subst_instance {Γ t A u univs} :
+  consistent_instance_ext (Σ.1, univs) Σ.2 u ->
+  Σ ;;; Γ |- t : A ->
+  (Σ.1, univs) ;;; Γ@[u] |- t@[u] : A@[u].
+Proof using All.
+  exact (typing_subst_instance_guard (@guard_subst_instance cf gc gcc cf) (Σ := Σ) (wfΣ := wfΣ)).
+Qed.
+
+Lemma cumulSpec0_subst_instance {Γ pb t v A u univs} :
+  consistent_instance_ext (Σ.1, univs) Σ.2 u ->
+  @cumulSpec0 cf gc typing Σ Γ pb t v A ->
+  @cumulSpec0 cf gc typing (Σ.1, univs) Γ@[u] pb t@[u] v@[u] A@[u].
+Proof using All.
+  exact (cumulSpec0_subst_instance_guard (@guard_subst_instance cf gc gcc cf) (Σ := Σ) (wfΣ := wfΣ)).
+Qed.
+
+Lemma wf_local_subst_instance {Γ u univs} :
+  consistent_instance_ext (Σ.1, univs) Σ.2 u ->
+  wf_local Σ Γ ->
+  wf_local (Σ.1, univs) Γ@[u].
+Proof using All.
+  exact (wf_local_subst_instance_guard (@guard_subst_instance cf gc gcc cf) (Σ := Σ) (wfΣ := wfΣ)).
+Qed.
+
+End SubstInstance.
 
 Lemma typing_subst_instance' Σ φ Γ t T u univs :
   wf_ext_wk (Σ, univs) ->
@@ -1206,8 +1304,7 @@ Lemma typing_subst_instance' Σ φ Γ t T u univs :
   consistent_instance_ext (Σ, φ) univs u ->
   (Σ, φ) ;;; Γ@[u] |- t@[u] : T@[u].
 Proof using All.
-  intros wfΣ h cu.
-  exact (typing_subst_instance (Σ := (Σ, univs)) (wfΣ := wfΣ) (univs := φ) cu h).
+  exact (typing_subst_instance'_guard (@guard_subst_instance cf gc gcc cf) Σ φ Γ t T u univs).
 Qed.
 
 Lemma typing_subst_instance_decl Σ Γ t T c decl u :
@@ -1217,10 +1314,7 @@ Lemma typing_subst_instance_decl Σ Γ t T c decl u :
   consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
   Σ ;;; Γ@[u] |- t@[u] : T@[u].
 Proof using All.
-  destruct Σ as [Σ φ]. intros wfΣ look h cu.
-  eapply typing_subst_instance'; tea.
-  split; [exact wfΣ|].
-  eapply weaken_lookup_on_global_env'; tea.
+  exact (typing_subst_instance_decl_guard (@guard_subst_instance cf gc gcc cf) Σ Γ t T c decl u).
 Qed.
 
 Lemma cumulSpec0_subst_instance_decl Σ Γ pb t v A c decl u :
@@ -1230,11 +1324,7 @@ Lemma cumulSpec0_subst_instance_decl Σ Γ pb t v A c decl u :
   consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
   @cumulSpec0 cf gc typing Σ Γ@[u] pb t@[u] v@[u] A@[u].
 Proof using All.
-  destruct Σ as [Σ φ]. intros wfΣ look h cu.
-  unshelve eapply (cumulSpec0_subst_instance
-                     (Σ := (Σ, universes_decl_of_decl decl)) (univs := φ) cu h).
-  split; [exact wfΣ|].
-  eapply weaken_lookup_on_global_env'; tea.
+  exact (cumulSpec0_subst_instance_decl_guard (@guard_subst_instance cf gc gcc cf) Σ Γ pb t v A c decl u).
 Qed.
 
 Lemma wf_local_subst_instance_decl Σ Γ c decl u :
@@ -1244,15 +1334,9 @@ Lemma wf_local_subst_instance_decl Σ Γ c decl u :
   consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
   wf_local Σ Γ@[u].
 Proof using All.
-  destruct Σ as [Σ φ]. intros wfΣ look h cu.
-  unshelve eapply (wf_local_subst_instance
-                     (Σ := (Σ, universes_decl_of_decl decl)) (univs := φ) cu h).
-  split; [exact wfΣ|].
-  eapply weaken_lookup_on_global_env'; tea.
+  exact (wf_local_subst_instance_decl_guard (@guard_subst_instance cf gc gcc cf) Σ Γ c decl u).
 Qed.
 
-End Decl.
+End Compatibility.
 
 End AbstractPositivity.
-
-Set Default Goal Selector "!".

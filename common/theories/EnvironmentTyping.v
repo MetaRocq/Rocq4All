@@ -1046,6 +1046,14 @@ Module EnvTyping (T : Term) (E : EnvironmentSig T) (TU : TermUtils T E).
   End TypeCtxInst.
   Scheme All for ctx_inst.
 
+  Lemma ctx_inst_forallb {Q : context -> term -> term -> Type} (p : term -> bool) Γ l T :
+    ctx_inst Q Γ l T -> (forall t U, Q Γ t U -> p t) -> forallb p l.
+  Proof.
+    induction 1 as [|na s t i inst Δ h _ IH|na s b t inst Δ _ IH]; intros hp; cbn;
+      [reflexivity| |exact (IH hp)].
+    now rw (hp _ _ h) (IH hp).
+  Qed.
+
   Lemma ctx_inst_impl_gen Γ inst Δ args P :
     { P' & ctx_inst P' Γ inst Δ } ->
     (forall t T,
@@ -2214,7 +2222,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
         [respect_ty] would be inhabited, and [Quot.lift] would compute on
         functions that respect nothing.  The rest mirrors Lean
         (TO_REVIEW.md, 1.10) and the model's [eq_shape]
-        (setmodel/theories/ConsistencySpec.v). *)
+        (setmodel/theories/ModelAxiomDefinitions.v). *)
     Definition quot_eq_shape (Σ : global_env) (name : option kername) : Prop :=
       match name with
       | Some e =>

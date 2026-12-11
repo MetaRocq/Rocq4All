@@ -4,12 +4,12 @@
 From Stdlib Require Import Morphisms.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICTactics PCUICAstUtils PCUICCases PCUICInduction
-  PCUICLiftSubst PCUICUnivSubst
-  PCUICTyping
-  PCUICEquality PCUICGlobalEnv PCUICClosed PCUICClosedConv PCUICClosedTyp PCUICWeakeningEnvConv PCUICWeakeningEnvTyp
-  PCUICSigmaCalculus PCUICRenameDef PCUICInstDef
-  PCUICGuardSpecification PCUICOnFreeVars PCUICOnFreeVarsConv PCUICRenameConv.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICTactics PCUICAstUtils PCUICCases
+  PCUICInduction PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICEquality PCUICGlobalEnv
+  PCUICClosed PCUICClosedConv PCUICClosedTyp PCUICWeakeningEnvConv PCUICWeakeningEnvTyp
+  PCUICSigmaCalculus PCUICRenameDef PCUICInstDef PCUICOnFreeVars PCUICOnFreeVarsConv
+  PCUICRenameConv.
+From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
 
 From Stdlib Require Import ssreflect ssrbool.
 From Equations Require Import Equations.
@@ -1549,4 +1549,22 @@ Lemma inst_context_upn_lift n σ Δ :
 Proof.
   pose proof (inst_context_lift σ n 0 Δ) as lifted.
   now rw !up_Upn Nat.add_0_r Upn_0 in lifted.
+Qed.
+
+(** [inst_context] of the substitution a list induces is [subst_context]; both
+    are the same [fold_context_k] and [subst_inst] identifies the bodies. *)
+Lemma inst_context_subst_context (ss : list term) (Ξ : context) :
+  inst_context (ss ⋅n ids) Ξ = subst_context ss 0 Ξ.
+Proof using Type.
+  rw /inst_context /subst_context.
+  apply fold_context_k_ext. intros k t. rw subst_inst.
+  now rw Nat.add_0_r.
+Qed.
+
+Lemma inst_context_identity Δ : inst_context ids Δ = Δ.
+Proof.
+  transitivity (inst_context ([] ⋅n ids) Δ).
+  - apply inst_context_ext; [|reflexivity]. intro i.
+    symmetry. apply subst_consn_nil.
+  - rw inst_context_subst_context. apply subst0_context.
 Qed.

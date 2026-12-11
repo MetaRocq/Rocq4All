@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC.Conversion Require PCUICProjectionRetyping.
 (** Telescopes, projections, spines, syntactic comparison and the simulation of evaluation.
 
     Each module below was a file of its own; the file was produced by
@@ -8,7 +9,9 @@
 From MetaRocq.Utils Require utils.
 From MetaRocq.Common Require config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
-From MetaRocq.PCUIC Require PCUICAst PCUICAstUtils PCUICLiftSubst PCUICCtxInst PCUICContextSubst PCUICTyping PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICAnnotatedSpine PCUICSubstitution PCUICClosedTyp PCUICConversionBoundary PCUICTelescopeWf.
+From MetaRocq.PCUIC Require PCUICAst PCUICAstUtils PCUICLiftSubst PCUICCtxInst PCUICContextSubst
+  PCUICTyping PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICAnnotatedSpine
+  PCUICSubstitution PCUICClosedTyp PCUICConversionBoundary PCUICTelescopeWf.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From MetaRocq.Template Require Ast.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
@@ -146,7 +149,8 @@ Qed.
 End TemplateConversionTelescope.
 
 (** * [TemplateConversionGlobalSoundness] *)
-From MetaRocq.PCUIC Require PCUICAlphaAdmissible PCUICAnnotatedTypingUnique PCUICUnivSubst PCUICWfUniverses PCUICWeakeningEnvTyp.
+From MetaRocq.PCUIC Require PCUICAlphaAdmissible PCUICAnnotatedTypingUnique PCUICUnivSubst
+  PCUICWfUniverses PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require PCUICUnivSubstitutionConv.
 From MetaRocq.SafeChecker Require TemplateMetadataCompleteness.
 Module TemplateConversionGlobalSoundness.
@@ -196,10 +200,11 @@ End GlobalReaders.
 End TemplateConversionGlobalSoundness.
 
 (** * [TemplateConversionProjection] *)
-From MetaRocq.PCUIC Require PCUICCases PCUICEquality PCUICGlobalEnv PCUICAnnotatedTypingBoundary PCUICAnnotatedProjection PCUICConversionChain.
+From MetaRocq.PCUIC Require PCUICCases PCUICEquality PCUICGlobalEnv PCUICAnnotatedTypingBoundary
+  PCUICAnnotatedProjection PCUICConversionChain.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalInjectivity.
 From MetaRocq.Template Require AstUtils.
-From MetaRocq.SafeChecker Require TemplateProjectionCompleteness TemplateAnnotationSearch.
+From MetaRocq.SafeChecker Require TemplateAnnotationSearch.
 Module TemplateConversionProjection.
 Arguments existT [A]%_type_scope P%_function_scope x _.
 (** Projection type reading from translated declaration metadata. *)
@@ -209,7 +214,7 @@ Import PCUICAst PCUICTyping PCUICCases PCUICEquality PCUICGlobalEnv PCUICWeakeni
 Import PCUICNormalInjectivity PCUICComputationalNormalSound PCUICUnivSubstitutionConv.
 
 Import PCUICToTemplate.
-Import TemplateConversion TemplateConversionFoundations.TemplateConversionTranslation TemplateConversionFoundations.TemplateConversionEnvironment TemplateConversionFoundations.TemplateConversionInferenceSoundness TemplateMetadataCompleteness TemplateProjectionCompleteness TemplateAnnotationSearch.
+Import TemplateConversion TemplateConversionFoundations.TemplateConversionTranslation TemplateConversionFoundations.TemplateConversionEnvironment TemplateConversionFoundations.TemplateConversionInferenceSoundness TemplateMetadataCompleteness TemplateAnnotationSearch.
 Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -253,8 +258,8 @@ Proof.
   assert (count' : #|args| = md'.(ind_npars)) by lia.
   pose proof (new_walk := TemplateAnnotationSearch.typed_inductive_arguments wfΣ
     (proj1 (proj1 declared')) new_head).
-  rw (projection_parameter_telescope wfΣ declared' v) in new_walk.
-  rw (projection_parameter_telescope wfΣ declared' u) in arguments.
+  rw (PCUICProjectionRetyping.projection_inductive_telescope wfΣ declared' v) in new_walk.
+  rw (PCUICProjectionRetyping.projection_inductive_telescope wfΣ declared' u) in arguments.
   pose proof (new_sorted := declared_projection_sorting (wfΣ := wfΣ) declared' exposed count' new_walk).
   assert (sorts' : compare_sort Σ Conv s pd'.(proj_sort)@[v]).
   { eapply compare_sort_trans; [symmetry; exact sorts|].
@@ -756,7 +761,7 @@ End TemplateConversionBinders.
 
 (** * [TemplateConversionCoherence] *)
 From MetaRocq.PCUIC.Conversion Require PCUICNormalComparisonInduction.
-From MetaRocq.SafeChecker Require  TemplateFixpointCompleteness PCUICSafeConversionComplete.
+From MetaRocq.SafeChecker Require TemplateFixpointCompleteness PCUICSafeConversionComplete.
 Module TemplateConversionCoherence.
 End TemplateConversionCoherence.
 
@@ -774,7 +779,7 @@ Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalSound PCUICNorma
 Import PCUICContextConversionTyp PCUICClosedTyp.
 
 Import PCUICToTemplate.
-Import TemplateConversion TemplateConversionSpine TemplateConversionBinders TemplateConversionFoundations.TemplateConversionComparison TemplateConversionFoundations.TemplateConversionContexts TemplateConversionFoundations.TemplateConversionCorrectness TemplateSyntaxEquality TemplateElaborationCompleteness TemplateProjectionCompleteness PCUICConversionCongruence TemplateConversionReduction TemplateConversionCoherence TemplateFixpointCompleteness TemplateBidirectional PCUICSafeConversionComplete TemplateMetadataCompleteness.
+Import TemplateConversion TemplateConversionSpine TemplateConversionBinders TemplateConversionFoundations.TemplateConversionComparison TemplateConversionFoundations.TemplateConversionContexts TemplateConversionFoundations.TemplateConversionCorrectness TemplateSyntaxEquality TemplateElaborationCompleteness PCUICConversionCongruence TemplateConversionReduction TemplateConversionCoherence TemplateFixpointCompleteness TemplateBidirectional PCUICSafeConversionComplete TemplateMetadataCompleteness.
 Import ssreflect ssrbool.
 Import Equations.
 Set Default Goal Selector "!".
@@ -808,7 +813,7 @@ Proof.
       (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) (proj1 (proj1 declared')))
       (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared0)). }
   destruct same as [-> ->].
-  rw (projection_parameter_telescope wfΣ declared' u) in arguments.
+  rw (PCUICProjectionRetyping.projection_inductive_telescope wfΣ declared' u) in arguments.
   assert (sorts : compare_sort Σ Conv s s').
   { eapply compare_sort_trans; [symmetry; exact compat|].
     eapply compare_sort_trans; [|exact compat'].

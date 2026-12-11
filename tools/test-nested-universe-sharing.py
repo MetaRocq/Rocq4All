@@ -40,7 +40,8 @@ From MetaRocq.Template Require Import Ast AstUtils.
 From MetaRocq.SafeChecker Require Import TemplateNestedInductiveCheck TemplateNestedKernelEnvironment
  TemplateNestedKernelEnvironmentTests TemplateDirectInductiveTests TemplateDirectDeclarationTests TemplateDirectEnvCheck
  TemplateDirectInductiveCheck TemplateDirectArityCheck TemplateDirectDeclarationCheck
- TemplateStagedEnvironment TemplateConversion TemplateEnvUniverses TemplateGuardSpecification.
+ TemplateStagedEnvironment TemplateConversion TemplateEnvUniverses.
+From MetaRocq.SafeChecker Require Import TemplateGuardSpecification.
 From Partial Require Import Util Partial.
 ''' + old_env[:old_env.index('Definition direct_ext_levels')] + old_nested[:old_nested.index('Definition nested_finish_constructor_checks')] + old_arity[:old_arity.index('Definition direct_context_assumptions')] + '''
 Module Baseline.

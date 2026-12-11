@@ -13,7 +13,7 @@ From MetaRocq.SafeChecker Require Import PCUICSafeConversion PCUICSafeConversion
   TemplateBidirectional TemplateAnnotationSearch TemplateAnnotationCompleteness
   TemplateMetadataCompleteness TemplateElaborationCompleteness
    TemplateGlobalApplicationCompleteness
-  TemplateCaseCompleteness TemplateProjectionCompleteness TemplateFixpointCompleteness
+  TemplateCaseCompleteness TemplateFixpointCompleteness
    .
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From Equations Require Import Equations.

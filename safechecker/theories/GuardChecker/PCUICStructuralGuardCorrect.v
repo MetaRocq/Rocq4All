@@ -74,10 +74,3 @@ Proof.
       match goal with h : guard CoFix _ _ _ |- _ => destruct (structural_cofix_guard_false _ _ _ h) end.
   - exact structural_guard_obligations_correct.
 Qed.
-
-(** The guard and its laws as instances, for the files about this guard (the
-    set model, examples, extraction).  Neither is global: the code generic in
-    the guard must not resolve an open guard to this one. *)
-Module StructuralGuardInstances.
-  #[export] Existing Instances structural_guard_checker structural_guard_checker_correct.
-End StructuralGuardInstances.

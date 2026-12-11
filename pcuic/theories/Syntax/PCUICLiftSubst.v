@@ -769,5 +769,29 @@ Qed.
 Lemma expand_lets_k_nil k t : expand_lets_k [] k t = t.
 Proof. by rw /expand_lets_k /= subst_empty lift0_id. Qed.
 
+(** The Boolean context check supplies the library's propositional view. *)
+Lemma assumption_context_of_boolean ctx :
+  is_assumption_context ctx = true -> assumption_context ctx.
+Proof.
+  induction ctx as [|[na [value|] A sd] ctx ih]; cbn; intro assumptions;
+    try discriminate; constructor; auto.
+Qed.
 
+(** Direct field lookup through the generator's context lift. *)
+Lemma nth_error_lift_context n k ctx i :
+  nth_error (PCUICEnvironment.lift_context n k ctx) i =
+  option_map (map_decl (lift n (k + #|ctx| - S i))) (nth_error ctx i).
+Proof.
+  rewrite lift_context_alt nth_error_mapi.
+  destruct (nth_error ctx i) as [d|] eqn:found; cbn; [|reflexivity].
+  pose proof (nth_error_Some_length found).
+  replace (Nat.pred #|ctx| - i + k) with (k + #|ctx| - S i) by lia.
+  reflexivity.
+Qed.
 
+Lemma is_assumption_context_lift_context n k ctx :
+  is_assumption_context (lift_context n k ctx) = is_assumption_context ctx.
+Proof.
+  induction ctx as [|[na [value|] A sd] ctx ih]; [reflexivity| |].
+  all: rewrite lift_context_snoc0; cbn; auto.
+Qed.

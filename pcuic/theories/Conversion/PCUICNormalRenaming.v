@@ -31,11 +31,10 @@
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
-  PCUICCases PCUICSigmaCalculus PCUICRenameDef PCUICTyping PCUICCumulativitySpec
-  PCUICGlobalEnv PCUICOnFreeVars PCUICClosed PCUICClosedTyp PCUICEquality.
-From MetaRocq.PCUIC.Conversion Require Import PCUICRenameConv PCUICWeakeningConv
-  PCUICNormalForms.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICCases
+  PCUICSigmaCalculus PCUICRenameDef PCUICTyping PCUICCumulativitySpec PCUICGlobalEnv
+  PCUICOnFreeVars PCUICClosed PCUICClosedTyp PCUICEquality.
+From MetaRocq.PCUIC.Conversion Require Import PCUICRenameConv PCUICWeakeningConv PCUICNormalForms.
 From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp.
 
 Section AbstractPositivity.
@@ -227,6 +226,20 @@ Fixpoint nf_size (n : normal_form) : nat :=
   | nfCons a b => S (nf_size a + nf_size b)
   | _ => 1
   end.
+
+Lemma normal_form_eqb_size phi a b :
+  normal_form_eqb phi a b = true -> nf_size a = nf_size b.
+Proof.
+  induction a in b |- *; destruct b; cbn [normal_form_eqb nf_size]; try congruence;
+    intro same; repeat match goal with
+    | e : (_ && _) = true |- _ => apply andb_true_iff in e; destruct e
+    end;
+    repeat match goal with
+    | e : normal_form_eqb phi ?n ?m = true,
+      ih : forall b : normal_form, normal_form_eqb phi ?n b = true -> nf_size ?n = nf_size b |- _ =>
+        let sz := fresh "size" in pose proof (ih _ e) as sz; clear ih
+    end; lia.
+Qed.
 
 Definition injective (f : nat -> nat) := forall i j, f i = f j -> i = j.
 

@@ -173,3 +173,16 @@ End AbstractPositivity.
 
 #[global]
 Hint Extern 0 => eapply declared_inductive_minductive : pcuic core.
+
+Lemma declared_minductive_cons_inv univs retro kn d rest c m :
+  fresh_global kn rest ->
+  declared_minductive (mk_global_env univs ((kn, d) :: rest) retro) c m ->
+  (c = kn /\ d = InductiveDecl m) \/
+  (c <> kn /\ declared_minductive (mk_global_env univs rest retro) c m).
+Proof.
+  intros hfresh [e|hin].
+  - left. injection e as -> ->. now split.
+  - right. split; [|exact hin].
+    intros ->. unfold fresh_global in hfresh. rewrite Forall_forall in hfresh.
+    exact (hfresh _ hin eq_refl).
+Qed.

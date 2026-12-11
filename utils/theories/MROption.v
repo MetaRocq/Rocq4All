@@ -1,6 +1,13 @@
-From Stdlib Require Import List ssreflect ssrbool Arith Morphisms Relation_Definitions.
+From Stdlib Require Import List ssreflect ssrbool Arith Morphisms Relation_Definitions Lia.
 
 From MetaRocq.Utils Require Import MRPrelude MRList MRProd MRReflect ReflectEq.
+(** Option binding with pattern matching on the successful result. *)
+Module OptionMonadNotation.
+  Notation "'let*' x ':=' a 'in' b" :=
+    (match a with Some x => b | None => None end)
+    (at level 10, x pattern, a at level 100, b at level 200).
+End OptionMonadNotation.
+
 (* Scheme All for option. *)
 
 Definition option_get {A} (default : A) (x : option A) : A
@@ -260,4 +267,60 @@ Proof. intros []; constructor. Qed.
 #[export] Instance option_extends_trans {A} : RelationClasses.Transitive (@option_extends A).
 Proof.
   intros x y z [] H; inv H; constructor.
+Qed.
+
+(** Pairwise indexed construction commutes with translation, including truncation. *)
+(** A traversal succeeds when every indexed entry succeeds. *)
+Lemma sequence_options_mapi_success {A B} (f : nat -> A -> option B) xs :
+  (forall i x, nth_error xs i = Some x -> exists y, f i x = Some y) ->
+  exists ys, map_option_out (mapi f xs) = Some ys.
+Proof.
+  assert (traverse : forall choices : list (option B),
+    (forall choice, In choice choices -> exists value, choice = Some value) ->
+    exists values, map_option_out choices = Some values).
+  { intros choices. induction choices as [|choice choices ih]; intro valid.
+    - exists []. reflexivity.
+    - destruct (valid choice (or_introl eq_refl)) as [value ->].
+      destruct (ih ltac:(intros choice member; apply valid; now right)) as [values generated].
+      cbn. rw generated. eexists. reflexivity. }
+  intros success. apply traverse. intros choice member.
+  apply In_nth_error in member as [i found]. rw nth_error_mapi in found.
+  destruct (nth_error xs i) as [x|] eqn:selected; [|discriminate found].
+  cbn in found. injection found as <-. now apply (success i x).
+Qed.
+
+Lemma sequence_options_mapi_related {A B C} (f : nat -> A -> option B)
+    (g : nat -> A -> option C) (h : B -> C) xs ys :
+  map_option_out (mapi f xs) = Some ys ->
+  (forall i x y, nth_error xs i = Some x -> f i x = Some y ->
+    g i x = Some (h y)) ->
+  map_option_out (mapi g xs) = Some (map h ys).
+Proof.
+  intros generated same.
+  induction xs as [|x xs ih] in f, g, ys, generated, same |- *.
+  - cbn in generated. injection generated as <-. reflexivity.
+  - rw mapi_cons in generated. cbn [map_option_out] in generated.
+    destruct (f 0 x) as [y|] eqn:head; [|discriminate].
+    destruct (map_option_out (mapi (fun i => f (S i)) xs)) as [tail|] eqn:rest;
+      [|discriminate].
+    cbn in generated. injection generated as <-.
+    rw mapi_cons. cbn [map_option_out].
+    rw (same 0 x y eq_refl head).
+    rw (ih (fun i => f (S i)) (fun i => g (S i)) tail rest).
+    + intros i a b found made. exact (same (S i) a b found made).
+    + reflexivity.
+Qed.
+
+(** Successful option traversal preserves length and each indexed result. *)
+Lemma sequence_options_spec {A} (choices : list (option A)) results :
+  map_option_out choices = Some results ->
+  #|results| = #|choices| /\
+  forall i, nth_error choices i = option_map (@Some A) (nth_error results i).
+Proof.
+  induction choices as [|[x|] choices ih] in results |- *; cbn; try discriminate.
+  - intros [= <-]. split; [reflexivity|intros []; reflexivity].
+  - destruct (map_option_out choices) as [tail|] eqn:success; [|discriminate].
+    intros [= <-]. destruct (ih tail eq_refl) as [size at_index].
+    split; [now cbn; rewrite size|].
+    intros [|i]; [reflexivity|exact (at_index i)].
 Qed.

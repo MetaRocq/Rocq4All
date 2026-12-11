@@ -7,6 +7,9 @@ theories/PCUICUniformParameters.v
 theories/PCUICUniformParametersTests.v
 theories/PCUICUniformParametersObstructionTests.v
 theories/Syntax/PCUICAnnotationSkeleton.v
+theories/Syntax/PCUICRecursionSyntax.v
+theories/Syntax/PCUICRecursionSyntaxLemmas.v
+theories/Syntax/PCUICAnnotationSkeletonLemmas.v
 
 theories/utils/PCUICOnOne.v
 theories/utils/PCUICPrimitive.v
@@ -77,6 +80,7 @@ theories/Typing/PCUICContextConversionTyp.v
 theories/Typing/PCUICSubstCongr.v
 theories/PCUICWfUniverses.v
 theories/Conversion/PCUICUnivSubstitutionConv.v
+theories/Conversion/PCUICUniverseComparison.v
 theories/Typing/PCUICUnivSubstitutionTyp.v
 theories/Typing/PCUICUnivInstanceCongr.v
 theories/PCUICFixTyping.v
