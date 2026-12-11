@@ -15,11 +15,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelBlockLfp
     positive in the nested sense ([postel_n]) without the nested-to-mutual
     encoding: its last field is accessible ([acc_nested1]) from the
     container's least-tuple invariant ([container_inv]) and the block's own
-    structural occurrence ([acc_of_mpos]).  The plain-block side
-    ([block_ok_n_of_plain]) is the identity on fields.  An [env_model] of an
-    environment holding [rose] is not obtained here: [GM.env_model_cons]
-    needs [GM.block_ok], whose [postel] field has no nested rule (see
-    [design/R242-nested-block.md]). *)
+    structural occurrence ([acc_of_mpos]). *)
 Module ModelBlockNTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelBlockLfp.ModelBlockLfp Z C.
 Import L.
@@ -68,11 +64,5 @@ Proof.
 Qed.
 
 End Rose.
-
-(** A plain block's record is a nested-aware one at every level. *)
-Definition plain_is_n {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-  {pst : PositivityStable} {gsh : GuardShape} n Σr g kn mdecl
-  (bo : GM.block_ok Σr g kn mdecl) : block_ok_n n Σr g kn mdecl :=
-  block_ok_n_of_plain n Σr g kn mdecl bo.
 
 End ModelBlockNTests.

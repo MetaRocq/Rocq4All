@@ -1465,9 +1465,10 @@ Record block_ok {cf : checker_flags} (Σr : global_env) (g : genv) (kn : kername
     Box (all_in (fun x => x ≡ ∅) bs);
   bo_irr : forall i idecl, nth_error mdecl.(ind_bodies) i = Some idecl ->
     idecl.(ind_relevance) = Irrelevant -> Sort.is_propositional idecl.(ind_sort);
-  bo_pos : forall i idecl k cdecl, nth_error mdecl.(ind_bodies) i = Some idecl ->
-    nth_error idecl.(ind_ctors) k = Some cdecl ->
-    postel kn mdecl i (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl i cdecl);
+  (* Positivity, semantically: constructor fitting is monotone in the family
+     the block is interpreted by.  Plain blocks get it from [postel]
+     ([ctor_mono_of_postel]); nested blocks from their accessibility. *)
+  bo_pos : ctor_mono (block_base g kn mdecl) kn mdecl;
   bo_proj_rec : forall i idecl, nth_error mdecl.(ind_bodies) i = Some idecl -> idecl.(ind_projs) <> [] ->
     ∑ cdecl, (idecl.(ind_ctors) = [cdecl]) ×
       on_projections mdecl kn i idecl idecl.(ind_indices) cdecl ×
@@ -1618,7 +1619,7 @@ Section Rec.
     set (w := subst_instance_valuation u v) in *.
     have hg0 := block_base_ok (g) kn m gok.
     have hnp := rec_npars _ _ hn.
-    have hpos := ctor_mono_of_postel g0 kn m hnp (bo_pos _ _ _ _ bo).
+    have hpos := bo_pos _ _ _ _ bo.
     assert (hfit : (if m.(ind_npars) <=? #|args| then TrueS else FalseS) ∧
                    tsat (gV g0 kn m L) w (ptel m) junk (firstn m.(ind_npars) args)).
     { destruct hpre as [[hle hp]|[x hx]]; [split; [exact hle|exact hp]|].
@@ -1663,7 +1664,7 @@ Section Rec.
     intros em hn hx. rw (block_step_rec g kn m hno) in hx |- *.
     rw ind_sem_v_eq. cbn [g_ind gV] in hx. rw em eqb_refl in hx.
     have hg0 := block_base_ok (g) kn m gok.
-    destruct (fib_lfp_params g0 kn m hg0 (rec_npars _ _ hn) rec_hpar (ctor_mono_of_postel g0 kn m (rec_npars _ _ hn) (bo_pos _ _ _ _ bo))
+    destruct (fib_lfp_params g0 kn m hg0 (rec_npars _ _ hn) rec_hpar (bo_pos _ _ _ _ bo)
                 _ _ idecl args x hn hx) as [h1 [h2 [h3 h4]]].
     split; [split; [exact h1|exact h2]|split; [exact h3|exact h4]].
   Qed.
@@ -1696,7 +1697,7 @@ Section Rec.
         { intros w1 j1 a1 x1. unfold blockΨ. rw hnil. destruct j1; intros h; exact h. }
         destruct (block_lfp_least g0 kn m (fun _ _ _ _ => FalseS) (fun _ _ _ _ _ _ h => h) hf _ _ _ _ hx). }
     have hnp := rec_npars _ _ hn0.
-    have hpos := ctor_mono_of_postel g0 kn m hnp (bo_pos _ _ _ _ bo).
+    have hpos := bo_pos _ _ _ _ bo.
     set (w := subst_instance_valuation u v) in *.
     pose (R := fun w1 j1 a1 x1 => L w1 j1 a1 x1 ∧ (vagree w1 w -> P j1 a1 x1)).
     assert (hRi : vfam_inv R).
@@ -1761,7 +1762,7 @@ Section Rec.
   Proof.
     intros em hn hc hx. rw (block_step_rec g kn m hno) in hx. cbn [g_ind gV] in hx. rw em eqb_refl in hx.
     have hg0 := block_base_ok (g) kn m gok.
-    destruct (fib_lfp_params g0 kn m hg0 (rec_npars _ _ hn) rec_hpar (ctor_mono_of_postel g0 kn m (rec_npars _ _ hn) (bo_pos _ _ _ _ bo)) _ _ idecl args x hn hx)
+    destruct (fib_lfp_params g0 kn m hg0 (rec_npars _ _ hn) rec_hpar (bo_pos _ _ _ _ bo) _ _ idecl args x hn hx)
       as [_ [_ [h _]]].
     apply in_ind_sem_v in h. destruct h as [k [bs [_ hf]]].
     unfold ctor_fits in hf. rw hc in hf. destruct k; destruct hf.
@@ -2156,9 +2157,9 @@ Proof.
     have hb := Alli_nth_error _ _ _ _ _ _ (onInductives hoi) e.
     pose proof (ind_relevance_compat hb) as h. cbn in hirr. rw hirr in h.
     exact (irrelevant_propositional _ h).
-  - intros i idecl k cdecl hn hk. cbn in hn. rw nth_error_map in hn.
+  - intros R R' w i idecl pv iv k bs _ hn _ _ hc. cbn in hn. rw nth_error_map in hn.
     destruct (nth_error (ind_bodies mdecl) i); [|discriminate]. cbn in hn. injection hn as <-.
-    destruct k; cbn in hk; discriminate.
+    unfold ctor_fits in hc. destruct k; cbn in hc; destruct hc.
   - intros i idecl hn hne. exfalso. cbn in hn. rw nth_error_map in hn.
     destruct (nth_error (ind_bodies mdecl) i); [|discriminate]. cbn in hn. injection hn as <-. now apply hne.
   - intros i idecl cdecl v pv bs hn hne. exfalso. cbn in hn. rw nth_error_map in hn.
