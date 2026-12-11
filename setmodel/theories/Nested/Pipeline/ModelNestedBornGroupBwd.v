@@ -197,7 +197,9 @@ End CorrMono.
     key of [G] ([Some k']) or to the original born declaration [bgr_kn G]
     itself ([None], the key resolution that run 233 measured missing for
     the link 19 → 26).  The argument maps: [β k cs] are the parameters of
-    [G]'s translated block, [σ k cs] the captures of [G]'s key.  The
+    [G]'s translated block, [σ k cs] the captures of [G]'s key; [π k] maps the target body of a copy of [k] (in
+    [T]'s block) to the target body of the same container body in [G]'s
+    block (run 235: typing 25 ↦ convSpec0 2).  The
     agreement hypotheses are equalities a syntactic check can later
     establish: the names, instances and copy lists coincide, and the
     parameters of the container of [k] are those of [ρ k] at the
@@ -207,12 +209,13 @@ Context {cf : checker_flags} (P : kername -> bool) (g : genv) (G : born_group P 
  (KT : Set) (kcT : KT -> kername) (ucT : KT -> Instance.t) (copiesT : KT -> list nat)
  (KfT : KT -> list ZFSet -> list ZFSet) (admT : KT -> list ZFSet -> SProp)
  (v : valuation) (uG : Instance.t)
- (ρ : KT -> option (bgr_K G)) (β σ : KT -> list ZFSet -> list ZFSet).
+ (ρ : KT -> option (bgr_K G)) (π : KT -> nat -> nat) (β σ : KT -> list ZFSet -> list ZFSet).
 
 Definition gkey_names (k : KT) : Prop :=
  match ρ k with
- | Some k' => kcT k = bgr_kc G k' /\ ucT k = bgr_uc G k' /\ copiesT k = bgr_copies G k'
- | None => kcT k = bgr_kn G /\ ucT k = uG /\ forall b j, nth_error (copiesT k) b = Some j -> j = b /\ b < bgr_nb G
+ | Some k' => kcT k = bgr_kc G k' /\ ucT k = bgr_uc G k' /\
+    forall b j, nth_error (copiesT k) b = Some j -> nth_error (bgr_copies G k') b = Some (π k j)
+ | None => kcT k = bgr_kn G /\ ucT k = uG /\ forall b j, nth_error (copiesT k) b = Some j -> π k j = b /\ b < bgr_nb G
  end.
 Definition gkey_args (k : KT) (cs : list ZFSet) : SProp :=
  match ρ k with
@@ -238,17 +241,17 @@ Context (φ : universes_decl)
  (β_fit : forall k cs, admT k cs -> pars_fit (bgr_gt G) (bgr_mt G) (subst_instance_valuation uG v) (β k cs)).
 
 Theorem group_real_T k cs b j Is : gkey_names k -> gkey_args k cs -> admT k cs -> nth_error (copiesT k) b = Some j ->
- tau_img (bgr_gt G) (bgr_tg G) (bgr_mt G) xpredT (bgr_caps G) uG v (β k cs) j (σ k cs ++ Is) ≡
+ tau_img (bgr_gt G) (bgr_tg G) (bgr_mt G) xpredT (bgr_caps G) uG v (β k cs) (π k j) (σ k cs ++ Is) ≡
  kcont g v KT kcT ucT KfT k cs b Is.
 Proof.
  intros hn ha ad eb. destruct (bgr_field P g G) as [al re].
  destruct (ρ k) as [k'|] eqn:e.
  - have ag := group_kcont_agree k k' cs b Is e hn ha.
    unfold gkey_names, gkey_args in hn, ha. rw e in hn ha. destruct hn as [_ [_ ec]]. destruct ha as [_ ad'].
-   rw ec in eb.
-   exact (trans (re φ uG v instG satG (β k cs) (β_length k cs ad) (β_fit k cs ad) k' (σ k cs) b j Is ad' eb) (sym ag)).
+   have eb' := ec b j eb.
+   exact (trans (re φ uG v instG satG (β k cs) (β_length k cs ad) (β_fit k cs ad) k' (σ k cs) b (π k j) Is ad' eb') (sym ag)).
  - unfold gkey_names, gkey_args in hn, ha. rw e in hn ha. destruct hn as [ek [eu ec]]. destruct ha as [ef es].
-   destruct (ec b j eb) as [-> lt].
+   destruct (ec b j eb) as [ep lt]. rw ep.
    unfold kcont, iblock_original. rw ek eu.
    refine (transpS (fun l => _ ≡ g_ind g _ _ v (l ++ Is)) (sym ef) _).
    refine (transpS (fun l => tau_img _ _ _ _ _ _ _ _ b (l ++ Is) ≡ _) (sym es) _). cbn [app].
@@ -422,25 +425,25 @@ Context {cf : checker_flags} (P : kername -> bool) (g : genv) (G : born_group P 
  (Bs : list ZFSet)
  (K : Set) (kc : K -> kername) (uc : K -> Instance.t) (copies : K -> list nat)
  (Kf : K -> list ZFSet -> list ZFSet) (adm : K -> list ZFSet -> SProp) (inS : K -> bool)
- (uG : Instance.t) (ρ : K -> option (bgr_K G)) (β σ : K -> list ZFSet -> list ZFSet)
+ (uG : Instance.t) (ρ : K -> option (bgr_K G)) (π : K -> nat -> nat) (β σ : K -> list ZFSet -> list ZFSet)
  (φ : universes_decl)
  (instG : consistent_instance_ext (bgr_Σ G, φ) (bgr_mt G).(ind_universes) uG)
  (satG : satisfies v (global_ext_constraints (bgr_Σ G, φ)))
  (β_length : forall k cs, adm k cs -> #|β k cs| = (bgr_mt G).(ind_npars))
  (β_fit : forall k cs, adm k cs -> pars_fit (bgr_gt G) (bgr_mt G) (subst_instance_valuation uG v) (β k cs))
- (names : forall k, inS k = true -> gkey_names P g G K kc uc copies uG ρ k)
+ (names : forall k, inS k = true -> gkey_names P g G K kc uc copies uG ρ π k)
  (args : forall k cs, inS k = true -> adm k cs -> gkey_args P g G K Kf v uG ρ β σ k cs)
  (sel : forall k b j, inS k = true -> nth_error (copies k) b = Some j -> selt j = true)
  (himg : forall k cs b j Is, inS k = true -> adm k cs -> nth_error (copies k) b = Some j ->
     tau_img g kt mt selt caps ut v Bs j (cs ++ Is) ≡
-    tau_img (bgr_gt G) (bgr_tg G) (bgr_mt G) xpredT (bgr_caps G) uG v (β k cs) j (σ k cs ++ Is)).
+    tau_img (bgr_gt G) (bgr_tg G) (bgr_mt G) xpredT (bgr_caps G) uG v (β k cs) (π k j) (σ k cs ++ Is)).
 
 Theorem group_real_S_of_G : group_real_S g kt mt selt v ut caps Bs K kc uc copies Kf adm inS.
 Proof.
  intros k cs b j Is ik ad eb. destruct (inS k) eqn:e; [|destruct ik].
  split; [rw (sel k b j e eb); exact ttS|].
  exact (trans (himg k cs b j Is e ad eb)
-   (group_real_T P g G K kc uc copies Kf adm v uG ρ β σ φ instG satG β_length β_fit k cs b j Is
+   (group_real_T P g G K kc uc copies Kf adm v uG ρ π β σ φ instG satG β_length β_fit k cs b j Is
      (names k e) (args k cs e ad) ad eb)).
 Qed.
 End GroupDischarge.
