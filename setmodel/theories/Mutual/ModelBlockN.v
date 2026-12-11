@@ -54,6 +54,74 @@ Proof.
   - exact (ptn_def _ _ _ _ _ d b T t hb free IH).
 Qed.
 
+(** ** Nested positivity gives semantic positivity, given a bridge (run 243)
+
+    [postel_n_sub2] is [postel_sub2] for [postel_n]: the nested rule needs
+    the nested field types to be interpreted monotonically ([hnest]).
+    [nest_bridge] states that for the family genvs [gV] of a block; with it
+    [ctor_mono_of_postel_n] gives the [GM.bo_pos] field of a nested block. *)
+Section NestSub.
+  Context (kn : kername) (mdecl : mutual_inductive_body) (n : nat) (g0 g1 g2 : genv) (v : valuation).
+  Context (hc : forall c u v', g1.(g_const) c u v' ≡ g2.(g_const) c u v').
+  Context (ha : genv_agree (fun c => negb (kn == c)) g1 g2).
+  Context (hk : forall ind args, ind.(inductive_mind) = kn ->
+    g1.(g_ind) ind (abstract_ind_instance mdecl) v args ⊂
+    g2.(g_ind) ind (abstract_ind_instance mdecl) v args).
+  Context (hnest : forall T, (forall bnd, (forall j, bnd j ∈ 𝕍 n) -> apos n g0 kn bnd T) ->
+    forall γ, interp g1 v γ T ⊂ interp g2 v γ T).
+
+  Lemma postel_n_sub2 i T t :
+    postel_n kn mdecl i n g0 T t -> forall ind u l, t = tInd ind u l -> forall γ bs,
+      (tsat g1 v T γ bs -> tsat g2 v T γ bs) ∧
+      map (interp g1 v (tenv g1 v T γ bs)) l ≡ map (interp g2 v (tenv g2 v T γ bs)) l.
+  Proof.
+    induction 1 as [Σ0 Γ t hp|Γ d T t hb hpa _ IH|d T t hb hac _ IH|d b T t hb free _ IH];
+      intros ind u l -> γ bs.
+    - split; [easy|]. cbn.
+      have hl := hp ind u l eq_refl.
+      apply (map_noocc_eq2 kn g1 g2 v hc ha).
+      eapply All_impl; [exact hl|]. intros t ht. exact (no_block_occ_noocc _ _ _ (MRSquash.unbox ht)).
+    - cbn. rw hb. destruct (IH ind u l eq_refl (scons (hd ∅ bs) γ) (tl bs)) as [h1 h2].
+      split; [|exact h2]. intros [hx hs]. split; [|exact (h1 hs)].
+      exact (pos_arg_sub2 kn mdecl g1 g2 v hc ha hk Γ _ hpa γ _ hx).
+    - cbn. rw hb. destruct (IH ind u l eq_refl (scons (hd ∅ bs) γ) (tl bs)) as [h1 h2].
+      split; [|exact h2]. intros [hx hs]. split; [|exact (h1 hs)].
+      exact (hnest _ hac γ _ hx).
+    - cbn. rw hb.
+      destruct (IH ind u (map (subst [b] #|T|) l) eq_refl γ bs) as [h1 h2]. split.
+      + intros h. apply (tsat_subst_tel _ v b T γ bs).
+        apply h1. apply (tsat_subst_tel _ v b T γ bs). exact h.
+      + assert (hcc : forall g, map (interp g v (tenv g v (subst_telescope [b] 0 T) γ bs))
+                                 (map (subst [b] #|T|) l) ≡
+                            map (interp g v (tenv g v T (scons (interp g v γ b) γ) bs)) l).
+        { intros g. rw map_map. clear h1 h2 IH. induction l as [|t l IHl]; [reflexivity|].
+          exact (fequal2 (fun x y => x :: y) (interp_subst_tel_concl (fun _ => ∅) _ _ _ _ _ _ _) IHl). }
+        exact (trans (sym (hcc _)) (trans h2 (hcc _))).
+  Qed.
+End NestSub.
+
+(** The remaining semantic premise for a nested block: the field types that
+    are accessible at level [n] grow with the family the block is
+    interpreted by. *)
+Definition nest_bridge (n : nat) (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body) : SProp :=
+  forall R R' w, vfam_le R R' ->
+    forall T, (forall bnd, (forall j, bnd j ∈ 𝕍 n) -> apos n g0 kn bnd T) ->
+    forall γ, interp (gV g0 kn mdecl R) w γ T ⊂ interp (gV g0 kn mdecl R') w γ T.
+
+Lemma ctor_mono_of_postel_n n g0 kn mdecl
+  (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
+  (hb : nest_bridge n g0 kn mdecl)
+  (hpos : forall j idecl k cdecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    postel_n kn mdecl j n g0 (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl j cdecl)) :
+  ctor_mono g0 kn mdecl.
+Proof.
+  exact (ctor_mono_of_tel g0 kn mdecl hnpars (fun R R' w j idecl k cdecl hR hj hk =>
+    postel_n_sub2 kn mdecl n g0 (gV g0 kn mdecl R) (gV g0 kn mdecl R') w (fun _ _ _ => eqS_refl _)
+      (gV_agree g0 kn mdecl R R') (gV_sub g0 kn mdecl R R' w hR) (hb R R' w hR) j _ _
+      (hpos j idecl k cdecl hj hk))).
+Qed.
+
 (** Constructor telescopes whose [let] bodies are block-free. *)
 Definition nested_tel (kn : kername) (Δ : context) : Prop :=
   Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) Δ.

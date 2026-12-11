@@ -63,6 +63,26 @@ Proof.
   intros ind u args e. inversion e. constructor.
 Qed.
 
+(** Run 243: a one-body, one-constructor block whose constructor telescope
+    is [rose_ctor_tel s] gets the semantic positivity field [GM.bo_pos]
+    (with [g0 := block_base g kn mdecl]) from [rose_postel_n] and the
+    bridge premise [nest_bridge]; no nested-to-mutual encoding. *)
+Lemma rose_ctor_mono s cdecl
+  (hbodies : mdecl.(ind_bodies) = [idecl]) (hctors : idecl.(ind_ctors) = [cdecl])
+  (htel : ptel mdecl ++ ctel cdecl = rose_ctor_tel s)
+  (hconcl : cstr_concl kn mdecl 0 cdecl = rose_self)
+  (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
+  (hb : nest_bridge n g0 kn mdecl) :
+  ctor_mono g0 kn mdecl.
+Proof.
+  apply (ctor_mono_of_postel_n n g0 kn mdecl hnpars hb).
+  intros j jd k cd hj hk. rw hbodies in hj.
+  destruct j as [|[|j]]; cbn in hj; [|discriminate|discriminate].
+  injection hj as <-. rw hctors in hk.
+  destruct k as [|[|k]]; cbn in hk; [|discriminate|discriminate].
+  injection hk as <-. rw htel hconcl. exact (rose_postel_n s).
+Qed.
+
 End Rose.
 
 End ModelBlockNTests.

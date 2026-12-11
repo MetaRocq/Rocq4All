@@ -676,18 +676,21 @@ Section Block.
       tsat (gV R) w (ptel mdecl) junk pv ->
       ctor_fits (gV R) w mdecl idecl pv iv k bs -> ctor_fits (gV R') w mdecl idecl pv iv k bs.
 
-  Section PosMono.
-  Context (hpos : forall j idecl k cdecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
-    nth_error idecl.(ind_ctors) k = Some cdecl ->
-    postel kn mdecl j (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl j cdecl)).
+    (** The telescope form of [ctor_mono]: along every constructor telescope,
+      satisfaction is monotone and the conclusion's arguments are unchanged
+      when the family grows.  [postel] gives it ([postel_sub2]); so does the
+      nested-aware [postel_n] (in [ModelBlockN]). *)
+  Definition tel_mono : SProp :=
+    forall R R' w j idecl k cdecl, vfam_le R R' ->
+      nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+      forall ind u l, cstr_concl kn mdecl j cdecl = tInd ind u l -> forall γ bs,
+      (tsat (gV R) w (ptel mdecl ++ ctel cdecl) γ bs -> tsat (gV R') w (ptel mdecl ++ ctel cdecl) γ bs) ∧
+      map (interp (gV R) w (tenv (gV R) w (ptel mdecl ++ ctel cdecl) γ bs)) l ≡
+      map (interp (gV R') w (tenv (gV R') w (ptel mdecl ++ ctel cdecl) γ bs)) l.
 
-  Lemma ctor_fits_vmono R R' w j idecl pv iv k bs :
-    vfam_le R R' -> nth_error mdecl.(ind_bodies) j = Some idecl ->
-    #|pv| = mdecl.(ind_npars) ->
-    tsat (gV R) w (ptel mdecl) junk pv ->
-    ctor_fits (gV R) w mdecl idecl pv iv k bs -> ctor_fits (gV R') w mdecl idecl pv iv k bs.
+  Lemma ctor_mono_of_tel (ht : tel_mono) : ctor_mono.
   Proof.
-    intros hR hj hpv hp hfit. unfold ctor_fits in hfit |- *.
+    intros R R' w j idecl pv iv k bs hR hj hpv hp hfit. unfold ctor_fits in hfit |- *.
     destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk; [|destruct hfit].
     destruct hfit as [hl [hs hi]].
     have hca : context_assumptions (ptel mdecl) = #|pv|
@@ -699,9 +702,7 @@ Section Block.
       - exact (sndS (tsat_args_app_iff _ _ _ _ _ _ (Nat.eq_le_incl _ _ hca)) hp).
       - rw hskip. refine (tsat_ext _ _ _ _ _ _ _ hs). intros n.
         unfold penv. apply sym. exact (tenv_args_app _ _ _ _ _ _ (Nat.eq_le_incl _ _ hca) n). }
-    destruct (postel_sub2 kn mdecl (gV R) (gV R') w (fun _ _ _ => eqS_refl _) (gV_agree R R')
-                (gV_sub R R' w hR) j _ _ (hpos j idecl k cdecl hj hk) _ _ _ eq_refl junk (pv ++ bs))
-      as [hm he].
+    destruct (ht R R' w j idecl k cdecl hR hj hk _ _ _ eq_refl junk (pv ++ bs)) as [hm he].
     pose proof (hm htot) as htot'. apply tsat_app in htot'. destruct htot' as [hp' hs'].
     rw hskip in hs'.
     assert (hpe : forall n, tenv (gV R') w (ptel mdecl) junk (pv ++ bs) n ≡ penv (gV R') w mdecl pv n).
@@ -718,6 +719,23 @@ Section Block.
       refine (trans (map_interp_ext _ _ _ _ _ (fun n => sym (hen (gV R') n))) _).
       refine (trans (sym he') _).
       exact (map_interp_ext _ _ _ _ _ (hen (gV R))).
+  Qed.
+
+
+Section PosMono.
+  Context (hpos : forall j idecl k cdecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    postel kn mdecl j (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl j cdecl)).
+
+  Lemma ctor_fits_vmono R R' w j idecl pv iv k bs :
+    vfam_le R R' -> nth_error mdecl.(ind_bodies) j = Some idecl ->
+    #|pv| = mdecl.(ind_npars) ->
+    tsat (gV R) w (ptel mdecl) junk pv ->
+    ctor_fits (gV R) w mdecl idecl pv iv k bs -> ctor_fits (gV R') w mdecl idecl pv iv k bs.
+  Proof.
+    exact (ctor_mono_of_tel (fun R R' w j idecl k cdecl hR hj hk =>
+      postel_sub2 kn mdecl (gV R) (gV R') w (fun _ _ _ => eqS_refl _) (gV_agree R R')
+        (gV_sub R R' w hR) j _ _ (hpos j idecl k cdecl hj hk)) R R' w j idecl pv iv k bs).
   Qed.
 
   Lemma ctor_mono_of_postel : ctor_mono.
