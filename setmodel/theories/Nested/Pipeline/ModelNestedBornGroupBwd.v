@@ -294,6 +294,155 @@ Proof.
  intros h k cs ad. exact (bblocks_corr_frec_mono g (kc k) (cmd k) (selc k) kt mt selt v (uc k) ut (copies k) (m k) (Kf k cs) Bs cs
    _ _ (blink_r_rg k (rk k)) (h k cs ad)).
 Qed.
+
+(** * The group arm, resolved by the group's own realization.
+
+    [group_real_S]: every key of the set reads, through its copies, the
+    τ-image of the target ([Is ≡ cs' ++ Is']).  Under it, a group link is
+    a link of the second arm of [blink_r]. *)
+Definition group_real_S : SProp := forall k' cs' b' j Is', (if inS k' then TrueS else FalseS) -> adm k' cs' ->
+ nth_error (copies k') b' = Some j ->
+ (if selt j then TrueS else FalseS) ∧ timg j (cs' ++ Is') ≡ iblock_original g (kc k') b' (uc k') v (Kf k' cs') Is'.
+
+Lemma blink_rg_r k0 n j Is X : group_real_S -> blink_rg k0 n j Is X -> blink k0 n j Is X.
+Proof.
+ intros hr [h|[_ [k' [b' [cs' [Is' [ik [cr [ad [ei ex]]]]]]]]]]; [exact h|].
+ refine (icopy_rel_elim (copies k') b' j _ cr (fun eb => _)).
+ destruct (hr k' cs' b' j Is' ik ad eb) as [sj er].
+ right. left. split; [exact sj|]. refine (trans ex (sym _)).
+ exact (transpS (fun l => timg j l ≡ _) (sym ei) er).
+Qed.
+
+Theorem born_blocks_corr_rg_r : group_real_S -> born_blocks_corr_rg ->
+ BornRealBwd.born_blocks_corr_r g kt mt selt v ut caps Bs K kc cmd selc uc copies m Kf adm rk.
+Proof.
+ intros hr h k cs ad. exact (bblocks_corr_frec_mono g (kc k) (cmd k) (selc k) kt mt selt v (uc k) ut (copies k) (m k) (Kf k cs) Bs cs
+   _ _ (fun j Is X => blink_rg_r k (rk k) j Is X hr) (h k cs ad)).
+Qed.
 End LinkG.
+
+(** * The group version of the backward realization.
+
+    Over the four-case certificate [born_blocks_corr_rg], given the
+    realization of the keys of the set ([group_real_S], discharged from a
+    group of the fold by [group_real_S_of_G] below), every key's container
+    is included in the τ-image of its copy.  Proved by reduction to the
+    existing [born_copy_bwd_r] (whose statement is unchanged). *)
+Section JointRG.
+Context {cf : checker_flags} (Σ : global_env) (g : genv) (modeled : realized_env_model Σ g)
+ {Σ0 : global_env} (wellformed : wf Σ0) (heq0 : Σ0.(universes) = Σ.(universes))
+ (kt : kername) (mt : mutual_inductive_body) (selt : nat -> bool) (sht : iblock_shape mt selt)
+ (declared_t : declared_minductive Σ kt mt)
+ φ v (valid : satisfies v (global_ext_constraints (Σ,φ)))
+ (ut : Instance.t) (instt : consistent_instance_ext (Σ,φ) mt.(ind_universes) ut)
+ (caps : nat -> nat) (nopi : tau_nopib kt mt selt = true)
+ (Bs : list ZFSet) (Bs_length : #|Bs| = mt.(ind_npars))
+ (Bs_fit : pars_fit g mt (subst_instance_valuation ut v) Bs)
+ (K : Set) (kc : K -> kername) (cmd : K -> mutual_inductive_body) (selc : K -> nat -> bool)
+ (shc : forall k, iblock_shape (cmd k) (selc k))
+ (uc : K -> Instance.t) (instc : forall k, consistent_instance_ext (Σ,φ) (cmd k).(ind_universes) (uc k))
+ (cm_c : forall k, container_model g (kc k) (cmd k) (uc k) v)
+ (copies : K -> list nat) (m : K -> nat)
+ (caps_copies : forall k b j, nth_error (copies k) b = Some j -> caps j = m k)
+ (Kf : K -> list ZFSet -> list ZFSet) (adm : K -> list ZFSet -> SProp)
+ (adm_length : forall k cs, adm k cs -> #|cs| ≡ m k)
+ (Kf_length : forall k cs, adm k cs -> #|Kf k cs| ≡ (cmd k).(ind_npars))
+ (Kf_fit : forall k cs, adm k cs -> pars_fit g (cmd k) (subst_instance_valuation (uc k) v) (Kf k cs))
+ (rk : K -> nat).
+Context (inS : K -> bool).
+
+Let trel := tau_rel g kt mt selt caps ut v Bs.
+Let timg := tau_img g kt mt selt caps ut v Bs.
+
+Theorem born_copy_bwd_rg :
+ born_blocks_corr_rg g kt mt selt v ut caps Bs K kc cmd selc uc copies m Kf adm rk inS ->
+ group_real_S g kt mt selt v ut caps Bs K kc uc copies Kf adm inS ->
+ forall n k, rk k < n -> forall cs b j Is y, adm k cs ->
+ nth_error (copies k) b = Some j -> y ∈ iblock_original g (kc k) b (uc k) v (Kf k cs) Is ->
+ exS ZFSet (fun x => trel (j,(cs ++ Is,(x,y)))).
+Proof.
+ intros corr hr. exact (BornRealBwd.born_copy_bwd_r Σ g modeled wellformed heq0 kt mt selt sht declared_t φ v valid ut instt
+   caps nopi Bs Bs_length K kc cmd selc shc uc instc cm_c copies m caps_copies Kf adm adm_length Kf_length Kf_fit rk
+   (born_blocks_corr_rg_r g kt mt selt v ut caps Bs K kc cmd selc uc copies m Kf adm rk inS hr corr)).
+Qed.
+
+Theorem born_copy_realization_rg k cs b j Is :
+ born_blocks_corr_rg g kt mt selt v ut caps Bs K kc cmd selc uc copies m Kf adm rk inS ->
+ group_real_S g kt mt selt v ut caps Bs K kc uc copies Kf adm inS -> adm k cs ->
+ nth_error (copies k) b = Some j -> timg j (cs ++ Is) ≡ iblock_original g (kc k) b (uc k) v (Kf k cs) Is.
+Proof.
+ intros corr hr. exact (BornRealBwd.born_copy_realization_r Σ g modeled wellformed heq0 kt mt selt sht declared_t φ v valid ut instt
+   caps nopi Bs Bs_length Bs_fit K kc cmd selc shc uc instc cm_c copies m caps_copies Kf adm adm_length Kf_length Kf_fit rk k cs b j Is
+   (born_blocks_corr_rg_r g kt mt selt v ut caps Bs K kc cmd selc uc copies m Kf adm rk inS hr corr)).
+Qed.
+End JointRG.
+
+(** * τ simulation between two translated blocks.
+
+    [Θ j1 I1 j2 I2] relates points of the τ relation of block 1 to points
+    of block 2 (here: the later step [T] and the snapshot of a group [G],
+    related by the copy index and the reindexed captures).  A one-step
+    simulation gives the inclusion of the τ-images; both directions give
+    their equality. *)
+Section TauSim.
+Context {cf : checker_flags} (g1 : genv) (k1 : kername) (m1 : mutual_inductive_body) (s1 : nat -> bool) (c1 : nat -> nat)
+ (u1 : Instance.t) (v1 : valuation) (A1 : list ZFSet)
+ (g2 : genv) (k2 : kername) (m2 : mutual_inductive_body) (s2 : nat -> bool) (c2 : nat -> nat)
+ (u2 : Instance.t) (v2 : valuation) (A2 : list ZFSet)
+ (Θ : nat -> list ZFSet -> nat -> list ZFSet -> SProp).
+Let R1 := tau_rel g1 k1 m1 s1 c1 u1 v1 A1.
+Let R2 := tau_rel g2 k2 m2 s2 c2 u2 v2 A2.
+
+Definition sim_target (p : tau_point) : SProp :=
+ forall j2 I2, Θ p.1 p.2.1 j2 I2 -> exS ZFSet (fun x2 => R2 (j2,(I2,(x2,p.2.2.2)))).
+
+Definition tau_sim_step : SProp :=
+ nested_le (tau_operator g1 k1 m1 s1 c1 u1 v1 A1 (fun p => R1 p ∧ sim_target p)) sim_target.
+
+Theorem tau_rel_sim : tau_sim_step -> forall p, R1 p -> sim_target p.
+Proof. intro st. exact (nested_lfp_ind _ (tau_operator_mono g1 k1 m1 s1 c1 u1 v1 A1) sim_target st). Qed.
+
+Theorem tau_img_sim (tintro2 : forall j I x y, R2 (j,(I,(x,y))) -> y ∈ tau_img g2 k2 m2 s2 c2 u2 v2 A2 j I) :
+ tau_sim_step -> forall j1 I1 j2 I2, Θ j1 I1 j2 I2 ->
+ forall y, y ∈ tau_img g1 k1 m1 s1 c1 u1 v1 A1 j1 I1 -> y ∈ tau_img g2 k2 m2 s2 c2 u2 v2 A2 j2 I2.
+Proof.
+ intros st j1 I1 j2 I2 th y h. destruct (timg_elim_sep g1 k1 m1 s1 c1 u1 v1 A1 j1 I1 y h) as [x r].
+ destruct (tau_rel_sim st _ r j2 I2 th) as [x2 r2]. exact (tintro2 _ _ _ _ r2).
+Qed.
+End TauSim.
+
+(** * Discharge of [group_real_S] from a group of the fold (G1 + τ
+    simulation): for every key of the set, [T]'s τ-image at the copy is
+    the snapshot τ-image of [G] at [(β, σ)] ([himg], e.g. from
+    [tau_img_sim] in both directions), which is [T]'s container by
+    [group_real_T]. *)
+Section GroupDischarge.
+Context {cf : checker_flags} (P : kername -> bool) (g : genv) (G : born_group P g)
+ (kt : kername) (mt : mutual_inductive_body) (selt : nat -> bool) (caps : nat -> nat) (ut : Instance.t) (v : valuation)
+ (Bs : list ZFSet)
+ (K : Set) (kc : K -> kername) (uc : K -> Instance.t) (copies : K -> list nat)
+ (Kf : K -> list ZFSet -> list ZFSet) (adm : K -> list ZFSet -> SProp) (inS : K -> bool)
+ (uG : Instance.t) (ρ : K -> option (bgr_K G)) (β σ : K -> list ZFSet -> list ZFSet)
+ (φ : universes_decl)
+ (instG : consistent_instance_ext (bgr_Σ G, φ) (bgr_mt G).(ind_universes) uG)
+ (satG : satisfies v (global_ext_constraints (bgr_Σ G, φ)))
+ (β_length : forall k cs, adm k cs -> #|β k cs| = (bgr_mt G).(ind_npars))
+ (β_fit : forall k cs, adm k cs -> pars_fit (bgr_gt G) (bgr_mt G) (subst_instance_valuation uG v) (β k cs))
+ (names : forall k, inS k = true -> gkey_names P g G K kc uc copies uG ρ k)
+ (args : forall k cs, inS k = true -> adm k cs -> gkey_args P g G K Kf v uG ρ β σ k cs)
+ (sel : forall k b j, inS k = true -> nth_error (copies k) b = Some j -> selt j = true)
+ (himg : forall k cs b j Is, inS k = true -> adm k cs -> nth_error (copies k) b = Some j ->
+    tau_img g kt mt selt caps ut v Bs j (cs ++ Is) ≡
+    tau_img (bgr_gt G) (bgr_tg G) (bgr_mt G) xpredT (bgr_caps G) uG v (β k cs) j (σ k cs ++ Is)).
+
+Theorem group_real_S_of_G : group_real_S g kt mt selt v ut caps Bs K kc uc copies Kf adm inS.
+Proof.
+ intros k cs b j Is ik ad eb. destruct (inS k) eqn:e; [|destruct ik].
+ split; [rw (sel k b j e eb); exact ttS|].
+ exact (trans (himg k cs b j Is e ad eb)
+   (group_real_T P g G K kc uc copies Kf adm v uG ρ β σ φ instG satG β_length β_fit k cs b j Is
+     (names k e) (args k cs e ad) ad eb)).
+Qed.
+End GroupDischarge.
 
 End ModelNestedBornGroupBwd.
