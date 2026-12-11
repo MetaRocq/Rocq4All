@@ -85,6 +85,7 @@ theories/Mutual/ModelRel.v
 theories/Mutual/ModelFix.v
 theories/Mutual/ModelFixOk.v
 theories/Mutual/ModelFixNested.v
+theories/Mutual/ModelAccPos.v
 theories/Mutual/ModelAbsTyped.v
 theories/Mutual/ModelFixSol.v
 theories/Mutual/ModelFixType.v
