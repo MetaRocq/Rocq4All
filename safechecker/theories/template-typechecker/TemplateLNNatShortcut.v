@@ -184,7 +184,11 @@ Definition shortcut_nominate_arithmetic declarations (lhs rhs : Ast.term) : opti
 Definition shortcut_nominate declarations lhs rhs :=
   match TemplateLNSameHeadShortcut.beta_pair lhs rhs with
   | Some kn => Some (true, oracle_natural (mkInd kn 0))
-  | None => shortcut_nominate_arithmetic declarations lhs rhs
+  | None =>
+      match TemplateLNSameHeadShortcut.projected_pair lhs rhs with
+      | Some kn => Some (true, oracle_natural (mkInd kn 0))
+      | None => shortcut_nominate_arithmetic declarations lhs rhs
+      end
   end.
 
 Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : option (bool * inductive) :=

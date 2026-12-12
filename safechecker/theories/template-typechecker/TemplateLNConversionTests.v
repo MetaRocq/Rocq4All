@@ -133,6 +133,22 @@ Proof. reflexivity. Qed.
 Example different_arities_are_not_nominated :
   H.beta_pair applied (Ast.tApp (Ast.tConst global_key []) [Ast.tRel 0; Ast.tRel 1]) = None.
 Proof. reflexivity. Qed.
+
+Local Definition box body :=
+  Ast.tApp (Ast.tConst (MPfile [], "apply") [])
+    [Ast.tApp (Ast.tConst (MPfile [], "box") []) [Ast.tLambda label ty body]].
+
+Example find_projected_function_in_either_orientation :
+  H.projected_pair call_identity (box call_identity) = Some global_key /\
+  H.projected_pair (box call_identity) call_identity = Some global_key /\
+  H.projected_pair (box ty) call_identity = None.
+Proof. repeat split; reflexivity. Qed.
+
+Example proof_argument_uses_declared_relevance :
+  H.proof_argument (global_identity Irrelevant) [] call_identity = true /\
+  H.proof_argument (global_identity Relevant) [] call_identity = false /\
+  H.proof_argument [] [] call_identity = false.
+Proof. repeat split; reflexivity. Qed.
 End BetaSpineTests.
 
 Example comparison_exposes_a_global_definition_at_the_head :

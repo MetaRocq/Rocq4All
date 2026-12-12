@@ -19,7 +19,7 @@ From MetaRocq.PCUIC Require Import PCUICWfUniverses.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial
   TemplateConversionTwoContexts TemplateConversionSplitNeutrals.
-From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph
+From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedRelevance UntypedConversionGraph
   UntypedConversionSoundness UntypedConversionStepSoundness UntypedNeutralSoundness
   UntypedCaseAssembly UntypedSource OracleWhnfStatement OracleWhnfEvaluator.
 From MetaRocq.Template Require Ast.
@@ -143,6 +143,14 @@ Definition abbreviation_compare (cmp : Ast.Env.context -> Ast.term -> Ast.term -
     end
   else false.
 
+(** A neutral step compares all arguments, including proof fields of
+    constructor applications. Use the same relevance test as [conv_step]. *)
+Definition proof_argument Γ t :=
+  match Untyped.template_relevance declarations Γ t with
+  | Some Irrelevant => true
+  | _ => false
+  end.
+
 (** Arguments are compared syntactically, then structurally up to [fuel]
     nested applications.  For matching heads, try congruence before evaluating even closed
     arguments. If that fails, closed arguments are evaluated by [eval].  When
@@ -155,7 +163,7 @@ Definition abbreviation_compare (cmp : Ast.Env.context -> Ast.term -> Ast.term -
     these rules when open comparison is enabled. *)
 Fixpoint argument_compare (opened : bool) (fuel : nat) Γ t u : bool :=
   template_partial_shortcut t u ||
-  match fuel with
+  (proof_argument Γ t || match fuel with
   | 0 => false
   | S fuel =>
       (opened && abbreviation_compare (argument_compare opened fuel) Γ t u) ||
@@ -165,7 +173,7 @@ Fixpoint argument_compare (opened : bool) (fuel : nat) Γ t u : bool :=
       else if same_spine_head t u then false
       else delta_compare (argument_compare opened fuel) Γ t u ||
         evaluated_compare peek (argument_compare opened fuel) Γ t u
-  end.
+  end).
 
 (** After the syntactic fast path, try matching abbreviations before
     comparing arguments. The arithmetic shortcut validates any positive
@@ -241,6 +249,34 @@ Definition beta_spine (t u : Ast.term) : option kername :=
 Definition beta_pair t u :=
   match beta_spine t u with Some kn => Some kn | None => beta_spine u t end.
 
+(** For a coercion applied to a structure containing a function, try
+    exposing that function with its head still folded. Only nominate if a
+    lambda stored in an argument has the other application's head and
+    arity. The search inspects at most two levels of application arguments. *)
+Definition stores_spine t a :=
+  match a with
+  | Ast.tLambda _ _ body => same_spine_head t body
+  | _ => false
+  end.
+
+Definition projected_spine t u :=
+  match t, u with
+  | Ast.tApp (Ast.tConst kn _) _, Ast.tApp (Ast.tConst other _) args =>
+      if negb (eqb kn other) && existsb (fun a =>
+        match a with
+        | Ast.tApp _ fields => existsb (stores_spine t) fields
+        | _ => false
+        end) args
+      then Some kn else None
+  | _, _ => None
+  end.
+
+Definition projected_pair t u :=
+  match projected_spine t u with
+  | Some kn => Some kn
+  | None => projected_spine u t
+  end.
+
 Definition same_head_compare declarations universes eval peek fuel Γ t u :=
   match beta_pair t u with
   | Some _ =>
@@ -248,7 +284,15 @@ Definition same_head_compare declarations universes eval peek fuel Γ t u :=
         (quiet_evaluator declarations universes (fun _ => true) 32)
         (argument_compare declarations universes eval
           (quiet_evaluator declarations universes (fun _ => false) 32) true fuel) Γ t u
-  | None => spine_compare declarations universes eval peek fuel Γ t u
+  | None =>
+      match projected_pair t u with
+      | Some kn =>
+          evaluated_compare declarations universes
+            (quiet_evaluator declarations universes (fun c => eqb c kn) 64)
+            (argument_compare declarations universes eval
+              (quiet_evaluator declarations universes (fun _ => false) 64) true fuel) Γ t u
+      | None => spine_compare declarations universes eval peek fuel Γ t u
+      end
   end.
 
 Section Soundness.
@@ -441,6 +485,19 @@ Proof.
   exact (evaluated_compare_sound _ (unfold_head_sound c _) _ cmp_ok Γ t u compared).
 Qed.
 
+Lemma proof_argument_sound Γ' t' u' :
+  proof_argument declarations Γ' t' = true ->
+  comparison_sound (Σ := Σ) Γ' t' u' (Some true).
+Proof.
+  intros proof _ Γ t u -> -> -> A B left right comparable.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) left) as [s sorted].
+  unfold proof_argument in proof.
+  rewrite (relevance_typed wfΣ hInj hNorm translated
+    Γ t A left s sorted), relevance_of_sort_eq in proof.
+  destruct (Sort.is_sprop s) eqn:sprop; [|discriminate].
+  exact (irrelevance_sound wfΣ hInj hNorm hComparison Γ t u A B A s left right comparable left sorted sprop).
+Qed.
+
 Lemma argument_compare_sound (probe : Ast.Env.context -> Ast.term -> option Ast.term)
     (probe_ok : eval_sound (Σ := Σ) probe) opened fuel Γ t u :
   argument_compare declarations universes eval probe opened fuel Γ t u = true ->
@@ -449,6 +506,8 @@ Proof.
   induction fuel as [|fuel IH] in Γ, t, u |- *; cbn [argument_compare]; intro answered.
   all: destruct (template_partial_shortcut t u) eqn:shortcut;
     [exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ shortcut)|cbn [orb] in answered].
+  all: apply orb_true_iff in answered as [proof|answered];
+    [exact (proof_argument_sound _ _ _ proof)|].
   - discriminate answered.
   - apply orb_true_iff in answered as [early|answered].
     { apply orb_true_iff in early as [abbrev|congruent].
@@ -512,7 +571,9 @@ Proof.
   unfold same_head_compare. destruct (beta_pair t u).
   - apply evaluated_compare_sound; [apply quiet_evaluator_sound|].
     intros Γ' t' u'. apply argument_compare_sound. apply quiet_evaluator_sound.
-  - apply spine_compare_sound.
+  - destruct (projected_pair t u); [|apply spine_compare_sound].
+    apply evaluated_compare_sound; [apply quiet_evaluator_sound|].
+    intros Γ' t' u'. apply argument_compare_sound. apply quiet_evaluator_sound.
 Qed.
 End Soundness.
 
