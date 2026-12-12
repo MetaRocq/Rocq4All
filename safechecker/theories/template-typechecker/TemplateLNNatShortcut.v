@@ -206,9 +206,6 @@ Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : 
 Definition shortcut_guard (_ : bool) (_ : Ast.Env.context) (_ : TemplateBasicAst.mfixpoint Ast.term) : bool :=
   false.
 
-Definition shortcut_validate declarations universes valid_sort valid_instance context :=
-  @arithmetic_stage_validate arithmetic_stage_context declarations universes valid_sort valid_instance context.
-
 (** The second stage of the validation of a context: its entries are checked
     with the driver of the context stage, arithmetic oracle included, whose
     own validation of the contexts it meets is the first stage. *)
@@ -219,6 +216,22 @@ Definition shortcut_validate_guarded
     (@TemplateNatContextStage.arithmetic_worker_driver TemplateNatStagedContext.arithmetic_stage_context
        declarations universes valid_sort valid_instance guard)
     valid_sort valid_instance context.
+
+(** Machine-word bounds in a local hypothesis can require the same
+    arithmetic decisions as the comparison itself. Use the second stage
+    here, with the fixed rejecting guard. Evidence for the first stage
+    is kept separate, since the two backends can answer differently. *)
+Definition share_shortcut_context declarations universes valid_sort valid_instance context
+    (checked : { result : partial (option unit) |
+      result = shortcut_validate_guarded shortcut_guard declarations universes
+        valid_sort valid_instance context }) := proj1_sig checked.
+
+Definition shortcut_validate declarations universes valid_sort valid_instance context :=
+  share_shortcut_context declarations universes valid_sort valid_instance context
+    (@exist _ (fun result => result = shortcut_validate_guarded shortcut_guard
+      declarations universes valid_sort valid_instance context)
+      (shortcut_validate_guarded shortcut_guard declarations universes
+        valid_sort valid_instance context) eq_refl).
 
 (** Whether two raw terms evaluate to the same form. *)
 Definition same_evaluation (eval : Ast.Env.context -> Ast.term -> option Ast.term)
@@ -1611,7 +1624,7 @@ Lemma shortcut_check_total boolean ind locals lhs rhs :
     boolean ind locals lhs rhs ↦ result.
 Proof.
   apply shortcut_check_over_total. intro raw.
-  exact (arithmetic_stage_correct (arithmetic_context_validation_correct := shortcut_stage) raw).
+  exact (shortcut_validate_guarded_correct shortcut_guard shortcut_guard_valid raw).
 Qed.
 
 Lemma shortcut_check_guarded_total guard
@@ -1634,8 +1647,8 @@ Proof.
     valid_sort valid_instance _ boolean ind locals lhs rhs fired)
     as [[nat_type nat_checked] [[c validated] [cp pair_checked]]].
   clear fired.
-  destruct (arithmetic_stage_correct (arithmetic_context_validation_correct := shortcut_stage) (K.close_context locals)) as [result [validation spec]].
-  unfold shortcut_validate in validated.
+  destruct (shortcut_validate_guarded_correct shortcut_guard shortcut_guard_valid (K.close_context locals)) as [result [validation spec]].
+  cbv [shortcut_validate share_shortcut_context proj1_sig] in validated.
   rewrite (direct_hasdef_unique _ _ _ validation validated) in spec.
   destruct spec as [[Γ [local eq_context]]].
   assert (size : length locals = length Γ).
