@@ -333,14 +333,17 @@ Proof. intros h. exact h. Qed.
 Lemma list_hfs w j idecl k cdecl i d γ : nth_error list_mdecl.(ind_bodies) j = Some idecl ->
   nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
   is_par (0 + i) d.(decl_type) = false -> rview list_kn list_mdecl (0 + i) d.(decl_type) = None ->
-  interp gb w γ d.(decl_type) ∈ 𝕍 1.
+  (forall m, γ m ∈ 𝕍 1) -> interp gb w γ d.(decl_type) ∈ 𝕍 1.
 Proof.
-  intros hj hk hi hp hr.
+  intros hj hk hi hp hr _.
   destruct j as [|j]; [|destruct j; discriminate]. injection hj as <-.
   destruct k as [|[|k]]; [| |destruct k; discriminate]; injection hk as <-;
     destruct i as [|[|i]]; cbn in hi; try discriminate; try (destruct i; discriminate);
     injection hi as <-; vm_compute in hp, hr; discriminate.
 Qed.
+
+Lemma list_hqs w qs : #|qs| = 0 -> Gq gb [] w qs -> forall m, γq qs m ∈ 𝕍 1.
+Proof. destruct qs; [|discriminate]. intros _ _ [|m]; apply empty_in_univ. Qed.
 
 (** The container invariant of [list], by the generic theorem. *)
 Theorem list_container_inv_gen (g : genv) u v
@@ -350,7 +353,7 @@ Theorem list_container_inv_gen (g : genv) u v
   container_inv 1 g list_ind u v.
 Proof.
   exact (container_inv_gen gb list_kn list_mdecl 0 [] hgb (fun _ => 1) list_dP eq_refl eq_refl eq_refl
-    eq_refl eq_refl eq_refl list_hbodies list_hPin list_hPout list_hlvl list_hfs list_hnpars list_hpar
+    eq_refl eq_refl eq_refl list_hbodies list_hPin list_hPout list_hlvl list_hfs list_hqs list_hnpars list_hpar
     list_hmono list_hΨ (fun _ _ _ => eq_refl) (fun _ => eq_refl) g list_ind 0 u v heq).
 Qed.
 
@@ -358,7 +361,7 @@ Lemma list_fib_small w P idx : P ∈ 𝕍 1 ->
   fib (bbnd list_mdecl w) (block_lfp gb list_kn list_mdecl w) 0 (P :: idx) ∈ 𝕍 1.
 Proof.
   exact (fib_lfp_small_gen gb list_kn list_mdecl 0 [] hgb (fun _ => 1) list_dP eq_refl eq_refl eq_refl
-    eq_refl eq_refl eq_refl list_hbodies list_hPin list_hPout list_hlvl list_hfs list_hnpars list_hpar
+    eq_refl eq_refl eq_refl list_hbodies list_hPin list_hPout list_hlvl list_hfs list_hqs list_hnpars list_hpar
     list_hmono list_hΨ (fun _ _ _ => eq_refl) (fun _ => eq_refl) w 0 P idx).
 Qed.
 End ListBlock.
@@ -603,6 +606,393 @@ Proof.
             r_Σ0_wf eq_refl _ list_env_model _).
   - constructor; [|constructor]. cbn. discriminate.
   - split; [exact rose_supported|exact rose_block_ok].
+Qed.
+
+(** * A block nested through two containers, one with two parameters
+    (run 248, T4)
+
+    The container [alist A B := anil | acons : A -> B -> alist A B -> alist A B]
+    has two parameters; its container invariant in the recursive parameter
+    [A] is the generic [container_inv_gen] (the field [b : B] is free and
+    reads the second parameter).  The block
+    [pt := pnode : list pt -> alist pt Type₀ -> pt] is nested through [list]
+    and [alist]; its [ctor_mono], least-tuple smallness and [bo_small] field
+    are the generic [nested_ctor_mono], [nested_lfp_small] and
+    [nested_bo_small]. *)
+
+(** ** The two-parameter container [alist] *)
+
+Definition al_kn : kername := (MPfile ["SetModelR248"], "alist").
+Definition al_ind : inductive := mkInd al_kn 0.
+Definition al_tA : term := tSort Sort.type1.
+Definition al_s : sort := Sort.super Sort.type1.
+Definition al_nil : constructor_body :=
+  {| cstr_name := "anil"; cstr_args := []; cstr_indices := []; cstr_type := al_tA; cstr_arity := 0 |}.
+Definition al_cons : constructor_body :=
+  {| cstr_name := "acons";
+     cstr_args := [vass (bn "r") Sort.type1 (tInd al_ind [] [tRel 3; tRel 2]);
+                   vass (bn "b") Sort.type1 (tRel 1); vass (bn "a") Sort.type1 (tRel 1)];
+     cstr_indices := []; cstr_type := al_tA; cstr_arity := 3 |}.
+Definition al_body : one_inductive_body :=
+  {| ind_name := "alist"; ind_indices := []; ind_sort := Sort.type1;
+     ind_type := tProd (bn "A") al_s al_s al_tA (tProd (bn "B") al_s al_s al_tA al_tA);
+     ind_type_sort := Sort.super al_s; ind_kelim := Some IntoAny;
+     ind_ctors := [al_nil; al_cons]; ind_projs := []; ind_relevance := Relevant |}.
+Definition al_mdecl : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 2; ind_npars_rec := 2;
+     ind_params := [vass (bn "B") al_s al_tA; vass (bn "A") al_s al_tA];
+     ind_bodies := [al_body]; ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
+Definition al_dP : context_decl := vass (bn "A") al_s al_tA.
+Definition al_ptQ : list context_decl := [vass (bn "B") al_s al_tA].
+
+Lemma al_hbodies j idecl : nth_error al_mdecl.(ind_bodies) j = Some idecl ->
+  body_ok al_kn al_mdecl 1 idecl.
+Proof. destruct j as [|j]; [|destruct j; discriminate]. intros h. injection h as <-. vm_compute. reflexivity. Qed.
+
+Lemma al_hlvl w j idecl : nth_error al_mdecl.(ind_bodies) j = Some idecl -> lvl w idecl.(ind_sort) = 1.
+Proof. destruct j as [|j]; [|destruct j; discriminate]. intros h. injection h as <-. reflexivity. Qed.
+
+Section AlBlock.
+Context (gb : genv).
+
+Lemma al_hnpars : al_mdecl.(ind_npars) = context_assumptions al_mdecl.(ind_params).
+Proof. reflexivity. Qed.
+
+Lemma al_hpar R R' w : tagree (gV gb al_kn al_mdecl R) w (gV gb al_kn al_mdecl R') w (ptel al_mdecl).
+Proof. cbn. split; [intros γ; reflexivity|split; [intros γ; reflexivity|exact ttS]]. Qed.
+
+Lemma al_hpos j idecl k cdecl : nth_error al_mdecl.(ind_bodies) j = Some idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl ->
+  postel al_kn al_mdecl j (ptel al_mdecl ++ ctel cdecl) (cstr_concl al_kn al_mdecl j cdecl).
+Proof.
+  intros hj hk. destruct j as [|j]; [|cbn in hj; destruct j; discriminate].
+  cbn in hj. injection hj as <-. destruct k as [|[|k]]; cbn in hk; [| |destruct k; discriminate];
+    injection hk as <-.
+  - apply pt_ass with (Γ := []); [reflexivity|apply mpos_closed; reflexivity|].
+    apply pt_ass with (Γ := []); [reflexivity|apply mpos_closed; reflexivity|].
+    apply (pt_nil _ _ _ (empty_ext empty_global_env) (repeat (vass (bn "A") Sort.type1 al_tA) 2)).
+    intros ind u args e. injection e as _ _ <-. repeat constructor.
+  - apply pt_ass with (Γ := []); [reflexivity|apply mpos_closed; reflexivity|].
+    apply pt_ass with (Γ := []); [reflexivity|apply mpos_closed; reflexivity|].
+    apply pt_ass with (Γ := []); [reflexivity|apply mpos_closed; reflexivity|].
+    apply pt_ass with (Γ := []); [reflexivity|apply mpos_closed; reflexivity|].
+    apply pt_ass with (Γ := []); [reflexivity|refine (mpos_concl al_kn al_mdecl _ [tRel 3; tRel 2] al_ind al_body eq_refl _ _); [repeat constructor|split; reflexivity]|].
+    apply (pt_nil _ _ _ (empty_ext empty_global_env) (repeat (vass (bn "A") Sort.type1 al_tA) 5)).
+    intros ind u args e. injection e as _ _ <-. repeat constructor.
+Qed.
+
+Lemma al_hmono : ctor_mono gb al_kn al_mdecl.
+Proof. exact (ctor_mono_of_postel gb al_kn al_mdecl al_hnpars al_hpos). Qed.
+
+Lemma al_hΨ R S : vfam_inv R -> vfam_inv S -> vfam_le R S ->
+  vfam_le (blockΨ gb al_kn al_mdecl R) (blockΨ gb al_kn al_mdecl S).
+Proof.
+  intros _ _ below. exact (blockΨ_mono_all gb al_kn al_mdecl al_hnpars al_hpar R S
+    (ctor_fits_vmono gb al_kn al_mdecl al_hnpars al_hpos) below).
+Qed.
+
+Context (hgb : genv_ok gb).
+
+Lemma al_hPin w P : P ∈ 𝕍 1 -> P ∈ interp gb w junk al_dP.(decl_type).
+Proof. intros h. exact h. Qed.
+
+Lemma al_hPout w P : P ∈ interp gb w junk al_dP.(decl_type) -> P ∈ 𝕍 1.
+Proof. intros h. exact h. Qed.
+
+(** The free field [b : B] reads the second parameter. *)
+Lemma al_hfs w j idecl k cdecl i d γ : nth_error al_mdecl.(ind_bodies) j = Some idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
+  is_par (1 + i) d.(decl_type) = false -> rview al_kn al_mdecl (1 + i) d.(decl_type) = None ->
+  (forall m, γ m ∈ 𝕍 1) -> interp gb w γ d.(decl_type) ∈ 𝕍 1.
+Proof.
+  intros hj hk hi hp hr hγ.
+  destruct j as [|j]; [|destruct j; discriminate]. injection hj as <-.
+  destruct k as [|[|k]]; [| |destruct k; discriminate]; injection hk as <-;
+    destruct i as [|[|[|i]]]; cbn in hi; try discriminate; try (destruct i; discriminate);
+    injection hi as <-; vm_compute in hp, hr; try discriminate.
+  exact (hγ 1).
+Qed.
+
+Lemma al_hqs w qs : #|qs| = 1 -> Gq gb al_ptQ w qs -> forall m, γq qs m ∈ 𝕍 1.
+Proof.
+  destruct qs as [|B [|? ?]]; cbn; try discriminate. intros _ [hB _].
+  intros [|[|m]]; [exact hB|apply empty_in_univ|apply empty_in_univ].
+Qed.
+
+(** The container invariant of [alist], by the generic theorem. *)
+Theorem al_container_inv_gen (g : genv) u v
+  (heq : forall args, g.(g_ind) al_ind u v args ≡
+     fib (bbnd al_mdecl (subst_instance_valuation u v))
+         (block_lfp gb al_kn al_mdecl (subst_instance_valuation u v)) 0 args) :
+  container_inv 1 g al_ind u v.
+Proof.
+  exact (container_inv_gen gb al_kn al_mdecl 1 al_ptQ hgb (fun _ => 1) al_dP eq_refl eq_refl eq_refl
+    eq_refl eq_refl eq_refl al_hbodies al_hPin al_hPout al_hlvl al_hfs al_hqs al_hnpars al_hpar
+    al_hmono al_hΨ (fun _ _ _ => eq_refl) (fun _ => eq_refl) g al_ind 0 u v heq).
+Qed.
+End AlBlock.
+
+(** ** The block [pt], nested through [list] and [alist] *)
+
+Definition pt_kn : kername := (MPfile ["SetModelR248"], "pt").
+Definition pt_ind : inductive := mkInd pt_kn 0.
+Definition pt_node : constructor_body :=
+  {| cstr_name := "pnode";
+     cstr_args := [vass (bn "p") Sort.type1 (tInd al_ind [] [tInd pt_ind [] []; tSort Sort.type0]);
+                   vass (bn "l") Sort.type1 (tInd list_ind [] [tInd pt_ind [] []])];
+     cstr_indices := []; cstr_type := tSort Sort.type1; cstr_arity := 2 |}.
+Definition pt_body : one_inductive_body :=
+  {| ind_name := "pt"; ind_indices := []; ind_sort := Sort.type1;
+     ind_type := tSort Sort.type1; ind_type_sort := Sort.super Sort.type1;
+     ind_kelim := Some IntoAny; ind_ctors := [pt_node]; ind_projs := [];
+     ind_relevance := Relevant |}.
+Definition pt_mdecl : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 0; ind_npars_rec := 0; ind_params := [];
+     ind_bodies := [pt_body]; ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
+Definition pt_g : genv := genv_of [(al_kn, InductiveDecl al_mdecl); (list_kn, InductiveDecl list_mdecl)].
+Definition pt_g0 : genv := block_base pt_g pt_kn pt_mdecl.
+Definition pt_nc : valuation -> nat := fun _ => 1.
+Definition pt_cs : list (inductive × Instance.t) := [(list_ind, []); (al_ind, [])].
+
+Definition pt_list_ci v : container_inv (pt_nc v) pt_g0 list_ind [] v :=
+  list_container_inv_gen (block_base list_g list_kn list_mdecl) (block_base_ok _ _ _ (genv_of_ok []))
+    pt_g0 [] v (fun args => eqS_refl _).
+
+Definition pt_al_ci v : container_inv (pt_nc v) pt_g0 al_ind [] v :=
+  al_container_inv_gen (block_base (genv_of [(list_kn, InductiveDecl list_mdecl)]) al_kn al_mdecl)
+    (block_base_ok _ _ _ (genv_of_ok _)) pt_g0 [] v (fun args => eqS_refl _).
+
+Definition pt_cis w k :
+  container_inv (pt_nc w) pt_g0 (fst (nth k pt_cs (list_ind, []))) (snd (nth k pt_cs (list_ind, []))) w.
+Proof. destruct k as [|[|k]]; [exact (pt_list_ci w)|exact (pt_al_ci w)|destruct k; exact (pt_list_ci w)]. Defined.
+
+Lemma pt_hfs w j idecl k cdecl i d γ :
+  nth_error pt_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+  nth_error (ctel cdecl) i = Some d ->
+  self_view pt_kn pt_mdecl d.(decl_type) = None -> nest_view pt_kn pt_mdecl pt_cs d.(decl_type) = None ->
+  (forall m, γ m ∈ 𝕍 (pt_nc w)) -> interp pt_g0 w γ d.(decl_type) ∈ 𝕍 (pt_nc w).
+Proof.
+  intros hj hk hi hs hn hγ.
+  destruct j as [|j]; [|destruct j; discriminate]. injection hj as <-.
+  destruct k as [|k]; [|destruct k; discriminate]. injection hk as <-.
+  destruct i as [|[|[|i]]]; vm_compute in hi; try discriminate; injection hi as <-;
+    vm_compute in hn; discriminate.
+Qed.
+
+Lemma pt_hbodies j idecl : nth_error pt_mdecl.(ind_bodies) j = Some idecl ->
+  nbody_ok pt_kn pt_mdecl pt_cs idecl = true.
+Proof. destruct j as [|j]; [|destruct j; discriminate]. intros [= <-]. vm_compute. reflexivity. Qed.
+
+Lemma pt_hg0 : genv_ok pt_g0.
+Proof. exact (block_base_ok _ _ _ (genv_of_ok _)). Qed.
+
+Lemma pt_hmono : ctor_mono pt_g0 pt_kn pt_mdecl.
+Proof.
+  exact (nested_ctor_mono pt_g0 pt_kn pt_mdecl pt_cs (list_ind, []) pt_nc pt_cis pt_hfs
+           pt_hbodies pt_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) eq_refl eq_refl).
+Qed.
+
+Lemma pt_lfp_small v :
+  fib (bbnd pt_mdecl (subst_instance_valuation [] v)) (block_lfp pt_g0 pt_kn pt_mdecl (subst_instance_valuation [] v)) 0 [] ∈ 𝕍 1.
+Proof.
+  exact (nested_lfp_small pt_g0 pt_kn pt_mdecl pt_cs (list_ind, []) pt_nc pt_cis pt_hfs
+           pt_hbodies pt_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) eq_refl eq_refl v 0).
+Qed.
+
+Lemma pt_bo_small i idecl k cdecl v pv : nth_error pt_mdecl.(ind_bodies) i = Some idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    Box (tsmall (block_step pt_g pt_kn pt_mdecl) v (lvl v idecl.(ind_sort)) (ctel cdecl)
+           (penv (block_step pt_g pt_kn pt_mdecl) v pt_mdecl pv)).
+Proof.
+  intros hi hk.
+  refine (nested_bo_small pt_g0 pt_kn pt_mdecl pt_cs (list_ind, []) pt_nc pt_cis pt_hfs
+           pt_hbodies pt_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) eq_refl eq_refl pt_g eq_refl
+           eq_refl _ i idecl k cdecl v pv hi hk).
+  intros w j jd hj. destruct j as [|j]; [|destruct j; discriminate]. injection hj as <-. reflexivity.
+Qed.
+
+(** ** An indexed container
+    [ix (A : Type₁) : Type₁ -> Type₁ := ixc : A -> ix A Type₀ | ixs : ix A Type₀ -> ix A Type₀]
+    (one parameter, one index); its container invariant is the generic
+    [container_inv_gen], and the block [it := inode : ix it Type₀ -> it] is
+    nested through it. *)
+
+Definition ix_kn : kername := (MPfile ["SetModelR248"], "ix").
+Definition ix_ind : inductive := mkInd ix_kn 0.
+Definition ix_c : constructor_body :=
+  {| cstr_name := "ixc"; cstr_args := [vass (bn "a") Sort.type1 (tRel 0)];
+     cstr_indices := [tSort Sort.type0]; cstr_type := al_tA; cstr_arity := 1 |}.
+Definition ix_s : constructor_body :=
+  {| cstr_name := "ixs";
+     cstr_args := [vass (bn "r") Sort.type1 (tInd ix_ind [] [tRel 0; tSort Sort.type0])];
+     cstr_indices := [tSort Sort.type0]; cstr_type := al_tA; cstr_arity := 1 |}.
+Definition ix_body : one_inductive_body :=
+  {| ind_name := "ix"; ind_indices := [vass (bn "X") al_s al_tA]; ind_sort := Sort.type1;
+     ind_type := tProd (bn "A") al_s al_s al_tA (tProd (bn "X") al_s al_s al_tA al_tA);
+     ind_type_sort := Sort.super al_s; ind_kelim := Some IntoAny;
+     ind_ctors := [ix_c; ix_s]; ind_projs := []; ind_relevance := Relevant |}.
+Definition ix_mdecl : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 1; ind_npars_rec := 1;
+     ind_params := [vass (bn "A") al_s al_tA];
+     ind_bodies := [ix_body]; ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
+Definition ix_dP : context_decl := vass (bn "A") al_s al_tA.
+
+Lemma ix_hbodies j idecl : nth_error ix_mdecl.(ind_bodies) j = Some idecl ->
+  body_ok ix_kn ix_mdecl 0 idecl.
+Proof. destruct j as [|j]; [|destruct j; discriminate]. intros h. injection h as <-. vm_compute. reflexivity. Qed.
+
+Lemma ix_hlvl w j idecl : nth_error ix_mdecl.(ind_bodies) j = Some idecl -> lvl w idecl.(ind_sort) = 1.
+Proof. destruct j as [|j]; [|destruct j; discriminate]. intros h. injection h as <-. reflexivity. Qed.
+
+Section IxBlock.
+Context (gb : genv).
+
+Lemma ix_hnpars : ix_mdecl.(ind_npars) = context_assumptions ix_mdecl.(ind_params).
+Proof. reflexivity. Qed.
+
+Lemma ix_hpar R R' w : tagree (gV gb ix_kn ix_mdecl R) w (gV gb ix_kn ix_mdecl R') w (ptel ix_mdecl).
+Proof. cbn. split; [intros γ; reflexivity|exact ttS]. Qed.
+
+Lemma ix_hpos j idecl k cdecl : nth_error ix_mdecl.(ind_bodies) j = Some idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl ->
+  postel ix_kn ix_mdecl j (ptel ix_mdecl ++ ctel cdecl) (cstr_concl ix_kn ix_mdecl j cdecl).
+Proof.
+  intros hj hk. destruct j as [|j]; [|cbn in hj; destruct j; discriminate].
+  cbn in hj. injection hj as <-. destruct k as [|[|k]]; cbn in hk; [| |destruct k; discriminate];
+    injection hk as <-.
+  - apply pt_ass with (Γ := []); [reflexivity|apply mpos_closed; reflexivity|].
+    apply pt_ass with (Γ := []); [reflexivity|apply mpos_closed; reflexivity|].
+    apply (pt_nil _ _ _ (empty_ext empty_global_env) (repeat (vass (bn "A") Sort.type1 al_tA) 2)).
+    intros ind u args e. injection e as _ _ <-. repeat constructor.
+  - apply pt_ass with (Γ := []); [reflexivity|apply mpos_closed; reflexivity|].
+    apply pt_ass with (Γ := []); [reflexivity|refine (mpos_concl ix_kn ix_mdecl _ [tRel 0; tSort Sort.type0] ix_ind ix_body eq_refl _ _); [repeat constructor|split; reflexivity]|].
+    apply (pt_nil _ _ _ (empty_ext empty_global_env) (repeat (vass (bn "A") Sort.type1 al_tA) 2)).
+    intros ind u args e. injection e as _ _ <-. repeat constructor.
+Qed.
+
+Lemma ix_hmono : ctor_mono gb ix_kn ix_mdecl.
+Proof. exact (ctor_mono_of_postel gb ix_kn ix_mdecl ix_hnpars ix_hpos). Qed.
+
+Lemma ix_hΨ R S : vfam_inv R -> vfam_inv S -> vfam_le R S ->
+  vfam_le (blockΨ gb ix_kn ix_mdecl R) (blockΨ gb ix_kn ix_mdecl S).
+Proof.
+  intros _ _ below. exact (blockΨ_mono_all gb ix_kn ix_mdecl ix_hnpars ix_hpar R S
+    (ctor_fits_vmono gb ix_kn ix_mdecl ix_hnpars ix_hpos) below).
+Qed.
+
+Context (hgb : genv_ok gb).
+
+Lemma ix_hPin w P : P ∈ 𝕍 1 -> P ∈ interp gb w junk ix_dP.(decl_type).
+Proof. intros h. exact h. Qed.
+
+Lemma ix_hPout w P : P ∈ interp gb w junk ix_dP.(decl_type) -> P ∈ 𝕍 1.
+Proof. intros h. exact h. Qed.
+
+(** No free field. *)
+Lemma ix_hfs w j idecl k cdecl i d γ : nth_error ix_mdecl.(ind_bodies) j = Some idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
+  is_par (0 + i) d.(decl_type) = false -> rview ix_kn ix_mdecl (0 + i) d.(decl_type) = None ->
+  (forall m, γ m ∈ 𝕍 1) -> interp gb w γ d.(decl_type) ∈ 𝕍 1.
+Proof.
+  intros hj hk hi hp hr _.
+  destruct j as [|j]; [|destruct j; discriminate]. injection hj as <-.
+  destruct k as [|[|k]]; [| |destruct k; discriminate]; injection hk as <-;
+    destruct i as [|i]; cbn in hi; try discriminate; try (destruct i; discriminate);
+    injection hi as <-; vm_compute in hp, hr; discriminate.
+Qed.
+
+Lemma ix_hqs w qs : #|qs| = 0 -> Gq gb [] w qs -> forall m, γq qs m ∈ 𝕍 1.
+Proof. destruct qs; [|discriminate]. intros _ _ [|m]; apply empty_in_univ. Qed.
+
+(** The container invariant of the indexed [ix], by the generic theorem. *)
+Theorem ix_container_inv_gen (g : genv) u v
+  (heq : forall args, g.(g_ind) ix_ind u v args ≡
+     fib (bbnd ix_mdecl (subst_instance_valuation u v))
+         (block_lfp gb ix_kn ix_mdecl (subst_instance_valuation u v)) 0 args) :
+  container_inv 1 g ix_ind u v.
+Proof.
+  exact (container_inv_gen gb ix_kn ix_mdecl 0 [] hgb (fun _ => 1) ix_dP eq_refl eq_refl eq_refl
+    eq_refl eq_refl eq_refl ix_hbodies ix_hPin ix_hPout ix_hlvl ix_hfs ix_hqs ix_hnpars ix_hpar
+    ix_hmono ix_hΨ (fun _ _ _ => eq_refl) (fun _ => eq_refl) g ix_ind 0 u v heq).
+Qed.
+
+End IxBlock.
+
+Theorem ix_container_inv u v :
+  container_inv 1 (genv_of [(ix_kn, InductiveDecl ix_mdecl)]) ix_ind u v.
+Proof.
+  apply (ix_container_inv_gen (block_base (genv_of []) ix_kn ix_mdecl) (block_base_ok _ _ _ (genv_of_ok []))).
+  intros args. reflexivity.
+Qed.
+
+(** The block [it := inode : ix it Type₀ -> it], nested through the indexed container. *)
+Definition it_kn : kername := (MPfile ["SetModelR248"], "it").
+Definition it_ind : inductive := mkInd it_kn 0.
+Definition it_node : constructor_body :=
+  {| cstr_name := "inode";
+     cstr_args := [vass (bn "x") Sort.type1 (tInd ix_ind [] [tInd it_ind [] []; tSort Sort.type0])];
+     cstr_indices := []; cstr_type := tSort Sort.type1; cstr_arity := 1 |}.
+Definition it_body : one_inductive_body :=
+  {| ind_name := "it"; ind_indices := []; ind_sort := Sort.type1;
+     ind_type := tSort Sort.type1; ind_type_sort := Sort.super Sort.type1;
+     ind_kelim := Some IntoAny; ind_ctors := [it_node]; ind_projs := [];
+     ind_relevance := Relevant |}.
+Definition it_mdecl : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 0; ind_npars_rec := 0; ind_params := [];
+     ind_bodies := [it_body]; ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
+Definition it_g : genv := genv_of [(ix_kn, InductiveDecl ix_mdecl)].
+Definition it_g0 : genv := block_base it_g it_kn it_mdecl.
+Definition it_nc : valuation -> nat := fun _ => 1.
+Definition it_cs : list (inductive × Instance.t) := [(ix_ind, [])].
+
+Definition it_ci v : container_inv (it_nc v) it_g0 ix_ind [] v :=
+  ix_container_inv_gen (block_base (genv_of []) ix_kn ix_mdecl) (block_base_ok _ _ _ (genv_of_ok []))
+    it_g0 [] v (fun args => eqS_refl _).
+
+Definition it_cis w k :
+  container_inv (it_nc w) it_g0 (fst (nth k it_cs (ix_ind, []))) (snd (nth k it_cs (ix_ind, []))) w.
+Proof. destruct k as [|k]; [exact (it_ci w)|destruct k; exact (it_ci w)]. Defined.
+
+Lemma it_hfs w j idecl k cdecl i d γ :
+  nth_error it_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+  nth_error (ctel cdecl) i = Some d ->
+  self_view it_kn it_mdecl d.(decl_type) = None -> nest_view it_kn it_mdecl it_cs d.(decl_type) = None ->
+  (forall m, γ m ∈ 𝕍 (it_nc w)) -> interp it_g0 w γ d.(decl_type) ∈ 𝕍 (it_nc w).
+Proof.
+  intros hj hk hi hs hn hγ.
+  destruct j as [|j]; [|destruct j; discriminate]. injection hj as <-.
+  destruct k as [|k]; [|destruct k; discriminate]. injection hk as <-.
+  destruct i as [|[|i]]; vm_compute in hi; try discriminate; injection hi as <-;
+    vm_compute in hn; discriminate.
+Qed.
+
+Lemma it_hbodies j idecl : nth_error it_mdecl.(ind_bodies) j = Some idecl ->
+  nbody_ok it_kn it_mdecl it_cs idecl = true.
+Proof. destruct j as [|j]; [|destruct j; discriminate]. intros [= <-]. vm_compute. reflexivity. Qed.
+
+Lemma it_hg0 : genv_ok it_g0.
+Proof. exact (block_base_ok _ _ _ (genv_of_ok _)). Qed.
+
+Lemma it_hmono : ctor_mono it_g0 it_kn it_mdecl.
+Proof.
+  exact (nested_ctor_mono it_g0 it_kn it_mdecl it_cs (ix_ind, []) it_nc it_cis it_hfs
+           it_hbodies it_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) eq_refl eq_refl).
+Qed.
+
+Lemma it_bo_small i idecl k cdecl v pv : nth_error it_mdecl.(ind_bodies) i = Some idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    Box (tsmall (block_step it_g it_kn it_mdecl) v (lvl v idecl.(ind_sort)) (ctel cdecl)
+           (penv (block_step it_g it_kn it_mdecl) v it_mdecl pv)).
+Proof.
+  intros hi hk.
+  refine (nested_bo_small it_g0 it_kn it_mdecl it_cs (ix_ind, []) it_nc it_cis it_hfs
+           it_hbodies it_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) eq_refl eq_refl it_g eq_refl
+           eq_refl _ i idecl k cdecl v pv hi hk).
+  intros w j jd hj. destruct j as [|j]; [|destruct j; discriminate]. injection hj as <-. reflexivity.
 Qed.
 
 End ModelBlockNTests.

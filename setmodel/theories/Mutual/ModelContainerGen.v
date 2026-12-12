@@ -768,21 +768,45 @@ Context (hlvl : forall w j idecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
   (hfs : forall w j idecl k cdecl i d γ, nth_error mdecl.(ind_bodies) j = Some idecl ->
      nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
      is_par (pk + i) d.(decl_type) = false -> rview (pk + i) d.(decl_type) = None ->
-     interp gb w γ d.(decl_type) ∈ 𝕍 (nw w)).
+     (forall m, γ m ∈ 𝕍 (nw w)) -> interp gb w γ d.(decl_type) ∈ 𝕍 (nw w))
+  (hqs : forall w qs, #|qs| = pk -> Gq w qs -> forall m, γq qs m ∈ 𝕍 (nw w)).
 
-Lemma TS_small w Z γ k T cidx iv : AC.TSp (nw w) Z ->
+(** A comprehension under a guard that does not depend on the element. *)
+Lemma comp_guard_small n A (G : SProp) : (G -> A ∈ 𝕍 n) -> { x ϵ A ∣ G } ∈ 𝕍 n.
+Proof.
+  intros hA.
+  assert (h : { x ϵ A ∣ G } ≡ ⋃ (repl ({ z ϵ setSingl ∅ ∣ G }) (fun _ => A))).
+  { apply ZFext.
+    - intros x hx. apply ZFincomp in hx. destruct hx as [hx hgd]. apply ZFinunion. exists A. split; [|exact hx].
+      apply in_repl. exists ∅. split; [|reflexivity]. apply ZFincomp. split; [apply inSetSingl; reflexivity|exact hgd].
+    - intros x hx. apply ZFinunion in hx. destruct hx as [y [hy hx]]. apply in_repl in hy.
+      destruct hy as [z [hz e]]. apply ZFincomp in hz. apply ZFincomp.
+      split; [exact (transpS (fun Y => x ∈ Y) e hx)|exact (sndS hz)]. }
+  refine (transpS (fun X => X ∈ 𝕍 n) (sym h) _).
+  apply union_in_univ.
+  - apply repl_in_univ; [apply comp_small, setSingl_sorting, empty_in_univ|].
+    intros z hz. apply ZFincomp in hz. exact (hA (sndS hz)).
+  - intros y hy. apply in_repl in hy. destruct hy as [z [hz e]]. apply ZFincomp in hz.
+    exact (transpS (fun Y => Y ∈ 𝕍 n) (sym e) (hA (sndS hz))).
+Qed.
+
+Lemma TS_small w Z γ k T cidx iv : AC.TSp (nw w) Z -> (forall m, γ m ∈ 𝕍 (nw w)) ->
   (forall i d γ, nth_error T i = Some d -> is_par (k + i) d.(decl_type) = false ->
-     rview (k + i) d.(decl_type) = None -> interp gb w γ d.(decl_type) ∈ 𝕍 (nw w)) ->
+     rview (k + i) d.(decl_type) = None -> (forall m, γ m ∈ 𝕍 (nw w)) ->
+     interp gb w γ d.(decl_type) ∈ 𝕍 (nw w)) ->
   TS w Z γ k T cidx iv ∈ 𝕍 (nw w).
 Proof.
-  intros hZ. induction T as [|d T IH] in k, γ |- *; cbn; intros hf.
+  intros hZ. induction T as [|d T IH] in k, γ |- *; cbn; intros hγ hf.
   - apply comp_small. apply setSingl_sorting. apply empty_in_univ.
-  - apply dpairs_in_univ.
-    + unfold FT. destruct (is_par k (decl_type d)) eqn:hp; [apply hZ|].
+  - assert (hF : FT w Z γ k (decl_type d) ∈ 𝕍 (nw w)).
+    { unfold FT. destruct (is_par k (decl_type d)) eqn:hp; [apply hZ|].
       destruct (rview k (decl_type d)) as [[j' l]|] eqn:hr.
-      * refine (sub_in_univ _ _ _ _ (hZ _)). intros a ha. apply ZFincomp in ha. now destruct ha.
-      * apply (hf 0 d γ eq_refl); now rewrite Nat.add_0_r.
-    + intros a _. apply IH. intros i d' γ' hi hp hr. apply (hf (S i) d' γ' hi); rewrite Nat.add_succ_r; [exact hp|exact hr].
+      - refine (sub_in_univ _ _ _ _ (hZ _)). intros a ha. apply ZFincomp in ha. now destruct ha.
+      - apply (hf 0 d γ eq_refl); [now rewrite Nat.add_0_r|now rewrite Nat.add_0_r|exact hγ]. }
+    apply dpairs_in_univ; [exact hF|].
+    intros a ha. apply IH.
+    + intros [|m]; [exact (ZFuniv_trans _ _ _ ha hF)|exact (hγ m)].
+    + intros i d' γ' hi hp hr hγ'. apply (hf (S i) d' γ' hi); [rewrite Nat.add_succ_r; exact hp|rewrite Nat.add_succ_r; exact hr|exact hγ'].
 Qed.
 
 Lemma Φg_maps w : AC.Maps (nw w) (Φg w).
@@ -790,8 +814,10 @@ Proof.
   intros Z hZ c. unfold Φg. apply union_list_in_univ. apply all_in_mapi. intros j idecl hj. cbn.
   apply comp_small. unfold CB, AC.tagsum. apply union_list_in_univ. apply all_in_mapi. intros k cdecl hk. cbn.
   assert (hCF : CF w idecl (psnd c) cdecl Z ∈ 𝕍 (nw w)).
-  { unfold CF. apply comp_small. apply TS_small; [exact hZ|].
-    intros i d γ hi hp hr. exact (hfs w j idecl k cdecl i d γ hj hk hi hp hr). }
+  { unfold CF. apply comp_guard_small. intros [_ hG].
+    apply TS_small; [exact hZ| |].
+    - refine (hqs w _ _ hG). rewrite length_firstn length_dec. unfold Lb. lia.
+    - intros i d γ hi hp hr hγ. exact (hfs w j idecl k cdecl i d γ hj hk hi hp hr hγ). }
   apply repl_in_univ; [exact hCF|]. intros e he.
   exact (setMkPair_sorting (tag_in_univ _ _) (ZFuniv_trans _ _ _ he hCF)).
 Qed.
