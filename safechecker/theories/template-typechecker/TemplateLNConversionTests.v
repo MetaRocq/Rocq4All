@@ -247,6 +247,14 @@ Example only_closed_rational_decisions_request_guarded_evaluation :
   N.rational_decision (decide signed ty) = false.
 Proof. repeat split; reflexivity. Qed.
 
+Example shift_probe_requires_equal_operands :
+  let shift x := Ast.tApp (Ast.tConst (MPfile [], "[""HShiftLeft"",""hShiftLeft""]@0") []) [x] in
+  H.shift_application (shift ty) = true /\
+  H.shift_application call_identity = false /\
+  H.keep_shift (MPfile [], "[""BitVec"",""shiftLeft""]@0") = true /\
+  compare (shift ty) (shift identity) = false.
+Proof. repeat split; reflexivity. Qed.
+
 End BetaSpineTests.
 
 Example comparison_exposes_a_global_definition_at_the_head :

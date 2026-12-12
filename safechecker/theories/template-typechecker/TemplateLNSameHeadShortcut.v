@@ -440,7 +440,29 @@ Definition grind_compare declarations universes eval fuel Γ t u :=
     (argument_compare_with declarations universes eval
       (quiet_evaluator declarations universes (fun _ => false) 64) true true fuel) Γ t u.
 
+(** A shift can take its count as a BitVec or a Nat. Compare both
+    implementations at the common BitVec operation, before unfolding
+    the representation into modular arithmetic. *)
+Definition shift_application t :=
+  match t with
+  | Ast.tApp (Ast.tConst kn _) _ =>
+    String.prefix "[""HShiftLeft"","%bs kn.2 || String.prefix "[""HShiftRight"","%bs kn.2
+  | _ => false
+  end.
+
+Definition keep_shift (kn : kername) :=
+  String.prefix "[""BitVec"",""shiftLeft""]@"%bs kn.2 ||
+  String.prefix "[""BitVec"",""ushiftRight""]@"%bs kn.2.
+
+Definition shift_compare declarations universes eval fuel Γ t u :=
+  (shift_application t || shift_application u) &&
+  evaluated_compare declarations universes
+    (quiet_evaluator declarations universes keep_shift 64)
+    (argument_compare declarations universes eval
+      (quiet_evaluator declarations universes (fun _ => false) 64) true fuel) Γ t u.
+
 Definition same_head_compare declarations universes eval peek fuel Γ t u :=
+  shift_compare declarations universes eval fuel Γ t u ||
   grind_compare declarations universes eval fuel Γ t u ||
   match beta_pair t u with
   | Some _ =>
@@ -906,7 +928,10 @@ Theorem same_head_compare_sound fuel Γ t u :
   same_head_compare declarations universes eval peek fuel Γ t u = true ->
   comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
-  unfold same_head_compare. rewrite orb_true_iff. intros [grind|answer].
+  unfold same_head_compare. rewrite !orb_true_iff. intros [[shift|grind]|answer].
+  { unfold shift_compare in shift. apply andb_true_iff in shift as [_ compared].
+    eapply evaluated_compare_sound; [apply quiet_evaluator_sound| |exact compared].
+    intros Γ' t' u'. apply argument_compare_sound. apply quiet_evaluator_sound. }
   { unfold grind_compare in grind. apply andb_true_iff in grind as [_ compared].
     eapply neutral_with_sound; [|exact compared].
     intros Γ' t' u'. apply argument_compare_with_sound. apply quiet_evaluator_sound. }
