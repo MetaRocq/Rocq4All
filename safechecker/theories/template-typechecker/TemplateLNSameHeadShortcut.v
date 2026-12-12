@@ -175,12 +175,26 @@ Fixpoint argument_compare (opened : bool) (fuel : nat) Γ t u : bool :=
         evaluated_compare peek (argument_compare opened fuel) Γ t u
   end).
 
+(** A closed arithmetic expression may expose a constructor whose field
+    still needs computation, e.g. [2 ^ 16] versus [Nat.succ (toNat x)].
+    As in the fast checker's comparison after weak-head reduction, compare
+    the fields before asking the kernel to reduce the entire expression. *)
+Definition constructor_pair (t u : Ast.term) :=
+  match t, u with
+  | Ast.tApp (Ast.tConstruct _ _ _) _, Ast.tApp (Ast.tConst _ _) _
+  | Ast.tApp (Ast.tConst _ _) _, Ast.tApp (Ast.tConstruct _ _ _) _ =>
+      Ast.closedn 0 t && Ast.closedn 0 u
+  | _, _ => false
+  end.
+
 (** After the syntactic fast path, try matching abbreviations before
     comparing arguments. The arithmetic shortcut validates any positive
     result before returning it to the LN converter. *)
 Definition spine_compare (fuel : nat) Γ t u : bool :=
   let cmp := argument_compare (same_spine_head t u) fuel in
-  template_partial_shortcut t u || (abbreviation_compare cmp Γ t u || neutral_with cmp Γ t u).
+  template_partial_shortcut t u ||
+    (abbreviation_compare cmp Γ t u || neutral_with cmp Γ t u ||
+     (constructor_pair t u && evaluated_compare eval cmp Γ t u)).
 End Comparison.
 
 (** Folding policy of the open evaluation: a constant is unfolded only when
@@ -531,7 +545,11 @@ Proof.
   unfold spine_compare. intro answered.
   destruct (template_partial_shortcut t u) eqn:shortcut;
     [exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ shortcut)|cbn [orb] in answered].
-  apply orb_true_iff in answered as [abbrev|congruent].
+  apply orb_true_iff in answered as [direct|computed].
+  2: { apply andb_true_iff in computed as [_ compared].
+       exact (evaluated_compare_sound eval eval_ok _ (argument_compare_sound peek peek_ok _ fuel)
+         Γ t u compared). }
+  apply orb_true_iff in direct as [abbrev|congruent].
   - exact (abbreviation_compare_sound _ (argument_compare_sound peek peek_ok _ fuel) Γ t u abbrev).
   - exact (neutral_with_sound _ (argument_compare_sound peek peek_ok _ fuel) Γ t u congruent).
 Qed.

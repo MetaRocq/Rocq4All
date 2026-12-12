@@ -149,6 +149,19 @@ Example proof_argument_uses_declared_relevance :
   H.proof_argument (global_identity Relevant) [] call_identity = false /\
   H.proof_argument [] [] call_identity = false.
 Proof. repeat split; reflexivity. Qed.
+Local Definition wrap value := Ast.tApp (Ast.tConstruct (mkInd global_key 0) 0 []) [value].
+Local Definition apply_id value := Ast.tApp (Ast.tConst global_key []) [value].
+Local Definition compare_closed :=
+  H.spine_compare (global_identity Relevant) template_exact_universes
+    (H.quiet_evaluator (global_identity Relevant) template_exact_universes (fun _ => false) 8)
+    (fun _ _ => None) 4 [].
+
+Example compare_inside_closed_constructor :
+  compare_closed (apply_id (wrap ty)) (wrap (apply_id ty)) = true /\
+  compare_closed (wrap (apply_id ty)) (apply_id (wrap ty)) = true /\
+  compare_closed (apply_id (wrap ty)) (wrap (apply_id identity)) = false /\
+  H.constructor_pair (apply_id (wrap ty)) (wrap (Ast.tRel 0)) = false.
+Proof. repeat split; reflexivity. Qed.
 End BetaSpineTests.
 
 Example comparison_exposes_a_global_definition_at_the_head :
