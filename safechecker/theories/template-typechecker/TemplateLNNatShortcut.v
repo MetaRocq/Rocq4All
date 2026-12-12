@@ -192,7 +192,14 @@ Definition shortcut_nominate declarations lhs rhs :=
       | None =>
           match TemplateLNSameHeadShortcut.scalar_pair lhs rhs with
           | Some kn => Some (true, oracle_natural (mkInd kn 0))
-          | None => shortcut_nominate_arithmetic declarations lhs rhs
+          | None =>
+              match lhs, rhs with
+              | Ast.tApp (Ast.tConst kn _) _, Ast.tApp (Ast.tConst kn' _) _ =>
+                  if negb (eqb kn kn') && TemplateLNSameHeadShortcut.native_pair declarations lhs rhs
+                  then Some (true, oracle_natural (mkInd kn 0))
+                  else shortcut_nominate_arithmetic declarations lhs rhs
+              | _, _ => shortcut_nominate_arithmetic declarations lhs rhs
+              end
           end
       end
   end.

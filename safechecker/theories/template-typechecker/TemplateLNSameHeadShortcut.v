@@ -23,6 +23,7 @@ From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedRelevan
   UntypedConversionSoundness UntypedConversionStepSoundness UntypedNeutralSoundness
   UntypedCaseAssembly UntypedSource OracleWhnfStatement OracleWhnfEvaluator.
 From MetaRocq.Template Require Ast.
+From MetaRocq.SafeChecker Require TemplateNatContextStage.
 From Partial Require Import Partial Util PFix.
 
 Module TemplateLNSameHeadShortcut.
@@ -326,6 +327,32 @@ Definition projected_pair t u :=
   | None => projected_spine u t
   end.
 
+(** Recognize the result of an open word operation from its declared
+    type, including a type parameter supplied on the spine. This only
+    schedules comparison. It is not evidence that the operands are typed. *)
+Definition native_application declarations t :=
+  match t with
+  | Ast.tApp (Ast.tConst kn _) args =>
+      match template_lookup declarations kn with
+      | Some (Ast.Env.ConstantDecl body) =>
+          TemplateNatContextStage.arithmetic_native_execution_result [] body.(Ast.Env.cst_type) args
+      | _ => false
+      end
+  | _ => false
+  end.
+
+Definition native_pair declarations t u :=
+  native_application declarations t && native_application declarations u.
+
+(** Compare arguments before expanding shifts and masks. For different
+    heads, try exposing just one definition, as in a word getter applied to
+    a value whose other spelling already exposes the underlying bits. *)
+Definition native_compare declarations universes eval fuel Γ t u :=
+  let cmp := argument_compare declarations universes eval
+    (quiet_evaluator declarations universes (fun _ => false) 64) true fuel in
+  if same_spine_head t u then neutral_with declarations universes cmp Γ t u
+  else delta_compare declarations universes cmp Γ t u.
+
 Definition same_head_compare declarations universes eval peek fuel Γ t u :=
   match beta_pair t u with
   | Some _ =>
@@ -340,7 +367,8 @@ Definition same_head_compare declarations universes eval peek fuel Γ t u :=
             (quiet_evaluator declarations universes (fun c => eqb c kn) 64)
             (argument_compare declarations universes eval
               (quiet_evaluator declarations universes (fun _ => false) 64) true fuel) Γ t u
-      | None => spine_compare declarations universes eval peek fuel Γ t u
+      | None => spine_compare declarations universes eval peek fuel Γ t u ||
+          (native_pair declarations t u && native_compare declarations universes eval fuel Γ t u)
       end
   end.
 
@@ -641,9 +669,17 @@ Proof.
   unfold same_head_compare. destruct (beta_pair t u).
   - apply evaluated_compare_sound; [apply quiet_evaluator_sound|].
     intros Γ' t' u'. apply argument_compare_sound. apply quiet_evaluator_sound.
-  - destruct (projected_pair t u); [|apply spine_compare_sound].
-    apply evaluated_compare_sound; [apply quiet_evaluator_sound|].
-    intros Γ' t' u'. apply argument_compare_sound. apply quiet_evaluator_sound.
+  - destruct (projected_pair t u).
+    + apply evaluated_compare_sound; [apply quiet_evaluator_sound|].
+      intros Γ' t' u'. apply argument_compare_sound. apply quiet_evaluator_sound.
+    + intro answer. apply orb_true_iff in answer as [ordinary|native].
+      * exact (spine_compare_sound _ _ _ _ ordinary).
+      * apply andb_true_iff in native as [_ compared].
+        unfold native_compare in compared. destruct (same_spine_head t u).
+        -- eapply neutral_with_sound; [|exact compared].
+           intros Γ' t' u'. apply argument_compare_sound. apply quiet_evaluator_sound.
+        -- eapply delta_compare_sound; [|exact compared].
+           intros Γ' t' u'. apply argument_compare_sound. apply quiet_evaluator_sound.
 Qed.
 End Soundness.
 

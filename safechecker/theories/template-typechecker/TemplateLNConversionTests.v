@@ -182,6 +182,7 @@ Example nominate_matching_applications_with_indexed_result :
   N.shortcut_inductive_head (indexed_env (Ast.tRel 1)) global_key 1 = false /\
   N.shortcut_inductive_head (indexed_env (Ast.tConst global_key [])) global_key 2 = false.
 Proof. repeat split; reflexivity. Qed.
+
 Local Definition signed := Ast.tInd (mkInd (MPfile [], "[""Int32""]@0") 0) [].
 Local Definition operation carrier arg := Ast.tApp (Ast.tConst global_key []) [carrier; arg].
 
@@ -199,6 +200,15 @@ Example lambda_comparison_checks_bodies_in_extended_context :
   under_lambda identity (Ast.tLambda label ty call_identity) = true /\
   under_lambda (Ast.tLambda label ty call_identity) identity = false /\
   under_lambda identity call_identity = false.
+Proof. repeat split; reflexivity. Qed.
+
+Local Definition bits := Ast.tInd (mkInd (MPfile [], "[""BitVec""]@0") 0) [].
+
+Example open_native_pair_uses_declared_result :
+  H.native_pair (indexed_env bits) call_identity call_identity = true /\
+  H.native_pair (indexed_env bits) call_identity (Ast.tRel 0) = false /\
+  H.native_pair (indexed_env signed) call_identity call_identity = false /\
+  H.native_pair [] call_identity call_identity = false.
 Proof. repeat split; reflexivity. Qed.
 
 End BetaSpineTests.
