@@ -30,6 +30,8 @@ let cumul_calls = ref 0
    whether it was needed.  FAST_CHECKER_PROP_LE_TYPE=0 turns it off. *)
 let prop_le_type_enabled = Sys.getenv_opt "FAST_CHECKER_PROP_LE_TYPE" <> Some "0"
 let prop_le_type_uses = ref 0
+let unit_case_enabled = Sys.getenv_opt "FAST_CHECKER_UNIT_CASE" <> Some "0"
+let unit_case_uses = ref 0
 let prop_le_type (s : Universes.Sort.t) (s' : Universes.Sort.t) =
   prop_le_type_enabled &&
   (match s, s' with
@@ -816,6 +818,7 @@ let typed_eta_pending = Hashtbl.create 32
 
 let faildbg = Sys.getenv_opt "R160FAILDBG" <> None
 let n_faildbg = ref 0
+let faildbg_max = match Sys.getenv_opt "R160FAILMAX" with Some n -> int_of_string n | None -> 60
 let rec deq (t : t) (s : t) : bool =
   if t == s then true else begin
     incr n_deq; tick ();
@@ -827,7 +830,7 @@ let rec deq (t : t) (s : t) : bool =
       if prof then dstack := ("deq", t, s) :: saved;
       let r = deq_main t s in
       dstack := saved;
-      if (not r) && faildbg && !n_faildbg < 60 then begin
+      if (not r) && faildbg && !n_faildbg < faildbg_max && not (match t.n, s.n with Sort _, Sort _ -> true | _ -> false) then begin
         incr n_faildbg; Printf.eprintf "R160 FAIL %s\n  vs %s\n%!" (pp 5 t) (pp 5 s) end;
       if not nocache then (if r then Hashtbl.replace eq_cache key () else Hashtbl.replace neq_cache (t.id, s.id) ());
       r
@@ -1258,7 +1261,16 @@ and infer_case ci u ps pcn r inv d brs =
     let xs = open_ctx (Stdlib.List.rev (Obj.magic delta)) outer in
     if Array.length xs <> m + 1 then reject "case predicate context length";
     let s = sort_of (inst (rev_sub xs 0) r) in
-    if not (TemplateDirectCheckEliminations.direct_case_shape ci (Obj.magic md) (Obj.magic id) (Obj.magic p') s) then reject "case shape";
+    (* The proved predicate refuses a match on an eta record, and counts a
+       one-constructor inductive without fields (True, unit) as one.  Rocq
+       matches on those, so for a type without projections the eta-record
+       condition alone is lifted here, in this unproved worker only.
+       FAST_CHECKER_UNIT_CASE=0 restores the refusal. *)
+    let id_shape =
+      if unit_case_enabled && id.E.ind_projs = [] && TC.template_eta_record (Obj.magic id)
+      then (incr unit_case_uses; { id with E.ind_projs = [Obj.magic ()] })
+      else id in
+    if not (TemplateDirectCheckEliminations.direct_case_shape ci (Obj.magic md) (Obj.magic id_shape) (Obj.magic p') s) then reject "case shape";
     check d (mk_app (mk (Ind (ci.ci_ind, u))) args);
     let ctors = Array.of_list id.E.ind_ctors in
     if Array.length ctors <> Array.length brs then reject "case branch count";
@@ -1502,6 +1514,8 @@ let () = if Mode.register_nat then at_exit (fun () ->
   if !strict_inference then
     Printf.eprintf "fast_checker LN inference calls=%d hits=%d misses=%d configurations=%d\n%!"
       !bridge_calls !bridge_cache_hits !bridge_cache_misses !bridge_configurations;
+  if !unit_case_uses > 0 then
+    Printf.eprintf "fast_checker unit-like case uses=%d\n%!" !unit_case_uses;
   if !prop_le_type_uses > 0 then
     Printf.eprintf "fast_checker Prop<=Type uses=%d\n%!" !prop_le_type_uses;
   if !cumul_calls > 0 then
