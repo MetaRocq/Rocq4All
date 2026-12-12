@@ -478,7 +478,25 @@ Definition remainder_compare declarations universes eval fuel Γ t u :=
   evaluated_compare declarations universes probe
     (argument_compare declarations universes eval probe true fuel) Γ t u.
 
+(** A getter can hide another native operation behind several projections.
+    Stop at the operation visible on the opposite side and compare its
+    arguments before reducing the implementation of the operation itself. *)
+Definition compare_at_head declarations universes eval fuel Γ t u kn :=
+  let probe := guarded_eval declarations universes (fun k => eqb k kn) 64 in
+  evaluated_compare declarations universes probe
+    (argument_compare declarations universes eval probe true fuel) Γ t u.
+
+Definition native_getter_compare declarations universes eval fuel Γ t u :=
+  match spine_constant t, spine_constant u with
+  | Some left_head, Some right_head =>
+      negb (eqb left_head right_head) && native_pair declarations t u &&
+      (compare_at_head declarations universes eval fuel Γ t u left_head ||
+       compare_at_head declarations universes eval fuel Γ t u right_head)
+  | _, _ => false
+  end.
+
 Definition same_head_compare declarations universes eval peek fuel Γ t u :=
+  native_getter_compare declarations universes eval fuel Γ t u ||
   remainder_compare declarations universes eval fuel Γ t u ||
   shift_compare declarations universes eval fuel Γ t u ||
   grind_compare declarations universes eval fuel Γ t u ||
@@ -946,7 +964,15 @@ Theorem same_head_compare_sound fuel Γ t u :
   same_head_compare declarations universes eval peek fuel Γ t u = true ->
   comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
-  unfold same_head_compare. rewrite !orb_true_iff. intros [[[rem|shift]|grind]|answer].
+  unfold same_head_compare. rewrite !orb_true_iff. intros [[[[getter|rem]|shift]|grind]|answer].
+  { unfold native_getter_compare in getter.
+    destruct (spine_constant t), (spine_constant u); try discriminate getter.
+    apply andb_true_iff in getter as [_ heads].
+    apply orb_true_iff in heads as [compared|compared];
+      unfold compare_at_head in compared;
+      eapply evaluated_compare_sound; [apply guarded_eval_sound| |exact compared
+                                    |apply guarded_eval_sound| |exact compared].
+    all: intros Γ' t' u'; apply argument_compare_sound; apply guarded_eval_sound. }
   { unfold remainder_compare in rem. apply andb_true_iff in rem as [_ compared].
     eapply evaluated_compare_sound; [apply guarded_eval_sound| |exact compared].
     intros Γ' t' u'. apply argument_compare_sound. apply guarded_eval_sound. }

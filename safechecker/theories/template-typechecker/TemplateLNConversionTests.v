@@ -263,6 +263,14 @@ Example remainder_probe_keeps_the_operation_but_checks_its_arguments :
   compare (modulus ty) call_identity = false.
 Proof. repeat split; reflexivity. Qed.
 
+Example getter_comparison_stops_at_the_selected_head :
+  let at_head := H.compare_at_head (global_identity Relevant)
+    template_exact_universes (fun _ _ => None) 4 [local_type; local_type] in
+  at_head applied call_identity global_key = true /\
+  at_head call_identity applied global_key = true /\
+  at_head applied (Ast.tApp (Ast.tConst global_key []) [Ast.tRel 1]) global_key = false.
+Proof. repeat split; reflexivity. Qed.
+
 End BetaSpineTests.
 
 Example comparison_exposes_a_global_definition_at_the_head :
