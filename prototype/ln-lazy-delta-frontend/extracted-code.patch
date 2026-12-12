@@ -1,0 +1,961 @@
+--- a/TemplateLNKernelConversion.ml
++++ b/TemplateLNKernelConversion.ml
+@@ -1406,6 +1406,11 @@
+       | Rocq_sorted_comparison_request of K.context * K.term * K.term 
+       | Rocq_exposure_request of K.context * relevance * K.term 
+     type kernel_response = __
++    let dbg_request tag q = if !Prof.hot then (match q with
++      | Rocq_comparison_request (Rocq_compare (l, x, y)) -> Dbg.req (tag ^ "cmp") (Stdlib.List.length (Obj.magic l)) (Obj.repr x) (Some (Obj.repr y))
++      | Rocq_comparison_request (Rocq_compare_neutral (l, x, y)) -> Dbg.req (tag ^ "neutral") (Stdlib.List.length (Obj.magic l)) (Obj.repr x) (Some (Obj.repr y))
++      | Rocq_sorted_comparison_request (l, x, y) -> Dbg.req (tag ^ "sorted") (Stdlib.List.length (Obj.magic l)) (Obj.repr x) (Some (Obj.repr y))
++      | Rocq_exposure_request (l, r, x) -> Dbg.req (tag ^ (match r with Relevant -> "expose" | Irrelevant -> "expose-irr")) (Stdlib.List.length (Obj.magic l)) (Obj.repr x) None)
+     type kernel_tree =
+       (kernel_request, kernel_response, kernel_response) orec
+     [@@@ocaml.text
+@@ -1766,6 +1771,7 @@
+     [@@@ocaml.text
+       " val remember_exposure :\n      K.context -> K.term -> K.term -> exposure_cache -> exposure_cache_entry\n      list *"]
+     let remember_exposure locals subject residual entries =
++      Dbg.exposed (Obj.repr subject) (Obj.repr residual);
+       {
+         cached_locals = locals;
+         cached_subject = subject;
+@@ -1793,6 +1799,7 @@
+     let cached_kernel_step declarations universes unfolds =
+       function
+       | (request0, entries) ->
++          dbg_request "K:" request0;
+           (match request0 with
+            | Rocq_exposure_request (locals, rel, subject) ->
+                (match rel with
+@@ -1834,6 +1841,7 @@
+     [@@@ocaml.text
+       " val expose_cached :\n      Env.global_declarations -> template_universe_comparison -> (kername ->\n      bool) -> K.context -> relevance -> K.term -> K.term partial *"]
+     let expose_cached declarations universes unfolds locals rel subject =
++      Dbg.wrap "expose_cached" (Stdlib.List.length (Obj.magic locals)) (Obj.repr subject) None @@
+       share_ln_exposure declarations universes unfolds locals rel subject
+         (fun _ ->
+            Obj.magic run_cached_request declarations universes unfolds
+--- a/TemplateLNKernelSubstitution.ml
++++ b/TemplateLNKernelSubstitution.ml
+@@ -862,10 +862,11 @@
+     [@@@ocaml.text
+       " val head_body :\n      Env.global_declarations -> template_universe_comparison -> (kername ->\n      bool) -> K.context -> relevance -> K.term -> (K.term, K.term, K.term)\n      orec *"]
+     let head_body declarations universes unfolds locals r subject =
++      Dbg.head_in (Obj.repr subject);
+       match head_step (Obj.magic declarations) universes unfolds locals r
+               subject
+       with
+-      | Some next -> Rocq_o_rec (next, ((fun x -> Rocq_o_ret x)))
++      | Some next -> Dbg.head_out (Obj.repr next); Rocq_o_rec (next, ((fun x -> Rocq_o_ret x)))
+       | None -> Rocq_o_ret subject
+     [@@@ocaml.text
+       " val reduce_head :\n      Env.global_declarations -> template_universe_comparison -> (kername ->\n      bool) -> K.context -> relevance -> K.term -> K.term partial *"]
+--- a/TemplateLNNatShortcut.ml
++++ b/TemplateLNNatShortcut.ml
+@@ -691,6 +691,9 @@
+                    | Irrelevant -> None)
+               | None -> None)
+          | None -> None)
++    let shortcut_plan d l a b =
++      let r = shortcut_plan d l a b in
++      Dbg.plan (match r with Some _ -> true | None -> false) (Obj.repr a) (Obj.repr b); r
+     [@@@ocaml.text
+       " val shortcut_guard : bool -> Env.context -> term mfixpoint -> bool *"]
+     let shortcut_guard _ _ _ = false
+@@ -868,7 +871,7 @@
+             (shortcut_register declarations universes valid_sort
+                valid_instance ind)
+             (fun flags ->
+-               if answer ind flags context0 left right
++               if Dbg.ans (Obj.repr left) (Obj.repr right) (fun () -> answer ind flags context0 left right)
+                then
+                  direct_bind (validate context0)
+                    (fun _ ->
+@@ -877,7 +880,7 @@
+                            valid_sort valid_instance shortcut_guard context0
+                            left right) (fun _ -> p_ret (Some true)))
+                else p_ret (Some false))
+-      | None -> p_ret None
++      | None -> Dbg.note "no nat literal type"; p_ret None
+     [@@@ocaml.text
+       " val shortcut_check_with :\n      (inductive -> oracle_flags -> Env.context -> term -> term -> bool) ->\n      Env.global_declarations -> template_universe_comparison -> (Sort.t ->\n      bool) -> (universes_decl -> Instance.t -> bool) -> bool -> inductive ->\n      K.context -> K.term -> K.term -> bool option partial *"]
+     let shortcut_check_with answer declarations universes valid_sort
+@@ -913,7 +916,7 @@
+             (shortcut_register declarations universes valid_sort
+                valid_instance ind)
+             (fun flags ->
+-               if answer ind flags context0 left right
++               if Dbg.ans (Obj.repr left) (Obj.repr right) (fun () -> answer ind flags context0 left right)
+                then
+                  direct_bind
+                    (shortcut_validate declarations universes valid_sort
+@@ -924,7 +927,7 @@
+                            valid_sort valid_instance shortcut_guard context0
+                            left right) (fun _ -> p_ret (Some true)))
+                else p_ret (Some false))
+-      | None -> p_ret None
++      | None -> Dbg.note "no nat literal type"; p_ret None
+     [@@@ocaml.text
+       " val shortcut_fire_closed :\n      nat -> Env.global_declarations -> template_universe_comparison ->\n      (kername -> bool) -> (Sort.t -> bool) -> (universes_decl -> Instance.t\n      -> bool) -> Env.context -> bool -> inductive -> K.context -> K.term ->\n      K.term ->\n      (TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_request,\n      TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_response,\n      TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_response)\n      orec *"]
+     let shortcut_fire_closed fuel declarations universes unfolds valid_sort
+@@ -1089,6 +1092,676 @@
+               ((fun pat ->
+                   let (result, updated) = pat in
+                   thread_memo (next result) updated finish)))
++    let rec dbg_omap f = function
++      | Rocq_o_ret x -> Rocq_o_ret (f x)
++      | Rocq_o_grd (r, n) -> Rocq_o_grd (r, (fun x -> dbg_omap f (n x)))
++      | Rocq_o_rec (q, n) -> Rocq_o_rec (q, (fun x -> dbg_omap f (n x)))
++    let kc_budget = try int_of_string (Sys.getenv "DBG_BUD") with _ -> 2000
++    let kc_ok = ref 0 and kc_fail = ref 0 and kc_work = ref 0
++    let () = at_exit (fun () -> Printf.eprintf "KCPROBE ok=%d fail=%d work=%d\n%!" !kc_ok !kc_fail !kc_work)
++    exception Kc_out
++    let kc_probe declarations universes unfolds l (a1 : Ast.term list) (a2 : Ast.term list) : bool =
++      let module KC = TemplateLNKernelConversion.TemplateLNKernelConversion in
++      let left = ref kc_budget in
++      let rec frun : 'a. KC.kernel_request -> 'a = fun q ->
++        if !left <= 0 then raise Kc_out; decr left; incr kc_work;
++        ev (Obj.magic (KC.kernel_step declarations universes unfolds q))
++      and ev : 'a. (KC.kernel_request, Obj.t, 'a) orec -> 'a = fun t -> match t with
++        | Rocq_o_ret x -> x
++        | Rocq_o_grd (_, n) -> ev (Obj.magic n (Obj.repr 0))
++        | Rocq_o_rec (q, n) -> ev (n (frun q)) in
++      let r = (try Stdlib.List.for_all2 (fun a b -> a == b ||
++                 (Obj.magic (frun (KC.Rocq_comparison_request (KC.Rocq_compare (l, Obj.magic a, Obj.magic b)))) : bool option) = Some true) a1 a2
++               with Kc_out -> false) in
++      (if r then incr kc_ok else incr kc_fail); r
++    let kc_rec = try int_of_string (Sys.getenv "DBG_KCREC") with _ -> 0
++    let kc_probe2 declarations universes unfolds l (a1 : Ast.term list) (a2 : Ast.term list) : bool =
++      let module KC = TemplateLNKernelConversion.TemplateLNKernelConversion in
++      let module HS = TemplateLNKernelSubstitution.TemplateLNKernelSubstitution in
++      let left = ref kc_budget in
++      let tick () = if !left <= 0 then raise Kc_out; decr left; incr kc_work in
++      let rec fh locals t = match HS.head_step declarations universes unfolds locals Relevant t with
++        | Some n -> tick (); fh locals n
++        | None -> t in
++      let rec frun : int -> KC.request -> bool option = fun d q ->
++        tick ();
++        let cong = match q with
++          | KC.Rocq_compare (l, x, y) when d > 0 ->
++            (match (Obj.magic x : Ast.term), (Obj.magic y : Ast.term) with
++             | Ast.Rocq_tApp (_, _, Ast.Rocq_tConst (_, _, k1, u1), b1), Ast.Rocq_tApp (_, _, Ast.Rocq_tConst (_, _, k2, u2), b2)
++               when k1 = k2 && u1 = u2 && Stdlib.List.length b1 = Stdlib.List.length b2 ->
++                 Stdlib.List.for_all2 (fun a b -> a == b || frun (d-1) (KC.Rocq_compare (l, Obj.magic a, Obj.magic b)) = Some true) b1 b2
++             | _ -> false)
++          | _ -> false in
++        if cong then Some true else
++        ev d (KC.dispatch_comparison declarations universes (Obj.magic TemplateConversionPartial.template_partial_shortcut) q (fun t -> t)
++          (fun locals lhs rhs ->
++             let lh = fh (Obj.magic locals) (Obj.magic lhs) and rh = fh (Obj.magic locals) (Obj.magic rhs) in
++             if TemplateConversionPartial.template_partial_shortcut (Obj.magic (KC.K.syntax lh)) (Obj.magic (KC.K.syntax rh)) then Rocq_o_ret (Some true) else
++             KC.dispatch_residuals universes locals (Obj.magic lh) (Obj.magic rh) (fun t -> t)
++               (fun _ -> KC.compare_neutral_step declarations universes locals (Obj.magic lh) (Obj.magic rh))))
++      and ev : int -> (KC.request, bool option, bool option) orec -> bool option = fun d t -> match t with
++        | Rocq_o_ret x -> x
++        | Rocq_o_grd (_, n) -> raise Kc_out
++        | Rocq_o_rec (q, n) -> ev d (n (frun d q)) in
++      let r = (try Stdlib.List.for_all2 (fun a b -> a == b ||
++                 frun kc_rec (KC.Rocq_compare (l, Obj.magic a, Obj.magic b)) = Some true) a1 a2
++               with Kc_out -> false) in
++      (if r then incr kc_ok else incr kc_fail); r
++    let fo_wrap declarations universes raw = fun (request, m) ->
++      let module KC = TemplateLNKernelConversion.TemplateLNKernelConversion in
++      let module HS = TemplateLNKernelSubstitution.TemplateLNKernelSubstitution in
++      let mode = Dbg.fo_mode in
++      match request with
++      | KC.Rocq_comparison_request (KC.Rocq_compare (l, x, y)) when not (x == y) ->
++        (match (Obj.magic x : Ast.term), (Obj.magic y : Ast.term) with
++         | Ast.Rocq_tApp (_, _, Ast.Rocq_tConst (_, _, k1, u1), a1), Ast.Rocq_tApp (_, _, Ast.Rocq_tConst (_, _, k2, u2), a2)
++           when k1 = k2 && u1 = u2 && Stdlib.List.length a1 = Stdlib.List.length a2 ->
++           let abbrev = (match TemplateConversion.template_lookup (Obj.magic declarations) k1 with
++             | Some (TemplateConversion.E.ConstantDecl body) -> (Obj.magic body).Env.cst_abbrev
++             | _ -> false) in
++           let name = Dbg.bs (snd k1) in
++           let (cnt, tm) = Dbg.fo_head name abbrev in
++           let log tag = if Dbg.fo_logging () then begin incr Dbg.fo_logged;
++             Printf.eprintf "FOLOG %s decl=%s head=%s abbrev=%b nargs=%d\n  L %s\n  R %s\n%!" tag !Dbg.cur_decl name abbrev (Stdlib.List.length a1)
++               (Dbg.show ~md:3 (Obj.magic x)) (Dbg.show ~md:3 (Obj.magic y)) end in
++           let rec obind t k = (match t with
++             | Rocq_o_ret x -> k x
++             | Rocq_o_grd (r, n) -> Rocq_o_grd (r, (fun x -> obind (n x) k))
++             | Rocq_o_rec (q, n) -> Rocq_o_rec (q, (fun x -> obind (n x) k))) in
++           let cong_after st0 r0 =
++             let rec go st = function
++               | [] -> incr Dbg.fo_late_ok; Rocq_o_ret (Obj.magic (Some true), st)
++               | (a, b) :: tl ->
++                 if a == b then go st tl else
++                 Rocq_o_rec ((KC.Rocq_comparison_request (KC.Rocq_compare (l, Obj.magic a, Obj.magic b)), st),
++                   (fun (r, st') -> if (Obj.magic r : bool option) = Some true then go st' tl
++                                    else (incr Dbg.fo_late_fail; Rocq_o_ret (r0, st'))))
++             in go st0 (Stdlib.List.combine a1 a2) in
++           if mode land 1 <> 0 && (if Dbg.fo_skip = "" then abbrev else Dbg.fo_contains name Dbg.fo_skip) then begin incr Dbg.fo_abbrev; cnt.(3) <- cnt.(3) + 1; log "SKIP-ABBREV";
++             if mode land 16 = 0 then raw (request, m) else
++             obind (raw (request, m)) (fun (r, st) -> if (Obj.magic r : bool option) = Some true then Rocq_o_ret (r, st)
++                                                     else (incr Dbg.fo_late; cong_after st r)) end else
++           let hk = (Stdlib.List.length (Obj.magic l), Dbg.h (Obj.magic x), Dbg.h (Obj.magic y)) in
++           let lo = Obj.repr l and xo = Obj.repr x and yo = Obj.repr y in
++           if mode land 2 <> 0 && Stdlib.List.exists (fun (l', x', y') -> x' == xo && y' == yo && (l' == lo || KC.same_encoded_context (Obj.obj lo) (Obj.obj l')))
++                (Hashtbl.find_all Dbg.fo_neg hk) then (incr Dbg.fo_neghit; log "NEG-HIT"; raw (request, m)) else
++           let nofalse = (fun _ -> false) in
++           if mode land 4 <> 0 && (HS.head_step (Obj.magic declarations) universes nofalse l Relevant x <> None
++                                   || HS.head_step (Obj.magic declarations) universes nofalse l Relevant y <> None)
++           then (incr Dbg.fo_unstuck; log "SKIP-UNSTUCK"; raw (request, m)) else begin
++           incr Dbg.fo_att; cnt.(0) <- cnt.(0) + 1; log "ATTEMPT";
++           let t0 = Unix.gettimeofday () in
++           let rec go st = function
++             | [] -> incr Dbg.fo_ok; cnt.(1) <- cnt.(1) + 1; tm.(0) <- tm.(0) +. (Unix.gettimeofday () -. t0); Rocq_o_ret (Obj.magic (Some true), st)
++             | (a, b) :: tl ->
++               if a == b then go st tl else
++               Rocq_o_rec ((KC.Rocq_comparison_request (KC.Rocq_compare (l, Obj.magic a, Obj.magic b)), st),
++                 (fun (r, st') -> if (Obj.magic r : bool option) = Some true then go st' tl
++                                  else begin incr Dbg.fo_fail; cnt.(2) <- cnt.(2) + 1; tm.(1) <- tm.(1) +. (Unix.gettimeofday () -. t0);
++                                    if mode land 2 <> 0 then Hashtbl.add Dbg.fo_neg hk (lo, xo, yo);
++                                    raw (request, st') end))
++           in go m (Stdlib.List.combine a1 a2) end
++         | _ -> raw (request, m))
++      | _ -> raw (request, m)
++    exception Ld_fb of string
++    (* Round 3: the fast checker's whnf_core / whnf / deq / lazy_delta / finish over LN terms,
++       with its own three caches keyed by (term identity, identity of the context prefix the term can mention). *)
++    module L3 = struct
++      module KC = TemplateLNKernelConversion.TemplateLNKernelConversion
++      module HS = TemplateLNKernelSubstitution.TemplateLNKernelSubstitution
++      module K = TemplateLNKernelReadback.TemplateLNKernelReadback
++      let sw_key = Dbg.envi "DBG_LD3KEY" 1        (* 1: prefix-keyed caches; 0: whole-context-identity keyed *)
++      let sw_reciota = Dbg.envi "DBG_LD3RECIOTA" 1
++      let sw_finish = Dbg.envi "DBG_LD3FINISH" 1
++      let sw_closed = Dbg.envi "DBG_LD3CLOSEDEVAL" 1
++      let sw_check = Dbg.envi "DBG_LD3CHECK" 0
++      let n_mismatch = ref 0 and n_agree = ref 0
++      let sw_irr = Dbg.envi "DBG_LD3IRR" 1
++      let budget = Dbg.envi "DBG_LD3BUD" 3000000
++      let natbig = Z.of_int (Dbg.envi "DBG_LD3NATBIG" 4096)
++      let slow = float_of_int (Dbg.envi "DBG_LD3SLOW" 0) /. 1000.
++      let now = Unix.gettimeofday
++      (* counters *)
++      let n_att = ref 0 and n_true = ref 0 and n_false = ref 0 and n_unf = ref 0 and n_core = ref 0
++      let n_beta = ref 0 and n_reciota = ref 0 and n_natop = ref 0 and n_irr = ref 0 and n_deq = ref 0
++      let wc_hit = ref 0 and wc_miss = ref 0 and wh_hit = ref 0 and wh_miss = ref 0
++      let eq_hit = ref 0 and neq_hit = ref 0 and eq_miss = ref 0
++      let t_true = ref 0. and t_false = ref 0. and t_exn = ref 0. and t_whnf = ref 0. and whnf_depth = ref 0
++      let t_irr = ref 0. and t_ctx = ref 0.
++      let reasons : (string, int) Hashtbl.t = Hashtbl.create 16
++      let fbs : (string, int * float) Hashtbl.t = Hashtbl.create 16
++      let note r = Hashtbl.replace reasons r (1 + try Hashtbl.find reasons r with Not_found -> 0)
++      let last_reason = ref ""
++      let unsupported r = note r; last_reason := r; false
++      let steps = ref 0
++      let tick () = incr steps; if !steps > budget then raise (Ld_fb "budget")
++      let rec i2n k = if k <= 0 then Datatypes.O else Datatypes.S (i2n (k - 1))
++      (* ---------- contexts ---------- *)
++      type cx = { l : Obj.t; n : int; sz : Datatypes.nat; ids : int list }
++      let ctx_tbl : (int * int, (Obj.t * Obj.t * int) list) Hashtbl.t = Hashtbl.create 1024
++      let ctx_next = ref 0
++      let decl_id parent (d : Ast.term TemplateBasicAst.context_decl) =
++        let ty = d.TemplateBasicAst.decl_type in
++        let extra = Obj.repr (d.TemplateBasicAst.decl_body, d.TemplateBasicAst.decl_name.BasicAst.binder_relevance) in
++        let key = (parent, Ast.cached_hash ty) in
++        let bucket = try Hashtbl.find ctx_tbl key with Not_found -> [] in
++        let same_extra (a : Obj.t) =
++          let (b1, r1) : Ast.term option * BasicAst.relevance = Obj.obj a
++          and (b2, r2) : Ast.term option * BasicAst.relevance = Obj.obj extra in
++          r1 = r2 && (match b1, b2 with None, None -> true | Some x, Some y -> x == y | _ -> false) in
++        match Stdlib.List.find_opt (fun (t, e, _) -> t == Obj.repr ty && same_extra e) bucket with
++        | Some (_, _, id) -> id
++        | None -> incr ctx_next; Hashtbl.replace ctx_tbl key ((Obj.repr ty, extra, !ctx_next) :: bucket); !ctx_next
++      let rec ids_of (l : Ast.term TemplateBasicAst.context_decl list) = match l with
++        | [] -> []
++        | d :: tl -> let r = ids_of tl in decl_id (match r with [] -> 0 | i :: _ -> i) d :: r
++      let last_cx : cx option ref = ref None
++      let mk_cx (l : Obj.t) =
++        match !last_cx with
++        | Some c when c.l == l -> c
++        | _ ->
++          let t0 = now () in
++          let ids = ids_of (Obj.obj l) in
++          let n = Stdlib.List.length ids in
++          let c = { l; n; sz = i2n n; ids } in
++          t_ctx := !t_ctx +. now () -. t0;
++          last_cx := Some c; c
++      let push cx na (dom : Ast.term) =
++        let d = { TemplateBasicAst.decl_name = na; decl_body = None; decl_type = dom } in
++        let id = decl_id (match cx.ids with [] -> 0 | i :: _ -> i) d in
++        { l = Obj.repr (d :: (Obj.obj cx.l : Ast.term TemplateBasicAst.context_decl list)); n = cx.n + 1; sz = Datatypes.S cx.sz; ids = id :: cx.ids }
++      (* number of outer context entries a term can mention *)
++      let mof cx (t : Ast.term) =
++        let s = Ast.cached_summary t in
++        if s < 0 || s = max_int then cx.n else if s <= 1 then 0 else min (s - 1) cx.n
++      let pid cx m =
++        if sw_key = 0 then (match cx.ids with [] -> 0 | i :: _ -> i)
++        else if m <= 0 then 0 else Stdlib.List.nth cx.ids (cx.n - m)
++      let closed (t : Ast.term) = Ast.cached_summary t = 0
++      (* ---------- caches ---------- *)
++      let wc_tbl : (int * int, Ast.term * Ast.term) Hashtbl.t = Hashtbl.create 65536
++      let wh_tbl : (int * int, Ast.term * Ast.term) Hashtbl.t = Hashtbl.create 65536
++      let eq_tbl : (int * int * int, Ast.term * Ast.term) Hashtbl.t = Hashtbl.create 65536
++      let neq_tbl : (int * int * int, Ast.term * Ast.term) Hashtbl.t = Hashtbl.create 65536
++      let ci_tbl : (int, Ast.term * Obj.t) Hashtbl.t = Hashtbl.create 4096
++      let flags_tbl : (Obj.t * Obj.t) list ref = ref []
++      let natind_tbl : (Obj.t * bool) list ref = ref []
++      let find1 tbl key (t : Ast.term) =
++        let rec go = function [] -> None | (a, r) :: tl -> if a == t then Some r else go tl in
++        go (Hashtbl.find_all tbl key)
++      let find2 tbl key (t : Ast.term) (s : Ast.term) =
++        Stdlib.List.exists (fun (a, b) -> a == t && b == s) (Hashtbl.find_all tbl key)
++      let reset () =
++        Hashtbl.reset wc_tbl; Hashtbl.reset wh_tbl; Hashtbl.reset eq_tbl; Hashtbl.reset neq_tbl;
++        Hashtbl.reset ci_tbl; Hashtbl.reset ctx_tbl; ctx_next := 0; last_cx := None; flags_tbl := []; natind_tbl := []
++      let () = Dbg.ld3_reset := reset
++      (* ---------- constants ---------- *)
++      type cinfo = { unf : bool; height : int; abbrev : bool; fixhead : bool; natop : bool; quot : int option }
++      let all_flags = { TemplateNatOracleRegistry.flag_add = true; flag_mul = true; flag_pow = true; flag_shl = true; flag_sub = true;
++                        flag_beq = true; flag_ble = true; flag_div = true; flag_mod = true; flag_shr = true }
++      let rec fixpoint_head = function
++        | Ast.Rocq_tLambda (_, _, _, _, body) | Ast.Rocq_tCast (_, _, body, _, _) -> fixpoint_head body
++        | Ast.Rocq_tFix _ -> true
++        | _ -> false
++      type env = { decls : Obj.t; univ : TemplateConversion.template_universe_comparison; unfolds : Kernames.kername -> bool;
++                   vs : Obj.t; vi : Obj.t }
++      let cinfo env (c : Ast.term) : cinfo =
++        let h = Ast.cached_hash c in
++        match find1 ci_tbl h c with
++        | Some r -> Obj.obj r
++        | None ->
++          let r = (match c with
++            | Ast.Rocq_tConst (_, _, kn, inst) ->
++              let natop = TemplateNatOracleRegistry.oracle_ops { Kernames.inductive_mind = kn; inductive_ind = Datatypes.O } all_flags kn <> None in
++              let quot = (match HS.quotient_eliminator (Obj.magic env.decls) env.univ kn inst with Some k -> Some (Dbg.n2i k) | None -> None) in
++              (match TemplateConversion.template_lookup (Obj.magic env.decls) kn with
++               | Some (TemplateConversion.E.ConstantDecl body) ->
++                 let b : Env.constant_body = Obj.magic body in
++                 (match b.Env.cst_body with
++                  | Some bd when env.unfolds kn && b.Env.cst_relevance = BasicAst.Relevant ->
++                    { unf = true; height = (if b.Env.cst_abbrev then max_int else Dbg.n2i b.Env.cst_height);
++                      abbrev = b.Env.cst_abbrev; fixhead = fixpoint_head (Obj.magic bd); natop; quot }
++                  | _ -> { unf = false; height = 0; abbrev = false; fixhead = false; natop; quot })
++               | _ -> { unf = false; height = 0; abbrev = false; fixhead = false; natop; quot })
++            | _ -> { unf = false; height = 0; abbrev = false; fixhead = false; natop = false; quot = None }) in
++          Hashtbl.add ci_tbl h (c, Obj.repr r); r
++      let nat_ind env (ind : Kernames.inductive) =
++        match Stdlib.List.find_opt (fun (i, _) -> (Obj.obj i : Kernames.inductive) = ind) !natind_tbl with
++        | Some (_, b) -> b
++        | None ->
++          let b = TemplateNatLiteralInference.template_nat_literal_type (Obj.magic env.decls) ind <> None in
++          natind_tbl := (Obj.repr ind, b) :: !natind_tbl; b
++      let flags_of env (ind : Kernames.inductive) : TemplateNatOracleRegistry.oracle_flags option =
++        match Stdlib.List.find_opt (fun (i, _) -> (Obj.obj i : Kernames.inductive) = ind) !flags_tbl with
++        | Some (_, f) -> Obj.obj f
++        | None ->
++          let f = if not (nat_ind env ind) then None else
++              (try Some ((shortcut_register (Obj.magic env.decls) env.univ (Obj.magic env.vs) (Obj.magic env.vi) ind).Partial.value (Obj.repr ()))
++               with Ld_fb _ as e -> raise e | _ -> None) in
++          flags_tbl := (Obj.repr ind, Obj.repr f) :: !flags_tbl; f
++      let op_kind env kn ind = match flags_of env ind with
++        | Some f -> TemplateNatOracleRegistry.oracle_ops ind f kn
++        | None -> None
++      (* ---------- single steps ---------- *)
++      let root env cx (t : Ast.term) : Ast.term option =
++        incr n_core; tick ();
++        Obj.magic (HS.contract_redex (Obj.magic env.decls) env.univ (fun _ -> false) (Obj.magic cx.l) BasicAst.Relevant (Obj.magic t))
++      let unfold1 env cx (t : Ast.term) : Ast.term option =
++        incr n_unf; tick ();
++        Obj.magic (HS.contract_global (Obj.magic env.decls) env.unfolds cx.sz BasicAst.Relevant (Obj.magic t))
++      let ctorize (t : Ast.term) = match t with
++        | Ast.Rocq_tNat (_, _, ind, z) -> Ast.native_nat_constructor ind (Obj.magic z)
++        | _ -> t
++      let is_ctor_app (t : Ast.term) = match t with
++        | Ast.Rocq_tConstruct _ | Ast.Rocq_tApp (_, _, Ast.Rocq_tConstruct _, _) -> true
++        | _ -> false
++      let rec replace k x = function
++        | [] -> []
++        | a :: tl -> if k = 0 then x :: tl else a :: replace (k - 1) x tl
++      let head_const (t : Ast.term) = match t with
++        | Ast.Rocq_tConst _ -> Some t
++        | Ast.Rocq_tApp (_, _, (Ast.Rocq_tConst _ as c), _) -> Some c
++        | _ -> None
++      let inst_eq env u u' = u == u' || env.univ.TemplateConversion.template_instance_compare u u' = Some true
++      (* ---------- whnf_core / whnf ---------- *)
++      let rec whnf_core env cx (t : Ast.term) : Ast.term =
++        match t with
++        | Ast.Rocq_tRel _ | Ast.Rocq_tCast _ | Ast.Rocq_tLetIn _ ->
++          (match root env cx t with Some t' -> whnf_core env cx t' | None -> t)
++        | Ast.Rocq_tApp _ | Ast.Rocq_tCase _ | Ast.Rocq_tProj _ ->
++          let key = (Ast.cached_hash t, pid cx (mof cx t)) in
++          (match find1 wc_tbl key t with
++           | Some r -> incr wc_hit; r
++           | None -> incr wc_miss; let r = core_step env cx t in Hashtbl.add wc_tbl key (t, r); r)
++        | _ -> t
++      and core_step env cx (t : Ast.term) : Ast.term =
++        match t with
++        | Ast.Rocq_tApp (_, _, f, args) ->
++          (match f with
++           | Ast.Rocq_tLambda _ ->
++             incr n_beta;
++             (match root env cx t with Some r -> whnf_core env cx r | None -> t)
++           | Ast.Rocq_tFix (_, _, defs, idx) ->
++             (match HS.fix_argument_index (Obj.magic defs) idx with
++              | Some k ->
++                let k = Dbg.n2i k in
++                (match Stdlib.List.nth_opt args k with
++                 | Some a ->
++                   let a' = ctorize (whnf env cx a) in
++                   if is_ctor_app a' then
++                     (match root env cx (Ast.cached_Rocq_tApp f (replace k a' args)) with
++                      | Some r -> whnf_core env cx r | None -> t)
++                   else t
++                 | None -> t)
++              | None -> t)
++           | Ast.Rocq_tConst _ ->
++             let ci = cinfo env f in
++             (match ci.quot with
++              | Some k ->
++                (match Stdlib.List.nth_opt args k with
++                 | Some a ->
++                   let a' = whnf env cx a in
++                   (match root env cx (if a' == a then t else Ast.cached_Rocq_tApp f (replace k a' args)) with
++                    | Some r -> whnf_core env cx r | None -> t)
++                 | None -> t)
++              | None ->
++                if sw_reciota <> 0 && ci.unf && ci.fixhead then
++                  (match unfold1 env cx t with
++                   | Some u ->
++                     let r = whnf_core env cx u in
++                     (match r with
++                      | Ast.Rocq_tFix _ | Ast.Rocq_tApp (_, _, Ast.Rocq_tFix _, _) | Ast.Rocq_tLambda _ -> t
++                      | _ -> incr n_reciota; r)
++                   | None -> t)
++                else t)
++           | Ast.Rocq_tRel _ | Ast.Rocq_tCast _ | Ast.Rocq_tLetIn _ | Ast.Rocq_tCase _ | Ast.Rocq_tProj _ | Ast.Rocq_tApp _ ->
++             let f' = whnf_core env cx f in
++             if f' == f then t else whnf_core env cx (Ast.mkApps f' args)
++           | _ -> t)
++        | Ast.Rocq_tCase (_, _, ci, p, r, brs) ->
++          if not (HS.relevant_case (Obj.magic env.decls) ci) then t else begin
++            let r' = ctorize (whnf env cx r) in
++            if is_ctor_app r' then
++              (match root env cx (if r' == r then t else Ast.cached_Rocq_tCase ci p r' brs) with
++               | Some x -> whnf_core env cx x | None -> t)
++            else t
++          end
++        | Ast.Rocq_tProj (_, _, p, r) ->
++          let r' = whnf env cx r in
++          if is_ctor_app r' then
++            (match root env cx (if r' == r then t else Ast.cached_Rocq_tProj p r') with
++             | Some x -> whnf_core env cx x | None -> t)
++          else t
++        | _ -> t
++      and whnf env cx (t : Ast.term) : Ast.term =
++        match t with
++        | Ast.Rocq_tSort _ | Ast.Rocq_tProd _ | Ast.Rocq_tLambda _ | Ast.Rocq_tInd _ | Ast.Rocq_tConstruct _
++        | Ast.Rocq_tNat _ | Ast.Rocq_tFix _ | Ast.Rocq_tStr _ | Ast.Rocq_tInt _ | Ast.Rocq_tFloat _ | Ast.Rocq_tString _ -> t
++        | _ ->
++          let key = (Ast.cached_hash t, pid cx (mof cx t)) in
++          (match find1 wh_tbl key t with
++           | Some r -> incr wh_hit; r
++           | None ->
++             incr wh_miss;
++             let t0 = if !whnf_depth = 0 then now () else 0. in
++             incr whnf_depth;
++             let r = (try whnf_loop env cx t with e -> decr whnf_depth; (if !whnf_depth = 0 then t_whnf := !t_whnf +. now () -. t0); raise e) in
++             decr whnf_depth;
++             if !whnf_depth = 0 then t_whnf := !t_whnf +. now () -. t0;
++             Hashtbl.add wh_tbl key (t, r); r)
++      and whnf_loop env cx t =
++        let t1 = whnf_core env cx t in
++        match reduce_nat env cx t1 with
++        | Some t2 -> whnf_loop env cx t2
++        | None ->
++          (match unfold env cx t1 with
++           | Some t2 -> whnf_loop env cx t2
++           | None -> t1)
++      and unfoldable env cx (t : Ast.term) : cinfo option =
++        match head_const t with
++        | Some c -> let ci = cinfo env c in if ci.unf && not (natop_stuck env cx ci t) then Some ci else None
++        | None -> None
++      and unfold env cx t =
++        match unfoldable env cx t with
++        | Some _ -> unfold1 env cx t
++        | None -> None
++      and lit_whnf env cx (t : Ast.term) : (Kernames.inductive * Z.t) option =
++        let rec go k (v : Ast.term) = match v with
++          | Ast.Rocq_tNat (_, _, ind, z) -> Some (ind, (Obj.magic z : Z.t))
++          | Ast.Rocq_tApp (_, _, Ast.Rocq_tConstruct (_, _, ind, Datatypes.S Datatypes.O, _), [x]) when k < 256 && nat_ind env ind ->
++            (match go (k + 1) (whnf env cx x) with Some (i, z) when i = ind -> Some (i, Z.succ z) | _ -> None)
++          | Ast.Rocq_tConstruct (_, _, ind, Datatypes.O, _) when nat_ind env ind -> Some (ind, Z.zero)
++          | _ -> None in
++        go 0 (whnf env cx t)
++      and natop_stuck env cx ci (t : Ast.term) =
++        ci.natop && (match t with
++          | Ast.Rocq_tApp (_, _, _, [a; b]) when not (closed a && closed b) ->
++            (match lit_whnf env cx a with
++             | Some _ -> false
++             | None -> (match lit_whnf env cx b with Some (_, z) -> Z.geq z natbig | None -> false))
++          | _ -> false)
++      and reduce_nat env cx (t : Ast.term) : Ast.term option =
++        match t with
++        | Ast.Rocq_tApp (_, _, Ast.Rocq_tConstruct (_, _, ind, Datatypes.S Datatypes.O, _), [Ast.Rocq_tNat (_, _, i, z)]) when i = ind ->
++          Some (Ast.cached_Rocq_tNat i (Obj.magic (Z.succ (Obj.magic z : Z.t))))
++        | Ast.Rocq_tApp (_, _, (Ast.Rocq_tConst (_, _, kn, []) as c), [a; b]) when (cinfo env c).natop ->
++          (match lit_whnf env cx a with
++           | Some (i, x) ->
++             (match lit_whnf env cx b with
++              | Some (i', y) when i' = i ->
++                (match op_kind env kn i with
++                 | Some (OracleNatRule.Rocq_op_nat f) ->
++                   (match f x y with Some r -> incr n_natop; Some (Ast.cached_Rocq_tNat i (Obj.magic r)) | None -> None)
++                 | Some (OracleNatRule.Rocq_op_bool f) ->
++                   (match f x y with
++                    | Some r -> incr n_natop;
++                      Some (Ast.cached_Rocq_tConstruct (TemplateNatOracleProposal.oracle_boolean i) (if r then Datatypes.S Datatypes.O else Datatypes.O) [])
++                    | None -> None)
++                 | None -> None)
++              | _ -> None)
++           | None -> None)
++        | _ -> None
++      (* ---------- deq ---------- *)
++      let irrelevant env cx (t : Ast.term) =
++        sw_irr <> 0 &&
++        (match t with
++         | Ast.Rocq_tSort _ | Ast.Rocq_tProd _ | Ast.Rocq_tInd _ | Ast.Rocq_tNat _ -> false
++         | _ ->
++           let t0 = now () in
++           let r = HS.term_relevance (Obj.magic env.decls) (Obj.magic cx.l) (Obj.magic t) = Some BasicAst.Irrelevant in
++           t_irr := !t_irr +. now () -. t0; r)
++      let rec deq env cx (t : Ast.term) (s : Ast.term) : bool =
++        t == s || begin
++          tick (); incr n_deq;
++          let p = pid cx (max (mof cx t) (mof cx s)) in
++          let ht = Ast.cached_hash t and hs = Ast.cached_hash s in
++          if find2 eq_tbl (ht, hs, p) t s || find2 eq_tbl (hs, ht, p) s t then (incr eq_hit; true)
++          else if find2 neq_tbl (ht, hs, p) t s then (incr neq_hit; false)
++          else begin
++            incr eq_miss;
++            let r = deq_main env cx t s in
++            Hashtbl.add (if r then eq_tbl else neq_tbl) (ht, hs, p) (t, s); r
++          end
++        end
++      and deq_main env cx t s =
++        if irrelevant env cx t then (incr n_irr; true) else
++        let t' = whnf_core env cx t and s' = whnf_core env cx s in
++        continue_ env cx t' s'
++      and continue_ env cx t s =
++        t == s || (match quick env cx t s with Some b -> b | None -> lazy_delta env cx t s)
++      and under env cx na dom b b' =
++        let cx' = push cx na dom in
++        deq env cx' (Obj.magic (K.open_binder cx.sz (Obj.magic b))) (Obj.magic (K.open_binder cx.sz (Obj.magic b')))
++      and quick env cx (t : Ast.term) (s : Ast.term) : bool option =
++        match t, s with
++        | Ast.Rocq_tSort (_, _, a), Ast.Rocq_tSort (_, _, b) ->
++          (match env.univ.TemplateConversion.template_sort_compare a b with
++           | Some r -> Some r
++           | None -> Some (unsupported "sort-compare-none"))
++        | Ast.Rocq_tLambda (_, _, na, a, b), Ast.Rocq_tLambda (_, _, _, a', b') ->
++          Some ((a == a' || deq env cx a a') && under env cx na a b b')
++        | Ast.Rocq_tProd (_, _, na, a, b), Ast.Rocq_tProd (_, _, na', a', b') ->
++          Some (na.BasicAst.binder_relevance = na'.BasicAst.binder_relevance && (a == a' || deq env cx a a') && under env cx na a b b')
++        | Ast.Rocq_tNat (_, _, i, z), Ast.Rocq_tNat (_, _, i', z') -> Some (i = i' && Z.equal (Obj.magic z) (Obj.magic z'))
++        | _ -> None
++      and lazy_delta env cx (t : Ast.term) (s : Ast.term) : bool =
++        tick ();
++        match reduce_nat env cx t with
++        | Some t' -> continue_ env cx (whnf_core env cx t') s
++        | None ->
++        match reduce_nat env cx s with
++        | Some s' -> continue_ env cx t (whnf_core env cx s')
++        | None ->
++        let step x = match unfold1 env cx x with Some y -> whnf_core env cx y | None -> raise (Ld_fb "unfold-none") in
++        match unfoldable env cx t, unfoldable env cx s with
++        | None, None -> finish env cx t s
++        | Some _, None -> continue_ env cx (step t) s
++        | None, Some _ -> continue_ env cx t (step s)
++        | Some ct, Some cs ->
++          if ct.height > cs.height then continue_ env cx (step t) s
++          else if cs.height > ct.height then continue_ env cx t (step s)
++          else begin
++            let hd x = match x with Ast.Rocq_tApp (_, _, f, a) -> (f, a) | _ -> (x, []) in
++            let (f, a) = hd t and (g, b) = hd s in
++            let same_const = f == g || (match f, g with
++                | Ast.Rocq_tConst (_, _, k, u), Ast.Rocq_tConst (_, _, k', u') -> k = k' && inst_eq env u u'
++                | _ -> false) in
++            let same_name = f == g || (match f, g with
++                | Ast.Rocq_tConst (_, _, k, _), Ast.Rocq_tConst (_, _, k', _) -> k = k' | _ -> false) in
++            let same () = same_const && Stdlib.List.compare_lengths a b = 0 && Stdlib.List.for_all2 (fun x y -> deq env cx x y) a b in
++            let reduce () =
++              if sw_closed <> 0 && same_name && closed t && closed s then begin
++                let t' = whnf env cx t and s' = whnf env cx s in
++                if t' != t || s' != s then continue_ env cx t' s'
++                else continue_ env cx (step t) (step s)
++              end else continue_ env cx (step t) (step s) in
++            if ct.abbrev && same_name then
++              (same_const && Stdlib.List.compare_lengths a b = 0 && Stdlib.List.for_all2 (==) a b) || reduce () || same ()
++            else same () || reduce ()
++          end
++      and finish env cx (t : Ast.term) (s : Ast.term) : bool =
++        if sw_finish = 0 then unsupported "finish-off" else
++        congr env cx t s || eta env cx t s || eta env cx s t || nat_ctor env cx t s || nat_ctor env cx s t
++        || struct_eta env cx t s || struct_eta env cx s t || add_peel env cx t s || add_peel env cx s t
++        || unsupported "finish-false(no unit_eta/typed_eta)"
++      and congr env cx (t : Ast.term) (s : Ast.term) : bool =
++        match t, s with
++        | Ast.Rocq_tConst (_, _, k, u), Ast.Rocq_tConst (_, _, k', u') -> k = k' && inst_eq env u u'
++        | Ast.Rocq_tInd (_, _, i, u), Ast.Rocq_tInd (_, _, i', u') ->
++          i = i' && (u == u' || TemplateConversion.template_masked_compare env.univ i u u' = Some true)
++        | Ast.Rocq_tConstruct (_, _, i, k, u), Ast.Rocq_tConstruct (_, _, i', k', u') ->
++          i = i' && k = k' && (u == u' || TemplateConversion.template_masked_compare env.univ i u u' = Some true)
++        | Ast.Rocq_tProj (_, _, p, c), Ast.Rocq_tProj (_, _, p', c') -> p = p' && deq env cx c c'
++        | Ast.Rocq_tApp (_, _, f, a), Ast.Rocq_tApp (_, _, g, b) ->
++          Stdlib.List.compare_lengths a b = 0 && (f == g || congr env cx f g) && Stdlib.List.for_all2 (fun x y -> deq env cx x y) a b
++        | Ast.Rocq_tCase (_, _, ci, p, c, brs), Ast.Rocq_tCase (_, _, ci', p', c', brs') ->
++          ci.BasicAst.ci_ind = ci'.BasicAst.ci_ind
++          && (p == p' || (inst_eq env p.Ast.puinst p'.Ast.puinst
++                          && Stdlib.List.compare_lengths p.Ast.pparams p'.Ast.pparams = 0
++                          && Stdlib.List.for_all2 (fun x y -> deq env cx x y) p.Ast.pparams p'.Ast.pparams
++                          && (p.Ast.pinvert == p'.Ast.pinvert || unsupported "case-invert")
++                          && (p.Ast.preturn == p'.Ast.preturn || unsupported "case-return-binders")))
++          && deq env cx c c'
++          && (brs == brs' || (Stdlib.List.compare_lengths brs brs' = 0
++                              && (Stdlib.List.for_all2 (fun x y -> x.Ast.bbody == y.Ast.bbody) brs brs' || unsupported "case-branch-binders")))
++        | Ast.Rocq_tFix (_, _, ds, i), Ast.Rocq_tFix (_, _, ds', i') ->
++          i = i' && Stdlib.List.compare_lengths ds ds' = 0
++          && Stdlib.List.for_all2 (fun d e -> d.TemplateBasicAst.rarg = e.TemplateBasicAst.rarg
++                                              && d.TemplateBasicAst.dname.BasicAst.binder_relevance = e.TemplateBasicAst.dname.BasicAst.binder_relevance
++                                              && deq env cx d.TemplateBasicAst.dtype e.TemplateBasicAst.dtype) ds ds'
++          && (let l' : Ast.term TemplateBasicAst.context_decl list = Obj.magic (K.recursive_context (Obj.magic cx.l) (Obj.magic ds)) in
++              let cx' = { l = Obj.repr l'; n = Stdlib.List.length l'; sz = i2n (Stdlib.List.length l'); ids = ids_of l' } in
++              let k = i2n (Stdlib.List.length ds) in
++              let op d : Ast.term = Obj.magic (K.open_binders cx.sz k (Obj.magic d.TemplateBasicAst.dbody)) in
++              Stdlib.List.for_all2 (fun d e -> deq env cx' (op d) (op e)) ds ds')
++        | _ -> false
++      and eta env cx (t : Ast.term) (s : Ast.term) =
++        match t, s with
++        | Ast.Rocq_tLambda _, Ast.Rocq_tLambda _ -> false
++        | Ast.Rocq_tLambda (_, _, na, a, b), _ ->
++          (match s with
++           | Ast.Rocq_tSort _ | Ast.Rocq_tProd _ | Ast.Rocq_tInd _ | Ast.Rocq_tNat _ -> false
++           | _ -> under env cx na a b (Obj.magic (HS.eta_body (Obj.magic s))))
++        | _ -> false
++      and nat_ctor env cx (t : Ast.term) (s : Ast.term) =
++        match t, s with
++        | Ast.Rocq_tNat (_, _, i, z), Ast.Rocq_tConstruct (_, _, i', Datatypes.O, _) -> i = i' && Z.sign (Obj.magic z) = 0
++        | Ast.Rocq_tNat (_, _, i, z), Ast.Rocq_tApp (_, _, Ast.Rocq_tConstruct (_, _, i', Datatypes.S Datatypes.O, _), [x]) ->
++          i = i' && Z.sign (Obj.magic z) > 0 && deq env cx (Ast.cached_Rocq_tNat i (Obj.magic (Z.pred (Obj.magic z)))) x
++        | _ -> false
++      and struct_eta env cx (t : Ast.term) (s : Ast.term) =
++        match t with
++        | Ast.Rocq_tApp (_, _, Ast.Rocq_tConstruct (_, _, ind, Datatypes.O, _), args) when not (is_ctor_app s) ->
++          (match TemplateConversion.template_inductive (Obj.magic env.decls) ind with
++           | Some (m, o) when TemplateConversion.template_eta_record o ->
++             let m : Env.mutual_inductive_body = Obj.magic m and o : Env.one_inductive_body = Obj.magic o in
++             let npar = Dbg.n2i m.Env.ind_npars in
++             let nf = Stdlib.List.length args - npar in
++             nf > 0 && nf = Stdlib.List.length o.Env.ind_projs &&
++             (let rec go i = i >= nf ||
++                             (deq env cx (Stdlib.List.nth args (npar + i))
++                                (Ast.cached_Rocq_tProj { Kernames.proj_ind = ind; proj_npars = m.Env.ind_npars; proj_arg = i2n i } s) && go (i + 1)) in
++              go 0)
++           | _ -> false)
++        | _ -> false
++      and add_peel env cx (t : Ast.term) (s : Ast.term) =
++        match t with
++        | Ast.Rocq_tApp (_, _, (Ast.Rocq_tConst (_, _, kn, []) as hd), [a; b]) when (cinfo env hd).natop ->
++          (match lit_whnf env cx b with
++           | Some (i, n) when Z.sign n > 0 && (match op_kind env kn i with
++               | Some (OracleNatRule.Rocq_op_nat f) ->
++                 let z = Z.of_int in f (z 3) (z 2) = Some (z 5) && f (z 2) (z 3) = Some (z 5) && f (z 0) (z 0) = Some (z 0)
++               | _ -> false) ->
++             let add_lit (z : Z.t) = Ast.cached_Rocq_tApp hd [a; Ast.cached_Rocq_tNat i (Obj.magic z)] in
++             (match s with
++              | Ast.Rocq_tApp (_, _, Ast.Rocq_tConstruct (_, _, i', Datatypes.S Datatypes.O, _), [y]) when i' = i ->
++                deq env cx (add_lit (Z.pred n)) y
++              | Ast.Rocq_tApp (_, _, (Ast.Rocq_tConst (_, _, kn', []) as hd'), [a'; b']) when hd' == hd ->
++                (match lit_whnf env cx b' with
++                 | Some (i', m) when i' = i && Z.sign m > 0 && Z.lt m n -> deq env cx (add_lit (Z.sub n m)) a'
++                 | _ -> false)
++              | _ -> false)
++           | _ -> false)
++        | _ -> false
++      let fb reason dt = let (n, t) = try Hashtbl.find fbs reason with Not_found -> (0, 0.) in Hashtbl.replace fbs reason (n + 1, t +. dt)
++      let () = at_exit (fun () -> if Dbg.ld_mode <> 0 then begin
++        Printf.eprintf "LD3 key=%d reciota=%d finish=%d closedeval=%d budget=%d attempts=%d true=%d false_fallback=%d t_true=%.2f t_false=%.2f t_exn=%.2f t_whnf_outermost=%.2f t_irr=%.2f t_ctxid=%.2f\n"
++          sw_key sw_reciota sw_finish sw_closed budget !n_att !n_true !n_false !t_true !t_false !t_exn !t_whnf !t_irr !t_ctx;
++        Printf.eprintf "LD3C whnf_core hit=%d miss=%d | whnf hit=%d miss=%d | deq calls=%d eq_hit=%d neq_hit=%d miss=%d | unfold_steps=%d root_steps=%d beta=%d rec_iota=%d natop=%d irrelevant_true=%d\n"
++          !wc_hit !wc_miss !wh_hit !wh_miss !n_deq !eq_hit !neq_hit !eq_miss !n_unf !n_core !n_beta !n_reciota !n_natop !n_irr;
++        if sw_check <> 0 then Printf.eprintf "LD3CHECK kernel_agrees=%d kernel_disagrees=%d\n" !n_agree !n_mismatch;
++        Hashtbl.iter (fun k (n, t) -> Printf.eprintf "LD3FB %s n=%d t_frontend=%.2f\n" k n t) fbs;
++        Hashtbl.iter (fun k n -> Printf.eprintf "LD3R %s n=%d\n" k n) reasons; flush stderr end)
++    end
++    let ld_wrap declarations universes unfolds valid_sort valid_instance raw = fun (request, m) ->
++      let module KC = TemplateLNKernelConversion.TemplateLNKernelConversion in
++      match request with
++      | KC.Rocq_comparison_request (KC.Rocq_compare (l, x, y)) ->
++        let x : Ast.term = Obj.magic x and y : Ast.term = Obj.magic y in
++        if x == y then raw (request, m) else begin
++          incr L3.n_att;
++          L3.steps := 0; L3.last_reason := "";
++          let t0 = L3.now () in
++          let env = { L3.decls = Obj.repr declarations; univ = universes; unfolds; vs = Obj.repr valid_sort; vi = Obj.repr valid_instance } in
++          let res = (try
++                       let cx = L3.mk_cx (Obj.repr l) in
++                       if L3.deq env cx x y then `True else `False
++                     with
++                     | Ld_fb r -> `Exn r
++                     | Stack_overflow -> `Exn "stack-overflow"
++                     | Not_found -> `Exn "not-found"
++                     | Invalid_argument s -> `Exn ("invalid-arg:" ^ s)
++                     | Failure s -> `Exn ("failure:" ^ s)) in
++          let dt = L3.now () -. t0 in
++          if L3.slow > 0. && dt >= L3.slow then
++            Printf.eprintf "LD3SLOW decl=%s dt=%.3f steps=%d res=%s ctx=%d\n  L=%s\n  R=%s\n%!" !Dbg.cur_decl dt !L3.steps
++              (match res with `True -> "true" | `False -> "false:" ^ !L3.last_reason | `Exn r -> "exn:" ^ r)
++              (Stdlib.List.length (Obj.magic l)) (Dbg.show ~md:6 x) (Dbg.show ~md:6 y);
++          match res with
++          | `True -> incr L3.n_true; L3.t_true := !L3.t_true +. dt;
++            if L3.sw_check <> 0 then
++              dbg_omap (fun (v, m') ->
++                  (if (Obj.magic v : bool option) <> Some true then begin
++                     incr L3.n_mismatch;
++                     if !L3.n_mismatch <= 20 then
++                       Printf.eprintf "LD3MISMATCH decl=%s kernel=%s ctx=%d\n  L=%s\n  R=%s\n%!" !Dbg.cur_decl
++                         (match (Obj.magic v : bool option) with Some false -> "false" | None -> "none" | Some true -> "true")
++                         (Stdlib.List.length (Obj.magic l)) (Dbg.show ~md:6 x) (Dbg.show ~md:6 y) end
++                   else incr L3.n_agree);
++                  (v, m')) (raw (request, m))
++            else Rocq_o_ret (Obj.magic (Some true), m)
++          | `False -> incr L3.n_false; L3.t_false := !L3.t_false +. dt;
++            L3.fb ("false:" ^ (if !L3.last_reason = "" then "plain" else !L3.last_reason)) dt; raw (request, m)
++          | `Exn r -> L3.t_exn := !L3.t_exn +. dt; L3.fb ("unsupported:" ^ r) dt; raw (request, m)
++        end
++      | _ -> raw (request, m)
++    let dbg_lazy_wrap ?probe raw = fun (request, m) ->
++      if Dbg.memo_mode land 8 <> 0 then begin
++        let module KC = TemplateLNKernelConversion.TemplateLNKernelConversion in
++        match request, probe with
++        | KC.Rocq_comparison_request (KC.Rocq_compare (l, x, y)), Some probe when not (x == y) ->
++          (match (Obj.magic x : Ast.term), (Obj.magic y : Ast.term) with
++           | Ast.Rocq_tApp (_, _, Ast.Rocq_tConst (_, _, k1, u1), a1), Ast.Rocq_tApp (_, _, Ast.Rocq_tConst (_, _, k2, u2), a2)
++             when k1 = k2 && u1 = u2 && Stdlib.List.length a1 = Stdlib.List.length a2 && probe l a1 a2 ->
++               Rocq_o_ret (Obj.magic (Some true), m)
++           | _ -> raw (request, m))
++        | _ -> raw (request, m) end else
++      if Dbg.memo_mode land 4 = 0 then raw (request, m) else
++      let module KC = TemplateLNKernelConversion.TemplateLNKernelConversion in
++      match request with
++      | KC.Rocq_comparison_request (KC.Rocq_compare (l, x, y)) when not (x == y) ->
++        (match (Obj.magic x : Ast.term), (Obj.magic y : Ast.term) with
++         | Ast.Rocq_tApp (_, _, Ast.Rocq_tConst (_, _, k1, u1), a1), Ast.Rocq_tApp (_, _, Ast.Rocq_tConst (_, _, k2, u2), a2)
++           when k1 = k2 && u1 = u2 && Stdlib.List.length a1 = Stdlib.List.length a2 ->
++           let rec go st = function
++             | [] -> incr Dbg.lazy_ok; Rocq_o_ret (Obj.magic (Some true), st)
++             | (a, b) :: tl ->
++               if a == b then go st tl else
++               Rocq_o_rec ((KC.Rocq_comparison_request (KC.Rocq_compare (l, Obj.magic a, Obj.magic b)), st),
++                 (fun (r, st') -> if (Obj.magic r : bool option) = Some true then go st' tl
++                                  else (incr Dbg.lazy_fail; raw (request, st'))))
++           in go m (Stdlib.List.combine a1 a2)
++         | _ -> raw (request, m))
++      | _ -> raw (request, m)
++    let dbg_memo_wrap raw = fun (request, m) ->
++      let mode = Dbg.memo_mode in
++      if mode = 0 then raw (request, m) else
++      let module KC = TemplateLNKernelConversion.TemplateLNKernelConversion in
++      let key = match request with
++        | KC.Rocq_comparison_request (KC.Rocq_compare (l,x,y)) when mode land 1 <> 0 -> Some (1, Obj.repr l, Obj.repr x, Obj.repr y)
++        | KC.Rocq_comparison_request (KC.Rocq_compare_neutral (l,x,y)) when mode land 1 <> 0 -> Some (2, Obj.repr l, Obj.repr x, Obj.repr y)
++        | KC.Rocq_sorted_comparison_request (l,x,y) when mode land 1 <> 0 -> Some (4, Obj.repr l, Obj.repr x, Obj.repr y)
++        | KC.Rocq_exposure_request (l, Relevant, x) when mode land 2 <> 0 -> Some (3, Obj.repr l, Obj.repr x, Obj.repr x)
++        | _ -> None in
++      match key with
++      | None -> raw (request, m)
++      | Some (k, l, x, y) ->
++        let hk = (k, Stdlib.List.length (Obj.obj l), Dbg.h (Obj.obj x), Dbg.h (Obj.obj y)) in
++        let bucket = Hashtbl.find_all Dbg.memo hk in
++        (match Stdlib.List.find_opt (fun (l', x', y', _) -> x' == x && y' == y && (l' == l || KC.same_encoded_context (Obj.obj l) (Obj.obj l'))) bucket with
++         | Some (_, _, _, r) -> incr Dbg.memo_hits; Rocq_o_ret (Obj.obj r, m)
++         | None -> dbg_omap (fun (r, st) -> incr Dbg.memo_adds; Hashtbl.add Dbg.memo hk (l, x, y, Obj.repr r); (r, st)) (raw (request, m)))
+     [@@@ocaml.text
+       " val memo_kernel_step :\n      nat -> Env.global_declarations -> template_universe_comparison ->\n      (kername -> bool) -> (Sort.t -> bool) -> (universes_decl -> Instance.t\n      -> bool) -> memo_request -> (memo_request, memo_response,\n      memo_response) orec *"]
+     let memo_kernel_step fuel declarations universes unfolds valid_sort
+@@ -1096,6 +1769,7 @@
+       function
+       | (request, m) ->
+           let (entries, memo) = m in
++          TemplateLNKernelConversion.TemplateLNKernelConversion.dbg_request "M:" request;
+           (match request with
+            | TemplateLNKernelConversion.TemplateLNKernelConversion.Rocq_comparison_request
+                q0 ->
+@@ -1174,6 +1848,7 @@
+                       (shortcut_step fuel (Obj.magic declarations) universes
+                          unfolds valid_sort valid_instance req)
+                       (entries, memo) (fun x -> fun x0 -> (x, x0))))
++    let memo_kernel_step fuel declarations universes unfolds valid_sort valid_instance = dbg_memo_wrap (if Dbg.ld_mode land 1 <> 0 then ld_wrap declarations universes unfolds valid_sort valid_instance (memo_kernel_step fuel declarations universes unfolds valid_sort valid_instance) else if Dbg.fo_mode <> 0 then fo_wrap declarations universes (memo_kernel_step fuel declarations universes unfolds valid_sort valid_instance) else dbg_lazy_wrap ~probe:((if Dbg.memo_mode land 16 <> 0 then kc_probe2 else kc_probe) declarations universes unfolds) (memo_kernel_step fuel declarations universes unfolds valid_sort valid_instance))
+     [@@@ocaml.text
+       " val memo_run_request :\n      nat -> Env.global_declarations -> template_universe_comparison ->\n      (kername -> bool) -> (Sort.t -> bool) -> (universes_decl -> Instance.t\n      -> bool) ->\n      TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_request ->\n      TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_response\n      partial *"]
+     let memo_run_request fuel declarations universes unfolds valid_sort
+@@ -1197,20 +1872,70 @@
+     [@@@ocaml.text
+       " val share_ln_cumul :\n      nat -> Env.global_declarations -> template_universe_comparison ->\n      (kername -> bool) -> (Sort.t -> bool) -> (universes_decl -> Instance.t\n      -> bool) -> K.context -> K.term -> K.term -> (unit -> bool option\n      partial) -> bool option partial *"]
+     let share_ln_cumul = Ln_declaration_memo.cumulative
++    let cong_mode = try int_of_string (Sys.getenv "DBG_CONG") with _ -> 0
++    let cong_depth = try int_of_string (Sys.getenv "DBG_CONGD") with _ -> 8
++    let cong_ok = ref 0 and cong_fail = ref 0 and cong_top = ref 0 and cong_leaf = ref 0
++    let () = at_exit (fun () -> Printf.eprintf "CONG mode=%d top_ok=%d ok=%d fail=%d leaf=%d\n%!" cong_mode !cong_top !cong_ok !cong_fail !cong_leaf)
++    let cong_same (t : Ast.term) (u : Ast.term) =
++      match t, u with
++      | Ast.Rocq_tApp (_, _, f, a1), Ast.Rocq_tApp (_, _, g, a2) when Stdlib.List.length a1 = Stdlib.List.length a2 ->
++        (match f, g with
++         | Ast.Rocq_tConst (_, _, k1, u1), Ast.Rocq_tConst (_, _, k2, u2) -> if k1 = k2 && u1 = u2 then Some (a1, a2) else None
++         | Ast.Rocq_tInd (_, _, k1, u1), Ast.Rocq_tInd (_, _, k2, u2) when cong_mode land 2 = 0 -> if k1 = k2 && u1 = u2 then Some (a1, a2) else None
++         | Ast.Rocq_tConstruct (_, _, k1, n1, u1), Ast.Rocq_tConstruct (_, _, k2, n2, u2) when cong_mode land 2 = 0 -> if k1 = k2 && n1 = n2 && u1 = u2 then Some (a1, a2) else None
++         | _ -> None)
++      | _ -> None
++    let rec cong_kind (t : Ast.term) = match t with
++      | Ast.Rocq_tApp (_, _, f, a) -> Printf.sprintf "App(%s,%d)" (cong_kind f) (Stdlib.List.length a)
++      | Ast.Rocq_tConst (_, _, k, _) -> Printf.sprintf "C%x" (Hashtbl.hash k land 0xffff)
++      | Ast.Rocq_tInd (_, _, k, _) -> Printf.sprintf "I%x" (Hashtbl.hash k land 0xffff)
++      | Ast.Rocq_tConstruct (_, _, k, _, _) -> Printf.sprintf "K%x" (Hashtbl.hash k land 0xffff)
++      | Ast.Rocq_tProd _ -> "Prod" | Ast.Rocq_tLambda _ -> "Lam" | Ast.Rocq_tLetIn _ -> "Let"
++      | Ast.Rocq_tRel _ -> "Rel" | Ast.Rocq_tProj _ -> "Proj" | _ -> "?"
++    let cong_tr = cong_mode land 4 <> 0
++    let rec cong_desc run depth l (t : Ast.term) (u : Ast.term) : bool =
++      let run l t u = if cong_tr then Printf.eprintf "CLEAF d=%d %s | %s\n%!" depth (cong_kind t) (cong_kind u);
++        let r = run l t u in (if cong_tr then Printf.eprintf "CLEAF= %b\n%!" r); r in
++      t == u ||
++      (match (if depth > 0 then cong_same t u else None) with
++       | Some (a1, a2) ->
++         if Stdlib.List.for_all2 (cong_desc run (depth - 1) l) a1 a2 then (incr cong_ok; true)
++         else (incr cong_fail; incr cong_leaf; run l t u)
++       | None -> incr cong_leaf; run l t u)
++    let cong_conv bit run conv l t u =
++      if cong_mode land 8 = 0 || cong_mode land bit <> 0 then conv l t u else
++      let early = { Partial.defined = Util.Rocq_mkprop; Partial.value = (fun _ ->
++             ((if cong_tr then Printf.eprintf "CSORT %s | %s\n%!" (cong_kind (Obj.magic t)) (cong_kind (Obj.magic u))); true) &&
++             (match cong_same (Obj.magic t) (Obj.magic u) with
++              | Some (a1, a2) -> Stdlib.List.for_all2 (cong_desc run cong_depth (Obj.magic l)) a1 a2
++              | None -> false)) } in
++      p_bind early (fun fired -> if fired then (incr cong_top; p_ret (Some true)) else conv l t u)
+     [@@@ocaml.text
+       " val run_short_sorted_cumul :\n      nat -> Env.global_declarations -> template_universe_comparison ->\n      (kername -> bool) -> (Sort.t -> bool) -> (universes_decl -> Instance.t\n      -> bool) -> K.context -> K.term -> K.term -> bool option partial *"]
+     let run_short_sorted_cumul fuel declarations universes unfolds valid_sort
+       valid_instance locals lhs rhs =
++      Dbg.wrap "run_short_sorted_cumul" (Stdlib.List.length (Obj.magic locals)) (Obj.repr lhs) (Some (Obj.repr rhs)) @@
+       share_ln_cumul fuel declarations universes unfolds valid_sort
+         valid_instance locals lhs rhs
+         (fun _ ->
++           let run l t u =
++             (Obj.magic ((memo_run_request fuel declarations universes unfolds valid_sort valid_instance
++               (TemplateLNKernelConversion.TemplateLNKernelConversion.Rocq_comparison_request
++                 (TemplateLNKernelConversion.TemplateLNKernelConversion.Rocq_compare (l, Obj.magic t, Obj.magic u)))).Partial.value (Obj.repr 0)) : bool option) = Some true in
++           let early = { Partial.defined = Util.Rocq_mkprop; Partial.value = (fun _ ->
++             cong_mode land 1 <> 0 &&
++             ((if cong_tr then Printf.eprintf "CTOP2 %s | %s\n%!" (cong_kind (Obj.magic lhs)) (cong_kind (Obj.magic rhs))); true) &&
++             (match cong_same (Obj.magic lhs) (Obj.magic rhs) with
++              | Some (a1, a2) -> Stdlib.List.for_all2 (cong_desc run cong_depth (Obj.magic locals)) a1 a2
++              | None -> false)) } in
++           p_bind early (fun fired -> if fired then (incr cong_top; p_ret (Some true)) else
+            computational_pfix
+              (TemplateLNKernelConversion.TemplateLNKernelConversion.cumul_step_with
+                 universes
+                 (TemplateLNKernelConversion.TemplateLNKernelConversion.expose_cached
+                    declarations universes unfolds)
+-                (Obj.magic run_short_sorted fuel declarations universes
+-                   unfolds valid_sort valid_instance))
++                (Obj.magic cong_conv 16 run (run_short_sorted fuel declarations universes
++                   unfolds valid_sort valid_instance)))
+              {
+                TemplateLNKernelConversion.TemplateLNKernelConversion.cumul_locals
+                  = (Obj.magic locals);
+@@ -1218,7 +1943,7 @@
+                  = (Obj.magic lhs);
+                TemplateLNKernelConversion.TemplateLNKernelConversion.cumul_right
+                  = (Obj.magic rhs)
+-             })
++             }))
+     [@@@ocaml.text
+       " val comparison_recall :\n      nat -> Env.global_declarations -> template_universe_comparison ->\n      (kername -> bool) -> (Sort.t -> bool) -> (universes_decl -> Instance.t\n      -> bool) -> K.context -> K.term -> K.term -> bool *"]
+     let comparison_recall fuel declarations universes unfolds valid_sort
+@@ -1246,6 +1971,7 @@
+       function
+       | (request, m) ->
+           let (entries, memo) = m in
++          TemplateLNKernelConversion.TemplateLNKernelConversion.dbg_request "M:" request;
+           (match request with
+            | TemplateLNKernelConversion.TemplateLNKernelConversion.Rocq_comparison_request
+                q0 ->
+@@ -1340,6 +2066,7 @@
+                       (shortcut_step fuel (Obj.magic declarations) universes
+                          unfolds valid_sort valid_instance req)
+                       (entries, memo) (fun x -> fun x0 -> (x, x0))))
++    let hinted_kernel_step fuel declarations universes unfolds valid_sort valid_instance hint = dbg_memo_wrap (if Dbg.ld_mode land 1 <> 0 then ld_wrap declarations universes unfolds valid_sort valid_instance (hinted_kernel_step fuel declarations universes unfolds valid_sort valid_instance hint) else if Dbg.fo_mode <> 0 then fo_wrap declarations universes (hinted_kernel_step fuel declarations universes unfolds valid_sort valid_instance hint) else dbg_lazy_wrap ~probe:((if Dbg.memo_mode land 16 <> 0 then kc_probe2 else kc_probe) declarations universes unfolds) (hinted_kernel_step fuel declarations universes unfolds valid_sort valid_instance hint))
+     [@@@ocaml.text
+       " val hinted_run_request :\n      nat -> Env.global_declarations -> template_universe_comparison ->\n      (kername -> bool) -> (Sort.t -> bool) -> (universes_decl -> Instance.t\n      -> bool) -> close_memo ->\n      TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_request ->\n      TemplateLNKernelConversion.TemplateLNKernelConversion.kernel_response\n      partial *"]
+     let hinted_run_request fuel declarations universes unfolds valid_sort
+@@ -1353,21 +2080,33 @@
+       " val run_short_sorted_cumul_hinted :\n      nat -> Env.global_declarations -> template_universe_comparison ->\n      (kername -> bool) -> (Sort.t -> bool) -> (universes_decl -> Instance.t\n      -> bool) -> close_memo -> K.context -> K.term -> K.term -> bool option\n      partial *"]
+     let run_short_sorted_cumul_hinted fuel declarations universes unfolds
+       valid_sort valid_instance hint locals lhs rhs =
++      Dbg.wrap "run_short_sorted_cumul_hinted" (Stdlib.List.length (Obj.magic locals)) (Obj.repr lhs) (Some (Obj.repr rhs)) @@
+       share_ln_cumul fuel declarations universes unfolds valid_sort
+         valid_instance locals lhs rhs
+         (fun _ ->
++           let run l t u =
++             (Obj.magic ((hinted_run_request fuel declarations universes unfolds valid_sort valid_instance hint
++               (TemplateLNKernelConversion.TemplateLNKernelConversion.Rocq_comparison_request
++                 (TemplateLNKernelConversion.TemplateLNKernelConversion.Rocq_compare (l, Obj.magic t, Obj.magic u)))).Partial.value (Obj.repr 0)) : bool option) = Some true in
++           let early = { Partial.defined = Util.Rocq_mkprop; Partial.value = (fun _ ->
++             cong_mode land 1 <> 0 &&
++             ((if cong_tr then Printf.eprintf "CTOP %s | %s\n%!" (cong_kind (Obj.magic lhs)) (cong_kind (Obj.magic rhs))); true) &&
++             (match cong_same (Obj.magic lhs) (Obj.magic rhs) with
++              | Some (a1, a2) -> Stdlib.List.for_all2 (cong_desc run cong_depth (Obj.magic locals)) a1 a2
++              | None -> false)) } in
++           p_bind early (fun fired -> if fired then (incr cong_top; p_ret (Some true)) else
+            computational_pfix
+              (TemplateLNKernelConversion.TemplateLNKernelConversion.cumul_step_with
+                 universes
+                 (TemplateLNKernelConversion.TemplateLNKernelConversion.expose_cached
+                    declarations universes unfolds)
+-                (fun locals0 ->
++                (Obj.magic cong_conv 32 run (fun locals0 ->
+                    fun lhs0 ->
+                      fun rhs0 ->
+                        Obj.magic hinted_run_request fuel declarations
+                          universes unfolds valid_sort valid_instance hint
+                          (TemplateLNKernelConversion.TemplateLNKernelConversion.Rocq_sorted_comparison_request
+-                            (locals0, lhs0, rhs0))))
++                            (locals0, lhs0, rhs0)))))
+              {
+                TemplateLNKernelConversion.TemplateLNKernelConversion.cumul_locals
+                  = (Obj.magic locals);
+@@ -1375,5 +2114,5 @@
+                  = (Obj.magic lhs);
+                TemplateLNKernelConversion.TemplateLNKernelConversion.cumul_right
+                  = (Obj.magic rhs)
+-             })
++             }))
+   end
+--- a/declaration_progress.ml
++++ b/declaration_progress.ml
+@@ -1,3 +1,4 @@
++let () = Prof.touch ()
+ let destination = Sys.getenv_opt "ROCQ4ALL_PROGRESS_FILE"
+ let started = Unix.gettimeofday ()
+ let channel =
+@@ -48,7 +49,7 @@
+               let qualified_name =
+                 Byte_string.to_string (Kernames.string_of_kername name) in
+               let begin_time = Unix.gettimeofday () in
+-              emit "start" label qualified_name count 0.;
++              Dbg.memo_reset (); Dbg.fo_decl_reset (); Dbg.ld_decl_reset (); Dbg.cur_decl := qualified_name; Prof.hot := (Prof.contains qualified_name "instCommSemiringNNRat" && Prof.contains qualified_name "_proof_5"); emit "start" label qualified_name count 0.;
+               (let answer = run.Partial.value proof in
+                incr attempts;
+                (match completed answer with
+--- a/TemplateLNKernelConversion.mli
++++ b/TemplateLNKernelConversion.mli
+@@ -245,6 +245,7 @@
+     | Rocq_sorted_comparison_request of K.context * K.term * K.term 
+     | Rocq_exposure_request of K.context * relevance * K.term 
+   type kernel_response = __
++    val dbg_request : string -> kernel_request -> unit
+   type kernel_tree = (kernel_request, kernel_response, kernel_response) orec
+   val lift_comparison :
+     comparison_tree -> (kernel_request, kernel_response, bool option) orec
