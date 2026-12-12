@@ -25,6 +25,16 @@ let bridge_cache_hits = ref 0
 let bridge_cache_misses = ref 0
 let bridge_configurations = ref 0
 let cumul_calls = ref 0
+(* Prop <= Type at the cumulativity test of this unproved worker only: the
+   theory and the proved pipeline have no such rule.  Counted so a run shows
+   whether it was needed.  FAST_CHECKER_PROP_LE_TYPE=0 turns it off. *)
+let prop_le_type_enabled = Sys.getenv_opt "FAST_CHECKER_PROP_LE_TYPE" <> Some "0"
+let prop_le_type_uses = ref 0
+let prop_le_type (s : Universes.Sort.t) (s' : Universes.Sort.t) =
+  prop_le_type_enabled &&
+  (match s, s' with
+   | Universes.Sort.Rocq_sProp, Universes.Sort.Rocq_sType _ -> incr prop_le_type_uses; true
+   | _ -> false)
 let cumul_rejections = ref 0
 let declaration_name = ref None
 
@@ -1312,7 +1322,8 @@ and leq a b =
   deq a b ||
   (let a' = whnf a and b' = whnf b in
    match a'.n, b'.n with
-   | Sort s, Sort s' -> (univ ()).TC.template_sort_leq s s' = Some true
+   | Sort s, Sort s' ->
+     (univ ()).TC.template_sort_leq s s' = Some true || prop_le_type s s'
    | Prod (r, d, c), Prod (r', d', c') ->
      r = r' && deq d d' && (let x = new_tfvar r' d' None in leq (inst [| x |] c) (inst [| x |] c'))
    | _ -> false)
@@ -1491,6 +1502,8 @@ let () = if Mode.register_nat then at_exit (fun () ->
   if !strict_inference then
     Printf.eprintf "fast_checker LN inference calls=%d hits=%d misses=%d configurations=%d\n%!"
       !bridge_calls !bridge_cache_hits !bridge_cache_misses !bridge_configurations;
+  if !prop_le_type_uses > 0 then
+    Printf.eprintf "fast_checker Prop<=Type uses=%d\n%!" !prop_le_type_uses;
   if !cumul_calls > 0 then
     Printf.eprintf "fast_checker LN cumulativity calls=%d rejected=%d\n%!"
       !cumul_calls !cumul_rejections;
