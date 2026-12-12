@@ -192,6 +192,15 @@ Example scalar_nominations_require_closed_operands :
   H.scalar_pair (operation ty ty) (apply_id ty) = None.
 Proof. repeat split; reflexivity. Qed.
 
+Local Definition under_lambda := H.lambda_with [] template_exact_universes
+  (fun Γ t u => match Γ, t with [_], Ast.tRel 0 => Ast.isApp u | _, _ => false end) [].
+
+Example lambda_comparison_checks_bodies_in_extended_context :
+  under_lambda identity (Ast.tLambda label ty call_identity) = true /\
+  under_lambda (Ast.tLambda label ty call_identity) identity = false /\
+  under_lambda identity call_identity = false.
+Proof. repeat split; reflexivity. Qed.
+
 End BetaSpineTests.
 
 Example comparison_exposes_a_global_definition_at_the_head :

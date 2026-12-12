@@ -70,10 +70,18 @@ Definition same_spine_head (t u : Ast.term) : bool :=
 
 (** Both sides evaluated by [ev], then compared syntactically or by the
     neutral step with arguments compared by [cmp]. *)
+(** A projected function can expose two lambdas differing only in
+    coercions inside their bodies. Reuse the kernel's binder request,
+    including its extended context, before reducing the enclosing term. *)
+Definition lambda_with (cmp : Ast.Env.context -> Ast.term -> Ast.term -> bool) Γ t u :=
+  Ast.isLambda t && Ast.isLambda u &&
+  answered_true (answer_tree cmp (fun _ _ _ => false)
+    (Untyped.head_step declarations universes Γ t u)).
+
 Definition evaluated_compare (ev : Ast.Env.context -> Ast.term -> option Ast.term)
     (cmp : Ast.Env.context -> Ast.term -> Ast.term -> bool) Γ t u : bool :=
   match ev Γ t, ev Γ u with
-  | Some w, Some w' => template_partial_shortcut w w' || neutral_with cmp Γ w w'
+  | Some w, Some w' => template_partial_shortcut w w' || lambda_with cmp Γ w w' || neutral_with cmp Γ w w'
   | _, _ => false
   end.
 
@@ -427,6 +435,21 @@ Context (eval : Ast.Env.context -> Ast.term -> option Ast.term)
   (peek : Ast.Env.context -> Ast.term -> option Ast.term)
   (peek_ok : eval_sound (Σ := Σ) peek).
 
+Lemma lambda_with_sound cmp
+  (cmp_ok : forall Γ t u, cmp Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true)) Γ t u :
+  lambda_with declarations universes cmp Γ t u = true ->
+  comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  unfold lambda_with. intros result.
+  apply andb_true_iff in result as [both answer].
+  apply andb_true_iff in both as [lhs _].
+  apply (lambda_head_sound wfΣ hInj hHeads hNorm hComparison
+    (declarations := declarations) (backend := completed)).
+  - rewrite lhs. reflexivity.
+  - destruct (answer_tree _ _ _) as [[[|]|]|] eqn:run; try discriminate answer.
+    exact (answer_tree_sound _ (fun _ _ _ => false) cmp_ok (fun _ _ _ e => False_rect _ (diff_false_true e)) _ _ run).
+Qed.
+
 Lemma evaluated_compare_sound ev (ev_ok : eval_sound (Σ := Σ) ev) cmp
   (cmp_ok : forall Γ t u, cmp Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true)) Γ t u :
   evaluated_compare declarations universes ev cmp Γ t u = true ->
@@ -439,7 +462,9 @@ Proof.
   + rewrite <- left. exact (proj1 (ev_ok Γ t)).
   + rewrite <- right. exact (proj1 (ev_ok Γ u)).
   + apply orb_true_iff in answered as [same|neutral].
-    * exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ same).
+    * apply orb_true_iff in same as [same|lambda].
+      -- exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ same).
+      -- exact (lambda_with_sound _ cmp_ok Γ w w' lambda).
     * exact (neutral_with_sound _ cmp_ok Γ w w' neutral).
 Qed.
 
