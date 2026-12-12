@@ -1,8 +1,125 @@
 # Rocq4All
 
-Rocq4All is a verified checker for the type theory of Lean, developed in Rocq
-on top of a fork of [MetaRocq](https://github.com/MetaRocq/metarocq). Its
-syntax is fully annotated: each node carries the data its typing rule needs,
+Rocq4All is a verified type checker for the type theories of
+[Lean](https://lean-lang.org/) and [Rocq](https://rocq-prover.org/),
+developed in Rocq on top of a fork of
+[MetaRocq](https://github.com/MetaRocq/metarocq) [[POPL 2020](#ref-popl-2020)].
+
+## Scientific contributors
+
+Thiago Felicissimo, Yannick Forster, Thomas Lamiaux, Meven Lennon-Bertrand,
+Yann Leray, Kenji Maillard, Matthieu Sozeau, Nicolas Tabareau, Éric Tanter,
+Théo Winterhalter
+
+## Sponsorship
+
+This work was supported by [Galilei Labs](https://galilei.com).
+
+Rocq4All builds on many years of academic research on the metatheory of proof
+assistants, notably in the MetaRocq project and in the Gallinette team at
+Inria. Galilei Labs' support made it possible to turn these results into a
+certified, modular kernel that checks real-world libraries such as Mathlib and
+CSLib, and to make it available to both the Rocq and Lean communities.
+
+## Overview
+
+Proof assistants such as Rocq and Lean ultimately trust a small kernel: the
+type checker that validates every proof. Recent soundness bugs have shown that
+these kernels, and the theories they implement, deserve more scrutiny
+[[Stérin 2026](#ref-sterin-2026); [de Moura 2026a](#ref-moura-2026a);
+[de Moura 2026b](#ref-moura-2026b)]. Rocq4All answers the question *who checks
+the checker?* with a type checker whose specification, implementation and
+correctness proofs are all developed in Rocq.
+
+The development follows four steps:
+
+1. Start from a fully annotated, "paranoid" presentation of the type theory
+   [[POPL 2023](#ref-popl-2023); [ESOP 2024](#ref-esop-2024);
+   [LICS 2026](#ref-lics-2026); [POPL 2027](#ref-popl-2027)], in which typed
+   conversion is syntax-directed and the metatheory is straightforward to
+   establish ([`pcuic`](pcuic)).
+2. Prove consistency with a model in set theory ([`setmodel`](setmodel)).
+3. Show that declarative conversion is equivalent to comparing typed, eta-long
+   normal forms ([`pcuic/theories/Conversion`](pcuic/theories/Conversion)),
+   then move to a much less annotated syntax checked by bidirectional typing
+   ([`safechecker/theories/template-typechecker`](safechecker/theories/template-typechecker)).
+4. Derive an efficient checker, with optimisations justified by invariants
+   proved on the annotated syntax ([`safechecker`](safechecker)).
+
+The resulting checker is proved both **sound** (it never accepts an ill-typed
+term) and **complete** (it never rejects a well-typed one), so every
+optimisation is guaranteed to accept exactly the same terms as before. It is
+modular enough to cover the variants of the theory used by Rocq and Lean.
+Extracted to OCaml, it reads Lean exports directly and checks all of
+[Mathlib](https://github.com/leanprover-community/mathlib4) and
+[CSLib](https://github.com/leanprover/cslib). On the Rocq side, it checks its
+own proofs of soundness and completeness.
+
+## The type theory
+
+### Universes
+
+Universe levels are fully algebraic: successor and `max` may appear anywhere.
+They are compared with the algorithm of Bezem and Coquand
+[[TCS 2022](#ref-tcs-2022)], fully formalised by Matthieu Sozeau. This
+presentation subsumes both Lean's and Rocq's universe hierarchies.
+
+### Typed conversion
+
+Unlike in MetaRocq, conversion is typed. Typing and conversion are then
+mutually defined, which is usually a major bottleneck when formalising the
+metatheory. Specifying them together as a nested inductive type avoids much of
+this extra work.
+
+### Typing
+
+The typing rules follow our recent paper [[POPL 2027](#ref-popl-2027)], on top
+of MetaRocq's original specification. The main additions are:
+
+- `SProp`, the universe of definitionally proof-irrelevant propositions;
+- an equality type in `SProp` that can be eliminated into any motive;
+- an accessibility predicate in `SProp` whose fixpoints do not compute, as
+  advocated in [[LICS 2026](#ref-lics-2026)].
+
+### Extensionality
+
+Conversion includes eta rules for functions and for records, including empty
+records.
+
+### Inductive types
+
+Inductive types can be mutual and nested. Positivity is an abstract criterion
+checked on whole mutual blocks, and nested inductive types are justified in
+the set model through an encoding into mutual ones. Inductive types are
+eliminated by pattern matching and fixpoints, whose termination is ensured by
+a structural guard condition. Lean's recursors, including the eliminators of
+nested inductive types, are translated to such fixpoints.
+
+### Universe polymorphism and cumulativity
+
+Constants and inductive types can be universe-polymorphic. Inductive types can
+also be cumulative, as in Rocq [[FSCD 2018](#ref-fscd-2018)], with a variance
+annotation on each universe; Lean's inductive types carry none.
+
+### Records and projections
+
+Records come with primitive projections, which Lean's structure projections
+are translated to. Together with eta for records, this gives the usual
+definitional behaviour of structures in both systems.
+
+### Quotients
+
+Lean's quotient types are supported, with their two computation rules
+(`Quot.lift` and `Quot.ind` applied to `Quot.mk`).
+
+### Features beyond CIC
+
+Rocq4All supports Lean's native natural numbers and strings, as well as Rocq's
+primitive types.
+
+## Implementation notes
+
+The syntax is fully annotated: each node carries the data its typing rule needs,
 so conversion is typed and syntax-directed. The extracted environment checker
 reads Lean exports directly through the
 [Lean-to-Template importer](tools/lean-template-import/README.md).
@@ -218,12 +335,6 @@ building. In particular, `export/_RocqProject` must contain the binding
 global mode, which expects dependency libraries to be installed; it does not
 use the sibling source directories.
 
-## Documentation
-
-- [Lean typing and conversion](docs/lean-typing-theory/README.md): a ten-page PDF with rules and proof sketches, documenting revision `5582ad983`.
-- [PLAN.md](PLAN.md): proved results and the open assumptions.
-- [TO_REVIEW.md](TO_REVIEW.md): specification choices awaiting review.
-
 ## Credits
 
 Rocq4All is derived from MetaRocq, whose authors hold the copyright of the
@@ -348,3 +459,17 @@ exact construction inputs to keep identity stable. Pure `direct_cast_view`
 results use separate bounded weak sharing. Neither term-inference results nor
 conversion answers are cached. Unknown function schemas fail before native
 rewriting; locally shadowed helpers retain their implementation.
+
+
+## References
+
+- <a id="ref-fscd-2018"></a>[FSCD 2018] Amin Timany and Matthieu Sozeau. [Cumulative Inductive Types in Coq](https://inria.hal.science/hal-01952037v1). *FSCD 2018*.
+- <a id="ref-popl-2020"></a>[POPL 2020] Matthieu Sozeau, Simon Boulier, Yannick Forster, Nicolas Tabareau and Théo Winterhalter. [Coq Coq Correct! Verification of Type Checking and Erasure for Coq, in Coq](https://doi.org/10.1145/3371076). *POPL 2020*.
+- <a id="ref-tcs-2022"></a>[TCS 2022] Marc Bezem and Thierry Coquand. [Loop-checking and the uniform word problem for join-semilattices with an inflationary endomorphism](https://doi.org/10.1016/j.tcs.2022.01.017). *Theoretical Computer Science* 913, 2022.
+- <a id="ref-popl-2023"></a>[POPL 2023] Loïc Pujet and Nicolas Tabareau. [Impredicative Observational Equality](https://hal.science/hal-03857705). *POPL 2023*.
+- <a id="ref-esop-2024"></a>[ESOP 2024] Loïc Pujet and Nicolas Tabareau. [Observational Equality Meets CIC](https://hal.science/hal-04535982). *ESOP 2024*.
+- <a id="ref-lics-2026"></a>[LICS 2026] Thiago Felicissimo, Yann Leray, Loïc Pujet, Nicolas Tabareau, Éric Tanter and Théo Winterhalter. [Definitional Proof Irrelevance Made Accessible](https://hal.science/hal-05474391). *LICS 2026*.
+- <a id="ref-popl-2027"></a>[POPL 2027] Thiago Felicissimo, Rafael Bocquet, Kenji Maillard, Nicolas Tabareau, Éric Tanter and Théo Winterhalter. [Consolidating Equality in a Proof Irrelevant Universe](https://inria.hal.science/hal-05688985). *POPL 2027*, to appear.
+- <a id="ref-sterin-2026"></a>[Stérin 2026] Tristan Stérin. [In search of falsehood](https://tristan.st/blog/in_search_of_falsehood). Blog post, March 2026.
+- <a id="ref-moura-2026a"></a>[de Moura 2026a] Leonardo de Moura. [Postmortem for Kernel Soundness Bug #14576](https://leodemoura.github.io/blog/2026-8-1-postmortem-for-kernel-soundness-bug-14576/). Blog post, August 2026.
+- <a id="ref-moura-2026b"></a>[de Moura 2026b] Leonardo de Moura. [Postmortem for the Kernel Soundness Bug Hunt](https://leodemoura.github.io/blog/2026-8-24-postmortem-for-the-kernel-soundness-bug-hunt/). Blog post, August 2026.
