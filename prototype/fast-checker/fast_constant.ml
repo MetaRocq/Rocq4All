@@ -32,6 +32,16 @@ let prop_le_type_enabled = Sys.getenv_opt "FAST_CHECKER_PROP_LE_TYPE" <> Some "0
 let prop_le_type_uses = ref 0
 let unit_case_enabled = Sys.getenv_opt "FAST_CHECKER_UNIT_CASE" <> Some "0"
 let unit_case_uses = ref 0
+let case_masked_enabled = Sys.getenv_opt "FAST_CHECKER_CASE_MASKED" <> Some "0"
+let case_masked_uses = ref 0
+(* OFF by default (FAST_CHECKER_DECLARED_VARIANCE=1 turns it on): compare the
+   instances of Ind and Construct (and of matches) with the variance declared
+   in the export even when the theory installs no mask for the inductive
+   (its "movable" criterion fails, e.g. a constructor field of type P -> Q).
+   Rocq compares such template polymorphic inductives with no instance at
+   all, but the declared variance is not verified by anything here. *)
+let declared_variance_enabled = Sys.getenv_opt "FAST_CHECKER_DECLARED_VARIANCE" = Some "1"
+let declared_variance_uses = ref 0
 let prop_le_type (s : Universes.Sort.t) (s' : Universes.Sort.t) =
   prop_le_type_enabled &&
   (match s, s' with
@@ -334,6 +344,18 @@ let lookup_ind (ind : inductive) =
   match Hashtbl.find_opt ind_tbl ind.inductive_mind with
   | None -> None
   | Some m -> (match Stdlib.List.nth_opt m.E.ind_bodies (int_of_nat ind.inductive_ind) with Some o -> Some (m, o) | None -> None)
+
+(* See declared_variance_enabled: false unless that switch is set. *)
+let declared_variance_cmp ind u v =
+  declared_variance_enabled &&
+  (match lookup_ind ind with
+   | Some (md, _) ->
+     (match md.E.ind_variance with
+      | Some var ->
+        (univ ()).TC.template_instance_compare u (TC.template_blend_instance var u v) = Some true
+        && (incr declared_variance_uses; true)
+      | None -> false)
+   | None -> false)
 
 (* ---------- translation from Template terms ---------- *)
 module Term_hash_table = Hashtbl.Make (struct
@@ -669,7 +691,8 @@ and whnf_core_step t =
     let d' = whnf d in
     (match ctor_view d' with
      | Some (ind, k, u, args) when ind = ci.ci_ind ->
-       let ok = match u with None -> true | Some u -> TC.template_masked_compare (univ ()) ind u pu = Some true in
+       let ok = match u with None -> true | Some u -> TC.template_masked_compare (univ ()) ind u pu = Some true
+                                                     || declared_variance_cmp ind u pu in
        if not ok || k >= Array.length brs then t else begin
          let npar = if u = None then 0 else int_of_nat ci.ci_npar in
          let (bc, body) = brs.(k) in
@@ -781,6 +804,7 @@ let eq_cache : (int * int, unit) Hashtbl.t = Hashtbl.create 1024
 let neq_cache : (int * int, unit) Hashtbl.t = Hashtbl.create 1024
 let inst_cmp u v = u = v || (univ ()).TC.template_instance_compare u v = Some true
 let masked ind u v = u = v || TC.template_masked_compare (univ ()) ind u v = Some true
+  || declared_variance_cmp ind u v
 let for_all2a f a b = Array.length a = Array.length b && (let rec go i = i >= Array.length a || (f a.(i) b.(i) && go (i + 1)) in go 0)
 let debug = Sys.getenv_opt "R160DEBUG" <> None
 let rec pp d (t : t) : string =
@@ -904,8 +928,17 @@ and finish t s =
    | Proj (p, a), Proj (p', b) -> p = p' && deq a b
    | App (f, a), App (g, b) -> Array.length a = Array.length b && (f == g || finish f g) && for_all2a deq a b
    | Case (ci, u, ps, pc, r, inv, d, brs), Case (ci', u', ps', pc', r', inv', d', brs') ->
-     ci = ci' && inst_cmp u u' && for_all2a deq ps ps' &&
-     (match inv, inv' with None, None -> true | Some a, Some b -> for_all2a deq a b | _ -> false) &&
+     (* The instance of a match on an inductive with a variance is compared
+        as the instances of Ind and Construct are (and as iota does): up to
+        the variance mask.  Rocq exports give template polymorphic types
+        (eq, list, sig) an instance with irrelevant variance, so two matches
+        on eq at different levels must agree.  FAST_CHECKER_CASE_MASKED=0
+        restores the exact comparison. *)
+     let dbg m b = if faildbg && not b then Printf.eprintf "R160 CASE %s fails\n%!" m; b in
+     dbg "ci" (ci = ci') &&
+     dbg "instance" (inst_cmp u u' || (case_masked_enabled && masked ci.ci_ind u u' && (incr case_masked_uses; true))) &&
+     dbg "params" (for_all2a deq ps ps') &&
+     dbg "inv" (match inv, inv' with None, None -> true | Some a, Some b -> for_all2a deq a b | _ -> false) &&
      deq d d' && Array.length pc = Array.length pc' &&
      (let fv = fresh (Array.map rel_of pc) in let su = rev_sub fv 0 in deq (inst su r) (inst su r')) &&
      for_all2a (fun (c, b) (c', b') -> Array.length c = Array.length c' &&
@@ -1150,7 +1183,10 @@ and infer_step context t =
     (match cinfo c with
      | None -> reject "unknown constant"
      | Some ci ->
-       if not (!cur_vi (Obj.repr ci.cb.E.cst_universes) u) then reject "constant instance";
+       if not (!cur_vi (Obj.repr ci.cb.E.cst_universes) u) then begin
+         if debug then Printf.eprintf "R160 DBG constant instance seq=%d constant=%s instance_length=%d\n%!"
+             !decl_seq (Byte_string.to_string (string_of_kername ci.kn)) (Stdlib.List.length u);
+         reject "constant instance" end;
        (match Hashtbl.find_opt types (c, u) with
         | Some r -> r
         | None ->
@@ -1516,6 +1552,10 @@ let () = if Mode.register_nat then at_exit (fun () ->
       !bridge_calls !bridge_cache_hits !bridge_cache_misses !bridge_configurations;
   if !unit_case_uses > 0 then
     Printf.eprintf "fast_checker unit-like case uses=%d\n%!" !unit_case_uses;
+  if !declared_variance_uses > 0 then
+    Printf.eprintf "fast_checker declared variance uses=%d\n%!" !declared_variance_uses;
+  if !case_masked_uses > 0 then
+    Printf.eprintf "fast_checker masked case instance uses=%d\n%!" !case_masked_uses;
   if !prop_le_type_uses > 0 then
     Printf.eprintf "fast_checker Prop<=Type uses=%d\n%!" !prop_le_type_uses;
   if !cumul_calls > 0 then
