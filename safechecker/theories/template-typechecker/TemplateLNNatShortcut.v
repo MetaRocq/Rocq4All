@@ -71,8 +71,8 @@ Definition shortcut_carrier (t : Ast.term) : option inductive :=
   end.
 
 (** Two applications of the same constant to as many arguments, whose type
-    is an inductive type without parameters, such as the Boolean decision
-    procedures of reflective proofs or the integer evaluations of linear
+    can be an indexed family such as [BitVec n], a Boolean decision
+    procedure of a reflective proof or the integer evaluation of linear
     combinations.  The reference validation infers the type of the left side
     and checks the right side against it. *)
 Fixpoint shortcut_codomain (arity : nat) (type : Ast.term) : option Ast.term :=
@@ -87,6 +87,8 @@ Definition shortcut_inductive_head declarations (kn : kername) (arity : nat) : b
   | Some (Ast.Env.ConstantDecl body) =>
       match shortcut_codomain arity body.(Ast.Env.cst_type) with
       | Some (Ast.tInd _ []) => true
+      | Some (Ast.tApp (Ast.tInd _ _) _)
+      | Some (Ast.tApp (Ast.tConst _ _) _) => true
       | Some (Ast.tRel _) => true
       | _ => false
       end

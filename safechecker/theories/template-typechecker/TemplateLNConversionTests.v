@@ -162,6 +162,24 @@ Example compare_inside_closed_constructor :
   compare_closed (apply_id (wrap ty)) (wrap (apply_id identity)) = false /\
   H.constructor_pair (apply_id (wrap ty)) (wrap (Ast.tRel 0)) = false.
 Proof. repeat split; reflexivity. Qed.
+Module N := TemplateLNNatShortcut.TemplateLNNatShortcut.
+
+Local Definition indexed_env family : Ast.Env.global_declarations :=
+  [(global_key, Ast.Env.ConstantDecl
+    {| Ast.Env.cst_type := Ast.tProd label ty (Ast.tApp family [Ast.tRel 0]);
+       Ast.Env.cst_body := None;
+       Ast.Env.cst_universes := Monomorphic_ctx;
+       Ast.Env.cst_relevance := Relevant;
+       Ast.Env.cst_quot := None;
+       Ast.Env.cst_height := 1;
+       Ast.Env.cst_abbrev := false; Ast.Env.cst_opaque := false |})].
+
+Example nominate_matching_applications_with_indexed_result :
+  N.shortcut_inductive_head (indexed_env (Ast.tInd (mkInd global_key 0) [])) global_key 1 = true /\
+  N.shortcut_inductive_head (indexed_env (Ast.tConst global_key [])) global_key 1 = true /\
+  N.shortcut_inductive_head (indexed_env (Ast.tRel 1)) global_key 1 = false /\
+  N.shortcut_inductive_head (indexed_env (Ast.tConst global_key [])) global_key 2 = false.
+Proof. repeat split; reflexivity. Qed.
 End BetaSpineTests.
 
 Example comparison_exposes_a_global_definition_at_the_head :
