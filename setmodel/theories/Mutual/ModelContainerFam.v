@@ -1251,4 +1251,90 @@ Proof.
 Qed.
 End QAcc2.
 
+(** ** Run 252, B1: a block under [N] lambdas in a family argument *)
+Definition lbind : Type := aname * sort * sort * term * term.
+
+Fixpoint lams (bs : list lbind) (b : term) : term :=
+  match bs with
+  | [] => b
+  | (na, sA, sB, D, Bt) :: bs => tLambda na sA sB D Bt (lams bs b)
+  end.
+
+Fixpoint pushs (l : list ZFSet) (γ : nat -> ZFSet) : nat -> ZFSet :=
+  match l with [] => γ | a :: l => pushs l (scons a γ) end.
+
+Lemma lamN_ext Ds f f' : (forall l, #|l| = #|Ds| -> f l ≡ f' l) -> lamN Ds f ≡ lamN Ds f'.
+Proof.
+  induction Ds as [|D Ds IH] in f, f' |- *; cbn; intros h; [exact (h [] eq_refl)|].
+  apply lam_ext; [reflexivity|]. intros a _. apply IH. intros l hl. apply h. cbn. now rewrite hl.
+Qed.
+
+Section QAccN.
+Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body) (n : nat) (w : valuation).
+
+Definition lbind_ok (bd : lbind) : Prop :=
+  let '(_, _, sB, D, _) := bd in Sort.is_propositional sB = false /\ no_ind_occ kn D = true.
+
+Fixpoint doms_eq (γ : nat -> ZFSet) (bs : list lbind) (Es : list ZFSet) : SProp :=
+  match bs, Es with
+  | [], [] => TrueS
+  | (_, _, _, D, _) :: bs, E :: Es => interp g0 w γ D ≡ E ∧ (forall a, doms_eq (scons a γ) bs Es)
+  | _, _ => FalseS
+  end.
+
+Lemma doms_eq_len γ bs Es : doms_eq γ bs Es -> #|bs| = #|Es|.
+Proof.
+  induction bs as [|[[[[na sA] sB] D] Bt] bs IH] in γ, Es |- *; destruct Es as [|E Es]; cbn;
+    intros h; [reflexivity|destruct h|destruct h|].
+  f_equal. exact (IH _ _ (match h with mkAndS _ h' => h' ∅ end)).
+Qed.
+
+Lemma Qop_lams X γ bs Es b : Forall lbind_ok bs -> doms_eq γ bs Es ->
+  Qop g0 kn mdecl w X γ (lams bs b) ≡ lamN Es (fun l => Qop g0 kn mdecl w X (pushs l γ) b).
+Proof.
+  induction bs as [|[[[[na sA] sB] D] Bt] bs IH] in γ, Es |- *; destruct Es as [|E Es]; cbn;
+    intros hok h; [reflexivity|destruct h|destruct h|].
+  destruct h as [eD h]. destruct (Forall_inv hok) as [hs hD].
+  unfold Qop. cbn [interp]. rewrite hs.
+  apply lam_ext; [exact (trans (Qop_free g0 kn mdecl w X γ D hD) eD)|].
+  intros a _. exact (IH (scons a γ) Es (Forall_inv_tail hok) (h a)).
+Qed.
+
+Context (ic : inductive) (uc : Instance.t) (hic : (inductive_mind ic == kn) = false)
+  (l1 l2 : list term) (hl1 : forallb (no_ind_occ kn) l1 = true) (hl2 : forallb (no_ind_occ kn) l2 = true)
+  (γ : nat -> ZFSet).
+Let idx := map (interp g0 w γ) (l1 ++ l2).
+Context (Ds : list ZFSet -> list ZFSet) (Es : list ZFSet) (hDs : Ds idx = Es)
+  (pk : list ZFSet -> ZFSet) (unpk : ZFSet -> list ZFSet) (hpk : forall l, #|l| = #|Es| -> unpk (pk l) ≡ l).
+
+Definition ΨN (b : term) (X : ZFSet -> ZFSet) (c : ZFSet) : ZFSet :=
+  Qop g0 kn mdecl w X (pushs (unpk c) γ) b.
+
+Lemma qacc_famN (cc : ccomp n (g0.(g_ind) ic uc w) (mkfamN #|l1| Ds pk)) bs b A2 B2 g2 :
+  Forall lbind_ok bs -> doms_eq γ bs Es ->
+  (forall c, AC.AccR n (fun X => ΨN b X c) A2 (B2 c) (g2 c)) ->
+  (forall c X, AC.TSp n X -> ΨN b X c ∈ 𝕍 n) ->
+  AC.AccR n (fun X => Qop g0 kn mdecl w X γ (tInd ic uc (l1 ++ lams bs b :: l2)))
+    (cc_A cc ⨯ A2) (cc_compB cc idx B2 g2) (cc_compG cc idx B2 g2).
+Proof.
+  intros hok eD ha hm.
+  refine (AccR_ext_T n _ _ _ _ _ _ (ccomp_comp cc idx (ΨN b) A2 B2 g2
+    (fun X hX c => hm c X hX) ha)).
+  intros X _. apply sym.
+  refine (trans (Qop_cont g0 kn mdecl w ic uc hic l1 l2 hl1 hl2 γ X _ (fun _ => ∅)
+    (fun _ _ => map (interp g0 w γ) l1 ++ Qop g0 kn mdecl w X γ (lams bs b) :: map (interp g0 w γ) l2)
+    eq_refl) _).
+  apply fequal. unfold mkfamN.
+  destruct (firstn_skipn_app (map (interp g0 w γ) l1) (map (interp g0 w γ) l2) #|l1|) as [h1 h2];
+    [now rewrite length_map|].
+  change (map (interp g0 w γ) (l1 ++ l2)) with idx.
+  assert (e : idx = map (interp g0 w γ) l1 ++ map (interp g0 w γ) l2) by (unfold idx; apply map_app).
+  rewrite e h1 h2. rewrite <- e. rewrite hDs.
+  refine (fequal (fun z => _ ++ z :: _) _).
+  refine (trans (Qop_lams X γ bs Es b hok eD) _).
+  apply lamN_ext. intros l hl. unfold ΨN.
+  exact (fequal (fun l => Qop g0 kn mdecl w X (pushs l γ) b) (sym (hpk l hl))).
+Qed.
+End QAccN.
+
 End ModelContainerFam.
