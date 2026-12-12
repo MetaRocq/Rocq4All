@@ -943,4 +943,48 @@ Proof.
   - intros vr i idecl u u' v v' args hv. discriminate.
 Qed.
 
+(** * Run 247, T3: [env_model] of the environment [list; rose]
+
+    Two applications of [env_model_cons] from the empty environment.  The
+    premise [wf Σ0] of [env_model_cons] is discharged for the empty global
+    environment with no universe constraints; the typeclass instances stay
+    as theorem arguments. *)
+
+Definition r_Σ0 : global_env := mk_global_env r_univs [] Retroknowledge.empty.
+
+Lemma r_Σ0_wf {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} : wf r_Σ0.
+Proof.
+  split; [|constructor]. constructor. split; [|split].
+  - intros c hc. cbn in hc. apply UnivConstraintSet.empty_spec in hc. destruct hc.
+  - intros l hl. cbn in hl. unfold global_levels in hl. apply LevelSet.union_spec in hl.
+    destruct hl as [hl|hl]; [cbn in hl; apply LevelSet.empty_spec in hl; destruct hl|].
+    apply LevelSet.singleton_spec in hl. subst l. reflexivity.
+  - exists {| valuation_mono := fun _ => 1%positive; valuation_poly := fun _ => 0 |}. intros c hc. apply UnivConstraintSet.empty_spec in hc. destruct hc.
+Qed.
+
+Lemma r_env0 {cf : checker_flags} : env_model (mk_global_env r_univs [] Retroknowledge.empty).
+Proof. constructor; try reflexivity; intros *; intros hc; exfalso; first [exact hc|exact (proj1 hc)]. Qed.
+
+Theorem list_env_model {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} :
+  env_model (mk_global_env r_univs [(list_kn, InductiveDecl list_mdecl)] Retroknowledge.empty).
+Proof.
+  refine (env_model_cons r_univs Retroknowledge.empty list_kn (InductiveDecl list_mdecl) [] r_Σ0
+            r_Σ0_wf eq_refl _ r_env0 _).
+  - constructor.
+  - split; [exact list_supported|exact list_block_ok].
+Qed.
+(** The environment [list; rose]: [rose] is nested through [list] at the
+    level of [list] itself, without the nested-to-mutual encoding. *)
+Theorem list_rose_env_model {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} :
+  env_model (mk_global_env r_univs [(rose_kn, InductiveDecl rose_mdecl); (list_kn, InductiveDecl list_mdecl)]
+               Retroknowledge.empty).
+Proof.
+  refine (env_model_cons r_univs Retroknowledge.empty rose_kn (InductiveDecl rose_mdecl) _ r_Σ0
+            r_Σ0_wf eq_refl _ list_env_model _).
+  - constructor; [|constructor]. cbn. discriminate.
+  - split; [exact rose_supported|exact rose_block_ok].
+Qed.
+
 End ModelBlockNTests.
