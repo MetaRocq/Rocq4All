@@ -189,7 +189,11 @@ Definition shortcut_nominate declarations lhs rhs :=
   | None =>
       match TemplateLNSameHeadShortcut.projected_pair lhs rhs with
       | Some kn => Some (true, oracle_natural (mkInd kn 0))
-      | None => shortcut_nominate_arithmetic declarations lhs rhs
+      | None =>
+          match TemplateLNSameHeadShortcut.scalar_pair lhs rhs with
+          | Some kn => Some (true, oracle_natural (mkInd kn 0))
+          | None => shortcut_nominate_arithmetic declarations lhs rhs
+          end
       end
   end.
 
@@ -313,7 +317,7 @@ Definition shortcut_check_over
   | None => p_ret None
   end.
 
-(** The check whose context validation is the first stage. *)
+(** The check with the fixed rejecting guard for context validation. *)
 Definition shortcut_check_with
     (answer : inductive -> oracle_flags -> Ast.Env.context -> Ast.term -> Ast.term -> bool)
     declarations universes valid_sort valid_instance :=

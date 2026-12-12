@@ -175,6 +175,32 @@ Fixpoint argument_compare (opened : bool) (fuel : nat) Γ t u : bool :=
         evaluated_compare peek (argument_compare opened fuel) Γ t u
   end).
 
+(** A machine-word expression can reduce to a constructor with an
+    unevaluated field. For example, taking a signed remainder may still
+    leave a natural-number computation inside [Int.ofNat]. Use the carrier
+    only to schedule the probe. The evaluator and congruence supply all
+    conversion evidence, even for an unrelated declaration with this name. *)
+Definition scalar_name (ind : inductive) :=
+  existsb (String.eqb ind.(inductive_mind).2)
+    ["[""Nat""]@0"%bs; "[""Int""]@0"%bs; "[""Fin""]@0"%bs; "[""BitVec""]@0"%bs;
+     "[""Int8""]@0"%bs; "[""Int16""]@0"%bs; "[""Int32""]@0"%bs; "[""Int64""]@0"%bs;
+     "[""UInt8""]@0"%bs; "[""UInt16""]@0"%bs; "[""UInt32""]@0"%bs; "[""UInt64""]@0"%bs;
+     "[""ISize""]@0"%bs; "[""USize""]@0"%bs].
+
+Definition scalar_arguments (args : list Ast.term) :=
+  match args with
+  | Ast.tInd ind _ :: _ | Ast.tApp (Ast.tInd ind _) _ :: _ => scalar_name ind
+  | _ => false
+  end.
+
+Definition scalar_pair (t u : Ast.term) : option kername :=
+  match t, u with
+  | Ast.tApp (Ast.tConst kn _) xs, Ast.tApp (Ast.tConst _ _) ys =>
+      if (scalar_arguments xs || scalar_arguments ys) && Ast.closedn 0 t && Ast.closedn 0 u
+      then Some kn else None
+  | _, _ => None
+  end.
+
 (** A closed arithmetic expression may expose a constructor whose field
     still needs computation, e.g. [2 ^ 16] versus [Nat.succ (toNat x)].
     As in the fast checker's comparison after weak-head reduction, compare
@@ -194,7 +220,8 @@ Definition spine_compare (fuel : nat) Γ t u : bool :=
   let cmp := argument_compare (same_spine_head t u) fuel in
   template_partial_shortcut t u ||
     (abbreviation_compare cmp Γ t u || neutral_with cmp Γ t u ||
-     (constructor_pair t u && evaluated_compare eval cmp Γ t u)).
+     ((constructor_pair t u || match scalar_pair t u with Some _ => true | None => false end)
+      && evaluated_compare eval cmp Γ t u)).
 End Comparison.
 
 (** Folding policy of the open evaluation: a constant is unfolded only when

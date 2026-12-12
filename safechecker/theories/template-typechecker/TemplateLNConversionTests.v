@@ -149,6 +149,7 @@ Example proof_argument_uses_declared_relevance :
   H.proof_argument (global_identity Relevant) [] call_identity = false /\
   H.proof_argument [] [] call_identity = false.
 Proof. repeat split; reflexivity. Qed.
+
 Local Definition wrap value := Ast.tApp (Ast.tConstruct (mkInd global_key 0) 0 []) [value].
 Local Definition apply_id value := Ast.tApp (Ast.tConst global_key []) [value].
 Local Definition compare_closed :=
@@ -162,6 +163,7 @@ Example compare_inside_closed_constructor :
   compare_closed (apply_id (wrap ty)) (wrap (apply_id identity)) = false /\
   H.constructor_pair (apply_id (wrap ty)) (wrap (Ast.tRel 0)) = false.
 Proof. repeat split; reflexivity. Qed.
+
 Module N := TemplateLNNatShortcut.TemplateLNNatShortcut.
 
 Local Definition indexed_env family : Ast.Env.global_declarations :=
@@ -180,6 +182,16 @@ Example nominate_matching_applications_with_indexed_result :
   N.shortcut_inductive_head (indexed_env (Ast.tRel 1)) global_key 1 = false /\
   N.shortcut_inductive_head (indexed_env (Ast.tConst global_key [])) global_key 2 = false.
 Proof. repeat split; reflexivity. Qed.
+Local Definition signed := Ast.tInd (mkInd (MPfile [], "[""Int32""]@0") 0) [].
+Local Definition operation carrier arg := Ast.tApp (Ast.tConst global_key []) [carrier; arg].
+
+Example scalar_nominations_require_closed_operands :
+  H.scalar_pair (operation signed ty) (apply_id ty) = Some global_key /\
+  H.scalar_pair (apply_id ty) (operation signed ty) = Some global_key /\
+  H.scalar_pair (operation signed ty) call_identity = None /\
+  H.scalar_pair (operation ty ty) (apply_id ty) = None.
+Proof. repeat split; reflexivity. Qed.
+
 End BetaSpineTests.
 
 Example comparison_exposes_a_global_definition_at_the_head :
