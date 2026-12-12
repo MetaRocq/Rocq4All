@@ -6,7 +6,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
 From MetaRocq.SetModel Require Import GuardShape SupportedSpec SupportedDec.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContainerInv.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContainerGen.
 
 (** * A rose-tree block, nested through a container, in the parallel records
     (run 242, T4; opt-in, [_RocqTests.in])
@@ -18,7 +18,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContaine
     container's least-tuple invariant ([container_inv]) and the block's own
     structural occurrence ([acc_of_mpos]). *)
 Module ModelBlockNTests (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelContainerInv.ModelContainerInv Z C.
+Include ModelContainerGen.ModelContainerGen Z C.
 Import L.
 Set Default Goal Selector "!".
 
@@ -522,11 +522,9 @@ Proof. split; [reflexivity|]. intros i. destruct i; reflexivity. Qed.
 (** ** Run 247, T1: the container invariant of the real [list]
 
     [list (A : Type@{1}) : Type@{1}] with [nil] and [cons a l], declared
-    under its own kernel name.  Its joint operator [lΘ] is built from the
-    [ModelAccess] closure lemmas ([acc_tagsum], [acc_sigma], [acc_hole],
-    [acc_const]) through the join adapter [jΘ]; [list_fib_Nest] identifies
-    the fibre of its least fixed point with [AC.Nest 1 lΘ], and
-    [list_container_inv] is the [container_inv] the rose block needs. *)
+    under its own kernel name.  Since run 248 its container invariant
+    [list_container_inv] is an instance of the generic [container_inv_gen]
+    ([ModelContainerGen]): no hand-built operator or agreement proof. *)
 Definition list_kn : kername := (MPfile ["SetModelR247"], "list").
 Definition list_ind : inductive := mkInd list_kn 0.
 Definition list_tA : term := tSort Sort.type1.
@@ -547,78 +545,18 @@ Definition list_mdecl : mutual_inductive_body :=
      ind_bodies := [list_body]; ind_universes := Monomorphic_ctx; ind_variance := None |}.
 
 
-(** The joint operator of [list]: [nil] at [tag 0], [cons a l] at [tag 1]
-    with [a] in the parameter tuple and [l] in the recursive tuple. *)
-Definition lc0 : ZFSet := ∅.
-Definition lc1 : ZFSet := oneS.
-Definition lF (k : nat) (_ : nat) (X : ZFSet -> ZFSet) : ZFSet :=
-  match k with
-  | 0 => setSingl ∅
-  | _ => AC.dpairs (X (cX lc0)) (fun _ => AC.dpairs (X (cY lc0)) (fun _ => setSingl ∅))
-  end.
-Definition lΦ (X : ZFSet -> ZFSet) (j : ZFSet) : ZFSet := { x ϵ AC.tagsum [0;1] lF X ∣ j ≡ lc0 }.
-Definition lA : ZFSet := AC.tsumS oneS (AC.tsumS oneS ∅).
-Definition lB (k : nat) (_ : nat) : ZFSet -> ZFSet :=
-  match k with 0 => fun _ => ∅ | _ => fun _ => AC.tinj oneS (AC.tinj oneS ∅) end.
-Definition lg (k : nat) (_ : nat) : ZFSet -> ZFSet -> ZFSet :=
-  match k with
-  | 0 => fun _ _ => ∅
-  | _ => fun x p => AC.pick (pfst p) ⟨ cX lc0 ; pfst x ⟩ (AC.pick (pfst (psnd p)) ⟨ cY lc0 ; pfst (psnd x) ⟩ ∅)
-  end.
-Definition lTB (j x : ZFSet) : ZFSet := AC.selk [0;1] (fun k t => lB k t (psnd x)) (pfst x).
-Definition lTg (j x b : ZFSet) : ZFSet := AC.selk [0;1] (fun k t => lg k t (psnd x) b) (pfst x).
-Definition lΘ : (ZFSet -> ZFSet) -> (ZFSet -> ZFSet) -> ZFSet -> ZFSet := jΘ lΦ.
+(** The parameter [A] of [list], and the side conditions of the generic
+    container invariant [container_inv_gen] (run 248, T1).  The joint
+    operator, its accessibility and its agreement with the block's own
+    operator all come from the telescopes. *)
+Definition list_dP : context_decl := vass (bn "A") (Sort.super Sort.type1) list_tA.
 
-Lemma lF_acc n k t : nth_error [0;1] k = Some t -> AC.AccR n (lF k t) lA (lB k t) (lg k t).
-Proof.
-  destruct k as [|[|k]]; intros hk; [| |cbn in hk; destruct k; discriminate].
-  - refine (acc_widen n _ _ _ _ _ _ (AC.acc_const n _)). intros z hz. destruct (ZFinempty z hz).
-  - exact (AC.acc_sigma n (fun X => X (cX lc0)) _ _ _ (fun _ X => AC.dpairs (X (cY lc0)) (fun _ => setSingl ∅))
-             _ _ _ (AC.acc_hole n _)
-             (fun _ => AC.acc_sigma n (fun X => X (cY lc0)) _ _ _ (fun _ _ => setSingl ∅) _ _ _
-                         (AC.acc_hole n _) (fun _ => AC.acc_const n _))).
-Qed.
+Lemma list_hbodies j idecl : nth_error list_mdecl.(ind_bodies) j = Some idecl ->
+  body_ok list_kn list_mdecl 0 idecl.
+Proof. destruct j as [|j]; [|destruct j; discriminate]. intros h. injection h as <-. vm_compute. reflexivity. Qed.
 
-Lemma lΦ_acc n : AC.AccC n lΦ lA lTB lTg.
-Proof. intros j. exact (acc_guard n _ (j ≡ lc0) _ _ _ (AC.acc_tagsum n [0;1] lF lA lB lg (lF_acc n))). Qed.
-
-Lemma lΦ_maps n : AC.Maps n lΦ.
-Proof.
-  intros X hX j.
-  refine (sub_in_univ n _ ((setSingl (tag 0) ∪ setSingl (tag 1)) ⨯
-            (setSingl ∅ ∪ (X (cX lc0) ⨯ (X (cY lc0) ⨯ setSingl ∅)))) _ _).
-  - intros x hx. apply ZFincomp in hx. destruct hx as [hx _].
-    destruct (AC.in_tagsum _ _ _ _ hx) as [k hk].
-    destruct k as [|[|k]]; cbn in hk; [| |destruct k; destruct hk].
-    + destruct hk as [_ [he ex]]. refine (transpS (fun z => z ∈ _) (sym ex) _). apply setMkPair_typing.
-      * apply inSetUnion. left. apply inSetSingl. reflexivity.
-      * apply inSetUnion. left. exact he.
-    + destruct hk as [_ [he ex]]. refine (transpS (fun z => z ∈ _) (sym ex) _). apply setMkPair_typing.
-      * apply inSetUnion. right. apply inSetSingl. reflexivity.
-      * apply inSetUnion. right. apply AC.in_dpairs in he. destruct he as [a [ha [b [hb e]]]].
-        apply AC.in_dpairs in hb. destruct hb as [c [hc [d [hd e']]]].
-        refine (transpS (fun z => z ∈ _) (sym e) _). apply setMkPair_typing; [exact ha|].
-        refine (transpS (fun z => z ∈ _) (sym e') _). apply setMkPair_typing; [exact hc|exact hd].
-  - apply setProd_typing; apply setUnion_typing.
-    + exact (setSingl_sorting (tag_in_univ n 0)).
-    + exact (setSingl_sorting (tag_in_univ n 1)).
-    + exact (setSingl_sorting (empty_in_univ n)).
-    + exact (setProd_typing n (hX _) (setProd_typing n (hX _) (setSingl_sorting (empty_in_univ n)))).
-Qed.
-
-Lemma lA_small n : lA ∈ 𝕍 n.
-Proof. exact (AC.tsumS_small n _ _ (oneS_in_univ n) (AC.tsumS_small n _ _ (oneS_in_univ n) (empty_in_univ n))). Qed.
-
-Lemma lΘ_maps n : AC.JMaps n lΘ.
-Proof. exact (jΘ_maps n lΦ (lΦ_maps n)). Qed.
-
-Lemma lΘ_acc n : AC.JAcc n lΘ lA lA (jB lTB lTg ∅) (jB lTB lTg oneS) (jg lTg) (jg lTg).
-Proof. exact (jΘ_acc n lΦ lA lTB lTg (lΦ_acc n)). Qed.
-
-
-Lemma nil_neq_cons (a : ZFSet) (l : list ZFSet) : ([] : list ZFSet) ≡ a :: l -> FalseS.
-Proof. intros e. exact (transpS (fun l => match l with [] => TrueS | _ :: _ => FalseS end) e ttS). Qed.
-
+Lemma list_hlvl w j idecl : nth_error list_mdecl.(ind_bodies) j = Some idecl -> lvl w idecl.(ind_sort) = 1.
+Proof. destruct j as [|j]; [|destruct j; discriminate]. intros h. injection h as <-. reflexivity. Qed.
 Section ListBlock.
 Context (gb : genv).
 
@@ -655,89 +593,44 @@ Proof.
     (ctor_fits_vmono gb list_kn list_mdecl list_hnpars list_hpos) below).
 Qed.
 
-Lemma list_hshape R w j args x : blockΨ gb list_kn list_mdecl R w j args x ->
-  match j, args with 0, [P] => P ∈ 𝕍 1 | _, _ => FalseS end.
+Context (hgb : genv_ok gb).
+
+Lemma list_hPin w P : P ∈ 𝕍 1 -> P ∈ interp gb w junk list_dP.(decl_type).
+Proof. intros h. exact h. Qed.
+
+Lemma list_hPout w P : P ∈ interp gb w junk list_dP.(decl_type) -> P ∈ 𝕍 1.
+Proof. intros h. exact h. Qed.
+
+Lemma list_hfs w j idecl k cdecl i d γ : nth_error list_mdecl.(ind_bodies) j = Some idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
+  is_par (0 + i) d.(decl_type) = false -> rview list_kn list_mdecl (0 + i) d.(decl_type) = None ->
+  interp gb w γ d.(decl_type) ∈ 𝕍 1.
 Proof.
-  intros h. unfold blockΨ in h. destruct j as [|[|j]]; cbn in h; [|destruct h|destruct h].
-  destruct args as [|P idx]; cbn in h; [destruct (fstS h)|].
-  destruct h as [_ [ht [hx _]]]. apply in_ind_sem_v in hx. cbn in hx.
-  destruct hx as [k [bs [_ hf]]]. destruct k as [|[|k]]; cbn in hf; [| |destruct k; destruct hf];
-    destruct hf as [_ [_ e]]; (destruct idx as [|Q idx]; [exact (fstS ht)|destruct (nil_neq_cons _ _ e)]).
+  intros hj hk hi hp hr.
+  destruct j as [|j]; [|destruct j; discriminate]. injection hj as <-.
+  destruct k as [|[|k]]; [| |destruct k; discriminate]; injection hk as <-;
+    destruct i as [|[|i]]; cbn in hi; try discriminate; try (destruct i; discriminate);
+    injection hi as <-; vm_compute in hp, hr; discriminate.
 Qed.
 
-Lemma list_hag_in R w P x Y : P ∈ 𝕍 1 -> AC.TSp 1 Y ->
-  Y lc0 ⊂ fib (bbnd list_mdecl (subst_instance_valuation (abstract_ind_instance list_mdecl) w))
-             (R (subst_instance_valuation (abstract_ind_instance list_mdecl) w)) 0 [P] ->
-  x ∈ lΘ (fun _ => P) Y lc0 -> blockΨ gb list_kn list_mdecl R w 0 [P] x.
-Proof.
-  intros hP hY hsub hx. unfold lΘ, jΘ, lΦ in hx. apply ZFincomp in hx. destruct hx as [hx _].
-  destruct (AC.in_tagsum _ _ _ _ hx) as [k hk].
-  unfold blockΨ. cbn. split; [exact ttS|split; [split; [exact hP|exact ttS]|split]].
-  2: { intros i pd e. destruct i; discriminate. }
-  apply in_ind_sem_v. cbn.
-  destruct k as [|[|k]]; cbn in hk; [| |destruct k; destruct hk]; destruct hk as [_ [he ex]].
-  - exists 0, []. split.
-    + refine (trans ex _). apply inSetSingl in he. exact (fequal (fun z => ⟨ tag 0 ; z ⟩) he).
-    + cbn. split; [reflexivity|split; [exact ttS|reflexivity]].
-  - apply AC.in_dpairs in he. destruct he as [a [ha [b [hb e]]]].
-    apply AC.in_dpairs in hb. destruct hb as [l [hl [q [hq e']]]].
-    apply inSetSingl in hq.
-    have ha' : a ∈ P := transpS (fun Z => a ∈ Z) (jn_X _ _ _) ha.
-    have hl' : l ∈ Y lc0 := transpS (fun Z => l ∈ Z) (jn_Y _ _ _) hl.
-    exists 1, [a; l]. split.
-    + refine (trans ex _). refine (fequal (fun z => ⟨ tag 1 ; z ⟩) (trans e _)). cbn.
-      refine (fequal (fun z => ⟨ a ; z ⟩) (trans e' _)). exact (fequal (fun z => ⟨ l ; z ⟩) hq).
-    + cbn. split; [reflexivity|split; [|reflexivity]].
-      split; [exact ha'|split; [exact (hsub l hl')|exact ttS]].
-Qed.
-
-Lemma list_hag_out R w P x :
-  fib (bbnd list_mdecl (subst_instance_valuation (abstract_ind_instance list_mdecl) w))
-      (R (subst_instance_valuation (abstract_ind_instance list_mdecl) w)) 0 [P] ∈ 𝕍 1 ->
-  blockΨ gb list_kn list_mdecl R w 0 [P] x ->
-  x ∈ lΘ (fun _ => P) (fun i => { z ϵ fib (bbnd list_mdecl (subst_instance_valuation (abstract_ind_instance list_mdecl) w))
-      (R (subst_instance_valuation (abstract_ind_instance list_mdecl) w)) 0 [P] ∣ i ≡ lc0 }) lc0.
-Proof.
-  intros _ h. unfold blockΨ in h. cbn in h. destruct h as [_ [_ [hx _]]]. apply in_ind_sem_v in hx. cbn in hx.
-  destruct hx as [k [bs [ex hf]]]. unfold lΘ, jΘ, lΦ. apply ZFincomp. split; [|reflexivity].
-  destruct k as [|[|k]]; cbn in hf; [| |destruct k; destruct hf]; destruct hf as [hlen [ht _]].
-  - destruct bs as [|b bs]; cbn in hlen; [|pose proof (eqS_nat _ _ hlen) as hl'; discriminate].
-    refine (transpS (fun z => z ∈ _) (sym ex) _).
-    refine (AC.tagsum_intro [0;1] lF _ 0 0 _ eq_refl _). apply inSetSingl. reflexivity.
-  - destruct bs as [|a [|l [|b bs]]]; cbn in hlen; try (pose proof (eqS_nat _ _ hlen) as hl'; discriminate).
-    cbn in ht. destruct ht as [ha [hl _]].
-    refine (transpS (fun z => z ∈ _) (sym ex) _).
-    refine (AC.tagsum_intro [0;1] lF _ 1 1 _ eq_refl _). cbn.
-    apply AC.dpairs_intro.
-    + exact (transpS (fun Z => a ∈ Z) (sym (jn_X _ _ _)) ha).
-    + apply AC.dpairs_intro; [|apply inSetSingl; reflexivity].
-      refine (transpS (fun Z => l ∈ Z) (sym (jn_Y _ _ _)) _). apply ZFincomp. split; [exact hl|reflexivity].
-Qed.
-
-Lemma list_hoff X Y x : x ∈ lΘ X Y lc1 -> FalseS.
-Proof. intros hx. apply ZFincomp in hx. exact (AC.empty_not_one (sym (sndS hx))). Qed.
-
-Lemma list_hbnd w : 𝕍 1 ⊂ bbnd list_mdecl w 0.
-Proof. intros z hz. exact hz. Qed.
-
-(** T1 for the real [list]: the fibre of its least fixed point, at a small
-    parameter, is the least tuple of [lΘ]. *)
-Theorem list_fib_Nest w P idx : P ∈ 𝕍 1 ->
-  fib (bbnd list_mdecl w) (block_lfp gb list_kn list_mdecl w) 0 (P :: idx) ≡ Nw 1 lΘ P (ccode lc0 lc1 idx).
-Proof.
-  exact (fib_lfp_Nest gb list_kn list_mdecl list_hnpars list_hpar list_hmono list_hΨ 1 lΘ lA lA (lA_small 1)
-    _ _ _ _ (lΘ_maps 1) (lΘ_acc 1) lc0 lc1 list_hbnd list_hshape list_hag_in list_hag_out list_hoff w P idx).
-Qed.
-
+(** The container invariant of [list], by the generic theorem. *)
 Theorem list_container_inv_gen (g : genv) u v
   (heq : forall args, g.(g_ind) list_ind u v args ≡
      fib (bbnd list_mdecl (subst_instance_valuation u v))
          (block_lfp gb list_kn list_mdecl (subst_instance_valuation u v)) 0 args) :
   container_inv 1 g list_ind u v.
 Proof.
-  exact (container_inv_of_block gb list_kn list_mdecl list_hnpars list_hpar list_hmono list_hΨ 1 lΘ lA lA
-    (lA_small 1) (lA_small 1) _ _ _ _ (lΘ_maps 1) (lΘ_acc 1) lc0 lc1 list_hbnd list_hshape list_hag_in
-    list_hag_out list_hoff g list_ind u v heq).
+  exact (container_inv_gen gb list_kn list_mdecl 0 [] hgb (fun _ => 1) list_dP eq_refl eq_refl eq_refl
+    eq_refl eq_refl eq_refl list_hbodies list_hPin list_hPout list_hlvl list_hfs list_hnpars list_hpar
+    list_hmono list_hΨ (fun _ _ _ => eq_refl) (fun _ => eq_refl) g list_ind 0 u v heq).
+Qed.
+
+Lemma list_fib_small w P idx : P ∈ 𝕍 1 ->
+  fib (bbnd list_mdecl w) (block_lfp gb list_kn list_mdecl w) 0 (P :: idx) ∈ 𝕍 1.
+Proof.
+  exact (fib_lfp_small_gen gb list_kn list_mdecl 0 [] hgb (fun _ => 1) list_dP eq_refl eq_refl eq_refl
+    eq_refl eq_refl eq_refl list_hbodies list_hPin list_hPout list_hlvl list_hfs list_hnpars list_hpar
+    list_hmono list_hΨ (fun _ _ _ => eq_refl) (fun _ => eq_refl) w 0 P idx).
 Qed.
 End ListBlock.
 
@@ -747,7 +640,7 @@ Definition list_env_g : genv := genv_of [(list_kn, InductiveDecl list_mdecl)].
 (** The container invariant of [list] in the environment that declares it. *)
 Theorem list_container_inv u v : container_inv 1 list_env_g list_ind u v.
 Proof.
-  apply (list_container_inv_gen (block_base (genv_of []) list_kn list_mdecl)).
+  apply (list_container_inv_gen (block_base (genv_of []) list_kn list_mdecl) (block_base_ok _ _ _ (genv_of_ok []))).
   intros args. reflexivity.
 Qed.
 
@@ -770,8 +663,7 @@ Definition list_g : genv := genv_of [].
 Lemma list_lfp_small w A idx : A ∈ 𝕍 1 ->
   fib (bbnd list_mdecl w) (block_lfp (block_base list_g list_kn list_mdecl) list_kn list_mdecl w) 0 (A :: idx) ∈ 𝕍 1.
 Proof.
-  intros hA. refine (transpS (fun Z => Z ∈ 𝕍 1) (sym (list_fib_Nest (block_base list_g list_kn list_mdecl) w A idx hA)) _).
-  exact (Nw_small 1 lΘ lA lA (lA_small 1) _ _ _ _ (lΘ_maps 1) (lΘ_acc 1) A hA _).
+  exact (list_fib_small (block_base list_g list_kn list_mdecl) (block_base_ok _ _ _ (genv_of_ok [])) w A idx).
 Qed.
 
 Lemma list_step_small v A : A ∈ 𝕍 1 -> g_ind (block_step list_g list_kn list_mdecl) list_ind [] v [A] ∈ 𝕍 1.
@@ -855,7 +747,7 @@ Lemma rose_hl : inductive_mind list_ind <> rose_kn.
 Proof. discriminate. Qed.
 
 Definition rose_ci v : container_inv (rose_nc v) rose_g0 list_ind [] v :=
-  list_container_inv_gen (block_base list_g list_kn list_mdecl) rose_g0 [] v (fun args => eqS_refl _).
+  list_container_inv_gen (block_base list_g list_kn list_mdecl) (block_base_ok _ _ _ (genv_of_ok [])) rose_g0 [] v (fun args => eqS_refl _).
 
 Lemma rose_hsortp : Sort.is_propositional rose_body.(ind_sort) = false.
 Proof. reflexivity. Qed.
