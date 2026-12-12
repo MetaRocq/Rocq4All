@@ -1335,6 +1335,67 @@ Proof.
   apply lamN_ext. intros l hl. unfold ΨN.
   exact (fequal (fun l => Qop g0 kn mdecl w X (pushs l γ) b) (sym (hpk l hl))).
 Qed.
+
+Lemma Qop_lams_fam X bs b : Forall lbind_ok bs -> doms_eq γ bs Es ->
+  Qop g0 kn mdecl w X γ (lams bs b) ≡ lamN Es (fun l => ΨN b X (pk l)).
+Proof.
+  intros hok eD. refine (trans (Qop_lams X γ bs Es b hok eD) _).
+  apply lamN_ext. intros l hl. unfold ΨN.
+  exact (fequal (fun l => Qop g0 kn mdecl w X (pushs l γ) b) (sym (hpk l hl))).
+Qed.
+
+(** ** Run 252, B2: the family as a constant applied to it
+
+    The family argument is [c f] for a constant [c] whose value is a
+    function [lam Dc Hc] (the shape of [lift_typing typing Σ], with the
+    block's family [f] eta-expanded: the annotated syntax applies [tInd] to
+    all its arguments); the container's [ccomp] is at [mkfamC p Hc Ds pk]. *)
+Definition mkfamC (p : nat) (Hc : ZFSet -> ZFSet) (Ds : list ZFSet -> list ZFSet) (pk : list ZFSet -> ZFSet)
+    (F : ZFSet -> ZFSet) (idx : list ZFSet) : list ZFSet :=
+  firstn p idx ++ Hc (lamN (Ds idx) (fun l => F (pk l))) :: skipn p idx.
+
+Lemma mkfamN_C p Ds' pk' F idx' : mkfamN p Ds' pk' F idx' = mkfamC p (fun x => x) Ds' pk' F idx'.
+Proof. reflexivity. Qed.
+
+Lemma qacc_famC (Dc : ZFSet) (Hc : ZFSet -> ZFSet) (cc : ccomp n (g0.(g_ind) ic uc w) (mkfamC #|l1| Hc Ds pk))
+    c u na sA sB A B bs b A2 B2 g2 :
+  Sort.is_propositional sB = false -> g0.(g_const) c u w ≡ lam Dc Hc ->
+  (forall X, AC.TSp n X -> lamN Es (fun l => ΨN b X (pk l)) ∈ Dc) ->
+  Forall lbind_ok bs -> doms_eq γ bs Es ->
+  (forall c, AC.AccR n (fun X => ΨN b X c) A2 (B2 c) (g2 c)) ->
+  (forall c X, AC.TSp n X -> ΨN b X c ∈ 𝕍 n) ->
+  AC.AccR n (fun X => Qop g0 kn mdecl w X γ (tInd ic uc (l1 ++ tApp na sA sB A B (tConst c u) (lams bs b) :: l2)))
+    (cc_A cc ⨯ A2) (cc_compB cc idx B2 g2) (cc_compG cc idx B2 g2).
+Proof.
+  intros hs eC hDc hok eD ha hm.
+  refine (AccR_ext_T n _ _ _ _ _ _ (ccomp_comp cc idx (ΨN b) A2 B2 g2
+    (fun X hX c => hm c X hX) ha)).
+  intros X hX. apply sym.
+  refine (trans (Qop_cont g0 kn mdecl w ic uc hic l1 l2 hl1 hl2 γ X _ (fun _ => ∅)
+    (fun _ _ => map (interp g0 w γ) l1 ++ Qop g0 kn mdecl w X γ (tApp na sA sB A B (tConst c u) (lams bs b))
+       :: map (interp g0 w γ) l2)
+    eq_refl) _).
+  apply fequal. unfold mkfamC.
+  destruct (firstn_skipn_app (map (interp g0 w γ) l1) (map (interp g0 w γ) l2) #|l1|) as [h1 h2];
+    [now rewrite length_map|].
+  change (map (interp g0 w γ) (l1 ++ l2)) with idx.
+  assert (e : idx = map (interp g0 w γ) l1 ++ map (interp g0 w γ) l2) by (unfold idx; apply map_app).
+  rewrite e h1 h2. rewrite <- e. rewrite hDs.
+  refine (fequal (fun z => _ ++ z :: _) _).
+  have eL := Qop_lams_fam X bs b hok eD.
+  change (Qop g0 kn mdecl w X γ (tApp na sA sB A B (tConst c u) (lams bs b))) with
+    (if Sort.is_propositional sB then ∅ else app (g0.(g_const) c u w) (Qop g0 kn mdecl w X γ (lams bs b))).
+  rewrite hs.
+  refine (trans (fequal (fun F => app F _) eC) _).
+  refine (trans (app_lam Dc Hc _ (transpS (fun s => s ∈ Dc) (sym eL) (hDc X hX))) _).
+  exact (fequal Hc eL).
+Qed.
+
+(** ** Run 252, B3: a [tCase] on a block-free scrutinee
+
+    The scrutinee [c] and the parameters of the case do not mention the
+    block, so the branch it selects does not depend on the block's
+    interpretation: the case is accessible as that branch is. *)
 End QAccN.
 
 End ModelContainerFam.
