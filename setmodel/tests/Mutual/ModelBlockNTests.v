@@ -5,7 +5,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
-From MetaRocq.SetModel Require Import GuardShape.
+From MetaRocq.SetModel Require Import GuardShape SupportedSpec SupportedDec.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContainerInv.
 
 (** * A rose-tree block, nested through a container, in the parallel records
@@ -749,6 +749,198 @@ Theorem list_container_inv u v : container_inv 1 list_env_g list_ind u v.
 Proof.
   apply (list_container_inv_gen (block_base (genv_of []) list_kn list_mdecl)).
   intros args. reflexivity.
+Qed.
+
+(** * Run 247, T2: the [block_ok] of [list] and of [rose] nested through [list]
+
+    Concrete monomorphic declarations: [list (A : Type@{1}) : Type@{1}] and
+    [rose : Type@{1}] with [node (A : Type@{0}) (x : A) (ts : list rose)].
+    All RoseSL premises are discharged ([rose_ci] comes from the T1 container
+    invariant, [rose_hU] from [𝕍 0 ∈ 𝕍 1]); every [block_ok] field is proved
+    directly (no typing derivation, no [plain_decl]). *)
+
+
+Definition r_univs : ContextSet.t := ContextSet.empty.
+Lemma list_supported : supported_decl list_kn list_mdecl.
+Proof. apply supported_declb_spec. vm_compute. reflexivity. Qed.
+
+Definition list_Σr : global_env := mk_global_env r_univs [] Retroknowledge.empty.
+Definition list_g : genv := genv_of [].
+
+Lemma list_lfp_small w A idx : A ∈ 𝕍 1 ->
+  fib (bbnd list_mdecl w) (block_lfp (block_base list_g list_kn list_mdecl) list_kn list_mdecl w) 0 (A :: idx) ∈ 𝕍 1.
+Proof.
+  intros hA. refine (transpS (fun Z => Z ∈ 𝕍 1) (sym (list_fib_Nest (block_base list_g list_kn list_mdecl) w A idx hA)) _).
+  exact (Nw_small 1 lΘ lA lA (lA_small 1) _ _ _ _ (lΘ_maps 1) (lΘ_acc 1) A hA _).
+Qed.
+
+Lemma list_step_small v A : A ∈ 𝕍 1 -> g_ind (block_step list_g list_kn list_mdecl) list_ind [] v [A] ∈ 𝕍 1.
+Proof. intros hA. exact (list_lfp_small _ A [] hA). Qed.
+
+Lemma list_bo_small {cf : checker_flags} i idecl k cdecl v pv : nth_error list_mdecl.(ind_bodies) i = Some idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    Sort.is_propositional idecl.(ind_sort) = false ->
+    #|pv| = context_assumptions list_mdecl.(ind_params) ->
+    tsat (block_step list_g list_kn list_mdecl) v (ptel list_mdecl) junk pv ->
+    Box (tsmall (block_step list_g list_kn list_mdecl) v (lvl v idecl.(ind_sort)) (ctel cdecl)
+           (penv (block_step list_g list_kn list_mdecl) v list_mdecl pv)).
+Proof.
+  intros hi hk hs hl hp. destruct i as [|i]; [|destruct i; discriminate]. cbn in hi. injection hi as <-.
+  destruct k as [|[|k]]; cbn in hk; [| |destruct k; discriminate]; injection hk as <-.
+  - constructor. exact ttS.
+  - constructor. destruct pv as [|A [|? ?]]; cbn in hl; try discriminate.
+    cbn in hp. destruct hp as [hA _]. cbn -[block_step]. split; [exact hA|]. intros a _.
+    split; [exact (list_step_small v A hA)|]. intros; exact ttS.
+Qed.
+Lemma r_udecl_mono : on_udecl r_univs Monomorphic_ctx.
+Proof.
+  split; [|split].
+  - intros l hl. cbn in hl. apply LevelSet.empty_spec in hl. destruct hl.
+  - intros c hc. cbn in hc. apply UnivConstraintSet.empty_spec in hc. destruct hc.
+  - exists {| valuation_mono := fun _ => 1%positive; valuation_poly := fun _ => 0 |}.
+    intros c hc. cbn in hc. apply UnivConstraintSet.union_spec in hc.
+    destruct hc as [hc|hc]; apply UnivConstraintSet.empty_spec in hc; destruct hc.
+Qed.
+
+Ltac one_body hi := let i := match type of hi with nth_error _ ?i = _ => i end in
+  destruct i as [|i]; [|destruct i; discriminate]; cbn in hi; injection hi as <-.
+
+Definition list_block_ok {cf : checker_flags} : GM.block_ok list_Σr list_g list_kn list_mdecl.
+Proof.
+  constructor.
+  - exact r_udecl_mono.
+  - reflexivity.
+  - intros i idecl hi. one_body hi. constructor; [reflexivity|reflexivity|].
+    repeat constructor.
+  - intros i idecl k cdecl v pv hi hk _. exact (list_bo_small i idecl k cdecl v pv hi hk).
+  - intros i idecl s k cdecl hi. one_body hi. discriminate.
+  - intros i idecl s cdecl v pv bs hi. one_body hi. discriminate.
+  - intros i idecl hi. one_body hi. discriminate.
+  - exact (list_hmono _).
+  - intros i idecl hi. one_body hi. intros h; now destruct h.
+  - intros i idecl cdecl v pv bs hi. one_body hi. intros h; now destruct h.
+  - intros i idecl k cdecl q dd Δd ind' u' args' s' hi hk hq hb hd hm. one_body hi.
+    destruct k as [|[|k]]; cbn in hk; [| |destruct k; discriminate]; injection hk as <-.
+    + destruct q; discriminate.
+    + destruct q as [|[|q]]; cbn in hq; [| |destruct q; discriminate]; injection hq as <-;
+        cbn in hd; inversion hd; subst.
+      split; [reflexivity|split; reflexivity].
+  - intros i idecl hi. one_body hi. reflexivity.
+  - intros i idecl k cdecl v pv bs hi. one_body hi. intros. constructor. exact ttS.
+  - intros vr i idecl u u' v v' args hv. discriminate.
+Qed.
+Definition rose_kn : kername := (MPfile ["SetModelR247"], "rose").
+Definition rose_ind : inductive := mkInd rose_kn 0.
+Definition rose_node : constructor_body :=
+  {| cstr_name := "node";
+     cstr_args := [vass (bn "ts") Sort.type0 (tInd list_ind [] [tInd rose_ind [] []]);
+                   vass (bn "x") Sort.type0 (tRel 0);
+                   vass (bn "A") (Sort.super Sort.type0) (tSort Sort.type0)];
+     cstr_indices := []; cstr_type := tSort Sort.type1; cstr_arity := 3 |}.
+Definition rose_body : one_inductive_body :=
+  {| ind_name := "rose"; ind_indices := []; ind_sort := Sort.type1;
+     ind_type := tSort Sort.type1; ind_type_sort := Sort.super Sort.type1;
+     ind_kelim := Some IntoAny; ind_ctors := [rose_node]; ind_projs := [];
+     ind_relevance := Relevant |}.
+Definition rose_mdecl : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 0; ind_npars_rec := 0; ind_params := [];
+     ind_bodies := [rose_body]; ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
+Definition rose_Σr : global_env := mk_global_env r_univs [(list_kn, InductiveDecl list_mdecl)] Retroknowledge.empty.
+Definition rose_g : genv := genv_of [(list_kn, InductiveDecl list_mdecl)].
+Definition rose_g0 : genv := block_base rose_g rose_kn rose_mdecl.
+Definition rose_nc : valuation -> nat := fun _ => 1.
+
+Lemma rose_hl : inductive_mind list_ind <> rose_kn.
+Proof. discriminate. Qed.
+
+Definition rose_ci v : container_inv (rose_nc v) rose_g0 list_ind [] v :=
+  list_container_inv_gen (block_base list_g list_kn list_mdecl) rose_g0 [] v (fun args => eqS_refl _).
+
+Lemma rose_hsortp : Sort.is_propositional rose_body.(ind_sort) = false.
+Proof. reflexivity. Qed.
+Lemma rose_hU w : interp_sort w Sort.type0 ∈ 𝕍 (rose_nc w).
+Proof. exact (ZFuniv_hierarchy 0). Qed.
+Lemma rose_hg0 : genv_ok rose_g0.
+Proof. exact (block_base_ok _ _ _ (genv_of_ok _)). Qed.
+Lemma rose_hnc w w' : vagree w w' -> rose_nc w = rose_nc w'.
+Proof. reflexivity. Qed.
+Lemma rose_htel : ctel rose_node = rose_ctor_tel rose_kn rose_mdecl list_ind [] Sort.type0.
+Proof. reflexivity. Qed.
+Lemma rose_hconcl : cstr_concl rose_kn rose_mdecl 0 rose_node = rose_self rose_kn rose_mdecl.
+Proof. reflexivity. Qed.
+
+Definition rose_B : vfam := rs_B rose_g0 rose_mdecl rose_body list_ind [] rose_nc Sort.type0.
+
+Lemma rose_B_inv : vfam_inv rose_B.
+Proof. exact (rs_B_inv _ _ _ _ _ _ _ rose_hg0 rose_hnc). Qed.
+Lemma rose_B_closed : vfam_le (blockΨ rose_g0 rose_kn rose_mdecl rose_B) rose_B.
+Proof.
+  exact (rs_B_closed rose_g0 rose_kn rose_mdecl rose_body list_ind rose_hl [] rose_nc rose_ci Sort.type0 rose_hsortp rose_hU rose_hg0 (fun _ => eq_refl)
+           (fun _ => eq_refl) rs_wa_mono_ul rs_wa_mono_wa rose_node eq_refl eq_refl rose_htel).
+Qed.
+Lemma rose_B_small : rose_small rose_mdecl rose_nc rose_B.
+Proof.
+  exact (rs_B_small rose_g0 rose_mdecl rose_body list_ind [] rose_nc rose_ci Sort.type0 rose_hsortp rose_hU rose_hg0 (fun _ => eq_refl)
+           (fun _ => eq_refl) rs_wa_mono_ul rs_wa_mono_wa).
+Qed.
+Lemma rose_B_below : ctor_mono_below rose_g0 rose_kn rose_mdecl rose_B.
+Proof.
+  exact (rose_ctor_mono_below rose_g0 rose_kn rose_mdecl rose_body list_ind rose_hl [] rose_nc rose_ci Sort.type0 rose_node eq_refl eq_refl
+           rose_htel rose_hconcl eq_refl rose_B rose_B_small).
+Qed.
+
+Lemma rose_hmono : ctor_mono rose_g0 rose_kn rose_mdecl.
+Proof. exact (ctor_mono_intro _ _ _ rose_B rose_B_inv rose_B_closed rose_B_below). Qed.
+
+Lemma rose_lfp_small v :
+  fib (bbnd rose_mdecl (subst_instance_valuation [] v)) (block_lfp rose_g0 rose_kn rose_mdecl (subst_instance_valuation [] v)) 0 [] ∈ 𝕍 1.
+Proof.
+  refine (sub_in_univ 1 _ _ _ (rose_B_small v)).
+  intros x hx. apply ZFincomp in hx. apply ZFincomp. split; [exact (fstS hx)|].
+  exact (sndS hx rose_B rose_B_inv rose_B_closed rose_B_below).
+Qed.
+Lemma rose_supported : supported_decl rose_kn rose_mdecl.
+Proof. apply supported_declb_spec. vm_compute. reflexivity. Qed.
+
+Lemma rose_bo_small i idecl k cdecl v pv : nth_error rose_mdecl.(ind_bodies) i = Some idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    Sort.is_propositional idecl.(ind_sort) = false ->
+    #|pv| = context_assumptions rose_mdecl.(ind_params) ->
+    tsat (block_step rose_g rose_kn rose_mdecl) v (ptel rose_mdecl) junk pv ->
+    Box (tsmall (block_step rose_g rose_kn rose_mdecl) v (lvl v idecl.(ind_sort)) (ctel cdecl)
+           (penv (block_step rose_g rose_kn rose_mdecl) v rose_mdecl pv)).
+Proof.
+  intros hi hk hs hl hp. one_body hi.
+  destruct k as [|k]; cbn in hk; [|destruct k; discriminate]; injection hk as <-.
+  destruct pv as [|? ?]; cbn in hl; try discriminate.
+  constructor. cbn -[block_step]. split; [exact (ZFuniv_hierarchy 0)|]. intros A hA.
+  split; [exact (ZFuniv_trans 1 _ _ hA (ZFuniv_hierarchy 0))|]. intros a _.
+  split; [|intros; exact ttS].
+  exact (list_lfp_small _ _ [] (rose_lfp_small v)).
+Qed.
+
+Definition rose_block_ok {cf : checker_flags} : GM.block_ok rose_Σr rose_g rose_kn rose_mdecl.
+Proof.
+  constructor.
+  - exact r_udecl_mono.
+  - reflexivity.
+  - intros i idecl hi. one_body hi. constructor; [reflexivity|reflexivity|].
+    repeat constructor.
+  - intros i idecl k cdecl v pv hi hk _. exact (rose_bo_small i idecl k cdecl v pv hi hk).
+  - intros i idecl s k cdecl hi. one_body hi. discriminate.
+  - intros i idecl s cdecl v pv bs hi. one_body hi. discriminate.
+  - intros i idecl hi. one_body hi. discriminate.
+  - exact rose_hmono.
+  - intros i idecl hi. one_body hi. intros h; now destruct h.
+  - intros i idecl cdecl v pv bs hi. one_body hi. intros h; now destruct h.
+  - intros i idecl k cdecl q dd Δd ind' u' args' s' hi hk hq hb hd hm. one_body hi.
+    destruct k as [|k]; cbn in hk; [|destruct k; discriminate]; injection hk as <-.
+    destruct q as [|[|[|q]]]; cbn in hq; [| | |destruct q; discriminate]; injection hq as <-;
+      cbn in hd; inversion hd; subst; discriminate.
+  - intros i idecl hi. one_body hi. reflexivity.
+  - intros i idecl k cdecl v pv bs hi. one_body hi. intros. constructor. exact ttS.
+  - intros vr i idecl u u' v v' args hv. discriminate.
 Qed.
 
 End ModelBlockNTests.
