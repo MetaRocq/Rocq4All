@@ -17,7 +17,7 @@ From MetaRocq.SafeChecker Require Import TemplateLNSyntax TemplateLNReadback Tem
   TemplateLNKernelReadback TemplateLNKernelSubstitution TemplateLNKernelConversion
   TemplateLNKernelTyping.
 From MetaRocq.Utils Require Import PartialFixpoint.
-From MetaRocq.SafeChecker Require TemplateLNNatShortcut.
+From MetaRocq.SafeChecker Require TemplateLNNatShortcut TemplateLNSameHeadShortcut.
 From MetaRocq.SafeChecker Require Import TemplateConversionDirectTests.
 From MetaRocq.SafeChecker Require TemplateDirectQuotTests.
 From MetaRocq.SafeChecker Require TemplateDirectDeclarationTests.
@@ -115,6 +115,25 @@ Local Definition global_identity relevance : Ast.Env.global_declarations :=
        Ast.Env.cst_height := 1;
        Ast.Env.cst_abbrev := false; Ast.Env.cst_opaque := false |})].
 Local Definition call_identity := Ast.mkApps (Ast.tConst global_key []) [Ast.tRel 0].
+
+Module BetaSpineTests.
+Module H := TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.
+Local Definition applied := Ast.tApp (Ast.tLambda label ty call_identity) [Ast.tRel 0].
+Local Definition compare := H.same_head_compare (global_identity Relevant)
+  template_exact_universes (fun _ _ => None) (fun _ _ => None) 4 [local_type; local_type].
+
+Example compare_after_beta_on_either_side :
+  compare applied call_identity = true /\ compare call_identity applied = true.
+Proof. split; reflexivity. Qed.
+
+Example matching_head_does_not_skip_arguments :
+  compare applied (Ast.tApp (Ast.tConst global_key []) [Ast.tRel 1]) = false.
+Proof. reflexivity. Qed.
+
+Example different_arities_are_not_nominated :
+  H.beta_pair applied (Ast.tApp (Ast.tConst global_key []) [Ast.tRel 0; Ast.tRel 1]) = None.
+Proof. reflexivity. Qed.
+End BetaSpineTests.
 
 Example comparison_exposes_a_global_definition_at_the_head :
   V.probe (global_identity Relevant) allow 3 [local_type] Sort.type1
