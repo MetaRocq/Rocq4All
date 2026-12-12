@@ -626,6 +626,83 @@ Proof.
   exact (sndS hx NB_fam NB_inv NB_closed NB_below).
 Qed.
 
+(** Run 248, T3 (partial): the [bo_small] field of a nested block over
+    [g], from the containers' smallness and the bound ([nested_lfp_small]).
+    Only the field readings are used: a self field reads the least tuple, a
+    nested field a container applied to it, a free field reads as over [g0]. *)
+Section BoSmall.
+Context (g : genv) (hg0b : g0 = block_base g kn mdecl) (hnoocc : block_noocc kn mdecl = false)
+  (hlvl : forall v j idecl, nth_error mdecl.(ind_bodies) j = Some idecl -> lvl v idecl.(ind_sort) = nc v).
+
+Lemma step_base_agree : genv_agree (fun c => negb (kn == c)) (block_step g kn mdecl) (block_base g kn mdecl).
+Proof.
+  have fr : forall c, negb (kn == c) -> (c == kn) = false.
+  { intros c h. destruct (eqb_spec c kn) as [->|]; [now rw eqb_refl in h|reflexivity]. }
+  split; [|split; [|split]]; intros *; cbn; try (intros; reflexivity).
+  intros h. unfold ind_of. now rw (fr _ h).
+Qed.
+
+Lemma step_interp_free v γ t : is_free t = true -> interp (block_step g kn mdecl) v γ t ≡ interp g0 v γ t.
+Proof.
+  intros hf. apply andb_prop in hf. rewrite hg0b.
+  exact (interp_genv_noocc (block_step g kn mdecl) (block_base g kn mdecl) v t γ kn (fun _ _ _ => eqS_refl _) step_base_agree (proj1 hf)).
+Qed.
+
+Lemma step_interp_self v γ t j' : self_view t = Some j' ->
+  interp (block_step g kn mdecl) v γ t ≡ fib (bbnd mdecl (wa v)) (block_lfp g0 kn mdecl (wa v)) j' [].
+Proof.
+  intros hs. destruct (self_view_inv t j' hs) as [ind [-> [hm hi]]]. rewrite hg0b.
+  cbn [interp map block_step g_ind]. unfold ind_of. rewrite hm eqb_refl hnoocc hi. reflexivity.
+Qed.
+
+Lemma step_interp_nest v γ t k j' l : nest_view t = Some (k, j', l) ->
+  interp (block_step g kn mdecl) v γ t ≡
+  g0.(g_ind) (ick k) (uck k) v (fib (bbnd mdecl (wa v)) (block_lfp g0 kn mdecl (wa v)) j' [] ::
+                                map (interp (block_step g kn mdecl) v γ) l).
+Proof.
+  intros hn. destruct (nest_view_inv _ _ _ _ hn) as [ic [uc [a [-> [hs [hcf [hne [_ hl]]]]]]]].
+  destruct (cfind_nth _ _ _ _ dflt hcf) as [e _]. unfold ick, uck. rewrite e. cbn [fst snd].
+  have hgi : forall ind u v args, g0.(g_ind) ind u v args = g.(g_ind) ind u v args by (intros; now rewrite hg0b).
+  rewrite hgi. cbn [interp map block_step g_ind]. unfold ind_of.
+  destruct (eqb_spec (inductive_mind ic) kn) as [e'|]; [now destruct (hne e')|].
+  refine (fequal (fun z => g.(g_ind) ic uc v z) _).
+  exact (fequal2 (fun a b => a :: b) (step_interp_self v γ a j' hs) (eqS_refl _)).
+Qed.
+
+Lemma step_tsmall v T γ : tel_ok T = true -> (forall m, γ m ∈ 𝕍 (nc v)) ->
+  (forall i d γ, nth_error T i = Some d -> self_view d.(decl_type) = None -> nest_view d.(decl_type) = None ->
+     (forall m, γ m ∈ 𝕍 (nc v)) -> interp g0 v γ d.(decl_type) ∈ 𝕍 (nc v)) ->
+  tsmall (block_step g kn mdecl) v (nc v) T γ.
+Proof.
+  induction T as [|d T IH] in γ |- *; cbn; intros hT hγ hf; [exact ttS|].
+  destruct (decl_body d) as [b|]; [discriminate|]. apply andb_prop in hT. destruct hT as [hd hT].
+  assert (hF : interp (block_step g kn mdecl) v γ (decl_type d) ∈ 𝕍 (nc v)).
+  { unfold fld_ok in hd. destruct (self_view (decl_type d)) as [j'|] eqn:hs.
+    - refine (transpS (fun Z => Z ∈ _) (sym (step_interp_self v γ _ j' hs)) _). exact (nested_lfp_small v j').
+    - destruct (nest_view (decl_type d)) as [[[k j'] l]|] eqn:hn.
+      + refine (transpS (fun Z => Z ∈ _) (sym (step_interp_nest v γ _ k j' l hn)) _).
+        apply (container_small _ _ _ _ _ (ci v k)). exact (nested_lfp_small v j').
+      + refine (transpS (fun Z => Z ∈ _) (sym (step_interp_free v γ _ hd)) _).
+        exact (hf 0 d γ eq_refl hs hn hγ). }
+  split; [exact hF|]. intros a ha. apply IH; [exact hT| |].
+  - intros [|m]; [exact (ZFuniv_trans _ _ _ ha hF)|exact (hγ m)].
+  - intros i d' γ' hi. exact (hf (S i) d' γ' hi).
+Qed.
+
+(** The [bo_small] field of the nested block. *)
+Theorem nested_bo_small i idecl k cdecl v pv : nth_error mdecl.(ind_bodies) i = Some idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    Box (tsmall (block_step g kn mdecl) v (lvl v idecl.(ind_sort)) (ctel cdecl)
+           (penv (block_step g kn mdecl) v mdecl pv)).
+Proof.
+  intros hi hk. constructor. rewrite (hlvl v i idecl hi).
+  destruct (ctor_okN i idecl k cdecl hi hk) as [_ [hT _]].
+  unfold penv, ptel. rewrite hparams. cbn [List.rev tenv].
+  apply step_tsmall; [exact hT|intros m; apply empty_in_univ|].
+  intros i' d γ hi'. exact (hfs v i idecl k cdecl i' d γ hi hk hi').
+Qed.
+End BoSmall.
+
 End NM.
 
 End ModelNestedMono.

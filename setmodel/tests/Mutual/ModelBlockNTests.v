@@ -531,13 +531,11 @@ Lemma rose_bo_small i idecl k cdecl v pv : nth_error rose_mdecl.(ind_bodies) i =
     Box (tsmall (block_step rose_g rose_kn rose_mdecl) v (lvl v idecl.(ind_sort)) (ctel cdecl)
            (penv (block_step rose_g rose_kn rose_mdecl) v rose_mdecl pv)).
 Proof.
-  intros hi hk hs hl hp. one_body hi.
-  destruct k as [|k]; cbn in hk; [|destruct k; discriminate]; injection hk as <-.
-  destruct pv as [|? ?]; cbn in hl; try discriminate.
-  constructor. cbn -[block_step]. split; [exact (ZFuniv_hierarchy 0)|]. intros A hA.
-  split; [exact (ZFuniv_trans 1 _ _ hA (ZFuniv_hierarchy 0))|]. intros a _.
-  split; [|intros; exact ttS].
-  exact (list_lfp_small _ _ [] (rose_lfp_small v)).
+  intros hi hk _ _ _.
+  refine (nested_bo_small rose_g0 rose_kn rose_mdecl rose_cs (list_ind, []) rose_nc rose_cis rose_hfs
+           rose_hbodies rose_hg0 rose_hnc (fun _ => eq_refl) eq_refl eq_refl rose_g eq_refl
+           eq_refl _ i idecl k cdecl v pv hi hk).
+  intros w j jd hj. destruct j as [|j]; [|destruct j; discriminate]. injection hj as <-. reflexivity.
 Qed.
 
 Definition rose_block_ok {cf : checker_flags} : GM.block_ok rose_Σr rose_g rose_kn rose_mdecl.
