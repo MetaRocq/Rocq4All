@@ -341,6 +341,18 @@ Example range_conditional_is_a_hint_in_both_directions :
   compare (app dep) (app plain) = false.
 Proof. repeat split; reflexivity. Qed.
 
+Example append_cast_meets_at_bitwise_or :
+  let app name := Ast.tApp (Ast.tConst (MPfile [], name) []) [Ast.tRel 0] in
+  let append := app "[""HAppend"",""hAppend""]@0" in
+  let cast := app "[""BitVec"",""cast""]@0" in
+  let key := (MPfile [], "[""Nat"",""lor""]@0") in
+  H.append_cast_head append cast = Some key /\
+  H.append_cast_head cast append = Some key /\
+  H.append_cast_head append append = None /\
+  H.append_cast_head cast call_identity = None /\
+  compare append cast = false.
+Proof. repeat split; reflexivity. Qed.
+
 Example unsigned_operands_still_require_conversion :
   let k := (MPfile [], "[""UInt8"",""toFin""]@0") in
   let word := Ast.tApp (Ast.tConst k []) [Ast.tRel 0] in
