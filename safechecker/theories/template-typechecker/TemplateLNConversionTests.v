@@ -461,6 +461,19 @@ Example algebraic_context_declines_instance_revalidation :
       (Ast.tApp (Ast.tInd (mkInd (MPfile [], name) 0) []) [ty])) in
   let group := [local_class "[""NormedAddCommGroup""]@0"] in
   let inner := Ast.tApp (Ast.tConst (MPfile [], "[""Inner"",""inner""]@0") []) [ty] in
+  let app name xs := Ast.tApp (Ast.tConst (MPfile [], name) []) xs in
+  let lt x := app "[""LT"",""lt""]@0" [ty; ty; x; ty] in
+  let val x := app "[""Subtype"",""val""]@0" [ty; ty; x] in
+  let norm x := val (app "[""NNNorm"",""nnNorm""]@0" [ty; ty; x]) in
+  let measure := local_class "[""MeasurableSpace""]@0" :: group in
+  N.defer_algebraic_comparison group (lt (norm ty)) (lt (norm call_identity)) = false /\
+  N.defer_algebraic_comparison group (norm ty) (norm call_identity) = false /\
+  N.defer_algebraic_comparison group (lt ty) (lt call_identity) = true /\
+  N.defer_algebraic_comparison group (val ty) (val call_identity) = true /\
+  N.defer_algebraic_comparison measure (lt ty) (lt call_identity) = false /\
+  N.defer_algebraic_comparison measure (val ty) (val call_identity) = true /\
+  N.defer_algebraic_comparison measure (lt ty) (val ty) = true /\
+  compare (norm ty) (norm call_identity) = false /\
   N.defer_algebraic_comparison [local_class "[""Algebra""]@0"] call_identity ty = true /\
   N.defer_algebraic_comparison [local_class "[""RCLike""]@0"] call_identity ty = true /\
   N.algebraic_context [local_class "[""CommSemiring""]@0"] = true /\
