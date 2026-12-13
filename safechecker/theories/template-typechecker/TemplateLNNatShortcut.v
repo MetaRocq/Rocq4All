@@ -215,7 +215,18 @@ Definition shortcut_nominate_heads declarations lhs rhs :=
       end
   end.
 
+(** Rechecking the entire instance hierarchy of a coercion or a distance
+    projection can dominate the comparison. Leave these heads to the LN
+    kernel, which can expose their projections directly. *)
+Definition prefer_kernel t :=
+  match TemplateLNSameHeadShortcut.spine_constant t with
+  | Some k => String.eqb k.2 "[""DFunLike"",""coe""]@0"%bs ||
+              String.eqb k.2 "[""Dist"",""dist""]@0"%bs
+  | None => false
+  end.
+
 Definition shortcut_nominate declarations lhs rhs :=
+  if prefer_kernel lhs || prefer_kernel rhs then None else
   match TemplateLNSameHeadShortcut.scalar_operation lhs rhs with
   | Some i => Some (true, oracle_natural i)
   | None =>
@@ -296,20 +307,18 @@ Definition shortcut_same_head_depth : nat := 64.
     definitions and the oracle's operations folded. *)
 Definition shortcut_peek_depth : nat := 32.
 
-(** A closed decision on rationals can force dependent matches while
-    computing both integer fields. Keep the registered arithmetic rule
+(** Decisions on rationals or bounded integers can force dependent matches while
+    computing their fields. Keep the registered arithmetic rule
     available inside the singleton guard. This probe has its own depth
     bound and never populates the ordinary weak-head cache. *)
-Definition rational_decision t :=
-  match t with
-  | Ast.tApp (Ast.tConst kn _) (Ast.tApp (Ast.tInd _ _) (Ast.tInd carrier _ :: _) :: _) =>
-      String.eqb kn.2 "[""Decidable"",""decide""]@0"%bs &&
-      String.eqb carrier.(inductive_mind).2 "[""Rat""]@0"%bs && Ast.closedn 0 t
-  | _ => false
+Definition decidable_call t :=
+  match TemplateLNSameHeadShortcut.spine_constant t with
+  | Some kn => String.eqb kn.2 "[""Decidable"",""decide""]@0"%bs
+  | None => false
   end.
 
 Definition guarded_arithmetic lhs rhs :=
-  rational_decision lhs || rational_decision rhs ||
+  decidable_call lhs || decidable_call rhs ||
   match TemplateLNSameHeadShortcut.guarded_pair lhs rhs with
   | Some _ => true | None => false
   end.

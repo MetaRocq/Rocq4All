@@ -288,13 +288,13 @@ Example case_guard_compares_both_parts_of_a_product :
   guard_reply ev plain (Ast.tProd label ty identity) = None.
 Proof. repeat split; reflexivity. Qed.
 
-Example only_closed_rational_decisions_request_guarded_evaluation :
+Example decisions_request_guarded_evaluation :
   let rat := Ast.tInd (mkInd (MPfile [], "[""Rat""]@0") 0) [] in
   let decide carrier arg := Ast.tApp (Ast.tConst (MPfile [], "[""Decidable"",""decide""]@0") [])
     [Ast.tApp (Ast.tInd (mkInd global_key 0) []) [carrier; arg]] in
-  N.rational_decision (decide rat ty) = true /\
-  N.rational_decision (decide rat (Ast.tRel 0)) = false /\
-  N.rational_decision (decide signed ty) = false.
+  N.decidable_call (decide rat ty) = true /\
+  N.decidable_call (decide rat (Ast.tRel 0)) = true /\
+  N.decidable_call (decide signed ty) = true.
 Proof. repeat split; reflexivity. Qed.
 
 Example shift_probe_requires_equal_operands :
@@ -365,6 +365,25 @@ Example map_operators_are_only_hints :
   compare op call_identity = false /\
   H.field_compare [] template_exact_universes (fun _ _ _ => false)
     [] (wrap (Ast.tRel 0)) op = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example defer_expensive_instance_projections :
+  let app := fun name => Ast.tApp (Ast.tConst (MPfile [], name) []) [Ast.tRel 0] in
+  N.shortcut_nominate [] (app "[""Dist"",""dist""]@0") call_identity = None /\
+  N.shortcut_nominate [] call_identity (app "[""DFunLike"",""coe""]@0") = None /\
+  N.prefer_kernel (app "[""Dist"",""distance""]@0") = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example guarded_operations_require_conversion :
+  let app := fun name => Ast.tApp (Ast.tConst (MPfile [], name) []) [Ast.tRel 0] in
+  let linear := app "[""Nat"",""Internal"",""Linear"",""Expr"",""denote_k""]@0" in
+  let insert := app "[""Std"",""ExtDHashMap"",""insert""]@0" in
+  H.linear_call linear = true /\ H.ext_hash_call insert = true /\
+  H.keep_linear_operation (MPfile [], "[""Nat"",""sub""]@0") = true /\
+  H.keep_linear_operation global_key = false /\
+  H.keep_map_insert (MPfile [], "[""Std"",""DHashMap"",""Internal"",""Raw₀"",""insert""]@0") = true /\
+  H.operation_compare [] template_exact_universes (fun _ _ => None) 4 [] linear call_identity = false /\
+  H.operation_compare [] template_exact_universes (fun _ _ => None) 4 [] insert call_identity = false.
 Proof. repeat split; reflexivity. Qed.
 
 End BetaSpineTests.

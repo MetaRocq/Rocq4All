@@ -327,25 +327,33 @@ Definition field_compare cmp Γ t u :=
   | None => false
   end.
 
-Fixpoint argument_compare_cached (cache : argument_cache) (algebra : bool) (opened : bool) (fuel : nat) Γ t u : bool :=
+Fixpoint argument_compare_cached (cache : argument_cache) (algebra : bool) (opened : bool) (depth fuel : nat) Γ t u {struct depth} : bool :=
+  match depth with
+  | 0 => template_partial_shortcut t u || proof_argument Γ t || record_compare Γ t u
+  | S depth =>
   share_argument cache fuel Γ t u (fun _ =>
   template_partial_shortcut t u ||
   (proof_argument Γ t || (record_compare Γ t u || match fuel with
   | 0 => false
   | S fuel =>
-      field_compare (argument_compare_cached cache algebra opened fuel) Γ t u || (
+      field_compare (argument_compare_cached cache algebra opened depth fuel) Γ t u || (
       (algebra && opened && negb (same_spine_head t u) &&
-        evaluated_compare (guarded_eval algebra_keep 96) (argument_compare_cached cache algebra opened fuel) Γ t u) ||
-      (opened && abbreviation_compare (argument_compare_cached cache algebra opened fuel) Γ t u) ||
-      (opened && same_spine_head t u && neutral_with (argument_compare_cached cache algebra opened fuel) Γ t u) ||
-      if Ast.closedn 0 t && Ast.closedn 0 u then evaluated_compare eval (argument_compare_cached cache algebra opened fuel) Γ t u
+        evaluated_compare (guarded_eval algebra_keep 96) (argument_compare_cached cache algebra opened depth fuel) Γ t u) ||
+      (opened && abbreviation_compare (argument_compare_cached cache algebra opened depth fuel) Γ t u) ||
+      (opened && same_spine_head t u && neutral_with (argument_compare_cached cache algebra opened depth fuel) Γ t u) ||
+      if Ast.closedn 0 t && Ast.closedn 0 u then evaluated_compare eval (argument_compare_cached cache algebra opened depth fuel) Γ t u
       else if negb opened then false
-      else delta_compare (argument_compare_cached cache algebra opened fuel) Γ t u ||
-        evaluated_compare peek (argument_compare_cached cache algebra opened fuel) Γ t u)
-  end))).
+      else
+        (* Once congruence has already failed, a short retry handles
+           coercion instances without recursively unfolding entire lists. *)
+        let fuel := if same_spine_head t u then Nat.min 3 fuel else fuel in
+        delta_compare (argument_compare_cached cache algebra opened depth fuel) Γ t u ||
+        evaluated_compare peek (argument_compare_cached cache algebra opened depth fuel) Γ t u)
+  end)))
+  end.
 
 Definition argument_compare_with algebra opened :=
-  with_arguments (fun cache => argument_compare_cached cache algebra opened).
+  with_arguments (fun cache fuel => argument_compare_cached cache algebra opened fuel fuel).
 
 Definition argument_compare := argument_compare_with false.
 
@@ -689,9 +697,43 @@ Definition guarded_spine_compare declarations universes eval fuel Γ t u :=
       (argument_compare declarations universes eval
         (guarded_eval declarations universes (fun _ => false) 64) true fuel) Γ t u.
 
+(** Both singleton construction and insertion pass through the same
+    raw map operation. Preserve that application while exposing the
+    wrappers, before computing hashes or indexing buckets. *)
+Definition ext_hash_call t :=
+  match spine_constant t with
+  | Some k => String.prefix "[""Std"",""ExtDHashMap"","%bs k.2
+  | None => false
+  end.
+
+Definition keep_map_insert (k : kername) :=
+  String.eqb k.2 "[""Std"",""DHashMap"",""Internal"",""Raw₀"",""insert""]@0"%bs.
+
+(** A reflected linear expression and its denotation can expose the same
+    arithmetic tree. Compare the operands before evaluating large literals
+    inside open subtractions. *)
+Definition linear_call t :=
+  match spine_constant t with
+  | Some k => String.prefix "[""Nat"",""Internal"",""Linear"","%bs k.2
+  | None => false
+  end.
+
+Definition keep_linear_operation (k : kername) :=
+  existsb (String.eqb k.2)
+    ["[""Nat"",""add""]@0"%bs; "[""Nat"",""sub""]@0"%bs; "[""Nat"",""mul""]@0"%bs].
+
+Definition operation_compare declarations universes eval fuel Γ t u :=
+  let map_call := ext_hash_call t || ext_hash_call u in
+  let keep := if map_call then keep_map_insert else keep_linear_operation in
+  let ev := guarded_eval declarations universes keep 64 in
+  (map_call || linear_call t || linear_call u) &&
+  evaluated_compare declarations universes ev
+    (argument_compare declarations universes eval ev true fuel) Γ t u.
+
 (** Let the ordinary probes settle shared subterms before attempting
     congruence with an evaluator that can expose every argument. *)
 Definition same_head_compare declarations universes eval peek fuel Γ t u :=
+  operation_compare declarations universes eval fuel Γ t u || (
   family_compare declarations universes eval fuel Γ t u ||
   guarded_compare declarations universes eval fuel Γ t u ||
   native_getter_compare declarations universes eval fuel Γ t u ||
@@ -715,7 +757,7 @@ Definition same_head_compare declarations universes eval peek fuel Γ t u :=
           (native_pair declarations t u && native_compare declarations universes eval fuel Γ t u)
       end
   end ||
-  guarded_spine_compare declarations universes eval fuel Γ t u.
+  guarded_spine_compare declarations universes eval fuel Γ t u).
 
 Section Soundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
@@ -1158,7 +1200,13 @@ Lemma argument_compare_with_sound algebra (probe : Ast.Env.context -> Ast.term -
   comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
   unfold argument_compare_with, with_arguments.
-  induction fuel as [|fuel IH] in Γ, t, u |- *; cbn [argument_compare_cached share_argument]; intro answered.
+  generalize fuel at 1 as depth.
+  induction depth as [|depth IH] in fuel, Γ, t, u |- *.
+  { cbn [argument_compare_cached]. rewrite !orb_true_iff. intros [[shortcut|proof]|record].
+    - exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ shortcut).
+    - exact (proof_argument_sound _ _ _ proof).
+    - exact (record_compare_sound _ _ _ record). }
+  destruct fuel as [|fuel]; cbn [argument_compare_cached share_argument]; intro answered.
   all: destruct (template_partial_shortcut t u) eqn:shortcut;
     [exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ shortcut)|cbn [orb] in answered].
   all: apply orb_true_iff in answered as [proof|answered];
@@ -1167,19 +1215,20 @@ Proof.
     [exact (record_compare_sound _ _ _ record)|].
   - discriminate answered.
   - apply orb_true_iff in answered as [fields|answered].
-    { exact (field_compare_sound _ IH Γ t u fields). }
+    { exact (field_compare_sound _ (IH fuel) Γ t u fields). }
     apply orb_true_iff in answered as [early|answered].
     { apply orb_true_iff in early as [abbrev|congruent].
     { apply orb_true_iff in abbrev as [guarded|abbrev].
       - apply andb_true_iff in guarded as [_ compared].
-        exact (evaluated_compare_sound _ (guarded_eval_sound _ _) _ IH Γ t u compared).
+        exact (evaluated_compare_sound _ (guarded_eval_sound _ _) _ (IH fuel) Γ t u compared).
       - apply andb_true_iff in abbrev as [_ compared].
-      exact (abbreviation_compare_sound _ IH Γ t u compared). }
+      exact (abbreviation_compare_sound _ (IH fuel) Γ t u compared). }
     { apply andb_true_iff in congruent as [_ compared].
-      exact (neutral_with_sound _ IH Γ t u compared). } }
+      exact (neutral_with_sound _ (IH fuel) Γ t u compared). } }
     destruct (Ast.closedn 0 t && Ast.closedn 0 u);
-      [exact (evaluated_compare_sound eval eval_ok _ IH Γ t u answered)|].
+      [exact (evaluated_compare_sound eval eval_ok _ (IH fuel) Γ t u answered)|].
     destruct (negb opened); [discriminate answered|].
+    specialize (IH (if same_spine_head t u then Nat.min 3 fuel else fuel)).
     apply orb_true_iff in answered as [unfolded|evaluated];
       [exact (delta_compare_sound _ IH Γ t u unfolded)
       |exact (evaluated_compare_sound probe probe_ok _ IH Γ t u evaluated)].
@@ -1244,7 +1293,10 @@ Theorem same_head_compare_sound fuel Γ t u :
   comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
   unfold same_head_compare. rewrite !orb_true_iff.
-  intros [primary|spine].
+  intros [operation|[primary|spine]].
+  { unfold operation_compare in operation. apply andb_true_iff in operation as [_ compared].
+    eapply evaluated_compare_sound; [apply guarded_eval_sound| |exact compared].
+    intros Γ' t' u'. apply argument_compare_sound. apply guarded_eval_sound. }
   2: { unfold guarded_spine_compare in spine. apply andb_true_iff in spine as [_ compared].
     eapply neutral_with_sound; [|exact compared].
     intros Γ' t' u'. apply argument_compare_sound. apply guarded_eval_sound. }
