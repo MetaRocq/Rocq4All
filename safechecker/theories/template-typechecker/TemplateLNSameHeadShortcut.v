@@ -645,7 +645,7 @@ Definition integer_operation (kn : kername) :=
     ["[""Int8"","%bs; "[""Int16"","%bs; "[""Int32"","%bs; "[""Int64"","%bs;
      "[""UInt8"","%bs; "[""UInt16"","%bs; "[""UInt32"","%bs; "[""UInt64"","%bs;
      "[""ISize"","%bs; "[""USize"","%bs; "[""BitVec"","%bs; "[""Fin"","%bs;
-     "[""Lean"",""Omega"","%bs].
+     "[""Int"",""Internal"",""Linear"","%bs; "[""Lean"",""Omega"","%bs].
 
 Definition integer_head t :=
   match t with
@@ -714,7 +714,8 @@ Definition keep_map_insert (k : kername) :=
     inside open subtractions. *)
 Definition linear_call t :=
   match spine_constant t with
-  | Some k => String.prefix "[""Nat"",""Internal"",""Linear"","%bs k.2
+  | Some k => String.prefix "[""Nat"",""Internal"",""Linear"","%bs k.2 ||
+              String.prefix "[""Int"",""Internal"",""Linear"","%bs k.2
   | None => false
   end.
 
@@ -732,7 +733,17 @@ Definition operation_compare declarations universes eval fuel Γ t u :=
 
 (** Let the ordinary probes settle shared subterms before attempting
     congruence with an evaluator that can expose every argument. *)
+Definition projection_compare declarations universes eval fuel Γ t u :=
+  match t, u with
+  | Ast.tProj _ _, Ast.tProj _ _ =>
+      let ev := guarded_eval declarations universes (fun _ => true) fuel in
+      evaluated_compare declarations universes ev
+        (argument_compare declarations universes eval ev true fuel) Γ t u
+  | _, _ => false
+  end.
+
 Definition same_head_compare declarations universes eval peek fuel Γ t u :=
+  projection_compare declarations universes eval fuel Γ t u ||
   operation_compare declarations universes eval fuel Γ t u || (
   family_compare declarations universes eval fuel Γ t u ||
   guarded_compare declarations universes eval fuel Γ t u ||
@@ -1293,7 +1304,11 @@ Theorem same_head_compare_sound fuel Γ t u :
   comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
   unfold same_head_compare. rewrite !orb_true_iff.
-  intros [operation|[primary|spine]].
+  intros [[projection|operation]|[primary|spine]].
+  { unfold projection_compare in projection.
+    destruct t, u; try discriminate projection.
+    eapply evaluated_compare_sound; [apply guarded_eval_sound| |exact projection].
+    intros Γ' t' u'. apply argument_compare_sound. apply guarded_eval_sound. }
   { unfold operation_compare in operation. apply andb_true_iff in operation as [_ compared].
     eapply evaluated_compare_sound; [apply guarded_eval_sound| |exact compared].
     intros Γ' t' u'. apply argument_compare_sound. apply guarded_eval_sound. }
