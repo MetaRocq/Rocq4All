@@ -449,6 +449,8 @@ Example algebraic_context_declines_instance_revalidation :
       (Ast.tApp (Ast.tInd (mkInd (MPfile [], name) 0) []) [ty])) in
   let group := [local_class "[""NormedAddCommGroup""]@0"] in
   let inner := Ast.tApp (Ast.tConst (MPfile [], "[""Inner"",""inner""]@0") []) [ty] in
+  N.defer_algebraic_comparison [local_class "[""Algebra""]@0"] call_identity ty = true /\
+  N.defer_algebraic_comparison [local_class "[""RCLike""]@0"] call_identity ty = true /\
   N.algebraic_context [local_class "[""CommSemiring""]@0"] = true /\
   (let value := Ast.tConstruct (mkInd (MPfile [], "[""Bool""]@0") 0) 0 [] in
    N.defer_algebraic_comparison group call_identity value = false /\

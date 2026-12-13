@@ -299,6 +299,11 @@ Definition algebraic_context (locals : K.context) :=
   existsb (fun declaration =>
     match K.syntax declaration.(TemplateBasicAst.decl_type) with
     | Ast.tApp (Ast.tInd i _) _ =>
+        (* Tensor products, intermediate fields and matrices can force
+           validation of the whole hierarchy before reaching a common
+           projection. Let the ordinary LN comparison expose it first. *)
+        String.eqb i.(inductive_mind).2 "[""Algebra""]@0"%bs ||
+        String.eqb i.(inductive_mind).2 "[""RCLike""]@0"%bs ||
         String.eqb i.(inductive_mind).2 "[""CommSemiring""]@0"%bs ||
         String.eqb i.(inductive_mind).2 "[""NormedAddCommGroup""]@0"%bs
     | _ => false end) locals.
