@@ -317,11 +317,20 @@ Definition decidable_call t :=
   | None => false
   end.
 
-Definition guarded_arithmetic lhs rhs :=
-  decidable_call lhs || decidable_call rhs ||
-  match TemplateLNSameHeadShortcut.guarded_pair lhs rhs with
-  | Some _ => true | None => false
+(** A hash operation can nominate a pair for comparison at a common
+    head. Keep ordinary reduction for its array and bucket matches. *)
+Definition hash_call t :=
+  match TemplateLNSameHeadShortcut.integer_head t with
+  | Some k => TemplateLNSameHeadShortcut.hash_operation k
+  | None => false
   end.
+
+Definition guarded_arithmetic lhs rhs :=
+  negb (hash_call lhs || hash_call rhs) &&
+  (decidable_call lhs || decidable_call rhs ||
+   match TemplateLNSameHeadShortcut.guarded_pair lhs rhs with
+   | Some _ => true | None => false
+   end).
 
 Definition shortcut_evaluator declarations universes ind flags fuel lhs rhs :=
   if guarded_arithmetic lhs rhs then

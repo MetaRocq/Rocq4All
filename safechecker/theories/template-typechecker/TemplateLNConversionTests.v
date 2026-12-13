@@ -386,6 +386,16 @@ Example guarded_operations_require_conversion :
   H.operation_compare [] template_exact_universes (fun _ _ => None) 4 [] insert call_identity = false.
 Proof. repeat split; reflexivity. Qed.
 
+Example map_operations_nominate_without_guarded_arithmetic :
+  let app := fun name => Ast.tApp (Ast.tConst (MPfile [], name) []) [Ast.tRel 0] in
+  let bucket := app "[""Std"",""DHashMap"",""Internal"",""bucket"",""match_1""]@0" in
+  let word := app "[""UInt32"",""toNat""]@0" in
+  H.guarded_pair call_identity bucket = Some global_key /\
+  N.guarded_arithmetic call_identity bucket = false /\
+  N.guarded_arithmetic bucket call_identity = false /\
+  N.guarded_arithmetic word call_identity = true.
+Proof. repeat split; reflexivity. Qed.
+
 End BetaSpineTests.
 
 Example comparison_exposes_a_global_definition_at_the_head :

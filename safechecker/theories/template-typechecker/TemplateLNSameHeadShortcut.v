@@ -346,7 +346,7 @@ Fixpoint argument_compare_cached (cache : argument_cache) (algebra : bool) (open
       else
         (* Once congruence has already failed, a short retry handles
            coercion instances without recursively unfolding entire lists. *)
-        let fuel := if same_spine_head t u then Nat.min 3 fuel else fuel in
+        let fuel := if same_spine_head t u then Nat.min 4 fuel else fuel in
         delta_compare (argument_compare_cached cache algebra opened depth fuel) Γ t u ||
         evaluated_compare peek (argument_compare_cached cache algebra opened depth fuel) Γ t u)
   end)))
@@ -1228,7 +1228,7 @@ Proof.
     destruct (Ast.closedn 0 t && Ast.closedn 0 u);
       [exact (evaluated_compare_sound eval eval_ok _ (IH fuel) Γ t u answered)|].
     destruct (negb opened); [discriminate answered|].
-    specialize (IH (if same_spine_head t u then Nat.min 3 fuel else fuel)).
+    specialize (IH (if same_spine_head t u then Nat.min 4 fuel else fuel)).
     apply orb_true_iff in answered as [unfolded|evaluated];
       [exact (delta_compare_sound _ IH Γ t u unfolded)
       |exact (evaluated_compare_sound probe probe_ok _ IH Γ t u evaluated)].
