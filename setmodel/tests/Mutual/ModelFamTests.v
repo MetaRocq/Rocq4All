@@ -11,10 +11,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
 From MetaRocq.SetModel Require Import GuardShape PositivityShape SupportedSpec SupportedDec.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContOk.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto.
 
 Module ModelFamTests (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelContOk.ModelContOk Z C.
+Include ModelContAuto.ModelContAuto Z C.
 Import L.
 Set Default Goal Selector "!".
 
@@ -832,5 +832,50 @@ Proof.
   intros hs hps e0 ha. exact (qacc_case g0 kn mdecl n w γ ci p (tRel 0) [br] 0 br e A2 B2 g2 hs eq_refl hps eq_refl e0 ha).
 Qed.
 End QaccNTests.
+
+(** ** Run 255: the containers from booleans and [genv_ok] alone *)
+Section AutoTests.
+
+Lemma hok_none rest s0 w ind u args : (fun (_ : inductive) (_ : nat) => false) ind #|args| ->
+  (forall i, nth i args ∅ ∈ 𝕍 (lvl w s0)) -> (genv_of rest).(g_ind) ind u w args ∈ 𝕍 (lvl w s0).
+Proof. intros h. discriminate h. Qed.
+
+Lemma list_genb : genc_okb list_kn list_mdecl 0 (fun _ _ => false) Sort.type1.
+Proof. vm_compute. reflexivity. Qed.
+
+Definition list_ci_auto u v : container_inv 1 (genv_of [(list_kn, InductiveDecl list_mdecl)]) list_ind u v :=
+  gen_container_env [] list_kn list_mdecl _ Sort.type1 (hok_none []  Sort.type1) eq_refl 0 list_genb list_ind u v eq_refl.
+
+Lemma list_hok_auto w ind u args : list_ok ind #|args| -> (forall i, nth i args ∅ ∈ 𝕍 (lvl w Sort.type1)) ->
+  (genv_of [(list_kn, InductiveDecl list_mdecl)]).(g_ind) ind u w args ∈ 𝕍 (lvl w Sort.type1).
+Proof.
+  intros h hs. apply andb_prop in h as [h1 h2]. apply eqb_eq in h1. subst ind.
+  destruct args as [|a [|b args]]; try discriminate.
+  exact (gen_small_env [] list_kn list_mdecl _ Sort.type1 (hok_none [] Sort.type1) eq_refl 0 list_genb list_ind u w a []
+    eq_refl (hs 0)).
+Qed.
+
+Lemma al_famb : famc_okb al_kn al_mdecl 1 0 list_ok Sort.type1.
+Proof. vm_compute. reflexivity. Qed.
+
+Definition al_cc_auto w : ccomp 1 (g_ind al_g al_ind [] w) _ :=
+  fam_ccomp_env [(list_kn, InductiveDecl list_mdecl)] al_kn al_mdecl 1 0 list_ok Sort.type1 list_hok_auto al_famb eq_refl
+    al_ind [] w eq_refl.
+
+Lemma ale_famb : famc_okb ale_kn ale_mdecl 1 0 list_ok Sort.type1.
+Proof. vm_compute. reflexivity. Qed.
+
+Definition ale_g_auto : genv := genv_of [(ale_kn, InductiveDecl ale_mdecl); (list_kn, InductiveDecl list_mdecl)].
+Definition ale_cc_auto w : ccomp 1 (g_ind ale_g_auto ale_ind [] w) _ :=
+  fam_ccomp_env [(list_kn, InductiveDecl list_mdecl)] ale_kn ale_mdecl 1 0 list_ok Sort.type1 list_hok_auto ale_famb eq_refl
+    ale_ind [] w eq_refl.
+
+Lemma ale_small_auto w Pv idx : g_ind ale_g_auto ale_ind [] w (insF 1 Pv idx) ∈ 𝕍 1.
+Proof.
+  exact (fam_small_env [(list_kn, InductiveDecl list_mdecl)] ale_kn ale_mdecl list_ok Sort.type1 list_hok_auto eq_refl
+    1 0 ale_famb ale_ind [] w Pv idx eq_refl).
+Qed.
+
+End AutoTests.
 
 End ModelFamTests.
