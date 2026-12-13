@@ -179,7 +179,7 @@ Local Definition indexed_env family : Ast.Env.global_declarations :=
 Example nominate_matching_applications_with_indexed_result :
   N.shortcut_inductive_head (indexed_env (Ast.tInd (mkInd global_key 0) [])) global_key 1 = true /\
   N.shortcut_inductive_head (indexed_env (Ast.tConst global_key [])) global_key 1 = true /\
-  N.shortcut_inductive_head (indexed_env (Ast.tRel 1)) global_key 1 = false /\
+  N.shortcut_inductive_head (indexed_env (Ast.tRel 0)) global_key 1 = true /\
   N.shortcut_inductive_head (indexed_env (Ast.tConst global_key [])) global_key 2 = false.
 Proof. repeat split; reflexivity. Qed.
 
@@ -339,6 +339,23 @@ Example range_conditional_is_a_hint_in_both_directions :
   H.integer_pair (app plain) (app dep) = Some plain /\
   H.integer_pair (app dep) call_identity = None /\
   compare (app dep) (app plain) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example unsigned_operands_still_require_conversion :
+  let k := (MPfile [], "[""UInt8"",""toFin""]@0") in
+  let word := Ast.tApp (Ast.tConst k []) [Ast.tRel 0] in
+  H.integer_pair word call_identity = Some k /\
+  H.integer_pair call_identity word = Some global_key /\
+  compare word call_identity = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example record_probe_requires_evidence :
+  let v := Ast.tRel 0 in
+  H.record_variable (wrap v) v = true /\
+  H.record_variable v (wrap v) = true /\
+  H.record_variable v v = false /\
+  H.record_compare [] template_exact_universes [] (wrap v) v = false /\
+  H.record_compare [] template_exact_universes [] v (wrap v) = false.
 Proof. repeat split; reflexivity. Qed.
 
 End BetaSpineTests.

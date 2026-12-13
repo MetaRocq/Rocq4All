@@ -20,7 +20,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial
   TemplateConversionTwoContexts TemplateConversionSplitNeutrals.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedRelevance UntypedConversionGraph
-  UntypedConversionSoundness UntypedConversionStepSoundness UntypedNeutralSoundness
+  UntypedConversionSoundness UntypedLocalSoundness UntypedConversionStepSoundness UntypedNeutralSoundness
   UntypedCaseAssembly UntypedSource OracleWhnfStatement OracleWhnfEvaluator.
 From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require TemplateNatContextStage.
@@ -254,10 +254,42 @@ Definition with_arguments {A} (run : argument_cache -> A) := run tt.
 Definition share_argument (_ : argument_cache) (_ : nat) (_ : Ast.Env.context)
   (_ _ : Ast.term) (run : unit -> bool) := run tt.
 
+(** A dependent record rebuilt from its projections may be compared with
+    a variable. Use the existing untyped step, including its type inference
+    and projection checks. Inconclusive or guarded trees yield no evidence. *)
+Fixpoint bounded_tree (depth : nat) {C}
+    (tree : orec untyped_request untyped_response C) : option C :=
+  match depth with
+  | 0 => None
+  | S n =>
+    match tree with
+    | o_ret x => Some x
+    | o_grd _ _ => None
+    | o_rec q k =>
+      match bounded_tree n (@Untyped.step declarations universes
+              (template_completed_backend declarations universes) q) with
+      | Some x => bounded_tree n (k x)
+      | None => None
+      end
+    end
+  end.
+
+Definition record_variable t u :=
+  match t,u with
+  | Ast.tApp (Ast.tConstruct _ _ _) _, Ast.tRel _
+  | Ast.tRel _, Ast.tApp (Ast.tConstruct _ _ _) _ => true
+  | _, _ => false
+  end.
+
+Definition record_compare Γ t u :=
+  record_variable t u &&
+    answered_true (bounded_tree 96 (@Untyped.step declarations universes
+      (template_completed_backend declarations universes) (untyped_conv Γ t u))).
+
 Fixpoint argument_compare_cached (cache : argument_cache) (algebra : bool) (opened : bool) (fuel : nat) Γ t u : bool :=
   share_argument cache fuel Γ t u (fun _ =>
   template_partial_shortcut t u ||
-  (proof_argument Γ t || match fuel with
+  (proof_argument Γ t || (record_compare Γ t u || match fuel with
   | 0 => false
   | S fuel =>
       (algebra && opened && negb (same_spine_head t u) &&
@@ -266,10 +298,9 @@ Fixpoint argument_compare_cached (cache : argument_cache) (algebra : bool) (open
       (opened && same_spine_head t u && neutral_with (argument_compare_cached cache algebra opened fuel) Γ t u) ||
       if Ast.closedn 0 t && Ast.closedn 0 u then evaluated_compare eval (argument_compare_cached cache algebra opened fuel) Γ t u
       else if negb opened then false
-      else if same_spine_head t u then false
       else delta_compare (argument_compare_cached cache algebra opened fuel) Γ t u ||
         evaluated_compare peek (argument_compare_cached cache algebra opened fuel) Γ t u
-  end)).
+  end))).
 
 Definition argument_compare_with algebra opened :=
   with_arguments (fun cache => argument_compare_cached cache algebra opened).
@@ -546,14 +577,16 @@ Definition native_getter_compare declarations universes eval fuel Γ t u :=
   | _, _ => false
   end.
 
-(** Signed arithmetic appears under both overloaded operators and the
+(** Machine arithmetic appears under both overloaded operators and the
     projections of machine words. Omega also produces equalities against
     an interpretation of a linear combination. These names only schedule
     an attempt. A successful answer still requires a conversion proof. *)
 Definition integer_operation (kn : kername) :=
   existsb (fun prefix => String.prefix prefix kn.2)
     ["[""Int8"","%bs; "[""Int16"","%bs; "[""Int32"","%bs; "[""Int64"","%bs;
-     "[""ISize"","%bs; "[""Lean"",""Omega"","%bs].
+     "[""UInt8"","%bs; "[""UInt16"","%bs; "[""UInt32"","%bs; "[""UInt64"","%bs;
+     "[""ISize"","%bs; "[""USize"","%bs; "[""BitVec"","%bs; "[""Fin"","%bs;
+     "[""Lean"",""Omega"","%bs].
 
 Definition integer_head t :=
   match t with
@@ -637,6 +670,35 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
 Local Abbreviation universes := (template_universes Σ).
 Local Abbreviation completed := (template_completed_backend declarations universes).
 Local Abbreviation P := (sound_request (Σ := Σ) (declarations := declarations) (backend := completed)).
+
+Local Definition step_obligations : untyped_soundness_obligations (Σ := Σ)
+    (declarations := declarations) (backend := completed) :=
+  let source := completed_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated in
+  untyped_obligations wfΣ hInj hHeads hNorm hComparison source
+    (untyped_local_sound source)
+    (untyped_case_sound wfΣ hInj hHeads hNorm hComparison source).
+
+Lemma bounded_tree_sound n {C} (tree : orec untyped_request untyped_response C) r :
+  bounded_tree declarations universes n tree = Some r ->
+  returns_under declarations universes P tree r.
+Proof.
+  induction n as [|n IH] in C, tree, r |- *; [discriminate|].
+  destruct tree as [x|Q k|q k]; cbn [bounded_tree]; intro run.
+  - injection run as <-. constructor.
+  - discriminate run.
+  - destruct (bounded_tree declarations universes n _) as [x|] eqn:sub; [|discriminate run].
+    eapply under_call; [exact (untyped_step_sound step_obligations q x (IH _ _ _ sub))|].
+    exact (IH _ _ _ run).
+Qed.
+
+Lemma record_compare_sound Γ t u :
+  record_compare declarations universes Γ t u = true ->
+  comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  unfold record_compare. rewrite andb_true_iff. intros [_ compared].
+  destruct (bounded_tree declarations universes 96 _) as [[[|]|]|] eqn:run; try discriminate compared.
+  exact (untyped_step_sound step_obligations (untyped_conv Γ t u) _ (bounded_tree_sound _ _ _ run)).
+Qed.
 
 Lemma answer_tree_sound (conv neutral : Ast.Env.context -> Ast.term -> Ast.term -> bool)
   (conv_ok : forall Γ t u, conv Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true))
@@ -1003,6 +1065,8 @@ Proof.
     [exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ shortcut)|cbn [orb] in answered].
   all: apply orb_true_iff in answered as [proof|answered];
     [exact (proof_argument_sound _ _ _ proof)|].
+  all: apply orb_true_iff in answered as [record|answered];
+    [exact (record_compare_sound _ _ _ record)|].
   - discriminate answered.
   - apply orb_true_iff in answered as [early|answered].
     { apply orb_true_iff in early as [abbrev|congruent].
@@ -1016,7 +1080,6 @@ Proof.
     destruct (Ast.closedn 0 t && Ast.closedn 0 u);
       [exact (evaluated_compare_sound eval eval_ok _ IH Γ t u answered)|].
     destruct (negb opened); [discriminate answered|].
-    destruct (same_spine_head t u); [discriminate answered|].
     apply orb_true_iff in answered as [unfolded|evaluated];
       [exact (delta_compare_sound _ IH Γ t u unfolded)
       |exact (evaluated_compare_sound probe probe_ok _ IH Γ t u evaluated)].

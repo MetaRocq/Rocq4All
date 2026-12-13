@@ -83,7 +83,9 @@ Definition shortcut_inductive_head declarations (kn : kername) (arity : nat) : b
       match shortcut_codomain arity body.(Ast.Env.cst_type) with
       | Some (Ast.tInd _ []) => true
       | Some (Ast.tApp (Ast.tInd _ _) _)
-      | Some (Ast.tApp (Ast.tConst _ _) _) => true
+      | Some (Ast.tApp (Ast.tConst _ _) _)
+      (* The head of the result may itself be a parameter, as in ForIn.forIn. *)
+      | Some (Ast.tApp (Ast.tRel _) _) => true
       | Some (Ast.tConst _ _)
       | Some (Ast.tRel _) => true
       | _ => false
