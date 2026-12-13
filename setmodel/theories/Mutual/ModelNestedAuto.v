@@ -185,21 +185,11 @@ Fixpoint cont_env_transp g g' kn (hag : genv_agree (fun c => negb (kn == c)) g g
      cont_env_transp g g' kn hag cs (proj2 (andb_prop _ _ hf)) (snd h))
   end.
 
-Lemma kn_ne (kn c : kername) : negb (kn == c) -> (c == kn) = false.
-Proof. destruct (eqb_spec kn c); [discriminate|]. intros _. destruct (eqb_spec c kn); [congruence|reflexivity]. Qed.
-
 Lemma step_agree_ne g kn d : genv_agree (fun c => negb (kn == c)) g (step_of g kn d).
 Proof.
   destruct d as [cb|mdecl]; (split; [|split; [|split]]); cbn; try (intros; reflexivity).
   - intros c u v hc. unfold const_of. now rw (kn_ne _ _ hc).
   - intros ind u v args hc. unfold ind_of. now rw (kn_ne _ _ hc).
-  - intros ind k u v args hc. unfold ctor_of. now rw (kn_ne _ _ hc).
-  - intros ind k u v pv cv hc. unfold branch_of. now rw (kn_ne _ _ hc).
-Qed.
-
-Lemma base_agree_ne g kn mdecl : genv_agree (fun c => negb (kn == c)) g (block_base g kn mdecl).
-Proof.
-  (split; [|split; [|split]]); cbn; try (intros; reflexivity).
   - intros ind k u v args hc. unfold ctor_of. now rw (kn_ne _ _ hc).
   - intros ind k u v pv cv hc. unfold branch_of. now rw (kn_ne _ _ hc).
 Qed.
@@ -729,7 +719,7 @@ End Block.
 (** ** Registering a block as a container, and the environment's containers *)
 
 Definition reg_okb cs kn mdecl p1 nq s0 : bool :=
-  famc_okb kn mdecl p1 nq (ce_okb cs s0) s0 && negb (block_noocc kn mdecl) &&
+  famc_okb kn mdecl p1 nq (ce_okb cs s0) s0 &&
   forallb (wfm (fun c => negb (kn == c)) p1) (ce_doms (mkCE kn mdecl p1 nq s0)).
 
 Fixpoint reg_find cs kn mdecl s0 (n p1 : nat) : option centry :=
@@ -779,12 +769,8 @@ Proof.
     (interp_genv _ _ v _ d γ _ hd (base_agree_ne (genv_of rest) kn mdecl))).
 Qed.
 
-Lemma reg_parts cs kn mdecl p1 nq s0 : reg_okb cs kn mdecl p1 nq s0 ->
-  famc_okb kn mdecl p1 nq (ce_okb cs s0) s0 /\ block_noocc kn mdecl = false.
-Proof.
-  intros hb. apply andb_prop in hb as [hb _]. apply andb_prop in hb as [h1 h2].
-  split; [exact h1|exact (negbTE h2)].
-Qed.
+Lemma reg_parts cs kn mdecl p1 nq s0 : reg_okb cs kn mdecl p1 nq s0 -> famc_okb kn mdecl p1 nq (ce_okb cs s0) s0.
+Proof. intros hb. apply andb_prop in hb as [hb _]. exact hb. Qed.
 
 Definition reg_cont rest (hcs : cont_env (genv_of rest) (cs_of rest)) kn mdecl p1 nq s0
   (hb : reg_okb (cs_of rest) kn mdecl p1 nq s0) :
@@ -793,10 +779,9 @@ Proof.
   pose (hok := fun w ind u args (h : ce_okb (cs_of rest) s0 ind #|args|) (_ : forall i, nth i args ∅ ∈ 𝕍 (lvl w s0)) =>
     ce_ok_small (genv_of rest) (cs_of rest) hcs s0 ind u w args h).
   refine {| co_g := block_base (genv_of rest) kn mdecl |}.
-  - intros j u v. exact (fam_ccomp_env rest kn mdecl p1 nq _ s0 hok (proj1 (reg_parts _ _ _ _ _ _ hb))
-      (proj2 (reg_parts _ _ _ _ _ _ hb)) (mkInd kn j) u v eq_refl).
-  - intros j u w Pv idx. exact (fam_small_env rest kn mdecl _ s0 hok (proj2 (reg_parts _ _ _ _ _ _ hb)) p1 nq
-      (proj1 (reg_parts _ _ _ _ _ _ hb)) (mkInd kn j) u w Pv idx eq_refl).
+  - intros j u v. exact (fam_ccomp_env rest kn mdecl p1 nq _ s0 hok (reg_parts _ _ _ _ _ _ hb) (mkInd kn j) u v eq_refl).
+  - intros j u w Pv idx.
+    exact (fam_small_env rest kn mdecl _ s0 hok p1 nq (reg_parts _ _ _ _ _ _ hb) (mkInd kn j) u w Pv idx eq_refl).
   - intros v γ d hin. exact (reg_doms_agree rest kn mdecl p1 nq s0 v γ d hb hin).
 Defined.
 
