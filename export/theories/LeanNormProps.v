@@ -1109,7 +1109,7 @@ Qed.
 (** [resolve] reads [lfile_of xs] back to [xs]. *)
 Theorem resolve_lfile_of_gen xs : resolvable xs -> resolve (lfile_of xs) = IOk xs.
 Proof.
-  intros [hok hnd]. unfold resolve, lfile_of. cbn [lf_lines]. unfold List.rev'. rewrite <- rev_alt.
+  intros [hok hnd]. unfold resolve, lfile_of. cbn [lf_lines lf_meta]. change (rs_start canonical_meta) with rs_init. unfold List.rev'. rewrite <- rev_alt.
   destruct (emit_decls_spec xs ser_init rs_init [] rel_init
     ltac:(intros k; cbn; split; [discriminate|intros []])
     hok hnd) as (st' & added & hl & hr & hd).
@@ -2343,10 +2343,12 @@ Qed.
 
 Lemma resolve_quot_ok f ds : resolve f = IOk ds -> Forall quot_ok ds.
 Proof.
-  unfold resolve. destruct (r_lines rs_init (lf_lines f)) as [st| |] eqn:e; cbn [ibind]; try discriminate.
+  unfold resolve. destruct (r_lines (rs_start (lf_meta f)) (lf_lines f)) as [st| |] eqn:e; cbn [ibind]; try discriminate.
   intros [= <-]. apply Forall_rev.
   enough (h : forall ls st0 st, r_lines st0 ls = IOk st -> Forall quot_ok (rs_decls st0) -> Forall quot_ok (rs_decls st))
-    by (apply (h _ _ _ e); constructor).
+    by (apply (h _ _ _ e); unfold rs_start;
+        destruct (ExportMeta.meta_format (lf_meta f)) as [fmt|]; [destruct (ExportMeta.format_version fmt) as [v|];
+        [destruct (String.eqb v "3.2.0")|]|]; repeat constructor).
   induction ls as [|l ls ih]; intros st0 st1 h hst; cbn [r_lines] in h; [now injection h as <-|].
   destruct (r_line st0 l) as [st2| |] eqn:el; cbn [ibind] in h; try discriminate.
   apply (ih _ _ h). destruct l; cbn [r_line] in el; [| | |exact (r_decl_quot_ok _ _ _ el hst)];

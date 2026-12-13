@@ -239,3 +239,17 @@ and run `make -C pipeline test`. For a whole-library verdict, run the
 normal `pipeline/checker.exe --lean --template-first` on the entire
 pinned export. A replay starting from a prepared prefix only measures
 the selected declarations. It cannot establish acceptance of the prefix.
+
+### Quotients of propositions in the December nightly
+
+Lean now declares the target universe of `Quot.{u}` as `max 1 u`.
+For a proof carrier, the 3.2 importer supplies a one-field record in Type.
+Its field is the proof. The constructor wraps a proof, and lifting and
+induction use the projection. Every 3.2 file starts with the checked
+support declarations and reserves the names `_Rocq4All.QuotProp`,
+`_Rocq4All.QuotProp.mk` and `_Rocq4All.QuotProp.down`. This adds two
+declarations to the resolved input. The original source needs no PLift
+declaration. The ordinary quotient primitive and signature checks remain
+in place. To reproduce the fixture, compile
+`pipeline/fixtures/lean/QuotProp32.lean` and run
+`leanexport QuotProp32 -- QAll QFun QProof`.

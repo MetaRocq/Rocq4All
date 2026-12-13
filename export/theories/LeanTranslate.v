@@ -397,6 +397,44 @@ Definition rs_init : rstate := {|
   rs_levels := ParseTable.add (N.succ_pos 0) LvZero (ParseTable.empty _);
   rs_exprs := ParseTable.empty _; rs_reserved := KernameSet.empty; rs_decls := [] |}.
 
+(** The Sort-0 specialization of Quot in leanexport 3.2 lives in Type.
+    Supply a private one-field carrier and its projection in Rocq4All.
+    These are ordinary checked declarations with no axioms. The field
+    holds the proof, and record eta justifies dependent induction. *)
+Definition proof_box_ind : xind :=
+  let prop := XSort LvZero in
+  let box := XConst proof_box_name [] in
+  {| xi_name := proof_box_name; xi_univs := [];
+     xi_type := XPi [NStr "p"] prop (XSort (LvSucc LvZero));
+     xi_nparams := 1; xi_nindices := 0; xi_recursive := false;
+     xi_ctors := [{| xk_name := proof_box_mk_name; xk_nfields := 1;
+                     xk_type := XPi [NStr "p"] prop (XPi [NStr "down"] (XBVar 0) (XApp box (XBVar 1))) |}];
+     xi_recs := [] |}.
+
+Definition proof_box_down : xconst :=
+  let prop := XSort LvZero in
+  let box := XApp (XConst proof_box_name []) (XBVar 0) in
+  {| xc_name := proof_box_down_name; xc_univs := [];
+     xc_type := XPi [NStr "p"] prop (XPi [] box (XBVar 1));
+     xc_body := Some (XLam [NStr "p"] prop (XLam [] box (XProj proof_box_name 0 (XBVar 0))));
+     xc_theorem := false; xc_irreducible := false; xc_opaque := false; xc_hints := HAbbrev |}.
+
+Definition rs_quot_init : rstate :=
+  {| rs_names := rs_names rs_init; rs_levels := rs_levels rs_init;
+     rs_exprs := rs_exprs rs_init;
+     rs_reserved := KernameSet.add (name_key proof_box_name)
+       (KernameSet.add (name_key proof_box_mk_name)
+         (KernameSet.add (name_key proof_box_down_name) KernameSet.empty));
+     rs_decls := [XDConst proof_box_down; XDInd proof_box_ind] |}.
+
+Definition rs_start m :=
+  match ExportMeta.meta_format m with
+  | Some fmt =>
+    match ExportMeta.format_version fmt with
+    | Some v => if String.eqb v "3.2.0" then rs_quot_init else rs_init
+    | _ => rs_init end
+  | _ => rs_init end.
+
 Definition r_name (st : rstate) (i : N) : ires lean_name :=
   match ParseTable.find (N.succ_pos i) (rs_names st) with
   | Some n => IOk n | None => IDecline ("unknown name id " ^ string_of_N i) end.
@@ -739,7 +777,7 @@ Fixpoint r_lines (st : rstate) (ls : list lline) : ires rstate :=
 
 (** The declarations of a file, oldest first. *)
 Definition resolve (f : lfile) : ires (list xdecl) :=
-  ilet st := r_lines rs_init (lf_lines f) in IOk (List.rev (rs_decls st)).
+  ilet st := r_lines (rs_start (lf_meta f)) (lf_lines f) in IOk (List.rev (rs_decls st)).
 
 (** ** Sharing skeletons
 
@@ -2268,11 +2306,33 @@ Fixpoint reference_all (st : istate) (rs : list (lean_name * list Sort.t)) : M i
     [LeanDirectQuotSignatures], whose body is the declared constant and
     whose type is the exported type, makes the checker compare the fixed
     type with the exported one. *)
+(** Detect the result universe in the exported type of Quot itself.
+    Its signature certificate still checks the exact claimed type. *)
+Definition quotient_in_type :=
+  match symbol_of quot_name with
+  | IOk (SymQ q) =>
+      match xq_type q with
+      | XPi _ _ (XPi _ _ (XSort (LvMax _ _))) => true
+      | _ => false
+      end
+  | _ => false
+  end.
+
+Definition quotient_dependencies kind mask :=
+  let refs := quot_references kind mask in
+  if quotient_in_type && N.testbit mask 0 then
+    match kind with
+    | QType => (proof_box_name, []) :: refs
+    | QLift | QInd => (proof_box_down_name, []) :: refs
+    | _ => refs
+    end
+  else refs.
+
 Definition build_quotient (st : istate) (env : uenv) (uctx : universes_decl) (mask : N) (q : xquot) :
     M istate :=
   let k := kn (xq_name q) mask in
   let kind := xq_kind q in
-  mlet st := reference_all st (quot_references kind mask) in
+  mlet st := reference_all st (quotient_dependencies kind mask) in
   mlet own := mlift (instance_of (map snd env)) in
   let canonical := tConst k own in
   mlet (uctx, st) := (if N.eqb mask 0 then
@@ -2281,7 +2341,7 @@ Definition build_quotient (st : istate) (env : uenv) (uctx : universes_decl) (ma
       Env.cst_universes := uctx; Env.cst_relevance := quot_prim_relevance kind;
       Env.cst_quot := Some (env_quot_kind kind) ; Env.cst_height := 0; Env.cst_abbrev := false; Env.cst_opaque := false  |}))
   else
-    mlet (ty, body) := mlift (match quot_sprop_def kind mask with
+    mlet (ty, body) := mlift (match quot_masked_def quotient_in_type kind mask with
       | Some d => IOk d | None => IDecline "quotient at an unexpected mask" end) in
     mlet ty := annotate (st_globals st) [] ty in
     mlet body := annotate (st_globals st) [] body in
