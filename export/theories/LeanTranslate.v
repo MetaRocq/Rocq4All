@@ -587,6 +587,97 @@ Definition r_nested_inductive (st : rstate) (i : linductive_val) (ctors : list l
     xi_nparams := N.to_nat (iv_numParams i); xi_nindices := N.to_nat (iv_numIndices i);
     xi_recursive := iv_isRec i; xi_ctors := xctors; xi_recs := xrecs |})).
 
+(** leanexport 3.2 omits the equations of Prop-only recursors. Reconstruct
+    proof terms from the minor premises before running the ordinary recursor
+    builder. No change to the wire records or to conversion is needed. The
+    resulting cases and recursive calls go through annotation, type checking
+    and the same structural recursion guard as explicit rules. *)
+Module ProofRecursor.
+
+Fixpoint lift_by (delta cutoff : N) (t : xexpr) : xexpr :=
+  match t with
+  | XBVar j => if N.ltb j cutoff then t else XBVar (N.add j delta)
+  | XApp f a => XApp (lift_by delta cutoff f) (lift_by delta cutoff a)
+  | XLam n a b => XLam n (lift_by delta cutoff a) (lift_by delta (N.succ cutoff) b)
+  | XPi n a b => XPi n (lift_by delta cutoff a) (lift_by delta (N.succ cutoff) b)
+  | XLet n a v b => XLet n (lift_by delta cutoff a) (lift_by delta cutoff v)
+                         (lift_by delta (N.succ cutoff) b)
+  | XProj n j s => XProj n j (lift_by delta cutoff s)
+  | _ => t
+  end.
+
+Fixpoint telescope (t : xexpr) : list (lean_name * xexpr) * xexpr :=
+  match t with
+  | XPi n a b => let '(ds, result) := telescope b in ((n,a) :: ds, result)
+  | _ => ([], t)
+  end.
+
+Definition abstract (ds : list (lean_name * xexpr)) (b : xexpr) :=
+  fold_right (fun d body => XLam (fst d) (snd d) body) b ds.
+
+Fixpoint spine (t : xexpr) (args : list xexpr) :=
+  match t with
+  | XApp f a => spine f (a :: args)
+  | _ => (t, args)
+  end.
+
+Definition variables (count offset : nat) :=
+  map (fun j => XBVar (N.of_nat j)) (List.rev (seq offset count)).
+
+(** For a field [f : forall xs, I params indices], supply
+    [fun xs => rec params motive minors indices (f xs)]. Its original
+    type is under the earlier fields, so lift across this field and all
+    later ones before traversing the field telescope. *)
+Definition hypothesis (iname : lean_name) (r : xrec) (prefix nf j : nat)
+    (field : lean_name * xexpr) : list xexpr :=
+  let '(args, result) := telescope (lift_by (N.of_nat (nf - j)) 0%N (snd field)) in
+  let '(h, actuals) := spine result [] in
+  match h with
+  | XConst name _ =>
+      if name_eqb name iname then
+        let arity := List.length args in
+        let major := fold_left XApp (variables arity 0) (XBVar (N.of_nat (arity + nf - S j))) in
+        let indices := skipn (xrec_nparams r) actuals in
+        let self := XConst (xrec_name r) (map LvParam (xrec_univs r)) in
+        [abstract args (fold_left XApp
+          (variables prefix (arity + nf) ++ indices ++ [major])%list self)]
+      else []
+  | _ => []
+  end.
+
+Definition rule (iname : lean_name) (r : xrec) (prefix : list (lean_name * xexpr))
+    (j : nat) (c : xctor) : xrule :=
+  let remaining := xrec_nminors r - j in
+  let nf := xk_nfields c in
+  let minor := snd (nth (S (xrec_nparams r) + j) prefix ([], XSort LvZero)) in
+  let fields := firstn nf (fst (telescope (lift_by (N.of_nat remaining) 0%N minor))) in
+  let ihs := List.concat (mapi (hypothesis iname r (List.length prefix) nf) fields) in
+  let body := fold_left XApp (variables nf 0 ++ ihs)%list (XBVar (N.of_nat (nf + remaining - 1))) in
+  {| xru_ctor := xk_name c; xru_nfields := nf;
+     xru_rhs := abstract prefix (abstract fields body) |}.
+
+Definition complete (iname : lean_name) (ctors : list xctor) (r : xrec) : xrec :=
+  match xrec_rules r with
+  | [] =>
+      let np := xrec_nparams r in
+      let binders := fst (telescope (xrec_type r)) in
+      let prefix := firstn (np + 1 + xrec_nminors r) binders in
+      match nth_error prefix np with
+      | Some (_, motive) =>
+          match snd (telescope motive) with
+          | XSort LvZero =>
+              {| xrec_name := xrec_name r; xrec_univs := xrec_univs r;
+                 xrec_type := xrec_type r; xrec_rules := mapi (rule iname r prefix) ctors;
+                 xrec_nparams := np; xrec_nindices := xrec_nindices r;
+                 xrec_nmotives := xrec_nmotives r; xrec_nminors := xrec_nminors r |}
+          | _ => r
+          end
+      | None => r
+      end
+  | _ => r
+  end.
+End ProofRecursor.
+
 Definition r_inductive (st : rstate) (types : list linductive_val) (ctors : list lctor_val)
     (recs : list lrec_val) : ires rstate :=
   ilet i := (match types with [i] => IOk i
@@ -604,7 +695,11 @@ Definition r_inductive (st : rstate) (types : list linductive_val) (ctors : list
   ilet univs := r_params st (iv_levelParams i) in
   IOk (push_decl st (XDInd {| xi_name := iname; xi_univs := univs; xi_type := t;
     xi_nparams := N.to_nat (iv_numParams i); xi_nindices := N.to_nat (iv_numIndices i);
-    xi_recursive := iv_isRec i; xi_ctors := xctors; xi_recs := xrecs |})).
+    xi_recursive := iv_isRec i; xi_ctors := xctors; xi_recs :=
+      match iv_flags i with
+      | Flags32 _ false _ _ _ => map (ProofRecursor.complete iname xctors) xrecs
+      | _ => xrecs
+      end |})).
 
 Definition r_decl (st : rstate) (d : ldecl) : ires rstate :=
   match d with
