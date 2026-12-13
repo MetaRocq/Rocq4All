@@ -1210,7 +1210,7 @@ Proof. decide equality. Defined.
     tProd {| binder_name := nAnon; binder_relevance := rel_of_Type |}
       sdom scodom dom (lift 1 0 codom).
 
-  Definition array_uctx := ([nAnon], UnivConstraintSet.empty).
+  Definition array_uctx := ([nNamed "u"], UnivConstraintSet.empty).
 
   Definition primitive_invariants (p : prim_tag) (cdecl : constant_body) :=
     match p with
