@@ -205,14 +205,26 @@ Definition shortcut_nominate_basic declarations lhs rhs :=
       end
   end.
 
-Definition shortcut_nominate declarations lhs rhs :=
-  match TemplateLNSameHeadShortcut.integer_pair lhs rhs with
+Definition shortcut_nominate_heads declarations lhs rhs :=
+  match TemplateLNSameHeadShortcut.guarded_pair lhs rhs with
   | Some kn => Some (true, oracle_natural (mkInd kn 0))
   | None =>
       match TemplateLNSameHeadShortcut.common_family declarations lhs rhs with
       | Some kn => Some (true, oracle_natural (mkInd kn 0))
       | None => shortcut_nominate_basic declarations lhs rhs
       end
+  end.
+
+Definition shortcut_nominate declarations lhs rhs :=
+  match TemplateLNSameHeadShortcut.scalar_operation lhs rhs with
+  | Some i => Some (true, oracle_natural i)
+  | None =>
+      if TemplateLNSameHeadShortcut.same_spine_head lhs rhs then
+        match TemplateLNSameHeadShortcut.spine_constant lhs with
+        | Some kn => Some (true, oracle_natural (mkInd kn 0))
+        | None => None
+        end
+      else shortcut_nominate_heads declarations lhs rhs
   end.
 
 Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : option (bool * inductive) :=
@@ -298,7 +310,7 @@ Definition rational_decision t :=
 
 Definition guarded_arithmetic lhs rhs :=
   rational_decision lhs || rational_decision rhs ||
-  match TemplateLNSameHeadShortcut.integer_pair lhs rhs with
+  match TemplateLNSameHeadShortcut.guarded_pair lhs rhs with
   | Some _ => true | None => false
   end.
 

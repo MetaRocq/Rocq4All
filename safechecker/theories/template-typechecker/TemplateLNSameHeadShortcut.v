@@ -58,13 +58,16 @@ Section Comparison.
 Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison)
   (eval peek : Ast.Env.context -> Ast.term -> option Ast.term).
 
-(** The neutral step on [t] and [u], with conversions answered by [conv] and
-    the neutral requests on the heads by the neutral step answered by [conv]. *)
-Definition neutral_with (conv : Ast.Env.context -> Ast.term -> Ast.term -> bool) Γ t u : bool :=
-  answered_true (answer_tree conv
-    (fun Γ x y => answered_true (answer_tree conv (fun _ _ _ => false)
-       (Untyped.neutral_step declarations universes Γ x y)))
-    (Untyped.neutral_step declarations universes Γ t u)).
+(** A projection of an application needs a neutral comparison of the
+    scrutinees, then of their heads. Leave the arguments to [conv]. *)
+Fixpoint neutral_at (conv : Ast.Env.context -> Ast.term -> Ast.term -> bool) (n : nat) Γ t u : bool :=
+  match n with
+  | 0 => false
+  | S m => answered_true (answer_tree conv (neutral_at conv m)
+    (Untyped.neutral_step declarations universes Γ t u))
+  end.
+
+Definition neutral_with conv := neutral_at conv 4.
 
 (** Both sides are applications of the same constant to as many arguments. *)
 Definition same_spine_head (t u : Ast.term) : bool :=
@@ -286,12 +289,51 @@ Definition record_compare Γ t u :=
     answered_true (bounded_tree 96 (@Untyped.step declarations universes
       (template_completed_backend declarations universes) (untyped_conv Γ t u))).
 
+(** Use the existing record eta rule on a constructor and a defined
+    operation. Infer the record type with the ordinary bounded interpreter.
+    Compare fields with the operation folded, so a projection of a map
+    update need not evaluate the update. *)
+Definition field_reply (cmp : Ast.Env.context -> Ast.term -> Ast.term -> bool)
+    (q : untyped_request) : option (untyped_response q) :=
+  match q as q' return option (untyped_response q') with
+  | untyped_conv Γ x y => if cmp Γ x y then Some (Some true) else None
+  | other => bounded_tree 96 (@Untyped.step declarations universes
+      (template_completed_backend declarations universes) other)
+  end.
+
+Fixpoint field_tree cmp {C} (tree : orec untyped_request untyped_response C) : option C :=
+  match tree with
+  | o_ret x => Some x
+  | o_grd _ _ => None
+  | o_rec q k => match field_reply cmp q with
+    | Some x => field_tree cmp (k x)
+    | None => None
+    end
+  end.
+
+Definition record_operation (t u : Ast.term) :=
+  match t,u with
+  | Ast.tApp (Ast.tConstruct _ _ _) _, Ast.tApp (Ast.tConst k _) _
+  | Ast.tApp (Ast.tConst k _) _, Ast.tApp (Ast.tConstruct _ _ _) _ => Some k
+  | _, _ => None
+  end.
+
+Definition field_compare cmp Γ t u :=
+  match record_operation t u with
+  | Some k =>
+    let ev := guarded_eval (fun c => eqb c k) 100 in
+    answered_true (field_tree (fun Δ x y => proof_argument Δ x || evaluated_compare ev cmp Δ x y)
+      (Untyped.head_step declarations universes Γ t u))
+  | None => false
+  end.
+
 Fixpoint argument_compare_cached (cache : argument_cache) (algebra : bool) (opened : bool) (fuel : nat) Γ t u : bool :=
   share_argument cache fuel Γ t u (fun _ =>
   template_partial_shortcut t u ||
   (proof_argument Γ t || (record_compare Γ t u || match fuel with
   | 0 => false
   | S fuel =>
+      field_compare (argument_compare_cached cache algebra opened fuel) Γ t u || (
       (algebra && opened && negb (same_spine_head t u) &&
         evaluated_compare (guarded_eval algebra_keep 96) (argument_compare_cached cache algebra opened fuel) Γ t u) ||
       (opened && abbreviation_compare (argument_compare_cached cache algebra opened fuel) Γ t u) ||
@@ -299,7 +341,7 @@ Fixpoint argument_compare_cached (cache : argument_cache) (algebra : bool) (open
       if Ast.closedn 0 t && Ast.closedn 0 u then evaluated_compare eval (argument_compare_cached cache algebra opened fuel) Γ t u
       else if negb opened then false
       else delta_compare (argument_compare_cached cache algebra opened fuel) Γ t u ||
-        evaluated_compare peek (argument_compare_cached cache algebra opened fuel) Γ t u
+        evaluated_compare peek (argument_compare_cached cache algebra opened fuel) Γ t u)
   end))).
 
 Definition argument_compare_with algebra opened :=
@@ -554,9 +596,18 @@ Definition remainder_application t :=
 
 Definition keep_remainder (kn : kername) := String.prefix "[""Nat"",""mod""]@"%bs kn.2.
 
+Definition scalar_operation t u :=
+  match t,u with
+  | Ast.tApp (Ast.tConstruct i _ _) _, Ast.tApp (Ast.tConst _ _) _
+  | Ast.tApp (Ast.tConst _ _) _, Ast.tApp (Ast.tConstruct i _ _) _ =>
+    if scalar_name i then Some i else None
+  | _, _ => None
+  end.
+
 Definition remainder_compare declarations universes eval fuel Γ t u :=
   let probe := guarded_eval declarations universes keep_remainder 64 in
-  ((remainder_application t || remainder_application u) && negb (same_spine_head t u)) &&
+  ((match scalar_operation t u with Some _ => true | None => false end) ||
+   ((remainder_application t || remainder_application u) && negb (same_spine_head t u))) &&
   evaluated_compare declarations universes probe
     (argument_compare declarations universes eval probe true fuel) Γ t u.
 
@@ -600,18 +651,24 @@ Definition range_conditional (l r : kername) :=
   String.prefix "[""dite""]@"%bs l.2 &&
     (String.prefix "[""Std"",""PRange"","%bs r.2 || String.prefix "[""ite""]@"%bs r.2).
 
-Definition integer_pair t u :=
+(** Hash container operations also expose machine arithmetic, through
+    bucket indices. Keep an operand folded before reducing the hash. *)
+Definition hash_operation (kn : kername) :=
+  existsb (fun prefix => String.prefix prefix kn.2)
+    ["[""Std"",""DHashMap"","%bs; "[""Std"",""HashMap"","%bs; "[""Std"",""HashSet"","%bs].
+
+Definition guarded_pair t u :=
   match integer_head t, integer_head u with
   | Some l, Some r =>
       if (Ast.isApp t || Ast.isApp u) &&
-         (integer_operation l || integer_operation r ||
+         (integer_operation l || integer_operation r || hash_operation l || hash_operation r ||
           range_conditional l r || range_conditional r l)
       then Some l else None
   | _, _ => None
   end.
 
-Definition integer_compare declarations universes eval fuel Γ t u :=
-  match integer_pair t u with
+Definition guarded_compare declarations universes eval fuel Γ t u :=
+  match guarded_pair t u with
   | Some _ =>
       let at_operand x :=
         match spine_constant x with
@@ -632,10 +689,11 @@ Definition guarded_spine_compare declarations universes eval fuel Γ t u :=
       (argument_compare declarations universes eval
         (guarded_eval declarations universes (fun _ => false) 64) true fuel) Γ t u.
 
+(** Let the ordinary probes settle shared subterms before attempting
+    congruence with an evaluator that can expose every argument. *)
 Definition same_head_compare declarations universes eval peek fuel Γ t u :=
-  guarded_spine_compare declarations universes eval fuel Γ t u ||
   family_compare declarations universes eval fuel Γ t u ||
-  integer_compare declarations universes eval fuel Γ t u ||
+  guarded_compare declarations universes eval fuel Γ t u ||
   native_getter_compare declarations universes eval fuel Γ t u ||
   remainder_compare declarations universes eval fuel Γ t u ||
   shift_compare declarations universes eval fuel Γ t u ||
@@ -656,7 +714,8 @@ Definition same_head_compare declarations universes eval peek fuel Γ t u :=
       | None => spine_compare declarations universes eval peek fuel Γ t u ||
           (native_pair declarations t u && native_compare declarations universes eval fuel Γ t u)
       end
-  end.
+  end ||
+  guarded_spine_compare declarations universes eval fuel Γ t u.
 
 Section Soundness.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
@@ -731,17 +790,21 @@ Proof.
   - exact (answer_tree_sound conv neutral conv_ok neutral_ok _ _ run).
 Qed.
 
+Lemma neutral_at_sound conv
+  (conv_ok : forall Γ t u, conv Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true)) n Γ t u :
+  neutral_at declarations universes conv n Γ t u = true -> neutral_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  induction n as [|n IH] in Γ, t, u |- *; [discriminate|].
+  apply (neutral_tree_sound conv (neutral_at declarations universes conv n) conv_ok IH).
+Qed.
+
 Lemma neutral_with_sound conv
   (conv_ok : forall Γ t u, conv Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true)) Γ t u :
   neutral_with declarations universes conv Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
   intro answered. intros _ Γ0 t0 u0 eΓ et eu.
   refine (neutral_convertible_sound wfΣ hInj hHeads hNorm hComparison _ eq_refl Γ0 t0 u0 eΓ et eu).
-  apply (neutral_tree_sound conv (fun Γ x y => answered_true (answer_tree conv (fun _ _ _ => false)
-    (Untyped.neutral_step declarations universes Γ x y))) conv_ok); [|exact answered].
-  intros Γ1 x y inner.
-  apply (neutral_tree_sound conv (fun _ _ _ => false) conv_ok); [|exact inner].
-  intros; discriminate.
+  exact (neutral_at_sound conv conv_ok 4 Γ t u answered).
 Qed.
 
 (** Two terms whose weak head forms are related are related. *)
@@ -1054,6 +1117,41 @@ Qed.
 
 
 
+Lemma field_reply_sound cmp
+  (ok : forall Γ t u, cmp Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true)) q x :
+  field_reply declarations universes cmp q = Some x -> P q x.
+Proof.
+  destruct q as [q|q|Γ t u|Γ t u]; cbn [field_reply]; intro run.
+  all: try exact (untyped_step_sound step_obligations _ _ (bounded_tree_sound _ _ _ run)).
+  destruct (cmp Γ t u) eqn:compared; [|discriminate].
+  injection run as <-. exact (ok _ _ _ compared).
+Qed.
+
+Lemma field_tree_sound cmp
+  (ok : forall Γ t u, cmp Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true))
+  {C} (tree : orec untyped_request untyped_response C) r :
+  field_tree declarations universes cmp tree = Some r -> returns_under declarations universes P tree r.
+Proof.
+  induction tree as [x|Q k IH|q k IH]; cbn [field_tree]; intro run.
+  - injection run as <-. constructor.
+  - discriminate.
+  - destruct (field_reply declarations universes cmp q) as [x|] eqn:sub; [|discriminate].
+    eapply under_call; [exact (field_reply_sound _ ok _ _ sub)|exact (IH _ run)].
+Qed.
+
+Lemma field_compare_sound cmp
+  (ok : forall Γ t u, cmp Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true)) Γ t u :
+  field_compare declarations universes cmp Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  unfold field_compare. destruct (record_operation t u) as [k|]; [|discriminate]. intro answer.
+  destruct (field_tree _ _ _ _) as [[[|]|]|] eqn:run; try discriminate answer.
+  eapply (head_step_sound wfΣ hInj hHeads hNorm hComparison (completed_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated)).
+  eapply field_tree_sound; [|exact run].
+  intros Δ x y. rewrite orb_true_iff. intros [proof|fields].
+  - exact (proof_argument_sound _ _ _ proof).
+  - exact (evaluated_compare_sound _ (guarded_eval_sound _ _) _ ok Δ x y fields).
+Qed.
+
 Lemma argument_compare_with_sound algebra (probe : Ast.Env.context -> Ast.term -> option Ast.term)
     (probe_ok : eval_sound (Σ := Σ) probe) opened fuel Γ t u :
   argument_compare_with declarations universes eval probe algebra opened fuel Γ t u = true ->
@@ -1068,7 +1166,9 @@ Proof.
   all: apply orb_true_iff in answered as [record|answered];
     [exact (record_compare_sound _ _ _ record)|].
   - discriminate answered.
-  - apply orb_true_iff in answered as [early|answered].
+  - apply orb_true_iff in answered as [fields|answered].
+    { exact (field_compare_sound _ IH Γ t u fields). }
+    apply orb_true_iff in answered as [early|answered].
     { apply orb_true_iff in early as [abbrev|congruent].
     { apply orb_true_iff in abbrev as [guarded|abbrev].
       - apply andb_true_iff in guarded as [_ compared].
@@ -1143,15 +1243,17 @@ Theorem same_head_compare_sound fuel Γ t u :
   same_head_compare declarations universes eval peek fuel Γ t u = true ->
   comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
-  unfold same_head_compare. rewrite !orb_true_iff. intros [[[[[[[spine|family]|integer]|getter]|rem]|shift]|grind]|answer].
-  { unfold guarded_spine_compare in spine. apply andb_true_iff in spine as [_ compared].
+  unfold same_head_compare. rewrite !orb_true_iff.
+  intros [primary|spine].
+  2: { unfold guarded_spine_compare in spine. apply andb_true_iff in spine as [_ compared].
     eapply neutral_with_sound; [|exact compared].
     intros Γ' t' u'. apply argument_compare_sound. apply guarded_eval_sound. }
+  destruct primary as [[[[[[family|integer]|getter]|rem]|shift]|grind]|answer].
   { unfold family_compare in family.
     destruct (common_family declarations t u); [|discriminate family].
     eapply evaluated_compare_sound; [apply guarded_eval_sound| |exact family].
     intros Γ' t' u'. apply argument_compare_sound. apply guarded_eval_sound. }
-  { unfold integer_compare in integer. destruct (integer_pair t u); [|discriminate integer].
+  { unfold guarded_compare in integer. destruct (guarded_pair t u); [|discriminate integer].
     apply orb_true_iff in integer as [heads|evaluated].
     - apply orb_true_iff in heads as [l|r].
       + destruct (spine_constant t); [eapply compare_at_head_sound; exact l|discriminate l].

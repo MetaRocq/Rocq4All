@@ -324,10 +324,10 @@ Proof. repeat split; reflexivity. Qed.
 Example signed_word_nomination_needs_conversion :
   let key := (MPfile [], "[""Int32"",""minValue""]@0") in
   let minimum := Ast.tConst key [] in
-  H.integer_pair minimum call_identity = Some key /\
-  H.integer_pair call_identity minimum = Some global_key /\
-  H.integer_pair minimum minimum = None /\
-  H.integer_pair call_identity call_identity = None /\
+  H.guarded_pair minimum call_identity = Some key /\
+  H.guarded_pair call_identity minimum = Some global_key /\
+  H.guarded_pair minimum minimum = None /\
+  H.guarded_pair call_identity call_identity = None /\
   compare minimum call_identity = false.
 Proof. repeat split; reflexivity. Qed.
 
@@ -335,17 +335,17 @@ Example range_conditional_is_a_hint_in_both_directions :
   let dep := (MPfile [], "[""dite""]@0") in
   let plain := (MPfile [], "[""ite""]@0") in
   let app k := Ast.tApp (Ast.tConst k []) [ty] in
-  H.integer_pair (app dep) (app plain) = Some dep /\
-  H.integer_pair (app plain) (app dep) = Some plain /\
-  H.integer_pair (app dep) call_identity = None /\
+  H.guarded_pair (app dep) (app plain) = Some dep /\
+  H.guarded_pair (app plain) (app dep) = Some plain /\
+  H.guarded_pair (app dep) call_identity = None /\
   compare (app dep) (app plain) = false.
 Proof. repeat split; reflexivity. Qed.
 
 Example unsigned_operands_still_require_conversion :
   let k := (MPfile [], "[""UInt8"",""toFin""]@0") in
   let word := Ast.tApp (Ast.tConst k []) [Ast.tRel 0] in
-  H.integer_pair word call_identity = Some k /\
-  H.integer_pair call_identity word = Some global_key /\
+  H.guarded_pair word call_identity = Some k /\
+  H.guarded_pair call_identity word = Some global_key /\
   compare word call_identity = false.
 Proof. repeat split; reflexivity. Qed.
 
@@ -356,6 +356,15 @@ Example record_probe_requires_evidence :
   H.record_variable v v = false /\
   H.record_compare [] template_exact_universes [] (wrap v) v = false /\
   H.record_compare [] template_exact_universes [] v (wrap v) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example map_operators_are_only_hints :
+  let k := (MPfile [], "[""Std"",""DHashMap"",""insert""]@0") in
+  let op := Ast.tApp (Ast.tConst k []) [Ast.tRel 0] in
+  H.guarded_pair op call_identity = Some k /\
+  compare op call_identity = false /\
+  H.field_compare [] template_exact_universes (fun _ _ _ => false)
+    [] (wrap (Ast.tRel 0)) op = false.
 Proof. repeat split; reflexivity. Qed.
 
 End BetaSpineTests.
