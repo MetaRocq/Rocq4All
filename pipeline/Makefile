@@ -77,7 +77,7 @@ extracted_recent/.stamp: RecentInternExtract.v RecentIntern.vo LNReplayExtract.v
 _build/.stamp: LNReplayInstances.vo extracted_recent/.stamp extracted/.stamp $(SHELL_ML) hoist_bytestring_literals.exe cache_term_hashes.exe term_hash_helpers.ml.inc prepare_term_test.py
 	rm -rf _build && mkdir -p _build
 	cp extracted/*.ml extracted/*.mli extracted_recent/*.ml extracted_recent/*.mli $(SHELL_ML) _build/
-	./hoist_bytestring_literals.exe _build/TemplateNat*.ml
+	./hoist_bytestring_literals.exe _build/TemplateNat*.ml _build/TemplateLN*Shortcut*.ml
 	cd _build && { ulimit -s unlimited 2>/dev/null || ulimit -s $$(ulimit -Hs); } && ocamlfind ocamlopt -bin-annot -w -a -package $(PKGS) -c \
 	  $$(ocamlfind ocamldep -sort *.mli *.ml)
 	mkdir -p _build/reference_interfaces && cp _build/*.cmi _build/reference_interfaces/

@@ -111,7 +111,8 @@ def main():
     sources = sorted(p.name for p in build.iterdir() if p.suffix in {'.ml','.mli'} and p.stem != 'pilot')
     order = run('order', tool + ['ocamldep', '-sort', *sources], cwd=build, capture=True).split()
     run('hoist', [str(deps/'pipeline/hoist_bytestring_literals.exe'),
-        *sorted(p.name for p in build.glob('TemplateNat*.ml'))], cwd=build)
+        *sorted(p.name for pattern in ('TemplateNat*.ml', 'TemplateLN*Shortcut*.ml')
+                for p in build.glob(pattern))], cwd=build)
     run('reference-interfaces', tool+['ocamlopt', '-w', '-a', '-bin-annot', *packages, '-c', *order], cwd=build)
     interfaces = build/'reference_interfaces'
     interfaces.mkdir(exist_ok=True)
