@@ -321,6 +321,27 @@ position 271281, `Lean.Runtime.Big.divNLoop._unary.induct_unfolding`.
 The previous timeout at position 454002, `Algebra.tensorQuotientTensorEquiv`,
 finished in 20.341021 seconds.
 
+#### Reusing registrations across accepted declarations
+
+On the same input, `321d787ba5ee19795f32131c912fcedfcacdbc48` returned
+`ACCEPT` with exit status 0 in **3 h 29 min 48 s**, 34.1% less wall time
+than `5c59b78d7`. Parsing took 165.046 seconds, translation took 582.972
+seconds and checking took 11,839.405 seconds from the first start to the
+last success. Peak resident memory was 15,750,328 KiB. The checker
+executable's SHA-256 was
+`9e8d5ddaf5d290811529a3e29987428cefce74b59ba80e45d57bd69a2eda09c2`.
+
+The audit matched all 499,170 start and success pairs in order and
+compared the qualified names with the baseline. The maximum was
+50.834942 seconds at position 271281, within the same 60-second limit.
+The checker published two complete operation registrations, reused
+them 1,365,301 times and performed 3,170 fresh registrations. A separate
+run over positions 189000–189999 with
+`ROCQ4ALL_ORACLE_PREFIX_CHECK=1` recomputed all 365 reuse hits and
+found no mismatch. The full replay ran with counters enabled and
+recomputation disabled. See the [registration rules](../../../docs/nat-whnf-rule.md)
+for how the checker limits reuse to accepted extensions.
+
 ### Comparison on 180 previously slow declarations
 
 The [December results](december-ln-regressions.tsv) compare five extracted

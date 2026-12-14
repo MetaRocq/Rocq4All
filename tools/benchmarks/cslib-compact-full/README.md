@@ -59,8 +59,9 @@ and raw `*.nightly-rules.{log,time,exit}` files are in
 | Library | Lean nightly | Checker commit | Verdict | Checked declarations | Wall time | Peak RSS |
 |---|---|---|---|---:|---:|---:|
 | CSLib | 2026-12-12 | `5c59b78d7` | ACCEPT | 499,170 | 5h 18m 27s | 15.02 GiB |
+| CSLib | 2026-12-12 | `321d787ba` | ACCEPT | 499,170 | 3h 29m 48s | 15.02 GiB |
 
-The full sequential replay used the extracted certified LN checker.
+Both full sequential replays used the extracted certified LN checker.
 Every declaration finished within 60 seconds. The December export differs
 from the November inputs in the table above, so the timings do not give
 a direct speed comparison. See the [run details and phase timings](PROOF-HANDOFF.md#full-december-cslib-replay).
