@@ -1,3 +1,31 @@
+**RESUME HERE (run 272, 2026-12-14).** Base d6e46ab5d. **Only T1's semantic core landed: the new file `theories/Mutual/ModelParamAcc.v`. T1's field acceptance and T2–T5 did NOT land. Counts are unchanged [m]: typing 222/229, convSpec0 661/661, term 63/63, 28 registrations; `env_chk` = (true,false,28) in 88.5 s (base 87.6 s; the new file is imported by nothing).** Note: design/R272-param-acc.md (it has the dependency table and the decisions). Measurements are in design/r272/.
+- Commits (author tabareau, no trailer):
+  - 291b5bf72 T1 core: `jacc_of_sep`, `nest_param_acc` (r268 Q3), `jacc_left/right`, and `acc_comp2` (a two-position container over two readings of one hole, the semantics of case_side_conditions/case_branch_typing).
+  - docs: the note, design/r272, README (Mutual 47 files), this block.
+  - No existing statement changed (design/r272/stmts-T1.txt).
+- Findings:
+  - P2 [m]: convSpec0 at p1=2 has 37 ctor fields rejected by `kind_okF`, in shapes (a)–(f) of the note. T1 therefore depends on T3 (δ/ι/sigT) and T2/T4 (two-position) [i].
+  - P3 [m]: case_side_conditions at p1=2 fails only on the eta-short `ctx_inst[UpA((#16 @ #15)),…]`.
+  - T2's "level" label is again a Diag artefact. The real check is `contb_atP`: arg2 (`typing`) is not free at p1=1 [i].
+- Next / DECISIONS NEEDED:
+  - a two-family Section Block, or a restricted copy;
+  - the ι premise of `nested_shape_gen` (gm_ctor/gm_branch plus branch-context facts, as in `sound_iota_rel`);
+  - syntactic eta for eta-short `P` (needs a typed eta lemma).
+- Verification [m]: make 0, real-all -q 0, tests 0, coverage clean (5 pre-existing pipeline files), PA10/PANI identical, coredep 18/0, mutualdep 47/0, pipelinedep 75/218/0, Root identical. Long tests exit 0 (1929 s). No existing file changed, so no perf rounds and no native rerun (extraction closure unchanged) [i].
+
+**RESUME HERE (run 271, 2026-12-14).** Base 5ee785af6. **T1 (prod pair fields) and T1b (one-step container bodies) landed; T2–T5 (ι, multi-step δ, convSpec0 as a container, env_model instance) did NOT. Counts [m]: typing 222/229 (was 221), convSpec0 661/661 (was 655), term 63/63, 28 registrations; `env_chk` = (true,false,28) in 87.6 s (base 66.3 s, same session).** Note: design/R271-pair-fields.md. Measurements are in design/r271/.
+- Commits (author tabareau, no trailer):
+  - abf29d1b6 T1: new file `theories/Mutual/ModelPairField.v` (pair_view/pair_char/bf_of_pair, acc_pairimg, upleb upward closure, vb/vfield_okb/vblock_okb).
+    - `nested_okgb` now uses `vblock_okb`.
+    - `nested_shape_gen` gains the pair-semantics premise (the only changed statement, design/r271/stmts-T1.txt).
+  - c2741eb6d T1b: `vbs` (the container family body reaches a pair after one step of `strip_up b`) and `unhd` (applications headed by tUpA). This gives conv_branches and All[fix_obligation…].
+  - docs: the note, design/r271, README (Mutual 46 files), this block.
+- Next:
+  - T4: convSpec0 now passes its whole block, so register it as a container (two-family block check + `nest_param_acc`). That should unblock typing `convSpec0` and maybe `case_branch_typing`.
+  - Then lift_typing0 ×4 (ι under a case scrutinee, multi-step δ, sigT via acc_sigma) and case_side_conditions (level).
+- Perf [m]: ModelNestedShape +1.3% to +3.1%, ShapeC +1.6% to +2.7%, protected files within ±0.7%. The relaxed 10% limit applies.
+- Verification [m]: make 0, real-all -q 0, tests 0, coverage clean (5 pre-existing pipeline files), PA10/PANI identical, coredep 18/0, mutualdep 46/0, pipelinedep 75/218/0, Root identical. Long tests exit 0 (1926 s). Native r231: changed files 0 (extraction closure unchanged, no gate rerun needed).
+
 **RESUME HERE (run 270, 2026-12-14).** Base 8348fa2da. **T1 and T2 landed: Π-domain block arguments with a two-step level test, and β/δ with leftover arguments. T3–T7 did NOT land. Counts are unchanged [m]: typing 221/229, convSpec0 655/661, term 63/63, 28 registrations; `env_chk` = (true,false,28) in 64–68 s (base 60–62 s, measured in the same session).** Note: design/R270-dpi-leftover.md (it has the table of remaining fields and the decisions).
 - Commits (author tabareau, no trailer):
   - 897b544a6 T1:

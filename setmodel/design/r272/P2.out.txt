@@ -1,0 +1,44 @@
+         "All[Up(fix_obligation[]),λ(Up(fix_obligation[])).Up((((on_obligation @ λ(context).λ(term[]).λ(term[]).Up(…)) @ #17) @ #0)),(((guard_obligations @ #19) @ #17) @ #14)]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up((((… @ …) @ #1) @ #0)))),#5]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up((((on_def_type @ λ(context).UpA((lift_typing0 @ λ(…).…))) @ #9) @ #0)),#7]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up(((((on_def_body @ λ(context).UpA((… @ …))) @ (fix_context @ #9)) @ #10) @ #0)),#8]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up((((on_def_type @ λ(context).UpA((lift_typing0 @ λ(…).…))) @ #11) @ #0)),#8]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up(((((on_def_body @ λ(context).UpA((… @ …))) @ (fix_context @ #10)) @ #12) @ #0)),#9]";
+         "(((((conv_mfixpoint @ λ(context).λ(term[]).λ(term[]).λ(term[]).Up(…)) @ (eq_sort @ (global_ext_constraints @ #15))) @ #14) @ #13) @ #12)";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up((((… @ …) @ #1) @ #0)))),#4]";
+         "primitive_typing_hyps[#12,UpA(#10),#9,#8,#7]";
+         "primitive_typing_hyps[#13,UpA(#11),#10,#9,#7]";
+         "conv_prims[λ(context).λ(term[]).λ(term[]).λ(term[]).Up(convSpec0[#18,#17,#16,#15,#3,#2,#1,#0]),(eq_universe @ (global_ext_constraints @ #11)),#10,#9,#8]";
+         "(((λ(global_env_ext).λ(context).(lift_typing0 @ λ(term[]).λ(term[]).Up((… @ …))) @ #13) @ #12) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#10,Coption0[t,#6],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #11)]])";
+         "(((λ(global_env_ext).λ(context).(lift_typing0 @ λ(term[]).λ(term[]).Up((… @ …))) @ #8) @ #7) @ Cjudgment_0[Up(t),Up(term[]),Coption0[term[],#3],#5,Coption0[t,#1],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #6)]])";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up((((… @ …) @ #1) @ #0)))),#3]";
+         "((((is_relevant @ UpA(#20)) @ #19) @ #18) @ Cterm10[(ci_ind @ #17),((puinst @ Up(term[])) @ #10),(((app @ Up(term[])) @ ((pparams @ Up(term[])) @ #10)) @ #6)])";
+         "ctx_inst[UpA((#22 @ #21)),#20,#13,((rev @ Up(context_decl[Up(t),Up(term[])])) @ ((((cstr_telescope @ (ci_ind @ #19)) @ #18) @ #16) @ ((puinst @ Up(term[])) @ #12)))]";
+         "case_side_conditions[#27,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(…).…)),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).Up(((((… @ …) @ #2) @ #1) @ #0)),#24,#23,#22,#15,#14,#21,#20,#11,#10]";
+         "case_branch_typing[#28,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(…).…)),#0]),#26,#25,#24,#23,#16,#15,#22,#21,#10,#14]";
+         "((((is_irrelevant @ UpA(#23)) @ #22) @ #21) @ Cterm10[(ci_ind @ #20),((puinst @ Up(term[])) @ #14),(((app @ Up(term[])) @ ((pparams @ Up(term[])) @ #14)) @ #16)])";
+         "case_side_conditions[#27,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(…).…)),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).Up(((((… @ …) @ #2) @ #1) @ #0)),#24,#23,#22,#16,#15,#21,#20,#18,#11]";
+         "case_branch_typing[#28,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(…).…)),#0]),#26,#25,#24,#23,#17,#16,#22,#21,#11,#15]";
+         "((((is_relevant @ UpA(#15)) @ #14) @ #13) @ #6)";
+         "ctx_inst[UpA((#18 @ #17)),#16,#7,((rev @ Up(context_decl[Up(t),Up(term[])])) @ ((((cstr_telescope @ (proj_ind @ #15)) @ #11) @ #9) @ #14))]";
+         "((((is_relevant @ UpA(#29)) @ #28) @ #27) @ #9)";
+         "((((is_relevant @ UpA(#27)) @ #26) @ #25) @ #8)";
+         "((((is_irrelevant @ UpA(#7)) @ #6) @ #5) @ #2)";
+         "(((λ(global_env_ext).λ(context).(lift_typing0 @ λ(term[]).λ(term[]).Up((… @ …))) @ #8) @ #7) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#3,Coption0[t,#1],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #6)]])";
+         "(((λ(global_env_ext).λ(context).(lift_typing0 @ λ(term[]).λ(term[]).Up((… @ …))) @ #7) @ #6) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#4,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #5)]])";
+         "(((λ(global_env_ext).λ(context).(lift_typing0 @ λ(term[]).λ(term[]).Up((… @ …))) @ #7) @ #6) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#4,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #5)]])";
+         "(((((conv_mfixpoint_up @ λ(context).λ(term[]).λ(term[]).λ(term[]).Up(…)) @ (leq_sort @ (global_ext_constraints @ #7))) @ #6) @ #5) @ #4)";
+         "(((((conv_mfixpoint_up @ λ(context).λ(term[]).λ(term[]).λ(term[]).Up(…)) @ (leq_sort @ (global_ext_constraints @ #7))) @ #6) @ #5) @ #4)";
+         "(((λ(global_env_ext).λ(context).(lift_typing0 @ λ(term[]).λ(term[]).Up((… @ …))) @ #15) @ #14) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#10,Coption0[t,#12],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #13)]])";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up((((… @ …) @ #1) @ #0)))),#9]";
+         "ctx_inst[UpA((#18 @ #17)),#16,#12,((rev @ Up(context_decl[Up(t),Up(term[])])) @ (((ind_telescope @ #10) @ #9) @ #14))]";
+         "ctx_inst[UpA((#19 @ #18)),#17,#12,((rev @ Up(context_decl[Up(t),Up(term[])])) @ (((ind_telescope @ #11) @ #10) @ #14))]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up((((… @ …) @ #1) @ #0)))),#13]";
+         "conv_ctx_inst[λ(context).λ(term[]).λ(term[]).λ(term[]).convSpec0[#31,#30,#29,#28,#3,#2,#1,#0],#23,(((app @ Up(term[])) @ #18) @ #16),(((app @ Up(term[])) @ #18) @ #15),((rev @ Up(context_decl[Up(t),Up(term[])])) @ ((((cstr_telescope @ #22) @ #14) @ #12) @ #20))]"])
+     : ((((((nat × list (bool × bool)) × bool) × bool) × bool) × bool) × bool)
+       × list string
+Finished transaction in 250.333 secs (245.875u,4.416s) (successful)
+./c.sh P2.v 2>&1  255.11s user 5.89s system 99% cpu 4:21.05 total
+tail -40  0.00s user 0.00s system 0% cpu 4:21.05 total
+
+[exited with code 0]
