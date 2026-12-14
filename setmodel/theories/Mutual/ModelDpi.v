@@ -125,6 +125,7 @@ Fixpoint unupa (t : term) : term :=
 Lemma interp_unupa g w γ t : interp g w γ (unupa t) = interp g w γ t.
 Proof. induction t; try reflexivity. exact IHt2. Qed.
 
+(* Run 274: [tUp] domains are read through (their value is the lifted type's). *)
 Fixpoint dpig (lev : sort -> bool) (blk free : term -> bool) (D a : term) : bool :=
   match D with
   | tSort s => if (if Sort.is_propositional s then false else lev s) then blk a else false
@@ -140,6 +141,7 @@ Fixpoint dpig (lev : sort -> bool) (blk free : term -> bool) (D a : term) : bool
       else false
     | _ => false
     end
+  | tUp _ _ D' => dpig lev blk free D' a
   | _ => false
   end.
 
@@ -150,6 +152,9 @@ Lemma dpig_sound g w n (lev : sort -> bool) (blk free : term -> bool)
   forall D γ a, dpig lev blk free D a -> interp g w γ a ∈ interp g w γ D ∧ interp g w γ a ∈ 𝕍 n.
 Proof.
   intros D; induction D; intros γ a h; cbn [dpig] in h; try discriminate h.
+  (* Run 274: a lifted domain [tUp _ _ D'] has the value of [D']. *)
+  all: try (lazymatch goal with |- context [interp _ _ _ (tUp _ _ ?X)] => cbn [interp];
+    match goal with IH : forall γ a, _ -> interp _ _ _ a ∈ interp _ _ _ X ∧ _ |- _ => exact (IH γ a h) end end).
   - lazymatch type of h with context [Sort.is_propositional ?s'] => rename s' into s end.
     destruct (Sort.is_propositional s) eqn:hp; [discriminate h|].
     destruct (lev s) eqn:hl; [|discriminate h].
@@ -311,12 +316,15 @@ Proof.
   intros b hb. apply ZFincomp in hb. exact (ZFuniv_trans _ _ _ (fstS hb) h2).
 Qed.
 
+(* Run 274: a partially applied family head [UpA(λ…λ. blk)] (its value
+   is the value of its body) is accepted like the body. *)
 Fixpoint blkapp (blk free : term -> bool) (t : term) : bool :=
   if blk t then true else
   match t with
   | tUp _ _ A => blkapp blk free A
   | tApp _ _ _ _ _ f _ => blkapp blk free f
   | tLambda _ _ _ A _ b => if free A then blkapp blk free b else false
+  | tUpA _ _ f => blkapp blk free f
   | _ => false
   end.
 
@@ -333,6 +341,7 @@ Proof.
     apply (lam_small' _ _ _ (hfree γ t1 hf)). intros x _. exact (IHt3 _ h).
   - destruct (Sort.is_propositional sB); [exact (empty_in_univ _)|].
     exact (app_small' _ _ _ (IHt3 γ h)).
+  - exact (IHt2 γ h).
 Qed.
 
 End ModelDpi.

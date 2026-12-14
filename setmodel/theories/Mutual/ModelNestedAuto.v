@@ -479,6 +479,8 @@ Fixpoint fsmall2b (t : term) : bool :=
   | tLambda _ _ _ A _ b => (if fsmall2b A then fsmall2b b else false)
   (* run 265: a product of small sets is small, at any level *)
   | tProd _ _ _ A B => (if fsmall2b A then fsmall2b B else false)
+  (* run 274: a cumulativity coercion has the value of the lifted type *)
+  | tUp _ _ A => fsmall2b A
   | _ => false
   end.
 
@@ -855,6 +857,8 @@ Proof.
     apply orb_prop in h as [h|h]; [exact (constb_sound w hw _ γ h)|];
     cbn [interp]; destruct (Sort.is_propositional sB); [exact (empty_in_univ _)|];
     exact (app_small _ _ _ (fsmall2b_sound w hw u γ h hγ)) end).
+  all: try (match goal with |- interp _ _ _ (tUp _ _ ?A) ∈ _ =>
+    cbn [interp]; exact (fsmall2b_sound w hw A γ h hγ) end).
   - exact (hγ _).
   - match goal with |- interp _ _ _ (tSort ?s) ∈ _ => rename s into s1 end.
     apply andb_prop in h as [h1 h2]. apply negb_true_iff in h1.
