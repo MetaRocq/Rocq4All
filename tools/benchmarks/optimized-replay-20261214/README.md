@@ -17,6 +17,8 @@ CSLib run spent 00h00min45s on setup and 00h05min05s on translation.
 Mathlib spent 00h02min12s and 00h14min10s respectively. Times are rounded
 independently. Wall time excludes generating and hashing the export.
 
+See also the [structural guard measurements](structural-guard/README.md).
+
 ## Coverage
 
 | Library | Input records | Declarations checked | Fast constants | Fallbacks | Translation intervals | 20 slowest checks |
