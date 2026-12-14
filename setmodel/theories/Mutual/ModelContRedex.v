@@ -259,23 +259,7 @@ Proof.
 Qed.
 End Spine.
 
-(** ι: a match on a constructor whose value carries tag [k] denotes branch [k]
-    at the branch values (an equation; no guard). *)
-Lemma iota_eq g v γ ci (p : predicate term) ind k u args brs br e :
-  Sort.is_propositional p.(psort) = false ->
-  g.(g_ctor) ind k u v (map (interp g v γ) args) ≡ ⟨ tag k ; e ⟩ ->
-  nth_error brs k = Some br ->
-  interp g v γ (tCase ci p (tConstruct ind k u args) brs) ≡
-  interp g v (ctx_env #|br.(bcontext)| (g.(g_branch) ci.(ci_ind) k p.(puinst) v
-      (map (interp g v γ) p.(pparams)) ⟨ tag k ; e ⟩) γ) br.(bbody).
-Proof.
-  intros hp hc hk. rw interp_tCase hp. unfold case_val. cbn [interp].
-  refine (trans (fequal (fun cv => case_sel cv (mapi (fun k br => interp g v (ctx_env #|bcontext br|
-     (g_branch g (ci_ind ci) k (puinst p) v (map (interp g v γ) (pparams p)) cv) γ) (bbody br)) brs)) hc) _).
-  refine (trans (case_sel_ctor k e _ _) _).
-  - rw mapi_length. apply nth_error_Some. now rw hk.
-  - rw nth_nth_error nth_error_mapi hk. reflexivity.
-Qed.
+(** [iota_eq] (run 269) moved to [ModelIota] (run 273). *)
 
 (** ζ, as an equation of [interp]. *)
 Lemma zeta_eq g v γ na sA b B t T :

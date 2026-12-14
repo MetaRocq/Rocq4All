@@ -192,6 +192,9 @@ Fixpoint bstk (t : term) (stk : list stkn) : option (term * list stkn) :=
   match t with
   | tApp na sA sB A B f a => if Sort.is_propositional sB then None else bstk f ((na, sA, sB, A, B, a) :: stk)
   | tLambda _ _ _ _ _ _ => match stk with [] => None | _ :: _ => Some (t, stk) end
+  (* Run 273: through [tUp]/[tUpA] heads ([interp] ignores them). *)
+  | tUp _ _ A => bstk A stk
+  | tUpA _ _ f => bstk f stk
   | _ => None
   end.
 
@@ -232,6 +235,7 @@ Lemma bstk_sound g γ t : forall acc h stk, bstk t acc = Some (h, stk) ->
   qapps w g γ (interp g w γ t) (map snode acc) ≡ qapps w g γ (interp g w γ h) (map snode stk).
 Proof.
   induction t; intros acc h' stk' e; cbn [bstk] in e; try discriminate e.
+  all: try solve [match goal with IH : forall acc h stk, bstk ?u acc = Some (h, stk) -> _ |- _ => exact (IH _ _ _ e) end].
   - destruct acc; [discriminate e|]. injection e as <- <-. reflexivity.
   - destruct (Sort.is_propositional sB) eqn:hs; [discriminate e|].
     refine (trans _ (IHt3 _ _ _ e)); cbn [interp qapps map snode]; rw hs; reflexivity.

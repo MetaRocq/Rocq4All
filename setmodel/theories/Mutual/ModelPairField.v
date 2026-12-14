@@ -437,7 +437,9 @@ Context (hg0 : genv_ok g0) (hGφ : forall w, G w -> satisfies w φ)
      no_ind_occ kn (subst_instance u b) -> g0.(g_const) c u w ≡ interp g0 w γ (subst_instance u b))
   (* run 271: the pair types of earlier blocks *)
   (hpair : forall kn' md sA sB idecl u w a b, bf kn' = Some md -> pairv kn' md = Some (sA, sB, idecl) ->
-     pair_sem (g0.(g_ind) (mkInd kn' 0) u w [a; b]) u w sA sB a b).
+     pair_sem (g0.(g_ind) (mkInd kn' 0) u w [a; b]) u w sA sB a b)
+  (* run 273 *)
+  (hio : iota_sem bf kn g0).
 
 Lemma cblkb_field a : cblkb a -> field_okb kn mdecl cs s0 φ bf cdf cwalk a.
 Proof.
@@ -453,7 +455,7 @@ Proof.
   - exact (blkb_small g0 kn mdecl cs G hGc hcs s0 φ hg0 hGφ w hw X γ a hb hX).
   - destruct (stp fz a) as [a'|] eqn:hs; [|discriminate].
     refine (sub_small _ _ _ _ (blkb_small g0 kn mdecl cs G hGc hcs s0 φ hg0 hGφ w hw X γ a' h hX)).
-    intros x hx. exact (fstS (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb w hw γ _ a a' hs X hX x hx)).
+    intros x hx. exact (fstS (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ a a' hs X hX x hx)).
 Qed.
 
 Lemma Qop_upaarg w X γ a : Qop g0 kn mdecl w X γ (upaarg a) = Qop g0 kn mdecl w X γ a.
@@ -562,7 +564,7 @@ Proof.
   - exact (qacc_free g0 kn mdecl (lvl w s0) w γ a hn).
   - destruct (cblkb' a) eqn:hb.
     + destruct (cpick_spec a hb) as [h1 h2].
-      refine (AccR_ext_T _ _ _ _ _ _ _ (field_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb w hw γ _ (cblkb_field _ h1))).
+      refine (AccR_ext_T _ _ _ _ _ _ _ (field_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ (cblkb_field _ h1))).
       intros X _. rewrite (h2 w X γ). reflexivity.
     + exact (hr hc).
 Qed.
@@ -626,7 +628,7 @@ Proof.
     (fun X _ => @eq_sind ZFSet _ (fun z => z ≡ Qop g0 kn mdecl w X γ b) (eqS_refl _) _
       (eq_sym (Qop_up g0 kn mdecl w X γ b))) _).
   refine (acc_transfer _ _ _ _ _ _ _ (vb_acc w hw γ b' h)).
-  exact (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb w hw γ _ _ _ e).
+  exact (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ _ _ e).
 Qed.
 
 Lemma vbs_small w (hw : G w) X γ b : vbs b -> AC.TSp (lvl w s0) X ->
@@ -636,7 +638,7 @@ Proof.
   destruct (stp vb (strip_up b)) as [b'|] eqn:e; [|discriminate]. intros h hX.
   refine (@eq_sind _ _ (fun z => z ∈ 𝕍 (lvl w s0)) _ _ (Qop_up g0 kn mdecl w X γ b)).
   refine (sub_small _ _ _ _ (vb_small w hw X γ b' h)). intros x hx.
-  exact (fstS (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb w hw γ _ _ _ e X hX x hx)).
+  exact (fstS (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ _ _ e X hX x hx)).
 Qed.
 
 Lemma vsA_small w (hw : G w) b : vsA w b ∈ 𝕍 (lvl w s0).
@@ -750,23 +752,23 @@ Lemma vfield_acc w (hw : G w) γ t : vfield_okb t ->
   AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ t) (xA w t) (xB w t γ) (xG w t γ).
 Proof.
   intros h. unfold xA, xB, xG. destruct (field_okb kn mdecl cs s0 φ bf cdf cwalk t) eqn:hf.
-  - exact (field_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb w hw γ t hf).
+  - exact (field_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ t hf).
   - destruct (vd_spec t h hf) as [h0 [e|e]].
     + exact (@eq_sind term (vd t) (fun z => AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ z)
         (xA0 w (vd t)) (xB0 w (vd t) γ) (xG0 w (vd t) γ)) (vf0_acc w hw γ _ h0) t e).
     + refine (acc_transfer _ _ _ _ _ _ _ (vf0_acc w hw γ _ h0)).
-      exact (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb w hw γ _ t _ e).
+      exact (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ t _ e).
 Qed.
 
 Lemma vfield_small w (hw : G w) X γ t : vfield_okb t -> AC.TSp (lvl w s0) X ->
   (forall m, γ m ∈ 𝕍 (lvl w s0)) -> Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0).
 Proof.
   intros h hX hγ. destruct (field_okb kn mdecl cs s0 φ bf cdf cwalk t) eqn:hf.
-  - exact (field_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb w hw X γ t hf hX hγ).
+  - exact (field_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw X γ t hf hX hγ).
   - destruct (vd_spec t h hf) as [h0 [e|e]].
     + exact (@eq_sind term (vd t) (fun z => Qop g0 kn mdecl w X γ z ∈ 𝕍 (lvl w s0)) (vf0_small w hw X γ _ h0 hX) t e).
     + refine (sub_small _ _ _ _ (vf0_small w hw X γ _ h0 hX)).
-      intros x hx. exact (fstS (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb w hw γ _ t _ e X hX x hx)).
+      intros x hx. exact (fstS (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ t _ e X hX x hx)).
 Qed.
 
 Lemma xA_small w (hw : G w) t : vfield_okb t -> xA w t ∈ 𝕍 (lvl w s0).
@@ -884,7 +886,9 @@ Context (hg0 : genv_ok g0) (hGφ : forall w, G w -> satisfies w φ)
      no_ind_occ kn (subst_instance u b) -> g0.(g_const) c u w ≡ interp g0 w γ (subst_instance u b))
   (* run 271: the pair types of earlier blocks *)
   (hpair : forall kn' md sA sB idecl u w a b, bf kn' = Some md -> pairv kn' md = Some (sA, sB, idecl) ->
-     pair_sem (g0.(g_ind) (mkInd kn' 0) u w [a; b]) u w sA sB a b).
+     pair_sem (g0.(g_ind) (mkInd kn' 0) u w [a; b]) u w sA sB a b)
+  (* run 273 *)
+  (hio : iota_sem bf kn g0).
 
 Lemma nblock_parts
   (hb : vblock_okb kn mdecl cs s0 φ bf cdf cwalk = true) :
@@ -893,8 +897,8 @@ Lemma nblock_parts
     fib (bbnd mdecl (subst_instance_valuation (abstract_ind_instance mdecl) w))
       (block_lfp g0 kn mdecl (subst_instance_valuation (abstract_ind_instance mdecl) w)) j args ∈ 𝕍 (lvl w s0)).
 Proof.
-  split; [exact (vblock_ctor_mono g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hpair hb)|].
-  exact (vblock_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hpair hb).
+  split; [exact (vblock_ctor_mono g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hpair hio hb)|].
+  exact (vblock_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hpair hio hb).
 Qed.
 End NB.
 End ModelPairField.

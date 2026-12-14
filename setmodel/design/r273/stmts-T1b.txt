@@ -1,0 +1,25 @@
+Run 273 T1(b): changed existing statements (all internal; public theorems unchanged)
+
+New file theories/Mutual/ModelIota.v (between ModelDpi and ModelNestedAuto in _RocqProject.in):
+  iota_eq MOVED here verbatim from ModelContRedex.v (relocation, statement unchanged).
+  new: io_ass, io_find, io_ctor, io_branch, io_ne, iota_sem, iotab, iota_sound, io_find_ne,
+       iota_sem_none, io_ass_Forall, ctx_ass_len, branch_sem_ass.
+ModelDpi.v
+  bstk: + cases tUp _ _ A => bstk A stk ; tUpA _ _ f => bstk f stk   (bstk_sound statement unchanged)
+ModelNestedAuto.v (Include ModelIota instead of ModelDpi), Section Block
+  new Context hypothesis after hcb:  (hio : iota_sem bf kn g0)
+  stepb t: before  deltab t, else redb (strip_up t)
+           after   iargn t, else deltab t, else redb (strip_up t), else iotab bf kn (strip_up t)
+  step_in: statement unchanged (proof by four cases)
+  new: istep0, istep, inormw, inorma, inargs, iargn (defs); istep0_eq, istep_eq, inormw_eq,
+       inorma_sound, inargs_eq, iargn_in, iota_in (lemmas)
+  every Section Block lemma taking hcb now also takes hio (section variable).
+ModelPairField.v, Sections VBlock and NB: + Context (hio : iota_sem bf kn g0) after hpair;
+  vblock_ctor_mono / vblock_small / nblock_parts take hio.
+ModelNestedShape.v
+  new: iota_base bf kn mdecl g : iota_sem bf kn g -> iota_sem bf kn (block_base g kn mdecl)
+  nested_shape_gen: + premise  iota_sem bf kn (genv_of rest)   (after the pair_sem premise)
+  nested_shape_auto: statement unchanged; discharges it with iota_sem_none.
+ModelNestedShapeC.v
+  new: bf_of_ctor, bf_of_branch, io_find_inv, bf_of_iota (from env_model of the prefix)
+  nested_shape_autoc: statement unchanged; discharges it with bf_of_iota univs retro rest kn (hm 0).
