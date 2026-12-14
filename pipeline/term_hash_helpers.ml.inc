@@ -150,7 +150,20 @@ let cached_intern_exact node =
    if !cached_intern_writes>=cached_intern_limit then (CachedExactTerms.clear cached_intern_table;cached_intern_writes:=0;incr cached_intern_clears);
    CachedExactTerms.add cached_intern_table node;incr cached_intern_writes;node
 
-let cached_Rocq_tRel x = cached_intern_exact ( Rocq_tRel(hash_mix 1(hash_meta x),cached_pack_summary ((cached_syntax_rel 1 x)) (0),x))
+(* Cache the canonical terms for common indices. The cutoff is index + 1
+   except for the saturated value, which always takes the ordinary path. *)
+let small_rels = Array.make 1025 None
+let intern_rel x cutoff =
+  cached_intern_exact (Rocq_tRel (hash_mix 1 (hash_meta x), cached_pack_summary cutoff 0, x))
+let cached_Rocq_tRel x =
+  let cutoff = cached_syntax_rel 1 x in
+  if cutoff >= Array.length small_rels then intern_rel x cutoff else
+  match small_rels.(cutoff) with
+  | Some t -> t
+  | None ->
+    let t = intern_rel x cutoff in
+    small_rels.(cutoff) <- Some t;
+    t
 
 let cached_Rocq_tVar x = cached_intern_exact ( Rocq_tVar(hash_mix 2(hash_meta x),cached_pack_summary 0 0,x))
 

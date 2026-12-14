@@ -16,6 +16,26 @@ let rec nat_of_int n = if n <= 0 then O else S (nat_of_int (n - 1))
 
 exception Unknown of string
 exception Reject of string
+exception Incomplete of string
+
+let strict_inference = ref false
+
+let bridge_calls = ref 0
+let bridge_cache_hits = ref 0
+let bridge_cache_misses = ref 0
+let bridge_configurations = ref 0
+let cumul_calls = ref 0
+let cumul_rejections = ref 0
+let declaration_name = ref None
+
+let incomplete reason =
+  let name = match !declaration_name with
+    | None -> "unknown declaration"
+    | Some name -> Byte_string.to_string (string_of_kername name)
+  in
+  raise (Incomplete (name ^ ": " ^ reason))
+
+module Make (Mode : sig val register_nat : bool end) = struct
 
 type t = { id : int; h : int; lb : int; mf : int; n : node }
 and node =
@@ -34,13 +54,18 @@ and node =
   | Fix of (relevance * t * t * int) array * int
   | CoFix of (relevance * t * t * int) array * int
   | Nat of inductive * Z.t
+  | Cast of t * t
   | Opaque of A.term
 
 (* ---------- hash-consing ---------- *)
 let mix a b = (a * 1000003) lxor b
 let hp x = Hashtbl.hash_param 40 80 x
 let arr_ids h a = Array.fold_left (fun h x -> mix h x.id) h a
-let arr_eq a b = Array.length a = Array.length b && (let r = ref true in Array.iteri (fun i x -> if x != b.(i) then r := false) a; !r)
+let rec same_elements a b i =
+  i < 0 || (a.(i) == b.(i) && same_elements a b (i - 1))
+let arr_eq a b =
+  let n = Array.length a in
+  n = Array.length b && same_elements a b (n - 1)
 let node_hash = function
   | Rel i -> mix 1 i | FVar i -> mix 2 i | Sort s -> mix 3 (hp s)
   | Prod (r, a, b) -> mix (mix (mix 4 (hp r)) a.id) b.id
@@ -59,6 +84,7 @@ let node_hash = function
   | Fix (ds, i) -> Array.fold_left (fun h (_, a, b, r) -> mix (mix (mix h a.id) b.id) r) (mix 13 i) ds
   | CoFix (ds, i) -> Array.fold_left (fun h (_, a, b, r) -> mix (mix (mix h a.id) b.id) r) (mix 14 i) ds
   | Nat (_, z) -> mix 15 (Z.hash z)
+  | Cast (x, a) -> mix (mix 17 x.id) a.id
   | Opaque a -> mix 16 (A.cached_hash a)
 let defs_eq a b = Array.length a = Array.length b &&
   (let r = ref true in Array.iteri (fun i (r1, x, y, k) -> let (r2, x', y', k') = b.(i) in if not (r1 = r2 && x == x' && y == y' && k = k') then r := false) a; !r)
@@ -79,10 +105,37 @@ let node_eq x y = match x, y with
   | Proj (p, c), Proj (p', c') -> c == c' && p = p'
   | Fix (ds, i), Fix (ds', i') | CoFix (ds, i), CoFix (ds', i') -> i = i' && defs_eq ds ds'
   | Nat (i, z), Nat (i', z') -> Z.equal z z' && i = i'
+  | Cast (x, a), Cast (y, b) -> x == y && a == b
   | Opaque a, Opaque b -> a == b || a = b
   | _ -> false
-module HC = Hashtbl.Make (struct type nonrec t = t let equal a b = node_eq a.n b.n let hash a = a.h land max_int end)
-let hc : t HC.t = HC.create 1024
+
+(* Hash-cons directly in a power-of-two array to avoid allocating probes and
+   bucket cells. No entries are deleted within a declaration, so the first
+   empty slot terminates a linear search. Only node_eq can establish a hit. *)
+let empty_slot = { id = -1; h = 0; lb = 0; mf = 0; n = Rel 0 }
+(* Reuse the initial array across declarations. Larger arrays are released
+   at scope exit, along with every reference to the previous terms. *)
+let initial_slots = Array.make 1024 empty_slot
+let hc = ref initial_slots
+let hc_size = ref 0
+
+(* Fold the high bits of the product into the low bits used for indexing. *)
+let hash_multiplier = Int64.to_int 0x1e3779b97f4a7c15L
+let first_slot hash capacity =
+  let mixed = hash * hash_multiplier in
+  (mixed lxor (mixed lsr 31)) land (capacity - 1)
+
+let grow_hc () =
+  let old = !hc in
+  let capacity = 2 * Array.length old in
+  let slots = Array.make capacity empty_slot in
+  let rec insert index term =
+    if slots.(index) == empty_slot then slots.(index) <- term
+    else insert ((index + 1) land (capacity - 1)) term in
+  Array.iter (fun term ->
+    if term != empty_slot then insert (first_slot term.h capacity) term) old;
+  hc := slots
+
 let next_id = ref 0
 let amax f a = Array.fold_left (fun m x -> max m (f x)) 0 a
 let under k x = max 0 (x - k)
@@ -97,6 +150,7 @@ let node_lb = function
     let m = match inv with None -> m | Some a -> max m (amax (fun x -> x.lb) a) in
     max m (amax (fun (c, b) -> under (Array.length c) b.lb) brs)
   | Proj (_, c) -> c.lb
+  | Cast (x, a) -> max x.lb a.lb
   | Fix (ds, _) | CoFix (ds, _) -> let n = Array.length ds in amax (fun (_, a, b, _) -> max a.lb (under n b.lb)) ds
 let node_mf = function
   | FVar i -> i + 1
@@ -109,12 +163,27 @@ let node_mf = function
     let m = match inv with None -> m | Some a -> max m (amax (fun x -> x.mf) a) in
     max m (amax (fun (_, b) -> b.mf) brs)
   | Proj (_, c) -> c.mf
+  | Cast (x, a) -> max x.mf a.mf
   | Fix (ds, _) | CoFix (ds, _) -> amax (fun (_, a, b, _) -> max a.mf b.mf) ds
+
+let rec find_term slots n h index =
+  let old = slots.(index) in
+  if old == empty_slot then begin
+    incr next_id;
+    let term = {id = !next_id; h; lb = node_lb n; mf = node_mf n; n} in
+    slots.(index) <- term;
+    incr hc_size;
+    term
+  end else if old.h = h && node_eq old.n n then old
+  else find_term slots n h ((index + 1) land (Array.length slots - 1))
+
 let mk n =
-  let probe = { id = -1; h = node_hash n; lb = 0; mf = 0; n } in
-  match HC.find_opt hc probe with
-  | Some x -> x
-  | None -> incr next_id; let x = { probe with id = !next_id; lb = node_lb n; mf = node_mf n } in HC.add hc x x; x
+  let h = node_hash n in
+  (* Grow at two thirds occupancy. *)
+  if 3 * !hc_size >= 2 * Array.length !hc then grow_hc ();
+  let slots = !hc in
+  find_term slots n h (first_slot h (Array.length slots))
+
 let mk_app f args =
   if Array.length args = 0 then f else
   match f.n with App (g, a) -> mk (App (g, Array.append a args)) | _ -> mk (App (f, args))
@@ -128,7 +197,22 @@ let n_deq = ref 0 and n_deq_hit = ref 0 and n_delta = ref 0 and n_beta = ref 0 a
 
 (* ---------- instantiate (all arguments at once; arguments are closed) ---------- *)
 let nocache = Sys.getenv_opt "R160NOCACHE" <> None
-let inst_memo : (int, t) Hashtbl.t = Hashtbl.create 64
+
+(* Term ids are allocated consecutively. *)
+module Term_ids = Hashtbl.Make (struct
+  type t = int
+  let equal (a : int) b = a = b
+  let hash id = id
+end)
+
+(* The low nine bits encode the binder depth. Mix in the term id even
+   for small tables, where a mask alone would only see the depth. *)
+module Subst_keys = Hashtbl.Make (struct
+  type t = int
+  let equal (a : int) b = a = b
+  let hash key = (key lsr 9) lxor ((key land 511) * 65599)
+end)
+let inst_memo : t Subst_keys.t = Subst_keys.create 64
 let inst (s : t array) (t : t) : t =
   let n = Array.length s in
   if n = 0 || t.lb = 0 then t else begin
@@ -139,7 +223,7 @@ let inst (s : t array) (t : t) : t =
       | Rel i -> if i - k < n then s.(i - k) else mk (Rel (i - n))
       | _ ->
         let key = t.id * 512 + k in
-        (match if k < 512 then Hashtbl.find_opt inst_memo key else None with
+        (match if k < 512 then Subst_keys.find_opt inst_memo key else None with
          | Some r -> r
          | None ->
            incr n_inst_nodes;
@@ -153,12 +237,14 @@ let inst (s : t array) (t : t) : t =
                          Option.map (Array.map (go k)) inv, go k d,
                          Array.map (fun (c, b) -> (c, go (k + Array.length c) b)) brs))
              | Proj (p, c) -> mk (Proj (p, go k c))
+             | Cast (x, a) -> mk (Cast (go k x, go k a))
              | Fix (ds, i) -> let m = Array.length ds in mk (Fix (Array.map (fun (r, a, b, ra) -> (r, go k a, go (k + m) b, ra)) ds, i))
              | CoFix (ds, i) -> let m = Array.length ds in mk (CoFix (Array.map (fun (r, a, b, ra) -> (r, go k a, go (k + m) b, ra)) ds, i))
              | _ -> t in
-           if k < 512 then Hashtbl.replace inst_memo key r; r) in
+           if k < 512 then Subst_keys.replace inst_memo key r; r) in
     Fun.protect
-      ~finally:(fun () -> if Hashtbl.length inst_memo > 0 then Hashtbl.clear inst_memo)
+      (* Drop any buckets allocated by this substitution before the next one. *)
+      ~finally:(fun () -> Subst_keys.reset inst_memo)
       (fun () -> go 0 t)
   end
 
@@ -187,6 +273,7 @@ let abstract1 (x : int) (t : t) : t =
                          Option.map (Array.map (go k)) inv, go k d,
                          Array.map (fun (c, b) -> (c, go (k + Array.length c) b)) brs))
              | Proj (p, c) -> mk (Proj (p, go k c))
+             | Cast (x, a) -> mk (Cast (go k x, go k a))
              | Fix (ds, i) -> let m = Array.length ds in mk (Fix (Array.map (fun (r, a, b, ra) -> (r, go k a, go (k + m) b, ra)) ds, i))
              | CoFix (ds, i) -> let m = Array.length ds in mk (CoFix (Array.map (fun (r, a, b, ra) -> (r, go k a, go (k + m) b, ra)) ds, i))
              | _ -> t in
@@ -220,7 +307,9 @@ let univ () = match !universes with Some u -> u | None -> raise (Unknown "no uni
 let all_flags = { TemplateNatOracleRegistry.flag_add = true; flag_mul = true; flag_pow = true; flag_shl = true; flag_sub = true;
                   flag_beq = true; flag_ble = true; flag_div = true; flag_mod = true; flag_shr = true }
 (* prefilter only: is the NAME one of the reference's operation names (for some Nat inductive in the same module path) *)
+let gcd_name = Byte_string.of_string "[\"Nat\",\"gcd\"]@0"
 let natop_of (kn : kername) =
+  if Mode.register_nat && snd kn = gcd_name then 1 else
   let dummy = { inductive_mind = kn; inductive_ind = O } in
   if TemplateNatOracleRegistry.oracle_ops dummy all_flags kn <> None then 1 else -1
 let kn_rev : (int, kername) Hashtbl.t = Hashtbl.create 1024
@@ -286,12 +375,14 @@ let fix_src : (int, A.term) Hashtbl.t = Hashtbl.create 64
 let rec tr (x : A.term) : t =
   match x with
   | A.Rocq_tRel (_, _, n) -> mk (Rel (int_of_nat n))
-  | A.Rocq_tCast _ -> raise (Unknown "cast")
   | _ ->
     match PH.find_opt tr_memo x with
     | Some r -> r
     | None ->
       let r = match x with
+        | A.Rocq_tCast (_, _, x, _, a) ->
+          if !strict_inference then mk (Cast (tr x, tr a))
+          else raise (Unknown "cast")
         | A.Rocq_tSort (_, _, s) -> mk (Sort s)
         | A.Rocq_tProd (_, _, na, a, b) -> mk (Prod (rel_of na, tr a, tr b))
         | A.Rocq_tLambda (_, _, na, a, b) -> mk (Lam (rel_of na, tr a, tr b))
@@ -315,6 +406,53 @@ let rec tr (x : A.term) : t =
       PH.add tr_memo x r; r
 and tr_defs ds = Array.of_list (Stdlib.List.map (fun d -> (rel_of d.TemplateBasicAst.dname, tr d.TemplateBasicAst.dtype, tr d.TemplateBasicAst.dbody, int_of_nat d.TemplateBasicAst.rarg)) ds)
 
+(* Translate instantiated constant signatures and bodies without first
+   rebuilding the entire Template term. Share subterms only for the same
+   source node and universe assignment, within this declaration's arena. *)
+let instance_terms : (Universes.Instance.t, t PH.t) Hashtbl.t = Hashtbl.create 16
+
+let rec tr_instance memo u x =
+  match x with
+  | A.Rocq_tRel (_, _, n) -> mk (Rel (int_of_nat n))
+  | _ ->
+    match PH.find_opt memo x with
+    | Some r -> r
+    | None ->
+      let r = match x with
+        | A.Rocq_tSort (_, _, s) -> mk (Sort (Universes.subst_instance_sort u s))
+        | A.Rocq_tProd (_, _, na, a, b) ->
+          mk (Prod (rel_of na, tr_instance memo u a, tr_instance memo u b))
+        | A.Rocq_tLambda (_, _, na, a, b) ->
+          mk (Lam (rel_of na, tr_instance memo u a, tr_instance memo u b))
+        | A.Rocq_tLetIn (_, _, na, d, a, b) ->
+          mk (Let (rel_of na, tr_instance memo u d, tr_instance memo u a, tr_instance memo u b))
+        | A.Rocq_tApp (_, _, f, args) ->
+          mk_app (tr_instance memo u f) (Array.of_list (Stdlib.List.map (tr_instance memo u) args))
+        | A.Rocq_tConst (_, _, kn, v) ->
+          mk (Const (term_kn_id kn, Universes.subst_instance_instance u v))
+        | A.Rocq_tInd (_, _, i, v) ->
+          mk (Ind (i, Universes.subst_instance_instance u v))
+        | A.Rocq_tConstruct (_, _, i, k, v) ->
+          mk (Construct (i, int_of_nat k, Universes.subst_instance_instance u v))
+        | A.Rocq_tProj (_, _, p, c) -> mk (Proj (p, tr_instance memo u c))
+        (* Keep the ordinary path for forms with additional checks or
+           source metadata, including casts, fixpoints and strings. *)
+        | _ -> tr (A.subst_instance_constr u x)
+      in
+      PH.add memo x r;
+      r
+
+let tr_constant u x =
+  if u = [] then tr x else
+  let memo = match Hashtbl.find_opt instance_terms u with
+    | Some memo -> memo
+    | None ->
+      let memo = PH.create 16 in
+      Hashtbl.add instance_terms u memo;
+      memo
+  in
+  tr_instance memo u x
+
 (* ---------- local context: fvars ---------- *)
 let fv_rel : relevance array ref = ref (Array.make 1024 Relevant)
 let fv_body : t option array ref = ref (Array.make 1024 None)
@@ -332,11 +470,11 @@ let new_fvar r body =
   (!fv_rel).(i) <- r; (!fv_body).(i) <- body; (!fv_type).(i) <- None; mk (FVar i)
 (* readback LN -> Template. [nctx] fvars 0..nctx-1 form the context; fvar p at binder depth d is tRel (d + nctx - 1 - p) *)
 let anon r = { BasicAst.binder_name = BasicAst.Rocq_nAnon; BasicAst.binder_relevance = r }
-let rec rb nctx d (t : t) : A.term =
-  let rb' = rb nctx in
+let rec readback position d (t : t) : A.term =
+  let rb' = readback position in
   match t.n with
   | Rel k -> A.cached_Rocq_tRel (nat_of_int k)
-  | FVar p -> if p >= nctx then raise (Unknown "readback fvar") else A.cached_Rocq_tRel (nat_of_int (d + nctx - 1 - p))
+  | FVar p -> A.cached_Rocq_tRel (nat_of_int (d + position p))
   | Sort u -> A.cached_Rocq_tSort u
   | Prod (r, a, b) -> A.cached_Rocq_tProd (anon r) (rb' d a) (rb' (d + 1) b)
   | Lam (r, a, b) -> A.cached_Rocq_tLambda (anon r) (rb' d a) (rb' (d + 1) b)
@@ -351,14 +489,22 @@ let rec rb nctx d (t : t) : A.term =
     A.cached_Rocq_tCase ci p (rb' d c)
       (Array.to_list (Array.map (fun (bc, b) -> { A.bcontext = Array.to_list bc; A.bbody = rb' (d + Array.length bc) b }) brs))
   | Proj (p, c) -> A.cached_Rocq_tProj p (rb' d c)
-  | Fix (ds, i) -> A.cached_Rocq_tFix (rb_defs nctx d ds) (nat_of_int i)
-  | CoFix (ds, i) -> A.cached_Rocq_tCoFix (rb_defs nctx d ds) (nat_of_int i)
+  | Fix (ds, i) -> A.cached_Rocq_tFix (readback_defs position d ds) (nat_of_int i)
+  | CoFix (ds, i) -> A.cached_Rocq_tCoFix (readback_defs position d ds) (nat_of_int i)
+  | Cast (x, _) -> rb' d x
   | Nat (i, z) -> A.cached_Rocq_tNat i z
   | Opaque _ -> raise (Unknown "readback opaque")
-and rb_defs nctx d ds =
+and readback_defs position d ds =
   let n = Array.length ds in
   Array.to_list (Array.map (fun (r, ty, b, ra) ->
-      { TemplateBasicAst.dname = anon r; TemplateBasicAst.dtype = rb nctx d ty; TemplateBasicAst.dbody = rb nctx (d + n) b; TemplateBasicAst.rarg = nat_of_int ra }) ds)
+      { TemplateBasicAst.dname = anon r; TemplateBasicAst.dtype = readback position d ty; TemplateBasicAst.dbody = readback position (d + n) b; TemplateBasicAst.rarg = nat_of_int ra }) ds)
+let dense_position size id =
+  if id >= size then raise (Unknown "readback fvar");
+  size - 1 - id
+
+let rb size = readback (dense_position size)
+let rb_defs size = readback_defs (dense_position size)
+
 let new_tfvar r ty body = let x = new_fvar r body in (match x.n with FVar i -> (!fv_type).(i) <- Some ty | _ -> ()); x
 let ctx_tbl : (int * int * int * relevance, int * t) Hashtbl.t = Hashtbl.create 1009
 let n_ctx = ref 0
@@ -384,6 +530,38 @@ and ctx_fvars0 g =
      | Some (k', fv) -> (k', fv :: fvs)
      | None -> incr n_ctx; let fv = new_fvar r body in Hashtbl.add ctx_tbl key (!n_ctx, fv); (!n_ctx, fv :: fvs))
 
+(* Bindings in one lexical context have stable LN identities. Different
+   contexts may use the same domain without identifying their local variables. *)
+let typed_bindings = Hashtbl.create 128
+
+let typed_binding context relevance ty body =
+  let parent = match context with [] -> 0 | head :: _ -> head.id in
+  let body_id = match body with None -> 0 | Some term -> term.id in
+  let key = parent, relevance, ty.id, body_id in
+  match Hashtbl.find_opt typed_bindings key with
+  | Some binding -> binding
+  | None ->
+    let binding = new_tfvar relevance ty body in
+    Hashtbl.add typed_bindings key binding;
+    binding
+
+let rec typed_context = function
+  | [] -> []
+  | decl :: tail ->
+    let context = typed_context tail in
+    let subst = Array.of_list context in
+    let ty = inst subst (tr decl.TemplateBasicAst.decl_type) in
+    let body = Option.map (fun term -> inst subst (tr term)) decl.TemplateBasicAst.decl_body in
+    typed_binding context (rel_of decl.TemplateBasicAst.decl_name) ty body :: context
+
+let context_position context id =
+  let rec find index = function
+    | [] -> raise (Unknown "inferred type escaped its local context")
+    | { n = FVar other; _ } :: _ when other = id -> index
+    | _ :: tail -> find (index + 1) tail
+  in
+  find 0 context
+
 (* ---------- relevance (annotation based, as the reference's template_relevance) ---------- *)
 let rec relev envr t = match t.n with
   | Rel i -> (match Stdlib.List.nth_opt envr i with Some r -> r | None -> Relevant)
@@ -391,6 +569,7 @@ let rec relev envr t = match t.n with
   | Sort _ | Prod _ | Ind _ | Nat _ | Opaque _ -> Relevant
   | Lam (r, _, b) | Let (r, _, _, b) -> relev (r :: envr) b
   | App (f, _) -> relev envr f
+  | Cast (x, _) -> relev envr x
   | Const (c, _) -> (match cinfo c with Some ci -> ci.cb.E.cst_relevance | None -> Relevant)
   | Construct (i, _, _) -> (match lookup_ind i with Some (_, o) -> o.E.ind_relevance | None -> Relevant)
   | Case (ci, _, _, _, _, _, _, _) -> ci.ci_relevance
@@ -400,8 +579,8 @@ let rec relev envr t = match t.n with
   | Fix (ds, i) | CoFix (ds, i) -> if i < Array.length ds then (let (r, _, _, _) = ds.(i) in r) else Relevant
 
 (* ---------- reduction ---------- *)
-let whnf_core_cache : (int, t) Hashtbl.t = Hashtbl.create 1024
-let whnf_cache : (int, t) Hashtbl.t = Hashtbl.create 1024
+let whnf_core_cache : t Term_ids.t = Term_ids.create 1024
+let whnf_cache : t Term_ids.t = Term_ids.create 1024
 let body_of c u =
   match cinfo c with
   | None -> None
@@ -412,8 +591,7 @@ let body_of c u =
        (match Hashtbl.find_opt bodies (c, u) with
         | Some r -> Some r
         | None ->
-          let b' = if u = [] then b else A.subst_instance_constr u b in
-          let r = tr b' in Hashtbl.add bodies (c, u) r; Some r))
+          let r = tr_constant u b in Hashtbl.add bodies (c, u) r; Some r))
 let prof = Sys.getenv_opt "R160PROF" <> None
 let prof_tbl : (int, int) Hashtbl.t = Hashtbl.create 64
 let prof_fails : (string * node * node) list ref = ref []
@@ -475,17 +653,26 @@ let n_natstuck = ref 0 and n_peel = ref 0
 let nat_open = Sys.getenv_opt "R160NATOPEN" <> Some "0"  (* operands are whnf-ed by the neutral-op guard anyway; R160NATOPEN=0 restores the closed-only gate *)
 let closed (x : t) = x.mf = 0 && x.lb = 0
 let succ_lazy = Sys.getenv_opt "R160SUCCLAZY" <> Some "0"
+(* Expose local let values before beta substitution so applications with the
+   same arguments share their instantiated bodies and reduction results. *)
+let rec zeta_argument t =
+  match t.n with
+  | FVar i ->
+    (match (!fv_body).(i) with Some body -> zeta_argument body | None -> t)
+  | _ -> t
+
 let rec whnf_core (t : t) : t =
   match t.n with
   | Sort _ | Prod _ | Lam _ | Const _ | Ind _ | Construct _ | Nat _ | Opaque _ | Fix _ | CoFix _ -> t
   | Rel _ -> raise (Unknown "loose bvar")
   | FVar i -> (match (!fv_body).(i) with Some b -> whnf_core b | None -> t)
   | Let (_, d, _, b) -> tick (); whnf_core (inst [| d |] b)
+  | Cast (x, _) -> whnf_core x
   | App _ | Case _ | Proj _ ->
     incr n_whnf;
-    (match Hashtbl.find_opt whnf_core_cache t.id with
+    (match Term_ids.find_opt whnf_core_cache t.id with
      | Some r -> incr n_whnf_hit; r
-     | None -> tick (); let r = whnf_core_step t in if not nocache then Hashtbl.replace whnf_core_cache t.id r; r)
+     | None -> tick (); let r = whnf_core_step t in if not nocache then Term_ids.replace whnf_core_cache t.id r; r)
 and whnf_core_step t =
   match t.n with
   | App (f, args) ->
@@ -496,7 +683,7 @@ and whnf_core_step t =
        let nargs = Array.length args in
        let rec peel b k = match b.n with Lam (_, _, b') when k < nargs -> peel b' (k + 1) | _ -> (b, k) in
        let (body, k) = peel f' 0 in
-       let s = Array.init k (fun i -> args.(k - 1 - i)) in
+       let s = Array.init k (fun i -> zeta_argument args.(k - 1 - i)) in
        whnf_core (mk_app (inst s body) (Array.sub args k (nargs - k)))
      | Fix (ds, i) ->
        (match unfold_fix f' ds i args with
@@ -596,7 +783,7 @@ and whnf (t : t) : t =
   match t.n with
   | Sort _ | Prod _ | Lam _ | Ind _ | Construct _ | Nat _ | Opaque _ | Fix _ | CoFix _ -> t
   | _ ->
-    (match Hashtbl.find_opt whnf_cache t.id with
+    (match Term_ids.find_opt whnf_cache t.id with
      | Some r -> incr n_whnf_hit; r
      | None ->
        let saved = !dstack in
@@ -606,7 +793,7 @@ and whnf (t : t) : t =
          match reduce_nat t1 with
          | Some r -> loop r
          | None -> (match unfold t1 with Some r -> incr n_delta; tick (); loop r | None -> t1) in
-       let r = loop t in dstack := saved; if not nocache then Hashtbl.replace whnf_cache t.id r; r)
+       let r = loop t in dstack := saved; if not nocache then Term_ids.replace whnf_cache t.id r; r)
 
 let () = natop_stuck_hook := (fun t ->
   Z.sign nat_big > 0 &&
@@ -657,12 +844,29 @@ let rec pp d (t : t) : string =
   | Fix (_, i) -> "fix" ^ string_of_int i
   | CoFix _ -> "cofix"
   | Nat (_, z) -> Z.to_string z
+  | Cast (x, a) -> "(" ^ p x ^ " : " ^ p a ^ ")"
   | Opaque _ -> "opaque"
 let infer_hook : (t -> t) ref = ref (fun _ -> raise (Unknown "infer hook"))
 let fresh rs = Array.map (fun r -> new_fvar r None) rs
 
+let typed_eta_pending = Hashtbl.create 32
 let faildbg = Sys.getenv_opt "R160FAILDBG" <> None
 let n_faildbg = ref 0
+
+(* A saturated projection can discard most of the record. Unfold it before
+   trying congruence, which would compare all the discarded fields too. *)
+let projection_application c nargs =
+  let rec projection_body remaining = function
+    | A.Rocq_tLambda (_, _, _, _, body) when remaining > 0 ->
+        projection_body (remaining - 1) body
+    | A.Rocq_tCast (_, _, body, _, _) -> projection_body remaining body
+    | A.Rocq_tProj (_, _, _, A.Rocq_tRel _) -> remaining = 0
+    | _ -> false
+  in
+  match cinfo c with
+  | Some { cb = { E.cst_body = Some body; _ }; _ } -> projection_body nargs body
+  | _ -> false
+
 let rec deq (t : t) (s : t) : bool =
   if t == s then true else begin
     incr n_deq; tick ();
@@ -709,24 +913,32 @@ and lazy_delta t s =
   | None, Some s' -> continue_ t (whnf_core s')
   | None, None ->
     match delta_height t, delta_height s with
-    | None, None -> finish t s
+    | None, None -> finish t s || typed_eta t s
     | Some _, None -> un_l t s continue_
     | None, Some _ -> un_r t s continue_
     | Some ht, Some hs ->
       if ht > hs then un_l t s continue_
       else if hs > ht then un_r t s continue_
       else begin
-        let same = match t.n, s.n with
+        let same () = match t.n, s.n with
           | Const (c, u), Const (c', u') -> c = c' && inst_cmp u u'
           | App ({ n = Const (c, u); _ }, a), App ({ n = Const (c', u'); _ }, b) ->
-            c = c' && Array.length a = Array.length b && inst_cmp u u' && for_all2a deq a b
+            c = c' && Array.length a = Array.length b && inst_cmp u u' &&
+            not (projection_application c (Array.length a)) && for_all2a deq a b
           | _ -> false in
-        same ||
-        if closed_eval && t.mf = 0 && t.lb = 0 && s.mf = 0 && s.lb = 0 && same_head t s
-           && (whnf t != t || whnf s != s) then (incr n_closedeval; continue_ (whnf t) (whnf s)) else
-        (match unfold t, unfold s with
+        let reduce () =
+          if closed_eval && t.mf = 0 && t.lb = 0 && s.mf = 0 && s.lb = 0 && same_head t s
+             && (whnf t != t || whnf s != s) then
+            (incr n_closedeval; continue_ (whnf t) (whnf s))
+          else match unfold t, unfold s with
             | Some t', Some s' -> incr n_delta; incr n_delta; tick (); continue_ (whnf_core t') (whnf_core s')
-            | _ -> false)
+            | _ -> false in
+        match t.n, s.n with
+        | App ({ n = Const (c, u); _ }, a), App ({ n = Const (c', u'); _ }, b)
+          when ht = max_int && c = c' ->
+          (* Unfold abbreviations before recursively comparing their arguments. *)
+          (arr_eq a b && inst_cmp u u') || reduce () || same ()
+        | _ -> same () || reduce ()
       end
 and un_l t s k = match unfold t with Some t' -> incr n_delta; tick (); k (whnf_core t') s | None -> false
 and un_r t s k = match unfold s with Some s' -> incr n_delta; tick (); k t (whnf_core s') | None -> false
@@ -813,6 +1025,42 @@ and struct_eta t s =
      | _ -> false)
   | _ -> false
 
+and typed_eta t s =
+  let key = min t.id s.id, max t.id s.id in
+  if t.lb <> 0 || s.lb <> 0 || Hashtbl.mem typed_eta_pending key then false
+  else begin
+    (* Inferring a carrier can itself require conversion of the same pair. *)
+    Hashtbl.add typed_eta_pending key ();
+    Fun.protect ~finally:(fun () -> Hashtbl.remove typed_eta_pending key)
+      (fun () ->
+        let carrier term =
+          try Some (whnf (!infer_hook term))
+          with Unknown _ | Reject _ | Not_found -> None in
+        let same_carrier ty =
+          match carrier s with Some other -> deq ty other | None -> false in
+        match carrier t with
+        | Some ({ n = Prod (relevance, domain, _); _ } as ty) when same_carrier ty ->
+          let argument = [| new_tfvar relevance domain None |] in
+          deq (mk_app t argument) (mk_app s argument)
+        | Some ({ n = Ind (ind, _) | App ({ n = Ind (ind, _); _ }, _); _ } as ty) ->
+          (match lookup_ind ind with
+           | Some (mutual, record)
+             when record.E.ind_projs <> [] && TC.template_eta_record record && same_carrier ty ->
+             let rec compare_fields index = function
+               | [] -> true
+               | field :: fields ->
+                 let projection = {
+                   proj_ind = ind; proj_npars = mutual.E.ind_npars; proj_arg = index
+                 } in
+                 (field.E.proj_relevance = Irrelevant ||
+                  deq (mk (Proj (projection, t))) (mk (Proj (projection, s)))) &&
+                 compare_fields (S index) fields
+             in
+             compare_fields O record.E.ind_projs
+           | _ -> false)
+        | _ -> false)
+  end
+
 (* ---------- per-declaration parameters ---------- *)
 let cur_vs : (Universes.Sort.t -> bool) ref = ref (fun _ -> false)
 let cur_vi : (Obj.t -> Universes.Instance.t -> bool) ref = ref (fun _ _ -> false)
@@ -853,12 +1101,47 @@ let decl_seq = ref 0
 let t_reg = ref 0.
 let reg_cache : (inductive, TemplateNatOracleRegistry.oracle_flags) Hashtbl.t = Hashtbl.create 7
 let reg_tried : (inductive, int) Hashtbl.t = Hashtbl.create 7
-(* Nat operations: the REFERENCE's registration check (oracle_registration) decides; names alone decide nothing *)
+
+(* Follow the extracted worker's validation path. The hint only selects a
+   candidate. Both literal families and the entry certificate must check
+   before evaluating any gcd. Cache successes and failures for this scope. *)
+let gcd_cache = Hashtbl.create 4
+let validate_gcd kn ind =
+  let module W = TemplateNatWorkerEvaluator in
+  let boolean = W.arithmetic_worker_boolean_family ind in
+  let declarations = Obj.obj !cur_decls in
+  let fn = A.cached_Rocq_tConst kn [] in
+  TemplateNatLiteralInference.template_nat_literal_type declarations ind <> None &&
+  TemplateNatBooleanType.template_boolean_literal_type declarations boolean <> None &&
+  match TemplateNatGcdCandidates.arithmetic_gcd_entry_candidate declarations ind boolean fn with
+  | None -> false
+  | Some entry ->
+    let check = TemplateNatGcdEntryRegistration.arithmetic_gcd_entry_check
+      declarations (univ ()) !cur_vs (Obj.magic !cur_vi) ind boolean entry in
+    check.Partial.value (Obj.repr ()) = Some ()
+
+let gcd_op kn ind =
+  let key = kn, ind in
+  let valid =
+    match Hashtbl.find_opt gcd_cache key with
+    | Some valid -> valid
+    | None ->
+      let valid = validate_gcd kn ind in
+      Hashtbl.add gcd_cache key valid;
+      valid in
+  if valid then
+    Some (OracleNatRule.Rocq_op_nat
+      (TemplateNatOracleRegistry.oracle_checked NatLit.NatGcd))
+  else None
+
+(* Other operations require the reference registry to validate them. *)
 let op_kind kn ind =
+  if Mode.register_nat && snd kn = gcd_name then gcd_op kn ind else
   let module R = TemplateNatOracleRegistry in
   let boolean = TemplateNatOracleProposal.oracle_boolean ind in
   match (match Hashtbl.find_opt reg_cache ind with Some f -> R.oracle_ops ind f kn | None -> None) with
   | Some k -> Some k
+  | None when not Mode.register_nat -> None
   | None ->
     if Hashtbl.find_opt reg_tried ind = Some !decl_seq then None else begin
       Hashtbl.replace reg_tried ind !decl_seq;
@@ -875,40 +1158,74 @@ let op_kind kn ind =
 let () = op_kind_ref := op_kind
 
 (* ---------- inference (locally nameless: binders opened with typed fvars) ---------- *)
-let infer_cache : (int, t) Hashtbl.t = Hashtbl.create 1024
+let infer_cache : t Term_ids.t = Term_ids.create 1024
 let n_infer = ref 0 and n_infer_hit = ref 0
 let rel_of_sort s = Universes.relevance_of_family (Universes.Sort.to_family s)
+(* Consecutive binders can be opened together. Each domain sees only
+   the preceding variables, nearest first. Keep explicit local contexts
+   on the ordinary path and let closed tails reuse the inference cache. *)
+let open_pending xs t =
+  if t.lb = 0 then t else
+  match xs with
+  | [] -> t
+  | [x] -> inst [|x|] t
+  | _ -> inst (Array.of_list xs) t
+
 let reject m = raise (Reject m)
-let rec infer (t : t) : t =
+let rec infer t = infer_in None t
+and infer_in context (t : t) : t =
   match t.n with
   | FVar i -> (match (!fv_type).(i) with Some ty -> ty | None -> raise (Unknown "untyped fvar"))
-  | Rel _ -> raise (Unknown "loose bvar")
+  | Rel _ ->
+    if !strict_inference then reject "loose bvar" else raise (Unknown "loose bvar")
   | _ ->
     incr n_infer;
-    (match Hashtbl.find_opt infer_cache t.id with
+    (match Term_ids.find_opt infer_cache t.id with
      | Some r -> incr n_infer_hit; r
-     | None -> tick (); let r = infer_step t in Hashtbl.replace infer_cache t.id r; r)
-and infer_step t =
+     | None -> tick (); let r = infer_step context t in Term_ids.replace infer_cache t.id r; r)
+and infer_step context t =
+  let bind relevance ty body = match context with
+    | None -> new_tfvar relevance ty body, None
+    | Some locals ->
+      let binding = typed_binding locals relevance ty body in
+      binding, Some (binding :: locals)
+  in
   match t.n with
   | Sort s -> if !cur_vs s then mk (Sort (Universes.Sort.super s)) else reject "sort"
   | Prod (r, a, b) ->
-    let sa = sort_of a in
-    if rel_of_sort sa <> r then reject "prod relevance";
-    let x = new_tfvar r a None in
-    let sb = sort_of (inst [| x |] b) in
-    mk (Sort (Universes.Sort.sort_of_product sa sb))
+    let rec product context xs r a b =
+      let a = open_pending xs a in
+      let sa = sort_of_in context a in
+      if rel_of_sort sa <> r then reject "prod relevance";
+      let x, inner = bind r a None in
+      let xs = x :: xs in
+      let sb = match inner, b.n with
+        | None, Prod (r, a, body) when b.lb > 0 -> product None xs r a body
+        | _ -> sort_of_in inner (open_pending xs b)
+      in
+      Universes.Sort.sort_of_product sa sb
+    in
+    mk (Sort (product context [] r a b))
   | Lam (r, a, b) ->
-    let sa = sort_of a in
-    if rel_of_sort sa <> r then reject "lambda relevance";
-    let x = new_tfvar r a None in
-    let tb = infer (inst [| x |] b) in
-    mk (Prod (r, a, abstract1 (match x.n with FVar i -> i | _ -> assert false) tb))
+    let rec lambda context xs r a b =
+      let a = open_pending xs a in
+      let sa = sort_of_in context a in
+      if rel_of_sort sa <> r then reject "lambda relevance";
+      let x, inner = bind r a None in
+      let xs = x :: xs in
+      let tb = match inner, b.n with
+        | None, Lam (r, a, body) when b.lb > 0 -> lambda None xs r a body
+        | _ -> infer_in inner (open_pending xs b)
+      in
+      mk (Prod (r, a, abstract1 (match x.n with FVar i -> i | _ -> assert false) tb))
+    in
+    lambda context [] r a b
   | Let (r, d, a, b) ->
-    let sa = sort_of a in
+    let sa = sort_of_in context a in
     if rel_of_sort sa <> r then reject "let relevance";
     check d a;
-    let x = new_tfvar r a (Some d) in
-    let tb = infer (inst [| x |] b) in
+    let x, inner = bind r a (Some d) in
+    let tb = infer_in inner (inst [| x |] b) in
     inst [| d |] (abstract1 (match x.n with FVar i -> i | _ -> assert false) tb)
   | App (f, args) ->
     let n = Array.length args in
@@ -934,7 +1251,7 @@ and infer_step t =
         | Some r -> r
         | None ->
           let ty = ci.cb.E.cst_type in
-          let r = tr (if u = [] then ty else A.subst_instance_constr u ty) in
+          let r = tr_constant u ty in
           Hashtbl.add types (c, u) r; r))
   | Ind (ind, u) -> global_head (A.cached_Rocq_tInd ind u)
   | Construct (ind, k, u) -> global_head (A.cached_Rocq_tConstruct ind (nat_of_int k) u)
@@ -985,6 +1302,10 @@ and infer_step t =
        let (_, ty, _, _) = ds.(i) in ty
      | _ -> raise (Unknown "infer fix open"))
   | CoFix _ -> raise (Unknown "infer cofix")
+  | Cast (x, a) ->
+    ignore (sort_of_in context a);
+    check x a;
+    a
   | Opaque _ -> raise (Unknown "infer other")
   | FVar _ | Rel _ -> assert false
 and open_ctx (ctxl : A.term TemplateBasicAst.context_decl list) (outer : t array) : t array =
@@ -1073,10 +1394,12 @@ and global_head (raw : A.term) =
   match TemplateDirectCheck.direct_global_head (Obj.magic (Obj.obj !cur_decls)) (Obj.magic !cur_sigs) (Obj.magic !cur_vi) (Obj.magic raw) with
   | Some (_, ty) -> tr (Obj.magic ty)
   | None -> reject "global head"
-and sort_of a =
-  match (infer a).n with
+and sort_of a = sort_of_in None a
+and sort_of_in context a =
+  let ty = infer_in context a in
+  match ty.n with
   | Sort s -> s
-  | _ -> (match (whnf (infer a)).n with Sort s -> s | _ -> reject "not a sort")
+  | _ -> (match (whnf ty).n with Sort s -> s | _ -> reject "not a sort")
 and check t expected =
   let ty = infer t in
   if not (leq ty expected) then begin
@@ -1096,11 +1419,19 @@ and leq a b =
 (* The checked environment owns the raw declarations; these tables own the
    locally nameless terms and results of one attempt. In particular no
    instantiated constant body may keep the term arena alive after a check. *)
+let inference_configuration = ref None
+
 let clear_decl_caches () =
-  HC.reset hc; PH.reset tr_memo; Hashtbl.reset fix_src;
+  inference_configuration := None;
+  Hashtbl.reset typed_bindings;
+  if !hc_size > 0 then (
+    Array.fill initial_slots 0 (Array.length initial_slots) empty_slot;
+    hc := initial_slots;
+    hc_size := 0);
+  PH.reset tr_memo; Hashtbl.reset instance_terms; Hashtbl.reset fix_src;
   Hashtbl.reset bodies; Hashtbl.reset types;
-  Hashtbl.reset whnf_cache; Hashtbl.reset whnf_core_cache; Hashtbl.reset eq_cache; Hashtbl.reset neq_cache;
-  Hashtbl.reset infer_cache; Hashtbl.reset inst_memo;
+  Term_ids.reset whnf_cache; Term_ids.reset whnf_core_cache; Hashtbl.reset eq_cache; Hashtbl.reset neq_cache;
+  Term_ids.reset infer_cache; Subst_keys.reset inst_memo;
   Hashtbl.reset ctx_tbl; ctx_last := [||]; n_ctx := 0;
   Array.fill !fv_type 0 !n_fv None; Array.fill !fv_body 0 !n_fv None; n_fv := 0;
   dstack := []; prof_fails := []; Hashtbl.reset prof_tbl;
@@ -1108,6 +1439,7 @@ let clear_decl_caches () =
   cur_vs := (fun _ -> false); cur_vi := (fun _ _ -> false);
   cur_guard := (fun _ _ _ -> false);
   Hashtbl.reset reg_tried;
+  Hashtbl.reset gcd_cache;
   if !temporary_names <> [] then begin
     (* An unresolved name may have acquired a local ID during translation. *)
     Stdlib.List.iter (fun (kn, i) ->
@@ -1129,6 +1461,81 @@ let with_decl_caches run =
       ~finally:(fun () -> decl_cache_active := false; clear_decl_caches ())
       run
   end
+let with_declaration name run =
+  let previous = !declaration_name in
+  declaration_name := Some name;
+  Fun.protect ~finally:(fun () -> declaration_name := previous)
+    (fun () -> with_decl_caches run)
+
+let prepare_inference declarations univs
+    (signatures : TemplateDirectConversionModel.direct_signature_backend)
+    (backend : TemplateConversionTwoContexts.template_split_driver)
+    vs (vi : Universes.universes_decl -> Universes.Instance.t -> bool)
+    (guard : bool -> E.context -> A.term TemplateBasicAst.mfixpoint -> bool) =
+  match !inference_configuration with
+  | Some (d, u, s, b, v_sort, v_inst, g)
+    when d == declarations && u == univs && s == signatures && b == backend &&
+         v_sort == vs && v_inst == vi && g == guard -> ()
+  | _ ->
+    clear_decl_caches ();
+    incr bridge_configurations;
+    load_env declarations;
+    universes := Some univs;
+    cur_sigs := Obj.repr signatures;
+    cur_vs := vs;
+    cur_vi := Obj.magic vi;
+    cur_guard := Obj.magic guard;
+    inference_configuration := Some (declarations, univs, signatures, backend, vs, vi, guard)
+
+let infer_template declarations univs signatures backend vs vi guard raw context =
+  Partial.{ defined = Util.hTrue;
+    value = (fun _ -> with_decl_caches (fun () ->
+      incr bridge_calls;
+      prepare_inference declarations univs signatures backend vs vi guard;
+      try
+        let locals = typed_context context in
+        let term = inst (Array.of_list locals) (tr raw) in
+        let hits = !n_infer_hit and requests = !n_infer in
+        let ty = infer_in (Some locals) term in
+        let reused = !n_infer_hit - hits in
+        bridge_cache_hits := !bridge_cache_hits + reused;
+        bridge_cache_misses := !bridge_cache_misses + !n_infer - requests - reused;
+        Some (readback (context_position locals) 0 ty)
+      with
+      | Unknown reason -> incomplete ("LN inference unsupported: " ^ reason)
+      | Reject reason ->
+        if Mode.register_nat then
+          Printf.eprintf "fast_checker LN inference rejected: %s\n%!" reason;
+        None)) }
+
+let cumul_template declarations univs context actual expected =
+  Partial.{ defined = Util.hTrue;
+    value = (fun _ -> with_decl_caches (fun () ->
+      incr cumul_calls;
+      try
+        begin match !universes with
+        | Some current when current == univs && !cur_decls == Obj.repr declarations -> ()
+        | _ ->
+          clear_decl_caches ();
+          load_env declarations;
+          universes := Some univs;
+          cur_sigs := Obj.repr (TemplateDirectConversionModel.completed_direct_signatures declarations);
+          cur_vs := (fun _ -> raise (Unknown "comparison requires a sort validator"));
+          cur_vi := (fun _ _ -> raise (Unknown "comparison requires an instance validator"));
+          cur_guard := (fun _ _ _ -> raise (Unknown "comparison requires a recursive guard"))
+        end;
+        if actual == expected then Some ()
+        else begin
+          let subst = Array.of_list (typed_context context) in
+          let actual = inst subst (tr actual) in
+          let expected = inst subst (tr expected) in
+          if leq actual expected then Some ()
+          else (incr cumul_rejections; None)
+        end
+      with
+      | Unknown reason -> incomplete ("LN cumulativity unsupported: " ^ reason)
+      | Reject reason -> incomplete ("LN cumulativity could not compare: " ^ reason))) }
+
 let validated_strings = ref 0
 
 let () =
@@ -1150,19 +1557,26 @@ let () =
     incr validated_strings;
     term)
 
-let log = match Sys.getenv_opt "ROCQ4ALL_FAST_LOG" with
-  | None -> None
-  | Some path -> Some (open_out path)
+let log =
+  if Mode.register_nat then
+    Option.map open_out (Sys.getenv_opt "ROCQ4ALL_FAST_LOG")
+  else None
 
 let fast_seconds = ref 0.
 let fallback_seconds = ref 0.
 let fast_checks = ref 0
 let fallback_reasons = Hashtbl.create 17
 
-let () = at_exit (fun () ->
+let () = if Mode.register_nat then at_exit (fun () ->
   Printf.eprintf
     "fast_checker constants=%d fast=%d fast_seconds=%.3f fallback_seconds=%.3f nat_ops=%d validated_strings=%d\n%!"
     !decl_seq !fast_checks !fast_seconds !fallback_seconds !n_natop !validated_strings;
+  if !strict_inference then
+    Printf.eprintf "fast_checker LN inference calls=%d hits=%d misses=%d configurations=%d\n%!"
+      !bridge_calls !bridge_cache_hits !bridge_cache_misses !bridge_configurations;
+  if !cumul_calls > 0 then
+    Printf.eprintf "fast_checker LN cumulativity calls=%d rejected=%d\n%!"
+      !cumul_calls !cumul_rejections;
   Hashtbl.iter (fun reason count ->
     Printf.eprintf "fast_checker fallback=%S count=%d\n%!" reason count) fallback_reasons)
 
@@ -1180,9 +1594,10 @@ let attempt decls univs vs vi guard (raw : E.constant_body) =
       if prof then prof_nfail := 0;
       let viewed = TemplateDirectDeclarationCheck.direct_constant_view_shared decls signatures vi raw in
       let translate raw term =
-        (* A cast erased by the checked view needs the encoded worker. *)
-        if raw != term && not (TemplateContract.cast_free raw) then raise (Unknown "cast");
-        tr term
+        (* Validate raw casts before returning a view that erases them. *)
+        if raw != term && not (TemplateContract.cast_free raw) then
+          if !strict_inference then tr raw else raise (Unknown "cast")
+        else tr term
       in
       let ty = translate raw.E.cst_type viewed.E.cst_type in
       let body = match raw.E.cst_body, viewed.E.cst_body with
@@ -1203,7 +1618,14 @@ let attempt decls univs vs vi guard (raw : E.constant_body) =
 let check decls univs vs vi guard retro kn (raw : E.constant_body) =
   let encoded_check = TemplateLNConstantCheck.TemplateLNConstantCheck.check_encoded_view in
   if raw.E.cst_quot <> None then
-    encoded_check decls univs vs vi guard retro kn raw
+    if !strict_inference then begin
+      let signatures = TemplateDirectConversionModel.completed_direct_signatures decls in
+      let accepted = TemplateDirectDeclarationCheck.direct_quot_declaration
+          decls signatures vs vi retro kn (Stdlib.Option.get raw.E.cst_quot) raw in
+      Partial.p_ret (Stdlib.Option.map
+        (fun _ -> TemplateDirectDeclarationCheck.direct_constant_view_shared decls signatures vi raw)
+        accepted)
+    end else encoded_check decls univs vs vi guard retro kn raw
   else
     Partial.{ defined = Util.hTrue;
       value = (fun proof ->
@@ -1216,6 +1638,11 @@ let check decls univs vs vi guard retro kn (raw : E.constant_body) =
           | Ok checked ->
               incr fast_checks;
               Some checked, "fast", 0.
+          | Error reason when !strict_inference ->
+              if String.starts_with ~prefix:"fast check: " reason then begin
+                Printf.eprintf "fast_checker LN constant rejected: %s\n%!" reason;
+                None, reason, 0.
+              end else incomplete reason
           | Error reason ->
               let count = Stdlib.Option.value (Hashtbl.find_opt fallback_reasons reason) ~default:0 in
               Hashtbl.replace fallback_reasons reason (count + 1);
@@ -1235,3 +1662,52 @@ let check decls univs vs vi guard retro kn (raw : E.constant_body) =
             !decl_seq name result fast_time fallback_time (Stdlib.Option.is_some answer))
           log;
         answer) }
+
+end
+
+module Main = Make (struct let register_nat = true end)
+include Main
+
+(* Nat registration itself issues typing queries. Keep these in a separate
+   LN arena so their configuration cannot invalidate the caller's variables
+   or cached terms. Registration checks do not start a second registration. *)
+module Registration = Make (struct let register_nat = false end)
+
+let with_declaration name run =
+  Main.with_declaration name (fun () -> Registration.with_decl_caches run)
+
+let inference_active = ref false
+
+let with_inference run =
+  let previous = !inference_active in
+  inference_active := true;
+  Fun.protect ~finally:(fun () -> inference_active := previous) run
+
+let infer_template declarations univs signatures backend vs vi guard raw context =
+  let force worker proof =
+    let result = worker declarations univs signatures backend vs vi guard raw context in
+    result.Partial.value proof
+  in
+  Partial.{ defined = Util.hTrue;
+    value = (fun proof ->
+      if !inference_active then force Registration.infer_template proof
+      else with_inference (fun () -> force Main.infer_template proof)) }
+
+let infer_completed declarations univs vs vi backend raw context =
+  let signatures = TemplateDirectConversionModel.completed_direct_signatures declarations in
+  infer_template declarations univs signatures backend vs vi
+    (fun _ _ _ -> false) raw context
+
+let cumul_template declarations univs context actual expected =
+  let force worker proof =
+    let result = worker declarations univs context actual expected in
+    result.Partial.value proof
+  in
+  Partial.{ defined = Util.hTrue;
+    value = (fun proof ->
+      if !inference_active then force Registration.cumul_template proof
+      else with_inference (fun () -> force Main.cumul_template proof)) }
+
+let check decls univs vs vi guard retro kn raw =
+  let result = Main.check decls univs vs vi guard retro kn raw in
+  Partial.{ result with value = (fun proof -> with_inference (fun () -> result.value proof)) }

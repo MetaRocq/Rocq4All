@@ -38,6 +38,19 @@ let all_shapes ()=atoms()@[
  cached_Rocq_tFix [def()] O;cached_Rocq_tCoFix [def()] O;
  cached_Rocq_tArray univ [rel 0;rel 1] (rel 2) sort]
 
+let relative_controls () =
+ let previous = ref None in
+ for i = 0 to 1025 do
+   let term = rel i in
+   require "relative cutoff" (cached_summary term = i + 1);
+   require "relative index" (match term with
+     | Rocq_tRel (_, _, x) -> x = nat i
+     | _ -> false);
+   require "relative sharing including uncached indices" (term == rel i);
+   Stdlib.Option.iter (distinct term) !previous;
+   previous := Some term
+ done
+
 let metadata_controls ()=
  let a=all_shapes() and b=all_shapes() in
  Stdlib.List.iter2(fun x y->require "exact constructor sharing"(x==y))a b;
@@ -130,5 +143,5 @@ let weak_controls ()=
  require "weak table storage is bounded"(after>before && writes<=capacity)
 
 let ()=
- metadata_controls();differential();dag_controls();weak_controls();
+ relative_controls();metadata_controls();differential();dag_controls();weak_controls();
  Printf.printf "PASS exact syntax sharing (%d payload, collision, differential, DAG, weak-GC and capacity checks)\n%!" !checks
