@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICInduction PCUICTyping PCUICUnivSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto ModelConstSmall ModelDpi ModelIota ModelPCUICLemmas ModelSatClos.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto ModelConstSmall ModelDpi ModelIota ModelWalk ModelPCUICLemmas ModelSatClos.
 
 (** * Run 255, T3: the nested shape of a block from booleans
 
@@ -583,8 +583,10 @@ Definition redb (t : term) : option term :=
     normalise a free constant argument whose domain is an earlier
     non-propositional inductive ([inorma]): the argument's value is an element
     of that inductive, hence nonempty, so the δβ guards of its reduction
-    hold.  Each step consumes one entry of the walk (structural). *)
-Definition istep0 (t : term) : option term :=
+    hold.  Run 274: δ ([idel]) is the measure of the walk ([ModelWalk.walk]):
+    it continues with the suffix after the unfolded constant; the non-δ steps
+    ([istn]: ι, ζ, [tUp], β) are a fixed composition between two δ steps. *)
+Definition idelt (t : term) : option term :=
   match dstk t [] with
   | Some (c, u, stk) =>
     match cdf c with
@@ -597,10 +599,19 @@ Definition istep0 (t : term) : option term :=
       else None
     | None => None
     end
-  | None => match bstk t [] with Some (h, stk) => dbodyk (fun _ _ => true) stk h [] | None => None end
+  | None => None
   end.
 
-Definition istep (t : term) : option term :=
+Definition idel (t : term) : option (kername * term) :=
+  match dstk t [] with
+  | Some (c, _, _) => match idelt t with Some t' => Some (c, t') | None => None end
+  | None => None
+  end.
+
+Definition ibeta (t : term) : option term :=
+  match bstk t [] with Some (h, stk) => dbodyk (fun _ _ => true) stk h [] | None => None end.
+
+Definition istn (t : term) : option term :=
   match iotab bf kn t with
   | Some t' => Some t'
   | None =>
@@ -608,26 +619,22 @@ Definition istep (t : term) : option term :=
     | tLetIn _ _ b _ t1 _ => Some (t1 {0 := b})
     | tUp _ _ A => Some A
     | tUpA _ _ f => Some f
-    | _ => istep0 t
+    | _ => ibeta t
     end
   end.
 
-Fixpoint inormw (l : global_declarations) (t : term) : option term :=
-  match l with
-  | [] => None
-  | _ :: l' =>
-    match istep t with
-    | Some t' => Some (match inormw l' t' with Some t'' => t'' | None => t' end)
-    | None => None
-    end
-  end.
+Definition inormw (l : global_declarations) (t : term) : option term :=
+  let '(_, p, t') := walk istn idel (fun _ => false) l t in if p then Some t' else None.
 
 Definition inorma (D a : term) : option term :=
-  if no_ind_occ kn a && no_ind_occ kn D then
+  if no_ind_occ kn D then
     match D with
     | tInd ind _ _ =>
       match io_find bf kn ind with
-      | Some _ => match inormw cwalk a with Some a' => if no_ind_occ kn a' then Some a' else None | None => None end
+      | Some _ =>
+        if no_ind_occ kn a then
+          match inormw cwalk a with Some a' => if no_ind_occ kn a' then Some a' else None | None => None end
+        else None
       | None => None
       end
     | _ => None
@@ -675,24 +682,21 @@ Definition iargn (t : term) : option term :=
   end.
 
 
-(** Run 273: argument normalisation, then δ, β/ζ, ι. *)
-Definition stepb (t : term) : option term :=
+(** Run 274: the non-δ steps of a field (argument normalisation, β/ζ,
+    ι) and its δ step; [stepP P t] is the first reduct of the walk
+    ([ModelWalk.walk] on [cwalk]) accepted by [P]. *)
+Definition nstep (t : term) : option term :=
   match iargn t with Some t' => Some t' | None =>
-  match deltab t with Some t' => Some t' | None =>
-  match redb (strip_up t) with Some t' => Some t' | None => iotab bf kn (strip_up t) end end end.
+  match redb (strip_up t) with Some t' => Some t' | None => iotab bf kn (strip_up t) end end.
 
-(** Run 273: several steps, the first reduct accepted by [P]; each step
-    consumes one entry of the environment walk [cwalk] (structural on the
-    suffix). *)
-Fixpoint stepw (P : term -> bool) (l : global_declarations) (t : term) : option term :=
-  match l with
-  | [] => None
-  | _ :: l' => match stepb t with
-    | Some t' => if P t' then Some t' else stepw P l' t'
-    | None => None
-    end
+Definition dstep (t : term) : option (kername * term) :=
+  match dstk t [] with
+  | Some (c, _, _) => match deltab t with Some t' => Some (c, t') | None => None end
+  | None => None
   end.
-Definition stepP (P : term -> bool) (t : term) : option term := stepw P cwalk t.
+
+Definition stepP (P : term -> bool) (t : term) : option term :=
+  let '(a, _, t') := walk nstep dstep P cwalk t in if a then Some t' else None.
 
 Definition field_okb (t : term) : bool :=
   if field0b t then true else match stepP field0b t with Some _ => true | None => false end.
@@ -1276,53 +1280,70 @@ Qed.
 
 
 (** Run 273, T1(b): the free reduction, the argument normalisation and ι. *)
-Lemma istep0_eq w γ t t' : istep0 t = Some t' -> exS ZFSet (fun y => y ∈ interp g0 w γ t) ->
+Lemma idelt_eq w γ t t' : idelt t = Some t' -> exS ZFSet (fun y => y ∈ interp g0 w γ t) ->
   interp g0 w γ t ≡ interp g0 w γ t'.
 Proof.
-  unfold istep0. destruct (dstk t []) as [[[c u] stk]|] eqn:e.
-  - destruct (cdf c) as [cb|] eqn:hc; [|discriminate]. destruct (cokb cb u) eqn:hk; [|discriminate].
-    destruct (cst_body cb) as [b|] eqn:hb; [|discriminate]. destruct (no_ind_occ kn (subst_instance u b)) eqn:hn; [|discriminate].
-    intros ed [y hy].
-    have h := dstk_sound w g0 γ t [] c u stk e. cbn [qapps map] in h.
-    assert (hF : g0.(g_const) c u w ≡ interp g0 w γ (subst [] 0 (subst_instance u b))).
-    { rw PCUICLiftSubst.subst_empty. exact (hcb c cb b u w γ hc hk hb hn). }
-    have hy' := transpS (fun z => y ∈ z) h hy.
-    have hg := dbodyk_guard w (fun _ _ => true) g0 γ stk _ [] t' _ y ed hF hy'.
-    exact (trans h (dbodyk_eq w _ g0 γ stk _ [] t' _ ed hg hF)).
-  - destruct (bstk t []) as [[h stk]|] eqn:e2; [|discriminate]. intros ed [y hy].
-    have eh := bstk_sound w g0 γ t [] h stk e2. cbn [qapps map] in eh.
-    assert (hF : interp g0 w γ h ≡ interp g0 w γ (subst [] 0 h)) by (rw PCUICLiftSubst.subst_empty; reflexivity).
-    have hy' := transpS (fun z => y ∈ z) eh hy.
-    have hg := dbodyk_guard w (fun _ _ => true) g0 γ stk _ [] t' _ y ed hF hy'.
-    exact (trans eh (dbodyk_eq w _ g0 γ stk _ [] t' _ ed hg hF)).
+  unfold idelt. destruct (dstk t []) as [[[c u] stk]|] eqn:e; [|discriminate].
+  destruct (cdf c) as [cb|] eqn:hc; [|discriminate]. destruct (cokb cb u) eqn:hk; [|discriminate].
+  destruct (cst_body cb) as [b|] eqn:hb; [|discriminate]. destruct (no_ind_occ kn (subst_instance u b)) eqn:hn; [|discriminate].
+  intros ed [y hy].
+  have h := dstk_sound w g0 γ t [] c u stk e. cbn [qapps map] in h.
+  assert (hF : g0.(g_const) c u w ≡ interp g0 w γ (subst [] 0 (subst_instance u b))).
+  { rw PCUICLiftSubst.subst_empty. exact (hcb c cb b u w γ hc hk hb hn). }
+  have hy' := transpS (fun z => y ∈ z) h hy.
+  have hg := dbodyk_guard w (fun _ _ => true) g0 γ stk _ [] t' _ y ed hF hy'.
+  exact (trans h (dbodyk_eq w _ g0 γ stk _ [] t' _ ed hg hF)).
 Qed.
 
-Lemma istep_eq w γ t t' : istep t = Some t' -> exS ZFSet (fun y => y ∈ interp g0 w γ t) ->
+Lemma ibeta_eq w γ t t' : ibeta t = Some t' ->
+  exS ZFSet (fun y => y ∈ interp g0 w γ t) -> interp g0 w γ t ≡ interp g0 w γ t'.
+Proof.
+  unfold ibeta. destruct (bstk t []) as [[h stk]|] eqn:e2; [|discriminate]. intros ed [y hy].
+  have eh := bstk_sound w g0 γ t [] h stk e2. cbn [qapps map] in eh.
+  assert (hF : interp g0 w γ h ≡ interp g0 w γ (subst [] 0 h)) by (rw PCUICLiftSubst.subst_empty; reflexivity).
+  have hy' := transpS (fun z => y ∈ z) eh hy.
+  have hg := dbodyk_guard w (fun _ _ => true) g0 γ stk _ [] t' _ y ed hF hy'.
+  exact (trans eh (dbodyk_eq w _ g0 γ stk _ [] t' _ ed hg hF)).
+Qed.
+
+Lemma istn_eq w γ t t' : istn t = Some t' -> exS ZFSet (fun y => y ∈ interp g0 w γ t) ->
   interp g0 w γ t ≡ interp g0 w γ t'.
 Proof.
-  unfold istep. destruct (iotab bf kn t) as [t1|] eqn:ei.
+  unfold istn. destruct (iotab bf kn t) as [t1|] eqn:ei.
   - intros e _. injection e as <-. exact (iota_sound bf kn g0 (fstS hio) (fstS (sndS hio)) w γ t _ ei).
-  - intros e hy. destruct t; try exact (istep0_eq w γ _ t' e hy).
+  - intros e hy. destruct t; try exact (ibeta_eq w γ _ t' e hy).
     all: injection e as <-; first [reflexivity | exact (sym (interp_subst0 g0 w _ _ γ))].
 Qed.
 
-Lemma inormw_eq w γ : forall l t t', inormw l t = Some t' -> exS ZFSet (fun y => y ∈ interp g0 w γ t) ->
+Lemma idel_idelt t c t' : idel t = Some (c, t') -> idelt t = Some t'.
+Proof.
+  unfold idel. destruct (dstk t []) as [[[c' u] stk]|]; [|discriminate].
+  destruct (idelt t) as [t1|]; [|discriminate]. intros e. injection e as _ <-. reflexivity.
+Qed.
+
+Lemma inormw_eq w γ l t t' : inormw l t = Some t' -> exS ZFSet (fun y => y ∈ interp g0 w γ t) ->
   interp g0 w γ t ≡ interp g0 w γ t'.
 Proof.
-  induction l as [|d l IH]; intros t t' e hy; cbn [inormw] in e; [discriminate e|].
-  destruct (istep t) as [t1|] eqn:es; [|discriminate e]. injection e as <-.
-  have e1 := istep_eq w γ t t1 es hy.
-  destruct (inormw l t1) as [t2|] eqn:en; [|exact e1].
-  refine (trans e1 (IH t1 t2 en _)). destruct hy as [y hy]. exact (exS_intro _ _ y (transpS (fun z => y ∈ z) e1 hy)).
+  unfold inormw.
+  have h := walk_R istn idel (fun _ => false)
+    (fun t t' => exS ZFSet (fun y => y ∈ interp g0 w γ t) -> interp g0 w γ t ≡ interp g0 w γ t')
+    (fun t _ => eqS_refl _)
+    (fun a b c hab hbc hy => let e1 := hab hy in trans e1 (hbc (match hy with exS_intro y hy' => exS_intro _ _ y (transpS (fun z => y ∈ z) e1 hy') end)))
+    (fun t t' e => istn_eq w γ t t' e)
+    (fun t c t' e => idelt_eq w γ t t' (idel_idelt t c t' e))
+    l t.
+  destruct (walk istn idel (fun _ => false) l t) as [[a p] t1]. destruct p; [|discriminate].
+  intros e. injection e as <-. exact h.
 Qed.
 
 Lemma inorma_sound w X γ D a a' : inorma D a = Some a' ->
   Qop g0 kn mdecl w X γ a ∈ Qop g0 kn mdecl w X γ D ->
   forall X', Qop g0 kn mdecl w X' γ a ≡ Qop g0 kn mdecl w X' γ a'.
 Proof.
-  unfold inorma. destruct (no_ind_occ kn a) eqn:ha; [|discriminate]. destruct (no_ind_occ kn D) eqn:hD; [|discriminate].
-  cbn [andb]. destruct D; try discriminate.
+  unfold inorma. destruct (no_ind_occ kn D) eqn:hD; [|discriminate].
+  destruct D; try discriminate.
   destruct (io_find bf kn ind) as [[md idecl]|] eqn:hf; [|discriminate].
+  destruct (no_ind_occ kn a) eqn:ha; [|discriminate].
   destruct (inormw cwalk a) as [a1|] eqn:en; [|discriminate].
   destruct (no_ind_occ kn a1) eqn:ha1; [|discriminate]. intros e. injection e as <-.
   intros hm X'.
@@ -1386,14 +1407,12 @@ Proof.
 Qed.
 
 
-Lemma step_in w (hw : G w) γ t t' : stepb t = Some t' -> forall X, AC.TSp (lvl w s0) X -> forall x,
+Lemma nstep_in w (hw : G w) γ t t' : nstep t = Some t' -> forall X, AC.TSp (lvl w s0) X -> forall x,
   x ∈ Qop g0 kn mdecl w X γ t -> x ∈ Qop g0 kn mdecl w X γ t' ∧
   (forall X', AC.TSp (lvl w s0) X' -> x ∈ Qop g0 kn mdecl w X' γ t' -> x ∈ Qop g0 kn mdecl w X' γ t).
 Proof.
-  unfold stepb. destruct (iargn t) as [t0|] eqn:ea.
+  unfold nstep. destruct (iargn t) as [t0|] eqn:ea.
   { intros e. injection e as <-. exact (iargn_in w hw γ t _ ea). }
-  destruct (deltab t) as [t1|] eqn:ed.
-  { intros e. injection e as <-. exact (delta_in w hw γ t _ ed). }
   destruct (redb (strip_up t)) as [t2|] eqn:er.
   - intros e. injection e as <-. intros X hX x hx. rw -Qop_up in hx. destruct (red_in w hw γ _ _ er X hX x hx) as [h1 h2].
     split; [exact h1|]. intros X' hX' hx2. rw -Qop_up. exact (h2 X' hX' hx2).
@@ -1401,34 +1420,37 @@ Proof.
     split; [exact h1|]. intros X' _ hx2. exact (h2 X' hx2).
 Qed.
 
-Lemma stepw_in w (hw : G w) γ P : forall l t t', stepw P l t = Some t' -> forall X, AC.TSp (lvl w s0) X -> forall x,
+Lemma dstep_in w (hw : G w) γ t c t' : dstep t = Some (c, t') -> forall X, AC.TSp (lvl w s0) X -> forall x,
   x ∈ Qop g0 kn mdecl w X γ t -> x ∈ Qop g0 kn mdecl w X γ t' ∧
   (forall X', AC.TSp (lvl w s0) X' -> x ∈ Qop g0 kn mdecl w X' γ t' -> x ∈ Qop g0 kn mdecl w X' γ t).
 Proof.
-  induction l as [|d l IH]; intros t t'; cbn [stepw]; [discriminate|].
-  destruct (stepb t) as [t1|] eqn:e; [|discriminate].
-  have h1 := step_in w hw γ t t1 e.
-  destruct (P t1).
-  - intros ee. injection ee as <-. exact h1.
-  - intros ee X hX x hx. destruct (h1 X hX x hx) as [a1 a2]. destruct (IH _ _ ee X hX x a1) as [b1 b2].
-    split; [exact b1|]. intros X' hX' hx2. exact (a2 X' hX' (b2 X' hX' hx2)).
-Qed.
-
-Lemma stepw_P P : forall l t t', stepw P l t = Some t' -> P t'.
-Proof.
-  induction l as [|d l IH]; intros t t'; cbn [stepw]; [discriminate|].
-  destruct (stepb t) as [t1|]; [|discriminate]. destruct (P t1) eqn:hp.
-  - intros ee. injection ee as <-. exact hp.
-  - exact (IH _ _).
+  unfold dstep. destruct (dstk t []) as [[[c' u] stk]|]; [|discriminate].
+  destruct (deltab t) as [t1|] eqn:ed; [|discriminate]. intros e. injection e as _ <-. exact (delta_in w hw γ t _ ed).
 Qed.
 
 Lemma stepP_in w (hw : G w) γ P t t' : stepP P t = Some t' -> forall X, AC.TSp (lvl w s0) X -> forall x,
   x ∈ Qop g0 kn mdecl w X γ t -> x ∈ Qop g0 kn mdecl w X γ t' ∧
   (forall X', AC.TSp (lvl w s0) X' -> x ∈ Qop g0 kn mdecl w X' γ t' -> x ∈ Qop g0 kn mdecl w X' γ t).
-Proof. exact (stepw_in w hw γ P cwalk t t'). Qed.
+Proof.
+  unfold stepP.
+  have h := walk_R nstep dstep P
+    (fun t t' => forall X, AC.TSp (lvl w s0) X -> forall x,
+      x ∈ Qop g0 kn mdecl w X γ t -> x ∈ Qop g0 kn mdecl w X γ t' ∧
+      (forall X', AC.TSp (lvl w s0) X' -> x ∈ Qop g0 kn mdecl w X' γ t' -> x ∈ Qop g0 kn mdecl w X' γ t))
+    (fun t X _ x hx => mkAndS hx (fun X' _ h => h))
+    (fun a b c hab hbc X hX x hx => match hab X hX x hx with mkAndS a1 a2 => match hbc X hX x a1 with mkAndS b1 b2 =>
+       mkAndS b1 (fun X' hX' hx2 => a2 X' hX' (b2 X' hX' hx2)) end end)
+    (fun t t' e => nstep_in w hw γ t t' e) (fun t c t' e => dstep_in w hw γ t c t' e) cwalk t.
+  destruct (walk nstep dstep P cwalk t) as [[a p] t1]. destruct a; [|discriminate].
+  intros e. injection e as <-. exact h.
+Qed.
 
 Lemma stepP_P P t t' : stepP P t = Some t' -> P t'.
-Proof. exact (stepw_P P cwalk t t'). Qed.
+Proof.
+  unfold stepP. have h := walk_P nstep dstep P cwalk t.
+  destruct (walk nstep dstep P cwalk t) as [[a p] t1]. destruct a; [|discriminate].
+  intros e. injection e as <-. exact (h eq_refl).
+Qed.
 
 Lemma acc_transfer m F F' A B g : (forall X, AC.TSp m X -> forall x, x ∈ F X -> x ∈ F' X ∧
     (forall X', AC.TSp m X' -> x ∈ F' X' -> x ∈ F X')) ->
