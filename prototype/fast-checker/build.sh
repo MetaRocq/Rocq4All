@@ -6,6 +6,14 @@ if [[ ${FAST_CHECKER_LN_CUMUL:-0} == 1 && ${FAST_CHECKER_LN_INFERENCE:-0} != 1 ]
   exit 2
 fi
 
+structural=${FAST_CHECKER_STRUCTURAL_GUARD:-0}
+contract=${FAST_CHECKER_CONTRACT_RECURSORS:-$structural}
+case "$structural:$contract" in
+  0:0|1:0|1:1) ;;
+  *) echo "Use 0 or 1 for structural guard and contraction. Contraction requires the guard." >&2
+     exit 2 ;;
+esac
+
 root=$(cd "$(dirname "$0")/../.." && pwd)
 output=${1:?Usage: build.sh OUTPUT_DIRECTORY}
 mkdir -p "$output"
@@ -192,6 +200,9 @@ patch("template_first.ml", [
 ])
 PY
 fi
+if [[ $structural == 1 ]]; then
+  python3 "$root/prototype/fast-checker/structural_guard.py" "$contract"
+fi
 ulimit -s unlimited
 packages=rocq-runtime.kernel,unix,zarith
 mapfile -t files < <(ocamlfind ocamldep -package "$packages" -sort ./*.ml | tr ' ' '\n' | sed '/^$/d')
@@ -202,7 +213,7 @@ for file in "${files[@]}"; do
     main.ml) continue ;;
   esac
   case "${file#./}" in
-    Ast.ml|fast_names.ml|fast_annotation.ml|fast_translation.ml|TemplateContract.ml|TemplateDirectDeclarationCheck.ml|fast_constant.ml|TemplateLNEnvironment.ml|checked_index.ml) rebuild=1 ;;
+    TemplateNestedStructuralGuard.ml|LeanTranslate.ml|template_first.ml|Ast.ml|fast_names.ml|fast_annotation.ml|fast_translation.ml|TemplateContract.ml|TemplateDirectDeclarationCheck.ml|fast_constant.ml|TemplateLNEnvironment.ml|checked_index.ml) rebuild=1 ;;
     TemplateDirectCheck.ml|TemplateDirectCheckEliminations.ml)
       if [[ ${FAST_CHECKER_LN_INFERENCE:-0} == 1 ]]; then
         rebuild=1
@@ -226,4 +237,7 @@ if [[ ${FAST_CHECKER_TESTS:-0} == 1 ]]; then
   ./cache_tests
   python3 "$root/prototype/fast-checker/gcd_tests.py" "$output/fast_checker"
   python3 "$root/prototype/fast-checker/eta_tests.py" "$output/fast_checker"
+  if [[ $structural == 1 ]]; then
+    python3 "$root/prototype/fast-checker/guard_tests.py" "$output/fast_checker" "$contract"
+  fi
 fi

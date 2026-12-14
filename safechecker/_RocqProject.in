@@ -278,6 +278,10 @@ theories/template-typechecker/TemplateDirectInductiveCorrectness.v
 theories/template-typechecker/TemplateDirectPositivity.v
 theories/template-typechecker/TemplateDirectPositivityTests.v
 theories/template-typechecker/TemplateGuardSpecification.v
+theories/template-typechecker/GuardChecker/TemplateStructuralGuard.v
+theories/template-typechecker/GuardChecker/TemplateStructuralGuardTyping.v
+theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuard.v
+theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuardTests.v
 theories/template-typechecker/TemplateGuardSpecificationCompleteness.v
 theories/template-typechecker/TemplateRecovery.v
 theories/template-typechecker/TemplateRecursiveWellformed.v

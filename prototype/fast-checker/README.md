@@ -125,3 +125,32 @@ worker has no correctness proof.
 `ROCQ4ALL_PROGRESS_FILE` enables per-declaration JSONL progress.
 `ROCQ4ALL_FAST_LOG` records outcomes and fast and fallback times for
 ordinary constants. Neither setting changes the checking result.
+
+## Structural recursion checks
+
+To enable the extracted structural guard, rebuild the pipeline under the
+repository's configured Rocq switch and build the native worker as follows.
+
+```sh
+make pipeline
+FAST_CHECKER_STRUCTURAL_GUARD=1 FAST_CHECKER_TESTS=1 \
+FAST_CHECKER_CARRY_INDEX=1 FAST_CHECKER_LN_INFERENCE=1 FAST_CHECKER_LN_CUMUL=1 \
+  prototype/fast-checker/build.sh /tmp/guarded-checker
+ulimit -s unlimited
+OCAMLRUNPARAM=o=120 /tmp/guarded-checker/fast_checker --lean --template-first INPUT.ndjson
+```
+
+The guarded build only accepts Template-first invocations. It passes
+the extracted nested structural guard to the existing recursive guard for
+both inductives and constants. It reports direct successes, nested successes
+and rejections on stderr. The default build keeps its original shape checks.
+
+Guarded builds contract the leading lambdas of ordinary, nested and mutual
+recursor rules using the extracted `TemplateDeltaHeights.beta_apply`.
+This exposes recursive calls to the direct structural check before closing
+recursive references. To test the guard with the previous translation,
+also set `FAST_CHECKER_CONTRACT_RECURSORS=0` at build time.
+
+The [CSLib and Mathlib measurements](../../tools/benchmarks/optimized-replay-20261214/structural-guard/README.md)
+describe the experimental benchmark driver and the remaining proof gap
+for the nested check.
