@@ -26,6 +26,9 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTw
  TemplateNatModWrapperRegistration TemplateNatModWrapperResult
  TemplateNatShiftRightValidation.
 From MetaRocq.UntypedSafeChecker Require Import OracleWhnfEvaluator OracleNatSpine OracleNatRule.
+From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningEnvTyp.
+From MetaRocq.PCUIC.Typing Require Import PCUICUnivSubstitutionTyp.
+From MetaRocq.PCUIC.Syntax Require Import PCUICUnivSubst.
 From Partial Require Import Util Partial.
 Local Open Scope type_scope.
 
@@ -554,3 +557,81 @@ Proof.
 Qed.
 
 End Correctness.
+
+(** Transport positive registration evidence, keeping the local universe
+    declaration fixed. A context valid in the target need not be valid
+    in the source, so transport the closed judgments first. *)
+Lemma ops_registered_extends
+  {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} {Σ' : global_env}
+  (wfΣ' : wf Σ') (ext : extends Σ.1 Σ') {key boolean ops} :
+  ops_registered (Σ := Σ) (key := key) (boolean := boolean) ops ->
+  ops_registered (Σ := (Σ', Σ.2)) (key := key) (boolean := boolean) ops.
+Proof.
+  intros registered kn kind lookup.
+  destruct (registered kn kind lookup) as [cert].
+  destruct kind as [f|f]; destruct cert as [typed computes]; constructor; split.
+  - intros Γ local. eapply arithmetic_closed_function; [exact wfΣ'| |exact local].
+    eapply weakening_env_typing; [exact (typed [] localenv_nil)|exact wfΣ'|exact ext].
+  - intros Γ local a b r result.
+    destruct (computes [] localenv_nil a b r result) as [closed].
+    constructor. eapply oracle_closed_conversion; [exact wfΣ'| |exact local].
+    exact (weakening_env_convSpec0 Σ _ _ _ _ closed Σ' wfΣ' ext).
+  - intros Γ local. eapply arithmetic_boolean_closed_function; [exact wfΣ'| |exact local].
+    eapply weakening_env_typing; [exact (typed [] localenv_nil)|exact wfΣ'|exact ext].
+  - intros Γ local a b r result.
+    destruct (computes [] localenv_nil a b r result) as [closed].
+    constructor. eapply oracle_closed_conversion; [exact wfΣ'| |exact local].
+    exact (weakening_env_convSpec0 Σ _ _ _ _ closed Σ' wfΣ' ext).
+Qed.
+
+Lemma ops_registered_monomorphic
+  {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env} (wfΣ : wf Σ) (φ : universes_decl) {key boolean ops} :
+  ops_registered (Σ := (Σ, Monomorphic_ctx)) (key := key) (boolean := boolean) ops ->
+  ops_registered (Σ := (Σ, φ)) (key := key) (boolean := boolean) ops.
+Proof.
+  assert (w : PCUICUnivSubstitutionConv.wf_ext_wk (Σ, Monomorphic_ctx)).
+  { split; [exact wfΣ|]. intros c inc. inversion inc. }
+  intros registered kn kind lookup.
+  destruct (registered kn kind lookup) as [cert].
+  destruct kind as [f|f]; destruct cert as [typed computes]; constructor; split.
+  - intros Γ local. eapply arithmetic_closed_function; [exact wfΣ| |exact local].
+    pose proof (typing_subst_instance (wfΣ := w) (u := []) (univs := φ) eq_refl (typed [] localenv_nil)) as lifted.
+    repeat rewrite closedu_subst_instance in lifted by reflexivity. exact lifted.
+  - intros Γ local a b r result.
+    destruct (computes [] localenv_nil a b r result) as [closed].
+    constructor. eapply oracle_closed_conversion; [exact wfΣ| |exact local].
+    pose proof (convSpec0_subst_instance (wfΣ := w) (u := []) (univs := φ) eq_refl closed) as lifted.
+    repeat rewrite closedu_subst_instance in lifted by reflexivity. exact lifted.
+  - intros Γ local. eapply arithmetic_boolean_closed_function; [exact wfΣ| |exact local].
+    pose proof (typing_subst_instance (wfΣ := w) (u := []) (univs := φ) eq_refl (typed [] localenv_nil)) as lifted.
+    repeat rewrite closedu_subst_instance in lifted by reflexivity. exact lifted.
+  - intros Γ local a b r result.
+    destruct (computes [] localenv_nil a b r result) as [closed].
+    constructor. eapply oracle_closed_conversion; [exact wfΣ| |exact local].
+    pose proof (convSpec0_subst_instance (wfΣ := w) (u := []) (univs := φ) eq_refl closed) as lifted.
+    repeat rewrite closedu_subst_instance in lifted by reflexivity. exact lifted.
+Qed.
+
+(** Once registered at a monomorphic prefix, an enabled operation
+    remains sound in every well-formed extension, including under the
+    next declaration's local universe constraints. This preserves the
+    evidence for the old flags, without claiming that a new registration
+    would discover exactly the same operations. *)
+Theorem oracle_ops_registered_prefix
+  {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ Σ' : global_env} (wfΣ' : wf Σ') (ext : extends Σ Σ')
+  (φ : universes_decl) {key boolean flags} :
+  ops_registered (Σ := (Σ, Monomorphic_ctx)) (key := key) (boolean := boolean)
+    (oracle_ops (mkInd key 0) flags) ->
+  ops_registered (Σ := (Σ', φ)) (key := key) (boolean := boolean)
+    (oracle_ops (mkInd key 0) flags).
+Proof.
+  intro registered.
+  apply (ops_registered_monomorphic wfΣ' φ).
+  exact (ops_registered_extends (Σ := (Σ, Monomorphic_ctx)) wfΣ' ext registered).
+Qed.
