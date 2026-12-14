@@ -341,3 +341,46 @@ let () =
   check_guarded_depth true;
   Whnf_memo.check := false;
   print_endline "guarded depth tests: ok"
+
+(* In exact mode the same subterm can occur at many remaining budgets.
+   Each child is reached again at top level. Also exercise an exception
+   and a nested budget unrelated to the predecessor. *)
+let check_exact_hash verify =
+  Whnf_memo.check := verify;
+  let open Datatypes in
+  let budgets = Array.make 1024 O in
+  for i = 1 to 1023 do budgets.(i) <- S budgets.(i - 1) done;
+  let calls = ref 0 in
+  let context = [declaration] in
+  Ln_argument_memo.with_evaluations (fun cache ->
+    let rec visit i =
+      Ln_argument_memo.share_evaluation cache budgets.(i) context zero (fun () ->
+        incr calls;
+        if i = 0 then None else begin
+          ignore (visit (i - 1));
+          if i mod 2 = 0 then Some zero else Some one
+        end)
+    in
+    let aborted () =
+      ignore (visit 7);
+      raise Exit in
+    (try ignore (Ln_argument_memo.share_evaluation cache budgets.(99) [] one aborted);
+         check false with Exit -> ());
+    let limit = if verify then 15 else 1023 in
+    check (visit limit = Some one);
+    for i = 0 to limit do
+      check (visit i = (if i = 0 then None else if i mod 2 = 0 then Some zero else Some one))
+    done;
+    check (!calls = if verify then 8 + 16 + 136 else 1024);
+    match !cache with
+    | Some (Ln_argument_memo.Exact c) ->
+        check (c.parent = None);
+        let stats = Ln_argument_memo.Evaluations.stats c.exact in
+        check (stats.max_bucket_length <= 2)
+    | _ -> check false)
+
+let () =
+  check_exact_hash false;
+  check_exact_hash true;
+  Whnf_memo.check := false;
+  print_endline "guarded exact budget tests: ok"
