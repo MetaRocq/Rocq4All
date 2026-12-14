@@ -1,6 +1,6 @@
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils MROption.
-From MetaRocq.Common Require Import BasicAst.
+From MetaRocq.Common Require Import BasicAst Universes UniversesDec.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICGuard PCUICAstUtils PCUICSigmaCalculus
   PCUICAnnotationSkeleton PCUICNamelessDef PCUICReflect.
 From MetaRocq.Recursion.PositivityCondition.SyntacticPositivity.Eliminators
@@ -200,27 +200,78 @@ Fixpoint eliminator_body_model_view (body : term) : list term * list term :=
   | _ => ([], [])
   end.
 
+(** Compare projected terms. Only product bounds use the universe comparison.
+    Explicit sorts and universe instances still belong to the syntactic layout. *)
+Fixpoint compare_model_views (equal_bound : sort -> sort -> bool) (lhs rhs : term) : bool :=
+  let compare := compare_model_views equal_bound in
+  match lhs, rhs with
+  | tProd _ _ s A B, tProd _ _ s' A' B' =>
+      equal_bound s s' && compare A A' && compare B B'
+  | tLambda _ _ s A _ b, tLambda _ _ s' A' _ b' =>
+      eqb s s' && compare A A' && compare b b'
+  | tLetIn _ _ v _ b _, tLetIn _ _ v' _ b' _ =>
+      compare v v' && compare b b'
+  | tApp _ _ s _ _ f a, tApp _ _ s' _ _ f' a' =>
+      eqb s s' && compare f f' && compare a a'
+  | tInd ind u args, tInd ind' u' args' =>
+      eqb ind ind' && eqb u u' && forallb2 compare args args'
+  | tConstruct ind k u args, tConstruct ind' k' u' args' =>
+      eqb ind ind' && eqb k k' && eqb u u' && forallb2 compare args args'
+  | tCase ci p c brs, tCase ci' p' c' brs' =>
+      eqb ci ci' && eqb p.(puinst) p'.(puinst) && eqb p.(psort) p'.(psort) &&
+      forallb2 compare p.(pparams) p'.(pparams) && compare c c' &&
+      forallb2 (fun b b' => Nat.eqb #|b.(bcontext)| #|b'.(bcontext)| &&
+        compare b.(bbody) b'.(bbody)) brs brs'
+  | tProj p _ _ s c, tProj p' _ _ s' c' =>
+      eqb p p' && eqb s s' && compare c c'
+  | tFix defs i, tFix defs' i' =>
+      Nat.eqb i i' &&
+      forallb2 (fun d d' => compare d.(dtype) d'.(dtype) &&
+        compare d.(dbody) d'.(dbody)) defs defs'
+  | _, _ => eqb_term lhs rhs
+  end.
+
 (** Compare the copied terms and sort information that the set model
     uses when rebuilding a constructor step. *)
-Definition check_component_model_view (def canonical : BasicAst.def sort term) : bool :=
+Definition check_component_model_view (equal_bound : sort -> sort -> bool)
+    (def canonical : BasicAst.def sort term) : bool :=
   let '(lets, branches) := eliminator_body_model_view def.(dbody) in
   let '(canonical_lets, canonical_branches) := eliminator_body_model_view canonical.(dbody) in
-  eqb_term (eliminator_type_model_view def.(dtype))
+  compare_model_views equal_bound (eliminator_type_model_view def.(dtype))
     (eliminator_type_model_view canonical.(dtype)) &&
-  forallb2 eqb_term lets canonical_lets &&
-  forallb2 eqb_term branches canonical_branches.
+  forallb2 (compare_model_views equal_bound) lets canonical_lets &&
+  forallb2 (compare_model_views equal_bound) branches canonical_branches.
+
+Definition equal_model_bound (Σ : global_env_ext) : sort -> sort -> bool :=
+  let prepared := prepare_universes (global_ext_constraints Σ) in
+  fun s s' =>
+    if eqb s s' then true
+    else if eq_sort__dec (prepared_universe_eq_dec prepared) s s' then true else false.
+
+Lemma equal_model_bound_spec Σ s s' :
+  equal_model_bound Σ s s' = true <-> eq_sort (global_ext_constraints Σ) s s'.
+Proof.
+  unfold equal_model_bound.
+  destruct (eqb_spec s s') as [->|].
+  - split; [intros _; reflexivity|reflexivity].
+  - destruct (eq_sort__dec
+      (prepared_universe_eq_dec (prepare_universes (global_ext_constraints Σ))) s s').
+    + now split.
+    + split; [discriminate|contradiction].
+Qed.
 
 (** Compare each component with the annotated generation of its block. *)
-Definition check_model_layout (Σ : global_env) (defs : mfixpoint) : bool :=
-  match expected_model_eliminator Σ defs with
-  | Some canonical => forallb2 check_component_model_view defs canonical
+Definition check_model_layout (Σ : global_env_ext) (defs : mfixpoint) : bool :=
+  match expected_model_eliminator Σ.1 defs with
+  | Some canonical =>
+    forallb2 (check_component_model_view (equal_model_bound Σ)) defs canonical
   | None => false
   end.
 
 (** Require the generated layout and check the original result annotations. *)
 Definition check_fix (Σ : global_env_ext) (_ : context) (defs : mfixpoint) : bool :=
   (check_eliminator_shape Σ.1 defs && check_block_result_sorts Σ.1 defs) &&
-  check_model_layout Σ.1 defs.
+  check_model_layout Σ defs.
 
 (** This checker rejects CoFix and produces no typing obligations. *)
 Definition elim_guard_checker : GuardChecker :=

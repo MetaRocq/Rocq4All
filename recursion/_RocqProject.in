@@ -23,6 +23,9 @@ theories/GuardCondition/ElimGuard/PCUICFixElimGuardEliminators.v
 theories/GuardCondition/ElimGuard/PCUICFixElimGuardSemantics.v
 theories/GuardCondition/ElimGuard/PCUICFixElimGuardSemanticsCorrect.v
 theories/GuardCondition/ElimGuard/PCUICFixElimGuardTests.v
+theories/GuardCondition/ElimGuard/TemplateFixElimGuard.v
+theories/GuardCondition/ElimGuard/TemplateFixElimGuardTests.v
+theories/GuardCondition/ElimGuard/TemplateFixElimGuardCorrect.v
 theories/PositivityCondition/SyntacticPositivity/Eliminators/PCUICEliminators.v
 theories/PositivityCondition/SyntacticPositivity/Eliminators/PCUICEliminatorsCorrect.v
 theories/PositivityCondition/SyntacticPositivity/Eliminators/PCUICEliminatorsTests.v
