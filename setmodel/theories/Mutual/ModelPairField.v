@@ -336,8 +336,20 @@ Definition cblkb (a : term) : bool :=
 Definition upaarg (t : term) : term :=
   match strip_up t with tInd ic uc args => tInd ic uc (map unupa args) | _ => t end.
 
-Definition cblkb' (a : term) : bool := if cblkb a then true else cblkb (upaarg a).
-Definition cpick (a : term) : term := if cblkb a then a else upaarg a.
+(** Run 271: an application whose head is wrapped in [tUpA] (a family
+    argument substituted into a body, e.g. [conv_term] in [conv_branch]). *)
+Fixpoint unhd (t : term) : term :=
+  match t with
+  | tApp na sA sB A B f a => tApp na sA sB A B (unhd f) a
+  | tUpA _ _ f => unupa f
+  | tUp s s' A => tUp s s' (unhd A)
+  | _ => t
+  end.
+
+Definition cblkb' (a : term) : bool :=
+  if cblkb a then true else if cblkb (upaarg a) then true else cblkb (unhd a).
+Definition cpick (a : term) : term :=
+  if cblkb a then a else if cblkb (upaarg a) then upaarg a else unhd a.
 
 Definition compb (r : unit -> bool) (a : term) : bool :=
   if no_ind_occ kn a then true else if cblkb' a then true else r tt.
@@ -452,11 +464,21 @@ Proof.
     clear e; induction l as [|x l IH]; [reflexivity|]; cbn [map]; rewrite interp_unupa IH; reflexivity end.
 Qed.
 
+Lemma Qop_unhd w X γ a : Qop g0 kn mdecl w X γ (unhd a) = Qop g0 kn mdecl w X γ a.
+Proof.
+  unfold Qop. induction a; try reflexivity; cbn [unhd interp];
+    try exact (interp_unupa _ _ _ _);
+    repeat match goal with H : interp _ _ _ (unhd _) = _ |- _ => rewrite H; clear H end;
+    reflexivity.
+Qed.
+
 Lemma cpick_spec a : cblkb' a -> cblkb (cpick a) /\ (forall w X γ, Qop g0 kn mdecl w X γ (cpick a) = Qop g0 kn mdecl w X γ a).
 Proof.
   unfold cblkb', cpick. destruct (cblkb a) eqn:h; intros h'.
   - split; [exact h|intros; reflexivity].
-  - split; [exact h'|intros; apply Qop_upaarg].
+  - destruct (cblkb (upaarg a)) eqn:h2.
+    + split; [exact h2|intros; apply Qop_upaarg].
+    + split; [exact h'|intros; apply Qop_unhd].
 Qed.
 
 Lemma cblkb'_small w (hw : G w) X γ a : cblkb' a -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ a ∈ 𝕍 (lvl w s0).
@@ -582,65 +604,105 @@ Proof.
   exact (AC.tsumS_small _ _ _ (cA_small w hw _ A (vA_small w hw A)) (cA_small w hw _ B (vA_small w hw B))).
 Qed.
 
+(** Run 271: a container's family body may also reach a pair field after
+    one step ([stepb]: δ with β, β, ζ), e.g. [conv_branch] in [All3]. *)
+Definition vbs (b : term) : bool :=
+  if vb b then true else match stp (strip_up b) with Some b' => vb b' | None => false end.
+
+Definition vsA w b : ZFSet :=
+  if vb b then vA w b else match stp (strip_up b) with Some b' => vA w b' | None => ∅ end.
+Definition vsB w b γ : ZFSet -> ZFSet :=
+  if vb b then vB w b γ else match stp (strip_up b) with Some b' => vB w b' γ | None => fun _ => ∅ end.
+Definition vsG w b γ : ZFSet -> ZFSet -> ZFSet :=
+  if vb b then vG w b γ else match stp (strip_up b) with Some b' => vG w b' γ | None => fun _ _ => ∅ end.
+
+Lemma vbs_acc w (hw : G w) γ b : vbs b ->
+  AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ b) (vsA w b) (vsB w b γ) (vsG w b γ).
+Proof.
+  unfold vbs, vsA, vsB, vsG. destruct (vb b) eqn:h0; [intros _; exact (vb_acc w hw γ b h0)|].
+  destruct (stp (strip_up b)) as [b'|] eqn:e; [|discriminate]. intros h.
+  refine (AccR_ext_T _ (fun X => Qop g0 kn mdecl w X γ (strip_up b)) _ _ _ _
+    (fun X _ => @eq_sind ZFSet _ (fun z => z ≡ Qop g0 kn mdecl w X γ b) (eqS_refl _) _
+      (eq_sym (Qop_up g0 kn mdecl w X γ b))) _).
+  refine (acc_transfer _ _ _ _ _ _ _ (vb_acc w hw γ b' h)).
+  exact (step_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf hg0 hGφ hbf hbsm hcf hcb w hw γ _ _ e).
+Qed.
+
+Lemma vbs_small w (hw : G w) X γ b : vbs b -> AC.TSp (lvl w s0) X ->
+  Qop g0 kn mdecl w X γ b ∈ 𝕍 (lvl w s0).
+Proof.
+  unfold vbs. destruct (vb b) eqn:h0; [intros _ _; exact (vb_small w hw X γ b h0)|].
+  destruct (stp (strip_up b)) as [b'|] eqn:e; [|discriminate]. intros h hX.
+  refine (@eq_sind _ _ (fun z => z ∈ 𝕍 (lvl w s0)) _ _ (Qop_up g0 kn mdecl w X γ b)).
+  refine (sub_small _ _ _ _ (vb_small w hw X γ b' h)). intros x hx.
+  exact (fstS (step_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf hg0 hGφ hbf hbsm hcf hcb w hw γ _ _ e X hX x hx)).
+Qed.
+
+Lemma vsA_small w (hw : G w) b : vsA w b ∈ 𝕍 (lvl w s0).
+Proof.
+  unfold vsA. destruct (vb b); [exact (vA_small w hw b)|].
+  destruct (stp (strip_up b)) as [b'|]; [exact (vA_small w hw b')|exact (vA_small w hw (tRel 0))].
+Qed.
+
 (** Containers whose family body is a pair field. *)
 Definition vcA w (t : term) : ZFSet :=
-  match t, cont_dataP g0 kn cs G hcs s0 φ vb t with
-  | tInd ic uc args, Some (existT c co) => cg_A (co_cc co ic.(inductive_ind) uc w) ⨯ vA w (cont_b c args)
+  match t, cont_dataP g0 kn cs G hcs s0 φ vbs t with
+  | tInd ic uc args, Some (existT c co) => cg_A (co_cc co ic.(inductive_ind) uc w) ⨯ vsA w (cont_b c args)
   | _, _ => ∅
   end.
 
 Definition vcB w (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet :=
-  match t, cont_dataP g0 kn cs G hcs s0 φ vb t with
+  match t, cont_dataP g0 kn cs G hcs s0 φ vbs t with
   | tInd ic uc args, Some (existT c co) =>
     cg_compB (co_cc co ic.(inductive_ind) uc w) (cont_idx g0 w γ c args)
-      (fun c' => vB w (cont_b c args) (pushs (dec #|ce_doms c| c') γ))
-      (fun c' => vG w (cont_b c args) (pushs (dec #|ce_doms c| c') γ))
+      (fun c' => vsB w (cont_b c args) (pushs (dec #|ce_doms c| c') γ))
+      (fun c' => vsG w (cont_b c args) (pushs (dec #|ce_doms c| c') γ))
   | _, _ => fun _ => ∅
   end.
 
 Definition vcG w (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet -> ZFSet :=
-  match t, cont_dataP g0 kn cs G hcs s0 φ vb t with
+  match t, cont_dataP g0 kn cs G hcs s0 φ vbs t with
   | tInd ic uc args, Some (existT c co) =>
     cg_compG (co_cc co ic.(inductive_ind) uc w) (cont_idx g0 w γ c args)
-      (fun c' => vB w (cont_b c args) (pushs (dec #|ce_doms c| c') γ))
-      (fun c' => vG w (cont_b c args) (pushs (dec #|ce_doms c| c') γ))
+      (fun c' => vsB w (cont_b c args) (pushs (dec #|ce_doms c| c') γ))
+      (fun c' => vsG w (cont_b c args) (pushs (dec #|ce_doms c| c') γ))
   | _, _ => fun _ _ => ∅
   end.
 
-Lemma vc_acc w (hw : G w) γ t : contPb kn cs s0 φ vb t ->
+Lemma vc_acc w (hw : G w) γ t : contPb kn cs s0 φ vbs t ->
   AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ t) (vcA w t) (vcB w t γ) (vcG w t γ).
 Proof.
-  intros hc. refine (cont_caseP g0 kn cs G hcs s0 φ vb (fun t => AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ t)
+  intros hc. refine (cont_caseP g0 kn cs G hcs s0 φ vbs (fun t => AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ t)
     (vcA w t) (vcB w t γ) (vcG w t γ)) t hc _).
   intros j0 uc args c co bs b hl eco hst hca. cbv beta.
   have hb := contb_atP_inner _ _ _ _ _ _ _ _ _ _ hst hca.
   unfold vcA, vcB, vcG, cont_dataP. cbv iota beta. rw eco. cbv iota beta. unfold cont_b. rw hst.
-  exact (cfb_accP g0 kn mdecl G hGc s0 φ hg0 hGφ w γ j0 uc args c co bs b vb hw hst hca (vA w b)
-    (fun c' => vB w b (pushs (dec #|ce_doms c| c') γ)) (fun c' => vG w b (pushs (dec #|ce_doms c| c') γ))
-    (fun c' => vb_acc w hw _ b hb) (fun c' X hX => vb_small w hw X _ b hb)).
+  exact (cfb_accP g0 kn mdecl G hGc s0 φ hg0 hGφ w γ j0 uc args c co bs b vbs hw hst hca (vsA w b)
+    (fun c' => vsB w b (pushs (dec #|ce_doms c| c') γ)) (fun c' => vsG w b (pushs (dec #|ce_doms c| c') γ))
+    (fun c' => vbs_acc w hw _ b hb) (fun c' X hX => vbs_small w hw X _ b hb hX)).
 Qed.
 
-Lemma vc_small w (hw : G w) X γ t : contPb kn cs s0 φ vb t -> AC.TSp (lvl w s0) X ->
+Lemma vc_small w (hw : G w) X γ t : contPb kn cs s0 φ vbs t -> AC.TSp (lvl w s0) X ->
   Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0).
 Proof.
-  intros hc hX. refine (cont_caseP g0 kn cs G hcs s0 φ vb (fun t => Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0)) t hc _).
+  intros hc hX. refine (cont_caseP g0 kn cs G hcs s0 φ vbs (fun t => Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0)) t hc _).
   intros j0 uc args c co bs b hl eco hst hca. have hb := contb_atP_inner _ _ _ _ _ _ _ _ _ _ hst hca.
-  exact (cfb_smallP g0 kn mdecl G hGc s0 φ hg0 hGφ w γ j0 uc args c co bs b vb hw hst hca
-    (fun c' X hX => vb_small w hw X _ b hb) X hX).
+  exact (cfb_smallP g0 kn mdecl G hGc s0 φ hg0 hGφ w γ j0 uc args c co bs b vbs hw hst hca
+    (fun c' X hX => vbs_small w hw X _ b hb hX) X hX).
 Qed.
 
-Lemma vcA_small w (hw : G w) t : contPb kn cs s0 φ vb t -> vcA w t ∈ 𝕍 (lvl w s0).
+Lemma vcA_small w (hw : G w) t : contPb kn cs s0 φ vbs t -> vcA w t ∈ 𝕍 (lvl w s0).
 Proof.
-  intros hc. refine (cont_caseP g0 kn cs G hcs s0 φ vb (fun t => vcA w t ∈ 𝕍 (lvl w s0)) t hc _).
+  intros hc. refine (cont_caseP g0 kn cs G hcs s0 φ vbs (fun t => vcA w t ∈ 𝕍 (lvl w s0)) t hc _).
   intros j0 uc args c co bs b hl eco hst hca. cbv beta.
   unfold vcA, cont_dataP. cbv iota beta. rw eco. cbv iota beta. unfold cont_b. rw hst.
-  apply setProd_typing; [|exact (vA_small w hw b)].
-  apply (small_cast _ _ _ (cfb_lvl kn G s0 φ hGφ w j0 uc args c bs b vb hw hst hca)).
-  exact (cg_hA _ (cfb_q kn G hGc s0 φ hGφ w j0 uc args c bs b vb hw hst hca)).
+  apply setProd_typing; [|exact (vsA_small w hw b)].
+  apply (small_cast _ _ _ (cfb_lvl kn G s0 φ hGφ w j0 uc args c bs b vbs hw hst hca)).
+  exact (cg_hA _ (cfb_q kn G hGc s0 φ hGφ w j0 uc args c bs b vbs hw hst hca)).
 Qed.
 
 (** ** Fields accepted with pair data *)
-Definition vf0 (t : term) : bool := if vb t then true else contPb kn cs s0 φ vb t.
+Definition vf0 (t : term) : bool := if vb t then true else contPb kn cs s0 φ vbs t.
 
 Definition vfield_okb (t : term) : bool :=
   if field_okb kn mdecl cs s0 φ bf cdf t then true else
