@@ -11,7 +11,7 @@ From MetaRocq.SafeChecker Require Import TemplateDirectInductiveAssembly Templat
   TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckRecursive TemplateDirectCheckAcceptanceHelpers.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool.
-From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
+From MetaRocq.PCUIC Require Import PCUICNestedPositivity PCUICPositivityDefault.
 From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -76,8 +76,20 @@ Proof.
     pose proof (finished := direct_finished_block_erasure kn md completed bodies same erased).
     apply sq. exists (direct_source_finished_block md completed). split; [split|].
     + refine (direct_finished_block_correct Σ kn md completed same
-        (direct_arities_formation Σ kn md sameUniverses wfAr) formed _).
-      now rw -(template_variance_okb_trans _ _ _ finished).
+        (direct_arities_formation Σ kn md sameUniverses wfAr) _ _ _).
+      * eapply Alli_impl; [exact formed|]. intros i body [typed _]. exact typed.
+      * now rw -(template_variance_okb_trans _ _ _ finished).
+      * assert (realargs : All2 (fun a b => ind_realargs a = ind_realargs b)
+          md.(ind_bodies) completed).
+        { eapply All2_impl; [exact same|]. intros a b equal.
+          now apply direct_same_signature_realargs. }
+        eapply Alli_impl; [exact formed|]. intros i body [_ positive].
+        eapply All_impl; [exact positive|]. intros cd constructor_positive.
+        eapply comparison_positive_constructor_block_transport
+          with (source := md).
+        -- reflexivity.
+        -- exact realargs.
+        -- now apply positive_constructor_is_comparison_nested.
     + exact finished.
     + exact sameUniverses.
 Qed.

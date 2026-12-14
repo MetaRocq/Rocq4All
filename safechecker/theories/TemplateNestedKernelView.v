@@ -15,9 +15,9 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateVariance.
 From MetaRocq.SafeChecker Require Import TemplateDeclarationUniformityEnvironment.
 Set Default Goal Selector "!".
 
-Lemma nested_kernel_inductive_bodies_inv positivity ds prefix levels constraints valid_sort guard kn signature rawmd i
+Lemma nested_kernel_inductive_bodies_inv ds prefix levels constraints valid_sort guard kn signature i
     bodies raws checked :
-  nested_inductive_bodies positivity ds prefix levels constraints valid_sort guard kn signature rawmd i bodies raws ↦ Some checked ->
+  nested_inductive_bodies ds prefix levels constraints valid_sort guard kn signature i bodies raws ↦ Some checked ->
   checked = kernel_bodies_view ds (direct_instanceb levels constraints) kn
     #|signature.(signature_bodies)| #|signature.(signature_params)|
     (Instance.of_level_instance (abstract_instance signature.(signature_universes))) bodies raws.
@@ -31,10 +31,9 @@ Proof.
     apply kernel_ret_inv in h. injection h as <-. f_equal; [|exact (ih _ _ _ hrest)].
     unfold nested_inductive_body in hone.
     apply kernel_direct_bind_inv in hone as [datas [hdatas hone]].
-    unfold nested_finish_constructor_checks in hone.
-    apply kernel_bind_inv in hone as [positive [_ hone]].
     unfold direct_finish_constructor_metadata, direct_prepared_finish_constructor_metadata in hone.
-    destruct (_ && _ && _); [|kernel_none].
+    cbn [andb] in hone.
+    destruct (_ && _); [|kernel_none].
     apply kernel_ret_inv in hone. injection hone as <-.
     unfold direct_finished_body, kernel_body_view. f_equal.
     exact (kernel_staged_constructors_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ hdatas).
@@ -52,8 +51,9 @@ Proof.
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
   rw nested_prepared_inductive_bodies_prepare in hbodies.
   destruct (template_variance_okb _); [|kernel_none].
+  apply kernel_bind_inv in h as [[|] [_ h]]; [|kernel_none].
   apply kernel_ret_inv in h. injection h as <-.
-  apply (nested_kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _) in hbodies as ->. split; [reflexivity|exact hok].
+  apply nested_kernel_inductive_bodies_inv in hbodies as ->. split; [reflexivity|exact hok].
 Qed.
 
 Lemma nested_kernel_global_declaration_inv sprop guard iguard positivity univs retro decls kn raw d :

@@ -24,9 +24,9 @@ Proof.
   intros wellformed declared.
   destruct (on_declared_inductive (wfΣ := wellformed) declared) as [formed checked].
   destruct component.(ind_ctors) as [|ctor ctors] eqn:constructors; [reflexivity|].
-  pose proof (onConstructors checked) as accepted.
-  rw constructors in accepted. inversion accepted as [|? ? ? ? checked_ctor tail]; subst.
-  pose proof (on_ctype_positive checked_ctor) as positive. discriminate positive.
+  pose proof (constructor_positivity_of_formation always_reject_positivity_checker
+    _ _ _ _ _ _ 0 ctor formed (proj2 declared) ltac:(now rewrite constructors)) as rejected.
+  discriminate rejected.
 Qed.
 
 Module AlwaysRejectPositivityModel (Import Z : IZFU) (Import C : ChoiceOp Z).

@@ -4622,7 +4622,7 @@ Lemma ro_hpos i idecl k cdecl : nth_error (ind_bodies mdecl) i = Some idecl ->
   constructor_telescope_certificate kn mdecl i (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl i cdecl).
 Proof.
   intros hn hk. destruct (ro_hctor i idecl k cdecl hn hk) as [hb [cunivs [_ oc]]].
-  exact (@positivity_model_constructor cf gc pc support positivity _ kn mdecl i idecl k cdecl cunivs hsupport hn hk oc).
+  exact (@positivity_model_constructor cf gc pc support positivity _ kn mdecl i idecl k cdecl cunivs hsupport hoi hn hk oc).
 Qed.
 
 Lemma ro_hplain i idecl k cdecl : nth_error (ind_bodies mdecl) i = Some idecl ->
@@ -5192,7 +5192,7 @@ Proof.
     nth_error (ind_ctors idecl) k = Some cdecl ->
     constructor_telescope_certificate kn mdecl i (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl i cdecl)).
   { intros i idecl k cdecl hn hk. destruct (hctor i idecl k cdecl hn hk) as [hb [cunivs [_ oc]]].
-    exact (@positivity_model_constructor cf gc pc support positivity _ kn mdecl i idecl k cdecl cunivs hsupport hn hk oc). }
+    exact (@positivity_model_constructor cf gc pc support positivity _ kn mdecl i idecl k cdecl cunivs hsupport hoi hn hk oc). }
   assert (hpsat : forall v pv,
     satisfies v (global_ext_constraints (mk_global_env univs rest retro, mdecl.(ind_universes))) ->
     tsat (genv_of rest) v (ptel mdecl) junk pv ->

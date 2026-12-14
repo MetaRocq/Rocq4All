@@ -34,9 +34,9 @@ Definition nested_decl_condition {cf : checker_flags} (condition : nested_positi
   match d with
   | InductiveDecl md =>
       match trans_global_decls ds with
-      | Some decls => nested_block_condition condition
-          (mk_global_env univs ds retro, universes_decl_of_decl (InductiveDecl md)) kn md
-          (nested_checked_declarations decls kn md)
+      | Some decls => condition
+          (mk_global_env univs ds retro, universes_decl_of_decl (InductiveDecl md))
+          (nested_checked_declarations decls kn md) kn md
       | None => unit
       end
   | ConstantDecl _ => unit

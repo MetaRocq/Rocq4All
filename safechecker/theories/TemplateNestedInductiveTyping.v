@@ -36,11 +36,9 @@ Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : P
  (completed:trans_global_decls Σ.1.(declarations)=Some(staged_completed_view ds))
  (valid_sort:sort->bool) (sorts:forall s,valid_sort s=true <-> wf_sort(arities_env Σ kn md) s)
  guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) guard)
- (formed:on_inductive (lift_typing typing) Σ kn (arities_decl md))
- (positivity:nested_positivity_check) (psound:nested_positivity_sound positivity).
-Theorem nested_inductive_body_sound rawmd i body raw checked
- (instance:TemplateNestedPositivity.nested_template_instance rawmd=abstract_ind_instance md)
- (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
+ (formed:on_inductive (lift_typing typing) Σ kn (arities_decl md)).
+
+Theorem nested_inductive_body_sound i body raw checked
  (bodyValid:on_ind_body (lift_typing typing) Σ kn (arities_decl md) i (arities_body body))
  (declared:declared_inductive (arities_env Σ kn md) (mkInd kn i) (arities_decl md) (arities_body body))
  (consistent:consistent_instance_ext (arities_env Σ kn md) md.(ind_universes) (abstract_ind_instance md))
@@ -49,8 +47,8 @@ Theorem nested_inductive_body_sound rawmd i body raw checked
  (sort_identity:body.(ind_sort)@[abstract_ind_instance md]=body.(ind_sort))
  (wfparams:wf_local (arities_env Σ kn md) md.(ind_params))
  (wfindices:wf_local (arities_env Σ kn md) (md.(ind_params),,,body.(ind_indices)))
- (execution:nested_inductive_body positivity ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
-   valid_sort guard kn (trans_mutual_signature md) rawmd i (trans_inductive_signature body) raw ↦ Some checked) :
+ (execution:nested_inductive_body ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
+   valid_sort guard kn (trans_mutual_signature md) i (trans_inductive_signature body) raw ↦ Some checked) :
  ∥ ∑ source,
    direct_same_signature body source * on_ind_body (lift_typing typing) Σ kn md i source *
    (trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) source=Some checked) *
@@ -86,14 +84,12 @@ Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : P
  ds (translated:staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
  (completed:trans_global_decls Σ.1.(declarations)=Some(staged_completed_view ds))
  (valid_sort:sort->bool) (sorts:forall s,valid_sort s=true <-> wf_sort(arities_env Σ kn md) s)
- guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) guard)
- (positivity:nested_positivity_check) (psound:nested_positivity_sound positivity).
-Theorem nested_inductive_bodies_sound rawmd i bodies raws checked
- (instance:TemplateNestedPositivity.nested_template_instance rawmd=abstract_ind_instance md)
- (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
+ guard (guarded:direct_recursive_guard_spec (Σ:=arities_env Σ kn md) guard).
+
+Theorem nested_inductive_bodies_sound i bodies raws checked
  (selected:Alli (fun j body=>nth_error md.(ind_bodies) j=Some body) i bodies)
- (execution:nested_inductive_bodies positivity ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
-   valid_sort guard kn (trans_mutual_signature md) rawmd i (map trans_inductive_signature bodies) raws ↦ Some checked) :
+ (execution:nested_inductive_bodies ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
+   valid_sort guard kn (trans_mutual_signature md) i (map trans_inductive_signature bodies) raws ↦ Some checked) :
  ∥ ∑ sources,
    All2 direct_same_signature bodies sources *
    Alli (on_ind_body (lift_typing typing) Σ kn md) i sources *
@@ -114,9 +110,9 @@ Proof.
    injection finished as <-.
    destruct(direct_pending_metadata Σ kn md wfΣ wfAr own i body found)
      as [[valid declared consistent parameters indices sort wfparams wfindices]].
-   destruct(nested_inductive_body_sound Σ kn md wfΣ wfAr fresh kernel hInj hNorm hComparison
-     ds translated completed valid_sort sorts guard guarded (direct_arities_formation Σ kn md own wfAr) positivity psound
-     rawmd i body raw head instance bodycount valid declared consistent parameters indices sort wfparams wfindices executed)
+   destruct(nested_inductive_body_sound Σ kn md wfAr hInj hNorm hComparison
+     ds translated valid_sort sorts guard guarded
+     i body raw head valid declared consistent parameters indices sort wfparams wfindices executed)
      as [[source [[[same formed] erased] readback]]].
    destruct(ih raws tail executed_tail) as [[sources [[[same_tail formed_tail] erased_tail] readback_tail]]].
    apply sq. exists(source::sources). repeat split; constructor; assumption.

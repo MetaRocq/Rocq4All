@@ -23,9 +23,31 @@ Definition pcuic_inductive_predicate :=
 Definition pcuic_positivity_checker :=
   global_env_ext -> kername -> mutual_inductive_body -> nat -> PCUICAst.term -> bool.
 
-(** Use Boolean acceptance as the constructor certificate required by PCUIC. *)
-Definition positivity_criterion_of_bool (pc : pcuic_positivity_checker) : PositivityCriterion :=
-  {| positive_constructor Σ kn mib i T := pc Σ kn mib i T = true |}.
+(** Lift the constructor check to the block certificate required by PCUIC. *)
+Definition constructor_positivity_criterion_of_bool (pc : pcuic_positivity_checker) : PositivityCriterion :=
+  {| positive_inductive Σ kn mib :=
+    positive_mutual_inductive_body
+      (fun i ctor => pc Σ kn mib i ctor.(cstr_type) = true) mib |}.
+
+Lemma constructor_positivity_of_formation pc P Σ kn mib i body j ctor :
+  on_inductive (pc := constructor_positivity_criterion_of_bool pc) P Σ kn mib ->
+  nth_error mib.(ind_bodies) i = Some body ->
+  nth_error body.(ind_ctors) j = Some ctor ->
+  pc Σ kn mib i ctor.(cstr_type) = true.
+Proof.
+  intros formed selected constructor_at.
+  destruct (on_inductive_positive formed) as [staged|positive].
+  - pose proof (f_equal (fun block => nth_error block.(ind_bodies) i) staged) as empty.
+    cbn [arities_decl ind_bodies] in empty.
+    rewrite nth_error_map, selected in empty. injection empty as empty.
+    assert (constructors_empty : body.(ind_ctors) = []) by
+      (rewrite <- empty; reflexivity).
+    rewrite constructors_empty in constructor_at.
+    destruct j; discriminate constructor_at.
+  - exact (positive_mutual_inductive_body_constructor
+      (fun i cd => pc Σ kn mib i cd.(cstr_type) = true) mib i body j ctor
+      positive selected constructor_at).
+Qed.
 
 (** An executable positivity check on a Template constructor declaration. *)
 Definition template_positivity_checker :=

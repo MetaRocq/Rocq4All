@@ -25,9 +25,9 @@ Record RecursionSpecification {cf : checker_flags}
   (* Template Guard *)
   template_guard : TemplateGuardChecker;
   (** Required by the following correspondence contract. *)
-  positivity_pcuic_stable : @PositivityStable (positivity_criterion_of_bool pc);
+  positivity_pcuic_stable : @PositivityStable (constructor_positivity_criterion_of_bool pc);
   guard_template_coincides :
-    @TemplateGuardCoincide cf gc (positivity_criterion_of_bool pc)
+    @TemplateGuardCoincide cf gc (constructor_positivity_criterion_of_bool pc)
       positivity_pcuic_stable template_guard;
 
   (** The full PCUIC guard preservation contract. *)
@@ -48,9 +48,9 @@ Record RecursionSpecification {cf : checker_flags}
   model_operations : Model.InductiveModelOperations;
   positivity_model :
     @Model.Positivity.PositivityModelSpecification cf gc
-      (positivity_criterion_of_bool pc) model_operations positivity_pcuic_stable;
+      (constructor_positivity_criterion_of_bool pc) model_operations positivity_pcuic_stable;
   guard_model :
-    @Model.GuardModelSpecification cf gc (positivity_criterion_of_bool pc)
+    @Model.GuardModelSpecification cf gc (constructor_positivity_criterion_of_bool pc)
       model_operations
 }.
 

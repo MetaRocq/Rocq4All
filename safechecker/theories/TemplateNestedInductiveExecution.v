@@ -53,55 +53,6 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md))
   (hComparison : DeclarativeComparisonInjectivity (arities_env Σ kn md))
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds).
-Context (positivity : nested_positivity_check) (condition : nested_positivity_condition)
- (pcomplete : nested_positivity_complete positivity condition)
- (fixfree : nested_block_condition condition Σ kn md (staged_completed_view ds)).
-Context (kernel:direct_kernel_assumptions)
- (fresh:lookup_env Σ kn=None)
- (completed:trans_global_decls Σ.1.(declarations)=Some(staged_completed_view ds))
- (rawmd:Ast.Env.mutual_inductive_body)
- (instance:nested_template_instance rawmd=abstract_ind_instance md)
- (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|).
-Lemma nested_finish_constructor_execution_complete i body raw datas result
-    (free : All (fun cd => condition Σ (staged_completed_view ds) kn md i cd.(cstr_type)) body.(ind_ctors))
-    (valid : on_ind_body (lift_typing typing) Σ kn md i body)
-    (erased : trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) body = Some raw)
-    (same : Forall2 (fun cd data => trans_constructor_body kn #|md.(ind_bodies)| #|md.(ind_params)|
-        (abstract_ind_instance md) cd = data.(direct_constructor_checked) /\
-      Forall2 (eq_sort (arities_env Σ kn md)) (map decl_sort cd.(cstr_args)) data.(direct_constructor_sorts)) body.(ind_ctors) datas) :
-  nested_finish_constructor_checks positivity ds (nested_positivity_environment_of Σ.1) Σ kn (trans_mutual_signature md) rawmd i
-    (trans_inductive_signature body) raw datas ↦ result -> result=Some raw.
-Proof.
- intro execution.
- assert(formed:All(fun cd=>((∑ T,typing(arities_env Σ kn md)[] cd.(cstr_type)T)*
-   nested_constructor_telescope(mkInd kn i)cd.(cstr_type))*
-   positive_constructor Σ kn md i cd.(cstr_type))body.(ind_ctors)).
- { pose proof(constructors:=onConstructors valid). clear -constructors.
-   induction constructors as[|cd us cds sortss checked rest ih];constructor;[|exact ih].
-   split;[split|exact(on_ctype_positive checked)].
-   - destruct(on_ctype checked)as[_[sort[typed _]]]. now exists(tSort sort).
-   - rw(cstr_eq checked). unfold cstr_canonical.
-     apply nested_constructor_telescope_products,nested_constructor_telescope_products,nct_conclusion. }
- assert(inputs:∥ All2(nested_typed_constructor_input(Σ:=Σ)kn md i)
-     (map direct_constructor_checked datas)body.(ind_ctors) ∥).
- { clear -formed same. induction same as[|cd data cds datas[encoded sorts]same ih];[apply sq;constructor|].
-   destruct(TemplateDirectBlockPositivity.All_hd formed)as[[typed shape]positive].
-   destruct(ih(TemplateDirectBlockPositivity.All_tl formed))as[tail].
-   apply sq. constructor;[split;[split|];assumption|exact tail]. }
- destruct inputs as[inputs].
- pose proof free as positive.
- unfold nested_finish_constructor_checks in execution.
- cbv beta iota zeta delta[trans_mutual_signature signature_bodies signature_params]in execution.
- rw (direct_arities_signature_counts Σ kn md(direct_arities_formation Σ kn md own wfAr))in execution.
- apply nested_partial_bind_inv in execution as[accepted[checked finished]].
- assert(accepted=true).
- { eapply(pcomplete Σ wfΣ hretroW kernel kn md wfAr fresh _ completed);
-     eassumption. }
- subst accepted.
- pose proof(direct_finish_constructor_metadata_complete Σ kn md i body raw datas valid erased same)as expected.
- symmetry. eapply direct_hasdef_unique;[exact expected|exact finished].
-Qed.
-
 Context (valid_sort : sort -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
   guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) guard)
@@ -112,8 +63,8 @@ Theorem nested_inductive_body_execution_complete i body raw result
     (selected : nth_error md.(ind_bodies) i = Some body)
     (valid : on_ind_body (lift_typing typing) Σ kn md i body)
     (erased : trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) body = Some raw) :
-  nested_inductive_body positivity ds (nested_positivity_environment_of Σ.1) (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)
-    valid_sort guard kn (trans_mutual_signature md) rawmd i (trans_inductive_signature body) raw ↦ result -> result=Some raw.
+  nested_inductive_body ds (nested_positivity_environment_of Σ.1) (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)
+    valid_sort guard kn (trans_mutual_signature md) i (trans_inductive_signature body) raw ↦ result -> result=Some raw.
 Proof.
  intro execution.
   destruct (direct_pending_metadata Σ kn md wfΣ wfAr own i body selected) as [metadata].
@@ -148,8 +99,9 @@ Proof.
     unfold staged_block_constructors, staged_prepared_block_constructors.
     rw (staged_quot_names_translated _ _ translated). exact checked. }
   pose proof(nested_direct_bind_known_some _ _ datas result first execution)as finished.
-  pose proof (fixfree i body selected) as free.
-  eapply nested_finish_constructor_execution_complete; eassumption.
+  symmetry. eapply direct_hasdef_unique.
+  - exact (direct_finish_constructor_metadata_complete Σ kn md i body raw datas valid erased same).
+  - exact finished.
 Qed.
 
 Theorem nested_inductive_bodies_execution_complete i bodies raws
@@ -157,8 +109,8 @@ Theorem nested_inductive_bodies_execution_complete i bodies raws
  (valid:Alli(on_ind_body(lift_typing typing)Σ kn md)i bodies)
  (erased:All2(fun body raw=>trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)|
     (abstract_ind_instance md)body=Some raw)bodies raws):
- forall result,nested_inductive_bodies positivity ds (nested_positivity_environment_of Σ.1)(global_ext_levels(arities_env Σ kn md))(arities_env Σ kn md)
-  valid_sort guard kn(trans_mutual_signature md)rawmd i(map trans_inductive_signature bodies)raws ↦ result ->result=Some raws.
+ forall result,nested_inductive_bodies ds (nested_positivity_environment_of Σ.1)(global_ext_levels(arities_env Σ kn md))(arities_env Σ kn md)
+  valid_sort guard kn(trans_mutual_signature md)i(map trans_inductive_signature bodies)raws ↦ result ->result=Some raws.
 Proof.
  induction erased as[|body raw bodies raws erased rest ih]in i,selected,valid|-*;intros result execution.
  - symmetry. eapply direct_hasdef_unique;[apply hasdef_ret|exact execution].
@@ -181,7 +133,7 @@ Theorem nested_inductive_execution_complete {cf : checker_flags} {gc : GuardChec
     kn md raw result (own : md.(ind_universes) = Σ.2)
     (fresh : fresh_global kn Σ.1.(declarations)) (universesValid : on_udecl Σ.1.(universes) md.(ind_universes))
     (valid : on_inductive (lift_typing typing) Σ kn md)
-    (fixfree : nested_block_condition condition Σ kn md (nested_checked_declarations decls kn md))
+    (fixfree : condition Σ (nested_checked_declarations decls kn md) kn md)
     (erased : trans_minductive_body kn md = Some raw) :
   nested_inductive use_sprop guard positivity (direct_raw_ext Σ decls) kn raw ↦ result -> result=Some raw.
 Proof.
@@ -222,7 +174,7 @@ Proof.
  rw nested_prepared_inductive_bodies_prepare in checked.
   assert(bodies=Some raw.(Ast.Env.ind_bodies)).
   { eapply(nested_inductive_bodies_execution_complete Σ kn md wfΣ wfAr own hInjAr hNormAr hComparisonAr
-      _ pending positivity condition pcomplete fixfree kernel missing prefixCompleted raw instance bodycount
+      _ pending
       (direct_sortb use_sprop(global_ext_levels(arities_env Σ kn md)))(direct_sortb_spec(arities_env Σ kn md))
       _ guardPending completePending 0 md.(ind_bodies)raw.(Ast.Env.ind_bodies)
       (direct_all_bodies_selected md.(ind_bodies))(onInductives valid)(direct_translated_bodies kn md raw erased));
@@ -232,5 +184,14 @@ Proof.
     by destruct raw.
   rw finished (template_variance_okb_trans _ _ _ erased)
     (onVariance valid : pcuic_inductive_variance_ok kn md = true) in returned.
-  symmetry. eapply direct_hasdef_unique;[apply hasdef_ret|exact returned].
+  apply nested_partial_bind_inv in returned as [positive [decision returned]].
+  assert (positive = true).
+  { eapply (pcomplete Σ wfΣ hretroW kernel kn md wfAr missing decls translated raw erased
+      (nested_checked_block_inputs Σ kn md raw (onInductives valid) erased) own);
+      try eassumption.
+    unfold nested_checked_declarations in fixfree.
+    rewrite (nested_staged_completed_prefix decls kn _
+      ltac:(now apply (direct_freshb_spec _ _ _ translated))) in fixfree.
+    exact fixfree. }
+  subst positive. symmetry. eapply direct_hasdef_unique; [apply hasdef_ret|exact returned].
 Qed.

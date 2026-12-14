@@ -39,8 +39,6 @@ Theorem template_nested_exhaustive_checked_constructors_sound
    All2 (constructor_readback kn #|md.(ind_bodies)| md.(ind_params) (abstract_ind_instance md)) raws cds ∥.
 Proof.
  destruct(direct_nested_constructor_evidence_list Σ kn md i body raws datas wfAr relevant evidence)
-   as [cds [[[inputs encoded] formed] readback]].
- destruct(template_nested_typed_constructors_sound wfΣ kernel kn md wfAr fresh declarations translated
-   rawmd i _ _ instance bodycount inputs execution) as [positive].
- apply sq. exists cds. repeat split; try assumption. exact(formed positive).
+   as [cds [[formed encoded] readback]].
+ apply sq. exists cds. repeat split; assumption.
 Qed.

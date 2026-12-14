@@ -12,7 +12,7 @@ Import PCUICEnvironment.
 Section Specification.
 Context {cf : checker_flags} {gc : GuardChecker}.
 Context (pc : pcuic_positivity_checker).
-Local Instance eliminator_positivity_criterion : PositivityCriterion := positivity_criterion_of_bool pc.
+Local Instance eliminator_positivity_criterion : PositivityCriterion := constructor_positivity_criterion_of_bool pc.
 Context (generate_body : pcuic_eliminator_generator).
 Let wf_inductive (Σ : global_env_ext) mind mib :=
   on_inductive (lift_typing typing) (Σ.1, mib.(ind_universes)) mind mib.

@@ -456,7 +456,8 @@ Proof.
   cbn in component.
   destruct (All2_nth_error_Some j ctor (onConstructors component) constructor)
     as [sorts [_ formed_ctor]].
-  pose proof (positive := on_ctype_positive formed_ctor).
+  pose proof (positive := constructor_positivity_of_formation
+    syntactic_positivity_checker _ _ _ _ _ _ _ _ wellformed selected constructor).
   change (positive_constructor kn #|mib.(ind_bodies)| i ctor.(cstr_type) = true) in positive.
   rw (cstr_eq formed_ctor) in positive.
   destruct (positive_constructor_products _ _ _ _ _ _ positive) as [tail _].

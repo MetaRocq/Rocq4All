@@ -155,14 +155,15 @@ Lemma direct_finished_body_correct {cf:checker_flags} {gc:GuardChecker} {pc : Po
    (trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) completed =
      Some(direct_finished_body (trans_inductive_signature body) raw datas)) *
    All2 (TemplateIndCheck.constructor_readback kn #|md.(ind_bodies)| md.(ind_params)
-     (abstract_ind_instance md)) raw.(Ast.Env.ind_ctors) completed.(ind_ctors) ∥.
+     (abstract_ind_instance md)) raw.(Ast.Env.ind_ctors) completed.(ind_ctors) *
+   (completed.(ind_ctors) = cds) ∥.
 Proof.
   pose (completed := direct_source_finished_body md kn i body raw cds).
   destruct (direct_block_projections_sound md completed kn #|md.(ind_bodies)| i (abstract_ind_instance md)
     body.(ind_indices) datas raw.(Ast.Env.ind_projs) encoded eq_refl projections) as [[projected erased]].
   destruct (proj1 (direct_block_sorts_spec Σ kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md)
     (Some raw.(Ast.Env.ind_kelim)) cds datas md.(ind_finite) body.(ind_sort) encoded) sorts) as [sorted].
-  apply sq. exists completed. split; [split; [split; [reflexivity|]|]|].
+  apply sq. exists completed. split; [|reflexivity]. split; [split; [split; [reflexivity|]|]|].
   - econstructor 1 with (ind_cunivs := map (fun cd => assumption_sorts cd.(cstr_args)) cds).
     + exact (ind_arity_eq bodyValid).
     + exact (ind_type_sort_eq bodyValid).
@@ -198,7 +199,8 @@ Lemma direct_finish_constructor_checks_correct i body raw datas
         on_ind_body (lift_typing typing) Σ kn md i completed *
         (trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) completed = Some checked) *
         All2 (TemplateIndCheck.constructor_readback kn #|md.(ind_bodies)| md.(ind_params)
-          (abstract_ind_instance md)) raw.(Ast.Env.ind_ctors) completed.(ind_ctors) ∥
+          (abstract_ind_instance md)) raw.(Ast.Env.ind_ctors) completed.(ind_ctors) *
+        All (fun cd => positive_cstr Σ kn md i [] cd.(cstr_type)) completed.(ind_ctors) ∥
     end.
 Proof.
   destruct (direct_constructor_evidence_list Σ kn md #|md.(ind_bodies)| i body _ _ wfAr
@@ -224,7 +226,9 @@ Proof.
   exists (Some (direct_finished_body (trans_inductive_signature body) raw datas)).
   split; [eapply hasdef_bind; [exact execution|apply hasdef_ret]|].
   destruct (positiveSound eq_refl) as [positive].
-  eapply direct_finished_body_correct; try eassumption. exact(constructors positive).
+  destruct (direct_finished_body_correct Σ kn md i body raw datas cds
+    bodyValid encoded constructors readback sorts projections) as [[completed [typed members]]].
+  apply sq. exists completed. split; [exact typed|]. now rewrite members.
 Qed.
 End FinishBody.
 
@@ -234,17 +238,13 @@ Lemma direct_finished_constructor_transport {cf : checker_flags} {gc : GuardChec
   on_constructor (lift_typing typing) Σ kn (direct_source_finished_block md bodies) i body indices cd ss.
 Proof.
   pose proof (env := direct_finished_block_environment Σ kn md bodies same).
-  assert (arities : All2 (fun a b => ind_realargs a = ind_realargs b) md.(ind_bodies) bodies).
-  { eapply All2_impl; [exact same|]. intros a b equal. now apply direct_same_signature_realargs. }
-  destruct formed as [count shape typed args indicesTyped positive lets].
+  destruct formed as [count shape typed args indicesTyped lets].
   constructor; cbn.
   - exact count.
   - exact shape.
   - now rw env.
   - now rw env.
   - now rw env.
-  - exact (positive_constructor_complete Σ kn md (direct_source_finished_block md bodies) i _ eq_refl arities
-      (eq_sym (direct_finished_block_arities md bodies same)) positive).
   - exact lets.
 Qed.
 
@@ -284,7 +284,8 @@ Lemma direct_finished_block_correct {cf : checker_flags} {gc : GuardChecker} {pc
     (same : All2 direct_same_signature md.(ind_bodies) bodies)
     (arities : on_inductive (lift_typing typing) Σ kn (arities_decl md))
     (formed : Alli (on_ind_body (lift_typing typing) Σ kn md) 0 bodies)
-    (variance : pcuic_inductive_variance_ok kn (direct_source_finished_block md bodies) = true) :
+    (variance : pcuic_inductive_variance_ok kn (direct_source_finished_block md bodies) = true)
+    (positive : positive_inductive Σ kn (direct_source_finished_block md bodies)) :
   on_inductive (lift_typing typing) Σ kn (direct_source_finished_block md bodies).
 Proof.
   constructor.
@@ -294,6 +295,7 @@ Proof.
   - exact (onNpars arities).
   - exact variance.
   - exact (onNparsRec arities).
+  - now right.
 Qed.
 
 Lemma direct_finished_block_erasure kn md bodies checked

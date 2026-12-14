@@ -79,6 +79,7 @@ Section Specification.
     (** Typed constructors accepted by this criterion yield semantic positivity certificates. *)
     positivity_model_constructor : forall Σ kn mib i body k ctor cunivs,
       support kn mib ->
+      on_inductive (lift_typing typing) Σ kn mib ->
       nth_error mib.(ind_bodies) i = Some body ->
       nth_error body.(ind_ctors) k = Some ctor ->
       on_constructor (lift_typing typing) Σ kn mib i body body.(ind_indices) ctor cunivs ->
@@ -438,10 +439,11 @@ Proof.
   constructor.
   - exact syntactic_positivity_stable.
   - intros kn mib [shape rest]. exact shape.
-  - intros Σ kn mib i body k ctor sorts [shape [instances metadata]] selected chosen checked.
+  - intros Σ kn mib i body k ctor sorts [shape [instances metadata]] formed selected chosen checked.
     destruct (nth_error_all chosen (nth_error_all selected metadata)) as [closed arities].
     have fields := nth_error_all chosen (nth_error_all selected instances).
-    have accepted := on_ctype_positive checked.
+    have accepted := constructor_positivity_of_formation
+      syntactic_positivity_checker _ _ _ _ _ _ _ _ formed selected chosen.
     change (positive_constructor kn #|mib.(ind_bodies)| i ctor.(cstr_type) = true) in accepted.
     rw (cstr_eq checked) -it_mkProd_or_LetIn_app in accepted, closed.
     unfold cstr_concl in closed, accepted |- *.
@@ -483,7 +485,8 @@ Proof.
       apply All_Forall. apply forall_nth_error_All. intros k ctor chosen.
       pose proof (component := nth_error_alli selected (onInductives formed)). cbn in component.
       destruct (All2_nth_error_Some k ctor (onConstructors component) chosen) as [sorts [_ checked]].
-      have accepted := on_ctype_positive checked.
+      have accepted := constructor_positivity_of_formation
+      syntactic_positivity_checker _ _ _ _ _ _ _ _ formed selected chosen.
       change (positive_constructor kn #|mib.(ind_bodies)| i ctor.(cstr_type) = true) in accepted.
       rw (cstr_eq checked) positive_constructor_telescope in accepted.
       apply andb_and in accepted as [_ fields].

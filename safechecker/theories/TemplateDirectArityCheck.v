@@ -235,7 +235,8 @@ Proof.
     refine {| kn_fresh := fresh; on_udecl_udecl := _; on_global_decl_d := _ |}.
     + exact udecl.
     + cbn. rw same_env.
-      refine {| onInductives := _; onParams := _; onNpars := _; onVariance := _; onNparsRec := _ |}.
+      refine {| onInductives := _; onParams := _; onNpars := _; onVariance := _;
+                onNparsRec := _; on_inductive_positive := _ |}.
       * exact (bodiesValid kn (arities_decl (arities_block raw params bodies)) eq_refl 0).
       * exact wfparams.
       * exact parameters.
@@ -243,6 +244,7 @@ Proof.
         rw pcuic_inductive_variance_ok_arities.
         now rw -(template_variance_universes_ok_spec raw).
       * exact recursive_bound.
+      * left. apply arities_decl_idempotent.
 Qed.
 End Correctness.
 

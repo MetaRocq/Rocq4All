@@ -12,16 +12,11 @@ Definition syntactic_positivity_checker : pcuic_positivity_checker :=
   fun _ kn mib i T => positive_constructor kn #|mib.(ind_bodies)| i T.
 
 Definition syntactic_positivity_criterion : PositivityCriterion :=
-  positivity_criterion_of_bool syntactic_positivity_checker.
+  constructor_positivity_criterion_of_bool syntactic_positivity_checker.
 
-(** Acceptance is independent of the environment and preserved when
-    completing a block without changing its number of components. *)
+(** Acceptance is independent of the environment. *)
 Lemma syntactic_positivity_stable : @PositivityStable syntactic_positivity_criterion.
 Proof.
   constructor.
-  - intros Σ Σ' φ kn mib i T agreement accepted. exact accepted.
-  - intros Σ kn source target i T universes arities _ accepted.
-    change (positive_constructor kn #|target.(ind_bodies)| i T = true).
-    change (positive_constructor kn #|source.(ind_bodies)| i T = true) in accepted.
-    now rw -(All2_length arities).
+  intros Σ Σ' φ kn mib agreement accepted. exact accepted.
 Qed.

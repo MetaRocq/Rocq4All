@@ -48,7 +48,8 @@ Lemma direct_inductive_body_correct i body raw
         on_ind_body (lift_typing typing) Σ kn md i completed *
         (trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) completed = Some checked) *
         All2 (constructor_readback kn #|md.(ind_bodies)| md.(ind_params) (abstract_ind_instance md))
-          raw.(Ast.Env.ind_ctors) completed.(ind_ctors) ∥
+          raw.(Ast.Env.ind_ctors) completed.(ind_ctors) *
+        All (fun cd => positive_cstr Σ kn md i [] cd.(cstr_type)) completed.(ind_ctors) ∥
     end.
 Proof.
   pose proof (contract := staged_direct_environment_contract wfAr ds translated).
@@ -99,7 +100,8 @@ Lemma direct_inductive_bodies_correct i bodies raws
     | None => True
     | Some checked => ∥ ∑ completed,
         All2 direct_same_signature bodies completed *
-        Alli (on_ind_body (lift_typing typing) Σ kn md) i completed *
+        Alli (fun j body => on_ind_body (lift_typing typing) Σ kn md j body *
+          All (fun cd => positive_cstr Σ kn md j [] cd.(cstr_type)) body.(ind_ctors)) i completed *
         All2 (fun source raw => trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)|
           (abstract_ind_instance md) source = Some raw) completed checked *
         All2 (fun raw source => All2 (constructor_readback kn #|md.(ind_bodies)| md.(ind_params)
@@ -122,9 +124,9 @@ Proof.
     2: { exists None. split; [eapply direct_bind_some; [exact computed|now apply direct_bind_none]|exact I]. }
     exists (Some (checked :: checkedTail)). split.
     + eapply direct_bind_some; [exact computed|]. eapply direct_bind_some; [exact tail|apply hasdef_ret].
-    + destruct sound as [[source [[[same formed] erased] readback]]],
+    + destruct sound as [[source [[[[same formed] erased] readback] positive]]],
         tailSound as [[sources [[[sameTail formedTail] erasedTail] readbackTail]]].
-      apply sq. exists (source :: sources). repeat split; constructor; assumption.
+      apply sq. exists (source :: sources). repeat split; constructor; try assumption. exact (formed, positive).
 Qed.
 End Bodies.
 

@@ -215,7 +215,7 @@ Section EliminatorSpecification.
 Context {cf : checker_flags}.
 Context {gc : GuardChecker} (gc_correct : GuardCheckerCorrect).
 Context (pc : pcuic_positivity_checker).
-Local Instance eliminator_positivity_criterion : PositivityCriterion := positivity_criterion_of_bool pc.
+Local Instance eliminator_positivity_criterion : PositivityCriterion := constructor_positivity_criterion_of_bool pc.
 
 (** Check the block under its own universe declaration and the chosen positivity criterion. *)
 Let wf_inductive (Σ : global_env_ext) mind mib :=

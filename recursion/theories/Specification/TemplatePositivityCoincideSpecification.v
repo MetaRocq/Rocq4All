@@ -14,7 +14,7 @@ Import PCUICEnvironment.
 Definition template_positivity_coincides {cf : checker_flags} {gc : GuardChecker}
     (pc : pcuic_positivity_checker)
     (check_template : template_positivity_checker) : Prop :=
-  let _ : PositivityCriterion := positivity_criterion_of_bool pc in
+  let _ : PositivityCriterion := constructor_positivity_criterion_of_bool pc in
   forall Σ template_Σ kn mib template_mib i component j ctor,
     let checking_Σ := arities_env (Σ.1, mib.(ind_universes)) kn mib in
     trans_global Σ = Some template_Σ ->

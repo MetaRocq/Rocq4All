@@ -1427,6 +1427,15 @@ Derive NoConfusion EqDec for quot_kind.
        ind_universes := mdecl.(ind_universes);
        ind_variance := mdecl.(ind_variance) |}.
 
+  Lemma arities_decl_idempotent mdecl :
+    arities_decl (arities_decl mdecl) = arities_decl mdecl.
+  Proof.
+    destruct mdecl as [finite npars nrec params bodies univs variance].
+    unfold arities_decl; cbn. f_equal.
+    induction bodies as [|body bodies ih]; cbn; [reflexivity|].
+    now rewrite ih.
+  Qed.
+
   Lemma arities_decl_bodies_length mdecl :
     #|(arities_decl mdecl).(ind_bodies)| = #|mdecl.(ind_bodies)|.
   Proof. rw /arities_decl /=. now len. Qed.
