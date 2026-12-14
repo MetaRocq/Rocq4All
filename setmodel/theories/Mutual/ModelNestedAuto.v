@@ -419,7 +419,7 @@ Section Block.
 Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body) (cs : list centry)
   (G : valuation -> Prop) (hGc : gclosed G) (hcs : cont_env G g0 cs) (s0 : sort)
   (φ : UnivConstraintSet.t) (bf : kername -> option mutual_inductive_body)
-  (cdf : kername -> option constant_body).
+  (cdf : kername -> option constant_body) (cwalk : global_declarations).
 
 (** Run 261: an earlier block whose types are in the universe of their sort
     in the model of the declarations before the block ([hbsm] below): a
@@ -581,8 +581,21 @@ Definition redb (t : term) : option term :=
 Definition stepb (t : term) : option term :=
   match deltab t with Some t' => Some t' | None => redb (strip_up t) end.
 
+(** Run 273: several steps, the first reduct accepted by [P]; each step
+    consumes one entry of the environment walk [cwalk] (structural on the
+    suffix). *)
+Fixpoint stepw (P : term -> bool) (l : global_declarations) (t : term) : option term :=
+  match l with
+  | [] => None
+  | _ :: l' => match stepb t with
+    | Some t' => if P t' then Some t' else stepw P l' t'
+    | None => None
+    end
+  end.
+Definition stepP (P : term -> bool) (t : term) : option term := stepw P cwalk t.
+
 Definition field_okb (t : term) : bool :=
-  if field0b t then true else match stepb t with Some t' => field0b t' | None => false end.
+  if field0b t then true else match stepP field0b t with Some _ => true | None => false end.
 
 Section W.
 Context (w : valuation).
@@ -662,7 +675,7 @@ Definition fG0 (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet -> ZFSet :=
 
 (** Run 265: the access data of a field is read on its delta-beta reduct. *)
 Definition dred (t : term) : term :=
-  if field0b t then t else match stepb t with Some t' => t' | None => t end.
+  if field0b t then t else match stepP field0b t with Some t' => t' | None => t end.
 Definition fA (t : term) : ZFSet := fA0 (dred t).
 Definition fB (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet := fB0 (dred t) γ.
 Definition fG (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet -> ZFSet := fG0 (dred t) γ.
@@ -1169,6 +1182,35 @@ Proof.
     split; [exact h1|]. intros X' hX' hx2. rw -Qop_up. exact (h2 X' hX' hx2).
 Qed.
 
+Lemma stepw_in w (hw : G w) γ P : forall l t t', stepw P l t = Some t' -> forall X, AC.TSp (lvl w s0) X -> forall x,
+  x ∈ Qop g0 kn mdecl w X γ t -> x ∈ Qop g0 kn mdecl w X γ t' ∧
+  (forall X', AC.TSp (lvl w s0) X' -> x ∈ Qop g0 kn mdecl w X' γ t' -> x ∈ Qop g0 kn mdecl w X' γ t).
+Proof.
+  induction l as [|d l IH]; intros t t'; cbn [stepw]; [discriminate|].
+  destruct (stepb t) as [t1|] eqn:e; [|discriminate].
+  have h1 := step_in w hw γ t t1 e.
+  destruct (P t1).
+  - intros ee. injection ee as <-. exact h1.
+  - intros ee X hX x hx. destruct (h1 X hX x hx) as [a1 a2]. destruct (IH _ _ ee X hX x a1) as [b1 b2].
+    split; [exact b1|]. intros X' hX' hx2. exact (a2 X' hX' (b2 X' hX' hx2)).
+Qed.
+
+Lemma stepw_P P : forall l t t', stepw P l t = Some t' -> P t'.
+Proof.
+  induction l as [|d l IH]; intros t t'; cbn [stepw]; [discriminate|].
+  destruct (stepb t) as [t1|]; [|discriminate]. destruct (P t1) eqn:hp.
+  - intros ee. injection ee as <-. exact hp.
+  - exact (IH _ _).
+Qed.
+
+Lemma stepP_in w (hw : G w) γ P t t' : stepP P t = Some t' -> forall X, AC.TSp (lvl w s0) X -> forall x,
+  x ∈ Qop g0 kn mdecl w X γ t -> x ∈ Qop g0 kn mdecl w X γ t' ∧
+  (forall X', AC.TSp (lvl w s0) X' -> x ∈ Qop g0 kn mdecl w X' γ t' -> x ∈ Qop g0 kn mdecl w X' γ t).
+Proof. exact (stepw_in w hw γ P cwalk t t'). Qed.
+
+Lemma stepP_P P t t' : stepP P t = Some t' -> P t'.
+Proof. exact (stepw_P P cwalk t t'). Qed.
+
 Lemma acc_transfer m F F' A B g : (forall X, AC.TSp m X -> forall x, x ∈ F X -> x ∈ F' X ∧
     (forall X', AC.TSp m X' -> x ∈ F' X' -> x ∈ F X')) ->
   AC.AccR m F' A B g -> AC.AccR m F A B g.
@@ -1177,10 +1219,10 @@ Proof.
   split; [exact a1|split; [exact a2|]]. intros X' hX' hb. exact (h2 X' hX' (a3 X' hX' hb)).
 Qed.
 
-Lemma field_dred t : field_okb t -> field0b (dred t) /\ (field0b t = false -> stepb t = Some (dred t)).
+Lemma field_dred t : field_okb t -> field0b (dred t) /\ (field0b t = false -> stepP field0b t = Some (dred t)).
 Proof.
   unfold field_okb, dred. destruct (field0b t) eqn:h0; [intros _; split; [exact h0|discriminate]|].
-  destruct (stepb t) as [t'|]; [intros h; split; [exact h|reflexivity]|discriminate].
+  destruct (stepP field0b t) as [t'|] eqn:e; [intros _; split; [exact (stepP_P _ _ _ e)|reflexivity]|discriminate].
 Qed.
 
 Lemma field_acc w (hw : G w) γ t : field_okb t ->
@@ -1189,7 +1231,7 @@ Proof.
   intros hf. destruct (field_dred t hf) as [h0 hd]. unfold fA, fB, fG.
   destruct (field0b t) eqn:e.
   - have ed : dred t = t by (unfold dred; rw e; reflexivity). rw ed. exact (field0_acc w hw γ t e).
-  - refine (acc_transfer _ _ _ _ _ _ (step_in w hw γ t _ (hd eq_refl)) (field0_acc w hw γ _ h0)).
+  - refine (acc_transfer _ _ _ _ _ _ (stepP_in w hw γ _ t _ (hd eq_refl)) (field0_acc w hw γ _ h0)).
 Qed.
 
 Lemma field_small w (hw : G w) X γ t : field_okb t -> AC.TSp (lvl w s0) X -> (forall m, γ m ∈ 𝕍 (lvl w s0)) ->
@@ -1198,7 +1240,7 @@ Proof.
   intros hf hX hγ. destruct (field_dred t hf) as [h0 hd]. destruct (field0b t) eqn:e.
   - exact (field0_small w hw X γ t e hX hγ).
   - refine (sub_small _ _ _ _ (field0_small w hw X γ _ h0 hX hγ)).
-    intros x hx. destruct (step_in w hw γ t _ (hd eq_refl) X hX x hx) as [h _]. exact h.
+    intros x hx. destruct (stepP_in w hw γ _ t _ (hd eq_refl) X hX x hx) as [h _]. exact h.
 Qed.
 
 Lemma fA_small w (hw : G w) t : fA w t ∈ 𝕍 (lvl w s0).

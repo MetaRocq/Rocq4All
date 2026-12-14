@@ -127,7 +127,7 @@ Proof.
 Qed.
 
 Definition nested_okcb (φ : UnivConstraintSet.t) (rest : global_declarations) kn mdecl : bool :=
-  nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) (cs_ofx (Some φ) rest) kn mdecl.
+  nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest (cs_ofx (Some φ) rest) kn mdecl.
 
 (** Under the environment's own constraints, with its earlier recursive
     blocks (run 260) and, in the model of the declarations before the
@@ -139,7 +139,7 @@ Theorem nested_shape_autoc {cf : checker_flags} univs retro rest kn mdecl :
   cont_okbx (Some (snd univs)) ((kn, InductiveDecl mdecl) :: rest) -> nested_okcb (snd univs) rest kn mdecl ->
   GMB.nested_shape (g:=genv_of rest) univs retro kn mdecl rest.
 Proof.
-  intros hm. apply (nested_shape_gen _ _ _ _ _ _ _ _ (Some (snd univs))).
+  intros hm. apply (nested_shape_gen _ _ _ _ _ _ _ _ _ (Some (snd univs))).
   - intros w h. exact (clos_cs_sat _ _ _ (h w (fun _ => eq_refl))).
   - intros kn' md j idecl u w args h. exact (bf_of_ok rest kn' md j idecl u w args h).
   - intros kn' md j idecl u w args. exact (bf_of_small univs retro rest kn' md j idecl u w args (hm 0)).
@@ -178,7 +178,7 @@ Fixpoint env_chk (φ : UnivConstraintSet.t) (decls : global_declarations) : bool
       (co',
        (if (if (if supported_declb kn mdecl then sprop_elim_proofsb mdecl else false)
             then (if plain_positivityb kn mdecl then true
-                  else nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) cs kn mdecl)
+                  else nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest cs kn mdecl)
             else false) then no else false),
        reg_allx (Some φ) rest cs kn mdecl ++ cs)
     end
