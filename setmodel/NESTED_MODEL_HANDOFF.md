@@ -1,3 +1,11 @@
+**RESUME HERE (run 273, 2026-12-14).** Base ff5dfd83b. **T1(a) and T1(b) landed; the counts are unchanged (typing 222/229, convSpec0 661/661, term 63/63, 28 registrations). T1(c) and T2–T5 were not attempted.**
+- Commits (author tabareau, no trailer):
+  - a3075f884 T1(a): a multi-step δ walk (`stepw`/`stepP` on Section Block's new `cwalk`).
+  - 41907ee85 T1(b): `ModelIota.v` (ι, `iota_sem`). `stepb` = iargn/δ/βζ/ι. The new premise of `nested_shape_gen` is discharged by `bf_of_iota`.
+  - docs: design/R273-iota-walk.md, design/r273, README (Mutual 48 files), this block.
+- Next blocker (measured residual): the δ step of `option_default` is refused because `dargb` rejects the λ argument with body `(UpA(λλ.Up(typing…)) @ #0) @ …`. Accept a partially applied family head in blkapp/dpig (T4(iii)); after that ι fires on the already normalised `Coption0/1`.
+- Perf regression to fix first: env_chk 115.5 s vs 88.5 s (+30%), introduced by T1(a).
+
 **RESUME HERE (run 272, 2026-12-14).** Base d6e46ab5d. **Only T1's semantic core landed: the new file `theories/Mutual/ModelParamAcc.v`. T1's field acceptance and T2–T5 did NOT land. Counts are unchanged [m]: typing 222/229, convSpec0 661/661, term 63/63, 28 registrations; `env_chk` = (true,false,28) in 88.5 s (base 87.6 s; the new file is imported by nothing).** Note: design/R272-param-acc.md (it has the dependency table and the decisions). Measurements are in design/r272/.
 - Commits (author tabareau, no trailer):
   - 291b5bf72 T1 core: `jacc_of_sep`, `nest_param_acc` (r268 Q3), `jacc_left/right`, and `acc_comp2` (a two-position container over two readings of one hole, the semantics of case_side_conditions/case_branch_typing).
