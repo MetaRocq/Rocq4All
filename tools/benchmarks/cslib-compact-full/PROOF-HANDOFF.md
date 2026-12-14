@@ -294,6 +294,33 @@ include the validation backend. The indexed lookup for Lean's `Bool`
 still checks the candidate's literal type and searches the declarations
 if the candidate fails.
 
+### Full December CSLib replay
+
+On 2026-12-14 the extracted certified LN checker at
+`5c59b78d756d39e5698c08cfa5d2eb053eef8a0b` returned `ACCEPT` with exit
+status 0 in a single sequential run. It checked the entire
+`nightly-2026-12-12` export described above, starting from the input file.
+The 474,771 source declarations and two quotient support declarations
+produced 499,170 checker declarations. The run used the December settings
+above, the recursive guard and the standard arithmetic registration cache.
+
+| Measurement | Time |
+|---|---:|
+| Parse | 142.512 s |
+| Translate after parsing | 572.784 s |
+| Parse and translate combined | 715.296 s |
+| First declaration start to last successful check | 18,391.803 s |
+| Whole process measured by GNU time | 5 h 18 min 27 s |
+
+Peak resident memory was 15,747,304 KiB. The checker executable's SHA-256
+was `47eeb32634204e3d5e1d2a8d563e14c60b17d8bcd0ef496276dd8901e9f8ccee`.
+The progress log contained a matching start and successful check for
+every position from 1 through 499,170. All declaration times were below
+the 60-second wall-clock budget. The maximum was 48.079511 seconds at
+position 271281, `Lean.Runtime.Big.divNLoop._unary.induct_unfolding`.
+The previous timeout at position 454002, `Algebra.tensorQuotientTensorEquiv`,
+finished in 20.341021 seconds.
+
 ### Comparison on 180 previously slow declarations
 
 The [December results](december-ln-regressions.tsv) compare five extracted
