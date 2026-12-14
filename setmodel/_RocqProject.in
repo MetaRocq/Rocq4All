@@ -105,6 +105,7 @@ theories/Mutual/ModelSatLvl.v
 theories/Mutual/ModelSatClos.v
 theories/Mutual/ModelContAuto.v
 theories/Mutual/ModelConstSmall.v
+theories/Mutual/ModelDpi.v
 theories/Mutual/ModelNestedAuto.v
 theories/Mutual/ModelContKind.v
 theories/Mutual/ModelContRedex.v

@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICInduction PCUICTyping PCUICUnivSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto ModelConstSmall ModelPCUICLemmas ModelSatClos.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto ModelConstSmall ModelDpi ModelPCUICLemmas ModelSatClos.
 
 (** * Run 255, T3: the nested shape of a block from booleans
 
@@ -18,7 +18,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto
     Not in the hot [Include] chain. *)
 
 Module ModelNestedAuto (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelConstSmall.ModelConstSmall Z C.
+Include ModelDpi.ModelDpi Z C.
 Import L.
 Set Default Goal Selector "!".
 
@@ -537,13 +537,14 @@ Definition field0b (t : term) : bool := (if blkb t then true else freeb t).
     argument is accepted at a sort domain if it is free of the block (its
     membership is read off any element of the field), or if it is a self
     or container occurrence and the block's level is below that sort.
-    Run 269: a free argument is also accepted at a free domain. *)
+    Run 269: a free argument is also accepted at a free domain.
+    Run 270: a block argument may stand at a product domain ([dpig]), and
+    the level test allows one intermediate universe ([lvl_leqcb2]). *)
+Definition dfreeb (A : term) : bool :=
+  if (if no_ind_occ kn A then wfm (fun _ => true) 0 A else false) then fsmall2b A else false.
 Definition dargb (D a : term) : bool :=
   if no_ind_occ kn a then match D with tSort _ => true | _ => no_ind_occ kn D end
-  else match D with
-    | tSort s => if (if Sort.is_propositional s then false else lvl_leqcb φ s0 s) then blkb a else false
-    | _ => false
-    end.
+  else dpig (fun s => lvl_leqcb2 φ s0 s) blkb dfreeb D a.
 
 Definition deltab (t : term) : option term :=
   match dspine t [] with
@@ -1051,6 +1052,17 @@ Qed.
 (** Run 265: the delta-beta step, element-wise.  An element of the field
     gives the free arguments' domain conditions; the block arguments meet
     theirs by level. *)
+Lemma dfreeb_small w (hw : G w) X γ A : dfreeb A ->
+  interp (gV g0 kn mdecl (RX X)) w γ A ∈ 𝕍 (lvl w s0).
+Proof.
+  unfold dfreeb. destruct (no_ind_occ kn A) eqn:hn; [|discriminate].
+  destruct (wfm (fun _ => true) 0 A) eqn:hc; [|discriminate]. intros hsm.
+  refine (transpS (fun z => z ∈ _) (sym (Qop_free g0 kn mdecl w X γ A hn)) _).
+  refine (transpS (fun z => z ∈ _) (interp_closed g0 w 0 A (fun _ => ∅) γ (fun _ => true) hc
+    (fun n hn' => match Nat.nlt_0_r n hn' with end)) _).
+  exact (fsmall2b_sound w hw A (fun _ => ∅) hsm (fun _ => empty_in_univ _)).
+Qed.
+
 Lemma darg_transp w (hw : G w) X X' γ D a : AC.TSp (lvl w s0) X' -> dargb D a ->
   interp (gV g0 kn mdecl (RX X)) w γ a ∈ interp (gV g0 kn mdecl (RX X)) w γ D ->
   interp (gV g0 kn mdecl (RX X')) w γ a ∈ interp (gV g0 kn mdecl (RX X')) w γ D.
@@ -1061,10 +1073,10 @@ Proof.
     destruct D; try exact ha'.
     all: refine (transpS (fun z => _ ∈ z) (sym (Qop_free g0 kn mdecl w X' γ _ h)) _).
     all: exact (transpS (fun z => _ ∈ z) (Qop_free g0 kn mdecl w X γ _ h) ha').
-  - destruct D; try discriminate h. lazymatch type of h with context [Sort.is_propositional ?s'] => rename s' into s1 end. cbn [interp] in ha |- *.
-    destruct (Sort.is_propositional s1) eqn:hp; [discriminate h|].
-    destruct (lvl_leqcb φ s0 s1) eqn:hl; [|discriminate h].
-    exact (univ_in_sort w φ s0 s1 (hGφ w hw) _ hp hl (blkb_small w hw X' γ a h hX')).
+  - exact (fstS (dpig_sound (gV g0 kn mdecl (RX X')) w (lvl w s0) _ blkb dfreeb
+      (fun s hl => lvl_leqcb2_spec φ s0 s hl w (hGφ w hw))
+      (fun γ' a' hb => blkb_small w hw X' γ' a' hb hX')
+      (fun γ' A hf => dfreeb_small w hw X' γ' A hf) D γ a h)).
 Qed.
 
 Lemma delta_head w X γ t c u args cb b : dspine t [] = Some (c, u, args) -> cdf c = Some cb -> cokb cb u ->

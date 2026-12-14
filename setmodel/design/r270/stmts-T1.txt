@@ -1,0 +1,20 @@
+Run 270 T1 -- statements compared against base 8348fa2da (scratchpad stmts.py, textual)
+
+theories/Mutual/ModelNestedAuto.v
+  changed statements: none
+  new: dfreeb, dfreeb_small
+  changed bodies (statement unchanged):
+    dargb   else-branch  dpib-free [blkb a] at a sort domain only
+                     ->  dpig (fun s => lvl_leqcb2 φ s0 s) blkb dfreeb D a
+    darg_transp  second branch now uses dpig_sound
+  Include  ModelConstSmall.ModelConstSmall Z C -> ModelDpi.ModelDpi Z C
+           (ModelDpi Includes ModelConstSmall; nothing removed)
+New file theories/Mutual/ModelDpi.v (all declarations new).
+Public theorems, Print Assumptions: unchanged (PA10 / PA-no-inductives / Root byte-identical).
+
+Measured after T1: typing 221/229, convSpec0 655/661, term 63/63, registrations 28,
+env_chk 64.5 s in the probe session (base ~59 s per brief; same counts).
+Probe P4 (two-step level test) prints OK for all 6 convSpec0 product-domain
+arguments; the fields still fail later (prod/All2 bodies need T3/T5).
+Perf (3 interleaved rounds, o=120): ModelNestedAuto +0.5%, ModelContRedex +2.3%,
+ModelNestedEnv -0.2%, NestedEnvConsistency +0.0%, ModelNestedEnvTests -0.1%.
