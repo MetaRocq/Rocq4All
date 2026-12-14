@@ -36,8 +36,86 @@ let check_registration_producers () =
     check (not (flags shortcut validators false));
     check (flags (not shortcut) validators true)) [true; false]
 
+(* Mock registrations. Each request gets fresh validators, so a call can
+   only be skipped through the prefix cache. *)
+let check_registration_prefix () =
+  let open Ast.Env in
+  let open TemplateNatOracleRegistry in
+  let module Memo = Oracle_registration_memo in
+  let key s = Kernames.MPfile [], Byte_string.of_string s in
+  let ind s = { Kernames.inductive_mind = key s; inductive_ind = Datatypes.O } in
+  let nat = ind "Nat" and bool = ind "Bool" in
+  let mono = Universes.Monomorphic_ctx in
+  let empty = Universes.Polymorphic_ctx ([], Universes.UnivConstraintSet.empty) in
+  let poly = Universes.Polymorphic_ctx ([BasicAst.Rocq_nAnon], Universes.UnivConstraintSet.empty) in
+  let extend kn u ds =
+    (kn, ConstantDecl { cst_type = zero; cst_body = None; cst_universes = u;
+        cst_relevance = BasicAst.Relevant; cst_quot = None; cst_height = Datatypes.O;
+        cst_abbrev = false; cst_opaque = false }) :: ds in
+  let full = { flag_add = true; flag_mul = true; flag_pow = true; flag_shl = true;
+    flag_sub = true; flag_beq = true; flag_ble = true; flag_div = true;
+    flag_mod = true; flag_shr = true } in
+  let execute p = p.Partial.value (Obj.repr ()) in
+  let request ?(shortcut=true) ?(n=nat) ?(b=bool) ?(flags=full) ds hit =
+    let fresh = ref false in
+    let p = { (Partial.p_ret flags) with Partial.value = (fun _ -> fresh := true; flags) } in
+    let validators = Obj.repr (ref 0), Obj.repr (ref 0) in
+    let answer = execute (Memo.registration shortcut validators ds (ref 0) n b p) in
+    check (answer = flags);
+    check (!fresh = (not hit || not Memo.enabled || Memo.audit || !Whnf_memo.check)) in
+  let step cache ds run =
+    let kn = key "next" in
+    let p = { (Partial.p_ret None) with Partial.value = (fun _ -> run kn) } in
+    execute (Memo.observe cache Fun.id kn ds p) in
+  let accept cache ds u run =
+    Option.get (step cache ds (fun kn -> run (); Some (extend kn u ds))) in
+  let cache = Memo.create () in
+  let ds = accept cache [] mono (fun () -> request [] false) in
+  let next = accept cache ds poly (fun () ->
+    request ds true;
+    request ~shortcut:false ds false;
+    request ~n:(ind "other") ds false;
+    request ~b:(ind "other") ds false;
+    request (extend (key "temporary") mono ds) false;
+    Whnf_memo.with_graph (ref 0) (fun () -> request ds false)) in
+  request next false;
+  ignore (accept (Memo.create ()) next mono (fun () -> request next false));
+  ignore (step cache next (fun _ ->
+    request next true;
+    request ~shortcut:false next false;
+    None));
+  ignore (accept cache next mono (fun () -> request next false));
+  ignore (accept cache ds mono (fun () -> request ds false));
+  let misses u run =
+    let cache = Memo.create () in
+    let ds = accept cache [] u run in
+    ignore (accept cache ds mono (fun () -> request ds false)) in
+  let from_empty = Memo.create () in
+  let ds = accept from_empty [] empty (fun () -> request ~shortcut:false [] false) in
+  ignore (accept from_empty ds poly (fun () -> request ~shortcut:false ds true));
+  misses poly (fun () -> request [] false);
+  let u = LeanQuotient.type1_universe in
+  let c = Universes.UnivConstraint.make u UnivConstraintType.ConstraintType.Le u in
+  let constrained = Universes.Polymorphic_ctx ([], Universes.UnivConstraintSet.singleton c) in
+  misses constrained (fun () -> request [] false);
+  misses mono (fun () -> request ~flags:{full with flag_beq = false} [] false);
+  misses mono (fun () -> request ~flags:{full with flag_shr = false} [] false);
+  misses mono (fun () -> Whnf_memo.with_graph (ref 0) (fun () -> request [] false));
+  misses mono (fun () -> request (extend (key "temporary") mono []) false);
+  let cache = Memo.create () in
+  let next = Option.get (step cache [] (fun kn ->
+    request [] false; Some (extend kn mono ds))) in
+  ignore (accept cache next mono (fun () -> request next false));
+  let mismatch = Option.get (step cache [] (fun _ ->
+    request [] false; Some (extend (key "different") mono []))) in
+  ignore (accept cache mismatch mono (fun () -> request mismatch false));
+  (try ignore (step cache [] (fun _ -> request [] false; raise Exit)) with Exit -> ());
+  check (!Memo.active = None);
+  ignore (accept cache [] mono (fun () -> request [] false))
+
 let () =
   check_registration_producers ();
+  check_registration_prefix ();
   (* Outside a declaration scope the hook is the reference. *)
   calls := 0;
   check (finish (ask [] one (Some zero)) = Some zero);

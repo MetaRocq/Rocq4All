@@ -95,9 +95,11 @@ let check started source_count sprop raw =
   let open Ast.Env in
   let total = Stdlib.List.length raw.declarations in
   let count = ref 0 in
+  let registrations = Oracle_registration_memo.create () in
+  let completed = Option.map (fun state -> state.Driver.batch_checked) in
   let observe name checked run =
-    let run = Declaration_progress.watch_with
-        (Option.map (fun state -> state.Driver.batch_checked)) name checked run in
+    let run = Oracle_registration_memo.observe registrations completed name checked run in
+    let run = Declaration_progress.watch_with completed name checked run in
     { run with Partial.value = (fun proof ->
         let answer = run.Partial.value proof in
         Option.iter (fun _ ->

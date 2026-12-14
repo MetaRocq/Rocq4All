@@ -71,8 +71,16 @@ Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.share_eva
 Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.argument_cache => "Ln_argument_memo.cache".
 Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.with_arguments => "Ln_argument_memo.with_arguments".
 Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.share_argument => "Ln_argument_memo.share".
+(* Both registration hooks below use oracle_registration_memo.ml during
+   template-first replay. Trusted: it tracks successive accepted prefixes
+   of this replay, publishes only full registrations from empty local
+   universe contexts, and preserves the producer and inductive names.
+   The evidence for enabled operations is transported by
+   [oracle_ops_registered_prefix] and [oracle_ops_registered_empty_prefix].
+   Neither lemma assumes identical registration results in extensions.
+   The exact-key cache remains in use for all other requests. *)
 Extract Constant TemplateLNNatShortcut.TemplateLNNatShortcut.shortcut_registration_share =>
- "(fun valid_sort valid_instance declarations universes ind boolean registration -> Oracle_memo.registration true (Obj.repr valid_sort, Obj.repr valid_instance) declarations universes ind boolean registration)".
+ "(fun valid_sort valid_instance declarations universes ind boolean registration -> Oracle_registration_memo.registration true (Obj.repr valid_sort, Obj.repr valid_instance) declarations universes ind boolean registration)".
 Extract Constant TemplateLNNatShortcut.TemplateLNNatShortcut.comparison_recall =>
  "(fun guard fuel declarations universes unfolds valid_sort valid_instance locals lhs rhs -> Ln_comparison_memo.recall guard fuel declarations universes unfolds valid_sort valid_instance (Obj.magic locals) (Obj.magic lhs) (Obj.magic rhs))".
 Extract Constant TemplateLNNatShortcut.TemplateLNNatShortcut.comparison_record =>
@@ -148,6 +156,6 @@ From MetaRocq.SafeChecker Require TemplateNatOracleProposal.
 Extract Constant OracleWhnfEvaluator.eval_share =>
  "(fun declarations universes context term reference -> Oracle_memo.share declarations universes context term reference)".
 Extract Constant TemplateNatOracleProposal.oracle_registration_share =>
- "(fun valid_sort valid_instance declarations universes ind boolean registration -> Oracle_memo.registration false (Obj.repr valid_sort, Obj.repr valid_instance) declarations universes ind boolean registration)".
+ "(fun valid_sort valid_instance declarations universes ind boolean registration -> Oracle_registration_memo.registration false (Obj.repr valid_sort, Obj.repr valid_instance) declarations universes ind boolean registration)".
 Extract Constant TemplateNatOracleProposal.oracle_rule_scope =>
  "(fun ind flags run -> Oracle_memo.with_rule ind flags run)".
