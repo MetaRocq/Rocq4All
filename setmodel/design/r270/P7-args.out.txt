@@ -1,0 +1,9 @@
+     = [["lift_sorting"; "cok"; "body-free";
+         "λ(Π(term[]).Π(term[]).S).λ(Π(term[]).Π(t).S).λ(judgment).Up(prod[(… @ …),sigT[…,…]])";
+         "3";
+         "arg-ok Π(term[]).Π(term[]).S <- UpA(λ(term[]).λ(term[]).Up(typing[…,…,…,…,…,…]))";
+         "ARG-BAD BLK-FAIL Up(((λ(term[]).λ(term[]).Up(…) @ #1) @ Cterm3[#0])) :: Π(term[]).Π(t).S <- λ(term[]).λ(t).Up(((… @ …) @ Cterm3[…]))";
+         "arg-ok judgment <- Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#3,Coption0[t,#1],Coption0[relevance[],((binder_relevance @ Up(…)) @ #4)]]";
+         "end"]]
+     : list (list ident)
+Finished transaction in 100.651 secs (99.521u,1.114s) (successful)

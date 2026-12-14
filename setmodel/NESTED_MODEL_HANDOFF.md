@@ -1,3 +1,28 @@
+**RESUME HERE (run 270, 2026-12-14).** Base 8348fa2da. **T1 and T2 landed: Π-domain block arguments with a two-step level test, and β/δ with leftover arguments. T3–T7 did NOT land. Counts are unchanged [m]: typing 221/229, convSpec0 655/661, term 63/63, 28 registrations; `env_chk` = (true,false,28) in 64–68 s (base 60–62 s, measured in the same session).** Note: design/R270-dpi-leftover.md (it has the table of remaining fields and the decisions).
+- Commits (author tabareau, no trailer):
+  - 897b544a6 T1:
+    - Diagnosis [m] (design/r270/P3-levels.*): the six convSpec0 Π-domain arguments are monomorphic (u=[]). `s0 ≤ S` holds only by transitivity through `All_Forall.78`, and `leqcb` is one-step.
+    - New file `theories/Mutual/ModelDpi.v` holds `lvl_leqcb2` (two-step, `lvl_leqcb2_spec`), `dpig`/`dpig_sound` (the T3a dpib, generalised) and `lam_in_piV`.
+    - ModelNestedAuto: `dargb` else-branch := `dpig`, plus `dfreeb`/`dfreeb_small`.
+    - Probe result [m]: all 6 convSpec0 first arguments are now accepted.
+  - be9b285bf T2:
+    - ModelDpi adds `bstk`/`dstk`/`dbodyk` (spines that keep the `tApp` annotations and re-apply leftover arguments to the reduct), `unupa` (args wrapped in UpA) and `blkapp` (block arguments that are unreduced applications/λ).
+    - ModelNestedAuto: `redb`/`deltab` use them; `red_in`/`delta_in` are re-proved; `delta_headk` is new.
+    - Result [m]: typing 1–4 now reduce lift_typing0 → lift_sorting → `Up(prod[option_default…, sigT[…]])` (design/r270/P5-chain-T2.out.txt).
+  - docs: the note, design/r270/, README (Mutual 45 files), this block.
+  - No existing statement changed (design/r270/stmts-T1.txt, stmts-T2.txt). Perf TOTAL +0.0% / -0.7%; worst file ModelContRedex +2.3% (T1).
+- Not landed [m/i]:
+  - T3 (prod/sigT variant entries): not started. Every field now stops at prod/sigT/All2/All3.
+  - T4 (ι, option_default on Cjudgment_0): not started; the route is still undecided.
+  - T5 (multi-step δ with a structural bound): `cdf` is an abstract Context function, so a structural env-suffix bound needs a list Context in Section Block. That would change all Section Block statements and their instantiations.
+  - T6 and T7 depend on all fields passing.
+- Verification [m]: make 0, real-all -q 0, tests 0, coverage clean (only the 5 pre-existing repo-root pipeline/ files), PA10/PANI identical, coredep 18/0, mutualdep 45/0, pipelinedep 75/218/0, Root identical. Long tests exit 0 (1895 s). Native r231: changed files 0.
+- DECISIONS NEEDED:
+  - the form of the prod/sigT variant entries (T3);
+  - the ι route (a) or (b) (T4);
+  - whether to make `cdf` an explicit constant list in Section Block for T5;
+  - acceptance of the env_chk increase (+5–9%), caused by the dpig/lvl_leqcb2 checks.
+
 **RESUME HERE (run 269, 2026-12-14).** Base 9febed662. **T1 landed (β/ζ kinds, block-level redex step, strip_up for container inner bodies). T2 (ι) and T3 (multi-step δ / Π-domain arguments) did NOT land; the obstacles were measured. Counts are unchanged [m]: typing 221/229, convSpec0 655/661, term 63/63, 28 registrations; `env_chk φ tyenv` = (true,false,28) in 59.3 s.** Note: design/R269-redex-kinds.md (it has the table of remaining fields).
 - Commits (author tabareau, no trailer):
   - 795c9fe87 T1:
