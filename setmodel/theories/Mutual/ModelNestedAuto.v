@@ -544,16 +544,16 @@ Definition dfreeb (A : term) : bool :=
   if (if no_ind_occ kn A then wfm (fun _ => true) 0 A else false) then fsmall2b A else false.
 Definition dargb (D a : term) : bool :=
   if no_ind_occ kn a then match D with tSort _ => true | _ => no_ind_occ kn D end
-  else dpig (fun s => lvl_leqcb2 φ s0 s) blkb dfreeb D a.
+  else dpig (fun s => lvl_leqcb2 φ s0 s) (blkapp blkb dfreeb) dfreeb D a.
 
 Definition deltab (t : term) : option term :=
-  match dspine t [] with
-  | Some (c, u, args) =>
+  match dstk t [] with
+  | Some (c, u, stk) =>
     match cdf c with
     | Some cb =>
       if cokb cb u then
         match cb.(cst_body) with
-        | Some b => if no_ind_occ kn (subst_instance u b) then dbody dargb args (subst_instance u b) [] else None
+        | Some b => if no_ind_occ kn (subst_instance u b) then dbodyk dargb stk (subst_instance u b) [] else None
         | None => None
         end
       else None
@@ -571,9 +571,10 @@ Fixpoint bspine (t : term) (args : list term) : option (term * list term) :=
   | _ => None
   end.
 
+(** Run 270: leftover arguments are re-applied to the reduct ([dbodyk]). *)
 Definition redb (t : term) : option term :=
-  match bspine t [] with
-  | Some (h, args) => dbody dargb args h []
+  match bstk t [] with
+  | Some (h, stk) => dbodyk dargb stk h []
   | None => match t with tLetIn _ _ b _ t' _ => Some (t' {0 := b}) | _ => None end
   end.
 
@@ -1049,9 +1050,6 @@ Proof.
   exact (cont2_small w hw X γ t hf hX).
 Qed.
 
-(** Run 265: the delta-beta step, element-wise.  An element of the field
-    gives the free arguments' domain conditions; the block arguments meet
-    theirs by level. *)
 Lemma dfreeb_small w (hw : G w) X γ A : dfreeb A ->
   interp (gV g0 kn mdecl (RX X)) w γ A ∈ 𝕍 (lvl w s0).
 Proof.
@@ -1063,6 +1061,9 @@ Proof.
   exact (fsmall2b_sound w hw A (fun _ => ∅) hsm (fun _ => empty_in_univ _)).
 Qed.
 
+(** Run 265: the delta-beta step, element-wise.  An element of the field
+    gives the free arguments' domain conditions; the block arguments meet
+    theirs by level. *)
 Lemma darg_transp w (hw : G w) X X' γ D a : AC.TSp (lvl w s0) X' -> dargb D a ->
   interp (gV g0 kn mdecl (RX X)) w γ a ∈ interp (gV g0 kn mdecl (RX X)) w γ D ->
   interp (gV g0 kn mdecl (RX X')) w γ a ∈ interp (gV g0 kn mdecl (RX X')) w γ D.
@@ -1073,9 +1074,10 @@ Proof.
     destruct D; try exact ha'.
     all: refine (transpS (fun z => _ ∈ z) (sym (Qop_free g0 kn mdecl w X' γ _ h)) _).
     all: exact (transpS (fun z => _ ∈ z) (Qop_free g0 kn mdecl w X γ _ h) ha').
-  - exact (fstS (dpig_sound (gV g0 kn mdecl (RX X')) w (lvl w s0) _ blkb dfreeb
+  - exact (fstS (dpig_sound (gV g0 kn mdecl (RX X')) w (lvl w s0) _ (blkapp blkb dfreeb) dfreeb
       (fun s hl => lvl_leqcb2_spec φ s0 s hl w (hGφ w hw))
-      (fun γ' a' hb => blkb_small w hw X' γ' a' hb hX')
+      (fun γ' a' hb => blkapp_small _ w _ blkb dfreeb (fun γ' a' hb => blkb_small w hw X' γ' a' hb hX')
+        (fun γ' A hf => dfreeb_small w hw X' γ' A hf) a' γ' hb)
       (fun γ' A hf => dfreeb_small w hw X' γ' A hf) D γ a h)).
 Qed.
 
@@ -1090,23 +1092,35 @@ Proof.
   refine (trans (hcb c cb b u w γ hc hk hb hn) _). exact (sym (Qop_free g0 kn mdecl w X γ _ hn)).
 Qed.
 
+(** Run 270: [delta_head] over an annotated spine ([dstk]). *)
+Lemma delta_headk w X γ t c u stk cb b : dstk t [] = Some (c, u, stk) -> cdf c = Some cb -> cokb cb u ->
+  cb.(cst_body) = Some b -> no_ind_occ kn (subst_instance u b) ->
+  Qop g0 kn mdecl w X γ t ≡ qapps w (gV g0 kn mdecl (RX X)) γ
+    (interp (gV g0 kn mdecl (RX X)) w γ (subst [] 0 (subst_instance u b))) (map snode stk).
+Proof.
+  intros e hc hk hb hn. have h := dstk_sound w (gV g0 kn mdecl (RX X)) γ t [] c u stk e.
+  cbn [qapps map] in h. unfold Qop. refine (trans h (fequal (fun F => qapps w _ γ F (map snode stk)) _)).
+  rw PCUICLiftSubst.subst_empty. change ((gV g0 kn mdecl (RX X)).(g_const) c u w) with (g0.(g_const) c u w).
+  refine (trans (hcb c cb b u w γ hc hk hb hn) _). exact (sym (Qop_free g0 kn mdecl w X γ _ hn)).
+Qed.
+
 Lemma delta_in w (hw : G w) γ t t' : deltab t = Some t' -> forall X, AC.TSp (lvl w s0) X -> forall x,
   x ∈ Qop g0 kn mdecl w X γ t -> x ∈ Qop g0 kn mdecl w X γ t' ∧
   (forall X', AC.TSp (lvl w s0) X' -> x ∈ Qop g0 kn mdecl w X' γ t' -> x ∈ Qop g0 kn mdecl w X' γ t).
 Proof.
-  unfold deltab. destruct (dspine t []) as [[[c u] args]|] eqn:e; [|discriminate].
+  unfold deltab. destruct (dstk t []) as [[[c u] stk]|] eqn:e; [|discriminate].
   destruct (cdf c) as [cb|] eqn:hc; [|discriminate]. destruct (cokb cb u) eqn:hk; [|discriminate].
   destruct (cst_body cb) as [b|] eqn:hb; [|discriminate]. destruct (no_ind_occ kn (subst_instance u b)) eqn:hn; [|discriminate].
   intros ed X hX x hx.
-  have eX := delta_head w X γ t c u args cb b e hc hk hb hn.
+  have eX := delta_headk w X γ t c u stk cb b e hc hk hb hn.
   have hx' := transpS (fun z => x ∈ z) eX hx.
-  have hg := dbody_guard w dargb _ γ args _ [] t' _ x ed (eqS_refl _) hx'.
-  split; [exact (transpS (fun z => x ∈ z) (dbody_eq w dargb _ γ args _ [] t' _ ed hg (eqS_refl _)) hx')|].
+  have hg := dbodyk_guard w dargb _ γ stk _ [] t' _ x ed (eqS_refl _) hx'.
+  split; [exact (transpS (fun z => x ∈ z) (dbodyk_eq w dargb _ γ stk _ [] t' _ ed hg (eqS_refl _)) hx')|].
   intros X' hX' hx2.
-  have hg' := dguard_transp w dargb _ (gV g0 kn mdecl (RX X')) γ args _ [] t' ed
+  have hg' := dguardk_transp w dargb _ (gV g0 kn mdecl (RX X')) γ stk _ [] t' ed
     (fun D a h ha => darg_transp w hw X X' γ D a hX' h ha) hg.
-  refine (transpS (fun z => x ∈ z) (sym (delta_head w X' γ t c u args cb b e hc hk hb hn)) _).
-  exact (transpS (fun z => x ∈ z) (sym (dbody_eq w dargb _ γ args _ [] t' _ ed hg' (eqS_refl _))) hx2).
+  refine (transpS (fun z => x ∈ z) (sym (delta_headk w X' γ t c u stk cb b e hc hk hb hn)) _).
+  exact (transpS (fun z => x ∈ z) (sym (dbodyk_eq w dargb _ γ stk _ [] t' _ ed hg' (eqS_refl _))) hx2).
 Qed.
 
 (** Run 269: the β/ζ step and the δ step under the same element transfer. *)
@@ -1123,21 +1137,21 @@ Lemma red_in w (hw : G w) γ t t' : redb t = Some t' -> forall X, AC.TSp (lvl w 
   x ∈ Qop g0 kn mdecl w X γ t -> x ∈ Qop g0 kn mdecl w X γ t' ∧
   (forall X', AC.TSp (lvl w s0) X' -> x ∈ Qop g0 kn mdecl w X' γ t' -> x ∈ Qop g0 kn mdecl w X' γ t).
 Proof.
-  unfold redb. destruct (bspine t []) as [[h args]|] eqn:e.
+  unfold redb. destruct (bstk t []) as [[h stk]|] eqn:e.
   - intros ed X hX x hx.
     pose proof (eq_sym (PCUICLiftSubst.subst_empty 0 h)) as es.
     pose (eF := fun X => match es in _ = y return interp (gV g0 kn mdecl (RX X)) w γ h ≡ interp (gV g0 kn mdecl (RX X)) w γ y
       with eq_refl => eqS_refl _ end).
-    have eX := bspine_sound w (gV g0 kn mdecl (RX X)) γ t [] h args e. cbn [qapps] in eX.
+    have eX := bstk_sound w (gV g0 kn mdecl (RX X)) γ t [] h stk e. cbn [qapps map] in eX.
     have hx' := transpS (fun z => x ∈ z) eX hx.
-    have hg := dbody_guard w dargb _ γ args _ [] t' _ x ed (eF X) hx'.
-    split; [exact (transpS (fun z => x ∈ z) (dbody_eq w dargb _ γ args _ [] t' _ ed hg (eF X)) hx')|].
+    have hg := dbodyk_guard w dargb _ γ stk _ [] t' _ x ed (eF X) hx'.
+    split; [exact (transpS (fun z => x ∈ z) (dbodyk_eq w dargb _ γ stk _ [] t' _ ed hg (eF X)) hx')|].
     intros X' hX' hx2.
-    have hg' := dguard_transp w dargb _ (gV g0 kn mdecl (RX X')) γ args _ [] t' ed
+    have hg' := dguardk_transp w dargb _ (gV g0 kn mdecl (RX X')) γ stk _ [] t' ed
       (fun D a h ha => darg_transp w hw X X' γ D a hX' h ha) hg.
-    have eX' := bspine_sound w (gV g0 kn mdecl (RX X')) γ t [] h args e. cbn [qapps] in eX'.
+    have eX' := bstk_sound w (gV g0 kn mdecl (RX X')) γ t [] h stk e. cbn [qapps map] in eX'.
     refine (transpS (fun z => x ∈ z) (sym eX') _).
-    exact (transpS (fun z => x ∈ z) (sym (dbody_eq w dargb _ γ args _ [] t' _ ed hg' (eF X'))) hx2).
+    exact (transpS (fun z => x ∈ z) (sym (dbodyk_eq w dargb _ γ stk _ [] t' _ ed hg' (eF X'))) hx2).
   - destruct t; try discriminate. intros ed. injection ed as <-.
     pose (ez := fun X => sym (interp_subst0 (gV g0 kn mdecl (RX X)) w t1 t3 γ)
       : Qop g0 kn mdecl w X γ (tLetIn na sB t1 t2 t3 t4) ≡ Qop g0 kn mdecl w X γ (t3 {0 := t1})).

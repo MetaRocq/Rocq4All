@@ -118,11 +118,18 @@ Qed.
     level fits ([lev]); at [Π x : A. D'], a λ over the same domain [A],
     with [A] free of the block and small ([free]), the product level
     fitting, and the body accepted at [D']. *)
+(** [UpA] wrappers are transparent for [interp]; arguments are often
+    [UpA(λ…)]. *)
+Fixpoint unupa (t : term) : term :=
+  match t with tUpA _ _ f => unupa f | _ => t end.
+Lemma interp_unupa g w γ t : interp g w γ (unupa t) = interp g w γ t.
+Proof. induction t; try reflexivity. exact IHt2. Qed.
+
 Fixpoint dpig (lev : sort -> bool) (blk free : term -> bool) (D a : term) : bool :=
   match D with
   | tSort s => if (if Sort.is_propositional s then false else lev s) then blk a else false
   | tProd _ s1 s2 A D' =>
-    match a with
+    match unupa a with
     | tLambda _ _ s2' A' _ b =>
       if Sort.is_propositional s2 then false else
       if Sort.is_propositional s2' then false else
@@ -150,7 +157,8 @@ Proof.
     have hle := hlev s hl. cbn [interp].
     destruct s; try discriminate hp. unfold interp_sort. unfold lvl in hle. cbn in hle |- *.
     exact (univ_le_incl hle _ hs).
-  - destruct a; try discriminate h.
+  - rw -(interp_unupa g w γ a). revert h. generalize (unupa a). clear a. intros a h.
+    destruct a; try discriminate h.
     destruct (Sort.is_propositional sB) eqn:hp2; [discriminate h|].
     destruct (Sort.is_propositional sB0) eqn:hp2'; [discriminate h|].
     destruct (eqb a1 D1) eqn:he; [|discriminate h].
@@ -167,6 +175,160 @@ Proof.
       * intros x hx. exact (univ_le_incl (hlev _ hl) _ (sndS (hb x))).
       * intros x hx. exact (fstS (hb x)).
     + apply (lam_small' _ _ _ hA). intros x hx. exact (sndS (hb x)).
+Qed.
+
+(** ** Run 270, T2: β with leftover arguments
+
+    [bstk] reads an application spine down to a λ head keeping the
+    annotated nodes ([stkn], innermost first, as [mkst]); [dbodyk] is
+    [ModelConstSmall.dbody] except that once the body is no longer a λ,
+    the remaining nodes are re-applied to the substituted body with their
+    own annotations ([mkst]).  The semantic guard is [dguard] on the
+    arguments, unchanged. *)
+Definition snode (n : stkn) : term := let '(_, _, _, _, _, a) := n in a.
+Definition snp (n : stkn) : bool := let '(_, _, sB, _, _, _) := n in negb (Sort.is_propositional sB).
+
+Fixpoint bstk (t : term) (stk : list stkn) : option (term * list stkn) :=
+  match t with
+  | tApp na sA sB A B f a => if Sort.is_propositional sB then None else bstk f ((na, sA, sB, A, B, a) :: stk)
+  | tLambda _ _ _ _ _ _ => match stk with [] => None | _ :: _ => Some (t, stk) end
+  | _ => None
+  end.
+
+Fixpoint dstk (t : term) (stk : list stkn) : option (kername * Instance.t * list stkn) :=
+  match t with
+  | tApp na sA sB A B f a => if Sort.is_propositional sB then None else dstk f ((na, sA, sB, A, B, a) :: stk)
+  | tConst c u => Some (c, u, stk)
+  | _ => None
+  end.
+
+Fixpoint dbodyk (ab : term -> term -> bool) (stk : list stkn) (b : term) (σ : list term) : option term :=
+  match stk with
+  | [] => Some (subst σ 0 b)
+  | (_, _, sB0, _, _, a) as n :: stk' =>
+    match b with
+    | tLambda _ _ sB D _ b' =>
+      if Sort.is_propositional sB then None else if ab (subst σ 0 D) a then dbodyk ab stk' b' (a :: σ) else None
+    | _ => if forallb snp stk then Some (mkst (subst σ 0 b) stk) else None
+    end
+  end.
+
+Section Stk.
+Context (w : valuation).
+
+Lemma qapps_ext g γ l F F' : F ≡ F' -> qapps w g γ F l ≡ qapps w g γ F' l.
+Proof. intros e. exact (fequal (fun F => qapps w g γ F l) e). Qed.
+
+Lemma qapps_mkst g γ : forall stk h, forallb snp stk ->
+  qapps w g γ (interp g w γ h) (map snode stk) ≡ interp g w γ (mkst h stk).
+Proof.
+  induction stk as [|[[[[[na sA] sB] A] B] a] stk IH]; intros h hs; [reflexivity|].
+  cbn in hs. apply andb_prop in hs as [hs1 hs2]. cbn [map snode qapps mkst].
+  refine (trans _ (IH _ hs2)). apply qapps_ext. cbn [interp].
+  destruct (Sort.is_propositional sB); [discriminate hs1|reflexivity].
+Qed.
+
+Lemma bstk_sound g γ t : forall acc h stk, bstk t acc = Some (h, stk) ->
+  qapps w g γ (interp g w γ t) (map snode acc) ≡ qapps w g γ (interp g w γ h) (map snode stk).
+Proof.
+  induction t; intros acc h' stk' e; cbn [bstk] in e; try discriminate e.
+  - destruct acc; [discriminate e|]. injection e as <- <-. reflexivity.
+  - destruct (Sort.is_propositional sB) eqn:hs; [discriminate e|].
+    refine (trans _ (IHt3 _ _ _ e)); cbn [interp qapps map snode]; rw hs; reflexivity.
+Qed.
+
+Lemma dstk_sound g γ t : forall acc c u stk, dstk t acc = Some (c, u, stk) ->
+  qapps w g γ (interp g w γ t) (map snode acc) ≡ qapps w g γ (g.(g_const) c u w) (map snode stk).
+Proof.
+  induction t; intros acc c' u' stk' e; cbn [dstk] in e; try discriminate e.
+  all: lazymatch type of e with
+  | Some _ = _ => injection e as <- <- <-; cbn [interp]; reflexivity
+  | _ => destruct (Sort.is_propositional sB) eqn:hs; [discriminate e|];
+    refine (trans _ (IHt3 _ _ _ _ e)); cbn [interp qapps map snode]; rw hs; reflexivity
+  end.
+Qed.
+
+Lemma dbodyk_eq ab g γ : forall stk b σ t' F, dbodyk ab stk b σ = Some t' -> dguard w g γ (map snode stk) b σ ->
+  F ≡ interp g w γ (subst σ 0 b) -> qapps w g γ F (map snode stk) ≡ interp g w γ t'.
+Proof.
+  induction stk as [|[[[[[na sA] sB0] A] B] a] stk IH]; intros b σ t' F e hg eF.
+  - injection e as <-. exact eF.
+  - cbn [dbodyk] in e. destruct b.
+    all: lazymatch type of e with
+    | (if Sort.is_propositional _ then None else _) = _ => idtac
+    | _ => destruct (forallb snp _) eqn:hs; [|discriminate e]; injection e as <-;
+        refine (trans (qapps_ext g γ _ _ _ eF) _); exact (qapps_mkst g γ _ _ hs)
+    end.
+    destruct (Sort.is_propositional sB) eqn:hs; [discriminate e|]. destruct (ab (subst σ 0 b1) a); [|discriminate e].
+    destruct hg as [ha hg]. cbn [qapps map snode]. exact (IH _ _ _ _ e hg (dbody_step w g γ _ _ _ _ _ _ _ _ _ hs eF ha)).
+Qed.
+
+Lemma dbodyk_guard ab g γ : forall stk b σ t' F x, dbodyk ab stk b σ = Some t' ->
+  F ≡ interp g w γ (subst σ 0 b) -> x ∈ qapps w g γ F (map snode stk) -> dguard w g γ (map snode stk) b σ.
+Proof.
+  induction stk as [|[[[[[na sA] sB0] A] B] a] stk IH]; intros b σ t' F x e eF hx; [exact ttS|].
+  cbn [dbodyk] in e. destruct b; try exact ttS.
+  destruct (Sort.is_propositional sB) eqn:hs; [discriminate e|]. destruct (ab (subst σ 0 b1) a); [|discriminate e].
+  cbn [qapps map snode] in hx. destruct (qapps_elem w g γ _ _ _ hx) as [y hy].
+  assert (ha : interp g w γ a ∈ interp g w γ (subst σ 0 b1)).
+  { refine (app_lam_dom (interp g w γ (subst σ 0 b1)) (fun x => interp g w (scons x γ) (subst σ 1 b3)) _ y _).
+    have hy' := transpS (fun F => y ∈ app F _) eF hy. cbn [subst interp] in hy'. rw hs in hy'. exact hy'. }
+  cbn [map snode dguard]. split; [exact ha|].
+  exact (IH _ _ _ _ _ e (dbody_step w g γ _ _ _ _ _ _ _ _ _ hs eF ha) hx).
+Qed.
+
+Lemma dguardk_transp ab g g' γ : forall stk b σ t', dbodyk ab stk b σ = Some t' ->
+  (forall D a, ab D a -> interp g w γ a ∈ interp g w γ D -> interp g' w γ a ∈ interp g' w γ D) ->
+  dguard w g γ (map snode stk) b σ -> dguard w g' γ (map snode stk) b σ.
+Proof.
+  induction stk as [|[[[[[na sA] sB0] A] B] a] stk IH]; intros b σ t' e hab hg; [exact ttS|].
+  cbn [dbodyk] in e. destruct b; try exact ttS.
+  destruct (Sort.is_propositional sB); [discriminate e|]. destruct (ab (subst σ 0 b1) a) eqn:ha; [|discriminate e].
+  destruct hg as [h1 h2]. split; [exact (hab _ a ha h1)|exact (IH _ _ _ e hab h2)].
+Qed.
+
+End Stk.
+
+(** ** Run 270, T2: block arguments that are unreduced applications
+
+    A block argument at a sort may itself be a β-redex, e.g.
+    [Up((λ x y. Up(typing ..)) #1 (Cterm3 #0))].  Its value is small
+    without reducing it: an application of a small value is small
+    ([app_small']), and a λ over a small closed domain with a small body
+    is small.  [blkapp] reads such a term down to bodies accepted by
+    [blk]. *)
+
+Lemma app_small' n F a : F ∈ 𝕍 n -> app F a ∈ 𝕍 n.
+Proof.
+  intros hF.
+  have h1 : ⋃ F ∈ 𝕍 n := union_in_univ n F hF (fun x hx => ZFuniv_trans _ _ _ hx hF).
+  have h2 : ⋃ (⋃ F) ∈ 𝕍 n := union_in_univ n _ h1 (fun x hx => ZFuniv_trans _ _ _ hx h1).
+  unfold app. apply union_in_univ; [exact (setComp_sorting n h2)|].
+  intros b hb. apply ZFincomp in hb. exact (ZFuniv_trans _ _ _ (fstS hb) h2).
+Qed.
+
+Fixpoint blkapp (blk free : term -> bool) (t : term) : bool :=
+  if blk t then true else
+  match t with
+  | tUp _ _ A => blkapp blk free A
+  | tApp _ _ _ _ _ f _ => blkapp blk free f
+  | tLambda _ _ _ A _ b => if free A then blkapp blk free b else false
+  | _ => false
+  end.
+
+Lemma blkapp_small g w n (blk free : term -> bool)
+  (hblk : forall γ a, blk a -> interp g w γ a ∈ 𝕍 n)
+  (hfree : forall γ A, free A -> interp g w γ A ∈ 𝕍 n) :
+  forall t γ, blkapp blk free t -> interp g w γ t ∈ 𝕍 n.
+Proof.
+  intros t; induction t; intros γ h; cbn [blkapp] in h;
+    (destruct (blk _) eqn:hb in h; [exact (hblk γ _ hb)|]); try discriminate h; cbn [interp].
+  - exact (IHt γ h).
+  - destruct (free t1) eqn:hf; [|discriminate h].
+    destruct (Sort.is_propositional sB); [exact (empty_in_univ _)|].
+    apply (lam_small' _ _ _ (hfree γ t1 hf)). intros x _. exact (IHt3 _ h).
+  - destruct (Sort.is_propositional sB); [exact (empty_in_univ _)|].
+    exact (app_small' _ _ _ (IHt3 γ h)).
 Qed.
 
 End ModelDpi.

@@ -1,0 +1,26 @@
+Run 270 T2: leftover-argument beta / delta (measured)
+
+Changed existing statements (vs base 8348fa2da / T1 897b544a6): none.
+  scripted textual comparison (stmts.py) of ModelNestedAuto.v: no CHANGED, no REMOVED.
+  ModelDpi.v (new in T1): no statement changed; [dpig] body now matches [unupa a].
+
+New declarations
+  ModelDpi.v: snode, snp, bstk, dbodyk, qapps_ext, qapps_mkst, bstk_sound,
+    dbodyk_eq, dbodyk_guard, dguardk_transp, dstk, dstk_sound, unupa,
+    interp_unupa, app_small', blkapp, blkapp_small.
+  ModelNestedAuto.v: delta_headk.
+Changed bodies (statements unchanged): deltab (dstk + dbodyk), redb (bstk + dbodyk),
+  dargb (blk := blkapp blkb dfreeb), darg_transp, delta_in, red_in.
+  delta_head kept with its old statement and proof (now unused here).
+
+Counts after T2: typing 221/229, convSpec0 655/661, term 63/63, registrations 28 (unchanged).
+  Chain probe: the 4 lift_typing0 typing fields now step lift_typing0 -> lift_sorting ->
+  Up(prod[option_default .. Cjudgment_0[..] .., sigT[..]]) (previously stuck after the first δ);
+  the remaining step needs ι (option_default on Cjudgment_0) and prod/sigT (T3/T4), and
+  field_okb is one step only (T5).
+env_chk (EnvChk.v probe): 67.8 s (base measured 60.3/62.5 s in two runs; T1 64.5 s).
+
+Perf (3 interleaved rounds, o=120): ModelNestedAuto +0.8%, ModelContRedex -0.9%,
+  ModelNestedEnv -1.4%, NestedEnvConsistency -0.8%, ModelNestedEnvTests -0.7%, TOTAL -0.7%.
+Verification: make 0, make -q real-all 0, make tests 0, coverage: no setmodel/ file,
+  PA10 identical, PANI identical, coredep 0, mutualdep 0, pipelinedep 0, Root identical.
