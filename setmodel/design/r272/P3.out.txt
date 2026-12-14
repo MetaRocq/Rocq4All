@@ -1,0 +1,99 @@
+     = (["checker_flags[]";
+         "Π(global_env_ext).Π(list[context_decl[Up(t),Up(term[])]]).S";
+         "Π(global_env_ext).Π(context).Π(term[]).Π(term[]).S";
+         "global_env_ext"; "list[context_decl[Up(t),Up(term[])]]";
+         "case_info[]"; "predicate[Up(term[])]"; "t";
+         "mutual_inductive_body[]"; "one_inductive_body[]"; "list[term[]]";
+         "list[context_decl[Up(t),Up(term[])]]"],
+        [(0, 0, [(false, true)], true, true, true, true, false,
+          ["((((consistent_instance_ext @ #13) @ #10) @ (ind_universes @ #5)) @ ((puinst @ Up(term[])) @ #7))"]);
+         (1, 2, [(true, true)], true, true, true, true, true, []);
+         (2, 4, [(false, true)], true, true, true, true, true,
+          ["ctx_inst[UpA((#16 @ #15)),#14,(((app @ Up(term[])) @ ((pparams @ Up(term[])) @ #12)) @ #8),((rev @ Up(context_decl[Up(t),Up(term[])])) @ (((ind_telescope @ #10) @ #9) @ ((puinst @ Up(term[])) @ #12)))]"]);
+         (3, 0, [(false, true)], true, true, true, true, false,
+          ["((((consistent_instance_ext @ #13) @ #10) @ (ind_universes @ #5)) @ ((puinst @ Up(term[])) @ #7))";
+           "((#13 @ #11) @ (((app_context @ Up(context_decl[Up(t),Up(term[])])) @ #10) @ #3))";
+           "ctx_inst[UpA((#16 @ #15)),#14,(((app @ Up(term[])) @ ((pparams @ Up(term[])) @ #12)) @ #8),((rev @ Up(context_decl[Up(t),Up(term[])])) @ (((ind_telescope @ #10) @ #9) @ ((puinst @ Up(term[])) @ #12)))]"]);
+         (4, 0, [(false, true)], true, true, true, true, false,
+          ["((#13 @ #11) @ (((app_context @ Up(context_decl[Up(t),Up(term[])])) @ #10) @ #3))";
+           "ctx_inst[UpA((#16 @ #15)),#14,(((app @ Up(term[])) @ ((pparams @ Up(term[])) @ #12)) @ #8),((rev @ Up(context_decl[Up(t),Up(term[])])) @ (((ind_telescope @ #10) @ #9) @ ((puinst @ Up(term[])) @ #12)))]"]);
+         (5, 0, [(false, true)], true, true, true, true, false,
+          ["eq[nat[],(ind_npars @ #3),(ci_npar @ #6)]";
+           "All2[Up(context_decl[Up(t),Up(term[])]),Up(context_decl[Up(t),Up(term[])]),λ(Up(context_decl[Up(t),Up(term[])])).λ(Up(context_decl[Up(t),Up(term[])])).Up(eq_decl_upto_names[#1,#0]),((pcontext @ Up(term[])) @ #9),(((ind_predicate_context @ (ci_ind @ #10)) @ #7) @ #6)]";
+           "eq[relevance[],(relevance_of_family @ ((to_family @ Up(t[])) @ #10)),(ci_relevance @ #12)]"]);
+         (6, 0, [(false, true)], true, true, true, true, false,
+          ["(((wf_predicate @ #4) @ #3) @ #6)";
+           "((((consistent_instance_ext @ #13) @ #10) @ (ind_universes @ #5)) @ ((puinst @ Up(term[])) @ #7))";
+           "All2[Up(context_decl[Up(t),Up(term[])]),Up(context_decl[Up(t),Up(term[])]),λ(Up(context_decl[Up(t),Up(term[])])).λ(Up(context_decl[Up(t),Up(term[])])).Up(eq_decl_upto_names[#1,#0]),((pcontext @ Up(term[])) @ #9),(((ind_predicate_context @ (ci_ind @ #10)) @ #7) @ #6)]";
+           "ctx_inst[UpA((#16 @ #15)),#14,(((app @ Up(term[])) @ ((pparams @ Up(term[])) @ #12)) @ #8),((rev @ Up(context_decl[Up(t),Up(term[])])) @ (((ind_telescope @ #10) @ #9) @ ((puinst @ Up(term[])) @ #12)))]";
+           "eq[list[term[]],((pindices @ Up(term[])) @ #15),#11]";
+           "eq[t,((psort @ Up(term[])) @ #16),#15]"]);
+         (7, 0, [(false, true)], true, true, true, true, false,
+          ["(is_true @ ((is_allowed_ind_elimination @ (ind_kelim @ #7)) @ #9))";
+           "eq[relevance[],(relevance_of_family @ ((to_family @ Up(t[])) @ #10)),(ci_relevance @ #12)]";
+           "eq[t,((psort @ Up(term[])) @ #16),#15]"]);
+         (8, 0, [(false, true)], true, true, true, true, false,
+          ["eq[nat[],(ind_npars @ #3),(ci_npar @ #6)]";
+           "(((wf_predicate @ #4) @ #3) @ #6)";
+           "((((consistent_instance_ext @ #13) @ #10) @ (ind_universes @ #5)) @ ((puinst @ Up(term[])) @ #7))";
+           "All2[Up(context_decl[Up(t),Up(term[])]),Up(context_decl[Up(t),Up(term[])]),λ(Up(context_decl[Up(t),Up(term[])])).λ(Up(context_decl[Up(t),Up(term[])])).Up(eq_decl_upto_names[#1,#0]),((pcontext @ Up(term[])) @ #9),(((ind_predicate_context @ (ci_ind @ #10)) @ #7) @ #6)]";
+           "ctx_inst[UpA((#16 @ #15)),#14,(((app @ Up(term[])) @ ((pparams @ Up(term[])) @ #12)) @ #8),((rev @ Up(context_decl[Up(t),Up(term[])])) @ (((ind_telescope @ #10) @ #9) @ ((puinst @ Up(term[])) @ #12)))]";
+           "eq[bool[],(isCoFinite @ (ind_finite @ #11)),Cbool1[]]"]);
+         (9, 0, [(false, true)], true, true, true, true, false,
+          ["(((wf_predicate @ #4) @ #3) @ #6)";
+           "All2[Up(context_decl[Up(t),Up(term[])]),Up(context_decl[Up(t),Up(term[])]),λ(Up(context_decl[Up(t),Up(term[])])).λ(Up(context_decl[Up(t),Up(term[])])).Up(eq_decl_upto_names[#1,#0]),((pcontext @ Up(term[])) @ #9),(((ind_predicate_context @ (ci_ind @ #10)) @ #7) @ #6)]";
+           "(is_true @ ((is_allowed_ind_elimination @ (ind_kelim @ #7)) @ #9))";
+           "ctx_inst[UpA((#16 @ #15)),#14,(((app @ Up(term[])) @ ((pparams @ Up(term[])) @ #12)) @ #8),((rev @ Up(context_decl[Up(t),Up(term[])])) @ (((ind_telescope @ #10) @ #9) @ ((puinst @ Up(term[])) @ #12)))]";
+           "eq[bool[],(eta_record @ #11),Cbool1[]]"]);
+         (10, 0, [(false, true)], true, true, true, true, false,
+          ["ctx_inst[UpA((#16 @ #15)),#14,(((app @ Up(term[])) @ ((pparams @ Up(term[])) @ #12)) @ #8),((rev @ Up(context_decl[Up(t),Up(term[])])) @ (((ind_telescope @ #10) @ #9) @ ((puinst @ Up(term[])) @ #12)))]";
+           "eq[list[term[]],((pindices @ Up(term[])) @ #15),#11]"]);
+         (11, 0, [(false, true)], true, true, true, true, false,
+          ["((#13 @ #11) @ (((app_context @ Up(context_decl[Up(t),Up(term[])])) @ #10) @ #3))"])])
+     : list string
+       × list
+           ((((((((nat × nat) × list (bool × bool)) × bool) × bool) × bool)
+              × bool)
+             × bool)
+            × list string)
+Finished transaction in 78.099 secs (77.744u,0.341s) (successful)
+     = (["checker_flags[]";
+         "Π(global_env_ext).Π(list[context_decl[Up(t),Up(term[])]]).S";
+         "Π(global_env_ext).Π(list[context_decl[Up(t),Up(term[])]]).Π(term[]).Π(term[]).S";
+         "global_env_ext"; "list[context_decl[Up(t),Up(term[])]]";
+         "case_info[]"; "predicate[Up(term[])]"; "t";
+         "mutual_inductive_body[]"; "one_inductive_body[]"; "term[]";
+         "list[branch[Up(term[])]]"],
+        [(0, 0, [(true, true)], true, true, true, true, false, []);
+         (1, 2, [(false, true)], true, true, true, true, true,
+          ["All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(…),Up(…)]),Up(context_decl[Up(…),Up(…)]),λ(Up(context_decl[…,…])).λ(Up(…)).Up(…),((bcontext @ Up(…)) @ #0),(((… @ …) @ #7) @ #1)],let((((… @ …) @ #2) @ #1))in prod[((… @ …) @ (… @ …)),prod[(… @ …),(… @ …)]]]),Cnat0[],(ind_ctors @ #3),#1]"]);
+         (2, 4, [(false, true)], true, true, true, true, true,
+          ["All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(…),Up(…)]),Up(context_decl[Up(…),Up(…)]),λ(Up(context_decl[…,…])).λ(Up(…)).Up(…),((bcontext @ Up(…)) @ #0),(((… @ …) @ #7) @ #1)],let((((… @ …) @ #2) @ #1))in prod[((… @ …) @ (… @ …)),prod[(… @ …),(… @ …)]]]),Cnat0[],(ind_ctors @ #3),#1]"]);
+         (3, 0, [(false, true)], true, true, true, true, false,
+          ["All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(…),Up(…)]),Up(context_decl[Up(…),Up(…)]),λ(Up(context_decl[…,…])).λ(Up(…)).Up(…),((bcontext @ Up(…)) @ #0),(((… @ …) @ #7) @ #1)],let((((… @ …) @ #2) @ #1))in prod[((… @ …) @ (… @ …)),prod[(… @ …),(… @ …)]]]),Cnat0[],(ind_ctors @ #3),#1]"]);
+         (4, 0, [(false, true)], true, true, true, true, false,
+          ["All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(…),Up(…)]),Up(context_decl[Up(…),Up(…)]),λ(Up(context_decl[…,…])).λ(Up(…)).Up(…),((bcontext @ Up(…)) @ #0),(((… @ …) @ #7) @ #1)],let((((… @ …) @ #2) @ #1))in prod[((… @ …) @ (… @ …)),prod[(… @ …),(… @ …)]]]),Cnat0[],(ind_ctors @ #3),#1]"]);
+         (5, 0, [(false, true)], true, true, true, true, false,
+          ["All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(…),Up(…)]),Up(context_decl[Up(…),Up(…)]),λ(Up(context_decl[…,…])).λ(Up(…)).Up(…),((bcontext @ Up(…)) @ #0),(((… @ …) @ #7) @ #1)],let((((… @ …) @ #2) @ #1))in prod[((… @ …) @ (… @ …)),prod[(… @ …),(… @ …)]]]),Cnat0[],(ind_ctors @ #3),#1]"]);
+         (6, 0, [(false, true)], true, true, true, true, false,
+          ["All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(…),Up(…)]),Up(context_decl[Up(…),Up(…)]),λ(Up(context_decl[…,…])).λ(Up(…)).Up(…),((bcontext @ Up(…)) @ #0),(((… @ …) @ #7) @ #1)],let((((… @ …) @ #2) @ #1))in prod[((… @ …) @ (… @ …)),prod[(… @ …),(… @ …)]]]),Cnat0[],(ind_ctors @ #3),#1]"]);
+         (7, 0, [(false, true)], true, true, true, true, false,
+          ["All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(…),Up(…)]),Up(context_decl[Up(…),Up(…)]),λ(Up(context_decl[…,…])).λ(Up(…)).Up(…),((bcontext @ Up(…)) @ #0),(((… @ …) @ #7) @ #1)],let((((… @ …) @ #2) @ #1))in prod[((… @ …) @ (… @ …)),prod[(… @ …),(… @ …)]]]),Cnat0[],(ind_ctors @ #3),#1]"]);
+         (8, 0, [(false, true)], true, true, true, true, false,
+          ["All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(…),Up(…)]),Up(context_decl[Up(…),Up(…)]),λ(Up(context_decl[…,…])).λ(Up(…)).Up(…),((bcontext @ Up(…)) @ #0),(((… @ …) @ #7) @ #1)],let((((… @ …) @ #2) @ #1))in prod[((… @ …) @ (… @ …)),prod[(… @ …),(… @ …)]]]),Cnat0[],(ind_ctors @ #3),#1]"]);
+         (9, 0, [(false, true)], true, true, true, true, false,
+          ["((wf_branches @ #2) @ #0)";
+           "All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(…),Up(…)]),Up(context_decl[Up(…),Up(…)]),λ(Up(context_decl[…,…])).λ(Up(…)).Up(…),((bcontext @ Up(…)) @ #0),(((… @ …) @ #7) @ #1)],let((((… @ …) @ #2) @ #1))in prod[((… @ …) @ (… @ …)),prod[(… @ …),(… @ …)]]]),Cnat0[],(ind_ctors @ #3),#1]"]);
+         (10, 0, [(false, true)], true, true, true, true, false,
+          ["All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(…),Up(…)]),Up(context_decl[Up(…),Up(…)]),λ(Up(context_decl[…,…])).λ(Up(…)).Up(…),((bcontext @ Up(…)) @ #0),(((… @ …) @ #7) @ #1)],let((((… @ …) @ #2) @ #1))in prod[((… @ …) @ (… @ …)),prod[(… @ …),(… @ …)]]]),Cnat0[],(ind_ctors @ #3),#1]"]);
+         (11, 0, [(false, true)], true, true, true, true, false,
+          ["((wf_branches @ #2) @ #0)";
+           "All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(…),Up(…)]),Up(context_decl[Up(…),Up(…)]),λ(Up(context_decl[…,…])).λ(Up(…)).Up(…),((bcontext @ Up(…)) @ #0),(((… @ …) @ #7) @ #1)],let((((… @ …) @ #2) @ #1))in prod[((… @ …) @ (… @ …)),prod[(… @ …),(… @ …)]]]),Cnat0[],(ind_ctors @ #3),#1]"])])
+     : list string
+       × list
+           ((((((((nat × nat) × list (bool × bool)) × bool) × bool) × bool)
+              × bool)
+             × bool)
+            × list string)
+Finished transaction in 98.025 secs (97.474u,0.533s) (successful)
+./c.sh P3.v  184.50s user 2.34s system 99% cpu 3:06.87 total
