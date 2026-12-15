@@ -1,0 +1,9 @@
+     = (661, 8,
+        [("case_side_conditions(args-occ)", 4);
+         ("unreg:case_branch_typing", 4)],
+        ["case_side_conditions[#25,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).λ(judgment).Up(prod[Up(convSpec0[…,…,…,…]),sigT[t,λ(…).…]]),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).Up(convSpec0[#3,#2,#1,#0]),#22,#21,#20,#19,#17,#8,#7,#10,#6]";
+         "case_branch_typing[#26,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).λ(judgment).Up(prod[Up(convSpec0[…,…,…,…]),sigT[t,λ(…).…]]),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#23,#22,#21,#20,#18,#9,#8,#6,#14]"],
+        [])
+     : (((nat × nat) × list (string × nat)) × list string) × list string
+Finished transaction in 254.667 secs (253.373u,1.278s) (successful)
+timeout 900 ./c.sh P5.v  263.24s user 2.75s system 99% cpu 4:26.00 total
