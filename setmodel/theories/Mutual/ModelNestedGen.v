@@ -620,7 +620,7 @@ Qed.
 (** ** [ctor_mono] *)
 
 Context (hpar : qass_tel mdecl.(ind_params) = true) (hnpars : #|mdecl.(ind_params)| = np)
-  (hGp_in : forall R w pv, #|pv| = np -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> Gp w pv).
+  (hGp_in : forall R w pv, G w -> #|pv| = np -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> Gp w pv).
 
 Lemma ptel_ass : qass_tel (ptel mdecl) = true.
 Proof. unfold ptel. rewrite qass_tel_rev. exact hpar. Qed.
@@ -676,7 +676,7 @@ Proof.
   - refine (QTS_out QB_fam (QNT w) w _ (QB_h1 w) (QB_h2 w) (ctel cdecl) np _ bs hT hca _ _).
     + unfold penv in hts. rewrite (qtenv_ass _ _ (ptel mdecl) junk _ ptel_ass hpl) in hts. exact hts.
     + exact hidx'.
-  - split; [unfold AC.fcode; exact (psnd_pair _ _)|refine (hGp_in QB_fam w _ _ hpt); rewrite List.length_firstn; unfold np; lia].
+  - split; [unfold AC.fcode; exact (psnd_pair _ _)|refine (hGp_in QB_fam w _ hw _ hpt); rewrite List.length_firstn; unfold np; lia].
 Qed.
 
 Lemma QB_below : ctor_mono_below_on g0 kn mdecl G QB_fam.

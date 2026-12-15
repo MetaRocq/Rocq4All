@@ -1945,7 +1945,7 @@ Proof.
   - rw nth_overflow; [exact h|]. apply empty_in_univ.
 Qed.
 
-Lemma block_hGp_in R w pv : #|pv| = mdecl.(ind_npars) -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> qGp w pv.
+Lemma block_hGp_in R w pv (_ : G w) : #|pv| = mdecl.(ind_npars) -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> qGp w pv.
 Proof.
   intros hl ht. destruct block_parts as [? ? ? hn hq hs ?].
   refine (tsat_sorts _ w s0 hs _ hq junk pv _ ht). unfold ptel. rw List.length_rev. lia.

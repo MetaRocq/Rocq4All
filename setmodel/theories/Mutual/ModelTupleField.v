@@ -882,6 +882,35 @@ Proof.
   - exact (tA_small w hw t h').
 Qed.
 
+(** Run 285: the parameter check.  A value parameter is accepted when
+    its type is a [kn]-free accepted field type ([pfsb]), or a
+    Π-telescope of such domains ending in a sort below [s0] or in a
+    propositional sort ([pi_subgb]; the leaf
+    sort is compared under [φ] by [plb]); a sort below [s0] is accepted by
+    [qsortsgb] itself.  The inhabitants of an accepted type are small. *)
+Definition pfsb (t : term) : bool := if no_ind_occ kn t then tfield_okb t else false.
+Definition plb (s : sort) : bool := if lvl_leb s s0 then true else lvl_leqcb φ s s0.
+Definition psmallb (t : term) : bool := if pfsb t then true else pi_subgb plb pfsb 0 t.
+
+Lemma pfsb_sound R : fs_sound (gV g0 kn mdecl R) (fun w => lvl w s0) G pfsb.
+Proof.
+  intros w γ t hw ht hγ. unfold pfsb in ht. destruct (no_ind_occ kn t) eqn:hn; [|discriminate].
+  refine (transpS (fun A => A ∈ 𝕍 (lvl w s0))
+    (sym (interp_genv_noocc (gV g0 kn mdecl R) g0 w t γ kn (fun _ _ _ => eqS_refl _) (gV_gb_agree g0 kn mdecl R) hn)) _).
+  refine (transpS (fun A => A ∈ 𝕍 (lvl w s0)) (Qop_free g0 kn mdecl w (fun _ => ∅) γ t hn) _).
+  exact (tfield_small w hw (fun _ => ∅) γ t ht (fun _ => empty_in_univ _) hγ).
+Qed.
+
+Lemma psmallb_sound R : qs_sound (gV g0 kn mdecl R) (fun w => lvl w s0) G psmallb.
+Proof.
+  intros w γ t x hw ht hγ hx. unfold psmallb in ht. destruct (pfsb t) eqn:hf.
+  - exact (fs_qs_sound _ _ _ _ (pfsb_sound R) w γ t x hw hf hγ hx).
+  - refine (pi_sub_sub (gV g0 kn mdecl R) w pfsb s0 (fun γ t => pfsb_sound R w γ t hw) plb
+      (fun s h => _) t 0 γ γ x ht hγ (fun m => eqS_refl _) hγ hx).
+    unfold plb in h. destruct (lvl_leb s s0) eqn:e; [exact (lvl_leb_le w s s0 e)|].
+    exact (lvl_leqcb_spec _ _ _ h w (hGφ w hw)).
+Qed.
+
 (** ** The block check with pair and tuple fields *)
 Let AF := allfields mdecl.
 
@@ -890,13 +919,13 @@ Definition vqB w j k i γ := yB w (fld mdecl j k i) γ.
 Definition vqG w j k i γ := yG w (fld mdecl j k i) γ.
 
 Definition vblock_okbT : bool :=
-  (if (if (if (if (if (if forallb tfield_okb AF then forallb (qbody_ok kn mdecl) mdecl.(ind_bodies) else false) then qass_tel mdecl.(ind_params) else false) then (#|mdecl.(ind_params)| =? mdecl.(ind_npars)) else false) then qsortsb s0 (ptel mdecl) else false) then negb (Sort.is_propositional s0) else false) then (subst_instance_sort (abstract_ind_instance mdecl) s0 == s0) else false).
+  (if (if (if (if (if (if forallb tfield_okb AF then forallb (qbody_ok kn mdecl) mdecl.(ind_bodies) else false) then qass_tel mdecl.(ind_params) else false) then (#|mdecl.(ind_params)| =? mdecl.(ind_npars)) else false) then qsortsgb psmallb s0 (ptel mdecl) else false) then negb (Sort.is_propositional s0) else false) then (subst_instance_sort (abstract_ind_instance mdecl) s0 == s0) else false).
 
 Context (hvb : vblock_okbT).
 
 Lemma vblock_parts : [/\ forallb tfield_okb AF, forallb (qbody_ok kn mdecl) mdecl.(ind_bodies),
   qass_tel mdecl.(ind_params), #|mdecl.(ind_params)| = mdecl.(ind_npars),
-  qsortsb s0 (ptel mdecl), Sort.is_propositional s0 = false &
+  qsortsgb psmallb s0 (ptel mdecl), Sort.is_propositional s0 = false &
   subst_instance_sort (abstract_ind_instance mdecl) s0 = s0].
 Proof.
   move: hvb. unfold vblock_okbT. intros h.
@@ -940,10 +969,11 @@ Proof.
   - rw nth_overflow; [exact h|]. apply empty_in_univ.
 Qed.
 
-Lemma vblock_hGp_in R w pv : #|pv| = mdecl.(ind_npars) -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> qGp s0 w pv.
+Lemma vblock_hGp_in R w pv : G w -> #|pv| = mdecl.(ind_npars) -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> qGp s0 w pv.
 Proof.
-  intros hl ht. destruct vblock_parts as [? ? ? hn hq hs ?].
-  refine (tsat_sorts _ w s0 hs _ hq junk pv _ ht). unfold ptel. rw List.length_rev. lia.
+  intros hw hl ht. destruct vblock_parts as [? ? ? hn hq hs ?].
+  refine (tsat_sortsg _ w s0 hs G psmallb (psmallb_sound R) hw _ hq junk pv (fun _ => empty_in_univ _) _ ht).
+  unfold ptel. rw List.length_rev. lia.
 Qed.
 
 Theorem vblock_ctor_mono : ctor_mono_on g0 kn mdecl G.

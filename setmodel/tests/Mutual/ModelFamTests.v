@@ -352,7 +352,7 @@ Proof.
            t_Ab (fun w _ => t_hAb w) t_B t_G (fun w j idecl k cdecl i d γ _ => t_hacc w j idecl k cdecl i d γ)
            (fun w j idecl k cdecl i d X pv bs _ => t_hfs w j idecl k cdecl i d X pv bs)
            t_hbodies t_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
-           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ => ttS))).
+           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ _ => ttS))).
 Qed.
 
 (** ** T1, indexed variant (close to O8): the predicate mentions the block at
@@ -460,7 +460,7 @@ Proof.
            ti_Ab (fun w _ => ti_hAb w) ti_B ti_G (fun w j idecl k cdecl i d γ _ => ti_hacc w j idecl k cdecl i d γ)
            (fun w j idecl k cdecl i d X pv bs _ => ti_hfs w j idecl k cdecl i d X pv bs)
            ti_hbodies ti_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
-           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ => ttS))).
+           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ _ => ttS))).
 Qed.
 
 

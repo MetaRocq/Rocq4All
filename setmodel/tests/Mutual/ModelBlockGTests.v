@@ -107,7 +107,7 @@ Proof.
            ixr_Ab (fun w _ => ixr_hAb w) ixr_B ixr_G (fun w j idecl k cdecl i d γ _ => ixr_hacc w j idecl k cdecl i d γ)
            (fun w j idecl k cdecl i d X pv bs _ => ixr_hfs w j idecl k cdecl i d X pv bs)
            ixr_hbodies ixr_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
-           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl ixr_hGp_in)).
+           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun R w pv _ => ixr_hGp_in R w pv))).
 Qed.
 
 (** rr : Type1 := node (ll : list (list rr)) (f : forall x : Type0, list rr) :
@@ -220,7 +220,7 @@ Proof.
            rr_Ab (fun w _ => rr_hAb w) rr_B rr_G (fun w j idecl k cdecl i d γ _ => rr_hacc w j idecl k cdecl i d γ)
            (fun w j idecl k cdecl i d X pv bs _ => rr_hfs w j idecl k cdecl i d X pv bs)
            rr_hbodies rr_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
-           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ => ttS))).
+           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ _ => ttS))).
 Qed.
 
 (** ** T1: a non-recursive container, [prod (A B : Type1) : Type1 := pair (a : A) (b : B)].
@@ -407,7 +407,7 @@ Proof.
            pb_Ab (fun w _ => pb_hAb w) pb_B pb_G (fun w j idecl k cdecl i d γ _ => pb_hacc w j idecl k cdecl i d γ)
            (fun w j idecl k cdecl i d X pv bs _ => pb_hfs w j idecl k cdecl i d X pv bs)
            pb_hbodies pb_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
-           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ => ttS))).
+           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ _ => ttS))).
 Qed.
 
 (** ** T3: a family container, [sigT (A : Type1) (P : A -> Type1) : Type1 := existT (a : A) (b : P a)]. *)
@@ -610,7 +610,7 @@ Proof.
            sg_Ab (fun w _ => sg_hAb w) sg_B sg_G (fun w j idecl k cdecl i d γ _ => sg_hacc w j idecl k cdecl i d γ)
            (fun w j idecl k cdecl i d X pv bs _ => sg_hfs w j idecl k cdecl i d X pv bs)
            sg_hbodies sg_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
-           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ => ttS))).
+           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ _ => ttS))).
 Qed.
 
 End ModelBlockGTests.
