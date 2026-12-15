@@ -945,7 +945,7 @@ Lemma vblock_hwa w : lvl (subst_instance_valuation (abstract_ind_instance mdecl)
 Proof. destruct vblock_parts as [? ? ? ? ? ? h]. rw -lvl_subst_instance. now rw h. Qed.
 
 Lemma vblock_hacc w j idecl k cdecl i d γ : G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
-  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
   AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ d.(decl_type)) (vqAb w) (vqB w j k i γ) (vqG w j k i γ).
 Proof.
   intros hw hj hk hi. destruct (fld_in mdecl j idecl k cdecl i d hj hk hi) as [ef hin].
@@ -956,7 +956,7 @@ Proof.
 Qed.
 
 Lemma vblock_hfs w j idecl k cdecl i d X pv bs : G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
-  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
   qGp s0 w pv -> #|bs| = i -> (forall b, In b bs -> b ∈ 𝕍 (lvl w s0)) -> AC.TSp (lvl w s0) X ->
   Qop g0 kn mdecl w X (pushl bs (pushl pv junk)) d.(decl_type) ∈ 𝕍 (lvl w s0).
 Proof.

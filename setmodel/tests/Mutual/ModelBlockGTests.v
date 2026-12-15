@@ -61,7 +61,7 @@ Ltac ixr_one hj hk :=
 
 Lemma ixr_hacc w j idecl k cdecl i d γ :
   nth_error ixr_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d ->
+  nth_error (zt cdecl) i = Some d ->
   AC.AccR 1 (fun X => Qop ixr_g0 ixr_kn ixr_mdecl w X γ d.(decl_type)) (ixr_Ab w) (ixr_B w j k i γ) (ixr_G w j k i γ).
 Proof.
   intros hj hk hi.
@@ -77,7 +77,7 @@ Qed.
 
 Lemma ixr_hfs w j idecl k cdecl i d X pv bs :
   nth_error ixr_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d -> ixr_Gp w pv -> #|bs| = i ->
+  nth_error (zt cdecl) i = Some d -> ixr_Gp w pv -> #|bs| = i ->
   (forall b, In b bs -> b ∈ 𝕍 1) -> AC.TSp 1 X ->
   Qop ixr_g0 ixr_kn ixr_mdecl w X (pushl bs (pushl pv junk)) d.(decl_type) ∈ 𝕍 1.
 Proof.
@@ -177,7 +177,7 @@ Qed.
 
 Lemma rr_hacc w j idecl k cdecl i d γ :
   nth_error rr_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d ->
+  nth_error (zt cdecl) i = Some d ->
   AC.AccR 1 (fun X => Qop rr_g0 rr_kn rr_mdecl w X γ d.(decl_type)) (rr_Ab w) (rr_B w j k i γ) (rr_G w j k i γ).
 Proof.
   intros hj hk hi.
@@ -194,7 +194,7 @@ Qed.
 
 Lemma rr_hfs w j idecl k cdecl i d X pv bs :
   nth_error rr_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
+  nth_error (zt cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
   (forall b, In b bs -> b ∈ 𝕍 1) -> AC.TSp 1 X ->
   Qop rr_g0 rr_kn rr_mdecl w X (pushl bs (pushl pv junk)) d.(decl_type) ∈ 𝕍 1.
 Proof.
@@ -374,7 +374,7 @@ Definition pb_G w (j k i : nat) (γ : nat -> ZFSet) : ZFSet -> ZFSet -> ZFSet :=
 
 Lemma pb_hacc w j idecl k cdecl i d γ :
   nth_error pb_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d ->
+  nth_error (zt cdecl) i = Some d ->
   AC.AccR 1 (fun X => Qop pb_g0 pb_kn pb_mdecl w X γ d.(decl_type)) (pb_Ab w) (pb_B w j k i γ) (pb_G w j k i γ).
 Proof.
   intros hj hk hi.
@@ -386,7 +386,7 @@ Qed.
 
 Lemma pb_hfs w j idecl k cdecl i d X pv bs :
   nth_error pb_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
+  nth_error (zt cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
   (forall b, In b bs -> b ∈ 𝕍 1) -> AC.TSp 1 X ->
   Qop pb_g0 pb_kn pb_mdecl w X (pushl bs (pushl pv junk)) d.(decl_type) ∈ 𝕍 1.
 Proof.
@@ -577,7 +577,7 @@ Qed.
 
 Lemma sg_hacc w j idecl k cdecl i d γ :
   nth_error sg_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d ->
+  nth_error (zt cdecl) i = Some d ->
   AC.AccR 1 (fun X => Qop sg_g0 sg_kn sg_mdecl w X γ d.(decl_type)) (sg_Ab w) (sg_B w j k i γ) (sg_G w j k i γ).
 Proof.
   intros hj hk hi.
@@ -589,7 +589,7 @@ Qed.
 
 Lemma sg_hfs w j idecl k cdecl i d X pv bs :
   nth_error sg_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
+  nth_error (zt cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
   (forall b, In b bs -> b ∈ 𝕍 1) -> AC.TSp 1 X ->
   Qop sg_g0 sg_kn sg_mdecl w X (pushl bs (pushl pv junk)) d.(decl_type) ∈ 𝕍 1.
 Proof.

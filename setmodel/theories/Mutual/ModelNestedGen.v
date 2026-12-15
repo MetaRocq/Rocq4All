@@ -3,6 +3,7 @@ From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping.
+From MetaRocq.PCUIC Require PCUICSigmaCalculus.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedMono.
 
@@ -134,6 +135,112 @@ Qed.
 
 Lemma qass_tel_rev T : qass_tel (List.rev T) = qass_tel T.
 Proof. unfold qass_tel. now rewrite forallb_rev. Qed.
+
+(** ** Run 285: ζ-expansion of a constructor telescope
+
+    A telescope with let-in declarations is checked through its
+    ζ-expansion: every body is substituted into the later declarations
+    (and the indices), leaving the assumptions only.  [zeta_sem]: the
+    satisfaction and the environment of the original telescope are those
+    of the expansion, at every global environment. *)
+Definition zup (σ : nat -> term) : nat -> term :=
+  fun n => match n with 0 => tRel 0 | S n => lift0 1 (σ n) end.
+Definition zcons (b : term) (σ : nat -> term) : nat -> term :=
+  fun n => match n with 0 => b | S n => σ n end.
+
+Fixpoint zeta_tel (σ : nat -> term) (T : list context_decl) : list context_decl * (nat -> term) :=
+  match T with
+  | [] => ([], σ)
+  | d :: T =>
+    match d.(decl_body) with
+    | Some b => zeta_tel (zcons (PCUICSigmaCalculus.inst σ b) σ) T
+    | None => let r := zeta_tel (zup σ) T in
+      (vass d.(decl_name) d.(decl_sort) (PCUICSigmaCalculus.inst σ d.(decl_type)) :: fst r, snd r)
+    end
+  end.
+
+Lemma zeta_ass σ T : qass_tel (fst (zeta_tel σ T)) = true.
+Proof.
+  induction T as [|d T IH] in σ |- *; cbn; [reflexivity|].
+  destruct (decl_body d); [exact (IH _)|exact (IH _)].
+Qed.
+
+Lemma zeta_len σ T : #|fst (zeta_tel σ T)| = context_assumptions T.
+Proof.
+  induction T as [|d T IH] in σ |- *; cbn; [reflexivity|].
+  destruct (decl_body d); cbn; rewrite IH; reflexivity.
+Qed.
+
+Lemma zeta_le σ T : #|fst (zeta_tel σ T)| <= #|T|.
+Proof.
+  induction T as [|d T IH] in σ |- *; cbn; [reflexivity|].
+  destruct (decl_body d); cbn; [have := IH (zcons (PCUICSigmaCalculus.inst σ t) σ); lia|have := IH (zup σ); lia].
+Qed.
+
+Section Zeta.
+Context (g : genv) (v : valuation).
+
+Lemma zeta_sem T : forall σ γ E bs, (forall n, γ n ≡ interp g v E (σ n)) ->
+  (tsat g v T γ bs ↔ tsat g v (fst (zeta_tel σ T)) E bs) ∧
+  (forall n, tenv g v T γ bs n ≡ interp g v (tenv g v (fst (zeta_tel σ T)) E bs) (snd (zeta_tel σ T) n)).
+Proof.
+  induction T as [|d T IH]; intros σ γ E bs hγ; cbn.
+  - split; [split; intros h; exact h|exact hγ].
+  - destruct (decl_body d) as [b|].
+    + apply IH. intros [|n]; cbn; [|exact (hγ n)].
+      refine (sym (trans (interp_inst g v σ b E) _)). apply interp_ext. intros n. exact (sym (hγ n)).
+    + assert (hγ' : forall n, scons (hd ∅ bs) γ n ≡ interp g v (scons (hd ∅ bs) E) (zup σ n)).
+      { intros [|n]; cbn; [reflexivity|]. exact (trans (hγ n) (sym (interp_lift0 g v 1 _ _))). }
+      destruct (IH (zup σ) _ _ (tl bs) hγ') as [[h1 h2] h3]. split; [split|exact h3].
+      * intros [ha ht]. split; [|exact (h1 ht)].
+        refine (transpS (fun A => hd ∅ bs ∈ A) _ ha).
+        refine (sym (trans (interp_inst g v σ _ E) _)). apply interp_ext. intros n. exact (sym (hγ n)).
+      * intros [ha ht]. split; [|exact (h2 ht)].
+        refine (transpS (fun A => hd ∅ bs ∈ A) _ ha).
+        refine (trans (interp_inst g v σ _ E) _). apply interp_ext. intros n. exact (sym (hγ n)).
+Qed.
+End Zeta.
+
+(** The checked telescope and indices of a constructor: the original
+    ones when it has no let-in (the common case, unchanged), else the
+    ζ-expansion. *)
+Definition zt (cdecl : constructor_body) : list context_decl :=
+  if qass_tel (ctel cdecl) then ctel cdecl else fst (zeta_tel tRel (ctel cdecl)).
+Definition zidx (cdecl : constructor_body) : list term :=
+  if qass_tel (ctel cdecl) then cdecl.(cstr_indices)
+  else map (PCUICSigmaCalculus.inst (snd (zeta_tel tRel (ctel cdecl)))) cdecl.(cstr_indices).
+
+Lemma zidx_len cdecl : #|zidx cdecl| = #|cdecl.(cstr_indices)|.
+Proof. unfold zidx. destruct (qass_tel (ctel cdecl)); [reflexivity|apply length_map]. Qed.
+
+Lemma zt_ass cdecl : qass_tel (zt cdecl) = true.
+Proof. unfold zt. destruct (qass_tel (ctel cdecl)) eqn:h; [exact h|apply zeta_ass]. Qed.
+
+Lemma zt_ca cdecl : context_assumptions cdecl.(cstr_args) = #|zt cdecl|.
+Proof.
+  unfold zt. rewrite -context_assumptions_rev. fold (ctel cdecl).
+  destruct (qass_tel (ctel cdecl)) eqn:h; [exact (qca_ass _ h)|exact (eq_sym (zeta_len _ _))].
+Qed.
+
+Lemma zt_le cdecl : #|zt cdecl| <= #|ctel cdecl|.
+Proof. unfold zt. destruct (qass_tel (ctel cdecl)); [reflexivity|apply zeta_le]. Qed.
+
+Lemma zt_tsat g v cdecl E bs : tsat g v (ctel cdecl) E bs ↔ tsat g v (zt cdecl) E bs.
+Proof.
+  unfold zt. destruct (qass_tel (ctel cdecl)); [split; intros h; exact h|].
+  exact (fstS (zeta_sem g v _ tRel E E bs (fun n => eqS_refl _))).
+Qed.
+
+Lemma zt_idx g v cdecl E bs :
+  map (interp g v (tenv g v (ctel cdecl) E bs)) cdecl.(cstr_indices) ≡
+  map (interp g v (tenv g v (zt cdecl) E bs)) (zidx cdecl).
+Proof.
+  unfold zt, zidx. destruct (qass_tel (ctel cdecl)); [reflexivity|].
+  have h := sndS (zeta_sem g v (ctel cdecl) tRel E E bs (fun n => eqS_refl _)).
+  induction (cstr_indices cdecl) as [|t l IH]; cbn; [reflexivity|].
+  refine (fequal2 (fun a b => a :: b) _ IH).
+  refine (trans (interp_ext g v t _ _ h) (sym (interp_inst g v _ t _))).
+Qed.
 (** ** T1: what a container has to provide
 
     [nested_ctor_mono] only uses, of each container [C] (a [g_ind] read
@@ -265,7 +372,7 @@ Fixpoint qtel_ok (K : nat) (T : list context_decl) : bool :=
 
 Definition qbody_ok (idecl : one_inductive_body) : bool :=
   negb (Sort.is_propositional idecl.(ind_sort)) &&
-  forallb (fun cdecl => qtel_ok np (ctel cdecl) && forallb qfree cdecl.(cstr_indices)) idecl.(ind_ctors).
+  forallb (fun cdecl => qtel_ok np (zt cdecl) && forallb qfree (zidx cdecl)) idecl.(ind_ctors).
 
 Lemma qtel_ass K T : qtel_ok K T = true -> qass_tel T = true.
 Proof.
@@ -286,10 +393,10 @@ Definition qargs (c : ZFSet) (cdecl : constructor_body) : list ZFSet :=
   dec (np + #|cdecl.(cstr_indices)|) (psnd c).
 
 Definition qidx (w : valuation) (cdecl : constructor_body) (iv : list ZFSet) (γ : nat -> ZFSet) : SProp :=
-  map (interp g0 w γ) cdecl.(cstr_indices) ≡ iv.
+  map (interp g0 w γ) (zidx cdecl) ≡ iv.
 
 Definition QCT (w : valuation) (X : ZFSet -> ZFSet) (c : ZFSet) (cdecl : constructor_body) : ZFSet :=
-  { e ϵ QTS w X (qidx w cdecl (skipn np (qargs c cdecl))) (pushl (firstn np (qargs c cdecl)) junk) (ctel cdecl)
+  { e ϵ QTS w X (qidx w cdecl (skipn np (qargs c cdecl))) (pushl (firstn np (qargs c cdecl)) junk) (zt cdecl)
     ∣ psnd c ≡ enc (qargs c cdecl) ∧ Gp w (firstn np (qargs c cdecl)) }.
 
 Definition QΦ (w : valuation) (X : ZFSet -> ZFSet) (c : ZFSet) : ZFSet :=
@@ -309,7 +416,7 @@ Context (nc : valuation -> nat) (Ab : valuation -> ZFSet) (hAb : forall w, G w -
   (qB : valuation -> nat -> nat -> nat -> (nat -> ZFSet) -> ZFSet -> ZFSet)
   (qG : valuation -> nat -> nat -> nat -> (nat -> ZFSet) -> ZFSet -> ZFSet -> ZFSet)
   (hacc : forall w j idecl k cdecl i d γ, G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
-     nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
+     nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
      AC.AccR (nc w) (fun X => Qop w X γ d.(decl_type)) (Ab w) (qB w j k i γ) (qG w j k i γ)).
 
 Fixpoint QTB (w : valuation) (j k i : nat) (γ : nat -> ZFSet) (T : list context_decl) (x : ZFSet) : ZFSet :=
@@ -326,7 +433,7 @@ Fixpoint QTg (w : valuation) (j k i : nat) (γ : nat -> ZFSet) (T : list context
 
 Lemma QTS_acc w (hw : G w) j idecl k cdecl Q (hj : nth_error mdecl.(ind_bodies) j = Some idecl)
   (hk : nth_error idecl.(ind_ctors) k = Some cdecl) T : forall i γ,
-  (forall i' d, nth_error T i' = Some d -> nth_error (ctel cdecl) (i + i') = Some d) ->
+  (forall i' d, nth_error T i' = Some d -> nth_error (zt cdecl) (i + i') = Some d) ->
   AC.AccR (nc w) (fun X => QTS w X Q γ T) (AbigA (Ab w) #|T|) (QTB w j k i γ T) (QTg w j k i γ T).
 Proof.
   induction T as [|d T IH]; cbn; intros i γ hT.
@@ -339,12 +446,12 @@ Qed.
 Definition QB (w : valuation) (c x : ZFSet) : ZFSet :=
   AC.selk mdecl.(ind_bodies) (fun j idecl =>
     AC.selk idecl.(ind_ctors) (fun k cdecl =>
-      QTB w j k 0 (pushl (firstn np (qargs c cdecl)) junk) (ctel cdecl) (psnd x)) (pfst x)) (pfst c).
+      QTB w j k 0 (pushl (firstn np (qargs c cdecl)) junk) (zt cdecl) (psnd x)) (pfst x)) (pfst c).
 
 Definition QG (w : valuation) (c x b : ZFSet) : ZFSet :=
   AC.selk mdecl.(ind_bodies) (fun j idecl =>
     AC.selk idecl.(ind_ctors) (fun k cdecl =>
-      QTg w j k 0 (pushl (firstn np (qargs c cdecl)) junk) (ctel cdecl) (psnd x) b) (pfst x)) (pfst c).
+      QTg w j k 0 (pushl (firstn np (qargs c cdecl)) junk) (zt cdecl) (psnd x) b) (pfst x)) (pfst c).
 
 Lemma QΦ_acc w (hw : G w) : AC.AccC (nc w) (QΦ w) (AbigA (Ab w) (Dm mdecl)) (QB w) (QG w).
 Proof.
@@ -352,23 +459,23 @@ Proof.
   refine (acc_bodies _ mdecl.(ind_bodies) c
     (fun _ idecl X => AC.tagsum idecl.(ind_ctors) (fun _ cdecl X => QCT w X c cdecl) X) _
     (fun j idecl x => AC.selk idecl.(ind_ctors) (fun k cdecl =>
-       QTB w j k 0 (pushl (firstn np (qargs c cdecl)) junk) (ctel cdecl) (psnd x)) (pfst x))
+       QTB w j k 0 (pushl (firstn np (qargs c cdecl)) junk) (zt cdecl) (psnd x)) (pfst x))
     (fun j idecl x b => AC.selk idecl.(ind_ctors) (fun k cdecl =>
-       QTg w j k 0 (pushl (firstn np (qargs c cdecl)) junk) (ctel cdecl) (psnd x) b) (pfst x)) _).
+       QTg w j k 0 (pushl (firstn np (qargs c cdecl)) junk) (zt cdecl) (psnd x) b) (pfst x)) _).
   intros j idecl hj.
   refine (AC.acc_tagsum _ idecl.(ind_ctors) (fun _ cdecl X => QCT w X c cdecl) _
-    (fun k cdecl => QTB w j k 0 (pushl (firstn np (qargs c cdecl)) junk) (ctel cdecl))
-    (fun k cdecl => QTg w j k 0 (pushl (firstn np (qargs c cdecl)) junk) (ctel cdecl)) _).
+    (fun k cdecl => QTB w j k 0 (pushl (firstn np (qargs c cdecl)) junk) (zt cdecl))
+    (fun k cdecl => QTg w j k 0 (pushl (firstn np (qargs c cdecl)) junk) (zt cdecl)) _).
   intros k cdecl hk.
-  refine (acc_widen _ _ _ _ _ _ (AbigA_le _ _ _ (Dm_ge mdecl j idecl k cdecl hj hk)) _).
-  unfold QCT. apply (acc_guard _ (fun X => QTS w X _ _ (ctel cdecl))).
-  apply (QTS_acc w hw j idecl k cdecl _ hj hk (ctel cdecl) 0). intros i' d h. exact h.
+  refine (acc_widen _ _ _ _ _ _ (AbigA_le _ _ _ (Nat.le_trans _ _ _ (zt_le cdecl) (Dm_ge mdecl j idecl k cdecl hj hk))) _).
+  unfold QCT. apply (acc_guard _ (fun X => QTS w X _ _ (zt cdecl))).
+  apply (QTS_acc w hw j idecl k cdecl _ hj hk (zt cdecl) 0). intros i' d h. exact h.
 Qed.
 
 (** *** Smallness *)
 
 Context (hfs : forall w j idecl k cdecl i d X pv bs, G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
-     nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
+     nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
      Gp w pv -> #|bs| = i -> (forall b, In b bs -> b ∈ 𝕍 (nc w)) -> AC.TSp (nc w) X ->
      Qop w X (pushl bs (pushl pv junk)) d.(decl_type) ∈ 𝕍 (nc w)).
 
@@ -413,8 +520,8 @@ Context (hbodies : forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl -
 
 Lemma ctor_okQ j idecl k cdecl : nth_error mdecl.(ind_bodies) j = Some idecl ->
   nth_error idecl.(ind_ctors) k = Some cdecl ->
-  Sort.is_propositional idecl.(ind_sort) = false /\ qtel_ok np (ctel cdecl) = true /\
-  forallb qfree cdecl.(cstr_indices) = true.
+  Sort.is_propositional idecl.(ind_sort) = false /\ qtel_ok np (zt cdecl) = true /\
+  forallb qfree (zidx cdecl) = true.
 Proof.
   intros hj hk. have hb := hbodies j idecl hj. unfold qbody_ok in hb.
   apply andb_prop in hb. destruct hb as [hp hc].
@@ -564,7 +671,7 @@ Proof. intros j args x hx. exact (transpS (fun Z => x ∈ Z) (sym (QT_wa w _)) h
 
 Lemma interp_monoQ R R' w j idecl k cdecl i d γ K : G w ->
   nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d -> qfld K d.(decl_type) = true ->
+  nth_error (zt cdecl) i = Some d -> qfld K d.(decl_type) = true ->
   vfam_le_on G R R' -> vfam_le_on G R' QB_fam ->
   interp (gV g0 kn mdecl R) w γ d.(decl_type) ⊂ interp (gV g0 kn mdecl R') w γ d.(decl_type).
 Proof.
@@ -581,7 +688,7 @@ Qed.
 
 Lemma tsat_monoQ R R' w j idecl k cdecl (hj : nth_error mdecl.(ind_bodies) j = Some idecl)
   (hk : nth_error idecl.(ind_ctors) k = Some cdecl) (hw : G w) T : forall i K γ bs,
-  (forall i' d, nth_error T i' = Some d -> nth_error (ctel cdecl) (i + i') = Some d) ->
+  (forall i' d, nth_error T i' = Some d -> nth_error (zt cdecl) (i + i') = Some d) ->
   qtel_ok K T = true -> vfam_le_on G R R' -> vfam_le_on G R' QB_fam ->
   tsat (gV g0 kn mdecl R) w T γ bs -> tsat (gV g0 kn mdecl R') w T γ bs.
 Proof.
@@ -629,19 +736,18 @@ Lemma ptel_len : #|ptel mdecl| = np.
 Proof. unfold ptel. rewrite List.length_rev. exact hnpars. Qed.
 
 Lemma cind_eqQ R w cdecl pv bs : #|pv| = #|ptel mdecl| ->
-  qass_tel (ctel cdecl) = true -> #|bs| = #|ctel cdecl| -> forallb qfree cdecl.(cstr_indices) = true ->
-  cindices (gV g0 kn mdecl R) w mdecl cdecl pv bs ≡ map (interp g0 w (pushl bs (pushl pv junk))) cdecl.(cstr_indices).
+  qass_tel (zt cdecl) = true -> #|bs| = #|zt cdecl| -> forallb qfree (zidx cdecl) = true ->
+  cindices (gV g0 kn mdecl R) w mdecl cdecl pv bs ≡ map (interp g0 w (pushl bs (pushl pv junk))) (zidx cdecl).
 Proof.
-  intros hpl hc hcl hi. unfold cindices, penv.
-  rewrite (qtenv_ass _ _ (ptel mdecl) junk pv ptel_ass hpl) (qtenv_ass _ _ (ctel cdecl) _ bs hc hcl).
+  intros hpl hc hcl hi. unfold cindices, penv. refine (trans (zt_idx _ _ cdecl _ bs) _).
+  rewrite (qtenv_ass _ _ (ptel mdecl) junk pv ptel_ass hpl) (qtenv_ass _ _ (zt cdecl) _ bs hc hcl).
   exact (map_gV_qfree R w _ _ hi).
 Qed.
 
-Lemma ca_ctelQ cdecl (bs : list ZFSet) : qtel_ok np (ctel cdecl) = true ->
-  #|bs| ≡ context_assumptions cdecl.(cstr_args) -> #|bs| = #|ctel cdecl|.
+Lemma ca_ctelQ cdecl (bs : list ZFSet) : qtel_ok np (zt cdecl) = true ->
+  #|bs| ≡ context_assumptions cdecl.(cstr_args) -> #|bs| = #|zt cdecl|.
 Proof.
-  intros hT hl. apply nat_eqS_eq in hl. rewrite hl -context_assumptions_rev.
-  exact (qca_ass _ (qtel_ass _ _ hT)).
+  intros hT hl. apply nat_eqS_eq in hl. rewrite hl. exact (zt_ca cdecl).
 Qed.
 
 Lemma QB_closed : vfam_le_on G (blockΨ g0 kn mdecl QB_fam) QB_fam.
@@ -660,7 +766,7 @@ Proof.
   { rewrite ptel_len. rewrite List.length_firstn. unfold np. lia. }
   have hca := ca_ctelQ cdecl bs hT hlen.
   have hidx' := trans (sym (cind_eqQ QB_fam w cdecl _ bs hpl (qtel_ass _ _ hT) hca hci)) hidx.
-  have hliv := list_eqS_len _ _ hidx'. rewrite length_map List.length_skipn in hliv.
+  have hliv := list_eqS_len _ _ hidx'. rewrite length_map List.length_skipn zidx_len in hliv.
   assert (hqa : qargs (AC.fcode j args) cdecl ≡ args).
   { unfold qargs, AC.fcode. refine (trans (fequal (dec _) (psnd_pair _ _)) _).
     replace (np + #|cstr_indices cdecl|) with #|args| by (unfold np; lia). exact (dec_enc args). }
@@ -671,10 +777,10 @@ Proof.
   apply (AC.tagsum_intro _ _ _ k cdecl _ hk).
   unfold QCT.
   refine (transpS (fun qa => enc bs ∈ { e ϵ QTS w (QNT w) (qidx w cdecl (skipn np qa)) (pushl (firstn np qa) junk)
-     (ctel cdecl) ∣ psnd (AC.fcode j args) ≡ enc qa ∧ Gp w (firstn np qa) }) (sym hqa) _).
+     (zt cdecl) ∣ psnd (AC.fcode j args) ≡ enc qa ∧ Gp w (firstn np qa) }) (sym hqa) _).
   apply ZFincomp. split.
-  - refine (QTS_out QB_fam (QNT w) w _ (QB_h1 w) (QB_h2 w) (ctel cdecl) np _ bs hT hca _ _).
-    + unfold penv in hts. rewrite (qtenv_ass _ _ (ptel mdecl) junk _ ptel_ass hpl) in hts. exact hts.
+  - refine (QTS_out QB_fam (QNT w) w _ (QB_h1 w) (QB_h2 w) (zt cdecl) np _ bs hT hca _ _).
+    + unfold penv in hts. rewrite (qtenv_ass _ _ (ptel mdecl) junk _ ptel_ass hpl) in hts. exact (fstS (zt_tsat _ _ cdecl _ bs) hts).
     + exact hidx'.
   - split; [unfold AC.fcode; exact (psnd_pair _ _)|refine (hGp_in QB_fam w _ hw _ hpt); rewrite List.length_firstn; unfold np; lia].
 Qed.
@@ -689,7 +795,8 @@ Proof.
   split; [exact hl|split].
   - unfold penv in hs |- *. rewrite (qtenv_ass _ _ (ptel mdecl) junk pv ptel_ass hpl) in hs.
     rewrite (qtenv_ass _ _ (ptel mdecl) junk pv ptel_ass hpl).
-    exact (tsat_monoQ R R' w j idecl k cdecl hj hk hw (ctel cdecl) 0 np _ bs (fun i' d h => h) hT hR hRB hs).
+    apply (sndS (zt_tsat _ _ cdecl _ bs)). apply (fstS (zt_tsat _ _ cdecl _ bs)) in hs.
+    exact (tsat_monoQ R R' w j idecl k cdecl hj hk hw (zt cdecl) 0 np _ bs (fun i' d h => h) hT hR hRB hs).
   - refine (trans _ hi).
     exact (trans (cind_eqQ R' w cdecl pv bs hpl (qtel_ass _ _ hT) hca hci)
                  (sym (cind_eqQ R w cdecl pv bs hpl (qtel_ass _ _ hT) hca hci))).

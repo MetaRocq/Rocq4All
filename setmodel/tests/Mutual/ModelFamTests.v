@@ -313,7 +313,7 @@ Qed.
 
 Lemma t_hacc w j idecl k cdecl i d γ :
   nth_error t_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d ->
+  nth_error (zt cdecl) i = Some d ->
   AC.AccR 1 (fun X => Qop t_g0 t_kn t_mdecl w X γ d.(decl_type)) (t_Ab w) (t_B w j k i γ) (t_G w j k i γ).
 Proof.
   intros hj hk hi.
@@ -326,7 +326,7 @@ Qed.
 
 Lemma t_hfs w j idecl k cdecl i d X pv bs :
   nth_error t_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
+  nth_error (zt cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
   (forall b, In b bs -> b ∈ 𝕍 1) -> AC.TSp 1 X ->
   Qop t_g0 t_kn t_mdecl w X (pushl bs (pushl pv junk)) d.(decl_type) ∈ 𝕍 1.
 Proof.
@@ -415,7 +415,7 @@ Proof. intros z hz. apply inSetUnion. right. exact hz. Qed.
 
 Lemma ti_hacc w j idecl k cdecl i d γ :
   nth_error ti_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d ->
+  nth_error (zt cdecl) i = Some d ->
   AC.AccR 1 (fun X => Qop ti_g0 ti_kn ti_mdecl w X γ d.(decl_type)) (ti_Ab w) (ti_B w j k i γ) (ti_G w j k i γ).
 Proof.
   intros hj hk hi.
@@ -434,7 +434,7 @@ Qed.
 
 Lemma ti_hfs w j idecl k cdecl i d X pv bs :
   nth_error ti_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
+  nth_error (zt cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
   (forall b, In b bs -> b ∈ 𝕍 1) -> AC.TSp 1 X ->
   Qop ti_g0 ti_kn ti_mdecl w X (pushl bs (pushl pv junk)) d.(decl_type) ∈ 𝕍 1.
 Proof.

@@ -1862,12 +1862,12 @@ Qed.
 (** ** The block's fields, and its access data *)
 
 Definition allfields : list term :=
-  flat_map (fun idecl => flat_map (fun cdecl => map decl_type (ctel cdecl)) idecl.(ind_ctors)) mdecl.(ind_bodies).
+  flat_map (fun idecl => flat_map (fun cdecl => map decl_type (zt cdecl)) idecl.(ind_ctors)) mdecl.(ind_bodies).
 
 Definition fld (j k i : nat) : term :=
   match nth_error mdecl.(ind_bodies) j with
   | Some idecl => match nth_error idecl.(ind_ctors) k with
-    | Some cdecl => match nth_error (ctel cdecl) i with Some d => d.(decl_type) | None => tRel 0 end
+    | Some cdecl => match nth_error (zt cdecl) i with Some d => d.(decl_type) | None => tRel 0 end
     | None => tRel 0 end
   | None => tRel 0 end.
 
@@ -1876,7 +1876,7 @@ Definition qB w j k i γ := fB w (fld j k i) γ.
 Definition qG w j k i γ := fG w (fld j k i) γ.
 
 Lemma fld_in j idecl k cdecl i d : nth_error mdecl.(ind_bodies) j = Some idecl ->
-  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
   fld j k i = d.(decl_type) /\ In d.(decl_type) allfields.
 Proof.
   intros hj hk hi. unfold fld. rw hj hk hi. split; [reflexivity|].
@@ -1921,7 +1921,7 @@ Lemma block_hwa w : lvl (subst_instance_valuation (abstract_ind_instance mdecl) 
 Proof. destruct block_parts as [? ? ? ? ? ? h]. rw -lvl_subst_instance. now rw h. Qed.
 
 Lemma block_hacc w j idecl k cdecl i d γ : G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
-  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
   AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ d.(decl_type)) (qAb w) (qB w j k i γ) (qG w j k i γ).
 Proof.
   intros hw hj hk hi. destruct (fld_in j idecl k cdecl i d hj hk hi) as [ef hin].
@@ -1932,7 +1932,7 @@ Proof.
 Qed.
 
 Lemma block_hfs w j idecl k cdecl i d X pv bs : G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
-  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
   qGp w pv -> #|bs| = i -> (forall b, In b bs -> b ∈ 𝕍 (lvl w s0)) -> AC.TSp (lvl w s0) X ->
   Qop g0 kn mdecl w X (pushl bs (pushl pv junk)) d.(decl_type) ∈ 𝕍 (lvl w s0).
 Proof.
