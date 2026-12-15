@@ -38,7 +38,37 @@ let compare t=
  Stdlib.List.iter(fun k ->
   Stdlib.List.iter(fun amount -> require "lift/reference" (same (TemplateSyntaxSharing.shared_lift(nat amount)(nat k)t) (Ast.lift(nat amount)(nat k)t))) [0;1;3];
   Stdlib.List.iter(fun args -> require "subst/reference" (same (TemplateSyntaxSharing.shared_subst args (nat k)t) (Ast.subst args (nat k)t))) [ [];[literal 2];[rel 1;Rocq_tLambda(binder,sort,rel 3)];[pick atoms;pick shapes] ]) [0;1;3]
+(* Distinct substitutions can intentionally share a bucket. Check the
+   reference result on each miss and physical reuse on the next hit. *)
+let check_subst_buckets () =
+ let input = Rocq_tApp (Rocq_tVar (name 3), [rel 4; rel 65]) in
+ let prefix = [rel 1; rel 8; rel 3; rel 4] in
+ let left = prefix @ [literal 11] and right = prefix @ [literal 12] in
+ let hash args k = Syntax_sharing.subst_hash args (nat k) input in
+ require "argument tail collision" (hash left 0 = hash right 0);
+ require "deep cutoff collision" (hash left 64 = hash left 65);
+ Syntax_sharing.with_state (fun state ->
+   let calls = ref 0 in
+   let run args k =
+     let cutoff = nat k in
+     let reference = Ast.subst args cutoff input in
+     let result = Syntax_sharing.node_subst state args cutoff input
+       (fun () -> incr calls; reference) in
+     require "colliding substitution/reference" (same result reference);
+     result in
+   let a = run left 0 and b = run right 0 in
+   let c = run left 64 and d = run left 65 in
+   require "tail changes result" (not (same a b));
+   require "cutoff changes result" (not (same c d));
+   require "colliding keys all hit"
+     (a == run left 0 && b == run right 0 &&
+      c == run left 64 && d == run left 65 && !calls = 4);
+   let args () = [rel 3; rel 2] in
+   let e = run (args ()) 1 in
+   require "equal relative indices hit" (e == run (args ()) 1 && !calls = 5))
+
 let ()=
+ check_subst_buckets ();
  Stdlib.List.iter compare (atoms@shapes);
  Syntax_sharing.with_scope(fun()->for _=1 to 500 do compare(term 3) done);
  let universe_variable=Universes.Universe.make (Universes.Level.Rocq_lvar Datatypes.O,Datatypes.O) in

@@ -33,8 +33,23 @@ let lift state n k term compute =
  match Stdlib.List.find_opt (fun (t,n',k',_) -> t == term && equal_nat n n' && equal_nat k k') bucket with
  | Some (_,_,_,result) -> result
  | None -> let result=compute () in remember state state.lifts h (term,n,k,result);result
+
+(* Select a bucket using cached term hashes. Bound both walks so that
+   nested binders and long substitutions do not make hashing expensive.
+   The lookup below still checks the entire cutoff and argument list. *)
+let mix a b = ((a * 65599) lxor b) land max_int
+let rec cutoff_hash depth = function
+ | Datatypes.O -> depth
+ | Datatypes.S k -> if depth = 64 then depth else cutoff_hash (depth + 1) k
+let rec argument_hash acc remaining = function
+ | [] -> acc
+ | _ when remaining = 0 -> acc
+ | x :: xs -> argument_hash (mix acc (hash x)) (remaining - 1) xs
+let subst_hash arguments k term =
+ argument_hash (mix (hash term) (cutoff_hash 0 k)) 4 arguments
+
 let subst state arguments k term compute =
- let h=Hashtbl.hash_param 20 80 (hash term,k,arguments) in
+ let h = subst_hash arguments k term in
  let bucket=match Hashtbl.find_opt state.substs h with None->[]|Some(_,b)->b in
  match Stdlib.List.find_opt (fun (t,s,k',_) -> t == term && equal_nat k k' && same_arguments arguments s) bucket with
  | Some (_,_,_,result) -> result
@@ -231,7 +246,6 @@ let smart_node_fix = node_fix
 let smart_node_cofix = node_cofix
 let smart_node_array = node_array
 let smart_node_nat = node_nat
-let mix a b = ((a * 65599) lxor b) land max_int
 let rec nat_hash acc = function Datatypes.O -> acc | Datatypes.S n -> nat_hash (acc+1) n
 let rec node_hash depth t =
  let h x = Hashtbl.hash_param 8 32 x in
