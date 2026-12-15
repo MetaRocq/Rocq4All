@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config UnivConstraintType Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICUnivSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto ModelConstSmall ModelPCUICLemmas ModelSatClos ModelNestedAuto ModelContKind ModelContRedex ModelSigView.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto ModelConstSmall ModelPCUICLemmas ModelSatClos ModelNestedAuto ModelContKind ModelContRedex ModelSigView ZFLibrary ModelCaseAcc.
 
 
 (** * Pair fields of a nested block (run 271, T1)
@@ -27,6 +27,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto
 Module ModelPairField (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelSigView.ModelSigView Z C.
 Import L.
+Module CaseA := ModelCaseAcc.ModelCaseAcc Z.
 Set Default Goal Selector "!".
 
 Definition pair_view (md : mutual_inductive_body) : option (sort * sort * one_inductive_body) :=
@@ -283,6 +284,29 @@ Proof.
     unfold lvl. cbn. exact (uhit_val v u0 _ u (upset_sound v u0 φ hs) hu).
 Qed.
 
+(** Run 280: a finite union, the shared domain of the branches of a match. *)
+Fixpoint bigU (l : list ZFSet) : ZFSet := match l with [] => ∅ | x :: l => x ∪ bigU l end.
+
+Lemma bigU_sub x l : In x l -> x ⊂ bigU l.
+Proof.
+  induction l as [|y l IH]; [intros []|]. cbn [In bigU]. intros [<-|h] z hz.
+  - apply (sndS (inSetUnion _ _ z)). left. exact hz.
+  - apply (sndS (inSetUnion _ _ z)). right. exact (IH h z hz).
+Qed.
+
+Lemma bigU_small n l : (forall x, In x l -> x ∈ 𝕍 n) -> bigU l ∈ 𝕍 n.
+Proof.
+  induction l as [|y l IH]; intros h; [apply empty_in_univ|]. cbn [bigU].
+  apply setUnion_typing; [exact (h y (or_introl eq_refl))|]. apply IH. intros x hx. exact (h x (or_intror hx)).
+Qed.
+
+Lemma In_mapi_rec {T U} (f : nat -> T -> U) l j y : In y (mapi_rec f l j) -> exists k b, In b l /\ y = f k b.
+Proof.
+  revert j. induction l as [|b l IH]; intros j; [intros []|]. cbn [mapi_rec In]. intros [<-|h].
+  - exists j, b. split; [left; reflexivity|reflexivity].
+  - destruct (IH (S j) h) as [k [b' [h1 h2]]]. exists k, b'. split; [right; exact h1|exact h2].
+Qed.
+
 (** ** Variant fields of a block *)
 Section VBlock.
 Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body) (cs : list centry)
@@ -293,6 +317,8 @@ Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body) (cs : list ce
 Let blk := blkb kn mdecl cs s0 φ.
 Let stp := stepP kn mdecl cs s0 φ bf cdf cwalk.
 Let fz := field0b kn mdecl cs s0 φ bf cdf.
+
+Let dfb := dfreeb kn cs s0 φ bf cdf.
 
 Definition cblkb (a : term) : bool :=
   if blk a then true else match stp fz a with Some a' => blk a' | None => false end.
@@ -353,6 +379,11 @@ Definition issig (ind : inductive) : bool :=
   | None => false
   end.
 
+(** Run 280: a branch of a match component: a block field (after at most
+    one step, or a walk reaching one under [tUp]), or a small closed type. *)
+Definition brokb (b : term) : bool :=
+  if no_ind_occ kn b then dfb b else if cblkb' b then true else if stfree b then false else cwk b.
+
 Fixpoint vb (t : term) : bool :=
   match t with
   | tUp _ _ A => vb A
@@ -386,8 +417,19 @@ Fixpoint vb (t : term) : bool :=
       | None => false
       end
     else false
+  | tCase ci p c brs =>
+    (* run 280: a match on a free scrutinee whose branches are block
+       fields or small closed types ([brokb]) *)
+    if no_ind_occ kn c then if forallb (no_ind_occ kn) p.(pparams) then
+    if negb (Sort.is_propositional p.(psort)) then forallb (fun br => brokb br.(bbody)) brs
+    else false else false else false
   | _ => false
   end.
+
+(** The environment of a branch, read in [g0] (the scrutinee and the
+    parameters are free). *)
+Definition brenv w γ (ci : case_info) (p : predicate term) (c : term) (k : nat) (br : branch term) : nat -> ZFSet :=
+  ctx_env #|br.(bcontext)| (g0.(g_branch) ci.(ci_ind) k p.(puinst) w (map (interp g0 w γ) p.(pparams)) (interp g0 w γ c)) γ.
 
 Section W.
 Context (w : valuation).
@@ -408,6 +450,7 @@ Fixpoint vA (t : term) : ZFSet :=
   | tInd ind _ [A; B] =>
     if issig ind then match B with tLambda _ _ _ _ _ body => cA (vA body) body | _ => ∅ end
     else AC.tsumS (cA (vA A) A) (cA (vA B) B)
+  | tCase _ _ _ brs => bigU (map (fun br => cA ∅ br.(bbody)) brs)
   | _ => ∅
   end.
 
@@ -421,6 +464,8 @@ Fixpoint vB (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet :=
       | _ => fun _ => ∅
       end
     else fun y => AC.tinj (cB (vB A γ) A γ (pfst (pdec y))) (cB (vB B γ) B γ (psnd (pdec y)))
+  | tCase ci p c brs => fun y => case_sel (interp g0 w γ c)
+      (mapi (fun k br => cB (fun _ => ∅) br.(bbody) (brenv w γ ci p c k br) y) brs)
   | _ => fun _ => ∅
   end.
 
@@ -435,6 +480,8 @@ Fixpoint vG (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet -> ZFSet :=
       end
     else fun y p => AC.pick (pfst p) (cG (vG A γ) A γ (pfst (pdec y)) (psnd p))
                                       (cG (vG B γ) B γ (psnd (pdec y)) (psnd p))
+  | tCase ci p c brs => fun y q => case_sel (interp g0 w γ c)
+      (mapi (fun k br => cG (fun _ _ => ∅) br.(bbody) (brenv w γ ci p c k br) y q) brs)
   | _ => fun _ _ => ∅
   end.
 End W.
@@ -531,6 +578,17 @@ Proof. intros h. unfold Qop. cbn [interp gV g_ind]. rw h. reflexivity. Qed.
 Lemma Qop_tUp w X γ s s' A : Qop g0 kn mdecl w X γ (tUp s s' A) = Qop g0 kn mdecl w X γ A.
 Proof. exact (eq_trans (eq_sym (Qop_up g0 kn mdecl w X γ (tUp s s' A))) (Qop_up g0 kn mdecl w X γ A)). Qed.
 
+(** Run 280: a match on a free scrutinee, with free parameters. *)
+Lemma Qop_case w X γ ci p c brs : no_ind_occ kn c -> forallb (no_ind_occ kn) p.(pparams) ->
+  Sort.is_propositional p.(psort) = false ->
+  Qop g0 kn mdecl w X γ (tCase ci p c brs) ≡
+  case_sel (interp g0 w γ c) (mapi (fun k br => Qop g0 kn mdecl w X (brenv w γ ci p c k br) br.(bbody)) brs).
+Proof.
+  intros hc hp hps. unfold Qop at 1. rewrite interp_tCase hps.
+  refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ (map_free g0 kn mdecl w (RX X) γ _ hp) (Qop_free g0 kn mdecl w X γ c hc)) _).
+  reflexivity.
+Qed.
+
 Lemma vb_ind_inv ind u A B : vb (tInd ind u [A; B]) ->
   exists md idecl, (inductive_mind ind == kn) = false /\ inductive_ind ind = 0 /\
     bf (inductive_mind ind) = Some md /\ md.(ind_bodies) = [idecl] /\
@@ -574,19 +632,6 @@ Proof.
       exists md, idecl; split; [reflexivity|split; [exact e2|split; [reflexivity|split; [exact hb|split; [assumption|split; [assumption|]]]]]]; right; exists sA, s1, s2, sB;
       repeat split; assumption
     end.
-Qed.
-
-Lemma vb_small w (hw : G w) X γ t : vb t -> Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0).
-Proof.
-  induction t; try discriminate.
-  - cbn [vb]. intros h. rw Qop_tUp. exact (IHt h).
-  - destruct args as [|A [|B [|]]]; try discriminate. intros h.
-    rename ui into u.
-    destruct (vb_ind_inv _ _ _ _ h) as [md [idecl [e1 [e2 [e3 [hb [e5 [e6 _]]]]]]]].
-    rw Qop_ind_ne //. destruct ind as [m j]. cbn in e2, e3. subst j.
-    have hs := hbsm m md 0 idecl u w (map (Qop g0 kn mdecl w X γ) [A; B]) e3 ltac:(rw hb; reflexivity) e5 hw.
-    refine (univ_le_incl _ _ hs). have hl := lvl_leqcb_spec _ _ _ e6 w (hGφ w hw).
-    unfold lvl in hl |- *. rw subst_instance_sort_val' in hl. exact hl.
 Qed.
 
 Definition X0 : ZFSet -> ZFSet := fun _ => ∅.
@@ -645,6 +690,49 @@ Proof.
   intros X _. rewrite ed (Qop_up g0 kn mdecl w X γ a'). reflexivity.
 Qed.
 
+
+(** Run 280: the branches of a match component. *)
+Lemma brok_acc w (hw : G w) γ b : brokb b ->
+  AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ b) (cA w ∅ b) (cB w (fun _ => ∅) b γ) (cG w (fun _ _ => ∅) b γ).
+Proof.
+  unfold brokb, cA, cB, cG. intros h. destruct (no_ind_occ kn b) eqn:hn.
+  - exact (qacc_free g0 kn mdecl (lvl w s0) w γ b hn).
+  - destruct (cblkb' b) eqn:hb.
+    + destruct (cpick_spec b hb) as [h1 h2].
+      refine (AccR_ext_T _ _ _ _ _ _ _ (field_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ (cblkb_field _ h1))).
+      intros X _. rewrite (h2 w X γ). reflexivity.
+    + destruct (stfree b) eqn:hf; [discriminate|]. rw h. exact (cwk_acc w hw γ b h).
+Qed.
+
+Lemma brok_small w (hw : G w) X γ b : brokb b -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ b ∈ 𝕍 (lvl w s0).
+Proof.
+  unfold brokb. intros h hX. destruct (no_ind_occ kn b) eqn:hn.
+  - exact (dfreeb_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf hGφ hbf hbsm hcf w hw X γ b h).
+  - destruct (cblkb' b) eqn:hb; [exact (cblkb'_small w hw X γ b hb hX)|].
+    destruct (stfree b); [discriminate|]. exact (cwk_small w hw X γ b h hX).
+Qed.
+
+Lemma vb_small w (hw : G w) X γ t : vb t -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0).
+Proof.
+  revert γ. induction t; intros γ; try discriminate.
+  - cbn [vb]. intros h hX. rw Qop_tUp. exact (IHt γ h hX).
+  - destruct args as [|A [|B [|]]]; try discriminate. intros h _.
+    rename ui into u.
+    destruct (vb_ind_inv _ _ _ _ h) as [md [idecl [e1 [e2 [e3 [hb [e5 [e6 _]]]]]]]].
+    rw Qop_ind_ne //. destruct ind as [m j]. cbn in e2, e3. subst j.
+    have hs := hbsm m md 0 idecl u w (map (Qop g0 kn mdecl w X γ) [A; B]) e3 ltac:(rw hb; reflexivity) e5 hw.
+    refine (univ_le_incl _ _ hs). have hl := lvl_leqcb_spec _ _ _ e6 w (hGφ w hw).
+    unfold lvl in hl |- *. rw subst_instance_sort_val' in hl. exact hl.
+  - lazymatch goal with |- context [tCase ?a ?b ?d ?e] => rename a into ci', b into p', d into c', e into brs' end.
+    cbn [vb]. intros h hX. rename ci' into ci, p' into p, c' into c, brs' into brs.
+    destruct (no_ind_occ kn c) eqn:hc; [|discriminate].
+    destruct (forallb (no_ind_occ kn) p.(pparams)) eqn:hp; [|discriminate].
+    destruct (Sort.is_propositional p.(psort)) eqn:hps; [discriminate|].
+    refine (transpS (fun z => z ∈ 𝕍 (lvl w s0)) (sym (Qop_case w X γ _ p c brs hc hp hps)) _).
+    apply CaseA.small_case_sel_gen. intros y hy. destruct (In_mapi_rec _ _ _ _ hy) as [k [br [hin ->]]].
+    exact (brok_small w hw X _ _ (proj1 (forallb_forall _ _) h br hin) hX).
+Qed.
+
 Lemma comp_par w (hw : G w) X γ a S : compb (fun _ => vb a) a ->
   (no_ind_occ kn a = false -> stfree a = false -> 𝕍 (lvl w s0) ⊂ S) ->
   AC.TSp (lvl w s0) X ->
@@ -685,7 +773,7 @@ Proof.
   unfold compb. intros hc hn hf hX. rw hn in hc. destruct (cblkb' a) eqn:hb.
   - exact (cblkb'_small w hw X γ a hb hX).
   - rw hf in hc. destruct (cwk a) eqn:hk; [exact (cwk_small w hw X γ a hk hX)|].
-    exact (vb_small w hw X γ a hc).
+    exact (vb_small w hw X γ a hc hX).
 Qed.
 
 (** Run 275: the function part of a dependent pair, read at [X] or at
@@ -725,6 +813,23 @@ Proof.
   destruct t; try discriminate.
   1: { cbn [vb vA vB vG]. intros h. refine (AccR_ext_T _ _ _ _ _ _ _ (vb_acc w hw γ _ h)).
         intros X _. rewrite (Qop_tUp w X γ). reflexivity. }
+  2: { (* run 280: a match component *)
+    lazymatch goal with |- context [tCase ?a ?b ?d ?e] => rename a into ci', b into p', d into c', e into brs' end.
+    cbn [vb]. intros h. rename ci' into indn, p' into p, c' into c, brs' into brs.
+    destruct (no_ind_occ kn c) eqn:hc; [|discriminate].
+    destruct (forallb (no_ind_occ kn) p.(pparams)) eqn:hp; [|discriminate].
+    destruct (Sort.is_propositional p.(psort)) eqn:hps; [discriminate|].
+    cbn [vA vB vG].
+    refine (AccR_ext_T _ (fun X => case_sel (interp g0 w γ c)
+      (mapi (fun k br => Qop g0 kn mdecl w X (brenv w γ indn p c k br) br.(bbody)) brs)) _ _ _ _
+      (fun X _ => sym (Qop_case w X γ indn p c brs hc hp hps)) _).
+    refine (CaseA.acc_case_mapi (mk_branch [] (tRel 0)) (lvl w s0) (interp g0 w γ c) brs
+      (fun k br X => Qop g0 kn mdecl w X (brenv w γ indn p c k br) br.(bbody)) _
+      (fun k br => cB w (fun _ => ∅) br.(bbody) (brenv w γ indn p c k br))
+      (fun k br => cG w (fun _ _ => ∅) br.(bbody) (brenv w γ indn p c k br)) _).
+    intros k hk. have hin := @nth_In _ k brs (mk_branch [] (tRel 0)) hk.
+    refine (AccR_weakA _ _ _ _ _ _ (bigU_sub _ _ (in_map (fun br => cA w ∅ br.(bbody)) _ _ hin)) _).
+    exact (brok_acc w hw _ _ (proj1 (forallb_forall _ _) h _ hin)). }
   rename ui into u. destruct args as [|A [|B [|]]]; try discriminate. intros h.
   have h' := h. destruct (vb_ind_inv _ _ _ _ h') as [md [idecl [e1 [e2 [e3 [_ [_ [_ hk]]]]]]]].
   destruct hk as [[sA [sB [hi [e4 [hsA [hsB [hcA hcB]]]]]]]|[sA [s1 [s2 [sB [hi [e4 [hA hB]]]]]]]].
@@ -802,6 +907,8 @@ Fixpoint vA_small w (hw : G w) t {struct t} : vA w t ∈ 𝕍 (lvl w s0).
 Proof.
   destruct t; cbn [vA]; try apply empty_in_univ.
   1: exact (vA_small w hw t).
+  2: { apply bigU_small. intros x hx. apply in_map_iff in hx. destruct hx as [br [<- _]].
+       exact (cA_small w hw _ _ (empty_in_univ _)). }
   destruct args as [|A [|B [|]]]; try apply empty_in_univ.
   destruct (issig ind).
   - destruct B; try apply empty_in_univ. exact (cA_small w hw _ _ (vA_small w hw _)).
@@ -835,10 +942,10 @@ Qed.
 Lemma vbs_small w (hw : G w) X γ b : vbs b -> AC.TSp (lvl w s0) X ->
   Qop g0 kn mdecl w X γ b ∈ 𝕍 (lvl w s0).
 Proof.
-  unfold vbs. destruct (vb b) eqn:h0; [intros _ _; exact (vb_small w hw X γ b h0)|].
+  unfold vbs. destruct (vb b) eqn:h0; [intros _ hX; exact (vb_small w hw X γ b h0 hX)|].
   destruct (stp vb (strip_up b)) as [b'|] eqn:e; [|discriminate]. intros h hX.
   refine (@eq_sind _ _ (fun z => z ∈ 𝕍 (lvl w s0)) _ _ (Qop_up g0 kn mdecl w X γ b)).
-  refine (sub_small _ _ _ _ (vb_small w hw X γ b' h)). intros x hx.
+  refine (sub_small _ _ _ _ (vb_small w hw X γ b' h hX)). intros x hx.
   exact (fstS (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ _ _ e X hX x hx)).
 Qed.
 
@@ -935,7 +1042,7 @@ Qed.
 
 Lemma vf0_small w (hw : G w) X γ t : vf0 t -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0).
 Proof.
-  unfold vf0. destruct (vb t) eqn:hv; [intros _ _; exact (vb_small w hw X γ t hv)|].
+  unfold vf0. destruct (vb t) eqn:hv; [intros _ hX; exact (vb_small w hw X γ t hv hX)|].
   exact (vc_small w hw X γ t).
 Qed.
 
