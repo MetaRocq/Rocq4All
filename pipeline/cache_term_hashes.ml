@@ -196,6 +196,13 @@ let share_lengths items =
  | _ -> false in
  if not (Stdlib.List.exists is_length items) then items else
  items @ Parse.implementation (Lexing.from_string {|
+   (* In check mode compare every successor directly. Polymorphic
+      comparison of these unary chains can dominate a large proof. *)
+   let rec same_unary_length a b =
+     match a, b with
+     | O, O -> true
+     | S x, S y -> same_unary_length x y
+     | _ -> false
    let shared_lengths =
      let a = Array.make 1025 O in
      for i = 1 to Array.length a - 1 do a.(i) <- S a.(i-1) done;
@@ -206,7 +213,7 @@ let share_lengths items =
      let n = Stdlib.List.length xs in
      if Ln_replay_policy.small_index (Array.length shared_lengths - 1) n then
        let answer = shared_lengths.(n) in
-       if index_mode = Some "check" && answer <> length xs then
+       if index_mode = Some "check" && not (same_unary_length answer (length xs)) then
          failwith "native length mismatch";
        answer
      else length xs
