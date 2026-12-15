@@ -16543,7 +16543,8 @@ replay, `ROCQ4ALL_LN_HEAD_MEMO=check` to recompute each hit, or
 
 ## Proof of recent-node reuse in the native interner
 
-The default interner checks the recent weak slot first. On a miss it
+With `ROCQ4ALL_BOUNDED_INTERN=1`, the interner checks the recent weak
+slot first. On a miss it
 probes at most 24 consecutive positions in a second weak array of
 2,097,152 entries. Each position has a separate nonnegative hash tag.
 A negative tag indicates an unused slot. A collected payload keeps its
@@ -16570,15 +16571,15 @@ extraction in `RecentInternExtract.v`. The collision tests exercise wraparound,
 collection before a live entry, overflow and rejection of an unequal
 overflow result.
 
-Set `ROCQ4ALL_BOUNDED_INTERN=0` to use the previous recent-slot and
-weak-table implementation. Its `from_empty` theorem proves equality of
+By default the checker uses the recent-slot and weak-table implementation
+without allocating the secondary table. Its `from_empty` theorem proves equality of
 representatives and backing tables for the same modeled collection
 schedule. `different_gc_schedules` proves equality of keys across schedules.
 
 ## Translation-local Lean name sharing
 
 `LeanTranslate.name_key_shared` still receives an exact reference
-computation. During a Template-first translation a local table also
+computation. With `ROCQ4ALL_LEAN_NAMES=1`, a translation-local table also
 accepts equal sequences of immutable name components. The extracted
 `LeanQuotient.name_eqb` compares the numeric or string constructor and
 its contents at every position. `DeclarationIndexExtract.reuse_name_key`
@@ -16587,9 +16588,9 @@ this comparison. A hash collision alone never authorizes reuse.
 
 The native implementation trusts immutable keys and a dynamically
 scoped table restored on return or exception. It clears the table before
-inserting past 524,288 entries. Outside this scope it retains weak
-physical-name sharing. Set `ROCQ4ALL_LEAN_NAMES=0` to use the older path
-throughout or `ROCQ4ALL_LEAN_NAMES=check` to render and compare every hit.
+inserting past 524,288 entries. The default is weak physical-name sharing,
+which also applies outside this scope. Set `ROCQ4ALL_LEAN_NAMES=check`
+to enable the scope and render and compare every hit.
 
 ## Addendum 2026-12-11: symbol index hook in the Lean translator (NEW TRUST, accepted by the user)
 

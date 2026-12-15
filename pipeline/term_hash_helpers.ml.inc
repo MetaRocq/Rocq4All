@@ -169,8 +169,8 @@ let cached_reference node =
 (* Occupancy is independent of weak liveness. After collection probing
    continues past the old tag. A reset invalidates all slots by clearing
    the tags, so the weak payloads need no separate clearing pass. *)
-let cached_probe_mode = Sys.getenv_opt "ROCQ4ALL_BOUNDED_INTERN"
-let cached_probe_count = if cached_probe_mode = Some "0" then 0 else Recent_intern.slots_count
+let cached_probe_enabled = Sys.getenv_opt "ROCQ4ALL_BOUNDED_INTERN" = Some "1"
+let cached_probe_count = if cached_probe_enabled then Recent_intern.slots_count else 0
 let cached_tags = Array.make cached_probe_count (-1)
 let cached_payloads = Weak.create cached_probe_count
 let cached_first h =
@@ -203,7 +203,7 @@ let cached_bounded node =
  cached_probe node h (cached_first h) recent ()
 
 let cached_intern_exact =
- if cached_probe_mode = Some "0" then cached_reference else cached_bounded
+ if cached_probe_enabled then cached_bounded else cached_reference
 
 (* The bounded structural hash of a Peano index loses its value once the
    successor chain exceeds the traversal limit. Reuse the support bound
