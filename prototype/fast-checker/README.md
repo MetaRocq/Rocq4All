@@ -23,6 +23,8 @@
 
 ## Optimized native replay
 
+See the [one-worker Mathlib comparison](../../tools/benchmarks/mathlib-guard-20261215/README.md) with the experimental GRH driver.
+
 The fast build applies the optimizations from the GRH experiments to a
 private copy of the current extraction. The ordinary pipeline stays separate.
 The native changes include the following.
