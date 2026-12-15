@@ -1,0 +1,12 @@
+     = [("typing", true, true, false, true, true, true, true, true);
+        ("convSpec0", true, true, false, true, true, true, true, true);
+        ("term", true, true, true, true, true, true, true, true)]
+     : list
+         ((((((((string × bool) × bool) × bool) × bool) × bool) × bool)
+           × bool)
+          × bool)
+Finished transaction in 1029.56 secs (1027.723u,1.671s) (successful)
+     = (true, false, 28)
+     : (bool × bool) × nat
+Finished transaction in 110.475 secs (110.387u,0.07s) (successful)
+timeout ${2:-900} rocq c $FL -R tests-long "" tests-long/R285$1.v  1148.08s user 3.27s system 99% cpu 19:11.54 total

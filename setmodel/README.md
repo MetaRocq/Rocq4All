@@ -358,6 +358,16 @@ and runs 211-224 reorganised the development. No work on acceptance is in
 progress; see [`NESTED_MODEL_HANDOFF.md`](NESTED_MODEL_HANDOFF.md) (the
 "RESUME HERE" blocks of runs 205-210) for the state and the open decisions.
 
+**What the nested field counts mean (run 285).** Counts such as "typing
+228/229" or "convSpec0 661/661" in the run notes count only the fields that
+pass `tfield_okb`. They do not mean the block is accepted. The block check
+`vblock_okbT` also checks `qbody_ok`, the parameter telescope, `npars`, the
+sort and the instance. Since run 285 those other parts are true for `typing`
+and convSpec0: value parameters are handled by `psmallb`, and let-in
+constructor fields by the proved ζ-expansion `zt`. A block is accepted only
+when `env_chk` returns `(true, true, _)`. On the `typing` environment it still
+returns `(true, false, 28)`; see `design/R285-block-params-lets.md`.
+
 ## Building and testing
 
 From `setmodel/` (the environment needs the `template` plugin on

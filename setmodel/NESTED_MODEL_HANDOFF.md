@@ -1,3 +1,18 @@
+**RESUME HERE (run 285, 2026-12-15).** Base 885101f15 (run 284). **T1 (value parameters) and T2 (let-in constructor fields) landed. `typing` and convSpec0 now pass every part of `vblock_okbT` outside the fields [m]. T3 (convSpec0 registration) was not started.**
+- Commits (author tabareau, no trailer):
+  - c193b0497 T1: `psmallb` in ModelTupleField replaces `qsortsb` in `vblock_okbT`. A parameter is accepted if it is a sort, or a kn-free type passing `tfield_okb`, or a Π-telescope of those (`pi_subgb`) whose leaf sort is ≤ s0 by `lvl_leb` or `lvl_leqcb φ`. Soundness comes from `pfsb_sound`/`psmallb_sound` and `tsat_sortsg`. `hGp_in`/`block_hGp_in`/`vblock_hGp_in` gain a `G w` hypothesis.
+  - dcf20339e T2: a proved ζ-expansion in ModelNestedGen (`zeta_tel`, `zeta_sem`, `zt`, `zidx`, `zt_tsat`, `zt_idx`, `zt_ca`). Section QN, `qbody_ok` and NestedAuto `allfields`/`fld` use `zt cdecl`/`zidx cdecl`. It is the identity on let-free telescopes.
+  - docs.
+- Measurements [m] (design/r285/M1, M2): after T2, every column of the P8 table is true for typing, convSpec0 and term. env_chk φ tyenv = (true, false, 28) in about 110 s, unchanged.
+- What the counts mean: "typing 228/229" counts fields only; typing is still NOT an accepted block (1 field fails). Whether `vblock_okbT convSpec0` is fully true depends on all of its (ζ-expanded) fields passing. That was not evaluated as a whole (whole-scan ban). It is inferred true [i] from run 284's 661/661 plus Q4, where all ζ-expanded fields of the let constructors pass.
+- Next: R284 note "Next" item 3 (convSpec0 registration) with option (b) for `hpart`. See design/R285-block-params-lets.md.
+- Verification [m]:
+  - make, -q and tests are all 0; coverage is clean.
+  - PA10, PANI and Root (1878 lines) are identical.
+  - coredep 18/0, mutualdep 54/0, pipelinedep 0.
+  - perf (3 rounds, o=120): chain total +0.7%; max ModelSatLvl +2.7%.
+- Long tests: not run (user request).
+
 **RESUME HERE (run 284, 2026-12-15).** Base 5942a6288 (run 283). **T1 step 1 landed (`vmd` in theories) and step 2 partially (field simulation `vt_sim`, instantiations `vinst_self`/`vinst_full`; `hpart` is semantically false without typed parameters, see R284 note). T1 steps 2-5, T2 (env_model instance) did NOT land: `env_chk = (true,true,_)` is NOT reachable by registering convSpec0 alone** (design/R284-virtual-member.md).
 - Commits (author tabareau, no trailer):
   - 62908c344 T1 step 1: `theories/Mutual/ModelVirtualMember.v` (`vt`/`vlamp`/`vmd`, generic in `p1`; no β of original redexes; `vmd_fields_okb`). P5 [m]: its fields equal the P4 probe's (661), which pass `tfield_okb` (r283 + P4).

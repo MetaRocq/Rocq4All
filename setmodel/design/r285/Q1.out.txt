@@ -1,0 +1,10 @@
+     = [("checker_flags[]", true, true, true);
+        ("GuardChecker[]", true, true, true)]
+     : list (((string × bool) × bool) × bool)
+     = [("checker_flags[]", true, true, true);
+        ("GuardChecker[]", true, true, true);
+        ("Π(global_env_ext).Π(context).Π(term[]).Π(term[]).S", true, false,
+         false);
+        ("global_env_ext", true, true, true); ("context", true, true, true)]
+     : list (((string × bool) × bool) × bool)
+timeout ${2:-900} rocq c $FL -R tests-long "" tests-long/R285$1.v  84.03s user 4.16s system 99% cpu 1:28.21 total
