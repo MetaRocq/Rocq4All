@@ -1,3 +1,22 @@
+**RESUME HERE (run 275, 2026-12-15).** Base 6f1e98694 (runs 273+274 pushed). **T1 landed: typing 222 → 226/229 [m]. convSpec0 661/661, term 63/63 and the 28 registrations are unchanged. T2 and T3 did NOT land: each ended with three attempts and the failing goals quoted. T4 and T5 were not attempted.** Note: design/R275-sigt-stfree.md; measurements in design/r275/.
+- Commits (author tabareau, no trailer):
+  - 0375ad411 T1:
+    - ModelSigView now sits below ModelPairField; `pval`/`pdec`/`acc_img2` moved there verbatim. New `acc_sigimg`.
+    - `vb`/`vA`/`vB`/`vG` gain a sigT case (body read under the binder; `lam_par`).
+    - A new `hsig` Context in VBlock/NB, and a premise of `nested_shape_gen` (auto: discriminate; autoc: `bf_of_sig`).
+    - `stfree` (a component whose walk reaches a block-free term counts as constant) in compb/sortokc/lvokc/cA/cB/cG.
+    - Statement list: design/r275/stmts-T1.txt.
+  - docs: the note, design/r275, this block.
+- Perf [m]: ModelPairField +3.9%, Shape +1.8%, ShapeC +0.9%, protected files and Born* within ±1.4%. env_chk 101.9 s quiet (run 274: 86–92 s), a regression that was not addressed.
+- Verification [m]: make/real-all/tests 0, coverage clean, PA10/PANI identical, coredep 18/0, mutualdep 50/0, pipelinedep 0, Root identical. Long tests exit 0 (1894 s).
+- Residual [m]:
+  - case_side_conditions (args-occ: args 1 and 2 both mention the block);
+  - case_branch_typing (unregistered: p1=0 fails pi_okgb, p1=1/2 fail the All2i prod/let field);
+  - convSpec0 (unregistered).
+- DECISION NEEDED (T2/T3): `acc_comp2` needs data at one position that are uniform in the other family. Registrations (`ccompG`) give data `cg_B idx` that depend on all other parameters (goals in design/r275/T2-attempts.*). Options:
+  - (a) a registration over a SET of positions, field-wise (each field mentions at most one of them; this works for case_side_conditions but not for case_branch_typing, whose single All2i field mentions both);
+  - (b) inlining non-recursive one-constructor inductives as an n-ary `pair_sem`, followed by β inside the container argument.
+
 **RESUME HERE (run 274, 2026-12-15).** Base 8a961511b (run 273) on ff5dfd83b. **T0 (walk repair plus perf fix), T1(a) and T1(b) part 1 (sigT view) landed. Counts are unchanged [m]: typing 222/229, convSpec0 661/661, term 63/63, 28 registrations. T2–T4 were not attempted.**
 - Commits (author tabareau, no trailer):
   - b78bf083b T0: new `theories/Mutual/ModelWalk.v`.

@@ -1,0 +1,35 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ZFLibrary ModelSets ModelAccess ModelParamAcc.
+
+Module Att (Import Z : IZFU).
+Module PA := ModelParamAcc.ModelParamAcc Z.
+Import PA PA.AC PA.AC.L.
+
+(* What a registration of [case_side_conditions] gives today, at p1=1 and
+   at p1=2: a ccompG whose data depend on the values [idx] of the other
+   parameters, here abstracted to the other family. *)
+Section A.
+Context (n : nat) (Θ : (ZFSet -> ZFSet) -> (ZFSet -> ZFSet) -> ZFSet -> ZFSet)
+  (AX AY : ZFSet) (BX BY : (ZFSet -> ZFSet) -> ZFSet -> ZFSet -> ZFSet)
+  (gX gY : (ZFSet -> ZFSet) -> ZFSet -> ZFSet -> ZFSet -> ZFSet)
+  (cc1 : forall Y, TSp n Y -> AccC n (fun X => Θ X Y) AX (BX Y) (gX Y))
+  (cc2 : forall X, TSp n X -> AccC n (Θ X) AY (BY X) (gY X)).
+
+(* Attempt 1 (route of the brief): [jacc_of_sep] with the registration
+   data, read at one fixed value of the other family. *)
+Lemma att1 X0 Y0 : JAcc n Θ AX AY (BX Y0) (BY X0) (gX Y0) (gY X0).
+Proof.
+  apply jacc_of_sep.
+  - intros Y hY. Show. Fail exact (cc1 Y hY). Abort.
+
+(* Attempt 2: a single registered position (p1=1) whose index contains
+   the second reading [Ψ2 X] of the hole: the data then move with X. *)
+Context (Ψ2 : (ZFSet -> ZFSet) -> ZFSet -> ZFSet) (hm2 : Maps n Ψ2).
+Definition X0 : ZFSet -> ZFSet := fun _ => ∅.
+Lemma att2 j : AccR n (fun X => Θ X (Ψ2 X) j) AX (BX (Ψ2 X0) j) (gX (Ψ2 X0) j).
+Proof.
+  intros X hX x hx.
+  destruct (cc1 (Ψ2 X) (hm2 X hX) j X hX x hx) as [hB [hg hc]].
+  split. 2: split. Show. Fail exact hB. Abort.
+End A.
+End Att.

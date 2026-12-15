@@ -1,0 +1,16 @@
+unregistered source: pipeline/LNReplayExtract.v
+unregistered source: pipeline/LNReplayInstances.v
+unregistered source: pipeline/LNReplayPolicy.v
+unregistered source: pipeline/RecentIntern.v
+unregistered source: pipeline/RecentInternExtract.v
+PA10: identical
+PANI: identical
+core files checked: 18  with Mutual/Nested deps: 0
+mutual files checked: 50  with Instance/Nested deps: 0
+nested top-level files checked: 75  pipeline files: 218  top-level files with Pipeline deps: 0
+load end: 1.15 1.19 1.08
+Root Consistency Check+PA: identical (1878 lines)
+real-all -q: 0
+
+[exited with code 0]
+long tests: exit 0, 1894 s (11 files compiled)
