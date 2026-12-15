@@ -26,8 +26,8 @@ Record RecursionSpecification {cf : checker_flags}
   template_guard : TemplateGuardChecker;
   (** Required by the following correspondence contract. *)
   positivity_pcuic_stable : @PositivityStable pc;
-  guard_template_coincides :
-    @TemplateGuardCoincide cf gc pc
+  guard_template_correspondence :
+    @TemplateGuardCorrespondence cf gc pc
       positivity_pcuic_stable template_guard;
 
   (** The full PCUIC guard preservation contract. *)

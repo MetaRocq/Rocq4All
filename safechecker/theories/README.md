@@ -213,7 +213,7 @@ typing ([`setmodel/`](../../setmodel/README.md)).
 
 The direct checker runs the Template guard it is given (`TemplateGuardChecker`,
 [`TemplateGuardSpecification.v`](TemplateGuardSpecification.v)), related to the PCUIC
-guard by `TemplateGuardCoincide` and, for the obligations,
+guard by `TemplateGuardCorrespondence` on typed recursive blocks and, for the obligations,
 `TemplateGuardObligations` (`template_guard_obligations_none` for a PCUIC guard
 without obligations). The extracted checker runs at `accept_all_guard` with
 `direct_unguarded_template_guard`
@@ -223,6 +223,12 @@ decides `wf_fixpoint` and `wf_cofixpoint` on the Template block;
 `accept_all_guard` given `Property1`, and `direct_unguarded_environment_correct`
 states the checker's soundness for this run. There is no structural Template
 guard yet; a consistency corollary for the checker's runs is a follow-up.
+
+The partial environment checker `run_template_kernel_environment_with`
+takes a Template guard and a positivity check. Its soundness and completeness
+theorems relate those checks to the corresponding PCUIC typing parameters.
+The SyntacticPositivity and ElimGuard instance lives in
+[`SyntacticElimGuardSafeChecker.v`](../../recursion/theories/GuardCondition/ElimGuard/SyntacticElimGuardSafeChecker.v).
 
 ## Validation
 

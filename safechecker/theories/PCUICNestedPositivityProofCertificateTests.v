@@ -284,11 +284,7 @@ Proof.
    rw (closedu_subst_instance_univ [] s closed) in typed. exact typed.
  - reflexivity.
  - constructor.
- - change(comparison_positive_constructor (cumulSpec0 typing) Σ kn
-    (cycle_block(cycle_body(mkInd kn 0)s rel)) 0 []
-    (tInd(mkInd kn 0)(abstract_ind_instance(cycle_block(cycle_body(mkInd kn 0)s rel)))[])).
-   constructor. constructor.
- - exact I.
+ - constructor.
 Qed.
 Lemma cycle_N_body_wf Σ kn :
  on_ind_body (lift_typing typing) Σ kn
@@ -331,6 +327,9 @@ Proof.
  - reflexivity.
  - vm_compute; reflexivity.
  - cbn. lia.
+ - right. constructor; [|constructor].
+   constructor; [apply cpc_outer_conclusion; constructor|].
+   constructor; [apply cpc_outer_conclusion; constructor|constructor].
 Qed.
 Lemma cycle_P_wf Σ :
  on_inductive (lift_typing typing) Σ cycle_P.(inductive_mind)(cycle_block cycle_P_body).
@@ -342,6 +341,8 @@ Proof.
  - reflexivity.
  - vm_compute; reflexivity.
  - cbn. lia.
+ - right. constructor; [|constructor].
+   constructor; [apply cpc_outer_conclusion; constructor|constructor].
 Qed.
 Lemma cycle_env_wf : wf cycle_env.
 Proof.

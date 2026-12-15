@@ -13,6 +13,8 @@ parser.add_argument("--switch", default="rocq-dev", help="opam switch containing
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--environment-only", action="store_true",
                   help="test the public partial environment API without native typing reification fixtures")
+mode.add_argument("--elim-guard", action="store_true",
+                  help="test the SafeChecker instance for syntactic positivity and ElimGuard")
 mode.add_argument("--generate-native-traces", action="store_true",
                     help="regenerate the untrusted call traces checked by the native regressions")
 args = parser.parse_args()
@@ -62,20 +64,34 @@ Definition native_constructor_requests := List.map (nt_constructor nil None nil 
 Extraction Language OCaml.
 Separate Extraction native_constructor_body native_constructor_requests.
 '''
+    if args.elim_guard:
+        extraction = '''From Stdlib Require Import Extraction ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString.
+From MetaRocq.Recursion.GuardCondition.ElimGuard Require Import SyntacticElimGuardSafeCheckerTests.
+Extraction Language OCaml.
+Separate Extraction syntactic_elim_guard_run syntactic_unguarded_run
+  generated_nat generated_list generated_vector generated_forest generated_polymorphic
+  ordinary_recursion altered_method cofixpoint nested_inductive.
+'''
     source.write_text(extraction)
     mappings = []
     for folder, namespace in [("utils", "Utils"), ("common", "Common"), ("pcuic", "PCUIC"),
                               ("template-rocq", "Template"), ("template-pcuic", "TemplatePCUIC"),
                               ("safechecker", "SafeChecker")]:
         mappings.extend(["-R", str(root / folder / "theories"), f"MetaRocq.{namespace}"])
+    if args.elim_guard:
+        mappings.extend(["-R", str(root / "recursion/theories"), "MetaRocq.Recursion"])
     print("Extracting nested checker and regressions", flush=True)
     subprocess.run([*prefix, "rocq", "compile", *mappings, str(source)], cwd=work, env=env, check=True, timeout=60)
     harness = "NestedPositivityTrace.ml" if args.generate_native_traces else "NestedPositivitySmoke.ml"
-    if not args.generate_native_traces:
+    if not (args.generate_native_traces or args.elim_guard):
         (work / "NestedKernelEnvironmentSmoke.ml").write_text(
             (root / "safechecker/tests/NestedKernelEnvironmentSmoke.ml").read_text())
-    harness_source = ("let () = NestedKernelEnvironmentSmoke.run ()\n" if args.environment_only
-                      else (root / "safechecker/tests" / harness).read_text())
+    if args.elim_guard:
+        harness_source = (root / "recursion/tests/SyntacticElimGuardSafeCheckerSmoke.ml").read_text()
+    elif args.environment_only:
+        harness_source = "let () = NestedKernelEnvironmentSmoke.run ()\n"
+    else:
+        harness_source = (root / "safechecker/tests" / harness).read_text()
     (work / "NestedPositivitySmoke.ml").write_text(harness_source)
     sources = sorted(p.name for p in work.iterdir() if p.suffix in (".ml", ".mli"))
     ordered = subprocess.check_output([*prefix, "ocamldep", "-sort", *sources], cwd=work, env=env, text=True, timeout=60).split()
@@ -95,6 +111,7 @@ Separate Extraction native_constructor_body native_constructor_requests.
         print("INCOMPLETE: runtime limit reached; no verdict for unfinished checks.", file=sys.stderr)
         sys.exit(124)
     outcome = ("traces generated; rebuild NativeTests to verify them" if args.generate_native_traces
+               else "syntactic positivity and ElimGuard checks passed" if args.elim_guard
                else "partial environment checks passed" if args.environment_only
                else "all nested positivity checks passed")
     print(f"Compiled {len(ordered)} extracted OCaml files; {outcome}.")

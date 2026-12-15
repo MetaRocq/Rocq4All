@@ -538,6 +538,15 @@ Qed.
 (** The fixpoint and cofixpoint cases of [uic_all] differ only in the rule,
     the guard lemma and the [wf_*fixpoint_ui] lemma, which are the arguments
     of this script. *)
+Local Lemma guard_ui_consistent kind Γ mfix u univs :
+  consistent_instance_ext (Σ.1, univs) Σ.2 u ->
+  guard kind Σ Γ mfix ->
+  guard kind (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u).
+Proof.
+  intros consistent accepted. apply (@guard_subst_instance cf gc gcc cf kind); [exact consistent| |exact accepted].
+  exact (consistent_instance_valid_constraints Σ.1 Σ.2 u univs wfΣ consistent).
+Qed.
+
 Ltac uic_fix rule guard_ui wf_ui :=
   intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix
     u u' univs cu cu' hcmp;
@@ -858,9 +867,9 @@ Proof using All.
     eapply cumul_Fix.
     + rw nth_error_map hdecl //.
     + exact w.
-    + eapply fix_guard_subst_instance; tea.
+    + eapply (guard_ui_consistent Fix); tea.
     + eapply guard_context_cumulativity; [exact (cumul_ctx_pb_undec hctx)|].
-      eapply fix_guard_subst_instance; tea.
+      eapply (guard_ui_consistent Fix); tea.
     + apply All_map. eapply All_impl; [exact hmfixt|].
       intros d Hd. unfold on_def_type in *.
       exact (lt_ui (j := TypUnivRel d.(dtype) d.(dsort)
@@ -886,7 +895,7 @@ Proof using All.
              context_cumulativity_typing hctx w (typing_subst_instance (wfΣ := wfΣ) cu' hs)).
 
   (* T13. type_CoFix, the same. *)
-  - uic_fix cumul_CoFix cofix_guard_subst_instance @wf_cofixpoint_ui.
+  - uic_fix cumul_CoFix (guard_ui_consistent CoFix) @wf_cofixpoint_ui.
 
   (* T13b. type_Prim.  [cumul_Prim] at the two instances: the hypotheses at
      each instance are the premises instantiated, the right ones moved to the

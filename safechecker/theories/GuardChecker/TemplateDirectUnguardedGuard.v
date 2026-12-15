@@ -106,6 +106,11 @@ Proof.
   all: constructor; intros Σ ds Γ mfix _; split; [intros _; exact I|intros _; reflexivity].
 Defined.
 
+Definition direct_unguarded_guard_correspondence {cf : checker_flags} :
+  @TemplateGuardCorrespondence cf accept_all_guard _ _ direct_unguarded_template_guard :=
+  template_guard_correspondence_of_coincidence
+    (tgco := direct_unguarded_guard_coincide).
+
 (** It vouches for the obligations: there are none. *)
 Definition direct_unguarded_guard_obligations {cf : checker_flags} :
   @TemplateGuardObligations cf accept_all_guard _ _ direct_unguarded_template_guard :=

@@ -28,36 +28,18 @@ Record GuardFixCofixCorrect {cf : checker_flags} {gc : GuardChecker}
     (b : FixCoFix)
     (guard_predicate : global_env_ext -> context -> mfixpoint -> Prop) :=
 {
-  (* Reconstructing typing annotations preserves guard acceptance. The term
-     view retains saturation and computational syntax; the environment view
-     retains the declaration data inspected by recursive-block checks. *)
-  guard_term_reannotation_condition Σ Γ mfix out :
-    map skeleton_def mfix = map skeleton_def out ->
-    guard_predicate Σ Γ mfix -> guard_predicate Σ Γ out ;
-
-  guard_environment_reannotation_condition (Σ Σ' : global_env_ext) Γ mfix :
-    guard_annotation_lookup_agreement Σ.1 Σ'.1 ->
-    guard_predicate Σ Γ mfix -> guard_predicate Σ' Γ mfix ;
-
   guard_eq_term_condition Σ Γ mfix mfix' idx :
     upto_names (tFixCoFix b mfix idx) (tFixCoFix b mfix' idx) ->
     guard_predicate Σ Γ mfix ->
     guard_predicate Σ Γ mfix' ;
 
-  (* Stability along LOOKUP AGREEMENT rather than along [extends].  A guard
-     condition reads the environment only to look declarations up, so it is
-     stable under any environment that answers those lookups the same way and
-     declares at least as much; every concrete checker satisfies that.  The
-     weaker relation is what the ARITIES environments satisfy, and a constructor's
-     type, its arguments and its indices are typed there, so weakening an
-     [on_global_decl] needs the law at this shape.  [extends] does not do: its
-     declaration component compares whole [lookup_globals] lists, and putting the
-     same declaration in front of both sides makes the target's list at that name
-     gain an entry. *)
-  guard_extends_condition (Σ Σ':global_env_ext) Γ mfix :
-    lookup_agree Σ.1 Σ'.1 ->
-    guard_predicate Σ Γ mfix ->
-    guard_predicate Σ' Γ mfix ;
+  (* Lookup agreement is sufficient for checking constructors in arity
+     environments. The local universe declaration stays fixed, so existing
+     local constraints still hold when the global environment grows. *)
+  guard_extends_condition (Σ Σ' : global_env) φ Γ mfix :
+    lookup_agree Σ Σ' ->
+    guard_predicate (Σ, φ) Γ mfix ->
+    guard_predicate (Σ', φ) Γ mfix ;
 
   (* Finishing a block replaces its non-eliminable arity view with the
      checked declaration. The checker must not rely on the absence of its
@@ -73,8 +55,11 @@ Record GuardFixCofixCorrect {cf : checker_flags} {gc : GuardChecker}
     guard_predicate Σ Γ mfix ->
     guard_predicate Σ Γ' mfix ;
 
-  guard_subst_instance_condition `{checker_flags} Σ Γ mfix u univs :
+  (* The target constraints entail the instantiated source constraints. *)
+  guard_subst_instance_condition `{checker_flags} (Σ : global_env_ext) Γ mfix u univs :
     consistent_instance_ext (Σ.1, univs) Σ.2 u ->
+    valid_constraints (global_ext_constraints (Σ.1, univs))
+      (subst_instance_cstrs u (global_ext_constraints Σ)) ->
     guard_predicate Σ Γ mfix ->
     guard_predicate (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u) ;
 
@@ -109,16 +94,6 @@ Definition guard_correct_kind {cf : checker_flags} {gc : GuardChecker}
   end.
 
 (** Compatibility projections retain the interface used by the metatheory. *)
-Definition guard_term_reannotation {cf : checker_flags} {gc : GuardChecker}
-    {gcc : GuardCheckerCorrect} (b : FixCoFix) :=
-  @guard_term_reannotation_condition cf gc b (guard b) (guard_correct_kind b).
-Arguments guard_term_reannotation {cf gc gcc} b.
-
-Definition guard_environment_reannotation {cf : checker_flags} {gc : GuardChecker}
-    {gcc : GuardCheckerCorrect} (b : FixCoFix) :=
-  @guard_environment_reannotation_condition cf gc b (guard b) (guard_correct_kind b).
-Arguments guard_environment_reannotation {cf gc gcc} b.
-
 Definition guard_eq_term {cf : checker_flags} {gc : GuardChecker}
     {gcc : GuardCheckerCorrect} (b : FixCoFix) :=
   @guard_eq_term_condition cf gc b (guard b) (guard_correct_kind b).

@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** Annotation transport derived from the core guard correctness specification. *)
+(** Annotation transport for guards that accept changes to erased caches. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
@@ -31,6 +31,10 @@ Qed.
 
 Section Transport.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
+Context (guard_term_reannotation :
+  forall kind Σ Γ ds out,
+    map skeleton_def ds = map skeleton_def out ->
+    guard kind Σ Γ ds -> guard kind Σ Γ out).
 
 Lemma guard_annotation_checks kind Σ Γ Γ' ds out
     (contexts : conv_ctx Σ Γ' Γ)

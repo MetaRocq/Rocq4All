@@ -136,7 +136,7 @@ Proof.
    as [domain computed]. exact domain.
 Qed.
 Theorem check_template_nested_kernel_environment_ordinary_complete {cf:checker_flags} {gc:GuardChecker}
- {gcc:GuardCheckerCorrect} {tgc:TemplateGuardChecker} {tgco:TemplateGuardCoincide}{tgob:TemplateGuardObligations}
+ {gcc:GuardCheckerCorrect} {tgc:TemplateGuardChecker} {tgco:TemplateGuardCorrespondence}{tgob:TemplateGuardObligations}
  (assumptions:direct_kernel_assumptions) Σ raw (valid:wf Σ)
  (ordinary:direct_environment_ordinary_positivity Σ) (erased:trans_global_env Σ=Some raw) (hretro:retroknowledge_wellformed_env Σ)
  (certificate:direct_kernel_environment_certificate use_sprop) terminates
@@ -144,6 +144,6 @@ Theorem check_template_nested_kernel_environment_ordinary_complete {cf:checker_f
  check_template_nested_kernel_environment use_sprop raw certificate terminates=Some raw.
 Proof.
  pose proof(nested_kernel_environment_ordinary_complete template_recursive_guard (template_guard_resources assumptions)
-   (fun Σ ds valid translated=>sq(template_guard_complete Σ ds translated valid)) Σ raw valid ordinary erased hretro)as computed.
+   (template_guard_resources_complete assumptions) Σ raw valid ordinary erased hretro)as computed.
  apply(proj1(hasdef_equiv _ _ _)). eapply hasdef_bind;[exact computed|exact uniform].
 Qed.

@@ -56,15 +56,14 @@ Lemma structural_guard_checker_correct {cf : checker_flags} : GuardCheckerCorrec
 Proof.
   constructor.
   - constructor.
-    + exact (structural_term_reannotation Fix).
-    + exact (structural_environment_reannotation Fix).
     + intros Σ Γ mfix mfix' idx he h.
       apply structural_guard_spec in h. apply structural_guard_spec. cbn in *.
       rw -(skeleton_accepted_upto_names Σ.1 mfix mfix' idx he) //.
-    + exact (structural_guard_extends Fix).
+    + intros Σ Σ' φ Γ mfix agree accepted.
+      exact (structural_guard_extends Fix (Σ, φ) (Σ', φ) Γ mfix agree accepted).
     + exact (structural_guard_complete Fix).
     + intros cf' Σ Γ Γ' mfix _. exact (guard_local_context Fix Σ Γ Γ' mfix).
-    + intros cf' Σ Γ mfix u univs _ h.
+    + intros cf' Σ Γ mfix u univs _ _ h.
       exact (structural_fix_guard_subst_instance Σ Γ mfix u univs h).
     + intros cf' pc Σ wfΣ Γ Δ mfix σ _ h. exact (structural_fix_guard_inst Σ Γ Δ mfix σ h).
     + intros cf' pc P Σ wfΣ Γ Δ mfix f _ h; rw rename_mfix_inst.

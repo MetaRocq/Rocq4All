@@ -148,14 +148,14 @@ Qed.
 
 Theorem nested_core_check_complete
  {cf:checker_flags}{gc:GuardChecker}{gcc:PCUICGuardSpecification.GuardCheckerCorrect}
- {tgc:TemplateGuardChecker}{tgco:TemplateGuardCoincide}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
+ {tgc:TemplateGuardChecker}{tgco:TemplateGuardCorrespondence}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
  Σ raw(valid:wf Σ)(erased:trans_global_env Σ=Some raw)(hretro:retroknowledge_wellformed_env Σ)
  (fixfree:nested_env_fixfree Σ)(certificate:direct_kernel_environment_certificate use_sprop)
  (terminates:defined(nested_kernel_environment use_sprop template_recursive_guard template_nested_positivity_check raw)):
  TemplateNestedKernelCore.check_template_nested_kernel_environment use_sprop raw certificate terminates=Some raw.
 Proof.
  eapply(nested_kernel_environment_execution_complete template_recursive_guard(template_guard_resources assumptions)
-  (fun Σ ds valid translated=>sq(template_guard_complete Σ ds translated valid))
+  (template_guard_resources_complete assumptions)
   template_nested_positivity_check nested_fixfree_condition template_nested_positivity_complete Σ raw _ valid erased hretro fixfree).
  exact(proj2(hasdef_equiv _ _ terminates)eq_refl).
 Qed.
@@ -163,9 +163,31 @@ Qed.
 From MetaRocq.SafeChecker Require Import TemplateNestedKernelEnvironment
  TemplateDeclarationUniformityEnvironment UniformPrefixSelection.
 
+(** A defined core execution checks the exact erasure of a well-formed
+    environment satisfying the selected positivity and uniformity policies. *)
+Theorem run_template_kernel_environment_with_complete
+    {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    guard (resources : direct_inductive_resources guard)
+    (complete : direct_inductive_guard_complete guard)
+    positivity condition (positive : nested_positivity_complete positivity condition)
+    Σ raw (formed : wf Σ) (erased : trans_global_env Σ = Some raw)
+    (retro : retroknowledge_wellformed_env Σ)
+    (blocks : nested_env_condition condition Σ)
+    (terminates : defined (nested_kernel_environment use_sprop guard positivity raw))
+    (uniform : validate_declaration_uniformity raw ↦ Some raw) :
+  run_template_kernel_environment_with use_sprop guard positivity raw ↦ Some raw.
+Proof.
+  apply run_template_kernel_environment_with_acceptance. split; [|exact uniform].
+  pose proof (proj2 (hasdef_equiv _ _ terminates) eq_refl) as computed.
+  pose proof (nested_kernel_environment_execution_complete guard resources complete
+    positivity condition positive Σ raw _ formed erased retro blocks computed) as result.
+  now rewrite -result.
+Qed.
+
 Theorem check_template_nested_kernel_environment_complete
  {cf:checker_flags}{gc:GuardChecker}{gcc:PCUICGuardSpecification.GuardCheckerCorrect}
- {tgc:TemplateGuardChecker}{tgco:TemplateGuardCoincide}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
+ {tgc:TemplateGuardChecker}{tgco:TemplateGuardCorrespondence}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
  Σ raw(valid:wf Σ)(erased:trans_global_env Σ=Some raw)(hretro:retroknowledge_wellformed_env Σ)
  (fixfree:nested_env_fixfree Σ)(certificate:direct_kernel_environment_certificate use_sprop)
  (terminates:defined(nested_kernel_environment use_sprop template_recursive_guard template_nested_positivity_check raw))
@@ -179,7 +201,7 @@ Qed.
 
 Theorem check_template_nested_kernel_environment_correct
  {cf:checker_flags}{gc:GuardChecker}{gcc:PCUICGuardSpecification.GuardCheckerCorrect}
- {tgc:TemplateGuardChecker}{tgco:TemplateGuardCoincide}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
+ {tgc:TemplateGuardChecker}{tgco:TemplateGuardCorrespondence}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
  raw(certificate:direct_kernel_environment_certificate use_sprop)
  (terminates:defined(nested_kernel_environment use_sprop template_recursive_guard template_nested_positivity_check raw)):
  (check_template_nested_kernel_environment use_sprop raw certificate terminates=Some raw ->
@@ -200,7 +222,7 @@ Qed.
 
 Theorem check_template_nested_kernel_environment_rejects
  {cf:checker_flags}{gc:GuardChecker}{gcc:PCUICGuardSpecification.GuardCheckerCorrect}
- {tgc:TemplateGuardChecker}{tgco:TemplateGuardCoincide}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
+ {tgc:TemplateGuardChecker}{tgco:TemplateGuardCorrespondence}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
  raw(certificate:direct_kernel_environment_certificate use_sprop)
  (terminates:defined(nested_kernel_environment use_sprop template_recursive_guard template_nested_positivity_check raw)):
  check_template_nested_kernel_environment use_sprop raw certificate terminates=None ->

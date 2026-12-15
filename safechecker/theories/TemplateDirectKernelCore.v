@@ -196,8 +196,7 @@ Proof.
   - try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). exists None. split; [now apply direct_bind_none|exact I].
 Qed.
 
-(** What the checker assumes besides the guard, whose coincidence with the
-    PCUIC guard [TemplateGuardSpecification] states as a class hypothesis. *)
+(** The typing and conversion assumptions used by the checker. *)
 Record direct_kernel_assumptions {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} : Prop := {
   kernel_injectivity : forall Σ : global_env_ext, wf Σ -> ∥ Property1 Σ ∥;
   kernel_normalization : forall Σ : global_env_ext, wf Σ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥;
@@ -205,21 +204,39 @@ Record direct_kernel_assumptions {cf : checker_flags} {gc : GuardChecker} {pc : 
 }.
 
 Lemma template_guard_resources {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations}
+    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCorrespondence} {tgob : TemplateGuardObligations}
     (assumptions : direct_kernel_assumptions) :
   direct_inductive_resources template_recursive_guard.
 Proof.
   destruct assumptions as [injectivity normalization comparison].
   constructor; [exact injectivity|exact normalization|exact comparison|].
-  intros Σ ds wfΣ translated. destruct (injectivity Σ wfΣ) as [hInj].
-  exact (sq (template_guard_sound Σ ds translated wfΣ hInj)).
+  intros Σ ds wfΣ translated.
+  destruct (injectivity Σ wfΣ) as [hInj], (normalization Σ wfΣ) as [hNorm],
+    (comparison Σ wfΣ) as [hComparison].
+  exact (sq (template_guard_sound Σ ds translated wfΣ hInj hNorm hComparison)).
 Qed.
 
-(** The guard checkers are parameters, as everywhere; the flags, the
-    correctness of the PCUIC guard and the coincidence of the Template guard
-    with it are part of the certificate, since they depend on the flags. *)
+Lemma template_guard_resources_complete
+    {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCorrespondence}
+    (assumptions : direct_kernel_assumptions) :
+  forall (Σ : global_env_ext) ds, wf Σ ->
+    staged_declarations_translation Σ.1.(declarations) ds ->
+    ∥ direct_recursive_guard_complete (Σ := Σ)
+        (template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds) ∥.
+Proof.
+  destruct assumptions as [injectivity normalization comparison].
+  intros Σ ds wfΣ translated.
+  destruct (injectivity Σ wfΣ) as [hInj], (normalization Σ wfΣ) as [hNorm],
+    (comparison Σ wfΣ) as [hComparison].
+  exact (sq (template_guard_complete Σ ds translated wfΣ hInj hNorm hComparison)).
+Qed.
+
+(** The certificate fixes the typing flags and supplies correctness of
+    the PCUIC guard and its typed correspondence with the Template guard. *)
 Inductive direct_kernel_environment_certificate {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop : Prop :=
-| certify_direct_kernel_environment {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations} :
+| certify_direct_kernel_environment {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {tgco : TemplateGuardCorrespondence} {tgob : TemplateGuardObligations} :
     sprop = use_sprop -> direct_kernel_assumptions -> direct_kernel_environment_certificate sprop.
 
 Definition direct_kernel_environment_domain {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop raw

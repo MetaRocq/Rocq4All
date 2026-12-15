@@ -1394,15 +1394,14 @@ Proof.
   rw same. apply check_fix_inst.
 Qed.
 
-Lemma check_fix_subst_instance {cf : checker_flags} {gc : GuardChecker}
-    {pc : PositivityCriterion} {pst : PositivityStable}
+Lemma check_fix_subst_instance {cf : checker_flags}
     (Σ : global_env_ext) Γ defs v univs :
-  wf_ext_wk Σ ->
-  consistent_instance_ext (Σ.1, univs) Σ.2 v ->
+  valid_constraints (global_ext_constraints (Σ.1, univs))
+    (subst_instance_cstrs v (global_ext_constraints Σ)) ->
   check_fix Σ Γ defs ->
   check_fix (Σ.1, univs) (subst_instance v Γ) (subst_instance_mfix defs v).
 Proof.
-  intros formed consistent.
+  intros valid.
   move/andP => [syntax model]. apply/andP. split.
   - exact (check_eliminator_shape_and_sorts_subst_instance _ _ _ syntax).
   - change (check_model_layout (Σ.1, univs) (subst_instance_mfix defs v) = true).
@@ -1411,6 +1410,32 @@ Proof.
     eapply check_model_view_block_subst_instance; [|exact model].
     intros s s' equality. apply equal_model_bound_spec.
     apply equal_model_bound_spec in equality.
-    eapply eq_sort_subst_instance; [|exact equality].
-    exact (consistent_instance_valid_constraints _ _ _ _ formed consistent).
+    exact (eq_sort_subst_instance _ _ _ valid _ _ equality).
+Qed.
+
+(** The guard uses annotations when comparing product bounds. The abstract
+    laws preserve the universe comparisons on the annotations it inspects. *)
+Lemma elim_guard_checker_correct {cf : checker_flags} :
+  @GuardCheckerCorrect cf elim_guard_checker.
+Proof.
+  constructor.
+  - constructor.
+    + intros Σ Γ defs defs' focus names accepted.
+      change (check_fix Σ Γ defs' = true).
+      now rw -(check_fix_upto_names Σ Γ defs defs' focus names).
+    + intros Σ Σ' φ Γ defs agree accepted.
+      exact (check_fix_extends (Σ, φ) (Σ', φ) Γ defs agree
+        (lookup_agree_global_ext_constraints φ agree) accepted).
+    + exact check_fix_complete.
+    + intros flags Σ Γ Γ' defs _ accepted.
+      change (check_fix Σ Γ' defs = true).
+      now rw -(check_fix_context Σ Γ Γ' defs).
+    + intros flags Σ Γ defs u univs _ valid accepted.
+      exact (@check_fix_subst_instance flags Σ Γ defs u univs valid accepted).
+    + intros flags pc Σ wfΣ Γ Δ defs σ _ accepted.
+      exact (check_fix_inst Σ Δ Γ defs σ accepted).
+    + intros flags pc P Σ wfΣ Γ Δ defs f _ accepted.
+      exact (check_fix_rename Σ Γ Δ defs f accepted).
+  - exact elim_cofix_guard_correct.
+  - exact elim_guard_obligations_correct.
 Qed.

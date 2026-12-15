@@ -20,7 +20,7 @@ Definition run_template_kernel_environment {tgc:TemplateGuardChecker} sprop raw 
  with_declaration_uniformity(direct_kernel_environment sprop template_recursive_guard raw).
 
 Lemma direct_uniform_core_sound {cf:checker_flags}{gc:GuardChecker}{gcc:GuardCheckerCorrect}
- {tgc:TemplateGuardChecker}{tgco:TemplateGuardCoincide}{tgob:TemplateGuardObligations}
+ {tgc:TemplateGuardChecker}{tgco:TemplateGuardCorrespondence}{tgob:TemplateGuardObligations}
  (assumptions:direct_kernel_assumptions) raw checked:
  direct_kernel_environment use_sprop template_recursive_guard raw ↦ Some checked ->
  ∥∑ Σ,(wf Σ*(trans_global_env Σ=Some checked))*retroknowledge_wellformed_env Σ∥.

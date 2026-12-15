@@ -10,15 +10,44 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Export TemplateNestedKernelCore.
 From MetaRocq.SafeChecker Require Import TemplateDeclarationUniformityKernel
  TemplateDeclarationUniformityEnvironment TemplateGuardSpecification TemplateDirectCheck
- TemplateDirectKernelCore TemplateNestedInductiveCheck TemplateNestedPositivityLinks.
+ TemplateDirectKernelCore TemplateDirectInductiveCheck TemplateDirectInductiveCorrectness
+ TemplateNestedInductiveCheck TemplateNestedPositivityLinks.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Definition run_template_nested_kernel_environment {tgc:TemplateGuardChecker} sprop raw :=
- with_declaration_uniformity(nested_kernel_environment sprop template_recursive_guard
-   template_nested_positivity_check raw).
+(** Run environment checking with the chosen guard and positivity policy,
+    then validate the recorded prefixes and their uniform parameters. *)
+Definition run_template_kernel_environment_with sprop
+    (guard : direct_staged_guard) (positivity : nested_positivity_check) raw :=
+  with_declaration_uniformity (nested_kernel_environment sprop guard positivity raw).
+
+Theorem run_template_kernel_environment_with_acceptance sprop guard positivity raw checked :
+  run_template_kernel_environment_with sprop guard positivity raw ↦ Some checked <->
+  nested_kernel_environment sprop guard positivity raw ↦ Some checked /\
+  validate_declaration_uniformity checked ↦ Some checked.
+Proof.
+  split; [apply with_declaration_uniformity_observed|].
+  intros [computed validated]. eapply hasdef_bind; eassumption.
+Qed.
+
+Theorem run_template_kernel_environment_with_sound
+    {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+    guard (resources : direct_inductive_resources guard)
+    positivity (positive : nested_positivity_sound positivity) raw checked :
+  run_template_kernel_environment_with use_sprop guard positivity raw ↦ Some checked ->
+  ∥ ∑ Σ, (wf Σ * (trans_global_env Σ = Some checked)) * retroknowledge_wellformed_env Σ ∥.
+Proof.
+  intros execution.
+  apply run_template_kernel_environment_with_acceptance in execution as [computed _].
+  exact (nested_kernel_environment_sound guard resources positivity positive raw checked computed).
+Qed.
+
+Definition run_template_nested_kernel_environment {tgc : TemplateGuardChecker} sprop raw :=
+  run_template_kernel_environment_with sprop template_recursive_guard
+    template_nested_positivity_check raw.
 
 Theorem run_template_nested_kernel_environment_uniform_sound {gc:GuardChecker}{tgc:TemplateGuardChecker}
  sprop raw(certificate:direct_kernel_environment_certificate sprop)checked:
@@ -87,6 +116,5 @@ Theorem run_template_nested_kernel_environment_acceptance {tgc:TemplateGuardChec
  (nested_kernel_environment sprop template_recursive_guard template_nested_positivity_check raw) ↦ Some checked /\
  validate_declaration_uniformity checked ↦ Some checked.
 Proof.
- split;[apply with_declaration_uniformity_observed|].
- intros[computed validated]. eapply hasdef_bind;[exact computed|exact validated].
+ apply run_template_kernel_environment_with_acceptance.
 Qed.

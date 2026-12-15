@@ -3,25 +3,19 @@
 
     The guard of PCUIC recursive blocks is a parameter of the development
     ([GuardChecker] in [PCUICGuard]), as [checker_flags]. The
-    direct checker works on Template syntax, so this file declares a class of
-    decidable guards on Template recursive blocks, seen in a staged Template
-    environment, and a class stating that such a guard coincides with the
-    PCUIC one along the translation: a PCUIC block is accepted exactly when
-    its erasure is. Both are passed as class arguments, [{tgc :
-    TemplateGuardChecker}] and [{tgco : TemplateGuardCoincide}]; the
-    coincidence is a hypothesis of the theorems that use it.
+    direct checker also takes a guard on Template recursive blocks, seen in a
+    staged Template environment. Its soundness and completeness require
+    separate implications on typed PCUIC definitions with the same erasure.
+    An untyped coincidence of the guards implies both.
 
-    The coincidence concerns the guard alone: termination or productivity.
-    The kernel's syntactic restrictions on recursive blocks ([wf_fixpoint],
-    [wf_cofixpoint]: the recursive argument and the block recursed on) are
-    decided independently of the guard by [TemplateRecursiveWellformed], and
-    [template_recursive_guard] below conjoins the two; it is what the direct
-    checker runs, and its soundness and completeness follow from the
-    coincidence of the guard and the agreement of the restrictions. *)
+    [TemplateRecursiveWellformed] separately decides the kernel's syntactic
+    restrictions on recursive blocks. [template_recursive_guard] conjoins the
+    Template guard with this well-formedness check. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity
+  PCUICNormalCertificate PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversionFoundations TemplateStagedEnvironment
   TemplateDirectInductiveCheck TemplateDirectCheckRecursive TemplateDirectCheckAcceptanceHelpers
@@ -57,7 +51,7 @@ Class TemplateGuardCoincide `{checker_flags} {gc : GuardChecker} {pc : Positivit
 
 (** The two kinds at once. *)
 Lemma template_guard_coincides `{checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {tgc : TemplateGuardChecker}
-    {tgco : TemplateGuardCoincide} (Σ : global_env_ext) ds is_cofix Γ mfix :
+    {tgco : TemplateGuardCoincide} (Σ : global_env_ext) ds (is_cofix : bool) Γ mfix :
   staged_declarations_translation Σ.1.(declarations) ds ->
   template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds is_cofix
     (trans_local Γ) (map template_erased_definition mfix) = true <->
@@ -68,6 +62,50 @@ Proof.
       (@template_cofix_guard_coincide H gc pc pst tgc tgco) Σ ds Γ mfix).
   - exact (@template_fix_guard_coincides H gc pc pst tgc
       (@template_fix_guard_coincide H gc pc pst tgc tgco) Σ ds Γ mfix).
+Qed.
+
+(** A Template guard may validate the erased shape while PCUIC also inspects
+    typing annotations. The checker supplies the typing premises before applying
+    the rule for the entire recursive block. *)
+Class TemplateGuardCorrespondence {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable} {tgc : TemplateGuardChecker} := {
+  template_guard_acceptance_sound (Σ : global_env_ext) ds (is_cofix : bool) Γ mfix :
+    wf Σ ->
+    staged_declarations_translation Σ.1.(declarations) ds ->
+    Property1 Σ ->
+    TypingCertificates.DeepNormalizationIn Σ ->
+    DeclarativeComparisonInjectivity Σ ->
+    wf_local Σ Γ ->
+    All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+    All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+    (if is_cofix then wf_cofixpoint Σ mfix else wf_fixpoint Σ mfix) ->
+    template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds is_cofix
+      (trans_local Γ) (map template_erased_definition mfix) = true ->
+    if is_cofix then cofix_guard Σ Γ mfix else fix_guard Σ Γ mfix;
+
+  template_guard_acceptance_complete (Σ : global_env_ext) ds (is_cofix : bool) Γ mfix :
+    wf Σ ->
+    staged_declarations_translation Σ.1.(declarations) ds ->
+    Property1 Σ ->
+    TypingCertificates.DeepNormalizationIn Σ ->
+    DeclarativeComparisonInjectivity Σ ->
+    wf_local Σ Γ ->
+    All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+    All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+    (if is_cofix then wf_cofixpoint Σ mfix else wf_fixpoint Σ mfix) ->
+    (if is_cofix then cofix_guard Σ Γ mfix else fix_guard Σ Γ mfix) ->
+    template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds is_cofix
+      (trans_local Γ) (map template_erased_definition mfix) = true
+}.
+
+Lemma template_guard_correspondence_of_coincidence
+    {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincide} :
+  TemplateGuardCorrespondence.
+Proof.
+  constructor; intros Σ ds is_cofix Γ mfix _ translated _ _ _ _ _ _ _ accepted.
+  - exact (proj1 (template_guard_coincides Σ ds is_cofix Γ mfix translated) accepted).
+  - exact (proj2 (template_guard_coincides Σ ds is_cofix Γ mfix translated) accepted).
 Qed.
 
 (* A guard with obligations vouches for their typing: an accepted block of
@@ -100,35 +138,43 @@ Definition template_recursive_guard {tgc : TemplateGuardChecker} : direct_staged
 
 Section Consequences.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations}
+  {tgc : TemplateGuardChecker} {tgco : TemplateGuardCorrespondence} {tgob : TemplateGuardObligations}
   (Σ : global_env_ext) ds (translated : staged_declarations_translation Σ.1.(declarations) ds)
-  (wfΣ : wf Σ).
+  (wfΣ : wf Σ)
+  (hInj : Property1 Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ).
 
-(** Soundness needs [Property1]: see [TemplateRecursiveWellformed]. *)
-Lemma template_guard_sound (hInj : Property1 Σ) :
+Lemma template_guard_sound :
   direct_recursive_guard_spec (Σ := Σ)
     (template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
 Proof.
   intros is_cofix Γ mfix wfΓ types bodies accepted.
   apply Bool.andb_true_iff in accepted. destruct accepted as [accepted wellformed].
-  pose proof (guarded := proj1 (template_guard_coincides Σ ds is_cofix Γ mfix translated) accepted).
   destruct is_cofix.
-  - split; [exact guarded|].
-    exact (direct_wf_cofixpoint_sound wfΣ hInj translated types wellformed).
-  - split; [exact guarded|]. split.
-    + exact (direct_wf_fixpoint_sound wfΣ hInj translated types wellformed).
-    + exact (template_guard_obligations Σ ds Γ mfix translated wfΓ types bodies accepted).
+  - pose proof (formed := direct_wf_cofixpoint_sound wfΣ hInj translated types wellformed).
+    split; [|exact formed].
+    exact (template_guard_acceptance_sound Σ ds true Γ mfix wfΣ translated
+      hInj hNorm hComparison wfΓ types bodies formed accepted).
+  - pose proof (formed := direct_wf_fixpoint_sound wfΣ hInj translated types wellformed).
+    split.
+    + exact (template_guard_acceptance_sound Σ ds false Γ mfix wfΣ translated
+        hInj hNorm hComparison wfΓ types bodies formed accepted).
+    + split; [exact formed|].
+      exact (template_guard_obligations Σ ds Γ mfix translated wfΓ types bodies accepted).
 Qed.
 
 Lemma template_guard_complete :
   direct_recursive_guard_complete (Σ := Σ)
     (template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
 Proof.
-  intros is_cofix Γ mfix wfΓ types bodies guarded.
-  apply Bool.andb_true_iff. destruct is_cofix; destruct guarded as [guarded wellformed]; split.
-  - exact (proj2 (template_guard_coincides Σ ds true Γ mfix translated) guarded).
+  intros [] Γ mfix wfΓ types bodies [guarded wellformed];
+    apply Bool.andb_true_iff; split.
+  - exact (template_guard_acceptance_complete Σ ds true Γ mfix wfΣ translated
+      hInj hNorm hComparison wfΓ types bodies wellformed guarded).
   - exact (direct_wf_cofixpoint_complete wfΣ translated types wellformed).
-  - exact (proj2 (template_guard_coincides Σ ds false Γ mfix translated) guarded).
+  - exact (template_guard_acceptance_complete Σ ds false Γ mfix wfΣ translated
+      hInj hNorm hComparison wfΓ types bodies wellformed guarded).
   - exact (direct_wf_fixpoint_complete wfΣ translated types wellformed).
 Qed.
 

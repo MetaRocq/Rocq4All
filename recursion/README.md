@@ -218,15 +218,15 @@ flowchart TD
   procedure is selected by the extracted bounded importer and arena plugin.
   The file also defines `accept_all_guard` (the predicate `True`), which some
   tests select locally; it is not a global default.
-- [`TemplateGuardSpecification.v`](../safechecker/theories/TemplateGuardSpecification.v) defines an interface
-  and a correspondence requirement, not an implementation of the guard.
-  `TemplateGuardCoincide` packages `TemplateFixGuardCoincide` and
-  `TemplateCofixGuardCoincide`, so each correspondence can be proved separately.
-  They require Template acceptance to be equivalent to
-  the selected PCUIC guard **and** `wf_fixpoint` / `wf_cofixpoint` on corresponding
-  blocks. Its consequences are used by the direct checker's
-  [soundness](../safechecker/theories/TemplateDirectKernelEnvironment.v) and
-  [completeness](../safechecker/theories/TemplateDirectKernelCompleteness.v) proofs.
+- [`TemplateGuardSpecification.v`](../safechecker/theories/TemplateGuardSpecification.v)
+  defines the typed soundness and completeness conditions in
+  `TemplateGuardCorrespondence`. `TemplateGuardCoincide` implies these
+  conditions for guards that agree on all annotations. The executable
+  checker decides `wf_fixpoint` and `wf_cofixpoint` separately.
+  The `SyntacticPositivity + ElimGuard` checker is assembled in
+  [`SyntacticElimGuardSafeChecker.v`](theories/GuardCondition/ElimGuard/SyntacticElimGuardSafeChecker.v).
+  After building, run `python3 tools/test-nested-positivity.py --elim-guard`
+  from the repository root to exercise the extracted checker.
 - The direct importer and arena plugin currently select
   [`unchecked_template_guard`](../tools/lean-arena-pipeline/extraction/Extract.v),
   a separate Template implementation returning `true`. They do not call

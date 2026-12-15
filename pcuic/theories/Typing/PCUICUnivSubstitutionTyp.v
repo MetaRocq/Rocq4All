@@ -31,9 +31,20 @@ Section SubstInstanceTyping.
 Context {cf : checker_flags} {gc : GuardChecker} {goc : GuardObligationsCorrect}.
 Context (guard_si : forall kind (Σ : global_env_ext) Γ mfix u univs,
   consistent_instance_ext (Σ.1, univs) Σ.2 u ->
+  valid_constraints (global_ext_constraints (Σ.1, univs))
+    (subst_instance_cstrs u (global_ext_constraints Σ)) ->
   guard kind Σ Γ mfix ->
   guard kind (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u)).
 Context {Σ : global_env_ext} {wfΣ : wf_ext_wk Σ}.
+
+Local Lemma guard_si_consistent kind Γ mfix u univs :
+  consistent_instance_ext (Σ.1, univs) Σ.2 u ->
+  guard kind Σ Γ mfix ->
+  guard kind (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u).
+Proof.
+  intros consistent accepted. apply guard_si; [exact consistent| |exact accepted].
+  exact (consistent_instance_valid_constraints Σ.1 Σ.2 u univs wfΣ consistent).
+Qed.
 
 Local Definition wfΣ1 : wf Σ := wf_ext_wk_wf _ wfΣ.
 Local Existing Instance wfΣ1.
@@ -573,7 +584,7 @@ Proof using All.
     cbn. eapply meta_conv.
     + eapply type_Fix.
       * exact (wfl_su wfΓ cu).
-      * eapply (guard_si Fix); tea.
+      * eapply (guard_si_consistent Fix); tea.
       * rw nth_error_map hdecl //.
       * apply All_map. eapply All_impl; [exact hmfixt|].
         intros d Hd. unfold on_def_type in *.
@@ -597,7 +608,7 @@ Proof using All.
     + reflexivity.
 
   (* T13. type_CoFix *)
-  - su_fix_typing type_CoFix guard_si @wf_cofixpoint_ui.
+  - su_fix_typing type_CoFix guard_si_consistent @wf_cofixpoint_ui.
 
   (* T13b. type_Prim *)
   - intros Γ p prim_ty cdecl wfΓ hprim hdecl hinv hp u univs cu.
@@ -865,8 +876,8 @@ Proof using All.
     eapply cumul_Fix.
     + rw nth_error_map hnth //.
     + exact (wfl_su wfΓ cu).
-    + eapply (guard_si Fix); tea.
-    + eapply (guard_si Fix); tea.
+    + eapply (guard_si_consistent Fix); tea.
+    + eapply (guard_si_consistent Fix); tea.
     + apply All_map. eapply All_impl; [exact hty1|].
       intros d Hd. unfold on_def_type in *.
       exact (lt_su (j := TypUnivRel d.(dtype) d.(dsort)
@@ -919,7 +930,7 @@ Proof using All.
       intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
 
   (* C16. cumul_CoFix *)
-  - su_fix_cumul cumul_CoFix guard_si @wf_cofixpoint_ui.
+  - su_fix_cumul cumul_CoFix guard_si_consistent @wf_cofixpoint_ui.
 
   (* C16b. cumul_Prim *)
   - intros Γ pb p p' prim_ty cdecl wfΓ hprim hdecl hinv hp hp' hps u univs cu.
@@ -1203,6 +1214,8 @@ Section Decl.
 Context {cf : checker_flags} {gc : GuardChecker} {goc : GuardObligationsCorrect}.
 Context (guard_si : forall kind (Σ : global_env_ext) Γ mfix u univs,
   consistent_instance_ext (Σ.1, univs) Σ.2 u ->
+  valid_constraints (global_ext_constraints (Σ.1, univs))
+    (subst_instance_cstrs u (global_ext_constraints Σ)) ->
   guard kind Σ Γ mfix ->
   guard kind (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u)).
 

@@ -35,9 +35,6 @@ Proof.
  constructor;constructor;cbn;intros.
  all:try assumption.
  all:try reflexivity.
- all:try match goal with same:map skeleton_def _=map skeleton_def _|-_=>
-   apply(f_equal guard_relevances)in same;unfold guard_relevances in same;rw !map_map in same;
-   change(guard_relevances mfix=guard_relevances out)in same;now rw -same end.
  all:try solve [rw -(guard_relevances_names Fix mfix mfix' idx X);assumption | rw -(guard_relevances_names CoFix mfix mfix' idx X);assumption].
  all:unfold guard_relevances,subst_instance_mfix,inst_mfix,rename_mfix;rw map_map;assumption.
 Qed.
