@@ -419,7 +419,8 @@ Section Block.
 Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body) (cs : list centry)
   (G : valuation -> Prop) (hGc : gclosed G) (hcs : cont_env G g0 cs) (s0 : sort)
   (φ : UnivConstraintSet.t) (bf : kername -> option mutual_inductive_body)
-  (cdf : kername -> option constant_body) (cwalk : global_declarations).
+  (cdf : kername -> option constant_body) (cwalk : global_declarations)
+  (tyf : term -> bool).
 
 (** Run 261: an earlier block whose types are in the universe of their sort
     in the model of the declarations before the block ([hbsm] below): a
@@ -595,25 +596,41 @@ Fixpoint lamw (c : kername) (t : term) (l : global_declarations) : option term :
 Definition lamify (t : term) : option term :=
   match lam1 t with Some (c, t1) => lamw c t1 cwalk | None => None end.
 
+(** Run 282: the head λ of [t], or of its [lamify] reduct. *)
+Definition islamd (t : term) : option (lbind * term) :=
+  match t with tLambda na sA sB D Bt b => Some ((na, sA, sB, D, Bt), b) | _ => None end.
+
+Definition lopen (t : term) : option (lbind * term) :=
+  match islamd t with
+  | Some r => Some r
+  | None => match lamify t with Some t' => islamd t' | None => None end
+  end.
+
 Fixpoint lstrip (m : nat) (t : term) : option (list lbind * term) :=
   match m with
   | 0 => Some ([], t)
   | S m =>
-    match t with
-    | tLambda na sA sB D Bt b =>
-      match lstrip m b with Some (bs, b') => Some ((na, sA, sB, D, Bt) :: bs, b') | None => None end
-    | _ =>
-      match lamify t with
-      | Some (tLambda na sA sB D Bt b) =>
-        match lstrip m b with Some (bs, b') => Some ((na, sA, sB, D, Bt) :: bs, b') | None => None end
-      | _ => None
-      end
+    match lopen t with
+    | Some (bd, b) => match lstrip m b with Some (bs, b') => Some (bd :: bs, b') | None => None end
+    | None => None
     end
   end.
 
+(** Run 282: the type-level check.  A closed block argument at a closed
+    domain whose sort-level bodies are accepted by [blkb] or by the
+    field check [tyf] of the layer below (stratified at the top,
+    [ModelTupleField.tyf0]); closedness makes the environments of the
+    traversal small ([dpig_sound_s]). *)
+Definition blkF (t : term) : bool := if blkb t then true else tyf t.
+
+Definition dargF (D a : term) : bool :=
+  if (if wfm (fun _ => true) 0 a then wfm (fun _ => true) 0 D else false)
+  then dpig lamify (fun s => lvl_leqcb2 φ s0 s) (blkapp blkF dfreeb) dfreeb D a else false.
+
 Definition dargb (D a : term) : bool :=
   if no_ind_occ kn a then match D with tSort _ => true | _ => no_ind_occ kn D end
-  else dpig lamify (fun s => lvl_leqcb2 φ s0 s) (blkapp blkb dfreeb) dfreeb D a.
+  else if dpig lamify (fun s => lvl_leqcb2 φ s0 s) (blkapp blkb dfreeb) dfreeb D a then true
+  else dargF D a.
 
 Definition deltab (t : term) : option term :=
   match dstk t [] with
@@ -891,7 +908,11 @@ Context (hg0 : genv_ok g0) (hGφ : forall w, G w -> satisfies w φ)
   (hcb : forall c cb b u w γ, cdf c = Some cb -> cokb cb u -> cb.(cst_body) = Some b ->
      no_ind_occ kn (subst_instance u b) -> g0.(g_const) c u w ≡ interp g0 w γ (subst_instance u b))
   (* run 273: ι and nonemptiness for the earlier inductives *)
-  (hio : iota_sem bf kn g0).
+  (hio : iota_sem bf kn g0)
+  (* run 282: the type-level field check bounds its fields at small
+     environments *)
+  (htyf : forall w X γ t, G w -> tyf t -> AC.TSp (lvl w s0) X -> (forall m, γ m ∈ 𝕍 (lvl w s0)) ->
+     Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0)).
 
 Lemma constb_sound w (hw : G w) t γ : constb t -> interp g0 w γ t ∈ 𝕍 (lvl w s0).
 Proof.
@@ -1333,21 +1354,49 @@ Proof.
   intros e. exact (trans (lam1_sem w hw X γ t c t1 hX e1) (lamw_sem w hw X γ hX cwalk c t1 t' e)).
 Qed.
 
+Lemma islamd_eq t bd b : islamd t = Some (bd, b) -> t = lams [bd] b.
+Proof. destruct t; cbn; try discriminate. intros e. injection e as <- <-. reflexivity. Qed.
+
+Lemma lopen_sem w (hw : G w) X γ t bd b : AC.TSp (lvl w s0) X -> lopen t = Some (bd, b) ->
+  Qop g0 kn mdecl w X γ t ≡ Qop g0 kn mdecl w X γ (lams [bd] b).
+Proof.
+  intros hX. unfold lopen. destruct (islamd t) as [r|] eqn:e0.
+  - intros e. injection e as ->. rw -(islamd_eq _ _ _ e0). reflexivity.
+  - destruct (lamify t) as [t'|] eqn:el; [|discriminate]. intros e.
+    rw -(islamd_eq _ _ _ e). exact (lamify_sem w hw X γ _ _ hX el).
+Qed.
+
 Lemma lstrip_sem w (hw : G w) X (hX : AC.TSp (lvl w s0) X) : forall m t bs b, lstrip m t = Some (bs, b) ->
   forall γ, Qop g0 kn mdecl w X γ t ≡ Qop g0 kn mdecl w X γ (lams bs b).
 Proof.
-  intros m; induction m as [|m IH]; intros t bs b e γ.
-  - cbn [lstrip] in e. injection e as <- <-. reflexivity.
-  - assert (hL : forall na sA sB D Bt b0,
-      match lstrip m b0 with Some (bs', b') => Some ((na, sA, sB, D, Bt) :: bs', b') | None => None end = Some (bs, b) ->
-      forall γ', Qop g0 kn mdecl w X γ' (tLambda na sA sB D Bt b0) ≡ Qop g0 kn mdecl w X γ' (lams bs b)).
-    { intros na sA sB D Bt b0 e0 γ'. destruct (lstrip m b0) as [[bs' b']|] eqn:e1; [|discriminate e0].
-      injection e0 as <- <-. cbn [lams]. unfold Qop. cbn [interp].
-      destruct (Sort.is_propositional sB); [reflexivity|]. apply lam_ext; [reflexivity|].
-      intros a _. exact (IH _ _ _ e1 (scons a γ')). }
-    destruct t; cbn [lstrip] in e; try exact (hL _ _ _ _ _ _ e γ).
-    all: destruct (lamify _) as [lv|] eqn:el; [|discriminate e]; destruct lv; try discriminate e.
-    all: exact (trans (lamify_sem w hw X γ _ _ hX el) (hL _ _ _ _ _ _ e γ)).
+  intros m; induction m as [|m IH]; intros t bs b e γ; cbn [lstrip] in e.
+  - injection e as <- <-. reflexivity.
+  - destruct (lopen t) as [[bd b0]|] eqn:eo; [|discriminate e].
+    destruct (lstrip m b0) as [[bs' b']|] eqn:e1; [|discriminate e]. injection e as <- <-.
+    refine (trans (lopen_sem w hw X γ t bd b0 hX eo) _). destruct bd as [[[[na sA] sB] D] Bt].
+    cbn [lams]. unfold Qop. cbn [interp].
+    destruct (Sort.is_propositional sB); [reflexivity|]. apply lam_ext; [reflexivity|].
+    intros a _. exact (IH _ _ _ e1 (scons a γ)).
+Qed.
+
+Lemma dargF_sound w (hw : G w) X γ D a : AC.TSp (lvl w s0) X -> dargF D a ->
+  Qop g0 kn mdecl w X γ a ∈ Qop g0 kn mdecl w X γ D.
+Proof.
+  intros hX. unfold dargF. destruct (wfm (fun _ => true) 0 a) eqn:ha; [|discriminate].
+  destruct (wfm (fun _ => true) 0 D) eqn:hD; [|discriminate]. intros h.
+  have e0 := fun t (hc : wfm (fun _ => true) 0 t) => interp_closed (gV g0 kn mdecl (RX X)) w 0 t (fun _ => ∅) γ
+    (fun _ => true) hc (fun n hn' => match Nat.nlt_0_r n hn' with end).
+  unfold Qop. refine (transpS (fun z => z ∈ _) (e0 a ha) (transpS (fun z => _ ∈ z) (e0 D hD) _)).
+  exact (fstS (dpig_sound_s (gV g0 kn mdecl (RX X)) w (lvl w s0) lamify _ (blkapp blkF dfreeb) dfreeb
+      (fun γ' a' a'' e => lamify_sem w hw X γ' a' a'' hX e)
+      (fun s hl => lvl_leqcb2_spec φ s0 s hl w (hGφ w hw))
+      (fun γ' a' hγ' hb => blkapp_small_s _ w _ blkF dfreeb
+        (fun γ'' a'' hγ'' hb' => match blkb a'' as b return blkb a'' = b -> _ with
+          | true => fun e => blkb_small w hw X γ'' a'' e hX
+          | false => fun e => htyf w X γ'' a'' hw (ltac:(unfold blkF in hb'; rewrite e in hb'; exact hb')) hX hγ''
+          end eq_refl)
+        (fun γ'' A hf => dfreeb_small w hw X γ'' A hf) a' γ' hγ' hb)
+      (fun γ' A hf => dfreeb_small w hw X γ' A hf) D (fun _ => ∅) a (fun _ => empty_in_univ _) h)).
 Qed.
 
 Lemma darg_transp w (hw : G w) X X' γ D a : AC.TSp (lvl w s0) X' -> dargb D a ->
@@ -1360,7 +1409,9 @@ Proof.
     destruct D; try exact ha'.
     all: refine (transpS (fun z => _ ∈ z) (sym (Qop_free g0 kn mdecl w X' γ _ h)) _).
     all: exact (transpS (fun z => _ ∈ z) (Qop_free g0 kn mdecl w X γ _ h) ha').
-  - exact (fstS (dpig_sound (gV g0 kn mdecl (RX X')) w (lvl w s0) lamify _ (blkapp blkb dfreeb) dfreeb
+  - destruct (dpig lamify (fun s => lvl_leqcb2 φ s0 s) (blkapp blkb dfreeb) dfreeb D a) eqn:hd;
+      [|exact (dargF_sound w hw X' γ D a hX' h)]. clear h. rename hd into h.
+    exact (fstS (dpig_sound (gV g0 kn mdecl (RX X')) w (lvl w s0) lamify _ (blkapp blkb dfreeb) dfreeb
       (fun γ' a' a'' e => lamify_sem w hw X' γ' a' a'' hX' e)
       (fun s hl => lvl_leqcb2_spec φ s0 s hl w (hGφ w hw))
       (fun γ' a' hb => blkapp_small _ w _ blkb dfreeb (fun γ' a' hb => blkb_small w hw X' γ' a' hb hX')

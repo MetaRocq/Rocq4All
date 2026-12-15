@@ -468,7 +468,8 @@ Section TB.
 Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body) (cs : list centry)
   (G : valuation -> Prop) (hGc : gclosed G) (hcs : cont_env G g0 cs) (s0 : sort)
   (φ : UnivConstraintSet.t) (bf : kername -> option mutual_inductive_body)
-  (cdf : kername -> option constant_body) (cwalk : global_declarations).
+  (cdf : kername -> option constant_body) (cwalk : global_declarations)
+  (tyf : term -> bool).
 Context (hg0 : genv_ok g0) (hGφ : forall w, G w -> satisfies w φ)
   (hbf : forall kn' md j idecl u w args, bf kn' = Some md ->
      nth_error md.(ind_bodies) j = Some idecl ->
@@ -489,6 +490,9 @@ Context (hg0 : genv_ok g0) (hGφ : forall w, G w -> satisfies w φ)
      sig_sem (g0.(g_ind) (mkInd kn' 0) u w [a; b]) u w sA s1 s2 sB a b)
   (* run 273 *)
   (hio : iota_sem bf kn g0)
+  (* run 282: the type-level field check of the layer below *)
+  (htyf : forall w X γ t, G w -> tyf t -> AC.TSp (lvl w s0) X -> (forall m, γ m ∈ 𝕍 (lvl w s0)) ->
+     Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0))
 
   (* run 277: the tuple types of earlier blocks *)
   (htup : forall kn' md idecl cdecl PTs CTs u w pv x, bf kn' = Some md -> tupv kn' md = Some (idecl, cdecl, PTs, CTs) ->
@@ -511,64 +515,64 @@ Qed.
 
 (** Field data for a term accepted by [vP]. *)
 Definition dA w t : ZFSet :=
-  if field0b kn mdecl cs s0 φ bf cdf t then fA g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w t
-  else xA0 g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w t.
+  if field0b kn mdecl cs s0 φ bf cdf t then fA g0 kn mdecl cs G hcs s0 φ bf cdf cwalk tyf w t
+  else xA0 g0 kn mdecl cs G hcs s0 φ bf cdf cwalk tyf w t.
 Definition dB w t γ : ZFSet -> ZFSet :=
-  if field0b kn mdecl cs s0 φ bf cdf t then fB g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w t γ
-  else xB0 g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w t γ.
+  if field0b kn mdecl cs s0 φ bf cdf t then fB g0 kn mdecl cs G hcs s0 φ bf cdf cwalk tyf w t γ
+  else xB0 g0 kn mdecl cs G hcs s0 φ bf cdf cwalk tyf w t γ.
 Definition dG w t γ : ZFSet -> ZFSet -> ZFSet :=
-  if field0b kn mdecl cs s0 φ bf cdf t then fG g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w t γ
-  else xG0 g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w t γ.
+  if field0b kn mdecl cs s0 φ bf cdf t then fG g0 kn mdecl cs G hcs s0 φ bf cdf cwalk tyf w t γ
+  else xG0 g0 kn mdecl cs G hcs s0 φ bf cdf cwalk tyf w t γ.
 
-Lemma vP_acc w (hw : G w) γ t : vP kn mdecl cs s0 φ bf cdf cwalk t ->
+Lemma vP_acc w (hw : G w) γ t : vP kn mdecl cs s0 φ bf cdf cwalk tyf t ->
   AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ t) (dA w t) (dB w t γ) (dG w t γ).
 Proof.
   intros h0. unfold dA, dB, dG. unfold vP in h0. destruct (field0b kn mdecl cs s0 φ bf cdf t) eqn:hf.
-  - exact (field_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ (field0_okb _ _ _ _ _ _ _ _ _ hf)).
-  - exact (vf0_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hpair hsig hio w hw γ _ h0).
+  - exact (field_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hg0 hGφ hbf hbsm hcf hcb hio htyf w hw γ _ (field0_okb _ _ _ _ _ _ _ _ _ _ hf)).
+  - exact (vf0_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hg0 hGφ hbf hbsm hcf hcb hpair hsig hio htyf w hw γ _ h0).
 Qed.
 
-Lemma vP_small w (hw : G w) X γ t : vP kn mdecl cs s0 φ bf cdf cwalk t -> AC.TSp (lvl w s0) X ->
+Lemma vP_small w (hw : G w) X γ t : vP kn mdecl cs s0 φ bf cdf cwalk tyf t -> AC.TSp (lvl w s0) X ->
   (forall m, γ m ∈ 𝕍 (lvl w s0)) -> Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0).
 Proof.
   intros h0 hX hγ. unfold vP in h0. destruct (field0b kn mdecl cs s0 φ bf cdf t) eqn:hf.
-  - exact (field_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw X γ _ (field0_okb _ _ _ _ _ _ _ _ _ hf) hX hγ).
-  - exact (vf0_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw X γ _ h0 hX).
+  - exact (field_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hg0 hGφ hbf hbsm hcf hcb hio htyf w hw X γ _ (field0_okb _ _ _ _ _ _ _ _ _ _ hf) hX hγ).
+  - exact (vf0_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hg0 hGφ hbf hbsm hcf hcb hio htyf w hw X γ _ h0 hX).
 Qed.
 
-Lemma dA_small w (hw : G w) t : vP kn mdecl cs s0 φ bf cdf cwalk t -> dA w t ∈ 𝕍 (lvl w s0).
+Lemma dA_small w (hw : G w) t : vP kn mdecl cs s0 φ bf cdf cwalk tyf t -> dA w t ∈ 𝕍 (lvl w s0).
 Proof.
   intros h0. unfold dA. unfold vP in h0. destruct (field0b kn mdecl cs s0 φ bf cdf t) eqn:hf.
-  - exact (fA_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hGφ w hw _).
-  - exact (xA0_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hGφ w hw _ h0).
+  - exact (fA_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hGφ w hw _).
+  - exact (xA0_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hGφ w hw _ h0).
 Qed.
 
 (** A tuple component: accepted by [vP] after the walk, possibly through
     [upaarg]. *)
 Definition tcP (t : term) : bool :=
-  if vP kn mdecl cs s0 φ bf cdf cwalk t then true else vP kn mdecl cs s0 φ bf cdf cwalk (upaarg t).
+  if vP kn mdecl cs s0 φ bf cdf cwalk tyf t then true else vP kn mdecl cs s0 φ bf cdf cwalk tyf (upaarg t).
 Definition tcokb (c : term) : bool :=
-  match stepP kn mdecl cs s0 φ bf cdf cwalk tcP c with Some _ => true | None => false end.
+  match stepP kn mdecl cs s0 φ bf cdf cwalk tyf tcP c with Some _ => true | None => false end.
 Definition tcd (c : term) : term :=
-  match stepP kn mdecl cs s0 φ bf cdf cwalk tcP c with Some t' => t' | None => c end.
+  match stepP kn mdecl cs s0 φ bf cdf cwalk tyf tcP c with Some t' => t' | None => c end.
 Definition tcv (c : term) : term :=
-  if vP kn mdecl cs s0 φ bf cdf cwalk (tcd c) then tcd c else upaarg (tcd c).
+  if vP kn mdecl cs s0 φ bf cdf cwalk tyf (tcd c) then tcd c else upaarg (tcd c).
 
-Lemma c_spec c : tcokb c -> vP kn mdecl cs s0 φ bf cdf cwalk (tcv c) /\ stepP kn mdecl cs s0 φ bf cdf cwalk tcP c = Some (tcd c).
+Lemma c_spec c : tcokb c -> vP kn mdecl cs s0 φ bf cdf cwalk tyf (tcv c) /\ stepP kn mdecl cs s0 φ bf cdf cwalk tyf tcP c = Some (tcd c).
 Proof.
-  unfold tcokb, tcv, tcd. destruct (stepP kn mdecl cs s0 φ bf cdf cwalk tcP c) as [t'|] eqn:e; [|discriminate].
-  intros _. split; [|reflexivity]. have hp := stepP_P kn mdecl cs s0 φ bf cdf cwalk _ _ _ e.
-  unfold tcP in hp. destruct (vP kn mdecl cs s0 φ bf cdf cwalk t') eqn:h; [exact h|exact hp].
+  unfold tcokb, tcv, tcd. destruct (stepP kn mdecl cs s0 φ bf cdf cwalk tyf tcP c) as [t'|] eqn:e; [|discriminate].
+  intros _. split; [|reflexivity]. have hp := stepP_P kn mdecl cs s0 φ bf cdf cwalk tyf _ _ _ e.
+  unfold tcP in hp. destruct (vP kn mdecl cs s0 φ bf cdf cwalk tyf t') eqn:h; [exact h|exact hp].
 Qed.
 
 Lemma tcv_eq w X γ c : Qop g0 kn mdecl w X γ (tcv c) = Qop g0 kn mdecl w X γ (tcd c).
-Proof. unfold tcv. destruct (vP kn mdecl cs s0 φ bf cdf cwalk (tcd c)); [reflexivity|apply Qop_upaarg]. Qed.
+Proof. unfold tcv. destruct (vP kn mdecl cs s0 φ bf cdf cwalk tyf (tcd c)); [reflexivity|apply Qop_upaarg]. Qed.
 
 Lemma c_acc w (hw : G w) γ c : tcokb c ->
   AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ c) (dA w (tcv c)) (dB w (tcv c) γ) (dG w (tcv c) γ).
 Proof.
   intros h. destruct (c_spec c h) as [hv e].
-  refine (acc_transfer _ _ _ _ _ _ (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ c _ e) _).
+  refine (acc_transfer _ _ _ _ _ _ (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hg0 hGφ hbf hbsm hcf hcb hio htyf w hw γ _ c _ e) _).
   refine (AccR_ext_T _ (fun X => Qop g0 kn mdecl w X γ (tcv c)) _ _ _ _ _ (vP_acc w hw γ _ hv)).
   intros X _. rw tcv_eq. reflexivity.
 Qed.
@@ -578,7 +582,7 @@ Lemma c_small w (hw : G w) X γ c : tcokb c -> AC.TSp (lvl w s0) X ->
 Proof.
   intros h hX hγ. destruct (c_spec c h) as [hv e].
   refine (sub_small _ _ _ _ _).
-  1:{ intros x hx. exact (fstS (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ c _ e X hX x hx)). }
+  1:{ intros x hx. exact (fstS (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hg0 hGφ hbf hbsm hcf hcb hio htyf w hw γ _ c _ e X hX x hx)). }
   rw -tcv_eq. exact (vP_small w hw X γ _ hv hX hγ).
 Qed.
 
@@ -659,8 +663,8 @@ Proof.
 Qed.
 
 Definition pqb (args : list term) (u : Instance.t) (PTs : list term) (q : nat) : bool :=
-  if dargb kn mdecl cs s0 φ bf cdf cwalk (pdom args u PTs q) (nth q args (tRel 0)) then true else
-  dargb kn mdecl cs s0 φ bf cdf cwalk (pdom args u PTs q) (dal (pdom args u PTs q) (nth q args (tRel 0))).
+  if dargb kn mdecl cs s0 φ bf cdf cwalk tyf (pdom args u PTs q) (nth q args (tRel 0)) then true else
+  dargb kn mdecl cs s0 φ bf cdf cwalk tyf (pdom args u PTs q) (dal (pdom args u PTs q) (nth q args (tRel 0))).
 
 Definition tupb (t : term) : bool :=
   match tinfo t with
@@ -788,14 +792,14 @@ Lemma PQ_transp w (hw : G w) X X' γ args u PTs : AC.TSp (lvl w s0) X' ->
 Proof.
   intros hX' hd h q hq. move/forallb_forall: hd => hd.
   have hq' := hd q (proj2 (in_seq _ _ _) (conj (Nat.le_0_l q) hq)). unfold pqb in hq'.
-  destruct (dargb kn mdecl cs s0 φ bf cdf cwalk (pdom args u PTs q) (nth q args (tRel 0))) eqn:h1.
-  - exact (darg_transp g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb w hw X X' γ _ _ hX' h1 (h q hq)).
+  destruct (dargb kn mdecl cs s0 φ bf cdf cwalk tyf (pdom args u PTs q) (nth q args (tRel 0))) eqn:h1.
+  - exact (darg_transp g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hg0 hGφ hbf hbsm hcf hcb htyf w hw X X' γ _ _ hX' h1 (h q hq)).
   - cbn in hq'.
     assert (hm : Qop g0 kn mdecl w X γ (dal (pdom args u PTs q) (nth q args (tRel 0))) ∈
                  Qop g0 kn mdecl w X γ (pdom args u PTs q)).
     { exact (transpS (fun z => z ∈ _) (sym (dal_eq w X γ _ _)) (h q hq)). }
     exact (transpS (fun z => z ∈ _) (dal_eq w X' γ _ _)
-      (darg_transp g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb w hw X X' γ _ _ hX' hq' hm)).
+      (darg_transp g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hg0 hGφ hbf hbsm hcf hcb htyf w hw X X' γ _ _ hX' hq' hm)).
 Qed.
 
 Definition tA w t : ZFSet :=
@@ -847,34 +851,34 @@ Proof.
 Qed.
 
 (** ** Fields of the block check: a pair/sigma/container field or a tuple field *)
-Definition tfield_okb (t : term) : bool := if vfield_okb kn mdecl cs s0 φ bf cdf cwalk t then true else tupb t.
+Definition tfield_okb (t : term) : bool := if vfield_okb kn mdecl cs s0 φ bf cdf cwalk tyf t then true else tupb t.
 Definition yA w t : ZFSet :=
-  if vfield_okb kn mdecl cs s0 φ bf cdf cwalk t then xA g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w t else tA w t.
+  if vfield_okb kn mdecl cs s0 φ bf cdf cwalk tyf t then xA g0 kn mdecl cs G hcs s0 φ bf cdf cwalk tyf w t else tA w t.
 Definition yB w t γ : ZFSet -> ZFSet :=
-  if vfield_okb kn mdecl cs s0 φ bf cdf cwalk t then xB g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w t γ else tB w t γ.
+  if vfield_okb kn mdecl cs s0 φ bf cdf cwalk tyf t then xB g0 kn mdecl cs G hcs s0 φ bf cdf cwalk tyf w t γ else tB w t γ.
 Definition yG w t γ : ZFSet -> ZFSet -> ZFSet :=
-  if vfield_okb kn mdecl cs s0 φ bf cdf cwalk t then xG g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w t γ else tG w t γ.
+  if vfield_okb kn mdecl cs s0 φ bf cdf cwalk tyf t then xG g0 kn mdecl cs G hcs s0 φ bf cdf cwalk tyf w t γ else tG w t γ.
 
 Lemma tfield_acc w (hw : G w) γ t : tfield_okb t ->
   AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ t) (yA w t) (yB w t γ) (yG w t γ).
 Proof.
-  unfold tfield_okb, yA, yB, yG. destruct (vfield_okb kn mdecl cs s0 φ bf cdf cwalk t) eqn:h; cbn; intros h'.
-  - exact (vfield_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hpair hsig hio w hw γ t h).
+  unfold tfield_okb, yA, yB, yG. destruct (vfield_okb kn mdecl cs s0 φ bf cdf cwalk tyf t) eqn:h; cbn; intros h'.
+  - exact (vfield_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hg0 hGφ hbf hbsm hcf hcb hpair hsig hio htyf w hw γ t h).
   - exact (tup_acc w hw γ t h').
 Qed.
 
 Lemma tfield_small w (hw : G w) X γ t : tfield_okb t -> AC.TSp (lvl w s0) X ->
   (forall m, γ m ∈ 𝕍 (lvl w s0)) -> Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0).
 Proof.
-  unfold tfield_okb. destruct (vfield_okb kn mdecl cs s0 φ bf cdf cwalk t) eqn:h; cbn; intros h'.
-  - exact (vfield_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw X γ t h).
+  unfold tfield_okb. destruct (vfield_okb kn mdecl cs s0 φ bf cdf cwalk tyf t) eqn:h; cbn; intros h'.
+  - exact (vfield_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hg0 hGφ hbf hbsm hcf hcb hio htyf w hw X γ t h).
   - exact (tup_small w hw X γ t h').
 Qed.
 
 Lemma yA_small w (hw : G w) t : tfield_okb t -> yA w t ∈ 𝕍 (lvl w s0).
 Proof.
-  unfold tfield_okb, yA. destruct (vfield_okb kn mdecl cs s0 φ bf cdf cwalk t) eqn:h; cbn; intros h'.
-  - exact (xA_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hGφ w hw t h).
+  unfold tfield_okb, yA. destruct (vfield_okb kn mdecl cs s0 φ bf cdf cwalk tyf t) eqn:h; cbn; intros h'.
+  - exact (xA_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hGφ w hw t h).
   - exact (tA_small w hw t h').
 Qed.
 
@@ -885,17 +889,17 @@ Definition vqAb (w : valuation) : ZFSet := union_list (map (yA w) AF).
 Definition vqB w j k i γ := yB w (fld mdecl j k i) γ.
 Definition vqG w j k i γ := yG w (fld mdecl j k i) γ.
 
-Definition vblock_okb : bool :=
+Definition vblock_okbT : bool :=
   (if (if (if (if (if (if forallb tfield_okb AF then forallb (qbody_ok kn mdecl) mdecl.(ind_bodies) else false) then qass_tel mdecl.(ind_params) else false) then (#|mdecl.(ind_params)| =? mdecl.(ind_npars)) else false) then qsortsb s0 (ptel mdecl) else false) then negb (Sort.is_propositional s0) else false) then (subst_instance_sort (abstract_ind_instance mdecl) s0 == s0) else false).
 
-Context (hvb : vblock_okb).
+Context (hvb : vblock_okbT).
 
 Lemma vblock_parts : [/\ forallb tfield_okb AF, forallb (qbody_ok kn mdecl) mdecl.(ind_bodies),
   qass_tel mdecl.(ind_params), #|mdecl.(ind_params)| = mdecl.(ind_npars),
   qsortsb s0 (ptel mdecl), Sort.is_propositional s0 = false &
   subst_instance_sort (abstract_ind_instance mdecl) s0 = s0].
 Proof.
-  move: hvb. unfold vblock_okb. intros h.
+  move: hvb. unfold vblock_okbT. intros h.
   apply andb_prop in h as [h h7]. apply andb_prop in h as [h h6]. apply andb_prop in h as [h h5].
   apply andb_prop in h as [h h4]. apply andb_prop in h as [h h3]. apply andb_prop in h as [h1 h2].
   split; try assumption; [exact (proj1 (Nat.eqb_eq _ _) h4)|exact (negbTE h6)|exact (eqb_eq _ _ h7)].
@@ -965,6 +969,15 @@ Proof.
 Qed.
 End TB.
 
+(** Run 282: the type-level field check, stratified once: the fields of
+    the type-level block arguments are checked by [tfield_okb] of the
+    layer without type-level arguments. *)
+Definition tyf0 kn mdecl cs s0 φ bf cdf cwalk : term -> bool :=
+  tfield_okb kn mdecl cs s0 φ bf cdf cwalk (fun _ => false).
+
+Definition vblock_okb kn mdecl cs s0 φ bf cdf cwalk : bool :=
+  vblock_okbT kn mdecl cs s0 φ bf cdf cwalk (tyf0 kn mdecl cs s0 φ bf cdf cwalk).
+
 
 (** The block check or the block check with pair fields, as used by
     [ModelNestedShape.nested_shape_gen]. *)
@@ -1000,6 +1013,15 @@ Context (hg0 : genv_ok g0) (hGφ : forall w, G w -> satisfies w φ)
       exS (list ZFSet) (fun bs => ffit g0 (subst_instance_valuation u w) (ctx_env #|PTs| (List.rev pv) junk) CTs bs ∧
         x ≡ ⟨ tag 0 ; enc bs ⟩))).
 
+(** Run 282: the bound of the stratified type-level field check. *)
+Lemma tyf0_small w X γ t : G w -> tyf0 kn mdecl cs s0 φ bf cdf cwalk t -> AC.TSp (lvl w s0) X ->
+  (forall m, γ m ∈ 𝕍 (lvl w s0)) -> Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0).
+Proof.
+  intros hw ht hX hγ. refine (tfield_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk (fun _ => false)
+    hg0 hGφ hbf hbsm hcf hcb hio _ htup w hw X γ t ht hX hγ).
+  intros ? ? ? ? ? hf. discriminate hf.
+Qed.
+
 Lemma nblock_parts
   (hb : vblock_okb kn mdecl cs s0 φ bf cdf cwalk = true) :
   ctor_mono_on g0 kn mdecl G ∧
@@ -1007,8 +1029,8 @@ Lemma nblock_parts
     fib (bbnd mdecl (subst_instance_valuation (abstract_ind_instance mdecl) w))
       (block_lfp g0 kn mdecl (subst_instance_valuation (abstract_ind_instance mdecl) w)) j args ∈ 𝕍 (lvl w s0)).
 Proof.
-  split; [exact (vblock_ctor_mono g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hpair hsig hio htup hb)|].
-  exact (vblock_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hpair hsig hio htup hb).
+  split; [exact (vblock_ctor_mono g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk _ hg0 hGφ hbf hbsm hcf hcb hpair hsig hio tyf0_small htup hb)|].
+  exact (vblock_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk _ hg0 hGφ hbf hbsm hcf hcb hpair hsig hio tyf0_small htup hb).
 Qed.
 End NB.
 

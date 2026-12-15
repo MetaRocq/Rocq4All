@@ -1,3 +1,25 @@
+**RESUME HERE (run 282, 2026-12-15).** Base cdf906584 (run 281 docs). **T0 (perf) and T1 (`dargF`) landed. T2 (residual fields), T3 (semantic identity + registration), T4 (env_model) did NOT land.** Counts are unchanged [m]: typing 228/229, term 63/63, 28 registrations; env_chk φ tyenv = (true,false,28) in 112.4 s. Note: design/R282-finish.md.
+- Commits (author tabareau, no trailer):
+  - 6e92ed2e0 T0: `lstrip` goes through a single-match `lopen`. ModelNestedAuto 8.11 s → 7.59 s [m].
+  - 8e578e5ab T1:
+    - `dargF` (closed `a`/`D`, block predicate `blkb ∨ tyf`) and `dargF_sound`, via the new `dpig_sound_s`/`blkapp_small_s` in ModelDpi.
+    - `tyf`/`htyf` section variables in Block/VBlock/TB.
+    - Two strata, `tyf0 := tfield_okb … (fun _ => false)`, and the public `vblock_okb := vblock_okbT … tyf0` (same signature).
+    - The approved small-γ hypothesis was NOT used, and darg_transp/delta_in/field_acc keep their statements (design/r282/stmts-T1.txt).
+  - docs.
+- Virtual member convSpec0 (VCheck) [m]: **16 → 12 / 661 rejected**. case_side_conditions 4 → 0. Remaining: All(inner/doms) 8 and unreg:case_branch_typing 4 (verbatim in design/r282/VCheck-T1.out.txt).
+- Wall [m]: the families contain the OUTER Σ variable (`convSpec0[#13,…]`, `… @ #26`), so they are not closed and `dargF` refuses them.
+- Next [i], needs a decision (R282-finish.md "Next"):
+  - (1) A relativised `dargFr`: free variables allowed only at container-fibre argument positions; prove smallness at any γ from TSp X.
+  - (2) A small-γ `field_acc`. This needs `qnested_ctor_mono`'s `hacc` (ModelNestedGen.v:311) restated with a small-γ premise.
+- WARNING, still in force: never `vm_compute` the whole-661-field scan. VCheck now takes 493 s.
+- Verification [m]:
+  - make, -q and tests are all 0; coverage is clean.
+  - PA10, PANI and Root (1878 lines) are identical.
+  - coredep 18/0, mutualdep 53/0, pipelinedep 0.
+  - perf: every file in the chain is within ±1% except NestedAuto at −6.5%. Chain total −0.8%.
+  - Long tests: skipped by user request.
+
 **RESUME HERE (run 281, 2026-12-15).** Base f1c03362e (run 280 docs). **T1 (`lamify`) landed. T2 (residual fields), T3 (semantic identity + registration), T4 (env_model) did NOT land.** Counts are unchanged [m]: typing 228/229, term 63/63, 28 registrations; env_chk φ tyenv = (true,false,28) in 110.7 s (base 110.9). Note: design/R281-finish.md; probes and outputs in design/r281.
 - Commits (author tabareau, no trailer):
   - fe4226501 T1:
