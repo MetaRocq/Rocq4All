@@ -51,12 +51,13 @@ Fixpoint nested_context (depth : nat) : arithmetic_context_validation :=
        valid_sort valid_instance context |}
  end.
 
-(** Build the finite chain once. A freshly allocated validation function
-    for each call would prevent reuse of the checked local prefixes. *)
-(** Word-sized linear certificates also need arithmetic on nested
-    constructor fields. They share the same finite chain with character
-    bounds, including the conservative base worker. *)
-Definition character_context := nested_context 24.
+(** Build one shared chain for character, machine-word and integer-sum
+    certificates. Long chains of local integer equalities can exhaust 24
+    stages and force the base worker to reduce large numerals directly.
+    Each nested check consumes one stage. The last stage still uses the
+    base worker, and the same induction proves correctness at any depth. *)
+Definition arithmetic_context_depth := 48.
+Definition character_context := nested_context arithmetic_context_depth.
 
 Definition has_character (context : Ast.Env.context) :=
  existsb (fun declaration =>
@@ -156,7 +157,7 @@ Local Lemma context_validator_correct context : @arithmetic_context_validation_c
  valid_sort valid_instance sorts instances.
 Proof.
  unfold context_validator. destruct (needs_nested_context context).
- - exact (nested_context_correct 24).
+ - exact (nested_context_correct arithmetic_context_depth).
  - exact base_context_correct.
 Qed.
 
