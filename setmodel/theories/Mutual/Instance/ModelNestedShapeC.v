@@ -203,6 +203,7 @@ Proof.
   - intros c cb u w γ. exact (cst_find_type univs retro rest c cb u w γ (hm 0)).
   - intros c cb b u w γ hf _ hb. exact (cst_find_body univs retro rest c cb b u w γ (hm 0) hf hb).
   - intros kn' md sA sB idecl u w a b. exact (bf_of_pair rest kn' md sA sB idecl u w a b).
+  - intros kn' md sA s1 s2 sB idecl u w a b. exact (bf_of_sig rest kn' md sA s1 s2 sB idecl u w a b).
   - exact (bf_of_iota univs retro rest kn (hm 0)).
   - intros φ' e w h. injection e as <-. exact (h w (fun _ => eq_refl)).
   - intros k _. split.

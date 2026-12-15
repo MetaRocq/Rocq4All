@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config UnivConstraintType Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICUnivSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto ModelConstSmall ModelPCUICLemmas ModelSatClos ModelNestedAuto ModelContKind ModelContRedex.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto ModelConstSmall ModelPCUICLemmas ModelSatClos ModelNestedAuto ModelContKind ModelContRedex ModelSigView.
 
 
 (** * Pair fields of a nested block (run 271, T1)
@@ -25,7 +25,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto
     the declarations before the block. *)
 
 Module ModelPairField (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelContRedex.ModelContRedex Z C.
+Include ModelSigView.ModelSigView Z C.
 Import L.
 Set Default Goal Selector "!".
 
@@ -52,16 +52,6 @@ Definition pair_view (md : mutual_inductive_body) : option (sort * sort * one_in
     end
   | _, _ => None
   end.
-
-Lemma eqS_nat_elim' (n m : nat) (Q : SProp) : n ≡ m -> (n = m -> Q) -> Q.
-Proof.
-  intros e h. destruct (Nat.eq_dec n m) as [e'|ne]; [exact (h e')|].
-  have hb := transpS (fun x => if Nat.eqb n x then TrueS else FalseS) e
-               ltac:(cbn; rw Nat.eqb_refl; exact ttS).
-  cbn in hb. destruct (Nat.eqb n m) eqn:E; [apply Nat.eqb_eq in E; exact (h E)|destruct hb].
-Qed.
-
-Definition pval (y1 y2 : ZFSet) : ZFSet := ⟨ tag 0 ; enc [y1; y2] ⟩.
 
 Lemma pair_view_inv md sA sB idecl : pair_view md = Some (sA, sB, idecl) ->
   [/\ md.(ind_bodies) = [idecl], md.(ind_npars) = 2,
@@ -131,29 +121,6 @@ Proof.
       * unfold penv. rw hcl hpt. cbn. rw hbA hbB hb1 hb2 ht1 ht2. cbn. exact (mkAndS h1 (mkAndS h2 ttS)).
       * unfold cindices. rw hci. reflexivity.
     + unfold projs_ok. rw hp hpj. intros [|i] pdecl hi; discriminate.
-Qed.
-
-Definition pdec (x : ZFSet) : ZFSet := ⟨ nth 0 (dec 2 (psnd x)) ∅ ; nth 1 (dec 2 (psnd x)) ∅ ⟩.
-
-Lemma pdec_pval a b : pdec (pval a b) ≡ ⟨ a ; b ⟩.
-Proof.
-  unfold pdec, pval.
-  refine (trans (fequal (fun z => ⟨ nth 0 (dec 2 z) ∅ ; nth 1 (dec 2 z) ∅ ⟩) (psnd_pair _ _)) _).
-  exact (fequal (fun l => ⟨ nth 0 l ∅ ; nth 1 l ∅ ⟩) (dec_enc [a; b])).
-Qed.
-
-Lemma acc_img2 n (P : SProp) (F0 F : (ZFSet -> ZFSet) -> ZFSet) e d A B g :
-  (forall X, AC.TSp n X -> forall y, y ∈ F X ↔ (P ∧ exS ZFSet (fun x => x ∈ F0 X ∧ y ≡ e x))) ->
-  (forall X, AC.TSp n X -> forall x, x ∈ F0 X -> d (e x) ≡ x) ->
-  AC.AccR n F0 A B g -> AC.AccR n F A (fun y => B (d y)) (fun y => g (d y)).
-Proof.
-  intros hc hd h X hX y hy. destruct (fstS (hc X hX y) hy) as [hP [x [hx ey]]].
-  have edx : d y ≡ x := trans (fequal d ey) (hd X hX x hx).
-  destruct (h X hX x hx) as [a1 [a2 a3]].
-  split; [exact (transpS (fun z => B z ⊂ A) (sym edx) a1)|split].
-  - exact (transpS (fun z => forall b, b ∈ B z -> AC.InT X (g z b)) (sym edx) a2).
-  - intros X' hX' hb. have hb' := transpS (fun z => forall b, b ∈ B z -> AC.InT X' (g z b)) edx hb.
-    apply (sndS (hc X' hX' y)). split; [exact hP|]. exists x. exact (mkAndS (a3 X' hX' hb') ey).
 Qed.
 
 Lemma acc_pairimg n (P : SProp) (F1 F2 F : (ZFSet -> ZFSet) -> ZFSet) A1 B1 g1 A2 B2 g2 :
@@ -352,8 +319,12 @@ Definition cblkb' (a : term) : bool :=
 Definition cpick (a : term) : term :=
   if cblkb a then a else if cblkb (upaarg a) then upaarg a else unhd a.
 
+(** Run 275: a component whose walk reaches a block-free term. *)
+Definition stfree (a : term) : bool :=
+  match stp (no_ind_occ kn) a with Some _ => true | None => false end.
+
 Definition compb (r : unit -> bool) (a : term) : bool :=
-  if no_ind_occ kn a then true else if cblkb' a then true else r tt.
+  if no_ind_occ kn a then true else if cblkb' a then true else if stfree a then true else r tt.
 
 Definition sortok (u : Instance.t) (s : sort) : bool :=
   match subst_instance_sort u s with sType _ => upleb φ s0 (subst_instance_sort u s) | _ => false end.
@@ -361,7 +332,19 @@ Definition sortok (u : Instance.t) (s : sort) : bool :=
 (** The parameter sort matters only for a component mentioning the block:
     for a free component the parameter condition does not depend on [X]. *)
 Definition sortokc (u : Instance.t) (s : sort) (a : term) : bool :=
-  if no_ind_occ kn a then true else sortok u s.
+  if no_ind_occ kn a then true else if sortok u s then true else stfree a.
+
+(** Run 275: the level of a dependent product is above the block level
+    (needed only when the body mentions the block). *)
+Definition lvokc (u : Instance.t) (s : sort) (a : term) : bool :=
+  if no_ind_occ kn a then true else if upleb φ s0 (subst_instance_sort u s) then true else stfree a.
+
+(** Run 275: whether a registered inductive is read as a dependent pair. *)
+Definition issig (ind : inductive) : bool :=
+  match bf (inductive_mind ind) with
+  | Some md => match pairv (inductive_mind ind) md with Some _ => false | None => true end
+  | None => false
+  end.
 
 Fixpoint vb (t : term) : bool :=
   match t with
@@ -379,7 +362,19 @@ Fixpoint vb (t : term) : bool :=
           if lvl_leqcb φ (subst_instance_sort u idecl.(ind_sort)) s0 then
           if sortokc u sA A then sortokc u sB B
           else false else false else false else false else false
-        | None => false
+        | None =>
+          (* run 275: a dependent pair [sigT A (λ x : A. body)] whose first
+             component is free; the body is read under the binder *)
+          match sigv (inductive_mind ind) md, B with
+          | Some (sA, s1, s2, sB, idecl), tLambda _ _ sl A' _ body =>
+            if no_ind_occ kn A then if A' == A then if negb (Sort.is_propositional sl) then
+            if compb (fun _ => vb body) body then
+            if bsmallb md idecl then
+            if lvl_leqcb φ (subst_instance_sort u idecl.(ind_sort)) s0 then
+            if sortokc u sB body then lvokc u (Sort.sort_of_product s1 s2) body
+            else false else false else false else false else false else false else false
+          | _, _ => false
+          end
         end
       | None => false
       end
@@ -394,30 +389,44 @@ Let fBw := fB g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w.
 Let fGw := fG g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w.
 
 Definition cA (r : ZFSet) (a : term) : ZFSet :=
-  if no_ind_occ kn a then ∅ else if cblkb' a then fAw (cpick a) else r.
+  if no_ind_occ kn a then ∅ else if cblkb' a then fAw (cpick a) else if stfree a then ∅ else r.
 Definition cB (r : ZFSet -> ZFSet) (a : term) γ : ZFSet -> ZFSet :=
-  if no_ind_occ kn a then (fun _ => ∅) else if cblkb' a then fBw (cpick a) γ else r.
+  if no_ind_occ kn a then (fun _ => ∅) else if cblkb' a then fBw (cpick a) γ else if stfree a then (fun _ => ∅) else r.
 Definition cG (r : ZFSet -> ZFSet -> ZFSet) (a : term) γ : ZFSet -> ZFSet -> ZFSet :=
-  if no_ind_occ kn a then (fun _ _ => ∅) else if cblkb' a then fGw (cpick a) γ else r.
+  if no_ind_occ kn a then (fun _ _ => ∅) else if cblkb' a then fGw (cpick a) γ else if stfree a then (fun _ _ => ∅) else r.
 
 Fixpoint vA (t : term) : ZFSet :=
   match t with
   | tUp _ _ A => vA A
-  | tInd _ _ [A; B] => AC.tsumS (cA (vA A) A) (cA (vA B) B)
+  | tInd ind _ [A; B] =>
+    if issig ind then match B with tLambda _ _ _ _ _ body => cA (vA body) body | _ => ∅ end
+    else AC.tsumS (cA (vA A) A) (cA (vA B) B)
   | _ => ∅
   end.
 
 Fixpoint vB (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet :=
   match t with
   | tUp _ _ A => vB A γ
-  | tInd _ _ [A; B] => fun y => AC.tinj (cB (vB A γ) A γ (pfst (pdec y))) (cB (vB B γ) B γ (psnd (pdec y)))
+  | tInd ind _ [A; B] =>
+    if issig ind then
+      match B with
+      | tLambda _ _ _ _ _ body => fun y => cB (vB body (scons (pfst (pdec y)) γ)) body (scons (pfst (pdec y)) γ) (psnd (pdec y))
+      | _ => fun _ => ∅
+      end
+    else fun y => AC.tinj (cB (vB A γ) A γ (pfst (pdec y))) (cB (vB B γ) B γ (psnd (pdec y)))
   | _ => fun _ => ∅
   end.
 
 Fixpoint vG (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet -> ZFSet :=
   match t with
   | tUp _ _ A => vG A γ
-  | tInd _ _ [A; B] => fun y p => AC.pick (pfst p) (cG (vG A γ) A γ (pfst (pdec y)) (psnd p))
+  | tInd ind _ [A; B] =>
+    if issig ind then
+      match B with
+      | tLambda _ _ _ _ _ body => fun y p => cG (vG body (scons (pfst (pdec y)) γ)) body (scons (pfst (pdec y)) γ) (psnd (pdec y)) p
+      | _ => fun _ _ => ∅
+      end
+    else fun y p => AC.pick (pfst p) (cG (vG A γ) A γ (pfst (pdec y)) (psnd p))
                                       (cG (vG B γ) B γ (psnd (pdec y)) (psnd p))
   | _ => fun _ _ => ∅
   end.
@@ -438,6 +447,9 @@ Context (hg0 : genv_ok g0) (hGφ : forall w, G w -> satisfies w φ)
   (* run 271: the pair types of earlier blocks *)
   (hpair : forall kn' md sA sB idecl u w a b, bf kn' = Some md -> pairv kn' md = Some (sA, sB, idecl) ->
      pair_sem (g0.(g_ind) (mkInd kn' 0) u w [a; b]) u w sA sB a b)
+  (* run 275: the dependent pair types of earlier blocks *)
+  (hsig : forall kn' md sA s1 s2 sB idecl u w a b, bf kn' = Some md -> sigv kn' md = Some (sA, s1, s2, sB, idecl) ->
+     sig_sem (g0.(g_ind) (mkInd kn' 0) u w [a; b]) u w sA s1 s2 sB a b)
   (* run 273 *)
   (hio : iota_sem bf kn g0).
 
@@ -497,9 +509,13 @@ Proof.
   have hl := upleb_spec _ _ _ h w hs. unfold lvl in hl. cbn in hl |- *. exact (univ_le_incl hl).
 Qed.
 
-Lemma sortokc_sound u s a w : satisfies w φ -> sortokc u s a -> no_ind_occ kn a = false ->
+Lemma sortokc_sound u s a w : satisfies w φ -> sortokc u s a -> no_ind_occ kn a = false -> stfree a = false ->
   𝕍 (lvl w s0) ⊂ interp_sort (subst_instance_valuation u w) s.
-Proof. intros hs h hn. unfold sortokc in h. rw hn in h. exact (sortok_sound u s w hs h). Qed.
+Proof.
+  intros hs h hn hf. unfold sortokc in h. rw hn in h. destruct (sortok u s) eqn:ho.
+  - exact (sortok_sound u s w hs ho).
+  - rw hf in h. discriminate.
+Qed.
 
 Lemma Qop_ind_ne w X γ ind u args : (inductive_mind ind == kn) = false ->
   Qop g0 kn mdecl w X γ (tInd ind u args) = g0.(g_ind) ind u w (map (Qop g0 kn mdecl w X γ) args).
@@ -509,21 +525,48 @@ Lemma Qop_tUp w X γ s s' A : Qop g0 kn mdecl w X γ (tUp s s' A) = Qop g0 kn md
 Proof. exact (eq_trans (eq_sym (Qop_up g0 kn mdecl w X γ (tUp s s' A))) (Qop_up g0 kn mdecl w X γ A)). Qed.
 
 Lemma vb_ind_inv ind u A B : vb (tInd ind u [A; B]) ->
-  exists md sA sB idecl, (inductive_mind ind == kn) = false /\ inductive_ind ind = 0 /\
-    bf (inductive_mind ind) = Some md /\ pairv (inductive_mind ind) md = Some (sA, sB, idecl) /\
+  exists md idecl, (inductive_mind ind == kn) = false /\ inductive_ind ind = 0 /\
+    bf (inductive_mind ind) = Some md /\ md.(ind_bodies) = [idecl] /\
     bsmallb md idecl /\ lvl_leqcb φ (subst_instance_sort u idecl.(ind_sort)) s0 /\
-    sortokc u sA A /\ sortokc u sB B /\ compb (fun _ => vb A) A /\ compb (fun _ => vb B) B.
+    ((exists sA sB, issig ind = false /\ pairv (inductive_mind ind) md = Some (sA, sB, idecl) /\
+       sortokc u sA A /\ sortokc u sB B /\ compb (fun _ => vb A) A /\ compb (fun _ => vb B) B) \/
+     (exists sA s1 s2 sB, issig ind = true /\ sigv (inductive_mind ind) md = Some (sA, s1, s2, sB, idecl) /\
+       no_ind_occ kn A /\
+       match B with
+       | tLambda _ _ sl A' _ body => A' = A /\ Sort.is_propositional sl = false /\
+           compb (fun _ => vb body) body /\ sortokc u sB body /\ lvokc u (Sort.sort_of_product s1 s2) body
+       | _ => False
+       end)).
 Proof.
   cbn [vb]. destruct (inductive_mind ind == kn) eqn:e1; [discriminate|].
   destruct (inductive_ind ind =? 0) eqn:e2; [|discriminate]. apply Nat.eqb_eq in e2.
   destruct (bf (inductive_mind ind)) as [md|] eqn:e3; [|discriminate].
-  destruct (pairv (inductive_mind ind) md) as [[[sA sB] idecl]|] eqn:e4; [|discriminate].
-  destruct (compb (fun _ => vb A) A) eqn:e9; [|discriminate].
-  destruct (compb (fun _ => vb B) B) eqn:e10; [|discriminate].
-  destruct (bsmallb md idecl) eqn:e5; [|discriminate].
-  destruct (lvl_leqcb φ (subst_instance_sort u idecl.(ind_sort)) s0) eqn:e6; [|discriminate].
-  destruct (sortokc u sA A) eqn:e7; [|discriminate]. intros e8.
-  exists md, sA, sB, idecl. repeat split; assumption.
+  destruct (pairv (inductive_mind ind) md) as [[[sA sB] idecl]|] eqn:e4.
+  - destruct (compb (fun _ => vb A) A) eqn:e9; [|discriminate].
+    destruct (compb (fun _ => vb B) B) eqn:e10; [|discriminate].
+    destruct (bsmallb md idecl) eqn:e5; [|discriminate].
+    destruct (lvl_leqcb φ (subst_instance_sort u idecl.(ind_sort)) s0) eqn:e6; [|discriminate].
+    destruct (sortokc u sA A) eqn:e7; [|discriminate]. intros e8.
+    have hb : md.(ind_bodies) = [idecl].
+    { unfold pairv in e4. destruct (block_noocc _ md); [|discriminate]. by destruct (pair_view_inv _ _ _ _ e4). }
+    exists md, idecl. split; [reflexivity|split; [exact e2|split; [reflexivity|split; [exact hb|split; [assumption|split; [assumption|]]]]]]. left. exists sA, sB.
+    split; [unfold issig; rw e3 e4; reflexivity|]. repeat split; assumption.
+  - destruct (sigv (inductive_mind ind) md) as [[[[[sA s1] s2] sB] idecl]|] eqn:e5; [|discriminate].
+    have hi : issig ind = true by unfold issig; rw e3 e4.
+    have hb : md.(ind_bodies) = [idecl].
+    { unfold sigv in e5. destruct (block_noocc _ md); [|discriminate]. by destruct (sig_view_inv _ _ _ _ _ _ e5). }
+    destruct B; try discriminate.
+    lazymatch goal with |- context [tLambda _ _ ?sl ?A' _ ?body] =>
+      destruct (no_ind_occ kn A) eqn:hA; [|discriminate];
+      destruct (eqb_spec A' A) as [eA|]; [|discriminate];
+      destruct (Sort.is_propositional sl) eqn:hsl; [discriminate|]; cbn [negb];
+      destruct (compb (fun _ => vb body) body) eqn:hc; [|discriminate];
+      destruct (bsmallb md idecl) eqn:e6; [|discriminate];
+      destruct (lvl_leqcb φ (subst_instance_sort u idecl.(ind_sort)) s0) eqn:e7; [|discriminate];
+      destruct (sortokc u sB body) eqn:e8; [|discriminate]; intros e9;
+      exists md, idecl; split; [reflexivity|split; [exact e2|split; [reflexivity|split; [exact hb|split; [assumption|split; [assumption|]]]]]]; right; exists sA, s1, s2, sB;
+      repeat split; assumption
+    end.
 Qed.
 
 Lemma vb_small w (hw : G w) X γ t : vb t -> Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0).
@@ -532,10 +575,8 @@ Proof.
   - cbn [vb]. intros h. rw Qop_tUp. exact (IHt h).
   - destruct args as [|A [|B [|]]]; try discriminate. intros h.
     rename ui into u.
-    destruct (vb_ind_inv _ _ _ _ h) as [md [sA [sB [idecl [e1 [e2 [e3 [e4 [e5 [e6 _]]]]]]]]]].
-    rw Qop_ind_ne //. destruct ind as [m j]. cbn in e2, e3, e4. subst j.
-    unfold pairv in e4. destruct (block_noocc m md); [|discriminate].
-    destruct (pair_view_inv _ _ _ _ e4) as [hb _ _ _ _].
+    destruct (vb_ind_inv _ _ _ _ h) as [md [idecl [e1 [e2 [e3 [hb [e5 [e6 _]]]]]]]].
+    rw Qop_ind_ne //. destruct ind as [m j]. cbn in e2, e3. subst j.
     have hs := hbsm m md 0 idecl u w (map (Qop g0 kn mdecl w X γ) [A; B]) e3 ltac:(rw hb; reflexivity) e5 hw.
     refine (univ_le_incl _ _ hs). have hl := lvl_leqcb_spec _ _ _ e6 w (hGφ w hw).
     unfold lvl in hl |- *. rw subst_instance_sort_val' in hl. exact hl.
@@ -543,7 +584,30 @@ Qed.
 
 Definition X0 : ZFSet -> ZFSet := fun _ => ∅.
 
-Lemma comp_par w (hw : G w) X γ a S : compb (fun _ => vb a) a -> (no_ind_occ kn a = false -> 𝕍 (lvl w s0) ⊂ S) ->
+(** Run 275: a component whose walk reaches a block-free term does not
+    depend on [X]. *)
+Lemma stfree_eq w (hw : G w) X γ a : stfree a -> AC.TSp (lvl w s0) X ->
+  Qop g0 kn mdecl w X γ a ≡ Qop g0 kn mdecl w X0 γ a.
+Proof.
+  unfold stfree. destruct (stp (no_ind_occ kn) a) as [a'|] eqn:e; [|discriminate]. intros _ hX.
+  have hX0 : AC.TSp (lvl w s0) X0 := fun _ => empty_in_univ _.
+  have hn := stepP_P kn mdecl cs s0 φ bf cdf cwalk _ _ _ e.
+  have i := stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ _ _ e.
+  have ef := trans (Qop_free g0 kn mdecl w X γ a' hn) (sym (Qop_free g0 kn mdecl w X0 γ a' hn)).
+  apply ZFext; intros x hx.
+  - destruct (i X hX x hx) as [h1 h2]. exact (h2 X0 hX0 (transpS (fun z => x ∈ z) ef h1)).
+  - destruct (i X0 hX0 x hx) as [h1 h2]. exact (h2 X hX (transpS (fun z => x ∈ z) (sym ef) h1)).
+Qed.
+
+Lemma stfree_acc w (hw : G w) γ a : stfree a ->
+  AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ a) ∅ (fun _ => ∅) (fun _ _ => ∅).
+Proof.
+  intros h. refine (AccR_ext_T _ _ _ _ _ _ _ (AC.acc_const _ (Qop g0 kn mdecl w X0 γ a))).
+  intros X hX. exact (sym (stfree_eq w hw X γ a h hX)).
+Qed.
+
+Lemma comp_par w (hw : G w) X γ a S : compb (fun _ => vb a) a ->
+  (no_ind_occ kn a = false -> stfree a = false -> 𝕍 (lvl w s0) ⊂ S) ->
   AC.TSp (lvl w s0) X ->
   (Qop g0 kn mdecl w X γ a ∈ S ↔ Qop g0 kn mdecl w X0 γ a ∈ S).
 Proof.
@@ -551,9 +615,12 @@ Proof.
   unfold compb in hc. destruct (no_ind_occ kn a) eqn:hn.
   - have e := trans (Qop_free g0 kn mdecl w X γ a hn) (sym (Qop_free g0 kn mdecl w X0 γ a hn)).
     split; intros h; [exact (transpS (fun z => z ∈ S) e h)|exact (transpS (fun z => z ∈ S) (sym e) h)].
-  - destruct (cblkb' a) eqn:hb.
-    + split; intros _; apply (hS eq_refl); apply cblkb'_small; assumption.
-    + split; intros _; apply (hS eq_refl); apply vb_small; assumption.
+  - destruct (stfree a) eqn:hf.
+    + have e := stfree_eq w hw X γ a hf hX.
+      split; intros h; [exact (transpS (fun z => z ∈ S) e h)|exact (transpS (fun z => z ∈ S) (sym e) h)].
+    + destruct (cblkb' a) eqn:hb.
+      * split; intros _; apply (hS eq_refl eq_refl); apply cblkb'_small; assumption.
+      * split; intros _; apply (hS eq_refl eq_refl); apply vb_small; assumption.
 Qed.
 
 Lemma comp_acc w (hw : G w) γ a rA rB rG : compb (fun _ => vb a) a ->
@@ -566,7 +633,47 @@ Proof.
     + destruct (cpick_spec a hb) as [h1 h2].
       refine (AccR_ext_T _ _ _ _ _ _ _ (field_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ (cblkb_field _ h1))).
       intros X _. rewrite (h2 w X γ). reflexivity.
-    + exact (hr hc).
+    + destruct (stfree a) eqn:hf; [exact (stfree_acc w hw γ a hf)|exact (hr hc)].
+Qed.
+
+(** Run 275: a component that is not free is small, at any small [X]. *)
+Lemma vcomp_small w (hw : G w) X γ a : compb (fun _ => vb a) a -> no_ind_occ kn a = false ->
+  stfree a = false -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ a ∈ 𝕍 (lvl w s0).
+Proof.
+  unfold compb. intros hc hn hf hX. rw hn in hc. destruct (cblkb' a) eqn:hb.
+  - exact (cblkb'_small w hw X γ a hb hX).
+  - rw hf in hc. exact (vb_small w hw X γ a hc).
+Qed.
+
+(** Run 275: the function part of a dependent pair, read at [X] or at
+    [X0], is a dependent function of the same type. *)
+Lemma lam_par w (hw : G w) X γ C body u s sB : compb (fun _ => vb body) body ->
+  sortokc u sB body -> lvokc u s body -> AC.TSp (lvl w s0) X ->
+  (lam C (fun c => Qop g0 kn mdecl w X (scons c γ) body) ∈
+     setPi (lvl (subst_instance_valuation u w) s) C (fun _ => interp_sort (subst_instance_valuation u w) sB) ↔
+   lam C (fun c => Qop g0 kn mdecl w X0 (scons c γ) body) ∈
+     setPi (lvl (subst_instance_valuation u w) s) C (fun _ => interp_sort (subst_instance_valuation u w) sB)).
+Proof.
+  intros hc hsB hlv hX. have hX0 : AC.TSp (lvl w s0) X0 := fun _ => empty_in_univ _.
+  destruct (no_ind_occ kn body) eqn:hn.
+  - assert (e : lam C (fun c => Qop g0 kn mdecl w X (scons c γ) body) ≡ lam C (fun c => Qop g0 kn mdecl w X0 (scons c γ) body)).
+    { apply lam_ext; [reflexivity|]. intros c _.
+      exact (trans (Qop_free g0 kn mdecl w X (scons c γ) body hn) (sym (Qop_free g0 kn mdecl w X0 (scons c γ) body hn))). }
+    split; intros h; [exact (transpS (fun z => z ∈ _) e h)|exact (transpS (fun z => z ∈ _) (sym e) h)].
+  - destruct (stfree body) eqn:hf.
+    { assert (e : lam C (fun c => Qop g0 kn mdecl w X (scons c γ) body) ≡ lam C (fun c => Qop g0 kn mdecl w X0 (scons c γ) body)).
+      { apply lam_ext; [reflexivity|]. intros c _. exact (stfree_eq w hw X (scons c γ) body hf hX). }
+      split; intros h; [exact (transpS (fun z => z ∈ _) e h)|exact (transpS (fun z => z ∈ _) (sym e) h)]. }
+    have hs := hGφ w hw.
+    assert (i1 : 𝕍 (lvl w s0) ⊂ interp_sort (subst_instance_valuation u w) sB ) by exact (sortokc_sound u sB body w hs hsB hn hf).
+    assert (i2 : 𝕍 (lvl w s0) ⊂ 𝕍 (lvl (subst_instance_valuation u w) s)).
+    { unfold lvokc in hlv. rw hn in hlv. destruct (upleb φ s0 (subst_instance_sort u s)) eqn:hl0; [|rw hf in hlv; discriminate].
+      have hl := upleb_spec _ _ _ hl0 w hs.
+      unfold lvl in hl |- *. rw subst_instance_sort_val' in hl. exact (univ_le_incl hl). }
+    assert (hp : forall X', AC.TSp (lvl w s0) X' -> lam C (fun c => Qop g0 kn mdecl w X' (scons c γ) body) ∈
+        setPi (lvl (subst_instance_valuation u w) s) C (fun _ => interp_sort (subst_instance_valuation u w) sB)).
+    { intros X' hX'. apply lam_in_piV; intros c _; [apply i2|apply i1]; exact (vcomp_small w hw X' _ body hc hn hf hX'). }
+    split; intros _; apply hp; assumption.
 Qed.
 
 Fixpoint vb_acc w (hw : G w) γ t {struct t} : vb t ->
@@ -576,26 +683,74 @@ Proof.
   1: { cbn [vb vA vB vG]. intros h. refine (AccR_ext_T _ _ _ _ _ _ _ (vb_acc w hw γ _ h)).
         intros X _. rewrite (Qop_tUp w X γ). reflexivity. }
   rename ui into u. destruct args as [|A [|B [|]]]; try discriminate. intros h.
-  have h' := h. destruct (vb_ind_inv _ _ _ _ h') as [md [sA [sB [idecl [e1 [e2 [e3 [e4 [_ [_ [hsA [hsB [hcA hcB]]]]]]]]]]]]].
-  cbn [vA vB vG].
-  refine (acc_pairimg (lvl w s0)
-     (Qop g0 kn mdecl w X0 γ A ∈ interp_sort (subst_instance_valuation u w) sA ∧
-      Qop g0 kn mdecl w X0 γ B ∈ interp_sort (subst_instance_valuation u w) sB)
-     (fun X => Qop g0 kn mdecl w X γ A) (fun X => Qop g0 kn mdecl w X γ B) _ _ _ _ _ _ _ _
-     (comp_acc w hw γ A _ _ _ hcA (vb_acc w hw γ A)) (comp_acc w hw γ B _ _ _ hcB (vb_acc w hw γ B))).
-  intros X hX y. rw Qop_ind_ne //. destruct ind as [m j]. cbn in e2, e3, e4. subst j.
-  cbn [map]. have hq := hpair m md sA sB idecl u w (Qop g0 kn mdecl w X γ A) (Qop g0 kn mdecl w X γ B) e3 e4 y.
-  have hs := hGφ w hw.
-  have pA := comp_par w hw X γ A _ hcA (sortokc_sound u sA A w hs hsA) hX.
-  have pB := comp_par w hw X γ B _ hcB (sortokc_sound u sB B w hs hsB) hX.
-  split.
-  - intros hy. destruct (fstS hq hy) as [[ha hb] hr]. split; [split; [exact (fstS pA ha)|exact (fstS pB hb)]|]. exact hr.
-  - intros [[ha hb] hr]. apply (sndS hq). split; [split; [exact (sndS pA ha)|exact (sndS pB hb)]|]. exact hr.
+  have h' := h. destruct (vb_ind_inv _ _ _ _ h') as [md [idecl [e1 [e2 [e3 [_ [_ [_ hk]]]]]]]].
+  destruct hk as [[sA [sB [hi [e4 [hsA [hsB [hcA hcB]]]]]]]|[sA [s1 [s2 [sB [hi [e4 [hA hB]]]]]]]].
+  - cbn [vA vB vG]. rw hi.
+    refine (acc_pairimg (lvl w s0)
+       (Qop g0 kn mdecl w X0 γ A ∈ interp_sort (subst_instance_valuation u w) sA ∧
+        Qop g0 kn mdecl w X0 γ B ∈ interp_sort (subst_instance_valuation u w) sB)
+       (fun X => Qop g0 kn mdecl w X γ A) (fun X => Qop g0 kn mdecl w X γ B) _ _ _ _ _ _ _ _
+       (comp_acc w hw γ A _ _ _ hcA (vb_acc w hw γ A)) (comp_acc w hw γ B _ _ _ hcB (vb_acc w hw γ B))).
+    intros X hX y. rw Qop_ind_ne //. destruct ind as [m j]. cbn in e2, e3, e4. subst j.
+    cbn [map]. have hq := hpair m md sA sB idecl u w (Qop g0 kn mdecl w X γ A) (Qop g0 kn mdecl w X γ B) e3 e4 y.
+    have hs := hGφ w hw.
+    have pA := comp_par w hw X γ A _ hcA (sortokc_sound u sA A w hs hsA) hX.
+    have pB := comp_par w hw X γ B _ hcB (sortokc_sound u sB B w hs hsB) hX.
+    split.
+    + intros hy. destruct (fstS hq hy) as [[ha hb] hr]. split; [split; [exact (fstS pA ha)|exact (fstS pB hb)]|]. exact hr.
+    + intros [[ha hb] hr]. apply (sndS hq). split; [split; [exact (sndS pA ha)|exact (sndS pB hb)]|]. exact hr.
+  - (* run 275: a dependent pair with a free first component *)
+    destruct B; try (exfalso; exact hB).
+    lazymatch goal with |- context [tLambda ?na ?sx ?sl ?A' ?Bt ?body] =>
+      rename na into na0; rename sx into sx0; rename sl into sl0; rename A' into A1; rename Bt into Bt0; rename body into bd
+    end.
+    destruct hB as [eA [hsl [hcb' [hsB hlv]]]]. subst A1.
+    cbn [vA vB vG]. rw hi.
+    set (P := interp g0 w γ A ∈ interp_sort (subst_instance_valuation u w) sA ∧
+       lam (interp g0 w γ A) (fun c => Qop g0 kn mdecl w X0 (scons c γ) bd) ∈
+         setPi (lvl (subst_instance_valuation u w) (Sort.sort_of_product s1 s2)) (interp g0 w γ A)
+           (fun _ => interp_sort (subst_instance_valuation u w) sB)).
+    refine (acc_sigimg (lvl w s0) P
+      (interp g0 w γ A) (fun c X => Qop g0 kn mdecl w X (scons c γ) bd) _ (cA w (vA w bd) bd)
+      (fun c => cB w (vB w bd (scons c γ)) bd (scons c γ)) (fun c => cG w (vG w bd (scons c γ)) bd (scons c γ)) _
+      (fun c _ => comp_acc w hw (scons c γ) bd _ _ _ hcb' (vb_acc w hw (scons c γ) bd))).
+    intros X hX y. rw Qop_ind_ne //.
+    have eL : Qop g0 kn mdecl w X γ (tLambda na0 sx0 sl0 A Bt0 bd) =
+      lam (Qop g0 kn mdecl w X γ A) (fun c => Qop g0 kn mdecl w X (scons c γ) bd)
+      by (unfold Qop; cbn [interp]; rw hsl; reflexivity).
+    cbn [map]. rw eL.
+    have eA := Qop_free g0 kn mdecl w X γ A hA.
+    destruct ind as [m j]. cbn in e2, e3, e4. subst j.
+    have hq := hsig m md sA s1 s2 sB idecl u w (Qop g0 kn mdecl w X γ A)
+      (lam (Qop g0 kn mdecl w X γ A) (fun c => Qop g0 kn mdecl w X (scons c γ) bd)) e3 e4 y.
+    have hP := lam_par w hw X γ (interp g0 w γ A) bd u (Sort.sort_of_product s1 s2) sB hcb' hsB hlv hX.
+    assert (hE : forall y1, y1 ∈ interp g0 w γ A -> forall y2,
+        y2 ∈ app (lam (interp g0 w γ A) (fun c => Qop g0 kn mdecl w X (scons c γ) bd)) y1 ↔
+        y2 ∈ Qop g0 kn mdecl w X (scons y1 γ) bd).
+    { intros y1 h1 y2. have e := app_lam (interp g0 w γ A) (fun c => Qop g0 kn mdecl w X (scons c γ) bd) y1 h1.
+      split; intros hh; [exact (transpS (fun z => y2 ∈ z) e hh)|exact (transpS (fun z => y2 ∈ z) (sym e) hh)]. }
+    assert (key : sig_body u w sA s1 s2 sB (interp g0 w γ A)
+        (lam (interp g0 w γ A) (fun c => Qop g0 kn mdecl w X (scons c γ) bd)) y ↔
+      (P ∧ exS ZFSet (fun y1 => exS ZFSet (fun y2 => y1 ∈ interp g0 w γ A ∧
+         y2 ∈ Qop g0 kn mdecl w X (scons y1 γ) bd ∧ y ≡ pval y1 y2)))).
+    { unfold sig_body, P. split.
+      - intros [[ha hb] [y1 [y2 [h1 [h2 ey]]]]].
+        split; [split; [exact ha|exact (fstS hP hb)]|].
+        exists y1. exists y2. exact (mkAndS h1 (mkAndS (fstS (hE y1 h1 y2) h2) ey)).
+      - intros [[ha hb] [y1 [y2 [h1 [h2 ey]]]]].
+        split; [split; [exact ha|exact (sndS hP hb)]|].
+        exists y1. exists y2. exact (mkAndS h1 (mkAndS (sndS (hE y1 h1 y2) h2) ey)). }
+    split.
+    + intros hy. apply (fstS key).
+      exact (transpS (fun z => sig_body u w sA s1 s2 sB z (lam z (fun c => Qop g0 kn mdecl w X (scons c γ) bd)) y) eA (fstS hq hy)).
+    + intros hy. apply (sndS hq).
+      exact (transpS (fun z => sig_body u w sA s1 s2 sB z (lam z (fun c => Qop g0 kn mdecl w X (scons c γ) bd)) y) (sym eA) (sndS key hy)).
 Qed.
 
 Lemma cA_small w (hw : G w) r a : r ∈ 𝕍 (lvl w s0) -> cA w r a ∈ 𝕍 (lvl w s0).
 Proof.
-  intros hr. unfold cA. destruct (no_ind_occ kn a); [apply empty_in_univ|]. destruct (cblkb' a); [|exact hr].
+  intros hr. unfold cA. destruct (no_ind_occ kn a); [apply empty_in_univ|].
+  destruct (cblkb' a); [|destruct (stfree a); [apply empty_in_univ|exact hr]].
   exact (fA_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hGφ w hw (cpick a)).
 Qed.
 
@@ -604,7 +759,9 @@ Proof.
   destruct t; cbn [vA]; try apply empty_in_univ.
   1: exact (vA_small w hw t).
   destruct args as [|A [|B [|]]]; try apply empty_in_univ.
-  exact (AC.tsumS_small _ _ _ (cA_small w hw _ A (vA_small w hw A)) (cA_small w hw _ B (vA_small w hw B))).
+  destruct (issig ind).
+  - destruct B; try apply empty_in_univ. exact (cA_small w hw _ _ (vA_small w hw _)).
+  - exact (AC.tsumS_small _ _ _ (cA_small w hw _ A (vA_small w hw A)) (cA_small w hw _ B (vA_small w hw B))).
 Qed.
 
 (** Run 271: a container's family body may also reach a pair field after
@@ -889,6 +1046,9 @@ Context (hg0 : genv_ok g0) (hGφ : forall w, G w -> satisfies w φ)
   (* run 271: the pair types of earlier blocks *)
   (hpair : forall kn' md sA sB idecl u w a b, bf kn' = Some md -> pairv kn' md = Some (sA, sB, idecl) ->
      pair_sem (g0.(g_ind) (mkInd kn' 0) u w [a; b]) u w sA sB a b)
+  (* run 275: the dependent pair types of earlier blocks *)
+  (hsig : forall kn' md sA s1 s2 sB idecl u w a b, bf kn' = Some md -> sigv kn' md = Some (sA, s1, s2, sB, idecl) ->
+     sig_sem (g0.(g_ind) (mkInd kn' 0) u w [a; b]) u w sA s1 s2 sB a b)
   (* run 273 *)
   (hio : iota_sem bf kn g0).
 
@@ -899,8 +1059,8 @@ Lemma nblock_parts
     fib (bbnd mdecl (subst_instance_valuation (abstract_ind_instance mdecl) w))
       (block_lfp g0 kn mdecl (subst_instance_valuation (abstract_ind_instance mdecl) w)) j args ∈ 𝕍 (lvl w s0)).
 Proof.
-  split; [exact (vblock_ctor_mono g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hpair hio hb)|].
-  exact (vblock_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hpair hio hb).
+  split; [exact (vblock_ctor_mono g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hpair hsig hio hb)|].
+  exact (vblock_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hpair hsig hio hb).
 Qed.
 End NB.
 End ModelPairField.

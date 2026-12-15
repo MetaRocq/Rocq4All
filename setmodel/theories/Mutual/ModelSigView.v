@@ -9,12 +9,74 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config UnivConstraintType Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICUnivSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto ModelConstSmall ModelPCUICLemmas ModelSatClos ModelNestedAuto ModelContKind ModelContRedex ModelPairField.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto ModelConstSmall ModelPCUICLemmas ModelSatClos ModelNestedAuto ModelContKind ModelContRedex.
 
 Module ModelSigView (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelPairField.ModelPairField Z C.
+Include ModelContRedex.ModelContRedex Z C.
 Import L.
 Set Default Goal Selector "!".
+
+(** Moved here from ModelPairField (run 275), shared by the pair and
+    dependent-pair views. *)
+Lemma eqS_nat_elim' (n m : nat) (Q : SProp) : n ≡ m -> (n = m -> Q) -> Q.
+Proof.
+  intros e h. destruct (Nat.eq_dec n m) as [e'|ne]; [exact (h e')|].
+  have hb := transpS (fun x => if Nat.eqb n x then TrueS else FalseS) e
+               ltac:(cbn; rw Nat.eqb_refl; exact ttS).
+  cbn in hb. destruct (Nat.eqb n m) eqn:E; [apply Nat.eqb_eq in E; exact (h E)|destruct hb].
+Qed.
+
+Definition pval (y1 y2 : ZFSet) : ZFSet := ⟨ tag 0 ; enc [y1; y2] ⟩.
+
+Definition pdec (x : ZFSet) : ZFSet := ⟨ nth 0 (dec 2 (psnd x)) ∅ ; nth 1 (dec 2 (psnd x)) ∅ ⟩.
+
+Lemma pdec_pval a b : pdec (pval a b) ≡ ⟨ a ; b ⟩.
+Proof.
+  unfold pdec, pval.
+  refine (trans (fequal (fun z => ⟨ nth 0 (dec 2 z) ∅ ; nth 1 (dec 2 z) ∅ ⟩) (psnd_pair _ _)) _).
+  exact (fequal (fun l => ⟨ nth 0 l ∅ ; nth 1 l ∅ ⟩) (dec_enc [a; b])).
+Qed.
+
+Lemma acc_img2 n (P : SProp) (F0 F : (ZFSet -> ZFSet) -> ZFSet) e d A B g :
+  (forall X, AC.TSp n X -> forall y, y ∈ F X ↔ (P ∧ exS ZFSet (fun x => x ∈ F0 X ∧ y ≡ e x))) ->
+  (forall X, AC.TSp n X -> forall x, x ∈ F0 X -> d (e x) ≡ x) ->
+  AC.AccR n F0 A B g -> AC.AccR n F A (fun y => B (d y)) (fun y => g (d y)).
+Proof.
+  intros hc hd h X hX y hy. destruct (fstS (hc X hX y) hy) as [hP [x [hx ey]]].
+  have edx : d y ≡ x := trans (fequal d ey) (hd X hX x hx).
+  destruct (h X hX x hx) as [a1 [a2 a3]].
+  split; [exact (transpS (fun z => B z ⊂ A) (sym edx) a1)|split].
+  - exact (transpS (fun z => forall b, b ∈ B z -> AC.InT X (g z b)) (sym edx) a2).
+  - intros X' hX' hb. have hb' := transpS (fun z => forall b, b ∈ B z -> AC.InT X' (g z b)) edx hb.
+    apply (sndS (hc X' hX' y)). split; [exact hP|]. exists x. exact (mkAndS (a3 X' hX' hb') ey).
+Qed.
+
+
+(** Run 275: the image of a dependent pair whose first component ranges
+    over a hole-free set [C] and whose second component is read at the
+    first ([acc_sig_free] then [acc_img2]); the data of the second
+    component are uniform in [A]. *)
+Lemma acc_sigimg n (P : SProp) (C : ZFSet) (F2 : ZFSet -> (ZFSet -> ZFSet) -> ZFSet) (F : (ZFSet -> ZFSet) -> ZFSet)
+    A (B2 : ZFSet -> ZFSet -> ZFSet) (g2 : ZFSet -> ZFSet -> ZFSet -> ZFSet) :
+  (forall X, AC.TSp n X -> forall y, y ∈ F X ↔
+     (P ∧ exS ZFSet (fun y1 => exS ZFSet (fun y2 => y1 ∈ C ∧ y2 ∈ F2 y1 X ∧ y ≡ pval y1 y2)))) ->
+  (forall c, c ∈ C -> AC.AccR n (F2 c) A (B2 c) (g2 c)) ->
+  AC.AccR n F A (fun y => B2 (pfst (pdec y)) (psnd (pdec y))) (fun y b => g2 (pfst (pdec y)) (psnd (pdec y)) b).
+Proof.
+  intros hc h2.
+  refine (acc_img2 n P (fun X => AC.dpairs C (fun c => F2 c X)) F (fun x => pval (pfst x) (psnd x)) pdec _ _ _ _ _
+    (AC.acc_sig_free n C F2 A B2 g2 h2)).
+  - intros X hX y. split.
+    + intros hy. destruct (fstS (hc X hX y) hy) as [hP [y1 [y2 [hy1 [hy2 ey]]]]].
+      split; [exact hP|]. exists ⟨ y1 ; y2 ⟩. split.
+      * exact (AC.dpairs_intro _ _ _ _ hy1 hy2).
+      * refine (trans ey _). exact (sym (fequal2 pval (pfst_pair _ _) (psnd_pair _ _))).
+    + intros [hP [x [hx ey]]]. destruct (AC.dpairs_eta _ _ _ hx) as [h1 [h2' _]].
+      apply (sndS (hc X hX y)). split; [exact hP|]. exists (pfst x). exists (psnd x).
+      exact (mkAndS h1 (mkAndS h2' ey)).
+  - intros X hX x hx. destruct (AC.dpairs_eta _ _ _ hx) as [_ [_ ex]].
+    exact (trans (pdec_pval _ _) (sym ex)).
+Qed.
 
 Definition sig_view (md : mutual_inductive_body) : option (sort * sort * sort * sort * one_inductive_body) :=
   match md.(ind_params), md.(ind_bodies) with

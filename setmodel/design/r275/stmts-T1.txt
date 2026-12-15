@@ -1,0 +1,32 @@
+Run 275 T1: changed existing statements (all internal; public theorems unchanged)
+
+_RocqProject.in: ModelSigView now before ModelPairField (layering reversed).
+ModelSigView.v: Include ModelContRedex (was: built on ModelPairField).
+  MOVED here verbatim from ModelPairField.v: eqS_nat_elim', pval, pdec, pdec_pval, acc_img2.
+  new: acc_sigimg (AccR of a dependent-pair image whose first component is hole-free;
+       acc_img2 + AC.acc_sig_free).
+ModelPairField.v: Include ModelSigView (was: ModelContRedex).
+  new defs: stfree (component whose walk reaches a block-free term), lvokc, issig.
+  compb a   before: no_ind_occ || cblkb' || r tt
+            after : no_ind_occ || cblkb' || stfree a || r tt
+  sortokc   before: no_ind_occ || sortok u s     after: no_ind_occ || sortok u s || stfree a
+  cA/cB/cG  + case "stfree a => ∅ data" after the cblkb' case.
+  vb        + sig case (None branch of pairv): sigv = Some(..), B = tLambda _ _ sl A' _ body,
+              A block-free, A' == A, sl not propositional, compb body, bsmallb, lvl_leqcb,
+              sortokc u sB body, lvokc u (sort_of_product s1 s2) body.
+  vA/vB/vG  + sig case (issig), body read at scons (pfst (pdec y)) γ.
+  vb_ind_inv: conclusion now a disjunction pair / sig (before: pair only).
+  sortokc_sound: + premise  stfree a = false
+  comp_par:  premise  (no_ind_occ kn a = false -> 𝕍 ⊂ S)
+             becomes (no_ind_occ kn a = false -> stfree a = false -> 𝕍 ⊂ S)
+  new lemmas: stfree_eq, stfree_acc, vcomp_small, lam_par.
+  Sections VBlock and NB: + Context (hsig : forall kn' md sA s1 s2 sB idecl u w a b, bf kn' = Some md ->
+     sigv kn' md = Some (sA,s1,s2,sB,idecl) -> sig_sem (g0.(g_ind) (mkInd kn' 0) u w [a;b]) u w sA s1 s2 sB a b)
+     after hpair; vblock_ctor_mono / vblock_small / nblock_parts take hsig.
+ModelNestedShape.v
+  nested_shape_gen: + premise (after the pair_sem premise)
+     (forall kn' md sA s1 s2 sB idecl u w a b, bf kn' = Some md -> sigv kn' md = Some (sA,s1,s2,sB,idecl) ->
+        sig_sem ((genv_of rest).(g_ind) (mkInd kn' 0) u w [a; b]) u w sA s1 s2 sB a b)
+  nested_shape_auto: statement unchanged; discharges it by discriminate.
+ModelNestedShapeC.v
+  nested_shape_autoc: statement unchanged; discharges it with bf_of_sig rest.
