@@ -19,9 +19,11 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto
 
     - a full application [P a1 .. am] (every spine sort relevant) becomes
       [tInd (kn, 1) [a1; ..; am]];
-    - a partial application [P a1 .. an] ([n < m]) becomes the graph of
-      the remaining [m - n] arguments, [λ x(n+1) .. xm. tInd (kn, 1) [..]]
-      ([vlamp]); [n = 0] (the bare parameter) is the full graph;
+    - the bare parameter becomes the full graph [λ x1 .. xm. tInd (kn, 1) [..]]
+      ([vlamp m []]); a partial application [P a1 .. an] ([n < m]) is NOT
+      contracted (run 286): it becomes the redex [(vlamp m []) a1 .. an],
+      equal to [P a1 .. an] at every environment (a contracted graph is
+      not: off the domains [P a1 .. an] is [∅], design note R284);
     - a cast [tUpA T s f] of a parameter-headed [f] is dropped (it is
       transparent in the model);
     - the parameter's own position in the block's self-occurrences is
@@ -71,7 +73,7 @@ Fixpoint vt (k : nat) (t : term) {struct t} : term :=
   | tApp na sA sB A B f a =>
     match shead t with
     | Some (r, n) =>
-      if (r =? k + o) && (n <=? m) then vlp (m - n) (vargs k f ++ [vt k a])
+      if (r =? k + o) && (n =? m) then vlp 0 (vargs k f ++ [vt k a])
       else tApp na sA sB (vt k A) (vt (S k) B) (vt k f) (vt k a)
     | None => tApp na sA sB (vt k A) (vt (S k) B) (vt k f) (vt k a)
     end
@@ -93,8 +95,8 @@ End VT.
 (** ** The fragment on which [vt] preserves the interpretation
 
     [vsafe] follows [vt]: the parameter's full spines and bare
-    occurrences are replaced; a partial spine must satisfy [pok] (the
-    domain side condition, discharged by the instance); every
+    occurrences are replaced (a partial spine is an application of the
+    replaced bare parameter, run 286); every
     self-occurrence is [tInd (kn, 0)] with the parameter itself at
     [p1]; a subterm [vt] leaves alone mentions neither the block nor
     the parameter. *)
@@ -102,7 +104,7 @@ Fixpoint sargs (t : term) : list term :=
   match t with tApp _ _ _ _ _ f a => sargs f ++ [a] | _ => [] end.
 
 Section VS.
-Context (kn : kername) (p1 : nat) (m o : nat) (pok : nat -> list term -> bool).
+Context (kn : kername) (p1 : nat) (m o : nat).
 
 Fixpoint vsafe (k : nat) (t : term) {struct t} : bool :=
   match t with
@@ -110,7 +112,7 @@ Fixpoint vsafe (k : nat) (t : term) {struct t} : bool :=
   | tApp _ _ sB _ _ f a =>
     match shead t with
     | Some (r, n) =>
-      if (r =? k + o) && (n <=? m) then (if n =? m then vsafes k f && vsafe k a else pok k (sargs t))
+      if (r =? k + o) && (n =? m) then vsafes k f && vsafe k a
       else vsafe k f && vsafe k a
     | None => vsafe k f && vsafe k a
     end
@@ -164,9 +166,9 @@ Definition vmd_fields_okb kn p1 mdecl cs φ bf cdf cwalk : bool :=
     graph [Fg]) and [gB] (the virtual-member block, the parameter read in
     [γ'] as a fixed [D]) that agree off the block, and whose
     self-occurrences and virtual member agree as stated by [hself],
-    [hbare], [hfull], [hpart], interpret a field and its transform alike. *)
+    [hbare], [hfull] (run 286: no [hpart]), interpret a field and its transform alike. *)
 Section VSim.
-Context (kn : kername) (p1 : nat) (vlp : nat -> list term -> term) (m o : nat) (pok : nat -> list term -> bool).
+Context (kn : kername) (p1 : nat) (vlp : nat -> list term -> term) (m o : nat).
 Context (gA gB : genv) (w : valuation) (Fg D : ZFSet).
 Context (hc : forall c u v, gA.(g_const) c u v ≡ gB.(g_const) c u v)
         (hg : genv_agree (fun c => negb (kn == c)) gA gB)
@@ -180,9 +182,7 @@ Definition Rk (k : nat) (γ γ' : nat -> ZFSet) : SProp :=
 Context (hself : forall u l, nth p1 l ∅ ≡ Fg ->
            gA.(g_ind) (mkInd kn 0) u w l ≡ gB.(g_ind) (mkInd kn 0) u w (setq l))
         (hbare : forall γ', interp gB w γ' (vlp m []) ≡ Fg)
-        (hfull : forall γ' args, #|args| = m -> interp gB w γ' (vlp 0 args) ≡ appN Fg (map (interp gB w γ') args))
-        (hpart : forall k γ γ' n args, Rk k γ γ' -> 0 < n -> n < m -> #|args| = n -> pok k args ->
-           interp gB w γ' (vlp (m - n) (map (vt kn p1 vlp m o k) args)) ≡ appN Fg (map (interp gA w γ) args)).
+        (hfull : forall γ' args, #|args| = m -> interp gB w γ' (vlp 0 args) ≡ appN Fg (map (interp gB w γ') args)).
 
 Lemma Rk_up k γ γ' a : Rk k γ γ' -> Rk (S k) (scons a γ) (scons a γ').
 Proof.
@@ -216,25 +216,25 @@ Proof.
   - intros i hi. apply h3. now apply Nat.eqb_neq.
 Qed.
 
-Lemma vsafe_app k n sA sB A B f a : vsafe kn p1 m o pok k (tApp n sA sB A B f a) =
+Lemma vsafe_app k n sA sB A B f a : vsafe kn p1 m o k (tApp n sA sB A B f a) =
   match shead (tApp n sA sB A B f a) with
-  | Some (r, n0) => if (r =? k + o) && (n0 <=? m)
-      then (if n0 =? m then vsafes kn p1 m o pok k f && vsafe kn p1 m o pok k a else pok k (sargs (tApp n sA sB A B f a)))
-      else vsafe kn p1 m o pok k f && vsafe kn p1 m o pok k a
-  | None => vsafe kn p1 m o pok k f && vsafe kn p1 m o pok k a end.
+  | Some (r, n0) => if (r =? k + o) && (n0 =? m)
+      then vsafes kn p1 m o k f && vsafe kn p1 m o k a
+      else vsafe kn p1 m o k f && vsafe kn p1 m o k a
+  | None => vsafe kn p1 m o k f && vsafe kn p1 m o k a end.
 Proof. reflexivity. Qed.
 
 Lemma vt_app k n sA sB A B f a : vt kn p1 vlp m o k (tApp n sA sB A B f a) =
   match shead (tApp n sA sB A B f a) with
-  | Some (r, n0) => if (r =? k + o) && (n0 <=? m)
-      then vlp (m - n0) (vargs kn p1 vlp m o k f ++ [vt kn p1 vlp m o k a])
+  | Some (r, n0) => if (r =? k + o) && (n0 =? m)
+      then vlp 0 (vargs kn p1 vlp m o k f ++ [vt kn p1 vlp m o k a])
       else tApp n sA sB (vt kn p1 vlp m o k A) (vt kn p1 vlp m o (S k) B) (vt kn p1 vlp m o k f) (vt kn p1 vlp m o k a)
   | None => tApp n sA sB (vt kn p1 vlp m o k A) (vt kn p1 vlp m o (S k) B) (vt kn p1 vlp m o k f) (vt kn p1 vlp m o k a) end.
 Proof. reflexivity. Qed.
 
 Lemma vslot_list k γ γ' (hR : Rk k γ γ') args j :
-  All (fun t => Box (vsafe kn p1 m o pok k t -> interp gA w γ t ≡ interp gB w γ' (vt kn p1 vlp m o k t))) args ->
-  forallb id (mapi_rec (fun i a => (i == p1) || vsafe kn p1 m o pok k a) args j) ->
+  All (fun t => Box (vsafe kn p1 m o k t -> interp gA w γ t ≡ interp gB w γ' (vt kn p1 vlp m o k t))) args ->
+  forallb id (mapi_rec (fun i a => (i == p1) || vsafe kn p1 m o k a) args j) ->
   (j <= p1 -> nth_error args (p1 - j) = Some (tRel (k + o))) ->
   mapi_rec (fun i x => if i == p1 then D else x) (map (interp gA w γ) args) j
   ≡ map (interp gB w γ') (mapi_rec (fun i a => if (i == p1) && match a with tRel n => n == k + o | _ => false end
@@ -253,8 +253,8 @@ Proof.
 Qed.
 
 Lemma vt_sim_box t : Box (forall k γ γ', Rk k γ γ' ->
-  (vsafe kn p1 m o pok k t -> interp gA w γ t ≡ interp gB w γ' (vt kn p1 vlp m o k t)) ∧
-  (vsafes kn p1 m o pok k t -> map (interp gA w γ) (sargs t) ≡ map (interp gB w γ') (vargs kn p1 vlp m o k t))).
+  (vsafe kn p1 m o k t -> interp gA w γ t ≡ interp gB w γ' (vt kn p1 vlp m o k t)) ∧
+  (vsafes kn p1 m o k t -> map (interp gA w γ) (sargs t) ≡ map (interp gB w γ') (vargs kn p1 vlp m o k t))).
 Proof.
   induction t using term_forall_list_ind; constructor; intros k γ γ' hR; split.
   all: try (match goal with |- context [vt _ _ _ _ _ _ (tApp _ _ _ _ _ _ _)] => fail 1 | _ => cbn [vsafe vsafes sargs vargs vt] end).
@@ -277,27 +277,21 @@ Proof.
     destruct (IH3 (S k) _ _ (Rk_up k γ γ' a hR)) as [e3 _]. exact (e3 h2).
   - (* tApp *) rewrite vsafe_app vt_app. destruct IHt3 as [IH3], IHt4 as [IH4].
     destruct (IH3 k γ γ' hR) as [e3 s3]. destruct (IH4 k γ γ' hR) as [e4 _].
-    assert (hcong : vsafe kn p1 m o pok k t3 && vsafe kn p1 m o pok k t4 ->
+    assert (hcong : vsafe kn p1 m o k t3 && vsafe kn p1 m o k t4 ->
       interp gA w γ (tApp n sA sB t1 t2 t3 t4) ≡ interp gB w γ' (tApp n sA sB (vt kn p1 vlp m o k t1) (vt kn p1 vlp m o (S k) t2) (vt kn p1 vlp m o k t3) (vt kn p1 vlp m o k t4))).
     { intros h. apply andb_prop in h as [h3 h4]. cbn [interp].
       destruct Sort.is_propositional; [reflexivity|exact (fequal2 app (e3 h3) (e4 h4))]. }
     destruct (shead (tApp n sA sB t1 t2 t3 t4)) as [[r n0]|] eqn:hs; [|exact hcong].
-    destruct ((r =? k + o) && (n0 <=? m)) eqn:hrm; [|exact hcong].
-    apply andb_prop in hrm as [hr hn0]. apply Nat.eqb_eq in hr. apply Nat.leb_le in hn0. subst r.
+    destruct ((r =? k + o) && (n0 =? m)) eqn:hrm; [|exact hcong].
+    apply andb_prop in hrm as [hr hnm]. apply Nat.eqb_eq in hr, hnm. subst r n0.
     destruct (shead_spine gA γ _ _ _ hs) as [hl [eL]].
     assert (hγ : γ (k + o) ≡ Fg) by (destruct hR as [x _]; exact x).
-    have hpos : 0 < n0 by (cbn [sargs] in hl; rewrite length_app in hl; cbn in hl; lia).
-    destruct (n0 =? m) eqn:hnm.
-    + apply Nat.eqb_eq in hnm. rewrite hnm in hl |- *. rewrite Nat.sub_diag. intros h. apply andb_prop in h as [h3 h4].
-      have hlen : #|vargs kn p1 vlp m o k t3 ++ [vt kn p1 vlp m o k t4]| = m
-        by (cbn [sargs] in hl; rewrite vargs_sargs length_app length_map; rewrite length_app in hl; exact hl).
-      refine (trans eL (trans (appN_congv _ _ _ hγ) (sym (trans (hfull γ' _ hlen) _)))).
-      apply fequal. cbn [sargs]. rewrite !map_app.
-      exact (sym (fequal2 (fun a b => a ++ b) (s3 h3) (fequal (fun x => [x]) (e4 h4)))).
-    + apply Nat.eqb_neq in hnm. intros h.
-      have hp := hpart k γ γ' n0 (sargs (tApp n sA sB t1 t2 t3 t4)) hR hpos ltac:(lia) hl h.
-      cbn [sargs] in hp. rewrite map_app -(vargs_sargs k t3) in hp. cbn [map] in hp.
-      refine (trans eL (trans (appN_congv _ _ _ hγ) (sym hp))).
+    intros h. apply andb_prop in h as [h3 h4].
+    have hlen : #|vargs kn p1 vlp m o k t3 ++ [vt kn p1 vlp m o k t4]| = m
+      by (cbn [sargs] in hl; rewrite vargs_sargs length_app length_map; rewrite length_app in hl; exact hl).
+    refine (trans eL (trans (appN_congv _ _ _ hγ) (sym (trans (hfull γ' _ hlen) _)))).
+    apply fequal. cbn [sargs]. rewrite !map_app.
+    exact (sym (fequal2 (fun a b => a ++ b) (s3 h3) (fequal (fun x => [x]) (e4 h4)))).
   - (* tApp spine *) intros h. apply andb_prop in h as [h3 h4]. destruct IHt3 as [IH3], IHt4 as [IH4].
     destruct (IH3 k γ γ' hR) as [_ s3]. destruct (IH4 k γ γ' hR) as [e4 _].
     rewrite !map_app. exact (fequal2 (fun a b => a ++ b) (s3 h3) (fequal (fun x => [x]) (e4 h4))).
@@ -326,7 +320,7 @@ Proof.
     destruct (phd (k + o) t2); exact (e h).
 Qed.
 
-Lemma vt_sim k γ γ' t : Rk k γ γ' -> vsafe kn p1 m o pok k t ->
+Lemma vt_sim k γ γ' t : Rk k γ γ' -> vsafe kn p1 m o k t ->
   interp gA w γ t ≡ interp gB w γ' (vt kn p1 vlp m o k t).
 Proof. intros hR. destruct (vt_sim_box t) as [h]. destruct (h k γ γ' hR) as [x _]. exact x. Qed.
 
@@ -351,6 +345,29 @@ Proof.
   rewrite vmd_bbnd0. exact (sep_in_eqS _ _ _ (hX l h)).
 Qed.
 
+Lemma pushl_snoc l a γ : pushl (l ++ [a]) γ = scons a (pushl l γ).
+Proof. induction l as [|c l IH] in γ |- *; cbn; [reflexivity|apply IH]. Qed.
+
+Lemma pushl_rels l γ : map (pushl l γ) (List.rev (seq 0 #|l|)) = l.
+Proof.
+  induction l as [|a l IH] using rev_ind; [reflexivity|].
+  rewrite length_app Nat.add_1_r pushl_snoc. cbn [seq List.rev]. rewrite map_app.
+  rewrite <- seq_shift, <- map_rev, map_map. cbn. f_equal. exact IH.
+Qed.
+
+(** The λ-telescope of [vlamp] read through closed domains. *)
+Lemma interp_vlams g γ0 (ds : list (aname * sort * term)) (body : term) :
+  Sort.is_propositional (vsort md) = false ->
+  (forall A γ1 γ2, In A (map (fun '(_, _, A) => A) ds) -> interp g w γ1 A ≡ interp g w γ2 A) ->
+  forall γ, interp g w γ (fold_right (fun '(na, sA, A) b => tLambda na sA (vsort md) A b b) body ds)
+  ≡ lamN (map (fun '(_, _, A) => interp g w γ0 A) ds) (fun l => interp g w (pushl l γ) body).
+Proof.
+  intros hs. induction ds as [|[[na sA] A] ds IH]; intros hcl γ; cbn [fold_right map lamN]; [reflexivity|].
+  cbn [interp]. rewrite hs. apply lam_ext.
+  - apply hcl. left. reflexivity.
+  - intros a _. apply IH. intros A' γ1 γ2 hA. apply hcl. right. exact hA.
+Qed.
+
 Lemma map_lift00 l : map (lift0 0) l = l.
 Proof. induction l; cbn; [reflexivity|now rewrite lift0_id IHl]. Qed.
 
@@ -365,6 +382,26 @@ Proof.
   rewrite app_nil_r. cbn [interp]. rewrite map_lift00.
   unfold gV. cbn [g_ind inductive_mind inductive_ind]. rewrite eqb_refl. unfold fib, RX.
   refine (trans (sep_in_eqS _ _ _ (hX1 _)) _).
+  apply ZFext.
+  - intros x hx. apply ZFincomp in hx. exact (sndS hx).
+  - intros x hx. apply ZFincomp. split; [exact (hsub _ x hx)|exact hx].
+Qed.
+
+(** The bare parameter is the graph of the virtual member (run 286). *)
+Lemma vinst_bare γ' (PT : term) :
+  (forall A γ1 γ2, In A (map (fun '(_, _, A) => A) (vdoms PT)) ->
+     interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ1 A ≡ interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ2 A) ->
+  Sort.is_propositional (vsort md) = false ->
+  Fg ≡ lamN (map (fun '(_, _, A) => interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ' A) (vdoms PT)) (fun l => X' (AC.fcode 1 l)) ->
+  (forall l, X' (AC.fcode 1 l) ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1) ->
+  interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ' (vlamp kn md PT #|vdoms PT| []) ≡ Fg.
+Proof.
+  intros hcl hs hF hsub. refine (trans _ (sym hF)). unfold vlamp. cbv zeta.
+  rewrite Nat.sub_diag skipn_O. cbn [map List.app].
+  refine (trans (interp_vlams _ γ' _ _ hs hcl γ') _).
+  apply lamN_ext. intros l hl. rewrite length_map in hl.
+  cbn [interp]. rewrite <- map_rev, map_map. cbn [interp]. rewrite <- hl, pushl_rels.
+  unfold gV. cbn [g_ind inductive_mind inductive_ind]. rewrite eqb_refl. unfold fib, RX.
   apply ZFext.
   - intros x hx. apply ZFincomp in hx. exact (sndS hx).
   - intros x hx. apply ZFincomp. split; [exact (hsub _ x hx)|exact hx].
