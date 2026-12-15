@@ -1,3 +1,23 @@
+**RESUME HERE (run 279, 2026-12-15).** Base e5f81676a (run 278 docs). **T1 (convSpec0 as a container inside `typing`) did NOT land. T2 (the env_model capstone) was therefore not reachable and not attempted.** Counts are unchanged [m]: typing 228/229, convSpec0 661/661, term 63/63, 28 registrations. Note: design/R279-finish.md. Probes: design/r279.
+- Commits:
+  - 2a569e8ae, T1 infrastructure: new `theories/Mutual/ModelCaseAcc.v` (unimported, Core + ModelParamAcc only). It contains `acc_case_sel` / `acc_case_mapi` (AccR of a match on a scrutinee free of the family when every branch is AccR, with the supports selected by the same scrutinee), `small_case_sel(_gen)`, `in_case_sel`, `case_sel_at` and `ctor_guard_uniq`. No existing statement changed.
+  - docs.
+- Attempts. Each probe is one compile of the virtual-member construction of run 278 (base: 32/661 rejected). Failing fields are quoted verbatim in the note.
+  1. P2, β of the virtual λ: 26/661 rejected. All_local_env(strip) 10, All(inner/doms) 8, case_side_conditions(args-occ) 4, case_branch_typing(unregistered) 4.
+  2. P4, plus δ (lift_typing0, lift_sorting, option_default, on_def_type, on_def_body) and η: 36/661 rejected. The wall is the match on `j_term j` (unfolded option_default) with a virtP occurrence in one branch; top-level δ adds 10 regressions.
+  3. ModelCaseAcc plus P5, which collapses family-free-scrutinee matches as a measurement of a match class: 8/661 rejected. Only case_side_conditions (4) and case_branch_typing (4) remain. They mention the virtual member in two parameter slots (1 through All_local_env, 2 directly). P6 shows the registry has case_side_conditions only at p1=1 (nq 10) and no case_branch_typing entry.
+- Next [i]:
+  - (a) A syntactic match class in the block check (soundness: `acc_case_mapi`), δ only at inner positions, and a two-slot container class/registration for case_side_conditions and case_branch_typing.
+  - (b) Unchanged from run 278: soundness of the vsub/β/δ normalisation, the fibre-restricted identity Θ P Y ≡ Ψ (J P Y), the QNT↔μ transport, a `cont_ok` entry from `nest_join_acc`, and the `cs_ofx` registration. Then T2.
+- WARNING, still in force: never `vm_compute` the whole-661-field positivity scan (r278 `p1`). P2/P4/P5 run `tfield_okb` over `allfields` of the virtual md, taking 141–255 s each; that is fine.
+- Verification [m]:
+  - make, real-all -q and tests all 0; coverage clean.
+  - PA10, PANI and Root are identical.
+  - coredep 18/0, mutualdep 53/0, pipelinedep 0.
+  - `env_chk φ tyenv` = (true,false,28) in 114.8 s.
+  - Perf of existing files is unchanged by construction [i].
+  - Long tests: rc 0 in 1936 s (design/r279/long.txt).
+
 **RESUME HERE (run 278, 2026-12-15).** Base eeac1f8e5 (run 277 docs). **Infrastructure-only run: typing still 228/229. convSpec0 661/661, term 63/63 and the 28 registrations are unchanged.** Note: design/R278-convspec0-virtual.md; probes and data in design/r278/.
 - Commit (author tabareau, no trailer):
   - bcad540d0 T1 infra: new `theories/Mutual/ModelNestJoin.v` (Core + ModelParamAcc; listed after ModelTupleField; nothing imports it yet). `join_jacc`/`nest_join_acc`: if Θ P Y ≡ Ψ (J P Y) on small families for a join J with injective, disjoint occurrence encodings, then `Maps n Ψ` + `AccC n Ψ` give JAcc and (via `nest_param_acc`) AccC/Mono/Maps/smallness of P ↦ μY. Θ P Y. One AccC over the joined family, so the run-275 non-uniform-data obstruction does not arise. No existing statement changed.

@@ -1,0 +1,32 @@
+     = (661, 26,
+        [("All(inner/doms)", 8); ("case_side_conditions(args-occ)", 4);
+         ("unreg:case_branch_typing", 4); ("All_local_env(strip)", 10)],
+        ["All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#7]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#9]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#2]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#4]";
+         "case_side_conditions[#25,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA(…),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).Up(convSpec0[…,…,…,…]),#22,#21,#20,#19,#17,#8,#7,#10,#6]";
+         "case_branch_typing[#26,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA(…),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#23,#22,#21,#20,#18,#9,#8,#6,#14]";
+         "case_side_conditions[#29,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA(…),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).Up(convSpec0[…,…,…,…]),#26,#25,#24,#22,#20,#12,#11,#13,#8]";
+         "case_branch_typing[#30,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA(…),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#27,#26,#25,#23,#21,#13,#12,#8,#17]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#5]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up((((on_def_type @ λ(…).…) @ #9) @ #0)),#7]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up(((((… @ …) @ (… @ …)) @ #10) @ #0)),#8]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up((((on_def_type @ λ(…).…) @ #11) @ #0)),#8]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up(((((… @ …) @ (… @ …)) @ #12) @ #0)),#9]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#5]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up((((on_def_type @ λ(…).…) @ #9) @ #0)),#7]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up(((((… @ …) @ (… @ …)) @ #10) @ #0)),#8]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up((((on_def_type @ λ(…).…) @ #11) @ #0)),#8]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up(((((… @ …) @ (… @ …)) @ #12) @ #0)),#9]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#4]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#3]";
+         "case_side_conditions[#27,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA(…),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).Up(convSpec0[…,…,…,…]),#24,#23,#22,#15,#14,#21,#20,#11,#10]";
+         "case_branch_typing[#28,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA(…),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#25,#24,#23,#16,#15,#22,#21,#10,#14]";
+         "case_side_conditions[#27,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA(…),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).Up(convSpec0[…,…,…,…]),#24,#23,#22,#16,#15,#21,#20,#18,#11]";
+         "case_branch_typing[#28,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA(…),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#25,#24,#23,#17,#16,#22,#21,#11,#15]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#9]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#13]"])
+     : ((nat × nat) × list (string × nat)) × list string
+Finished transaction in 173.683 secs (172.811u,0.859s) (successful)
+timeout 900 ./c.sh P2.v  182.57s user 2.32s system 99% cpu 3:04.90 total
