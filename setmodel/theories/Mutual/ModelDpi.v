@@ -376,4 +376,69 @@ Proof.
   - exact (IHt2 γ h).
 Qed.
 
+(** Run 282: [dpig]/[blkapp] when the block-argument bound [hblk] holds
+    only at small environments; the λ-domains being small, so are the
+    environments the traversal extends to. *)
+Lemma scons_small n x γ : x ∈ 𝕍 n -> (forall m, γ m ∈ 𝕍 n) -> forall m, scons x γ m ∈ 𝕍 n.
+Proof. intros hx hγ [|m]; [exact hx|exact (hγ m)]. Qed.
+
+Lemma blkapp_small_s g w n (blk free : term -> bool)
+  (hblk : forall γ a, (forall m, γ m ∈ 𝕍 n) -> blk a -> interp g w γ a ∈ 𝕍 n)
+  (hfree : forall γ A, free A -> interp g w γ A ∈ 𝕍 n) :
+  forall t γ, (forall m, γ m ∈ 𝕍 n) -> blkapp blk free t -> interp g w γ t ∈ 𝕍 n.
+Proof.
+  intros t; induction t; intros γ hγ h; cbn [blkapp] in h;
+    (destruct (blk _) eqn:hb in h; [exact (hblk γ _ hγ hb)|]); try discriminate h; cbn [interp].
+  - exact (IHt γ hγ h).
+  - destruct (free t1) eqn:hf; [|discriminate h].
+    destruct (Sort.is_propositional sB); [exact (empty_in_univ _)|].
+    have hA := hfree γ t1 hf.
+    apply (lam_small' _ _ _ hA). intros x hx. exact (IHt3 _ (scons_small n x γ (ZFuniv_trans _ _ _ hx hA) hγ) h).
+  - destruct (Sort.is_propositional sB); [exact (empty_in_univ _)|].
+    exact (app_small' _ _ _ (IHt3 γ hγ h)).
+  - exact (IHt2 γ hγ h).
+Qed.
+
+Lemma dpig_sound_s g w n (lam : term -> option term) (lev : sort -> bool) (blk free : term -> bool)
+  (hlam : forall γ a a', lam a = Some a' -> interp g w γ a ≡ interp g w γ a')
+  (hlev : forall s, lev s -> n <= lvl w s)
+  (hblk : forall γ a, (forall m, γ m ∈ 𝕍 n) -> blk a -> interp g w γ a ∈ 𝕍 n)
+  (hfree : forall γ A, free A -> interp g w γ A ∈ 𝕍 n) :
+  forall D γ a, (forall m, γ m ∈ 𝕍 n) -> dpig lam lev blk free D a ->
+  interp g w γ a ∈ interp g w γ D ∧ interp g w γ a ∈ 𝕍 n.
+Proof.
+  intros D; induction D; intros γ a hγ h; cbn [dpig] in h; try discriminate h.
+  all: try (lazymatch goal with |- context [interp _ _ _ (tUp _ _ ?X)] => cbn [interp];
+    match goal with IH : forall γ a, _ -> _ -> interp _ _ _ a ∈ interp _ _ _ X ∧ _ |- _ => exact (IH γ a hγ h) end end).
+  - lazymatch type of h with context [Sort.is_propositional ?s'] => rename s' into s end.
+    destruct (Sort.is_propositional s) eqn:hp; [discriminate h|].
+    destruct (lev s) eqn:hl; [|discriminate h].
+    have hs := hblk γ a hγ h. split; [|exact hs].
+    have hle := hlev s hl. cbn [interp].
+    destruct s; try discriminate hp. unfold interp_sort. unfold lvl in hle. cbn in hle |- *.
+    exact (univ_le_incl hle _ hs).
+  - destruct (lamv lam a) as [a'|] eqn:hv; [|discriminate h].
+    have ea := lamv_sound g w lam hlam γ a a' hv.
+    lazymatch goal with |- _ ∈ ?Dv ∧ _ => enough (hh : interp g w γ a' ∈ Dv ∧ interp g w γ a' ∈ 𝕍 n) end.
+    { split; [exact (transpS (fun z => z ∈ _) (sym ea) (fstS hh))|exact (transpS (fun z => z ∈ _) (sym ea) (sndS hh))]. }
+    clear hv ea. rename a' into a0. clear a. rename a0 into a.
+    destruct a; try discriminate h.
+    destruct (Sort.is_propositional sB) eqn:hp2; [discriminate h|].
+    destruct (Sort.is_propositional sB0) eqn:hp2'; [discriminate h|].
+    destruct (eqb a1 D1) eqn:he; [|discriminate h].
+    destruct (free D1) eqn:hf; [|discriminate h].
+    destruct (lev (Sort.sort_of_product sA sB)) eqn:hl; [|discriminate h].
+    have eA : a1 = D1 by (apply eqb_eq; exact he).
+    subst a1.
+    have hA := hfree γ D1 hf.
+    assert (hb : forall x, x ∈ interp g w γ D1 -> interp g w (scons x γ) a3 ∈ interp g w (scons x γ) D2 ∧
+      interp g w (scons x γ) a3 ∈ 𝕍 n).
+    { intros x hx. exact (IHD2 (scons x γ) a3 (scons_small n x γ (ZFuniv_trans _ _ _ hx hA) hγ) h). }
+    cbn [interp]. rw hp2 hp2'. split.
+    + apply lam_in_piV.
+      * intros x hx. exact (univ_le_incl (hlev _ hl) _ (sndS (hb x hx))).
+      * intros x hx. exact (fstS (hb x hx)).
+    + apply (lam_small' _ _ _ hA). intros x hx. exact (sndS (hb x hx)).
+Qed.
+
 End ModelDpi.

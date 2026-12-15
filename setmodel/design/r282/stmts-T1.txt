@@ -1,0 +1,44 @@
+Run 282 T1 — statement changes (internal Mutual layer only)
+
+ModelDpi.v (new, additive):
+  Lemma scons_small n x γ : x ∈ 𝕍 n -> (∀ m, γ m ∈ 𝕍 n) -> ∀ m, scons x γ m ∈ 𝕍 n.
+  Lemma blkapp_small_s g w n blk free
+    (hblk : ∀ γ a, (∀ m, γ m ∈ 𝕍 n) -> blk a -> interp g w γ a ∈ 𝕍 n)
+    (hfree : ∀ γ A, free A -> interp g w γ A ∈ 𝕍 n) :
+    ∀ t γ, (∀ m, γ m ∈ 𝕍 n) -> blkapp blk free t -> interp g w γ t ∈ 𝕍 n.
+  Lemma dpig_sound_s g w n lam lev blk free hlam hlev
+    (hblk : ∀ γ a, (∀ m, γ m ∈ 𝕍 n) -> blk a -> interp g w γ a ∈ 𝕍 n) hfree :
+    ∀ D γ a, (∀ m, γ m ∈ 𝕍 n) -> dpig lam lev blk free D a ->
+    interp g w γ a ∈ interp g w γ D ∧ interp g w γ a ∈ 𝕍 n.
+  dpig_sound / blkapp_small: UNCHANGED.
+
+ModelNestedAuto.v, Section Block:
+  + Context (tyf : term -> bool)            (after cwalk; every Block definition
+                                              that reaches dargb gains this argument)
+  + Context (htyf : ∀ w X γ t, G w -> tyf t -> AC.TSp (lvl w s0) X ->
+                    (∀ m, γ m ∈ 𝕍 (lvl w s0)) -> Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0))
+                                             (after hio; lemmas on the dargb path gain it)
+  + Definition blkF t := if blkb t then true else tyf t.
+  + Definition dargF D a := if (if wfm 0 a then wfm 0 D else false)
+        then dpig lamify (lvl_leqcb2 φ s0) (blkapp blkF dfreeb) dfreeb D a else false.
+  ~ Definition dargb D a := if no_ind_occ kn a then (…unchanged…)
+        else if dpig lamify … (blkapp blkb dfreeb) dfreeb D a then true else dargF D a.
+  + Lemma dargF_sound w (hw : G w) X γ D a : AC.TSp (lvl w s0) X -> dargF D a ->
+        Qop g0 kn mdecl w X γ a ∈ Qop g0 kn mdecl w X γ D.
+    (The approved small-γ hypothesis was NOT needed: dargF requires a and D
+     closed, so the check runs at γ = (fun _ => ∅) and dpig_sound_s applies.)
+  darg_transp, delta_in, field_acc, field_small: bodies of the statements
+  UNCHANGED; they gain the section arguments tyf (and htyf where used).
+
+ModelPairField.v Section VBlock, ModelTupleField.v Section TB:
+  + the same tyf / htyf section variables, threaded.
+  ~ TB's block check renamed vblock_okb -> vblock_okbT (takes tyf).
+ModelTupleField.v (new, after End TB):
+  + Definition tyf0 kn mdecl cs s0 φ bf cdf cwalk := tfield_okb kn mdecl cs s0 φ bf cdf cwalk (fun _ => false).
+  + Definition vblock_okb kn mdecl cs s0 φ bf cdf cwalk :=
+        vblock_okbT kn mdecl cs s0 φ bf cdf cwalk (tyf0 kn mdecl cs s0 φ bf cdf cwalk).
+    (same signature as the old public vblock_okb; two strata, no fuel)
+  + Section NB: Lemma tyf0_small (the htyf instance for tyf0, from tfield_small at
+    tyf := fun _ => false with a vacuous htyf).
+  nblock_parts: statement UNCHANGED.
+ModelNestedShape(.C), NestedEnvConsistency, Consistency: UNCHANGED.
