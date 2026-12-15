@@ -1,0 +1,16 @@
+     = (661, 71, [("occ:app", 6); ("occ:ind", 65)],
+        ["convSpec0[#9,#8,λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#6,#5,#4,#3,#1]";
+         "convSpec0[#10,#9,λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#7,#6,#4,#3,#2]";
+         "convSpec0[#7,#6,λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#4,#3,#2,#1,#0]";
+         "convSpec0[#9,#8,λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#6,#5,#4,#3,#2]";
+         "convSpec0[#11,#10,λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#8,#7,#4,#3,Cterm3[#2]]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#7]";
+         "conv_ctx_inst[λ(context).λ(term[]).λ(term[]).λ(term[]).convSpec0[#20,#19,λ(…).…,#17,#3,#2,#1,#0],#12,#8,#7,((rev @ Up(context_decl[Up(t),Up(term[])])) @ (((ind_telescope @ #6) @ #5) @ #10))]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#9]";
+         "conv_ctx_inst[λ(context).λ(term[]).λ(term[]).λ(term[]).convSpec0[#22,#21,λ(…).…,#19,#3,#2,#1,#0],#14,#9,#8,((rev @ Up(context_decl[Up(t),Up(term[])])) @ ((((cstr_telescope @ #13) @ #7) @ #5) @ #11))]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#2]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(…))),#4]";
+         "convSpec0[#24,#23,λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#21,#20,#13,#12,Cterm3[#9]]"])
+     : ((nat × nat) × list (string × nat)) × list string
+Finished transaction in 149.681 secs (149.036u,0.629s) (successful)
+./c.sh S0b.v  158.53s user 1.86s system 99% cpu 2:40.41 total

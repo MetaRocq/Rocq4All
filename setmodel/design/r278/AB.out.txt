@@ -1,0 +1,6 @@
+     = (false, 4, false, false, 47, 31,
+        ["conv_Ind"; "conv_Construct"; "conv_Sort"; "conv_Const"; "conv_App";
+         "conv_Lambda"; "conv_Prod"; "conv_LetIn"])
+     : (((((bool × nat) × bool) × bool) × nat) × nat) × list ident
+Finished transaction in 247.618 secs (243.79u,3.812s) (successful)
+./c.sh AB.v  253.44s user 5.20s system 99% cpu 4:18.66 total

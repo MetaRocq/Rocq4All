@@ -1,3 +1,16 @@
+**RESUME HERE (run 278, 2026-12-15).** Base eeac1f8e5 (run 277 docs). **Infrastructure-only run: typing still 228/229. convSpec0 661/661, term 63/63 and the 28 registrations are unchanged.** Note: design/R278-convspec0-virtual.md; probes and data in design/r278/.
+- Commit (author tabareau, no trailer):
+  - bcad540d0 T1 infra: new `theories/Mutual/ModelNestJoin.v` (Core + ModelParamAcc; listed after ModelTupleField; nothing imports it yet). `join_jacc`/`nest_join_acc`: if Θ P Y ≡ Ψ (J P Y) on small families for a join J with injective, disjoint occurrence encodings, then `Maps n Ψ` + `AccC n Ψ` give JAcc and (via `nest_param_acc`) AccC/Mono/Maps/smallness of P ↦ μY. Θ P Y. One AccC over the joined family, so the run-275 non-uniform-data obstruction does not arise. No existing statement changed.
+  - docs: the note, design/r278, this block.
+- Step 0 [m]: convSpec0 has npars 5, p1=2, m=4, nq=2, 661 fields. Virtual-member probe (body `virtP`, P ↦ λ^4. virtP[..]): `tfield_okb` rejects 32/661 (All_local_env/strip 10; All/on_def_type inner 8; ctx_inst 4; case_side_conditions 4; case_branch_typing 4; primitive_typing_hyps 2). GenF `reg_okb` at p1=2/nq=2 is false (31/47 ctors fail ctor_okF; cont_posb false too).
+- T1 DID NOT LAND. Three documented dead ends (goals verbatim in the note / design/r278):
+  1. virtual member + current block check: `vblock_okb (vmd convSpec0) = false` (first failing field `All_local_env[λ(context).UpA((lift_typing0 @ λ(term).λ(term).Up(…))),#7]`).
+  2. GenF registration: `reg_okb … = false`, cont_posb false.
+  3. semantic join Θ P Y = Ψ (J P Y): field identity reduces to `(if 0 <? 1 then interp g v (fun n => γ (k + n)) vv else γ (k - 1)) ≡ γ k`, false off the λ-graph fibres; so Θ must be restricted to container fibres (co_cc / insF).
+- WARNING: do NOT `vm_compute` the whole-661-field occurrence/positivity scan (`p1`/`allfields md`); it is exponential here (run-263 `cs_of` class) and ran away for 4+ h. Test one field at a time.
+- Next [i]: (a) accept UpA(λ…)/partial virtual-member applications and the δ-headed `All[…on_def_type…]` inner in the block check; (b) prove the fibre-restricted identity + QNT↔Nest transport, then build a `cont_ok` entry from `nest_join_acc`.
+- Verification [m]: make/real-all/tests 0, coverage clean, PA10/PANI identical, coredep 18/0, mutualdep 52/0, pipelinedep 0.
+
 **RESUME HERE (run 277, 2026-12-15).** Base bd8bcad7f (run 275 docs). **typing 226 → 228/229 [m]. convSpec0 661/661, term 63/63 and the 28 registrations are unchanged.** Note: design/R277-tuple-fields.md, probes and data in design/r277/.
 - Commits (author tabareau, no trailer):
   - b67a9365d T1: new `theories/Mutual/ModelTupleField.v` (Includes ModelPairField; ModelNestedShape now Includes it).
