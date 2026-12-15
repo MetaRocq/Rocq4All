@@ -1,0 +1,12 @@
+== final Tue Dec 15 20:35:09 UTC 2026 load: 0.22 0.95 1.17
+make -j8: 0
+make -q real-all: 0
+make tests: 0
+coverage:
+PA10: identical
+PANI: identical
+core files checked: 18  with Mutual/Nested deps: 0
+mutual files checked: 53  with Instance/Nested deps: 0
+nested top-level files checked: 75  pipeline files: 218  top-level files with Pipeline deps: 0
+load end: 1.22 1.26 1.27
+Root Consistency Check+PA: identical (1878 lines)

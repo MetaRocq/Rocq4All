@@ -1,0 +1,39 @@
+T1 design (route 1, attempt 1 implemented as):
+- blkapp drops app args, so only head part (e.g. on_def_type @ F) reaches blk; F has outer Σ only at virtP arg pos 0.
+- blkR t := if blkb t then true else if pinb t then tyf t else false   (blkb_small, dfreeb_small valid for ALL γ)
+- dargFr D a := dpig lamify lev (blkapp blkR dfreeb) dfreeb D a ; dargb: ... else if dargF then true else dargFr.
+- soundness via dpig_sound (all γ) + blkapp_small; blkR_small: pinb t -> Qop X γ t ≡ Qop X' (fun _=>∅) t, X' c := X ⟨pfst c; rep i v (psnd c)⟩, v := γ o, TSp X' trivial; then htyf at X', ∅.
+- fpin o i k t: like wfm (P:=true) but tInd kn args => pinargs (fpin k) i (k+o) args (pos i must be tRel (k+o), others fpin).
+- simulation lemma: genvs g g' agree on const/ctor/branch, ind non-kn; kn: prel i v a' a -> g'.ind ≡ g.ind.
+  ∀ k γ γ', fpin k t -> (∀ n<k, γ n ≡ γ' n) -> γ (k+o) ≡ v -> interp g w γ t ≡ interp g' w γ' t. Template interp_closed_box (ModelInterp.v:807) + interp_genv2_box (case uses hb branch agreement).
+- fcode j a := ⟨tag j; enc a⟩ (ModelAccess 1228); enc nested pairs; pfst_pair/psnd_pair; eqS Leibniz-like (transpS any P, fequal).
+- SProp logic: andS (∧), fstS/sndS. wfm at ModelInterp.v:731 (cases Rel Sort Prod Lambda LetIn App Const Nat Str Ind Construct Case Proj Fix Up UpA, else false).
+- dargF_sound proof at ModelNestedAuto 1382; darg_transp 1402 (uses dpig_sound with blkapp_small, blkb_small w hw X γ a hb hX, dfreeb_small w hw X γ A hf).
+- htyf : ∀ w X γ t, G w -> tyf t -> TSp X -> (∀ m, γ m ∈ 𝕍) -> Qop .. w X γ t ∈ 𝕍 (lvl w s0).
+- gV (ModelRecursive 579): kn => fib (bbnd (sub_inst_val u v)) (R ..) j args ; fib R j args = { x ϵ bnd j ∣ R j args x }. g_const/ctor/branch = g0's.
+- VCheck: cwhy "(inner/doms)" = container family dargb fails. s0b at VCheck.v:206 runs ok over allfields of vmd.
+
+=== FINDING (VP7) ===
+All-field failure: container family body b = Up(on_def_type @ F @ #9 @ #0); domsb T; walk fails: deltab on on_def_type
+uses dbodyk dargb on stack arg F = λ(context).UpA(lift_typing0 @ λtT.Up(convSpec0[#13,#2,#1,#0])) vs D = context->judgment->Type.
+dargb F: dpig lamify reaches sort case with B = Up(prod[...]) (tyf0 B = T, blkb F, constb F) -> my constb dargFr useless; dargF refuses since F not closed (outer Σ #13 pinned at virtP arg0).
+=== PLAN (attempt 2) ===
+dargFr D a := match fpo 0 a with Some o => if fpinb o 0 a then if fpinb o 0 D then <dargF's dpig (blkapp blkF dfreeb)> else false else false | None => false end
+Sim lemma: fpinb o k t -> (∀m<k, γ m ≡ γ' m) -> γ(k+o) ≡ v -> Qop X γ t ≡ Qop (Xsh v X) γ' t,  Xsh v X c := X ⟨pfst c; ⟨v; psnd (psnd c)⟩⟩.
+Then dargF_sound-proof at Xsh v X, γ'=fun _=>∅  (TSp preserved).
+fpinb mirrors wfm: tRel n<?k; Sort; Prod A B (B at S k); Lambda A B t (B,t at S k); App A B u w (B at S k); Const true; Ind: kn => args = tRel r :: l, r =? k+o, forallb l; else forallb; Construct forallb; Up; UpA T f; else false.
+Helpers: interp_closed_box (ModelInterp 807) template (term_forall_list_ind, Box, solve_all, map_eqS); fcode j (a:list) := ⟨tag j; enc a⟩; enc (a::l)=⟨a;enc l⟩; pfst_pair/psnd_pair (ModelSets 400/410); gV R ind u v args = if mind==kn then fib (bbnd (subst_instance_valuation u v)) (R (siv u v)) ind_ind args else g0; fib R j args = {x ϵ bnd j | R j args x}; RX X _ j a x = x ∈ X (fcode j a).
+interp: tApp _ _ sB _ _ u w => if prop sB then ∅ else app; tLambda _ _ s2 A _ t => if prop s2 then ∅ else lam; tProd uses propPi/setPi; Up/UpA = inner.
+
+=== IMPLEMENTED (attempt 2, compiles, no Admitted; build rc0 47s, -q 0) ===
+ModelNestedAuto.v: Fixpoint fpinb o k t; Fixpoint fpo k t; dargFr D a := match fpo 0 a with Some o => fpinb o 0 a && fpinb o 0 D && dpig lamify lev (blkapp blkF dfreeb) dfreeb D a | None => false;
+dargb: ... dpig(blkb) || dargFr || dargF. Lemmas: dargF_core (dpig part at γ=∅, shared; dargF_sound refactored to use it), sep_in_eqS, map_eqS_fb, Xsh, Xsh_TSp,
+fpin_sim_box w X v o t : Box(∀ k γ γ', fpinb o k t -> (∀m<k, γ m ≡ γ' m) -> γ(k+o) ≡ v -> Qop X γ t ≡ Qop (Xsh v X) γ' t), dargF_sound_rel (statement as brief). constb-blkC variant removed.
+Notes: SProp facts need `assert` not `have`; no solve_all in file; fequal2 needs Set types.
+Probes launched: VCheck/Counts/EnvChk (bg bstmdd9q1); VP5 (case_branch_typing fields only, bg bgdkaj2i5).
+
+=== T2 VP5 result (441 s; all 4 case_branch_typing fields fail; (#args 12, #PTs 12, tnoocc T, pqb all T)) ===
+comp1 (wf_branches @ ..) tcokb T; comp2 All2i[ Up(constructor_body), Up(branch term), λn.λcdecl.λbr. Up(prod[All2[...eq_decl_upto_names...], prod[ (λΣ.λΓ.Up(All_local_env[λ..,#0]) @ #26) @ (app_context ...), prod[ ((λΣ..) @ #26 @ ...) @ bbody #0 @ snd(...), (...) @ Cterm3[#21] ]]]), Cnat0, ind_ctors @ #8, #14 ] tcokb F.
+Family under All2i has β-redexes (λΣ.λΓ. ...) @ #26 where #26 = outer Σ; inner components are self/convSpec0 occurrences + All_local_env container. Step not yet isolated further.
+Timing note: VP5 over 4 fields took 441 s (tfield_okb on case_branch_typing is the expensive part).
+R278 next-step notes: T3 needs fibre-restricted identity Θ P Y = Ψ(J P Y) on fibres c = fcode 0 (pars++idx) with pars[2]=graph of P (co_cc, insF), QNT<->Nest transport, cont_ok from nest_join_acc. Not started.

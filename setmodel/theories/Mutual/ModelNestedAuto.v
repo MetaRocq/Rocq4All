@@ -627,9 +627,65 @@ Definition dargF (D a : term) : bool :=
   if (if wfm (fun _ => true) 0 a then wfm (fun _ => true) 0 D else false)
   then dpig lamify (fun s => lvl_leqcb2 φ s0 s) (blkapp blkF dfreeb) dfreeb D a else false.
 
+(** Run 283: the relativised check.  A family argument of a δ-step may
+    mention one variable of the field's context (the outer [Σ] of
+    [on_def_type (λ Γ, lift_typing0 (λ t T, convSpec0 Σ Γ t T))]) provided
+    that variable occurs only as the first argument of the block's own
+    types ([fpinb]); everything else is as for [dargF].  Its value is then
+    that of the closed check at the family shifted by the variable's value
+    ([fpin_sim], [Xsh]), so the check is sound at every environment. *)
+Fixpoint fpinb (o k : nat) (t : term) {struct t} : bool :=
+  match t with
+  | tRel n => n <? k
+  | tSort _ => true
+  | tProd _ _ _ A B => if fpinb o k A then fpinb o (S k) B else false
+  | tLambda _ _ _ A _ b => if fpinb o k A then fpinb o (S k) b else false
+  | tApp _ _ _ _ _ f a => if fpinb o k f then fpinb o k a else false
+  | tConst _ _ => true
+  | tInd ind _ args =>
+    if inductive_mind ind == kn then
+      match args with
+      | tRel r :: l => if r =? k + o then forallb (fpinb o k) l else false
+      | _ => false
+      end
+    else forallb (fpinb o k) args
+  | tConstruct _ _ _ args => forallb (fpinb o k) args
+  | tUp _ _ A => fpinb o k A
+  | tUpA _ _ f => fpinb o k f
+  | _ => false
+  end.
+
+(** The pinned variable: the first argument of the first own type. *)
+Fixpoint fpo (k : nat) (t : term) {struct t} : option nat :=
+  let fix go (l : list term) : option nat :=
+    match l with [] => None | x :: l' => match fpo k x with Some o => Some o | None => go l' end end in
+  match t with
+  | tProd _ _ _ A B => match fpo k A with Some o => Some o | None => fpo (S k) B end
+  | tLambda _ _ _ A _ b => match fpo k A with Some o => Some o | None => fpo (S k) b end
+  | tApp _ _ _ _ _ f a => match fpo k f with Some o => Some o | None => fpo k a end
+  | tInd ind _ args =>
+    if inductive_mind ind == kn then
+      match args with tRel r :: _ => if k <=? r then Some (r - k) else None | _ => None end
+    else go args
+  | tConstruct _ _ _ args => go args
+  | tUp _ _ A => fpo k A
+  | tUpA _ _ f => fpo k f
+  | _ => None
+  end.
+
+Definition dargFr (D a : term) : bool :=
+  match fpo 0 a with
+  | Some o =>
+    if fpinb o 0 a then if fpinb o 0 D then
+      dpig lamify (fun s => lvl_leqcb2 φ s0 s) (blkapp blkF dfreeb) dfreeb D a
+    else false else false
+  | None => false
+  end.
+
 Definition dargb (D a : term) : bool :=
   if no_ind_occ kn a then match D with tSort _ => true | _ => no_ind_occ kn D end
   else if dpig lamify (fun s => lvl_leqcb2 φ s0 s) (blkapp blkb dfreeb) dfreeb D a then true
+  else if dargFr D a then true
   else dargF D a.
 
 Definition deltab (t : term) : option term :=
@@ -1379,14 +1435,13 @@ Proof.
     intros a _. exact (IH _ _ _ e1 (scons a γ)).
 Qed.
 
-Lemma dargF_sound w (hw : G w) X γ D a : AC.TSp (lvl w s0) X -> dargF D a ->
-  Qop g0 kn mdecl w X γ a ∈ Qop g0 kn mdecl w X γ D.
+(** The closed check at the empty environment (run 283: shared by
+    [dargF_sound] and [dargF_sound_rel]). *)
+Lemma dargF_core w (hw : G w) X D a : AC.TSp (lvl w s0) X ->
+  dpig lamify (fun s => lvl_leqcb2 φ s0 s) (blkapp blkF dfreeb) dfreeb D a ->
+  Qop g0 kn mdecl w X (fun _ => ∅) a ∈ Qop g0 kn mdecl w X (fun _ => ∅) D.
 Proof.
-  intros hX. unfold dargF. destruct (wfm (fun _ => true) 0 a) eqn:ha; [|discriminate].
-  destruct (wfm (fun _ => true) 0 D) eqn:hD; [|discriminate]. intros h.
-  have e0 := fun t (hc : wfm (fun _ => true) 0 t) => interp_closed (gV g0 kn mdecl (RX X)) w 0 t (fun _ => ∅) γ
-    (fun _ => true) hc (fun n hn' => match Nat.nlt_0_r n hn' with end).
-  unfold Qop. refine (transpS (fun z => z ∈ _) (e0 a ha) (transpS (fun z => _ ∈ z) (e0 D hD) _)).
+  intros hX h.
   exact (fstS (dpig_sound_s (gV g0 kn mdecl (RX X)) w (lvl w s0) lamify _ (blkapp blkF dfreeb) dfreeb
       (fun γ' a' a'' e => lamify_sem w hw X γ' a' a'' hX e)
       (fun s hl => lvl_leqcb2_spec φ s0 s hl w (hGφ w hw))
@@ -1399,6 +1454,89 @@ Proof.
       (fun γ' A hf => dfreeb_small w hw X γ' A hf) D (fun _ => ∅) a (fun _ => empty_in_univ _) h)).
 Qed.
 
+Lemma dargF_sound w (hw : G w) X γ D a : AC.TSp (lvl w s0) X -> dargF D a ->
+  Qop g0 kn mdecl w X γ a ∈ Qop g0 kn mdecl w X γ D.
+Proof.
+  intros hX. unfold dargF. destruct (wfm (fun _ => true) 0 a) eqn:ha; [|discriminate].
+  destruct (wfm (fun _ => true) 0 D) eqn:hD; [|discriminate]. intros h.
+  have e0 := fun t (hc : wfm (fun _ => true) 0 t) => interp_closed (gV g0 kn mdecl (RX X)) w 0 t (fun _ => ∅) γ
+    (fun _ => true) hc (fun n hn' => match Nat.nlt_0_r n hn' with end).
+  unfold Qop. refine (transpS (fun z => z ∈ _) (e0 a ha) (transpS (fun z => _ ∈ z) (e0 D hD) _)).
+  exact (dargF_core w hw X D a hX h).
+Qed.
+
+Lemma sep_in_eqS B S S' : S ≡ S' -> { x ϵ B ∣ x ∈ S } ≡ { x ϵ B ∣ x ∈ S' }.
+Proof. intros h. exact (fequal (fun T => { x ϵ B ∣ x ∈ T }) h). Qed.
+
+Lemma map_eqS_fb (p : term -> bool) (f f' : term -> ZFSet) l :
+  All (fun t => Box (p t -> f t ≡ f' t)) l -> forallb p l -> map f l ≡ map f' l.
+Proof.
+  induction 1 as [|x l [h] _ IH]; cbn; [reflexivity|]. intros hb.
+  destruct (p x) eqn:hx; [|discriminate hb].
+  exact (fequal2 (@cons ZFSet) (h eq_refl) (IH hb)).
+Qed.
+
+(** Run 283: the family with its first index shifted to [v]. *)
+Definition Xsh (v : ZFSet) (X : ZFSet -> ZFSet) : ZFSet -> ZFSet :=
+  fun c => X ⟨ pfst c ; ⟨ v ; psnd (psnd c) ⟩ ⟩.
+
+Lemma Xsh_TSp n v X : AC.TSp n X -> AC.TSp n (Xsh v X).
+Proof. intros h c. exact (h _). Qed.
+
+Lemma fpin_sim_box w X v o t :
+  Box (forall k γ γ', fpinb o k t -> (forall m, m < k -> γ m ≡ γ' m) -> γ (k + o) ≡ v ->
+    Qop g0 kn mdecl w X γ t ≡ Qop g0 kn mdecl w (Xsh v X) γ' t).
+Proof.
+  unfold Qop. induction t using term_forall_list_ind; constructor; intros k γ γ' ht e ev;
+    cbn [fpinb] in ht; try discriminate ht; cbn [interp].
+  all: try solve [apply e; now apply Nat.ltb_lt].
+  all: try reflexivity.
+  all: try solve [destruct IHt as [IH]; exact (IH k γ γ' ht e ev)].
+  all: try solve [destruct IHt2 as [IH]; exact (IH k γ γ' ht e ev)].
+  - destruct (fpinb o k t1) eqn:h1; [|discriminate ht]. destruct IHt1 as [IH1], IHt2 as [IH2].
+    assert (hB : forall a, interp (gV g0 kn mdecl (RX X)) w (scons a γ) t2 ≡
+        interp (gV g0 kn mdecl (RX (Xsh v X))) w (scons a γ') t2).
+    { intros a. apply (IH2 (S k)); [exact ht| |exact ev].
+      intros [|m] hm; [reflexivity|apply e; lia]. }
+    destruct Sort.is_propositional.
+    + apply propPi_ext; [exact (IH1 k γ γ' h1 e ev)|intros a _; apply hB].
+    + apply setPi_ext; [exact (IH1 k γ γ' h1 e ev)|intros a _; apply hB].
+  - destruct (fpinb o k t1) eqn:h1; [|discriminate ht]. destruct IHt1 as [IH1], IHt3 as [IH3].
+    destruct Sort.is_propositional; [reflexivity|].
+    apply lam_ext; [exact (IH1 k γ γ' h1 e ev)|].
+    intros a _. apply (IH3 (S k)); [exact ht| |exact ev].
+    intros [|m] hm; [reflexivity|apply e; lia].
+  - destruct (fpinb o k t3) eqn:h1; [|discriminate ht]. destruct IHt3 as [IH3], IHt4 as [IH4].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal2 app (IH3 k γ γ' h1 e ev) (IH4 k γ γ' ht e ev)).
+  - unfold gV. cbn [g_ind]. destruct (inductive_mind i == kn).
+    + destruct args as [|a0 l]; [discriminate ht|]. destruct a0; try discriminate ht.
+      destruct (n =? k + o) eqn:hn; [|discriminate ht]. apply Nat.eqb_eq in hn. subst n.
+      inversion X0 as [|? ? _ X1]; subst.
+      assert (hl : map (interp (gV g0 kn mdecl (RX X)) w γ) l ≡ map (interp (gV g0 kn mdecl (RX (Xsh v X))) w γ') l).
+      { refine (map_eqS_fb _ _ _ l _ ht). refine (All_impl X1 _). intros t [h]. constructor. intros hp. exact (h k γ γ' hp e ev). }
+      cbn [map interp]. unfold fib, RX. apply sep_in_eqS. unfold Xsh, AC.fcode. cbn [enc].
+      apply fequal. refine (fequal2 (fun a b => ⟨ a ; b ⟩) (sym (pfst_pair _ _)) _).
+      refine (trans (fequal2 (fun a b => ⟨ a ; b ⟩) ev (fequal enc hl)) _).
+      apply fequal. exact (sym (trans (fequal psnd (psnd_pair _ _)) (psnd_pair _ _))).
+    + apply fequal. refine (map_eqS_fb _ _ _ _ _ ht). refine (All_impl X0 _). intros t [h]. constructor. intros hp. exact (h k γ γ' hp e ev).
+  - unfold gV. cbn [g_ctor].
+    apply fequal. refine (map_eqS_fb _ _ _ _ _ ht). refine (All_impl X0 _). intros t [h]. constructor. intros hp. exact (h k γ γ' hp e ev).
+Qed.
+
+Lemma dargF_sound_rel w (hw : G w) X γ D a : AC.TSp (lvl w s0) X -> dargFr D a ->
+  Qop g0 kn mdecl w X γ a ∈ Qop g0 kn mdecl w X γ D.
+Proof.
+  intros hX. unfold dargFr. destruct (fpo 0 a) as [o|]; [|discriminate].
+  destruct (fpinb o 0 a) eqn:ha; [|discriminate]. destruct (fpinb o 0 D) eqn:hD; [|discriminate]. intros h.
+  have e0 := fun t (hc : fpinb o 0 t) => match fpin_sim_box w X (γ o) o t with box f =>
+    f 0 γ (fun _ => ∅) hc (fun n hn' => match Nat.nlt_0_r n hn' with end) ltac:(reflexivity) end.
+  refine (transpS (fun z => z ∈ _) (sym (e0 a ha)) (transpS (fun z => _ ∈ z) (sym (e0 D hD)) _)).
+  exact (dargF_core w hw (Xsh (γ o) X) D a (Xsh_TSp _ _ _ hX) h).
+Qed.
+
+
+
 Lemma darg_transp w (hw : G w) X X' γ D a : AC.TSp (lvl w s0) X' -> dargb D a ->
   interp (gV g0 kn mdecl (RX X)) w γ a ∈ interp (gV g0 kn mdecl (RX X)) w γ D ->
   interp (gV g0 kn mdecl (RX X')) w γ a ∈ interp (gV g0 kn mdecl (RX X')) w γ D.
@@ -1410,7 +1548,9 @@ Proof.
     all: refine (transpS (fun z => _ ∈ z) (sym (Qop_free g0 kn mdecl w X' γ _ h)) _).
     all: exact (transpS (fun z => _ ∈ z) (Qop_free g0 kn mdecl w X γ _ h) ha').
   - destruct (dpig lamify (fun s => lvl_leqcb2 φ s0 s) (blkapp blkb dfreeb) dfreeb D a) eqn:hd;
-      [|exact (dargF_sound w hw X' γ D a hX' h)]. clear h. rename hd into h.
+      [|destruct (dargFr D a) eqn:hr;
+        [exact (dargF_sound_rel w hw X' γ D a hX' hr)|exact (dargF_sound w hw X' γ D a hX' h)]].
+    clear h. rename hd into h.
     exact (fstS (dpig_sound (gV g0 kn mdecl (RX X')) w (lvl w s0) lamify _ (blkapp blkb dfreeb) dfreeb
       (fun γ' a' a'' e => lamify_sem w hw X' γ' a' a'' hX' e)
       (fun s hl => lvl_leqcb2_spec φ s0 s hl w (hGφ w hw))

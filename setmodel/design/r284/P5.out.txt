@@ -1,0 +1,3 @@
+     = (true, 661, false, true, true, false, true, true)
+     : ((((((bool × nat) × bool) × bool) × bool) × bool) × bool) × bool
+Finished transaction in 13.806 secs (13.758u,0.045s) (successful)

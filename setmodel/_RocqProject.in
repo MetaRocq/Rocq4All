@@ -117,6 +117,7 @@ theories/Mutual/ModelSigView.v
 theories/Mutual/ModelPairField.v
 theories/Mutual/ModelTupleField.v
 theories/Mutual/ModelNestJoin.v
+theories/Mutual/ModelVirtualMember.v
 theories/Nested/Pipeline/ModelNestedTypedReduction.v
 theories/Nested/Pipeline/ModelNestedJointPositivity.v
 theories/Nested/Pipeline/ModelNestedJointCompilation.v

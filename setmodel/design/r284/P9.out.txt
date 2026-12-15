@@ -1,0 +1,11 @@
+     = (1,
+        [("type_Case", [(12, false, false); (13, false, false)], 2, true)],
+        [("conv_Case",
+          [(19, false, false); (20, false, false); (21, false, false)], 4,
+          true);
+         ("conv_iota_rel", [(17, false, false); (18, false, false)], 2, true);
+         ("conv_iota_irrel",
+          [(16, false, false); (17, false, false); (18, false, false)], 5,
+          true)])
+     : (nat × list (((ident × list ((nat × bool) × bool)) × nat) × bool))
+       × list (((ident × list ((nat × bool) × bool)) × nat) × bool)
