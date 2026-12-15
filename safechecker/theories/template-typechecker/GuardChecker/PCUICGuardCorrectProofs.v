@@ -4,7 +4,7 @@ From Equations Require Import Equations.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICWeakeningEnv
-     PCUICAnnotationSkeleton PCUICGuardCorrectSpec
+     PCUICAnnotationSkeleton PCUICGuardCorrectSpec PCUICGuardObligations
      PCUICNamelessDef.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICFixShapeSubst
      PCUICFixShapeSkeleton PCUICStructuralGuard.
@@ -266,8 +266,12 @@ Lemma answers_alike_skeleton Σ Σ' :
   answers_alike Σ Σ' lookup_ind -> answers_alike Σ Σ' skeleton_lookup_ind.
 Proof. intros h kn m hl hk. rw /skeleton_lookup_ind (h kn m hl hk) //. Qed.
 
+Lemma answers_alike_inductive Σ Σ' :
+  inductive_lookup_agree Σ Σ' -> answers_alike Σ Σ' lookup_ind.
+Proof. intros hlook kn m hl _. rw /lookup_ind (hlook _ _ hl) hl //. Qed.
+
 Lemma answers_alike_agree Σ Σ' : lookup_agree Σ Σ' -> answers_alike Σ Σ' lookup_ind.
-Proof. intros [_ hlook _ _] kn m hl _. rw /lookup_ind (hlook _ _ hl) hl //. Qed.
+Proof. intros h. apply answers_alike_inductive, inductive_lookup_agree_of, h. Qed.
 
 (** A block of the arities environment has no eliminator. *)
 Lemma arities_env_eliminator Σ kn md c m :
