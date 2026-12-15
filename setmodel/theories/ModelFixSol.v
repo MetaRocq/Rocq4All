@@ -83,15 +83,6 @@ Proof.
   rw lift_context_length context_assumptions_lift_context (context_assumptions_ass _ h). reflexivity.
 Qed.
 
-Lemma sat_ctx_ass_app g v E Δ Γ :
-  Forall (fun d => d.(decl_body) = None) Δ -> sat_ass g v E Δ ->
-  sat_ctx g v (fun n => E (#|Δ| + n)) Γ -> sat_ctx g v E (Δ ++ Γ).
-Proof.
-  induction Δ as [|d Δ IH] in E |- *; cbn; [intros _ _ h; exact h|].
-  intros hΔ [h1 h2] h3. inversion hΔ as [|? ? hd hΔ']; subst. rw hd in h2 |- *.
-  split; [|split; [exact h2|exact ttS]]. apply IH; [exact hΔ'|exact h1|exact h3].
-Qed.
-
 (** The indices of a definition, read at their values. *)
 Lemma map_interp_idx g v n ivs E :
   #|ivs| = n -> (forall i, i < n -> E i ≡ nth i (List.rev ivs) ∅) ->
@@ -964,33 +955,41 @@ End AbsLoc.
 
 (** ** What the premises of [type_Fix] provide *)
 
-Lemma fix_context_ass mfix : Forall (fun d => d.(decl_body) = None) (fix_context mfix).
-Proof.
-  unfold fix_context, mapi. apply Forall_rev.
-  assert (h : forall (f : nat -> def sort term -> context_decl), (forall i d, (f i d).(decl_body) = None) ->
-            forall l n, Forall (fun d => d.(decl_body) = None) (mapi_rec f l n)).
-  { intros f hf l. induction l as [|d l IH]; intros n; cbn; constructor; [apply hf|apply IH]. }
-  apply h. intros. reflexivity.
-Qed.
+(** The block uses the structural obligations. Its subderivations
+    can use the enclosing checker, including other recursion rules. *)
+Definition structural_prems {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) (g : genv) (Γ : context) (mfix : mfixpoint) : Type :=
+  let P := Prop_local_conj (@typing cf gc Σ) (Pty Σ g) in
+  let PX := Prop_local_conj (@typing cf gc Σ) (PtyX Σ g) in
+  (All_local_env (lift_typing1 P) Γ ×
+   @fix_guard structural_guard_checker Σ Γ mfix ×
+   All (on_def_type (lift_typing1 P) Γ) mfix ×
+   All (on_def_body (lift_typing1 P) (fix_context mfix) Γ) mfix ×
+   wf_fixpoint Σ mfix ×
+   All (on_obligation PX Γ) (@guard_obligations structural_guard_checker Σ mfix))%type.
 
 Section Prems.
-  Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
+  Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv).
 
   (** A block whose obligations are typed is recursor-shaped: the guard
       accepts its skeleton, and its annotations pass the check, as
       otherwise its obligation would be [annotation_mismatch], which no
       derivation types. *)
   Lemma fix_prems_obligations_real Γ mfix :
-    fix_prems Σ g Γ mfix -> ∑ obs, FixShape.fix_obligations Σ mfix = Some obs.
+    structural_prems Σ g Γ mfix -> ∑ obs, FixShape.fix_obligations Σ mfix = Some obs.
   Proof.
     intros (_ & _ & _ & _ & _ & hobs).
-    exact (PCUICGuardCorrectProofs.typed_obligations_real Σ Γ mfix (fun ob h => (tpx_tp Σ g h.1).1) hobs).
+    rw PCUICStructuralGuard.structural_obligations_spec in hobs.
+    unfold FixShape.fix_obligation_list in hobs.
+    destruct (FixShape.fix_obligations Σ.1 mfix) as [obs|] eqn:e; [now exists obs|].
+    exfalso. try rw e in hobs. pose proof (All_nth_error _ _ _ 0 FixShape.annotation_mismatch hobs eq_refl) as p.
+    exact (PCUICGuardCorrectProofs.typing_annotation_mismatch p.1.1).
   Qed.
 
   (** The premises of [type_Fix] on the obligations of a recursor-shaped
       block.  The model reads the obligations through this lemma only. *)
   Lemma fix_prems_obligation_types Γ mfix obs :
-    fix_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
+    structural_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
     All (fun ob => ((Σ ⨾ Γ ⊢ ob_lambda ob : ob_pi ob) × Pty Σ g Γ (ob_lambda ob) (ob_pi ob)) ×
                    ((Σ ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob)) × Pty Σ g Γ (ob_pi ob) (tSort (ob_pi_sort ob)))) obs.
   Proof.
@@ -1000,7 +999,7 @@ Section Prems.
 
   (** The closures of the obligations have the typed replacement property. *)
   Lemma fix_prems_obligations_abs Γ mfix obs :
-    fix_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
+    structural_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
     All (fun ob => PabsT Σ g Γ (ob_lambda ob)) obs.
   Proof.
     intros (_ & _ & _ & _ & _ & hobs) ho. rw PCUICStructuralGuard.structural_obligations_spec in hobs. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
@@ -1009,7 +1008,7 @@ Section Prems.
 
   (** The closed forms of the obligations are in their types. *)
   Lemma fix_prems_obligations Γ mfix obs :
-    fix_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
+    structural_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
     forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     All (fun ob => Box (interp g v γ (ob_lambda ob) ∈ interp g v γ (ob_pi ob))) obs.
   Proof.
@@ -1020,39 +1019,25 @@ Section Prems.
 
   (** The bodies are in their types when the functions are. *)
   Lemma fix_prems_bodies Γ mfix :
-    fix_prems Σ g Γ mfix ->
+    structural_prems Σ g Γ mfix ->
     forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     forall l, #|l| = #|mfix| ->
       (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
       forall k, k < #|mfix| ->
         interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k) ∈ interp g v γ (fdty mfix k).
   Proof.
-    intros (_ & _ & _ & hbod & _ & _) v γ hv hγ l hl hin k hk.
-    unfold fdty, fdbody. destruct (nth_error mfix k) as [d|] eqn:hd; [|apply nth_error_None in hd; lia].
-    destruct (All_nth_error _ _ _ _ _ hbod hd) as [[_ [_ hm]] _].
-    destruct (box2_fst hm) as [h].
-    assert (hE : sat_ctx g v (ctx_env #|mfix| (List.rev l) γ) (fix_context mfix ++ Γ)).
-    { apply sat_ctx_ass_app.
-      - exact (fix_context_ass mfix).
-      - apply sat_ass_fix_context; [exact hl|]. intros k' hk'.
-        have h' := hin k' hk'. unfold fdty in h'.
-        destruct (nth_error mfix k') as [d'|] eqn:hd'; [|apply nth_error_None in hd'; lia].
-        rw (nth_fix_tys g v γ mfix k' d' hd'). exact h'.
-      - refine (sat_ctx_ext _ _ _ _ _ _ hγ). intros i. rw fix_context_length ctx_env_after. reflexivity. }
-    have h' := h v _ hv hE. refine (transpS (fun X => _ ∈ X) _ h').
-    cbn. rw fix_context_length. refine (trans (interp_lift0 _ _ _ _ _) _). apply interp_ext. intros i. rw ctx_env_after. reflexivity.
+    intros (_ & _ & _ & hbod & _ & _).
+    exact (ordinary_fix_bodies Σ g (typing Σ) Γ mfix hbod).
   Qed.
 
   (** The types of the definitions satisfy [headok]. *)
   Lemma fix_prems_headok Γ mfix :
-    fix_prems Σ g Γ mfix ->
+    structural_prems Σ g Γ mfix ->
     forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     forall k, k < #|mfix| -> headok g v γ (fdty mfix k).
   Proof.
-    intros (_ & _ & hty & _ & _ & _) v γ hv hγ k hk.
-    unfold fdty. destruct (nth_error mfix k) as [d|] eqn:hd; [|apply nth_error_None in hd; lia].
-    destruct (All_nth_error _ _ _ _ _ hty hd) as [_ [_ [[_ [_ [_ hk']]] _]]].
-    exact (hk' v γ hv hγ).
+    intros (_ & _ & hty & _ & _ & _).
+    exact (ordinary_fix_headok Σ g (typing Σ) Γ mfix hty).
   Qed.
 End Prems.
 
@@ -1094,7 +1079,7 @@ Record block_hyps {cf : checker_flags} (Σ : global_env_ext) (g : genv) (Γ : co
 
 (** ** Blocks into propositions have unique solutions *)
 
-Theorem fix_ok_prop_block {cf : checker_flags} (Σ : global_env_ext) (g : genv) (hg : genv_ok g)
+Theorem fix_ok_prop_block {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv) (hg : genv_ok g)
   (hctor : forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args)
   (hclosed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
@@ -1104,7 +1089,7 @@ Theorem fix_ok_prop_block {cf : checker_flags} (Σ : global_env_ext) (g : genv) 
     rec_step g kn mdecl u v P ->
     forall j a x, x ∈ g.(g_ind) {| inductive_mind := kn; inductive_ind := j |} u v a -> P j a x)
   Γ mfix :
-  fix_prems Σ g Γ mfix ->
+  structural_prems Σ g Γ mfix ->
   (forall obs (bf : block_facts Σ mfix obs),
      block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
      (forall k d sh, nth_error mfix k = Some d -> nth_error (bf_shapes _ _ _ bf) k = Some sh ->

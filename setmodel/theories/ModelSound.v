@@ -24,6 +24,14 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelPCUICLem
 #[local] Transparent relevance_of_family.
 
 
+(** The semantic induction uses only the rejection of cofixpoints and
+    the unique-solution proof for each admitted fixpoint block. *)
+Class RejectsCoFix (gc : GuardChecker) : Prop :=
+  rejects_cofix : forall Σ Γ mfix, @cofix_guard gc Σ Γ mfix -> False.
+
+#[global] Instance structural_rejects_cofix : RejectsCoFix structural_guard_checker :=
+  PCUICGuardCorrectProofs.structural_cofix_guard_false.
+
 Module ModelSound (Import Z : IZFU).
 Include ModelAbsSem.ModelAbsSem Z.
 Import L.
@@ -288,7 +296,7 @@ Definition projs_ok (idecl : one_inductive_body) (x : ZFSet) : SProp :=
   else forall i pdecl, nth_error idecl.(ind_projs) i = Some pdecl ->
          Sort.is_propositional pdecl.(proj_sort) -> dnth i (psnd x) ≡ ∅.
 
-Lemma proj_inv {cf : checker_flags} (Σ : global_env_ext) Γ p u pars s c T :
+Lemma proj_inv {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) Γ p u pars s c T :
   Σ ⨾ Γ ⊢ tProj p u pars s c : T ->
   ∑ mdecl idecl cdecl pdecl, declared_projection Σ p mdecl idecl cdecl pdecl ×
     consistent_instance_ext Σ mdecl.(ind_universes) u ×
@@ -614,7 +622,7 @@ Qed.
     valuations that agree outside the irrelevant levels, at an assignment
     that satisfies the context at both; and the same of the occurrences the
     check accepts as the block's own. *)
-Definition par_stmt {cf : checker_flags} (Σ : global_env_ext) (g : genv)
+Definition par_stmt {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv)
     (irr : nat -> bool) (own : inductive -> Instance.t -> bool) : SProp :=
   forall Γ t T w w' γ, Σ ⨾ Γ ⊢ t : T -> irr_agree irr w w' ->
     satisfies w (global_ext_constraints Σ) -> satisfies w' (global_ext_constraints Σ) ->
@@ -633,7 +641,7 @@ Definition own_stmt {cf : checker_flags} (Σ : global_env_ext) (g : genv)
     g.(g_ind) ind u w a ≡ g.(g_ind) ind u w' a.
 
 Section Sound.
-  Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
+  Context {cf : checker_flags} {checker : GuardChecker} {no_cofix : RejectsCoFix checker} (Σ : global_env_ext) (g : genv).
   Context (hg : genv_ok g).
 
   Context (hconst : forall c cb u v γ,
@@ -2183,16 +2191,19 @@ Section Sound.
 
       What the model asks of a block of fixpoints: given the premises of
       [type_Fix], with their soundness, it has a unique solution. *)
-  Definition fix_prems (Γ : context) (mfix : mfixpoint) : Type :=
-    (All_local_env (lift_typing1 TPΓ) Γ ×
-     fix_guard Σ Γ mfix ×
-     All (on_def_type (lift_typing1 TPΓ) Γ) mfix ×
-     All (on_def_body (lift_typing1 TPΓ) (fix_context mfix) Γ) mfix ×
+  Definition guard_fix_prems (gc : GuardChecker) (Γ : context) (mfix : mfixpoint) : Type :=
+    let P := Prop_local_conj (@typing cf gc Σ) Pty in
+    let PX := Prop_local_conj (@typing cf gc Σ) PtyX in
+    (All_local_env (lift_typing1 P) Γ ×
+     @fix_guard gc Σ Γ mfix ×
+     All (on_def_type (lift_typing1 P) Γ) mfix ×
+     All (on_def_body (lift_typing1 P) (fix_context mfix) Γ) mfix ×
      wf_fixpoint Σ mfix ×
-     All (fun ob => TPX Γ (ob_lambda ob) (ob_pi ob) × TPX Γ (ob_pi ob) (tSort (ob_pi_sort ob)))
-       (guard_obligations Σ mfix))%type.
+     All (on_obligation PX Γ) (@guard_obligations gc Σ mfix))%type.
 
-  Context (hfix : forall Γ mfix, fix_prems Γ mfix ->
+  Definition fix_prems := guard_fix_prems structural_guard_checker.
+
+  Context (hfix : forall Γ mfix, guard_fix_prems checker Γ mfix ->
     Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
            exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))))).
 
@@ -3378,7 +3389,7 @@ Section Sound.
           rw -(nth_fix_tys v γ mfix n decl hn). exact (fstS (sndS (fstS hu) n hi)).
         * exists l. exact hu.
     - (* type_CoFix *)
-      intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false _ _ _ h) end.
+      intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (@rejects_cofix checker no_cofix _ _ _ h) end.
     - (* type_Prim *)
       intros. exfalso. match goal with h : primitive_constant _ _ = Some _ |- _ =>
         rw (primitive_free_constant _ _ hfree) in h; discriminate h end.
@@ -3564,7 +3575,7 @@ Section Sound.
         refine (trans _ (sym (fix_val_eq _ _ _ idx _ hu' ltac:(lia)))).
         exact (fequal (fun l => nth idx l ∅) (sym e)).
     - (* conv_CoFix *)
-      intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false _ _ _ h) end.
+      intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (@rejects_cofix checker no_cofix _ _ _ h) end.
     - (* conv_Prim *)
       intros. exfalso. match goal with h : primitive_constant _ _ = Some _ |- _ =>
         rw (primitive_free_constant _ _ hfree) in h; discriminate h end.
@@ -4237,7 +4248,7 @@ Section Sound.
         refine (trans _ (sym (fix_val_eq _ _ _ n _ hu' hi))).
         exact (fequal (fun l => nth n l ∅) (sym e)).
       - (* type_CoFix *)
-        intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false _ _ _ h) end.
+        intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (@rejects_cofix checker no_cofix _ _ _ h) end.
       - (* type_Prim *)
         intros. exfalso. match goal with h : primitive_constant _ _ = Some _ |- _ =>
           rw (primitive_free_constant _ _ hfree) in h; discriminate h end.
@@ -4278,6 +4289,12 @@ Section Sound.
 
   Corollary model_sound_par : sound_par.
   Proof. split; [exact model_sound_pty|]. intros irr own hown. constructor. exact (irr_parametric irr own hown). Qed.
+
+  (** Keep the abstraction and application facts for clients that
+      close extra guard judgments under a telescope. *)
+  Corollary model_sound_parX :
+    sound_par × (forall Γ t T, Σ ⨾ Γ ⊢ t : T -> PtyX Γ t T).
+  Proof. split; [exact model_sound_par|exact (fst model_sound)]. Qed.
 
 End Sound.
 

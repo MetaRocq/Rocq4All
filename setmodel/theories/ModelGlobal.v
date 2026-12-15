@@ -1000,17 +1000,29 @@ Qed.
 (** The blocks of fixpoints that pass the kernel's checks on
     recursor-shaped blocks: they are solved by [fix_ok_block], with the
     block hypotheses of [block_hyps_of]. *)
-Definition fix_blocks {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type :=
-  forall Γ mfix, fix_prems Σ g Γ mfix ->
+Definition structural_blocks {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv) : Type :=
+  forall Γ mfix, structural_prems Σ g Γ mfix ->
     (forall obs (bf : block_facts Σ mfix obs),
        fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)).
 
-Lemma sound_in_fix_par {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
+Definition fix_blocks {cf : checker_flags} := @structural_blocks cf structural_guard_checker.
+
+(** The checker governs the judgments being interpreted. The declarations
+    may already have been validated by the structural checker. *)
+Definition guard_solutions {cf : checker_flags} (Σ : global_env_ext) (g : genv)
+    (gc : GuardChecker) : Type :=
+  forall Γ mfix, guard_fix_prems Σ g gc Γ mfix ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
+
+Lemma sound_in_guard {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
-  fix_blocks (Σ, φ) (genv_of Σ.(declarations)) ->
-  sound_par (Σ, φ) (genv_of Σ.(declarations)).
+  forall {gc : GuardChecker} {reject : RejectsCoFix gc},
+  guard_solutions (Σ, φ) (genv_of Σ.(declarations)) gc ->
+  sound_par (Σ, φ) (genv_of Σ.(declarations)) ×
+  (forall Γ t T, (Σ, φ) ⨾ Γ ⊢ t : T -> PtyX (Σ, φ) (genv_of Σ.(declarations)) Γ t T).
 Proof.
-  intros hm wf0 e hfb. apply (model_sound_par).
+  intros hm wf0 e gc reject solutions. apply (model_sound_parX).
   - apply genv_of_ok.
   - intros c cb u v γ hc hu hv. destruct (em_type _ hm φ c cb u v γ hc hu hv) as [h]. exact h.
   - intros c cb b u v γ hc hb. destruct (em_body _ hm c cb b u v γ hc hb) as [h]. exact h.
@@ -1041,6 +1053,23 @@ Proof.
     have hv' := instance_valuation_satisfies Σ Σ0 φ _ u v wf0 e (em_udecl _ hm _ _ (proj1 hd)) hu hv.
     destruct (em_field_prop _ hm ind mdecl idecl cdecl _ pv bs hd hne hk hv' hpv hf hbl hbs j hj hjs) as [h].
     exact h.
+  - exact solutions.
+  - exact (em_uniq _ hm).
+  - exact (em_prim_free _ hm).
+  - intros ind mdecl idecl vr u u' v args hd hvr hu hu' hv hag hpf hpf'.
+    destruct (em_var _ hm φ ind mdecl idecl vr u u' v args hd hvr hu hu' hv hag hpf hpf') as [h]. exact h.
+Qed.
+
+Lemma structural_solution {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
+  env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  forall {gc : GuardChecker},
+  let g := genv_of Σ.(declarations) in
+  @structural_blocks cf gc (Σ, φ) g ->
+  forall Γ mfix, @structural_prems cf gc (Σ, φ) g Γ mfix ->
+    Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx g v γ Γ ->
+      exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
+Proof.
+  intros hm wf0 e gc g hfb. subst g.
   - intros Γ mfix hp. have hh := hfb Γ mfix hp.
     apply (fix_ok_block (Σ, φ) _ (genv_of_ok _)); [| | | | | | | |exact hp|
       intros obs bf;
@@ -1065,10 +1094,25 @@ Proof.
     * exact (em_uniq _ hm).
     * intros kn mdecl u v P hd _ _ hu hs j a x hx. destruct (em_rec _ hm kn mdecl u v P hd hu hs j a x hx) as [h].
       exact h.
-  - exact (em_uniq _ hm).
-  - exact (em_prim_free _ hm).
-  - intros ind mdecl idecl vr u u' v args hd hvr hu hu' hv hag hpf hpf'.
-    destruct (em_var _ hm φ ind mdecl idecl vr u u' v args hd hvr hu hu' hv hag hpf hpf') as [h]. exact h.
+Qed.
+
+Lemma sound_in_fix_parX {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
+  env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  fix_blocks (Σ, φ) (genv_of Σ.(declarations)) ->
+  sound_par (Σ, φ) (genv_of Σ.(declarations)) ×
+  (forall Γ t T, (Σ, φ) ⨾ Γ ⊢ t : T -> PtyX (Σ, φ) (genv_of Σ.(declarations)) Γ t T).
+Proof.
+  intros hm wf0 e hfb.
+  apply (sound_in_guard Σ φ Σ0 hm wf0 e).
+  exact (structural_solution Σ φ Σ0 hm wf0 e hfb).
+Qed.
+
+Lemma sound_in_fix_par {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
+  env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  fix_blocks (Σ, φ) (genv_of Σ.(declarations)) ->
+  sound_par (Σ, φ) (genv_of Σ.(declarations)).
+Proof.
+  intros hm wf0 e hfb. exact (fst (sound_in_fix_parX Σ φ Σ0 hm wf0 e hfb)).
 Qed.
 
 Lemma sound_in_fix {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
@@ -1105,13 +1149,17 @@ Proof.
 Qed.
 
 (** The blocks of fixpoints pass the checks, given K7 and K8. *)
-Lemma fix_blocks_of_checks {cf : checker_flags} (Σ : global_env_ext) (g : genv) :
-  kernel_fix_checks Σ.1 -> fix_blocks Σ g.
+Lemma structural_blocks_of_checks {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv) :
+  kernel_fix_checks Σ.1 -> structural_blocks Σ g.
 Proof.
   intros hk Γ mfix hp obs bf.
   destruct (fix_prems_obligations_real Σ g Γ mfix hp) as [obs' ho].
   exact (hk mfix obs' _ _ _ ho (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)).
 Qed.
+
+Lemma fix_blocks_of_checks {cf : checker_flags} (Σ : global_env_ext) (g : genv) :
+  kernel_fix_checks Σ.1 -> fix_blocks Σ g.
+Proof. exact (@structural_blocks_of_checks cf structural_guard_checker Σ g). Qed.
 
 (** Soundness, given K7 and K8; the kernel checks them
     ([kernel_fix_checks_ok]), hence [sound_in]. *)
@@ -1131,6 +1179,14 @@ Lemma sound_in {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
   (forall Γ  t u A, (Σ, φ) ⨾ Γ ⊢ t ≡ u : A ->
      Pcm (Σ, φ) (genv_of Σ.(declarations)) Γ  t u A).
 Proof. intros hm wf0 e. exact (sound_in_checked Σ φ Σ0 hm wf0 e (kernel_fix_checks_ok Σ)). Qed.
+
+Lemma sound_in_typingX {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
+  env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  forall Γ t T, (Σ, φ) ⨾ Γ ⊢ t : T -> PtyX (Σ, φ) (genv_of Σ.(declarations)) Γ t T.
+Proof.
+  intros hm wf0 e. exact (snd (sound_in_fix_parX Σ φ Σ0 hm wf0 e
+    (fix_blocks_of_checks (Σ, φ) _ (kernel_fix_checks_ok Σ)))).
+Qed.
 
 Lemma sound_in_par {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
