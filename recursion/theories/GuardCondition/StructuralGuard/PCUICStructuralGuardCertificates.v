@@ -15,9 +15,9 @@ Module StructuralGuardCertificates (Import Z : IZFU).
 Include PCUICSyntacticPositivitySemantics.ModelRecursionDefinitions Z.
 Import L.
 
-(** Semantic facts about declared inductives used to justify recursive calls.
-    These facts do not assert acceptance by any particular guard. *)
-Record guard_environment {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type := {
+(** The semantic premises of the structural recursion proof. The adapter
+    derives these premises from the shared model interface. *)
+Record structural_guard_environment {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type := {
   guard_env_ok : genv_ok g;
   guard_env_ctor : forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args;

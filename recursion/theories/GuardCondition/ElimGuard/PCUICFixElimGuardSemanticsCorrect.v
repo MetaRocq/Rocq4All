@@ -1171,7 +1171,7 @@ Qed.
 (** To interpret the selected branch, recover the constructor arguments and
     their fitted indices from membership in an eliminable inductive. *)
 Lemma elim_node_constructor {cf : checker_flags} operations Σ g
-    (environment : Pos.inductive_environment operations Σ g)
+    (environment : Pos.guard_environment operations Σ g)
     ind mib idecl u v params indices x :
   declared_inductive Σ ind mib idecl ->
   ind_informative idecl ->
@@ -1181,7 +1181,7 @@ Lemma elim_node_constructor {cf : checker_flags} operations Σ g
     is_ctor_val g (subst_instance_valuation u v) mib idecl params indices x).
 Proof.
   intros declared informative param_count member.
-  destruct (Pos.ind_env_sub operations _ _ environment ind mib idecl u v _ x
+  destruct (Pos.ind_env_sub _ _ (Pos.guard_env_laws operations _ _ environment) ind mib idecl u v _ x
     declared informative member) as [fit].
   constructor. destruct fit as [[enough params_fit] [in_carrier projections]]. split.
   - now rw (firstn_app_left _ _ _ (sym_eq param_count)) in params_fit.
@@ -1192,7 +1192,7 @@ Qed.
     declarations. For singleton elimination from a proposition the fields
     are erased, as supplied by the existing inductive model contract. *)
 Lemma elim_branch_fields {cf : checker_flags} operations Σ g
-    (environment : Pos.inductive_environment operations Σ g)
+    (environment : Pos.guard_environment operations Σ g)
     ind mib idecl k ctor u v params fields :
   declared_inductive Σ ind mib idecl ->
   nth_error idecl.(ind_ctors) k = Some ctor ->
@@ -1204,7 +1204,7 @@ Lemma elim_branch_fields {cf : checker_flags} operations Σ g
     (seq 0 #|ctor.(cstr_args)|).
 Proof.
   intros declared ctor_at field_count erased. cbn zeta.
-  destruct (Pos.ind_env_branch operations _ _ environment ind k mib idecl u v
+  destruct (Pos.ind_env_branch _ _ (Pos.guard_env_laws operations _ _ environment) ind k mib idecl u v
     params (ctor_val idecl k fields) declared) as [decoded].
   refine (trans decoded _).
   change (branch_sem g mib idecl k u v params (ctor_val idecl k fields) ≡
@@ -1235,7 +1235,7 @@ Qed.
 
 Section ConstructorUniqueness.
 Context {cf : checker_flags} (operations : Pos.InductiveModelOperations)
-  (Σ : global_env) (g : genv) (environment : Pos.inductive_environment operations Σ g)
+  (Σ : global_env) (g : genv) (environment : Pos.guard_environment operations Σ g)
   (target : sort) (informative_target : Sort.is_propositional target = false).
 
 (** Two fitting constructor witnesses for an informative elimination have
@@ -1262,21 +1262,21 @@ Proof.
   destruct fit as [fields_count [fields_typed _]].
   destruct fit' as [fields_count' [fields_typed' _]].
   destruct (Sort.is_propositional idecl.(ind_sort)) eqn:propositional.
-  - have component_closed := Pos.ind_env_closed operations _ _ environment _ _ _ declared.
+  - have component_closed := Pos.ind_env_closed _ _ (Pos.guard_env_laws operations _ _ environment) _ _ _ declared.
     have param_length := eq_trans params_count (ic_npars _ _ _ component_closed).
-    have k_zero := Pos.ind_env_single_ctors operations _ _ environment ind mib idecl
+    have k_zero := Pos.ind_env_single_ctors _ _ (Pos.guard_env_laws operations _ _ environment) ind mib idecl
       target k ctor declared propositional informative_target allowed chosen.
-    have k'_zero := Pos.ind_env_single_ctors operations _ _ environment ind mib idecl
+    have k'_zero := Pos.ind_env_single_ctors _ _ (Pos.guard_env_laws operations _ _ environment) ind mib idecl
       target k' ctor' declared propositional informative_target allowed chosen'.
     subst k k'. rw chosen in chosen'. injection chosen' as <-.
     split; [reflexivity|].
     apply (Contract.eqS_nat_elim _ _ _ fields_count). intro fields_len.
     apply (Contract.eqS_nat_elim _ _ _ fields_count'). intro fields_len'.
-    destruct (Pos.ind_env_single_args operations _ _ environment
+    destruct (Pos.ind_env_single_args _ _ (Pos.guard_env_laws operations _ _ environment)
       ind mib idecl target ctor (subst_instance_valuation u v) params fields
       declared propositional informative_target allowed chosen constraints param_length
       params_typed fields_len fields_typed) as [erased].
-    destruct (Pos.ind_env_single_args operations _ _ environment
+    destruct (Pos.ind_env_single_args _ _ (Pos.guard_env_laws operations _ _ environment)
       ind mib idecl target ctor (subst_instance_valuation u v) params fields'
       declared propositional informative_target allowed chosen constraints param_length
       params_typed fields_len' fields_typed') as [erased'].
@@ -1297,7 +1297,7 @@ End ConstructorUniqueness.
 
 Section EliminatorInduction.
 Context {cf : checker_flags} (Σ : global_env) (g : genv)
-  (environment : Pos.inductive_environment Pure.current_inductive_operations Σ g)
+  (environment : Pos.guard_environment Pure.current_inductive_operations Σ g)
   (kn : kername) (mib : mutual_inductive_body)
   (u : Instance.t) (v : valuation) (target : sort) (uniform : list ZFSet)
   (valid_input : eliminator_input -> SProp).
@@ -1439,6 +1439,7 @@ Qed.
 
 Context (target_informative : Sort.is_propositional target = false)
   (declared : declared_minductive Σ kn mib)
+  (completed : All (fun component => component.(ind_kelim) <> None) mib.(ind_bodies))
   (allowed : forall j idecl, nth_error mib.(ind_bodies) j = Some idecl ->
     is_allowed_ind_elimination idecl.(ind_kelim) target)
   (coherent : genv_ok g)
@@ -1488,8 +1489,8 @@ Proof.
     pose proof (elim_raw_field_read_ih Q j idecl k ctor params fields child
       coherent inst_length recursive_instances component chosen fields_typed ihs reads) as child_ih.
     exact (child_ih child (mkAndS (eqS_refl _) (mkAndS (eqS_refl _) (eqS_refl _))) child_valid). }
-  destruct (Pos.ind_env_rec Pure.current_inductive_operations _ _ environment kn mib u v Q
-    declared inst_length ctor_step input.(elim_component) (elim_carrier_arguments input)
+  destruct (Pos.guard_env_rec Pure.current_inductive_operations _ _ environment kn mib u v Q
+    declared completed inst_length ctor_step input.(elim_component) (elim_carrier_arguments input)
     input.(elim_scrutinee) (valid_carrier input in_domain)) as [result].
   apply (result input); [repeat split; reflexivity|exact in_domain].
 Qed.
@@ -1592,7 +1593,7 @@ Context (g : genv) (v : valuation) (s : sort)
 Context (prefix : (nat * ZFSet) -> list ZFSet)
   (decode : (nat * ZFSet) -> eliminator_input).
 Context {cf : checker_flags} (Σ : global_env)
-  (environment : Pos.inductive_environment Pure.current_inductive_operations Σ g).
+  (environment : Pos.guard_environment Pure.current_inductive_operations Σ g).
 
 Let valid_node := valid_tuple g v E mfix.
 Let uniform_parameters (fixed : list ZFSet) := firstn (count_uniform_parameters kn mib) fixed.
@@ -1612,6 +1613,7 @@ Lemma fix_solution_from_constructor_tuples
         interp g v E (fdty mfix k))
     (informative : Sort.is_propositional s = false)
     (declared : declared_minductive Σ kn mib)
+    (completed : All (fun component => component.(ind_kelim) <> None) mib.(ind_bodies))
     (allowed : forall j idecl, nth_error mib.(ind_bodies) j = Some idecl ->
       is_allowed_ind_elimination idecl.(ind_kelim) s)
     (coherent : genv_ok g)
@@ -1638,7 +1640,7 @@ Proof.
       decode_valid).
     intros fixed P advance.
     exact (elim_raw_child_induction Σ g environment kn mib u v s (uniform_parameters fixed)
-      (valid_input fixed) informative declared allowed coherent instance_length constraints
+      (valid_input fixed) informative declared completed allowed coherent instance_length constraints
       recursive_instances (fun _ fits => fits) P advance).
   - intros node c _ smaller.
     exact (eliminator_tuple_child_valid g v E mfix valid_input prefix uniform_parameters decode kn mib u
@@ -1651,7 +1653,7 @@ End ConstructorGraphAssembly.
 
 Section ProofValuedTupleSolution.
 Context {cf : checker_flags} (Σ : global_env) (g : genv)
-  (environment : Pos.inductive_environment Pure.current_inductive_operations Σ g)
+  (environment : Pos.guard_environment Pure.current_inductive_operations Σ g)
   (kn : kername) (mib : mutual_inductive_body)
   (u : Instance.t) (v : valuation) (E : nat -> ZFSet) (mfix : mfixpoint).
 Context (prefix : (nat * ZFSet) -> list ZFSet)
@@ -1671,6 +1673,7 @@ Definition proof_valued_tuple_motive fixed j args x : SProp :=
     uses the same prefix at all its recursive calls. *)
 Lemma fix_solution_from_proof_valued_tuples :
   declared_minductive Σ kn mib ->
+  All (fun component => component.(ind_kelim) <> None) mib.(ind_bodies) ->
   #|u| = #|abstract_instance mib.(ind_universes)| ->
   (forall fixed, Pure.rec_step_spine g kn mib u v (proof_valued_tuple_motive fixed)) ->
   (forall k tuple, k < #|mfix| -> tuple ∈ dsetp_spine g v (fdty mfix k) E ->
@@ -1685,7 +1688,7 @@ Lemma fix_solution_from_proof_valued_tuples :
       interp g v E (fdty mfix k)) ->
   exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v E mfix) (fix_bods g v E mfix))).
 Proof.
-  intros declared instance_count ctor_step carrier type_headok body_typed.
+  intros declared completed instance_count ctor_step carrier type_headok body_typed.
   assert (results : forall k, k < #|mfix| -> forall tuple,
     tuple ∈ dsetp_spine g v (fdty mfix k) E ->
     let result := interp g v (denv g v (fdty mfix k) E tuple) (dconcl (fdty mfix k)) in
@@ -1693,8 +1696,8 @@ Proof.
   { intros k bound tuple typed.
     pose (fixed := prefix (k, tuple)).
     pose (input := decode (k, tuple)).
-    destruct (Pos.ind_env_rec Pure.current_inductive_operations _ _ environment kn mib u v
-      (proof_valued_tuple_motive fixed) declared instance_count (ctor_step fixed)
+    destruct (Pos.guard_env_rec Pure.current_inductive_operations _ _ environment kn mib u v
+      (proof_valued_tuple_motive fixed) declared completed instance_count (ctor_step fixed)
       input.(elim_component) (elim_carrier_arguments (uniform_parameters fixed) input)
       input.(elim_scrutinee) (carrier k tuple bound typed)) as [result].
     apply (result k tuple bound typed); [reflexivity|repeat split; reflexivity]. }
@@ -1714,7 +1717,7 @@ End ProofValuedTupleSolution.
     is in [SProp], so clients can use it in the branch equations without
     making a computational choice of constructor from set membership. *)
 Lemma constructor_step_input_of_carrier {cf : checker_flags} operations Σ g
-    (environment : Pos.inductive_environment operations Σ g)
+    (environment : Pos.guard_environment operations Σ g)
     ind mib idecl u v params indices input s :
   declared_inductive Σ ind mib idecl ->
   satisfies (subst_instance_valuation u v) (global_ext_constraints (Σ, mib.(ind_universes))) ->
@@ -1741,7 +1744,7 @@ Proof.
   have informative := allowed_informative _ _ allowed.
   destruct (elim_node_constructor operations Σ g environment ind mib idecl u v params indices input
     declared informative params_count carrier) as [decoded].
-  have component_closed := Pos.ind_env_closed operations _ _ environment _ _ _ declared.
+  have component_closed := Pos.ind_env_closed _ _ (Pos.guard_env_laws operations _ _ environment) _ _ _ declared.
   have param_length := eq_trans params_count (ic_npars _ _ _ component_closed).
   constructor.
   destruct decoded as [params_fit [k [fields [encoded fits]]]].
@@ -1749,7 +1752,7 @@ Proof.
   2: { unfold ctor_fits in fits. now rw chosen in fits. }
   have typed := fits. unfold ctor_fits in typed. rw chosen in typed.
   destruct typed as [fields_count [fields_fit same_indices]].
-  destruct (Pos.ind_env_cidx operations _ _ environment ind mib idecl k ctor
+  destruct (Pos.ind_env_cidx _ _ (Pos.guard_env_laws operations _ _ environment) ind mib idecl k ctor
     (subst_instance_valuation u v) params fields declared chosen constraints param_length
     params_fit fields_fit) as [indices_fit].
   split; [exact params_fit|]. split.
@@ -1761,16 +1764,16 @@ Proof.
   intro result_informative.
   assert (erased : Sort.is_propositional idecl.(ind_sort) -> all_in (fun x => x ≡ ∅) fields).
   { intros prop.
-    have zero := Pos.ind_env_single_ctors operations _ _ environment ind mib idecl
+    have zero := Pos.ind_env_single_ctors _ _ (Pos.guard_env_laws operations _ _ environment) ind mib idecl
       s k ctor declared prop result_informative allowed chosen.
-    subst k. destruct (Pos.ind_env_single_args operations _ _ environment ind mib idecl
+    subst k. destruct (Pos.ind_env_single_args _ _ (Pos.guard_env_laws operations _ _ environment) ind mib idecl
       s ctor (subst_instance_valuation u v) params fields declared prop result_informative allowed
       chosen constraints param_length params_fit field_length fields_fit) as [erased].
     exact erased. }
   split.
   - unfold ctor_val in encoded.
     destruct (Sort.is_propositional idecl.(ind_sort)) eqn:prop.
-    + have zero := Pos.ind_env_single_ctors operations _ _ environment ind mib idecl
+    + have zero := Pos.ind_env_single_ctors _ _ (Pos.guard_env_laws operations _ _ environment) ind mib idecl
         s k ctor declared prop result_informative allowed chosen.
       subst k. apply orS_intror. exact encoded.
     + apply orS_introl. exists (enc fields). exact encoded.
@@ -1796,7 +1799,7 @@ Qed.
 (** A raw recursive input fits the inductive declaration's parameter and
     index telescopes. Carrier membership also certifies the exact arities. *)
 Lemma constructor_input_telescope_fit {cf : checker_flags} operations Σ g
-    (environment : Pos.inductive_environment operations Σ g)
+    (environment : Pos.guard_environment operations Σ g)
     ind mib idecl u v uniform varying indices input s :
   declared_inductive Σ ind mib idecl ->
   satisfies (subst_instance_valuation u v) (global_ext_constraints (Σ, mib.(ind_universes))) ->
@@ -1812,7 +1815,7 @@ Lemma constructor_input_telescope_fit {cf : checker_flags} operations Σ g
     tsat g w (List.rev idecl.(ind_indices)) (penv g w mib (uniform ++ varying)) indices).
 Proof.
   intros declared constraints allowed uniform_count split carrier. cbn zeta.
-  destruct (Pos.ind_env_sub operations _ _ environment ind mib idecl u v _ input
+  destruct (Pos.ind_env_sub _ _ (Pos.guard_env_laws operations _ _ environment) ind mib idecl u v _ input
     declared (allowed_informative _ _ allowed) carrier) as [data].
   constructor.
   destruct data as [[enough _] _].
@@ -1830,7 +1833,7 @@ Proof.
   unfold ctor_fits in fits.
   destruct (nth_error idecl.(ind_ctors) k) as [ctor|] eqn:at_ctor; [|destruct fits].
   destruct fits as [_ [_ same_indices]].
-  have component_closed := Pos.ind_env_closed operations _ _ environment _ _ _ declared.
+  have component_closed := Pos.ind_env_closed _ _ (Pos.guard_env_laws operations _ _ environment) _ _ _ declared.
   have ctor_closed := proj1 (Forall_forall _ _) (ic_ctors _ _ _ component_closed)
     ctor (nth_error_In _ _ at_ctor).
   destruct ctor_closed as [_ [_ index_count]].
@@ -7995,7 +7998,7 @@ Local Lemma accepted_case_at_declared_result {cf : checker_flags} {pc : Positivi
   wf (gc := elim_guard_checker) Σ.1 ->
   Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  Raw.Constructor.Pos.inductive_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
+  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -8992,7 +8995,7 @@ Local Lemma accepted_case_sort_agreement {cf : checker_flags} {pc : PositivityCr
   wf (gc := elim_guard_checker) Σ.1 ->
   Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  Raw.Constructor.Pos.inductive_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
+  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -9102,7 +9105,7 @@ Qed.
 Local Lemma rebuilt_call_telescope_fit {cf : checker_flags}
     (Σ : global_env) g v E kn mib u callee entry checked_sort checked_canonical input fixed :
   genv_ok g ->
-  Raw.Constructor.Pos.inductive_environment Raw.Constructor.Pure.current_inductive_operations Σ g ->
+  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ g ->
   declared_minductive Σ kn mib ->
   context_assumptions mib.(ind_params) = mib.(ind_npars) ->
   gen_elim_block (guard_block_skeleton mib) kn u checked_sort = Some checked_canonical ->
@@ -9166,11 +9169,11 @@ Proof.
   { unfold fixed_ctx, cut. unfold fixed_argument_telescope in fixed_fit.
     now rw raw_split telescope in fixed_fit. }
   have declared_child : declared_inductive Σ (mkInd kn j) mib idecl by split; assumption.
-  have closed := Raw.Constructor.Pos.ind_env_closed _ _ _ model _ _ _ declared_child.
+  have closed := Raw.Constructor.Pos.ind_env_closed _ _ (Raw.Constructor.Pos.guard_env_laws _ _ _ model) _ _ _ declared_child.
   have parameter_closed := ic_params _ _ _ closed.
   rw partition List.rev_app_distr tclosed_app List.length_rev Nat.add_0_r in parameter_closed.
   apply andb_prop in parameter_closed as [uniform_closed nonuniform_closed].
-  have index_closed := Raw.Constructor.Pos.ind_env_idxcl _ _ _ model _ _ _ declared_child.
+  have index_closed := Raw.Constructor.Pos.ind_env_idxcl _ _ (Raw.Constructor.Pos.guard_env_laws _ _ _ model) _ _ _ declared_child.
   rw partition in index_closed.
   unfold raw_recursive_input_fits in native. fold nuniform uniform_args varying indices child in native.
   destruct native as [varying_size [index_size [native_params [native_indices child_carrier]]]].
@@ -9274,7 +9277,7 @@ Local Lemma accepted_recursive_read_tuple_valid {cf : checker_flags} {pc : Posit
   wf (gc := elim_guard_checker) Σ.1 ->
   Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  Raw.Constructor.Pos.inductive_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
+  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -11234,7 +11237,7 @@ Local Lemma accepted_parent_parameter_values {cf : checker_flags} {pc : Positivi
     Δ core nfix recursive_values tuple params indices value :
   wf (gc := elim_guard_checker) Σ.1 ->
   genv_ok g ->
-  Raw.Constructor.Pos.inductive_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
+  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
   declared_inductive Σ.1 (mkInd kn i) mib idecl ->
   entry.(component_idecl) = idecl ->
   gen_elim_block (guard_block_skeleton mib) kn u s = Some canonical ->
@@ -11379,7 +11382,7 @@ Proof.
        exact (box params_split). }
   constructor. intros j parameter_position.
   set (w := subst_instance_valuation u v).
-  have native_scope := Raw.Constructor.Pos.ind_env_closed _ _ _ environment _ _ _ declared.
+  have native_scope := Raw.Constructor.Pos.ind_env_closed _ _ (Raw.Constructor.Pos.guard_env_laws _ _ _ environment) _ _ _ declared.
   have parameter_scope := ic_params _ _ _ native_scope.
   rw partition List.rev_app_distr tclosed_app List.length_rev Nat.add_0_r in parameter_scope.
   apply andb_prop in parameter_scope as [uniform_scope nonuniform_scope].
@@ -11644,7 +11647,7 @@ Qed.
 (** A constructor term with the decoded parameters and fields denotes
     the scrutinee of the selected branch. *)
 Local Lemma method_result_constructor_value {cf : checker_flags} operations Σ g
-    (environment : Raw.Constructor.Pos.inductive_environment operations Σ g)
+    (environment : Raw.Constructor.Pos.guard_environment operations Σ g)
     kn i mib idecl k u v assignment arguments params fields value :
   declared_inductive Σ (mkInd kn i) mib idecl ->
   length params = mib.(ind_npars) ->
@@ -11654,7 +11657,7 @@ Local Lemma method_result_constructor_value {cf : checker_flags} operations Σ g
 Proof.
   intros declared params_count args encoded.
   cbn [interp].
-  destruct (Raw.Constructor.Pos.ind_env_ctor operations _ _ environment
+  destruct (Raw.Constructor.Pos.ind_env_ctor _ _ (Raw.Constructor.Pos.guard_env_laws operations _ _ environment)
     (mkInd kn i) k mib idecl u v (params ++ fields) declared) as [ctor_eq].
   refine (trans (fequal (g.(g_ctor) (mkInd kn i) k u v) args) (trans ctor_eq _)).
   change (ctor_val idecl k (skipn mib.(ind_npars) (params ++ fields)) ≡ value).
@@ -12666,7 +12669,7 @@ Qed.
     types using their generated motive layouts. The remaining lookup
     premises describe the assignment made by the interleaved telescope. *)
 Local Lemma accepted_method_result_sets_agree {cf : checker_flags} operations Σ g
-    (environment : Raw.Constructor.Pos.inductive_environment operations Σ g)
+    (environment : Raw.Constructor.Pos.guard_environment operations Σ g)
     kn mib idecl ctor i k u v
     (def : BasicAst.def sort term) (decl : context_decl)
     (E : nat -> ZFSet) tuple arguments q
@@ -12816,7 +12819,7 @@ Proof.
   pose proof (trans method_varying (trans decoded_nonuniform (sym parent_varying))) as nonuniform_eq.
   assert (method_index_values : map (interp g v method_env) native_indices ≡ indices).
   { unfold native_indices, shifted.
-    pose proof (Raw.Constructor.Pos.ind_env_closed operations Σ g environment
+    pose proof (Raw.Constructor.Pos.ind_env_closed Σ g (Raw.Constructor.Pos.guard_env_laws operations Σ g environment)
       (mkInd kn i) mib idecl declared) as closed.
     pose proof (proj1 (Forall_forall _ _) (ic_ctors _ _ _ closed)
       ctor (nth_error_In _ _ chosen)) as [_ [scoped _]].
@@ -14627,7 +14630,7 @@ Local Lemma accepted_method_application_telescope_fit {cf : checker_flags} {pc :
   wf (gc := elim_guard_checker) Σ.1 ->
   Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  Raw.Constructor.Pos.inductive_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
+  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -15125,7 +15128,7 @@ Proof.
   { pose proof (fequal (fun xs => xs ++ remaining_args) native_prefix_values) as split_values.
     unfold remaining_args in split_values. now rw firstn_skipn in split_values. }
   have param_scope := ic_params _ _ _
-    (Raw.Constructor.Pos.ind_env_closed _ _ _ environment _ _ _ declared).
+    (Raw.Constructor.Pos.ind_env_closed _ _ (Raw.Constructor.Pos.guard_env_laws _ _ _ environment) _ _ _ declared).
   rw raw_partition List.rev_app_distr tclosed_app List.length_rev Nat.add_0_r in param_scope.
   apply andb_prop in param_scope as [_ nonuniform_scope].
   pose proof (native_method_parameter_prefix_initializes g v u (declared_name Σ.1) mib
@@ -15549,7 +15552,7 @@ Proof.
         by now rw native_older_width recorded_width.
       have raw_field_position : field_position < #|ctor.(cstr_args)|
         by exact (nth_error_Some_length at_raw_field).
-      have native_scope := Raw.Constructor.Pos.ind_env_closed _ _ _ environment _ _ _ declared.
+      have native_scope := Raw.Constructor.Pos.ind_env_closed _ _ (Raw.Constructor.Pos.guard_env_laws _ _ _ environment) _ _ _ declared.
       destruct (constructor_field_scope (declared_name Σ.1) mib idecl ctor raw_field
         k field_position native_scope at_ctor at_raw_field) as [raw_domain_scope raw_value_scope].
       cbn zeta in raw_domain_scope, raw_value_scope.
@@ -16261,7 +16264,7 @@ Local Lemma accepted_method_result_member {cf : checker_flags} {pc : PositivityC
   wf (gc := elim_guard_checker) Σ.1 ->
   Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  Raw.Constructor.Pos.inductive_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
+  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -16379,7 +16382,7 @@ Local Lemma accepted_actual_recursive_hypotheses_at_candidate {cf : checker_flag
   wf (gc := elim_guard_checker) Σ.1 ->
   Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  Raw.Constructor.Pos.inductive_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
+  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -16552,7 +16555,7 @@ Proof.
   have field_arguments : map aa_arg field_spine = context_arguments native_locals 0.
   { rw field_exact open_locals_shape context_arguments_lift_raw_recursive_locals erased_locals_shape.
     apply PCUICFixElimGuardEliminators.Regeneration.context_arguments_skeleton. }
-  have closed_inductive := Raw.Constructor.Pos.ind_env_closed _ _ _ environment _ _ _ declared.
+  have closed_inductive := Raw.Constructor.Pos.ind_env_closed _ _ (Raw.Constructor.Pos.guard_env_laws _ _ _ environment) _ _ _ declared.
   destruct (constructor_field_scope _ _ _ _ _ _ _ closed_inductive at_ctor at_field)
     as [scoped_field _].
   destruct (inductive_field_decomposition_scope _ _ _ _ _ _ _ _ _
@@ -16870,7 +16873,7 @@ Local Lemma accepted_actual_recursive_hypotheses {cf : checker_flags} {pc : Posi
   wf (gc := elim_guard_checker) Σ.1 ->
   Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  Raw.Constructor.Pos.inductive_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
+  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -16961,7 +16964,7 @@ Local Lemma accepted_actual_branch_spine_values {cf : checker_flags} {pc : Posit
   wf (gc := elim_guard_checker) Σ.1 ->
   Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  Raw.Constructor.Pos.inductive_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
+  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -17051,7 +17054,7 @@ Local Lemma accepted_actual_branch_agrees {cf : checker_flags} {pc : PositivityC
   wf (gc := elim_guard_checker) Σ.1 ->
   Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  Raw.Constructor.Pos.inductive_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
+  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -17186,7 +17189,7 @@ Lemma accepted_branch_with_induction_hypotheses {cf : checker_flags} {pc : Posit
   wf (gc := elim_guard_checker) Σ.1 ->
   Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
   genv_ok g ->
-  Raw.Constructor.Pos.inductive_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
+  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
   satisfies v (global_ext_constraints Σ) ->
   sat_ctx g v E Γ ->
   nth_error mfix i = Some def ->
@@ -17438,7 +17441,7 @@ Qed.
 Context (pst : @PositivityStable pc) (Γ : context).
 Context (premises : Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix).
 Context (coherent : genv_ok g)
-  (environment : Raw.Constructor.Pos.inductive_environment
+  (environment : Raw.Constructor.Pos.guard_environment
     Raw.Constructor.Pure.current_inductive_operations Σ.1 g).
 Context (universe_values : satisfies v (global_ext_constraints Σ))
   (local_values : sat_ctx g v E Γ).
@@ -17823,16 +17826,15 @@ Proof.
   exact (length_u, constraints).
 Qed.
 
-(** In the informative case, each original case eliminates into Type.
-    Only [IntoAny] allows that, independently of the universe level. *)
-Lemma graph_block_allowed :
+(** Every completed component has a typed case with elimination permission. *)
+Lemma graph_block_case_permission :
   Gen.gen_elim_block (guard_block_skeleton mib) kn u s = Some canonical ->
-  Sort.is_propositional s = false ->
   #|mfix| = #|mib.(ind_bodies)| ->
   forall i idecl, nth_error mib.(ind_bodies) i = Some idecl ->
-  is_allowed_ind_elimination idecl.(ind_kelim) s.
+  ∑ case_sort, Sort.is_propositional s = Sort.is_propositional case_sort ×
+    is_allowed_ind_elimination idecl.(ind_kelim) case_sort.
 Proof.
-  intros generated informative count i idecl at_ind.
+  intros generated count i idecl at_ind.
   destruct (nth_error mfix i) as [def|] eqn:chosen.
   2: { pose proof (nth_error_Some_length at_ind). apply nth_error_None in chosen.
        lia. }
@@ -17843,9 +17845,24 @@ Proof.
   pose proof (graph_component_case i def entry generated chosen entry_at described) as cases.
   destruct (Gen.decompose_prod_decls def.(dtype) def.(dsort)) as [[case_ctx case_result] case_sort].
   destruct cases as (Δ & p & scrutinee & branches & opened & instance_eq & allowed & length_u & constraints & p_sort & _).
+  exists p.(psort). exact (p_sort, allowed).
+Qed.
+
+(** In the informative case, each original case eliminates into Type.
+    Only [IntoAny] allows that, independently of the universe level. *)
+Lemma graph_block_allowed :
+  Gen.gen_elim_block (guard_block_skeleton mib) kn u s = Some canonical ->
+  Sort.is_propositional s = false ->
+  #|mfix| = #|mib.(ind_bodies)| ->
+  forall i idecl, nth_error mib.(ind_bodies) i = Some idecl ->
+  is_allowed_ind_elimination idecl.(ind_kelim) s.
+Proof.
+  intros generated informative count i idecl at_ind.
+  destruct (graph_block_case_permission generated count i idecl at_ind)
+    as [case_sort [p_sort allowed]].
   rw informative in p_sort.
-  destruct entry.(component_idecl).(ind_kelim) as [[| |]|];
-    destruct p.(psort); cbn [is_allowed_ind_elimination is_allowed_elimination
+  destruct idecl.(ind_kelim) as [[| |]|];
+    destruct case_sort; cbn [is_allowed_ind_elimination is_allowed_elimination
       Sort.is_propositional Sort.is_sprop] in *; try discriminate; reflexivity.
 Qed.
 
@@ -17881,6 +17898,10 @@ Proof.
   intros generated count recursive_instances informative_steps proof_steps.
   assert (block_declared : declared_minductive Σ.1 kn mib).
   { now apply declared_minductive_from_gen. }
+  assert (block_completed : All (fun component => component.(ind_kelim) <> None) mib.(ind_bodies)).
+  { apply forall_nth_error_All. intros i idecl at_ind unfinished.
+    destruct (graph_block_case_permission generated count i idecl at_ind) as [case_sort [_ allowed]].
+    now rw unfinished in allowed. }
   destruct (graph_block_instance generated) as [instance_count constraints].
   have type_headok := Graph.fix_prems_headok Σ g Γ mfix premises v E universe_values local_values.
   assert (bodies : forall vals, #|vals| = #|mfix| ->
@@ -17900,13 +17921,13 @@ Proof.
     rw (nth_error_nth _ _ _ body_at). exact bod. }
   destruct (Sort.is_propositional s) eqn:prop.
   - apply (Raw.Constructor.fix_solution_from_proof_valued_tuples Σ.1 g environment kn mib u v E mfix
-      graph_fixed_arguments graph_inductive_input block_declared instance_count
+      graph_fixed_arguments graph_inductive_input block_declared block_completed instance_count
       (proof_steps eq_refl)); [|exact type_headok|exact bodies].
     intros k tuple bound fit. apply (graph_node_valid (k, tuple)).
     unfold graph_valid_node. cbn [fst snd]. now rw (proj2 (Nat.ltb_lt _ _) bound).
   - apply (Raw.Constructor.fix_solution_from_constructor_tuples g v s E mfix kn mib u
       graph_fixed_arguments graph_inductive_input Σ.1 environment
-      type_headok bodies prop block_declared (graph_block_allowed generated prop count)
+      type_headok bodies prop block_declared block_completed (graph_block_allowed generated prop count)
       coherent instance_count constraints recursive_instances graph_node_valid).
     + intros node recur valid. exact (fstS (informative_steps eq_refl node valid) recur).
     + intros node recur other valid. exact (sndS (informative_steps eq_refl node valid) recur other).

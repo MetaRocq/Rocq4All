@@ -51,16 +51,20 @@ consistency and empty-inductive theorems once for any certified implementation.
 [`ModelInstantiation.v`](theories/ModelInstantiation.v) assembles the certified pairs,
 each through one `Include Instantiate` line:
 
-- `SyntacticStructuralModel` selects syntactic positivity with the structural
-  guard. Its independent semantic correctness proof does not use the
-  a comparison with another positivity implementation.
-- `AlwaysRejectModel` selects the independently certified rejecting pair.
-  Positivity rejects every constructor, while empty inductive declarations
-  remain admissible; the guard rejects every Fix and CoFix block.
+- `SyntacticStructuralModel` selects syntactic positivity and StructuralGuard.
+- `SyntacticElimGuardModel` selects syntactic positivity and ElimGuard.
+- `SyntacticAlwaysRejectModel` selects syntactic positivity and rejects every
+  fixpoint and cofixpoint.
+- `AlwaysRejectModel` also rejects every constructor. Empty inductive
+  declarations remain admissible.
 
-Generic theorem and audit files do not import this terminal assembly.
-The common interface preserves each implementation's exact semantic core,
-so its correctness proofs can be used without transporting record types.
+The same guard certificate is used while building inductive interpretations and
+in the final soundness proof. During construction, the current block has only
+arities. The guard can use constructor induction on earlier blocks, whose
+components have elimination permissions. The completed model supplies these
+same guard laws and the other semantic properties used by soundness.
+
+Generic theorem and audit files do not import the terminal assembly.
 
 ### The side conditions
 

@@ -75,7 +75,8 @@ Definition em_sub Σ (modeled : env_model Σ) :
     x ∈ (genv_of Σ.(declarations)).(g_ind) ind u v args ->
     Box (pars_fit (genv_of Σ.(declarations)) mdecl (subst_instance_valuation u v) args ∧
          x ∈ ind_sem (genv_of Σ.(declarations)) mdecl idecl u v args ∧ projs_ok idecl x) :=
-  Positivity.ind_env_sub operations Σ _ (em_inductives Σ modeled).
+  Positivity.ind_env_sub Σ _
+    (Positivity.ind_env_guard_laws operations Σ _ (em_inductives Σ modeled)).
 
 Definition em_empty Σ (modeled : env_model Σ) :
   forall ind mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
@@ -94,18 +95,21 @@ Definition em_noctors Σ (modeled : env_model Σ) :
 Definition em_ctor Σ (modeled : env_model Σ) :
   forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     Box ((genv_of Σ.(declarations)).(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args) :=
-  Positivity.ind_env_ctor operations Σ _ (em_inductives Σ modeled).
+  Positivity.ind_env_ctor Σ _
+    (Positivity.ind_env_guard_laws operations Σ _ (em_inductives Σ modeled)).
 
 Definition em_branch Σ (modeled : env_model Σ) :
   forall ind k mdecl idecl u v pv cv, declared_inductive Σ ind mdecl idecl ->
     Box ((genv_of Σ.(declarations)).(g_branch) ind k u v pv cv ≡
          branch_sem (genv_of Σ.(declarations)) mdecl idecl k u v pv cv) :=
-  Positivity.ind_env_branch operations Σ _ (em_inductives Σ modeled).
+  Positivity.ind_env_branch Σ _
+    (Positivity.ind_env_guard_laws operations Σ _ (em_inductives Σ modeled)).
 
 Definition em_closed Σ (modeled : env_model Σ) :
   forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
     ind_closed (declared_name Σ) mdecl idecl :=
-  Positivity.ind_env_closed operations Σ _ (em_inductives Σ modeled).
+  Positivity.ind_env_closed Σ _
+    (Positivity.ind_env_guard_laws operations Σ _ (em_inductives Σ modeled)).
 
 Definition em_small Σ (modeled : env_model Σ) :
   forall ind mdecl idecl k cdecl v pv,
@@ -124,7 +128,8 @@ Definition em_single_ctors Σ (modeled : env_model Σ) :
     Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
     is_allowed_ind_elimination idecl.(ind_kelim) s ->
     nth_error idecl.(ind_ctors) k = Some cdecl -> k = 0 :=
-  Positivity.ind_env_single_ctors operations Σ _ (em_inductives Σ modeled).
+  Positivity.ind_env_single_ctors Σ _
+    (Positivity.ind_env_guard_laws operations Σ _ (em_inductives Σ modeled)).
 
 Definition em_single_args Σ (modeled : env_model Σ) :
   forall ind mdecl idecl (s : sort) cdecl v pv bs,
@@ -138,7 +143,8 @@ Definition em_single_args Σ (modeled : env_model Σ) :
     #|bs| = context_assumptions cdecl.(cstr_args) ->
     tsat (genv_of Σ.(declarations)) v (ctel cdecl) (penv (genv_of Σ.(declarations)) v mdecl pv) bs ->
     Box (all_in (fun x => x ≡ ∅) bs) :=
-  Positivity.ind_env_single_args operations Σ _ (em_inductives Σ modeled).
+  Positivity.ind_env_single_args Σ _
+    (Positivity.ind_env_guard_laws operations Σ _ (em_inductives Σ modeled)).
 
 Definition em_irr Σ (modeled : env_model Σ) :
   forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
@@ -167,7 +173,8 @@ Definition em_field_prop Σ (modeled : env_model Σ) :
 Definition em_idxcl Σ (modeled : env_model Σ) :
   forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
     tclosed (declared_name Σ) #|mdecl.(ind_params)| (List.rev idecl.(ind_indices)) :=
-  Positivity.ind_env_idxcl operations Σ _ (em_inductives Σ modeled).
+  Positivity.ind_env_idxcl Σ _
+    (Positivity.ind_env_guard_laws operations Σ _ (em_inductives Σ modeled)).
 
 Definition em_cidx Σ (modeled : env_model Σ) :
   forall ind mdecl idecl k cdecl v pv bs, declared_inductive Σ ind mdecl idecl ->
@@ -178,7 +185,8 @@ Definition em_cidx Σ (modeled : env_model Σ) :
     tsat (genv_of Σ.(declarations)) v (ctel cdecl) (penv (genv_of Σ.(declarations)) v mdecl pv) bs ->
     Box (tsat (genv_of Σ.(declarations)) v (List.rev idecl.(ind_indices))
            (penv (genv_of Σ.(declarations)) v mdecl pv) (cindices (genv_of Σ.(declarations)) v mdecl cdecl pv bs)) :=
-  Positivity.ind_env_cidx operations Σ _ (em_inductives Σ modeled).
+  Positivity.ind_env_cidx Σ _
+    (Positivity.ind_env_guard_laws operations Σ _ (em_inductives Σ modeled)).
 
 Lemma sound_in (Σ : global_env) φ :
   env_model Σ -> wf Σ -> model_inductive_restrictions Σ ->
@@ -220,7 +228,7 @@ Proof.
   - intros Γ mfix hp.
     exact (@guard_model_solution cf gc pc operations guard_model pst
       (Σ, φ) (genv_of Σ.(declarations)) Γ mfix wf0 coherent
-      (em_inductives Σ hm) hp).
+      (Positivity.inductive_guard_environment operations Σ _ (em_inductives Σ hm)) hp).
   - exact (em_uniq _ hm).
   - exact (em_prim_free _ hm).
 Qed.

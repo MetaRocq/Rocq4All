@@ -31,6 +31,7 @@ Qed.
 
 Module AlwaysRejectPositivityModel (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module Core := ModelSemanticConsistency.ModelSemanticConsistency Z C.
+Module RejectingGuard := AlwaysRejectGuardModel Z C.
 Module Import Spec := Core.M.Positivity.
 Module Syntax := ModelSyntax.ModelSyntax Z.
 Module Sound := Environment.Sound.
@@ -175,10 +176,13 @@ End Formation.
   Core.M.Guard.GuardModelSpecification always_reject_guard
     always_reject_positivity_criterion always_reject_inductive_operations.
 Proof.
-  refine {| Core.M.Guard.guard_model_cofix := fun _ _ _ rejected => rejected;
-            Core.M.Guard.guard_model_solution := _ |}.
-  intros stable Σ g Γ mfix formed coherent inductives [context_typed [rejected _]].
-  contradiction.
+  destruct (@RejectingGuard.always_reject_guard_model cf
+    always_reject_positivity_criterion always_reject_inductive_operations) as [reject_cofix solution].
+  constructor; [exact reject_cofix|].
+  intros stable Σ g Γ mfix formed coherent environment premises.
+  refine (solution stable Σ g Γ mfix formed coherent _ premises).
+  destruct environment as [laws induction].
+  constructor; [destruct laws; constructor; assumption|exact induction].
 Defined.
 
 (** The rejecting criterion models every admitted block as an empty family.
@@ -191,37 +195,42 @@ Proof.
   refine {| positivity_lifting_monotone := always_reject_lifting_monotone;
             positivity_inductive_environment := _ |}.
   intros Σ retro formed restricted valid_axioms. constructor.
+  - constructor.
+    + intros ind mib component u v args x declared informative member. constructor.
+      rw rejecting_ind_empty in member. destruct (ZFinempty _ member).
+    + intros ind k mib component u v args declared. constructor.
+      pose proof (declared_minductive_to_gen (wfΣ := formed) (proj1 declared)) as found.
+      change (lookup_global Σ.(declarations) ind.(inductive_mind) = Some (InductiveDecl mib)) in found.
+      rw (rejecting_ctor_lookup _ _ _ _ found (proj2 declared) k u v args). reflexivity.
+    + intros ind k mib component u v params value declared. constructor.
+      have empty := always_reject_declared_constructors (gcc := always_reject_guard_correct) Σ ind mib component formed declared.
+      pose proof (declared_minductive_to_gen (wfΣ := formed) (proj1 declared)) as found.
+      change (lookup_global Σ.(declarations) ind.(inductive_mind) = Some (InductiveDecl mib)) in found.
+      rw (rejecting_branch_lookup _ _ _ _ found (proj2 declared) empty k u v params value).
+      unfold branch_sem. rw empty. destruct k; reflexivity.
+    + intros ind mib component declared. exact (proj1 (rejecting_declared_scope Σ ind mib component retro formed declared)).
+    + intros ind mib component sort k ctor declared _ _ _ selected.
+      rw (always_reject_declared_constructors (gcc := always_reject_guard_correct) Σ ind mib component formed declared) in selected.
+      destruct k; discriminate selected.
+    + intros ind mib component sort ctor v params fields declared _ _ _ selected.
+      rw (always_reject_declared_constructors (gcc := always_reject_guard_correct) Σ ind mib component formed declared) in selected.
+      discriminate selected.
+    + intros ind mib component declared. exact (proj2 (rejecting_declared_scope Σ ind mib component retro formed declared)).
+    + intros ind mib component k ctor v params fields declared selected.
+      rw (always_reject_declared_constructors (gcc := always_reject_guard_correct) Σ ind mib component formed declared) in selected.
+      destruct k; discriminate selected.
   - intros φ ind mib component u v args declared informative instance valuation parameters. constructor.
     rw rejecting_ind_empty. apply sym, empty_ind_sem.
     exact (always_reject_declared_constructors (gcc := always_reject_guard_correct) Σ ind mib component formed declared).
-  - intros ind mib component u v args x declared informative member. constructor.
-    rw rejecting_ind_empty in member. destruct (ZFinempty _ member).
   - intros ind mib component u v args declared uninformative parameters. constructor.
     rw rejecting_ind_empty. unfold interp_sort.
     destruct (Sort.to_csort v (subst_instance_sort u component.(ind_sort)));
       [apply empty_in_power|apply empty_in_power|apply empty_in_univ].
   - intros ind mib component u v args x declared empty member. constructor.
     rw rejecting_ind_empty in member. exact (ZFinempty _ member).
-  - intros ind k mib component u v args declared. constructor.
-    pose proof (declared_minductive_to_gen (wfΣ := formed) (proj1 declared)) as found.
-    change (lookup_global Σ.(declarations) ind.(inductive_mind) = Some (InductiveDecl mib)) in found.
-    rw (rejecting_ctor_lookup _ _ _ _ found (proj2 declared) k u v args). reflexivity.
-  - intros ind k mib component u v params value declared. constructor.
-    have empty := always_reject_declared_constructors (gcc := always_reject_guard_correct) Σ ind mib component formed declared.
-    pose proof (declared_minductive_to_gen (wfΣ := formed) (proj1 declared)) as found.
-    change (lookup_global Σ.(declarations) ind.(inductive_mind) = Some (InductiveDecl mib)) in found.
-    rw (rejecting_branch_lookup _ _ _ _ found (proj2 declared) empty k u v params value).
-    unfold branch_sem. rw empty. destruct k; reflexivity.
-  - intros ind mib component declared. exact (proj1 (rejecting_declared_scope Σ ind mib component retro formed declared)).
   - intros ind mib component k ctor v params declared selected.
     rw (always_reject_declared_constructors (gcc := always_reject_guard_correct) Σ ind mib component formed declared) in selected.
     destruct k; discriminate selected.
-  - intros ind mib component sort k ctor declared _ _ _ selected.
-    rw (always_reject_declared_constructors (gcc := always_reject_guard_correct) Σ ind mib component formed declared) in selected.
-    destruct k; discriminate selected.
-  - intros ind mib component sort ctor v params fields declared _ _ _ selected.
-    rw (always_reject_declared_constructors (gcc := always_reject_guard_correct) Σ ind mib component formed declared) in selected.
-    discriminate selected.
   - intros ind mib component declared irrelevant.
     exact (rejecting_declared_irrelevance Σ ind mib component formed declared irrelevant).
   - intros ind mib component declared projections.
@@ -231,10 +240,6 @@ Proof.
     discriminate selected.
   - intros kn mib u v P declared instance step j args x member. constructor.
     rw rejecting_ind_empty in member. destruct (ZFinempty _ member).
-  - intros ind mib component declared. exact (proj2 (rejecting_declared_scope Σ ind mib component retro formed declared)).
-  - intros ind mib component k ctor v params fields declared selected.
-    rw (always_reject_declared_constructors (gcc := always_reject_guard_correct) Σ ind mib component formed declared) in selected.
-    destruct k; discriminate selected.
   - constructor. exact (rejecting_environment_ok _).
 Defined.
 

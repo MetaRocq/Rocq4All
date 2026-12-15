@@ -4,7 +4,7 @@ From MetaRocq.Recursion.GuardCondition.StructuralGuard Require Import
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICAstUtils PCUICWeakeningEnvTyp
-  PCUICComparisonPositivity PCUICLiftSubst.
+  PCUICComparisonPositivity PCUICLiftSubst PCUICCumulativitySpec.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICStructuralGuardCorrect PCUICFixShapeInst.
 From MetaRocq.Recursion.Specification Require Import ModelGuardSpecification
@@ -42,7 +42,7 @@ Qed.
 
 Lemma structural_guard_unique_solution {cf : checker_flags} {pc : PositivityCriterion}
     {pst : @PositivityStable pc} (Σ : global_env_ext) (g : genv)
-    (environment : guard_environment Σ g) Γ mfix :
+    (environment : structural_guard_environment Σ g) Γ mfix :
   fix_prems Σ g Γ mfix ->
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
@@ -146,7 +146,7 @@ Context (lifting_legacy : forall g kn u v w P ctor E,
 Lemma semantic_guard_indices {pst : @PositivityStable pc}
     (Σ : global_env_ext) (g : genv)
     (wellformed : wf Σ.1)
-    (environment : Positivity.inductive_environment operations Σ.1 g)
+    (laws : Positivity.guard_inductive_laws Σ.1 g)
     ind mib component u v args x :
   declared_inductive Σ ind mib component -> ind_informative component ->
   consistent_instance_ext Σ mib.(ind_universes) u ->
@@ -156,7 +156,7 @@ Lemma semantic_guard_indices {pst : @PositivityStable pc}
     (skipn mib.(ind_npars) args).
 Proof.
   intros declared informative instance valid member.
-  destruct (Positivity.ind_env_sub operations _ _ environment ind mib component u v args x
+  destruct (Positivity.ind_env_sub _ _ laws ind mib component u v args x
     declared informative member) as [[[length params] [inhabits _]]].
   have valid' := @Legacy.declaration_instance_satisfies cf pc pst Σ _ _ u v wellformed
     (proj1 declared) instance valid.
@@ -165,11 +165,11 @@ Proof.
   unfold Positivity.ctor_fits in fits.
   destruct (nth_error component.(ind_ctors) k) as [ctor|] eqn:chosen; [|destruct fits].
   destruct fits as [field_length [field_typed indices]].
-  have npars := ic_npars _ _ _ (Positivity.ind_env_closed operations _ _ environment _ _ _ declared).
+  have npars := ic_npars _ _ _ (Positivity.ind_env_closed _ _ laws _ _ _ declared).
   destruct (Nat.leb_spec mib.(ind_npars) #|args|) as [enough|]; [|destruct length].
   have parameter_length : #|firstn mib.(ind_npars) args| = context_assumptions mib.(ind_params).
   { rw length_firstn. lia. }
-  destruct (Positivity.ind_env_cidx operations _ _ environment ind mib component k ctor _ _ fields
+  destruct (Positivity.ind_env_cidx _ _ laws ind mib component k ctor _ _ fields
     declared chosen valid' parameter_length params field_typed) as [typed].
   exact (transpS (fun values => tsat _ _ _ _ values) indices typed).
 Qed.
@@ -178,29 +178,30 @@ Lemma semantic_guard_environment {pst : @PositivityStable pc}
     (Σ : global_env_ext) (g : genv) :
   wf Σ.1 -> genv_ok g ->
   (forall kn mib, declared_minductive Σ.1 kn mib -> recursive_instances_are_abstract kn mib) ->
-  Positivity.inductive_environment operations Σ.1 g ->
-  Legacy.guard_environment Σ g.
+  Positivity.guard_environment operations Σ.1 g ->
+  Legacy.structural_guard_environment Σ g.
 Proof.
   intros wellformed coherent instances environment.
+  pose proof (Positivity.guard_env_laws operations _ _ environment) as laws.
   constructor.
   - exact coherent.
   - intros ind k mib component u v args declared.
-    destruct (Positivity.ind_env_ctor operations _ _ environment ind k mib component u v args declared) as [same].
+    destruct (Positivity.ind_env_ctor _ _ laws ind k mib component u v args declared) as [same].
     exact same.
-  - exact (Positivity.ind_env_closed operations _ _ environment).
+  - exact (Positivity.ind_env_closed _ _ laws).
   - intros ind k mib component u v params value declared.
-    destruct (Positivity.ind_env_branch operations _ _ environment ind k mib component u v params value declared) as [same].
+    destruct (Positivity.ind_env_branch _ _ laws ind k mib component u v params value declared) as [same].
     exact same.
   - intros ind mib component u v args x declared informative member.
-    destruct (Positivity.ind_env_sub operations _ _ environment ind mib component u v args x
+    destruct (Positivity.ind_env_sub _ _ laws ind mib component u v args x
       declared informative member) as [[params [inhabits _]]].
     split; assumption.
-  - exact (Positivity.ind_env_single_ctors operations _ _ environment).
+  - exact (Positivity.ind_env_single_ctors _ _ laws).
   - intros ind mib component s ctor u v params fields declared informative target allowed chosen instance valid
       parameter_length params_typed field_length fields_typed.
     have valid' := @Legacy.declaration_instance_satisfies cf pc pst Σ _ _ u v wellformed
       (proj1 declared) instance valid.
-    destruct (Positivity.ind_env_single_args operations _ _ environment ind mib component s ctor
+    destruct (Positivity.ind_env_single_args _ _ laws ind mib component s ctor
       (subst_instance_valuation u v) params fields declared informative target allowed chosen valid'
       parameter_length params_typed field_length fields_typed) as [empty].
     exact empty.
@@ -211,13 +212,22 @@ Proof.
     change (lookup_env Σ.1 kn = Some (InductiveDecl mib')) in lookup'.
     rw lookup in lookup'. now injection lookup'.
   - intros kn mib u v P declared finite instance step j args x member.
+    have completed : All (fun component => component.(ind_kelim) <> None) mib.(ind_bodies).
+    { pose proof (declared_minductive_to_gen (wfΣ := wellformed) declared) as found.
+      change (lookup_env Σ.1 kn = Some (InductiveDecl mib)) in found.
+      unfold check_recursivity_kind in finite.
+      rw found in finite. apply andb_prop in finite as [_ eliminable].
+      apply forallb_All in eliminable.
+      eapply All_impl; [exact eliminable|].
+      intros component allowed absent. now rw absent in allowed. }
     assert (step' : constructor_induction_step operations.(inductive_hypotheses) g kn mib u v P).
     { intros component_index component k ctor params indices fields selected chosen
         params_length fitted_params fields_fit hypotheses.
       apply (step component_index component k ctor params indices fields selected chosen
         params_length fitted_params fields_fit).
       now apply lifting_legacy. }
-    destruct (Positivity.ind_env_rec operations _ _ environment kn mib u v P declared instance step' j args x member) as [induction].
+    destruct (Positivity.guard_env_rec operations _ _ environment kn mib u v P
+      declared completed instance step' j args x member) as [induction].
     exact induction.
   - intros ind mib component k ctor q field Δ head u args s declared chosen selected assumption shape same.
     have block_instances := instances _ _ (proj1 declared).
@@ -227,9 +237,9 @@ Proof.
     eapply Legacy.direct_recursive_instance_decompose; [|exact shape|exact same].
     exact (Legacy.direct_recursive_instance_of_restriction _ _ _ (field_instance assumption)).
   - intros ind mib component u v args x declared informative instance valid member.
-    exact (semantic_guard_indices (pst := pst) Σ g wellformed environment ind mib component u v args x
+    exact (semantic_guard_indices (pst := pst) Σ g wellformed laws ind mib component u v args x
       declared informative instance valid member).
-  - exact (Positivity.ind_env_idxcl operations _ _ environment).
+  - exact (Positivity.ind_env_idxcl _ _ laws).
 Qed.
 
 #[export] Instance structural_semantic_guard_model :

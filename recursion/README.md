@@ -286,8 +286,11 @@ contracts and the proposed eliminator adequacy specification. Implementations
 are grouped under `PositivityCondition/` and `GuardCondition/`. The syntactic condition owns its
 `Eliminators/` subfolder.
 
-The public set-model assembly exports `SyntacticStructuralModel` and
-`AlwaysRejectModel`. The former plain-positivity backend and `Model` functor
-have been removed; use `SyntacticStructuralModel` for structural recursion.
+The public set-model assembly exports `SyntacticStructuralModel`,
+`SyntacticElimGuardModel`, `SyntacticAlwaysRejectModel` and `AlwaysRejectModel`.
+The first three share the syntactic positivity proof. Each supplies a
+`GuardModelSpecification` for the same inductive interpretation operations.
+The proof of that contract also applies while a new inductive block is being
+constructed, since constructor induction requires completed components.
 The supported-model regression examples now live in
 `PCUICSyntacticPositivitySupportedTests.v`.
