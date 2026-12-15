@@ -1,0 +1,6 @@
+PA10: identical
+PANI: identical
+core files checked: 18  with Mutual/Nested deps: 0
+mutual files checked: 48  with Instance/Nested deps: 0
+nested top-level files checked: 75  pipeline files: 218  top-level files with Pipeline deps: 0
+Root Consistency Check+PA: identical (1878 lines)

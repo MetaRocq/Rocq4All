@@ -1,0 +1,6 @@
+     = (992, 4693)
+     : nat × nat
+Finished transaction in 13.529 secs (13.487u,0.039s) (successful)
+     = (true, false, 28)
+     : (bool × bool) × nat
+Finished transaction in 114.641 secs (114.057u,0.564s) (successful)

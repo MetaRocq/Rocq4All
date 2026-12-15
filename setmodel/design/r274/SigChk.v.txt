@@ -1,0 +1,24 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
+From MetaRocq.SetModel Require Import SupportedDec.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedShapeC ModelSatClos ModelSigView.
+Require TypingAcceptanceDefs.
+Local Open Scope bs_scope.
+
+Module SigM (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelSigView.ModelSigView Z C.
+
+Local Infix "+++" := List.app (right associativity, at level 60).
+Definition tyenv : global_declarations :=
+  (TypingAcceptanceDefs.kn, InductiveDecl TypingAcceptanceDefs.md) :: TypingAcceptanceDefs.rest.
+Definition phi : UnivConstraintSet.t := snd (PCUICNativeTypingData.typing_environment.(universes)).
+Definition shw (l : list centry) := map (fun c => (c.(ce_kn).2, c.(ce_p1), c.(ce_nq))) l.
+Fixpoint sigs (l : global_declarations) : list string :=
+  match l with [] => [] | (kn, InductiveDecl md) :: r =>
+    match sigv kn md with Some _ => kn.2 :: sigs r | None => sigs r end
+  | _ :: r => sigs r end.
+Time Eval vm_compute in sigs tyenv.
+End SigM.

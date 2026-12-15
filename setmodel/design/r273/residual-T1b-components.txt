@@ -1,0 +1,39 @@
+     = [[(1, false,
+          "(((((option_default @ Up(term[])) @ Up(S)) @ λ(Up(term[])).((UpA(λ(term[]).λ(term[]).Up(typing[#11,#10,#9,#8,#1,#0])) @ #0) @ (((j_typ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#4,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #5)]]))) @ Coption1[term[]]) @ Up(unit[]))");
+         (0, false,
+          "sigT[t,λ(t).prod[((λ(term[]).λ(t).Up(((λ(term[]).λ(term[]).Up(typing[…,…,…,…,…,…]) @ #1) @ Cterm3[#0])) @ (((j_typ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#4,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #5)]])) @ #0),Box[and[(((((option_default @ Up(t)) @ Up(SP)) @ λ(Up(t)).eq[t,#0,#1]) @ (((j_univ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#4,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #5)]])) @ True[]),(((((option_default @ Up(relevance[])) @ Up(SP)) @ λ(Up(relevance[])).eq[relevance[],(relevance_of_family @ ((to_family @ Up(…)) @ #1)),#0]) @ (((j_rel @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#4,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #5)]])) @ True[])]]]]")];
+        [(1, false,
+          "(((((option_default @ Up(term[])) @ Up(S)) @ λ(Up(term[])).((UpA(λ(term[]).λ(term[]).Up(typing[#12,#11,#10,#9,#1,#0])) @ #0) @ (((j_typ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#5,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #6)]]))) @ Coption1[term[]]) @ Up(unit[]))");
+         (0, false,
+          "sigT[t,λ(t).prod[((λ(term[]).λ(t).Up(((λ(term[]).λ(term[]).Up(typing[…,…,…,…,…,…]) @ #1) @ Cterm3[#0])) @ (((j_typ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#5,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #6)]])) @ #0),Box[and[(((((option_default @ Up(t)) @ Up(SP)) @ λ(Up(t)).eq[t,#0,#1]) @ (((j_univ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#5,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #6)]])) @ True[]),(((((option_default @ Up(relevance[])) @ Up(SP)) @ λ(Up(relevance[])).eq[relevance[],(relevance_of_family @ ((to_family @ Up(…)) @ #1)),#0]) @ (((j_rel @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#5,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #6)]])) @ True[])]]]]")];
+        [(1, false,
+          "(((((option_default @ Up(term[])) @ Up(S)) @ λ(Up(term[])).((UpA(λ(term[]).λ(term[]).Up(typing[#13,#12,#11,#10,#1,#0])) @ #0) @ (((j_typ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption0[term[],#6],#5,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #7)]]))) @ Coption0[term[],#5]) @ Up(unit[]))");
+         (0, false,
+          "sigT[t,λ(t).prod[((λ(term[]).λ(t).Up(((λ(term[]).λ(term[]).Up(typing[…,…,…,…,…,…]) @ #1) @ Cterm3[#0])) @ (((j_typ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption0[term[],#6],#5,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #7)]])) @ #0),Box[and[(((((option_default @ Up(t)) @ Up(SP)) @ λ(Up(t)).eq[t,#0,#1]) @ (((j_univ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption0[term[],#6],#5,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #7)]])) @ True[]),(((((option_default @ Up(relevance[])) @ Up(SP)) @ λ(Up(relevance[])).eq[relevance[],(relevance_of_family @ ((to_family @ Up(…)) @ #1)),#0]) @ (((j_rel @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption0[term[],#6],#5,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #7)]])) @ True[])]]]]")];
+        [(1, false,
+          "(((((option_default @ Up(term[])) @ Up(S)) @ λ(Up(term[])).((UpA(λ(term[]).λ(term[]).Up(typing[#13,#12,#11,#10,#1,#0])) @ #0) @ (((j_typ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#5,Coption0[t,#3],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #6)]]))) @ Coption1[term[]]) @ Up(unit[]))");
+         (0, false,
+          "sigT[t,λ(t).prod[((λ(term[]).λ(t).Up(((λ(term[]).λ(term[]).Up(typing[…,…,…,…,…,…]) @ #1) @ Cterm3[#0])) @ (((j_typ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#5,Coption0[t,#3],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #6)]])) @ #0),Box[and[(((((option_default @ Up(t)) @ Up(SP)) @ λ(Up(t)).eq[t,#0,#1]) @ (((j_univ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#5,Coption0[t,#3],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #6)]])) @ True[]),(((((option_default @ Up(relevance[])) @ Up(SP)) @ λ(Up(relevance[])).eq[relevance[],(relevance_of_family @ ((to_family @ Up(…)) @ #1)),#0]) @ (((j_rel @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#5,Coption0[t,#3],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #6)]])) @ True[])]]]]")];
+        [(0, true, "#16");
+         (0, false,
+          "λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env_c[λ(context).λ(term[]).λ(term[]).typing[#21,#20,#4,#2,#1,#0],#0])");
+         (0, false,
+          "λ(global_env_ext).λ(context).λ(term[]).λ(term[]).Up(typing[#20,#19,#3,#2,#1,#0])");
+         (0, true, "#14"); (0, true, "#13"); (0, true, "#12");
+         (0, true, "#11"); (0, true, "#7"); (0, true, "#6"); (
+         0, true, "#5"); (0, true, "#8"); (0, true, "#4")];
+        [(0, true, "#17");
+         (0, false,
+          "λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env_c[λ(context).λ(term[]).λ(term[]).typing[#22,#21,#4,#2,#1,#0],#0])");
+         (0, false,
+          "λ(global_env_ext).λ(context).λ(term[]).λ(term[]).Up(typing[#21,#20,#3,#2,#1,#0])");
+         (0, true, "#15"); (0, true, "#14"); (0, true, "#13");
+         (0, true, "#12"); (0, true, "#8"); (0, true, "#7"); (
+         0, true, "#6"); (0, true, "#4"); (0, true, "#10")];
+        [(0, true, "#9"); (0, true, "#8");
+         (0, false,
+          "λ(global_env_ext).λ(context).λ(term[]).λ(term[]).Up(typing[#13,#12,#3,#2,#1,#0])");
+         (0, true, "#7"); (0, true, "#6"); (0, true, "#4"); (
+         0, true, "#3"); (0, false, "Cterm3[#2]")]]
+     : list (list ((nat × bool) × string))
+Finished transaction in 190.917 secs (190.105u,0.777s) (successful)

@@ -126,8 +126,65 @@ Proof.
   destruct (gm_body _ _ _ hm c cb b u w γ hd hb) as [h]. exact h.
 Qed.
 
+(** Run 273: the ι facts ([iota_sem]) of the model of the declarations
+    before a block: constructors and branches of an earlier block are its
+    [ctor_sem] and [branch_sem], and its types have nonempty elements. *)
+Lemma bf_of_ctor decls ind md idecl k u w vs : bf_of decls ind.(inductive_mind) = Some md ->
+  nth_error md.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  (genv_of decls).(g_ctor) ind k u w vs = ctor_sem md idecl k u w vs.
+Proof.
+  unfold bf_of. induction decls as [|[kn' [cb|md']] rest IH]; cbn; try discriminate.
+  - destruct (inductive_mind ind == kn'); [discriminate|exact IH].
+  - unfold ctor_of. destruct (inductive_mind ind == kn'); [|exact IH].
+    intros h hj. injection h as <-. rw hj. reflexivity.
+Qed.
+
+Lemma bf_of_branch decls ind md idecl k u w pv cv : bf_of decls ind.(inductive_mind) = Some md ->
+  nth_error md.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  exists g, (genv_of decls).(g_branch) ind k u w pv cv = branch_sem g md idecl k u w pv cv.
+Proof.
+  unfold bf_of. induction decls as [|[kn' [cb|md']] rest IH]; cbn; try discriminate.
+  - destruct (inductive_mind ind == kn'); [discriminate|exact IH].
+  - unfold branch_of. destruct (inductive_mind ind == kn'); [|exact IH].
+    intros h hj. injection h as <-. rw hj. eexists; reflexivity.
+Qed.
+
+Lemma io_find_inv bf kn ind md idecl : io_find bf kn ind = Some (md, idecl) ->
+  bf ind.(inductive_mind) = Some md /\ nth_error md.(ind_bodies) ind.(inductive_ind) = Some idecl /\
+  Sort.is_propositional idecl.(ind_sort) = false /\ idecl.(ind_ctors) <> [].
+Proof.
+  unfold io_find. destruct (inductive_mind ind == kn); [discriminate|].
+  destruct (bf (inductive_mind ind)) as [md'|] eqn:hb; [|discriminate].
+  destruct (nth_error (ind_bodies md') (inductive_ind ind)) as [idecl'|] eqn:hj; [|discriminate].
+  destruct (Sort.is_propositional (ind_sort idecl')) eqn:hp; [discriminate|].
+  destruct (ind_ctors idecl') eqn:hc; [discriminate|]. intros h. injection h as <- <-.
+  split; [first [exact hb|reflexivity]|split; [first [exact hj|reflexivity]|split; [exact hp|rw hc; discriminate]]].
+Qed.
+
+Lemma bf_of_iota {cf : checker_flags} univs retro rest kn :
+  env_model (mk_global_env univs rest retro) -> iota_sem (bf_of rest) kn (genv_of rest).
+Proof.
+  intros hm. split; [|split].
+  - intros ind md idecl k u w vs hf. destruct (io_find_inv _ _ _ _ _ hf) as [hb [hj [hp _]]].
+    rw (bf_of_ctor rest ind md idecl k u w vs hb hj). unfold ctor_sem, ctor_val. rw hp. reflexivity.
+  - intros ind md idecl k cdecl u w pv bs hf hk ha hl i. destruct (io_find_inv _ _ _ _ _ hf) as [hb [hj [hp _]]].
+    destruct (bf_of_branch rest ind md idecl k u w pv (⟨ tag k ; enc bs ⟩) hb hj) as [g e]. rw e.
+    exact (branch_sem_ass g md idecl k cdecl u w pv bs i hp hk ha hl).
+  - intros ind md idecl u w vs x hf hx. destruct (io_find_inv _ _ _ _ _ hf) as [hb [hj [hp hc]]].
+    unfold bf_of in hb. destruct (ind_find (inductive_mind ind) rest) as [md'|] eqn:he; [injection hb as <-|discriminate].
+    have hd : declared_inductive (mk_global_env univs rest retro) ind md' idecl
+      by (split; [exact (ind_find_declared univs retro rest _ md' he)|exact hj]).
+    destruct (em_sub _ hm _ _ _ u w _ _ hd (or_introl hc) hx) as [[[hl _] [hx' _]]].
+    destruct (ind_npars md' <=? #|vs|) eqn:hle; [|destruct hl]. apply Nat.leb_le in hle.
+    rw -(firstn_skipn (ind_npars md') vs) in hx'.
+    have hlen : #|firstn (ind_npars md') vs| = ind_npars md' by (rw length_firstn; lia).
+    destruct (ind_sem_elim (genv_of rest) md' idecl u w _ _ x hlen hx') as [k [bs [hxe _]]].
+    unfold ctor_val in hxe. rw hp in hxe. destruct (pair_inhabited (tag k) (enc bs)) as [y hy].
+    exact (exS_intro _ _ y (transpS (fun z => y ∈ z) (sym hxe) hy)).
+Qed.
+
 Definition nested_okcb (φ : UnivConstraintSet.t) (rest : global_declarations) kn mdecl : bool :=
-  nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) (cs_ofx (Some φ) rest) kn mdecl.
+  nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest (cs_ofx (Some φ) rest) kn mdecl.
 
 (** Under the environment's own constraints, with its earlier recursive
     blocks (run 260) and, in the model of the declarations before the
@@ -139,13 +196,14 @@ Theorem nested_shape_autoc {cf : checker_flags} univs retro rest kn mdecl :
   cont_okbx (Some (snd univs)) ((kn, InductiveDecl mdecl) :: rest) -> nested_okcb (snd univs) rest kn mdecl ->
   GMB.nested_shape (g:=genv_of rest) univs retro kn mdecl rest.
 Proof.
-  intros hm. apply (nested_shape_gen _ _ _ _ _ _ _ _ (Some (snd univs))).
+  intros hm. apply (nested_shape_gen _ _ _ _ _ _ _ _ _ (Some (snd univs))).
   - intros w h. exact (clos_cs_sat _ _ _ (h w (fun _ => eq_refl))).
   - intros kn' md j idecl u w args h. exact (bf_of_ok rest kn' md j idecl u w args h).
   - intros kn' md j idecl u w args. exact (bf_of_small univs retro rest kn' md j idecl u w args (hm 0)).
   - intros c cb u w γ. exact (cst_find_type univs retro rest c cb u w γ (hm 0)).
   - intros c cb b u w γ hf _ hb. exact (cst_find_body univs retro rest c cb b u w γ (hm 0) hf hb).
   - intros kn' md sA sB idecl u w a b. exact (bf_of_pair rest kn' md sA sB idecl u w a b).
+  - exact (bf_of_iota univs retro rest kn (hm 0)).
   - intros φ' e w h. injection e as <-. exact (h w (fun _ => eq_refl)).
   - intros k _. split.
     + intros kn' md j idecl u w args. exact (bf_of_small univs retro (skipn k rest) kn' md j idecl u w args (hm k)).
@@ -178,7 +236,7 @@ Fixpoint env_chk (φ : UnivConstraintSet.t) (decls : global_declarations) : bool
       (co',
        (if (if (if supported_declb kn mdecl then sprop_elim_proofsb mdecl else false)
             then (if plain_positivityb kn mdecl then true
-                  else nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) cs kn mdecl)
+                  else nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest cs kn mdecl)
             else false) then no else false),
        reg_allx (Some φ) rest cs kn mdecl ++ cs)
     end

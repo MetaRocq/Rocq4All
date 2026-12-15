@@ -86,13 +86,24 @@ Definition mono_univsb (mdecl : mutual_inductive_body) : bool :=
     no earlier block, [ModelNestedShapeC.nested_okcb] reads both from the environment.
     Run 261: and earlier constants [cdf].  Run 271: [vblock_okb] (fields may
     also be pairs of earlier blocks, [ModelPairField]). *)
-Definition nested_okgb φ bf cdf (cs : list centry) kn (mdecl : mutual_inductive_body) : bool :=
-  (if (if (if (if rel_blockb kn mdecl then vblock_okb kn mdecl cs (blk_sort mdecl) φ bf cdf else false) then forallb (fun idecl => idecl.(ind_sort) == blk_sort mdecl) mdecl.(ind_bodies) else false) then kfree_from kn mdecl 0 mdecl.(ind_bodies) else false) then recarg_okb kn mdecl else false).
+Definition nested_okgb φ bf cdf (cwalk : global_declarations) (cs : list centry) kn (mdecl : mutual_inductive_body) : bool :=
+  (if (if (if (if rel_blockb kn mdecl then vblock_okb kn mdecl cs (blk_sort mdecl) φ bf cdf cwalk else false) then forallb (fun idecl => idecl.(ind_sort) == blk_sort mdecl) mdecl.(ind_bodies) else false) then kfree_from kn mdecl 0 mdecl.(ind_bodies) else false) then recarg_okb kn mdecl else false).
 
 Definition nested_okb (cs : list centry) kn (mdecl : mutual_inductive_body) : bool :=
-  nested_okgb UnivConstraintSet.empty (fun _ => None) (fun _ => None) cs kn mdecl.
+  nested_okgb UnivConstraintSet.empty (fun _ => None) (fun _ => None) [] cs kn mdecl.
 
-Lemma nested_shape_gen {cf : checker_flags} univs retro rest kn mdecl φ bf cdf xo :
+(** Run 273: the ι facts of the earlier blocks survive [block_base]. *)
+Lemma iota_base bf kn mdecl g : iota_sem bf kn g -> iota_sem bf kn (block_base g kn mdecl).
+Proof.
+  intros [hc [hb hn]]. split; [|split].
+  - intros ind md idecl k u w vs hf. cbn [block_base g_ctor]. unfold ctor_of.
+    rw (io_find_ne bf kn ind md idecl hf). exact (hc _ _ _ k u w vs hf).
+  - intros ind md idecl k cdecl u w pv bs hf. cbn [block_base g_branch]. unfold branch_of.
+    rw (io_find_ne bf kn ind md idecl hf). exact (hb _ _ _ k cdecl u w pv bs hf).
+  - intros ind md idecl u w vs x hf. exact (hn _ _ _ u w vs x hf).
+Qed.
+
+Lemma nested_shape_gen {cf : checker_flags} univs retro rest kn mdecl φ bf cdf cwalk xo :
   (forall w, mono_sat (global_constraints (mk_global_env univs rest retro)) w -> satisfies w φ) ->
   (forall kn' md j idecl u w args, bf kn' = Some md ->
      nth_error md.(ind_bodies) j = Some idecl ->
@@ -109,12 +120,13 @@ Lemma nested_shape_gen {cf : checker_flags} univs retro rest kn mdecl φ bf cdf 
      (genv_of rest).(g_const) c u w ≡ interp (genv_of rest) w γ (subst_instance u b)) ->
   (forall kn' md sA sB idecl u w a b, bf kn' = Some md -> pairv kn' md = Some (sA, sB, idecl) ->
      pair_sem ((genv_of rest).(g_ind) (mkInd kn' 0) u w [a; b]) u w sA sB a b) ->
+  iota_sem bf kn (genv_of rest) ->
   cons_ok xo (mono_sat (global_constraints (mk_global_env univs rest retro))) ->
   tails_ok xo (mono_sat (global_constraints (mk_global_env univs rest retro))) ((kn, InductiveDecl mdecl) :: rest) ->
-  cont_okbx xo ((kn, InductiveDecl mdecl) :: rest) -> nested_okgb φ bf cdf (cs_ofx xo rest) kn mdecl ->
+  cont_okbx xo ((kn, InductiveDecl mdecl) :: rest) -> nested_okgb φ bf cdf cwalk (cs_ofx xo rest) kn mdecl ->
   GMB.nested_shape (g:=genv_of rest) univs retro kn mdecl rest.
 Proof.
-  intros hφ hbf hbs hcd hcdb hpr hφx ht. cbn [cont_okbx]. move/andP => [hf hr]. unfold nested_okgb.
+  intros hφ hbf hbs hcd hcdb hpr hio hφx ht. cbn [cont_okbx]. move/andP => [hf hr]. unfold nested_okgb.
   move/andP => [/andP [/andP [/andP [hrel hb] hsort] hkf] hra].
   set (Gs := mono_sat (global_constraints (mk_global_env univs rest retro))).
   pose proof (cs_envx xo Gs (mono_sat_closed _) hφx rest hr (fun k => ht (S k))) as hcs.
@@ -137,7 +149,7 @@ Proof.
                 (base_agree_ne (genv_of rest) kn mdecl)) as [he].
     exact (trans (hcdb c cb b u w γ hc hk hbd) (he γ hn)). }
   (* run 271: the block check, or the block check with pair fields *)
-  have hcm := nblock_parts _ kn mdecl _ Gs (mono_sat_closed _) hcs0 _ φ bf cdf hg0 hφ hbf hbs hcf hcb hpr hb.
+  have hcm := nblock_parts _ kn mdecl _ Gs (mono_sat_closed _) hcs0 _ φ bf cdf cwalk hg0 hφ hbf hbs hcf hcb hpr (iota_base bf kn mdecl _ hio) hb.
   split; [exact (proj1 (rel_blockb_spec _ _) hrel)|].
   split; [constructor; exact (fstS hcm)|].
   split; [|split; [intros i idecl k cdecl hi hk; exact (kfree_from_spec kn mdecl _ 0 hkf i idecl k cdecl hi hk)|
@@ -155,13 +167,14 @@ Theorem nested_shape_auto {cf : checker_flags} univs retro rest kn mdecl :
   cont_okb ((kn, InductiveDecl mdecl) :: rest) -> nested_okb (cs_of rest) kn mdecl ->
   GMB.nested_shape (g:=genv_of rest) univs retro kn mdecl rest.
 Proof.
-  intros hc hn. refine (nested_shape_gen univs retro rest kn mdecl UnivConstraintSet.empty (fun _ => None) (fun _ => None) None _ _ _ _ _ _ _ _ hc hn).
+  intros hc hn. refine (nested_shape_gen univs retro rest kn mdecl UnivConstraintSet.empty (fun _ => None) (fun _ => None) [] None _ _ _ _ _ _ _ _ _ hc hn).
   1: intros w _ c hc'; apply UnivConstraintSet.empty_spec in hc'; contradiction.
   - intros kn' md j idecl u w args h. discriminate.
   - intros kn' md j idecl u w args h. discriminate.
   - intros c cb u w γ h. discriminate.
   - intros c cb b u w γ h. discriminate.
   - intros kn' md sA sB idecl u w a b h. discriminate.
+  - exact (iota_sem_none kn _).
   - intros φ' e. discriminate.
   - intros k e. destruct (e eq_refl).
 Qed.

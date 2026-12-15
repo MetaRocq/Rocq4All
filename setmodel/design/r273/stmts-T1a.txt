@@ -1,0 +1,24 @@
+Run 273 T1(a): changed existing statements (all internal; public theorems unchanged)
+
+ModelNestedAuto.v, Section Block
+  Context: before  ... (bf : ...) (cdf : kername -> option constant_body).
+           after   ... (bf : ...) (cdf : kername -> option constant_body) (cwalk : global_declarations).
+  field_okb t: before  field0b t || (stepb t = Some t' && field0b t')   (one step)
+               after   if field0b t then true else stepP field0b t <> None   (stepP P := stepw P cwalk: several steps, one walk entry each)
+  dred t:      before  match stepb t ...      after  match stepP field0b t ...
+  field_dred:  before  field0b (dred t) /\ (field0b t = false -> stepb t = Some (dred t))
+               after   field0b (dred t) /\ (field0b t = false -> stepP field0b t = Some (dred t))
+  new: stepw, stepP, stepw_in, stepw_P, stepP_in, stepP_P
+ModelPairField.v, Sections VBlock and NB
+  Context: + (cwalk : global_declarations) after cdf
+  stp: before stepb ...      after stepP ... cwalk (takes the target predicate)
+  cblkb a: before blk a || blk (stp a)   after blk a || (stp field0b a = Some a' && blk a')
+  vbs b: before vb b || vb (stp (strip_up b))   after vb b || vb-reduct via stp vb (strip_up b)
+  vfield_okb / vd: the second disjunct uses stp vf0 t (several steps)
+  nblock_parts: hypothesis (hb : vblock_okb kn mdecl cs s0 φ bf cdf cwalk = true)
+ModelNestedShape.v
+  nested_okgb φ bf cdf cs kn mdecl  ->  nested_okgb φ bf cdf cwalk cs kn mdecl
+  nested_okb: passes cwalk := []  (unchanged behaviour)
+  nested_shape_gen: + parameter cwalk; premise nested_okgb φ bf cdf cwalk (cs_ofx xo rest) kn mdecl
+ModelNestedShapeC.v
+  nested_okcb / nested_shape_autoc: pass cwalk := rest (statements of nested_okcb's users unchanged)
