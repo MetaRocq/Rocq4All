@@ -1,3 +1,21 @@
+**RESUME HERE (run 283, 2026-12-15).** Base 272e9115f (run 282 docs). **T1 (`dargFr`) and T2 (case_branch_typing) landed: the convSpec0 virtual-member block check now rejects 0 of 661 fields [m]. T3 (semantic identity + registration), T4 (env_model) did NOT land.** Counts are unchanged [m]: typing 228/229, term 63/63, 28 registrations; env_chk φ tyenv = (true,false,28) in 110.1 s. Note: design/R283-finish.md.
+- Commits (author tabareau, no trailer):
+  - 06a13eba5 T1: `fpinb`/`fpo`/`dargFr` + `dargF_sound_rel` (outer variable pinned at a self-occurrence fibre argument; simulation `fpin_sim_box` to γ = ∅ at `Xsh (γ o) X`). Virtual member 12 → 4.
+  - 183786144 T2: `Section Ext` in ModelPairField: extension component class, stratum 1 = walk to a `contPb … vbs` container. Virtual member 4 → 0.
+  - docs.
+- No public statement changed (design/r283/stmts-T1.txt, stmts-T2.txt).
+- Next [i] (R283-finish.md "T3 / T4"):
+  - Move `vmd` and its helpers into theories.
+  - Then the fibre-restricted identity `QΦ[convSpec0] w Y c ≡ QΦ[vmd] w (J P Y) c` on fibres with parameter 2 = graph(P).
+  - Then `nest_join_acc`, the QNT ↔ μ transport, a `reg_all` alternative and a `cont_ok` entry.
+- WARNING, still in force: never `vm_compute` the whole-661-field scan. VCheck takes 513 s.
+- Verification [m]: 
+  - make, -q and tests are all 0; coverage is clean.
+  - PA10, PANI and Root (1878 lines) are identical.
+  - coredep 18/0, mutualdep 53/0, pipelinedep 0.
+  - perf: NestedAuto +2.6%, PairField +0.4%, all others within ±3%; chain total +0.7%.
+  - Long tests: not run.
+
 **RESUME HERE (run 282, 2026-12-15).** Base cdf906584 (run 281 docs). **T0 (perf) and T1 (`dargF`) landed. T2 (residual fields), T3 (semantic identity + registration), T4 (env_model) did NOT land.** Counts are unchanged [m]: typing 228/229, term 63/63, 28 registrations; env_chk φ tyenv = (true,false,28) in 112.4 s. Note: design/R282-finish.md.
 - Commits (author tabareau, no trailer):
   - 6e92ed2e0 T0: `lstrip` goes through a single-match `lopen`. ModelNestedAuto 8.11 s → 7.59 s [m].

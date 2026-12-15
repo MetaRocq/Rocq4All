@@ -1,0 +1,38 @@
+     = (4,
+        [(false,
+          (12, 12, true,
+           [true; true; true; true; true; true; true; true; true; true; true;
+            true],
+           [(true, "((wf_branches @ #8) @ #14)");
+            (false,
+             "All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(t),Up(term[])]),Up(context_decl[Up(t),Up(term[])]),λ(Up(context_decl[Up(t),Up(term[])])).λ(Up(context_decl[Up(t),Up(term[])])).Up(eq_decl_upto_names[#1,#0]),((bcontext @ Up(term[])) @ #0),(((cstr_branch_context @ (ci_ind @ #24)) @ #12) @ #1)],prod[((λ(global_env_ext).λ(list[context_decl[Up(…),Up(…)]]).Up(All_local_env[λ(…).…,#0]) @ #26) @ (((app_context @ Up(context_decl[Up(…),Up(…)])) @ #25) @ (((fst @ Up(context)) @ Up(term[])) @ ((((… @ …) @ #9) @ #2) @ #1)))),prod[((((λ(global_env_ext).λ(…).… @ #26) @ (((… @ …) @ #25) @ ((… @ …) @ (… @ …)))) @ ((bbody @ Up(term[])) @ #0)) @ (((snd @ Up(context)) @ Up(term[])) @ ((((… @ …) @ #9) @ #2) @ #1))),((((λ(global_env_ext).λ(…).… @ #26) @ (((… @ …) @ #25) @ ((… @ …) @ (… @ …)))) @ (((snd @ Up(…)) @ Up(term[])) @ (((… @ …) @ #2) @ #1))) @ Cterm3[#21])]]]),Cnat0[],(ind_ctors @ #8),#14]")]));
+         (false,
+          (12, 12, true,
+           [true; true; true; true; true; true; true; true; true; true; true;
+            true],
+           [(true, "((wf_branches @ #12) @ #17)");
+            (false,
+             "All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(t),Up(term[])]),Up(context_decl[Up(t),Up(term[])]),λ(Up(context_decl[Up(t),Up(term[])])).λ(Up(context_decl[Up(t),Up(term[])])).Up(eq_decl_upto_names[#1,#0]),((bcontext @ Up(term[])) @ #0),(((cstr_branch_context @ (ci_ind @ #28)) @ #16) @ #1)],prod[((λ(global_env_ext).λ(list[context_decl[Up(…),Up(…)]]).Up(All_local_env[λ(…).…,#0]) @ #30) @ (((app_context @ Up(context_decl[Up(…),Up(…)])) @ #29) @ (((fst @ Up(context)) @ Up(term[])) @ ((((… @ …) @ #11) @ #2) @ #1)))),prod[((((λ(global_env_ext).λ(…).… @ #30) @ (((… @ …) @ #29) @ ((… @ …) @ (… @ …)))) @ ((bbody @ Up(term[])) @ #0)) @ (((snd @ Up(context)) @ Up(term[])) @ ((((… @ …) @ #11) @ #2) @ #1))),((((λ(global_env_ext).λ(…).… @ #30) @ (((… @ …) @ #29) @ ((… @ …) @ (… @ …)))) @ (((snd @ Up(…)) @ Up(term[])) @ (((… @ …) @ #2) @ #1))) @ Cterm3[#24])]]]),Cnat0[],(ind_ctors @ #12),#17]")]));
+         (false,
+          (12, 12, true,
+           [true; true; true; true; true; true; true; true; true; true; true;
+            true],
+           [(true, "((wf_branches @ #21) @ #14)");
+            (false,
+             "All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(t),Up(term[])]),Up(context_decl[Up(t),Up(term[])]),λ(Up(context_decl[Up(t),Up(term[])])).λ(Up(context_decl[Up(t),Up(term[])])).Up(eq_decl_upto_names[#1,#0]),((bcontext @ Up(term[])) @ #0),(((cstr_branch_context @ (ci_ind @ #26)) @ #25) @ #1)],prod[((λ(global_env_ext).λ(list[context_decl[Up(…),Up(…)]]).Up(All_local_env[λ(…).…,#0]) @ #28) @ (((app_context @ Up(context_decl[Up(…),Up(…)])) @ #27) @ (((fst @ Up(context)) @ Up(term[])) @ ((((… @ …) @ #13) @ #2) @ #1)))),prod[((((λ(global_env_ext).λ(…).… @ #28) @ (((… @ …) @ #27) @ ((… @ …) @ (… @ …)))) @ ((bbody @ Up(term[])) @ #0)) @ (((snd @ Up(context)) @ Up(term[])) @ ((((… @ …) @ #13) @ #2) @ #1))),((((λ(global_env_ext).λ(…).… @ #28) @ (((… @ …) @ #27) @ ((… @ …) @ (… @ …)))) @ (((snd @ Up(…)) @ Up(term[])) @ (((… @ …) @ #2) @ #1))) @ Cterm3[#18])]]]),Cnat0[],(ind_ctors @ #21),#14]")]));
+         (false,
+          (12, 12, true,
+           [true; true; true; true; true; true; true; true; true; true; true;
+            true],
+           [(true, "((wf_branches @ #21) @ #15)");
+            (false,
+             "All2i[Up(constructor_body[]),Up(branch[Up(term[])]),λ(nat[]).λ(Up(constructor_body[])).λ(Up(branch[Up(term[])])).Up(prod[All2[Up(context_decl[Up(t),Up(term[])]),Up(context_decl[Up(t),Up(term[])]),λ(Up(context_decl[Up(t),Up(term[])])).λ(Up(context_decl[Up(t),Up(term[])])).Up(eq_decl_upto_names[#1,#0]),((bcontext @ Up(term[])) @ #0),(((cstr_branch_context @ (ci_ind @ #26)) @ #25) @ #1)],prod[((λ(global_env_ext).λ(list[context_decl[Up(…),Up(…)]]).Up(All_local_env[λ(…).…,#0]) @ #28) @ (((app_context @ Up(context_decl[Up(…),Up(…)])) @ #27) @ (((fst @ Up(context)) @ Up(term[])) @ ((((… @ …) @ #14) @ #2) @ #1)))),prod[((((λ(global_env_ext).λ(…).… @ #28) @ (((… @ …) @ #27) @ ((… @ …) @ (… @ …)))) @ ((bbody @ Up(term[])) @ #0)) @ (((snd @ Up(context)) @ Up(term[])) @ ((((… @ …) @ #14) @ #2) @ #1))),((((λ(global_env_ext).λ(…).… @ #28) @ (((… @ …) @ #27) @ ((… @ …) @ (… @ …)))) @ (((snd @ Up(…)) @ Up(term[])) @ (((… @ …) @ #2) @ #1))) @ Cterm3[#19])]]]),Cnat0[],(ind_ctors @ #21),#15]")]))])
+     : nat
+       × list
+           (bool × (((nat × nat) × bool) × list bool) × list (bool × string))
+Finished transaction in 441.234 secs (437.51u,3.678s) (successful)
+
+real	7m32.642s
+user	7m27.376s
+sys	0m5.220s
+rc 0
