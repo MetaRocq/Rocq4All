@@ -7,7 +7,7 @@ compares the accepted view with the reference view and advances the actual
 checked state through the selected interval. The 60-second limit applies
 to each declaration. Positions are one-based in the translated order.
 
-In the completed run on CPU 25, 1,257 of 499,170 declarations took more
+In the completed `ecaef37df` run on CPU 25, 1,257 of 499,170 declarations took more
 than one second. They accounted for 4,924.88 seconds, or 45.7% of the
 sum of declaration times. The 122 above ten seconds accounted for
 2,082.89 seconds, or 19.3% of the same total.
@@ -79,4 +79,48 @@ isolated probe starts with a cold registration cache.
   substitution reduced 78675 from 35.16 to 32.48 seconds and 330644
   from 29.63 to 26.42 seconds. Both comparisons used two runs per
   version in the same alternating order as above. These prototypes
-  are excluded from the full checker runs.
+  were separate from the `ecaef37df` run.
+
+## Substitution, declaration lookup and context validation
+
+The substitution table at `5eba71334` selects a bucket from the cached
+subject hash, the cutoff capped at 64 and up to four cached argument
+hashes. It still checks the entire cutoff and argument list on lookup.
+The collision tests exercise cutoffs 64 and 65 and substitutions that
+differ only after argument four.
+
+At `361b2d701`, the Rocq lookup callback carries a proof that its answer
+equals list lookup. The native cache stores completed answers, including
+absence, for the current immutable declaration prefix only. The runtime
+checks physical identity of the prefix and compares full kernel names.
+Calls with a temporary prefix use the proved AVL lookup. Each declaration
+step gets a fresh table, cleared at 8,192 entries. The native scoping
+and key checks are part of the extraction trust boundary.
+
+The first two rows below use the same executable with
+`ROCQ4ALL_DECL_LOOKUP=0` and then with normal caching. A separate
+`ROCQ4ALL_DECL_LOOKUP=check` run recomputed all 22,952,562 PiL2 hits and
+5,735,263 merge-sort hits without a mismatch. Set
+`ROCQ4ALL_DECL_LOOKUP_STATS=1` for request and hit counts.
+
+The remaining rows compare `361b2d701` and `8b87d598b` with lookup caching
+enabled in both. All rows use CPU 26 and the order before, after, after,
+before. The times are means of the two declaration checks in each mode.
+
+| Change | Position and proof | Before (s) | After (s) |
+|---|---|---:|---:|
+| Lookup cache | 150279 PiL2 | 29.86 | 25.98 |
+| Lookup cache | 357698 merge sort | 18.77 | 17.69 |
+| Context depth | 357698 merge sort | 17.76 | 15.02 |
+| Context depth | 361391 automata | 18.16 | 18.27 |
+| Context depth | 322955 array scan | 7.29 | 7.22 |
+| Context depth | 216980 character successor | 1.42 | 1.40 |
+
+For merge sort, nested validations reached the base worker while
+checking a chain of local integer equalities. Increasing the shared
+validation depth from 24 to 48 kept arithmetic available longer and
+reduced lookup requests from 5,735,712 to 3,622,867. The other three
+cases had unchanged request counts. Each stage still calls the next
+smaller validator, with the original base worker at depth zero.
+The existing induction proves correctness at the new depth. No successful
+answer is transferred between different validators.

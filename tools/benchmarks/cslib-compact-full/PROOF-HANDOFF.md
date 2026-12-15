@@ -373,6 +373,42 @@ and 8.55% less than the registration-only run. CPU placement differed
 across runs. See the [slow declaration profiles](december-ln-profiles.md)
 for same-CPU measurements and the costs of validation and evaluation.
 
+#### Substitution hashing, declaration lookups and context validation
+
+On December 15 we replayed the same December export from the beginning
+for each cumulative change. The builds added substitution hashing
+(`5eba71334`), declaration lookup caching (`361b2d701`) and a longer
+arithmetic validation chain (`8b87d598b`). Each returned `ACCEPT` with
+exit status 0. We matched all 499,170 start and success pairs, compared
+positions and qualified names to the preceding successful run and checked
+every declaration against the 60-second wall-clock limit.
+
+| Commit | Parse (s) | Translate (s) | Check (s) | Maximum (s) | Position | Peak RSS (KiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| `5eba71334` | 145.527 | 590.626 | 10,457.727 | 48.185262 | 271281 | 18,164,928 |
+| `361b2d701` | 135.359 | 544.065 | 9,508.926 | 43.930374 | 271281 | 15,752,108 |
+| `8b87d598b` | 140.628 | 594.381 | 9,851.743 | 47.903015 | 271280 | 15,752,332 |
+
+Checking spans the first declaration start to the last successful check.
+The [wall times](README.md#certified-ln-on-the-december-cslib-export)
+include parsing and translation of the existing NDJSON file. The first
+two runs used CPU 25. The third used CPU 26 on the same socket, overlapping
+the last 24 minutes of the second run. Each measurement is a single run.
+The [alternating probes](december-ln-profiles.md#substitution-declaration-lookup-and-context-validation)
+compare the changes on a fixed core and isolate their effects on specific
+proofs.
+
+| Commit | Eligible declaration lookups | Cache hits | Hit rate |
+|---|---:|---:|---:|
+| `361b2d701` | 2,682,279,304 | 2,664,170,456 | 99.32% |
+| `8b87d598b` | 2,665,687,199 | 2,647,578,402 | 99.32% |
+
+| Commit | Checker executable SHA-256 |
+|---|---|
+| `5eba71334` | `a1b332590191c825d35793320a9a18160ffebfbf08c93c59d6e415436b5fd272` |
+| `361b2d701` | `264ab125111219cb960c633bc0256102333520e6e62e8ba652f01d277b7fa02f` |
+| `8b87d598b` | `f7247a2db171dd01656a521858a698c809528ba5882696e974b9a3d7b8143ff4` |
+
 ### Comparison on 180 previously slow declarations
 
 The [December results](december-ln-regressions.tsv) compare five extracted
