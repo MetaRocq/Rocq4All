@@ -1,3 +1,20 @@
+**RESUME HERE (run 277, 2026-12-15).** Base bd8bcad7f (run 275 docs). **typing 226 → 228/229 [m]. convSpec0 661/661, term 63/63 and the 28 registrations are unchanged.** Note: design/R277-tuple-fields.md, probes and data in design/r277/.
+- Commits (author tabareau, no trailer):
+  - b67a9365d T1: new `theories/Mutual/ModelTupleField.v` (Includes ModelPairField; ModelNestedShape now Includes it).
+    - Tuple view of a one-constructor, non-recursive, monomorphic inductive: n-ary product `NP`, `acc_img2` with `e = ⟨tag 0; ·⟩`.
+    - Parameter invariance via `darg_transp`; components accepted by `stp (vP t || vP (upaarg t))` after argument β (`brd`, guarded by pars_fit).
+    - `tfield_okb t := vfield_okb t || tupb t`. The block check (`vblock_okb` … `nblock_parts`) moved from ModelPairField. A new `htup` Context. A new premise `htp0` of `nested_shape_gen` (auto: discriminate; autoc: `bf_of_tup`, via em_sub/em_ind).
+    - case_side_conditions accepted (227).
+  - 03292e38e T2: case_branch_typing accepted (228).
+    - `dal` (λ-domain constant ↦ its body), `zn` (ζ), and a `cwk` case in ModelPairField `compb`/`cA`/`cB`/`cG` (a component whose walk reaches a block field).
+  - f26290775: `||` → `if` in `tfield_okb`/`tcP`/`pqb`. `vm_compute` is call-by-value, so `tupb` was evaluated on every field.
+  - docs: the note, design/r277, this block, README (Mutual: 51 files).
+- Changed internal statements: `nested_shape_gen` (+htp0) and `vblock_parts` (`vfield_okb` → `tfield_okb`); block lemmas moved. List: design/r277/stmts.txt. Public statements and PA are unchanged.
+- Perf [m] (3 rounds vs bd8bcad7f): ModelTupleField 7.2 s (new), PairField −1.1%, Shape +2.8%, ShapeC +2.0%, protected files and Born* within ±1.3%.
+- env_chk [m]: rest 67.0 s, tyenv 110.3 s (base 67.8 / 102.4 s, +7.7% on tyenv).
+- Verification [m]: make/real-all/tests 0, coverage clean, PA10/PANI identical, coredep 18/0, mutualdep 51/0, pipelinedep 0, Root identical. Long tests exit 0 (1932 s, at f26290775).
+- Residual: convSpec0 (unregistered container in the typing block); not attempted.
+
 **RESUME HERE (run 275, 2026-12-15).** Base 6f1e98694 (runs 273+274 pushed). **T1 landed: typing 222 → 226/229 [m]. convSpec0 661/661, term 63/63 and the 28 registrations are unchanged. T2 and T3 did NOT land: each ended with three attempts and the failing goals quoted. T4 and T5 were not attempted.** Note: design/R275-sigt-stfree.md; measurements in design/r275/.
 - Commits (author tabareau, no trailer):
   - 0375ad411 T1:

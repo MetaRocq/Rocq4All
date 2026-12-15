@@ -1,0 +1,4 @@
+     = [("case_side_conditions:ok", 1); ("case_branch_typing:ok", 1);
+        ("none", 1)]
+     : list (string × nat)
+Finished transaction in 128.601 secs (127.964u,0.615s) (successful)
