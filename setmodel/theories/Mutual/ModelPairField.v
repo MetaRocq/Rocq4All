@@ -323,8 +323,15 @@ Definition cpick (a : term) : term :=
 Definition stfree (a : term) : bool :=
   match stp (no_ind_occ kn) a with Some _ => true | None => false end.
 
+(** Run 277: a component whose walk reaches a block field under [tUp]
+    (a parameter family applied inside a container body). *)
+Definition cwk (a : term) : bool :=
+  match stp (fun t => blk (strip_up t)) a with Some _ => true | None => false end.
+Definition cwd (a : term) : term :=
+  match stp (fun t => blk (strip_up t)) a with Some a' => strip_up a' | None => a end.
+
 Definition compb (r : unit -> bool) (a : term) : bool :=
-  if no_ind_occ kn a then true else if cblkb' a then true else if stfree a then true else r tt.
+  if no_ind_occ kn a then true else if cblkb' a then true else if stfree a then true else if cwk a then true else r tt.
 
 Definition sortok (u : Instance.t) (s : sort) : bool :=
   match subst_instance_sort u s with sType _ => upleb φ s0 (subst_instance_sort u s) | _ => false end.
@@ -389,11 +396,11 @@ Let fBw := fB g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w.
 Let fGw := fG g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w.
 
 Definition cA (r : ZFSet) (a : term) : ZFSet :=
-  if no_ind_occ kn a then ∅ else if cblkb' a then fAw (cpick a) else if stfree a then ∅ else r.
+  if no_ind_occ kn a then ∅ else if cblkb' a then fAw (cpick a) else if stfree a then ∅ else if cwk a then fAw (cwd a) else r.
 Definition cB (r : ZFSet -> ZFSet) (a : term) γ : ZFSet -> ZFSet :=
-  if no_ind_occ kn a then (fun _ => ∅) else if cblkb' a then fBw (cpick a) γ else if stfree a then (fun _ => ∅) else r.
+  if no_ind_occ kn a then (fun _ => ∅) else if cblkb' a then fBw (cpick a) γ else if stfree a then (fun _ => ∅) else if cwk a then fBw (cwd a) γ else r.
 Definition cG (r : ZFSet -> ZFSet -> ZFSet) (a : term) γ : ZFSet -> ZFSet -> ZFSet :=
-  if no_ind_occ kn a then (fun _ _ => ∅) else if cblkb' a then fGw (cpick a) γ else if stfree a then (fun _ _ => ∅) else r.
+  if no_ind_occ kn a then (fun _ _ => ∅) else if cblkb' a then fGw (cpick a) γ else if stfree a then (fun _ _ => ∅) else if cwk a then fGw (cwd a) γ else r.
 
 Fixpoint vA (t : term) : ZFSet :=
   match t with
@@ -606,6 +613,38 @@ Proof.
   intros X hX. exact (sym (stfree_eq w hw X γ a h hX)).
 Qed.
 
+Lemma cwk_spec a : cwk a -> exists a', stp (fun t => blk (strip_up t)) a = Some a' /\ cwd a = strip_up a' /\
+  blk (strip_up a') = true.
+Proof.
+  unfold cwk, cwd. destruct (stp (fun t => blk (strip_up t)) a) as [a'|] eqn:e; [|discriminate]. intros _.
+  exists a'. split; [reflexivity|split; [reflexivity|]]. exact (stepP_P kn mdecl cs s0 φ bf cdf cwalk _ _ _ e).
+Qed.
+
+Lemma cwk_small w (hw : G w) X γ a : cwk a -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ a ∈ 𝕍 (lvl w s0).
+Proof.
+  intros h hX. destruct (cwk_spec a h) as [a' [e [_ hb]]].
+  refine (sub_small _ _ _ _ _).
+  1:{ intros x hx. exact (fstS (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ a a' e X hX x hx)). }
+  rewrite -(Qop_up g0 kn mdecl w X γ a').
+  exact (blkb_small g0 kn mdecl cs G hGc hcs s0 φ hg0 hGφ w hw X γ _ hb hX).
+Qed.
+
+Lemma cwk_field a : cwk a -> field_okb kn mdecl cs s0 φ bf cdf cwalk (cwd a) = true.
+Proof.
+  intros h. destruct (cwk_spec a h) as [a' [_ [-> hb]]]. unfold field_okb, field0b. unfold blk in hb. rw hb. reflexivity.
+Qed.
+
+Lemma cwk_acc w (hw : G w) γ a : cwk a ->
+  AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ a)
+    (fA g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w (cwd a)) (fB g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w (cwd a) γ)
+    (fG g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w (cwd a) γ).
+Proof.
+  intros h. have hf := cwk_field a h. destruct (cwk_spec a h) as [a' [e [ed _]]].
+  refine (acc_transfer _ _ _ _ _ _ (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ a a' e) _).
+  refine (AccR_ext_T _ _ _ _ _ _ _ (field_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ hf)).
+  intros X _. rewrite ed (Qop_up g0 kn mdecl w X γ a'). reflexivity.
+Qed.
+
 Lemma comp_par w (hw : G w) X γ a S : compb (fun _ => vb a) a ->
   (no_ind_occ kn a = false -> stfree a = false -> 𝕍 (lvl w s0) ⊂ S) ->
   AC.TSp (lvl w s0) X ->
@@ -620,7 +659,9 @@ Proof.
       split; intros h; [exact (transpS (fun z => z ∈ S) e h)|exact (transpS (fun z => z ∈ S) (sym e) h)].
     + destruct (cblkb' a) eqn:hb.
       * split; intros _; apply (hS eq_refl eq_refl); apply cblkb'_small; assumption.
-      * split; intros _; apply (hS eq_refl eq_refl); apply vb_small; assumption.
+      * destruct (cwk a) eqn:hk.
+        -- split; intros _; apply (hS eq_refl eq_refl); apply cwk_small; assumption.
+        -- split; intros _; apply (hS eq_refl eq_refl); apply vb_small; assumption.
 Qed.
 
 Lemma comp_acc w (hw : G w) γ a rA rB rG : compb (fun _ => vb a) a ->
@@ -633,7 +674,8 @@ Proof.
     + destruct (cpick_spec a hb) as [h1 h2].
       refine (AccR_ext_T _ _ _ _ _ _ _ (field_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio w hw γ _ (cblkb_field _ h1))).
       intros X _. rewrite (h2 w X γ). reflexivity.
-    + destruct (stfree a) eqn:hf; [exact (stfree_acc w hw γ a hf)|exact (hr hc)].
+    + destruct (stfree a) eqn:hf; [exact (stfree_acc w hw γ a hf)|].
+      destruct (cwk a) eqn:hk; [exact (cwk_acc w hw γ a hk)|exact (hr hc)].
 Qed.
 
 (** Run 275: a component that is not free is small, at any small [X]. *)
@@ -642,7 +684,8 @@ Lemma vcomp_small w (hw : G w) X γ a : compb (fun _ => vb a) a -> no_ind_occ kn
 Proof.
   unfold compb. intros hc hn hf hX. rw hn in hc. destruct (cblkb' a) eqn:hb.
   - exact (cblkb'_small w hw X γ a hb hX).
-  - rw hf in hc. exact (vb_small w hw X γ a hc).
+  - rw hf in hc. destruct (cwk a) eqn:hk; [exact (cwk_small w hw X γ a hk hX)|].
+    exact (vb_small w hw X γ a hc).
 Qed.
 
 (** Run 275: the function part of a dependent pair, read at [X] or at
@@ -750,7 +793,8 @@ Qed.
 Lemma cA_small w (hw : G w) r a : r ∈ 𝕍 (lvl w s0) -> cA w r a ∈ 𝕍 (lvl w s0).
 Proof.
   intros hr. unfold cA. destruct (no_ind_occ kn a); [apply empty_in_univ|].
-  destruct (cblkb' a); [|destruct (stfree a); [apply empty_in_univ|exact hr]].
+  destruct (cblkb' a); [|destruct (stfree a); [apply empty_in_univ|]].
+  2:{ destruct (cwk a); [|exact hr]. exact (fA_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hGφ w hw (cwd a)). }
   exact (fA_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hGφ w hw (cpick a)).
 Qed.
 

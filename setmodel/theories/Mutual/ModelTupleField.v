@@ -323,8 +323,37 @@ Definition brdA (gd : term -> term -> bool) (a : term) : term :=
 Definition brd1 (gd : term -> term -> bool) (a : term) : term :=
   match a with tUpA T s a' => tUpA T s (brdA gd a') | _ => brdA gd a end.
 
+(** Run 277: a structural ζ pass (let-ins inside lambda bodies, [tUp]
+    and inductive arguments), used on the components of a tuple field. *)
+Fixpoint zn (t : term) : term :=
+  match t with
+  | tLetIn _ _ b _ t' _ => subst1 b 0 (zn t')
+  | tLambda na s1 s2 A B b => tLambda na s1 s2 A B (zn b)
+  | tUp s s' A => tUp s s' (zn A)
+  | tInd i u args => tInd i u (map zn args)
+  | _ => t
+  end.
+
+Fixpoint zn_sound g w γ t {struct t} : interp g w γ (zn t) ≡ interp g w γ t.
+Proof.
+  destruct t; cbn [zn]; try reflexivity.
+  all: lazymatch goal with
+  | |- interp _ _ _ (subst1 ?b 0 (zn ?t')) ≡ _ =>
+      refine (trans (interp_subst0 g w b (zn t') γ) _); cbn [interp]; exact (zn_sound g w _ t')
+  | |- interp _ _ _ (tLambda _ _ _ _ _ (zn ?b)) ≡ _ =>
+      cbn [interp]; lazymatch goal with |- (if ?c then _ else _) ≡ _ => destruct c end; [reflexivity|];
+      apply lam_ext; [reflexivity|]; intros c _; exact (zn_sound g w _ b)
+  | |- interp _ _ _ (tUp _ _ (zn ?A)) ≡ _ => cbn [interp]; exact (zn_sound g w γ A)
+  | |- interp _ _ _ (tInd ?i ?u (map zn ?l)) ≡ _ =>
+      cbn [interp]; refine (fequal (g_ind g i u w) _);
+      exact ((fix F (xs : list term) : map (interp g w γ) (map zn xs) ≡ map (interp g w γ) xs :=
+        match xs return map (interp g w γ) (map zn xs) ≡ map (interp g w γ) xs with
+        | [] => ltac:(reflexivity) | y :: ys => fequal2 cons (zn_sound g w γ y) (F ys) end) l)
+  end.
+Qed.
+
 Definition brd (gd : term -> term -> bool) (t : term) : term :=
-  match strip_up t with tInd ic u args => tInd ic u (map (brd1 gd) args) | _ => t end.
+  match strip_up t with tInd ic u args => tInd ic u (map (fun a => zn (brd1 gd a)) args) | _ => t end.
 
 Lemma brdA_sound g w γ (gd : term -> term -> bool) a : (forall A x, gd A x -> interp g w γ x ∈ interp g w γ A) ->
   interp g w γ (brdA gd a) ≡ interp g w γ a.
@@ -382,7 +411,7 @@ Proof.
   intros hg. unfold brd. rw -(interp_strip_up0 g w γ t).
   destruct (strip_up t) eqn:e; try (rw -e interp_strip_up0; reflexivity); cbn [interp].
   refine (fequal (g_ind g ind ui w) _). rw map_map.
-  clear e. induction args as [|a args IH]; [reflexivity|]. exact (fequal2 cons (brd1_sound g w γ gd a hg) IH).
+  clear e. induction args as [|a args IH]; [reflexivity|]. exact (fequal2 cons (trans (zn_sound g w γ _) (brd1_sound g w γ gd a hg)) IH).
 Qed.
 
 Lemma ffit_map g w E Ts f bs : (forall T, In T Ts -> f T ≡ interp g w E T) ->
@@ -586,11 +615,58 @@ Qed.
 Definition tnoocc (u : Instance.t) (Ts : list term) : bool :=
   (forallb (fun T => no_ind_occ kn (subst_instance u T)) Ts && forallb (no_ind_occ kn) Ts) && (#|u| =? 0).
 
+(** Run 277: a parameter argument whose λ-domain is a transparent,
+    kn-free monomorphic constant is read with the constant's body
+    ([dal]); the interpretation is unchanged ([dal_eq]). *)
+Definition deqc (c : kername) (uc : Instance.t) (A : term) : bool :=
+  match cdf c with
+  | Some cb => [&& cokb cb uc, no_ind_occ kn A &
+      match cb.(cst_body) with Some b => subst_instance uc b == A | None => false end]
+  | None => false
+  end.
+Definition deq (A' A : term) : bool := match A' with tConst c uc => deqc c uc A | _ => false end.
+
+Fixpoint dal (D a : term) : term :=
+  match D with
+  | tProd _ _ _ A D' => match unupa a with
+     | tLambda na s1 s2 A' B b => tLambda na s1 s2 (if deq A' A then A else A') B (dal D' b)
+     | _ => a end
+  | tUp _ _ D' => dal D' a
+  | _ => a end.
+
+Lemma deq_eq w X γ A' A : deq A' A -> Qop g0 kn mdecl w X γ A' ≡ Qop g0 kn mdecl w X γ A.
+Proof.
+  destruct A'; try discriminate. unfold deq, deqc.
+  lazymatch goal with |- context [cdf ?c] => destruct (cdf c) as [cb|] eqn:hc; [|discriminate] end.
+  intros h. destruct (andb_prop _ _ h) as [h1 h']. destruct (andb_prop _ _ h') as [h2 h3].
+  destruct (cst_body cb) as [b|] eqn:hb; [|discriminate]. lazymatch type of h3 with context [?x == A] => destruct (eqb_spec x A) as [e|]; [|discriminate] end. subst A.
+  refine (trans _ (sym (Qop_free g0 kn mdecl w X γ _ h2))).
+  unfold Qop. cbn [interp]. exact (hcb _ cb b _ w γ hc h1 hb h2).
+Qed.
+
+Fixpoint dal_eq w X γ D a {struct D} : Qop g0 kn mdecl w X γ (dal D a) ≡ Qop g0 kn mdecl w X γ a.
+Proof.
+  destruct D; cbn [dal]; try reflexivity.
+  all: lazymatch goal with
+  | |- Qop _ _ _ _ _ _ (dal ?D' _) ≡ _ => exact (dal_eq w X γ D' a)
+  | |- _ => idtac end.
+  lazymatch goal with |- context [unupa ?a0] => destruct (unupa a0) eqn:eu end; try reflexivity.
+  unfold Qop. rewrite -(interp_unupa _ w γ a) eu. cbn [interp].
+  lazymatch goal with |- (if ?c then _ else _) ≡ _ => destruct c end; [reflexivity|].
+  lazymatch goal with |- lam (interp _ _ _ (if deq ?A' ?A then _ else _)) (fun c => interp _ _ _ (dal ?D' ?b)) ≡ _ =>
+    apply lam_ext; [destruct (deq A' A) eqn:hq; [exact (sym (deq_eq w X γ A' A hq))|reflexivity]|];
+    intros y _; exact (dal_eq w X (scons y γ) D' b) end.
+Qed.
+
+Definition pqb (args : list term) (u : Instance.t) (PTs : list term) (q : nat) : bool :=
+  dargb kn mdecl cs s0 φ bf cdf (pdom args u PTs q) (nth q args (tRel 0)) ||
+  dargb kn mdecl cs s0 φ bf cdf (pdom args u PTs q) (dal (pdom args u PTs q) (nth q args (tRel 0))).
+
 Definition tupb (t : term) : bool :=
   match tinfo t with
   | Some (ind, u, args, md, idecl, cdecl, PTs, CTs) =>
     [&& #|args| =? #|PTs|, tnoocc u (PTs ++ CTs),
-        forallb (fun q => dargb kn mdecl cs s0 φ bf cdf (pdom args u PTs q) (nth q args (tRel 0))) (seq 0 #|PTs|) &
+        forallb (pqb args u PTs) (seq 0 #|PTs|) &
         forallb tcokb (tcomps args u PTs CTs)]
   | None => false
   end.
@@ -707,12 +783,19 @@ Proof.
 Qed.
 
 Lemma PQ_transp w (hw : G w) X X' γ args u PTs : AC.TSp (lvl w s0) X' ->
-  forallb (fun q => dargb kn mdecl cs s0 φ bf cdf (pdom args u PTs q) (nth q args (tRel 0))) (seq 0 #|PTs|) ->
+  forallb (pqb args u PTs) (seq 0 #|PTs|) ->
   PQ w X γ args u PTs -> PQ w X' γ args u PTs.
 Proof.
   intros hX' hd h q hq. move/forallb_forall: hd => hd.
-  exact (darg_transp g0 kn mdecl cs G hGc hcs s0 φ bf cdf hg0 hGφ hbf hbsm hcf w hw X X' γ _ _ hX'
-    (hd q (proj2 (in_seq _ _ _) (conj (Nat.le_0_l q) hq))) (h q hq)).
+  have hq' := hd q (proj2 (in_seq _ _ _) (conj (Nat.le_0_l q) hq)). unfold pqb in hq'.
+  destruct (dargb kn mdecl cs s0 φ bf cdf (pdom args u PTs q) (nth q args (tRel 0))) eqn:h1.
+  - exact (darg_transp g0 kn mdecl cs G hGc hcs s0 φ bf cdf hg0 hGφ hbf hbsm hcf w hw X X' γ _ _ hX' h1 (h q hq)).
+  - cbn in hq'.
+    assert (hm : Qop g0 kn mdecl w X γ (dal (pdom args u PTs q) (nth q args (tRel 0))) ∈
+                 Qop g0 kn mdecl w X γ (pdom args u PTs q)).
+    { exact (transpS (fun z => z ∈ _) (sym (dal_eq w X γ _ _)) (h q hq)). }
+    exact (transpS (fun z => z ∈ _) (dal_eq w X' γ _ _)
+      (darg_transp g0 kn mdecl cs G hGc hcs s0 φ bf cdf hg0 hGφ hbf hbsm hcf w hw X X' γ _ _ hX' hq' hm)).
 Qed.
 
 Definition tA w t : ZFSet :=
