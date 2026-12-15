@@ -18,6 +18,7 @@ LOCAL = {
     "pipeline/RecentIntern.v": "pipeline",
     "pipeline/RecentInternExtract.v": "pipeline",
     "pipeline/LNReplayPolicy.v": "pipeline",
+    "pipeline/LNHeadReplay.v": "pipeline",
     "pipeline/LNReplayInstances.v": "pipeline",
     "pipeline/LNReplayExtract.v": "pipeline",
     "pipeline/NatLitRef.v": "natlit-tests",
