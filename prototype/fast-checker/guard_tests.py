@@ -77,13 +77,30 @@ def main(checker, contracted, lists, tmp):
         counts = re.search(
             r"^(?:structural-guard|mixed-guard mode=enforce) calls=(\d+) direct=(\d+)(?: case=(\d+) list=(\d+)| nested=(\d+)) rejected=(\d+)(?: pending=\d+ unsupported=\d+)?$",
             result.stderr, re.MULTILINE)
-        if result.returncode or result.stdout.strip() != "ACCEPT" or not counts:
+        if not counts:
             sys.exit(f"{fixture}: guard run failed\n{result.stdout}{result.stderr}")
         calls, direct, cases, folds, nested, rejected = map(int, counts.groups("0"))
         if lists != (counts[3] is not None):
             sys.exit(f"{fixture}: unexpected dispatcher {counts.group()}")
-        if not calls or rejected or calls != direct + cases + folds + nested:
+        if not calls or calls != direct + cases + folds + nested + rejected:
             sys.exit(f"{fixture}: inconsistent guard counts {counts.group()}")
+        with log.open() as trace:
+            rows = list(csv.reader(trace, delimiter="\t", escapechar="\\"))
+        names = {row[1] for row in rows if row[2] == "fast" and row[-1] == "true"}
+        if fixture == "ClosedCertificates":
+            acc = 'LeanDirect.Rec.["Acc","rec"]@0'
+            if not contracted:
+                # The nested guard cannot justify Acc's applied functional field.
+                if (result.returncode != 1 or result.stdout.strip() != "REJECT"
+                        or rejected != 1 or not rows or rows[-1][1:3] != [acc, "fast check: guard"]
+                        or rows[-1][-1] != "false"):
+                    sys.exit(f"{fixture}: expected guard rejection at {acc}\n{result.stderr}")
+                print(f"{fixture}: uncontracted {acc} rejected by the guard")
+                continue
+            if acc not in names:
+                sys.exit(f"{fixture}: missing contracted {acc}")
+        if result.returncode or result.stdout.strip() != "ACCEPT" or rejected:
+            sys.exit(f"{fixture}: guard run failed\n{result.stdout}{result.stderr}")
         if contracted and not direct:
             sys.exit(f"{fixture}: no contracted rule passed the direct check")
         if fixture == "NestedMutual" and not lists and not nested:
@@ -91,9 +108,6 @@ def main(checker, contracted, lists, tmp):
         if lists:
             if fixture in ("ListFold", "NestedMutual") and (folds != 2 or nested):
                 sys.exit(f"{fixture}: expected two direct list checks and no nested fallback")
-            with log.open() as trace:
-                names = {row[1] for row in csv.reader(trace, delimiter="\t", escapechar="\\")
-                         if row[2] == "fast" and row[-1] == "true"}
             if fixture == "NestedCases":
                 expected = {f'LeanDirect.["{name}"]@0' for name in
                             ("byNone", "bySome", "byError", "byOk")}

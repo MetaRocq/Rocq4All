@@ -258,7 +258,11 @@ Guarded builds contract the leading lambdas of ordinary, nested and mutual
 recursor rules using the extracted `TemplateDeltaHeights.beta_apply`.
 This exposes recursive calls to the direct structural check before closing
 recursive references. To test the guard with the previous translation,
-also set `FAST_CHECKER_CONTRACT_RECURSORS=0` at build time.
+also set `FAST_CHECKER_CONTRACT_RECURSORS=0` at build time. In this
+diagnostic mode the nested guard rejects `Acc.rec` in `ClosedCertificates`.
+The guard cannot establish descent through the applied functional field
+in the uncontracted rule. The tests check that exact rejection and require
+the contracted build to accept the same declaration.
 
 The [CSLib and Mathlib measurements](../../tools/benchmarks/optimized-replay-20261214/structural-guard/README.md)
 describe the experimental benchmark driver. A
