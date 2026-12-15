@@ -2,7 +2,7 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICCases.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelRel.
 
@@ -544,13 +544,17 @@ Section FixRec.
     apply (uncn_lambdas _ _ _ _ γ); [exact (hstrip _ hk)|exact (hrel _ hk)|exact (hbody l hl hin _ hk)|exact he].
   Qed.
 
-  Theorem fix_sol_rec :
+  (** The link to [fix_val] needs only a typed unique solution at
+      argument tuples. Its construction may use either a fixed child
+      relation or induction over a nested family of values. *)
+  Lemma fix_sol_of_nodes (V : fnode -> ZFSet)
+      (hVeq : forall t, fnodes t -> V t ≡ fstep t V)
+      (hVin : forall t, fnodes t -> V t ∈ fconcl t)
+      (hunique : forall F, (forall t, fnodes t -> F t ∈ fconcl t) ->
+        (forall t, fnodes t -> F t ≡ fstep t F) ->
+        forall t, fnodes t -> F t ≡ V t) :
     exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
   Proof.
-    pose (V := rval fnodes child fstep).
-    have hVeq : forall t, fnodes t -> V t ≡ fstep t V := rval_eq fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc.
-    have hVin : forall t, fnodes t -> V t ∈ fconcl t :=
-      rval_in fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc (fun t y => y ∈ fconcl t) hmem.
     pose (l := fvals V).
     have hl : #|l| = #|mfix| := length_fvals V.
     assert (hin : forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty k)).
@@ -579,11 +583,25 @@ Section FixRec.
         rw nth_bods; [exact hk|].
         refine (trans (finner_body l' (k, e) hl'' hin' ht) _).
         exact (fequal (fun l => finner l (k, e)) (sym hFl)). }
-      have hFV := rval_unique fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc F hF.
+      assert (typed : forall t, fnodes t -> F t ∈ fconcl t).
+      { intros [k e] ht. destruct (fnodes_inv _ ht) as [hk [he]].
+        exact (uncn_in g v _ _ _ _ _ (hrel _ hk) (hin' _ hk) he). }
+      have hFV := hunique F typed hF.
       apply list_eqS_nth; [lia|]. intros k hk. rw hl in hk.
       unfold l. rw nth_fvals; [exact hk|].
       refine (trans _ (curn_uncn _ _ _ _ _ _ (hrel _ hk) (hin' _ hk))).
       apply curn_ext. intros e he. exact (sym (hFV (k, e) (fnodes_intro _ _ hk he))).
+  Qed.
+
+  Theorem fix_sol_rec :
+    exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
+  Proof.
+    pose (V := rval fnodes child fstep).
+    have hVeq : forall t, fnodes t -> V t ≡ fstep t V := rval_eq fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc.
+    have hVin : forall t, fnodes t -> V t ∈ fconcl t :=
+      rval_in fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc (fun t y => y ∈ fconcl t) hmem.
+    refine (fix_sol_of_nodes V hVeq hVin _).
+    intros F _. exact (rval_unique fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc F).
   Qed.
 End FixRec.
 
@@ -808,5 +826,73 @@ Proof.
     cbn [tenv tsat] in hs |- *. destruct (decl_body d0); [exact (IH _ _ _ hs hq hb)|].
     exact (IH _ _ _ (sndS hs) hq hb).
 Qed.
+
+(** ** The ordinary premises shared by fixpoint guards
+
+    [T] is the typing judgment carried alongside the induction hypothesis.
+    Neither projection needs to know which guard supplied that judgment. *)
+
+Lemma ctx_env_after n l E i : ctx_env n l E (n + i) = E i.
+Proof. unfold ctx_env. rw (proj2 (Nat.ltb_ge _ _) (Nat.le_add_r n i)). f_equal. lia. Qed.
+
+Lemma sat_ctx_ass_app g v E Δ Γ :
+  Forall (fun d => d.(decl_body) = None) Δ -> sat_ass g v E Δ ->
+  sat_ctx g v (fun n => E (#|Δ| + n)) Γ -> sat_ctx g v E (Δ ++ Γ).
+Proof.
+  induction Δ as [|d Δ IH] in E |- *; cbn; [intros _ _ h; exact h|].
+  intros hΔ [h1 h2] h3. inversion hΔ as [|? ? hd hΔ']; subst. rw hd in h2 |- *.
+  split; [|split; [exact h2|exact ttS]]. apply IH; [exact hΔ'|exact h1|exact h3].
+Qed.
+
+Lemma fix_context_ass mfix : Forall (fun d => d.(decl_body) = None) (fix_context mfix).
+Proof.
+  unfold fix_context, mapi. apply Forall_rev.
+  assert (h : forall (f : nat -> def sort term -> context_decl), (forall i d, (f i d).(decl_body) = None) ->
+            forall l n, Forall (fun d => d.(decl_body) = None) (mapi_rec f l n)).
+  { intros f hf l. induction l as [|d l IH]; intros n; cbn; constructor; [apply hf|apply IH]. }
+  apply h. intros. reflexivity.
+Qed.
+
+Section OrdinaryFix.
+  Context (Σ : global_env_ext) (g : genv) (T : context -> term -> term -> Type).
+  Let P := Prop_local_conj T (Pty Σ g).
+
+  (** The bodies are in their types when the functions are. *)
+  Lemma ordinary_fix_bodies Γ mfix :
+    All (on_def_body (lift_typing1 P) (fix_context mfix) Γ) mfix ->
+    forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    forall l, #|l| = #|mfix| ->
+      (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
+      forall k, k < #|mfix| ->
+        interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k) ∈ interp g v γ (fdty mfix k).
+  Proof.
+    intros hbod v γ hv hγ l hl hin k hk.
+    unfold fdty, fdbody. destruct (nth_error mfix k) as [d|] eqn:hd; [|apply nth_error_None in hd; lia].
+    destruct (All_nth_error _ _ _ _ _ hbod hd) as [[_ [_ hm]] _].
+    destruct (box2_fst hm) as [h].
+    assert (hE : sat_ctx g v (ctx_env #|mfix| (List.rev l) γ) (fix_context mfix ++ Γ)).
+    { apply sat_ctx_ass_app.
+      - exact (fix_context_ass mfix).
+      - apply sat_ass_fix_context; [exact hl|]. intros k' hk'.
+        have h' := hin k' hk'. unfold fdty in h'.
+        destruct (nth_error mfix k') as [d'|] eqn:hd'; [|apply nth_error_None in hd'; lia].
+        rw (nth_fix_tys g v γ mfix k' d' hd'). exact h'.
+      - refine (sat_ctx_ext _ _ _ _ _ _ hγ). intros i. rw fix_context_length ctx_env_after. reflexivity. }
+    have h' := h v _ hv hE. refine (transpS (fun X => _ ∈ X) _ h').
+    cbn. rw fix_context_length. refine (trans (interp_lift0 _ _ _ _ _) _). apply interp_ext. intros i. rw ctx_env_after. reflexivity.
+  Qed.
+
+  (** The types of the definitions satisfy [headok]. *)
+  Lemma ordinary_fix_headok Γ mfix :
+    All (on_def_type (lift_typing1 P) Γ) mfix ->
+    forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    forall k, k < #|mfix| -> headok g v γ (fdty mfix k).
+  Proof.
+    intros hty v γ hv hγ k hk.
+    unfold fdty. destruct (nth_error mfix k) as [d|] eqn:hd; [|apply nth_error_None in hd; lia].
+    destruct (All_nth_error _ _ _ _ _ hty hd) as [_ [_ [[_ [_ [_ hk']]] _]]].
+    exact (hk' v γ hv hγ).
+  Qed.
+End OrdinaryFix.
 
 End ModelFix.

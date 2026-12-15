@@ -84,14 +84,6 @@ Proof.
   rw lift_context_length context_assumptions_lift_context (context_assumptions_ass _ h). reflexivity.
 Qed.
 
-Lemma sat_ctx_ass_app g v E Δ Γ :
-  Forall (fun d => d.(decl_body) = None) Δ -> sat_ass g v E Δ ->
-  sat_ctx g v (fun n => E (#|Δ| + n)) Γ -> sat_ctx g v E (Δ ++ Γ).
-Proof.
-  induction Δ as [|d Δ IH] in E |- *; cbn; [intros _ _ h; exact h|].
-  intros hΔ [h1 h2] h3. inversion hΔ as [|? ? hd hΔ']; subst. rw hd in h2 |- *.
-  split; [|split; [exact h2|exact ttS]]. apply IH; [exact hΔ'|exact h1|exact h3].
-Qed.
 
 (** The indices of a definition, read at their values. *)
 Lemma map_interp_idx g v n ivs E :
@@ -965,26 +957,34 @@ End AbsLoc.
 
 (** ** What the premises of [type_Fix] provide *)
 
-Lemma fix_context_ass mfix : Forall (fun d => d.(decl_body) = None) (fix_context mfix).
-Proof.
-  unfold fix_context, mapi. apply Forall_rev.
-  assert (h : forall (f : nat -> def sort term -> context_decl), (forall i d, (f i d).(decl_body) = None) ->
-            forall l n, Forall (fun d => d.(decl_body) = None) (mapi_rec f l n)).
-  { intros f hf l. induction l as [|d l IH]; intros n; cbn; constructor; [apply hf|apply IH]. }
-  apply h. intros. reflexivity.
-Qed.
+
+(** A structural block can contain subderivations using another guard.
+    Only the current block needs the structural obligations. *)
+Definition structural_prems {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) (g : genv) (Γ : context) (mfix : mfixpoint) : Type :=
+  let P := fun Δ t T => (@typing cf gc Σ Δ t T × Pty Σ g Δ t T)%type in
+  let PX := fun Δ t T => (@typing cf gc Σ Δ t T × PtyX Σ g Δ t T)%type in
+  (All_local_env (lift_typing1 P) Γ × fix_guard Σ Γ mfix ×
+   All (on_def_type (lift_typing1 P) Γ) mfix ×
+   All (on_def_body (lift_typing1 P) (fix_context mfix) Γ) mfix ×
+   wf_fixpoint Σ mfix × All (on_obligation PX Γ) (FixShape.fix_obligation_list Σ mfix))%type.
+
+Lemma shape_prems {cf : checker_flags} {gc : GuardChecker} {gsh : GuardShape}
+    (Σ : global_env_ext) (g : genv) Γ mfix :
+  fix_prems Σ g Γ mfix -> structural_prems Σ g Γ mfix.
+Proof. unfold fix_prems. now rw gsh_obligations. Qed.
 
 Section Prems.
-  Context {cf : checker_flags} {gc : GuardChecker} {gsh : GuardShape} (Σ : global_env_ext) (g : genv).
+  Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv).
 
   (** A block whose obligations are typed is recursor-shaped: the guard
       accepts its skeleton, and its annotations pass the check, as
       otherwise its obligation would be [annotation_mismatch], which no
       derivation types. *)
   Lemma fix_prems_obligations_real Γ mfix :
-    fix_prems Σ g Γ mfix -> ∑ obs, FixShape.fix_obligations Σ mfix = Some obs.
+    structural_prems Σ g Γ mfix -> ∑ obs, FixShape.fix_obligations Σ mfix = Some obs.
   Proof.
-    intros (_ & _ & _ & _ & _ & hobs). rw gsh_obligations in hobs.
+    intros (_ & _ & _ & _ & _ & hobs).
     destruct (FixShape.fix_obligations Σ mfix) as [obs|] eqn:e; [now exists obs|exfalso].
     unfold FixShape.fix_obligation_list in hobs. rw e in hobs.
     inversion hobs as [|? ? p]. exact (PCUICGuardCorrectProofs.typing_annotation_mismatch (tpx_tp Σ g p.1).1).
@@ -993,26 +993,26 @@ Section Prems.
   (** The premises of [type_Fix] on the obligations of a recursor-shaped
       block.  The model reads the obligations through this lemma only. *)
   Lemma fix_prems_obligation_types Γ mfix obs :
-    fix_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
+    structural_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
     All (fun ob => ((Σ ⨾ Γ ⊢ ob_lambda ob : ob_pi ob) × Pty Σ g Γ (ob_lambda ob) (ob_pi ob)) ×
                    ((Σ ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob)) × Pty Σ g Γ (ob_pi ob) (tSort (ob_pi_sort ob)))) obs.
   Proof.
-    intros (_ & _ & _ & _ & _ & hobs) ho. rw gsh_obligations in hobs. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
+    intros (_ & _ & _ & _ & _ & hobs) ho. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
     eapply All_impl; [exact hobs|]. intros ob [h1 h2]. exact (tpx_tp Σ g h1, tpx_tp Σ g h2).
   Qed.
 
   (** The closures of the obligations have the typed replacement property. *)
   Lemma fix_prems_obligations_abs Γ mfix obs :
-    fix_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
+    structural_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
     All (fun ob => PabsT Σ g Γ (ob_lambda ob)) obs.
   Proof.
-    intros (_ & _ & _ & _ & _ & hobs) ho. rw gsh_obligations in hobs. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
+    intros (_ & _ & _ & _ & _ & hobs) ho. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
     eapply All_impl; [exact hobs|]. intros ob [[_ [_ [h _]]] _]. exact h.
   Qed.
 
   (** The closed forms of the obligations are in their types. *)
   Lemma fix_prems_obligations Γ mfix obs :
-    fix_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
+    structural_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
     forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     All (fun ob => Box (interp g v γ (ob_lambda ob) ∈ interp g v γ (ob_pi ob))) obs.
   Proof.
@@ -1023,7 +1023,7 @@ Section Prems.
 
   (** The bodies are in their types when the functions are. *)
   Lemma fix_prems_bodies Γ mfix :
-    fix_prems Σ g Γ mfix ->
+    structural_prems Σ g Γ mfix ->
     forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     forall l, #|l| = #|mfix| ->
       (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
@@ -1048,7 +1048,7 @@ Section Prems.
 
   (** The types of the definitions satisfy [headok]. *)
   Lemma fix_prems_headok Γ mfix :
-    fix_prems Σ g Γ mfix ->
+    structural_prems Σ g Γ mfix ->
     forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     forall k, k < #|mfix| -> headok g v γ (fdty mfix k).
   Proof.
@@ -1097,7 +1097,7 @@ Record block_hyps {cf : checker_flags} (Σ : global_env_ext) (g : genv) (Γ : co
 
 (** ** Blocks into propositions have unique solutions *)
 
-Theorem fix_ok_prop_block {cf : checker_flags} {gc : GuardChecker} {gsh : GuardShape} (Σ : global_env_ext) (g : genv) (hg : genv_ok g)
+Theorem fix_ok_prop_block {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv) (hg : genv_ok g)
   (hctor : forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args)
   (hclosed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
@@ -1107,7 +1107,7 @@ Theorem fix_ok_prop_block {cf : checker_flags} {gc : GuardChecker} {gsh : GuardS
     rec_step g kn mdecl u v P ->
     forall j a x, x ∈ g.(g_ind) {| inductive_mind := kn; inductive_ind := j |} u v a -> P j a x)
   Γ mfix :
-  fix_prems Σ g Γ mfix ->
+  structural_prems Σ g Γ mfix ->
   (forall obs (bf : block_facts Σ mfix obs),
      block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
      (forall k d sh, nth_error mfix k = Some d -> nth_error (bf_shapes _ _ _ bf) k = Some sh ->

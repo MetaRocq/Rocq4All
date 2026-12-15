@@ -58,8 +58,8 @@ Qed.
 Lemma structural_guard_obligations_correct : GuardObligationsCorrect.
 Proof.
   constructor.
-  - intros Σ Σ' Γ mfix hag h. apply (structural_obligations_lookups Σ Σ' Γ mfix); [|exact h].
-    intros kn m hl _. rw /lookup_ind hl (hag _ _ hl) //.
+  - intros Σ Σ' Γ mfix [hag _] h _.
+    exact (structural_obligations_lookups Σ Σ' Γ mfix (answers_alike_inductive _ _ hag) h).
   - intros Σ kn md Γ mfix _ h.
     exact (structural_obligations_lookups (arities_env Σ kn md) Σ Γ mfix (answers_alike_arities Σ kn md) h).
   - intros Σ kn md md' Γ mfix h.

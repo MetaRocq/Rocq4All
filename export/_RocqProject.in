@@ -21,6 +21,7 @@ theories/LeanStringPrimitive.v
 theories/LeanStringPrimitiveTests.v
 theories/LeanTranslate.v
 theories/RelevanceSketch.v
+theories/LeanListElimination.v
 theories/LeanNorm.v
 theories/LeanNormProps.v
 theories/LeanStringComparison.v

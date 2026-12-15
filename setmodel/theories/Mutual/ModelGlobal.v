@@ -1084,11 +1084,19 @@ Proof.
   - exact (gm_prim_free _ _ _ hm).
 Qed.
 
-Lemma gm_ind_fix_interp (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
+Definition guard_solutions (Σ : global_env_ext) (g : genv)
+    (other : GuardChecker) : Type :=
+  forall Γ mfix, @fix_prems cf other Σ g Γ mfix ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
+
+Lemma gm_ind_fix_solutions (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
   genv_model Sp Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
-  ind_fix_interp (Σ, φ) g.
+  forall (other : GuardChecker), guard_solutions (Σ, φ) g other ->
+  (forall Γ defs, @cofix_guard other (Σ, φ) Γ defs -> False) ->
+  @ind_fix_interp cf other (Σ, φ) g.
 Proof.
-  intros hm wf0 e. constructor.
+  intros hm wf0 e other solve reject. constructor.
   - intros ind mdecl idecl u v args hd hinf hu hv hpf.
     destruct (gm_ind _ _ _ hm φ ind mdecl idecl u v args hd hinf hu hv hpf) as [h]. exact h.
   - intros ind mdecl idecl u v args x hd hinf hv hx.
@@ -1111,10 +1119,22 @@ Proof.
     pose proof (instance_valuation_satisfies (gcc:=gcc) (pst:=pst) Σ Σ0 φ _ u v wf0 e (gm_udecl _ _ _ hm _ _ (proj1 hd)) hu hv) as hv'.
     destruct (gm_field_prop _ _ _ hm ind mdecl idecl cdecl _ pv bs hd hne hk hv' hpv hf hbl hbs j hj hjs) as [h].
     exact h.
-  - intros Γ mfix hp. have hh := gs_fix GS (Σ, φ) g Γ mfix hp.
-    apply (fix_ok_block (Σ, φ) _ (gm_ok _ _ _ hm)); [| | | | | | | |exact hp|
+  - exact solve.
+  - intros Γ defs [_ [h _]]. exact (reject Γ defs h).
+Qed.
+
+Lemma gm_structural_solution (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
+  genv_model Sp Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  forall (other : GuardChecker) Γ mfix, @structural_prems cf other (Σ, φ) g Γ mfix ->
+    (forall obs (bf : block_facts Σ mfix obs),
+       fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)) ->
+    Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx g v γ Γ ->
+      exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
+Proof.
+  intros hm wf0 e other Γ mfix hp hh.
+    apply (fix_ok_block (gc:=other) (Σ, φ) _ (gm_ok _ _ _ hm)); [| | | | | | | |exact hp|
       intros obs bf;
-      exact (block_hyps_of (Σ, φ) _ (gm_ok _ _ _ hm) (gm_closed _ _ _ hm) (gm_uniq _ _ _ hm) (gm_recarg _ _ _ hm)
+      exact (block_hyps_of (gc:=other) (Σ, φ) _ (gm_ok _ _ _ hm) (gm_closed _ _ _ hm) (gm_uniq _ _ _ hm) (gm_recarg _ _ _ hm)
                (fun ind mdecl idecl u v args x hd hinf hu hv hx =>
                   match gm_indices Σ g φ Σ0 hm wf0 e ind mdecl idecl u v args x hd hinf hu hv hx with
                   | box h => h end)
@@ -1138,7 +1158,16 @@ Proof.
     * intros kn mdecl u v P hd _ hv hu hs j a x hx.
       destruct (gm_rec _ _ _ hm kn mdecl u v P hd φ (hS _ _ _ hv) hu hs j a x hx) as [h].
       exact h.
-  - intros Γ0 mfix0 [_ [hcg _]]. exact (gs_cofix GS _ _ _ hcg).
+Qed.
+
+Lemma gm_ind_fix_interp (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
+  genv_model Sp Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  ind_fix_interp (Σ, φ) g.
+Proof.
+  intros hm wf0 e. apply (gm_ind_fix_solutions Σ g φ Σ0 hm wf0 e gc).
+  - intros Γ mfix hp. exact (gm_structural_solution Σ g φ Σ0 hm wf0 e gc Γ mfix
+      (shape_prems _ _ _ _ hp) (gs_fix GS (Σ, φ) g Γ mfix hp)).
+  - exact (gs_cofix GS (Σ, φ)).
 Qed.
 
 Lemma gm_sound_in_par (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
@@ -1184,10 +1213,45 @@ Qed.
 Lemma fix_blocks_of_checks {cf : checker_flags} {gc : GuardChecker} {gsh : GuardShape} (Σ : global_env_ext) (g : genv) :
   kernel_fix_checks Σ.1 -> fix_blocks Σ g.
 Proof.
-  intros hk Γ mfix hp obs bf.
+  intros hk Γ mfix hp obs bf. apply shape_prems in hp.
   destruct (fix_prems_obligations_real Σ g Γ mfix hp) as [obs' ho].
   exact (hk mfix obs' _ _ _ ho (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)).
 Qed.
+
+Section Mixed.
+Context {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : @GuardCheckerCorrect cf base}.
+
+Lemma structural_solution (Σ : global_env) φ (Σ0 : global_env) :
+  env_model Σ -> @wf pc cf base Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  forall other Γ mfix, @structural_prems cf other (Σ, φ) (genv_of Σ.(declarations)) Γ mfix ->
+    Box (forall v γ, satisfies v (global_ext_constraints (Σ,φ)) ->
+      sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
+      exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys (genv_of Σ.(declarations)) v γ mfix)
+        (fix_bods (genv_of Σ.(declarations)) v γ mfix)))).
+Proof.
+  intros hm wf0 e other Γ mfix hp.
+  apply (gm_structural_solution _ (fun _ _ _ _ => I) Σ _ φ Σ0 (env_gm _ hm) wf0 e other Γ mfix hp).
+  intros obs bf. destruct (fix_prems_obligations_real _ _ _ _ hp) as [obs' ho].
+  exact (kernel_fix_checks_ok Σ mfix obs' _ _ _ ho (bf_map _ _ _ bf)
+    (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)).
+Qed.
+
+Lemma sound_in_guard (Σ : global_env) φ (Σ0 : global_env) :
+  env_model Σ -> @wf pc cf base Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  forall (other : GuardChecker), (forall Γ defs, @cofix_guard other (Σ,φ) Γ defs -> False) ->
+  guard_solutions (Σ,φ) (genv_of Σ.(declarations)) other ->
+  @sound_par cf other (Σ,φ) (genv_of Σ.(declarations)) ×
+  (forall Γ t T, @typing cf other (Σ,φ) Γ t T ->
+    PtyX (Σ,φ) (genv_of Σ.(declarations)) Γ t T).
+Proof.
+  intros hm wf0 e other reject solve.
+  pose (m := env_gm _ hm).
+  exact (model_sound_recX _ _ (gm_ok _ _ _ m) (gm_const_interp _ Σ _ φ m)
+    (gm_decl_facts _ Σ _ φ m)
+    (gm_ind_fix_solutions _ (fun _ _ _ _ => I) Σ _ φ Σ0 m wf0 e other solve reject)).
+Qed.
+End Mixed.
 
 (** A guard of the shape [GuardShape] (the structural guard, [Instance/GuardInst.v])
     provides the guard facts. *)
@@ -1206,6 +1270,18 @@ Lemma sound_in_par {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCrit
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
   sound_par (Σ, φ) (genv_of Σ.(declarations)).
 Proof. intros m. exact (gm_sound_in_par _ (fun _ _ _ _ => I) shape_guard_sound Σ (genv_of Σ.(declarations)) φ Σ0 (env_gm _ m)). Qed.
+
+Lemma sound_in_typingX {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable}
+    {gcc : GuardCheckerCorrect} {gsh : GuardShape} (Σ : global_env) φ (Σ0 : global_env) :
+  env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  forall Γ t T, (Σ, φ) ⨾ Γ ⊢ t : T -> PtyX (Σ, φ) (genv_of Σ.(declarations)) Γ t T.
+Proof.
+  intros hm wf0 e. pose (m := env_gm _ hm).
+  exact (snd (model_sound_recX _ _ (gm_ok _ _ _ m) (gm_const_interp _ Σ _ φ m)
+    (gm_decl_facts _ Σ _ φ m)
+    (gm_ind_fix_interp _ (fun _ _ _ _ => I) shape_guard_sound Σ _ φ Σ0 m wf0 e))).
+Qed.
 
 Lemma neq_negb (x y : kername) : x <> y -> negb (y == x).
 Proof. intros h. destruct (eqb_spec y x); [congruence|reflexivity]. Qed.
@@ -2457,6 +2533,7 @@ Proof.
       destruct (gm_field_prop _ _ _ IH ind m idecl cdecl _ pv bs hd' hne hk hv' hpv hfr hbl hbr j hj hjs) as [h].
       exact h.
   - intros Γ mfix hp. have hh := hfb Γ mfix hp.
+    apply shape_prems in hp.
     apply (fix_ok_block (Σa, φ) gA (gV_ok _ kn mdecl (block_base_ok _ kn _ ((gm_ok _ _ _ IH))) _ hXi));
       [exact hctorA|exact (gm_closed _ _ _ hma)|exact hbranchA| |exact (gm_single_ctors _ _ _ hma)|exact hsingle_argsA
       |exact (gm_uniq _ _ _ hma)| |exact hp|].

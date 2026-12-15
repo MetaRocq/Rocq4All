@@ -2617,6 +2617,109 @@ Definition nested_rec_body (i : xind) (env : uenv) (st : istate) (r : xrec) (ty 
     ii mb ib ty ds total prefix ni p branches) in
   mret ({| dname := binder (xrec_name r); dtype := ty; dbody := body; rarg := total - 1 |}, st).
 
+(** Optional lowering for auxiliary eliminators over Lean lists. The
+    preceding rule contraction has put the cons minor in the form
+    [minor head tail ... (self fixed tail)]. Only abstract that exact
+    final argument. Any other use of self keeps the original closure. *)
+Definition list_tail_call (self : kername) (own : Instance.t) (prefix : nat)
+    (call : term) : bool :=
+  match deapp call with
+  | (tConst k u, args) =>
+    Kername.eqb k self && Instance.eqb u own &&
+    Nat.eqb (List.length args) (S prefix) &&
+    forallb2 is_rel (map (fun j => prefix + 2 - j) (seq 0 prefix) ++ [0])%list args
+  | _ => false
+  end.
+
+Definition list_rec_name : lean_name := [NStr "List"; NStr "rec"].
+
+(** Under [ds], the last variable is the list. The cons rule is under
+    two more binders, head then tail. Lift once to insert the tail IH.
+    The motive is a fixed parameter of the exported recursor. *)
+Definition list_rec_plan (self : kername) (own : Instance.t) (ds : Env.context)
+    (result : term) (branches : list (branch term)) (element list_ty : term)
+    : option (Sort.t * list term) :=
+  let prefix := List.length ds - 1 in
+  match deapp result, branches with
+  | (tRel (S q), [tRel 0]), [nil_rule; cons_rule] =>
+    match nth_error (rev ds) (S q), deapp (bbody cons_rule) with
+    | Some md, (tRel minor, args) =>
+      match decl_type md, rev args with
+      | tProd _ _ (tSort s), tail_call :: rest =>
+        if Nat.eqb (List.length (bcontext nil_rule)) 0 &&
+           Nat.eqb (List.length (bcontext cons_rule)) 2 &&
+           list_tail_call self own prefix tail_call then
+          let motive := rel (S q) in
+          let step := tLambda (binder []) element
+            (tLambda (binder []) (lift0 1 list_ty)
+              (tLambda (binder []) (app (lift0 2 motive) [rel 0])
+                (app (rel (S minor)) (map (lift0 1) (rev rest) ++ [rel 0])%list))) in
+          let actuals := [element; motive; bbody nil_rule; step; rel 0] in
+          if existsb (nested_occurs self) actuals then None else Some (s, actuals)
+        else None
+      | _, _ => None
+      end
+    | _, _ => None
+    end
+  | _, _ => None
+  end.
+
+Fixpoint strip_rec_lambdas (n : nat) (t : term) : option term :=
+  match n, t with
+  | 0, _ => Some t
+  | S k, tLambda _ _ b => strip_rec_lambdas k b
+  | _, _ => None
+  end.
+
+(** Lean [List.{0}] has its universe erased from the Template instance.
+    Recover it from the declaration mask, just as [reference] specializes
+    [List.rec] at its motive and element levels. *)
+Definition list_element_level (li : inductive) (us : Instance.t) : option Sort.t :=
+  let u := match us with
+           | [] => Some Sort.sSProp
+           | [u] => Some (Sort.sType u)
+           | _ => None
+           end in
+  match u with
+  | Some s =>
+    if Nat.eqb (inductive_ind li) 0 &&
+       Kername.eqb (inductive_mind li) (kn [NStr "List"] (sort_mask [s]))
+    then Some s else None
+  | None => None
+  end.
+
+Definition nested_list_rec_body (mask : N) (i : xind) (env : uenv)
+    (st : istate) (r : xrec) (ty : term) : M (def term * istate) :=
+  mlet (d, st) := nested_rec_body i env st r ty in
+  let original := mret (d, st) in
+  let '(ds, result) := products ty in
+  let self := kn_rec (xrec_name r) mask in
+  match strip_rec_lambdas (List.length ds) (dbody d), rev ds with
+  | Some (tCase ci _ (tRel 0) branches), major :: _ =>
+    let list_ty := lift0 1 (decl_type major) in
+    match deapp list_ty with
+    | (tInd li us, [element]) =>
+      match list_element_level li us with
+      | None => original
+      | Some level =>
+        if Nat.eqb (ci_npar ci) 1 &&
+           negb (name_eqb (xrec_name r) (nested_rec_name (xi_name i) 0)) then
+          mlet own := mlift (instance_of (map snd env)) in
+          match list_rec_plan self own ds result branches element list_ty,
+                symbol_of list_rec_name with
+          | Some (s, actuals), IOk (SymR _ _) =>
+            mlet (rect, st) := reference st list_rec_name [s; level] in
+            mret ({| dname := dname d; dtype := ty;
+                     dbody := lambdas ds (app rect actuals); rarg := rarg d |}, st)
+          | _, _ => original
+          end
+        else original
+      end
+    | _ => original
+    end
+  | _, _ => original
+  end.
+
 (** Emit recursive container helpers before eta-record wrappers. Closing an
     Array wrapper as the outermost Bekic fixpoint would recurse on an eta
     record, which the kernel correctly forbids. Completed helpers are ordinary

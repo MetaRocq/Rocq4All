@@ -1,0 +1,5 @@
+library,version,source,checked,constants,parse_s,setup_s,translation_s,setup_translation_s,check_s,wall_s,peak_GiB,workers,verdict,fallback
+cslib,previous,409596,430894,426376,98.186,,,479.555,1349.343,1927.44,13.063583,1,ACCEPT,0
+cslib,delta,409596,430894,426376,94.274,45.3,304.567,349.867,744.476,1188.95,13.001656,1,ACCEPT,0
+mathlib,previous,731671,763613,756322,196.164,,,1270.56,4629.366,6096.0,34.807526,1,ACCEPT,0
+mathlib,delta,731671,763613,756322,226.962,132.203,850.244,982.447,2063.259,3273.25,30.534752,1,ACCEPT,0

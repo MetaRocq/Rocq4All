@@ -10,10 +10,6 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICFixShap
      PCUICStructuralGuard PCUICGuardCorrectProofs.
 Import FixShape.
 
-Lemma answers_alike_inductive Σ Σ' :
-  inductive_lookup_agree Σ Σ' -> answers_alike Σ Σ' lookup_ind.
-Proof. intros hlook kn m hl _. rw /lookup_ind (hlook _ _ hl) hl //. Qed.
-
 #[export] Instance structural_guard_body_stable {cf : checker_flags} :
   @GuardBodyStable cf structural_guard_checker.
 Proof.

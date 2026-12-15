@@ -380,3 +380,9 @@ theories/Nested/Pipeline/NestedMvpBornN5.v
 theories/Nested/ModelNestedEnv.v
 theories/Nested/NestedConsistency.v
 theories/Nested/NestedEnvConsistency.v
+
+theories/Guard/ModelNestedFix.v
+theories/Guard/ModelNestedListFix.v
+theories/Guard/ModelGuardedCalls.v
+theories/Guard/RecursorFamily.v
+theories/Guard/RecursorListPlan.v

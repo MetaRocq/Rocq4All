@@ -2056,8 +2056,8 @@ Section FixType.
 End FixType.
 (** ** The closed types of the obligations satisfy [headok] *)
 
-Lemma fix_prems_obligations_headok {cf : checker_flags} {gc : GuardChecker} {gsh : GuardShape} (Σ : global_env_ext) (g : genv) Γ mfix obs :
-  fix_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
+Lemma fix_prems_obligations_headok {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv) Γ mfix obs :
+  structural_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
   forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
   All (fun ob => Box (headok g v γ (ob_pi ob))) obs.
 Proof.
@@ -2109,7 +2109,7 @@ Proof.
 Qed.
 
 Lemma fix_prems_case {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv) Γ mfix k d sh :
-  fix_prems Σ g Γ mfix -> nth_error mfix k = Some d -> shape_facts Σ d sh ->
+  structural_prems Σ g Γ mfix -> nth_error mfix k = Some d -> shape_facts Σ d sh ->
   ∑ mdecl idecl, declared_inductive Σ sh.(FixShape.fs_ind) mdecl idecl ×
     consistent_instance_ext Σ mdecl.(ind_universes) sh.(FixShape.fs_p).(puinst) ×
     is_allowed_ind_elimination idecl.(ind_kelim) sh.(FixShape.fs_p).(psort).
@@ -2199,9 +2199,9 @@ Qed.
 
 (** A recursor-shaped block recurses on a [Finite] block whose types
     eliminate into [SProp]. *)
-Lemma block_facts_finite {cf : checker_flags} {gc : GuardChecker} {gsh : GuardShape} (Σ : global_env_ext) (g : genv) Γ mfix obs
+Lemma block_facts_finite {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv) Γ mfix obs
   (bf : block_facts Σ mfix obs) :
-  fix_prems Σ g Γ mfix -> check_recursivity_kind (lookup_env Σ) (bf_kn _ _ _ bf) Finite.
+  structural_prems Σ g Γ mfix -> check_recursivity_kind (lookup_env Σ) (bf_kn _ _ _ bf) Finite.
 Proof.
   intros hp. destruct (fix_prems_obligations_real Σ g Γ mfix hp) as [obs' ho].
   have hs := bf_map _ _ _ bf. have hkn := bf_kn_eq _ _ _ bf.
@@ -2212,7 +2212,7 @@ Qed.
 
 (** A recursor-shaped block with the block hypotheses and a motive has a
     unique solution. *)
-Theorem fix_ok_block {cf : checker_flags} {gc : GuardChecker} {gsh : GuardShape} (Σ : global_env_ext) (g : genv) (hg : genv_ok g)
+Theorem fix_ok_block {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv) (hg : genv_ok g)
   (hctor : forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args)
   (hclosed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
@@ -2247,7 +2247,7 @@ Theorem fix_ok_block {cf : checker_flags} {gc : GuardChecker} {gsh : GuardShape}
     rec_step g kn mdecl u v P ->
     forall j a x, x ∈ g.(g_ind) {| inductive_mind := kn; inductive_ind := j |} u v a -> P j a x)
   Γ mfix :
-  fix_prems Σ g Γ mfix ->
+  structural_prems Σ g Γ mfix ->
   (forall obs (bf : block_facts Σ mfix obs),
      block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
      block_motive mfix (bf_shapes _ _ _ bf)) ->
@@ -2280,8 +2280,8 @@ Proof.
     subst mdecl. split; [exact hcons|]. intros idecl' hi. rw (proj2 hd) in hi. injection hi as <-. exact hel. }
   constructor. intros v γ hv hγ.
   have hrec' := fun P hs => hrec _ _ _ v P (lookup_global_Some_if_In _ _ _ (bf_lookup _ _ _ bf))
-    (block_facts_finite (gsh:=gsh) Σ g Γ mfix obs bf hp) hv (bh_u0len _ _ _ _ _ _ _ bh) hs.
-  have hobm := fix_prems_obligations (gsh:=gsh) Σ g Γ mfix obs hp ho v γ hv hγ.
+    (block_facts_finite Σ g Γ mfix obs bf hp) hv (bh_u0len _ _ _ _ _ _ _ bh) hs.
+  have hobm := fix_prems_obligations Σ g Γ mfix obs hp ho v γ hv hγ.
   destruct hmot as [hprop|hrelm].
   - exact (fix_ok_prop Σ g hg hctor hclosed mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) obs
              (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf) (bf_defs _ _ _ bf) Δf hfixed
@@ -2485,7 +2485,7 @@ Proof.
 Qed.
 
 Section Checks.
-  Context {cf : checker_flags} {gc : GuardChecker} {gsh : GuardShape} (Σ : global_env_ext) (g : genv) (hg : genv_ok g).
+  Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (g : genv) (hg : genv_ok g).
   Context (hclosed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
     ind_closed (declared_name Σ) mdecl idecl).
   Context (huniq : forall kn m m', declared_minductive Σ kn m -> declared_minductive Σ kn m' -> m = m').
@@ -2520,7 +2520,7 @@ Section Checks.
 
   (** The matches of the definitions, at the block's inductive. *)
   Lemma block_case_facts Γ mfix obs (bf : block_facts Σ mfix obs) :
-    fix_prems Σ g Γ mfix ->
+    structural_prems Σ g Γ mfix ->
     forall k sh, nth_error (bf_shapes _ _ _ bf) k = Some sh ->
     consistent_instance_ext Σ (bf_mdecl _ _ _ bf).(ind_universes) sh.(FixShape.fs_p).(puinst) ×
     (forall idecl, nth_error (bf_mdecl _ _ _ bf).(ind_bodies) sh.(FixShape.fs_ind).(inductive_ind) = Some idecl ->
@@ -2539,7 +2539,7 @@ Section Checks.
       ([fix_obligations_sorted_prods], [fix_obligations_propositional],
       [def_shape_checks], [fix_obligations_shapes]). *)
   Theorem block_hyps_of Γ mfix obs (bf : block_facts Σ mfix obs) :
-    fix_prems Σ g Γ mfix ->
+    structural_prems Σ g Γ mfix ->
     fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ->
     block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
     block_motive mfix (bf_shapes _ _ _ bf).

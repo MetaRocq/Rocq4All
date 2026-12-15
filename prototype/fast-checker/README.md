@@ -234,3 +234,129 @@ worker has no correctness proof.
 `ROCQ4ALL_PROGRESS_FILE` enables per-declaration JSONL progress.
 `ROCQ4ALL_FAST_LOG` records outcomes and fast and fallback times for
 ordinary constants. Neither setting changes the checking result.
+
+## Structural recursion checks
+
+To enable the extracted structural guard, rebuild the pipeline under the
+repository's configured Rocq switch and build the native worker as follows.
+
+```sh
+make pipeline
+FAST_CHECKER_STRUCTURAL_GUARD=1 FAST_CHECKER_TESTS=1 \
+FAST_CHECKER_CARRY_INDEX=1 FAST_CHECKER_LN_INFERENCE=1 FAST_CHECKER_LN_CUMUL=1 \
+  prototype/fast-checker/build.sh /tmp/guarded-checker
+ulimit -s unlimited
+OCAMLRUNPARAM=o=120 /tmp/guarded-checker/fast_checker --lean --template-first INPUT.ndjson
+```
+
+The guarded build only accepts Template-first invocations. It passes
+the extracted nested structural guard to the existing recursive guard for
+both inductives and constants. It reports direct successes, nested successes
+and rejections on stderr. The default build keeps its original shape checks.
+
+Guarded builds contract the leading lambdas of ordinary, nested and mutual
+recursor rules using the extracted `TemplateDeltaHeights.beta_apply`.
+This exposes recursive calls to the direct structural check before closing
+recursive references. To test the guard with the previous translation,
+also set `FAST_CHECKER_CONTRACT_RECURSORS=0` at build time. In this
+diagnostic mode the nested guard rejects `Acc.rec` in `ClosedCertificates`.
+The guard cannot establish descent through the applied functional field
+in the uncontracted rule. The tests check that exact rejection and require
+the contracted build to accept the same declaration.
+
+The [CSLib and Mathlib measurements](../../tools/benchmarks/optimized-replay-20261214/structural-guard/README.md)
+describe the experimental benchmark driver. A
+[Rocq counterexample](../../safechecker/theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuardBoundary.v)
+shows that a block accepted only by the nested check can fail the current
+PCUIC structural typing rule. See the [formal results](../../safechecker/theories/README.md#structural-template-guards)
+for the scope of the guard guarantees.
+
+### Reuse List.rec for nested inductives
+
+For an experimental build, add `FAST_CHECKER_LIST_ELIMINATION=1` to the
+guarded build above. This option requires recursor contraction. Rebuild the
+pipeline first to extract the new definitions. The default is off.
+
+The translator recognizes a two-branch auxiliary over `List`. It checks that
+the last argument of the cons minor calls that same auxiliary at the same
+universe instance, with the original fixed arguments and the list tail.
+It replaces that call with the step's induction hypothesis and passes the
+step to the existing dependent `List.rec`. Public auxiliary names and types
+are retained. The same rule works when an array wrapper projects out a list.
+Other containers and unrecognized rules keep the existing closure algorithm.
+
+The [extracted guard](../../safechecker/theories/template-typechecker/GuardChecker/TemplateDirectListGuard.v)
+tries the original structural check first (`direct`). If it fails, a
+second check follows lambdas, projections, verified unit thunks,
+constructor cases and recognized list folds. Every member must pass. A
+block that also passes with head propagation disabled counts as `case`.
+This includes ordinary cases on `Option` and `Except`. A block that needs
+the list callback rule counts as `list`. If both checks fail, this build
+rejects the block. The general nested guard is disabled in this mode.
+
+A local singleton fixpoint must be fully applied through its major argument.
+The guard checks its own recursion separately from calls into the enclosing
+block. The second traversal only transfers the major argument's mark.
+The local context bounds references beyond the block.
+
+A field of function type can return the unchanged major, even at full
+arity. The extra traversal allows a call through a projection only when
+the record's sole field has type `U → A`, with `A` its sole parameter
+and `U` a verified unit type. The argument must be a local variable.
+`NestedThunk` exercises Lean's transparent `Unit` alias for `PUnit`.
+
+The shared fold recognizer reads the completed constant declaration. It checks the
+transparent fixpoint's recursive argument, match, nil and cons bodies, and
+how the callback and recursive call are applied. Only a three-lambda step of
+a recognized fold receives the head's field information. Both cons fields
+must have ordinary subterm marks. The tail and
+induction hypothesis start with unknown provenance. The `plans` and `steps` counters
+report matching translation plans and uses of the recognized head with a
+strict origin. The latter can include repeated checks.
+
+With `FAST_CHECKER_TESTS=1`, the tests check the public list and array
+recursors, open equations, an intentionally wrong cons equation and the
+universe-zero specialization with Type and Prop motives. The `ListFold`
+and `NestedMutual` tests require zero nested guard calls. `NestedCases`
+requires two `case` successes, no list or nested successes, and all four
+constructor equations.
+
+[Translation lemmas](../../export/theories/LeanListElimination.v) check exact
+tail arguments and absence of self references in the plan.
+The [operational proof](../../safechecker/theories/template-typechecker/GuardChecker/TemplateListEliminationSoundness.v)
+connects successful translation to the original open branch equations.
+The [callback proof](../../safechecker/theories/template-typechecker/GuardChecker/TemplateListGuardSoundness.v)
+establishes strict descent for recursive calls on the visited head and
+other supported paths through constructor values. See the
+[proof scope](../../safechecker/theories/README.md#list-elimination)
+for the hypotheses and the remaining PCUIC typing issue.
+
+### Mixed guard on Template syntax
+
+Rebuild the extraction after compiling [TemplateMixedGuard.v](../../safechecker/theories/template-typechecker/GuardChecker/TemplateMixedGuard.v).
+Keep the list translation fixed when comparing the guards. The two
+optional builds below require structural checking and contracted recursors.
+
+```sh
+export FAST_CHECKER_STRUCTURAL_GUARD=1 FAST_CHECKER_CONTRACT_RECURSORS=1
+export FAST_CHECKER_LIST_ELIMINATION=1 FAST_CHECKER_TESTS=1
+FAST_CHECKER_MIXED_GUARD=enforce bash prototype/fast-checker/build.sh /tmp/mixed
+FAST_CHECKER_MIXED_GUARD=audit bash prototype/fast-checker/build.sh /tmp/coverage
+```
+
+Both modes use `--lean --template-first`. In `enforce` mode the extracted
+mixed guard decides acceptance. The structural check runs first. For
+other blocks a direct check follows constructor fields and verified
+list callbacks, using the local context length to bound outer references.
+
+* `direct` counts structural successes.
+* `case` and `list` count certified constructor paths and list callbacks.
+* `rejected` sums `pending` and `unsupported`. A pending block matches
+  the Rose/List skeleton but lacks both an independent descent certificate
+  and the PCUIC annotations needed to establish its obligations.
+
+In `audit` mode the strict guard decides acceptance and both guards run.
+The default `off` leaves the build unchanged.
+
+The [set-model proof](../../setmodel/README.md#template-syntax) explains
+the difference between the guard premise and the annotation obligations.
