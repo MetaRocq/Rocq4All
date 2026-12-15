@@ -4,5 +4,7 @@ From Stdlib Require Import Extraction ExtrOcamlBasic ExtrOcamlNatInt ExtrOcamlZI
 Extract Inlined Constant PeanoNat.Nat.max => "Stdlib.max".
 Extract Inlined Constant BinInt.Z.ltb => "( < )".
 Extract Inlined Constant BinInt.Z.eqb => "( = )".
+Extract Inlined Constant Datatypes.length => "Stdlib.List.length".
+Extract Inlined Constant List.nth_error => "Stdlib.List.nth_opt".
 Set Extraction Output Directory "extracted_recent".
-Extraction "ln_replay_policy.ml" replay retain at_capacity last_lookup matches registration_matches word_cutoff cover chain.
+Extraction "ln_replay_policy.ml" replay retain at_capacity last_lookup matches registration_matches word_cutoff cover chain outer_lookup small_index.

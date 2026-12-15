@@ -63,6 +63,9 @@ Extract Constant UntypedOpaqueConversion.argument_share =>
 From MetaRocq.SafeChecker Require TemplateLNNatShortcut.
 From MetaRocq.SafeChecker Require TemplateLNSameHeadShortcut.
 From MetaRocq.SafeChecker Require TemplateLNKernelReadback.
+(* LNReplayInstances.outside_name_lookup_exact identifies the separately
+   extracted offset traversal with lookup, including zero and overflow. *)
+Extract Constant TemplateLNKernelReadback.TemplateLNKernelReadback.lookup => "Ln_renaming_memo.lookup".
 From MetaRocq.SafeChecker Require TemplateLNKernelSubstitution.
 (* LNHeadReplay.replay justifies repeating a completed ordinary reduction
    when all observations of the source execution agree. The native hooks

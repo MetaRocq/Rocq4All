@@ -16475,6 +16475,40 @@ exit. `ROCQ4ALL_LN_INNER_MEMO=0` disables the table and
 existing native identity, immutability and single-threaded scope
 conventions.
 
+## Machine indices in the LN runtime
+
+The checker keeps unary natural numbers in the syntax and the kernel.
+Only the small, separately extracted replay policy uses machine arithmetic
+for indices. The following correspondences matter at the native boundary.
+
+* `LNReplayInstances.outside_name_lookup_exact` identifies the result of
+  `LNReplayPolicy.outer_lookup` with kernel lookup. The name stays unary.
+  Consuming one list cell per successor gives a suffix whose length is
+  the offset from the head. Zero and names past the end both fail.
+  The native implementation uses OCaml list length and zero-based
+  `List.nth_opt` on an actual list, so no arbitrary unary name is converted
+  to a machine integer.
+* The typed transformation supplies a shared table for lengths 0 to 1,024.
+  Slot zero holds `O` and every following slot holds the successor of its
+  predecessor. `LNReplayPolicy.shared_length_exact` uses that invariant.
+  Larger lengths still use the original recursive implementation.
+* The existing relative-node bound counts successors from one and saturates
+  to `max_int` above 1,048,576. The direct table retains at most 1,024 nodes,
+  for indices 0 to 1,023. `rel_bound_spec` and `small_rel_exact` justify its
+  key. Misses and larger bounds use the exact interner. Each node still
+  stores the full unary index.
+* Inner requests hash the declaration-scoped context ID. IDs may
+  distinguish structurally equal contexts. The original complete
+  `same_encoded_context` comparison remains in the hit test after the ID
+  filter, along with the other inputs.
+
+The native table construction, immutability of retained syntax, agreement
+of the support counter with `rel_bound`, and the implementations of list
+length and indexing remain trusted. `ROCQ4ALL_NATIVE_INDICES=0` selects
+the previous paths. `ROCQ4ALL_NATIVE_INDICES=check` compares table results
+and LN lookups to the original operations. Inner memo hits retain the
+existing WHNF verification mode.
+
 ## Replaying ordinary LN head reductions across local contexts
 
 `pipeline/LNHeadReplay.v` proves that a trace of ordinary head steps

@@ -9,6 +9,20 @@ let na={BasicAst.binder_name=BasicAst.Rocq_nAnon;binder_relevance=BasicAst.Relev
 let sort=Ast.cached_Rocq_tSort Universes.Sort.type1
 let rel n=Ast.cached_Rocq_tRel(nat n)
 let ()=
+ let enabled = Sys.getenv_opt "ROCQ4ALL_NATIVE_INDICES" <> Some "0" in
+ Stdlib.List.iter (fun i ->
+   let xs = Stdlib.List.init i Fun.id in
+   let size = Datatypes.length xs in
+   check "shared length preserves unary value" (size = nat i);
+   if enabled && i <= 1024 then
+     check "shared length across element types" (size == Datatypes.length (Stdlib.List.map string_of_int xs));
+   match rel i with
+   | Rocq_tRel (_, _, j) as term ->
+       check "relative index preserved" (j = nat i);
+       if enabled && i < 1024 then check "relative node reused" (term == rel i)
+   | _ -> check "expected relative index" false)
+   [0; 1; 2; 511; 1022; 1023; 1024; 1025; 2048];
+ check "saturated bound is outside direct slots" (not (Ln_replay_policy.small_index 1024 max_int));
  let deep = rel 1024 and next = rel 1025 in
  check "deep binder indices use distinct buckets" (cached_hash deep <> cached_hash next);
  check "deep binder hash is stable" (cached_hash deep = cached_hash (rel 1024));

@@ -175,7 +175,32 @@ let check_head_replay () =
     request ~subject:zero [] false nested zero;
     request ~subject:zero [] false nested zero)
 
+let check_native_indices () =
+  let module K = TemplateLNKernelReadback.TemplateLNKernelReadback in
+  let module M = Ln_inner_memo in
+  let rec nat n = if n = 0 then Datatypes.O else Datatypes.S (nat (n - 1)) in
+  Stdlib.List.iter (fun size ->
+    let ctx = Stdlib.List.init size (fun i ->
+      {declaration with decl_body = Some (raw (nat (i mod 8)))}) in
+    (* A repeated body must not hide an off-by-one error. Check the
+       identity of the entire declaration returned for each name. *)
+    for i = 0 to size + 2 do
+      match K.lookup ctx (nat i) with
+      | None -> check (i = 0 || i > size)
+      | Some d -> check (i > 0 && i <= size && d == Stdlib.List.nth ctx (size-i))
+    done) [0; 1; 2; 31; 1024; 1025];
+  let policy = Obj.repr environment in
+  let a = M.Key.{ guard=policy; environment=0; fuel=Datatypes.O;
+    unfolds=policy; valid_sort=policy; valid_instance=policy; kind=M.Exposure;
+    context_key=1; context=[declaration]; left=one; right=one } in
+  let b = {a with context=[{declaration with decl_body=Some one}]} in
+  check (M.Key.hash a = M.Key.hash b);
+  check (not (M.Key.equal a b));
+  check (not (M.Key.equal a {a with context_key=2}));
+  check (M.Key.equal a {a with context=[{declaration with decl_type=zero}]})
+
 let () =
+  check_native_indices ();
   check_head_replay ();
   check_registration_producers ();
   check_registration_prefix ();

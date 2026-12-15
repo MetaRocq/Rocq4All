@@ -250,3 +250,7 @@ Proof.
   intro H. rewrite <- TemplateSyntaxSummary.syntax_summary_exact.
   unfold TemplateSyntaxSummary.summary_check. now rewrite H.
 Qed.
+
+Lemma outside_name_lookup_exact (ctx : K.context) name :
+  outer_lookup (Nat.eqb 0) Nat.pred ctx name = K.lookup ctx name.
+Proof. apply outer_lookup_exact. Qed.

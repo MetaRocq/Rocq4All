@@ -170,9 +170,26 @@ let cached_intern_exact node =
    successor chain exceeds the traversal limit. Reuse the support bound
    computed for this node. Saturated bounds can still collide, as usual
    the interner checks the complete index before reusing a node. *)
+let cached_index_mode = Sys.getenv_opt "ROCQ4ALL_NATIVE_INDICES"
+let cached_small_rels = Array.make 1025 None
 let cached_Rocq_tRel x =
   let bound = cached_syntax_rel 1 x in
-  cached_intern_exact (Rocq_tRel (hash_mix 1 bound, cached_pack_summary bound 0, x))
+  let intern () =
+    cached_intern_exact (Rocq_tRel (hash_mix 1 bound, cached_pack_summary bound 0, x)) in
+  (* The bound is index + 1 or max_int. Only exact bounds fit the
+     table (LNReplayPolicy.small_rel_exact). No other nodes are held. *)
+  if cached_index_mode = Some "0" ||
+     not (Ln_replay_policy.small_index (Array.length cached_small_rels - 1) bound)
+  then intern ()
+  else match cached_small_rels.(bound) with
+  | Some node ->
+      if cached_index_mode = Some "check" && node <> intern () then
+        failwith "native relative index mismatch";
+      node
+  | None ->
+      let node = intern () in
+      cached_small_rels.(bound) <- Some node;
+      node
 
 let cached_Rocq_tVar x = cached_intern_exact ( Rocq_tVar(hash_mix 2(hash_meta x),cached_pack_summary 0 0,x))
 
