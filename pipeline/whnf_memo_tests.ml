@@ -113,7 +113,70 @@ let check_registration_prefix () =
   check (!Memo.active = None);
   ignore (accept cache [] mono (fun () -> request [] false))
 
+let check_head_replay () =
+  let module Memo = Ln_head_memo in
+  let module H = TemplateLNKernelSubstitution.TemplateLNKernelSubstitution in
+  let open BasicAst in
+  let open TemplateBasicAst in
+  let enabled = Memo.mode <> Some "0" in
+  let audit = Memo.mode = Some "check" || !Whnf_memo.check in
+  let unfolds _ = true in
+  let binding = { declaration with decl_body = Some zero } in
+  let hidden = { binding with decl_name = { name with binder_relevance = Irrelevant } } in
+  let changed = { binding with decl_body = Some one } in
+  let request ?(ds=environment) ?(us=universes) ?(policy=unfolds)
+      ?(rel=Relevant) ?(subject=one) ctx hit run expected =
+    let fresh = ref false in
+    let reference = { (Partial.p_ret expected) with
+      Partial.value = (fun _ -> fresh := true; run ()) } in
+    let p = Memo.share ds us policy ctx rel subject reference in
+    check (p.Partial.value (Obj.repr ()) == expected);
+    check (!fresh = (not hit || not enabled || audit)) in
+  let local ctx hit expected =
+    request ctx hit (fun () ->
+      Stdlib.Option.value ~default:one (H.contract_local ctx Relevant one)) expected in
+  local [] false one;
+  Whnf_memo.with_scope (fun () ->
+    local [] false one;
+    local [binding] false zero;
+    (* The oldest binder keeps name 1. Its type and unused newer binders
+       play no role in this reduction. *)
+    local [changed; {binding with decl_type=one}] true zero;
+    local [hidden] false one;
+    local [declaration] true one;
+    local [binding] false zero;
+    let read () = ignore (Memo.lookup [binding] (Datatypes.S Datatypes.O)); zero in
+    request ~ds:(ref 0) [binding] false read zero;
+    request ~us:(ref 0) [binding] false read zero;
+    request ~policy:(fun _ -> false) [binding] false read zero;
+    request ~rel:Irrelevant [binding] false (fun () -> one) one;
+    Whnf_memo.with_graph (ref 0) (fun () -> local [binding] false zero);
+    local [binding] true zero;
+    let sized ctx hit result =
+      request ~subject:zero ctx hit (fun () ->
+        ignore (Memo.size (Stdlib.List.length ctx)); result) result in
+    sized [] false zero;
+    sized [binding] false one;
+    sized [hidden] true one;
+    (try
+       request ~subject:zero [] false (fun () -> raise Exit) zero;
+       check false
+     with Exit -> ());
+    check (!Memo.recording = None);
+    sized [] false zero);
+  check (Memo.Keys.length Memo.entries = 0);
+  Whnf_memo.with_scope (fun () ->
+    let many () =
+      for _ = 1 to 65 do ignore (Memo.lookup [] Datatypes.O) done;
+      one in
+    request [] false many one;
+    local [] false one;
+    let nested () = local [] false one; zero in
+    request ~subject:zero [] false nested zero;
+    request ~subject:zero [] false nested zero)
+
 let () =
+  check_head_replay ();
   check_registration_producers ();
   check_registration_prefix ();
   (* Outside a declaration scope the hook is the reference. *)

@@ -37,7 +37,7 @@ ifeq '$(METAROCQ_CONFIG)' 'local'
 endif
 
 PKGS := rocq-runtime.kernel,unix,zarith
-SHELL_ML := whnf_evidence.ml whnf_memo.ml argument_memo.ml ln_comparison_memo.ml ln_declaration_memo.ml ln_argument_memo.ml ln_renaming_memo.ml ln_inner_memo.ml oracle_memo.ml oracle_registration_memo.ml context_evidence.ml context_prefix.ml declaration_progress.ml declaration_progress.mli numeral_candidate_cache.ml numeral_candidate_cache.mli lean_name_key_cache.ml lean_name_key_cache.mli lean_symbol_index.ml lean_symbol_index.mli lean_done_index.ml environment_preparation_cache.ml syntax_sharing.ml declaration_index_cache.ml byte_string.ml lean_string_runtime.ml natlit_glue.ml shell.ml lean_compact.ml lean_universe_masks.ml template_first.ml main.ml export_tests.ml
+SHELL_ML := whnf_evidence.ml whnf_memo.ml argument_memo.ml ln_comparison_memo.ml ln_declaration_memo.ml ln_argument_memo.ml ln_renaming_memo.ml ln_inner_memo.ml ln_head_memo.ml oracle_memo.ml oracle_registration_memo.ml context_evidence.ml context_prefix.ml declaration_progress.ml declaration_progress.mli numeral_candidate_cache.ml numeral_candidate_cache.mli lean_name_key_cache.ml lean_name_key_cache.mli lean_symbol_index.ml lean_symbol_index.mli lean_done_index.ml environment_preparation_cache.ml syntax_sharing.ml declaration_index_cache.ml byte_string.ml lean_string_runtime.ml natlit_glue.ml shell.ml lean_compact.ml lean_universe_masks.ml template_first.ml main.ml export_tests.ml
 
 all: checker.exe export_tests.exe
 
@@ -65,6 +65,9 @@ cache_term_hashes.exe: cache_term_hashes.ml
 RecentIntern.vo LNReplayPolicy.vo: %.vo: %.v
 	rocq compile -R . MetaRocq.Pipeline $<
 
+LNHeadReplay.vo: LNHeadReplay.v ../safechecker/theories/template-typechecker/TemplateLNKernelSubstitution.vo
+	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline $<
+
 LNReplayInstances.vo: LNReplayInstances.v LNReplayPolicy.vo ../safechecker/theories/template-typechecker/TemplateLNKernelTyping.vo
 	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline $<
 
@@ -74,7 +77,7 @@ extracted_recent/.stamp: RecentInternExtract.v RecentIntern.vo LNReplayExtract.v
 	rocq compile -R . MetaRocq.Pipeline LNReplayExtract.v
 	touch $@
 
-_build/.stamp: LNReplayInstances.vo extracted_recent/.stamp extracted/.stamp $(SHELL_ML) hoist_bytestring_literals.exe cache_term_hashes.exe term_hash_helpers.ml.inc prepare_term_test.py
+_build/.stamp: LNHeadReplay.vo LNReplayInstances.vo extracted_recent/.stamp extracted/.stamp $(SHELL_ML) hoist_bytestring_literals.exe cache_term_hashes.exe term_hash_helpers.ml.inc prepare_term_test.py
 	rm -rf _build && mkdir -p _build
 	cp extracted/*.ml extracted/*.mli extracted_recent/*.ml extracted_recent/*.mli $(SHELL_ML) _build/
 	./hoist_bytestring_literals.exe _build/TemplateNat*.ml _build/TemplateLN*Shortcut*.ml

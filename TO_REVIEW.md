@@ -16475,6 +16475,38 @@ exit. `ROCQ4ALL_LN_INNER_MEMO=0` disables the table and
 existing native identity, immutability and single-threaded scope
 conventions.
 
+## Replaying ordinary LN head reductions across local contexts
+
+`pipeline/LNHeadReplay.v` proves that a trace of ordinary head steps
+including the final failed contraction determines the same residual
+in any destination context satisfying the recorded reads. The proof
+covers application heads, selected fixpoint and quotient arguments,
+cases and projection receivers. It uses `step_receivers_agrees` to
+connect the depth-indexed specification to the actual structural
+descent. Singleton guards, their comparisons and continuations still
+run under the destination context.
+
+The extraction boundary is `TemplateLNKernelSubstitution.share_head`,
+`head_lookup` and `head_size`. The native table in
+`pipeline/ln_head_memo.ml` must observe every read while forcing a
+completed reference computation. A free name is looked up again in the
+destination. Its relevant body must be physically identical, or both
+lookups must decline unfolding. The latter includes missing names,
+assumptions and irrelevant declarations. Context lengths must agree
+when encoding a global body or inspecting a case. Any new source of
+context dependence in ordinary head reduction needs corresponding
+instrumentation and a review of the trace proof.
+
+Only relevant requests are eligible. The table checks physical
+subject, unfolding predicate, declarations, universe comparison and
+staging identity within a single declaration. A nested call invalidates
+the outer recording. Exceptions restore the recording state. A trace
+longer than 64 local reads is discarded and the table is cleared at
+65,536 entries. These native checks rely on immutable inputs and
+single-threaded execution. Set `ROCQ4ALL_LN_HEAD_MEMO=0` to disable
+replay, `ROCQ4ALL_LN_HEAD_MEMO=check` to recompute each hit, or
+`ROCQ4ALL_LN_HEAD_MEMO_STATS=1` for counters.
+
 ## Proof of recent-node reuse in the native interner
 
 The checker extracts the slot function and the hit, fallback, insertion and

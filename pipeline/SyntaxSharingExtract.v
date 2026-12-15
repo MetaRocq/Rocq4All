@@ -63,6 +63,13 @@ Extract Constant UntypedOpaqueConversion.argument_share =>
 From MetaRocq.SafeChecker Require TemplateLNNatShortcut.
 From MetaRocq.SafeChecker Require TemplateLNSameHeadShortcut.
 From MetaRocq.SafeChecker Require TemplateLNKernelReadback.
+From MetaRocq.SafeChecker Require TemplateLNKernelSubstitution.
+(* LNHeadReplay.replay justifies repeating a completed ordinary reduction
+   when all observations of the source execution agree. The native hooks
+   record those observations while the reference partial value is forced. *)
+Extract Constant TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.head_lookup => "Ln_head_memo.lookup".
+Extract Constant TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.head_size => "Ln_head_memo.size".
+Extract Constant TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.share_head => "Ln_head_memo.share".
 Extract Constant TemplateLNKernelReadback.TemplateLNKernelReadback.with_renaming => "Ln_renaming_memo.with_renaming".
 Extract Constant TemplateLNKernelReadback.TemplateLNKernelReadback.share_renaming => "Ln_renaming_memo.share".
 Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluation_cache => "Ln_argument_memo.evaluation_cache".
