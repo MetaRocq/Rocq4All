@@ -51,7 +51,7 @@ jobs:
           cp site/style.css _site/
 
       - name: Upload the site
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
 
   deploy:
     needs: build
