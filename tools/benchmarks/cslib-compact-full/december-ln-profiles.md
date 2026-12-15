@@ -213,3 +213,252 @@ concurrently on separate cores for part of the test.
 These selected cases do not estimate a whole-library speedup. The experiment
 keeps the unary AST representation and measures targeted use of integer
 indices and sharing. No global change to the extraction of `nat` was needed.
+
+## Native indices in the certified checker
+
+The four changes above are available together in `f2e7f503a`.
+The [native assumptions and correspondence proofs](../../../TO_REVIEW.md#machine-indices-in-the-ln-runtime)
+cover lookup from the outside of an LN context, shared unary lengths
+and the exact range of the relative-node table. An inner request still
+needs the full context comparison after its integer ID matches.
+
+The following measurements used the resulting archive on CPU 28 with
+`ROCQ4ALL_NATIVE_INDICES` set to 0, 1, 1, 0 in that order. The full
+replays and other checks ran concurrently on separate cores. Each of the
+2,005 original declarations matched its reference view on every pass.
+Times are mean seconds for checking the indicated proof or window.
+
+| Position | Disabled | Enabled | Change in time |
+|---|---:|---:|---:|
+| 271281 | 45.131 | 39.544 | −12.4% |
+| 93180 | 15.842 | 13.374 | −15.6% |
+| 454002 | 13.230 | 12.003 | −9.3% |
+| 361391 | 16.705 | 20.406 | +22.2% |
+| 78675 | 23.682 | 22.286 | −5.9% |
+| 174608–175607 | 39.614 | 37.945 | −4.2% |
+| 189000–189999 | 5.434 | 5.404 | −0.6% |
+
+The two enabled times at 361391 were 16.011 and 24.800 seconds. At
+271281 cumulative OCaml allocations fell from 62.06 to 38.98 GB.
+Verification mode recomputes lengths, node lookups and binder lookups.
+At 271281 this diagnostic hit the 60-second limit twice while comparing
+unary lengths with OCaml's polymorphic comparison. The verification-only
+change in `5cf06b268` compares successors directly. All 2,005 declarations
+then passed verification on CPU 29, including 271281 in 50.242 seconds.
+
+### Comparison with the CSLib fast branch
+
+The initial integer experiment used the prototype on
+`fully-annotated-syntax`. A separate comparison with
+[`work/cslib-fast-checker` at `9af77aed2`](https://github.com/tabareau/Rocq4All/tree/9af77aed29a36e9d562a724a537309f7e8f8f81b/prototype/fast-checker)
+identified the following differences introduced by
+[`62961b9e5`](https://github.com/tabareau/Rocq4All/commit/62961b9e57e1297506b1daa04e1ad3b4cf82fd67).
+
+| Fast branch | Certified pipeline at `f2e7f503a` |
+|---|---|
+| `Term_ids` tables and a `Subst_keys` hash that mixes the term ID and the low nine depth bits | Scoped environment and context IDs, cached syntax hashes and physical subjects. The bounded relative-node table only handles small indices. |
+| Open addressing for LN nodes and up to 24 probes in a separate weak Template table | A 16,384-slot recent-node table backed by the exact weak interner. |
+| `tr_instance` applies universe assignments while converting constant types and bodies | `infer_constant` calls `shared_instance` followed by `K.read`. Combining the traversals would need to preserve the assignment, context size and all constructor checks. |
+| Lazy reconstruction of intermediate application prefixes in `fast_spine.ml.inc` | Translation and annotation use expression and context stamps. The specific lazy reconstruction remains a candidate for measurement. |
+| Pending substitutions across product and lambda chains | `infer_open` already carries depth and uses `open_binders` to open multiple binders in one pass. Application inference also has a proved `apply_spine` path. |
+
+## Lean names and Template node sharing
+
+Two backports from `work/cslib-fast-checker` at `9af77aed2` were tested
+separately before the combined replay.
+
+### Exact Lean names
+
+Commit `051cdc0db` shares a rendered key across equal sequences of
+numeric and string components during one translation. The Rocq lemma
+`reuse_name_key` transports the rendering equation across the exact name
+comparison. Outside translation the original weak physical cache remains
+in use.
+
+On CPU 30, the first 50,000 source declarations plus two support inputs
+produced 52,792 checker declarations. With `ROCQ4ALL_LEAN_NAMES` set to
+0, 1, 1, 0, translation took 42.6325, 41.8257, 42.6490 and 43.1794
+seconds. The mean fell from 42.906 to 42.237 seconds. Cumulative OCaml
+allocation rose from 40.592 to 41.122 GB. Every translated environment
+matched the first one, including a separate `check` run that recomputed
+all hits.
+
+### Bounded Template probing
+
+Commit `c8ff9106d` retains the 16,384 recent weak slots and probes up to
+24 entries in a larger weak array before falling back to exact overflow
+lookup. `bounded_recent_exact` proves that every answer has the requested
+key assuming comparator soundness and the stated native callback contracts.
+The search compares candidates even after hash matches. The tests cover
+collisions at the last slot, wraparound, garbage collection and overflow.
+
+The table reports mean seconds on CPU 29 with `ROCQ4ALL_BOUNDED_INTERN`
+set to 0, 1, 1, 0. The archive and native-index settings stayed fixed.
+All 2,005 original declaration bodies returned their expected views on
+each pass. The full replays were running on other cores of the same socket.
+
+| Position | Disabled | Enabled | Change in time |
+|---|---:|---:|---:|
+| 271281 | 43.533 | 38.879 | −10.7% |
+| 93180 | 17.240 | 14.650 | −15.0% |
+| 454002 | 15.513 | 13.899 | −10.4% |
+| 361391 | 17.731 | 18.008 | +1.6% |
+| 78675 | 27.402 | 25.915 | −5.4% |
+| 174608–175607 | 43.470 | 42.391 | −2.5% |
+| 189000–189999 | 7.178 | 7.490 | +4.4% |
+
+At 271281 the enabled configuration allocated 41.17 GB cumulatively,
+up from 38.98 GB. Timing variation was substantial on some proofs.
+For example the two disabled runs at 93180 took 15.06 and 19.42 seconds.
+
+### Other fast-branch experiments
+
+The lazy application-prefix prototype reduced cumulative allocations
+from 9.84 to 9.01 GB on a 15,000-source slice. Mean translation time
+increased from 9.11 to 9.38 seconds, so it remains experimental.
+
+Across the 174608–175607 window and five isolated proofs, all 276,963
+instrumented calls to read a constant type after universe substitution
+returned the same physical term. The existing support check avoided a
+second traversal. The measurement covered constant types only. It leaves
+open the value of fusing conversion with instantiation of constant bodies.
+
+## Where the constant workers differ
+
+The published fast structural benchmark used the November snapshot. To
+remove that input difference, a diagnostic harness used the same December
+declarations, prepared prefixes, guard, carried index, inductive checker
+and driver from `c8ff9106d` for both workers. It selected either
+`encoded_worker` or `Fast_constant.check` from `9af77aed2` via
+`check_declaration_using`. The latter used strict inference, preloaded its
+environment and used the canonical string expansion when the newer AST
+deferred it. Supplied expansions still went through the fast worker's
+comparison. This is a focused comparison of constant workers. The fast
+implementation is experimental and the certified executable never calls it.
+
+Each worker ran once per sample on CPU 30. Each pass returned the expected
+views for all 2,005 declarations. The fast worker handled every constant
+without fallback. The table measures the constant worker from entry through
+forcing its partial result, excluding prefix preparation and common driver
+work. Allocation is cumulative OCaml allocation inside those calls. Other
+benchmarks ran on the same socket. These selected samples overrepresent
+expensive proofs and do not estimate the whole-library ratio.
+
+| Positions | Constants | Fast (s) | Certified (s) | Fast (MB) | Certified (MB) |
+|---|---:|---:|---:|---:|---:|
+| 174608–175607 | 992 | 3.872 | 40.857 | 4,365 | 36,957 |
+| 189000–189999 | 990 | 1.153 | 6.424 | 845 | 7,653 |
+| 78675, Taylor composition | 1 | 0.338 | 25.922 | 441 | 22,692 |
+| 150279, PiL2 | 1 | 0.142 | 25.487 | 217 | 42,587 |
+| 271281, BigNat | 1 | 1.621 | 39.174 | 4,047 | 41,064 |
+| 357698, merge sort | 1 | 0.201 | 14.069 | 122 | 33,989 |
+| 454002, tensor equivalence | 1 | 0.053 | 11.715 | 17 | 9,275 |
+
+### Work after an arithmetic comparison succeeds
+
+In [shortcut_check_closed](../../../safechecker/theories/template-typechecker/TemplateLNNatShortcut.v#L881-L898)
+a positive comparison triggers two validations. Cached evidence can
+satisfy some requests.
+
+* `shortcut_validate` calls `arithmetic_context_with_backend`.
+  [direct_context](../../../safechecker/theories/template-typechecker/TemplateDirectDeclarationCheck.v#L413-L430)
+  checks each local declaration under its predecessors. It checks the
+  sort of its type, binder relevance and the optional value against its
+  declared type. The validator also compares the cast view of the context
+  with the original.
+* [shortcut_pair_check_with](../../../safechecker/theories/template-typechecker/TemplateLNShortcutValidation.v#L29-L41)
+  checks that the cast views preserve both terms and infers their types.
+  If the left has type A and the right has type B,
+  [direct_check](../../../safechecker/theories/template-typechecker/TemplateDirectCheck.v#L178-L183)
+  asks the backend to establish B ≤ A.
+
+A separate instrumented certified pass on CPU 27 timed both construction
+and execution of the partial computations. Total time includes the driver.
+The counts include cache hits. The timing columns omit registration,
+unsuccessful comparisons and the rest of the checker.
+
+| Position | Total (s) | Positive answers | Computing positive answers (s) | Context (s) | Operands (s) |
+|---|---:|---:|---:|---:|---:|
+| 78675 | 25.981 | 105 | 7.584 | 2.761 | 9.841 |
+| 150279 | 26.153 | 403 | 0.560 | 6.521 | 14.533 |
+| 271281 | 40.092 | 917 | 0.299 | 2.761 | 8.527 |
+| 357698 | 15.198 | 375 | 2.934 | 9.883 | 0.176 |
+| 454002 | 12.914 | 0 | 0 | 0 | 0 |
+
+For PiL2 the two validations took 80.5% of the declaration time.
+The 174608 window also spent 12.56 seconds registering operations in
+41.83 seconds. Its isolated run started with an empty registration cache
+and published nothing, unlike a continuous replay from the beginning.
+
+The tensor equivalence exercised no arithmetic shortcut. Its certified
+worker made 369,617 inner memo requests with 9,954 hits. The fast worker
+uses separate caches for core and full weak-head reduction keyed by local
+node IDs. Its inference cache can also use node IDs because free variables
+have distinct identities and carry their own bindings. In the certified
+representation, reusing answers by term alone previously yielded 44
+disagreements at 361391. Reuse across contexts requires preserving the
+local dependencies of the computation.
+
+## Prefix comparison on compact strings
+
+The arithmetic recognizers test short byte prefixes on kernel names.
+At `55c53ed07`, two slices use a relative-offset loop, avoiding the two
+fresh suffixes that byte-by-byte elimination constructs at each step.
+`LNReplayInstances.slice_prefix_exact` proves agreement with the Rocq
+operation given the represented lengths and byte comparator. The runtime
+continues to trust the immutable storage, offsets and byte access.
+The ordinary comparator still handles ropes and other representations.
+
+The extracted checker compared every slice result with the original
+elimination in `ROCQ4ALL_SLICE_PREFIX=check` mode on 2,007 declarations.
+All returned the expected checked views. The runtime suite also compared
+random binary strings, offset slices, ropes and a 100,000-byte prefix.
+
+The table reports mean seconds and cumulative allocation in decimal GB
+for disabled, enabled, enabled, disabled runs of one executable. Both
+settings include the equality checks for identical objects and unequal
+slice lengths. Each measurement used CPU 27 except PiL2, which was
+repeated on CPU 29 after a competing process shared CPU 27 in the first
+series. Only the repeated PiL2 measurements are included.
+
+| Position | Disabled (s) | Enabled (s) | Disabled (GB) | Enabled (GB) |
+|---|---:|---:|---:|---:|
+| 78675 | 24.593 | 22.419 | 21.74 | 16.42 |
+| 93180 | 14.823 | 14.690 | 11.01 | 10.78 |
+| 150279 | 23.451 | 23.679 | 41.44 | 26.63 |
+| 271281 | 41.377 | 39.084 | 38.98 | 28.40 |
+| 357698 | 14.103 | 13.419 | 33.91 | 15.28 |
+| 361391 | 17.298 | 16.810 | 21.76 | 12.78 |
+| 454002 | 12.678 | 12.791 | 8.68 | 8.62 |
+| 174608–175607 | 42.122 | 41.821 | 35.31 | 33.38 |
+| 189000–189999 | 7.046 | 6.610 | 7.69 | 6.88 |
+
+Allocation fell on every workload. Elapsed time fell 8.8% on Taylor and
+4.9% on merge sort, and rose about 1% on PiL2 and the tensor equivalence.
+The smaller differences may reflect timing noise from concurrent replays.
+
+### Comparing the two checker builds on one core
+
+A second series compared the native archives of `bb2a934c6` and
+`55c53ed07` with their default settings on CPU 30. It includes the
+equality changes as well as prefix traversal. The order for each workload
+was earlier, later, later, earlier. All four executions agreed with
+the prepared reference views and visited the same positions and names.
+
+| Position | Earlier (s) | Later (s) |
+|---|---:|---:|
+| 78675 | 20.320 | 19.823 |
+| 93180 | 11.644 | 11.391 |
+| 150279 | 20.714 | 19.911 |
+| 271281 | 34.905 | 32.507 |
+| 357698 | 12.099 | 10.920 |
+| 361391 | 13.879 | 12.784 |
+| 454002 | 9.558 | 9.661 |
+| 174608–175607 | 34.018 | 34.056 |
+| 189000–189999 | 4.932 | 4.804 |
+
+Summing the means for this selection of 2,007 declarations gives
+162.069 versus 155.857 seconds, a 3.83% reduction. Cumulative allocation
+fell from 220.53 to 159.18 GB, a 27.82% reduction. Expensive proofs are
+overrepresented here. The full runs also differed in CPU placement and
+overlap with other jobs, so the two experiments answer different questions.

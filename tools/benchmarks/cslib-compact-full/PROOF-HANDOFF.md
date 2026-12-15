@@ -433,6 +433,79 @@ alternating measurements](december-ln-profiles.md#ordinary-ln-head-reduction).
 The checker executable's SHA-256 was
 `e45da5e2a78435befbb84d1f06b776054b4bf4ba81a9344cf9cd0cdac8300637`.
 
+#### Native indices in the certified checker
+
+We ran `f2e7f503a` on the same December export with
+`ROCQ4ALL_NATIVE_INDICES=0` and `ROCQ4ALL_NATIVE_INDICES=1`. Both runs
+returned `ACCEPT` with exit status 0. The ordered audit matched all 499,170
+positions and qualified names and verified that every declaration finished
+in less than 60 seconds. Both executables had SHA-256
+`f5f76f2bbf3fe26dc96ab9dcef7e5a3f542b77a30d52c759a23fe38406eb8795`.
+
+| Indices | CPU | Parse (s) | Translate (s) | Check (s) | Maximum (s) and position | Peak RSS (KiB) | Inner memo hits / requests |
+|---|---:|---:|---:|---:|---|---:|---:|
+| off | 25 | 141.453 | 631.272 | 9,759.077 | 46.384349 at 271281 | 15,749,080 | 2,180,201 / 38,183,381 |
+| on | 26 | 165.604 | 565.668 | 9,313.613 | 43.548484 at 271280 | 15,751,584 | 2,062,132 / 38,071,136 |
+
+With native indices enabled, checking took 4.56% less time and the
+whole run took 4.62% less time. Checking spans the first start event
+through the last completed declaration. The two processes shared a socket
+and overlapped on different physical cores. Both first attempts received
+termination signals, one during translation and the other after 64,382
+checked declarations. We restarted both from the beginning on their
+original cores and used only the completed runs. The same-binary
+comparison keeps the intervening guard and translation changes fixed. The
+[focused tests](december-ln-profiles.md#native-indices-in-the-certified-checker)
+alternate both settings on one core and cover the additional verification
+checks in `5cf06b268`.
+
+#### Lean names and Template node sharing
+
+The checker at `c8ff9106d` used the same December input on CPU 28 with
+native indices, translation-local Lean name sharing and bounded probing.
+It accepted all 499,170 declarations with exit status 0. Ordered names and
+positions matched the CPU 26 native-index run. No declaration reached the
+60-second wall-clock limit. The slowest took 40.384825 seconds at position 271280.
+Peak RSS was 15,647,892 KiB. The executable's SHA-256 was
+`e42319f0e62417d3866de308cc07450731479f840e843dcaf31d6490d35b0326`.
+
+| Configuration | Parse (s) | Translate (s) | Check (s) | GNU wall time (s) |
+|---|---:|---:|---:|---:|
+| Native indices | 165.604 | 565.668 | 9,313.613 | 10,045 |
+| Add name and term sharing | 161.658 | 577.151 | 9,907.973 | 10,647 |
+
+The second run used 6.38% more checking time. These measurements
+include overlap with other replays and shorter tests on the same socket.
+The [focused trials](december-ln-profiles.md#lean-names-and-template-node-sharing)
+measure the changes separately. The change to unary comparison between
+the two revisions applies only in verification mode.
+
+#### Compact byte prefixes
+
+The runs below kept the native indices enabled and used the default
+weak interner and physical name cache. Translation-local sharing of
+equal Lean names and secondary probing for Template terms now require
+`ROCQ4ALL_LEAN_NAMES=1` and `ROCQ4ALL_BOUNDED_INTERN=1` respectively.
+The combined configuration was slower in the preceding full run.
+
+| Commit | CPU | Parse (s) | Translate (s) | Check (s) | Maximum (s) and position | Peak RSS (KiB) | GNU wall time (s) |
+|---|---:|---:|---:|---:|---|---:|---:|
+| `bb2a934c6` | 26 | 136.003 | 539.335 | 8,872.989 | 42.993753 at 271280 | 15,752,808 | 9,548 |
+| `55c53ed07` | 30 | 138.669 | 582.799 | 9,169.742 | 41.055415 at 271281 | 15,748,924 | 9,892 |
+
+Both runs accepted all 499,170 declarations with exit status 0. Ordered
+positions and qualified names matched, and all declarations completed
+within the 60-second limit. Each executable matched its recorded SHA-256.
+
+* `bb2a934c6` used `69c653b89c647946eef78fab7e60186dc70bf4f13820155596b4fce46cd3058f`.
+* `55c53ed07` used `6801fb51731cf9767f52c64f6f7c794cab2ca1a7e76eeb47095956ef00b37b14`.
+
+The prefix build used 3.60% more wall time and 3.34% more
+checking time. The replays overlapped on different cores, and the change
+also includes short paths for byte equality. The
+[fixed-core trials](december-ln-profiles.md#prefix-comparison-on-compact-strings)
+isolate prefix traversal and include a separate recomputation check.
+
 ### Comparison on 180 previously slow declarations
 
 The [December results](december-ln-regressions.tsv) compare five extracted

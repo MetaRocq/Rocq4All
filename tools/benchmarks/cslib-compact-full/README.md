@@ -65,6 +65,11 @@ and raw `*.nightly-rules.{log,time,exit}` files are in
 | CSLib | 2026-12-12 | `361b2d701` | ACCEPT (CPU 25) | 499,170 | 2h 49m 49s | 15.02 GiB |
 | CSLib | 2026-12-12 | `8b87d598b` | ACCEPT (CPU 26) | 499,170 | 2h 56m 27s | 15.02 GiB |
 | CSLib | 2026-12-12 | `863d2ae0d` | ACCEPT (CPU 26) | 499,170 | 2h 49m 11s | 15.02 GiB |
+| CSLib | 2026-12-12 | `f2e7f503a` (indices off) | ACCEPT (CPU 25) | 499,170 | 2h 55m 32s | 15.02 GiB |
+| CSLib | 2026-12-12 | `f2e7f503a` (indices on) | ACCEPT (CPU 26) | 499,170 | 2h 47m 25s | 15.02 GiB |
+| CSLib | 2026-12-12 | `c8ff9106d` | ACCEPT (CPU 28) | 499,170 | 2h 57m 27s | 14.92 GiB |
+| CSLib | 2026-12-12 | `bb2a934c6` | ACCEPT (CPU 26) | 499,170 | 2h 39m 08s | 15.02 GiB |
+| CSLib | 2026-12-12 | `55c53ed07` | ACCEPT (CPU 30) | 499,170 | 2h 44m 52s | 15.02 GiB |
 
 Wall time includes parsing and translating the export. The lookup cache
 had a 99.32% hit rate. The longer context validation chain sped up the
@@ -75,7 +80,21 @@ of the context change on overall speed.
 
 Reusing ordinary head reductions saved 7m 16s in the next full run.
 The [machine integer experiments](december-ln-profiles.md#machine-integer-experiments)
-used a separate diagnostic build on selected declarations.
+used a separate diagnostic build on selected declarations. The two rows for `f2e7f503a`
+measure the same certified binary on the full export. Enabling
+native indices took 4.62% less wall time and 4.56% less checking
+time. These two runs overlapped on separate cores.
+
+The run at `c8ff9106d` also shared equal Lean names during translation and used
+bounded probing for identical Template nodes. It took 5.99% more
+wall time than the native-index run on CPU 26. The three runs overlapped,
+so see also the [separate measurements on fixed cores](december-ln-profiles.md#lean-names-and-template-node-sharing).
+
+At `bb2a934c6` native indices remained enabled and both additional
+sharing options became opt-in. The [prefix optimization](december-ln-profiles.md#prefix-comparison-on-compact-strings)
+in `55c53ed07` used 3.60% more wall time and 3.34% more
+checking time compared with `bb2a934c6`. The two replays overlapped on
+different cores.
 
 All successful runs used the extracted certified LN checker with a
 60-second wall-clock limit per declaration. An earlier unpinned attempt
