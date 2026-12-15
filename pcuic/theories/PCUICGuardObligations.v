@@ -14,9 +14,10 @@ From MetaRocq.PCUIC Require Import PCUICInductiveRenaming.
     ([PCUICGuard.guard_obligations]).  The metatheory moves
     typing derivations between environments and along substitutions, so it
     needs the obligations of a guarded block to move along: they are the
-    same in an environment that declares the same inductive blocks, in the
+    same under extension preserving inductive blocks and definitions, in the
     environment that completes an arities environment, and they commute
-    with universe instantiation, instantiation and renaming.  The last three
+    with universe instantiation, instantiation and renaming. The lookup law
+    and the last three
     are asked for guarded blocks whose obligations are typed, which is what
     the typing rules have in hand.  A guard without obligations satisfies them
     all by [reflexivity].  The class is a field of
@@ -26,6 +27,32 @@ From MetaRocq.PCUIC Require Import PCUICInductiveRenaming.
     declare more). *)
 Definition inductive_lookup_agree (Σ Σ' : global_env) : Prop :=
   forall kn m, lookup_env Σ kn = Some (InductiveDecl m) -> lookup_env Σ' kn = Some (InductiveDecl m).
+
+(** A checked guard may read the body of a helper constant. Only constants
+    with a body must be preserved, so an axiom may still gain a body. *)
+Definition definition_lookup_agree (Σ Σ' : global_env) : Prop :=
+  forall kn d b, lookup_env Σ kn = Some (ConstantDecl d) -> d.(cst_body) = Some b ->
+    lookup_env Σ' kn = Some (ConstantDecl d).
+
+Definition guard_lookup_agree (Σ Σ' : global_env) : Prop :=
+  inductive_lookup_agree Σ Σ' /\ definition_lookup_agree Σ Σ'.
+
+Lemma guard_lookup_agree_of (Σ Σ' : global_env) :
+  lookup_agree Σ Σ' -> guard_lookup_agree Σ Σ'.
+Proof.
+  intros [_ keep _ _]. split.
+  - intros kn md. apply keep.
+  - intros kn d b found _. exact (keep _ _ found).
+Qed.
+
+(** A failed check may become successful when a missing definition is
+    supplied. The weakening proofs have typings of the source obligations,
+    which exclude failure. *)
+Definition GuardObligationsLookup {cf : checker_flags} {gc : GuardChecker} : Prop :=
+  forall (Σ Σ' : global_env_ext) Γ mfix,
+    guard_lookup_agree Σ.1 Σ'.1 -> fix_guard Σ Γ mfix ->
+    All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
+    guard_obligations Σ' mfix = guard_obligations Σ mfix.
 
 (** ** Raising the type of a definition (TO_REVIEW note 37)
 
@@ -84,9 +111,7 @@ Qed.
 
 Class GuardObligationsCorrect `{checker_flags} {gc : GuardChecker} :=
 {
-  guard_obligations_lookups (Σ Σ' : global_env_ext) Γ mfix :
-    inductive_lookup_agree Σ.1 Σ'.1 -> fix_guard Σ Γ mfix ->
-    guard_obligations Σ' mfix = guard_obligations Σ mfix ;
+  guard_obligations_lookups : GuardObligationsLookup ;
 
   guard_obligations_complete (Σ : global_env_ext) kn md Γ mfix :
     declared_minductive Σ kn md -> fix_guard (arities_env Σ kn md) Γ mfix ->
@@ -143,8 +168,9 @@ Proof. intros [_ hl _ _] kn m. apply hl. Qed.
 
 Lemma fix_obligation_list_agree (Σ Σ' : global_env_ext) Γ mfix :
   lookup_agree Σ.1 Σ'.1 -> fix_guard Σ Γ mfix ->
+  All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
   guard_obligations Σ' mfix = guard_obligations Σ mfix.
-Proof. intros hag. apply guard_obligations_lookups, inductive_lookup_agree_of, hag. Qed.
+Proof. intros hag. apply guard_obligations_lookups, guard_lookup_agree_of, hag. Qed.
 
 (** A block guarded in the arities environment has the same obligations once
     the block is completed. *)

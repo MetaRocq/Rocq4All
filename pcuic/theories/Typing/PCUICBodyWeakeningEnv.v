@@ -4,7 +4,7 @@
     An environment [Σ] where some constants carry no body and an environment
     [Σ'] that agrees with it except that those constants may carry a body
     are related by [body_agree Σ Σ'].  A derivation over [Σ] is a derivation
-    over [Σ']: the only rule that reads a body is [conv_delta], which needs
+    over [Σ']. The [conv_delta] rule needs
     [cst_body = Some _] and is therefore never used at a constant whose body
     is added.  The proof is the one of [weakening_env_all] along
     [lookup_agree], with constants looked up up to their body.
@@ -39,6 +39,7 @@ Record body_agree (Σ Σ' : global_env) : Type := {
   ba_universes : Σ.(universes) ⊂_cs Σ'.(universes);
   ba_retro : Retroknowledge.extends Σ.(retroknowledge) Σ'.(retroknowledge);
   ba_inductive : inductive_lookup_agree Σ Σ';
+  ba_definition : definition_lookup_agree Σ Σ';
   ba_declared_inductive : forall kn m,
     In (kn, InductiveDecl m) Σ.(declarations) -> In (kn, InductiveDecl m) Σ'.(declarations);
   ba_declared_constant : forall c d, declared_constant Σ c d ->
@@ -50,6 +51,7 @@ Lemma lookup_agree_body_agree Σ Σ' : lookup_agree Σ Σ' -> body_agree Σ Σ'.
 Proof.
   intros [hu hl hin hr]. constructor; auto.
   - intros kn m. apply hl.
+  - intros kn d b found _. exact (hl _ _ found).
   - intros c d h. exists d. split; [now apply hin|now left].
   - intros p c d _ h. now apply hin.
 Qed.
@@ -474,7 +476,11 @@ Section Helpers.
     All (fun ob => TPb Σ Γ (ob_lambda ob) (ob_pi ob) × TPb Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->
     All (fun ob => (Σx ⨾ Γ ⊢ ob_lambda ob : ob_pi ob) × (Σx ⨾ Γ ⊢ ob_pi ob : tSort (ob_pi_sort ob))) (guard_obligations Σx mfix).
   Proof.
-    intros hg H. rw (guard_obligations_lookups Σ Σx Γ mfix (ba_inductive _ _ ext) hg).
+    intros hg H.
+    have typed : All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix).
+    { eapply All_impl; [exact H|]. intros ob [[t _] [s _]]. exact (t, s). }
+    rw (guard_obligations_lookups Σ Σx Γ mfix
+      (conj (ba_inductive _ _ ext) (ba_definition _ _ ext)) hg typed). clear typed.
     eapply All_impl; tea. intros ob [[_ IH1] [_ IH2]]. split; [now apply IH1|now apply IH2].
   Qed.
 
