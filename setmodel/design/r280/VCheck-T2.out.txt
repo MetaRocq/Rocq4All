@@ -1,0 +1,9 @@
+     = (661, 26,
+        [("All(inner/doms)", 8); ("case_side_conditions(args-occ)", 4);
+         ("unreg:case_branch_typing", 4); ("All_local_env(strip)", 10)],
+        ["All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#11,#2,#1,#0]))),#7]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#13,#2,#1,#0]))),#9]"],
+        ["All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#11,#2,#1,#0]))),#7]";
+         "All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#13,#2,#1,#0]))),#9]"])
+     : (((nat × nat) × list (string × nat)) × list string) × list string
+Finished transaction in 173.384 secs (170.865u,2.513s) (successful)
