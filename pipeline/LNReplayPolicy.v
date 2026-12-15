@@ -337,3 +337,39 @@ Proof.
   intro H. unfold small_index. destruct (_ <=? _) eqn:E; [|reflexivity].
   apply H, Nat.leb_le, E.
 Qed.
+
+(** Prefix comparison on two compact slices. The native caller supplies a
+    byte comparison at a relative offset, never beyond either slice. *)
+Fixpoint prefix_at (same : nat -> bool) (offset remaining : nat) : bool :=
+  match remaining with
+  | O => true
+  | S k => if same offset then prefix_at same (S offset) k else false
+  end.
+
+Definition slice_prefix (same : nat -> bool) (m n : nat) :=
+  if m <=? n then prefix_at same 0 m else false.
+
+Lemma prefix_at_spec same i m :
+  prefix_at same i m = true <-> forall j, j < m -> same (i + j) = true.
+Proof.
+  revert i. induction m as [|m IH]; intros i; simpl.
+  - split; [intros; lia | reflexivity].
+  - destruct (same i) eqn:E.
+    + rewrite IH. split.
+      * intros H [|j] Hj.
+        -- now rewrite Nat.add_0_r.
+        -- rewrite Nat.add_succ_r. apply (H j). lia.
+      * intros H j Hj. specialize (H (S j) ltac:(lia)).
+        now rewrite Nat.add_succ_r in H.
+    + split; [discriminate | intros H].
+      specialize (H 0 ltac:(lia)). now rewrite Nat.add_0_r, E in H.
+Qed.
+
+Lemma slice_prefix_spec same m n :
+  slice_prefix same m n = true <->
+  m <= n /\ forall j, j < m -> same j = true.
+Proof.
+  unfold slice_prefix. destruct (m <=? n) eqn:E.
+  - apply Nat.leb_le in E. rewrite prefix_at_spec. simpl. tauto.
+  - apply Nat.leb_gt in E. split; [discriminate | intros [H _]; lia].
+Qed.

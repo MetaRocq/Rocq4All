@@ -150,7 +150,27 @@ let compare a b = match a, b with
       when na = Stdlib.String.length sa && nb = Stdlib.String.length sb ->
       Stdlib.String.compare sa sb
   | _ -> compare_lists [a] [b]
-let eqb a b = compare a b = 0
+let eqb a b = a == b || match a, b with
+  | Slice (_, _, n), Slice (_, _, m) when n <> m -> false
+  | _ -> compare a b = 0
+
+(* Arithmetic recognition compares short prefixes against kernel names.
+   For contiguous slices the extracted loop compares offsets directly,
+   avoiding two freshly allocated suffixes per matched byte. *)
+let rec prefix_reference a b =
+  case (fun () -> true) (fun x xs ->
+    case (fun () -> false) (fun y ys -> x = y && prefix_reference xs ys) b) a
+
+let prefix_mode = Sys.getenv_opt "ROCQ4ALL_SLICE_PREFIX"
+let prefix run a b =
+  match a, b with
+  | Slice (s, off, len), Slice (t, pos, n) when prefix_mode <> Some "0" ->
+      let answer = run (fun i -> get s (off + i) = get t (pos + i)) len n in
+      if prefix_mode = Some "check" && answer <> prefix_reference a b then
+        failwith "slice prefix mismatch";
+      answer
+  | _ -> prefix_reference a b
+
 let iter_parts on_char on_slice s =
   let rec loop pending = function
     | Empty -> next pending

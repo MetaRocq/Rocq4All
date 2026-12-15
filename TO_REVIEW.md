@@ -16475,6 +16475,25 @@ exit. `ROCQ4ALL_LN_INNER_MEMO=0` disables the table and
 existing native identity, immutability and single-threaded scope
 conventions.
 
+## Byte prefixes on compact strings
+
+The arithmetic recognizers frequently test whether a kernel name starts
+with a short byte sequence. For two slices, `Driver.v` uses the separately
+extracted `LNReplayPolicy.slice_prefix`. The loop rejects a longer prefix
+before reading any bytes and compares relative offsets in ascending order.
+`LNReplayInstances.slice_prefix_exact` proves agreement with
+`bytestring.String.prefix` for the represented lengths and byte comparator.
+
+The native binding trusts the existing immutable slice representation,
+valid offsets and lengths, and `Byte_string.get`. Each compared offset
+is below both lengths, so adding it to a valid slice start stays within
+its storage. The only counter increment reaches at most the prefix length.
+Other string shapes continue to use byte-by-byte elimination. Equality
+also uses physical identity and rejects slices with unequal lengths before
+comparing their contents. Set `ROCQ4ALL_SLICE_PREFIX=0` to use elimination
+on all shapes, or `ROCQ4ALL_SLICE_PREFIX=check` to recompute each slice
+comparison by elimination. The switch leaves equality unchanged.
+
 ## Machine indices in the LN runtime
 
 The checker keeps unary natural numbers in the syntax and the kernel.

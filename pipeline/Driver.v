@@ -48,6 +48,10 @@ Extraction Inline PrimArray.array.
 Extract Inductive bytestring.String.t => "Byte_string.t"
   [ "Byte_string.empty" "Byte_string.cons" ] "Byte_string.case".
 Extract Constant bytestring.String.append => "Byte_string.append".
+(** LNReplayInstances.slice_prefix_exact proves the relative-offset loop
+    for slices. The compact representation supplies lengths and byte access. *)
+Extract Constant bytestring.String.prefix =>
+  "(fun a b -> Byte_string.prefix Ln_replay_policy.slice_prefix a b)".
 Extract Constant bytestring.String.eqb => "Byte_string.eqb".
 Extract Constant bytestring.String.compare =>
   "(fun a b -> match Byte_string.compare a b with 0 -> Eq | n -> if n < 0 then Lt else Gt)".
