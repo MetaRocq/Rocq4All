@@ -2439,19 +2439,10 @@ Proof.
   now rw Bool.eqb_reflx.
 Qed.
 
-Local Lemma generated_block_model_view defs :
-  forallb2 check_component_model_view defs defs = true.
+Local Lemma generated_block_model_view Σ defs :
+  forallb2 (check_component_model_view (equal_model_bound Σ)) defs defs = true.
 Proof.
-  induction defs as [|def defs ih]; [reflexivity|].
-  cbn [forallb2]. rw ih Bool.andb_true_r.
-  unfold check_component_model_view.
-  destruct (eliminator_body_model_view def.(dbody)) as [lets branches].
-  have self ts : forallb2 eqb_term ts ts = true.
-  { induction ts as [|t ts ih']; [reflexivity|].
-    cbn [forallb2]. rw ih' Bool.andb_true_r.
-    exact (introP (eqb_term_spec _ _) eq_refl). }
-  rw !self !Bool.andb_true_r.
-  exact (introP (eqb_term_spec _ _) eq_refl).
+  apply forallb2_refl, check_component_model_view_refl.
 Qed.
 
 Lemma generated_eliminator_passes_guard (Σ : global_env_ext) mib ind u s defs :

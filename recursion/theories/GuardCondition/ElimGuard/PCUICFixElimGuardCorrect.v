@@ -8,12 +8,108 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICAnnotationSkeleton
   PCUICSigmaCalculus PCUICInduction PCUICNamelessDef PCUICReflect PCUICEquality
   PCUICOnFreeVars PCUICUnivSubst PCUICClosed.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
+From MetaRocq.PCUIC Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require PCUICRenameConv.
 From MetaRocq.Recursion.PositivityCondition.SyntacticPositivity.Eliminators
   Require Import PCUICEliminators PCUICUniformParameters.
 From MetaRocq.Recursion.GuardCondition.ElimGuard Require Import PCUICFixElimGuard
   PCUICFixElimGuardUniverses.
 Import PCUICEnvironment OptionMonadNotation.
+
+Local Lemma model_views_self_list {A} (compare : A -> A -> bool) xs :
+  All (fun x => compare x x = true) xs ->
+  forallb2 compare xs xs = true.
+Proof.
+  intros checked. induction checked as [|x xs hx _ ih]; cbn [forallb2]; [reflexivity|].
+  now rw hx ih.
+Qed.
+
+Lemma compare_model_views_refl equal_bound :
+  (forall s, equal_bound s s = true) ->
+  forall t, compare_model_views equal_bound t t = true.
+Proof.
+  intros bounds t.
+  induction t using term_forall_list_ind; cbn [compare_model_views];
+    try solve [exact (introP (eqb_term_spec _ _) eq_refl)];
+    try solve [now rw ?bounds ?eqb_refl ?IHt ?IHt1 ?IHt2 ?IHt3 ?IHt4].
+  - rw !eqb_refl. now apply model_views_self_list.
+  - rw !eqb_refl. now apply model_views_self_list.
+  - destruct X as [params _].
+    rw !eqb_refl (model_views_self_list _ _ params) IHt.
+    apply model_views_self_list.
+    eapply All_impl; [exact X0|]. intros b [_ hb].
+    now rw Nat.eqb_refl hb.
+  - rw Nat.eqb_refl. apply model_views_self_list.
+    eapply All_impl; [exact X|]. intros d [ty body]. now rw ty body.
+Qed.
+
+Lemma check_component_model_view_refl Σ d :
+  check_component_model_view (equal_model_bound Σ) d d = true.
+Proof.
+  have compare t := compare_model_views_refl (equal_model_bound Σ)
+    (fun s => proj2 (equal_model_bound_spec Σ s s) ltac:(reflexivity)) t.
+  unfold check_component_model_view.
+  destruct (eliminator_body_model_view d.(dbody)).
+  now rw compare !forallb2_refl.
+Qed.
+
+Local Lemma model_views_list_transport {A} (P : A -> Type)
+    (before after : A -> A -> bool) xs ys :
+  All P xs ->
+  (forall x y, P x -> before x y = true -> after x y = true) ->
+  forallb2 before xs ys = true -> forallb2 after xs ys = true.
+Proof.
+  intros ih transport checked.
+  apply All2_forallb2.
+  apply forallb2_All2 in checked.
+  induction checked as [|x y xs ys head tail step] in ih |- *.
+  - constructor.
+  - depelim ih. constructor; eauto.
+Qed.
+
+Local Lemma compare_model_views_transport before after
+    (bounds : forall s s', before s s' = true -> after s s' = true) t t' :
+  compare_model_views before t t' = true ->
+  compare_model_views after t t' = true.
+Proof.
+  induction t using term_forall_list_ind in t' |- *; destruct t';
+    cbn [compare_model_views]; intros checked; try exact checked;
+    repeat match goal with
+    | H : (_ && _) = true |- _ => apply andb_true_iff in H as [? ?]
+    end;
+    repeat match goal with
+    | |- (_ && _) = true => apply andb_true_iff
+    | |- _ /\ _ => split
+    end; eauto.
+  - eapply model_views_list_transport; [exact X| |eassumption].
+    intros x y ih. exact (ih y).
+  - eapply model_views_list_transport; [exact X| |eassumption].
+    intros x y ih. exact (ih y).
+  - destruct X as [params _].
+    eapply model_views_list_transport; [exact params| |eassumption].
+    intros x y ih. exact (ih y).
+  - eapply model_views_list_transport; [exact X0| |eassumption].
+    intros b b' [_ ih]. move/andP => [size body]. apply/andP; split; eauto.
+  - eapply model_views_list_transport; [exact X| |eassumption].
+    intros d d' [ih_ty ih_body]. move/andP => [ty body]. apply/andP; split; eauto.
+Qed.
+
+Local Lemma check_component_model_view_transport before after d c :
+  (forall s s', before s s' = true -> after s s' = true) ->
+  check_component_model_view before d c = true ->
+  check_component_model_view after d c = true.
+Proof.
+  intros bounds. unfold check_component_model_view.
+  destruct (eliminator_body_model_view d.(dbody)),
+    (eliminator_body_model_view c.(dbody)).
+  move/andP => [/andP [types lets] branches].
+  have compare := compare_model_views_transport before after bounds.
+  have lists xs ys : forallb2 (compare_model_views before) xs ys = true ->
+      forallb2 (compare_model_views after) xs ys = true.
+  { intros checked. apply All2_forallb2. apply forallb2_All2 in checked.
+    eapply All2_impl; [exact checked|exact compare]. }
+  now rw (compare _ _ types) (lists _ _ lets) (lists _ _ branches).
+Qed.
 
 (** Erasure preserves the data used by the guard to recover a generated block. *)
 Local Lemma map_All2_eq {A C} (P : A -> Type) (R : A -> A -> Type) (f : A -> C) l l' :
@@ -195,7 +291,7 @@ Lemma check_fix_generated_layout_with_model (Σ : global_env_ext) Γ defs :
     nl (annotation_skeleton (tFix generated 0)) ×
     forallb (check_result_sorts s) defs ×
     gen_elim_block mib kn u s = Some raw ×
-    forallb2 check_component_model_view defs raw.
+    forallb2 (check_component_model_view (equal_model_bound Σ)) defs raw.
 Proof.
   unfold check_fix, check_eliminator_shape, check_block_result_sorts,
     check_model_layout, expected_model_eliminator.
@@ -318,9 +414,11 @@ Proof.
 Qed.
 
 Lemma check_fix_extends (Σ Σ' : global_env_ext) Γ defs :
-  lookup_agree Σ.1 Σ'.1 -> check_fix Σ Γ defs -> check_fix Σ' Γ defs.
+  lookup_agree Σ.1 Σ'.1 ->
+  UnivConstraintSet.Subset (global_ext_constraints Σ) (global_ext_constraints Σ') ->
+  check_fix Σ Γ defs -> check_fix Σ' Γ defs.
 Proof.
-  intros [_ lookup _ _].
+  intros [_ lookup _ _] constraints.
   have agreement : guard_annotation_lookup_agreement Σ.1 Σ'.1.
   { intros kn decl found. exists decl. split; [now apply lookup|reflexivity]. }
   move/andP => [/andP [shape sorts] model]. apply/andP. split.
@@ -335,7 +433,17 @@ Proof.
     | |- context [lookup_env Σ.1 ?kn] =>
       destruct (lookup_env Σ.1 kn) as [decl|] eqn:found; [|done]
     end.
-    now rw (lookup _ _ found).
+    rw (lookup _ _ found).
+    repeat match goal with
+    | |- context [match ?r with Some _ => _ | None => _ end] =>
+      destruct r
+    end; try done.
+    intros checked. apply All2_forallb2. apply forallb2_All2 in checked.
+    eapply All2_impl; [exact checked|].
+    intros d c. apply check_component_model_view_transport.
+    intros s s' equality. apply equal_model_bound_spec.
+    eapply eq_sort_subset; [exact constraints|].
+    now apply equal_model_bound_spec in equality.
 Qed.
 
 Lemma check_fix_context Σ Γ Γ' defs :
@@ -1083,12 +1191,12 @@ Proof.
   apply inst_closed0. now apply model_sort_view_closed.
 Qed.
 
-Local Lemma check_model_views_inst n s defs canonical :
+Local Lemma check_model_views_inst equal_bound n s defs canonical :
   forallb (fun d => closedn 0 (annotation_skeleton d.(dtype)) &&
     closedn n (annotation_skeleton d.(dbody))) defs ->
-  forallb2 check_component_model_view
+  forallb2 (check_component_model_view equal_bound)
     (map (map_def (inst s) (inst (up n s))) defs) canonical =
-  forallb2 check_component_model_view defs canonical.
+  forallb2 (check_component_model_view equal_bound) defs canonical.
 Proof.
   induction defs as [|d defs ih] in canonical |- *;
     destruct canonical as [|c canonical]; try reflexivity.
@@ -1129,7 +1237,7 @@ Proof.
     change (forallb (test_def (closedn 0) (closedn (#|map skeleton_def defs| + 0)))
       (map skeleton_def defs) = true) in closed.
     rw length_map Nat.add_0_r forallb_map in closed.
-    now rw (check_model_views_inst _ _ _ _ closed).
+    now rw (check_model_views_inst _ _ _ _ _ closed).
 Qed.
 
 Local Lemma model_sort_flag_subst_instance v s :
@@ -1195,43 +1303,83 @@ Proof.
     now rw !map_map.
 Qed.
 
-Local Lemma forallb2_eqb_term_subst_instance v xs ys :
-  forallb2 eqb_term xs ys ->
-  forallb2 eqb_term (map (subst_instance v) xs) (map (subst_instance v) ys).
+Local Lemma compare_model_views_subst_instance v (before after : sort -> sort -> bool)
+    (bounds : forall s s', before s s' = true ->
+      after (subst_instance v s) (subst_instance v s') = true) t t' :
+  compare_model_views before t t' = true ->
+  compare_model_views after (subst_instance v t) (subst_instance v t') = true.
 Proof.
-  induction xs in ys |- *; destruct ys; try discriminate; try reflexivity.
-  cbn [forallb2 map]. move/andP => [/eqb_term_spec -> ok]. apply/andP; split.
-  - exact (introP (eqb_term_spec _ _) eq_refl).
-  - now apply IHxs.
+  induction t using term_forall_list_ind in t' |- *; destruct t';
+    cbn [compare_model_views subst_instance PCUICAst.PCUICTerm.subst_instance_constr
+      PCUICAst.subst_instance_constr map_predicate pparams psort puinst]; intros checked;
+    try solve [apply (introP (eqb_term_spec _ _));
+      exact (f_equal (subst_instance v) (eqb_term_spec _ _ checked))];
+    try exact checked;
+    repeat match goal with
+    | H : (_ && _) = true |- _ => apply andb_true_iff in H as [? ?]
+    end;
+    repeat match goal with
+    | |- (_ && _) = true => apply andb_true_iff
+    | |- _ /\ _ => split
+    end; eauto;
+    try solve [apply eqb_eq in H; now rw H eqb_refl].
+  all: try solve [match goal with H : eqb ?x ?y = true |- _ =>
+                      apply eqb_eq in H; now rw H eqb_refl end].
+  - rw forallb2_map. eapply model_views_list_transport; [exact X| |eassumption].
+    intros x y ih. exact (ih y).
+  - rw forallb2_map. eapply model_views_list_transport; [exact X| |eassumption].
+    intros x y ih. exact (ih y).
+  - destruct X as [params _]. rw forallb2_map.
+    eapply model_views_list_transport; [exact params| |eassumption].
+    intros x y ih. exact (ih y).
+  - unfold map_branches. rw forallb2_map.
+    eapply model_views_list_transport; [exact X0| |eassumption].
+    intros b b' [_ ih]. move/andP => [size body]. apply/andP; split.
+    + exact size.
+    + now apply ih.
+  - rw forallb2_map. eapply model_views_list_transport; [exact X| |eassumption].
+    intros d d' [ih_ty ih_body]. move/andP => [ty body]. apply/andP; split.
+    + exact (ih_ty _ ty).
+    + exact (ih_body _ body).
 Qed.
 
-Local Lemma check_component_model_view_subst_instance v d c :
-  check_component_model_view d c ->
-  check_component_model_view
+Local Lemma check_component_model_view_subst_instance v (before after : sort -> sort -> bool) d c :
+  (forall s s', before s s' = true ->
+    after (subst_instance v s) (subst_instance v s') = true) ->
+  check_component_model_view before d c ->
+  check_component_model_view after
     (map_def_su (subst_instance v) (subst_instance v) (subst_instance v) d)
     (map_def_su (subst_instance v) (subst_instance v) (subst_instance v) c).
 Proof.
+  intros bounds.
   unfold check_component_model_view; cbn [map_def_su dtype dbody].
   rw !eliminator_type_model_view_subst_instance !eliminator_body_model_view_subst_instance.
   destruct (eliminator_body_model_view d.(dbody)) as [dlets dbranches].
   destruct (eliminator_body_model_view c.(dbody)) as [clets cbranches].
   cbn [subst_instance_body_views fst snd].
-  move/andP => [/andP [/eqb_term_spec equal lets] branches].
-  apply/andP; split; [apply/andP; split|].
-  - apply (introP (eqb_term_spec _ _)). now rw equal.
-  - now apply forallb2_eqb_term_subst_instance.
-  - now apply forallb2_eqb_term_subst_instance.
+  move/andP => [/andP [types lets] branches].
+  have compare := compare_model_views_subst_instance v before after bounds.
+  have lists xs ys : forallb2 (compare_model_views before) xs ys = true ->
+      forallb2 (compare_model_views after) (map (subst_instance v) xs)
+        (map (subst_instance v) ys) = true.
+  { intros checked. rw forallb2_map.
+    apply All2_forallb2. apply forallb2_All2 in checked.
+    eapply All2_impl; [exact checked|exact compare]. }
+  now rw (compare _ _ types) (lists _ _ lets) (lists _ _ branches).
 Qed.
 
-Local Lemma check_model_view_block_subst_instance v defs raw :
-  forallb2 check_component_model_view defs raw ->
-  forallb2 check_component_model_view (subst_instance_mfix defs v)
+Local Lemma check_model_view_block_subst_instance v (before after : sort -> sort -> bool) defs raw :
+  (forall s s', before s s' = true ->
+    after (subst_instance v s) (subst_instance v s') = true) ->
+  forallb2 (check_component_model_view before) defs raw ->
+  forallb2 (check_component_model_view after) (subst_instance_mfix defs v)
     (subst_instance_mfix raw v).
 Proof.
+  intros bounds.
   unfold subst_instance_mfix. rw forallb2_map.
   induction defs in raw |- *; destruct raw; try discriminate; try reflexivity.
   cbn [forallb2]. move/andP => [component_ok remaining_ok]. apply/andP; split.
-  - now apply check_component_model_view_subst_instance.
+  - exact (check_component_model_view_subst_instance v before after _ _ bounds component_ok).
   - now apply IHdefs.
 Qed.
 
@@ -1246,14 +1394,23 @@ Proof.
   rw same. apply check_fix_inst.
 Qed.
 
-Lemma check_fix_subst_instance (Σ : global_env_ext) Γ defs v univs :
+Lemma check_fix_subst_instance {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable}
+    (Σ : global_env_ext) Γ defs v univs :
+  wf_ext_wk Σ ->
+  consistent_instance_ext (Σ.1, univs) Σ.2 v ->
   check_fix Σ Γ defs ->
   check_fix (Σ.1, univs) (subst_instance v Γ) (subst_instance_mfix defs v).
 Proof.
+  intros formed consistent.
   move/andP => [syntax model]. apply/andP. split.
   - exact (check_eliminator_shape_and_sorts_subst_instance _ _ _ syntax).
-  - change (check_model_layout Σ.1 (subst_instance_mfix defs v) = true).
-    unfold check_model_layout in *. rw expected_model_eliminator_subst_instance.
+  - change (check_model_layout (Σ.1, univs) (subst_instance_mfix defs v) = true).
+    unfold check_model_layout in *. cbn [fst]. rw expected_model_eliminator_subst_instance.
     destruct (expected_model_eliminator Σ.1 defs) as [canonical|]; [|done].
-    now apply check_model_view_block_subst_instance.
+    eapply check_model_view_block_subst_instance; [|exact model].
+    intros s s' equality. apply equal_model_bound_spec.
+    apply equal_model_bound_spec in equality.
+    eapply eq_sort_subst_instance; [|exact equality].
+    exact (consistent_instance_valid_constraints _ _ _ _ formed consistent).
 Qed.
