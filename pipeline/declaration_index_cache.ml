@@ -96,6 +96,57 @@ module Ranks = Make (struct
 end)
 let share_ranks = Ranks.share
 
+(* A declaration step owns one table for the exact immutable prefix.
+   [template_share_lookup] requires the thunk to agree with list lookup for
+   this prefix and name. Both Some and None are completed answers. A
+   temporary environment or a call outside the step uses the AVL lookup. *)
+module Names = Hashtbl.Make (struct
+  type t = Kernames.kername
+  let equal a b = a == b || Kernames.Kername.reflect_kername a b
+  let hash = hash_name
+end)
+
+let lookup_mode = Sys.getenv_opt "ROCQ4ALL_DECL_LOOKUP"
+let lookup_check = lookup_mode = Some "check"
+let lookup_stats = Sys.getenv_opt "ROCQ4ALL_DECL_LOOKUP_STATS" = Some "1"
+let lookups = ref 0 and lookup_hits = ref 0
+let () =
+  if lookup_stats then at_exit (fun () ->
+    Printf.eprintf "DECL LOOKUP requests=%d hits=%d\n" !lookups !lookup_hits)
+
+let current_lookups :
+    (Ast.Env.global_declarations * Ast.Env.global_decl option Names.t) option ref =
+  ref None
+
+let with_lookups ds run =
+  if lookup_mode = Some "0" then run () else
+  let saved = !current_lookups in
+  current_lookups := Some (ds, Names.create 32);
+  Fun.protect run ~finally:(fun () -> current_lookups := saved)
+
+let same_lookup a b = match a, b with
+  | None, None -> true
+  | Some x, Some y -> x == y
+  | _ -> false
+
+let lookup ds name compute =
+  match !current_lookups with
+  | Some (prefix, table) when ds == prefix ->
+      if lookup_stats then incr lookups;
+      (match Names.find_opt table name with
+       | Some answer ->
+           if lookup_stats then incr lookup_hits;
+           if lookup_check && not (same_lookup answer (compute ())) then
+             failwith "declaration lookup cache mismatch";
+           answer
+       | None ->
+           let answer = compute () in
+           if Names.length table >= 8192 then Names.clear table;
+           Names.add table name answer;
+           answer)
+  | _ -> compute ()
+
 let with_prefix ds declarations ranks run =
-  Declarations.with_index ds declarations (fun () ->
-    Ranks.with_index ds ranks run)
+  with_lookups ds (fun () ->
+    Declarations.with_index ds declarations (fun () ->
+      Ranks.with_index ds ranks run))

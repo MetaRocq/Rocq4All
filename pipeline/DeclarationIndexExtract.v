@@ -101,7 +101,7 @@ Extract Constant with_checked_prefix =>
         Syntax_sharing.with_scope (fun () ->
           Whnf_memo.with_scope (fun () -> (run ()).Partial.value proof)) in
       match index with
-      | None -> check ()
+      | None -> Declaration_index_cache.with_lookups ds check
       | Some index ->
         Declaration_index_cache.with_prefix ds index.prefix_declarations index.prefix_ranks check) })".
 
@@ -125,6 +125,8 @@ Extract Inlined Constant TemplateDeclarationIndex.template_equal_lookup =>
   "(fun _ indexed -> indexed)".
 Extract Constant TemplateDeclarationIndex.template_share_index =>
   "Declaration_index_cache.share".
+Extract Constant TemplateDeclarationIndex.template_share_lookup =>
+  "Declaration_index_cache.lookup".
 
 (** [template_literal_lookup_index] proves this specialization agrees with
     literal metadata's original list lookup, including shadowed/temporary

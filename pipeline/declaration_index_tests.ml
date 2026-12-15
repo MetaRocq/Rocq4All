@@ -136,4 +136,42 @@ let () =
      with Exit -> ());
     require "carried prefix restored after nested exception"
       (TemplateDeclarationIndex.template_declaration_index completed == completed_index.prefix_declarations));
+  let calls = ref 0 in
+  let lookup ds name =
+    let compute () = incr calls; TemplateDeclarationIndex.template_lookup_list ds name in
+    let answer = Declaration_index_cache.lookup ds name compute in
+    require "lookup matches list" (same answer (TemplateDeclarationIndex.template_lookup_list ds name))
+  in
+  let cached = Declaration_index_cache.lookup_mode <> Some "0" in
+  let reuse = cached && not Declaration_index_cache.lookup_check in
+  let twice label ds a b hit =
+    let before = !calls in
+    lookup ds a; lookup ds b;
+    require label (!calls - before = if reuse && hit then 1 else 2) in
+  twice "unscoped" completed binding binding false;
+  scoped completed completed_index (fun () ->
+    twice "equal bytes across ropes" completed binding (MPfile [rope "IndexTests"],rope "7") true;
+    twice "negative lookup" completed (key 9999) (key 9999) true;
+    twice "other prefix bypass" temporary binding binding false;
+    let other = MPfile [rope "Another"], snd binding in
+    twice "same label other path" completed other other true;
+    (try scoped temporary (checked_prefix_extend base binding arity base_index) (fun () ->
+       twice "inner shadow" temporary binding binding true;
+       raise Exit)
+     with Exit -> ());
+    let before = !calls in
+    lookup completed binding;
+    require "outer answer restored" (!calls - before = if reuse then 0 else 1);
+    let broken = key 10000 in
+    (try ignore (Declaration_index_cache.lookup completed broken (fun () -> raise Exit));
+         require "exception propagated" false with Exit -> ());
+    twice "exception leaves no entry" completed broken broken true;
+    for i = 1 to 8193 do
+      ignore (Declaration_index_cache.lookup completed (key (10000+i)) (fun () -> None))
+    done;
+    twice "eviction recomputes" completed binding binding true);
+  require "no lookup table after step" (!Declaration_index_cache.current_lookups = None);
+  Declaration_index_cache.with_lookups completed (fun () ->
+    twice "next step starts empty" completed binding binding true;
+    compare "scoped index agrees with list" completed binding);
   Printf.printf "PASS declaration index (%d differential and sharing checks)\n" !checks
