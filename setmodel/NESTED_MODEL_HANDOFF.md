@@ -1,3 +1,23 @@
+**RESUME HERE (run 280, 2026-12-15).** Base e06485e46 (run 279 docs). **T1 and T2 landed as checker changes in ModelPairField. T3, T4 and T5 did NOT land.** Counts are unchanged [m]: typing 228/229, term 63/63, 28 registrations; env_chk φ tyenv = (true,false,28) in 110.9 s. Note: design/R280-finish.md; probes and outputs in design/r280.
+- Commits (author tabareau, no trailer):
+  - 3626e3aec T1: match class `vb (tCase …)` (free scrutinee and params, non-propositional; branches `brokb`), sound via `CaseA.acc_case_mapi` / `small_case_sel_gen`. `vb_small` gains `AC.TSp (lvl w s0) X`. ModelCaseAcc moved after ModelParamAcc in _RocqProject.in.
+  - 4ca74e33d T2: `caseb` factored out; `stcase a := stepP caseb a` is an inner-position `compb` alternative (cA/cB/cG := cA0/cB0/cG0 wrapped with caseA/caseB/caseG), sound via `stcase_acc` / `stcase_small`.
+  - docs.
+- Virtual member convSpec0 in the checker alone (VCheck = P5 without `nrm`): still 26/661 rejected [m]. All_local_env(strip) 10, All(inner/doms) 8, case_side_conditions 4, case_branch_typing 4.
+- ONE wall behind all of them [m, probes VOne.v.txt]: the partial application under `tUpA`, `λ(context).UpA(lift_typing0 @ λλ.Up(convSpec0[…]))`.
+  - The strip in `contb_atP` needs 2 λs.
+  - `deltab` of on_def_type fails in `dargb`/`dpig`, which needs a λ under the first binder.
+  - Even with a permissive guard, `dstk` does not cross `tUpA`.
+  - Tuple view on case_side_conditions: everything passes except param slot 1 and the All_local_env component, both of which are this same family. So NO two-slot rule is needed.
+- Next [i]: a `lamify` normaliser (strip tUpA/tUp, then `deltab` of a transparent kn-free head until a λ appears), used in `dpig` and in `contb_atP`'s strip, plus `dstk` through `tUpA`. This edits ModelDpi and ModelNestedAuto (the container checker), so it needs approval, and env_chk must be re-timed. After that come T4 (normalisation soundness, Θ P Y ≡ Ψ(J P Y), QNT↔μ, cont_ok via nest_join_acc, cs_ofx) and T5.
+- WARNING, still in force: never `vm_compute` the whole-661-field positivity scan.
+- Verification [m]:
+  - make, real-all -q and tests all 0; coverage clean.
+  - PA10, PANI and Root (1878 lines) identical.
+  - coredep 18/0, mutualdep 53/0, pipelinedep 0.
+  - ModelPairField compile time 7.23 s → 7.58 s (+5%, 3 interleaved rounds).
+  - Long tests: skipped by user request (design/r280/long.txt).
+
 **RESUME HERE (run 279, 2026-12-15).** Base e5f81676a (run 278 docs). **T1 (convSpec0 as a container inside `typing`) did NOT land. T2 (the env_model capstone) was therefore not reachable and not attempted.** Counts are unchanged [m]: typing 228/229, convSpec0 661/661, term 63/63, 28 registrations. Note: design/R279-finish.md. Probes: design/r279.
 - Commits:
   - 2a569e8ae, T1 infrastructure: new `theories/Mutual/ModelCaseAcc.v` (unimported, Core + ModelParamAcc only). It contains `acc_case_sel` / `acc_case_mapi` (AccR of a match on a scrutinee free of the family when every branch is AccR, with the supports selected by the same scrutinee), `small_case_sel(_gen)`, `in_case_sel`, `case_sel_at` and `ctor_guard_uniq`. No existing statement changed.

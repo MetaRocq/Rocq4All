@@ -1,0 +1,12 @@
++Fixpoint bigU (l : list ZFSet) : ZFSet := match l with [] => ∅ | x :: l => x ∪ bigU l end.
++Lemma bigU_sub x l : In x l -> x ⊂ bigU l.
++Lemma bigU_small n l : (forall x, In x l -> x ∈ 𝕍 n) -> bigU l ∈ 𝕍 n.
++Lemma In_mapi_rec {T U} (f : nat -> T -> U) l j y : In y (mapi_rec f l j) -> exists k b, In b l /\ y = f k b.
++Let dfb := dfreeb kn cs s0 φ bf cdf.
++Definition brokb (b : term) : bool :=
++Definition brenv w γ (ci : case_info) (p : predicate term) (c : term) (k : nat) (br : branch term) : nat -> ZFSet :=
++Lemma Qop_case w X γ ci p c brs : no_ind_occ kn c -> forallb (no_ind_occ kn) p.(pparams) ->
+-Lemma vb_small w (hw : G w) X γ t : vb t -> Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0).
++Lemma brok_acc w (hw : G w) γ b : brokb b ->
++Lemma brok_small w (hw : G w) X γ b : brokb b -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ b ∈ 𝕍 (lvl w s0).
++Lemma vb_small w (hw : G w) X γ t : vb t -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0).
