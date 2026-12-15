@@ -1,0 +1,8 @@
+     = (661, 0, [], [])
+     : ((nat × nat) × list (string × nat)) × list string
+Finished transaction in 513.397 secs (511.93u,1.38s) (successful)
+
+real	8m44.877s
+user	8m41.927s
+sys	0m2.864s
+rc 0

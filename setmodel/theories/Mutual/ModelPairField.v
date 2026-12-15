@@ -382,9 +382,43 @@ Definition stcase (a : term) : bool :=
 Definition stcd (a : term) : term :=
   match stp caseb a with Some a' => a' | None => a end.
 
+(** Run 283: an extension class of components, supplied by the stratum
+    below ([ex1]: a walk reaching a registered container whose family
+    body is a pair field of stratum 0). *)
+Context (hg0 : genv_ok g0) (hGφ : forall w, G w -> satisfies w φ)
+  (hbf : forall kn' md j idecl u w args, bf kn' = Some md ->
+     nth_error md.(ind_bodies) j = Some idecl ->
+     block_noocc kn' md = false \/ Sort.is_propositional idecl.(ind_sort) = true ->
+     g0.(g_ind) (mkInd kn' j) u w args ⊂ bbnd md (subst_instance_valuation u w) j)
+  (hbsm : forall kn' md j idecl u w args, bf kn' = Some md ->
+     nth_error md.(ind_bodies) j = Some idecl -> bsmallb md idecl -> G w ->
+     g0.(g_ind) (mkInd kn' j) u w args ∈ 𝕍 (lvl (subst_instance_valuation u w) idecl.(ind_sort)))
+  (hcf : forall c cb u w γ, cdf c = Some cb -> cokb cb u -> no_ind_occ kn (subst_instance u cb.(cst_type)) ->
+     G w -> g0.(g_const) c u w ∈ interp g0 w γ (subst_instance u cb.(cst_type)))
+  (hcb : forall c cb b u w γ, cdf c = Some cb -> cokb cb u -> cb.(cst_body) = Some b ->
+     no_ind_occ kn (subst_instance u b) -> g0.(g_const) c u w ≡ interp g0 w γ (subst_instance u b))
+  (* run 271: the pair types of earlier blocks *)
+  (hpair : forall kn' md sA sB idecl u w a b, bf kn' = Some md -> pairv kn' md = Some (sA, sB, idecl) ->
+     pair_sem (g0.(g_ind) (mkInd kn' 0) u w [a; b]) u w sA sB a b)
+  (* run 275: the dependent pair types of earlier blocks *)
+  (hsig : forall kn' md sA s1 s2 sB idecl u w a b, bf kn' = Some md -> sigv kn' md = Some (sA, s1, s2, sB, idecl) ->
+     sig_sem (g0.(g_ind) (mkInd kn' 0) u w [a; b]) u w sA s1 s2 sB a b)
+  (* run 273 *)
+  (hio : iota_sem bf kn g0)
+  (* run 282: the type-level field check of the layer below *)
+  (htyf : forall w X γ t, G w -> tyf t -> AC.TSp (lvl w s0) X -> (forall m, γ m ∈ 𝕍 (lvl w s0)) ->
+     Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0)).
+
+Section Ext.
+Context {ex : term -> option term} {exsA : valuation -> term -> ZFSet}
+  {exsB : valuation -> term -> (nat -> ZFSet) -> ZFSet -> ZFSet}
+  {exsG : valuation -> term -> (nat -> ZFSet) -> ZFSet -> ZFSet -> ZFSet}.
+
+Definition exb (a : term) : bool := match ex a with Some _ => true | None => false end.
+
 Definition compb (r : unit -> bool) (a : term) : bool :=
   if no_ind_occ kn a then true else if cblkb' a then true else if stfree a then true else if cwk a then true
-  else if stcase a then true else r tt.
+  else if stcase a then true else if r tt then true else exb a.
 
 Definition sortok (u : Instance.t) (s : sort) : bool :=
   match subst_instance_sort u s with sType _ => upleb φ s0 (subst_instance_sort u s) | _ => false end.
@@ -476,11 +510,15 @@ Definition caseG (t : term) γ : ZFSet -> ZFSet -> ZFSet :=
   | _ => fun _ _ => ∅
   end.
 
-Definition cA (r : ZFSet) (a : term) : ZFSet := cA0 (if stcase a then caseA (stcd a) else r) a.
+Definition exA (a : term) : ZFSet := match ex a with Some a' => exsA w a' | None => ∅ end.
+Definition exB (a : term) γ : ZFSet -> ZFSet := match ex a with Some a' => exsB w a' γ | None => fun _ => ∅ end.
+Definition exG (a : term) γ : ZFSet -> ZFSet -> ZFSet := match ex a with Some a' => exsG w a' γ | None => fun _ _ => ∅ end.
+
+Definition cA (r : ZFSet) (a : term) : ZFSet := cA0 (if stcase a then caseA (stcd a) else if vb a then r else exA a) a.
 Definition cB (r : ZFSet -> ZFSet) (a : term) γ : ZFSet -> ZFSet :=
-  cB0 (if stcase a then caseB (stcd a) γ else r) a γ.
+  cB0 (if stcase a then caseB (stcd a) γ else if vb a then r else exB a γ) a γ.
 Definition cG (r : ZFSet -> ZFSet -> ZFSet) (a : term) γ : ZFSet -> ZFSet -> ZFSet :=
-  cG0 (if stcase a then caseG (stcd a) γ else r) a γ.
+  cG0 (if stcase a then caseG (stcd a) γ else if vb a then r else exG a γ) a γ.
 
 Fixpoint vA (t : term) : ZFSet :=
   match t with
@@ -522,29 +560,13 @@ Fixpoint vG (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet -> ZFSet :=
   end.
 End W.
 
-Context (hg0 : genv_ok g0) (hGφ : forall w, G w -> satisfies w φ)
-  (hbf : forall kn' md j idecl u w args, bf kn' = Some md ->
-     nth_error md.(ind_bodies) j = Some idecl ->
-     block_noocc kn' md = false \/ Sort.is_propositional idecl.(ind_sort) = true ->
-     g0.(g_ind) (mkInd kn' j) u w args ⊂ bbnd md (subst_instance_valuation u w) j)
-  (hbsm : forall kn' md j idecl u w args, bf kn' = Some md ->
-     nth_error md.(ind_bodies) j = Some idecl -> bsmallb md idecl -> G w ->
-     g0.(g_ind) (mkInd kn' j) u w args ∈ 𝕍 (lvl (subst_instance_valuation u w) idecl.(ind_sort)))
-  (hcf : forall c cb u w γ, cdf c = Some cb -> cokb cb u -> no_ind_occ kn (subst_instance u cb.(cst_type)) ->
-     G w -> g0.(g_const) c u w ∈ interp g0 w γ (subst_instance u cb.(cst_type)))
-  (hcb : forall c cb b u w γ, cdf c = Some cb -> cokb cb u -> cb.(cst_body) = Some b ->
-     no_ind_occ kn (subst_instance u b) -> g0.(g_const) c u w ≡ interp g0 w γ (subst_instance u b))
-  (* run 271: the pair types of earlier blocks *)
-  (hpair : forall kn' md sA sB idecl u w a b, bf kn' = Some md -> pairv kn' md = Some (sA, sB, idecl) ->
-     pair_sem (g0.(g_ind) (mkInd kn' 0) u w [a; b]) u w sA sB a b)
-  (* run 275: the dependent pair types of earlier blocks *)
-  (hsig : forall kn' md sA s1 s2 sB idecl u w a b, bf kn' = Some md -> sigv kn' md = Some (sA, s1, s2, sB, idecl) ->
-     sig_sem (g0.(g_ind) (mkInd kn' 0) u w [a; b]) u w sA s1 s2 sB a b)
-  (* run 273 *)
-  (hio : iota_sem bf kn g0)
-  (* run 282: the type-level field check of the layer below *)
-  (htyf : forall w X γ t, G w -> tyf t -> AC.TSp (lvl w s0) X -> (forall m, γ m ∈ 𝕍 (lvl w s0)) ->
-     Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0)).
+(* run 283: the extension class *)
+Context
+  {hexacc : forall w γ a a', G w -> ex a = Some a' ->
+     AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ a) (exsA w a') (exsB w a' γ) (exsG w a' γ)}
+  {hexsmall : forall w X γ a a', G w -> ex a = Some a' -> AC.TSp (lvl w s0) X ->
+     Qop g0 kn mdecl w X γ a ∈ 𝕍 (lvl w s0)}
+  {heA : forall w a a', G w -> ex a = Some a' -> exsA w a' ∈ 𝕍 (lvl w s0)}.
 
 Lemma cblkb_field a : cblkb a -> field_okb kn mdecl cs s0 φ bf cdf cwalk tyf a.
 Proof.
@@ -844,7 +866,10 @@ Proof.
         -- split; intros _; apply (hS eq_refl eq_refl); apply cwk_small; assumption.
         -- destruct (stcase a) eqn:hsc.
            ++ split; intros _; apply (hS eq_refl eq_refl); apply stcase_small; assumption.
-           ++ split; intros _; apply (hS eq_refl eq_refl); apply vb_small; assumption.
+           ++ assert (hq : forall X', AC.TSp (lvl w s0) X' -> Qop g0 kn mdecl w X' γ a ∈ 𝕍 (lvl w s0)).
+              { intros X' hX'. destruct (vb a) eqn:hv; [apply vb_small; assumption|].
+                unfold exb in hc. destruct (ex a) as [a'|] eqn:he; [|discriminate hc]. exact (hexsmall w X' γ a a' hw he hX'). }
+              split; intros _; apply (hS eq_refl eq_refl); apply hq; assumption.
 Qed.
 
 Lemma comp_acc w (hw : G w) γ a rA rB rG : compb (fun _ => vb a) a ->
@@ -859,7 +884,9 @@ Proof.
       intros X _. rewrite (h2 w X γ). reflexivity.
     + destruct (stfree a) eqn:hf; [exact (stfree_acc w hw γ a hf)|].
       destruct (cwk a) eqn:hk; [exact (cwk_acc w hw γ a hk)|].
-      destruct (stcase a) eqn:hsc; [exact (stcase_acc w hw γ a hsc)|exact (hr hc)].
+      destruct (stcase a) eqn:hsc; [exact (stcase_acc w hw γ a hsc)|].
+      destruct (vb a) eqn:hv; [exact (hr eq_refl)|]. unfold exb in hc. unfold exA, exB, exG.
+      destruct (ex a) as [a'|] eqn:he; [|discriminate hc]. exact (hexacc w γ a a' hw he).
 Qed.
 
 (** Run 275: a component that is not free is small, at any small [X]. *)
@@ -870,7 +897,8 @@ Proof.
   - exact (cblkb'_small w hw X γ a hb hX).
   - rw hf in hc. destruct (cwk a) eqn:hk; [exact (cwk_small w hw X γ a hk hX)|].
     destruct (stcase a) eqn:hsc; [exact (stcase_small w hw X γ a hsc hX)|].
-    exact (vb_small w hw X γ a hc hX).
+    destruct (vb a) eqn:hv; [exact (vb_small w hw X γ a hv hX)|]. unfold exb in hc.
+    destruct (ex a) as [a'|] eqn:he; [|discriminate hc]. exact (hexsmall w X γ a a' hw he hX).
 Qed.
 
 (** Run 275: the function part of a dependent pair, read at [X] or at
@@ -993,7 +1021,8 @@ Qed.
 
 Lemma cA_small w (hw : G w) r a : r ∈ 𝕍 (lvl w s0) -> cA w r a ∈ 𝕍 (lvl w s0).
 Proof.
-  intros hr. unfold cA. apply (cA0_small w hw). destruct (stcase a); [exact (caseA_small w hw _)|exact hr].
+  intros hr. unfold cA. apply (cA0_small w hw). destruct (stcase a); [exact (caseA_small w hw _)|].
+  destruct (vb a); [exact hr|]. unfold exA. destruct (ex a) as [a'|] eqn:he; [exact (heA w a a' hw he)|apply empty_in_univ].
 Qed.
 
 Fixpoint vA_small w (hw : G w) t {struct t} : vA w t ∈ 𝕍 (lvl w s0).
@@ -1104,8 +1133,53 @@ Proof.
   exact (cg_hA _ (cfb_q kn G hGc s0 φ hGφ w j0 uc args c bs b vbs hw hst hca)).
 Qed.
 
+End Ext.
+
+(** Run 283: two strata of the extension class.  Stratum 0 has none;
+    stratum 1 accepts a component whose walk reaches a registered
+    container with a stratum-0 pair-field body ([vc_acc]/[vc_small] hold
+    at any [γ]). *)
+Definition ex0 : term -> option term := fun _ => None.
+Definition eA0 : valuation -> term -> ZFSet := fun _ _ => ∅.
+Definition eB0 : valuation -> term -> (nat -> ZFSet) -> ZFSet -> ZFSet := fun _ _ _ _ => ∅.
+Definition eG0 : valuation -> term -> (nat -> ZFSet) -> ZFSet -> ZFSet -> ZFSet := fun _ _ _ _ _ => ∅.
+
+Lemma hexacc0 w γ a a' : G w -> ex0 a = Some a' ->
+  AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ a) (eA0 w a') (eB0 w a' γ) (eG0 w a' γ).
+Proof. discriminate. Qed.
+Lemma hexsmall0 w X γ a a' : G w -> ex0 a = Some a' -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ a ∈ 𝕍 (lvl w s0).
+Proof. discriminate. Qed.
+Lemma heA0 w a a' : G w -> ex0 a = Some a' -> eA0 w a' ∈ 𝕍 (lvl w s0).
+Proof. discriminate. Qed.
+
+Definition ex1 (a : term) : option term := stp (contPb kn cs s0 φ (vbs (ex:=ex0))) a.
+Definition eA1 w a : ZFSet := vcA (ex:=ex0) (exsA:=eA0) w a.
+Definition eB1 w a γ : ZFSet -> ZFSet := vcB (ex:=ex0) (exsB:=eB0) (exsG:=eG0) w a γ.
+Definition eG1 w a γ : ZFSet -> ZFSet -> ZFSet := vcG (ex:=ex0) (exsB:=eB0) (exsG:=eG0) w a γ.
+
+Lemma ex1_P a a' : ex1 a = Some a' -> contPb kn cs s0 φ (vbs (ex:=ex0)) a' = true.
+Proof. unfold ex1, stp. intros e. exact (stepP_P kn mdecl cs s0 φ bf cdf cwalk tyf _ _ _ e). Qed.
+
+Lemma hexacc1 w γ a a' : G w -> ex1 a = Some a' ->
+  AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ a) (eA1 w a') (eB1 w a' γ) (eG1 w a' γ).
+Proof.
+  intros hw e. have hc := ex1_P a a' e.
+  refine (acc_transfer _ _ _ _ _ _ (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hg0 hGφ hbf hbsm hcf hcb hio htyf w hw γ _ a a' e) _).
+  exact (vc_acc (ex:=ex0) (exsA:=eA0) (exsB:=eB0) (exsG:=eG0) (hexacc:=hexacc0) (hexsmall:=hexsmall0) w hw γ a' hc).
+Qed.
+
+Lemma hexsmall1 w X γ a a' : G w -> ex1 a = Some a' -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ a ∈ 𝕍 (lvl w s0).
+Proof.
+  intros hw e hX. have hc := ex1_P a a' e. refine (sub_small _ _ _ _ _).
+  1:{ intros x hx. exact (fstS (stepP_in g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hg0 hGφ hbf hbsm hcf hcb hio htyf w hw γ _ a a' e X hX x hx)). }
+  exact (vc_small (ex:=ex0) w hw X γ a' hc hX).
+Qed.
+
+Lemma heA1 w a a' : G w -> ex1 a = Some a' -> eA1 w a' ∈ 𝕍 (lvl w s0).
+Proof. intros hw e. exact (vcA_small (ex:=ex0) (exsA:=eA0) (heA:=heA0) w hw a' (ex1_P a a' e)). Qed.
+
 (** ** Fields accepted with pair data *)
-Definition vf0 (t : term) : bool := if vb t then true else contPb kn cs s0 φ vbs t.
+Definition vf0 (t : term) : bool := if (vb (ex:=ex1)) t then true else contPb kn cs s0 φ (vbs (ex:=ex1)) t.
 
 (** Run 274: one walk for both field classes (the run-273 version walked
     twice, once for [field0b] and once for [vf0]). *)
@@ -1115,9 +1189,9 @@ Definition vfield_okb (t : term) : bool := match stp vP t with Some _ => true | 
 
 Definition vd (t : term) : term := match stp vP t with Some t' => t' | None => t end.
 
-Definition xA0 w t : ZFSet := if vb t then vA w t else vcA w t.
-Definition xB0 w t γ : ZFSet -> ZFSet := if vb t then vB w t γ else vcB w t γ.
-Definition xG0 w t γ : ZFSet -> ZFSet -> ZFSet := if vb t then vG w t γ else vcG w t γ.
+Definition xA0 w t : ZFSet := if (vb (ex:=ex1)) t then (vA (ex:=ex1) (exsA:=eA1)) w t else (vcA (ex:=ex1) (exsA:=eA1)) w t.
+Definition xB0 w t γ : ZFSet -> ZFSet := if (vb (ex:=ex1)) t then (vB (ex:=ex1) (exsB:=eB1)) w t γ else (vcB (ex:=ex1) (exsB:=eB1) (exsG:=eG1)) w t γ.
+Definition xG0 w t γ : ZFSet -> ZFSet -> ZFSet := if (vb (ex:=ex1)) t then (vG (ex:=ex1) (exsG:=eG1)) w t γ else (vcG (ex:=ex1) (exsB:=eB1) (exsG:=eG1)) w t γ.
 
 Definition xA w t : ZFSet := if fz (vd t) then fA g0 kn mdecl cs G hcs s0 φ bf cdf cwalk tyf w (vd t) else xA0 w (vd t).
 Definition xB w t γ : ZFSet -> ZFSet :=
@@ -1128,19 +1202,19 @@ Definition xG w t γ : ZFSet -> ZFSet -> ZFSet :=
 Lemma vf0_acc w (hw : G w) γ t : vf0 t ->
   AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ t) (xA0 w t) (xB0 w t γ) (xG0 w t γ).
 Proof.
-  unfold vf0, xA0, xB0, xG0. destruct (vb t) eqn:hv; [intros _; exact (vb_acc w hw γ t hv)|].
-  exact (vc_acc w hw γ t).
+  unfold vf0, xA0, xB0, xG0. destruct ((vb (ex:=ex1)) t) eqn:hv; [intros _; exact ((vb_acc (ex:=ex1) (exsA:=eA1) (exsB:=eB1) (exsG:=eG1) (hexacc:=hexacc1) (hexsmall:=hexsmall1)) w hw γ t hv)|].
+  exact ((vc_acc (ex:=ex1) (exsA:=eA1) (exsB:=eB1) (exsG:=eG1) (hexacc:=hexacc1) (hexsmall:=hexsmall1)) w hw γ t).
 Qed.
 
 Lemma vf0_small w (hw : G w) X γ t : vf0 t -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0).
 Proof.
-  unfold vf0. destruct (vb t) eqn:hv; [intros _ hX; exact (vb_small w hw X γ t hv hX)|].
-  exact (vc_small w hw X γ t).
+  unfold vf0. destruct ((vb (ex:=ex1)) t) eqn:hv; [intros _ hX; exact ((vb_small (ex:=ex1)) w hw X γ t hv hX)|].
+  exact ((vc_small (ex:=ex1)) w hw X γ t).
 Qed.
 
 Lemma xA0_small w (hw : G w) t : vf0 t -> xA0 w t ∈ 𝕍 (lvl w s0).
 Proof.
-  unfold vf0, xA0. destruct (vb t) eqn:hv; [intros _; exact (vA_small w hw t)|]. exact (vcA_small w hw t).
+  unfold vf0, xA0. destruct ((vb (ex:=ex1)) t) eqn:hv; [intros _; exact ((vA_small (ex:=ex1) (exsA:=eA1) (heA:=heA1)) w hw t)|]. exact ((vcA_small (ex:=ex1) (exsA:=eA1) (heA:=heA1)) w hw t).
 Qed.
 
 Lemma vd_spec t : vfield_okb t -> vP (vd t) = true /\ stp vP t = Some (vd t).
