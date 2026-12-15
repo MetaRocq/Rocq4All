@@ -220,7 +220,7 @@ Proof.
   - intros Γ mfix hp.
     exact (@guard_model_solution cf gc pc operations guard_model pst
       (Σ, φ) (genv_of Σ.(declarations)) Γ mfix wf0 coherent
-      (model_inductive_restrictions_recursive_instances Σ restricted) (em_inductives Σ hm) hp).
+      (em_inductives Σ hm) hp).
   - exact (em_uniq _ hm).
   - exact (em_prim_free _ hm).
 Qed.

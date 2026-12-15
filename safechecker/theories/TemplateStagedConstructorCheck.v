@@ -105,7 +105,7 @@ Proof.
   try unfold staged_named_constructor in computed; try unfold staged_prepared_named_constructor in computed; try rw (staged_quot_names_translated _ _ translated) in computed. try unfold staged_named_constructor; try unfold staged_prepared_named_constructor; try rw (staged_quot_names_translated _ _ translated). assert (result = Some data) by (eapply direct_hasdef_unique; [exact execution|exact computed]).
   subst result.
   destruct (direct_named_constructor_formation wfΣ kn i u _ _ md id raw data declared consistent eq_refl eq_refl sound)
-    as [[cd [[[[[[[shape arity] wfargs] inst] typed] erased] args_sorts] adapted]]].
+    as [[cd [[[[[[[shape arity] wfargs] inst] typed] erased] args_sorts] [adapted recursive_instances]]]].
   apply sq. exists cf, Σ, md, id, cd. split; [|exact adapted].
   repeat first [assumption | reflexivity | split].
 Qed.
@@ -127,7 +127,8 @@ Theorem check_template_staged_named_constructor_complete kn i u params indices a
     (rawargs : raw.(Ast.Env.cstr_args) = trans_local args)
     (rawindices : raw.(Ast.Env.cstr_indices) = map trans xs)
     (rawtype : raw.(Ast.Env.cstr_type) = trans (cstr_canonical u kn i params args xs s))
-    (rawarity : raw.(Ast.Env.cstr_arity) = context_assumptions args) certificate :
+    (rawarity : raw.(Ast.Env.cstr_arity) = context_assumptions args)
+    (recursive_instances : constructor_recursive_instances kn u args) certificate :
   exists ss, check_template_staged_named_constructor ds (global_ext_levels Σ) Σ Σ.1.(PCUICEnvironment.retroknowledge) valid_sort guard
     kn i u (trans_local params) (trans_local indices) raw certificate =
     Some {| direct_constructor_checked := raw; direct_constructor_sorts := ss |}.
@@ -135,7 +136,7 @@ Proof.
   pose (settings := TemplateStagedDirectCheck.staged_direct_settings wfΣ hInj hHeads hNorm hComparison
     ds translated valid_sort sorts guard sound_guard complete_guard).
   destruct (direct_named_constructor_complete settings kn i u params indices args xs s r raw
-    wfargs wfindices inst typed rawargs rawindices rawtype rawarity) as [ss computed].
+    wfargs wfindices inst typed rawargs rawindices rawtype rawarity recursive_instances) as [ss computed].
   exists ss. try unfold check_template_staged_named_constructor; try (match goal with |- value _ ?d = _ => generalize d end); try unfold staged_named_constructor; try unfold staged_prepared_named_constructor; try rw (staged_quot_names_translated _ _ translated); try intro hdom. exact (proj1 (hasdef_equiv _ _ _) computed).
 Qed.
 End Completeness.

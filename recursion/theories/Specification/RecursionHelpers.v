@@ -49,30 +49,21 @@ Proof.
       positive selected constructor_at).
 Qed.
 
-(** An executable positivity check on a Template constructor declaration. *)
+(** An executable positivity check on a Template mutual declaration. *)
 Definition template_positivity_checker :=
-  Ast.Env.global_env_ext -> kername -> Ast.Env.mutual_inductive_body ->
-    nat -> Ast.Env.constructor_body -> bool.
+  Ast.Env.global_env_ext -> kername -> Ast.Env.mutual_inductive_body -> bool.
 
-(** Recursive field heads use the supplied universe instance, traversing
-    product codomains and let bodies. Other inductive blocks are unrestricted. *)
-Fixpoint recursive_head_instance kn (u : Instance.t) (ty : term) : Prop :=
-  match ty with
-  | tProd _ _ _ _ body => recursive_head_instance kn u body
-  | tLetIn _ _ _ _ body _ => recursive_head_instance kn u body
-  | tInd ind instance _ => eqb kn ind.(inductive_mind) -> instance = u
-  | _ => True
-  end.
-
-(** Recursive constructor fields use the block's abstract universe instance. *)
-Definition recursive_instances_are_abstract kn (mib : mutual_inductive_body) :=
-  All (fun component =>
-    All (fun ctor =>
-      All (fun d => d.(decl_body) = None ->
-                    recursive_head_instance kn (abstract_ind_instance mib) d.(decl_type)
-        ) ctor.(cstr_args)
-      ) component.(ind_ctors)
-    ) mib.(ind_bodies).
+(** The certificate belongs to the stored declaration. Reading it does not
+    require weakening its typing derivation into the larger environment. *)
+Lemma lookup_recursive_instances {pc : PositivityCriterion} {P Σ kn mib} :
+  on_global_env P Σ ->
+  lookup_env Σ kn = Some (InductiveDecl mib) ->
+  recursive_instances_are_abstract kn mib.
+Proof.
+  intros formed declared.
+  destruct (lookup_on_global_env formed declared) as [prefix [_ [_ certified]]].
+  exact (on_inductive_recursive_instances certified).
+Qed.
 
 (** Skip the uniform prefix in declaration order, counting assumptions only.
     The generator leaves a let immediately after the last uniform assumption

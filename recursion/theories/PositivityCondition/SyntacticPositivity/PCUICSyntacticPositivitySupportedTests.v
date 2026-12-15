@@ -268,3 +268,30 @@ Example accn_model_restrictions : model_inductive_restrictionsb accn_env = true.
 Proof. vm_compute. reflexivity. Qed.
 Example widened_model_restrictions : model_inductive_restrictionsb widen_env = true.
 Proof. vm_compute. reflexivity. Qed.
+
+(** Even constructor-free blocks are checked, including the indices of
+    components other than the first one. *)
+Definition telescope_test_let := vdef g_name s0 (tSort Sort.sProp) g_dummy.
+
+Definition empty_test_component name indices : one_inductive_body :=
+  {| ind_name := name; ind_indices := indices; ind_sort := s0;
+     ind_type := g_dummy; ind_type_sort := Sort.type1; ind_kelim := Some IntoAny;
+     ind_ctors := []; ind_projs := []; ind_relevance := Relevant |}.
+
+Definition telescope_test_block params second_indices : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 0; ind_npars_rec := 0;
+     ind_params := params;
+     ind_bodies := [empty_test_component "first" []; empty_test_component "second" second_indices];
+     ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
+Example empty_block_let_free :
+  check_syntactic_positivity nat_kn (telescope_test_block [] []) = true.
+Proof. reflexivity. Qed.
+
+Example empty_block_parameter_let :
+  check_syntactic_positivity nat_kn (telescope_test_block [telescope_test_let] []) = false.
+Proof. reflexivity. Qed.
+
+Example empty_block_second_component_index_let :
+  check_syntactic_positivity nat_kn (telescope_test_block [] [telescope_test_let]) = false.
+Proof. reflexivity. Qed.

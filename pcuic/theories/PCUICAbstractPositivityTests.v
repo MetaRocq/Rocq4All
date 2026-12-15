@@ -163,3 +163,20 @@ Example lookup_conversion_without_positivity
     (agreement : PCUICWeakeningEnv.lookup_agree Σ.1 Σ') :
     cumulSpec0 typing (Σ', Σ.2) Γ pb t u A :=
   @weakening_env_cumulSpec0_lookup cf gc gcc Σ Γ pb t u A converted Σ' agreement.
+
+(** A criterion that certifies every block still cannot admit a constructor
+    with a direct self-reference at a different instance. *)
+Example permissive_positivity_still_requires_recursive_instances P Σ kn mib
+    i body k ctor na s args u :
+  @on_inductive (positivity_criterion_of_bool (fun _ _ _ => true)) P Σ kn mib ->
+  nth_error mib.(ind_bodies) i = Some body ->
+  nth_error body.(ind_ctors) k = Some ctor ->
+  In (vass na s (tInd (mkInd kn i) u args)) ctor.(cstr_args) ->
+  u = abstract_ind_instance mib.
+Proof.
+  intros formed selected constructed field.
+  pose proof (on_inductive_recursive_instances formed) as instances.
+  destruct (All_In _ _ _ field (nth_error_all constructed (nth_error_all selected instances)))
+    as [checked].
+  exact (checked eq_refl (eqb_refl kn)).
+Qed.

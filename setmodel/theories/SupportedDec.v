@@ -162,13 +162,6 @@ Proof.
   - split; [intros _ h; discriminate|reflexivity].
 Qed.
 
-Definition recursive_instances_are_abstractb kn (mib : mutual_inductive_body) :=
-  forallb (fun component => forallb (fun ctor => forallb (fun d =>
-    match d.(decl_body) with
-    | Some _ => true
-    | None => recursive_head_instanceb kn (abstract_ind_instance mib) d.(decl_type)
-    end) ctor.(cstr_args)) component.(ind_ctors)) mib.(ind_bodies).
-
 Lemma all_certificate_spec {A} (p : A -> bool) (P : A -> Type) l :
   (forall x, (p x -> P x) × (P x -> p x)) ->
   (forallb p l -> All P l) × (All P l -> forallb p l).
@@ -180,24 +173,10 @@ Proof.
     eapply All_impl; [exact accepted|]. intros x hx. exact ((witness x).2 hx).
 Qed.
 
-Lemma recursive_instances_are_abstractb_spec kn mib :
-  (recursive_instances_are_abstractb kn mib -> recursive_instances_are_abstract kn mib) ×
-  (recursive_instances_are_abstract kn mib -> recursive_instances_are_abstractb kn mib).
-Proof.
-  apply all_certificate_spec. intros component.
-  apply all_certificate_spec. intros ctor.
-  apply all_certificate_spec. intros [na [value|] ty s]; cbn.
-  - split; [intros _ impossible; discriminate|reflexivity].
-  - split.
-    + intros h _. exact (proj1 (recursive_head_instanceb_spec _ _ _) h).
-    + intros h. exact (proj2 (recursive_head_instanceb_spec _ _ _) (h eq_refl)).
-Qed.
-
 (** Check the declaration restrictions of the generic semantic contract. *)
 Definition model_inductive_restrictionsb (Σ : global_env) : bool :=
   forallb (fun d => match d.2 with
-    | InductiveDecl mib => (supported_declb d.1 mib && sprop_elim_proofsb mib) &&
-        recursive_instances_are_abstractb d.1 mib
+    | InductiveDecl mib => supported_declb d.1 mib && sprop_elim_proofsb mib
     | ConstantDecl _ => true
     end) Σ.(declarations).
 
@@ -208,13 +187,10 @@ Proof.
   apply all_certificate_spec. intros [kn [cb|mib]]; cbn.
   - split; [intros _; exact I|reflexivity].
   - split.
-    + intros accepted. apply andb_and in accepted as [supported instances].
-      apply andb_and in supported as [block elimination]. split.
-      * split; [now apply supported_declb_spec|now apply sprop_elim_proofsb_spec].
-      * exact ((recursive_instances_are_abstractb_spec kn mib).1 instances).
-    + intros [[block elimination] instances]. apply andb_and. split.
-      * apply andb_and. split; [now apply supported_declb_spec|now apply sprop_elim_proofsb_spec].
-      * exact ((recursive_instances_are_abstractb_spec kn mib).2 instances).
+    + intro accepted. apply andb_and in accepted as [block elimination].
+      split; [now apply supported_declb_spec|now apply sprop_elim_proofsb_spec].
+    + intros [block elimination]. apply andb_and.
+      split; [now apply supported_declb_spec|now apply sprop_elim_proofsb_spec].
 Qed.
 
 Lemma model_inductive_restrictionsP Σ :

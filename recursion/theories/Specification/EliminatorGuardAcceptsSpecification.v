@@ -11,8 +11,8 @@ Import PCUICEnvironment.
 
 Section Specification.
 Context {cf : checker_flags} {gc : GuardChecker}.
-Context (pc : pcuic_positivity_checker).
-Local Instance eliminator_positivity_criterion : PositivityCriterion := constructor_positivity_criterion_of_bool pc.
+Context (pc : PositivityCriterion).
+Local Existing Instance pc.
 Context (generate_body : pcuic_eliminator_generator).
 Let wf_inductive (Σ : global_env_ext) mind mib :=
   on_inductive (lift_typing typing) (Σ.1, mib.(ind_universes)) mind mib.
@@ -28,8 +28,6 @@ Class GuardAcceptsEliminators := {
     (* Temporary arity declarations cannot supply eliminators. *)
     All (fun component => component.(ind_kelim) <> None) mib.(ind_bodies) ->
     (* syntax restrictions *)
-    parameters_without_lets 0 (List.rev mib.(ind_params)) = true ->
-    indices_without_lets mib = true ->
     (* generated eliminator and its fixpoint *)
     generate_body mib ind u s = Some (tFix defs ind.(inductive_ind)) ->
     fix_guard Σ [] defs

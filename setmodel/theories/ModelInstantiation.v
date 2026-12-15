@@ -47,7 +47,7 @@ Module SyntacticAlwaysRejectModel (Z : IZFU) (C : ChoiceOp Z).
     Proof.
       constructor.
       - intros Σ Γ mfix rejected. exact rejected.
-      - intros stable Σ g Γ mfix formed coherent instances inductives [_ [rejected _]].
+      - intros stable Σ g Γ mfix formed coherent inductives [_ [rejected _]].
         contradiction.
     Qed.
   End Implementation.

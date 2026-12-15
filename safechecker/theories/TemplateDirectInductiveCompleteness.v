@@ -132,12 +132,14 @@ Proof.
         (List.rev (lift_context #|cd.(cstr_args)| 0 body.(ind_indices))) *
       (∑ r, typing (arities_env Σ kn md) [] cd.(cstr_type) (tSort r)) *
       (cd.(cstr_type) = cstr_canonical (abstract_ind_instance md) kn i md.(ind_params) cd.(cstr_args) cd.(cstr_indices) body.(ind_sort)) *
-      (context_assumptions cd.(cstr_args) = cd.(cstr_arity))) body.(ind_ctors)).
+      (context_assumptions cd.(cstr_args) = cd.(cstr_arity)) *
+       constructor_recursive_instances kn (abstract_ind_instance md) cd.(cstr_args)) body.(ind_ctors)).
   { pose proof (constructors := onConstructors valid). clear -constructors wfAr gcc pc pst.
     induction constructors as [|cd us cds sortss formed rest ih]; [constructor|]. constructor; [|exact ih].
     pose proof (ctx := source_constructor_context wfAr formed).
     pose proof (inst := source_constructor_indices_typing formed).
     pose proof (shape := cstr_eq formed). pose proof (arity := cstr_args_length formed).
+    pose proof (recursive_instances := on_recursive_instances formed).
     destruct (on_ctype formed) as [_ [r [typed _]]]. repeat split; try assumption. now exists r. }
   destruct (direct_block_constructors_complete_sorts settings kn #|md.(ind_bodies)| i (abstract_ind_instance md)
     md.(ind_params) body.(ind_indices) body.(ind_sort) body.(ind_ctors)

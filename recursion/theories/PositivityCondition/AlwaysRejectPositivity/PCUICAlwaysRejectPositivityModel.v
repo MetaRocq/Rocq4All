@@ -177,7 +177,7 @@ End Formation.
 Proof.
   refine {| Core.M.Guard.guard_model_cofix := fun _ _ _ rejected => rejected;
             Core.M.Guard.guard_model_solution := _ |}.
-  intros stable Σ g Γ mfix formed coherent instances inductives [context_typed [rejected _]].
+  intros stable Σ g Γ mfix formed coherent inductives [context_typed [rejected _]].
   contradiction.
 Defined.
 

@@ -739,6 +739,16 @@ Fixpoint noccur_plain (k n : nat) (t : term) : bool :=
   | tPrim p => test_prim (noccur_plain k n) p
   end.
 
+(** Recursive field heads use the supplied universe instance, traversing
+    product codomains and let bodies. Other inductive blocks are unrestricted. *)
+Fixpoint recursive_head_instance kn (u : Instance.t) (ty : term) : Prop :=
+  match ty with
+  | tProd _ _ _ _ body => recursive_head_instance kn u body
+  | tLetIn _ _ _ _ body _ => recursive_head_instance kn u body
+  | tInd ind instance _ => eqb kn ind.(inductive_mind) -> instance = u
+  | _ => True
+  end.
+
 Module PCUICTerm <: Term.
 
   Definition term := term.
@@ -765,6 +775,7 @@ Module PCUICTerm <: Term.
   Definition noccur_between := noccur_between.
   Definition no_ind_occ := no_ind_occ.
   Definition all_ind_occ := all_ind_occ.
+  Definition recursive_head_instance := recursive_head_instance.
   Definition noccur_plain := noccur_plain.
   Definition subst_instance_constr : UnivSubst term := subst_instance.
 End PCUICTerm.

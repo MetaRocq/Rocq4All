@@ -1984,6 +1984,19 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
       positive_inductive (Σ', φ) kn md
   }.
 
+    (** Recursive constructor fields use the block's abstract universe instance. *)
+    Definition recursive_instances_are_abstract kn (mib : mutual_inductive_body) :=
+      All (fun component =>
+        All (fun ctor =>
+          All (fun d => d.(decl_body) = None ->
+                        recursive_head_instance kn (abstract_ind_instance mib) d.(decl_type)
+            ) ctor.(cstr_args)
+          ) component.(ind_ctors)
+        ) mib.(ind_bodies).
+
+    Definition constructor_recursive_instances kn u (fields : context) :=
+      All (fun d => d.(decl_body) = None -> recursive_head_instance kn u d.(decl_type)) fields.
+
     Record on_constructor Σ kn mdecl i idecl ind_indices cdecl cunivs := {
       (* cdecl.1 fresh ?? *)
       cstr_args_length : context_assumptions (cstr_args cdecl) = cstr_arity cdecl;
@@ -2014,7 +2027,8 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
                       cdecl.(cstr_indices)
                       (List.rev (lift_context #|cdecl.(cstr_args)| 0 ind_indices));
 
-      on_lets_in_type : True
+      on_recursive_instances : constructor_recursive_instances kn
+        (abstract_ind_instance mdecl) cdecl.(cstr_args)
     }.
 
     Arguments on_ctype {Σ kn mdecl i idecl ind_indices cdecl cunivs}.
@@ -2414,6 +2428,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
   Arguments on_ctype {P Σ kn mdecl i idecl ind_indices cdecl cunivs}.
   Arguments on_cargs {P Σ kn mdecl i idecl ind_indices cdecl cunivs}.
   Arguments on_cindices {P Σ kn mdecl i idecl ind_indices cdecl cunivs}.
+  Arguments on_recursive_instances {P Σ kn mdecl i idecl ind_indices cdecl cunivs}.
 
   Arguments ind_arity_eq {P Σ mind mdecl i idecl}.
   Arguments ind_type_sort_eq {P Σ mind mdecl i idecl}.
@@ -2431,6 +2446,19 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
   Arguments onVariance {_ _ Σ mind mdecl}.
   Arguments on_inductive_positive {_ _ Σ mind mdecl}.
 
+
+  Lemma on_inductive_recursive_instances {pc : PositivityCriterion} {P Σ kn mib} :
+    on_inductive P Σ kn mib -> recursive_instances_are_abstract kn mib.
+  Proof.
+    intros formed. apply forall_nth_error_All. intros i body selected.
+    pose proof (Alli_nth_error _ _ _ _ _ _ (onInductives formed) selected) as component.
+    pose proof (onConstructors component) as constructors.
+    revert constructors. generalize (ind_cunivs component).
+    clear formed component selected. intros universes constructors.
+    induction constructors as [|ctor sorts ctors tail_sorts checked tail ih].
+    - constructor.
+    - constructor; [exact (on_recursive_instances checked)|exact ih].
+  Qed.
 
   Local Ltac destr_prod :=
     repeat match goal with H : _ × _ |- _ => destruct H end.

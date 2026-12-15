@@ -57,7 +57,8 @@ Lemma direct_named_constructor_complete_sorts kn i u params indices args xs s r 
     (rawargs : raw.(Ast.Env.cstr_args) = trans_local args)
     (rawindices : raw.(Ast.Env.cstr_indices) = map trans xs)
     (rawtype : raw.(Ast.Env.cstr_type) = trans (cstr_canonical u kn i params args xs s))
-    (rawarity : raw.(Ast.Env.cstr_arity) = context_assumptions args) :
+    (rawarity : raw.(Ast.Env.cstr_arity) = context_assumptions args)
+    (recursive_instances : constructor_recursive_instances kn u args) :
   exists ss, direct_named_constructor declarations universes valid_sort valid_instance guard
       kn i u (trans_local params) (trans_local indices) raw ↦
     Some {| direct_constructor_checked := raw; direct_constructor_sorts := ss |} /\
@@ -91,7 +92,11 @@ Proof.
   eapply direct_bind_some; [now rw rawargs|].
   rw rawargs args_view rawarity.
   change (template_assumptions (trans_local args)) with (direct_context_assumptions (trans_local args)).
-  rw direct_context_assumptions_trans eqb_refl.
+  rw direct_context_assumptions_trans eqb_refl
+    (snd (template_constructor_recursive_instances_trans
+       (direct_complete_environment settings) (direct_complete_injectivity settings)
+       kn u params args wfargs) recursive_instances).
+
   eapply direct_bind_some.
   - rw trans_local_length direct_lift_context_trans -map_rev -map_app rawindices.
     exact arguments.
@@ -119,7 +124,8 @@ Theorem direct_block_constructor_complete_sorts kn ninds i u params indices cd s
       (List.rev (lift_context #|cd.(cstr_args)| 0 indices)))
     (typed : typing Σ [] cd.(cstr_type) (tSort r))
     (shape : cd.(cstr_type) = cstr_canonical u kn i params cd.(cstr_args) cd.(cstr_indices) s)
-    (arity : context_assumptions cd.(cstr_args) = cd.(cstr_arity)) :
+    (arity : context_assumptions cd.(cstr_args) = cd.(cstr_arity))
+    (recursive_instances : constructor_recursive_instances kn u cd.(cstr_args)) :
   exists ss, direct_block_constructor declarations universes
     settings.(direct_complete_sort) settings.(direct_complete_instance) settings.(direct_complete_guard)
     kn ninds i u (trans_local params) (trans_local indices) (trans_constructor_body kn ninds #|params| u cd) ↦
@@ -129,7 +135,7 @@ Theorem direct_block_constructor_complete_sorts kn ninds i u params indices cd s
 Proof.
   destruct (direct_named_constructor_complete_sorts settings kn i u params indices cd.(cstr_args)
     cd.(cstr_indices) s r (direct_named_constructor_erasure cd) wfargs wfindices inst
-    ltac:(now rw -shape) eq_refl eq_refl ltac:(cbn; now rw shape) ltac:(cbn; symmetry; exact arity))
+    ltac:(now rw -shape) eq_refl eq_refl ltac:(cbn; now rw shape) ltac:(cbn; symmetry; exact arity) recursive_instances)
     as [ss [computed same]].
   exists ss. split; [|exact same]. unfold direct_block_constructor. rw trans_local_length direct_name_constructor_trans.
   eapply direct_bind_some; [exact computed|].
@@ -152,7 +158,8 @@ Theorem direct_block_constructors_complete_sorts kn ninds i u params indices s c
         (List.rev (lift_context #|cd.(cstr_args)| 0 indices)) *
       (∑ r, typing Σ [] cd.(cstr_type) (tSort r)) *
       (cd.(cstr_type) = cstr_canonical u kn i params cd.(cstr_args) cd.(cstr_indices) s) *
-      (context_assumptions cd.(cstr_args) = cd.(cstr_arity))) cds) :
+      (context_assumptions cd.(cstr_args) = cd.(cstr_arity)) *
+      constructor_recursive_instances kn u cd.(cstr_args)) cds) :
   exists datas, direct_block_constructors declarations universes
     settings.(direct_complete_sort) settings.(direct_complete_instance) settings.(direct_complete_guard)
     kn ninds i u (trans_local params) (trans_local indices)
@@ -160,10 +167,10 @@ Theorem direct_block_constructors_complete_sorts kn ninds i u params indices s c
     Forall2 (fun cd data => trans_constructor_body kn ninds #|params| u cd = data.(direct_constructor_checked) /\
       Forall2 (compare_sort Σ Conv) (map decl_sort cd.(cstr_args)) data.(direct_constructor_sorts)) cds datas.
 Proof.
-  induction ready as [|cd cds [[[[wfargs inst] [r typed]] shape] arity] ready ih].
+  induction ready as [|cd cds [[[[[wfargs inst] [r typed]] shape] arity] recursive_instances] ready ih].
   - exists []. split; [apply hasdef_ret|constructor].
   - destruct (direct_block_constructor_complete_sorts settings kn ninds i u params indices cd s r
-      wfargs wfindices inst typed shape arity) as [ss [computed same]].
+      wfargs wfindices inst typed shape arity recursive_instances) as [ss [computed same]].
     destruct ih as [datas [tail erased]].
     exists ({| direct_constructor_checked := trans_constructor_body kn ninds #|params| u cd;
       direct_constructor_sorts := ss |} :: datas). split.

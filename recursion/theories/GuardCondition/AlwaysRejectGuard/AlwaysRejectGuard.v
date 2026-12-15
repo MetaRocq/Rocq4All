@@ -33,7 +33,7 @@ Module Import S := ModelGuardSpecification.GuardModelSpecification Z C.
 Proof.
   refine {| guard_model_cofix := fun _ _ _ rejected => rejected;
             guard_model_solution := _ |}.
-  intros pst Σ g Γ mfix wellformed coherent instances environment [context_typed [rejected _]].
+  intros pst Σ g Γ mfix wellformed coherent environment [context_typed [rejected _]].
   contradiction.
 Defined.
 

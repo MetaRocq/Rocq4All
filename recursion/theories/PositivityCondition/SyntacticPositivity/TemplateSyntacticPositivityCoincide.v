@@ -4,7 +4,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction.
 From MetaRocq.Template Require Ast AstUtils.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.Recursion.Specification Require Import RecursionHelpers.
+From MetaRocq.Recursion.Specification Require Import TemplatePositivityCoincideSpecification.
 From MetaRocq.Recursion.PositivityCondition.SyntacticPositivity Require Import
   PCUICSyntacticPositivityCorrect TemplateSyntacticPositivity.
 From Stdlib Require Import ssreflect ssrbool.
@@ -12,11 +12,11 @@ From MetaRocq.PCUIC Require Import PCUICTyping PCUICAlphaAdmissible.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalValueInjectivity.
 From MetaRocq.SafeChecker Require Import TemplateConversionFoundations TemplateBlockReadback
-  TemplateDirectCheckHeads.
+  TemplateDirectCheckHeads TemplateDirectInductiveCompleteness.
 
-(** Adapt the Template constructor check to the abstract recursion interface. *)
+(** Adapt the Template block check to the abstract recursion interface. *)
 Definition template_syntactic_positivity_checker : template_positivity_checker :=
-  fun _ kn mib i ctor => check_constructor kn mib i ctor.
+  fun _ => check_syntactic_positivity.
 
 (** Flattening an application preserves the occurrence test. *)
 Lemma no_block_occurrence_mkApps kn t args :
@@ -175,7 +175,7 @@ Import PCUICEnvironment.
 
 (** Typed candidate constructors agree in both directions. No assumption says
     that the candidate passes either positivity checker. *)
-Theorem template_syntactic_positivity_coincides
+Lemma template_syntactic_constructor_coincides
     {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} :
   forall Σ template_Σ kn mib template_mib i component j ctor,
     let checking_Σ := arities_env (Σ.1, mib.(ind_universes)) kn mib in
@@ -186,14 +186,14 @@ Theorem template_syntactic_positivity_coincides
     wf checking_Σ ->
     Property1 checking_Σ ->
     welltyped checking_Σ [] ctor.(cstr_type) ->
-    template_syntactic_positivity_checker template_Σ kn template_mib i
+    check_constructor kn template_mib i
       (trans_constructor_body kn #|mib.(ind_bodies)| #|mib.(ind_params)|
         (abstract_ind_instance mib) ctor) = true <->
     syntactic_positivity_checker Σ kn mib i ctor.(cstr_type) = true.
 Proof.
   intros Σ raw_Σ kn mib raw i component j ctor.
   cbn zeta. intros global_erased erased selected constructed wfΣ agreement [T typed].
-  unfold template_syntactic_positivity_checker, check_constructor,
+  unfold check_constructor,
     syntactic_positivity_checker.
   cbn zeta.
   change (TemplateSyntacticPositivity.positive_constructor kn #|raw.(Ast.Env.ind_bodies)| i
@@ -212,4 +212,70 @@ Proof.
     (PCUICAst.abstract_ind_instance mib) ctor.(PCUICEnvironment.cstr_type) 0).
   rw (positive_constructor_trans _ wfΣ agreement _ _ _ _ _ _ typed).
   reflexivity.
+Qed.
+
+Lemma assumption_contextb_trans ctx :
+  assumption_contextb (trans_local ctx) = is_assumption_context ctx.
+Proof.
+  induction ctx as [|[na [value|] A s] ctx ih]; cbn; auto.
+Qed.
+
+Theorem template_syntactic_positivity_coincides
+    {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} :
+  template_positivity_coincides syntactic_positivity_criterion
+    template_syntactic_positivity_checker.
+Proof.
+  intros Σ template_Σ kn mib raw.
+  cbn zeta. intros global_erased erased wfΣ agreement typed.
+  assert (params : raw.(Ast.Env.ind_params) = trans_local mib.(ind_params)).
+  { unfold trans_minductive_body in erased.
+    destruct (map_option_out _) eqn:bodies; [now inversion erased|discriminate]. }
+  have related := direct_translated_bodies kn mib raw erased.
+  assert (index_checks : forallb (fun body => assumption_contextb body.(Ast.Env.ind_indices))
+      raw.(Ast.Env.ind_bodies) = forallb (fun body => is_assumption_context body.(ind_indices)) mib.(ind_bodies)).
+  { clear -related. induction related as [|p t ps ts head tail ih]; cbn; auto.
+    unfold trans_one_ind_body in head. destruct p.(ind_kelim); [|discriminate].
+    injection head as <-.
+    cbn [Ast.Env.ind_indices]. now rw assumption_contextb_trans ih. }
+  assert (constructors : forall i body rawbody,
+      nth_error mib.(ind_bodies) i = Some body ->
+      trans_one_ind_body kn #|mib.(ind_bodies)| #|mib.(ind_params)|
+        (abstract_ind_instance mib) body = Some rawbody ->
+      forallb (check_constructor kn raw i) rawbody.(Ast.Env.ind_ctors) =
+      forallb (fun ctor => PCUICSyntacticPositivity.positive_constructor kn
+        #|mib.(ind_bodies)| i ctor.(cstr_type)) body.(ind_ctors)).
+  { intros i body rawbody selected translated.
+    unfold trans_one_ind_body in translated. destruct body.(ind_kelim); [|discriminate].
+    injection translated as <-. cbn. rw forallb_map.
+    apply eq_true_iff_eq.
+    split; intro accepted; apply forallb_forall; intros ctor member;
+      pose proof (proj1 (forallb_forall _ _) accepted ctor member) as verdict.
+    all: destruct (In_nth_error _ _ member) as [j found];
+      pose proof (template_syntactic_constructor_coincides Σ template_Σ kn mib raw i body j ctor
+        global_erased erased selected found wfΣ agreement (typed i body j ctor selected found)) as agrees;
+      tauto. }
+  assert (checks : forall i bodies raws,
+      (forall j body, nth_error bodies j = Some body -> nth_error mib.(ind_bodies) (i+j) = Some body) ->
+      All2 (fun body rawbody => trans_one_ind_body kn #|mib.(ind_bodies)| #|mib.(ind_params)|
+        (abstract_ind_instance mib) body = Some rawbody) bodies raws ->
+      alli (fun j body => forallb (check_constructor kn raw j) body.(Ast.Env.ind_ctors)) i raws =
+      alli (check_inductive_body (fun j ctor => PCUICSyntacticPositivity.positive_constructor kn
+        #|mib.(ind_bodies)| j ctor.(cstr_type))) i bodies).
+  { intros i bodies raws lookup pair.
+    induction pair as [|p t ps ts head tail ih] in i, lookup |- *; cbn; auto.
+    assert (selected : nth_error mib.(ind_bodies) i = Some p).
+    { replace i with (i + 0) by lia. now apply lookup. }
+    unfold check_inductive_body at 1.
+    rw (constructors i p t selected head).
+    f_equal. apply ih. intros j body found.
+    replace (S i + j) with (i + S j) by lia. now apply lookup. }
+  change (reflectT (Box (PCUICSyntacticPositivity.check_syntactic_positivity kn mib = true))
+    (check_syntactic_positivity kn raw)).
+  unfold check_syntactic_positivity, PCUICSyntacticPositivity.check_syntactic_positivity,
+    check_mutual_inductive_body.
+  rw params assumption_contextb_trans index_checks.
+  rw (checks 0 _ _ (fun _ _ found => found) related).
+  destruct (_ && _ && _) eqn:checked.
+  - constructor. exact (box eq_refl).
+  - constructor. intros [impossible]. discriminate.
 Qed.

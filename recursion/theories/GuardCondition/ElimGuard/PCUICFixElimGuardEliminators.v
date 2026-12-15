@@ -2459,12 +2459,10 @@ Lemma generated_eliminator_passes_guard (Σ : global_env_ext) mib ind u s defs :
   lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mib) ->
   on_inductive (lift_typing typing) (Σ.1, mib.(ind_universes)) ind.(inductive_mind) mib ->
   All (fun component => component.(ind_kelim) <> None) mib.(ind_bodies) ->
-  parameters_without_lets 0 (List.rev mib.(ind_params)) = true ->
-  indices_without_lets mib = true ->
   P.gen_elim_term mib ind u s = Some (tFix defs ind.(inductive_ind)) ->
   check_fix Σ [] defs.
 Proof.
-  intros wfΣ lookup formed completed parameter_lets index_lets generated.
+  intros wfΣ lookup formed completed generated.
   set kn := ind.(inductive_mind).
   have declared : declared_minductive Σ kn mib.
   { now apply declared_minductive_from_gen. }
@@ -2507,7 +2505,7 @@ Proof.
 Qed.
 
 Global Instance elim_guard_accepts_eliminators :
-  GuardAcceptsEliminators syntactic_positivity_checker P.gen_elim_term.
+  GuardAcceptsEliminators syntactic_positivity_criterion P.gen_elim_term.
 Proof.
   constructor.
   - reflexivity.

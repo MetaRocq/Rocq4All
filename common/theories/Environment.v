@@ -66,6 +66,7 @@ Module Type Term.
   (** [all_ind_occ P t] tests that every inductive type, constructor, case
       and projection name occurring in [t] satisfies [P]; [no_ind_occ kn] is
       the instance [P name := name <> kn]. *)
+  Parameter Inline recursive_head_instance : kername -> Instance.t -> term -> Prop.
   Parameter Inline all_ind_occ : (kername -> bool) -> term -> bool.
   (** Occurrence of the variables [k..k+n-1] in the computational
       skeleton of a term: annotations are not inspected, as for

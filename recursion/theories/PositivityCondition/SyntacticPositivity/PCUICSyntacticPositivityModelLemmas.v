@@ -395,35 +395,10 @@ Proof.
   intros d [type value] _. exact (recursive_head_instance_absent _ _ _ type).
 Qed.
 
-Lemma check_syntactic_positivity_Alli kn mib :
-  check_syntactic_positivity kn mib = true ->
-  Alli (fun i body => All (fun ctor =>
-    positive_constructor kn #|mib.(ind_bodies)| i ctor.(cstr_type) = true)
-    body.(ind_ctors)) 0 mib.(ind_bodies).
-Proof.
-  unfold check_syntactic_positivity. intros accepted.
-  pose proof (checks := forallb_All _ _ accepted).
-  pose proof (indexed := All_Alli (n := 0) checks (fun _ _ checked => checked)).
-  pose proof (bodies := (snd (Alli_mapi _ 0 mib.(ind_bodies))) indexed).
-  eapply Alli_impl; [exact bodies|]. intros i body checked.
-  exact (forallb_All _ _ checked).
-Qed.
-
-Lemma check_syntactic_positivity_of_Alli kn mib :
-  Alli (fun i body => All (fun ctor =>
-    positive_constructor kn #|mib.(ind_bodies)| i ctor.(cstr_type) = true)
-    body.(ind_ctors)) 0 mib.(ind_bodies) ->
-  check_syntactic_positivity kn mib = true.
-Proof.
-  intros accepted. unfold check_syntactic_positivity. apply All_forallb.
-  apply All_mapi. eapply Alli_impl; [exact accepted|].
-  intros i body checked. exact (All_forallb _ _ checked).
-Qed.
-
 (** Formation supplies field arities and closure; the universe agreement is
     a separate restriction, rather than a positivity check. *)
 Definition syntactic_model_support kn (mib : mutual_inductive_body) : Type :=
-  (inductive_field_shapes kn mib × recursive_instances_are_abstract kn mib ×
+  (inductive_field_shapes kn mib ×
    All (fun body => All (fun ctor =>
      (closedn 0 ctor.(cstr_type) ×
       All (fun d => d.(decl_body) = None -> recursive_arity_valid kn mib d.(decl_type)) ctor.(cstr_args))%type)
@@ -439,11 +414,10 @@ Proof.
   constructor.
   - exact syntactic_positivity_stable.
   - intros kn mib [shape rest]. exact shape.
-  - intros Σ kn mib i body k ctor sorts [shape [instances metadata]] formed selected chosen checked.
+  - intros Σ kn mib i body k ctor sorts [shape metadata] formed selected chosen checked.
     destruct (nth_error_all chosen (nth_error_all selected metadata)) as [closed arities].
-    have fields := nth_error_all chosen (nth_error_all selected instances).
-    have accepted := constructor_positivity_of_formation
-      syntactic_positivity_checker _ _ _ _ _ _ _ _ formed selected chosen.
+    have fields := on_recursive_instances checked.
+    have accepted := syntactic_constructor_positivity_of_formation _ _ _ _ _ _ _ _ formed selected chosen.
     change (positive_constructor kn #|mib.(ind_bodies)| i ctor.(cstr_type) = true) in accepted.
     rw (cstr_eq checked) -it_mkProd_or_LetIn_app in accepted, closed.
     unfold cstr_concl in closed, accepted |- *.
@@ -471,9 +445,9 @@ Lemma syntactic_model_support_from_formation (Σ : global_env) kn mib :
   wf Σ -> fresh_global kn Σ.(declarations) ->
   on_udecl Σ.(universes) mib.(ind_universes) ->
   on_inductive (lift_typing typing) (Σ, mib.(ind_universes)) kn mib ->
-  recursive_instances_are_abstract kn mib -> syntactic_model_support kn mib.
+  syntactic_model_support kn mib.
 Proof.
-  intros wellformed fresh universes formed instances.
+  intros wellformed fresh universes formed.
   have missing : lookup_env Σ kn = None by now apply fresh_global_iff_lookup_global_None.
   have parameters := fresh_inductive_parameters_no_occ (Σ, mib.(ind_universes)) kn mib
     wellformed missing formed.
@@ -485,14 +459,12 @@ Proof.
       apply All_Forall. apply forall_nth_error_All. intros k ctor chosen.
       pose proof (component := nth_error_alli selected (onInductives formed)). cbn in component.
       destruct (All2_nth_error_Some k ctor (onConstructors component) chosen) as [sorts [_ checked]].
-      have accepted := constructor_positivity_of_formation
-      syntactic_positivity_checker _ _ _ _ _ _ _ _ formed selected chosen.
+      have accepted := syntactic_constructor_positivity_of_formation _ _ _ _ _ _ _ _ formed selected chosen.
       change (positive_constructor kn #|mib.(ind_bodies)| i ctor.(cstr_type) = true) in accepted.
       rw (cstr_eq checked) positive_constructor_telescope in accepted.
       apply andb_and in accepted as [_ fields].
       exact (positive_constructor_constructor_field_shapes _ _ _ _ _ _ fields).
-  - split; [exact instances|].
-    apply forall_nth_error_All. intros i body selected.
+  - apply forall_nth_error_All. intros i body selected.
     apply forall_nth_error_All. intros k ctor chosen. split.
     + exact (fresh_constructor_closed_type (Σ, mib.(ind_universes)) kn mib
         wellformed missing universes formed i body k ctor selected chosen).
@@ -510,7 +482,7 @@ Proof.
   induction formed as [|rest kn d tail IH checked]; intros restricted; [constructor|].
   inversion restricted as [|entry entries restriction restrictions]; subst.
   constructor; [|exact (IH restrictions)]. destruct d as [cb|mib]; cbn in *; [exact tt|].
-  destruct restriction as [[supported elimination] instances]. split; [|now split].
+  destruct restriction as [supported elimination]. split; [|now split].
   have prefix_formed : wf (mk_global_env univs rest retro).
   { split; [exact (MRSquash.box universes)|exact tail]. }
   eapply syntactic_model_support_from_formation.
@@ -518,7 +490,6 @@ Proof.
   - exact (kn_fresh _ _ _ _ _ _ checked).
   - exact (on_udecl_udecl _ _ _ _ _ _ checked).
   - exact (on_global_decl_d _ _ _ _ _ _ checked).
-  - exact instances.
 Qed.
 End Formation.
 

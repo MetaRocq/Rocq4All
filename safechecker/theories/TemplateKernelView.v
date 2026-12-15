@@ -215,7 +215,8 @@ Lemma kernel_named_constructor_inv kn i u params indices raw data :
 Proof.
   unfold direct_named_constructor. intros h.
   apply kernel_direct_bind_inv in h as [sorts [_ h]].
-  destruct (eqb _ _); [|kernel_none].
+  match type of h with context [if ?arity && ?instances then _ else _] =>
+    destruct (arity && instances); [|kernel_none] end.
   apply kernel_direct_bind_inv in h as [? [_ h]].
   apply kernel_direct_bind_inv in h as [? [_ h]].
   match type of h with context [if ?a == ?b then _ else _] =>

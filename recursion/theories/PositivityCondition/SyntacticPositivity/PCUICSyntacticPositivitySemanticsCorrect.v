@@ -5836,13 +5836,13 @@ Defined.
 Proof.
   refine {| Core.M.Guard.guard_model_cofix := PCUICGuardCorrectProofs.structural_cofix_guard_false;
             Core.M.Guard.guard_model_solution := _ |}.
-  intros stable Σ g Γ mfix wellformed coherent instances environment premises.
+  intros stable Σ g Γ mfix wellformed coherent environment premises.
   pose proof (@SemanticStructural.structural_semantic_guard_model cf
     syntactic_positivity_criterion current_inductive_operations
     RecursionProof.rec_ih_spine_implies_rec_ih) as certified.
   refine (@SemanticStructural.Guard.guard_model_solution cf structural_guard_checker
     syntactic_positivity_criterion current_inductive_operations certified stable
-    Σ g Γ mfix wellformed coherent instances _ premises).
+    Σ g Γ mfix wellformed coherent _ premises).
   - destruct environment. constructor; assumption.
 Defined.
 (** Inputs for the common model theorem interface. *)

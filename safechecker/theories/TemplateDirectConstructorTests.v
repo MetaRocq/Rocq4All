@@ -38,7 +38,7 @@ Ltac constructor_exec :=
     Ast.Env.vass Ast.Env.vdef TemplateBasicAst.decl_name TemplateBasicAst.decl_body TemplateBasicAst.decl_type TemplateBasicAst.map_decl
     template_assumptions Ast.Env.cstr_args Ast.Env.cstr_indices Ast.Env.cstr_type Ast.Env.cstr_arity
     TemplateConstructorReadback.template_constructor_type template_products template_variables
-    direct_named_constructor direct_constructor_inputs direct_lift_context
+    direct_named_constructor template_constructor_recursive_instances template_recursive_head_instance direct_constructor_inputs direct_lift_context
     direct_context direct_declaration direct_context_view
     template_direct_infer_terms direct_cast_view direct_projection Ast.isApp map];
   cases_step.
@@ -126,3 +126,28 @@ Example constructor_checks_stored_type_cast :
          (Ast.tSort (Sort.super Sort.type0)); Ast.Env.cstr_arity := 1 |} ↦
     constructor_test_result (constructor_test_raw constructor_test_args [] 1) [Sort.type0].
 Proof. constructor_exec. Qed.
+
+Definition recursive_instance_test_kn := heads_box.(inductive_mind).
+Definition recursive_instance_test_i := Universe.make (Level.lvar 0, 0).
+Definition recursive_instance_test_j := Universe.make (Level.lvar 1, 0).
+Definition recursive_instance_test_u : Instance.t :=
+  [recursive_instance_test_i; recursive_instance_test_j].
+Definition recursive_instance_test_v : Instance.t :=
+  [recursive_instance_test_j; recursive_instance_test_i].
+
+Example constructor_instances_accept_own_head :
+  template_constructor_recursive_instances recursive_instance_test_kn recursive_instance_test_u
+    [Ast.Env.vass heads_name (Ast.tInd heads_box recursive_instance_test_u)] = true.
+Proof. reflexivity. Qed.
+
+Example constructor_instances_reject_swapped_function_field :
+  template_constructor_recursive_instances recursive_instance_test_kn recursive_instance_test_u
+    [Ast.Env.vass heads_name (Ast.tProd heads_name (Ast.tSort Sort.type0)
+      (Ast.tInd heads_box recursive_instance_test_v))] = false.
+Proof. reflexivity. Qed.
+
+Example constructor_instances_accept_other_block :
+  template_constructor_recursive_instances recursive_instance_test_kn recursive_instance_test_u
+    [Ast.Env.vass heads_name
+      (Ast.tInd (mkInd (MPfile ["InstanceTest"], "Other") 0) recursive_instance_test_v)] = true.
+Proof. reflexivity. Qed.

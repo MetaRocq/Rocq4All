@@ -34,7 +34,6 @@ Class GuardModelSpecification (operations : InductiveModelOperations) : Type := 
     wf Σ.1 ->
     genv_ok g ->
     (* inductive restrictions and interpretation *)
-    (forall kn mib, declared_minductive Σ.1 kn mib -> recursive_instances_are_abstract kn mib) ->
     Positivity.inductive_environment operations Σ.1 g ->
     (* typing, scope and guard acceptance of the mutual fixpoint *)
     @fix_prems cf gc Σ g Γ mfix ->

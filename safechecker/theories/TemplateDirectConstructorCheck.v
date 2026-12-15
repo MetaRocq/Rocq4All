@@ -5,11 +5,12 @@ From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICLiftSubst
-  PCUICCtxInst.
+  PCUICCtxInst PCUICTelescopeWf PCUICAlphaAdmissible PCUICInduction.
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
-  PCUICNormalInjectivity PCUICNormalComparisonInduction.
+  PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalValueInjectivity.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.Template Require AstUtils.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations TemplateConversionTwoContexts
   TemplateDirectConversionModel TemplateDirectCheck TemplateDirectCheckArguments
   TemplateDirectCheckCasts TemplateDirectCheckRecursive TemplateDirectCheckAcceptance TemplateDirectCheckCompleteness TemplateDirectDeclarationCheck
@@ -21,6 +22,109 @@ From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
 From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
+
+(** Check only the head reached through a field's products and lets.
+    At that point applications expose the Template inductive head. *)
+Fixpoint template_recursive_head_instance kn u (ty : Ast.term) : bool :=
+  match ty with
+  | Ast.tProd _ _ body | Ast.tLetIn _ _ _ body =>
+    template_recursive_head_instance kn u body
+  | _ =>
+    match (AstUtils.decompose_app ty).1 with
+    | Ast.tInd ind instance =>
+      if eqb kn ind.(inductive_mind) then eqb instance u else true
+    | _ => true
+    end
+  end.
+
+Definition template_constructor_recursive_instances kn u (args : Ast.Env.context) :=
+  forallb (fun d => match d.(TemplateBasicAst.decl_body) with
+    | Some _ => true
+    | None => template_recursive_head_instance kn u d.(TemplateBasicAst.decl_type)
+    end) args.
+
+Section RecursiveInstances.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ) (injectivity : Property1 Σ).
+
+Local Lemma erased_recursive_application_head t args :
+  (AstUtils.decompose_app (Ast.mkApps t args)).1 = (AstUtils.decompose_app t).1.
+Proof. destruct args; [reflexivity|]. destruct t; reflexivity. Qed.
+
+Local Lemma recursive_instance_application kn u t arg :
+  template_recursive_head_instance kn u (Ast.mkApps t [arg]) =
+  match (AstUtils.decompose_app t).1 with
+  | Ast.tInd ind instance => if eqb kn ind.(inductive_mind) then eqb instance u else true
+  | _ => true
+  end.
+Proof. destruct t; reflexivity.
+Qed.
+
+Local Lemma typed_recursive_application_head Γ t na sA sB A B :
+  typing Σ Γ t (tProd na sA sB A B) ->
+  match (AstUtils.decompose_app (trans t)).1 with Ast.tInd _ _ => False | _ => True end.
+Proof.
+  induction t using term_forall_list_ind in Γ, na, sA, sB, A, B |- *;
+    cbn [trans]; rw ?erased_recursive_application_head; try exact (fun _ => I).
+  - intro typed. apply IHt3 with (1 := (inversion_tApp typed).2.2.1).
+  - intro typed.
+    destruct (inversion_tInd typed) as [mib [component [local [declared [instance arguments]]]]].
+    eapply (positive_type_not_product wfΣ injectivity).
+    + apply dpt_sort.
+    + eapply type_Ind; eassumption.
+    + exact typed.
+  - destruct p as [tag []]; exact (fun _ => I).
+Qed.
+
+Local Lemma template_recursive_head_instance_trans kn u Γ t T :
+  typing Σ Γ t T ->
+  template_recursive_head_instance kn u (trans t) = true <-> recursive_head_instance kn u t.
+Proof.
+  induction t using term_forall_list_ind in Γ, T |- *; intro typed;
+    cbn [trans template_recursive_head_instance recursive_head_instance];
+    try solve [split; auto].
+  - exact (IHt2 _ _ (inversion_Prod_codom typed)).
+  - destruct (inversion_LetIn_body (wfΣ := wfΣ) typed) as [A body].
+    exact (IHt3 _ _ body).
+  - pose proof (typed_recursive_application_head _ _ _ _ _ _ _
+      (inversion_tApp typed).2.2.1) as head.
+    rw recursive_instance_application.
+    destruct (AstUtils.decompose_app (trans t3)).1; try contradiction; tauto.
+  - destruct args; cbn [map Ast.mkApps template_recursive_head_instance AstUtils.decompose_app].
+    all: cbn; destruct (eqb kn (inductive_mind i)) eqn:own; cbn.
+    all: try solve [split; [intros _ impossible; discriminate|auto]].
+    all: split.
+    all: try solve [intros same _; now apply eqb_eq].
+    all: intro same; rw (same eq_refl) eqb_refl; reflexivity.
+  - destruct args; split; auto.
+  - destruct p as [tag []]; split; auto.
+Qed.
+
+Lemma template_constructor_recursive_instances_trans kn u params args :
+  wf_local Σ (params ,,, args) ->
+  (template_constructor_recursive_instances kn u (trans_local args) = true ->
+   constructor_recursive_instances kn u args) *
+  (constructor_recursive_instances kn u args ->
+   template_constructor_recursive_instances kn u (trans_local args) = true).
+Proof.
+  intro local.
+  split.
+  - induction args as [|[na [value|] A s] args ih] in local |- *; intro checked; [constructor| |].
+    all: destruct (All_local_env_tip local) as [tail head]; constructor.
+    + discriminate.
+    + exact (ih tail checked).
+    + intros _. apply (proj1 (template_recursive_head_instance_trans kn u _ _ _ head.2.π2.1)).
+      exact (proj1 (andb_prop _ _ checked)).
+    + exact (ih tail (proj2 (andb_prop _ _ checked))).
+  - intro checked. induction checked as [|[na [value|] A s] args field tail ih] in local |- *; [reflexivity| |].
+    all: destruct (All_local_env_tip local) as [remaining head]; cbn.
+    + exact (ih remaining).
+    + apply andb_true_intro. split; [|exact (ih remaining)].
+      apply (proj2 (template_recursive_head_instance_trans kn u _ _ _ head.2.π2.1)).
+      exact (field eq_refl).
+Qed.
+End RecursiveInstances.
 
 Record direct_constructor_data := {
   direct_constructor_checked : Ast.Env.constructor_body;
@@ -72,7 +176,8 @@ Definition direct_named_constructor kn i u params indices (raw : Ast.Env.constru
   direct_bind (direct_context declarations universes valid_sort valid_instance guard
     params raw.(Ast.Env.cstr_args)) (fun sorts =>
     let args := context_view raw.(Ast.Env.cstr_args) in
-    if eqb (template_assumptions args) raw.(Ast.Env.cstr_arity) then
+    if eqb (template_assumptions args) raw.(Ast.Env.cstr_arity) &&
+       template_constructor_recursive_instances kn u args then
       direct_bind (direct_arguments declarations universes (args ++ params)
         (List.rev (direct_lift_context #|args| 0 indices)) []
         (direct_constructor_inputs (args ++ params) raw.(Ast.Env.cstr_indices))) (fun _ =>
@@ -145,7 +250,8 @@ Definition direct_named_constructor_spec kn i u params indices s raw result : Pr
       (map trans xs = data.(direct_constructor_checked).(Ast.Env.cstr_indices)) *
       (trans (cstr_canonical u kn i params args xs s) = data.(direct_constructor_checked).(Ast.Env.cstr_type)) *
       (map decl_sort args = data.(direct_constructor_sorts)) *
-      constructor_adaptation template_adaptation raw data.(direct_constructor_checked) ∥
+      (constructor_adaptation template_adaptation raw data.(direct_constructor_checked) *
+       constructor_recursive_instances kn u args) ∥
   end.
 
 Theorem direct_named_constructor_correct kn i u params indices s raw
@@ -162,6 +268,8 @@ Proof.
   unfold direct_named_constructor.
   destruct (eqb (template_assumptions (context_view raw.(Ast.Env.cstr_args))) raw.(Ast.Env.cstr_arity)) eqn:arity.
   2: { exists None. split; [eapply direct_bind_some; [exact contexts|rw ?arity; apply hasdef_ret]|exact I]. }
+  destruct (template_constructor_recursive_instances kn u (context_view raw.(Ast.Env.cstr_args))) eqn:instances_ok.
+  2: { exists None. split; [eapply direct_bind_some; [exact contexts|rw ?arity ?instances_ok; apply hasdef_ret]|exact I]. }
   assert (wfcheck : wf_local Σ ((params ,,, args) ,,,
     List.rev (subst_telescope [] 0 (List.rev (lift_context #|args| 0 indices))))).
   { rw subst_telescope_empty List.rev_involutive.
@@ -181,20 +289,20 @@ Proof.
       (direct_constructor_inputs declarations universes valid_sort valid_instance guard
         (context_view raw.(Ast.Env.cstr_args) ++ trans_local params) raw.(Ast.Env.cstr_indices)) ↦ returned).
   all: try (rw -erasedargs trans_local_length direct_lift_context_trans -map_rev -map_app; exact arguments).
-  2: { exists None. split; [|exact I]. eapply direct_bind_some; [exact contexts|]. rw ?arity. now apply direct_bind_none. }
+  2: { exists None. split; [|exact I]. eapply direct_bind_some; [exact contexts|]. rw ?arity ?instances_ok. now apply direct_bind_none. }
   assert (wfempty : wf_local Σ []) by constructor.
   destruct (direct_sort_correct wfΣ hInj hNorm hComparison translated conversion [] _ _
     (constructor_inference_correct raw.(Ast.Env.cstr_type) [] wfempty))
     as [[sort|] [type_sorted type_sound]].
-  2: { exists None. split; [|exact I]. eapply direct_bind_some; [exact contexts|]. rw ?arity.
+  2: { exists None. split; [|exact I]. eapply direct_bind_some; [exact contexts|]. rw ?arity ?instances_ok.
     eapply direct_bind_some; [exact arguments_raw|]. now apply direct_bind_none. }
   destruct (eqb (view raw.(Ast.Env.cstr_type))
     (template_constructor_type kn i u (trans_local params) (context_view raw.(Ast.Env.cstr_args))
       (map view raw.(Ast.Env.cstr_indices)))) eqn:shape.
-  2: { exists None. split; [|exact I]. eapply direct_bind_some; [exact contexts|]. rw ?arity.
+  2: { exists None. split; [|exact I]. eapply direct_bind_some; [exact contexts|]. rw ?arity ?instances_ok.
     eapply direct_bind_some; [exact arguments_raw|]. eapply direct_bind_some; [exact type_sorted|]. rw ?shape. apply hasdef_ret. }
   eexists. split.
-  - eapply direct_bind_some; [exact contexts|]. rw ?arity.
+  - eapply direct_bind_some; [exact contexts|]. rw ?arity ?instances_ok.
     eapply direct_bind_some; [exact arguments_raw|]. eapply direct_bind_some; [exact type_sorted|]. rw ?shape. apply hasdef_ret.
   - destruct arguments_sound as [[xs [inst erasedxs]]].
     rw subst_telescope_empty in inst.
@@ -202,7 +310,10 @@ Proof.
     assert (xs_erased : map trans xs = map view raw.(Ast.Env.cstr_indices)).
     { exact (eq_trans erasedxs (map_map _ _ _)). }
     split.
-    2: { unfold constructor_adaptation; cbn. repeat split; try reflexivity.
+    2: { split.
+      2: { apply (fst (template_constructor_recursive_instances_trans wfΣ hInj kn u params args wfargs)).
+           now rw erasedargs. }
+      unfold constructor_adaptation; cbn. repeat split; try reflexivity.
       - apply direct_constructor_context_adaptation.
       - apply direct_constructor_indices_adaptation.
       - apply eqb_eq in shape. rw -shape.
@@ -228,14 +339,16 @@ Theorem direct_named_constructor_formation kn i u params indices md id raw data
       (tSort (it_sort_of_prod params (it_sort_of_prod cd.(cstr_args) id.(ind_sort)@[u]))) *
     (direct_named_constructor_erasure cd = data.(direct_constructor_checked)) *
     (map decl_sort cd.(cstr_args) = data.(direct_constructor_sorts)) *
-    constructor_adaptation template_adaptation raw data.(direct_constructor_checked) ∥.
+    (constructor_adaptation template_adaptation raw data.(direct_constructor_checked) *
+     constructor_recursive_instances kn u cd.(cstr_args)) ∥.
 Proof.
   destruct sound as [[args [xs [[[[[[[wfargs inst] arity] erasedargs] erasedxs] erasedtype] sorted] adapted]]]].
+  destruct adapted as [adapted recursive_instances].
   pose proof (conclusion := constructor_conclusion_from_indices wfΣ
     declared consistent parameters arity_indices wfargs inst).
   pose proof (typed := cstr_canonical_typing wfΣ wfargs conclusion).
   apply sq. exists (cstr_decl kn i u params id.(ind_sort)@[u] raw args xs).
-  cbn [cstr_decl]. split; [|exact adapted].
+  cbn [cstr_decl]. split; [|exact (adapted, recursive_instances)].
   repeat split; try assumption; try reflexivity.
   change ({| Ast.Env.cstr_name := raw.(Ast.Env.cstr_name); Ast.Env.cstr_args := trans_local args;
     Ast.Env.cstr_indices := map trans xs;
@@ -268,7 +381,8 @@ Lemma direct_named_constructor_complete kn i u params indices args xs s r raw
     (rawargs : raw.(Ast.Env.cstr_args) = trans_local args)
     (rawindices : raw.(Ast.Env.cstr_indices) = map trans xs)
     (rawtype : raw.(Ast.Env.cstr_type) = trans (cstr_canonical u kn i params args xs s))
-    (rawarity : raw.(Ast.Env.cstr_arity) = context_assumptions args) :
+    (rawarity : raw.(Ast.Env.cstr_arity) = context_assumptions args)
+    (recursive_instances : constructor_recursive_instances kn u args) :
   exists ss, direct_named_constructor declarations universes valid_sort valid_instance guard
       kn i u (trans_local params) (trans_local indices) raw ↦
     Some {| direct_constructor_checked := raw; direct_constructor_sorts := ss |}.
@@ -300,7 +414,11 @@ Proof.
   eapply direct_bind_some; [now rw rawargs|].
   rw rawargs args_view rawarity.
   change (template_assumptions (trans_local args)) with (direct_context_assumptions (trans_local args)).
-  rw direct_context_assumptions_trans eqb_refl.
+  rw direct_context_assumptions_trans eqb_refl
+    (snd (template_constructor_recursive_instances_trans
+       (direct_complete_environment settings) (direct_complete_injectivity settings)
+       kn u params args wfargs) recursive_instances).
+
   eapply direct_bind_some.
   - rw trans_local_length direct_lift_context_trans -map_rev -map_app rawindices.
     exact arguments.

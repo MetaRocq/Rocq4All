@@ -100,7 +100,8 @@ Theorem check_template_staged_block_constructors_complete kn ninds i u params in
         (List.rev (lift_context #|cd.(cstr_args)| 0 indices)) *
       (∑ r, typing Σ [] cd.(cstr_type) (tSort r)) *
       (cd.(cstr_type) = cstr_canonical u kn i params cd.(cstr_args) cd.(cstr_indices) s) *
-      (context_assumptions cd.(cstr_args) = cd.(cstr_arity))) cds) certificate :
+      (context_assumptions cd.(cstr_args) = cd.(cstr_arity)) *
+      constructor_recursive_instances kn u cd.(cstr_args)) cds) certificate :
   exists datas, check_template_staged_block_constructors ds (global_ext_levels Σ) Σ Σ.1.(PCUICEnvironment.retroknowledge) valid_sort guard
     kn ninds i u (trans_local params) (trans_local indices)
     (map (trans_constructor_body kn ninds #|params| u) cds) certificate = Some datas /\

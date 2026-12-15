@@ -87,7 +87,8 @@ Record direct_constructor_evidence {cf : checker_flags} {gc : GuardChecker} {pc 
     (tSort (it_sort_of_prod params (it_sort_of_prod constructor_source.(cstr_args) s)));
   constructor_source_readback : constructor_readback kn ninds params u raw constructor_source;
   constructor_source_erasure : trans_constructor_body kn ninds #|params| u constructor_source = data.(direct_constructor_checked);
-  constructor_source_sorts : map decl_sort constructor_source.(cstr_args) = data.(direct_constructor_sorts)
+  constructor_source_sorts : map decl_sort constructor_source.(cstr_args) = data.(direct_constructor_sorts);
+  constructor_source_recursive_instances : constructor_recursive_instances kn u constructor_source.(cstr_args)
 }.
 
 Section Correctness.
@@ -126,12 +127,13 @@ Proof.
   eexists. split; [eapply direct_bind_some; [exact computed|apply hasdef_ret]|].
   destruct (direct_named_constructor_formation wfΣ kn i u params indices md id _ data
     declared consistent parameters arity_indices sound)
-    as [[cd [[[[[[[shape count] context] inst] typed] erased] args_sorts] adapted]]].
+    as [[cd [[[[[[[shape count] context] inst] typed] erased] args_sorts] [adapted recursive_instances]]]].
   apply sq. refine {| constructor_source := cd; constructor_source_shape := shape;
     constructor_source_arity := count; constructor_source_context := context;
     constructor_source_indices := inst; constructor_source_typing := typed;
     constructor_source_readback := _; constructor_source_erasure := _;
-    constructor_source_sorts := _ |}.
+    constructor_source_sorts := _;
+    constructor_source_recursive_instances := recursive_instances |}.
   - apply direct_named_constructor_readback. now rw erased.
   - cbn. rw -erased. symmetry. apply direct_abstract_constructor_trans.
   - exact args_sorts.
@@ -152,7 +154,8 @@ Theorem direct_block_constructor_complete kn ninds i u params indices cd s r
       (List.rev (lift_context #|cd.(cstr_args)| 0 indices)))
     (typed : typing Σ [] cd.(cstr_type) (tSort r))
     (shape : cd.(cstr_type) = cstr_canonical u kn i params cd.(cstr_args) cd.(cstr_indices) s)
-    (arity : context_assumptions cd.(cstr_args) = cd.(cstr_arity)) :
+    (arity : context_assumptions cd.(cstr_args) = cd.(cstr_arity))
+    (recursive_instances : constructor_recursive_instances kn u cd.(cstr_args)) :
   exists ss, direct_block_constructor declarations universes
     settings.(direct_complete_sort) settings.(direct_complete_instance) settings.(direct_complete_guard)
     kn ninds i u (trans_local params) (trans_local indices) (trans_constructor_body kn ninds #|params| u cd) ↦
@@ -161,7 +164,7 @@ Theorem direct_block_constructor_complete kn ninds i u params indices cd s r
 Proof.
   destruct (direct_named_constructor_complete settings kn i u params indices cd.(cstr_args)
     cd.(cstr_indices) s r (direct_named_constructor_erasure cd) wfargs wfindices inst
-    ltac:(now rw -shape) eq_refl eq_refl ltac:(cbn; now rw shape) ltac:(cbn; symmetry; exact arity))
+    ltac:(now rw -shape) eq_refl eq_refl ltac:(cbn; now rw shape) ltac:(cbn; symmetry; exact arity) recursive_instances)
     as [ss computed].
   exists ss. unfold direct_block_constructor. rw trans_local_length direct_name_constructor_trans.
   eapply direct_bind_some; [exact computed|].
@@ -238,17 +241,18 @@ Theorem direct_block_constructors_complete kn ninds i u params indices s cds
         (List.rev (lift_context #|cd.(cstr_args)| 0 indices)) *
       (∑ r, typing Σ [] cd.(cstr_type) (tSort r)) *
       (cd.(cstr_type) = cstr_canonical u kn i params cd.(cstr_args) cd.(cstr_indices) s) *
-      (context_assumptions cd.(cstr_args) = cd.(cstr_arity))) cds) :
+      (context_assumptions cd.(cstr_args) = cd.(cstr_arity)) *
+      constructor_recursive_instances kn u cd.(cstr_args)) cds) :
   exists datas, direct_block_constructors declarations universes
     settings.(direct_complete_sort) settings.(direct_complete_instance) settings.(direct_complete_guard)
     kn ninds i u (trans_local params) (trans_local indices)
     (map (trans_constructor_body kn ninds #|params| u) cds) ↦ Some datas /\
     map direct_constructor_checked datas = map (trans_constructor_body kn ninds #|params| u) cds.
 Proof.
-  induction ready as [|cd cds [[[[wfargs inst] [r typed]] shape] arity] ready ih].
+  induction ready as [|cd cds [[[[[wfargs inst] [r typed]] shape] arity] recursive_instances] ready ih].
   - exists []. split; [apply hasdef_ret|reflexivity].
   - destruct (direct_block_constructor_complete settings kn ninds i u params indices cd s r
-      wfargs wfindices inst typed shape arity) as [ss computed].
+      wfargs wfindices inst typed shape arity recursive_instances) as [ss computed].
     destruct ih as [datas [tail erased]].
     exists ({| direct_constructor_checked := trans_constructor_body kn ninds #|params| u cd;
       direct_constructor_sorts := ss |} :: datas). split.

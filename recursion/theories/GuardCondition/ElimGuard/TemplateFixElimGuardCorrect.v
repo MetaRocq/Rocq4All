@@ -2819,7 +2819,7 @@ Lemma generated_eliminator_target_permissions {cf : checker_flags} {gc : GuardCh
   nl (annotation_skeleton (tFix mfix 0)) = nl (annotation_skeleton (tFix defs 0)) ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
-  wf_sort Σ target /\
+  mib.(ind_bodies) <> [] /\ wf_sort Σ target /\
   forallb (fun component => is_allowed_ind_elimination component.(ind_kelim) target)
     mib.(ind_bodies) = true.
 Proof.
@@ -2841,6 +2841,8 @@ Proof.
       destruct (body_return_types kn u mib target uniform nonuniform ctors) as [types|];
         [|discriminate].
       exact (definitions_length kn u mib target uniform nonuniform ctors types defs generation). }
+  split.
+  { intro empty. rewrite empty in count. destruct mfix; [contradiction|discriminate]. }
   split.
   - destruct mfix as [|first tail]; [contradiction|].
     destruct (component_sorts 0 first generation retained typed_defs typed_bodies eq_refl)
@@ -2977,9 +2979,7 @@ Local Existing Instance syntactic_positivity_stable.
 Lemma generated_reference_typing (Σ : global_env_ext) kn mib u target defs :
   wf Σ ->
   lookup_env Σ kn = Some (InductiveDecl mib) ->
-  parameters_without_lets 0 (List.rev mib.(ind_params)) = true ->
-  indices_without_lets mib = true ->
-  recursive_instances_are_abstract kn mib ->
+  mib.(ind_bodies) <> [] ->
   mib.(ind_finite) = Finite ->
   All (fun component => eta_record component = false) mib.(ind_bodies) ->
   consistent_instance_ext Σ mib.(ind_universes) u ->
@@ -2990,10 +2990,19 @@ Lemma generated_reference_typing (Σ : global_env_ext) kn mib u target defs :
   All (on_def_type (lift_typing1 (typing Σ)) []) defs ×
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) []) defs.
 Proof.
-  intros wfΣ lookup parameter_lets index_lets recursive_instances
+  intros wfΣ lookup nonempty
     finite no_eta instance sorted permitted.
   have declared : declared_minductive Σ kn mib by now apply declared_minductive_from_gen.
   pose proof (on_declared_minductive wfΣ declared) as formed.
+  pose proof (on_inductive_recursive_instances formed) as recursive_instances.
+  assert (found : ∑ component, nth_error mib.(ind_bodies) 0 = Some component).
+  { destruct mib.(ind_bodies) as [|component components]; [contradiction|].
+    exists component. reflexivity. }
+  destruct found as [component selected].
+  pose proof (elimination_permissions_completed mib target permitted) as completed.
+  destruct (syntactic_positivity_no_lets _ _
+    (syntactic_positivity_of_completed formed selected (nth_error_all selected completed)))
+    as [parameter_lets index_lets].
   unfold Gen.gen_elim_block.
   destruct (Gen.get_params_sep _ mib u) as [uniform nonuniform] eqn:split.
   destruct (Gen.make_ctor_context _ _ _ _ _ _ _ _ _ _) as [methods|] eqn:ctors;
@@ -4117,35 +4126,20 @@ Proof.
   destruct projections as [lets branches]. now rw declared_type_view lets branches.
 Qed.
 
-(** Use the current generator's typing restrictions on the declaration
-    selected by the candidate fixpoint. Keep the recursive-instance premise
-    explicit until it is part of [wf_fixpoint]. *)
-Definition eliminator_source_typing_conditions mfix :=
-  forall kn mib u target reference,
-    lookup_env Σ kn = Some (InductiveDecl mib) ->
-    PCUICEliminators.gen_elim_block mib kn u target = Some reference ->
-    PCUICFixElimGuard.expected_model_eliminator Σ.1 mfix = Some reference ->
-    (parameters_without_lets 0 (List.rev mib.(ind_params)) = true) ×
-    (indices_without_lets mib = true) ×
-    recursive_instances_are_abstract kn mib.
-
 Lemma template_acceptance_model_views Γ mfix :
   wf_local Σ Γ ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
   wf_fixpoint Σ mfix ->
-  eliminator_source_typing_conditions mfix ->
   TemplateFixElimGuard.check_fix ds (trans_local Γ)
     (map template_erased_definition mfix) = true ->
   PCUICFixElimGuard.check_eliminator_shape Σ.1 mfix = true ->
   PCUICFixElimGuard.check_model_layout Σ mfix = true.
 Proof.
-  intros local types bodies wellformed source_conditions accepted shape.
+  intros local types bodies wellformed accepted shape.
   destruct (template_acceptance_recovers_layout Γ mfix types accepted)
     as [mib [ind [u [target [reference [canonical
       [declared [gen [instance [same [expected [model [result_checks [raw structural]]]]]]]]]]]]]].
-  destruct (source_conditions _ _ _ _ _ declared gen model)
-    as [parameter_lets [index_lets recursive_instances]].
   destruct structural as [first [rest [args [block_shape domain]]]].
   subst mfix.
   destruct (ReferenceTyping.structural_domain_source_metadata
@@ -4157,10 +4151,10 @@ Proof.
     rw same. exact (checked_pcuic_skeleton _ _ _ expected shape). }
   destruct (SortRecovery.GeneratedResultSorts.generated_eliminator_target_permissions
     Σ wfΣ normalization injectivity Γ (first :: rest) ind.(inductive_mind) mib u target
-    reference ltac:(discriminate) declared gen retained types bodies) as [sorted permitted].
+    reference ltac:(discriminate) declared gen retained types bodies) as [nonempty [sorted permitted]].
   destruct (ReferenceTyping.generated_reference_typing
-    Σ ind.(inductive_mind) mib u target reference wfΣ declared parameter_lets index_lets
-    recursive_instances finite no_eta instance sorted permitted gen)
+    Σ ind.(inductive_mind) mib u target reference wfΣ declared nonempty
+    finite no_eta instance sorted permitted gen)
     as [closed_reference_types closed_reference_bodies].
   destruct (ReferenceTyping.generated_reference_typing_in_context
     Σ Γ reference wfΣ local closed_reference_types closed_reference_bodies)
@@ -4186,16 +4180,15 @@ Theorem template_elim_guard_sound Γ mfix :
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
   wf_fixpoint Σ mfix ->
-  eliminator_source_typing_conditions mfix ->
   TemplateFixElimGuard.check_fix ds (trans_local Γ)
     (map template_erased_definition mfix) = true ->
   PCUICFixElimGuard.check_fix Σ Γ mfix = true.
 Proof using All.
-  intros local types bodies wellformed source_conditions accepted.
+  intros local types bodies wellformed accepted.
   pose proof (template_acceptance_shape Γ mfix types bodies accepted) as shape.
   pose proof (template_acceptance_result_sorts Γ mfix types bodies accepted shape) as sorts.
   pose proof (template_acceptance_model_views Γ mfix local types bodies wellformed
-    source_conditions accepted shape) as model.
+    accepted shape) as model.
   now unfold PCUICFixElimGuard.check_fix; rw shape sorts model.
 Qed.
 
@@ -4225,13 +4218,12 @@ Corollary template_elim_guard_sound_with_wellformedness Γ mfix :
   wf_local Σ Γ ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
-  eliminator_source_typing_conditions mfix ->
   template_recursive_guard (tgc := TemplateFixElimGuard.elim_guard_checker)
     Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds false (trans_local Γ)
     (map template_erased_definition mfix) = true ->
   PCUICFixElimGuard.check_fix Σ Γ mfix = true /\ wf_fixpoint Σ mfix.
 Proof.
-  intros local types bodies source_conditions accepted.
+  intros local types bodies accepted.
   move/andP: accepted => [shape raw_wellformed].
   pose proof (wellformed := direct_wf_fixpoint_sound wfΣ injectivity
     translated types raw_wellformed).

@@ -456,8 +456,7 @@ Proof.
   cbn in component.
   destruct (All2_nth_error_Some j ctor (onConstructors component) constructor)
     as [sorts [_ formed_ctor]].
-  pose proof (positive := constructor_positivity_of_formation
-    syntactic_positivity_checker _ _ _ _ _ _ _ _ wellformed selected constructor).
+  pose proof (positive := syntactic_constructor_positivity_of_formation _ _ _ _ _ _ _ _ wellformed selected constructor).
   change (positive_constructor kn #|mib.(ind_bodies)| i ctor.(cstr_type) = true) in positive.
   rw (cstr_eq formed_ctor) in positive.
   destruct (positive_constructor_products _ _ _ _ _ _ positive) as [tail _].
@@ -10984,7 +10983,7 @@ Qed.
 Section GuardSupport.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
 Context {guard_eliminators : GuardAcceptsEliminators
-  syntactic_positivity_checker P.gen_elim_term}.
+  syntactic_positivity_criterion P.gen_elim_term}.
 
 (** The generated body has the generated type. Eta records are excluded
     explicitly, as in the specification. *)
@@ -11011,10 +11010,10 @@ Proof.
   eapply eliminator_body_checks_with_guard; try eassumption.
   - intros defs exposed.
     pose proof (elimination_permissions_completed mib s permitted) as completed.
-    eapply (eliminator_guard_accepts syntactic_positivity_checker P.gen_elim_term); try eassumption.
+    eapply (eliminator_guard_accepts syntactic_positivity_criterion P.gen_elim_term); try eassumption.
     + exact (declared_minductive_to_gen (wfΣ := wfΣ) declared).
     + now rw -exposed.
-  - intros defs exposed. rw (eliminator_guard_no_obligations syntactic_positivity_checker P.gen_elim_term). constructor.
+  - intros defs exposed. rw (eliminator_guard_no_obligations syntactic_positivity_criterion P.gen_elim_term). constructor.
 Qed.
 
 End GuardSupport.
@@ -15417,18 +15416,14 @@ Theorem eliminator_constructor_computation
     {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
     (Σ : global_env_ext) mib ind u s ty target :
   wf Σ ->
-  parameters_without_lets 0 (List.rev mib.(ind_params)) = true ->
-  indices_without_lets mib = true ->
   (forall component, nth_error mib.(ind_bodies) ind.(inductive_ind) = Some component ->
     negb (eqb component.(ind_sort) Sort.sSProp) = true) ->
   P.gen_elim_type mib ind u s = Some ty ->
   P.gen_elim_term mib ind u s = Some (tFix target ind.(inductive_ind)) ->
   eliminator_computation_rule Σ mib ind u s ty target.
 Proof.
-  intros wfΣ parameter_lets index_lets not_sprop type_generated body_generated.
+  intros wfΣ not_sprop type_generated body_generated.
   pose proof (gen_elim_body_layout _ _ _ _ _ _ type_generated body_generated) as layout.
-  pose proof (FixpointWellformed.parameters_without_lets_weaken
-    _ (count_uniform_parameters ind.(inductive_mind) mib) parameter_lets) as nonuniform_lets.
   unfold eliminator_computation_rule.
   intros Γ component k ctor params motives methods fields declared
     params_count motives_count methods_count fields_count.
@@ -15437,6 +15432,16 @@ Proof.
   intro typed.
   pose proof declared as [[lookup selected] constructed].
   pose proof (on_declared_minductive wfΣ lookup) as formed.
+  assert (accepted : check_syntactic_positivity ind.(inductive_mind) mib = true).
+  { destruct (on_inductive_positive formed) as [staged|[accepted]]; [|exact accepted].
+    pose proof (f_equal (fun block => nth_error block.(ind_bodies) ind.(inductive_ind)) staged) as empty.
+    cbn [arities_decl ind_bodies] in empty. rw nth_error_map selected in empty.
+    injection empty as empty.
+    assert (ctors_empty : component.(ind_ctors) = []) by (rw -empty; reflexivity).
+    rw ctors_empty in constructed. destruct k; discriminate. }
+  destruct (syntactic_positivity_no_lets _ _ accepted) as [parameter_lets index_lets].
+  pose proof (FixpointWellformed.parameters_without_lets_weaken
+    _ (count_uniform_parameters ind.(inductive_mind) mib) parameter_lets) as nonuniform_lets.
   pose proof (FixCase.formed_component_relevant_at _ _ _ _ _ formed selected
     (not_sprop component selected)) as relevant.
   have applied : typing Σ Γ
@@ -15509,12 +15514,12 @@ End Computation.
 Section Specification.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
 Context {guard_eliminators : GuardAcceptsEliminators
-  syntactic_positivity_checker P.gen_elim_term}.
+  syntactic_positivity_criterion P.gen_elim_term}.
 
 (** Collect the proved guarantees for any supporting guard and the
     PCUIC and Template de Bruijn generators. *)
 Theorem eliminator_intermediate_specification :
-  EliminatorIntermediateSpecification syntactic_positivity_checker P.gen_elim_type P.gen_elim_term
+  EliminatorIntermediateSpecification syntactic_positivity_criterion P.gen_elim_type P.gen_elim_term
     TemplateEliminators.gen_elim_term.
 Proof.
   constructor.
@@ -15527,20 +15532,48 @@ Proof.
   - intros Σ mib ind u s wfΣ declared completed instance_identity.
     exact (Coincide.eliminator_coincide Σ mib ind u s wfΣ declared
       (on_declared_minductive wfΣ declared) completed instance_identity).
-  - exact FixpointWellformed.gen_elim_term_wf_fixpoint.
-  - intros Σ mib ind u s ty wfΣ declared parameters.
-    exact (TypeChecking.eliminator_type_checks Σ mib ind u s ty wfΣ declared
-      (on_declared_minductive wfΣ declared)
-      (FixpointWellformed.parameters_without_lets_weaken _ _ parameters)).
-  - intros Σ mib ind u s ty body wfΣ declared.
-    exact (BodyTyping.eliminator_body_checks Σ mib ind u s ty body wfΣ declared
-      (on_declared_minductive wfΣ declared)).
+  - intros Σ mib ind u s defs wfΣ declared finite no_eta completed generated.
+    pose proof (on_declared_minductive wfΣ declared) as formed.
+    assert (found : ∑ component, nth_error mib.(ind_bodies) ind.(inductive_ind) = Some component).
+    { unfold P.gen_elim_term in generated.
+      destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)); [eauto|discriminate]. }
+    destruct found as [component selected].
+    destruct (syntactic_positivity_no_lets _ _
+      (syntactic_positivity_of_completed formed selected (nth_error_all selected completed)))
+      as [parameters indices].
+    exact (FixpointWellformed.gen_elim_term_wf_fixpoint Σ mib ind u s defs
+      (declared_minductive_to_gen (wfΣ := wfΣ) declared) (onNpars formed)
+      parameters indices finite no_eta completed generated).
+  - intros Σ mib ind u s ty wfΣ declared completed instance sorted generated.
+    pose proof (on_declared_minductive wfΣ declared) as formed.
+    assert (found : ∑ component, nth_error mib.(ind_bodies) ind.(inductive_ind) = Some component).
+    { unfold P.gen_elim_type in generated.
+      destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)); [eauto|discriminate]. }
+    destruct found as [component selected].
+    destruct (syntactic_positivity_no_lets _ _
+      (syntactic_positivity_of_completed formed selected (completed component selected)))
+      as [parameters indices].
+    exact (TypeChecking.eliminator_type_checks Σ mib ind u s ty wfΣ declared formed
+      (FixpointWellformed.parameters_without_lets_weaken _ _ parameters)
+      indices (on_inductive_recursive_instances formed) instance sorted generated).
+  - intros Σ mib ind u s ty body wfΣ declared finite no_eta instance sorted permitted typed generated.
+    pose proof (on_declared_minductive wfΣ declared) as formed.
+    pose proof (BodyTyping.Definitions.elimination_permissions_completed mib s permitted) as completed.
+    assert (found : ∑ component, nth_error mib.(ind_bodies) ind.(inductive_ind) = Some component).
+    { unfold P.gen_elim_term in generated.
+      destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)); [eauto|discriminate]. }
+    destruct found as [component selected].
+    destruct (syntactic_positivity_no_lets _ _
+      (syntactic_positivity_of_completed formed selected (nth_error_all selected completed)))
+      as [parameters indices].
+    exact (BodyTyping.eliminator_body_checks Σ mib ind u s ty body wfΣ declared formed
+      parameters indices finite no_eta (on_inductive_recursive_instances formed) instance sorted permitted typed generated).
   - exact Computation.eliminator_constructor_computation.
 Qed.
 
 (** The combined specification follows from the intermediate guarantees. *)
 Theorem eliminator_specification :
-  EliminatorSpecification syntactic_positivity_checker P.gen_elim_type P.gen_elim_term
+  EliminatorSpecification syntactic_positivity_criterion P.gen_elim_type P.gen_elim_term
     TemplateEliminators.gen_elim_term.
 Proof.
   exact (eliminator_specification_of_intermediate gcc _ _ _ _

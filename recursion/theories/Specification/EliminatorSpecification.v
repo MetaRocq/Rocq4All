@@ -20,15 +20,6 @@ Import PCUICEnvironment.
     of the positivity criterion and of inductive typing. *)
 Record additional_syntax_restriction (kn : kername) (mib : mutual_inductive_body) := {
 
-  (** All parameters precede the structural argument inside the fixpoint.
-      The generated body must expose lambdas through that argument. *)
-  inductive_parameter_lets :
-    parameters_without_lets 0 (List.rev mib.(ind_params)) = true;
-
-  (** Indices also precede the structural argument; excluding lets keeps that
-      prefix lambda-only and makes index counts agree with context lengths. *)
-  inductive_index_lets : indices_without_lets mib = true;
-
   (** The generated Fix recurses on an inductive block; its structural
       well-formedness check requires [Finite], excluding coinductive blocks. *)
   inductive_finite : mib.(ind_finite) = Finite;
@@ -38,14 +29,7 @@ Record additional_syntax_restriction (kn : kername) (mib : mutual_inductive_body
 
   (** Source components must be relevant for the fixpoint/case computation
       proof; formation derives this relevance from their non-SProp sorts. *)
-  inductive_no_sprop : forallb (fun body => negb (eqb body.(ind_sort) Sort.sSProp)) mib.(ind_bodies) = true;
-
-  (** The generated fixpoint recurses at one fixed universe instance:
-      [elim_u : forall x : I@{u}, P x]. For a recursive field [y : I@{v}],
-      it generates [elim_u y], which requires [y : I@{u}]. It cannot switch
-      to [elim_v]. Hence recursive fields must use the block's own instance
-      (its abstract instance in the stored declaration). *)
-  inductive_recursive_instances : recursive_instances_are_abstract kn mib
+  inductive_no_sprop : forallb (fun body => negb (eqb body.(ind_sort) Sort.sSProp)) mib.(ind_bodies) = true
 }.
 
 
@@ -214,8 +198,8 @@ Section EliminatorSpecification.
 (* Hypotheses for Typing *)
 Context {cf : checker_flags}.
 Context {gc : GuardChecker} (gc_correct : GuardCheckerCorrect).
-Context (pc : pcuic_positivity_checker).
-Local Instance eliminator_positivity_criterion : PositivityCriterion := constructor_positivity_criterion_of_bool pc.
+Context (pc : PositivityCriterion).
+Local Existing Instance pc.
 
 (** Check the block under its own universe declaration and the chosen positivity criterion. *)
 Let wf_inductive (Σ : global_env_ext) mind mib :=
@@ -280,13 +264,10 @@ Record EliminatorIntermediateSpecification {guard_eliminators : GuardAcceptsElim
       This guarantee does not assume guard acceptance or body typing. *)
   eliminator_fixpoint_wellformed :
     forall (Σ : global_env_ext) mib ind u s defs,
-    (* environment *)
-    lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mib) ->
-    (* parameter count *)
-    context_assumptions mib.(ind_params) = mib.(ind_npars) ->
+    (* completed source declaration *)
+    wf Σ ->
+    declared_minductive Σ ind.(inductive_mind) mib ->
     (* syntax restrictions *)
-    parameters_without_lets 0 (List.rev mib.(ind_params)) = true ->
-    indices_without_lets mib = true ->
     mib.(ind_finite) = Finite ->
     forallb (fun component => negb (eta_record component)) mib.(ind_bodies) = true ->
     (* completed components *)
@@ -304,10 +285,8 @@ Record EliminatorIntermediateSpecification {guard_eliminators : GuardAcceptsElim
     wf Σ ->
     (* inductive *)
     declared_minductive Σ ind.(inductive_mind) mib ->
-    (* syntax restrictions *)
-    parameters_without_lets 0 (List.rev mib.(ind_params)) = true ->
-    indices_without_lets mib = true ->
-    recursive_instances_are_abstract ind.(inductive_mind) mib ->
+    (forall component, nth_error mib.(ind_bodies) ind.(inductive_ind) = Some component ->
+      component.(ind_kelim) <> None) ->
     (* universe instance and elimination sort *)
     consistent_instance_ext Σ mib.(ind_universes) u ->
     wf_sort Σ s ->
@@ -325,11 +304,8 @@ Record EliminatorIntermediateSpecification {guard_eliminators : GuardAcceptsElim
     (* inductive *)
     declared_minductive Σ ind.(inductive_mind) mib ->
     (* syntax restrictions *)
-    parameters_without_lets 0 (List.rev mib.(ind_params)) = true ->
-    indices_without_lets mib = true ->
     mib.(ind_finite) = Finite ->
     forallb (fun component => negb (eta_record component)) mib.(ind_bodies) = true ->
-    recursive_instances_are_abstract ind.(inductive_mind) mib ->
     (* universe instance and elimination sort *)
     consistent_instance_ext Σ mib.(ind_universes) u ->
     wf_sort Σ s ->
@@ -347,8 +323,6 @@ Record EliminatorIntermediateSpecification {guard_eliminators : GuardAcceptsElim
     (* environment *)
     wf Σ ->
     (* syntax restrictions *)
-    parameters_without_lets 0 (List.rev mib.(ind_params)) = true ->
-    indices_without_lets mib = true ->
     (forall component, nth_error mib.(ind_bodies) ind.(inductive_ind) = Some component ->
       negb (eqb component.(ind_sort) Sort.sSProp) = true) ->
     (* generated eliminator and its fixpoint *)
@@ -402,7 +376,7 @@ Record EliminatorSpecification {guard_eliminators : GuardAcceptsEliminators pc g
     into the combined specification. *)
 Lemma eliminator_specification_of_intermediate
     {guard_eliminators : GuardAcceptsEliminators pc generate_body}
-    (positivity_stable : @PositivityStable eliminator_positivity_criterion) :
+    (positivity_stable : @PositivityStable pc) :
   EliminatorIntermediateSpecification ->
   EliminatorSpecification.
 Proof.
@@ -411,11 +385,9 @@ Proof.
   intros Σ mib ind u s wfΣ declared restricted selected instance sorted permitted.
   assert (formed : wf_inductive Σ ind.(inductive_mind) mib).
   { exact (@on_declared_minductive _ positivity_stable _ _ gc_correct _ _ _ wfΣ declared). }
-  destruct restricted as [source_parameter_lets source_index_lets source_finite source_no_eta source_no_sprop source_recursive_instances].
+  destruct restricted as [source_finite source_no_eta source_no_sprop].
   destruct (type_success Σ mib ind u s wfΣ declared selected) as [ty type_generated].
   destruct (body_success Σ mib ind u s wfΣ declared selected) as [defs body_generated].
-  destruct (type_checks Σ mib ind u s ty wfΣ declared source_parameter_lets source_index_lets source_recursive_instances instance sorted type_generated)
-    as [r type_typed].
   assert (lookup : lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mib)).
   { exact (declared_minductive_to_gen (wfΣ := wfΣ) declared). }
   assert (completed : All (fun component => component.(ind_kelim) <> None) mib.(ind_bodies)).
@@ -423,6 +395,9 @@ Proof.
     intros component allowed unfinished.
     change (is_allowed_ind_elimination component.(ind_kelim) s = true) in allowed.
     rewrite unfinished in allowed. discriminate. }
+  destruct (type_checks Σ mib ind u s ty wfΣ declared
+    (fun _ found => nth_error_all found completed) instance sorted type_generated)
+    as [r type_typed].
   destruct (coincide Σ mib ind u s wfΣ declared completed
     (subst_instance_id_mdecl Σ u mib instance))
     as [template_mib [block_erased template_generated]].
@@ -433,14 +408,14 @@ Proof.
   split; [exact template_generated|].
   split; [exact type_typed|].
   split.
-  - exact (body_checks Σ mib ind u s ty (tFix defs ind.(inductive_ind)) wfΣ declared source_parameter_lets source_index_lets source_finite source_no_eta source_recursive_instances instance sorted
+  - exact (body_checks Σ mib ind u s ty (tFix defs ind.(inductive_ind)) wfΣ declared source_finite source_no_eta instance sorted
       permitted type_generated body_generated).
   - split.
-    + exact (fix_wellformed Σ mib ind u s defs lookup (onNpars formed) source_parameter_lets source_index_lets source_finite source_no_eta completed
+    + exact (fix_wellformed Σ mib ind u s defs wfΣ declared source_finite source_no_eta completed
         body_generated).
     + split.
-      * exact (eliminator_guard_accepts pc generate_body Σ mib ind u s defs wfΣ lookup formed completed source_parameter_lets source_index_lets body_generated).
-      * exact (computation Σ mib ind u s ty defs wfΣ source_parameter_lets source_index_lets
+      * exact (eliminator_guard_accepts pc generate_body Σ mib ind u s defs wfΣ lookup formed completed body_generated).
+      * exact (computation Σ mib ind u s ty defs wfΣ
           (fun _ selected_component => nth_error_forallb selected_component source_no_sprop)
           type_generated body_generated).
 Qed.

@@ -237,9 +237,11 @@ Qed.
 Proof.
   refine {| Guard.guard_model_cofix := PCUICGuardCorrectProofs.structural_cofix_guard_false;
             Guard.guard_model_solution := _ |}.
-  intros pst Σ g Γ mfix wellformed coherent instances environment premises.
+  intros pst Σ g Γ mfix wellformed coherent environment premises.
   exact (Legacy.structural_guard_unique_solution (pc := pc) (pst := pst) Σ g
-    (semantic_guard_environment (pst := pst) Σ g wellformed coherent instances environment) Γ mfix premises).
+    (semantic_guard_environment (pst := pst) Σ g wellformed coherent
+      (fun kn mib declared => on_inductive_recursive_instances (on_declared_minductive (positivity_stable := pst) wellformed declared))
+      environment) Γ mfix premises).
 Defined.
 End Compatibility.
 End PCUICStructuralGuardSemanticModel.

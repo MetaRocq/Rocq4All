@@ -35,7 +35,9 @@ Fixpoint positive_constructor kn ninds component (t : term) : bool :=
   | _ => false
   end.
 
+(** The eliminator's parameter and index binders must all be assumptions. *)
 Definition check_syntactic_positivity (kn : kername) (mib : mutual_inductive_body) : bool :=
-  forallb id (mapi (fun i body =>
-    forallb (fun ctor => positive_constructor kn #|mib.(ind_bodies)| i ctor.(cstr_type))
-      body.(ind_ctors)) mib.(ind_bodies)).
+  is_assumption_context mib.(ind_params) &&
+  forallb (fun body => is_assumption_context body.(ind_indices)) mib.(ind_bodies) &&
+  check_mutual_inductive_body
+    (fun i ctor => positive_constructor kn #|mib.(ind_bodies)| i ctor.(cstr_type)) mib.

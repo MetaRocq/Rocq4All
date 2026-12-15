@@ -67,13 +67,10 @@ Definition sprop_elim_proofs (mdecl : mutual_inductive_body) : Prop :=
       Forall (fun cdecl => constructor_fields_are_proofs cdecl) idecl.(ind_ctors))
     mdecl.(ind_bodies).
 
-(** The explicit scope of the current model's inductive interpretation.
-    Recursive fields use the block's abstract universe instance, independently
-    of acceptance by the positivity checker. *)
+(** The explicit scope of the current model's inductive interpretation. *)
 Definition model_inductive_restrictions (Σ : global_env) : Type :=
   All (fun d => match d.2 with
-    | InductiveDecl mib => ((supported_decl d.1 mib /\ sprop_elim_proofs mib) ×
-        recursive_instances_are_abstract d.1 mib)%type
+    | InductiveDecl mib => (supported_decl d.1 mib /\ sprop_elim_proofs mib)%type
     | ConstantDecl _ => True
     end) Σ.(declarations).
 
@@ -81,26 +78,6 @@ Lemma model_inductive_restrictions_tail univs retro kn d rest :
   model_inductive_restrictions (mk_global_env univs ((kn, d) :: rest) retro) ->
   model_inductive_restrictions (mk_global_env univs rest retro).
 Proof. intros restrictions. inversion restrictions. assumption. Qed.
-
-(** Retrieve the additional universe restriction for a declared block. *)
-Lemma model_inductive_restrictions_recursive_instances Σ :
-  model_inductive_restrictions Σ ->
-  forall kn mib, declared_minductive Σ kn mib -> recursive_instances_are_abstract kn mib.
-Proof.
-  destruct Σ as [univs decls retro]. intros restricted kn mib declared.
-  change (In (kn, InductiveDecl mib) decls) in declared.
-  unfold model_inductive_restrictions in restricted. cbn in restricted.
-  apply forall_nth_error_All. intros i component selected.
-  apply forall_nth_error_All. intros k ctor chosen.
-  apply forall_nth_error_All. intros q field selected_field body.
-  assert (restriction : ∥ recursive_instances_are_abstract kn mib ∥).
-  { induction restricted as [|[name decl] rest head tail IH]; cbn in declared; [contradiction|].
-    destruct declared as [same|later].
-    - inversion same; subst. constructor. exact head.2.
-    - exact (IH later). }
-  destruct restriction as [instances].
-  exact (nth_error_all selected_field (nth_error_all chosen (nth_error_all selected instances)) body).
-Qed.
 
 (** Semantic laws required of an inductive interpretation. *)
 Module PositivityModelSemantics (Import Z : IZFU) (C : ChoiceOp Z).

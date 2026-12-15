@@ -391,7 +391,7 @@ Inductive LetInIndices (A B : Prop) (E := A) (F := B) (f g : E -> F) : E -> Set 
 
 MetaRocq Run (tmBind (quote_inductive "LetInIndices") (tmDefinition "LetInIndices_quoted")).
 Check eq_refl :
-  check_syntactic_positivity LetInIndices_quoted.1.(inductive_mind) LetInIndices_quoted.2 = Datatypes.true.
+  check_syntactic_positivity LetInIndices_quoted.1.(inductive_mind) LetInIndices_quoted.2 = Datatypes.false.
 
 (** A block-free field type can contain lets anywhere in its product spine. *)
 Inductive block_free_field : Type :=
@@ -496,14 +496,14 @@ End FieldTypeLets.
 End LetInAndReduction.
 
 
-Module AcceptedIndexLets.
+Module RejectedTelescopeLets.
 
 Inductive eq1 : forall A : Type, let B := A in A -> Prop :=
 | refl1 : eq1 True I.
 
 MetaRocq Run (tmBind (quote_inductive "eq1") (tmDefinition "eq1_quoted")).
 Check eq_refl :
-  check_syntactic_positivity eq1_quoted.1.(inductive_mind) eq1_quoted.2 = Datatypes.true.
+  check_syntactic_positivity eq1_quoted.1.(inductive_mind) eq1_quoted.2 = Datatypes.false.
 
 
 Inductive eq2 (A : Type) (a : A)
@@ -512,7 +512,7 @@ Inductive eq2 (A : Type) (a : A)
 
 MetaRocq Run (tmBind (quote_inductive "eq2") (tmDefinition "eq2_quoted")).
 Check eq_refl :
-  check_syntactic_positivity eq2_quoted.1.(inductive_mind) eq2_quoted.2 = Datatypes.true.
+  check_syntactic_positivity eq2_quoted.1.(inductive_mind) eq2_quoted.2 = Datatypes.false.
 
 
 Inductive IND6 (B : Type) (A := nat) : A -> Type :=
@@ -520,10 +520,10 @@ Inductive IND6 (B : Type) (A := nat) : A -> Type :=
 
 MetaRocq Run (tmBind (quote_inductive "IND6") (tmDefinition "IND6_quoted")).
 Check eq_refl :
-  check_syntactic_positivity IND6_quoted.1.(inductive_mind) IND6_quoted.2 = Datatypes.true.
+  check_syntactic_positivity IND6_quoted.1.(inductive_mind) IND6_quoted.2 = Datatypes.false.
 
 
-End AcceptedIndexLets.
+End RejectedTelescopeLets.
 
 
 Module RejectedExamples.
@@ -701,3 +701,12 @@ Check eq_refl :
   no_block_occurrence negative_kn (case_with_indices None) = Datatypes.true.
 
 End RawSyntax.
+
+Inductive EmptySecondIndexLetFirst : Type :=
+with EmptySecondIndexLetSecond : (let n := O in Datatypes.nat -> Type) := .
+
+MetaRocq Run (tmBind (quote_inductive "EmptySecondIndexLetFirst")
+  (tmDefinition "empty_second_index_let_quoted")).
+Check eq_refl :
+  check_syntactic_positivity empty_second_index_let_quoted.1.(inductive_mind)
+    empty_second_index_let_quoted.2 = Datatypes.false.

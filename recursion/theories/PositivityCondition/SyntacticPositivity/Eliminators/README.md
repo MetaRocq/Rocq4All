@@ -149,8 +149,10 @@ certificate. `GuardAcceptsEliminators` separately requires acceptance of
 generated eliminators and empty auxiliary obligations. ElimGuard
 proves this contract in `PCUICFixElimGuardEliminators.v`.
 
-`PCUICSyntacticPositivity` selects PCUIC's production positivity criterion,
-while retaining the eliminator fragment's additional syntactic restrictions.
+`PCUICSyntacticPositivity` checks that all parameters and indices are
+assumptions. The correctness proof recovers this property from the positivity
+certificate of the completed declaration. Constructor-local lets are still
+handled by the generator.
 ElimGuard requests no extra typing obligations. The internal
 body theorem for an arbitrary guard explicitly requires its obligations to be
 typed; the concrete theorem discharges this premise with the empty list.

@@ -17825,21 +17825,20 @@ Module Pure := Boundary.Raw.Constructor.Pure.
 Proof.
   refine {| Contract.guard_model_cofix := elim_guard_model_cofix;
             Contract.guard_model_solution := _ |}.
-  intros pst Σ g Γ mfix wf_env coherent instances environment premises.
+  intros pst Σ g Γ mfix wf_env coherent environment premises.
   pose proof premises as accepted. destruct accepted as (_ & guarded & _).
   destruct (Boundary.accepted_eliminator_block_metadata Σ Γ mfix guarded)
     as (kn & mib & u & s & canonical & metadata & at_block & generated & count & entries).
-  assert (block_declared : declared_minductive Σ.1 kn mib).
-  { now apply declared_minductive_from_gen. }
+  pose proof (lookup_recursive_instances wf_env at_block) as recursive_instances.
   constructor. intros v E valuation local.
   eapply (Boundary.solve_eliminator_graph g v E mfix kn mib u s canonical metadata entries
     Σ wf_env at_block pst Γ premises coherent environment valuation local
-    generated count (instances kn mib block_declared)).
+    generated count recursive_instances).
   - exact (Boundary.graph_informative_constructor_steps g v E mfix kn mib u s canonical metadata entries
       Σ wf_env at_block pst Γ premises coherent environment valuation local
-      generated (instances kn mib block_declared)).
+      generated recursive_instances).
   - exact (Boundary.graph_proof_valued_constructor_step g v E mfix kn mib u s canonical metadata entries
       Σ wf_env at_block pst Γ premises coherent environment valuation local
-      generated (instances kn mib block_declared)).
+      generated recursive_instances).
 Defined.
 End ElimGuardSemanticModel.

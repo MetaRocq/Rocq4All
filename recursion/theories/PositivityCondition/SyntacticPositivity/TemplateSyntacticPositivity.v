@@ -65,5 +65,10 @@ Definition check_constructor kn (mib : mutual_inductive_body) component (ctor : 
   let heads := List.rev (mapi (fun i _ => tInd (mkInd kn i) u) mib.(ind_bodies)) in
   positive_constructor kn #|mib.(ind_bodies)| component (Ast.subst heads 0 ctor.(cstr_type)).
 
+Definition assumption_contextb (ctx : context) : bool :=
+  forallb (fun decl => match decl.(decl_body) with None => true | Some _ => false end) ctx.
+
 Definition check_syntactic_positivity kn (mib : mutual_inductive_body) : bool :=
-  forallb id (mapi (fun i body => forallb (check_constructor kn mib i) body.(ind_ctors)) mib.(ind_bodies)).
+  assumption_contextb mib.(ind_params) &&
+  forallb (fun body => assumption_contextb body.(ind_indices)) mib.(ind_bodies) &&
+  alli (fun i body => forallb (check_constructor kn mib i) body.(ind_ctors)) 0 mib.(ind_bodies).
