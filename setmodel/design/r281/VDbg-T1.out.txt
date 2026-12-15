@@ -1,0 +1,27 @@
+largb :
+kername ->
+mutual_inductive_body ->
+list centry ->
+sort ->
+UnivConstraintSet.t ->
+(kername -> option mutual_inductive_body) ->
+(kername -> option constant_body) -> term -> term -> bool
+largb is not universe polymorphic
+Arguments largb kn mdecl cs%_list_scope s0 φ (bf cdf)%_function_scope D a
+largb is transparent
+Expands to: Constant VDbg.TyMeas.largb
+Declared in
+library MetaRocq.SetModel.Mutual.ModelNestedAuto, line 554, characters 11-16
+     = ("All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[…,…,…,…]))),#7]",
+        (0, 2),
+        ("lift_typing0", "1",
+         ("1",
+          "λ(Π(term[]).Π(term[]).S).((lift_sorting @ UpA(#0)) @ λ(term[]).λ(t).Up(((#2 @ #1) @ Cterm3[#0])))",
+          1,
+          "((lift_sorting @ UpA(λ(term[]).λ(term[]).Up(convSpec0[#11,#2,#1,#0]))) @ λ(term[]).λ(t).Up(((λ(term[]).λ(…).… @ #1) @ Cterm3[#0])))")),
+        "All_local_env[λ(context).λ(judgment).Up(prod[(((((… @ …) @ Up(…)) @ λ(Up(…)).(… @ …)) @ (((… @ …) @ Up(…)) @ #0)) @ Up(unit[])),sigT[t,λ(t).prod[((… @ …) @ #0),Box[and[…,…]]]]]),#7]")
+     : ((string × nat × nat)
+        × (string × string) × ((string × string) × nat) × string)
+       × string
+Finished transaction in 47.699 secs (47.462u,0.236s) (successful)
+rc=0

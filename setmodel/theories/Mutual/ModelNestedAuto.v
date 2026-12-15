@@ -544,9 +544,76 @@ Definition field0b (t : term) : bool := (if blkb t then true else freeb t).
     the level test allows one intermediate universe ([lvl_leqcb2]). *)
 Definition dfreeb (A : term) : bool :=
   if (if no_ind_occ kn A then wfm (fun _ => true) 0 A else false) then fsmall2b A else false.
+(** Run 281: [lamify] turns a head application of transparent
+    block-free constants into the λ its δ/β reduct is (δ-steps along
+    [cwalk], as [ModelWalk.dwalk]) (the arguments
+    consumed by the body's λs are checked by [largb], a [dpig] without
+    [lamify], so the checks do not recurse); [lstrip] is [strip_lams]
+    reading such a head as a λ.  Both are tried only where the syntactic
+    form fails. *)
+Definition largb (D a : term) : bool :=
+  dpig (fun _ => None) (fun s => lvl_leqcb2 φ s0 s) (blkapp selfb dfreeb) dfreeb D a.
+
+(** Run 281: one δ-step at a block-free head constant, the stack consumed
+    by [dbodyk] (λ-arguments checked by [largb]). *)
+Definition lam1 (t : term) : option (kername * term) :=
+  match dstk t [] with
+  | Some (c, u, stk) =>
+    match cdf c with
+    | Some cb =>
+      if cokb cb u then
+        match cb.(cst_body) with
+        | Some b =>
+          if no_ind_occ kn (subst_instance u b) then
+            match dbodyk largb stk (subst_instance u b) [] with
+            | Some t' => Some (c, t')
+            | None => None
+            end
+          else None
+        | None => None
+        end
+      else None
+    | None => None
+    end
+  | None => None
+  end.
+
+Definition islam (t : term) : bool := match unupa t with tLambda _ _ _ _ _ _ => true | _ => false end.
+
+(** δ-steps until a λ (through [UpA]), each next head constant looked up
+    in the declarations after the previous one (as [ModelWalk.dwalk]). *)
+Fixpoint lamw (c : kername) (t : term) (l : global_declarations) : option term :=
+  match l with
+  | [] => None
+  | (k, _) :: l' =>
+    if kn_eqf k c then
+      if islam t then Some (unupa t) else
+      match lam1 t with Some (c', t2) => lamw c' t2 l' | None => None end
+    else lamw c t l'
+  end.
+
+Definition lamify (t : term) : option term :=
+  match lam1 t with Some (c, t1) => lamw c t1 cwalk | None => None end.
+
+Fixpoint lstrip (m : nat) (t : term) : option (list lbind * term) :=
+  match m with
+  | 0 => Some ([], t)
+  | S m =>
+    match t with
+    | tLambda na sA sB D Bt b =>
+      match lstrip m b with Some (bs, b') => Some ((na, sA, sB, D, Bt) :: bs, b') | None => None end
+    | _ =>
+      match lamify t with
+      | Some (tLambda na sA sB D Bt b) =>
+        match lstrip m b with Some (bs, b') => Some ((na, sA, sB, D, Bt) :: bs, b') | None => None end
+      | _ => None
+      end
+    end
+  end.
+
 Definition dargb (D a : term) : bool :=
   if no_ind_occ kn a then match D with tSort _ => true | _ => no_ind_occ kn D end
-  else dpig (fun s => lvl_leqcb2 φ s0 s) (blkapp blkb dfreeb) dfreeb D a.
+  else dpig lamify (fun s => lvl_leqcb2 φ s0 s) (blkapp blkb dfreeb) dfreeb D a.
 
 Definition deltab (t : term) : option term :=
   match dstk t [] with
@@ -687,9 +754,32 @@ Definition iargn (t : term) : option term :=
 (** Run 274: the non-δ steps of a field (argument normalisation, β/ζ,
     ι) and its δ step; [stepP P t] is the first reduct of the walk
     ([ModelWalk.walk] on [cwalk]) accepted by [P]. *)
+(** Run 281: a container field whose family argument is not syntactically
+    a λ-abstraction of the registered arity, but is one after [lstrip]. *)
+Definition lstep (t : term) : option term :=
+  match strip_up t with
+  | tInd ic uc args =>
+    match ce_lookup cs ic with
+    | Some c =>
+      if c.(ce_p1) <? #|args| then
+        match strip_lams #|ce_doms c| (nth c.(ce_p1) args (tRel 0)) with
+        | Some _ => None
+        | None =>
+          match lstrip #|ce_doms c| (nth c.(ce_p1) args (tRel 0)) with
+          | Some (bs, b) => Some (tInd ic uc (firstn c.(ce_p1) args ++ lams bs b :: skipn (S c.(ce_p1)) args))
+          | None => None
+          end
+        end
+      else None
+    | None => None
+    end
+  | _ => None
+  end.
+
 Definition nstep (t : term) : option term :=
   match iargn t with Some t' => Some t' | None =>
-  match redb (strip_up t) with Some t' => Some t' | None => iotab bf kn (strip_up t) end end.
+  match redb (strip_up t) with Some t' => Some t' | None =>
+  match iotab bf kn (strip_up t) with Some t' => Some t' | None => lstep t end end end.
 
 Definition dstep (t : term) : option (kername * term) :=
   match dstk t [] with
@@ -1187,6 +1277,79 @@ Qed.
 (** Run 265: the delta-beta step, element-wise.  An element of the field
     gives the free arguments' domain conditions; the block arguments meet
     theirs by level. *)
+(** Run 270: [delta_head] over an annotated spine ([dstk]). *)
+Lemma delta_headk w X γ t c u stk cb b : dstk t [] = Some (c, u, stk) -> cdf c = Some cb -> cokb cb u ->
+  cb.(cst_body) = Some b -> no_ind_occ kn (subst_instance u b) ->
+  Qop g0 kn mdecl w X γ t ≡ qapps w (gV g0 kn mdecl (RX X)) γ
+    (interp (gV g0 kn mdecl (RX X)) w γ (subst [] 0 (subst_instance u b))) (map snode stk).
+Proof.
+  intros e hc hk hb hn. have h := dstk_sound w (gV g0 kn mdecl (RX X)) γ t [] c u stk e.
+  cbn [qapps map] in h. unfold Qop. refine (trans h (fequal (fun F => qapps w _ γ F (map snode stk)) _)).
+  rw PCUICLiftSubst.subst_empty. change ((gV g0 kn mdecl (RX X)).(g_const) c u w) with (g0.(g_const) c u w).
+  refine (trans (hcb c cb b u w γ hc hk hb hn) _). exact (sym (Qop_free g0 kn mdecl w X γ _ hn)).
+Qed.
+
+(** Run 281: soundness of [lamify]/[lstrip]: same value at every
+    small [X]. *)
+Lemma largb_sound w (hw : G w) X γ D a : AC.TSp (lvl w s0) X -> largb D a ->
+  interp (gV g0 kn mdecl (RX X)) w γ a ∈ interp (gV g0 kn mdecl (RX X)) w γ D.
+Proof.
+  intros hX h. exact (fstS (dpig_sound (gV g0 kn mdecl (RX X)) w (lvl w s0) (fun _ => None) _ (blkapp selfb dfreeb) dfreeb
+      (fun γ' a' a'' e => ltac:(discriminate e))
+      (fun s hl => lvl_leqcb2_spec φ s0 s hl w (hGφ w hw))
+      (fun γ' a' hb => blkapp_small _ w _ selfb dfreeb (fun γ' a' hb => self_small _ w X γ' a' hb hX)
+        (fun γ' A hf => dfreeb_small w hw X γ' A hf) a' γ' hb)
+      (fun γ' A hf => dfreeb_small w hw X γ' A hf) D γ a h)).
+Qed.
+
+Lemma lam1_sem w (hw : G w) X γ t c t' : AC.TSp (lvl w s0) X -> lam1 t = Some (c, t') ->
+  Qop g0 kn mdecl w X γ t ≡ Qop g0 kn mdecl w X γ t'.
+Proof.
+  intros hX. unfold lam1. destruct (dstk t []) as [[[c0 u] stk]|] eqn:e; [|discriminate].
+  destruct (cdf c0) as [cb|] eqn:hc; [|discriminate]. destruct (cokb cb u) eqn:hk; [|discriminate].
+  destruct (cst_body cb) as [b|] eqn:hb; [|discriminate]. destruct (no_ind_occ kn (subst_instance u b)) eqn:hn; [|discriminate].
+  destruct (dbodyk largb stk (subst_instance u b) []) as [t1|] eqn:ed; [|discriminate].
+  intros ex. injection ex as _ <-.
+  refine (trans (delta_headk w X γ t c0 u stk cb b e hc hk hb hn) _).
+  exact (dbodyk_eq w largb _ γ stk _ [] t1 _ ed
+    (dbodyk_guard_ab w largb _ γ (fun D a h => largb_sound w hw X γ D a hX h) stk _ [] t1 ed) (eqS_refl _)).
+Qed.
+
+Lemma lamw_sem w (hw : G w) X γ (hX : AC.TSp (lvl w s0) X) :
+  forall l c t t', lamw c t l = Some t' -> Qop g0 kn mdecl w X γ t ≡ Qop g0 kn mdecl w X γ t'.
+Proof.
+  intros l; induction l as [|[k d] l IH]; intros c t t' e; cbn [lamw] in e; [discriminate e|].
+  destruct (kn_eqf k c); [|exact (IH c t t' e)].
+  destruct (islam t).
+  - injection e as <-. unfold Qop. rw (interp_unupa _ w γ t). reflexivity.
+  - destruct (lam1 t) as [[c' t2]|] eqn:e1; [|discriminate e].
+    exact (trans (lam1_sem w hw X γ t c' t2 hX e1) (IH c' t2 t' e)).
+Qed.
+
+Lemma lamify_sem w (hw : G w) X γ t t' : AC.TSp (lvl w s0) X -> lamify t = Some t' ->
+  Qop g0 kn mdecl w X γ t ≡ Qop g0 kn mdecl w X γ t'.
+Proof.
+  intros hX. unfold lamify. destruct (lam1 t) as [[c t1]|] eqn:e1; [|discriminate].
+  intros e. exact (trans (lam1_sem w hw X γ t c t1 hX e1) (lamw_sem w hw X γ hX cwalk c t1 t' e)).
+Qed.
+
+Lemma lstrip_sem w (hw : G w) X (hX : AC.TSp (lvl w s0) X) : forall m t bs b, lstrip m t = Some (bs, b) ->
+  forall γ, Qop g0 kn mdecl w X γ t ≡ Qop g0 kn mdecl w X γ (lams bs b).
+Proof.
+  intros m; induction m as [|m IH]; intros t bs b e γ.
+  - cbn [lstrip] in e. injection e as <- <-. reflexivity.
+  - assert (hL : forall na sA sB D Bt b0,
+      match lstrip m b0 with Some (bs', b') => Some ((na, sA, sB, D, Bt) :: bs', b') | None => None end = Some (bs, b) ->
+      forall γ', Qop g0 kn mdecl w X γ' (tLambda na sA sB D Bt b0) ≡ Qop g0 kn mdecl w X γ' (lams bs b)).
+    { intros na sA sB D Bt b0 e0 γ'. destruct (lstrip m b0) as [[bs' b']|] eqn:e1; [|discriminate e0].
+      injection e0 as <- <-. cbn [lams]. unfold Qop. cbn [interp].
+      destruct (Sort.is_propositional sB); [reflexivity|]. apply lam_ext; [reflexivity|].
+      intros a _. exact (IH _ _ _ e1 (scons a γ')). }
+    destruct t; cbn [lstrip] in e; try exact (hL _ _ _ _ _ _ e γ).
+    all: destruct (lamify _) as [lv|] eqn:el; [|discriminate e]; destruct lv; try discriminate e.
+    all: exact (trans (lamify_sem w hw X γ _ _ hX el) (hL _ _ _ _ _ _ e γ)).
+Qed.
+
 Lemma darg_transp w (hw : G w) X X' γ D a : AC.TSp (lvl w s0) X' -> dargb D a ->
   interp (gV g0 kn mdecl (RX X)) w γ a ∈ interp (gV g0 kn mdecl (RX X)) w γ D ->
   interp (gV g0 kn mdecl (RX X')) w γ a ∈ interp (gV g0 kn mdecl (RX X')) w γ D.
@@ -1197,7 +1360,8 @@ Proof.
     destruct D; try exact ha'.
     all: refine (transpS (fun z => _ ∈ z) (sym (Qop_free g0 kn mdecl w X' γ _ h)) _).
     all: exact (transpS (fun z => _ ∈ z) (Qop_free g0 kn mdecl w X γ _ h) ha').
-  - exact (fstS (dpig_sound (gV g0 kn mdecl (RX X')) w (lvl w s0) _ (blkapp blkb dfreeb) dfreeb
+  - exact (fstS (dpig_sound (gV g0 kn mdecl (RX X')) w (lvl w s0) lamify _ (blkapp blkb dfreeb) dfreeb
+      (fun γ' a' a'' e => lamify_sem w hw X' γ' a' a'' hX' e)
       (fun s hl => lvl_leqcb2_spec φ s0 s hl w (hGφ w hw))
       (fun γ' a' hb => blkapp_small _ w _ blkb dfreeb (fun γ' a' hb => blkb_small w hw X' γ' a' hb hX')
         (fun γ' A hf => dfreeb_small w hw X' γ' A hf) a' γ' hb)
@@ -1211,18 +1375,6 @@ Lemma delta_head w X γ t c u args cb b : dspine t [] = Some (c, u, args) -> cdf
 Proof.
   intros e hc hk hb hn. have h := dspine_sound w (gV g0 kn mdecl (RX X)) γ t [] c u args e.
   cbn [qapps] in h. unfold Qop. refine (trans h (fequal (fun F => qapps w _ γ F args) _)).
-  rw PCUICLiftSubst.subst_empty. change ((gV g0 kn mdecl (RX X)).(g_const) c u w) with (g0.(g_const) c u w).
-  refine (trans (hcb c cb b u w γ hc hk hb hn) _). exact (sym (Qop_free g0 kn mdecl w X γ _ hn)).
-Qed.
-
-(** Run 270: [delta_head] over an annotated spine ([dstk]). *)
-Lemma delta_headk w X γ t c u stk cb b : dstk t [] = Some (c, u, stk) -> cdf c = Some cb -> cokb cb u ->
-  cb.(cst_body) = Some b -> no_ind_occ kn (subst_instance u b) ->
-  Qop g0 kn mdecl w X γ t ≡ qapps w (gV g0 kn mdecl (RX X)) γ
-    (interp (gV g0 kn mdecl (RX X)) w γ (subst [] 0 (subst_instance u b))) (map snode stk).
-Proof.
-  intros e hc hk hb hn. have h := dstk_sound w (gV g0 kn mdecl (RX X)) γ t [] c u stk e.
-  cbn [qapps map] in h. unfold Qop. refine (trans h (fequal (fun F => qapps w _ γ F (map snode stk)) _)).
   rw PCUICLiftSubst.subst_empty. change ((gV g0 kn mdecl (RX X)).(g_const) c u w) with (g0.(g_const) c u w).
   refine (trans (hcb c cb b u w γ hc hk hb hn) _). exact (sym (Qop_free g0 kn mdecl w X γ _ hn)).
 Qed.
@@ -1411,6 +1563,24 @@ Proof.
 Qed.
 
 
+(** Run 281: the family argument read as a λ ([lstep]) has the same value. *)
+Lemma lstep_eq w (hw : G w) X γ t t' : AC.TSp (lvl w s0) X -> lstep t = Some t' ->
+  Qop g0 kn mdecl w X γ t ≡ Qop g0 kn mdecl w X γ t'.
+Proof.
+  intros hX. unfold lstep. rw -(Qop_up w X γ t). set t0 := strip_up t. clearbody t0.
+  destruct t0; try discriminate.
+  destruct (ce_lookup cs ind) as [c|]; [|discriminate].
+  destruct (ce_p1 c <? #|args|) eqn:hlt; [|discriminate]. apply Nat.ltb_lt in hlt.
+  destruct (strip_lams _ _); [discriminate|].
+  destruct (lstrip _ _) as [[bs b]|] eqn:el; [|discriminate].
+  intros ex. injection ex as <-.
+  have ea := lstrip_sem w hw X hX _ _ _ _ el γ.
+  lazymatch goal with |- _ ≡ ?R =>
+    refine (@eq_sind _ _ (fun z => Qop g0 kn mdecl w X γ (tInd ind ui z) ≡ R) _ _ (split_nth (ce_p1 c) args (tRel 0) hlt)) end.
+  unfold Qop in ea |- *. cbn [interp]. rw !map_app. cbn [map].
+  lazymatch goal with |- ?F (?L1 ++ ?A :: ?L2) ≡ ?F (?L1 ++ ?B :: ?L2) => exact (fequal (fun z => F (L1 ++ z :: L2)) ea) end.
+Qed.
+
 Lemma nstep_in w (hw : G w) γ t t' : nstep t = Some t' -> forall X, AC.TSp (lvl w s0) X -> forall x,
   x ∈ Qop g0 kn mdecl w X γ t -> x ∈ Qop g0 kn mdecl w X γ t' ∧
   (forall X', AC.TSp (lvl w s0) X' -> x ∈ Qop g0 kn mdecl w X' γ t' -> x ∈ Qop g0 kn mdecl w X' γ t).
@@ -1420,8 +1590,11 @@ Proof.
   destruct (redb (strip_up t)) as [t2|] eqn:er.
   - intros e. injection e as <-. intros X hX x hx. rw -Qop_up in hx. destruct (red_in w hw γ _ _ er X hX x hx) as [h1 h2].
     split; [exact h1|]. intros X' hX' hx2. rw -Qop_up. exact (h2 X' hX' hx2).
-  - intros e X hX x hx. destruct (iota_in w γ t t' e X x hx) as [h1 h2].
-    split; [exact h1|]. intros X' _ hx2. exact (h2 X' hx2).
+  - destruct (iotab bf kn (strip_up t)) as [t3|] eqn:ei.
+    + intros e X hX x hx. injection e as <-. destruct (iota_in w γ t t3 ei X x hx) as [h1 h2].
+      split; [exact h1|]. intros X' _ hx2. exact (h2 X' hx2).
+    + intros e X hX x hx. split; [exact (transpS (fun z => x ∈ z) (lstep_eq w hw X γ t t' hX e) hx)|].
+      intros X' hX' hx2. exact (transpS (fun z => x ∈ z) (sym (lstep_eq w hw X' γ t t' hX' e)) hx2).
 Qed.
 
 Lemma dstep_in w (hw : G w) γ t c t' : dstep t = Some (c, t') -> forall X, AC.TSp (lvl w s0) X -> forall x,

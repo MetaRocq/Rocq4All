@@ -659,8 +659,8 @@ Proof.
 Qed.
 
 Definition pqb (args : list term) (u : Instance.t) (PTs : list term) (q : nat) : bool :=
-  if dargb kn mdecl cs s0 φ bf cdf (pdom args u PTs q) (nth q args (tRel 0)) then true else
-  dargb kn mdecl cs s0 φ bf cdf (pdom args u PTs q) (dal (pdom args u PTs q) (nth q args (tRel 0))).
+  if dargb kn mdecl cs s0 φ bf cdf cwalk (pdom args u PTs q) (nth q args (tRel 0)) then true else
+  dargb kn mdecl cs s0 φ bf cdf cwalk (pdom args u PTs q) (dal (pdom args u PTs q) (nth q args (tRel 0))).
 
 Definition tupb (t : term) : bool :=
   match tinfo t with
@@ -788,14 +788,14 @@ Lemma PQ_transp w (hw : G w) X X' γ args u PTs : AC.TSp (lvl w s0) X' ->
 Proof.
   intros hX' hd h q hq. move/forallb_forall: hd => hd.
   have hq' := hd q (proj2 (in_seq _ _ _) (conj (Nat.le_0_l q) hq)). unfold pqb in hq'.
-  destruct (dargb kn mdecl cs s0 φ bf cdf (pdom args u PTs q) (nth q args (tRel 0))) eqn:h1.
-  - exact (darg_transp g0 kn mdecl cs G hGc hcs s0 φ bf cdf hg0 hGφ hbf hbsm hcf w hw X X' γ _ _ hX' h1 (h q hq)).
+  destruct (dargb kn mdecl cs s0 φ bf cdf cwalk (pdom args u PTs q) (nth q args (tRel 0))) eqn:h1.
+  - exact (darg_transp g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb w hw X X' γ _ _ hX' h1 (h q hq)).
   - cbn in hq'.
     assert (hm : Qop g0 kn mdecl w X γ (dal (pdom args u PTs q) (nth q args (tRel 0))) ∈
                  Qop g0 kn mdecl w X γ (pdom args u PTs q)).
     { exact (transpS (fun z => z ∈ _) (sym (dal_eq w X γ _ _)) (h q hq)). }
     exact (transpS (fun z => z ∈ _) (dal_eq w X' γ _ _)
-      (darg_transp g0 kn mdecl cs G hGc hcs s0 φ bf cdf hg0 hGφ hbf hbsm hcf w hw X X' γ _ _ hX' hq' hm)).
+      (darg_transp g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb w hw X X' γ _ _ hX' hq' hm)).
 Qed.
 
 Definition tA w t : ZFSet :=
