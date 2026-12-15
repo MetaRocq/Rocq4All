@@ -1,0 +1,27 @@
+     = [[("option_default",
+          [(true, "S", "Up(term[])"); (true, "S", "Up(S)");
+           (false, "Π(Up(term[])).Up(S)",
+            "p2=0 p2'=0 eqA=1 freeA=0 lev=1 D'=Up(S) trace=App>App>UpA>Lam>Lam>BLK");
+           (true, "option[Up(term[])]", "Coption1[term[]]");
+           (true, "Up(S)", "Up(unit[])")])];
+        [("option_default",
+          [(true, "S", "Up(term[])"); (true, "S", "Up(S)");
+           (false, "Π(Up(term[])).Up(S)",
+            "p2=0 p2'=0 eqA=1 freeA=0 lev=1 D'=Up(S) trace=App>App>UpA>Lam>Lam>BLK");
+           (true, "option[Up(term[])]", "Coption1[term[]]");
+           (true, "Up(S)", "Up(unit[])")])];
+        [("option_default",
+          [(true, "S", "Up(term[])"); (true, "S", "Up(S)");
+           (false, "Π(Up(term[])).Up(S)",
+            "p2=0 p2'=0 eqA=1 freeA=0 lev=1 D'=Up(S) trace=App>App>UpA>Lam>Lam>BLK");
+           (true, "option[Up(term[])]", "Coption0[term[],#5]");
+           (true, "Up(S)", "Up(unit[])")])];
+        [("option_default",
+          [(true, "S", "Up(term[])"); (true, "S", "Up(S)");
+           (false, "Π(Up(term[])).Up(S)",
+            "p2=0 p2'=0 eqA=1 freeA=0 lev=1 D'=Up(S) trace=App>App>UpA>Lam>Lam>BLK");
+           (true, "option[Up(term[])]", "Coption1[term[]]");
+           (true, "Up(S)", "Up(unit[])")])];
+        [("nohead", [])]; [("nohead", [])]; [("nohead", [])]]
+     : list (list (ident × list ((bool × string) × string)))
+Finished transaction in 139.326 secs (138.679u,0.626s) (successful)

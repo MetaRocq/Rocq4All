@@ -1,0 +1,140 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
+From MetaRocq.SetModel Require Import SupportedDec.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedShapeC ModelSatClos.
+Require TypingAcceptanceDefs.
+Local Open Scope bs_scope.
+
+Module TyMeas (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelNestedShapeC.ModelNestedShapeC Z C.
+
+Local Infix "+++" := List.app (right associativity, at level 60).
+Definition tyenv : global_declarations :=
+  (TypingAcceptanceDefs.kn, InductiveDecl TypingAcceptanceDefs.md) :: TypingAcceptanceDefs.rest.
+
+Definition head (t : term) : string :=
+  match t with
+  | tRel _ => "rel" | tSort _ => "sort" | tProd _ _ _ _ _ => "prod" | tLambda _ _ _ _ _ _ => "lam"
+  | tApp _ _ _ _ _ _ _ => "app" | tConst _ _ => "const" | tInd _ _ _ => "ind"
+  | tCase _ _ _ _ => "case" | tLetIn _ _ _ _ _ _ => "let" | _ => "other" end.
+
+(* class of a failing field *)
+Definition phi : UnivConstraintSet.t := snd (PCUICNativeTypingData.typing_environment.(universes)).
+Definition fcls ph rest cs kn md (s0 : sort) (t : term) : string :=
+  if vfield_okb kn md cs s0 ph (bf_of rest) (fun c => cst_find c rest) rest t then "ok" else
+  match t with
+  | tInd ic _ _ =>
+    if inductive_mind ic == kn then "self-bad"
+    else if no_ind_occ kn t then "free-notsmall:ind"
+    else match ce_lookup cs ic with None => "cont-unregistered:" ++ ic.(inductive_mind).2 | Some c => "cont-bad:" ++ c.(ce_kn).2 ++ (if lvl_eqb (subst_instance_sort (match t with tInd _ u _ => u | _ => [] end) c.(ce_s0)) s0 then "" else "(level)") end
+  | _ => if no_ind_occ kn t then "free-notsmall:" ++ head t else "occ:" ++ head t
+  end.
+
+Definition nodup_s (l : list string) := fold_right (fun s acc => if existsb (fun x => x == s) acc then acc else s :: acc) [] l.
+Definition cnt (l : list string) : list (string * nat) :=
+  map (fun x => (x, #|filter (fun y => y == x) l|)) (nodup_s l).
+Fixpoint meas2 (decls : global_declarations) : list centry * list (((ident * nat) * nat) * list (string * nat)) :=
+  match decls with
+  | [] => ([], [])
+  | (kn, InductiveDecl md) :: rest =>
+    let (cs, r) := meas2 rest in
+    let c' := List.app (reg_allx (Some phi) rest cs kn md) cs in
+    (c', (if plain_positivityb kn md then [] else
+     let s0 := blk_sort md in let F := allfields md in let ph := clos_cs phi s0 in
+     [(kn.2, #|filter (vfield_okb kn md cs s0 ph (bf_of rest) (fun c => cst_find c rest) rest) F|, #|F|, cnt (filter (fun s => negb (s == "ok")) (map (fcls ph rest cs kn md s0) F)))]) +++ r)
+  | _ :: rest => meas2 rest
+  end.
+
+Definition shw (l : list centry) := map (fun c => (c.(ce_kn).2, c.(ce_p1), c.(ce_nq))) l.
+Fixpoint findt (n : string) (decls : global_declarations) : option (kername * mutual_inductive_body * global_declarations) :=
+  match decls with [] => None | (kn, InductiveDecl md) :: rest => if kn.2 == n then Some (kn, md, rest) else findt n rest | _ :: rest => findt n rest end.
+Definition blk (n : string) : bool :=
+  match findt n tyenv with Some (kn, md, rest) => nested_okcb phi rest kn md | None => false end.
+Fixpoint pr3 (d : nat) (t : term) : string :=
+  match d with 0 => "…" | S d =>
+  match t with
+  | tRel n => "#" ++ string_of_nat n
+  | tSort s => if Sort.is_propositional s then "SP" else "S"
+  | tProd _ _ _ A B => "Π(" ++ pr3 d A ++ ")." ++ pr3 d B
+  | tLambda _ _ sB A _ b => "λ(" ++ pr3 d A ++ ")." ++ pr3 d b
+  | tApp _ _ sB _ _ f a => "(" ++ pr3 d f ++ " @ " ++ pr3 d a ++ ")"
+  | tConst c _ => c.2
+  | tInd ic _ args => ic.(inductive_mind).2 ++ "[" ++ String.concat "," (map (pr3 d) args) ++ "]"
+  | tConstruct ic k _ args => "C" ++ ic.(inductive_mind).2 ++ string_of_nat k ++ "[" ++ String.concat "," (map (pr3 d) args) ++ "]"
+  | tCase ci p c brs => "case{" ++ string_of_nat ci.(ci_npar) ++ "}<" ++ String.concat "," (map (pr3 d) p.(pparams)) ++ "|" ++ string_of_nat #|p.(pcontext)| ++ ":" ++ pr3 d p.(preturn) ++ ">(" ++ pr3 d c ++ ")[" ++ String.concat " | " (map (fun br => string_of_nat #|br.(bcontext)| ++ "=>" ++ pr3 d br.(bbody)) brs) ++ "]"
+  | tProj p _ _ _ c => "proj" ++ string_of_nat p.(proj_arg) ++ "(" ++ pr3 d c ++ ")"
+  | tUp _ _ t => "Up(" ++ pr3 d t ++ ")"
+  | tUpA _ _ t => "UpA(" ++ pr3 d t ++ ")"
+  | tLetIn _ _ b _ t _ => "let(" ++ pr3 d b ++ ")in " ++ pr3 d t
+  | tFix _ _ => "FIX"
+  | _ => "?"
+  end end.
+Fixpoint iter (n : nat) (f : term -> option term) (t : term) : nat * term :=
+  match n with 0 => (0, t) | S n => match f t with Some t' => let (k, r) := iter n f t' in (S k, r) | None => (0, t) end end.
+Definition res (n : string) (d : nat) :=
+  match findt n tyenv with
+  | Some (kn, md, rest) =>
+    let cs := fst (meas2 rest) in let s0 := blk_sort md in let ph := clos_cs phi s0 in
+    let bf := bf_of rest in let cd := (fun c => cst_find c rest) in
+    map (fun t => let (k, r) := iter 30 (fun t => match nstep kn md cs s0 ph bf cd rest t with Some t' => Some t' | None => option_map snd (dstep kn md cs s0 ph bf cd t) end) t in (k, pr3 d r))
+     (filter (fun t => negb (vfield_okb kn md cs s0 ph bf cd rest t)) (allfields md))
+  | None => [] end.
+Definition comps (t : term) : list term := match strip_up t with tInd _ _ args => args | _ => [] end.
+Definition res2 (n : string) (d : nat) :=
+  match findt n tyenv with
+  | Some (kn, md, rest) =>
+    let cs := fst (meas2 rest) in let s0 := blk_sort md in let ph := clos_cs phi s0 in
+    let bf := bf_of rest in let cd := (fun c => cst_find c rest) in
+    let st := (fun t => match nstep kn md cs s0 ph bf cd rest t with Some t' => Some t' | None => option_map snd (dstep kn md cs s0 ph bf cd t) end) in
+    map (fun t => let (k, r) := iter 30 st t in
+      map (fun a => let (k2, a2) := iter 40 st a in
+        (k2, field0b kn md cs s0 ph bf cd a2, pr3 d a2)) (comps r))
+     (filter (fun t => negb (vfield_okb kn md cs s0 ph bf cd rest t)) (allfields md))
+  | None => [] end.
+Definition stkarg (n : stkn) : term := match n with (_, _, _, _, _, a) => a end.
+Definition bs (b : bool) : string := if b then "1" else "0".
+Fixpoint blkapp_tr (blk free : term -> bool) (t : term) (d : nat) : string :=
+  if blk t then "BLK" else
+  match t with
+  | tUp _ _ A => "Up>" ++ blkapp_tr blk free A d
+  | tApp _ _ _ _ _ f _ => "App>" ++ blkapp_tr blk free f d
+  | tLambda _ _ _ A _ b => if free A then "Lam>" ++ blkapp_tr blk free b d else "LamDomNotFree(" ++ pr3 d A ++ ")"
+  | tUpA _ _ f => "UpA>" ++ blkapp_tr blk free f d
+  | _ => "STOP(" ++ pr3 d t ++ ")"
+  end.
+Definition dd kn md cs s0 ph bf cd (D a : term) (d : nat) : string :=
+  let fr := dfreeb kn cs s0 ph bf cd in
+  match D with
+  | tProd _ s1 s2 A D' =>
+    match unupa a with
+    | tLambda _ _ s2' A' _ b =>
+      "p2=" ++ bs (Sort.is_propositional s2) ++ " p2'=" ++ bs (Sort.is_propositional s2') ++ " eqA=" ++ bs (eqb A' A)
+      ++ " freeA=" ++ bs (fr A) ++ " lev=" ++ bs (lvl_leqcb2 ph s0 (Sort.sort_of_product s1 s2))
+      ++ " D'=" ++ pr3 d D' ++ " trace=" ++ blkapp_tr (blkb kn md cs s0 ph) fr b d
+    | _ => "notlam" end
+  | _ => pr3 d a end.
+Fixpoint dprobe kn md cs s0 ph bf cd (stk : list stkn) (b : term) (σ : list term) (d : nat) : list (bool * string * string) :=
+  match stk, b with
+  | n :: stk', tLambda _ _ _ D _ b' =>
+     let a := stkarg n in let D' := subst σ 0 D in
+     (dargb kn md cs s0 ph bf cd D' a, pr3 d D', dd kn md cs s0 ph bf cd D' a d) :: dprobe kn md cs s0 ph bf cd stk' b' (a :: σ) d
+  | _, _ => [] end.
+Definition res3 (n : string) (d : nat) :=
+  match findt n tyenv with
+  | Some (kn, md, rest) =>
+    let cs := fst (meas2 rest) in let s0 := blk_sort md in let ph := clos_cs phi s0 in
+    let bf := bf_of rest in let cd := (fun c => cst_find c rest) in
+    let st := (fun t => match nstep kn md cs s0 ph bf cd rest t with Some t' => Some t' | None => option_map snd (dstep kn md cs s0 ph bf cd t) end) in
+    map (fun t => let (k, r) := iter 30 st t in
+      map (fun a => let (k2, a2) := iter 40 st a in
+        match dstk a2 [] with
+        | Some (c, u, stk) => match cd c with Some cb => match cb.(cst_body) with
+             Some b => (c.2, dprobe kn md cs s0 ph bf cd stk (subst_instance u b) [] d) | None => (c.2, []) end | None => (c.2, []) end
+        | None => ("nohead"%bs, []) end) (firstn 1 (comps r)))
+     (filter (fun t => negb (vfield_okb kn md cs s0 ph bf cd rest t)) (allfields md))
+  | None => [] end.
+Time Eval vm_compute in res3 "typing" 14.
+End TyMeas.

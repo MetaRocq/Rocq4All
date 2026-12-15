@@ -1,3 +1,24 @@
+**RESUME HERE (run 274, 2026-12-15).** Base 8a961511b (run 273) on ff5dfd83b. **T0 (walk repair plus perf fix), T1(a) and T1(b) part 1 (sigT view) landed. Counts are unchanged [m]: typing 222/229, convSpec0 661/661, term 63/63, 28 registrations. T2–T4 were not attempted.**
+- Commits (author tabareau, no trailer):
+  - b78bf083b T0: new `theories/Mutual/ModelWalk.v`.
+    - δ is the only measure: a δ on c continues with the walk suffix after c. Between δ steps there is a fixed 4-step non-δ composition, with no counter.
+    - `vfield_okb` walks once.
+    - env_chk 86.3 s (run 273: 115.5 s).
+  - 5129dafd9 T1(a): `blkapp` reads through tUpA, `dpig` through a tUp domain, `fsmall2b` through tUp. The option_default component A of the four lift_typing0 fields is now accepted.
+  - b646a3ccc T1(b) part 1: new `theories/Mutual/ModelSigView.v` (`sig_view`/`sig_view_inv`/`sig_char`/`sigv`/`bf_of_sig`). It recognises `sig` and `sigT` [m].
+  - docs: design/R274-walk-sigview.md, design/r274, README (Mutual 50 files), this block.
+- Next blocker (lift_typing0 ×4): component B = `sigT[t, λ(t).prod[…]]`. Needs:
+  - the `vb` sigT case;
+  - a VBlock `hsig` premise of `nested_shape_gen`, discharged by `bf_of_sig`;
+  - an acc lemma over `⋃_{y1∈A} {pval y1 y2 | y2 ∈ B y1}`;
+  - a reading of the body under the binder.
+- Finding: the fixed Diag classifier (`cwhy` in design/r274/Meas.v.txt) labels case_side_conditions **(args-occ)**, not "(level)".
+- Perf [m]:
+  - ModelNestedAuto +5.6%, Shape/ShapeC +2.1% to +2.2%, protected files within ±1.2%.
+  - env_chk 92.3 s (measured under load 3.2).
+  - Native closure unchanged (edited modules are not in the r231 roots' closure), so the gate line was not re-run.
+- Verification [m]: make 0, real-all -q 0, tests 0, coverage clean (5 pre-existing pipeline files), PA10/PANI identical, coredep 18/0, mutualdep 50/0, pipelinedep 75/218/0, Root identical (1878 lines). Long tests exit 0 (1900 s).
+
 **RESUME HERE (run 273, 2026-12-14).** Base ff5dfd83b. **T1(a) and T1(b) landed; the counts are unchanged (typing 222/229, convSpec0 661/661, term 63/63, 28 registrations). T1(c) and T2–T5 were not attempted.**
 - Commits (author tabareau, no trailer):
   - a3075f884 T1(a): a multi-step δ walk (`stepw`/`stepP` on Section Block's new `cwalk`).
