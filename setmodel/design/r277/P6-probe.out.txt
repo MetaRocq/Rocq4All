@@ -1,0 +1,6 @@
+     = [[];
+        [([], false);
+         ([(true, true); (true, true); (true, true); (true, true)], true)];
+        []]
+     : list (list (list (bool × bool) × bool))
+Finished transaction in 78.353 secs (77.955u,0.383s) (successful)

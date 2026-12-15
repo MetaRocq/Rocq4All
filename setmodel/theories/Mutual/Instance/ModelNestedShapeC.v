@@ -161,6 +161,35 @@ Proof.
   split; [first [exact hb|reflexivity]|split; [first [exact hj|reflexivity]|split; [exact hp|rw hc; discriminate]]].
 Qed.
 
+(** Run 277: the tuple types of earlier blocks, read off the environment model. *)
+Lemma bf_of_tup {cf : checker_flags} univs retro rest kn md idecl cdecl PTs CTs u w pv x :
+  env_model (mk_global_env univs rest retro) -> bf_of rest kn = Some md ->
+  tupv kn md = Some (idecl, cdecl, PTs, CTs) ->
+  mono_sat (global_constraints (mk_global_env univs rest retro)) w -> #|u| = 0 ->
+  x ∈ (genv_of rest).(g_ind) (mkInd kn 0) u w pv ↔
+  x ∈ { x ϵ ind_sem (genv_of rest) md idecl u w pv ∣
+        pars_fit (genv_of rest) md (subst_instance_valuation u w) pv ∧ projs_ok idecl x }.
+Proof.
+  intros hm hb hv hw hu0. destruct (tupv_inv _ _ _ hv) as [hv' hmono].
+  destruct (tup_view_inv _ _ _ _ _ hv') as [hbs [hpj hct] _ _ _].
+  unfold bf_of in hb. destruct (ind_find kn rest) as [md'|] eqn:he; [injection hb as ->|discriminate].
+  have hd : declared_inductive (mk_global_env univs rest retro) (mkInd kn 0) md idecl
+    by (split; [exact (ind_find_declared univs retro rest _ md he)|rw hbs; reflexivity]).
+  have hinf : ind_informative idecl by (left; rw hct; discriminate).
+  split.
+  - intros hx. destruct (em_sub _ hm _ _ _ u w _ _ hd hinf hx) as [[hp [hx' hpo]]].
+    apply ZFincomp. split; [exact hx'|split; [exact hp|exact hpo]].
+  - intros hx. apply ZFincomp in hx. destruct hx as [hx [hp _]].
+    have hc : consistent_instance_ext (mk_global_env univs rest retro, Monomorphic_ctx) (ind_universes md) u
+      by (rw hmono; exact hu0).
+    have hsat : satisfies w (global_ext_constraints (mk_global_env univs rest retro, Monomorphic_ctx)).
+    { apply satisfies_union. split.
+      - intros y hy. cbn in hy. apply UnivConstraintSet.empty_spec in hy. contradiction.
+      - exact (hw w (fun _ => eq_refl)). }
+    destruct (em_ind _ hm Monomorphic_ctx _ _ _ u w _ hd hinf hc hsat hp) as [hind].
+    exact (transpS (fun z => x ∈ z) (sym hind) hx).
+Qed.
+
 Lemma bf_of_iota {cf : checker_flags} univs retro rest kn :
   env_model (mk_global_env univs rest retro) -> iota_sem (bf_of rest) kn (genv_of rest).
 Proof.
@@ -204,6 +233,7 @@ Proof.
   - intros c cb b u w γ hf _ hb. exact (cst_find_body univs retro rest c cb b u w γ (hm 0) hf hb).
   - intros kn' md sA sB idecl u w a b. exact (bf_of_pair rest kn' md sA sB idecl u w a b).
   - intros kn' md sA s1 s2 sB idecl u w a b. exact (bf_of_sig rest kn' md sA s1 s2 sB idecl u w a b).
+  - intros kn' md idecl cdecl PTs CTs u w pv x hb hv hw hu0. exact (bf_of_tup univs retro rest kn' md idecl cdecl PTs CTs u w pv x (hm 0) hb hv hw hu0).
   - exact (bf_of_iota univs retro rest kn (hm 0)).
   - intros φ' e w h. injection e as <-. exact (h w (fun _ => eq_refl)).
   - intros k _. split.

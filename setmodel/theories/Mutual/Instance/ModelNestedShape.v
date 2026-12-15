@@ -7,7 +7,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets.
-From MetaRocq.SetModel Require Import GuardShape PositivityShape SupportedSpec SupportedDec ModelNestedAuto ModelContKind ModelContRedex ModelPairField.
+From MetaRocq.SetModel Require Import GuardShape PositivityShape SupportedSpec SupportedDec ModelNestedAuto ModelContKind ModelContRedex ModelPairField ModelTupleField.
 
 (** * Nested blocks checked by booleans (run 255, T3/T4)
 
@@ -25,7 +25,7 @@ From MetaRocq.SetModel Require Import GuardShape PositivityShape SupportedSpec S
     are checked. *)
 
 Module ModelNestedShape (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelPairField.ModelPairField Z C.
+Include ModelTupleField.ModelTupleField Z C.
 Import L.
 
 Set Default Goal Selector "!".
@@ -122,13 +122,18 @@ Lemma nested_shape_gen {cf : checker_flags} univs retro rest kn mdecl φ bf cdf 
      pair_sem ((genv_of rest).(g_ind) (mkInd kn' 0) u w [a; b]) u w sA sB a b) ->
   (forall kn' md sA s1 s2 sB idecl u w a b, bf kn' = Some md -> sigv kn' md = Some (sA, s1, s2, sB, idecl) ->
      sig_sem ((genv_of rest).(g_ind) (mkInd kn' 0) u w [a; b]) u w sA s1 s2 sB a b) ->
+  (forall kn' md idecl cdecl PTs CTs u w pv x, bf kn' = Some md -> tupv kn' md = Some (idecl, cdecl, PTs, CTs) ->
+     mono_sat (global_constraints (mk_global_env univs rest retro)) w -> #|u| = 0 ->
+     x ∈ (genv_of rest).(g_ind) (mkInd kn' 0) u w pv ↔
+     x ∈ { x ϵ ind_sem (genv_of rest) md idecl u w pv ∣
+           pars_fit (genv_of rest) md (subst_instance_valuation u w) pv ∧ projs_ok idecl x }) ->
   iota_sem bf kn (genv_of rest) ->
   cons_ok xo (mono_sat (global_constraints (mk_global_env univs rest retro))) ->
   tails_ok xo (mono_sat (global_constraints (mk_global_env univs rest retro))) ((kn, InductiveDecl mdecl) :: rest) ->
   cont_okbx xo ((kn, InductiveDecl mdecl) :: rest) -> nested_okgb φ bf cdf cwalk (cs_ofx xo rest) kn mdecl ->
   GMB.nested_shape (g:=genv_of rest) univs retro kn mdecl rest.
 Proof.
-  intros hφ hbf hbs hcd hcdb hpr hsg hio hφx ht. cbn [cont_okbx]. move/andP => [hf hr]. unfold nested_okgb.
+  intros hφ hbf hbs hcd hcdb hpr hsg htp0 hio hφx ht. cbn [cont_okbx]. move/andP => [hf hr]. unfold nested_okgb.
   move/andP => [/andP [/andP [/andP [hrel hb] hsort] hkf] hra].
   set (Gs := mono_sat (global_constraints (mk_global_env univs rest retro))).
   pose proof (cs_envx xo Gs (mono_sat_closed _) hφx rest hr (fun k => ht (S k))) as hcs.
@@ -151,7 +156,25 @@ Proof.
                 (base_agree_ne (genv_of rest) kn mdecl)) as [he].
     exact (trans (hcdb c cb b u w γ hc hk hbd) (he γ hn)). }
   (* run 271: the block check, or the block check with pair fields *)
-  have hcm := nblock_parts _ kn mdecl _ Gs (mono_sat_closed _) hcs0 _ φ bf cdf cwalk hg0 hφ hbf hbs hcf hcb hpr hsg (iota_base bf kn mdecl _ hio) hb.
+  (* run 277: the tuple types of earlier blocks, read in the base environment *)
+  assert (hag : forall T w γ, no_ind_occ kn T ->
+      interp (genv_of rest) w γ T ≡ interp (block_base (genv_of rest) kn mdecl) w γ T).
+  { intros T w γ hT. destruct (interp_genv_noocc_box (genv_of rest) (block_base (genv_of rest) kn mdecl) w T kn
+      (fun _ _ _ => ltac:(reflexivity)) (base_agree_ne (genv_of rest) kn mdecl)) as [he]. exact (he γ hT). }
+  assert (htp : forall kn' md idecl cdecl PTs CTs u w pv x, bf kn' = Some md -> tupv kn' md = Some (idecl, cdecl, PTs, CTs) ->
+      Gs w -> #|u| = 0 -> #|pv| = #|PTs| -> forallb (no_ind_occ kn) (PTs ++ CTs) ->
+      x ∈ (block_base (genv_of rest) kn mdecl).(g_ind) (mkInd kn' 0) u w pv ↔
+      (tfit (block_base (genv_of rest) kn mdecl) (subst_instance_valuation u w) PTs junk pv ∧
+       exS (list ZFSet) (fun bs => ffit (block_base (genv_of rest) kn mdecl) (subst_instance_valuation u w)
+         (ctx_env #|PTs| (List.rev pv) junk) CTs bs ∧ x ≡ ⟨ tag 0 ; enc bs ⟩))).
+  { intros kn' md idecl cdecl PTs CTs u w pv x hbm hv hw hu0 hl hn.
+    have hv' : tup_view md = Some (idecl, cdecl, PTs, CTs).
+    { exact (proj1 (tupv_inv _ _ _ hv)). }
+    have hc := tup_char_genv (genv_of rest) (block_base (genv_of rest) kn mdecl) kn md idecl cdecl PTs CTs u w pv x
+      hv' hl hag hn.
+    have h0 := htp0 kn' md idecl cdecl PTs CTs u w pv x hbm hv hw hu0.
+    split; intros h; [exact (fstS hc (fstS h0 h))|exact (sndS h0 (sndS hc h))]. }
+  have hcm := nblock_parts _ kn mdecl _ Gs (mono_sat_closed _) hcs0 _ φ bf cdf cwalk hg0 hφ hbf hbs hcf hcb hpr hsg (iota_base bf kn mdecl _ hio) htp hb.
   split; [exact (proj1 (rel_blockb_spec _ _) hrel)|].
   split; [constructor; exact (fstS hcm)|].
   split; [|split; [intros i idecl k cdecl hi hk; exact (kfree_from_spec kn mdecl _ 0 hkf i idecl k cdecl hi hk)|
@@ -169,7 +192,7 @@ Theorem nested_shape_auto {cf : checker_flags} univs retro rest kn mdecl :
   cont_okb ((kn, InductiveDecl mdecl) :: rest) -> nested_okb (cs_of rest) kn mdecl ->
   GMB.nested_shape (g:=genv_of rest) univs retro kn mdecl rest.
 Proof.
-  intros hc hn. refine (nested_shape_gen univs retro rest kn mdecl UnivConstraintSet.empty (fun _ => None) (fun _ => None) [] None _ _ _ _ _ _ _ _ _ _ hc hn).
+  intros hc hn. refine (nested_shape_gen univs retro rest kn mdecl UnivConstraintSet.empty (fun _ => None) (fun _ => None) [] None _ _ _ _ _ _ _ _ _ _ _ hc hn).
   1: intros w _ c hc'; apply UnivConstraintSet.empty_spec in hc'; contradiction.
   - intros kn' md j idecl u w args h. discriminate.
   - intros kn' md j idecl u w args h. discriminate.
@@ -177,6 +200,7 @@ Proof.
   - intros c cb b u w γ h. discriminate.
   - intros kn' md sA sB idecl u w a b h. discriminate.
   - intros kn' md sA s1 s2 sB idecl u w a b h. discriminate.
+  - intros kn' md idecl cdecl PTs CTs u w pv x h. discriminate.
   - exact (iota_sem_none kn _).
   - intros φ' e. discriminate.
   - intros k e. destruct (e eq_refl).

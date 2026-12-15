@@ -1,0 +1,103 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
+From MetaRocq.SetModel Require Import SupportedDec.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedShapeC ModelSatClos.
+Require TypingAcceptanceDefs.
+Local Open Scope bs_scope.
+
+Module TyMeas (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelNestedShapeC.ModelNestedShapeC Z C.
+
+Local Infix "+++" := List.app (right associativity, at level 60).
+Definition tyenv : global_declarations :=
+  (TypingAcceptanceDefs.kn, InductiveDecl TypingAcceptanceDefs.md) :: TypingAcceptanceDefs.rest.
+
+Definition head (t : term) : string :=
+  match t with
+  | tRel _ => "rel" | tSort _ => "sort" | tProd _ _ _ _ _ => "prod" | tLambda _ _ _ _ _ _ => "lam"
+  | tApp _ _ _ _ _ _ _ => "app" | tConst _ _ => "const" | tInd _ _ _ => "ind"
+  | tCase _ _ _ _ => "case" | tLetIn _ _ _ _ _ _ => "let" | _ => "other" end.
+
+(* Run 274: the gate of [contb_atP] that refuses a registered container;
+   "(level)" now means exactly that [cuseb] (the real level gate) fails. *)
+Definition cwhy ph kn (s0 : sort) (c : centry) (t : term) : string :=
+  match t with
+  | tInd ic u args =>
+    let p1 := c.(ce_p1) in
+    if negb (p1 <? #|args|) then "(arity)" else
+    if negb (forallb (no_ind_occ kn) (firstn p1 args) && forallb (no_ind_occ kn) (skipn (S p1) args)) then "(args-occ)" else
+    match strip_lams #|ce_doms c| (nth p1 args (tRel 0)) with
+    | None => "(strip)"
+    | Some _ => if cuseb ph c u s0 then "(inner/doms)" else "(level)"
+    end
+  | _ => "(nonind)"
+  end.
+
+(* class of a failing field *)
+Definition phi : UnivConstraintSet.t := snd (PCUICNativeTypingData.typing_environment.(universes)).
+Fixpoint regs (decls : global_declarations) : list centry :=
+  match decls with
+  | [] => []
+  | (kn, InductiveDecl md) :: rest => let cs := regs rest in List.app (reg_allx (Some phi) rest cs kn md) cs
+  | _ :: rest => regs rest
+  end.
+Fixpoint findt (n : string) (decls : global_declarations) : option (kername * mutual_inductive_body * global_declarations) :=
+  match decls with [] => None | (kn, InductiveDecl md) :: rest => if kn.2 == n then Some (kn, md, rest) else findt n rest | _ :: rest => findt n rest end.
+Fixpoint shp (d : nat) (t : term) : string :=
+  match d with 0 => "_" | S d =>
+  match t with
+  | tRel n => "#" ++ string_of_nat n | tSort _ => "sort"
+  | tProd _ _ _ A B => "Π(" ++ shp d A ++ ")." ++ shp d B
+  | tLambda _ _ _ A _ b => "λ(" ++ shp d A ++ ")." ++ shp d b
+  | tApp _ _ _ _ _ f a => "(" ++ shp d f ++ " @ " ++ shp d a ++ ")"
+  | tConst c _ => c.2 | tInd i _ args => i.(inductive_mind).2 ++ "[" ++ String.concat ", " (map (shp d) args) ++ "]"
+  | tConstruct i k _ _ => "ctor" | tUpA _ _ b => "UpA(" ++ shp d b ++ ")" | tUp _ _ b => "Up(" ++ shp d b ++ ")"
+  | tLetIn _ _ _ b _ c => "let " ++ shp d b ++ " in " ++ shp d c
+  | tCase _ _ _ _ => "case" | _ => "other" end end.
+Fixpoint zn (t : term) : term :=
+  match t with
+  | tLetIn _ _ b _ t' _ => subst1 b 0 (zn t')
+  | tLambda na s1 s2 A B b => tLambda na s1 s2 A B (zn b)
+  | tUp s s' A => tUp s s' (zn A)
+  | tInd i u args => tInd i u (map zn args)
+  | _ => t
+  end.
+Definition deq (cdf : kername -> option constant_body) (A' A : term) : bool :=
+  match A' with tConst c uc => match cdf c with Some cb =>
+    cokb cb uc && match cb.(cst_body) with Some b => subst_instance uc b == A | None => false end
+    | None => false end | _ => false end.
+Fixpoint dal cdf (D a : term) : term :=
+  match D with
+  | tProd _ _ _ A D' => match unupa a with
+     | tLambda na s1 s2 A' B b => tLambda na s1 s2 (if deq cdf A' A then A else A') B (dal cdf D' b)
+     | _ => a end
+  | tUp _ _ D' => dal cdf D' a
+  | _ => a end.
+Definition brdz gd t := match strip_up t with tInd ic u args => tInd ic u (map (fun a => zn (brd1 gd a)) args) | _ => t end.
+Definition leaves (t : term) : list term :=
+  match strip_lams 3 t with Some (_, b) => match strip_up b with
+   | tInd _ _ [L1; B1] => match strip_up B1 with tInd _ _ [L2; B2] => match strip_up B2 with tInd _ _ [L3; L4] => [L1; L2; L3; L4] | _ => [] end | _ => [] end
+   | _ => [] end | None => [] end.
+Definition probe :=
+  match findt "typing" tyenv with
+  | Some (kn, md, rest) =>
+    let cs := regs rest in let s0 := blk_sort md in let ph := clos_cs phi s0 in
+    let bf := bf_of rest in let cdf := fun c => cst_find c rest in
+    map (fun f => match tinfo kn bf f with
+      | Some (ind, u, args, md', idecl, cdecl, PTs, CTs) =>
+        if ind.(inductive_mind).2 == "case_branch_typing" then
+        map (fun c => match strip_up c with tInd _ _ a =>
+             (map (fun L => (match stepP kn md cs s0 ph bf cdf rest (fun t => field0b kn md cs s0 ph bf cdf (upaarg t)) L with Some _ => true | None => false end,
+                             match stepP kn md cs s0 ph bf cdf rest (fun t => field0b kn md cs s0 ph bf cdf (strip_up t)) L with Some _ => true | None => false end))
+               (leaves (nth 2 a (tRel 0))),
+              match strip_up c with tInd ic uc args0 => match ce_lookupP (fun ce => contb_atP kn s0 ph (fun _ => true) ce ic uc args0) cs ic with Some _ => true | None => false end | _ => false end) | _ => ([], false) end)
+           (map (fun T => brdz (bguard args u PTs) (subst0 (List.rev args) (subst_instance u T))) CTs)
+        else []
+      | None => [] end)
+      (filter (fun f => negb (vfield_okb kn md cs s0 ph bf cdf rest f)) (allfields md))
+  | None => [] end.
+Time Eval vm_compute in probe.
+End TyMeas.
