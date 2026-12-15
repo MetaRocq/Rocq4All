@@ -342,6 +342,37 @@ found no mismatch. The full replay ran with counters enabled and
 recomputation disabled. See the [registration rules](../../../docs/nat-whnf-rule.md)
 for how the checker limits reuse to accepted extensions.
 
+#### Guarded evaluation and LN shortcut literals
+
+The checker at `ecaef37df64910760a00a8dbf00ce1ae65c6568c` combined
+registration reuse with hashing the remaining fuel in the exact guarded
+evaluator and hoisting closed byte strings from LN shortcuts. Its SHA-256
+was `f936c48b146a86bc1a89494033d6007fa42741e85456b50301e9e9de15c0db6b`.
+
+An unpinned run completed 271,280 declarations before the 60-second
+watchdog stopped it at `Lean.Runtime.Big.divNLoop._unary.induct_unfolding`
+with exit status 124. After measuring differences between CPU sockets,
+we repeated the full run from the input file with the same executable,
+same watchdog and `taskset -c 25`. This run returned `ACCEPT` with exit
+status 0 in **3 h 11 min 52 s**. All 499,170 ordered start and success
+pairs matched, and the qualified names agreed with both earlier successful
+runs. Position 271281 remained the slowest at 48.258658 seconds.
+
+| Measurement | Result |
+|---|---:|
+| Parse | 140.602 s |
+| Translate after parsing | 575.758 s |
+| First start to last successful check | 10,794.941 s |
+| Peak resident memory | 18,165,896 KiB |
+| Complete registration publications | 2 |
+| Reuses across accepted prefixes | 1,365,983 |
+| Fresh registrations | 3,170 |
+
+The pinned run took 39.75% less wall time than the original December run
+and 8.55% less than the registration-only run. CPU placement differed
+across runs. See the [slow declaration profiles](december-ln-profiles.md)
+for same-CPU measurements and the costs of validation and evaluation.
+
 ### Comparison on 180 previously slow declarations
 
 The [December results](december-ln-regressions.tsv) compare five extracted

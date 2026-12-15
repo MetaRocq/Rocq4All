@@ -60,10 +60,14 @@ and raw `*.nightly-rules.{log,time,exit}` files are in
 |---|---|---|---|---:|---:|---:|
 | CSLib | 2026-12-12 | `5c59b78d7` | ACCEPT | 499,170 | 5h 18m 27s | 15.02 GiB |
 | CSLib | 2026-12-12 | `321d787ba` | ACCEPT | 499,170 | 3h 29m 48s | 15.02 GiB |
+| CSLib | 2026-12-12 | `ecaef37df` | ACCEPT (CPU 25) | 499,170 | 3h 11m 52s | 17.32 GiB |
 
-Both full sequential replays used the extracted certified LN checker.
-Every declaration finished within 60 seconds. The December export differs
-from the November inputs in the table above, so the timings do not give
+All three successful runs used the extracted certified LN checker with a
+60-second wall-clock limit per declaration. An earlier unpinned attempt
+with `ecaef37df` timed out at position 271281. The [slow declaration
+profiles](december-ln-profiles.md) include comparisons on the same CPU.
+The December export differs from the November inputs in the table above,
+so the timings do not give
 a direct speed comparison. See the [run details and phase timings](PROOF-HANDOFF.md#full-december-cslib-replay).
 
 ## Reports
