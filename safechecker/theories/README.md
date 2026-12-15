@@ -307,6 +307,12 @@ instantiation and renaming, and, as its third field `GuardObligationsCorrect`
 transport of typed obligations; the closed forms of the obligations commute
 with instantiation, renaming and universe instantiation for every guard
 ([`PCUICFixObligationSubst.v`](../../pcuic/theories/PCUICFixObligationSubst.v)).
+The lookup law preserves the obligations of a guarded block when its
+source obligations are typed and the target retains every inductive
+and every constant that already has a body. This permits adding bodies
+to previously bodiless constants. The structural checker needs only
+inductive lookups to prove the law.
+
 PCUIC states the interface only: every concrete guard, trivial or
 structural, PCUIC or Template, lives in [`GuardChecker/`](GuardChecker/)
 (`MetaRocq.SafeChecker.GuardChecker`), and dependencies run from the
@@ -344,8 +350,140 @@ without obligations). The extracted checker runs at `accept_all_guard` with
 decides `wf_fixpoint` and `wf_cofixpoint` on the Template block;
 `direct_unguarded_guard_spec` proves `direct_recursive_guard_spec` for it at
 `accept_all_guard` given `DeepTypeCtorInjStatement`, and `direct_unguarded_environment_correct`
-states the checker's soundness for this run. There is no structural Template
-guard yet; a consistency corollary for the checker's runs is a follow-up.
+states the checker's soundness for this run.
+
+### Structural Template guards
+
+With structural checking enabled and list elimination disabled, the native
+worker tries the direct structural test before the nested one. Under the kernel and translation hypotheses in
+[TemplateStructuralGuardTyping.v](template-typechecker/GuardChecker/TemplateStructuralGuardTyping.v),
+the direct test on typed definitions agrees with the PCUIC structural
+guard. The annotated minor premises must still type-check.
+
+[TemplateNestedStructuralGuardTyping.v](template-typechecker/GuardChecker/TemplateNestedStructuralGuardTyping.v)
+proves that the combined test establishes block well-formedness under
+the same hypotheses. If only the nested test succeeds, the annotated
+generator fails and returns the impossible obligation described above.
+The theorem `nested_only_untypable` rules out a typing of any member at
+any type in that PCUIC instance. For accepted blocks with typed definitions,
+`nested_structural_fix_typable_iff` characterises typing at the declared
+type by successful annotated generation and typing of all minor premises.
+
+[TemplateNestedStructuralGuardBoundary.v](template-typechecker/GuardChecker/TemplateNestedStructuralGuardBoundary.v)
+gives a counterexample using a well-formed environment with an empty
+inductive. A helper matches on its argument with no branches. An outer
+fixpoint applies that helper to its own argument. The helper has the
+desired function type. The wrapper passes the combined Template test,
+including the shape checks, but lacks the top-level case required by
+PCUIC. This refutes `TemplateFixGuardCoincide`, `TemplateGuardObligations`
+and the direct recursive guard specification for this pairing. The example
+does not involve a nonterminating computation. Supporting such wrappers
+requires a justified translation to accepted terms or an extension to
+the PCUIC guard and its metatheory. These results cover both variants
+of the older nested worker. The strict dispatcher used for list elimination
+rejects this wrapper, as shown by `strict_rejects_nested_wrapper`.
+
+#### List elimination
+
+[TemplateListEliminationSoundness.v](template-typechecker/GuardChecker/TemplateListEliminationSoundness.v)
+proves `nested_list_rec_body_sound` for successful executions of the
+optional translator. It either returns the original definition and state
+or emits a specialized reference to `List.rec` with a successful plan.
+`list_rec_plan_sound` proves that substituting the original tail call for
+the induction hypothesis reconstructs the open cons branch. The proof
+accounts for application spine normalization under beta reduction.
+`list_fold_equations` derives the nil and cons equations from the recognized
+body using Template unfolding, beta reduction and branch substitution
+at any universe instance.
+
+[TemplateListGuardSoundness.v](template-typechecker/GuardChecker/TemplateListGuardSoundness.v)
+defines the open computation `runs`, which evaluates the recursive result
+before the callback and leaves the user minor uninterpreted. Given a
+successful plan and a recognized eliminator, `list_rec_plan_runs` and
+`runs_unique` identify its unique result on every finite constructor list
+with the original open rules.
+[TemplateListClosureSoundness.v](template-typechecker/GuardChecker/TemplateListClosureSoundness.v)
+extends this computation through ordered closure. `nested_tie_unfold`
+identifies the exact unfolded body. `closed_plan_runs` applies the actual
+closure substitutions to both open rules, assuming successful planning
+and closure, a recognized fold and a shared recursor key distinct from
+the current and later members. It strips the parameter lambdas syntactically.
+
+For a marked fold, `list_step_sound` recovers the completed transparent
+declaration and proves that the callback context is valid at every
+visited cell given a valid scrutinee observation. Only the head inherits
+a strict mark. The induction hypothesis can have any size.
+`branch_callback_smaller` proves descent from an enclosing constructor
+through its branch fields to the head. `fold_call_smaller` starts with
+the check of the entire fold and proves strict descent for recursive
+applications passed to the minor when the list and recursive argument
+are obtained by variables, casts, lets or record projections in a valid
+value environment. The measure counts nodes in constructor values.
+
+[TemplateDirectListGuard.v](template-typechecker/GuardChecker/TemplateDirectListGuard.v)
+checks constructor paths and list elimination after the original structural
+check. In list mode a failure of both checks rejects the block. The
+traversal tracks recursive bindings by de Bruijn index and bounds outer
+references by the local context length. It checks every member of a
+nonempty block. A body can start with a case or a recognized list fold
+on its declared major. Recursive arguments can follow variables,
+projections and verified unit thunk applications. Unsupported syntax
+must be closed relative to the local binders.
+
+[TemplateDirectListGuardSoundness.v](template-typechecker/GuardChecker/TemplateDirectListGuardSoundness.v)
+proves `guard_sound` for all fixed arguments and major values. The `safe`
+certificate recovers the staged lookup, fold equations and callback scope.
+The `invokes` relation follows calls through arguments, lambdas, case fields,
+list visits with arbitrary induction hypotheses, and fully applied singleton
+helpers. Each helper is checked against its own major and separately for
+calls into the enclosing block. Only its major inherits an outer mark.
+`reentry_bound` and `helper_accessible` propagate the bound and accessibility
+through successive recursive helper calls.
+
+`invokes_smaller` proves strict descent along the transitive closure of
+constructor-field and functional-result edges. `guard_accessible` transfers
+accessibility at the initial major to the call relation. For ordinary
+constructor edges, `ordinary_guard_well_founded` discharges accessibility
+using constructor-tree size. With functional fields, `guard_well_founded`
+requires well-foundedness of the combined relation. This hypothesis is
+explicit because an arbitrary function result may be larger than its
+representation.
+
+`recursive_guard_sound` covers the Template recursive guard entry point.
+It recovers the independent well-formedness check, uniform relevance and
+either the original structural guard success or the new descent certificate.
+`case_path_sound` also proves the whole block passes with list head
+propagation disabled. This case check looks up constructor fields in the
+staged environment and requires no special names for `Option` or `Except`.
+
+[TemplateFunctionalFieldAccessibility.v](template-typechecker/GuardChecker/TemplateFunctionalFieldAccessibility.v)
+exhibits a positive inductive with a polymorphic identity field. Applying
+it to the original argument returns that argument. The proposed recursive
+body type-checks and its computation cycles in five steps in Prop mode.
+`loop_rejected` checks rejection by both nested workers and the strict
+dispatcher in both propositional modes.
+
+[TemplateThunkSoundness.v](template-typechecker/GuardChecker/TemplateThunkSoundness.v)
+checks the unary record projection and unit domain, allowing one transparent
+alias. `force_record` proves descent for a projected lambda applied to the
+nullary unit constructor. `guard_force_wf` proves well-foundedness for
+constructor fields and these immediate beta steps. It uses an additive
+measure invariant under application flattening and unit substitution.
+The result does not cover subsequent arbitrary evaluation.
+
+[TemplateDirectContainerTyping.v](template-typechecker/GuardChecker/TemplateDirectContainerTyping.v)
+proves that the current PCUIC rule excludes major-headed folds, cases on
+distinct mutual families and certain recursive calls on fresh binders.
+For acyclic wrappers, `inline_consumer` and `major_fold_alternative` give
+typed substitution and erasure under sequential body typing.
+
+Open problems include connecting all permitted paths to typed evaluation,
+global lookup and conversion after applying closed recursors, and typing
+genuinely cyclic blocks. The existing PCUIC structural obligation generator is unchanged.
+Under the same typing and kernel hypotheses, `direct_list_fix_characterization`
+recovers PCUIC block well-formedness. It also shows that whenever the new
+check alone succeeds, the original generator fails and that PCUIC instance
+cannot type the fixpoint.
 
 ## Validation
 

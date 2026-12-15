@@ -21,6 +21,23 @@ proofs are checked unchanged. General read-back of nested eliminators is not
 yet covered by the admissible round-trip theorem; ordinary inputs retain that
 theorem. A declined import remains distinct from positivity rejection.
 
+The [experimental native list mode](../../prototype/fast-checker/README.md#reuse-listrec-for-nested-inductives)
+uses the exported dependent list eliminator for recognized auxiliary rules.
+The `tests/NestedThunk.ndjson` fixture exports `byLeaf` and `byDelay`
+from `tests/NestedThunk.lean` with the same toolchain as `NestedCases`.
+It exercises a recursive child behind a projected `Thunk` field.
+
+The `tests/NestedCases.ndjson` fixture was exported from
+`tests/NestedCases.lean` with Lean 4.37.0-nightly-2026-11-17 and
+lean4export 3.1.0, selecting `byNone`, `bySome`, `byError` and `byOk`.
+It exercises nested `Option` and `Except` without any list eliminator.
+
+The `tests/ListFold.ndjson` fixture was exported from `tests/ListFold.lean`
+with Lean 4.37.0-nightly-2026-11-17 and lean4export 3.1.0, selecting
+`byLeaf byNode byNil byCons allRose`. It exercises a monomorphic tree and
+both computational and propositional motives. `NestedMutual.ndjson` covers
+polymorphic mutual families, including access through an array projection.
+
 ```text
 Lean NDJSON → Template environment → extracted Rocq4All environment checker
 ```

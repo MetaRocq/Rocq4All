@@ -527,6 +527,9 @@ Definition export_tests : list (string * string * string * string) :=
       [("sort_poly_three_qualities_sprop", sprop, REJECT,
         SortMonomorphisationTests.quoted_three_qualities.1)]).
 
+From MetaRocq.SafeChecker.GuardChecker Require TemplateNestedStructuralGuard TemplateDirectListGuard TemplateMixedGuard.
+From MetaRocq.SafeChecker Require TemplateConversionDeltaHeights.
+
 Set Extraction Output Directory "extracted".
 (* [Driver.streamed_main] (proved equal to [TemplateNestedExportPipeline.run_unified_main]),
    with [Driver.executable_template_guard],
@@ -536,13 +539,18 @@ Set Extraction Output Directory "extracted".
    original main is retained solely for the differential regression
    executable. *)
 Separate Extraction DeclarationIndexExtract.indexed_positivity_rank
+  TemplateNestedStructuralGuard.nested_structural_template_guard
+  TemplateDirectListGuard.list_template_guard
+  TemplateMixedGuard.mixed_template_guard TemplateMixedGuard.route TemplateMixedGuard.template_only
+  TemplateNestedStructuralGuard.nested_list_fix_guard LeanTranslate.nested_list_rec_body
+  TemplateConversionDeltaHeights.TemplateDeltaHeights.beta_apply
   LeanTranslate.sk_expr_rec LeanTranslate.r_expr_rec LeanAst.expr_rec_wf LeanAst.decl_wf
   LeanCompactMatcher.match_expr_line
   LeanCompactTable.tbl_find LeanCompactExpr.cs_init LeanCompactExpr.cx_step
   LeanCompactParse.compact_parse
   TemplateStaged.signature_no_variance TemplateStaged.staged_mask_completed
   streamed_main incremental_main incremental_verdict incremental_ln_verdict template_first_translate template_first_translation_program TemplateNestedExportPipeline.run_unified_main executable_template_guard
-  template_first_check
+  template_first_check template_first_check_with_guard
   ImportUnified.reprint ImportUnified.detect_dialect
   bisect explain back_of plain_report lean_report export_tests
   TemplateSyntaxSummary.syntax_summary TemplateSyntaxSummary.summary_check.
