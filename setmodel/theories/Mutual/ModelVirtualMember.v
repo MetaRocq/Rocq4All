@@ -3,6 +3,8 @@ From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config UnivConstraintType Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICUnivSubst.
+From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+From MetaRocq.PCUIC.Syntax Require Import PCUICLiftSubst.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto ModelNestedAuto ModelContRedex ModelTupleField.
 
 (** * A nested block's parameter read as a virtual member (run 284)
@@ -329,5 +331,45 @@ Lemma vt_sim k γ γ' t : Rk k γ γ' -> vsafe kn p1 m o pok k t ->
 Proof. intros hR. destruct (vt_sim_box t) as [h]. destruct (h k γ γ' hR) as [x _]. exact x. Qed.
 
 End VSim.
+
+(** Instantiation of [vt_sim]: the two environments are the block's own
+    family [gV md (RX X)] and the virtual block's [gV (vmd md) (RX X')],
+    [X'] reading tag 0 as [X] with slot [p1] erased and tag 1 as the
+    family [Fg] (run 284, T1 step 2). *)
+Section VInst.
+Context (g0 : genv) (kn : kername) (p1 : nat) (md : mutual_inductive_body) (b : one_inductive_body)
+  (hb : md.(ind_bodies) = [b]) (w : valuation) (X X' : ZFSet -> ZFSet) (Fg D : ZFSet).
+
+Lemma vmd_bbnd0 w' : bbnd md w' 0 = bbnd (vmd kn p1 md) w' 0.
+Proof. destruct md as [? ? ? ? bodies ? ?]. cbn in hb. subst bodies. destruct b. reflexivity. Qed.
+
+Lemma vinst_self (hX : forall l, nth p1 l ∅ ≡ Fg -> X (AC.fcode 0 l) ≡ X' (AC.fcode 0 (setq p1 D l))) u l :
+  nth p1 l ∅ ≡ Fg ->
+  (gV g0 kn md (RX X)).(g_ind) (mkInd kn 0) u w l ≡ (gV g0 kn (vmd kn p1 md) (RX X')).(g_ind) (mkInd kn 0) u w (setq p1 D l).
+Proof.
+  intros h. unfold gV. cbn [g_ind inductive_mind inductive_ind]. rewrite eqb_refl. unfold fib, RX.
+  rewrite vmd_bbnd0. exact (sep_in_eqS _ _ _ (hX l h)).
+Qed.
+
+Lemma map_lift00 l : map (lift0 0) l = l.
+Proof. induction l; cbn; [reflexivity|now rewrite lift0_id IHl]. Qed.
+
+Lemma vinst_full γ' args (PT : term) :
+  #|args| = #|vdoms PT| ->
+  (forall l, X' (AC.fcode 1 l) ≡ appN Fg l) ->
+  (forall l, appN Fg l ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1) ->
+  interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ' (vlamp kn md PT 0 args)
+  ≡ appN Fg (map (interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ') args).
+Proof.
+  intros hl hX1 hsub. unfold vlamp. cbv zeta. rewrite Nat.sub_0_r skipn_all. cbn [fold_right seq map List.rev].
+  rewrite app_nil_r. cbn [interp]. rewrite map_lift00.
+  unfold gV. cbn [g_ind inductive_mind inductive_ind]. rewrite eqb_refl. unfold fib, RX.
+  refine (trans (sep_in_eqS _ _ _ (hX1 _)) _).
+  apply ZFext.
+  - intros x hx. apply ZFincomp in hx. exact (sndS hx).
+  - intros x hx. apply ZFincomp. split; [exact (hsub _ x hx)|exact hx].
+Qed.
+
+End VInst.
 
 End ModelVirtualMember.
