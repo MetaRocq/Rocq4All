@@ -21,6 +21,53 @@
   registration. The experimental native worker and carried index have no
   correctness proof.
 
+## Optimized native replay
+
+See the [one-worker Mathlib comparison](../../tools/benchmarks/mathlib-guard-20261215/README.md) with the experimental GRH driver.
+
+The fast build applies the optimizations from the GRH experiments to a
+private copy of the current extraction. The ordinary pipeline stays separate.
+The native changes include the following.
+
+- Translation shares rendered names and distinguishes ordinary and recursor
+  names at each universe mask. Each root has its own application and
+  annotation caches. The annotation cache distinguishes local contexts.
+  Expression stamps retain their full binary representation for equality.
+- For a short inductive telescope, head reduction exposes hidden indices
+  before the translator checks the declared length and final sort. This
+  covers `CategoryTheory.Presieve.ofArrows` in Mathlib.
+- The worker combines universe substitution with conversion to locally
+  nameless terms. It keeps a separate memo per universe assignment within
+  each declaration. Terms with special handling, including casts and
+  primitive arrays, still go through the ordinary substitution path.
+- Consecutive dependent binders can be opened together. Each domain sees
+  only the earlier binders. Matching projections and abbreviations can
+  reduce before the checker compares discarded arguments.
+- Native natural-number GCD evaluation requires successful validation of
+  the candidate definition by the extracted registration checker.
+
+To reproduce the single-worker Mathlib configuration, build the pipeline
+as described [below](#build-and-run), then run these commands from the
+repository root. The input is a Lean NDJSON export.
+
+```sh
+out=$(mktemp -d)
+FAST_CHECKER_CARRY_INDEX=1 FAST_CHECKER_LN_INFERENCE=1 FAST_CHECKER_LN_CUMUL=1 \
+FAST_CHECKER_STRUCTURAL_GUARD=1 FAST_CHECKER_CONTRACT_RECURSORS=1 \
+FAST_CHECKER_LIST_ELIMINATION=1 FAST_CHECKER_MIXED_GUARD=enforce \
+FAST_CHECKER_TESTS=1 prototype/fast-checker/build.sh "$out"
+ulimit -s unlimited
+OCAMLRUNPARAM=o=120 R160NATBIG=256 \
+ROCQ4ALL_PROGRESS_FILE="$out/progress.jsonl" ROCQ4ALL_FAST_LOG="$out/constants.tsv" \
+  /usr/bin/time -v "$out/fast_checker" --lean --template-first INPUT.ndjson
+```
+
+The test build exercises cache collisions, scoping, dependent binders,
+universe instantiation, GCD validation, typed eta and hidden arities. The
+guard tests also require rejection of an altered list equation. These are
+empirical checks. The native worker and the private extraction changes
+lack an end-to-end correctness proof.
+
 ## Full CSLib benchmark before compact parsing
 
 The Dec 3, 2026 run completed in **1h 39m 50s**, a **3.64× speedup** over the

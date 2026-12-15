@@ -125,31 +125,46 @@ Fixpoint unupa (t : term) : term :=
 Lemma interp_unupa g w γ t : interp g w γ (unupa t) = interp g w γ t.
 Proof. induction t; try reflexivity. exact IHt2. Qed.
 
+(* Run 281: a non-λ argument may be turned into a λ by [lam] (a δ/β
+   normaliser whose result has the same value, [hlam] below). *)
+Definition lamv (lam : term -> option term) (a : term) : option term :=
+  match unupa a with tLambda _ _ _ _ _ _ => Some (unupa a) | _ => lam a end.
+
 (* Run 274: [tUp] domains are read through (their value is the lifted type's). *)
-Fixpoint dpig (lev : sort -> bool) (blk free : term -> bool) (D a : term) : bool :=
+Fixpoint dpig (lam : term -> option term) (lev : sort -> bool) (blk free : term -> bool) (D a : term) : bool :=
   match D with
   | tSort s => if (if Sort.is_propositional s then false else lev s) then blk a else false
   | tProd _ s1 s2 A D' =>
-    match unupa a with
-    | tLambda _ _ s2' A' _ b =>
+    match lamv lam a with
+    | Some (tLambda _ _ s2' A' _ b) =>
       if Sort.is_propositional s2 then false else
       if Sort.is_propositional s2' then false else
       if eqb A' A then
         if free A then
-          if lev (Sort.sort_of_product s1 s2) then dpig lev blk free D' b else false
+          if lev (Sort.sort_of_product s1 s2) then dpig lam lev blk free D' b else false
         else false
       else false
     | _ => false
     end
-  | tUp _ _ D' => dpig lev blk free D' a
+  | tUp _ _ D' => dpig lam lev blk free D' a
   | _ => false
   end.
 
-Lemma dpig_sound g w n (lev : sort -> bool) (blk free : term -> bool)
+Lemma lamv_sound g w (lam : term -> option term)
+  (hlam : forall γ a a', lam a = Some a' -> interp g w γ a ≡ interp g w γ a') :
+  forall γ a a', lamv lam a = Some a' -> interp g w γ a ≡ interp g w γ a'.
+Proof.
+  intros γ a a' e. unfold lamv in e. destruct (unupa a) eqn:hu.
+  all: try exact (hlam γ a a' e).
+  injection e as <-. rw -hu (interp_unupa g w γ a). reflexivity.
+Qed.
+
+Lemma dpig_sound g w n (lam : term -> option term) (lev : sort -> bool) (blk free : term -> bool)
+  (hlam : forall γ a a', lam a = Some a' -> interp g w γ a ≡ interp g w γ a')
   (hlev : forall s, lev s -> n <= lvl w s)
   (hblk : forall γ a, blk a -> interp g w γ a ∈ 𝕍 n)
   (hfree : forall γ A, free A -> interp g w γ A ∈ 𝕍 n) :
-  forall D γ a, dpig lev blk free D a -> interp g w γ a ∈ interp g w γ D ∧ interp g w γ a ∈ 𝕍 n.
+  forall D γ a, dpig lam lev blk free D a -> interp g w γ a ∈ interp g w γ D ∧ interp g w γ a ∈ 𝕍 n.
 Proof.
   intros D; induction D; intros γ a h; cbn [dpig] in h; try discriminate h.
   (* Run 274: a lifted domain [tUp _ _ D'] has the value of [D']. *)
@@ -162,7 +177,11 @@ Proof.
     have hle := hlev s hl. cbn [interp].
     destruct s; try discriminate hp. unfold interp_sort. unfold lvl in hle. cbn in hle |- *.
     exact (univ_le_incl hle _ hs).
-  - rw -(interp_unupa g w γ a). revert h. generalize (unupa a). clear a. intros a h.
+  - destruct (lamv lam a) as [a'|] eqn:hv; [|discriminate h].
+    have ea := lamv_sound g w lam hlam γ a a' hv.
+    lazymatch goal with |- _ ∈ ?Dv ∧ _ => enough (hh : interp g w γ a' ∈ Dv ∧ interp g w γ a' ∈ 𝕍 n) end.
+    { split; [exact (transpS (fun z => z ∈ _) (sym ea) (fstS hh))|exact (transpS (fun z => z ∈ _) (sym ea) (sndS hh))]. }
+    clear hv ea. rename a' into a0. clear a. rename a0 into a.
     destruct a; try discriminate h.
     destruct (Sort.is_propositional sB) eqn:hp2; [discriminate h|].
     destruct (Sort.is_propositional sB0) eqn:hp2'; [discriminate h|].
@@ -207,6 +226,8 @@ Fixpoint dstk (t : term) (stk : list stkn) : option (kername * Instance.t * list
   match t with
   | tApp na sA sB A B f a => if Sort.is_propositional sB then None else dstk f ((na, sA, sB, A, B, a) :: stk)
   | tConst c u => Some (c, u, stk)
+  (* Run 281: through [tUpA] heads ([interp] ignores them). *)
+  | tUpA _ _ f => dstk f stk
   | _ => None
   end.
 
@@ -250,6 +271,7 @@ Lemma dstk_sound g γ t : forall acc c u stk, dstk t acc = Some (c, u, stk) ->
   qapps w g γ (interp g w γ t) (map snode acc) ≡ qapps w g γ (g.(g_const) c u w) (map snode stk).
 Proof.
   induction t; intros acc c' u' stk' e; cbn [dstk] in e; try discriminate e.
+  all: try solve [match goal with IH : forall acc c u stk, dstk ?f acc = Some (c, u, stk) -> _ |- _ => exact (IH _ _ _ _ e) end].
   all: lazymatch type of e with
   | Some _ = _ => injection e as <- <- <-; cbn [interp]; reflexivity
   | _ => destruct (Sort.is_propositional sB) eqn:hs; [discriminate e|];
@@ -284,6 +306,16 @@ Proof.
     have hy' := transpS (fun F => y ∈ app F _) eF hy. cbn [subst interp] in hy'. rw hs in hy'. exact hy'. }
   cbn [map snode dguard]. split; [exact ha|].
   exact (IH _ _ _ _ _ e (dbody_step w g γ _ _ _ _ _ _ _ _ _ hs eF ha) hx).
+Qed.
+
+(* Run 281: the guard from a sound argument check (no element needed). *)
+Lemma dbodyk_guard_ab (ab : term -> term -> bool) g γ (hab : forall D a, ab D a -> interp g w γ a ∈ interp g w γ D) :
+  forall stk b σ t', dbodyk ab stk b σ = Some t' -> dguard w g γ (map snode stk) b σ.
+Proof.
+  induction stk as [|[[[[[na sA] sB0] A] B] a] stk IH]; intros b σ t' e; [exact ttS|].
+  cbn [dbodyk] in e. destruct b; try exact ttS.
+  destruct (Sort.is_propositional sB); [discriminate e|]. destruct (ab (subst σ 0 b1) a) eqn:ha; [|discriminate e].
+  split; [exact (hab _ a ha)|exact (IH _ _ _ e)].
 Qed.
 
 Lemma dguardk_transp ab g g' γ : forall stk b σ t', dbodyk ab stk b σ = Some t' ->

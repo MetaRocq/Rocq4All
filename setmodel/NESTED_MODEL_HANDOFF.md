@@ -1,3 +1,30 @@
+**RESUME HERE (run 281, 2026-12-15).** Base f1c03362e (run 280 docs). **T1 (`lamify`) landed. T2 (residual fields), T3 (semantic identity + registration), T4 (env_model) did NOT land.** Counts are unchanged [m]: typing 228/229, term 63/63, 28 registrations; env_chk φ tyenv = (true,false,28) in 110.7 s (base 110.9). Note: design/R281-finish.md; probes and outputs in design/r281.
+- Commits (author tabareau, no trailer):
+  - fe4226501 T1:
+    - `dstk` reads through tUpA.
+    - `dpig`/`dpig_sound` take a normaliser `lam` with `hlam`.
+    - New `dbodyk_guard_ab` (ModelDpi).
+    - New `largb`/`lam1`/`lamw`/`lamify` (iterated δ/β to a λ, structural over `cwalk`)/`lstrip`/`lstep` (a new last nstep alternative that rewrites the container family argument into syntactic λs) in ModelNestedAuto.
+    - Soundness: `largb_sound`/`lam1_sem`/`lamw_sem`/`lamify_sem`/`lstrip_sem` (lam_ext)/`lstep_eq`.
+    - `dargb` uses `dpig lamify`.
+    - `contb_atP` and ModelContKind are unchanged.
+    - Arity: `cwalk` is now used by `dargb`…`field_okb`, and `darg_transp` takes `hcb`. TupleField call sites were updated mechanically (design/r281/stmts-T1.txt).
+  - docs.
+- Virtual member convSpec0 (VCheck) [m]: **26 → 16 / 661 rejected**. All_local_env 10 → 0. Remaining: All(inner/doms) 8, case_side_conditions(args-occ) 4, unreg:case_branch_typing 4 (verbatim in design/r281/VCheck-T1.out.txt).
+- Wall [m, VDbg]: P2 = `λ(context).UpA(lift_typing0 @ λλ.Up(convSpec0[…]))` at an argument/slot position. `lamify` now opens it to `λ(judgment).Up(prod[…])` = λ.B. dpig's sort case then needs blk B, but `blkb B = 0` and `dfreeb B = 0`, while `tfield_okb B = 1`.
+- Next [i], needs a decision:
+  - Let the `dargb` sort case use a stratified field check (recursion over `cwalk`, like `lamw`).
+  - Give `dpig_sound`'s `hblk`/`darg_transp`/`delta_in`/`field_acc` a small-γ hypothesis (`∀ m, γ m ∈ 𝕍 n`), because `field_small` needs it. This changes their statements.
+  - Next lemma to state: `dargF_sound w hw X γ D a : AC.TSp (lvl w s0) X -> (∀ m, γ m ∈ 𝕍 (lvl w s0)) -> dargF D a -> Qop X γ a ∈ Qop X γ D`.
+  - Then T3/T4 as in the run 279/280 plan.
+- WARNING, still in force: never `vm_compute` the whole-661-field positivity scan. The VCheck probe (the virtual member only) now takes 440 s.
+- Verification [m]:
+  - make, real-all -q and tests all 0; coverage clean.
+  - PA10, PANI and Root (1878 lines) identical.
+  - coredep 18/0, mutualdep 53/0, pipelinedep 0.
+  - Compile times, 3 interleaved rounds at o=120 (design/r281/perf-times.txt): ModelNestedAuto 7.21 s → 8.07 s (**+11.9%**, the new lamify/lstrip/lstep soundness lemmas; above the ±3% band and the ~10% allowance). Every other file in the ModelDpi…ModelNestJoin chain is within ±3% (ModelDpi +0.6%, ModelTupleField +1.3%). env_chk is 110.7 s, against 110.9 s.
+  - Long tests: skipped by user request.
+
 **RESUME HERE (run 280, 2026-12-15).** Base e06485e46 (run 279 docs). **T1 and T2 landed as checker changes in ModelPairField. T3, T4 and T5 did NOT land.** Counts are unchanged [m]: typing 228/229, term 63/63, 28 registrations; env_chk φ tyenv = (true,false,28) in 110.9 s. Note: design/R280-finish.md; probes and outputs in design/r280.
 - Commits (author tabareau, no trailer):
   - 3626e3aec T1: match class `vb (tCase …)` (free scrutinee and params, non-propositional; branches `brokb`), sound via `CaseA.acc_case_mapi` / `small_case_sel_gen`. `vb_small` gains `AC.TSp (lvl w s0) X`. ModelCaseAcc moved after ModelParamAcc in _RocqProject.in.
