@@ -527,7 +527,7 @@ Definition export_tests : list (string * string * string * string) :=
       [("sort_poly_three_qualities_sprop", sprop, REJECT,
         SortMonomorphisationTests.quoted_three_qualities.1)]).
 
-From MetaRocq.SafeChecker.GuardChecker Require TemplateNestedStructuralGuard.
+From MetaRocq.SafeChecker.GuardChecker Require TemplateNestedStructuralGuard TemplateDirectListGuard TemplateMixedGuard.
 From MetaRocq.SafeChecker Require TemplateConversionDeltaHeights.
 
 Set Extraction Output Directory "extracted".
@@ -540,6 +540,9 @@ Set Extraction Output Directory "extracted".
    executable. *)
 Separate Extraction DeclarationIndexExtract.indexed_positivity_rank
   TemplateNestedStructuralGuard.nested_structural_template_guard
+  TemplateDirectListGuard.list_template_guard
+  TemplateMixedGuard.mixed_template_guard TemplateMixedGuard.route TemplateMixedGuard.template_only
+  TemplateNestedStructuralGuard.nested_list_fix_guard LeanTranslate.nested_list_rec_body
   TemplateConversionDeltaHeights.TemplateDeltaHeights.beta_apply
   LeanTranslate.sk_expr_rec LeanTranslate.r_expr_rec LeanAst.expr_rec_wf LeanAst.decl_wf
   TemplateStaged.signature_no_variance TemplateStaged.staged_mask_completed

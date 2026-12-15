@@ -8,6 +8,17 @@ fi
 
 structural=${FAST_CHECKER_STRUCTURAL_GUARD:-0}
 contract=${FAST_CHECKER_CONTRACT_RECURSORS:-$structural}
+lists=${FAST_CHECKER_LIST_ELIMINATION:-0}
+mixed=${FAST_CHECKER_MIXED_GUARD:-off}
+case "$mixed:$lists" in
+  off:*|enforce:1|audit:1) ;;
+  *) echo "Use FAST_CHECKER_MIXED_GUARD=off, or enforce/audit with list elimination enabled" >&2
+     exit 2 ;;
+esac
+if [[ $lists != 0 && ( $lists != 1 || $contract != 1 ) ]]; then
+  echo "List elimination requires structural guarding and contracted recursors" >&2
+  exit 2
+fi
 case "$structural:$contract" in
   0:0|1:0|1:1) ;;
   *) echo "Use 0 or 1 for structural guard and contraction. Contraction requires the guard." >&2
@@ -201,7 +212,7 @@ patch("template_first.ml", [
 PY
 fi
 if [[ $structural == 1 ]]; then
-  python3 "$root/prototype/fast-checker/structural_guard.py" "$contract"
+  python3 "$root/prototype/fast-checker/structural_guard.py" "$contract" "$lists" "$mixed"
 fi
 ulimit -s unlimited
 packages=rocq-runtime.kernel,unix,zarith
@@ -237,7 +248,15 @@ if [[ ${FAST_CHECKER_TESTS:-0} == 1 ]]; then
   ./cache_tests
   python3 "$root/prototype/fast-checker/gcd_tests.py" "$output/fast_checker"
   python3 "$root/prototype/fast-checker/eta_tests.py" "$output/fast_checker"
+  if [[ $lists == 1 ]]; then
+    cp "$root/prototype/fast-checker/list_tests.ml" .
+    ocamlfind ocamlopt -package "$packages" -linkpkg fast_pipeline.cmxa list_tests.ml -o list_tests
+    ./list_tests "$root/tools/lean-template-import/tests/"{NestedMutual,ListFold}.ndjson
+  fi
   if [[ $structural == 1 ]]; then
-    python3 "$root/prototype/fast-checker/guard_tests.py" "$output/fast_checker" "$contract"
+    python3 "$root/prototype/fast-checker/guard_tests.py" "$output/fast_checker" "$contract" "$lists"
+    if [[ $mixed != off ]]; then
+      python3 "$root/prototype/fast-checker/mixed_tests.py" "$output/fast_checker" "$mixed"
+    fi
   fi
 fi
