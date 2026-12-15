@@ -1,0 +1,6 @@
+     = (true, false, true, true, false, true, true, false, true,
+        (true, false, true, true, false, true, true, false, true))
+     : ((((((((bool × bool) × bool) × bool) × bool) × bool) × bool) × bool)
+        × bool)
+       × (((((((bool × bool) × bool) × bool) × bool) × bool) × bool) × bool)
+         × bool

@@ -1,0 +1,7 @@
+     = [("typing", true, true, false, true, true, false, true, true);
+        ("convSpec0", true, true, false, true, true, false, true, true);
+        ("term", true, true, true, true, true, true, true, true)]
+     : list
+         ((((((((string × bool) × bool) × bool) × bool) × bool) × bool)
+           × bool)
+          × bool)

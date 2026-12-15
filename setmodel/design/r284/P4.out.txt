@@ -1,0 +1,11 @@
+     = (661, 661, 10, 0, [],
+        [("(((λ(global_env_ext).λ(context).(… @ …) @ #20) @ #19) @ Cjudgment_0[Up(t_[Up(t[])]),Up(term[]),Coption1[term[]],#12,Coption0[t_[Up(t[])],#8],Coption0[relevance[],((binder_relevance @ Up(…)) @ #18)]])",
+          "((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[…,…,…,…])) @ Cjudgment_0[Up(t_[Up(t[])]),Up(term[]),Coption1[term[]],#12,Coption0[t_[Up(t[])],#8],Coption0[relevance[],((binder_relevance @ Up(…)) @ #18)]])");
+         ("(((λ(global_env_ext).λ(context).(… @ …) @ #18) @ #17) @ Cjudgment_0[Up(t_[Up(t[])]),Up(term[]),Coption1[term[]],#14,Coption0[t_[Up(t[])],#10],Coption0[relevance[],((binder_relevance @ Up(…)) @ #16)]])",
+          "((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[…,…,…,…])) @ Cjudgment_0[Up(t_[Up(t[])]),Up(term[]),Coption1[term[]],#14,Coption0[t_[Up(t[])],#10],Coption0[relevance[],((binder_relevance @ Up(…)) @ #16)]])");
+         ("(((λ(global_env_ext).λ(context).(… @ …) @ #16) @ #15) @ Cjudgment_0[Up(t_[Up(t[])]),Up(term[]),Coption1[term[]],#12,Coption0[t_[Up(t[])],#8],Coption0[relevance[],((binder_relevance @ Up(…)) @ #14)]])",
+          "((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[…,…,…,…])) @ Cjudgment_0[Up(t_[Up(t[])]),Up(term[]),Coption1[term[]],#12,Coption0[t_[Up(t[])],#8],Coption0[relevance[],((binder_relevance @ Up(…)) @ #14)]])");
+         ("(((λ(global_env_ext).λ(context).(… @ …) @ #17) @ #16) @ Cjudgment_0[Up(t_[Up(t[])]),Up(term[]),Coption0[term[],#13],#11,Coption0[t_[Up(t[])],#7],Coption0[relevance[],((binder_relevance @ Up(…)) @ #15)]])",
+          "((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[…,…,…,…])) @ Cjudgment_0[Up(t_[Up(t[])]),Up(term[]),Coption0[term[],#13],#11,Coption0[t_[Up(t[])],#7],Coption0[relevance[],((binder_relevance @ Up(…)) @ #15)]])")])
+     : ((((nat × nat) × nat) × nat) × list string) × list (string × string)
+Finished transaction in 91.34 secs (90.886u,0.438s) (successful)

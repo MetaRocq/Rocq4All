@@ -1,3 +1,17 @@
+**RESUME HERE (run 284, 2026-12-15).** Base 5942a6288 (run 283). **T1 step 1 landed (`vmd` in theories) and step 2 partially (field simulation `vt_sim`, instantiations `vinst_self`/`vinst_full`; `hpart` is semantically false without typed parameters, see R284 note). T1 steps 2-5, T2 (env_model instance) did NOT land: `env_chk = (true,true,_)` is NOT reachable by registering convSpec0 alone** (design/R284-virtual-member.md).
+- Commits (author tabareau, no trailer):
+  - 62908c344 T1 step 1: `theories/Mutual/ModelVirtualMember.v` (`vt`/`vlamp`/`vmd`, generic in `p1`; no β of original redexes; `vmd_fields_okb`). P5 [m]: its fields equal the P4 probe's (661), which pass `tfield_okb` (r283 + P4).
+  - 24c9c8394 T1 step 2a: `vsafe`, Section VSim, `vt_sim` (interp simulation of the field rewrite on the P fibre).
+  - 0bbadc39f T1 step 2b: Section VInst, `vinst_self`, `vinst_full`.
+  - docs.
+- Finding [m] (P7/P8/P9): `vblock_okbT` fails on `typing` and on convSpec0 OUTSIDE the field part, which is all that "228/229" and "661/661" counted:
+  - `qsortsb`: value parameters (`checker_flags`, `global_env_ext`, …) are not sorts.
+  - `qbody_ok`: let-in fields in `type_Case` (typing) and in `conv_Case`/`conv_iota_rel`/`conv_iota_irrel` (convSpec0).
+  - `term` passes all parts.
+- Decision needed: extend the nested-block theory to (1) value parameters (generalise `qsortsb`/`tsat_sorts`) and (2) let-in constructor fields (`QTS`/`qtel_ok`), before or alongside (3) the convSpec0 registration. The next lemma statements are in R284 "Next".
+- Counts are unchanged (no checker change) [i]: typing fields 228/229, term 63/63, 28 registrations, env_chk (true,false,28).
+- Long tests: not run (user request).
+
 **RESUME HERE (run 283, 2026-12-15).** Base 272e9115f (run 282 docs). **T1 (`dargFr`) and T2 (case_branch_typing) landed: the convSpec0 virtual-member block check now rejects 0 of 661 fields [m]. T3 (semantic identity + registration), T4 (env_model) did NOT land.** Counts are unchanged [m]: typing 228/229, term 63/63, 28 registrations; env_chk φ tyenv = (true,false,28) in 110.1 s. Note: design/R283-finish.md.
 - Commits (author tabareau, no trailer):
   - 06a13eba5 T1: `fpinb`/`fpo`/`dargFr` + `dargF_sound_rel` (outer variable pinned at a self-occurrence fibre argument; simulation `fpin_sim_box` to γ = ∅ at `Xsh (γ o) X`). Virtual member 12 → 4.
