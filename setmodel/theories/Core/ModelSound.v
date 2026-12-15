@@ -4591,6 +4591,18 @@ Proof.
   apply (model_sound_par Σ g hg); assumption.
 Qed.
 
+Theorem model_sound_recX :
+  genv_ok g -> const_interp -> decl_facts -> ind_fix_interp ->
+  sound_par Σ g × (forall Γ t T, Σ ⨾ Γ ⊢ t : T -> PtyX Σ g Γ t T).
+Proof.
+  intros hg [] [] []. split.
+  - apply (model_sound_par Σ g hg); assumption.
+  - assert (H : (forall Γ t T, Σ ⨾ Γ ⊢ t : T -> PtyX Σ g Γ t T) ×
+         (forall Γ t u A, Σ ⨾ Γ ⊢ t ≡ u : A -> Pcm Σ g Γ t u A)).
+    { apply (model_sound Σ g hg); assumption. }
+    exact H.1.
+Qed.
+
 End Rec.
 
 End ModelSound.

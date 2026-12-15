@@ -59,3 +59,16 @@ tests/Nested/NestedGenericMaterialCapturesTests.v
 tests/Nested/NestedGenericHeadCapturesTests.v
 tests/Nested/ModelNestedProjectionMutual.v
 tests/Nested/NestedRepeatedSpecializationTests.v
+
+tests/Guard/ModelListCallback.v
+tests/Guard/ModelRecursorFamily.v
+tests/Guard/ModelClosedRecursor.v
+tests/Guard/ModelRoseGuard.v
+tests/Guard/ModelGlobalGuard.v
+tests/Guard/ModelMutualGuard.v
+tests/Guard/ModelMutualGuardTests.v
+tests/Guard/ModelGuardEnvironment.v
+tests/Guard/ModelRosePlan.v
+tests/Guard/ModelClosedRecursorTests.v
+tests/Guard/ModelGlobalGuardTests.v
+tests/Guard/ModelNestedListFixTests.v

@@ -15,6 +15,11 @@ import sys
 LOCAL = {
     "pipeline/Driver.v": "pipeline",
     "pipeline/Inputs.v": "pipeline",
+    "pipeline/RecentIntern.v": "pipeline",
+    "pipeline/RecentInternExtract.v": "pipeline",
+    "pipeline/LNReplayPolicy.v": "pipeline",
+    "pipeline/LNReplayInstances.v": "pipeline",
+    "pipeline/LNReplayExtract.v": "pipeline",
     "pipeline/NatLitRef.v": "natlit-tests",
     "pipeline/NatLitExtract.v": "natlit-tests",
     "pipeline/DeclarationIndexExtract.v": "pipeline",
@@ -34,6 +39,30 @@ EXTERNAL = {
     "tools/lean-arena-pipeline/tests/SortPolyConstraints.v":
         "tools/lean-arena-pipeline/test-sort-specialization.py (external plugin tests)",
     "setmodel/tests/Core/ModelAccessTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelListCallback.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelRecursorFamily.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelClosedRecursor.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelRoseGuard.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelGlobalGuard.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelMutualGuard.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelMutualGuardTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelGuardEnvironment.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelRosePlan.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelClosedRecursorTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelGlobalGuardTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelNestedListFixTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Mutual/ModelBlockNTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",

@@ -454,8 +454,6 @@ Section ObType.
       + now replace (i - (#|l1| + n2)) with (i - #|l1| - n2) by lia.
   Qed.
 
-  Lemma ctx_env_after n l E i : ctx_env n l E (n + i) = E i.
-  Proof. unfold ctx_env. rw (proj2 (Nat.ltb_ge _ _) (Nat.le_add_r n i)). f_equal. lia. Qed.
 
   Lemma tenv_ass T γ bs i : Forall (fun d => d.(decl_body) = None) T -> #|bs| = #|T| ->
     tenv g v T γ bs i ≡ ctx_env #|T| (List.rev bs) γ i.
