@@ -546,7 +546,7 @@ Qed.
 (** A tuple component: accepted by [vP] after the walk, possibly through
     [upaarg]. *)
 Definition tcP (t : term) : bool :=
-  vP kn mdecl cs s0 φ bf cdf cwalk t || vP kn mdecl cs s0 φ bf cdf cwalk (upaarg t).
+  if vP kn mdecl cs s0 φ bf cdf cwalk t then true else vP kn mdecl cs s0 φ bf cdf cwalk (upaarg t).
 Definition tcokb (c : term) : bool :=
   match stepP kn mdecl cs s0 φ bf cdf cwalk tcP c with Some _ => true | None => false end.
 Definition tcd (c : term) : term :=
@@ -659,7 +659,7 @@ Proof.
 Qed.
 
 Definition pqb (args : list term) (u : Instance.t) (PTs : list term) (q : nat) : bool :=
-  dargb kn mdecl cs s0 φ bf cdf (pdom args u PTs q) (nth q args (tRel 0)) ||
+  if dargb kn mdecl cs s0 φ bf cdf (pdom args u PTs q) (nth q args (tRel 0)) then true else
   dargb kn mdecl cs s0 φ bf cdf (pdom args u PTs q) (dal (pdom args u PTs q) (nth q args (tRel 0))).
 
 Definition tupb (t : term) : bool :=
@@ -847,7 +847,7 @@ Proof.
 Qed.
 
 (** ** Fields of the block check: a pair/sigma/container field or a tuple field *)
-Definition tfield_okb (t : term) : bool := vfield_okb kn mdecl cs s0 φ bf cdf cwalk t || tupb t.
+Definition tfield_okb (t : term) : bool := if vfield_okb kn mdecl cs s0 φ bf cdf cwalk t then true else tupb t.
 Definition yA w t : ZFSet :=
   if vfield_okb kn mdecl cs s0 φ bf cdf cwalk t then xA g0 kn mdecl cs G hcs s0 φ bf cdf cwalk w t else tA w t.
 Definition yB w t γ : ZFSet -> ZFSet :=
