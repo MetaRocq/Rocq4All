@@ -1954,7 +1954,7 @@ Qed.
 Theorem block_ctor_mono : ctor_mono_on g0 kn mdecl G.
 Proof.
   destruct block_parts as [? hbo hpa hn ? ? ?].
-  refine (qnested_ctor_mono g0 kn mdecl qGp G hGc (fun w => lvl w s0) qAb qAb_small qB qG block_hacc block_hfs
+  refine (qnested_ctor_mono g0 kn mdecl qGp G hGc (fun w => lvl w s0) qAb qAb_small qB qG (fun w j idecl k cdecl i d pv bs hw hj hk hi _ _ => block_hacc w j idecl k cdecl i d _ hw hj hk hi) block_hfs
     (fun j idecl h => proj1 (forallb_forall _ _) hbo _ (nth_error_In _ _ h)) hg0 block_hinv block_hwa
     _ _ hpa hn block_hGp_in).
   - intros w w' pv h hp i. rw -(block_hinv w w' h). exact (hp i).
@@ -1966,7 +1966,7 @@ Theorem block_small w (hw : G w) j args :
     (block_lfp g0 kn mdecl (subst_instance_valuation (abstract_ind_instance mdecl) w)) j args ∈ 𝕍 (lvl w s0).
 Proof.
   destruct block_parts as [? hbo hpa hn ? ? ?].
-  refine (qnested_lfp_small g0 kn mdecl qGp G hGc (fun w => lvl w s0) qAb qAb_small qB qG block_hacc block_hfs
+  refine (qnested_lfp_small g0 kn mdecl qGp G hGc (fun w => lvl w s0) qAb qAb_small qB qG (fun w j idecl k cdecl i d pv bs hw hj hk hi _ _ => block_hacc w j idecl k cdecl i d _ hw hj hk hi) block_hfs
     (fun j idecl h => proj1 (forallb_forall _ _) hbo _ (nth_error_In _ _ h)) hg0 block_hinv block_hwa
     _ _ hpa hn block_hGp_in w hw j args).
   - intros w1 w' pv h hp i. rw -(block_hinv w1 w' h). exact (hp i).

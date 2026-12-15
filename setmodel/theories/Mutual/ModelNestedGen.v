@@ -415,9 +415,13 @@ Context (G : valuation -> Prop) (hGc : gclosed G).
 Context (nc : valuation -> nat) (Ab : valuation -> ZFSet) (hAb : forall w, G w -> Ab w ∈ 𝕍 (nc w))
   (qB : valuation -> nat -> nat -> nat -> (nat -> ZFSet) -> ZFSet -> ZFSet)
   (qG : valuation -> nat -> nat -> nat -> (nat -> ZFSet) -> ZFSet -> ZFSet -> ZFSet)
-  (hacc : forall w j idecl k cdecl i d γ, G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
+  (* Run 286: only at the environments of a constructor's fields — the
+     parameters [pv] pass the guard [Gp], [bs] are the earlier fields. *)
+  (hacc : forall w j idecl k cdecl i d pv bs, G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
      nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
-     AC.AccR (nc w) (fun X => Qop w X γ d.(decl_type)) (Ab w) (qB w j k i γ) (qG w j k i γ)).
+     Gp w pv -> #|bs| = i ->
+     AC.AccR (nc w) (fun X => Qop w X (pushl bs (pushl pv junk)) d.(decl_type)) (Ab w)
+       (qB w j k i (pushl bs (pushl pv junk))) (qG w j k i (pushl bs (pushl pv junk)))).
 
 Fixpoint QTB (w : valuation) (j k i : nat) (γ : nat -> ZFSet) (T : list context_decl) (x : ZFSet) : ZFSet :=
   match T with
@@ -431,16 +435,23 @@ Fixpoint QTg (w : valuation) (j k i : nat) (γ : nat -> ZFSet) (T : list context
   | d :: T => AC.pick (pfst p) (qG w j k i γ (pfst x) (psnd p)) (QTg w j k (S i) (scons (pfst x) γ) T (psnd x) (psnd p))
   end.
 
-Lemma QTS_acc w (hw : G w) j idecl k cdecl Q (hj : nth_error mdecl.(ind_bodies) j = Some idecl)
-  (hk : nth_error idecl.(ind_ctors) k = Some cdecl) T : forall i γ,
+Lemma QTS_acc w (hw : G w) j idecl k cdecl Q pv (hp : Gp w pv) (hj : nth_error mdecl.(ind_bodies) j = Some idecl)
+  (hk : nth_error idecl.(ind_ctors) k = Some cdecl) T : forall i bs, #|bs| = i ->
   (forall i' d, nth_error T i' = Some d -> nth_error (zt cdecl) (i + i') = Some d) ->
-  AC.AccR (nc w) (fun X => QTS w X Q γ T) (AbigA (Ab w) #|T|) (QTB w j k i γ T) (QTg w j k i γ T).
+  AC.AccR (nc w) (fun X => QTS w X Q (pushl bs (pushl pv junk)) T) (AbigA (Ab w) #|T|)
+    (QTB w j k i (pushl bs (pushl pv junk)) T) (QTg w j k i (pushl bs (pushl pv junk)) T).
 Proof.
-  induction T as [|d T IH]; cbn; intros i γ hT.
+  induction T as [|d T IH]; cbn; intros i bs hl hT.
   - exact (acc_guard _ (fun _ => setSingl ∅) _ _ _ _ (AC.acc_const _ _)).
-  - refine (AC.acc_sigma _ _ (Ab w) _ _ _ (AbigA (Ab w) #|T|) _ _ _ (fun a => IH (S i) (scons a γ) _)).
-    + apply (hacc w j idecl k cdecl i d γ hw hj hk). rewrite <- (Nat.add_0_r i). exact (hT 0 d eq_refl).
-    + intros i' d' h. replace (S i + i') with (i + S i') by lia. exact (hT (S i') d' h).
+  - have hT' : forall i' d', nth_error T i' = Some d' -> nth_error (zt cdecl) (S i + i') = Some d'.
+    { intros i' d' h. replace (S i + i') with (i + S i') by lia. exact (hT (S i') d' h). }
+    have hls : forall a, #|bs ++ [a]| = S i.
+    { intros a. rewrite length_app hl. simpl. lia. }
+    refine (AC.acc_sigma _ _ (Ab w) _ _ _ (AbigA (Ab w) #|T|) _ _ _
+      (fun a => match qpushl_snoc bs a (pushl pv junk) in _ = γ
+         return AC.AccR (nc w) (fun X => QTS w X Q γ T) (AbigA (Ab w) #|T|) (QTB w j k (S i) γ T) (QTg w j k (S i) γ T)
+         with eq_refl => IH (S i) (bs ++ [a]) (hls a) hT' end)).
+    apply (hacc w j idecl k cdecl i d pv bs hw hj hk); [|exact hp|exact hl]. rewrite <- (Nat.add_0_r i). exact (hT 0 d eq_refl).
 Qed.
 
 Definition QB (w : valuation) (c x : ZFSet) : ZFSet :=
@@ -468,8 +479,8 @@ Proof.
     (fun k cdecl => QTg w j k 0 (pushl (firstn np (qargs c cdecl)) junk) (zt cdecl)) _).
   intros k cdecl hk.
   refine (acc_widen _ _ _ _ _ _ (AbigA_le _ _ _ (Nat.le_trans _ _ _ (zt_le cdecl) (Dm_ge mdecl j idecl k cdecl hj hk))) _).
-  unfold QCT. apply (acc_guard _ (fun X => QTS w X _ _ (zt cdecl))).
-  apply (QTS_acc w hw j idecl k cdecl _ hj hk (zt cdecl) 0). intros i' d h. exact h.
+  unfold QCT. apply (acc_guardP _ (fun X => QTS w X _ _ (zt cdecl))). intros [_ hp].
+  apply (QTS_acc w hw j idecl k cdecl _ _ hp hj hk (zt cdecl) 0 [] eq_refl). intros i' d h. exact h.
 Qed.
 
 (** *** Smallness *)
@@ -669,35 +680,36 @@ Proof. intros j args x hx. exact (transpS (fun Z => x ∈ Z) (QT_wa w _) hx). Qe
 Lemma QB_h2 w : forall j args x, x ∈ QNT w (AC.fcode j args) -> QB_fam (wa w) j args x.
 Proof. intros j args x hx. exact (transpS (fun Z => x ∈ Z) (sym (QT_wa w _)) hx). Qed.
 
-Lemma interp_monoQ R R' w j idecl k cdecl i d γ K : G w ->
+Lemma interp_monoQ R R' w j idecl k cdecl i d pv bs K : G w -> Gp w pv -> #|bs| = i ->
   nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
   nth_error (zt cdecl) i = Some d -> qfld K d.(decl_type) = true ->
   vfam_le_on G R R' -> vfam_le_on G R' QB_fam ->
-  interp (gV g0 kn mdecl R) w γ d.(decl_type) ⊂ interp (gV g0 kn mdecl R') w γ d.(decl_type).
+  interp (gV g0 kn mdecl R) w (pushl bs (pushl pv junk)) d.(decl_type) ⊂ interp (gV g0 kn mdecl R') w (pushl bs (pushl pv junk)) d.(decl_type).
 Proof.
-  intros hw hj hk hi hf hRR hRB.
+  intros hw hp hl hj hk hi hf hRR hRB. set γ := pushl bs (pushl pv junk).
   have hwa : G (wa w) := proj2 hGc ai w hw.
   have hRR' := fun j0 a x h => hRR (wa w) j0 a x hwa h.
   have hRB1 := fun j0 a x h => hRB (wa w) j0 a x hwa h.
   have hRB' := fun j0 a x h => hRB1 j0 a x (hRR' j0 a x h).
   refine (transpS (fun A => A ⊂ _) (sym (field_eq R (XR w R) w γ K _ (XR_h1 R w hRB') (XR_h2 R w) hf)) _).
   refine (transpS (fun A => _ ⊂ A) (sym (field_eq R' (XR w R') w γ K _ (XR_h1 R' w hRB1) (XR_h2 R' w) hf)) _).
-  exact (AC.AccR_mono (nc w) _ _ _ _ (hacc w j idecl k cdecl i d γ hw hj hk hi) _ _
+  exact (AC.AccR_mono (nc w) _ _ _ _ (hacc w j idecl k cdecl i d pv bs hw hj hk hi hp hl) _ _
     (XR_small w hw R) (XR_small w hw R') (XR_tle w R R' hRR')).
 Qed.
 
 Lemma tsat_monoQ R R' w j idecl k cdecl (hj : nth_error mdecl.(ind_bodies) j = Some idecl)
-  (hk : nth_error idecl.(ind_ctors) k = Some cdecl) (hw : G w) T : forall i K γ bs,
+  (hk : nth_error idecl.(ind_ctors) k = Some cdecl) (hw : G w) pv (hp : Gp w pv) T : forall i K bs0 bs, #|bs0| = i ->
   (forall i' d, nth_error T i' = Some d -> nth_error (zt cdecl) (i + i') = Some d) ->
   qtel_ok K T = true -> vfam_le_on G R R' -> vfam_le_on G R' QB_fam ->
-  tsat (gV g0 kn mdecl R) w T γ bs -> tsat (gV g0 kn mdecl R') w T γ bs.
+  tsat (gV g0 kn mdecl R) w T (pushl bs0 (pushl pv junk)) bs -> tsat (gV g0 kn mdecl R') w T (pushl bs0 (pushl pv junk)) bs.
 Proof.
-  induction T as [|d T IH]; cbn; intros i K γ bs hT hok hR hRB hs; [exact ttS|].
+  induction T as [|d T IH]; cbn; intros i K bs0 bs hl hT hok hR hRB hs; [exact ttS|].
   destruct (decl_body d); [discriminate|]. apply andb_prop in hok. destruct hok as [hf hok].
   destruct hs as [hb hs]. split.
-  - refine (interp_monoQ R R' w j idecl k cdecl i d γ K hw hj hk _ hf hR hRB _ hb).
+  - refine (interp_monoQ R R' w j idecl k cdecl i d pv bs0 K hw hp hl hj hk _ hf hR hRB _ hb).
     rewrite <- (Nat.add_0_r i). exact (hT 0 d eq_refl).
-  - refine (IH (S i) (S K) _ _ _ hok hR hRB hs). intros i' d' h.
+  - rewrite <- qpushl_snoc in hs |- *.
+    refine (IH (S i) (S K) (bs0 ++ [hd ∅ bs]) _ _ _ hok hR hRB hs); [rewrite length_app hl /=; lia|]. intros i' d' h.
     replace (S i + i') with (i + S i') by lia. exact (hT (S i') d' h).
 Qed.
 
@@ -787,7 +799,8 @@ Qed.
 
 Lemma QB_below : ctor_mono_below_on g0 kn mdecl G QB_fam.
 Proof.
-  intros R R' w j idecl pv iv k bs hw hR hRB hj hpv _ hfit. unfold ctor_fits in hfit |- *.
+  intros R R' w j idecl pv iv k bs hw hR hRB hj hpv hpt hfit. unfold ctor_fits in hfit |- *.
+  have hpl' : #|pv| = np by exact hpv.
   destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk; [|destruct hfit].
   destruct hfit as [hl [hs hi]]. destruct (ctor_okQ j idecl k cdecl hj hk) as [_ [hT hci]].
   have hpl : #|pv| = #|ptel mdecl| by (rewrite ptel_len; exact hpv).
@@ -796,7 +809,7 @@ Proof.
   - unfold penv in hs |- *. rewrite (qtenv_ass _ _ (ptel mdecl) junk pv ptel_ass hpl) in hs.
     rewrite (qtenv_ass _ _ (ptel mdecl) junk pv ptel_ass hpl).
     apply (sndS (zt_tsat _ _ cdecl _ bs)). apply (fstS (zt_tsat _ _ cdecl _ bs)) in hs.
-    exact (tsat_monoQ R R' w j idecl k cdecl hj hk hw (zt cdecl) 0 np _ bs (fun i' d h => h) hT hR hRB hs).
+    exact (tsat_monoQ R R' w j idecl k cdecl hj hk hw pv (hGp_in R w pv hw hpl' hpt) (zt cdecl) 0 np [] bs eq_refl (fun i' d h => h) hT hR hRB hs).
   - refine (trans _ hi).
     exact (trans (cind_eqQ R' w cdecl pv bs hpl (qtel_ass _ _ hT) hca hci)
                  (sym (cind_eqQ R w cdecl pv bs hpl (qtel_ass _ _ hT) hca hci))).
