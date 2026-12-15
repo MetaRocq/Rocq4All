@@ -159,7 +159,14 @@ Extract Constant TemplateStaged.staged_whnf_graph =>
 
 (** Resolved Lean names are immutable. Share only a key computed by the Rocq
     reference renderer; [name_key_shared] requires that equality as a proof. *)
-From MetaRocq.Export Require LeanTranslate.
+From MetaRocq.Export Require LeanTranslate LeanNorm LeanQuotient.
+(** The translation-local table can reuse a rendered key across different
+    allocations of the same sequence of exact string and numeric components. *)
+Lemma reuse_name_key a b key :
+  LeanQuotient.name_eqb a b = true ->
+  key = LeanTranslate.name_key_reference a ->
+  key = LeanTranslate.name_key_reference b.
+Proof. intros E. apply LeanNorm.name_eqb_eq in E. now subst. Qed.
 Extract Constant LeanTranslate.name_key_shared => "Lean_name_key_cache.share".
 (** A finite map is immutable. Index only the reference lookup of the same
     map object; [kername_find_shared] requires that equality as a proof. *)

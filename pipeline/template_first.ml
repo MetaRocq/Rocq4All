@@ -28,7 +28,7 @@ let prepare source =
   | Some (IDecline msg) -> Error (CheckDeclined msg)
   | Some (IOk prepared) -> Ok prepared
 
-let translate ?on_declaration started declarations groups skeletons =
+let translate_scoped ?on_declaration started declarations groups skeletons =
   let program =
     Driver.template_first_translation_program
       (symbol_table declarations) skeletons groups
@@ -56,6 +56,10 @@ let translate ?on_declaration started declarations groups skeletons =
         loop count next rest
   in
   Lean_done_index.with_scope (fun () -> loop 0 st_init declarations)
+
+let translate ?on_declaration started declarations groups skeletons =
+  Lean_name_key_cache.with_scope (fun () ->
+    translate_scoped ?on_declaration started declarations groups skeletons)
 
 let import_lean started (declarations, groups, skeletons) =
   let source_count = Stdlib.List.length declarations in

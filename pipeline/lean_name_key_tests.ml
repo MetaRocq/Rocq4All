@@ -87,3 +87,30 @@ let () =
     check (Lean_done_index.add missing latest));
   check empty;
   Printf.printf "PASS completed-name index (persistent roots, paths, duplicates and nested scope restoration)\n%!"
+
+let () =
+  let mode = Sys.getenv_opt "ROCQ4ALL_LEAN_NAMES" in
+  let expected = if mode = Some "check" then 2 else 1 in
+  let calls = ref 0 in
+  let get n = Lean_name_key_cache.share n (fun () -> incr calls; reference n) in
+  let name bytes = [LeanQuotient.NStr bytes; LeanQuotient.NNum (NatLit.to_N Z.one)] in
+  let a = name (Byte_string.of_string "A\000B") and b = name (cons "A\000B") in
+  if mode <> Some "0" then begin
+    Lean_name_key_cache.with_scope (fun () ->
+      let first = get a in
+      assert (first == get b && !calls = expected);
+      (try Lean_name_key_cache.with_scope (fun () ->
+         ignore (get a); raise Exit) with Exit -> ());
+      assert (first == get b && !calls = 2 * expected);
+      let before = !calls in
+      (try ignore (Lean_name_key_cache.share [] (fun () -> raise Exit)) with Exit -> ());
+      ignore (get []); assert (!calls = before + 1);
+      let string = [LeanQuotient.NStr (Byte_string.of_string "1")] in
+      let number = [LeanQuotient.NNum (NatLit.to_N Z.one)] in
+      ignore (get string); ignore (get number);
+      assert (!calls = before + 3));
+    let before = !calls in
+    Lean_name_key_cache.with_scope (fun () -> ignore (get a));
+    assert (!calls = before + 1)
+  end;
+  Printf.printf "PASS translation name sharing and scope restoration\n%!"
