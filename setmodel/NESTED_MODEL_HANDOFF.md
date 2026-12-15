@@ -1,3 +1,12 @@
+**RESUME HERE (run 286, 2026-12-15).** Base 5790fd630. Commits: b9978f7ff (vt keeps partial
+spines as redexes, `hpart` dropped, `vinst_bare` proved), da6a0ea1d (`QΦ_acc` field hypothesis `hacc` only at
+guarded constructor environments; `acc_guardP`), plus this docs commit. Measurements [m]: `vblock_okb convSpec0 = true`
+(77.5 s); `vmd kn 2 convSpec0`: 646/650 fields accepted, the failures are the 4 `ctx_inst ((λΣ..) Σ)` redexes (516 s).
+NOT landed: redex acceptance (it needs the parameter-typing guard; see `design/R286-redex-guard.md`, "Next"), the block
+identity, the nest_join_acc transport, the registration entry, the env_model capstone. `env_chk φ tyenv` is unchanged
+(true,false,28) [i] (checker semantics of the typing path untouched). Verification [m]: make -j8 = 0, real-all -q = 0.
+Not run: make tests, PA/layer checks, perf rounds, long tests.
+
 **RESUME HERE (run 285, 2026-12-15).** Base 885101f15 (run 284). **T1 (value parameters) and T2 (let-in constructor fields) landed. `typing` and convSpec0 now pass every part of `vblock_okbT` outside the fields [m]. T3 (convSpec0 registration) was not started.**
 - Commits (author tabareau, no trailer):
   - c193b0497 T1: `psmallb` in ModelTupleField replaces `qsortsb` in `vblock_okbT`. A parameter is accepted if it is a sort, or a kn-free type passing `tfield_okb`, or a Π-telescope of those (`pi_subgb`) whose leaf sort is ≤ s0 by `lvl_leb` or `lvl_leqcb φ`. Soundness comes from `pfsb_sound`/`psmallb_sound` and `tsat_sortsg`. `hGp_in`/`block_hGp_in`/`vblock_hGp_in` gain a `G w` hypothesis.

@@ -1,0 +1,4 @@
+     = true
+     : bool
+Finished transaction in 77.546 secs (77.139u,0.394s) (successful)
+timeout ${2:-900} rocq c $FL -R tests-long "" tests-long/R286$1.v  86.91s user 1.81s system 99% cpu 1:28.74 total
