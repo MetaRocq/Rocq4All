@@ -88,6 +88,46 @@ with vargs (k : nat) (t : term) {struct t} : list term :=
   match t with tApp _ _ _ _ _ f a => vargs k f ++ [vt k a] | _ => [] end.
 End VT.
 
+(** ** The fragment on which [vt] preserves the interpretation
+
+    [vsafe] follows [vt]: the parameter's full spines and bare
+    occurrences are replaced; a partial spine must satisfy [pok] (the
+    domain side condition, discharged by the instance); every
+    self-occurrence is [tInd (kn, 0)] with the parameter itself at
+    [p1]; a subterm [vt] leaves alone mentions neither the block nor
+    the parameter. *)
+Fixpoint sargs (t : term) : list term :=
+  match t with tApp _ _ _ _ _ f a => sargs f ++ [a] | _ => [] end.
+
+Section VS.
+Context (kn : kername) (p1 : nat) (m o : nat) (pok : nat -> list term -> bool).
+
+Fixpoint vsafe (k : nat) (t : term) {struct t} : bool :=
+  match t with
+  | tRel _ => true
+  | tApp _ _ sB _ _ f a =>
+    match shead t with
+    | Some (r, n) =>
+      if (r =? k + o) && (n <=? m) then (if n =? m then vsafes k f && vsafe k a else pok k (sargs t))
+      else vsafe k f && vsafe k a
+    | None => vsafe k f && vsafe k a
+    end
+  | tUpA _ _ f => vsafe k f
+  | tUp _ _ A => vsafe k A
+  | tLambda _ _ _ T _ M => vsafe k T && vsafe (S k) M
+  | tProd _ _ _ A B => vsafe k A && vsafe (S k) B
+  | tInd ind _ args =>
+    if inductive_mind ind == kn
+    then (inductive_ind ind == 0) && (nth_error args p1 == Some (tRel (k + o)))
+         && forallb id (mapi (fun i a => (i == p1) || vsafe k a) args)
+    else forallb (vsafe k) args
+  | tConstruct _ _ _ args => forallb (vsafe k) args
+  | x => no_ind_occ kn x && noccur_between (k + o) 1 x
+  end
+with vsafes (k : nat) (t : term) {struct t} : bool :=
+  match t with tApp _ _ _ _ _ f a => vsafes k f && vsafe k a | _ => true end.
+End VS.
+
 (** The field transform at depth [k] (parameters and earlier fields). *)
 Definition vfld kn p1 md (k : nat) (T : term) : term :=
   let PT := vptype p1 md in
@@ -115,5 +155,179 @@ Include ModelTupleField.ModelTupleField Z C.
 Definition vmd_fields_okb kn p1 mdecl cs φ bf cdf cwalk : bool :=
   let md := vmd kn p1 mdecl in let s0 := blk_sort md in
   forallb (tfield_okb kn md cs s0 φ bf cdf cwalk (tyf0 kn md cs s0 φ bf cdf cwalk)) (allfields md).
+
+(** ** [vt] preserves the interpretation (run 284, T1 step 2)
+
+    Two interpretations [gA] (the block, its parameter read in [γ] as the
+    graph [Fg]) and [gB] (the virtual-member block, the parameter read in
+    [γ'] as a fixed [D]) that agree off the block, and whose
+    self-occurrences and virtual member agree as stated by [hself],
+    [hbare], [hfull], [hpart], interpret a field and its transform alike. *)
+Section VSim.
+Context (kn : kername) (p1 : nat) (vlp : nat -> list term -> term) (m o : nat) (pok : nat -> list term -> bool).
+Context (gA gB : genv) (w : valuation) (Fg D : ZFSet).
+Context (hc : forall c u v, gA.(g_const) c u v ≡ gB.(g_const) c u v)
+        (hg : genv_agree (fun c => negb (kn == c)) gA gB)
+        (hctor : forall ind k u v args, gA.(g_ctor) ind k u v args ≡ gB.(g_ctor) ind k u v args).
+
+Definition setq (l : list ZFSet) : list ZFSet := mapi (fun i x => if i == p1 then D else x) l.
+
+Definition Rk (k : nat) (γ γ' : nat -> ZFSet) : SProp :=
+  γ (k + o) ≡ Fg ∧ γ' (k + o) ≡ D ∧ (forall i, i <> k + o -> γ i ≡ γ' i).
+
+Context (hself : forall u l, nth p1 l ∅ ≡ Fg ->
+           gA.(g_ind) (mkInd kn 0) u w l ≡ gB.(g_ind) (mkInd kn 0) u w (setq l))
+        (hbare : forall γ', interp gB w γ' (vlp m []) ≡ Fg)
+        (hfull : forall γ' args, #|args| = m -> interp gB w γ' (vlp 0 args) ≡ appN Fg (map (interp gB w γ') args))
+        (hpart : forall k γ γ' n args, Rk k γ γ' -> 0 < n -> n < m -> #|args| = n -> pok k args ->
+           interp gB w γ' (vlp (m - n) (map (vt kn p1 vlp m o k) args)) ≡ appN Fg (map (interp gA w γ) args)).
+
+Lemma Rk_up k γ γ' a : Rk k γ γ' -> Rk (S k) (scons a γ) (scons a γ').
+Proof.
+  intros [h1 [h2 h3]]. split; [exact h1|split; [exact h2|]].
+  intros [|i] hi; [reflexivity|]. apply h3. lia.
+Qed.
+
+Lemma vargs_sargs k t : vargs kn p1 vlp m o k t = map (vt kn p1 vlp m o k) (sargs t).
+Proof. induction t; cbn; try reflexivity. rewrite IHt3 map_app. reflexivity. Qed.
+
+Lemma appN_congv F F' l : F ≡ F' -> appN F l ≡ appN F' l.
+Proof. induction l in F, F' |- *; cbn; intros e; [exact e|apply IHl; exact (fequal2 app e (eqS_refl _))]. Qed.
+
+Lemma shead_spine g γ t r n : shead t = Some (r, n) ->
+  #|sargs t| = n /\ Box (interp g w γ t ≡ appN (γ r) (map (interp g w γ) (sargs t))).
+Proof.
+  induction t in r, n |- *; cbn; try discriminate.
+  - intros [= <- <-]. split; [reflexivity|constructor; reflexivity].
+  - match goal with |- context [Sort.is_propositional ?s] => destruct (Sort.is_propositional s) eqn:hs end; [discriminate|].
+    destruct (shead t3) as [[r' n']|] eqn:h; cbn; [|discriminate]. intros [= <- <-].
+    destruct (IHt3 _ _ eq_refl) as [hl [e]]. rewrite length_app hl /=. split; [lia|].
+    constructor. rewrite map_app appN_snoc. exact (fequal2 app e (eqS_refl _)).
+Qed.
+
+Lemma vdef k γ γ' t : Rk k γ γ' -> no_ind_occ kn t -> noccur_between (k + o) 1 t ->
+  interp gA w γ t ≡ interp gB w γ' t.
+Proof.
+  intros [_ [_ h3]] hk hn.
+  refine (trans (interp_noccur gA w t (fun i => i =? k + o) γ γ' _ _) (interp_genv_noocc gA gB w t γ' kn hc hg hk)).
+  - intros i hi. apply Nat.eqb_eq in hi. subst i. exact hn.
+  - intros i hi. apply h3. now apply Nat.eqb_neq.
+Qed.
+
+Lemma vsafe_app k n sA sB A B f a : vsafe kn p1 m o pok k (tApp n sA sB A B f a) =
+  match shead (tApp n sA sB A B f a) with
+  | Some (r, n0) => if (r =? k + o) && (n0 <=? m)
+      then (if n0 =? m then vsafes kn p1 m o pok k f && vsafe kn p1 m o pok k a else pok k (sargs (tApp n sA sB A B f a)))
+      else vsafe kn p1 m o pok k f && vsafe kn p1 m o pok k a
+  | None => vsafe kn p1 m o pok k f && vsafe kn p1 m o pok k a end.
+Proof. reflexivity. Qed.
+
+Lemma vt_app k n sA sB A B f a : vt kn p1 vlp m o k (tApp n sA sB A B f a) =
+  match shead (tApp n sA sB A B f a) with
+  | Some (r, n0) => if (r =? k + o) && (n0 <=? m)
+      then vlp (m - n0) (vargs kn p1 vlp m o k f ++ [vt kn p1 vlp m o k a])
+      else tApp n sA sB (vt kn p1 vlp m o k A) (vt kn p1 vlp m o (S k) B) (vt kn p1 vlp m o k f) (vt kn p1 vlp m o k a)
+  | None => tApp n sA sB (vt kn p1 vlp m o k A) (vt kn p1 vlp m o (S k) B) (vt kn p1 vlp m o k f) (vt kn p1 vlp m o k a) end.
+Proof. reflexivity. Qed.
+
+Lemma vslot_list k γ γ' (hR : Rk k γ γ') args j :
+  All (fun t => Box (vsafe kn p1 m o pok k t -> interp gA w γ t ≡ interp gB w γ' (vt kn p1 vlp m o k t))) args ->
+  forallb id (mapi_rec (fun i a => (i == p1) || vsafe kn p1 m o pok k a) args j) ->
+  (j <= p1 -> nth_error args (p1 - j) = Some (tRel (k + o))) ->
+  mapi_rec (fun i x => if i == p1 then D else x) (map (interp gA w γ) args) j
+  ≡ map (interp gB w γ') (mapi_rec (fun i a => if (i == p1) && match a with tRel n => n == k + o | _ => false end
+       then a else vt kn p1 vlp m o k a) args j).
+Proof.
+  destruct hR as [h1 [h2 h3]].
+  intros hA. induction hA as [|a l [ha] _ IH] in j |- *; cbn; [reflexivity|]. intros hb hn.
+  apply andb_prop in hb as [hb hbs].
+  destruct (j == p1) eqn:hj.
+  - apply eqb_eq in hj. subst j. rewrite Nat.sub_diag in hn. cbn in hn. specialize (hn (le_n _)). injection hn as ->.
+    rewrite eqb_refl. cbn. refine (fequal2 cons (sym h2) (IH _ hbs _)).
+    intros hle. lia.
+  - cbn in hb |- *. refine (fequal2 cons (ha hb) (IH _ hbs _)).
+    intros hle. have hne : j <> p1 by (intros ->; rewrite eqb_refl in hj; discriminate).
+    have e : p1 - j = S (p1 - S j) by lia. rewrite e in hn. exact (hn ltac:(lia)).
+Qed.
+
+Lemma vt_sim_box t : Box (forall k γ γ', Rk k γ γ' ->
+  (vsafe kn p1 m o pok k t -> interp gA w γ t ≡ interp gB w γ' (vt kn p1 vlp m o k t)) ∧
+  (vsafes kn p1 m o pok k t -> map (interp gA w γ) (sargs t) ≡ map (interp gB w γ') (vargs kn p1 vlp m o k t))).
+Proof.
+  induction t using term_forall_list_ind; constructor; intros k γ γ' hR; split.
+  all: try (match goal with |- context [vt _ _ _ _ _ _ (tApp _ _ _ _ _ _ _)] => fail 1 | _ => cbn [vsafe vsafes sargs vargs vt] end).
+  all: try solve [intros _; reflexivity].
+  all: try solve [intros h; apply andb_prop in h as [h1 h2]; exact (vdef k γ γ' _ hR h1 h2)].
+  - (* tRel *) intros _. destruct hR as [e1 [e2 e3]]. destruct (n =? k + o) eqn:hn.
+    + apply Nat.eqb_eq in hn. subst n. cbn [interp]. exact (trans e1 (sym (hbare γ'))).
+    + cbn [interp]. apply e3. now apply Nat.eqb_neq.
+  - (* tProd *) intros h. apply andb_prop in h as [h1 h2]. destruct IHt1 as [IH1], IHt2 as [IH2].
+    destruct (IH1 k γ γ' hR) as [e1 _]. cbn [interp].
+    assert (hB : forall a, interp gA w (scons a γ) t2 ≡ interp gB w (scons a γ') (vt kn p1 vlp m o (S k) t2)).
+    { intros a. destruct (IH2 (S k) _ _ (Rk_up k γ γ' a hR)) as [e2 _]. exact (e2 h2). }
+    destruct Sort.is_propositional.
+    + apply propPi_ext; [exact (e1 h1)|intros a _; apply hB].
+    + apply setPi_ext; [exact (e1 h1)|intros a _; apply hB].
+  - (* tLambda *) intros h. apply andb_prop in h as [h1 h2]. destruct IHt1 as [IH1], IHt3 as [IH3].
+    destruct (IH1 k γ γ' hR) as [e1 _]. cbn [interp].
+    destruct Sort.is_propositional; [reflexivity|].
+    apply lam_ext; [exact (e1 h1)|]. intros a _.
+    destruct (IH3 (S k) _ _ (Rk_up k γ γ' a hR)) as [e3 _]. exact (e3 h2).
+  - (* tApp *) rewrite vsafe_app vt_app. destruct IHt3 as [IH3], IHt4 as [IH4].
+    destruct (IH3 k γ γ' hR) as [e3 s3]. destruct (IH4 k γ γ' hR) as [e4 _].
+    assert (hcong : vsafe kn p1 m o pok k t3 && vsafe kn p1 m o pok k t4 ->
+      interp gA w γ (tApp n sA sB t1 t2 t3 t4) ≡ interp gB w γ' (tApp n sA sB (vt kn p1 vlp m o k t1) (vt kn p1 vlp m o (S k) t2) (vt kn p1 vlp m o k t3) (vt kn p1 vlp m o k t4))).
+    { intros h. apply andb_prop in h as [h3 h4]. cbn [interp].
+      destruct Sort.is_propositional; [reflexivity|exact (fequal2 app (e3 h3) (e4 h4))]. }
+    destruct (shead (tApp n sA sB t1 t2 t3 t4)) as [[r n0]|] eqn:hs; [|exact hcong].
+    destruct ((r =? k + o) && (n0 <=? m)) eqn:hrm; [|exact hcong].
+    apply andb_prop in hrm as [hr hn0]. apply Nat.eqb_eq in hr. apply Nat.leb_le in hn0. subst r.
+    destruct (shead_spine gA γ _ _ _ hs) as [hl [eL]].
+    assert (hγ : γ (k + o) ≡ Fg) by (destruct hR as [x _]; exact x).
+    have hpos : 0 < n0 by (cbn [sargs] in hl; rewrite length_app in hl; cbn in hl; lia).
+    destruct (n0 =? m) eqn:hnm.
+    + apply Nat.eqb_eq in hnm. rewrite hnm in hl |- *. rewrite Nat.sub_diag. intros h. apply andb_prop in h as [h3 h4].
+      have hlen : #|vargs kn p1 vlp m o k t3 ++ [vt kn p1 vlp m o k t4]| = m
+        by (cbn [sargs] in hl; rewrite vargs_sargs length_app length_map; rewrite length_app in hl; exact hl).
+      refine (trans eL (trans (appN_congv _ _ _ hγ) (sym (trans (hfull γ' _ hlen) _)))).
+      apply fequal. cbn [sargs]. rewrite !map_app.
+      exact (sym (fequal2 (fun a b => a ++ b) (s3 h3) (fequal (fun x => [x]) (e4 h4)))).
+    + apply Nat.eqb_neq in hnm. intros h.
+      have hp := hpart k γ γ' n0 (sargs (tApp n sA sB t1 t2 t3 t4)) hR hpos ltac:(lia) hl h.
+      cbn [sargs] in hp. rewrite map_app -(vargs_sargs k t3) in hp. cbn [map] in hp.
+      refine (trans eL (trans (appN_congv _ _ _ hγ) (sym hp))).
+  - (* tApp spine *) intros h. apply andb_prop in h as [h3 h4]. destruct IHt3 as [IH3], IHt4 as [IH4].
+    destruct (IH3 k γ γ' hR) as [_ s3]. destruct (IH4 k γ γ' hR) as [e4 _].
+    rewrite !map_app. exact (fequal2 (fun a b => a ++ b) (s3 h3) (fequal (fun x => [x]) (e4 h4))).
+  - (* tInd *) intros h. cbn [interp]. destruct (inductive_mind i == kn) eqn:hk.
+    + apply andb_prop in h as [h hb]. apply andb_prop in h as [hi hn].
+      rewrite hi. cbn [andb].
+      destruct i as [mi ii]. cbn in hk, hi. apply eqb_eq in hk, hi. subst mi ii.
+      apply eqb_eq in hn.
+      assert (hnth : nth p1 (map (interp gA w γ) args) ∅ ≡ Fg).
+      { rewrite (nth_error_nth _ _ _ (map_nth_error (interp gA w γ) _ _ hn)). destruct hR as [x _]. exact x. }
+      refine (trans (hself u _ hnth) (fequal _ _)).
+      unfold setq, mapi. refine (vslot_list k γ γ' hR args 0 _ hb _).
+      * refine (All_impl X _). intros t [ht]. constructor. intros hv. destruct (ht k γ γ' hR) as [x _]. exact (x hv).
+      * intros _. rewrite Nat.sub_0_r. exact hn.
+    + have hk' : (kn == inductive_mind i) = false.
+      { destruct (kn == inductive_mind i) eqn:e; [|reflexivity]. apply eqb_eq in e. rewrite e eqb_refl in hk. discriminate. }
+      rewrite andb_false_l. destruct hg as [_ [hgi _]].
+      refine (trans (hgi i u w _ ltac:(now rewrite hk')) (fequal _ _)). rewrite map_map.
+      refine (map_eqS_fb _ _ _ _ _ h). refine (All_impl X _). intros t [ht]. constructor. intros hv.
+      destruct (ht k γ γ' hR) as [x _]. exact (x hv).
+  - (* tConstruct *) intros h. cbn [interp]. refine (trans (hctor _ _ _ _ _) (fequal _ _)). rewrite map_map.
+    refine (map_eqS_fb _ _ _ _ _ h). refine (All_impl X _). intros t [ht]. constructor. intros hv.
+    destruct (ht k γ γ' hR) as [x _]. exact (x hv).
+  - (* tUp *) intros h. destruct IHt as [IH]. destruct (IH k γ γ' hR) as [e _]. exact (e h).
+  - (* tUpA *) intros h. destruct IHt2 as [IH]. destruct (IH k γ γ' hR) as [e _].
+    destruct (phd (k + o) t2); exact (e h).
+Qed.
+
+Lemma vt_sim k γ γ' t : Rk k γ γ' -> vsafe kn p1 m o pok k t ->
+  interp gA w γ t ≡ interp gB w γ' (vt kn p1 vlp m o k t).
+Proof. intros hR. destruct (vt_sim_box t) as [h]. destruct (h k γ γ' hR) as [x _]. exact x. Qed.
+
+End VSim.
 
 End ModelVirtualMember.
