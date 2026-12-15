@@ -349,7 +349,7 @@ Proof. destruct j as [|j]; [|destruct j; discriminate]. intros [= <-]. vm_comput
 Theorem t_hmono : ctor_mono t_g0 t_kn t_mdecl.
 Proof.
   exact (ctor_mono_of_on_true _ _ _ (qnested_ctor_mono t_g0 t_kn t_mdecl (fun _ _ => TrueS) (fun _ => True) gclosed_true (fun _ => 1)
-           t_Ab (fun w _ => t_hAb w) t_B t_G (fun w j idecl k cdecl i d γ _ => t_hacc w j idecl k cdecl i d γ)
+           t_Ab (fun w _ => t_hAb w) t_B t_G (fun w j idecl k cdecl i d pv bs _ hj hk hi _ _ => t_hacc w j idecl k cdecl i d _ hj hk hi)
            (fun w j idecl k cdecl i d X pv bs _ => t_hfs w j idecl k cdecl i d X pv bs)
            t_hbodies t_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
            (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ _ => ttS))).
@@ -457,7 +457,7 @@ Proof. destruct j as [|j]; [|destruct j; discriminate]. intros [= <-]. vm_comput
 Theorem ti_hmono : ctor_mono ti_g0 ti_kn ti_mdecl.
 Proof.
   exact (ctor_mono_of_on_true _ _ _ (qnested_ctor_mono ti_g0 ti_kn ti_mdecl (fun _ _ => TrueS) (fun _ => True) gclosed_true (fun _ => 1)
-           ti_Ab (fun w _ => ti_hAb w) ti_B ti_G (fun w j idecl k cdecl i d γ _ => ti_hacc w j idecl k cdecl i d γ)
+           ti_Ab (fun w _ => ti_hAb w) ti_B ti_G (fun w j idecl k cdecl i d pv bs _ hj hk hi _ _ => ti_hacc w j idecl k cdecl i d _ hj hk hi)
            (fun w j idecl k cdecl i d X pv bs _ => ti_hfs w j idecl k cdecl i d X pv bs)
            ti_hbodies ti_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
            (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ _ => ttS))).

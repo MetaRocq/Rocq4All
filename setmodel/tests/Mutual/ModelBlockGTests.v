@@ -104,7 +104,7 @@ Qed.
 Theorem ixr_hmono : ctor_mono ixr_g0 ixr_kn ixr_mdecl.
 Proof.
   exact (ctor_mono_of_on_true _ _ _ (qnested_ctor_mono ixr_g0 ixr_kn ixr_mdecl ixr_Gp (fun _ => True) gclosed_true (fun _ => 1)
-           ixr_Ab (fun w _ => ixr_hAb w) ixr_B ixr_G (fun w j idecl k cdecl i d γ _ => ixr_hacc w j idecl k cdecl i d γ)
+           ixr_Ab (fun w _ => ixr_hAb w) ixr_B ixr_G (fun w j idecl k cdecl i d pv bs _ hj hk hi _ _ => ixr_hacc w j idecl k cdecl i d _ hj hk hi)
            (fun w j idecl k cdecl i d X pv bs _ => ixr_hfs w j idecl k cdecl i d X pv bs)
            ixr_hbodies ixr_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
            (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun R w pv _ => ixr_hGp_in R w pv))).
@@ -217,7 +217,7 @@ Proof. destruct j as [|j]; [|destruct j; discriminate]. intros [= <-]. vm_comput
 Theorem rr_hmono : ctor_mono rr_g0 rr_kn rr_mdecl.
 Proof.
   exact (ctor_mono_of_on_true _ _ _ (qnested_ctor_mono rr_g0 rr_kn rr_mdecl (fun _ _ => TrueS) (fun _ => True) gclosed_true (fun _ => 1)
-           rr_Ab (fun w _ => rr_hAb w) rr_B rr_G (fun w j idecl k cdecl i d γ _ => rr_hacc w j idecl k cdecl i d γ)
+           rr_Ab (fun w _ => rr_hAb w) rr_B rr_G (fun w j idecl k cdecl i d pv bs _ hj hk hi _ _ => rr_hacc w j idecl k cdecl i d _ hj hk hi)
            (fun w j idecl k cdecl i d X pv bs _ => rr_hfs w j idecl k cdecl i d X pv bs)
            rr_hbodies rr_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
            (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ _ => ttS))).
@@ -404,7 +404,7 @@ Proof. destruct j as [|j]; [|destruct j; discriminate]. intros [= <-]. vm_comput
 Theorem pb_hmono : ctor_mono pb_g0 pb_kn pb_mdecl.
 Proof.
   exact (ctor_mono_of_on_true _ _ _ (qnested_ctor_mono pb_g0 pb_kn pb_mdecl (fun _ _ => TrueS) (fun _ => True) gclosed_true (fun _ => 1)
-           pb_Ab (fun w _ => pb_hAb w) pb_B pb_G (fun w j idecl k cdecl i d γ _ => pb_hacc w j idecl k cdecl i d γ)
+           pb_Ab (fun w _ => pb_hAb w) pb_B pb_G (fun w j idecl k cdecl i d pv bs _ hj hk hi _ _ => pb_hacc w j idecl k cdecl i d _ hj hk hi)
            (fun w j idecl k cdecl i d X pv bs _ => pb_hfs w j idecl k cdecl i d X pv bs)
            pb_hbodies pb_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
            (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ _ => ttS))).
@@ -607,7 +607,7 @@ Proof. destruct j as [|j]; [|destruct j; discriminate]. intros [= <-]. vm_comput
 Theorem sg_hmono : ctor_mono sg_g0 sg_kn sg_mdecl.
 Proof.
   exact (ctor_mono_of_on_true _ _ _ (qnested_ctor_mono sg_g0 sg_kn sg_mdecl (fun _ _ => TrueS) (fun _ => True) gclosed_true (fun _ => 1)
-           sg_Ab (fun w _ => sg_hAb w) sg_B sg_G (fun w j idecl k cdecl i d γ _ => sg_hacc w j idecl k cdecl i d γ)
+           sg_Ab (fun w _ => sg_hAb w) sg_B sg_G (fun w j idecl k cdecl i d pv bs _ hj hk hi _ _ => sg_hacc w j idecl k cdecl i d _ hj hk hi)
            (fun w j idecl k cdecl i d X pv bs _ => sg_hfs w j idecl k cdecl i d X pv bs)
            sg_hbodies sg_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
            (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ _ => ttS))).
