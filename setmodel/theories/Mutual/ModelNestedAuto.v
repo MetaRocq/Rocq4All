@@ -595,19 +595,23 @@ Fixpoint lamw (c : kername) (t : term) (l : global_declarations) : option term :
 Definition lamify (t : term) : option term :=
   match lam1 t with Some (c, t1) => lamw c t1 cwalk | None => None end.
 
+(** Run 282: the head λ of [t], or of its [lamify] reduct. *)
+Definition islamd (t : term) : option (lbind * term) :=
+  match t with tLambda na sA sB D Bt b => Some ((na, sA, sB, D, Bt), b) | _ => None end.
+
+Definition lopen (t : term) : option (lbind * term) :=
+  match islamd t with
+  | Some r => Some r
+  | None => match lamify t with Some t' => islamd t' | None => None end
+  end.
+
 Fixpoint lstrip (m : nat) (t : term) : option (list lbind * term) :=
   match m with
   | 0 => Some ([], t)
   | S m =>
-    match t with
-    | tLambda na sA sB D Bt b =>
-      match lstrip m b with Some (bs, b') => Some ((na, sA, sB, D, Bt) :: bs, b') | None => None end
-    | _ =>
-      match lamify t with
-      | Some (tLambda na sA sB D Bt b) =>
-        match lstrip m b with Some (bs, b') => Some ((na, sA, sB, D, Bt) :: bs, b') | None => None end
-      | _ => None
-      end
+    match lopen t with
+    | Some (bd, b) => match lstrip m b with Some (bs, b') => Some (bd :: bs, b') | None => None end
+    | None => None
     end
   end.
 
@@ -1333,21 +1337,29 @@ Proof.
   intros e. exact (trans (lam1_sem w hw X γ t c t1 hX e1) (lamw_sem w hw X γ hX cwalk c t1 t' e)).
 Qed.
 
+Lemma islamd_eq t bd b : islamd t = Some (bd, b) -> t = lams [bd] b.
+Proof. destruct t; cbn; try discriminate. intros e. injection e as <- <-. reflexivity. Qed.
+
+Lemma lopen_sem w (hw : G w) X γ t bd b : AC.TSp (lvl w s0) X -> lopen t = Some (bd, b) ->
+  Qop g0 kn mdecl w X γ t ≡ Qop g0 kn mdecl w X γ (lams [bd] b).
+Proof.
+  intros hX. unfold lopen. destruct (islamd t) as [r|] eqn:e0.
+  - intros e. injection e as ->. rw -(islamd_eq _ _ _ e0). reflexivity.
+  - destruct (lamify t) as [t'|] eqn:el; [|discriminate]. intros e.
+    rw -(islamd_eq _ _ _ e). exact (lamify_sem w hw X γ _ _ hX el).
+Qed.
+
 Lemma lstrip_sem w (hw : G w) X (hX : AC.TSp (lvl w s0) X) : forall m t bs b, lstrip m t = Some (bs, b) ->
   forall γ, Qop g0 kn mdecl w X γ t ≡ Qop g0 kn mdecl w X γ (lams bs b).
 Proof.
-  intros m; induction m as [|m IH]; intros t bs b e γ.
-  - cbn [lstrip] in e. injection e as <- <-. reflexivity.
-  - assert (hL : forall na sA sB D Bt b0,
-      match lstrip m b0 with Some (bs', b') => Some ((na, sA, sB, D, Bt) :: bs', b') | None => None end = Some (bs, b) ->
-      forall γ', Qop g0 kn mdecl w X γ' (tLambda na sA sB D Bt b0) ≡ Qop g0 kn mdecl w X γ' (lams bs b)).
-    { intros na sA sB D Bt b0 e0 γ'. destruct (lstrip m b0) as [[bs' b']|] eqn:e1; [|discriminate e0].
-      injection e0 as <- <-. cbn [lams]. unfold Qop. cbn [interp].
-      destruct (Sort.is_propositional sB); [reflexivity|]. apply lam_ext; [reflexivity|].
-      intros a _. exact (IH _ _ _ e1 (scons a γ')). }
-    destruct t; cbn [lstrip] in e; try exact (hL _ _ _ _ _ _ e γ).
-    all: destruct (lamify _) as [lv|] eqn:el; [|discriminate e]; destruct lv; try discriminate e.
-    all: exact (trans (lamify_sem w hw X γ _ _ hX el) (hL _ _ _ _ _ _ e γ)).
+  intros m; induction m as [|m IH]; intros t bs b e γ; cbn [lstrip] in e.
+  - injection e as <- <-. reflexivity.
+  - destruct (lopen t) as [[bd b0]|] eqn:eo; [|discriminate e].
+    destruct (lstrip m b0) as [[bs' b']|] eqn:e1; [|discriminate e]. injection e as <- <-.
+    refine (trans (lopen_sem w hw X γ t bd b0 hX eo) _). destruct bd as [[[[na sA] sB] D] Bt].
+    cbn [lams]. unfold Qop. cbn [interp].
+    destruct (Sort.is_propositional sB); [reflexivity|]. apply lam_ext; [reflexivity|].
+    intros a _. exact (IH _ _ _ e1 (scons a γ)).
 Qed.
 
 Lemma darg_transp w (hw : G w) X X' γ D a : AC.TSp (lvl w s0) X' -> dargb D a ->
