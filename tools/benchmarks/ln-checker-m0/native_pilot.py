@@ -92,10 +92,12 @@ def main():
     proof_cmd += ['-R', str(deps / 'pipeline'), 'MetaRocq.Pipeline', str(extract)]
     run('extract', proof_cmd, cwd=scratch)
     for name in ['whnf_evidence.ml','whnf_memo.ml','argument_memo.ml','ln_comparison_memo.ml',
-                 'ln_declaration_memo.ml','oracle_memo.ml','oracle_registration_memo.ml',
+                 'ln_declaration_memo.ml','ln_argument_memo.ml','ln_renaming_memo.ml',
+                 'ln_inner_memo.ml','ln_head_memo.ml','oracle_memo.ml','oracle_registration_memo.ml',
                  'context_evidence.ml','context_prefix.ml','declaration_progress.ml',
                  'declaration_progress.mli','numeral_candidate_cache.ml','numeral_candidate_cache.mli',
                  'lean_name_key_cache.ml','lean_name_key_cache.mli','environment_preparation_cache.ml',
+                 'lean_symbol_index.ml','lean_symbol_index.mli','lean_done_index.ml',
                  'syntax_sharing.ml','declaration_index_cache.ml','byte_string.ml','lean_string_runtime.ml','natlit_glue.ml']:
         shutil.copy2(root/'pipeline'/name, build/name)
     # Extract the policy paired with the current source's representation pass.
