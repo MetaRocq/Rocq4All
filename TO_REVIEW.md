@@ -16543,24 +16543,53 @@ replay, `ROCQ4ALL_LN_HEAD_MEMO=check` to recompute each hit, or
 
 ## Proof of recent-node reuse in the native interner
 
-The checker extracts the slot function and the hit, fallback, insertion and
-reset decisions from `pipeline/RecentIntern.v`. Starting from empty tables,
-`from_empty` proves that every finite sequence of requests and modeled weak
-collections returns the same representatives and produces the same backing
-table as the original interner. The table model counts writes and resets.
-`different_gc_schedules` proves that the answers have the same keys across
-different collection schedules. `slot_in_bounds` covers every integer hash.
-`slot_word` proves that truncating the hash to either OCaml word width
-preserves its slot.
-`displacement` covers repeated retrieval after a collision.
+The default interner checks the recent weak slot first. On a miss it
+probes at most 24 consecutive positions in a second weak array of
+2,097,152 entries. Each position has a separate nonnegative hash tag.
+A negative tag indicates an unused slot. A collected payload keeps its
+tag so probing can continue past it. After 24 occupied positions the
+checker consults the exact weak overflow table. At one million insertions
+the next miss resets the tags, recent slots and overflow table together.
+Old payloads remain weak and cannot be read through cleared tags.
 
-The theorem takes a comparator that implies equality of backing-table keys.
-Both native lookups use the existing `cached_same_node` comparator. The runtime
-bindings in `pipeline/term_hash_helpers.ml.inc` still rely on its equality
-and hash contract, the OCaml weak table and weak array operations, and the
-machine-integer extraction in `RecentInternExtract.v`. The model describes
-completed operations on a single thread, with collection events between
-requests. The reset count is mathematical; OCaml exposes a machine counter.
+The extracted policy in `pipeline/RecentIntern.v` checks the same exact
+comparator on recent, probed and overflow hits. Its theorem
+`bounded_recent_exact` proves that every answer has the requested key,
+for arbitrary hash collisions, contents and weak liveness. It assumes
+that a successful comparison implies key equality and that the native
+write and remember operations return their argument. It makes no claim
+about physical representatives or the number of clears across different
+collection schedules. `wrap_bounds` bounds the starting position and
+every wrapped successor. Only 21-bit indices are incremented and the
+probe counter decreases from 24. Hash mixing only selects candidates.
+
+The native bindings in `pipeline/term_hash_helpers.ml.inc` depend on the
+existing `cached_same_node` equality and hash contract, immutable syntax,
+single-threaded access, OCaml weak operations and the local machine-word
+extraction in `RecentInternExtract.v`. The collision tests exercise wraparound,
+collection before a live entry, overflow and rejection of an unequal
+overflow result.
+
+Set `ROCQ4ALL_BOUNDED_INTERN=0` to use the previous recent-slot and
+weak-table implementation. Its `from_empty` theorem proves equality of
+representatives and backing tables for the same modeled collection
+schedule. `different_gc_schedules` proves equality of keys across schedules.
+
+## Translation-local Lean name sharing
+
+`LeanTranslate.name_key_shared` still receives an exact reference
+computation. During a Template-first translation a local table also
+accepts equal sequences of immutable name components. The extracted
+`LeanQuotient.name_eqb` compares the numeric or string constructor and
+its contents at every position. `DeclarationIndexExtract.reuse_name_key`
+uses `LeanNorm.name_eqb_eq` to transport the rendering equation across
+this comparison. A hash collision alone never authorizes reuse.
+
+The native implementation trusts immutable keys and a dynamically
+scoped table restored on return or exception. It clears the table before
+inserting past 524,288 entries. Outside this scope it retains weak
+physical-name sharing. Set `ROCQ4ALL_LEAN_NAMES=0` to use the older path
+throughout or `ROCQ4ALL_LEAN_NAMES=check` to render and compare every hit.
 
 ## Addendum 2026-12-11: symbol index hook in the Lean translator (NEW TRUST, accepted by the user)
 

@@ -157,7 +157,7 @@ let cached_add node () =
  CachedExactTerms.add cached_intern_table node;
  incr cached_intern_writes
 
-let cached_intern_exact node =
+let cached_reference node =
  Recent_intern.intern cached_same_node node (Recent_intern.slot (cached_hash node))
    (fun slot () -> Weak.get cached_recent_nodes slot)
    (fun term () -> CachedExactTerms.find_opt cached_intern_table term)
@@ -165,6 +165,45 @@ let cached_intern_exact node =
    cached_clear_table (fun () -> Weak.fill cached_recent_nodes 0 Recent_intern.capacity None)
    cached_add (fun slot entry () -> Weak.set cached_recent_nodes slot entry)
    (fun canonical () -> canonical) ()
+
+(* Occupancy is independent of weak liveness. After collection probing
+   continues past the old tag. A reset invalidates all slots by clearing
+   the tags, so the weak payloads need no separate clearing pass. *)
+let cached_probe_mode = Sys.getenv_opt "ROCQ4ALL_BOUNDED_INTERN"
+let cached_probe_count = if cached_probe_mode = Some "0" then 0 else Recent_intern.slots_count
+let cached_tags = Array.make cached_probe_count (-1)
+let cached_payloads = Weak.create cached_probe_count
+let cached_first h =
+ let high = if Sys.int_size > 42 then h lsr 42 else 0 in
+ (h lxor (h lsr 21) lxor high) land (Recent_intern.slots_count - 1)
+
+let cached_store node i () =
+ let h = cached_hash node land max_int in
+ let slot = if !cached_intern_writes < cached_intern_limit then i else (
+   cached_clear_table ();
+   Weak.fill cached_recent_nodes 0 Recent_intern.capacity None;
+   Array.fill cached_tags 0 cached_probe_count (-1);
+   cached_first h) in
+ if slot < 0 then CachedExactTerms.add cached_intern_table node
+ else (Weak.set cached_payloads slot (Some node); cached_tags.(slot) <- h);
+ incr cached_intern_writes
+
+let cached_remember h answer =
+ Weak.set cached_recent_nodes (Recent_intern.slot h) (Some answer);
+ answer
+
+let cached_probe = Recent_intern.bounded_recent cached_same_node
+ (Array.get cached_tags) (Weak.get cached_payloads)
+ (CachedExactTerms.find_opt cached_intern_table) cached_store (fun node () -> node)
+ cached_remember
+
+let cached_bounded node =
+ let h = cached_hash node land max_int in
+ let recent = Weak.get cached_recent_nodes (Recent_intern.slot h) in
+ cached_probe node h (cached_first h) recent ()
+
+let cached_intern_exact =
+ if cached_probe_mode = Some "0" then cached_reference else cached_bounded
 
 (* The bounded structural hash of a Peano index loses its value once the
    successor chain exceeds the traversal limit. Reuse the support bound
