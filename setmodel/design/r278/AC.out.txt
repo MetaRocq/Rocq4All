@@ -1,0 +1,15 @@
+File "/tmp/claude-1004/s/154336136332/scratchpad/r278/att/AC.v", line 8, characters 0-79:
+Warning: Notation "_ ≡ _" was already used.
+[notation-overridden,parsing,default]
+1 goal
+  
+  g : genv
+  v : valuation
+  γ : nat -> ZFSet
+  k : nat
+  vv, T : term
+  h2 : k <= k
+  h : k < S k
+  ============================
+  (if 0 <? 1 then interp g v (fun n : nat => γ (k + n)) vv else γ (k - 1))
+  ≡ γ k
