@@ -64,6 +64,7 @@ and raw `*.nightly-rules.{log,time,exit}` files are in
 | CSLib | 2026-12-12 | `5eba71334` | ACCEPT (CPU 25) | 499,170 | 3h 06m 34s | 17.32 GiB |
 | CSLib | 2026-12-12 | `361b2d701` | ACCEPT (CPU 25) | 499,170 | 2h 49m 49s | 15.02 GiB |
 | CSLib | 2026-12-12 | `8b87d598b` | ACCEPT (CPU 26) | 499,170 | 2h 56m 27s | 15.02 GiB |
+| CSLib | 2026-12-12 | `863d2ae0d` | ACCEPT (CPU 26) | 499,170 | 2h 49m 11s | 15.02 GiB |
 
 Wall time includes parsing and translating the export. The lookup cache
 had a 99.32% hit rate. The longer context validation chain sped up the
@@ -71,6 +72,10 @@ merge-sort probe by 15.4% on the same core. Its full replay took 6m 38s
 longer than the lookup-only replay. Those runs used different cores and
 overlapped for 24 minutes, so the full runs do not establish the effect
 of the context change on overall speed.
+
+Reusing ordinary head reductions saved 7m 16s in the next full run.
+The [machine integer experiments](december-ln-profiles.md#machine-integer-experiments)
+used a separate diagnostic build on selected declarations.
 
 All successful runs used the extracted certified LN checker with a
 60-second wall-clock limit per declaration. An earlier unpinned attempt

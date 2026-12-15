@@ -124,3 +124,92 @@ cases had unchanged request counts. Each stage still calls the next
 smaller validator, with the original base worker at depth zero.
 The existing induction proves correctness at the new depth. No successful
 answer is transferred between different validators.
+
+## Ordinary LN head reduction
+
+At `863d2ae0d` an ordinary head reduction can reuse an earlier result when
+the global inputs and subject match and the local lookups it performed
+still give the same unfolding decisions and bodies. If a global body was
+read or a case inspected, the context lengths must also match. Singleton
+comparisons still run separately. The [Rocq proof](../../../pipeline/LNHeadReplay.v)
+covers the reduction steps and the final failed contraction. Collecting
+all observations and matching the keys remain native runtime obligations.
+
+An earlier diagnostic found 44 different answers for repeated subjects
+in the automata proof at 361391. Checking the observed bindings blocked
+all 44 in the prototype. With `ROCQ4ALL_LN_HEAD_MEMO=check`, the extracted
+checker recomputed all 521,553 hits across the 1,004 declarations below.
+All results agreed. The full replay ran with normal caching and
+`ROCQ4ALL_LN_HEAD_MEMO_STATS=1`.
+
+We used the same executable on CPU 25 in the order disabled, enabled,
+enabled, disabled. Setting `ROCQ4ALL_LN_HEAD_MEMO=0` disables the new cache.
+The table reports mean declaration times in seconds, summed over the
+interval for the last row. Each run checked the original bodies and
+matched their reference views.
+
+| Position | Proof or interval | Disabled | Enabled | Hits recomputed separately |
+|---|---|---:|---:|---:|
+| 454002 | `Algebra.tensorQuotientTensorEquiv` | 18.136 | 12.451 | 156,047 |
+| 361391 | `loop_fin_run_exists` proof | 15.414 | 15.034 | 17,299 |
+| 271281 | `divNLoop._unary.induct_unfolding` | 41.566 | 41.118 | 75,478 |
+| 78675 | `HasFTaylorSeriesUpToOn.comp` | 24.922 | 24.637 | 10,008 |
+| 174608–175607 | 1,000 consecutive declarations | 42.433 | 42.594 | 262,721 |
+
+## Machine integer experiments
+
+The [fast checker](../../../prototype/fast-checker/fast_constant.ml) gives
+hash-consed nodes integer IDs. It stores both bound indices (`Rel`) and free
+variable IDs (`FVar`) as OCaml integers, indexes local binding arrays by ID,
+and keys instantiation by node ID and depth. Its cache uses a packed key
+only for depths below 512.
+
+The certified pipeline already uses machine integers for cached term hashes,
+support summaries, transform depths and several scoped context and environment
+IDs. The extracted `tRel` payload, LN names, renaming depths and list lengths
+still use unary `Datatypes.nat`. A physical term identity check costs one
+pointer comparison. Replacing it with an ID primarily changes how keys can
+be stored and indexed.
+
+In CPU samples of `863d2ae0d`, `Datatypes.length` alone accounted for 14.7%
+at 271281, 7.3% at 361391 and 1.0% across 174608–175607. These exclusive
+samples include lengths of all lists. Changing just the renaming cache's
+depth to an integer gave mixed results, from 4.0% longer at 454002 to
+1.2% shorter at 93180. A separate allocation probe at 271281 found that
+using native list lengths and sharing the corresponding unary values up
+to 1,024 reduced cumulative OCaml allocations from 62.0 to 37.6 GB.
+
+We tested the following changes together in a separate diagnostic build
+of the extracted modules. They are outside the certified replay above.
+
+- Count list lengths with `Stdlib.List.length`, return a shared unary value
+  through 1,024 and use the original computation for larger values.
+- For a positive LN name, advance that many positions through the context.
+  If the context is long enough, use the remaining list length as the
+  machine index for lookup from the original head. Reject zero and
+  out-of-range names as in the reference operation.
+- Use the exact integer support bound for a direct table of `tRel` nodes
+  at indices 0 through 1,023. Larger indices use the original interner.
+- Hash inner requests by the existing scoped context ID. Different IDs
+  force a miss. Matching IDs still require the original context equality.
+  This can forgo reuse when two equal terms have different physical identities.
+
+The same diagnostic binary ran on CPU 25 in the order disabled, enabled,
+enabled, disabled. Each of the 2,005 original declarations matched its
+reference view in all four runs under the 60-second limit. Times are mean
+seconds for the indicated declaration or window. Other experiments ran
+concurrently on separate cores for part of the test.
+
+| Position | Disabled | Enabled | Time saved |
+|---|---:|---:|---:|
+| 271281 | 42.021 | 34.416 | 18.1% |
+| 93180 | 14.057 | 11.734 | 16.5% |
+| 454002 | 12.219 | 9.626 | 21.2% |
+| 361391 | 15.187 | 14.121 | 7.0% |
+| 78675 | 22.566 | 20.522 | 9.1% |
+| 174608–175607 | 37.471 | 34.314 | 8.4% |
+| 189000–189999 | 5.226 | 5.120 | 2.0% |
+
+These selected cases do not estimate a whole-library speedup. The experiment
+keeps the unary AST representation and measures targeted use of integer
+indices and sharing. No global change to the extraction of `nat` was needed.

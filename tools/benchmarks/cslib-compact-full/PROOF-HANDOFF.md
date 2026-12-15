@@ -409,6 +409,30 @@ proofs.
 | `361b2d701` | `264ab125111219cb960c633bc0256102333520e6e62e8ba652f01d277b7fa02f` |
 | `8b87d598b` | `f7247a2db171dd01656a521858a698c809528ba5882696e974b9a3d7b8143ff4` |
 
+#### Replaying ordinary LN head reductions
+
+On December 15 the checker at `863d2ae0d` returned `ACCEPT` with exit
+status 0 for the same December export. All 499,170 ordered positions and
+qualified names matched `8b87d598b`. Both runs used CPU 26 with the same
+60-second wall-clock budget per declaration. The slowest declaration in
+the new run took 43.641212 seconds at position 271281.
+
+Parsing took 140.966 s, translation took 567.632 s and checking took
+9,442.256 s from the first start to the last completed declaration.
+Total elapsed time was 2 h 49 min 11 s, 4.12% less than the
+preceding run. Peak RSS was 15,748,980 KiB. This comparison uses one run
+per version. The preceding run overlapped another replay for 24 minutes.
+The new run overlapped short profiling experiments on other cores.
+These numbers apply to the measured revision, before the later guard
+and translation changes were merged.
+
+The new cache served 21,383,984 of 47,096,009 requests (45.41%).
+It rejected 2,995,409 candidate entries whose observed local bindings or
+required context length differed. See the [recomputation checks and
+alternating measurements](december-ln-profiles.md#ordinary-ln-head-reduction).
+The checker executable's SHA-256 was
+`e45da5e2a78435befbb84d1f06b776054b4bf4ba81a9344cf9cd0cdac8300637`.
+
 ### Comparison on 180 previously slow declarations
 
 The [December results](december-ln-regressions.tsv) compare five extracted
