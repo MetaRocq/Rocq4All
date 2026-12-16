@@ -94,8 +94,13 @@ Fixpoint branch_okb (Σ : global_env) (F k : nat) (t : term) : bool :=
   | _ => noccur_between F 1 t
   end.
 
-(** The outer definition: [S (rarg d)] binders, then a match on the last. *)
+(** The outer definition: [S (rarg d)] binders, then a match on the last.
+    Run 293: [rarg d] must be [0]. With a parameter before the tree, a
+    partial call [f a] passes [calls_only] and can be applied to the
+    original tree: [f n (node [a]) = S (f a (node [a]))] has no solution
+    in [nat], so [nested_list_semantics] was false for [rarg d > 0]. *)
 Definition outer_okb (Σ : global_env) (d : def sort term) : bool :=
+  (d.(rarg) == 0) &&
   match FixShape.strip_lambdas (S d.(rarg)) d.(dbody) with
   | Some (tCase ci p (tRel 0) brs) =>
     pred_noccur (S d.(rarg)) p &&
