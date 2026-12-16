@@ -2,3 +2,8 @@ Run 288 statement changes: additions only, no existing statement changed.
 ModelTupleField.v (Section TB): vblock_lfp_iff, vblock_fib.
 ModelVirtualReg.v (new): vptyq, vpl_shift, vpl_lt, pushl_setq, nth_setq,
   vGp_setq, vGp_setq_inv.
+ModelNestedGen.v (Section QN): XRv, QNT_lfp_closedv (QNT_lfp_closed is now its instance; its statement is unchanged),
+  QNT_lfp_closed_at, QNT_lfp_at, QNT_lfp_iff_at.
+ModelTupleField.v: vblock_lfp_iff and vblock_fib restated at w (run-288 lemmas only).
+ModelVirtualNest.v: insF_len, insF_len_lt, nth_insF_eq, nth_insF_ne, setq_insF, vnest_heq.
+ModelVirtualReg.v: vnest_ccomp_reg.

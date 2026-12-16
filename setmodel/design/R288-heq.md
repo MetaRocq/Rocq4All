@@ -38,3 +38,30 @@
 5. Then T2 (the `cont_ok` entry, `reg_okb` alternative, `cs_envx` case),
    T3 (env_chk = (true,true,_)), T4 (env_model) and T5 (perf), unchanged
    from the run 288 brief.
+
+## Continuation (after the coordinator's message)
+
+- `QNT_lfp_closedv` / `QNT_lfp_at` / `QNT_lfp_iff_at` (ModelNestedGen, Section QN):
+  the closure lemma now takes the top-level valuation `w'` as a parameter.
+  The old `QNT_lfp_closed` is its `w' := wa w` instance, so no existing statement
+  changed. `QNT_lfp_iff_at`: `block_lfp … w j args x ↔ x ∈ QNT w (fcode j args)`
+  at `w` itself. This solves the wa/u step (item 1 above) for any instance `u`,
+  because `G` is closed under instances.
+- `vblock_lfp_iff` and `vblock_fib` (run 288 additions) are now stated at `w`,
+  without `wa`.
+- `insF_len`, `insF_len_lt`, `nth_insF_eq`, `nth_insF_ne`, `setq_insF` and
+  `vnest_heq` (ModelVirtualNest): `M (fcode 0 (setq p1 D (insF p1 ∅ idx))) ≡
+  N (fcode 0 (insF p1 Fg idx))` for every idx (both sides are empty when `#|idx| < p1`,
+  by `vlen`/`vlen'`). This closes item 4's wrong-length case.
+- `vnest_ccomp_reg` (ModelVirtualReg): `ccomp n C mk` from the VNest data plus
+  `hC : C (mk F idx) ≡ μ Φ (fcode 0 (insF p1 (lamN Ds (F∘enc)) idx))`.
+
+Remaining for `co_cc` of convSpec0 (exact):
+(a) `hC`: `block_heq` (needs `block_noocc kn md = false`), then `vblock_fib` at
+    `siv u v` (needs `G (siv u v)`, `b.(ind_sort) = s0`, and hpT/hnpA/hGp_out/hproj),
+    then `mkfamN 2 (famDs …) enc F idx = insF 2 (lamN Ds …) idx` once `famDs` is shown constant (item 2).
+(b) The arguments of `vnest_ccomp_reg` at `vmd kn 2 convSpec0`: hacc/hA/hm from `nblock_acc` (the virtual
+    block's `vblock_okb` is true); hΦ* from `vblock_maps`/`vblock_tsp`; hGp1/hGp2 from `vGp_setq`/`vGp_setq_inv`;
+    hDl, hFb, hcl, hDs, hct by computation on the quoted convSpec0 (hct needs a `vctor_ok` decision).
+(c) j ≠ 0: `bbnd md _ j = ∅` because the block has one body.
+Then T2–T5 as in the brief.
