@@ -1,0 +1,34 @@
+Run 291 T0 plan: public consistency through the direct nested route.
+
+How the old public theorems get their model (theories/Nested/NestedEnvConsistency.v):
+  checked_model: nested_env_model (ModelNestedEnv, encoding/Pipeline layer) gives
+    realized_env_model Σ.1 (genv_checked decls) from retro = empty, wf_ext (production
+    positivity, structural guard), axiom_free Σ.1, mvp_env_okb decls.
+  checked_consistency_gen / checked_empty_inductive: realized_consistency /
+    realized_empty_inductive applied to checked_model.
+Direct route: env_model_wf_nestedc (ModelNestedShapeC) gives env_model Σ.1 (model at genv_of
+  decls) from on_global_univs, on_global_decls, the two booleans and axioms_ok P decls;
+  consistency then by sound_in (model_sound_rec) + em_noctors, as in theories/Consistency.v.
+
+New file theories/Mutual/Instance/NestedDirectConsistency.v (no Nested/ import), functor
+NestedDirectConsistencyCore Z C (Include ModelNestedShapeC):
+  Notation dchk Σ := cont_okbA (valtC Σ.(universes).2) (Some Σ.(universes).2) Σ.(declarations)
+                     && nested_env_okcb Σ.(universes).2 Σ.(declarations)   (a Definition direct_okb)
+  direct_okb_chk : env_chk φ decls = (true, true, cs) -> direct_okb (univs,decls,retro) = true
+  Theorem direct_model {cf} (Σ : global_env_ext) :
+    Σ.1.(retroknowledge) = Retroknowledge.empty ->
+    @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
+    axiom_free Σ.1 -> direct_okb Σ.1 = true -> env_model Σ.1.
+  Theorem direct_consistency_gen {cf} Σ na s t : same 4 premises ->
+    Sort.is_propositional s = true -> Σ ⨾ [] ⊢ t : tProd na (Sort.super s) s (tSort s) (tRel 0) -> False.
+  Theorem direct_empty_inductive {cf} Σ ind u args t mdecl idecl : same 4 premises ->
+    declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] -> Σ ⨾ [] ⊢ t : tInd ind u args -> False.
+  (+ direct_model_ax with axioms_ok P / hval as in env_model_wf_nestedc, generic classes.)
+Public functor NestedDirectConsistency (Z : IZFU), NoChoice: direct_sprop_consistency,
+  direct_prop_consistency, direct_empty_inductive (mirroring checked_sprop/prop/empty).
+Hypotheses differing from checked_*: mvp_env_okb Σ.1.(declarations) is replaced by
+  direct_okb Σ.1 = true; all others (retro, wf_ext at the same instances, axiom_free) identical.
+T2: no implication proved unless cheap; the checks are documented as independent sufficient checks.
+T3: root exposure in a NEW file theories/ConsistencyDirect.v (keeps Consistency.v, its PA and its
+  compile time unchanged); registered in _RocqProject.in.
+T4: tests-long/TypingEnvModel.v gains typing_env_consistency from tyenv_chk (no new vm evaluation).
