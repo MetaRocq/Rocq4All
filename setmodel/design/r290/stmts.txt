@@ -1,0 +1,10 @@
+Run 290: changed existing statements / definitions (before -> after).
+
+T1 (lazy boolean tests; every change is convertible to the old body, by delta of andb/orb):
+- ModelContRedex.reg_allA: test `reg_okb … || alt …`
+    -> `if reg_okb … then true else alt …`. Lemma reg_allA_orb (reflexivity) states the old form.
+    Proof of reg_allA_noalt adapted (rewrite orb_false_r -> destruct reg_okb). Statements unchanged.
+- ModelNestedShape.valtb: `c1 && … && c7` -> left-nested `if … then … else false`
+    (same order, same shape). Lemma valtb_andb (reflexivity) states the old form.
+- ModelVirtualReg.vregck: `c1 && … && c14` -> left-nested ifs. Lemma vregck_andb (reflexivity).
+No lemma/theorem statement changed; typing_env_model, env_model_wf_nestedc untouched.

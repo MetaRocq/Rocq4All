@@ -238,11 +238,27 @@ Qed.
     ([ModelVirtualReg]), tried when [reg_okb] fails. *)
 Definition valtb xo φ bf cdf cwalk rest cs kn (md : mutual_inductive_body) p1 nq s0 : bool :=
   match md.(ind_bodies) with
+  | [b] => (* run 290: lazy [&&], same left-nested shape *)
+    (if (if (if (if (if (if (b.(ind_sort) == s0)
+     then (p1 <? md.(ind_npars)) else false)
+     then (nq == md.(ind_npars) - S p1) else false)
+     then negb (block_noocc kn md) else false)
+     then vregck kn md p1 s0 (regfs xo rest cs kn s0) (regleb xo s0) else false)
+     then vblock_okb kn md cs s0 φ bf cdf cwalk else false)
+     then vblock_okb kn (vmd kn p1 md) cs s0 φ bf cdf cwalk else false)
+  | _ => false
+  end.
+
+(** Run 290: [valtb] is the old [&&] chain (by conversion). *)
+Lemma valtb_andb xo φ bf cdf cwalk rest cs kn (md : mutual_inductive_body) p1 nq s0 :
+  valtb xo φ bf cdf cwalk rest cs kn md p1 nq s0 =
+  match md.(ind_bodies) with
   | [b] => (b.(ind_sort) == s0) && (p1 <? md.(ind_npars)) && (nq == md.(ind_npars) - S p1) &&
            negb (block_noocc kn md) && vregck kn md p1 s0 (regfs xo rest cs kn s0) (regleb xo s0) &&
            vblock_okb kn md cs s0 φ bf cdf cwalk && vblock_okb kn (vmd kn p1 md) cs s0 φ bf cdf cwalk
   | _ => false
   end.
+Proof. reflexivity. Qed.
 
 Definition valt_cont {cf : checker_flags} univs retro rest kn mdecl φ bf cdf cwalk xo cs :
   (forall w, mono_sat (global_constraints (mk_global_env univs rest retro)) w -> satisfies w φ) ->

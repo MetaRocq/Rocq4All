@@ -172,6 +172,25 @@ Definition vdomsA (T : term) : list term := map (fun '(_, _, A) => A) (vdoms T).
 
 Definition vregck kn md p1 s0 (fs : term -> bool) (lb : sort -> bool) : bool :=
   let T := vptype p1 md in
+  (* run 290: lazy [&&], same left-nested shape *)
+  (if (if (if (if (if (if (if (if (if (if (if (if (if ((famdP md p1 s0).(decl_type) == T)
+   then (pidoms 0 T == vdomsA T) else false)
+   then forallb (wfm (fun c => negb (kn == c)) 0) (vdomsA T) else false)
+   then forallb (wfm xpredT 0) (vdomsA T) else false)
+   then negb (Sort.is_propositional s0) else false)
+   then forallb fs (vdomsA T) else false)
+   then pi_okgb lb fs 0 T else false)
+   then forallb (fun q => isSome (ptyq kn md q)) (seq 0 md.(ind_npars)) else false)
+   then forallb (fun d => wfm (fun c => negb (kn == c)) 0 d.(decl_type)) md.(ind_params) else false)
+   then tclosed (fun c => negb (kn == c)) 0 (ptel md) else false)
+   then (md.(ind_npars) == context_assumptions md.(ind_params)) else false)
+   then forallb (fun b => match b.(ind_projs) with [] => true | _ => false end) md.(ind_bodies) else false)
+   then forallb (fun b => forallb (fun c => vctor_okb kn p1 md c && (#|c.(cstr_indices)| == ctor_ni b)) b.(ind_ctors)) md.(ind_bodies) else false)
+   then (#|md.(ind_params)| == md.(ind_npars)) else false).
+
+(** Run 290: [vregck] is the old [&&] chain (by conversion). *)
+Lemma vregck_andb kn md p1 s0 (fs : term -> bool) (lb : sort -> bool) : vregck kn md p1 s0 fs lb =
+  let T := vptype p1 md in
   ((famdP md p1 s0).(decl_type) == T) && (pidoms 0 T == vdomsA T) &&
   forallb (wfm (fun c => negb (kn == c)) 0) (vdomsA T) && forallb (wfm xpredT 0) (vdomsA T) &&
   negb (Sort.is_propositional s0) && forallb fs (vdomsA T) && pi_okgb lb fs 0 T &&
@@ -182,6 +201,7 @@ Definition vregck kn md p1 s0 (fs : term -> bool) (lb : sort -> bool) : bool :=
   forallb (fun b => match b.(ind_projs) with [] => true | _ => false end) md.(ind_bodies) &&
   forallb (fun b => forallb (fun c => vctor_okb kn p1 md c && (#|c.(cstr_indices)| == ctor_ni b)) b.(ind_ctors)) md.(ind_bodies) &&
   (#|md.(ind_params)| == md.(ind_npars)).
+Proof. reflexivity. Qed.
 
 Section VR.
 Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body) (cs : list centry)

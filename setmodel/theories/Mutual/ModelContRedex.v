@@ -441,11 +441,19 @@ Definition noalt : altT := fun _ _ _ _ _ _ _ => false.
 Fixpoint reg_allA (alt : altT) xo rest cs kn mdecl s0 (n p1 : nat) : list centry :=
   match n with
   | 0 => []
-  | S n => if reg_okb xo rest cs kn mdecl p1 (mdecl.(ind_npars) - S p1) s0
-              || alt rest cs kn mdecl p1 (mdecl.(ind_npars) - S p1) s0
+  | S n => (* run 290: lazy [||] (vm_compute is call-by-value) *)
+           if (if reg_okb xo rest cs kn mdecl p1 (mdecl.(ind_npars) - S p1) s0 then true
+               else alt rest cs kn mdecl p1 (mdecl.(ind_npars) - S p1) s0)
            then mkCE kn mdecl p1 (mdecl.(ind_npars) - S p1) s0 :: reg_allA alt xo rest cs kn mdecl s0 n (S p1)
            else reg_allA alt xo rest cs kn mdecl s0 n (S p1)
   end.
+
+(** Run 290: the lazy test is the old [||] test (by conversion). *)
+Lemma reg_allA_orb alt xo rest cs kn mdecl s0 n p1 : reg_allA alt xo rest cs kn mdecl s0 (S n) p1 =
+  if reg_okb xo rest cs kn mdecl p1 (mdecl.(ind_npars) - S p1) s0 || alt rest cs kn mdecl p1 (mdecl.(ind_npars) - S p1) s0
+  then mkCE kn mdecl p1 (mdecl.(ind_npars) - S p1) s0 :: reg_allA alt xo rest cs kn mdecl s0 n (S p1)
+  else reg_allA alt xo rest cs kn mdecl s0 n (S p1).
+Proof. reflexivity. Qed.
 
 Lemma reg_allA_spec alt xo rest cs kn mdecl s0 n p1 c : In c (reg_allA alt xo rest cs kn mdecl s0 n p1) ->
   c = mkCE kn mdecl c.(ce_p1) c.(ce_nq) c.(ce_s0) /\
@@ -459,7 +467,7 @@ Qed.
 
 Lemma reg_allA_noalt xo rest cs kn mdecl s0 n p1 :
   reg_allA noalt xo rest cs kn mdecl s0 n p1 = reg_all xo rest cs kn mdecl s0 n p1.
-Proof. induction n as [|n IH] in p1 |- *; cbn; [reflexivity|]. rewrite orb_false_r. now rewrite IH. Qed.
+Proof. induction n as [|n IH] in p1 |- *; cbn; [reflexivity|]. rewrite IH. now destruct reg_okb. Qed.
 
 Fixpoint cs_ofA (alt : altT) (xo : option UnivConstraintSet.t) (decls : global_declarations) : list centry :=
   match decls with
