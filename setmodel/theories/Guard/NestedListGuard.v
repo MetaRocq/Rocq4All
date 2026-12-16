@@ -48,6 +48,33 @@ Fixpoint calls_only (f a : nat) (t : term) : bool :=
   | _ => noccur_between f 1 t
   end.
 
+(** Run 293 side conditions on the inductives the checker matches on.
+    [single_declb]: the name is declared once, so the block met through
+    [lookup_env] is the one whose least fixed point [genv_of] takes over
+    the later declarations (otherwise the container in the model of the
+    outer block need not be the one the typing sees).
+    [plain_blockb]: the matched body is not propositional (proofs are
+    interpreted as [∅], so a node and its fields coincide in the model),
+    has no indices, and no constructor has a let-in among its arguments
+    (a branch variable is then a field of the matched value). *)
+Definition single_declb (Σ : global_env) (kn : kername) : bool :=
+  #|filter (fun d => eqb d.1 kn) Σ.(declarations)| == 1.
+
+Definition no_letsb (ctx : context) : bool :=
+  forallb (fun d => match d.(decl_body) with None => true | Some _ => false end) ctx.
+
+Definition plain_blockb (Σ : global_env) (ind : inductive) : bool :=
+  single_declb Σ ind.(inductive_mind) &&
+  match lookup_env Σ ind.(inductive_mind) with
+  | Some (InductiveDecl md) =>
+    match nth_error md.(ind_bodies) ind.(inductive_ind) with
+    | Some b => negb (Sort.is_propositional b.(ind_sort)) && (#|b.(ind_indices)| == 0) &&
+                forallb (fun c => no_letsb c.(cstr_args)) b.(ind_ctors)
+    | None => false
+    end
+  | _ => false
+  end.
+
 (** A block of [list] shape. *)
 Definition list_shapedb (Σ : global_env) (ind : inductive) : bool :=
   match lookup_env Σ ind.(inductive_mind) with
@@ -55,7 +82,9 @@ Definition list_shapedb (Σ : global_env) (ind : inductive) : bool :=
     (ind.(inductive_ind) == 0) && (md.(ind_npars) == 1) &&
     match md.(ind_bodies) with
     | [b] => match b.(ind_ctors) with
-             | [cn; cc] => (cn.(cstr_arity) == 0) && (cc.(cstr_arity) == 2)
+             | [cn; cc] => (cn.(cstr_arity) == 0) && (cc.(cstr_arity) == 2) &&
+                           (#|cn.(cstr_args)| == 0) && (#|cc.(cstr_args)| == 2) &&
+                           plain_blockb Σ ind
              | _ => false
              end
     | _ => false
@@ -103,6 +132,7 @@ Definition outer_okb (Σ : global_env) (d : def sort term) : bool :=
   (d.(rarg) == 0) &&
   match FixShape.strip_lambdas (S d.(rarg)) d.(dbody) with
   | Some (tCase ci p (tRel 0) brs) =>
+    plain_blockb Σ ci.(ci_ind) &&
     pred_noccur (S d.(rarg)) p &&
     forallb (fun br => branch_okb Σ (#|br.(bcontext)| + S d.(rarg)) #|br.(bcontext)| br.(bbody)) brs
   | _ => false
