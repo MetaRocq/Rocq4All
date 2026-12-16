@@ -215,10 +215,10 @@ Qed.
 (** Run 289: the registration through a virtual member, at the
     environment's constraints. *)
 Definition valtC (φ : UnivConstraintSet.t) : altT := fun rest cs kn md p1 nq s0 =>
-  valtb (Some φ) (clos_cs φ s0) (bf_of rest) (fun c => cst_find c rest) rest rest cs kn md p1 nq s0.
+  valtb (Some φ) (clos_up (clos_cs φ s0) s0) (bf_of rest) (fun c => cst_find c rest) rest rest cs kn md p1 nq s0.
 
 Definition nested_okcb (φ : UnivConstraintSet.t) (rest : global_declarations) kn mdecl : bool :=
-  nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest (cs_ofA (valtC φ) (Some φ) rest) kn mdecl.
+  nested_okgb (clos_up (clos_cs φ (blk_sort mdecl)) (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest (cs_ofA (valtC φ) (Some φ) rest) kn mdecl.
 
 (** Under the environment's own constraints, with its earlier recursive
     blocks (run 260) and, in the model of the declarations before the
@@ -231,7 +231,7 @@ Theorem nested_shape_autoc {cf : checker_flags} univs retro rest kn mdecl :
   GMB.nested_shape (g:=genv_of rest) univs retro kn mdecl rest.
 Proof.
   intros hm. apply (nested_shape_gen _ _ _ _ _ _ _ _ _ (Some (snd univs)) (valtC (snd univs))).
-  - intros w h. exact (clos_cs_sat _ _ _ (h w (fun _ => eq_refl))).
+  - intros w h. exact (clos_up_sat _ _ _ (clos_cs_sat _ _ _ (h w (fun _ => eq_refl)))).
   - intros kn' md j idecl u w args h. exact (bf_of_ok rest kn' md j idecl u w args h).
   - intros kn' md j idecl u w args. exact (bf_of_small univs retro rest kn' md j idecl u w args (hm 0)).
   - intros c cb u w γ. exact (cst_find_type univs retro rest c cb u w γ (hm 0)).
@@ -250,9 +250,9 @@ Proof.
     { clear -e. induction k as [|k IH] in rest, e |- *; destruct rest as [|d rest]; cbn in *; try discriminate;
         [injection e as _ ->; reflexivity|exact (IH _ e)]. }
     have hm' := hm (S k). rw es in hm'.
-    refine (valt_cont univs retro rest' kn' md (clos_cs (snd univs) s0) (bf_of rest') (fun c => cst_find c rest') rest' (Some (snd univs)) _
+    refine (valt_cont univs retro rest' kn' md (clos_up (clos_cs (snd univs) s0) s0) (bf_of rest') (fun c => cst_find c rest') rest' (Some (snd univs)) _
       _ _ _ _ _ _ _ _ _ _ _ hcs hf p1 nq s0 hv).
-    + intros w h. exact (clos_cs_sat _ _ _ (h w (fun _ => eq_refl))).
+    + intros w h. exact (clos_up_sat _ _ _ (clos_cs_sat _ _ _ (h w (fun _ => eq_refl)))).
     + intros kn'' md' j idecl u w args h. exact (bf_of_ok rest' kn'' md' j idecl u w args h).
     + intros kn'' md' j idecl u w args. exact (bf_of_small univs retro rest' kn'' md' j idecl u w args hm').
     + intros c cb u w γ. exact (cst_find_type univs retro rest' c cb u w γ hm').
@@ -293,7 +293,7 @@ Fixpoint env_chk (φ : UnivConstraintSet.t) (decls : global_declarations) : bool
       (co',
        (if (if (if supported_declb kn mdecl then sprop_elim_proofsb mdecl else false)
             then (if plain_positivityb kn mdecl then true
-                  else nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest cs kn mdecl)
+                  else nested_okgb (clos_up (clos_cs φ (blk_sort mdecl)) (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest cs kn mdecl)
             else false) then no else false),
        reg_allA (valtC φ) (Some φ) rest cs kn mdecl (blk_sort mdecl) mdecl.(ind_npars) 0 ++ cs)
     end

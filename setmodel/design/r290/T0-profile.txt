@@ -23,3 +23,8 @@ Cause (from the code): under vm_compute (call-by-value) `||` and `&&` are strict
 P6 [m]: per-field tfield_okb over the 114 virtual fields of vmd kn 2 convSpec0: sum 471 s, all true; quantized 6.7/14-16/28.5 s.
 convSpec0 md: 650 fields, 308 distinct; vmd: 114 virtual fields, 105 distinct (P14).
 env_chk [m]: 626.1 s -> 509.1 s (-19%), same value (P4-tdedup.out; output identical to P4.out apart from timing).
+
+== T2b (clos_up) ==
+[m] doubling upset (temporary experiment, reverted) added +2..+6.6 s per slow field -> upset recomputation
+    (17 filter passes over 4809 constraints, 0.37 s per call, at every upleb) is a main per-field cost.
+[m] clos_up adds the u0 <= l constraints of upset once per block sort: env_chk 509.1 s -> 360.1 s, same value.

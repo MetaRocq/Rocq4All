@@ -284,6 +284,34 @@ Proof.
     unfold lvl. cbn. exact (uhit_val v u0 _ u (upset_sound v u0 φ hs) hu).
 Qed.
 
+(** Run 290: [φ] with the constraints [u0 ≤ l] for the levels [l] of
+    [upset φ u0] made explicit, so that [upleb] (and the level checks
+    reading [φ] directly) succeed in one step instead of recomputing
+    [upset] at every call ([clos_up_sat]). *)
+Definition clos_up (φ : UnivConstraintSet.t) (s0 : sort) : UnivConstraintSet.t :=
+  match s0 with
+  | sType u0 => fold_left (fun acc l => UnivConstraintSet.add (u0, ConstraintType.Le, Universe.of_level l) acc)
+      (LevelSet.elements (upset φ u0)) φ
+  | _ => φ
+  end.
+
+Lemma fold_addu_sat v u0 L : forall acc, satisfies v acc -> (forall l, In l L -> val v u0 <= val v l) ->
+  satisfies v (fold_left (fun acc l => UnivConstraintSet.add (u0, ConstraintType.Le, Universe.of_level l) acc) L acc).
+Proof.
+  induction L as [|l L IH]; intros acc ha hL; [exact ha|]. cbn.
+  apply IH; [|intros x hx; exact (hL x (or_intror hx))].
+  intros c hc. apply UnivConstraintSet.add_spec in hc as [->|hc]; [|exact (ha c hc)].
+  constructor. rw Universe.val_make'. exact (hL l (or_introl eq_refl)).
+Qed.
+
+Lemma clos_up_sat v φ s0 : satisfies v φ -> satisfies v (clos_up φ s0).
+Proof.
+  intros hs. destruct s0 as [| |u0]; try exact hs. unfold clos_up.
+  apply fold_addu_sat; [exact hs|]. intros l hl.
+  have hl' : LevelSet.In l _ := proj1 (LevelSet.elements_spec1 _ _) (proj2 (InA_In_eq _ _) hl).
+  exact (upset_sound v u0 φ hs l hl').
+Qed.
+
 (** Run 280: a finite union, the shared domain of the branches of a match. *)
 Fixpoint bigU (l : list ZFSet) : ZFSet := match l with [] => ∅ | x :: l => x ∪ bigU l end.
 

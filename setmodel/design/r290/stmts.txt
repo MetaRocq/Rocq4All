@@ -13,3 +13,11 @@ No lemma/theorem statement changed; typing_env_model, env_model_wf_nestedc untou
 ModelTupleField.vblock_okbT: `forallb tfield_okb AF` -> `forallb tfield_okb (tdedup AF)`  (internal definition; statement of
   vblock_parts unchanged, proof adds `rewrite forallb_tdedup in h1`).
 New: tdedup, forallb_tdedup_gen, forallb_tdedup (forallb f (tdedup l) = forallb f l).
+
+== commit 4 (T2b: clos_up) ==
+New: ModelPairField.clos_up, fold_addu_sat, clos_up_sat (satisfies v φ -> satisfies v (clos_up φ s0)).
+Changed definition bodies (not statements): ModelNestedShapeC.valtC, nested_okcb, env_chk now pass
+  clos_up (clos_cs φ s) s instead of clos_cs φ s as the constraint set; the proofs of
+  nested_shape_autoc compose clos_up_sat with clos_cs_sat. No Theorem/Lemma statement changed;
+  env_chk_spec, env_model_wf_nestedc and typing_env_model are textually unchanged.
+  env_chk φ tyenv value identical (diff of the printed value vs P4-tdedup.out: none).
