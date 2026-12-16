@@ -906,4 +906,49 @@ Proof.
     rw Nat.add_1_r in e. rw e. exact hy.
 Qed.
 
+
+(** C2: the value of a leaf call [tFix [d] 0] applied to a variable. *)
+Definition lval (g : genv) (v : valuation) (E : nat -> ZFSet) (F : nat) (u : term) (j : nat) : ZFSet :=
+  match u with
+  | tFix [d'] _ =>
+    match d'.(BasicAst.dbody) with
+    | tLambda _ _ _ _ _ (tCase _ _ _ [bn; bc]) =>
+      lfold (interp g v E bn.(bbody))
+        (fun a xs y => interp g v (ctx_env 4 [xs; a; y; app (E F) a] E)
+          (rename (cons_ren F) (cons_body F bc.(bbody)))) (E j)
+    | _ => ∅
+    end
+  | _ => ∅
+  end.
+
+Lemma leaf_value {cf : checker_flags} (Σ : global_env) (m : env_model Σ) (v : valuation) (γ : nat -> ZFSet)
+  (T : term) (F : nat) (d : def sort term) (hd : inner_okb Σ T F d = true)
+  (na : aname) (sL sQ : sort) (L Q : term) (hty : d.(dtype) = tProd na sL sQ L Q)
+  (na' : aname) (s1 s2 : sort) (A B : term) (ci : case_info) (p : predicate term) (bn bc : branch term)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc]))
+  (mdecl : mutual_inductive_body)
+  (hl : lookup_env Σ ci.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl))
+  (hu : #|p.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hpi : forall h, (forall x, x ∈ in_L Σ v γ L -> h x ∈ interp (genv_of Σ.(declarations)) v γ Q) ->
+     lam (in_L Σ v γ L) h ∈ interp (genv_of Σ.(declarations)) v γ d.(dtype))
+  (nil_ok : in_base Σ v γ bn ∈ interp (genv_of Σ.(declarations)) v γ Q)
+  (cons_ok : forall a l y, a ∈ in_T Σ v γ T -> all_in (fun b => b ∈ in_T Σ v γ T) l -> spine l ∈ in_L Σ v γ L ->
+     y ∈ interp (genv_of Σ.(declarations)) v γ Q ->
+     in_step Σ v γ F bc a (spine l) y ∈ interp (genv_of Σ.(declarations)) v γ Q)
+  (j : nat) (hj : γ j ∈ in_L Σ v γ L)
+  (na0 : aname) (sA sB : sort) (A0 B0 : term) (hsB : Sort.is_propositional sB = false) :
+  interp (genv_of Σ.(declarations)) v γ (tApp na0 sA sB A0 B0 (tFix [d] 0) (tRel j))
+  ≡ lval (genv_of Σ.(declarations)) v γ F (tFix [d] 0) j.
+Proof.
+  have hfix := inner_fix_value Σ m v γ T F d hd na sL sQ L Q hty na' s1 s2 A B ci p bn bc hbd mdecl hl hu
+    hpi nil_ok cons_ok.
+  unfold lval. rewrite hbd.
+  change (interp (genv_of Σ.(declarations)) v γ (tApp na0 sA sB A0 B0 (tFix [d] 0) (tRel j))) with
+    (if Sort.is_propositional sB then ∅
+     else app (interp (genv_of Σ.(declarations)) v γ (tFix [d] 0)) (γ j)).
+  rewrite hsB.
+  refine (trans (transpS (fun z => app (interp (genv_of Σ.(declarations)) v γ (tFix [d] 0)) (γ j) ≡ app z (γ j))
+    hfix (eqS_refl _)) _).
+  exact (app_lam _ _ _ hj).
+Qed.
 End NestedListSemCore.
