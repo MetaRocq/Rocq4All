@@ -563,6 +563,26 @@ Definition ptyq (kn : kername) (mdecl : mutual_inductive_body) (q : nat) : optio
   | None => None
   end.
 
+(** Run 290: the field list without repeated fields (a field occurring
+    several times is checked once); [forallb_tdedup]. *)
+Definition tdedup (l : list term) : list term :=
+  fold_left (fun acc t => if existsb (fun u => t == u) acc then acc else t :: acc) l [].
+
+Lemma forallb_tdedup_gen (f : term -> bool) l acc :
+  forallb f (fold_left (fun acc t => if existsb (fun u => t == u) acc then acc else t :: acc) l acc) =
+  forallb f acc && forallb f l.
+Proof.
+  induction l as [|t l IH] in acc |- *; cbn; [now rewrite andb_true_r|].
+  rewrite IH. destruct (existsb (fun u => t == u) acc) eqn:he.
+  - apply existsb_exists in he as [u [hu e]]. apply eqb_eq in e. subst u.
+    destruct (forallb f acc) eqn:hf; cbn; [|reflexivity].
+    rewrite (proj1 (forallb_forall _ _) hf t hu). reflexivity.
+  - cbn. destruct (f t), (forallb f acc); reflexivity.
+Qed.
+
+Lemma forallb_tdedup (f : term -> bool) l : forallb f (tdedup l) = forallb f l.
+Proof. unfold tdedup. now rewrite forallb_tdedup_gen. Qed.
+
 Section TB.
 Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body) (cs : list centry)
   (G : valuation -> Prop) (hGc : gclosed G) (hcs : cont_env G g0 cs) (s0 : sort)
@@ -1033,7 +1053,7 @@ Definition vqB w j k i γ := yB w (fldb j k i) γ.
 Definition vqG w j k i γ := yG w (fldb j k i) γ.
 
 Definition vblock_okbT : bool :=
-  (if (if (if (if (if (if forallb tfield_okb AF then forallb (qbody_ok kn mdecl) mdecl.(ind_bodies) else false) then qass_tel mdecl.(ind_params) else false) then (#|mdecl.(ind_params)| =? mdecl.(ind_npars)) else false) then qsortsgb psmallb s0 (ptel mdecl) else false) then negb (Sort.is_propositional s0) else false) then (subst_instance_sort (abstract_ind_instance mdecl) s0 == s0) else false).
+  (if (if (if (if (if (if forallb tfield_okb (tdedup AF) then forallb (qbody_ok kn mdecl) mdecl.(ind_bodies) else false) then qass_tel mdecl.(ind_params) else false) then (#|mdecl.(ind_params)| =? mdecl.(ind_npars)) else false) then qsortsgb psmallb s0 (ptel mdecl) else false) then negb (Sort.is_propositional s0) else false) then (subst_instance_sort (abstract_ind_instance mdecl) s0 == s0) else false).
 
 Context (hvb : vblock_okbT).
 
@@ -1045,6 +1065,7 @@ Proof.
   move: hvb. unfold vblock_okbT. intros h.
   apply andb_prop in h as [h h7]. apply andb_prop in h as [h h6]. apply andb_prop in h as [h h5].
   apply andb_prop in h as [h h4]. apply andb_prop in h as [h h3]. apply andb_prop in h as [h1 h2].
+  rewrite forallb_tdedup in h1.
   split; try assumption; [exact (proj1 (Nat.eqb_eq _ _) h4)|exact (negbTE h6)|exact (eqb_eq _ _ h7)].
 Qed.
 

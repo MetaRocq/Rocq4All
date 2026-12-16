@@ -8,3 +8,8 @@ T1 (lazy boolean tests; every change is convertible to the old body, by delta of
     (same order, same shape). Lemma valtb_andb (reflexivity) states the old form.
 - ModelVirtualReg.vregck: `c1 && … && c14` -> left-nested ifs. Lemma vregck_andb (reflexivity).
 No lemma/theorem statement changed; typing_env_model, env_model_wf_nestedc untouched.
+
+== commit 3 (tdedup) ==
+ModelTupleField.vblock_okbT: `forallb tfield_okb AF` -> `forallb tfield_okb (tdedup AF)`  (internal definition; statement of
+  vblock_parts unchanged, proof adds `rewrite forallb_tdedup in h1`).
+New: tdedup, forallb_tdedup_gen, forallb_tdedup (forallb f (tdedup l) = forallb f l).

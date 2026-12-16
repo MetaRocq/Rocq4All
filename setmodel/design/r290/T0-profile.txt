@@ -18,3 +18,8 @@ Cause (from the code): under vm_compute (call-by-value) `||` and `&&` are strict
   vregck convSpec0 p1=0 29.1 false, 1 29.1 false, 2 32.3 TRUE, 3 28.1 false, 4 28.9 false
   -> vregck costs <= ~3 s and passes only at convSpec0 p1 = 2.
 [m] P3 (lazy copy of reg_allA/valtb in the probe, base .vo): env_chk = (true,true,29), 640 s.
+
+== T2a: field dedup (run 290 commit 3) ==
+P6 [m]: per-field tfield_okb over the 114 virtual fields of vmd kn 2 convSpec0: sum 471 s, all true; quantized 6.7/14-16/28.5 s.
+convSpec0 md: 650 fields, 308 distinct; vmd: 114 virtual fields, 105 distinct (P14).
+env_chk [m]: 626.1 s -> 509.1 s (-19%), same value (P4-tdedup.out; output identical to P4.out apart from timing).
