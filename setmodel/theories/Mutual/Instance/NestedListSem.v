@@ -434,4 +434,23 @@ Proof.
   intros hn. rw -(app_nil_r d) genv_of_ind_app //.
 Qed.
 
+(** A block with a field of type [list (ind ..)] at one of its inductives
+    is not a variant block. *)
+Lemma block_noocc_leaf kn mdecl idecl cdecl dcl i k j lst u' ind u pars :
+  nth_error mdecl.(ind_bodies) i = Some idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl ->
+  nth_error cdecl.(cstr_args) j = Some dcl ->
+  dcl.(decl_type) = tInd lst u' [tInd ind u pars] ->
+  ind.(inductive_mind) = kn ->
+  block_noocc kn mdecl = false.
+Proof.
+  intros hi hk hj ht hkn. destruct (block_noocc kn mdecl) eqn:hb; [|reflexivity]. exfalso.
+  unfold block_noocc in hb. eapply forallb_forall in hb; [|eapply nth_error_In; exact hi].
+  eapply forallb_forall in hb; [|eapply nth_error_In; exact hk].
+  unfold variant_ctor_b in hb. move/andP: hb => [hb _].
+  eapply forallb_forall in hb; [|eapply nth_error_In; exact hj].
+  move/andP: hb => [hb _]. rw ht in hb. cbn in hb. subst kn.
+  rw eqb_refl in hb. rw andb_false_r in hb. discriminate.
+Qed.
+
 End NestedListSemCore.
