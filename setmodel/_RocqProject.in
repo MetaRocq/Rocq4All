@@ -7,6 +7,7 @@ theories/Core/ZFLibrary.v
 theories/Core/ZFNat.v
 theories/Core/ZFAcc.v
 theories/Core/ModelSets.v
+theories/Core/ModelSpine.v
 theories/Core/ModelCountable.v
 theories/Nested/Pipeline/ModelNested.v
 theories/Nested/Pipeline/ModelNestedRose.v

@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
-From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint ModelFix ModelInterp.
+From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint ModelFix ModelInterp ModelSpine.
 
 (** A semantic criterion for nested recursion. A step may use different
     sets of recursive arguments in different constructor presentations.
@@ -12,25 +12,9 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint ModelF
     of children, or supply an inhabitant of every return type in advance. *)
 Module ModelNestedFix (Import Z : IZFU).
 Include ModelFix.ModelFix Z.
+Include ModelSpine.ModelSpineF Z.
 Import L.
 Set Default Goal Selector "!".
-
-(** A partial description may have no output off its domain. *)
-Definition read_value (P : ZFSet -> SProp) :=
-  ⋃ (ZFreplacement oneS (fun _ y => P y)).
-
-Lemma read_value_eq P y : uniqueS P y -> read_value P ≡ y.
-Proof.
-  intros [hy hu]. unfold read_value.
-  assert (h : ∀ x ∈ oneS, exU ZFSet P).
-  { intros _ _. exists y. now split. }
-  refine (trans (fequal ⋃ _) (union_singl y)).
-  apply ZFext.
-  - intros z hz. apply (ZFinreplacement _ _ _ h) in hz.
-    destruct hz as [x [_ hp]]. apply inSetSingl. exact (sym (hu _ hp)).
-  - intros z hz. apply inSetSingl in hz. apply (ZFinreplacement _ _ _ h).
-    exists ∅. split; [exact empty_in_oneS|exact (transpS P (sym hz) hy)].
-Qed.
 
 Section Local.
 Context {I : Set} (D : nested_pred I) (B : I -> ZFSet)

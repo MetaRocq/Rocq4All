@@ -88,15 +88,28 @@ Definition plain_blockb (Σ : global_env) (ind : inductive) : bool :=
   | _ => false
   end.
 
-(** A block of [list] shape. *)
+(** A block of [list] shape.  Run 295: one parameter, an assumption, and
+    the arguments of [cons] are exactly [a : A] and [l : L A] (the head is
+    the parameter, the tail the block itself at the parameter), as in the
+    [list] of the standard library. *)
+Definition cons_argsb (ind : inductive) (args : context) : bool :=
+  match args with
+  | [dl; da] =>
+    (da.(decl_type) == tRel 0) &&
+    match dl.(decl_type) with tInd i _ [tRel 1] => i == ind | _ => false end
+  | _ => false
+  end.
+
 Definition list_shapedb (Σ : global_env) (ind : inductive) : bool :=
   match lookup_env Σ ind.(inductive_mind) with
   | Some (InductiveDecl md) =>
     (ind.(inductive_ind) == 0) && (md.(ind_npars) == 1) &&
+    (#|md.(ind_params)| == 1) && no_letsb md.(ind_params) &&
     match md.(ind_bodies) with
     | [b] => match b.(ind_ctors) with
              | [cn; cc] => (cn.(cstr_arity) == 0) && (cc.(cstr_arity) == 2) &&
                            (#|cn.(cstr_args)| == 0) && (#|cc.(cstr_args)| == 2) &&
+                           cons_argsb ind cc.(cstr_args) &&
                            plain_blockb Σ ind
              | _ => false
              end
