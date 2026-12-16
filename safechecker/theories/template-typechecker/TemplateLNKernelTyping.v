@@ -50,6 +50,9 @@ From MetaRocq.SafeChecker Require TemplateNatContextStage TemplateLNNatShortcut.
 
 Derive Signature for Forall2.
 
+From MetaRocq.SafeChecker Require TemplateLNSameHeadShortcut TemplateConversionPartial.
+From MetaRocq.UntypedSafeChecker Require UntypedConversionSoundness.
+
 Module TemplateLNKernelTyping.
 Module R := TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.
 Module C := TemplateLNKernelConversion.
@@ -98,10 +101,59 @@ Local Definition infer_sort locals inferred : partial (option sort) :=
     p_bind (expose_sort locals ty) (fun result =>
       p_ret (match K.syntax result with Ast.tSort s => Some s | _ => None end))).
 
+(** A local function can have a large proof as its body. Comparing the
+    inferred and expected types here lets us use their typing premises
+    directly, before a nested shortcut needs to validate the context.
+    Try arguments first. For a beta redex, keep constants folded during
+    the first evaluation so that the resulting heads can still match. *)
+Definition local_function (locals : K.context) :=
+  existsb (fun d =>
+    match d.(TemplateBasicAst.decl_body) with
+    | Some b =>
+      match K.syntax b, K.syntax d.(TemplateBasicAst.decl_type) with
+      | Ast.tLambda _ _ _, Ast.tProd _ _ _ => true
+      | _, _ => false
+      end
+    | None => false
+    end) locals.
+
+Local Definition applied_lambda (t : Ast.term) :=
+  match t with Ast.tApp (Ast.tLambda _ _ _) _ => true | _ => false end.
+
+Fixpoint compare_type_arguments (depth : nat) (Γ : Ast.Env.context) (t u : Ast.term) :=
+  let leaf := TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.binder_congruence declarations universes 12 in
+  match depth with
+  | 0 => leaf Γ t u
+  | S k =>
+      let child := compare_type_arguments k in
+      TemplateConversionPartial.template_partial_shortcut t u ||
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.lambda_with declarations universes child Γ t u ||
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.product_with declarations universes child Γ t u ||
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.neutral_with declarations universes child Γ t u ||
+      ((applied_lambda t || applied_lambda u) &&
+       TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare declarations universes
+         (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval declarations universes (fun _ => true) 64) child Γ t u) ||
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare declarations universes
+        (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval declarations universes (fun _ => false) 64) child Γ t u ||
+      leaf Γ t u
+  end.
+
+Definition compare_local_types (locals : K.context) (actual expected : K.term) :=
+  match unfolds with
+  | R.ln_only _ =>
+      local_function locals &&
+      let t := K.close (length locals) actual in
+      let u := K.close (length locals) expected in
+      negb (TemplateSyntaxEquality.eqb_template_term t u) &&
+      compare_type_arguments 6 (K.close_context locals) t u
+  | _ => false
+  end.
+
 Local Definition check (locals : K.context) (inferred : partial (option K.term))
     (expected : K.term) : partial (option unit).
 Proof using declarations universes unfolds valid_sort valid_instance.
   exact (bind_some inferred (fun actual =>
+    if compare_local_types locals actual expected then p_ret (Some tt) else
     p_bind (cumulative locals actual expected) (fun result =>
       p_ret (match result with Some true => Some tt | _ => None end)))).
 Defined.
@@ -737,6 +789,7 @@ Local Definition extend_closing locals (closed : closing locals) name body domai
 Local Definition check_hinted (locals : K.context) (closed : closing locals)
     (inferred : partial (option K.term)) (expected : K.term) : partial (option unit) :=
   bind_some inferred (fun actual =>
+    if compare_local_types locals actual expected then p_ret (Some tt) else
     p_bind (match unfolds with
       | TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.custom_unfolding policy =>
           TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_sorted_cumul_hinted
@@ -1370,6 +1423,42 @@ Proof.
   - apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in continued. discriminate.
 Qed.
 
+Lemma compare_type_arguments_sound depth Γ t u :
+  compare_type_arguments declarations universes depth Γ t u = true ->
+  UntypedConversionSoundness.comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  induction depth as [|depth IH] in Γ, t, u |- *.
+  - exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.binder_congruence_sound wfΣ hInj hHeads hNorm hComparison translated 12 Γ t u).
+  - cbn [compare_type_arguments]. rewrite !orb_true_iff.
+    intros [[[[[[short|lam]|prod]|neutral]|beta]|reduced]|leaf].
+    + exact (UntypedConversionSoundness.shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ short).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.lambda_with_sound wfΣ hInj hHeads hNorm hComparison _ IH Γ t u lam).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.product_with_sound wfΣ hInj hNorm hComparison _ IH Γ t u prod).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.neutral_with_sound wfΣ hInj hHeads hNorm hComparison translated _ IH Γ t u neutral).
+    + apply andb_true_iff in beta as [_ beta].
+      exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare_sound wfΣ hInj hHeads hNorm hComparison translated _
+        (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _) _ IH Γ t u beta).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare_sound wfΣ hInj hHeads hNorm hComparison translated _
+        (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _) _ IH Γ t u reduced).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.binder_congruence_sound wfΣ hInj hHeads hNorm hComparison translated 12 Γ t u leaf).
+Qed.
+
+Lemma compare_local_types_sound Γ B A sB sA :
+  Σ ⨾ Γ ⊢ B : tSort sB ->
+  Σ ⨾ Γ ⊢ A : tSort sA ->
+  compare_local_types declarations universes unfolds (encoded_context Γ) (quoted Γ B) (quoted Γ A) = true ->
+  ∥ PCUICArityRaise.Raise Σ Γ B A ∥.
+Proof.
+  intros hB hA accepted.
+  unfold compare_local_types in accepted. destruct unfolds; try discriminate.
+  apply andb_true_iff in accepted as [_ accepted].
+  apply andb_true_iff in accepted as [_ accepted].
+  rewrite K.read_context_length, K.close_read_context, !K.close_read in accepted.
+  pose proof (compare_type_arguments_sound _ _ _ _ accepted eq_refl Γ B A eq_refl eq_refl eq_refl
+    (tSort sB) (tSort sA) hB hA (inl (inr (sB; (sA; (eq_refl, eq_refl)))))) as chain.
+  destruct chain as [chain]. exact (sq (PCUICArityRaise.raise_chain _ _ _ _ chain)).
+Qed.
+
 Lemma check_sound valid_sort valid_instance
     (valid_instance_spec : forall univs inst,
        valid_instance univs inst = true <-> consistent_instance_ext Σ univs inst)
@@ -1385,11 +1474,14 @@ Proof.
   destruct (bind_some_observation _ _ _ observation) as [encoded [computed compared]].
   destruct (inference _ computed) as [[t [B [typed [erased ->]]]]].
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [sB sortedB].
-  destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ compared)
-    as [[accepted|] [observed returned]]; try (destruct accepted);
-    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; try discriminate.
   assert (lifted : ∥ PCUICArityRaise.Raise Σ Γ B A ∥).
-  { destruct unfolds as [policy|leaf_guard|leaf_guard].
+  { destruct (compare_local_types declarations universes unfolds (encoded_context Γ)
+      (quoted Γ B) (quoted Γ A)) eqn:early.
+    { exact (compare_local_types_sound Γ B A sB s sortedB sorted early). }
+    destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ compared)
+      as [[accepted|] [observed returned]]; try (destruct accepted);
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; try discriminate.
+    destruct unfolds as [policy|leaf_guard|leaf_guard].
     - exact (TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_sorted_cumul_sound TemplateLNNatShortcut.TemplateLNNatShortcut.shortcut_guard wfΣ hInj hHeads hNorm
         hComparison translated policy _ valid_sort valid_instance valid_sort_spec valid_instance_spec
         Γ B A sB s sortedB sorted observed).
@@ -3526,6 +3618,7 @@ Local Lemma check_accepts_from_raise valid_sort valid_instance
 Proof.
   intros sorted_actual sorted_expected raised observed.
   unfold check. eapply bind_some_accepts; [exact observed|].
+  destruct (compare_local_types _ _ _ _ _ _); [apply hasdef_ret|].
   eapply hasdef_bind.
   - pose proof (C.debruijn_head_progress_from_ln_certificates wfΣ hInj hHeads hNorm hComparison
       translated certificates) as head_progress.

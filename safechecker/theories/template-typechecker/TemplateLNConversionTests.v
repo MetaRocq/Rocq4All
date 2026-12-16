@@ -2515,6 +2515,18 @@ Module RefLeaves := TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.
 Module KConv := TemplateLNKernelConversion.
 Module NS := TemplateLNNatShortcut.TemplateLNNatShortcut.
 
+Example compare_types_with_local_function :
+  let policy := RefLeaves.ln_only (fun _ _ _ => false) in
+  let fn := TemplateBasicAst.mkdecl label (Some identity) (Ast.tProd label ty ty) in
+  let ctx := KFull.read_context [fn] in
+  let beta := Ast.tApp identity [Ast.tApp identity [ty]] in
+  let test := KTyping.compare_local_types [] template_exact_universes policy in
+  test ctx (KFull.read 1 ty) (KFull.read 1 beta) = true /\
+  test ctx (KFull.read 1 ty) (KFull.read 1 (Ast.tProd label ty ty)) = false /\
+  test ctx (KFull.read 1 ty) (KFull.read 1 ty) = false /\
+  test (KFull.read_context [local_type]) (KFull.read 1 ty) (KFull.read 1 beta) = false.
+Proof. repeat split; reflexivity. Qed.
+
 Local Ltac kernel_comparison_graph :=
   lazymatch goal with
   | |- @orec_graph ?Q ?B ?step ?q ?tree ?result =>
