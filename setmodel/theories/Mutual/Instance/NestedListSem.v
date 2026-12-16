@@ -860,4 +860,50 @@ Proof.
     exact (hstep X x k cdecl bs hk hxv hf e hDe hse).
 Qed.
 
+
+(** ** Existence and uniqueness for an accepted nested fixpoint (run 301, group C)
+
+    [outer_case_agree]: in the branch selected by the matched value, the
+    outer body and the leaf-replaced body of the outer obligation agree
+    when the slot [1] (the outer function, resp. [y]) is changed and the
+    leaves of the branch have the value put in [y]. *)
+Lemma nth_mapi_at {A} (f : nat -> A -> ZFSet) l k a :
+  nth_error l k = Some a -> nth k (mapi f l) ∅ = f k a.
+Proof. intros h. apply nth_error_nth. rw nth_error_mapi h. reflexivity. Qed.
+
+Lemma outer_case_agree g v Σ T ci p brs br k E E' y :
+  pred_noccur 1 p = true -> nth_error brs k = Some br ->
+  branch_okb Σ T (S #|br.(bcontext)|) #|br.(bcontext)| br.(bbody) = true ->
+  ctor_guard k (E 0) -> (forall i, (i == 1) = false -> E' i ≡ E i) -> E' 1 ≡ y ->
+  (forall u j, In (u, j) (leaves br.(bbody)) -> forall na sA sB A B, Sort.is_propositional sB = false ->
+     interp g v (ctx_env #|br.(bcontext)| (g.(g_branch) ci.(ci_ind) k p.(puinst) v
+        (map (interp g v E) p.(pparams)) (E 0)) E) (tApp na sA sB A B u (tRel j)) ≡ y) ->
+  interp g v E (tCase ci p (tRel 0) brs) ≡
+  interp g v E' (tCase ci p (tRel 0)
+    (map (fun br => {| bcontext := br.(bcontext); bbody := repl_leaves (S #|br.(bcontext)|) br.(bbody) |}) brs)).
+Proof.
+  intros hpn hk hbr hg hE hy hl. rw !interp_tCase. destruct (Sort.is_propositional (psort p)); [reflexivity|].
+  assert (hpv : map (interp g v E') p.(pparams) ≡ map (interp g v E) p.(pparams)).
+  { apply map_eqS. unfold pred_noccur in hpn. move/andP: hpn => [hpn _]. move/andP: hpn => [hpn _].
+    apply forallb_All in hpn. eapply All_impl; [exact hpn|]. intros t ht. constructor.
+    apply (interp_noccur g v t (fun i => i == 1)); [|exact hE].
+    intros k' e. have e' : k' = 1 by (apply/eqb_eq; exact e). subst k'. exact ht. }
+  pose proof (hE 0 eq_refl) as h0.
+  refine (trans _ (sym (case_val_args _ _ _ _ _ _ _ _ _ _ hpv h0))).
+  have hlen : k < #|brs| by apply nth_error_Some_length in hk.
+  unfold case_val. change (interp g v E (tRel 0)) with (E 0).
+  refine (trans (case_sel_at2 _ k _ hg _) _); [now rw mapi_length|].
+  refine (trans _ (sym (case_sel_at2 _ k _ hg _))); [|now rw mapi_length length_map].
+  rw (nth_mapi_at _ _ _ _ hk).
+  have hk' : nth_error (map (fun br => {| bcontext := br.(bcontext); bbody := repl_leaves (S #|br.(bcontext)|) br.(bbody) |}) brs) k
+    = Some {| bcontext := br.(bcontext); bbody := repl_leaves (S #|br.(bcontext)|) br.(bbody) |} by rw nth_error_map hk.
+  rw (nth_mapi_at _ _ _ _ hk'). cbn [bcontext bbody].
+  refine (repl_leaves_interp g v Σ T (S #|br.(bcontext)|) #|br.(bcontext)| y _ _ _ hbr _ _ hl).
+  - intros i hi. unfold ctx_env. destruct (i <? #|br.(bcontext)|) eqn:e; [reflexivity|].
+    apply hE. apply Nat.ltb_ge in e. destruct (eqb_spec (i - #|br.(bcontext)|) 1) as [h|h]; [|reflexivity].
+    assert (i = S #|br.(bcontext)|) as -> by lia. rw eqb_refl in hi. discriminate.
+  - have e := ctx_env_after #|br.(bcontext)| (g_branch g (ci_ind ci) k (puinst p) v (map (interp g v E) (pparams p)) (E 0)) E' 1.
+    rw Nat.add_1_r in e. rw e. exact hy.
+Qed.
+
 End NestedListSemCore.
