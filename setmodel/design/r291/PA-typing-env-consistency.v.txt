@@ -1,0 +1,10 @@
+From MetaRocq.SetModel Require Import SetLogic SetTheory.
+Require TypingEnvModel.
+Declare Module Z : IZFU.
+Declare Module C : ChoiceOp Z.
+Module N := TypingEnvModel.TypingEnvModel Z C.
+Check N.typing_env_consistency.
+Check N.typing_env_empty_inductive.
+Print Assumptions N.typing_env_model.
+Print Assumptions N.typing_env_consistency.
+Print Assumptions N.typing_env_empty_inductive.

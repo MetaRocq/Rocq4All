@@ -390,6 +390,31 @@ long-test-envmodel`, about 2 min) proves `env_model` for the quoted typing
 environment; see `design/R289-registration.md` and, for the check time,
 `design/R290-envchk-perf.md`.
 
+**The direct route (run 291).** Public consistency theorems whose side
+condition is the direct nested check instead of `mvp_env_okb`. The check is
+`direct_okb Σ = cont_okbA (valtC φ) (Some φ) decls && nested_env_okcb φ decls`
+(φ = `Σ.(universes).2`), the two booleans `env_chk` computes
+(`direct_okb_of_chk`). The model is `env_model_wf_nestedc` (accessibility, no
+nested-to-mutual encoding), and the consequences come from `sound_in`
+(`model_sound_rec`). No Nested file is loaded.
+- [`Mutual/Instance/NestedDirectConsistency.v`](theories/Mutual/Instance/NestedDirectConsistency.v),
+  `Module NestedDirectConsistencyCore Z C`: `direct_model_ax` (any guard and
+  positivity criterion with the shape laws, axioms valid in the model),
+  `direct_model`, `direct_consistency_gen` and `direct_empty_inductive`. The last
+  three have the hypotheses of `checked_model`, `checked_consistency_gen` and
+  `checked_empty_inductive`, with `mvp_env_okb Σ.1.(declarations)` replaced by
+  `direct_okb Σ.1 = true`. `Module NestedDirectConsistency (Z : IZFU)`:
+  `direct_sprop_consistency`, `direct_prop_consistency`, `direct_empty_inductive`.
+- [`ConsistencyDirect.v`](theories/ConsistencyDirect.v) (root): the statements of
+  `Consistency.v` with `direct_okb Σ.1 = true` in place of `only_supported Σ.1`, in the modules
+  `ConsistencyDirectAxioms`, `ConsistencyDirect` (without axioms), `ConsistencyDirectEM` and
+  `ConsistencyDirectAC`. Their assumptions are those of the matching root theorems
+  (`design/r291/PA-root-direct.*`).
+- `typing_env_consistency` / `typing_env_empty_inductive` (tests-long/TypingEnvModel.v): the
+  same consequences for the quoted typing environment. They reuse the `tyenv_chk` evaluation.
+The two checks `mvp_env_okb` and `direct_okb` are independent sufficient conditions. No
+implication between them is proved. See `design/R291-direct-consistency.md`.
+
 ## Building and testing
 
 From `setmodel/` (the environment needs the `template` plugin on
