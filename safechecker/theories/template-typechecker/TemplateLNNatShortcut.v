@@ -662,12 +662,18 @@ Definition large_beta_spine t :=
 Definition defer_large_beta t u :=
   large_beta_spine t && large_beta_spine u.
 
+(** Keep the normal deferral for algebraic contexts unless unfolding
+    matching calls would expose a higher-order argument. *)
+Definition defer_comparison declarations locals lhs rhs :=
+  defer_algebraic_comparison locals lhs rhs &&
+  negb (TemplateLNSameHeadShortcut.higher_order_pair declarations lhs rhs).
+
 Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : option (bool * inductive) :=
   if eqb_template_term (K.syntax lhs) (K.syntax rhs) then None else
   if defer_large_beta (K.syntax lhs) (K.syntax rhs) then None else
   if defer_loop_branch locals (K.syntax lhs) then None else
   if defer_character_offset (K.syntax lhs) (K.syntax rhs) then None else
-  if defer_algebraic_comparison locals (K.syntax lhs) (K.syntax rhs) then None else
+  if defer_comparison declarations locals (K.syntax lhs) (K.syntax rhs) then None else
   match shortcut_nominate declarations (K.syntax lhs) (K.syntax rhs) with
   | Some nominated =>
     match TemplateLNKernelSubstitution.term_relevance declarations locals lhs, TemplateLNKernelSubstitution.term_relevance declarations locals rhs with
@@ -1831,7 +1837,7 @@ Proof.
   destruct (defer_large_beta _ _); [discriminate plan|].
   destruct (defer_loop_branch _ _); [discriminate plan|].
   destruct (defer_character_offset _ _); [discriminate plan|].
-  destruct (defer_algebraic_comparison _ _ _); [discriminate plan|].
+  destruct (defer_comparison _ _ _ _); [discriminate plan|].
   destruct (shortcut_nominate _ _ _); [|discriminate plan].
   destruct (TemplateLNKernelSubstitution.term_relevance declarations _ (K.read _ (trans t1))) as [[|]|] eqn:rel_left;
     try discriminate plan.

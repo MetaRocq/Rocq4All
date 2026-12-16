@@ -601,13 +601,31 @@ Example compare_matching_measure_restrictions :
   H.folded_application ty (call ty) = false.
 Proof. repeat split; reflexivity. Qed.
 
-Example compare_extended_diameters_before_expansion :
-  let app name x := Ast.tApp (Ast.tConst (MPfile [], name) []) [ty; ty; x] in
-  let diam := app "[""Metric"",""ediam""]@0" in
-  H.folded_application (diam ty) (diam (Ast.tRel 0)) = true /\
-  H.folded_application (diam ty) (app "[""Metric"",""diam""]@0" ty) = false /\
-  H.folded_application (diam ty) ty = false /\
-  H.folded_application ty (diam ty) = false.
+Example compare_higher_order_calls_before_expansion :
+  let op := Ast.tConst (MPfile [], "op") [] in
+  let body := Ast.tLambda label ty
+    (Ast.tApp op [ty; Ast.tLambda label ty (Ast.tRel 1)]) in
+  let env abbrev value : Ast.Env.global_declarations :=
+    [(global_key, Ast.Env.ConstantDecl
+       {| Ast.Env.cst_type := Ast.tProd label ty ty;
+          Ast.Env.cst_body := value;
+          Ast.Env.cst_universes := Monomorphic_ctx;
+          Ast.Env.cst_relevance := Relevant;
+          Ast.Env.cst_quot := None;
+          Ast.Env.cst_height := 1;
+          Ast.Env.cst_abbrev := abbrev; Ast.Env.cst_opaque := false |})] in
+  let call xs := Ast.tApp (Ast.tConst global_key []) xs in
+  let pair := H.higher_order_pair (env false (Some body)) in
+  pair (call [ty]) (call [Ast.tRel 0]) = true /\
+  pair (call [ty]) (Ast.tApp op [ty]) = false /\
+  pair (call [ty]) (call [ty; ty]) = false /\
+  pair (call [ty; ty]) (call [ty; Ast.tRel 0]) = false /\
+  pair (call [ty]) ty = false /\
+  H.higher_order_pair (env true (Some body)) (call [ty]) call_identity = false /\
+  H.higher_order_pair (env false None) (call [ty]) call_identity = false /\
+  H.higher_order_body [] body = false /\
+  H.higher_order_body [ty] identity = false /\
+  H.higher_order_body [] (Ast.tApp op [identity; ty]) = false.
 Proof. repeat split; reflexivity. Qed.
 
 Example compare_series_bounds_before_unfolding :

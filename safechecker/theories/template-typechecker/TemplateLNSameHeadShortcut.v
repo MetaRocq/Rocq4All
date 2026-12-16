@@ -1171,11 +1171,43 @@ Definition euclidean_coercion t u :=
 Definition rational_lt_name (k : kername) :=
   String.eqb k.2 "[""Rat"",""blt""]@0"%bs.
 
-(** Unfolding the extended diameter duplicates the set in a supremum
-    over pairs of points. Try congruence on the two calls first. The
-    name only schedules the existing checked argument comparison. *)
-Definition ediam_name (k : kername) :=
-  String.eqb k.2 "[""Metric"",""ediam""]@0"%bs.
+(** A saturated definition can pass a lambda as the final
+    argument to another constant, as in a supremum over a set.
+    Unfolding both copies then compares that function under fresh binders,
+    potentially duplicating the original arguments. Follow the leading
+    lambdas without substituting. A projection or partial application does
+    not qualify. This test only schedules the checked congruence probe. *)
+Fixpoint higher_order_body (args : list Ast.term) (body : Ast.term) {struct body} : bool :=
+  match body with
+  | Ast.tCast b _ _ => higher_order_body args b
+  | Ast.tLambda _ _ b =>
+      match args with
+      | _ :: rest => higher_order_body rest b
+      | [] => false
+      end
+  | Ast.tApp (Ast.tConst _ _) xs =>
+      match args with
+      | [] => match List.last xs (Ast.tRel 0) with Ast.tLambda _ _ _ => true | _ => false end
+      | _ => false
+      end
+  | _ => false
+  end.
+
+Definition higher_order_pair declarations t u :=
+  same_spine_head t u &&
+  match t with
+  | Ast.tApp (Ast.tConst k _) args =>
+      match template_lookup declarations k with
+      | Some (Ast.Env.ConstantDecl cb) =>
+          negb cb.(Ast.Env.cst_abbrev) &&
+          match cb.(Ast.Env.cst_body) with
+          | Some body => higher_order_body args body
+          | None => false
+          end
+      | _ => false
+      end
+  | _ => false
+  end.
 
 Definition folded_application t u :=
   measure_application t || tensor_hom_application t || tensor_operation t u ||
@@ -1183,7 +1215,7 @@ Definition folded_application t u :=
   euclidean_basis t && euclidean_basis u || real_bound t ||
   uniform_collection t && uniform_collection u ||
   matching_calls restriction_name t u || euclidean_coercion t u ||
-  matching_calls rational_lt_name t u || matching_calls ediam_name t u.
+  matching_calls rational_lt_name t u.
 
 Definition branch_pair t u :=
   if folded_application t u then spine_constant t else
@@ -1213,12 +1245,13 @@ Definition projection_compare declarations universes eval fuel Γ t u :=
       | Ast.tApp (Ast.tConst c _) _ => String.eqb c.2 "[""FiniteDimensional""]@0"%bs
       | _ => false
       end) Γ in
-  let branch := membership || match branch_pair t u with Some _ => true | None => false end in
+  let higher := higher_order_pair declarations t u in
+  let branch := higher || membership || match branch_pair t u with Some _ => true | None => false end in
   (compare_folded_fields t u || word || branch) &&
     let syntax := match syntax_branch t with Some _ => true | None => false end in
     let keep := if euclidean_coercion t u then eigenbasis_name else
                 if syntax then fun _ => false else if branch then
-                  (if membership || folded_application t u then fun k =>
+                  (if higher || membership || folded_application t u then fun k =>
                      match spine_constant t with Some h => eqb k h | None => false end
                    else if identity_bind t then keep_bind_operation
                    else if radius_pair t u then series_radius
