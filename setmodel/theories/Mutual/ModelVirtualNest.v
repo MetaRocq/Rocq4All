@@ -109,6 +109,34 @@ Proof.
   - destruct (NJ.nest_tag_acc n Ψ DomC A B g hacc hA hm) as [_ [_ [hM _]]]. exact (hM F hF).
 Qed.
 
+(** Run 287 T4 (first part): a container whose fibres are fibres of the
+    tagged nest, at an index code independent of the container. *)
+Lemma AccR_ext_on n F F' A B g : (forall X, AC.TSp n X -> F X ≡ F' X) ->
+  AC.AccR n F A B g -> AC.AccR n F' A B g.
+Proof.
+  intros eF h X hX x hx. destruct (h X hX x (transpS (fun s => x ∈ s) (sym (eF X hX)) hx)) as [h1 [h2 h3]].
+  split; [exact h1|split; [exact h2|]]. intros X' hX' hb. exact (transpS (fun s => x ∈ s) (eF X' hX') (h3 X' hX' hb)).
+Qed.
+
+Definition vnest_ccomp n Ψ DomC A' B' g' (C : list ZFSet -> ZFSet) (mk : (ZFSet -> ZFSet) -> list ZFSet -> list ZFSet)
+  (code : list ZFSet -> ZFSet) (hA' : A' ∈ 𝕍 n)
+  (hacc' : AC.AccC n (fun F => AC.mu n (NJ.Θt Ψ DomC F)) A' B' g')
+  (hsm : forall F, AC.TSp n F -> AC.TSp n (AC.mu n (NJ.Θt Ψ DomC F)))
+  (heq : forall F idx, AC.TSp n F -> C (mk F idx) ≡ AC.mu n (NJ.Θt Ψ DomC F) (code idx)) : ccomp n C mk :=
+  {| cc_A := A'; cc_hA := hA'; cc_B := fun idx => B' (code idx); cc_g := fun idx => g' (code idx);
+     cc_acc := fun idx => AccR_ext_on n _ _ _ _ _ (fun F hF => sym (heq F idx hF)) (hacc' (code idx));
+     cc_small := fun F idx hF => transpS (fun s => s ∈ 𝕍 n) (sym (heq F idx hF)) (hsm F hF (code idx)) |}.
+
+(** The same, from the access data of the operator [Ψ]
+    ([NJ.nest_tag_acc]). *)
+Definition vnest_ccomp_of n Ψ DomC A B g (hacc : AC.AccC n Ψ A B g) (hA : A ∈ 𝕍 n) (hm : AC.Maps n Ψ)
+  (C : list ZFSet -> ZFSet) mk code
+  (heq : forall F idx, AC.TSp n F -> C (mk F idx) ≡ AC.mu n (NJ.Θt Ψ DomC F) (code idx)) : ccomp n C mk :=
+  vnest_ccomp n Ψ DomC _ _ _ C mk code
+    (fstS (sndS (sndS (sndS (NJ.nest_tag_acc n Ψ DomC A B g hacc hA hm)))))
+    (fstS (NJ.nest_tag_acc n Ψ DomC A B g hacc hA hm))
+    (fun F hF => sndS (sndS (vnest_inner n Ψ DomC A B g F hacc hA hm hF))) heq.
+
 Section VNest.
 Context (g0 : genv) (kn : kername) (p1 : nat) (md : mutual_inductive_body) (b : one_inductive_body)
   (hb : md.(ind_bodies) = [b]) (hp1 : p1 < md.(ind_npars)) (w : valuation) (n : nat)
