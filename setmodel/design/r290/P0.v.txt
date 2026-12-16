@@ -1,0 +1,37 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICReflect.
+From MetaRocq.SetModel Require Import SupportedDec.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedShapeC ModelSatClos.
+Require TypingAcceptanceDefs.
+
+Module TyMeas (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelNestedShapeC.ModelNestedShapeC Z C.
+Definition tyenv : global_declarations :=
+  (TypingAcceptanceDefs.kn, InductiveDecl TypingAcceptanceDefs.md) :: TypingAcceptanceDefs.rest.
+Definition phi : UnivConstraintSet.t := snd (PCUICNativeTypingData.typing_environment.(universes)).
+
+(* registration without the alternative *)
+Fixpoint csn (decls : global_declarations) : list centry :=
+  match decls with
+  | [] => []
+  | (kn, InductiveDecl md) :: rest => let cs := csn rest in reg_allA noalt (Some phi) rest cs kn md (blk_sort md) md.(ind_npars) 0 ++ cs
+  | _ :: rest => csn rest
+  end.
+(* positions where reg_okb fails, with block shape *)
+Fixpoint fails (decls : global_declarations) : list centry * list (ident * nat * nat * nat * bool) :=
+  match decls with
+  | [] => ([], [])
+  | (kn, InductiveDecl md) :: rest =>
+    let '(cs, l) := fails rest in
+    let s0 := blk_sort md in
+    let fix go n p1 := match n with 0 => [] | S n =>
+      if reg_okb (Some phi) rest cs kn md p1 (md.(ind_npars) - S p1) s0 then go n (S p1)
+      else (kn.2, #|md.(ind_bodies)|, md.(ind_npars), p1, block_noocc kn md) :: go n (S p1) end in
+    (reg_allA noalt (Some phi) rest cs kn md s0 md.(ind_npars) 0 ++ cs, go md.(ind_npars) 0 ++ l)
+  | _ :: rest => fails rest
+  end.
+Time Eval vm_compute in (let r := fails tyenv in (List.length (fst r), List.filter (fun x => Nat.eqb (snd (fst (fst (fst x)))) 1) (snd r))).
+End TyMeas.

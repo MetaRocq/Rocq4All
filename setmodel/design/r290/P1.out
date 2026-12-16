@@ -1,0 +1,24 @@
+     = 28
+     : nat
+Finished transaction in 41.682 secs (41.511u,0.169s) (successful)
+     = 28
+     : nat
+Finished transaction in 30.118 secs (29.971u,0.146s) (successful)
+     = false
+     : bool
+Finished transaction in 29.071 secs (28.922u,0.147s) (successful)
+     = false
+     : bool
+Finished transaction in 29.113 secs (28.984u,0.127s) (successful)
+     = true
+     : bool
+Finished transaction in 32.267 secs (32.126u,0.139s) (successful)
+     = false
+     : bool
+Finished transaction in 28.132 secs (28.102u,0.028s) (successful)
+     = false
+     : bool
+Finished transaction in 28.943 secs (28.852u,0.089s) (successful)
+     = false
+     : bool
+Finished transaction in 31.12 secs (30.963u,0.156s) (successful)

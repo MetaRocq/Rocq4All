@@ -1,0 +1,20 @@
+Run 290 T0: where the 1161 s of `env_chk φ tyenv` (run 289) go. [m] = measured here.
+
+Cause (from the code): under vm_compute (call-by-value) `||` and `&&` are strict.
+- reg_allA tested `reg_okb … || alt …`: the alternative `valtC φ` was evaluated at EVERY
+  position (block, p1) of the environment, also where reg_okb succeeds.
+- valtb was an `&&` chain: on every single-body block it evaluated vregck,
+  `vblock_okb md` AND `vblock_okb (vmd kn p1 md)` at every p1, whatever the cheap tests said.
+- vregck was an `&&` chain too.
+
+[m] P0 (P0.v.txt/P0.out): registration without the alternative, positions where reg_okb fails
+  (single-body blocks only): 74.5 s (first eval, includes code compilation). The failing
+  positions of blocks with an occurrence (`block_noocc = false`) are those that reach vregck
+  once valtb is lazy: typing p1 0,1; literal_self_view 0; convSpec0 0..4; Forall3 0..3; All3 0..2;
+  conv_ctx_inst 1; All 0; All_def_body_c 1,2; All_def_type_c 1; All2i 0,1,3; All2 0,1;
+  Forall2 0..2; ctx_inst 1; InA 0..2; InT 0; le 0.
+[m] P1 (P1.v.txt/P1.out): vregck (each line includes the ~29 s registration of the tail, base line)
+  base convSpec0 tail 41.7 s (first eval) / typing tail 30.1 s;
+  vregck convSpec0 p1=0 29.1 false, 1 29.1 false, 2 32.3 TRUE, 3 28.1 false, 4 28.9 false
+  -> vregck costs <= ~3 s and passes only at convSpec0 p1 = 2.
+[m] P3 (lazy copy of reg_allA/valtb in the probe, base .vo): env_chk = (true,true,29), 640 s.
