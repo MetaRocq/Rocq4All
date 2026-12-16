@@ -505,17 +505,21 @@ Definition defer_projection_context (locals : K.context) :=
    has_type TemplateLNSameHeadShortcut.tensor_type) ||
   has_type (fun t =>
     match t with
-    | Ast.tApp (Ast.tInd i _) _ =>
+    | Ast.tApp (Ast.tInd i _) args =>
         String.eqb i.(inductive_mind).2 "[""NormedAddGroupHom""]@0"%bs ||
         String.eqb i.(inductive_mind).2 "[""MulSemiringAction""]@0"%bs ||
-        (* A bundled module exposes its carrier and operations by projection.
-           Rechecking the bundle for every operand is expensive. *)
-        String.eqb i.(inductive_mind).2 "[""ModuleCat""]@0"%bs
-    | Ast.tApp (Ast.tConst k _) _ =>
-        (* A polynomial carries a semiring instance and a local morphism
-           carries the category instance. Rechecking either at every
-           projection repeats the same traversal. *)
-        String.eqb k.2 "[""Polynomial""]@0"%bs ||
+        String.eqb i.(inductive_mind).2 "[""ModuleCat""]@0"%bs ||
+        (* A degree equation repeatedly exposes the polynomial's semiring
+           instance. A polynomial variable alone does not justify deferral. *)
+        match args with
+        | [_; Ast.tApp (Ast.tConst k _) _; _] =>
+            String.eqb i.(inductive_mind).2 "[""Eq""]@0"%bs &&
+            String.eqb k.2 "[""Polynomial"",""degree""]@0"%bs
+        | _ => false end
+    | Ast.tApp (Ast.tConst k _) (Ast.tInd _ _ :: _) =>
+        (* Restrict the projection heuristic to a concrete inductive
+           carrier. Abstract categories and opposite categories need
+           ordinary shortcut attempts. *)
         String.eqb k.2 "[""Quiver"",""Hom""]@0"%bs
     | _ => false end) ||
   (has_type (fun t =>

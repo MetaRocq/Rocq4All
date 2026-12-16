@@ -305,3 +305,28 @@ The follow-up addresses three distinct sources of work.
 
 The follow-up executable SHA-256 was
 `3ce948ed825867ed4efa298fbbc79eca9d6720df6b6ccb2847a5624f8e8cecc6`.
+
+## Restricting shortcut deferral
+
+Two scheduling rules turned out to be too broad. On the full export,
+`887b4d220` checked 68,195 declarations in 1,699.09 s after translation
+and reached the limit on `CategoryTheory.GrothendieckTopology.plusMap_toPlus`.
+On the 63,962 prefix, `3341d84c9` passed and `7ed0b55c7` timed out at
+23,969. Both timeouts reproduced in isolation on `7ed0b55c7`.
+
+The revised polynomial rule looks for a local equality whose left side
+is an application of `Polynomial.degree`. The morphism rule now requires
+the first argument of `Quiver.Hom` to be a bare inductive. This preserves
+shortcut attempts for ordinary polynomial variables, abstract categories
+and applied types such as opposite categories.
+
+| Position | Isolated declaration | Time after narrowing |
+|---:|---|---:|
+| 23,969 | `Polynomial.not_isUnit_X_add_C._proof_1_1` | 0.087 s |
+| 68,196 | `CategoryTheory.GrothendieckTopology.plusMap_toPlus` | 2.712 s |
+| 71,636 | `AlgebraicGeometry.LocallyRingedSpace.IsOpenImmersion.pullbackConeOfLeft._proof_3` | 2.459 s |
+| 71,641 | `AlgebraicGeometry.LocallyRingedSpace.IsOpenImmersion.pullbackConeOfLeft._proof_4` | 1.530 s |
+| 133,282 | `Polynomial.discr_of_degree_eq_two` | 3.555 s |
+
+These are prepared-environment worker checks. Each returned the
+expected declaration view under the same 60-second limit.

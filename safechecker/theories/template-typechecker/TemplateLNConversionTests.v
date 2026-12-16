@@ -572,16 +572,28 @@ Example defer_calculus_predicates :
   N.defer_calculus_predicate ctx mem = true /\
   N.defer_calculus_predicate ctx (app "[""MeasureTheory"",""AEStronglyMeasurable""]@0") = true /\
   N.defer_calculus_predicate ctx (app "[""Nat"",""add""]@0") = false /\
-  N.defer_calculus_predicate [] mem = false /\
-  N.defer_projection_context [local_type (app "[""Polynomial""]@0")] = true.
+  N.defer_calculus_predicate [] mem = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example defer_polynomial_degree_equation :
+  let local_type t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let app name := Ast.tApp (Ast.tConst (MPfile [], name) []) [ty] in
+  let eqn x := Ast.tApp (Ast.tInd (mkInd (MPfile [], "[""Eq""]@0") 0) []) [ty; x; ty] in
+  N.defer_projection_context [local_type (eqn (app "[""Polynomial"",""degree""]@0"))] = true /\
+  N.defer_projection_context [local_type (eqn ty)] = false /\
+  N.defer_projection_context [local_type (app "[""Polynomial""]@0")] = false.
 Proof. repeat split; reflexivity. Qed.
 
 Example expose_morphism_projections :
-  let morphism name := TemplateBasicAst.mkdecl label None
+  let carrier := Ast.tInd (mkInd (MPfile [], "Carrier") 0) [] in
+  let morphism name x := TemplateBasicAst.mkdecl label None
     (TemplateLNKernelReadback.encode
-      (Ast.tApp (Ast.tConst (MPfile [], name) []) [ty; ty; ty; ty])) in
-  N.defer_projection_context [morphism "[""Quiver"",""Hom""]@0"] = true /\
-  N.defer_projection_context [morphism "[""Quiver"",""Hom""]@1"] = false.
+      (Ast.tApp (Ast.tConst (MPfile [], name) []) [x; ty; ty; ty])) in
+  let hom := morphism "[""Quiver"",""Hom""]@0" in
+  N.defer_projection_context [hom carrier] = true /\
+  N.defer_projection_context [hom (Ast.tApp carrier [ty])] = false /\
+  N.defer_projection_context [hom (Ast.tRel 0)] = false /\
+  N.defer_projection_context [morphism "[""Quiver"",""Hom""]@1" carrier] = false.
 Proof. repeat split; reflexivity. Qed.
 
 Example expose_bundled_module_projections :
