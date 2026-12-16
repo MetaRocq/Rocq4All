@@ -145,3 +145,15 @@ let () =
     (try ignore (compare_terms x y (fun () -> raise Exit)) with Exit -> ());
     empty (); check ());
   empty ()
+
+let () =
+  let check = TemplateLNKernelTyping.CastCheck.check in
+  Stdlib.List.iter (fun t ->
+    require "cast check agrees with term_forall" (check t = TemplateContract.cast_free t))
+    (atoms @ shapes);
+  let rec diamond n t =
+    if n = 0 then t else diamond (n-1) (Rocq_tProd (binder,t,t)) in
+  let large = diamond 45 sort in
+  require "cast-free shared subtree" (check large);
+  require "cast after shared subtree"
+    (not (check (Rocq_tProd (binder,large,Rocq_tCast (sort,BasicAst.Cast,sort)))))

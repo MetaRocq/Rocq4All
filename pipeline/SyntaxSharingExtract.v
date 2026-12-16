@@ -109,6 +109,11 @@ Extract Constant TemplateLNNatShortcut.TemplateLNNatShortcut.share_inner_request
 (* Declaration-wide LN memoization replays completed reference answers.
    See ln_declaration_memo.ml for the exact keys and runtime invariant. *)
 From MetaRocq.SafeChecker Require TemplateLNKernelConversion TemplateLNKernelTyping.
+(* CastCheck.visit_exact proves that the traversal computes cast_free.
+   The extraction shares only completed answers for identical nodes. *)
+Extract Constant TemplateLNKernelTyping.CastCheck.state => "bool Syntax_sharing.Cast_nodes.t".
+Extract Constant TemplateLNKernelTyping.CastCheck.run => "Syntax_sharing.with_cast_nodes".
+Extract Constant TemplateLNKernelTyping.CastCheck.remember => "Syntax_sharing.cast_node".
 Extract Constant TemplateLNKernelConversion.TemplateLNKernelConversion.share_ln_exposure =>
  "Ln_declaration_memo.exposure".
 Extract Constant TemplateLNNatShortcut.TemplateLNNatShortcut.share_ln_cumul =>

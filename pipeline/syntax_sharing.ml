@@ -317,3 +317,19 @@ let supported state k term compute =
  | None -> let result=compute () in
    if Hashtbl.length state.supported_terms > 8192 then Hashtbl.clear state.supported_terms;
    Hashtbl.replace state.supported_terms hash ((term,k,result)::(if Stdlib.List.length bucket<16 then bucket else []));result
+
+(* Each traversal owns a fresh table. Immutable nodes are shared only by
+   physical identity. A hash collision cannot supply another node's answer. *)
+module Cast_nodes = Hashtbl.Make(struct
+  type t = Ast.term
+  let equal a b = a == b
+  let hash t = hash t
+end)
+let with_cast_nodes run = run (Cast_nodes.create 32)
+let cast_node nodes term compute =
+  match Cast_nodes.find_opt nodes term with
+  | Some result -> result
+  | None ->
+    let result = compute () in
+    Cast_nodes.add nodes term result;
+    result

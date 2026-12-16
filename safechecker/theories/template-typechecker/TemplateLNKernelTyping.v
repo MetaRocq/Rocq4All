@@ -53,6 +53,58 @@ Derive Signature for Forall2.
 From MetaRocq.SafeChecker Require TemplateLNSameHeadShortcut TemplateConversionPartial.
 From MetaRocq.UntypedSafeChecker Require UntypedConversionSoundness.
 
+(** Traverse shared syntax once per node when deciding whether to use the
+    cast-free typing rule. The state belongs to this single predicate. *)
+Module CastCheck.
+Import Ast TemplateBasicAst.
+Definition state : Type := unit.
+Definition run (f : state -> bool) := f tt.
+Definition remember (_ : state) (_ : term) (compute : unit -> bool) := compute tt.
+
+Section Traversal.
+Variable cache : state.
+Fixpoint visit (t : term) : bool :=
+  remember cache t (fun _ =>
+  match t with
+  | tEvar _ l => forallb visit l
+  | tCast _ _ _ => false
+  | tProd _ a b | tLambda _ a b => visit a && visit b
+  | tLetIn _ a b c => visit a && visit b && visit c
+  | tApp f args => visit f && forallb visit args
+  | tCase _ pr c brs =>
+    forallb visit pr.(pparams) && visit pr.(preturn) &&
+    match pr.(pinvert) with None => true | Some l => forallb visit l end &&
+    visit c && forallb (fun b => visit b.(bbody)) brs
+  | tProj _ c => visit c
+  | tFix mfix _ | tCoFix mfix _ =>
+    forallb (fun d => visit d.(dtype) && visit d.(dbody)) mfix
+  | tArray _ l d ty => forallb visit l && visit d && visit ty
+  | tRel _ | tVar _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _
+  | tInt _ | tFloat _ | tString _ | tNat _ _ => true
+  | tStr _ _ x => visit x
+  end).
+
+Lemma visit_exact t : visit t = TemplateContract.cast_free t.
+Proof.
+  unfold TemplateContract.cast_free.
+  revert t. fix IH 1. intros t. destruct t;
+    cbn [visit remember TemplateContract.term_forall]; try reflexivity;
+    repeat rewrite IH; try reflexivity.
+  all: cbn [andb].
+  all: repeat match goal with
+    | |- ?x && ?y = ?x' && ?y' => apply f_equal2; try reflexivity
+    | |- context [Ast.pinvert ?pr] => destruct (Ast.pinvert pr); try reflexivity
+    | |- forallb _ ?xs = forallb _ ?xs =>
+      induction xs as [|a l E]; cbn [forallb]; [reflexivity|now rewrite !IH, E]
+    end.
+Qed.
+End Traversal.
+
+Definition check t := run (fun cache => visit cache t).
+Lemma exact t : check t = TemplateContract.cast_free t.
+Proof. apply visit_exact. Qed.
+End CastCheck.
+
 Module TemplateLNKernelTyping.
 Module R := TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.
 Module C := TemplateLNKernelConversion.
@@ -149,6 +201,21 @@ Definition matching_relation (t u : Ast.term) :=
   | _, _ => false
   end.
 
+(** Try the deeper comparison when a head beta step can expose a
+    product or a relation, or simplify either operand of a relation. *)
+Local Definition exposes_type (t u : Ast.term) :=
+  applied_lambda t &&
+  match u with
+  | Ast.tProd _ _ _ | Ast.tApp (Ast.tInd _ _) _ => true
+  | _ => false
+  end.
+
+Local Definition relation_redex (t : Ast.term) :=
+  match t with
+  | Ast.tApp (Ast.tInd _ _) [_; x; y] => applied_lambda x || applied_lambda y
+  | _ => false
+  end.
+
 Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
     (locals : K.context) (actual expected : K.term) :=
   match unfolds with
@@ -161,7 +228,11 @@ Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
          TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.same_spine_head
            (K.syntax actual) (K.syntax expected)) &&
         TemplateLNNatShortcut.TemplateLNNatShortcut.algebraic_context locals in
-      (same_head || local_function locals) &&
+      let t := K.syntax actual in
+      let u := K.syntax expected in
+      let redex := exposes_type t u || exposes_type u t ||
+        (matching_relation t u && (relation_redex t || relation_redex u)) in
+      (same_head || redex || local_function locals) &&
       let t := K.close (length locals) actual in
       let u := K.close (length locals) expected in
       negb (TemplateSyntaxEquality.eqb_template_term t u) &&
@@ -1407,7 +1478,7 @@ Local Fixpoint infer_casts locals (raw : Ast.term) : partial (option K.term) :=
   end.
 
 Definition infer_original_with_policy locals raw :=
-  if TemplateContract.cast_free raw then infer_with_policy locals (K.read (length locals) (cast_view raw))
+  if CastCheck.check raw then infer_with_policy locals (K.read (length locals) (cast_view raw))
   else infer_casts locals raw.
 
 Definition check_cast_declaration_with_policy locals relevance A body :=
@@ -3363,7 +3434,7 @@ Local Lemma infer_original_sound valid_sort valid_instance
   positive_inference Γ (direct_cast_view declarations valid_instance raw)
     (infer_original_with_policy declarations universes unfolds valid_sort valid_instance guard (encoded_context Γ) raw).
 Proof.
-  intros wfΓ. unfold infer_original_with_policy.
+  intros wfΓ. unfold infer_original_with_policy. rewrite ?CastCheck.exact.
   destruct (TemplateContract.cast_free raw).
   - rewrite K.read_context_length. now apply infer_sound.
   - now apply infer_casts_sound.
@@ -3448,7 +3519,7 @@ Lemma infer_original_translated valid_sort valid_instance guard Γ t :
     (locals Γ) (trans t) =
   infer_read valid_sort valid_instance guard Γ (length (trans_local Γ)) 0 (trans t).
 Proof.
-  intro view. unfold infer_original_with_policy. rewrite ?infer_with_policy_exact.
+  intro view. unfold infer_original_with_policy. rewrite ?CastCheck.exact. rewrite ?infer_with_policy_exact.
   now rewrite translated_term_cast_free, view, K.read_context_length.
 Qed.
 
@@ -3505,7 +3576,7 @@ Lemma infer_original_relative_accepts valid_sort valid_instance guard Γ index d
   infer_original_with_policy declarations universes transparent valid_sort valid_instance guard (locals Γ)
     (Ast.tRel index) ↦ Some (quote Γ (lift (S index) 0 d.(decl_type))).
 Proof.
-  unfold infer_original_with_policy. rewrite ?infer_with_policy_exact. cbn [TemplateContract.cast_free direct_cast_view].
+  unfold infer_original_with_policy. rewrite ?CastCheck.exact. rewrite ?infer_with_policy_exact. cbn [TemplateContract.cast_free direct_cast_view].
   rewrite K.read_context_length.
   apply infer_at_relative_accepts. reflexivity.
 Qed.
@@ -3515,7 +3586,7 @@ Lemma infer_original_sort_accepts valid_sort valid_instance guard Γ s :
   infer_original_with_policy declarations universes transparent valid_sort valid_instance guard (locals Γ)
     (Ast.tSort s) ↦ Some (quote Γ (tSort (Sort.super s))).
 Proof.
-  unfold infer_original_with_policy. cbn [TemplateContract.cast_free direct_cast_view].
+  unfold infer_original_with_policy. rewrite ?CastCheck.exact. cbn [TemplateContract.cast_free direct_cast_view].
   rewrite infer_with_policy_exact. apply infer_at_sort_accepts.
 Qed.
 
@@ -3524,7 +3595,7 @@ Lemma infer_original_constant_accepts valid_sort valid_instance guard Γ name in
   infer_original_with_policy declarations universes transparent valid_sort valid_instance guard (locals Γ)
     (Ast.tConst name instance) ↦ Some (quote Γ (subst_instance instance cb.(cst_type))).
 Proof.
-  unfold infer_original_with_policy. cbn [TemplateContract.cast_free direct_cast_view].
+  unfold infer_original_with_policy. rewrite ?CastCheck.exact. cbn [TemplateContract.cast_free direct_cast_view].
   rewrite infer_with_policy_exact. apply infer_at_constant_accepts.
 Qed.
 
@@ -3940,7 +4011,7 @@ Lemma infer_original_nat_accepts valid_sort valid_instance guard Γ ind value T 
   infer_original_with_policy declarations universes transparent valid_sort valid_instance guard (locals Γ)
     (Ast.tNat ind value) ↦ Some (K.read (length (trans_local Γ)) (Ast.tInd ind [])).
 Proof.
-  unfold infer_original_with_policy. cbn [TemplateContract.cast_free direct_cast_view].
+  unfold infer_original_with_policy. rewrite ?CastCheck.exact. cbn [TemplateContract.cast_free direct_cast_view].
   rewrite infer_with_policy_exact. apply infer_at_nat_accepts.
 Qed.
 

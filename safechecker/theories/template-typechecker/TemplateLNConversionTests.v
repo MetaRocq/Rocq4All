@@ -2557,6 +2557,17 @@ Example compare_constant_applications_in_algebraic_context :
   test (KFull.read_context [local_type]) (application beta) (application ty) = false.
 Proof. repeat split; reflexivity. Qed.
 
+Example compare_beta_product :
+  let policy := RefLeaves.ln_only (fun _ _ _ => false) in
+  let test := KTyping.compare_local_types [] template_exact_universes policy in
+  let prod := Ast.tProd label ty ty in
+  let ctx := KFull.read_context [local_type] in
+  let beta := KFull.read 1 (Ast.tApp identity [prod]) in
+  test ctx (KFull.read 1 prod) beta = true /\
+  test ctx beta (KFull.read 1 prod) = true /\
+  test ctx beta (KFull.read 1 (Ast.tProd label ty identity)) = false.
+Proof. repeat split; reflexivity. Qed.
+
 Example compare_types_with_local_function :
   let policy := RefLeaves.ln_only (fun _ _ _ => false) in
   let fn := TemplateBasicAst.mkdecl label (Some identity) (Ast.tProd label ty ty) in
