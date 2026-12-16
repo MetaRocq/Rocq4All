@@ -72,3 +72,4 @@ tests/Guard/ModelRosePlan.v
 tests/Guard/ModelClosedRecursorTests.v
 tests/Guard/ModelGlobalGuardTests.v
 tests/Guard/ModelNestedListFixTests.v
+tests/Guard/RoseSizeGuardTests.v
