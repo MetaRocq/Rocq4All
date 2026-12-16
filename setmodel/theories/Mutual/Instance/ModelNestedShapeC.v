@@ -215,7 +215,7 @@ Qed.
 (** Run 289: the registration through a virtual member, at the
     environment's constraints. *)
 Definition valtC (φ : UnivConstraintSet.t) : altT := fun rest cs kn md p1 nq s0 =>
-  valtb (Some φ) (clos_up (clos_cs φ s0) s0) (bf_of rest) (fun c => cst_find c rest) rest rest cs kn md p1 nq s0.
+  valtbP (Some φ) (fun _ => clos_up (clos_cs φ s0) s0) (bf_of rest) (fun c => cst_find c rest) rest rest cs kn md p1 nq s0.
 
 Definition nested_okcb (φ : UnivConstraintSet.t) (rest : global_declarations) kn mdecl : bool :=
   nested_okgb (clos_up (clos_cs φ (blk_sort mdecl)) (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest (cs_ofA (valtC φ) (Some φ) rest) kn mdecl.

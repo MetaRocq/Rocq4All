@@ -260,6 +260,26 @@ Lemma valtb_andb xo φ bf cdf cwalk rest cs kn (md : mutual_inductive_body) p1 n
   end.
 Proof. reflexivity. Qed.
 
+(** Run 290: [valtb] with the constraint set behind a thunk, so that
+    the environment check builds the block's closure only at the
+    positions reaching the field checks ([valtbP_eq]). *)
+Definition valtbP xo (φf : unit -> UnivConstraintSet.t) bf cdf cwalk rest cs kn (md : mutual_inductive_body) p1 nq s0 : bool :=
+  match md.(ind_bodies) with
+  | [b] =>
+    (if (if (if (if (if (if (b.(ind_sort) == s0)
+     then (p1 <? md.(ind_npars)) else false)
+     then (nq == md.(ind_npars) - S p1) else false)
+     then negb (block_noocc kn md) else false)
+     then vregck kn md p1 s0 (regfs xo rest cs kn s0) (regleb xo s0) else false)
+     then vblock_okb kn md cs s0 (φf tt) bf cdf cwalk else false)
+     then vblock_okb kn (vmd kn p1 md) cs s0 (φf tt) bf cdf cwalk else false)
+  | _ => false
+  end.
+
+Lemma valtbP_eq xo φ bf cdf cwalk rest cs kn (md : mutual_inductive_body) p1 nq s0 :
+  valtbP xo (fun _ => φ) bf cdf cwalk rest cs kn md p1 nq s0 = valtb xo φ bf cdf cwalk rest cs kn md p1 nq s0.
+Proof. reflexivity. Qed.
+
 Definition valt_cont {cf : checker_flags} univs retro rest kn mdecl φ bf cdf cwalk xo cs :
   (forall w, mono_sat (global_constraints (mk_global_env univs rest retro)) w -> satisfies w φ) ->
   (forall kn' md j idecl u w args, bf kn' = Some md ->

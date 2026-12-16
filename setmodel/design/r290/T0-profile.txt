@@ -28,3 +28,11 @@ env_chk [m]: 626.1 s -> 509.1 s (-19%), same value (P4-tdedup.out; output identi
 [m] doubling upset (temporary experiment, reverted) added +2..+6.6 s per slow field -> upset recomputation
     (17 filter passes over 4809 constraints, 0.37 s per call, at every upleb) is a main per-field cost.
 [m] clos_up adds the u0 <= l constraints of upset once per block sort: env_chk 509.1 s -> 360.1 s, same value.
+
+== after T2b (P22/P23, design notes) ==
+[m] P22: env_chk variants: no alt/no nested 44 s (incl. VM compile); +nested_okgb 73.6 s; alt computing only
+    the closures 61.3 s; alt up to vregck 34.6 s -> the eager closures at every alt call cost ~17-27 s.
+[m] P23 (convSpec0, p1=2, φ = clos_up (clos_cs ..)), base ~31 s: vblock md 19 s net, vblock vmd 221 s net,
+    the 114 virtual fields alone 253 s net (~2 s/field), the 308 distinct md fields 19 s net.
+== T1b (lazy closure) ==
+[m] env_chk 360.1 s -> 329.7 s, same value.

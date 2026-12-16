@@ -21,3 +21,9 @@ Changed definition bodies (not statements): ModelNestedShapeC.valtC, nested_okcb
   nested_shape_autoc compose clos_up_sat with clos_cs_sat. No Theorem/Lemma statement changed;
   env_chk_spec, env_model_wf_nestedc and typing_env_model are textually unchanged.
   env_chk φ tyenv value identical (diff of the printed value vs P4-tdedup.out: none).
+
+== commit 5 (T1b: lazy closure in valtC) ==
+New: ModelNestedShape.valtbP (valtb with the constraint set behind a thunk) and
+  valtbP_eq : valtbP xo (fun _ => φ) ... = valtb xo φ ... (reflexivity).
+Changed definition body: ModelNestedShapeC.valtC uses valtbP (fun _ => clos_up (clos_cs φ s0) s0);
+  convertible to the previous body, all proofs unchanged. No statement changed.
