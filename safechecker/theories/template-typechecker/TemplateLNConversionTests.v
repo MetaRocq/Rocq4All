@@ -561,6 +561,22 @@ Example expose_scalar_tower_tensor_projections :
   N.defer_projection_context [tower] = false.
 Proof. repeat split; reflexivity. Qed.
 
+Example expose_morphism_projections :
+  let morphism name := TemplateBasicAst.mkdecl label None
+    (TemplateLNKernelReadback.encode
+      (Ast.tApp (Ast.tConst (MPfile [], name) []) [ty; ty; ty; ty])) in
+  N.defer_projection_context [morphism "[""Quiver"",""Hom""]@0"] = true /\
+  N.defer_projection_context [morphism "[""Quiver"",""Hom""]@1"] = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example expose_bundled_module_projections :
+  let local_type name := TemplateBasicAst.mkdecl label None
+    (TemplateLNKernelReadback.encode
+      (Ast.tApp (Ast.tInd (mkInd (MPfile [], name) 0) []) [ty; ty])) in
+  N.defer_projection_context [local_type "[""ModuleCat""]@0"] = true /\
+  N.defer_projection_context [local_type "[""Module""]@0"] = false.
+Proof. repeat split; reflexivity. Qed.
+
 Example expose_trim_and_equalizer_projections :
   let local_type t := TemplateBasicAst.mkdecl label None
     (TemplateLNKernelReadback.encode t) in
@@ -2526,6 +2542,19 @@ Example schedule_matching_relations :
   KTyping.compare_local_types [] template_exact_universes
     (RefLeaves.ln_only (fun _ _ _ => false)) []
     (KFull.read 0 left) (KFull.read 0 right) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example compare_constant_applications_in_algebraic_context :
+  let carrier := mkInd (MPfile [], "[""NormedAddCommGroup""]@0") 0 in
+  let instance := TemplateBasicAst.mkdecl label None (Ast.tApp (Ast.tInd carrier []) [ty]) in
+  let ctx := KFull.read_context [instance] in
+  let application arg := KFull.read 1 (Ast.tApp (Ast.tConst global_key []) [arg]) in
+  let test := KTyping.compare_local_types (global_identity Relevant) template_exact_universes
+    (RefLeaves.ln_only (fun _ _ _ => false)) in
+  let beta := Ast.tApp identity [ty] in
+  test ctx (application beta) (application ty) = true /\
+  test ctx (application ty) (application identity) = false /\
+  test (KFull.read_context [local_type]) (application beta) (application ty) = false.
 Proof. repeat split; reflexivity. Qed.
 
 Example compare_types_with_local_function :

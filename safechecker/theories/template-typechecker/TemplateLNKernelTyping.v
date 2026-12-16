@@ -152,13 +152,19 @@ Definition matching_relation (t u : Ast.term) :=
 Definition compare_local_types (locals : K.context) (actual expected : K.term) :=
   match unfolds with
   | R.ln_only _ =>
-      let relation := matching_relation (K.syntax actual) (K.syntax expected) &&
+      (* Relations such as LE.le are constant applications. Try congruence
+         before unfolding their operands, using the same bounded comparison
+         as for inductive relations. The comparison checks the instances. *)
+      let same_head :=
+        (matching_relation (K.syntax actual) (K.syntax expected) ||
+         TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.same_spine_head
+           (K.syntax actual) (K.syntax expected)) &&
         TemplateLNNatShortcut.TemplateLNNatShortcut.algebraic_context locals in
-      (relation || local_function locals) &&
+      (same_head || local_function locals) &&
       let t := K.close (length locals) actual in
       let u := K.close (length locals) expected in
       negb (TemplateSyntaxEquality.eqb_template_term t u) &&
-      compare_type_arguments (if relation then 0 else 6) (K.close_context locals) t u
+      compare_type_arguments (if same_head then 0 else 6) (K.close_context locals) t u
   | _ => false
   end.
 

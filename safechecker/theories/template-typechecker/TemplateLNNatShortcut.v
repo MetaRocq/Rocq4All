@@ -507,7 +507,14 @@ Definition defer_projection_context (locals : K.context) :=
     match t with
     | Ast.tApp (Ast.tInd i _) _ =>
         String.eqb i.(inductive_mind).2 "[""NormedAddGroupHom""]@0"%bs ||
-        String.eqb i.(inductive_mind).2 "[""MulSemiringAction""]@0"%bs
+        String.eqb i.(inductive_mind).2 "[""MulSemiringAction""]@0"%bs ||
+        (* A bundled module exposes its carrier and operations by projection.
+           Rechecking the bundle for every operand is expensive. *)
+        String.eqb i.(inductive_mind).2 "[""ModuleCat""]@0"%bs
+    | Ast.tApp (Ast.tConst k _) _ =>
+        (* A local morphism carries the category instance. Validating it
+           at every projection can traverse the whole diagram again. *)
+        String.eqb k.2 "[""Quiver"",""Hom""]@0"%bs
     | _ => false end) ||
   (has_type (fun t =>
     match t with

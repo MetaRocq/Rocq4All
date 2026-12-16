@@ -196,3 +196,60 @@ tests, pipeline tests and verified worker equations passed.
 | Prefix input | `b3537c724ed2b971989515c2d709d29c05fea6320679dcc31129cb880084d2cc` |
 | Ordered qualified names | `0bdff7b347d2c41051fccb452129133ed3e3cdffd076d100202b27e77177878a` |
 | Certified executable | `1a2a96f0eb687b7ffc1831d70b7dc76dbcd4dc22a495bec11bed136ba9158d6c` |
+
+## Relations in algebraic contexts
+
+The full run with `8fa613bc5` reached the 60-second limit on
+`Field.finSepDegree_eq_finrank_of_isSeparable` at 27,260. The preceding
+prefix run left less than two seconds of headroom on this declaration.
+In `0987791cd` the checker tries bounded congruence at the LN typing
+boundary when both types apply the same inductive to three arguments
+in an algebraic context.
+
+| Input | Parse | Setup and translation | Checking through last success | Field | Fourier | Total wall time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 62,085 prefix, CPU 26 | 20.017 s | 71.560 s | 1,272.875 s | 18.196 s | 0.355 s | 22m44.62s |
+| Full export, CPU 28 | 331.727 s | 1,687.317 s | 1,307.133 s | 27.845 s | 0.318 s | 56m28.87s |
+
+The prefix passed. The full run accepted the same ordered prefix and
+continued through 63,961. Its wall time includes the 60-second timeout
+on `norm_cauchyPowerSeries_le` at 63,962 and process teardown.
+The slowest completed check was `Orientation.measure_eq_volume` at
+60,387 (31.190 s). The certified executable SHA-256 was
+`47320f53d904783ef84d55ec9c901ad63cc979db73d208033abe382035e6fa47`.
+
+## Conversion at constant heads and projections
+
+At 63,962 the costly comparison related two applications of `LE.le`.
+Their operands involved `circleIntegral` and `intervalIntegral`. The
+fast checker tries comparing arguments before unfolding ordinary
+definitions. The LN typing rule now also tries its bounded congruence
+check for constant applications with matching names and arities in an
+algebraic context. A matching head only schedules the check. The
+existing soundness argument still requires a successful comparison.
+
+A separate scan of later declarations found repeated validation of
+local morphisms and bundled modules. For contexts containing a
+`Quiver.Hom` application or an applied `ModuleCat` inductive, the
+arithmetic shortcut now defers to ordinary LN conversion under the
+same conditions as for other projection-heavy contexts. This preserves
+the higher-order exceptions and the checks required for accepting a
+shortcut.
+
+The extracted LN declaration worker checked the following cases with
+a prepared environment and a 60-second limit per declaration. Each
+result matched the expected declaration view. The isolated timings
+exclude preparing the environment and cannot establish acceptance of
+the prefix.
+
+| Position | Declaration | Isolated check |
+| ---: | --- | ---: |
+| 63,962 | `norm_cauchyPowerSeries_le` | 0.553 s |
+| 71,636 | `AlgebraicGeometry.LocallyRingedSpace.IsOpenImmersion.pullbackConeOfLeft._proof_3` | 2.851 s |
+| 71,641 | `AlgebraicGeometry.LocallyRingedSpace.IsOpenImmersion.pullbackConeOfLeft._proof_4` | 1.985 s |
+| 97,896 | `MatrixModCat.unitIso._proof_2` | 2.738 s |
+| 97,921 | `ModuleCat.matrixEquivalence._proof_3` | 4.722 s |
+
+The fast checker accepted the ordered 63,962 prefix in 120.679 s of
+checking, including 0.044 s on the final declaration. All qualified
+names agreed with the starts in the full replay of `0987791cd`.
