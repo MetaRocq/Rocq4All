@@ -1,3 +1,15 @@
+**RESUME HERE (run 294, 2026-12-16).** Base 75da96b7b. **Partial: `list_nested_guard` now generates guard obligations on the
+nested class (`nested_obligations`: per inner list fixpoint a nil obligation `⊢ nb : Q` and a cons obligation
+`l':L, a:T, y:Q, xa:P ⊢ cb↓ : Q` with the calls abstracted; theories/Guard/NestedListGuard.v), rose `size_obligations` updated;
+N1 abstraction lemmas `calls_only_interp`/`repl_interp` (theories/Mutual/Instance/NestedListSem.v, included by
+`NestedListGuardDirectCore`); N2 set level: Section `ListRec` of theories/Guard/ModelNestedListFix.v (`list_rec_eq`,
+`list_rec_exists`, `lfold_in`). `nested_list_semantics` is STILL a premise of `list_nested_solutions`, `direct_*_guard` and the
+rose test (N2 model part, N3, N4, T2 not done; stopped on context budget, no failing goal).**
+Commits (author tabareau, no trailer): 439b6e19a N0; df504620e N1; cb645c1d8 N2 set level; and the docs commit.
+Next step: the exact lemma `list_model_spine` and `inner_fix_value` in design/R294-nested-guard-proof.md ("Next lemma");
+first strengthen `list_shapedb` with the exact `cstr_args` of `cons` (gap found: only arities are checked).
+Statement changes: design/r294/stmts.txt. Verification: design/r294/verify-final.txt.
+
 **RESUME HERE (run 292, 2026-12-16).** Base 58faa371f. **The direct route accepts definitions typed under a second guard:
 `env_model_wf_nestedc_guard` (theories/Mutual/Instance/NestedGuardDirect.v; inductive blocks in `bottom` at the base guard,
 definitions in `top` under `other`, through `sound_in_guard` with Σ0 = the empty env). `list_nested_guard`

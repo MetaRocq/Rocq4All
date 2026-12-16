@@ -1,0 +1,54 @@
+# Run 294 statement changes (base 75da96b7b)
+
+## Changed (run-292/293 statements)
+-Lemma size_obligations : @guard_obligations list_nested_guard rsΣe [size_def] = [].
++(** Run 294: the obligations of [size] are those of its inner [sizes]:
++    [⊢ O : nat] and [l' : list rose, a : rose, y : nat, xa : nat ⊢ add xa y : nat]. *)
++Lemma size_obligations : @guard_obligations list_nested_guard rsΣe [size_def] =
++  [mk_fix_obligation [] natO natT Sort.type0;
++   mk_fix_obligation [ob_bind Sort.type0 roses; ob_bind sa rose; ob_bind Sort.type0 natT; ob_bind Sort.type0 natT]
++     (tApp (bn "_") Sort.type0 Sort.type0 natT natT
++        (tApp (bn "_") Sort.type0 Sort.type0 natT (arr natT natT) (tConst add_kn []) (tRel 3))
++        (tRel 2))
++     natT Sort.type0].
+
+## NestedListGuard.v: list_nested_guard obligations
+before: guard_obligations := fun Σ mfix => if nested_listb Σ.1 mfix then [] else FixShape.fix_obligation_list Σ.1 mfix
+after:  guard_obligations := fun Σ mfix => if nested_listb Σ.1 mfix then nested_obligations mfix else FixShape.fix_obligation_list Σ.1 mfix
+Internal checker functions changed signature: inner_okb Σ T F d (was Σ F d), branch_okb Σ T F k t (was Σ F k t); calls_only also requires non-propositional call sorts.
+Unchanged public statements: nested_listb, list_nested_guardb_spec, list_nested_rejects_cofix, list_nested_obligations, nested_list_semantics, list_nested_solutions, env_model_list_nested, direct_*_guard, rose_size_model, rose_size_consistency, all run<=291 public statements.
+
+## New definitions (NestedListGuard.v)
+Definition ob_bind (s : sort) (A : term) : context_decl :=
+  vass (mkBindAnn nAnon (relevance_of_sort s)) s A.
+
+Definition inner_obligations (T P : term) (sT sP : sort) (F : nat) (d : def sort term) :
+    list fix_obligation :=
+  match d.(dtype), d.(dbody) with
+  | tProd _ sL sQ L Q, tLambda _ _ _ _ _ (tCase _ _ _ [bn; bc]) =>
+    [mk_fix_obligation [] bn.(bbody) Q sQ;
+     mk_fix_obligation [ob_bind sL L; ob_bind sT T; ob_bind sQ Q; ob_bind sP P]
+       (rename (cons_ren F) (cons_body F bc.(bbody))) Q sQ]
+  | _, _ => []
+  end.
+
+Fixpoint branch_obligations (T P : term) (sT sP : sort) (F : nat) (t : term) : list fix_obligation :=
+  match t with
+  | tApp _ _ _ _ _ u w =>
+    match u, w with
+    | tFix [d] 0, tRel _ => inner_obligations T P sT sP F d
+    | _, _ => branch_obligations T P sT sP F u ++ branch_obligations T P sT sP F w
+    end
+  | _ => []
+  end.
+
+Definition nested_obligations (mfix : mfixpoint) : list fix_obligation :=
+  match mfix with
+  | [d] =>
+    match d.(dtype), d.(dbody) with
+    | tProd _ sT sP T P, tLambda _ _ _ _ _ (tCase _ _ _ brs) =>
+      concat (map (fun br => branch_obligations T P sT sP (S #|br.(bcontext)|) br.(bbody)) brs)
+    | _, _ => []
+    end
+  | _ => []
+  end.

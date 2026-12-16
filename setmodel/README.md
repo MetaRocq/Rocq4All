@@ -435,7 +435,14 @@ under a second guard above the inductive blocks checked by the direct route.
   open premise `nested_list_semantics` (the unique fixpoint solution on the
   nested class), which is not proved.
 - `tests/Guard/RoseSizeGuardTests.v`: rose-tree `size` end to end.
-See `design/R292-guard-connection.md`.
+- Run 294: `list_nested_guard` now generates guard obligations on the nested
+  class (a nil and a cons obligation per inner fixpoint, `nested_obligations`;
+  the rose `size` obligations are stated in `size_obligations`);
+  [`Mutual/Instance/NestedListSem.v`](theories/Mutual/Instance/NestedListSem.v):
+  the abstraction lemmas `calls_only_interp`, `repl_interp`; Section `ListRec`
+  of `Guard/ModelNestedListFix.v`: unique solution of list recursion along the
+  spine (`list_rec_eq`). `nested_list_semantics` is still a premise.
+See `design/R292-guard-connection.md`, `design/R294-nested-guard-proof.md`.
 
 ## Building and testing
 
