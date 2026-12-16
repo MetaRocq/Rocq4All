@@ -628,6 +628,32 @@ Example compare_higher_order_calls_before_expansion :
   H.higher_order_body [] (Ast.tApp op [identity; ty]) = false.
 Proof. repeat split; reflexivity. Qed.
 
+Example schedule_congruence_for_binder_arguments :
+  let app xs := Ast.tApp (Ast.tConst global_key []) xs in
+  let carrier x := Ast.tProd label (Ast.tApp (Ast.tInd (mkInd global_key 0) []) [x]) ty in
+  let inst := app [ty] in
+  let left := carrier ty in
+  let right := carrier (Ast.tRel 0) in
+  let other := Ast.tLambda label ty ty in
+  H.function_carrier_pair (app [left; inst]) (app [right; inst]) = true /\
+  H.function_carrier_pair (app [left; inst]) (app [left; inst]) = false /\
+  H.function_carrier_pair (app [left; inst; ty]) (app [right; inst; ty]) = false /\
+  H.matching_binder_calls (app [inst; identity]) (app [inst; other]) = true /\
+  H.matching_binder_calls (app [inst; identity]) (app [inst; identity]) = false /\
+  H.matching_binder_calls (app [ty; identity]) (app [ty; other]) = false /\
+  H.matching_binder_calls (app [inst; identity]) (app [ty; inst; other]) = false /\
+  H.matching_binder_calls (app [inst; identity]) (app [inst; ty]) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example binder_congruence_checks_the_body :
+  let cmp := H.binder_congruence [] template_exact_universes 4 [] in
+  let beta := Ast.tApp identity [Ast.tApp identity [Ast.tRel 0]] in
+  cmp identity (Ast.tLambda label ty beta) = true /\
+  cmp identity (Ast.tLambda label ty ty) = false /\
+  H.binder_congruence [] template_exact_universes 0 []
+    identity (Ast.tLambda label ty beta) = false.
+Proof. repeat split; reflexivity. Qed.
+
 Example compare_series_bounds_before_unfolding :
   let k := (MPfile [], "[""Membership"",""mem""]@0") in
   let real := Ast.tInd (mkInd (MPfile [], "[""Real""]@0") 0) [] in

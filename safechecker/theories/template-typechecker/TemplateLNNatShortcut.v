@@ -666,7 +666,8 @@ Definition defer_large_beta t u :=
     matching calls would expose a higher-order argument. *)
 Definition defer_comparison declarations locals lhs rhs :=
   defer_algebraic_comparison locals lhs rhs &&
-  negb (TemplateLNSameHeadShortcut.higher_order_pair declarations lhs rhs).
+  negb (TemplateLNSameHeadShortcut.higher_order_pair declarations lhs rhs ||
+        TemplateLNSameHeadShortcut.function_carrier_pair lhs rhs).
 
 Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : option (bool * inductive) :=
   if eqb_template_term (K.syntax lhs) (K.syntax rhs) then None else

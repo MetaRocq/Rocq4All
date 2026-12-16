@@ -16,7 +16,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
   PCUICNormalComparisonInduction.
 From MetaRocq.PCUIC Require PCUICChainCollapse.
 From MetaRocq.PCUIC Require Import PCUICWfUniverses.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateSyntaxEquality.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial
   TemplateConversionTwoContexts TemplateConversionSplitNeutrals.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedRelevance UntypedConversionGraph
@@ -1279,7 +1279,56 @@ Definition dyadic_numeral t u :=
   | _, _ => false
   end.
 
+(** A projection applied to a function type and its instance can hide
+    the index type of the function. Compare the carriers first when
+    their domains are distinct applications of the same inductive. *)
+Definition function_carrier_pair t u :=
+  match t, u with
+  | Ast.tApp _ [Ast.tProd _ (Ast.tApp (Ast.tInd i _) _ as a) _; Ast.tApp _ _],
+    Ast.tApp _ [Ast.tProd _ (Ast.tApp (Ast.tInd j _) _ as b) _; Ast.tApp _ _] =>
+      same_spine_head t u && eqb i j && negb (eqb_template_term a b)
+  | _, _ => false
+  end.
+
+(** When a call ends in an application and a function, unfolding the
+    head can duplicate both. Try comparing the two functions under the
+    binder only when they differ syntactically. *)
+Definition matching_binder_calls t u :=
+  same_spine_head t u &&
+  match t, u with
+  | Ast.tApp _ xs, Ast.tApp _ ys =>
+      match List.rev xs, List.rev ys with
+      | (Ast.tLambda _ _ _ as f) :: Ast.tApp _ _ :: _,
+        (Ast.tLambda _ _ _ as g) :: Ast.tApp _ _ :: _ => negb (eqb_template_term f g)
+      | _, _ => false
+      end
+  | _, _ => false
+  end.
+
+(** Compare corresponding arguments under their binders before reducing
+    the surrounding application. At different heads a bounded run of
+    ordinary conversion can settle a projection against a composition.
+    Exhausting either bound only declines this probe. *)
+Definition binder_leaf_depth := 192.
+
+Fixpoint binder_congruence declarations universes (depth : nat)
+    (Γ : Ast.Env.context) (t u : Ast.term) : bool :=
+  template_partial_shortcut t u || proof_argument declarations Γ t ||
+  match depth with
+  | 0 => false
+  | S k =>
+      let cmp := binder_congruence declarations universes k in
+      lambda_with declarations universes cmp Γ t u ||
+      product_with declarations universes cmp Γ t u ||
+      neutral_with declarations universes cmp Γ t u ||
+      (negb (same_spine_head t u) &&
+       answered_true (bounded_tree declarations universes binder_leaf_depth
+         (@Untyped.step declarations universes
+           (template_completed_backend declarations universes) (untyped_conv Γ t u))))
+  end.
+
 Definition same_head_compare declarations universes eval peek fuel Γ t u :=
+  (matching_binder_calls t u && binder_congruence declarations universes fuel Γ t u) ||
   (dyadic_numeral t u &&
     evaluated_compare declarations universes eval
       (argument_compare declarations universes eval eval true fuel) Γ t u) ||
@@ -1841,12 +1890,33 @@ Proof.
   intros Γ' t' u'. apply argument_compare_sound. apply guarded_eval_sound.
 Qed.
 
+Lemma binder_congruence_sound depth Γ t u :
+  binder_congruence declarations universes depth Γ t u = true ->
+  comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  induction depth as [|depth IH] in Γ, t, u |- *;
+    cbn [binder_congruence]; rewrite !orb_true_iff;
+    intros [[short|proof]|rest].
+  all: try exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ short).
+  all: try exact (proof_argument_sound _ _ _ proof).
+  - discriminate rest.
+  - destruct rest as [[[lam|prod]|neutral]|leaf].
+    + exact (lambda_with_sound _ IH Γ t u lam).
+    + exact (product_with_sound _ IH Γ t u prod).
+    + exact (neutral_with_sound _ IH Γ t u neutral).
+    + apply andb_true_iff in leaf as [_ compared].
+      destruct (bounded_tree declarations universes binder_leaf_depth _) as [[[|]|]|] eqn:run; try discriminate compared.
+      exact (untyped_step_sound step_obligations (untyped_conv Γ t u) _ (bounded_tree_sound _ _ _ run)).
+Qed.
+
 Theorem same_head_compare_sound fuel Γ t u :
   same_head_compare declarations universes eval peek fuel Γ t u = true ->
   comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
   unfold same_head_compare. rewrite !orb_true_iff.
-  intros [[[dyadic|projection]|operation]|[primary|spine]].
+  intros [[[[binders|dyadic]|projection]|operation]|[primary|spine]].
+  { apply andb_true_iff in binders as [_ compared].
+    exact (binder_congruence_sound _ _ _ _ compared). }
   { apply andb_true_iff in dyadic as [_ compared].
     exact (evaluated_compare_sound eval eval_ok _ (argument_compare_sound eval eval_ok true fuel)
       Γ t u compared). }
