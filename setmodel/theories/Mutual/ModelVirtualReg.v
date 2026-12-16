@@ -453,5 +453,60 @@ Proof.
   all: intros q; lazy beta delta [vreg_ccomp vnest_ccomp_reg vnest_ccomp_of vnest_ccomp cc_A cc_B cc_g] iota zeta; exact (eqS_refl _).
 Defined.
 
+
+(** The block's own interpretation is the [QNT] fixpoint, and is small. *)
+Lemma vr_fib w (hw : G w) args :
+  fib (bbnd mdecl w) (block_lfp g0 kn mdecl w) 0 args ≡ QNT g0 kn mdecl (vGp g0 kn mdecl s0) (fun w => lvl w s0) w (AC.fcode 0 args).
+Proof.
+  destruct vr_ck as [_ [_ _ _ c11 _ _]].
+  have hb0 : nth_error (ind_bodies mdecl) 0 = Some b by rewrite hb.
+  exact (vblock_fib g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk _ hg0 hGφ hbf hbsm hcf hcb hpair hsig hio
+    (tyf0_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hio htup) htup hvb vr_hpT c11 vr_hGp_out vr_hproj b hb0 hs w hw args).
+Qed.
+
+Lemma vr_fib_small w (hw : G w) args : fib (bbnd mdecl w) (block_lfp g0 kn mdecl w) 0 args ∈ 𝕍 (lvl w s0).
+Proof.
+  refine (transpS (fun X => X ∈ 𝕍 _) (sym (vr_fib w hw args)) _).
+  exact (sndS (sndS (sndS (nblock_acc g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk hg0 hGφ hbf hbsm hcf hcb hpair hsig hio htup hvb w hw))) (AC.fcode 0 args)).
+Qed.
+
+Lemma vr_fibS w j R args z : z ∈ fib (bbnd mdecl w) R (S j) args -> FalseS.
+Proof.
+  intros hz. destruct (ZFincomp (bbnd mdecl w (S j)) (fun x => R (S j) args x) z) as [h1 _].
+  have hz' := fstS (h1 hz). unfold bbnd in hz'. rewrite hb in hz'. destruct j; exact (ZFinempty z hz').
+Qed.
+
+Lemma vr_empty_small k X : (forall z, z ∈ X -> FalseS) -> X ∈ 𝕍 k.
+Proof.
+  intros h. refine (transpS (fun Y => Y ∈ 𝕍 k) (ZFext ∅ X (fun z hz => match ZFinempty z hz with end) (fun z hz => match h z hz with end)) (empty_in_univ k)).
+Qed.
+
+Definition vr_ccomp_empty k C mk (h : forall F idx z, z ∈ C (mk F idx) -> FalseS) : ccomp k C mk.
+Proof.
+  refine {| cc_A := ∅; cc_hA := empty_in_univ k; cc_B := fun _ _ => ∅; cc_g := fun _ _ _ => ∅ |}.
+  - intros idx X hX x hx. destruct (h X idx x hx).
+  - intros F idx _. exact (vr_empty_small k _ (h F idx)).
+Defined.
+
+(** The registration entry, in any [g] whose block is [g0]'s fixpoint and
+    which agrees with [g0] on the family's [kn]-free domains. *)
+Definition vreg_cont (g : genv)
+  (hg : forall j u v args, g.(g_ind) (mkInd kn j) u v args ≡
+     fib (bbnd mdecl (subst_instance_valuation u v)) (block_lfp g0 kn mdecl (subst_instance_valuation u v)) j args)
+  (hdom : forall v γ d, wfm K 0 d -> interp g v γ d ≡ interp g0 v γ d) nq :
+  cont_ok G g (mkCE kn mdecl p1 nq s0).
+Proof.
+  refine {| co_g := g0 |}.
+  - intros [|j] u v.
+    + exact (vreg_ccompG (subst_instance_valuation u v) _ (hg 0 u v)).
+    + exact (ccompG_of (vr_ccomp_empty _ _ _ (fun F idx z hz => vr_fibS _ j _ _ z (transpS (fun X => z ∈ X) (hg (S j) u v _) hz)))).
+  - intros [|j] u w Pv idx hw.
+    + exact (transpS (fun X => X ∈ 𝕍 _) (sym (hg 0 u w _)) (vr_fib_small _ hw _)).
+    + exact (vr_empty_small _ _ (fun z hz => vr_fibS _ j _ _ z (transpS (fun X => z ∈ X) (hg (S j) u w _) hz))).
+  - intros v γ d hin. destruct vr_ck as [[c1 c2 _ _ _ _ _] _].
+    unfold ce_doms, ce_dP in hin. cbn in hin. rewrite c1 c2 in hin.
+    exact (hdom v γ d (proj2 (vr_wfx d hin))).
+Defined.
+
 End VR.
 End ModelVirtualReg.

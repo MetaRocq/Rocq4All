@@ -212,8 +212,13 @@ Proof.
     exact (exS_intro _ _ y (transpS (fun z => y ∈ z) (sym hxe) hy)).
 Qed.
 
+(** Run 289: the registration through a virtual member, at the
+    environment's constraints. *)
+Definition valtC (φ : UnivConstraintSet.t) : altT := fun rest cs kn md p1 nq s0 =>
+  valtb (Some φ) (clos_cs φ s0) (bf_of rest) (fun c => cst_find c rest) rest rest cs kn md p1 nq s0.
+
 Definition nested_okcb (φ : UnivConstraintSet.t) (rest : global_declarations) kn mdecl : bool :=
-  nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest (cs_ofx (Some φ) rest) kn mdecl.
+  nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest (cs_ofA (valtC φ) (Some φ) rest) kn mdecl.
 
 (** Under the environment's own constraints, with its earlier recursive
     blocks (run 260) and, in the model of the declarations before the
@@ -222,10 +227,10 @@ Definition nested_okcb (φ : UnivConstraintSet.t) (rest : global_declarations) k
     models of the tails. *)
 Theorem nested_shape_autoc {cf : checker_flags} univs retro rest kn mdecl :
   (forall k, env_model (mk_global_env univs (skipn k rest) retro)) ->
-  cont_okbx (Some (snd univs)) ((kn, InductiveDecl mdecl) :: rest) -> nested_okcb (snd univs) rest kn mdecl ->
+  cont_okbA (valtC (snd univs)) (Some (snd univs)) ((kn, InductiveDecl mdecl) :: rest) -> nested_okcb (snd univs) rest kn mdecl ->
   GMB.nested_shape (g:=genv_of rest) univs retro kn mdecl rest.
 Proof.
-  intros hm. apply (nested_shape_gen _ _ _ _ _ _ _ _ _ (Some (snd univs))).
+  intros hm. apply (nested_shape_gen _ _ _ _ _ _ _ _ _ (Some (snd univs)) (valtC (snd univs))).
   - intros w h. exact (clos_cs_sat _ _ _ (h w (fun _ => eq_refl))).
   - intros kn' md j idecl u w args h. exact (bf_of_ok rest kn' md j idecl u w args h).
   - intros kn' md j idecl u w args. exact (bf_of_small univs retro rest kn' md j idecl u w args (hm 0)).
@@ -239,6 +244,27 @@ Proof.
   - intros k _. split.
     + intros kn' md j idecl u w args. exact (bf_of_small univs retro (skipn k rest) kn' md j idecl u w args (hm k)).
     + intros c cb u w γ. exact (cst_find_type univs retro (skipn k rest) c cb u w γ (hm k)).
+  - (* run 289: the virtual-member registrations of the tails *)
+    intros k kn' md rest' e hcs hf p1 nq s0 hv.
+    have es : skipn (S k) rest = rest'.
+    { clear -e. induction k as [|k IH] in rest, e |- *; destruct rest as [|d rest]; cbn in *; try discriminate;
+        [injection e as _ ->; reflexivity|exact (IH _ e)]. }
+    have hm' := hm (S k). rw es in hm'.
+    refine (valt_cont univs retro rest' kn' md (clos_cs (snd univs) s0) (bf_of rest') (fun c => cst_find c rest') rest' (Some (snd univs)) _
+      _ _ _ _ _ _ _ _ _ _ _ hcs hf p1 nq s0 hv).
+    + intros w h. exact (clos_cs_sat _ _ _ (h w (fun _ => eq_refl))).
+    + intros kn'' md' j idecl u w args h. exact (bf_of_ok rest' kn'' md' j idecl u w args h).
+    + intros kn'' md' j idecl u w args. exact (bf_of_small univs retro rest' kn'' md' j idecl u w args hm').
+    + intros c cb u w γ. exact (cst_find_type univs retro rest' c cb u w γ hm').
+    + intros c cb b u w γ hf' _ hb. exact (cst_find_body univs retro rest' c cb b u w γ hm' hf' hb).
+    + intros kn'' md' sA sB idecl u w a b. exact (bf_of_pair rest' kn'' md' sA sB idecl u w a b).
+    + intros kn'' md' sA s1 s2 sB idecl u w a b. exact (bf_of_sig rest' kn'' md' sA s1 s2 sB idecl u w a b).
+    + intros kn'' md' idecl cdecl PTs CTs u w pv x hb hv' hw hu0. exact (bf_of_tup univs retro rest' kn'' md' idecl cdecl PTs CTs u w pv x hm' hb hv' hw hu0).
+    + exact (bf_of_iota univs retro rest' kn' hm').
+    + intros φ' e' w h. injection e' as <-. exact (h w (fun _ => eq_refl)).
+    + intros _. split.
+      * intros kn'' md' j idecl u w args. exact (bf_of_small univs retro rest' kn'' md' j idecl u w args hm').
+      * intros c cb u w γ. exact (cst_find_type univs retro rest' c cb u w γ hm').
 Qed.
 
 Fixpoint nested_env_okcb (φ : UnivConstraintSet.t) (decls : global_declarations) : bool :=
@@ -269,26 +295,26 @@ Fixpoint env_chk (φ : UnivConstraintSet.t) (decls : global_declarations) : bool
             then (if plain_positivityb kn mdecl then true
                   else nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest cs kn mdecl)
             else false) then no else false),
-       reg_allx (Some φ) rest cs kn mdecl ++ cs)
+       reg_allA (valtC φ) (Some φ) rest cs kn mdecl (blk_sort mdecl) mdecl.(ind_npars) 0 ++ cs)
     end
   end.
 
 Lemma env_chk_spec φ decls :
-  env_chk φ decls = (cont_okbx (Some φ) decls, nested_env_okcb φ decls, cs_ofx (Some φ) decls).
+  env_chk φ decls = (cont_okbA (valtC φ) (Some φ) decls, nested_env_okcb φ decls, cs_ofA (valtC φ) (Some φ) decls).
 Proof.
   induction decls as [|[kn [cb|mdecl]] rest IH]; [reflexivity| |]; cbn [env_chk]; rw IH; reflexivity.
 Qed.
 
 Lemma env_chk_ok φ decls cs : env_chk φ decls = (true, true, cs) ->
-  cont_okbx (Some φ) decls /\ nested_env_okcb φ decls.
+  cont_okbA (valtC φ) (Some φ) decls /\ nested_env_okcb φ decls.
 Proof. rw env_chk_spec. intros e. injection e as h1 h2 _. now rw h1 h2. Qed.
 
 Theorem shape_env_autoc {cf : checker_flags} univs retro decls :
-  cont_okbx (Some (snd univs)) decls -> nested_env_okcb (snd univs) decls -> shape_env univs retro decls.
+  cont_okbA (valtC (snd univs)) (Some (snd univs)) decls -> nested_env_okcb (snd univs) decls -> shape_env univs retro decls.
 Proof.
   induction decls as [|[kn [cb|mdecl]] rest IH]; [intros; exact I| |].
   - cbn. move=> /andP [_ hr] h. exact (IH hr h).
-  - intros hc. have hr : cont_okbx (Some (snd univs)) rest by (cbn in hc; move/andP: hc => [_ hr]; exact hr).
+  - intros hc. have hr : cont_okbA (valtC (snd univs)) (Some (snd univs)) rest by (cbn in hc; move/andP: hc => [_ hr]; exact hr).
     cbn [nested_env_okcb shape_env]. move/andP => [/andP [/andP [hs hsp] hpn] hn].
     split; [|exact (IH hr hn)]. split; [exact (proj1 (supported_declb_spec _ _) hs)|]. intros hm.
     split; [|exact (proj1 (sprop_elim_proofsb_spec _) hsp)].
@@ -303,7 +329,7 @@ Theorem env_model_wf_nestedc {cf : checker_flags} {gc : GuardChecker} {pc : Posi
      (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T) ->
   on_global_univs univs ->
   on_global_decls (lift_typing typing) univs retro decls ->
-  cont_okbx (Some (snd univs)) decls -> nested_env_okcb (snd univs) decls ->
+  cont_okbA (valtC (snd univs)) (Some (snd univs)) decls -> nested_env_okcb (snd univs) decls ->
   axioms_ok P decls ->
   env_model (mk_global_env univs decls retro).
 Proof.
