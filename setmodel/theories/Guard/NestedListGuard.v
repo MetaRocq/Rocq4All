@@ -170,7 +170,8 @@ Fixpoint branch_okb (Σ : global_env) (T : term) (F k : nat) (t : term) : bool :
     product [T -> P].  Run 293: [rarg d] must be [0]. With a parameter
     before the tree, a partial call [f a] passes [calls_only] and can be
     applied to the original tree: [f n (node [a]) = S (f a (node [a]))]
-    has no solution in [nat]. *)
+    has no solution in [nat].  Run 296: [T] is the matched inductive
+    ([T = tInd ind u pars] of the [match]). *)
 Definition outer_okb (Σ : global_env) (d : def sort term) : bool :=
   (d.(rarg) == 0) &&
   match d.(dtype), d.(dbody) with
@@ -178,6 +179,7 @@ Definition outer_okb (Σ : global_env) (d : def sort term) : bool :=
     closedn 0 T && closedn 0 P &&
     negb (Sort.is_propositional sT) && negb (Sort.is_propositional sP) &&
     plain_blockb Σ ci.(ci_ind) && pred_noccur 1 p &&
+    (T == tInd ci.(ci_ind) p.(puinst) p.(pparams)) &&
     forallb (fun br => branch_okb Σ T (S #|br.(bcontext)|) #|br.(bcontext)| br.(bbody)) brs
   | _, _ => false
   end.
