@@ -380,6 +380,14 @@ Registration is still open; see `design/R287-transport.md`.
 Run 288 proves that the block fibre equals the least tuple (`vblock_fib`)
 and transports the parameter guard across `setq` (`vGp_setq`,
 theories/Mutual/ModelVirtualReg.v); see `design/R288-heq.md`.
+Run 289 registers convSpec0 through its virtual member. `vreg_ccompG` and
+`vreg_cont` (theories/Mutual/ModelVirtualReg.v) build its container entry,
+and `env_chk` tries this registration only when the existing one fails
+(`valtC`, `reg_allA`/`cs_envA` in theories/Mutual/ModelContRedex.v).
+`env_chk φ tyenv` now returns `(true, true, 29)` (1161 s), and
+`typing_env_model` (tests-long/TypingEnvModel.v, `make long-test-envmodel`,
+about 20 min) proves `env_model` for the quoted typing environment; see
+`design/R289-registration.md`.
 
 ## Building and testing
 
@@ -391,7 +399,8 @@ From `setmodel/` (the environment needs the `template` plugin on
 - `make long-test-cs` and `make long-test-typing` run the long tests of
   `tests-long/` (not part of the default build; the two together took about 34 minutes in earlier runs).
   Their rule does not track `theories/`: remove `tests-long/*.vo` to rerun
-  them.
+  them. `make long-test-envmodel` builds the env_model instance of the
+  typing environment (about 20 minutes, run 289).
 - `make check-cs-extracted` runs the extracted test of `tests-extracted/`.
 - `python3 tools/check-build-coverage.py` (from the repository root) lists
   the `.v` files registered in no build file.

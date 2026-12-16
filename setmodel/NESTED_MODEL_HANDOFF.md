@@ -1,3 +1,13 @@
+**RESUME HERE (run 289, 2026-12-16).** Base d0831bc05. **T1–T5 landed. `env_chk φ tyenv` = (true,true,29) [m]
+(1161 s), with convSpec0 registered at p1 = 2 through its virtual member. `typing_env_model` proves env_model of the
+quoted typing environment [m] (tests-long/TypingEnvModel.v, `make long-test-envmodel`, 1154 s; same 61 axioms as PA10).**
+Commits (author tabareau, no trailer): 83f6f2703 T1 (`vreg_ccompG`, ModelVirtualReg Section VR, `vregck`/`vctor_okb`);
+2ec56541a T2 (`vreg_cont`, `reg_allA`/`cs_ofA`/`cont_okbA`/`cs_envA` with the lazy `valtC`, `base_nb`/`valtb`/`valt_cont`);
+b10e96cf4 T4; and the docs commit. Note: design/R289-registration.md. Changed statements: design/r289/stmts-changed.txt
+(nested_shape_gen gains alt/alt_ok; the ShapeC capstones use cont_okbA/cs_ofA (valtC φ); regfs_sound/reg_cont take cs).
+Verification [m] (design/r289/verify-final.txt): make/-q/tests 0, coverage clean, PA10/PANI identical, Root 1878 identical,
+coredep 18/0, mutualdep 56/0, pipelinedep 0. Perf: design/r289/perf-times.txt.
+
 **RESUME HERE (run 288, 2026-12-16).** Base 0a874ef8d. **T1 landed in its generic part (QNT_lfp_iff_at at any instance, vnest_heq for every idx, the vnest_ccomp_reg builder); the convSpec0 instantiation did not land. Before that, only part of T1 had landed: the block fibre equals QNT (`vblock_fib`),
 and the vGp transport across `setq` (`vGp_setq`/`vGp_setq_inv`, new theories/Mutual/ModelVirtualReg.v). The full `heq`,
 T2 (registration), T3 (env_chk), T4 (env_model) and T5 (perf) did NOT land; `env_chk φ tyenv` is still (true,false,28) [i].**
