@@ -70,6 +70,8 @@ and raw `*.nightly-rules.{log,time,exit}` files are in
 | CSLib | 2026-12-12 | `c8ff9106d` | ACCEPT (CPU 28) | 499,170 | 2h 57m 27s | 14.92 GiB |
 | CSLib | 2026-12-12 | `bb2a934c6` | ACCEPT (CPU 26) | 499,170 | 2h 39m 08s | 15.02 GiB |
 | CSLib | 2026-12-12 | `55c53ed07` | ACCEPT (CPU 30) | 499,170 | 2h 44m 52s | 15.02 GiB |
+| CSLib | 2026-12-12 | `bb2a934c6` | ACCEPT (CPU 30) | 499,170 | 2h 37m 52s | 15.02 GiB |
+| CSLib | 2026-12-12 | `55c53ed07` | ACCEPT (CPU 26) | 499,170 | 2h 35m 14s | 15.02 GiB |
 
 Wall time includes parsing and translating the export. The lookup cache
 had a 99.32% hit rate. The longer context validation chain sped up the
@@ -91,10 +93,12 @@ wall time than the native-index run on CPU 26. The three runs overlapped,
 so see also the [separate measurements on fixed cores](december-ln-profiles.md#lean-names-and-template-node-sharing).
 
 At `bb2a934c6` native indices remained enabled and both additional
-sharing options became opt-in. The [prefix optimization](december-ln-profiles.md#prefix-comparison-on-compact-strings)
-in `55c53ed07` used 3.60% more wall time and 3.34% more
-checking time compared with `bb2a934c6`. The two replays overlapped on
-different cores.
+sharing options became opt-in. We ran each executable once on CPU 26 and
+once on CPU 30. The build with the [prefix optimization](december-ln-profiles.md#prefix-comparison-on-compact-strings)
+took 2m 38s less in the second pair after swapping CPUs. It had taken
+5m 44s more in the first pair. Mean wall time was 2h 40m 03s with
+the change and 2h 38m 30s before it. The two pairs give no consistent
+evidence of a speedup on the full export.
 
 All successful runs used the extracted certified LN checker with a
 60-second wall-clock limit per declaration. An earlier unpinned attempt

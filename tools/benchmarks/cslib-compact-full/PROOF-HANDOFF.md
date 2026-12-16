@@ -492,17 +492,25 @@ The combined configuration was slower in the preceding full run.
 |---|---:|---:|---:|---:|---|---:|---:|
 | `bb2a934c6` | 26 | 136.003 | 539.335 | 8,872.989 | 42.993753 at 271280 | 15,752,808 | 9,548 |
 | `55c53ed07` | 30 | 138.669 | 582.799 | 9,169.742 | 41.055415 at 271281 | 15,748,924 | 9,892 |
+| `bb2a934c6` | 30 | 135.352 | 532.200 | 8,804.813 | 41.154624 at 271280 | 15,752,780 | 9,472 |
+| `55c53ed07` | 26 | 134.712 | 526.587 | 8,652.447 | 39.492379 at 271281 | 15,748,772 | 9,314 |
 
-Both runs accepted all 499,170 declarations with exit status 0. Ordered
+All four runs accepted all 499,170 declarations with exit status 0. Ordered
 positions and qualified names matched, and all declarations completed
 within the 60-second limit. Each executable matched its recorded SHA-256.
 
 * `bb2a934c6` used `69c653b89c647946eef78fab7e60186dc70bf4f13820155596b4fce46cd3058f`.
 * `55c53ed07` used `6801fb51731cf9767f52c64f6f7c794cab2ca1a7e76eeb47095956ef00b37b14`.
 
-The prefix build used 3.60% more wall time and 3.34% more
-checking time. The replays overlapped on different cores, and the change
-also includes short paths for byte equality. The
+The first two runs overlapped on different cores. We swapped CPUs and
+started both executables together for the second pair. The prefix build
+took 3.60% more wall time in the first pair and 1.67% less in the second.
+Across the two cores it averaged 9,603 seconds against 9,510 (+0.98%).
+Mean checking time was 8,911.094 seconds against 8,838.901 (+0.82%).
+Each combination ran once. The Mathlib build and export ran on the other
+socket during part of the second pair. These runs cannot separate changes
+in machine load from the effect of the new code, which also includes
+short paths for byte equality. The
 [fixed-core trials](december-ln-profiles.md#prefix-comparison-on-compact-strings)
 isolate prefix traversal and include a separate recomputation check.
 
