@@ -413,4 +413,25 @@ Lemma repl_leaves_interp g v (Σ : global_env) (T : term) (F k : nat) (y0 : ZFSe
   interp g v E t ≡ interp g v E' (repl_leaves F t).
 Proof. destruct (repl_leaves_interp_box g v Σ T F k y0 t) as [h]. apply h. Qed.
 
+(** Inductive interpretations of [genv_of] are local: prefixes not naming the
+    inductive do not change it, and an undeclared inductive is empty. *)
+Lemma genv_of_ind_app pre rest i u v args :
+  ~ In i.(inductive_mind) (map fst pre) ->
+  (genv_of (pre ++ rest)).(g_ind) i u v args = (genv_of rest).(g_ind) i u v args.
+Proof.
+  induction pre as [|[kn []] pre IH]; intros hn; [reflexivity| |].
+  - change (((kn, ConstantDecl c) :: pre) ++ rest) with ((kn, ConstantDecl c) :: (pre ++ rest)).
+    cbn [genv_of g_ind]. apply IH. intros h; apply hn; now right.
+  - change (((kn, InductiveDecl m) :: pre) ++ rest) with ((kn, InductiveDecl m) :: (pre ++ rest)).
+    cbn [genv_of g_ind]. unfold ind_of. destruct (eqb_spec i.(inductive_mind) kn) as [e|ne].
+    + exfalso; apply hn; left; now symmetry.
+    + apply IH. intros h; apply hn; now right.
+Qed.
+
+Lemma genv_of_ind_notin d i u v args :
+  ~ In i.(inductive_mind) (map fst d) -> (genv_of d).(g_ind) i u v args = ∅.
+Proof.
+  intros hn. rw -(app_nil_r d) genv_of_ind_app //.
+Qed.
+
 End NestedListSemCore.
