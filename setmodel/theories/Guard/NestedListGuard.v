@@ -33,7 +33,11 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICStructu
     one helper constant.  Run 294: an accepted nested fixpoint has, for
     each inner fixpoint, a nil and a cons obligation ([nested_obligations]);
     every other fixpoint has the structural obligations
-    [FixShape.fix_obligation_list]. *)
+    [FixShape.fix_obligation_list].  Run 297: in a branch all inner calls
+    are the same term, applied to a field declared at the inner domain
+    [L]; all inner fixpoints have one codomain [Q]; and the outer step
+    [x : T, y : Q ⊢ match x with .. end : P] (calls replaced by [y]) is one
+    more obligation ([outer_obligation]). *)
 
 Module NestedListGuard.
 
@@ -166,12 +170,90 @@ Fixpoint branch_okb (Σ : global_env) (T : term) (F k : nat) (t : term) : bool :
   | _ => noccur_between F 1 t
   end.
 
+(** Run 297: the leaves of a branch body are its applications
+    [tFix [d] 0 · tRel j], in the order [branch_okb] meets them;
+    [repl_leaves F] replaces each of them by [tRel F]. *)
+Fixpoint leaves (t : term) : list (term * nat) :=
+  match t with
+  | tApp _ _ _ _ _ u w =>
+    match u, w with
+    | tFix [_] 0, tRel j => [(u, j)]
+    | _, _ => leaves u ++ leaves w
+    end
+  | _ => []
+  end.
+
+Fixpoint repl_leaves (F : nat) (t : term) : term :=
+  match t with
+  | tApp na sA sB A B u w =>
+    match u, w with
+    | tFix [_] 0, tRel _ => tRel F
+    | _, _ => tApp na sA sB A B (repl_leaves F u) (repl_leaves F w)
+    end
+  | _ => t
+  end.
+
+(** The domain [L] and the codomain [(sQ, Q)] of an inner fixpoint. *)
+Definition fix_dom (u : term) : term :=
+  match u with tFix [d] _ => match d.(dtype) with tProd _ _ _ L _ => L | _ => tRel 0 end | _ => tRel 0 end.
+Definition fix_codom (u : term) : option (sort * term) :=
+  match u with tFix [d] _ => match d.(dtype) with tProd _ _ sQ _ Q => Some (sQ, Q) | _ => None end | _ => None end.
+
+(** The codomain of the first leaf of the branches. *)
+Definition brs_codom (brs : list (branch term)) : option (sort * term) :=
+  match concat (map (fun br => leaves br.(bbody)) brs) with
+  | (u, _) :: _ => fix_codom u
+  | [] => None
+  end.
+
+Definition ctor_args_of (Σ : global_env) (ind : inductive) (k : nat) : option context :=
+  match lookup_env Σ ind.(inductive_mind) with
+  | Some (InductiveDecl md) =>
+    match nth_error md.(ind_bodies) ind.(inductive_ind) with
+    | Some b => option_map cstr_args (nth_error b.(ind_ctors) k)
+    | None => None
+    end
+  | _ => None
+  end.
+
+(** Run 297 side conditions of the outer obligation, for the branch of
+    the [k]-th constructor: all its leaves are the same term, their inner
+    fixpoint has codomain [(sQ, Q)], and the field [j] they are applied to
+    is declared with the type [L] of the inner fixpoint's argument (so its
+    value is a list of elements of the matched inductive). *)
+Definition leaves_okb (Σ : global_env) (ind : inductive) (sQ : sort) (Q : term) (k : nat)
+    (br : branch term) : bool :=
+  match leaves br.(bbody) with
+  | [] => true
+  | (u, j) :: ls =>
+    forallb (fun l => (l.1 == u) && (l.2 == j)) ls &&
+    match fix_codom u with
+    | Some (sQ', Q') => (tSort sQ' == tSort sQ) && (Q' == Q)
+    | None => false
+    end &&
+    match ctor_args_of Σ ind k with
+    | Some args => match nth_error args j with
+                   | Some dcl => dcl.(decl_type) == fix_dom u
+                   | None => false
+                   end
+    | None => false
+    end
+  end.
+
+Fixpoint brs_leaves_okb (Σ : global_env) (ind : inductive) (sQ : sort) (Q : term) (k : nat)
+    (brs : list (branch term)) : bool :=
+  match brs with
+  | [] => true
+  | br :: brs => leaves_okb Σ ind sQ Q k br && brs_leaves_okb Σ ind sQ Q (S k) brs
+  end.
+
 (** The outer definition: [λ x : T. match x with .. end] at a closed
     product [T -> P].  Run 293: [rarg d] must be [0]. With a parameter
     before the tree, a partial call [f a] passes [calls_only] and can be
     applied to the original tree: [f n (node [a]) = S (f a (node [a]))]
     has no solution in [nat].  Run 296: [T] is the matched inductive
-    ([T = tInd ind u pars] of the [match]). *)
+    ([T = tInd ind u pars] of the [match]).  Run 297: there is at least one
+    leaf, and [brs_leaves_okb] holds at the codomain of the first one. *)
 Definition outer_okb (Σ : global_env) (d : def sort term) : bool :=
   (d.(rarg) == 0) &&
   match d.(dtype), d.(dbody) with
@@ -180,7 +262,11 @@ Definition outer_okb (Σ : global_env) (d : def sort term) : bool :=
     negb (Sort.is_propositional sT) && negb (Sort.is_propositional sP) &&
     plain_blockb Σ ci.(ci_ind) && pred_noccur 1 p &&
     (T == tInd ci.(ci_ind) p.(puinst) p.(pparams)) &&
-    forallb (fun br => branch_okb Σ T (S #|br.(bcontext)|) #|br.(bcontext)| br.(bbody)) brs
+    forallb (fun br => branch_okb Σ T (S #|br.(bcontext)|) #|br.(bcontext)| br.(bbody)) brs &&
+    match brs_codom brs with
+    | Some (sQ, Q) => brs_leaves_okb Σ ci.(ci_ind) sQ Q 0 brs
+    | None => false
+    end
   | _, _ => false
   end.
 
@@ -219,12 +305,29 @@ Fixpoint branch_obligations (T P : term) (sT sP : sort) (F : nat) (t : term) : l
   | _ => []
   end.
 
+(** Run 297: the outer obligation [x : T, y : Q ⊢ match x with .. end : P],
+    each leaf of a branch replaced by [y] (the slot of [f] in the body):
+    a step of the outer recursion is typed knowing only that the value of
+    the branch's inner fixpoint is in [Q].  It is the last obligation. *)
+Definition outer_obligation (sT sP : sort) (T P : term) (ci : case_info) (p : predicate term)
+    (brs : list (branch term)) : list fix_obligation :=
+  match brs_codom brs with
+  | Some (sQ, Q) =>
+    [mk_fix_obligation [ob_bind sT T; ob_bind sQ Q]
+       (tCase ci p (tRel 0)
+          (map (fun br => {| bcontext := br.(bcontext);
+                             bbody := repl_leaves (S #|br.(bcontext)|) br.(bbody) |}) brs))
+       P sP]
+  | None => []
+  end.
+
 Definition nested_obligations (mfix : mfixpoint) : list fix_obligation :=
   match mfix with
   | [d] =>
     match d.(dtype), d.(dbody) with
-    | tProd _ sT sP T P, tLambda _ _ _ _ _ (tCase _ _ _ brs) =>
-      concat (map (fun br => branch_obligations T P sT sP (S #|br.(bcontext)|) br.(bbody)) brs)
+    | tProd _ sT sP T P, tLambda _ _ _ _ _ (tCase ci p _ brs) =>
+      concat (map (fun br => branch_obligations T P sT sP (S #|br.(bcontext)|) br.(bbody)) brs) ++
+      outer_obligation sT sP T P ci p brs
     | _, _ => []
     end
   | _ => []
