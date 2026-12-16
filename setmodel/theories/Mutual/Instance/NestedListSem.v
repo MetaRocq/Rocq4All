@@ -579,4 +579,97 @@ Proof.
     (ctor_fits_field _ w mdecl idecl pv iv k bs cdecl dcl j hk hnl hj hc hf)).
 Qed.
 
+(** N3-D (run 300): induction on the outer type of a nested list guard.
+    Elements of [⟦T⟧] (the fibre of the block's least fixed point, see
+    [genv_of_ind_block]) are constructor values whose leaf fields
+    [list T] are spines of elements of [⟦T⟧] on which the property holds.
+    The valuation agreement [vagree (subst_instance_valuation pi w) w] is
+    a hypothesis; [vagree_inst_nil] and [vagree_inst_abstract] discharge
+    it for the empty and the abstract instance. *)
+Lemma all_in_impl (P Q : ZFSet -> SProp) l : (forall a, P a -> Q a) -> all_in P l -> all_in Q l.
+Proof.
+  intros h. induction l as [|a l IH]; cbn; [intros t; exact t|].
+  intros [h1 h2]. exact (mkAndS (h a h1) (IH h2)).
+Qed.
+
+Lemma nested_leaf_ind {cf : checker_flags} Σ (m : env_model Σ) pre rest kn mdecl
+    (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
+    (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
+    (hpar : forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w
+              (gV (block_base (genv_of rest) kn mdecl) kn mdecl R') w (ptel mdecl))
+    (G : valuation -> Prop) (hGc : gclosed G) (hmG : ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl G)
+    ind idecl pi pars lst pu' A0 w (P : ZFSet -> SProp) :
+  Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
+  ~ In kn (map fst pre) ->
+  ind.(inductive_mind) = kn ->
+  nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  G w ->
+  vagree (PCUICUnivSubstitutionConv.subst_instance_valuation pi w) w ->
+  (forall R, map (interp (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w (fun _ => ∅)) pars = A0) ->
+  closedn 0 (tInd lst pu' [tInd ind pi pars]) ->
+  list_shapedb Σ lst = true ->
+  (forall ml, lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl ml) ->
+     #|pu'| = #|abstract_instance ml.(ind_universes)|) ->
+  (forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true) ->
+  (forall k cdecl bs x, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     x ∈ bbnd mdecl w ind.(inductive_ind) -> x ≡ ctor_val idecl k bs ->
+     (forall j dcl, nth_error cdecl.(cstr_args) j = Some dcl ->
+        dcl.(decl_type) = tInd lst pu' [tInd ind pi pars] ->
+        exS (list ZFSet) (fun l => nth (#|cdecl.(cstr_args)| - S j) bs ∅ ≡ spine l ∧
+          all_in (fun a => a ∈ fib (bbnd mdecl w) (block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl w)
+                             ind.(inductive_ind) A0 ∧ P a) l)) ->
+     P x) ->
+  forall x, x ∈ fib (bbnd mdecl w) (block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl w)
+              ind.(inductive_ind) A0 -> P x.
+Proof.
+  intros hd hpre hkn hi hGw hv hpars hcl hls hu hnl hstep x hx.
+  set g0 := block_base (genv_of rest) kn mdecl.
+  pose (P' := fun j a y => y ∈ bbnd mdecl w j -> j ≡ ind.(inductive_ind) -> a ≡ A0 -> P y).
+  have hx' := fstS (ZFincomp _ _ _) hx.
+  refine (block_lfp_ind_on g0 kn mdecl hg0 hnpars hpar G hGc hmG w P' hGw _ _ _ _ (sndS hx') (fstS hx') (eqS_refl _) (eqS_refl _)).
+  clear x hx hx'. intros j a x hΨ hb ej ea.
+  have hΨ' := transpS (fun j => blockΨ g0 kn mdecl _ w j a x) ej hΨ.
+  have hΨ'' := transpS (fun a => blockΨ g0 kn mdecl _ w ind.(inductive_ind) a x) ea hΨ'.
+  clear hΨ hΨ'. unfold blockΨ in hΨ''. rw hi in hΨ''. destruct hΨ'' as [_ [_ [hsem _]]].
+  have hb' := transpS (fun j => x ∈ bbnd mdecl w j) ej hb.
+  unfold ind_sem_v in hsem. destruct (sndS (fstS (ZFincomp _ _ _) hsem)) as [k [bs [hxv hf]]].
+  have hf0 := hf. unfold ctor_fits in hf. destruct (nth_error idecl.(ind_ctors) k) as [cdecl|] eqn:hk; [|destruct hf].
+  apply (hstep k cdecl bs x hk hb' hxv). intros jj dcl hj ht.
+  destruct (leaf_field_spine Σ m pre rest kn mdecl _ w _ _ bs idecl cdecl dcl ind k jj lst pu' pi pars
+    hd hpre hkn hi hk (hnl k cdecl hk) hj ht ltac:(rw ht; exact hcl) hls hu hf0) as [l [hl hall]].
+  exists l. refine (mkAndS hl _). refine (all_in_impl _ _ l _ hall). clear hall.
+  intros y hy.
+  pose (R' := fun w1 j1 a1 x1 => block_lfp g0 kn mdecl w1 j1 a1 x1 ∧ (vagree w1 w -> P' j1 a1 x1)).
+  change (y ∈ (gV g0 kn mdecl R').(g_ind) ind pi w (map (interp (gV g0 kn mdecl R') w (fun _ => ∅)) pars)) in hy.
+  rw hpars in hy. unfold gV in hy. cbn [g_ind] in hy. rw hkn eqb_refl in hy.
+  have hy' := fstS (ZFincomp _ _ _) hy. destruct hy' as [hyb [hyl hyP]].
+  rw (bbnd_vagree mdecl _ _ _ hv) in hyb.
+  have hyl' := block_lfp_inv g0 kn mdecl _ _ hv _ _ _ hyl.
+  refine (mkAndS (sndS (ZFincomp _ _ _) (mkAndS hyb hyl')) (hyP hv hyb (eqS_refl _) (eqS_refl _))).
+Qed.
+
+Lemma vagree_inst_nil v :
+  vagree (PCUICUnivSubstitutionConv.subst_instance_valuation [] (PCUICUnivSubstitutionConv.subst_instance_valuation [] v))
+    (PCUICUnivSubstitutionConv.subst_instance_valuation [] v).
+Proof. split; [reflexivity|]. intros [|n]; reflexivity. Qed.
+
+Lemma vagree_inst_abstract mdecl v :
+  vagree (PCUICUnivSubstitutionConv.subst_instance_valuation (abstract_ind_instance mdecl)
+            (PCUICUnivSubstitutionConv.subst_instance_valuation (abstract_ind_instance mdecl) v))
+    (PCUICUnivSubstitutionConv.subst_instance_valuation (abstract_ind_instance mdecl) v).
+Proof. apply vagree_abstract. unfold abstract_ind_instance, Instance.of_level_instance. now rw length_map. Qed.
+
+Lemma genv_of_ind_block Σ pre rest kn mdecl ind u v args :
+  Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
+  ~ In kn (map fst pre) -> ind.(inductive_mind) = kn -> block_noocc kn mdecl = false ->
+  (genv_of Σ.(declarations)).(g_ind) ind u v args =
+  fib (bbnd mdecl (PCUICUnivSubstitutionConv.subst_instance_valuation u v))
+    (block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl (PCUICUnivSubstitutionConv.subst_instance_valuation u v))
+    ind.(inductive_ind) args.
+Proof.
+  intros hd hpre hkn hb. rw hd genv_of_ind_app; [now rw hkn|].
+  change (((kn, InductiveDecl mdecl) :: rest)) with ((kn, InductiveDecl mdecl) :: rest).
+  cbn [genv_of g_ind]. unfold ind_of. rw hkn eqb_refl hb. reflexivity.
+Qed.
+
 End NestedListSemCore.
