@@ -384,18 +384,20 @@ Proof. induction l; cbn; [reflexivity|now rewrite lift0_id IHl]. Qed.
 
 Lemma vinst_full γ' args (PT : term) :
   #|args| = #|vdoms PT| ->
-  (forall l, X' (AC.fcode 1 l) ≡ appN Fg l) ->
-  (forall l, appN Fg l ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1) ->
+  (forall l, #|l| = #|vdoms PT| -> X' (AC.fcode 1 l) ≡ appN Fg l) ->
+  (forall l, #|l| = #|vdoms PT| -> appN Fg l ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1) ->
   interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ' (vlamp kn md PT 0 args)
   ≡ appN Fg (map (interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ') args).
 Proof.
-  intros hl hX1 hsub. unfold vlamp. cbv zeta. rewrite Nat.sub_0_r skipn_all. cbn [fold_right seq map List.rev].
+  intros hl hX1 hsub.
+  assert (hlm : forall f : term -> ZFSet, #|map f args| = #|vdoms PT|) by (intros f; rewrite length_map; exact hl).
+  unfold vlamp. cbv zeta. rewrite Nat.sub_0_r skipn_all. cbn [fold_right seq map List.rev].
   rewrite app_nil_r. cbn [interp]. rewrite map_lift00.
   unfold gV. cbn [g_ind inductive_mind inductive_ind]. rewrite eqb_refl. unfold fib, RX.
-  refine (trans (sep_in_eqS _ _ _ (hX1 _)) _).
+  refine (trans (sep_in_eqS _ _ _ (hX1 _ (hlm _))) _).
   apply ZFext.
   - intros x hx. apply ZFincomp in hx. exact (sndS hx).
-  - intros x hx. apply ZFincomp. split; [exact (hsub _ x hx)|exact hx].
+  - intros x hx. apply ZFincomp. split; [exact (hsub _ (hlm _) x hx)|exact hx].
 Qed.
 
 (** The bare parameter is the graph of the virtual member (run 286). *)
@@ -404,18 +406,18 @@ Lemma vinst_bare γ' (PT : term) :
      interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ1 A ≡ interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ2 A) ->
   Sort.is_propositional (vsort md) = false ->
   Fg ≡ lamN (map (fun '(_, _, A) => interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ' A) (vdoms PT)) (fun l => X' (AC.fcode 1 l)) ->
-  (forall l, X' (AC.fcode 1 l) ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1) ->
+  (forall l, #|l| = #|vdoms PT| -> X' (AC.fcode 1 l) ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1) ->
   interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ' (vlamp kn md PT #|vdoms PT| []) ≡ Fg.
 Proof.
   intros hcl hs hF hsub. refine (trans _ (sym hF)). unfold vlamp. cbv zeta.
   rewrite Nat.sub_diag skipn_O. cbn [map List.app].
   refine (trans (interp_vlams _ γ' _ _ hs hcl γ') _).
-  apply lamN_ext. intros l hl. rewrite length_map in hl.
+  apply lamN_ext. intros l hl. rewrite length_map in hl. have hl0 := hl.
   cbn [interp]. rewrite <- map_rev, map_map. cbn [interp]. rewrite <- hl, pushl_rels.
   unfold gV. cbn [g_ind inductive_mind inductive_ind]. rewrite eqb_refl. unfold fib, RX.
   apply ZFext.
   - intros x hx. apply ZFincomp in hx. exact (sndS hx).
-  - intros x hx. apply ZFincomp. split; [exact (hsub _ x hx)|exact hx].
+  - intros x hx. apply ZFincomp. split; [exact (hsub l hl0 x hx)|exact hx].
 Qed.
 
 End VInst.
@@ -436,8 +438,8 @@ Let gA := gV g0 kn md (RX X).
 Let gB := gV g0 kn (vmd kn p1 md) (RX X').
 
 Context (hX : forall l, nth p1 l ∅ ≡ Fg -> X (AC.fcode 0 l) ≡ X' (AC.fcode 0 (setq p1 D l)))
-  (hXF : forall l, X' (AC.fcode 1 l) ≡ appN Fg l)
-  (hFb : forall l, appN Fg l ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1)
+  (hXF : forall l, #|l| = #|vdoms PT| -> X' (AC.fcode 1 l) ≡ appN Fg l)
+  (hFb : forall l, #|l| = #|vdoms PT| -> appN Fg l ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1)
   (hcl : forall A γ1 γ2, In A (map (fun '(_, _, A) => A) (vdoms PT)) -> interp gB w γ1 A ≡ interp gB w γ2 A)
   (hns : Sort.is_propositional (vsort md) = false)
   (hFg : forall γ', Fg ≡ lamN (map (fun '(_, _, A) => interp gB w γ' A) (vdoms PT)) (fun l => X' (AC.fcode 1 l))).
@@ -451,7 +453,7 @@ Proof.
     _ _ _ 0 γ γ' T hR hs).
   - exact (genv_agree_trans _ _ _ _ (gV_gb_agree g0 kn md (RX X)) (genv_agree_sym _ _ _ (gV_gb_agree g0 kn (vmd kn p1 md) (RX X')))).
   - intros u l h. exact (vinst_self g0 kn p1 md b hb w X X' Fg D hX u l h).
-  - intros γ'0. exact (vinst_bare g0 kn p1 md w X' Fg γ'0 PT hcl hns (hFg γ'0) (fun l => transpS (fun s => s ⊂ _) (sym (hXF l)) (hFb l))).
+  - intros γ'0. exact (vinst_bare g0 kn p1 md w X' Fg γ'0 PT hcl hns (hFg γ'0) (fun l hl => transpS (fun s => s ⊂ _) (sym (hXF l hl)) (hFb l hl))).
   - intros γ'0 args hl. exact (vinst_full g0 kn p1 md w X' Fg γ'0 args PT hl hXF hFb).
 Qed.
 End VField.
@@ -473,8 +475,8 @@ Let o := np - S p1.
 Let gB := gV g0 kn (vmd kn p1 md) (RX X').
 
 Context (hX : forall l, nth p1 l ∅ ≡ Fg -> X (AC.fcode 0 l) ≡ X' (AC.fcode 0 (setq p1 D l)))
-  (hXF : forall l, X' (AC.fcode 1 l) ≡ appN Fg l)
-  (hFb : forall l, appN Fg l ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1)
+  (hXF : forall l, #|l| = #|vdoms PT| -> X' (AC.fcode 1 l) ≡ appN Fg l)
+  (hFb : forall l, #|l| = #|vdoms PT| -> appN Fg l ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1)
   (hcl : forall A γ1 γ2, In A (map (fun '(_, _, A) => A) (vdoms PT)) -> interp gB w γ1 A ≡ interp gB w γ2 A)
   (hns : Sort.is_propositional (vsort md) = false)
   (hFg : forall γ', Fg ≡ lamN (map (fun '(_, _, A) => interp gB w γ' A) (vdoms PT)) (fun l => X' (AC.fcode 1 l))).
