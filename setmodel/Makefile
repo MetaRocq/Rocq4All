@@ -10,7 +10,7 @@ Makefile.rocq: _RocqProject
 coq: Makefile.rocq
 	$(MAKE) -f Makefile.rocq
 
-.PHONY: install html clean mrproper all tests long-test long-test-par long-test-cs long-test-typing check-cs-extracted
+.PHONY: install html clean mrproper all tests long-test long-test-par long-test-cs long-test-typing long-test-envmodel check-cs-extracted
 
 # Run 213: the test files live in tests/ (same logical paths as theories/,
 # MetaRocq.SetModel.Nested.X) and are NOT part of the default build.
@@ -65,6 +65,12 @@ $(LONGT)/ConvSpec.vo: $(CSDEFS) $(CSPARTS)
 TYDEFS = $(LONGDEFS) $(LONGT)/TypingTopDefs.vo
 long-test-typing: $(TYDEFS)
 $(LONGT)/TypingTopDefs.vo: $(LONGDEFS)
+
+# Run 289: the set model of the quoted typing environment, env_model via
+# env_model_wf_nestedc ([tests-long/TypingEnvModel.v]; opt-in, about 20 min:
+# the vm_compute of env_chk is 1161 s).
+long-test-envmodel: $(LONGT)/TypingEnvModel.vo
+$(LONGT)/TypingEnvModel.vo: $(LONGDEFS)
 
 # Run 154: opt-in extracted check of the same statement (not kernel-checked; see
 # tests-extracted/README.md).  Build products go to CSX_BUILD only.
