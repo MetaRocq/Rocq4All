@@ -951,4 +951,65 @@ Proof.
     hfix (eqS_refl _)) _).
   exact (app_lam _ _ _ hj).
 Qed.
+
+(** C3: the inner nil/cons premises of [inner_fix_value] from the inner obligations. *)
+Lemma inner_nil_ok {cf : checker_flags} (Σ : global_env_ext) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (T P : term) (sT sP : sort) (F : nat) (d : def sort term)
+  (hd : inner_okb Σ T F d = true)
+  (na : aname) (sL sQ : sort) (L Q : term) (hty : d.(dtype) = tProd na sL sQ L Q)
+  (na' : aname) (s1 s2 : sort) (A B : term) (ci : case_info) (p : predicate term) (bn bc : branch term)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc]))
+  (hob : forall ob, In ob (inner_obligations T P sT sP F d) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ) :
+  in_base Σ v γ bn ∈ interp (genv_of Σ.(declarations)) v γ Q.
+Proof.
+  destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (hcL & hcQ & hsQ & hs2 & hps & hA & hLe & hsh & hbn0 & hcbn & _).
+  assert (hin : In (mk_fix_obligation [] bn.(bbody) Q sQ) (inner_obligations T P sT sP F d)).
+  { unfold inner_obligations. rw hty hbd. left. reflexivity. }
+  have h := obligation_at Σ (genv_of Σ.(declarations)) Γ Tt _ (hob _ hin) v γ hv hΓ [] eq_refl
+    (ctx_env 0 [] γ) (fun i => eqS_refl _) ltac:(cbn; constructor).
+  cbn [ob_sort ob_term ob_type] in h. rw hsQ in h.
+  unfold in_base.
+  exact (transpS (fun z => z ∈ _) (interp_closed0 _ _ _ _ γ hcbn)
+    (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ _ γ hcQ) h)).
+Qed.
+
+Lemma inner_cons_ok {cf : checker_flags} (Σ : global_env_ext) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (T P : term) (sT sP : sort) (F : nat) (d : def sort term)
+  (hd : inner_okb Σ T F d = true)
+  (na : aname) (sL sQ : sort) (L Q : term) (hty : d.(dtype) = tProd na sL sQ L Q)
+  (na' : aname) (s1 s2 : sort) (A B : term) (ci : case_info) (p : predicate term) (bn bc : branch term)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc]))
+  (hob : forall ob, In ob (inner_obligations T P sT sP F d) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
+  (hcT : closedn 0 T) (hcP : closedn 0 P)
+  (hF : forall a, a ∈ in_T Σ v γ T -> app (γ F) a ∈ interp (genv_of Σ.(declarations)) v γ P) :
+  forall a l y, a ∈ in_T Σ v γ T -> all_in (fun b => b ∈ in_T Σ v γ T) l -> spine l ∈ in_L Σ v γ L ->
+     y ∈ interp (genv_of Σ.(declarations)) v γ Q ->
+     in_step Σ v γ F bc a (spine l) y ∈ interp (genv_of Σ.(declarations)) v γ Q.
+Proof.
+  destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (hcL & hcQ & hsQ & _).
+  intros a l y ha _ hl hy.
+  assert (hin : In (mk_fix_obligation [ob_bind sL L; ob_bind sT T; ob_bind sQ Q; ob_bind sP P]
+       (rename (cons_ren F) (cons_body F bc.(bbody))) Q sQ) (inner_obligations T P sT sP F d)).
+  { unfold inner_obligations. rw hty hbd. right. left. reflexivity. }
+  pose (E := ctx_env 4 [spine l; a; y; app (γ F) a] γ).
+  assert (hs : sat_ass (genv_of Σ.(declarations)) v E [ob_bind sL L; ob_bind sT T; ob_bind sQ Q; ob_bind sP P]).
+  { cbn [sat_ass ob_bind vass decl_body decl_type].
+    split; [split; [split; [split|]|]|].
+    - constructor.
+    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcP) (hF a ha)).
+    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcQ) hy).
+    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcT) ha).
+    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcL) hl). }
+  have h := obligation_at Σ (genv_of Σ.(declarations)) Γ Tt _ (hob _ hin) v γ hv hΓ
+    [spine l; a; y; app (γ F) a] eq_refl E (fun i => eqS_refl _) hs.
+  cbn [ob_sort ob_term ob_type] in h. rw hsQ in h.
+  exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ E γ hcQ) h).
+Qed.
+
 End NestedListSemCore.
