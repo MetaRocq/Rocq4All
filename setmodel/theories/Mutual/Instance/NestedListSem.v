@@ -1119,4 +1119,32 @@ Proof.
   rw (nth_mapi_at _ _ _ _ hk). cbv beta. rw hlv. reflexivity.
 Qed.
 
+
+(** The outer step at scrutinee [x] with the outer function [f] agrees with the outer obligation's term
+    with [y := Ysel .. f x], once the selected branch's leaf has its [lval] value. *)
+Lemma outer_step_agree g v (γ : nat -> ZFSet) Σ T ci p brs br k u j ls (f x : ZFSet) :
+  NestedListGuard.pred_noccur 1 p = true ->
+  nth_error brs k = Some br ->
+  NestedListGuard.branch_okb Σ T (S #|bcontext br|) #|bcontext br| (bbody br) = true ->
+  ctor_guard k x ->
+  (forall vals : list ZFSet, k < #|vals| -> case_sel x vals ≡ nth k vals ∅) ->
+  leaves br.(bbody) = (u, j) :: ls ->
+  (forall l, In l (leaves br.(bbody)) -> l = (u, j)) ->
+  (forall na sA (sB : sort) A B, Sort.is_propositional sB = false ->
+     interp g v (benv g v γ ci p f x k br) (tApp na sA sB A B u (tRel j))
+     ≡ lval g v (benv g v γ ci p f x k br) (S #|br.(bcontext)|) u j) ->
+  interp g v (scons x (ctx_env 1 [f] γ)) (tCase ci p (tRel 0) brs)
+  ≡ interp g v (scons x (ctx_env 1 [Ysel g v γ ci p brs f x] γ))
+      (tCase ci p (tRel 0)
+         (map (fun br0 => {| bcontext := bcontext br0;
+                             bbody := NestedListGuard.repl_leaves (S #|bcontext br0|) (bbody br0) |}) brs)).
+Proof.
+  intros hpn hk hbo hg hsel hlv hall hleaf.
+  refine (outer_case_agree g v Σ T ci p brs br k _ _ (Ysel g v γ ci p brs f x) hpn hk hbo hg _ (eqS_refl _) _).
+  - intros [|[|i]] hi; [reflexivity|discriminate|reflexivity].
+  - intros u' j' hin na sA sB A B hsB.
+    have e := hall _ hin. injection e as -> ->.
+    exact (trans (hleaf na sA sB A B hsB) (sym (Ysel_at g v γ ci p brs f x k br u j ls hsel hk hlv))).
+Qed.
+
 End NestedListSemCore.
