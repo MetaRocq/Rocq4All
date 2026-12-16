@@ -156,6 +156,7 @@ theories/Mutual/Instance/ModelNestedShape.v
 theories/Mutual/Instance/ModelNestedShapeC.v
 theories/Mutual/Instance/NestedDirectConsistency.v
 theories/Mutual/Instance/NestedGuardDirect.v
+theories/Mutual/Instance/NestedListSem.v
 theories/Mutual/Instance/NestedListGuardDirect.v
 theories/CheckerConsistencySpec.v
 theories/CheckerConsistency.v

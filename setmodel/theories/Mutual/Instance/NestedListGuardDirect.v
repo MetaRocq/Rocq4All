@@ -8,7 +8,7 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec.
 From MetaRocq.SetModel Require Import GuardShape PositivityShape ModelAxioms ModelNestedShapeC.
 From MetaRocq.SetModel Require Import GuardInst PositivityInst NestedDirectConsistency NestedGuardDirect.
-From MetaRocq.SetModel Require Import NestedListGuard.
+From MetaRocq.SetModel Require Import NestedListGuard NestedListSem.
 Import NestedListGuard.
 
 (** * The direct route under the guard for recursion through [list] (run 292)
@@ -34,7 +34,7 @@ Import NestedListGuard.
     here: see [design/R292-guard-connection.md]. *)
 
 Module NestedListGuardDirectCore (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include NestedGuardDirect.NestedGuardDirectCore Z C.
+Include NestedListSem.NestedListSemCore Z C.
 Import L.
 
 (** The semantic premise of the nested class: every accepted nested
