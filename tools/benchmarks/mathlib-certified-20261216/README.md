@@ -133,3 +133,27 @@ either side. The pipeline and worker-equation tests passed.
 
 The tested checker SHA-256 was
 `f65c1a913cf10e43f548d09fa649010965d5ceee93f5719e8a3c23eee1a011d1`.
+
+## Generalizing the diameter fix
+
+In `97abde778` the certified checker recognizes a definition by its body.
+Both calls must have the same constant and argument count. After skipping
+casts and consuming one leading lambda per argument, the body must call
+a constant with a lambda as its final argument. Partial applications and
+abbreviations do not qualify. This schedules the existing checked argument
+comparison before unfolding. It requires no list of theorem names.
+
+The CPU 28 replay accepted the same 59,567 declarations in the same order
+with the 60-second limit. The pipeline and worker-equation tests passed.
+The table gives wall times in seconds for individual declarations.
+
+| Position | Declaration | Diameter rule, CPU 26 | General rule, CPU 28 |
+| ---: | --- | ---: | ---: |
+| 27,260 | `Field.finSepDegree_eq_finrank_of_isSeparable` | 47.699 | 41.042 |
+| 55,749 | `Real.map_matrix_volume_pi_eq_smul_volume_pi` | 25.344 | 1.394 |
+| 59,567 | `BoxIntegral.integrable_of_bounded_and_ae_continuousWithinAt` | 1.581 | 1.025 |
+
+Total prefix wall time increased from 19m15.11s to 21m35.60s.
+These runs on different cores establish no overall speedup.
+The generalized checker SHA-256 was
+`8d978f713fca8069fef866a7c71712f8917e7af1cd2d356c20499022989ee31e`.
