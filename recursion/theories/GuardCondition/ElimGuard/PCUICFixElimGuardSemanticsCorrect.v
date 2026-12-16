@@ -29,29 +29,6 @@ Module PCUICFixElimGuardSemanticsCorrect (Import Z : IZFU).
 Include PCUICFixElimGuardSemantics.PCUICFixElimGuardSemantics Z.
 Import L PCUICEnvironment.
 
-
-
-(** A branch argument reads a recursive result only through an IH at
-    an assignment satisfying the field's telescope. *)
-Definition eliminator_argument_reads g v E (argument : eliminator_argument)
-    (input : eliminator_input) : SProp :=
-  match argument with
-  | MethodArgument _ => FalseS
-  | MethodHypothesis _ telescope component parameters indices scrutinee =>
-    exS (list ZFSet) (fun values =>
-      tsat g v (List.rev telescope) E values ∧
-      input ≡ elim_input_at g v (tenv g v (List.rev telescope) E values)
-        component parameters indices scrutinee)
-  end.
-
-
-
-(** A branch's informative application spine denotes its method applied
-    to the argument values in that spine. The caller supplies the semantic
-    correspondence for each recursive hypothesis. *)
-
-
-
 (** A selected constructor has a tagged value or is the first constructor
     of a proposition that the model erases. *)
 Lemma case_sel_guarded scrutinee k vals :
@@ -70,24 +47,6 @@ Qed.
 
 
 
-
-
-(** A child is read by an IH of a branch selected by the scrutinee. *)
-Definition eliminator_case_reads g v ind u parameters E scrutinee branches
-    (input : eliminator_input) : SProp :=
-  exS nat (fun k =>
-    ctor_guard k scrutinee ∧
-    match nth_error branches k with
-    | None => FalseS
-    | Some branch =>
-      let fields := g.(g_branch) ind k u v parameters scrutinee in
-      let branch_env := ctx_env branch.(elim_branch_depth) fields E in
-      exS nat (fun position =>
-        match nth_error branch.(elim_method_arguments) position with
-        | None => FalseS
-        | Some argument => eliminator_argument_reads g v branch_env argument input
-        end)
-    end).
 
 
 Local Lemma sat_ctx_ass_app g v E Δ Γ :
@@ -383,19 +342,6 @@ Qed.
 
 
 
-(** Evaluate the leading abstractions using the argument tuple of the type.
-    Local definitions use their respective values on the type and body sides. *)
-Fixpoint elim_body_at (g : genv) (v : valuation) (ty body : term)
-    (E : nat -> ZFSet) (inputs : ZFSet) : ZFSet :=
-  match ty, body with
-  | tProd _ _ sB _ B, tLambda _ _ _ _ _ b =>
-    if Sort.is_propositional sB then ∅
-    else elim_body_at g v B b (scons (pfst inputs) E) (psnd inputs)
-  | tLetIn _ _ _ _ B _, tLetIn _ _ value _ b _ =>
-    elim_body_at g v B b (scons (interp g v E value) E) inputs
-  | _, _ => unc ty (interp g v E body) inputs
-  end.
-
 (** Body membership alone justifies exposing every lambda in the tuple.
     A graph belonging to the declared product must accept each domain value,
     even when the lambda has a different cached domain. *)
@@ -442,12 +388,9 @@ Qed.
 Section FixSolution.
 Context (g : genv) (v : valuation) (E : nat -> ZFSet) (mfix : mfixpoint).
 
-Definition eliminator_values (recur : nat -> ZFSet -> ZFSet) : list ZFSet :=
-  map (fun k => cur g v (fdty mfix k) E (recur k)) (seq 0 #|mfix|).
-
 Lemma nth_eliminator_values recur k :
   k < #|mfix| ->
-  nth k (eliminator_values recur) ∅ = cur g v (fdty mfix k) E (recur k).
+  nth k (eliminator_values g v E mfix recur) ∅ = cur g v (fdty mfix k) E (recur k).
 Proof.
   intros bound. unfold eliminator_values.
   rw (nth_indep _ _ (cur g v (fdty mfix 0) E (recur 0)));
@@ -456,7 +399,7 @@ Proof.
     [exact bound|reflexivity].
 Qed.
 
-Lemma length_eliminator_values recur : #|eliminator_values recur| = #|mfix|.
+Lemma length_eliminator_values recur : #|eliminator_values g v E mfix recur| = #|mfix|.
 Proof. now rw /eliminator_values length_map length_seq. Qed.
 
 Definition read_eliminator_values (values : list ZFSet) (k : nat) : ZFSet -> ZFSet :=
@@ -472,7 +415,7 @@ Local Lemma eliminator_values_typed_from_results recur :
     let ty := fdty mfix k in
     forall inputs, inputs ∈ dsetp_spine g v ty E ->
     recur k inputs ∈ interp g v (denv g v ty E inputs) (dconcl ty)) ->
-  eliminator_values_typed (eliminator_values recur).
+  eliminator_values_typed (eliminator_values g v E mfix recur).
 Proof.
   intros results k bound. rw nth_eliminator_values; [exact bound|].
   exact (cur_in_spine _ _ _ _ _ (type_headok k bound) (results k bound)).
@@ -480,7 +423,7 @@ Qed.
 
 Local Lemma curry_read_eliminator_values values :
   #|values| = #|mfix| -> eliminator_values_typed values ->
-  eliminator_values (read_eliminator_values values) ≡ values.
+  eliminator_values g v E mfix (read_eliminator_values values) ≡ values.
 Proof.
   intros count typed. apply list_eqS_nth; [rw length_eliminator_values; lia|].
   intros k bound. rw length_eliminator_values in bound.
@@ -488,21 +431,13 @@ Proof.
   exact (cur_unc_spine _ _ _ _ _ (typed k bound)).
 Qed.
 
-(** Evaluate the accepted body with the curried candidate values in its
-    fixpoint context. This keeps every annotation of the actual body. *)
-Definition actual_eliminator_step (k : nat) (inputs : ZFSet)
-    (recur : nat -> ZFSet -> ZFSet) : ZFSet :=
-  let values := eliminator_values recur in
-  let body_env := ctx_env #|mfix| (List.rev values) E in
-  elim_body_at g v (fdty mfix k) (fdbody mfix k) body_env inputs.
-
 Lemma actual_eliminator_step_body values
     (count : #|values| = #|mfix|)
     (typed : eliminator_values_typed values) k inputs :
   k < #|mfix| ->
   inputs ∈ dsetp_spine g v (fdty mfix k) E ->
   nth k (fix_bods g v E mfix) (fun _ => ∅) (List.rev values) ∈ interp g v E (fdty mfix k) ->
-  actual_eliminator_step k inputs (read_eliminator_values values) ≡
+  actual_eliminator_step g v E mfix k inputs (read_eliminator_values values) ≡
   unc (fdty mfix k) (nth k (fix_bods g v E mfix) (fun _ => ∅) (List.rev values)) inputs.
 Proof.
   intros bound fit membership.
@@ -514,7 +449,7 @@ Proof.
   apply sym. exact (unc_elim_body_at _ _ _ _ _ _ _ membership fit).
 Qed.
 
-Let step := actual_eliminator_step.
+Let step := actual_eliminator_step g v E mfix.
 Context (body_typed : forall values, #|values| = #|mfix| -> eliminator_values_typed values ->
   forall k, k < #|mfix| ->
   nth k (fix_bods g v E mfix) (fun _ => ∅) (List.rev values) ∈
@@ -543,7 +478,7 @@ Lemma fix_solution_from_singleton_results
       ∅ ∈ interp g v (denv g v ty E inputs) (dconcl ty)) :
   exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v E mfix) (fix_bods g v E mfix))).
 Proof.
-  pose (values := eliminator_values (fun _ _ => ∅)).
+  pose (values := eliminator_values g v E mfix (fun _ _ => ∅)).
   have count : #|values| = #|mfix| := length_eliminator_values _.
   assert (typed : eliminator_values_typed values).
   { intros k bound. unfold values. rw nth_eliminator_values; [exact bound|].
@@ -577,7 +512,7 @@ Lemma fix_solution_from_eliminator_graph recur :
     forall inputs, inputs ∈ dsetp_spine g v ty E ->
     recur k inputs ∈ interp g v (denv g v ty E inputs) (dconcl ty)) ->
   (forall k inputs, k < #|mfix| -> inputs ∈ dsetp_spine g v (fdty mfix k) E ->
-    recur k inputs ≡ step k inputs (read_eliminator_values (eliminator_values recur))) ->
+    recur k inputs ≡ step k inputs (read_eliminator_values (eliminator_values g v E mfix recur))) ->
   (forall other,
     (forall k inputs, k < #|mfix| -> inputs ∈ dsetp_spine g v (fdty mfix k) E ->
       other k inputs ≡ step k inputs other) ->
@@ -586,7 +521,7 @@ Lemma fix_solution_from_eliminator_graph recur :
   exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v E mfix) (fix_bods g v E mfix))).
 Proof.
   intros result equations unique.
-  pose (values := eliminator_values recur).
+  pose (values := eliminator_values g v E mfix recur).
   have count : #|values| = #|mfix| := length_eliminator_values recur.
   have typed : eliminator_values_typed values := eliminator_values_typed_from_results _ result.
   exists values. split.
@@ -659,7 +594,7 @@ Proof.
     have node := valid_tuple_intro _ _ bound fit.
     refine (trans (rval_eq valid_tuple child induction_on_tuples H inv step_typed step_local _ node) _).
     apply (step_local (k, inputs) V (fun c =>
-      read_eliminator_values (eliminator_values (fun j args => V (j, args))) c.1 c.2));
+      read_eliminator_values (eliminator_values g v E mfix (fun j args => V (j, args))) c.1 c.2));
       [exact node| |].
     + intros c smaller. exact (V_mem _ (child_valid _ _ node smaller)).
     + intros [j args] smaller.
@@ -3244,7 +3179,7 @@ Qed.
 
 (** The generated open branch finds the same declaration as the method
     block in the closed fixpoint type. *)
-Local Lemma method_slot_under_prefix (prefix methods tail : context) slot decl :
+Lemma method_slot_under_prefix (prefix methods tail : context) slot decl :
   nth_error methods slot = Some decl ->
   nth_error (prefix ++ methods ++ tail) (#|prefix| + slot) = Some decl.
 Proof.
@@ -3980,19 +3915,19 @@ Proof.
   have nonuniform_eq : nonuniform = recursive_skeleton_context (subst_instance u raw_nonuniform).
   { pose proof (f_equal snd split_params) as projected.
     unfold skel in projected.
-    rw count_uniform_parameters_skeleton PCUICFixElimGuardEliminators.Regeneration.get_params_sep_skeleton
+    rw count_uniform_parameters_skeleton PCUICFixElimGuardRegeneration.get_params_sep_skeleton
       params /= in projected. exact (eq_sym projected). }
   cbn [snd] in prefix |- *.
   have nonuniform_count : context_assumptions nonuniform = context_assumptions raw_nonuniform.
-  { now rw nonuniform_eq PCUICFixElimGuardEliminators.Regeneration.context_assumptions_skeleton
+  { now rw nonuniform_eq PCUICFixElimGuardRegeneration.context_assumptions_skeleton
       context_assumptions_subst_instance. }
   split.
   - apply (describe_arguments_relative_prefix _ _ _ _ _ _ _ _ _ _ _ arguments).
     rewrite branch_depth.
-    rw nonuniform_count nonuniform_eq PCUICFixElimGuardEliminators.Regeneration.get_indices_skeleton
-      PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length in prefix.
+    rw nonuniform_count nonuniform_eq PCUICFixElimGuardRegeneration.get_indices_skeleton
+      PCUICFixElimGuardRegeneration.recursive_skeleton_context_length in prefix.
     unfold get_indices in prefix. rw subst_instance_length in prefix.
-    rw PCUICFixElimGuardEliminators.Regeneration.context_arguments_skeleton
+    rw PCUICFixElimGuardRegeneration.context_arguments_skeleton
       PCUICFixElimGuardUniverses.context_arguments_subst_instance in prefix.
     exact prefix.
   - split; [exact (eq_trans branch_depth width)|].
@@ -4871,7 +4806,7 @@ Proof.
   f_equal. destruct decl as [na [b|] A s];
     cbn [retained_hypothesis_decl lift_decl map_decl decl_body decl_type decl_name decl_sort
       vass vdef option_map];
-    now rw !PCUICFixElimGuardEliminators.Regeneration.skeleton_lift !nameless_entry_lift.
+    now rw !PCUICFixElimGuardRegeneration.skeleton_lift !nameless_entry_lift.
 Qed.
 
 (** The retained let values in the body are exactly the lifted retained
@@ -5257,22 +5192,6 @@ Module RawFieldRead (Import Z : IZFU) (C : ChoiceOp Z).
 Module Constructor := ConstructorSemantics Z C.
 Import Constructor L.
 
-(** Construct the smaller input using only the raw constructor declaration
-    and its decoded field values. *)
-Definition raw_field_input g v u kn mib ctor params fields q (field : context_decl) component head_args tuple :
-    eliminator_input :=
-  let w := subst_instance_valuation u v in
-  let field_values := tenv g w (ctel ctor) (penv g w mib params) fields in
-  let F := fun j => field_values (S q + j) in
-  let ty := field.(decl_type) in
-  let args := map (interp g w (denv g w ty F tuple)) head_args in
-  let varying := skipn (count_uniform_parameters kn mib) args in
-  let nnonuniform := mib.(ind_npars) - count_uniform_parameters kn mib in
-  {| elim_component := component;
-     elim_parameters := firstn nnonuniform varying;
-     elim_indices := skipn nnonuniform varying;
-     elim_scrutinee := unc ty (field_values q) tuple |}.
-
 (** A well-typed raw recursive field application requests a smaller input
     at its native carrier coordinates. The sole uniformity fact identifies
     the leading arguments inherited from the parent. *)
@@ -5528,31 +5447,6 @@ Proof.
     rw context_assumptions_app. cbn [context_assumptions decl_body vdef].
     rw Nat.add_0_r. exact (IHty3 _ _ _ _ _ _ body fit).
 Qed.
-
-(** A branch hypothesis uses the raw field's local types and lets.
-    Its erasure is governed by the motive, which can differ from the
-    sort of the field's output. *)
-Fixpoint raw_hypothesis_curry g w (s : sort) ty E (leaf : ZFSet -> ZFSet) : ZFSet :=
-  match ty with
-  | tProd _ _ _ dom codom =>
-      if Sort.is_propositional s then ∅
-      else lam (interp g w E dom) (fun a =>
-        raw_hypothesis_curry g w s codom (scons a E) (fun args => leaf ⟨ a ; args ⟩))
-  | tLetIn _ _ value _ body _ =>
-      raw_hypothesis_curry g w s body (scons (interp g w E value) E) leaf
-  | _ => leaf ∅
-  end.
-
-Definition raw_field_hypothesis g v u kn mib ctor params fields q field component head_args s
-    (recur : eliminator_input -> ZFSet) : ZFSet :=
-  let w := subst_instance_valuation u v in
-  let values := tenv g w (ctel ctor) (penv g w mib params) fields in
-  let F := fun j => values (S q + j) in
-  raw_hypothesis_curry g w s field.(decl_type) F (fun tuple =>
-    recur (raw_field_input g v u kn mib ctor params fields q field component head_args tuple)).
-
-
-
 
 Lemma tenv_concatenate g v T U E args rest i :
   #|args| = context_assumptions T ->
@@ -6611,6 +6505,7 @@ Module Raw := RawFieldRead Z C.
 Module ArgumentValues := CarrierTupleArguments Z.
 Module CaseAlignment := CaseSemanticCoordinates Z.
 Import Graph L Descriptors BranchLayout BranchDescriptors HypothesisTransport.
+Import Raw.Constructor (raw_method_argument, raw_constructor_step).
 Import OptionMonadNotation.
 
 (** View all actual components against one generated block and one declaration.
@@ -6796,9 +6691,9 @@ Proof.
   have cut_length : cut = #|varying|.
   { unfold cut, varying, skeleton in *.
     rw count_uniform_parameters_skeleton
-      PCUICFixElimGuardEliminators.Regeneration.get_params_sep_skeleton raw_split in skel_split.
+      PCUICFixElimGuardRegeneration.get_params_sep_skeleton raw_split in skel_split.
     injection skel_split as _ <-.
-    rw make_return_context_length PCUICFixElimGuardEliminators.Regeneration.get_indices_skeleton.
+    rw make_return_context_length PCUICFixElimGuardRegeneration.get_indices_skeleton.
     unfold recursive_skeleton_context, map_context_su. rw !length_map. lia. }
   have same_suffix :
     nlctx (recursive_skeleton_context (skipn cut telescope)) =
@@ -6936,7 +6831,7 @@ Proof.
   destruct (StructuralTelescope.retained_method_telescope _ _ _ _ _ _ _ _ _ _
     retained actual_telescope canonical_telescope) as [same_context _].
   rw count_uniform_parameters_skeleton
-    PCUICFixElimGuardEliminators.Regeneration.get_params_sep_skeleton raw_split in skel_split.
+    PCUICFixElimGuardRegeneration.get_params_sep_skeleton raw_split in skel_split.
   injection skel_split as uniform_eq nonuniform_eq.
   set (cut := S (#|raw_nonuniform| + #|get_indices u idecl|)).
   set (skeleton := guard_block_skeleton mib) in *.
@@ -6945,8 +6840,8 @@ Proof.
   set (outer := GenerationLayout.body_outer kn u skeleton s uniform nonuniform methods) in *.
   have cut_length : cut = #|canonical_varying|.
   { unfold cut, canonical_varying.
-    rw make_return_context_length PCUICFixElimGuardEliminators.Regeneration.get_indices_skeleton
-      -nonuniform_eq !PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length.
+    rw make_return_context_length PCUICFixElimGuardRegeneration.get_indices_skeleton
+      -nonuniform_eq !PCUICFixElimGuardRegeneration.recursive_skeleton_context_length.
     lia. }
   have same_varying :
     nlctx (recursive_skeleton_context (firstn cut telescope)) =
@@ -6966,9 +6861,9 @@ Proof.
         (#|mib.(ind_bodies)| + #|constructors mib|))).
   { rw same_varying. unfold canonical_varying. rw method_size component_size.
     f_equal. symmetry.
-    apply PCUICFixElimGuardEliminators.Regeneration.make_return_context_skeleton.
-    - now rw -uniform_eq PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_idempotent.
-    - now rw -nonuniform_eq PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_idempotent. }
+    apply PCUICFixElimGuardRegeneration.make_return_context_skeleton.
+    - now rw -uniform_eq PCUICFixElimGuardRegeneration.recursive_skeleton_context_idempotent.
+    - now rw -nonuniform_eq PCUICFixElimGuardRegeneration.recursive_skeleton_context_idempotent. }
   have same_outer :
     nlctx (recursive_skeleton_context (skipn cut telescope)) =
     nlctx (recursive_skeleton_context outer).
@@ -6991,7 +6886,7 @@ Proof.
     rw !skipn_map (skipn_all_app_eq _ _ _ methods_motives_length) in suffix.
     change (nlctx (recursive_skeleton_context (skipn extra (skipn cut telescope))) =
       nlctx (recursive_skeleton_context uniform)) in suffix.
-    rewrite -uniform_eq PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_idempotent in suffix.
+    rewrite -uniform_eq PCUICFixElimGuardRegeneration.recursive_skeleton_context_idempotent in suffix.
     exact suffix. }
   have extra_length : #|firstn extra (skipn cut telescope)| = extra.
   { have outer_length := f_equal (@length context_decl) same_outer.
@@ -7280,22 +7175,12 @@ Proof.
     cbn [BranchLayout.elim_branch_at] in at_body. now rw chosen in at_body.
 Qed.
 
-(** Retrieve the constructor argument and its inductive arguments from
-    the position retained by the checked branch descriptor. *)
-Definition raw_hypothesis_source (ctor : constructor_body) (source_position : nat)
-    : option (context_decl * list term) :=
-  let* arg := nth_error ctor.(cstr_args) source_position in
-  match PCUICEliminators.decompose_prod_decls arg.(decl_type) arg.(decl_sort) with
-  | (_, tInd _ _ head_args, _) => Some (arg, head_args)
-  | _ => None
-  end.
-
 Lemma described_raw_hypothesis_source kn ctor nnonuniform outer nfix depth lifting argument
     source_position locals component nonuniform indices scrutinee :
   describes_argument nnonuniform outer nfix depth (guard_constructor_skeleton ctor).(cstr_args)
     kn lifting argument (MethodHypothesis source_position locals component nonuniform indices scrutinee) ->
   ∑ arg arg_locals instance head_args result_sort,
-    raw_hypothesis_source ctor source_position = Some (arg, head_args) ×
+    Raw.Constructor.raw_hypothesis_source ctor source_position = Some (arg, head_args) ×
     component < nfix ×
     nth_error ctor.(cstr_args) source_position = Some arg ×
     arg.(decl_body) = None ×
@@ -7316,23 +7201,9 @@ Proof.
     as (arg & arg_locals & head_args & result_sort & at_arg & arg_assumption & arg_type & _ & _).
   exists arg, arg_locals, instance, head_args, result_sort.
   split; [|exact (in_block, (at_arg, (arg_assumption, arg_type)))].
-  unfold raw_hypothesis_source.
+  unfold Raw.Constructor.raw_hypothesis_source.
   now rw at_arg arg_type.
 Qed.
-
-(** Ordinary method arguments use the decoded branch environment. Recursive
-    arguments use the raw constructor telescope to build their hypotheses. *)
-Definition raw_method_argument g v u kn mib ctor params fields s branch_environment
-    (recur : Raw.Constructor.eliminator_input -> ZFSet) (arg : eliminator_argument) : ZFSet :=
-  match arg with
-  | MethodArgument arg => interp g v branch_environment arg
-  | MethodHypothesis source_position _ component _ _ _ =>
-    match raw_hypothesis_source ctor source_position with
-    | Some (field, head_args) =>
-      Raw.raw_field_hypothesis g v u kn mib ctor params fields source_position field component head_args s recur
-    | None => ∅
-    end
-  end.
 
 (** A hypothesis calls the recursion parameter only on tuples in the
     spine of the original constructor argument. *)
@@ -7341,14 +7212,14 @@ Definition raw_method_argument_reads g v u kn mib ctor params fields
   match arg with
   | MethodArgument _ => FalseS
   | MethodHypothesis source_position _ component _ _ _ =>
-    match raw_hypothesis_source ctor source_position with
+    match Raw.Constructor.raw_hypothesis_source ctor source_position with
     | Some (field, head_args) =>
       let w := subst_instance_valuation u v in
       let values := tenv g w (ctel ctor) (penv g w mib params) fields in
       let F := fun j => values (S source_position + j) in
       exS ZFSet (fun tuple =>
         tuple ∈ dsetp_spine g w field.(decl_type) F ∧
-        input ≡ Raw.raw_field_input g v u kn mib ctor params fields
+        input ≡ Raw.Constructor.raw_field_input g v u kn mib ctor params fields
           source_position field component head_args tuple)
     | None => FalseS
     end
@@ -7368,12 +7239,12 @@ Local Lemma selected_hypothesis_tuple_is_read g v u kn mib ctor params fields
     descriptor slot locals component varying indices scrutinee source_position arg head_args tuple :
   nth_error descriptor.(elim_method_arguments) slot =
     Some (MethodHypothesis source_position locals component varying indices scrutinee) ->
-  raw_hypothesis_source ctor source_position = Some (arg, head_args) ->
+  Raw.Constructor.raw_hypothesis_source ctor source_position = Some (arg, head_args) ->
   let w := subst_instance_valuation u v in
   let values := tenv g w (ctel ctor) (penv g w mib params) fields in
   tuple ∈ dsetp_spine g w arg.(decl_type) (fun j => values (S source_position + j)) ->
   raw_constructor_reads g v u kn mib ctor params fields descriptor
-    (Raw.raw_field_input g v u kn mib ctor params fields source_position arg component head_args tuple).
+    (Raw.Constructor.raw_field_input g v u kn mib ctor params fields source_position arg component head_args tuple).
 Proof.
   intros selected source. cbn zeta. intros fits.
   exists slot. rw selected. cbn [raw_method_argument_reads]. rw source.
@@ -7392,11 +7263,11 @@ Proof.
   destruct (nth_error descriptor.(elim_method_arguments) slot)
     as [[arg|source_position locals component varying indices scrutinee]|]; try destruct reads.
   cbn [raw_method_argument_reads] in reads.
-  destruct (raw_hypothesis_source ctor source_position) as [[field args]|];
+  destruct (Raw.Constructor.raw_hypothesis_source ctor source_position) as [[field args]|];
     [|destruct reads].
   destruct reads as [tuple [_ is_input]].
   refine (transpS (fun child => _) (sym is_input) _).
-  unfold Raw.raw_field_input. cbn [Raw.Constructor.elim_parameters Raw.Constructor.elim_indices].
+  unfold Raw.Constructor.raw_field_input. cbn [Raw.Constructor.elim_parameters Raw.Constructor.elim_indices].
   now rw -length_app firstn_skipn length_firstn.
 Qed.
 
@@ -7484,14 +7355,6 @@ Proof.
     params indices fields outer local_depth argument arg input coherent length_u instances
     at_component at_ctor partition nu nparams fits shape reads).
 Qed.
-
-(** Apply the constructor method to its arguments in interleaved order. *)
-Definition raw_constructor_step g v u kn mib ctor params fields s branch_environment
-    (descriptor : eliminator_branch) (recur : Raw.Constructor.eliminator_input -> ZFSet) :=
-  if Sort.is_propositional s then ∅
-  else apps (branch_environment descriptor.(elim_method_position))
-    (map (raw_method_argument g v u kn mib ctor params fields s branch_environment recur)
-      descriptor.(elim_method_arguments)).
 
 (** The child keeps the selected function's uniforms, motives and methods. *)
 Definition raw_recursive_call_tuple (fixed : list ZFSet)
@@ -8206,12 +8069,12 @@ Local Lemma elim_field_lifting_skeleton kn mib u idecl :
   elim_field_lifting kn mib u idecl.
 Proof.
   unfold elim_field_lifting.
-  rw count_uniform_parameters_skeleton PCUICFixElimGuardEliminators.Regeneration.get_params_sep_skeleton.
+  rw count_uniform_parameters_skeleton PCUICFixElimGuardRegeneration.get_params_sep_skeleton.
   destruct (get_params_sep (count_uniform_parameters kn mib) mib u) as [uniform nonuniform].
   cbn beta iota zeta.
-  rw PCUICFixElimGuardEliminators.Regeneration.get_indices_skeleton
-    !PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length
-    PCUICFixElimGuardEliminators.Regeneration.context_arguments_skeleton
+  rw PCUICFixElimGuardRegeneration.get_indices_skeleton
+    !PCUICFixElimGuardRegeneration.recursive_skeleton_context_length
+    PCUICFixElimGuardRegeneration.context_arguments_skeleton
     StructuralTelescope.constructors_skeleton_count.
   cbn [guard_block_skeleton ind_bodies]. now rw length_map.
 Qed.
@@ -8220,7 +8083,7 @@ Local Lemma elim_outer_kinds_skeleton kn mib u :
   elim_outer_kinds kn (guard_block_skeleton mib) u = elim_outer_kinds kn mib u.
 Proof.
   unfold elim_outer_kinds.
-  rw count_uniform_parameters_skeleton PCUICFixElimGuardEliminators.Regeneration.get_params_sep_skeleton
+  rw count_uniform_parameters_skeleton PCUICFixElimGuardRegeneration.get_params_sep_skeleton
     StructuralTelescope.constructors_skeleton_count.
   destruct (get_params_sep (count_uniform_parameters kn mib) mib u) as [uniform nonuniform].
   cbn [fst guard_block_skeleton ind_bodies]. rw length_map.
@@ -8597,8 +8460,8 @@ Local Lemma eliminator_sort_retained_type width (def def' : BasicAst.def sort te
   eliminator_sort width def = eliminator_sort width def'.
 Proof.
   intros same_type.
-  rw -(PCUICFixElimGuardEliminators.Regeneration.eliminator_sort_skeleton width def)
-    -(PCUICFixElimGuardEliminators.Regeneration.eliminator_sort_skeleton width def')
+  rw -(PCUICFixElimGuardRegeneration.eliminator_sort_skeleton width def)
+    -(PCUICFixElimGuardRegeneration.eliminator_sort_skeleton width def')
     -(eliminator_sort_nl width (skeleton_def def))
     -(eliminator_sort_nl width (skeleton_def def')).
   unfold eliminator_sort. cbn [skeleton_def map_def_su map_def_anon dtype dsort].
@@ -9055,7 +8918,7 @@ Proof.
   refine (transpS (fun child =>
     if Raw.Constructor.elim_component child <? #|mib.(ind_bodies)| then TrueS else FalseS)
     (sym same_input) _).
-  cbn [Raw.raw_field_input Raw.Constructor.elim_component].
+  cbn [Raw.Constructor.raw_field_input Raw.Constructor.elim_component].
   rw (proj2 (Nat.ltb_lt _ _) in_block). exact ttS.
 Qed.
 
@@ -9622,12 +9485,8 @@ Proof.
   have method_at : nth_error
       (varying ++ GenerationLayout.body_outer kn u skeleton s uniform nonuniform methods)
       q = Some canonical_decl.
-  { unfold q.
-    rewrite (nth_error_app_ge varying (GenerationLayout.body_outer kn u skeleton s uniform nonuniform methods)
-      (#|varying| + slot)%nat (Nat.le_add_r _ _)).
-    replace (#|varying| + slot - #|varying|)%nat with slot by lia.
-    unfold GenerationLayout.body_outer.
-    rw nth_error_app1; [exact slot_bound|exact decl_at]. }
+  { unfold q, GenerationLayout.body_outer.
+    now apply method_slot_under_prefix. }
   destruct (decompose_prod_decls def.(dtype) def.(dsort))
     as [[T actual_result] actual_sort] eqn:actual_type.
   destruct (StructuralTelescope.retained_method_telescope
@@ -9815,9 +9674,7 @@ Proof.
       (varying ++ GenerationLayout.body_outer kn u skeleton s uniform nonuniform methods)
       q = Some canonical_decl.
   { rw q_exact. unfold GenerationLayout.body_outer.
-    rewrite (nth_error_app_ge varying _ _ (Nat.le_add_r _ _)).
-    replace (#|varying| + slot - #|varying|)%nat with slot by lia.
-    rewrite nth_error_app1; [exact (nth_error_Some_length method_at)|exact method_at]. }
+    now apply method_slot_under_prefix. }
   destruct (decompose_prod_decls def.(dtype) def.(dsort))
     as [[T actual_result] actual_sort] eqn:actual_type.
   destruct (StructuralTelescope.retained_method_telescope
@@ -9918,10 +9775,10 @@ Local Fixpoint hypothesis_type_fit g v w (s : sort) (ty hyp : term)
 Local Lemma raw_hypothesis_curry_member g v w s ty hyp native actual leaf :
   headok g v actual hyp ->
   hypothesis_type_fit g v w s ty hyp native actual leaf ->
-  Raw.raw_hypothesis_curry g w s ty native leaf ∈ interp g v actual hyp.
+  Raw.Constructor.raw_hypothesis_curry g w s ty native leaf ∈ interp g v actual hyp.
 Proof.
   induction ty in hyp, native, actual, leaf |- *;
-    cbn [Raw.raw_hypothesis_curry hypothesis_type_fit];
+    cbn [Raw.Constructor.raw_hypothesis_curry hypothesis_type_fit];
     try solve [intros _ member; exact member];
     destruct hyp;
     cbn [hypothesis_type_fit headok];
@@ -10066,11 +9923,11 @@ Qed.
 Local Lemma interp_hypothesis_telescope_agrees g v w s ty body E E' leaf :
   Sort.is_propositional s = false ->
   hypothesis_telescope_agreement g v w ty body E E' leaf ->
-  Raw.raw_hypothesis_curry g w s ty E leaf ≡ interp g v E' body.
+  Raw.Constructor.raw_hypothesis_curry g w s ty E leaf ≡ interp g v E' body.
 Proof.
   intros informative.
   induction ty in body, E, E', leaf |- *;
-    cbn [Raw.raw_hypothesis_curry];
+    cbn [Raw.Constructor.raw_hypothesis_curry];
     try solve [intro agrees; exact agrees];
     destruct body; cbn [hypothesis_telescope_agreement interp];
     try solve [intros []].
@@ -10087,14 +9944,14 @@ Local Definition raw_method_hypothesis_agreement g v u kn mib ctor params fields
   match slot with
   | MethodArgument _ => FalseS
   | MethodHypothesis source_position _ component _ _ _ =>
-    match raw_hypothesis_source ctor source_position with
+    match Raw.Constructor.raw_hypothesis_source ctor source_position with
     | None => FalseS
     | Some (field, head_args) =>
       let w := subst_instance_valuation u v in
       let values := tenv g w (ctel ctor) (penv g w mib params) fields in
       let field_env := fun j => values (S source_position + j) in
       hypothesis_telescope_agreement g v w field.(decl_type) argument field_env actual_env
-        (fun tuple => recur (Raw.raw_field_input g v u kn mib ctor params fields
+        (fun tuple => recur (Raw.Constructor.raw_field_input g v u kn mib ctor params fields
           source_position field component head_args tuple))
     end
   end.
@@ -10132,7 +9989,7 @@ Local Lemma raw_method_hypothesis_agreement_ext g v u kn mib ctor params fields
 Proof.
   destruct slot as [term|source_position locals component varying indices scrutinee]; [exact (fun _ h => h)|].
   cbn [raw_method_argument_reads raw_method_hypothesis_agreement].
-  destruct (raw_hypothesis_source ctor source_position) as [[field head_args]|];
+  destruct (Raw.Constructor.raw_hypothesis_source ctor source_position) as [[field head_args]|];
     [|exact (fun _ h => h)].
   cbn zeta. intros agree same.
   eapply hypothesis_telescope_agreement_ext; [exact same|].
@@ -10183,9 +10040,9 @@ Proof.
     + destruct aligned as [same].
       cbn [raw_method_hypothesis_agreement] in same.
       unfold evaluate. cbn [raw_method_argument].
-      destruct (raw_hypothesis_source ctor source_position)
+      destruct (Raw.Constructor.raw_hypothesis_source ctor source_position)
         as [[field head_args]|]; [|destruct same].
-      unfold Raw.raw_field_hypothesis.
+      unfold Raw.Constructor.raw_field_hypothesis.
       now apply interp_hypothesis_telescope_agrees.
 Qed.
 
@@ -10625,7 +10482,7 @@ Local Lemma recursive_varying_argument_values g v u kn mib ctor params fields po
   let field_values := tenv g w (ctel ctor) (penv g w mib params) fields in
   let field_env := fun j => field_values (S position + j) in
   let native := denv g w field.(decl_type) field_env tuple in
-  let raw_input := Raw.raw_field_input g v u kn mib ctor params fields position field component head_args tuple in
+  let raw_input := Raw.Constructor.raw_field_input g v u kn mib ctor params fields position field component head_args tuple in
   genv_ok g ->
   (forall arg, In arg head_args -> wfm P (locals + older + varying + uniform) arg) ->
   (forall j, j < locals + older + varying + uniform ->
@@ -10653,7 +10510,7 @@ Proof.
   refine (trans actual_view _).
   rewrite -(map_map (fun annot => SortView.model_view v annot.(aa_arg)) (interp g v actual)).
   rewrite model_views map_map.
-  cbn [Raw.raw_field_input Raw.Constructor.elim_parameters Raw.Constructor.elim_indices].
+  cbn [Raw.Constructor.raw_field_input Raw.Constructor.elim_parameters Raw.Constructor.elim_indices].
   rewrite firstn_skipn skipn_map.
   fold varying_args native w.
   apply map_eqS, Forall_All, Forall_forall. intros arg member. constructor.
@@ -10732,9 +10589,9 @@ Local Lemma relocated_field_locals_skeleton layout size pos locals :
 Proof.
   unfold lift_raw_recursive_locals.
   now rw !retained_hypothesis_context
-    !PCUICFixElimGuardEliminators.Regeneration.skeleton_lift_context
-    !PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_instance
-    PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_idempotent.
+    !PCUICFixElimGuardRegeneration.skeleton_lift_context
+    !PCUICFixElimGuardRegeneration.recursive_skeleton_context_instance
+    PCUICFixElimGuardRegeneration.recursive_skeleton_context_idempotent.
 Qed.
 
 Local Lemma relocated_field_arguments_skeleton layout size pos locals args :
@@ -10747,7 +10604,7 @@ Proof.
   intros varying lift_args. unfold varying. rewrite !map_skipn. f_equal.
   unfold lift_args, lift_raw_recursive_args. rewrite !map_map.
   apply map_ext. intros t.
-  now rewrite !PCUICFixElimGuardEliminators.Regeneration.skeleton_lift
+  now rewrite !PCUICFixElimGuardRegeneration.skeleton_lift
     !annotation_skeleton_subst_instance annotation_skeleton_idempotent.
 Qed.
 (** The fixed assumption variables are the first arguments of the entire
@@ -10902,7 +10759,7 @@ Local Lemma structural_field_reads_raw_input g
     Constructor.elim_tuple_arguments field.(decl_type) tuple ->
   interp g v actual (mkApps (tRel (position + local_width)) spine) ≡
   Raw.Constructor.elim_scrutinee
-    (Raw.raw_field_input g v u kn mib ctor params fields position field component head_args tuple).
+    (Raw.Constructor.raw_field_input g v u kn mib ctor params fields position field component head_args tuple).
 Proof.
   cbn zeta.
   intros decoded ctor_fit at_field assumption shifted fit flags args.
@@ -10921,7 +10778,7 @@ Proof.
         (penv g (subst_instance_valuation u v) mib params) fields (S position + j)) field.(decl_type)).
   { exact (transpS (fun x => x ∈ _) (sym head_eq) head_membership). }
   refine (trans (interp_field_spine_at_tuple _ _ _ _ _ _ _ _ _ actual_membership fit flags args) _).
-  cbn [Raw.raw_field_input Raw.Constructor.elim_scrutinee].
+  cbn [Raw.Constructor.raw_field_input Raw.Constructor.elim_scrutinee].
   exact (fequal (fun f => unc field.(decl_type) f tuple) head_eq).
 Qed.
 
@@ -11439,12 +11296,12 @@ Proof.
   have skel_varying_width :
     #|snd (get_params_sep (count_uniform_parameters kn (guard_block_skeleton mib))
       (guard_block_skeleton mib) u)| = #|raw_nonuniform|.
-  { rw count_uniform_parameters_skeleton PCUICFixElimGuardEliminators.Regeneration.get_params_sep_skeleton raw_split /=.
-    rw PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length.
+  { rw count_uniform_parameters_skeleton PCUICFixElimGuardRegeneration.get_params_sep_skeleton raw_split /=.
+    rw PCUICFixElimGuardRegeneration.recursive_skeleton_context_length.
     unfold nonuniform. apply subst_instance_length. }
   have skel_index_width : #|get_indices u (guard_inductive_skeleton idecl)| = #|idecl.(ind_indices)|.
-  { rw PCUICFixElimGuardEliminators.Regeneration.get_indices_skeleton
-      PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length.
+  { rw PCUICFixElimGuardRegeneration.get_indices_skeleton
+      PCUICFixElimGuardRegeneration.recursive_skeleton_context_length.
     unfold get_indices. apply subst_instance_length. }
   rewrite extra_length in param_values.
   rewrite skel_varying_width skel_index_width.
@@ -12107,27 +11964,27 @@ Local Lemma matched_method_cursor_positions kn u mib s previous ctor
 Proof.
   intros uniform_eq nonuniform_eq outer_eq. cbn zeta.
   intros raw generated.
-  have nonuniform_length := PCUICFixElimGuardEliminators.Regeneration.same_skeleton_context_length
+  have nonuniform_length := PCUICFixElimGuardRegeneration.same_skeleton_context_length
     _ _ nonuniform_eq.
-  have uniform_arguments := PCUICFixElimGuardEliminators.Regeneration.same_skeleton_context_arguments
+  have uniform_arguments := PCUICFixElimGuardRegeneration.same_skeleton_context_arguments
     _ _ 0 uniform_eq.
   rw -nonuniform_length -uniform_arguments in generated.
   have base_eq extra : recursive_skeleton_context (lift_context extra 0 nonuniform ++ outer) =
     recursive_skeleton_context (lift_context extra 0 nonuniform' ++ outer').
-  { now rw !PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_app
-      !PCUICFixElimGuardEliminators.Regeneration.skeleton_lift_context nonuniform_eq outer_eq. }
+  { now rw !PCUICFixElimGuardRegeneration.recursive_skeleton_context_app
+      !PCUICFixElimGuardRegeneration.skeleton_lift_context nonuniform_eq outer_eq. }
   have args_eq extra : recursive_skeleton_context
       (List.rev (lift_context extra #|nonuniform| (get_args u ctor).1)) =
     recursive_skeleton_context
       (List.rev (lift_context extra #|nonuniform| (get_args u (guard_constructor_skeleton ctor)).1)).
-  { rw (PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_rev
+  { rw (PCUICFixElimGuardRegeneration.recursive_skeleton_context_rev
       (lift_context extra #|nonuniform| (get_args u ctor).1))
-      (PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_rev
+      (PCUICFixElimGuardRegeneration.recursive_skeleton_context_rev
         (lift_context extra #|nonuniform| (get_args u (guard_constructor_skeleton ctor)).1)).
-    now rw !PCUICFixElimGuardEliminators.Regeneration.skeleton_lift_context
-      PCUICFixElimGuardEliminators.Regeneration.get_args_skeleton /=
-      PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_idempotent. }
-  destruct (PCUICFixElimGuardEliminators.Regeneration.make_args_and_rec_calls_skeleton
+    now rw !PCUICFixElimGuardRegeneration.skeleton_lift_context
+      PCUICFixElimGuardRegeneration.get_args_skeleton /=
+      PCUICFixElimGuardRegeneration.recursive_skeleton_context_idempotent. }
+  destruct (PCUICFixElimGuardRegeneration.make_args_and_rec_calls_skeleton
     _ _ _ _ _ _ _ _ _ _ _ _ _ (base_eq _) (args_eq _) eq_refl raw)
     as [[canonical_fields canonical_positions] [canonical [same_fields same_positions]]].
   rw generated in canonical. injection canonical as <- <-.
@@ -12372,8 +12229,8 @@ Proof.
   change (nlctx (recursive_skeleton_context (skipn #|fields| actual)) =
     nlctx (recursive_skeleton_context
       (lift_context extra 0 (recursive_skeleton_context nonuniform)))) in suffix.
-  rewrite suffix !PCUICFixElimGuardEliminators.Regeneration.skeleton_lift_context
-    PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_idempotent.
+  rewrite suffix !PCUICFixElimGuardRegeneration.skeleton_lift_context
+    PCUICFixElimGuardRegeneration.recursive_skeleton_context_idempotent.
   reflexivity.
 Qed.
 
@@ -12660,7 +12517,7 @@ Proof.
   intro shifted. cbn [guard_constructor_skeleton cstr_indices].
   rewrite !map_map. apply map_ext. intro t.
   unfold shifted. rewrite !relocate_fields_rename !annotation_skeleton_rename
-    !PCUICFixElimGuardEliminators.Regeneration.skeleton_lift
+    !PCUICFixElimGuardRegeneration.skeleton_lift
     !annotation_skeleton_subst_instance annotation_skeleton_idempotent.
   reflexivity.
 Qed.
@@ -13146,11 +13003,11 @@ Local Lemma generated_method_source_declaration u ctor varying extra
     isSome source.(decl_body) = isSome raw.(decl_body).
 Proof.
   intro partition.
-  rw PCUICFixElimGuardEliminators.Regeneration.get_args_skeleton /= in partition.
+  rw PCUICFixElimGuardRegeneration.get_args_skeleton /= in partition.
   set (erased := recursive_skeleton_context (get_args u ctor).1) in partition.
   have raw_width : #|erased| = #|ctor.(cstr_args)|.
   { unfold erased, get_args. cbn [fst].
-    now rw PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length
+    now rw PCUICFixElimGuardRegeneration.recursive_skeleton_context_length
       subst_instance_length. }
   pose proof (f_equal (@length context_decl) partition) as count.
   rw List.length_rev lift_context_length raw_width length_app /= in count.
@@ -13176,7 +13033,7 @@ Proof.
     destruct (subst_instance u raw) as [na [value|] A sd];
       unfold map_decl, map_decl_su;
       cbn [decl_type decl_body decl_sort decl_name option_map];
-      now rw !PCUICFixElimGuardEliminators.Regeneration.skeleton_lift. }
+      now rw !PCUICFixElimGuardRegeneration.skeleton_lift. }
   split; [exact source_eq|].
   rw source_eq. destruct raw as [na [value|] A sd]; reflexivity.
 Qed.
@@ -13391,12 +13248,12 @@ Local Lemma selected_recursive_method_hypothesis_member g v u kn mib ctor params
   let w := subst_instance_valuation u v in
   let native_env := fun j => tenv g w (ctel ctor) (penv g w mib params) fields (S position + j) in
   let hypothesis := MethodHypothesis position locals component varying indices scrutinee in
-  let read tuple := Raw.raw_field_input g v u kn mib ctor params fields
+  let read tuple := Raw.Constructor.raw_field_input g v u kn mib ctor params fields
     position native_field component head_args tuple in
   let target child := interp g v (denv g v (fdty mfix child.1) E child.2)
     (dconcl (fdty mfix child.1)) in
   nth_error descriptor.(elim_method_arguments) slot = Some hypothesis ->
-  raw_hypothesis_source ctor position = Some (native_field, head_args) ->
+  Raw.Constructor.raw_hypothesis_source ctor position = Some (native_field, head_args) ->
   nth_error mfix component = Some child_def ->
   decompose_prod_decls native_field.(decl_type) native_sort =
     (native_locals, native_head, native_head_sort) ->
@@ -13424,12 +13281,12 @@ Proof.
   cbn zeta.
   intros at_slot source chosen native_type paired headok hyp_shape child_shape
     hyp_flags child_flags coordinates reads_typed.
-  cbn [raw_method_argument]. rw source. unfold Raw.raw_field_hypothesis.
+  cbn [raw_method_argument]. rw source. unfold Raw.Constructor.raw_field_hypothesis.
   apply raw_hypothesis_curry_member; [exact headok|].
   apply method_hypothesis_type_fit_from_typed_leaf.
   - exact paired.
   - intros tuple fitted.
-    set (input := Raw.raw_field_input g v u kn mib ctor params fields position
+    set (input := Raw.Constructor.raw_field_input g v u kn mib ctor params fields position
       native_field component head_args tuple).
     pose proof (selected_hypothesis_tuple_is_read g v u kn mib ctor params fields
       descriptor slot locals component varying indices scrutinee position native_field
@@ -13475,7 +13332,7 @@ Local Lemma selected_method_hypothesis_native_field kn mib u i def idecl k ctor 
     Some (MethodHypothesis position locals child varying indices scrutinee) ->
   nth_error ctor.(cstr_args) position = Some field ->
   ∑ native_locals native_u head_args result_sort,
-    raw_hypothesis_source ctor position = Some (field, head_args) ×
+    Raw.Constructor.raw_hypothesis_source ctor position = Some (field, head_args) ×
     child < #|mib.(ind_bodies)| ×
     field.(decl_body) = None ×
     decompose_prod_decls field.(decl_type) field.(decl_sort) =
@@ -13605,7 +13462,7 @@ Local Lemma generated_hypothesis_explicit_coordinate_values g v u kn mib ctor pa
   let native_fields := tenv g w (ctel ctor) (penv g w mib params) fields in
   let native := denv g w field.(decl_type) (fun j => native_fields (S q + j)%nat) tuple in
   let count := count_uniform_parameters kn mib in
-  let input := Raw.raw_field_input g v u kn mib ctor params fields q field component raw_args tuple in
+  let input := Raw.Constructor.raw_field_input g v u kn mib ctor params fields q field component raw_args tuple in
   let view arg := SortView.model_view v (rename relocation (subst_instance u arg)) in
   genv_ok g ->
   (forall arg, In arg raw_args -> wfm allowed scope arg) ->
@@ -13631,7 +13488,7 @@ Proof.
   pose proof (generated_hypothesis_head_values g v u actual native allowed relocation scope
     indices _ coherent indices_scoped values index_view) as indices_read.
   unfold input.
-  cbn [Raw.raw_field_input Raw.Constructor.elim_parameters Raw.Constructor.elim_indices].
+  cbn [Raw.Constructor.raw_field_input Raw.Constructor.elim_parameters Raw.Constructor.elim_indices].
   fold w native_fields native count.
   split.
   - rewrite -skipn_map -firstn_map skipn_firstn_comm in varying_read. exact varying_read.
@@ -13661,7 +13518,7 @@ Local Lemma actual_hypothesis_field_spine_value g v u kn mib ctor params fields 
     field_telescope_application_flags field.(decl_type) ->
   interp g v actual (mkApps (tRel position) spine) ≡
     Raw.Constructor.elim_scrutinee
-      (Raw.raw_field_input g v u kn mib ctor params fields q field component head_args tuple).
+      (Raw.Constructor.raw_field_input g v u kn mib ctor params fields q field component head_args tuple).
 Proof.
   cbn zeta.
   intros at_field assumption fields_fit fit shape head_read local_values arguments flags.
@@ -13675,7 +13532,7 @@ Proof.
   pose proof (field_spine_argument_values g v (subst_instance_valuation u v) actual
     _ _ _ _ _ _ _ _ shape fit arguments local_values) as argument_values.
   refine (trans (interp_field_spine_at_tuple _ _ _ _ _ _ _ _ _ actual_member fit flags argument_values) _).
-  cbn [interp Raw.raw_field_input Raw.Constructor.elim_scrutinee].
+  cbn [interp Raw.Constructor.raw_field_input Raw.Constructor.elim_scrutinee].
   exact (fequal (fun f => unc field.(decl_type) f tuple) head_read).
 Qed.
 
@@ -13805,7 +13662,7 @@ Proof.
   pose (moved := inst_context (ren relocation) (subst_instance u erased_locals)).
   have width : #|moved| = #|native_locals|.
   { unfold moved, erased_locals. rw inst_context_length subst_instance_length.
-    apply PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length. }
+    apply PCUICFixElimGuardRegeneration.recursive_skeleton_context_length. }
   have skel_width : #|skeleton.(ind_bodies)| = #|mib.(ind_bodies)|.
   { unfold skeleton. cbn [guard_block_skeleton ind_bodies]. apply length_map. }
   have skel_parameters : skeleton.(ind_npars) = mib.(ind_npars) by reflexivity.
@@ -13814,7 +13671,7 @@ Proof.
   { unfold moved, erased_locals.
     rw BodyTyping.RecursiveHypotheses.context_arguments_inst_context
       PCUICFixElimGuardUniverses.context_arguments_subst_instance.
-    apply PCUICFixElimGuardEliminators.Regeneration.context_arguments_skeleton. }
+    apply PCUICFixElimGuardRegeneration.context_arguments_skeleton. }
   have erased_shape := recursive_field_type_skeleton _ _ _ _ _ _ _ raw.
   have moved_shape := selected_hypothesis_instantiated_field_head u _ _
     _ _ _ _ _ recorded depth extra cutoff erased_shape.
@@ -13825,7 +13682,7 @@ Proof.
   destruct moved_shape as [moved_eq [head_eq sort_eq]].
   fold erased_locals relocation moved in moved_eq.
   have erased_width : #|erased_locals| = #|native_locals|
-    by (unfold erased_locals; apply PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length).
+    by (unfold erased_locals; apply PCUICFixElimGuardRegeneration.recursive_skeleton_context_length).
   fold erased_locals in head_eq. rw erased_width in head_eq. fold relocation relocate in head_eq.
   pose (canonical_head_args := map relocate (map annotation_skeleton native_head_args)).
   fold canonical_head_args in head_eq. subst moved' head hsort.
@@ -14103,7 +13960,7 @@ Local Lemma selected_hypothesis_actual_coordinates g v u kn mib ctor params fiel
   let terminal_renaming := shiftn #|native_locals| relocation in
   let relocated_head_args := map (fun arg =>
     rename terminal_renaming (subst_instance u arg)) native_head_args in
-  let input := Raw.raw_field_input g v u kn mib ctor params field_values field_position
+  let input := Raw.Constructor.raw_field_input g v u kn mib ctor params field_values field_position
     raw_field child_component native_head_args local_tuple in
   genv_ok g ->
   nth_error ctor.(cstr_args) field_position = Some raw_field ->
@@ -14396,12 +14253,12 @@ Proof.
   { destruct (get_params_sep nuniform mib u) as [U N] eqn:raw_split.
     unfold nuniform in raw_split. unfold skeleton in split_params.
     rw count_uniform_parameters_skeleton
-      PCUICFixElimGuardEliminators.Regeneration.get_params_sep_skeleton raw_split in split_params.
+      PCUICFixElimGuardRegeneration.get_params_sep_skeleton raw_split in split_params.
     injection split_params as _ <-.
-    apply PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length. }
+    apply PCUICFixElimGuardRegeneration.recursive_skeleton_context_length. }
   have indices_width : #|get_indices u (guard_inductive_skeleton idecl)| = #|get_indices u idecl|.
-  { rw PCUICFixElimGuardEliminators.Regeneration.get_indices_skeleton.
-    apply PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length. }
+  { rw PCUICFixElimGuardRegeneration.get_indices_skeleton.
+    apply PCUICFixElimGuardRegeneration.recursive_skeleton_context_length. }
   exists spine. split.
   { unfold idecl in indices_width. rw -nonuniform_width -indices_width -method_length.
     replace (S (#|nonuniform| + #|get_indices u (guard_inductive_skeleton entry.(component_idecl))|))%nat
@@ -14597,14 +14454,14 @@ Local Lemma checked_raw_method_operands kn mib u i k ctor
 Proof.
   intros annotated_uniform_eq annotated_nonuniform_eq fields_width skel_varying_width rank_eq positions_eq.
   cbn zeta. intros operands.
-  have uniform_terms n := PCUICFixElimGuardEliminators.Regeneration.same_skeleton_context_arguments
+  have uniform_terms n := PCUICFixElimGuardRegeneration.same_skeleton_context_arguments
     _ _ n annotated_uniform_eq.
-  have nonuniform_terms n := PCUICFixElimGuardEliminators.Regeneration.same_skeleton_context_arguments
+  have nonuniform_terms n := PCUICFixElimGuardRegeneration.same_skeleton_context_arguments
     _ _ n annotated_nonuniform_eq.
-  have field_arguments := PCUICFixElimGuardEliminators.Regeneration.constructor_argument_values_skeleton
+  have field_arguments := PCUICFixElimGuardRegeneration.constructor_argument_values_skeleton
     (get_args u ctor).1 (get_args u (guard_constructor_skeleton ctor)).1 positions
-    ltac:(now rw PCUICFixElimGuardEliminators.Regeneration.get_args_skeleton /=
-          PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_idempotent).
+    ltac:(now rw PCUICFixElimGuardRegeneration.get_args_skeleton /=
+          PCUICFixElimGuardRegeneration.recursive_skeleton_context_idempotent).
   change (get_args u ctor).2 with (map (subst_instance u) ctor.(cstr_indices)) in operands.
   rewrite positions_eq fields_width subst_instance_length in operands.
   rewrite !uniform_terms !nonuniform_terms field_arguments in operands.
@@ -14615,7 +14472,8 @@ Proof.
   now rw skel_varying_width -raw_width.
 Qed.
 
-Local Lemma accepted_method_application_telescope_fit {cf : checker_flags} {pc : PositivityCriterion}
+Section AcceptedConstructorBranch.
+Context {cf : checker_flags} {pc : PositivityCriterion}
     (Σ : global_env_ext) (Γ : context) (g : genv) (v : valuation)
     (E : nat -> ZFSet) (mfix : mfixpoint) (i : nat)
     (def : BasicAst.def sort term)
@@ -14624,32 +14482,35 @@ Local Lemma accepted_method_application_telescope_fit {cf : checker_flags} {pc :
     (canonical : mfixpoint) (canonical_def : BasicAst.def sort term)
     (Δ : context) (ci : case_info) (p : predicate term) (scrutinee : term)
     (branches : list (branch term))
-     (tuple : ZFSet) (ctor : constructor_body) (k : nat) (actual : branch term)
+    (tuple : ZFSet) (ctor : constructor_body) (k : nat) (actual : branch term)
     (descriptor : eliminator_branch) (params indices field_values : list ZFSet)
-    (decoded_scrutinee : ZFSet) :
-  wf (gc := elim_guard_checker) Σ.1 ->
-  Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
-  genv_ok g ->
-  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
-  satisfies v (global_ext_constraints Σ) ->
-  sat_ctx g v E Γ ->
-  nth_error mfix i = Some def ->
-  declared_inductive Σ.1 (mkInd kn i) mib idecl ->
-  PCUICEliminators.gen_elim_block (guard_block_skeleton mib) kn u s = Some canonical ->
-  nth_error canonical i = Some canonical_def ->
-  nl (annotation_skeleton def.(dtype)) = nl (annotation_skeleton canonical_def.(dtype)) ->
-  nl (annotation_skeleton def.(dbody)) = nl (annotation_skeleton canonical_def.(dbody)) ->
-  elim_body_prefix def.(dbody) Δ (tCase ci p scrutinee branches) ->
-  ci.(ci_ind) = mkInd kn i ->
-  p.(puinst) = u ->
-  tuple ∈ dsetp_spine g v def.(dtype) E ->
-  nth_error idecl.(ind_ctors) k = Some ctor ->
-  parent_constructor_coordinates g v E kn mib def i tuple params indices decoded_scrutinee ->
-  ctor_fits g (subst_instance_valuation u v) mib idecl params indices k field_values ->
-  decoded_scrutinee ≡ ctor_val idecl k field_values ->
-  tsat g (subst_instance_valuation u v) (ptel mib) junk params ->
-  nth_error branches k = Some actual ->
-  describes_constructor_branch kn mib u i def idecl k ctor descriptor ->
+    (decoded_scrutinee : ZFSet).
+
+Hypothesis wf_env : wf (gc := elim_guard_checker) Σ.1.
+Hypothesis premises : Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix.
+Hypothesis coherent : genv_ok g.
+Hypothesis environment : Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g.
+Hypothesis valuation : satisfies v (global_ext_constraints Σ).
+Hypothesis local : sat_ctx g v E Γ.
+Hypothesis chosen : nth_error mfix i = Some def.
+Hypothesis declared : declared_inductive Σ.1 (mkInd kn i) mib idecl.
+Hypothesis generated : PCUICEliminators.gen_elim_block (guard_block_skeleton mib) kn u s = Some canonical.
+Hypothesis canonical_at : nth_error canonical i = Some canonical_def.
+Hypothesis retained_type : nl (annotation_skeleton def.(dtype)) = nl (annotation_skeleton canonical_def.(dtype)).
+Hypothesis retained_body : nl (annotation_skeleton def.(dbody)) = nl (annotation_skeleton canonical_def.(dbody)).
+Hypothesis opened : elim_body_prefix def.(dbody) Δ (tCase ci p scrutinee branches).
+Hypothesis same_ind : ci.(ci_ind) = mkInd kn i.
+Hypothesis same_instance : p.(puinst) = u.
+Hypothesis tuple_fit : tuple ∈ dsetp_spine g v def.(dtype) E.
+Hypothesis at_ctor : nth_error idecl.(ind_ctors) k = Some ctor.
+Hypothesis parent_coordinates : parent_constructor_coordinates g v E kn mib def i tuple params indices decoded_scrutinee.
+Hypothesis fits : ctor_fits g (subst_instance_valuation u v) mib idecl params indices k field_values.
+Hypothesis encoded : decoded_scrutinee ≡ ctor_val idecl k field_values.
+Hypothesis parameter_fit : tsat g (subst_instance_valuation u v) (ptel mib) junk params.
+Hypothesis at_branch : nth_error branches k = Some actual.
+Hypothesis described : describes_constructor_branch kn mib u i def idecl k ctor descriptor.
+
+Local Lemma accepted_method_application_telescope_fit :
   let fixed_count := (count_uniform_parameters kn mib + #|mib.(ind_bodies)| +
     #|PCUICEliminators.constructors mib|)%nat in
   let fixed := firstn fixed_count (Constructor.elim_tuple_arguments def.(dtype) tuple) in
@@ -14677,9 +14538,6 @@ Local Lemma accepted_method_application_telescope_fit {cf : checker_flags} {pc :
           interp g v (denv g v decl.(decl_type) method_env (enc method_args))
             (dconcl decl.(decl_type)) ≡ target i tuple).
 Proof.
-  intros wf_env premises coherent environment valuation local chosen declared
-    generated canonical_at retained_type retained_body opened same_ind same_instance
-    tuple_fit at_ctor coordinates fits encoded parameter_fit at_branch described.
   cbn zeta.
   intros valid recur typed_reads q decl position found assumption.
   destruct (accepted_method_declaration_layout kn mib u s i def idecl k ctor descriptor
@@ -14719,24 +14577,18 @@ Proof.
     exact (onNpars formed). }
   destruct (get_params_sep_from_raw_partition kn mib u parameter_count)
     as (raw_uniform & raw_nonuniform & raw_partition & raw_uniform_count & raw_split).
-  have skel_nonuniform_eq : skel_nonuniform = recursive_skeleton_context (subst_instance u raw_nonuniform).
+  have [skel_uniform_partition skel_nonuniform_eq] :
+    skel_uniform = recursive_skeleton_context (subst_instance u raw_uniform) /\
+    skel_nonuniform = recursive_skeleton_context (subst_instance u raw_nonuniform).
   { unfold skeleton in skel_split.
     rw count_uniform_parameters_skeleton
-      PCUICFixElimGuardEliminators.Regeneration.get_params_sep_skeleton raw_split in skel_split.
-    now injection skel_split. }
+      PCUICFixElimGuardRegeneration.get_params_sep_skeleton raw_split in skel_split.
+    injection skel_split as <- <-. now split. }
   have skel_components : #|skeleton.(ind_bodies)| = #|mib.(ind_bodies)|.
   { unfold skeleton. cbn [guard_block_skeleton ind_bodies]. apply length_map. }
   have rank_eq : previous = (constructor_offset mib i + k)%nat.
   { unfold previous, constructor_offset, skeleton.
-    cbn [guard_block_skeleton ind_bodies]. rewrite firstn_map.
-    have ranks bodies n :
-      fold_left (fun rank body => (rank + #|body.(ind_ctors)|)%nat)
-        (map guard_inductive_skeleton bodies) n =
-      fold_left (fun rank body => (rank + #|body.(ind_ctors)|)%nat) bodies n.
-    { induction bodies as [|body bodies IH] in n |- *; [reflexivity|].
-      cbn [map fold_left guard_inductive_skeleton ind_ctors].
-      now rewrite length_map IH. }
-    now rewrite ranks. }
+    now rw PCUICFixElimGuardRegeneration.constructor_offsets_skeleton. }
   pose (extra := (#|mib.(ind_bodies)| + (constructor_offset mib i + k))%nat).
   pose (actual_nonuniform := skipn (#|method_ctx| - #|raw_nonuniform|) method_ctx).
   have prefix_retained :
@@ -14762,12 +14614,12 @@ Proof.
     context_assumptions raw_nonuniform = (mib.(ind_npars) - count_uniform_parameters kn mib)%nat.
   { rw raw_partition context_assumptions_app raw_uniform_count in parameter_count. lia. }
   have skel_varying_width : #|skel_nonuniform| = #|raw_nonuniform|.
-  { now rw skel_nonuniform_eq PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length
+  { now rw skel_nonuniform_eq PCUICFixElimGuardRegeneration.recursive_skeleton_context_length
       subst_instance_length. }
   have skel_index_width :
     #|get_indices u (guard_inductive_skeleton idecl)| = #|idecl.(ind_indices)|.
-  { rw PCUICFixElimGuardEliminators.Regeneration.get_indices_skeleton
-      PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length.
+  { rw PCUICFixElimGuardRegeneration.get_indices_skeleton
+      PCUICFixElimGuardRegeneration.recursive_skeleton_context_length.
     unfold get_indices. apply subst_instance_length. }
   have skel_methods : #|constructors skeleton| = #|constructors mib|.
   { unfold skeleton. apply StructuralTelescope.constructors_skeleton_count. }
@@ -14858,25 +14710,20 @@ Proof.
     have annotated_uniform_eq :
       recursive_skeleton_context (subst_instance u raw_uniform) =
       recursive_skeleton_context skel_uniform.
-    { unfold skeleton in skel_split.
-      rw count_uniform_parameters_skeleton
-        PCUICFixElimGuardEliminators.Regeneration.get_params_sep_skeleton raw_split in skel_split.
-      injection skel_split as uniform_match _.
-      now rw -uniform_match
-        PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_idempotent. }
+      by rw skel_uniform_partition PCUICFixElimGuardRegeneration.recursive_skeleton_context_idempotent.
     have annotated_nonuniform_eq :
       recursive_skeleton_context (subst_instance u raw_nonuniform) =
       recursive_skeleton_context skel_nonuniform
-      by rw skel_nonuniform_eq PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_idempotent.
-    pose proof (PCUICFixElimGuardEliminators.Regeneration.make_pred_context_skeleton
+      by rw skel_nonuniform_eq PCUICFixElimGuardRegeneration.recursive_skeleton_context_idempotent.
+    pose proof (PCUICFixElimGuardRegeneration.make_pred_context_skeleton
       kn u mib s _ _ _ _ annotated_uniform_eq annotated_nonuniform_eq) as annotated_preds_eq.
     have annotated_methods_eq :
       recursive_skeleton_context annotated_methods = recursive_skeleton_context methods.
-    { destruct (PCUICFixElimGuardEliminators.Regeneration.make_ctor_context_skeleton
+    { destruct (PCUICFixElimGuardRegeneration.make_ctor_context_skeleton
         kn u mib s _ _ _ _ _ _ _ 0 [] [] annotated_methods annotated_uniform_eq annotated_nonuniform_eq
         annotated_preds_eq eq_refl annotated_methods_made)
         as [erased_methods [erased_methods_made annotated_methods_eq]].
-      rw -PCUICFixElimGuardEliminators.Regeneration.constructors_skeleton in erased_methods_made.
+      rw -PCUICFixElimGuardRegeneration.constructors_skeleton in erased_methods_made.
       fold skeleton in erased_methods_made.
       rw methods_made in erased_methods_made.
       now injection erased_methods_made as <-. }
@@ -14886,14 +14733,14 @@ Proof.
       recursive_skeleton_context annotated_before = recursive_skeleton_context before.
     { pose proof (f_equal (skipn (S #|after|)) annotated_methods_eq) as suffix.
       rw annotated_methods_split methods_split
-        !PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_app
-        !PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_cons in suffix.
-      rw !skipn_app !PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length
+        !PCUICFixElimGuardRegeneration.recursive_skeleton_context_app
+        !PCUICFixElimGuardRegeneration.recursive_skeleton_context_cons in suffix.
+      rw !skipn_app !PCUICFixElimGuardRegeneration.recursive_skeleton_context_length
         equal_after in suffix.
       rw (skipn_all2 (n := S #|after|) (recursive_skeleton_context annotated_after)
-        ltac:(rewrite PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length equal_after; lia))
+        ltac:(rewrite PCUICFixElimGuardRegeneration.recursive_skeleton_context_length equal_after; lia))
         (skipn_all2 (n := S #|after|) (recursive_skeleton_context after)
-        ltac:(rewrite PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length; lia)) in suffix.
+        ltac:(rewrite PCUICFixElimGuardRegeneration.recursive_skeleton_context_length; lia)) in suffix.
       replace (S #|after| - #|after|)%nat with 1%nat in suffix by lia.
       exact suffix. }
     have annotated_outer_eq :
@@ -14902,7 +14749,7 @@ Proof.
           (subst_instance u raw_nonuniform) ++ subst_instance u raw_uniform) =
       recursive_skeleton_context
         (before ++ make_pred_context kn u skeleton s skel_uniform skel_nonuniform ++ skel_uniform).
-    { now rw !PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_app
+    { now rw !PCUICFixElimGuardRegeneration.recursive_skeleton_context_app
         annotated_before_eq annotated_preds_eq annotated_uniform_eq. }
     pose (annotated_method := vass (mkBindAnn (nNamed ctor.(cstr_name)) (relevance_of_sort s))
       annotated_method_type.2 annotated_method_type.1).
@@ -14916,10 +14763,9 @@ Proof.
       have size : q = (#|return_ctx| + #|annotated_after|)%nat.
       { unfold return_ctx. rw make_return_context_length subst_instance_length /get_indices
           subst_instance_length annotated_after_count. exact method_q. }
-      rw size (nth_error_app_ge return_ctx _ _ (Nat.le_add_r _ _)).
-      replace (#|return_ctx| + #|annotated_after| - #|return_ctx|)%nat with #|annotated_after| by lia.
-      unfold GenerationLayout.body_outer.
-      rw annotated_methods_split -!app_assoc.
+      rw size. unfold GenerationLayout.body_outer.
+      apply method_slot_under_prefix.
+      rw annotated_methods_split.
       rw (nth_error_app_ge annotated_after _ #|annotated_after| (Nat.le_refl _)) Nat.sub_diag.
       reflexivity. }
     have projected_method :
@@ -14934,7 +14780,7 @@ Proof.
       _ _ _ _ _ _ _ _ _ _ annotated_uniform_eq annotated_nonuniform_eq annotated_outer_eq annotated_walk.
     rw -skel_components in matched_fields.
     destruct (matched_fields method_fields positions field_walk) as [fields_skeleton positions_eq].
-    have fields_width := PCUICFixElimGuardEliminators.Regeneration.same_skeleton_context_length
+    have fields_width := PCUICFixElimGuardRegeneration.same_skeleton_context_length
       _ _ fields_skeleton.
     pose proof (SortView.equal_evaluated_telescope v _ _ decl.(decl_sort) annotated_method_type.2 projected_method) as projected_telescope.
     rw actual_method_shape annotated_method_shape in projected_telescope.
@@ -15040,7 +14886,7 @@ Proof.
     canonical_def checked_sort checked_canonical parent_entry Δ (tCase ci p scrutinee branches)
     #|mfix| [] tuple params indices decoded_scrutinee wf_env coherent environment
     declared entry_component generated canonical_at retained_type entry_layout opened
-    tuple_fit coordinates parameter_fit relocated_sorts entry_sorts)
+    tuple_fit parent_coordinates parameter_fit relocated_sorts entry_sorts)
     as ([opened_parameters] & uniform_size & varying_size & [parameter_values]).
   pose (graph_opened := Entry.elim_entry_environment g v def.(dbody)
     (ctx_env #|mfix| [] E) tuple).
@@ -15188,7 +15034,7 @@ Proof.
       cbn zeta in length_agrees.
       unfold nlctx, recursive_skeleton_context, map_context_su in length_agrees.
       rw !length_map length_app lift_context_length skel_nonuniform_eq
-        PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length
+        PCUICFixElimGuardRegeneration.recursive_skeleton_context_length
         subst_instance_length in length_agrees. lia. }
     rw field_width.
     move: retained_method_ctx.
@@ -15342,12 +15188,12 @@ Proof.
     have erased_width : #|erased_fields| = #|ctor.(cstr_args)|.
     { unfold erased_fields, get_args. cbn [fst guard_constructor_skeleton cstr_args].
       now rw subst_instance_length
-        PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length. }
+        PCUICFixElimGuardRegeneration.recursive_skeleton_context_length. }
     have erased_field_arguments : context_arguments erased_fields 0 =
       context_arguments ctor.(cstr_args) 0.
     { unfold erased_fields, get_args. cbn [fst guard_constructor_skeleton cstr_args].
       now rw PCUICFixElimGuardUniverses.context_arguments_subst_instance
-        PCUICFixElimGuardEliminators.Regeneration.context_arguments_skeleton. }
+        PCUICFixElimGuardRegeneration.context_arguments_skeleton. }
     destruct (make_args_and_rec_calls_positions kn skeleton s #|context_arguments skel_uniform 0|
       (#|skel_nonuniform| + previous) method_base source_fields [] [] method_fields positions
       (Forall_nil _) field_walk) as [positions_width _].
@@ -15362,17 +15208,17 @@ Proof.
     have skel_uniform_eq : skel_uniform = recursive_skeleton_context (subst_instance u raw_uniform).
     { unfold skeleton in skel_split.
       rw count_uniform_parameters_skeleton
-        PCUICFixElimGuardEliminators.Regeneration.get_params_sep_skeleton raw_split in skel_split.
+        PCUICFixElimGuardRegeneration.get_params_sep_skeleton raw_split in skel_split.
       now injection skel_split. }
     assert (uniform_arg_syntax : forall offset,
       context_arguments skel_uniform offset = context_arguments raw_uniform offset).
     { intros offset. now rw skel_uniform_eq
-        PCUICFixElimGuardEliminators.Regeneration.context_arguments_skeleton
+        PCUICFixElimGuardRegeneration.context_arguments_skeleton
         PCUICFixElimGuardUniverses.context_arguments_subst_instance. }
     assert (nonuniform_arg_syntax : forall offset,
       context_arguments skel_nonuniform offset = context_arguments raw_nonuniform offset).
     { intros offset. now rw skel_nonuniform_eq
-        PCUICFixElimGuardEliminators.Regeneration.context_arguments_skeleton
+        PCUICFixElimGuardRegeneration.context_arguments_skeleton
         PCUICFixElimGuardUniverses.context_arguments_subst_instance. }
     pose proof (fequal (@List.length ZFSet) parameter_values) as params_count.
     rw length_app uniform_size varying_size native_varying_count in params_count.
@@ -15390,7 +15236,7 @@ Proof.
         (eq_trans exact_param_count (eq_sym parameter_count))
         result_nonuniform_reads result_uniform_reads). }
     have skel_uniform_count : context_assumptions skel_uniform = count_uniform_parameters kn mib.
-    { rw skel_uniform_eq PCUICFixElimGuardEliminators.Regeneration.context_assumptions_skeleton
+    { rw skel_uniform_eq PCUICFixElimGuardRegeneration.context_assumptions_skeleton
         context_assumptions_subst_instance. exact raw_uniform_count. }
     pose proof (method_result_constructor_nonuniform_arguments g v result_env skel_uniform
       skel_nonuniform #|method_fields| extra (count_uniform_parameters kn mib) params
@@ -15426,7 +15272,7 @@ Proof.
     { rw map_app. exact (fequal2 (@List.app ZFSet) actual_params_values actual_fields_values). }
     have skel_uniform_width : #|skel_uniform| = #|raw_uniform|.
     { now rw skel_uniform_eq
-        PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length
+        PCUICFixElimGuardRegeneration.recursive_skeleton_context_length
         subst_instance_length. }
     assert (params_width : #|mib.(ind_params)| = (#|skel_nonuniform| + #|skel_uniform|)%nat).
     { now rw raw_partition length_app skel_varying_width skel_uniform_width. }
@@ -15448,7 +15294,7 @@ Proof.
     { rw methods_split length_app /= before_count. lia. }
     have skel_varying_count :
       context_assumptions skel_nonuniform = (mib.(ind_npars) - count_uniform_parameters kn mib)%nat.
-    { rw skel_nonuniform_eq PCUICFixElimGuardEliminators.Regeneration.context_assumptions_skeleton
+    { rw skel_nonuniform_eq PCUICFixElimGuardRegeneration.context_assumptions_skeleton
         context_assumptions_subst_instance. exact native_varying_count. }
     pose proof entry_layout as parent_details.
     destruct parent_details as
@@ -15459,7 +15305,7 @@ Proof.
     have methods_count_raw : #|methods| = #|constructors mib|.
     { rw method_count after_count. unfold slot. rw skel_methods. lia. }
     rw MC_count -methods_count_raw -skel_components in parent_domain_args.
-    pose proof coordinates as actual_parent_coordinates.
+    pose proof parent_coordinates as actual_parent_coordinates.
     unfold parent_constructor_coordinates in actual_parent_coordinates.
     rw parent_telescope in actual_parent_coordinates.
     cbn [decl_body decl_type vass] in actual_parent_coordinates.
@@ -15567,7 +15413,7 @@ Proof.
           (#|source_prefix| + #|raw_nonuniform|)%nat by lia.
         destruct (subst_instance u raw_field) as [name [value|] ty sd];
           unfold map_decl, map_decl_su; cbn [decl_type decl_body decl_sort decl_name option_map];
-          now rw !PCUICFixElimGuardEliminators.Regeneration.relocate_fields_skeleton. }
+          now rw !PCUICFixElimGuardRegeneration.relocate_fields_skeleton. }
       have expected_direct : SortView.decl_model_view v expected_arg =
         SortView.decl_model_view v (map_decl (fun t => relocate_fields recorded
           #|processed| (lift extra (#|recorded| + #|raw_nonuniform|) (subst_instance u t))) raw_field).
@@ -15864,8 +15710,8 @@ Proof.
               (subst_instance u (annotation_skeleton raw_field.(decl_type))))).
         { rw generated_expected. unfold expected_arg.
           cbn [map_decl_su map_decl decl_type].
-          rw PCUICFixElimGuardEliminators.Regeneration.relocate_fields_skeleton
-            PCUICFixElimGuardEliminators.Regeneration.skeleton_lift
+          rw PCUICFixElimGuardRegeneration.relocate_fields_skeleton
+            PCUICFixElimGuardRegeneration.skeleton_lift
             annotation_skeleton_subst_instance. reflexivity. }
         have canonical_ih_field_sort :
           generated_arg.(decl_sort) = subst_instance_sort u Sort.type0.
@@ -16012,7 +15858,7 @@ Proof.
 
         assert (ih_explicit_coordinates : forall local_tuple,
           local_tuple ∈ dsetp_spine g (subst_instance_valuation u v) raw_field.(decl_type) native_older ->
-          let input := Raw.raw_field_input g v u kn mib ctor params field_values
+          let input := Raw.Constructor.raw_field_input g v u kn mib ctor params field_values
             field_position raw_field child_component native_head_args local_tuple in
           map (fun a => interp g v (denv g v ih_type ih_env local_tuple) a.(aa_arg)) ih_spine ≡
           Raw.Constructor.elim_parameters input ++ Raw.Constructor.elim_indices input ++
@@ -16160,7 +16006,7 @@ Proof.
           child_at child_result_shape) as child_spine_flags.
         assert (child_coordinates : forall local_tuple,
           local_tuple ∈ dsetp_spine g (subst_instance_valuation u v) raw_field.(decl_type) native_older ->
-          let input := Raw.raw_field_input g v u kn mib ctor params field_values
+          let input := Raw.Constructor.raw_field_input g v u kn mib ctor params field_values
             field_position raw_field child_component native_head_args local_tuple in
           let child_tuple := (raw_recursive_call_tuple fixed_values input).2 in
           child_tuple ∈ dsetp_spine g v child_def.(dtype) E ∧
@@ -16169,7 +16015,7 @@ Proof.
           Raw.Constructor.elim_parameters input ++ Raw.Constructor.elim_indices input ++
             [Raw.Constructor.elim_scrutinee input]).
         { intros local_tuple fitted.
-          pose (input := Raw.raw_field_input g v u kn mib ctor params field_values
+          pose (input := Raw.Constructor.raw_field_input g v u kn mib ctor params field_values
             field_position raw_field child_component native_head_args local_tuple).
           pose proof (selected_hypothesis_tuple_is_read g v u kn mib ctor params field_values
             descriptor (S offset) hyp_locals child_component hyp_varying hyp_indices hyp_structural
@@ -16196,7 +16042,7 @@ Proof.
         have ih_terminal_shape : dconcl ih_type = mkApps (tRel hyp_motive) ih_spine := ih_shape.
         assert (ih_coordinate_agreement :
           ∀ local_tuple ∈ dsetp_spine g (subst_instance_valuation u v) raw_field.(decl_type) native_older,
-            let input := Raw.raw_field_input g v u kn mib ctor params field_values
+            let input := Raw.Constructor.raw_field_input g v u kn mib ctor params field_values
               field_position raw_field child_component native_head_args local_tuple in
             let ih_leaf_env := denv g v ih_type ih_env local_tuple in
             let child_tuple := (raw_recursive_call_tuple fixed_values input).2 in
@@ -16249,43 +16095,10 @@ Proof.
   }
 Qed.
 
-Local Lemma accepted_method_result_member {cf : checker_flags} {pc : PositivityCriterion}
-    (Σ : global_env_ext) (Γ : context) (g : genv) (v : valuation)
-    (E : nat -> ZFSet) (mfix : mfixpoint) (i : nat)
-    (def : BasicAst.def sort term)
-    (kn : kername) (mib : mutual_inductive_body)
-    (idecl : one_inductive_body) (u : Instance.t) (s : sort)
-    (canonical : mfixpoint) (canonical_def : BasicAst.def sort term)
-    (Δ : context) (ci : case_info) (p : predicate term) (scrutinee : term)
-    (branches : list (branch term))
-     (tuple : ZFSet) (ctor : constructor_body) (k : nat) (actual : branch term)
-    (descriptor : eliminator_branch) (params indices field_values : list ZFSet)
-    (decoded_scrutinee : ZFSet) :
-  wf (gc := elim_guard_checker) Σ.1 ->
-  Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
-  genv_ok g ->
-  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
-  satisfies v (global_ext_constraints Σ) ->
-  sat_ctx g v E Γ ->
-  nth_error mfix i = Some def ->
-  declared_inductive Σ.1 (mkInd kn i) mib idecl ->
-  PCUICEliminators.gen_elim_block (guard_block_skeleton mib) kn u s = Some canonical ->
-  nth_error canonical i = Some canonical_def ->
-  nl (annotation_skeleton def.(dtype)) = nl (annotation_skeleton canonical_def.(dtype)) ->
-  nl (annotation_skeleton def.(dbody)) = nl (annotation_skeleton canonical_def.(dbody)) ->
-  elim_body_prefix def.(dbody) Δ (tCase ci p scrutinee branches) ->
-  ci.(ci_ind) = mkInd kn i ->
-  p.(puinst) = u ->
-  tuple ∈ dsetp_spine g v def.(dtype) E ->
-  nth_error idecl.(ind_ctors) k = Some ctor ->
-  parent_constructor_coordinates g v E kn mib def i tuple params indices decoded_scrutinee ->
-  ctor_fits g (subst_instance_valuation u v) mib idecl params indices k field_values ->
-  decoded_scrutinee ≡ ctor_val idecl k field_values ->
-  tsat g (subst_instance_valuation u v) (ptel mib) junk params ->
-  (Sort.is_propositional s = false ->
-    constructor_branch_assignment_agrees g v u kn mib i k ctor params field_values decoded_scrutinee) ->
-  nth_error branches k = Some actual ->
-  describes_constructor_branch kn mib u i def idecl k ctor descriptor ->
+Hypothesis decoded_fields : (Sort.is_propositional s = false ->
+    constructor_branch_assignment_agrees g v u kn mib i k ctor params field_values decoded_scrutinee).
+
+Local Lemma accepted_method_result_member :
   let fixed_count := (count_uniform_parameters kn mib + #|mib.(ind_bodies)| +
     #|PCUICEliminators.constructors mib|)%nat in
   let fixed := firstn fixed_count (Constructor.elim_tuple_arguments def.(dtype) tuple) in
@@ -16306,9 +16119,6 @@ Local Lemma accepted_method_result_member {cf : checker_flags} {pc : PositivityC
       (forall input, reads input -> recur (call_tuple input) ∈ target (call_tuple input).1 (call_tuple input).2) ->
       step recur ∈ target i tuple.
 Proof.
-  intros wf_env premises coherent environment valuation local chosen declared
-    generated canonical_at retained_type retained_body opened same_ind same_instance
-    tuple_fit at_ctor coordinates fits encoded parameter_fit decoded_fields at_branch described.
   cbn zeta. intros valid recur typed_reads.
   assert (case_at_result : case_at_declared_result def.(dtype) def.(dbody)).
   { eapply accepted_case_at_declared_result; eassumption. }
@@ -16317,12 +16127,7 @@ Proof.
     (g.(g_branch) (mkInd kn i) k u v params decoded_scrutinee)
     (proj2 declared) at_ctor generated canonical_at retained_type retained_body opened
     case_at_result at_branch described tuple_fit) as (q & decl & position & found & assumption & [method_member]).
-  pose proof (accepted_method_application_telescope_fit Σ Γ g v E mfix i def kn mib idecl u s
-    canonical canonical_def Δ ci p scrutinee branches tuple ctor k actual descriptor params indices
-    field_values decoded_scrutinee wf_env premises coherent environment valuation local
-    chosen declared generated canonical_at retained_type retained_body opened same_ind same_instance
-    tuple_fit at_ctor coordinates fits encoded parameter_fit at_branch described
-    valid recur typed_reads q decl position found assumption) as aligned.
+  pose proof (accepted_method_application_telescope_fit valid recur typed_reads q decl position found assumption) as aligned.
   cbn zeta in aligned.
   destruct (decompose_prod_decls decl.(decl_type) decl.(decl_sort))
     as [[telescope method_result] method_sort] eqn:method_shape.
@@ -16367,44 +16172,11 @@ Proof.
   exact (transpS (fun x => x ∈ _) (fstS (in_oneS _) (result_subset _ member)) member).
 Qed.
 
-Local Lemma accepted_actual_recursive_hypotheses_at_candidate {cf : checker_flags} {pc : PositivityCriterion}
-    (Σ : global_env_ext) (Γ : context) (g : genv) (v : valuation)
-    (E : nat -> ZFSet) (mfix : mfixpoint) (i : nat)
-    (def : BasicAst.def sort term)
-    (kn : kername) (mib : mutual_inductive_body)
-    (idecl : one_inductive_body) (u : Instance.t) (s : sort)
-    (canonical : mfixpoint) (canonical_def : BasicAst.def sort term)
-    (Δ : context) (ci : case_info) (p : predicate term) (scrutinee : term)
-    (branches : list (branch term))
-     (tuple : ZFSet) (ctor : constructor_body) (k : nat) (actual : branch term)
-    (descriptor : eliminator_branch) (params indices field_values : list ZFSet)
-    (decoded_scrutinee : ZFSet) (spine : list app_annot) :
-  wf (gc := elim_guard_checker) Σ.1 ->
-  Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
-  genv_ok g ->
-  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
-  satisfies v (global_ext_constraints Σ) ->
-  sat_ctx g v E Γ ->
-  nth_error mfix i = Some def ->
-  declared_inductive Σ.1 (mkInd kn i) mib idecl ->
-  PCUICEliminators.gen_elim_block (guard_block_skeleton mib) kn u s = Some canonical ->
-  nth_error canonical i = Some canonical_def ->
-  nl (annotation_skeleton def.(dtype)) = nl (annotation_skeleton canonical_def.(dtype)) ->
-  nl (annotation_skeleton def.(dbody)) = nl (annotation_skeleton canonical_def.(dbody)) ->
-  elim_body_prefix def.(dbody) Δ (tCase ci p scrutinee branches) ->
-  ci.(ci_ind) = mkInd kn i ->
-  p.(puinst) = u ->
-  tuple ∈ dsetp_spine g v def.(dtype) E ->
-  nth_error idecl.(ind_ctors) k = Some ctor ->
-  parent_constructor_coordinates g v E kn mib def i tuple params indices decoded_scrutinee ->
-  ctor_fits g (subst_instance_valuation u v) mib idecl params indices k field_values ->
-  decoded_scrutinee ≡ ctor_val idecl k field_values ->
-  tsat g (subst_instance_valuation u v) (ptel mib) junk params ->
-  (Sort.is_propositional s = false ->
-    constructor_branch_assignment_agrees g v u kn mib i k ctor params field_values decoded_scrutinee) ->
-  nth_error branches k = Some actual ->
-  describes_constructor_branch kn mib u i def idecl k ctor descriptor ->
-  actual.(bbody) = mkApps (tRel descriptor.(elim_method_position)) spine ->
+Section ApplicationSpine.
+Context (spine : list app_annot).
+
+Local Lemma accepted_actual_recursive_hypotheses_at_candidate :
+    actual.(bbody) = mkApps (tRel descriptor.(elim_method_position)) spine ->
   recursive_hypothesis_sort_constraints spine descriptor ->
   let fixed_count := (count_uniform_parameters kn mib + #|mib.(ind_bodies)| +
     #|PCUICEliminators.constructors mib|)%nat in
@@ -16440,10 +16212,7 @@ Local Lemma accepted_actual_recursive_hypotheses_at_candidate {cf : checker_flag
               (fun input => candidate (call_tuple input)) argument
               (MethodHypothesis source_position locals component varying indices scrutinee)).
 Proof.
-  intros wf_env premises coherent environment valuation local chosen declared
-    generated canonical_at retained_type retained_body opened same_ind same_instance
-    tuple_fit at_ctor coordinates fits encoded parameter_fit decoded_fields at_branch described body
-    hypothesis_sorts.
+  intros body hypothesis_sorts.
   cbn zeta.
   intros valid candidate typed_reads informative recursive_head.
   destruct (selected_branch_argument_layout _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
@@ -16536,11 +16305,11 @@ Proof.
   destruct annotation_views as [field_flags [local_views varying_views]].
   have erased_width : #|(guard_constructor_skeleton ctor).(cstr_args)| = #|ctor.(cstr_args)|.
   { cbn [guard_constructor_skeleton cstr_args].
-    apply PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length. }
+    apply PCUICFixElimGuardRegeneration.recursive_skeleton_context_length. }
   rewrite erased_width in open_locals_shape, open_args_shape.
   have erased_local_width : #|erased_locals| = #|native_locals|.
   { rw erased_locals_shape.
-    apply PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length. }
+    apply PCUICFixElimGuardRegeneration.recursive_skeleton_context_length. }
   rewrite erased_local_width in open_args_shape.
   have open_width : #|open_locals| = #|native_locals|.
   { rw open_locals_shape /lift_raw_recursive_locals !lift_context_length
@@ -16554,7 +16323,7 @@ Proof.
     symmetry; apply relocated_field_arguments_skeleton).
   have field_arguments : map aa_arg field_spine = context_arguments native_locals 0.
   { rw field_exact open_locals_shape context_arguments_lift_raw_recursive_locals erased_locals_shape.
-    apply PCUICFixElimGuardEliminators.Regeneration.context_arguments_skeleton. }
+    apply PCUICFixElimGuardRegeneration.context_arguments_skeleton. }
   have closed_inductive := Raw.Constructor.Pos.ind_env_closed _ _ (Raw.Constructor.Pos.guard_env_laws _ _ _ environment) _ _ _ declared.
   destruct (constructor_field_scope _ _ _ _ _ _ _ closed_inductive at_ctor at_field)
     as [scoped_field _].
@@ -16575,7 +16344,7 @@ Proof.
       (recursive_skeleton_context (subst_instance u raw_uniform),
        recursive_skeleton_context (subst_instance u raw_nonuniform)).
   { now rw count_uniform_parameters_skeleton
-      PCUICFixElimGuardEliminators.Regeneration.get_params_sep_skeleton raw_params. }
+      PCUICFixElimGuardRegeneration.get_params_sep_skeleton raw_params. }
   set (field_layout := elim_field_lifting kn (guard_block_skeleton mib) u
     (guard_inductive_skeleton idecl)) in *.
   set (motive_method_width := (#|mib.(ind_bodies)| + #|constructors mib|)%nat).
@@ -16590,27 +16359,27 @@ Proof.
     cbn beta in widths.
     unfold elim_outer_kinds, elim_binder_kinds in widths.
     rw length_app repeat_length !length_map skeleton_params /= in widths.
-    rw PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length
+    rw PCUICFixElimGuardRegeneration.recursive_skeleton_context_length
       subst_instance_length constructors_skeleton_count in widths.
     cbn [guard_block_skeleton ind_bodies] in widths. rw ?length_map in widths.
     unfold motive_method_width. lia. }
   have varying_width : field_layout.(field_varying_parameters) = #|raw_nonuniform|.
   { unfold field_layout, elim_field_lifting. rw skeleton_params /=.
-    now rw PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length
+    now rw PCUICFixElimGuardRegeneration.recursive_skeleton_context_length
       subst_instance_length. }
   have field_universe : field_layout.(field_universes) = u.
   { unfold field_layout, elim_field_lifting. now rw skeleton_params. }
   have field_uniform_count : field_layout.(field_uniform_arguments) =
       count_uniform_parameters kn mib.
   { unfold field_layout, elim_field_lifting. rw skeleton_params /= context_arguments_length
-      PCUICFixElimGuardEliminators.Regeneration.context_assumptions_skeleton
+      PCUICFixElimGuardRegeneration.context_assumptions_skeleton
       context_assumptions_subst_instance. exact raw_uniform_count. }
   have raw_args_scope := scoped_head_args.
   rw raw_partition length_app in scoped_field, raw_args_scope.
   have indices_width : field_layout.(field_indices) = #|get_indices u idecl|.
   { unfold field_layout, elim_field_lifting. rw skeleton_params /=.
-    now rw PCUICFixElimGuardEliminators.Regeneration.get_indices_skeleton
-      PCUICFixElimGuardEliminators.Regeneration.recursive_skeleton_context_length. }
+    now rw PCUICFixElimGuardRegeneration.get_indices_skeleton
+      PCUICFixElimGuardRegeneration.recursive_skeleton_context_length. }
   have cut_shape : cut = S (#|raw_nonuniform| + #|get_indices u idecl|).
   { unfold cut. now rw raw_params /= subst_instance_length. }
   have inner_width : #|inner| = cut.
@@ -16682,7 +16451,7 @@ Proof.
       #|mfix| (List.rev (Graph.eliminator_values g v E mfix (fun j args => candidate (j, args))))
       tuple params indices decoded_scrutinee wf_env coherent environment
       declared entry_component generated canonical_at retained_type entry_layout opened
-      tuple_fit coordinates parameter_fit relocated_sorts entry_sorts).1 as [parent_values].
+      tuple_fit parent_coordinates parameter_fit relocated_sorts entry_sorts).1 as [parent_values].
     apply parent_values. rw raw_partition length_app. now rw varying_width in bound. }
   assert (initial_assignment :
     forall j, j < 0 + older + field_layout.(field_varying_parameters) + #|raw_uniform| ->
@@ -16713,8 +16482,8 @@ Proof.
     - rewrite -field_universe (close_field_telescope_at_branch _ _ _ _ _ position_bound inserted).
       exact model_locals.
     - exact initial_assignment. }
-  have source : raw_hypothesis_source ctor q = Some (field, head_args).
-  { unfold raw_hypothesis_source.
+  have source : Raw.Constructor.raw_hypothesis_source ctor q = Some (field, head_args).
+  { unfold Raw.Constructor.raw_hypothesis_source.
     now rw at_field native_type. }
   cbn [raw_method_hypothesis_agreement]. rw source.
   eapply hypothesis_telescope_agreement_from_leaf; [exact peeled| |].
@@ -16722,7 +16491,7 @@ Proof.
   - intros field_tuple field_fit.
     have core_flags := informative_hypothesis_core_flags _ _ _ peeled informative_hypothesis.
     rw core_eq decompose_app_mkApps //= in core_flags.
-    set (read := Raw.raw_field_input g v u kn mib ctor params field_values q field
+    set (read := Raw.Constructor.raw_field_input g v u kn mib ctor params field_values q field
       component head_args field_tuple).
     assert (read_occurs : raw_constructor_reads g v u kn mib ctor params field_values descriptor read).
     { exists slot. rw at_slot. cbn [raw_method_argument_reads]. rw source.
@@ -16837,7 +16606,9 @@ Proof.
             decoded_scrutinee opened_parent actual_leaf q field #|locals| field_spine
             component head_args field_tuple).
           - exact (decoded_fields informative).
-          - unfold ctor_fits in fits. rw at_ctor in fits. exact (fstS (sndS fits)).
+          - pose proof fits as fitted_constructor.
+            unfold ctor_fits in fitted_constructor. rw at_ctor in fitted_constructor.
+            exact (fstS (sndS fitted_constructor)).
           - exact at_field.
           - exact assumption.
           - replace (q + #|locals|)%nat with (#|locals| + q)%nat by lia.
@@ -16858,44 +16629,9 @@ Proof.
           (fequal (fun value => [value]) scrutinee_value)).
 Qed.
 
-Local Lemma accepted_actual_recursive_hypotheses {cf : checker_flags} {pc : PositivityCriterion}
-    (Σ : global_env_ext) (Γ : context) (g : genv) (v : valuation)
-    (E : nat -> ZFSet) (mfix : mfixpoint) (i : nat)
-    (def : BasicAst.def sort term)
-    (kn : kername) (mib : mutual_inductive_body)
-    (idecl : one_inductive_body) (u : Instance.t) (s : sort)
-    (canonical : mfixpoint) (canonical_def : BasicAst.def sort term)
-    (Δ : context) (ci : case_info) (p : predicate term) (scrutinee : term)
-    (branches : list (branch term))
-     (tuple : ZFSet) (ctor : constructor_body) (k : nat) (actual : branch term)
-    (descriptor : eliminator_branch) (params indices field_values : list ZFSet)
-    (decoded_scrutinee : ZFSet) (spine : list app_annot) :
-  wf (gc := elim_guard_checker) Σ.1 ->
-  Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
-  genv_ok g ->
-  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
-  satisfies v (global_ext_constraints Σ) ->
-  sat_ctx g v E Γ ->
-  nth_error mfix i = Some def ->
-  declared_inductive Σ.1 (mkInd kn i) mib idecl ->
-  PCUICEliminators.gen_elim_block (guard_block_skeleton mib) kn u s = Some canonical ->
-  nth_error canonical i = Some canonical_def ->
-  nl (annotation_skeleton def.(dtype)) = nl (annotation_skeleton canonical_def.(dtype)) ->
-  nl (annotation_skeleton def.(dbody)) = nl (annotation_skeleton canonical_def.(dbody)) ->
-  elim_body_prefix def.(dbody) Δ (tCase ci p scrutinee branches) ->
-  ci.(ci_ind) = mkInd kn i ->
-  p.(puinst) = u ->
-  tuple ∈ dsetp_spine g v def.(dtype) E ->
-  nth_error idecl.(ind_ctors) k = Some ctor ->
-  parent_constructor_coordinates g v E kn mib def i tuple params indices decoded_scrutinee ->
-  ctor_fits g (subst_instance_valuation u v) mib idecl params indices k field_values ->
-  decoded_scrutinee ≡ ctor_val idecl k field_values ->
-  tsat g (subst_instance_valuation u v) (ptel mib) junk params ->
-  (Sort.is_propositional s = false ->
-    constructor_branch_assignment_agrees g v u kn mib i k ctor params field_values decoded_scrutinee) ->
-  nth_error branches k = Some actual ->
-  describes_constructor_branch kn mib u i def idecl k ctor descriptor ->
-  actual.(bbody) = mkApps (tRel descriptor.(elim_method_position)) spine ->
+
+Local Lemma accepted_actual_recursive_hypotheses :
+    actual.(bbody) = mkApps (tRel descriptor.(elim_method_position)) spine ->
   recursive_hypothesis_sort_constraints spine descriptor ->
   let fixed_count := (count_uniform_parameters kn mib + #|mib.(ind_bodies)| +
     #|PCUICEliminators.constructors mib|)%nat in
@@ -16930,16 +16666,9 @@ Local Lemma accepted_actual_recursive_hypotheses {cf : checker_flags} {pc : Posi
               (fun input => recur (call_tuple input)) argument
               (MethodHypothesis source_position locals component varying indices scrutinee)).
 Proof.
-  intros wf_env premises coherent environment valuation local chosen declared
-    generated canonical_at retained_type retained_body opened same_ind same_instance
-    tuple_fit at_ctor coordinates fits encoded parameter_fit decoded_fields at_branch described body hypothesis_sorts.
+  intros body hypothesis_sorts.
   cbn zeta. intros valid recur typed_reads informative candidate agree.
-  unshelve epose proof (accepted_actual_recursive_hypotheses_at_candidate Σ Γ g v E mfix i
-    def kn mib idecl u s canonical canonical_def Δ ci p scrutinee branches tuple ctor k actual
-    descriptor params indices field_values decoded_scrutinee spine wf_env premises coherent
-    environment valuation local chosen declared generated canonical_at retained_type
-    retained_body opened same_ind same_instance tuple_fit at_ctor coordinates fits encoded
-    parameter_fit decoded_fields at_branch described body hypothesis_sorts valid candidate _ informative _) as [same].
+  unshelve epose proof (accepted_actual_recursive_hypotheses_at_candidate body hypothesis_sorts valid candidate _ informative _) as [same].
   { intros input reads.
     exact (transpS (fun result => result ∈ _) (sym (agree input reads)) (typed_reads input reads)). }
   { intros component bound. now apply candidate_at_recursive_variable with (core := tCase ci p scrutinee branches). }
@@ -16949,44 +16678,9 @@ Proof.
   - exact (same position argument source_position locals component varying child_indices child_scrutinee at_argument at_slot).
 Qed.
 
-Local Lemma accepted_actual_branch_spine_values {cf : checker_flags} {pc : PositivityCriterion}
-    (Σ : global_env_ext) (Γ : context) (g : genv) (v : valuation)
-    (E : nat -> ZFSet) (mfix : mfixpoint) (i : nat)
-    (def : BasicAst.def sort term)
-    (kn : kername) (mib : mutual_inductive_body)
-    (idecl : one_inductive_body) (u : Instance.t) (s : sort)
-    (canonical : mfixpoint) (canonical_def : BasicAst.def sort term)
-    (Δ : context) (ci : case_info) (p : predicate term) (scrutinee : term)
-    (branches : list (branch term))
-     (tuple : ZFSet) (ctor : constructor_body) (k : nat) (actual : branch term)
-    (descriptor : eliminator_branch) (params indices field_values : list ZFSet)
-    (decoded_scrutinee : ZFSet) (spine : list app_annot) :
-  wf (gc := elim_guard_checker) Σ.1 ->
-  Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
-  genv_ok g ->
-  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
-  satisfies v (global_ext_constraints Σ) ->
-  sat_ctx g v E Γ ->
-  nth_error mfix i = Some def ->
-  declared_inductive Σ.1 (mkInd kn i) mib idecl ->
-  PCUICEliminators.gen_elim_block (guard_block_skeleton mib) kn u s = Some canonical ->
-  nth_error canonical i = Some canonical_def ->
-  nl (annotation_skeleton def.(dtype)) = nl (annotation_skeleton canonical_def.(dtype)) ->
-  nl (annotation_skeleton def.(dbody)) = nl (annotation_skeleton canonical_def.(dbody)) ->
-  elim_body_prefix def.(dbody) Δ (tCase ci p scrutinee branches) ->
-  ci.(ci_ind) = mkInd kn i ->
-  p.(puinst) = u ->
-  tuple ∈ dsetp_spine g v def.(dtype) E ->
-  nth_error idecl.(ind_ctors) k = Some ctor ->
-  parent_constructor_coordinates g v E kn mib def i tuple params indices decoded_scrutinee ->
-  ctor_fits g (subst_instance_valuation u v) mib idecl params indices k field_values ->
-  decoded_scrutinee ≡ ctor_val idecl k field_values ->
-  tsat g (subst_instance_valuation u v) (ptel mib) junk params ->
-  (Sort.is_propositional s = false ->
-    constructor_branch_assignment_agrees g v u kn mib i k ctor params field_values decoded_scrutinee) ->
-  nth_error branches k = Some actual ->
-  describes_constructor_branch kn mib u i def idecl k ctor descriptor ->
-  actual.(bbody) = mkApps (tRel descriptor.(elim_method_position)) spine ->
+
+Local Lemma accepted_actual_branch_spine_values :
+    actual.(bbody) = mkApps (tRel descriptor.(elim_method_position)) spine ->
   let fixed_count := (count_uniform_parameters kn mib + #|mib.(ind_bodies)| +
     #|PCUICEliminators.constructors mib|)%nat in
   let fixed := firstn fixed_count (Constructor.elim_tuple_arguments def.(dtype) tuple) in
@@ -17021,9 +16715,7 @@ Local Lemma accepted_actual_branch_spine_values {cf : checker_flags} {pc : Posit
               (fun input => recur (call_tuple input)) argument
               (MethodHypothesis source_position locals component varying indices scrutinee)).
 Proof.
-  intros wf_env premises coherent environment valuation local chosen declared
-    generated canonical_at retained_type retained_body opened same_ind same_instance
-    tuple_fit at_ctor parent_coordinates fits encoded parameter_fit decoded_fields at_branch described body.
+  intros body.
   cbn zeta.
   intros valid recur typed_reads informative candidate agree.
   destruct (Graph.fix_prems_component_typing _ _ _ _ _ _ premises chosen) as [typed_decl typed_body].
@@ -17039,44 +16731,11 @@ Proof.
   eapply accepted_actual_recursive_hypotheses; eassumption.
 Qed.
 
-Local Lemma accepted_actual_branch_agrees {cf : checker_flags} {pc : PositivityCriterion}
-    (Σ : global_env_ext) (Γ : context) (g : genv) (v : valuation)
-    (E : nat -> ZFSet) (mfix : mfixpoint) (i : nat)
-    (def : BasicAst.def sort term)
-    (kn : kername) (mib : mutual_inductive_body)
-    (idecl : one_inductive_body) (u : Instance.t) (s : sort)
-    (canonical : mfixpoint) (canonical_def : BasicAst.def sort term)
-    (Δ : context) (ci : case_info) (p : predicate term) (scrutinee : term)
-    (branches : list (branch term))
-     (tuple : ZFSet) (ctor : constructor_body) (k : nat) (actual : branch term)
-    (descriptor : eliminator_branch) (params indices field_values : list ZFSet)
-    (decoded_scrutinee : ZFSet) :
-  wf (gc := elim_guard_checker) Σ.1 ->
-  Graph.fix_prems (gc := elim_guard_checker) Σ g Γ mfix ->
-  genv_ok g ->
-  Raw.Constructor.Pos.guard_environment Raw.Constructor.Pure.current_inductive_operations Σ.1 g ->
-  satisfies v (global_ext_constraints Σ) ->
-  sat_ctx g v E Γ ->
-  nth_error mfix i = Some def ->
-  declared_inductive Σ.1 (mkInd kn i) mib idecl ->
-  PCUICEliminators.gen_elim_block (guard_block_skeleton mib) kn u s = Some canonical ->
-  nth_error canonical i = Some canonical_def ->
-  nl (annotation_skeleton def.(dtype)) = nl (annotation_skeleton canonical_def.(dtype)) ->
-  nl (annotation_skeleton def.(dbody)) = nl (annotation_skeleton canonical_def.(dbody)) ->
-  elim_body_prefix def.(dbody) Δ (tCase ci p scrutinee branches) ->
-  ci.(ci_ind) = mkInd kn i ->
-  p.(puinst) = u ->
-  tuple ∈ dsetp_spine g v def.(dtype) E ->
-  nth_error idecl.(ind_ctors) k = Some ctor ->
-  parent_constructor_coordinates g v E kn mib def i tuple params indices decoded_scrutinee ->
-  ctor_fits g (subst_instance_valuation u v) mib idecl params indices k field_values ->
-  decoded_scrutinee ≡ ctor_val idecl k field_values ->
-  tsat g (subst_instance_valuation u v) (ptel mib) junk params ->
-  (Sort.is_propositional s = false ->
-    constructor_branch_assignment_agrees g v u kn mib i k ctor params field_values decoded_scrutinee) ->
-  nth_error branches k = Some actual ->
-  describes_constructor_branch kn mib u i def idecl k ctor descriptor ->
-  let fixed_count := (count_uniform_parameters kn mib + #|mib.(ind_bodies)| +
+
+End ApplicationSpine.
+
+Local Lemma accepted_actual_branch_agrees :
+    let fixed_count := (count_uniform_parameters kn mib + #|mib.(ind_bodies)| +
     #|PCUICEliminators.constructors mib|)%nat in
   let fixed := firstn fixed_count (Constructor.elim_tuple_arguments def.(dtype) tuple) in
   let call_tuple := raw_recursive_call_tuple fixed in
@@ -17102,19 +16761,11 @@ Local Lemma accepted_actual_branch_agrees {cf : checker_flags} {pc : PositivityC
           (ctx_env #|mfix| (List.rev recursive_values) E) tuple in
         step recur ≡ interp g v (ctx_env #|actual.(bcontext)| field_assignments actual_opened) actual.(bbody).
 Proof.
-  intros wf_env premises coherent environment valuation local chosen declared
-    generated canonical_at retained_type retained_body opened same_ind same_instance
-    tuple_fit at_ctor parent_coordinates fits encoded parameter_fit decoded_fields at_branch described.
   cbn zeta.
   intros valid recur typed_reads informative candidate agree.
   destruct (selected_branch_application _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
     described opened at_branch) as [spine body].
-  destruct (accepted_actual_branch_spine_values Σ Γ g v E mfix i def kn mib idecl u s canonical
-    canonical_def Δ ci p scrutinee branches tuple ctor k actual descriptor params indices
-    field_values decoded_scrutinee spine wf_env premises coherent environment valuation local
-    chosen declared generated canonical_at retained_type retained_body opened same_ind same_instance
-    tuple_fit at_ctor parent_coordinates fits encoded parameter_fit decoded_fields
-    at_branch described body valid recur typed_reads
+  destruct (accepted_actual_branch_spine_values spine body valid recur typed_reads
     informative candidate agree) as [flags [recursive_slots]].
   destruct (accepted_actual_method_type_slot kn mib u s i def idecl k ctor descriptor
     canonical canonical_def Δ ci p scrutinee branches actual (proj2 declared) at_ctor
@@ -17171,6 +16822,7 @@ Proof.
   refine (trans (fequal2 apps head args) (sym _)).
   exact (interp_informative_spine _ _ _ _ spine flags).
 Qed.
+End AcceptedConstructorBranch.
 
 (** Relate the generated interleaved method to the actual annotated branch.
     This is local to one constructor. It also supplies typing of the rebuilt

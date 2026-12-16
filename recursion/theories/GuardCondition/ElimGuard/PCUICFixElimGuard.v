@@ -268,10 +268,44 @@ Definition check_model_layout (Σ : global_env_ext) (defs : mfixpoint) : bool :=
   | None => false
   end.
 
-(** Require the generated layout and check the original result annotations. *)
+(** Recover the completed inductive declaration from the retained syntax. *)
+Definition eliminator_header (Σ : global_env) (defs : mfixpoint) : option (mutual_inductive_body * kername * Instance.t * sort) :=
+  match defs with
+  | [] => None
+  | def :: _ =>
+    match structural_domain def.(rarg) def.(dtype) with
+    | Some (tInd ind u _) =>
+      let kn := ind.(inductive_mind) in
+      match lookup_env Σ kn with
+      | Some (InductiveDecl mib) =>
+        let skeleton := guard_block_skeleton mib in
+        let* idecl := nth_error skeleton.(ind_bodies) 0 in
+        let* _ := idecl.(ind_kelim) in
+        let uniform := (split_parameter_prefix
+          (count_uniform_parameters kn skeleton) (List.rev skeleton.(ind_params))).1 in
+        let* s := eliminator_sort #|uniform| def in
+        Some (mib, kn, u, s)
+      | _ => None
+      end
+    | _ => None
+    end
+  end.
+
+(** Compare the syntax and the model annotations with the same reference. *)
 Definition check_fix (Σ : global_env_ext) (_ : context) (defs : mfixpoint) : bool :=
-  (check_eliminator_shape Σ.1 defs && check_block_result_sorts Σ.1 defs) &&
-  check_model_layout Σ defs.
+  let shape := map skeleton_def defs in
+  closedn 0 (tFix shape 0) &&
+  match eliminator_header Σ.1 shape with
+  | Some (mib, kn, u, s) =>
+    match gen_elim_block mib kn u s with
+    | Some canonical =>
+      eqb_term (nl (tFix shape 0)) (nl (annotation_skeleton (tFix canonical 0))) &&
+      forallb (check_result_sorts s) defs &&
+      forallb2 (check_component_model_view (equal_model_bound Σ)) defs canonical
+    | None => false
+    end
+  | None => false
+  end.
 
 (** This checker rejects CoFix and produces no typing obligations. *)
 Definition elim_guard_checker : GuardChecker :=

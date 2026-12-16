@@ -616,36 +616,6 @@ Proof.
     now rw (forallb_agrees _ _ _ IHvalues) IHtype IHdefault.
 Qed.
 
-Local Lemma global_application_head_annotation_skeleton t :
-  global_application_head (annotation_skeleton t) = global_application_head t.
-Proof. induction t; cbn; try reflexivity; assumption. Qed.
-
-Lemma recoverable_spines_annotation_skeleton t :
-  recoverable_spines (annotation_skeleton t) = recoverable_spines t.
-Proof.
-  induction t using term_forall_list_ind;
-    cbn [annotation_skeleton recoverable_spines];
-    rw ?global_application_head_annotation_skeleton;
-    autorewrite with map; try reflexivity;
-    try now rw ?IHt ?IHt1 ?IHt2 ?IHt3 ?IHt4;
-    try now (apply forallb_agrees; solve_all).
-  - destruct X as [IHparams [IHindices [_ IHreturn]]].
-    cbn [pparams pindices preturn bbody].
-    autorewrite with map.
-    rw (forallb_agrees _ _ _ IHparams) (forallb_agrees _ _ _ IHindices) IHreturn IHt.
-    f_equal. apply forallb_agrees. now solve_all.
-  - apply forallb_agrees. unfold test_def, map_def_su. now solve_all.
-  - apply forallb_agrees. unfold test_def, map_def_su. now solve_all.
-  - destruct p as [tag value]. destruct value; try reflexivity.
-    destruct a as [u' ty default values].
-    destruct X as [IHtype [IHdefault IHvalues]].
-    change (forallb (fun x => recoverable_spines (annotation_skeleton x)) values &&
-      recoverable_spines (annotation_skeleton default) && recoverable_spines (annotation_skeleton ty) =
-      forallb recoverable_spines values && recoverable_spines default && recoverable_spines ty).
-    cbn in IHtype, IHdefault, IHvalues.
-    now rw (forallb_agrees _ _ _ IHvalues) IHtype IHdefault.
-Qed.
-
 Local Definition recoverable_context (Γ : context) : bool :=
   forallb (test_decl recoverable_spines) Γ.
 
@@ -1649,7 +1619,7 @@ Proof.
   destruct typed as [|definition defs typed remaining]; [discriminate|].
   unfold P.expected_eliminator_layout in built.
   cbn [map skeleton_def map_def_su dtype rarg] in built.
-  rw Regeneration.structural_domain_skeleton in built.
+  rw PCUICFixElimGuardRegeneration.structural_domain_skeleton in built.
   destruct (P.structural_domain definition.(rarg) definition.(dtype))
     as [domain|] eqn:head; [|discriminate].
   cbn [option_map] in built.
@@ -1662,12 +1632,12 @@ Proof.
   cbn [option_map guard_inductive_skeleton ind_kelim] in built.
   destruct first.(ind_kelim) as [permission|] eqn:kelim; [|discriminate].
   cbn [guard_block_skeleton ind_params] in built.
-  rw count_uniform_parameters_skeleton Regeneration.eliminator_sort_skeleton in built.
+  rw count_uniform_parameters_skeleton PCUICFixElimGuardRegeneration.eliminator_sort_skeleton in built.
   have params : List.rev (recursive_skeleton_context mib.(ind_params)) =
     recursive_skeleton_context (List.rev mib.(ind_params)).
-  { symmetry. apply Regeneration.recursive_skeleton_context_rev. }
+  { symmetry. apply PCUICFixElimGuardRegeneration.recursive_skeleton_context_rev. }
   rw params in built.
-  pose proof (Regeneration.split_parameter_prefix_skeleton
+  pose proof (PCUICFixElimGuardRegeneration.split_parameter_prefix_skeleton
     (PCUICUniformParameters.count_uniform_parameters ind.(inductive_mind) mib)
     (List.rev mib.(ind_params))) as split_skeleton.
   rw split_skeleton in built.
@@ -1683,7 +1653,7 @@ Proof.
     as [Δ [A domain_typed]].
   destruct (template_generation_at_structural_argument _ _ _ _ _ _ _ target
     domain_typed lookup erased) as [generated [pcuic_generated template_generated]].
-  destruct (Regeneration.gen_elim_block_skeleton _ _ _ _ _ pcuic_generated)
+  destruct (PCUICFixElimGuardRegeneration.gen_elim_block_skeleton _ _ _ _ _ pcuic_generated)
     as [skeleton [skeleton_generated same]].
   rw skeleton_generated in built. injection built as <-.
   exists generated. split; [exact same|].
@@ -1727,13 +1697,13 @@ Proof.
     as [[mib [args [Δ [A [head [domain_typed [lookup [erased sort_found]]]]]]]]].
   destruct (template_generation_at_structural_argument _ _ _ _ _ _ _ target
     domain_typed lookup erased) as [generated [pcuic_generated template_generated]].
-  destruct (Regeneration.gen_elim_block_skeleton _ _ _ _ _ pcuic_generated)
+  destruct (PCUICFixElimGuardRegeneration.gen_elim_block_skeleton _ _ _ _ _ pcuic_generated)
     as [canonical [skeleton_generated same]].
   exists generated, canonical, mib. split; [exact same|].
   set (n := PCUICUniformParameters.count_uniform_parameters ind.(inductive_mind) mib).
   have params : List.rev (recursive_skeleton_context mib.(ind_params)) =
     recursive_skeleton_context (List.rev mib.(ind_params)).
-  { symmetry. apply Regeneration.recursive_skeleton_context_rev. }
+  { symmetry. apply PCUICFixElimGuardRegeneration.recursive_skeleton_context_rev. }
   have uniform :
     #|(PG.split_parameter_prefix
       (PCUICUniformParameters.count_uniform_parameters ind.(inductive_mind)
@@ -1742,7 +1712,7 @@ Proof.
     #|(PG.split_parameter_prefix n (List.rev mib.(ind_params))).1|.
   { cbn [guard_block_skeleton ind_params].
     rw count_uniform_parameters_skeleton params.
-    pose proof (Regeneration.split_parameter_prefix_skeleton n (List.rev mib.(ind_params))) as split_skeleton.
+    pose proof (PCUICFixElimGuardRegeneration.split_parameter_prefix_skeleton n (List.rev mib.(ind_params))) as split_skeleton.
     fold n. rw split_skeleton. destruct (PG.split_parameter_prefix n (List.rev mib.(ind_params))). cbn.
     unfold recursive_skeleton_context, map_context_su. apply length_map. }
   have completed := translated_block_completed _ _ _ erased.
@@ -1760,7 +1730,7 @@ Proof.
   have announced :
     P.structural_domain definition.(rarg) (annotation_skeleton definition.(dtype)) =
       Some (tInd ind u (map annotation_skeleton args)).
-  { now rw Regeneration.structural_domain_skeleton head. }
+  { now rw PCUICFixElimGuardRegeneration.structural_domain_skeleton head. }
   have motive :
     P.eliminator_sort
       #|(PG.split_parameter_prefix
@@ -1768,7 +1738,7 @@ Proof.
           (guard_block_skeleton mib))
         (List.rev (guard_block_skeleton mib).(ind_params))).1| (skeleton_def definition) =
       Some target.
-  { now rw uniform Regeneration.eliminator_sort_skeleton. }
+  { now rw uniform PCUICFixElimGuardRegeneration.eliminator_sort_skeleton. }
   split.
   - unfold P.expected_eliminator_layout.
     cbn [map skeleton_def map_def_su dtype rarg]. rw announced lookup.
@@ -2000,62 +1970,6 @@ Proof.
       eapply conv_retarget; [eapply cumul_zeta; eassumption|exact sorted].
 Qed.
 
-(** Generated applications of function-valued fields copy their product
-    annotations from the field's declared type. *)
-Lemma source_application_result_flags ty s head values args out :
-  apply_source_type ty s head values args = Some out ->
-  ∑ size spine, out.(generated_value) = mkApps head spine ×
-    #|spine| = #|args| ×
-    application_result_flags ty size
-      (map (fun annotation => Sort.is_propositional annotation.(aa_scod)) spine).
-Proof.
-  induction ty using term_forall_list_ind in s, head, values, args |- *;
-    cbn [apply_source_type];
-    try solve [destruct args; [intros [= <-]; exists 0, []; cbn; repeat split; constructor|discriminate]].
-  - destruct args as [|arg args]; [discriminate|].
-    intro generated.
-    destruct (IHty2 _ _ _ _ generated) as [size [spine [body [arity flags]]]].
-    exists (S size),
-      (mk_app_annot n sA sB (subst values 0 ty1) (subst values 1 ty2) arg :: spine).
-    split; [exact body|]. split; [now cbn; f_equal|now constructor].
-  - intro generated.
-    destruct (IHty3 _ _ _ _ generated) as [size [spine [body [arity flags]]]].
-    exists (S size), spine. split; [exact body|]. split; [exact arity|now constructor].
-Qed.
-
-(** Generated methods and recursive calls use the codomain sorts of their
-    rebuilt product telescopes. *)
-Lemma telescope_application_result_flags decls result s head values args out :
-  apply_telescope decls result s head values args = Some out ->
-  ∑ size spine, out.(generated_value) = mkApps head spine ×
-    #|spine| = #|args| ×
-    application_result_flags (it_mkProd_or_LetIn (List.rev decls) s result) size
-      (map (fun annotation => Sort.is_propositional annotation.(aa_scod)) spine).
-Proof.
-  induction decls as [|[na [value|] A sa] decls ih] in head, values, args |- *.
-  - destruct args; [|discriminate].
-    intros [= <-]. exists 0, []. cbn. repeat split; constructor.
-  - cbn [apply_telescope decl_body List.rev].
-    intro generated.
-    destruct (ih _ _ _ generated) as [size [spine [body [arity flags]]]].
-    exists (S size), spine. split; [exact body|]. split; [exact arity|].
-    rewrite it_mkProd_or_LetIn_app. cbn [it_mkProd_or_LetIn fold_left mkProd_or_LetIn
-      decl_body decl_name decl_type decl_sort].
-    now apply application_flags_let.
-  - destruct args as [|arg args]; [discriminate|].
-    cbn [apply_telescope decl_body decl_sort decl_type decl_name List.rev].
-    intro generated.
-    destruct (ih _ _ _ generated) as [size [spine [body [arity flags]]]].
-    set (cod := close_prods (List.rev decls) s result) in *.
-    exists (S size), (mk_app_annot na sa cod.2
-      (subst values 0 A) (subst values 1 cod.1) arg :: spine).
-    split; [exact body|]. split; [now cbn; f_equal|].
-    rewrite it_mkProd_or_LetIn_app.
-    cbn [it_mkProd_or_LetIn fold_left mkProd_or_LetIn
-      decl_body decl_name decl_type decl_sort map aa_scod].
-    now apply application_flags_prod.
-Qed.
-
 (** A motive type ends in a sort after its products and lets. Neither
     instantiation nor the cached type on a let changes that fact. *)
 Inductive motive_type_telescope (target : sort) : term -> nat -> nat -> Type :=
@@ -2084,28 +1998,6 @@ Proof.
     cbn [it_mkProd_or_LetIn fold_left mkProd_or_LetIn decl_body decl_name decl_type
       decl_sort context_assumptions length];
     rewrite ?Nat.add_0_r, !Nat.add_1_r; constructor; exact ih.
-Qed.
-
-Lemma motive_telescope_decompose target ty declared_sort Δ terminal_sort :
-  decompose_prod_decls ty declared_sort = (Δ, tSort target, terminal_sort) ->
-  motive_type_telescope target ty #|Δ| (context_assumptions Δ).
-Proof.
-  induction ty in declared_sort, Δ, terminal_sort |- *;
-    cbn [decompose_prod_decls]; intro decomposed;
-    try discriminate.
-  - injection decomposed as <- <- <-. constructor.
-  - destruct (decompose_prod_decls ty2 sB) as [[inner head] head_sort] eqn:found.
-    inversion decomposed; subst.
-    rewrite length_app, context_assumptions_app.
-    cbn [length context_assumptions decl_body].
-    rewrite !Nat.add_1_r. constructor.
-    now apply (IHty2 sB inner terminal_sort).
-  - destruct (decompose_prod_decls ty3 declared_sort) as [[inner head] head_sort] eqn:found.
-    inversion decomposed; subst.
-    rewrite length_app, context_assumptions_app.
-    cbn [length context_assumptions decl_body].
-    rewrite Nat.add_1_r, Nat.add_0_r. constructor.
-    now apply (IHty3 declared_sort inner terminal_sort).
 Qed.
 
 Lemma motive_telescope_lift target ty size arity amount depth :
@@ -2339,15 +2231,6 @@ Fixpoint motive_application_shape (application : term) (arity : nat) : option (n
   | _ => None
   end.
 
-Lemma motive_application_shape_mkApps fn spine arity :
-  motive_application_shape (mkApps fn spine) arity =
-    motive_application_shape fn (#|spine| + arity).
-Proof.
-  induction spine as [|entry spine ih] in fn, arity |- *; [reflexivity|].
-  cbn [mkApps]. rewrite ih. cbn [mkApp motive_application_shape length].
-  first [reflexivity|now rewrite Nat.add_succ_r].
-Qed.
-
 Lemma motive_application_shape_retained left right arity :
   nl (annotation_skeleton left) = nl (annotation_skeleton right) ->
   motive_application_shape left arity = motive_application_shape right arity.
@@ -2518,36 +2401,6 @@ Proof.
   rewrite (decomposed_eliminator_result_sort _ _ _ _ _ type_shape result_is_app).
   rewrite (open_eliminator_match_sort _ _ _ _ _ _ body_shape).
   eapply elim_guard_cached_result_flags; eassumption.
-Qed.
-(** Both motive applications of a component are determined by its checked
-    layout. This packages just the syntactic evidence needed by the result
-    sort proof. *)
-Definition eliminator_component_motives Γ mfix target (def : BasicAst.def sort term) :=
-  ∑ Δ result rs body_prefix ci p scrutinee branches,
-    (decompose_prod_decls def.(dtype) def.(dsort) = (Δ, result, rs)) ×
-    (isApp result = true) ×
-    (open_eliminator_body def.(dbody) = (body_prefix, tCase ci p scrutinee branches)) ×
-    eliminator_motive_application (Δ ++ Γ) result target ×
-    (forall mib idecl, declared_inductive Σ ci.(ci_ind) mib idecl ->
-      wf_predicate mib idecl p ->
-      eliminator_motive_application
-        ((Γ ,,, fix_context mfix ,,, body_prefix) ,,, case_predicate_context ci.(ci_ind) mib idecl p)
-        p.(preturn) target).
-
-Lemma elim_guard_block_result_sorts Γ mfix target :
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
-  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
-  All (eliminator_component_motives Γ mfix target) mfix ->
-  forallb (check_result_sorts target) mfix = true.
-Proof.
-  intros types bodies motives.
-  apply forallb_forall. intros d member.
-  destruct (In_nth_error _ _ member) as [i found].
-  destruct (nth_error_all found motives)
-    as [Δ [result [rs [body_prefix [ci [p [scrutinee [branches
-      [type_shape [application [body_shape [result_motive case_motive]]]]]]]]]]]].
-  eapply elim_guard_component_result_sorts; try eassumption;
-    [exact (nth_error_all found types)|exact (nth_error_all found bodies)].
 Qed.
 End ResultSorts.
 
@@ -4189,7 +4042,7 @@ Proof using All.
   pose proof (template_acceptance_result_sorts Γ mfix types bodies accepted shape) as sorts.
   pose proof (template_acceptance_model_views Γ mfix local types bodies wellformed
     accepted shape) as model.
-  now unfold PCUICFixElimGuard.check_fix; rw shape sorts model.
+  now rw PCUICFixElimGuardCorrect.check_fix_specification shape sorts model.
 Qed.
 
 Theorem template_elim_guard_complete Γ mfix :
@@ -4202,6 +4055,7 @@ Theorem template_elim_guard_complete Γ mfix :
     (map template_erased_definition mfix) = true.
 Proof using All.
   intros _ types _ _ accepted.
+  rw PCUICFixElimGuardCorrect.check_fix_specification in accepted.
   move/andP: accepted => [/andP [shape _] _].
   move/andP: shape => [closed layout].
   unfold PCUICFixElimGuard.check_eliminator_layout in layout.

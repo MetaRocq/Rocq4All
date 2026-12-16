@@ -7,7 +7,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICContextSubst PCUICTyping
-  PCUICWeakeningEnvTyp PCUICUnivSubstitutionConv PCUICAnnotationSkeleton PCUICNamelessDef.
+  PCUICWeakeningEnvTyp PCUICUnivSubstitutionConv PCUICAnnotationSkeleton PCUICNamelessDef
+  PCUICClosedTyp.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificate.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
 From MetaRocq.Recursion.Specification Require Export RecursionHelpers EliminatorGuardAcceptsSpecification.
@@ -407,14 +408,19 @@ Proof.
   split; [exact block_erased|].
   split; [exact template_generated|].
   split; [exact type_typed|].
+  pose proof (body_checks Σ mib ind u s ty (tFix defs ind.(inductive_ind))
+    wfΣ declared source_finite source_no_eta instance sorted permitted
+    type_generated body_generated) as body_typed.
   split.
-  - exact (body_checks Σ mib ind u s ty (tFix defs ind.(inductive_ind)) wfΣ declared source_finite source_no_eta instance sorted
-      permitted type_generated body_generated).
+  - exact body_typed.
   - split.
     + exact (fix_wellformed Σ mib ind u s defs wfΣ declared source_finite source_no_eta completed
         body_generated).
     + split.
-      * exact (eliminator_guard_accepts pc generate_body Σ mib ind u s defs wfΣ lookup formed completed body_generated).
+      * assert (closed : closedn 0 (tFix defs 0)).
+        { exact (subject_closed (wfΣ := wfΣ) body_typed). }
+        exact (eliminator_guard_accepts pc generate_body Σ mib ind u s defs
+          wfΣ lookup formed completed closed body_generated).
       * exact (computation Σ mib ind u s ty defs wfΣ
           (fun _ selected_component => nth_error_forallb selected_component source_no_sprop)
           type_generated body_generated).

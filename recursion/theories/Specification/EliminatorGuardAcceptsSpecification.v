@@ -27,7 +27,8 @@ Class GuardAcceptsEliminators := {
     wf_inductive Σ ind.(inductive_mind) mib ->
     (* Temporary arity declarations cannot supply eliminators. *)
     All (fun component => component.(ind_kelim) <> None) mib.(ind_bodies) ->
-    (* syntax restrictions *)
+    (* scoping of the generated block *)
+    closedn 0 (tFix defs 0) ->
     (* generated eliminator and its fixpoint *)
     generate_body mib ind u s = Some (tFix defs ind.(inductive_ind)) ->
     fix_guard Σ [] defs

@@ -56,43 +56,6 @@ Proof.
 Qed.
 
 
-(** Acceptance after substitution implies acceptance before substitution:
-    substitution cannot hide a syntactic recursive occurrence. *)
-Lemma positive_argument_subst_inv kn ninds t values k :
-  positive_argument kn ninds (subst values k t) = true ->
-  positive_argument kn ninds t = true.
-Proof.
-  induction t using term_forall_list_ind in k |- *; intro positive.
-  all: match type of positive with
-    | positive_argument _ _ ?subject = true =>
-      destruct (no_ind_occ kn subject) eqn:absent
-    end.
-  all: try solve [apply positive_argument_absent;
-    exact (no_ind_occ_subst_rev kn values k _ absent)].
-  all: match goal with
-    | |- positive_argument _ _ ?source = true =>
-      destruct (no_ind_occ kn source) eqn:source_absent
-    end.
-  all: try solve [now apply positive_argument_absent].
-  all: cbn [subst] in positive, absent.
-  all: cbn [positive_argument] in positive |- *;
-    rw ?absent in positive; rw ?source_absent; try discriminate.
-  - apply andb_and in positive as [domain body].
-    apply andb_and. split.
-    + exact (no_ind_occ_subst_rev _ _ _ _ domain).
-    + exact (IHt2 _ body).
-  - apply andb_and in positive as [prefix body].
-    apply andb_and in prefix as [value domain].
-    apply andb_and. split.
-    + apply andb_and. split; eapply no_ind_occ_subst_rev; eassumption.
-    + exact (IHt3 _ body).
-  - apply andb_and in positive as [head arguments].
-    rw head. cbn. apply All_forallb.
-    rw forallb_map in arguments.
-    eapply All_impl; [exact (forallb_All _ _ arguments)|].
-    intros arg absent_arg. exact (no_ind_occ_subst_rev _ _ _ _ absent_arg).
-Qed.
-
 (** The recursive conclusion records only its component and argument count.
     Substitution can alter its arguments, but cannot alter these two data. *)
 Fixpoint recursive_signature (t : term) : option (inductive * nat) :=
@@ -118,17 +81,6 @@ Proof.
   - destruct (inversion_tLetIn typed) as [s [_ [_ body]]].
     eapply IHt3; [exact body|exact signature].
   - injection signature as <- <-. exact (typing_inductive_argument_count typed).
-Qed.
-
-Lemma recursive_signature_subst t values k signature :
-  recursive_signature t = Some signature ->
-  recursive_signature (subst values k t) = Some signature.
-Proof.
-  induction t using term_forall_list_ind in k |- *;
-    cbn [recursive_signature]; intro found; try discriminate.
-  - cbn [subst recursive_signature]. now apply IHt2.
-  - cbn [subst recursive_signature]. now apply IHt3.
-  - cbn [subst recursive_signature]. now rw length_map.
 Qed.
 
 Lemma recursive_signature_lift t n k :
@@ -176,29 +128,6 @@ Proof.
     rw head. cbn. rw forallb_map. apply All_forallb.
     eapply All_impl; [exact (forallb_All _ _ arguments)|].
     intros arg absent. exact (no_ind_occ_subst _ _ _ _ free absent).
-Qed.
-
-(** Reflection needs a constructor spine: substituting an arbitrary variable
-    could create a constructor conclusion where none existed before. *)
-Lemma positive_constructor_subst_inv kn ninds component t values k signature :
-  recursive_signature t = Some signature ->
-  positive_constructor kn ninds component (subst values k t) = true ->
-  positive_constructor kn ninds component t = true.
-Proof.
-  induction t using term_forall_list_ind in k |- *;
-    cbn [recursive_signature]; intros spine accepted; try discriminate.
-  - cbn [subst positive_constructor] in accepted. apply andb_and in accepted as [field body].
-    cbn [positive_constructor]. apply andb_and. split.
-    + exact (positive_argument_subst_inv _ _ _ _ _ field).
-    + exact (IHt2 _ spine body).
-  - cbn [subst positive_constructor] in accepted. apply andb_and in accepted as [value body].
-    cbn [positive_constructor]. apply andb_and. split.
-    + exact (no_ind_occ_subst_rev _ _ _ _ value).
-    + exact (IHt3 _ spine body).
-  - cbn [subst positive_constructor] in accepted. apply andb_and in accepted as [head arguments].
-    cbn [positive_constructor]. rw head. cbn. rw forallb_map in arguments.
-    apply All_forallb. eapply All_impl; [exact (forallb_All _ _ arguments)|].
-    intros arg absent. exact (no_ind_occ_subst_rev _ _ _ _ absent).
 Qed.
 
 (** Constructor acceptance separates into its conclusion and telescope checks:

@@ -14,6 +14,8 @@ From MetaRocq.Recursion.PositivityCondition.SyntacticPositivity.Eliminators
   Require Import PCUICEliminators PCUICUniformParameters.
 From MetaRocq.Recursion.GuardCondition.ElimGuard Require Import PCUICFixElimGuard
   PCUICFixElimGuardUniverses.
+From MetaRocq.Recursion.GuardCondition.ElimGuard
+  Require Export PCUICFixElimGuardRegeneration.
 Import PCUICEnvironment OptionMonadNotation.
 
 Local Lemma model_views_self_list {A} (compare : A -> A -> bool) xs :
@@ -211,74 +213,44 @@ Proof.
     rw /map_def_anon /map_def_su /=. f_equal; solve_all.
 Qed.
 
-Lemma parameter_reference_skeleton refs t :
-  PCUICUniformParameters.parameter_reference refs (annotation_skeleton t) = PCUICUniformParameters.parameter_reference refs t.
-Proof. destruct t; reflexivity. Qed.
-Lemma uniform_prefix_skeleton refs next remaining args :
-  PCUICUniformParameters.uniform_prefix refs next remaining (map annotation_skeleton args) =
-  PCUICUniformParameters.uniform_prefix refs next remaining args.
+(** The three comparisons used before sharing generation. This formulation
+    also relates the guard to the erased Template checker. *)
+Lemma check_fix_specification Σ Γ defs :
+  check_fix Σ Γ defs =
+  ((check_eliminator_shape Σ.1 defs && check_block_result_sorts Σ.1 defs) &&
+   check_model_layout Σ defs).
 Proof.
-  induction args as [|a args IH] in next, remaining |- *; destruct remaining; cbn; auto.
-  rw parameter_reference_skeleton. destruct (PCUICUniformParameters.parameter_reference refs a); [|reflexivity].
-  destruct (Nat.eqb n next); cbn; [now rw IH|reflexivity].
+  unfold check_fix, eliminator_header, check_eliminator_shape, check_eliminator_layout,
+    expected_eliminator_layout, check_block_result_sorts, check_model_layout,
+    expected_model_eliminator.
+  destruct defs as [|source defs]; [reflexivity|].
+  cbn [map].
+  set def := skeleton_def source.
+  destruct (closedn 0 (tFix (def :: map skeleton_def defs) 0)); cbn [andb];
+    [|reflexivity].
+  destruct (structural_domain def.(rarg) def.(dtype)) as [domain|]; [|reflexivity].
+  destruct domain; try reflexivity.
+  match goal with
+  | |- context [lookup_env Σ.1 ?kn] =>
+    destruct (lookup_env Σ.1 kn) as [[cb|mib]|]; try reflexivity
+  end.
+  cbn beta iota zeta.
+  destruct (nth_error (ind_bodies (guard_block_skeleton mib)) 0) as [component|];
+    [destruct component.(ind_kelim)|]; try reflexivity.
+  all: repeat match goal with
+       | |- context [let '(_, _) := ?pair in _] => destruct pair
+       end.
+  all: cbn beta iota zeta in *; match goal with
+       | |- context [eliminator_sort ?n ?d] => destruct (eliminator_sort n d) as [s|]
+       end; try reflexivity.
+  all: cbn beta iota zeta in *; match goal with
+       | |- context [gen_elim_block ?mib ?kn ?u ?s] =>
+         destruct (gen_elim_block mib kn u s) as [raw|] eqn:built
+       end.
+  all: try solve [now rewrite andb_false_r].
+  destruct (gen_elim_block_skeleton _ _ _ _ _ built) as [erased [-> same]].
+  cbn [annotation_skeleton]. now rewrite same.
 Qed.
-Lemma uniform_field_skeleton kn ninds npars refs ty :
- PCUICUniformParameters.uniform_field kn ninds npars refs (annotation_skeleton ty) =
- PCUICUniformParameters.uniform_field kn ninds npars refs ty.
-Proof.
- induction ty in refs |- *; cbn [PCUICUniformParameters.uniform_field annotation_skeleton]; try reflexivity; auto.
- destruct (_ && _); [apply uniform_prefix_skeleton|reflexivity].
-Qed.
-Lemma parameter_references_skeleton params next refs :
- PCUICUniformParameters.parameter_references (recursive_skeleton_context params) next refs =
- PCUICUniformParameters.parameter_references params next refs.
-Proof.
- induction params as [|[na [b|] A s] params IH] in next, refs |- *;
- unfold recursive_skeleton_context, map_context_su in *; cbn; auto.
-Qed.
-Lemma uniform_fields_skeleton kn ninds npars refs fields :
- PCUICUniformParameters.uniform_fields kn ninds npars refs (recursive_skeleton_context fields) =
- PCUICUniformParameters.uniform_fields kn ninds npars refs fields.
-Proof.
- induction fields as [|[na [b|] A s] fields IH] in refs |- *;
- unfold recursive_skeleton_context, map_context_su in *; cbn; auto.
- rw uniform_field_skeleton IH. reflexivity.
-Qed.
-Lemma count_uniform_parameters_skeleton kn mib :
- PCUICUniformParameters.count_uniform_parameters kn (guard_block_skeleton mib) = PCUICUniformParameters.count_uniform_parameters kn mib.
-Proof.
- unfold PCUICUniformParameters.count_uniform_parameters. cbn [guard_block_skeleton].
- assert (params : PCUICUniformParameters.parameter_references
-     (List.rev (recursive_skeleton_context (ind_params mib))) 0 [] =
-     PCUICUniformParameters.parameter_references (List.rev (ind_params mib)) 0 []).
- { unfold recursive_skeleton_context, map_context_su.
-   rw -map_rev. apply parameter_references_skeleton. }
- rw params length_map.
- set (refs := PCUICUniformParameters.parameter_references (List.rev (ind_params mib)) 0 []).
- assert (ctors : forall ctors initial,
-  fold_left (fun count ctor => Nat.min count
-    (PCUICUniformParameters.uniform_fields kn #|ind_bodies mib| (ind_npars mib) refs
-      (List.rev (cstr_args ctor)))) (map guard_constructor_skeleton ctors) initial =
-  fold_left (fun count ctor => Nat.min count
-    (PCUICUniformParameters.uniform_fields kn #|ind_bodies mib| (ind_npars mib) refs
-      (List.rev (cstr_args ctor)))) ctors initial).
- { intros ctors. induction ctors as [|ctor ctors IC]; intros initial; cbn; [reflexivity|].
-   rw IC. f_equal. f_equal.
-   unfold recursive_skeleton_context, map_context_su. rw -map_rev.
-   apply uniform_fields_skeleton. }
- assert (bodies : forall bodies initial,
-  fold_left (fun count ind => fold_left (fun count ctor => Nat.min count
-    (PCUICUniformParameters.uniform_fields kn #|ind_bodies mib| (ind_npars mib) refs
-      (List.rev (cstr_args ctor)))) (ind_ctors ind) count)
-    (map guard_inductive_skeleton bodies) initial =
-  fold_left (fun count ind => fold_left (fun count ctor => Nat.min count
-    (PCUICUniformParameters.uniform_fields kn #|ind_bodies mib| (ind_npars mib) refs
-      (List.rev (cstr_args ctor)))) (ind_ctors ind) count) bodies initial).
- { intros bodies. induction bodies as [|body bodies IB]; intros initial; cbn; [reflexivity|].
-   rw ctors. apply IB. }
- apply bodies.
-Qed.
-
 
 (** A passing block is the canonical generated block up to the exact
     annotation and binder-name erasure used by the comparison. *)
@@ -293,51 +265,42 @@ Lemma check_fix_generated_layout_with_model (Σ : global_env_ext) Γ defs :
     gen_elim_block mib kn u s = Some raw ×
     forallb2 (check_component_model_view (equal_model_bound Σ)) defs raw.
 Proof.
-  unfold check_fix, check_eliminator_shape, check_block_result_sorts,
-    check_model_layout, expected_model_eliminator.
-  destruct defs as [|source defs]; [discriminate|].
-  cbn [map].
-  move/andP => [/andP [shape_ok sort_ok] model_ok].
-  move: shape_ok.
-  move/andP => [_ layout].
-  unfold check_eliminator_layout, expected_eliminator_layout in layout.
-  set def := skeleton_def source in layout, sort_ok, model_ok |- *.
-  destruct (structural_domain def.(rarg) def.(dtype)) as [domain|]; [|discriminate].
-  destruct domain; try discriminate.
-  match type of layout with
-  | context [lookup_env Σ.1 ?kn] =>
-    destruct (lookup_env Σ.1 kn) as [[cb|mib]|] eqn:found; try discriminate
-  end.
-  match type of layout with
-  | context [nth_error ?bodies 0] =>
-    destruct (nth_error bodies 0) as [idecl|] eqn:component; [|discriminate]
-  end.
-  cbn -[count_uniform_parameters guard_block_skeleton split_parameter_prefix
-    eliminator_sort gen_elim_block] in layout.
-  destruct idecl.(ind_kelim); [|discriminate].
-  repeat match type of layout with
-  | context [let '(_, _) := ?pair in _] => destruct pair
-  end.
-  match type of layout with
-  | context [eliminator_sort ?n def] =>
-    destruct (eliminator_sort n def) as [s|] eqn:sort; [|discriminate]
-  end.
-  match type of layout with
-  | context [gen_elim_block ?block ?kn ?u s] =>
-    destruct (gen_elim_block block kn u s) as [generated|] eqn:canonical;
-      [|discriminate]
-  end.
-  cbn beta iota zeta in model_ok.
-  match type of model_ok with
-  | context [gen_elim_block mib ?kn ?u s] =>
-    destruct (gen_elim_block mib kn u s) as [raw|] eqn:annotated;
-      [exists kn, mib, u, s, generated, raw|discriminate]
-  end.
-  split; [exact found|]. split; [exact canonical|]. split.
-  - change (nl (tFix (def :: map skeleton_def defs) 0) =
-      nl (annotation_skeleton (tFix generated 0))).
-    apply eqb_eq. exact layout.
-  - exact (sort_ok, (annotated, model_ok)).
+  unfold check_fix.
+  set (shape := map skeleton_def defs).
+  destruct (closedn 0 (tFix shape 0)); cbn [andb]; [|discriminate].
+  destruct (eliminator_header Σ.1 shape) as [[[[mib kn] u] s]|] eqn:header;
+    [|discriminate].
+  destruct (gen_elim_block mib kn u s) as [raw|] eqn:built; [|discriminate].
+  move/andP => [/andP [shape_ok sorts] model_ok].
+  have found : lookup_env Σ.1 kn = Some (InductiveDecl mib).
+  { unfold eliminator_header in header.
+    destruct shape as [|def rest]; [discriminate header|].
+    destruct (structural_domain def.(rarg) def.(dtype)) as [domain|];
+      [|discriminate header].
+    destruct domain; cbn beta iota zeta in header; try discriminate header.
+    match type of header with
+    | context [lookup_env Σ.1 ?owner] =>
+      destruct (lookup_env Σ.1 owner) as [[constant|block]|] eqn:lookup; try discriminate
+    end.
+    destruct (nth_error (ind_bodies (guard_block_skeleton block)) 0) as [component|];
+      [destruct component.(ind_kelim)|]; try discriminate.
+    repeat match type of header with
+    | context [let '(_, _) := ?pair in _] => destruct pair
+    end.
+    match type of header with
+    | context [eliminator_sort ?width def] =>
+      destruct (eliminator_sort width def)
+    end; inversion header; subst; exact lookup. }
+  have regeneration := gen_elim_block_skeleton _ _ _ _ _ built.
+  destruct (gen_elim_block (guard_block_skeleton mib) kn u s) as [erased|] eqn:generated.
+  2: { exfalso. destruct regeneration as [? [impossible _]]. discriminate. }
+  have same : map skeleton_def raw = map skeleton_def erased.
+  { destruct regeneration as [? [[= <-] same]]. exact same. }
+  exists kn, mib, u, s, erased, raw.
+  split; [exact found|]. split; [exact generated|]. split; [|exact (sorts, (built, model_ok))].
+  apply eqb_eq. change (eqb_term (nl (tFix shape 0))
+    (nl (tFix (map skeleton_def erased) 0)) = true).
+  now rw -same.
 Qed.
 
 Lemma check_fix_generated_layout_with_sorts (Σ : global_env_ext) Γ defs :
@@ -369,81 +332,35 @@ Proof.
   now exists kn, mib, u, s, generated.
 Qed.
 
-Lemma check_eliminator_shape_environment_reannotation Σ Σ' defs :
-  guard_annotation_lookup_agreement Σ Σ' ->
-  check_eliminator_shape Σ defs -> check_eliminator_shape Σ' defs.
-Proof.
-  intros agreement.
-  unfold check_eliminator_shape.
-  destruct (map skeleton_def defs) as [|fi rest]; [done|].
-  destruct (closedn 0 (tFix (fi :: rest) 0)); [|done].
-  unfold check_eliminator_layout, expected_eliminator_layout.
-  destruct (structural_domain fi.(rarg) fi.(dtype)) as [domain|]; [|done].
-  destruct domain; try done.
-  match goal with
-  | |- context [lookup_env Σ ?kn] =>
-      destruct (lookup_env Σ kn) as [decl|] eqn:found; [|done]
-  end.
-  destruct decl as [cb|mib]; [done|].
-  destruct (agreement _ _ found) as [decl [lookup same]].
-  destruct decl as [cb|mib']; [discriminate|].
-  have same_block : guard_block_skeleton mib = guard_block_skeleton mib'.
-  { exact (f_equal (fun d => match d with InductiveDecl body => body | _ => mib end) same). }
-  now rw lookup -same_block.
-Qed.
-
-Lemma check_block_result_sorts_environment_reannotation Σ Σ' defs :
-  guard_annotation_lookup_agreement Σ Σ' ->
-  check_block_result_sorts Σ defs -> check_block_result_sorts Σ' defs.
-Proof.
-  intros agreement.
-  unfold check_block_result_sorts.
-  destruct defs as [|fi remaining]; [done|].
-  destruct (structural_domain _ _) as [domain|]; [|done].
-  destruct domain; try done.
-  match goal with
-  | |- context [lookup_env Σ ?kn] =>
-      destruct (lookup_env Σ kn) as [decl|] eqn:found; [|done]
-  end.
-  destruct decl as [cb|mib]; [done|].
-  destruct (agreement _ _ found) as [decl [lookup same]].
-  destruct decl as [cb|mib']; [discriminate|].
-  have same_block : guard_block_skeleton mib = guard_block_skeleton mib'.
-  { exact (f_equal (fun d => match d with InductiveDecl body => body | _ => mib end) same). }
-  now rw lookup -same_block.
-Qed.
-
 Lemma check_fix_extends (Σ Σ' : global_env_ext) Γ defs :
   lookup_agree Σ.1 Σ'.1 ->
   UnivConstraintSet.Subset (global_ext_constraints Σ) (global_ext_constraints Σ') ->
   check_fix Σ Γ defs -> check_fix Σ' Γ defs.
 Proof.
   intros [_ lookup _ _] constraints.
-  have agreement : guard_annotation_lookup_agreement Σ.1 Σ'.1.
-  { intros kn decl found. exists decl. split; [now apply lookup|reflexivity]. }
-  move/andP => [/andP [shape sorts] model]. apply/andP. split.
-  - apply/andP. split.
-    + exact (check_eliminator_shape_environment_reannotation _ _ _ agreement shape).
-    + exact (check_block_result_sorts_environment_reannotation _ _ _ agreement sorts).
-  - move: model. unfold check_model_layout, expected_model_eliminator.
-    destruct defs as [|def defs]; [done|].
-    destruct (structural_domain _ _) as [domain|]; [|done].
-    destruct domain; try done.
+  unfold check_fix.
+  set shape := map skeleton_def defs.
+  have header : forall recovered, eliminator_header Σ.1 shape = Some recovered ->
+    eliminator_header Σ'.1 shape = Some recovered.
+  { intro recovered. unfold eliminator_header. destruct shape as [|def rest]; [discriminate|].
+    destruct (structural_domain def.(rarg) def.(dtype)) as [domain|]; [|discriminate].
+    destruct domain; try discriminate.
     match goal with
     | |- context [lookup_env Σ.1 ?kn] =>
-      destruct (lookup_env Σ.1 kn) as [decl|] eqn:found; [|done]
+        destruct (lookup_env Σ.1 kn) as [decl|] eqn:found; [|discriminate]
     end.
-    rw (lookup _ _ found).
-    repeat match goal with
-    | |- context [match ?r with Some _ => _ | None => _ end] =>
-      destruct r
-    end; try done.
-    intros checked. apply All2_forallb2. apply forallb2_All2 in checked.
-    eapply All2_impl; [exact checked|].
-    intros d c. apply check_component_model_view_transport.
-    intros s s' equality. apply equal_model_bound_spec.
-    eapply eq_sort_subset; [exact constraints|].
-    now apply equal_model_bound_spec in equality.
+    now rw (lookup _ _ found). }
+  destruct (closedn 0 (tFix shape 0)); cbn [andb]; [|done].
+  destruct (eliminator_header Σ.1 shape) as [[[[mib kn] u] s]|] eqn:recovered; [|done].
+  rw (header _ eq_refl).
+  destruct (gen_elim_block mib kn u s) as [canonical|]; [|done].
+  move/andP => [syntax model]. apply/andP; split; [exact syntax|].
+  apply All2_forallb2. apply forallb2_All2 in model.
+  eapply All2_impl; [exact model|].
+  intros d c. apply check_component_model_view_transport.
+  intros s1 s2 equality. apply equal_model_bound_spec.
+  eapply eq_sort_subset; [exact constraints|].
+  now apply equal_model_bound_spec in equality.
 Qed.
 
 Lemma check_fix_context Σ Γ Γ' defs :
@@ -458,12 +375,10 @@ Proof. constructor; intros; reflexivity. Qed.
 Lemma check_fix_remove_arities (Σ : global_env_ext) kn md Γ defs :
   check_fix (arities_env Σ kn md) Γ defs -> check_fix Σ Γ defs.
 Proof.
-  unfold check_fix, check_eliminator_shape, check_block_result_sorts.
+  unfold check_fix, eliminator_header.
   destruct defs as [|def defs]; [done|].
   cbn [map].
   destruct (closedn 0 (tFix (skeleton_def def :: map skeleton_def defs) 0)); [|done].
-  unfold check_eliminator_layout, expected_eliminator_layout,
-    check_model_layout, expected_model_eliminator.
   destruct (structural_domain (skeleton_def def).(rarg) (skeleton_def def).(dtype))
     as [domain|]; [|done].
   destruct domain; try done.
@@ -873,7 +788,7 @@ Lemma check_fix_upto_names Σ Γ defs defs' focus :
   upto_names (tFix defs focus) (tFix defs' focus) ->
   check_fix Σ Γ defs = check_fix Σ Γ defs'.
 Proof.
-  intros named. unfold check_fix.
+  intros named. rewrite !check_fix_specification.
   rw (check_eliminator_shape_and_sorts_upto_names _ _ _ _ named).
   unfold check_model_layout. rw (expected_model_eliminator_upto_names _ _ _ _ named).
   destruct (expected_model_eliminator Σ.1 defs') as [canonical|]; [|reflexivity].
@@ -1221,6 +1136,7 @@ Qed.
 Lemma check_fix_inst Σ Γ Γ' defs σ :
   check_fix Σ Γ defs -> check_fix Σ Γ' (inst_mfix defs σ).
 Proof.
+  rewrite !check_fix_specification.
   move/andP => [syntax model]. apply/andP. split.
   - exact (check_eliminator_shape_and_sorts_inst _ _ _ syntax).
   - move/andP: syntax => [shape _].
@@ -1402,6 +1318,7 @@ Lemma check_fix_subst_instance {cf : checker_flags}
   check_fix (Σ.1, univs) (subst_instance v Γ) (subst_instance_mfix defs v).
 Proof.
   intros valid.
+  rewrite !check_fix_specification.
   move/andP => [syntax model]. apply/andP. split.
   - exact (check_eliminator_shape_and_sorts_subst_instance _ _ _ syntax).
   - change (check_model_layout (Σ.1, univs) (subst_instance_mfix defs v) = true).

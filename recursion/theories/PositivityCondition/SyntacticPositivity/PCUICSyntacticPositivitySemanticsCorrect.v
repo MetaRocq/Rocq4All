@@ -151,34 +151,6 @@ Section Positive.
   Lemma no_block_occ_noocc Γ t : is_true (no_block_occ kn Γ t) -> no_ind_occ kn t.
   Proof. unfold no_block_occ. intros h. rtoProp. assumption. Qed.
 
-  (** A strictly positive argument type grows with the family. *)
-  Lemma pos_arg_mono mdecl Γ t :
-    positive_field_certificate kn mdecl Γ t ->
-    forall R R', fam_le R R' -> forall v γ, interp (gfam R) v γ t ⊂ interp (gfam R') v γ t.
-  Proof.
-    induction 1 as [Γ ty hty|Γ l ind idecl hl hall hat|Γ na s b ty ty' T _ IH|Γ na sA sB ty ty' hty _ IH];
-      intros R R' hR v γ x hx.
-    - refine (transpS (fun X => x ∈ X) (interp_gfam_noocc R R' v γ ty _) hx).
-      exact hty.
-    - destruct hat as [hkn _]. cbn in hx |- *. rw hkn eqb_refl in hx |- *.
-      apply (fib_mono R R' _ _ hR).
-      refine (transpS (fun a => x ∈ fib R _ a) (map_interp_gfam_noocc R R' v γ l _) hx).
-      eapply All_impl; [exact hall|]. intros t ht. exact ht.
-    - cbn in hx |- *.
-      refine (transpS (fun X => x ∈ X) (interp_subst0 _ _ _ _ _) _).
-      apply (IH R R' hR v γ).
-      exact (transpS (fun X => x ∈ X) (sym (interp_subst0 _ _ _ _ _)) hx).
-    - have hA := interp_gfam_noocc R R' v γ ty hty.
-      cbn in hx |- *. destruct (Sort.is_propositional sB).
-      + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split; [exact h1|].
-        intros a ha. apply (IH R R' hR v (scons a γ)).
-        exact (h2 a (transpS (fun X => a ∈ X) (sym hA) ha)).
-      + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split.
-        * exact (transpS (fun X => x ∈ X ⇒ 𝕍 _) hA h1).
-        * intros a ha. have ha' := transpS (fun X => a ∈ X) (sym hA) ha.
-          refine (transpS (fun X => setAppArr X (𝕍 _) x a ∈ _) hA _).
-          exact (IH R R' hR v (scons a γ) _ (h2 a ha')).
-  Qed.
 End Positive.
 
 (** ** Positivity of a telescope
@@ -229,33 +201,6 @@ Section PosSem.
         rw -{1}hl. exact (tenv_shift g v _ E bs _).
   Qed.
 
-  Lemma constructor_telescope_certificate_mono T t :
-    constructor_telescope_certificate kn mdecl i T t -> forall ind u l, t = tInd ind u l ->
-    forall R R', fam_le R R' -> forall v γ bs,
-      (tsat (gfam g0 kn bnd R) v T γ bs -> tsat (gfam g0 kn bnd R') v T γ bs) ∧
-      map (interp (gfam g0 kn bnd R) v (tenv (gfam g0 kn bnd R) v T γ bs)) l ≡
-      map (interp (gfam g0 kn bnd R') v (tenv (gfam g0 kn bnd R') v T γ bs)) l.
-  Proof.
-    induction 1 as [Σ0 Γ t hp|Γ d T t hb ha _ IH|d b T t hb free _ IH];
-      intros ind u l -> R R' hR v γ bs.
-    - split; [easy|]. cbn.
-      have hl := hp ind u l eq_refl.
-      apply map_interp_gfam_noocc.
-      eapply All_impl; [exact hl|]. intros t ht. exact (no_block_occ_noocc _ _ _ (MRSquash.unbox ht)).
-    - cbn. rw hb. destruct (IH ind u l eq_refl R R' hR v (scons (hd ∅ bs) γ) (tl bs)) as [h1 h2].
-      split; [|exact h2]. intros [hx hs]. split; [|exact (h1 hs)].
-      exact (pos_arg_mono g0 kn bnd mdecl Γ _ ha R R' hR v γ _ hx).
-    - cbn. rw hb.
-      destruct (IH ind u (map (subst [b] #|T|) l) eq_refl R R' hR v γ bs) as [h1 h2]. split.
-      + intros h. apply (tsat_subst_tel _ v b T γ bs).
-        apply h1. apply (tsat_subst_tel _ v b T γ bs). exact h.
-      + assert (hc : forall g, map (interp g v (tenv g v (subst_telescope [b] 0 T) γ bs))
-                                 (map (subst [b] #|T|) l) ≡
-                            map (interp g v (tenv g v T (scons (interp g v γ b) γ) bs)) l).
-        { intros g. rw map_map. clear h1 h2 IH. induction l as [|t l IHl]; [reflexivity|].
-          exact (fequal2 (fun x y => x :: y) (interp_subst_tel_concl _ _ _ _ _ _ _) IHl). }
-        exact (trans (sym (hc _)) (trans h2 (hc _))).
-  Qed.
 End PosSem.
 
 (** ** Two interpretations of a block
@@ -545,74 +490,6 @@ Proof.
 Qed.
 
 End SyntacticPositivityRecursive.
-
-(** * WellFounded correctness *)
-
-(** Well-foundedness of the child relation of the current plain inductive
-    construction. The shared fixpoint solution lemmas do not depend on it. *)
-Module SyntacticPositivityWellFounded (Import Z : IZFU).
-Include SyntacticPositivityRecursive Z.
-Import L.
-Set Default Goal Selector "!".
-
-(** ** Induction on the values of a block
-
-    The children of a value [x] of a block's [j]-th type are the values
-    that every family [R] holds of when [x] is built from [R]'s values: the
-    values of its recursive arguments, at the tuples of their domains.  On
-    the least fixed point, they are well founded. *)
-
-Definition bnode : Set := (nat * list ZFSet * ZFSet)%type.
-
-Section BlockWf.
-  Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body).
-  Context (hg0 : genv_ok g0).
-  Context (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
-  Context (hpar : forall R R' w, tagree (gV g0 kn mdecl R) w (gV g0 kn mdecl R') w (ptel mdecl)).
-  Context (hpos : forall j idecl k cdecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
-    nth_error idecl.(ind_ctors) k = Some cdecl ->
-    constructor_telescope_certificate kn mdecl j (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl j cdecl)).
-
-  Definition bchild (w : valuation) (c t : bnode) : SProp :=
-    let '(j', a', x') := c in
-    let '(j, a, x) := t in
-    match nth_error mdecl.(ind_bodies) j with
-    | Some idecl => forall R : vfam, vfam_inv R ->
-        x ∈ ind_sem_v (gV g0 kn mdecl R) mdecl idecl w a -> R w j' a' x'
-    | None => TrueS
-    end.
-
-  Definition bL (w : valuation) (t : bnode) : SProp :=
-    let '(j, a, x) := t in block_lfp g0 kn mdecl w j a x.
-
-  Lemma block_wf_ind w (P : bnode -> SProp) :
-    (forall t, bL w t -> (forall c, bchild w c t -> P c) -> P t) -> forall t, bL w t -> P t.
-  Proof.
-    intros hP.
-    pose (R := fun w1 j a x => block_lfp g0 kn mdecl w1 j a x ∧ (vagree w1 w -> P (j, a, x))).
-    assert (hRi : vfam_inv R).
-    { intros w1 w2 h12 j a x [h1 h2]. split; [exact (block_lfp_inv _ _ _ w1 w2 h12 j a x h1)|].
-      intros h2w. apply h2. exact (vagree_trans'' _ _ _ h12 h2w). }
-    assert (hRl : vfam_le R (block_lfp g0 kn mdecl)) by (intros w1 j a x h; exact (fstS h)).
-    assert (hRc : vfam_le (blockΨ g0 kn mdecl R) R).
-    { intros w1 j a x h. split.
-      - apply (block_lfp_closed g0 kn mdecl hnpars hpar hpos).
-        exact (blockΨ_mono g0 kn mdecl hnpars hpar hpos R _ hRl w1 j a x h).
-      - intros hw.
-        have h1 := blockΨ_inv g0 kn mdecl hg0 R hRi w1 w hw j a x h.
-        apply hP.
-        + apply (block_lfp_closed g0 kn mdecl hnpars hpar hpos).
-          exact (blockΨ_mono g0 kn mdecl hnpars hpar hpos R _ hRl w j a x h1).
-        + intros [[j2 a2] x2] hc. cbn in hc. unfold blockΨ, Pure.blockΨ in h1.
-          destruct (nth_error (ind_bodies mdecl) j) as [idecl|]; [|destruct h1].
-          destruct h1 as [_ [_ [hx _]]].
-          exact (sndS (hc R hRi hx) (vagree_refl' w)). }
-    intros [[j a] x] hL.
-    exact (sndS (block_lfp_least g0 kn mdecl R hRi hRc w j a x hL) (vagree_refl' w)).
-  Qed.
-End BlockWf.
-
-End SyntacticPositivityWellFounded.
 
 (** * Global correctness *)
 
@@ -2174,16 +2051,6 @@ Qed.
     fixed point, since they only have to be propositions there.  This is
     what tells the values of a constructor's arguments apart. *)
 
-Lemma genv_agree_weaken (P Q : kername -> bool) g1 g2 :
-  (forall c, Q c -> P c) -> genv_agree P g1 g2 -> genv_agree Q g1 g2.
-Proof.
-  intros hqp [hc [hi [hk hb]]]. split; [|split; [|split]]; intros *; intros h.
-  - exact (hc _ _ _ (hqp _ h)).
-  - exact (hi _ _ _ _ (hqp _ h)).
-  - exact (hk _ _ _ _ _ (hqp _ h)).
-  - exact (hb _ _ _ _ _ _ (hqp _ h)).
-Qed.
-
 Lemma gV_agree_rest' univs retro kn m m' rest R :
   fresh_global kn rest ->
   genv_agree (declared_name (mk_global_env univs rest retro))
@@ -2690,9 +2557,6 @@ Qed.
 Lemma noocc_substs kn t t' : substs_of kn t t' -> no_ind_occ kn t' -> no_ind_occ kn t.
 Proof. induction 1 as [t|s k t t' free _ IH]; intros h; [exact h|]. exact (no_ind_occ_subst_rev _ _ _ _ (IH h)). Qed.
 
-Lemma pshape_substs kn t t' : substs_of kn t t' -> pshape t -> pshape t'.
-Proof. induction 1 as [t|s k t t' free _ IH]; intros h; [exact h|]. exact (IH (pshape_subst _ _ _ h)). Qed.
-
 Lemma prod_shape_substs kn t t' :
   substs_of kn t t' -> recursive_spine_shape kn t -> recursive_spine_shape kn t'.
 Proof.
@@ -3072,15 +2936,6 @@ Qed.
 Definition rtypes (kn : kername) (nb : nat) (T : list context_decl) : Prop :=
   Forall (fun d => d.(decl_body) = None -> no_ind_occ kn d.(decl_type) = false -> rtype kn nb d.(decl_type)) T.
 
-Lemma rec_args_rtypes kn mdecl recs T :
-  rec_args_strong kn mdecl recs T -> rtypes kn #|mdecl.(ind_bodies)| T.
-Proof.
-  induction T as [|d T IH] in recs |- *; intros h; constructor.
-  - destruct (rec_args_cons _ _ _ _ _ h) as [_ [_ [h3 _]]].
-    intros hb hno. rw hb in h3. exact (rec_concl_rtype _ _ _ (h3 hno)).
-  - destruct (rec_args_cons _ _ _ _ _ h) as [_ [_ [_ h4]]]. exact (IH _ h4).
-Qed.
-
 (** The types of the recursive arguments are products ending in one of the
     block's types at the instance [u0], with arguments free of the block. *)
 Definition ptypes (kn : kername) (nb : nat) (u0 : Instance.t) (T : list context_decl) : Prop :=
@@ -3294,12 +3149,6 @@ Lemma QT_incl n n' nb t E : 𝕍 n ⊂ 𝕍 n' -> QT n nb t E -> QT n' nb t E.
 Proof.
   intros hn [h1 h2]. split; [exact (hn _ h1)|]. intros hr. destruct (h2 hr) as [h3 h4].
   split; [exact h3|exact (dsmall_incl _ _ _ _ _ _ hn h4)].
-Qed.
-
-Lemma QTf_incl n n' nb u0 (Fit Fit' : nat -> list ZFSet -> SProp) t E :
-  𝕍 n ⊂ 𝕍 n' -> (forall j al, Fit j al -> Fit' j al) -> QTf n nb u0 Fit t E -> QTf n' nb u0 Fit' t E.
-Proof.
-  intros hn hF [h1 h2]. split; [exact (QT_incl _ _ _ _ _ hn h1)|]. intros hps e he. exact (hF _ _ (h2 hps e he)).
 Qed.
 
 Lemma merge_small n nb T γ bs h q :
@@ -3538,13 +3387,6 @@ Definition kctor (mdecl : mutual_inductive_body) (c : nat) : option constructor_
   | Some idecl => nth_error idecl.(ind_ctors) (c mod kbound mdecl)
   | None => None
   end.
-
-Lemma kctor_spec mdecl c cdecl : kctor mdecl c = Some cdecl ->
-  exists idecl, nth_error mdecl.(ind_bodies) (c / kbound mdecl) = Some idecl /\
-                nth_error idecl.(ind_ctors) (c mod kbound mdecl) = Some cdecl.
-Proof.
-  unfold kctor. destruct nth_error as [idecl|]; [|discriminate]. intros h. now exists idecl.
-Qed.
 
 Lemma kctor_of mdecl j idecl k cdecl :
   nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
@@ -4332,17 +4174,6 @@ Fixpoint tagreeA g1 v1 g2 v2 (T : list context_decl) : SProp :=
     end
   end.
 
-Lemma tenv_agreeA g1 v1 g2 v2 T γ γ' bs :
-  tagreeA g1 v1 g2 v2 T -> (forall i, γ i ≡ γ' i) ->
-  forall i, tenv g1 v1 T γ bs i ≡ tenv g2 v2 T γ' bs i.
-Proof.
-  induction T as [|d T IH] in γ, γ', bs |- *; cbn; [intros _ e; exact e|].
-  destruct (decl_body d) as [b|].
-  - intros [hb ha] e. apply IH; [exact ha|]. apply scons_ext; [|exact e].
-    exact (trans (hb γ) (interp_ext _ _ _ _ _ e)).
-  - intros [_ ha] e. apply IH; [exact ha|]. apply scons_ext; [reflexivity|exact e].
-Qed.
-
 Lemma tsmall_agreeA g1 v1 g2 v2 n T γ γ' :
   tagreeA g1 v1 g2 v2 T -> (forall i, γ i ≡ γ' i) ->
   tsmall g1 v1 n T γ -> tsmall g2 v2 n T γ'.
@@ -4932,9 +4763,6 @@ Proof.
   induction decls as [|[kn [cb|mib]] rest IH]; cbn; [exact id| |exact IH].
   intros [valid rest_valid]. split; [exact valid|exact (IH rest_valid)].
 Qed.
-
-Lemma axioms_ok_tail P kn d rest : axioms_ok P ((kn, d) :: rest) -> axioms_ok P rest.
-Proof. destruct d; cbn; [intros [_ h]; exact h|exact id]. Qed.
 
 Lemma safe_axioms_ok em ac decls :
   safe_axioms_decls em ac decls -> axioms_ok (fun rest T => safe_axiom_type em ac rest T) decls.

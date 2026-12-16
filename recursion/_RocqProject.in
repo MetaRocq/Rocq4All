@@ -19,6 +19,7 @@ theories/PositivityCondition/SyntacticPositivity/TemplateSyntacticPositivitySafe
 theories/Specification/EliminatorSpecification.v
 theories/GuardCondition/ElimGuard/PCUICFixElimGuard.v
 theories/GuardCondition/ElimGuard/PCUICFixElimGuardUniverses.v
+theories/GuardCondition/ElimGuard/PCUICFixElimGuardRegeneration.v
 theories/GuardCondition/ElimGuard/PCUICFixElimGuardCorrect.v
 theories/GuardCondition/ElimGuard/PCUICFixElimGuardEliminators.v
 theories/GuardCondition/ElimGuard/PCUICFixElimGuardSemantics.v

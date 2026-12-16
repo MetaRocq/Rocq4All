@@ -575,66 +575,6 @@ Definition inductive_model_induction (operations : InductiveModelOperations)
     forall j args x, x ∈ g.(g_ind) (mkInd kn j) u v args -> P j args x.
 
 
-(** ** Pointwise equal global interpretations *)
-
-Definition genv_eq (g g' : genv) : SProp :=
-  (forall c u v, g.(g_const) c u v ≡ g'.(g_const) c u v) ∧
-  (forall ind u v args, g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args) ∧
-  (forall ind k u v args, g.(g_ctor) ind k u v args ≡ g'.(g_ctor) ind k u v args) ∧
-  (forall ind k u v pv cv, g.(g_branch) ind k u v pv cv ≡ g'.(g_branch) ind k u v pv cv).
-
-Lemma map_interp_box g g' v γ l :
-  All (fun t => Box (forall γ, interp g v γ t ≡ interp g' v γ t)) l ->
-  map (interp g v γ) l ≡ map (interp g' v γ) l.
-Proof.
-  induction 1 as [|t l [h] _ IH]; [reflexivity|].
-  exact (fequal2 (fun x y => x :: y) (h γ) IH).
-Qed.
-
-Lemma interp_genv_eq_box g g' v t : genv_eq g g' -> Box (forall γ, interp g v γ t ≡ interp g' v γ t).
-Proof.
-  intros hg.
-  induction t using term_forall_list_ind; constructor; intros γ;
-    destruct hg as [hc [hi [hk hb]]]; cbn in *; try reflexivity.
-  - destruct IHt1 as [IHt1], IHt2 as [IHt2].
-    destruct Sort.is_propositional.
-    + apply propPi_ext; [now apply IHt1|intros a _; now apply IHt2].
-    + apply setPi_ext; [now apply IHt1|intros a _; now apply IHt2].
-  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
-    destruct Sort.is_propositional; [reflexivity|].
-    apply lam_ext; [now apply IHt1|intros a _; now apply IHt3].
-  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
-    refine (trans (IHt3 _) _). apply interp_ext.
-    intros [|j0]; [now apply IHt1|reflexivity].
-  - destruct IHt3 as [IHt3], IHt4 as [IHt4].
-    destruct Sort.is_propositional; [reflexivity|].
-    exact (fequal2 app (IHt3 γ) (IHt4 γ)).
-  - now apply hc.
-  - refine (trans (fequal (g_ind g i u v) _) (hi i u v _)).
-    apply map_interp_box. exact X.
-  - refine (trans (fequal (g_ctor g i n u v) _) (hk i n u v _)).
-    apply map_interp_box. exact X.
-  - destruct X as [hpars _]. destruct IHt as [IHt].
-    destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
-            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (interp g' v γ t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
-    + apply map_interp_box. exact hpars.
-    + now apply IHt.
-    + unfold case_val. apply fequal. apply mapi_eqS. solve_all.
-      match goal with hb : Box _ |- _ => destruct hb as [h] end.
-      constructor. intros j.
-      refine (trans (h _) _). apply interp_ext.
-      intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
-      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _)).
-  - destruct IHt as [IHt].
-    destruct Sort.is_propositional; [reflexivity|].
-    exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ)).
-  - apply fix_val_ext.
-    + apply map_eqS. eapply All_impl; [exact X|]. intros d [[h] _]. constructor. apply h.
-    + apply nth_map_fun_ext. eapply All_impl; [exact X|]. intros d [_ [h]]. constructor. intros vals. apply h.
-Qed.
-
 Lemma tagree_trans g1 v1 g2 v2 g3 v3 T :
   tagree g1 v1 g2 v2 T -> tagree g2 v2 g3 v3 T -> tagree g1 v1 g3 v3 T.
 Proof.
@@ -643,23 +583,6 @@ Proof.
   - intros [h1 [h2 h3]] [h1' [h2' h3']]. split; [intros γ; exact (trans (h1 γ) (h1' γ))|].
     split; [intros γ; exact (trans (h2 γ) (h2' γ))|exact (IH h3 h3')].
   - intros [h1 h3] [h1' h3']. split; [intros γ; exact (trans (h1 γ) (h1' γ))|exact (IH h3 h3')].
-Qed.
-
-Lemma tagree_genv_eq g g' v T : genv_eq g g' -> tagree g v g' v T.
-Proof.
-  intros hg. induction T as [|d T IH]; cbn; [exact ttS|].
-  split; [intros γ; destruct (interp_genv_eq_box g g' v (decl_type d) hg) as [h]; exact (h γ)|].
-  destruct (decl_body d) as [b|]; [|exact IH].
-  split; [intros γ; destruct (interp_genv_eq_box g g' v b hg) as [h]; exact (h γ)|exact IH].
-Qed.
-
-Lemma ind_agree_genv_eq g g' v mdecl idecl : genv_eq g g' -> ind_agree g v g' v mdecl idecl.
-Proof.
-  intros hg. split; [exact (tagree_genv_eq _ _ _ _ hg)|].
-  intros k cdecl _. split; [exact (tagree_genv_eq _ _ _ _ hg)|].
-  intros γ. induction (cstr_indices cdecl) as [|t l IH]; [reflexivity|].
-  destruct (interp_genv_eq_box g g' v t hg) as [h].
-  exact (fequal2 (fun x y => x :: y) (h γ) IH).
 Qed.
 
 (** ** An inductive type at a valuation *)

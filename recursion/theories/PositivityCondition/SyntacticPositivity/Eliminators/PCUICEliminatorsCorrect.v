@@ -5755,78 +5755,10 @@ Proof.
     symmetry. apply eliminator_argument_context_arguments.
 Qed.
 
-Lemma apply_return_type_result kn u mib s uniform nonuniform ctors prefix i component ret
-    position d params indices value call hyp :
-  let preds := P.make_pred_context kn u mib s uniform nonuniform in
-  let outer := ctors ++ preds ++ uniform in
-  let Γ := prefix ++ outer in
-  nth_error mib.(ind_bodies) i = Some component ->
-  P.make_return_type kn u i component s uniform nonuniform #|mib.(ind_bodies)| #|ctors| outer = Some ret ->
-  nth_error Γ position = Some d -> d.(decl_sort) = ret.2 ->
-  lift0 (S position) d.(decl_type) = lift0 #|prefix| ret.1 ->
-  P.apply_rel Γ position (params ++ indices ++ [value]) = Some call ->
-  P.make_pred Γ (#|prefix| + #|ctors| + (#|mib.(ind_bodies)| - S i)) params indices value = Some hyp ->
-  (call.(P.generated_type) = hyp.(P.generated_value)) /\ (call.(P.generated_sort) = s).
-Proof.
-  intros preds outer Γ selected returned found dsort dtype applied motive.
-  set (Δ := P.make_return_context kn u i component uniform nonuniform (#|mib.(ind_bodies)| + #|ctors|)).
-  destruct (make_return_type_lift_decompose kn u i component s uniform nonuniform
-    #|mib.(ind_bodies)| #|ctors| outer ret #|prefix| returned)
-    as [raw [raw_generated [shape decomposed]]]. fold Δ in raw_generated, shape, decomposed.
-  unfold P.apply_rel in applied. rw found dsort dtype decomposed in applied.
-  destruct (apply_telescope_spine _ _ _ _ _ _ _ applied) as [sub [made [_ result]]].
-  pose proof (apply_telescope_sort _ _ _ _ _ _ _ applied) as sorted.
-  split; [|exact sorted]. rw result.
-  pose proof (make_context_subst_spec _ _ _ made) as substituted.
-  rw List.rev_involutive in substituted.
-  pose proof (context_subst_length substituted) as sub_size.
-  rw lift_context_length in sub_size.
-  have raw_spine := return_expression_spine kn u mib s uniform nonuniform ctors
-    i component raw selected raw_generated.
-  fold Δ in raw_spine.
-  rw raw_spine.
-  assert (arguments_lift : to_extended_list (lift_context #|prefix| 0 Δ) = to_extended_list Δ).
-  { unfold to_extended_list. rw -!context_arguments_extended context_arguments_lift.
-    reflexivity. }
-  rw -arguments_lift sub_size.
-  pose proof (substitute_lifted_canonical_spine sub #|prefix|
-    (lift_context #|prefix| 0 Δ)
-    (eliminator_argument_context kn u i component uniform nonuniform
-      (#|ctors| + #|mib.(ind_bodies)|) nAnon)
-    (#|ctors| + (#|mib.(ind_bodies)| - S i)) s (params ++ indices ++ [value])
-    (eq_sym (context_subst_length substituted)) substituted) as simplified.
-  rw simplified eliminator_argument_context_lift.
-  pose proof (make_pred_spine kn u mib s uniform nonuniform (prefix ++ ctors)
-    i component params indices value hyp selected) as target.
-  cbn beta zeta in target. rw length_app -!app_assoc in target.
-  specialize (target motive). rw target.
-  f_equal; [f_equal; lia|]. f_equal. f_equal. lia.
-Qed.
-
 End Instantiation.
 
 Module Export RecursiveCalls.
 (** Typing recursive calls at their generated return types. *)
-
-Lemma inductive_spine_complete {cf : checker_flags} {gc : GuardChecker}
-    {gcc : GuardCheckerCorrect} (Σ : global_env_ext) kn u i component uniform nonuniform prefix args value name :
-  let Γ := prefix ++ uniform in
-  let suffix := P.get_indices u component ++ nonuniform in
-  wf Σ -> wf_local Σ Γ -> wf_local Σ (suffix ++ uniform) -> assumption_context suffix ->
-  firstn (context_assumptions uniform) args = P.context_arguments uniform #|prefix| ->
-  ctx_inst (typing Σ) Γ args (List.rev (suffix ++ uniform)) ->
-  typing Σ Γ value (tInd (mkInd kn i) u args) ->
-  ctx_inst (typing Σ) Γ (skipn (context_assumptions uniform) args ++ [value])
-    (List.rev (eliminator_argument_context kn u i component uniform nonuniform #|prefix| name)).
-Proof.
-  intros Γ suffix wfΣ local telescope assumptions parameters spine typed.
-  pose proof (ctx_inst_uniform_arguments Σ uniform suffix prefix args
-    wfΣ telescope local assumptions parameters spine) as remaining.
-
-  eapply eliminator_argument_spine; [exact remaining|].
-  rw -(firstn_skipn (context_assumptions uniform) args) parameters in typed.
-  exact typed.
-Qed.
 
 (** A shared telescope without lets contributes its variables unchanged. *)
 Lemma ctx_inst_renaming {cf : checker_flags} {gc : GuardChecker}
@@ -6333,24 +6265,6 @@ Proof.
   now rw eliminator_argument_context_lift Nat.add_0_r.
 Qed.
 
-Lemma lift_motive_spine kn u i component s uniform nonuniform extra n k position args :
-  k <= extra -> k <= position ->
-  lift n k
-    (mkApps (tRel position)
-      (app_spine (eliminator_argument_context kn u i component uniform nonuniform extra nAnon)
-        (Sort.super s) (tSort s) args)) =
-  mkApps (tRel (n + position))
-    (app_spine (eliminator_argument_context kn u i component uniform nonuniform (n + extra) nAnon)
-      (Sort.super s) (tSort s) (map (lift n k) args)).
-Proof.
-  intros above position_above.
-  rw lift_rename rename_mkApps rename_app_spine rename_context_lift_context
-    (eliminator_argument_context_lift_under kn u i component uniform nonuniform extra n k above).
-  cbn [rename]. unfold lift_renaming.
-  destruct (Nat.leb_spec k position); [|lia].
-  f_equal. f_equal. apply map_ext. intro t. symmetry. apply lift_rename.
-Qed.
-
 End Definitions.
 
 Module Export CaseViews.
@@ -6381,33 +6295,6 @@ Proof.
     destruct (P.make_pred ctx pos pars inds value) as [result|] eqn:result_made
   end; [|discriminate].
   injection generated as <-. exists result. split; [reflexivity|]. split; reflexivity.
-Qed.
-
-Lemma make_pred_lift kn u mib s uniform nonuniform prefix prefix' i component
-    params indices value out params' indices' value' out' n k :
-  nth_error mib.(ind_bodies) i = Some component ->
-  #|prefix'| = n + #|prefix| -> k <= #|prefix| ->
-  map (lift n k) (params ++ indices ++ [value]) = params' ++ indices' ++ [value'] ->
-  P.make_pred (prefix ++ P.make_pred_context kn u mib s uniform nonuniform ++ uniform)
-    (#|prefix| + (#|mib.(ind_bodies)| - S i)) params indices value = Some out ->
-  P.make_pred (prefix' ++ P.make_pred_context kn u mib s uniform nonuniform ++ uniform)
-    (#|prefix'| + (#|mib.(ind_bodies)| - S i)) params' indices' value' = Some out' ->
-  lift n k out.(P.generated_value) = out'.(P.generated_value).
-Proof.
-  intros selected size cutoff arguments generated generated'.
-  rw (make_pred_spine kn u mib s uniform nonuniform prefix i component
-    params indices value out selected generated).
-  rw (make_pred_spine kn u mib s uniform nonuniform prefix' i component
-    params' indices' value' out' selected generated').
-  rw (lift_motive_spine kn u i component s uniform nonuniform
-    (#|prefix| + #|mib.(ind_bodies)|) n k
-    (#|prefix| + (#|mib.(ind_bodies)| - S i)) _ ltac:(lia) ltac:(lia)).
-  rw arguments size.
-  replace (n + (#|prefix| + #|mib.(ind_bodies)|)) with
-    (n + #|prefix| + #|mib.(ind_bodies)|) by lia.
-  replace (n + (#|prefix| + (#|mib.(ind_bodies)| - S i))) with
-    (n + #|prefix| + (#|mib.(ind_bodies)| - S i)) by lia.
-  reflexivity.
 Qed.
 
 Lemma make_case_return_product kn u mib s uniform nonuniform ctors F i component ty out :
@@ -6887,25 +6774,6 @@ Proof.
   unfold forget_types in names. rw names. constructor; [reflexivity|].
   unfold forget_types. generalize component.(ind_indices) as indexContext. intro indexContext.
   induction indexContext; constructor; auto.
-Qed.
-
-Lemma split_indices_assumptions {cf : checker_flags} {gc : GuardChecker}
-    Σ kn mib u uniform nonuniform i component :
-  on_inductive (lift_typing typing) Σ kn mib ->
-  parameters_without_lets (PCUICUniformParameters.count_uniform_parameters kn mib) (List.rev mib.(ind_params)) = true ->
-  indices_without_lets mib = true ->
-    P.get_params_sep (PCUICUniformParameters.count_uniform_parameters kn mib) mib u =
-    (uniform, nonuniform) ->
-  nth_error mib.(ind_bodies) i = Some component ->
-  assumption_context (P.get_indices u component ++ nonuniform).
-Proof.
-  intros formed source_parameter_lets source_index_lets split selected. apply assumption_context_of_boolean.
-  unfold P.get_indices. rw assumption_context_app assumption_context_instance.
-  destruct (get_params_sep_shape _ _ _ _ _ (local_parameter_count formed)
-    (source_parameter_lets) split) as [nonuniform_assumptions _].
-  rw nonuniform_assumptions andb_true_r.
-  exact (indices_without_lets_component _ _ (source_index_lets)
-    selected).
 Qed.
 
 Lemma generated_case_view kn u mib s i component uniform nonuniform nctors shared Γ out :
@@ -10930,7 +10798,8 @@ Theorem eliminator_body_checks_with_guard {cf : checker_flags} {gc : GuardChecke
   wf_sort Σ s ->
   forallb (fun component => is_allowed_ind_elimination component.(ind_kelim) s)
     mib.(ind_bodies) = true ->
-  (forall defs, body = tFix defs ind.(inductive_ind) -> fix_guard Σ [] defs) ->
+  (forall defs, body = tFix defs ind.(inductive_ind) ->
+    closedn 0 (tFix defs 0) -> fix_guard Σ [] defs) ->
   (forall defs, body = tFix defs ind.(inductive_ind) ->
     All (on_obligation (typing Σ) []) (guard_obligations Σ defs)) ->
   P.gen_elim_type mib ind u s = Some ty ->
@@ -10974,8 +10843,17 @@ Proof.
     - exact (onNpars formed).
     - exact (elimination_permissions_completed mib s permitted).
     - now rw -body_eq. }
+  have closed : closedn 0 (tFix defs 0).
+  { cbn [closedn]. apply All_forallb, forall_nth_error_All.
+    intros i d found.
+    destruct (nth_error_all found def_types) as [_ [r [type_typed _]]].
+    destruct (nth_error_all found def_bodies) as [body_typed _].
+    have type_closed := subject_closed (wfΣ := wfΣ) type_typed.
+    have body_closed := subject_closed (wfΣ := wfΣ) body_typed.
+    rw app_context_nil_l fix_context_length in body_closed.
+    unfold test_def. now rw Nat.add_0_r type_closed body_closed. }
   have typed_fix := type_Fix Σ [] defs ind.(inductive_ind) _
-    ltac:(constructor) (accepted _ body_eq) chosen def_types def_bodies
+    ltac:(constructor) (accepted _ body_eq closed) chosen def_types def_bodies
     structural (obligations _ body_eq).
   rw body_eq type_eq. exact typed_fix.
 Qed.
@@ -11008,7 +10886,7 @@ Proof.
   intros wfΣ declared formed source_parameter_lets source_index_lets source_finite source_no_eta source_recursive_instances instance sorted permitted typed generated.
   pose proof (non_eta_components _ source_no_eta) as no_eta.
   eapply eliminator_body_checks_with_guard; try eassumption.
-  - intros defs exposed.
+  - intros defs exposed closed.
     pose proof (elimination_permissions_completed mib s permitted) as completed.
     eapply (eliminator_guard_accepts syntactic_positivity_criterion P.gen_elim_term); try eassumption.
     + exact (declared_minductive_to_gen (wfΣ := wfΣ) declared).
@@ -12982,12 +12860,6 @@ Proof.
   rw (subst_app_simpl _ _ 0) List.length_rev -count.
   rw (subst_app_simpl fixed outer_values #|ctx| out).
   replace (#|ctx| + #|fixed|) with (#|fixed| + #|ctx|) by lia. reflexivity.
-Qed.
-
-Lemma generated_fix_context_assumptions s types : assumption_context (generated_fix_context s types).
-Proof.
-  apply assumption_context_of_boolean. unfold generated_fix_context. rw assumption_context_rev.
-  unfold mapi. generalize 0 at 2. induction types as [|ty types ih]; intro start; cbn; auto.
 Qed.
 
 End FixCase.
