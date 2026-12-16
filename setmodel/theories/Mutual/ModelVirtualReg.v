@@ -82,4 +82,38 @@ Proof.
 Qed.
 End VGp.
 
+(** Run 288: the container of a nested block read through its virtual
+    member, from the equation of its fibres with the least tuple [N]. *)
+Definition vnest_ccomp_reg g0 kn p1 md b (hb : md.(ind_bodies) = [b]) (hp1 : p1 < md.(ind_npars)) w n
+  (Ds : list ZFSet) (D : ZFSet) (Gp Gp' : valuation -> list ZFSet -> SProp) A B g
+  (hacc : AC.AccC n (QΦ g0 kn (vmd kn p1 md) Gp' w) A B g) (hA : A ∈ 𝕍 n)
+  (hm : AC.Maps n (QΦ g0 kn (vmd kn p1 md) Gp' w))
+  (hΦm : AC.Maps n (QΦ g0 kn md Gp w)) (hΦo : AC.Mono n (QΦ g0 kn md Gp w))
+  (hΦs : AC.TSp n (AC.mu n (QΦ g0 kn md Gp w)))
+  (hDl : #|Ds| = #|vdoms (vptype p1 md)|)
+  (hFb : forall F, AC.TSp n F -> forall l, #|l| = #|vdoms (vptype p1 md)| ->
+     appN (lamN Ds (fun l => F (enc l))) l ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1)
+  (hcl : forall X' A γ1 γ2, In A (map (fun '(_, _, A) => A) (vdoms (vptype p1 md))) ->
+     interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ1 A ≡ interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ2 A)
+  (hns : Sort.is_propositional (vsort md) = false)
+  (hDs : forall X' γ', map (fun '(_, _, A) => interp (gV g0 kn (vmd kn p1 md) (RX X')) w γ' A) (vdoms (vptype p1 md)) ≡ Ds)
+  (hGp1 : forall F, AC.TSp n F -> forall pv, #|pv| = ind_npars md -> nth p1 pv ∅ ≡ lamN Ds (fun l => F (enc l)) ->
+     Gp w pv -> Gp' w (setq p1 D pv))
+  (hGp2 : forall F, AC.TSp n F -> forall pv, #|pv| = ind_npars md -> nth p1 pv ∅ ≡ lamN Ds (fun l => F (enc l)) ->
+     Gp' w (setq p1 D pv) -> Gp w pv)
+  (ni : nat)
+  (hct : forall cdecl, In cdecl b.(ind_ctors) -> vctor_ok kn p1 md cdecl /\ #|cdecl.(cstr_indices)| = ni)
+  (C : list ZFSet -> ZFSet) (mk : (ZFSet -> ZFSet) -> list ZFSet -> list ZFSet)
+  (hC : forall F idx, AC.TSp n F ->
+     C (mk F idx) ≡ AC.mu n (QΦ g0 kn md Gp w) (AC.fcode 0 (insF p1 (lamN Ds (fun l => F (enc l))) idx))) :
+  ccomp n C mk :=
+  vnest_ccomp_of n (QΦ g0 kn (vmd kn p1 md) Gp' w) (vDom Ds) A B g hacc hA hm C mk
+    (fun idx => AC.fcode 0 (setq p1 D (insF p1 ∅ idx)))
+    (fun F idx hF =>
+      trans (hC F idx hF) (sym (vnest_heq g0 kn p1 md b hb hp1 w n F Ds D Gp Gp'
+        (fstS (vnest_inner n _ (vDom Ds) A B g F hacc hA hm hF))
+        (fstS (sndS (vnest_inner n _ (vDom Ds) A B g F hacc hA hm hF)))
+        (sndS (sndS (vnest_inner n _ (vDom Ds) A B g F hacc hA hm hF)))
+        hΦm hΦo hΦs hDl (hFb F hF) hcl hns hDs (hGp1 F hF) (hGp2 F hF) ni hct idx))).
+
 End ModelVirtualReg.
