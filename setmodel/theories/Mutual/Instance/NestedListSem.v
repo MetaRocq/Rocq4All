@@ -1092,4 +1092,31 @@ Proof.
     j hj na0 sA sB A0 B0 hsB).
 Qed.
 
+
+(** C4: the step function [H] reads the outer function [f] only through [Ysel]: the leaf value of the
+    branch selected by the scrutinee [x], in that branch's environment. *)
+Definition benv (g : genv) (v : valuation) (γ : nat -> ZFSet) (ci : case_info) (p : predicate term)
+  (f x : ZFSet) (k : nat) (br : branch term) : nat -> ZFSet :=
+  ctx_env #|br.(bcontext)|
+    (g_branch g ci.(ci_ind) k p.(puinst) v (map (interp g v (scons x (ctx_env 1 [f] γ))) p.(pparams)) x)
+    (scons x (ctx_env 1 [f] γ)).
+
+Definition Ysel (g : genv) (v : valuation) (γ : nat -> ZFSet) (ci : case_info) (p : predicate term)
+  (brs : list (branch term)) (f x : ZFSet) : ZFSet :=
+  case_sel x (mapi (fun k br =>
+    match leaves br.(bbody) with
+    | (u, j) :: _ => lval g v (benv g v γ ci p f x k br) (S #|br.(bcontext)|) u j
+    | [] => ∅
+    end) brs).
+
+Lemma Ysel_at g v γ ci p brs f x k br u j ls :
+  (forall vals : list ZFSet, k < #|vals| -> case_sel x vals ≡ nth k vals ∅) -> nth_error brs k = Some br -> leaves br.(bbody) = (u, j) :: ls ->
+  Ysel g v γ ci p brs f x ≡ lval g v (benv g v γ ci p f x k br) (S #|br.(bcontext)|) u j.
+Proof.
+  intros hx hk hlv. unfold Ysel.
+  refine (trans (hx _ _) _).
+  { first [rw length_mapi | rw mapi_length]. apply nth_error_Some. rw hk. discriminate. }
+  rw (nth_mapi_at _ _ _ _ hk). cbv beta. rw hlv. reflexivity.
+Qed.
+
 End NestedListSemCore.
