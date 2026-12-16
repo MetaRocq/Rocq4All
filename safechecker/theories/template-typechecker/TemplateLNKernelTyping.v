@@ -149,7 +149,8 @@ Definition matching_relation (t u : Ast.term) :=
   | _, _ => false
   end.
 
-Definition compare_local_types (locals : K.context) (actual expected : K.term) :=
+Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
+    (locals : K.context) (actual expected : K.term) :=
   match unfolds with
   | R.ln_only _ =>
       (* Relations such as LE.le are constant applications. Try congruence
@@ -164,9 +165,12 @@ Definition compare_local_types (locals : K.context) (actual expected : K.term) :
       let t := K.close (length locals) actual in
       let u := K.close (length locals) expected in
       negb (TemplateSyntaxEquality.eqb_template_term t u) &&
-      compare_type_arguments (if same_head then 0 else 6) (K.close_context locals) t u
+      compare_type_arguments (if same_head then 0 else 6) (context tt) t u
   | _ => false
   end.
+
+Definition compare_local_types (locals : K.context) (actual expected : K.term) :=
+  compare_local_types_with (fun _ => K.close_context locals) locals actual expected.
 
 Local Definition check (locals : K.context) (inferred : partial (option K.term))
     (expected : K.term) : partial (option unit).
@@ -805,10 +809,24 @@ Local Definition extend_closing locals (closed : closing locals) name body domai
   | None => None
   end.
 
+(** Reuse the context carried by inference. Delay the fallback until
+    the local comparison actually needs it. *)
+Local Definition comparison_context locals (closed : closing locals) :=
+  TemplateSyntaxSharing.syntax_equal (fun _ => K.close_context locals)
+    (fun _ => match closed with
+              | Some known => proj1_sig known
+              | None => K.close_context locals
+              end)
+    (fun _ => match closed with
+              | Some known => proj2_sig known
+              | None => eq_refl
+              end).
+
 Local Definition check_hinted (locals : K.context) (closed : closing locals)
     (inferred : partial (option K.term)) (expected : K.term) : partial (option unit) :=
   bind_some inferred (fun actual =>
-    if compare_local_types locals actual expected then p_ret (Some tt) else
+    if compare_local_types_with (fun _ => comparison_context locals closed) locals actual expected
+    then p_ret (Some tt) else
     p_bind (match unfolds with
       | TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.custom_unfolding policy =>
           TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_sorted_cumul_hinted
@@ -1469,7 +1487,7 @@ Lemma compare_local_types_sound Γ B A sB sA :
   ∥ PCUICArityRaise.Raise Σ Γ B A ∥.
 Proof.
   intros hB hA accepted.
-  unfold compare_local_types in accepted. destruct unfolds; try discriminate.
+  unfold compare_local_types, compare_local_types_with in accepted. destruct unfolds; try discriminate.
   apply andb_true_iff in accepted as [_ accepted].
   apply andb_true_iff in accepted as [_ accepted].
   rewrite K.read_context_length, K.close_read_context, !K.close_read in accepted.
