@@ -356,4 +356,61 @@ Proof.
 Qed.
 End InnerFix.
 
+(** ** Run 298: the outer step without the inner fixpoints (layer N4)
+
+    [repl_leaves_interp]: a branch body accepted by [branch_okb] has the
+    value of its leaf-replaced form when every leaf has the value put in
+    the slot of the outer function.  [lfold_ext]: the fold of a spine only
+    reads the step at the elements of the spine. *)
+Lemma repl_leaves_interp_box g v (Σ : global_env) (T : term) (F k : nat) (y0 : ZFSet) t : Box (forall E E',
+  branch_okb Σ T F k t = true ->
+  (forall i, (i == F) = false -> E' i ≡ E i) -> E' F ≡ y0 ->
+  (forall u j, In (u, j) (leaves t) -> forall na sA sB A B, Sort.is_propositional sB = false ->
+     interp g v E (tApp na sA sB A B u (tRel j)) ≡ y0) ->
+  interp g v E t ≡ interp g v E' (repl_leaves F t)).
+Proof.
+  induction t; constructor; intros E E' hb he hF hl;
+    try (cbn [repl_leaves]; apply (interp_noccur g v _ (fun k => k == F));
+      [intros k' hk; apply eqb_eq in hk; subst k'; exact hb|intros i hi; exact (sym (he i hi))]).
+  all: try (cbn; reflexivity).
+  destruct IHt3 as [IH3], IHt4 as [IH4].
+  cbn [branch_okb] in hb. apply andb_prop in hb as [_ hb].
+  assert (gen : branch_okb Σ T F k t3 && branch_okb Σ T F k t4 = true ->
+    leaves (tApp na sA sB t1 t2 t3 t4) = leaves t3 ++ leaves t4 ->
+    repl_leaves F (tApp na sA sB t1 t2 t3 t4) = tApp na sA sB t1 t2 (repl_leaves F t3) (repl_leaves F t4) ->
+    interp g v E (tApp na sA sB t1 t2 t3 t4) ≡ interp g v E' (repl_leaves F (tApp na sA sB t1 t2 t3 t4))).
+  { intros h34 hlv hrp. apply andb_prop in h34 as [h3 h4]. rw hrp. cbn [interp]. destruct Sort.is_propositional; [reflexivity|].
+    refine (fequal2 app (IH3 E E' h3 he hF _) (IH4 E E' h4 he hF _));
+      intros u j hin; apply hl; rw hlv; apply in_or_app; [left|right]; exact hin. }
+  destruct t3; try (exact (gen hb eq_refl eq_refl)).
+  destruct mfix as [|d [|d' mfix]]; try (exact (gen hb eq_refl eq_refl)).
+  destruct idx as [|idx]; try (exact (gen hb eq_refl eq_refl)).
+  destruct t4; try (exact (gen hb eq_refl eq_refl)).
+  apply andb_prop in hb as [hb _]. apply andb_prop in hb as [hs _]. cbn [repl_leaves]. refine (trans _ (sym hF)).
+  exact (hl _ n (or_introl eq_refl) na sA sB t1 t2 (negbTE hs)).
+Qed.
+
+Lemma lrun_ext base step step' l :
+  (forall a xs y, In a l -> step a xs y ≡ step' a xs y) -> lrun base step l ≡ lrun base step' l.
+Proof.
+  induction l as [|a l IH]; intros h; cbn; [reflexivity|].
+  refine (trans (h a _ _ (or_introl eq_refl)) _).
+  exact (fequal (step' a (spine l)) (IH (fun b xs y hb => h b xs y (or_intror hb)))).
+Qed.
+
+Lemma lfold_ext base step step' l :
+  (forall a xs y, In a l -> step a xs y ≡ step' a xs y) ->
+  lfold base step (spine l) ≡ lfold base step' (spine l).
+Proof.
+  intros h. refine (trans (lfold_spine base _ l) (trans (lrun_ext base step step' l h) (sym (lfold_spine base _ l)))).
+Qed.
+
+Lemma repl_leaves_interp g v (Σ : global_env) (T : term) (F k : nat) (y0 : ZFSet) t E E' :
+  branch_okb Σ T F k t = true ->
+  (forall i, (i == F) = false -> E' i ≡ E i) -> E' F ≡ y0 ->
+  (forall u j, In (u, j) (leaves t) -> forall na sA sB A B, Sort.is_propositional sB = false ->
+     interp g v E (tApp na sA sB A B u (tRel j)) ≡ y0) ->
+  interp g v E t ≡ interp g v E' (repl_leaves F t).
+Proof. destruct (repl_leaves_interp_box g v Σ T F k y0 t) as [h]. apply h. Qed.
+
 End NestedListSemCore.
