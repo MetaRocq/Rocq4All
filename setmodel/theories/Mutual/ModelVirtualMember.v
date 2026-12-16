@@ -137,19 +137,30 @@ Definition vfld kn p1 md (k : nat) (T : term) : term :=
   let PT := vptype p1 md in
   vt kn p1 (vlamp kn md PT) #|vdoms PT| (k - S p1) 0 T.
 
-(** The block with its parameter [p1] as the virtual member [virtP]. *)
+Module ModelVirtualMember (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelTupleField.ModelTupleField Z C.
+
+(** The block with its parameter [p1] as the virtual member [virtP].
+    Run 286: the constructors are rebuilt from their ζ-expanded
+    telescope [zt] (assumptions only), each field [i] rewritten by
+    [vfld] at depth [np + i]; the indices [zidx] are kept (they must not
+    mention [p1], see [vblock_id]). *)
+Definition vctor kn (p1 : nat) (md : mutual_inductive_body) (cdecl : constructor_body) : constructor_body :=
+  {| cstr_name := cdecl.(cstr_name);
+     cstr_args := List.rev (mapi (fun i d => map_decl (vfld kn p1 md (md.(ind_npars) + i)) d) (zt cdecl));
+     cstr_indices := zidx cdecl;
+     cstr_type := cdecl.(cstr_type);
+     cstr_arity := cdecl.(cstr_arity) |}.
+
 Definition vmd kn (p1 : nat) (md : mutual_inductive_body) : mutual_inductive_body :=
   match md with
   | Build_mutual_inductive_body fin np npr pars [b] univ var =>
     match b with Build_one_inductive_body nm idx so ty tys ke ctors prj rel =>
       Build_mutual_inductive_body fin np npr pars
-        [Build_one_inductive_body nm idx so ty tys ke (map (map_constructor_body np (vfld kn p1 md)) ctors) prj rel;
+        [Build_one_inductive_body nm idx so ty tys ke (map (vctor kn p1 md) ctors) prj rel;
          Build_one_inductive_body "virtP" [] so (vptype p1 md) tys ke [] [] rel] univ var end
   | _ => md
   end.
-
-Module ModelVirtualMember (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelTupleField.ModelTupleField Z C.
 
 (** The field part of the block check of the virtual-member block, with
     the containers [cs] registered before it (run 283: 661/661 on
@@ -444,5 +455,213 @@ Proof.
   - intros γ'0 args hl. exact (vinst_full g0 kn p1 md w X' Fg γ'0 args PT hl hXF hFb).
 Qed.
 End VField.
+
+(** ** The block identity (run 286, T1 step c)
+
+    The constructor operator [QΦ] of the block [md] (family [X], parameter
+    [p1] read as the graph [Fg]) equals the one of [vmd kn p1 md] (family
+    [X'], parameter read as [D]) at the block member, as soon as the
+    fields are [vsafe] and the indices avoid [p1]. *)
+Import L.
+Section VBlock.
+Context (g0 : genv) (kn : kername) (p1 : nat) (md : mutual_inductive_body) (b : one_inductive_body)
+  (hb : md.(ind_bodies) = [b]) (hp1 : p1 < md.(ind_npars)) (w : valuation) (X X' : ZFSet -> ZFSet) (Fg D : ZFSet).
+
+Let np := md.(ind_npars).
+Let PT := vptype p1 md.
+Let o := np - S p1.
+Let gB := gV g0 kn (vmd kn p1 md) (RX X').
+
+Context (hX : forall l, nth p1 l ∅ ≡ Fg -> X (AC.fcode 0 l) ≡ X' (AC.fcode 0 (setq p1 D l)))
+  (hXF : forall l, X' (AC.fcode 1 l) ≡ appN Fg l)
+  (hFb : forall l, appN Fg l ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1)
+  (hcl : forall A γ1 γ2, In A (map (fun '(_, _, A) => A) (vdoms PT)) -> interp gB w γ1 A ≡ interp gB w γ2 A)
+  (hns : Sort.is_propositional (vsort md) = false)
+  (hFg : forall γ', Fg ≡ lamN (map (fun '(_, _, A) => interp gB w γ' A) (vdoms PT)) (fun l => X' (AC.fcode 1 l))).
+
+Lemma Rk_move k k' o' γ γ' : k + o = k' + o' -> Rk o Fg D k γ γ' -> Rk o' Fg D k' γ γ'.
+Proof.
+  intros e [h1 [h2 h3]]. unfold Rk. rewrite <- e. split; [exact h1|split; [exact h2|]].
+  intros i hi. exact (h3 i hi).
+Qed.
+
+Lemma qass_mapi f T k : qass_tel T = true -> qass_tel (mapi_rec (fun i d => map_decl (f i) d) T k) = true.
+Proof.
+  unfold qass_tel. induction T as [|d T IH] in k |- *; cbn; [reflexivity|].
+  destruct (decl_body d); [discriminate|]. exact (IH (S k)).
+Qed.
+
+Lemma vctor_zt c : zt (vctor kn p1 md c) = mapi (fun i d => map_decl (vfld kn p1 md (np + i)) d) (zt c).
+Proof.
+  unfold zt at 1. unfold ctel at 1 2, vctor. cbn [cstr_args]. rewrite List.rev_involutive.
+  rewrite (qass_mapi _ _ 0 (zt_ass c)). reflexivity.
+Qed.
+
+Lemma vctor_zidx c : zidx (vctor kn p1 md c) = zidx c.
+Proof.
+  unfold zidx at 1. unfold ctel at 1, vctor. cbn [cstr_args cstr_indices]. rewrite List.rev_involutive.
+  rewrite (qass_mapi _ _ 0 (zt_ass c)). reflexivity.
+Qed.
+
+Lemma vQTS T : forall i Q Q' γ γ', Rk o Fg D i γ γ' ->
+  (forall i' d, nth_error T i' = Some d -> vsafe kn p1 #|vdoms PT| (np + (i + i') - S p1) 0 d.(decl_type) = true) ->
+  qass_tel T = true ->
+  (forall γ γ', Rk o Fg D (i + #|T|) γ γ' -> Q γ -> Q' γ') ->
+  (forall γ γ', Rk o Fg D (i + #|T|) γ γ' -> Q' γ' -> Q γ) ->
+  QTS g0 kn md w X Q γ T ≡
+  QTS g0 kn (vmd kn p1 md) w X' Q' γ' (mapi_rec (fun i d => map_decl (vfld kn p1 md (np + i)) d) T i).
+Proof.
+  induction T as [|d T IH]; intros i Q Q' γ γ' hR hs hT h1 h2; cbn.
+  - apply comp_ext; [reflexivity|intros _ h; refine (h1 γ γ' _ h)|intros _ h; refine (h2 γ γ' _ h)];
+      exact (Rk_move i (i + 0) o γ γ' ltac:(lia) hR).
+  - unfold qass_tel in hT. cbn in hT. destruct (decl_body d) eqn:hd; [discriminate|].
+    apply dpairs_ext.
+    + unfold Qop. cbn [decl_type map_decl].
+      refine (vfld_sim g0 kn p1 md b hb w X X' Fg D hX hXF hFb hcl hns hFg (np + i) γ γ' _ _ _).
+      * refine (Rk_move i 0 _ γ γ' _ hR). unfold o, np. lia.
+      * have := hs 0 d eq_refl. rewrite Nat.add_0_r. exact.
+    + intros a. refine (IH (S i) Q Q' _ _ (Rk_up o Fg D i γ γ' a hR) _ hT _ _).
+      * intros i' d' h. replace (np + (S i + i') - S p1) with (np + (i + S i') - S p1) by lia. exact (hs (S i') d' h).
+      * intros γ1 γ1' hR1. apply h1. refine (Rk_move _ _ o γ1 γ1' _ hR1). cbn. lia.
+      * intros γ1 γ1' hR1. apply h2. refine (Rk_move _ _ o γ1 γ1' _ hR1). cbn. lia.
+Qed.
+
+Lemma mapi_rec_firstn {A B} (f : nat -> A -> B) n l k : firstn n (mapi_rec f l k) = mapi_rec f (firstn n l) k.
+Proof. induction n as [|n IH] in l, k |- *; destruct l; cbn; [reflexivity..|]. f_equal. apply IH. Qed.
+
+Lemma mapi_rec_skipn {A B} (f : nat -> A -> B) n l k : skipn n (mapi_rec f l k) = mapi_rec f (skipn n l) (n + k).
+Proof.
+  induction n as [|n IH] in l, k |- *; destruct l; cbn; [reflexivity..|]. rewrite IH. f_equal. lia.
+Qed.
+
+Lemma mapi_rec_id {A} (f : nat -> A -> A) l k : (forall i x, k <= i -> f i x = x) -> mapi_rec f l k = l.
+Proof.
+  induction l as [|x l IH] in k |- *; intros h; cbn; [reflexivity|]. rewrite (h k x (le_n _)). f_equal.
+  apply IH. intros i y hi. apply h. lia.
+Qed.
+
+Lemma nth_mapi_rec {A B} (f : nat -> A -> B) l k i d d' : i < #|l| -> nth i (mapi_rec f l k) d' = f (k + i) (nth i l d).
+Proof.
+  induction l as [|x l IH] in k, i |- *; cbn; intros hi; [lia|]. destruct i; [f_equal; lia|].
+  have hi' : i < #|l| by (cbn in hi; lia).
+  rewrite (IH (S k) i hi'). f_equal. lia.
+Qed.
+
+Lemma setq_len l : #|setq p1 D l| = #|l|.
+Proof. unfold setq, mapi. apply mapi_rec_length. Qed.
+
+Lemma vpushl_lt (l : list ZFSet) γ n : n < #|l| -> pushl l γ n = nth (#|l| - S n) l ∅.
+Proof.
+  revert n. induction l as [|a l IH] using rev_ind; cbn; intros n hn; [lia|].
+  rewrite pushl_snoc length_app. rewrite length_app in hn. cbn [length] in *. destruct n as [|n].
+  - have e : #|l| + 1 - 1 = #|l| by lia. rewrite e. cbn.
+    have e2 := app_nth2 l [a] ∅ (le_n #|l|). rewrite Nat.sub_diag in e2. rewrite e2. reflexivity.
+  - cbn. have hn' : n < #|l| by lia. rewrite (IH n hn').
+    have hl' : #|l| - S n < #|l| by lia. have e3 : #|l| + 1 - S (S n) = #|l| - S n by lia.
+    rewrite e3 (app_nth1 l [a] ∅ hl'). reflexivity.
+Qed.
+
+Lemma Rk_par pv : #|pv| = np -> nth p1 pv ∅ ≡ Fg -> Rk o Fg D 0 (pushl pv junk) (pushl (setq p1 D pv) junk).
+Proof.
+  intros hl hF. have hq := setq_len pv. have ho : o < np by (unfold o, np in *; lia).
+  have hp : #|pv| - S o = p1 by (rewrite hl; unfold o, np in *; lia).
+  have ho1 : o < #|pv| by (rewrite hl; exact ho).
+  have ho2 : o < #|setq p1 D pv| by (rewrite hq; exact ho1).
+  have hp1' : p1 < #|pv| by (rewrite hl; exact hp1).
+  unfold Rk. cbn [Nat.add]. split; [|split].
+  - rewrite (vpushl_lt _ _ _ ho1) hp. exact hF.
+  - rewrite (vpushl_lt _ _ _ ho2) hq hp. unfold setq, mapi. rewrite (nth_mapi_rec _ _ _ _ ∅ _ hp1'). cbn.
+    rewrite eqb_refl. reflexivity.
+  - intros i hi. destruct (Nat.lt_ge_cases i np) as [h|h].
+    + have h1 : i < #|pv| by (rewrite hl; exact h).
+      have h2 : i < #|setq p1 D pv| by (rewrite hq; exact h1).
+      have h3 : #|pv| - S i < #|pv| by lia.
+      rewrite (vpushl_lt _ _ _ h1) (vpushl_lt _ _ _ h2) hq. unfold setq, mapi. rewrite (nth_mapi_rec _ _ _ _ ∅ _ h3). cbn.
+      destruct (eqb_spec (#|pv| - S i) p1); [unfold o, np in *; lia|reflexivity].
+    + have e1 : pushl pv junk i = junk (i - np) by (replace i with (#|pv| + (i - np)) at 1 by lia; apply pushl_add).
+      have e2 : pushl (setq p1 D pv) junk i = junk (i - np) by (replace i with (#|setq p1 D pv| + (i - np)) at 1 by lia; apply pushl_add).
+      rewrite e1 e2. reflexivity.
+Qed.
+
+Lemma vidx k γ γ' l : Rk o Fg D k γ γ' -> forallb (fun t => noccur_between (k + o) 1 t) l ->
+  map (interp g0 w γ) l ≡ map (interp g0 w γ') l.
+Proof.
+  intros [_ [_ h3]]. induction l as [|t l IH]; cbn; intros hl; [reflexivity|]. apply andb_prop in hl.
+  destruct hl as [hn hl]. refine (fequal2 (fun a b => a :: b) _ (IH hl)).
+  refine (interp_noccur g0 w t (fun i => i =? k + o) γ γ' _ _).
+  - intros i hi. apply Nat.eqb_eq in hi. subst i. exact hn.
+  - intros i hi. apply h3. now apply Nat.eqb_neq.
+Qed.
+
+Lemma vmd_npars : ind_npars (vmd kn p1 md) = ind_npars md.
+Proof. destruct md as [? ? ? ? bodies ? ?]. cbn in hb. subst bodies. destruct b. reflexivity. Qed.
+
+Lemma vmd_shape : exists b' b'', ind_bodies (vmd kn p1 md) = [b'; b''] /\
+  ind_ctors b' = map (vctor kn p1 md) (ind_ctors b) /\ ind_ctors b'' = [].
+Proof.
+  destruct md as [fin np' npr pars bodies univ var]. cbn in hb. subst bodies.
+  destruct b as [nm idx so ty tys ke ctors prj rel]. cbn. do 2 eexists. split; [reflexivity|split; reflexivity].
+Qed.
+
+Context (Gp Gp' : valuation -> list ZFSet -> SProp)
+  (hGp1 : forall pv, #|pv| = np -> nth p1 pv ∅ ≡ Fg -> Gp w pv -> Gp' w (setq p1 D pv))
+  (hGp2 : forall pv, #|pv| = np -> nth p1 pv ∅ ≡ Fg -> Gp' w (setq p1 D pv) -> Gp w pv).
+
+(** The per-constructor side conditions (checked by [vctor_okb]). *)
+Definition vctor_ok (cdecl : constructor_body) : Prop :=
+  (forall i d, nth_error (zt cdecl) i = Some d -> vsafe kn p1 #|vdoms PT| (np + (0 + i) - S p1) 0 d.(decl_type) = true) /\
+  forallb (fun t => noccur_between (#|zt cdecl| + o) 1 t) (zidx cdecl) = true.
+
+Lemma vQCT l cdecl : vctor_ok cdecl -> #|l| = np + #|cdecl.(cstr_indices)| -> nth p1 l ∅ ≡ Fg ->
+  QCT g0 kn md Gp w X (AC.fcode 0 l) cdecl ≡ QCT g0 kn (vmd kn p1 md) Gp' w X' (AC.fcode 0 (setq p1 D l)) (vctor kn p1 md cdecl).
+Proof.
+  intros [hs hi] hl hF. unfold QCT, qargs. rewrite vmd_npars. fold np.
+  have hl' : #|setq p1 D l| = np + #|(vctor kn p1 md cdecl).(cstr_indices)| by (rewrite setq_len; cbn; rewrite zidx_len; exact hl).
+  set qA := dec _ (psnd (AC.fcode 0 l)). set qB := dec _ (psnd (AC.fcode 0 (setq p1 D l))).
+  assert (eA : l ≡ qA).
+  { unfold qA, AC.fcode. refine (sym (trans (fequal (dec _) (psnd_pair _ _)) _)). rewrite <- hl. exact (dec_enc l). }
+  assert (eB : setq p1 D l ≡ qB).
+  { unfold qB, AC.fcode. refine (sym (trans (fequal (dec _) (psnd_pair _ _)) _)). rewrite <- hl'. exact (dec_enc _). }
+  clearbody qA qB. destruct eA, eB.
+  have hfl : #|firstn np l| = np by (rewrite length_firstn; lia).
+  assert (hfF : nth p1 (firstn np l) ∅ ≡ Fg).
+  { have e : nth p1 (firstn np l) ∅ = nth p1 l ∅ by (rewrite nth_firstn; destruct (Nat.ltb_spec p1 np); [reflexivity|lia]). rewrite e. exact hF. }
+  have hfq : firstn np (setq p1 D l) = setq p1 D (firstn np l) by (unfold setq, mapi; apply mapi_rec_firstn).
+  have hsq : skipn np (setq p1 D l) = skipn np l.
+  { unfold setq, mapi. rewrite mapi_rec_skipn. apply mapi_rec_id. intros i x hi'.
+    destruct (eqb_spec i p1); [lia|reflexivity]. }
+  rewrite hfq hsq vctor_zt. apply comp_ext.
+  - refine (vQTS (zt cdecl) 0 _ _ _ _ (Rk_par _ hfl hfF) hs (zt_ass cdecl) _ _).
+    + intros γ1 γ1' hR h. unfold qidx in *. rewrite vctor_zidx. exact (trans (sym (vidx _ γ1 γ1' _ hR hi)) h).
+    + intros γ1 γ1' hR h. unfold qidx in *. rewrite vctor_zidx in h. exact (trans (vidx _ γ1 γ1' _ hR hi) h).
+  - intros x [_ hg]. split; [exact (psnd_pair _ _)|exact (hGp1 _ hfl hfF hg)].
+  - intros x [_ hg]. split; [exact (psnd_pair _ _)|exact (hGp2 _ hfl hfF hg)].
+Qed.
+
+Lemma union_emp A A' E : A ≡ A' -> (forall x, x ∈ E -> FalseS) -> setUnion A ∅ ≡ setUnion A' (setUnion E ∅).
+Proof.
+  intros e hE. apply ZFext; intros x hx; apply (sndS (inSetUnion _ _ x)); apply (fstS (inSetUnion _ _ x)) in hx;
+    destruct hx as [h|h].
+  - left. exact (transpS (fun S => x ∈ S) e h).
+  - destruct (ZFinempty x h).
+  - left. exact (transpS (fun S => x ∈ S) (sym e) h).
+  - apply (fstS (inSetUnion _ _ x)) in h. destruct h as [h|h]; [destruct (hE x h)|destruct (ZFinempty x h)].
+Qed.
+
+(** [vblock_id]: the block identity at the block member. *)
+Lemma vblock_id l : (forall cdecl, In cdecl b.(ind_ctors) -> vctor_ok cdecl /\ #|l| = np + #|cdecl.(cstr_indices)|) ->
+  nth p1 l ∅ ≡ Fg ->
+  QΦ g0 kn md Gp w X (AC.fcode 0 l) ≡ QΦ g0 kn (vmd kn p1 md) Gp' w X' (AC.fcode 0 (setq p1 D l)).
+Proof.
+  intros hc hF. destruct vmd_shape as [b' [b'' [hbs [hc' hc'']]]]. unfold QΦ. rewrite hb hbs.
+  cbn [mapi mapi_rec union_list]. rewrite hc' hc''. apply union_emp.
+  - apply comp_ext; [|intros _ _; exact (pfst_pair _ _)..].
+    unfold AC.tagsum. rewrite mapi_map. apply union_list_mapi_ext_nth. intros k cdecl hk. cbn.
+    destruct (hc cdecl (nth_error_In _ _ hk)) as [ho hl].
+    exact (fequal (fun A => repl A _) (vQCT l cdecl ho hl hF)).
+  - intros x hx. apply (fstS (ZFincomp _ _ _)) in hx. exact (ZFinempty x (fstS hx)).
+Qed.
+
+End VBlock.
 
 End ModelVirtualMember.
