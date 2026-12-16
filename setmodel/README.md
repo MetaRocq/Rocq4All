@@ -367,6 +367,11 @@ and convSpec0: value parameters are handled by `psmallb`, and let-in
 constructor fields by the proved ζ-expansion `zt`. A block is accepted only
 when `env_chk` returns `(true, true, _)`. On the `typing` environment it still
 returns `(true, false, 28)`; see `design/R285-block-params-lets.md`.
+Run 286 makes the checker accept the β-redexes at typed parameters, so
+every field of the virtual-member block `vmd kn 2 convSpec0` passes. It
+also proves the block identity between convSpec0 and its virtual member,
+and proves that the tagged join is a container. Registering convSpec0 is
+still open; see `design/R286-redex-guard.md`.
 
 ## Building and testing
 

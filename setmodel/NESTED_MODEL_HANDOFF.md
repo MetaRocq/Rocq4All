@@ -1,11 +1,20 @@
-**RESUME HERE (run 286, 2026-12-15).** Base 5790fd630. Commits: b9978f7ff (vt keeps partial
-spines as redexes, `hpart` dropped, `vinst_bare` proved), da6a0ea1d (`QΦ_acc` field hypothesis `hacc` only at
-guarded constructor environments; `acc_guardP`), plus this docs commit. Measurements [m]: `vblock_okb convSpec0 = true`
-(77.5 s); `vmd kn 2 convSpec0`: 646/650 fields accepted, the failures are the 4 `ctx_inst ((λΣ..) Σ)` redexes (516 s).
-NOT landed: redex acceptance (it needs the parameter-typing guard; see `design/R286-redex-guard.md`, "Next"), the block
-identity, the nest_join_acc transport, the registration entry, the env_model capstone. `env_chk φ tyenv` is unchanged
-(true,false,28) [i] (checker semantics of the typing path untouched). Verification [m]: make -j8 = 0, real-all -q = 0.
-Not run: make tests, PA/layer checks, perf rounds, long tests.
+**RESUME HERE (run 286, 2026-12-16).** Base 5790fd630. **T0 measured; T1 steps a, b and c landed, and d partly (the
+generic tagged join). T1 d (transport), T1 e (registration), T2 (env_model) did NOT land; `env_chk φ tyenv` is still
+(true,false,28) [i].** Commits:
+- b9978f7ff: partial spines are kept as redexes, `hpart` is dropped, `vinst_bare`.
+- da6a0ea1d: guarded `hacc` with `acc_guardP`.
+- 2e934c60a: docs.
+- 2f2babbe4: tests.
+- e5dc937c5: the checker contracts redexes at typed parameters (`bpar`/`ptyq`/`vGp`).
+- bcc09d027: `vfld_sim`.
+- 5f7e617b4: `vblock_id` with `vctor`.
+- 1f5e67322: guarded join and `Jt`/`nest_tag_acc`.
+- 0ed53271d: full-length hXF/hFb.
+- This docs commit.
+
+[m] measurements: `vblock_okb convSpec0` = true (77.5 s); all 650 fields of `vmd kn 2 convSpec0` are accepted (520 s);
+full `vblock_okb (vmd kn 2 convSpec0)` = true (733 s under load). The exact next steps 1-5 are in
+`design/R286-redex-guard.md` ("Not landed"). Verification [m]: make/-q/tests 0, coverage clean (probe copies only), PA10/PANI/Root 1878 identical, coredep 18/0, mutualdep 54/0, pipelinedep 0; perf see note (ModelVirtualMember +15.6%, new proofs). Long tests not run.
 
 **RESUME HERE (run 285, 2026-12-15).** Base 885101f15 (run 284). **T1 (value parameters) and T2 (let-in constructor fields) landed. `typing` and convSpec0 now pass every part of `vblock_okbT` outside the fields [m]. T3 (convSpec0 registration) was not started.**
 - Commits (author tabareau, no trailer):

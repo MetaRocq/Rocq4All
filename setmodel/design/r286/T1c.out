@@ -1,0 +1,4 @@
+     = (650, [])
+     : nat × list nat
+Finished transaction in 709.754 secs (701.72u,5.705s) (successful)
+timeout ${2:-900} rocq c $FL -R tests-long "" tests-long/R286$1.v  711.57s user 7.49s system 99% cpu 12:01.40 total

@@ -1,0 +1,33 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICReflect.
+From MetaRocq.SetModel Require Import SupportedDec.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedShapeC ModelSatClos ModelVirtualMember.
+Require TypingAcceptanceDefs.
+Local Open Scope bs_scope.
+
+Module TyMeas (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelNestedShapeC.ModelNestedShapeC Z C.
+
+Local Infix "+++" := List.app (right associativity, at level 60).
+Definition tyenv : global_declarations :=
+  (TypingAcceptanceDefs.kn, InductiveDecl TypingAcceptanceDefs.md) :: TypingAcceptanceDefs.rest.
+Definition phi : UnivConstraintSet.t := snd (PCUICNativeTypingData.typing_environment.(universes)).
+Fixpoint findt (n : string) (decls : global_declarations) : option (kername * mutual_inductive_body * global_declarations) :=
+  match decls with [] => None | (kn, InductiveDecl md) :: rest => if kn.2 == n then Some (kn, md, rest) else findt n rest | _ :: rest => findt n rest end.
+
+Fixpoint fails {A} (f : A -> bool) (l : list A) (i : nat) : list nat :=
+  match l with [] => [] | x :: l' => if f x then fails f l' (S i) else i :: fails f l' (S i) end.
+Definition t1 : nat * list nat :=
+  match findt "convSpec0" tyenv with
+  | Some (kn, md0, rest) =>
+    let md := vmd kn 2 md0 in
+    let s0 := blk_sort md in let cs := cs_ofx (Some phi) rest in let ph := clos_cs phi s0 in
+    let bf := bf_of rest in let cdf := (fun c => cst_find c rest) in
+    let AF := AFb kn md in
+    (#|AF|, fails (tfield_okb kn md cs s0 ph bf cdf rest (tyf0 kn md cs s0 ph bf cdf rest)) AF 0)
+  | None => (0, []) end.
+Time Eval vm_compute in t1.
+End TyMeas.
