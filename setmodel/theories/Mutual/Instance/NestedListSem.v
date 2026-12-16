@@ -1147,4 +1147,62 @@ Proof.
     exact (trans (hleaf na sA sB A B hsB) (sym (Ysel_at g v γ ci p brs f x k br u j ls hsel hk hlv))).
 Qed.
 
+(** Run 303 (E1): the outer step [Hout], the outer obligation term at [y := Ysel]. *)
+Definition obt (ci : case_info) (p : predicate term) (brs : list (branch term)) : term :=
+  tCase ci p (tRel 0) (map (fun br0 => {| bcontext := bcontext br0;
+    bbody := NestedListGuard.repl_leaves (S #|bcontext br0|) (bbody br0) |}) brs).
+
+Definition Hout g v γ (d : def sort term) ci p brs (t : fnode) (r : fnode -> ZFSet) : ZFSet :=
+  interp g v (scons (pfst t.2) (ctx_env 1 [Ysel g v γ ci p brs (curn g v 1 d.(dtype) γ (fun e => r (0, e)))
+    (pfst t.2)] γ)) (obt ci p brs).
+
+Lemma fstep_outer g v γ (d : def sort term) ci p brs e r :
+  fstep g v γ [d] (fun _ => 1) (fun _ => tCase ci p (tRel 0) brs) (0, e) r
+  = interp g v (scons (pfst e) (ctx_env 1 [curn g v 1 d.(dtype) γ (fun e => r (0, e))] γ))
+      (tCase ci p (tRel 0) brs).
+Proof. reflexivity. Qed.
+
+Lemma Hout_agree_at g v (γ : nat -> ZFSet) Σ T (d : def sort term) ci p brs br k u j ls e r :
+  NestedListGuard.pred_noccur 1 p = true ->
+  nth_error brs k = Some br ->
+  NestedListGuard.branch_okb Σ T (S #|bcontext br|) #|bcontext br| (bbody br) = true ->
+  ctor_guard k (pfst e) ->
+  (forall vals : list ZFSet, k < #|vals| -> case_sel (pfst e) vals ≡ nth k vals ∅) ->
+  leaves br.(bbody) = (u, j) :: ls ->
+  (forall l, In l (leaves br.(bbody)) -> l = (u, j)) ->
+  (forall na sA (sB : sort) A B, Sort.is_propositional sB = false ->
+     interp g v (benv g v γ ci p (curn g v 1 d.(dtype) γ (fun e => r (0, e))) (pfst e) k br)
+       (tApp na sA sB A B u (tRel j))
+     ≡ lval g v (benv g v γ ci p (curn g v 1 d.(dtype) γ (fun e => r (0, e))) (pfst e) k br)
+         (S #|br.(bcontext)|) u j) ->
+  Hout g v γ d ci p brs (0, e) r
+  ≡ fstep g v γ [d] (fun _ => 1) (fun _ => tCase ci p (tRel 0) brs) (0, e) r.
+Proof.
+  intros hp hk hb hg hs hl hall hleaf. rw fstep_outer.
+  exact (sym (outer_step_agree g v γ Σ T ci p brs br k u j ls _ _ hp hk hb hg hs hl hall hleaf)).
+Qed.
+
+(** The smallness of the inner codomain, from the sorting part of the base obligation. *)
+Lemma inner_Q_small {cf : checker_flags} (Σ : global_env_ext) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (T P : term) (sT sP : sort) (F : nat) (d : def sort term)
+  (hd : inner_okb Σ T F d = true)
+  (na : aname) (sL sQ : sort) (L Q : term) (hty : d.(dtype) = tProd na sL sQ L Q)
+  (na' : aname) (s1 s2 : sort) (A B : term) (ci : case_info) (p : predicate term) (bn bc : branch term)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc]))
+  (hob : forall ob, In ob (inner_obligations T P sT sP F d) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (γ0 : nat -> ZFSet) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ0 Γ) (γ : nat -> ZFSet) :
+  interp (genv_of Σ.(declarations)) v γ Q ∈ 𝕍 (lvl v (Sort.sort_of_product sL sQ)).
+Proof.
+  destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (hcL & hcQ & hsQ & _).
+  assert (hin : In (mk_fix_obligation [] bn.(bbody) Q sQ) (inner_obligations T P sT sP F d)).
+  { unfold inner_obligations. rw hty hbd. left. reflexivity. }
+  destruct (hob _ hin) as [_ [_ [[_ hs] _]]].
+  destruct (box2_fst hs) as [sorted]. have h := sorted v γ0 hv hΓ.
+  cbn [ob_pi ob_pi_sort ob_ctx ob_type ob_sort it_mkProd_or_LetIn it_sort_of_prod] in h.
+  rw interp_tSort in h.
+  exact (transpS (fun z => z ∈ _) (interp_closed0 _ _ _ _ γ hcQ) (lvl_product_cod v sL sQ _ hsQ h)).
+Qed.
+
 End NestedListSemCore.
