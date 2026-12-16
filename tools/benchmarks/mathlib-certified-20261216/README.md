@@ -157,3 +157,42 @@ Total prefix wall time increased from 19m15.11s to 21m35.60s.
 These runs on different cores establish no overall speedup.
 The generalized checker SHA-256 was
 `8d978f713fca8069fef866a7c71712f8917e7af1cd2d356c20499022989ee31e`.
+
+## Local functions in the Fourier proof
+
+The full replay with `543787bcb` checked 62,084 declarations in order
+and reached the 60-second limit on `Real.fourierCoeff_tsum_comp_add`.
+The earlier divergence theorem at position 59,876 took 0.707 s.
+Tracing the Fourier proof showed that an arithmetic comparison of two
+additions succeeded, then the checker spent the remaining budget
+validating a local context containing a function definition. Disabling
+all arithmetic shortcuts also timed out.
+
+In `8fa613bc5`, the LN typing rule compares the inferred and expected
+types while their typing premises are available. When a local definition
+has a lambda body and a product type, the checker tries bounded
+congruence under binders. It can expose beta redexes with constants
+folded. The soundness proof uses the resulting conversion at sorts to
+justify a raise. An inconclusive comparison leaves the ordinary
+cumulativity check in place.
+
+The prefix ending at line 7,919,099 of the same export contains 59,463
+source declarations. Both workers accepted all 62,085 translated
+declarations in the same order as the full replay, under the same
+60-second limit. Wall times include parsing and translation.
+
+| Worker | Wall time | Field, 27,260 | BoxIntegral, 59,567 | Divergence, 59,876 | Fourier, 62,085 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fast, CPU 28 | 3m09.96s | 0.091 s | 0.080 s | 0.038 s | 0.055 s |
+| Certified, CPU 26 | 23m53.03s | 58.009 s | 2.031 s | 0.520 s | 0.571 s |
+
+These are single runs with different concurrent workloads. The certified
+run spent 19.412 s parsing and 63.888 s translating. The slowest check
+was `Field.finSepDegree_eq_finrank_of_isSeparable`. The conversion
+tests, pipeline tests and verified worker equations passed.
+
+| SHA-256 | Digest |
+| --- | --- |
+| Prefix input | `b3537c724ed2b971989515c2d709d29c05fea6320679dcc31129cb880084d2cc` |
+| Ordered qualified names | `0bdff7b347d2c41051fccb452129133ed3e3cdffd076d100202b27e77177878a` |
+| Certified executable | `1a2a96f0eb687b7ffc1831d70b7dc76dbcd4dc22a495bec11bed136ba9158d6c` |
