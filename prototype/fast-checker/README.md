@@ -27,15 +27,15 @@ See the [one-worker Mathlib comparison](../../tools/benchmarks/mathlib-guard-202
 
 The fast build applies the optimizations from the GRH experiments to a
 private copy of the current extraction. The ordinary pipeline stays separate.
+Both builds now use the
+[extracted arity handling](../../export/FORMAT.md) for hidden indices,
+including the checked identity for `CategoryTheory.Presieve.ofArrows`.
 The native changes include the following.
 
 - Translation shares rendered names and distinguishes ordinary and recursor
   names at each universe mask. Each root has its own application and
   annotation caches. The annotation cache distinguishes local contexts.
   Expression stamps retain their full binary representation for equality.
-- For a short inductive telescope, head reduction exposes hidden indices
-  before the translator checks the declared length and final sort. This
-  covers `CategoryTheory.Presieve.ofArrows` in Mathlib.
 - The worker combines universe substitution with conversion to locally
   nameless terms. It keeps a separate memo per universe assignment within
   each declaration. Terms with special handling, including casts and

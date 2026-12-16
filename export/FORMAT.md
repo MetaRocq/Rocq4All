@@ -878,6 +878,17 @@ uses the shared motives and minor premises in constructor order. A recursive
 field calls the recursor of its own family, including under function binders.
 The usual inventory checks still apply. The original wire records are
 preserved for reprinting (see `pipeline/fixtures/lean/MutualProp32.lean`).
+
+In Template-first translation a single inductive can have indices hidden
+behind a definition, as in `CategoryTheory.Presieve.ofArrows`. When the
+visible product count is short, the extended importer reduces heads along
+the arity up to the declared parameter and index count. It requires the
+exact resulting count and a final sort. A separate
+`LeanDirectInductiveArity` declaration checks the identity with the original
+domain against the exposed type, so discarded arguments are still type
+checked. The ordinary read-back theorem retains its syntactic arity path.
+See `pipeline/test_hidden_arity.py`.
+
 Container-style nested mutuals retain primary mutual fixpoints and embed their
 validated container-recursion helpers. Successful ordinary resolution and
 canonicalization preserve the original importer (`LeanImport.import_ordinary`),

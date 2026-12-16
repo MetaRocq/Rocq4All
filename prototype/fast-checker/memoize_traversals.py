@@ -147,7 +147,7 @@ def install_translation(folder):
     ast = folder / "Ast.ml"
     src = ast.read_text()
     start = src.index("let cached_recent_nodes =")
-    end = src.index("let cached_Rocq_tRel x =", start)
+    end = src.index("let cached_index_mode =", start)
     if "CachedExactTerms.find_opt" not in src[start:end]:
         raise ValueError("review extracted term interning")
     ast.write_text(src[:start] + (here / "fast_intern.ml.inc").read_text() + src[end:])
@@ -197,40 +197,7 @@ def install_translation(folder):
 let import_lean started (declarations, groups, skeletons) ="""))
 
 
-def install_arity(folder):
-    # Some Lean arities hide indices behind an abbreviation. Only unfold
-    # a short telescope. Retain the subsequent length and sort checks.
-    path = folder / "LeanTranslate.ml"
-    src = path.read_text()
-    start = src.index("let build_inductive st env uctx mask i =")
-    end = src.index("[@@@ocaml.text", start)
-    body = replace_once(src[start:end], "       let (ds, result) = products ty in",
-                        """       let expected = Nat.add i.xi_nparams i.xi_nindices in
-       let (visible, _) = products ty in
-       let arity =
-         if PeanoNat.Nat.ltb (length visible) expected
-         then expose_inductive_arity st0.st_globals expected ty
-         else mret ty in
-       mbind arity (fun ty ->
-       let (ds, result) = products ty in""")
-    body = replace_once(body, "i.xi_ctors st3))))))", "i.xi_ctors st3)))))))")
-    path.write_text(src[:start] + """let rec expose_inductive_arity g remaining term =
-  let expose =
-    match term with
-    | Rocq_tProd _ | Rocq_tSort _ -> mret term
-    | _ -> whnf g term in
-  mbind expose (fun head ->
-    match remaining, head with
-    | S n, Rocq_tProd (_, _, name, domain, body) ->
-      mbind (expose_inductive_arity g n body) (fun body' ->
-        mret (Rocq4all_Cached_Term_Ast_0.cached_Rocq_tProd name domain body'))
-    | _, _ -> mret head)
-
-""" + body + src[end:])
-
-
 if __name__ == "__main__":
     install(Path.cwd())
     install_annotation(Path.cwd())
     install_translation(Path.cwd())
-    install_arity(Path.cwd())

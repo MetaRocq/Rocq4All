@@ -202,6 +202,7 @@ test: all whnf_evidence_tests.exe whnf_memo_tests.exe argument_memo_tests.exe ln
 	python3 test_lean_hints.py
 	python3 test_incremental_rocq.py
 	python3 test_incremental_verdict.py
+	python3 test_hidden_arity.py ./checker.exe
 
 incremental-test: all
 	python3 test_incremental.py
@@ -209,6 +210,7 @@ incremental-test: all
 	python3 test_lean_hints.py
 	python3 test_incremental_rocq.py
 	python3 test_incremental_verdict.py
+	python3 test_hidden_arity.py ./checker.exe
 
 clean:
 	rm -rf extracted extracted_ref extracted_recent extracted_natlit _build _build_ref tests checker.exe export_tests.exe \

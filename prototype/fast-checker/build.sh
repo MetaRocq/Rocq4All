@@ -219,7 +219,7 @@ if [[ ${FAST_CHECKER_TESTS:-0} == 1 ]]; then
   ./cache_tests
   python3 "$root/prototype/fast-checker/gcd_tests.py" "$output/fast_checker"
   python3 "$root/prototype/fast-checker/eta_tests.py" "$output/fast_checker"
-  python3 "$root/prototype/fast-checker/arity_tests.py" "$output/fast_checker"
+  python3 "$root/pipeline/test_hidden_arity.py" "$output/fast_checker"
   if [[ $lists == 1 ]]; then
     cp "$root/prototype/fast-checker/list_tests.ml" .
     ocamlfind ocamlopt -package "$packages" -linkpkg fast_pipeline.cmxa list_tests.ml -o list_tests
