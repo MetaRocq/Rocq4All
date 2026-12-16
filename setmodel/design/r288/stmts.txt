@@ -1,0 +1,4 @@
+Run 288 statement changes: additions only, no existing statement changed.
+ModelTupleField.v (Section TB): vblock_lfp_iff, vblock_fib.
+ModelVirtualReg.v (new): vptyq, vpl_shift, vpl_lt, pushl_setq, nth_setq,
+  vGp_setq, vGp_setq_inv.
