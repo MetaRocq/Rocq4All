@@ -1,3 +1,18 @@
+**RESUME HERE (run 292, 2026-12-16).** Base 58faa371f. **The direct route accepts definitions typed under a second guard:
+`env_model_wf_nestedc_guard` (theories/Mutual/Instance/NestedGuardDirect.v; inductive blocks in `bottom` at the base guard,
+definitions in `top` under `other`, through `sound_in_guard` with Σ0 = the empty env). `list_nested_guard`
+(theories/Guard/NestedListGuard.v) = structural guard ∨ the decidable class `nested_listb` (recursion through an inner
+fixpoint on a `list`-shaped field), `list_nested_guardb_spec`. `list_nested_solutions` and the direct public theorems
+`direct_*_guard` (NestedListGuardDirect.v) hold UNDER THE OPEN PREMISE `nested_list_semantics` (unique fixpoint solution on
+the nested class; not proved). Rose-tree `size` end to end: tests/Guard/RoseSizeGuardTests.v (`size_nested`,
+`size_not_structural`, `rs_direct_okb` by vm_compute; model/consistency with wf and `nested_list_semantics` as hypotheses).**
+Commits (author tabareau, no trailer): 85c669dac T1; 9d30875ab T2 (+ T4 theorems); 92474a6f8 T3; and the docs commit.
+Next step: prove `nested_list_semantics` from `fix_sol_nested` + `list_cover` at the AccC interpretation
+(design/R292-guard-connection.md). No existing statement changed (design/r292/stmts.txt). PA: design/r292/PA-guard.* (same
+axiom names as run 291). Verification [m] (design/r292/verify-final.txt): make/-q/tests 0, coverage clean, PA10/PANI
+identical, Root 1878 identical, coredep 18/0, mutualdep 56/0, pipelinedep 0, long-test-envmodel 0 (up to date).
+Perf: design/r292/perf-times.txt (existing files within ±3 % of run 291).
+
 **RESUME HERE (run 291, 2026-12-16).** Base ea5ea02af (started on 6caa147b0 in wt-setmodel-m7, cherry-picked and
 finished here). **The direct route reaches the public consistency theorems: `direct_model` / `direct_consistency_gen` /
 `direct_empty_inductive` (theories/Mutual/Instance/NestedDirectConsistency.v) and root theories/ConsistencyDirect.v

@@ -415,6 +415,28 @@ nested-to-mutual encoding), and the consequences come from `sound_in`
 The two checks `mvp_env_okb` and `direct_okb` are independent sufficient conditions. No
 implication between them is proved. See `design/R291-direct-consistency.md`.
 
+**Nested recursion on the direct route (run 292).** Definitions may be typed
+under a second guard above the inductive blocks checked by the direct route.
+- [`Mutual/Instance/NestedGuardDirect.v`](theories/Mutual/Instance/NestedGuardDirect.v):
+  `env_model_wf_nestedc_guard other ... top bottom`: `bottom` as in
+  `env_model_wf_nestedc`, `top` definitions only, typed under `other`, which
+  rejects cofixpoints and solves its fixpoints (`guard_solutions_at other`,
+  through `sound_in_guard`). Inductive blocks must all be in `bottom`.
+- [`Guard/NestedListGuard.v`](theories/Guard/NestedListGuard.v):
+  `list_nested_guard`, the structural guard extended by the decidable class
+  `nested_listb` (a fixpoint whose branches call it only through an inner
+  fixpoint on a `list`-shaped field, e.g. rose-tree `size`);
+  `list_nested_guardb_spec`.
+- [`Mutual/Instance/NestedListGuardDirect.v`](theories/Mutual/Instance/NestedListGuardDirect.v):
+  `list_nested_solutions` and `env_model_list_nested`, `direct_model_guard`,
+  `direct_consistency_guard_gen`, `direct_empty_inductive_guard`; `Module
+  NestedListGuardDirect (Z)`: `direct_sprop_consistency_guard`,
+  `direct_prop_consistency_guard`, `direct_empty_inductive_guard`. All under the
+  open premise `nested_list_semantics` (the unique fixpoint solution on the
+  nested class), which is not proved.
+- `tests/Guard/RoseSizeGuardTests.v`: rose-tree `size` end to end.
+See `design/R292-guard-connection.md`.
+
 ## Building and testing
 
 From `setmodel/` (the environment needs the `template` plugin on

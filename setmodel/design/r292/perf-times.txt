@@ -1,0 +1,33 @@
+round 1
+load start: 5.28 4.14 3.68
+ModelNestedShapeC rc=0 6.560211676
+NestedDirectConsistency rc=0 7.283684332
+Consistency rc=0 5.694301114
+ConsistencyDirect rc=0 12.791360342
+NestedGuardDirect rc=0 6.307883680
+NestedListGuard rc=0 3.693445977
+NestedListGuardDirect rc=0 7.537216564
+NestedEnvConsistency rc=0 7.357135905
+load end: 5.64 4.45 3.81
+round 2
+load start: 5.64 4.45 3.81
+ModelNestedShapeC rc=0 6.279645990
+NestedDirectConsistency rc=0 7.089717320
+Consistency rc=0 5.554445232
+ConsistencyDirect rc=0 12.580589513
+NestedGuardDirect rc=0 6.305064577
+NestedListGuard rc=0 3.611363076
+NestedListGuardDirect rc=0 7.379663817
+NestedEnvConsistency rc=0 7.454070092
+load end: 4.20 4.25 3.78
+round 3
+load start: 4.20 4.25 3.78
+ModelNestedShapeC rc=0 6.282268356
+NestedDirectConsistency rc=0 7.238898729
+Consistency rc=0 5.776308465
+ConsistencyDirect rc=0 12.671960072
+NestedGuardDirect rc=0 6.276968760
+NestedListGuard rc=0 3.773891318
+NestedListGuardDirect rc=0 7.642776612
+NestedEnvConsistency rc=0 7.421735917
+load end: 4.90 4.41 3.87
