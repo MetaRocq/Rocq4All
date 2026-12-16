@@ -453,4 +453,130 @@ Proof.
   rw eqb_refl in hb. rw andb_false_r in hb. discriminate.
 Qed.
 
+(** N3-C (run 300): the leaf field [list (ind ..)] of a constructor value of
+    the outer block, read under [gV R], is a spine of elements of the outer
+    type. *)
+Lemma ctor_fits_field g w mdecl idecl pv iv k bs cdecl dcl j :
+  nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true ->
+  nth_error cdecl.(cstr_args) j = Some dcl -> closedn 0 dcl.(decl_type) ->
+  ctor_fits g w mdecl idecl pv iv k bs ->
+  nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈ interp g w (fun _ => ∅) dcl.(decl_type).
+Proof.
+  intros hk hnl hj hc hf. unfold ctor_fits in hf. rw hk in hf. destruct hf as [hl [hs _]].
+  have hF : Forall (fun d => d.(decl_body) = None) (ctel cdecl).
+  { unfold ctel. apply Forall_rev. apply Forall_forall. intros d hd.
+    unfold no_letsb in hnl. eapply forallb_forall in hnl; [|exact hd].
+    destruct (decl_body d); [discriminate|reflexivity]. }
+  have hca : context_assumptions cdecl.(cstr_args) = #|cdecl.(cstr_args)|.
+  { clear -hnl. induction (cstr_args cdecl) as [|d c IH]; [reflexivity|].
+    cbn in hnl |- *. move/andP: hnl => [h1 h2]. destruct (decl_body d); [discriminate|].
+    cbn. now rw IH. }
+  have hlen : #|bs| = #|ctel cdecl|.
+  { unfold ctel. rw List.length_rev -hca. exact (eqS_nat _ _ hl). }
+  have hq : nth_error (ctel cdecl) (#|cdecl.(cstr_args)| - S j) = Some dcl.
+  { unfold ctel. have hjl := nth_error_Some_length hj.
+    rw -(nth_error_rev _ j hjl). exact hj. }
+  have h := tsat_ass_nth g w _ _ bs hF hlen hs _ _ hq.
+  exact (transpS (fun X => _ ∈ X) (interp_closed0 _ _ _ _ _ hc) h).
+Qed.
+
+Lemma lookup_global_app_notin pre d kn rest :
+  ~ In kn (map fst pre) -> lookup_global (pre ++ (kn, d) :: rest) kn = Some d.
+Proof.
+  induction pre as [|[k' d'] pre IH]; intros hn; cbn; [now rw eqb_refl|].
+  destruct (eqb_spec kn k') as [->|]; [exfalso; apply hn; now left|].
+  apply IH. intros h; apply hn; now right.
+Qed.
+
+Lemma single_decl_notin (pre : global_declarations) d rest a :
+  #|filter (fun d : kername × global_decl => eqb d.1 a) (pre ++ d :: rest)| = 1 ->
+  In a (map fst pre) -> ~ In a (map fst rest).
+Proof.
+  intros h hp hr. rw filter_app length_app in h. cbn in h.
+  apply in_map_iff in hp as [[a1 d1] [e1 h1]]. apply in_map_iff in hr as [[a2 d2] [e2 h2]].
+  cbn in e1, e2. subst.
+  have f1 : In (a, d1) (filter (fun d : kername × global_decl => eqb d.1 a) pre) by (apply filter_In; split; [exact h1|cbn; apply eqb_refl]).
+  have f2 : In (a, d2) (filter (fun d : kername × global_decl => eqb d.1 a) rest) by (apply filter_In; split; [exact h2|cbn; apply eqb_refl]).
+  destruct (filter _ pre); [destruct f1|]. destruct (filter _ rest); [destruct f2|]. cbn in h.
+  destruct (eqb d.1 a); cbn in h; lia.
+Qed.
+
+Lemma leaf_spine {cf : checker_flags} Σ (m : env_model Σ) pre rest kn mdecl R w γ idecl cdecl dcl
+    ind k j lst pu' pi pars x :
+  Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
+  ~ In kn (map fst pre) ->
+  ind.(inductive_mind) = kn ->
+  nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl ->
+  nth_error cdecl.(cstr_args) j = Some dcl ->
+  dcl.(decl_type) = tInd lst pu' [tInd ind pi pars] ->
+  list_shapedb Σ lst = true ->
+  (forall ml, lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl ml) ->
+     #|pu'| = #|abstract_instance ml.(ind_universes)|) ->
+  x ∈ interp (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w γ dcl.(decl_type) ->
+  exS (list ZFSet) (fun l => x ≡ spine l ∧
+    all_in (fun a => a ∈ interp (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w γ (tInd ind pi pars)) l).
+Proof.
+  intros hd hpre hkn hi hk hj ht hls hu hx. rw ht in hx.
+  set g0 := block_base (genv_of rest) kn mdecl.
+  set X := interp (gV g0 kn mdecl R) w γ (tInd ind pi pars).
+  have e : interp (gV g0 kn mdecl R) w γ (tInd lst pu' [tInd ind pi pars]) =
+    (gV g0 kn mdecl R).(g_ind) lst pu' w [X] := eq_refl.
+  rw e in hx. clear e.
+  destruct (eqb_spec lst.(inductive_mind) kn) as [ekn|nkn].
+  - exfalso.
+    have hl : lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl mdecl).
+    { unfold lookup_env. rw hd ekn. exact (lookup_global_app_notin _ _ _ _ hpre). }
+    unfold list_shapedb in hls. rw hl in hls.
+    destruct (ind_bodies mdecl) as [|b [|b' bs]]; [(exfalso; revert hls; cbn; rw ?andb_false_r; discriminate)| |(exfalso; revert hls; cbn; rw ?andb_false_r; discriminate)].
+    destruct (ind_ctors b) as [|cn [|cc [|cc' cs]]] eqn:hc; [(exfalso; revert hls; cbn; rw ?andb_false_r; discriminate)|(exfalso; revert hls; cbn; rw ?andb_false_r; discriminate)| |(exfalso; revert hls; cbn; rw ?andb_false_r; discriminate)].
+    move/andP: hls => [_ hm]. move/andP: hm => [hm _]. move/andP: hm => [hm hca].
+    destruct (inductive_ind ind) as [|[]]; cbn in hi; try discriminate. injection hi as <-.
+    rw hc in hk. destruct k as [|[|k]]; cbn in hk; [| |destruct k; discriminate]; injection hk as <-.
+    + destruct (cstr_args cn) as [|c0 cs0] eqn:hcn; [destruct j; discriminate|]. rtoProp. match goal with h : is_true (#|c0 :: cs0| == 0) |- _ => cbn in h; discriminate h end.
+    + unfold cons_argsb in hca. destruct (cstr_args cc) as [|dl [|da []]]; try discriminate.
+      rtoProp. destruct j as [|[|j]]; cbn in hj; try (destruct j; discriminate); injection hj as <-.
+      * rw ht in H0. discriminate.
+      * rw ht in H. discriminate.
+  - have e : forall Y, (gV g0 kn mdecl R).(g_ind) lst pu' w [Y] = (genv_of rest).(g_ind) lst pu' w [Y].
+    { intros Y. unfold gV. cbn [g_ind]. destruct (eqb_spec lst.(inductive_mind) kn); [contradiction|reflexivity]. }
+    rw e in hx. clear e.
+    have hsd : single_declb Σ lst.(inductive_mind) = true.
+    { unfold list_shapedb in hls. destruct (lookup_env Σ lst.(inductive_mind)) as [[|ml]|]; try discriminate.
+      move/andP: hls => [_ hm].
+      destruct (ind_bodies ml) as [|b [|b' bs]]; try (cbn in hm; discriminate).
+      destruct (ind_ctors b) as [|cn [|cc [|cc' cs]]]; try (cbn in hm; discriminate).
+      move/andP: hm => [_ hm]. unfold plain_blockb in hm. move/andP: hm => [hm _]. exact hm. }
+    destruct (lookup_env Σ lst.(inductive_mind)) as [[|ml]|] eqn:hlst; try (unfold list_shapedb in hls; rw hlst in hls; discriminate).
+    destruct (in_dec Kername.eq_dec lst.(inductive_mind) (map fst pre)) as [hin|hnin].
+    + exfalso. unfold single_declb in hsd. rw hd in hsd. apply eqb_eq in hsd.
+      have hr := single_decl_notin pre _ rest _ hsd hin.
+      rw (genv_of_ind_notin rest lst pu' w [X] hr) in hx. destruct (ZFinempty _ hx).
+    + apply (list_model_spine Σ m lst ml pu' w X x hls hlst (hu ml eq_refl)).
+      rw hd genv_of_ind_app //. cbn [genv_of g_ind]. unfold ind_of.
+      destruct (eqb_spec lst.(inductive_mind) kn); [contradiction|exact hx].
+Qed.
+
+Lemma leaf_field_spine {cf : checker_flags} Σ (m : env_model Σ) pre rest kn mdecl R w pv iv bs
+    idecl cdecl dcl ind k j lst pu' pi pars :
+  Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
+  ~ In kn (map fst pre) ->
+  ind.(inductive_mind) = kn ->
+  nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true ->
+  nth_error cdecl.(cstr_args) j = Some dcl ->
+  dcl.(decl_type) = tInd lst pu' [tInd ind pi pars] -> closedn 0 dcl.(decl_type) ->
+  list_shapedb Σ lst = true ->
+  (forall ml, lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl ml) ->
+     #|pu'| = #|abstract_instance ml.(ind_universes)|) ->
+  ctor_fits (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w mdecl idecl pv iv k bs ->
+  exS (list ZFSet) (fun l => nth (#|cdecl.(cstr_args)| - S j) bs ∅ ≡ spine l ∧
+    all_in (fun a => a ∈ interp (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w (fun _ => ∅)
+      (tInd ind pi pars)) l).
+Proof.
+  intros hd hpre hkn hi hk hnl hj ht hc hls hu hf.
+  exact (leaf_spine Σ m pre rest kn mdecl R w _ idecl cdecl dcl ind k j lst pu' pi pars _ hd hpre hkn hi hk hj ht hls hu
+    (ctor_fits_field _ w mdecl idecl pv iv k bs cdecl dcl j hk hnl hj hc hf)).
+Qed.
+
 End NestedListSemCore.
