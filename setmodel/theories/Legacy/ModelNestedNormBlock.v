@@ -35,7 +35,7 @@
 From Stdlib Require Import ssreflect ssrbool Lia.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICUnivSubstitutionConv PCUICLiftSubst.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICUnivSubstitutionConv PCUICLiftSubst PCUICGlobalEnv.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICInductiveRenaming.
 From MetaRocq.SetModel Require Import SetTheory.
 From MetaRocq.SetModel Require Import NestedMutualDeclarations.

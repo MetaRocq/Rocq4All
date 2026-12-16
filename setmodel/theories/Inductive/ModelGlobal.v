@@ -2,7 +2,7 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWeakeningEnv PCUICCumulativitySpec.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICGlobalEnv PCUICTyping PCUICWeakeningEnv PCUICCumulativitySpec.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SafeChecker.GuardChecker Require PCUICFixShapeInst.
@@ -699,14 +699,6 @@ Proof.
 Qed.
 End SortsCtx.
 
-Lemma ctx_inst_forallb {Q : context -> term -> term -> Type} (p : term -> bool) Γ l T :
-  ctx_inst Q Γ l T -> (forall t U, Q Γ t U -> p t) -> forallb p l.
-Proof.
-  induction 1 as [|na s t i inst Δ h _ IH|na s b t inst Δ _ IH]; intros hp; cbn;
-    [reflexivity| |exact (IH hp)].
-  now rw (hp _ _ h) (IH hp).
-Qed.
-
 (** Singleton elimination: a proposition that eliminates into a non
     propositional sort has at most one constructor, whose arguments are all
     propositions.  For a strict proposition the kernel also allows data
@@ -809,19 +801,6 @@ Proof.
   intros hsp hp hs ha.
   apply (singleton_elim _ _ _ _ _ _ s (ind_sorts hb) (All2_length (onConstructors hb))); try assumption.
   intros e. apply cunivs_sprop. exact (hsp e).
-Qed.
-
-Lemma declared_minductive_cons_inv univs retro kn d rest c m :
-  fresh_global kn rest ->
-  declared_minductive (mk_global_env univs ((kn, d) :: rest) retro) c m ->
-  (c = kn /\ d = InductiveDecl m) \/
-  (c <> kn /\ declared_minductive (mk_global_env univs rest retro) c m).
-Proof.
-  intros hfresh [e|hin].
-  - left. injection e as -> ->. now split.
-  - right. split; [|exact hin].
-    intros ->. unfold fresh_global in hfresh. rw Forall_forall in hfresh.
-    exact (hfresh _ hin eq_refl).
 Qed.
 
 Lemma tclosed_impl (P Q : kername -> bool) k T :
