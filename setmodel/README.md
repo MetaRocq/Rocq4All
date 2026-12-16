@@ -384,10 +384,11 @@ Run 289 registers convSpec0 through its virtual member. `vreg_ccompG` and
 `vreg_cont` (theories/Mutual/ModelVirtualReg.v) build its container entry,
 and `env_chk` tries this registration only when the existing one fails
 (`valtC`, `reg_allA`/`cs_envA` in theories/Mutual/ModelContRedex.v).
-`env_chk φ tyenv` now returns `(true, true, 29)` (1161 s), and
-`typing_env_model` (tests-long/TypingEnvModel.v, `make long-test-envmodel`,
-about 20 min) proves `env_model` for the quoted typing environment; see
-`design/R289-registration.md`.
+`env_chk φ tyenv` now returns `(true, true, 29)` (107 s since run 290, was
+1161 s), and `typing_env_model` (tests-long/TypingEnvModel.v, `make
+long-test-envmodel`, about 2 min) proves `env_model` for the quoted typing
+environment; see `design/R289-registration.md` and, for the check time,
+`design/R290-envchk-perf.md`.
 
 ## Building and testing
 
@@ -400,7 +401,7 @@ From `setmodel/` (the environment needs the `template` plugin on
   `tests-long/` (not part of the default build; the two together took about 34 minutes in earlier runs).
   Their rule does not track `theories/`: remove `tests-long/*.vo` to rerun
   them. `make long-test-envmodel` builds the env_model instance of the
-  typing environment (about 20 minutes, run 289).
+  typing environment (about 2 minutes, run 290).
 - `make check-cs-extracted` runs the extracted test of `tests-extracted/`.
 - `python3 tools/check-build-coverage.py` (from the repository root) lists
   the `.v` files registered in no build file.

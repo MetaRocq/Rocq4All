@@ -67,8 +67,8 @@ long-test-typing: $(TYDEFS)
 $(LONGT)/TypingTopDefs.vo: $(LONGDEFS)
 
 # Run 289: the set model of the quoted typing environment, env_model via
-# env_model_wf_nestedc ([tests-long/TypingEnvModel.v]; opt-in, about 20 min:
-# the vm_compute of env_chk is 1161 s).
+# env_model_wf_nestedc ([tests-long/TypingEnvModel.v]; opt-in, about 2 min
+# since run 290: the vm_compute of env_chk is 107 s, was 1161 s).
 long-test-envmodel: $(LONGT)/TypingEnvModel.vo
 $(LONGT)/TypingEnvModel.vo: $(LONGDEFS)
 

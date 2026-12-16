@@ -1,3 +1,12 @@
+**RESUME HERE (run 290, 2026-12-16).** Base d0a765034. **`env_chk φ tyenv` = (true,true,29), same registration list,
+107 s [m] (was 1161 s); `typing_env_model` unchanged and proved (`tyenv_chk` Qed 107 s [m]).** Commits (author tabareau,
+no trailer): 634e89a40 T0 profile; ca7f989f6 lazy `reg_allA`/`valtb`/`vregck` (1161 -> 626 s); 6caa147b0 `tdedup`
+(626 -> 509 s); c351a596d `clos_up` (509 -> 360 s); 57835a43b lazy closure `valtbP` (360 -> 330 s); d34275550 `clos_der`,
+the virtual-member checks read only the derived constraints (330 -> 107 s); and the docs commit. Note:
+design/R290-envchk-perf.md (residual profile, untried ideas). No existing statement changed (design/r290/stmts.txt).
+Verification [m] (design/r290/verify-final.txt): make/-q/tests 0, coverage clean, PA10/PANI identical, Root 1878
+identical, coredep 18/0, mutualdep 56/0, pipelinedep 0. Perf: design/r290/perf-times.txt (all within ±3.1 %).
+
 **RESUME HERE (run 289, 2026-12-16).** Base d0831bc05. **T1–T5 landed. `env_chk φ tyenv` = (true,true,29) [m]
 (1161 s), with convSpec0 registered at p1 = 2 through its virtual member. `typing_env_model` proves env_model of the
 quoted typing environment [m] (tests-long/TypingEnvModel.v, `make long-test-envmodel`, 1154 s; same 61 axioms as PA10).**
