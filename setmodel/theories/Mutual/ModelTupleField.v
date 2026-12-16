@@ -1204,11 +1204,11 @@ Theorem vblock_lfp_iff
   (hGp_out : forall R w pv, G w -> #|pv| = mdecl.(ind_npars) -> vGp w pv -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv)
   (hproj : forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl -> idecl.(ind_projs) = [])
   w (hw : G w) j args x :
-  block_lfp g0 kn mdecl (subst_instance_valuation (abstract_ind_instance mdecl) w) j args x ↔
+  block_lfp g0 kn mdecl w j args x ↔
     x ∈ QNT g0 kn mdecl vGp (fun w => lvl w s0) w (AC.fcode j args).
 Proof.
   destruct vblock_parts as [? hbo hpa hn ? ? ?].
-  exact (QNT_lfp_iff g0 kn mdecl vGp G hGc (fun w => lvl w s0) vqAb vqAb_small vqB vqG vblock_hacc vblock_hfs
+  exact (QNT_lfp_iff_at g0 kn mdecl vGp G hGc (fun w => lvl w s0) vqAb vqAb_small vqB vqG vblock_hacc vblock_hfs
     (fun j idecl h => proj1 (forallb_forall _ _) hbo _ (nth_error_In _ _ h)) hg0 (block_hinv s0) vblock_hwa
     vGp_v vGp_wa hpa hn vblock_hGp_in hpT hnpA hGp_out hproj w hw j args x).
 Qed.
@@ -1221,8 +1221,8 @@ Theorem vblock_fib
   (hGp_out : forall R w pv, G w -> #|pv| = mdecl.(ind_npars) -> vGp w pv -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv)
   (hproj : forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl -> idecl.(ind_projs) = [])
   b (hb0 : nth_error mdecl.(ind_bodies) 0 = Some b) (hs : b.(ind_sort) = s0) w (hw : G w) args :
-  fib (bbnd mdecl (subst_instance_valuation (abstract_ind_instance mdecl) w))
-    (block_lfp g0 kn mdecl (subst_instance_valuation (abstract_ind_instance mdecl) w)) 0 args ≡
+  fib (bbnd mdecl w)
+    (block_lfp g0 kn mdecl w) 0 args ≡
     QNT g0 kn mdecl vGp (fun w => lvl w s0) w (AC.fcode 0 args).
 Proof.
   have hi := vblock_lfp_iff hpT hnpA hGp_out hproj w hw 0 args.
@@ -1230,7 +1230,7 @@ Proof.
   - apply ZFincomp in hx. exact (fstS (hi x) (sndS hx)).
   - apply ZFincomp. split; [|exact (sndS (hi x) hx)].
     destruct vblock_parts as [? ? ? ? ? hns ?].
-    unfold bbnd. rewrite hb0 hs hns vblock_hwa.
+    unfold bbnd. rewrite hb0 hs hns.
     exact (ZFuniv_trans _ _ _ hx (vblock_tsp w hw (AC.fcode 0 args))).
 Qed.
 
