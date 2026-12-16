@@ -1,0 +1,12 @@
+From MetaRocq.SetModel Require Import SetLogic SetTheory ConsistencySpec ConsistencyDirect.
+Declare Module Z : IZFU. Declare Module ZE : IZFU_EM. Declare Module ZA : IZFU_AC.
+Module A := ConsistencyDirectAxioms Z. Module B := ConsistencyDirect Z.
+Module E := ConsistencyDirectEM ZE. Module F := ConsistencyDirectAC ZA.
+Check A.direct_sprop_consistency. Check A.direct_prop_consistency. Check A.direct_empty_inductive.
+Check B.direct_sprop_consistency. Check B.direct_prop_consistency. Check B.direct_empty_inductive.
+Check E.direct_sprop_consistency. Check E.direct_prop_consistency. Check E.direct_empty_inductive.
+Check F.direct_sprop_consistency. Check F.direct_prop_consistency. Check F.direct_empty_inductive.
+Print Assumptions A.direct_sprop_consistency. Print Assumptions A.direct_prop_consistency. Print Assumptions A.direct_empty_inductive.
+Print Assumptions B.direct_sprop_consistency. Print Assumptions B.direct_prop_consistency. Print Assumptions B.direct_empty_inductive.
+Print Assumptions E.direct_sprop_consistency. Print Assumptions E.direct_prop_consistency. Print Assumptions E.direct_empty_inductive.
+Print Assumptions F.direct_sprop_consistency. Print Assumptions F.direct_prop_consistency. Print Assumptions F.direct_empty_inductive.

@@ -150,6 +150,7 @@ theories/Mutual/ModelRealizedEnv.v
 theories/Mutual/ModelGenericBlocks.v
 theories/Mutual/ModelGenvRename.v
 theories/Consistency.v
+theories/ConsistencyDirect.v
 theories/Mutual/Instance/SupportedDec.v
 theories/Mutual/Instance/ModelNestedShape.v
 theories/Mutual/Instance/ModelNestedShapeC.v

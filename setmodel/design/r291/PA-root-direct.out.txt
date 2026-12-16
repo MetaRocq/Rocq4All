@@ -1,0 +1,1887 @@
+A.direct_sprop_consistency
+     : forall (Σ : PCUICAst.PCUICEnvironment.global_env_ext)
+         (na : BasicAst.aname) (t : PCUICAst.term),
+       PCUICAst.PCUICEnvironment.retroknowledge (fst Σ) =
+       Environment.Retroknowledge.empty ->
+       PCUICTyping.wf_ext Σ ->
+       A.C.M.direct_okb (fst Σ) = true ->
+       safe_axioms_decls false false
+         (PCUICAst.PCUICEnvironment.declarations (fst Σ)) ->
+       PCUICTyping.typing Σ nil t
+         (PCUICAst.tProd na (Universes.Sort.super Universes.Sort.sSProp)
+            Universes.Sort.sSProp (PCUICAst.tSort Universes.Sort.sSProp)
+            (PCUICAst.tRel 0)) ->
+       False
+A.direct_prop_consistency
+     : forall (Σ : PCUICAst.PCUICEnvironment.global_env_ext)
+         (na : BasicAst.aname) (t : PCUICAst.term),
+       PCUICAst.PCUICEnvironment.retroknowledge (fst Σ) =
+       Environment.Retroknowledge.empty ->
+       PCUICTyping.wf_ext Σ ->
+       A.C.M.direct_okb (fst Σ) = true ->
+       safe_axioms_decls false false
+         (PCUICAst.PCUICEnvironment.declarations (fst Σ)) ->
+       PCUICTyping.typing Σ nil t
+         (PCUICAst.tProd na (Universes.Sort.super Universes.Sort.sProp)
+            Universes.Sort.sProp (PCUICAst.tSort Universes.Sort.sProp)
+            (PCUICAst.tRel 0)) ->
+       False
+A.direct_empty_inductive
+     : forall (Σ : PCUICAst.PCUICEnvironment.global_env_ext)
+         (ind : Kernames.inductive) (u : Universes.Instance.t)
+         (args : list PCUICAst.term) (t : PCUICAst.term)
+         (mdecl : PCUICAst.PCUICEnvironment.mutual_inductive_body)
+         (idecl : PCUICAst.PCUICEnvironment.one_inductive_body),
+       PCUICAst.PCUICEnvironment.retroknowledge (fst Σ) =
+       Environment.Retroknowledge.empty ->
+       PCUICTyping.wf_ext Σ ->
+       A.C.M.direct_okb (fst Σ) = true ->
+       safe_axioms_decls false false
+         (PCUICAst.PCUICEnvironment.declarations (fst Σ)) ->
+       PCUICAst.declared_inductive (fst Σ) ind mdecl idecl ->
+       PCUICAst.PCUICEnvironment.ind_ctors idecl = nil ->
+       PCUICTyping.typing Σ nil t (PCUICAst.tInd ind u args) -> False
+where
+?cf : [ |- config.checker_flags]
+B.direct_sprop_consistency
+     : forall (Σ : PCUICAst.PCUICEnvironment.global_env_ext)
+         (na : BasicAst.aname) (t : PCUICAst.term),
+       PCUICAst.PCUICEnvironment.retroknowledge (fst Σ) =
+       Environment.Retroknowledge.empty ->
+       PCUICTyping.wf_ext Σ ->
+       B.A.C.M.direct_okb (fst Σ) = true ->
+       axiom_free (fst Σ) ->
+       PCUICTyping.typing Σ nil t
+         (PCUICAst.tProd na (Universes.Sort.super Universes.Sort.sSProp)
+            Universes.Sort.sSProp (PCUICAst.tSort Universes.Sort.sSProp)
+            (PCUICAst.tRel 0)) ->
+       False
+B.direct_prop_consistency
+     : forall (Σ : PCUICAst.PCUICEnvironment.global_env_ext)
+         (na : BasicAst.aname) (t : PCUICAst.term),
+       PCUICAst.PCUICEnvironment.retroknowledge (fst Σ) =
+       Environment.Retroknowledge.empty ->
+       PCUICTyping.wf_ext Σ ->
+       B.A.C.M.direct_okb (fst Σ) = true ->
+       axiom_free (fst Σ) ->
+       PCUICTyping.typing Σ nil t
+         (PCUICAst.tProd na (Universes.Sort.super Universes.Sort.sProp)
+            Universes.Sort.sProp (PCUICAst.tSort Universes.Sort.sProp)
+            (PCUICAst.tRel 0)) ->
+       False
+B.direct_empty_inductive
+     : forall (Σ : PCUICAst.PCUICEnvironment.global_env_ext)
+         (ind : Kernames.inductive) (u : Universes.Instance.t)
+         (args : list PCUICAst.term) (t : PCUICAst.term)
+         (mdecl : PCUICAst.PCUICEnvironment.mutual_inductive_body)
+         (idecl : PCUICAst.PCUICEnvironment.one_inductive_body),
+       PCUICAst.PCUICEnvironment.retroknowledge (fst Σ) =
+       Environment.Retroknowledge.empty ->
+       PCUICTyping.wf_ext Σ ->
+       B.A.C.M.direct_okb (fst Σ) = true ->
+       axiom_free (fst Σ) ->
+       PCUICAst.declared_inductive (fst Σ) ind mdecl idecl ->
+       PCUICAst.PCUICEnvironment.ind_ctors idecl = nil ->
+       PCUICTyping.typing Σ nil t (PCUICAst.tInd ind u args) -> False
+where
+?cf : [ |- config.checker_flags]
+E.direct_sprop_consistency
+     : forall (Σ : PCUICAst.PCUICEnvironment.global_env_ext)
+         (na : BasicAst.aname) (t : PCUICAst.term),
+       PCUICAst.PCUICEnvironment.retroknowledge (fst Σ) =
+       Environment.Retroknowledge.empty ->
+       PCUICTyping.wf_ext Σ ->
+       E.C.M.direct_okb (fst Σ) = true ->
+       safe_axioms_decls true false
+         (PCUICAst.PCUICEnvironment.declarations (fst Σ)) ->
+       PCUICTyping.typing Σ nil t
+         (PCUICAst.tProd na (Universes.Sort.super Universes.Sort.sSProp)
+            Universes.Sort.sSProp (PCUICAst.tSort Universes.Sort.sSProp)
+            (PCUICAst.tRel 0)) ->
+       False
+E.direct_prop_consistency
+     : forall (Σ : PCUICAst.PCUICEnvironment.global_env_ext)
+         (na : BasicAst.aname) (t : PCUICAst.term),
+       PCUICAst.PCUICEnvironment.retroknowledge (fst Σ) =
+       Environment.Retroknowledge.empty ->
+       PCUICTyping.wf_ext Σ ->
+       E.C.M.direct_okb (fst Σ) = true ->
+       safe_axioms_decls true false
+         (PCUICAst.PCUICEnvironment.declarations (fst Σ)) ->
+       PCUICTyping.typing Σ nil t
+         (PCUICAst.tProd na (Universes.Sort.super Universes.Sort.sProp)
+            Universes.Sort.sProp (PCUICAst.tSort Universes.Sort.sProp)
+            (PCUICAst.tRel 0)) ->
+       False
+E.direct_empty_inductive
+     : forall (Σ : PCUICAst.PCUICEnvironment.global_env_ext)
+         (ind : Kernames.inductive) (u : Universes.Instance.t)
+         (args : list PCUICAst.term) (t : PCUICAst.term)
+         (mdecl : PCUICAst.PCUICEnvironment.mutual_inductive_body)
+         (idecl : PCUICAst.PCUICEnvironment.one_inductive_body),
+       PCUICAst.PCUICEnvironment.retroknowledge (fst Σ) =
+       Environment.Retroknowledge.empty ->
+       PCUICTyping.wf_ext Σ ->
+       E.C.M.direct_okb (fst Σ) = true ->
+       safe_axioms_decls true false
+         (PCUICAst.PCUICEnvironment.declarations (fst Σ)) ->
+       PCUICAst.declared_inductive (fst Σ) ind mdecl idecl ->
+       PCUICAst.PCUICEnvironment.ind_ctors idecl = nil ->
+       PCUICTyping.typing Σ nil t (PCUICAst.tInd ind u args) -> False
+where
+?cf : [ |- config.checker_flags]
+F.direct_sprop_consistency
+     : forall (Σ : PCUICAst.PCUICEnvironment.global_env_ext)
+         (na : BasicAst.aname) (t : PCUICAst.term),
+       PCUICAst.PCUICEnvironment.retroknowledge (fst Σ) =
+       Environment.Retroknowledge.empty ->
+       PCUICTyping.wf_ext Σ ->
+       F.C.M.direct_okb (fst Σ) = true ->
+       safe_axioms_decls true true
+         (PCUICAst.PCUICEnvironment.declarations (fst Σ)) ->
+       PCUICTyping.typing Σ nil t
+         (PCUICAst.tProd na (Universes.Sort.super Universes.Sort.sSProp)
+            Universes.Sort.sSProp (PCUICAst.tSort Universes.Sort.sSProp)
+            (PCUICAst.tRel 0)) ->
+       False
+F.direct_prop_consistency
+     : forall (Σ : PCUICAst.PCUICEnvironment.global_env_ext)
+         (na : BasicAst.aname) (t : PCUICAst.term),
+       PCUICAst.PCUICEnvironment.retroknowledge (fst Σ) =
+       Environment.Retroknowledge.empty ->
+       PCUICTyping.wf_ext Σ ->
+       F.C.M.direct_okb (fst Σ) = true ->
+       safe_axioms_decls true true
+         (PCUICAst.PCUICEnvironment.declarations (fst Σ)) ->
+       PCUICTyping.typing Σ nil t
+         (PCUICAst.tProd na (Universes.Sort.super Universes.Sort.sProp)
+            Universes.Sort.sProp (PCUICAst.tSort Universes.Sort.sProp)
+            (PCUICAst.tRel 0)) ->
+       False
+F.direct_empty_inductive
+     : forall (Σ : PCUICAst.PCUICEnvironment.global_env_ext)
+         (ind : Kernames.inductive) (u : Universes.Instance.t)
+         (args : list PCUICAst.term) (t : PCUICAst.term)
+         (mdecl : PCUICAst.PCUICEnvironment.mutual_inductive_body)
+         (idecl : PCUICAst.PCUICEnvironment.one_inductive_body),
+       PCUICAst.PCUICEnvironment.retroknowledge (fst Σ) =
+       Environment.Retroknowledge.empty ->
+       PCUICTyping.wf_ext Σ ->
+       F.C.M.direct_okb (fst Σ) = true ->
+       safe_axioms_decls true true
+         (PCUICAst.PCUICEnvironment.declarations (fst Σ)) ->
+       PCUICAst.declared_inductive (fst Σ) ind mdecl idecl ->
+       PCUICAst.PCUICEnvironment.ind_ctors idecl = nil ->
+       PCUICTyping.typing Σ nil t (PCUICAst.tInd ind u args) -> False
+where
+?cf : [ |- config.checker_flags]
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list :
+  forall s : PrimString.string,
+  PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z :
+  forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.ltb x y = true <->
+  IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct :
+  forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec :
+  forall s1 s2 : PrimString.string,
+  PrimString.compare s1 s2 =
+  ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1)
+    (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+Z.ZFuniv_union :
+  forall (n : nat) (I : Z.ZFSet) (φ : Z.ZFSet -> Z.ZFSet -> SProp),
+  Z.ZFin I (Z.𝕍 n) ->
+  (forall x0 : Z.ZFSet,
+   Z.ZFin x0 I ->
+   (fun i : Z.ZFSet =>
+    exU Z.ZFSet
+      (fun x1 : Z.ZFSet => Z.ZFin x1 (Z.𝕍 n) ∧ (fun x : Z.ZFSet => φ i x) x1))
+     x0) ->
+  Z.ZFin
+    (Z.ZFunion
+       (Z.ZFcomp (Z.𝕍 n)
+          (fun x : Z.ZFSet =>
+           exS Z.ZFSet
+             (fun x0 : Z.ZFSet => Z.ZFin x0 I ∧ (fun i : Z.ZFSet => φ i x) x0))))
+    (Z.𝕍 n)
+Z.ZFuniv_uncountable : forall n : nat, Z.ZFin Z.ω (Z.𝕍 n)
+Z.ZFuniv_trans :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x y -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin x (Z.𝕍 n)
+Z.ZFuniv_power :
+  forall (n : nat) (x : Z.ZFSet), Z.ZFin x (Z.𝕍 n) -> Z.ZFin (Z.𝒫 x) (Z.𝕍 n)
+Z.ZFuniv_pair :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
+Z.ZFuniv_hierarchy : forall n : nat, Z.ZFin (Z.𝕍 n) (Z.𝕍 (S n))
+Z.ZFuniv_W :
+  forall (n : nat) (A : Z.ZFSet) (B : Z.ZFSet -> Z.ZFSet),
+  Z.ZFin A (Z.𝕍 n) ->
+  (forall x : Z.ZFSet,
+   Z.ZFin x A -> (fun a : Z.ZFSet => Z.ZFin (B a) (Z.𝕍 n)) x) ->
+  exS Z.ZFSet
+    (fun W : Z.ZFSet =>
+     Z.ZFin W (Z.𝕍 n)
+     ∧ (forall w : Z.ZFSet,
+        Z.ZFin w W
+        ↔ exS Z.ZFSet
+            (fun x : Z.ZFSet =>
+             Z.ZFin x A
+             ∧ (fun a : Z.ZFSet =>
+                exS Z.ZFSet
+                  (fun f : Z.ZFSet => Z.ZFgraph f (B a) W ∧ w ≡ Z.ZFpair a f))
+                 x))
+       ∧ (forall P : Z.ZFSet -> SProp,
+          (forall a f : Z.ZFSet,
+           Z.ZFin a A ->
+           Z.ZFgraph f (B a) W ->
+           (forall b w : Z.ZFSet, Z.ZFin (Z.ZFpair b w) f -> P w) ->
+           P (Z.ZFpair a f)) ->
+          forall x : Z.ZFSet, Z.ZFin x W -> (fun w : Z.ZFSet => P w) x))
+Z.ZFuniv : nat -> Z.ZFSet
+Z.ZFunion : Z.ZFSet -> Z.ZFSet
+Z.ZFreplacement : Z.ZFSet -> (Z.ZFSet -> Z.ZFSet -> SProp) -> Z.ZFSet
+Z.ZFpower : Z.ZFSet -> Z.ZFSet
+Z.ZFpairing : Z.ZFSet -> Z.ZFSet -> Z.ZFSet
+Z.ZFinunion :
+  forall A a : Z.ZFSet,
+  Z.ZFin a (Z.ZFunion A)
+  ↔ exS Z.ZFSet
+      (fun x0 : Z.ZFSet => Z.ZFin x0 A ∧ (fun x : Z.ZFSet => Z.ZFin a x) x0)
+Z.ZFinreplacement :
+  forall (A : Z.ZFSet) (φ : Z.ZFSet -> Z.ZFSet -> SProp) (b : Z.ZFSet),
+  (forall x0 : Z.ZFSet,
+   Z.ZFin x0 A -> (fun x : Z.ZFSet => exU Z.ZFSet (φ x)) x0) ->
+  Z.ZFin b (Z.ZFreplacement A (fun x y : Z.ZFSet => φ x y))
+  ↔ exS Z.ZFSet
+      (fun x0 : Z.ZFSet => Z.ZFin x0 A ∧ (fun x : Z.ZFSet => φ x b) x0)
+Z.ZFinpower : forall A x : Z.ZFSet, Z.ZFin x (Z.𝒫 A) ↔ Z.ZFsub x A
+Z.ZFinpairing :
+  forall a b x : Z.ZFSet, Z.ZFin x (Z.ZFpairing a b) ↔ x ≡ a ∨ x ≡ b
+Z.ZFininfinity :
+  forall x : Z.ZFSet,
+  Z.ZFin x Z.ω
+  ↔ (forall P : Z.ZFSet -> SProp,
+     P Z.ZFempty -> (forall x0 : Z.ZFSet, P x0 -> P (Z.ZFsuc x0)) -> P x)
+Z.ZFinfinity : Z.ZFSet
+Z.ZFinempty :
+  forall x : Z.ZFSet, Z.ZFin x Z.ZFempty -> (fun _ : Z.ZFSet => FalseS) x
+Z.ZFindescr :
+  forall A : Z.ZFSet,
+  exU Z.ZFSet (fun a : Z.ZFSet => Z.ZFin a A) -> Z.ZFin (Z.ι A) A
+Z.ZFincomp :
+  forall (A : Z.ZFSet) (φ : Z.ZFSet -> SProp) (a : Z.ZFSet),
+  Z.ZFin a (Z.ZFcomp A (fun x : Z.ZFSet => φ x)) ↔ Z.ZFin a A ∧ φ a
+Z.ZFin : Z.ZFSet -> Z.ZFSet -> SProp
+Z.ZFext : forall A B : Z.ZFSet, Z.ZFsub A B -> Z.ZFsub B A -> A ≡ B
+Z.ZFempty : Z.ZFSet
+Z.ZFdescr : Z.ZFSet -> Z.ZFSet
+Z.ZFcomp : Z.ZFSet -> (Z.ZFSet -> SProp) -> Z.ZFSet
+Z.ZFSet : Set
+FloatAxioms.SF2Prim_Prim2SF :
+  forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list :
+  forall s : PrimString.string,
+  PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z :
+  forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.ltb x y = true <->
+  IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct :
+  forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec :
+  forall s1 s2 : PrimString.string,
+  PrimString.compare s1 s2 =
+  ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1)
+    (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+Z.ZFuniv_union :
+  forall (n : nat) (I : Z.ZFSet) (φ : Z.ZFSet -> Z.ZFSet -> SProp),
+  Z.ZFin I (Z.𝕍 n) ->
+  (forall x0 : Z.ZFSet,
+   Z.ZFin x0 I ->
+   (fun i : Z.ZFSet =>
+    exU Z.ZFSet
+      (fun x1 : Z.ZFSet => Z.ZFin x1 (Z.𝕍 n) ∧ (fun x : Z.ZFSet => φ i x) x1))
+     x0) ->
+  Z.ZFin
+    (Z.ZFunion
+       (Z.ZFcomp (Z.𝕍 n)
+          (fun x : Z.ZFSet =>
+           exS Z.ZFSet
+             (fun x0 : Z.ZFSet => Z.ZFin x0 I ∧ (fun i : Z.ZFSet => φ i x) x0))))
+    (Z.𝕍 n)
+Z.ZFuniv_uncountable : forall n : nat, Z.ZFin Z.ω (Z.𝕍 n)
+Z.ZFuniv_trans :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x y -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin x (Z.𝕍 n)
+Z.ZFuniv_power :
+  forall (n : nat) (x : Z.ZFSet), Z.ZFin x (Z.𝕍 n) -> Z.ZFin (Z.𝒫 x) (Z.𝕍 n)
+Z.ZFuniv_pair :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
+Z.ZFuniv_hierarchy : forall n : nat, Z.ZFin (Z.𝕍 n) (Z.𝕍 (S n))
+Z.ZFuniv_W :
+  forall (n : nat) (A : Z.ZFSet) (B : Z.ZFSet -> Z.ZFSet),
+  Z.ZFin A (Z.𝕍 n) ->
+  (forall x : Z.ZFSet,
+   Z.ZFin x A -> (fun a : Z.ZFSet => Z.ZFin (B a) (Z.𝕍 n)) x) ->
+  exS Z.ZFSet
+    (fun W : Z.ZFSet =>
+     Z.ZFin W (Z.𝕍 n)
+     ∧ (forall w : Z.ZFSet,
+        Z.ZFin w W
+        ↔ exS Z.ZFSet
+            (fun x : Z.ZFSet =>
+             Z.ZFin x A
+             ∧ (fun a : Z.ZFSet =>
+                exS Z.ZFSet
+                  (fun f : Z.ZFSet => Z.ZFgraph f (B a) W ∧ w ≡ Z.ZFpair a f))
+                 x))
+       ∧ (forall P : Z.ZFSet -> SProp,
+          (forall a f : Z.ZFSet,
+           Z.ZFin a A ->
+           Z.ZFgraph f (B a) W ->
+           (forall b w : Z.ZFSet, Z.ZFin (Z.ZFpair b w) f -> P w) ->
+           P (Z.ZFpair a f)) ->
+          forall x : Z.ZFSet, Z.ZFin x W -> (fun w : Z.ZFSet => P w) x))
+Z.ZFuniv : nat -> Z.ZFSet
+Z.ZFunion : Z.ZFSet -> Z.ZFSet
+Z.ZFreplacement : Z.ZFSet -> (Z.ZFSet -> Z.ZFSet -> SProp) -> Z.ZFSet
+Z.ZFpower : Z.ZFSet -> Z.ZFSet
+Z.ZFpairing : Z.ZFSet -> Z.ZFSet -> Z.ZFSet
+Z.ZFinunion :
+  forall A a : Z.ZFSet,
+  Z.ZFin a (Z.ZFunion A)
+  ↔ exS Z.ZFSet
+      (fun x0 : Z.ZFSet => Z.ZFin x0 A ∧ (fun x : Z.ZFSet => Z.ZFin a x) x0)
+Z.ZFinreplacement :
+  forall (A : Z.ZFSet) (φ : Z.ZFSet -> Z.ZFSet -> SProp) (b : Z.ZFSet),
+  (forall x0 : Z.ZFSet,
+   Z.ZFin x0 A -> (fun x : Z.ZFSet => exU Z.ZFSet (φ x)) x0) ->
+  Z.ZFin b (Z.ZFreplacement A (fun x y : Z.ZFSet => φ x y))
+  ↔ exS Z.ZFSet
+      (fun x0 : Z.ZFSet => Z.ZFin x0 A ∧ (fun x : Z.ZFSet => φ x b) x0)
+Z.ZFinpower : forall A x : Z.ZFSet, Z.ZFin x (Z.𝒫 A) ↔ Z.ZFsub x A
+Z.ZFinpairing :
+  forall a b x : Z.ZFSet, Z.ZFin x (Z.ZFpairing a b) ↔ x ≡ a ∨ x ≡ b
+Z.ZFininfinity :
+  forall x : Z.ZFSet,
+  Z.ZFin x Z.ω
+  ↔ (forall P : Z.ZFSet -> SProp,
+     P Z.ZFempty -> (forall x0 : Z.ZFSet, P x0 -> P (Z.ZFsuc x0)) -> P x)
+Z.ZFinfinity : Z.ZFSet
+Z.ZFinempty :
+  forall x : Z.ZFSet, Z.ZFin x Z.ZFempty -> (fun _ : Z.ZFSet => FalseS) x
+Z.ZFindescr :
+  forall A : Z.ZFSet,
+  exU Z.ZFSet (fun a : Z.ZFSet => Z.ZFin a A) -> Z.ZFin (Z.ι A) A
+Z.ZFincomp :
+  forall (A : Z.ZFSet) (φ : Z.ZFSet -> SProp) (a : Z.ZFSet),
+  Z.ZFin a (Z.ZFcomp A (fun x : Z.ZFSet => φ x)) ↔ Z.ZFin a A ∧ φ a
+Z.ZFin : Z.ZFSet -> Z.ZFSet -> SProp
+Z.ZFext : forall A B : Z.ZFSet, Z.ZFsub A B -> Z.ZFsub B A -> A ≡ B
+Z.ZFempty : Z.ZFSet
+Z.ZFdescr : Z.ZFSet -> Z.ZFSet
+Z.ZFcomp : Z.ZFSet -> (Z.ZFSet -> SProp) -> Z.ZFSet
+Z.ZFSet : Set
+FloatAxioms.SF2Prim_Prim2SF :
+  forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list :
+  forall s : PrimString.string,
+  PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z :
+  forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.ltb x y = true <->
+  IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct :
+  forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec :
+  forall s1 s2 : PrimString.string,
+  PrimString.compare s1 s2 =
+  ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1)
+    (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+Z.ZFuniv_union :
+  forall (n : nat) (I : Z.ZFSet) (φ : Z.ZFSet -> Z.ZFSet -> SProp),
+  Z.ZFin I (Z.𝕍 n) ->
+  (forall x0 : Z.ZFSet,
+   Z.ZFin x0 I ->
+   (fun i : Z.ZFSet =>
+    exU Z.ZFSet
+      (fun x1 : Z.ZFSet => Z.ZFin x1 (Z.𝕍 n) ∧ (fun x : Z.ZFSet => φ i x) x1))
+     x0) ->
+  Z.ZFin
+    (Z.ZFunion
+       (Z.ZFcomp (Z.𝕍 n)
+          (fun x : Z.ZFSet =>
+           exS Z.ZFSet
+             (fun x0 : Z.ZFSet => Z.ZFin x0 I ∧ (fun i : Z.ZFSet => φ i x) x0))))
+    (Z.𝕍 n)
+Z.ZFuniv_uncountable : forall n : nat, Z.ZFin Z.ω (Z.𝕍 n)
+Z.ZFuniv_trans :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x y -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin x (Z.𝕍 n)
+Z.ZFuniv_power :
+  forall (n : nat) (x : Z.ZFSet), Z.ZFin x (Z.𝕍 n) -> Z.ZFin (Z.𝒫 x) (Z.𝕍 n)
+Z.ZFuniv_pair :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
+Z.ZFuniv_hierarchy : forall n : nat, Z.ZFin (Z.𝕍 n) (Z.𝕍 (S n))
+Z.ZFuniv_W :
+  forall (n : nat) (A : Z.ZFSet) (B : Z.ZFSet -> Z.ZFSet),
+  Z.ZFin A (Z.𝕍 n) ->
+  (forall x : Z.ZFSet,
+   Z.ZFin x A -> (fun a : Z.ZFSet => Z.ZFin (B a) (Z.𝕍 n)) x) ->
+  exS Z.ZFSet
+    (fun W : Z.ZFSet =>
+     Z.ZFin W (Z.𝕍 n)
+     ∧ (forall w : Z.ZFSet,
+        Z.ZFin w W
+        ↔ exS Z.ZFSet
+            (fun x : Z.ZFSet =>
+             Z.ZFin x A
+             ∧ (fun a : Z.ZFSet =>
+                exS Z.ZFSet
+                  (fun f : Z.ZFSet => Z.ZFgraph f (B a) W ∧ w ≡ Z.ZFpair a f))
+                 x))
+       ∧ (forall P : Z.ZFSet -> SProp,
+          (forall a f : Z.ZFSet,
+           Z.ZFin a A ->
+           Z.ZFgraph f (B a) W ->
+           (forall b w : Z.ZFSet, Z.ZFin (Z.ZFpair b w) f -> P w) ->
+           P (Z.ZFpair a f)) ->
+          forall x : Z.ZFSet, Z.ZFin x W -> (fun w : Z.ZFSet => P w) x))
+Z.ZFuniv : nat -> Z.ZFSet
+Z.ZFunion : Z.ZFSet -> Z.ZFSet
+Z.ZFreplacement : Z.ZFSet -> (Z.ZFSet -> Z.ZFSet -> SProp) -> Z.ZFSet
+Z.ZFpower : Z.ZFSet -> Z.ZFSet
+Z.ZFpairing : Z.ZFSet -> Z.ZFSet -> Z.ZFSet
+Z.ZFinunion :
+  forall A a : Z.ZFSet,
+  Z.ZFin a (Z.ZFunion A)
+  ↔ exS Z.ZFSet
+      (fun x0 : Z.ZFSet => Z.ZFin x0 A ∧ (fun x : Z.ZFSet => Z.ZFin a x) x0)
+Z.ZFinreplacement :
+  forall (A : Z.ZFSet) (φ : Z.ZFSet -> Z.ZFSet -> SProp) (b : Z.ZFSet),
+  (forall x0 : Z.ZFSet,
+   Z.ZFin x0 A -> (fun x : Z.ZFSet => exU Z.ZFSet (φ x)) x0) ->
+  Z.ZFin b (Z.ZFreplacement A (fun x y : Z.ZFSet => φ x y))
+  ↔ exS Z.ZFSet
+      (fun x0 : Z.ZFSet => Z.ZFin x0 A ∧ (fun x : Z.ZFSet => φ x b) x0)
+Z.ZFinpower : forall A x : Z.ZFSet, Z.ZFin x (Z.𝒫 A) ↔ Z.ZFsub x A
+Z.ZFinpairing :
+  forall a b x : Z.ZFSet, Z.ZFin x (Z.ZFpairing a b) ↔ x ≡ a ∨ x ≡ b
+Z.ZFininfinity :
+  forall x : Z.ZFSet,
+  Z.ZFin x Z.ω
+  ↔ (forall P : Z.ZFSet -> SProp,
+     P Z.ZFempty -> (forall x0 : Z.ZFSet, P x0 -> P (Z.ZFsuc x0)) -> P x)
+Z.ZFinfinity : Z.ZFSet
+Z.ZFinempty :
+  forall x : Z.ZFSet, Z.ZFin x Z.ZFempty -> (fun _ : Z.ZFSet => FalseS) x
+Z.ZFindescr :
+  forall A : Z.ZFSet,
+  exU Z.ZFSet (fun a : Z.ZFSet => Z.ZFin a A) -> Z.ZFin (Z.ι A) A
+Z.ZFincomp :
+  forall (A : Z.ZFSet) (φ : Z.ZFSet -> SProp) (a : Z.ZFSet),
+  Z.ZFin a (Z.ZFcomp A (fun x : Z.ZFSet => φ x)) ↔ Z.ZFin a A ∧ φ a
+Z.ZFin : Z.ZFSet -> Z.ZFSet -> SProp
+Z.ZFext : forall A B : Z.ZFSet, Z.ZFsub A B -> Z.ZFsub B A -> A ≡ B
+Z.ZFempty : Z.ZFSet
+Z.ZFdescr : Z.ZFSet -> Z.ZFSet
+Z.ZFcomp : Z.ZFSet -> (Z.ZFSet -> SProp) -> Z.ZFSet
+Z.ZFSet : Set
+FloatAxioms.SF2Prim_Prim2SF :
+  forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list :
+  forall s : PrimString.string,
+  PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z :
+  forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.ltb x y = true <->
+  IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct :
+  forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec :
+  forall s1 s2 : PrimString.string,
+  PrimString.compare s1 s2 =
+  ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1)
+    (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+Z.ZFuniv_union :
+  forall (n : nat) (I : Z.ZFSet) (φ : Z.ZFSet -> Z.ZFSet -> SProp),
+  Z.ZFin I (Z.𝕍 n) ->
+  (forall x0 : Z.ZFSet,
+   Z.ZFin x0 I ->
+   (fun i : Z.ZFSet =>
+    exU Z.ZFSet
+      (fun x1 : Z.ZFSet => Z.ZFin x1 (Z.𝕍 n) ∧ (fun x : Z.ZFSet => φ i x) x1))
+     x0) ->
+  Z.ZFin
+    (Z.ZFunion
+       (Z.ZFcomp (Z.𝕍 n)
+          (fun x : Z.ZFSet =>
+           exS Z.ZFSet
+             (fun x0 : Z.ZFSet => Z.ZFin x0 I ∧ (fun i : Z.ZFSet => φ i x) x0))))
+    (Z.𝕍 n)
+Z.ZFuniv_uncountable : forall n : nat, Z.ZFin Z.ω (Z.𝕍 n)
+Z.ZFuniv_trans :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x y -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin x (Z.𝕍 n)
+Z.ZFuniv_power :
+  forall (n : nat) (x : Z.ZFSet), Z.ZFin x (Z.𝕍 n) -> Z.ZFin (Z.𝒫 x) (Z.𝕍 n)
+Z.ZFuniv_pair :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
+Z.ZFuniv_hierarchy : forall n : nat, Z.ZFin (Z.𝕍 n) (Z.𝕍 (S n))
+Z.ZFuniv_W :
+  forall (n : nat) (A : Z.ZFSet) (B : Z.ZFSet -> Z.ZFSet),
+  Z.ZFin A (Z.𝕍 n) ->
+  (forall x : Z.ZFSet,
+   Z.ZFin x A -> (fun a : Z.ZFSet => Z.ZFin (B a) (Z.𝕍 n)) x) ->
+  exS Z.ZFSet
+    (fun W : Z.ZFSet =>
+     Z.ZFin W (Z.𝕍 n)
+     ∧ (forall w : Z.ZFSet,
+        Z.ZFin w W
+        ↔ exS Z.ZFSet
+            (fun x : Z.ZFSet =>
+             Z.ZFin x A
+             ∧ (fun a : Z.ZFSet =>
+                exS Z.ZFSet
+                  (fun f : Z.ZFSet => Z.ZFgraph f (B a) W ∧ w ≡ Z.ZFpair a f))
+                 x))
+       ∧ (forall P : Z.ZFSet -> SProp,
+          (forall a f : Z.ZFSet,
+           Z.ZFin a A ->
+           Z.ZFgraph f (B a) W ->
+           (forall b w : Z.ZFSet, Z.ZFin (Z.ZFpair b w) f -> P w) ->
+           P (Z.ZFpair a f)) ->
+          forall x : Z.ZFSet, Z.ZFin x W -> (fun w : Z.ZFSet => P w) x))
+Z.ZFuniv : nat -> Z.ZFSet
+Z.ZFunion : Z.ZFSet -> Z.ZFSet
+Z.ZFreplacement : Z.ZFSet -> (Z.ZFSet -> Z.ZFSet -> SProp) -> Z.ZFSet
+Z.ZFpower : Z.ZFSet -> Z.ZFSet
+Z.ZFpairing : Z.ZFSet -> Z.ZFSet -> Z.ZFSet
+Z.ZFinunion :
+  forall A a : Z.ZFSet,
+  Z.ZFin a (Z.ZFunion A)
+  ↔ exS Z.ZFSet
+      (fun x0 : Z.ZFSet => Z.ZFin x0 A ∧ (fun x : Z.ZFSet => Z.ZFin a x) x0)
+Z.ZFinreplacement :
+  forall (A : Z.ZFSet) (φ : Z.ZFSet -> Z.ZFSet -> SProp) (b : Z.ZFSet),
+  (forall x0 : Z.ZFSet,
+   Z.ZFin x0 A -> (fun x : Z.ZFSet => exU Z.ZFSet (φ x)) x0) ->
+  Z.ZFin b (Z.ZFreplacement A (fun x y : Z.ZFSet => φ x y))
+  ↔ exS Z.ZFSet
+      (fun x0 : Z.ZFSet => Z.ZFin x0 A ∧ (fun x : Z.ZFSet => φ x b) x0)
+Z.ZFinpower : forall A x : Z.ZFSet, Z.ZFin x (Z.𝒫 A) ↔ Z.ZFsub x A
+Z.ZFinpairing :
+  forall a b x : Z.ZFSet, Z.ZFin x (Z.ZFpairing a b) ↔ x ≡ a ∨ x ≡ b
+Z.ZFininfinity :
+  forall x : Z.ZFSet,
+  Z.ZFin x Z.ω
+  ↔ (forall P : Z.ZFSet -> SProp,
+     P Z.ZFempty -> (forall x0 : Z.ZFSet, P x0 -> P (Z.ZFsuc x0)) -> P x)
+Z.ZFinfinity : Z.ZFSet
+Z.ZFinempty :
+  forall x : Z.ZFSet, Z.ZFin x Z.ZFempty -> (fun _ : Z.ZFSet => FalseS) x
+Z.ZFindescr :
+  forall A : Z.ZFSet,
+  exU Z.ZFSet (fun a : Z.ZFSet => Z.ZFin a A) -> Z.ZFin (Z.ι A) A
+Z.ZFincomp :
+  forall (A : Z.ZFSet) (φ : Z.ZFSet -> SProp) (a : Z.ZFSet),
+  Z.ZFin a (Z.ZFcomp A (fun x : Z.ZFSet => φ x)) ↔ Z.ZFin a A ∧ φ a
+Z.ZFin : Z.ZFSet -> Z.ZFSet -> SProp
+Z.ZFext : forall A B : Z.ZFSet, Z.ZFsub A B -> Z.ZFsub B A -> A ≡ B
+Z.ZFempty : Z.ZFSet
+Z.ZFdescr : Z.ZFSet -> Z.ZFSet
+Z.ZFcomp : Z.ZFSet -> (Z.ZFSet -> SProp) -> Z.ZFSet
+Z.ZFSet : Set
+FloatAxioms.SF2Prim_Prim2SF :
+  forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list :
+  forall s : PrimString.string,
+  PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z :
+  forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.ltb x y = true <->
+  IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct :
+  forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec :
+  forall s1 s2 : PrimString.string,
+  PrimString.compare s1 s2 =
+  ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1)
+    (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+Z.ZFuniv_union :
+  forall (n : nat) (I : Z.ZFSet) (φ : Z.ZFSet -> Z.ZFSet -> SProp),
+  Z.ZFin I (Z.𝕍 n) ->
+  (forall x0 : Z.ZFSet,
+   Z.ZFin x0 I ->
+   (fun i : Z.ZFSet =>
+    exU Z.ZFSet
+      (fun x1 : Z.ZFSet => Z.ZFin x1 (Z.𝕍 n) ∧ (fun x : Z.ZFSet => φ i x) x1))
+     x0) ->
+  Z.ZFin
+    (Z.ZFunion
+       (Z.ZFcomp (Z.𝕍 n)
+          (fun x : Z.ZFSet =>
+           exS Z.ZFSet
+             (fun x0 : Z.ZFSet => Z.ZFin x0 I ∧ (fun i : Z.ZFSet => φ i x) x0))))
+    (Z.𝕍 n)
+Z.ZFuniv_uncountable : forall n : nat, Z.ZFin Z.ω (Z.𝕍 n)
+Z.ZFuniv_trans :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x y -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin x (Z.𝕍 n)
+Z.ZFuniv_power :
+  forall (n : nat) (x : Z.ZFSet), Z.ZFin x (Z.𝕍 n) -> Z.ZFin (Z.𝒫 x) (Z.𝕍 n)
+Z.ZFuniv_pair :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
+Z.ZFuniv_hierarchy : forall n : nat, Z.ZFin (Z.𝕍 n) (Z.𝕍 (S n))
+Z.ZFuniv_W :
+  forall (n : nat) (A : Z.ZFSet) (B : Z.ZFSet -> Z.ZFSet),
+  Z.ZFin A (Z.𝕍 n) ->
+  (forall x : Z.ZFSet,
+   Z.ZFin x A -> (fun a : Z.ZFSet => Z.ZFin (B a) (Z.𝕍 n)) x) ->
+  exS Z.ZFSet
+    (fun W : Z.ZFSet =>
+     Z.ZFin W (Z.𝕍 n)
+     ∧ (forall w : Z.ZFSet,
+        Z.ZFin w W
+        ↔ exS Z.ZFSet
+            (fun x : Z.ZFSet =>
+             Z.ZFin x A
+             ∧ (fun a : Z.ZFSet =>
+                exS Z.ZFSet
+                  (fun f : Z.ZFSet => Z.ZFgraph f (B a) W ∧ w ≡ Z.ZFpair a f))
+                 x))
+       ∧ (forall P : Z.ZFSet -> SProp,
+          (forall a f : Z.ZFSet,
+           Z.ZFin a A ->
+           Z.ZFgraph f (B a) W ->
+           (forall b w : Z.ZFSet, Z.ZFin (Z.ZFpair b w) f -> P w) ->
+           P (Z.ZFpair a f)) ->
+          forall x : Z.ZFSet, Z.ZFin x W -> (fun w : Z.ZFSet => P w) x))
+Z.ZFuniv : nat -> Z.ZFSet
+Z.ZFunion : Z.ZFSet -> Z.ZFSet
+Z.ZFreplacement : Z.ZFSet -> (Z.ZFSet -> Z.ZFSet -> SProp) -> Z.ZFSet
+Z.ZFpower : Z.ZFSet -> Z.ZFSet
+Z.ZFpairing : Z.ZFSet -> Z.ZFSet -> Z.ZFSet
+Z.ZFinunion :
+  forall A a : Z.ZFSet,
+  Z.ZFin a (Z.ZFunion A)
+  ↔ exS Z.ZFSet
+      (fun x0 : Z.ZFSet => Z.ZFin x0 A ∧ (fun x : Z.ZFSet => Z.ZFin a x) x0)
+Z.ZFinreplacement :
+  forall (A : Z.ZFSet) (φ : Z.ZFSet -> Z.ZFSet -> SProp) (b : Z.ZFSet),
+  (forall x0 : Z.ZFSet,
+   Z.ZFin x0 A -> (fun x : Z.ZFSet => exU Z.ZFSet (φ x)) x0) ->
+  Z.ZFin b (Z.ZFreplacement A (fun x y : Z.ZFSet => φ x y))
+  ↔ exS Z.ZFSet
+      (fun x0 : Z.ZFSet => Z.ZFin x0 A ∧ (fun x : Z.ZFSet => φ x b) x0)
+Z.ZFinpower : forall A x : Z.ZFSet, Z.ZFin x (Z.𝒫 A) ↔ Z.ZFsub x A
+Z.ZFinpairing :
+  forall a b x : Z.ZFSet, Z.ZFin x (Z.ZFpairing a b) ↔ x ≡ a ∨ x ≡ b
+Z.ZFininfinity :
+  forall x : Z.ZFSet,
+  Z.ZFin x Z.ω
+  ↔ (forall P : Z.ZFSet -> SProp,
+     P Z.ZFempty -> (forall x0 : Z.ZFSet, P x0 -> P (Z.ZFsuc x0)) -> P x)
+Z.ZFinfinity : Z.ZFSet
+Z.ZFinempty :
+  forall x : Z.ZFSet, Z.ZFin x Z.ZFempty -> (fun _ : Z.ZFSet => FalseS) x
+Z.ZFindescr :
+  forall A : Z.ZFSet,
+  exU Z.ZFSet (fun a : Z.ZFSet => Z.ZFin a A) -> Z.ZFin (Z.ι A) A
+Z.ZFincomp :
+  forall (A : Z.ZFSet) (φ : Z.ZFSet -> SProp) (a : Z.ZFSet),
+  Z.ZFin a (Z.ZFcomp A (fun x : Z.ZFSet => φ x)) ↔ Z.ZFin a A ∧ φ a
+Z.ZFin : Z.ZFSet -> Z.ZFSet -> SProp
+Z.ZFext : forall A B : Z.ZFSet, Z.ZFsub A B -> Z.ZFsub B A -> A ≡ B
+Z.ZFempty : Z.ZFSet
+Z.ZFdescr : Z.ZFSet -> Z.ZFSet
+Z.ZFcomp : Z.ZFSet -> (Z.ZFSet -> SProp) -> Z.ZFSet
+Z.ZFSet : Set
+FloatAxioms.SF2Prim_Prim2SF :
+  forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list :
+  forall s : PrimString.string,
+  PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z :
+  forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.ltb x y = true <->
+  IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct :
+  forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec :
+  forall s1 s2 : PrimString.string,
+  PrimString.compare s1 s2 =
+  ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1)
+    (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+Z.ZFuniv_union :
+  forall (n : nat) (I : Z.ZFSet) (φ : Z.ZFSet -> Z.ZFSet -> SProp),
+  Z.ZFin I (Z.𝕍 n) ->
+  (forall x0 : Z.ZFSet,
+   Z.ZFin x0 I ->
+   (fun i : Z.ZFSet =>
+    exU Z.ZFSet
+      (fun x1 : Z.ZFSet => Z.ZFin x1 (Z.𝕍 n) ∧ (fun x : Z.ZFSet => φ i x) x1))
+     x0) ->
+  Z.ZFin
+    (Z.ZFunion
+       (Z.ZFcomp (Z.𝕍 n)
+          (fun x : Z.ZFSet =>
+           exS Z.ZFSet
+             (fun x0 : Z.ZFSet => Z.ZFin x0 I ∧ (fun i : Z.ZFSet => φ i x) x0))))
+    (Z.𝕍 n)
+Z.ZFuniv_uncountable : forall n : nat, Z.ZFin Z.ω (Z.𝕍 n)
+Z.ZFuniv_trans :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x y -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin x (Z.𝕍 n)
+Z.ZFuniv_power :
+  forall (n : nat) (x : Z.ZFSet), Z.ZFin x (Z.𝕍 n) -> Z.ZFin (Z.𝒫 x) (Z.𝕍 n)
+Z.ZFuniv_pair :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
+Z.ZFuniv_hierarchy : forall n : nat, Z.ZFin (Z.𝕍 n) (Z.𝕍 (S n))
+Z.ZFuniv_W :
+  forall (n : nat) (A : Z.ZFSet) (B : Z.ZFSet -> Z.ZFSet),
+  Z.ZFin A (Z.𝕍 n) ->
+  (forall x : Z.ZFSet,
+   Z.ZFin x A -> (fun a : Z.ZFSet => Z.ZFin (B a) (Z.𝕍 n)) x) ->
+  exS Z.ZFSet
+    (fun W : Z.ZFSet =>
+     Z.ZFin W (Z.𝕍 n)
+     ∧ (forall w : Z.ZFSet,
+        Z.ZFin w W
+        ↔ exS Z.ZFSet
+            (fun x : Z.ZFSet =>
+             Z.ZFin x A
+             ∧ (fun a : Z.ZFSet =>
+                exS Z.ZFSet
+                  (fun f : Z.ZFSet => Z.ZFgraph f (B a) W ∧ w ≡ Z.ZFpair a f))
+                 x))
+       ∧ (forall P : Z.ZFSet -> SProp,
+          (forall a f : Z.ZFSet,
+           Z.ZFin a A ->
+           Z.ZFgraph f (B a) W ->
+           (forall b w : Z.ZFSet, Z.ZFin (Z.ZFpair b w) f -> P w) ->
+           P (Z.ZFpair a f)) ->
+          forall x : Z.ZFSet, Z.ZFin x W -> (fun w : Z.ZFSet => P w) x))
+Z.ZFuniv : nat -> Z.ZFSet
+Z.ZFunion : Z.ZFSet -> Z.ZFSet
+Z.ZFreplacement : Z.ZFSet -> (Z.ZFSet -> Z.ZFSet -> SProp) -> Z.ZFSet
+Z.ZFpower : Z.ZFSet -> Z.ZFSet
+Z.ZFpairing : Z.ZFSet -> Z.ZFSet -> Z.ZFSet
+Z.ZFinunion :
+  forall A a : Z.ZFSet,
+  Z.ZFin a (Z.ZFunion A)
+  ↔ exS Z.ZFSet
+      (fun x0 : Z.ZFSet => Z.ZFin x0 A ∧ (fun x : Z.ZFSet => Z.ZFin a x) x0)
+Z.ZFinreplacement :
+  forall (A : Z.ZFSet) (φ : Z.ZFSet -> Z.ZFSet -> SProp) (b : Z.ZFSet),
+  (forall x0 : Z.ZFSet,
+   Z.ZFin x0 A -> (fun x : Z.ZFSet => exU Z.ZFSet (φ x)) x0) ->
+  Z.ZFin b (Z.ZFreplacement A (fun x y : Z.ZFSet => φ x y))
+  ↔ exS Z.ZFSet
+      (fun x0 : Z.ZFSet => Z.ZFin x0 A ∧ (fun x : Z.ZFSet => φ x b) x0)
+Z.ZFinpower : forall A x : Z.ZFSet, Z.ZFin x (Z.𝒫 A) ↔ Z.ZFsub x A
+Z.ZFinpairing :
+  forall a b x : Z.ZFSet, Z.ZFin x (Z.ZFpairing a b) ↔ x ≡ a ∨ x ≡ b
+Z.ZFininfinity :
+  forall x : Z.ZFSet,
+  Z.ZFin x Z.ω
+  ↔ (forall P : Z.ZFSet -> SProp,
+     P Z.ZFempty -> (forall x0 : Z.ZFSet, P x0 -> P (Z.ZFsuc x0)) -> P x)
+Z.ZFinfinity : Z.ZFSet
+Z.ZFinempty :
+  forall x : Z.ZFSet, Z.ZFin x Z.ZFempty -> (fun _ : Z.ZFSet => FalseS) x
+Z.ZFindescr :
+  forall A : Z.ZFSet,
+  exU Z.ZFSet (fun a : Z.ZFSet => Z.ZFin a A) -> Z.ZFin (Z.ι A) A
+Z.ZFincomp :
+  forall (A : Z.ZFSet) (φ : Z.ZFSet -> SProp) (a : Z.ZFSet),
+  Z.ZFin a (Z.ZFcomp A (fun x : Z.ZFSet => φ x)) ↔ Z.ZFin a A ∧ φ a
+Z.ZFin : Z.ZFSet -> Z.ZFSet -> SProp
+Z.ZFext : forall A B : Z.ZFSet, Z.ZFsub A B -> Z.ZFsub B A -> A ≡ B
+Z.ZFempty : Z.ZFSet
+Z.ZFdescr : Z.ZFSet -> Z.ZFSet
+Z.ZFcomp : Z.ZFSet -> (Z.ZFSet -> SProp) -> Z.ZFSet
+Z.ZFSet : Set
+FloatAxioms.SF2Prim_Prim2SF :
+  forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list :
+  forall s : PrimString.string,
+  PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z :
+  forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.ltb x y = true <->
+  IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct :
+  forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec :
+  forall s1 s2 : PrimString.string,
+  PrimString.compare s1 s2 =
+  ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1)
+    (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+ZE.ZFuniv_union :
+  forall (n : nat) (I : ZE.ZFSet) (φ : ZE.ZFSet -> ZE.ZFSet -> SProp),
+  ZE.ZFin I (ZE.𝕍 n) ->
+  (forall x0 : ZE.ZFSet,
+   ZE.ZFin x0 I ->
+   (fun i : ZE.ZFSet =>
+    exU ZE.ZFSet
+      (fun x1 : ZE.ZFSet =>
+       ZE.ZFin x1 (ZE.𝕍 n) ∧ (fun x : ZE.ZFSet => φ i x) x1))
+     x0) ->
+  ZE.ZFin
+    (ZE.ZFunion
+       (ZE.ZFcomp (ZE.𝕍 n)
+          (fun x : ZE.ZFSet =>
+           exS ZE.ZFSet
+             (fun x0 : ZE.ZFSet =>
+              ZE.ZFin x0 I ∧ (fun i : ZE.ZFSet => φ i x) x0))))
+    (ZE.𝕍 n)
+ZE.ZFuniv_uncountable : forall n : nat, ZE.ZFin ZE.ω (ZE.𝕍 n)
+ZE.ZFuniv_trans :
+  forall (n : nat) (x y : ZE.ZFSet),
+  ZE.ZFin x y -> ZE.ZFin y (ZE.𝕍 n) -> ZE.ZFin x (ZE.𝕍 n)
+ZE.ZFuniv_power :
+  forall (n : nat) (x : ZE.ZFSet),
+  ZE.ZFin x (ZE.𝕍 n) -> ZE.ZFin (ZE.𝒫 x) (ZE.𝕍 n)
+ZE.ZFuniv_pair :
+  forall (n : nat) (x y : ZE.ZFSet),
+  ZE.ZFin x (ZE.𝕍 n) ->
+  ZE.ZFin y (ZE.𝕍 n) -> ZE.ZFin (ZE.ZFpairing x y) (ZE.𝕍 n)
+ZE.ZFuniv_hierarchy : forall n : nat, ZE.ZFin (ZE.𝕍 n) (ZE.𝕍 (S n))
+ZE.ZFuniv_W :
+  forall (n : nat) (A : ZE.ZFSet) (B : ZE.ZFSet -> ZE.ZFSet),
+  ZE.ZFin A (ZE.𝕍 n) ->
+  (forall x : ZE.ZFSet,
+   ZE.ZFin x A -> (fun a : ZE.ZFSet => ZE.ZFin (B a) (ZE.𝕍 n)) x) ->
+  exS ZE.ZFSet
+    (fun W : ZE.ZFSet =>
+     ZE.ZFin W (ZE.𝕍 n)
+     ∧ (forall w : ZE.ZFSet,
+        ZE.ZFin w W
+        ↔ exS ZE.ZFSet
+            (fun x : ZE.ZFSet =>
+             ZE.ZFin x A
+             ∧ (fun a : ZE.ZFSet =>
+                exS ZE.ZFSet
+                  (fun f : ZE.ZFSet =>
+                   ZE.ZFgraph f (B a) W ∧ w ≡ ZE.ZFpair a f))
+                 x))
+       ∧ (forall P : ZE.ZFSet -> SProp,
+          (forall a f : ZE.ZFSet,
+           ZE.ZFin a A ->
+           ZE.ZFgraph f (B a) W ->
+           (forall b w : ZE.ZFSet, ZE.ZFin (ZE.ZFpair b w) f -> P w) ->
+           P (ZE.ZFpair a f)) ->
+          forall x : ZE.ZFSet, ZE.ZFin x W -> (fun w : ZE.ZFSet => P w) x))
+ZE.ZFuniv : nat -> ZE.ZFSet
+ZE.ZFunion : ZE.ZFSet -> ZE.ZFSet
+ZE.ZFreplacement : ZE.ZFSet -> (ZE.ZFSet -> ZE.ZFSet -> SProp) -> ZE.ZFSet
+ZE.ZFpower : ZE.ZFSet -> ZE.ZFSet
+ZE.ZFpairing : ZE.ZFSet -> ZE.ZFSet -> ZE.ZFSet
+ZE.ZFinunion :
+  forall A a : ZE.ZFSet,
+  ZE.ZFin a (ZE.ZFunion A)
+  ↔ exS ZE.ZFSet
+      (fun x0 : ZE.ZFSet =>
+       ZE.ZFin x0 A ∧ (fun x : ZE.ZFSet => ZE.ZFin a x) x0)
+ZE.ZFinreplacement :
+  forall (A : ZE.ZFSet) (φ : ZE.ZFSet -> ZE.ZFSet -> SProp) (b : ZE.ZFSet),
+  (forall x0 : ZE.ZFSet,
+   ZE.ZFin x0 A -> (fun x : ZE.ZFSet => exU ZE.ZFSet (φ x)) x0) ->
+  ZE.ZFin b (ZE.ZFreplacement A (fun x y : ZE.ZFSet => φ x y))
+  ↔ exS ZE.ZFSet
+      (fun x0 : ZE.ZFSet => ZE.ZFin x0 A ∧ (fun x : ZE.ZFSet => φ x b) x0)
+ZE.ZFinpower : forall A x : ZE.ZFSet, ZE.ZFin x (ZE.𝒫 A) ↔ ZE.ZFsub x A
+ZE.ZFinpairing :
+  forall a b x : ZE.ZFSet, ZE.ZFin x (ZE.ZFpairing a b) ↔ x ≡ a ∨ x ≡ b
+ZE.ZFininfinity :
+  forall x : ZE.ZFSet,
+  ZE.ZFin x ZE.ω
+  ↔ (forall P : ZE.ZFSet -> SProp,
+     P ZE.ZFempty -> (forall x0 : ZE.ZFSet, P x0 -> P (ZE.ZFsuc x0)) -> P x)
+ZE.ZFinfinity : ZE.ZFSet
+ZE.ZFinempty :
+  forall x : ZE.ZFSet, ZE.ZFin x ZE.ZFempty -> (fun _ : ZE.ZFSet => FalseS) x
+ZE.ZFindescr :
+  forall A : ZE.ZFSet,
+  exU ZE.ZFSet (fun a : ZE.ZFSet => ZE.ZFin a A) -> ZE.ZFin (ZE.ι A) A
+ZE.ZFincomp :
+  forall (A : ZE.ZFSet) (φ : ZE.ZFSet -> SProp) (a : ZE.ZFSet),
+  ZE.ZFin a (ZE.ZFcomp A (fun x : ZE.ZFSet => φ x)) ↔ ZE.ZFin a A ∧ φ a
+ZE.ZFin : ZE.ZFSet -> ZE.ZFSet -> SProp
+ZE.ZFext : forall A B : ZE.ZFSet, ZE.ZFsub A B -> ZE.ZFsub B A -> A ≡ B
+ZE.ZFempty : ZE.ZFSet
+ZE.ZFem : forall a A : ZE.ZFSet, ZE.ZFin a A ∨ ¬ ZE.ZFin a A
+ZE.ZFdescr : ZE.ZFSet -> ZE.ZFSet
+ZE.ZFcomp : ZE.ZFSet -> (ZE.ZFSet -> SProp) -> ZE.ZFSet
+ZE.ZFSet : Set
+FloatAxioms.SF2Prim_Prim2SF :
+  forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list :
+  forall s : PrimString.string,
+  PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z :
+  forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.ltb x y = true <->
+  IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct :
+  forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec :
+  forall s1 s2 : PrimString.string,
+  PrimString.compare s1 s2 =
+  ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1)
+    (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+ZE.ZFuniv_union :
+  forall (n : nat) (I : ZE.ZFSet) (φ : ZE.ZFSet -> ZE.ZFSet -> SProp),
+  ZE.ZFin I (ZE.𝕍 n) ->
+  (forall x0 : ZE.ZFSet,
+   ZE.ZFin x0 I ->
+   (fun i : ZE.ZFSet =>
+    exU ZE.ZFSet
+      (fun x1 : ZE.ZFSet =>
+       ZE.ZFin x1 (ZE.𝕍 n) ∧ (fun x : ZE.ZFSet => φ i x) x1))
+     x0) ->
+  ZE.ZFin
+    (ZE.ZFunion
+       (ZE.ZFcomp (ZE.𝕍 n)
+          (fun x : ZE.ZFSet =>
+           exS ZE.ZFSet
+             (fun x0 : ZE.ZFSet =>
+              ZE.ZFin x0 I ∧ (fun i : ZE.ZFSet => φ i x) x0))))
+    (ZE.𝕍 n)
+ZE.ZFuniv_uncountable : forall n : nat, ZE.ZFin ZE.ω (ZE.𝕍 n)
+ZE.ZFuniv_trans :
+  forall (n : nat) (x y : ZE.ZFSet),
+  ZE.ZFin x y -> ZE.ZFin y (ZE.𝕍 n) -> ZE.ZFin x (ZE.𝕍 n)
+ZE.ZFuniv_power :
+  forall (n : nat) (x : ZE.ZFSet),
+  ZE.ZFin x (ZE.𝕍 n) -> ZE.ZFin (ZE.𝒫 x) (ZE.𝕍 n)
+ZE.ZFuniv_pair :
+  forall (n : nat) (x y : ZE.ZFSet),
+  ZE.ZFin x (ZE.𝕍 n) ->
+  ZE.ZFin y (ZE.𝕍 n) -> ZE.ZFin (ZE.ZFpairing x y) (ZE.𝕍 n)
+ZE.ZFuniv_hierarchy : forall n : nat, ZE.ZFin (ZE.𝕍 n) (ZE.𝕍 (S n))
+ZE.ZFuniv_W :
+  forall (n : nat) (A : ZE.ZFSet) (B : ZE.ZFSet -> ZE.ZFSet),
+  ZE.ZFin A (ZE.𝕍 n) ->
+  (forall x : ZE.ZFSet,
+   ZE.ZFin x A -> (fun a : ZE.ZFSet => ZE.ZFin (B a) (ZE.𝕍 n)) x) ->
+  exS ZE.ZFSet
+    (fun W : ZE.ZFSet =>
+     ZE.ZFin W (ZE.𝕍 n)
+     ∧ (forall w : ZE.ZFSet,
+        ZE.ZFin w W
+        ↔ exS ZE.ZFSet
+            (fun x : ZE.ZFSet =>
+             ZE.ZFin x A
+             ∧ (fun a : ZE.ZFSet =>
+                exS ZE.ZFSet
+                  (fun f : ZE.ZFSet =>
+                   ZE.ZFgraph f (B a) W ∧ w ≡ ZE.ZFpair a f))
+                 x))
+       ∧ (forall P : ZE.ZFSet -> SProp,
+          (forall a f : ZE.ZFSet,
+           ZE.ZFin a A ->
+           ZE.ZFgraph f (B a) W ->
+           (forall b w : ZE.ZFSet, ZE.ZFin (ZE.ZFpair b w) f -> P w) ->
+           P (ZE.ZFpair a f)) ->
+          forall x : ZE.ZFSet, ZE.ZFin x W -> (fun w : ZE.ZFSet => P w) x))
+ZE.ZFuniv : nat -> ZE.ZFSet
+ZE.ZFunion : ZE.ZFSet -> ZE.ZFSet
+ZE.ZFreplacement : ZE.ZFSet -> (ZE.ZFSet -> ZE.ZFSet -> SProp) -> ZE.ZFSet
+ZE.ZFpower : ZE.ZFSet -> ZE.ZFSet
+ZE.ZFpairing : ZE.ZFSet -> ZE.ZFSet -> ZE.ZFSet
+ZE.ZFinunion :
+  forall A a : ZE.ZFSet,
+  ZE.ZFin a (ZE.ZFunion A)
+  ↔ exS ZE.ZFSet
+      (fun x0 : ZE.ZFSet =>
+       ZE.ZFin x0 A ∧ (fun x : ZE.ZFSet => ZE.ZFin a x) x0)
+ZE.ZFinreplacement :
+  forall (A : ZE.ZFSet) (φ : ZE.ZFSet -> ZE.ZFSet -> SProp) (b : ZE.ZFSet),
+  (forall x0 : ZE.ZFSet,
+   ZE.ZFin x0 A -> (fun x : ZE.ZFSet => exU ZE.ZFSet (φ x)) x0) ->
+  ZE.ZFin b (ZE.ZFreplacement A (fun x y : ZE.ZFSet => φ x y))
+  ↔ exS ZE.ZFSet
+      (fun x0 : ZE.ZFSet => ZE.ZFin x0 A ∧ (fun x : ZE.ZFSet => φ x b) x0)
+ZE.ZFinpower : forall A x : ZE.ZFSet, ZE.ZFin x (ZE.𝒫 A) ↔ ZE.ZFsub x A
+ZE.ZFinpairing :
+  forall a b x : ZE.ZFSet, ZE.ZFin x (ZE.ZFpairing a b) ↔ x ≡ a ∨ x ≡ b
+ZE.ZFininfinity :
+  forall x : ZE.ZFSet,
+  ZE.ZFin x ZE.ω
+  ↔ (forall P : ZE.ZFSet -> SProp,
+     P ZE.ZFempty -> (forall x0 : ZE.ZFSet, P x0 -> P (ZE.ZFsuc x0)) -> P x)
+ZE.ZFinfinity : ZE.ZFSet
+ZE.ZFinempty :
+  forall x : ZE.ZFSet, ZE.ZFin x ZE.ZFempty -> (fun _ : ZE.ZFSet => FalseS) x
+ZE.ZFindescr :
+  forall A : ZE.ZFSet,
+  exU ZE.ZFSet (fun a : ZE.ZFSet => ZE.ZFin a A) -> ZE.ZFin (ZE.ι A) A
+ZE.ZFincomp :
+  forall (A : ZE.ZFSet) (φ : ZE.ZFSet -> SProp) (a : ZE.ZFSet),
+  ZE.ZFin a (ZE.ZFcomp A (fun x : ZE.ZFSet => φ x)) ↔ ZE.ZFin a A ∧ φ a
+ZE.ZFin : ZE.ZFSet -> ZE.ZFSet -> SProp
+ZE.ZFext : forall A B : ZE.ZFSet, ZE.ZFsub A B -> ZE.ZFsub B A -> A ≡ B
+ZE.ZFempty : ZE.ZFSet
+ZE.ZFem : forall a A : ZE.ZFSet, ZE.ZFin a A ∨ ¬ ZE.ZFin a A
+ZE.ZFdescr : ZE.ZFSet -> ZE.ZFSet
+ZE.ZFcomp : ZE.ZFSet -> (ZE.ZFSet -> SProp) -> ZE.ZFSet
+ZE.ZFSet : Set
+FloatAxioms.SF2Prim_Prim2SF :
+  forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list :
+  forall s : PrimString.string,
+  PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z :
+  forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.ltb x y = true <->
+  IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct :
+  forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec :
+  forall s1 s2 : PrimString.string,
+  PrimString.compare s1 s2 =
+  ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1)
+    (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+ZE.ZFuniv_union :
+  forall (n : nat) (I : ZE.ZFSet) (φ : ZE.ZFSet -> ZE.ZFSet -> SProp),
+  ZE.ZFin I (ZE.𝕍 n) ->
+  (forall x0 : ZE.ZFSet,
+   ZE.ZFin x0 I ->
+   (fun i : ZE.ZFSet =>
+    exU ZE.ZFSet
+      (fun x1 : ZE.ZFSet =>
+       ZE.ZFin x1 (ZE.𝕍 n) ∧ (fun x : ZE.ZFSet => φ i x) x1))
+     x0) ->
+  ZE.ZFin
+    (ZE.ZFunion
+       (ZE.ZFcomp (ZE.𝕍 n)
+          (fun x : ZE.ZFSet =>
+           exS ZE.ZFSet
+             (fun x0 : ZE.ZFSet =>
+              ZE.ZFin x0 I ∧ (fun i : ZE.ZFSet => φ i x) x0))))
+    (ZE.𝕍 n)
+ZE.ZFuniv_uncountable : forall n : nat, ZE.ZFin ZE.ω (ZE.𝕍 n)
+ZE.ZFuniv_trans :
+  forall (n : nat) (x y : ZE.ZFSet),
+  ZE.ZFin x y -> ZE.ZFin y (ZE.𝕍 n) -> ZE.ZFin x (ZE.𝕍 n)
+ZE.ZFuniv_power :
+  forall (n : nat) (x : ZE.ZFSet),
+  ZE.ZFin x (ZE.𝕍 n) -> ZE.ZFin (ZE.𝒫 x) (ZE.𝕍 n)
+ZE.ZFuniv_pair :
+  forall (n : nat) (x y : ZE.ZFSet),
+  ZE.ZFin x (ZE.𝕍 n) ->
+  ZE.ZFin y (ZE.𝕍 n) -> ZE.ZFin (ZE.ZFpairing x y) (ZE.𝕍 n)
+ZE.ZFuniv_hierarchy : forall n : nat, ZE.ZFin (ZE.𝕍 n) (ZE.𝕍 (S n))
+ZE.ZFuniv_W :
+  forall (n : nat) (A : ZE.ZFSet) (B : ZE.ZFSet -> ZE.ZFSet),
+  ZE.ZFin A (ZE.𝕍 n) ->
+  (forall x : ZE.ZFSet,
+   ZE.ZFin x A -> (fun a : ZE.ZFSet => ZE.ZFin (B a) (ZE.𝕍 n)) x) ->
+  exS ZE.ZFSet
+    (fun W : ZE.ZFSet =>
+     ZE.ZFin W (ZE.𝕍 n)
+     ∧ (forall w : ZE.ZFSet,
+        ZE.ZFin w W
+        ↔ exS ZE.ZFSet
+            (fun x : ZE.ZFSet =>
+             ZE.ZFin x A
+             ∧ (fun a : ZE.ZFSet =>
+                exS ZE.ZFSet
+                  (fun f : ZE.ZFSet =>
+                   ZE.ZFgraph f (B a) W ∧ w ≡ ZE.ZFpair a f))
+                 x))
+       ∧ (forall P : ZE.ZFSet -> SProp,
+          (forall a f : ZE.ZFSet,
+           ZE.ZFin a A ->
+           ZE.ZFgraph f (B a) W ->
+           (forall b w : ZE.ZFSet, ZE.ZFin (ZE.ZFpair b w) f -> P w) ->
+           P (ZE.ZFpair a f)) ->
+          forall x : ZE.ZFSet, ZE.ZFin x W -> (fun w : ZE.ZFSet => P w) x))
+ZE.ZFuniv : nat -> ZE.ZFSet
+ZE.ZFunion : ZE.ZFSet -> ZE.ZFSet
+ZE.ZFreplacement : ZE.ZFSet -> (ZE.ZFSet -> ZE.ZFSet -> SProp) -> ZE.ZFSet
+ZE.ZFpower : ZE.ZFSet -> ZE.ZFSet
+ZE.ZFpairing : ZE.ZFSet -> ZE.ZFSet -> ZE.ZFSet
+ZE.ZFinunion :
+  forall A a : ZE.ZFSet,
+  ZE.ZFin a (ZE.ZFunion A)
+  ↔ exS ZE.ZFSet
+      (fun x0 : ZE.ZFSet =>
+       ZE.ZFin x0 A ∧ (fun x : ZE.ZFSet => ZE.ZFin a x) x0)
+ZE.ZFinreplacement :
+  forall (A : ZE.ZFSet) (φ : ZE.ZFSet -> ZE.ZFSet -> SProp) (b : ZE.ZFSet),
+  (forall x0 : ZE.ZFSet,
+   ZE.ZFin x0 A -> (fun x : ZE.ZFSet => exU ZE.ZFSet (φ x)) x0) ->
+  ZE.ZFin b (ZE.ZFreplacement A (fun x y : ZE.ZFSet => φ x y))
+  ↔ exS ZE.ZFSet
+      (fun x0 : ZE.ZFSet => ZE.ZFin x0 A ∧ (fun x : ZE.ZFSet => φ x b) x0)
+ZE.ZFinpower : forall A x : ZE.ZFSet, ZE.ZFin x (ZE.𝒫 A) ↔ ZE.ZFsub x A
+ZE.ZFinpairing :
+  forall a b x : ZE.ZFSet, ZE.ZFin x (ZE.ZFpairing a b) ↔ x ≡ a ∨ x ≡ b
+ZE.ZFininfinity :
+  forall x : ZE.ZFSet,
+  ZE.ZFin x ZE.ω
+  ↔ (forall P : ZE.ZFSet -> SProp,
+     P ZE.ZFempty -> (forall x0 : ZE.ZFSet, P x0 -> P (ZE.ZFsuc x0)) -> P x)
+ZE.ZFinfinity : ZE.ZFSet
+ZE.ZFinempty :
+  forall x : ZE.ZFSet, ZE.ZFin x ZE.ZFempty -> (fun _ : ZE.ZFSet => FalseS) x
+ZE.ZFindescr :
+  forall A : ZE.ZFSet,
+  exU ZE.ZFSet (fun a : ZE.ZFSet => ZE.ZFin a A) -> ZE.ZFin (ZE.ι A) A
+ZE.ZFincomp :
+  forall (A : ZE.ZFSet) (φ : ZE.ZFSet -> SProp) (a : ZE.ZFSet),
+  ZE.ZFin a (ZE.ZFcomp A (fun x : ZE.ZFSet => φ x)) ↔ ZE.ZFin a A ∧ φ a
+ZE.ZFin : ZE.ZFSet -> ZE.ZFSet -> SProp
+ZE.ZFext : forall A B : ZE.ZFSet, ZE.ZFsub A B -> ZE.ZFsub B A -> A ≡ B
+ZE.ZFempty : ZE.ZFSet
+ZE.ZFem : forall a A : ZE.ZFSet, ZE.ZFin a A ∨ ¬ ZE.ZFin a A
+ZE.ZFdescr : ZE.ZFSet -> ZE.ZFSet
+ZE.ZFcomp : ZE.ZFSet -> (ZE.ZFSet -> SProp) -> ZE.ZFSet
+ZE.ZFSet : Set
+FloatAxioms.SF2Prim_Prim2SF :
+  forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list :
+  forall s : PrimString.string,
+  PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z :
+  forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.ltb x y = true <->
+  IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct :
+  forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec :
+  forall s1 s2 : PrimString.string,
+  PrimString.compare s1 s2 =
+  ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1)
+    (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+ZA.ZFuniv_union :
+  forall (n : nat) (I : ZA.ZFSet) (φ : ZA.ZFSet -> ZA.ZFSet -> SProp),
+  ZA.ZFin I (ZA.𝕍 n) ->
+  (forall x0 : ZA.ZFSet,
+   ZA.ZFin x0 I ->
+   (fun i : ZA.ZFSet =>
+    exU ZA.ZFSet
+      (fun x1 : ZA.ZFSet =>
+       ZA.ZFin x1 (ZA.𝕍 n) ∧ (fun x : ZA.ZFSet => φ i x) x1))
+     x0) ->
+  ZA.ZFin
+    (ZA.ZFunion
+       (ZA.ZFcomp (ZA.𝕍 n)
+          (fun x : ZA.ZFSet =>
+           exS ZA.ZFSet
+             (fun x0 : ZA.ZFSet =>
+              ZA.ZFin x0 I ∧ (fun i : ZA.ZFSet => φ i x) x0))))
+    (ZA.𝕍 n)
+ZA.ZFuniv_uncountable : forall n : nat, ZA.ZFin ZA.ω (ZA.𝕍 n)
+ZA.ZFuniv_trans :
+  forall (n : nat) (x y : ZA.ZFSet),
+  ZA.ZFin x y -> ZA.ZFin y (ZA.𝕍 n) -> ZA.ZFin x (ZA.𝕍 n)
+ZA.ZFuniv_power :
+  forall (n : nat) (x : ZA.ZFSet),
+  ZA.ZFin x (ZA.𝕍 n) -> ZA.ZFin (ZA.𝒫 x) (ZA.𝕍 n)
+ZA.ZFuniv_pair :
+  forall (n : nat) (x y : ZA.ZFSet),
+  ZA.ZFin x (ZA.𝕍 n) ->
+  ZA.ZFin y (ZA.𝕍 n) -> ZA.ZFin (ZA.ZFpairing x y) (ZA.𝕍 n)
+ZA.ZFuniv_hierarchy : forall n : nat, ZA.ZFin (ZA.𝕍 n) (ZA.𝕍 (S n))
+ZA.ZFuniv_W :
+  forall (n : nat) (A : ZA.ZFSet) (B : ZA.ZFSet -> ZA.ZFSet),
+  ZA.ZFin A (ZA.𝕍 n) ->
+  (forall x : ZA.ZFSet,
+   ZA.ZFin x A -> (fun a : ZA.ZFSet => ZA.ZFin (B a) (ZA.𝕍 n)) x) ->
+  exS ZA.ZFSet
+    (fun W : ZA.ZFSet =>
+     ZA.ZFin W (ZA.𝕍 n)
+     ∧ (forall w : ZA.ZFSet,
+        ZA.ZFin w W
+        ↔ exS ZA.ZFSet
+            (fun x : ZA.ZFSet =>
+             ZA.ZFin x A
+             ∧ (fun a : ZA.ZFSet =>
+                exS ZA.ZFSet
+                  (fun f : ZA.ZFSet =>
+                   ZA.ZFgraph f (B a) W ∧ w ≡ ZA.ZFpair a f))
+                 x))
+       ∧ (forall P : ZA.ZFSet -> SProp,
+          (forall a f : ZA.ZFSet,
+           ZA.ZFin a A ->
+           ZA.ZFgraph f (B a) W ->
+           (forall b w : ZA.ZFSet, ZA.ZFin (ZA.ZFpair b w) f -> P w) ->
+           P (ZA.ZFpair a f)) ->
+          forall x : ZA.ZFSet, ZA.ZFin x W -> (fun w : ZA.ZFSet => P w) x))
+ZA.ZFuniv : nat -> ZA.ZFSet
+ZA.ZFunion : ZA.ZFSet -> ZA.ZFSet
+ZA.ZFreplacement : ZA.ZFSet -> (ZA.ZFSet -> ZA.ZFSet -> SProp) -> ZA.ZFSet
+ZA.ZFpower : ZA.ZFSet -> ZA.ZFSet
+ZA.ZFpairing : ZA.ZFSet -> ZA.ZFSet -> ZA.ZFSet
+ZA.ZFinunion :
+  forall A a : ZA.ZFSet,
+  ZA.ZFin a (ZA.ZFunion A)
+  ↔ exS ZA.ZFSet
+      (fun x0 : ZA.ZFSet =>
+       ZA.ZFin x0 A ∧ (fun x : ZA.ZFSet => ZA.ZFin a x) x0)
+ZA.ZFinreplacement :
+  forall (A : ZA.ZFSet) (φ : ZA.ZFSet -> ZA.ZFSet -> SProp) (b : ZA.ZFSet),
+  (forall x0 : ZA.ZFSet,
+   ZA.ZFin x0 A -> (fun x : ZA.ZFSet => exU ZA.ZFSet (φ x)) x0) ->
+  ZA.ZFin b (ZA.ZFreplacement A (fun x y : ZA.ZFSet => φ x y))
+  ↔ exS ZA.ZFSet
+      (fun x0 : ZA.ZFSet => ZA.ZFin x0 A ∧ (fun x : ZA.ZFSet => φ x b) x0)
+ZA.ZFinpower : forall A x : ZA.ZFSet, ZA.ZFin x (ZA.𝒫 A) ↔ ZA.ZFsub x A
+ZA.ZFinpairing :
+  forall a b x : ZA.ZFSet, ZA.ZFin x (ZA.ZFpairing a b) ↔ x ≡ a ∨ x ≡ b
+ZA.ZFininfinity :
+  forall x : ZA.ZFSet,
+  ZA.ZFin x ZA.ω
+  ↔ (forall P : ZA.ZFSet -> SProp,
+     P ZA.ZFempty -> (forall x0 : ZA.ZFSet, P x0 -> P (ZA.ZFsuc x0)) -> P x)
+ZA.ZFinfinity : ZA.ZFSet
+ZA.ZFinempty :
+  forall x : ZA.ZFSet, ZA.ZFin x ZA.ZFempty -> (fun _ : ZA.ZFSet => FalseS) x
+ZA.ZFindescr :
+  forall A : ZA.ZFSet,
+  exU ZA.ZFSet (fun a : ZA.ZFSet => ZA.ZFin a A) -> ZA.ZFin (ZA.ι A) A
+ZA.ZFincomp :
+  forall (A : ZA.ZFSet) (φ : ZA.ZFSet -> SProp) (a : ZA.ZFSet),
+  ZA.ZFin a (ZA.ZFcomp A (fun x : ZA.ZFSet => φ x)) ↔ ZA.ZFin a A ∧ φ a
+ZA.ZFin : ZA.ZFSet -> ZA.ZFSet -> SProp
+ZA.ZFext : forall A B : ZA.ZFSet, ZA.ZFsub A B -> ZA.ZFsub B A -> A ≡ B
+ZA.ZFempty : ZA.ZFSet
+ZA.ZFem : forall a A : ZA.ZFSet, ZA.ZFin a A ∨ ¬ ZA.ZFin a A
+ZA.ZFdescr : ZA.ZFSet -> ZA.ZFSet
+ZA.ZFcomp : ZA.ZFSet -> (ZA.ZFSet -> SProp) -> ZA.ZFSet
+ZA.ZFchoice_spec :
+  forall X : ZA.ZFSet,
+  exS ZA.ZFSet (fun y : ZA.ZFSet => ZA.ZFin y X) -> ZA.ZFin (ZA.ZFchoice X) X
+ZA.ZFchoice : ZA.ZFSet -> ZA.ZFSet
+ZA.ZFSet : Set
+FloatAxioms.SF2Prim_Prim2SF :
+  forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list :
+  forall s : PrimString.string,
+  PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z :
+  forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.ltb x y = true <->
+  IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct :
+  forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec :
+  forall s1 s2 : PrimString.string,
+  PrimString.compare s1 s2 =
+  ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1)
+    (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+ZA.ZFuniv_union :
+  forall (n : nat) (I : ZA.ZFSet) (φ : ZA.ZFSet -> ZA.ZFSet -> SProp),
+  ZA.ZFin I (ZA.𝕍 n) ->
+  (forall x0 : ZA.ZFSet,
+   ZA.ZFin x0 I ->
+   (fun i : ZA.ZFSet =>
+    exU ZA.ZFSet
+      (fun x1 : ZA.ZFSet =>
+       ZA.ZFin x1 (ZA.𝕍 n) ∧ (fun x : ZA.ZFSet => φ i x) x1))
+     x0) ->
+  ZA.ZFin
+    (ZA.ZFunion
+       (ZA.ZFcomp (ZA.𝕍 n)
+          (fun x : ZA.ZFSet =>
+           exS ZA.ZFSet
+             (fun x0 : ZA.ZFSet =>
+              ZA.ZFin x0 I ∧ (fun i : ZA.ZFSet => φ i x) x0))))
+    (ZA.𝕍 n)
+ZA.ZFuniv_uncountable : forall n : nat, ZA.ZFin ZA.ω (ZA.𝕍 n)
+ZA.ZFuniv_trans :
+  forall (n : nat) (x y : ZA.ZFSet),
+  ZA.ZFin x y -> ZA.ZFin y (ZA.𝕍 n) -> ZA.ZFin x (ZA.𝕍 n)
+ZA.ZFuniv_power :
+  forall (n : nat) (x : ZA.ZFSet),
+  ZA.ZFin x (ZA.𝕍 n) -> ZA.ZFin (ZA.𝒫 x) (ZA.𝕍 n)
+ZA.ZFuniv_pair :
+  forall (n : nat) (x y : ZA.ZFSet),
+  ZA.ZFin x (ZA.𝕍 n) ->
+  ZA.ZFin y (ZA.𝕍 n) -> ZA.ZFin (ZA.ZFpairing x y) (ZA.𝕍 n)
+ZA.ZFuniv_hierarchy : forall n : nat, ZA.ZFin (ZA.𝕍 n) (ZA.𝕍 (S n))
+ZA.ZFuniv_W :
+  forall (n : nat) (A : ZA.ZFSet) (B : ZA.ZFSet -> ZA.ZFSet),
+  ZA.ZFin A (ZA.𝕍 n) ->
+  (forall x : ZA.ZFSet,
+   ZA.ZFin x A -> (fun a : ZA.ZFSet => ZA.ZFin (B a) (ZA.𝕍 n)) x) ->
+  exS ZA.ZFSet
+    (fun W : ZA.ZFSet =>
+     ZA.ZFin W (ZA.𝕍 n)
+     ∧ (forall w : ZA.ZFSet,
+        ZA.ZFin w W
+        ↔ exS ZA.ZFSet
+            (fun x : ZA.ZFSet =>
+             ZA.ZFin x A
+             ∧ (fun a : ZA.ZFSet =>
+                exS ZA.ZFSet
+                  (fun f : ZA.ZFSet =>
+                   ZA.ZFgraph f (B a) W ∧ w ≡ ZA.ZFpair a f))
+                 x))
+       ∧ (forall P : ZA.ZFSet -> SProp,
+          (forall a f : ZA.ZFSet,
+           ZA.ZFin a A ->
+           ZA.ZFgraph f (B a) W ->
+           (forall b w : ZA.ZFSet, ZA.ZFin (ZA.ZFpair b w) f -> P w) ->
+           P (ZA.ZFpair a f)) ->
+          forall x : ZA.ZFSet, ZA.ZFin x W -> (fun w : ZA.ZFSet => P w) x))
+ZA.ZFuniv : nat -> ZA.ZFSet
+ZA.ZFunion : ZA.ZFSet -> ZA.ZFSet
+ZA.ZFreplacement : ZA.ZFSet -> (ZA.ZFSet -> ZA.ZFSet -> SProp) -> ZA.ZFSet
+ZA.ZFpower : ZA.ZFSet -> ZA.ZFSet
+ZA.ZFpairing : ZA.ZFSet -> ZA.ZFSet -> ZA.ZFSet
+ZA.ZFinunion :
+  forall A a : ZA.ZFSet,
+  ZA.ZFin a (ZA.ZFunion A)
+  ↔ exS ZA.ZFSet
+      (fun x0 : ZA.ZFSet =>
+       ZA.ZFin x0 A ∧ (fun x : ZA.ZFSet => ZA.ZFin a x) x0)
+ZA.ZFinreplacement :
+  forall (A : ZA.ZFSet) (φ : ZA.ZFSet -> ZA.ZFSet -> SProp) (b : ZA.ZFSet),
+  (forall x0 : ZA.ZFSet,
+   ZA.ZFin x0 A -> (fun x : ZA.ZFSet => exU ZA.ZFSet (φ x)) x0) ->
+  ZA.ZFin b (ZA.ZFreplacement A (fun x y : ZA.ZFSet => φ x y))
+  ↔ exS ZA.ZFSet
+      (fun x0 : ZA.ZFSet => ZA.ZFin x0 A ∧ (fun x : ZA.ZFSet => φ x b) x0)
+ZA.ZFinpower : forall A x : ZA.ZFSet, ZA.ZFin x (ZA.𝒫 A) ↔ ZA.ZFsub x A
+ZA.ZFinpairing :
+  forall a b x : ZA.ZFSet, ZA.ZFin x (ZA.ZFpairing a b) ↔ x ≡ a ∨ x ≡ b
+ZA.ZFininfinity :
+  forall x : ZA.ZFSet,
+  ZA.ZFin x ZA.ω
+  ↔ (forall P : ZA.ZFSet -> SProp,
+     P ZA.ZFempty -> (forall x0 : ZA.ZFSet, P x0 -> P (ZA.ZFsuc x0)) -> P x)
+ZA.ZFinfinity : ZA.ZFSet
+ZA.ZFinempty :
+  forall x : ZA.ZFSet, ZA.ZFin x ZA.ZFempty -> (fun _ : ZA.ZFSet => FalseS) x
+ZA.ZFindescr :
+  forall A : ZA.ZFSet,
+  exU ZA.ZFSet (fun a : ZA.ZFSet => ZA.ZFin a A) -> ZA.ZFin (ZA.ι A) A
+ZA.ZFincomp :
+  forall (A : ZA.ZFSet) (φ : ZA.ZFSet -> SProp) (a : ZA.ZFSet),
+  ZA.ZFin a (ZA.ZFcomp A (fun x : ZA.ZFSet => φ x)) ↔ ZA.ZFin a A ∧ φ a
+ZA.ZFin : ZA.ZFSet -> ZA.ZFSet -> SProp
+ZA.ZFext : forall A B : ZA.ZFSet, ZA.ZFsub A B -> ZA.ZFsub B A -> A ≡ B
+ZA.ZFempty : ZA.ZFSet
+ZA.ZFem : forall a A : ZA.ZFSet, ZA.ZFin a A ∨ ¬ ZA.ZFin a A
+ZA.ZFdescr : ZA.ZFSet -> ZA.ZFSet
+ZA.ZFcomp : ZA.ZFSet -> (ZA.ZFSet -> SProp) -> ZA.ZFSet
+ZA.ZFchoice_spec :
+  forall X : ZA.ZFSet,
+  exS ZA.ZFSet (fun y : ZA.ZFSet => ZA.ZFin y X) -> ZA.ZFin (ZA.ZFchoice X) X
+ZA.ZFchoice : ZA.ZFSet -> ZA.ZFSet
+ZA.ZFSet : Set
+FloatAxioms.SF2Prim_Prim2SF :
+  forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list :
+  forall s : PrimString.string,
+  PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z :
+  forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.ltb x y = true <->
+  IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct :
+  forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec :
+  forall s1 s2 : PrimString.string,
+  PrimString.compare s1 s2 =
+  ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1)
+    (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec :
+  forall x y : PrimInt63.int,
+  PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+ZA.ZFuniv_union :
+  forall (n : nat) (I : ZA.ZFSet) (φ : ZA.ZFSet -> ZA.ZFSet -> SProp),
+  ZA.ZFin I (ZA.𝕍 n) ->
+  (forall x0 : ZA.ZFSet,
+   ZA.ZFin x0 I ->
+   (fun i : ZA.ZFSet =>
+    exU ZA.ZFSet
+      (fun x1 : ZA.ZFSet =>
+       ZA.ZFin x1 (ZA.𝕍 n) ∧ (fun x : ZA.ZFSet => φ i x) x1))
+     x0) ->
+  ZA.ZFin
+    (ZA.ZFunion
+       (ZA.ZFcomp (ZA.𝕍 n)
+          (fun x : ZA.ZFSet =>
+           exS ZA.ZFSet
+             (fun x0 : ZA.ZFSet =>
+              ZA.ZFin x0 I ∧ (fun i : ZA.ZFSet => φ i x) x0))))
+    (ZA.𝕍 n)
+ZA.ZFuniv_uncountable : forall n : nat, ZA.ZFin ZA.ω (ZA.𝕍 n)
+ZA.ZFuniv_trans :
+  forall (n : nat) (x y : ZA.ZFSet),
+  ZA.ZFin x y -> ZA.ZFin y (ZA.𝕍 n) -> ZA.ZFin x (ZA.𝕍 n)
+ZA.ZFuniv_power :
+  forall (n : nat) (x : ZA.ZFSet),
+  ZA.ZFin x (ZA.𝕍 n) -> ZA.ZFin (ZA.𝒫 x) (ZA.𝕍 n)
+ZA.ZFuniv_pair :
+  forall (n : nat) (x y : ZA.ZFSet),
+  ZA.ZFin x (ZA.𝕍 n) ->
+  ZA.ZFin y (ZA.𝕍 n) -> ZA.ZFin (ZA.ZFpairing x y) (ZA.𝕍 n)
+ZA.ZFuniv_hierarchy : forall n : nat, ZA.ZFin (ZA.𝕍 n) (ZA.𝕍 (S n))
+ZA.ZFuniv_W :
+  forall (n : nat) (A : ZA.ZFSet) (B : ZA.ZFSet -> ZA.ZFSet),
+  ZA.ZFin A (ZA.𝕍 n) ->
+  (forall x : ZA.ZFSet,
+   ZA.ZFin x A -> (fun a : ZA.ZFSet => ZA.ZFin (B a) (ZA.𝕍 n)) x) ->
+  exS ZA.ZFSet
+    (fun W : ZA.ZFSet =>
+     ZA.ZFin W (ZA.𝕍 n)
+     ∧ (forall w : ZA.ZFSet,
+        ZA.ZFin w W
+        ↔ exS ZA.ZFSet
+            (fun x : ZA.ZFSet =>
+             ZA.ZFin x A
+             ∧ (fun a : ZA.ZFSet =>
+                exS ZA.ZFSet
+                  (fun f : ZA.ZFSet =>
+                   ZA.ZFgraph f (B a) W ∧ w ≡ ZA.ZFpair a f))
+                 x))
+       ∧ (forall P : ZA.ZFSet -> SProp,
+          (forall a f : ZA.ZFSet,
+           ZA.ZFin a A ->
+           ZA.ZFgraph f (B a) W ->
+           (forall b w : ZA.ZFSet, ZA.ZFin (ZA.ZFpair b w) f -> P w) ->
+           P (ZA.ZFpair a f)) ->
+          forall x : ZA.ZFSet, ZA.ZFin x W -> (fun w : ZA.ZFSet => P w) x))
+ZA.ZFuniv : nat -> ZA.ZFSet
+ZA.ZFunion : ZA.ZFSet -> ZA.ZFSet
+ZA.ZFreplacement : ZA.ZFSet -> (ZA.ZFSet -> ZA.ZFSet -> SProp) -> ZA.ZFSet
+ZA.ZFpower : ZA.ZFSet -> ZA.ZFSet
+ZA.ZFpairing : ZA.ZFSet -> ZA.ZFSet -> ZA.ZFSet
+ZA.ZFinunion :
+  forall A a : ZA.ZFSet,
+  ZA.ZFin a (ZA.ZFunion A)
+  ↔ exS ZA.ZFSet
+      (fun x0 : ZA.ZFSet =>
+       ZA.ZFin x0 A ∧ (fun x : ZA.ZFSet => ZA.ZFin a x) x0)
+ZA.ZFinreplacement :
+  forall (A : ZA.ZFSet) (φ : ZA.ZFSet -> ZA.ZFSet -> SProp) (b : ZA.ZFSet),
+  (forall x0 : ZA.ZFSet,
+   ZA.ZFin x0 A -> (fun x : ZA.ZFSet => exU ZA.ZFSet (φ x)) x0) ->
+  ZA.ZFin b (ZA.ZFreplacement A (fun x y : ZA.ZFSet => φ x y))
+  ↔ exS ZA.ZFSet
+      (fun x0 : ZA.ZFSet => ZA.ZFin x0 A ∧ (fun x : ZA.ZFSet => φ x b) x0)
+ZA.ZFinpower : forall A x : ZA.ZFSet, ZA.ZFin x (ZA.𝒫 A) ↔ ZA.ZFsub x A
+ZA.ZFinpairing :
+  forall a b x : ZA.ZFSet, ZA.ZFin x (ZA.ZFpairing a b) ↔ x ≡ a ∨ x ≡ b
+ZA.ZFininfinity :
+  forall x : ZA.ZFSet,
+  ZA.ZFin x ZA.ω
+  ↔ (forall P : ZA.ZFSet -> SProp,
+     P ZA.ZFempty -> (forall x0 : ZA.ZFSet, P x0 -> P (ZA.ZFsuc x0)) -> P x)
+ZA.ZFinfinity : ZA.ZFSet
+ZA.ZFinempty :
+  forall x : ZA.ZFSet, ZA.ZFin x ZA.ZFempty -> (fun _ : ZA.ZFSet => FalseS) x
+ZA.ZFindescr :
+  forall A : ZA.ZFSet,
+  exU ZA.ZFSet (fun a : ZA.ZFSet => ZA.ZFin a A) -> ZA.ZFin (ZA.ι A) A
+ZA.ZFincomp :
+  forall (A : ZA.ZFSet) (φ : ZA.ZFSet -> SProp) (a : ZA.ZFSet),
+  ZA.ZFin a (ZA.ZFcomp A (fun x : ZA.ZFSet => φ x)) ↔ ZA.ZFin a A ∧ φ a
+ZA.ZFin : ZA.ZFSet -> ZA.ZFSet -> SProp
+ZA.ZFext : forall A B : ZA.ZFSet, ZA.ZFsub A B -> ZA.ZFsub B A -> A ≡ B
+ZA.ZFempty : ZA.ZFSet
+ZA.ZFem : forall a A : ZA.ZFSet, ZA.ZFin a A ∨ ¬ ZA.ZFin a A
+ZA.ZFdescr : ZA.ZFSet -> ZA.ZFSet
+ZA.ZFcomp : ZA.ZFSet -> (ZA.ZFSet -> SProp) -> ZA.ZFSet
+ZA.ZFchoice_spec :
+  forall X : ZA.ZFSet,
+  exS ZA.ZFSet (fun y : ZA.ZFSet => ZA.ZFin y X) -> ZA.ZFin (ZA.ZFchoice X) X
+ZA.ZFchoice : ZA.ZFSet -> ZA.ZFSet
+ZA.ZFSet : Set
+FloatAxioms.SF2Prim_Prim2SF :
+  forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
