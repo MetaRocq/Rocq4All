@@ -253,3 +253,55 @@ the prefix.
 The fast checker accepted the ordered 63,962 prefix in 120.679 s of
 checking, including 0.044 s on the final declaration. All qualified
 names agreed with the starts in the full replay of `0987791cd`.
+
+## Shared cast checks and bounded type comparisons
+
+The ordered prefix of 63,962 declarations passed in 1,450.31 s of checking
+with `3ccf02f6d` and 1,244.97 s with `887b4d220`, which reuses the closed
+context already available to inference. These are individual runs on a
+shared machine. The checking times exclude parsing and translation.
+
+Commit `3341d84c9` preserves that context reuse. It compares exposed beta
+applications before unfolding and shares the cast-free check across
+physically identical subterms within one traversal. `CastCheck.visit_exact`
+proves equality to `TemplateContract.cast_free`. The OCaml table stores
+completed results and checks node identity on lookup.
+
+The following diagnostic runs used a prefix of the same export containing
+150,002 source records and 156,601 translated declarations. Each check
+started with a prepared environment and had to reproduce the expected
+declaration view within 60 seconds. The last three rows were sampled at
+10 ms intervals on CPUs 9, 10 and 11 respectively. The first three ran
+on CPU 24 without sampling. Times are seconds for individual checks.
+Ordered replay remains necessary to validate the full prefix.
+
+| Position | Declaration | `887b4d220` | `3341d84c9` | With follow-up |
+|---:|---|---:|---:|---:|
+| 106,527 | `bernoulli'.eq_def` | — | 0.41 | 0.42 |
+| 107,289 | `AddCircle.fourierCoeffOn.congr_simp` | — | 0.35 | 0.40 |
+| 119,055 | `IsEvenlyCovered.toTrivialization_apply` | — | 6.69 | 7.22 |
+| 107,577 | `cfcₙ_integral'` | timeout | timeout | 37.21 |
+| 133,282 | `Polynomial.discr_of_degree_eq_two` | 25.62 | 28.18 | 4.94 |
+| 154,610 | `PrimeSpectrum.preimageOrderIsoFiber` | timeout | timeout | 1.35 |
+
+The follow-up addresses three distinct sources of work.
+
+* The functional calculus proof repeatedly validated membership and
+  measurability under increasingly large contexts. With a local
+  `NonUnitalContinuousFunctionalCalculus` instance, these predicates now
+  use ordinary LN comparison directly.
+* The discriminant proof repeatedly validated arithmetic candidates
+  while traversing matrix and finite-index expressions. Polynomial
+  contexts now use the same deferral rule as other contexts with
+  expensive projections.
+* The spectrum proof compared two `Equiv` applications involving different
+  proofs of primality, then compared `RelIso` with `OrderIso` under six
+  products. The checker tries bounded comparison on matching binary
+  families in algebraic contexts. For closed products ending in an
+  inductive application and a constant application of equal arity,
+  the budget allows a step per binder plus three steps at the result,
+  up to twelve binders. The scheduling tests cannot accept a comparison
+  on their own.
+
+The follow-up executable SHA-256 was
+`3ce948ed825867ed4efa298fbbc79eca9d6720df6b6ccb2847a5624f8e8cecc6`.

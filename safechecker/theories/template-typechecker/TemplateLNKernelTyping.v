@@ -216,6 +216,32 @@ Local Definition relation_redex (t : Ast.term) :=
   | _ => false
   end.
 
+(** A binary family such as Equiv can carry applications whose instances
+    differ only by a proof argument. Compare those before unfolding. *)
+Definition matching_binary_family (t u : Ast.term) :=
+  match t, u with
+  | Ast.tApp (Ast.tInd i _) [_; _], Ast.tApp (Ast.tInd j _) [_; _] =>
+      ReflectEq.eqb i j
+  | _, _ => false
+  end.
+
+(** At the outer declaration boundary, an abbreviation can hide the
+    inductive head of a product's codomain. Reserve a step per binder
+    and three more for the result. Zero declines the speculative check. *)
+Fixpoint product_alias_depth (fuel depth : nat) (t u : Ast.term) :=
+  match t, u with
+  | Ast.tProd _ _ x, Ast.tProd _ _ y =>
+      match fuel with
+      | 0 => 0
+      | S k => product_alias_depth k (S depth) x y
+      end
+  | Ast.tApp (Ast.tInd _ _) xs, Ast.tApp (Ast.tConst _ _) ys
+  | Ast.tApp (Ast.tConst _ _) xs, Ast.tApp (Ast.tInd _ _) ys =>
+      if negb (Nat.eqb depth 0) && Nat.eqb (length xs) (length ys)
+      then S (S (S depth)) else 0
+  | _, _ => 0
+  end.
+
 Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
     (locals : K.context) (actual expected : K.term) :=
   match unfolds with
@@ -232,11 +258,20 @@ Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
       let u := K.syntax expected in
       let redex := exposes_type t u || exposes_type u t ||
         (matching_relation t u && (relation_redex t || relation_redex u)) in
-      (same_head || redex || local_function locals) &&
+      let family := matching_binary_family t u &&
+        TemplateLNNatShortcut.TemplateLNNatShortcut.algebraic_context locals in
+      let budget := match locals with
+        | [] => product_alias_depth 12 0 t u
+        | _ => 0
+        end in
+      (same_head || redex || family || negb (Nat.eqb budget 0) || local_function locals) &&
       let t := K.close (length locals) actual in
       let u := K.close (length locals) expected in
       negb (TemplateSyntaxEquality.eqb_template_term t u) &&
-      compare_type_arguments (if same_head then 0 else 6) (context tt) t u
+      compare_type_arguments
+        (if same_head then 0 else if family then 9 else
+          match budget with 0 => 6 | S _ => budget end)
+        (context tt) t u
   | _ => false
   end.
 

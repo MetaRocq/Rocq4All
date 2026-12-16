@@ -561,6 +561,21 @@ Example expose_scalar_tower_tensor_projections :
   N.defer_projection_context [tower] = false.
 Proof. repeat split; reflexivity. Qed.
 
+Example defer_calculus_predicates :
+  let app name := Ast.tApp (Ast.tConst (MPfile [], name) []) [ty] in
+  let calculus := Ast.tApp (Ast.tInd
+    (mkInd (MPfile [], "[""NonUnitalContinuousFunctionalCalculus""]@0") 0) []) [ty] in
+  let local_type t := TemplateBasicAst.mkdecl label None
+    (TemplateLNKernelReadback.encode t) in
+  let ctx := [local_type calculus] in
+  let mem := app "[""Membership"",""mem""]@0" in
+  N.defer_calculus_predicate ctx mem = true /\
+  N.defer_calculus_predicate ctx (app "[""MeasureTheory"",""AEStronglyMeasurable""]@0") = true /\
+  N.defer_calculus_predicate ctx (app "[""Nat"",""add""]@0") = false /\
+  N.defer_calculus_predicate [] mem = false /\
+  N.defer_projection_context [local_type (app "[""Polynomial""]@0")] = true.
+Proof. repeat split; reflexivity. Qed.
+
 Example expose_morphism_projections :
   let morphism name := TemplateBasicAst.mkdecl label None
     (TemplateLNKernelReadback.encode
@@ -2555,6 +2570,18 @@ Example compare_constant_applications_in_algebraic_context :
   test ctx (application beta) (application ty) = true /\
   test ctx (application ty) (application identity) = false /\
   test (KFull.read_context [local_type]) (application beta) (application ty) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example compare_binary_families_and_product_aliases :
+  let ind n := Ast.tApp (Ast.tInd (mkInd global_key n) []) [ty; ty] in
+  let alias := Ast.tApp (Ast.tConst global_key []) [ty; ty] in
+  let prod t := Ast.tProd label ty t in
+  KTyping.matching_binary_family (ind 0) (ind 0) = true /\
+  KTyping.matching_binary_family (ind 0) (ind 1) = false /\
+  KTyping.product_alias_depth 1 0 (prod (ind 0)) (prod alias) = 4 /\
+  KTyping.product_alias_depth 0 0 (prod (ind 0)) (prod alias) = 0 /\
+  KTyping.product_alias_depth 2 0 (ind 0) alias = 0 /\
+  KTyping.product_alias_depth 2 0 (prod alias) (prod (prod (ind 0))) = 0.
 Proof. repeat split; reflexivity. Qed.
 
 Example compare_beta_product :

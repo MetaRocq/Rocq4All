@@ -512,8 +512,10 @@ Definition defer_projection_context (locals : K.context) :=
            Rechecking the bundle for every operand is expensive. *)
         String.eqb i.(inductive_mind).2 "[""ModuleCat""]@0"%bs
     | Ast.tApp (Ast.tConst k _) _ =>
-        (* A local morphism carries the category instance. Validating it
-           at every projection can traverse the whole diagram again. *)
+        (* A polynomial carries a semiring instance and a local morphism
+           carries the category instance. Rechecking either at every
+           projection repeats the same traversal. *)
+        String.eqb k.2 "[""Polynomial""]@0"%bs ||
         String.eqb k.2 "[""Quiver"",""Hom""]@0"%bs
     | _ => false end) ||
   (has_type (fun t =>
@@ -671,7 +673,23 @@ Definition defer_large_beta t u :=
 
 (** Keep the normal deferral for algebraic contexts unless unfolding
     matching calls would expose a higher-order argument. *)
+(** In functional calculus the same membership and measurability
+    comparisons arise under progressively larger binders. The arithmetic
+    shortcut revalidates the whole context for each such pair. *)
+Definition defer_calculus_predicate (locals : K.context) lhs :=
+  match lhs with
+  | Ast.tApp (Ast.tConst k _) _ =>
+    (String.eqb k.2 "[""Membership"",""mem""]@0"%bs ||
+      TemplateLNSameHeadShortcut.measurable_name k) &&
+    existsb (fun declaration =>
+      match K.syntax declaration.(TemplateBasicAst.decl_type) with
+      | Ast.tApp (Ast.tInd i _) _ =>
+          String.eqb i.(inductive_mind).2 "[""NonUnitalContinuousFunctionalCalculus""]@0"%bs
+      | _ => false end) locals
+  | _ => false end.
+
 Definition defer_comparison declarations locals lhs rhs :=
+  defer_calculus_predicate locals lhs ||
   defer_algebraic_comparison locals lhs rhs &&
   negb (TemplateLNSameHeadShortcut.higher_order_pair declarations lhs rhs ||
         TemplateLNSameHeadShortcut.function_carrier_pair lhs rhs).
