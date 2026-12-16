@@ -1,3 +1,16 @@
+**RESUME HERE (run 287, 2026-12-16).** Base 40d8dac3d. **T1, T2 and T3 landed; T4 landed only in part (the generic
+container builder). The convSpec0 registration (T4 proper), env_model (T5) and the check-time cut (T6) did NOT land;
+`env_chk φ tyenv` is still (true,false,28) [i] (no checker code changed).** Commits (author tabareau, no trailer):
+- 5fd671496 T1: `QNT_lfp`/`QNT_lfp_iff` (QNT ⊂ block_lfp at `wa w`, by `mu_least`) in ModelNestedGen Section QN.
+- eab60309b T2: new theories/Mutual/ModelVirtualNest.v, `vnest_eq` (μ(Θt F) at `setq p1 D l` ≡ QNT at `l`; D constant).
+- d7d687bbb T3: `vblock_acc/maps/tsp`, `nblock_acc` (ModelTupleField), `vnest_inner`.
+- 3d443983a T4 part: `AccR_ext_on`, `vnest_ccomp`, `vnest_ccomp_of`.
+- This docs commit.
+Exact next step: the `heq` argument of `vnest_ccomp_of` for convSpec0; see `design/R287-transport.md` "Next".
+Verification [m] (design/r287/verify-final.txt): make/-q/tests 0, coverage clean, PA10/PANI/Root (1878) identical,
+coredep 18/0, mutualdep 55/0, pipelinedep 0. Perf: design/r287/perf-times.txt. No existing statement changed
+(design/r287/stmts.txt lists additions only).
+
 **RESUME HERE (run 286, 2026-12-16).** Base 5790fd630. **T0 measured; T1 steps a, b and c landed, and d partly (the
 generic tagged join). T1 d (transport), T1 e (registration), T2 (env_model) did NOT land; `env_chk φ tyenv` is still
 (true,false,28) [i].** Commits:

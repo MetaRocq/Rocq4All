@@ -1,0 +1,46 @@
++Context (hpT : forall R R' w, tagree (gV g0 kn mdecl R) w (gV g0 kn mdecl R') w (ptel mdecl))
++Lemma qdec_len n x : #|dec n x| = n.
++Lemma QTS_in R X w Q
++Lemma tsat_waQ g (hg : genv_ok g) w T : forall K γ bs, qtel_ok K T = true ->
++Lemma map_waQ w γ l : forallb qfree l = true -> map (interp g0 (wa w) γ) l ≡ map (interp g0 w γ) l.
++Lemma lfp_QB w (hw : G w) j args x : block_lfp g0 kn mdecl w j args x -> QB_fam w j args x.
++Lemma QNT_lfp_closed w (hw : G w) : AC.tle (QΦ w (XR w (block_lfp g0 kn mdecl))) (XR w (block_lfp g0 kn mdecl)).
++Lemma QNT_lfp w (hw : G w) j args x : x ∈ QNT w (AC.fcode j args) -> block_lfp g0 kn mdecl (wa w) j args x.
++Lemma QNT_lfp_iff w (hw : G w) j args x : block_lfp g0 kn mdecl (wa w) j args x ↔ x ∈ QNT w (AC.fcode j args).
++Theorem vblock_acc w (hw : G w) :
++Theorem vblock_maps w (hw : G w) : AC.Maps (lvl w s0) (QΦ g0 kn mdecl vGp w).
++Theorem vblock_tsp w (hw : G w) : AC.TSp (lvl w s0) (QNT g0 kn mdecl vGp (fun w => lvl w s0) w).
++Lemma nblock_acc
++Lemma QΦ_len g0 kn md Gp w X l x ni :
++Lemma lamN_ext_in Ds f f' : (forall l, inDs Ds l -> f l ≡ f' l) -> lamN Ds f ≡ lamN Ds f'.
++Lemma inDs_len Ds l : inDs Ds l -> #|l| ≡ #|Ds|.
++Lemma vlist_eqS_nth (l l' : list ZFSet) : #|l| = #|l'| -> (forall i, nth i l ∅ ≡ nth i l' ∅) -> l ≡ l'.
++Lemma vnth_setq_rec p1 D l k i : i < #|l| ->
++Lemma setq_inj p1 D l l' : setq p1 D l ≡ setq p1 D l' -> nth p1 l ∅ ≡ nth p1 l' ∅ -> l ≡ l'.
++Definition vDom (Ds : list ZFSet) (e : ZFSet) : SProp := exS (list ZFSet) (fun l => e ≡ enc l ∧ inDs Ds l).
++Lemma vn_npars kn p1 md b : ind_bodies md = [b] -> ind_npars (vmd kn p1 md) = ind_npars md.
++Lemma vn_shape kn p1 md b : ind_bodies md = [b] -> exists b' b'', ind_bodies (vmd kn p1 md) = [b'; b''] /\
++Lemma vJt_mono DomC F Y Y' : AC.tle Y Y' -> AC.tle (NJ.Jt DomC F Y) (NJ.Jt DomC F Y').
++Lemma vnest_inner n Ψ DomC A B g F (hacc : AC.AccC n Ψ A B g) (hA : A ∈ 𝕍 n) (hm : AC.Maps n Ψ)
++Lemma AccR_ext_on n F F' A B g : (forall X, AC.TSp n X -> F X ≡ F' X) ->
++Definition vnest_ccomp n Ψ DomC A' B' g' (C : list ZFSet -> ZFSet) (mk : (ZFSet -> ZFSet) -> list ZFSet -> list ZFSet)
++Definition vnest_ccomp_of n Ψ DomC A B g (hacc : AC.AccC n Ψ A B g) (hA : A ∈ 𝕍 n) (hm : AC.Maps n Ψ)
++Context (g0 : genv) (kn : kername) (p1 : nat) (md : mutual_inductive_body) (b : one_inductive_body)
++Lemma vJt1 Y l : #|l| = #|Ds| -> NJ.Jt (vDom Ds) F Y (AC.fcode 1 l) ≡ appN Fg l.
++Lemma vJt0 Y l : NJ.Jt (vDom Ds) F Y (AC.fcode 0 l) ≡ Y (AC.fcode 0 l).
++Context (hΘm : AC.Maps n Θ) (hΘo : AC.Mono n Θ) (hΘs : AC.TSp n M)
++Definition vI (c : ZFSet) : ZFSet :=
++Definition vI' (c : ZFSet) : ZFSet :=
++Lemma vI_sub : AC.tle vI N.
++Lemma vI'_sub : AC.tle vI' M.
++Lemma vI_small : AC.TSp n vI.
++Lemma vI'_small : AC.TSp n vI'.
++Lemma vI_hX l : nth p1 l ∅ ≡ Fg -> vI (AC.fcode 0 l) ≡ NJ.Jt (vDom Ds) F vI' (AC.fcode 0 (setq p1 D l)).
++Lemma vXF l : #|l| = #|vdoms PT| -> NJ.Jt (vDom Ds) F vI' (AC.fcode 1 l) ≡ appN Fg l.
++Lemma vFg γ' : Fg ≡ lamN (map (fun '(_, _, A) => interp (gV g0 kn (vmd kn p1 md) (RX (NJ.Jt (vDom Ds) F vI'))) w γ' A) (vdoms PT))
++Lemma vlen l x X : x ∈ Φ X (AC.fcode 0 l) -> #|l| = ind_npars md + ni.
++Lemma vlen' l x X : x ∈ Ψ X (AC.fcode 0 (setq p1 D l)) -> #|l| = ind_npars md + ni.
++Lemma vid l : #|l| = ind_npars md + ni -> nth p1 l ∅ ≡ Fg ->
++Lemma vN_sub : AC.tle N vI.
++Lemma vM_sub : AC.tle M vI'.
++Theorem vnest_eq l : nth p1 l ∅ ≡ Fg -> M (AC.fcode 0 (setq p1 D l)) ≡ N (AC.fcode 0 l).

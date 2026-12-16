@@ -372,6 +372,11 @@ every field of the virtual-member block `vmd kn 2 convSpec0` passes. It
 also proves the block identity between convSpec0 and its virtual member,
 and proves that the tagged join is a container. Registering convSpec0 is
 still open; see `design/R286-redex-guard.md`.
+Run 287 proves that the least tuple lies below `block_lfp`
+(`QNT_lfp_iff`), the fibre transport between the tagged nest of the
+virtual member and the block (`vnest_eq`, theories/Mutual/ModelVirtualNest.v),
+and a container builder from the tagged nest (`vnest_ccomp_of`).
+Registration is still open; see `design/R287-transport.md`.
 
 ## Building and testing
 
