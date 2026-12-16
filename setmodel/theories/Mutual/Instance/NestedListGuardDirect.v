@@ -41,7 +41,7 @@ Import L.
     fixpoint, typed under [list_nested_guard] over a model, has a unique
     solution of its equations. *)
 Definition nested_list_semantics {cf : checker_flags} : Type :=
-  forall (Σ : global_env) φ, env_model Σ -> on_global_univs Σ.(universes) ->
+  forall (Σ : global_env) φ, env_model Σ -> params_below Σ -> on_global_univs Σ.(universes) ->
   forall Γ mfix, nested_listb Σ mfix = true ->
     @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ mfix ->
     Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
@@ -54,8 +54,8 @@ Theorem list_nested_solutions {cf : checker_flags} {gc : GuardChecker} {pc : Pos
     {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} :
   nested_list_semantics -> guard_solutions_at list_nested_guard.
 Proof.
-  intros hn Σ φ hm hu Γ mfix hp.
-  destruct (nested_listb Σ mfix) eqn:e; [exact (hn Σ φ hm hu Γ mfix e hp)|].
+  intros hn Σ φ hm hpb hu Γ mfix hp.
+  destruct (nested_listb Σ mfix) eqn:e; [exact (hn Σ φ hm hpb hu Γ mfix e hp)|].
   refine (structural_solution Σ φ (mk_global_env Σ.(universes) [] Retroknowledge.empty) hm
     (wf_univs (cf:=cf) (gc:=gc) (pc:=pc) _ _ hu) eq_refl list_nested_guard Γ mfix _).
   destruct hp as (ctx & gd & ty & bd & wff & obs).
@@ -107,6 +107,25 @@ Proof.
   intros ????? _ [].
 Qed.
 
+(** The parameters of the blocks of such an environment are closed below them. *)
+Lemma direct_params_below {cf : checker_flags} (Σ : global_env_ext) top bottom :
+  Σ.1.(retroknowledge) = Retroknowledge.empty ->
+  Σ.1.(declarations) = top ++ bottom ->
+  @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker
+    (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  axiom_free (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  direct_okb (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) = true ->
+  Forall is_definition top ->
+  params_below Σ.1.
+Proof.
+  destruct Σ as [[univs decls retro] φ]; cbn. intros hretro -> [[hu] hbot] haf hok hdef.
+  move/andP: hok => [hc hn].
+  apply (params_below_defs univs retro top bottom hdef).
+  refine (params_below_nestedc (base:=structural_guard_checker) (fun _ _ => False) univs retro bottom
+    hretro _ hu hbot hc hn (axiom_free_axioms_ok _ _ haf)).
+  intros ????? _ [].
+Qed.
+
 Theorem direct_consistency_guard_gen {cf : checker_flags} (Σ : global_env_ext) top bottom na s t :
   nested_list_semantics (cf:=cf) ->
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
@@ -122,12 +141,13 @@ Theorem direct_consistency_guard_gen {cf : checker_flags} (Σ : global_env_ext) 
 Proof.
   intros hsem hretro hdecls hbot haf hok hdef hwfe hs ht.
   pose proof (direct_model_guard Σ top bottom hsem hretro hdecls hbot haf hok hdef hwfe) as hm.
+  pose proof (direct_params_below Σ top bottom hretro hdecls hbot haf hok hdef) as hpb.
   destruct Σ as [Σ1 φ]. destruct hwfe as [[hu _] hud]. destruct hu as [hu]. cbn in *.
   destruct (@sound_in_guard cf structural_guard_checker _ _ _ Σ1 φ
     (mk_global_env Σ1.(universes) [] Retroknowledge.empty) hm
     (wf_univs (cf:=cf) (gc:=structural_guard_checker) (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ _ hu)
     eq_refl list_nested_guard (list_nested_rejects_cofix _)
-    (@list_nested_solutions cf structural_guard_checker _ _ _ _ hsem Σ1 φ hm hu)) as [_ snd].
+    (@list_nested_solutions cf structural_guard_checker _ _ _ _ hsem Σ1 φ hm hpb hu)) as [_ snd].
   destruct (snd [] _ _ ht) as [[_ [hsem']] _].
   destruct hud as [[_ [_ [v hv]]]].
   pose proof (hsem' v (fun _ => ∅) hv ttS) as h. cbn in h. rw hs in h.
@@ -152,12 +172,13 @@ Theorem direct_empty_inductive_guard {cf : checker_flags} (Σ : global_env_ext) 
 Proof.
   intros hsem hretro hdecls hbot haf hok hdef hwfe hd hc ht.
   pose proof (direct_model_guard Σ top bottom hsem hretro hdecls hbot haf hok hdef hwfe) as hm.
+  pose proof (direct_params_below Σ top bottom hretro hdecls hbot haf hok hdef) as hpb.
   destruct Σ as [Σ1 φ]. destruct hwfe as [[hu _] hud]. destruct hu as [hu]. cbn in *.
   destruct (@sound_in_guard cf structural_guard_checker _ _ _ Σ1 φ
     (mk_global_env Σ1.(universes) [] Retroknowledge.empty) hm
     (wf_univs (cf:=cf) (gc:=structural_guard_checker) (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ _ hu)
     eq_refl list_nested_guard (list_nested_rejects_cofix _)
-    (@list_nested_solutions cf structural_guard_checker _ _ _ _ hsem Σ1 φ hm hu)) as [_ snd].
+    (@list_nested_solutions cf structural_guard_checker _ _ _ _ hsem Σ1 φ hm hpb hu)) as [_ snd].
   destruct (snd [] _ _ ht) as [[_ [hsem']] _].
   destruct hud as [[_ [_ [v hv]]]].
   enough (hF : FalseS) by destruct hF.
