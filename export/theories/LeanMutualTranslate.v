@@ -80,6 +80,31 @@ Definition mutual_block_recursive key bodies :=
      match decl_body d with Some body => mutual_ind_occurs key body | None => false end)
    c.(Env.cstr_args)) b.(Env.ind_ctors)) bodies.
 
+(** leanexport 3.2 can omit every equation of a Prop-only mutual
+    block. Match the recursor by name, independently of the order of the
+    exported recursors. The constructors follow the order of the types.
+    Nested blocks and partially supplied inventories use the original
+    validation path. *)
+Fixpoint complete_mutual_member (families : list lean_name)
+    (members : list xind) (offset : nat) (r : xrec) : xrec :=
+  match members with
+  | [] => r
+  | i :: rest =>
+      if name_eqb (xrec_name r) (xi_name i ++ [NStr "rec"])%list then
+        ProofRecursor.complete_member families offset (xi_ctors i) r
+      else complete_mutual_member families rest (offset + List.length (xi_ctors i)) r
+  end.
+
+Definition complete_mutual_proofs (types : list linductive_val)
+    (members : list xind) (rs : list xrec) :=
+  if forallb (fun i => match iv_flags i with
+                       | Flags32 _ false _ true _ => N.eqb (iv_numNested i) 0
+                       | _ => false
+                       end) types &&
+     forallb (fun r => match xrec_rules r with [] => true | _ => false end) rs
+  then map (complete_mutual_member (map xi_name members) members 0) rs
+  else rs.
+
 Definition mutual_resolve_block st types ctors recs : ires (rstate * list xind) :=
  if negb (mutual_recursion_flags_agree (map iv_isRec types) &&
      forallb (fun i => forallb2 N.eqb (iv_all i) (map iv_name types)) types &&
@@ -91,6 +116,7 @@ Definition mutual_resolve_block st types ctors recs : ires (rstate * list xind) 
  ilet (st,rs) := r_nested_recs (st,[]) recs in
  ilet first := hd_i members in
  ilet source_first := hd_i types in
+ let rs := complete_mutual_proofs types members rs in
  let count := List.length members in
  let nested := List.length rs - count in
  let total := count + nested in
