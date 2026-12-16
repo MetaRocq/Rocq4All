@@ -6,7 +6,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICClosed PCUICLiftSub
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification PCUICPositivityDefault.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec.
 From MetaRocq.SetModel Require Import NestedDirectConsistency NestedGuardDirect.
-From MetaRocq.SetModel Require Import NestedListGuard ModelSpine ModelCaseAcc.
+From MetaRocq.SetModel Require Import NestedListGuard ModelSpine ModelCaseAcc NestedFixedPoint ModelNestedFix.
 
 (** * Semantics of the guard for recursion through [list] (run 294)
 
@@ -188,6 +188,7 @@ Qed.
     the set-level list recursor of [ModelSpine]. *)
 
 Module CA := ModelCaseAcc.ModelCaseAcc Z.
+Module NF := ModelNestedFix.ModelNestedFix Z.
 
 Local Ltac splitb := repeat match goal with H : (_ && _) = true |- _ => let a := fresh "hs" in let b := fresh "hs" in destruct (andb_prop _ _ H) as [a b]; clear H | H : is_true (_ && _) |- _ => let a := fresh "hs" in let b := fresh "hs" in destruct (andb_prop _ _ H) as [a b]; clear H end.
 
@@ -773,5 +774,90 @@ Lemma nested_obligations_outer d na sT sP T P na' s1 s2 A B ci p brs :
   d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs) ->
   incl (outer_obligation sT sP T P ci p brs) (nested_obligations [d]).
 Proof. intros hty hbd. unfold nested_obligations. rw hty hbd. apply incl_appr, incl_refl. Qed.
+
+
+(** ** The cover of the outer recursion (run 301, group B)
+
+    [cover_of_ind]: when the outer nodes are the nodes [(0, e)] whose
+    argument [sel e] is in a set [TS] with an induction principle on the
+    spine elements of the leaf fields, and the step is determined by
+    the nodes of these elements, every node is in the least fixed point
+    of [determined]. *)
+Lemma cover_of_ind (TS : ZFSet) (Step : (ZFSet -> SProp) -> ZFSet -> SProp)
+    (hind : forall P : ZFSet -> SProp, (forall x, Step P x -> P x) -> forall x, x ∈ TS -> P x)
+    (D : nested_pred fnode) (Bs : fnode -> ZFSet) (H : fnode -> (fnode -> ZFSet) -> ZFSet)
+    (sel : ZFSet -> ZFSet)
+    (hD1 : forall n e, D (S n, e) -> FalseS) (hD0 : forall e, D (0, e) -> sel e ∈ TS)
+    (hstep : forall (X : nested_pred fnode) x,
+       Step (fun a => forall e, D (0, e) -> sel e ≡ a -> X (0, e)) x ->
+       forall e, D (0, e) -> sel e ≡ x -> NF.determined D Bs H X (0, e)) :
+  nested_le D (nested_lfp (NF.determined D Bs H)).
+Proof.
+  intros [[|n] e] hD; [|destruct (hD1 n e hD)].
+  refine (hind (fun x => forall e, D (0, e) -> sel e ≡ x -> nested_lfp (NF.determined D Bs H) (0, e)) _
+            (sel e) (hD0 e hD) e hD ltac:(reflexivity)).
+  intros x hs e' hD' he'. apply (nested_lfp_closed _ (NF.determined_mono D Bs H)).
+  exact (hstep _ x hs e' hD' he').
+Qed.
+
+
+(** [nested_cover]: the cover for the nodes of an inductive [ind] of a
+    block whose constructors have leaf fields [list (ind pars)], by
+    [nested_leaf_ind].  The step [hstep] is the locality of [H]: it may
+    use the constructor form of the argument and the spines of its leaf
+    fields, whose elements have nodes in [X]. *)
+Lemma nested_cover {cf : checker_flags} Σ (m : env_model Σ) pre rest kn mdecl
+    (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
+    (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
+    (hpar : forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w
+              (gV (block_base (genv_of rest) kn mdecl) kn mdecl R') w (ptel mdecl))
+    (G : valuation -> Prop) (hGc : gclosed G) (hmG : ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl G)
+    ind idecl u v args pi pars lst pu'
+    (D : nested_pred fnode) (Bs : fnode -> ZFSet) (H : fnode -> (fnode -> ZFSet) -> ZFSet) (sel : ZFSet -> ZFSet) :
+  Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
+  ~ In kn (map fst pre) ->
+  ind.(inductive_mind) = kn -> block_noocc kn mdecl = false ->
+  nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  G (PCUICUnivSubstitutionConv.subst_instance_valuation u v) ->
+  vagree (PCUICUnivSubstitutionConv.subst_instance_valuation pi (PCUICUnivSubstitutionConv.subst_instance_valuation u v))
+    (PCUICUnivSubstitutionConv.subst_instance_valuation u v) ->
+  (forall R, map (interp (gV (block_base (genv_of rest) kn mdecl) kn mdecl R)
+                    (PCUICUnivSubstitutionConv.subst_instance_valuation u v) (fun _ => ∅)) pars = args) ->
+  closedn 0 (tInd lst pu' [tInd ind pi pars]) ->
+  list_shapedb Σ lst = true ->
+  (forall ml, lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl ml) ->
+     #|pu'| = #|abstract_instance ml.(ind_universes)|) ->
+  (forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true) ->
+  (forall n e, D (S n, e) -> FalseS) ->
+  (forall e, D (0, e) -> sel e ∈ (genv_of Σ.(declarations)).(g_ind) ind u v args) ->
+  (forall (X : nested_pred fnode) x k cdecl bs,
+     nth_error idecl.(ind_ctors) k = Some cdecl -> x ≡ ctor_val idecl k bs ->
+     (forall j dcl, nth_error cdecl.(cstr_args) j = Some dcl ->
+        dcl.(decl_type) = tInd lst pu' [tInd ind pi pars] ->
+        exS (list ZFSet) (fun l => nth (#|cdecl.(cstr_args)| - S j) bs ∅ ≡ spine l ∧
+          all_in (fun a => a ∈ (genv_of Σ.(declarations)).(g_ind) ind u v args ∧
+                           forall e, D (0, e) -> sel e ≡ a -> X (0, e)) l)) ->
+     forall e, D (0, e) -> sel e ≡ x -> NF.determined D Bs H X (0, e)) ->
+  nested_le D (nested_lfp (NF.determined D Bs H)).
+Proof.
+  intros hd hpre hkn hb hid hG hva hpars hcl hsh hpu hlets hD1 hD0 hstep.
+  have hT := genv_of_ind_block Σ pre rest kn mdecl ind u v args hd hpre hkn hb.
+  refine (cover_of_ind ((genv_of Σ.(declarations)).(g_ind) ind u v args)
+    (fun P x => forall K : SProp, (forall k cdecl bs, nth_error idecl.(ind_ctors) k = Some cdecl ->
+        x ≡ ctor_val idecl k bs ->
+        (forall j dcl, nth_error cdecl.(cstr_args) j = Some dcl ->
+           dcl.(decl_type) = tInd lst pu' [tInd ind pi pars] ->
+           exS (list ZFSet) (fun l => nth (#|cdecl.(cstr_args)| - S j) bs ∅ ≡ spine l ∧
+             all_in (fun a => a ∈ (genv_of Σ.(declarations)).(g_ind) ind u v args ∧ P a) l)) -> K) -> K)
+    _ D Bs H sel hD1 hD0 _).
+  - intros P step x hx. rewrite hT in hx. revert x hx.
+    refine (nested_leaf_ind Σ m pre rest kn mdecl hg0 hnpars hpar G hGc hmG ind idecl pi pars lst pu' args
+              _ P hd hpre hkn hid hG hva hpars hcl hsh hpu hlets _).
+    intros k cdecl bs x hk _ hxv hf. apply step. intros K hK. apply (hK k cdecl bs hk hxv).
+    intros j dcl hj hdj. destruct (hf j dcl hj hdj) as [l [h1 h2]]. exists l. split; [exact h1|].
+    refine (all_in_impl _ _ l _ h2). intros a [ha hp]. split; [|exact hp]. rewrite hT. exact ha.
+  - intros X x hs e hDe hse. apply hs. intros k cdecl bs hk hxv hf.
+    exact (hstep X x k cdecl bs hk hxv hf e hDe hse).
+Qed.
 
 End NestedListSemCore.
