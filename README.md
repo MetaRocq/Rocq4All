@@ -653,6 +653,11 @@ The development needs:
 - Rocq from the `master` branch, with OCaml 4.14;
 - [Equations](https://github.com/mattam82/Coq-Equations) from its `main` branch.
 
+The universe quotation and unquotation regression was tested with Rocq
+`9.4+alpha` at revision [`59026c7fa146`][tested-rocq], using OCaml 4.14.2.
+
+[tested-rocq]: https://github.com/rocq-prover/rocq/commit/59026c7fa146c3794b3ba92f997ff67c947e347c
+
 The build includes the [Rocq4All adaptation of rocq-partial](utils/partial).
 
 ```sh

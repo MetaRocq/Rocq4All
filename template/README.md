@@ -60,6 +60,15 @@ a record with primitive projections, and a match reduced by definitional UIP
 together with an ordinary one, and typechecks the results against this tree's
 AST.
 
+Rocq changed the printed form of global universe levels from `Foo.123` to
+`Foo:123` in commit [`e1d01d76c44`][raw-universes]. Unquotation first resolves
+the printed name in the current universe graph, preserving the identity of
+levels created by workers. It accepts both formats when reading quotations
+whose levels are absent from the graph. `theories/QuoteTests.v` checks that
+quoting and unquoting a monomorphic sort preserves its universe.
+
+[raw-universes]: https://github.com/rocq-prover/rocq/commit/e1d01d76c44a20f11d199ca6314b27aac85caf69
+
 What had to be ported, beyond restoring the files:
 
 - the plugin targets the UNANNOTATED records, `TemplateBasicAst.context_decl`

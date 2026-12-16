@@ -135,3 +135,16 @@ Example quote_nonuniform_prefix : quoted_parameter_counts quoted_nonuniform = So
 Proof. reflexivity. Qed.
 Example quote_uniform_prefix : quoted_parameter_counts quoted_vector = Some (1, 1).
 Proof. reflexivity. Qed.
+
+(** A monomorphic sort must round-trip through the printed global universe
+    name, including Rocq's colon-separated universe identifiers. *)
+Universe quote_roundtrip_u.
+MetaRocq Run
+  (TemplateMonad.Core.tmBind
+    (TemplateMonad.Core.tmQuote Type@{quote_roundtrip_u})
+    (fun quoted => TemplateMonad.Core.tmBind
+      (TemplateMonad.Core.tmUnquoteTyped Type quoted)
+      (TemplateMonad.Core.tmDefinition "unquoted_universe_sort"))).
+Example unquoted_universe_sort_preserves_level :
+  unquoted_universe_sort = Type@{quote_roundtrip_u}.
+Proof. reflexivity. Qed.
