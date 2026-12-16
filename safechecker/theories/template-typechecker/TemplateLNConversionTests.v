@@ -540,100 +540,101 @@ Example integer_sum_contexts_use_nested_validation :
   TemplateNatStagedContext.has_integer_sum [entry "[""Nat""]@0"] = false.
 Proof. repeat split; reflexivity. Qed.
 
-Example products_compare_before_real_quotient_lifts :
-  let carrier name := Ast.tInd (mkInd (MPfile [], name) 0) [] in
-  let mul A := Ast.tApp (Ast.tConst (MPfile [], "[""HMul"",""hMul""]@0") []) [A] in
-  let real := mul (carrier "[""Real""]@0") in
-  let pointwise := mul (Ast.tApp (Ast.tLambda label ty (carrier "[""Rat""]@0")) [ty]) in
-  N.real_product_pair real real = true /\
-  N.real_product_pair pointwise pointwise = true /\
-  N.real_product_pair real identity = false /\
-  N.real_product_pair (mul (carrier "[""Nat""]@0")) real = false.
+(** Shape alone schedules the optional comparison. Neither declaration
+    identity nor the spelling of a library identifier is an input. *)
+Example defer_on_structured_types :
+  let local t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let v := Ast.tRel 0 in
+  let family k := Ast.tInd (mkInd k 0) [] in
+  let apply h args := Ast.tApp h args in
+  let f := Ast.tConst global_key [] in
+  let a := apply f [v] in
+  let b := apply f [ty] in
+  let indexed k := apply (family k) [v; v; a; a] in
+  let renamed := (MPfile [], "unrelated") in
+  let plain := local (apply (family global_key) [v; v; a; ty]) in
+  N.indexed_application (indexed global_key) = true /\
+  N.indexed_application (indexed renamed) = true /\
+  N.structured_context [] [] = false /\
+  N.structured_context [] [plain] = false /\
+  N.structured_context [] [local (indexed renamed)] = true /\
+  N.defer_comparison [] [local (indexed global_key)] a b = true /\
+  N.defer_comparison [] [plain] a b = false.
 Proof. repeat split; reflexivity. Qed.
 
-Example expose_scalar_tower_tensor_projections :
-  let local_type t := TemplateBasicAst.mkdecl label None
-    (TemplateLNKernelReadback.encode (Ast.tApp t [ty])) in
-  let tower := local_type (Ast.tInd (mkInd (MPfile [], "[""IsScalarTower""]@0") 0) []) in
-  let tensor := local_type (Ast.tConst (MPfile [], "[""TensorProduct""]@0") []) in
-  N.defer_projection_context [tensor; tower] = true /\
-  N.defer_projection_context [tensor] = false /\
-  N.defer_projection_context [tower] = false.
+Example projection_context_uses_spines :
+  let local t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let v := Ast.tRel 0 in
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let f := Ast.tConst global_key [] in
+  let a := Ast.tApp f [v] in
+  let binary := local (Ast.tApp i [v; v]) in
+  let env result : Ast.Env.global_declarations :=
+    [(global_key, Ast.Env.ConstantDecl
+      {| Ast.Env.cst_type := Ast.tProd label ty (Ast.tProd label ty
+           (Ast.tProd label ty (Ast.tProd label ty (Ast.tSort result))));
+         Ast.Env.cst_body := None; Ast.Env.cst_universes := Monomorphic_ctx;
+         Ast.Env.cst_relevance := Relevant; Ast.Env.cst_quot := None;
+         Ast.Env.cst_height := 1; Ast.Env.cst_abbrev := false; Ast.Env.cst_opaque := false |})] in
+  let endpoints := [local (Ast.tApp f [i; v; v; v])] in
+  N.projection_context (env Sort.type0) endpoints = true /\
+  N.projection_context (env Sort.sProp) endpoints = false /\
+  N.projection_context [] endpoints = false /\
+  N.projection_context (env Sort.type0) [local (Ast.tApp f [a; v; v; v])] = false /\
+  N.projection_context (env Sort.type0) [local (Ast.tApp f [v; v; v; v])] = false /\
+  N.projection_context [] [local (Ast.tApp i [a; a; a])] = true /\
+  N.projection_context [] [local (Ast.tApp i [i; a; a])] = false /\
+  N.projection_context [] [binary] = false /\
+  N.projection_context [] [local v; binary] = false.
 Proof. repeat split; reflexivity. Qed.
 
-Example defer_calculus_predicates :
-  let app name := Ast.tApp (Ast.tConst (MPfile [], name) []) [ty] in
-  let calculus := Ast.tApp (Ast.tInd
-    (mkInd (MPfile [], "[""NonUnitalContinuousFunctionalCalculus""]@0") 0) []) [ty] in
-  let local_type t := TemplateBasicAst.mkdecl label None
-    (TemplateLNKernelReadback.encode t) in
-  let ctx := [local_type calculus] in
-  let mem := app "[""Membership"",""mem""]@0" in
-  N.defer_calculus_predicate ctx mem = true /\
-  N.defer_calculus_predicate ctx (app "[""MeasureTheory"",""AEStronglyMeasurable""]@0") = true /\
-  N.defer_calculus_predicate ctx (app "[""Nat"",""add""]@0") = false /\
-  N.defer_calculus_predicate [] mem = false.
+Example projection_context_checks_instance_carrier :
+  let local t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let x := Ast.tRel 1 in
+  let instance := local (Ast.tApp i [x]) in
+  let family arg := local (Ast.tApp i [arg; Ast.tRel 3]) in
+  let tail := [local (Ast.tRel 2); instance; local ty; local ty] in
+  N.projection_context [] (family x :: tail) = true /\
+  N.projection_context [] [family x; local x; instance; local ty; local ty] = false /\
+  N.projection_context [] (family (Ast.tRel 2) :: tail) = false /\
+  N.instance_on tail 1 0 = false /\
+  N.instance_on tail 1 5 = false.
 Proof. repeat split; reflexivity. Qed.
 
-Example defer_polynomial_degree_equation :
-  let local_type t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
-  let app name := Ast.tApp (Ast.tConst (MPfile [], name) []) [ty] in
-  let eqn x := Ast.tApp (Ast.tInd (mkInd (MPfile [], "[""Eq""]@0") 0) []) [ty; x; ty] in
-  N.defer_projection_context [local_type (eqn (app "[""Polynomial"",""degree""]@0"))] = true /\
-  N.defer_projection_context [local_type (eqn ty)] = false /\
-  N.defer_projection_context [local_type (app "[""Polynomial""]@0")] = false.
+Example compare_instances_across_carriers :
+  let local t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let v := Ast.tRel 1 in
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let f := Ast.tConst global_key [] in
+  let a := Ast.tApp f [v] in
+  let fixed := Ast.tApp i [i; v; f; a] in
+  let indexed := Ast.tApp i [v; v; a; a] in
+  let other := Ast.tApp (Ast.tConst (MPfile [], "other") []) [v] in
+  N.defer_comparison [] [local fixed] a (Ast.tApp f [a]) = true /\
+  N.defer_comparison [] [local fixed] a other = false /\
+  N.defer_comparison [] [local fixed] (Ast.tApp f [i]) a = false /\
+  N.fixed_carrier_application fixed = true /\
+  N.fixed_carrier_application indexed = false /\
+  N.structured_context [] [local fixed] = true /\
+  N.defer_comparison [] [local fixed] a v = true /\
+  N.defer_comparison [] [local indexed] a v = true /\
+  N.defer_comparison [] [local indexed; local fixed] a v = false.
 Proof. repeat split; reflexivity. Qed.
 
-Example expose_morphism_projections :
-  let carrier := Ast.tInd (mkInd (MPfile [], "Carrier") 0) [] in
-  let morphism name x := TemplateBasicAst.mkdecl label None
-    (TemplateLNKernelReadback.encode
-      (Ast.tApp (Ast.tConst (MPfile [], name) []) [x; ty; ty; ty])) in
-  let hom := morphism "[""Quiver"",""Hom""]@0" in
-  N.defer_projection_context [hom carrier] = true /\
-  N.defer_projection_context [hom (Ast.tApp carrier [ty])] = false /\
-  N.defer_projection_context [hom (Ast.tRel 0)] = false /\
-  N.defer_projection_context [morphism "[""Quiver"",""Hom""]@1" carrier] = false.
-Proof. repeat split; reflexivity. Qed.
-
-Example expose_bundled_module_projections :
-  let local_type name := TemplateBasicAst.mkdecl label None
-    (TemplateLNKernelReadback.encode
-      (Ast.tApp (Ast.tInd (mkInd (MPfile [], name) 0) []) [ty; ty])) in
-  N.defer_projection_context [local_type "[""ModuleCat""]@0"] = true /\
-  N.defer_projection_context [local_type "[""Module""]@0"] = false.
-Proof. repeat split; reflexivity. Qed.
-
-Example expose_trim_and_equalizer_projections :
-  let local_type t := TemplateBasicAst.mkdecl label None
-    (TemplateLNKernelReadback.encode t) in
-  let ind name := Ast.tApp (Ast.tInd (mkInd (MPfile [], name) 0) []) [ty] in
-  let app name x := Ast.tApp (Ast.tConst (MPfile [], name) []) [x] in
-  let measurable := local_type (app "[""Measurable""]@0" ty) in
-  let smaller := local_type (app "[""LE"",""le""]@0" (ind "[""MeasurableSpace""]@0")) in
-  let hom := local_type (ind "[""NormedAddGroupHom""]@0") in
-  let action := local_type (ind "[""MulSemiringAction""]@0") in
-  N.defer_projection_context [action] = true /\
-  N.defer_projection_context [measurable; smaller] = true /\
-  N.defer_projection_context [hom] = true /\
-  N.defer_projection_context [measurable] = false /\
-  N.defer_projection_context [smaller] = false.
-Proof. repeat split; reflexivity. Qed.
-
-Example defer_products_and_membership_for_finite_families_of_maps :
-  let local_type name := TemplateBasicAst.mkdecl label None
-    (TemplateLNKernelReadback.encode
-      (Ast.tApp (Ast.tInd (mkInd (MPfile [], name) 0) []) [ty])) in
-  let linear := local_type "[""ContinuousLinearMap""]@0" in
-  let finite := local_type "[""Fintype""]@0" in
-  let app name := Ast.tApp (Ast.tConst (MPfile [], name) []) [ty] in
-  let mul := app "[""HMul"",""hMul""]@0" in
-  let mem := app "[""Membership"",""mem""]@0" in
-  N.finite_map_operation [linear; finite] mul = true /\
-  N.finite_map_operation [finite; linear] mem = true /\
-  N.finite_map_operation [linear] mem = false /\
-  N.finite_map_operation [finite] mul = false /\
-  N.finite_map_operation [linear; finite] (app "[""HAdd"",""hAdd""]@0") = false.
+Example projection_parameter_shape :
+  let i := mkInd global_key 0 in
+  let v := Ast.tRel 0 in
+  let parameter := Ast.tApp (Ast.tConst global_key []) [v] in
+  let project x := Ast.tProj (mkProjection i 1 0)
+     (Ast.tApp (Ast.tConstruct i 0 []) [x; v]) in
+  let indexed := TemplateBasicAst.mkdecl label None
+    (TemplateLNKernelReadback.encode (Ast.tApp (Ast.tInd i []) [v; v; parameter; parameter])) in
+  N.folded_parameter_projection (project parameter) = true /\
+  N.folded_parameter_projection (project v) = false /\
+  N.folded_parameter_projection parameter = false /\
+  N.defer_comparison [] [indexed] (project parameter) (project v) = false /\
+  N.defer_comparison [] [indexed] (project v) (project parameter) = true.
 Proof. repeat split; reflexivity. Qed.
 
 Example compare_matching_measure_restrictions :
@@ -909,97 +910,6 @@ Example projection_probe_does_not_identify_distinct_fields :
   H.projection_compare [] template_exact_universes (fun _ _ => None) 4
     [local_type; local_type] (field 0) (field 1) = false.
 Proof. reflexivity. Qed.
-
-Example matrix_context_defers_instance_comparison :
-  let local_matrix name := TemplateBasicAst.mkdecl label None
-    (TemplateLNKernelReadback.encode
-      (Ast.tApp (Ast.tConst (MPfile [], name) []) [ty; ty; ty])) in
-  N.algebraic_context [local_matrix "[""Matrix""]@0"] = true /\
-  N.algebraic_context [local_matrix "[""Matrix"",""rank""]@0"] = false /\
-  N.algebraic_context [] = false.
-Proof. repeat split; reflexivity. Qed.
-
-Example algebraic_context_declines_instance_revalidation :
-  let local_class name := TemplateBasicAst.mkdecl label None
-    (TemplateLNKernelReadback.encode
-      (Ast.tApp (Ast.tInd (mkInd (MPfile [], name) 0) []) [ty])) in
-  let group := [local_class "[""NormedAddCommGroup""]@0"] in
-  let inner := Ast.tApp (Ast.tConst (MPfile [], "[""Inner"",""inner""]@0") []) [ty] in
-  let app name xs := Ast.tApp (Ast.tConst (MPfile [], name) []) xs in
-  let lt x := app "[""LT"",""lt""]@0" [ty; ty; x; ty] in
-  let val x := app "[""Subtype"",""val""]@0" [ty; ty; x] in
-  let norm x := val (app "[""NNNorm"",""nnNorm""]@0" [ty; ty; x]) in
-  let measure := local_class "[""MeasurableSpace""]@0" :: group in
-  N.defer_algebraic_comparison group (lt (norm ty)) (lt (norm call_identity)) = false /\
-  N.defer_algebraic_comparison group (norm ty) (norm call_identity) = false /\
-  N.defer_algebraic_comparison group (lt ty) (lt call_identity) = true /\
-  N.defer_algebraic_comparison group (val ty) (val call_identity) = true /\
-  N.defer_algebraic_comparison measure (lt ty) (lt call_identity) = false /\
-  N.defer_algebraic_comparison measure (val ty) (val call_identity) = true /\
-  N.defer_algebraic_comparison measure (lt ty) (val ty) = true /\
-  compare (norm ty) (norm call_identity) = false /\
-  let member name x := app "[""Membership"",""mem""]@0"
-    [ty; Ast.tApp (Ast.tInd (mkInd (MPfile [], name) 0) []) [ty]; ty; ty; x] in
-  let mem := member "[""Set""]@0" in
-  N.defer_algebraic_comparison measure (mem ty) (mem call_identity) = false /\
-  N.defer_algebraic_comparison group (mem ty) (mem call_identity) = true /\
-  N.defer_algebraic_comparison measure (mem ty) (member "[""List""]@0" ty) = true /\
-  compare (mem ty) (mem call_identity) = false /\
-  let bound name x := app "[""LE"",""le""]@0"
-    [Ast.tInd (mkInd (MPfile [], "[""Real""]@0") 0) []; ty;
-     app "[""Norm"",""norm""]@0" [app name [ty]; ty; x]; ty] in
-  let lp := bound "[""PiLp""]@0" ty in
-  let euclidean := bound "[""EuclideanSpace""]@0" call_identity in
-  let other := bound "[""Other""]@0" ty in
-  N.defer_algebraic_comparison group lp euclidean = false /\
-  N.defer_algebraic_comparison group euclidean lp = false /\
-  N.defer_algebraic_comparison group lp other = true /\
-  N.defer_algebraic_comparison group other other = true /\
-  compare lp euclidean = false /\
-  let bounds := app "[""upperBounds""]@0" [ty; ty; ty] in
-  N.comparison_depth (mem bounds) ty = 12 /\
-  N.comparison_depth ty (app "[""InfSet"",""sInf""]@0" [ty]) = 12 /\
-  N.comparison_depth (mem ty) ty = N.shortcut_same_head_depth /\
-  compare bounds ty = false /\
-  let sum name x := app "[""HAdd"",""hAdd""]@0" [app name [ty]; x] in
-  let add := sum "[""Polynomial""]@0" in
-  let count name := app "[""Multiset"",""card""]@0" [ty; app name [ty]] in
-  let roots := count "[""Polynomial"",""roots""]@0" in
-  let aroots := count "[""Polynomial"",""aroots""]@0" in
-  N.defer_algebraic_comparison group (add ty) (add call_identity) = false /\
-  N.defer_algebraic_comparison group (add ty) (sum "[""Other""]@0" ty) = true /\
-  N.defer_algebraic_comparison group roots aroots = false /\
-  N.defer_algebraic_comparison group aroots (count "[""Other""]@0") = true /\
-  N.defer_algebraic_comparison group roots (add ty) = true /\
-  compare roots aroots = false /\
-  compare (add ty) (add call_identity) = false /\
-  let integral x := app "[""MeasureTheory"",""integral""]@0" [ty; x] in
-  N.defer_algebraic_comparison group (integral ty) (integral call_identity) = false /\
-  N.defer_algebraic_comparison group (integral ty) ty = true /\
-  N.defer_algebraic_comparison group (integral ty) (app "[""intervalIntegral""]@0" [ty]) = true /\
-  compare (integral ty) (integral call_identity) = false /\
-  let finite x := app "[""MeasureTheory"",""HasFiniteIntegral""]@0" [ty; x] in
-  N.defer_algebraic_comparison group (finite ty) (finite call_identity) = false /\
-  N.defer_algebraic_comparison group (integral ty) (finite ty) = true /\
-  N.defer_algebraic_comparison group (finite ty) (integral ty) = true /\
-  compare (finite ty) (finite call_identity) = false /\
-  let product name x := Ast.tApp (Ast.tConst (MPfile [], "[""HMul"",""hMul""]@0") [])
-    [Ast.tInd (mkInd (MPfile [], name) 0) []; x] in
-  let mul := product "[""Complex""]@0" in
-  N.defer_algebraic_comparison group (mul ty) (mul call_identity) = false /\
-  N.defer_algebraic_comparison group (mul ty) (product "[""Real""]@0" ty) = true /\
-  N.defer_algebraic_comparison group call_identity (mul ty) = true /\
-  compare (mul ty) (mul call_identity) = false /\
-  N.defer_algebraic_comparison [local_class "[""Algebra""]@0"] call_identity ty = true /\
-  N.defer_algebraic_comparison [local_class "[""RCLike""]@0"] call_identity ty = true /\
-  N.algebraic_context [local_class "[""CommSemiring""]@0"] = true /\
-  (let value := Ast.tConstruct (mkInd (MPfile [], "[""Bool""]@0") 0) 0 [] in
-   N.defer_algebraic_comparison group call_identity value = false /\
-   N.defer_algebraic_comparison group value call_identity = false) /\
-  N.defer_algebraic_comparison group call_identity ty = true /\
-  N.defer_algebraic_comparison group inner ty = false /\
-  N.algebraic_context [local_class "[""Fin""]@0"] = false.
-Proof. repeat split; reflexivity. Qed.
 
 Example keep_product_and_power_spine_operations :
   H.keep_spine_operation (MPfile [], "[""Multiset"",""prod""]@0") = true /\
@@ -2571,9 +2481,10 @@ Example schedule_matching_relations :
     (KFull.read 0 left) (KFull.read 0 right) = false.
 Proof. repeat split; reflexivity. Qed.
 
-Example compare_constant_applications_in_algebraic_context :
-  let carrier := mkInd (MPfile [], "[""NormedAddCommGroup""]@0") 0 in
-  let instance := TemplateBasicAst.mkdecl label None (Ast.tApp (Ast.tInd carrier []) [ty]) in
+Example compare_constant_applications_in_structured_context :
+  let carrier := mkInd global_key 0 in
+  let instance := TemplateBasicAst.mkdecl label None
+    (Ast.tApp (Ast.tInd carrier []) [Ast.tRel 0; Ast.tRel 0; Ast.tApp identity [ty]; Ast.tApp identity [ty]]) in
   let ctx := KFull.read_context [instance] in
   let application arg := KFull.read 1 (Ast.tApp (Ast.tConst global_key []) [arg]) in
   let test := KTyping.compare_local_types (global_identity Relevant) template_exact_universes

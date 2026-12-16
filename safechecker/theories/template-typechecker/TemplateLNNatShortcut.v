@@ -303,258 +303,75 @@ Definition shortcut_nominate declarations lhs rhs :=
   | None => None
   end.
 
-(** Revalidating the operands of an algebraic comparison can traverse
-    the entire local instance hierarchy. In these contexts the LN kernel
-    already exposes the needed projections directly. This observation
-    only declines the shortcut, so no type-class name is trusted. *)
-Definition algebraic_context (locals : K.context) :=
-  existsb (fun declaration =>
-    match K.syntax declaration.(TemplateBasicAst.decl_type) with
-    | Ast.tApp (Ast.tInd i _) _ =>
-        (* Tensor products, intermediate fields and matrices can force
-           validation of the whole hierarchy before reaching a common
-           projection. Let the ordinary LN comparison expose it first. *)
-        String.eqb i.(inductive_mind).2 "[""Algebra""]@0"%bs ||
-        String.eqb i.(inductive_mind).2 "[""RCLike""]@0"%bs ||
-        String.eqb i.(inductive_mind).2 "[""CommSemiring""]@0"%bs ||
-        String.eqb i.(inductive_mind).2 "[""NormedAddCommGroup""]@0"%bs
-    | Ast.tApp (Ast.tConst k _) _ =>
-        (* A matrix can have only seminormed coefficients. Compare the
-           instance projections in LN before rechecking the construction
-           of the underlying real numbers. *)
-        String.eqb k.2 "[""Matrix""]@0"%bs
-    | _ => false end) locals.
-
-Definition boolean_constructor t :=
+(** A family applied to two local carriers and two computed arguments
+    often carries instance projections. Inspect only the outer spines,
+    without reducing the terms or comparing their global names. *)
+Definition indexed_application (t : Ast.term) :=
   match t with
-  | Ast.tConstruct i _ _ => String.eqb i.(inductive_mind).2 "[""Bool""]@0"%bs
+  | Ast.tApp (Ast.tInd _ _) (Ast.tRel _ :: Ast.tRel _ :: Ast.tApp _ _ :: Ast.tApp _ _ :: _) => true
   | _ => false
   end.
 
-(** A strict bound on a nonnegative norm can be compared both before
-    and after projecting the underlying value. Try congruence at both
-    heads before unfolding the norm and its instance hierarchy. *)
-Definition projected_norm t :=
+Definition has_local_type (test : Ast.term -> bool) (locals : K.context) :=
+  existsb (fun d => test (K.syntax d.(TemplateBasicAst.decl_type))) locals.
+
+(** A family on a fixed carrier and a local carrier can also have a
+    fixed first instance. When both forms occur in one context, direct
+    comparison of the instances can avoid unfolding a chain of coercions. *)
+Definition fixed_carrier_application (t : Ast.term) :=
   match t with
-  | Ast.tApp (Ast.tConst k _) [_; _; Ast.tApp (Ast.tConst n _) _] =>
-      String.eqb k.2 "[""Subtype"",""val""]@0"%bs &&
-      String.eqb n.2 "[""NNNorm"",""nnNorm""]@0"%bs
+  | Ast.tApp (Ast.tInd _ _) [Ast.tInd _ _; Ast.tRel _; Ast.tConst _ _; Ast.tApp _ _] => true
   | _ => false
   end.
 
-Definition norm_bound t :=
-  match t with
-  | Ast.tApp (Ast.tConst k _) [_; _; x; _] =>
-      String.eqb k.2 "[""LT"",""lt""]@0"%bs && projected_norm x
-  | _ => false
+(** Recognize [F A inst] with [inst : G A]. Both occurrences of [A]
+    must refer to the same local name. A binary application by itself
+    also includes arbitrary predicates on unrelated variables. *)
+Definition instance_on (locals : K.context) carrier instance :=
+  match K.lookup locals instance with
+  | Some d =>
+    match K.syntax d.(TemplateBasicAst.decl_type) with
+    | Ast.tApp (Ast.tInd _ _) [Ast.tRel x] => Nat.eqb carrier x
+    | _ => false
+    end
+  | None => false
   end.
 
-(** Measure bounds compare extended reals as well as real norms.
-    Try congruence at the order head. Leave arbitrary subtype projections
-    to the kernel, since a nested projection may contain a full proof of
-    membership in a space of almost-everywhere equivalence classes. *)
-Definition measure_context (locals : K.context) :=
-  existsb (fun declaration =>
-    match K.syntax declaration.(TemplateBasicAst.decl_type) with
-    | Ast.tApp (Ast.tInd i _) _ =>
-        String.eqb i.(inductive_mind).2 "[""MeasurableSpace""]@0"%bs
-    | _ => false end) locals.
-
-Definition order_or_value_pair locals lhs rhs :=
-  match TemplateLNSameHeadShortcut.spine_constant lhs,
-        TemplateLNSameHeadShortcut.spine_constant rhs with
-  | Some l, Some r =>
-      if String.eqb l.2 "[""LT"",""lt""]@0"%bs then
-        eqb l r && (norm_bound lhs && norm_bound rhs || measure_context locals)
-      else projected_norm lhs && projected_norm rhs && eqb l r
-  | _, _ => false
-  end.
-
-(** In norm-square comparisons, unfolding complex multiplication can
-    expose the quotient representation of each real component. Give the
-    guarded argument comparison a chance before expanding these products.
-    The names only schedule the attempt, never certify the operands. *)
-Definition complex_product t :=
-  match t with
-  | Ast.tApp (Ast.tConst k _) (Ast.tInd i _ :: _) =>
-      String.eqb k.2 "[""HMul"",""hMul""]@0"%bs &&
-      String.eqb i.(inductive_mind).2 "[""Complex""]@0"%bs
-  | _ => false
-  end.
-
-(** A membership comparison in a measure space can unfold the predicate
-    into almost-everywhere equivalence and quotient operations. Try comparing
-    the spines first when both containers are sets. *)
-Definition set_membership t :=
-  match t with
-  | Ast.tApp (Ast.tConst k _) (_ :: Ast.tApp (Ast.tInd i _) _ :: _) =>
-      String.eqb k.2 "[""Membership"",""mem""]@0"%bs &&
-      String.eqb i.(inductive_mind).2 "[""Set""]@0"%bs
-  | _ => false
-  end.
-
-(** Comparing norm bounds across the EuclideanSpace abbreviation by
-    unfolding the order can reach Cauchy sequences. Keep both inequalities
-    folded for the guarded comparison of their arguments. *)
-Definition euclidean_norm_bound t :=
-  match t with
-  | Ast.tApp (Ast.tConst k _)
-      [Ast.tInd i _; _; Ast.tApp (Ast.tConst n _) (carrier :: _); _] =>
-      String.eqb k.2 "[""LE"",""le""]@0"%bs &&
-      String.eqb i.(inductive_mind).2 "[""Real""]@0"%bs &&
-      String.eqb n.2 "[""Norm"",""norm""]@0"%bs &&
-      match TemplateLNSameHeadShortcut.spine_constant carrier with
-      | Some c => String.eqb c.2 "[""PiLp""]@0"%bs ||
-                  String.eqb c.2 "[""EuclideanSpace""]@0"%bs
-      | None => false
+(** A relation and a family of morphisms can have identical arguments.
+    A propositional result does not justify delaying arithmetic on the
+    endpoints. Inspect the declared codomain without unfolding it. *)
+Definition type_valued_family declarations k arity :=
+  match template_lookup declarations k with
+  | Some (Ast.Env.ConstantDecl cb) =>
+      match shortcut_codomain arity cb.(Ast.Env.cst_type) with
+      | Some (Ast.tSort s) => negb (Sort.is_propositional s)
+      | _ => false
       end
   | _ => false
   end.
 
-(** Unfolding polynomial addition exposes the finite support sums. A
-    cardinality of roots can similarly expand into list computations
-    before the two polynomial arguments have been compared. *)
-Definition polynomial_sum t :=
-  match t with
-  | Ast.tApp (Ast.tConst k _) (Ast.tApp (Ast.tConst p _) _ :: _) =>
-      String.eqb k.2 "[""HAdd"",""hAdd""]@0"%bs &&
-      String.eqb p.2 "[""Polynomial""]@0"%bs
-  | _ => false
-  end.
-
-Definition root_count t :=
-  match t with
-  | Ast.tApp (Ast.tConst k _) [_; Ast.tApp (Ast.tConst p _) _] =>
-      String.eqb k.2 "[""Multiset"",""card""]@0"%bs &&
-      (String.eqb p.2 "[""Polynomial"",""roots""]@0"%bs ||
-       String.eqb p.2 "[""Polynomial"",""aroots""]@0"%bs)
-  | _ => false
-  end.
-
-(** Keep the integrals on each side of an interval identity folded
-    while comparing their functions and restricted measures. *)
-Definition integral_pair lhs rhs :=
-  match TemplateLNSameHeadShortcut.spine_constant lhs,
-        TemplateLNSameHeadShortcut.spine_constant rhs with
-  | Some l, Some r =>
-      (String.eqb l.2 "[""MeasureTheory"",""integral""]@0"%bs ||
-       String.eqb l.2 "[""MeasureTheory"",""HasFiniteIntegral""]@0"%bs) &&
-      eqb l r
-  | _, _ => false
-  end.
-
-(** Inner products of projected vectors benefit from comparing the
-    arguments before reducing the inner product to an integral.
-    Ring certificates compare a computed Boolean with a constructor.
-    Keep arithmetic evaluation available for these comparisons even when
-    the surrounding theorem has a large instance hierarchy. *)
-(** Real multiplication can appear twice in a reflected calculation,
-    once on the reals and again pointwise on the rational sequence.
-    Compare matching multiplications before exposing quotient lifts. *)
-Definition real_product_pair lhs rhs :=
-  match lhs, rhs with
-  | Ast.tApp (Ast.tConst k _) (carrier :: _), Ast.tApp (Ast.tConst l _) _ =>
-    String.eqb k.2 "[""HMul"",""hMul""]@0"%bs && eqb k l &&
-    match carrier with
-    | Ast.tInd i _ => String.eqb i.(inductive_mind).2 "[""Real""]@0"%bs
-    | Ast.tApp (Ast.tLambda _ _ (Ast.tInd i _)) _ =>
-        String.eqb i.(inductive_mind).2 "[""Rat""]@0"%bs
+(** Rechecking both operands can repeatedly validate a whole local
+    diagram. Prefer ordinary LN projection steps for morphisms between
+    variables over a concrete carrier, relations with computed arguments
+    over a folded carrier, and local families carrying an instance.
+    These tests only decline a speculative shortcut. *)
+Definition projection_context declarations (locals : K.context) :=
+  has_local_type (fun t =>
+    match t with
+    | Ast.tApp (Ast.tConst k _) [Ast.tInd _ _; _; Ast.tRel _; Ast.tRel _] =>
+      type_valued_family declarations k 4
+    | Ast.tApp (Ast.tInd _ _) [Ast.tApp (Ast.tConst _ _) _; Ast.tApp _ _; Ast.tApp _ _] => true
+    | Ast.tApp (Ast.tInd _ _) [Ast.tRel x; Ast.tRel y] =>
+      instance_on locals x y &&
+      (* An element of the carrier itself adds no second local type. *)
+      has_local_type (fun u =>
+        match u with Ast.tRel z => negb (Nat.eqb x z) | _ => false end) locals
     | _ => false
-    end
-  | _, _ => false
-  end.
+    end) locals.
 
-Definition basis_membership (locals : K.context) lhs :=
-  TemplateLNSameHeadShortcut.membership_call lhs &&
-  existsb (fun declaration =>
-    match K.syntax declaration.(TemplateBasicAst.decl_type) with
-    | Ast.tApp (Ast.tConst c _) _ => String.eqb c.2 "[""FiniteDimensional""]@0"%bs
-    | _ => false end) locals.
-
-(** A norm bound on a finite family of linear maps can carry the
-    topology of the whole space through a product or a filter. Expose
-    these operations in LN before validating a larger comparison. *)
-Definition finite_map_operation (locals : K.context) lhs :=
-  let has_instance name := existsb (fun declaration =>
-    match K.syntax declaration.(TemplateBasicAst.decl_type) with
-    | Ast.tApp (Ast.tInd i _) _ => String.eqb i.(inductive_mind).2 name
-    | _ => false end) locals in
-  match lhs with
-  | Ast.tApp (Ast.tConst k _) _ =>
-    (String.eqb k.2 "[""HMul"",""hMul""]@0"%bs ||
-     String.eqb k.2 "[""Membership"",""mem""]@0"%bs) &&
-    has_instance "[""ContinuousLinearMap""]@0"%bs &&
-    has_instance "[""Fintype""]@0"%bs
-  | _ => false
-  end.
-
-(** A comparison under a change of measurable space may recheck
-    every set in the trimmed measure. Equalizer projections can likewise
-    recheck their entire subgroup predicate, and a semiring action can
-    expose the entire action through a quotient. Let the kernel expose these
-    terms directly. No additional conversion rule is used. *)
-Definition defer_projection_context (locals : K.context) :=
-  let has_type test := existsb (fun declaration =>
-    test (K.syntax declaration.(TemplateBasicAst.decl_type))) locals in
-  (* In a scalar tower, validating a coercion of a tensor product
-     can repeatedly traverse the free monoid defining its quotient. *)
-  (has_type (fun t =>
-    match t with
-    | Ast.tApp (Ast.tInd i _) _ => String.eqb i.(inductive_mind).2 "[""IsScalarTower""]@0"%bs
-    | _ => false end) &&
-   has_type TemplateLNSameHeadShortcut.tensor_type) ||
-  has_type (fun t =>
-    match t with
-    | Ast.tApp (Ast.tInd i _) args =>
-        String.eqb i.(inductive_mind).2 "[""NormedAddGroupHom""]@0"%bs ||
-        String.eqb i.(inductive_mind).2 "[""MulSemiringAction""]@0"%bs ||
-        String.eqb i.(inductive_mind).2 "[""ModuleCat""]@0"%bs ||
-        (* A degree equation repeatedly exposes the polynomial's semiring
-           instance. A polynomial variable alone does not justify deferral. *)
-        match args with
-        | [_; Ast.tApp (Ast.tConst k _) _; _] =>
-            String.eqb i.(inductive_mind).2 "[""Eq""]@0"%bs &&
-            String.eqb k.2 "[""Polynomial"",""degree""]@0"%bs
-        | _ => false end
-    | Ast.tApp (Ast.tConst k _) (Ast.tInd _ _ :: _) =>
-        (* Restrict the projection heuristic to a concrete inductive
-           carrier. Abstract categories and opposite categories need
-           ordinary shortcut attempts. *)
-        String.eqb k.2 "[""Quiver"",""Hom""]@0"%bs
-    | _ => false end) ||
-  (has_type (fun t =>
-    match t with
-    | Ast.tApp (Ast.tConst k _) _ => String.eqb k.2 "[""Measurable""]@0"%bs
-    | _ => false end) &&
-   has_type (fun t =>
-    match t with
-    | Ast.tApp (Ast.tConst k _) (Ast.tApp (Ast.tInd i _) _ :: _) =>
-        String.eqb k.2 "[""LE"",""le""]@0"%bs &&
-        String.eqb i.(inductive_mind).2 "[""MeasurableSpace""]@0"%bs
-    | _ => false end)).
-
-Definition defer_algebraic_comparison locals lhs rhs :=
-  if finite_map_operation locals lhs || defer_projection_context locals then true else
-  negb (boolean_constructor lhs || boolean_constructor rhs ||
-        order_or_value_pair locals lhs rhs ||
-        TemplateLNSameHeadShortcut.matching_calls TemplateLNSameHeadShortcut.measurable_name lhs rhs ||
-        TemplateLNSameHeadShortcut.matching_calls TemplateLNSameHeadShortcut.eigenvalue_name lhs rhs ||
-        basis_membership locals lhs ||
-        TemplateLNSameHeadShortcut.folded_application lhs rhs ||
-        TemplateLNSameHeadShortcut.exponent_branch lhs rhs ||
-        TemplateLNSameHeadShortcut.radius_pair lhs rhs ||
-        real_product_pair lhs rhs ||
-        complex_product lhs && complex_product rhs ||
-        polynomial_sum lhs && polynomial_sum rhs ||
-        root_count lhs && root_count rhs ||
-        integral_pair lhs rhs ||
-        euclidean_norm_bound lhs && euclidean_norm_bound rhs ||
-        set_membership lhs && set_membership rhs && measure_context locals) &&
-  match TemplateLNSameHeadShortcut.spine_constant lhs with
-  | Some kn => negb (String.eqb kn.2 "[""Inner"",""inner""]@0"%bs) &&
-               algebraic_context locals
-  | None => algebraic_context locals
-  end.
+Definition structured_context declarations locals :=
+  has_local_type indexed_application locals ||
+  has_local_type fixed_carrier_application locals || projection_context declarations locals.
 
 (** If a character conversion has the same offset on both sides, the
     remaining difference may be entirely in the range proof. Let the
@@ -675,26 +492,36 @@ Definition large_beta_spine t :=
 Definition defer_large_beta t u :=
   large_beta_spine t && large_beta_spine u.
 
-(** Keep the normal deferral for algebraic contexts unless unfolding
-    matching calls would expose a higher-order argument. *)
-(** In functional calculus the same membership and measurability
-    comparisons arise under progressively larger binders. The arithmetic
-    shortcut revalidates the whole context for each such pair. *)
-Definition defer_calculus_predicate (locals : K.context) lhs :=
-  match lhs with
-  | Ast.tApp (Ast.tConst k _) _ =>
-    (String.eqb k.2 "[""Membership"",""mem""]@0"%bs ||
-      TemplateLNSameHeadShortcut.measurable_name k) &&
-    existsb (fun declaration =>
-      match K.syntax declaration.(TemplateBasicAst.decl_type) with
-      | Ast.tApp (Ast.tInd i _) _ =>
-          String.eqb i.(inductive_mind).2 "[""NonUnitalContinuousFunctionalCalculus""]@0"%bs
-      | _ => false end) locals
-  | _ => false end.
+(** When the constructor's first parameter is itself a constant
+    application, comparing its projections before unfolding can keep
+    that parameter folded. This only schedules the ordinary validator. *)
+Definition folded_parameter_projection t :=
+  match t with
+  | Ast.tProj _ (Ast.tApp (Ast.tConstruct _ _ _) (Ast.tApp (Ast.tConst _ _) _ :: _ :: _)) => true
+  | _ => false
+  end.
+
+(** With a fixed carrier, try validation first for calls on a bare
+    inductive or calls to distinct constants. Equal heads over computed
+    arguments can instead expose the shared structure by reduction. *)
+Definition defer_fixed_carrier lhs rhs :=
+  match lhs, rhs with
+  | Ast.tApp (Ast.tConst _ _) (Ast.tInd _ _ :: _), Ast.tApp (Ast.tConst _ _) _ => false
+  | Ast.tApp (Ast.tConst k _) _, Ast.tApp (Ast.tConst l _) _ => eqb k l
+  | _, _ => true
+  end.
 
 Definition defer_comparison declarations locals lhs rhs :=
-  defer_calculus_predicate locals lhs ||
-  defer_algebraic_comparison locals lhs rhs &&
+  let indexed := has_local_type indexed_application locals in
+  (if has_local_type fixed_carrier_application locals then
+     negb indexed && defer_fixed_carrier lhs rhs
+   else
+   projection_context declarations locals ||
+   (indexed &&
+    match lhs, rhs with
+    | Ast.tProj _ _, Ast.tProj _ _ => negb (folded_parameter_projection lhs)
+    | _, _ => true
+    end)) &&
   negb (TemplateLNSameHeadShortcut.higher_order_pair declarations lhs rhs ||
         TemplateLNSameHeadShortcut.function_carrier_pair lhs rhs).
 

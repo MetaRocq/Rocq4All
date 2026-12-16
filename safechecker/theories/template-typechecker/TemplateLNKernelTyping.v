@@ -246,20 +246,21 @@ Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
     (locals : K.context) (actual expected : K.term) :=
   match unfolds with
   | R.ln_only _ =>
-      (* Relations such as LE.le are constant applications. Try congruence
-         before unfolding their operands, using the same bounded comparison
-         as for inductive relations. The comparison checks the instances. *)
+      (* Reuse the delayed closing hint only after scheduling a comparison.
+         An exposed beta step needs the recursive comparison even if the
+         outer heads already match. *)
+      let structured := TemplateLNNatShortcut.TemplateLNNatShortcut.structured_context declarations locals in
       let same_head :=
         (matching_relation (K.syntax actual) (K.syntax expected) ||
          TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.same_spine_head
            (K.syntax actual) (K.syntax expected)) &&
-        TemplateLNNatShortcut.TemplateLNNatShortcut.algebraic_context locals in
+        structured in
       let t := K.syntax actual in
       let u := K.syntax expected in
       let redex := exposes_type t u || exposes_type u t ||
         (matching_relation t u && (relation_redex t || relation_redex u)) in
       let family := matching_binary_family t u &&
-        TemplateLNNatShortcut.TemplateLNNatShortcut.algebraic_context locals in
+        structured in
       let budget := match locals with
         | [] => product_alias_depth 12 0 t u
         | _ => 0
@@ -269,7 +270,7 @@ Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
       let u := K.close (length locals) expected in
       negb (TemplateSyntaxEquality.eqb_template_term t u) &&
       compare_type_arguments
-        (if same_head then 0 else if family then 9 else
+        (if same_head && negb redex then 0 else if family then 9 else
           match budget with 0 => 6 | S _ => budget end)
         (context tt) t u
   | _ => false

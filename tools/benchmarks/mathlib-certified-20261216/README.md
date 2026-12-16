@@ -330,3 +330,88 @@ and applied types such as opposite categories.
 
 These are prepared-environment worker checks. Each returned the
 expected declaration view under the same 60-second limit.
+
+## Scheduling from term structure
+
+The full run at `7ea28d875` parsed 818,738 source declarations in
+331.391 s and spent 1,968.107 s on setup and translation. Checking the
+first 115,231 declarations took 3,443.224 s from the first check start.
+The next declaration,
+`AlgebraicIndependent.mvPolynomialOptionEquivPolynomialAdjoin_apply`,
+reached the 60 s limit. The fast checker accepted the matching 115,232
+prefix in 229.226 s of checking. The prefix input SHA-256 is
+`634ef29f26b7848977a29f370f380e600afebe4e6fb6eadf73f3d5041fca82fd`.
+
+The revised scheduler uses application structure and local types in
+place of the mathematical names in the previous section. For example,
+a constant applied to a bare inductive, an instance and two local
+endpoints can describe a morphism or an order relation. The scheduler
+checks the declared result after four binders and only uses this rule
+for a non-propositional sort. Deferring arithmetic for inequalities
+had made some short integer proofs time out.
+
+For a family `F A inst`, the scheduler checks that `inst` has type `G A`
+for the same local `A`. This rule also requires a local element of
+another type variable. In a context containing a family on two local
+carriers with two computed arguments, the checker usually defers
+speculative arithmetic validation. If a family with a fixed first
+carrier and fixed first instance also occurs, the checker can compare
+the instances directly. With just the fixed form, it can compare calls
+to distinct constants or calls whose left operand starts with a bare
+inductive argument.
+
+The scheduler preserves comparisons of higher-order arguments and
+can compare projections while a constructor's first argument remains
+folded. An exposed beta step keeps its recursive comparison budget even
+when heads match. These changes select which comparison to try. The
+existing certified comparisons still determine success.
+
+The extracted worker reproduced the expected declaration views under
+the 60 s limit for all 375 declarations that took over 1 s in the
+previous full replay and for the timeout at 115,232. These checks used
+the prepared prefix ending at 115,232, with expected views inserted for
+skipped declarations. Additional cases used prepared prefixes ending at
+68,196, 104,236 and 156,601. Times below exclude environment preparation.
+Workers ran concurrently and timings vary with CPU load. Ordered replay
+is a separate test.
+
+| Position | Declaration | Check |
+|---:|---|---:|
+| 23,969 | `Polynomial.not_isUnit_X_add_C._proof_1_1` | 0.114 s |
+| 51,406 | `instIsAddHaarMeasureVolume` | 0.056 s |
+| 54,528 | `FormalMultilinearSeries.nnNorm_changeOrigin_le` | 19.040 s |
+| 60,387 | `Orientation.measure_eq_volume` | 8.962 s |
+| 64,820 | `ContinuousLinearMap.integral_apply` | 0.756 s |
+| 64,896 | `HasStrictFDerivAt.cpow` | 0.626 s |
+| 68,196 | `CategoryTheory.GrothendieckTopology.plusMap_toPlus` | 2.236 s |
+| 71,636 | `AlgebraicGeometry.LocallyRingedSpace.IsOpenImmersion.pullbackConeOfLeft._proof_3` | 3.511 s |
+| 77,190 | `isDedekindDomain_iff_isDedekindDomainInv` | 45.211 s |
+| 84,491 | `Std.DTreeMap.Internal.Impl.BalancedAtRoot.erase_left._proof_1_1` | 0.837 s |
+| 88,210 | `BitVec.extractLsb'_append_eq_ite._proof_1_6` | 0.857 s |
+| 89,614 | `Lean.containsSortedName.go._unary._proof_5` | 0.796 s |
+| 97,921 | `ModuleCat.matrixEquivalence._proof_3` | 2.395 s |
+| 107,577 | `cfcₙ_integral'` | 0.367 s |
+| 109,828 | `Field.primitive_element_inf_aux` | 12.052 s |
+| 111,469 | `ExistsContDiffBumpBase.w_def` | 0.053 s |
+| 111,480 | `ExistsContDiffBumpBase.y_le_one` | 2.215 s |
+| 111,500 | `ExistsContDiffBumpBase.y_eq_zero_of_notMem_ball` | 0.358 s |
+| 111,656 | `ExistsContDiffBumpBase.y_eq_one_of_mem_closedBall` | 0.496 s |
+| 114,157 | `hasFTaylorSeriesUpToOn_integral_of_le_bound` | 6.246 s |
+| 115,232 | `AlgebraicIndependent.mvPolynomialOptionEquivPolynomialAdjoin_apply` | 15.902 s |
+| 133,282 | `Polynomial.discr_of_degree_eq_two` | 3.630 s |
+| 154,610 | `PrimeSpectrum.preimageOrderIsoFiber` | 0.768 s |
+
+We reran the previous checker on the same prepared inputs with the
+same worker harness and CPU assignments. Of the 375 previously slow
+declarations, both workers completed 374. Position 77,190 timed out
+on the previous worker in this comparison, although it had passed in
+the original ordered run. Summed checking times for the 374 common
+successes fell from 1,444.268 s to 1,215.088 s (15.9%). Of those, 201
+were faster. For example, position 114,157 went from 41.873 s to
+6.246 s. Some checks slowed down, including position 54,528
+(9.201 s to 19.040 s) and `ChartedSpace.locallyRingedSpaceMap` at
+72,036 (1.424 s to 13.110 s). The sample was selected by previous
+runtime and cannot establish a speedup for Mathlib as a whole.
+
+The executable SHA-256 was
+`afa6f210721c456f04bddec142844b7be8992c5d8bda8ab02e05252245358fc1`.
