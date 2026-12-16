@@ -312,6 +312,36 @@ Proof.
   exact (upset_sound v u0 φ hs l hl').
 Qed.
 
+(** Run 290: only the constraints derived for the block's sort [s0]:
+    [l ≤ u0] for [l] in [downset φ u0] and [u0 ≤ l] for [l] in
+    [upset φ u0].  Sound in every model of [φ] ([clos_der_sat]); the
+    field checks scan this small set instead of the environment's. *)
+Definition clos_der (φ : UnivConstraintSet.t) (s0 : sort) : UnivConstraintSet.t :=
+  match s0 with
+  | sType u0 =>
+    fold_left (fun acc l => UnivConstraintSet.add (u0, ConstraintType.Le, Universe.of_level l) acc)
+      (LevelSet.elements (upset φ u0))
+      (fold_left (fun acc l => UnivConstraintSet.add (Universe.of_level l, ConstraintType.Le, u0) acc)
+        (downset φ u0) UnivConstraintSet.empty)
+  | _ => UnivConstraintSet.empty
+  end.
+
+Lemma clos_der_sat v φ s0 : satisfies v φ -> satisfies v (clos_der φ s0).
+Proof.
+  intros hs. have he : satisfies v UnivConstraintSet.empty.
+  { intros c hc. apply UnivConstraintSet.empty_spec in hc. destruct hc. }
+  destruct s0 as [| |u0]; try exact he. unfold clos_der.
+  apply fold_addu_sat.
+  - apply fold_add_sat; [exact he|]. unfold downset. intros l hl.
+    have hl' : LevelSet.In l _ := proj1 (LevelSet.elements_spec1 _ _) (proj2 (InA_In_eq _ _) hl).
+    refine (dgo_sound v u0 _ _ _ _ _ l hl').
+    + intros c hc. apply hs. apply UnivConstraintSet.elements_spec1. apply InA_In_eq. exact hc.
+    + apply addl_val; [intros x hx; apply LevelSet.empty_spec in hx; destruct hx|]. intros x hx. exact (elems_val v x u0 hx).
+  - intros l hl.
+    have hl' : LevelSet.In l _ := proj1 (LevelSet.elements_spec1 _ _) (proj2 (InA_In_eq _ _) hl).
+    exact (upset_sound v u0 φ hs l hl').
+Qed.
+
 (** Run 280: a finite union, the shared domain of the branches of a match. *)
 Fixpoint bigU (l : list ZFSet) : ZFSet := match l with [] => ∅ | x :: l => x ∪ bigU l end.
 

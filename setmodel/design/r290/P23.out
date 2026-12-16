@@ -1,0 +1,22 @@
+File "./tests-long/R290P23.v", line 40, characters 0-249:
+Warning: To avoid stack overflow, large numbers in nat are interpreted as
+applications of Init.Nat.of_num_uint. [abstract-large-number,numbers,default]
+     = (4840, true)
+     : nat × bool
+Finished transaction in 44.251 secs (43.921u,0.327s) (successful)
+     = (4840, true)
+     : nat × bool
+Finished transaction in 31.114 secs (30.926u,0.186s) (successful)
+     = (0, true)
+     : nat × bool
+Finished transaction in 49.933 secs (49.704u,0.228s) (successful)
+     = (0, true)
+     : nat × bool
+Finished transaction in 252.502 secs (252.12u,0.378s) (successful)
+     = (114, true)
+     : nat × bool
+Finished transaction in 283.952 secs (283.51u,0.434s) (successful)
+     = (308, true)
+     : nat × bool
+Finished transaction in 49.783 secs (49.728u,0.051s) (successful)
+timeout ${2:-900} rocq c $FL -R tests-long "" tests-long/R290$1.v  719.70s user 3.05s system 99% cpu 12:02.77 total

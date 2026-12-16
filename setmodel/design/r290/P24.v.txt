@@ -1,0 +1,93 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config UnivConstraintType BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICReflect.
+From MetaRocq.SetModel Require Import SupportedDec.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedShapeC ModelSatClos ModelVirtualMember ModelTupleField.
+Require TypingAcceptanceDefs.
+
+Module TyMeas (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelNestedShapeC.ModelNestedShapeC Z C.
+Definition tyenv : global_declarations :=
+  (TypingAcceptanceDefs.kn, InductiveDecl TypingAcceptanceDefs.md) :: TypingAcceptanceDefs.rest.
+Definition phi : UnivConstraintSet.t := snd (PCUICNativeTypingData.typing_environment.(universes)).
+
+Fixpoint csn (decls : global_declarations) : list centry :=
+  match decls with
+  | [] => []
+  | (kn, InductiveDecl md) :: rest => let cs := csn rest in List.app (reg_allA noalt (Some phi) rest cs kn md (blk_sort md) md.(ind_npars) 0) cs
+  | _ :: rest => csn rest
+  end.
+Fixpoint findt (n : string) (decls : global_declarations) : option (kername * mutual_inductive_body * global_declarations) :=
+  match decls with [] => None | (kn, InductiveDecl md) :: rest => if String.eqb kn.2 n then Some (kn, md, rest) else findt n rest | _ :: rest => findt n rest end.
+Definition flds kn md : list term :=
+  flat_map (fun idecl => flat_map (fun cdecl => mapi (fun i d => bpar (ptyq kn md) i d.(decl_type)) (zt cdecl))
+    idecl.(ind_ctors)) md.(ind_bodies).
+Definition tf (kn : kername) (md : mutual_inductive_body) rest cs : term -> bool :=
+  let s0 := blk_sort md in let φ := clos_cs phi s0 in
+  tfield_okb kn md cs s0 φ (bf_of rest) (fun c => cst_find c rest) rest (tyf0 kn md cs s0 φ (bf_of rest) (fun c => cst_find c rest) rest).
+Definition grp (b : bool) : nat * bool :=
+  match findt "convSpec0" tyenv with
+  | Some (kn, md0, rest) => let cs := csn rest in let md := vmd kn 2 md0 in
+      let F0 := flds kn md0 in
+      let l := filter (fun t => if existsb (fun u => @eqb term _ t u) F0 then b else negb b) (flds kn md) in
+      (#|l|, forallb (tf kn md rest cs) l)
+  | None => (0, false) end.
+Definition base : nat := match findt "convSpec0" tyenv with Some (_, _, rest) => List.length (csn rest) | None => 0 end.
+Definition cnt : nat * nat := match findt "convSpec0" tyenv with Some (kn, md0, rest) => (#|flds kn md0|, #|flds kn (vmd kn 2 md0)|) | None => (0,0) end.
+Definition dlev (i : nat) : Level.t := Level.level (String.append "zz." (string_of_nat i)).
+Definition dummies (φ : UnivConstraintSet.t) : UnivConstraintSet.t :=
+  fold_left (fun acc i => UnivConstraintSet.add (Universe.of_level (dlev i), UnivConstraintType.ConstraintType.Le, Universe.of_level (dlev (S (i + 10000)))) acc) (seq 0 4800) φ.
+Definition kneq (k c : kername) : bool := if String.eqb k.2 c.2 then k == c else false.
+Fixpoint ind_findF (kn : kername) (decls : global_declarations) : option mutual_inductive_body :=
+  match decls with
+  | [] => None
+  | (kn', InductiveDecl md) :: rest => if kneq kn kn' then Some md else ind_findF kn rest
+  | (kn', ConstantDecl _) :: rest => if kneq kn kn' then None else ind_findF kn rest
+  end.
+Fixpoint cst_findF (kn : kername) (decls : global_declarations) : option constant_body :=
+  match decls with
+  | [] => None
+  | (kn', ConstantDecl cb) :: rest => if kneq kn kn' then Some cb else cst_findF kn rest
+  | (kn', InductiveDecl _) :: rest => if kneq kn kn' then None else cst_findF kn rest
+  end.
+Definition lvls (c : UnivConstraint.t) : list Level.t :=
+  let '(u1, _, u2) := c in filter (fun l => negb (Level.is_set l)) (map fst (LevelExprSet.elements u1 ++ LevelExprSet.elements u2)).
+Fixpoint compf (n : nat) (cl : list UnivConstraint.t) (D : LevelSet.t) : LevelSet.t :=
+  match n with 0 => D | S n =>
+    let hit := filter (fun c => existsb (fun l => LevelSet.mem l D) (lvls c)) cl in
+    let D' := fold_left (fun D l => LevelSet.add l D) (concat (map lvls hit)) D in
+    if Nat.eqb (LevelSet.cardinal D') (LevelSet.cardinal D) then D else compf n cl D' end.
+Definition restr (φ : UnivConstraintSet.t) (s0 : sort) : UnivConstraintSet.t :=
+  match s0 with sType u0 =>
+    let D := compf 50 (UnivConstraintSet.elements φ) (fold_left (fun D l => LevelSet.add l D) (filter (fun l => negb (Level.is_set l)) (map fst (LevelExprSet.elements u0))) LevelSet.empty) in
+    UnivConstraintSet.filter (fun c => forallb (fun l => LevelSet.mem l D) (lvls c)) φ
+  | _ => φ end.
+Definition derived (φ : UnivConstraintSet.t) (s0 : sort) : UnivConstraintSet.t :=
+  match s0 with
+  | sType u0 =>
+    let d := fold_left (fun acc l => UnivConstraintSet.add (Universe.of_level l, ConstraintType.Le, u0) acc) (downset φ u0) UnivConstraintSet.empty in
+    fold_left (fun acc l => UnivConstraintSet.add (u0, ConstraintType.Le, Universe.of_level l) acc) (LevelSet.elements (upset φ u0)) d
+  | _ => UnivConstraintSet.empty end.
+Definition run (mode : nat) : nat * bool :=
+  match findt "convSpec0" tyenv with
+  | Some (kn0, md0, rest0) =>
+    let cs0 := csn rest0 in let vmd0 := vmd kn0 2 md0 in let F0 := flds kn0 md0 in
+    let vfl := filter (fun t => negb (existsb (fun u => @eqb term _ t u) F0)) (flds kn0 vmd0) in
+    let s00 := blk_sort md0 in
+    let φ := match mode with 0 | 5 | 7 => derived phi s00 | _ => clos_up (clos_cs phi s00) s00 end in
+    let bf := bf_of rest0 in let cdf := fun c => cst_find c rest0 in
+    let TY := tyf0 kn0 vmd0 cs0 s00 φ bf cdf rest0 in
+    match mode with
+    | 0 | 1 => (UnivConstraintSet.cardinal φ, true)
+    | 5 => (0, vblock_okb kn0 vmd0 cs0 s00 φ bf cdf rest0)
+    | 6 => (0, vblock_okb kn0 vmd0 cs0 s00 φ bf cdf rest0)
+    | 7 => (0, vblock_okb kn0 md0 cs0 s00 φ bf cdf rest0)
+    | _ => (0, false) end
+  | None => (0, false) end.
+Time Eval vm_compute in run 0.
+Time Eval vm_compute in run 1.
+Time Eval vm_compute in run 5.
+Time Eval vm_compute in run 7.
+End TyMeas.

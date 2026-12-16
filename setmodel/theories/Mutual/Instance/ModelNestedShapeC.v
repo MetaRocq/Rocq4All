@@ -215,7 +215,7 @@ Qed.
 (** Run 289: the registration through a virtual member, at the
     environment's constraints. *)
 Definition valtC (φ : UnivConstraintSet.t) : altT := fun rest cs kn md p1 nq s0 =>
-  valtbP (Some φ) (fun _ => clos_up (clos_cs φ s0) s0) (bf_of rest) (fun c => cst_find c rest) rest rest cs kn md p1 nq s0.
+  valtbP (Some φ) (fun _ => clos_der φ s0) (bf_of rest) (fun c => cst_find c rest) rest rest cs kn md p1 nq s0.
 
 Definition nested_okcb (φ : UnivConstraintSet.t) (rest : global_declarations) kn mdecl : bool :=
   nested_okgb (clos_up (clos_cs φ (blk_sort mdecl)) (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest (cs_ofA (valtC φ) (Some φ) rest) kn mdecl.
@@ -250,9 +250,9 @@ Proof.
     { clear -e. induction k as [|k IH] in rest, e |- *; destruct rest as [|d rest]; cbn in *; try discriminate;
         [injection e as _ ->; reflexivity|exact (IH _ e)]. }
     have hm' := hm (S k). rw es in hm'.
-    refine (valt_cont univs retro rest' kn' md (clos_up (clos_cs (snd univs) s0) s0) (bf_of rest') (fun c => cst_find c rest') rest' (Some (snd univs)) _
+    refine (valt_cont univs retro rest' kn' md (clos_der (snd univs) s0) (bf_of rest') (fun c => cst_find c rest') rest' (Some (snd univs)) _
       _ _ _ _ _ _ _ _ _ _ _ hcs hf p1 nq s0 hv).
-    + intros w h. exact (clos_up_sat _ _ _ (clos_cs_sat _ _ _ (h w (fun _ => eq_refl)))).
+    + intros w h. exact (clos_der_sat _ _ _ (h w (fun _ => eq_refl))).
     + intros kn'' md' j idecl u w args h. exact (bf_of_ok rest' kn'' md' j idecl u w args h).
     + intros kn'' md' j idecl u w args. exact (bf_of_small univs retro rest' kn'' md' j idecl u w args hm').
     + intros c cb u w γ. exact (cst_find_type univs retro rest' c cb u w γ hm').

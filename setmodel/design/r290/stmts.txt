@@ -27,3 +27,10 @@ New: ModelNestedShape.valtbP (valtb with the constraint set behind a thunk) and
   valtbP_eq : valtbP xo (fun _ => φ) ... = valtb xo φ ... (reflexivity).
 Changed definition body: ModelNestedShapeC.valtC uses valtbP (fun _ => clos_up (clos_cs φ s0) s0);
   convertible to the previous body, all proofs unchanged. No statement changed.
+
+== commit 6 (T2c: clos_der) ==
+New: ModelPairField.clos_der (only the derived constraints l <= u0 for the downset, u0 <= l for the upset,
+  on an empty base) and clos_der_sat : satisfies v φ -> satisfies v (clos_der φ s0).
+Changed definition body: ModelNestedShapeC.valtC passes (fun _ => clos_der φ s0) instead of
+  (fun _ => clos_up (clos_cs φ s0) s0); nested_shape_autoc's run-289 bullet uses clos_der_sat.
+  No statement changed. env_chk value identical.

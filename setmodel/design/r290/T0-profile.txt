@@ -36,3 +36,7 @@ env_chk [m]: 626.1 s -> 509.1 s (-19%), same value (P4-tdedup.out; output identi
     the 114 virtual fields alone 253 s net (~2 s/field), the 308 distinct md fields 19 s net.
 == T1b (lazy closure) ==
 [m] env_chk 360.1 s -> 329.7 s, same value.
+== T2c (clos_der) ==
+[m] P24 (convSpec0 p1=2): with the 162 derived constraints instead of the 4840 of clos_up (clos_cs ..),
+    vblock vmd 221 s -> ~14 s net, vblock md 19 s -> ~3.5 s net, both still true.
+[m] env_chk 329.7 s -> 107.0 s, same value.
