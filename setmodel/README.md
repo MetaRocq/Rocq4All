@@ -377,6 +377,9 @@ Run 287 proves that the least tuple lies below `block_lfp`
 virtual member and the block (`vnest_eq`, theories/Mutual/ModelVirtualNest.v),
 and a container builder from the tagged nest (`vnest_ccomp_of`).
 Registration is still open; see `design/R287-transport.md`.
+Run 288 proves that the block fibre equals the least tuple (`vblock_fib`)
+and transports the parameter guard across `setq` (`vGp_setq`,
+theories/Mutual/ModelVirtualReg.v); see `design/R288-heq.md`.
 
 ## Building and testing
 

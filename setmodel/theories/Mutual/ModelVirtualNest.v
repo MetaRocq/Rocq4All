@@ -137,6 +137,38 @@ Definition vnest_ccomp_of n Ψ DomC A B g (hacc : AC.AccC n Ψ A B g) (hA : A �
     (fstS (NJ.nest_tag_acc n Ψ DomC A B g hacc hA hm))
     (fun F hF => sndS (sndS (vnest_inner n Ψ DomC A B g F hacc hA hm hF))) heq.
 
+(** Run 288: [insF] list facts. *)
+Lemma insF_len p1 X idx : p1 <= #|idx| -> #|insF p1 X idx| = S #|idx|.
+Proof. intros h. unfold insF. rewrite length_app length_firstn. cbn [length]. rewrite length_skipn. lia. Qed.
+
+Lemma insF_len_lt p1 X idx : #|idx| < p1 -> #|insF p1 X idx| = S #|idx|.
+Proof. intros h. unfold insF. rewrite length_app length_firstn. cbn [length]. rewrite length_skipn. lia. Qed.
+
+Lemma nth_insF_eq p1 X idx : p1 <= #|idx| -> nth p1 (insF p1 X idx) ∅ = X.
+Proof.
+  intros h. unfold insF. rewrite app_nth2; rewrite length_firstn; [lia|].
+  replace (p1 - Nat.min p1 #|idx|) with 0 by lia. reflexivity.
+Qed.
+
+Lemma nth_insF_ne p1 X Y idx i : p1 <= #|idx| -> i <> p1 -> nth i (insF p1 X idx) ∅ = nth i (insF p1 Y idx) ∅.
+Proof.
+  intros h hi. unfold insF. destruct (Nat.lt_ge_cases i p1) as [hl|hg].
+  - rewrite !app_nth1; rewrite ?length_firstn; try lia. reflexivity.
+  - rewrite !app_nth2; rewrite ?length_firstn; try lia.
+    destruct (i - Nat.min p1 #|idx|) eqn:e; [lia|reflexivity].
+Qed.
+
+Lemma setq_insF p1 D X idx : p1 <= #|idx| -> setq p1 D (insF p1 X idx) = insF p1 D idx.
+Proof.
+  intros h. apply (nth_ext _ _ ∅ ∅).
+  - rewrite setq_len !insF_len; lia.
+  - intros i hi. rewrite setq_len insF_len in hi; [lia|].
+    unfold setq, mapi. rewrite (vnth_setq_rec p1 D _ 0 i); [rewrite insF_len; lia|]. cbn [Nat.add].
+    destruct (eqb_spec i p1) as [->|hne].
+    + symmetry. exact (nth_insF_eq p1 D idx h).
+    + exact (nth_insF_ne p1 X D idx i h hne).
+Qed.
+
 Section VNest.
 Context (g0 : genv) (kn : kername) (p1 : nat) (md : mutual_inductive_body) (b : one_inductive_body)
   (hb : md.(ind_bodies) = [b]) (hp1 : p1 < md.(ind_npars)) (w : valuation) (n : nat)
@@ -286,6 +318,21 @@ Proof.
   intros hF. apply ZFext; intros x hx.
   - have h := vM_sub _ x hx. apply ZFincomp in h. exact (sndS h l (eqS_refl _) hF).
   - have h := vN_sub _ x hx. apply ZFincomp in h. exact (sndS h l (eqS_refl _) hF).
+Qed.
+(** Run 288: the equation in the form of [vnest_ccomp_of], for any [idx]. *)
+Theorem vnest_heq idx :
+  M (AC.fcode 0 (setq p1 D (insF p1 ∅ idx))) ≡ N (AC.fcode 0 (insF p1 Fg idx)).
+Proof.
+  destruct (Nat.le_gt_cases p1 #|idx|) as [h|h].
+  - rewrite (setq_insF p1 D ∅ idx h) -(setq_insF p1 D Fg idx h).
+    apply vnest_eq. rewrite (nth_insF_eq p1 Fg idx h). reflexivity.
+  - apply ZFext; intros x hx; exfalso.
+    + have hx' := AC.mu_unfold n Θ hΘm hΘo hΘs _ x hx.
+      have hl := vlen' (insF p1 ∅ idx) x (NJ.Jt (vDom Ds) F M) hx'.
+      rewrite insF_len_lt in hl; lia.
+    + have hx' := AC.mu_unfold n Φ hΦm hΦo hΦs _ x hx.
+      have hl := vlen (insF p1 Fg idx) x N hx'.
+      rewrite insF_len_lt in hl; lia.
 Qed.
 End VNest.
 End ModelVirtualNest.

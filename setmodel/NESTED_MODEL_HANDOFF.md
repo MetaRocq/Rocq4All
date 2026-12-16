@@ -1,3 +1,9 @@
+**RESUME HERE (run 288, 2026-12-16).** Base 0a874ef8d. **T1 landed in its generic part (QNT_lfp_iff_at at any instance, vnest_heq for every idx, the vnest_ccomp_reg builder); the convSpec0 instantiation did not land. Before that, only part of T1 had landed: the block fibre equals QNT (`vblock_fib`),
+and the vGp transport across `setq` (`vGp_setq`/`vGp_setq_inv`, new theories/Mutual/ModelVirtualReg.v). The full `heq`,
+T2 (registration), T3 (env_chk), T4 (env_model) and T5 (perf) did NOT land; `env_chk φ tyenv` is still (true,false,28) [i].**
+Exact next steps: `design/R288-heq.md` "What did not land" (the wa/u step, Ds constant, the vnest_eq side conditions,
+ccompG_dec on #|idx|). Statements: design/r288/stmts.txt (additions only). Verification: per-commit make/-q only (closing run pending).
+
 **RESUME HERE (run 287, 2026-12-16).** Base 40d8dac3d. **T1, T2 and T3 landed; T4 landed only in part (the generic
 container builder). The convSpec0 registration (T4 proper), env_model (T5) and the check-time cut (T6) did NOT land;
 `env_chk φ tyenv` is still (true,false,28) [i] (no checker code changed).** Commits (author tabareau, no trailer):

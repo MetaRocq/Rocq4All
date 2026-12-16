@@ -1195,6 +1195,45 @@ Proof. exact (QΦ_maps g0 kn mdecl vGp G (fun w => lvl w s0) vblock_hfs w hw). Q
 
 Theorem vblock_tsp w (hw : G w) : AC.TSp (lvl w s0) (QNT g0 kn mdecl vGp (fun w => lvl w s0) w).
 Proof. exact (QT_small g0 kn mdecl vGp G (fun w => lvl w s0) vqAb vqAb_small vqB vqG vblock_hacc vblock_hfs w hw). Qed.
+(** Run 288: the fibre of the block's least fixed point at [wa w] is the
+    least tuple ([QNT_lfp_iff]), given the four side conditions of
+    Section [QN]. *)
+Theorem vblock_lfp_iff
+  (hpT : forall R R' w, tagree (gV g0 kn mdecl R) w (gV g0 kn mdecl R') w (ptel mdecl))
+  (hnpA : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
+  (hGp_out : forall R w pv, G w -> #|pv| = mdecl.(ind_npars) -> vGp w pv -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv)
+  (hproj : forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl -> idecl.(ind_projs) = [])
+  w (hw : G w) j args x :
+  block_lfp g0 kn mdecl w j args x ↔
+    x ∈ QNT g0 kn mdecl vGp (fun w => lvl w s0) w (AC.fcode j args).
+Proof.
+  destruct vblock_parts as [? hbo hpa hn ? ? ?].
+  exact (QNT_lfp_iff_at g0 kn mdecl vGp G hGc (fun w => lvl w s0) vqAb vqAb_small vqB vqG vblock_hacc vblock_hfs
+    (fun j idecl h => proj1 (forallb_forall _ _) hbo _ (nth_error_In _ _ h)) hg0 (block_hinv s0) vblock_hwa
+    vGp_v vGp_wa hpa hn vblock_hGp_in hpT hnpA hGp_out hproj w hw j args x).
+Qed.
+
+(** Run 288: the same as an equation of the fibre of a single body whose
+    sort is the block's sort. *)
+Theorem vblock_fib
+  (hpT : forall R R' w, tagree (gV g0 kn mdecl R) w (gV g0 kn mdecl R') w (ptel mdecl))
+  (hnpA : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
+  (hGp_out : forall R w pv, G w -> #|pv| = mdecl.(ind_npars) -> vGp w pv -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv)
+  (hproj : forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl -> idecl.(ind_projs) = [])
+  b (hb0 : nth_error mdecl.(ind_bodies) 0 = Some b) (hs : b.(ind_sort) = s0) w (hw : G w) args :
+  fib (bbnd mdecl w)
+    (block_lfp g0 kn mdecl w) 0 args ≡
+    QNT g0 kn mdecl vGp (fun w => lvl w s0) w (AC.fcode 0 args).
+Proof.
+  have hi := vblock_lfp_iff hpT hnpA hGp_out hproj w hw 0 args.
+  apply ZFext; intros x hx.
+  - apply ZFincomp in hx. exact (fstS (hi x) (sndS hx)).
+  - apply ZFincomp. split; [|exact (sndS (hi x) hx)].
+    destruct vblock_parts as [? ? ? ? ? hns ?].
+    unfold bbnd. rewrite hb0 hs hns.
+    exact (ZFuniv_trans _ _ _ hx (vblock_tsp w hw (AC.fcode 0 args))).
+Qed.
+
 End TB.
 
 (** Run 282: the type-level field check, stratified once: the fields of

@@ -881,7 +881,16 @@ Qed.
 Lemma lfp_QB w (hw : G w) j args x : block_lfp g0 kn mdecl w j args x -> QB_fam w j args x.
 Proof. intros h. exact (sndS h G hGc hw QB_fam QB_inv QB_closed QB_below). Qed.
 
-Lemma QNT_lfp_closed w (hw : G w) : AC.tle (QΦ w (XR w (block_lfp g0 kn mdecl))) (XR w (block_lfp g0 kn mdecl)).
+(** Run 288: the top-level membership read at a valuation [w'] (either [w]
+    or [wa w]); the recursive fields are always read at [wa w]. *)
+Definition XRv (w' w : valuation) (R : vfam) (c : ZFSet) : ZFSet :=
+  { x ϵ QNT w c ∣ forall j args, c ≡ AC.fcode j args -> R w' j args x }.
+
+Lemma QNT_lfp_closedv w (hw : G w) w' (hw' : G w')
+  (hGp' : forall pv, Gp w pv -> Gp w' pv)
+  (hts : forall g, genv_ok g -> forall T K γ bs, qtel_ok K T = true -> tsat g w T γ bs -> tsat g w' T γ bs)
+  (hmap : forall γ l, forallb qfree l = true -> map (interp g0 w' γ) l ≡ map (interp g0 w γ) l) :
+  AC.tle (QΦ w (XR w (block_lfp g0 kn mdecl))) (XRv w' w (block_lfp g0 kn mdecl)).
 Proof.
   set L := block_lfp g0 kn mdecl. have hwa : G (wa w) := proj2 hGc ai w hw.
   have hLB : forall j a x, L (wa w) j a x -> QB_fam (wa w) j a x := fun j a x h => lfp_QB (wa w) hwa j a x h.
@@ -891,7 +900,7 @@ Proof.
     refine (AC.AccC_mono (nc w) _ _ _ _ (QΦ_acc w hw) (XR w L) (QNT w) (XR_small w hw L) (QT_small w hw) _ c y hy).
     intros c' z hz. apply ZFincomp in hz. exact (fstS hz). }
   apply ZFincomp. split; [exact hyQ|]. intros j0 a0 ec.
-  apply (block_lfp_closed_on g0 kn mdecl hnpA hpT G qnested_ctor_mono (wa w) j0 a0 y hwa).
+  apply (block_lfp_closed_on g0 kn mdecl hnpA hpT G qnested_ctor_mono w' j0 a0 y hw').
   apply (transpS (fun c => y ∈ QΦ w (XR w L) c) ec) in hy. clear ec hyQ.
   unfold QΦ in hy. apply AC.in_union_list_mapi_inv in hy. destruct hy as [j hy]. unfold AC.at_nth in hy.
   destruct (nth_error (ind_bodies mdecl) j) as [idecl|] eqn:hj; [|destruct hy].
@@ -915,16 +924,27 @@ Proof.
   have hgL : genv_ok (gV g0 kn mdecl L) := gV_ok g0 kn mdecl hg0 L (block_lfp_inv g0 kn mdecl).
   unfold blockΨ. rewrite hj. split; [|split; [|split]].
   - replace (ind_npars mdecl <=? #|a0|) with true; [exact ttS|symmetry; apply Nat.leb_le; exact hlen].
-  - exact (hGp_out L (wa w) _ hwa hpl0 (sndS (hGp_wa w _) hgp)).
+  - exact (hGp_out L w' _ hw' hpl0 (hGp' _ hgp)).
   - apply (sndS (in_ind_sem_v _ _ _ _ _ _)). exists k. exists bs. split.
     + unfold ctor_val. rewrite hnp'. exact (trans hy3 (fequal (setMkPair (tag k)) hbs)).
     + unfold ctor_fits. rewrite hk. split; [rewrite zt_ca; exact hl|split].
       * unfold penv. rewrite (qtenv_ass _ _ (ptel mdecl) junk _ ptel_ass hpl).
-        apply (sndS (zt_tsat _ _ cdecl _ bs)). exact (tsat_waQ _ hgL w (zt cdecl) np _ _ hT hs).
-      * refine (trans (cind_eqQ L (wa w) cdecl _ bs hpl (qtel_ass _ _ hT) hca hci) _).
-        exact (trans (map_waQ w _ _ hci) hq).
+        apply (sndS (zt_tsat _ _ cdecl _ bs)). exact (hts _ hgL (zt cdecl) np _ _ hT hs).
+      * refine (trans (cind_eqQ L w' cdecl _ bs hpl (qtel_ass _ _ hT) hca hci) _).
+        exact (trans (hmap _ _ hci) hq).
   - unfold projs_ok. rewrite (hproj j0 idecl hj). destruct (Sort.is_propositional (ind_sort idecl)); [exact ttS|].
     intros [|i] pdecl h; discriminate.
+Qed.
+
+Lemma QNT_lfp_closed w (hw : G w) : AC.tle (QΦ w (XR w (block_lfp g0 kn mdecl))) (XR w (block_lfp g0 kn mdecl)).
+Proof.
+  exact (QNT_lfp_closedv w hw (wa w) (proj2 hGc ai w hw) (fun pv h => sndS (hGp_wa w pv) h)
+    (fun g hg T K γ bs hT hs => tsat_waQ g hg w T K γ bs hT hs) (map_waQ w)).
+Qed.
+
+Lemma QNT_lfp_closed_at w (hw : G w) : AC.tle (QΦ w (XR w (block_lfp g0 kn mdecl))) (XRv w w (block_lfp g0 kn mdecl)).
+Proof.
+  exact (QNT_lfp_closedv w hw w hw (fun pv h => h) (fun g hg T K γ bs hT hs => hs) (fun γ l _ => eqS_refl _)).
 Qed.
 
 (** [T1]: the least tuple is below the least fixed point of the block. *)
@@ -940,6 +960,31 @@ Lemma QNT_lfp_iff w (hw : G w) j args x : block_lfp g0 kn mdecl (wa w) j args x 
 Proof.
   split; [|exact (QNT_lfp w hw j args x)].
   intros h. exact (QB_h1 w j args x (lfp_QB (wa w) (proj2 hGc ai w hw) j args x h)).
+Qed.
+
+(** Run 288: the same at [w] itself (no [wa]); the guard [G] is closed under
+    instances, so this covers any instance [u] in [subst_instance_valuation u v]. *)
+Lemma QNT_lfp_at w (hw : G w) j args x : x ∈ QNT w (AC.fcode j args) -> block_lfp g0 kn mdecl w j args x.
+Proof.
+  set L := block_lfp g0 kn mdecl.
+  set Y := fun c => { x ϵ XR w L c ∣ forall j args, c ≡ AC.fcode j args -> L w j args x }.
+  assert (hY : AC.tle Y (XR w L)) by (intros c z hz; apply ZFincomp in hz; exact (fstS hz)).
+  assert (hYs : AC.TSp (nc w) Y) by (intros c; apply comp_small; exact (XR_small w hw L c)).
+  assert (hcl : AC.tle (QΦ w Y) Y).
+  { intros c y hy.
+    have hy' := AC.AccC_mono (nc w) _ _ _ _ (QΦ_acc w hw) Y (XR w L) hYs (XR_small w hw L) hY c y hy.
+    apply ZFincomp. split; [exact (QNT_lfp_closed w hw c y hy')|].
+    have h2 := QNT_lfp_closed_at w hw c y hy'. apply ZFincomp in h2. exact (sndS h2). }
+  intros hx.
+  have hm := AC.mu_least (nc w) (QΦ w) (QΦ_maps w hw) (AC.AccC_mono (nc w) _ _ _ _ (QΦ_acc w hw))
+    _ hYs hcl _ x hx.
+  apply ZFincomp in hm. exact (sndS hm j args (eqS_refl _)).
+Qed.
+
+Lemma QNT_lfp_iff_at w (hw : G w) j args x : block_lfp g0 kn mdecl w j args x ↔ x ∈ QNT w (AC.fcode j args).
+Proof.
+  split; [|exact (QNT_lfp_at w hw j args x)].
+  intros h. exact (lfp_QB w hw j args x h).
 Qed.
 
 End QN.
