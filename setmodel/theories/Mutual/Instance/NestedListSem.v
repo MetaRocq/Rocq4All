@@ -1044,4 +1044,52 @@ Proof.
     (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ E γ hcQ) h)).
 Qed.
 
+
+(** C4 (first piece): the typing premise [hpi] of [inner_fix_value], from the codomain being a set of the
+    product's level. *)
+Lemma inner_hpi (Σ : global_env) (v : valuation) (γ : nat -> ZFSet) (T : term) (F : nat) (d : def sort term)
+  (hd : inner_okb Σ T F d = true)
+  (na : aname) (sL sQ : sort) (L Q : term) (hty : d.(dtype) = tProd na sL sQ L Q)
+  (na' : aname) (s1 s2 : sort) (A B : term) (ci : case_info) (p : predicate term) (bn bc : branch term)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc]))
+  (hQv : interp (genv_of Σ.(declarations)) v γ Q ∈ 𝕍 (lvl v (Sort.sort_of_product sL sQ))) :
+  forall h, (forall x, x ∈ in_L Σ v γ L -> h x ∈ interp (genv_of Σ.(declarations)) v γ Q) ->
+     lam (in_L Σ v γ L) h ∈ interp (genv_of Σ.(declarations)) v γ d.(dtype).
+Proof.
+  destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd) as (hcL & hcQ & hsQ & _).
+  intros h hh. rw hty. cbn [interp]. rw hsQ.
+  apply lam_in_pi.
+  - intros a _. exact (transpS (fun z => z ∈ _) (interp_closed0 _ _ _ γ _ hcQ) hQv).
+  - intros a ha. exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcQ) (hh a ha)).
+Qed.
+
+
+(** A leaf call's value from the inner obligations: [leaf_value] with the premises of C3 and [inner_hpi]. *)
+Lemma leaf_value_obl {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type)
+  (Γ : context) (v : valuation) (γ0 γ : nat -> ZFSet) (T P : term) (sT sP : sort) (F : nat) (d : def sort term)
+  (hd : inner_okb Σ T F d = true)
+  (na : aname) (sL sQ : sort) (L Q : term) (hty : d.(dtype) = tProd na sL sQ L Q)
+  (na' : aname) (s1 s2 : sort) (A B : term) (ci : case_info) (p : predicate term) (bn bc : branch term)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc]))
+  (mdecl : mutual_inductive_body)
+  (hl : lookup_env Σ ci.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl))
+  (hu : #|p.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hob : forall ob, In ob (inner_obligations T P sT sP F d) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ0 Γ)
+  (hcT : closedn 0 T) (hcP : closedn 0 P)
+  (hF : forall a, a ∈ in_T Σ v γ T -> app (γ F) a ∈ interp (genv_of Σ.(declarations)) v γ P)
+  (hQv : interp (genv_of Σ.(declarations)) v γ Q ∈ 𝕍 (lvl v (Sort.sort_of_product sL sQ)))
+  (j : nat) (hj : γ j ∈ in_L Σ v γ L)
+  (na0 : aname) (sA sB : sort) (A0 B0 : term) (hsB : Sort.is_propositional sB = false) :
+  interp (genv_of Σ.(declarations)) v γ (tApp na0 sA sB A0 B0 (tFix [d] 0) (tRel j))
+  ≡ lval (genv_of Σ.(declarations)) v γ F (tFix [d] 0) j.
+Proof.
+  exact (leaf_value Σ m v γ T F d hd na sL sQ L Q hty na' s1 s2 A B ci p bn bc hbd mdecl hl hu
+    (inner_hpi Σ v γ T F d hd na sL sQ L Q hty na' s1 s2 A B ci p bn bc hbd hQv)
+    (inner_nil_ok Σ Tt Γ v γ T P sT sP F d hd na sL sQ L Q hty na' s1 s2 A B ci p bn bc hbd hob hv γ0 hΓ)
+    (inner_cons_ok Σ Tt Γ v γ T P sT sP F d hd na sL sQ L Q hty na' s1 s2 A B ci p bn bc hbd hob hv γ0 hΓ hcT hcP hF)
+    j hj na0 sA sB A0 B0 hsB).
+Qed.
+
 End NestedListSemCore.
