@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICGuardSpecification.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICGuardSpecification PCUICFixObligation PCUICSigmaCalculus.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICStructuralGuard.
 
 (** * A decidable guard for recursion through [list] (run 292)
@@ -30,8 +30,9 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICStructu
 
     The inductive matched by the outer [match] and the list block are read
     from the term and the environment: nothing is fixed to one family or
-    one helper constant.  The obligations of an accepted nested fixpoint
-    are none; every other fixpoint has the structural obligations
+    one helper constant.  Run 294: an accepted nested fixpoint has, for
+    each inner fixpoint, a nil and a cons obligation ([nested_obligations]);
+    every other fixpoint has the structural obligations
     [FixShape.fix_obligation_list]. *)
 
 Module NestedListGuard.
@@ -39,13 +40,25 @@ Module NestedListGuard.
 (** [t] mentions [f] only as [f a] (both de Bruijn indices of the
     current scope); every other position is checked with [noccur_between],
     which shifts under binders. *)
+Definition is_call (f a : nat) (u w : term) : bool :=
+  match u, w with tRel n, tRel m => (n == f) && (m == a) | _, _ => false end.
+
 Fixpoint calls_only (f a : nat) (t : term) : bool :=
   match t with
-  | tApp _ _ _ A B u w =>
-    if (match u, w with tRel n, tRel m => (n == f) && (m == a) | _, _ => false end)
-    then noccur_between f 1 A && noccur_between (S f) 1 B
+  | tApp _ _ sB A B u w =>
+    if is_call f a u w
+    then negb (Sort.is_propositional sB) && noccur_between f 1 A && noccur_between (S f) 1 B
     else calls_only f a u && calls_only f a w && noccur_between f 1 A && noccur_between (S f) 1 B
   | _ => noccur_between f 1 t
+  end.
+
+(** Run 294: [repl f a t] replaces each call [f a] of [t] by [tRel f]
+    (the slot of [f] then holds the value of the call). *)
+Fixpoint repl (f a : nat) (t : term) : term :=
+  match t with
+  | tApp na sA sB A B u w =>
+    if is_call f a u w then tRel f else tApp na sA sB A B (repl f a u) (repl f a w)
+  | _ => t
   end.
 
 (** Run 293 side conditions on the inductives the checker matches on.
@@ -96,50 +109,111 @@ Definition pred_noccur (k : nat) (p : predicate term) : bool :=
   forallb (noccur_between k 1) p.(pparams) && forallb (noccur_between k 1) p.(pindices) &&
   noccur_between (#|p.(pcontext)| + k) 1 p.(preturn).
 
-(** An inner fixpoint on a list, the outer [f] being [tRel F] outside it. *)
-Definition inner_okb (Σ : global_env) (F : nat) (d : def sort term) : bool :=
-  (d.(rarg) == 0) && noccur_between F 1 d.(dtype) &&
-  match d.(dbody) with
-  | tLambda _ _ _ A B (tCase ci p (tRel 0) [bn; bc]) =>
-    (* under [g] and [λ l]: [l] = 0, [g] = 1, [f] = F + 2 *)
-    noccur_between (S F) 1 A && noccur_between (2 + F) 1 B &&
+(** An inner fixpoint on a list, the outer [f] being [tRel F] outside it
+    and the outer domain being the closed type [T].  Run 294: the types
+    are closed, [l : L] with [L = tInd ind u [T]] the list block matched,
+    the sorts read by the model are not propositional, the nil branch is
+    closed and the cons branch, once its calls [g l'] and [f a] are
+    abstracted ([cons_body]), mentions only [l'], [a] and the two calls. *)
+Definition cons_body (F : nat) (cb : term) : term := repl (4 + F) 1 (repl 3 0 cb).
+
+(** The cons obligation binds [l' : L; a : T; y : Q; xa : P] (innermost
+    first): [l'] and [a] keep their indices, [g l'] (slot 3) moves to 2
+    and [f a] (slot [4 + F]) to 3. *)
+Definition cons_ren (F : nat) (i : nat) : nat :=
+  if i == 3 then 2 else if i == 4 + F then 3 else i.
+
+Definition inner_okb (Σ : global_env) (T : term) (F : nat) (d : def sort term) : bool :=
+  (d.(rarg) == 0) &&
+  match d.(dtype), d.(dbody) with
+  | tProd _ _ sQ L Q, tLambda _ _ s2 A _ (tCase ci p (tRel 0) [bn; bc]) =>
+    closedn 0 L && closedn 0 Q && negb (Sort.is_propositional sQ) &&
+    negb (Sort.is_propositional s2) && negb (Sort.is_propositional p.(psort)) &&
+    (A == L) && (L == tInd ci.(ci_ind) p.(puinst) [T]) &&
     list_shapedb Σ ci.(ci_ind) &&
-    pred_noccur 1 p && pred_noccur (2 + F) p &&
-    (#|bn.(bcontext)| == 0) && noccur_between 1 1 bn.(bbody) && noccur_between (2 + F) 1 bn.(bbody) &&
-    (* under [cons a l']: [l'] = 0, [a] = 1, [g] = 3, [f] = F + 4 *)
-    (#|bc.(bcontext)| == 2) && calls_only 3 0 bc.(bbody) && calls_only (4 + F) 1 bc.(bbody)
-  | _ => false
+    (* nil: closed *)
+    (#|bn.(bcontext)| == 0) && closedn 0 bn.(bbody) &&
+    (* under [cons a l']: [l'] = 0, [a] = 1, [l] = 2, [g] = 3, [f] = F + 4 *)
+    (#|bc.(bcontext)| == 2) && calls_only 3 0 bc.(bbody) &&
+    calls_only (4 + F) 1 (repl 3 0 bc.(bbody)) &&
+    let c := cons_body F bc.(bbody) in
+    closedn (5 + F) c && noccur_between 2 1 c && noccur_between 4 F c
+  | _, _ => false
   end.
 
 (** A branch body with [k] fields, the outer [f] being [tRel F]. *)
-Fixpoint branch_okb (Σ : global_env) (F k : nat) (t : term) : bool :=
+Fixpoint branch_okb (Σ : global_env) (T : term) (F k : nat) (t : term) : bool :=
   match t with
-  | tApp _ _ _ A B u w =>
+  | tApp _ _ sB A B u w =>
     noccur_between F 1 A && noccur_between (S F) 1 B &&
     match u, w with
-    | tFix [d] 0, tRel j => (j <? k) && inner_okb Σ F d
-    | _, _ => branch_okb Σ F k u && branch_okb Σ F k w
+    | tFix [d] 0, tRel j => negb (Sort.is_propositional sB) && (j <? k) && inner_okb Σ T F d
+    | _, _ => branch_okb Σ T F k u && branch_okb Σ T F k w
     end
   | _ => noccur_between F 1 t
   end.
 
-(** The outer definition: [S (rarg d)] binders, then a match on the last.
-    Run 293: [rarg d] must be [0]. With a parameter before the tree, a
-    partial call [f a] passes [calls_only] and can be applied to the
-    original tree: [f n (node [a]) = S (f a (node [a]))] has no solution
-    in [nat], so [nested_list_semantics] was false for [rarg d > 0]. *)
+(** The outer definition: [λ x : T. match x with .. end] at a closed
+    product [T -> P].  Run 293: [rarg d] must be [0]. With a parameter
+    before the tree, a partial call [f a] passes [calls_only] and can be
+    applied to the original tree: [f n (node [a]) = S (f a (node [a]))]
+    has no solution in [nat]. *)
 Definition outer_okb (Σ : global_env) (d : def sort term) : bool :=
   (d.(rarg) == 0) &&
-  match FixShape.strip_lambdas (S d.(rarg)) d.(dbody) with
-  | Some (tCase ci p (tRel 0) brs) =>
-    plain_blockb Σ ci.(ci_ind) &&
-    pred_noccur (S d.(rarg)) p &&
-    forallb (fun br => branch_okb Σ (#|br.(bcontext)| + S d.(rarg)) #|br.(bcontext)| br.(bbody)) brs
-  | _ => false
+  match d.(dtype), d.(dbody) with
+  | tProd _ sT sP T P, tLambda _ _ _ _ _ (tCase ci p (tRel 0) brs) =>
+    closedn 0 T && closedn 0 P &&
+    negb (Sort.is_propositional sT) && negb (Sort.is_propositional sP) &&
+    plain_blockb Σ ci.(ci_ind) && pred_noccur 1 p &&
+    forallb (fun br => branch_okb Σ T (S #|br.(bcontext)|) #|br.(bcontext)| br.(bbody)) brs
+  | _, _ => false
   end.
 
 Definition nested_listb (Σ : global_env) (mfix : mfixpoint) : bool :=
   match mfix with [d] => outer_okb Σ d | _ => false end.
+
+(** ** The obligations of a nested fixpoint (run 294)
+
+    For each inner fixpoint [fix g (l : L) : Q := match l with nil => e_nil
+    | cons a l' => e_cons end] of a branch, with the outer [f : T -> P]:
+    - nil: [⊢ e_nil : Q];
+    - cons: [l' : L, a : T, y : Q, xa : P ⊢ e_cons[g l' := y, f a := xa] : Q].
+    These are what the typing of the fixpoint must provide on top of its
+    body: a step of the inner recursion is typed knowing only that the
+    recursive results are in their types. *)
+Definition ob_bind (s : sort) (A : term) : context_decl :=
+  vass (mkBindAnn nAnon (relevance_of_sort s)) s A.
+
+Definition inner_obligations (T P : term) (sT sP : sort) (F : nat) (d : def sort term) :
+    list fix_obligation :=
+  match d.(dtype), d.(dbody) with
+  | tProd _ sL sQ L Q, tLambda _ _ _ _ _ (tCase _ _ _ [bn; bc]) =>
+    [mk_fix_obligation [] bn.(bbody) Q sQ;
+     mk_fix_obligation [ob_bind sL L; ob_bind sT T; ob_bind sQ Q; ob_bind sP P]
+       (rename (cons_ren F) (cons_body F bc.(bbody))) Q sQ]
+  | _, _ => []
+  end.
+
+Fixpoint branch_obligations (T P : term) (sT sP : sort) (F : nat) (t : term) : list fix_obligation :=
+  match t with
+  | tApp _ _ _ _ _ u w =>
+    match u, w with
+    | tFix [d] 0, tRel _ => inner_obligations T P sT sP F d
+    | _, _ => branch_obligations T P sT sP F u ++ branch_obligations T P sT sP F w
+    end
+  | _ => []
+  end.
+
+Definition nested_obligations (mfix : mfixpoint) : list fix_obligation :=
+  match mfix with
+  | [d] =>
+    match d.(dtype), d.(dbody) with
+    | tProd _ sT sP T P, tLambda _ _ _ _ _ (tCase _ _ _ brs) =>
+      concat (map (fun br => branch_obligations T P sT sP (S #|br.(bcontext)|) br.(bbody)) brs)
+    | _, _ => []
+    end
+  | _ => []
+  end.
 
 Definition list_nested_guard : GuardChecker :=
   {| guard := fun b Σ Γ mfix =>
@@ -148,7 +222,7 @@ Definition list_nested_guard : GuardChecker :=
        | CoFix => False
        end;
      guard_obligations := fun Σ mfix =>
-       if nested_listb Σ.1 mfix then [] else FixShape.fix_obligation_list Σ.1 mfix |}.
+       if nested_listb Σ.1 mfix then nested_obligations mfix else FixShape.fix_obligation_list Σ.1 mfix |}.
 
 (** The guard is decidable. *)
 Definition list_nested_guardb (b : FixCoFix) (Σ : global_env_ext) (mfix : mfixpoint) : bool :=

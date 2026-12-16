@@ -125,7 +125,15 @@ Lemma size_not_structural : GuardDef.structural_guard Fix rsΣ [size_def] = fals
 Proof. vm_compute. reflexivity. Qed.
 Lemma size_guard Γ : @guard list_nested_guard Fix rsΣe Γ [size_def].
 Proof. apply list_nested_guardb_spec. vm_compute. reflexivity. Qed.
-Lemma size_obligations : @guard_obligations list_nested_guard rsΣe [size_def] = [].
+(** Run 294: the obligations of [size] are those of its inner [sizes]:
+    [⊢ O : nat] and [l' : list rose, a : rose, y : nat, xa : nat ⊢ add xa y : nat]. *)
+Lemma size_obligations : @guard_obligations list_nested_guard rsΣe [size_def] =
+  [mk_fix_obligation [] natO natT Sort.type0;
+   mk_fix_obligation [ob_bind Sort.type0 roses; ob_bind sa rose; ob_bind Sort.type0 natT; ob_bind Sort.type0 natT]
+     (tApp (bn "_") Sort.type0 Sort.type0 natT natT
+        (tApp (bn "_") Sort.type0 Sort.type0 natT (arr natT natT) (tConst add_kn []) (tRel 3))
+        (tRel 2))
+     natT Sort.type0].
 Proof. vm_compute. reflexivity. Qed.
 Lemma add_not_nested : nested_listb rsΣ [add_def] = false.
 Proof. vm_compute. reflexivity. Qed.
