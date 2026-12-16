@@ -339,6 +339,7 @@ Proof.
   unfold direct_arities, direct_arities_with_universe_check. intros h.
   destruct (direct_freshb _ _); [|kernel_none].
   destruct (on_udecl_dec _ _); [|kernel_none].
+  destruct (Ast.Env.ind_sorts_uniform raw); [|kernel_none].
   destruct (Nat.eqb _ _ && (Nat.leb _ _ && template_variance_universes_ok raw)); [|kernel_none].
   apply kernel_direct_bind_inv in h as [? [_ h]].
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].

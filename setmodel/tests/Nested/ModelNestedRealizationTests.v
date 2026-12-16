@@ -513,7 +513,7 @@ Qed.
 Theorem nst_three_on_inductive : on_inductive (lift_typing typing) Σ nrs_target nrs_mutual.
 Proof.
  exact (nested_compiled_target_on_inductive nm_source nrs_target Monomorphic_ctx [] _ _ Σ
-   ltac:(constructor) ltac:(constructor; constructor) ltac:(constructor; constructor) (nrs_bodies_checked Σ)).
+   ltac:(constructor) ltac:(constructor; constructor) ltac:(constructor; constructor) (nrs_bodies_checked Σ) eq_refl).
 Qed.
 End Checked.
 

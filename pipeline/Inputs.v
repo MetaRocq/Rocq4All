@@ -295,6 +295,23 @@ Definition inverted_set (n : nat) (e : seq_set 0 n) : nat :=
 Unset Definitional UIP.
 MetaRocq Quote Recursively Definition quoted_inverted_set := inverted_set.
 
+(* The kernel rule [onSortsUniform]: a mutual block may not mix
+   propositional and non-propositional bodies. The two blocks below have
+   the same shape and differ only in the sort of the second body. *)
+Inductive mixed_data : Type :=
+| mixed_leaf : mixed_data
+| mixed_node : mixed_proof -> mixed_data
+with mixed_proof : Prop :=
+| mixed_intro : mixed_data -> mixed_proof.
+MetaRocq Quote Recursively Definition quoted_mixed_sorts_mutual := mixed_data.
+
+Inductive uniform_data : Type :=
+| uniform_leaf : uniform_data
+| uniform_node : uniform_proof -> uniform_data
+with uniform_proof : Type :=
+| uniform_intro : uniform_data -> uniform_proof.
+MetaRocq Quote Recursively Definition quoted_uniform_sorts_mutual := uniform_data.
+
 (** A Stdlib arithmetic closure covering equality at irrelevant universe
     instances. Its [f_equal_nat] declaration requires masked comparison of
     [eq]; exact instance comparison rejects this valid closure. *)
@@ -494,6 +511,9 @@ Definition test_environments : list (string * string * string * Ast.Env.global_e
    ("synthetic_2000", sprop, ACCEPT, synthetic_env 8 2000);
    (* A mutual block *)
    ("mutual", prop, ACCEPT, ExportTests.quoted_mutual.1);
+   (* A block mixing [Type] and [Prop] is rejected, its all-[Type] twin accepted *)
+   ("mixed_sorts_mutual", prop, REJECT, quoted_mixed_sorts_mutual.1);
+   ("uniform_sorts_mutual", prop, ACCEPT, quoted_uniform_sorts_mutual.1);
    (* The other flags: no SProp, respectively no Prop *)
    ("inverted_with_prop", prop, REJECT, quoted_inverted_set.1);
    ("logic_with_sprop", sprop, REJECT, quoted_logic.1);

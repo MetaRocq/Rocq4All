@@ -120,8 +120,10 @@ Theorem finite_target_checked : finite_target_bounded bs ->
 Proof.
  intro bounded. unfold md, finite_target.
  apply (nested_declaration_block_checked Σ source target Monomorphic_ctx [] (map finite_family_view bs) []);
- [repeat constructor|constructor; constructor|constructor; constructor|].
- rw length_map app_nil_r. now apply finite_bodies_checked.
+ [repeat constructor|constructor; constructor|constructor; constructor| |].
+ - rw length_map app_nil_r. now apply finite_bodies_checked.
+ - apply nested_views_sorts_uniform_informative. apply forallb_forall.
+   intros view member. rw app_nil_r in member. apply in_map_iff in member. destruct member as [b [<- _]]. reflexivity.
 Qed.
 End Checking.
 End Target.

@@ -380,6 +380,7 @@ Proof.
  - reflexivity.
  - vm_compute; reflexivity.
  - cbn. lia.
+ - exact (bodies_sorts_uniform_singleton _).
  - right.
    repeat first [apply Alli_cons | apply Alli_nil | apply All_cons | apply All_nil].
    all: apply cpc_outer_conclusion; constructor.
@@ -394,6 +395,7 @@ Proof.
  - reflexivity.
  - vm_compute; reflexivity.
  - cbn. lia.
+ - exact (bodies_sorts_uniform_singleton _).
  - right.
    repeat first [apply Alli_cons | apply Alli_nil | apply All_cons | apply All_nil].
    all: apply cpc_outer_conclusion; constructor.

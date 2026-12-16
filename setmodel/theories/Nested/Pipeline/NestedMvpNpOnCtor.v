@@ -62,7 +62,7 @@ Lemma mvp_np_on_inductive_arities Σ kn md :
   on_inductive (lift_typing typing) Σ kn (arities_decl (mvp_np_md md)).
 Proof.
   destruct (mvp_np_okb md) eqn:hok0; [have hok := mvp_np_okbw_of md hok0|rw (mvp_np_md_id md hok0); exact on_inductive_arities].
-  intros [onI onP onN onV onNR].
+  intros [onI onP onN onV onNR onSU _].
   have hsplit := mvp_np_params_split md.
   constructor.
   - rw /= (mvp_np_md_bodies_w md hok) map_map. apply forall_nth_error_Alli. intros i x hx.
@@ -77,6 +77,8 @@ Proof.
     move: onN. rw -hsplit context_assumptions_app ha /mvp_np_k. lia.
   - reflexivity.
   - cbn. rw (mvp_np_md_npars_w md hok) (mvp_np_md_npars_rec md). lia.
+  - rw -onSU ind_sorts_uniform_arities_decl /ind_sorts_uniform (mvp_np_md_bodies_w md hok).
+    apply bodies_sorts_uniform_map. reflexivity.
   - left. apply arities_decl_idempotent.
 Qed.
 
@@ -324,7 +326,7 @@ Context (onI : on_inductive (lift_typing typing) Σ kn md) (hvar : md.(ind_varia
 
 Theorem np_on_inductive : on_inductive (lift_typing typing) Σ kn md'.
 Proof.
-  destruct onI as [onB onP onN onV onNR positive].
+  destruct onI as [onB onP onN onV onNR onSU positive].
   have hsplit := mvp_np_params_split md.
   constructor.
   - rw /md' (mvp_np_md_bodies_w md hok). apply forall_nth_error_Alli. intros i x hx.
@@ -343,6 +345,8 @@ Proof.
     rw /pcuic_inductive_variance_ok /variance_universes_ok /irrelevant_variance_ok /md' mvp_np_md_variance hvar.
     reflexivity.
   - rw /md' (mvp_np_md_npars_w md hok) (mvp_np_md_npars_rec md). lia.
+  - rw -onSU /ind_sorts_uniform /md' (mvp_np_md_bodies_w md hok).
+    apply bodies_sorts_uniform_map. reflexivity.
   - destruct positive as [stage|positive]; [left|right; exact (hpos positive)].
     assert (commute : arities_decl (mvp_np_md md) = mvp_np_md (arities_decl md)).
     { unfold mvp_np_md.

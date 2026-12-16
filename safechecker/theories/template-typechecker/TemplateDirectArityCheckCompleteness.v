@@ -125,6 +125,12 @@ Proof.
   unfold direct_arities, direct_arities_with_universe_check.
   rw (proj2 (direct_freshb_spec _ _ _ translated) fresh).
   destruct (on_udecl_dec _ _) as [valid|invalid]; [|contradiction].
+  assert (uniform_sorts : Ast.Env.ind_sorts_uniform raw = true).
+  { transitivity (ind_sorts_uniform md); [|exact (onSortsUniform typed)].
+    symmetry. apply template_bodies_sorts_uniform.
+    pose proof (f_equal (map signature_sort) bodies) as sortsEq. rw !map_map in sortsEq.
+    symmetry. exact sortsEq. }
+  rw uniform_sorts.
   assert (recursive_bound : Nat.leb raw.(Ast.Env.ind_npars_rec) raw.(Ast.Env.ind_npars) = true).
   { apply Nat.leb_le. pose proof (f_equal signature_npars_rec erased) as nrec.
     cbn in nrec. rw nrec npars. exact (onNparsRec typed). }

@@ -8395,6 +8395,21 @@ Definition mvp_copies_recb Σ kn target md : bool :=
   forallb (nested_mvp_orig_bodyb target (Instance.of_level_instance (abstract_instance md.(ind_universes)))
     #|mvp_originals Σ kn target md| (mvp_params md)) (mvp_copies Σ kn target md).
 
+(** The kernel rule [onSortsUniform] for a compiled block: the originals
+    are informative by [mvp_source_okb] and the copies by the copy check,
+    so the views are uniform. *)
+Lemma mvp_views_sorts_uniform Σ kn target md u no params cps :
+  mvp_source_okb md ->
+  forallb (nested_mvp_orig_bodyb target u no params) cps = true ->
+  nested_views_sorts_uniform (mvp_originals Σ kn target md ++ cps) = true.
+Proof.
+  intros hsrc hc. apply nested_views_sorts_uniform_informative. rw forallb_app. apply/andP; split.
+  - rw /mvp_originals forallb_map. apply forallb_forall. intros bo hb.
+    move: (hsrc) => /forallb_forall /(_ bo hb) /andP [hsort _]. exact hsort.
+  - apply forallb_forall. intros v hv.
+    move: hc => /forallb_forall /(_ v hv) /andP [h _]. exact h.
+Qed.
+
 Definition mvp_copy_okb Σ kn target md : bool :=
   forallb (fun k => match mvp_container Σ k with
     | Some cmd => mvp_container_okb Σ k cmd target md

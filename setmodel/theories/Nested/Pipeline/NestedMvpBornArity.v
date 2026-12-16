@@ -430,9 +430,13 @@ Qed.
 Lemma mvp_born_target_arities_wf : wf (positivity_criterion := pcuic_positivity_criterion) (arities_env Σ target mt).1.
 Proof.
   have h := mvp_born_arities_check. have ht := mvp_params_typed_ext Σ0 kn md onI hpa.
-  rw /Σ /mt /o /D in h ht |- *. move: wfp ftg hud h ht. clear.
-  destruct Σ0 as [u r rt]. cbn. intros wfΣ0' ftg' hud' h ht.
-  exact (nested_arities_env_wf_of_arities u rt r target md.(ind_universes) (mvp_params md) _ _ wfΣ0' ftg' hud' ht h).
+  have huU : nested_views_sorts_uniform (mvp_originals D kn target md ++ cps) = true.
+  { have hcU := proj2 (proj2 (proj2 (proj2 (proj2 (proj2 (mvp_born_okb_bsh_inv D kn target md b hok)))))).
+    move: hcU => /andP [/andP [_ hrecU] _].
+    exact (mvp_views_sorts_uniform D kn target md _ _ _ _ hsrc hrecU). }
+  rw /Σ /mt /o /D in h ht huU |- *. move: wfp ftg hud h ht huU. clear.
+  destruct Σ0 as [u r rt]. cbn. intros wfΣ0' ftg' hud' h ht huU.
+  exact (nested_arities_env_wf_of_arities u rt r target md.(ind_universes) (mvp_params md) _ _ wfΣ0' ftg' hud' ht h huU).
 Qed.
 
 Lemma mvp_born_target_arities_wf_pc : wf (arities_env Σ target mt).1.

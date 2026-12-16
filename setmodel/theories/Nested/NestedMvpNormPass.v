@@ -434,6 +434,9 @@ Proof.
   - rw e4 e2. exact (onNpars oi).
   - exact hv.
   - rw e3 e2. exact (onNparsRec oi).
+  - exact (eq_trans (eq_sym (ind_sorts_uniform_arities_decl _))
+      (eq_trans (f_equal ind_sorts_uniform har)
+        (eq_trans (ind_sorts_uniform_arities_decl _) (onSortsUniform oi)))).
   - right. exact tt.
 Qed.
 

@@ -53,7 +53,7 @@ Lemma uniform_on_inductive Σ kn md
    forall cd,In cd body.(ind_ctors) -> ∥constructor_uniform comparison Σ kn md cd.(cstr_type)∥):
  ∥@on_inductive (uniform_comparison_positivity_criterion comparison) judgments Σ kn md∥.
 Proof.
- destruct checked as [bodies params count variance recursive_bound positive].
+ destruct checked as [bodies params count variance recursive_bound sorts_uniform positive].
  destruct positive as [arities | positive].
  - apply sq. constructor; try assumption. now left.
  - assert (uniform : ∥positive_mutual_inductive_body

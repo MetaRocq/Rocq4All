@@ -581,8 +581,9 @@ for the source and the changes.
 
 ## Known limits
 
-- Not covered: recursive mutual blocks mixing propositions and types in
-  `Type`; nested containers, positivity up to reduction, and large elimination of strict
+- Rejected by the kernel rule `onSortsUniform`: mutual blocks mixing
+  propositions (`Prop` or `SProp`) and types in `Type`.
+- Not covered: nested containers, positivity up to reduction, and large elimination of strict
   propositions with data fields determined by indices (`plain_decl`);
   cofixpoints (the structural guard rejects them); primitive values (excluded by the
   empty-retroknowledge hypothesis); axioms outside `safe_axiom_type`, in

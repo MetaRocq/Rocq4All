@@ -252,3 +252,30 @@ Lemma nested_declaration_block_lookup target universes params originals copies i
  nth_error (ind_bodies (nested_declaration_block target universes params originals copies)) i =
  Some (nested_declaration_body target (Instance.of_level_instance (abstract_instance universes)) #|originals| params i view).
 Proof. intro h. cbn. now rw nth_error_mapi h. Qed.
+
+(** The views of a block are all propositional or all non-propositional:
+    the kernel rule [onSortsUniform] read on the views. *)
+Definition nested_views_sorts_uniform (views : list nested_body_view) : bool :=
+ forallb (fun view => Sort.is_propositional view.(nbv_sort)) views ||
+ forallb (fun view => negb (Sort.is_propositional view.(nbv_sort))) views.
+Lemma nested_views_sorts_uniform_informative views :
+ forallb (fun view => negb (Sort.is_propositional view.(nbv_sort))) views = true ->
+ nested_views_sorts_uniform views = true.
+Proof. intro h. unfold nested_views_sorts_uniform. rw h. apply orb_true_r. Qed.
+Lemma nested_declaration_bodies_forallb (p : bool -> bool) f views n :
+ (forall i view, ind_sort (f i view) = view.(nbv_sort)) ->
+ forallb (fun b => p (Sort.is_propositional b.(ind_sort))) (mapi_rec f views n) =
+ forallb (fun view => p (Sort.is_propositional view.(nbv_sort))) views.
+Proof.
+ intro hf. revert n. induction views as [|view views IH]; intro n; cbn; [reflexivity|].
+ now rw hf IH.
+Qed.
+Lemma nested_declaration_block_sorts_uniform target universes params originals copies :
+ ind_sorts_uniform (nested_declaration_block target universes params originals copies) =
+ nested_views_sorts_uniform (originals ++ copies).
+Proof.
+ unfold ind_sorts_uniform, bodies_sorts_uniform, nested_views_sorts_uniform, ind_body_propositional.
+ cbn [nested_declaration_block ind_bodies]. unfold mapi.
+ rw (nested_declaration_bodies_forallb (fun x => x)); [reflexivity|].
+ rw (nested_declaration_bodies_forallb negb); [reflexivity|]. reflexivity.
+Qed.

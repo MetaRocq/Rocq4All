@@ -631,6 +631,19 @@ Module Env.
     (** Variance information. `None` when non-cumulative. *)
     ind_variance : option (list Universes.Variance.t) }.
 
+  (** Sort uniformity of a block, as in [MetaRocq.Common.Environment]: no
+      mix of propositional bodies (in [Prop] or [SProp]) and
+      non-propositional ones. *)
+  Definition ind_body_propositional (idecl : one_inductive_body) : bool :=
+    Sort.is_propositional idecl.(ind_sort).
+
+  Definition bodies_sorts_uniform (l : list one_inductive_body) : bool :=
+    forallb ind_body_propositional l
+    || forallb (fun b => negb (ind_body_propositional b)) l.
+
+  Definition ind_sorts_uniform (mdecl : mutual_inductive_body) : bool :=
+    bodies_sorts_uniform mdecl.(ind_bodies).
+
   Record constant_body := {
     (** Type of the constant. *)
     cst_type : term;

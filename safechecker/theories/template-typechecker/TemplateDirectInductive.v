@@ -1433,6 +1433,9 @@ Proof.
   - exact (onNpars arities).
   - exact variance.
   - exact (onNparsRec arities).
+  - exact (eq_trans (eq_sym (ind_sorts_uniform_arities_decl _))
+      (eq_trans (f_equal ind_sorts_uniform (direct_finished_block_arities md bodies same))
+        (onSortsUniform arities))).
   - exact (inr positive).
 Qed.
 

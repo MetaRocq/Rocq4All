@@ -272,12 +272,14 @@ Local Definition check_arities_with_universe_check (valid_universes : unit -> bo
     (raw : Ast.Env.mutual_inductive_body) : partial (option template_mutual_signature) :=
   if direct_freshb kn declarations then
     if valid_universes tt then
+      if Ast.Env.ind_sorts_uniform raw then
       if Nat.eqb (direct_context_assumptions raw.(Ast.Env.ind_params)) raw.(Ast.Env.ind_npars)
         && (Nat.leb raw.(Ast.Env.ind_npars_rec) raw.(Ast.Env.ind_npars)
           && template_variance_universes_ok raw) then
         direct_bind (check_telescope [] raw.(Ast.Env.ind_params)) (fun _ =>
           direct_bind (check_arity_bodies raw.(Ast.Env.ind_params) raw.(Ast.Env.ind_bodies)) (fun bodies =>
             p_ret (Some (direct_arity_block (view raw.(Ast.Env.ind_params)) bodies raw))))
+      else p_ret None
       else p_ret None
     else p_ret None
   else p_ret None.
@@ -331,21 +333,22 @@ Local Lemma check_arity_bodies_sound params raw_params raws
         (map trans_inductive_signature bodies = signatures) *
         (forall kn md, md.(ind_params) = params -> forall i,
           Alli (on_ind_body (lift_typing typing) Σ kn md) i (map arities_body bodies)) *
-        Forall (fun b => Forall (fun d => not_up d.(decl_type)) b.(ind_indices)) bodies ∥.
+        Forall (fun b => Forall (fun d => not_up d.(decl_type)) b.(ind_indices)) bodies *
+        (map ind_sort bodies = map Ast.Env.ind_sort raws) ∥.
 Proof.
   induction raws as [|raw rest IH]; intros signatures observed.
   - apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed. injection observed as <-.
-    apply sq. exists []. split; [split; [reflexivity|]|constructor]. intros. constructor.
+    apply sq. exists []. split; [split; [split; [reflexivity|]|constructor]|reflexivity]. intros. constructor.
   - cbn [check_arity_bodies] in observed.
     destruct (TemplateLNKernelTyping.TemplateLNKernelTyping.bind_some_observation _ _ _ observed) as [signature [head next]].
     destruct (TemplateLNKernelTyping.TemplateLNKernelTyping.bind_some_observation _ _ _ next) as [tail [checked returned]].
     apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <-.
     destruct (check_arity_body_sound params raw_params raw wfparams params_view signature head)
       as [[indices [[[[wfindices sorted] relevant] erased] surface]]].
-    destruct (IH tail checked) as [[bodies [[erasedBodies validBodies] surfaces]]].
+    destruct (IH tail checked) as [[bodies [[[erasedBodies validBodies] surfaces] sortsEq]]].
     apply sq. exists (arity_body params indices raw.(Ast.Env.ind_sort)
       raw.(Ast.Env.ind_name) raw.(Ast.Env.ind_kelim) raw.(Ast.Env.ind_relevance) :: bodies).
-    split; [split|constructor; [exact surface|exact surfaces]].
+    split; [split; [split|constructor; [exact surface|exact surfaces]]|exact (f_equal (cons _) sortsEq)].
     + cbn [map]. now rewrite erased, erasedBodies.
     + intros kn md parameters i. constructor.
       * exact (on_ind_body_arity wfΣ parameters wfindices sorted relevant).
@@ -369,6 +372,8 @@ Proof.
   apply (direct_freshb_spec _ _ _ translated) in fresh.
   destruct (on_udecl_dec _ _) as [udecl|bad];
     [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
+  destruct (Ast.Env.ind_sorts_uniform raw) eqn:uniform_sorts;
+    [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
   destruct (Nat.eqb _ _ && _) eqn:npars;
     [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in observed; discriminate].
   apply andb_true_iff in npars as [npars variance].
@@ -381,7 +386,7 @@ Proof.
     as [[params [wfparams [erased surfaceParams]]]].
   rewrite app_context_nil_l in wfparams.
   destruct (check_arity_bodies_sound params raw.(Ast.Env.ind_params) raw.(Ast.Env.ind_bodies)
-    wfparams erased signatures checkedBodies) as [[bodies [[bodiesErased bodiesValid] surfaces]]].
+    wfparams erased signatures checkedBodies) as [[bodies [[[bodiesErased bodiesValid] surfaces] sortsEq]]].
     apply sq. exists (arities_block raw params bodies). split; [split; [split|exact own_universes]|].
     3: { intros b inb. cbn in inb |- *. unfold app_context. apply List.Forall_app; split; [|exact surfaceParams].
       eapply Forall_forall in surfaces; [exact surfaces|exact inb]. }
@@ -402,6 +407,7 @@ Proof.
       * apply (fun h : pcuic_inductive_variance_ok _ _ = true => h).
         exact (pcuic_inductive_variance_ok_arities _ _).
       * exact recursive_bound.
+      * exact (arities_block_sorts_uniform raw params bodies sortsEq uniform_sorts).
       * left. apply arities_decl_idempotent.
 Qed.
 End AritySoundness.
@@ -501,6 +507,12 @@ Proof.
   unfold check_arities_with_universe_check.
   rw (proj2 (direct_freshb_spec _ _ _ translated) fresh).
   destruct (on_udecl_dec _ _) as [valid|invalid]; [|contradiction].
+  assert (uniform_sorts : Ast.Env.ind_sorts_uniform raw = true).
+  { transitivity (ind_sorts_uniform md); [|exact (onSortsUniform typed)].
+    symmetry. apply template_bodies_sorts_uniform.
+    pose proof (f_equal (map signature_sort) bodies) as sortsEq. rw !map_map in sortsEq.
+    symmetry. exact sortsEq. }
+  rw uniform_sorts.
   assert (recursive_bound : Nat.leb raw.(Ast.Env.ind_npars_rec) raw.(Ast.Env.ind_npars) = true).
   { apply Nat.leb_le. pose proof (f_equal signature_npars_rec erased) as nrec.
     cbn in nrec. rw nrec npars. exact (onNparsRec typed). }

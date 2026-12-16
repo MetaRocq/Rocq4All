@@ -331,11 +331,22 @@ Proof.
  intros pvalid bodies. exact (nested_compiled_target_supported pvalid (nested_body_checks_valid Σ bodies)).
 Qed.
 
+(** The indexed MVP target has only informative bodies, hence uniform sorts. *)
+Lemma nested_mvp_itargetb_sorts_uniform :
+ nested_mvp_itargetb target universes params originals copies = true ->
+ nested_views_sorts_uniform (originals ++ copies) = true.
+Proof.
+ intro mvp. apply nested_views_sorts_uniform_informative. apply forallb_forall. intros view member.
+ have h := proj1 (forallb_forall _ _) mvp view member.
+ unfold nested_mvp_orig_bodyb in h. apply andb_true_iff in h. exact (proj1 h).
+Qed.
+
 Theorem nested_compiled_target_on_inductive Σ :
  nested_binders_valid source target [] params ->
  nested_binders_typed Σ [] params ->
  nested_binders_typed (arities_env Σ target md) [] params ->
  Alli (nested_body_check Σ source target md #|originals| params) 0 (originals ++ copies) ->
+ nested_views_sorts_uniform (originals ++ copies) = true ->
  on_inductive (lift_typing typing) Σ target md.
 Proof. exact (nested_declaration_block_checked Σ source target universes params originals copies). Qed.
 
@@ -360,8 +371,10 @@ Proof.
  intros base Σ md wellformed fresh universes_wf valid typed staged bodies mvp.
  split; [|split; [|split]].
  - exact (nested_declaration_environment_checked univs retro rest source target universes params originals copies
-     wellformed fresh universes_wf valid typed staged bodies).
- - exact (nested_compiled_target_on_inductive source target universes params originals copies Σ valid typed staged bodies).
+     wellformed fresh universes_wf valid typed staged bodies
+     (nested_mvp_itargetb_sorts_uniform target universes params originals copies mvp)).
+ - exact (nested_compiled_target_on_inductive source target universes params originals copies Σ valid typed staged bodies
+     (nested_mvp_itargetb_sorts_uniform target universes params originals copies mvp)).
  - exact (nested_compiled_target_checked_supported source target universes params originals copies Σ valid bodies mvp).
  - intro sel. exact (nested_compiled_target_iblock_shape target universes params originals copies sel mvp).
 Qed.
@@ -388,7 +401,8 @@ Proof.
  exact (nested_compiled_target_environment univs retro rest source target universes params originals copies
    wellformed fresh universes_wf valid typed
    (nested_staged_binders_typed univs retro rest source target universes params originals copies
-      wellformed fresh universes_wf typed bodies) bodies mvp).
+      wellformed fresh universes_wf typed bodies
+      (nested_mvp_itargetb_sorts_uniform target universes params originals copies mvp)) bodies mvp).
 Qed.
 
 (** ** M3 (a)+(b) in the set model: a checked MVP target extends a modeled
@@ -415,7 +429,8 @@ Proof.
  destruct (nested_compiled_target_supportedb source target universes params originals copies valid
    (nested_body_checks_valid source target universes params originals copies Σ bodies) mvp) as [s p].
  exact (nested_declaration_model univs retro rest source target universes params originals copies
-   wellformed model fresh universes_wf valid typed staged bodies s p).
+   wellformed model fresh universes_wf valid typed staged bodies
+   (nested_mvp_itargetb_sorts_uniform target universes params originals copies mvp) s p).
 Qed.
 
 Theorem nested_compiled_target_model_unstaged {cf : checker_flags}
@@ -436,6 +451,7 @@ Proof.
    wellformed model fresh universes_wf valid typed
    (nested_staged_binders_typed (gcc := structural_guard_checker_correct)
       univs retro rest source target universes params originals copies
-      wellformed fresh universes_wf typed bodies) bodies mvp).
+      wellformed fresh universes_wf typed bodies
+      (nested_mvp_itargetb_sorts_uniform target universes params originals copies mvp)) bodies mvp).
 Qed.
 End NestedSupportedTargetModel.

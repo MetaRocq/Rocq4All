@@ -16822,3 +16822,95 @@ rejects at that theorem after 302 successful checks.
 The fast prototype accepts this export. The diagnostic build that
 inspects the structural binder rejects it. Both variants accept
 `Acc.recC` and `Acc.rec'_eq_recC`.
+
+## Kernel rule: uniform propositionality of a mutual block
+
+The well-formedness of a mutual inductive block (`on_inductive`, in
+`common/theories/EnvironmentTyping.v`, shared by Template and PCUIC) has a
+new field. A block may not mix propositional bodies (in `Prop` or `SProp`)
+with non-propositional ones (in `Type`). Blocks mixing `Prop` and `SProp`
+stay allowed, as does the empty block.
+
+The definition is in `common/theories/Environment.v`, next to
+`arities_decl`:
+
+```coq
+Definition ind_body_propositional (idecl : one_inductive_body) : bool :=
+  Sort.is_propositional idecl.(ind_sort).
+
+Definition bodies_sorts_uniform (l : list one_inductive_body) : bool :=
+  forallb ind_body_propositional l
+  || forallb (fun b => negb (ind_body_propositional b)) l.
+
+Definition ind_sorts_uniform (mdecl : mutual_inductive_body) : bool :=
+  bodies_sorts_uniform mdecl.(ind_bodies).
+```
+
+Template has its own environment records (`Ast.Env` in
+`template/theories/Ast.v`), so the same three definitions are repeated
+there for the executable checkers. `template_bodies_sorts_uniform`
+(`safechecker/theories/template-cumulativity-checker/TemplateIndCheck.v`)
+states that a Template block and a PCUIC block with the same body sorts
+agree on the test.
+
+The new field of `on_inductive`, between `onNparsRec` and
+`on_inductive_positive`, is
+
+```coq
+onSortsUniform : ind_sorts_uniform mdecl = true;
+```
+
+The test reads the declared sort `ind_sort` of each body. It is syntactic:
+a sort that is an algebraic universe is non-propositional, whatever its
+instances.
+
+Executable checkers. The two arity checkers that establish `on_inductive`
+now test `Ast.Env.ind_sorts_uniform raw` once per block, right after the
+universe declaration check:
+`direct_arities_with_universe_check`
+(`safechecker/theories/template-typechecker/TemplateDirectArityCheck.v`) and
+`check_arities_with_universe_check`
+(`safechecker/theories/template-typechecker/TemplateLNInductiveArities.v`).
+Their completeness theorems are unchanged in statement: the test succeeds
+because the hypothesis `on_inductive` now carries the field. The internal
+soundness lemmas `direct_arity_bodies_correct` and `check_arity_bodies_sound`
+return one more fact, that the checked bodies keep the sorts of the raw ones.
+The later stages (constructors, positivity) receive the field from the
+arities stage.
+
+Set model. The passes that rewrite a block (zeta, normalisation, strip,
+renaming, `mvp_np_md`) keep `ind_sort`, so the field is transported. The
+compiled target of a nested block (`mvp_compile`) adds copies of container
+bodies: there the field follows from existing gates, since `mvp_source_okb`
+requires every source body to be non-propositional and the copy checks
+(`mvp_copies_recb` and its shared variants, through
+`nested_mvp_orig_bodyb`) require the same of every copy
+(`mvp_views_sorts_uniform` in `NestedMvpTarget.v`). No decidable gate
+changed.
+
+Statements with a new premise. The generic theorems about
+`nested_declaration_block`, whose body views carry arbitrary sorts, take the
+new premise `nested_views_sorts_uniform (originals ++ copies) = true`:
+`nested_declaration_arities_typed`, `nested_declaration_arities_checked`,
+`nested_arities_env_wf_of_arities`, `nested_arities_env_wf`,
+`nested_staged_binders_typed`,
+`nested_declaration_environment_checked_unstaged`
+(`NestedStagedTyping.v`), `nested_declaration_block_checked`,
+`nested_declaration_environment_checked` (`NestedMutualChecking.v`),
+`nested_declaration_model` (`ModelNestedMutualRealization.v`) and
+`nested_compiled_target_on_inductive` (`NestedSupportedTarget.v`). The
+theorems stated with `nested_mvp_itargetb` are unchanged: that gate already
+implies the premise (`nested_mvp_itargetb_sorts_uniform`). The lemmas
+`mvp_k_wfa` and `mvp_k_on_inductive` (`NestedMvpMutualizeKCheck.v`) take the
+premise `ind_sorts_uniform md = true`, which their four callers get from the
+source block. In the section of `NestedMvpBornCopiesG.v`,
+`mvp_born_g_target_arities_wf` now uses the section hypotheses
+`mvp_source_okb md`, the acceptance `mvp_born_okb_final` and the equation on
+the copies, so it and the lemmas after it (`mvp_born_g_copies_valid`,
+`mvp_born_g_copies_bodies`, and `mvp_born_ix_copies_bodies`,
+`mvp_born_ix_copies_bodies3` in `NestedMvpBornBodiesIx.v`) take
+`mvp_source_okb md` as one more argument; every caller already had it.
+
+Tests. `pipeline/Inputs.v` registers `mixed_sorts_mutual` (a block with one
+body in `Type` and one in `Prop`, expected `REJECT`) and its all-`Type` twin
+`uniform_sorts_mutual` (expected `ACCEPT`).

@@ -292,7 +292,7 @@ Proof.
  destruct (on_global_env_ext_empty_ext (lift_typing typing) base wellformed) as [_ universes_wf].
  apply (nested_declaration_model univs retro rest nm_source nm_target Monomorphic_ctx [] [nmd_tree_view] [nmd_list_view]);
  [exact wellformed|exact model|exact fresh|exact (unbox universes_wf)|constructor|
- constructor; constructor|constructor; constructor|apply nmc_rose_bodies|reflexivity|reflexivity].
+ constructor; constructor|constructor; constructor|apply nmc_rose_bodies|reflexivity|reflexivity|reflexivity].
 Qed.
 
 (** This covers constructors, cases and guarded recursive eliminators through
