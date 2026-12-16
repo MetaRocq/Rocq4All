@@ -672,4 +672,106 @@ Proof.
   cbn [genv_of g_ind]. unfold ind_of. rw hkn eqb_refl hb. reflexivity.
 Qed.
 
+
+(** ** Inversion of the checker (run 301, group A) *)
+Lemma outer_okb_shape Σ d :
+  outer_okb Σ d = true ->
+  exists na sT sP T P na' s1 s2 A B ci p brs,
+    d.(dtype) = tProd na sT sP T P /\
+    d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs).
+Proof.
+  unfold outer_okb. intros h. move/andP: h => [_ h].
+  destruct (dtype d) eqn:e1; try discriminate h.
+  destruct (BasicAst.dbody d) eqn:e2; try discriminate h.
+  repeat match type of h with context [match ?t with _ => _ end] =>
+    is_var t; destruct t; try discriminate h end.
+  do 13 eexists; split; reflexivity.
+Qed.
+
+Lemma outer_okb_inv Σ d na sT sP T P na' s1 s2 A B ci p brs :
+  outer_okb Σ d = true -> d.(dtype) = tProd na sT sP T P ->
+  d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs) ->
+  d.(rarg) = 0 /\ closedn 0 T /\ closedn 0 P /\ Sort.is_propositional sT = false /\
+  Sort.is_propositional sP = false /\ plain_blockb Σ ci.(ci_ind) /\ pred_noccur 1 p /\
+  T = tInd ci.(ci_ind) p.(puinst) p.(pparams) /\
+  (forall br, In br brs -> branch_okb Σ T (S #|br.(bcontext)|) #|br.(bcontext)| br.(bbody)) /\
+  exists sQ Q, brs_codom brs = Some (sQ, Q) /\ brs_leaves_okb Σ ci.(ci_ind) sQ Q 0 brs.
+Proof.
+  unfold outer_okb. intros h hty hbd. rewrite hty hbd in h. splitb.
+  destruct (brs_codom brs) as [[sQ Q]|] eqn:ec; [|discriminate].
+  repeat split; try assumption; try (apply/eqb_eq; assumption); try (apply negbTE; assumption).
+  - intros br hin. match goal with H : is_true (forallb _ brs) |- _ => exact (proj1 (forallb_forall _ _) H br hin) | H : forallb _ brs = true |- _ => exact (proj1 (forallb_forall _ _) H br hin) end.
+  - exists sQ, Q. split; [reflexivity|assumption].
+Qed.
+
+
+Local Ltac leaves_tac := repeat match goal with |- context [match ?t with _ => _ end] => is_var t; destruct t end; cbn in *.
+
+Lemma leaves_fix t u j : In (u, j) (leaves t) -> exists d', u = tFix [d'] 0.
+Proof.
+  induction t; cbn; try tauto. leaves_tac.
+  all: try tauto.
+  all: intros h; first [destruct h as [h|[]]; inversion h; subst; eexists; reflexivity
+                       | apply in_app_or in h; destruct h; eauto].
+Qed.
+
+Lemma leaves_obligations T P sT sP F t d' j :
+  In (tFix [d'] 0, j) (leaves t) ->
+  incl (inner_obligations T P sT sP F d') (branch_obligations T P sT sP F t).
+Proof.
+  induction t; cbn; try tauto. leaves_tac.
+  all: try tauto.
+  all: intros h; first [destruct h as [h|[]]; inversion h; subst; apply incl_refl
+                       | apply in_app_or in h; destruct h; eauto using incl_appl, incl_appr].
+Qed.
+
+Lemma brs_leaves_okb_nth Σ ind sQ Q k brs i br :
+  brs_leaves_okb Σ ind sQ Q k brs = true -> nth_error brs i = Some br ->
+  leaves_okb Σ ind sQ Q (k + i) br = true.
+Proof.
+  revert k i. induction brs as [|b brs IH]; intros k i h hi; [destruct i; discriminate|].
+  cbn in h. move/andP: h => [h1 h2]. destruct i as [|i]; cbn in hi.
+  - inversion hi; subst. now rw Nat.add_0_r.
+  - rw Nat.add_succ_r -Nat.add_succ_l. exact (IH (S k) i h2 hi).
+Qed.
+
+Lemma leaves_okb_inv Σ ind sQ Q k br u j ls :
+  leaves_okb Σ ind sQ Q k br = true -> leaves br.(bbody) = (u, j) :: ls ->
+  (forall l, In l (leaves br.(bbody)) -> l = (u, j)) /\
+  (exists sQ', fix_codom u = Some (sQ', Q) /\ tSort sQ' = tSort sQ) /\
+  exists args dcl, ctor_args_of Σ ind k = Some args /\ nth_error args j = Some dcl /\
+    dcl.(decl_type) = fix_dom u.
+Proof.
+  unfold leaves_okb. intros h hl. rewrite hl in h. splitb.
+  split; [|split].
+  - rw hl. intros l [<-|hin]; [reflexivity|].
+    match goal with H : is_true (forallb _ ls) |- _ => have hf := proj1 (forallb_forall _ _) H l hin
+                  | H : forallb _ ls = true |- _ => have hf := proj1 (forallb_forall _ _) H l hin end.
+    move/andP: hf => [e1 e2]. destruct l as [l1 l2]. cbn in *. f_equal; apply/eqb_eq; assumption.
+  - destruct (fix_codom u) as [[sQ' Q']|]; [|discriminate]. splitb. exists sQ'.
+    split; [f_equal; f_equal; apply/eqb_eq; assumption|apply/eqb_eq; assumption].
+  - destruct (ctor_args_of Σ ind k) as [args|]; [|discriminate].
+    destruct (nth_error args j) as [dcl|] eqn:e; [|discriminate].
+    exists args, dcl. split; [reflexivity|]. split; [exact e|apply/eqb_eq; assumption].
+Qed.
+
+Lemma nested_obligations_inner d na sT sP T P na' s1 s2 A B ci p brs br d' j :
+  d.(dtype) = tProd na sT sP T P ->
+  d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs) ->
+  In br brs -> In (tFix [d'] 0, j) (leaves br.(bbody)) ->
+  incl (inner_obligations T P sT sP (S #|br.(bcontext)|) d') (nested_obligations [d]).
+Proof.
+  intros hty hbd hin hl. unfold nested_obligations. rw hty hbd.
+  apply incl_appl. intros ob hob. apply in_concat.
+  exists (branch_obligations T P sT sP (S #|br.(bcontext)|) br.(bbody)). split.
+  - apply in_map_iff. exists br. split; [reflexivity|exact hin].
+  - exact (leaves_obligations T P sT sP _ _ d' j hl ob hob).
+Qed.
+
+Lemma nested_obligations_outer d na sT sP T P na' s1 s2 A B ci p brs :
+  d.(dtype) = tProd na sT sP T P ->
+  d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs) ->
+  incl (outer_obligation sT sP T P ci p brs) (nested_obligations [d]).
+Proof. intros hty hbd. unfold nested_obligations. rw hty hbd. apply incl_appr, incl_refl. Qed.
+
 End NestedListSemCore.
