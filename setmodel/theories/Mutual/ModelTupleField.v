@@ -464,6 +464,105 @@ Proof.
     exists bs. split; [exact (sndS (hf bs) h2)|exact ex].
 Qed.
 
+(** Run 286: β-contraction of a λ applied to a typed block parameter.  The
+    virtual member keeps a partial parameter spine as the redex
+    [(λσ:D. L) σ] (see [ModelVirtualMember]).  Its value is
+    [{z ∈ L[σ] | σ ∈ D}], which is not a λ-graph off the domain and cannot be
+    checked under every environment without excluded middle.  At the
+    environments of constructor fields the parameters are typed, so there the
+    redex equals its contraction.  [bpar pt d t] contracts every such redex
+    whose argument is a variable [tRel r], [d ≤ r], denoting the parameter
+    [r - d] with closed type [D] ([pt (r - d) = Some D]). *)
+Section BPar.
+Context (pt : nat -> option term).
+
+Definition bpar_red (d : nat) (sB : sort) (f a : term) : option term :=
+  match f, a with
+  | tLambda _ _ s2 D _ L, tRel r =>
+    if (d <=? r) && negb (Sort.is_propositional s2) && negb (Sort.is_propositional sB) then
+      match pt (r - d) with
+      | Some T => if D == T then Some (subst1 (tRel r) 0 L) else None
+      | None => None
+      end
+    else None
+  | _, _ => None
+  end.
+
+Fixpoint bpar (d : nat) (t : term) : term :=
+  match t with
+  | tProd na s1 s2 A B => tProd na s1 s2 (bpar d A) (bpar (S d) B)
+  | tLambda na sA s2 A B b => tLambda na sA s2 (bpar d A) B (bpar (S d) b)
+  | tApp na sA sB A B f a =>
+    match bpar_red d sB f a with
+    | Some u => u
+    | None => tApp na sA sB A B (bpar d f) (bpar d a)
+    end
+  | tInd ind u args => tInd ind u (map (bpar d) args)
+  | _ => t
+  end.
+
+Lemma bpar_red_sem g v d γ sB f a u :
+  (forall q T, pt q = Some T -> forall γ', γ (d + q) ∈ interp g v γ' T) ->
+  bpar_red d sB f a = Some u ->
+  interp g v γ u ≡ (if Sort.is_propositional sB then ∅ else app (interp g v γ f) (interp g v γ a)).
+Proof.
+  intros hp. unfold bpar_red. destruct f; try discriminate. destruct a; try discriminate.
+  match goal with |- context [tLambda _ _ ?s ?D _ ?L] => rename s into s2; rename D into D0; rename L into L0 end.
+  destruct (Nat.leb_spec d n) as [hd|]; [|discriminate]. cbn [andb].
+  destruct (Sort.is_propositional s2) eqn:h2; [discriminate|].
+  destruct (Sort.is_propositional sB) eqn:hB; [discriminate|]. cbn [negb].
+  destruct (pt (n - d)) as [T|] eqn:hT; [|discriminate].
+  destruct (eqb_spec D0 T) as [->|]; [|discriminate]. intros e. injection e as <-.
+  cbn [interp]. rewrite h2. refine (trans (interp_subst0 g v (tRel n) L0 γ) _). cbn [interp].
+  refine (sym (app_lam _ _ _ _)). have e : d + (n - d) = n by lia. rewrite <- e. exact (hp _ _ hT γ).
+Qed.
+
+Lemma bpar_sound_box g v t : Box (forall d γ,
+  (forall q T, pt q = Some T -> forall γ', γ (d + q) ∈ interp g v γ' T) ->
+  interp g v γ (bpar d t) ≡ interp g v γ t).
+Proof.
+  induction t using term_forall_list_ind; constructor; intros d γ hp.
+  all: try (cbn [bpar]; reflexivity).
+  - (* tProd *) destruct IHt1 as [IH1], IHt2 as [IH2]. cbn [bpar interp].
+    assert (hB : forall a, interp g v (scons a γ) (bpar (S d) t2) ≡ interp g v (scons a γ) t2)
+      by (intros a; apply IH2; intros q T h γ'; exact (hp q T h γ')).
+    destruct Sort.is_propositional.
+    + apply propPi_ext; [exact (IH1 d γ hp)|intros a _; apply hB].
+    + apply setPi_ext; [exact (IH1 d γ hp)|intros a _; apply hB].
+  - (* tLambda *) destruct IHt1 as [IH1], IHt3 as [IH3]. cbn [bpar interp].
+    destruct Sort.is_propositional; [reflexivity|].
+    apply lam_ext; [exact (IH1 d γ hp)|]. intros a _. apply IH3. intros q T h γ'. exact (hp q T h γ').
+  - (* tApp *) destruct IHt3 as [IH3], IHt4 as [IH4]. cbn [bpar].
+    destruct (bpar_red d sB t3 t4) as [u|] eqn:hr.
+    + cbn [interp]. exact (bpar_red_sem g v d γ sB t3 t4 u hp hr).
+    + cbn [interp]. destruct Sort.is_propositional; [reflexivity|].
+      exact (fequal2 app (IH3 d γ hp) (IH4 d γ hp)).
+  - (* tInd *) cbn [bpar interp]. apply fequal. rewrite map_map.
+    induction X as [|x l [hx] _ IH]; cbn; [reflexivity|].
+    exact (fequal2 (@cons ZFSet) (hx d γ hp) IH).
+Qed.
+
+Lemma bpar_sound g v d γ t :
+  (forall q T, pt q = Some T -> forall γ', γ (d + q) ∈ interp g v γ' T) ->
+  interp g v γ (bpar d t) ≡ interp g v γ t.
+Proof. destruct (bpar_sound_box g v t) as [h]. apply h. Qed.
+End BPar.
+
+(** The closed, block-free, instance-stable types of the parameters, indexed
+    from the innermost parameter (de Bruijn order of [ind_params]). *)
+Definition ptyq (kn : kername) (mdecl : mutual_inductive_body) (q : nat) : option term :=
+  match nth_error mdecl.(ind_params) q with
+  | Some d =>
+    match d.(decl_body) with
+    | None =>
+      if wfm (fun _ => true) 0 d.(decl_type) && no_ind_occ kn d.(decl_type)
+         && (d.(decl_type)@[abstract_ind_instance mdecl] == d.(decl_type))
+      then Some d.(decl_type) else None
+    | Some _ => None
+    end
+  | None => None
+  end.
+
 Section TB.
 Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body) (cs : list centry)
   (G : valuation -> Prop) (hGc : gclosed G) (hcs : cont_env G g0 cs) (s0 : sort)
@@ -912,11 +1011,26 @@ Proof.
 Qed.
 
 (** ** The block check with pair and tuple fields *)
-Let AF := allfields mdecl.
+(** Run 286: the fields are checked after [bpar] at their own depth. *)
+Definition AFb : list term :=
+  flat_map (fun idecl => flat_map (fun cdecl => mapi (fun i d => bpar (ptyq kn mdecl) i d.(decl_type)) (zt cdecl))
+    idecl.(ind_ctors)) mdecl.(ind_bodies).
+Let AF := AFb.
+Definition fldb (j k i : nat) : term := bpar (ptyq kn mdecl) i (fld mdecl j k i).
+
+Lemma fldb_in j idecl k cdecl i d : nth_error mdecl.(ind_bodies) j = Some idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
+  fldb j k i = bpar (ptyq kn mdecl) i d.(decl_type) /\ In (bpar (ptyq kn mdecl) i d.(decl_type)) AFb.
+Proof.
+  intros hj hk hi. unfold fldb. rewrite (proj1 (fld_in mdecl j idecl k cdecl i d hj hk hi)). split; [reflexivity|].
+  apply in_flat_map. exists idecl. split; [exact (nth_error_In _ _ hj)|].
+  apply in_flat_map. exists cdecl. split; [exact (nth_error_In _ _ hk)|].
+  apply (nth_error_In _ i). rewrite nth_error_mapi hi. reflexivity.
+Qed.
 
 Definition vqAb (w : valuation) : ZFSet := union_list (map (yA w) AF).
-Definition vqB w j k i γ := yB w (fld mdecl j k i) γ.
-Definition vqG w j k i γ := yG w (fld mdecl j k i) γ.
+Definition vqB w j k i γ := yB w (fldb j k i) γ.
+Definition vqG w j k i γ := yG w (fldb j k i) γ.
 
 Definition vblock_okbT : bool :=
   (if (if (if (if (if (if forallb tfield_okb AF then forallb (qbody_ok kn mdecl) mdecl.(ind_bodies) else false) then qass_tel mdecl.(ind_params) else false) then (#|mdecl.(ind_params)| =? mdecl.(ind_npars)) else false) then qsortsgb psmallb s0 (ptel mdecl) else false) then negb (Sort.is_propositional s0) else false) then (subst_instance_sort (abstract_ind_instance mdecl) s0 == s0) else false).
@@ -944,23 +1058,48 @@ Qed.
 Lemma vblock_hwa w : lvl (subst_instance_valuation (abstract_ind_instance mdecl) w) s0 = lvl w s0.
 Proof. destruct vblock_parts as [? ? ? ? ? ? h]. rw -lvl_subst_instance. now rw h. Qed.
 
-Lemma vblock_hacc w j idecl k cdecl i d γ : G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
-  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
-  AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X γ d.(decl_type)) (vqAb w) (vqB w j k i γ) (vqG w j k i γ).
+(** The typed parameters: the [qGp] smallness plus membership of every
+    parameter whose type [ptyq] records. *)
+Definition vGp (w : valuation) (pv : list ZFSet) : SProp :=
+  qGp s0 w pv ∧ (forall q T, ptyq kn mdecl q = Some T -> forall γ', pushl pv junk q ∈ interp g0 w γ' T).
+
+Lemma pushl_add (l : list ZFSet) γ q : pushl l γ (#|l| + q) = γ q.
+Proof. induction l as [|a l IH] in γ, q |- *; cbn; [reflexivity|]. rewrite <- Nat.add_succ_r. exact (IH _ _). Qed.
+
+Lemma vbpar_eq w X pv bs i t :
+  (forall q T, ptyq kn mdecl q = Some T -> forall γ', pushl pv junk q ∈ interp g0 w γ' T) -> #|bs| = i ->
+  Qop g0 kn mdecl w X (pushl bs (pushl pv junk)) (bpar (ptyq kn mdecl) i t) ≡ Qop g0 kn mdecl w X (pushl bs (pushl pv junk)) t.
 Proof.
-  intros hw hj hk hi. destruct (fld_in mdecl j idecl k cdecl i d hj hk hi) as [ef hin].
+  intros hp hl. unfold Qop. apply bpar_sound. intros q T hT γ'.
+  rewrite <- hl, pushl_add.
+  lazymatch goal with |- _ ∈ interp (gV _ _ _ ?R) _ _ _ =>
+    refine (transpS (fun s => _ ∈ s) (sym (interp_genv_noocc (gV g0 kn mdecl R) g0 w T γ' kn (fun _ _ _ => eqS_refl _) (gV_gb_agree g0 kn mdecl R) _)) (hp q T hT γ')) end.
+  unfold ptyq in hT. destruct nth_error as [dq|]; [|discriminate]. destruct decl_body; [discriminate|].
+  destruct (wfm _ 0 _ && no_ind_occ kn _ && _) eqn:hb; [|discriminate]. injection hT as <-.
+  apply andb_prop in hb as [hb _]. apply andb_prop in hb as [_ hb]. exact hb.
+Qed.
+
+Lemma vblock_hacc w j idecl k cdecl i d pv bs : G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d -> vGp w pv -> #|bs| = i ->
+  AC.AccR (lvl w s0) (fun X => Qop g0 kn mdecl w X (pushl bs (pushl pv junk)) d.(decl_type)) (vqAb w)
+    (vqB w j k i (pushl bs (pushl pv junk))) (vqG w j k i (pushl bs (pushl pv junk))).
+Proof.
+  intros hw hj hk hi [_ hp] hl. destruct (fldb_in j idecl k cdecl i d hj hk hi) as [ef hin].
   unfold vqB, vqG. rw ef. destruct vblock_parts as [hf ? ? ? ? ? ?].
-  apply (acc_widen _ _ (yA w d.(decl_type))).
+  apply (acc_widen _ _ (yA w (bpar (ptyq kn mdecl) i d.(decl_type)))).
   - apply union_list_sub. apply in_map. exact hin.
-  - apply (tfield_acc w hw). exact (proj1 (forallb_forall _ _) hf _ hin).
+  - refine (AC.AccR_ext _ _ _ _ _ _ _ _ _ (fun _ => eqS_refl _) (fun _ _ => eqS_refl _)
+      (tfield_acc w hw _ _ (proj1 (forallb_forall _ _) hf _ hin))).
+    intros X. exact (vbpar_eq w X pv bs i _ hp hl).
 Qed.
 
 Lemma vblock_hfs w j idecl k cdecl i d X pv bs : G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
   nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
-  qGp s0 w pv -> #|bs| = i -> (forall b, In b bs -> b ∈ 𝕍 (lvl w s0)) -> AC.TSp (lvl w s0) X ->
+  vGp w pv -> #|bs| = i -> (forall b, In b bs -> b ∈ 𝕍 (lvl w s0)) -> AC.TSp (lvl w s0) X ->
   Qop g0 kn mdecl w X (pushl bs (pushl pv junk)) d.(decl_type) ∈ 𝕍 (lvl w s0).
 Proof.
-  intros hw hj hk hi hp _ hbs hX. destruct (fld_in mdecl j idecl k cdecl i d hj hk hi) as [_ hin].
+  intros hw hj hk hi [hp hpt] hl hbs hX. destruct (fldb_in j idecl k cdecl i d hj hk hi) as [_ hin].
+  refine (transpS (fun s => s ∈ _) (vbpar_eq w X pv bs i _ hpt hl) _).
   destruct vblock_parts as [hf ? ? ? ? ? ?].
   apply (tfield_small w hw); [exact (proj1 (forallb_forall _ _) hf _ hin)|exact hX|].
   apply pushl_small; [apply pushl_small; [intros; apply empty_in_univ|exact hp]|].
@@ -969,21 +1108,70 @@ Proof.
   - rw nth_overflow; [exact h|]. apply empty_in_univ.
 Qed.
 
-Lemma vblock_hGp_in R w pv : G w -> #|pv| = mdecl.(ind_npars) -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> qGp s0 w pv.
+Lemma sat_ass_nth g v E Δ q d : sat_ass g v E Δ -> nth_error Δ q = Some d -> d.(decl_body) = None ->
+  E q ∈ interp g v (fun n => E (S q + n)) d.(decl_type).
 Proof.
-  intros hw hl ht. destruct vblock_parts as [? ? ? hn hq hs ?].
-  refine (tsat_sortsg _ w s0 hs G psmallb (psmallb_sound R) hw _ hq junk pv (fun _ => empty_in_univ _) _ ht).
-  unfold ptel. rw List.length_rev. lia.
+  induction Δ as [|d0 Δ IH] in E, q |- *; intros h hq hb; [destruct q; discriminate|].
+  destruct q as [|q]; cbn in hq.
+  - injection hq as ->. destruct h as [_ h]. rewrite hb in h. exact h.
+  - destruct h as [h _]. exact (IH _ q h hq hb).
+Qed.
+
+Lemma ptyq_inv q T : ptyq kn mdecl q = Some T ->
+  exists d, nth_error mdecl.(ind_params) q = Some d /\ d.(decl_body) = None /\ d.(decl_type) = T /\
+    wfm (fun _ => true) 0 T /\ no_ind_occ kn T /\ T@[abstract_ind_instance mdecl] = T.
+Proof.
+  unfold ptyq. destruct nth_error as [d|]; [|discriminate]. destruct (decl_body d) eqn:hb; [discriminate|].
+  destruct (wfm _ 0 _ && _ && _) eqn:h; [|discriminate]. intros e. injection e as <-. exists d.
+  apply andb_prop in h as [h h3]. apply andb_prop in h as [h1 h2].
+  repeat split; try assumption. now apply eqb_eq.
+Qed.
+
+Lemma vblock_hGp_in R w pv : G w -> #|pv| = mdecl.(ind_npars) -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> vGp w pv.
+Proof.
+  intros hw hl ht. destruct vblock_parts as [? ? hpa hn hq hs ?]. split.
+  - refine (tsat_sortsg _ w s0 hs G psmallb (psmallb_sound R) hw _ hq junk pv (fun _ => empty_in_univ _) _ ht).
+    unfold ptel. rw List.length_rev. lia.
+  - intros q T hT γ'. destruct (ptyq_inv q T hT) as [d [hd [hb [<- [hwf [hno _]]]]]].
+    unfold ptel in ht. have hsa := tsat_sat_ass (gV g0 kn mdecl R) w mdecl.(ind_params) junk pv ht.
+    have hra : qass_tel (List.rev mdecl.(ind_params)).
+    { move: hpa. unfold qass_tel. now rewrite forallb_rev. }
+    rewrite (qtenv_ass (gV g0 kn mdecl R) w _ junk pv hra ltac:(rewrite List.length_rev; lia)) in hsa.
+    have hm := sat_ass_nth _ _ _ _ _ _ hsa hd hb.
+    refine (transpS (fun s => _ ∈ s) _ hm).
+    refine (trans (interp_closed _ w 0 _ _ γ' _ hwf (fun n h => ltac:(lia))) _).
+    exact (interp_genv_noocc (gV g0 kn mdecl R) g0 w _ γ' kn (fun _ _ _ => eqS_refl _) (gV_gb_agree g0 kn mdecl R) hno).
+Qed.
+
+Lemma vGp_v w w' pv : vagree w w' -> vGp w pv -> vGp w' pv.
+Proof.
+  intros h [hp ht]. split; [intros i; rw -(block_hinv s0 w w' h); exact (hp i)|].
+  intros q T hT γ'. refine (transpS (fun s => _ ∈ s) _ (ht q T hT γ')).
+  destruct (interp_agree_box g0 w w' T hg0 h) as [e]. exact (e γ').
+Qed.
+
+Lemma ptyq_wa w q T γ' : ptyq kn mdecl q = Some T ->
+  interp g0 (subst_instance_valuation (abstract_ind_instance mdecl) w) γ' T ≡ interp g0 w γ' T.
+Proof.
+  intros hT. destruct (ptyq_inv q T hT) as [d [_ [_ [_ [_ [_ he]]]]]].
+  refine (trans (sym (interp_subst_instance g0 w _ T γ' hg0)) _). rewrite he. exact (eqS_refl _).
+Qed.
+
+Lemma vGp_wa w pv : vGp (subst_instance_valuation (abstract_ind_instance mdecl) w) pv ↔ vGp w pv.
+Proof.
+  split; intros [hp ht]; split.
+  - intros i. rw -(vblock_hwa w). exact (hp i).
+  - intros q T hT γ'. exact (transpS (fun s => _ ∈ s) (ptyq_wa w q T γ' hT) (ht q T hT γ')).
+  - intros i. rw (vblock_hwa w). exact (hp i).
+  - intros q T hT γ'. exact (transpS (fun s => _ ∈ s) (sym (ptyq_wa w q T γ' hT)) (ht q T hT γ')).
 Qed.
 
 Theorem vblock_ctor_mono : ctor_mono_on g0 kn mdecl G.
 Proof.
   destruct vblock_parts as [? hbo hpa hn ? ? ?].
-  refine (qnested_ctor_mono g0 kn mdecl (qGp s0) G hGc (fun w => lvl w s0) vqAb vqAb_small vqB vqG (fun w j idecl k cdecl i d pv bs hw hj hk hi _ _ => vblock_hacc w j idecl k cdecl i d _ hw hj hk hi) vblock_hfs
+  refine (qnested_ctor_mono g0 kn mdecl vGp G hGc (fun w => lvl w s0) vqAb vqAb_small vqB vqG vblock_hacc vblock_hfs
     (fun j idecl h => proj1 (forallb_forall _ _) hbo _ (nth_error_In _ _ h)) hg0 (block_hinv s0) vblock_hwa
-    _ _ hpa hn vblock_hGp_in).
-  - intros w w' pv h hp i. rw -(block_hinv s0 w w' h). exact (hp i).
-  - intros w pv. split; intros hp i; [rw -(vblock_hwa w)|rw (vblock_hwa w)]; exact (hp i).
+    vGp_v vGp_wa hpa hn vblock_hGp_in).
 Qed.
 
 Theorem vblock_small w (hw : G w) j args :
@@ -991,11 +1179,9 @@ Theorem vblock_small w (hw : G w) j args :
     (block_lfp g0 kn mdecl (subst_instance_valuation (abstract_ind_instance mdecl) w)) j args ∈ 𝕍 (lvl w s0).
 Proof.
   destruct vblock_parts as [? hbo hpa hn ? ? ?].
-  refine (qnested_lfp_small g0 kn mdecl (qGp s0) G hGc (fun w => lvl w s0) vqAb vqAb_small vqB vqG (fun w j idecl k cdecl i d pv bs hw hj hk hi _ _ => vblock_hacc w j idecl k cdecl i d _ hw hj hk hi) vblock_hfs
+  refine (qnested_lfp_small g0 kn mdecl vGp G hGc (fun w => lvl w s0) vqAb vqAb_small vqB vqG vblock_hacc vblock_hfs
     (fun j idecl h => proj1 (forallb_forall _ _) hbo _ (nth_error_In _ _ h)) hg0 (block_hinv s0) vblock_hwa
-    _ _ hpa hn vblock_hGp_in w hw j args).
-  - intros w1 w' pv h hp i. rw -(block_hinv s0 w1 w' h). exact (hp i).
-  - intros w1 pv. split; intros hp i; [rw -(vblock_hwa w1)|rw (vblock_hwa w1)]; exact (hp i).
+    vGp_v vGp_wa hpa hn vblock_hGp_in w hw j args).
 Qed.
 End TB.
 
