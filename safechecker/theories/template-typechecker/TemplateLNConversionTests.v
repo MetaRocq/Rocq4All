@@ -2515,6 +2515,19 @@ Module RefLeaves := TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.
 Module KConv := TemplateLNKernelConversion.
 Module NS := TemplateLNNatShortcut.TemplateLNNatShortcut.
 
+Example schedule_matching_relations :
+  let relation n xs := Ast.tApp (Ast.tInd (mkInd global_key n) []) xs in
+  let left := relation 0 [ty; identity; ty] in
+  let right := relation 0 [ty; ty; identity] in
+  KTyping.matching_relation left right = true /\
+  KTyping.matching_relation left (relation 1 [ty; ty; identity]) = false /\
+  KTyping.matching_relation left (relation 0 [ty; identity]) = false /\
+  KTyping.matching_relation (relation 0 [ty; ty]) right = false /\
+  KTyping.compare_local_types [] template_exact_universes
+    (RefLeaves.ln_only (fun _ _ _ => false)) []
+    (KFull.read 0 left) (KFull.read 0 right) = false.
+Proof. repeat split; reflexivity. Qed.
+
 Example compare_types_with_local_function :
   let policy := RefLeaves.ln_only (fun _ _ _ => false) in
   let fn := TemplateBasicAst.mkdecl label (Some identity) (Ast.tProd label ty ty) in

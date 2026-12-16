@@ -138,14 +138,27 @@ Fixpoint compare_type_arguments (depth : nat) (Γ : Ast.Env.context) (t u : Ast.
       leaf Γ t u
   end.
 
+(** A relation applied to a carrier and two operands often differs only
+    in the instance projections inside the operands. In an algebraic
+    context, try the bounded argument comparison before expanding the
+    relation. The head and arity test only schedules the comparison. *)
+Definition matching_relation (t u : Ast.term) :=
+  match t, u with
+  | Ast.tApp (Ast.tInd i _) [_; _; _], Ast.tApp (Ast.tInd j _) [_; _; _] =>
+      ReflectEq.eqb i j
+  | _, _ => false
+  end.
+
 Definition compare_local_types (locals : K.context) (actual expected : K.term) :=
   match unfolds with
   | R.ln_only _ =>
-      local_function locals &&
+      let relation := matching_relation (K.syntax actual) (K.syntax expected) &&
+        TemplateLNNatShortcut.TemplateLNNatShortcut.algebraic_context locals in
+      (relation || local_function locals) &&
       let t := K.close (length locals) actual in
       let u := K.close (length locals) expected in
       negb (TemplateSyntaxEquality.eqb_template_term t u) &&
-      compare_type_arguments 6 (K.close_context locals) t u
+      compare_type_arguments (if relation then 0 else 6) (K.close_context locals) t u
   | _ => false
   end.
 
