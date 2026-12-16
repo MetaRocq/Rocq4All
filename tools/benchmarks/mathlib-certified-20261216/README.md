@@ -106,3 +106,30 @@ The two most frequent leaf symbols in each of these three checks were
 `Hashtbl.find_opt` and `caml_page_table_lookup`. On the timed-out theorem
 they accounted for 555 and 539 of 5,996 samples respectively. The samples
 do not identify the calling cache or establish the cause of the gap.
+
+## Certified replay after the diameter fix
+
+With the checker change in `802c480a5`, the certified replay on CPU 26
+accepted all 59,567 declarations in the same prefix in **19m15.11s**.
+The order matched the start-name digest above. Declaration 59,567 took
+**1.581060 s**. The slowest completed check was 47.699 s at position
+27,260. The same 60-second watchdog applied throughout. This result
+covers the prefix only. The full December export has 854,416 declarations.
+
+An isolated trace of the original checker stalled comparing two
+inequalities over `ENNReal`. Expanding the matching `Metric.ediam`
+calls exposed a supremum over pairs of points in the same set. The trace
+recorded more than 112,000 comparisons of two `Membership.mem` calls.
+Disabling speculative arithmetic comparisons still hit the timeout.
+
+The fast worker tries argument comparison before unfolding ordinary
+matching constant applications in `lazy_delta` (see `62961b9e5` on
+`work/cslib-fast-checker`). The Rocq change applies this strategy to
+matching `Metric.ediam` calls through the existing checked congruence
+procedure. The selector cannot establish equality by itself. The usual
+context and operand checks still apply. The conversion regression suite
+covers matching calls, a different head and a missing application on
+either side. The pipeline and worker-equation tests passed.
+
+The tested checker SHA-256 was
+`f65c1a913cf10e43f548d09fa649010965d5ceee93f5719e8a3c23eee1a011d1`.
