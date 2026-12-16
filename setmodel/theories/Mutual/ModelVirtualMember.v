@@ -409,4 +409,40 @@ Qed.
 
 End VInst.
 
+(** ** A field and its virtual-member transform (run 286, T1 step c, field level)
+
+    The constructor field [T] of the block [md], interpreted with the family
+    [X] and its parameter [p1] read as the graph [Fg], equals its transform
+    [vfld T] in [vmd], interpreted with [X'] and the parameter read as [D],
+    as soon as [X'] agrees with [X] on the block member (shifting the
+    parameter slot to [D]) and with the fibres of [Fg] on [virtP]. *)
+Section VField.
+Context (g0 : genv) (kn : kername) (p1 : nat) (md : mutual_inductive_body) (b : one_inductive_body)
+  (hb : md.(ind_bodies) = [b]) (w : valuation) (X X' : ZFSet -> ZFSet) (Fg D : ZFSet).
+
+Let PT := vptype p1 md.
+Let gA := gV g0 kn md (RX X).
+Let gB := gV g0 kn (vmd kn p1 md) (RX X').
+
+Context (hX : forall l, nth p1 l ∅ ≡ Fg -> X (AC.fcode 0 l) ≡ X' (AC.fcode 0 (setq p1 D l)))
+  (hXF : forall l, X' (AC.fcode 1 l) ≡ appN Fg l)
+  (hFb : forall l, appN Fg l ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1)
+  (hcl : forall A γ1 γ2, In A (map (fun '(_, _, A) => A) (vdoms PT)) -> interp gB w γ1 A ≡ interp gB w γ2 A)
+  (hns : Sort.is_propositional (vsort md) = false)
+  (hFg : forall γ', Fg ≡ lamN (map (fun '(_, _, A) => interp gB w γ' A) (vdoms PT)) (fun l => X' (AC.fcode 1 l))).
+
+Lemma vfld_sim k γ γ' T : Rk (k - S p1) Fg D 0 γ γ' ->
+  vsafe kn p1 #|vdoms PT| (k - S p1) 0 T ->
+  interp gA w γ T ≡ interp gB w γ' (vfld kn p1 md k T).
+Proof.
+  intros hR hs. unfold vfld. fold PT.
+  refine (vt_sim kn p1 (vlamp kn md PT) #|vdoms PT| (k - S p1) gA gB w Fg D (fun _ _ _ => eqS_refl _) _ (fun _ _ _ _ _ => eqS_refl _)
+    _ _ _ 0 γ γ' T hR hs).
+  - exact (genv_agree_trans _ _ _ _ (gV_gb_agree g0 kn md (RX X)) (genv_agree_sym _ _ _ (gV_gb_agree g0 kn (vmd kn p1 md) (RX X')))).
+  - intros u l h. exact (vinst_self g0 kn p1 md b hb w X X' Fg D hX u l h).
+  - intros γ'0. exact (vinst_bare g0 kn p1 md w X' Fg γ'0 PT hcl hns (hFg γ'0) (fun l => transpS (fun s => s ⊂ _) (sym (hXF l)) (hFb l))).
+  - intros γ'0 args hl. exact (vinst_full g0 kn p1 md w X' Fg γ'0 args PT hl hXF hFb).
+Qed.
+End VField.
+
 End ModelVirtualMember.
