@@ -32,17 +32,18 @@ Theorem nested_declaration_model {cf : checker_flags}
  nested_binders_typed (arities_env Σ target md) [] params ->
  Alli (nested_body_check Σ source target md #|originals| params) 0 (originals ++ copies) ->
  nested_views_sorts_uniform (originals ++ copies) = true ->
+ ind_rec_args_independent target md = true ->
  supported_declb target md = true -> plain_declb target md = true ->
  wf (mk_global_env univs ((target, InductiveDecl md) :: rest) retro) ×
  env_model (mk_global_env univs ((target, InductiveDecl md) :: rest) retro).
 Proof.
- intros base Σ md wellformed model fresh universes_wf valid typed staged bodies uniform supported plain.
+ intros base Σ md wellformed model fresh universes_wf valid typed staged bodies uniform independent supported plain.
  pose proof (nested_declaration_block_checked Σ source target universes params originals copies
-   valid typed staged bodies uniform) as checked.
+   valid typed staged bodies uniform independent) as checked.
  apply supported_declb_spec in supported. apply plain_declb_spec in plain.
  split.
  - exact (nested_declaration_environment_checked univs retro rest source target universes params originals copies
-     wellformed fresh universes_wf valid typed staged bodies uniform).
+     wellformed fresh universes_wf valid typed staged bodies uniform independent).
  - apply (env_model_cons univs retro target (InductiveDecl md) rest base wellformed eq_refl fresh model).
    split; [exact supported|].
    exact (block_ok_of univs retro target md rest wellformed fresh model universes_wf checked supported plain).

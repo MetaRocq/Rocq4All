@@ -37,7 +37,7 @@ Theorem mutual_box_model :
 Proof.
  apply (nested_declaration_model univs retro rest nm_source nmb_target Monomorphic_ctx [] [nmb_main] [nmb_copy]
    wellformed modeled fresh legal);
- [repeat constructor|constructor; constructor|constructor; constructor|apply nmb_bodies_checked|reflexivity|reflexivity|reflexivity].
+ [repeat constructor|constructor; constructor|constructor; constructor|apply nmb_bodies_checked|reflexivity|reflexivity|reflexivity|reflexivity].
 Qed.
 End Build.
 Section Completed.

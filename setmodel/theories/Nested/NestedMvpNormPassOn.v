@@ -80,7 +80,10 @@ Definition mvp_norm_block_g (md : mutual_inductive_body) : option mutual_inducti
                   ind_npars_rec := md.(ind_npars_rec); ind_params := md.(ind_params);
                   ind_bodies := bs'; ind_universes := md.(ind_universes);
                   ind_variance := md.(ind_variance) |} in
+    (* The last test re-checks the kernel rule [onRecArgsIndependent] on the
+       normalized block: the reducer is not proved to preserve it. *)
     if forallb SupportedNestedSpec.is_assumption md.(ind_params) && pcuic_inductive_variance_ok kn md'
+       && ind_rec_args_independent kn md'
     then Some md' else None
   | None => None
   end.
@@ -149,7 +152,15 @@ Lemma mvp_norm_block_g_inv nfl lk ncs kn md md' : mvp_norm_block_g nfl lk ncs kn
 Proof.
   unfold mvp_norm_block_g. destruct (mvp_omapi _ 0 (ind_bodies md)) as [bs'|] eqn:hb; [|discriminate].
   match goal with |- (if ?c then _ else _) = _ -> _ => destruct c eqn:hc; [|discriminate] end.
-  intros [= <-]. move/andP: hc => [hpa hv]. cbn. now repeat split.
+  intros [= <-]. move/andP: hc => [/andP [hpa hv] _]. cbn. now repeat split.
+Qed.
+
+Lemma mvp_norm_block_g_rec_args nfl lk ncs kn md md' : mvp_norm_block_g nfl lk ncs kn md = Some md' ->
+  ind_rec_args_independent kn md' = true.
+Proof.
+  unfold mvp_norm_block_g. destruct (mvp_omapi _ 0 (ind_bodies md)) as [bs'|] eqn:hb; [|discriminate].
+  match goal with |- (if ?c then _ else _) = _ -> _ => destruct c eqn:hc; [|discriminate] end.
+  intros [= <-]. move/andP: hc => [_ hra]. exact hra.
 Qed.
 
 Lemma mvp_norm_g_arities nfl lk ncs kn md md' : mvp_norm_block_g nfl lk ncs kn md = Some md' ->
@@ -263,6 +274,7 @@ Proof.
   - exact (eq_trans (eq_sym (ind_sorts_uniform_arities_decl _))
       (eq_trans (f_equal ind_sorts_uniform har)
         (eq_trans (ind_sorts_uniform_arities_decl _) (onSortsUniform oi)))).
+  - exact (mvp_norm_block_g_rec_args nfl _ _ _ _ _ h).
   - right. exact tt.
 Qed.
 (** ** The field conversions, in the environment of the normalized block

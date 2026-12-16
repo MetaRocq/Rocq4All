@@ -17,7 +17,7 @@ From Stdlib Require Import ssreflect ssrbool Lia.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICTyping PCUICPositivityDefault.
-From MetaRocq.SetModel Require Import NestedMvpNormPass.
+From MetaRocq.SetModel Require Import NestedMvpNormPass NestedRecArgsIndependent.
 Set Default Goal Selector "!".
 
 (** [mvp_zeta_term acc Γ t]: [t] lives under [acc ,,, Γ] ([acc] innermost);
@@ -377,4 +377,19 @@ Proof.
   destruct (mvp_zeta_block_inv _ _ _ hz) as (_ & _ & _ & _ & _ & _ & _ & _ & ho).
   intros h. destruct (mvp_omapi_nth_rev _ _ _ _ ho _ _ h) as [b0 [hb0 hz0]].
   exists b0. split; [exact hb0|]. destruct (mvp_zeta_body_inv _ _ _ _ _ hz0) as (_ & _ & ->). reflexivity.
+Qed.
+
+(** The zeta pass preserves the kernel rule [onRecArgsIndependent]: the
+    let-in fields of a block satisfying the rule are block-free. *)
+Lemma mvp_zeta_rec_args kn md md' : mvp_zeta_block kn md = Some md' ->
+  ind_rec_args_independent kn md = true -> ind_rec_args_independent kn md' = true.
+Proof.
+  intros h hi. destruct (mvp_zeta_block_inv _ _ _ h) as (_ & _ & _ & _ & _ & _ & _ & _ & e7).
+  apply ind_rec_args_independent_spec. intros b' c' hb' hc'.
+  apply In_nth_error in hb' as [i hb'].
+  destruct (mvp_omapi_nth_rev _ _ _ _ e7 _ _ hb') as [b [hb hbb]]. cbn in hbb.
+  destruct (mvp_zeta_body_inv _ _ _ _ _ hbb) as (_ & _ & ->). cbn in hc'.
+  apply in_map_iff in hc' as [c [<- hc]]. cbn.
+  apply ctx_rec_args_independent_smash.
+  exact (proj1 (ind_rec_args_independent_spec kn md) hi b c (nth_error_In _ _ hb) hc).
 Qed.

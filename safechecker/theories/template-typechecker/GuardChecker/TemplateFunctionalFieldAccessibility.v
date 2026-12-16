@@ -218,6 +218,7 @@ Proof.
   - reflexivity.
   - constructor.
   - exact (bodies_sorts_uniform_singleton _).
+  - reflexivity.
   - right. constructor; [|constructor]. constructor; [|constructor].
   apply cpc_outer_product; [apply cpa_closed; reflexivity|apply cpc_outer_conclusion; constructor].
 Qed.

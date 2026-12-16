@@ -14,6 +14,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICPositivityDefault.
 From MetaRocq.SetModel Require Import NestedMvpNonUniform.
+From MetaRocq.SetModel Require ModelNestedUniformCandidates NestedRecArgsIndependent.
 Set Default Goal Selector "!".
 Import PCUICEnvironment.
 
@@ -228,5 +229,9 @@ Proof.
   - exact (mvp_np_pos Σ kn md).
   - exact hprojs.
   - exact hsorts.
+  - apply NestedRecArgsIndependent.decl_nonrec_firstn.
+    apply NestedRecArgsIndependent.test_context_decl_nonrec.
+    exact (ModelNestedUniformCandidates.typing_context_fresh_absent_nostab (Σ := Σ) kn
+      md.(ind_params) wfΣ0 fkn (onParams onI)).
 Qed.
 End OnInd.

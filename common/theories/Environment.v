@@ -1629,6 +1629,115 @@ Proof. decide equality. Defined.
     apply bodies_sorts_uniform_map. reflexivity.
   Qed.
 
+  (** ** Independence of the recursive arguments of a constructor
+
+      A recursive argument of a constructor of the block [kn] is an
+      assumption whose type mentions the block.  The rule has two parts:
+      no [let] of a constructor has a body mentioning the block, and no
+      later argument (type or [let] body) mentions the variable of an
+      earlier recursive argument.  Both tests are syntactic, on the
+      computational skeleton ([no_ind_occ], [noccur_plain]); the result
+      indices of the constructor are not constrained. *)
+  Definition decl_is_rec_arg (kn : kername) (d : context_decl) : bool :=
+    match d.(decl_body) with
+    | None => negb (no_ind_occ kn d.(decl_type))
+    | Some _ => false
+    end.
+
+  Definition decl_noccur_var (i : nat) (d : context_decl) : bool :=
+    noccur_plain i 1 d.(decl_type) && option_default (noccur_plain i 1) d.(decl_body) true.
+
+  (** [d] lives under [Γ]; the head of [Γ] is the variable [i] of [d]. *)
+  Fixpoint rec_vars_absent (kn : kername) (i : nat) (Γ : context) (d : context_decl) : bool :=
+    match Γ with
+    | [] => true
+    | e :: Γ =>
+      (if decl_is_rec_arg kn e then decl_noccur_var i d else true) && rec_vars_absent kn (S i) Γ d
+    end.
+
+  Fixpoint ctx_rec_args_independent (kn : kername) (Γ : context) : bool :=
+    match Γ with
+    | [] => true
+    | d :: Γ =>
+      option_default (no_ind_occ kn) d.(decl_body) true && rec_vars_absent kn 0 Γ d
+      && ctx_rec_args_independent kn Γ
+    end.
+
+  Definition ind_rec_args_independent (kn : kername) (mdecl : mutual_inductive_body) : bool :=
+    forallb (fun idecl =>
+      forallb (fun cdecl => ctx_rec_args_independent kn cdecl.(cstr_args)) idecl.(ind_ctors))
+      mdecl.(ind_bodies).
+
+  Lemma rec_vars_absent_nth kn i Γ d :
+    rec_vars_absent kn i Γ d = true ->
+    forall j e, nth_error Γ j = Some e -> decl_is_rec_arg kn e = true ->
+    decl_noccur_var (i + j) d = true.
+  Proof.
+    induction Γ as [|e' Γ IH] in i |- *; intros h j e hj he; [destruct j; discriminate|].
+    cbn in h. apply andb_true_iff in h as [h1 h2].
+    destruct j as [|j]; cbn in hj.
+    - injection hj as ->. rw he in h1. now rw Nat.add_0_r.
+    - rw -Nat.add_succ_comm. exact (IH _ h2 _ _ hj he).
+  Qed.
+
+  Lemma rec_vars_absent_of_nth kn i Γ d :
+    (forall j e, nth_error Γ j = Some e -> decl_is_rec_arg kn e = true ->
+      decl_noccur_var (i + j) d = true) ->
+    rec_vars_absent kn i Γ d = true.
+  Proof.
+    induction Γ as [|e' Γ IH] in i |- *; intros h; [reflexivity|]. cbn.
+    apply andb_true_iff. split.
+    - destruct (decl_is_rec_arg kn e') eqn:he; [|reflexivity].
+      pose proof (h 0 e' eq_refl he) as h0. now rw Nat.add_0_r in h0.
+    - apply IH. intros j e hj he. rw Nat.add_succ_comm. exact (h (S j) e hj he).
+  Qed.
+
+  Lemma ctx_rec_args_independent_nth kn Γ :
+    ctx_rec_args_independent kn Γ = true ->
+    forall p d, nth_error Γ p = Some d ->
+    option_default (no_ind_occ kn) d.(decl_body) true = true /\
+    rec_vars_absent kn 0 (skipn (S p) Γ) d = true.
+  Proof.
+    induction Γ as [|d' Γ IH]; intros h p d hp; [destruct p; discriminate|].
+    cbn in h. apply andb_true_iff in h as [h h3]. apply andb_true_iff in h as [h1 h2].
+    destruct p as [|p]; cbn in hp.
+    - injection hp as ->. split; assumption.
+    - exact (IH h3 p d hp).
+  Qed.
+
+  Lemma ctx_rec_args_independent_of_nth kn Γ :
+    (forall p d, nth_error Γ p = Some d ->
+      option_default (no_ind_occ kn) d.(decl_body) true = true /\
+      rec_vars_absent kn 0 (skipn (S p) Γ) d = true) ->
+    ctx_rec_args_independent kn Γ = true.
+  Proof.
+    induction Γ as [|d' Γ IH]; intros h; [reflexivity|]. cbn.
+    destruct (h 0 d' eq_refl) as [h1 h2]. cbn in h2.
+    apply andb_true_iff. split; [apply andb_true_iff; split; assumption|].
+    apply IH. intros p d hp. exact (h (S p) d hp).
+  Qed.
+
+  Lemma ind_rec_args_independent_spec kn mdecl :
+    ind_rec_args_independent kn mdecl = true <->
+    (forall idecl cdecl, In idecl mdecl.(ind_bodies) -> In cdecl idecl.(ind_ctors) ->
+      ctx_rec_args_independent kn cdecl.(cstr_args) = true).
+  Proof.
+    unfold ind_rec_args_independent. split.
+    - intros h idecl cdecl hi hc.
+      pose proof (proj1 (forallb_forall _ _) h idecl hi) as h'.
+      exact (proj1 (forallb_forall _ _) h' cdecl hc).
+    - intros h. apply forallb_forall. intros idecl hi.
+      apply forallb_forall. intros cdecl hc. exact (h idecl cdecl hi hc).
+  Qed.
+
+  (** The arities stage has no constructor. *)
+  Lemma ind_rec_args_independent_arities_decl kn mdecl :
+    ind_rec_args_independent kn (arities_decl mdecl) = true.
+  Proof.
+    apply ind_rec_args_independent_spec. intros idecl cdecl hi hc. cbn in hi.
+    apply in_map_iff in hi as [b [<- _]]. destruct hc.
+  Qed.
+
   (** The environment a constructor of the block [kn] is typed in: [Σ] with the
       block's arities declared under that name, and the same universe
       declaration, since the constructor's type is stored at the block's

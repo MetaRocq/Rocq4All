@@ -2347,6 +2347,10 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
         (** A block does not mix propositional bodies (in [Prop] or [SProp])
             with non-propositional ones (in [Type]). *)
         onSortsUniform : ind_sorts_uniform mdecl = true;
+        (** No constructor [let] has a body mentioning the block, and no
+            constructor argument mentions the variable of an earlier
+            recursive argument ([ind_rec_args_independent]). *)
+        onRecArgsIndependent : ind_rec_args_independent mind mdecl = true;
         (** The temporary arities view is installed before checking constructors. *)
         on_inductive_positive : (arities_decl mdecl = mdecl) +
           positive_inductive Σ mind mdecl;
@@ -2559,6 +2563,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
   Arguments onNparsRec {_ _ Σ mind mdecl}.
   Arguments onVariance {_ _ Σ mind mdecl}.
   Arguments onSortsUniform {_ _ Σ mind mdecl}.
+  Arguments onRecArgsIndependent {_ _ Σ mind mdecl}.
   Arguments on_inductive_positive {_ _ Σ mind mdecl}.
 
 
@@ -2934,7 +2939,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
       + exact (conj (Xname _ _ (proj1 hn) _ hq)
           (conj (Xname _ _ (proj1 (proj2 hn)) _ hm) (Xeq _ (proj2 (proj2 hn)) _ he))).
       + exact (conj (Xname _ _ (proj1 hn) _ hq) (Xname _ _ (proj2 hn) _ hm)).
-    - revert Xv.  intros [onI onP onNP onV onNR onSU positive].
+    - revert Xv.  intros [onI onP onNP onV onNR onSU onRA positive].
       assert (onPos : (arities_decl m = m) + positive_inductive Σ' kn m).
       { destruct positive as [stage|positive]; [now left|right; now apply Xpos]. }
       constructor; auto.
@@ -3011,7 +3016,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
     @on_global_decl _ P Σ kn (InductiveDecl mdecl) ->
     @on_global_decl _ Q Σ kn (InductiveDecl (arities_decl mdecl)).
   Proof.
-    intros XP [onI onP onNP onV onNR onSU _]. constructor; cbn.
+    intros XP [onI onP onNP onV onNR onSU onRA _]. constructor; cbn.
     - apply Alli_map_gen. eapply Alli_impl; tea => n idecl X.
       refine {| ind_cunivs := [] |}.
       + exact X.(ind_arity_eq).
@@ -3028,6 +3033,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
     - exact (inductive_variance_ok_arities_decl _ _ onV).
     - exact onNR.
     - rw -onSU. apply ind_sorts_uniform_arities_decl.
+    - apply ind_rec_args_independent_arities_decl.
     - left. apply arities_decl_idempotent.
   Qed.
 
@@ -3074,7 +3080,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
     on_global_decl (pc:=pc) P Σ kn d -> on_global_decl (pc:=pc') P Σ kn d.
   Proof.
     intros link valid. destruct d; [exact valid|].
-    destruct valid as [bodies params npars variance nrec uniform positive].
+    destruct valid as [bodies params npars variance nrec uniform independent positive].
     constructor; try assumption.
     destruct positive as [staged|positive]; [now left|right; now apply link].
   Qed.

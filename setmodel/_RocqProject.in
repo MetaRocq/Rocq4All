@@ -255,6 +255,7 @@ theories/Nested/NestedMvpUpInd.v
 theories/Nested/NestedMvpNorm.v
 theories/Nested/NestedMvpInferX.v
 theories/Nested/NestedMvpNormPass.v
+theories/Nested/NestedRecArgsIndependent.v
 theories/Nested/NestedMvpZeta.v
 theories/Nested/NestedMvpZetaTyping.v
 theories/Nested/NestedMvpStripPass.v

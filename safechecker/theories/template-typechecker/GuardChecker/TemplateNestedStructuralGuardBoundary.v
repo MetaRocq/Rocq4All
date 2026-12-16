@@ -149,6 +149,7 @@ Proof.
   - reflexivity.
   - constructor.
   - exact (bodies_sorts_uniform_singleton _).
+  - reflexivity.
   - right. constructor; constructor.
 Qed.
 

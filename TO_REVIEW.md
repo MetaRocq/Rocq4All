@@ -16914,3 +16914,170 @@ the copies, so it and the lemmas after it (`mvp_born_g_copies_valid`,
 Tests. `pipeline/Inputs.v` registers `mixed_sorts_mutual` (a block with one
 body in `Type` and one in `Prop`, expected `REJECT`) and its all-`Type` twin
 `uniform_sorts_mutual` (expected `ACCEPT`).
+
+## Kernel rule: no dependency on a recursive constructor argument
+
+Spec change, second of two. The well-formedness of a mutual inductive block
+(`on_inductive` in `common/theories/EnvironmentTyping.v`) now also forbids,
+in every constructor of the block and at every sort:
+
+- (a) a let among the constructor arguments whose body mentions the block;
+- (b) a later argument, in its type or in its let body, mentioning the
+  variable of an earlier recursive argument. A recursive argument is an
+  assumption whose type mentions the block.
+
+The indices of the conclusion are not constrained: `vcons : forall n, vec n
+-> vec (S n)` and `Acc_intro` are unaffected, and a constructor may still
+return `T (f x)` for a recursive argument `x`.
+
+Definitions, in the functor of `common/theories/Environment.v`, next to
+`ind_sorts_uniform`. Constructor arguments are stored innermost first, so
+the tail of the list holds the earlier arguments:
+
+```coq
+Definition decl_is_rec_arg (kn : kername) (d : context_decl) : bool :=
+  match d.(decl_body) with
+  | None => negb (no_ind_occ kn d.(decl_type))
+  | Some _ => false
+  end.
+
+Definition decl_noccur_var (i : nat) (d : context_decl) : bool :=
+  noccur_plain i 1 d.(decl_type) && option_default (noccur_plain i 1) d.(decl_body) true.
+
+Fixpoint rec_vars_absent (kn : kername) (i : nat) (Γ : context) (d : context_decl) : bool :=
+  match Γ with
+  | [] => true
+  | e :: Γ => (if decl_is_rec_arg kn e then decl_noccur_var i d else true)
+              && rec_vars_absent kn (S i) Γ d
+  end.
+
+Fixpoint ctx_rec_args_independent (kn : kername) (Γ : context) : bool :=
+  match Γ with
+  | [] => true
+  | d :: Γ => option_default (no_ind_occ kn) d.(decl_body) true
+              && rec_vars_absent kn 0 Γ d && ctx_rec_args_independent kn Γ
+  end.
+
+Definition ind_rec_args_independent (kn : kername) (mdecl : mutual_inductive_body) : bool :=
+  forallb (fun idecl => forallb (fun cdecl => ctx_rec_args_independent kn cdecl.(cstr_args))
+    idecl.(ind_ctors)) mdecl.(ind_bodies).
+```
+
+The new field of `on_inductive`, after `onSortsUniform`:
+
+```coq
+onRecArgsIndependent : ind_rec_args_independent mind mdecl = true;
+```
+
+Points to review.
+
+The test is syntactic. It uses `no_ind_occ` and `noccur_plain`, the two
+occurrence tests of the `Term` interface that ignore the annotations of
+PCUIC terms, so that the Template checker can decide it on the raw
+declaration. It is not taken up to reduction. A field such as
+`(fun _ : T => nat) t`, where `t` is an earlier recursive argument, is
+therefore now REJECTED although its type does not really depend on `t` (Lean
+accepts such a field after reduction). Likewise a constructor let whose body
+mentions the block, for instance `let X := T in nat -> T` in a constructor of `T`, is now
+REJECTED even when the let is otherwise harmless. Nothing of the kind occurs
+in the 38 regression inputs or in the Lean fixtures: their verdicts are
+unchanged.
+
+Two existing tests flipped (user decision). The tests `positivity_cache` and
+`nested_positivity_cache` of `pipeline/Inputs.v` were positive (expected
+`ACCEPT`) and are now expected `REJECT`. Their constructor has a field
+`f : forall X, let unused := I in Type` followed by a field `value : f A`.
+The type of `f` mentions the block `I` syntactically (inside an unused let),
+so `f` counts as a recursive argument, and `value` mentions its variable.
+The checker built before this rule accepts both.
+
+Template side. `template/translation/PCUICToTemplateRecArgs.v` (new file)
+defines the decision `template_rec_args_independentb kn raw` on the Template
+declaration, where the block is named by arity variables as well as by name
+(`template_no_block_occ`), and proves
+
+```coq
+Theorem template_rec_args_independentb_trans kn md raw :
+  trans_minductive_body kn md = Some raw ->
+  template_rec_args_independentb kn raw = ind_rec_args_independent kn md.
+```
+
+Checkers. The three executable inductive checkers test
+`template_rec_args_independentb` on the finished block, right after the
+variance test: `direct_inductive` (`TemplateDirectInductive.v`), the
+locally nameless checker (`TemplateLNInductiveArities.v`) and the nested
+checker (`TemplateNestedPositivityLinks.v`). Their soundness proofs get the
+field from the test, their completeness proofs get the test from the field;
+the statements of the public soundness and completeness theorems are
+unchanged. Two internal lemmas take one more hypothesis:
+`direct_finished_block_correct` (`independent : ind_rec_args_independent kn
+(direct_source_finished_block md bodies) = true`) and
+`nested_checked_bodies_formation` (`independent :
+template_rec_args_independentb kn (direct_finished_block signature bodies) =
+true`). The arities stage builds blocks without constructors, where the
+field holds trivially (`ind_rec_args_independent_arities_decl`).
+
+Set model. New file `setmodel/theories/Nested/NestedRecArgsIndependent.v`
+with the transport lemmas. What is PROVED:
+
+- zeta pass (`mvp_zeta_rec_args`): `smash_context` keeps the rule, thanks to
+  clause (a) (`ctx_rec_args_independent_smash`);
+- strip pass (`mvp_strip_rec_args`): both tests look through `tUp`;
+- parameter move (`np_on_inductive`): the moved parameters are appended as
+  outermost fields and do not mention the fresh block; the section of
+  `np_on_inductive` takes the new hypothesis `forallb (decl_nonrec kn) gs =
+  true`, which its only caller `np_on_inductive_chk` proves from the typing
+  of the parameters (its statement is unchanged);
+- compiled target: `rec_args_ok_independent` shows that the model condition
+  `rec_args_ok` together with block-free lets implies the kernel rule on a
+  constructor context, so `nested_mvp_itargetb` implies the field
+  (`nested_mvp_itargetb_rec_args`), and the finite target satisfies it
+  (`finite_target_rec_args`).
+
+The converse direction is NOT stated and is not provable: `rec_args_ok` uses
+`noccur_between`, which also inspects annotations, while the kernel rule uses
+the annotation-free `noccur_plain`. So `rel_block` still carries its own
+`rec_args_ok` conjunct, and `supported_decl` is unchanged.
+
+Decidable gates narrowed (a test instead of a proof). Three gates now test
+`ind_rec_args_independent kn md'` on their output block, next to the
+variance test they already repeat:
+
+- `mvp_norm_block` (`NestedMvpNormPass.v`) and `mvp_norm_block_g`
+  (`NestedMvpNormPassOn.v`): the certified reducer `mvp_nred` is only proved
+  to preserve conversion. Preservation of the two occurrence tests would
+  need a freshness lemma for unfolded constants and fails syntactically for
+  the eta step, which moves annotation content into an inspected position.
+- `mvp_k_keptb` (`Pipeline/NestedMvpMutualizeKCheck.v`), the check of a
+  renamed block: preservation under `mvp_rename_mib` would need injectivity
+  facts about the renaming at the block name that are not available there.
+
+These tests only narrow what the model accepts; every theorem stated with
+these gates keeps its statement.
+
+Statements with a new premise. `nested_declaration_block_checked`,
+`nested_declaration_environment_checked` (`NestedMutualChecking.v`),
+`nested_declaration_environment_checked_unstaged` (`NestedStagedTyping.v`),
+`nested_declaration_model` (`ModelNestedMutualRealization.v`) and
+`nested_compiled_target_on_inductive` (`NestedSupportedTarget.v`) take the
+premise `ind_rec_args_independent target md = true` on the declared block,
+after the uniformity premise of the previous section. The theorems stated
+with `nested_mvp_itargetb` are unchanged.
+
+Tests. `pipeline/Inputs.v` registers four inputs. Verdicts of the checker
+built before the rule are given for comparison.
+- `rec_arg_beta_dependent`: a field `(fun _ : I => nat) t` after a recursive
+  argument `t`. Expected `REJECT`; accepted before. This is the test that
+  shows clause (b).
+- `rec_arg_let_block`: a constructor `let T := I in nat -> I`. Expected
+  `REJECT`; accepted before. It shows clause (a).
+- `rec_arg_dependent`: a field `t = t` after a recursive argument `t`.
+  Expected `REJECT`, but it was ALREADY rejected before the rule, by another
+  check, so it does not show the rule by itself.
+- `rec_arg_independent`: dependency on a non-recursive argument only.
+  Expected `ACCEPT`, as before.
+
+Summary of the narrowed gates, stated plainly: `mvp_norm_block`,
+`mvp_norm_block_g` and `mvp_k_keptb` each got an executable test of the rule
+instead of a preservation proof. `mvp_k_keptb` is the third one, for the
+renaming pass.

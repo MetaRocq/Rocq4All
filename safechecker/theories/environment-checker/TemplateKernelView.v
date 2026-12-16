@@ -53,7 +53,7 @@ From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDire
 From MetaRocq.PCUIC Require Import PCUICEnvUniverses.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateVariance.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateVariance PCUICToTemplateRecArgs.
 From MetaRocq.SafeChecker Require Import TemplateDeclarationUniformity.
 Set Default Goal Selector "!".
 
@@ -359,6 +359,7 @@ Proof.
   apply kernel_arities_inv in hsignature as [-> hok].
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
   destruct (template_variance_okb _); [|kernel_none].
+  destruct (template_rec_args_independentb _ _); [|kernel_none].
   apply kernel_ret_inv in h. injection h as <-.
   apply (kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _) in hbodies as ->. split; [reflexivity|exact hok].
 Qed.

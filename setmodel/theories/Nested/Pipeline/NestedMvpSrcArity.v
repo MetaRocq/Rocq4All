@@ -395,6 +395,7 @@ Proof.
   - reflexivity.
   - exact (onNparsRec onI).
   - exact (mvp_src_sorts_uniform wfΣt).
+  - apply ind_rec_args_independent_arities_decl.
   - left. apply arities_decl_idempotent.
 Qed.
 

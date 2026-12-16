@@ -9,7 +9,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
   PCUICTelescopeWf PCUICEnvUniverses PCUICTelescopeType PCUICNestedPositivity PCUICUniformParameters.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICErasureNormalDeterminism.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateVariance.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateVariance PCUICToTemplateRecArgs.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateLNKernelConversion
   TemplateLNKernelReadback TemplateLNKernelTyping TemplateDirectCheck
   TemplateDirectDeclarationCheck TemplateDirectCheckCompleteness TemplateDirectArityCheck TemplateDirectConversionModel TemplateDirectCheckEliminations
@@ -408,6 +408,7 @@ Proof.
         exact (pcuic_inductive_variance_ok_arities _ _).
       * exact recursive_bound.
       * exact (arities_block_sorts_uniform raw params bodies sortsEq uniform_sorts).
+      * apply ind_rec_args_independent_arities_decl.
       * left. apply arities_decl_idempotent.
 Qed.
 End AritySoundness.
@@ -735,7 +736,11 @@ Definition check_ln_staged_inductive (sprop : bool) (guard : direct_staged_guard
         (fun bodies =>
           (* The variance condition of [on_inductive] ([onVariance]). *)
           if template_variance_okb (direct_finished_block signature bodies)
-          then p_ret (Some (direct_finished_block signature bodies)) else p_ret None)).
+          then
+            (* The independence of recursive arguments ([onRecArgsIndependent]). *)
+            if template_rec_args_independentb kn (direct_finished_block signature bodies)
+            then p_ret (Some (direct_finished_block signature bodies)) else p_ret None
+          else p_ret None)).
 
 Theorem check_ln_staged_inductive_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
     (resources : direct_inductive_resources guard) (Σ : global_env_ext) decls
@@ -785,14 +790,18 @@ Proof.
   destruct (template_variance_okb (direct_finished_block (trans_mutual_signature md) bodies))
     eqn:variance.
   2: { apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. discriminate. }
+  destruct (template_rec_args_independentb kn (direct_finished_block (trans_mutual_signature md) bodies))
+    eqn:recargs.
+  2: { apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. discriminate. }
   apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <-.
   destruct valid as [[completed [[[[same formed] erased] readback] positive]]].
   pose proof (finished := direct_finished_block_erasure kn md completed bodies same erased).
   apply sq. exists (direct_source_finished_block md completed). split; [split; [split|]|].
   - refine (direct_finished_block_correct Σ kn md completed same
-      (direct_arities_formation Σ kn md sameUniverses wfAr) formed _
+      (direct_arities_formation Σ kn md sameUniverses wfAr) formed _ _
       (direct_finished_block_positivity Σ kn md completed same positive)).
-    now rw -(template_variance_okb_trans _ _ _ finished).
+    + now rw -(template_variance_okb_trans _ _ _ finished).
+    + now rw -(template_rec_args_independentb_trans _ _ _ finished).
   - exact finished.
   - exact sameUniverses.
   - exact (direct_finished_block_surface Σ kn md completed wfAr hNormAr hInjAr surfaceMd same formed).
@@ -847,7 +856,9 @@ Proof.
   have finished : direct_finished_block (completed_mutual_signature raw) raw.(Ast.Env.ind_bodies) = raw
     by destruct raw.
   rw finished (template_variance_okb_trans _ _ _ erased).
-  rw (onVariance valid : pcuic_inductive_variance_ok kn md = true). apply hasdef_ret.
+  rw (onVariance valid : pcuic_inductive_variance_ok kn md = true).
+  rw (template_rec_args_independentb_trans _ _ _ erased).
+  rw (onRecArgsIndependent valid : ind_rec_args_independent kn md = true). apply hasdef_ret.
 Qed.
 
 Definition check_ln_uniform_inductive sprop guard : direct_inductive_worker :=

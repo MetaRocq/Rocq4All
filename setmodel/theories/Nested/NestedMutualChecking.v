@@ -284,9 +284,10 @@ Theorem nested_declaration_block_checked Σ source target universes params origi
  nested_binders_typed (arities_env Σ target md) [] params ->
  Alli (nested_body_check Σ source target md #|originals| params) 0 (originals ++ copies) ->
  nested_views_sorts_uniform (originals ++ copies) = true ->
+ ind_rec_args_independent target md = true ->
  on_inductive (lift_typing typing) Σ target md.
 Proof.
- intros md valid typed staged bodies uniform. constructor.
+ intros md valid typed staged bodies uniform independent. constructor.
  - apply forall_nth_error_Alli. intros i body lookup.
    change (nth_error (mapi (nested_declaration_body target (abstract_ind_instance md) #|originals| params)
      (originals ++ copies)) i = Some body) in lookup.
@@ -302,6 +303,7 @@ Proof.
  - reflexivity.
  - reflexivity.
  - rw nested_declaration_block_sorts_uniform. exact uniform.
+ - exact independent.
  - right. change (Alli (fun i body => All (fun cd =>
      comparison_positive_constructor (convSpec0 typing) Σ target md i [] cd.(cstr_type))
      body.(ind_ctors)) 0 md.(ind_bodies)).
@@ -333,11 +335,12 @@ Theorem nested_declaration_environment_checked univs retro rest source target un
  nested_binders_typed (arities_env Σ target md) [] params ->
  Alli (nested_body_check Σ source target md #|originals| params) 0 (originals ++ copies) ->
  nested_views_sorts_uniform (originals ++ copies) = true ->
+ ind_rec_args_independent target md = true ->
  wf (mk_global_env univs ((target, InductiveDecl md) :: rest) retro).
 Proof.
- intros base Σ md [univs_wf decls_wf] fresh universes_wf valid typed staged bodies uniform.
+ intros base Σ md [univs_wf decls_wf] fresh universes_wf valid typed staged bodies uniform independent.
  split; [exact univs_wf|]. constructor; [exact decls_wf|].
  constructor; [exact fresh|exact universes_wf|].
- exact (nested_declaration_block_checked Σ source target universes params originals copies valid typed staged bodies uniform).
+ exact (nested_declaration_block_checked Σ source target universes params originals copies valid typed staged bodies uniform independent).
 Qed.
 End Checking.

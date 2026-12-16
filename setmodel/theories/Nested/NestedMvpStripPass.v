@@ -32,7 +32,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLi
 From MetaRocq.PCUIC Require PCUICEquality PCUICAlphaAdmissible PCUICTelescopeWf.
 From MetaRocq.PCUIC.Typing Require PCUICInstTyp PCUICWeakeningTyp.
 From MetaRocq.PCUIC Require Import PCUICTelescopeType.
-From MetaRocq.SetModel Require Import NestedMvpNorm NestedMvpNormPass.
+From MetaRocq.SetModel Require Import NestedMvpNorm NestedMvpNormPass NestedRecArgsIndependent.
 Set Default Goal Selector "!".
 
 Section Pass.
@@ -410,6 +410,32 @@ Proof.
   exact (mvp_omapi_map _ arities_body arities_body _ (fun i x y hy => mvp_strip_body_arity _ _ _ _ _ hy) _ _ e7).
 Qed.
 
+(** The lift-dropping pass preserves the kernel rule [onRecArgsIndependent]:
+    the tests look through [tUp]. *)
+Lemma mvp_strip_ctx_rec_args kn Γ :
+  ctx_rec_args_independent kn (map (mvp_strip_decl kn) Γ) = ctx_rec_args_independent kn Γ.
+Proof.
+  apply ctx_rec_args_independent_map.
+  - intros d. destruct (mvp_strip_decl_cases kn d) as [->|[s [s' [X [e1 -> _ _]]]]]; [reflexivity|].
+    now rw e1.
+  - intros i d. destruct (mvp_strip_decl_cases kn d) as [->|[s [s' [X [e1 -> _ _]]]]]; [reflexivity|].
+    now rw e1.
+  - intros d. now rw mvp_strip_decl_body.
+Qed.
+
+Lemma mvp_strip_rec_args kn md md' : mvp_strip_block kn md = Some md' ->
+  ind_rec_args_independent kn md = true -> ind_rec_args_independent kn md' = true.
+Proof.
+  intros h hi. destruct (mvp_strip_block_inv _ _ _ h) as [_ [_ _ e7 _ _]].
+  apply ind_rec_args_independent_spec. intros b' c' hb' hc'.
+  apply In_nth_error in hb' as [i hb'].
+  destruct (mvp_omapi_nth_rev _ _ _ _ e7 _ _ hb') as [b [hb hbb]]. cbn in hbb.
+  move: hbb. rw /mvp_strip_body. destruct (ind_projs b); [|discriminate].
+  destruct (forallb _ (ind_ctors b)); [|discriminate]. intros [= <-]. cbn in hc'.
+  apply in_map_iff in hc' as [c [<- hc]]. cbn. rw mvp_strip_ctx_rec_args.
+  exact (proj1 (ind_rec_args_independent_spec kn md) hi b c (nth_error_In _ _ hb) hc).
+Qed.
+
 Theorem mvp_strip_on_inductive {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
   kn (Σ : global_env_ext) md md' :
   wf (arities_env Σ kn md).1 ->
@@ -430,6 +456,7 @@ Proof.
   - exact (eq_trans (eq_sym (ind_sorts_uniform_arities_decl _))
       (eq_trans (f_equal ind_sorts_uniform har)
         (eq_trans (ind_sorts_uniform_arities_decl _) (onSortsUniform oi)))).
+  - exact (mvp_strip_rec_args _ _ _ h (onRecArgsIndependent oi)).
   - right. exact tt.
 Qed.
 

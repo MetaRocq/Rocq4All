@@ -81,7 +81,10 @@ Unset Definitional UIP.
 MetaRocq Quote Recursively Definition quoted_sprop_transport := sprop_transport_check.
 
 (** Positivity through a constructor argument whose type applies a
-    function returning, under an unused [let], a sort. *)
+    function returning, under an unused [let], a sort.
+    Both blocks are now REJECTED by the kernel rule [onRecArgsIndependent]:
+    the type of [f] mentions the block inside the unused [let], so [f]
+    counts as a recursive argument, and [value : f A] mentions [f]. *)
 Universe positivity_cache_type positivity_cache_result.
 Constraint positivity_cache_result < positivity_cache_type.
 Inductive PositivityCacheLet : Type@{positivity_cache_type} :=
@@ -312,6 +315,33 @@ with uniform_proof : Type :=
 | uniform_intro : uniform_data -> uniform_proof.
 MetaRocq Quote Recursively Definition quoted_uniform_sorts_mutual := uniform_data.
 
+(* The kernel rule [onRecArgsIndependent]: no constructor argument may
+   mention the variable of an earlier recursive argument, and no constructor
+   let-in body may mention the block. The accepted twin depends on an
+   earlier non-recursive argument instead. *)
+Inductive rec_dependent : Type :=
+| rec_dependent_leaf : rec_dependent
+| rec_dependent_node : forall t : rec_dependent, t = t -> rec_dependent.
+MetaRocq Quote Recursively Definition quoted_rec_arg_dependent := rec_dependent.
+
+(* The test is syntactic: the second field reduces to [nat], yet it
+   mentions the variable of the recursive argument [t]. *)
+Inductive rec_beta_dependent : Type :=
+| rec_beta_dependent_leaf : rec_beta_dependent
+| rec_beta_dependent_node :
+    forall t : rec_beta_dependent, (fun _ : rec_beta_dependent => nat) t -> rec_beta_dependent.
+MetaRocq Quote Recursively Definition quoted_rec_arg_beta_dependent := rec_beta_dependent.
+
+Inductive rec_let_block : Type :=
+| rec_let_block_leaf : rec_let_block
+| rec_let_block_node : let T := rec_let_block in nat -> rec_let_block.
+MetaRocq Quote Recursively Definition quoted_rec_arg_let_block := rec_let_block.
+
+Inductive rec_independent : Type :=
+| rec_independent_leaf : rec_independent
+| rec_independent_node : forall n : nat, n = n -> rec_independent -> rec_independent.
+MetaRocq Quote Recursively Definition quoted_rec_arg_independent := rec_independent.
+
 (** A Stdlib arithmetic closure covering equality at irrelevant universe
     instances. Its [f_equal_nat] declaration requires masked comparison of
     [eq]; exact instance comparison rejects this valid closure. *)
@@ -478,8 +508,8 @@ Definition test_environments : list (string * string * string * Ast.Env.global_e
    ("function_eta", sprop, ACCEPT, quoted_function_eta.1);
    ("record_eta", sprop, ACCEPT, quoted_record_eta.1);
    ("sprop_transport", sprop, ACCEPT, quoted_sprop_transport.1);
-   ("positivity_cache", sprop, ACCEPT, quoted_positivity_cache.1);
-   ("nested_positivity_cache", sprop, ACCEPT, quoted_nested_positivity_cache.1);
+   ("positivity_cache", sprop, REJECT, quoted_positivity_cache.1);
+   ("nested_positivity_cache", sprop, REJECT, quoted_nested_positivity_cache.1);
    ("add", sprop, ACCEPT, ExportTests.quoted_add.1);
    ("fix_shape", sprop, ACCEPT, env_fix_shape 0);
    ("fix_bad_rarg", sprop, REJECT, env_fix_shape 1);
@@ -514,6 +544,12 @@ Definition test_environments : list (string * string * string * Ast.Env.global_e
    (* A block mixing [Type] and [Prop] is rejected, its all-[Type] twin accepted *)
    ("mixed_sorts_mutual", prop, REJECT, quoted_mixed_sorts_mutual.1);
    ("uniform_sorts_mutual", prop, ACCEPT, quoted_uniform_sorts_mutual.1);
+   (* An argument depending on an earlier recursive argument, and a
+      constructor let-in mentioning the block, are rejected *)
+   ("rec_arg_dependent", prop, REJECT, quoted_rec_arg_dependent.1);
+   ("rec_arg_beta_dependent", prop, REJECT, quoted_rec_arg_beta_dependent.1);
+   ("rec_arg_let_block", prop, REJECT, quoted_rec_arg_let_block.1);
+   ("rec_arg_independent", prop, ACCEPT, quoted_rec_arg_independent.1);
    (* The other flags: no SProp, respectively no Prop *)
    ("inverted_with_prop", prop, REJECT, quoted_inverted_set.1);
    ("logic_with_sprop", sprop, REJECT, quoted_logic.1);

@@ -91,6 +91,7 @@ Proof.
  - reflexivity.
  - reflexivity.
  - rw ind_sorts_uniform_arities_decl nested_declaration_block_sorts_uniform. exact uniform.
+ - apply ind_rec_args_independent_arities_decl.
  - left. apply arities_decl_idempotent.
 Qed.
 
@@ -175,16 +176,17 @@ Theorem nested_declaration_environment_checked_unstaged univs retro rest source 
  nested_binders_typed Σ [] params ->
  Alli (nested_body_check Σ source target md #|originals| params) 0 (originals ++ copies) ->
  nested_views_sorts_uniform (originals ++ copies) = true ->
+ ind_rec_args_independent target md = true ->
  wf (mk_global_env univs ((target, InductiveDecl md) :: rest) retro) ×
  on_inductive (lift_typing typing) Σ target md.
 Proof.
- intros base Σ md wellformed fresh universes_wf valid typed bodies uniform.
+ intros base Σ md wellformed fresh universes_wf valid typed bodies uniform independent.
  have staged := nested_staged_binders_typed univs retro rest source target universes params originals copies
    wellformed fresh universes_wf typed bodies uniform.
  split.
  - exact (nested_declaration_environment_checked univs retro rest source target universes params originals copies
-     wellformed fresh universes_wf valid typed staged bodies uniform).
- - exact (nested_declaration_block_checked Σ source target universes params originals copies valid typed staged bodies uniform).
+     wellformed fresh universes_wf valid typed staged bodies uniform independent).
+ - exact (nested_declaration_block_checked Σ source target universes params originals copies valid typed staged bodies uniform independent).
 Qed.
 End Env.
 End Staged.

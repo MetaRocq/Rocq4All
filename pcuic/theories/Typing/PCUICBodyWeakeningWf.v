@@ -256,7 +256,7 @@ Proof.
     + exact (conj (Xname _ _ (proj1 hn) _ hq)
         (conj (Xname _ _ (proj1 (proj2 hn)) _ hm) (Xeq _ (proj2 (proj2 hn)) _ he))).
     + exact (conj (Xname _ _ (proj1 hn) _ hq) (Xname _ _ (proj2 hn) _ hm)).
-  - revert Xv. intros [onI onP onNP onV onNR onSU positive].
+  - revert Xv. intros [onI onP onNP onV onNR onSU onRA positive].
     assert (onPos : (arities_decl m = m) + positive_inductive Σ' kn m).
     { destruct positive as [stage|positive]; [now left|right; now apply Xpos]. }
     constructor; auto.

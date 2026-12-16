@@ -74,7 +74,7 @@ Qed.
 Theorem nmb_checked : on_inductive (lift_typing typing) Σ nmb_target nmb_block.
 Proof.
  apply (nested_declaration_block_checked Σ nm_source nmb_target Monomorphic_ctx [] [nmb_main] [nmb_copy]);
- [repeat constructor|constructor; constructor|constructor; constructor|exact nmb_bodies_checked|reflexivity].
+ [repeat constructor|constructor; constructor|constructor; constructor|exact nmb_bodies_checked|reflexivity|reflexivity].
 Qed.
 End Checking.
 Theorem nmb_supported : supported_decl nmb_target nmb_block /\ plain_decl nmb_target nmb_block.

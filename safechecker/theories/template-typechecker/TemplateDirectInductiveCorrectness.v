@@ -4,7 +4,7 @@ From MetaRocq.PCUIC Require PCUICPrimitiveFree PCUICAst PCUICTyping PCUICCumulat
 From MetaRocq.Utils Require utils.
 From MetaRocq.Common Require config BasicAst Universes.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
-From MetaRocq.TemplatePCUIC Require PCUICToTemplate PCUICToTemplateVariance.
+From MetaRocq.TemplatePCUIC Require PCUICToTemplate PCUICToTemplateVariance PCUICToTemplateRecArgs.
 From MetaRocq.SafeChecker Require TemplateDirectInductive TemplateStaged TemplateDirectArityCheck TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateGuardSpecification TemplateDirectDeclarationCheck TemplateDirectConversionModel.
 From MetaRocq.PCUIC Require PCUICEnvUniverses.
 From MetaRocq.TemplatePCUIC Require TemplateEnvWalk.
@@ -22,7 +22,7 @@ Import utils.
 Import config BasicAst Universes.
 Import PCUICAst PCUICTyping PCUICCumulativitySpec.
 Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
-Import PCUICToTemplate PCUICToTemplateVariance.
+Import PCUICToTemplate PCUICToTemplateVariance PCUICToTemplateRecArgs.
 Import TemplateDirectInductive TemplateStaged TemplateDirectArityCheck TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateGuardSpecification TemplateDirectDeclarationCheck TemplateDirectConversionModel PCUICEnvUniverses TemplateEnvWalk PCUICIndProjCheck.
 Import Util Partial PFix.
 Import ssreflect ssrbool.
@@ -136,16 +136,21 @@ Proof.
   2: { exists None. split; [|exact I].
        eapply direct_bind_some; [exact computed|]. eapply direct_bind_some; [exact checked|].
        cbv beta. rw variance. apply hasdef_ret. }
+  destruct (template_rec_args_independentb kn (direct_finished_block (trans_mutual_signature md) bodies)) eqn:recargs.
+  2: { exists None. split; [|exact I].
+       eapply direct_bind_some; [exact computed|]. eapply direct_bind_some; [exact checked|].
+       cbv beta. rw variance recargs. apply hasdef_ret. }
   eexists. split.
   - eapply direct_bind_some; [exact computed|]. eapply direct_bind_some; [exact checked|].
-    cbv beta. rw variance. apply hasdef_ret.
+    cbv beta. rw variance recargs. apply hasdef_ret.
   - destruct valid as [[completed [[[[same formed] erased] readback] positive]]].
     pose proof (finished := direct_finished_block_erasure kn md completed bodies same erased).
     apply sq. exists (direct_source_finished_block md completed). split; [split; [split|]|].
     + refine (direct_finished_block_correct Σ kn md completed same
-        (direct_arities_formation Σ kn md sameUniverses wfAr) formed _
+        (direct_arities_formation Σ kn md sameUniverses wfAr) formed _ _
         (direct_finished_block_positivity Σ kn md completed same positive)).
-      now rw -(template_variance_okb_trans _ _ _ finished).
+      * now rw -(template_variance_okb_trans _ _ _ finished).
+      * now rw -(template_rec_args_independentb_trans _ _ _ finished).
     + exact finished.
     + exact sameUniverses.
     + exact (direct_finished_block_surface Σ kn md completed wfAr hNormAr hInjAr surfaceMd same formed).
@@ -306,7 +311,7 @@ Import config BasicAst Universes.
 Import PCUICAst PCUICTyping PCUICCumulativitySpec PCUICCtxInst.
 Import PCUICWeakeningEnvTyp.
 Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
-Import PCUICToTemplate PCUICToTemplateVariance.
+Import PCUICToTemplate PCUICToTemplateVariance PCUICToTemplateRecArgs.
 Import TemplateDirectArityCheck TemplateDirectEnvCheck PCUICEnvUniverses TemplateStaged TemplateDirectInductive TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateDirectConstructorCheck TemplateDirectConversionModel TemplateConversionEnvironmentModel TemplateConstructorCompleteness TemplateCheckCompleteness TemplateIndCheck PCUICTelescopeType PCUICConstructorType.
 Import Util Partial PFix.
 Import ssreflect ssrbool.
@@ -558,5 +563,7 @@ Proof.
   have finished : direct_finished_block (completed_mutual_signature raw) raw.(Ast.Env.ind_bodies) = raw
     by destruct raw.
   rw finished (template_variance_okb_trans _ _ _ erased).
-  rw (onVariance valid : pcuic_inductive_variance_ok kn md = true). apply hasdef_ret.
+  rw (onVariance valid : pcuic_inductive_variance_ok kn md = true).
+  rw (template_rec_args_independentb_trans _ _ _ erased).
+  rw (onRecArgsIndependent valid : ind_rec_args_independent kn md = true). apply hasdef_ret.
 Qed.

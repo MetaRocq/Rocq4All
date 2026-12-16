@@ -644,6 +644,10 @@ for the source and the changes.
 
 - Rejected by the kernel rule `onSortsUniform`: mutual blocks mixing
   propositions (`Prop` or `SProp`) and types in `Type`.
+- Rejected by the kernel rule `onRecArgsIndependent`: a constructor argument
+  whose type or let body mentions an earlier recursive argument, and a
+  constructor let whose body mentions the block. The test is syntactic, not up
+  to reduction.
 - Not covered: nested containers, positivity up to reduction, and large elimination of strict
   propositions with data fields determined by indices (`plain_decl`);
   cofixpoints (the structural guard rejects them); primitive values (excluded by the
