@@ -953,6 +953,37 @@ Proof.
 Qed.
 
 (** C3: the inner nil/cons premises of [inner_fix_value] from the inner obligations. *)
+(** The renamed cons term reads only the four slots of its obligation. *)
+Lemma cons_term_local g v Σ T F d na sL sQ L Q na' s1 s2 A B ci p bn bc
+  (hd : inner_okb Σ T F d = true) (hty : d.(dtype) = tProd na sL sQ L Q)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc]))
+  (vals : list ZFSet) (γ γ' : nat -> ZFSet) :
+  interp g v (ctx_env 4 vals γ) (rename (cons_ren F) (cons_body F bc.(bbody)))
+  ≡ interp g v (ctx_env 4 vals γ') (rename (cons_ren F) (cons_body F bc.(bbody))).
+Proof.
+  destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (hcL & hcQ & hsQ & hs2 & hps & hA & hLe & hsh & hbn0 & hcbn & hbc2 & hco1 & hco2 & hcc & hn2 & hnF).
+  refine (trans (interp_rename _ _ _ _ _) (trans _ (sym (interp_rename _ _ _ _ _)))).
+  apply (interp_noccur _ _ _ (fun i => (i == 2) || ((4 <=? i) && (i <? 4 + F)) || (5 + F <=? i))).
+  - intros k hk. destruct (Nat.eq_dec k 2) as [e2|h2]; [subst k; exact hn2|].
+    destruct (Nat.leb_spec (5 + F) k) as [h3|h3].
+    { apply closedn_noccur_between. eapply closed_upwards; [exact hcc|lia]. }
+    destruct (Nat.leb_spec 4 k), (Nat.ltb_spec k (4 + F)).
+    all: try (eapply noccur_between_sub; [exact hnF|lia|lia]).
+    all: exfalso; apply h2; apply/eqb_eq; move: hk; rewrite ?andbF ?andbT ?orbF; auto.
+  - intros i hi.
+    have hi' : i = 0 \/ i = 1 \/ i = 3 \/ i = 4 + F.
+    { move: hi. destruct (eqb_spec i 2), (Nat.leb_spec 4 i), (Nat.ltb_spec i (4 + F)), (Nat.leb_spec (5 + F) i);
+        cbn; try discriminate; intros _; lia. }
+    destruct hi' as [-> | [-> | [-> | ->]]].
+    + reflexivity.
+    + reflexivity.
+    + reflexivity.
+    + unfold cons_ren. rewrite eqb_refl.
+      have e3 : (4 + F == 3) = false by (destruct (eqb_spec (4 + F) 3); [lia|reflexivity]).
+      rewrite e3. reflexivity.
+Qed.
+
 Lemma inner_nil_ok {cf : checker_flags} (Σ : global_env_ext) (Tt : context -> term -> term -> Type) (Γ : context)
   (v : valuation) (γ : nat -> ZFSet) (T P : term) (sT sP : sort) (F : nat) (d : def sort term)
   (hd : inner_okb Σ T F d = true)
@@ -961,15 +992,15 @@ Lemma inner_nil_ok {cf : checker_flags} (Σ : global_env_ext) (Tt : context -> t
   (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc]))
   (hob : forall ob, In ob (inner_obligations T P sT sP F d) ->
      on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
-  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ) :
+  (hv : satisfies v Σ) (γ0 : nat -> ZFSet) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ0 Γ) :
   in_base Σ v γ bn ∈ interp (genv_of Σ.(declarations)) v γ Q.
 Proof.
   destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
     as (hcL & hcQ & hsQ & hs2 & hps & hA & hLe & hsh & hbn0 & hcbn & _).
   assert (hin : In (mk_fix_obligation [] bn.(bbody) Q sQ) (inner_obligations T P sT sP F d)).
   { unfold inner_obligations. rw hty hbd. left. reflexivity. }
-  have h := obligation_at Σ (genv_of Σ.(declarations)) Γ Tt _ (hob _ hin) v γ hv hΓ [] eq_refl
-    (ctx_env 0 [] γ) (fun i => eqS_refl _) ltac:(cbn; constructor).
+  have h := obligation_at Σ (genv_of Σ.(declarations)) Γ Tt _ (hob _ hin) v γ0 hv hΓ [] eq_refl
+    (ctx_env 0 [] γ0) (fun i => eqS_refl _) ltac:(cbn; constructor).
   cbn [ob_sort ob_term ob_type] in h. rw hsQ in h.
   unfold in_base.
   exact (transpS (fun z => z ∈ _) (interp_closed0 _ _ _ _ γ hcbn)
@@ -984,7 +1015,7 @@ Lemma inner_cons_ok {cf : checker_flags} (Σ : global_env_ext) (Tt : context -> 
   (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc]))
   (hob : forall ob, In ob (inner_obligations T P sT sP F d) ->
      on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
-  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
+  (hv : satisfies v Σ) (γ0 : nat -> ZFSet) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ0 Γ)
   (hcT : closedn 0 T) (hcP : closedn 0 P)
   (hF : forall a, a ∈ in_T Σ v γ T -> app (γ F) a ∈ interp (genv_of Σ.(declarations)) v γ P) :
   forall a l y, a ∈ in_T Σ v γ T -> all_in (fun b => b ∈ in_T Σ v γ T) l -> spine l ∈ in_L Σ v γ L ->
@@ -997,7 +1028,7 @@ Proof.
   assert (hin : In (mk_fix_obligation [ob_bind sL L; ob_bind sT T; ob_bind sQ Q; ob_bind sP P]
        (rename (cons_ren F) (cons_body F bc.(bbody))) Q sQ) (inner_obligations T P sT sP F d)).
   { unfold inner_obligations. rw hty hbd. right. left. reflexivity. }
-  pose (E := ctx_env 4 [spine l; a; y; app (γ F) a] γ).
+  pose (E := ctx_env 4 [spine l; a; y; app (γ F) a] γ0).
   assert (hs : sat_ass (genv_of Σ.(declarations)) v E [ob_bind sL L; ob_bind sT T; ob_bind sQ Q; ob_bind sP P]).
   { cbn [sat_ass ob_bind vass decl_body decl_type].
     split; [split; [split; [split|]|]|].
@@ -1006,10 +1037,11 @@ Proof.
     - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcQ) hy).
     - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcT) ha).
     - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcL) hl). }
-  have h := obligation_at Σ (genv_of Σ.(declarations)) Γ Tt _ (hob _ hin) v γ hv hΓ
+  have h := obligation_at Σ (genv_of Σ.(declarations)) Γ Tt _ (hob _ hin) v γ0 hv hΓ
     [spine l; a; y; app (γ F) a] eq_refl E (fun i => eqS_refl _) hs.
   cbn [ob_sort ob_term ob_type] in h. rw hsQ in h.
-  exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ E γ hcQ) h).
+  exact (transpS (fun z => z ∈ _) (cons_term_local _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd _ γ0 γ)
+    (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ E γ hcQ) h)).
 Qed.
 
 End NestedListSemCore.
