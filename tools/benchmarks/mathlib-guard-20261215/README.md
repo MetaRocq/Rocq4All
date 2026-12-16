@@ -1,5 +1,8 @@
 # Mathlib replay with the optimized native checker
 
+For the December Lean snapshot, see the [certified Mathlib replay and
+same-input prefix comparison](../mathlib-certified-20261216/).
+
 The [native build](../../../prototype/fast-checker/README.md#optimized-native-replay)
 at `5a9d7fcd1` accepted the full Mathlib Lean export with the mixed guard in
 `enforce` mode. The tested tree was rebased over two set-model commits.
