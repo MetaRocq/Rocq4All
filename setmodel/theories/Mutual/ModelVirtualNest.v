@@ -88,6 +88,27 @@ Proof.
   destruct b as [nm idx so ty tys ke ctors prj rel]. cbn. do 2 eexists. split; [reflexivity|split; reflexivity].
 Qed.
 
+(** Run 287 T3: the inner operator of the tagged nest, per container [F]. *)
+Lemma vJt_mono DomC F Y Y' : AC.tle Y Y' -> AC.tle (NJ.Jt DomC F Y) (NJ.Jt DomC F Y').
+Proof.
+  intros hle c x hx. unfold NJ.Jt in *. apply AC.L.inSetUnion in hx. apply AC.L.inSetUnion.
+  destruct hx as [hx|hx]; [left|right]; apply ZFincomp in hx; apply ZFincomp; destruct hx as [h1 h2];
+    split; [exact (hle _ _ h1)|exact h2|exact h1|exact h2].
+Qed.
+
+Lemma vnest_inner n Ψ DomC A B g F (hacc : AC.AccC n Ψ A B g) (hA : A ∈ 𝕍 n) (hm : AC.Maps n Ψ)
+  (hF : AC.TSp n F) :
+  AC.Maps n (NJ.Θt Ψ DomC F) ∧ AC.Mono n (NJ.Θt Ψ DomC F) ∧ AC.TSp n (AC.mu n (NJ.Θt Ψ DomC F)).
+Proof.
+  split; [|split].
+  - intros Y hY. exact (hm _ (NJ.Jt_small n DomC F Y hF hY)).
+  - intros Y Y' hY hY' hle. apply (AC.AccC_mono n Ψ A B g hacc).
+    + exact (NJ.Jt_small n DomC F Y hF hY).
+    + exact (NJ.Jt_small n DomC F Y' hF hY').
+    + exact (vJt_mono DomC F Y Y' hle).
+  - destruct (NJ.nest_tag_acc n Ψ DomC A B g hacc hA hm) as [_ [_ [hM _]]]. exact (hM F hF).
+Qed.
+
 Section VNest.
 Context (g0 : genv) (kn : kername) (p1 : nat) (md : mutual_inductive_body) (b : one_inductive_body)
   (hb : md.(ind_bodies) = [b]) (hp1 : p1 < md.(ind_npars)) (w : valuation) (n : nat)

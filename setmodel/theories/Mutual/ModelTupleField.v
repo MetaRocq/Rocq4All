@@ -1183,6 +1183,18 @@ Proof.
     (fun j idecl h => proj1 (forallb_forall _ _) hbo _ (nth_error_In _ _ h)) hg0 (block_hinv s0) vblock_hwa
     vGp_v vGp_wa hpa hn vblock_hGp_in w hw j args).
 Qed.
+
+(** Run 287: the access data of the tuple operator, exported for the
+    tagged nest of a virtual member. *)
+Theorem vblock_acc w (hw : G w) :
+  AC.AccC (lvl w s0) (QΦ g0 kn mdecl vGp w) (AbigA (vqAb w) (Dm mdecl)) (QB mdecl vqB w) (QG mdecl vqG w).
+Proof. exact (QΦ_acc g0 kn mdecl vGp G (fun w => lvl w s0) vqAb vqB vqG vblock_hacc w hw). Qed.
+
+Theorem vblock_maps w (hw : G w) : AC.Maps (lvl w s0) (QΦ g0 kn mdecl vGp w).
+Proof. exact (QΦ_maps g0 kn mdecl vGp G (fun w => lvl w s0) vblock_hfs w hw). Qed.
+
+Theorem vblock_tsp w (hw : G w) : AC.TSp (lvl w s0) (QNT g0 kn mdecl vGp (fun w => lvl w s0) w).
+Proof. exact (QT_small g0 kn mdecl vGp G (fun w => lvl w s0) vqAb vqAb_small vqB vqG vblock_hacc vblock_hfs w hw). Qed.
 End TB.
 
 (** Run 282: the type-level field check, stratified once: the fields of
@@ -1247,6 +1259,20 @@ Lemma nblock_parts
 Proof.
   split; [exact (vblock_ctor_mono g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk _ hg0 hGφ hbf hbsm hcf hcb hpair hsig hio tyf0_small htup hb)|].
   exact (vblock_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk _ hg0 hGφ hbf hbsm hcf hcb hpair hsig hio tyf0_small htup hb).
+Qed.
+(** Run 287: the access data of the tuple operator of a checked block. *)
+Lemma nblock_acc
+  (hb : vblock_okb kn mdecl cs s0 φ bf cdf cwalk = true) w (hw : G w) :
+  AC.AccC (lvl w s0) (QΦ g0 kn mdecl (vGp g0 kn mdecl s0) w)
+    (AbigA (vqAb g0 kn mdecl cs G hcs s0 φ bf cdf cwalk (tyf0 kn mdecl cs s0 φ bf cdf cwalk) w) (Dm mdecl))
+    (QB mdecl (vqB g0 kn mdecl cs G hcs s0 φ bf cdf cwalk (tyf0 kn mdecl cs s0 φ bf cdf cwalk)) w)
+    (QG mdecl (vqG g0 kn mdecl cs G hcs s0 φ bf cdf cwalk (tyf0 kn mdecl cs s0 φ bf cdf cwalk)) w) ∧
+  AbigA (vqAb g0 kn mdecl cs G hcs s0 φ bf cdf cwalk (tyf0 kn mdecl cs s0 φ bf cdf cwalk) w) (Dm mdecl) ∈ 𝕍 (lvl w s0) ∧
+  AC.Maps (lvl w s0) (QΦ g0 kn mdecl (vGp g0 kn mdecl s0) w) ∧
+  AC.TSp (lvl w s0) (QNT g0 kn mdecl (vGp g0 kn mdecl s0) (fun w => lvl w s0) w).
+Proof.
+  split; [eapply vblock_acc|split; [apply AbigA_small; eapply vqAb_small|split; [eapply vblock_maps|eapply vblock_tsp]]];
+  first [exact tyf0_small|exact hw|exact hb|eassumption].
 Qed.
 End NB.
 
