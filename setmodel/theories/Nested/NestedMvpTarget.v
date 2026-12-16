@@ -12,6 +12,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICInductiveRenamingFacts PCUICInductiveRenaming.
 From MetaRocq.PCUIC Require PCUICUnivSubst.
+From MetaRocq.SetModel Require Export ModelSpine.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpIContainer NestedMutualSyntax NestedMutualDeclarations
  NestedSupportedTarget NestedMvpCompile ModelNestedBlockRealization NestedMvpInfer NestedMvpILead NestedMvpConv NestedMvpConvD NestedMvpCvLead NestedMvpInferX NestedMvpXOracle NestedMvpBetaChain.
 Import MetaRocq.SetModel.Nested.NestedMvpBetaChain.NestedMvpCapSort.
@@ -52,12 +53,7 @@ Proof.
        | reflexivity ].
 Qed.
 
-Lemma closedn_noccur_between t : forall k n, closedn k t -> noccur_between k n t.
-Proof.
-  induction t using term_forall_list_ind; intros k0 n0; simpl in *;
-    unfold test_def, test_predicate_k, test_branch_k in *; intros; rtoProp; solve_all.
-  all: try (apply/orP; left; assumption).
-Qed.
+(* [closedn_noccur_between] moved to [Core/ModelSpine.v] in run 295. *)
 
 Lemma noccur_between_lift_closed v : forall m j n, closedn m v -> noccur_between j n (lift n j v).
 Proof.

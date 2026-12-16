@@ -1,6 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
-From Stdlib Require Import ssreflect.
+From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets.
 
 (** * List spines and recursion along them (moved here in run 295)
@@ -9,6 +10,27 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets.
     [ListRec] (run 294, layer N2) are used both by the Guard theory
     ([ModelNestedFix], [ModelNestedListFix]) and by the direct route
     ([NestedListSem]); [ModelSpineF] is included in both chains. *)
+(** A term closed below [k] does not mention the indices from [k] on
+    (moved here from [Nested/NestedMvpTarget.v] in run 295). *)
+Lemma closedn_noccur_between t : forall k n, closedn k t -> noccur_between k n t.
+Proof.
+  induction t using term_forall_list_ind; intros k0 n0; simpl in *;
+    unfold test_def, test_predicate_k, test_branch_k in *; intros; rtoProp; solve_all.
+  all: try (apply/orP; left; assumption).
+Qed.
+
+(** A sub-range of a range of indices a term does not mention (run 295). *)
+Lemma noccur_between_sub t : forall k n j m, noccur_between k n t -> k <= j -> j + m <= k + n ->
+  noccur_between j m t.
+Proof.
+  induction t using term_forall_list_ind; intros k0 n0 j0 m0; simpl in *;
+    unfold test_def, test_predicate_k, test_branch_k in *; intros; rtoProp; solve_all.
+  all: try solve [eapply b; [eassumption|lia|lia]].
+  all: try solve [eapply a; [eassumption|lia|lia]].
+  all: try (apply/orP; destruct (Nat.ltb_spec n j0); [left; reflexivity|]; right;
+            move/orP: H => [/Nat.ltb_lt h|/Nat.leb_le h]; apply/Nat.leb_le; lia).
+Qed.
+
 Module Type SetsT (Z : IZFU). Include ModelSets.ModelSets Z. End SetsT.
 
 Module ModelSpineF (Import Z : IZFU) (Import M : SetsT Z).
@@ -69,22 +91,22 @@ Proof.
 Qed.
 
 Context (E : ZFSet -> ZFSet -> ZFSet)
-  (hspine : forall l, all_in (fun a => a ∈ T) l -> spine l ∈ Lset)
+  (htail : forall a xs, cons_value a xs ∈ Lset -> xs ∈ Lset)
   (hnil : forall s, E s nil_value ≡ base)
   (hcons : forall s a l, a ∈ T -> all_in (fun b => b ∈ T) l ->
      E s (cons_value a (spine l)) ≡ step a (spine l) (app s (spine l))).
 
 Lemma list_rec_unique s : s ≡ lam Lset (E s) ->
-  forall l, all_in (fun a => a ∈ T) l -> app s (spine l) ≡ lrun l.
+  forall l, all_in (fun a => a ∈ T) l -> spine l ∈ Lset -> app s (spine l) ≡ lrun l.
 Proof.
-  intros hs l. induction l as [|a l ih]; intros hl.
+  intros hs l. induction l as [|a l ih]; intros hl hin.
   - refine (trans (fequal2 app hs (eqS_refl _)) _).
-    refine (trans (app_lam _ _ _ (hspine [] hl)) _). exact (hnil s).
+    refine (trans (app_lam _ _ _ hin) _). exact (hnil s).
   - refine (trans (fequal2 app hs (eqS_refl _)) _).
-    refine (trans (app_lam _ _ _ (hspine (a :: l) hl)) _).
+    refine (trans (app_lam _ _ _ hin) _).
     destruct hl as [ha hl]. cbn [spine lrun].
     refine (trans (hcons s a l ha hl) _).
-    exact (fequal (step a (spine l)) (ih hl)).
+    exact (fequal (step a (spine l)) (ih hl (htail _ _ hin))).
 Qed.
 
 Context (hL : forall x, x ∈ Lset ->
@@ -98,7 +120,7 @@ Proof.
   - exact (sym (hnil _)).
   - destruct hl as [ha hl]. refine (sym (trans (hcons _ a l ha hl) _)).
     refine (fequal (step a (spine l)) _).
-    refine (trans (app_lam _ _ _ (hspine l hl)) _). exact (lfold_spine l).
+    refine (trans (app_lam _ _ _ (htail _ _ hx)) _). exact (lfold_spine l).
 Qed.
 
 Lemma list_rec_eq s : s ≡ lam Lset (E s) -> s ≡ lam Lset lfold.
@@ -106,24 +128,25 @@ Proof.
   intros hs. refine (trans hs _). apply lam_ext; [reflexivity|]. intros x hx.
   destruct (hL x hx) as [l [e hl]]. destruct (sym e).
   refine (trans _ (sym (lfold_spine l))).
-  refine (trans (sym (app_lam _ _ _ (hspine l hl))) _).
-  refine (trans (fequal2 app (sym hs) (eqS_refl _)) _). exact (list_rec_unique s hs l hl).
+  refine (trans (sym (app_lam _ _ _ hx)) _).
+  refine (trans (fequal2 app (sym hs) (eqS_refl _)) _). exact (list_rec_unique s hs l hl hx).
 Qed.
 
 Context (Q : ZFSet -> ZFSet) (nil_ok : base ∈ Q nil_value)
-  (cons_ok : forall a l y, a ∈ T -> all_in (fun b => b ∈ T) l -> y ∈ Q (spine l) ->
+  (cons_ok : forall a l y, a ∈ T -> all_in (fun b => b ∈ T) l -> spine l ∈ Lset -> y ∈ Q (spine l) ->
      step a (spine l) y ∈ Q (cons_value a (spine l))).
 
-Lemma lrun_in l : all_in (fun a => a ∈ T) l -> lrun l ∈ Q (spine l).
+Lemma lrun_in l : all_in (fun a => a ∈ T) l -> spine l ∈ Lset -> lrun l ∈ Q (spine l).
 Proof.
-  induction l as [|a l ih]; intros hl; [exact nil_ok|].
-  destruct hl as [ha hl]. exact (cons_ok a l _ ha hl (ih hl)).
+  induction l as [|a l ih]; intros hl hin; [exact nil_ok|].
+  destruct hl as [ha hl]. have hin' := htail _ _ hin.
+  exact (cons_ok a l _ ha hl hin' (ih hl hin')).
 Qed.
 
 Lemma lfold_in x : x ∈ Lset -> lfold x ∈ Q x.
 Proof.
   intros hx. destruct (hL x hx) as [l [e hl]]. destruct (sym e).
-  have h := lrun_in l hl. revert h. destruct (sym (lfold_spine l)). exact (fun h => h).
+  have h := lrun_in l hl hx. revert h. destruct (sym (lfold_spine l)). exact (fun h => h).
 Qed.
 End ListRec.
 

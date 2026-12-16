@@ -271,53 +271,6 @@ Proof.
     checked pr (ordinary_fix_bodies Σ g T Γ defs bodies v γ hv hγ) cover sim).
 Qed.
 End FromTyping.
-(** Both typing premises are useful even with an empty telescope.
-    The second puts a propositional product in the power set of the
-    singleton, so any inhabitant supplied by the first is erased. *)
-Section Obligations.
-Context (Σ : global_env_ext) (g : genv) (Γ : context)
-  (T : context -> term -> term -> Type) (ob : fix_obligation).
-
-Lemma obligation_instance :
-  on_obligation (Prop_local_conj T (PtyX Σ g)) Γ ob ->
-  forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
-  forall vals, #|vals| = #|ob.(ob_ctx)| ->
-  let E := ctx_env #|ob.(ob_ctx)| vals γ in
-  sat_ass g v E ob.(ob_ctx) ->
-  (if Sort.is_propositional ob.(ob_sort) then ∅ else interp g v E ob.(ob_term))
-    ∈ interp g v E ob.(ob_type).
-Proof.
-  intros [[_ [[_ hm] _]] [_ [[_ hs] _]]] v γ hv hγ vals len E sat.
-  destruct (box2_fst hm) as [member]. have h := member v γ hv hγ.
-  assert (hyp : lam_prod_hyp g v ob.(ob_ctx) ob.(ob_term) ob.(ob_type) ob.(ob_sort) γ).
-  { unfold lam_prod_hyp. destruct (Sort.is_propositional _) eqn:pr; [|exact h].
-    destruct (box2_fst hs) as [sorted]. have hsort := sorted v γ hv hγ.
-    have hp : Sort.is_propositional (ob_pi_sort ob) = true.
-    { unfold ob_pi_sort. now rw it_sort_of_prod_propositional. }
-    rw interp_tSort (interp_sort_prop v _ hp) in hsort.
-    exact (transpS (fun x => x ∈ _) (in_prop_empty _ _ hsort h) h). }
-  destruct (lam_prod_inst_box g v _ vals len) as [inst].
-  have concl := inst _ _ _ _ hyp sat. unfold lam_prod_concl in concl.
-  destruct (Sort.is_propositional _); exact concl.
-Qed.
-
-Lemma obligation_at :
-  on_obligation (Prop_local_conj T (PtyX Σ g)) Γ ob ->
-  forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
-  forall vals, #|vals| = #|ob.(ob_ctx)| ->
-  forall E, (forall i, ctx_env #|ob.(ob_ctx)| vals γ i ≡ E i) ->
-  sat_ass g v E ob.(ob_ctx) ->
-  (if Sort.is_propositional ob.(ob_sort) then ∅ else interp g v E ob.(ob_term))
-    ∈ interp g v E ob.(ob_type).
-Proof.
-  intros typed v γ hv hγ vals len E eq sat.
-  have h := obligation_instance typed v γ hv hγ vals len
-    (sat_ass_ext _ _ _ _ _ (fun i => sym (eq i)) sat).
-  refine (transp2S _ _ _ h).
-  - destruct (Sort.is_propositional _); [reflexivity|exact (interp_ext _ _ _ _ _ eq)].
-  - exact (interp_ext _ _ _ _ _ eq).
-Qed.
-End Obligations.
 
 (** Obligations for dependent list elimination. [A] and [L] are the
     element and list types in the outer context. [X], [Y] and [C] live

@@ -2,11 +2,11 @@
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICClosed PCUICLiftSubst PCUICSigmaCalculus.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification PCUICPositivityDefault.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec.
 From MetaRocq.SetModel Require Import NestedDirectConsistency NestedGuardDirect.
-From MetaRocq.SetModel Require Import NestedListGuard ModelSpine.
+From MetaRocq.SetModel Require Import NestedListGuard ModelSpine ModelCaseAcc.
 
 (** * Semantics of the guard for recursion through [list] (run 294)
 
@@ -87,14 +87,16 @@ Qed.
     [cons : A -> L A -> L A] with exactly these argument types), every
     element of the block at [[X]] is the spine of a list of elements of
     [X]: induction [em_rec] on the block. *)
-Lemma list_model_spine {cf : checker_flags} Σ (m : env_model Σ) ind mdecl u v X x :
+Lemma list_model_shape {cf : checker_flags} Σ (m : env_model Σ) ind mdecl u v X x :
   list_shapedb Σ ind = true -> lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mdecl) ->
   #|u| = #|abstract_instance mdecl.(ind_universes)| ->
   x ∈ (genv_of Σ.(declarations)).(g_ind) ind u v [X] ->
-  exS (list ZFSet) (fun l => x ≡ spine l ∧ all_in (fun a => a ∈ X) l).
+  exS (list ZFSet) (fun l => x ≡ spine l ∧ all_in (fun a => a ∈ X) l) ∧
+  (forall b xs, x ≡ cons_value b xs -> xs ∈ (genv_of Σ.(declarations)).(g_ind) ind u v [X]).
 Proof.
   destruct ind as [kn j]. intros hsh hl hu hx. cbn in hl.
-  enough (hB : Box (exS (list ZFSet) (fun l => x ≡ spine l ∧ all_in (fun a => a ∈ X) l))) by (destruct hB as [hB]; exact hB).
+  enough (hB : Box (exS (list ZFSet) (fun l => x ≡ spine l ∧ all_in (fun a => a ∈ X) l) ∧
+    (forall b xs, x ≡ cons_value b xs -> xs ∈ (genv_of Σ.(declarations)).(g_ind) {| inductive_mind := kn; inductive_ind := j |} u v [X]))) by (destruct hB as [hB]; exact hB).
   have hd : declared_minductive Σ kn mdecl by exact (lookup_global_In' _ _ _ hl).
   unfold list_shapedb in hsh. cbn in hsh. rw hl in hsh.
   move/andP: hsh => [/andP [/andP [/andP [hj hnp] hpl] hnl] hb].
@@ -119,7 +121,8 @@ Proof.
   { move: hlc. destruct (decl_body dl), (decl_body da); cbn; try discriminate. auto. }
   have hd0 : d0.(decl_body) = None by (move: hnl; unfold no_letsb; cbn; destruct (decl_body d0); cbn; try discriminate; auto).
   pose (P := fun (j : nat) (a : list ZFSet) (y : ZFSet) =>
-    exS (list ZFSet) (fun l => y ≡ spine l ∧ all_in (fun z => z ∈ nth 0 a ∅) l)).
+    exS (list ZFSet) (fun l => y ≡ spine l ∧ all_in (fun z => z ∈ nth 0 a ∅) l) ∧
+    (forall b xs, y ≡ cons_value b xs -> xs ∈ (genv_of Σ.(declarations)).(g_ind) {| inductive_mind := kn; inductive_ind := 0 |} u v [nth 0 a ∅])).
   refine (em_rec Σ m kn mdecl u v P hd hu _ 0 [X] x hx).
   intros j' idecl k cdecl pv iv bs hj' hk hpv hpt hfit hih.
   rw hbs in hj'. destruct j' as [|[]]; cbn in hj'; try discriminate. injection hj' as <-.
@@ -128,7 +131,9 @@ Proof.
   unfold ctor_val. rw (negbTE hprop).
   rw hcs in hk. destruct k as [|[|k]]; cbn in hk; [| |destruct k; discriminate]; (have e := f_equal (fun o => match o with Some c => c | None => cdecl end) hk); cbn in e; destruct e; clear hk.
   - rw hcn in hlen. eapply eqS_nat_elim; [exact hlen|]. destruct bs; cbn; [|discriminate]. intros _.
-    exists []. exact (mkAndS (eqS_refl _) ttS).
+    refine (mkAndS _ _); [exists []; exact (mkAndS (eqS_refl _) ttS)|].
+    intros b' xs h. have h0 := tag_inj _ _ (fstS (pair_inj (tag 0) (enc []) (tag 1) (enc [b'; xs]) h)).
+    eapply eqS_nat_elim; [exact h0|]. discriminate.
   - rw hcc in hlen. eapply eqS_nat_elim; [exact hlen|].
     cbn; rw hdl hda; cbn. destruct bs as [|b0 [|b1 []]]; cbn; try discriminate. intros _.
     move: hts hih. unfold ctel. rw hcc. cbn. rw hda hdl. cbn.
@@ -152,10 +157,203 @@ Proof.
     { exact (transpS (fun z => b1 ∈ z) (g_ind_abstract _ (genv_of_ok _) mdecl u v _ [p] hu) hb1a). }
     have hrec := hih 0 dl [] {| inductive_mind := kn; inductive_ind := 0 |} (abstract_ind_instance mdecl) [tRel 1] sProp ltac:(rw hcc; reflexivity) hdl ltac:(rw htdl; reflexivity) eq_refl ∅ empty_in_oneS.
     cbn in hrec.
-    destruct (hrec (transpS (fun z => b1 ∈ (genv_of (declarations Σ)).(g_ind) {| inductive_mind := kn; inductive_ind := 0 |} u v [z]) (sym hp0) hb1')) as [l [e hl']].
+    destruct (hrec (transpS (fun z => b1 ∈ (genv_of (declarations Σ)).(g_ind) {| inductive_mind := kn; inductive_ind := 0 |} u v [z]) (sym hp0) hb1')) as [[l [e hl']] _].
+    refine (mkAndS _ _); [|intros b' xs h; exact (transpS (fun z => z ∈ (genv_of (declarations Σ)).(g_ind) {| inductive_mind := kn; inductive_ind := 0 |} u v [p]) (fequal (fun l => nth 1 l ∅) (enc_inj [b0; b1] [b'; xs] eq_refl (sndS (pair_inj _ _ _ _ h)))) hb1')].
     exists (b0 :: l). refine (mkAndS _ _).
     + exact (transpS (fun z => cons_value b0 b1 ≡ cons_value b0 z) e (eqS_refl _)).
     + refine (mkAndS hb0' _). exact (transpS (fun z => all_in (fun a => a ∈ z) l) hp0 hl').
 Qed.
+
+Lemma list_model_spine {cf : checker_flags} Σ (m : env_model Σ) ind mdecl u v X x :
+  list_shapedb Σ ind = true -> lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mdecl) ->
+  #|u| = #|abstract_instance mdecl.(ind_universes)| ->
+  x ∈ (genv_of Σ.(declarations)).(g_ind) ind u v [X] ->
+  exS (list ZFSet) (fun l => x ≡ spine l ∧ all_in (fun a => a ∈ X) l).
+Proof. intros h1 h2 h3 h4. exact (fstS (list_model_shape Σ m ind mdecl u v X x h1 h2 h3 h4)). Qed.
+
+Lemma list_model_tail {cf : checker_flags} Σ (m : env_model Σ) ind mdecl u v X b xs :
+  list_shapedb Σ ind = true -> lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mdecl) ->
+  #|u| = #|abstract_instance mdecl.(ind_universes)| ->
+  cons_value b xs ∈ (genv_of Σ.(declarations)).(g_ind) ind u v [X] ->
+  xs ∈ (genv_of Σ.(declarations)).(g_ind) ind u v [X].
+Proof.
+  intros h1 h2 h3 h4. exact (sndS (list_model_shape Σ m ind mdecl u v X _ h1 h2 h3 h4) b xs (eqS_refl _)).
+Qed.
+
+
+(** * Run 295: value of an accepted inner list fixpoint.
+
+    For an inner [fix g (l : L) : Q := match l with nil => bn | cons a l' => bc end]
+    accepted by [inner_okb], its interpretation is [lam ⟦L⟧ (lfold ⟦bn⟧ step)],
+    the set-level list recursor of [ModelSpine]. *)
+
+Module CA := ModelCaseAcc.ModelCaseAcc Z.
+
+Local Ltac splitb := repeat match goal with H : (_ && _) = true |- _ => let a := fresh "hs" in let b := fresh "hs" in destruct (andb_prop _ _ H) as [a b]; clear H | H : is_true (_ && _) |- _ => let a := fresh "hs" in let b := fresh "hs" in destruct (andb_prop _ _ H) as [a b]; clear H end.
+
+Lemma inner_okb_inv Σ T F d na sL sQ L Q na' s1 s2 A B ci p bn bc :
+  inner_okb Σ T F d = true -> d.(dtype) = tProd na sL sQ L Q ->
+  d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc]) ->
+  closedn 0 L /\ closedn 0 Q /\ Sort.is_propositional sQ = false /\
+  Sort.is_propositional s2 = false /\ Sort.is_propositional p.(psort) = false /\
+  A = L /\ L = tInd ci.(ci_ind) p.(puinst) [T] /\ list_shapedb Σ ci.(ci_ind) /\
+  #|bn.(bcontext)| = 0 /\ closedn 0 bn.(bbody) /\ #|bc.(bcontext)| = 2 /\
+  calls_only 3 0 bc.(bbody) /\ calls_only (4 + F) 1 (NestedListGuard.repl 3 0 bc.(bbody)) /\
+  closedn (5 + F) (cons_body F bc.(bbody)) /\ noccur_between 2 1 (cons_body F bc.(bbody)) /\
+  noccur_between 4 F (cons_body F bc.(bbody)).
+Proof.
+  unfold inner_okb. intros h hty hbd. rewrite hty hbd in h. cbn zeta in h.
+  repeat match goal with H : (_ && _) = true |- _ => move/andP: H => [? ?] | H : is_true (_ && _) |- _ => move/andP: H => [? ?] end.
+  repeat split; try assumption; try (apply/eqb_eq; assumption); try (apply negbTE; assumption).
+Qed.
+
+Lemma list_shape_facts Σ ind mdecl :
+  list_shapedb Σ ind = true -> lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mdecl) ->
+  exists idecl cn cc, nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl /\
+    idecl.(ind_ctors) = [cn; cc] /\ Sort.is_propositional idecl.(ind_sort) = false /\
+    cn.(cstr_args) = [] /\ #|cc.(cstr_args)| = 2 /\ forallb io_ass cc.(cstr_args).
+Proof.
+  intros hsh hl. have hsh' := hsh. unfold list_shapedb in hsh. rewrite hl in hsh.
+  destruct (ind_bodies mdecl) as [|b [|]] eqn:hb; try (splitb; discriminate).
+  destruct (ind_ctors b) as [|cn [|cc [|]]] eqn:hc; try (splitb; discriminate).
+  splitb. exists b, cn, cc.
+  have hj : inductive_ind ind = 0 by apply/eqb_eq.
+  move: hs2. unfold plain_blockb. rewrite hl /= hb ?hj /= hc /=. intros hpb. splitb.
+  split; [reflexivity|]. split; [reflexivity|]. split; [apply negbTE; assumption|].
+  split; [apply length_zero_iff_nil; apply/eqb_eq; assumption|].
+  split; [apply/eqb_eq; assumption|]. exact hs11.
+Qed.
+
+Lemma interp_closed0 g v t γ γ' : closedn 0 t -> interp g v γ t ≡ interp g v γ' t.
+Proof.
+  intros h. apply (interp_noccur g v t (fun _ => true)); [|discriminate].
+  intros k _. apply closedn_noccur_between. eapply closed_upwards; [exact h|lia].
+Qed.
+
+Lemma case_sel_at2 cv k vals : ctor_guard k cv -> k < #|vals| -> case_sel cv vals ≡ nth k vals ∅.
+Proof. intros h1 h2. exact (CA.case_sel_at cv k vals h1 h2). Qed.
+
+
+Section InnerFix.
+Context {cf : checker_flags} (Σ : global_env) (m : env_model Σ) (v : valuation) (γ : nat -> ZFSet).
+Context (T : term) (F : nat) (d : def sort term) (hd : inner_okb Σ T F d = true).
+Context (na : aname) (sL sQ : sort) (L Q : term) (hty : d.(dtype) = tProd na sL sQ L Q).
+Context (na' : aname) (s1 s2 : sort) (A B : term) (ci : case_info) (p : predicate term) (bn bc : branch term)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc])).
+Context (mdecl : mutual_inductive_body)
+  (hl : lookup_env Σ ci.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl))
+  (hu : #|p.(puinst)| = #|abstract_instance mdecl.(ind_universes)|).
+
+Definition in_L := interp (genv_of Σ.(declarations)) v γ L.
+Definition in_T := interp (genv_of Σ.(declarations)) v γ T.
+Definition in_base := interp (genv_of Σ.(declarations)) v γ bn.(bbody).
+Definition in_step (a xs y : ZFSet) :=
+  interp (genv_of Σ.(declarations)) v (ctx_env 4 [xs; a; y; app (γ F) a] γ)
+    (rename (cons_ren F) (cons_body F bc.(bbody))).
+Definition in_E (s x : ZFSet) :=
+  interp (genv_of Σ.(declarations)) v (scons x (ctx_env 1 [s] γ)) (tCase ci p (tRel 0) [bn; bc]).
+
+Local Ltac inv := destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+  as (hcL & hcQ & hsQ & hs2 & hps & hA & hLe & hsh & hbn0 & hcbn & hbc2 & hco1 & hco2 & hcc & hn2 & hnF).
+
+Lemma in_L_eq : in_L ≡ (genv_of Σ.(declarations)).(g_ind) ci.(ci_ind) p.(puinst) v [in_T].
+Proof. inv. unfold in_L. rewrite hLe. reflexivity. Qed.
+
+Lemma in_body s : interp (genv_of Σ.(declarations)) v (ctx_env 1 [s] γ) d.(BasicAst.dbody) ≡ lam in_L (in_E s).
+Proof.
+  inv. rewrite hbd. cbn [interp]. rewrite hs2. apply lam_ext; [|intros; reflexivity].
+  rewrite hA. exact (interp_closed0 _ _ _ _ _ hcL).
+Qed.
+
+Lemma in_nil s : in_E s nil_value ≡ in_base.
+Proof.
+  inv. unfold in_E. rewrite interp_tCase hps. unfold case_val. cbn [interp scons].
+  refine (trans (case_sel_at2 _ 0 _ _ _) _).
+  - left. exists (enc []). reflexivity.
+  - cbn. lia.
+  - cbn. exact (interp_closed0 _ _ _ _ _ hcbn).
+Qed.
+Lemma in_cons s a xs : in_E s (cons_value a xs) ≡ in_step a xs (app s xs).
+Proof.
+  inv. destruct (list_shape_facts _ _ _ hsh hl) as (idecl & cn & cc & hj & hcs & hprop & hcn & hcc2 & hio).
+  have hdecl : declared_inductive Σ ci.(ci_ind) mdecl idecl by exact (conj (lookup_global_In' _ _ _ hl) hj).
+  unfold in_E. rewrite interp_tCase hps. unfold case_val. cbn [interp scons].
+  refine (trans (case_sel_at2 _ 1 _ _ _) _); [left; exists (enc [a; xs]); reflexivity|cbn; lia|].
+  cbn [mapi mapi_rec nth]. rewrite hbc2.
+  set (ρ0 := scons (cons_value a xs) (ctx_env 1 [s] γ)).
+  set (ρ' := ctx_env 2 [xs; a] ρ0).
+  destruct (em_branch Σ m ci.(ci_ind) 1 mdecl idecl p.(puinst) v
+              (map (interp (genv_of Σ.(declarations)) v ρ0) p.(pparams)) (cons_value a xs) hdecl) as [hbr].
+  assert (hb : forall i, i < 2 -> nth i ((genv_of Σ.(declarations)).(g_branch) ci.(ci_ind) 1 p.(puinst) v
+              (map (interp (genv_of Σ.(declarations)) v ρ0) p.(pparams)) (cons_value a xs)) ∅ ≡ nth i [xs; a] ∅).
+  { intros i _. refine (trans (fequal (fun l => nth i l ∅) hbr) _).
+    exact (branch_sem_ass _ _ _ 1 cc _ _ _ [a; xs] i hprop ltac:(rewrite hcs; reflexivity) hio (eq_sym hcc2)). }
+  refine (trans (interp_ext _ _ _ _ ρ' _) _).
+  { intros n. unfold ρ', ctx_env. destruct (Nat.ltb_spec n 2) as [h|h]; [exact (hb n h)|reflexivity]. }
+  set (ρ1 := fun i => if i == 3 then app (ρ' 3) (ρ' 0) else ρ' i).
+  refine (trans (sym (repl_interp _ _ 3 0 _ ρ' ρ1 hco1 _ _)) _).
+  { intros i hi. unfold ρ1. rewrite hi. reflexivity. }
+  { reflexivity. }
+  set (ρ2 := fun i => if i == 4 + F then app (ρ1 (4 + F)) (ρ1 1) else ρ1 i).
+  refine (trans (sym (repl_interp _ _ (4 + F) 1 _ ρ1 ρ2 hco2 _ _)) _).
+  { intros i hi. unfold ρ2. rewrite hi. reflexivity. }
+  { unfold ρ2. rewrite eqb_refl. reflexivity. }
+  unfold in_step. refine (trans _ (sym (interp_rename _ _ _ _ _))). fold (cons_body F bc.(bbody)).
+  apply (interp_noccur _ _ _ (fun i => (i == 2) || ((4 <=? i) && (i <? 4 + F)) || (5 + F <=? i))).
+  - intros k hk. destruct (Nat.eq_dec k 2) as [e2|h2]; [subst k; exact hn2|].
+    destruct (Nat.leb_spec (5 + F) k) as [h3|h3].
+    { apply closedn_noccur_between. eapply closed_upwards; [exact hcc|lia]. }
+    destruct (Nat.leb_spec 4 k), (Nat.ltb_spec k (4 + F)).
+    all: try (eapply noccur_between_sub; [exact hnF|lia|lia]).
+    all: exfalso; apply h2; apply/eqb_eq; move: hk; rewrite ?andbF ?andbT ?orbF; auto.
+  - intros i hi.
+    have hi' : i = 0 \/ i = 1 \/ i = 3 \/ i = 4 + F.
+    { move: hi. destruct (eqb_spec i 2), (Nat.leb_spec 4 i), (Nat.ltb_spec i (4 + F)), (Nat.leb_spec (5 + F) i);
+        cbn; try discriminate; intros _; lia. }
+    destruct hi' as [-> | [-> | [-> | ->]]].
+    + reflexivity.
+    + reflexivity.
+    + reflexivity.
+    + unfold ρ2, cons_ren. rewrite eqb_refl.
+      have e3 : (4 + F == 3) = false by (destruct (eqb_spec (4 + F) 3); [lia|reflexivity]).
+      unfold ρ1. rewrite e3. unfold ρ', ρ0, ctx_env. simpl. have eF : S F - 1 = F by lia. rewrite eF. reflexivity.
+Qed.
+Lemma inner_fix_value
+  (hpi : forall h, (forall x, x ∈ in_L -> h x ∈ interp (genv_of Σ.(declarations)) v γ Q) ->
+     lam in_L h ∈ interp (genv_of Σ.(declarations)) v γ d.(dtype))
+  (nil_ok : in_base ∈ interp (genv_of Σ.(declarations)) v γ Q)
+  (cons_ok : forall a l y, a ∈ in_T -> all_in (fun b => b ∈ in_T) l -> spine l ∈ in_L ->
+     y ∈ interp (genv_of Σ.(declarations)) v γ Q ->
+     in_step a (spine l) y ∈ interp (genv_of Σ.(declarations)) v γ Q) :
+  interp (genv_of Σ.(declarations)) v γ (tFix [d] 0) ≡ lam in_L (lfold in_base in_step).
+Proof.
+  inv.
+  assert (hL : forall x, x ∈ in_L -> exS (list ZFSet) (fun l => x ≡ spine l ∧ all_in (fun a => a ∈ in_T) l)).
+  { intros x hx. exact (list_model_spine Σ m _ mdecl _ v in_T x hsh hl hu (transpS (fun z => x ∈ z) in_L_eq hx)). }
+  assert (htail : forall a xs, cons_value a xs ∈ in_L -> xs ∈ in_L).
+  { intros a xs h. refine (transpS (fun z => xs ∈ z) (sym in_L_eq) _).
+    exact (list_model_tail Σ m _ mdecl _ v in_T a xs hsh hl hu (transpS (fun z => _ ∈ z) in_L_eq h)). }
+  pose (sol := lam in_L (lfold in_base in_step)).
+  assert (hfix : sol ≡ lam in_L (in_E sol)).
+  { exact (list_rec_exists in_L in_T in_base in_step in_E htail in_nil (fun s a l _ _ => in_cons s a (spine l)) hL). }
+  assert (hmem : sol ∈ interp (genv_of Σ.(declarations)) v γ d.(dtype)).
+  { apply hpi. intros x hx.
+    exact (lfold_in in_L in_T in_base in_step htail hL (fun _ => interp (genv_of Σ.(declarations)) v γ Q)
+             nil_ok cons_ok x hx). }
+  assert (hsol : forall s', s' ≡ interp (genv_of Σ.(declarations)) v (ctx_env 1 [s'] γ) d.(BasicAst.dbody) -> s' ≡ sol).
+  { intros s' h. exact (list_rec_eq in_L in_T in_base in_step in_E htail in_nil
+      (fun s a l _ _ => in_cons s a (spine l)) hL s' (trans h (in_body s'))). }
+  assert (hu1 : uniqueS (fix_sol 1 (fix_tys (genv_of Σ.(declarations)) v γ [d])
+                                   (fix_bods (genv_of Σ.(declarations)) v γ [d])) [sol]).
+  { refine (mkAndS _ _).
+    - refine (mkAndS (eqS_refl _) _). intros k hk. destruct k; [|lia]. cbn.
+      exact (mkAndS hmem (trans hfix (sym (in_body sol)))).
+    - intros l' hl'. destruct hl' as [hl' hk]. apply (eqS_nat_elim _ _ _ hl'). intros e.
+      destruct l' as [|s' [|]]; cbn in e; try discriminate.
+      have h := sndS (hk 0 ltac:(lia)). cbn in h.
+      exact (fequal (fun z => [z]) (sym (hsol s' h))). }
+  rewrite interp_tFix. exact (fix_val_eq _ _ _ 0 [sol] hu1 ltac:(lia)).
+Qed.
+End InnerFix.
 
 End NestedListSemCore.
