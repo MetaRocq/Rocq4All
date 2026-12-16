@@ -1,3 +1,14 @@
+**RESUME HERE (run 291, 2026-12-16).** Base ea5ea02af (started on 6caa147b0 in wt-setmodel-m7, cherry-picked and
+finished here). **The direct route reaches the public consistency theorems: `direct_model` / `direct_consistency_gen` /
+`direct_empty_inductive` (theories/Mutual/Instance/NestedDirectConsistency.v) and root theories/ConsistencyDirect.v
+(12 statements of Consistency.v with `direct_okb Σ.1 = true` in place of `only_supported Σ.1`), proved from
+`env_model_wf_nestedc` + `model_sound_rec`, no encoding/Pipeline import. Instance: `typing_env_consistency` /
+`typing_env_empty_inductive` for the quoted typing environment (tests-long/TypingEnvModel.v, reuses `tyenv_chk`,
+`make long-test-envmodel` 2:00 [m]; 61 PA10 axiom names).** The old (`mvp_env_okb`) and direct (`direct_okb`) side
+conditions are independent sufficient checks; no implication proved. No existing statement changed (design/r291/stmts.txt).
+Note: design/R291-direct-consistency.md. Verification [m] (design/r291/verify-final.txt): make/-q/tests 0, coverage
+clean, PA10/PANI identical, Root 1878 identical, coredep 18/0, mutualdep 56/0, pipelinedep 0. Perf: design/r291/perf-times.txt.
+
 **RESUME HERE (run 290, 2026-12-16).** Base d0a765034. **`env_chk φ tyenv` = (true,true,29), same registration list,
 107 s [m] (was 1161 s); `typing_env_model` unchanged and proved (`tyenv_chk` Qed 107 s [m]).** Commits (author tabareau,
 no trailer): 634e89a40 T0 profile; ca7f989f6 lazy `reg_allA`/`valtb`/`vregck` (1161 -> 626 s); 6caa147b0 `tdedup`

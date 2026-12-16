@@ -1,0 +1,10 @@
+Run 291, statement diff vs base ea5ea02af.
+Changed existing statements: none. NestedEnvConsistency.v, Consistency.v, ModelNestedShapeC.v are not edited.
+In tests-long/TypingEnvModel.v the Include changes from ModelNestedShapeC.ModelNestedShapeC Z C to
+NestedDirectConsistency.NestedDirectConsistencyCore Z C (which includes the former); the statement of
+typing_env_model is unchanged (its Print Assumptions block is byte-identical to design/r289).
+Added: NestedDirectConsistency.v (direct_okb, axiom_free_axioms_ok, direct_okb_of_chk, direct_model_ax,
+direct_model, direct_consistency_gen, direct_empty_inductive; module NestedDirectConsistency:
+direct_sprop_consistency, direct_prop_consistency, direct_empty_inductive); ConsistencyDirect.v
+(direct_model_safe, direct_consistency_gen, direct_empty_inductive_gen; 12 module-level statements);
+TypingEnvModel.v (tyΣ, tyenv_direct_okb, typing_env_consistency, typing_env_empty_inductive).

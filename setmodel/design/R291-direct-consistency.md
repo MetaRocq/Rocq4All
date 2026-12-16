@@ -1,6 +1,8 @@
 # Run 291: the direct nested route in the public consistency theorems
 
-Base 6caa147b0 (branch setmodel-m7, in parallel with run 290).
+Started on 6caa147b0 (branch setmodel-m7, in parallel with run 290); interrupted, then the three
+commits were cherry-picked onto ea5ea02af (run 290 + today's upstream with `onSU`) and finished there
+(branch setmodel-m6). The new base broke nothing in the run-291 files.
 
 ## What is new
 
@@ -57,4 +59,25 @@ unchanged, and NestedEnvConsistency.v and Consistency.v are not edited.
   `checked_sprop_consistency` (the PA10 set without `C.ZFchoice`, because of NoChoice).
 - `design/r291/PA-root-direct.*`: for each of the 12 statements, the axiom set equals that of
   the matching root theorem in the Root reference (60/60/60, 60/60/60, 61x3 for EM, 63x3 for AC).
-- `design/r291/PA-typing-env-consistency.*`: see the Verification section.
+- `design/r291/PA-typing-env-consistency.*`: `typing_env_model`, `typing_env_consistency` and
+  `typing_env_empty_inductive` each use the 61 axiom names of PA10 (`.names-vs-PA10.txt`); the
+  `typing_env_model` block is byte-identical to design/r289.
+
+## Verification (closing run, base ea5ea02af) [m]
+
+- `make -j8` 0, `real-all -q` 0, `make tests` 0, coverage script rc 0 with no setmodel file
+  unregistered; PA10 and no-inductives PA identical; root Consistency Check+PA identical (1878
+  lines); coredep 18/0, mutualdep 56/0, pipelinedep 0 (`design/r291/verify-final.txt`).
+- PA of the direct theorems regenerated on the new base: byte-identical to the stored
+  `PA-nested-direct.out.txt` and `PA-root-direct.out.txt`.
+- `make long-test-envmodel` (TypingEnvModel.v): rc 0, 2:00 wall; `tyenv_chk` Qed 107.5 s, every
+  other sentence under 5 s. The stale `TypingAcceptanceDefs.vo` (compiled against the old PCUICAst)
+  had to be rebuilt first (`make -W tests-long/TypingAcceptanceDefs.v long-test-envmodel`); the
+  Makefile does not track tests-long dependencies on the theories.
+- Pitfall found: the first draft of `tyenv_direct_okb` was `rw /direct_okb /= hc hn`. Here `/=`
+  unfolds `tyenv` and evaluates the check with `simpl`, and the compile did not finish in 12 min.
+  The proof now uses `change` + `andb_true_intro` (0.001 s).
+- Perf, 3 rounds at o=120, load ~4 from another worktree's build (`design/r291/perf-times.txt`):
+  ModelNestedShapeC 6.35–6.41 s (r290: 6.22–6.48 s, unedited), Consistency 5.64–5.75 s,
+  NestedEnvConsistency 7.25–7.40 s (both unedited), new NestedDirectConsistency 7.18–7.26 s,
+  new ConsistencyDirect 12.7–13.5 s. No existing file changed, so no compile time can have moved.
