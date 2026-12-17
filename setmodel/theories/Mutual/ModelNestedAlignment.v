@@ -490,12 +490,7 @@ Section Checked.
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
   (g : genv) (Γ : context) (mf : mfixpoint) (hp : fix_prems Σ g Γ mf)
   (v : valuation) (γ : nat -> ZFSet)
-  (hv : satisfies v (global_ext_constraints Σ)) (hγ : sat_ctx g v γ Γ)
-  (ds : template_staged_declarations) (defs : B.mfixpoint Ast.term)
-  (md : mutual_inductive_body) (u : Instance.t) (n : nat) (nest : nest_ann n)
-  (m : nat -> nat) (family : fnode -> nat) (params : fnode -> list ZFSet)
-  (major : fnode -> ZFSet) (data : bool) (root : fnode).
-Local Abbreviation body := (derives ds defs g md u v n nest γ mf m family params major data root).
+  (hv : satisfies v (global_ext_constraints Σ)) (hγ : sat_ctx g v γ Γ).
 
 (** The syntax of the entries we need from [type_Fix]. All three rules
     below use actual entries. No model hypothesis on the interpretation
@@ -526,6 +521,13 @@ Proof.
   pose proof (lam_prod_concl_ext g v t A s _ E same h) as r.
   unfold lam_prod_concl in r. rw hs in r. destruct mode; exact r.
 Qed.
+
+Context
+  (ds : template_staged_declarations) (defs : B.mfixpoint Ast.term)
+  (md : mutual_inductive_body) (u : Instance.t) (n : nat) (nest : nest_ann n)
+  (m : nat -> nat) (family : fnode -> nat) (params : fnode -> list ZFSet)
+  (major : fnode -> ZFSet) (data : bool) (root : fnode).
+Local Abbreviation body := (derives ds defs g md u v n nest γ mf m family params major data root).
 
 Lemma checked_value R ctx E src Δ t A :
   entry data Δ t A -> outer_assumption Δ ->

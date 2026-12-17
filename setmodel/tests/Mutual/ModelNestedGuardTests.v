@@ -237,7 +237,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification.
 From MetaRocq.SafeChecker.GuardChecker Require PCUICStructuralGuardTests.
 From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard TemplateLeanGuard.
-From MetaRocq.SetModel Require Import ModelNestedAlignment.
+From MetaRocq.SetModel Require Import ModelNestedAlignment ModelDependentAlignment.
 
 (** Two successive matches, with a call on the predecessor of the
     predecessor. Use the same declaration metadata as the guard tests.
@@ -361,3 +361,63 @@ Proof.
   - intros [|k] hk; [reflexivity|cbn in hk; lia].
 Qed.
 End AlignmentTest.
+
+(** In a mutual block the caller has three arguments (n, v : Vec n,
+    major) and the callee four (n, v : Vec n, extra, major). In the
+    successor arm the new predecessor is local 0, v is local 2 and n
+    is local 3. The called function returns Vec n. *)
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICTyping.
+Module DependentCallTest (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelDependentAlignment.ModelDependentAlignment Z C.
+Module G := PCUICStructuralGuardTests.
+Import L ListNotations.
+Set Default Goal Selector "!".
+Local Definition prodN := tProd G.g_name G.g_sort G.g_sort G.natT.
+Local Definition prodV := tProd G.g_name G.g_sort G.g_sort (G.vecT (tRel 0)).
+Local Definition component r ty :=
+  {| dname := G.g_name; dtype := ty; rarg := r; dbody := G.zero; dsort := G.g_sort |}.
+Local Definition block : mfixpoint :=
+  [component 2 (prodN (prodV (prodN (G.vecT (tRel 2)))));
+   component 3 (prodN (prodV (prodN (prodN (G.vecT (tRel 3))))))].
+Local Definition decl r : B.def Ast.term :=
+  {| B.dname := G.g_name; B.dtype := Ast.tRel 0; B.rarg := r; B.dbody := Ast.tRel 0 |}.
+Local Definition definitions := [decl 2;decl 3].
+Local Definition mkA A B i := mk_app_annot G.g_name G.g_sort G.g_sort A B (tRel i).
+Local Definition args :=
+  [mkA G.natT (prodV (prodN (prodN (G.vecT (tRel 3))))) 3;
+   mkA (G.vecT (tRel 3)) (prodN (prodN (G.vecT (tRel 6)))) 2;
+   mkA G.natT (prodN (G.vecT (tRel 5))) 3;
+   mkA G.natT (G.vecT (tRel 4)) 0].
+Local Definition ctx := [Subterm [] [0]; Subterm [0] []; Unknown; Unknown].
+Local Definition call_context := [vass G.g_name G.g_sort G.natT; vass G.g_name G.g_sort G.natT;
+  vass G.g_name G.g_sort (G.vecT (tRel 0)); vass G.g_name G.g_sort G.natT].
+Local Definition call_labels : labels := fun i ts t strict =>
+  i = 0 /\ ts = [] /\ t = tRel 0 /\ strict = true.
+Local Definition actuals := map Ast.tRel [3;2;3;0].
+Local Definition ar k := if Nat.eqb k 0 then 3 else 4.
+Example scan_spine ds :
+  DirectList.scan 0 ds (arities definitions) true ctx []
+    (Ast.tApp (Ast.tRel 4) actuals) = true /\
+  DirectList.scan 0 ds (arities definitions) true ctx []
+    (Ast.tApp (Ast.tRel 4) (map Ast.tRel [3;2;3;1])) = false.
+Proof. split; reflexivity. Qed.
+
+Example inferred_call {cf : checker_flags} {gc : GuardChecker} Σ g v ds (ann : nest_ann 1) :
+  checked Σ g block v ds definitions G.nat_kn G.nat_block G.g_inst 1 ann
+    (fun _ => true) ar (fun _ => 0) (fun _ => []) true call_labels ctx call_context
+      (Ast.tApp (Ast.tRel 4) actuals) (mkApps (tRel 4) (insert_args block 4 args))
+      (G.vecT (tRel 3)).
+Proof.
+  refine (check_call Σ g block v ds definitions G.nat_kn G.nat_block G.g_inst 1 ann
+    (fun _ => true) ar (fun _ => 0) (fun _ => []) true call_labels ctx call_context actuals 1
+    (decl 3) args call_context (G.vecT (tRel 3)) eq_refl _ eq_refl eq_refl _ _ _).
+  - cbn. lia.
+  - intros _. repeat constructor.
+  - constructor; [exact (arg_var Σ block call_context 3 (vass G.g_name G.g_sort G.natT) eq_refl eq_refl)|].
+    constructor; [exact (arg_var Σ block call_context 2 (vass G.g_name G.g_sort (G.vecT (tRel 0))) eq_refl eq_refl)|].
+    constructor; [exact (arg_var Σ block call_context 3 (vass G.g_name G.g_sort G.natT) eq_refl eq_refl)|].
+    constructor; [exact (arg_var Σ block call_context 0 (vass G.g_name G.g_sort G.natT) eq_refl eq_refl)|constructor].
+  - repeat split.
+Qed.
+End DependentCallTest.

@@ -13,7 +13,7 @@ public statements sit in the root files of `theories/`:
 | Layer | Folder | Content |
 |---|---|---|
 | Core | `theories/Core/` (18 files) | the set theory, the interpretation of CIC terms and the soundness of typing, abstract in every inductive type and fixpoint |
-| Mutual | `theories/Mutual/` (49 files) and `theories/Mutual/Instance/` (5 files) | mutual inductive types and fixpoints, generic in the guard and the positivity criterion; the concrete guard, the production criterion and deciders in `Instance/` |
+| Mutual | `theories/Mutual/` (50 files) and `theories/Mutual/Instance/` (5 files) | mutual inductive types and fixpoints, generic in the guard and the positivity criterion; the concrete guard, the production criterion and deciders in `Instance/` |
 | Nested | `theories/Nested/` (75 files) and `theories/Nested/Pipeline/` (218 files) | the nested-to-mutual encoding and the consistency theorems for environments with nested blocks |
 
 ## What is proved
@@ -201,11 +201,28 @@ The regression `AlignmentTest.inferred_alignment` derives alignment for a
 call on the predecessor of the predecessor. The guard rejects the variant
 calling on the original input.
 
-The general case remains open. Guard acceptance alone does not provide
-the open typing derivations or generate all the required obligations.
-The fold rule requires equations for the interpreted fold and a typed
-step. General dependent calls, helpers, and the connection between
-the viewed Lean body and the typed PCUIC body still require evidence.
+[ModelDependentAlignment](theories/Mutual/ModelDependentAlignment.v)
+extends the derivation to mutual blocks with different arities,
+parameters, indices and dependent results. The major is the last
+argument of the stripped telescope. `dependent_alignment` substitutes
+the actual spine into the residual type of the called member. On a
+constructor match it instantiates the branch telescope, including
+universe and parameter substitutions, and lifts earlier field paths
+through the new binders. `lean_dependent_block` packages the data or
+proof case using the executable guard decision and nested induction.
+The regression `DependentCallTest.inferred_call` checks a four-argument
+call returning `Vec n` in the successor branch of a three-argument caller.
+It exercises the call rule in isolation.
+
+These results require a `checked_block` derivation for the viewed
+Template source and the original PCUIC bodies. Local arguments can
+be typed by lookup. Other arguments, leaves and method bodies may
+require matching entries in the guard obligations of `type_Fix`.
+The guard does not yet produce all this evidence. The case rule covers
+data constructors with direct field annotations. The fold rule in
+`ModelNestedAlignment` still requires equations for the interpreted
+fold and a typed step. Arbitrary helpers, functional and container
+paths, and the general correspondence with the Lean view remain open.
 The model also needs `fields_read`. The public consistency theorems
 still use the structural guard.
 

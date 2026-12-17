@@ -97,6 +97,7 @@ theories/Mutual/ModelFixType.v
 theories/Mutual/ModelGlobal.v
 theories/Mutual/ModelNestedGlobal.v
 theories/Mutual/ModelNestedAlignment.v
+theories/Mutual/ModelDependentAlignment.v
 theories/Mutual/ModelBlockN.v
 theories/Mutual/ModelBlockLfp.v
 theories/Mutual/ModelContainerInv.v
