@@ -300,7 +300,10 @@ Definition regleb (xo : option UnivConstraintSet.t) s0 (s : sort) : bool :=
 (** Run 266: the container-field kind of the registration: a container
     applied to the family (directly, or through one more container),
     decided under [φ] only.  Run 269: a base shape or a lifted one may sit
-    under a β-redex or a let ([βb], [ζb]). *)
+    under a β-redex or a let ([βb], [ζb]).  Run 313: [regk0] is also
+    accepted at the top level, tried last: a field that is a β-redex (or a
+    let) whose body is the family parameter itself ([βb bkb]), as
+    [(fun _ _ => P) n m] in [mrbox]. *)
 Definition regk0 kn mdecl m : nat -> term -> bool :=
   let b := bkb kn mdecl m in okb b (okb (βb kn mdecl b) (ζb kn mdecl b)).
 Definition regk1 cs kn mdecl s0 φ m : nat -> term -> bool :=
@@ -310,7 +313,7 @@ Definition regkb xo cs kn mdecl p1 s0 : nat -> term -> bool :=
   | None => fun _ _ => false
   | Some φ => let m := famm mdecl p1 s0 in
       let b := lkb kn mdecl cs s0 φ (regk1 cs kn mdecl s0 φ m) in
-      okb b (okb (βb kn mdecl b) (ζb kn mdecl b))
+      okb (okb b (okb (βb kn mdecl b) (ζb kn mdecl b))) (regk0 kn mdecl m)
   end.
 
 (** A kind with its data (run 269): the combinators of [CKind] and of the
@@ -366,8 +369,8 @@ Definition kp_base : K (bkb kn mdecl m) :=
 Definition rk0 : K (regk0 kn mdecl m) := kp_red g0 hg0 kn mdecl _ G _ _ kp_base.
 Definition rk1 : K (regk1 cs kn mdecl s0 φ m) := kp_or g0 kn mdecl _ G _ _ _ rk0 (kp_lift _ rk0).
 Definition rk_pack : K (let b := lkb kn mdecl cs s0 φ (regk1 cs kn mdecl s0 φ m) in
-    okb b (okb (βb kn mdecl b) (ζb kn mdecl b))) :=
-  kp_red g0 hg0 kn mdecl _ G _ _ (kp_lift _ rk1).
+    okb (okb b (okb (βb kn mdecl b) (ζb kn mdecl b))) (regk0 kn mdecl m)) :=
+  kp_or g0 kn mdecl _ G _ _ _ (kp_red g0 hg0 kn mdecl _ G _ _ (kp_lift _ rk1)) rk0.
 End RegKind.
 
 Definition reg_okb xo rest cs kn mdecl p1 nq s0 : bool :=

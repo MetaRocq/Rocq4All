@@ -34,7 +34,13 @@ From MetaRocq.SetModel Require Import SetTheory ConsistencySpec NestedMutualSynt
     Run 312: [pfbox] is now registered (the [qviewF] field view of the
     generic family container), so [pftree_Σ] is accepted by the direct
     gate and has a model ([pftree_Σ_model]); the facts above about it are
-    flipped accordingly.  [mrtree_Σ] is unchanged. *)
+    flipped accordingly.
+
+    Run 313: [mrbox] is now registered (the β-redex field kind [βb bkb]
+    is accepted at the top level of the registration kind [regkb]), so
+    [mrtree_Σ] is accepted by the direct gate and has a model
+    ([mrtree_Σ_model]); the direct-gate facts about it are flipped, the
+    old-gate facts are kept. *)
 
 #[local] Existing Instance NestedMvpInfer.mvp_orc_none.
 
@@ -124,13 +130,13 @@ Example mrtree_Σ_capture_mode :
   = (false, true).
 Proof. vm_compute. reflexivity. Qed.
 
-Example mrtree_Σ_direct_gate : D.direct_okb mrtree_Σ = false.
+Example mrtree_Σ_direct_gate : D.direct_okb mrtree_Σ = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Example mrtree_Σ_cont : D.cont_okbA (D.valtC mrtree_Σ.(universes).2) (Some mrtree_Σ.(universes).2) mrtree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Example mrtree_Σ_nested_env : D.nested_env_okcb mrtree_Σ.(universes).2 mrtree_Σ.(declarations) = false.
+Example mrtree_Σ_nested_env : D.nested_env_okcb mrtree_Σ.(universes).2 mrtree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Example mrtree_Σ_rest : D.nested_env_okcb mrtree_Σ.(universes).2 mrbox_env = true.
@@ -139,12 +145,26 @@ Proof. vm_compute. reflexivity. Qed.
 Example mrtree_Σ_head :
   (supported_declb nm_source mrtree_block, sprop_elim_proofsb mrtree_block,
    plain_positivityb nm_source mrtree_block, D.nested_okcb mrtree_Σ.(universes).2 mrbox_env nm_source mrtree_block)
-  = (true, true, false, false).
+  = (true, true, false, true).
 Proof. vm_compute. reflexivity. Qed.
 
 Example mrtree_Σ_registered :
   map D.ce_kn (D.cs_ofA (D.valtC mrtree_Σ.(universes).2) (Some mrtree_Σ.(universes).2) mrbox_env)
-  = [nm_target; nmc_list_name].
+  = [mrbox_name; nm_target; nmc_list_name].
 Proof. vm_compute. reflexivity. Qed.
+
+Example mrtree_Σ_axiom_free : axiom_free mrtree_Σ.
+Proof. repeat constructor. Qed.
+
+Example mrtree_Σ_retro : mrtree_Σ.(retroknowledge) = Retroknowledge.empty.
+Proof. reflexivity. Qed.
+
+(** Run 313: [env_model] for [mrtree_Σ] from [direct_model] under [wf_ext] alone. *)
+Lemma mrtree_Σ_model {cf : checker_flags} univs :
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker (mrtree_Σ, univs) ->
+  D.env_model mrtree_Σ.
+Proof.
+  intros h. exact (D.direct_model (mrtree_Σ, univs) mrtree_Σ_retro h mrtree_Σ_axiom_free mrtree_Σ_direct_gate).
+Qed.
 
 End GateGapWitnesses.
