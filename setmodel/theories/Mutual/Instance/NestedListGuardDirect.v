@@ -453,6 +453,65 @@ Proof.
     hclo hlsh hia hk (hlets k cdecl hk) hj ht hx).
 Qed.
 
+
+(** * Run 308: the side conditions [outer_sideb] and [nested_list_semantics] *)
+Lemma outer_sideb_inv Σ d na' s1 s2 A B ci p brs :
+  outer_sideb Σ d = true -> d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs) ->
+  p.(puinst) = [] /\ p.(pparams) = [] /\ ctors_countb Σ ci.(ci_ind) #|brs| = true /\
+  exists L Ls, leaf_doms brs = L :: Ls /\ (forall L', In L' Ls -> L' = L) /\ closed_inst_domb L = true.
+Proof.
+  unfold outer_sideb. intros h hbd. rw hbd in h.
+  move/andP: h => [h hl]. move/andP: h => [h hc]. move/andP: h => [h0 h1].
+  split; [destruct (puinst p); [reflexivity|discriminate]|].
+  split; [destruct (pparams p); [reflexivity|discriminate]|].
+  split; [exact hc|].
+  destruct (leaf_doms brs) as [|L Ls]; [discriminate|].
+  move/andP: hl => [hf hcl]. exists L, Ls. split; [reflexivity|]. split; [|exact hcl].
+  intros L' hin. move/forallb_forall: hf => hf. apply eqb_eq. exact (hf L' hin).
+Qed.
+
+Lemma ctors_countb_inv Σ ind n mdecl idecl : ctors_countb Σ ind n = true ->
+  lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mdecl) ->
+  nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl -> #|idecl.(ind_ctors)| = n.
+Proof.
+  unfold ctors_countb. intros h hl hi. rw hl hi in h. move/andP: h => [_ h]. apply eqb_eq. exact h.
+Qed.
+
+Lemma leaf_doms_in brs k br x : nth_error brs k = Some br -> In x (leaves br.(bbody)) ->
+  In (fix_dom x.1) (leaf_doms brs).
+Proof.
+  intros hk hx. unfold leaf_doms. apply (in_map (fun l : term × nat => fix_dom l.1)). apply in_concat. exists (leaves br.(bbody)).
+  split; [|exact hx]. apply (in_map (fun br : branch term => leaves br.(bbody))). exact (nth_error_In _ _ hk).
+Qed.
+
+Theorem nested_list_semantics_holds {cf : checker_flags} : nested_list_semantics.
+Proof.
+  intros Σ φ hm hpb hbm hu Γ mfix hn hp.
+  destruct (nested_listb_shape Σ mfix hn)
+    as (d & na & sT & sP & T & P & na' & s1 & s2 & A & B & ci & p & brs & -> & hd & hty & hbd).
+  have hs : outer_sideb Σ d = true by (have h0 := hn; move/andP: h0 => [_ h0]; exact h0).
+  destruct (outer_sideb_inv Σ d na' s1 s2 A B ci p brs hs hbd) as (hpu0 & hpp & hcc & L0 & Ls & hld & hLs & hcl).
+  destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (_ & _ & _ & _ & _ & _ & _ & _ & _ & sQ & Q & hcod & _).
+  destruct (outer_first_leaf Σ d na sT sP T P na' s1 s2 A B ci p brs sQ Q hd hty hbd hcod)
+    as (k0 & br0 & d0 & j0 & na1 & sL & ci' & p' & bn & bc & na3 & s3 & s4 & A' & B' & args & dcl0 & hbk0 & hin0 & hty0 & _).
+  have hall : forall x, In x (leaf_doms brs) -> x = L0.
+  { rw hld. intros x [<-|hx]; [reflexivity|exact (hLs x hx)]. }
+  have hL0 : L0 = tInd ci'.(ci_ind) p'.(puinst) [T].
+  { rw -(hall _ (leaf_doms_in brs k0 br0 _ hbk0 hin0)). cbn [fst fix_dom]. rw hty0. reflexivity. }
+  refine (nested_list_semantics_nil Σ φ hm hpb hu hbm Γ d na sT sP T P na' s1 s2 A B ci p brs
+    ci'.(ci_ind) p'.(puinst) hn hp hty hbd hpu0 _ _ _ _).
+  - intros mdecl idecl hl hi k cdecl hk.
+    have hn' := ctors_countb_inv Σ ci.(ci_ind) #|brs| mdecl idecl hcc hl hi.
+    destruct (nth_error brs k) as [br|] eqn:e; [exists br; reflexivity|].
+    apply nth_error_None in e.
+    have hk' : k < #|ind_ctors idecl| by (apply nth_error_Some; rw hk; discriminate).
+    lia.
+  - intros br k d' j na2 sL2 sQ2 L Q2 hk hin hty'.
+    rw -hL0 -(hall _ (leaf_doms_in brs k br _ hk hin)). cbn [fst fix_dom]. rw hty'. reflexivity.
+  - intros. rw hpp. reflexivity.
+  - rw hL0 in hcl. exact hcl.
+Qed.
 End NestedListGuardDirectCore.
 
 (** The public statements, in any model [Z] of [IZFU]. *)
