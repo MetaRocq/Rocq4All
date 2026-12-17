@@ -69,6 +69,12 @@ Module Native.
   Inductive B1Tree : Type := b1leaf : B1Tree | b1node : pb1 nat B1Tree -> B1Tree.
   Inductive pb2 (B A : Type) : Type := pb2mk : (B -> nat -> A) -> pb2 B A.
   Inductive B2Tree : Type := b2leaf : B2Tree | b2node : pb2 nat B2Tree -> B2Tree.
+  Inductive pc (A : Type) : Type := pcmk : forall n : nat, (vec nat n -> A) -> pc A.
+  Inductive CTree : Type := cleaf : CTree | cnode : pc CTree -> CTree.
+  Inductive pd (A : Type) : nat -> Type := pdmk : forall n : nat, (vec nat n -> A) -> pd A n.
+  Inductive PDTree : Type := pdleaf : PDTree | pdnode : pd PDTree 0 -> PDTree.
+  Inductive wb (B A : Type) : Type := wbl : A -> wb B A | wbn : (B -> wb B A) -> wb B A.
+  Inductive WBTree : Type := wbleaf : WBTree | wbnode : wb nat WBTree -> WBTree.
 End Native.
 
 (** Run 314 (T1): [pp2box (A : Type0) : Type0 := pp2 (f : nat -> nat -> A)],
@@ -138,6 +144,42 @@ Definition pb2_block :=
     [r314_V "pb2" [("mk", r314_arg (tProd nm_name Sort.type0 Sort.type0 (tRel 1) (r314_pi (tRel 2))) (ncv_result [tRel 2; tRel 1]))]] [].
 Definition pb2_env := (pb2_name, InductiveDecl pb2_block) :: nmc_mix_env.
 Definition pb2tree_block := r315_tree pb2_name [nmc_nat; nrs_tree].
+
+(** Run 316: further open-domain shapes the old gate accepts and the direct
+    gate does not ([setmodel/design/R316-open-domains-scoping.md]).
+    (vi)   a domain mentions an earlier constructor field:
+           [pc (A : Type0) := mk (n : nat) (f : vec nat n -> A)];
+    (vii)  the same with the field fixed as an index:
+           [pd (A : Type0) : nat -> Type0 := mk (n : nat) (f : vec nat n -> A) : pd A n],
+           used at [pd Tree 0];
+    (viii) a W-style field (one product over the recursive occurrence)
+           whose domain is another parameter:
+           [wb (B A : Type0) := wbl (a : A) | wbn (f : B -> wb B A)], used at [B := nat]. *)
+Definition r316_vn t := tInd (mkInd vec_name 0) [] [nmc_nat; t].
+Definition pc_name : kername := (MPfile [], "pc").
+Definition pc_block :=
+  nested_declaration_block pc_name Monomorphic_ctx [nmd_parameter]
+    [r314_V "pc" [("pcmk", r314_arg nmc_nat (r314_arg (tProd nm_name Sort.type0 Sort.type0 (r316_vn (tRel 0)) (tRel 2))
+       (ncv_result [tRel 2])))]] [].
+Definition pc_env := (pc_name, InductiveDecl pc_block) :: vec_env.
+Definition pctree_block := r315_tree pc_name [nrs_tree].
+Definition pd_name : kername := (MPfile [], "pd").
+Definition pd_block :=
+  nested_declaration_block pd_name Monomorphic_ctx [nmd_parameter]
+    [{| nbv_name := "pd"; nbv_captures := []; nbv_indices := [idx_nat_binder]; nbv_sort := Sort.type0;
+        nbv_elimination := IntoAny; nbv_relevance := Relevant;
+        nbv_constructors := [("pdmk", r314_arg nmc_nat (r314_arg (tProd nm_name Sort.type0 Sort.type0 (r316_vn (tRel 0)) (tRel 2))
+          (ncv_result [tRel 2; tRel 1])))] |}] [].
+Definition pd_env := (pd_name, InductiveDecl pd_block) :: vec_env.
+Definition pdtree_block := r315_tree pd_name [nrs_tree; idx_zero].
+Definition wb_name : kername := (MPfile [], "wb").
+Definition wb_block :=
+  nested_declaration_block wb_name Monomorphic_ctx [nmd_parameter; nmd_parameter]
+    [r314_V "wb" [("wbl", r314_arg (tRel 0) (ncv_result [tRel 2; tRel 1]));
+      ("wbn", ncv_argument nm_name Sort.type0 Sort.type0
+         (nfv_product nm_name Sort.type0 Sort.type0 (tRel 1) (nfv_recursive 0 [tRel 2; tRel 1])) (ncv_result [tRel 2; tRel 1]))]] [].
+Definition wb_env := (wb_name, InductiveDecl wb_block) :: nmc_mix_env.
+Definition wbtree_block := r315_tree wb_name [nmc_nat; nrs_tree].
 
 (** Q3: on the old nested disjuncts, [mvp_source_shapeb] (a conjunct of
     [mvp_nested_block_checksb]) already gives [sprop_elim_proofsb]. *)
@@ -350,6 +392,23 @@ Definition pb2tree_Σ := r315_Σ pb2_env pb2tree_block.
 Example pb2tree_Σ_old_gate : T.E.mvp_env_okb pb2tree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
 Example pb2tree_Σ_direct_gate : D.direct_okb pb2tree_Σ = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** Run 316. *)
+Definition pctree_Σ := r315_Σ pc_env pctree_block.
+Example pctree_Σ_old_gate : T.E.mvp_env_okb pctree_Σ.(declarations) = true.
+Proof. vm_compute. reflexivity. Qed.
+Example pctree_Σ_direct_gate : D.direct_okb pctree_Σ = false.
+Proof. vm_compute. reflexivity. Qed.
+Definition pdtree_Σ := r315_Σ pd_env pdtree_block.
+Example pdtree_Σ_old_gate : T.E.mvp_env_okb pdtree_Σ.(declarations) = true.
+Proof. vm_compute. reflexivity. Qed.
+Example pdtree_Σ_direct_gate : D.direct_okb pdtree_Σ = false.
+Proof. vm_compute. reflexivity. Qed.
+Definition wbtree_Σ := r315_Σ wb_env wbtree_block.
+Example wbtree_Σ_old_gate : T.E.mvp_env_okb wbtree_Σ.(declarations) = true.
+Proof. vm_compute. reflexivity. Qed.
+Example wbtree_Σ_direct_gate : D.direct_okb wbtree_Σ = false.
 Proof. vm_compute. reflexivity. Qed.
 
 End GateGapWitnesses.
