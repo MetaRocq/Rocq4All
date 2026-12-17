@@ -322,6 +322,82 @@ Proof.
   rw (em_uniq Σ m _ _ _ (lookup_global_In' _ _ _ hl) hdm). exact (consistent_instance_length hc).
 Qed.
 
+(** Run 307: the leaf field of an actual node lies in [⟦tInd lst pu' [T]⟧],
+    read off [ctor_fits] at the least fixed point; the list instance [pu']
+    is assumed to read alike at the block valuation and at [v]. *)
+Lemma node_field_in {cf : checker_flags} Σ (m : env_model Σ) pre rest kn mdecl
+    (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
+    (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
+    (hpar : forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w
+              (gV (block_base (genv_of rest) kn mdecl) kn mdecl R') w (ptel mdecl))
+    (G : valuation -> Prop) (hGc : gclosed G) (hmG : ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl G)
+    ind idecl pi pars lst pu' u v A0 k cdecl bs j dcl :
+  Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
+  ~ In kn (map fst pre) ->
+  ind.(inductive_mind) = kn -> block_noocc kn mdecl = false ->
+  nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  Sort.is_propositional idecl.(ind_sort) = false ->
+  G (PCUICUnivSubstitutionConv.subst_instance_valuation u v) ->
+  vagree (PCUICUnivSubstitutionConv.subst_instance_valuation pi (PCUICUnivSubstitutionConv.subst_instance_valuation u v))
+         (PCUICUnivSubstitutionConv.subst_instance_valuation u v) ->
+  (forall R, map (interp (gV (block_base (genv_of rest) kn mdecl) kn mdecl R)
+                    (PCUICUnivSubstitutionConv.subst_instance_valuation u v) (fun _ => ∅)) pars = A0) ->
+  closedn 0 (tInd lst pu' [tInd ind pi pars]) ->
+  list_shapedb Σ lst = true ->
+  inst_agree pu' pu' (PCUICUnivSubstitutionConv.subst_instance_valuation u v) v ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true ->
+  nth_error cdecl.(cstr_args) j = Some dcl ->
+  dcl.(decl_type) = tInd lst pu' [tInd ind pi pars] ->
+  ctor_val idecl k bs ∈ (genv_of Σ.(declarations)).(g_ind) ind u v A0 ->
+  nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈
+    (genv_of Σ.(declarations)).(g_ind) lst pu' v [(genv_of Σ.(declarations)).(g_ind) ind u v A0].
+Proof.
+  intros hd hpre hkn hb hi hnp hG hv hpars hcl hls hia hk hnl hj ht hx.
+  rw (genv_of_ind_block Σ pre rest kn mdecl ind u v A0 hd hpre hkn hb) in hx |- *.
+  set w := PCUICUnivSubstitutionConv.subst_instance_valuation u v in hx hG hv hpars hia |- *.
+  set g0 := block_base (genv_of rest) kn mdecl in hx hg0 hpar hmG hpars |- *.
+  have hx' := fstS (ZFincomp _ _ _) hx.
+  have hΨ := block_lfp_unfold_on g0 kn mdecl hg0 hnpars hpar G hGc hmG w _ _ _ hG (sndS hx').
+  unfold blockΨ in hΨ. rw hi in hΨ. destruct hΨ as [_ [_ [hsem _]]].
+  unfold ind_sem_v in hsem. destruct (sndS (fstS (ZFincomp _ _ _) hsem)) as [k' [bs' [hxv hf]]].
+  destruct (ctor_val_inj_all idecl k k' bs bs' hnp hxv) as [hkk [hbs]]. destruct hkk.
+  have hf' := transpS (fun z => ctor_fits _ w mdecl idecl _ _ k z) (sym hbs) hf.
+  have hfl := ctor_fits_field _ w mdecl idecl _ _ k bs cdecl dcl j hk hnl hj ltac:(rw ht; exact hcl) hf'.
+  rw ht in hfl.
+  change (nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈ (gV g0 kn mdecl (block_lfp g0 kn mdecl)).(g_ind) lst pu' w
+    [(gV g0 kn mdecl (block_lfp g0 kn mdecl)).(g_ind) ind pi w (map (interp (gV g0 kn mdecl (block_lfp g0 kn mdecl)) w (fun _ => ∅)) pars)]) in hfl.
+  rw hpars in hfl.
+  assert (eX : (gV g0 kn mdecl (block_lfp g0 kn mdecl)).(g_ind) ind pi w A0 ≡
+      fib (bbnd mdecl w) (block_lfp g0 kn mdecl w) ind.(inductive_ind) A0).
+  { unfold gV. cbn [g_ind]. rw hkn eqb_refl. apply fib_vagree; [apply block_lfp_inv|exact hv]. }
+  have hfl' := transpS (fun X => nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈
+    (gV g0 kn mdecl (block_lfp g0 kn mdecl)).(g_ind) lst pu' w [X]) eX hfl.
+  clear hfl eX.
+  set Y := fib (bbnd mdecl w) (block_lfp g0 kn mdecl w) ind.(inductive_ind) A0 in hfl' |- *.
+  destruct (eqb_spec lst.(inductive_mind) kn) as [ekn|nkn].
+  - exfalso.
+    have hl : lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl mdecl).
+    { unfold lookup_env. rw hd ekn. exact (lookup_global_app_notin _ _ _ _ hpre). }
+    exact (list_shape_field_ne Σ lst mdecl _ idecl k cdecl j dcl lst pu' ind pi pars hls hl hi hk hj ht).
+  - have e : (gV g0 kn mdecl (block_lfp g0 kn mdecl)).(g_ind) lst pu' w [Y] = (genv_of rest).(g_ind) lst pu' w [Y].
+    { unfold gV. cbn [g_ind]. destruct (eqb_spec lst.(inductive_mind) kn); [contradiction|reflexivity]. }
+    rw e in hfl'. clear e.
+    have hfv := transpS (fun z => nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈ z)
+      (fstS (sndS (genv_of_ok rest)) lst pu' pu' w v [Y] hia) hfl'.
+    have hsd : single_declb Σ lst.(inductive_mind) = true.
+    { unfold list_shapedb in hls. destruct (lookup_env Σ lst.(inductive_mind)) as [[|ml]|]; try discriminate.
+      move/andP: hls => [_ hm].
+      destruct (ind_bodies ml) as [|b [|b' bs0]]; try (cbn in hm; discriminate).
+      destruct (ind_ctors b) as [|cn [|cc [|cc' cs]]]; try (cbn in hm; discriminate).
+      move/andP: hm => [_ hm]. unfold plain_blockb in hm. move/andP: hm => [hm _]. exact hm. }
+    destruct (in_dec Kername.eq_dec lst.(inductive_mind) (map fst pre)) as [hin|hnin].
+    + exfalso. unfold single_declb in hsd. rw hd in hsd. apply eqb_eq in hsd.
+      have hr := single_decl_notin pre _ rest _ hsd hin.
+      rw (genv_of_ind_notin rest lst pu' v [Y] hr) in hfv. destruct (ZFinempty _ hfv).
+    + rw hd genv_of_ind_app //. cbn [genv_of g_ind]. unfold ind_of.
+      destruct (eqb_spec lst.(inductive_mind) kn); [contradiction|exact hfv].
+Qed.
+
 Theorem nested_list_semantics_nil {cf : checker_flags} (Σ : global_env) φ
   (m : env_model Σ) (hpb : params_below Σ) (hu : on_global_univs Σ.(universes)) (hbm : nested_blocks_mono Σ) Γ d na sT sP T P na' s1 s2 A B ci p brs lst pu'
   (hn : nested_listb Σ [d] = true)
@@ -339,9 +415,7 @@ Theorem nested_list_semantics_nil {cf : checker_flags} (Σ : global_env) φ
      forall R, map (interp (gV (block_base (genv_of rest) ci.(ci_ind).(inductive_mind) mdecl) ci.(ci_ind).(inductive_mind) mdecl R)
                     (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v) (fun _ => ∅)) p.(pparams)
                   = map (interp (genv_of Σ.(declarations)) v γ) p.(pparams))
-  (hlintro : forall v γ l, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
-     all_in (fun a => a ∈ interp (genv_of Σ.(declarations)) v γ T) l ->
-     spine l ∈ interp (genv_of Σ.(declarations)) v γ (tInd lst pu' [T])) :
+  (hpuc : closedu_instance 0 pu') :
   Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
     exS (list ZFSet) (uniqueS (fix_sol #|[d]| (fix_tys (genv_of Σ.(declarations)) v γ [d])
                                          (fix_bods (genv_of Σ.(declarations)) v γ [d])))).
@@ -386,11 +460,12 @@ Proof.
     (hbrs mdecl idecl hlk hidecl) hL1 hnoocc (hG v hv) (hvag v) (hpars pre rest mdecl hdecl v γ hv hγ) hclo hlsh hpu
     (nested_prems_headok Σ φ Γ d hp v γ hv hγ) (nested_prems_bodies Σ φ Γ d hp v γ hv hγ) _).
   intros k cdecl bs j dcl hk hx hj ht.
-  have hl := hlintro v γ. subst T.
-  destruct (node_field_spine Σ m pre rest _ mdecl hg0 hnpars hpar G hGc hmG ci.(ci_ind) idecl p.(puinst) p.(pparams) lst pu'
+  subst T.
+  assert (hia : inst_agree pu' pu' (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v) v).
+  { have hc := vagree_closedu_instance pu' p.(puinst) v hpuc. split; [intros s; reflexivity|]. intros i. exact (proj2 hc i). }
+  exact (node_field_in Σ m pre rest _ mdecl hg0 hnpars hpar G hGc hmG ci.(ci_ind) idecl p.(puinst) p.(pparams) lst pu'
     p.(puinst) v _ k cdecl bs j dcl hdecl hnotin eq_refl hnoocc hidecl hnp (hG v hv) (hvag v) (hpars pre rest mdecl hdecl v γ hv hγ)
-    hclo hlsh hpu hk (hlets k cdecl hk) hj ht hx) as [l [hle hall]].
-  exact (transpS (fun z => z ∈ _) (sym hle) (hl l hv hγ hall)).
+    hclo hlsh hia hk (hlets k cdecl hk) hj ht hx).
 Qed.
 
 End NestedListGuardDirectCore.
