@@ -2271,7 +2271,7 @@ Lemma nested_listb_shape (Σ : global_env) mfix :
     d.(dtype) = tProd na sT sP T P /\
     d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs).
 Proof.
-  destruct mfix as [|d [|]]; cbn; try discriminate. intros h.
+  destruct mfix as [|d [|]]; cbn; try discriminate. intros h0. move/andP: h0 => [h _].
   have h' := h. unfold outer_okb in h'. move/andP: h' => [_ h'].
   destruct d as [dn dty dbd dra]; cbn in h' |- *.
   destruct dty; try discriminate. destruct dbd; try discriminate. destruct dbd3; try discriminate. destruct dbd3; try discriminate. destruct n; try discriminate.

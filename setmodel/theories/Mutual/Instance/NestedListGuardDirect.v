@@ -282,7 +282,7 @@ Lemma leaf_univs_of_prems {cf : checker_flags} (Σ : global_env) φ (m : env_mod
   leaf_univs (Σ, φ) brs.
 Proof.
   intros hn hp hty hbd br k d' j hk hin ci' p' bn bc na2 s3 s4 A2 B2 hbd'.
-  have hd : outer_okb Σ d = true := hn.
+  have hd : outer_okb Σ d = true by (have h0 := hn; move/andP: h0 => [h0 _]; exact h0).
   destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd) as (_ & _ & _ & _ & _ & _ & _ & _ & hbrs & _).
   have hbin : In br brs := nth_error_In _ _ hk.
   destruct (branch_okb_leaf _ _ _ _ _ _ _ (hbrs br hbin) hin) as [hok _].
@@ -406,7 +406,7 @@ Theorem nested_list_semantics_nil {cf : checker_flags} (Σ : global_env) φ
                                          (fix_bods (genv_of Σ.(declarations)) v γ [d])))).
 Proof.
   have hlu := leaf_univs_of_prems Σ φ m Γ d na sT sP T P na' s1 s2 A B ci p brs hn hp hty hbd.
-  have hd : outer_okb Σ d = true := hn.
+  have hd : outer_okb Σ d = true by (have h0 := hn; move/andP: h0 => [h0 _]; exact h0).
   destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
     as (_ & hcT & hcP & _ & hsP & hplain & hpr & hT & hbr & sQ & Q & hcod & hlv).
   destruct (nested_block_data Σ m _ hplain)

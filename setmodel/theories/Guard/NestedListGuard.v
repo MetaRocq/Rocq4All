@@ -270,8 +270,45 @@ Definition outer_okb (Σ : global_env) (d : def sort term) : bool :=
   | _, _ => false
   end.
 
+(** Run 308 side conditions (user decision 2026-12-17), checked next to
+    [outer_okb]: (1) the outer [match] is at the empty universe instance;
+    (2) the matched inductive has no parameters ([pparams] empty and
+    [ind_npars = 0]); (3) the [match] has one branch per constructor;
+    (4) all the leaves share the same domain [L] (so the same list type
+    [tInd lst pu' [T]]); (5) the universe instance [pu'] of that list type
+    is closed ([closedu_instance 0]: no universe variable). *)
+Definition is_nilb {A} (l : list A) : bool := match l with [] => true | _ => false end.
+
+Definition ctors_countb (Σ : global_env) (ind : inductive) (n : nat) : bool :=
+  match lookup_env Σ ind.(inductive_mind) with
+  | Some (InductiveDecl md) =>
+    (md.(ind_npars) == 0) &&
+    match nth_error md.(ind_bodies) ind.(inductive_ind) with
+    | Some b => #|b.(ind_ctors)| == n
+    | None => false
+    end
+  | _ => false
+  end.
+
+Definition leaf_doms (brs : list (branch term)) : list term :=
+  map (fun l => fix_dom l.1) (concat (map (fun br => leaves br.(bbody)) brs)).
+
+Definition closed_inst_domb (L : term) : bool :=
+  match L with tInd _ u _ => closedu_instance 0 u | _ => false end.
+
+Definition outer_sideb (Σ : global_env) (d : def sort term) : bool :=
+  match d.(dbody) with
+  | tLambda _ _ _ _ _ (tCase ci p (tRel 0) brs) =>
+    is_nilb p.(puinst) && is_nilb p.(pparams) && ctors_countb Σ ci.(ci_ind) #|brs| &&
+    match leaf_doms brs with
+    | L :: Ls => forallb (fun L' => L' == L) Ls && closed_inst_domb L
+    | [] => false
+    end
+  | _ => false
+  end.
+
 Definition nested_listb (Σ : global_env) (mfix : mfixpoint) : bool :=
-  match mfix with [d] => outer_okb Σ d | _ => false end.
+  match mfix with [d] => outer_okb Σ d && outer_sideb Σ d | _ => false end.
 
 (** ** The obligations of a nested fixpoint (run 294)
 
