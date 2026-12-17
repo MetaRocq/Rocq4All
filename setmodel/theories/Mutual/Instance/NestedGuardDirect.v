@@ -58,10 +58,87 @@ Proof.
   intros kn mdecl ->. destruct yes.
 Qed.
 
+Lemma nested_env_okcb_tail φ d rest : nested_env_okcb φ (d :: rest) -> nested_env_okcb φ rest.
+Proof. destruct d as [kn [cb|mdecl]]; cbn [nested_env_okcb]; [exact id|move/andP => [_ h]; exact h]. Qed.
+
+Lemma cont_okbA_tail vt o d rest : cont_okbA vt o (d :: rest) -> cont_okbA vt o rest.
+Proof. destruct d as [kn [cb|mdecl]]; cbn; move/andP => [_ h]; exact h. Qed.
+
+(** * Run 306: the monotonicity data of a nested block
+
+    The direct route registers every block that is not plainly positive
+    by [nested_shape], which carries [ctor_mono_on] on the closed guard
+    [mono_sat] of the global constraints ([ModelBlocks.shape_decl]). *)
+Definition nested_blocks_mono (Σ : global_env) : Prop :=
+  forall pre kn mdecl rest, Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
+    ~ plain_positivity kn mdecl ->
+    Box (ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl
+      (mono_sat (global_constraints (mk_global_env Σ.(universes) rest Σ.(retroknowledge))))).
+
+(** [nested_blocks_mono] from the shape data of the direct route
+    ([shape_env], given by [shape_env_autoc] from the hypotheses of
+    [env_model_wf_nestedc]) and the models of the suffixes. *)
+Lemma shape_env_block_mono {cf : checker_flags} univs retro pre kn mdecl rest :
+  shape_env univs retro (pre ++ (kn, InductiveDecl mdecl) :: rest) ->
+  (forall k, env_model (mk_global_env univs (skipn k rest) retro)) ->
+  ~ plain_positivity kn mdecl ->
+  Box (ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl
+    (mono_sat (global_constraints (mk_global_env univs rest retro)))).
+Proof.
+  induction pre as [|[kn' [cb|md]] pre IH]; cbn; intros hs hm hnp.
+  - destruct hs as [[_ hsh] _]. destruct (hsh hm) as [[hpl|hns] _]; [contradiction|exact (proj1 (proj2 hns))].
+  - exact (IH hs hm hnp).
+  - exact (IH (proj2 hs) hm hnp).
+Qed.
+
+Lemma nested_blocks_mono_of_shape {cf : checker_flags} univs retro decls :
+  shape_env univs retro decls ->
+  (forall k, env_model (mk_global_env univs (skipn k decls) retro)) ->
+  nested_blocks_mono (mk_global_env univs decls retro).
+Proof.
+  intros hs hm pre kn mdecl rest hd hnp. cbn in hd. subst decls.
+  apply (shape_env_block_mono univs retro pre kn mdecl rest hs); [|exact hnp].
+  intros k. have e : skipn k rest = skipn (S #|pre| + k) (pre ++ (kn, InductiveDecl mdecl) :: rest).
+  { clear. induction pre as [|a pre IH]; [reflexivity|exact IH]. }
+  rw e. exact (hm _).
+Qed.
+
+(** Definitions in front keep [nested_blocks_mono] (run 307). *)
+Lemma nested_blocks_mono_defs univs retro top bottom :
+  Forall is_definition top -> nested_blocks_mono (mk_global_env univs bottom retro) ->
+  nested_blocks_mono (mk_global_env univs (top ++ bottom) retro).
+Proof.
+  intros hd hb. induction hd as [|x top yes _ IH]; [exact hb|]. destruct x as [kn' d].
+  intros [|[kn'' d''] pre] kn mdecl rest e hnp; cbn in e.
+  - injection e as e1 e2 e3. subst d. cbn in yes. destruct yes.
+  - injection e as _ _ e. exact (IH pre kn mdecl rest e hnp).
+Qed.
+
+(** The models of all suffixes of a direct-route environment (run 307). *)
+Lemma env_model_wf_nestedc_suffixes {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape}
+    (P : global_declarations -> term -> Prop) univs retro decls :
+  retro = Retroknowledge.empty ->
+  (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
+     (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T) ->
+  on_global_univs univs ->
+  on_global_decls (lift_typing typing) univs retro decls ->
+  cont_okbA (valtC (snd univs)) (Some (snd univs)) decls -> nested_env_okcb (snd univs) decls ->
+  axioms_ok P decls ->
+  forall k, env_model (mk_global_env univs (skipn k decls) retro).
+Proof.
+  intros hretro hval hu hdecls. pose proof hdecls as hd0. revert hd0.
+  induction hdecls as [|rest kn d hrest IH hd]; intros hd0 hc hn hax [|k].
+  - exact (@env_model_wf_nestedc cf base pc pst gcc gsh psh P univs retro [] hretro hval hu hd0 hc hn hax).
+  - exact (@env_model_wf_nestedc cf base pc pst gcc gsh psh P univs retro [] hretro hval hu hd0 hc hn hax).
+  - exact (@env_model_wf_nestedc cf base pc pst gcc gsh psh P univs retro _ hretro hval hu hd0 hc hn hax).
+  - cbn [skipn]. exact (IH hrest (cont_okbA_tail _ _ _ _ hc) (nested_env_okcb_tail _ _ _ hn) (axioms_ok_tail _ _ _ _ hax) k).
+Qed.
+
 (** The guard facts of [other] at every model of an environment over [univs]
     whose blocks have their parameters closed below them. *)
 Definition guard_solutions_at {cf : checker_flags} (other : GuardChecker) : Type :=
-  forall (Σ : global_env) φ, env_model Σ -> params_below Σ -> on_global_univs Σ.(universes) ->
+  forall (Σ : global_env) φ, env_model Σ -> params_below Σ -> nested_blocks_mono Σ -> on_global_univs Σ.(universes) ->
     guard_solutions (Σ, φ) (genv_of Σ.(declarations)) other.
 
 (** The base guard has them ([structural_solution] through [GuardShape]). *)
@@ -69,7 +146,7 @@ Lemma shape_guard_solutions_at {cf : checker_flags} {gc : GuardChecker} {pc : Po
     {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} :
   guard_solutions_at gc.
 Proof.
-  intros Σ φ hm _ hu Γ mfix hp.
+  intros Σ φ hm _ _ hu Γ mfix hp.
   exact (structural_solution Σ φ (mk_global_env Σ.(universes) [] Retroknowledge.empty) hm
     (wf_univs (cf:=cf) (gc:=gc) (pc:=pc) _ _ hu) eq_refl gc Γ mfix (shape_prems _ _ _ _ hp)).
 Qed.
@@ -82,21 +159,21 @@ Lemma definition_step {cf : checker_flags} {base : GuardChecker} {pc : Positivit
   (forall Σ Γ defs, @cofix_guard other Σ Γ defs -> False) ->
   guard_solutions_at other ->
   env_model (mk_global_env univs rest retro) ->
-  params_below (mk_global_env univs rest retro) ->
+  params_below (mk_global_env univs rest retro) -> nested_blocks_mono (mk_global_env univs rest retro) ->
   fresh_global kn rest ->
   on_udecl univs cb.(cst_universes) ->
   on_constant_decl (lift_typing (@typing cf other)) (mk_global_env univs rest retro, cb.(cst_universes)) kn cb ->
   cb.(cst_body) = Some body ->
   env_model (mk_global_env univs ((kn, ConstantDecl cb) :: rest) retro).
 Proof.
-  intros hu hcof hgs hm hpb fresh ud [[typed [s [sorted _]]] [quot]] value.
+  intros hu hcof hgs hm hpb hbm fresh ud [[typed [s [sorted _]]] [quot]] value.
   assert (noquot : cb.(cst_quot) = None).
   { unfold on_quot_decl in quot. destruct (cst_quot cb); [|reflexivity].
     destruct quot as [none _]. congruence. }
   rw value in typed. cbn in typed.
   have w0 := wf_univs (cf:=cf) (gc:=base) (pc:=pc) univs retro hu.
   have sound := snd (@sound_in_guard cf base pc pst gcc (mk_global_env univs rest retro) cb.(cst_universes) _ hm w0 eq_refl
-    other (hcof _) (hgs _ _ hm hpb hu)).
+    other (hcof _) (hgs _ _ hm hpb hbm hu)).
   destruct (sound [] _ _ sorted) as [[scope [_ heads]] _].
   destruct (sound [] _ _ typed) as [[bound [member _]] _].
   refine (env_model_cons univs retro kn (ConstantDecl cb) rest _ w0 eq_refl fresh hm _).
@@ -108,12 +185,6 @@ Proof.
     + intros v valid. unfold const_val. rw value.
       exact (member v (fun _ => ∅) valid ttS).
 Qed.
-
-Lemma nested_env_okcb_tail φ d rest : nested_env_okcb φ (d :: rest) -> nested_env_okcb φ rest.
-Proof. destruct d as [kn [cb|mdecl]]; cbn [nested_env_okcb]; [exact id|move/andP => [_ h]; exact h]. Qed.
-
-Lemma cont_okbA_tail vt o d rest : cont_okbA vt o (d :: rest) -> cont_okbA vt o rest.
-Proof. destruct d as [kn [cb|mdecl]]; cbn; move/andP => [_ h]; exact h. Qed.
 
 (** The environments the direct route checks have their parameters closed
     below each block: the model of the declarations below the block
@@ -180,6 +251,8 @@ Theorem env_model_wf_nestedc_guard (other : GuardChecker) {cf : checker_flags} {
 Proof.
   intros hretro hval hu hbot hc hn hax hdef htop hcof hgs.
   have hpb := @params_below_nestedc cf base pc pst gcc gsh psh P univs retro bottom hretro hval hu hbot hc hn hax.
+  have hbm := nested_blocks_mono_of_shape univs retro bottom (shape_env_autoc univs retro bottom hc hn)
+    (@env_model_wf_nestedc_suffixes cf base pc pst gcc gsh psh P univs retro bottom hretro hval hu hbot hc hn hax).
   induction top as [|[kn d] top IH]; cbn [app].
   { exact (@env_model_wf_nestedc cf base pc pst gcc gsh psh P univs retro bottom hretro hval hu hbot hc hn hax). }
   apply List.Forall_cons_iff in hdef as [yes more].
@@ -189,7 +262,7 @@ Proof.
   unfold is_definition in yes. cbn [snd] in yes.
   destruct (cst_body cb) as [body|] eqn:value; [|destruct yes].
   exact (definition_step other univs _ (top ++ bottom) kn cb body hu hcof hgs hm
-    (params_below_defs univs _ top bottom more hpb)
+    (params_below_defs univs _ top bottom more hpb) (nested_blocks_mono_defs univs _ top bottom more hbm)
     (kn_fresh _ _ _ _ _ _ data) (on_udecl_udecl _ _ _ _ _ _ data) (on_global_decl_d _ _ _ _ _ _ data) value).
 Qed.
 End NestedGuardDirectCore.

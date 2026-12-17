@@ -41,7 +41,7 @@ Import L.
     fixpoint, typed under [list_nested_guard] over a model, has a unique
     solution of its equations. *)
 Definition nested_list_semantics {cf : checker_flags} : Type :=
-  forall (Σ : global_env) φ, env_model Σ -> params_below Σ -> on_global_univs Σ.(universes) ->
+  forall (Σ : global_env) φ, env_model Σ -> params_below Σ -> nested_blocks_mono Σ -> on_global_univs Σ.(universes) ->
   forall Γ mfix, nested_listb Σ mfix = true ->
     @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ mfix ->
     Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
@@ -54,8 +54,8 @@ Theorem list_nested_solutions {cf : checker_flags} {gc : GuardChecker} {pc : Pos
     {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} :
   nested_list_semantics -> guard_solutions_at list_nested_guard.
 Proof.
-  intros hn Σ φ hm hpb hu Γ mfix hp.
-  destruct (nested_listb Σ mfix) eqn:e; [exact (hn Σ φ hm hpb hu Γ mfix e hp)|].
+  intros hn Σ φ hm hpb hbm hu Γ mfix hp.
+  destruct (nested_listb Σ mfix) eqn:e; [exact (hn Σ φ hm hpb hbm hu Γ mfix e hp)|].
   refine (structural_solution Σ φ (mk_global_env Σ.(universes) [] Retroknowledge.empty) hm
     (wf_univs (cf:=cf) (gc:=gc) (pc:=pc) _ _ hu) eq_refl list_nested_guard Γ mfix _).
   destruct hp as (ctx & gd & ty & bd & wff & obs).
@@ -126,6 +126,25 @@ Proof.
   intros ????? _ [].
 Qed.
 
+Lemma direct_blocks_mono {cf : checker_flags} (Σ : global_env_ext) top bottom :
+  Σ.1.(retroknowledge) = Retroknowledge.empty ->
+  Σ.1.(declarations) = top ++ bottom ->
+  @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker
+    (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  axiom_free (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  direct_okb (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) = true ->
+  Forall is_definition top ->
+  nested_blocks_mono Σ.1.
+Proof.
+  destruct Σ as [[univs decls retro] φ]; cbn. intros hretro -> [[hu] hbot] haf hok hdef.
+  move/andP: hok => [hc hn].
+  apply (nested_blocks_mono_defs univs retro top bottom hdef).
+  apply (nested_blocks_mono_of_shape univs retro bottom (shape_env_autoc univs retro bottom hc hn)).
+  refine (env_model_wf_nestedc_suffixes (base:=structural_guard_checker) (fun _ _ => False) univs retro bottom
+    hretro _ hu hbot hc hn (axiom_free_axioms_ok _ _ haf)).
+  intros ????? _ [].
+Qed.
+
 Theorem direct_consistency_guard_gen {cf : checker_flags} (Σ : global_env_ext) top bottom na s t :
   nested_list_semantics (cf:=cf) ->
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
@@ -142,12 +161,13 @@ Proof.
   intros hsem hretro hdecls hbot haf hok hdef hwfe hs ht.
   pose proof (direct_model_guard Σ top bottom hsem hretro hdecls hbot haf hok hdef hwfe) as hm.
   pose proof (direct_params_below Σ top bottom hretro hdecls hbot haf hok hdef) as hpb.
+  pose proof (direct_blocks_mono Σ top bottom hretro hdecls hbot haf hok hdef) as hbm.
   destruct Σ as [Σ1 φ]. destruct hwfe as [[hu _] hud]. destruct hu as [hu]. cbn in *.
   destruct (@sound_in_guard cf structural_guard_checker _ _ _ Σ1 φ
     (mk_global_env Σ1.(universes) [] Retroknowledge.empty) hm
     (wf_univs (cf:=cf) (gc:=structural_guard_checker) (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ _ hu)
     eq_refl list_nested_guard (list_nested_rejects_cofix _)
-    (@list_nested_solutions cf structural_guard_checker _ _ _ _ hsem Σ1 φ hm hpb hu)) as [_ snd].
+    (@list_nested_solutions cf structural_guard_checker _ _ _ _ hsem Σ1 φ hm hpb hbm hu)) as [_ snd].
   destruct (snd [] _ _ ht) as [[_ [hsem']] _].
   destruct hud as [[_ [_ [v hv]]]].
   pose proof (hsem' v (fun _ => ∅) hv ttS) as h. cbn in h. rw hs in h.
@@ -173,12 +193,13 @@ Proof.
   intros hsem hretro hdecls hbot haf hok hdef hwfe hd hc ht.
   pose proof (direct_model_guard Σ top bottom hsem hretro hdecls hbot haf hok hdef hwfe) as hm.
   pose proof (direct_params_below Σ top bottom hretro hdecls hbot haf hok hdef) as hpb.
+  pose proof (direct_blocks_mono Σ top bottom hretro hdecls hbot haf hok hdef) as hbm.
   destruct Σ as [Σ1 φ]. destruct hwfe as [[hu _] hud]. destruct hu as [hu]. cbn in *.
   destruct (@sound_in_guard cf structural_guard_checker _ _ _ Σ1 φ
     (mk_global_env Σ1.(universes) [] Retroknowledge.empty) hm
     (wf_univs (cf:=cf) (gc:=structural_guard_checker) (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ _ hu)
     eq_refl list_nested_guard (list_nested_rejects_cofix _)
-    (@list_nested_solutions cf structural_guard_checker _ _ _ _ hsem Σ1 φ hm hpb hu)) as [_ snd].
+    (@list_nested_solutions cf structural_guard_checker _ _ _ _ hsem Σ1 φ hm hpb hbm hu)) as [_ snd].
   destruct (snd [] _ _ ht) as [[_ [hsem']] _].
   destruct hud as [[_ [_ [v hv]]]].
   enough (hF : FalseS) by destruct hF.
@@ -191,19 +212,10 @@ Qed.
     every constructor has a branch ([hbrs]), all leaves recurse on the same
     list type [tInd lst pu' [T]] ([hL1]), the parameters of the match read
     the same in the block and in the environment ([hpars]) and list
-    introduction ([hlintro]).  Run 306 replaced the monotonicity witness by
+    closedness of the list instance ([hpuc], run 307, replacing list
+    introduction).  Run 306 replaced the monotonicity witness by
     [nested_blocks_mono] (see [nested_blocks_mono_of_shape]) and derives the
     leaf instance lengths from the premises ([leaf_univs_of_prems]). *)
-(** * Run 306: the monotonicity data of a nested block
-
-    The direct route registers every block that is not plainly positive
-    by [nested_shape], which carries [ctor_mono_on] on the closed guard
-    [mono_sat] of the global constraints ([ModelBlocks.shape_decl]). *)
-Definition nested_blocks_mono (Σ : global_env) : Prop :=
-  forall pre kn mdecl rest, Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
-    ~ plain_positivity kn mdecl ->
-    Box (ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl
-      (mono_sat (global_constraints (mk_global_env Σ.(universes) rest Σ.(retroknowledge))))).
 
 (** No field of a list-shaped block has the type [L' u' [I pi pars]]. *)
 Lemma list_shape_field_ne Σ lst mdecl i idecl k cdecl j dcl lst' u' ind pi pars :
@@ -258,33 +270,6 @@ Proof.
 Qed.
 
 
-(** [nested_blocks_mono] from the shape data of the direct route
-    ([shape_env], given by [shape_env_autoc] from the hypotheses of
-    [env_model_wf_nestedc]) and the models of the suffixes. *)
-Lemma shape_env_block_mono {cf : checker_flags} univs retro pre kn mdecl rest :
-  shape_env univs retro (pre ++ (kn, InductiveDecl mdecl) :: rest) ->
-  (forall k, env_model (mk_global_env univs (skipn k rest) retro)) ->
-  ~ plain_positivity kn mdecl ->
-  Box (ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl
-    (mono_sat (global_constraints (mk_global_env univs rest retro)))).
-Proof.
-  induction pre as [|[kn' [cb|md]] pre IH]; cbn; intros hs hm hnp.
-  - destruct hs as [[_ hsh] _]. destruct (hsh hm) as [[hpl|hns] _]; [contradiction|exact (proj1 (proj2 hns))].
-  - exact (IH hs hm hnp).
-  - exact (IH (proj2 hs) hm hnp).
-Qed.
-
-Lemma nested_blocks_mono_of_shape {cf : checker_flags} univs retro decls :
-  shape_env univs retro decls ->
-  (forall k, env_model (mk_global_env univs (skipn k decls) retro)) ->
-  nested_blocks_mono (mk_global_env univs decls retro).
-Proof.
-  intros hs hm pre kn mdecl rest hd hnp. cbn in hd. subst decls.
-  apply (shape_env_block_mono univs retro pre kn mdecl rest hs); [|exact hnp].
-  intros k. have e : skipn k rest = skipn (S #|pre| + k) (pre ++ (kn, InductiveDecl mdecl) :: rest).
-  { clear. induction pre as [|a pre IH]; [reflexivity|exact IH]. }
-  rw e. exact (hm _).
-Qed.
 
 (** The instance lengths at the leaves follow from the typing of the leaf
     domains: each inner obligation binds the leaf domain [L], which is the
