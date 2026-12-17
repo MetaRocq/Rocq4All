@@ -6,6 +6,9 @@ From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuardSpecification PCUICPosi
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import SetTheory ConsistencySpec NestedMutualSyntaxTests NestedMvpCompileTests
   NestedMvpTarget NestedMvpInfer ModelNestedEnv ModelNestedEnvTests NestedDirectConsistency SupportedDec.
+From MetaRocq.SetModel Require Import NestedMutualSyntax NestedMutualDeclarations NestedMutualDeclarationsTests
+  NestedRepeatedSpecializationTests.
+From MetaRocq.Utils Require Import bytestring.
 
 (** * Run 311: environments separating the old gate from the direct gate
 
@@ -50,7 +53,28 @@ Module Native.
   Inductive PTree : Type := pleaf : PTree | pnode : pfbox (fun _ : nat => PTree) -> PTree.
   Inductive mrbox (P : Type) : Type := mrx : forall n m : nat, (fun _ _ : nat => P) n m -> mrbox P.
   Inductive MTree : Type := mleaf : MTree | mnode : mrbox MTree -> MTree.
+  Inductive pp2box (A : Type) : Type := pp2 : (nat -> nat -> A) -> pp2box A.
+  Inductive P2Tree : Type := p2leaf : P2Tree | p2node : pp2box P2Tree -> P2Tree.
 End Native.
+
+(** Run 314 (T1): [pp2box (A : Type0) : Type0 := pp2 (f : nat -> nat -> A)],
+    [Tree := leaf | node (b : pp2box Tree)].  A container field made of two
+    products with closed domains: the old closed mode accepts it, the
+    direct gate does not register [pp2box] (the field views [fview] and
+    [pviewF] take exactly one product). *)
+Definition r314_V name ctors := {| nbv_name := name; nbv_captures := []; nbv_indices := []; nbv_sort := Sort.type0;
+    nbv_elimination := IntoAny; nbv_relevance := Relevant; nbv_constructors := ctors |}.
+Definition r314_arg t rest := ncv_argument nm_name Sort.type0 Sort.type0 (nfv_constant t) rest.
+Definition r314_pi t := tProd nm_name Sort.type0 Sort.type0 nmc_nat t.
+Definition pp2box_name : kername := (MPfile [], "pp2box").
+Definition pp2box_block :=
+  nested_declaration_block pp2box_name Monomorphic_ctx [nmd_parameter]
+    [r314_V "pp2box" [("pp2", r314_arg (r314_pi (r314_pi (tRel 2))) (ncv_result [tRel 1]))]] [].
+Definition pp2tree_block :=
+  nested_declaration_block nm_source Monomorphic_ctx []
+    [r314_V "Tree" [("leaf", ncv_result []);
+                    ("node", r314_arg (tInd (mkInd pp2box_name 0) [] [nrs_tree]) (ncv_result []))]] [].
+Definition pp2box_env := (pp2box_name, InductiveDecl pp2box_block) :: nmc_mix_env.
 
 (** Q3: on the old nested disjuncts, [mvp_source_shapeb] (a conjunct of
     [mvp_nested_block_checksb]) already gives [sprop_elim_proofsb]. *)
@@ -166,5 +190,42 @@ Lemma mrtree_Σ_model {cf : checker_flags} univs :
 Proof.
   intros h. exact (D.direct_model (mrtree_Σ, univs) mrtree_Σ_retro h mrtree_Σ_axiom_free mrtree_Σ_direct_gate).
 Qed.
+
+Definition pp2tree_Σ : global_env :=
+  {| universes := ContextSet.empty;
+     declarations := (nm_source, InductiveDecl pp2tree_block) :: pp2box_env;
+     retroknowledge := Retroknowledge.empty |}.
+
+Example pp2tree_Σ_old_gate : T.E.mvp_env_okb pp2tree_Σ.(declarations) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pp2tree_Σ_closed_mode : T.E.mvp_nested_okb pp2box_env nm_source pp2tree_block = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pp2tree_Σ_direct_gate : D.direct_okb pp2tree_Σ = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pp2tree_Σ_cont : D.cont_okbA (D.valtC pp2tree_Σ.(universes).2) (Some pp2tree_Σ.(universes).2) pp2tree_Σ.(declarations) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pp2tree_Σ_rest : D.nested_env_okcb pp2tree_Σ.(universes).2 pp2box_env = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pp2tree_Σ_head :
+  (supported_declb nm_source pp2tree_block, sprop_elim_proofsb pp2tree_block,
+   plain_positivityb nm_source pp2tree_block, D.nested_okcb pp2tree_Σ.(universes).2 pp2box_env nm_source pp2tree_block)
+  = (true, true, false, false).
+Proof. vm_compute. reflexivity. Qed.
+
+Example pp2tree_Σ_registered :
+  map D.ce_kn (D.cs_ofA (D.valtC pp2tree_Σ.(universes).2) (Some pp2tree_Σ.(universes).2) pp2box_env)
+  = [nm_target; nmc_list_name].
+Proof. vm_compute. reflexivity. Qed.
+
+Example pp2tree_Σ_axiom_free : axiom_free pp2tree_Σ.
+Proof. repeat constructor. Qed.
+
+Example pp2tree_Σ_retro : pp2tree_Σ.(retroknowledge) = Retroknowledge.empty.
+Proof. reflexivity. Qed.
 
 End GateGapWitnesses.
