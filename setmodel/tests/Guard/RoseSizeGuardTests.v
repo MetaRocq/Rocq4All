@@ -13,7 +13,7 @@
     through [nested_listb] and [add] through its structural part (computed
     below).  The inductive blocks pass the direct check [direct_okb].  The
     model and consistency of the environment follow from
-    [NestedListGuardDirect] under [nested_list_semantics]; well-formedness
+    [NestedListGuardDirect] (run 308: no semantic premise); well-formedness
     (the typing of the declarations) is a hypothesis, as in
     [tests-long/TypingEnvModel.v]. *)
 From Stdlib Require Import ssreflect.
@@ -166,26 +166,24 @@ Proof. repeat constructor. Qed.
 
 (** The model of the environment with the nested [size], from the
     well-formedness of the inductive part (structural guard) and of the
-    whole environment under [list_nested_guard]; the one remaining open
-    premise is [nested_list_semantics]. *)
+    whole environment under [list_nested_guard] (run 308: no further
+    premise, [nested_list_semantics] being [nested_list_semantics_holds]). *)
 Theorem rose_size_model {cf : checker_flags} :
-  nested_list_semantics (cf:=cf) ->
   @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker rs_bottom ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf list_nested_guard rsΣe ->
   env_model rsΣ.
 Proof.
-  intros hsem hbot hwf.
-  exact (direct_model_guard rsΣe top bottom hsem eq_refl eq_refl hbot rs_axiom_free rs_direct_okb rs_top_definitions hwf).
+  intros hbot hwf.
+  exact (direct_model_guard rsΣe top bottom eq_refl eq_refl hbot rs_axiom_free rs_direct_okb rs_top_definitions hwf).
 Qed.
 
 Theorem rose_size_consistency {cf : checker_flags} na s t :
-  nested_list_semantics (cf:=cf) ->
   @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker rs_bottom ->
   @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf list_nested_guard rsΣe ->
   Sort.is_propositional s = true ->
   @typing cf list_nested_guard rsΣe [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
 Proof.
-  intros hsem hbot hwf hs ht.
-  exact (direct_consistency_guard_gen rsΣe top bottom na s t hsem eq_refl eq_refl hbot rs_axiom_free rs_direct_okb rs_top_definitions hwf hs ht).
+  intros hbot hwf hs ht.
+  exact (direct_consistency_guard_gen rsΣe top bottom na s t eq_refl eq_refl hbot rs_axiom_free rs_direct_okb rs_top_definitions hwf hs ht).
 Qed.
 End RoseSizeGuardTests.
