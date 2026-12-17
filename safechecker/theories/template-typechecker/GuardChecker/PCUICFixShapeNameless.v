@@ -464,6 +464,7 @@ Definition nl_shape (sh : fix_def_shape) : fix_def_shape :=
      fs_rest := nlctx sh.(fs_rest);
      fs_B := nl sh.(fs_B); fs_sB := sh.(fs_sB);
      fs_pars := map nl sh.(fs_pars);
+     fs_idxs := map nl sh.(fs_idxs);
      fs_fpars := map nl sh.(fs_fpars); fs_u := sh.(fs_u);
      fs_core := nl sh.(fs_core); fs_score := sh.(fs_score);
      fs_ci := sh.(fs_ci);
@@ -516,6 +517,7 @@ Proof.
   intros [= <-]. f_equal. rw /nl_shape /=. f_equal.
   - rw /nlctx map_skipn //.
   - rw firstn_map !map_map. apply map_ext => x. rw nl_lift //.
+  - rw -map_skipn !map_map. apply map_ext => x. rw nl_lift //.
 Qed.
 
 (** ** Replacing recursive calls *)
@@ -940,6 +942,8 @@ Proof.
   destruct ((pars == fs_pars sh) && _ && _ && _) eqn:hk in h; [|discriminate].
   move/andP: hk => [/andP [/andP [hp hu] hn] hs].
   rw (eqb_map_nl _ _ hp) hu hn hs /=.
+  destruct (inds == fs_idxs sh) eqn:hi in h; [|discriminate].
+  rw (eqb_map_nl _ _ hi) /=.
   rw -nl_motive_return.
   rw combine_map_nl.
   eapply (map_option_out_mapi_nl _ _ (fun '(a, b) => (nl_constructor_body a, nl_branch nl b)) _ _ 0 obs);

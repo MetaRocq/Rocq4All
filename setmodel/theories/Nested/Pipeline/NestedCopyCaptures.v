@@ -1100,18 +1100,22 @@ Proof.
    + apply fequal. exact arguments.
  - apply fequal. rw map_map. apply map_eqS. eapply All_impl; [exact X|].
    intros a [h]. constructor. now apply h.
- - destruct X as [params _]. destruct IHt as [scrutinee].
+ - destruct X as [params [inds _]]. destruct IHt as [scrutinee].
    destruct Sort.is_propositional; [reflexivity|].
    change (case_val (nested_head_aliases g root ρ) v γ ind p l
      (map (interp (nested_head_aliases g root ρ) v γ) (pparams p))
+     (map (interp (nested_head_aliases g root ρ) v γ) (pindices p))
      (interp (nested_head_aliases g root ρ) v γ t) ≡
      case_val g v γ ind p (map_branches_k (nested_translate_heads (nested_lift_head_translation ρ)) id k l)
        (map (interp g v γ) (map (nested_translate_heads (nested_lift_head_translation ρ) k) (pparams p)))
+       (map (interp g v γ) (map (nested_translate_heads (nested_lift_head_translation ρ) k) (pindices p)))
        (interp g v γ (nested_translate_heads (nested_lift_head_translation ρ) k t))).
    refine (trans (case_val_args _ _ _ _ _ _ _
      (map (interp g v γ) (map (nested_translate_heads (nested_lift_head_translation ρ) k) (pparams p))) _
-     (interp g v γ (nested_translate_heads (nested_lift_head_translation ρ) k t)) _ _) _).
+     (map (interp g v γ) (map (nested_translate_heads (nested_lift_head_translation ρ) k) (pindices p))) _
+     (interp g v γ (nested_translate_heads (nested_lift_head_translation ρ) k t)) _ _ _) _).
    + rw map_map. apply map_eqS. eapply All_impl; [exact params|]. intros a [h]. constructor. now apply h.
+   + rw map_map. apply map_eqS. eapply All_impl; [exact inds|]. intros a [h]. constructor. now apply h.
    + now apply scrutinee.
    + unfold case_val. apply fequal. rw mapi_map. apply mapi_eqS.
      eapply All_impl; [exact X0|]. intros br [_ [h]]. constructor. intros index. cbn.

@@ -184,12 +184,11 @@ Proof.
 Qed.
 Theorem finite_target_plain target bs : plain_declb target (finite_target target bs).
 Proof.
- unfold plain_declb. apply andb_true_intro. split.
- - unfold plain_positivityb. cbn [finite_target nested_declaration_block ind_params nested_binders_context].
-   apply finite_bodies_forallb. intros i b. cbn. rw !forallb_map.
-   apply forallb_forall. intros [name fields] member. cbn. rw finite_constructor_fields.
-   apply finite_context_plain.
- - unfold sprop_elim_proofsb. apply finite_bodies_forallb. reflexivity.
+ unfold plain_declb.
+ unfold plain_positivityb. cbn [finite_target nested_declaration_block ind_params nested_binders_context].
+ apply finite_bodies_forallb. intros i b. cbn. rw !forallb_map.
+ apply forallb_forall. intros [name fields] member. cbn. rw finite_constructor_fields.
+ apply finite_context_plain.
 Qed.
 
 (** Read actual emitted constructor terms into the ordinary finite backend.

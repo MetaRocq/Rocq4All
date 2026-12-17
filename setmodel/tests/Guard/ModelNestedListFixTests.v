@@ -399,9 +399,9 @@ Proof.
 Qed.
 
 Lemma cons_fields a xs :
-  g.(g_branch) npo_ind 1 [] v [A] (cons_value a xs) ≡ [xs; a].
+  g.(g_branch) npo_ind 1 [] v [A] [] (cons_value a xs) ≡ [xs; a].
 Proof.
-  destruct (Ls.em_branch Σ modeled npo_ind 1 npo_block npo_body [] v [A]
+  destruct (Ls.em_branch Σ modeled npo_ind 1 npo_block npo_body [] v [A] []
     (cons_value a xs) (conj source eq_refl)) as [branch].
   refine (trans branch _).
   change ([dnth 1 (psnd (cons_value a xs)); dnth 0 (psnd (cons_value a xs))] ≡ [xs; a]).
@@ -415,7 +415,7 @@ Let branches c fields :=
   let a := nth 1 fields ∅ in
   let xs := nth 0 fields ∅ in
   [z; app (app (app c a) xs) (app (app fold_graph c) xs)].
-Let select c xs := case_sel xs (branches c (g.(g_branch) npo_ind 1 [] v [A] xs)).
+Let select c xs := case_sel xs (branches c (g.(g_branch) npo_ind 1 [] v [A] [] xs)).
 
 Lemma fold_beta c xs : c ∈ callbacks -> xs ∈ lists ->
   app (app fold_graph c) xs ≡ select c xs.
@@ -544,7 +544,7 @@ Qed.
 
 Lemma eval_node f xs : eval f (node xs) ≡ app (elim f) xs.
 Proof.
-  pose (fields := g.(g_branch) (mkInd nm_target 0) 0 [] v [] (node xs)).
+  pose (fields := g.(g_branch) (mkInd nm_target 0) 0 [] v [] [] (node xs)).
   change (case_sel (node xs) [app (app fold_graph
     (interp g v (branch_env f (node xs) fields) (make_callback out zero (canonical p))))
     (nth 0 fields ∅)] ≡ app (elim f) xs).

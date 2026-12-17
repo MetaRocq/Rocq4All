@@ -44,8 +44,8 @@ Definition genv_agree2_at (v : valuation) (Pi : inductive -> Instance.t -> bool)
   (forall c u, P c -> g.(g_const) c u v ≡ g'.(g_const) c u v) ∧
   (forall ind u args, Pi ind u -> g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args) ∧
   (forall ind k u args, P ind.(inductive_mind) -> g.(g_ctor) ind k u v args ≡ g'.(g_ctor) ind k u v args) ∧
-  (forall ind k u pv cv, P ind.(inductive_mind) ->
-     g.(g_branch) ind k u v pv cv ≡ g'.(g_branch) ind k u v pv cv).
+  (forall ind k u pv iv cv, P ind.(inductive_mind) ->
+     g.(g_branch) ind k u v pv iv cv ≡ g'.(g_branch) ind k u v pv iv cv).
 
 Lemma interp_genv2_at_box g g' v t Pi (P : kername -> bool) :
   genv_agree2_at v Pi P g g' ->
@@ -73,11 +73,12 @@ Proof.
     apply map_eqS. solve_all. destruct a as [h]. constructor. now apply (h k).
   - refine (trans (fequal (g_ctor g i n u v) _) (hk i n u _ ltac:(assumption))).
     apply map_eqS. solve_all. destruct a as [h]. constructor. now apply (h k).
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
-            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (interp g' v γ t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) (interp g v γ t) ≡
+            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (map (interp g' v γ) (pindices p)) (interp g' v γ t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + apply map_eqS. solve_all. destruct a as [h]. constructor. now apply (h k).
     + apply map_eqS. solve_all. destruct a as [h]. constructor. now apply (h k).
     + now apply (IHt k).
     + unfold case_val. apply fequal. apply mapi_eqS. solve_all.
@@ -85,7 +86,7 @@ Proof.
       constructor. intros j.
       refine (trans (h (#|bcontext x| + k) _ ltac:(assumption)) _). apply interp_ext.
       intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
-      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ ltac:(assumption))).
+      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ ltac:(assumption))).
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt k γ ltac:(assumption))).

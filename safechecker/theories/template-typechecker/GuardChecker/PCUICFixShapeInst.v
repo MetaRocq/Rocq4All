@@ -240,6 +240,7 @@ Definition inst_shape σ (n : nat) (sh : fix_def_shape) : fix_def_shape :=
      fs_rest := inst_context (up k σ) sh.(fs_rest);
      fs_B := inst (up k σ) sh.(fs_B); fs_sB := sh.(fs_sB);
      fs_pars := map (inst (up (#|sh.(fs_rest)| + k) σ)) sh.(fs_pars);
+     fs_idxs := map (inst (up (#|sh.(fs_rest)| + k) σ)) sh.(fs_idxs);
      fs_fpars := map (inst (up sh.(fs_nfixed) σ)) sh.(fs_fpars); fs_u := sh.(fs_u);
      fs_core := inst (up (#|sh.(fs_rest)| + k) σ) sh.(fs_core); fs_score := sh.(fs_score);
      fs_ci := sh.(fs_ci);
@@ -312,6 +313,10 @@ Proof.
   - apply inst_context_ext_pw. intros j. rw (up_up _ _ _ j) //.
   - rw inst_up_up //.
   - rw firstn_map !map_map. apply map_ext => x.
+    rw (inst_ext (up (nrest + S (rarg d)) σ) (up (S nrest + 0) (up (rarg d) σ))).
+    { intros j. rw (up_up _ _ _ j). f_equal. lia. }
+    rw inst_lift_up (inst_ext _ _ (up_0 _)) //.
+  - rw -map_skipn !map_map. apply map_ext => x.
     rw (inst_ext (up (nrest + S (rarg d)) σ) (up (S nrest + 0) (up (rarg d) σ))).
     { intros j. rw (up_up _ _ _ j). f_equal. lia. }
     rw inst_lift_up (inst_ext _ _ (up_0 _)) //.
@@ -1002,6 +1007,10 @@ Proof.
   rw (_ : (map (inst (up T σ)) pars == map (inst (up T σ)) (fs_pars sh)) = true).
   { rw (eqb_eq _ _ hp). apply eqb_refl. }
   rw hu hn hs /=.
+  destruct (inds == fs_idxs sh) eqn:hi in h; [|discriminate].
+  rw (_ : (map (inst (up T σ)) inds == map (inst (up T σ)) (fs_idxs sh)) = true).
+  { rw (eqb_eq _ _ hi). apply eqb_refl. }
+  cbn iota.
   move/andP: hc => [/andP [_ hwfp] hwfb].
   rw (combine_map_r (inst_branch (up (T + nfix) σ))).
   set (p' := {| pparams := pars; pindices := inds; psort := fs_score sh;

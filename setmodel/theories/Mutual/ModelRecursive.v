@@ -407,7 +407,7 @@ Definition genv_eq (g g' : genv) : SProp :=
   (forall c u v, g.(g_const) c u v ≡ g'.(g_const) c u v) ∧
   (forall ind u v args, g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args) ∧
   (forall ind k u v args, g.(g_ctor) ind k u v args ≡ g'.(g_ctor) ind k u v args) ∧
-  (forall ind k u v pv cv, g.(g_branch) ind k u v pv cv ≡ g'.(g_branch) ind k u v pv cv).
+  (forall ind k u v pv iv cv, g.(g_branch) ind k u v pv iv cv ≡ g'.(g_branch) ind k u v pv iv cv).
 
 Lemma map_interp_box g g' v γ l :
   All (fun t => Box (forall γ, interp g v γ t ≡ interp g' v γ t)) l ->
@@ -440,19 +440,20 @@ Proof.
     apply map_interp_box. exact X.
   - refine (trans (fequal (g_ctor g i n u v) _) (hk i n u v _)).
     apply map_interp_box. exact X.
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
-            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (interp g' v γ t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) (interp g v γ t) ≡
+            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (map (interp g' v γ) (pindices p)) (interp g' v γ t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
     + apply map_interp_box. exact hpars.
+    + apply map_interp_box. exact hinds.
     + now apply IHt.
     + unfold case_val. apply fequal. apply mapi_eqS. solve_all.
       match goal with hb : Box _ |- _ => destruct hb as [h] end.
       constructor. intros j.
       refine (trans (h _) _). apply interp_ext.
       intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
-      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _)).
+      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ _)).
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ)).
@@ -764,7 +765,7 @@ Section Block.
     - destruct (inductive_mind ind == kn); [|exact (hind _ _ _ _ _ _ h)].
       exact (fib_vagree R _ _ _ _ hi (vagree_inst' _ _ _ _ h)).
     - exact (hk _ _ _ _ _ _ _ h).
-    - exact (hb _ _ _ _ _ _ _ _ h).
+    - exact (hb _ _ _ _ _ _ _ _ _ h).
   Qed.
 
   Lemma blockΨ_inv R : vfam_inv R -> vfam_inv (blockΨ R).

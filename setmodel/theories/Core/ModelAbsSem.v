@@ -206,15 +206,16 @@ Section AbsSem.
       destruct (obind_inv _ _ _ e) as [l' [el e1]]. injection e1 as <-.
       apply mkApps_rel; [|exact hs]. cbn. apply fequal. exact (abs_list_sem _ _ _ _ _ X el ha).
     - (* tCase *)
-      destruct (obind_inv _ _ _ e) as [pars' [epars e1]]. destruct (obind_inv _ _ _ e1) as [inds' [_ e2]].
+      destruct (obind_inv _ _ _ e) as [pars' [epars e1]]. destruct (obind_inv _ _ _ e1) as [inds' [einds e2]].
       destruct (obind_inv _ _ _ e2) as [ret' [_ e3]]. destruct (obind_inv _ _ _ e3) as [c' [ec e4]].
       destruct (obind_inv _ _ _ e4) as [brs' [ebrs e5]].
       injection e5 as <-. apply mkApps_rel; [|exact hs].
       rw !interp_tCase. cbn [psort]. destruct Sort.is_propositional; [reflexivity|].
-      destruct X as [hpars _].
+      destruct X as [hpars [hinds _]].
       have hpv := abs_list_sem _ _ _ _ _ hpars epars ha.
+      have hiv := abs_list_sem _ _ _ _ _ hinds einds ha.
       have hc := abs_nil IHt ec ha.
-      refine (trans (case_val_args g v Ea _ _ brs' _ _ _ _ hpv hc) _).
+      refine (trans (case_val_args g v Ea _ _ brs' _ _ _ _ _ _ hpv hiv hc) _).
       unfold case_val. apply fequal. apply mapi_rec_All2.
       have h2 := map_option_out_map_inv _ _ _ ebrs.
       eapply All2_impl; [exact (All2_All_mix_left X0 h2)|].
@@ -288,10 +289,11 @@ Proof.
     cbn [interp]. apply fequal. rw map_map. apply map_eqS. eapply All_impl; [exact X|].
     intros a [h]. constructor. exact (h γ).
   - (* tCase *)
-    destruct X as [hpars _]. destruct IHt as [IHt].
+    destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     rw !interp_tCase. cbn [map_predicate psort]. destruct Sort.is_propositional; [reflexivity|].
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
     + rw map_map. apply map_eqS. eapply All_impl; [exact hpars|]. intros a [h]. constructor. exact (h γ).
+    + rw map_map. apply map_eqS. eapply All_impl; [exact hinds|]. intros a [h]. constructor. exact (h γ).
     + exact (IHt γ).
     + unfold case_val. apply fequal. rw /map_branches mapi_map. apply mapi_eqS.
       eapply All_impl; [exact X0|]. intros br [_ [h]]. constructor. intros k. apply h.

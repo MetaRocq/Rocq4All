@@ -472,7 +472,7 @@ Definition nmk_marker := mkInd nm_target 0.
 Definition nmk_g : genv :=
  {| g_const := fun _ _ _ => ∅;
     g_ind := fun ind _ _ args => ⟨tag ind.(inductive_ind);enc args⟩;
-    g_ctor := fun _ _ _ _ _ => ∅; g_branch := fun _ _ _ _ _ _ => [] |}.
+    g_ctor := fun _ _ _ _ _ => ∅; g_branch := fun _ _ _ _ _ _ _ => [] |}.
 Definition nmk_fixed := [tRel 1].
 Definition nmk_reducible := tLetIn nm_name Sort.type0 (tRel 1) (tSort Sort.type0) (tRel 0) (tSort Sort.type0).
 Example nmk_reduced_prefix v A B :

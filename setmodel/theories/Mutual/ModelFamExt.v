@@ -62,21 +62,24 @@ Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body) (n : nat) (w 
 
 Definition br_env ci (p : predicate term) (c : term) k (br : branch term) : nat -> ZFSet :=
   ctx_env #|br.(bcontext)| (g0.(g_branch) ci.(ci_ind) k p.(puinst) w
-     (map (interp g0 w γ) p.(pparams)) (interp g0 w γ c)) γ.
+     (map (interp g0 w γ) p.(pparams)) (map (interp g0 w γ) p.(pindices)) (interp g0 w γ c)) γ.
 
 Lemma Qop_case_free X ci (p : predicate term) c brs :
   Sort.is_propositional p.(psort) = false -> no_ind_occ kn c = true ->
   forallb (no_ind_occ kn) p.(pparams) = true ->
+  forallb (no_ind_occ kn) p.(pindices) = true ->
   Qop g0 kn mdecl w X γ (tCase ci p c brs) ≡
   case_sel (interp g0 w γ c) (mapi (fun k br => Qop g0 kn mdecl w X (br_env ci p c k br) br.(bbody)) brs).
 Proof.
-  intros hs hc hps. unfold Qop. cbn [interp]. rw hs.
-  pose (Gf := fun cv ps => case_sel cv (mapi (fun k br =>
+  intros hs hc hps hpi. unfold Qop. cbn [interp]. rw hs.
+  pose (Gf := fun cv ps ivs => case_sel cv (mapi (fun k br =>
            interp (gV g0 kn mdecl (RX X)) w
-             (ctx_env #|br.(bcontext)| (g0.(g_branch) ci.(ci_ind) k p.(puinst) w ps cv) γ) br.(bbody)) brs)).
-  change (Gf (interp (gV g0 kn mdecl (RX X)) w γ c) (map (interp (gV g0 kn mdecl (RX X)) w γ) p.(pparams)) ≡
-          Gf (interp g0 w γ c) (map (interp g0 w γ) p.(pparams))).
-  exact (fequal2 Gf (Qop_free g0 kn mdecl w X γ c hc) (map_free g0 kn mdecl w (RX X) γ _ hps)).
+             (ctx_env #|br.(bcontext)| (g0.(g_branch) ci.(ci_ind) k p.(puinst) w ps ivs cv) γ) br.(bbody)) brs)).
+  change (Gf (interp (gV g0 kn mdecl (RX X)) w γ c) (map (interp (gV g0 kn mdecl (RX X)) w γ) p.(pparams))
+             (map (interp (gV g0 kn mdecl (RX X)) w γ) p.(pindices)) ≡
+          Gf (interp g0 w γ c) (map (interp g0 w γ) p.(pparams)) (map (interp g0 w γ) p.(pindices))).
+  exact (fequal3 Gf (Qop_free g0 kn mdecl w X γ c hc) (map_free g0 kn mdecl w (RX X) γ _ hps)
+           (map_free g0 kn mdecl w (RX X) γ _ hpi)).
 Qed.
 
 (** A match on a block-free scrutinee whose value is not known: accessible
@@ -86,15 +89,16 @@ Lemma qacc_case_var ci (p : predicate term) c brs A2 (B2 : nat -> ZFSet -> ZFSet
     (g2 : nat -> ZFSet -> ZFSet -> ZFSet) :
   Sort.is_propositional p.(psort) = false -> no_ind_occ kn c = true ->
   forallb (no_ind_occ kn) p.(pparams) = true ->
+  forallb (no_ind_occ kn) p.(pindices) = true ->
   (forall k br, nth_error brs k = Some br -> ctor_guard k (interp g0 w γ c) ->
      AC.AccR n (fun X => Qop g0 kn mdecl w X (br_env ci p c k br) br.(bbody)) A2 (B2 k) (g2 k)) ->
   AC.AccR n (fun X => Qop g0 kn mdecl w X γ (tCase ci p c brs)) A2
     (fun x => case_sel (interp g0 w γ c) (mapi (fun k _ => B2 k x) brs))
     (fun x b => case_sel (interp g0 w γ c) (mapi (fun k _ => g2 k x b) brs)).
 Proof.
-  intros hs hc hps ha X hX x hx.
+  intros hs hc hps hpi ha X hX x hx.
   set (cv := interp g0 w γ c) in *.
-  have eC := fun X => Qop_case_free X ci p c brs hs hc hps.
+  have eC := fun X => Qop_case_free X ci p c brs hs hc hps hpi.
   have hx' := transpS (fun s => x ∈ s) (eC X) hx.
   apply (case_sel_elim _ _ _ _ hx'). intros k hk hlt.
   rw mapi_length in hlt.

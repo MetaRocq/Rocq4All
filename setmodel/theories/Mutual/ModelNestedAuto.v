@@ -326,7 +326,7 @@ Proof.
   - intros c u v hc. unfold const_of. now rw (kn_ne _ _ hc).
   - intros ind u v args hc. unfold ind_of. now rw (kn_ne _ _ hc).
   - intros ind k u v args hc. unfold ctor_of. now rw (kn_ne _ _ hc).
-  - intros ind k u v pv cv hc. unfold branch_of. now rw (kn_ne _ _ hc).
+  - intros ind k u v pv iv cv hc. unfold branch_of. now rw (kn_ne _ _ hc).
 Qed.
 
 Lemma genv_of_step kn d rest : genv_of ((kn, d) :: rest) = step_of (genv_of rest) kn d.

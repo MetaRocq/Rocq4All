@@ -276,7 +276,7 @@ Proof.
   - intros ? ? ? ? ? ? h. exact (rm_empty _ _ R _ _ _ _ _ _ (hdi _ _ _ h)).
   - intros ? ? ? ? ? ? ? h. exact (rm_noctors _ _ R _ _ _ _ _ _ _ (hdi _ _ _ h)).
   - intros ? ? ? ? ? ? ? h. exact (rm_ctor _ _ R _ _ _ _ _ _ _ (hdi _ _ _ h)).
-  - intros ? ? ? ? ? ? ? ? h. exact (rm_branch _ _ R _ _ _ _ _ _ _ _ (hdi _ _ _ h)).
+  - intros ? ? ? ? ? ? ? ? ? h. exact (rm_branch _ _ R _ _ _ _ _ _ _ _ _ (hdi _ _ _ h)).
   - intros ? ? ? h. exact (fst (hc _ _ _ h)).
   - intros ? ? h. exact (rm_udecl _ _ R _ _ (hdm _ _ h)).
   - intros ? ? ? ? ? ? ? h. exact (rm_small _ _ R _ _ _ _ _ _ _ (hdi _ _ _ h)).

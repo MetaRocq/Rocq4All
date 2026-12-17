@@ -126,7 +126,8 @@ Definition list_shape :=
   negb (Sort.is_propositional p.(psort)) &&
   (p.(pparams) == [tRel 4]) &&
   Nat.eqb #|z.(bcontext)| 0 && matches (varp 2) z.(bbody) &&
-  Nat.eqb #|c.(bcontext)| 2 && matches list_step_pattern c.(bbody).
+  Nat.eqb #|c.(bcontext)| 2 && matches list_step_pattern c.(bbody) &&
+  Nat.eqb #|p.(pindices)| 0.
 
 Context (typed : f ∈ interp g v γ d.(dtype))
   (rel : relprods 5 d.(dtype))
@@ -138,7 +139,7 @@ Definition list_args A Q base cb l :=
 
 Lemma list_select A Q base cb l :
   list_args A Q base cb l ->
-  let fs := g.(g_branch) ci.(ci_ind) 1 p.(puinst) v [A] l in
+  let fs := g.(g_branch) ci.(ci_ind) 1 p.(puinst) v [A] [] l in
   let a := nth 1 fs ∅ in
   let tail := nth 0 fs ∅ in
   eliminate A Q base cb l ≡ case_sel l
@@ -147,11 +148,12 @@ Proof.
   intros args fs a tail.
   refine (trans (closed_apply g v γ d body A [Q;base;cb;l] typed rel strip args) _).
   have ok := shape. unfold list_shape in ok.
+  apply andb_true_iff in ok as [ok inds]. apply Nat.eqb_eq, length_zero_iff_nil in inds.
   apply andb_true_iff in ok as [ok hc]. apply andb_true_iff in ok as [ok nc].
   apply andb_true_iff in ok as [ok hz]. apply andb_true_iff in ok as [ok nz].
   apply andb_true_iff in ok as [pr params].
   apply negb_true_iff in pr. apply eqb_eq in params. apply Nat.eqb_eq in nz,nc.
-  unfold body. rw interp_tCase pr params. unfold case_val.
+  unfold body. rw interp_tCase pr params inds. unfold case_val.
   cbn [mapi mapi_rec]. rw nz nc.
   refine (fequal (case_sel l) _).
   refine (fequal2 (@cons ZFSet) (matches_value _ _ _ _ _ hz) _).
@@ -168,7 +170,7 @@ Qed.
 
 Theorem list_cons A Q base cb a l :
   list_args A Q base cb (cons_value a l) ->
-  g.(g_branch) ci.(ci_ind) 1 p.(puinst) v [A] (cons_value a l) ≡ [l;a] ->
+  g.(g_branch) ci.(ci_ind) 1 p.(puinst) v [A] [] (cons_value a l) ≡ [l;a] ->
   eliminate A Q base cb (cons_value a l) ≡ apps cb [a;l;eliminate A Q base cb l].
 Proof.
   intros args fields. refine (trans (list_select _ _ _ _ _ args) _).
@@ -228,7 +230,7 @@ Context (d : def sort term) (ci : case_info) (p : predicate term)
   (list_rel : relprods 5 d.(dtype))
   (strip : FixShape.strip_lambdas 5 d.(dbody) = Some (tCase ci p (tRel 0) [z;c]))
   (shape : list_shape p z c = true)
-  (fields : forall a l, g.(g_branch) ci.(ci_ind) 1 p.(puinst) v [trees] (cons_value a l) ≡ [l;a]).
+  (fields : forall a l, g.(g_branch) ci.(ci_ind) 1 p.(puinst) v [trees] [] (cons_value a l) ≡ [l;a]).
 Let eval_list r := eliminate g v γ d trees (E 4) (E 1) (callback r).
 Let args r := list_args g v γ d trees (E 4) (E 1) (callback r).
 
@@ -493,11 +495,12 @@ Definition outer_shape :=
   Nat.eqb #|p.(pparams)| 0 &&
   Nat.eqb #|z.(bcontext)| 0 && matches (varp 4) z.(bbody) &&
   Nat.eqb #|c.(bcontext)| 1 &&
-  matches (node_pattern domains A T rect) c.(bbody).
+  matches (node_pattern domains A T rect) c.(bbody) &&
+  Nat.eqb #|p.(pindices)| 0.
 
 Context (shape : outer_shape = true)
   (sc : scoped 0 (domains ++ [T]) = true)
-  (fields : forall l, g.(g_branch) ci.(ci_ind) 1 p.(puinst) v [] (node_value l) ≡ [l])
+  (fields : forall l, g.(g_branch) ci.(ci_ind) 1 p.(puinst) v [] [] (node_value l) ≡ [l])
   (result : matches (Apply (varp 6) (varp 0)) (dconcln 7 ty) = true).
 
 Lemma result_at E a : B (at_rose E a) ≡ app (E 5) a.
@@ -511,16 +514,17 @@ Let env E a r := extend_args (ctx_env 1 [table_fun g v γ ty r] γ) (fixed E ++ 
 Let arm E a r fs := value g v (ctx_env 1 fs (env E a r)) (node_pattern domains A T rect).
 Lemma outer_select E a r :
   actual (at_rose E a) r ≡ case_sel a
-    [E 3;arm E a r (g.(g_branch) ci.(ci_ind) 1 p.(puinst) v [] a)].
+    [E 3;arm E a r (g.(g_branch) ci.(ci_ind) 1 p.(puinst) v [] [] a)].
 Proof.
   refine (trans (fequal (fun e => interp g v e inner)
     (tuple_context (ctx_env 1 [table_fun g v γ ty r] γ) (fixed E ++ [a]))) _).
   have ok := shape. unfold outer_shape in ok.
+  apply andb_true_iff in ok as [ok inds]. apply Nat.eqb_eq, length_zero_iff_nil in inds.
   apply andb_true_iff in ok as [ok hc]. apply andb_true_iff in ok as [ok nc].
   apply andb_true_iff in ok as [ok hz]. apply andb_true_iff in ok as [ok nz].
   apply andb_true_iff in ok as [pr params]. apply negb_true_iff in pr.
   apply Nat.eqb_eq in params,nz,nc. apply length_zero_iff_nil in params.
-  unfold inner. rw interp_tCase pr params. unfold case_val.
+  unfold inner. rw interp_tCase pr params inds. unfold case_val.
   cbn [mapi mapi_rec]. rw nz nc.
   refine (fequal (case_sel a) _).
   refine (fequal2 (@cons ZFSet) (matches_value _ _ _ _ _ hz) _).
@@ -694,7 +698,7 @@ Context (delta : g.(g_const) kn ui v ≡ interp g v γ (tFix [d] 0))
   (strip : FixShape.strip_lambdas 5 d.(dbody) = Some (tCase lc lp (tRel 0) [lz;ls]))
   (list_ok : list_shape lp lz ls = true)
   (list_fields : forall a l,
-    g.(g_branch) lc.(ci_ind) 1 lp.(puinst) v [trees] (cons_value a l) ≡ [l;a]).
+    g.(g_branch) lc.(ci_ind) 1 lp.(puinst) v [trees] [] (cons_value a l) ≡ [l;a]).
 
 Lemma agreement r (total : forall t, D t -> r t ∈ B t) t :
   D t -> partial_step γ t r ≡ actual t r.
@@ -806,8 +810,8 @@ Definition rose_environment g v γ :=
   (forall a t, g.(g_ctor) li 1 lu v [trees;a;t] ≡ cons_value a t) ∧
   g.(g_ctor) tree 0 tu v [] ≡ nil_value ∧
   (forall t, g.(g_ctor) tree 1 tu v [t] ≡ node_value t) ∧
-  (forall t, g.(g_branch) tree 1 tu v [] (node_value t) ≡ [t]) ∧
-  (forall a t, g.(g_branch) li 1 lu v [trees] (cons_value a t) ≡ [t;a]) ∧
+  (forall t, g.(g_branch) tree 1 tu v [] [] (node_value t) ≡ [t]) ∧
+  (forall a t, g.(g_branch) li 1 lu v [trees] [] (cons_value a t) ≡ [t;a]) ∧
   (forall xs, all_in (fun a => a ∈ trees) xs -> spine xs ∈ interp g v γ T) ∧
   rose_induction trees ∧
   headok g v γ d.(dtype) ∧

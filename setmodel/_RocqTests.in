@@ -6,6 +6,7 @@ tests/Mutual/ModelBlockNTests.v
 tests/Mutual/ModelBlockGTests.v
 tests/Mutual/ModelFamTests.v
 tests/Mutual/ModelFamExtTests.v
+tests/Mutual/LeanAccTests.v
 tests/Mutual/ModelNestedShapeTests.v
 tests/Mutual/ModelContPolyTests.v
 tests/Mutual/ModelContNooccTests.v

@@ -105,6 +105,8 @@ Record shape_facts (Σ : global_env) (d : def sort term) (sh : FixShape.fix_def_
   sf_fixed : sh.(FixShape.fs_fixed) = skipn sh.(FixShape.fs_nidx) sf_Δ;
   sf_pars : sh.(FixShape.fs_pars) =
     map (lift0 (S #|sh.(FixShape.fs_rest)|)) (firstn sf_mdecl.(ind_npars) sf_args);
+  sf_idxs : sh.(FixShape.fs_idxs) =
+    map (lift0 (S #|sh.(FixShape.fs_rest)|)) (skipn sf_mdecl.(ind_npars) sf_args);
   sf_body : FixShape.strip_lambdas (S d.(rarg) + #|sh.(FixShape.fs_rest)|) d.(dbody) =
     Some (tCase sh.(FixShape.fs_ci) sh.(FixShape.fs_p) (tRel #|sh.(FixShape.fs_rest)|) sh.(FixShape.fs_brs));
   sf_ci : sh.(FixShape.fs_ci).(ci_ind) = sh.(FixShape.fs_ind) }.
@@ -262,6 +264,9 @@ Record def_facts (kn : kername) (mdecl : mutual_inductive_body) (nfix : nat)
   df_wfb : wf_branchesb df_idecl sh.(FixShape.fs_brs);
   df_pars : map_option_out (map (FixShape.abstract (#|sh.(FixShape.fs_rest)| + #|sh.(FixShape.fs_tele)|) nfix 0
       FixShape.no_call 0 []) sh.(FixShape.fs_p).(pparams)) = Some sh.(FixShape.fs_pars);
+  df_idx : map_option_out (map (FixShape.abstract (#|sh.(FixShape.fs_rest)| + #|sh.(FixShape.fs_tele)|) nfix 0
+      FixShape.no_call 0 []) sh.(FixShape.fs_p).(pindices)) = Some df_inds;
+  df_indeq : df_inds = sh.(FixShape.fs_idxs);
   df_u : sh.(FixShape.fs_p).(puinst) = sh.(FixShape.fs_u);
   df_pctx : #|sh.(FixShape.fs_p).(pcontext)| = S sh.(FixShape.fs_nidxT);
   df_psort : Sort.is_propositional sh.(FixShape.fs_p).(psort) = Sort.is_propositional sh.(FixShape.fs_score);
@@ -290,6 +295,7 @@ Proof.
     eqn:hc; [|discriminate].
   apply andb_prop in hc as [hc h4]. apply andb_prop in hc as [hc h3]. apply andb_prop in hc as [h1 h2].
   apply eqb_eq in h1, h2, h4. apply Nat.eqb_eq in h3. subst pars'.
+  destruct (inds' == FixShape.fs_idxs sh) eqn:hie; [|discriminate]. apply eqb_eq in hie.
   intros hobs.
   unshelve econstructor; [exact idecl|exact inds'|..]; try assumption.
   - destruct (ind_kelim idecl); [discriminate|discriminate].

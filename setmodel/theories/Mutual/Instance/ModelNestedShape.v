@@ -366,10 +366,10 @@ Proof.
   - intros hc. have hr : cont_okb rest by (cbn in hc; move/andP: hc => [_ hr]; exact hr).
     cbn [nested_env_okb shape_env]. move/andP => [/andP [/andP [hs hsp] hpn] hn].
     split; [|exact (IH hr hn)]. split; [exact (proj1 (supported_declb_spec _ _) hs)|]. intros hm.
-    split; [|exact (proj1 (sprop_elim_proofsb_spec _) hsp)].
     move/orP: hpn => [hp|hp].
     + left. exact (proj1 (plain_positivityb_spec _ _) hp).
-    + right. exact (nested_shape_auto univs retro rest kn mdecl hc hp).
+    + right. split; [|exact (proj1 (sprop_elim_proofsb_spec _) hsp)].
+      exact (nested_shape_auto univs retro rest kn mdecl hc hp).
 Qed.
 
 (** ** The model of an environment that passes the checks *)

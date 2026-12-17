@@ -144,6 +144,7 @@ Record fix_def_shape := mk_fix_def_shape
     fs_B : term;                (* the type of the body under [fs_tele] *)
     fs_sB : sort;               (* the sort of [fs_B] *)
     fs_pars : list term;        (* the parameters of the type of x, under [fs_tele] and [fs_rest] *)
+    fs_idxs : list term;        (* the indices of the type of x, under [fs_tele] and [fs_rest] *)
     fs_fpars : list term;       (* the uniform ones, under [Δ_fixed] only *)
     fs_u : Instance.t;          (* its universe instance *)
     fs_core : term;             (* B', under [fs_tele] and [fs_rest] *)
@@ -289,6 +290,7 @@ Definition def_shape_lk (lk : kername -> option mutual_inductive_body) (d : def 
                   fs_rest := Δr;
                   fs_B := B; fs_sB := sB;
                   fs_pars := map (lift0 (S nrest)) (firstn npars args);
+                  fs_idxs := map (lift0 (S nrest)) (skipn npars args);
                   fs_fpars := fpars; fs_u := u;
                   fs_core := B'; fs_score := sB';
                   fs_ci := ci; fs_p := p; fs_brs := brs |}
@@ -609,6 +611,10 @@ Definition def_obligations (kn : kername) (mdecl : mutual_inductive_body)
     if (pars' == sh.(fs_pars)) && (p.(puinst) == sh.(fs_u)) &&
        (#|p.(pcontext)| =? S sh.(fs_nidxT)) &&
        (Sort.is_propositional p.(psort) == Sort.is_propositional sh.(fs_score)) then
+      (* the match is at the indices of the type of x, which are variables
+         of [Δ_idx]: the fields of a strict proposition that its indices
+         supply are read off them *)
+      if inds' == sh.(fs_idxs) then
       (* the obligations are at the motive [fun idx x => B'] of the
          definition, [idx] the indices among [Δ_idx], not at the return
          type of the match *)
@@ -618,6 +624,7 @@ Definition def_obligations (kn : kername) (mdecl : mutual_inductive_body)
       map_option_out (mapi (fun c '(cdecl, br) =>
         branch_obligation kn mdecl idecl nfix shapes sh p' c cdecl br)
         (combine idecl.(ind_ctors) sh.(fs_brs)))
+      else None
     else None))
   else None).
 

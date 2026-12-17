@@ -368,8 +368,9 @@ Proof.
   split; cbn; [reflexivity|].
   eapply Forall2_impl; [exact (mvp_omap_Forall2 _ _ _ ha)|].
   intros d d' hd. destruct (mvp_norm_decl_g_inv _ _ _ _ _ _ hd) as [t' [_ [ed [ed' hnr]]]].
-  split.
+  split; [|split].
   - rw ed ed'. reflexivity.
+  - rw ed'. reflexivity.
   - destruct hnr as [->|hnr]; [left; rw ed'; exact (eq_sym ed)|right; exact (mvp_nonrecb_nb _ _ hnr)].
 Qed.
 

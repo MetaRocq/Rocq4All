@@ -173,10 +173,11 @@ Proof.
  intro count. unfold ctor_sem, ctor_val.
  rw skipn_all_app_eq // (uov_informative _ view). reflexivity.
 Qed.
-Lemma unary_observation_branch mdecl idecl (view : unary_observation_view idecl) u v pv value :
- branch_sem g mdecl idecl 0 u v pv value ≡ [dnth 0 (psnd value)].
+Lemma unary_observation_branch mdecl idecl (view : unary_observation_view idecl) u v pv iv value :
+ branch_sem g mdecl idecl 0 u v pv iv value ≡ [dnth 0 (psnd value)].
 Proof.
  unfold branch_sem. rw (uov_constructors _ view). cbn.
+ rw (branch_fields_rel idecl _ iv value (uov_informative _ view)).
  unfold ctel, branch_bs. rw (uov_arguments _ view) (uov_informative _ view).
  reflexivity.
 Qed.
@@ -241,7 +242,7 @@ Qed.
 (** Canonical source elimination for a metadata-derived unary observation. *)
 Definition unary_observation_case g md body (view : unary_observation_view body)
  u v params (branch : ZFSet -> ZFSet) value :=
- case_sel value [branch (nth 0 (branch_sem g md body 0 u v params value) ∅)].
+ case_sel value [branch (nth 0 (branch_sem g md body 0 u v params [] value) ∅)].
 Lemma unary_observation_case_correct g md body (view : unary_observation_view body)
  u v params branch value : #|params| = md.(ind_npars) ->
  value ∈ ind_sem g md body u v params ->
@@ -250,7 +251,7 @@ Proof.
  intros count member. apply (fstS (unary_observation_values g md body view u v params value count)) in member.
  destruct member as [a [present value_eq]]. unfold unary_observation_case.
  refine (trans (fequal (fun args => case_sel value [branch (nth 0 args ∅)])
-   (unary_observation_branch g md body view u v params value)) _).
+   (unary_observation_branch g md body view u v params [] value)) _).
  refine (transpS (fun value => case_sel value [branch (dnth 0 (psnd value))] ≡
    branch (dnth 0 (psnd value))) (sym value_eq) _).
  exact (case_sel_ctor 0 (enc [a]) [branch (dnth 0 (psnd ⟨tag 0;enc [a]⟩))] ltac:(cbn; lia)).

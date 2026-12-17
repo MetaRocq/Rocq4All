@@ -250,7 +250,8 @@ Fixpoint mvp_nocase (kn : kername) (t : term) : bool :=
   | tInd _ _ args => forallb (mvp_nocase kn) args
   | tConstruct _ _ _ args => forallb (mvp_nocase kn) args
   | tCase ci p c brs =>
-    negb (kn == ci.(ci_ind).(inductive_mind)) && forallb (mvp_nocase kn) p.(pparams) && mvp_nocase kn c &&
+    negb (kn == ci.(ci_ind).(inductive_mind)) && forallb (mvp_nocase kn) p.(pparams) &&
+    forallb (mvp_nocase kn) p.(pindices) && mvp_nocase kn c &&
     forallb (fun br => mvp_nocase kn br.(bbody)) brs
   | tProj _ _ _ _ c => mvp_nocase kn c
   | tFix mfix _ => forallb (fun d => mvp_nocase kn d.(dtype) && mvp_nocase kn d.(dbody)) mfix

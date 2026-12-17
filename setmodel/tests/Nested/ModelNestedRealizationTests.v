@@ -193,7 +193,7 @@ Proof.
  assert (supported : supported_decl nm_target nmd_parameter_block).
  { apply supported_declb_spec. reflexivity. }
  assert (plain : plain_positivity nm_target nmd_parameter_block).
- { apply (proj1 (proj1 (plain_declb_spec nm_target nmd_parameter_block) eq_refl)). }
+ { apply (proj1 (plain_declb_spec nm_target nmd_parameter_block) eq_refl). }
  refine (supported_uniform_specialization_exact univs retro nm_target nmd_parameter_block rest
    wfbase fresh modeled legal checked supported plain 1 body eq_refl ltac:(cbn; lia) _
    hInj hHeads [A] w [A] x valid (eqS_refl _)).

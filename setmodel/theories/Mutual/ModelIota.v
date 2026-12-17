@@ -30,11 +30,11 @@ Lemma iota_eq g v γ ci (p : predicate term) ind k u args brs br e :
   nth_error brs k = Some br ->
   interp g v γ (tCase ci p (tConstruct ind k u args) brs) ≡
   interp g v (ctx_env #|br.(bcontext)| (g.(g_branch) ci.(ci_ind) k p.(puinst) v
-      (map (interp g v γ) p.(pparams)) ⟨ tag k ; e ⟩) γ) br.(bbody).
+      (map (interp g v γ) p.(pparams)) (map (interp g v γ) p.(pindices)) ⟨ tag k ; e ⟩) γ) br.(bbody).
 Proof.
   intros hp hc hk. rw interp_tCase hp. unfold case_val. cbn [interp].
   refine (trans (fequal (fun cv => case_sel cv (mapi (fun k br => interp g v (ctx_env #|bcontext br|
-     (g_branch g (ci_ind ci) k (puinst p) v (map (interp g v γ) (pparams p)) cv) γ) (bbody br)) brs)) hc) _).
+     (g_branch g (ci_ind ci) k (puinst p) v (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) cv) γ) (bbody br)) brs)) hc) _).
   refine (trans (case_sel_ctor k e _ _) _).
   - rw mapi_length. apply nth_error_Some. now rw hk.
   - rw nth_nth_error nth_error_mapi hk. reflexivity.
@@ -68,7 +68,7 @@ Definition io_branch (g : genv) : SProp :=
   nth_error idecl.(ind_ctors) k = Some cdecl ->
   forallb io_ass cdecl.(cstr_args) ->
   #|bs| = #|cdecl.(cstr_args)| ->
-  forall i, nth i (g.(g_branch) ind k u w pv ⟨ tag k ; enc bs ⟩) ∅ ≡ nth i (List.rev bs) ∅.
+  forall i, forall iv, nth i (g.(g_branch) ind k u w pv iv ⟨ tag k ; enc bs ⟩) ∅ ≡ nth i (List.rev bs) ∅.
 
 Definition io_ne (g : genv) : SProp :=
   forall ind md idecl u w vs x, io_find ind = Some (md, idecl) ->
@@ -129,7 +129,7 @@ Proof.
   have el : #|List.rev (skipn (ind_npars md) args)| = #|bcontext br|.
   { rw List.length_rev List.length_skipn. lia. }
   rw el. destruct (i <? #|bcontext br|); [|reflexivity].
-  rw hci. refine (trans (hb _ _ _ _ _ _ _ _ _ hf hk ha _ i) _).
+  rw hci. refine (trans (hb _ _ _ _ _ _ _ _ _ hf hk ha _ i _) _).
   - rw List.length_skipn List.length_map. lia.
   - rw List.map_rev map_skipn. reflexivity.
 Qed.
@@ -157,15 +157,15 @@ Proof.
 Qed.
 
 (** [branch_sem] of a constructor with assumption arguments, on its value. *)
-Lemma branch_sem_ass g md idecl k cdecl u w pv bs i :
+Lemma branch_sem_ass g md idecl k cdecl u w pv iv bs i :
   Sort.is_propositional idecl.(ind_sort) = false ->
   nth_error idecl.(ind_ctors) k = Some cdecl -> forallb io_ass cdecl.(cstr_args) ->
   #|bs| = #|cdecl.(cstr_args)| ->
-  nth i (branch_sem g md idecl k u w pv ⟨ tag k ; enc bs ⟩) ∅ ≡ nth i (List.rev bs) ∅.
+  nth i (branch_sem g md idecl k u w pv iv ⟨ tag k ; enc bs ⟩) ∅ ≡ nth i (List.rev bs) ∅.
 Proof.
   intros hp hk ha hl. unfold branch_sem. rw hk.
   destruct (Nat.ltb_spec i #|cdecl.(cstr_args)|) as [h|h].
-  - rw nth_map_seq //. unfold branch_bs. rw hp ctx_ass_len //.
+  - rw nth_map_seq //. rw (branch_fields_rel idecl cdecl iv _ hp). unfold branch_bs. rw hp ctx_ass_len //.
     have ha' : Forall (fun d => d.(decl_body) = None) (ctel cdecl) by (unfold ctel; apply Forall_rev; exact (io_ass_Forall _ ha)).
     refine (trans (fequal (fun z => tenv g _ (ctel cdecl) _ (dec #|cstr_args cdecl| z) i) (psnd_pair _ _)) _).
     rw -hl. refine (trans (fequal (fun l => tenv g _ (ctel cdecl) _ l i) (dec_enc bs)) _).

@@ -1166,22 +1166,22 @@ Proof.
   split; [intros; reflexivity|split; [|split]]; cbn.
   - intros ind u v args h. now rw (fr _ h).
   - intros ind k u v args h. rw /ctor_of. now rw (fr _ h).
-  - intros ind k u v pv cv h. rw /branch_of. now rw (fr _ h).
+  - intros ind k u v pv iv cv h. rw /branch_of. now rw (fr _ h).
 Qed.
 
 Lemma np_step_ctor j b k u v args : nth_error md.(ind_bodies) j = Some b ->
   gn.(g_ctor) (mkInd kn j) k u v args = ctor_sem md b k u v args.
 Proof. intros hb. rw /gn /nested_tau_step_at_np /= /ctor_of /= eqb_refl hb. reflexivity. Qed.
 
-Lemma np_step_branch j b k u v pv cv : nth_error md.(ind_bodies) j = Some b ->
-  gn.(g_branch) (mkInd kn j) k u v pv cv = branch_sem g md b k u v pv cv.
+Lemma np_step_branch j b k u v pv iv cv : nth_error md.(ind_bodies) j = Some b ->
+  gn.(g_branch) (mkInd kn j) k u v pv iv cv = branch_sem g md b k u v pv iv cv.
 Proof. intros hb. rw /gn /nested_tau_step_at_np /= /branch_of /= eqb_refl hb. reflexivity. Qed.
 
 (** A branch over assumption telescopes does not read the interpretation. *)
-Lemma branch_sem_assum g1 g2 b k u v pv cv :
+Lemma branch_sem_assum g1 g2 b k u v pv iv cv :
   forallb is_assumption (ptel md) ->
   (forall c, In c b.(ind_ctors) -> forallb is_assumption (ctel c)) ->
-  branch_sem g1 md b k u v pv cv ≡ branch_sem g2 md b k u v pv cv.
+  branch_sem g1 md b k u v pv iv cv ≡ branch_sem g2 md b k u v pv iv cv.
 Proof.
   intros hp hc. rw /branch_sem.
   destruct (nth_error (ind_ctors b) k) as [c|] eqn:hk; [|reflexivity].
@@ -1191,11 +1191,11 @@ Proof.
   intros q. rw /penv. apply tenv_assumptions_env; [exact hp|exact hp|reflexivity|]. intros; reflexivity.
 Qed.
 
-Lemma np_step_branch_sem g' j b k u v pv cv : nth_error md.(ind_bodies) j = Some b ->
+Lemma np_step_branch_sem g' j b k u v pv iv cv : nth_error md.(ind_bodies) j = Some b ->
   forallb is_assumption (ptel md) ->
   (forall c, In c b.(ind_ctors) -> forallb is_assumption (ctel c)) ->
-  gn.(g_branch) (mkInd kn j) k u v pv cv ≡ branch_sem g' md b k u v pv cv.
-Proof. intros hb hp hc. rw (np_step_branch j b k u v pv cv hb). exact (branch_sem_assum _ _ b k u v pv cv hp hc). Qed.
+  gn.(g_branch) (mkInd kn j) k u v pv iv cv ≡ branch_sem g' md b k u v pv iv cv.
+Proof. intros hb hp hc. rw (np_step_branch j b k u v pv iv cv hb). exact (branch_sem_assum _ _ b k u v pv iv cv hp hc). Qed.
 
 End GenvNp.
 End TauGenvNp.
@@ -1959,13 +1959,13 @@ Proof.
   move: (proj1 (Forall_forall _ _) hf d hd). rw /is_assumption. by move ->.
 Qed.
 
-Lemma np_ni_branch : forall ind k mdecl idecl u v pv cv, declared_inductive Σc ind mdecl idecl ->
+Lemma np_ni_branch : forall ind k mdecl idecl u v pv iv cv, declared_inductive Σc ind mdecl idecl ->
   ind.(inductive_mind) = kn ->
-  Box (gn.(g_branch) ind k u v pv cv ≡ branch_sem gn mdecl idecl k u v pv cv).
+  Box (gn.(g_branch) ind k u v pv iv cv ≡ branch_sem gn mdecl idecl k u v pv iv cv).
 Proof.
-  intros [m i] k mdecl idecl u v pv cv hd hm.
+  intros [m i] k mdecl idecl u v pv iv cv hd hm.
   destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m.
-  constructor. exact (np_step_branch_sem g0 gt kn tg mt md caps gn i idecl k u v pv cv hb hpa
+  constructor. exact (np_step_branch_sem g0 gt kn tg mt md caps gn i idecl k u v pv iv cv hb hpa
     (fun c hc => np_ctel_assum i idecl c hb hc)).
 Qed.
 
@@ -1979,12 +1979,13 @@ Lemma np_ni_single_args : forall ind mdecl idecl (s : sort) cdecl v pv bs, decla
   tsat gn v (ptel mdecl) junk pv ->
   #|bs| = context_assumptions cdecl.(cstr_args) ->
   tsat gn v (ctel cdecl) (penv gn v mdecl pv) bs ->
-  Box (all_in (fun x => x ≡ ∅) bs).
+  Box (bs ≡ prop_fields idecl cdecl (cindices gn v mdecl cdecl pv bs)).
 Proof.
   intros [m i] mdecl idecl s cdecl v pv bs hd hm hp.
   destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m.
   by rw (hsort i idecl hb) in hp.
 Qed.
+
 
 Lemma np_ni_single_ctors : forall ind mdecl idecl (s : sort) k cdecl,
   declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
@@ -2325,7 +2326,8 @@ Fixpoint wfmi (P : kername -> bool) (t : term) : bool :=
   | tNat ind _ => P ind.(inductive_mind)
   | tStr _ _ e => wfmi P e
   | tCase ci p c brs =>
-    P ci.(ci_ind).(inductive_mind) && forallb (wfmi P) p.(pparams) && wfmi P c &&
+    P ci.(ci_ind).(inductive_mind) && forallb (wfmi P) p.(pparams) &&
+    forallb (wfmi P) p.(pindices) && wfmi P c &&
     forallb (fun br => wfmi P br.(bbody)) brs
   | tProj p _ _ _ c => P p.(proj_ind).(inductive_mind) && wfmi P c
   | tFix mfix _ => forallb (fun d => wfmi P d.(dtype) && wfmi P d.(dbody)) mfix
@@ -2362,11 +2364,12 @@ Proof.
     apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
   - refine (trans (fequal (g_ctor g i n u v) _) (hk i n u v _ ltac:(assumption))).
     apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
-            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (interp g' v γ t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) (interp g v γ t) ≡
+            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (map (interp g' v γ) (pindices p)) (interp g' v γ t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
     + apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
     + now apply IHt.
     + unfold case_val. apply fequal. apply mapi_eqS. solve_all.
@@ -2374,7 +2377,7 @@ Proof.
       constructor. intros j.
       refine (trans (h _ ltac:(assumption)) _). apply interp_ext.
       intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
-      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ ltac:(assumption))).
+      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ _ ltac:(assumption))).
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ ltac:(assumption))).
@@ -2496,7 +2499,7 @@ Proof.
   split; [intros; reflexivity|split; [|split]]; cbn.
   - intros ind u v args h. now rw (fr _ h).
   - intros ind k u v args h. now rw (fr _ h).
-  - intros ind k u v pv cv h. now rw (fr _ h).
+  - intros ind k u v pv iv cv h. now rw (fr _ h).
 Qed.
 
 (** The uniform step genv and the np step genv interpret the [kn]-constructor-free
@@ -2566,8 +2569,8 @@ Definition np_genv_rename_on (p : inductive -> bool) (f : kername -> kername) (g
      g.(g_ind) ind u v args ≡ g'.(g_ind) (nested_map_inductive f ind) u v args) ∧
   (forall ind k u v args, p ind ->
      g.(g_ctor) ind k u v args ≡ g'.(g_ctor) (nested_map_inductive f ind) k u v args) ∧
-  (forall ind k u v pv cv, p ind ->
-     g.(g_branch) ind k u v pv cv ≡ g'.(g_branch) (nested_map_inductive f ind) k u v pv cv).
+  (forall ind k u v pv iv cv, p ind ->
+     g.(g_branch) ind k u v pv iv cv ≡ g'.(g_branch) (nested_map_inductive f ind) k u v pv iv cv).
 
 Lemma np_interp_rename_on_box p f g g' v t : np_genv_rename_on p f g g' ->
   ModelSets.Box (forall γ, ind_occ_ok p t -> interp g v γ t ≡ interp g' v γ (nested_map_names f t)).
@@ -2593,24 +2596,27 @@ Proof.
     rw map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. intros; now apply h.
   - refine (trans (hk i n u v _ ltac:(assumption)) (fequal (g_ctor g' _ n u v) _)).
     rw map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. intros; now apply h.
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p0 l (map (interp g v γ) (pparams p0)) (interp g v γ t) ≡
+    change (case_val g v γ ind p0 l (map (interp g v γ) (pparams p0)) (map (interp g v γ) (pindices p0)) (interp g v γ t) ≡
             case_sel (interp g' v γ (nested_map_names f t))
               (mapi (fun k br => interp g' v (ctx_env #|br.(bcontext)|
                 (g'.(g_branch) (nested_map_inductive f ind.(ci_ind)) k p0.(puinst) v
                    (map (interp g' v γ) (map (nested_map_names f) p0.(pparams)))
+                   (map (interp g' v γ) (map (nested_map_names f) p0.(pindices)))
                    (interp g' v γ (nested_map_names f t))) γ) br.(bbody))
                 (map (fun b => {| bcontext := map (map_decl (nested_map_names f)) b.(bcontext);
                                   bbody := nested_map_names f b.(bbody) |}) l))).
     assert (epv : map (interp g v γ) (pparams p0) ≡ map (interp g' v γ) (map (nested_map_names f) p0.(pparams))).
     { rw map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. intros; now apply h. }
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ epv (IHt γ ltac:(assumption))) _).
+    assert (eiv : map (interp g v γ) (pindices p0) ≡ map (interp g' v γ) (map (nested_map_names f) p0.(pindices))).
+    { rw map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. intros; now apply h. }
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ epv eiv (IHt γ ltac:(assumption))) _).
     unfold case_val. apply fequal. rw mapi_map. apply mapi_eqS. solve_all.
     match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end.
     constructor. intros j. cbn.
     refine (trans (h _ ltac:(assumption)) _). apply interp_ext. intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
-    exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ ltac:(assumption))).
+    exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ _ ltac:(assumption))).
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ ltac:(assumption))).
@@ -2701,8 +2707,8 @@ Proof.
     pose proof (proj1 (andb_prop _ _ hp)) as h1; pose proof (proj2 (andb_prop _ _ hp)) as h2. exact (trans (ai ind u v args h1) (ti ind u v args h2)).
   - intros ind k u v args hp. rw (np_map_ind_off ind hp).
     pose proof (proj1 (andb_prop _ _ hp)) as h1; pose proof (proj2 (andb_prop _ _ hp)) as h2. exact (trans (ac ind k u v args h1) (tk ind k u v args h2)).
-  - intros ind k u v pv cv hp. rw (np_map_ind_off ind hp).
-    pose proof (proj1 (andb_prop _ _ hp)) as h1; pose proof (proj2 (andb_prop _ _ hp)) as h2. exact (trans (ab ind k u v pv cv h1) (tb ind k u v pv cv h2)).
+  - intros ind k u v pv iv cv hp. rw (np_map_ind_off ind hp).
+    pose proof (proj1 (andb_prop _ _ hp)) as h1; pose proof (proj2 (andb_prop _ _ hp)) as h2. exact (trans (ab ind k u v pv iv cv h1) (tb ind k u v pv iv cv h2)).
 Qed.
 
 Lemma np_interp_ren w γ t : no_ind_occ kn t -> no_ind_occ tg t ->

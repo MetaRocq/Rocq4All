@@ -844,7 +844,7 @@ Lemma base_agree_ne g kn mdecl : genv_agree (fun c => negb (kn == c)) g (block_b
 Proof.
   (split; [|split; [|split]]); cbn; try (intros; reflexivity).
   - intros ind k u v args hc. unfold ctor_of. now rw (kn_ne _ _ hc).
-  - intros ind k u v pv cv hc. unfold branch_of. now rw (kn_ne _ _ hc).
+  - intros ind k u v pv iv cv hc. unfold branch_of. now rw (kn_ne _ _ hc).
 Qed.
 
 (** No container field (run 266). *)

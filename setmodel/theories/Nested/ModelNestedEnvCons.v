@@ -51,9 +51,9 @@ Record new_ind_model {cf : checker_flags} (Σ : global_env) (g : genv) (kn : ker
   ni_ctor : forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     ind.(inductive_mind) = kn ->
     Box (g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args);
-  ni_branch : forall ind k mdecl idecl u v pv cv, declared_inductive Σ ind mdecl idecl ->
+  ni_branch : forall ind k mdecl idecl u v pv iv cv, declared_inductive Σ ind mdecl idecl ->
     ind.(inductive_mind) = kn ->
-    Box (g.(g_branch) ind k u v pv cv ≡ branch_sem g mdecl idecl k u v pv cv);
+    Box (g.(g_branch) ind k u v pv iv cv ≡ branch_sem g mdecl idecl k u v pv iv cv);
   ni_closed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
     ind.(inductive_mind) = kn -> ind_closed (declared_name Σ) mdecl idecl;
   ni_udecl : forall mdecl, declared_minductive Σ kn mdecl ->
@@ -81,7 +81,7 @@ Record new_ind_model {cf : checker_flags} (Σ : global_env) (g : genv) (kn : ker
     tsat g v (ptel mdecl) junk pv ->
     #|bs| = context_assumptions cdecl.(cstr_args) ->
     tsat g v (ctel cdecl) (penv g v mdecl pv) bs ->
-    Box (all_in (fun x => x ≡ ∅) bs);
+    Box (bs ≡ prop_fields idecl cdecl (cindices g v mdecl cdecl pv bs));
   ni_irr : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl -> ind.(inductive_mind) = kn ->
     idecl.(ind_relevance) = Irrelevant -> Sort.is_propositional idecl.(ind_sort);
   ni_proj_rec : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl -> ind.(inductive_mind) = kn ->
@@ -241,15 +241,15 @@ Proof.
     + exact (ni_ctor _ _ _ NI ind k m idecl u v args hd em).
     + constructor. refine (trans (hkg ind k u v args (neq_negb _ _ hne)) _).
       destruct (rm_ctor _ _ IH ind k m idecl u v args (conj hdm' hn)) as [h]. exact h.
-  - intros ind k m idecl u v pv cv hd.
+  - intros ind k m idecl u v pv iv cv hd.
     have hd' := hd. destruct hd' as [hdm hn].
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[em _]|[hne hdm']].
-    + exact (ni_branch _ _ _ NI ind k m idecl u v pv cv hd em).
+    + exact (ni_branch _ _ _ NI ind k m idecl u v pv iv cv hd em).
     + constructor.
       have ha := hagree ind m idecl (subst_instance_valuation u v) (conj hdm' hn).
-      refine (trans _ (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ ha)).
-      refine (trans (hbg ind k u v pv cv (neq_negb _ _ hne)) _).
-      destruct (rm_branch _ _ IH ind k m idecl u v pv cv (conj hdm' hn)) as [h]. exact h.
+      refine (trans _ (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ _ ha)).
+      refine (trans (hbg ind k u v pv iv cv (neq_negb _ _ hne)) _).
+      destruct (rm_branch _ _ IH ind k m idecl u v pv iv cv (conj hdm' hn)) as [h]. exact h.
   - intros ind m idecl hd.
     have hd' := hd. destruct hd' as [hdm hn].
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[em _]|[_ hdm']].
@@ -279,12 +279,15 @@ Proof.
     have hd' := hd. destruct hd' as [hdm hn].
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[em _]|[hne hdm']].
     + exact (ni_single_args _ _ _ NI ind m idecl s cdecl v pv bs hd em hip hs hel hk hv hpv hf hbl hbs).
-    + constructor. destruct (hagree ind m idecl v (conj hdm' hn)) as [hp hc].
+    + constructor. pose proof (hagree ind m idecl v (conj hdm' hn)) as hag0.
+      destruct (hagree ind m idecl v (conj hdm' hn)) as [hp hc].
       destruct (hc 0 cdecl hk) as [ht _].
       pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ hp) (fun i => eqS_refl _) hf) as hfr.
       pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ ht)
                     (fun i => sym (penv_agree _ _ _ _ _ _ hp i)) hbs) as hbr.
-      destruct (rm_single_args _ _ IH ind m idecl s cdecl v pv bs (conj hdm' hn) hip hs hel hk hv hpv hfr hbl hbr) as [h]. exact h.
+      destruct (rm_single_args _ _ IH ind m idecl s cdecl v pv bs (conj hdm' hn) hip hs hel hk hv hpv hfr hbl hbr) as [h].
+      exact (transpS (fun iv => bs ≡ prop_fields idecl cdecl iv)
+               (cindices_agree _ _ _ _ m idecl 0 cdecl pv bs hag0 hk) h).
   - intros ind m idecl hd hirr.
     have hd' := hd. destruct hd' as [hdm hn].
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[em _]|[_ hdm']].

@@ -139,9 +139,9 @@ Proof.
     intros h hj. injection h as <-. rw hj. reflexivity.
 Qed.
 
-Lemma bf_of_branch decls ind md idecl k u w pv cv : bf_of decls ind.(inductive_mind) = Some md ->
+Lemma bf_of_branch decls ind md idecl k u w pv iv cv : bf_of decls ind.(inductive_mind) = Some md ->
   nth_error md.(ind_bodies) ind.(inductive_ind) = Some idecl ->
-  exists g, (genv_of decls).(g_branch) ind k u w pv cv = branch_sem g md idecl k u w pv cv.
+  exists g, (genv_of decls).(g_branch) ind k u w pv iv cv = branch_sem g md idecl k u w pv iv cv.
 Proof.
   unfold bf_of. induction decls as [|[kn' [cb|md']] rest IH]; cbn; try discriminate.
   - destruct (inductive_mind ind == kn'); [discriminate|exact IH].
@@ -196,9 +196,9 @@ Proof.
   intros hm. split; [|split].
   - intros ind md idecl k u w vs hf. destruct (io_find_inv _ _ _ _ _ hf) as [hb [hj [hp _]]].
     rw (bf_of_ctor rest ind md idecl k u w vs hb hj). unfold ctor_sem, ctor_val. rw hp. reflexivity.
-  - intros ind md idecl k cdecl u w pv bs hf hk ha hl i. destruct (io_find_inv _ _ _ _ _ hf) as [hb [hj [hp _]]].
-    destruct (bf_of_branch rest ind md idecl k u w pv (⟨ tag k ; enc bs ⟩) hb hj) as [g e]. rw e.
-    exact (branch_sem_ass g md idecl k cdecl u w pv bs i hp hk ha hl).
+  - intros ind md idecl k cdecl u w pv bs hf hk ha hl i iv. destruct (io_find_inv _ _ _ _ _ hf) as [hb [hj [hp _]]].
+    destruct (bf_of_branch rest ind md idecl k u w pv iv (⟨ tag k ; enc bs ⟩) hb hj) as [g e]. rw e.
+    exact (branch_sem_ass g md idecl k cdecl u w pv iv bs i hp hk ha hl).
   - intros ind md idecl u w vs x hf hx. destruct (io_find_inv _ _ _ _ _ hf) as [hb [hj [hp hc]]].
     unfold bf_of in hb. destruct (ind_find (inductive_mind ind) rest) as [md'|] eqn:he; [injection hb as <-|discriminate].
     have hd : declared_inductive (mk_global_env univs rest retro) ind md' idecl
@@ -317,10 +317,10 @@ Proof.
   - intros hc. have hr : cont_okbA (valtC (snd univs)) (Some (snd univs)) rest by (cbn in hc; move/andP: hc => [_ hr]; exact hr).
     cbn [nested_env_okcb shape_env]. move/andP => [/andP [/andP [hs hsp] hpn] hn].
     split; [|exact (IH hr hn)]. split; [exact (proj1 (supported_declb_spec _ _) hs)|]. intros hm.
-    split; [|exact (proj1 (sprop_elim_proofsb_spec _) hsp)].
     move/orP: hpn => [hp|hp].
     + left. exact (proj1 (plain_positivityb_spec _ _) hp).
-    + right. exact (nested_shape_autoc univs retro rest kn mdecl hm hc hp).
+    + right. split; [|exact (proj1 (sprop_elim_proofsb_spec _) hsp)].
+      exact (nested_shape_autoc univs retro rest kn mdecl hm hc hp).
 Qed.
 
 Theorem env_model_wf_nestedc {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} (P : global_declarations -> term -> Prop) univs retro decls :

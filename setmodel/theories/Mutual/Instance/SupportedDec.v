@@ -170,12 +170,11 @@ Proof.
 Qed.
 
 Definition plain_declb (kn : kername) (mdecl : mutual_inductive_body) : bool :=
-  plain_positivityb kn mdecl && sprop_elim_proofsb mdecl.
+  plain_positivityb kn mdecl.
 
 Lemma plain_declb_spec kn mdecl : plain_declb kn mdecl <-> plain_decl kn mdecl.
 Proof.
-  unfold plain_declb, plain_decl. rw andb_and plain_positivityb_spec sprop_elim_proofsb_spec.
-  reflexivity.
+  unfold plain_declb, plain_decl. exact (plain_positivityb_spec kn mdecl).
 Qed.
 
 Definition only_supportedb (Σ : global_env) : bool :=

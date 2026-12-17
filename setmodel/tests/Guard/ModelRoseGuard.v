@@ -102,9 +102,9 @@ Let tree_body := hd npo_body block.(ind_bodies).
 Lemma tree_registered : declared_inductive Σ rose_tree block tree_body.
 Proof. exact (conj declared eq_refl). Qed.
 
-Lemma node_fields t : g.(g_branch) rose_tree 1 [] v [] (node_value t) ≡ [t].
+Lemma node_fields t : g.(g_branch) rose_tree 1 [] v [] [] (node_value t) ≡ [t].
 Proof.
-  destruct (Ls.em_branch Σ modeled rose_tree 1 block tree_body [] v [] (node_value t)
+  destruct (Ls.em_branch Σ modeled rose_tree 1 block tree_body [] v [] [] (node_value t)
     tree_registered) as [branch].
   refine (trans branch _).
   change ([dnth 0 (psnd (node_value t))] ≡ [t]).
@@ -113,9 +113,9 @@ Proof.
 Qed.
 
 Lemma cons_fields a t :
-  g.(g_branch) npo_ind 1 [] v [trees] (cons_value a t) ≡ [t;a].
+  g.(g_branch) npo_ind 1 [] v [trees] [] (cons_value a t) ≡ [t;a].
 Proof.
-  destruct (Ls.em_branch Σ modeled npo_ind 1 npo_block npo_body [] v [trees]
+  destruct (Ls.em_branch Σ modeled npo_ind 1 npo_block npo_body [] v [trees] []
     (cons_value a t) (conj source eq_refl)) as [branch].
   refine (trans branch _).
   change ([dnth 1 (psnd (cons_value a t)); dnth 0 (psnd (cons_value a t))] ≡ [t;a]).
@@ -143,12 +143,14 @@ Proof.
     exact (fequal2 app (a γ) (b γ)).
   - apply (fequal (g.(g_ind) i u v)). apply map_eqS. eapply All_impl; [eassumption|]. intros x [h]. constructor. apply h.
   - apply (fequal (g.(g_ctor) i n u v)). apply map_eqS. eapply All_impl; [eassumption|]. intros x [h]. constructor. apply h.
-  - destruct X as [pars _], IHt as [scrut]. destruct Sort.is_propositional; [reflexivity|].
+  - destruct X as [pars [inds _]], IHt as [scrut]. destruct Sort.is_propositional; [reflexivity|].
     refine (trans _ (case_val_args g v γ ind p l
-      (map (Ls.interp env v γ) (pparams p)) _ (Ls.interp env v γ t) _ _ (scrut γ))).
+      (map (Ls.interp env v γ) (pparams p)) _ (map (Ls.interp env v γ) (pindices p)) _
+      (Ls.interp env v γ t) _ _ _ (scrut γ))).
     + unfold case_val. apply fequal. apply mapi_eqS. eapply All_impl; [eassumption|]. intros x [_ [h]].
       constructor. intros j. apply h.
-    + apply map_eqS. eapply All_impl; [eassumption|]. intros x [h]. constructor. apply h.
+    + apply map_eqS. eapply All_impl; [exact pars|]. intros x [h]. constructor. apply h.
+    + apply map_eqS. eapply All_impl; [exact inds|]. intros x [h]. constructor. apply h.
   - destruct IHt as [h]. destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (h γ)).
   - apply fix_val_ext.

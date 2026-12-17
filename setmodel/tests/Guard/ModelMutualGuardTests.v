@@ -66,7 +66,7 @@ Section Meaning.
 Context (g : genv) (v : valuation) (γ : nat -> ZFSet).
 Let N := g.(g_ind) (mkInd nat_kn 0) g_inst v [].
 Let Ovalue := g.(g_ctor) (mkInd nat_kn 0) 0 g_inst v [].
-Let field x := nth 0 (g.(g_branch) (mkInd nat_kn 0) 1 g_inst v [] x) ∅.
+Let field x := nth 0 (g.(g_branch) (mkInd nat_kn 0) 1 g_inst v [] [] x) ∅.
 Context (pred : ZFSet -> option ZFSet) (code : ZFSet -> Ast.term)
   (zero_ok : Ovalue ∈ N)
   (view : forall x, x ∈ N ->

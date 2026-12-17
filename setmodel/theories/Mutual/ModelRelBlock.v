@@ -2264,7 +2264,7 @@ Proof.
   split; [|split; [|split]]; cbn; try (intros; reflexivity).
   - intros ind u w args h. now rw (fr _ h).
   - intros ind k u w args h. unfold ctor_of. now rw (fr _ h).
-  - intros ind k u w pv cv h. unfold branch_of. now rw (fr _ h).
+  - intros ind k u w pv iv cv h. unfold branch_of. now rw (fr _ h).
 Qed.
 
 Lemma ro_kctor c cdecl : kctor mdecl c = Some cdecl ->
@@ -2435,7 +2435,7 @@ Proof.
   { intros c h. destruct (eqb_spec c kn) as [->|]; [now rw eqb_refl in h|reflexivity]. }
   split; [|split; [|split]]; cbn; try (intros; reflexivity).
   - intros ind k u w args h. unfold ctor_of. now rw (fr _ h).
-  - intros ind k u w pv cv h. unfold branch_of. now rw (fr _ h).
+  - intros ind k u w pv iv cv h. unfold branch_of. now rw (fr _ h).
 Qed.
 
 (** The two interpretations read the constructors' arguments of a plain

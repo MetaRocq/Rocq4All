@@ -427,8 +427,9 @@ Definition caseb (t : term) : bool :=
   match strip_up t with
   | tCase ci p c brs =>
     if no_ind_occ kn c then if forallb (no_ind_occ kn) p.(pparams) then
+    if forallb (no_ind_occ kn) p.(pindices) then
     if negb (Sort.is_propositional p.(psort)) then forallb (fun br => brokb br.(bbody)) brs
-    else false else false else false
+    else false else false else false else false
   | _ => false
   end.
 
@@ -538,7 +539,8 @@ Fixpoint vb (t : term) : bool :=
 (** The environment of a branch, read in [g0] (the scrutinee and the
     parameters are free). *)
 Definition brenv w γ (ci : case_info) (p : predicate term) (c : term) (k : nat) (br : branch term) : nat -> ZFSet :=
-  ctx_env #|br.(bcontext)| (g0.(g_branch) ci.(ci_ind) k p.(puinst) w (map (interp g0 w γ) p.(pparams)) (interp g0 w γ c)) γ.
+  ctx_env #|br.(bcontext)| (g0.(g_branch) ci.(ci_ind) k p.(puinst) w (map (interp g0 w γ) p.(pparams))
+    (map (interp g0 w γ) p.(pindices)) (interp g0 w γ c)) γ.
 
 Section W.
 Context (w : valuation).
@@ -699,12 +701,14 @@ Proof. exact (eq_trans (eq_sym (Qop_up g0 kn mdecl w X γ (tUp s s' A))) (Qop_up
 
 (** Run 280: a match on a free scrutinee, with free parameters. *)
 Lemma Qop_case w X γ ci p c brs : no_ind_occ kn c -> forallb (no_ind_occ kn) p.(pparams) ->
+  forallb (no_ind_occ kn) p.(pindices) ->
   Sort.is_propositional p.(psort) = false ->
   Qop g0 kn mdecl w X γ (tCase ci p c brs) ≡
   case_sel (interp g0 w γ c) (mapi (fun k br => Qop g0 kn mdecl w X (brenv w γ ci p c k br) br.(bbody)) brs).
 Proof.
-  intros hc hp hps. unfold Qop at 1. rewrite interp_tCase hps.
-  refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ (map_free g0 kn mdecl w (RX X) γ _ hp) (Qop_free g0 kn mdecl w X γ c hc)) _).
+  intros hc hp hpi hps. unfold Qop at 1. rewrite interp_tCase hps.
+  refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ (map_free g0 kn mdecl w (RX X) γ _ hp)
+                  (map_free g0 kn mdecl w (RX X) γ _ hpi) (Qop_free g0 kn mdecl w X γ c hc)) _).
   reflexivity.
 Qed.
 
@@ -840,8 +844,9 @@ Proof.
   intros h hX. rename ci' into ci, p' into p, c' into c, brs' into brs.
     destruct (no_ind_occ kn c) eqn:hc; [|discriminate].
     destruct (forallb (no_ind_occ kn) p.(pparams)) eqn:hp; [|discriminate].
+    destruct (forallb (no_ind_occ kn) p.(pindices)) eqn:hpi; [|discriminate].
     destruct (Sort.is_propositional p.(psort)) eqn:hps; [discriminate|].
-    refine (transpS (fun z => z ∈ 𝕍 (lvl w s0)) (sym (Qop_case w X γ _ p c brs hc hp hps)) _).
+    refine (transpS (fun z => z ∈ 𝕍 (lvl w s0)) (sym (Qop_case w X γ _ p c brs hc hp hpi hps)) _).
     apply CaseA.small_case_sel_gen. intros y hy. destruct (In_mapi_rec _ _ _ _ hy) as [k [br [hin ->]]].
     exact (brok_small w hw X _ _ (proj1 (forallb_forall _ _) h br hin) hX).
 Qed.
@@ -857,10 +862,11 @@ Proof.
   intros h. rename ci' into indn, p' into p, c' into c, brs' into brs.
     destruct (no_ind_occ kn c) eqn:hc; [|discriminate].
     destruct (forallb (no_ind_occ kn) p.(pparams)) eqn:hp; [|discriminate].
+    destruct (forallb (no_ind_occ kn) p.(pindices)) eqn:hpi; [|discriminate].
     destruct (Sort.is_propositional p.(psort)) eqn:hps; [discriminate|].
     refine (AccR_ext_T _ (fun X => case_sel (interp g0 w γ c)
       (mapi (fun k br => Qop g0 kn mdecl w X (brenv w γ indn p c k br) br.(bbody)) brs)) _ _ _ _
-      (fun X _ => sym (Qop_case w X γ indn p c brs hc hp hps)) _).
+      (fun X _ => sym (Qop_case w X γ indn p c brs hc hp hpi hps)) _).
     refine (CaseA.acc_case_mapi (mk_branch [] (tRel 0)) (lvl w s0) (interp g0 w γ c) brs
       (fun k br X => Qop g0 kn mdecl w X (brenv w γ indn p c k br) br.(bbody)) _
       (fun k br => cB0 w (fun _ => ∅) br.(bbody) (brenv w γ indn p c k br))

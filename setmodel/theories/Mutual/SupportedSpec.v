@@ -91,7 +91,7 @@ Definition sprop_elim_proofs (mdecl : mutual_inductive_body) : Prop :=
     mdecl.(ind_bodies).
 
 Definition plain_decl (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
-  plain_positivity kn mdecl /\ sprop_elim_proofs mdecl.
+  plain_positivity kn mdecl.
 
 Definition only_supported (Σ : global_env) : Prop :=
   Forall (fun d => match d.2 with

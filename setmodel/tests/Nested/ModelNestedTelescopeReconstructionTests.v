@@ -24,7 +24,7 @@ Definition nts_fields c : list context_decl := match c with
  end.
 Definition nts_base : genv := {|g_const := fun _ _ _ => ∅;
  g_ind := fun _ _ _ _ => oneS; g_ctor := fun _ _ _ _ _ => ∅;
- g_branch := fun _ _ _ _ _ _ => []|}.
+ g_branch := fun _ _ _ _ _ _ _ => []|}.
 Definition nts_env i k := match k with 0 => pfst i | S _ => ∅ end.
 Definition nts_encode (_ : nat) (args : list ZFSet) := enc args.
 Definition nts_valid n i := pfst i ∈ 𝕍 n.
@@ -176,7 +176,7 @@ Proof.
    apply ZFincomp. split; [apply empty_in_univ|split; [reflexivity|apply empty_in_univ]].
 Qed.
 Definition ntr_empty : genv := {|g_const := fun _ _ _ => ∅; g_ind := fun _ _ _ _ => ∅;
- g_ctor := fun _ _ _ _ _ => ∅; g_branch := fun _ _ _ _ _ _ => []|}.
+ g_ctor := fun _ _ _ _ _ => ∅; g_branch := fun _ _ _ _ _ _ _ => []|}.
 Example ntr_propositional_annotation_requires_inhabitation :
  recursive_rebuild_ready ntr_empty ntr_valuation
    (tProd nm_name Sort.type0 Sort.sProp (tRel 0) (tInd (mkInd nm_target 0) [] [])) (fun _ => oneS) -> FalseS.

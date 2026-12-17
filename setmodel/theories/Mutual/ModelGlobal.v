@@ -64,14 +64,14 @@ Definition ctor_of (g : genv) (kn : kername) (mdecl : mutual_inductive_body) :
     else g.(g_ctor) ind k u v args.
 
 Definition branch_of (g : genv) (kn : kername) (mdecl : mutual_inductive_body) :
-    inductive -> nat -> Instance.t -> valuation -> list ZFSet -> ZFSet -> list ZFSet :=
-  fun ind k u v pv cv =>
+    inductive -> nat -> Instance.t -> valuation -> list ZFSet -> list ZFSet -> ZFSet -> list ZFSet :=
+  fun ind k u v pv iv cv =>
     if ind.(inductive_mind) == kn then
       match nth_error mdecl.(ind_bodies) ind.(inductive_ind) with
-      | Some idecl => branch_sem g mdecl idecl k u v pv cv
+      | Some idecl => branch_sem g mdecl idecl k u v pv iv cv
       | None => []
       end
-    else g.(g_branch) ind k u v pv cv.
+    else g.(g_branch) ind k u v pv iv cv.
 
 (** Whether a block's constructors mention it nowhere. *)
 Definition variant_ctor_b (kn : kername) (cdecl : constructor_body) : bool :=
@@ -139,7 +139,7 @@ Definition ind_of (g : genv) (kn : kername) (mdecl : mutual_inductive_body) :
 
 Fixpoint genv_of (decls : global_declarations) : genv :=
   match decls with
-  | [] => mk_genv (fun _ _ _ => ∅) (fun _ _ _ _ => ∅) (fun _ _ _ _ _ => ∅) (fun _ _ _ _ _ _ => [])
+  | [] => mk_genv (fun _ _ _ => ∅) (fun _ _ _ _ => ∅) (fun _ _ _ _ _ => ∅) (fun _ _ _ _ _ _ _ => [])
   | (kn, ConstantDecl cb) :: rest =>
     let g := genv_of rest in
     mk_genv (const_of g kn cb) g.(g_ind) g.(g_ctor) g.(g_branch)
@@ -191,7 +191,7 @@ Proof.
   - intros ind k u1 u2 v1 v2 args [hm hp]. cbn. unfold ctor_of.
     destruct (inductive_mind ind == kn); [|now apply hk; split].
     destruct nth_error; reflexivity.
-  - intros ind k u1 u2 v1 v2 pv cv [hm hp]. cbn. unfold branch_of.
+  - intros ind k u1 u2 v1 v2 pv iv cv [hm hp]. cbn. unfold branch_of.
     destruct (inductive_mind ind == kn); [|now apply hb; split].
     destruct nth_error; [|reflexivity].
     apply branch_sem_agree, ind_agree_vagree; [exact hg|]. split; [exact hm|exact hp].
@@ -309,7 +309,7 @@ Proof.
   - intros c u v hc. unfold const_of. now rw (fr c hc).
   - intros ind u v args hc. unfold ind_of. now rw (fr _ hc).
   - intros ind k u v args hc. unfold ctor_of. now rw (fr _ hc).
-  - intros ind k u v pv cv hc. unfold branch_of. now rw (fr _ hc).
+  - intros ind k u v pv iv cv hc. unfold branch_of. now rw (fr _ hc).
 Qed.
 
 
@@ -380,6 +380,42 @@ Proof.
   - intros [hq h1] h2. split; [exact hq|]. intros a ha.
     apply (IH _ (h1 a ha)). intros bs hbs. apply (h2 (a :: bs)). cbn.
     split; [exact ha|exact hbs].
+Qed.
+
+(** The same for the types of the assumptions that [R] selects. *)
+Fixpoint tallr (R : context_decl -> Prop) (T : list context_decl) (γ : nat -> ZFSet) : SProp :=
+  match T with
+  | [] => TrueS
+  | d :: T =>
+    match d.(decl_body) with
+    | Some b => tallr R T (scons (interp g v γ b) γ)
+    | None => (R d -> interp g v γ d.(decl_type) ∈ 𝒫 oneS) ∧
+              (∀ a ∈ interp g v γ d.(decl_type), tallr R T (scons a γ))
+    end
+  end.
+
+Lemma tallr_app R T1 T2 γ :
+  tallr R T1 γ -> (forall bs, tsat g v T1 γ bs -> tallr R T2 (tenv g v T1 γ bs)) ->
+  tallr R (T1 ++ T2) γ.
+Proof.
+  induction T1 as [|[na [b|] ty s] T1 IH] in γ |- *; cbn.
+  - intros _ h. exact (h [] ttS).
+  - intros h1 h2. exact (IH _ h1 h2).
+  - intros [hq h1] h2. split; [exact hq|]. intros a ha.
+    apply (IH _ (h1 a ha)). intros bs hbs. apply (h2 (a :: bs)). cbn.
+    split; [exact ha|exact hbs].
+Qed.
+
+Lemma tallr_irr R T γ bs :
+  tallr R T γ -> tsat g v T γ bs -> #|bs| = context_assumptions T -> irr_empty R T bs.
+Proof.
+  induction T as [|[na [b|] ty s] T IH] in γ, bs |- *; cbn.
+  - intros _ _ _. exact ttS.
+  - exact (IH _ _).
+  - intros [hq h] hs hl. destruct bs as [|a bs]; [discriminate|]. cbn in hs, hl.
+    destruct hs as [ha hs]. split.
+    + intros hr. exact (in_prop_empty _ _ (hq hr) ha).
+    + refine (IH _ _ (h a ha) hs _). now injection hl.
 Qed.
 
 Lemma tall_tsmall n T γ : tall (fun X => X ∈ 𝕍 n) T γ -> tsmall g v n T γ.
@@ -488,7 +524,7 @@ Proof.
   - intros c u v hc. unfold const_of. now rw (fr c hc).
   - intros ind u v args hc. unfold ind_of. now rw (fr _ hc).
   - intros ind k u v args hc. unfold ctor_of. now rw (fr _ hc).
-  - intros ind k u v pv cv hc. unfold branch_of. now rw (fr _ hc).
+  - intros ind k u v pv iv cv hc. unfold branch_of. now rw (fr _ hc).
 Qed.
 
 Lemma genv_agree_other kn d rest :
@@ -551,6 +587,59 @@ Proof.
     destruct (lift_sort hj) as [hty _]. destruct (hsnd _ _ _ hty) as [_ [hm]].
     pose proof (hm v E hv hsat) as hX. rw interp_tSort in hX.
     exact (hq s (or_introl (eq_sym e)) _ hX).
+Qed.
+
+(** The assumptions of a context that are irrelevant have a type in
+    [SProp]; alternatively all the sorts are propositional. *)
+Lemma sorts_ctx_tallr (R : context_decl -> Prop) Γ Δ us :
+  sorts_local_ctx (lift_typing typing) Σ Γ Δ us ->
+  forall v, satisfies v (global_ext_constraints Σ) ->
+  (forall d, R d -> d.(decl_name).(binder_relevance) = Irrelevant) \/
+  Box (forall s, In s us -> forall X, X ∈ interp_sort v s -> X ∈ 𝒫 oneS) ->
+  forall γ, sat_ctx g v γ Γ -> tallr g v R (List.rev Δ) γ.
+Proof.
+  induction Δ as [|[na [b|] ty s] Δ IH] in us |- *; cbn [List.rev].
+  - intros _ v _ _ γ _. exact ttS.
+  - intros [hΔ _] v hv hq γ hγ. apply tallr_app; [exact (IH _ hΔ v hv hq γ hγ)|].
+    intros bs _. cbn. exact ttS.
+  - destruct us as [|u us]; [intros []|].
+    intros [hΔ [hj [e]]] v hv hq γ hγ.
+    apply tallr_app.
+    { apply (IH _ hΔ v hv); [|exact hγ].
+      destruct hq as [hq|[hq]]; [left; exact hq|right; constructor; exact (fun s hs => hq s (or_intror hs))]. }
+    intros bs hbs. cbn. split; [|intros a _; exact ttS].
+    intros hr.
+    set (E := tenv g v (List.rev Δ) γ bs).
+    assert (hsh : sat_ctx g v (fun n => E (#|Δ| + n)) Γ).
+    { apply (sat_ctx_ext g v Γ γ); [|exact hγ]. intros i. apply sym. unfold E.
+      have e' := tenv_shift g v (List.rev Δ) γ bs i. rw List.length_rev in e'. exact e'. }
+    have hsat := sorts_ctx_sat Γ Δ us hΔ v E hv hsh (tsat_sat_ass g v Δ γ bs hbs).
+    destruct (lift_sort hj) as [hty _]. destruct (hsnd _ _ _ hty) as [_ [hm]].
+    pose proof (hm v E hv hsat) as hX. rw interp_tSort in hX.
+    destruct hq as [hq|[hq]]; [|exact (hq s (or_introl (eq_sym e)) _ hX)].
+    pose proof (hq _ hr) as hirr. cbn in hirr.
+    cbn in e. subst s.
+    destruct hj as [_ [s' [_ [[same relv]]]]]. cbn in same. subst s'.
+    destruct na as [name r]. cbn in hirr. subst r. cbn in relv.
+    destruct u; [|discriminate relv|discriminate relv]. exact hX.
+Qed.
+
+(** What the sort check of a strict proposition with a non-propositional
+    elimination gives: its one constructor has its data fields supplied by
+    the indices. *)
+Lemma sprop_elim_cover kelim ctors cunivs fin (sort s : Sort.t) cdecl :
+  check_ind_sorts Σ kelim ctors cunivs fin sort ->
+  Sort.is_sprop sort -> Sort.is_propositional s = false ->
+  is_allowed_ind_elimination kelim s ->
+  nth_error ctors 0 = Some cdecl ->
+  ctors = [cdecl] /\ constructor_indices_cover cdecl.
+Proof.
+  intros [_ [hm]] hp hs ha hk.
+  destruct kelim as [a|]; [|discriminate ha].
+  destruct a; cbn in ha; [destruct s; discriminate|rw hs in ha; discriminate|].
+  destruct sort; try discriminate hp; cbn in hm.
+  destruct ctors as [|cd [|? ?]]; cbn in hk; try discriminate hk; [|contradiction].
+  injection hk as ->. now split.
 Qed.
 
 Lemma wfl_tclosed Γ :
@@ -646,6 +735,35 @@ Proof.
     right. exists ss. now split.
 Qed.
 
+(** The constructor count alone: no hypothesis on the fields is needed. *)
+Lemma singleton_count (Σ : global_env_ext) kelim (ctors : list constructor_body) cunivs fin (sort s : Sort.t) :
+  check_ind_sorts Σ kelim ctors cunivs fin sort ->
+  #|ctors| = #|cunivs| ->
+  Sort.is_propositional sort -> Sort.is_propositional s = false ->
+  is_allowed_ind_elimination kelim s ->
+  #|ctors| <= 1.
+Proof.
+  intros [_ [hm]] hl hp hs ha.
+  destruct kelim as [a|]; [|discriminate ha].
+  destruct a; cbn in ha; [destruct s; discriminate|rw hs in ha; discriminate|].
+  destruct sort; try discriminate hp; cbn in hm.
+  - destruct ctors as [|cd [|? ?]]; cbn in *; try lia; contradiction.
+  - rw hl. destruct cunivs as [|ss [|? ?]]; cbn in hm; [cbn; lia|cbn; lia|discriminate].
+Qed.
+
+(** A constructor without result indices whose relevant fields are covered
+    by its indices has only proofs as fields. *)
+Lemma cover_noidx_proofs (cd : constructor_body) :
+  constructor_indices_cover cd -> cd.(cstr_indices) = [] ->
+  constructor_fields_are_proofs cd = true.
+Proof.
+  intros hc e. unfold constructor_fields_are_proofs. apply forallb_forall. intros d hin.
+  destruct (In_nth_error _ _ hin) as [k hk].
+  destruct (decl_body d) eqn:eb; [reflexivity|].
+  destruct (binder_relevance (decl_name d)) eqn:er; try reflexivity.
+  have h := hc k d hk eb er. rw e in h. inversion h.
+Qed.
+
 (** The sorts of a context's assumptions whose binders are irrelevant are
     [SProp]. *)
 Lemma sorts_fields_sprop {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) Γ Δ us :
@@ -682,16 +800,15 @@ Qed.
 (** What [singleton_elim] asks of a body of a supported block. *)
 Lemma singleton_elim_body {cf : checker_flags} {gc : GuardChecker} Σ kn mdecl i idecl s
     (hb : on_ind_body (lift_typing typing) Σ kn mdecl i idecl) :
-  sprop_elim_proofs mdecl -> nth_error mdecl.(ind_bodies) i = Some idecl ->
+  (idecl.(ind_sort) = sSProp ->
+     Forall (fun cd => is_true (constructor_fields_are_proofs cd)) idecl.(ind_ctors)) ->
   Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
   is_allowed_ind_elimination idecl.(ind_kelim) s ->
   ind_cunivs hb = [] \/ exists ss, ind_cunivs hb = [ss] /\ forallb Sort.is_propositional ss.
 Proof.
-  intros hsp hn hp hs ha.
+  intros hsp hp hs ha.
   apply (singleton_elim _ _ _ _ _ _ s (ind_sorts hb) (All2_length (onConstructors hb))); try assumption.
-  intros e. apply cunivs_sprop.
-  have h := proj1 (Forall_forall _ _) hsp idecl (nth_error_In _ _ hn).
-  exact (h e s hs ha).
+  intros e. apply cunivs_sprop. exact (hsp e).
 Qed.
 
 Lemma declared_minductive_cons_inv univs retro kn d rest c m :
@@ -782,9 +899,9 @@ Record genv_fields {cf : checker_flags} (Sp : global_env -> universes_decl -> va
     x ∈ g.(g_ind) ind u v args -> Box FalseS;
   gm_ctor : forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     Box (g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args);
-  gm_branch : forall ind k mdecl idecl u v pv cv, declared_inductive Σ ind mdecl idecl ->
-    Box (g.(g_branch) ind k u v pv cv ≡
-         branch_sem g mdecl idecl k u v pv cv);
+  gm_branch : forall ind k mdecl idecl u v pv iv cv, declared_inductive Σ ind mdecl idecl ->
+    Box (g.(g_branch) ind k u v pv iv cv ≡
+         branch_sem g mdecl idecl k u v pv iv cv);
   gm_closed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
     ind_closed (declared_name Σ) mdecl idecl;
   gm_udecl : forall kn mdecl, declared_minductive Σ kn mdecl ->
@@ -812,7 +929,7 @@ Record genv_fields {cf : checker_flags} (Sp : global_env -> universes_decl -> va
     tsat g v (ptel mdecl) junk pv ->
     #|bs| = context_assumptions cdecl.(cstr_args) ->
     tsat g v (ctel cdecl) (penv g v mdecl pv) bs ->
-    Box (all_in (fun x => x ≡ ∅) bs);
+    Box (bs ≡ prop_fields idecl cdecl (cindices g v mdecl cdecl pv bs));
   gm_irr : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
     idecl.(ind_relevance) = Irrelevant -> Sort.is_propositional idecl.(ind_sort);
   gm_proj_rec : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl -> idecl.(ind_projs) <> [] ->
@@ -1106,15 +1223,15 @@ Proof.
   - intros ind mdecl idecl vr u u' v args hd hvr hu hu' hv hag hpf hpf'.
     destruct (gm_var _ _ _ hm φ ind mdecl idecl vr u u' v args hd hvr hu hu' hv hag hpf hpf') as [h]. exact h.
   - intros. destruct (gm_ctor _ _ _ hm ind k mdecl idecl u v args ltac:(assumption)) as [h]. exact h.
-  - intros. destruct (gm_branch _ _ _ hm ind k mdecl idecl u v pv cv ltac:(assumption)) as [h]. exact h.
+  - intros. destruct (gm_branch _ _ _ hm ind k mdecl idecl u v pv iv cv ltac:(assumption)) as [h]. exact h.
   - intros ind mdecl idecl k cdecl u v pv hd hk hu hv hps hpv hf.
     pose proof (instance_valuation_satisfies (gcc:=gcc) (pst:=pst) Σ Σ0 φ _ u v wf0 e (gm_udecl _ _ _ hm _ _ (proj1 hd)) hu hv) as hv'.
     destruct (gm_small _ _ _ hm ind mdecl idecl k cdecl _ pv hd hk hv' hps hpv hf) as [h]. exact h.
-  - intros ind mdecl idecl s cdecl u v pv bs hd hip hs hel hk hu hv hpv hf hbl hbs.
+  - intros ind mdecl idecl s cdecl u v pv iv bs hd hip hs hel hk hu hv hpv hf hbl hbs hbi.
     pose proof (instance_valuation_satisfies (gcc:=gcc) (pst:=pst) Σ Σ0 φ _ u v wf0 e (gm_udecl _ _ _ hm _ _ (proj1 hd)) hu hv) as hv'.
     destruct (gm_single_args _ _ _ hm ind mdecl idecl s cdecl _ pv bs hd hip hs hel hk hv' hpv hf hbl hbs)
       as [h].
-    exact h.
+    exact (transpS (fun iv => bs ≡ prop_fields idecl cdecl iv) hbi h).
   - intros ind mdecl idecl cdecl u v pv bs hd hne hk hu hv hpv hf hbl hbs j hj hjs.
     pose proof (instance_valuation_satisfies (gcc:=gcc) (pst:=pst) Σ Σ0 φ _ u v wf0 e (gm_udecl _ _ _ hm _ _ (proj1 hd)) hu hv) as hv'.
     destruct (gm_field_prop _ _ _ hm ind mdecl idecl cdecl _ pv bs hd hne hk hv' hpv hf hbl hbs j hj hjs) as [h].
@@ -1144,16 +1261,16 @@ Proof.
                (gm_idxcl _ _ _ hm) Γ mfix obs bf hp (hh obs bf))].
     * intros. destruct (gm_ctor _ _ _ hm ind k mdecl idecl u v args ltac:(assumption)) as [h]. exact h.
     * exact (gm_closed _ _ _ hm).
-    * intros. destruct (gm_branch _ _ _ hm ind k mdecl idecl u v pv cv ltac:(assumption)) as [h]. exact h.
+    * intros. destruct (gm_branch _ _ _ hm ind k mdecl idecl u v pv iv cv ltac:(assumption)) as [h]. exact h.
     * intros ind mdecl idecl u v args x hd hinf hv hx.
       destruct (gm_sub _ _ _ hm ind mdecl idecl u v args x hd φ hinf (hS _ _ _ hv) hx) as [[h1 [h2 _]]].
       split; [exact h1|exact h2].
     * exact (gm_single_ctors _ _ _ hm).
-    * intros ind mdecl idecl s cdecl u v pv bs hd hip hs hel hk hu hv hpv hf hbl hbs.
+    * intros ind mdecl idecl s cdecl u v pv iv bs hd hip hs hel hk hu hv hpv hf hbl hbs hbi.
       pose proof (instance_valuation_satisfies (gcc:=gcc) (pst:=pst) Σ Σ0 φ _ u v wf0 e (gm_udecl _ _ _ hm _ _ (proj1 hd)) hu hv) as hv'.
       destruct (gm_single_args _ _ _ hm ind mdecl idecl s cdecl _ pv bs hd hip hs hel hk hv' hpv hf hbl hbs)
         as [h].
-      exact h.
+      exact (transpS (fun iv => bs ≡ prop_fields idecl cdecl iv) hbi h).
     * exact (gm_uniq _ _ _ hm).
     * intros kn mdecl u v P hd _ hv hu hs j a x hx.
       destruct (gm_rec _ _ _ hm kn mdecl u v P hd φ (hS _ _ _ hv) hu hs j a x hx) as [h].
@@ -1390,14 +1507,14 @@ Qed.
 (** Two global interpretations that agree on the parameters and on the
     [let]s of the constructors give the same values to a branch's
     variables. *)
-Lemma branch_sem_lets g1 g2 mdecl idecl k u v pv cv :
+Lemma branch_sem_lets g1 g2 mdecl idecl k u v pv iv cv :
   tagree g1 (subst_instance_valuation u v) g2 (subst_instance_valuation u v) (ptel mdecl) ->
   (forall cdecl, nth_error idecl.(ind_ctors) k = Some cdecl ->
      Forall (fun d => option_default
        (fun b => Box (forall E, interp g1 (subst_instance_valuation u v) E b ≡
                                 interp g2 (subst_instance_valuation u v) E b))
        d.(decl_body) True) (ctel cdecl)) ->
-  branch_sem g1 mdecl idecl k u v pv cv ≡ branch_sem g2 mdecl idecl k u v pv cv.
+  branch_sem g1 mdecl idecl k u v pv iv cv ≡ branch_sem g2 mdecl idecl k u v pv iv cv.
 Proof.
   intros hp hl. unfold branch_sem.
   destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk; [|reflexivity].
@@ -1442,7 +1559,7 @@ Proof.
   - exact (hc _ _ _ (hqp _ h)).
   - exact (hi _ _ _ _ (hqp _ h)).
   - exact (hk _ _ _ _ _ (hqp _ h)).
-  - exact (hb _ _ _ _ _ _ (hqp _ h)).
+  - exact (hb _ _ _ _ _ _ _ (hqp _ h)).
 Qed.
 
 (** The arities, read off a family [X] of the block's types: sound as soon
@@ -1578,7 +1695,8 @@ Record block_ok {cf : checker_flags} (Σr : global_env) (g : genv) (kn : kername
     tsat (block_step g kn mdecl) v (ptel mdecl) junk pv ->
     #|bs| = context_assumptions cdecl.(cstr_args) ->
     tsat (block_step g kn mdecl) v (ctel cdecl) (penv (block_step g kn mdecl) v mdecl pv) bs ->
-    Box (all_in (fun x => x ≡ ∅) bs);
+    Box (bs ≡ prop_fields idecl cdecl
+           (cindices (block_step g kn mdecl) v mdecl cdecl pv bs));
   bo_irr : forall i idecl, nth_error mdecl.(ind_bodies) i = Some idecl ->
     idecl.(ind_relevance) = Irrelevant -> Sort.is_propositional idecl.(ind_sort);
   (* Positivity, semantically: constructor fitting is monotone in the family
@@ -1658,7 +1776,7 @@ Proof.
   split; [|split; [|split]]; cbn; try (intros; reflexivity).
   - intros ind u v args hc. now rw (fr _ hc).
   - intros ind k u v args hc. unfold ctor_of. now rw (fr _ hc).
-  - intros ind k u v pv cv hc. unfold branch_of. now rw (fr _ hc).
+  - intros ind k u v pv iv cv hc. unfold branch_of. now rw (fr _ hc).
 Qed.
 
 (** The fields that are proofs of a value of a record hold the one proof,
@@ -2068,14 +2186,14 @@ Proof.
     + destruct (step_agree_other (g:=g) kn d rest) as [_ [_ [hk _]]].
       refine (trans (hk ind k u v args (neq_negb _ _ hne)) _).
       destruct (gm_ctor _ _ _ IH ind k m idecl u v args (conj hdm' hn)) as [h]. exact h.
-  - intros ind k m idecl u v pv cv hd. constructor.
+  - intros ind k m idecl u v pv iv cv hd. constructor.
     have hd' := hd. destruct hd' as [hdm hn].
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[em ->]|[hne hdm']].
     + destruct hdecl as [hsup bo].
-      refine (trans (_ : _ ≡ branch_sem (g) m idecl k u v pv cv) _).
+      refine (trans (_ : _ ≡ branch_sem (g) m idecl k u v pv iv cv) _).
       { cbn. unfold branch_of. rw em eqb_refl hn. reflexivity. }
       destruct (block_noocc kn m) eqn:hno.
-      * exact (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ (hagree ind m idecl _ hd (fun _ => hno))).
+      * exact (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ _ (hagree ind m idecl _ hd (fun _ => hno))).
       * apply branch_sem_lets.
         -- exact (tagree_tclosed _ _ _ _ 0 _ hgf (bo_params _ _ _ _ bo)).
         -- intros cdecl hk. have hl := rec_block_lets _ _ _ _ (supported_rec _ _ hsup hno) hn.
@@ -2085,10 +2203,10 @@ Proof.
            constructor. intros E.
            exact (interp_genv_noocc (g) (block_step g kn m) _ b E kn (fun c u v => eqS_refl _) hgo hdd).
     + have ha := hagree ind m idecl (subst_instance_valuation u v) hd (fun e => match hne e with end).
-      refine (trans _ (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ ha)).
+      refine (trans _ (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ _ ha)).
       destruct (step_agree_other (g:=g) kn d rest) as [_ [_ [_ hb]]].
-      refine (trans (hb ind k u v pv cv (neq_negb _ _ hne)) _).
-      destruct (gm_branch _ _ _ IH ind k m idecl u v pv cv (conj hdm' hn)) as [h]. exact h.
+      refine (trans (hb ind k u v pv iv cv (neq_negb _ _ hne)) _).
+      destruct (gm_branch _ _ _ IH ind k m idecl u v pv iv cv (conj hdm' hn)) as [h]. exact h.
   - intros ind m idecl [hdm hn].
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[_ ->]|[_ hdm']].
     + destruct hdecl as [_ bo]. exact (ind_closed_impl _ _ _ _ (fun c h => h) (bo_closed _ _ _ _ bo _ _ hn)).
@@ -2118,14 +2236,16 @@ Proof.
     + destruct hdecl as [_ bo].
       destruct (bo_single_args _ _ _ _ bo _ _ _ _ v pv bs hn hip hs hel hk hv hpv hf hbl hbs) as [h].
       exact h.
-    + destruct (hagree ind m idecl v hd (fun e => match hne e with end)) as [hp hc].
+    + pose proof (hagree ind m idecl v hd (fun e => match hne e with end)) as hag.
+      destruct (hagree ind m idecl v hd (fun e => match hne e with end)) as [hp hc].
       destruct (hc 0 cdecl hk) as [ht _].
       pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ hp) (fun i => eqS_refl _) hf) as hfr.
       pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ ht)
                     (fun i => sym (penv_agree _ _ _ _ _ _ hp i)) hbs) as hbr.
       destruct (gm_single_args _ _ _ IH ind m idecl s cdecl v pv bs (conj hdm' hn) hip hs hel hk hv hpv
                   hfr hbl hbr) as [h].
-      exact h.
+      exact (transpS (fun iv => bs ≡ prop_fields idecl cdecl iv)
+               (cindices_agree _ _ _ _ m idecl 0 cdecl pv bs hag hk) h).
   - intros ind m idecl [hdm hn] hirr.
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[_ ->]|[_ hdm']].
     + destruct hdecl as [_ bo]. exact (bo_irr _ _ _ _ bo _ _ hn hirr).
@@ -2328,7 +2448,7 @@ Proof.
   split; [|split; [|split]]; cbn; try (intros; reflexivity).
   - intros ind u v args hc. now rw (fr _ hc).
   - intros ind k u v args hc. unfold ctor_of. now rw (fr _ hc).
-  - intros ind k u v pv cv hc. unfold branch_of. now rw (fr _ hc).
+  - intros ind k u v pv iv cv hc. unfold branch_of. now rw (fr _ hc).
 Qed.
 
 (** The arities, read off a family [X] of the block's types: sound as soon
@@ -2404,19 +2524,19 @@ Proof.
       rw em eqb_refl. destruct completed; cbn; rw ?nth_error_map found; reflexivity.
     + cbn. unfold ctor_of. rw (fr _ hne).
       destruct (gm_ctor _ _ _ IH ind k m idecl u v args hd') as [h]. exact h. }
-  assert (hbranchA : forall ind k m idecl u v pv cv, declared_inductive Σa ind m idecl ->
+  assert (hbranchA : forall ind k m idecl u v pv iv cv, declared_inductive Σa ind m idecl ->
     forall cdecl, nth_error idecl.(ind_ctors) k = Some cdecl ->
-    gA.(g_branch) ind k u v pv cv ≡ branch_sem gA m idecl k u v pv cv).
-  { intros ind k m idecl u v pv cv hd cdecl constructor.
+    gA.(g_branch) ind k u v pv iv cv ≡ branch_sem gA m idecl k u v pv iv cv).
+  { intros ind k m idecl u v pv iv cv hd cdecl constructor.
     destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
     + destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.
       destruct (nth_error (ind_bodies mdecl) _); [|discriminate]. injection hn as <-.
       cbn in constructor. destruct k; discriminate.
     + cbn. unfold branch_of. rw (fr _ hne).
       have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
-      refine (trans _ (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ ha)).
-      destruct (gm_branch _ _ _ IH ind k m idecl u v pv cv hd') as [h]. exact h. }
-  assert (hsingle_argsA : forall ind m idecl (s : sort) cdecl u v pv bs,
+      refine (trans _ (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ _ ha)).
+      destruct (gm_branch _ _ _ IH ind k m idecl u v pv iv cv hd') as [h]. exact h. }
+  assert (hsingle_argsA : forall ind m idecl (s : sort) cdecl u v pv iv bs,
     declared_inductive Σa ind m idecl ->
     Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
     is_allowed_ind_elimination idecl.(ind_kelim) s ->
@@ -2426,13 +2546,15 @@ Proof.
     tsat gA (subst_instance_valuation u v) (ptel m) junk pv ->
     #|bs| = context_assumptions cdecl.(cstr_args) ->
     tsat gA (subst_instance_valuation u v) (ctel cdecl) (penv gA (subst_instance_valuation u v) m pv) bs ->
-    all_in (fun x => x ≡ ∅) bs).
-  { intros ind m idecl s cdecl u v pv bs hd hip hs hel hk hu hv hpv hf hbl hbs.
+    cindices gA (subst_instance_valuation u v) m cdecl pv bs ≡ iv ->
+    bs ≡ prop_fields idecl cdecl iv).
+  { intros ind m idecl s cdecl u v pv iv bs hd hip hs hel hk hu hv hpv hf hbl hbs hbi.
     destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
     + exfalso. destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.
       destruct (nth_error (ind_bodies mdecl) _); [|discriminate]. injection hn as <-.
       discriminate hk.
     + have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
+      pose proof ha as ha0.
       destruct ha as [hp hc]. destruct (hc 0 cdecl hk) as [ht _].
       pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ hp) (fun i => eqS_refl _) hf) as hfr.
       pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ ht)
@@ -2441,7 +2563,8 @@ Proof.
                     φ _ u v wfr eq_refl (gm_udecl _ _ _ IH _ _ (proj1 hd')) hu hv.
       destruct (gm_single_args _ _ _ IH ind m idecl s cdecl _ pv bs hd' hip hs hel hk hv' hpv hfr hbl hbr)
         as [h].
-      exact h. }
+      exact (transpS (fun iv => bs ≡ prop_fields idecl cdecl iv)
+               (trans (cindices_agree _ _ _ _ m idecl 0 cdecl pv bs ha0 hk) hbi) h). }
   apply (model_sound_par).
   - exact (gV_ok _ kn mdecl (block_base_ok _ kn _ ((gm_ok _ _ _ IH))) _ hXi).
   - intros c cb u v γ hc hu hv. change (g_const gA) with (g_const g).
@@ -2516,7 +2639,8 @@ Proof.
       destruct (gm_small _ _ _ IH ind m idecl k cdecl _ pv hd' hk hv' hps hpv hfr) as [hr].
       exact (tsmall_agree _ _ _ _ _ _ _ _ ht (penv_agree _ _ _ _ _ _ hp) hr).
   - exact (gm_single_ctors _ _ _ hma).
-  - exact hsingle_argsA.
+  - intros ind m idecl s cdecl u v pv iv bs hd hip hs hel hk hu hv hpv hf hbl hbs hbi.
+    exact (hsingle_argsA ind m idecl s cdecl u v pv iv bs hd hip hs hel hk hu hv hpv hf hbl hbs hbi).
   - exact (gm_irr _ _ _ hma).
   - exact (gm_proj_rec _ _ _ hma).
   - intros ind m idecl cdecl u v pv bs hd hne hk hu hv hpv hf hbl hbs j hj hjs.

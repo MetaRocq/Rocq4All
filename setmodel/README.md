@@ -197,8 +197,8 @@ Definition positivity_sound {cf : checker_flags} {gc : GuardChecker} {pc : Posit
     genv_model Sp (mk_global_env univs ((kn, InductiveDecl mdecl) :: rest) retro) (block_step g kn mdecl).
 ```
 
-`GMB.shape_decl` is `plain_positivity` or the semantic `GMB.nested_shape`
-(both with `sprop_elim_proofs`); `plain_decl` gives it (`GMB.shape_of_plain`).
+`GMB.shape_decl` is `plain_positivity`, or the semantic `GMB.nested_shape`
+together with `sprop_elim_proofs`; `plain_decl` gives it (`GMB.shape_of_plain`).
 `env_model_wf_pos` (same file) takes `positivity_sound` as a hypothesis,
 with the model-indexed `shape_env` in place of `only_supported`
 (`shape_env_of_supported : only_supported -> shape_env`), and
@@ -252,7 +252,7 @@ criterion `pcuic_positivity_criterion` (inside `wf_ext`), and add
 review surface): every inductive block is a variant, a block of
 propositions or a block in `Type` with functional recursive arguments, and
 satisfies `plain_decl` (direct recursive positivity, without reduction or
-nested containers, and `sprop_elim_proofs`). The side conditions are listed
+nested containers). The side conditions are listed
 in detail below.
 
 **The concrete instance.** `theories/Mutual/Instance/` holds what is not
@@ -490,10 +490,15 @@ and `choice_safe_axiomsb` with reflection lemmas.
   the form `forall Δ, I pars idx` with block-free, possibly non-uniform
   parameters, no later argument depending on a recursive one), and satisfies
   `plain_decl`: direct recursive positivity without reduction or nested containers
-  (`plain_positivity`) and, for a
-  strict proposition with non-propositional elimination, only proofs as
-  fields (`sprop_elim_proofs`). The kernel accepts more: these two features
-  are not covered by the model.
+  (`plain_positivity`). The kernel accepts more: these two features
+  are not covered by the model. A strict proposition with non-propositional
+  elimination may have data fields, as the kernel asks them to be supplied by
+  the result indices (`constructor_indices_cover`, the shape of Lean's `Acc`):
+  a match on it reads these fields from the index values of the match
+  (`prop_fields` in `Core/ModelInductive.v`). The nested theorems
+  (`env_model_wf_nested`, `env_model_wf_nestedc`) still ask such a block to
+  have only proofs as fields (`sprop_elim_proofs`).
+  Example: [`tests/Mutual/LeanAccTests.v`](tests/Mutual/LeanAccTests.v).
 - `axiom_free`: no constant without a body, but the quotient constants
   (`cst_quot = Some _`). It implies `safe_axioms`.
 - Quotients: the four quotient constants (`Quot`, `Quot.mk`, `Quot.lift`,
@@ -648,8 +653,12 @@ for the source and the changes.
   whose type or let body mentions an earlier recursive argument, and a
   constructor let whose body mentions the block. The test is syntactic, not up
   to reduction.
-- Not covered: nested containers, positivity up to reduction, and large elimination of strict
-  propositions with data fields determined by indices (`plain_decl`);
+- The recursor-shaped guard asks the head match of a fixpoint body to have,
+  as its `pindices`, the indices of the type of the recursive argument
+  (`fs_idxs` in `PCUICFixShape.v`), as it already asks for the parameters.
+- Not covered: nested containers, positivity up to reduction, and, in blocks
+  with nested containers, large elimination of strict
+  propositions with data fields determined by indices (`sprop_elim_proofs`);
   cofixpoints (the structural guard rejects them); primitive values (excluded by the
   empty-retroknowledge hypothesis); axioms outside `safe_axiom_type`, in
   particular Rocq's `eq_rect_eq` and `JMeq_eq`.

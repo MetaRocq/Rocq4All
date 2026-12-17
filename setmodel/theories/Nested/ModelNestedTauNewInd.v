@@ -337,27 +337,30 @@ Proof.
   exact (ST.ctor_assumptions rest kn tg md src b hb c hc i (ind_sort b)).
 Qed.
 
-Lemma gs_branch_kn j k u v pv cv : j < #|md.(ind_bodies)| ->
-  gs.(g_branch) (mkInd kn j) k u v pv cv = gt.(g_branch) (mkInd tg j) k u v pv cv.
+Lemma gs_branch_kn j k u v pv iv cv : j < #|md.(ind_bodies)| ->
+  gs.(g_branch) (mkInd kn j) k u v pv iv cv = gt.(g_branch) (mkInd tg j) k u v pv iv cv.
 Proof. intros hj. rw /gs /nested_tau_step_at /= eqb_refl. by rw (proj2 (Nat.ltb_lt _ _) hj). Qed.
 
-Lemma tau_ni_branch : forall ind k mdecl idecl u v pv cv, declared_inductive Σc ind mdecl idecl ->
+Lemma tau_ni_branch : forall ind k mdecl idecl u v pv iv cv, declared_inductive Σc ind mdecl idecl ->
   ind.(inductive_mind) = kn ->
-  Box (gs.(g_branch) ind k u v pv cv ≡ branch_sem gs mdecl idecl k u v pv cv).
+  Box (gs.(g_branch) ind k u v pv iv cv ≡ branch_sem gs mdecl idecl k u v pv iv cv).
 Proof.
-  intros [m i] k mdecl idecl u v pv cv hd hm.
+  intros [m i] k mdecl idecl u v pv iv cv hd hm.
   destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m. rename idecl into b.
-  rw (gs_branch_kn i _ _ _ _ _ (nth_error_Some_length hb)).
-  destruct (rm_branch _ _ modeled (mkInd tg i) k mt (body' i b) u v pv cv (decl_target' i b hb)) as [e].
+  rw (gs_branch_kn i _ _ _ _ _ _ (nth_error_Some_length hb)).
+  destruct (rm_branch _ _ modeled (mkInd tg i) k mt (body' i b) u v pv iv cv (decl_target' i b hb)) as [e].
   constructor. refine (trans e _).
   have hbc := closedu_mindb_body md i b cls hb.
   have hbt := closedu_mindb_body mt i (body' i b) clt (ST.body_target rest kn tg md i b hb).
-  refine (trans (branch_sem_agree _ _ _ _ k _ _ [] v pv cv
+  refine (trans (branch_sem_agree _ _ _ _ k _ _ [] v pv iv cv
             (closedu_ind_agree2 gt v u [] mt _ hgt (closedu_mindb_params mt clt) hbt)) _).
-  refine (trans _ (branch_sem_agree _ _ _ _ k _ _ u v pv cv
+  refine (trans _ (branch_sem_agree _ _ _ _ k _ _ u v pv iv cv
             (closedu_ind_agree2 gs v [] u md b hgs (closedu_mindb_params md cls) hbc))).
   rw /branch_sem (body'_ctors rest kn md) nth_error_map.
-  destruct (nth_error (ind_ctors b) k) as [c|] eqn:hk; cbn; [|reflexivity].
+  destruct (nth_error (ind_ctors b) k) as [c|] eqn:hk; [|reflexivity].
+  have hsr := source_relevant md b src (nth_error_In _ _ hb).
+  have hsr' := eq_trans (f_equal Sort.is_propositional (body'_sort rest kn md i b)) hsr.
+  cbn [option_map]. rw (branch_fields_rel _ _ iv cv (hsr' hxf)) (branch_fields_rel b c iv cv hsr). cbn.
   have hbi := nth_error_In _ _ hb. have hci := nth_error_In _ _ hk.
   rw (ST.ctor_assumptions rest kn tg md src b hbi c hci i (ind_sort b)) (ctor_len' i b c hbi hci).
   apply ST.map_eqS. intros j _. apply tenv_assumptions_env.
@@ -377,12 +380,13 @@ Lemma tau_ni_single_args : forall ind mdecl idecl (s : sort) cdecl v pv bs, decl
   tsat gs v (ptel mdecl) junk pv ->
   #|bs| = context_assumptions cdecl.(cstr_args) ->
   tsat gs v (ctel cdecl) (penv gs v mdecl pv) bs ->
-  Box (all_in (fun x => x ≡ ∅) bs).
+  Box (bs ≡ prop_fields idecl cdecl (cindices gs v mdecl cdecl pv bs)).
 Proof.
   intros [m i] mdecl idecl s cdecl v pv bs hd hm hp.
   destruct (decl_new univs retro rest kn md fkn _ _ _ hd hm) as [-> hb]. cbn in hm, hb. subst m.
   by rw (source_relevant md idecl src (nth_error_In _ _ hb)) in hp.
 Qed.
+
 
 Lemma tau_ni_field_prop : forall ind mdecl idecl cdecl v pv bs, declared_inductive Σc ind mdecl idecl ->
   ind.(inductive_mind) = kn ->

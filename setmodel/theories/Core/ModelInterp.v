@@ -85,7 +85,7 @@ Record genv := mk_genv {
   g_const : kername -> Instance.t -> valuation -> ZFSet;
   g_ind : inductive -> Instance.t -> valuation -> list ZFSet -> ZFSet;
   g_ctor : inductive -> nat -> Instance.t -> valuation -> list ZFSet -> ZFSet;
-  g_branch : inductive -> nat -> Instance.t -> valuation -> list ZFSet -> ZFSet -> list ZFSet
+  g_branch : inductive -> nat -> Instance.t -> valuation -> list ZFSet -> list ZFSet -> ZFSet -> list ZFSet
 }.
 
 Definition scons (a : ZFSet) (γ : nat -> ZFSet) : nat -> ZFSet :=
@@ -159,7 +159,8 @@ Fixpoint interp (g : genv) (v : valuation) (γ : nat -> ZFSet) (t : term) {struc
            interp g v
              (ctx_env #|br.(bcontext)|
                 (g.(g_branch) ci.(ci_ind) k p.(puinst) v
-                   (map (interp g v γ) p.(pparams)) (interp g v γ c)) γ)
+                   (map (interp g v γ) p.(pparams)) (map (interp g v γ) p.(pindices))
+                   (interp g v γ c)) γ)
              br.(bbody)) brs)
   | tProj p _ _ s c =>
     if Sort.is_propositional s then ∅
@@ -264,16 +265,17 @@ Fixpoint headok (g : genv) (v : valuation) (γ : nat -> ZFSet) (t : term) : SPro
 (** The value of a match in [Type], given the values of its parameters and of
     its scrutinee. *)
 Definition case_val g v γ (ci : case_info) (p : predicate term) (brs : list (branch term))
-    (pv : list ZFSet) (cv : ZFSet) : ZFSet :=
+    (pv iv : list ZFSet) (cv : ZFSet) : ZFSet :=
   case_sel cv
     (mapi (fun k br =>
-       interp g v (ctx_env #|br.(bcontext)| (g.(g_branch) ci.(ci_ind) k p.(puinst) v pv cv) γ)
+       interp g v (ctx_env #|br.(bcontext)| (g.(g_branch) ci.(ci_ind) k p.(puinst) v pv iv cv) γ)
          br.(bbody)) brs).
 
 Lemma interp_tCase g v γ ci p c brs :
   interp g v γ (tCase ci p c brs) =
   if Sort.is_propositional p.(psort) then ∅
-  else case_val g v γ ci p brs (map (interp g v γ) p.(pparams)) (interp g v γ c).
+  else case_val g v γ ci p brs (map (interp g v γ) p.(pparams)) (map (interp g v γ) p.(pindices))
+         (interp g v γ c).
 Proof. reflexivity. Qed.
 
 (** ** Lists *)
@@ -302,9 +304,14 @@ Lemma ctx_env_ext n vals γ γ' :
   (forall i, γ i ≡ γ' i) -> forall i, ctx_env n vals γ i ≡ ctx_env n vals γ' i.
 Proof. intros e i. unfold ctx_env. destruct (i <? n); [reflexivity|apply e]. Qed.
 
-Lemma case_val_args g v γ ci p brs pv pv' cv cv' :
-  pv ≡ pv' -> cv ≡ cv' -> case_val g v γ ci p brs pv cv ≡ case_val g v γ ci p brs pv' cv'.
-Proof. intros e1 e2. exact (fequal2 (case_val g v γ ci p brs) e1 e2). Qed.
+Lemma case_val_args g v γ ci p brs pv pv' iv iv' cv cv' :
+  pv ≡ pv' -> iv ≡ iv' -> cv ≡ cv' ->
+  case_val g v γ ci p brs pv iv cv ≡ case_val g v γ ci p brs pv' iv' cv'.
+Proof.
+  intros e1 e2 e3.
+  exact (trans (fequal2 (fun a b => case_val g v γ ci p brs a b cv) e1 e2)
+           (fequal (case_val g v γ ci p brs pv' iv') e3)).
+Qed.
 
 Lemma interp_ext_box g v t : Box (forall γ γ',
   (forall n, γ n ≡ γ' n) -> interp g v γ t ≡ interp g v γ' t).
@@ -331,12 +338,13 @@ Proof.
     intros a [h]. constructor. exact (h γ γ' e).
   - apply fequal. apply map_eqS. eapply All_impl; [exact X|].
     intros a [h]. constructor. exact (h γ γ' e).
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
-            case_val g v γ' ind p l (map (interp g v γ') (pparams p)) (interp g v γ' t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) (interp g v γ t) ≡
+            case_val g v γ' ind p l (map (interp g v γ') (pparams p)) (map (interp g v γ') (pindices p)) (interp g v γ' t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
     + apply map_eqS. eapply All_impl; [exact hpars|]. intros a [h]. constructor. exact (h γ γ' e).
+    + apply map_eqS. eapply All_impl; [exact hinds|]. intros a [h]. constructor. exact (h γ γ' e).
     + exact (IHt γ γ' e).
     + unfold case_val. apply fequal. apply mapi_eqS. eapply All_impl; [exact X0|].
       intros br [_ [h]]. constructor. intros k. apply h. apply ctx_env_ext, e.
@@ -399,14 +407,16 @@ Proof.
     intros a [h]. constructor. exact (h f γ).
   - apply fequal. rw map_map. apply map_eqS. eapply All_impl; [exact X|].
     intros a [h]. constructor. exact (h f γ).
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     change (case_val g v γ ind (rename_predicate f p) (rename_branches f l)
-              (map (interp g v γ) (map (rename f) (pparams p))) (interp g v γ (rename f t)) ≡
+              (map (interp g v γ) (map (rename f) (pparams p))) (map (interp g v γ) (map (rename f) (pindices p))) (interp g v γ (rename f t)) ≡
             case_val g v (fun n => γ (f n)) ind p l
-              (map (interp g v (fun n => γ (f n))) (pparams p)) (interp g v (fun n => γ (f n)) t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+              (map (interp g v (fun n => γ (f n))) (pparams p)) (map (interp g v (fun n => γ (f n))) (pindices p)) (interp g v (fun n => γ (f n)) t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
     + rw map_map. apply map_eqS. eapply All_impl; [exact hpars|].
+      intros a [h]. constructor. exact (h f γ).
+    + rw map_map. apply map_eqS. eapply All_impl; [exact hinds|].
       intros a [h]. constructor. exact (h f γ).
     + exact (IHt f γ).
     + unfold case_val. apply fequal. rw mapi_map. apply mapi_eqS.
@@ -477,15 +487,17 @@ Proof.
     intros a [h]. constructor. exact (h σ γ).
   - apply fequal. rw map_map. apply map_eqS. eapply All_impl; [exact X|].
     intros a [h]. constructor. exact (h σ γ).
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     change (case_val g v γ ind (inst_predicate σ p) (inst_branches σ l)
-              (map (interp g v γ) (map (inst σ) (pparams p))) (interp g v γ (inst σ t)) ≡
+              (map (interp g v γ) (map (inst σ) (pparams p))) (map (interp g v γ) (map (inst σ) (pindices p))) (interp g v γ (inst σ t)) ≡
             case_val g v (fun n => interp g v γ (σ n)) ind p l
-              (map (interp g v (fun n => interp g v γ (σ n))) (pparams p))
+              (map (interp g v (fun n => interp g v γ (σ n))) (pparams p)) (map (interp g v (fun n => interp g v γ (σ n))) (pindices p))
               (interp g v (fun n => interp g v γ (σ n)) t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
     + rw map_map. apply map_eqS. eapply All_impl; [exact hpars|].
+      intros a [h]. constructor. exact (h σ γ).
+    + rw map_map. apply map_eqS. eapply All_impl; [exact hinds|].
       intros a [h]. constructor. exact (h σ γ).
     + exact (IHt σ γ).
     + unfold case_val. apply fequal. rw mapi_map. apply mapi_eqS.
@@ -546,8 +558,8 @@ Definition genv_ok (g : genv) : SProp :=
      g.(g_ind) ind u1 v1 args ≡ g.(g_ind) ind u2 v2 args) ∧
   (forall ind k u1 u2 v1 v2 args, inst_agree u1 u2 v1 v2 ->
      g.(g_ctor) ind k u1 v1 args ≡ g.(g_ctor) ind k u2 v2 args) ∧
-  (forall ind k u1 u2 v1 v2 pv cv, inst_agree u1 u2 v1 v2 ->
-     g.(g_branch) ind k u1 v1 pv cv ≡ g.(g_branch) ind k u2 v2 pv cv).
+  (forall ind k u1 u2 v1 v2 pv iv cv, inst_agree u1 u2 v1 v2 ->
+     g.(g_branch) ind k u1 v1 pv iv cv ≡ g.(g_branch) ind k u2 v2 pv iv cv).
 
 Lemma inst_agree_vagree v v' u : vagree v v' -> inst_agree u u v v'.
 Proof. intros [h1 h2]. split; [exact h1|]. intros i. now apply val_agree. Qed.
@@ -578,18 +590,19 @@ Proof.
     apply fequal, map_eqS. eapply All_impl; [exact X|]. intros a [h]. constructor. apply h.
   - refine (trans (hk _ _ _ _ _ _ _ (inst_agree_vagree _ _ _ hv)) _).
     apply fequal, map_eqS. eapply All_impl; [exact X|]. intros a [h]. constructor. apply h.
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
-            case_val g v' γ ind p l (map (interp g v' γ) (pparams p)) (interp g v' γ t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) (interp g v γ t) ≡
+            case_val g v' γ ind p l (map (interp g v' γ) (pparams p)) (map (interp g v' γ) (pindices p)) (interp g v' γ t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
     + apply map_eqS. eapply All_impl; [exact hpars|]. intros a [h]. constructor. apply h.
+    + apply map_eqS. eapply All_impl; [exact hinds|]. intros a [h]. constructor. apply h.
     + apply IHt.
     + unfold case_val. apply fequal. apply mapi_eqS.
       eapply All_impl; [exact X0|]. intros br [_ [h]]. constructor. intros k.
       refine (trans (h _) _). apply interp_ext. intros i. unfold ctx_env.
       destruct (i <? _); [|reflexivity].
-      exact (fequal (fun l => nth i l ∅) (hb _ _ _ _ _ _ _ _ (inst_agree_vagree _ _ _ hv))).
+      exact (fequal (fun l => nth i l ∅) (hb _ _ _ _ _ _ _ _ _ (inst_agree_vagree _ _ _ hv))).
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ)).
@@ -660,26 +673,28 @@ Proof.
   - refine (trans (hk _ _ _ _ _ _ _ (inst_agree_subst_instance _ _ _)) _).
     apply fequal. rw map_map. apply map_eqS. eapply All_impl; [exact X|].
     intros a [h]. constructor. apply h.
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     rw is_propositional_subst_instance.
     destruct Sort.is_propositional; [reflexivity|].
     change (case_val g v γ ind (map_predicate (subst_instance_instance u) (subst_instance_sort u)
               (subst_instance u) (subst_instance u) id p)
               (map (map_branch (subst_instance u) id) l)
-              (map (interp g v γ) (map (subst_instance u) (pparams p)))
+              (map (interp g v γ) (map (subst_instance u) (pparams p))) (map (interp g v γ) (map (subst_instance u) (pindices p)))
               (interp g v γ (subst_instance u t)) ≡
             case_val g (subst_instance_valuation u v) γ ind p l
-              (map (interp g (subst_instance_valuation u v) γ) (pparams p))
+              (map (interp g (subst_instance_valuation u v) γ) (pparams p)) (map (interp g (subst_instance_valuation u v) γ) (pindices p))
               (interp g (subst_instance_valuation u v) γ t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
     + rw map_map. apply map_eqS. eapply All_impl; [exact hpars|].
+      intros a [h]. constructor. apply h.
+    + rw map_map. apply map_eqS. eapply All_impl; [exact hinds|].
       intros a [h]. constructor. apply h.
     + apply IHt.
     + unfold case_val. apply fequal. rw mapi_map. apply mapi_eqS.
       eapply All_impl; [exact X0|]. intros br [_ [h]]. constructor. intros k. cbn.
       refine (trans (h _) _). apply interp_ext. intros i. unfold ctx_env.
       destruct (i <? _); [|reflexivity].
-      exact (fequal (fun l => nth i l ∅) (hb _ _ _ _ _ _ _ _ (inst_agree_subst_instance _ _ _))).
+      exact (fequal (fun l => nth i l ∅) (hb _ _ _ _ _ _ _ _ _ (inst_agree_subst_instance _ _ _))).
   - destruct IHt as [IHt].
     rw is_propositional_subst_instance.
     destruct Sort.is_propositional; [reflexivity|].
@@ -742,7 +757,7 @@ Fixpoint wfm (P : kername -> bool) (k : nat) (t : term) : bool :=
   | tInd ind _ args => P ind.(inductive_mind) && forallb (wfm P k) args
   | tConstruct ind _ _ args => P ind.(inductive_mind) && forallb (wfm P k) args
   | tCase ci p c brs =>
-    P ci.(ci_ind).(inductive_mind) && forallb (wfm P k) p.(pparams) && wfm P k c &&
+    P ci.(ci_ind).(inductive_mind) && forallb (wfm P k) p.(pparams) && forallb (wfm P k) p.(pindices) && wfm P k c &&
     forallb (fun br => wfm P (#|br.(bcontext)| + k) br.(bbody)) brs
   | tProj p _ _ _ c => P p.(proj_ind).(inductive_mind) && wfm P k c
   | tFix mfix _ =>
@@ -768,7 +783,7 @@ Fixpoint wfm2 (Pi : inductive -> Instance.t -> bool) (P : kername -> bool) (k : 
   | tInd ind u args => Pi ind u && forallb (wfm2 Pi P k) args
   | tConstruct ind _ _ args => P ind.(inductive_mind) && forallb (wfm2 Pi P k) args
   | tCase ci p c brs =>
-    P ci.(ci_ind).(inductive_mind) && forallb (wfm2 Pi P k) p.(pparams) && wfm2 Pi P k c &&
+    P ci.(ci_ind).(inductive_mind) && forallb (wfm2 Pi P k) p.(pparams) && forallb (wfm2 Pi P k) p.(pindices) && wfm2 Pi P k c &&
     forallb (fun br => wfm2 Pi P (#|br.(bcontext)| + k) br.(bbody)) brs
   | tProj p _ _ _ c => P p.(proj_ind).(inductive_mind) && wfm2 Pi P k c
   | tFix mfix _ =>
@@ -786,8 +801,10 @@ Proof.
     repeat match goal with h : forall k, wfm P k ?t = _ |- context [wfm P ?k' ?t] => rw (h k') end;
     try reflexivity.
   all: try (f_equal; apply All_forallb_eq_forallb with (1 := X); intros; auto).
-  - f_equal; [f_equal; f_equal; apply All_forallb_eq_forallb with (1 := X.1); intros; auto|].
-    apply All_forallb_eq_forallb with (1 := X0). intros x [_ hx]. apply hx.
+  - f_equal; [f_equal; f_equal; [f_equal|]|].
+    + apply All_forallb_eq_forallb with (1 := X.1); intros; auto.
+    + apply All_forallb_eq_forallb with (1 := X.2.1); intros; auto.
+    + apply All_forallb_eq_forallb with (1 := X0). intros x [_ hx]. apply hx.
   - apply All_forallb_eq_forallb with (1 := X). intros d [h1 h2]. rw h1 h2. reflexivity.
 Qed.
 
@@ -831,11 +848,12 @@ Proof.
     exact (fequal2 app (IHt3 k γ γ' ltac:(assumption) e) (IHt4 k γ γ' ltac:(assumption) e)).
   - apply fequal, map_eqS. solve_all. destruct a as [h]. constructor. exact (h k γ γ' ltac:(assumption) e).
   - apply fequal, map_eqS. solve_all. destruct a as [h]. constructor. exact (h k γ γ' ltac:(assumption) e).
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
-            case_val g v γ' ind p l (map (interp g v γ') (pparams p)) (interp g v γ' t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) (interp g v γ t) ≡
+            case_val g v γ' ind p l (map (interp g v γ') (pparams p)) (map (interp g v γ') (pindices p)) (interp g v γ' t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + apply map_eqS. solve_all. destruct a as [h]. constructor. exact (h k γ γ' ltac:(assumption) e).
     + apply map_eqS. solve_all. destruct a as [h]. constructor. exact (h k γ γ' ltac:(assumption) e).
     + exact (IHt k γ γ' ltac:(assumption) e).
     + unfold case_val. apply fequal. apply mapi_eqS. solve_all.
@@ -866,16 +884,16 @@ Definition genv_agree (P : kername -> bool) (g g' : genv) : SProp :=
   (forall c u v, P c -> g.(g_const) c u v ≡ g'.(g_const) c u v) ∧
   (forall ind u v args, P ind.(inductive_mind) -> g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args) ∧
   (forall ind k u v args, P ind.(inductive_mind) -> g.(g_ctor) ind k u v args ≡ g'.(g_ctor) ind k u v args) ∧
-  (forall ind k u v pv cv, P ind.(inductive_mind) ->
-     g.(g_branch) ind k u v pv cv ≡ g'.(g_branch) ind k u v pv cv).
+  (forall ind k u v pv iv cv, P ind.(inductive_mind) ->
+     g.(g_branch) ind k u v pv iv cv ≡ g'.(g_branch) ind k u v pv iv cv).
 
 (** Agreement with a separate, instance-aware test on inductive types. *)
 Definition genv_agree2 (Pi : inductive -> Instance.t -> bool) (P : kername -> bool) (g g' : genv) : SProp :=
   (forall c u v, P c -> g.(g_const) c u v ≡ g'.(g_const) c u v) ∧
   (forall ind u v args, Pi ind u -> g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args) ∧
   (forall ind k u v args, P ind.(inductive_mind) -> g.(g_ctor) ind k u v args ≡ g'.(g_ctor) ind k u v args) ∧
-  (forall ind k u v pv cv, P ind.(inductive_mind) ->
-     g.(g_branch) ind k u v pv cv ≡ g'.(g_branch) ind k u v pv cv).
+  (forall ind k u v pv iv cv, P ind.(inductive_mind) ->
+     g.(g_branch) ind k u v pv iv cv ≡ g'.(g_branch) ind k u v pv iv cv).
 
 Lemma interp_genv2_box g g' v t Pi (P : kername -> bool) :
   genv_agree2 Pi P g g' ->
@@ -903,11 +921,12 @@ Proof.
     apply map_eqS. solve_all. destruct a as [h]. constructor. now apply (h k).
   - refine (trans (fequal (g_ctor g i n u v) _) (hk i n u v _ ltac:(assumption))).
     apply map_eqS. solve_all. destruct a as [h]. constructor. now apply (h k).
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
-            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (interp g' v γ t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) (interp g v γ t) ≡
+            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (map (interp g' v γ) (pindices p)) (interp g' v γ t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + apply map_eqS. solve_all. destruct a as [h]. constructor. now apply (h k).
     + apply map_eqS. solve_all. destruct a as [h]. constructor. now apply (h k).
     + now apply (IHt k).
     + unfold case_val. apply fequal. apply mapi_eqS. solve_all.
@@ -915,7 +934,7 @@ Proof.
       constructor. intros j.
       refine (trans (h (#|bcontext x| + k) _ ltac:(assumption)) _). apply interp_ext.
       intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
-      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ ltac:(assumption))).
+      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ _ ltac:(assumption))).
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt k γ ltac:(assumption))).
@@ -976,11 +995,12 @@ Proof.
     apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
   - refine (trans (fequal (g_ctor g i n u v) _) (hk i n u v _ ltac:(assumption))).
     apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
-            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (interp g' v γ t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) (interp g v γ t) ≡
+            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (map (interp g' v γ) (pindices p)) (interp g' v γ t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
     + apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
     + now apply IHt.
     + unfold case_val. apply fequal. apply mapi_eqS. solve_all.
@@ -988,7 +1008,7 @@ Proof.
       constructor. intros j.
       refine (trans (h _ ltac:(assumption)) _). apply interp_ext.
       intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
-      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ ltac:(assumption))).
+      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ _ ltac:(assumption))).
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ ltac:(assumption))).

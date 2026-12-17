@@ -237,7 +237,7 @@ Theorem nested_compiled_target_supported :
  nested_mvp_itargetb target universes params originals copies = true ->
  supported_decl target md /\ plain_decl target md.
 Proof.
- intros pvalid cvalid mvp. split; [|split; [split|]].
+ intros pvalid cvalid mvp. split; [|split].
  - right; right. apply nested_block_bodies_forall. intros b view found.
    destruct (nested_mvp_ibody_weak _ _ _ _ _ _ _ mvp found) as [_ [sort ctors]].
    split; [exact sort|]. apply Forall_forall. intros cd hcd. cbn in hcd.
@@ -252,9 +252,6 @@ Proof.
    apply in_map_iff in hcd. destruct hcd as [c [<- hc]]. cbn.
    apply In_nth_error in hc. destruct hc as [k hk].
    apply Forall_rev_intro. exact (nested_constructor_fields_plain _ _ _ _ _ _ (cvalid b view k c found hk)).
- - apply nested_block_bodies_forall. intros b view found.
-   destruct (nested_mvp_ibody_weak _ _ _ _ _ _ _ mvp found) as [_ [sort _]].
-   cbn. intro e. rw e in sort. discriminate.
 Qed.
 
 Theorem nested_compiled_target_supportedb :

@@ -1870,22 +1870,25 @@ Proof. intros h. apply nth_error_nth. rewrite nth_error_mapi h. reflexivity. Qed
 Lemma qacc_case ci (p : predicate term) c brs k br e A2 B2 g2 :
   Sort.is_propositional p.(psort) = false -> no_ind_occ kn c = true ->
   forallb (no_ind_occ kn) p.(pparams) = true ->
+  forallb (no_ind_occ kn) p.(pindices) = true ->
   nth_error brs k = Some br -> interp g0 w γ c ≡ ⟨ tag k ; e ⟩ ->
   AC.AccR n (fun X => Qop g0 kn mdecl w X
       (ctx_env #|br.(bcontext)| (g0.(g_branch) ci.(ci_ind) k p.(puinst) w
-         (map (interp g0 w γ) p.(pparams)) (interp g0 w γ c)) γ) br.(bbody)) A2 B2 g2 ->
+         (map (interp g0 w γ) p.(pparams)) (map (interp g0 w γ) p.(pindices)) (interp g0 w γ c)) γ) br.(bbody)) A2 B2 g2 ->
   AC.AccR n (fun X => Qop g0 kn mdecl w X γ (tCase ci p c brs)) A2 B2 g2.
 Proof.
-  intros hs hc hps hk ecv ha. refine (AccR_ext_T n _ _ _ _ _ _ ha). intros X _. apply sym.
+  intros hs hc hps hpi hk ecv ha. refine (AccR_ext_T n _ _ _ _ _ _ ha). intros X _. apply sym.
   unfold Qop. cbn [interp]. rewrite hs.
-  pose (Gf := fun cv ps => case_sel cv (mapi (fun k br =>
+  pose (Gf := fun cv ps ivs => case_sel cv (mapi (fun k br =>
            interp (gV g0 kn mdecl (RX X)) w
-             (ctx_env #|br.(bcontext)| (g0.(g_branch) ci.(ci_ind) k p.(puinst) w ps cv) γ) br.(bbody)) brs)).
-  change (Gf (interp (gV g0 kn mdecl (RX X)) w γ c) (map (interp (gV g0 kn mdecl (RX X)) w γ) p.(pparams)) ≡
+             (ctx_env #|br.(bcontext)| (g0.(g_branch) ci.(ci_ind) k p.(puinst) w ps ivs cv) γ) br.(bbody)) brs)).
+  change (Gf (interp (gV g0 kn mdecl (RX X)) w γ c) (map (interp (gV g0 kn mdecl (RX X)) w γ) p.(pparams))
+             (map (interp (gV g0 kn mdecl (RX X)) w γ) p.(pindices)) ≡
           interp (gV g0 kn mdecl (RX X)) w
             (ctx_env #|br.(bcontext)| (g0.(g_branch) ci.(ci_ind) k p.(puinst) w
-               (map (interp g0 w γ) p.(pparams)) (interp g0 w γ c)) γ) br.(bbody)).
-  refine (trans (fequal2 Gf (Qop_free g0 kn mdecl w X γ c hc) (map_free g0 kn mdecl w (RX X) γ _ hps)) _).
+               (map (interp g0 w γ) p.(pparams)) (map (interp g0 w γ) p.(pindices)) (interp g0 w γ c)) γ) br.(bbody)).
+  refine (trans (fequal3 Gf (Qop_free g0 kn mdecl w X γ c hc) (map_free g0 kn mdecl w (RX X) γ _ hps)
+                  (map_free g0 kn mdecl w (RX X) γ _ hpi)) _).
   unfold Gf. refine (trans (fequal (fun cv => case_sel cv _) ecv) _).
   refine (trans (case_sel_ctor k e _ _) _).
   - rewrite mapi_length. apply nth_error_Some. now rewrite hk.

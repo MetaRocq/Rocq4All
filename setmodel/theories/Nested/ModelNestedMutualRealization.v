@@ -168,9 +168,9 @@ Proof. reflexivity. Qed.
 Lemma unary_source_inverse value : unary_to_copy (unary_from_copy value) ≡ value.
 Proof. reflexivity. Qed.
 Lemma unary_branch_beta g md body (view : unary_observation_view body) u v pv a :
- branch_sem g md body 0 u v pv ⟨tag 0;enc [a]⟩ ≡ [a].
+ branch_sem g md body 0 u v pv [] ⟨tag 0;enc [a]⟩ ≡ [a].
 Proof.
- refine (trans (unary_observation_branch g md body view u v pv _) _).
+ refine (trans (unary_observation_branch g md body view u v pv [] _) _).
  apply (fequal (fun x => [x])). refine (trans (fequal (dnth 0) (psnd_pair _ _)) _).
  exact (dnth_enc 0 [a] ltac:(constructor)).
 Qed.

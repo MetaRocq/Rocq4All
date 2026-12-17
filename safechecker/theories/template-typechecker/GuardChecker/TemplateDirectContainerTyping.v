@@ -490,6 +490,7 @@ Proof.
   destruct (_ && _ && true); [|reflexivity].
   do 2 (destruct (map_option_out _); [cbn [obind]|reflexivity]).
   destruct (_ && _); [|reflexivity].
+  destruct (_ == fs_idxs sh); [|reflexivity].
   destruct (map_option_out _) as [zs|] eqn:ok; [|reflexivity].
   destruct (mapi_total _ _ _ _ _ wfbr ok mem) as (n & cd & z & E).
   rewrite (nested_callback_branch _ _ _ _ _ _ _ _ _ _ bad) in E. discriminate.

@@ -252,8 +252,8 @@ Lemma zs_nocase_box g g' v t kn :
   (forall c u v, g.(g_const) c u v ≡ g'.(g_const) c u v) ->
   (forall ind u v args, g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args) ->
   (forall ind k u v args, g.(g_ctor) ind k u v args ≡ g'.(g_ctor) ind k u v args) ->
-  (forall ind k u v pv cv, negb (kn == ind.(inductive_mind)) ->
-     g.(g_branch) ind k u v pv cv ≡ g'.(g_branch) ind k u v pv cv) ->
+  (forall ind k u v pv iv cv, negb (kn == ind.(inductive_mind)) ->
+     g.(g_branch) ind k u v pv iv cv ≡ g'.(g_branch) ind k u v pv iv cv) ->
   Box (forall γ, mvp_nocase kn t -> interp g v γ t ≡ interp g' v γ t).
 Proof.
   intros hc hi hk hb.
@@ -277,11 +277,12 @@ Proof.
     apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
   - refine (trans (fequal (g_ctor g i n u v) _) (hk i n u v _)).
     apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
-            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (interp g' v γ t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) (interp g v γ t) ≡
+            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (map (interp g' v γ) (pindices p)) (interp g' v γ t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
     + apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
     + now apply IHt.
     + unfold case_val. apply fequal. apply mapi_eqS. solve_all.
@@ -289,7 +290,7 @@ Proof.
       constructor. intros j.
       refine (trans (h _ ltac:(assumption)) _). apply interp_ext.
       intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
-      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ ltac:(assumption))).
+      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ _ ltac:(assumption))).
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ ltac:(assumption))).
@@ -393,7 +394,7 @@ Lemma zeta_genv_ok g kn md : genv_ok g -> genv_ok (zeta_genv g kn md).
 Proof.
   intros hg. pose proof hg as hg'. destruct hg' as [hc [hi [hk hb]]].
   split; [exact hc|split; [exact hi|split; [exact hk|]]].
-  intros ind k u1 u2 v1 v2 pv cv [hm hp]. cbn. unfold branch_of.
+  intros ind k u1 u2 v1 v2 pv iv cv [hm hp]. cbn. unfold branch_of.
   destruct (inductive_mind ind == kn); [|now apply hb; split].
   destruct nth_error; [|reflexivity].
   apply branch_sem_agree, ind_agree_vagree; [exact hg|]. split; [exact hm|exact hp].
@@ -405,7 +406,7 @@ Proof.
   - intros; reflexivity.
   - intros; reflexivity.
   - intros; reflexivity.
-  - intros ind k u v' pv cv hn. cbn. unfold branch_of.
+  - intros ind k u v' pv iv cv hn. cbn. unfold branch_of.
     destruct (eqb_spec (inductive_mind ind) kn) as [e|]; [|reflexivity].
     rw e eqb_refl in hn. discriminate.
 Qed.
@@ -729,14 +730,14 @@ Proof.
   rw /ctor_sem (zt_ctor_val _ _ _ _ _ hzb) (zt_npars _ _ _ hz) in h. exact h.
 Qed.
 
-Lemma zb_ni_branch : forall ind k mdecl idecl u v pv cv, declared_inductive Σc ind mdecl idecl ->
+Lemma zb_ni_branch : forall ind k mdecl idecl u v pv iv cv, declared_inductive Σc ind mdecl idecl ->
   ind.(inductive_mind) = kn ->
-  Box (gz.(g_branch) ind k u v pv cv ≡ branch_sem gz mdecl idecl k u v pv cv).
+  Box (gz.(g_branch) ind k u v pv iv cv ≡ branch_sem gz mdecl idecl k u v pv iv cv).
 Proof.
-  intros [m i] k mdecl b u v pv cv hd hm.
+  intros [m i] k mdecl b u v pv iv cv hd hm.
   destruct (zb_decl _ _ _ hd hm) as [-> hb]; cbn in hm, hb; subst.
   constructor. cbn. unfold branch_of. cbn. rw eqb_refl hb.
-  exact (sym (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ (zb_ia _ i b hb))).
+  exact (sym (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ _ (zb_ia _ i b hb))).
 Qed.
 
 Lemma zb_ni_closed : forall ind mdecl idecl, declared_inductive Σc ind mdecl idecl ->
@@ -814,18 +815,24 @@ Lemma zb_ni_single_args : forall ind mdecl idecl (s : sort) cdecl v pv bs,
   tsat gz v (ptel mdecl) junk pv ->
   #|bs| = context_assumptions cdecl.(cstr_args) ->
   tsat gz v (ctel cdecl) (penv gz v mdecl pv) bs ->
-  Box (all_in (fun x => x ≡ ∅) bs).
+  Box (bs ≡ prop_fields idecl cdecl (cindices gz v mdecl cdecl pv bs)).
 Proof.
   intros [m i] mdecl b s c v pv bs hd hm hp hs hk hc hv hl hpv hbs hsat.
   zb_open hd hm i b b' hb hb' hzb.
-  refine (rm_single_args _ _ modeled (mkInd kn i) md' b' s _ v pv bs (zb_decl' i b' hb') _ hs _
+  destruct (Sort.is_sprop (ind_sort b)) eqn:hsp.
+  { exfalso. unfold mvp_zeta_body in hzb. rewrite hsp in hzb. discriminate hzb. }
+  eassert (h0 : Box _).
+  { refine (rm_single_args _ _ modeled (mkInd kn i) md' b' s _ v pv bs (zb_decl' i b' hb') _ hs _
             (zb_ctor_at _ _ _ _ _ hzb hc) _ _ (zb_tsat _ _ hpv) _ (zb_csat v pv i b 0 c bs hb hc hsat)).
   - rw (zt_sort _ _ _ _ _ hzb). exact hp.
   - rw (zt_kelim _ _ _ _ _ hzb). exact hk.
   - rw (zt_univs _ _ _ hz). exact hv.
   - rw (zt_params _ _ _ hz). exact hl.
-  - rw zt_ass. exact hbs.
+  - rw zt_ass. exact hbs. }
+  destruct h0 as [h0]. constructor. unfold prop_fields. rw hsp -hbs.
+  exact (prop_fields_nonsprop_len b' _ _ bs ltac:(rw (zt_sort _ _ _ _ _ hzb); exact hsp) h0).
 Qed.
+
 
 Lemma zb_ni_irr : forall ind mdecl idecl, declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
   idecl.(ind_relevance) = Irrelevant -> Sort.is_propositional idecl.(ind_sort).
@@ -1023,7 +1030,7 @@ Proof. exact (zeta_genv_ok g kn md hg). Qed.
 Lemma zb_agree : genv_agree (fun c => negb (kn == c)) gz g0.
 Proof.
   destruct agree as [a1 [a2 [a3 a4]]]. split; [exact a1|split; [exact a2|split; [exact a3|]]].
-  intros ind k u v pv cv hn. refine (trans _ (a4 ind k u v pv cv hn)). cbn. unfold branch_of.
+  intros ind k u v pv iv cv hn. refine (trans _ (a4 ind k u v pv iv cv hn)). cbn. unfold branch_of.
   destruct (eqb_spec (inductive_mind ind) kn) as [e|]; [|reflexivity].
   rw e eqb_refl in hn. discriminate.
 Qed.

@@ -251,13 +251,13 @@ Definition triv_ctor (Σ : global_env) (ind : inductive) (k : nat) (u : Instance
   end.
 
 Definition g_triv (Σ : global_env) (gconst : kername -> Instance.t -> valuation -> ZFSet) : genv :=
-  mk_genv gconst (fun _ _ _ _ => ∅) (triv_ctor Σ) (fun _ _ _ _ _ _ => []).
+  mk_genv gconst (fun _ _ _ _ => ∅) (triv_ctor Σ) (fun _ _ _ _ _ _ _ => []).
 
 Lemma g_triv_ok Σ gconst :
   (forall c u1 u2 v1 v2, inst_agree u1 u2 v1 v2 -> gconst c u1 v1 ≡ gconst c u2 v2) ->
   genv_ok (g_triv Σ gconst).
 Proof.
-  intros hc. refine (mkAndS hc (mkAndS (fun _ _ _ _ _ _ _ => eqS_refl _) (mkAndS _ (fun _ _ _ _ _ _ _ _ _ => eqS_refl _)))).
+  intros hc. refine (mkAndS hc (mkAndS (fun _ _ _ _ _ _ _ => eqS_refl _) (mkAndS _ (fun _ _ _ _ _ _ _ _ _ _ => eqS_refl _)))).
   intros ind k u1 u2 v1 v2 args _. cbn. unfold triv_ctor.
   reflexivity.
 Qed.
@@ -293,9 +293,9 @@ Proof.
   - intros ind k m id u v args [hm hn]. cbn. unfold triv_ctor.
     have hl := declared_minductive_to_gen (wfΣ := wfΣ) (hsub _ _ hm). unfold declared_minductive_gen in hl.
     rw hl hn. reflexivity.
-  - intros ind k m id u v pv cv hd cdecl hk. destruct (hnc _ _ _ _ _ hd hk).
+  - intros ind k m id u v pv iv cv hd cdecl hk. destruct (hnc _ _ _ _ _ hd hk).
   - intros ind m id k cdecl u v pv hd hk. destruct (hnc _ _ _ _ _ hd hk).
-  - intros ind m id s cdecl u v pv bs hd _ _ _ hk. destruct (hnc _ _ _ _ _ hd hk).
+  - intros ind m id s cdecl u v pv iv bs hd _ _ _ hk. destruct (hnc _ _ _ _ _ hd hk).
   - intros ind m id cdecl u v pv bs hd hp. destruct (hb _ _ _ hd) as [_ [e _]]. contradiction.
   - intros Γ mfix [_ [_ [hty [_ [hw _]]]]]. exfalso.
     exact (no_positivity_fix Σr wfr Γ mfix (def_types_typing _ _ _ _ hty) hw).

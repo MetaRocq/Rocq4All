@@ -612,13 +612,14 @@ Qed.
 (** B3: a case on a variable bound to a constructor value, one branch. *)
 Lemma qacc_case_var ci (p : predicate term) br e A2 B2 g2 :
   Sort.is_propositional p.(psort) = false -> forallb (no_ind_occ kn) p.(pparams) = true ->
+  forallb (no_ind_occ kn) p.(pindices) = true ->
   γ 0 ≡ ⟨ tag 0 ; e ⟩ ->
   AC.AccR n (fun X => Qop g0 kn mdecl w X
       (ctx_env #|br.(bcontext)| (g0.(g_branch) ci.(ci_ind) 0 p.(puinst) w
-         (map (interp g0 w γ) p.(pparams)) (γ 0)) γ) br.(bbody)) A2 B2 g2 ->
+         (map (interp g0 w γ) p.(pparams)) (map (interp g0 w γ) p.(pindices)) (γ 0)) γ) br.(bbody)) A2 B2 g2 ->
   AC.AccR n (fun X => Qop g0 kn mdecl w X γ (tCase ci p (tRel 0) [br])) A2 B2 g2.
 Proof.
-  intros hs hps e0 ha. exact (qacc_case g0 kn mdecl n w γ ci p (tRel 0) [br] 0 br e A2 B2 g2 hs eq_refl hps eq_refl e0 ha).
+  intros hs hps hpi e0 ha. exact (qacc_case g0 kn mdecl n w γ ci p (tRel 0) [br] 0 br e A2 B2 g2 hs eq_refl hps hpi eq_refl e0 ha).
 Qed.
 End QaccNTests.
 

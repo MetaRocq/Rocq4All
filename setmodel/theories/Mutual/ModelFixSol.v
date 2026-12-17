@@ -520,7 +520,7 @@ Section FixProp.
     { rw -(hkn _ _ hsh) -hjk. now destruct (FixShape.fs_ind sh). }
     destruct (hpars _ _ hsh) as [hshp hshu].
     destruct (hdefs _ _ hsh) as [obk [hdo hall]].
-    destruct (def_obligations_facts _ _ _ _ _ _ hdo) as [idecl' inds hnth _ hwfp hwfb _ hpu hpctx _ hobs'].
+    destruct (def_obligations_facts _ _ _ _ _ _ hdo) as [idecl' inds hnth _ hwfp hwfb _ _ _ hpu hpctx _ hobs'].
     rw (proj2 hd) in hnth. injection hnth as <-.
     rw hshu in hpu.
     have hbrl : #|idecl.(ind_ctors)| = #|sh.(FixShape.fs_brs)|.
@@ -835,30 +835,30 @@ Proof. intros hrel e. unfold ctor_val in e. rw hrel in e. exact (pair_not_empty 
 
 Section CaseRel.
   Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
-  Context (hbranch : forall ind k mdecl idecl u v pv cv, declared_inductive Σ ind mdecl idecl ->
+  Context (hbranch : forall ind k mdecl idecl u v pv iv cv, declared_inductive Σ ind mdecl idecl ->
     forall cdecl, nth_error idecl.(ind_ctors) k = Some cdecl ->
-    g.(g_branch) ind k u v pv cv ≡ branch_sem g mdecl idecl k u v pv cv).
+    g.(g_branch) ind k u v pv iv cv ≡ branch_sem g mdecl idecl k u v pv iv cv).
 
   (** A match on a value of an inductive type in a type is its branch. *)
-  Lemma case_select_rel v γ ci (p : predicate term) brs mdecl idecl k cdecl br bs pv cv :
+  Lemma case_select_rel v γ ci (p : predicate term) brs mdecl idecl k cdecl br bs pv iv cv :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error brs k = Some br ->
     #|br.(bcontext)| = #|cdecl.(cstr_args)| ->
     #|bs| = context_assumptions cdecl.(cstr_args) ->
     Sort.is_propositional idecl.(ind_sort) = false ->
     cv ≡ ctor_val idecl k bs ->
-    case_val g v γ ci p brs pv cv ≡ interp g v (branch_env g v mdecl cdecl p.(puinst) pv bs γ) br.(bbody).
+    case_val g v γ ci p brs pv iv cv ≡ interp g v (branch_env g v mdecl cdecl p.(puinst) pv bs γ) br.(bbody).
   Proof.
     intros hd hk hbr hbcl hbl hip hcv. unfold case_val.
     refine (trans (fequal (fun x => case_sel x (mapi (fun k br =>
-              interp g v (ctx_env #|bcontext br| (g_branch g (ci_ind ci) k (puinst p) v pv x) γ)
+              interp g v (ctx_env #|bcontext br| (g_branch g (ci_ind ci) k (puinst p) v pv iv x) γ)
                 (bbody br)) brs)) hcv) _).
     unfold ctor_val at 1. rw hip.
     assert (hkl : k < #|brs|) by (now apply nth_error_Some_length in hbr).
     eapply trans; [apply case_sel_ctor; rw mapi_length; exact hkl|].
     rw (nth_mapi _ _ _ _ _ hbr).
-    apply (branch_val_eq Σ g hbranch v γ (ci_ind ci) p mdecl idecl k cdecl br bs pv _ hd hk hbcl).
-    rw -hbl. exact (dec_ctor_val idecl k bs hip).
+    apply (branch_val_eq Σ g hbranch v γ (ci_ind ci) p mdecl idecl k cdecl br bs pv iv _ hd hk hbcl).
+    rw (branch_fields_rel idecl cdecl iv _ hip) -hbl. exact (dec_ctor_val idecl k bs hip).
   Qed.
 End CaseRel.
 
