@@ -542,9 +542,29 @@ Definition constructor_result lhs rhs :=
   | _, _ => false
   end.
 
+(** A carrier and its instance can both be computed from the same
+    index. Check the index itself before preferring ordinary reduction. *)
+Definition shared_index_application t :=
+  match t with
+  | Ast.tApp (Ast.tInd _ _) [Ast.tApp (Ast.tConst _ _) (x :: _);
+      Ast.tApp _ (y :: _); Ast.tRel _; Ast.tRel _] => eqb_template_term x y
+  | _ => false
+  end.
+
+(** A relation comparing two calls at an indexed family can repeatedly
+    reopen the same instance arguments. Prefer reduction when the calls
+    have a common head, without changing how unrelated families compare. *)
+Definition indexed_relation t :=
+  match t with
+  | Ast.tApp (Ast.tInd _ _) [carrier; Ast.tApp (Ast.tConst k _) _;
+      Ast.tApp (Ast.tConst l _) _] => indexed_application carrier && eqb k l
+  | _ => false
+  end.
+
 Definition defer_comparison declarations locals lhs rhs :=
   negb (constructor_result lhs rhs) &&
-  (let indexed := has_local_type indexed_application locals in
+  (has_local_type (fun t => shared_index_application t || indexed_relation t) locals ||
+   let indexed := has_local_type indexed_application locals in
   (if has_local_type fixed_carrier_application locals then
      negb indexed && defer_fixed_carrier lhs rhs
    else

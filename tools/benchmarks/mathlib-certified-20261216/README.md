@@ -494,3 +494,59 @@ returned the expected views. The slowest took 24.065 s.
 Among the additional isolated checks, 142,946 passed under the limit.
 Positions 127,549 and 142,964 still timed out. These timings include
 concurrent jobs and do not establish an overall speedup.
+
+## Shared indices and relations over indexed families
+
+The full ordered run at `2c26724ea` checked 127,548 of 854,416
+declarations before the 60 s watchdog stopped
+`IsSeparable.of_equiv_equiv`. Parsing took 333.716 s, translation and
+setup 1,794.716 s, and successful checking 3,563.877 s.
+The fast checker accepted the same prefix including the next declaration
+in 253.497 s of checking, spending 0.007426 s on that declaration.
+
+The scheduler now prefers ordinary reduction if two computed parameters
+of a local family have the same syntactic index, or if a local relation
+compares calls with the same constant head over a family indexed by two
+local carriers with computed instances. Bare constructor results still
+get the first chance at validation. Extending deferral to all indexed
+families caused timeouts at 59,911 and 93,166 in an experimental build.
+The narrower tests preserve the previous behaviour on unrelated families.
+The existing relevance and validation checks still apply.
+
+The following runs used prepared views for earlier declarations, verified
+each returned view, and kept the 60 s wall limit. The export ended at
+115,232 for earlier cases, 127,549 for the failing declaration and
+156,601 for later cases. Concurrent execution can affect wall times.
+
+| Position | Worker result | Checking (s) |
+| ---: | --- | ---: |
+| 22,536 | OK | 16.851 |
+| 58,140 | OK | 0.151 |
+| 59,911 | OK | 0.161 |
+| 65,623 | OK | 0.820 |
+| 65,747 | OK | 0.929 |
+| 72,125 | OK | 41.555 |
+| 72,990 | OK | 0.280 |
+| 77,190 | OK | 5.270 |
+| 93,166 | OK | 0.244 |
+| 109,828 | OK | 15.694 |
+| 115,232 | OK | 25.164 |
+| 127,549 | OK | 13.702 |
+| 137,761 | TIMEOUT | 60.007 |
+| 137,861 | TIMEOUT | 60.001 |
+| 142,222 | OK | 10.541 |
+| 142,946 | OK | 42.878 |
+| 142,964 | TIMEOUT | 60.001 |
+| 154,787 | TIMEOUT | 60.005 |
+| 154,791 | OK | 56.712 |
+| 155,197 | TIMEOUT | 60.009 |
+| 155,344 | TIMEOUT | 60.007 |
+| 156,301 | TIMEOUT | 60.007 |
+| 156,340 | TIMEOUT | 60.002 |
+
+Executable SHA-256 `54c33116600bfdc31a3f8cd9b3bdd6514c8aa4a2f4c7d1773e5dadc15d9109e2`.
+
+The eight earlier timeouts introduced by broader deferral all passed
+isolated checks with this scheduler. On a separate historical export,
+`Algebra.tensorQuotientTensorEquiv` (454,002) exceeded 60 s twice.
+This historical case uses a different declaration order from Mathlib.

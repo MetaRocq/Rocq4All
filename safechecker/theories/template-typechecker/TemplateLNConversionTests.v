@@ -643,6 +643,42 @@ Example compare_instances_across_carriers :
   N.defer_comparison [] [local indexed; local fixed] a v = false.
 Proof. repeat split; reflexivity. Qed.
 
+Example defer_only_shared_computed_indices :
+  let v := Ast.tRel 1 in
+  let k := Ast.tConst global_key [] in
+  let h := Ast.tConst (MPfile [], "another") [] in
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let a := Ast.tApp k [v] in
+  let b := Ast.tApp h [v; ty] in
+  let decl t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let family t := Ast.tApp i [a; t; v; v] in
+  let ctx := [decl (family b)] in
+  N.defer_comparison [] ctx a b = true /\
+  N.shared_index_application (family (Ast.tApp h [Ast.tRel 2; ty])) = false /\
+  N.shared_index_application (Ast.tApp i [a; b; v]) = false /\
+  N.shared_index_application (Ast.tApp i [v; b; v; v]) = false /\
+  N.defer_comparison [] ctx (Ast.tConstruct (mkInd global_key 0) 0 []) b = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example indexed_relation_checks_carrier_and_heads :
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let v := Ast.tRel 1 in
+  let k := Ast.tConst global_key [] in
+  let a := Ast.tApp k [v] in
+  let b := Ast.tApp k [ty] in
+  let other := Ast.tApp (Ast.tConst (MPfile [], "other") []) [v] in
+  let carrier := Ast.tApp i [v; Ast.tRel 2; a; b] in
+  let relation t u := Ast.tApp i [t; a; u] in
+  let decl t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  N.indexed_relation (relation carrier b) = true /\
+  N.indexed_relation (relation carrier other) = false /\
+  N.indexed_relation (relation v b) = false /\
+  N.indexed_relation (relation carrier v) = false /\
+  N.defer_comparison [] [decl (relation carrier b)] a b = true /\
+  N.defer_comparison [] [decl (relation carrier b)]
+    (Ast.tConstruct (mkInd global_key 0) 0 []) b = false.
+Proof. repeat split; reflexivity. Qed.
+
 Example constructor_result_precedes_instance_deferral :
   let i := mkInd global_key 0 in
   let v := Ast.tRel 1 in
