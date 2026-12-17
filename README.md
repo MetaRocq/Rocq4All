@@ -345,8 +345,10 @@ consistency for these environments
 The [supported fragment](setmodel/README.md#known-limits) excludes, among
 others, cofixpoints, primitive values, and axioms other than a list of safe
 ones. Acceptance of real environments with nested blocks is still incomplete,
-and the theorems are stated at the structural guard, whereas the extracted
-checker currently runs without a guard condition.
+and the theorems are stated for the structural guard. The extracted checker
+uses [lean_template_guard](safechecker/theories/template-typechecker/GuardChecker/TemplateLeanGuard.v)
+for Lean input. Its additional constructor and list cases still require
+typing obligations for the model. Rocq self-checking uses the shape-only guard.
 
 ## Verified import and export
 

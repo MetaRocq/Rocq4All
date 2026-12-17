@@ -284,6 +284,7 @@ theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuard.v
 theories/template-typechecker/GuardChecker/TemplateListEliminationSoundness.v
 theories/template-typechecker/GuardChecker/TemplateListGuardSoundness.v
 theories/template-typechecker/GuardChecker/TemplateDirectListGuard.v
+theories/template-typechecker/GuardChecker/TemplateLeanGuard.v
 theories/template-typechecker/GuardChecker/TemplateDirectListGuardSoundness.v
 theories/template-typechecker/GuardChecker/TemplateThunkSoundness.v
 theories/template-typechecker/GuardChecker/TemplateMixedGuard.v

@@ -2265,7 +2265,8 @@ Definition rec_body (env : uenv) (i : xind) (r : xrec) (k : kername) (ii : induc
                   rarg := total - 1 |}] 0)
   else IOk body.
 
-Definition build_recursor_with (policy : universe_policy) (st : istate) (env : uenv) (uctx : universes_decl) (mask : N) (i : xind) (r : xrec) :
+Definition build_recursor_with (policy : universe_policy)
+    (apply_rule : term -> list term -> term) (st : istate) (env : uenv) (uctx : universes_decl) (mask : N) (i : xind) (r : xrec) :
     M istate :=
   if negb (Nat.eqb (xrec_nmotives r) 1) || negb (Nat.eqb (xrec_nparams r) (xi_nparams i))
      || negb (Nat.eqb (xrec_nindices r) (xi_nindices i))
@@ -2302,7 +2303,7 @@ Definition build_recursor_with (policy : universe_policy) (st : istate) (env : u
     let nf := xk_nfields c in
     mlet (rhs, st) := translate st env (xru_rhs q) in
     mret ({| bcontext := map decl_name (Env.cstr_args cd);
-             bbody := app rhs (map (lift0 nf) (vars prefix total) ++ vars nf nf)%list |}, st))
+             bbody := apply_rule rhs (map (lift0 nf) (vars prefix total) ++ vars nf nf)%list |}, st))
     st (xi_ctors i) (Env.ind_ctors d) in
   mlet body := mlift (rec_body env i r k ii m d ty ds total prefix ni p branches) in
   mlet body := annotate (st_globals st) [] body in
@@ -2311,7 +2312,7 @@ Definition build_recursor_with (policy : universe_policy) (st : istate) (env : u
     Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None ; Env.cst_height := definition_height st (Some body); Env.cst_abbrev := false; Env.cst_opaque := false  |})).
 
 (** The relevance of a primitive: the result of [Quot.ind] is a proposition. *)
-Definition build_recursor := build_recursor_with specialize_all.
+Definition build_recursor := build_recursor_with specialize_all app.
 
 Definition quot_prim_relevance (k : quot_kind) : relevance :=
   match k with QInd => Irrelevant | _ => Relevant end.
@@ -2401,7 +2402,8 @@ Definition build_quotient (st : istate) (env : uenv) (uctx : universes_decl) (ma
   mret (push st certificate (Env.ConstantDecl {| Env.cst_type := claimed; Env.cst_body := Some canonical;
     Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None ; Env.cst_height := definition_height st (Some canonical); Env.cst_abbrev := false; Env.cst_opaque := false  |})).
 
-Definition step_ensure_using (expand : bool) (policy : universe_policy) (st : istate) (n : lean_name) (mask : N) : M istate :=
+Definition step_ensure_using (expand : bool) (policy : universe_policy)
+    (apply_rule : term -> list term -> term) (st : istate) (n : lean_name) (mask : N) : M istate :=
   let key := kn_shared n mask in
   if completed_name_mem key (st_done st) then mret st else
   mlet s := mlift (symbol_of n) in
@@ -2424,7 +2426,7 @@ Definition step_ensure_using (expand : bool) (policy : universe_policy) (st : is
       mlet st := (match s with
         | SymC c => build_constant st env uctx mask n c
         | SymI i => build_inductive_with expand st env uctx mask i
-        | SymR i r => build_recursor_with policy st env uctx mask i r
+        | SymR i r => build_recursor_with policy apply_rule st env uctx mask i r
         | SymQ q => build_quotient st env uctx mask q
         | SymK _ _ => mdecline "assert false"
         end) in
@@ -2433,7 +2435,7 @@ Definition step_ensure_using (expand : bool) (policy : universe_policy) (st : is
   end.
 
 Definition step_ensure_with := step_ensure_using false.
-Definition step_ensure := step_ensure_with specialize_all.
+Definition step_ensure := step_ensure_with specialize_all app.
 
 Definition initial (st : istate) (n : lean_name) (ns : list lean_name) : M istate :=
   ensure st n 0.
@@ -2626,6 +2628,19 @@ Definition nonrecursive_inductive (i : xind) : xind :=
      xi_nparams := xi_nparams i; xi_nindices := xi_nindices i; xi_recursive := false;
      xi_ctors := xi_ctors i; xi_recs := xi_recs i |}.
 
+(** Nested list recognition needs to see the minor applied to the
+    constructor fields. Contract only the supplied rule lambdas. The
+    ordinary recursor builder retains the application for read-back. *)
+Fixpoint apply_rec_rule (rhs : term) (args : list term) : term :=
+  match args with
+  | [] => rhs
+  | a :: rest =>
+    match rhs with
+    | tLambda _ _ body => apply_rec_rule (subst [a] 0 body) rest
+    | _ => app rhs args
+    end
+  end.
+
 Definition nested_rec_body (i : xind) (env : uenv) (st : istate) (r : xrec) (ty : term) : M (def term * istate) :=
   let '(ds, result) := products ty in
   let total := List.length ds in
@@ -2656,13 +2671,13 @@ Definition nested_rec_body (i : xind) (env : uenv) (st : istate) (r : xrec) (ty 
     if negb (Nat.eqb (xru_nfields q) nf) then mreject "nested recursor rule field count mismatch" else
     mlet (rhs, st) := translate st env (xru_rhs q) in
     mret ({| bcontext := map decl_name (Env.cstr_args cd);
-      bbody := app rhs (map (lift0 nf) (vars prefix total) ++ vars nf nf)%list |}, st))
+      bbody := apply_rec_rule rhs (map (lift0 nf) (vars prefix total) ++ vars nf nf)%list |}, st))
     st (Env.ind_ctors ib) in
   mlet body := mlift (rec_body env (nonrecursive_inductive i) r (kn_rec (xrec_name r) 0)
     ii mb ib ty ds total prefix ni p branches) in
   mret ({| dname := binder (xrec_name r); dtype := ty; dbody := body; rarg := total - 1 |}, st).
 
-(** Optional lowering for auxiliary eliminators over Lean lists. The
+(** Lowering for auxiliary eliminators over Lean lists. The
     preceding rule contraction has put the cons minor in the form
     [minor head tail ... (self fixed tail)]. Only abstract that exact
     final argument. Any other use of self keeps the original closure. *)
@@ -2814,7 +2829,7 @@ Definition build_nested_recursors (st : istate) (env : uenv) (uctx : universes_d
   let rec_keys := map (fun r => kn_rec (xrec_name r) mask) rs in
   let st := set_busy st (fold_left (fun b k => KernameSet.add k b) keys (st_busy st)) in
   mlet (types, st) := smap (nested_rec_signature env uctx mask) st rs in
-  mlet (bodies, st) := smap2 (nested_rec_body i env) st rs types in
+  mlet (bodies, st) := smap2 (nested_list_rec_body mask i env) st rs types in
   mlet own := mlift (instance_of (map snd env)) in
   if existsb (fun d => existsb (fun k => bad_self_reference k own (dbody d)) rec_keys) bodies
   then mdecline "universe-changing nested recursor call" else
@@ -2841,7 +2856,11 @@ Definition ordinary_inductive_recursors (i : xind) : bool :=
 Definition step_nested_ensure_with (policy : universe_policy) (st : istate) (n : lean_name) (mask : N) : M istate :=
   match symbol_of n with
   | IOk (SymR i r) =>
-    if ordinary_inductive_recursors i then step_ensure_with policy st n mask else
+    if ordinary_inductive_recursors i then
+      (* The nested guard authenticates the equations of the completed
+         list eliminator before using a callback as evidence of descent. *)
+      step_ensure_with policy (if name_eqb n list_rec_name then apply_rec_rule else app) st n mask
+    else
     let key := kn_shared n mask in
     if completed_name_mem key (st_done st) then mret st else
     if KernameSet.mem key (st_busy st) then
@@ -2849,7 +2868,7 @@ Definition step_nested_ensure_with (policy : universe_policy) (st : istate) (n :
       else mreject "cyclic nested recursor signature" else
     mlet (env, uctx) := mlift (universe_context (xrec_univs r) mask) in
     build_nested_recursors st env uctx mask i
-  | _ => step_ensure_using true policy st n mask
+  | _ => step_ensure_using true policy app st n mask
   end.
 
 Definition step_nested_ensure := step_nested_ensure_with specialize_all.

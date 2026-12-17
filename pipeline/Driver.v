@@ -6,12 +6,10 @@
     certificate or global termination assumption is a runtime argument.
     A completed refusal is CheckRejected. Nontermination has no verdict.
 
-    The executable checks recursive-block shape, but not
-    termination or productivity. Soundness still assumes guard correctness,
-    coincidence and obligations, and the normalization/injectivity kernel
-    contract. No closed certificate for the unguarded executable is claimed.
-    The set-model consistency theorems apply to [structural_guard_checker],
-    not to these unguarded executable verdicts.
+    Lean input uses structural recursion checks, including descent through
+    constructor cases and verified list eliminators. Rocq input retains the
+    shape-only guard for self-checking. Soundness still requires the guard
+    and kernel certificates, including the additional typing obligations.
     Rocq extraction, OCaml primitive realizations, derived-index/preparation
     sharing, syntax-sharing realizations, and the shell are trusted.
     Diagnostics do not change the verdict. *)
@@ -26,7 +24,7 @@ From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDire
   TemplateRocqRoundtrip TemplateIncrementalLean TemplateIncrementalRocq TemplateIncrementalVerdict
   TemplateSealedKernel TemplateIncrementalLeanSealed TemplateDirectInductiveCorrectness
   TemplateLNSealedKernel TemplateIncrementalLeanLN.
-From MetaRocq.SafeChecker.GuardChecker Require Import TemplateDirectUnguardedGuard.
+From MetaRocq.SafeChecker.GuardChecker Require Import TemplateDirectUnguardedGuard TemplateLeanGuard.
 From MetaRocq.SafeChecker Require Import TemplateDirectCheck TemplateDirectInductive
   TemplateDirectEnvCheck TemplateNestedUniformPositivity TemplateConversionLazyDeltaCorrectness.
 From MetaRocq.PCUIC Require PCUICEnvUniverses.
@@ -62,10 +60,17 @@ Extract Constant LeanStringPrimitive.literal_payload => "Lean_string_runtime.lit
 
 (** ** The executable *)
 
-(** The same Template guard as the arena extraction. Recursive-block shape is
-    checked; termination and productivity remain unchecked. *)
+(** Both executable builds use this guard for Lean. Only a detected Rocq
+    export selects the shape-only compatibility path. In particular, the
+    absence of a command-line dialect flag never disables the guard. *)
 Definition executable_template_guard : TemplateGuardChecker :=
-  direct_unguarded_template_guard.
+  lean_template_guard.
+
+Definition executable_guard_for (source : option dialect) : TemplateGuardChecker :=
+  match source with
+  | Some DRocq => direct_unguarded_template_guard
+  | _ => executable_template_guard
+  end.
 
 (** The fused reader and original reader give the same partial pipeline. *)
 Definition streamed_main {tgc : TemplateGuardChecker} sprop s : partial checker_outcome :=

@@ -6,25 +6,6 @@ if [[ ${FAST_CHECKER_LN_CUMUL:-0} == 1 && ${FAST_CHECKER_LN_INFERENCE:-0} != 1 ]
   exit 2
 fi
 
-structural=${FAST_CHECKER_STRUCTURAL_GUARD:-0}
-contract=${FAST_CHECKER_CONTRACT_RECURSORS:-$structural}
-lists=${FAST_CHECKER_LIST_ELIMINATION:-0}
-mixed=${FAST_CHECKER_MIXED_GUARD:-off}
-case "$mixed:$lists" in
-  off:*|enforce:1|audit:1) ;;
-  *) echo "Use FAST_CHECKER_MIXED_GUARD=off, or enforce/audit with list elimination enabled" >&2
-     exit 2 ;;
-esac
-if [[ $lists != 0 && ( $lists != 1 || $contract != 1 ) ]]; then
-  echo "List elimination requires structural guarding and contracted recursors" >&2
-  exit 2
-fi
-case "$structural:$contract" in
-  0:0|1:0|1:1) ;;
-  *) echo "Use 0 or 1 for structural guard and contraction. Contraction requires the guard." >&2
-     exit 2 ;;
-esac
-
 root=$(cd "$(dirname "$0")/../.." && pwd)
 output=${1:?Usage: build.sh OUTPUT_DIRECTORY}
 mkdir -p "$output"
@@ -183,9 +164,6 @@ for pattern, replacement in [
 path.write_text(source)
 PY
 fi
-if [[ $structural == 1 ]]; then
-  python3 "$root/prototype/fast-checker/structural_guard.py" "$contract" "$lists" "$mixed"
-fi
 ulimit -s unlimited
 packages=rocq-runtime.kernel,unix,zarith
 mapfile -t files < <(ocamlfind ocamldep -package "$packages" -sort ./*.ml | tr ' ' '\n' | sed '/^$/d')
@@ -220,15 +198,9 @@ if [[ ${FAST_CHECKER_TESTS:-0} == 1 ]]; then
   python3 "$root/prototype/fast-checker/gcd_tests.py" "$output/fast_checker"
   python3 "$root/prototype/fast-checker/eta_tests.py" "$output/fast_checker"
   python3 "$root/pipeline/test_hidden_arity.py" "$output/fast_checker"
-  if [[ $lists == 1 ]]; then
-    cp "$root/prototype/fast-checker/list_tests.ml" .
-    ocamlfind ocamlopt -package "$packages" -linkpkg fast_pipeline.cmxa list_tests.ml -o list_tests
-    ./list_tests "$root/tools/lean-template-import/tests/"{NestedMutual,ListFold}.ndjson
+  options=()
+  if [[ ${FAST_CHECKER_LN_INFERENCE:-0} == 1 ]]; then
+    options+=(--template-first-only)
   fi
-  if [[ $structural == 1 ]]; then
-    python3 "$root/prototype/fast-checker/guard_tests.py" "$output/fast_checker" "$contract" "$lists"
-    if [[ $mixed != off ]]; then
-      python3 "$root/prototype/fast-checker/mixed_tests.py" "$output/fast_checker" "$mixed"
-    fi
-  fi
+  python3 "$root/pipeline/test_lean_guard.py" "$output/fast_checker" "${options[@]}"
 fi

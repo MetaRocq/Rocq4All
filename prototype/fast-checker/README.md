@@ -53,8 +53,6 @@ repository root. The input is a Lean NDJSON export.
 ```sh
 out=$(mktemp -d)
 FAST_CHECKER_CARRY_INDEX=1 FAST_CHECKER_LN_INFERENCE=1 FAST_CHECKER_LN_CUMUL=1 \
-FAST_CHECKER_STRUCTURAL_GUARD=1 FAST_CHECKER_CONTRACT_RECURSORS=1 \
-FAST_CHECKER_LIST_ELIMINATION=1 FAST_CHECKER_MIXED_GUARD=enforce \
 FAST_CHECKER_TESTS=1 prototype/fast-checker/build.sh "$out"
 ulimit -s unlimited
 OCAMLRUNPARAM=o=120 R160NATBIG=256 \
@@ -64,7 +62,7 @@ ROCQ4ALL_PROGRESS_FILE="$out/progress.jsonl" ROCQ4ALL_FAST_LOG="$out/constants.t
 
 The test build exercises cache collisions, scoping, dependent binders,
 universe instantiation, GCD validation, typed eta and hidden arities. The
-guard tests also require rejection of an altered list equation. These are
+guard tests require rejection of a nondecreasing recursive call. These are
 empirical checks. The native worker and the private extraction changes
 lack an end-to-end correctness proof.
 
@@ -283,6 +281,21 @@ worker has no correctness proof.
 ordinary constants. Neither setting changes the checking result.
 
 ## Structural recursion checks
+
+The fast checker and the extracted checker use
+[`lean_template_guard`](../../safechecker/theories/template-typechecker/GuardChecker/TemplateLeanGuard.v)
+by default on Lean exports. The guard exposes the rule binders and checks
+structural descent, including recognized list eliminators. Dialect detection
+selects the same check as `--lean`. Rocq self-checking keeps its compatibility
+guard. The model still needs the typing obligations for the additional cases.
+
+Use `FAST_CHECKER_TESTS=1` to run the shared
+[guard regression tests](../../pipeline/test_lean_guard.py) during the build.
+
+## Historical guard experiments
+
+The following instructions describe earlier benchmark builds. The current
+build uses the extracted guard directly and no longer requires these switches.
 
 To enable the extracted structural guard, rebuild the pipeline under the
 repository's configured Rocq switch and build the native worker as follows.
