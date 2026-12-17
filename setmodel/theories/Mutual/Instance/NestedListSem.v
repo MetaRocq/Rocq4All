@@ -2365,4 +2365,57 @@ Proof.
 Qed.
 
 
+(** ** Run 305: a leaf field of a node of the outer type is a list spine of nodes *)
+
+Lemma node_field_spine {cf : checker_flags} Σ (m : env_model Σ) pre rest kn mdecl
+    (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
+    (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
+    (hpar : forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w
+              (gV (block_base (genv_of rest) kn mdecl) kn mdecl R') w (ptel mdecl))
+    (G : valuation -> Prop) (hGc : gclosed G) (hmG : ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl G)
+    ind idecl pi pars lst pu' u v A0 k cdecl bs j dcl :
+  Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
+  ~ In kn (map fst pre) ->
+  ind.(inductive_mind) = kn -> block_noocc kn mdecl = false ->
+  nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  Sort.is_propositional idecl.(ind_sort) = false ->
+  G (PCUICUnivSubstitutionConv.subst_instance_valuation u v) ->
+  vagree (PCUICUnivSubstitutionConv.subst_instance_valuation pi (PCUICUnivSubstitutionConv.subst_instance_valuation u v))
+         (PCUICUnivSubstitutionConv.subst_instance_valuation u v) ->
+  (forall R, map (interp (gV (block_base (genv_of rest) kn mdecl) kn mdecl R)
+                    (PCUICUnivSubstitutionConv.subst_instance_valuation u v) (fun _ => ∅)) pars = A0) ->
+  closedn 0 (tInd lst pu' [tInd ind pi pars]) ->
+  list_shapedb Σ lst = true ->
+  (forall ml, lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl ml) ->
+     #|pu'| = #|abstract_instance ml.(ind_universes)|) ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true ->
+  nth_error cdecl.(cstr_args) j = Some dcl ->
+  dcl.(decl_type) = tInd lst pu' [tInd ind pi pars] ->
+  ctor_val idecl k bs ∈ (genv_of Σ.(declarations)).(g_ind) ind u v A0 ->
+  exS (list ZFSet) (fun l => nth (#|cdecl.(cstr_args)| - S j) bs ∅ ≡ spine l ∧
+    all_in (fun a => a ∈ (genv_of Σ.(declarations)).(g_ind) ind u v A0) l).
+Proof.
+  intros hd hpre hkn hb hi hnp hG hv hpars hcl hls hu hk hnl hj ht hx.
+  rw (genv_of_ind_block Σ pre rest kn mdecl ind u v A0 hd hpre hkn hb) in hx |- *.
+  set w := PCUICUnivSubstitutionConv.subst_instance_valuation u v in hx hG hv hpars |- *.
+  set g0 := block_base (genv_of rest) kn mdecl in hx hg0 hpar hmG hpars |- *.
+  have hx' := fstS (ZFincomp _ _ _) hx.
+  have hΨ := block_lfp_unfold_on g0 kn mdecl hg0 hnpars hpar G hGc hmG w _ _ _ hG (sndS hx').
+  unfold blockΨ in hΨ. rw hi in hΨ. destruct hΨ as [_ [_ [hsem _]]].
+  unfold ind_sem_v in hsem. destruct (sndS (fstS (ZFincomp _ _ _) hsem)) as [k' [bs' [hxv hf]]].
+  destruct (ctor_val_inj_all idecl k k' bs bs' hnp hxv) as [hkk [hbs]]. destruct hkk.
+  have hf' := transpS (fun z => ctor_fits _ w mdecl idecl _ _ k z) (sym hbs) hf.
+  destruct (leaf_field_spine Σ m pre rest kn mdecl _ w _ _ bs idecl cdecl dcl ind k j lst pu' pi pars
+    hd hpre hkn hi hk hnl hj ht ltac:(rw ht; exact hcl) hls hu hf') as [l [hl hall]].
+  exists l. refine (mkAndS hl _). refine (all_in_impl _ _ l _ hall). clear hall.
+  intros y hy.
+  change (y ∈ (gV g0 kn mdecl (block_lfp g0 kn mdecl)).(g_ind) ind pi w (map (interp (gV g0 kn mdecl (block_lfp g0 kn mdecl)) w (fun _ => ∅)) pars)) in hy.
+  rw hpars in hy. unfold gV in hy. cbn [g_ind] in hy. rw hkn eqb_refl in hy.
+  have hy' := fstS (ZFincomp _ _ _) hy. destruct hy' as [hyb hyl].
+  rw (bbnd_vagree mdecl _ _ _ hv) in hyb.
+  have hyl' := block_lfp_inv g0 kn mdecl _ _ hv _ _ _ hyl.
+  exact (sndS (ZFincomp _ _ _) (mkAndS hyb hyl')).
+Qed.
+
+
 End NestedListSemCore.
