@@ -713,8 +713,8 @@ Proof.
   induction t; cbn; try tauto. leaves_tac.
   all: try tauto.
   all: intros h; first [destruct h as [h|[]]; inversion h; subst; eexists; reflexivity
-                       | apply in_app_or in h; destruct h; eauto | idtac].
-  Show. Admitted.
+                       | apply in_app_or in h; destruct h; eauto].
+Qed.
 
 Lemma leaves_obligations T P sT sP F t d' j :
   In (tFix [d'] 0, j) (leaves t) ->
