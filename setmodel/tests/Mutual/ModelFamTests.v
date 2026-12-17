@@ -233,9 +233,9 @@ Definition al_K := fkind_none al_gb al_kn al_mdecl (fun c => [c]) (fun _ => True
   (fun _ _ _ _ _ => ∅) (fun _ _ _ => ∅) (fun _ _ _ _ _ => ∅) (fun _ _ _ _ _ _ => ∅).
 
 (** Run 310: [All] has no W-style field. *)
-Lemma al_hPs w j idecl k cdecl i d A s j' l : True -> nth_error (ind_bodies al_mdecl) j = Some idecl ->
+Lemma al_hPs w j idecl k cdecl i d A : True -> nth_error (ind_bodies al_mdecl) j = Some idecl ->
   nth_error (ind_ctors idecl) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
-  pviewF al_kn al_mdecl 1 (0 + i) d.(decl_type) = Some (A, s, j', l) ->
+  pdomF al_kn al_mdecl 1 (0 + i) d.(decl_type) = Some A ->
   interp al_gb w (fun _ => ∅) A ∈ 𝕍 1.
 Proof.
   intros _ h1 h2 h3 h4.
@@ -245,7 +245,7 @@ Proof.
   eapply forallb_forall in hb; [|exact (nth_error_In _ _ h1)].
   eapply forallb_forall in hb; [|exact (nth_error_In _ _ h2)].
   eapply forallb_forall in hb; [|exact (nth_error_In _ _ h3)].
-  revert h4 hb. unfold pviewF. destruct (decl_type d); cbn; intros h h'; first [discriminate h | discriminate h'].
+  revert h4 hb. unfold pdomF, pviewF, qviewF. destruct (decl_type d); cbn; intros h h'; first [discriminate h | discriminate h'].
 Qed.
 
 (** T1: the real [All] as a [ccomp] in its family argument, by [ccomp_fam_gen]. *)
@@ -253,7 +253,7 @@ Definition al_cc w : ccomp 1 (g_ind al_g al_ind [] w) (mkfam 1 0) :=
   ccomp_fam_gen al_gb al_kn al_mdecl 1 0 1 (hd ∅) (fun _ _ => false)
     (fun _ _ _ _ _ => ∅) (fun _ _ _ => ∅) (fun _ _ _ _ _ => ∅) (fun _ _ _ _ _ _ => ∅) al_Q1 [] (fun c => [c]) al_hpc al_dP eq_refl eq_refl eq_refl
     eq_refl eq_refl eq_refl eq_refl eq_refl al_hbodies (ko_ag al_K) al_hgb eq_refl (ko_v al_K) (ko_wa al_K) (fun _ => True) gclosed_true (fun _ => 1) al_hlvl
-    (fun w j idecl k cdecl i d γ _ h1 h2 h3 h4 h5 _ _ => al_hfs w j idecl k cdecl i d γ h1 h2 h3 h4 h5)
+    (fun w j idecl k cdecl i d γ _ h1 h2 h3 h4 h5 _ _ _ => al_hfs w j idecl k cdecl i d γ h1 h2 h3 h4 h5)
     al_hPs
     (fun w Z γ k t hw hZ _ hb => ko_small al_K w Z γ k t hw hZ hb) (fun w q1 q2 _ => al_hqs w q1 q2)
     al_hnpars (al_hpar al_gb) (al_hmono al_gb) (al_hΨ al_gb) (fun _ _ _ => eq_refl) (fun _ => eq_refl)
@@ -266,7 +266,7 @@ Proof.
   exact (fib_lfp_small_famF al_gb al_kn al_mdecl 1 0 1 (hd ∅) (fun _ _ => false)
     (fun _ _ _ _ _ => ∅) (fun _ _ _ => ∅) (fun _ _ _ _ _ => ∅) (fun _ _ _ _ _ _ => ∅) al_Q1 [] (fun c => [c]) al_hpc al_dP eq_refl eq_refl eq_refl
     eq_refl eq_refl eq_refl eq_refl eq_refl al_hbodies (ko_ag al_K) al_hgb eq_refl (ko_v al_K) (ko_wa al_K) (fun _ => True) gclosed_true (fun _ => 1) al_hlvl
-    (fun w j idecl k cdecl i d γ _ h1 h2 h3 h4 h5 _ _ => al_hfs w j idecl k cdecl i d γ h1 h2 h3 h4 h5)
+    (fun w j idecl k cdecl i d γ _ h1 h2 h3 h4 h5 _ _ _ => al_hfs w j idecl k cdecl i d γ h1 h2 h3 h4 h5)
     al_hPs
     (fun w Z γ k t hw hZ _ hb => ko_small al_K w Z γ k t hw hZ hb) (fun w q1 q2 _ => al_hqs w q1 q2)
     al_hnpars (al_hpar al_gb) (al_hmono al_gb) (al_hΨ al_gb) (fun _ _ _ => eq_refl) (fun _ => eq_refl)
