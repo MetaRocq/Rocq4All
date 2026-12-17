@@ -307,7 +307,7 @@ transport of typed obligations; the closed forms of the obligations commute
 with instantiation, renaming and universe instantiation for every guard
 ([`PCUICFixObligationSubst.v`](../../pcuic/theories/PCUICFixObligationSubst.v)).
 PCUIC states the interface only: every concrete guard, trivial or
-structural, PCUIC or Template, lives in [`GuardChecker/`](GuardChecker/)
+structural, PCUIC or Template, lives in [`GuardChecker/`](template-typechecker/GuardChecker/)
 (`MetaRocq.SafeChecker.GuardChecker`), and dependencies run from the
 SafeChecker to PCUIC, never back. Two instances have proved
 contracts (not axioms):
