@@ -12,7 +12,9 @@ is proved, with the missing direct-gate facts as explicit hypotheses.
 
 - Old gate, per inductive block: `plain_blockb kn md || mvp_nested_okb rest kn md ||
   mvp_nested_cap_okb rest kn md`, and recursion on the tail. Constants are skipped.
-  - `plain_blockb = supported_declb && (plain_positivityb && sprop_elim_proofsb)`.
+  - `plain_blockb = supported_declb && plain_positivityb` (until the `Acc` change it also
+    contained `sprop_elim_proofsb`; strict propositions whose fields are supplied by the
+    result indices are now plain).
   - `mvp_nested_okb` (closed mode) and `mvp_nested_cap_okb` (capture mode) contain neither
     `supported_declb` nor `sprop_elim_proofsb`.
 - Direct gate = `cont_okbA (valtC φ) (Some φ) decls && nested_env_okcb φ decls`, with
@@ -25,7 +27,9 @@ is proved, with the missing direct-gate facts as explicit hypotheses.
   - `nested_okcb` = `nested_okgb` over the registered containers `cs_ofA (valtC φ) (Some φ) rest`.
 
 ### Per disjunct
-- Plain disjunct: this is exactly the direct per-block check (`plain_blockb_direct`).
+- Plain disjunct: together with `sprop_elim_proofsb`, which the plain disjunct no longer
+  contains and the direct gate still asks of every block, this is the direct per-block
+  check (`plain_blockb_direct`, with the premise `sprop_elim_proofsb md = true`).
 - Closed-mode nested disjunct: does **not** imply `nested_okcb`. See the counterexample.
 - Capture-mode nested disjunct: no implication was found. Of the 16 old-gate test envs, every
   capture-mode one also passes the direct gate, but no general proof was attempted after the
@@ -83,22 +87,34 @@ Fixpoint nested_gap_ok φ (decls : global_declarations) : Prop :=
      direct_blockb φ rest kn md = true) /\ nested_gap_ok φ rest
   end.
 
+Fixpoint plain_proofs_ok (decls : global_declarations) : Prop :=
+  match decls with
+  | [] => True
+  | (_, ConstantDecl _) :: rest => plain_proofs_ok rest
+  | (kn, InductiveDecl md) :: rest =>
+    (E.plain_blockb kn md = true -> sprop_elim_proofsb md = true) /\ plain_proofs_ok rest
+  end.
+
 Theorem mvp_env_okb_direct_okb_restricted (Σ : global_env) :
   E.mvp_env_okb Σ.(declarations) = true ->
   D.cont_okbA (D.valtC Σ.(universes).2) (Some Σ.(universes).2) Σ.(declarations) = true ->
   nested_gap_ok Σ.(universes).2 Σ.(declarations) ->
+  plain_proofs_ok Σ.(declarations) ->
   D.direct_okb Σ = true.
 ```
 
 Corollaries:
 - `plain_env_nested_env_okcb`: `plain_envb decls = true -> nested_env_okcb φ decls = true`,
-  with no further hypothesis.
+  with no further hypothesis. `plain_envb` asks `plain_blockb kn md && sprop_elim_proofsb md`
+  of every block (`plain_envb_plain_proofs_ok` gives `plain_proofs_ok`).
 - `plain_env_direct_okb`: `plain_envb` plus `cont_okbA` gives `direct_okb`.
 
-**Weakenings (both stated explicitly, neither from the allowed H):** `cont_okbA` and
-`nested_gap_ok`. The wf/axiom_free hypotheses are not used.
+**Weakenings (all stated explicitly, none from the allowed H):** `cont_okbA`,
+`nested_gap_ok` and, since the `Acc` change of the plain gate, `plain_proofs_ok`. The
+wf/axiom_free hypotheses are not used.
 
-- Reused: `plain_blockb`/`plain_declb` (definitional), the `nested_env_okcb` unfolding.
+- Reused: `plain_blockb`/`plain_declb` (definitional), `sprop_elim_proofsb`, the
+  `nested_env_okcb` unfolding.
 - No other existing lemma is needed.
 - Print Assumptions: design/r309/PA.out.txt (source PA.v.txt). It shows only the primitive
   int/float/string axioms of the vm_compute stack, with no project axioms.

@@ -284,11 +284,13 @@ Proof.
   set (ρ0 := scons (cons_value a xs) (ctx_env 1 [s] γ)).
   set (ρ' := ctx_env 2 [xs; a] ρ0).
   destruct (em_branch Σ m ci.(ci_ind) 1 mdecl idecl p.(puinst) v
-              (map (interp (genv_of Σ.(declarations)) v ρ0) p.(pparams)) (cons_value a xs) hdecl) as [hbr].
+              (map (interp (genv_of Σ.(declarations)) v ρ0) p.(pparams))
+              (map (interp (genv_of Σ.(declarations)) v ρ0) p.(pindices)) (cons_value a xs) hdecl) as [hbr].
   assert (hb : forall i, i < 2 -> nth i ((genv_of Σ.(declarations)).(g_branch) ci.(ci_ind) 1 p.(puinst) v
-              (map (interp (genv_of Σ.(declarations)) v ρ0) p.(pparams)) (cons_value a xs)) ∅ ≡ nth i [xs; a] ∅).
+              (map (interp (genv_of Σ.(declarations)) v ρ0) p.(pparams))
+              (map (interp (genv_of Σ.(declarations)) v ρ0) p.(pindices)) (cons_value a xs)) ∅ ≡ nth i [xs; a] ∅).
   { intros i _. refine (trans (fequal (fun l => nth i l ∅) hbr) _).
-    exact (branch_sem_ass _ _ _ 1 cc _ _ _ [a; xs] i hprop ltac:(rewrite hcs; reflexivity) hio (eq_sym hcc2)). }
+    exact (branch_sem_ass _ _ _ 1 cc _ _ _ _ [a; xs] i hprop ltac:(rewrite hcs; reflexivity) hio (eq_sym hcc2)). }
   refine (trans (interp_ext _ _ _ _ ρ' _) _).
   { intros n. unfold ρ', ctx_env. destruct (Nat.ltb_spec n 2) as [h|h]; [exact (hb n h)|reflexivity]. }
   set (ρ1 := fun i => if i == 3 then app (ρ' 3) (ρ' 0) else ρ' i).
@@ -877,7 +879,7 @@ Lemma outer_case_agree g v Σ T ci p brs br k E E' y :
   ctor_guard k (E 0) -> (forall i, (i == 1) = false -> E' i ≡ E i) -> E' 1 ≡ y ->
   (forall u j, In (u, j) (leaves br.(bbody)) -> forall na sA sB A B, Sort.is_propositional sB = false ->
      interp g v (ctx_env #|br.(bcontext)| (g.(g_branch) ci.(ci_ind) k p.(puinst) v
-        (map (interp g v E) p.(pparams)) (E 0)) E) (tApp na sA sB A B u (tRel j)) ≡ y) ->
+        (map (interp g v E) p.(pparams)) (map (interp g v E) p.(pindices)) (E 0)) E) (tApp na sA sB A B u (tRel j)) ≡ y) ->
   interp g v E (tCase ci p (tRel 0) brs) ≡
   interp g v E' (tCase ci p (tRel 0)
     (map (fun br => {| bcontext := br.(bcontext); bbody := repl_leaves (S #|br.(bcontext)|) br.(bbody) |}) brs)).
@@ -888,8 +890,13 @@ Proof.
     apply forallb_All in hpn. eapply All_impl; [exact hpn|]. intros t ht. constructor.
     apply (interp_noccur g v t (fun i => i == 1)); [|exact hE].
     intros k' e. have e' : k' = 1 by (apply/eqb_eq; exact e). subst k'. exact ht. }
+  assert (hiv : map (interp g v E') p.(pindices) ≡ map (interp g v E) p.(pindices)).
+  { apply map_eqS. unfold pred_noccur in hpn. move/andP: hpn => [hpn _]. move/andP: hpn => [_ hpn].
+    apply forallb_All in hpn. eapply All_impl; [exact hpn|]. intros t ht. constructor.
+    apply (interp_noccur g v t (fun i => i == 1)); [|exact hE].
+    intros k' e. have e' : k' = 1 by (apply/eqb_eq; exact e). subst k'. exact ht. }
   pose proof (hE 0 eq_refl) as h0.
-  refine (trans _ (sym (case_val_args _ _ _ _ _ _ _ _ _ _ hpv h0))).
+  refine (trans _ (sym (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ hpv hiv h0))).
   have hlen : k < #|brs| by apply nth_error_Some_length in hk.
   unfold case_val. change (interp g v E (tRel 0)) with (E 0).
   refine (trans (case_sel_at2 _ k _ hg _) _); [now rw mapi_length|].
@@ -902,7 +909,7 @@ Proof.
   - intros i hi. unfold ctx_env. destruct (i <? #|br.(bcontext)|) eqn:e; [reflexivity|].
     apply hE. apply Nat.ltb_ge in e. destruct (eqb_spec (i - #|br.(bcontext)|) 1) as [h|h]; [|reflexivity].
     assert (i = S #|br.(bcontext)|) as -> by lia. rw eqb_refl in hi. discriminate.
-  - have e := ctx_env_after #|br.(bcontext)| (g_branch g (ci_ind ci) k (puinst p) v (map (interp g v E) (pparams p)) (E 0)) E' 1.
+  - have e := ctx_env_after #|br.(bcontext)| (g_branch g (ci_ind ci) k (puinst p) v (map (interp g v E) (pparams p)) (map (interp g v E) (pindices p)) (E 0)) E' 1.
     rw Nat.add_1_r in e. rw e. exact hy.
 Qed.
 
@@ -1118,7 +1125,8 @@ Qed.
 Definition benv (g : genv) (v : valuation) (γ : nat -> ZFSet) (ci : case_info) (p : predicate term)
   (f x : ZFSet) (k : nat) (br : branch term) : nat -> ZFSet :=
   ctx_env #|br.(bcontext)|
-    (g_branch g ci.(ci_ind) k p.(puinst) v (map (interp g v (scons x (ctx_env 1 [f] γ))) p.(pparams)) x)
+    (g_branch g ci.(ci_ind) k p.(puinst) v (map (interp g v (scons x (ctx_env 1 [f] γ))) p.(pparams))
+       (map (interp g v (scons x (ctx_env 1 [f] γ))) p.(pindices)) x)
     (scons x (ctx_env 1 [f] γ)).
 
 Definition Ysel (g : genv) (v : valuation) (γ : nat -> ZFSet) (ci : case_info) (p : predicate term)
@@ -1423,9 +1431,9 @@ Proof.
   destruct (nth_error idecl.(ind_ctors) k); [exact (fstS hf)|exact hf].
 Qed.
 
-Lemma genv_of_branch_app pre rest i k u v pv cv :
+Lemma genv_of_branch_app pre rest i k u v pv iv cv :
   ~ In i.(inductive_mind) (map fst pre) ->
-  (genv_of (pre ++ rest)).(g_branch) i k u v pv cv = (genv_of rest).(g_branch) i k u v pv cv.
+  (genv_of (pre ++ rest)).(g_branch) i k u v pv iv cv = (genv_of rest).(g_branch) i k u v pv iv cv.
 Proof.
   induction pre as [|[kn []] pre IH]; intros hn; [reflexivity| |].
   - change (((kn, ConstantDecl c) :: pre) ++ rest) with ((kn, ConstantDecl c) :: (pre ++ rest)).
@@ -1436,14 +1444,14 @@ Proof.
     + apply IH. intros h; apply hn; now right.
 Qed.
 
-Lemma node_branch Σ pre rest kn mdecl ind idecl k cdecl u v pv x bs i :
+Lemma node_branch Σ pre rest kn mdecl ind idecl k cdecl u v pv iv x bs i :
   Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
   ~ In kn (map fst pre) -> ind.(inductive_mind) = kn ->
   nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl ->
   Sort.is_propositional idecl.(ind_sort) = false ->
   nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true ->
   x ≡ ctor_val idecl k bs -> #|bs| ≡ context_assumptions cdecl.(cstr_args) ->
-  nth i ((genv_of Σ.(declarations)).(g_branch) ind k u v pv x) ∅ ≡ nth i (List.rev bs) ∅.
+  nth i ((genv_of Σ.(declarations)).(g_branch) ind k u v pv iv x) ∅ ≡ nth i (List.rev bs) ∅.
 Proof.
   intros hd hpre hkn hi hp hk hnl hx hl.
   rw hd genv_of_branch_app; [rw hkn; exact hpre|].
@@ -1454,8 +1462,8 @@ Proof.
   2:{ have h : (if Nat.eqb #|bs| #|cdecl.(cstr_args)| then TrueS else FalseS) :=
         transpS (fun z => if Nat.eqb #|bs| z then TrueS else FalseS) hl ltac:(cbv beta; rw Nat.eqb_refl; constructor).
       apply Nat.eqb_neq in ne. rw ne in h. destruct h. }
-  refine (transpS (fun z => nth i (branch_sem _ mdecl idecl k u v pv z) ∅ ≡ _) (sym hx) _).
-  unfold ctor_val. rw hp. exact (branch_sem_ass _ mdecl idecl k cdecl u v pv bs i hp hk ha e).
+  refine (transpS (fun z => nth i (branch_sem _ mdecl idecl k u v pv iv z) ∅ ≡ _) (sym hx) _).
+  unfold ctor_val. rw hp. exact (branch_sem_ass _ mdecl idecl k cdecl u v pv iv bs i hp hk ha e).
 Qed.
 
 Lemma ctor_val_guard idecl k bs x :
@@ -1816,7 +1824,7 @@ Proof.
   have hjb : j < #|bs| by rw hl0; apply nth_error_Some; rw hdcl; discriminate.
   exists l. split; [|split].
   - intros f. unfold benv, ctx_env. rw (proj2 (Nat.ltb_lt _ _) hj).
-    refine (trans (node_branch Σ pre rest kn mdecl ci.(ci_ind) idecl k cdecl p.(puinst) v _ (pfst e) bs j hdecl hnotin hmind hidecl hnp hk (hlets k cdecl hk) hxv _) _).
+    refine (trans (node_branch Σ pre rest kn mdecl ci.(ci_ind) idecl k cdecl p.(puinst) v _ _ (pfst e) bs j hdecl hnotin hmind hidecl hnp hk (hlets k cdecl hk) hxv _) _).
     { rw (ctx_ass_len _ (hlets k cdecl hk)) hl0. reflexivity. }
     rw (rev_nth bs ∅ hjb) hl0. exact hsp.
   - intros na0 sL0 sQ0 L0 Q0 hty0. rw hty' in hty0. injection hty0 as _ _ _ <- _.
@@ -1989,7 +1997,7 @@ Proof.
     exact (transpS (fun z => _ ∈ z) (hcl _) (hr _ (hD a ha))).
   - intros na0 sL0 sQ0 L0 Q0 hty0. rw hty' in hty0. injection hty0 as _ _ _ <- _.
     rw hLe. unfold benv, ctx_env. rw (proj2 (Nat.ltb_lt _ _) hj).
-    refine (transpS (fun z => z ∈ _) (sym (node_branch Σ pre rest kn mdecl ci.(ci_ind) idecl k cdecl p.(puinst) v _ (pfst e) bs j hdecl hnotin hmind hidecl hnp hk (hlets k cdecl hk) hxv _)) _).
+    refine (transpS (fun z => z ∈ _) (sym (node_branch Σ pre rest kn mdecl ci.(ci_ind) idecl k cdecl p.(puinst) v _ _ (pfst e) bs j hdecl hnotin hmind hidecl hnp hk (hlets k cdecl hk) hxv _)) _).
     { rw (ctx_ass_len _ (hlets k cdecl hk)) hl0. reflexivity. }
     rw (rev_nth bs ∅ hjb) hl0. exact (hfld k cdecl bs j dcl hk hxc hdcl hdt1).
 Qed.

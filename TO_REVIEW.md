@@ -17297,3 +17297,40 @@ Changed statements.
 Limits. Nested blocks still need `sprop_elim_proofs`. `wf_ext accs_env` is
 not proved in the test, so the test shows the gate and the guard, not an
 end-to-end typing derivation.
+
+### Adaptation of the direct nested route after rebase
+
+The direct nested route (set-model runs 290 to 309) was written against the
+signatures before this change. Adaptations, all in `setmodel/theories`:
+
+- `Mutual/Instance/NestedListSem.v`:
+  - `benv` (definition): the branch environment passes the index values,
+    `g_branch g ci.(ci_ind) k p.(puinst) v (map (interp g v E) p.(pparams))
+    (map (interp g v E) p.(pindices)) x` with `E := scons x (ctx_env 1 [f] γ)`
+    (old: no `pindices` argument).
+  - `outer_case_agree`: the leaf hypothesis is stated at the same `g_branch`
+    with `(map (interp g v E) p.(pindices))` added. No new premise: the
+    premise `pred_noccur 1 p = true` already covered `pindices`.
+  - `genv_of_branch_app pre rest i k u v pv iv cv` and
+    `node_branch Σ pre rest kn mdecl ind idecl k cdecl u v pv iv x bs i`: one
+    more universally quantified `iv`, passed to `g_branch`.
+  - Proofs only: `in_cons`, the two uses of `node_branch`.
+- `Mutual/Instance/NestedGuardDirect.v`: proof of `shape_env_block_mono`
+  only (pattern for the new `shape_decl`).
+- `GateImplication.v` (the old plain disjunct no longer contains
+  `sprop_elim_proofsb`, the direct gate `nested_env_okcb` still asks it):
+  - new `plain_proofs_ok decls` (every block with `E.plain_blockb kn md = true`
+    has `sprop_elim_proofsb md = true`) and `plain_envb_plain_proofs_ok`;
+  - `plain_blockb_direct`: new premise `sprop_elim_proofsb md = true`;
+  - `mvp_env_okb_nested_env_okcb` and `mvp_env_okb_direct_okb_restricted`: new
+    premise `plain_proofs_ok decls` (resp. `plain_proofs_ok Σ.(declarations)`),
+    same conclusions;
+  - `plain_envb`: per block `E.plain_blockb kn md && sprop_elim_proofsb md`
+    (old: `E.plain_blockb kn md`); `plain_env_nested_env_okcb` and
+    `plain_env_direct_okb` keep their statements over this stronger boolean.
+- Unchanged: `ConsistencyDirect.v`, `NestedDirectConsistency.v`,
+  `NestedListGuardDirect.v`, `Guard/NestedListGuard.v`, `Core/ModelSpine.v`,
+  the tests `RoseSizeGuardTests.v` (its head matches have `pindices := []`
+  on index-free inductives, so the new guard requirement holds) and
+  `GateImplicationCounterexample.v`. `design/R309-gate-implication.md`
+  quotes the new forms.
