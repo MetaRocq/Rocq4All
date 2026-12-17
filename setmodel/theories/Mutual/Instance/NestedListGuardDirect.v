@@ -193,8 +193,71 @@ Qed.
     declared length ([hlu]), a witness of monotonicity of the outer block
     ([hwit]), the parameters of the match read the same in the block and in
     the environment ([hpars]) and list introduction ([hlintro]). *)
+(** * Run 306: the monotonicity data of a nested block
+
+    The direct route registers every block that is not plainly positive
+    by [nested_shape], which carries [ctor_mono_on] on the closed guard
+    [mono_sat] of the global constraints ([ModelBlocks.shape_decl]). *)
+Definition nested_blocks_mono (Σ : global_env) : Prop :=
+  forall pre kn mdecl rest, Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
+    ~ plain_positivity kn mdecl ->
+    Box (ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl
+      (mono_sat (global_constraints (mk_global_env Σ.(universes) rest Σ.(retroknowledge))))).
+
+(** No field of a list-shaped block has the type [L' u' [I pi pars]]. *)
+Lemma list_shape_field_ne Σ lst mdecl i idecl k cdecl j dcl lst' u' ind pi pars :
+  list_shapedb Σ lst = true -> lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl mdecl) ->
+  nth_error mdecl.(ind_bodies) i = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+  nth_error cdecl.(cstr_args) j = Some dcl -> dcl.(decl_type) = tInd lst' u' [tInd ind pi pars] -> False.
+Proof.
+  intros hsh hl hi hk hj ht. unfold list_shapedb in hsh. rw hl in hsh.
+  move/andP: hsh => [_ hsh].
+  destruct (ind_bodies mdecl) as [|b [|]] eqn:hbs; [discriminate| |discriminate].
+  try rw hbs in hi. destruct i as [|[]]; cbn in hi; try discriminate. injection hi as <-.
+  destruct (ind_ctors b) as [|cn [|cc [|]]] eqn:hcs; try discriminate. try rw hcs in hk.
+  move/andP: hsh => [/andP [/andP [/andP [/andP [_ _] hn0] _] hca] _].
+  destruct k as [|[|k]]; cbn in hk; [| |destruct k; discriminate]; injection hk as <-.
+  - destruct (cstr_args cn) eqn:ha; [try rw ha in hj; destruct j; discriminate|discriminate].
+  - unfold cons_argsb in hca. destruct (cstr_args cc) as [|dl [|da [|]]] eqn:ha; try discriminate. try rw ha in hj.
+    move/andP: hca => [hta htl].
+    destruct j as [|[|j]]; cbn in hj; [| |destruct j; discriminate]; injection hj as <-.
+    + rw ht in htl. discriminate.
+    + rw ht in hta. apply eqb_eq in hta. discriminate.
+Qed.
+
+(** A block with a field [L' u' [I pi pars]] on itself, [L'] list-shaped, is not plainly positive. *)
+Lemma nested_not_plain Σ kn mdecl lst i idecl k cdecl j dcl u' ind pi pars :
+  lookup_env Σ kn = Some (InductiveDecl mdecl) -> list_shapedb Σ lst = true ->
+  ind.(inductive_mind) = kn ->
+  nth_error mdecl.(ind_bodies) i = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+  nth_error cdecl.(cstr_args) j = Some dcl -> dcl.(decl_body) = None ->
+  dcl.(decl_type) = tInd lst u' [tInd ind pi pars] -> ~ plain_positivity kn mdecl.
+Proof.
+  intros hl hsh hkn hi hk hj hb ht [_ hp].
+  have h1 := proj1 (Forall_forall _ _) hp _ (nth_error_In _ _ hi).
+  have h2 := proj1 (Forall_forall _ _) h1 _ (nth_error_In _ _ hk).
+  have h3 := proj1 (Forall_forall _ _) h2 _ (nth_error_In _ _ hj).
+  destruct h3 as [_ h3]. have h4 := h3 hb. rw ht in h4. cbn in h4.
+  rw hkn eqb_refl in h4. cbn in h4.
+  move: h4. destruct (eqb_spec lst.(inductive_mind) kn) as [e|ne]; [intros _|intros h; rw andb_false_r in h; discriminate h].
+  rw -e in hl. exact (list_shape_field_ne Σ lst mdecl i idecl k cdecl j dcl lst u' ind pi pars hsh hl hi hk hj ht).
+Qed.
+
+(** The guard premise of [nested_fix_sol_leaves] from [nested_blocks_mono]. *)
+Lemma nested_block_guard (Σ : global_env) φ (hu : on_global_univs Σ.(universes)) (hbm : nested_blocks_mono Σ)
+    pre kn mdecl rest u :
+  Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest -> ~ plain_positivity kn mdecl ->
+  exists G, gclosed G /\ Box (ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl G) /\
+    forall v, satisfies v (global_ext_constraints (Σ, φ)) -> G (PCUICUnivSubstitutionConv.subst_instance_valuation u v).
+Proof.
+  intros hd hnp. exists (mono_sat (global_constraints (mk_global_env Σ.(universes) rest Σ.(retroknowledge)))).
+  split; [exact (mono_sat_closed _)|]. split; [exact (hbm _ _ _ _ hd hnp)|].
+  intros v hv. apply (proj2 (mono_sat_closed _)). apply satisfies_union in hv as [_ hv].
+  exact (mono_sat_of_univs _ _ hu hv).
+Qed.
+
 Theorem nested_list_semantics_nil {cf : checker_flags} (Σ : global_env) φ
-  (m : env_model Σ) (hpb : params_below Σ) Γ d na sT sP T P na' s1 s2 A B ci p brs lst pu'
+  (m : env_model Σ) (hpb : params_below Σ) (hu : on_global_univs Σ.(universes)) (hbm : nested_blocks_mono Σ) Γ d na sT sP T P na' s1 s2 A B ci p brs lst pu'
   (hn : nested_listb Σ [d] = true)
   (hp : @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ [d])
   (hty : d.(dtype) = tProd na sT sP T P)
@@ -206,10 +269,6 @@ Theorem nested_list_semantics_nil {cf : checker_flags} (Σ : global_env) φ
   (hL1 : forall br k (d' : def sort term) j na sL sQ L Q, nth_error brs k = Some br ->
      In (tFix [d'] 0, j) (leaves br.(bbody)) -> d'.(dtype) = tProd na sL sQ L Q -> L = tInd lst pu' [T])
   (hlu : leaf_univs (Σ, φ) brs)
-  (hwit : forall pre rest mdecl, Σ.(declarations) = pre ++ (ci.(ci_ind).(inductive_mind), InductiveDecl mdecl) :: rest ->
-     exists G, gclosed G /\
-       Box (ctor_mono_on (block_base (genv_of rest) ci.(ci_ind).(inductive_mind) mdecl) ci.(ci_ind).(inductive_mind) mdecl G) /\
-       forall v, satisfies v (global_ext_constraints (Σ, φ)) -> G (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v))
   (hpars : forall pre rest mdecl, Σ.(declarations) = pre ++ (ci.(ci_ind).(inductive_mind), InductiveDecl mdecl) :: rest ->
      forall v γ, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
      forall R, map (interp (gV (block_base (genv_of rest) ci.(ci_ind).(inductive_mind) mdecl) ci.(ci_ind).(inductive_mind) mdecl R)
@@ -227,7 +286,6 @@ Proof.
     as (_ & hcT & hcP & _ & hsP & hplain & hpr & hT & hbr & sQ & Q & hcod & hlv).
   destruct (nested_block_data Σ m _ hplain)
     as (pre & rest & mdecl & idecl & hdecl & hnotin & hlk & hidecl & hnp & hlets & hnpars & hfr).
-  destruct (hwit pre rest mdecl hdecl) as (G & hGc & [hmG] & hG).
   have hg0 := block_base_ok _ ci.(ci_ind).(inductive_mind) mdecl (genv_of_ok rest).
   have hpar := @block_hpar cf Σ.(universes) Σ.(retroknowledge) _ mdecl rest hfr (hpb pre _ mdecl rest hdecl).
   destruct (outer_first_leaf Σ d na sT sP T P na' s1 s2 A B ci p brs sQ Q hd hty hbd hcod)
@@ -241,6 +299,13 @@ Proof.
     hidecl hk0 hdcl0 ltac:(rw hdt0 hT; reflexivity) eq_refl.
   have hclo : closedn 0 (tInd lst pu' [tInd ci.(ci_ind) p.(puinst) p.(pparams)]) by (rw -hlst -hpu' -hT; exact hcl0).
   have hlsh : list_shapedb Σ lst = true by (rw -hlst; exact hls0).
+  have hdt : dcl0.(decl_type) = tInd lst pu' [tInd ci.(ci_ind) p.(puinst) p.(pparams)] by (rw hdt0 hlst hpu' hT; reflexivity).
+  have hb0 : dcl0.(decl_body) = None.
+  { have hl := hlets k0 cdecl0 hk0. unfold no_letsb in hl. move/forallb_forall: hl => hl.
+    move: (hl dcl0 (nth_error_In _ _ hdcl0)). destruct (decl_body dcl0); [discriminate|reflexivity]. }
+  have hnpl := nested_not_plain Σ _ mdecl lst _ idecl k0 cdecl0 j0 dcl0 pu' ci.(ci_ind) p.(puinst) p.(pparams)
+    hlk hlsh eq_refl hidecl hk0 hdcl0 hb0 hdt.
+  destruct (nested_block_guard Σ φ hu hbm pre _ mdecl rest p.(puinst) hdecl hnpl) as (G & hGc & [hmG] & hG).
   have hpu : forall ml, lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl ml) ->
       #|pu'| = #|abstract_instance ml.(ind_universes)|.
   { intros ml hml. destruct (hlu br0 k0 d0 j0 hbk0 hin0 ci' p' bn bc na3 s3 s4 A' B' hbd0) as (ml0 & hml0 & hlen).
