@@ -29,33 +29,18 @@ Record GuardFixCofixCorrect {cf : checker_flags} {gc : GuardChecker}
     (b : FixCoFix)
     (guard_predicate : global_env_ext -> context -> mfixpoint -> Prop) :=
 {
-  (* Reconstructing typing annotations preserves guard acceptance. The term
-     view retains saturation and computational syntax; the environment view
-     retains the declaration data inspected by recursive-block checks. *)
-  guard_term_reannotation_condition Σ Γ mfix out :
-    map skeleton_def mfix = map skeleton_def out ->
-    guard_predicate Σ Γ mfix -> guard_predicate Σ Γ out ;
-
-  guard_environment_reannotation_condition (Σ Σ' : global_env_ext) Γ mfix :
-    guard_annotation_lookup_agreement Σ.1 Σ'.1 ->
-    guard_predicate Σ Γ mfix -> guard_predicate Σ' Γ mfix ;
+  (** Raising declared types preserves acceptance and leaves bodies intact. *)
+  guard_raise_condition Σ Γ mfix mfix' :
+    raised_mfix mfix mfix' ->
+    guard_predicate Σ Γ mfix -> guard_predicate Σ Γ mfix' ;
 
   guard_eq_term_condition Σ Γ mfix mfix' idx :
     upto_names (tFixCoFix b mfix idx) (tFixCoFix b mfix' idx) ->
     guard_predicate Σ Γ mfix ->
     guard_predicate Σ Γ mfix' ;
 
-  (* Stability along LOOKUP AGREEMENT rather than along [extends].  A guard
-     condition reads the environment only to look declarations up, so it is
-     stable under any environment that answers those lookups the same way and
-     declares at least as much; every concrete checker satisfies that.  The
-     weaker relation is what the ARITIES environments satisfy, and a constructor's
-     type, its arguments and its indices are typed there, so weakening an
-     [on_global_decl] needs the law at this shape.  [extends] does not do: its
-     declaration component compares whole [lookup_globals] lists, and putting the
-     same declaration in front of both sides makes the target's list at that name
-     gain an entry. *)
-  guard_extends_condition (Σ Σ':global_env_ext) Γ mfix :
+  (** Preserve declaration lookups and allow the environment to be extended. *)
+  guard_extends_condition (Σ Σ' : global_env_ext) Γ mfix :
     lookup_agree Σ.1 Σ'.1 ->
     guard_predicate Σ Γ mfix ->
     guard_predicate Σ' Γ mfix ;
@@ -89,14 +74,6 @@ Record GuardFixCofixCorrect {cf : checker_flags} {gc : GuardChecker}
     guard_predicate Σ Γ mfix ->
     guard_predicate Σ Δ (rename_mfix mfix f) ;
 
-  (* Renaming global inductives along an injective [f]
-     ([PCUICInductiveRenaming.rename_inductives_agree]): the target
-     environment declares, at [f kn], the renamed block of every source block
-     [kn], possibly with appended bodies preserving its uniform prefix. *)
-  guard_rename_inductives_condition f (Σ Σ' : global_env) φ Γ mfix :
-    rename_inductives_agree f Σ Σ' ->
-    guard_predicate (Σ, φ) Γ mfix ->
-    guard_predicate (Σ', φ) (nested_map_context f Γ) (map (nested_map_def f) mfix) ;
 
 }.
 
@@ -119,16 +96,6 @@ Definition guard_correct_kind {cf : checker_flags} {gc : GuardChecker}
   end.
 
 (** Compatibility projections retain the interface used by the metatheory. *)
-Definition guard_term_reannotation {cf : checker_flags} {gc : GuardChecker}
-    {gcc : GuardCheckerCorrect} (b : FixCoFix) :=
-  @guard_term_reannotation_condition cf gc b (guard b) (guard_correct_kind b).
-Arguments guard_term_reannotation {cf gc gcc} b.
-
-Definition guard_environment_reannotation {cf : checker_flags} {gc : GuardChecker}
-    {gcc : GuardCheckerCorrect} (b : FixCoFix) :=
-  @guard_environment_reannotation_condition cf gc b (guard b) (guard_correct_kind b).
-Arguments guard_environment_reannotation {cf gc gcc} b.
-
 Definition guard_eq_term {cf : checker_flags} {gc : GuardChecker}
     {gcc : GuardCheckerCorrect} (b : FixCoFix) :=
   @guard_eq_term_condition cf gc b (guard b) (guard_correct_kind b).
@@ -164,11 +131,6 @@ Definition guard_rename {cf : checker_flags} {gc : GuardChecker}
   @guard_rename_condition cf gc b (guard b) (guard_correct_kind b) H pc.
 Arguments guard_rename {cf gc gcc H pc} b P Σ {wfΣ}.
 
-Definition guard_rename_inductives {cf : checker_flags} {gc : GuardChecker}
-    {gcc : GuardCheckerCorrect} (b : FixCoFix) :=
-  @guard_rename_inductives_condition cf gc b (guard b) (guard_correct_kind b).
-Arguments guard_rename_inductives {cf gc gcc} b.
-
 Definition fix_guard_eq_term `{checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} := guard_eq_term Fix.
 Definition fix_guard_subst_instance `{checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} := guard_subst_instance Fix.
 Definition fix_guard_complete `{checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} := guard_complete Fix.
@@ -188,8 +150,8 @@ Definition cofix_guard_rename `{checker_flags} {gc : GuardChecker} {gcc : GuardC
 (** ** Raised blocks (TO_REVIEW note 37)
 
     A raise lifts the type of a definition at its root and changes its
-    sort, which the skeleton erases, so a raised block of a guarded block is
-    guarded, and it has the same obligations ([guard_obligations_raise]). *)
+    sort. Acceptance follows from [guard_raise_condition]; the obligations
+    stay the same by [guard_obligations_raise]. *)
 Lemma up_def_skeleton s d : skeleton_def (up_def s d) = skeleton_def d.
 Proof. reflexivity. Qed.
 
@@ -204,7 +166,7 @@ Qed.
 Lemma guard_raise {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
     b (Σ : global_env_ext) Γ mfix mfix' :
   raised_mfix mfix mfix' -> guard b Σ Γ mfix -> guard b Σ Γ mfix'.
-Proof. intros h. apply guard_term_reannotation, raised_mfix_skeleton, h. Qed.
+Proof. exact (@guard_raise_condition cf gc b (guard b) (guard_correct_kind b) Σ Γ mfix mfix'). Qed.
 
 (** A raised block of a guarded block is guarded, and its obligations are
     typed when those of the block are. *)

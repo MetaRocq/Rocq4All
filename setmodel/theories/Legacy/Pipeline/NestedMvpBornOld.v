@@ -37,6 +37,11 @@ Section BornOld.
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf}.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Let univs := md.(ind_universes).
 Let Σ : global_env_ext := (Σ0, univs).
@@ -156,14 +161,14 @@ Theorem born_ctor_old_typed (wfΣt : wf Σt.1) ue (hue : mvp_ue_ok ue (global_ex
 Proof.
   have hbase : mvp_base_in D keys k = mvp_base_in D (mvp_bkeys T) k.
   { destruct hpre as [E ->]. symmetry. exact (mvp_base_in_app D keys E k (mvp_existsb_key_in k keys hold)). }
-  have hg := born_ctor_typed_gb (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
+  have hg := born_ctor_typed_gb (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
     hcpsa wfΣt ue hue hkey k cmd hico hcm hcons hargs hk hcl hall hctors hrfb hrs hro hlead hcix hbk hs2k hassum b0 bc j c hb hj.
   refine (nct_conv Σt wfΣt _ _ _ _ _ _ _ hg _ _ _ _ _).
   - cbn [snd mvp_copy_constructor_b]. apply ncv_rel_prepend, ncv_rel_mvp_fields. intros q t.
     exact (mvp_copy_field_b_old_conv wfΣt k.1.1 cmd k (kcT k) (List.rev c.(cstr_args)) q t hold hbase).
-  - rw (mvp_params_context md hpa). exact (mvp_params_wf_target Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0).
+  - rw (mvp_params_context md hpa). exact (mvp_params_wf_target (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0).
   - apply PCUICContextConversionTyp.conv_ctx_refl. rw (mvp_params_context md hpa).
-    exact (mvp_params_wf_target Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0).
+    exact (mvp_params_wf_target (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0).
 Qed.
 
 (** Every key of the table, old or new. *)
@@ -198,7 +203,7 @@ Proof.
   destruct (existsb (fun k0 => k == k0) keys) eqn:hold.
   - exact (born_ctor_old_typed wfΣt ue hue hkey hpre k cmd hico hcm hcons hargs hk hold hcl hall hctors hrfb hrs hro hlead
       hcix hbk hs2k hassum b0 bc j c hb hj).
-  - exact (born_ctor_typed (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI
+  - exact (born_ctor_typed (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI
       hblk hpa hidx hcps0 hcpsa wfΣt ue hue hkey k cmd hico hcm hcons hargs hk hold hcl hall hctors hrfb hrs hro hlead
       hcix hbk hs2k hassum b0 bc j c hb hj).
 Qed.

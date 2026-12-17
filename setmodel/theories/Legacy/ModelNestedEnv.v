@@ -1079,7 +1079,7 @@ Proof.
   intros Σ0 tg mt wfr acc IH hud fkn onI hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps hs2.
   have ftg : fresh_global tg rest := mvp_target_name_fresh rest kn.
   have ne : kn <> tg by (intros e; exact (mvp_target_name_neq rest kn (eq_sym e))).
-  destruct (mvp_compiled_target_environment_gen (gcc := structural_guard_checker_correct)
+  destruct (mvp_compiled_target_environment_gen (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct)
               univs retro rest kn tg md wfr acc hud fkn ftg ne onI hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps hs2)
     as [wft [onT [[hsup hpl] hsh]]].
   split; [exact wft|]. split; [|exact hsh].

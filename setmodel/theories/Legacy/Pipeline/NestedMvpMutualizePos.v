@@ -68,7 +68,7 @@ Proof.
   have ne : kn <> tg by (intros e; exact (mvp_target_name_neq d' kn (eq_sym e))).
   rw /mvp_mu_block /mvp_rho_of /mvp_env' /= (mvp_mu_step_nested _ _ kn md hnp) /= mvp_rho_hit.
   split; [reflexivity|].
-  exact (mvp_compiled_target_environment_gen (gcc := structural_guard_checker_correct) (pst := pst) (wd := true)
+  exact (mvp_compiled_target_environment_gen (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct) (pst := pst) (wd := true)
     univs retro d' kn tg md' wfr acc hud fkn ftg ne onI hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps hs2).
 Qed.
 

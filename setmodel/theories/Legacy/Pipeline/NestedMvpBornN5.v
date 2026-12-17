@@ -222,6 +222,11 @@ Context {orc : mvp_orc} {ft : mvp_ftab} {ft2 : mvp_ftab2} {hxf : mvp_hxf}.
 Section SoundAtlN5.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Local Abbreviation D := Σ0.(declarations).
 Let univs := md.(ind_universes).
@@ -259,13 +264,18 @@ Lemma copy_subslet_tgt_atl_n5 (wfΣt : wf (arities_env (Σ0, md.(ind_universes))
     (md.(ind_params) ,,, nested_binders_context kc) (List.rev k.2) cmd.(ind_params)@[k.1.2].
 Proof.
   have hargs := mvp_container_capb_atl_n5_args sb D kn target md T ue k cmd mt0 kc hatl.
-  eapply (copy_subslet_tgt_n5 (orc := orc) (hxf := hxf)); eassumption.
+  eapply (copy_subslet_tgt_n5 (guard_transport_all := guard_transport_all) (orc := orc) (hxf := hxf)); eassumption.
 Qed.
 End SoundAtlN5.
 
 Section SoundAtlN6.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Local Abbreviation D := Σ0.(declarations).
 Let univs := md.(ind_universes).
@@ -304,7 +314,7 @@ Lemma copy_subslet_tgt_atl_n6 (wfΣt : wf (arities_env (Σ0, md.(ind_universes))
 Proof.
   have hargs := mvp_container_capb_atl_n6_args sb D kn target md T ue k cmd mt0 kc hatl.
   have hidxa := mvp_indexed_capb_asmb _ _ _ _ hidx.
-  eapply (copy_subslet_tgt_n6 (orc := orc) (hxf := hxf)); eassumption.
+  eapply (copy_subslet_tgt_n6 (guard_transport_all := guard_transport_all) (orc := orc) (hxf := hxf)); eassumption.
 Qed.
 End SoundAtlN6.
 End WithOrcS.

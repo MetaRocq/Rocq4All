@@ -103,6 +103,11 @@ End FinalChecksU2.
 Section BodiesFinalU2.
 Context {orc : mvp_orc} {hxf : mvp_hxf} {ft : mvp_ftab} {ft2 : mvp_ftab2} {cf : checker_flags}
   {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Let univs := md.(ind_universes).
 Let Σ : global_env_ext := (Σ0, univs).
@@ -204,7 +209,7 @@ Proof.
   { rw /b /mvp_bshare_bixk_n3. cbn [bsh_sh]. by rw mvp_share_origs. }
   have hty := mvp_born_tyck_allb_at sb D target md _ b k cmd bc c htyall hk hcm hbI hcI.
   cbv zeta in hty. rw emt eo in hty.
-  pose proof (born_ctor_typed_n15_x (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
+  pose proof (born_ctor_typed_n15_x (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
     (hup := hup) (hpxs := hpxs) (cvx := mvp_copy_cv10 D) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0)
     (lic := lic10) (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
     (hlic_of := mvp_lic_le_p _ _ (mvp_cvy_le_cvy10 D))
@@ -216,7 +221,7 @@ Proof.
     (mvp_copy_indices_xb_or D _ ua k cmd hix) hs2k hassum hrec hbk b0 bc j c hb hj hF hlg hn2
     (fun Ξ1 d Ξ2 v eA hfb => mvp_born_tyck_c_spec Σ0 kn target md cps k cmd _ _ _ _ _ _ _ _ _ hL _ _ hty Ξ1 d Ξ2 v eA hfb)) as hct.
   split; [exact hct|].
-  exact (born_ctor_idx_n15_l (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
+  exact (born_ctor_idx_n15_l (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
     (hup := hup) (hpxs := hpxs) (cvx := mvp_copy_cv10 D) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0)
     (lic := lic10) (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
     (lsc := lsc10)
@@ -278,7 +283,7 @@ Proof.
   destruct (lt_dec r o) as [lt|ge].
   - rw nth_error_app_lt // in hr. rw /mvp_originals nth_error_map in hr.
     destruct (nth_error md.(ind_bodies) r) as [bo|] eqn:hb; [|discriminate]. injection hr as <-.
-    exact (mvp_born_final_original_body_check (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) wfp acc
+    exact (mvp_born_final_original_body_check (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) wfp acc
       hud fkn ftg ne onI hsrc hblk hpa hidx hue hok hord hsorts hccl hcaps hdeps hokk hcps0b r bo hb).
   - rw nth_error_app_ge in hr; [lia|].
     destruct (mvp_copies_T_bixk_n2_in_inv sb D kn target md ik keys T _ _ hnd hr) as (k & cmd & b0 & bc & [hin hc hb er ev]).

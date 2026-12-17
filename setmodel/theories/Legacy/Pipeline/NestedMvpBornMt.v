@@ -54,6 +54,11 @@ Section BornMt.
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf}.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Let univs := md.(ind_universes).
 Let Σ : global_env_ext := (Σ0, univs).
@@ -104,7 +109,7 @@ Local Abbreviation born_gb_view k cmd c :=
 
 Lemma born_params_wf_mt : wf_local Σt (nested_binders_context (mvp_params md)).
 Proof.
-  rw (mvp_params_context md hpa). exact (mvp_params_wf_target Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0).
+  rw (mvp_params_context md hpa). exact (mvp_params_wf_target (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0).
 Qed.
 
 Theorem born_ctor_typed_mt (wfΣt : wf Σt.1)
@@ -157,7 +162,7 @@ Proof.
     have := alli_nth_spec _ _ _ _ _ hred hd. rw /mvp_born_redb hfx hn. intros h. exact (eqb_eq _ _ h). }
   cbn [snd mvp_copy_constructor_b].
   rw (mvp_fields_ext_types _ _ _ A _ 0 ety hfe).
-  exact (born_ctor_typed_gb_mt (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
+  exact (born_ctor_typed_gb_mt (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
     wfΣt mtb hmtb ue hue hkey k cmd hico hcm hcons hargs hk hcl hall hctors hrfb hrs hro hlead hcix hbk
     hs2k hassum b0 bc j c hb hj).
 Qed.
@@ -197,14 +202,14 @@ Theorem born_ctor_old_typed_mt (wfΣt : wf Σt.1)
 Proof.
   have hbase : mvp_base_in D keys k = mvp_base_in D (mvp_bkeys T) k.
   { destruct hpre as [E ->]. symmetry. exact (mvp_base_in_app D keys E k (mvp_existsb_key_in k keys hold)). }
-  have hg := born_ctor_typed_gb_mt (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
+  have hg := born_ctor_typed_gb_mt (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
     wfΣt mtb hmtb ue hue hkey k cmd hico hcm hcons hargs hk hcl hall hctors hrfb hrs hro hlead hcix hbk hs2k hassum b0 bc j c hb hj.
   refine (nct_conv Σt wfΣt _ _ _ _ _ _ _ hg _ _ _ _ _).
   - cbn [snd mvp_copy_constructor_b]. apply ncv_rel_prepend, ncv_rel_mvp_fields. intros q t.
     exact (mvp_copy_field_b_old_conv Σ0 kn target md ik keys T wfΣt k.1.1 cmd k (kcT k) (List.rev c.(cstr_args)) q t hold hbase).
-  - rw (mvp_params_context md hpa). exact (mvp_params_wf_target Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0).
+  - rw (mvp_params_context md hpa). exact (mvp_params_wf_target (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0).
   - apply PCUICContextConversionTyp.conv_ctx_refl. rw (mvp_params_context md hpa).
-    exact (mvp_params_wf_target Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0).
+    exact (mvp_params_wf_target (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0).
 Qed.
 
 Theorem born_ctor_any_typed_mt (wfΣt : wf Σt.1)
@@ -276,7 +281,7 @@ Theorem born_ctor_idx_gb_mt (wfΣt : wf Σt.1)
   mvp_ncc_idx Σt target uabs o (nested_binders_context (mvp_params md)) #|mvp_params md|
     (born_gb_view k cmd c) (nested_binders_context (kcT k ++ mvp_copy_indices k bc)).
 Proof.
-  have hnct := born_ctor_typed_gb_mt (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
+  have hnct := born_ctor_typed_gb_mt (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
     wfΣt mtb hmtb ue hue hkey k cmd hico hcm hcons hargs hk hcl hall hctors hrfb hrs hro hlead hcix hbk hs2k hassum b0 bc j c hb hj.
   have hbI := nth_error_In _ _ hb. have hcI := nth_error_In _ _ hj.
   have hck : mvp_born_leadb_x lic lsc D target md T k.1.1 cmd k (kcT k) (List.rev c.(cstr_args)) bc c &&
@@ -309,7 +314,7 @@ Proof.
           hbl. exact h2.
     - have -> : Nat.min gs gb = gs by lia.
       exact (snd (copy_slead_instb Σ0 target md ue k cmd (kcT k) mtb hlead hbk hs2k bc c hbI hcI)). }
-  exact (copy_ncc_indices_gen Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue
+  exact (copy_ncc_indices_gen (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hcps0 ue hue
     k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, (eq_refl, eq_refl))) hargs (mvp_base_in D (mvp_bkeys T) k) (mvp_view_ccK D md (mvp_bkeys T))
     (mvp_view_ccK_target Σ0 kn target md (mvp_bkeys T))
     wfΣt hcix hassum b0 bc j c hb hj (Nat.min gs gb) fb (Nat.le_min_l _ _) hfbn hlr hnct).
@@ -351,7 +356,7 @@ Proof.
   destruct (existsb (fun k0 => k == k0) keys) eqn:hold.
   - have hbase : mvp_base_in D keys k = mvp_base_in D (mvp_bkeys T) k.
     { destruct hpre as [E ->]. symmetry. exact (mvp_base_in_app D keys E k (mvp_existsb_key_in k keys hold)). }
-    have hnct := born_ctor_typed_gb_mt (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
+    have hnct := born_ctor_typed_gb_mt (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs) (hcvx := hcvx) (hlic := hlic) (hlic_of := hlic_of) (hlsc := hlsc) (hlsc_of := hlsc_of) Σ0 kn target md ik keys T wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0
       wfΣt mtb hmtb ue hue hkey k cmd hico hcm hcons hargs hk hcl hall hctors hrfb hrs hro hlead hcix hbk hs2k hassum b0 bc j c hb hj.
     refine (mvp_ncc_idx_conv Σt wfΣt target uabs o _ _ _ _ _ _ (mvp_nct_wf Σt target uabs o _ _ _ _ hnct born_params_wf_mt) hg).
     cbn [snd mvp_copy_constructor_b]. apply ncv_rel_prepend, ncv_rel_mvp_fields. intros q t.
@@ -437,10 +442,15 @@ Section Consumers10Mt.
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf}.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf} (wfΣ0 : wf Σ0).
 
 Definition born_ctor_idx_any_lv10_mt kn target md ik keys T :=
-  born_ctor_idx_any_mt (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
+  born_ctor_idx_any_mt (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
     (cvx := mvp_copy_cv9 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv9 Σ0 wfΣ0)
     (lic := mvp_lic_p (mvp_copy_cvy9 Σ0.(declarations)) Σ0.(declarations))
     (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy9 Σ0 wfΣ0))
@@ -449,7 +459,7 @@ Definition born_ctor_idx_any_lv10_mt kn target md ik keys T :=
     (hlsc := mvp_lsc_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy9 Σ0 wfΣ0))
     (hlsc_of := mvp_lsc_le_p _ _) Σ0 kn target md ik keys T wfΣ0.
 Definition born_ctor_typed_lv10_mt kn target md ik keys T :=
-  born_ctor_typed_mt (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
+  born_ctor_typed_mt (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
     (cvx := mvp_copy_cv9 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv9 Σ0 wfΣ0)
     (lic := mvp_lic_p (mvp_copy_cvy9 Σ0.(declarations)) Σ0.(declarations))
     (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy9 Σ0 wfΣ0))
@@ -458,7 +468,7 @@ Definition born_ctor_typed_lv10_mt kn target md ik keys T :=
     (hlsc := mvp_lsc_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy9 Σ0 wfΣ0))
     (hlsc_of := mvp_lsc_le_p _ _) Σ0 kn target md ik keys T wfΣ0.
 Definition born_ctor_any_typed_lv10_mt kn target md ik keys T :=
-  born_ctor_any_typed_mt (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
+  born_ctor_any_typed_mt (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
     (cvx := mvp_copy_cv9 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv9 Σ0 wfΣ0)
     (lic := mvp_lic_p (mvp_copy_cvy9 Σ0.(declarations)) Σ0.(declarations))
     (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy9 Σ0 wfΣ0))

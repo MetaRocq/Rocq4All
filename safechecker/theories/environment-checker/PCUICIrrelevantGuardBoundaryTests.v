@@ -36,9 +36,12 @@ Proof.
  all:try assumption.
  all:try reflexivity.
  all:try solve [constructor].
- all:try match goal with same:map skeleton_def _=map skeleton_def _|-_=>
-   apply(f_equal guard_relevances)in same;unfold guard_relevances in same;rw !map_map in same;
-   change(guard_relevances mfix=guard_relevances out)in same;now rw -same end.
+ all:try solve [match goal with raised : raised_mfix ?m ?m' |- _ =>
+   have same := raised_mfix_skeleton m m' raised;
+   apply (f_equal guard_relevances) in same;
+   unfold guard_relevances in same; rw !map_map in same;
+   change (guard_relevances m = guard_relevances m') in same;
+   now rw -same end].
  all:try solve [rw -(guard_relevances_names Fix mfix mfix' idx X);assumption | rw -(guard_relevances_names CoFix mfix mfix' idx X);assumption].
  all:unfold guard_relevances,subst_instance_mfix,inst_mfix,rename_mfix;rw map_map;assumption.
 Qed.

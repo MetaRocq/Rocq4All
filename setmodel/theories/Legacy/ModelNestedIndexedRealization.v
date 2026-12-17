@@ -61,7 +61,7 @@ Proof.
   move: hck => /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [hsrc hblk] hpa] hfo] hcv] hord] hsorts] hcopy] hdeps] hidx].
   have ftg : fresh_global tg rest := mvp_target_name_fresh rest kn.
   have ne : kn <> tg by (intros e; exact (mvp_target_name_neq rest kn (eq_sym e))).
-  destruct (mvp_compiled_target_environment (gcc := structural_guard_checker_correct)
+  destruct (mvp_compiled_target_environment (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct)
               univs retro rest kn tg md wfr hud fkn ftg ne onI hsrc hblk hpa (mvp_indexed_capb_of_okb _ _ _ _ hidx) hfo hcv (mvp_order_capb_of_closed _ _ _ _ hcopy hord) hsorts (mvp_copy_okb_capb _ _ _ _ hcx hcopy hdeps) hdeps (mvp_s2_keys_okb_off _ _ _ _ hsw))
     as [wft [onT [[hsup hpl] _]]].
   split; [exact wft|].
