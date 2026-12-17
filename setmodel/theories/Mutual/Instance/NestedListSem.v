@@ -1007,6 +1007,43 @@ Proof.
     (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ _ γ hcQ) h)).
 Qed.
 
+Lemma inner_cons_ok_at {cf : checker_flags} (Σ : global_env_ext) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (T P : term) (sT sP : sort) (F : nat) (d : def sort term)
+  (hd : inner_okb Σ T F d = true)
+  (na : aname) (sL sQ : sort) (L Q : term) (hty : d.(dtype) = tProd na sL sQ L Q)
+  (na' : aname) (s1 s2 : sort) (A B : term) (ci : case_info) (p : predicate term) (bn bc : branch term)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc]))
+  (hob : forall ob, In ob (inner_obligations T P sT sP F d) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (γ0 : nat -> ZFSet) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ0 Γ)
+  (hcT : closedn 0 T) (hcP : closedn 0 P)
+  :
+  forall a l y, a ∈ in_T Σ v γ T -> app (γ F) a ∈ interp (genv_of Σ.(declarations)) v γ P -> spine l ∈ in_L Σ v γ L ->
+     y ∈ interp (genv_of Σ.(declarations)) v γ Q ->
+     in_step Σ v γ F bc a (spine l) y ∈ interp (genv_of Σ.(declarations)) v γ Q.
+Proof.
+  destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (hcL & hcQ & hsQ & _).
+  intros a l y ha hFa hl hy.
+  assert (hin : In (mk_fix_obligation [ob_bind sL L; ob_bind sT T; ob_bind sQ Q; ob_bind sP P]
+       (rename (cons_ren F) (cons_body F bc.(bbody))) Q sQ) (inner_obligations T P sT sP F d)).
+  { unfold inner_obligations. rw hty hbd. right. left. reflexivity. }
+  pose (E := ctx_env 4 [spine l; a; y; app (γ F) a] γ0).
+  assert (hs : sat_ass (genv_of Σ.(declarations)) v E [ob_bind sL L; ob_bind sT T; ob_bind sQ Q; ob_bind sP P]).
+  { cbn [sat_ass ob_bind vass decl_body decl_type].
+    split; [split; [split; [split|]|]|].
+    - constructor.
+    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcP) hFa).
+    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcQ) hy).
+    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcT) ha).
+    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcL) hl). }
+  have h := obligation_at Σ (genv_of Σ.(declarations)) Γ Tt _ (hob _ hin) v γ0 hv hΓ
+    [spine l; a; y; app (γ F) a] eq_refl E (fun i => eqS_refl _) hs.
+  cbn [ob_sort ob_term ob_type] in h. rw hsQ in h.
+  exact (transpS (fun z => z ∈ _) (cons_term_local _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd _ γ0 γ)
+    (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ E γ hcQ) h)).
+Qed.
+
 Lemma inner_cons_ok {cf : checker_flags} (Σ : global_env_ext) (Tt : context -> term -> term -> Type) (Γ : context)
   (v : valuation) (γ : nat -> ZFSet) (T P : term) (sT sP : sort) (F : nat) (d : def sort term)
   (hd : inner_okb Σ T F d = true)
@@ -1022,26 +1059,9 @@ Lemma inner_cons_ok {cf : checker_flags} (Σ : global_env_ext) (Tt : context -> 
      y ∈ interp (genv_of Σ.(declarations)) v γ Q ->
      in_step Σ v γ F bc a (spine l) y ∈ interp (genv_of Σ.(declarations)) v γ Q.
 Proof.
-  destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
-    as (hcL & hcQ & hsQ & _).
   intros a l y ha _ hl hy.
-  assert (hin : In (mk_fix_obligation [ob_bind sL L; ob_bind sT T; ob_bind sQ Q; ob_bind sP P]
-       (rename (cons_ren F) (cons_body F bc.(bbody))) Q sQ) (inner_obligations T P sT sP F d)).
-  { unfold inner_obligations. rw hty hbd. right. left. reflexivity. }
-  pose (E := ctx_env 4 [spine l; a; y; app (γ F) a] γ0).
-  assert (hs : sat_ass (genv_of Σ.(declarations)) v E [ob_bind sL L; ob_bind sT T; ob_bind sQ Q; ob_bind sP P]).
-  { cbn [sat_ass ob_bind vass decl_body decl_type].
-    split; [split; [split; [split|]|]|].
-    - constructor.
-    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcP) (hF a ha)).
-    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcQ) hy).
-    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcT) ha).
-    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcL) hl). }
-  have h := obligation_at Σ (genv_of Σ.(declarations)) Γ Tt _ (hob _ hin) v γ0 hv hΓ
-    [spine l; a; y; app (γ F) a] eq_refl E (fun i => eqS_refl _) hs.
-  cbn [ob_sort ob_term ob_type] in h. rw hsQ in h.
-  exact (transpS (fun z => z ∈ _) (cons_term_local _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd _ γ0 γ)
-    (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ E γ hcQ) h)).
+  exact (inner_cons_ok_at Σ Tt Γ v γ T P sT sP F d hd na sL sQ L Q hty na' s1 s2 A B ci p bn bc hbd hob hv γ0 hΓ hcT hcP
+    a l y ha (hF a ha) hl hy).
 Qed.
 
 
@@ -1290,6 +1310,58 @@ Proof.
     have ha' := transpS (fun z => a ∈ z) (interp_closed0 _ _ _ _ γ hcT) ha.
     exact (transpS (fun z => _ ∈ z) (sym (interp_closed0 _ _ _ _ γ hcP)) (hF a ha')).
   - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcL) (hj _ _ _ _ _ hty)).
+Qed.
+
+(** Run 303 (E2): a leaf value is typed and determined by the values of [f] on the spine of its field. *)
+Lemma lval_local {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type)
+  (Γ : context) (v : valuation) (γ0 E E' : nat -> ZFSet) (T P : term) (sT sP : sort) (F : nat) (d : def sort term)
+  (hd : inner_okb Σ T F d = true)
+  (na : aname) (sL sQ : sort) (L Q : term) (hty : d.(dtype) = tProd na sL sQ L Q)
+  (na' : aname) (s1 s2 : sort) (A B : term) (ci : case_info) (p : predicate term) (bn bc : branch term)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc]))
+  (mdecl : mutual_inductive_body)
+  (hl : lookup_env Σ ci.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl))
+  (hu : #|p.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hob : forall ob, In ob (inner_obligations T P sT sP F d) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ0 Γ)
+  (hcT : closedn 0 T) (hcP : closedn 0 P) (j : nat) (l : list ZFSet)
+  (hj : E j ≡ spine l) (hj' : E' j ≡ spine l) (hlL : spine l ∈ in_L Σ v E L)
+  (hall : all_in (fun a => a ∈ in_T Σ v E T ∧ (app (E F) a ∈ interp (genv_of Σ.(declarations)) v E P ∧
+                                                app (E F) a ≡ app (E' F) a)) l) :
+  lval (genv_of Σ.(declarations)) v E F (tFix [d] 0) j ∈ interp (genv_of Σ.(declarations)) v E Q ∧
+  lval (genv_of Σ.(declarations)) v E F (tFix [d] 0) j ≡ lval (genv_of Σ.(declarations)) v E' F (tFix [d] 0) j.
+Proof.
+  destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (hcL & hcQ & hsQ & hs2 & hps & hA & hLe & hsh & hbn0 & hcbn & _).
+  assert (key : forall l, spine l ∈ in_L Σ v E L ->
+    all_in (fun a => a ∈ in_T Σ v E T ∧ (app (E F) a ∈ interp (genv_of Σ.(declarations)) v E P ∧
+                                         app (E F) a ≡ app (E' F) a)) l ->
+    lrun (in_base Σ v E bn) (in_step Σ v E F bc) l ∈ interp (genv_of Σ.(declarations)) v E Q ∧
+    lrun (in_base Σ v E bn) (in_step Σ v E F bc) l ≡ lrun (in_base Σ v E' bn) (in_step Σ v E' F bc) l).
+  { induction l0 as [|a l0 IH]; intros hL hA0; cbn [lrun].
+    - split.
+      + exact (inner_nil_ok Σ Tt Γ v E T P sT sP F d hd na sL sQ L Q hty na' s1 s2 A B ci p bn bc hbd hob hv γ0 hΓ).
+      + exact (interp_closed0 _ _ _ E E' hcbn).
+    - destruct hA0 as [[ha [hFa heq]] hA0].
+      assert (hL' : spine l0 ∈ in_L Σ v E L).
+      { unfold in_L in hL |- *. rw hLe in hL |- *.
+        exact (list_model_tail Σ m ci.(ci_ind) mdecl p.(puinst) v _ a (spine l0) hsh hl hu hL). }
+      destruct (IH hL' hA0) as [hy hyy].
+      split.
+      + exact (inner_cons_ok_at Σ Tt Γ v E T P sT sP F d hd na sL sQ L Q hty na' s1 s2 A B ci p bn bc hbd hob hv γ0 hΓ
+          hcT hcP a l0 _ ha hFa hL' hy).
+      + unfold in_step.
+        refine (trans (cons_term_local _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd _ E E') _).
+        exact (fequal2 (fun y z => interp (genv_of Σ.(declarations)) v (ctx_env 4 [spine l0; a; y; z] E')
+                 (rename (cons_ren F) (cons_body F bc.(bbody)))) hyy heq). }
+  unfold lval. rw hbd. cbv beta iota.
+  destruct (key l hlL hall) as [k1 k2].
+  have e1 := trans (fequal (lfold (in_base Σ v E bn) (in_step Σ v E F bc)) hj) (lfold_spine _ _ l).
+  have e2 := trans (fequal (lfold (in_base Σ v E' bn) (in_step Σ v E' F bc)) hj') (lfold_spine _ _ l).
+  split.
+  - exact (transpS (fun z => z ∈ _) (sym e1) k1).
+  - exact (trans e1 (trans k2 (sym e2))).
 Qed.
 
 End NestedListSemCore.
