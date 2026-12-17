@@ -1791,4 +1791,227 @@ Proof.
     exact (mkAndS haT (mkAndS (transpS (fun z => _ ∈ z) (hcl _) hb) heq)).
 Qed.
 
+
+(** * Existence and uniqueness for the outer fixpoint (run 304, group F3) *)
+
+Lemma node_len {cf : checker_flags} Σ pre rest kn mdecl
+    (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
+    (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
+    (hpar : forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w
+              (gV (block_base (genv_of rest) kn mdecl) kn mdecl R') w (ptel mdecl))
+    (G : valuation -> Prop) (hGc : gclosed G) (hmG : ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl G)
+    ind idecl u v args k cdecl bs :
+  Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
+  ~ In kn (map fst pre) ->
+  ind.(inductive_mind) = kn -> block_noocc kn mdecl = false ->
+  nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  G (PCUICUnivSubstitutionConv.subst_instance_valuation u v) ->
+  Sort.is_propositional idecl.(ind_sort) = false ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true ->
+  ctor_val idecl k bs ∈ (genv_of Σ.(declarations)).(g_ind) ind u v args ->
+  #|bs| = #|cdecl.(cstr_args)|.
+Proof.
+  intros hd hn hm hb hi hG hnp hk hlet hx.
+  assert (hb' : if Nat.eqb #|bs| #|cstr_args cdecl| then TrueS else FalseS).
+  { destruct (node_inv Σ pre rest kn mdecl hg0 hnpars hpar G hGc hmG ind idecl u v args _ hd hn hm hb hi hG hx)
+      as [k' [bs' [heq hl]]].
+    destruct (ctor_val_inj_all idecl k k' bs bs' hnp heq) as [hkk [hbs]]. destruct hkk.
+    rw hk in hl. rw (ctx_ass_len _ hlet) in hl.
+    have hl' := transpS (fun z => #|z| ≡ #|cstr_args cdecl|) (sym hbs) hl.
+    exact (transpS (fun z => if Nat.eqb #|bs| z then TrueS else FalseS) hl' ltac:(cbv beta; rw Nat.eqb_refl; constructor)). }
+  destruct (Nat.eqb_spec #|bs| #|cstr_args cdecl|) as [e|_]; [exact e|destruct hb'].
+Qed.
+Lemma Hout_agree_all {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q
+  pre rest kn mdecl idecl lst pu'
+  (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
+  (hcod : brs_codom brs = Some (sQ, Q))
+  (hobs : forall ob, In ob (nested_obligations [d]) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
+  (hlu : forall (d' : def sort term) ci' p' (bn bc : branch term) na' s1 s2 A B,
+     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
+     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
+       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hdecl : Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest)
+  (hnotin : ~ In kn (map fst pre))
+  (hlk : lookup_env Σ kn = Some (InductiveDecl mdecl))
+  (hmind : ci.(ci_ind).(inductive_mind) = kn)
+  (hidecl : nth_error mdecl.(ind_bodies) ci.(ci_ind).(inductive_ind) = Some idecl)
+  (hnp : Sort.is_propositional idecl.(ind_sort) = false)
+  (hlets : forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true)
+  (hbrs : forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> exists br, nth_error brs k = Some br)
+  (hL1 : forall br k (d' : def sort term) j na sL sQ L Q, nth_error brs k = Some br ->
+     In (tFix [d'] 0, j) (leaves br.(bbody)) -> d'.(dtype) = tProd na sL sQ L Q -> L = tInd lst pu' [T])
+  (hlen : forall k cdecl bs, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     ctor_val idecl k bs ∈ interp (genv_of Σ.(declarations)) v γ T -> #|bs| = #|cdecl.(cstr_args)|)
+  (hfld : forall k cdecl bs j dcl, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     ctor_val idecl k bs ∈ interp (genv_of Σ.(declarations)) v γ T ->
+     nth_error cdecl.(cstr_args) j = Some dcl -> dcl.(decl_type) = tInd lst pu' [T] ->
+     nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈ interp (genv_of Σ.(declarations)) v γ (tInd lst pu' [T]))
+  (hnode : forall x, x ∈ interp (genv_of Σ.(declarations)) v γ T ->
+     exS nat (fun k => exS (list ZFSet) (fun bs => x ≡ ctor_val idecl k bs ∧
+       match nth_error idecl.(ind_ctors) k with Some _ => TrueS | None => FalseS end))) :
+  forall r, (forall t, fnodes (genv_of Σ.(declarations)) v γ [d] (fun _ => 1) t ->
+                r t ∈ fconcl (genv_of Σ.(declarations)) v γ [d] (fun _ => 1) t) ->
+  forall t, fnodes (genv_of Σ.(declarations)) v γ [d] (fun _ => 1) t ->
+  Hout (genv_of Σ.(declarations)) v γ d ci p brs t r
+  ≡ fstep (genv_of Σ.(declarations)) v γ [d] (fun _ => 1) (fun _ => tCase ci p (tRel 0) brs) t r.
+Proof.
+  destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (_ & hcT & hcP & _ & hsP & _ & hp & hT & hbr & sQ0 & Q0 & hcod0 & hlo).
+  rw hcod in hcod0. injection hcod0 as <- <-.
+  intros r hr [n e] hDe.
+  destruct n as [|n]; [|unfold fnodes in hDe; cbn in hDe; destruct hDe].
+  set g := genv_of Σ.(declarations).
+  assert (hcl : forall e', fconcl g v γ [d] (fun _ => 1) (0, e') ≡ interp g v γ P).
+  { intros e'. unfold fconcl, fdty. cbn [fst nth_error]. rw hty. cbn [dconcln tenvn].
+    exact (interp_closed0 _ _ _ _ _ hcP). }
+  assert (hD : forall a, a ∈ interp g v γ T -> fnodes g v γ [d] (fun _ => 1) (0, ⟨ a ; ∅ ⟩)).
+  { intros a ha. apply fnodes_intro; [cbn; lia|]. unfold fdty. cbn [nth_error]. rw hty.
+    exact (pair_in_dsetn g v 0 na sT sP T P γ a ∅ hsP ha empty_in_oneS). }
+  assert (hxT : pfst e ∈ interp g v γ T).
+  { destruct (fnodes_inv _ _ _ _ _ _ hDe) as [_ [he]].
+    unfold fdty in he. cbn [fst snd nth_error] in he. rw hty in he.
+    destruct (in_dsetn_prod g v 0 na sT sP T P γ e hsP) as [h1 _].
+    destruct (h1 he) as [a [ha [e' [_ heq]]]].
+    exact (transpS (fun z => z ∈ _) (sym (trans (fequal pfst heq) (pfst_pair _ _))) ha). }
+  destruct (hnode _ hxT) as [k [bs [hxv hkk]]].
+  destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk; [|destruct hkk].
+  destruct (hbrs k cdecl hk) as [br hbk].
+  have hg := ctor_val_guard idecl k bs (pfst e) hnp hxv.
+  have hs := fun vals => case_sel_at2 (pfst e) k vals hg.
+  have hxc : ctor_val idecl k bs ∈ interp g v γ T := transpS (fun z => z ∈ _) hxv hxT.
+  have hl0 := hlen k cdecl bs hk hxc.
+  have hb := hbr br (nth_error_In _ _ hbk).
+  destruct (leaves (bbody br)) as [|[u j] ls] eqn:hl.
+  { exact (Hout_agree_nil g v γ Σ T d ci p brs br k e r hp hbk hb hg hl). }
+  have hin : In (u, j) (leaves br.(bbody)) by rw hl; left; reflexivity.
+  destruct (leaves_fix _ _ _ hin) as [d' ->].
+  destruct (branch_okb_leaf _ _ _ _ _ _ _ hb hin) as [hd' hj].
+  destruct (inner_okb_shape _ _ _ _ hd') as (na1 & sL & sQ1 & L & Q1 & na2 & s3 & s4 & A' & B' & ci' & p' & bn & bc & hty' & _).
+  have hLe := hL1 br k d' j na1 sL sQ1 L Q1 hbk hin hty'.
+  destruct (leaves_okb_inv _ _ _ _ _ _ _ _ _ (brs_leaves_okb_nth _ _ _ _ _ _ _ _ hlo hbk) hl) as (hall & _ & args & dcl & hargs & hdcl & hdt).
+  assert (hargs' : args = cstr_args cdecl).
+  { unfold ctor_args_of in hargs. rw hmind hlk hidecl hk in hargs. cbn in hargs. injection hargs as <-. reflexivity. }
+  subst args.
+  cbn [fix_dom] in hdt. rw hty' in hdt.
+  assert (hdt1 : dcl.(decl_type) = tInd lst pu' [T]) by (rw hdt; exact hLe).
+  have hjb : j < #|bs| by rw hl0; apply nth_error_Some; rw hdcl; discriminate.
+  have hob : forall ob, In ob (inner_obligations T P sT sP (S #|bcontext br|) d') ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ g)) Γ ob :=
+    fun ob h => hobs ob (nested_obligations_inner d na sT sP T P na' s1 s2 A B ci p brs br d' j hty hbd
+                           (nth_error_In _ _ hbk) hin ob h).
+  refine (Hout_agree_cons Σ m Tt Γ v γ γ d T P sT sP ci p brs br k d' j ls e r hp hbk hb hg hs hl hall hob hv hΓ hcT hcP (hlu d') _ _).
+  - intros a ha. rw hty.
+    refine (transpS (fun z => z ∈ _) (sym (app_curn1 g v γ na sT sP T P _ a hsP ha)) _).
+    exact (transpS (fun z => _ ∈ z) (hcl _) (hr _ (hD a ha))).
+  - intros na0 sL0 sQ0 L0 Q0 hty0. rw hty' in hty0. injection hty0 as _ _ _ <- _.
+    rw hLe. unfold benv, ctx_env. rw (proj2 (Nat.ltb_lt _ _) hj).
+    refine (transpS (fun z => z ∈ _) (sym (node_branch Σ pre rest kn mdecl ci.(ci_ind) idecl k cdecl p.(puinst) v _ (pfst e) bs j hdecl hnotin hmind hidecl hnp hk (hlets k cdecl hk) hxv _)) _).
+    { rw (ctx_ass_len _ (hlets k cdecl hk)) hl0. reflexivity. }
+    rw (rev_nth bs ∅ hjb) hl0. exact (hfld k cdecl bs j dcl hk hxc hdcl hdt1).
+Qed.
+Theorem nested_fix_sol {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q
+  pre rest kn mdecl idecl lst pu'
+  (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
+  (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
+  (hpar : forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w
+            (gV (block_base (genv_of rest) kn mdecl) kn mdecl R') w (ptel mdecl))
+  (G : valuation -> Prop) (hGc : gclosed G) (hmG : ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl G)
+  (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
+  (hcod : brs_codom brs = Some (sQ, Q))
+  (hobs : forall ob, In ob (nested_obligations [d]) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
+  (hlu : forall (d' : def sort term) ci' p' (bn bc : branch term) na' s1 s2 A B,
+     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
+     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
+       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hdecl : Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest)
+  (hnotin : ~ In kn (map fst pre))
+  (hlk : lookup_env Σ kn = Some (InductiveDecl mdecl))
+  (hmind : ci.(ci_ind).(inductive_mind) = kn)
+  (hidecl : nth_error mdecl.(ind_bodies) ci.(ci_ind).(inductive_ind) = Some idecl)
+  (hnp : Sort.is_propositional idecl.(ind_sort) = false)
+  (hlets : forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true)
+  (hbrs : forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> exists br, nth_error brs k = Some br)
+  (hL1 : forall br k (d' : def sort term) j na sL sQ L Q, nth_error brs k = Some br ->
+     In (tFix [d'] 0, j) (leaves br.(bbody)) -> d'.(dtype) = tProd na sL sQ L Q -> L = tInd lst pu' [T])
+  (hnoocc : block_noocc kn mdecl = false)
+  (hG : G (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v))
+  (hvag : vagree (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst)
+                   (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v))
+                 (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v))
+  (hpars : forall R, map (interp (gV (block_base (genv_of rest) kn mdecl) kn mdecl R)
+                    (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v) (fun _ => ∅)) p.(pparams)
+                  = map (interp (genv_of Σ.(declarations)) v γ) p.(pparams))
+  (hclo : closedn 0 (tInd lst pu' [tInd ci.(ci_ind) p.(puinst) p.(pparams)]))
+  (hlsh : list_shapedb Σ lst = true)
+  (hpu : forall ml, lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl ml) ->
+     #|pu'| = #|abstract_instance ml.(ind_universes)|)
+  (hok : headok (genv_of Σ.(declarations)) v γ d.(dtype))
+  (hbody : forall l, #|l| = #|[d]| ->
+     (forall k, k < #|[d]| -> nth k l ∅ ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k)) ->
+     forall k, k < #|[d]| ->
+     interp (genv_of Σ.(declarations)) v (ctx_env #|[d]| (List.rev l) γ) (fdbody [d] k)
+       ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k))
+  (hfld : forall k cdecl bs j dcl, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     ctor_val idecl k bs ∈ interp (genv_of Σ.(declarations)) v γ T ->
+     nth_error cdecl.(cstr_args) j = Some dcl -> dcl.(decl_type) = tInd lst pu' [T] ->
+     nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈ interp (genv_of Σ.(declarations)) v γ (tInd lst pu' [T])) :
+  exS (list ZFSet) (uniqueS (fix_sol #|[d]| (fix_tys (genv_of Σ.(declarations)) v γ [d])
+                                        (fix_bods (genv_of Σ.(declarations)) v γ [d]))).
+Proof.
+  destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (_ & hcT & hcP & _ & hsP & _ & hp & hT & hbr & _).
+  set g := genv_of Σ.(declarations).
+  assert (hxT : forall e, fnodes g v γ [d] (fun _ => 1) (0, e) -> pfst e ∈ interp g v γ T).
+  { intros e hDe. destruct (fnodes_inv _ _ _ _ _ _ hDe) as [_ [he]].
+    unfold fdty in he. cbn [fst snd nth_error] in he. rw hty in he.
+    destruct (in_dsetn_prod g v 0 na sT sP T P γ e hsP) as [h1 _].
+    destruct (h1 he) as [a [ha [e' [_ heq]]]].
+    exact (transpS (fun z => z ∈ _) (sym (trans (fequal pfst heq) (pfst_pair _ _))) ha). }
+  assert (hlen : forall k cdecl bs, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     ctor_val idecl k bs ∈ interp g v γ T -> #|bs| = #|cdecl.(cstr_args)|).
+  { intros k cdecl bs hk hx. rw hT in hx.
+    exact (node_len Σ pre rest kn mdecl hg0 hnpars hpar G hGc hmG ci.(ci_ind) idecl p.(puinst) v _ k cdecl bs
+             hdecl hnotin hmind hnoocc hidecl hG hnp hk (hlets k cdecl hk) hx). }
+  assert (hnode : forall x, x ∈ interp g v γ T ->
+     exS nat (fun k => exS (list ZFSet) (fun bs => x ≡ ctor_val idecl k bs ∧
+       match nth_error idecl.(ind_ctors) k with Some _ => TrueS | None => FalseS end))).
+  { intros x hx. rw hT in hx.
+    destruct (node_inv Σ pre rest kn mdecl hg0 hnpars hpar G hGc hmG ci.(ci_ind) idecl p.(puinst) v _ x
+                hdecl hnotin hmind hnoocc hidecl hG hx) as [k [bs [hxv hm]]].
+    exists k. exists bs. split; [exact hxv|].
+    destruct (nth_error (ind_ctors idecl) k); [constructor|destruct hm]. }
+  pose (D := fnodes g v γ [d] (fun _ => 1)).
+  pose (Bs := fconcl g v γ [d] (fun _ => 1)).
+  pose (H := fun t r => Hout g v γ d ci p brs t r).
+  have agree := Hout_agree_all Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu'
+               hd hty hbd hcod hobs hv hΓ hlu hdecl hnotin hlk hmind hidecl hnp hlets hbrs hL1 hlen hfld hnode.
+  assert (hD1 : forall n e, D (S n, e) -> FalseS).
+  { intros n e hDe. unfold D, fnodes in hDe. cbn in hDe. destruct hDe. }
+  assert (hD0 : forall e, D (0, e) -> pfst e ∈ g.(g_ind) ci.(ci_ind) p.(puinst) v (map (interp g v γ) p.(pparams))).
+  { intros e hDe. have h := hxT e hDe. rw hT in h. exact h. }
+  have cover := (nested_cover Σ m pre rest kn mdecl hg0 hnpars hpar G hGc hmG ci.(ci_ind) idecl p.(puinst) v
+      (map (interp g v γ) p.(pparams)) p.(puinst) p.(pparams) lst pu' D Bs H pfst
+      hdecl hnotin hmind hnoocc hidecl hG hvag hpars hclo hlsh hpu hlets hD1 hD0
+      (Hout_step Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu'
+         hd hty hbd hcod hobs hv hΓ hlu hdecl hnotin hlk hmind hidecl hnp hlets hbrs hL1 hlen hfld)).
+  pose (V := NF.solution D Bs H).
+  have typed : forall t, D t -> V t ∈ Bs t := fun t ht => fstS (NF.solution_step D Bs H t (cover t ht)).
+  refine (fix_sol_of_nodes g v γ [d] (fun _ => 1) (fun _ => tCase ci p (tRel 0) brs) _ _ _ hbody V _ typed _).
+  - intros [|k] hk; [|cbn in hk; lia]. unfold fdty. cbn [nth_error]. rw hty. cbn. rw hsP. reflexivity.
+  - intros [|k] hk; [|cbn in hk; lia]. unfold fdbody. cbn [nth_error]. rw hbd. reflexivity.
+  - intros [|k] hk; [|cbn in hk; lia]. exact hok.
+  - intros t ht. exact (trans (sndS (NF.solution_step D Bs H t (cover t ht))) (agree V typed t ht)).
+  - intros F typedF eq t ht.
+    refine (NF.solution_unique D Bs H F _ t (cover t ht)).
+    intros c hc. exact (trans (eq c hc) (sym (agree F typedF c hc))).
+Qed.
+
 End NestedListSemCore.
