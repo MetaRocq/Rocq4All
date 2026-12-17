@@ -12,7 +12,7 @@ From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets ModelInterp M
   ModelNestedListFix ModelNestedMutualListTests NestedFiniteTarget
   NestedMutualDeclarations NestedGenericHeadCapturesTests
   NestedMutualSyntaxTests RecursorFamily ModelRecursorFamily ModelClosedRecursor.
-Import MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedFiniteTargetTests MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedPolynomialOpeningTests.
+Import MetaRocq.SetModel.Legacy.NestedGenericHeadCapturesTests.NestedFiniteTargetTests MetaRocq.SetModel.Legacy.NestedGenericHeadCapturesTests.NestedPolynomialOpeningTests.
 
 Definition rose_tree := mkInd nm_target 0.
 Definition rose_families :=

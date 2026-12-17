@@ -7,14 +7,16 @@ uses the PCUIC guard. The direct nested recursion lemmas also import the
 Template guard and its list elimination proofs. Run `make setmodel` from the
 repository root to build the prerequisites and the model.
 
-The development has three layers, each a folder of `theories/`, and the
-public statements sit in the root files of `theories/`:
+The public statements live at the root of `theories/`. The direct model
+uses Core, Mutual and Guard. The default build also checks the legacy
+encoding and the comparison between the two interpretations.
 
-| Layer | Folder | Content |
-|---|---|---|
-| Core | `theories/Core/` (18 files) | the set theory, the interpretation of CIC terms and the soundness of typing, abstract in every inductive type and fixpoint |
-| Mutual | `theories/Mutual/` (62 files) and `theories/Mutual/Instance/` (5 files) | mutual inductive types and fixpoints, generic in the guard and the positivity criterion; the concrete guard, the production criterion and deciders in `Instance/` |
-| Nested | `theories/Nested/` (75 files) and `theories/Nested/Pipeline/` (218 files) | the nested-to-mutual encoding and the consistency theorems for environments with nested blocks |
+| Folder | Content |
+|---|---|
+| [Core](theories/Core/) | Set theory, shared fixed-point lemmas, interpretation of terms and soundness of typing |
+| [Mutual](theories/Mutual/) | Direct interpretation of ordinary and supported nested mutual blocks and fixpoints, with concrete instances in [Instance](theories/Mutual/Instance/) |
+| [Guard](theories/Guard/) | Guard conditions and semantic lemmas for recursion |
+| [Legacy](theories/Legacy/) | Nested-to-mutual encoding, consistency results, comparison with the direct model and the [experimental pipeline](theories/Legacy/Pipeline/) |
 
 ## What is proved
 
@@ -132,7 +134,7 @@ no eliminations, no projections, `common/theories/Environment.v`) is
 accepted without the criterion. Such blocks may occur in `Σ`; the model
 interprets each as the empty set (`triv_ind_fix_interp`). Quotient constants
 need a non-empty retroknowledge, which the first hypothesis excludes.
-Nothing in `Core/` depends on `Mutual/` or `Nested/` (checked by
+Nothing in `Core/` depends on `Mutual/` or `Legacy/` (checked by
 `design/r218/coredep.py.txt`, below).
 
 ## Layer 2: Mutual (mutual inductive types and fixpoints)
@@ -290,7 +292,7 @@ with the model-indexed `shape_env` in place of `only_supported`
 extends a `realized_env_model` by a block under the same hypothesis, and
 `realized_cons_block` (statement unchanged) is its instance at
 `comparison_positivity_sound`. The environment-level induction of the
-realized chain is in the Nested layer, which calls `realized_cons_block`.
+realized chain is in the legacy encoding, which calls `realized_cons_block`.
 
 **Generic in the positivity criterion.** As for the guard, the layer is
 generic in the positivity criterion `pc` of `wf` and `on_inductive` (with
@@ -344,7 +346,7 @@ structural guard and its correctness global instances and proves
 `pcuic_positivity_shape` for `pcuic_positivity_criterion` and makes its
 `PositivityStable` law a global instance;
 [`SupportedDec.v`](theories/Mutual/Instance/SupportedDec.v) decides the side
-conditions. No other `Mutual/` file depends on `Instance/` or `Nested/`
+conditions. No other `Mutual/` file depends on `Instance/` or `Legacy/`
 (checked by `design/r220/mutualdep.py.txt`, the check of `design/r221`,
 which must stay at 0; with `PositivityShape.v` it covers 24 files, and no
 `Mutual/` file outside `Instance/` names `pcuic_positivity_criterion`). The
@@ -353,124 +355,6 @@ root files `Consistency.v` and `CheckerConsistency.v` load `GuardInst` and
 `Consistency`) and specialize the direct proofs built on
 `env_model_wf_nestedc`. Both this construction and `env_model_wf` use the
 same block interpretation in `env_model_wf_pos`.
-
-## Layer 3: Nested (nested inductive types)
-
-`theories/Nested/` extends the result to environments with nested blocks by
-encoding each nested block as a mutual block. The compiler `mvp_compile`
-([`Nested/NestedMvpCompile.v`](theories/Nested/NestedMvpCompile.v)) turns a
-nested source block into a mutual target block: every source body becomes
-an original body, and every distinct nested occurrence `tInd (C,i) u args`
-gets one copy of every body of the container `C`, the occurrence becoming
-a reference to the copy of body `i`. It does no reduction and no typing. The target is modelled by the
-Mutual layer, and the original containers are read back at the completed
-target. [`Nested/ModelNestedEnv.v`](theories/Nested/ModelNestedEnv.v)
-defines the decidable check `mvp_env_okb` (every inductive block is plain,
-or nested and accepted by the compiler's checks) and the model
-`genv_checked`, and proves
-
-```
-Theorem nested_env_model {cf : checker_flags} univs retro decls :
-  retro = Retroknowledge.empty ->
-  on_global_univs univs ->
-  on_global_decls (lift_typing typing) univs retro decls ->
-  axiom_free (mk_global_env univs decls retro) ->
-  mvp_env_okb decls ->
-  realized_env_model (mk_global_env univs decls retro) (genv_checked decls).
-```
-
-**Public theorems.** They are in
-[`Nested/NestedEnvConsistency.v`](theories/Nested/NestedEnvConsistency.v).
-`Module NestedEnvConsistencyCore (Import Z : IZFU) (Import C : ChoiceOp Z)`
-contains one lemma, `only_supported_mvp_env` (`only_supported Σ ->
-mvp_env_okb Σ.(declarations)`, so the nested theorems subsume the plain
-ones), and 15 theorems:
-
-- at the gate `mvp_env_okb`: `checked_model`, `checked_consistency_gen`,
-  `checked_empty_inductive`, and at the criterion `uniform_positivity` of
-  `NestedConsistency.v`: `checked_uniform_consistency_gen`,
-  `checked_uniform_empty_inductive`;
-- with a universe oracle (`mvp_orc`, `mvp_up_sound`, gate `mvp_env_okb_x`):
-  `checked_model_x`, `checked_consistency_gen_x`, `checked_empty_inductive_x`;
-- with a certified table of universe pairs (gate `mvp_env_okb_u`):
-  `checked_consistency_gen_u`, `checked_empty_inductive_u`;
-- with normalisation certificates `ncs` (gate `mvp_env_okb_n`):
-  `checked_model_n`, `checked_consistency_gen_n`, `checked_empty_inductive_n`;
-- with both (gate `mvp_env_okb_nu`): `checked_consistency_gen_nu`,
-  `checked_empty_inductive_nu`.
-
-For example:
-
-```
-Theorem checked_consistency_gen {cf : checker_flags} (Σ : global_env_ext) na s t :
-  Σ.1.(retroknowledge) = Retroknowledge.empty ->
-  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
-  axiom_free Σ.1 -> mvp_env_okb Σ.1.(declarations) ->
-  Sort.is_propositional s = true ->
-  @typing cf structural_guard_checker Σ [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
-```
-
-`Module NestedEnvConsistency (Z : IZFU)` instantiates them at `NoChoice Z`
-as `checked_sprop_consistency`, `checked_prop_consistency`,
-`checked_empty_inductive` and their `_x`, `_u`, `_n`, `_nu` variants, plus
-`checked_model_n`, and contains `Module Plain : ConsistencySig`, a second
-proof of the root `ConsistencySig` through the nested model.
-`design/r185/PA10.v.txt` prints the assumptions of the lemma and the 15
-theorems; the expected output is `design/r185/PA10.out.txt`.
-
-**The two folders.** `theories/Nested/` holds exactly the files in the
-`Require` closure of the public entry points (the root `theories/*.v`,
-`Nested/NestedEnvConsistency.v` and `Core/ModelNoInductives.v`); every
-other Nested file is in `theories/Nested/Pipeline/` (logical path
-`MetaRocq.SetModel.Nested.Pipeline.X`). The pipeline folder holds the
-"born" pipeline (`NestedMvp*`, `ModelNestedBorn*`, used by the tests and
-the long tests on real environments) and older nested developments that
-no public theorem uses. No file of `theories/Nested/` requires a Pipeline
-file (checked by `design/r224/pipelinedep.py.txt`). The split and the
-script computing it are archived in `design/r224/`.
-
-**Acceptance of real environments (paused).** The long test
-`long-test-typing` runs the gate on the environment ending in
-`PCUICTyping.typing`. That environment is not accepted yet: the last
-recorded native result (run 205) is
-`gate {7,12,15,25} | cert {} nkeys=41`, i.e. four blocks still fail the
-gate. Runs 206-210 studied routes to close them (semantic container route,
-normalisation pre-pass, environment conversion) without changing the gate,
-and runs 211-224 reorganised the development. No work on acceptance is in
-progress; see [`NESTED_MODEL_HANDOFF.md`](NESTED_MODEL_HANDOFF.md) (the
-"RESUME HERE" blocks of runs 205-210) for the state and the open decisions.
-
-**What the nested field counts mean (run 285).** Counts such as "typing
-228/229" or "convSpec0 661/661" in the run notes count only the fields that
-pass `tfield_okb`. They do not mean the block is accepted. The block check
-`vblock_okbT` also checks `qbody_ok`, the parameter telescope, `npars`, the
-sort and the instance. Since run 285 those other parts are true for `typing`
-and convSpec0: value parameters are handled by `psmallb`, and let-in
-constructor fields by the proved ζ-expansion `zt`. A block is accepted only
-when `env_chk` returns `(true, true, _)`. On the `typing` environment it still
-returns `(true, false, 28)`; see `design/R285-block-params-lets.md`.
-Run 286 makes the checker accept the β-redexes at typed parameters, so
-every field of the virtual-member block `vmd kn 2 convSpec0` passes. It
-also proves the block identity between convSpec0 and its virtual member,
-and proves that the tagged join is a container. Registering convSpec0 is
-still open; see `design/R286-redex-guard.md`.
-Run 287 proves that the least tuple lies below `block_lfp`
-(`QNT_lfp_iff`), the fibre transport between the tagged nest of the
-virtual member and the block (`vnest_eq`, theories/Mutual/ModelVirtualNest.v),
-and a container builder from the tagged nest (`vnest_ccomp_of`).
-Registration is still open; see `design/R287-transport.md`.
-Run 288 proves that the block fibre equals the least tuple (`vblock_fib`)
-and transports the parameter guard across `setq` (`vGp_setq`,
-theories/Mutual/ModelVirtualReg.v); see `design/R288-heq.md`.
-Run 289 registers convSpec0 through its virtual member. `vreg_ccompG` and
-`vreg_cont` (theories/Mutual/ModelVirtualReg.v) build its container entry,
-and `env_chk` tries this registration only when the existing one fails
-(`valtC`, `reg_allA`/`cs_envA` in theories/Mutual/ModelContRedex.v).
-`env_chk φ tyenv` now returns `(true, true, 29)` (107 s since run 290, was
-1161 s), and `typing_env_model` (tests-long/TypingEnvModel.v, `make
-long-test-envmodel`, about 2 min) proves `env_model` for the quoted typing
-environment; see `design/R289-registration.md` and, for the check time,
-`design/R290-envchk-perf.md`.
 
 ### Direct interpretation
 
@@ -516,13 +400,6 @@ lets the global proofs interpret the constant in its original environment.
 - `typing_env_consistency` / `typing_env_empty_inductive` (tests-long/TypingEnvModel.v): the
   same consequences for the quoted typing environment. They reuse the `tyenv_chk` evaluation.
 
-[`GateImplication.v`](theories/GateImplication.v) proves
-`mvp_env_okb_direct_iff`. For environments accepted by `mvp_env_okb`,
-the direct check succeeds exactly when `nested_reg_ok` holds at the
-blocks accepted only through nesting. The encoding still covers some
-unregistered containers, including `pb1tree_Σ` in
-[`GateGapWitnesses.v`](tests/Nested/GateGapWitnesses.v).
-
 **Nested recursion on the direct route (run 292).** Definitions may be typed
 under a second guard above the inductive blocks checked by the direct route.
 - [`Mutual/Instance/NestedGuardDirect.v`](theories/Mutual/Instance/NestedGuardDirect.v):
@@ -558,6 +435,129 @@ under a second guard above the inductive blocks checked by the direct route.
   what it does not cover: `design/R308-nested-guard-done.md`.
 See `design/R292-guard-connection.md`, `design/R294-nested-guard-proof.md`.
 
+**What the nested field counts mean (run 285).** Counts such as "typing
+228/229" or "convSpec0 661/661" in the run notes count only the fields that
+pass `tfield_okb`. They do not mean the block is accepted. The block check
+`vblock_okbT` also checks `qbody_ok`, the parameter telescope, `npars`, the
+sort and the instance. Since run 285 those other parts are true for `typing`
+and convSpec0: value parameters are handled by `psmallb`, and let-in
+constructor fields by the proved ζ-expansion `zt`. At run 285 the check required
+`(true, true, _)` and the `typing` environment returned `(true, false, 28)`
+(see `design/R285-block-params-lets.md`).
+Run 286 makes the checker accept the β-redexes at typed parameters, so
+every field of the virtual-member block `vmd kn 2 convSpec0` passes. It
+also proves the block identity between convSpec0 and its virtual member,
+and proves that the tagged join is a container. Registering convSpec0 is
+still open; see `design/R286-redex-guard.md`.
+Run 287 proves that the least tuple lies below `block_lfp`
+(`QNT_lfp_iff`), the fibre transport between the tagged nest of the
+virtual member and the block (`vnest_eq`, theories/Mutual/ModelVirtualNest.v),
+and a container builder from the tagged nest (`vnest_ccomp_of`).
+Registration is still open; see `design/R287-transport.md`.
+Run 288 proves that the block fibre equals the least tuple (`vblock_fib`)
+and transports the parameter guard across `setq` (`vGp_setq`,
+theories/Mutual/ModelVirtualReg.v); see `design/R288-heq.md`.
+Run 289 registers convSpec0 through its virtual member. `vreg_ccompG` and
+`vreg_cont` (theories/Mutual/ModelVirtualReg.v) build its container entry,
+and `env_chk` tries this registration only when the existing one fails
+(`valtC`, `reg_allA`/`cs_envA` in theories/Mutual/ModelContRedex.v).
+`env_chk φ tyenv` now returns `(true, true, 29)` (107 s since run 290, was
+1161 s), and `typing_env_model` (tests-long/TypingEnvModel.v, `make
+long-test-envmodel`, about 2 min) proves `env_model` for the quoted typing
+environment; see `design/R289-registration.md` and, for the check time,
+`design/R290-envchk-perf.md`.
+
+## Legacy encoding
+
+The legacy interpretation encodes each nested block as a mutual block. The compiler `mvp_compile`
+([`Legacy/NestedMvpCompile.v`](theories/Legacy/NestedMvpCompile.v)) turns a
+nested source block into a mutual target block: every source body becomes
+an original body, and every distinct nested occurrence `tInd (C,i) u args`
+gets one copy of every body of the container `C`, the occurrence becoming
+a reference to the copy of body `i`. It does no reduction and no typing. The target is modelled by the
+Mutual layer, and the original containers are read back at the completed
+target. [`Legacy/ModelNestedEnv.v`](theories/Legacy/ModelNestedEnv.v)
+defines the decidable check `mvp_env_okb` (every inductive block is plain,
+or nested and accepted by the compiler's checks) and the model
+`genv_checked`, and proves
+
+```
+Theorem nested_env_model {cf : checker_flags} univs retro decls :
+  retro = Retroknowledge.empty ->
+  on_global_univs univs ->
+  on_global_decls (lift_typing typing) univs retro decls ->
+  axiom_free (mk_global_env univs decls retro) ->
+  mvp_env_okb decls ->
+  realized_env_model (mk_global_env univs decls retro) (genv_checked decls).
+```
+
+**Public theorems.** They are in
+[`Legacy/NestedEnvConsistency.v`](theories/Legacy/NestedEnvConsistency.v).
+`Module NestedEnvConsistencyCore (Import Z : IZFU) (Import C : ChoiceOp Z)`
+contains one lemma, `only_supported_mvp_env` (`only_supported Σ ->
+mvp_env_okb Σ.(declarations)`, so the nested theorems subsume the plain
+ones), and 15 theorems:
+
+- at the gate `mvp_env_okb`: `checked_model`, `checked_consistency_gen`,
+  `checked_empty_inductive`, and at the criterion `uniform_positivity` of
+  `NestedConsistency.v`: `checked_uniform_consistency_gen`,
+  `checked_uniform_empty_inductive`;
+- with a universe oracle (`mvp_orc`, `mvp_up_sound`, gate `mvp_env_okb_x`):
+  `checked_model_x`, `checked_consistency_gen_x`, `checked_empty_inductive_x`;
+- with a certified table of universe pairs (gate `mvp_env_okb_u`):
+  `checked_consistency_gen_u`, `checked_empty_inductive_u`;
+- with normalisation certificates `ncs` (gate `mvp_env_okb_n`):
+  `checked_model_n`, `checked_consistency_gen_n`, `checked_empty_inductive_n`;
+- with both (gate `mvp_env_okb_nu`): `checked_consistency_gen_nu`,
+  `checked_empty_inductive_nu`.
+
+For example:
+
+```
+Theorem checked_consistency_gen {cf : checker_flags} (Σ : global_env_ext) na s t :
+  Σ.1.(retroknowledge) = Retroknowledge.empty ->
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
+  axiom_free Σ.1 -> mvp_env_okb Σ.1.(declarations) ->
+  Sort.is_propositional s = true ->
+  @typing cf structural_guard_checker Σ [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
+```
+
+`Module NestedEnvConsistency (Z : IZFU)` instantiates them at `NoChoice Z`
+as `checked_sprop_consistency`, `checked_prop_consistency`,
+`checked_empty_inductive` and their `_x`, `_u`, `_n`, `_nu` variants, plus
+`checked_model_n`, and contains `Module Plain : ConsistencySig`, a second
+proof of the root `ConsistencySig` through the nested model.
+`design/r185/PA10.v.txt` prints the assumptions of the lemma and the 15
+theorems; the expected output is `design/r185/PA10.out.txt`.
+
+[`GateImplication.v`](theories/Legacy/GateImplication.v) proves
+`mvp_env_okb_direct_iff`. For environments accepted by `mvp_env_okb`,
+the direct check succeeds exactly when `nested_reg_ok` holds at the
+blocks accepted only through nesting. The encoding still covers some
+unregistered containers, including `pb1tree_Σ` in
+[`GateGapWitnesses.v`](tests/Legacy/GateGapWitnesses.v).
+
+**Layout and imports.** The encoding and its comparison theorem live in
+[`theories/Legacy/`](theories/Legacy/). Fully qualified imports now use
+`MetaRocq.SetModel.Legacy` in place of `MetaRocq.SetModel.Nested`.
+The comparison module is now `MetaRocq.SetModel.Legacy.GateImplication`.
+The shared [fixed-point lemmas](theories/Core/NestedFixedPoint.v) live in
+`MetaRocq.SetModel.Core.NestedFixedPoint`. The top-level legacy theories
+do not import [`Legacy/Pipeline/`](theories/Legacy/Pipeline/), which contains
+the experimental compiler passes used by the long tests. The encoding
+regressions live in [`tests/Legacy/`](tests/Legacy/).
+
+**Acceptance of real environments (paused).** The long test
+`long-test-typing` runs the gate on the environment ending in
+`PCUICTyping.typing`. That environment is not accepted yet: the last
+recorded native result (run 205) is
+`gate {7,12,15,25} | cert {} nkeys=41`, i.e. four blocks still fail the
+gate. Runs 206-210 studied routes to close them (semantic container route,
+normalisation pre-pass, environment conversion) without changing the gate,
+and runs 211-224 reorganised the development. No work on acceptance is in
+progress; see [`NESTED_MODEL_HANDOFF.md`](NESTED_MODEL_HANDOFF.md) (the
+"RESUME HERE" blocks of runs 205-210) for the state and the open decisions.
+
 ## Building and testing
 
 From `setmodel/` (the environment needs the `template` plugin on
@@ -579,9 +579,9 @@ From `setmodel/` (the environment needs the `template` plugin on
 From `setmodel/`, each prints a count that must be 0:
 
 ```sh
-python3 design/r218/coredep.py.txt .     # Core files requiring Mutual/Nested
-python3 design/r220/mutualdep.py.txt .   # Mutual files requiring Instance/Nested
-python3 design/r224/pipelinedep.py.txt . # Nested files requiring Nested/Pipeline
+python3 design/r218/coredep.py.txt .     # Core files requiring Mutual/Legacy
+python3 design/r220/mutualdep.py.txt .   # Mutual files requiring Instance/Legacy
+python3 design/r224/pipelinedep.py.txt . # Direct dependencies on Legacy and legacy dependencies on Pipeline
 ```
 
 ### The side conditions
@@ -714,7 +714,7 @@ only the model parameters and axioms (`Z.*`, `ZE.*`, `ZA.*`) and Rocq's
 primitive-type axioms.
 
 
-The Core corollary and the Nested theorems are audited the same way:
+The Core corollary and the legacy theorems are audited the same way:
 
 ```coq
 From MetaRocq.SetModel Require Import SetTheory ModelNoInductives.

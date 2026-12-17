@@ -19,9 +19,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils.
 From MetaRocq.SafeChecker Require Import PCUICNativeTypingData.
 From MetaRocq.PCUIC Require PCUICCumulativitySpec.
 From MetaRocq.SetModel Require Import SetTheory NestedMvpElab NestedMvpElabTests NestedMvpInfer NestedMvpTarget NestedMvpMutualize NestedMvpMutualizeK NestedMvpMutualizeKK NestedMvpMutualizeKLast NestedMvpIContainer NestedMvpCompile SupportedNestedSpec NestedMutualSyntax NestedMutualDeclarations ModelNestedGenv ModelNestedEnv NestedMvpMutualizeKKEnv NestedMvpBornChecks NestedMvpBorn NestedMvpZeta NestedMvpShare NestedMvpShareChecks NestedMvpBornIx NestedMvpBornIxK NestedMvpBornIxC NestedMvpBornIxW NestedMvpConvD NestedMvpConv NestedMvpNorm NestedMvpNormPass NestedMvpNormGen NestedMvpBornStrip NestedMvpBornStripC NestedMvpBornFix NestedMvpBetaChain NestedMvpNorm2 NestedMvpBornBeta2 NestedMvpNormGen2 NestedMvpBornNu NestedMvpNormGen3 NestedMvpCvLead NestedMvpBornChecksN3 NestedMvpBornLevels NestedMvpBornIxAll NestedMvpArgUp NestedMvpBornSortEq NestedMvpBornUp.
-Import MetaRocq.SetModel.Nested.Pipeline.NestedMvpBornStrip.NestedMvpNormGenCopy MetaRocq.SetModel.Nested.Pipeline.NestedMvpBornFix.NestedMvpNormGenWl MetaRocq.SetModel.Nested.Pipeline.NestedMvpBornSortEq.NestedMvpBornLevelsSrc.
+Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornStrip.NestedMvpNormGenCopy MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornFix.NestedMvpNormGenWl MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornSortEq.NestedMvpBornLevelsSrc.
 From MetaRocq.SetModel Require Import NestedMvpArgSOpenZ10 NestedMvpArgSOpenZ11 NestedMvpInfer.
-Import MetaRocq.SetModel.Nested.NestedMvpInfer.NestedMvpOrcTab.
+Import MetaRocq.SetModel.Legacy.NestedMvpInfer.NestedMvpOrcTab.
 From Stdlib Require Import ssrbool.
 Local Open Scope bs_scope.
 #[local] Existing Instance config.prop_checker_flags.
@@ -36,13 +36,13 @@ Definition cs := mvp_k_conts ((kn, InductiveDecl md) :: rest).
 Definition idx {A} (l : list A) := combine (seq 0 #|l|) l.
 From MetaRocq.SetModel Require Import NestedMvpArgUp NestedMvpArgSOpen NestedMvpInferZ NestedMvpArgSOpenZ NestedMvpBornN5.
 From MetaRocq.SetModel Require Import NestedMvpConvZ NestedMvpArgSOpenZ7 NestedMvpRechainD.
-Import MetaRocq.SetModel.Nested.Pipeline.NestedMvpRechainD.NestedMvpRechain.
+Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpRechainD.NestedMvpRechain.
 From MetaRocq.SetModel Require Import NestedMvpInferS NestedMvpArgSOpenZ8.
 From MetaRocq.SetModel Require Import NestedMvpConvZ NestedMvpArgSOpenZ9 NestedMvpConvTmpl NestedMvpArgSOpenZ10.
-Import MetaRocq.SetModel.Nested.Pipeline.NestedMvpConvZ.NestedMvpConvZT.
+Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpConvZ.NestedMvpConvZT.
 From MetaRocq.PCUIC Require Import PCUICWfUniverses.
 From MetaRocq.SetModel Require Import NestedMvpRechainD.
-Import MetaRocq.SetModel.Nested.Pipeline.NestedMvpRechainD.NestedMvpRechain.
+Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpRechainD.NestedMvpRechain.
 From MetaRocq.SetModel Require Import NestedInductiveRenaming NestedMvpTyping NestedMutualSyntax.
 From MetaRocq.PCUIC Require Import PCUICCumulativitySpec.
 Local Open Scope list_scope.
@@ -52,14 +52,14 @@ Definition envlv (D : global_declarations) : LevelSet.t :=
     | InductiveDecl m => mvp_lv_block m acc end) (LevelSet.singleton Level.lzero) D.
 From MetaRocq.Common Require Import UniversesDec.
 From MetaRocq.SetModel Require Import NestedMvpInfer.
-Import MetaRocq.SetModel.Nested.NestedMvpInfer.NestedMvpOrcTab.
+Import MetaRocq.SetModel.Legacy.NestedMvpInfer.NestedMvpOrcTab.
 Definition mem2 (F : list (sort * sort)) s s' := existsb (fun p => (p.1 == s) && (p.2 == s')) F.
 Definition mk (l : list (Level.t * nat)) : sort :=
   sType (match l with
   | e :: r => fold_left (fun u e => Universe.sup u (Universe.make e)) r (Universe.make e)
   | [] => Universe.of_level Level.lzero end).
 From MetaRocq.SetModel Require Import NestedMvpBornBodiesFinal NestedMvpSrcArity NestedMvpArgSOpenZ12 NestedMvpBornN12.
-Import MetaRocq.SetModel.Nested.Pipeline.NestedMvpBornBodiesFinal.NestedMvpEnvLevels MetaRocq.SetModel.Nested.Pipeline.NestedMvpSrcArity.NestedMvpCopyArity.
+Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornBodiesFinal.NestedMvpEnvLevels MetaRocq.SetModel.Legacy.Pipeline.NestedMvpSrcArity.NestedMvpCopyArity.
 Definition orcu (u : sort -> sort -> bool) : mvp_orc :=
   mvp_orc_fas {| mvp_upb := u; mvp_tbl := []; mvp_extb := true; NestedMvpInfer.mvp_fasb := false |}.
 From MetaRocq.SetModel Require Import NestedMvpNormGen4 NestedMvpConvCert NestedMvpArgSOpenZ13.
@@ -67,7 +67,7 @@ Definition acb13 {orc : mvp_orc} {ft : mvp_ftab} (Σ : global_declarations) (kn 
   (ue : option LevelSet.t) (mt : mutual_inductive_body) (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
   mvp_args_capb_n13 ue Σ kn tg md mt caps k cmd.
 From MetaRocq.SetModel Require Import NestedMvpConvRup NestedMvpArgSOpenZ14 NestedMvpBornN14 NestedMvpArgSOpenD15 NestedMvpBornGxS.
-Import MetaRocq.SetModel.Nested.Pipeline.NestedMvpBornGxS.NestedMvpBornN15.
+Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornGxS.NestedMvpBornN15.
 Definition acb15 {orc : mvp_orc} {ft : mvp_ftab} (Σ : global_declarations) (kn tg : kername) (md : mutual_inductive_body)
   (ue : option LevelSet.t) (mt : mutual_inductive_body) (caps : list nested_binder) (k : mvp_key) (cmd : mutual_inductive_body) : bool :=
   mvp_args_capb_n15 ue Σ kn tg md mt caps k cmd.
@@ -474,7 +474,7 @@ Definition NEW : list (sort * sort) := [
 ].
 Definition uo (s s' : sort) : bool := (s == s') || existsb (fun p => (p.1 == s) && (p.2 == s')) NEW.
 From MetaRocq.SetModel Require Import NestedMvpNormGen4 NestedMvpConvRup2.
-Import MetaRocq.SetModel.Nested.Pipeline.NestedMvpNormGen4.NestedMvpBornKb.
+Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNormGen4.NestedMvpBornKb.
 From MetaRocq.SetModel Require Import NestedMvpXOracle NestedMvpBetaX NestedMvpXOracleS NestedMvpBornFields NestedMvpBornLeadGx2 NestedMvpBornL12 NestedMvpBornL15.
 
 From MetaRocq.SetModel Require Import NestedMvpBornFinal NestedMvpBornFinalStep ModelNestedKKBornFold.

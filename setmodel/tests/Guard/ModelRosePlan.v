@@ -10,7 +10,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect PCUICFixObl
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICGuardCorrectProofs.
 From MetaRocq.SetModel Require Import SetTheory RecursorFamily RecursorListPlan
   ModelRecursorFamily ModelRoseGuard NestedGenericHeadCapturesTests.
-Import MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedFiniteTargetTests MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedPolynomialOpeningTests.
+Import MetaRocq.SetModel.Legacy.NestedGenericHeadCapturesTests.NestedFiniteTargetTests MetaRocq.SetModel.Legacy.NestedGenericHeadCapturesTests.NestedPolynomialOpeningTests.
 
 Module ModelRosePlan (Z : IZFU) (C : ChoiceOp Z).
 Module W := ModelRoseGuard.ModelRoseGuard Z C.

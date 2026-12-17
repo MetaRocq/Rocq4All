@@ -11,7 +11,7 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUIC
 From MetaRocq.PCUIC Require Import PCUICSigmaCalculus PCUICInstDef.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
 From MetaRocq.SetModel Require Import RecursorFamily ModelRecursorFamily SetTheory SetLogic ModelSound ModelGlobal ModelRoseGuard NestedGenericHeadCapturesTests NestedFiniteTarget NestedMutualSyntaxTests.
-Import MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedFiniteTargetTests MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedPolynomialOpeningTests.
+Import MetaRocq.SetModel.Legacy.NestedGenericHeadCapturesTests.NestedFiniteTargetTests MetaRocq.SetModel.Legacy.NestedGenericHeadCapturesTests.NestedPolynomialOpeningTests.
 
 From MetaRocq.SafeChecker Require TemplateStaged TemplateConversionFoundations TemplateGuardSpecification.
 From MetaRocq.SafeChecker.GuardChecker Require TemplateStructuralGuard TemplateMixedGuard.

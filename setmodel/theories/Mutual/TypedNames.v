@@ -9,7 +9,7 @@
     [typed_names_ok]: a term typed in a well-formed environment satisfies
     [names_ok] for the names the environment declares; the proof is an
     induction on typing ([typing_ind_env]), as [typecheck_ind_occ_ok] in
-    [Nested/ModelTypedOccurrences.v].  The file is generic (no set model
+    [Legacy/ModelTypedOccurrences.v].  The file is generic (no set model
     content). *)
 From Stdlib Require Import ssreflect ssrbool Lia.
 From MetaRocq.Utils Require Import utils.

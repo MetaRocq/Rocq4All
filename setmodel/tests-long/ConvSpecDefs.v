@@ -25,7 +25,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils.
 From MetaRocq.SafeChecker Require Import PCUICNativeTypingData.
 From MetaRocq.SetModel Require Import SetTheory NestedMvpInfer NestedMvpTarget NestedMvpMutualizeK NestedMvpMutualizeKK.
-Import MetaRocq.SetModel.Nested.NestedMvpInfer.NestedMvpOrcTab.
+Import MetaRocq.SetModel.Legacy.NestedMvpInfer.NestedMvpOrcTab.
 From MetaRocq.SetModel Require Import ModelNestedBornFold.
 Require Import TypingAcceptanceDefs TypingAcceptanceDefs3.
 Local Open Scope bs_scope.

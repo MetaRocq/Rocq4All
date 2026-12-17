@@ -11,7 +11,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
 From MetaRocq.SetModel Require Import SetTheory ModelRoseGuard RecursorFamily
   NestedFiniteTarget NestedMutualSyntaxTests NestedGenericHeadCapturesTests.
-Import MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedFiniteTargetTests MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedPolynomialOpeningTests.
+Import MetaRocq.SetModel.Legacy.NestedGenericHeadCapturesTests.NestedFiniteTargetTests MetaRocq.SetModel.Legacy.NestedGenericHeadCapturesTests.NestedPolynomialOpeningTests.
 
 Module ClosedTests (Z : IZFU).
 Module C := NoChoice Z.

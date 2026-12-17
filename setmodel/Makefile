@@ -13,7 +13,7 @@ coq: Makefile.rocq
 .PHONY: install html clean mrproper all tests long-test long-test-par long-test-cs long-test-typing long-test-envmodel check-cs-extracted
 
 # Run 213: the test files live in tests/ (same logical paths as theories/,
-# MetaRocq.SetModel.Nested.X) and are NOT part of the default build.
+# MetaRocq.SetModel.Legacy.X) and are NOT part of the default build.
 #   make -j8 tests      builds the theories, then every file listed in _RocqTests.in
 # The generated Makefile.tests tracks the dependencies on theories/ and between tests.
 _RocqTests: _RocqTests.in metarocq-config

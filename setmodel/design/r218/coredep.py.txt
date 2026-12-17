@@ -27,6 +27,6 @@ for c in core:
         x=st.pop()
         if x in seen: continue
         seen.add(x); st.extend(reqs(x))
-    hit=sorted(p for p in seen if p.startswith(('theories/Mutual/','theories/Nested/')))
+    hit=sorted(p for p in seen if p.startswith(('theories/Mutual/','theories/Legacy/')))
     if hit: bad+=1; print('CORE',c,'->',hit)
-print('core files checked:',len(core),' with Mutual/Nested deps:',bad)
+print('core files checked:',len(core),' with Mutual/Legacy deps:',bad)

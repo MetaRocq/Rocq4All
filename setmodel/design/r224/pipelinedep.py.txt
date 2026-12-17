@@ -1,6 +1,7 @@
-# r224 layer check: no file at the top level of theories/Nested Requires (transitively) a theories/Nested/Pipeline file.
+# r224 layer check: no file at the top level of theories/Legacy Requires (transitively) a theories/Legacy/Pipeline file.
 # usage: python3 design/r224/pipelinedep.py.txt <setmodel dir>
 import re,os,sys
+from functools import lru_cache
 root=sys.argv[1]
 # run 242: only files listed in _RocqProject.in (the build) are counted; an os.walk over the disk
 # also counted untracked/uncommitted .v files (run 241 printed 25 at its T1 commit, which had 24).
@@ -10,6 +11,7 @@ for d,_,fs in os.walk(os.path.join(root,'theories')):
     for f in fs:
         if f.endswith('.v') and os.path.relpath(os.path.join(d,f),root) in listed:
             files.setdefault(f[:-2],[]).append(os.path.relpath(os.path.join(d,f),root))
+@lru_cache(None)
 def reqs(p):
     s=open(os.path.join(root,p)).read()
     s=re.sub(r'\(\*.*?\*\)','',s,flags=re.S)
@@ -21,8 +23,8 @@ def reqs(p):
             b=n.split('.')[-1]
             if b in files: out.update(files[b])
     return out
-top=sorted(p for v in files.values() for p in v if p.startswith('theories/Nested/') and p.count('/')==2)
-pipe=sorted(p for v in files.values() for p in v if p.startswith('theories/Nested/Pipeline/'))
+top=sorted(p for v in files.values() for p in v if p.startswith('theories/Legacy/') and p.count('/')==2)
+pipe=sorted(p for v in files.values() for p in v if p.startswith('theories/Legacy/Pipeline/'))
 bad=0
 for c in top:
     seen=set(); st=[c]
@@ -30,6 +32,15 @@ for c in top:
         x=st.pop()
         if x in seen: continue
         seen.add(x); st.extend(reqs(x))
-    hit=sorted(p for p in seen if p.startswith('theories/Nested/Pipeline/'))
-    if hit: bad+=1; print('NESTED',c,'->',hit)
-print('nested top-level files checked:',len(top),' pipeline files:',len(pipe),' top-level files with Pipeline deps:',bad)
+    hit=sorted(p for p in seen if p.startswith('theories/Legacy/Pipeline/'))
+    if hit: bad+=1; print('LEGACY',c,'->',hit)
+print('legacy top-level files checked:',len(top),' pipeline files:',len(pipe),' top-level files with Pipeline deps:',bad)
+
+# Every path into Legacy must first cross an import from a non-legacy file.
+direct = sorted(p for p in listed if not p.startswith('theories/Legacy/'))
+crossings = [(p, dep) for p in direct for dep in sorted(reqs(p))
+             if dep.startswith('theories/Legacy/')]
+for source, dep in crossings:
+    print('DIRECT', source, '->', dep)
+print('direct files checked:', len(direct), ' imports from Legacy:', len(crossings))
+sys.exit(bool(bad or crossings))

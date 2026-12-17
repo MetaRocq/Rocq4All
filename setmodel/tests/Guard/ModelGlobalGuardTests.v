@@ -8,7 +8,7 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
 From MetaRocq.SafeChecker.GuardChecker Require PCUICStructuralGuardTests PCUICGuardCorrectProofs.
 From MetaRocq.SetModel Require Import SetTheory ModelRecursorFamily ModelGlobalGuard ModelClosedRecursorTests
   NestedGenericHeadCapturesTests.
-Import MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedFiniteTargetTests MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedPolynomialOpeningTests.
+Import MetaRocq.SetModel.Legacy.NestedGenericHeadCapturesTests.NestedFiniteTargetTests MetaRocq.SetModel.Legacy.NestedGenericHeadCapturesTests.NestedPolynomialOpeningTests.
 
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateConversionFoundations.
 From MetaRocq.SafeChecker.GuardChecker Require TemplateMixedGuard.

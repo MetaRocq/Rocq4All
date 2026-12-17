@@ -61,7 +61,7 @@ Separate Extraction nested_env_run nested_env_positive nested_env_repeated neste
  nested_nonuniform_generic nested_nonuniform_bad_generic_environment nested_nonuniform_good_generic_environment nested_nonuniform_safe_generic_environment.
 '''
     if args.model_environments:
-        extraction = extraction.replace("Separate Extraction", "From MetaRocq.SetModel Require Import NestedGenericMaterialCapturesTests.\nSeparate Extraction")
+        extraction = extraction.replace("Separate Extraction", "From MetaRocq.SetModel.Legacy Require Import NestedGenericMaterialCapturesTests.\nSeparate Extraction")
         extraction = extraction.rstrip().removesuffix(".") + " ngm_public_environment ngm_beta_public_environment ngp_public_environment.\n"
     source.write_text(extraction)
     mappings = []
@@ -71,7 +71,8 @@ Separate Extraction nested_env_run nested_env_positive nested_env_repeated neste
         mappings.extend(project_flags(root, folder, namespace))
     print("Extracting nested checker and regressions", flush=True)
     if args.model_environments:
-        mappings.extend(["-R", str(root / "setmodel/theories"), "MetaRocq.SetModel"])
+        for folder in ("theories", "tests"):
+            mappings.extend(["-R", str(root / "setmodel" / folder), "MetaRocq.SetModel"])
     subprocess.run([*prefix, "rocq", "compile", *mappings, str(source)], cwd=work, env=env, check=True, timeout=60)
     (work / "NestedKernelEnvironmentSmoke.ml").write_text(
         (root / "safechecker/tests/NestedKernelEnvironmentSmoke.ml").read_text())

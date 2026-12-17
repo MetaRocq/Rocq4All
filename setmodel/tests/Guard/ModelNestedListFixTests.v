@@ -11,7 +11,7 @@ From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets ModelInterp ModelFix
   ModelNestedListFix ModelGuardedCalls ModelNestedMutualListTests NestedFiniteTarget NestedGenericHeadCapturesTests
    NestedMutualSyntaxTests.
-Import MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedFiniteTargetTests MetaRocq.SetModel.Nested.NestedGenericHeadCapturesTests.NestedPolynomialOpeningTests.
+Import MetaRocq.SetModel.Legacy.NestedGenericHeadCapturesTests.NestedFiniteTargetTests MetaRocq.SetModel.Legacy.NestedGenericHeadCapturesTests.NestedPolynomialOpeningTests.
 
 From MetaRocq.SetModel Require Export ModelListCallback.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateConversionFoundations

@@ -288,8 +288,9 @@ records.
 
 Inductive types can be mutual and nested. Positivity is an
 [abstract criterion](common/theories/EnvironmentTyping.v#L1292) checked on
-whole mutual blocks, and nested inductive types are justified in the set model
-through an [encoding into mutual ones](setmodel/README.md#layer-3-nested-nested-inductive-types)
+whole mutual blocks. The set model supports a
+[direct interpretation](setmodel/README.md#direct-interpretation) and a
+[legacy encoding into mutual blocks](setmodel/README.md#legacy-encoding)
 [[Lamiaux et al. 2026](#ref-pldi-2026)].
 
 ### Fixpoints and the guard condition
@@ -500,7 +501,8 @@ constructors ([`ConsistencySig`](setmodel/theories/ConsistencySpec.v#L27)).
 The same holds for the declarations of an environment a checker accepts
 ([`CheckerConsistencySig`](setmodel/theories/CheckerConsistencySpec.v#L20)).
 
-The model is built in three layers, each depending only on the previous ones.
+The core and mutual layers provide the direct model. The legacy encoding
+builds on them for additional nested cases.
 
 ### Core model
 
@@ -545,18 +547,17 @@ proofs share this construction. Every environment satisfying `only_supported`
 passes the direct check
 ([`only_supported_direct_okb`](setmodel/theories/Mutual/Instance/NestedDirectConsistency.v)).
 
-The [nested layer](setmodel/README.md#layer-3-nested-nested-inductive-types)
-also provides an encoding for nested inductive types. Each nested block is compiled to
+The [legacy encoding](setmodel/README.md#legacy-encoding) compiles each nested block to
 a mutual block, with one copy of the container's bodies for each nested
-occurrence ([`mvp_compile`](setmodel/theories/Nested/NestedMvpCompile.v#L4334)),
+occurrence ([`mvp_compile`](setmodel/theories/Legacy/NestedMvpCompile.v#L4334)),
 which the mutual layer interprets. This gives a model of every environment
 whose nested blocks the compiler accepts
-([`nested_env_model`](setmodel/theories/Nested/ModelNestedEnv.v#L1282)), and
+([`nested_env_model`](setmodel/theories/Legacy/ModelNestedEnv.v#L1282)), and
 consistency for these environments
-([`checked_consistency_gen`](setmodel/theories/Nested/NestedEnvConsistency.v#L47)).
+([`checked_consistency_gen`](setmodel/theories/Legacy/NestedEnvConsistency.v#L47)).
 
-The encoding still covers [some containers](setmodel/tests/Nested/GateGapWitnesses.v)
-that the direct check cannot register. [`mvp_env_okb_direct_iff`](setmodel/theories/GateImplication.v)
+The encoding still covers [some containers](setmodel/tests/Legacy/GateGapWitnesses.v)
+that the direct check cannot register. [`mvp_env_okb_direct_iff`](setmodel/theories/Legacy/GateImplication.v)
 characterizes when an environment accepted by the encoding also passes
 the direct check.
 
