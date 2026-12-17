@@ -2190,4 +2190,126 @@ Proof.
 Qed.
 
 
+(** ** Run 305: the data of an accepted nested fixpoint, read off the checker and the environment *)
+
+Lemma lookup_global_split decls kn d :
+  lookup_global decls kn = Some d ->
+  exists pre rest, decls = pre ++ (kn, d) :: rest /\ ~ In kn (map fst pre).
+Proof.
+  induction decls as [|[k' d'] decls IH]; cbn; [discriminate|].
+  destruct (eqb_spec kn k') as [->|ne].
+  - intros [= ->]. exists [], decls. split; [reflexivity|intros []].
+  - intros h. destruct (IH h) as (pre & rest & -> & hn).
+    exists ((k', d') :: pre), rest. split; [reflexivity|].
+    cbn. intros [e|i]; [exact (ne (eq_sym e))|exact (hn i)].
+Qed.
+Lemma plain_blockb_inv (Σ : global_env) ind :
+  NestedListGuard.plain_blockb Σ ind = true ->
+  exists mdecl idecl, lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mdecl) /\
+    nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl /\
+    Sort.is_propositional idecl.(ind_sort) = false /\
+    (forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true).
+Proof.
+  unfold NestedListGuard.plain_blockb. move/andP => [_ h].
+  destruct (lookup_env Σ (inductive_mind ind)) as [[|mdecl]|]; try discriminate.
+  destruct (nth_error (ind_bodies mdecl) (inductive_ind ind)) as [idecl|] eqn:hi; [|discriminate].
+  move/andP: h => [/andP [hnp _] hl].
+  exists mdecl, idecl. split; [reflexivity|]. split; [exact hi|]. split; [now destruct (Sort.is_propositional _)|].
+  intros k cdecl hk. have hl2 := proj1 (forallb_forall _ _) hl.
+  exact (hl2 _ (nth_error_In _ _ hk)).
+Qed.
+Lemma block_hpar {cf : checker_flags} univs retro kn mdecl rest :
+  fresh_global kn rest ->
+  tclosed (declared_name (mk_global_env univs rest retro)) 0 (List.rev mdecl.(ind_params)) ->
+  forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w
+     (gV (block_base (genv_of rest) kn mdecl) kn mdecl R') w (ptel mdecl).
+Proof.
+  intros hfresh hcl R R' w.
+  apply (tagree_tclosed (declared_name (mk_global_env univs rest retro)) _ _ w 0).
+  - exact (genv_agree_trans _ _ _ _ (gV_agree_rest univs retro kn mdecl rest R hfresh)
+               (genv_agree_sym _ _ _ (gV_agree_rest univs retro kn mdecl rest R' hfresh))).
+  - exact hcl.
+Qed.
+
+Lemma single_fresh (decls : global_declarations) pre rest kn d :
+  #|filter (fun d => eqb d.1 kn) decls| = 1 -> decls = pre ++ (kn, d) :: rest -> fresh_global kn rest.
+Proof.
+  intros h ->. rw filter_app in h. cbn in h. rw eqb_refl in h. rw length_app in h. cbn in h.
+  have h0 : #|filter (fun d => eqb d.1 kn) rest| = 0 by lia.
+  apply length_zero_iff_nil in h0. unfold fresh_global. apply Forall_forall. intros x hx e.
+  have hf : In x (filter (fun d => eqb d.1 kn) rest) by (apply filter_In; split; [exact hx|rw e; apply eqb_refl]).
+  rw h0 in hf. destruct hf.
+Qed.
+
+Lemma nested_block_data {cf : checker_flags} (Σ : global_env) (m : env_model Σ) ind :
+  NestedListGuard.plain_blockb Σ ind = true ->
+  exists pre rest mdecl idecl,
+    Σ.(declarations) = pre ++ (ind.(inductive_mind), InductiveDecl mdecl) :: rest /\
+    ~ In ind.(inductive_mind) (map fst pre) /\
+    lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mdecl) /\
+    nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl /\
+    Sort.is_propositional idecl.(ind_sort) = false /\
+    (forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true) /\
+    mdecl.(ind_npars) = context_assumptions mdecl.(ind_params) /\
+    fresh_global ind.(inductive_mind) rest.
+Proof.
+  intros hpl. have hpl' := hpl.
+  destruct (plain_blockb_inv _ _ hpl') as (mdecl & idecl & hlk & hi & hnp & hlets).
+  unfold NestedListGuard.plain_blockb in hpl. move/andP: hpl => [hs _].
+  unfold single_declb in hs.
+  destruct (eqb_spec #|filter (fun d => eqb d.1 (inductive_mind ind)) (declarations Σ)| 1) as [hs'|]; [|discriminate].
+  destruct (lookup_global_split _ _ _ hlk) as (pre & rest & hdecl & hn).
+  have hfr := single_fresh _ _ _ _ _ hs' hdecl.
+  exists pre, rest, mdecl, idecl. repeat split; try assumption.
+  - have hdi : declared_inductive Σ ind mdecl idecl by (split; [unfold declared_minductive; rw hdecl; apply in_or_app; right; left; reflexivity|exact hi]).
+    exact (ic_npars _ _ _ (em_closed Σ m ind mdecl idecl hdi)).
+Qed.
+
+Lemma nested_listb_shape (Σ : global_env) mfix :
+  nested_listb Σ mfix = true ->
+  exists d na sT sP T P na' s1 s2 A B ci p brs, mfix = [d] /\ outer_okb Σ d = true /\
+    d.(dtype) = tProd na sT sP T P /\
+    d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs).
+Proof.
+  destruct mfix as [|d [|]]; cbn; try discriminate. intros h.
+  have h' := h. unfold outer_okb in h'. move/andP: h' => [_ h'].
+  destruct d as [dn dty dbd dra]; cbn in h' |- *.
+  destruct dty; try discriminate. destruct dbd; try discriminate. destruct dbd3; try discriminate. destruct dbd3; try discriminate. destruct n; try discriminate.
+  idtac.
+  do 14 eexists. split; [reflexivity|]. split; [exact h|]. split; reflexivity.
+Qed.
+
+Lemma outer_first_leaf (Σ : global_env) d na sT sP T P na' s1 s2 A B ci p brs sQ Q :
+  outer_okb Σ d = true -> d.(dtype) = tProd na sT sP T P ->
+  d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs) ->
+  brs_codom brs = Some (sQ, Q) ->
+  exists k br d' j na1 sL ci' p' bn bc na3 s3 s4 A' B' args dcl,
+    nth_error brs k = Some br /\ In (tFix [d'] 0, j) (leaves br.(bbody)) /\
+    d'.(dtype) = tProd na1 sL sQ (tInd ci'.(ci_ind) p'.(puinst) [T]) Q /\
+    d'.(BasicAst.dbody) = tLambda na3 s3 s4 A' B' (tCase ci' p' (tRel 0) [bn; bc]) /\
+    list_shapedb Σ ci'.(ci_ind) = true /\ closedn 0 (tInd ci'.(ci_ind) p'.(puinst) [T]) /\
+    ctor_args_of Σ ci.(ci_ind) k = Some args /\ nth_error args j = Some dcl /\
+    dcl.(decl_type) = tInd ci'.(ci_ind) p'.(puinst) [T].
+Proof.
+  intros hd hty hbd hcod.
+  destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (_ & _ & _ & _ & _ & _ & _ & _ & hbr & sQ0 & Q0 & hcod0 & hlo).
+  rw hcod in hcod0. injection hcod0 as <- <-.
+  destruct (brs_codom_leaf _ _ _ hcod) as (br & d' & j & na1 & sL & L & hbr0 & hin & hty').
+  destruct (In_nth_error _ _ hbr0) as [k hk].
+  destruct (branch_okb_leaf _ _ _ _ _ _ _ (hbr br hbr0) hin) as [hd' _].
+  destruct (inner_okb_shape _ _ _ _ hd') as (na2 & sL2 & sQ2 & L2 & Q2 & na3 & s3 & s4 & A' & B' & ci' & p' & bn & bc & hty2 & hbd').
+  destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd' hty2 hbd') as (hcL & _ & _ & _ & _ & _ & hL & hls & _).
+  rw hty' in hty2. injection hty2 as _ _ _ <- <-. subst L.
+  destruct (leaves (bbody br)) as [|[u j0] ls] eqn:hl; [destruct hin|].
+  destruct (leaves_okb_inv _ _ _ _ _ _ _ _ _ (brs_leaves_okb_nth _ _ _ _ _ _ _ _ hlo hk) hl)
+    as (hall & _ & args & dcl & hargs & hdcl & hdt).
+  rw -hl in hin. have e := hall _ hin. injection e as <- <-.
+  exists k, br, d', j, na1, sL, ci', p', bn, bc, na3, s3, s4, A', B', args, dcl.
+  rw hl. repeat split; try assumption.
+  - now left.
+  - rw hdt. cbn [fix_dom]. rw hty'. reflexivity.
+Qed.
+
+
 End NestedListSemCore.
