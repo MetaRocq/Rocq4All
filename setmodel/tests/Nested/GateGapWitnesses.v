@@ -416,8 +416,7 @@ Example pp2tree_Σ_direct_via_reg : G.D.direct_okb pp2tree_Σ = true.
 Proof.
   apply G.mvp_env_okb_direct_okb.
   - vm_compute. reflexivity.
-  - vm_compute. reflexivity.
-  - apply G.nested_reg_okb_spec. vm_compute. reflexivity.
+  - apply G.nested_reg_okb_spec. exact pp2tree_Σ_reg.
 Qed.
 
 (** The direct gate accepts the [Acc]-shaped strict proposition of
@@ -446,6 +445,11 @@ Example pb1tree_Σ_not_reg : ~ G.nested_reg_ok pb1tree_Σ.(universes).2 pb1tree_
 Proof.
   intros h. pose proof (G.nested_reg_ok_nested_reg_okb _ _ h) as hb.
   rewrite pb1tree_Σ_reg_okb in hb. discriminate hb.
+Qed.
+
+Example pb1tree_Σ_rejected_via_reg : G.D.direct_okb pb1tree_Σ <> true.
+Proof.
+  intros hd. exact (pb1tree_Σ_not_reg (proj1 (G.mvp_env_okb_direct_iff _ pb1tree_Σ_old_gate_G) hd)).
 Qed.
 
 End GateGapWitnesses.

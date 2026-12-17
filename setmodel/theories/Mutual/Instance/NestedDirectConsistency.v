@@ -9,16 +9,11 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySp
 From MetaRocq.SetModel Require Import GuardShape PositivityShape ModelAxioms ModelNestedShapeC.
 From MetaRocq.SetModel Require Import GuardInst PositivityInst.
 
-(** * Consistency through the direct nested route (run 291)
+(** * Direct consistency for plain and nested mutual inductives
 
-    The public consistency statements of [NestedEnvConsistency.v] with the
-    direct check of [ModelNestedShapeC.v] as side condition instead of
-    [mvp_env_okb]: [direct_okb] is the conjunction of the registration
-    check [cont_okbA (valtC φ)] and the shape check [nested_env_okcb φ]
-    (the two booleans [env_chk] computes, [direct_okb_of_chk]).  The model
-    is [env_model_wf_nestedc] (accessibility, no nested-to-mutual
-    encoding) and the consequences come from [sound_in]
-    ([model_sound_rec]).  Nothing here loads the Nested layer. *)
+    The second component of [env_chk] validates the whole environment.
+    [direct_okb_spec] relates it to the recursive per-block criterion.
+    The model is [env_model_wf_nestedc], with no nested-to-mutual encoding. *)
 
 Module NestedDirectConsistencyCore (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedShapeC.ModelNestedShapeC Z C.
@@ -26,9 +21,26 @@ Import L.
 
 (** The direct check of an environment, at the constraints of its universes. *)
 Definition direct_okb (Σ : global_env) : bool :=
-  let φ := Σ.(universes).2 in
-  cont_okbA (valtC φ) (Some φ) Σ.(declarations) &&
-  nested_env_okcb φ Σ.(declarations).
+  (env_chk Σ.(universes).2 Σ.(declarations)).1.2.
+
+Lemma direct_okb_spec Σ :
+  direct_okb Σ = nested_env_okcb Σ.(universes).2 Σ.(declarations).
+Proof. by rw /direct_okb env_chk_spec. Qed.
+
+Lemma only_supported_direct_okb Σ : only_supported Σ -> direct_okb Σ = true.
+Proof. rw direct_okb_spec. exact (only_supported_nested_env_okcb _ _). Qed.
+
+Lemma nested_env_okcb_tail φ d rest : nested_env_okcb φ (d :: rest) -> nested_env_okcb φ rest.
+Proof. destruct d as [kn [cb|mdecl]]; cbn [nested_env_okcb]; [exact id|move/andP => [_ h]; exact h]. Qed.
+
+Lemma direct_okb_suffix univs retro pre d decls :
+  direct_okb (mk_global_env univs (pre ++ d :: decls) retro) = true ->
+  direct_okb (mk_global_env univs decls retro) = true.
+Proof.
+  rw !direct_okb_spec. induction pre as [|a pre IH]; intros h.
+  - exact (nested_env_okcb_tail _ _ _ h).
+  - exact (IH (nested_env_okcb_tail _ _ _ h)).
+Qed.
 
 (** An environment without axioms satisfies [axioms_ok] for every [P]. *)
 Lemma axiom_free_axioms_ok P (Σ : global_env) : axiom_free Σ -> axioms_ok P Σ.(declarations).
@@ -39,9 +51,9 @@ Proof.
 Qed.
 
 (** [env_chk] computes the direct check. *)
-Lemma direct_okb_of_chk univs decls retro cs :
-  env_chk univs.2 decls = (true, true, cs) -> direct_okb (mk_global_env univs decls retro) = true.
-Proof. intros h. destruct (env_chk_ok _ _ _ h) as [hc hn]. rw /direct_okb /= hc hn //. Qed.
+Lemma direct_okb_of_chk univs decls retro co cs :
+  env_chk univs.2 decls = (co, true, cs) -> direct_okb (mk_global_env univs decls retro) = true.
+Proof. intros h. by rw /direct_okb /= h. Qed.
 
 (** The model, for any guard and positivity criterion with the shape laws,
     and any axioms valid in the model ([env_model_wf_nestedc]). *)
@@ -54,9 +66,8 @@ Theorem direct_model_ax {cf : checker_flags} {gc : GuardChecker} {pc : Positivit
   wf Σ -> direct_okb Σ = true -> axioms_ok P Σ.(declarations) ->
   env_model Σ.
 Proof.
-  destruct Σ as [univs decls retro]; cbn. intros hretro hval [[hu] hdecls] hok hax.
-  move/andP: hok => [hc hn].
-  exact (env_model_wf_nestedc P univs retro decls hretro hval hu hdecls hc hn hax).
+  rw direct_okb_spec. destruct Σ as [univs decls retro]; cbn. intros hretro hval [[hu] hdecls] hn hax.
+  exact (env_model_wf_nestedc P univs retro decls hretro hval hu hdecls hn hax).
 Qed.
 
 (** The set model of a checked environment. *)

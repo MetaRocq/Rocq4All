@@ -37,8 +37,8 @@ Theorem typing_env_model {cf : checker_flags} {gc : GuardChecker} {pc : Positivi
   axioms_ok P tyenv ->
   env_model (mk_global_env tyunivs tyenv Retroknowledge.empty).
 Proof.
-  intros hval hu hd hax. destruct tyenv_okb as [hc hn].
-  exact (env_model_wf_nestedc P tyunivs Retroknowledge.empty tyenv eq_refl hval hu hd hc hn hax).
+  intros hval hu hd hax. destruct tyenv_okb as [_ hn].
+  exact (env_model_wf_nestedc P tyunivs Retroknowledge.empty tyenv eq_refl hval hu hd hn hax).
 Qed.
 
 (** Run 291: consistency of the quoted typing environment through the direct
@@ -49,9 +49,8 @@ Definition tyΣ : global_env := mk_global_env tyunivs tyenv Retroknowledge.empty
 Lemma tyenv_direct_okb : direct_okb tyΣ = true.
 Proof.
   (* no [simpl]: it would unfold [tyenv] and evaluate the check *)
-  destruct tyenv_okb as [hc hn].
-  change ((cont_okbA (valtC (snd tyunivs)) (Some (snd tyunivs)) tyenv && nested_env_okcb (snd tyunivs) tyenv) = true).
-  exact (andb_true_intro (conj hc hn)).
+  destruct tyenv_okb as [_ hn].
+  rewrite direct_okb_spec. exact hn.
 Qed.
 
 Theorem typing_env_consistency {cf : checker_flags} (φ : universes_decl) na s t :

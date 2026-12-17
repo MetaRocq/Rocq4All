@@ -494,7 +494,7 @@ The type theory is proven consistent by interpreting it in set theory
 are interpreted in every model of an intuitionistic set theory with universes
 ([`IZFU`](setmodel/theories/Core/SetTheory.v#L22)), and variants of the
 results hold with excluded middle and with choice. In a well-formed
-environment, no closed term has type `forall P : SProp, P` or
+environment satisfying the model’s side conditions, no closed term has type `forall P : SProp, P` or
 `forall P : Prop, P`, and no closed term inhabits an inductive type without
 constructors ([`ConsistencySig`](setmodel/theories/ConsistencySpec.v#L27)).
 The same holds for the declarations of an environment a checker accepts
@@ -537,8 +537,16 @@ and work is underway to close this gap.
 
 ### Nested inductive types
 
+The [direct interpretation](setmodel/README.md#direct-interpretation)
+uses the same least fixed point for ordinary and supported nested mutual
+blocks. The [term](setmodel/theories/ConsistencyDirect.v) and
+[global environment](setmodel/theories/CheckerConsistency.v) consistency
+proofs share this construction. Every environment satisfying `only_supported`
+passes the direct check
+([`only_supported_direct_okb`](setmodel/theories/Mutual/Instance/NestedDirectConsistency.v)).
+
 The [nested layer](setmodel/README.md#layer-3-nested-nested-inductive-types)
-reduces nested inductive types to mutual ones. Each nested block is compiled to
+also provides an encoding for nested inductive types. Each nested block is compiled to
 a mutual block, with one copy of the container's bodies for each nested
 occurrence ([`mvp_compile`](setmodel/theories/Nested/NestedMvpCompile.v#L4334)),
 which the mutual layer interprets. This gives a model of every environment
@@ -547,9 +555,10 @@ whose nested blocks the compiler accepts
 consistency for these environments
 ([`checked_consistency_gen`](setmodel/theories/Nested/NestedEnvConsistency.v#L47)).
 
-Work is also underway on a direct interpretation of nested inductive types,
-based on a fixpoint construction as in con-leche, which would avoid compiling
-them to mutual blocks.
+The encoding still covers [some containers](setmodel/tests/Nested/GateGapWitnesses.v)
+that the direct check cannot register. [`mvp_env_okb_direct_iff`](setmodel/theories/GateImplication.v)
+characterizes when an environment accepted by the encoding also passes
+the direct check.
 
 ### Current limits
 

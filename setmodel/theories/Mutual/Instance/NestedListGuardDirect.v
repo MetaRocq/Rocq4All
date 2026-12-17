@@ -376,15 +376,15 @@ Theorem env_model_list_nested {cf : checker_flags} {base : GuardChecker} {pc : P
      (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T) ->
   on_global_univs univs ->
   on_global_decls (lift_typing typing) univs retro bottom ->
-  cont_okbA (valtC (snd univs)) (Some (snd univs)) bottom -> nested_env_okcb (snd univs) bottom ->
+  nested_env_okcb (snd univs) bottom ->
   axioms_ok P bottom ->
   Forall is_definition top ->
   on_global_decls (lift_typing (@typing cf list_nested_guard)) univs retro (top ++ bottom) ->
   env_model (mk_global_env univs (top ++ bottom) retro).
 Proof.
-  intros hretro hval hu hbot hc hn hax hdef htop.
+  intros hretro hval hu hbot hn hax hdef htop.
   exact (@env_model_wf_nestedc_guard list_nested_guard cf base pc pst gcc gsh psh P univs retro top bottom
-    hretro hval hu hbot hc hn hax hdef htop list_nested_rejects_cofix
+    hretro hval hu hbot hn hax hdef htop list_nested_rejects_cofix
     (@list_nested_solutions cf base pc pst gcc gsh)).
 Qed.
 
@@ -403,9 +403,9 @@ Theorem direct_model_guard {cf : checker_flags} (Σ : global_env_ext) top bottom
   env_model Σ.1.
 Proof.
   destruct Σ as [[univs decls retro] φ]; cbn. intros hretro -> [[hu] hbot] haf hok hdef [[_ htop] _].
-  move/andP: hok => [hc hn].
+  have hn := hok. rw direct_okb_spec in hn.
   refine (env_model_list_nested (base:=structural_guard_checker) (fun _ _ => False) univs retro top bottom
-     hretro _ hu hbot hc hn (axiom_free_axioms_ok _ _ haf) hdef htop).
+     hretro _ hu hbot hn (axiom_free_axioms_ok _ _ haf) hdef htop).
   intros ????? _ [].
 Qed.
 
@@ -421,10 +421,10 @@ Lemma direct_params_below {cf : checker_flags} (Σ : global_env_ext) top bottom 
   params_below Σ.1.
 Proof.
   destruct Σ as [[univs decls retro] φ]; cbn. intros hretro -> [[hu] hbot] haf hok hdef.
-  move/andP: hok => [hc hn].
+  have hn := hok. rw direct_okb_spec in hn.
   apply (params_below_defs univs retro top bottom hdef).
   refine (params_below_nestedc (base:=structural_guard_checker) (fun _ _ => False) univs retro bottom
-    hretro _ hu hbot hc hn (axiom_free_axioms_ok _ _ haf)).
+    hretro _ hu hbot hn (axiom_free_axioms_ok _ _ haf)).
   intros ????? _ [].
 Qed.
 
@@ -439,11 +439,12 @@ Lemma direct_blocks_mono {cf : checker_flags} (Σ : global_env_ext) top bottom :
   nested_blocks_mono Σ.1.
 Proof.
   destruct Σ as [[univs decls retro] φ]; cbn. intros hretro -> [[hu] hbot] haf hok hdef.
-  move/andP: hok => [hc hn].
+  have hn := hok. rw direct_okb_spec in hn.
   apply (nested_blocks_mono_defs univs retro top bottom hdef).
-  apply (nested_blocks_mono_of_shape univs retro bottom (shape_env_autoc univs retro bottom hc hn)).
+  apply (nested_blocks_mono_of_shape univs retro bottom (shape_env_autoc univs retro bottom
+    (Fresh.cont_okbA_typed _ _ _ _ _ hu hbot (Fresh.valtC_wfm _)) hn)).
   refine (env_model_wf_nestedc_suffixes (base:=structural_guard_checker) (fun _ _ => False) univs retro bottom
-    hretro _ hu hbot hc hn (axiom_free_axioms_ok _ _ haf)).
+    hretro _ hu hbot hn (axiom_free_axioms_ok _ _ haf)).
   intros ????? _ [].
 Qed.
 

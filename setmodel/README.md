@@ -39,6 +39,12 @@ proving them implement those module types for every model of the set theory.
   inductive type without constructors as its type
   (`wf_env_no_empty_constant`).
 
+Both sets of theorems use the [direct interpretation](#direct-interpretation)
+of ordinary and nested mutual inductives. Their original statements follow
+from the more general theorems by `only_supported_direct_okb`. This inclusion
+requires no hypotheses about containers or strict propositions beyond
+`only_supported` itself.
+
 Both are stated for typing at the recursor-shaped guard
 `structural_guard_checker`
 (`safechecker/theories/template-typechecker/GuardChecker/PCUICStructuralGuard.v`), whose contract
@@ -344,8 +350,9 @@ which must stay at 0; with `PositivityShape.v` it covers 24 files, and no
 `Mutual/` file outside `Instance/` names `pcuic_positivity_criterion`). The
 root files `Consistency.v` and `CheckerConsistency.v` load `GuardInst` and
 `PositivityInst` (the latter through
-`Consistency`) and prove the theorems of
-"What is proved" from `env_model_wf`.
+`Consistency`) and specialize the direct proofs built on
+`env_model_wf_nestedc`. Both this construction and `env_model_wf` use the
+same block interpretation in `env_model_wf_pos`.
 
 ## Layer 3: Nested (nested inductive types)
 
@@ -465,19 +472,29 @@ long-test-envmodel`, about 2 min) proves `env_model` for the quoted typing
 environment; see `design/R289-registration.md` and, for the check time,
 `design/R290-envchk-perf.md`.
 
-**The direct route (run 291).** Public consistency theorems whose side
-condition is the direct nested check instead of `mvp_env_okb`. The check is
-`direct_okb Σ = cont_okbA (valtC φ) (Some φ) decls && nested_env_okcb φ decls`
-(φ = `Σ.(universes).2`), the two booleans `env_chk` computes
-(`direct_okb_of_chk`). The first one follows from typing
-(`cont_okbA_wf : wf Σ -> cont_okbA .. = true`, hence `direct_okb_of_shape`
-and the variants `direct_consistency_shape`, `direct_empty_inductive_shape`
-that ask only `nested_env_okcb`, in
-[`Mutual/Instance/ContFreshTyped.v`](theories/Mutual/Instance/ContFreshTyped.v),
-using `typed_names_ok` of
-[`Mutual/TypedNames.v`](theories/Mutual/TypedNames.v)). The model is `env_model_wf_nestedc` (accessibility, no
-nested-to-mutual encoding), and the consequences come from `sound_in`
-(`model_sound_rec`). No Nested file is loaded.
+### Direct interpretation
+
+The direct route uses the same least fixed point for ordinary and nested
+mutual blocks. It does not import the nested-to-mutual compiler.
+[`ModelNestedShapeC.v`](theories/Mutual/Instance/ModelNestedShapeC.v)
+checks each supported block as follows.
+
+- Plain positivity suffices for ordinary blocks, including mutually
+  recursive families with different sorts and indexed singletons.
+- A block that needs nesting must pass `nested_okcb`. Neither case requires
+  `sprop_elim_proofsb`. Typing supplies the elimination condition.
+
+For well-formed environments, `cont_okbA_wf` derives registry freshness
+from [`typed_names_ok`](theories/Mutual/TypedNames.v) and the domain check
+in `valtC`. The [shape theorems](theories/Mutual/Instance/ContFreshTyped.v)
+therefore require only `nested_env_okcb` for direct consistency.
+
+`env_chk` computes freshness, the verdict and the registry in one pass.
+`direct_okb` reads the second component. `direct_okb_spec` identifies it
+with the recursive check `nested_env_okcb` and `direct_okb_suffix` proves
+that the declarations preceding a constant also pass. The latter is what
+lets the global proofs interpret the constant in its original environment.
+
 - [`Mutual/Instance/NestedDirectConsistency.v`](theories/Mutual/Instance/NestedDirectConsistency.v),
   `Module NestedDirectConsistencyCore Z C`: `direct_model_ax` (any guard and
   positivity criterion with the shape laws, axioms valid in the model),
@@ -491,10 +508,20 @@ nested-to-mutual encoding), and the consequences come from `sound_in`
   `ConsistencyDirectAxioms`, `ConsistencyDirect` (without axioms), `ConsistencyDirectEM` and
   `ConsistencyDirectAC`. Their assumptions are those of the matching root theorems
   (`design/r291/PA-root-direct.*`).
+- [`CheckerConsistency.v`](theories/CheckerConsistency.v) exposes
+  `direct_wf_env_no_forall_P_P` and `direct_wf_env_no_empty_constant`
+  for global environments in the axiom-free, safe-axiom, classical and
+  choice variants. The original `CheckerConsistencySpec.v` signatures
+  remain valid.
 - `typing_env_consistency` / `typing_env_empty_inductive` (tests-long/TypingEnvModel.v): the
   same consequences for the quoted typing environment. They reuse the `tyenv_chk` evaluation.
-The two checks `mvp_env_okb` and `direct_okb` are independent sufficient conditions. No
-implication between them is proved. See `design/R291-direct-consistency.md`.
+
+[`GateImplication.v`](theories/GateImplication.v) proves
+`mvp_env_okb_direct_iff`. For environments accepted by `mvp_env_okb`,
+the direct check succeeds exactly when `nested_reg_ok` holds at the
+blocks accepted only through nesting. The encoding still covers some
+unregistered containers, including `pb1tree_Σ` in
+[`GateGapWitnesses.v`](tests/Nested/GateGapWitnesses.v).
 
 **Nested recursion on the direct route (run 292).** Definitions may be typed
 under a second guard above the inductive blocks checked by the direct route.
@@ -571,8 +598,8 @@ and `choice_safe_axiomsb` with reflection lemmas.
   the form `forall Δ, I pars idx` with block-free, possibly non-uniform
   parameters, no later argument depending on a recursive one), and satisfies
   `plain_decl`: direct recursive positivity without reduction or nested containers
-  (`plain_positivity`). The kernel accepts more: these two features
-  are not covered by the model. A strict proposition with non-propositional
+  (`plain_positivity`). The direct check additionally handles supported
+  nested containers. A strict proposition with non-propositional
   elimination may have data fields, as the kernel asks them to be supplied by
   the result indices (`constructor_indices_cover`, the shape of Lean's `Acc`):
   a match on it reads these fields from the index values of the match
@@ -677,6 +704,8 @@ Then inspect the desired theorem, for example:
 From MetaRocq.SetModel Require Import Assumptions.
 Print Assumptions C.sprop_consistency.
 Print Assumptions K.wf_env_no_forall_P_P.
+Print Assumptions K.direct_wf_env_no_forall_P_P.
+Print Assumptions K.direct_wf_env_no_empty_constant.
 ```
 
 The corresponding modules are `CX`/`KX` for safe axioms, `CE`/`KE` for
@@ -764,9 +793,9 @@ for the source and the changes.
   not matched.
 
 - These limits are those of the root theorems (`only_supported`). The
-  Nested theorems cover nested containers for the blocks accepted by
-  `mvp_env_okb`; acceptance of real environments with nested blocks is
-  incomplete (see Layer 3).
+  direct theorems cover `direct_okb` and the encoding covers `mvp_env_okb`.
+  Coverage of real environments with nested blocks remains incomplete
+  (see Layer 3).
 
 The previous, historical version of this file (the development log of the
 nested model) is in the git history, at commit `725b343d1`.

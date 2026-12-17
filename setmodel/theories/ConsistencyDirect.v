@@ -5,18 +5,22 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ConsistencySpec ModelAxioms NestedDirectConsistency.
 From MetaRocq.SetModel Require Import GuardInst PositivityInst.
-From MetaRocq.SetModel Require Consistency.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
 
-(** * Consistency through the direct nested route, in every model of [IZFU]
-    (run 291)
+(** * Direct consistency for ordinary and nested mutual inductives
 
-    The statements of [Consistency.v] with the direct check [direct_okb]
-    ([NestedDirectConsistency.v]: [cont_okbA (valtC φ)] and
-    [nested_env_okcb φ], the booleans of [env_chk]) in place of
-    [only_supported].  The model is [env_model_wf_nestedc]; safe axioms
-    are handled as in [Consistency.v] ([safe_axiom_ok]).  [Consistency.v]
-    is unchanged; this file only adds statements. *)
+    [direct_okb] accepts every [only_supported] environment. The original
+    statements in [Consistency.v] specialize the proofs below via this
+    implication. Both use the same model and safe-axiom interpretation. *)
+
+(** An environment without axioms has only safe axioms. *)
+Lemma axiom_free_safe_axioms_decls em ac (Σ : global_env) :
+  axiom_free Σ -> safe_axioms_decls em ac Σ.(declarations).
+Proof.
+  destruct Σ as [univs decls retro]; unfold axiom_free; cbn.
+  induction 1 as [|[kn [cb|mdecl]] decls hd _ IH]; cbn in *; [exact I| |exact IH].
+  split; [intros e q; exfalso; exact (hd q e)|exact IH].
+Qed.
 
 Module ConsistencyDirectCore (Z : IZFU) (C : ChoiceOp Z).
 Import Z.
@@ -100,13 +104,13 @@ Module ConsistencyDirect (Z : IZFU).
 Module A := ConsistencyDirectAxioms Z.
 
 Definition direct_sprop_consistency Σ na t hretro hwf hok haf :=
-  A.direct_sprop_consistency Σ na t hretro hwf hok (Consistency.axiom_free_safe_axioms_decls false false Σ.1 haf).
+  A.direct_sprop_consistency Σ na t hretro hwf hok (axiom_free_safe_axioms_decls false false Σ.1 haf).
 
 Definition direct_prop_consistency Σ na t hretro hwf hok haf :=
-  A.direct_prop_consistency Σ na t hretro hwf hok (Consistency.axiom_free_safe_axioms_decls false false Σ.1 haf).
+  A.direct_prop_consistency Σ na t hretro hwf hok (axiom_free_safe_axioms_decls false false Σ.1 haf).
 
 Definition direct_empty_inductive {cf : checker_flags} Σ ind u args t mdecl idecl hretro hwf hok haf :=
-  @A.direct_empty_inductive cf Σ ind u args t mdecl idecl hretro hwf hok (Consistency.axiom_free_safe_axioms_decls false false Σ.1 haf).
+  @A.direct_empty_inductive cf Σ ind u args t mdecl idecl hretro hwf hok (axiom_free_safe_axioms_decls false false Σ.1 haf).
 
 End ConsistencyDirect.
 

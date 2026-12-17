@@ -3,7 +3,7 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelBlocks ConsistencySpec.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ConsistencySpec ConsistencyDirect.
 From MetaRocq.SetModel Require Import GuardInst PositivityInst.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
 
@@ -21,19 +21,12 @@ From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
     The model is built with a [ChoiceOp], which [NoChoice] and
     [ChoiceOf] provide. *)
 
-(** An environment without axioms has only safe axioms. *)
-Lemma axiom_free_safe_axioms_decls em ac (Σ : global_env) :
-  axiom_free Σ -> safe_axioms_decls em ac Σ.(declarations).
-Proof.
-  destruct Σ as [univs decls retro]; unfold axiom_free; cbn.
-  induction 1 as [|[kn [cb|mdecl]] decls hd _ IH]; cbn in *; [exact I| |exact IH].
-  split; [intros e q; exfalso; exact (hd q e)|exact IH].
-Qed.
+Definition axiom_free_safe_axioms_decls := ConsistencyDirect.axiom_free_safe_axioms_decls.
 
 Module ConsistencyCore (Z : IZFU) (C : ChoiceOp Z).
 Import Z.
-Module Import M := ModelBlocks.ModelBlocks Z C.
-Import L.
+Module Import D := ConsistencyDirect.ConsistencyDirectCore Z C.
+Module Import M := D.M.
 
 Lemma consistency_gen {cf : checker_flags} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
     (Σ : global_env_ext) na s t :
@@ -42,19 +35,8 @@ Lemma consistency_gen {cf : checker_flags} em ac (hem : em = true -> em_hyp) (ha
   Sort.is_propositional s = true ->
   Σ ⨾ [] ⊢ t : tProd na (Sort.super s) s (tSort s) (tRel 0) -> False.
 Proof.
-  intros hretro.
-  destruct Σ as [[univs decls retro] φ].
-  intros [hwf hud] hov hna hs ht.
-  have hwf' := hwf. destruct hwf' as [[hu] hdecls].
-  pose proof (env_model_wf em ac hem hac univs retro decls hretro hu hdecls hov hna) as hm.
-  destruct (sound_in _ φ _ hm hwf eq_refl) as [snd _].
-  destruct (snd [] _ _ ht) as [_ [hsem]].
-  destruct hud as [[_ [_ [v hv]]]].
-  pose proof (hsem v (fun _ => ∅) hv ttS) as h. cbn in h. rw hs in h.
-  assert (hempty : ∅ ∈ interp_sort v s).
-  { rw interp_sort_prop; [exact hs|]. apply empty_in_power. }
-  pose proof (propPi_app _ _ _ ∅ h hempty) as hcontra. cbn in hcontra.
-  destruct (ZFinempty _ hcontra).
+  intros hretro hwf hov.
+  exact (D.direct_consistency_gen em ac hem hac Σ na s t hretro hwf (only_supported_direct_okb _ hov)).
 Qed.
 
 (** A closed inhabitant of an inductive type without constructors would
@@ -66,17 +48,8 @@ Lemma empty_inductive_gen {cf : checker_flags} em ac (hem : em = true -> em_hyp)
   declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
   Σ ⨾ [] ⊢ t : tInd ind u args -> False.
 Proof.
-  intros hretro.
-  destruct Σ as [[univs decls retro] φ].
-  intros [hwf hud] hov hna hd hc ht.
-  have hwf' := hwf. destruct hwf' as [[hu] hdecls].
-  pose proof (env_model_wf em ac hem hac univs retro decls hretro hu hdecls hov hna) as hm.
-  destruct (sound_in _ φ _ hm hwf eq_refl) as [snd _].
-  destruct (snd [] _ _ ht) as [_ [hsem]].
-  destruct hud as [[_ [_ [v hv]]]].
-  enough (hF : FalseS) by destruct hF.
-  pose proof (hsem v (fun _ => ∅) hv ttS) as h. cbn in h.
-  destruct (em_noctors _ hm ind mdecl idecl u v _ _ hd hc h) as [hF]. exact hF.
+  intros hretro hwf hov.
+  exact (D.direct_empty_inductive_gen em ac hem hac Σ ind u args t mdecl idecl hretro hwf (only_supported_direct_okb _ hov)).
 Qed.
 
 End ConsistencyCore.

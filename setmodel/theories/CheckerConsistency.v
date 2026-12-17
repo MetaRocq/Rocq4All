@@ -3,7 +3,7 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelBlocks ConsistencySpec
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencyDirect ConsistencySpec
   Consistency CheckerConsistencySpec.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
 
@@ -49,13 +49,16 @@ Qed.
     inherit the side conditions, either a definition whose body is typed at
     its type, an axiom with a safe type, typed there, or a quotient
     constant with its schema. *)
-Lemma wf_constant_prefix {cf : checker_flags} em ac (Σ : global_env) kn cb :
-  wf Σ -> only_supported Σ -> safe_axioms_decls em ac Σ.(declarations) ->
+Lemma wf_constant_prefix_for {cf : checker_flags} (ok : global_env -> Prop)
+    (ok_suffix : forall univs retro pre d decls,
+      ok (mk_global_env univs (pre ++ d :: decls) retro) ->
+      ok (mk_global_env univs decls retro)) em ac (Σ : global_env) kn cb :
+  wf Σ -> ok Σ -> safe_axioms_decls em ac Σ.(declarations) ->
   In (kn, ConstantDecl cb) Σ.(declarations) ->
   exists pre decls',
     Σ.(declarations) = pre ++ (kn, ConstantDecl cb) :: decls' /\
     let Σ' := mk_global_env Σ.(universes) decls' Σ.(retroknowledge) in
-    only_supported Σ' /\ safe_axioms_decls em ac decls' /\ ∥ wf_ext (Σ', cb.(cst_universes)) ∥ /\
+    ok Σ' /\ safe_axioms_decls em ac decls' /\ ∥ wf_ext (Σ', cb.(cst_universes)) ∥ /\
     ((exists b, cb.(cst_body) = Some b /\ ∥ (Σ', cb.(cst_universes)) ⨾ [] ⊢ b : cb.(cst_type) ∥) \/
      (cb.(cst_body) = None /\ cb.(cst_quot) = None /\ safe_axiom_type em ac decls' cb.(cst_type) /\
       exists s, ∥ (Σ', cb.(cst_universes)) ⨾ [] ⊢ cb.(cst_type) : tSort s ∥) \/
@@ -71,7 +74,7 @@ Proof.
   pose proof (on_global_decl_d _ _ _ _ _ _ hd) as hon. cbn in hud, hon.
   destruct (safe_axioms_decls_suffix _ _ _ _ _ _ hna) as [hax hna'].
   exists pre, decls'. split; [reflexivity|]. cbn.
-  split; [exact (only_supported_suffix _ _ _ _ _ hov)|]. split; [exact hna'|].
+  split; [exact (ok_suffix _ _ _ _ _ hov)|]. split; [exact hna'|].
   split; [constructor; split; [split; [exact hu|exact hrest]|exact (MRSquash.box hud)]|].
   unfold on_constant_decl in hon. destruct hon as [[hbody' [s [hty _]]] [hq]]. cbn in hbody', hty.
   destruct (cst_body cb) as [b|] eqn:hb; cbn in hbody'.
@@ -82,6 +85,9 @@ Proof.
     + left. split; [reflexivity|]. split; [reflexivity|]. split; [exact (hax eq_refl eq_refl)|].
       exists s. constructor. exact hty.
 Qed.
+
+Definition wf_constant_prefix {cf : checker_flags} :=
+  @wf_constant_prefix_for cf only_supported only_supported_suffix.
 
 (** Two declarations of a name in an environment without clashes agree. *)
 Lemma In_NoDup_fst_eq (decls : global_declarations) kn d d' :
@@ -95,31 +101,34 @@ Qed.
 
 Module CheckerConsistencyCore (Z : IZFU) (C : ChoiceOp Z).
 Import Z.
-Module Import M := ModelBlocks.ModelBlocks Z C.
+Module Import D := ConsistencyDirect.ConsistencyDirectCore Z C.
+Module Import M := D.M.
 Import L.
 
 (** A declared constant's type, read in the declarations before it, has an
     element: the value of its body, or the element chosen in it for a safe
     axiom. *)
-Lemma constant_sem {cf : checker_flags} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
+Lemma direct_constant_sem {cf : checker_flags} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
     (Σ : global_env) kn cb :
   Σ.(retroknowledge) = Retroknowledge.empty ->
-  wf Σ -> only_supported Σ -> safe_axioms_decls em ac Σ.(declarations) ->
+  wf Σ -> direct_okb Σ = true -> safe_axioms_decls em ac Σ.(declarations) ->
   In (kn, ConstantDecl cb) Σ.(declarations) ->
   exists pre decls',
     Σ.(declarations) = pre ++ (kn, ConstantDecl cb) :: decls' /\
     let Σ' := mk_global_env Σ.(universes) decls' Σ.(retroknowledge) in
-    only_supported Σ' /\ safe_axioms_decls em ac decls' /\ ∥ wf_ext (Σ', cb.(cst_universes)) ∥ /\
+    direct_okb Σ' = true /\ safe_axioms_decls em ac decls' /\ ∥ wf_ext (Σ', cb.(cst_universes)) ∥ /\
     exists v, satisfies v (global_ext_constraints (Σ', cb.(cst_universes))) /\
       Box (exS ZFSet (fun x => x ∈ interp (genv_of decls') v (fun _ => ∅) cb.(cst_type))).
 Proof.
   intros hretro.
   intros hwf hov hna hin.
-  destruct (wf_constant_prefix em ac Σ kn cb hwf hov hna hin) as (pre & decls' & hsplit & hov' & hna' & [hwf'] & hc).
+  destruct (wf_constant_prefix_for (fun Γ => direct_okb Γ = true) direct_okb_suffix
+    em ac Σ kn cb hwf hov hna hin) as (pre & decls' & hsplit & hov' & hna' & [hwf'] & hc).
   exists pre, decls'. split; [exact hsplit|]. cbn. split; [exact hov'|]. split; [exact hna'|].
   split; [constructor; exact hwf'|].
-  destruct hwf' as [hwf' hud]. have hwf'' := hwf'. destruct hwf'' as [[hu] hdecls].
-  pose proof (env_model_wf em ac hem hac _ _ decls' hretro hu hdecls hov' hna') as hm.
+  destruct hwf' as [hwf' hud].
+  pose proof (direct_model_safe em ac hem hac
+    (mk_global_env Σ.(universes) decls' Σ.(retroknowledge)) hretro hwf' hov' hna') as hm.
   destruct (sound_in _ cb.(cst_universes) _ hm hwf' eq_refl) as [snd _].
   destruct hud as [[_ [_ [v hv]]]].
   exists v. split; [exact hv|]. constructor.
@@ -158,36 +167,36 @@ Proof.
   - unfold ind_of. destruct (eqb_spec ind.(inductive_mind) kn); [discriminate|exact IH].
 Qed.
 
-Lemma wf_env_no_forall_P_P_gen {cf : checker_flags} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
+Lemma direct_wf_env_no_forall_P_P_gen {cf : checker_flags} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
     (Σ : global_env) :
   Σ.(retroknowledge) = Retroknowledge.empty ->
-  wf Σ -> only_supported Σ -> safe_axioms_decls em ac Σ.(declarations) ->
+  wf Σ -> direct_okb Σ = true -> safe_axioms_decls em ac Σ.(declarations) ->
   forall kn cb na sA sB s, In (kn, ConstantDecl cb) Σ.(declarations) ->
   Sort.is_propositional s = true ->
   cb.(cst_type) = tProd na sA sB (tSort s) (tRel 0) -> False.
 Proof.
   intros hretro hwf hov hna kn cb na sA sB s hin hs hty.
-  destruct (constant_sem em ac hem hac Σ kn cb hretro hwf hov hna hin) as (pre & decls' & _ & _ & _ & _ & v & _ & [hx]).
+  destruct (direct_constant_sem em ac hem hac Σ kn cb hretro hwf hov hna hin) as (pre & decls' & _ & _ & _ & _ & v & _ & [hx]).
   revert hx. rw hty. intros hx.
   enough (hF : FalseS) by destruct hF.
   destruct hx as [x h]. exact (forall_P_P_empty _ v na sA sB s x hs h).
 Qed.
 
-Lemma wf_env_no_empty_constant_gen {cf : checker_flags} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
+Lemma direct_wf_env_no_empty_constant_gen {cf : checker_flags} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
     (Σ : global_env) :
   Σ.(retroknowledge) = Retroknowledge.empty ->
-  wf Σ -> only_supported Σ -> safe_axioms_decls em ac Σ.(declarations) ->
+  wf Σ -> direct_okb Σ = true -> safe_axioms_decls em ac Σ.(declarations) ->
   forall kn cb ind u args mdecl idecl, In (kn, ConstantDecl cb) Σ.(declarations) ->
   declared_inductive Σ ind mdecl idecl -> idecl.(ind_ctors) = [] ->
   cb.(cst_type) = tInd ind u args -> False.
 Proof.
   intros hretro.
   intros hwf hov hna kn cb ind u args mdecl idecl hin hdecl hc hty.
-  destruct (constant_sem em ac hem hac Σ kn cb hretro hwf hov hna hin)
+  destruct (direct_constant_sem em ac hem hac Σ kn cb hretro hwf hov hna hin)
     as (pre & decls' & hsplit & hov' & hna' & [[hwf' _]] & v & _ & [hx]).
   revert hx. rw hty. intros hx.
-  have hwf'' := hwf'. destruct hwf'' as [[hu] hdecls].
-  pose proof (env_model_wf em ac hem hac _ _ decls' hretro hu hdecls hov' hna') as hm.
+  pose proof (direct_model_safe em ac hem hac
+    (mk_global_env Σ.(universes) decls' Σ.(retroknowledge)) hretro hwf' hov' hna') as hm.
   enough (hF : FalseS) by destruct hF.
   destruct hx as [x h]. cbn in h.
   destruct (lookup_global decls' ind.(inductive_mind)) as [d0|] eqn:hl.
@@ -204,9 +213,33 @@ Proof.
   - rw (g_ind_undeclared _ ind _ v _ hl) in h. destruct (ZFinempty _ h).
 Qed.
 
+Lemma wf_env_no_forall_P_P_gen {cf : checker_flags} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
+    (Σ : global_env) :
+  Σ.(retroknowledge) = Retroknowledge.empty ->
+  wf Σ -> only_supported Σ -> safe_axioms_decls em ac Σ.(declarations) ->
+  forall kn cb na sA sB s, In (kn, ConstantDecl cb) Σ.(declarations) ->
+  Sort.is_propositional s = true ->
+  cb.(cst_type) = tProd na sA sB (tSort s) (tRel 0) -> False.
+Proof.
+  intros hretro hwf hov.
+  exact (direct_wf_env_no_forall_P_P_gen em ac hem hac Σ hretro hwf (only_supported_direct_okb _ hov)).
+Qed.
+
+Lemma wf_env_no_empty_constant_gen {cf : checker_flags} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
+    (Σ : global_env) :
+  Σ.(retroknowledge) = Retroknowledge.empty ->
+  wf Σ -> only_supported Σ -> safe_axioms_decls em ac Σ.(declarations) ->
+  forall kn cb ind u args mdecl idecl, In (kn, ConstantDecl cb) Σ.(declarations) ->
+  declared_inductive Σ ind mdecl idecl -> idecl.(ind_ctors) = [] ->
+  cb.(cst_type) = tInd ind u args -> False.
+Proof.
+  intros hretro hwf hov.
+  exact (direct_wf_env_no_empty_constant_gen em ac hem hac Σ hretro hwf (only_supported_direct_okb _ hov)).
+Qed.
+
 End CheckerConsistencyCore.
 
-Module CheckerConsistencyAxioms (Z : IZFU) : CheckerConsistencyAxiomsSig.
+Module CheckerConsistencyAxioms (Z : IZFU) <: CheckerConsistencyAxiomsSig.
 Module ZC := NoChoice Z.
 Module Import C := CheckerConsistencyCore Z ZC.
 
@@ -219,10 +252,18 @@ Definition wf_env_no_forall_P_P {cf : checker_flags} Σ :=
 Definition wf_env_no_empty_constant {cf : checker_flags} Σ :=
   @wf_env_no_empty_constant_gen cf false false no_em no_ac Σ.
 
+Definition direct_okb := C.M.direct_okb.
+
+Definition direct_wf_env_no_forall_P_P {cf : checker_flags} Σ :=
+  @direct_wf_env_no_forall_P_P_gen cf false false no_em no_ac Σ.
+
+Definition direct_wf_env_no_empty_constant {cf : checker_flags} Σ :=
+  @direct_wf_env_no_empty_constant_gen cf false false no_em no_ac Σ.
+
 End CheckerConsistencyAxioms.
 
 (** Without axioms. *)
-Module CheckerConsistency (Z : IZFU) : CheckerConsistencySig.
+Module CheckerConsistency (Z : IZFU) <: CheckerConsistencySig.
 Module A := CheckerConsistencyAxioms Z.
 
 Definition wf_env_no_forall_P_P {cf : checker_flags} Σ hretro hwf hni haf :=
@@ -231,10 +272,18 @@ Definition wf_env_no_forall_P_P {cf : checker_flags} Σ hretro hwf hni haf :=
 Definition wf_env_no_empty_constant {cf : checker_flags} Σ hretro hwf hni haf :=
   @A.wf_env_no_empty_constant cf Σ hretro hwf hni (axiom_free_safe_axioms_decls false false Σ haf).
 
+Definition direct_okb := A.direct_okb.
+
+Definition direct_wf_env_no_forall_P_P {cf : checker_flags} Σ hretro hwf hok haf :=
+  @A.direct_wf_env_no_forall_P_P cf Σ hretro hwf hok (axiom_free_safe_axioms_decls false false Σ haf).
+
+Definition direct_wf_env_no_empty_constant {cf : checker_flags} Σ hretro hwf hok haf :=
+  @A.direct_wf_env_no_empty_constant cf Σ hretro hwf hok (axiom_free_safe_axioms_decls false false Σ haf).
+
 End CheckerConsistency.
 
 (** In a model of [IZFU_EM], with excluded middle among the axioms. *)
-Module CheckerConsistencyEM (Z : IZFU_EM) : CheckerConsistencyEMSig.
+Module CheckerConsistencyEM (Z : IZFU_EM) <: CheckerConsistencyEMSig.
 Module ZC := NoChoice Z.
 Module Import C := CheckerConsistencyCore Z ZC.
 
@@ -246,11 +295,19 @@ Definition wf_env_no_forall_P_P {cf : checker_flags} Σ :=
 Definition wf_env_no_empty_constant {cf : checker_flags} Σ :=
   @wf_env_no_empty_constant_gen cf true false (fun _ => Z.ZFem) no_ac Σ.
 
+Definition direct_okb := C.M.direct_okb.
+
+Definition direct_wf_env_no_forall_P_P {cf : checker_flags} Σ :=
+  @direct_wf_env_no_forall_P_P_gen cf true false (fun _ => Z.ZFem) no_ac Σ.
+
+Definition direct_wf_env_no_empty_constant {cf : checker_flags} Σ :=
+  @direct_wf_env_no_empty_constant_gen cf true false (fun _ => Z.ZFem) no_ac Σ.
+
 End CheckerConsistencyEM.
 
 (** In a model of [IZFU_AC], with excluded middle and the axiom of choice
     among the axioms. *)
-Module CheckerConsistencyAC (Z : IZFU_AC) : CheckerConsistencyACSig.
+Module CheckerConsistencyAC (Z : IZFU_AC) <: CheckerConsistencyACSig.
 Module ZC := ChoiceOf Z.
 Module Import C := CheckerConsistencyCore Z ZC.
 
@@ -259,5 +316,13 @@ Definition wf_env_no_forall_P_P {cf : checker_flags} Σ :=
 
 Definition wf_env_no_empty_constant {cf : checker_flags} Σ :=
   @wf_env_no_empty_constant_gen cf true true (fun _ => Z.ZFem) (fun _ => Z.ZFchoice_spec) Σ.
+
+Definition direct_okb := C.M.direct_okb.
+
+Definition direct_wf_env_no_forall_P_P {cf : checker_flags} Σ :=
+  @direct_wf_env_no_forall_P_P_gen cf true true (fun _ => Z.ZFem) (fun _ => Z.ZFchoice_spec) Σ.
+
+Definition direct_wf_env_no_empty_constant {cf : checker_flags} Σ :=
+  @direct_wf_env_no_empty_constant_gen cf true true (fun _ => Z.ZFem) (fun _ => Z.ZFchoice_spec) Σ.
 
 End CheckerConsistencyAC.

@@ -7,33 +7,13 @@ From MetaRocq.SetModel Require Import SetTheory SupportedDec NestedMvpTarget Nes
 From MetaRocq.PCUIC Require PCUICTyping PCUICGuard.
 From MetaRocq.SetModel Require ModelNestedEnv NestedDirectConsistency ContFreshTyped.
 
-(** * The old gate and the direct gate (run 309)
+(** * Comparing the encoding with direct interpretation
 
-    The full implication [mvp_env_okb Σ.(declarations) = true -> direct_okb Σ = true]
-    is FALSE: [tests/Nested/GateImplicationCounterexample.v] gives an axiom
-    free environment (empty retroknowledge, kernel-accepted definitions)
-    nesting [Tree] through [WTree A := wnode : (nat -> WTree A) -> WTree A],
-    accepted by the closed-mode nested disjunct [mvp_nested_okb] of the
-    old gate and rejected by [nested_env_okcb] (the container is not
-    registered by [cs_ofA (valtC φ)]).
-
-    What holds is proved here: the old gate gives the direct gate block by
-    block on its plain disjunct; the two direct-gate facts the old gate
-    does not provide are explicit hypotheses:
-    - [cont_okbA] (freshness of every later name against the registered
-      containers), which the old gate never checks;
-    - [nested_gap_ok]: on a block accepted by the old gate only through a
-      nested disjunct, the direct per-block check.  The counterexample
-      shows this hypothesis cannot be dropped.
-
-    Neither gate asks [sprop_elim_proofsb] any more: the model derives
-    what it needs about strict propositions from the kernel's
-    [check_sprop_elimination], for plain and for nested blocks.
-
-    Run 317: [mvp_env_okb_direct_okb] weakens [nested_gap_ok] to
-    [nested_reg_ok], which only asks for the registration check
-    [nested_okcb] on those blocks; [supported_declb] follows from it.
-    It keeps [cont_okbA]. *)
+    Every plain block passes directly. On environments accepted by
+    [mvp_env_okb], the exact remaining condition is [nested_reg_ok]:
+    each block that needs the encoding must pass [nested_okcb].
+    Well-formedness supplies registry freshness independently. See
+    [GateGapWitnesses.v] for both accepted and rejected examples. *)
 
 (** Run 317 (moved from [tests/Nested/GateGapWitnesses.v], run 311): on the
     old nested disjuncts, [mvp_source_shapeb] gives [sprop_elim_proofsb]. *)
@@ -54,11 +34,6 @@ Module D := F.D.
 #[local] Existing Instance NestedMvpInfer.mvp_orc_none.
 #[local] Existing Instance NestedMvpInfer.mvp_up_none_sound.
 
-(** The direct per-block check of [nested_env_okcb]. *)
-Definition direct_blockb φ rest kn md : bool :=
-  supported_declb kn md &&
-  (plain_positivityb kn md || D.nested_okcb φ rest kn md).
-
 (** The blocks the old gate accepts only through a nested disjunct pass
     the direct per-block check. *)
 Fixpoint nested_gap_ok φ (decls : global_declarations) : Prop :=
@@ -68,7 +43,7 @@ Fixpoint nested_gap_ok φ (decls : global_declarations) : Prop :=
   | (kn, InductiveDecl md) :: rest =>
     (E.plain_blockb kn md = false ->
      E.mvp_nested_okb rest kn md || E.mvp_nested_cap_okb rest kn md = true ->
-     direct_blockb φ rest kn md = true) /\ nested_gap_ok φ rest
+     D.direct_blockb φ rest kn md = true) /\ nested_gap_ok φ rest
   end.
 
 (** Run 317: [supported_declb] follows from [nested_okcb] (its first
@@ -102,65 +77,20 @@ Proof.
   case hs: (mvp_source_shapeb md) => h; [exact (mvp_source_shapeb_sprop_elim md hs)|discriminate h].
 Qed.
 
-(** Both modes: on a block the old gate accepts through a nested disjunct,
-    [nested_okcb] alone gives the direct per-block check. *)
+Lemma plain_blockb_direct φ rest kn md :
+  E.plain_blockb kn md = true -> D.direct_blockb φ rest kn md = true.
+Proof.
+  rw /E.plain_blockb /plain_declb D.direct_blockb_spec.
+  move=> /andP [-> ->]. reflexivity.
+Qed.
+
 Lemma mvp_nested_direct_blockb φ rest kn md :
   E.mvp_nested_okb rest kn md || E.mvp_nested_cap_okb rest kn md = true ->
-  D.nested_okcb φ rest kn md = true -> direct_blockb φ rest kn md = true.
+  D.nested_okcb φ rest kn md = true -> D.direct_blockb φ rest kn md = true.
 Proof.
-  move=> _ hn. by rw /direct_blockb (nested_okcb_supported_declb φ rest kn md hn) hn orbT.
+  move=> _ hn. by rw D.direct_blockb_spec (nested_okcb_supported_declb φ rest kn md hn) hn orbT.
 Qed.
 
-(** Plain case: the plain disjunct gives the direct per-block check. *)
-Lemma plain_blockb_direct φ rest kn md :
-  E.plain_blockb kn md = true -> direct_blockb φ rest kn md = true.
-Proof.
-  rw /E.plain_blockb /plain_declb /direct_blockb.
-  case: (supported_declb kn md) => //=.
-  by case: (plain_positivityb kn md).
-Qed.
-
-Lemma nested_env_okcb_cons φ kn md rest :
-  D.nested_env_okcb φ ((kn, InductiveDecl md) :: rest) =
-  direct_blockb φ rest kn md && D.nested_env_okcb φ rest.
-Proof.
-  rw /= /direct_blockb.
-  case: (supported_declb kn md);
-    case: (plain_positivityb kn md); case: (D.nested_okcb φ rest kn md); reflexivity.
-Qed.
-
-(** The environment induction. *)
-Lemma mvp_env_okb_nested_env_okcb φ decls :
-  E.mvp_env_okb decls = true -> nested_gap_ok φ decls ->
-  D.nested_env_okcb φ decls = true.
-Proof.
-  induction decls as [|[kn [cb|md]] rest IH]; [reflexivity| |].
-  - cbn. exact IH.
-  - cbn [E.mvp_env_okb nested_gap_ok]. rw nested_env_okcb_cons.
-    move=> /andP [hd hr] [hgap hgr]. rw (IH hr hgr) andbT.
-    case hp: (E.plain_blockb kn md) hd => /= hd.
-    + exact (plain_blockb_direct φ rest kn md hp).
-    + exact (hgap hp hd).
-Qed.
-
-(** The restricted implication. *)
-Theorem mvp_env_okb_direct_okb_restricted (Σ : global_env) :
-  E.mvp_env_okb Σ.(declarations) = true ->
-  D.cont_okbA (D.valtC Σ.(universes).2) (Some Σ.(universes).2) Σ.(declarations) = true ->
-  nested_gap_ok Σ.(universes).2 Σ.(declarations) ->
-  D.direct_okb Σ = true.
-Proof.
-  move=> hold hcont hgap. rw /D.direct_okb hcont /=.
-  exact (mvp_env_okb_nested_env_okcb _ _ hold hgap).
-Qed.
-
-(** * Run 317: the implication with hypothesis [nested_reg_ok]
-
-    [nested_gap_ok] asks for the whole direct per-block check on the blocks
-    the old gate accepts only through a nested disjunct.  Of its
-    conjuncts, [supported_declb] follows from the registration check
-    ([mvp_nested_direct_blockb]); only [nested_okcb] is left as a
-    hypothesis. *)
 Fixpoint nested_reg_ok φ (decls : global_declarations) : Prop :=
   match decls with
   | [] => True
@@ -172,48 +102,21 @@ Fixpoint nested_reg_ok φ (decls : global_declarations) : Prop :=
   end.
 
 Lemma nested_reg_ok_nested_gap_ok φ decls :
-  E.mvp_env_okb decls = true -> nested_reg_ok φ decls -> nested_gap_ok φ decls.
+  nested_reg_ok φ decls -> nested_gap_ok φ decls.
 Proof.
   induction decls as [|[kn [cb|md]] rest IH]; [intros; exact I|exact IH|].
-  cbn [E.mvp_env_okb nested_reg_ok nested_gap_ok]. move=> /andP [_ hr] [hreg hrr].
-  split; [|exact (IH hr hrr)].
+  cbn [nested_reg_ok nested_gap_ok]. move=> [hreg hrr].
+  split; [|exact (IH hrr)].
   move=> hp hd. exact (mvp_nested_direct_blockb φ rest kn md hd (hreg hp hd)).
 Qed.
 
-(** The implication. *)
-Theorem mvp_env_okb_direct_okb (Σ : global_env) :
-  E.mvp_env_okb Σ.(declarations) = true ->
-  D.cont_okbA (D.valtC Σ.(universes).2) (Some Σ.(universes).2) Σ.(declarations) = true ->
-  nested_reg_ok Σ.(universes).2 Σ.(declarations) ->
-  D.direct_okb Σ = true.
-Proof.
-  move=> hold hcont hreg. exact (mvp_env_okb_direct_okb_restricted Σ hold hcont
-    (nested_reg_ok_nested_gap_ok _ _ hold hreg)).
-Qed.
-
-(** Item E3 of R311: in a well-formed environment the registration check
-    [cont_okbA] holds ([ContFreshTyped.cont_okbA_wf]), so the implication
-    needs it no more. *)
-Theorem mvp_env_okb_direct_okb_wf {cf : checker_flags} {pc : PositivityCriterion}
-    {gc : PCUICGuard.GuardChecker} (Σ : global_env) :
-  PCUICTyping.wf Σ ->
-  E.mvp_env_okb Σ.(declarations) = true ->
-  nested_reg_ok Σ.(universes).2 Σ.(declarations) ->
-  D.direct_okb Σ = true.
-Proof.
-  move=> wfΣ hold hreg. exact (mvp_env_okb_direct_okb Σ hold (F.cont_okbA_wf Σ wfΣ) hreg).
-Qed.
-
-(** The new hypothesis is weaker than the old one: on a block that fails
-    [plain_blockb] but passes [direct_blockb], [plain_positivityb] fails
-    (the other conjunct of [plain_blockb] holds), so [nested_okcb]
-    holds. *)
 Lemma direct_blockb_nested_okcb φ rest kn md :
-  E.plain_blockb kn md = false -> direct_blockb φ rest kn md = true -> D.nested_okcb φ rest kn md = true.
+  E.plain_blockb kn md = false -> D.direct_blockb φ rest kn md = true ->
+  D.nested_okcb φ rest kn md = true.
 Proof.
-  rw /E.plain_blockb /plain_declb /direct_blockb.
-  case: (supported_declb kn md);
-    case: (plain_positivityb kn md); case: (D.nested_okcb φ rest kn md); by [].
+  rw /E.plain_blockb /plain_declb D.direct_blockb_spec.
+  move=> hp /andP [hs h]. rw hs andTb in hp. rw hp orFb in h.
+  exact h.
 Qed.
 
 Lemma nested_gap_ok_nested_reg_ok φ decls : nested_gap_ok φ decls -> nested_reg_ok φ decls.
@@ -223,10 +126,59 @@ Proof.
   move=> hp hd. exact (direct_blockb_nested_okcb φ rest kn md hp (hgap hp hd)).
 Qed.
 
-(** So, under the old gate, [nested_reg_ok] and [nested_gap_ok] are
-    equivalent ([nested_reg_ok_nested_gap_ok], [nested_gap_ok_nested_reg_ok]);
-    [mvp_env_okb_direct_okb_restricted] is the new theorem composed with
-    [nested_gap_ok_nested_reg_ok], and conversely. *)
+Lemma mvp_env_okb_nested_env_okcb φ decls :
+  E.mvp_env_okb decls = true -> nested_gap_ok φ decls -> D.nested_env_okcb φ decls = true.
+Proof.
+  induction decls as [|[kn [cb|md]] rest IH]; [reflexivity|exact IH|].
+  cbn [E.mvp_env_okb D.nested_env_okcb nested_gap_ok].
+  move=> /andP [hd hr] [hgap hgr]. rw (IH hr hgr).
+  case hp: (E.plain_blockb kn md) hd => /= hd.
+  - by rw (plain_blockb_direct φ rest kn md hp).
+  - by rw (hgap hp hd).
+Qed.
+
+Lemma nested_env_okcb_nested_gap_ok φ decls :
+  D.nested_env_okcb φ decls = true -> nested_gap_ok φ decls.
+Proof.
+  induction decls as [|[kn [cb|md]] rest IH]; [intros; exact I|exact IH|].
+  cbn [D.nested_env_okcb nested_gap_ok]. move=> /andP [hd hr].
+  split; [intros _ _; exact hd|exact (IH hr)].
+Qed.
+
+Theorem mvp_env_okb_direct_okb_restricted (Σ : global_env) :
+  E.mvp_env_okb Σ.(declarations) = true ->
+  nested_gap_ok Σ.(universes).2 Σ.(declarations) ->
+  D.direct_okb Σ = true.
+Proof. rw D.direct_okb_spec. exact (mvp_env_okb_nested_env_okcb _ _). Qed.
+
+Theorem mvp_env_okb_direct_okb (Σ : global_env) :
+  E.mvp_env_okb Σ.(declarations) = true ->
+  nested_reg_ok Σ.(universes).2 Σ.(declarations) ->
+  D.direct_okb Σ = true.
+Proof.
+  move=> hold hreg. exact (mvp_env_okb_direct_okb_restricted Σ hold (nested_reg_ok_nested_gap_ok _ _ hreg)).
+Qed.
+
+(** Compatibility with the well-formed environment statement. The
+    executable verdict now reads only the shape component. *)
+Theorem mvp_env_okb_direct_okb_wf {cf : checker_flags} {pc : PositivityCriterion}
+    {gc : PCUICGuard.GuardChecker} (Σ : global_env) :
+  PCUICTyping.wf Σ ->
+  E.mvp_env_okb Σ.(declarations) = true ->
+  nested_reg_ok Σ.(universes).2 Σ.(declarations) ->
+  D.direct_okb Σ = true.
+Proof.
+  intros _. exact (mvp_env_okb_direct_okb Σ).
+Qed.
+
+Theorem mvp_env_okb_direct_iff (Σ : global_env) :
+  E.mvp_env_okb Σ.(declarations) = true ->
+  (D.direct_okb Σ = true <-> nested_reg_ok Σ.(universes).2 Σ.(declarations)).
+Proof.
+  intros hold. split; [|exact (mvp_env_okb_direct_okb Σ hold)].
+  rw D.direct_okb_spec. intros hd.
+  exact (nested_gap_ok_nested_reg_ok _ _ (nested_env_okcb_nested_gap_ok _ _ hd)).
+Qed.
 
 (** Boolean version, for [vm_compute] on a concrete environment. *)
 Fixpoint nested_reg_okb φ (decls : global_declarations) : bool :=
@@ -275,8 +227,7 @@ Proof.
   cbn. move=> /andP [hp hr]. split; [by rw hp|exact (IH hr)].
 Qed.
 
-(** On plain environments, the old gate gives the shape half of the direct
-    gate with no further hypothesis, and the direct gate given [cont_okbA]. *)
+(** The plain check suffices for direct acceptance. *)
 Corollary plain_env_nested_env_okcb φ decls :
   plain_envb decls = true -> D.nested_env_okcb φ decls = true.
 Proof.
@@ -286,11 +237,11 @@ Qed.
 
 Corollary plain_env_direct_okb (Σ : global_env) :
   plain_envb Σ.(declarations) = true ->
-  D.cont_okbA (D.valtC Σ.(universes).2) (Some Σ.(universes).2) Σ.(declarations) = true ->
   D.direct_okb Σ = true.
 Proof.
-  move=> h hcont. exact (mvp_env_okb_direct_okb_restricted Σ
-    (plain_envb_mvp_env_okb _ h) hcont (plain_envb_nested_gap_ok _ _ h)).
+  move=> h. exact (mvp_env_okb_direct_okb_restricted Σ
+    (plain_envb_mvp_env_okb _ h) (plain_envb_nested_gap_ok _ _ h)).
 Qed.
 
 End GateImplication.
+

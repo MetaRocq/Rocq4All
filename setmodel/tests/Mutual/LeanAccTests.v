@@ -155,6 +155,18 @@ Proof. vm_compute. reflexivity. Qed.
 Example accs_env_supported : only_supported accs_env.
 Proof. apply only_supportedb_spec. vm_compute. reflexivity. Qed.
 
+(** Both the index-determined field of [accs_block] and the different
+    sorts of the two mutual members in [widen_env] pass the direct check.
+    Exercise the implementation and the general inclusion separately. *)
+Example accs_env_direct : Assumptions.K.direct_okb accs_env = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example widen_env_direct : Assumptions.K.direct_okb widen_env = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example widen_env_direct_of_supported : Assumptions.K.direct_okb widen_env = true.
+Proof. exact (Assumptions.K.A.C.M.only_supported_direct_okb _ widen_env_supported). Qed.
+
 Example accs_env_axiom_free : axiom_free accs_env.
 Proof. repeat constructor; cbn; intros _; discriminate. Qed.
 
@@ -184,4 +196,16 @@ Proof.
   intros hwf ht.
   exact (Assumptions.C.sprop_consistency (accs_env, Monomorphic_ctx) na t eq_refl hwf
            accs_env_supported accs_env_axiom_free ht).
+Qed.
+
+(** The global theorem needs only [wf], even for this indexed singleton. *)
+Example accs_env_no_false_constant :
+  @wf (@pcuic_positivity_criterion sprop_checker_flags structural_guard_checker)
+    sprop_checker_flags structural_guard_checker accs_env ->
+  forall kn cb na sA sB, In (kn, ConstantDecl cb) accs_env.(declarations) ->
+  cb.(cst_type) = tProd na sA sB (tSort sSProp) (tRel 0) -> False.
+Proof.
+  intros hwf kn cb na sA sB hin ht.
+  exact (@Assumptions.K.direct_wf_env_no_forall_P_P sprop_checker_flags accs_env
+    eq_refl hwf accs_env_direct accs_env_axiom_free kn cb na sA sB sSProp hin eq_refl ht).
 Qed.
