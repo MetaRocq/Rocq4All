@@ -161,6 +161,94 @@ Proof.
   exact (mvp_env_okb_nested_env_okcb _ _ hold hgap hpp).
 Qed.
 
+(** * Run 317: the implication with hypothesis [nested_reg_ok]
+
+    [nested_gap_ok] asks for the whole direct per-block check on the blocks
+    the old gate accepts only through a nested disjunct.  Of its three
+    conjuncts, [supported_declb] and [sprop_elim_proofsb] follow from the
+    old gate ([mvp_nested_direct_blockb]); only the registration check
+    [nested_okcb] is left as a hypothesis. *)
+Fixpoint nested_reg_ok φ (decls : global_declarations) : Prop :=
+  match decls with
+  | [] => True
+  | (_, ConstantDecl _) :: rest => nested_reg_ok φ rest
+  | (kn, InductiveDecl md) :: rest =>
+    (E.plain_blockb kn md = false ->
+     E.mvp_nested_okb rest kn md || E.mvp_nested_cap_okb rest kn md = true ->
+     D.nested_okcb φ rest kn md = true) /\ nested_reg_ok φ rest
+  end.
+
+Lemma nested_reg_ok_nested_gap_ok φ decls :
+  E.mvp_env_okb decls = true -> nested_reg_ok φ decls -> nested_gap_ok φ decls.
+Proof.
+  induction decls as [|[kn [cb|md]] rest IH]; [intros; exact I|exact IH|].
+  cbn [E.mvp_env_okb nested_reg_ok nested_gap_ok]. move=> /andP [_ hr] [hreg hrr].
+  split; [|exact (IH hr hrr)].
+  move=> hp hd. exact (mvp_nested_direct_blockb φ rest kn md hd (hreg hp hd)).
+Qed.
+
+(** The implication. *)
+Theorem mvp_env_okb_direct_okb (Σ : global_env) :
+  E.mvp_env_okb Σ.(declarations) = true ->
+  D.cont_okbA (D.valtC Σ.(universes).2) (Some Σ.(universes).2) Σ.(declarations) = true ->
+  nested_reg_ok Σ.(universes).2 Σ.(declarations) ->
+  plain_proofs_ok Σ.(declarations) ->
+  D.direct_okb Σ = true.
+Proof.
+  move=> hold hcont hreg hpp. exact (mvp_env_okb_direct_okb_restricted Σ hold hcont
+    (nested_reg_ok_nested_gap_ok _ _ hold hreg) hpp).
+Qed.
+
+(** The new hypothesis is weaker than the old one: on a block that fails
+    [plain_blockb] but passes [direct_blockb], [plain_positivityb] fails
+    (the other two conjuncts of [plain_blockb] hold), so [nested_okcb]
+    holds. *)
+Lemma direct_blockb_nested_okcb φ rest kn md :
+  E.plain_blockb kn md = false -> direct_blockb φ rest kn md = true -> D.nested_okcb φ rest kn md = true.
+Proof.
+  rw /E.plain_blockb /plain_declb /direct_blockb.
+  case: (supported_declb kn md); case: (sprop_elim_proofsb md);
+    case: (plain_positivityb kn md); case: (D.nested_okcb φ rest kn md); by [].
+Qed.
+
+Lemma nested_gap_ok_nested_reg_ok φ decls : nested_gap_ok φ decls -> nested_reg_ok φ decls.
+Proof.
+  induction decls as [|[kn [cb|md]] rest IH]; [intros; exact I|exact IH|].
+  cbn [nested_reg_ok nested_gap_ok]. move=> [hgap hr]. split; [|exact (IH hr)].
+  move=> hp hd. exact (direct_blockb_nested_okcb φ rest kn md hp (hgap hp hd)).
+Qed.
+
+(** So, under the old gate, [nested_reg_ok] and [nested_gap_ok] are
+    equivalent ([nested_reg_ok_nested_gap_ok], [nested_gap_ok_nested_reg_ok]);
+    [mvp_env_okb_direct_okb_restricted] is the new theorem composed with
+    [nested_gap_ok_nested_reg_ok], and conversely. *)
+
+(** Boolean version, for [vm_compute] on a concrete environment. *)
+Fixpoint nested_reg_okb φ (decls : global_declarations) : bool :=
+  match decls with
+  | [] => true
+  | (_, ConstantDecl _) :: rest => nested_reg_okb φ rest
+  | (kn, InductiveDecl md) :: rest =>
+    (E.plain_blockb kn md || negb (E.mvp_nested_okb rest kn md || E.mvp_nested_cap_okb rest kn md) ||
+     D.nested_okcb φ rest kn md) && nested_reg_okb φ rest
+  end.
+
+Lemma nested_reg_okb_spec φ decls : nested_reg_okb φ decls = true -> nested_reg_ok φ decls.
+Proof.
+  induction decls as [|[kn [cb|md]] rest IH]; [intros; exact I|exact IH|].
+  cbn [nested_reg_okb nested_reg_ok]. move=> /andP [hb hr]. split; [|exact (IH hr)].
+  move=> hp hd. move: hb. by rw hp hd.
+Qed.
+
+Lemma nested_reg_ok_nested_reg_okb φ decls : nested_reg_ok φ decls -> nested_reg_okb φ decls = true.
+Proof.
+  induction decls as [|[kn [cb|md]] rest IH]; [intros; reflexivity|exact IH|].
+  cbn [nested_reg_okb nested_reg_ok]. move=> [hb hr]. rw (IH hr) andbT.
+  case hp: (E.plain_blockb kn md) => //=.
+  case hd: (E.mvp_nested_okb rest kn md || E.mvp_nested_cap_okb rest kn md) => //=.
+  exact (hb hp hd).
+Qed.
+
 (** Every inductive block passes the plain disjunct and [sprop_elim_proofsb]. *)
 Fixpoint plain_envb (decls : global_declarations) : bool :=
   match decls with
