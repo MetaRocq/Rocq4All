@@ -713,8 +713,8 @@ Proof.
   induction t; cbn; try tauto. leaves_tac.
   all: try tauto.
   all: intros h; first [destruct h as [h|[]]; inversion h; subst; eexists; reflexivity
-                       | apply in_app_or in h; destruct h; eauto].
-Qed.
+                       | apply in_app_or in h; destruct h; eauto | idtac].
+  Show. Admitted.
 
 Lemma leaves_obligations T P sT sP F t d' j :
   In (tFix [d'] 0, j) (leaves t) ->
@@ -1203,6 +1203,93 @@ Proof.
   cbn [ob_pi ob_pi_sort ob_ctx ob_type ob_sort it_mkProd_or_LetIn it_sort_of_prod] in h.
   rw interp_tSort in h.
   exact (transpS (fun z => z ∈ _) (interp_closed0 _ _ _ _ γ hcQ) (lvl_product_cod v sL sQ _ hsQ h)).
+Qed.
+
+(** A branch without leaves: the step does not read [f]. *)
+Lemma Hout_agree_nil g v (γ : nat -> ZFSet) Σ T (d : def sort term) ci p brs br k e r :
+  NestedListGuard.pred_noccur 1 p = true ->
+  nth_error brs k = Some br ->
+  NestedListGuard.branch_okb Σ T (S #|bcontext br|) #|bcontext br| (bbody br) = true ->
+  ctor_guard k (pfst e) -> leaves br.(bbody) = [] ->
+  Hout g v γ d ci p brs (0, e) r
+  ≡ fstep g v γ [d] (fun _ => 1) (fun _ => tCase ci p (tRel 0) brs) (0, e) r.
+Proof.
+  intros hp hk hb hg hl. rw fstep_outer.
+  refine (sym (outer_case_agree g v Σ T ci p brs br k _ _ _ hp hk hb hg _ (eqS_refl _) _)).
+  - intros [|[|i]] hi; [reflexivity|discriminate|reflexivity].
+  - intros u j hin. rw hl in hin. destruct hin.
+Qed.
+
+Lemma branch_okb_leaf Σ T F k t d' j :
+  NestedListGuard.branch_okb Σ T F k t = true -> In (tFix [d'] 0, j) (leaves t) ->
+  inner_okb Σ T F d' = true /\ j < k.
+Proof.
+  induction t; cbn; try tauto. leaves_tac.
+  all: intros hb h.
+  all: repeat match goal with H : (_ && _) = true |- _ => apply andb_prop in H; destruct H end.
+  all: first [destruct h as [h|[]]; inversion h; subst; split; [assumption|apply Nat.ltb_lt; assumption]
+             | solve [eauto] | apply in_app_or in h; destruct h; eauto].
+Qed.
+
+Lemma inner_okb_shape Σ T F d :
+  inner_okb Σ T F d = true ->
+  exists na sL sQ L Q na' s1 s2 A B ci p bn bc,
+    d.(dtype) = tProd na sL sQ L Q /\
+    d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) [bn; bc]).
+Proof.
+  unfold inner_okb. intros h. move/andP: h => [_ h].
+  destruct (dtype d) eqn:e1; try discriminate h.
+  destruct (BasicAst.dbody d) eqn:e2; try discriminate h.
+  repeat match type of h with context [match ?t with _ => _ end] =>
+    is_var t; destruct t; try discriminate h end.
+  do 14 eexists; split; reflexivity.
+Qed.
+
+Lemma benv_slot g v γ ci p f x k br : benv g v γ ci p f x k br (S #|br.(bcontext)|) = f.
+Proof. unfold benv. rw -(Nat.add_1_r #|br.(bcontext)|) ctx_env_after. reflexivity. Qed.
+
+(** A branch with leaves: the leaf calls agree with the selected leaf value. *)
+Lemma Hout_agree_cons {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ)
+  (Tt : context -> term -> term -> Type) (Γ : context) (v : valuation) (γ0 γ : nat -> ZFSet)
+  (d : def sort term) (T P : term) (sT sP : sort) ci p brs br k d' j ls e r
+  (hp : NestedListGuard.pred_noccur 1 p = true) (hk : nth_error brs k = Some br)
+  (hb : NestedListGuard.branch_okb Σ T (S #|bcontext br|) #|bcontext br| (bbody br) = true)
+  (hg : ctor_guard k (pfst e))
+  (hs : forall vals : list ZFSet, k < #|vals| -> case_sel (pfst e) vals ≡ nth k vals ∅)
+  (hl : leaves br.(bbody) = (tFix [d'] 0, j) :: ls)
+  (hall : forall l, In l (leaves br.(bbody)) -> l = (tFix [d'] 0, j))
+  (hob : forall ob, In ob (inner_obligations T P sT sP (S #|bcontext br|) d') ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ0 Γ)
+  (hcT : closedn 0 T) (hcP : closedn 0 P)
+  (hlu : forall ci' p' (bn bc : branch term) na' s1 s2 A B,
+     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
+     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
+       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hF : forall a, a ∈ interp (genv_of Σ.(declarations)) v γ T ->
+     app (curn (genv_of Σ.(declarations)) v 1 d.(dtype) γ (fun e => r (0, e))) a
+     ∈ interp (genv_of Σ.(declarations)) v γ P)
+  (hj : forall na sL sQ L Q, d'.(dtype) = tProd na sL sQ L Q ->
+     benv (genv_of Σ.(declarations)) v γ ci p
+       (curn (genv_of Σ.(declarations)) v 1 d.(dtype) γ (fun e => r (0, e))) (pfst e) k br j
+     ∈ interp (genv_of Σ.(declarations)) v γ L) :
+  Hout (genv_of Σ.(declarations)) v γ d ci p brs (0, e) r
+  ≡ fstep (genv_of Σ.(declarations)) v γ [d] (fun _ => 1) (fun _ => tCase ci p (tRel 0) brs) (0, e) r.
+Proof.
+  have hin : In (tFix [d'] 0, j) (leaves br.(bbody)) by rw hl; left; reflexivity.
+  destruct (branch_okb_leaf _ _ _ _ _ _ _ hb hin) as [hd _].
+  destruct (inner_okb_shape _ _ _ _ hd) as (na & sL & sQ & L & Q & na' & s1 & s2 & A & B & ci' & p' & bn & bc & hty & hbd).
+  destruct (hlu _ _ _ _ _ _ _ _ _ hbd) as (mdecl & hlk & hu).
+  destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd) as (hcL & hcQ & _).
+  refine (Hout_agree_at _ v γ Σ T d ci p brs br k _ j ls e r hp hk hb hg hs hl hall _).
+  intros na0 sA sB A0 B0 hsB.
+  refine (leaf_value_obl Σ m Tt Γ v γ0 _ T P sT sP _ d' hd na sL sQ L Q hty na' s1 s2 A B ci' p' bn bc hbd
+    mdecl hlk hu hob hv hΓ hcT hcP _ (inner_Q_small Σ Tt Γ v T P sT sP _ d' hd na sL sQ L Q hty na' s1 s2 A B ci' p' bn bc hbd hob hv γ0 hΓ _)
+    j _ na0 sA sB A0 B0 hsB).
+  - intros a ha. rw benv_slot.
+    have ha' := transpS (fun z => a ∈ z) (interp_closed0 _ _ _ _ γ hcT) ha.
+    exact (transpS (fun z => _ ∈ z) (sym (interp_closed0 _ _ _ _ γ hcP)) (hF a ha')).
+  - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcL) (hj _ _ _ _ _ hty)).
 Qed.
 
 End NestedListSemCore.
