@@ -256,6 +256,35 @@ Proof.
   exact (mono_sat_of_univs _ _ hu hv).
 Qed.
 
+
+(** [nested_blocks_mono] from the shape data of the direct route
+    ([shape_env], given by [shape_env_autoc] from the hypotheses of
+    [env_model_wf_nestedc]) and the models of the suffixes. *)
+Lemma shape_env_block_mono {cf : checker_flags} univs retro pre kn mdecl rest :
+  shape_env univs retro (pre ++ (kn, InductiveDecl mdecl) :: rest) ->
+  (forall k, env_model (mk_global_env univs (skipn k rest) retro)) ->
+  ~ plain_positivity kn mdecl ->
+  Box (ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl
+    (mono_sat (global_constraints (mk_global_env univs rest retro)))).
+Proof.
+  induction pre as [|[kn' [cb|md]] pre IH]; cbn; intros hs hm hnp.
+  - destruct hs as [[_ hsh] _]. destruct (hsh hm) as [[hpl|hns] _]; [contradiction|exact (proj1 (proj2 hns))].
+  - exact (IH hs hm hnp).
+  - exact (IH (proj2 hs) hm hnp).
+Qed.
+
+Lemma nested_blocks_mono_of_shape {cf : checker_flags} univs retro decls :
+  shape_env univs retro decls ->
+  (forall k, env_model (mk_global_env univs (skipn k decls) retro)) ->
+  nested_blocks_mono (mk_global_env univs decls retro).
+Proof.
+  intros hs hm pre kn mdecl rest hd hnp. cbn in hd. subst decls.
+  apply (shape_env_block_mono univs retro pre kn mdecl rest hs); [|exact hnp].
+  intros k. have e : skipn k rest = skipn (S #|pre| + k) (pre ++ (kn, InductiveDecl mdecl) :: rest).
+  { clear. induction pre as [|a pre IH]; [reflexivity|exact IH]. }
+  rw e. exact (hm _).
+Qed.
+
 Theorem nested_list_semantics_nil {cf : checker_flags} (Σ : global_env) φ
   (m : env_model Σ) (hpb : params_below Σ) (hu : on_global_univs Σ.(universes)) (hbm : nested_blocks_mono Σ) Γ d na sT sP T P na' s1 s2 A B ci p brs lst pu'
   (hn : nested_listb Σ [d] = true)
