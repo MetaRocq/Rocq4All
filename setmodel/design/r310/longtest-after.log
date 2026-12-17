@@ -1,0 +1,19 @@
+make -f Makefile.rocq
+make[1]: Entering directory '/home/rocq4lean/wt-setmodel-m6/setmodel'
+make[2]: Nothing to be done for 'real-all'.
+make[1]: Leaving directory '/home/rocq4lean/wt-setmodel-m6/setmodel'
+make -f Makefile.tests
+make[1]: Entering directory '/home/rocq4lean/wt-setmodel-m6/setmodel'
+make[2]: Nothing to be done for 'real-all'.
+make[1]: Leaving directory '/home/rocq4lean/wt-setmodel-m6/setmodel'
+rocq c $(grep -v '^#' metarocq-config) -R theories MetaRocq.SetModel -R tests MetaRocq.SetModel -Q tests-long "" tests-long/TypingAcceptanceDefs.v
+rocq c $(grep -v '^#' metarocq-config) -R theories MetaRocq.SetModel -R tests MetaRocq.SetModel -Q tests-long "" tests-long/TypingEnvModel.v
+File "./tests-long/TypingEnvModel.v", line 16, characters 0-64:
+Warning: Trying to mask the absolute name "TypingEnvModel"!
+[masking-absolute-name,deprecated-since-8.8,deprecated,default]
+Finished transaction in 104.967 secs (104.633u,0.329s) (successful)
+File "./tests-long/TypingEnvModel.v", line 28, characters 23-30:
+Warning:
+The ssreflect 'rewrite' tactic has been renamed 'rw' (available from Rocq 9.3).
+[rewrite-rw,deprecated-since-9.3,deprecated,default]
+make -W tests-long/TypingAcceptanceDefs.v long-test-envmodel  122.87s user 2.98s system 100% cpu 2:05.84 total

@@ -2,6 +2,8 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst.
+From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuardSpecification PCUICPositivityDefault.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import SetTheory ConsistencySpec NestedMutualSyntaxTests NestedMvpCompileTests
   NestedMvpInfer ModelNestedEnv ModelNestedEnvTests NestedDirectConsistency GateImplication.
 
@@ -58,6 +60,16 @@ Proof. repeat constructor. Qed.
 
 Example wtree_Σ_retro : wtree_Σ.(retroknowledge) = Retroknowledge.empty.
 Proof. reflexivity. Qed.
+
+(** Run 310: [env_model] through [direct_model]; the only hypothesis left
+    is the well-formedness [wf_ext] of the environment, which the
+    repository cannot check executably. *)
+Lemma wtree_Σ_model {cf : checker_flags} univs :
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker (wtree_Σ, univs) ->
+  D.env_model wtree_Σ.
+Proof.
+  intros h. exact (D.direct_model (wtree_Σ, univs) wtree_Σ_retro h wtree_Σ_axiom_free wtree_Σ_direct_gate).
+Qed.
 
 (** The universe-polymorphic variant is accepted as well. *)
 Definition uwtree_Σ : global_env :=

@@ -64,3 +64,22 @@ Public statements (`direct_model`, `direct_consistency_gen`,
 `direct_empty_inductive`, guard versions, `env_model_wf_nestedc`) keep
 their statements; the new hypotheses are internal to `GenF` sections and
 are discharged in ModelContAuto.
+
+## Outcome (run 310)
+
+- Implemented in `ModelContainerFam.v` as a fifth field view `pviewF`
+  (not as a `cfb` kind: `ko_ag` only constrains `Z (cX _)`, so a kind
+  cannot read the recursive slots `cY`).  Interpretation
+  `setPi (lvl w s) ⟦A⟧ (fun d => {a ϵ bbnd .. j' | a ∈ Z (cY ..)})`, access by
+  `AC.acc_pi`, with `FTF_in/out`, `FTF_IR`, `TSF_small`, `FAF_small` extended.
+  New context hypothesis of the (internal) `GenF` smallness section: `hPs`
+  (the domain of each `pviewF` field is small), discharged in
+  `ModelContAuto.v` by the new conjunct `pdomsb` of `famc_okgb` (the domain
+  passes the registration's `fs`); `skipK` also skips `pviewF` fields.
+- `direct_okb wtree_Σ = true`, `direct_okb uwtree_Σ = true`,
+  `nested_env_okcb .. wtree_env = true` and `nested_gap_ok` on `wtree_Σ`
+  (tests/Nested/GateImplicationCounterexample.v); `wtree_Σ_model` gives
+  `env_model wtree_Σ` from `direct_model` under `wf_ext` alone.
+- Public statements unchanged; Print Assumptions in design/r310/PA.out.txt
+  (only the `IZFU`/`ChoiceOp` parameters and primitive-type axioms).
+- `long-test-envmodel`: 126.21 s before, 125.84 s after (rc 0 both).
