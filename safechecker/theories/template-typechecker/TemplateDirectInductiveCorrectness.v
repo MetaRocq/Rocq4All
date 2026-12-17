@@ -1,4 +1,5 @@
 From MetaRocq.SafeChecker Require Import TemplateNatStagedContext.
+From MetaRocq.SafeChecker Require Import TemplateRecursiveInstances.
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.PCUIC Require PCUICPrimitiveFree PCUICAst PCUICTyping PCUICCumulativitySpec PCUICPositivityDefault PCUICWeakeningEnvTyp PCUICCtxInst.
 From MetaRocq.Utils Require utils.
@@ -132,25 +133,24 @@ Proof.
     raw.(Ast.Env.ind_bodies) (direct_all_bodies_selected md.(ind_bodies)))
     as [[bodies|] [checked valid]].
   2: { exists None. split; [eapply direct_bind_some; [exact computed|now apply direct_bind_none]|exact I]. }
-  destruct (template_variance_okb (direct_finished_block (trans_mutual_signature md) bodies)) eqn:variance.
+  destruct (template_inductive_formation_okb kn (direct_finished_block (trans_mutual_signature md) bodies)) eqn:formation.
   2: { exists None. split; [|exact I].
        eapply direct_bind_some; [exact computed|]. eapply direct_bind_some; [exact checked|].
-       cbv beta. rw variance. apply hasdef_ret. }
-  destruct (template_rec_args_independentb kn (direct_finished_block (trans_mutual_signature md) bodies)) eqn:recargs.
-  2: { exists None. split; [|exact I].
-       eapply direct_bind_some; [exact computed|]. eapply direct_bind_some; [exact checked|].
-       cbv beta. rw variance recargs. apply hasdef_ret. }
+       cbv beta. rw formation. apply hasdef_ret. }
   eexists. split.
   - eapply direct_bind_some; [exact computed|]. eapply direct_bind_some; [exact checked|].
-    cbv beta. rw variance recargs. apply hasdef_ret.
+    cbv beta. rw formation. apply hasdef_ret.
   - destruct valid as [[completed [[[[same formed] erased] readback] positive]]].
     pose proof (finished := direct_finished_block_erasure kn md completed bodies same erased).
+    apply andb_true_iff in formation as [formation instances].
+    apply andb_true_iff in formation as [variance independence].
     apply sq. exists (direct_source_finished_block md completed). split; [split; [split|]|].
     + refine (direct_finished_block_correct Σ kn md completed same
         (direct_arities_formation Σ kn md sameUniverses wfAr) formed _ _
-        (direct_finished_block_positivity Σ kn md completed same positive)).
+        (direct_finished_block_positivity Σ kn md completed same positive) _).
       * now rw -(template_variance_okb_trans _ _ _ finished).
       * now rw -(template_rec_args_independentb_trans _ _ _ finished).
+      * exact (direct_finished_block_recursive_instances kn md completed bodies same erased instances).
     + exact finished.
     + exact sameUniverses.
     + exact (direct_finished_block_surface Σ kn md completed wfAr hNormAr hInjAr surfaceMd same formed).
@@ -562,8 +562,6 @@ Proof.
   cbv beta. rw -signature.
   have finished : direct_finished_block (completed_mutual_signature raw) raw.(Ast.Env.ind_bodies) = raw
     by destruct raw.
-  rw finished (template_variance_okb_trans _ _ _ erased).
-  rw (onVariance valid : pcuic_inductive_variance_ok kn md = true).
-  rw (template_rec_args_independentb_trans _ _ _ erased).
-  rw (onRecArgsIndependent valid : ind_rec_args_independent kn md = true). apply hasdef_ret.
+  rw finished (template_inductive_formation_complete kn md raw valid erased).
+  apply hasdef_ret.
 Qed.

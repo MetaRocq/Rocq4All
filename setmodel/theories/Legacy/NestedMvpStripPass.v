@@ -436,6 +436,35 @@ Proof.
   exact (proj1 (ind_rec_args_independent_spec kn md) hi b c (nth_error_In _ _ hb) hc).
 Qed.
 
+(** The check depends on the terms in each declaration, independently of
+    the cached sort changed by stripping a lift. *)
+Lemma mvp_strip_telescope_instances kn u fields :
+  forall s s' body body',
+  check_recursive_instances kn u body = check_recursive_instances kn u body' ->
+  check_recursive_instances kn u
+    (it_mkProd_or_LetIn (map (mvp_strip_decl kn) fields) s body) =
+  check_recursive_instances kn u (it_mkProd_or_LetIn fields s' body').
+Proof.
+  induction fields as [|field fields ih]; intros s s' body body' same.
+  - exact same.
+  - cbn [map]. apply ih.
+    destruct (mvp_strip_decl_cases kn field) as [unchanged|[low [high [X [before after _ _]]]]].
+    + rewrite unchanged. destruct field as [na [value|] A sd]; cbn; now rewrite same.
+    + rewrite after before. cbn. now rewrite same.
+Qed.
+
+Lemma recursive_instances_telescope_sort kn u ctx :
+  forall s s' body body',
+  check_recursive_instances kn u body = check_recursive_instances kn u body' ->
+  check_recursive_instances kn u (it_mkProd_or_LetIn ctx s body) =
+  check_recursive_instances kn u (it_mkProd_or_LetIn ctx s' body').
+Proof.
+  induction ctx as [|[na [value|] A sd] ctx ih]; intros s s' body body' same.
+  - exact same.
+  - apply ih. cbn. now rewrite same.
+  - apply ih. cbn. now rewrite same.
+Qed.
+
 Theorem mvp_strip_on_inductive {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
   kn (Σ : global_env_ext) md md' :
   wf (arities_env Σ kn md).1 ->
@@ -458,6 +487,32 @@ Proof.
         (eq_trans (ind_sorts_uniform_arities_decl _) (onSortsUniform oi)))).
   - exact (mvp_strip_rec_args _ _ _ h (onRecArgsIndependent oi)).
   - right. exact tt.
+  - pose proof (on_inductive_recursive_instances oi) as instances.
+    unfold recursive_instances_are_abstract in instances |- *.
+    rewrite /abstract_ind_instance e5.
+    apply forall_nth_error_All. intros i b' hb'.
+    destruct (mvp_omapi_nth_rev _ _ _ _ e7 _ _ hb') as [b [hb hbb]].
+    pose proof (nth_error_all hb instances) as original.
+    unfold mvp_strip_body in hbb.
+    destruct (ind_projs b); [|discriminate].
+    destruct (forallb (fun c => forallb SupportedNestedSpec.is_assumption c.(cstr_args)) b.(ind_ctors)); [|discriminate].
+    move: hbb => [= <-]. cbn [ind_ctors].
+    apply forall_nth_error_All. intros j ctor' found.
+    rewrite nth_error_map in found.
+    destruct (nth_error b.(ind_ctors) j) as [ctor|] eqn:constructor; [|discriminate].
+    injection found as <-.
+    pose proof (checked := nth_error_all constructor original).
+    pose proof (component := nth_error_alli hb (onInductives oi)).
+    cbn in component.
+    destruct (All2_nth_error_Some j ctor (onConstructors component) constructor)
+      as [sorts [_ declaration]].
+    change (check_recursive_instances kn (abstract_ind_instance md) ctor.(cstr_type) = true) in checked.
+    rewrite (cstr_eq declaration) in checked.
+    etransitivity; [|exact checked].
+    unfold mvp_strip_ctor, mvp_ctor_type. cbn [cstr_type].
+    apply recursive_instances_telescope_sort, mvp_strip_telescope_instances.
+    unfold cstr_concl.
+    now rewrite length_map.
 Qed.
 
 (** ** The normalized then stripped block, in the environment it extends *)

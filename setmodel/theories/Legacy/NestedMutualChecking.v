@@ -322,6 +322,18 @@ Proof.
    + apply (nested_declaration_constructor_production source); [exact valid|].
      exact (ncc_valid _ _ _ _ _ _ _ _ _ checked).
    + exact ih.
+ - unfold recursive_instances_are_abstract.
+   change (All (fun body => All (fun ctor =>
+     check_recursive_instances target (abstract_ind_instance md) ctor.(cstr_type) = true) body.(ind_ctors))
+     (mapi (nested_declaration_body target (abstract_ind_instance md) #|originals| params)
+       (originals ++ copies))).
+   unfold mapi. apply All_mapi. eapply Alli_impl; [exact bodies|].
+   intros i view checked. cbn [nested_declaration_body ind_ctors].
+   apply All_map. eapply All_impl; [exact (nbc_constructors _ _ _ _ _ _ _ _ checked)|].
+   intros ctor constructor_checked. cbn [nested_declaration_constructor cstr_type].
+   apply nested_constructor_target_instances with (source := source) (Γ := []).
+   apply nested_constructor_canonical_valid, nested_parameters_prepend_valid; [exact valid|].
+   rewrite app_nil_r. exact (ncc_valid _ _ _ _ _ _ _ _ _ constructor_checked).
 Qed.
 
 (** Installing a checked specialization preserves global well-formedness. *)

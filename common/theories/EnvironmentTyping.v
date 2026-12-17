@@ -2341,6 +2341,24 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
     (** We allow empty blocks for simplicity
         (no well-typed reference to them can be made). *)
 
+    (** Every occurrence in each constructor type uses the block's own
+        instance. Temporary arity declarations have no constructors. *)
+    Definition recursive_instances_are_abstract kn (mdecl : mutual_inductive_body) :=
+      All (fun component =>
+        All (fun ctor =>
+          check_recursive_instances kn (abstract_ind_instance mdecl) ctor.(cstr_type) = true)
+          component.(ind_ctors)) mdecl.(ind_bodies).
+
+    Lemma arities_decl_recursive_instances kn mdecl :
+      recursive_instances_are_abstract kn (arities_decl mdecl).
+    Proof.
+      unfold recursive_instances_are_abstract.
+      cbn [arities_decl ind_bodies].
+      induction (ind_bodies mdecl) as [|body bodies ih]; cbn.
+      - constructor.
+      - constructor; [constructor|exact ih].
+    Qed.
+
     Record on_inductive Σ mind mdecl :=
       { onInductives : Alli (on_ind_body Σ mind mdecl) 0 mdecl.(ind_bodies);
         (** We check that the context of parameters is well-formed and that
@@ -2362,6 +2380,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
         (** The temporary arities view is installed before checking constructors. *)
         on_inductive_positive : (arities_decl mdecl = mdecl) +
           positive_inductive Σ mind mdecl;
+        on_inductive_recursive_instances : recursive_instances_are_abstract mind mdecl;
       }.
 
     (** *** Typing of constant declarations *)
@@ -2573,6 +2592,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
   Arguments onSortsUniform {_ _ Σ mind mdecl}.
   Arguments onRecArgsIndependent {_ _ Σ mind mdecl}.
   Arguments on_inductive_positive {_ _ Σ mind mdecl}.
+  Arguments on_inductive_recursive_instances {_ _ Σ mind mdecl}.
 
 
   Local Ltac destr_prod :=
@@ -2947,7 +2967,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
       + exact (conj (Xname _ _ (proj1 hn) _ hq)
           (conj (Xname _ _ (proj1 (proj2 hn)) _ hm) (Xeq _ (proj2 (proj2 hn)) _ he))).
       + exact (conj (Xname _ _ (proj1 hn) _ hq) (Xname _ _ (proj2 hn) _ hm)).
-    - revert Xv.  intros [onI onP onNP onV onNR onSU onRA positive].
+    - revert Xv.  intros [onI onP onNP onV onNR onSU onRA positive onRec].
       assert (onPos : (arities_decl m = m) + positive_inductive Σ' kn m).
       { destruct positive as [stage|positive]; [now left|right; now apply Xpos]. }
       constructor; auto.
@@ -3043,6 +3063,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
     - rw -onSU. apply ind_sorts_uniform_arities_decl.
     - apply ind_rec_args_independent_arities_decl.
     - left. apply arities_decl_idempotent.
+    - apply arities_decl_recursive_instances.
   Qed.
 
   Lemma on_global_env_impl_config {pc : PositivityCriterion} P Q :
@@ -3088,7 +3109,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
     on_global_decl (pc:=pc) P Σ kn d -> on_global_decl (pc:=pc') P Σ kn d.
   Proof.
     intros link valid. destruct d; [exact valid|].
-    destruct valid as [bodies params npars variance nrec uniform independent positive].
+    destruct valid as [bodies params npars variance nrec uniform independent positive recursive_instances].
     constructor; try assumption.
     destruct positive as [staged|positive]; [now left|right; now apply link].
   Qed.

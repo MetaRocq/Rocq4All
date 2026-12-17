@@ -151,6 +151,7 @@ Proof.
   - exact (bodies_sorts_uniform_singleton _).
   - reflexivity.
   - right. constructor; constructor.
+  - repeat constructor.
 Qed.
 
 Local Lemma empty_universes : on_global_univs ContextSet.empty.

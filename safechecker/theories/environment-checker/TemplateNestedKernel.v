@@ -15,6 +15,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICCumulativitySpec.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateNestedInductive TemplateNestedPositivityLinks TemplateDirectInductiveCorrectness TemplateDirectInductive TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateDirectCheck TemplateDirectCheckCompleteness TemplateDirectConversionModel TemplateStaged.
+From MetaRocq.SafeChecker Require Import TemplateRecursiveInstances.
 From MetaRocq.PCUIC Require Import PCUICEnvUniverses.
 From MetaRocq.TemplatePCUIC Require Import TemplateEnvWalk.
 From Partial Require Import Util Partial.
@@ -229,12 +230,10 @@ Proof.
  apply nested_run_refines_bind; [apply nested_run_refines_refl|].
  intros bodies checked.
  cbv beta.
- destruct (template_variance_okb (direct_finished_block signature bodies)) eqn:variance;
-   [|apply nested_run_refines_refl].
- destruct (template_rec_args_independentb kn (direct_finished_block signature bodies)) eqn:recargs;
+ destruct (template_inductive_formation_okb kn (direct_finished_block signature bodies)) eqn:formation;
    [|apply nested_run_refines_refl].
  rewrite nested_prepared_inductive_bodies_prepare in checked.
- destruct (nested_checked_bodies_formation guard resources Σ decls wfΣ translated kn raw signature bodies own formed_arities checked variance recargs)
+ destruct (nested_checked_bodies_formation guard resources Σ decls wfΣ translated kn raw signature bodies own formed_arities checked formation)
    as [[md [[[[[[[[wfAr fresh] erased] own_md] count] inputs] shapes] _] _]]].
  intros result execution.
  apply nested_partial_bind_inv in execution as [answer [accepted returned]].
@@ -319,14 +318,12 @@ Proof.
  unfold nested_inductive,nested_inductive_with_arities in execution |- *. cbv zeta in execution |- *.
  apply nested_direct_bind_some_inv in execution as [signature [arity rest]].
  apply nested_direct_bind_some_inv in rest as [bodies [checked final]].
- destruct (template_variance_okb (direct_finished_block signature bodies)) eqn:variance.
- 2:{ apply uniform_return_observation in final. discriminate. }
- destruct (template_rec_args_independentb kn (direct_finished_block signature bodies)) eqn:recargs.
+ destruct (template_inductive_formation_okb kn (direct_finished_block signature bodies)) eqn:formation.
  2:{ apply uniform_return_observation in final. discriminate. }
  apply uniform_bind_observation in final as [[|] [positive returned]];
    apply uniform_return_observation in returned; [injection returned as <-|discriminate].
  eapply direct_bind_some; [exact arity|].
- eapply direct_bind_some; [exact checked|]. cbv beta. rewrite variance recargs.
+ eapply direct_bind_some; [exact checked|]. cbv beta. rewrite formation.
  eapply hasdef_bind with (w := true); [|apply hasdef_ret].
  unfold nested_uniform_positivity_check.
  eapply hasdef_bind; [exact positive|exact accepted].
@@ -533,8 +530,7 @@ Proof.
   apply kernel_arities_inv in hsignature as [-> hok].
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
   rw nested_prepared_inductive_bodies_prepare in hbodies.
-  destruct (template_variance_okb _); [|kernel_none].
-  destruct (template_rec_args_independentb _ _); [|kernel_none].
+  destruct (template_inductive_formation_okb _ _); [|kernel_none].
   apply kernel_bind_inv in h as [[|] [_ h]]; [|kernel_none].
   apply kernel_ret_inv in h. injection h as <-.
   apply nested_kernel_inductive_bodies_inv in hbodies as ->.

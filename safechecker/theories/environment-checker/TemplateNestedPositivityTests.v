@@ -385,6 +385,7 @@ Proof.
  - right.
    repeat first [apply Alli_cons | apply Alli_nil | apply All_cons | apply All_nil].
    all: apply cpc_outer_conclusion; constructor.
+ - repeat constructor.
 Qed.
 Lemma cycle_P_wf Σ :
  on_inductive (lift_typing typing) Σ cycle_P.(inductive_mind)(cycle_block cycle_P_body).
@@ -401,6 +402,7 @@ Proof.
  - right.
    repeat first [apply Alli_cons | apply Alli_nil | apply All_cons | apply All_nil].
    all: apply cpc_outer_conclusion; constructor.
+ - repeat constructor.
 Qed.
 Lemma cycle_env_wf : wf cycle_env.
 Proof.

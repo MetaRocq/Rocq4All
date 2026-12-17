@@ -11,6 +11,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTypedChecker TemplateNestedPositivitySoundness TemplateDirectInductiveCorrectness TemplateConversionFoundations TemplateNestedPositivityChecker TemplateDirectInductive TemplateDirectConstructorCheck TemplateIndCheck.
+From MetaRocq.SafeChecker Require Import TemplateRecursiveInstances.
 From MetaRocq.PCUIC Require Import PCUICConstructorType PCUICTelescopeType.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec TemplateNestedPositivityLinks.
 From Partial Require Import Util Partial.
@@ -341,8 +342,7 @@ Lemma nested_checked_bodies_formation
         (direct_sortb use_sprop (global_ext_levels Σ))
         (guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) (stage_arities decls kn signature))
         kn signature 0 signature.(signature_bodies) raw.(Ast.Env.ind_bodies) ↦ Some bodies)
-    (variance:template_variance_okb (direct_finished_block signature bodies)=true)
-    (independent:template_rec_args_independentb kn (direct_finished_block signature bodies)=true) :
+    (formation:template_inductive_formation_okb kn (direct_finished_block signature bodies)=true) :
   ∥ ∑ src, wf (arities_env Σ kn src) * (lookup_env Σ kn=None) *
     (trans_minductive_body kn src=Some (direct_finished_block signature bodies)) *
     (src.(ind_universes)=Σ.2) * (context_assumptions src.(ind_params)=src.(ind_npars)) *
@@ -379,10 +379,13 @@ Proof.
  - exact (onNpars (direct_arities_formation Σ kn md sameUniverses wfAr)).
  - exact (nested_checked_block_shapes Σ kn _ completed_formation).
  - exact (direct_finished_block_surface Σ kn md sources wfAr hNormAr hInjAr surfaceMd same formed).
- - intro positive. refine (direct_finished_block_correct Σ kn md sources same
-     (direct_arities_formation Σ kn md sameUniverses wfAr) formed _ _ positive).
-   + now rewrite <- (template_variance_okb_trans _ _ _ completed_erasure).
-   + now rewrite <- (template_rec_args_independentb_trans _ _ _ completed_erasure).
+ - intro positive. apply andb_true_iff in formation as [formation instances].
+   apply andb_true_iff in formation as [variance independence].
+   refine (direct_finished_block_correct Σ kn md sources same
+     (direct_arities_formation Σ kn md sameUniverses wfAr) formed _ _ positive _).
+   + now rw -(template_variance_okb_trans _ _ _ completed_erasure).
+   + now rw -(template_rec_args_independentb_trans _ _ _ completed_erasure).
+   + exact (direct_finished_block_recursive_instances kn md sources bodies same erased instances).
 Qed.
 
 Lemma nested_inductive_with_arities_sound {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} guard
@@ -413,16 +416,14 @@ Proof.
  apply nested_direct_bind_some_inv in rest as [bodies [checkedBodies returned]].
  rewrite own in checkedBodies.
  rewrite nested_prepared_inductive_bodies_prepare in checkedBodies.
- destruct (template_variance_okb (direct_finished_block signature bodies)) eqn:variance.
- 2:{ destruct returned as [domain impossible]. discriminate (impossible domain). }
- destruct (template_rec_args_independentb kn (direct_finished_block signature bodies)) eqn:recargs.
+ destruct (template_inductive_formation_okb kn (direct_finished_block signature bodies)) eqn:formation.
  2:{ destruct returned as [domain impossible]. discriminate (impossible domain). }
  apply nested_partial_bind_inv in returned as [[|] [accepted returned]];
    destruct returned as [domain finished]; specialize (finished domain);
    cbn in finished; [injection finished as <-|discriminate finished].
 
  destruct (nested_checked_bodies_formation guard resources Σ decls wfΣ translated kn raw
-   signature bodies own (recover_arities signature arities) checkedBodies variance recargs)
+   signature bodies own (recover_arities signature arities) checkedBodies formation)
    as [[source [[[[[[[[wfAr fresh] erased] source_own] count] inputs] shapes] surface] formed]]].
  assert (kernel : direct_kernel_assumptions).
  { destruct resources as [injectivity normalization comparison guarded].
@@ -661,10 +662,7 @@ Proof.
   subst bodies. cbn in returned. rw -signature in returned.
   have finished : direct_finished_block (completed_mutual_signature raw) raw.(Ast.Env.ind_bodies) = raw
     by destruct raw.
-  rw finished (template_variance_okb_trans _ _ _ erased)
-    (onVariance valid : pcuic_inductive_variance_ok kn md = true)
-    (template_rec_args_independentb_trans _ _ _ erased)
-    (onRecArgsIndependent valid : ind_rec_args_independent kn md = true) in returned.
+  rw finished (template_inductive_formation_complete kn md raw valid erased) in returned.
   apply nested_partial_bind_inv in returned as [positive [decision returned]].
   assert (positive = true).
   { eapply (pcomplete Σ wfΣ hretroW kernel kn md wfAr missing decls translated raw erased
@@ -898,9 +896,7 @@ Proof.
  apply nested_direct_bind_some_inv in execution as [signature [arities rest]].
  apply nested_direct_bind_some_inv in rest as [bodies [checkedBodies returned]].
  destruct returned as [domain finished]. specialize(finished domain).
- destruct(template_variance_okb(direct_finished_block signature bodies)) eqn:variance;
-   [|cbn in finished; discriminate finished].
- destruct(template_rec_args_independentb kn (direct_finished_block signature bodies)) eqn:recargs;
+ destruct (template_inductive_formation_okb kn (direct_finished_block signature bodies)) eqn:formation;
    cbn in finished; [injection finished as <-|discriminate finished].
  destruct(direct_arities_correct wfΣ hInj (comparison_neutral_injectivity hComparison) hNorm hComparison translated
    (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
@@ -949,7 +945,7 @@ Proof.
  eapply direct_bind_some; [exact arities|].
  rewrite nested_prepared_inductive_bodies_prepare.
  eapply direct_bind_some; [exact checked_nested|].
- cbv beta. rewrite variance recargs.
+ cbv beta. rewrite formation.
  eapply hasdef_bind with (w := true); [|apply hasdef_ret].
  unfold template_nested_positivity_check, template_nested_typed_positive_block.
  rewrite counts. exact positive.

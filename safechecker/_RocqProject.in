@@ -273,6 +273,7 @@ theories/template-typechecker/TemplateEnvironmentPreparationCorrect.v
 theories/template-typechecker/TemplateDirectLiteralEnvironment.v
 theories/template-typechecker/TemplateLiteralSemantics.v
 theories/template-typechecker/TemplateDirectEnvCheckCompleteness.v
+theories/template-typechecker/TemplateRecursiveInstances.v
 theories/template-typechecker/TemplateDirectInductive.v
 theories/template-typechecker/TemplateDirectInductiveCorrectness.v
 theories/template-typechecker/TemplateDirectPositivity.v

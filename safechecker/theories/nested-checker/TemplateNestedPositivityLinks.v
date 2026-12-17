@@ -11,7 +11,8 @@ From MetaRocq.SafeChecker Require Import TemplateDirectInductive TemplateStaged
   TemplateDirectDeclarationCheck TemplateDirectConversionModel TemplateDirectCheck
   TemplateDirectArityCheck TemplateDirectEnvCheck TemplateNestedPositivityTypedChecker
   TemplateConversion.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateVariance PCUICToTemplateRecArgs.
+From MetaRocq.SafeChecker Require Import TemplateRecursiveInstances.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateVariance.
 From Partial Require Import Util Partial PFix.
 From MetaRocq.PCUIC Require PCUICPrimitiveFree PCUICAst PCUICTyping PCUICGuardSpecification PCUICCumulativitySpec PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.Common Require config.
@@ -90,15 +91,12 @@ Definition nested_inductive_with_arities check_arities (sprop : bool) (guard : d
         kn signature 0 signature.(signature_bodies) raw.(Ast.Env.ind_bodies))
         (fun bodies =>
           let completed := direct_finished_block signature bodies in
-          if template_variance_okb completed then
-            (* The independence of recursive arguments ([onRecArgsIndependent]). *)
-            if template_rec_args_independentb kn completed then
-              p_bind (positivity declarations
-                {| nested_global_constraints := univs.2;
-                   nested_retroknowledge := env.1.(Ast.Env.retroknowledge) |}
-                kn completed)
-                (fun positive => p_ret (if positive then Some completed else None))
-            else p_ret None
+          if template_inductive_formation_okb kn completed then
+            p_bind (positivity declarations
+              {| nested_global_constraints := univs.2;
+                 nested_retroknowledge := env.1.(Ast.Env.retroknowledge) |}
+              kn completed)
+              (fun positive => p_ret (if positive then Some completed else None))
           else p_ret None)).
 
 Definition nested_inductive := nested_inductive_with_arities direct_prepared_arities_worker.

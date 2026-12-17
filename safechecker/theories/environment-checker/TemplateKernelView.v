@@ -1,4 +1,5 @@
 From MetaRocq.SafeChecker Require Import TemplateNatArithmeticDeclaration.
+From MetaRocq.SafeChecker Require Import TemplateRecursiveInstances.
 (* Distributed under the terms of the MIT license. *)
 (** * What the kernel checker returns
 
@@ -358,8 +359,7 @@ Proof.
   apply kernel_direct_bind_inv in h as [signature [hsignature h]].
   apply kernel_arities_inv in hsignature as [-> hok].
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
-  destruct (template_variance_okb _); [|kernel_none].
-  destruct (template_rec_args_independentb _ _); [|kernel_none].
+  destruct (template_inductive_formation_okb _ _); [|kernel_none].
   apply kernel_ret_inv in h. injection h as <-.
   apply (kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _) in hbodies as ->. split; [reflexivity|exact hok].
 Qed.

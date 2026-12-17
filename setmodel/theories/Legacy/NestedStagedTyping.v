@@ -93,6 +93,7 @@ Proof.
  - rw ind_sorts_uniform_arities_decl nested_declaration_block_sorts_uniform. exact uniform.
  - apply ind_rec_args_independent_arities_decl.
  - left. apply arities_decl_idempotent.
+ - apply arities_decl_recursive_instances.
 Qed.
 
 (** The arities of a checked block are an inductive. *)

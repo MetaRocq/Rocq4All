@@ -80,10 +80,9 @@ Definition mvp_norm_block_g (md : mutual_inductive_body) : option mutual_inducti
                   ind_npars_rec := md.(ind_npars_rec); ind_params := md.(ind_params);
                   ind_bodies := bs'; ind_universes := md.(ind_universes);
                   ind_variance := md.(ind_variance) |} in
-    (* The last test re-checks the kernel rule [onRecArgsIndependent] on the
-       normalized block: the reducer is not proved to preserve it. *)
+    (* Re-check both kernel invariants on the normalized block. *)
     if forallb SupportedNestedSpec.is_assumption md.(ind_params) && pcuic_inductive_variance_ok kn md'
-       && ind_rec_args_independent kn md'
+       && ind_rec_args_independent kn md' && model_recursive_instancesb kn md'
     then Some md' else None
   | None => None
   end.
@@ -152,7 +151,7 @@ Lemma mvp_norm_block_g_inv nfl lk ncs kn md md' : mvp_norm_block_g nfl lk ncs kn
 Proof.
   unfold mvp_norm_block_g. destruct (mvp_omapi _ 0 (ind_bodies md)) as [bs'|] eqn:hb; [|discriminate].
   match goal with |- (if ?c then _ else _) = _ -> _ => destruct c eqn:hc; [|discriminate] end.
-  intros [= <-]. move/andP: hc => [/andP [hpa hv] _]. cbn. now repeat split.
+  intros [= <-]. move/andP: hc => [/andP [/andP [hpa hv] _] _]. cbn. now repeat split.
 Qed.
 
 Lemma mvp_norm_block_g_rec_args nfl lk ncs kn md md' : mvp_norm_block_g nfl lk ncs kn md = Some md' ->
@@ -160,8 +159,21 @@ Lemma mvp_norm_block_g_rec_args nfl lk ncs kn md md' : mvp_norm_block_g nfl lk n
 Proof.
   unfold mvp_norm_block_g. destruct (mvp_omapi _ 0 (ind_bodies md)) as [bs'|] eqn:hb; [|discriminate].
   match goal with |- (if ?c then _ else _) = _ -> _ => destruct c eqn:hc; [|discriminate] end.
-  intros [= <-]. move/andP: hc => [_ hra]. exact hra.
+  intros [= <-]. move/andP: hc => [/andP [_ hra] _]. exact hra.
 Qed.
+
+Lemma mvp_norm_block_g_recursive_instances nfl lk ncs kn md md' :
+  mvp_norm_block_g nfl lk ncs kn md = Some md' ->
+  recursive_instances_are_abstract kn md'.
+Proof.
+  unfold mvp_norm_block_g.
+  destruct (mvp_omapi _ 0 (ind_bodies md)) as [bodies|]; [|discriminate].
+  match goal with |- (if ?checked then _ else _) = _ -> _ =>
+    destruct checked eqn:valid; [|discriminate] end.
+  intros [= <-]. apply model_recursive_instancesb_sound.
+  exact (proj2 (andb_prop _ _ valid)).
+Qed.
+
 
 Lemma mvp_norm_g_arities nfl lk ncs kn md md' : mvp_norm_block_g nfl lk ncs kn md = Some md' ->
   arities_decl md' = arities_decl md.
@@ -276,6 +288,7 @@ Proof.
         (eq_trans (ind_sorts_uniform_arities_decl _) (onSortsUniform oi)))).
   - exact (mvp_norm_block_g_rec_args nfl _ _ _ _ _ h).
   - right. exact tt.
+  - exact (mvp_norm_block_g_recursive_instances nfl lk ncs kn md md' h).
 Qed.
 (** ** The field conversions, in the environment of the normalized block
 

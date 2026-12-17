@@ -803,6 +803,33 @@ Fixpoint all_ind_occ (P : kername -> bool) (t : term) : bool :=
   | tUpA _ _ f => all_ind_occ P f
   end.
 
+(** Check every reference to the block in the constructor syntax retained by
+    Template translation. In particular, both sides of products are checked. *)
+Fixpoint check_recursive_instances (kn : kername) (u : Instance.t) (t : term) : bool :=
+  match t with
+  | tRel _ | tVar _ | tSort _ | tConst _ _ => true
+  | tNat _ _ => true
+  | tStr _ _ e => check_recursive_instances kn u e
+  | tEvar ev args => forallb (check_recursive_instances kn u) args
+  | tProd _ _ _ A B => check_recursive_instances kn u A && check_recursive_instances kn u B
+  | tLambda _ _ _ A _ t => check_recursive_instances kn u A && check_recursive_instances kn u t
+  | tLetIn _ _ b B t _ =>
+      check_recursive_instances kn u b && check_recursive_instances kn u B && check_recursive_instances kn u t
+  | tApp _ _ _ _ _ f a => check_recursive_instances kn u f && check_recursive_instances kn u a
+  | tInd ind ui args => (negb (eqb kn ind.(inductive_mind)) || eqb ui u) && forallb (check_recursive_instances kn u) args
+  | tConstruct _ _ _ args => forallb (check_recursive_instances kn u) args
+  | tCase _ p c brs =>
+       forallb (check_recursive_instances kn u) p.(pparams) && forallb (check_recursive_instances kn u) p.(pindices)
+      && check_recursive_instances kn u p.(preturn)
+      && check_recursive_instances kn u c && forallb (fun b => check_recursive_instances kn u b.(bbody)) brs
+  | tProj _ _ _ _ c => check_recursive_instances kn u c
+  | tFix mfix _ => forallb (test_def (check_recursive_instances kn u) (check_recursive_instances kn u)) mfix
+  | tCoFix mfix _ => forallb (test_def (check_recursive_instances kn u) (check_recursive_instances kn u)) mfix
+  | tPrim p => test_prim (check_recursive_instances kn u) p
+  | tUp _ _ A => check_recursive_instances kn u A
+  | tUpA _ _ f => check_recursive_instances kn u f
+  end.
+
 (** Occurrence of the variables [k..k+n-1] in the computational skeleton
     of a term: annotations are not inspected, as for [no_ind_occ], so the
     test is preserved by the translation to Template terms. *)
@@ -860,6 +887,7 @@ Module PCUICTerm <: Term.
   Definition noccur_between := noccur_between.
   Definition no_ind_occ := no_ind_occ.
   Definition all_ind_occ := all_ind_occ.
+  Definition check_recursive_instances := check_recursive_instances.
   Definition noccur_plain := noccur_plain.
   Definition subst_instance_constr : UnivSubst term := subst_instance.
 End PCUICTerm.

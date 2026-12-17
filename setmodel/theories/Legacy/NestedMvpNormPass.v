@@ -14,7 +14,7 @@
     - a CHANGED field whose declared type is recognised as a recursive
       argument of the block ([mvp_nonrecb]: the head of the declared type,
       under its products, is the block);
-    - a block whose variance check fails once rebuilt.
+    - a rebuilt block whose variance or recursive universe instance check fails.
 
     What is proved here, for a block [md] that is well formed over a well
     formed environment (production positivity criterion):
@@ -48,6 +48,22 @@ Proof. split; intros; exact tt. Defined.
 
 Lemma mvp_triv_accepts {cf : checker_flags} {gc : GuardChecker} : accepts_production_positivity mvp_triv_pc.
 Proof. intros Σ kn md _. exact tt. Qed.
+
+(** Recheck the complete constructor types after normalization has exposed
+    occurrences that may have been hidden in the source declarations. *)
+Definition model_recursive_instancesb kn (md : mutual_inductive_body) :=
+  forallb (fun body => forallb (fun ctor =>
+    check_recursive_instances kn (abstract_ind_instance md) ctor.(cstr_type))
+    body.(ind_ctors)) md.(ind_bodies).
+
+Lemma model_recursive_instancesb_sound kn md :
+  model_recursive_instancesb kn md -> recursive_instances_are_abstract kn md.
+Proof.
+  intro checked. unfold model_recursive_instancesb in checked.
+  unfold recursive_instances_are_abstract.
+  eapply All_impl; [exact (forallb_All _ _ checked)|]. intros component constructors.
+  exact (forallb_All _ _ constructors).
+Qed.
 
 (** ** A partial map *)
 Fixpoint mvp_omap {A B} (f : A -> option B) (l : list A) : option (list B) :=
@@ -141,10 +157,10 @@ Definition mvp_norm_block (md : mutual_inductive_body) : option mutual_inductive
                   ind_npars_rec := md.(ind_npars_rec); ind_params := md.(ind_params);
                   ind_bodies := bs'; ind_universes := md.(ind_universes);
                   ind_variance := md.(ind_variance) |} in
-    (* The last test re-checks the kernel rule [onRecArgsIndependent] on the
-       normalized block: the reducer is not proved to preserve it. *)
+    (* Re-check both kernel invariants on the normalized block. *)
     if forallb SupportedNestedSpec.is_assumption md.(ind_params) && pcuic_inductive_variance_ok kn md'
-       && ind_rec_args_independent kn md' then Some md' else None
+       && ind_rec_args_independent kn md' && model_recursive_instancesb kn md'
+    then Some md' else None
   | None => None
   end.
 
@@ -326,7 +342,7 @@ Lemma mvp_norm_block_inv lk ncs kn md md' : mvp_norm_block lk ncs kn md = Some m
 Proof.
   unfold mvp_norm_block. destruct (mvp_omapi _ 0 (ind_bodies md)) as [bs'|] eqn:hb; [|discriminate].
   match goal with |- (if ?c then _ else _) = _ -> _ => destruct c eqn:hc; [|discriminate] end.
-  intros [= <-]. move/andP: hc => [/andP [hpa hv] _]. cbn. now repeat split.
+  intros [= <-]. move/andP: hc => [/andP [/andP [hpa hv] _] _]. cbn. now repeat split.
 Qed.
 
 Lemma mvp_norm_block_rec_args lk ncs kn md md' : mvp_norm_block lk ncs kn md = Some md' ->
@@ -334,8 +350,21 @@ Lemma mvp_norm_block_rec_args lk ncs kn md md' : mvp_norm_block lk ncs kn md = S
 Proof.
   unfold mvp_norm_block. destruct (mvp_omapi _ 0 (ind_bodies md)) as [bs'|] eqn:hb; [|discriminate].
   match goal with |- (if ?c then _ else _) = _ -> _ => destruct c eqn:hc; [|discriminate] end.
-  intros [= <-]. move/andP: hc => [_ hra]. exact hra.
+  intros [= <-]. move/andP: hc => [/andP [_ hra] _]. exact hra.
 Qed.
+
+Lemma mvp_norm_block_recursive_instances lk ncs kn md md' :
+  mvp_norm_block lk ncs kn md = Some md' ->
+  recursive_instances_are_abstract kn md'.
+Proof.
+  unfold mvp_norm_block.
+  destruct (mvp_omapi _ 0 (ind_bodies md)) as [bodies|]; [|discriminate].
+  match goal with |- (if ?checked then _ else _) = _ -> _ =>
+    destruct checked eqn:valid; [|discriminate] end.
+  intros [= <-]. apply model_recursive_instancesb_sound.
+  exact (proj2 (andb_prop _ _ valid)).
+Qed.
+
 
 Lemma mvp_norm_arities lk ncs kn md md' : mvp_norm_block lk ncs kn md = Some md' ->
   arities_decl md' = arities_decl md.
@@ -450,6 +479,7 @@ Proof.
         (eq_trans (ind_sorts_uniform_arities_decl _) (onSortsUniform oi)))).
   - exact (mvp_norm_block_rec_args _ _ _ _ _ h).
   - right. exact tt.
+  - exact (mvp_norm_block_recursive_instances lk ncs kn md md' h).
 Qed.
 
 (** ** The field conversions, in the environment of the normalized block *)
