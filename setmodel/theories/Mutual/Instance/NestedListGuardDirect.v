@@ -189,10 +189,11 @@ Qed.
 (** ** Run 305: the semantics of an accepted list-nested fixpoint whose outer
     match is at the empty universe instance.  Remaining explicit premises:
     every constructor has a branch ([hbrs]), all leaves recurse on the same
-    list type [tInd lst pu' [T]] ([hL1]), the leaf universe instances have the
-    declared length ([hlu]), a witness of monotonicity of the outer block
-    ([hwit]), the parameters of the match read the same in the block and in
-    the environment ([hpars]) and list introduction ([hlintro]). *)
+    list type [tInd lst pu' [T]] ([hL1]), the parameters of the match read
+    the same in the block and in the environment ([hpars]) and list
+    introduction ([hlintro]).  Run 306 replaced the monotonicity witness by
+    [nested_blocks_mono] (see [nested_blocks_mono_of_shape]) and derives the
+    leaf instance lengths from the premises ([leaf_univs_of_prems]). *)
 (** * Run 306: the monotonicity data of a nested block
 
     The direct route registers every block that is not plainly positive
@@ -285,6 +286,42 @@ Proof.
   rw e. exact (hm _).
 Qed.
 
+(** The instance lengths at the leaves follow from the typing of the leaf
+    domains: each inner obligation binds the leaf domain [L], which is the
+    leaf's case-instance, so [inversion_tInd] gives a consistent instance. *)
+Lemma leaf_univs_of_prems {cf : checker_flags} (Σ : global_env) φ (m : env_model Σ) Γ d na sT sP T P na' s1 s2 A B ci p brs :
+  nested_listb Σ [d] = true ->
+  @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ [d] ->
+  d.(dtype) = tProd na sT sP T P ->
+  d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs) ->
+  leaf_univs (Σ, φ) brs.
+Proof.
+  intros hn hp hty hbd br k d' j hk hin ci' p' bn bc na2 s3 s4 A2 B2 hbd'.
+  have hd : outer_okb Σ d = true := hn.
+  destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd) as (_ & _ & _ & _ & _ & _ & _ & _ & hbrs & _).
+  have hbin : In br brs := nth_error_In _ _ hk.
+  destruct (branch_okb_leaf _ _ _ _ _ _ _ (hbrs br hbin) hin) as [hok _].
+  destruct (inner_okb_shape _ _ _ _ hok) as (na3 & sL & sQ & L & Q & na4 & s5 & s6 & A3 & B3 & ci3 & p3 & bn3 & bc3 & hty3 & hbd3).
+  rw hbd' in hbd3. injection hbd3 as <- <- <- <- <- <- <- <- <-.
+  destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hok hty3 hbd') as (_ & _ & _ & _ & _ & _ & hL & hls & _).
+  have hob : exists t, In (mk_fix_obligation [ob_bind sL L; ob_bind sT T; ob_bind sQ Q; ob_bind sP P] t Q sQ) (nested_obligations [d]).
+  { eexists. apply (nested_obligations_inner d na sT sP T P na' s1 s2 A B ci p brs br d' j hty hbd hbin hin).
+    unfold inner_obligations. rw hty3 hbd'. right. left. reflexivity. }
+  destruct hob as [t hob].
+  destruct (nested_prems_obs Σ φ Γ [d] hn hp _ hob) as [_ [ht _]].
+  cbn in ht.
+  destruct (PCUICAlphaAdmissible.inversion_tProd ht) as [_ ht1].
+  destruct (PCUICAlphaAdmissible.inversion_tProd ht1) as [_ ht2].
+  destruct (PCUICAlphaAdmissible.inversion_tProd ht2) as [_ ht3].
+  destruct (PCUICAlphaAdmissible.inversion_tProd ht3) as [hj _].
+  pose proof (unlift_TypUniv hj) as hLt. rw hL in hLt.
+  destruct (PCUICAlphaAdmissible.inversion_tInd hLt) as [mdecl [idecl [_ [[hdm _] [hc _]]]]].
+  unfold list_shapedb in hls.
+  destruct (lookup_env Σ (inductive_mind ci')) as [[cb|ml]|] eqn:hl; try (cbn in hls; discriminate hls).
+  exists ml. split; [exact hl|].
+  rw (em_uniq Σ m _ _ _ (lookup_global_In' _ _ _ hl) hdm). exact (consistent_instance_length hc).
+Qed.
+
 Theorem nested_list_semantics_nil {cf : checker_flags} (Σ : global_env) φ
   (m : env_model Σ) (hpb : params_below Σ) (hu : on_global_univs Σ.(universes)) (hbm : nested_blocks_mono Σ) Γ d na sT sP T P na' s1 s2 A B ci p brs lst pu'
   (hn : nested_listb Σ [d] = true)
@@ -297,7 +334,6 @@ Theorem nested_list_semantics_nil {cf : checker_flags} (Σ : global_env) φ
      forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> exists br, nth_error brs k = Some br)
   (hL1 : forall br k (d' : def sort term) j na sL sQ L Q, nth_error brs k = Some br ->
      In (tFix [d'] 0, j) (leaves br.(bbody)) -> d'.(dtype) = tProd na sL sQ L Q -> L = tInd lst pu' [T])
-  (hlu : leaf_univs (Σ, φ) brs)
   (hpars : forall pre rest mdecl, Σ.(declarations) = pre ++ (ci.(ci_ind).(inductive_mind), InductiveDecl mdecl) :: rest ->
      forall v γ, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
      forall R, map (interp (gV (block_base (genv_of rest) ci.(ci_ind).(inductive_mind) mdecl) ci.(ci_ind).(inductive_mind) mdecl R)
@@ -310,6 +346,7 @@ Theorem nested_list_semantics_nil {cf : checker_flags} (Σ : global_env) φ
     exS (list ZFSet) (uniqueS (fix_sol #|[d]| (fix_tys (genv_of Σ.(declarations)) v γ [d])
                                          (fix_bods (genv_of Σ.(declarations)) v γ [d])))).
 Proof.
+  have hlu := leaf_univs_of_prems Σ φ m Γ d na sT sP T P na' s1 s2 A B ci p brs hn hp hty hbd.
   have hd : outer_okb Σ d = true := hn.
   destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
     as (_ & hcT & hcP & _ & hsP & hplain & hpr & hT & hbr & sQ & Q & hcod & hlv).
