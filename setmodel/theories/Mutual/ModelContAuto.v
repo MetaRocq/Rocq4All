@@ -347,8 +347,7 @@ Definition famqb (t : term) : bool := if fs t then true else pi_subgb lb fs 0 t.
     Run 312: and those of the products over the family parameter ([pdomF]). *)
 Definition pdomsb : bool :=
   forallb (fun idecl => forallb (fun cdecl =>
-      allj (fun i d => match pdomF kn mdecl p1 (nq + i) d.(decl_type) with
-        | Some A => fs A | None => true end) 0 (ctel cdecl))
+      allj (fun i d => forallb fs (pdomF kn mdecl p1 (nq + i) d.(decl_type))) 0 (ctel cdecl))
     idecl.(ind_ctors)) mdecl.(ind_bodies).
 
 Definition famc_okgb0 : bool :=
@@ -475,13 +474,13 @@ Let hfsK := fun w j idecl k cdecl i d γ hw hj hk hi (hp : fview kn mdecl (nq + 
     (ltac:(unfold skipK, skipF; rw hp hr hpv hqv; exact hc)).
 Lemma famc_hPs w j idecl k cdecl i d A : H w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
   nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
-  pdomF kn mdecl p1 (nq + i) d.(decl_type) = Some A ->
+  In A (pdomF kn mdecl p1 (nq + i) d.(decl_type)) ->
   interp gb w (fun _ => ∅) A ∈ 𝕍 (lvl w s0).
 Proof.
   intros hw hj hk hi hpv. have hP : pdomsb = true := famc_split.2. unfold pdomsb in hP.
   apply forallb_Forall in hP. eapply Forall_forall in hP; [|exact (nth_error_In _ _ hj)].
   apply forallb_Forall in hP. eapply Forall_forall in hP; [|exact (nth_error_In _ _ hk)].
-  have h := allj_nth _ _ _ _ _ hP hi. cbn in h. rw hpv in h.
+  have h := allj_nth _ _ _ _ _ hP hi. cbn in h. eapply forallb_forall in h; [|exact hpv].
   exact (hfs0 w (fun _ => ∅) A hw h (fun _ => empty_in_univ _)).
 Qed.
 Let hCs := fun w Z γ k t hw hZ (_ : forall i, γ i ∈ 𝕍 (lvl w s0)) hb => ko_small hK w Z γ k t hw hZ hb.
