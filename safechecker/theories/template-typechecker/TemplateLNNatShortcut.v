@@ -561,11 +561,47 @@ Definition indexed_relation t :=
   | _ => false
   end.
 
+(** A predicate over a carrier, a computed instance and an object of a
+    family over the same carrier. Look up the object before choosing to
+    reduce. An arbitrary local in the last position is insufficient. *)
+Definition object_over_carrier locals t :=
+  match t with
+  | Ast.tApp (Ast.tInd _ _) [Ast.tRel x; Ast.tApp _ (Ast.tRel y :: _); Ast.tRel z] =>
+      Nat.eqb x y &&
+      match K.lookup locals z with
+      | Some object =>
+          match K.syntax object.(TemplateBasicAst.decl_type) with
+          | Ast.tApp (Ast.tConst _ _) [Ast.tRel w; Ast.tApp _ _] => Nat.eqb x w
+          | _ => false
+          end
+      | None => false
+      end
+  | _ => false
+  end.
+
+(** A dependent family can carry several functions (for example, both
+    a type family and its instances). When the carriers are local, prefer
+    reduction before attempting a repeated validation of those functions.
+    On a fixed carrier a single parameter can already benefit from validation. *)
+Definition lambda_parameters (multiple : bool) t :=
+  match t with
+  | Ast.tApp (Ast.tInd _ _) args =>
+      let is_lambda arg := match arg with Ast.tLambda _ _ _ => true | _ => false end in
+      if multiple then
+        match filter is_lambda args with _ :: _ :: _ => true | _ => false end
+      else existsb is_lambda args
+  | _ => false
+  end.
+
 Definition defer_comparison declarations locals lhs rhs :=
   negb (constructor_result lhs rhs) &&
-  (has_local_type (fun t => shared_index_application t || indexed_relation t) locals ||
-   let indexed := has_local_type indexed_application locals in
-  (if has_local_type fixed_carrier_application locals then
+  (let indexed := has_local_type indexed_application locals in
+   let fixed := has_local_type fixed_carrier_application locals in
+   (indexed && has_local_type
+      (fun t => object_over_carrier locals t || lambda_parameters true t) locals) ||
+   (negb (negb indexed && fixed && has_local_type (lambda_parameters false) locals) &&
+   (has_local_type (fun t => shared_index_application t || indexed_relation t) locals ||
+  (if fixed then
      negb indexed && defer_fixed_carrier lhs rhs
    else
    projection_context declarations locals ||
@@ -575,7 +611,7 @@ Definition defer_comparison declarations locals lhs rhs :=
     | _, _ => true
     end)) &&
   negb (TemplateLNSameHeadShortcut.higher_order_pair declarations lhs rhs ||
-        TemplateLNSameHeadShortcut.function_carrier_pair lhs rhs)).
+        TemplateLNSameHeadShortcut.function_carrier_pair lhs rhs)))).
 
 Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : option (bool * inductive) :=
   if eqb_template_term (K.syntax lhs) (K.syntax rhs) then None else

@@ -550,3 +550,20 @@ The eight earlier timeouts introduced by broader deferral all passed
 isolated checks with this scheduler. On a separate historical export,
 `Algebra.tensorQuotientTensorEquiv` (454,002) exceeded 60 s twice.
 This historical case uses a different declaration order from Mathlib.
+
+## Carrier and function parameters
+
+For indexed families, prefer reduction when a local object's declared
+family has the same carrier as its instance, or when an inductive
+application takes multiple lambda parameters. In fixed-carrier contexts
+without a local indexed family, try validation first for a lambda parameter.
+
+The extracted worker returned the expected views for positions 1 through
+115,232 in 28 prepared batches. In 30 isolated checks it passed 26,
+including 127,549 in 9.595 s and 137,761 in 35.470 s. Positions 142,964,
+155,197, 156,301 and 156,340 exceeded 60 s. A separate historical export
+also timed out at its position 150,279 on an isolated retry. The batches
+use prepared predecessor views and do not establish an ordered verdict.
+
+Executable SHA-256
+`e967ebf050fecd4524450c01e8b194f18d93df1fc82068480981d53557dc78c1`.

@@ -679,6 +679,34 @@ Example indexed_relation_checks_carrier_and_heads :
     (Ast.tConstruct (mkInd global_key 0) 0 []) b = false.
 Proof. repeat split; reflexivity. Qed.
 
+Example object_over_carrier_requires_matching_parameters :
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let k := Ast.tConst global_key [] in
+  let x := Ast.tRel 1 in
+  let y := Ast.tRel 2 in
+  let call t := Ast.tApp k [t] in
+  let local t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let object t := local (Ast.tApp k [t; call t]) in
+  let pred t n := Ast.tApp i [x; call t; Ast.tRel n] in
+  let tail := [local ty; local ty] in
+  let ctx := object x :: tail in
+  let family t := local (Ast.tApp i [x; t]) in
+  let indexed := local (Ast.tApp i [x; y; call x; call y]) in
+  let lam := Ast.tLambda label ty (Ast.tRel 0) in
+  N.object_over_carrier ctx (pred x 3) = true /\
+  N.object_over_carrier ctx (pred y 3) = false /\
+  N.object_over_carrier ctx (pred x 4) = false /\
+  N.object_over_carrier (object y :: tail) (pred x 3) = false /\
+  N.defer_comparison [] [family lam; indexed] x (call y) = true /\
+  N.lambda_parameters true (Ast.tApp i [lam; x; lam]) = true /\
+  N.lambda_parameters true (Ast.tApp i [lam; x]) = false /\
+  N.lambda_parameters false (Ast.tApp i [lam; x]) = true /\
+  N.lambda_parameters true (Ast.tApp k [lam; x; lam]) = false /\
+  N.defer_comparison [] [family lam; local (Ast.tApp i [i; x; k; call y])] x (call y) = false /\
+  N.defer_comparison [] [family x; indexed] x (call y) = true /\
+  N.defer_comparison [] (local (pred x 3) :: family lam :: indexed :: ctx) x (call y) = true.
+Proof. repeat split; reflexivity. Qed.
+
 Example constructor_result_precedes_instance_deferral :
   let i := mkInd global_key 0 in
   let v := Ast.tRel 1 in
