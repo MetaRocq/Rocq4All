@@ -214,11 +214,11 @@ Definition nested_shape {cf : checker_flags} univs retro kn mdecl (rest : global
   recarg_ok kn mdecl.
 
 Definition shape_decl {cf : checker_flags} univs retro kn mdecl rest : Prop :=
-  (plain_positivity kn mdecl \/ nested_shape univs retro kn mdecl rest) /\ sprop_elim_proofs mdecl.
+  plain_positivity kn mdecl \/ nested_shape univs retro kn mdecl rest.
 
 Lemma shape_of_plain {cf : checker_flags} univs retro kn mdecl rest :
   plain_decl kn mdecl -> shape_decl univs retro kn mdecl rest.
-Proof. intros [hpp hspe]. exact (conj (or_introl hpp) hspe). Qed.
+Proof. intros hpp. exact (or_introl hpp). Qed.
 
 Lemma block_ok_of {cf : checker_flags} {gcc : GuardCheckerCorrect} {psh : PositivityShape} univs retro kn mdecl rest :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
@@ -228,7 +228,7 @@ Lemma block_ok_of {cf : checker_flags} {gcc : GuardCheckerCorrect} {psh : Positi
   supported_decl kn mdecl -> shape_decl univs retro kn mdecl rest ->
   GM.block_ok (mk_global_env univs rest retro) g kn mdecl.
 Proof.
-  intros wfr hfresh IH hud hoi hsup [hsh hspe].
+  intros wfr hfresh IH hud hoi hsup hsh.
   destruct (gm_sound_in Sp hS (GS _) _ _ (ind_universes mdecl) _ IH wfr eq_refl) as [sndr _].
   have hp := wfl_tclosed _ _ sndr _ (onParams hoi).
   pose proof (GM.env_model_cons (gcc:=gcc) Sp hSu univs retro kn (InductiveDecl (arities_decl mdecl)) rest
@@ -290,7 +290,7 @@ Proof.
         destruct (eqb_spec c kn) as [->|]; [now rw eqb_refl in h|reflexivity]. }
       split; [|split; [|split]]; cbn; try (intros; reflexivity).
       - intros ind k u w args h. unfold ctor_of. now rw (fr _ h).
-      - intros ind k u w pv' cv h. unfold branch_of. now rw (fr _ h). }
+      - intros ind k u w pv' iv' cv h. unfold branch_of. now rw (fr _ h). }
     destruct hsh as [hpp|[_ [[hmono] [[hX] [hkf hrok]]]]].
     - assert (hpos : forall i idecl k cdecl, nth_error (ind_bodies mdecl) i = Some idecl ->
         nth_error (ind_ctors idecl) k = Some cdecl ->
@@ -369,23 +369,30 @@ Proof.
     #|bs| = context_assumptions cdecl.(cstr_args) ->
     tsat (block_step g kn mdecl) v (ctel cdecl)
       (penv (block_step g kn mdecl) v mdecl pv) bs ->
-    Box (all_in (fun x => x ≡ ∅) bs)).
+    Box (bs ≡ prop_fields idecl cdecl (cindices (block_step g kn mdecl) v mdecl cdecl pv bs))).
   { intros i idecl s cdecl v pv bs hn hip hs hel hk hv hpv hf hbl hbs. constructor.
   destruct (hctor i idecl 0 cdecl hn hk) as [hb [cunivs [hcu oc]]].
-  destruct (singleton_elim_body _ _ _ _ _ _ hb hspe hn hip hs hel) as [e|[ss [e hss]]];
-    rw e in hcu; cbn in hcu; [discriminate|]. injection hcu as ->.
-  assert (hq : forall s, In s cunivs -> forall X, X ∈ interp_sort v s -> X ∈ 𝒫 oneS).
-  { intros s' hs' X hX. rw interp_sort_prop in hX; [|exact hX].
+  remember (Sort.is_sprop (ind_sort idecl)) as sp eqn:hsp.
+  set (R := fun d : context_decl =>
+              if sp then d.(decl_name).(binder_relevance) = Irrelevant else True).
+  assert (hq : (forall d, R d -> d.(decl_name).(binder_relevance) = Irrelevant) \/
+               Box (forall s, In s cunivs -> forall X, X ∈ interp_sort v s -> X ∈ 𝒫 oneS)).
+  { unfold R. destruct sp; [left; intros d h; exact h|right].
+    destruct (singleton_elim _ _ _ _ _ _ s (ind_sorts hb) (All2_length (onConstructors hb))
+                ltac:(intros e; rw e in hsp; discriminate hsp) hip hs hel) as [e|[ss [e hss]]];
+      rw e in hcu; cbn in hcu; [discriminate|]. injection hcu as ->.
+    constructor. intros s' hs' X hX. rw interp_sort_prop in hX; [|exact hX].
     exact (proj1 (forallb_forall _ _) hss s' hs'). }
   have hfr := tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hpg v)) (fun _ => eqS_refl _) hf.
   have hbl' : #|bs| = context_assumptions (ctel cdecl) by (unfold ctel; now rw context_assumptions_rev).
-  destruct (block_noocc kn mdecl) eqn:hno.
-  + pose proof (sorts_ctx_tall _ _ snda _ _ _ _ (on_cargs oc) v hv hq _ (hpsat v pv hv hfr)) as ht.
+  assert (hirr : irr_empty R (ctel cdecl) bs).
+  { destruct (block_noocc kn mdecl) eqn:hno.
+  + pose proof (sorts_ctx_tallr _ _ snda R _ _ _ (on_cargs oc) v hv hq _ (hpsat v pv hv hfr)) as ht.
     pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hcself i idecl 0 cdecl v eq_refl hn hk))
                   (fun i => sym (penv_agree _ _ _ _ _ _ (hpg v) i)) hbs) as hbr.
     pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hctel i idecl 0 cdecl v eq_refl hn hk))
                   (fun i => eqS_refl _) hbr) as hba.
-    exact (tall_empty _ _ _ _ _ ht hba hbl').
+    exact (tallr_irr _ _ R _ _ _ ht hba hbl').
   + destruct (supported_rec _ _ hsup hno) as [hpb|hrb];
       [|exfalso; now rw (rel_block_relevant _ _ _ _ hrb hn) in hip].
     have hall : forall j id, nth_error (ind_bodies mdecl) j = Some id -> Sort.is_propositional id.(ind_sort)
@@ -400,7 +407,7 @@ Proof.
     assert (hgA : genv_agree (declared_name (mk_global_env univs rest retro)) (g) gA)
       by exact (GM.gV_agree_rest' (g:=g) univs retro kn mdecl (arities_decl mdecl) rest _ hfresh).
     have hpsatA := sat_ctx_genv _ _ _ _ _ _ hgA hp (params_sat _ _ sndr _ v pv (onParams hoi) hv hfr).
-    pose proof (sorts_ctx_tall _ _ snd' _ _ _ _ (on_cargs oc) v hv hq _ hpsatA) as ht.
+    pose proof (sorts_ctx_tallr _ _ snd' R _ _ _ (on_cargs oc) v hv hq _ hpsatA) as ht.
     (* the constructor's arguments, read in the arities at the fixed point *)
     have hca : context_assumptions (ptel mdecl) = #|pv| by (unfold ptel; rw context_assumptions_rev; lia).
     have hskip : skipn (context_assumptions (ptel mdecl)) (pv ++ bs) = bs
@@ -421,7 +428,13 @@ Proof.
     assert (henv : forall n, tenv gA v (ptel mdecl) junk (pv ++ bs) n ≡ penv (g) v mdecl pv n).
     { intros n. refine (trans (tenv_args_app _ _ _ _ _ _ (Nat.eq_le_incl _ _ hca) n) _).
       exact (penv_agree _ _ _ _ _ _ hpA n). }
-    exact (tall_empty _ _ _ _ _ ht (tsat_ext _ _ _ _ _ _ henv hsA) hbl').
+    exact (tallr_irr _ _ R _ _ _ ht (tsat_ext _ _ _ _ _ _ henv hsA) hbl'). }
+  subst R. destruct sp; cbn in hirr.
+  + unfold prop_fields. rw -hsp.
+    destruct (sprop_elim_cover _ _ _ _ _ _ s cdecl (ind_sorts hb) (eq_sym hsp) hs hel hk) as [_ hcov].
+    exact (idx_fields_cover _ v mdecl cdecl pv bs _ hbl (eqS_refl _) hcov hirr).
+  + exact (prop_fields_empty _ v mdecl idecl cdecl pv bs _ hbl (eqS_refl _)
+             (irr_empty_all _ _ hirr hbl')).
   }
   assert (hvar : forall vr i idecl u u' v v' args, mdecl.(ind_variance) = Some vr ->
     nth_error mdecl.(ind_bodies) i = Some idecl ->
@@ -626,8 +639,7 @@ Proof.
   - intros i idecl s k cdecl hn hip hs hel hk.
     destruct (hctor i idecl k cdecl hn hk) as [hb [cunivs [hcu oc]]].
     have hl := All2_length (onConstructors hb). apply nth_error_Some_length in hk.
-    destruct (singleton_elim_body _ _ _ _ _ _ hb hspe hn hip hs hel) as [e|[ss [e _]]];
-      rw e in hl; cbn in hl; lia.
+    have h1 := singleton_count _ _ _ _ _ _ s (ind_sorts hb) hl hip hs hel. lia.
   - exact hsingle.
   - intros i idecl hn hirr.
     have hb := Alli_nth_error _ _ _ _ _ _ (onInductives hoi) hn.
@@ -642,7 +654,20 @@ Proof.
     destruct (ind_ctors idecl) as [|o [|o' os]] eqn:hcs'; [destruct hop| |destruct hop].
     exists o. split; [reflexivity|]. split; [exact hop|].
     intros hip.
-    destruct (singleton_elim_body _ _ _ _ _ Sort.type0 hb hspe hn hip eq_refl
+    assert (hpf : ind_sort idecl = sSProp ->
+                  Forall (fun cd => is_true (constructor_fields_are_proofs cd)) (ind_ctors idecl)).
+    { intros hsp. rw hcs'. constructor; [|constructor].
+      have hso := ind_sorts hb. rw hcs' in hso.
+      destruct (sprop_elim_cover _ _ _ _ _ _ Sort.type0 o hso ltac:(rw hsp; reflexivity) eq_refl
+                  ltac:(rw (on_projs_elim _ _ _ _ _ _ hop); reflexivity) eq_refl) as [_ hcov].
+      apply (cover_noidx_proofs o hcov).
+      inversion hcs as [|? ? ? ? oc0 _].
+      have hci := ctx_inst_length (on_cindices oc0).
+      rw context_assumptions_rev context_assumptions_lift_context in hci.
+      destruct (cstr_indices o); [reflexivity|].
+      have hle := context_assumptions_length_bound (ind_indices idecl).
+      have h0 := on_projs_noidx _ _ _ _ _ _ hop. cbn in hci. lia. }
+    destruct (singleton_elim_body _ _ _ _ _ Sort.type0 hb hpf hip eq_refl
                 ltac:(rw (on_projs_elim _ _ _ _ _ _ hop); reflexivity)) as [e|[ss [e hss]]].
     + exfalso. have hl := All2_length hcs. rw e in hl. cbn in hl. discriminate.
     + revert hcs. rw e. intros hcs. inversion hcs as [|? ? ? ? oc _]; subst.
@@ -657,7 +682,19 @@ Proof.
             destruct (ind_ctors idecl) as [|o [|o' os]]; [destruct hop|exact (on_projs_elim _ _ _ _ _ _ hop)|destruct hop]. }
           destruct (hsingle i idecl Sort.type0 cdecl v pv bs hn (proj1 (prop_block_body _ _ _ _ hpb hn)) eq_refl
                       ltac:(rw hel; reflexivity) hk hv hpv hf hbl hbs) as [h].
-          exact (all_in_nth_empty _ _ h).
+          assert (hnoi : #|ind_indices idecl| = 0).
+          { have hb := Alli_nth_error _ _ _ _ _ _ (onInductives hoi) hn.
+            have hop := onProjections hb. cbn in hop.
+            destruct (ind_projs idecl); [now exfalso|].
+            destruct (ind_ctors idecl) as [|o [|o' os]]; [destruct hop|exact (on_projs_noidx _ _ _ _ _ _ hop)|destruct hop]. }
+          destruct (hctor i idecl 0 cdecl hn hk) as [hb' [cunivs' [_ oc']]].
+          have hci := ctx_inst_length (on_cindices oc').
+          rw context_assumptions_rev context_assumptions_lift_context in hci.
+          have hci0 : cstr_indices cdecl = [].
+          { destruct (cstr_indices cdecl); [reflexivity|].
+            have hle := context_assumptions_length_bound (ind_indices idecl). cbn in hci. lia. }
+          rw (prop_fields_noidx idecl cdecl _ hci0) in h.
+          exact (all_in_nth_empty _ _ (transpS (all_in (fun x => x ≡ ∅)) (sym h) (all_in_repeat_empty _))).
         - rw (block_step_rec g kn mdecl hno) in hf hbs.
           exact (rel_field_prop univs retro kn mdecl rest wfr hfresh IH hoi hma (hXr hrb) (hagr hrb) i idecl 0 cdecl v pv bs
                    hn hk hv hpv hf hbl hbs j hj hjs). }

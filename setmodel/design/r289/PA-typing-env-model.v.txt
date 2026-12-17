@@ -1,0 +1,6 @@
+From MetaRocq.SetModel Require Import SetLogic SetTheory.
+Require TypingEnvModel.
+Declare Module Z : IZFU.
+Declare Module C : ChoiceOp Z.
+Module N := TypingEnvModel.TypingEnvModel Z C.
+Print Assumptions N.typing_env_model.

@@ -1,0 +1,19 @@
+     = ["case_side_conditions[#25,λ(global_env_ext).λ(list[context_decl[Up(…),Up(…)]]).Up(All_local_env[λ(…).…,#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).Up(…),#22,#21,#20,#19,#17,#8,#7,#10,#6]";
+        "nargs 12 nPTs 12"; "tnoocc ok"; "pq0 ok";
+        "pq1 BAD: λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA((lift_typing0 @ λ(…).…)),#0])  dom: Π(global_env_ext).Π(list[context_decl[Up(t),Up(term[])]]).S";
+        "pq2 ok"; "pq3 ok"; "pq4 ok"; "pq5 ok"; "pq6 ok"; "pq7 ok"; "pq8 ok";
+        "pq9 ok"; "pq10 ok"; "pq11 ok";
+        "comp ok eq[nat[],(ind_npars @ #8),(ci_npar @ #20)]";
+        "comp ok (((wf_predicate @ #8) @ #7) @ #19)";
+        "comp ok ((((consistent_instance_ext @ #25) @ #22) @ (ind_universes @ #8)) @ ((puinst @ Up(term[])) @ #19))";
+        "comp BAD ((λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA(…),#0]) @ #22) @ (((app_context @ Up(context_decl[Up(t),Up(term[])])) @ #21) @ #6))";
+        "comp ok All2[Up(context_decl[Up(t),Up(term[])]),Up(context_decl[Up(t),Up(term[])]),λ(Up(context_decl[Up(t),Up(term[])])).λ(Up(context_decl[Up(t),Up(term[])])).Up(eq_decl_upto_names[#1,#0]),((pcontext @ Up(term[])) @ #19),(((ind_predicate_context @ (ci_ind @ #20)) @ #8) @ #7)]";
+        "comp ok (is_true @ ((is_allowed_ind_elimination @ (ind_kelim @ #7)) @ #17))";
+        "comp ok eq[relevance[],(relevance_of_family @ ((to_family @ Up(t[])) @ #17)),(ci_relevance @ #20)]";
+        "comp ok ctx_inst[UpA(λ(context).λ(term[]).λ(term[]).Up(convSpec0[#25,#2,#1,#0])),#21,(((app @ Up(term[])) @ ((pparams @ Up(term[])) @ #19)) @ #10),((rev @ Up(context_decl[Up(t),Up(term[])])) @ (((ind_telescope @ #8) @ #7) @ ((puinst @ Up(term[])) @ #19)))]";
+        "comp ok eq[bool[],(isCoFinite @ (ind_finite @ #8)),Cbool1[]]";
+        "comp ok eq[bool[],(eta_record @ #7),Cbool1[]]";
+        "comp ok eq[list[term[]],((pindices @ Up(term[])) @ #19),#10]";
+        "comp ok eq[t,((psort @ Up(term[])) @ #19),#17]"]
+     : list string
+Finished transaction in 174.93 secs (174.091u,0.832s) (successful)

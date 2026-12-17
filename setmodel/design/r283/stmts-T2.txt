@@ -1,0 +1,57 @@
+Run 283 T2 statement changes (theories/Mutual/ModelPairField.v).
+New inner Section Ext (abstract extension class) in Section VBlock; compb/cA/cB/cG gain a final ex-branch.
+All lemmas between 'Section Ext' and 'End Ext' gain the section variables ex exsA exsB exsG (and hexacc hexsmall heA where used).
+The base hypotheses Context moved before Section Ext (unchanged).
+
+Section Ext.
+Context {ex : term -> option term} {exsA : valuation -> term -> ZFSet}
+  {exsB : valuation -> term -> (nat -> ZFSet) -> ZFSet -> ZFSet}
+  {exsG : valuation -> term -> (nat -> ZFSet) -> ZFSet -> ZFSet -> ZFSet}.
+
+Definition exb (a : term) : bool := match ex a with Some _ => true | None => false end.
+
+Definition compb (r : unit -> bool) (a : term) : bool :=
+  if no_ind_occ kn a then true else if cblkb' a then true else if stfree a then true else if cwk a then true
+
+End Ext.
+
+(** Run 283: two strata of the extension class.  Stratum 0 has none;
+Definition ex0 : term -> option term := fun _ => None.
+Definition eA0 : valuation -> term -> ZFSet := fun _ _ => ∅.
+Definition eB0 : valuation -> term -> (nat -> ZFSet) -> ZFSet -> ZFSet := fun _ _ _ _ => ∅.
+Definition eG0 : valuation -> term -> (nat -> ZFSet) -> ZFSet -> ZFSet -> ZFSet := fun _ _ _ _ _ => ∅.
+
+Lemma hexacc0 w γ a a' : G w -> ex0 a = Some a' ->
+Lemma hexsmall0 w X γ a a' : G w -> ex0 a = Some a' -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ a ∈ 𝕍 (lvl w s0).
+Lemma heA0 w a a' : G w -> ex0 a = Some a' -> eA0 w a' ∈ 𝕍 (lvl w s0).
+
+Definition ex1 (a : term) : option term := stp (contPb kn cs s0 φ (vbs (ex:=ex0))) a.
+Definition eA1 w a : ZFSet := vcA (ex:=ex0) (exsA:=eA0) w a.
+Definition eB1 w a γ : ZFSet -> ZFSet := vcB (ex:=ex0) (exsB:=eB0) (exsG:=eG0) w a γ.
+Definition eG1 w a γ : ZFSet -> ZFSet -> ZFSet := vcG (ex:=ex0) (exsB:=eB0) (exsG:=eG0) w a γ.
+
+Lemma ex1_P a a' : ex1 a = Some a' -> contPb kn cs s0 φ (vbs (ex:=ex0)) a' = true.
+
+Lemma hexacc1 w γ a a' : G w -> ex1 a = Some a' ->
+
+Lemma hexsmall1 w X γ a a' : G w -> ex1 a = Some a' -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ a ∈ 𝕍 (lvl w s0).
+
+Lemma heA1 w a a' : G w -> ex1 a = Some a' -> eA1 w a' ∈ 𝕍 (lvl w s0).
+
+(** ** Fields accepted with pair data *)
+Definition vf0 (t : term) : bool := if (vb (ex:=ex1)) t then true else contPb kn cs s0 φ (vbs (ex:=ex1)) t.
+
+(** Run 274: one walk for both field classes (the run-273 version walked
+Definition vP (t : term) : bool := if fz t then true else vf0 t.
+
+Definition vfield_okb (t : term) : bool := match stp vP t with Some _ => true | None => false end.
+
+Definition vd (t : term) : term := match stp vP t with Some t' => t' | None => t end.
+
+Definition xA0 w t : ZFSet := if (vb (ex:=ex1)) t then (vA (ex:=ex1) (exsA:=eA1)) w t else (vcA (ex:=ex1) (exsA:=eA1)) w t.
+Definition xB0 w t γ : ZFSet -> ZFSet := if (vb (ex:=ex1)) t then (vB (ex:=ex1) (exsB:=eB1)) w t γ else (vcB (ex:=ex1) (exsB:=eB1) (exsG:=eG1)) w t γ.
+Definition xG0 w t γ : ZFSet -> ZFSet -> ZFSet := if (vb (ex:=ex1)) t then (vG (ex:=ex1) (exsG:=eG1)) w t γ else (vcG (ex:=ex1) (exsB:=eB1) (exsG:=eG1)) w t γ.
+
+Definition xA w t : ZFSet := if fz (vd t) then fA g0 kn mdecl cs G hcs s0 φ bf cdf cwalk tyf w (vd t) else xA0 w (vd t).
+Definition xB w t γ : ZFSet -> ZFSet :=
+Definition xG w t γ : ZFSet -> ZFSet -> ZFSet :=

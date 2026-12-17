@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(* Generated TemplateNat modules contain closed Byte_string.cons chains inside
+(* Generated TemplateNat and LN shortcut modules contain closed Byte_string.cons chains inside
    hot functions. Hoist only those pure literals, without changing any dynamic
    constructor call. This pass never visits substitution/lifting modules. *)
 open Asttypes

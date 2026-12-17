@@ -1,0 +1,16 @@
+-Lemma block_hGp_in R w pv : #|pv| = mdecl.(ind_npars) -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> qGp w pv.
++Lemma block_hGp_in R w pv (_ : G w) : #|pv| = mdecl.(ind_npars) -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> qGp w pv.
+-  (hGp_in : forall R w pv, #|pv| = np -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> Gp w pv).
++  (hGp_in : forall R w pv, G w -> #|pv| = np -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> Gp w pv).
++    [qsortsgb] itself.  The inhabitants of an accepted type are small. *)
++Definition pfsb (t : term) : bool := if no_ind_occ kn t then tfield_okb t else false.
++Definition plb (s : sort) : bool := if lvl_leb s s0 then true else lvl_leqcb φ s s0.
++Definition psmallb (t : term) : bool := if pfsb t then true else pi_subgb plb pfsb 0 t.
++Lemma pfsb_sound R : fs_sound (gV g0 kn mdecl R) (fun w => lvl w s0) G pfsb.
++Lemma psmallb_sound R : qs_sound (gV g0 kn mdecl R) (fun w => lvl w s0) G psmallb.
+-  (if (if (if (if (if (if forallb tfield_okb AF then forallb (qbody_ok kn mdecl) mdecl.(ind_bodies) else false) then qass_tel mdecl.(ind_params) else false) then (#|mdecl.(ind_params)| =? mdecl.(ind_npars)) else false) then qsortsb s0 (ptel mdecl) else false) then negb (Sort.is_propositional s0) else false) then (subst_instance_sort (abstract_ind_instance mdecl) s0 == s0) else false).
++  (if (if (if (if (if (if forallb tfield_okb AF then forallb (qbody_ok kn mdecl) mdecl.(ind_bodies) else false) then qass_tel mdecl.(ind_params) else false) then (#|mdecl.(ind_params)| =? mdecl.(ind_npars)) else false) then qsortsgb psmallb s0 (ptel mdecl) else false) then negb (Sort.is_propositional s0) else false) then (subst_instance_sort (abstract_ind_instance mdecl) s0 == s0) else false).
+-  qsortsb s0 (ptel mdecl), Sort.is_propositional s0 = false &
++  qsortsgb psmallb s0 (ptel mdecl), Sort.is_propositional s0 = false &
+-Lemma vblock_hGp_in R w pv : #|pv| = mdecl.(ind_npars) -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> qGp s0 w pv.
++Lemma vblock_hGp_in R w pv : G w -> #|pv| = mdecl.(ind_npars) -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> qGp s0 w pv.

@@ -1,0 +1,24 @@
+round 1
+load start: 3.86 4.22 3.47
+ModelNestedShapeC rc=0 6.405842470
+NestedDirectConsistency rc=0 7.255440950
+Consistency rc=0 5.753957406
+ConsistencyDirect rc=0 12.704600752
+NestedEnvConsistency rc=0 7.286133150
+load end: 4.40 4.33 3.54
+round 2
+load start: 4.40 4.33 3.54
+ModelNestedShapeC rc=0 6.345714353
+NestedDirectConsistency rc=0 7.199570228
+Consistency rc=0 5.639435420
+ConsistencyDirect rc=0 13.534804394
+NestedEnvConsistency rc=0 7.403658717
+load end: 4.90 4.45 3.62
+round 3
+load start: 4.90 4.45 3.62
+ModelNestedShapeC rc=0 6.394911173
+NestedDirectConsistency rc=0 7.178139480
+Consistency rc=0 5.635279350
+ConsistencyDirect rc=0 12.738404580
+NestedEnvConsistency rc=0 7.251841176
+load end: 4.80 4.50 3.67

@@ -38,6 +38,8 @@ Ltac arity_test_exec :=
     Ast.Env.ind_relevance Ast.Env.ind_bodies Ast.Env.ind_universes Ast.Env.ind_npars
     template_products TemplateBasicAst.decl_body TemplateBasicAst.decl_type
     template_variance_universes_ok Ast.Env.ind_variance andb
+    Ast.Env.ind_sorts_uniform Ast.Env.bodies_sorts_uniform Ast.Env.ind_body_propositional
+    Sort.is_propositional orb negb
     TemplateBasicAst.decl_name Ast.Env.vass Ast.Env.vdef List.fold_left List.rev List.app];
   declaration_test_exec.
 

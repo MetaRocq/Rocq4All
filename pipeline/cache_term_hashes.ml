@@ -186,6 +186,39 @@ let share_context_operations module_name fresh_arg identifiers items =
  let declarations=Parse.implementation(Lexing.from_string("module "^alias^" = Context_prefix"))in
  declarations@result
  end
+(* Specialize the exported Datatypes.length only. Preserve the extracted
+   recursive function for larger lists and differential checks. The table
+   invariant in LNReplayPolicy.shared_length_exact holds by construction.
+   The original interface still exposes just length, never the array. *)
+let share_lengths items =
+ let is_length item = match item.pstr_desc with
+ | Pstr_value (Recursive, [{pvb_pat={ppat_desc=Ppat_var {txt="length";_};_};_}]) -> true
+ | _ -> false in
+ if not (Stdlib.List.exists is_length items) then items else
+ items @ Parse.implementation (Lexing.from_string {|
+   (* In check mode compare every successor directly. Polymorphic
+      comparison of these unary chains can dominate a large proof. *)
+   let rec same_unary_length a b =
+     match a, b with
+     | O, O -> true
+     | S x, S y -> same_unary_length x y
+     | _ -> false
+   let shared_lengths =
+     let a = Array.make 1025 O in
+     for i = 1 to Array.length a - 1 do a.(i) <- S a.(i-1) done;
+     a
+   let index_mode = Sys.getenv_opt "ROCQ4ALL_NATIVE_INDICES"
+   let length xs =
+     if index_mode = Some "0" then length xs else
+     let n = Stdlib.List.length xs in
+     if Ln_replay_policy.small_index (Array.length shared_lengths - 1) n then
+       let answer = shared_lengths.(n) in
+       if index_mode = Some "check" && not (same_unary_length answer (length xs)) then
+         failwith "native length mismatch";
+       answer
+     else length xs
+ |})
+
 let run file =
  let stem=Filename.remove_extension file in let module_name=String.capitalize_ascii(Filename.basename stem)in
  Hashtbl.clear exprs;Hashtbl.clear pats;Hashtbl.clear types;root_type:=None;
@@ -306,6 +339,7 @@ let run file =
     mapped::(helpers@Parse.implementation(Lexing.from_string code))
    | _->[mapped])items)}in
  let output=mapper.structure mapper original_source in
+ let output=if module_name="Datatypes" then share_lengths output else output in
  let demand_getters,output=if module_name="TemplateSyntaxSummary" then share_demand_getters alias output else false,output in
  let output=if module_name="Ast" then share_transforms (fresh_argument 0) output else output in
  let output=if module_name="Ast" || (Hashtbl.length exprs=0 && Hashtbl.length string_fields=0 && not demand_getters && module_name<>"Syntax_sharing") then output else Parse.implementation(Lexing.from_string("module "^alias^" = Ast"))@output in

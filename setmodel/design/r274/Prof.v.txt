@@ -1,0 +1,45 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
+From MetaRocq.SetModel Require Import SupportedDec.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedShapeC ModelSatClos.
+Require TypingAcceptanceDefs.
+Local Open Scope bs_scope.
+
+Module TyMeas (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelNestedShapeC.ModelNestedShapeC Z C.
+
+Local Infix "+++" := List.app (right associativity, at level 60).
+Definition tyenv : global_declarations :=
+  (TypingAcceptanceDefs.kn, InductiveDecl TypingAcceptanceDefs.md) :: TypingAcceptanceDefs.rest.
+Definition phi : UnivConstraintSet.t := snd (PCUICNativeTypingData.typing_environment.(universes)).
+Definition shw (l : list centry) := map (fun c => (c.(ce_kn).2, c.(ce_p1), c.(ce_nq))) l.
+Fixpoint envw (W : bool) (φ : UnivConstraintSet.t) (decls : global_declarations) : bool * bool * list centry :=
+  match decls with
+  | [] => (true, true, [])
+  | (kn, d) :: rest =>
+    let '(co, no, cs) := envw W φ rest in
+    let co' := if forallb (ce_freshb kn) cs then co else false in
+    match d with
+    | ConstantDecl _ => (co', no, cs)
+    | InductiveDecl mdecl =>
+      (co',
+       (if (if (if supported_declb kn mdecl then sprop_elim_proofsb mdecl else false)
+            then (if plain_positivityb kn mdecl then true
+                  else nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) (if W then rest else []) cs kn mdecl)
+            else false) then no else false),
+       List.app (reg_allx (Some φ) rest cs kn mdecl) cs)
+    end
+  end.
+Fixpoint regonly (φ : UnivConstraintSet.t) (decls : global_declarations) : list centry :=
+  match decls with
+  | [] => []
+  | (kn, d) :: rest => let cs := regonly φ rest in
+    match d with ConstantDecl _ => cs | InductiveDecl mdecl => List.app (reg_allx (Some φ) rest cs kn mdecl) cs end end.
+Time Eval vm_compute in (#|tyenv|, UnivConstraintSet.cardinal phi).
+Time Eval vm_compute in #|regonly phi tyenv|.
+Time Eval vm_compute in (let '(co, no, cs) := envw false phi tyenv in (co, no, #|cs|)).
+Time Eval vm_compute in (let '(co, no, cs) := envw true phi tyenv in (co, no, #|cs|)).
+End TyMeas.

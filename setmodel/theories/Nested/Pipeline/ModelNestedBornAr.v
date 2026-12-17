@@ -103,7 +103,7 @@ Proof.
   split; [intros; reflexivity|]. split; [|split].
   - intros ind u v args hP. cbn [g_ind g_ctor g_branch]. destruct (ind.(inductive_mind) == tg); [discriminate hP|reflexivity].
   - intros ind k u v args hP. cbn [g_ind g_ctor g_branch]. destruct (ind.(inductive_mind) == tg); [discriminate hP|reflexivity].
-  - intros ind k u v pv cv hP. cbn [g_ind g_ctor g_branch]. destruct (ind.(inductive_mind) == tg); [discriminate hP|reflexivity].
+  - intros ind k u v pv iv cv hP. cbn [g_ind g_ctor g_branch]. destruct (ind.(inductive_mind) == tg); [discriminate hP|reflexivity].
 Qed.
 
 Lemma born_pars_fit_gAr g0 tg mt X w args :
@@ -223,7 +223,7 @@ Proof.
     + unfold ind_of. cbn. rw hm. reflexivity.
   - intros ind k u v args hP. cbn [g_ctor gV block_base tau_target_genv_at block_step]. unfold ctor_of.
     destruct (ind.(inductive_mind) == tg); [discriminate hP|reflexivity].
-  - intros ind k u v pv cv hP. cbn [g_branch gV block_base tau_target_genv_at block_step]. unfold branch_of.
+  - intros ind k u v pv iv cv hP. cbn [g_branch gV block_base tau_target_genv_at block_step]. unfold branch_of.
     destruct (ind.(inductive_mind) == tg); [discriminate hP|reflexivity].
 Qed.
 

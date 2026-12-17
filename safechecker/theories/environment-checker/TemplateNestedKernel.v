@@ -41,7 +41,7 @@ From MetaRocq.TemplatePCUIC Require TemplateEnvWalk.
 From MetaRocq.PCUIC Require PCUICIndProjCheck.
 From MetaRocq.SafeChecker Require TemplateNestedInductive TemplateNestedPositivitySoundness TemplateNestedPositivityChecker TemplateDirectKernelEnvironment.
 From MetaRocq.SafeChecker Require TemplateGuardSpecificationCompleteness.
-From MetaRocq.TemplatePCUIC Require PCUICToTemplateVariance.
+From MetaRocq.TemplatePCUIC Require PCUICToTemplateVariance PCUICToTemplateRecArgs.
 From Partial Require PFix.
 From MetaRocq.PCUIC Require PCUICWeakeningEnvTyp.
 Set Default Goal Selector "!".
@@ -173,7 +173,7 @@ Qed.
     run is. *)
 From MetaRocq.SafeChecker Require Import TemplateUniformityPrimitives.
 Import TemplateStaged TemplateDirectConversionModel TemplateDirectConstructorCheck TemplateDirectCheck TemplateDirectArityCheck TemplateIndCheck TemplateConversionEnvironmentModel TemplateNestedPositivitySoundness TemplateDirectInductiveCorrectness TemplateDirectEnvCheck TemplateDirectCheckCompleteness TemplateDirectCheckEliminations TemplateDirectInductive.
-Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction PCUICToTemplateVariance.
+Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction PCUICToTemplateVariance PCUICToTemplateRecArgs.
 
 Definition nested_run_refines {A} (fine coarse:partial(option A)) : Prop :=
  forall result, coarse ↦ result -> exists result', fine ↦ result' /\ (result' = None \/ result' = result).
@@ -231,8 +231,10 @@ Proof.
  cbv beta.
  destruct (template_variance_okb (direct_finished_block signature bodies)) eqn:variance;
    [|apply nested_run_refines_refl].
+ destruct (template_rec_args_independentb kn (direct_finished_block signature bodies)) eqn:recargs;
+   [|apply nested_run_refines_refl].
  rewrite nested_prepared_inductive_bodies_prepare in checked.
- destruct (nested_checked_bodies_formation guard resources Σ decls wfΣ translated kn raw signature bodies own formed_arities checked variance)
+ destruct (nested_checked_bodies_formation guard resources Σ decls wfΣ translated kn raw signature bodies own formed_arities checked variance recargs)
    as [[md [[[[[[[[wfAr fresh] erased] own_md] count] inputs] shapes] _] _]]].
  intros result execution.
  apply nested_partial_bind_inv in execution as [answer [accepted returned]].
@@ -301,7 +303,7 @@ Qed.
     the uniform check, with the same output. The uniform check is applied to
     the completed block against the same prefix and universe constraints. *)
 From MetaRocq.SafeChecker Require Import TemplateUniformityPrimitives.
-Import PCUICToTemplateVariance TemplateDirectInductive TemplateDirectCheck TemplateDirectEnvCheck TemplateStaged
+Import PCUICToTemplateVariance PCUICToTemplateRecArgs TemplateDirectInductive TemplateDirectCheck TemplateDirectEnvCheck TemplateStaged
   TemplateDeclarationUniformity TemplateNestedUniformPositivity.
 
 Section UniformSimulation.
@@ -319,10 +321,12 @@ Proof.
  apply nested_direct_bind_some_inv in rest as [bodies [checked final]].
  destruct (template_variance_okb (direct_finished_block signature bodies)) eqn:variance.
  2:{ apply uniform_return_observation in final. discriminate. }
+ destruct (template_rec_args_independentb kn (direct_finished_block signature bodies)) eqn:recargs.
+ 2:{ apply uniform_return_observation in final. discriminate. }
  apply uniform_bind_observation in final as [[|] [positive returned]];
    apply uniform_return_observation in returned; [injection returned as <-|discriminate].
  eapply direct_bind_some; [exact arity|].
- eapply direct_bind_some; [exact checked|]. cbv beta. rewrite variance.
+ eapply direct_bind_some; [exact checked|]. cbv beta. rewrite variance recargs.
  eapply hasdef_bind with (w := true); [|apply hasdef_ret].
  unfold nested_uniform_positivity_check.
  eapply hasdef_bind; [exact positive|exact accepted].
@@ -486,7 +490,7 @@ Import config BasicAst Universes.
 Import TemplateKernelView TemplateNestedPositivityLinks TemplateDirectInductive TemplateDirectEnvCheck TemplateDirectArityCheck TemplateDirectCheck TemplateStaged TemplateGuardSpecification PCUICEnvUniverses.
 Import Util Partial.
 Import ssreflect ssrbool.
-Import PCUICToTemplateVariance.
+Import PCUICToTemplateVariance PCUICToTemplateRecArgs.
 Import TemplateDeclarationUniformity.
 Set Default Goal Selector "!".
 
@@ -530,6 +534,7 @@ Proof.
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
   rw nested_prepared_inductive_bodies_prepare in hbodies.
   destruct (template_variance_okb _); [|kernel_none].
+  destruct (template_rec_args_independentb _ _); [|kernel_none].
   apply kernel_bind_inv in h as [[|] [_ h]]; [|kernel_none].
   apply kernel_ret_inv in h. injection h as <-.
   apply nested_kernel_inductive_bodies_inv in hbodies as ->.

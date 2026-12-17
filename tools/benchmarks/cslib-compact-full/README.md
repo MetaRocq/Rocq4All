@@ -54,6 +54,59 @@ The compatibility patch, binary hash, runner, search path, provenance,
 and raw `*.nightly-rules.{log,time,exit}` files are in
 `/home/rocq4lean/lean4lean-benchmark-results`.
 
+## Certified LN on the December CSLib export
+
+| Library | Lean nightly | Checker commit | Verdict | Checked declarations | Wall time | Peak RSS |
+|---|---|---|---|---:|---:|---:|
+| CSLib | 2026-12-12 | `5c59b78d7` | ACCEPT | 499,170 | 5h 18m 27s | 15.02 GiB |
+| CSLib | 2026-12-12 | `321d787ba` | ACCEPT | 499,170 | 3h 29m 48s | 15.02 GiB |
+| CSLib | 2026-12-12 | `ecaef37df` | ACCEPT (CPU 25) | 499,170 | 3h 11m 52s | 17.32 GiB |
+| CSLib | 2026-12-12 | `5eba71334` | ACCEPT (CPU 25) | 499,170 | 3h 06m 34s | 17.32 GiB |
+| CSLib | 2026-12-12 | `361b2d701` | ACCEPT (CPU 25) | 499,170 | 2h 49m 49s | 15.02 GiB |
+| CSLib | 2026-12-12 | `8b87d598b` | ACCEPT (CPU 26) | 499,170 | 2h 56m 27s | 15.02 GiB |
+| CSLib | 2026-12-12 | `863d2ae0d` | ACCEPT (CPU 26) | 499,170 | 2h 49m 11s | 15.02 GiB |
+| CSLib | 2026-12-12 | `f2e7f503a` (indices off) | ACCEPT (CPU 25) | 499,170 | 2h 55m 32s | 15.02 GiB |
+| CSLib | 2026-12-12 | `f2e7f503a` (indices on) | ACCEPT (CPU 26) | 499,170 | 2h 47m 25s | 15.02 GiB |
+| CSLib | 2026-12-12 | `c8ff9106d` | ACCEPT (CPU 28) | 499,170 | 2h 57m 27s | 14.92 GiB |
+| CSLib | 2026-12-12 | `bb2a934c6` | ACCEPT (CPU 26) | 499,170 | 2h 39m 08s | 15.02 GiB |
+| CSLib | 2026-12-12 | `55c53ed07` | ACCEPT (CPU 30) | 499,170 | 2h 44m 52s | 15.02 GiB |
+| CSLib | 2026-12-12 | `bb2a934c6` | ACCEPT (CPU 30) | 499,170 | 2h 37m 52s | 15.02 GiB |
+| CSLib | 2026-12-12 | `55c53ed07` | ACCEPT (CPU 26) | 499,170 | 2h 35m 14s | 15.02 GiB |
+
+Wall time includes parsing and translating the export. The lookup cache
+had a 99.32% hit rate. The longer context validation chain sped up the
+merge-sort probe by 15.4% on the same core. Its full replay took 6m 38s
+longer than the lookup-only replay. Those runs used different cores and
+overlapped for 24 minutes, so the full runs do not establish the effect
+of the context change on overall speed.
+
+Reusing ordinary head reductions saved 7m 16s in the next full run.
+The [machine integer experiments](december-ln-profiles.md#machine-integer-experiments)
+used a separate diagnostic build on selected declarations. The two rows for `f2e7f503a`
+measure the same certified binary on the full export. Enabling
+native indices took 4.62% less wall time and 4.56% less checking
+time. These two runs overlapped on separate cores.
+
+The run at `c8ff9106d` also shared equal Lean names during translation and used
+bounded probing for identical Template nodes. It took 5.99% more
+wall time than the native-index run on CPU 26. The three runs overlapped,
+so see also the [separate measurements on fixed cores](december-ln-profiles.md#lean-names-and-template-node-sharing).
+
+At `bb2a934c6` native indices remained enabled and both additional
+sharing options became opt-in. We ran each executable once on CPU 26 and
+once on CPU 30. The build with the [prefix optimization](december-ln-profiles.md#prefix-comparison-on-compact-strings)
+took 2m 38s less in the second pair after swapping CPUs. It had taken
+5m 44s more in the first pair. Mean wall time was 2h 40m 03s with
+the change and 2h 38m 30s before it. The two pairs give no consistent
+evidence of a speedup on the full export.
+
+All successful runs used the extracted certified LN checker with a
+60-second wall-clock limit per declaration. An earlier unpinned attempt
+with `ecaef37df` timed out at position 271281. The [slow declaration
+profiles](december-ln-profiles.md) include comparisons on the same CPU.
+The December export differs from the November inputs in the table above,
+so the timings do not give a direct speed comparison. See the [run details and phase timings](PROOF-HANDOFF.md#full-december-cslib-replay).
+
 ## Reports
 
 Add `--sample` to the runner command to collect CPU samples. Sampling

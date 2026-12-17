@@ -554,11 +554,12 @@ them to mutual blocks.
 ### Current limits
 
 The [supported fragment](setmodel/README.md#known-limits) excludes, among
-others, cofixpoints, primitive values, mutual blocks that mix inductive types
-in `Prop` and in `Type`, and axioms other than a list of safe ones. Acceptance of real environments with nested blocks is still incomplete,
-and the executable Lean guard also recognizes descent through constructor
-cases and list eliminators. The model still needs the typing obligations for
-these extra cases. Rocq exports retain the shape-only guard for self-checking.
+others, cofixpoints, primitive values, and axioms other than a list of safe
+ones. Acceptance of real environments with nested blocks is still incomplete,
+and the theorems are stated for the structural guard. The extracted checker
+uses [lean_template_guard](safechecker/theories/template-typechecker/GuardChecker/TemplateLeanGuard.v)
+for Lean input. Its additional constructor and list cases still require
+typing obligations for the model. Rocq self-checking uses the shape-only guard.
 
 ## Verified import and export
 

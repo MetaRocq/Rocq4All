@@ -1,0 +1,97 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
+From MetaRocq.SetModel Require Import SupportedDec.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedShapeC ModelSatClos.
+Require TypingAcceptanceDefs.
+Local Open Scope bs_scope.
+
+Module TyMeas (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelNestedShapeC.ModelNestedShapeC Z C.
+
+Local Infix "+++" := List.app (right associativity, at level 60).
+Definition tyenv : global_declarations :=
+  (TypingAcceptanceDefs.kn, InductiveDecl TypingAcceptanceDefs.md) :: TypingAcceptanceDefs.rest.
+
+Definition head (t : term) : string :=
+  match t with
+  | tRel _ => "rel" | tSort _ => "sort" | tProd _ _ _ _ _ => "prod" | tLambda _ _ _ _ _ _ => "lam"
+  | tApp _ _ _ _ _ _ _ => "app" | tConst _ _ => "const" | tInd _ _ _ => "ind"
+  | tCase _ _ _ _ => "case" | tLetIn _ _ _ _ _ _ => "let" | _ => "other" end.
+
+(* class of a failing field *)
+Definition phi : UnivConstraintSet.t := snd (PCUICNativeTypingData.typing_environment.(universes)).
+Definition fcls ph rest cs kn md (s0 : sort) (t : term) : string :=
+  if vfield_okb kn md cs s0 ph (bf_of rest) (fun c => cst_find c rest) rest t then "ok" else
+  match t with
+  | tInd ic _ _ =>
+    if inductive_mind ic == kn then "self-bad"
+    else if no_ind_occ kn t then "free-notsmall:ind"
+    else match ce_lookup cs ic with None => "cont-unregistered:" ++ ic.(inductive_mind).2 | Some c => "cont-bad:" ++ c.(ce_kn).2 ++ (if lvl_eqb (subst_instance_sort (match t with tInd _ u _ => u | _ => [] end) c.(ce_s0)) s0 then "" else "(level)") end
+  | _ => if no_ind_occ kn t then "free-notsmall:" ++ head t else "occ:" ++ head t
+  end.
+
+Definition nodup_s (l : list string) := fold_right (fun s acc => if existsb (fun x => x == s) acc then acc else s :: acc) [] l.
+Definition cnt (l : list string) : list (string * nat) :=
+  map (fun x => (x, #|filter (fun y => y == x) l|)) (nodup_s l).
+Fixpoint meas2 (decls : global_declarations) : list centry * list (((ident * nat) * nat) * list (string * nat)) :=
+  match decls with
+  | [] => ([], [])
+  | (kn, InductiveDecl md) :: rest =>
+    let (cs, r) := meas2 rest in
+    let c' := List.app (reg_allx (Some phi) rest cs kn md) cs in
+    (c', (if plain_positivityb kn md then [] else
+     let s0 := blk_sort md in let F := allfields md in let ph := clos_cs phi s0 in
+     [(kn.2, #|filter (vfield_okb kn md cs s0 ph (bf_of rest) (fun c => cst_find c rest) rest) F|, #|F|, cnt (filter (fun s => negb (s == "ok")) (map (fcls ph rest cs kn md s0) F)))]) +++ r)
+  | _ :: rest => meas2 rest
+  end.
+
+Definition shw (l : list centry) := map (fun c => (c.(ce_kn).2, c.(ce_p1), c.(ce_nq))) l.
+Fixpoint findt (n : string) (decls : global_declarations) : option (kername * mutual_inductive_body * global_declarations) :=
+  match decls with [] => None | (kn, InductiveDecl md) :: rest => if kn.2 == n then Some (kn, md, rest) else findt n rest | _ :: rest => findt n rest end.
+Definition blk (n : string) : bool :=
+  match findt n tyenv with Some (kn, md, rest) => nested_okcb phi rest kn md | None => false end.
+Fixpoint pr3 (d : nat) (t : term) : string :=
+  match d with 0 => "…" | S d =>
+  match t with
+  | tRel n => "#" ++ string_of_nat n
+  | tSort s => if Sort.is_propositional s then "SP" else "S"
+  | tProd _ _ _ A B => "Π(" ++ pr3 d A ++ ")." ++ pr3 d B
+  | tLambda _ _ sB A _ b => "λ(" ++ pr3 d A ++ ")." ++ pr3 d b
+  | tApp _ _ sB _ _ f a => "(" ++ pr3 d f ++ " @ " ++ pr3 d a ++ ")"
+  | tConst c _ => c.2
+  | tInd ic _ args => ic.(inductive_mind).2 ++ "[" ++ String.concat "," (map (pr3 d) args) ++ "]"
+  | tConstruct ic k _ args => "C" ++ ic.(inductive_mind).2 ++ string_of_nat k ++ "[" ++ String.concat "," (map (pr3 d) args) ++ "]"
+  | tCase ci p c brs => "case{" ++ string_of_nat ci.(ci_npar) ++ "}<" ++ String.concat "," (map (pr3 d) p.(pparams)) ++ "|" ++ string_of_nat #|p.(pcontext)| ++ ":" ++ pr3 d p.(preturn) ++ ">(" ++ pr3 d c ++ ")[" ++ String.concat " | " (map (fun br => string_of_nat #|br.(bcontext)| ++ "=>" ++ pr3 d br.(bbody)) brs) ++ "]"
+  | tProj p _ _ _ c => "proj" ++ string_of_nat p.(proj_arg) ++ "(" ++ pr3 d c ++ ")"
+  | tUp _ _ t => "Up(" ++ pr3 d t ++ ")"
+  | tUpA _ _ t => "UpA(" ++ pr3 d t ++ ")"
+  | tLetIn _ _ b _ t _ => "let(" ++ pr3 d b ++ ")in " ++ pr3 d t
+  | tFix _ _ => "FIX"
+  | _ => "?"
+  end end.
+
+Fixpoint findd (n : string) (decls : global_declarations) : option (kername * global_decl) :=
+  match decls with [] => None | (kn, d) :: rest => if kn.2 == n then Some (kn, d) else findd n rest end.
+Definition bs (b : bool) : string := if b then "1" else "0".
+Definition isT (n : string) (t : term) := match t with tInd ic _ _ => ic.(inductive_mind).2 == n | _ => false end.
+Definition ctorT (n : string) : list term :=
+  match findd n tyenv with Some (_, InductiveDecl md) =>
+    match md.(ind_bodies) with [i] => match i.(ind_ctors) with [c] => map decl_type (List.rev c.(cstr_args)) | _ => [] end | _ => [] end
+  | _ => [] end.
+(* Attempt B: GenF registration of convSpec0 at p1 = 2, nq = 2 *)
+Definition ab :=
+  match findt "convSpec0" tyenv with
+  | Some (kn, md, rest) =>
+    let cs := fst (meas2 rest) in let s0 := blk_sort md in
+    let cfb := regkb (Some phi) cs kn md 2 s0 in let m := famm md 2 s0 in
+    let ctors := flat_map (fun b => map (fun c => (b, c)) b.(ind_ctors)) md.(ind_bodies) in
+    (reg_okb (Some phi) rest cs kn md 2 2 s0, m, cont_posb kn md,
+     fields_smallgb (regfs (Some phi) rest cs kn s0) (skipK kn md 2 cfb) 2 md,
+     #|ctors|, #|filter (fun '(b, c) => negb (ctor_okF kn md 2 2 m cfb b c)) ctors|,
+     map (fun '(b, c) => c.(cstr_name)) (firstn 8 (filter (fun '(b, c) => negb (ctor_okF kn md 2 2 m cfb b c)) ctors)))
+  | None => (false, 0, false, false, 0, 0, []) end.
+Time Eval vm_compute in ab.
+End TyMeas.

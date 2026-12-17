@@ -666,54 +666,60 @@ Definition variables (count offset : nat) :=
     [fun xs => rec params motive minors indices (f xs)]. Its original
     type is under the earlier fields, so lift across this field and all
     later ones before traversing the field telescope. *)
-Definition hypothesis (iname : lean_name) (r : xrec) (prefix nf j : nat)
+Definition hypothesis (families : list lean_name) (r : xrec) (prefix nf j : nat)
     (field : lean_name * xexpr) : list xexpr :=
   let '(args, result) := telescope (lift_by (N.of_nat (nf - j)) 0%N (snd field)) in
   let '(h, actuals) := spine result [] in
   match h with
   | XConst name _ =>
-      if name_eqb name iname then
+      if existsb (name_eqb name) families then
         let arity := List.length args in
         let major := fold_left XApp (variables arity 0) (XBVar (N.of_nat (arity + nf - S j))) in
         let indices := skipn (xrec_nparams r) actuals in
-        let self := XConst (xrec_name r) (map LvParam (xrec_univs r)) in
+        let target := XConst (name ++ [NStr "rec"])%list (map LvParam (xrec_univs r)) in
         [abstract args (fold_left XApp
-          (variables prefix (arity + nf) ++ indices ++ [major])%list self)]
+          (variables prefix (arity + nf) ++ indices ++ [major])%list target)]
       else []
   | _ => []
   end.
 
-Definition rule (iname : lean_name) (r : xrec) (prefix : list (lean_name * xexpr))
+Definition rule (families : list lean_name) (r : xrec) (prefix : list (lean_name * xexpr))
     (j : nat) (c : xctor) : xrule :=
   let remaining := xrec_nminors r - j in
   let nf := xk_nfields c in
-  let minor := snd (nth (S (xrec_nparams r) + j) prefix ([], XSort LvZero)) in
+  let minor := snd (nth (xrec_nparams r + List.length families + j) prefix ([], XSort LvZero)) in
   let fields := firstn nf (fst (telescope (lift_by (N.of_nat remaining) 0%N minor))) in
-  let ihs := List.concat (mapi (hypothesis iname r (List.length prefix) nf) fields) in
+  let ihs := List.concat (mapi (hypothesis families r (List.length prefix) nf) fields) in
   let body := fold_left XApp (variables nf 0 ++ ihs)%list (XBVar (N.of_nat (nf + remaining - 1))) in
   {| xru_ctor := xk_name c; xru_nfields := nf;
      xru_rhs := abstract prefix (abstract fields body) |}.
 
-Definition complete (iname : lean_name) (ctors : list xctor) (r : xrec) : xrec :=
+(** All members share parameters, motives and minors. The minor index
+    counts constructors in preceding families too. Only the rules for
+    the current family belong in its recursor. *)
+Definition prop_motive (d : lean_name * xexpr) : bool :=
+  match snd (telescope (snd d)) with XSort LvZero => true | _ => false end.
+
+Definition complete_member (families : list lean_name) (offset : nat)
+    (ctors : list xctor) (r : xrec) : xrec :=
   match xrec_rules r with
   | [] =>
       let np := xrec_nparams r in
       let binders := fst (telescope (xrec_type r)) in
-      let prefix := firstn (np + 1 + xrec_nminors r) binders in
-      match nth_error prefix np with
-      | Some (_, motive) =>
-          match snd (telescope motive) with
-          | XSort LvZero =>
-              {| xrec_name := xrec_name r; xrec_univs := xrec_univs r;
-                 xrec_type := xrec_type r; xrec_rules := mapi (rule iname r prefix) ctors;
-                 xrec_nparams := np; xrec_nindices := xrec_nindices r;
-                 xrec_nmotives := xrec_nmotives r; xrec_nminors := xrec_nminors r |}
-          | _ => r
-          end
-      | None => r
-      end
+      let nm := List.length families in
+      let prefix := firstn (np + nm + xrec_nminors r) binders in
+      let motives := firstn nm (skipn np prefix) in
+      if Nat.eqb (List.length motives) nm && forallb prop_motive motives then
+        {| xrec_name := xrec_name r; xrec_univs := xrec_univs r;
+           xrec_type := xrec_type r;
+           xrec_rules := mapi (fun j => rule families r prefix (offset + j)) ctors;
+           xrec_nparams := np; xrec_nindices := xrec_nindices r;
+           xrec_nmotives := xrec_nmotives r; xrec_nminors := xrec_nminors r |}
+      else r
   | _ => r
   end.
+
+Definition complete (iname : lean_name) := complete_member [iname] 0.
 End ProofRecursor.
 
 Definition r_inductive (st : rstate) (types : list linductive_val) (ctors : list lctor_val)

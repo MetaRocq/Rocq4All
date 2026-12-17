@@ -273,3 +273,89 @@ Section Refinement.
     destruct (key_eq (key b) (key b)); congruence.
   Qed.
 End Refinement.
+
+(** A bounded search in a weak array. A negative tag denotes a slot
+    never used since reset. A collected cell keeps its tag, so it cannot
+    mask a later representative. Hash and slot choices only direct the
+    search. Even the overflow result must pass the exact comparator. *)
+Definition slots_count : Z := 2097152.
+Definition wrap (i : Z) := Z.land i 2097151.
+Lemma wrap_bounds i : (0 <= wrap i < slots_count)%Z.
+Proof.
+  unfold wrap. change 2097151%Z with (Z.ones 21).
+  rewrite Z.land_ones by lia. apply Z.mod_pos_bound. compute; reflexivity.
+Qed.
+
+Section Bounded.
+  Context {Node : Type}.
+  Variable same : Node -> Node -> bool.
+  Variable tag : Z -> Z.
+  Variable get : Z -> option Node.
+  Variable overflow : Node -> option Node.
+
+  (** [store] receives -1 for an overflow insertion. With the native state
+      token it performs the write before the new node is returned. *)
+  Context {State : Type}.
+  Variable store : Node -> Z -> State -> State.
+  Variable finish : Node -> State -> Node.
+
+  Fixpoint search (node : Node) (hash i : Z) (left : nat) (s : State) : Node :=
+    match left with
+    | O =>
+      match probe same node (overflow node) with
+      | Some old => old
+      | None => finish node (store node (-1)%Z s)
+      end
+    | S fuel =>
+      let code := tag i in
+      if Z.ltb code 0 then finish node (store node i s)
+      else
+        match (if Z.eqb code hash then probe same node (get i) else None) with
+        | Some old => old
+        | None => search node hash (wrap (i + 1)) fuel s
+        end
+    end.
+
+  Definition bounded node hash start s := search node hash (wrap start) 24 s.
+
+  Context {Key : Type} (key : Node -> Key).
+  Hypothesis agrees : forall x y, same x y = true -> key x = key y.
+  Hypothesis returns : forall x s, finish x s = x.
+
+  (** Independent of collisions, weak liveness, and the initial table. *)
+  Lemma search_exact node hash i fuel s :
+    key (search node hash i fuel s) = key node.
+  Proof.
+    revert i. induction fuel; intro i; cbn [search].
+    - destruct (probe same node (overflow node)) eqn:E.
+      + apply probe_hit in E as [_ H]. now apply agrees.
+      + now rewrite returns.
+    - destruct (Z.ltb (tag i) 0); [now rewrite returns|].
+      destruct (Z.eqb (tag i) hash); [|apply IHfuel].
+      destruct (probe same node (get i)) eqn:E; [|apply IHfuel].
+      apply probe_hit in E as [_ H]. now apply agrees.
+  Qed.
+
+  Theorem bounded_exact node hash start s :
+    key (bounded node hash start s) = key node.
+  Proof. apply search_exact. Qed.
+
+  (** A one-slot recent lookup can save a search. On a miss remember only
+      the representative returned by the bounded search. *)
+  Variable remember : Z -> Node -> Node.
+  Hypothesis remember_exact : forall h x, remember h x = x.
+
+  Definition bounded_recent node hash start recent s :=
+    match probe same node recent with
+    | Some old => old
+    | None => remember hash (bounded node hash start s)
+    end.
+
+  Theorem bounded_recent_exact node hash start recent s :
+    key (bounded_recent node hash start recent s) = key node.
+  Proof.
+    unfold bounded_recent. destruct (probe same node recent) eqn:E.
+    - apply probe_hit in E as [_ H]. now apply agrees.
+    - rewrite remember_exact. apply bounded_exact.
+  Qed.
+End Bounded.

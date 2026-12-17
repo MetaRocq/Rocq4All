@@ -926,9 +926,9 @@ Section Sound.
     g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args).
   (** Branch equations are needed only for constructors present in the
       checked declaration; pending arities have none. *)
-  Context (hbranch : forall ind k mdecl idecl u v pv cv, declared_inductive Σ ind mdecl idecl ->
+  Context (hbranch : forall ind k mdecl idecl u v pv iv cv, declared_inductive Σ ind mdecl idecl ->
     forall cdecl, nth_error idecl.(ind_ctors) k = Some cdecl ->
-    g.(g_branch) ind k u v pv cv ≡ branch_sem g mdecl idecl k u v pv cv).
+    g.(g_branch) ind k u v pv iv cv ≡ branch_sem g mdecl idecl k u v pv iv cv).
   Context (hclosed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
     ind_closed (declared_name Σ) mdecl idecl).
   Context (hsmall : forall ind mdecl idecl k cdecl u v pv,
@@ -1195,6 +1195,28 @@ Section Sound.
       exact (node_index_sem v u γ ind mdecl cdecl args s t hcs hlen hn (ic_params _ _ _ hcl) hca ht).
   Qed.
 
+  (** The index values of a constructor's node are those its arguments
+      give. *)
+  Lemma cindices_node v γ ind mdecl idecl cdecl i u args :
+    declared_constructor Σ (ind, i) mdecl idecl cdecl ->
+    #|args| = context_assumptions (List.rev (cstr_telescope ind mdecl cdecl u)) ->
+    cindices g (subst_instance_valuation u v) mdecl cdecl
+      (firstn mdecl.(ind_npars) (map (interp g v γ) args))
+      (skipn mdecl.(ind_npars) (map (interp g v γ) args)) ≡
+    map (interp g v γ) (cstr_node_indices ind mdecl cdecl u args).
+  Proof.
+    intros [hd hk] hlen.
+    have hcs := @mk_ctx_subst_spec (cstr_telescope ind mdecl cdecl u) args
+                  ltac:(rw hlen context_assumptions_rev; reflexivity).
+    set (s := mk_ctx_subst _ args) in hcs.
+    have hcl := hclosed _ _ _ hd. have hn := ic_npars _ _ _ hcl.
+    destruct (ctor_closed hcl hk) as [hca [hidx _]].
+    unfold cindices, cstr_node_indices. rw !map_map.
+    apply sym, map_eqS. eapply All_impl; [exact (forallb_All _ _ hidx)|].
+    intros t ht. constructor.
+    exact (node_index_sem v u γ ind mdecl cdecl args s t hcs hlen hn (ic_params _ _ _ hcl) hca ht).
+  Qed.
+
   Lemma sound_tConstruct Γ ind i u args mdecl idecl cdecl :
     declared_constructor Σ (ind, i) mdecl idecl cdecl ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
@@ -1295,7 +1317,11 @@ Section Sound.
     Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
     is_allowed_ind_elimination idecl.(ind_kelim) s ->
     nth_error idecl.(ind_ctors) k = Some cdecl -> k = 0).
-  Context (hsingle_args : forall ind mdecl idecl (s : sort) cdecl u v pv bs,
+  (** The fields of the one constructor of a propositional inductive type
+      that eliminates into [Type] are determined by the indices: a field is
+      a proof, hence [∅], or it is the value of an index
+      ([prop_fields]). *)
+  Context (hsingle_args : forall ind mdecl idecl (s : sort) cdecl u v pv iv bs,
     declared_inductive Σ ind mdecl idecl ->
     Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
     is_allowed_ind_elimination idecl.(ind_kelim) s ->
@@ -1305,7 +1331,8 @@ Section Sound.
     tsat g (subst_instance_valuation u v) (ptel mdecl) junk pv ->
     #|bs| = context_assumptions cdecl.(cstr_args) ->
     tsat g (subst_instance_valuation u v) (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv) bs ->
-    all_in (fun x => x ≡ ∅) bs).
+    cindices g (subst_instance_valuation u v) mdecl cdecl pv bs ≡ iv ->
+    bs ≡ prop_fields idecl cdecl iv).
 
   Lemma all_empty_repeat bs m : #|bs| = m -> all_in (fun x => x ≡ ∅) bs -> repeat ∅ m ≡ bs.
   Proof.
@@ -1516,16 +1543,16 @@ Section Sound.
     cbn in hb. rw (proj2 (Nat.eqb_neq n m) ne) in hb. destruct hb.
   Qed.
 
-  Lemma branch_val_eq v γ ci (p : predicate term) mdecl idecl k cdecl br bs pv cv :
+  Lemma branch_val_eq v γ ci (p : predicate term) mdecl idecl k cdecl br bs pv iv cv :
     declared_inductive Σ ci mdecl idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
     #|br.(bcontext)| = #|cdecl.(cstr_args)| ->
-    branch_bs idecl (context_assumptions cdecl.(cstr_args)) cv ≡ bs ->
-    interp g v (ctx_env #|br.(bcontext)| (g.(g_branch) ci k p.(puinst) v pv cv) γ) br.(bbody) ≡
+    branch_fields idecl cdecl iv cv ≡ bs ->
+    interp g v (ctx_env #|br.(bcontext)| (g.(g_branch) ci k p.(puinst) v pv iv cv) γ) br.(bbody) ≡
     interp g v (branch_env v mdecl cdecl p.(puinst) pv bs γ) br.(bbody).
   Proof.
     intros hd hk hl hbs. apply interp_ext. intros i.
     unfold branch_env, ctx_env. rw hl. destruct (i <? #|cstr_args cdecl|); [|reflexivity].
-    apply (fequal (fun l => nth i l ∅)). refine (trans (hbranch _ _ _ _ _ _ _ _ hd cdecl hk) _).
+    apply (fequal (fun l => nth i l ∅)). refine (trans (hbranch _ _ _ _ _ _ _ _ _ hd cdecl hk) _).
     unfold branch_sem. rw hk. exact (fequal (fun X => map (tenv g _ _ _ X) _) hbs).
   Qed.
 
@@ -1575,7 +1602,7 @@ Section Sound.
       rw length_map in hf. exact hf. }
     destruct (ind_inst_params_subst Γ mdecl idecl (puinst p) (pparams p) indices (ltac:(lia))
                 (ctx_inst_impl _ _ _ _ _ ind_inst (fun t T h => h.1))) as [s hcs].
-    constructor. intros v γ hv hγ. rw interp_tCase.
+    constructor. intros v γ hv hγ. rw interp_tCase indices_eq.
     set (pv := map (interp g v γ) (pparams p)).
     set (iv := map (interp g v γ) indices).
     set (cv := interp g v γ c).
@@ -1606,31 +1633,66 @@ Section Sound.
         have hk0 := hsingle_ctors _ _ _ ps k cdecl hd hip hps' allowed_elim hk. subst k.
         have hpf := case_params_fit Γ _ mdecl idecl p indices v γ hd ind_inst hpp hv hγ.
         have hpvl : #|pv| = context_assumptions mdecl.(ind_params) by (unfold pv; rw length_map; lia).
-        have hall := hsingle_args _ _ _ ps cdecl (puinst p) v pv bs hd hip hps' allowed_elim hk hcons hv
-                       hpvl hpf hbl' hbs.
+        have hdet := hsingle_args _ _ _ ps cdecl (puinst p) v pv iv bs hd hip hps' allowed_elim hk hcons hv
+                       hpvl hpf hbl' hbs hbi.
         assert (hcv0 : cv ≡ ∅) by (unfold ctor_val in hcv; rw hip in hcv; exact hcv).
         destruct brs as [|br0 brs]; [discriminate|]. cbn in hbr. injection hbr as <-.
         refine (trans (fequal (fun x => case_sel x (mapi (fun k br =>
-                  interp g v (ctx_env #|bcontext br| (g_branch g (ci_ind ci) k (puinst p) v pv x) γ)
+                  interp g v (ctx_env #|bcontext br| (g_branch g (ci_ind ci) k (puinst p) v pv iv x) γ)
                     (bbody br)) (br0 :: brs))) hcv0) _).
         refine (trans (case_sel_empty _ _) _).
-        apply (branch_val_eq v γ (ci_ind ci) p mdecl idecl 0 cdecl br0 bs pv ∅ hd hk hbcl).
-        unfold branch_bs. rw hip. exact (all_empty_repeat _ _ hbl' hall).
+        apply (branch_val_eq v γ (ci_ind ci) p mdecl idecl 0 cdecl br0 bs pv iv ∅ hd hk hbcl).
+        rw (branch_fields_prop idecl cdecl iv ∅ hip). exact (sym hdet).
       + refine (trans (fequal (fun x => case_sel x (mapi (fun k br =>
-                  interp g v (ctx_env #|bcontext br| (g_branch g (ci_ind ci) k (puinst p) v pv x) γ)
+                  interp g v (ctx_env #|bcontext br| (g_branch g (ci_ind ci) k (puinst p) v pv iv x) γ)
                     (bbody br)) brs)) (hcv : cv ≡ ctor_val idecl k bs)) _).
         unfold ctor_val at 1. rw hip.
         assert (hkl : k < #|brs|) by (now apply nth_error_Some_length in hbr).
         eapply trans; [apply case_sel_ctor; rw mapi_length; exact hkl|].
         rw (nth_mapi _ _ _ _ _ hbr).
-        apply (branch_val_eq v γ (ci_ind ci) p mdecl idecl k cdecl br bs pv _ hd hk hbcl).
-        rw -hbl'. exact (dec_ctor_val idecl k bs hip).
+        apply (branch_val_eq v γ (ci_ind ci) p mdecl idecl k cdecl br bs pv iv _ hd hk hbcl).
+        rw (branch_fields_rel idecl cdecl iv _ hip). rw -hbl'. exact (dec_ctor_val idecl k bs hip).
   Qed.
 
 
   (** A match in Type on a constructor's value takes that constructor's
       branch. *)
-  Lemma case_select v γ ci (p : predicate term) brs mdecl idecl k cdecl br bs pv cv (ps : sort) :
+  (** The selection of a branch, given that the fields of a proof are those
+      read from the index values [iv]. *)
+  Lemma case_select_fields v γ ci (p : predicate term) brs mdecl idecl k cdecl br bs pv iv cv (ps : sort) :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error brs k = Some br ->
+    #|br.(bcontext)| = #|cdecl.(cstr_args)| ->
+    #|bs| = context_assumptions cdecl.(cstr_args) ->
+    Sort.is_propositional ps = false -> is_allowed_ind_elimination idecl.(ind_kelim) ps ->
+    (Sort.is_propositional idecl.(ind_sort) = true -> bs ≡ prop_fields idecl cdecl iv) ->
+    cv ≡ ctor_val idecl k bs ->
+    case_val g v γ ci p brs pv iv cv ≡ interp g v (branch_env v mdecl cdecl p.(puinst) pv bs γ) br.(bbody).
+  Proof.
+    intros hd hk hbr hbcl hbl hps hel hdetp hcv. unfold case_val.
+    destruct (Sort.is_propositional (ind_sort idecl)) eqn:hip.
+    - have hk0 := hsingle_ctors _ _ _ ps k cdecl hd hip hps hel hk. subst k.
+      pose proof (hdetp eq_refl) as hdet.
+      assert (hcv0 : cv ≡ ∅) by (unfold ctor_val in hcv; rw hip in hcv; exact hcv).
+      destruct brs as [|br0 brs]; [discriminate|]. cbn in hbr. injection hbr as <-.
+      refine (trans (fequal (fun x => case_sel x (mapi (fun k br =>
+                interp g v (ctx_env #|bcontext br| (g_branch g (ci_ind ci) k (puinst p) v pv iv x) γ)
+                  (bbody br)) (br0 :: brs))) hcv0) _).
+      refine (trans (case_sel_empty _ _) _).
+      apply (branch_val_eq v γ (ci_ind ci) p mdecl idecl 0 cdecl br0 bs pv iv ∅ hd hk hbcl).
+      rw (branch_fields_prop idecl cdecl iv ∅ hip). exact (sym hdet).
+    - refine (trans (fequal (fun x => case_sel x (mapi (fun k br =>
+                interp g v (ctx_env #|bcontext br| (g_branch g (ci_ind ci) k (puinst p) v pv iv x) γ)
+                  (bbody br)) brs)) hcv) _).
+      unfold ctor_val at 1. rw hip.
+      assert (hkl : k < #|brs|) by (now apply nth_error_Some_length in hbr).
+      eapply trans; [apply case_sel_ctor; rw mapi_length; exact hkl|].
+      rw (nth_mapi _ _ _ _ _ hbr).
+      apply (branch_val_eq v γ (ci_ind ci) p mdecl idecl k cdecl br bs pv iv _ hd hk hbcl).
+      rw (branch_fields_rel idecl cdecl iv _ hip). rw -hbl. exact (dec_ctor_val idecl k bs hip).
+  Qed.
+
+  Lemma case_select v γ ci (p : predicate term) brs mdecl idecl k cdecl br bs pv iv cv (ps : sort) :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error brs k = Some br ->
     #|br.(bcontext)| = #|cdecl.(cstr_args)| ->
@@ -1642,30 +1704,17 @@ Section Sound.
     tsat g (subst_instance_valuation p.(puinst) v) (ptel mdecl) junk pv ->
     tsat g (subst_instance_valuation p.(puinst) v) (ctel cdecl)
       (penv g (subst_instance_valuation p.(puinst) v) mdecl pv) bs ->
+    cindices g (subst_instance_valuation p.(puinst) v) mdecl cdecl pv bs ≡ iv ->
     cv ≡ ctor_val idecl k bs ->
-    case_val g v γ ci p brs pv cv ≡ interp g v (branch_env v mdecl cdecl p.(puinst) pv bs γ) br.(bbody).
+    case_val g v γ ci p brs pv iv cv ≡ interp g v (branch_env v mdecl cdecl p.(puinst) pv bs γ) br.(bbody).
   Proof.
-    intros hd hk hbr hbcl hbl hps hel hcons hv hpvl hpf hbs hcv. unfold case_val.
-    destruct (Sort.is_propositional (ind_sort idecl)) eqn:hip.
-    - have hk0 := hsingle_ctors _ _ _ ps k cdecl hd hip hps hel hk. subst k.
-      have hall := hsingle_args _ _ _ ps cdecl (puinst p) v pv bs hd hip hps hel hk hcons hv hpvl hpf hbl hbs.
-      assert (hcv0 : cv ≡ ∅) by (unfold ctor_val in hcv; rw hip in hcv; exact hcv).
-      destruct brs as [|br0 brs]; [discriminate|]. cbn in hbr. injection hbr as <-.
-      refine (trans (fequal (fun x => case_sel x (mapi (fun k br =>
-                interp g v (ctx_env #|bcontext br| (g_branch g (ci_ind ci) k (puinst p) v pv x) γ)
-                  (bbody br)) (br0 :: brs))) hcv0) _).
-      refine (trans (case_sel_empty _ _) _).
-      apply (branch_val_eq v γ (ci_ind ci) p mdecl idecl 0 cdecl br0 bs pv ∅ hd hk hbcl).
-      unfold branch_bs. rw hip. exact (all_empty_repeat _ _ hbl hall).
-    - refine (trans (fequal (fun x => case_sel x (mapi (fun k br =>
-                interp g v (ctx_env #|bcontext br| (g_branch g (ci_ind ci) k (puinst p) v pv x) γ)
-                  (bbody br)) brs)) hcv) _).
-      unfold ctor_val at 1. rw hip.
-      assert (hkl : k < #|brs|) by (now apply nth_error_Some_length in hbr).
-      eapply trans; [apply case_sel_ctor; rw mapi_length; exact hkl|].
-      rw (nth_mapi _ _ _ _ _ hbr).
-      apply (branch_val_eq v γ (ci_ind ci) p mdecl idecl k cdecl br bs pv _ hd hk hbcl).
-      rw -hbl. exact (dec_ctor_val idecl k bs hip).
+    intros hd hk hbr hbcl hbl hps hel hcons hv hpvl hpf hbs hbi hcv.
+    apply (case_select_fields v γ ci p brs mdecl idecl k cdecl br bs pv iv cv ps hd hk hbr hbcl hbl hps hel);
+      [|exact hcv].
+    intros hip.
+    destruct (hsingle_ctors _ _ _ ps k cdecl hd hip hps hel hk).
+    exact (hsingle_args _ _ _ ps cdecl (puinst p) v pv iv bs hd hip hps hel hk hcons hv hpvl hpf
+             hbl hbs hbi).
   Qed.
 
   Lemma iota_red_sem v γ npar p args br :
@@ -1770,8 +1819,17 @@ Section Sound.
       exact (sym (in_prop_empty _ _ hT hmem)).
     - have hpf := case_params_fit Γ _ mdecl idecl p indices v γ hd ind_inst hpp hv hγ.
       have hpvl : #|pv| = context_assumptions mdecl.(ind_params) by (unfold pv; rw length_map; lia).
-      apply (case_select v γ ci p brs mdecl idecl c cdecl br bs pv _ ps hd hk hbr hbcl hbl
-               ltac:(now rw -sort_eq) allowed_elim hcons hv hpvl hpf hbs).
+      have hlen' : #|args| = context_assumptions (List.rev (cstr_telescope ci mdecl cdecl (puinst p))).
+      { rw cstr_telescope_eq context_assumptions_rev context_assumptions_subst_instance /app_context
+          context_assumptions_app. lia. }
+      have hidxeq : cstr_node_indices ci mdecl cdecl (puinst p) args = pindices p.
+      { rw indices_eq. unfold cstr_node_type in heqty. injection heqty as heqa.
+        apply app_inj_length_l in heqa as [_ h]; [exact h|].
+        rw length_firstn hpp -hn. lia. }
+      have hbi := cindices_node v γ ci mdecl idecl cdecl c (puinst p) args (conj hd hk) hlen'.
+      fold av in hbi. rw -hpv -hbsav hidxeq in hbi.
+      apply (case_select v γ ci p brs mdecl idecl c cdecl br bs pv _ _ ps hd hk hbr hbcl hbl
+               ltac:(now rw -sort_eq) allowed_elim hcons hv hpvl hpf hbs hbi).
       cbn [interp]. refine (trans (hctor _ c _ _ u v _ hd) _). unfold ctor_sem.
       fold av. rw -hbsav. reflexivity.
   Qed.
@@ -1858,7 +1916,8 @@ Section Sound.
     ctx = pre ++ ctx_args ->
     interp g v γ c ≡ ∅ ->
     (forall j d, nth_error ctx j = Some d -> d.(decl_body) = None ->
-       ctx_env #|bctx| (g.(g_branch) ci.(ci_ind) 0 pu v (map (interp g v γ) pp) ∅) γ j ≡ ∅) ->
+       ctx_env #|bctx| (g.(g_branch) ci.(ci_ind) 0 pu v (map (interp g v γ) pp)
+                          (map (interp g v γ) pi) ∅) γ j ≡ ∅) ->
     all_in (fun x => x ≡ ∅)
       (map (interp g v γ) (make_projections ci c pp pi pu pctx bctx ctx ctx_args)).
   Proof.
@@ -1868,7 +1927,8 @@ Section Sound.
     split; [|exact IH'].
     destruct (Sort.is_propositional s); [reflexivity|].
     refine (trans (fequal (fun x => case_sel x
-              [ctx_env #|bctx| (g_branch g (ci_ind ci) 0 pu v (map (interp g v γ) pp) x) γ
+              [ctx_env #|bctx| (g_branch g (ci_ind ci) 0 pu v (map (interp g v γ) pp)
+                                  (map (interp g v γ) pi) x) γ
                  (#|ctx| - S #|rest|)]) hc) _).
     refine (trans (case_sel_empty _ _) _).
     apply (hH _ {| decl_name := na; decl_body := None; decl_type := ty; decl_sort := s |}); [|reflexivity].
@@ -1891,6 +1951,7 @@ Section Sound.
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     idecl.(ind_relevance) = Irrelevant ->
     (forall s', is_allowed_ind_elimination idecl.(ind_kelim) s') ->
+    constructor_fields_are_proofs cdecl = true ->
     Pty Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
     case_side_conditions (fun _ Δ => All_local_env (lift_typing1 TPΓ) Δ) (fun _ => TPΓ)
       Σ Γ ci p ps mdecl idecl indices predctx ->
@@ -1904,14 +1965,15 @@ Section Sound.
                         p.(pcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1 cbty.1) in
     Pcu Γ  (tCase ci p c brs) (iota_red 0 p (get_proj c) br) (case_type predctx p indices c).
   Proof.
-    intros predctx ptm hd hirr hall [_ [hc]] hsc hbt hk0 hbr0 cbty ci_br get_proj.
+    intros predctx ptm hd hirr hall hproofs [_ [hc]] hsc hbt hk0 hbr0 cbty ci_br get_proj.
     destruct hsc as [eq_npars wf_pred hcons wf_pctx conv_pctx allowed_elim elim_rel ind_inst
                      not_cofinite no_eta indices_eq sort_eq].
+    subst indices.
     destruct hbt as [wf_brs brs_ty].
     have hcl := hclosed _ _ _ hd. have hn := ic_npars _ _ _ hcl.
     destruct (ctor_closed hcl hk0) as [hca _].
     have hpp : #|p.(pparams)| = mdecl.(ind_npars) by apply wf_pred.
-    destruct (ind_inst_params_subst Γ mdecl idecl (puinst p) (pparams p) indices (ltac:(lia))
+    destruct (ind_inst_params_subst Γ mdecl idecl (puinst p) (pparams p) (pindices p) (ltac:(lia))
                 (ctx_inst_impl _ _ _ _ _ ind_inst (fun t T h => h.1))) as [s hcs].
     destruct (All2i_nth_error_l _ _ _ _ _ _ brs_ty hk0) as [br' [hbr' [heq [hwfl [[_ hbody] [_ hbrty]]]]]].
     rw hbr0 in hbr'. injection hbr' as <-.
@@ -1945,15 +2007,16 @@ Section Sound.
       [|destruct hfit].
     have hk' := hsingle_ctors _ _ _ Sort.type0 k cdecl' hd hip hs0 (hall _) hk. subst k.
     rw hk0 in hk. injection hk as <-.
-    destruct hfit as [hbl [hbs _]].
+    destruct hfit as [hbl [hbs hbi]].
     apply (eqS_nat_elim _ _ _ hbl). intros hbl'.
-    have hpf := case_params_fit Γ _ mdecl idecl p indices v γ hd ind_inst hpp hv hγ.
+    have hpf := case_params_fit Γ _ mdecl idecl p (pindices p) v γ hd ind_inst hpp hv hγ.
     have hpvl : #|pv| = context_assumptions mdecl.(ind_params) by (unfold pv; rw length_map; lia).
-    have hall0 := hsingle_args _ _ _ Sort.type0 cdecl (puinst p) v pv bs hd hip hs0 (hall _) hk0 hcons hv
-                    hpvl hpf hbl' hbs.
+    have hdet := hsingle_args _ _ _ Sort.type0 cdecl (puinst p) v pv _ bs hd hip hs0 (hall _) hk0 hcons hv
+                    hpvl hpf hbl' hbs hbi.
     assert (hcv0 : cv ≡ ∅) by (unfold ctor_val in hcv; rw hip in hcv; exact hcv).
     set (m := context_assumptions cdecl.(cstr_args)).
-    have hrep := all_empty_repeat _ _ hbl' hall0.
+    assert (hrep : repeat ∅ m ≡ bs).
+    { unfold m. rw -(prop_fields_proofs idecl cdecl (map (interp g v γ) (pindices p)) hproofs). exact (sym hdet). }
     (* the projections *)
     have hpl : #|skipn 0 (get_proj c)| = context_assumptions br.(bcontext).
     { unfold get_proj. rw skipn_0 List.length_rev make_projections_length hctxa hass. reflexivity. }
@@ -1966,8 +2029,9 @@ Section Sound.
       have hjl : j < #|cbty.1| by (now apply nth_error_Some_length in hj).
       rw cstr_branch_context_length. rw (proj2 (Nat.ltb_lt j #|cstr_args cdecl|) ltac:(lia)).
       apply (fequal (fun l => nth j l ∅)) in hrep.
-      refine (trans (fequal (fun l => nth j l ∅) (hbranch _ _ _ _ _ _ _ _ hd cdecl hk0)) _).
-      unfold branch_sem. rw hk0. unfold branch_bs. rw hip. rw nth_map_seq; [lia|].
+      refine (trans (fequal (fun l => nth j l ∅) (hbranch _ _ _ _ _ _ _ _ _ hd cdecl hk0)) _).
+      unfold branch_sem. rw hk0. rw (branch_fields_prop idecl cdecl _ ∅ hip).
+      rw (prop_fields_proofs idecl cdecl _ hproofs). rw nth_map_seq; [lia|].
       rw hctxeq in hj.
       destruct (nth_error_body_shape _ _ _ _ (body_shape_case_branch_context _ _ _ _ _ hbnl) hj hb)
         as [d' [hj' hb']].
@@ -1983,8 +2047,8 @@ Section Sound.
       have hmem := hb v E hv hsatE. have hT := hty v E hv hsatE.
       cbn in hT. rw -sort_eq interp_sort_prop // in hT.
       exact (sym (in_prop_empty _ _ hT hmem)).
-    - apply (case_select v γ ci p brs mdecl idecl 0 cdecl br bs pv cv ps hd hk0 hbr0 hbcl hbl'
-               ltac:(now rw -sort_eq) allowed_elim hcons hv hpvl hpf hbs hcv).
+    - apply (case_select v γ ci p brs mdecl idecl 0 cdecl br bs pv _ cv ps hd hk0 hbr0 hbcl hbl'
+               ltac:(now rw -sort_eq) allowed_elim hcons hv hpvl hpf hbs hbi hcv).
   Qed.
 
   (** ** Projections, and no fixpoints
@@ -2564,7 +2628,7 @@ Section Sound.
     let ptm := case_motive predctx p in
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     Pty Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) -> PabsT0 Γ c ->
-    All (PabsT0 Γ) p.(pparams) ->
+    All (PabsT0 Γ) p.(pparams) -> All (PabsT0 Γ) indices ->
     case_side_conditions (fun _ Δ => All_local_env (lift_typing1 TPΓ) Δ) (fun _ => TPΓ)
       Σ Γ ci p ps mdecl idecl indices predctx ->
     case_branch_typing (fun _ Δ => All_local_env (lift_typing1 TPΓ) Δ) (fun _ => TPΓ)
@@ -2573,7 +2637,7 @@ Section Sound.
        PabsT0 (Γ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br ptm k cdecl).1) br.(bbody)) ->
     PabsT0 Γ (tCase ci p c brs).
   Proof.
-    intros predctx ptm hd [_ [hc _]] [hpc] hpars hsc hbt hbrs.
+    intros predctx ptm hd [_ [hc _]] [hpc] hpars hinds hsc hbt hbrs.
     destruct hsc as [eq_npars wf_pred hcons wf_pctx conv_pctx allowed_elim elim_rel ind_inst
                      not_cofinite no_eta indices_eq sort_eq].
     destruct hbt as [wf_brs brs_ty].
@@ -2592,15 +2656,18 @@ Section Sound.
     destruct (Sort.is_propositional (psort p)) eqn:hps; [reflexivity|].
     rw -hpl in eo.
     have epv := pabs_list _ _ _ _ _ _ _ _ _ _ _ _ _ hv hh hcs hpars eo ha hsat.
+    have hil : pindices p = l0 by rw -ep.
+    rw -hil in eo0. rw -indices_eq in hinds.
+    have eiv := pabs_list _ _ _ _ _ _ _ _ _ _ _ _ _ hv hh hcs hinds eo0 ha hsat.
     have ecv := hpc v hv nloc nfix nih call BaseRel n1 hh hcs k body Eo Ea eo2 ha hsat.
-    refine (trans _ (case_val_args g v Eo _ _ brs0 _ _ _ _ epv ecv)).
+    refine (trans _ (case_val_args g v Eo _ _ brs0 _ _ _ _ _ _ epv eiv ecv)).
     (* the scrutinee is a constructor's value *)
     pose proof (hc v Ea hv hsat) as hcm. cbn [interp] in hcm. rw map_app in hcm.
     pose proof (fstS (sndS (hind_sub _ _ _ _ v _ _ hd (allowed_informative _ _ allowed_elim) hv hcm))) as hcm'.
     apply ind_sem_elim in hcm'; [|rw length_map; exact hpp].
     destruct hcm' as [kk [bs [hcv hfit]]].
     unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) kk) as [cdecl|] eqn:hk; [|destruct hfit].
-    destruct hfit as [hbl [hbs _]].
+    destruct hfit as [hbl [hbs hbi]]. rw -indices_eq in hbi.
     apply (eqS_nat_elim _ _ _ hbl). intros hbl'.
     destruct (All2i_nth_error_l _ _ _ _ _ _ brs_ty hk) as [br [hbr [heq [hwfl _]]]].
     have hbcl : #|br.(bcontext)| = #|cdecl.(cstr_args)|
@@ -2615,10 +2682,11 @@ Section Sound.
     have hps' : Sort.is_propositional ps = false by (rw -sort_eq; exact hps).
     (* both sides take that branch *)
     refine (trans (case_select v Ea _ _ _ mdecl idecl kk cdecl _ bs
-                     _ _ ps hd hk hbr hbcl hbl' hps' allowed_elim hcons hv hpvl hpf hbs hcv) _).
-    have hcons0 := hcons. have hpf0 := hpf. have hbs0 := hbs. rw -hpu in hcons0 hpf0 hbs0.
+                     _ _ _ ps hd hk hbr hbcl hbl' hps' allowed_elim hcons hv hpvl hpf hbs hbi hcv) _).
+    have hcons0 := hcons. have hpf0 := hpf. have hbs0 := hbs.
+    pose proof hbi as hbi0. rw -hpu in hcons0 hpf0 hbs0 hbi0.
     refine (sym (trans (case_select v Eo _ p0 _ mdecl idecl kk cdecl _ bs
-                     _ _ ps hd hk hbr0 ltac:(rw -hbc; exact hbcl) hbl' hps' allowed_elim hcons0 hv hpvl hpf0 hbs0 hcv) _)).
+                     _ _ _ ps hd hk hbr0 ltac:(rw -hbc; exact hbcl) hbl' hps' allowed_elim hcons0 hv hpvl hpf0 hbs0 hbi0 hcv) _)).
     apply sym. rw hpu.
     destruct (hbrs kk cdecl _ hk hbr) as [hb].
     rw hbb. rw hbb in hb.
@@ -2822,19 +2890,20 @@ Section Sound.
 
   (** ** Congruence of a match *)
 
-  Lemma case_val_cong v γ ci (p p' : predicate term) brs pv pv' cv cv' :
-    inst_agree p.(puinst) p'.(puinst) v v -> pv ≡ pv' -> cv ≡ cv' ->
-    case_val g v γ ci p brs pv cv ≡ case_val g v γ ci p' brs pv' cv'.
+  Lemma case_val_cong v γ ci (p p' : predicate term) brs pv pv' iv iv' cv cv' :
+    inst_agree p.(puinst) p'.(puinst) v v -> pv ≡ pv' -> iv ≡ iv' -> cv ≡ cv' ->
+    case_val g v γ ci p brs pv iv cv ≡ case_val g v γ ci p' brs pv' iv' cv'.
   Proof.
-    intros hu hp hc.
-    refine (transpS (fun x => case_val g v γ ci p brs pv cv ≡ case_val g v γ ci p' brs x cv') hp _).
-    refine (transpS (fun x => case_val g v γ ci p brs pv cv ≡ case_val g v γ ci p' brs pv x) hc _).
+    intros hu hp hi hc.
+    refine (transpS (fun x => case_val g v γ ci p brs pv iv cv ≡ case_val g v γ ci p' brs x iv' cv') hp _).
+    refine (transpS (fun x => case_val g v γ ci p brs pv iv cv ≡ case_val g v γ ci p' brs pv x cv') hi _).
+    refine (transpS (fun x => case_val g v γ ci p brs pv iv cv ≡ case_val g v γ ci p' brs pv iv x) hc _).
     unfold case_val. apply fequal. apply mapi_eqS.
     induction brs as [|br brs IH]; constructor; [|exact IH].
     constructor. intros k. apply interp_ext. intros i. unfold ctx_env.
     destruct (i <? #|bcontext br|); [|reflexivity].
     apply (fequal (fun l => nth i l ∅)). destruct hg as [_ [_ [_ hb]]].
-    exact (hb _ _ _ _ v v pv cv hu).
+    exact (hb _ _ _ _ v v pv iv cv hu).
   Qed.
 
   Lemma all3_nth {A B C} {P : A -> B -> C -> Type} {l1 l2 l3 n x} :
@@ -2917,16 +2986,24 @@ Section Sound.
                 map (interp g v γ) (pparams p').
       { rw map_app firstn_app_left; [len; lia|reflexivity]. }
       rw -e1 -e2. exact (fequal (firstn _) (hpe v γ hv hγ)). }
+    set (iv := map (interp g v γ) (pindices p)).
+    assert (hiv : iv ≡ map (interp g v γ) (pindices p')).
+    { have e1 : skipn mdecl.(ind_npars) (map (interp g v γ) (pparams p ++ pindices p)) = iv.
+      { unfold iv. rw map_app skipn_all_app_eq; [len; lia|reflexivity]. }
+      have e2 : skipn mdecl.(ind_npars) (map (interp g v γ) (pparams p' ++ pindices p')) =
+                map (interp g v γ) (pindices p').
+      { rw map_app skipn_all_app_eq; [len; lia|reflexivity]. }
+      rw -e1 -e2. exact (fequal (skipn _) (hpe v γ hv hγ)). }
     destruct (hc v γ hv hγ) as [hcm hce].
-    refine (trans _ (case_val_cong v γ ci p p' brs' pv _ cv _
-                       (inst_agree_cmp v _ _ hv (unbox hu)) hpv hce)).
+    refine (trans _ (case_val_cong v γ ci p p' brs' pv _ iv _ cv _
+                       (inst_agree_cmp v _ _ hv (unbox hu)) hpv hiv hce)).
     cbn [interp] in hcm. rw map_app in hcm.
     pose proof (fstS (sndS (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ allowed_elim) hv hcm))) as hcm'.
     apply ind_sem_elim in hcm'; [|unfold pv; rw length_map; exact hpp].
     destruct hcm' as [k [bs [hcv hfit]]].
     unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk;
       [|destruct hfit].
-    destruct hfit as [hbl [hbs _]].
+    destruct hfit as [hbl [hbs hbi]]. rw -indices_eq in hbi.
     apply (eqS_nat_elim _ _ _ hbl). intros hbl'.
     destruct (All2i_nth_error_l _ _ _ _ _ _ brs_ty hk) as [br [hbr [heq [hwfl _]]]].
     destruct (all3_nth hbrs hbr) as [br' [ty [hbr' [_ [heq' [_ [hb]]]]]]].
@@ -2935,10 +3012,10 @@ Section Sound.
     have hbcl' : #|br'.(bcontext)| = #|cdecl.(cstr_args)| by (rw -(All2_length heq'); exact hbcl).
     have hpf := case_params_fit Γ _ mdecl idecl p indices v γ hd ind_inst hpp hv hγ.
     have hpvl : #|pv| = context_assumptions mdecl.(ind_params) by (unfold pv; rw length_map; lia).
-    refine (trans (case_select v γ ci p brs mdecl idecl k cdecl br bs pv cv ps hd hk hbr hbcl hbl'
-                     hps allowed_elim hcons hv hpvl hpf hbs hcv) _).
-    refine (trans _ (sym (case_select v γ ci p brs' mdecl idecl k cdecl br' bs pv cv ps hd hk hbr'
-                            hbcl' hbl' hps allowed_elim hcons hv hpvl hpf hbs hcv))).
+    refine (trans (case_select v γ ci p brs mdecl idecl k cdecl br bs pv iv cv ps hd hk hbr hbcl hbl'
+                     hps allowed_elim hcons hv hpvl hpf hbs hbi hcv) _).
+    refine (trans _ (sym (case_select v γ ci p brs' mdecl idecl k cdecl br' bs pv iv cv ps hd hk hbr'
+                            hbcl' hbl' hps allowed_elim hcons hv hpvl hpf hbs hbi hcv))).
     set (E := branch_env v mdecl cdecl (puinst p) pv bs γ).
     have hsatE := branch_env_sat v γ Γ ci mdecl idecl p br k cdecl s bs hd hk hcs heq hwfl hv hγ hbs.
     have hsat := sat_ctx_same_shape v E _ _ Γ (branch_ctx_same_shape _ _ _ p br _ k cdecl heq) hsatE.
@@ -3073,6 +3150,12 @@ Section Sound.
       Σ Γ ci p ps mdecl idecl indices predctx ->
     All (PabsT0 Γ) p.(pparams).
   Proof. intros [_ _ _ _ _ _ _ ind_inst _ _ _ _]. exact (fst (All_app (ctx_inst_pabs ind_inst))). Qed.
+
+  Lemma sc_pabs_idx {Γ ci p ps mdecl idecl indices predctx} :
+    case_side_conditions (fun _ Δ => All_local_env (lift_typing1 TPX) Δ) (fun _ => TPX)
+      Σ Γ ci p ps mdecl idecl indices predctx ->
+    All (PabsT0 Γ) indices.
+  Proof. intros [_ _ _ _ _ _ _ ind_inst _ _ _ _]. exact (snd (All_app (ctx_inst_pabs ind_inst))). Qed.
 
   Lemma bt_tp {Γ ci p ps mdecl idecl ptm brs} :
     case_branch_typing (fun _ Δ => All_local_env (lift_typing1 TPX) Δ) (fun _ => TPX)
@@ -3358,14 +3441,15 @@ Section Sound.
     - (* type_Case *)
       intros Γ ci p c brs indices ps mdecl idecl predctx ptm hd _ _ _ Xc hsc hbt _ [hct _].
       pose proof Xc as [[hwc hc] _].
-      have hpars := sc_pabs hsc. have hbrs := bt_pabs hbt. apply sc_tp in hsc. apply bt_tp in hbt.
-      ptyx_atom_tac; [|exact (pabs_case Γ ci p c brs indices ps mdecl idecl hd Xc.1 (ptyx_pabs0 Xc) hpars hsc hbt hbrs)].
+      have hpars := sc_pabs hsc. have hinds := sc_pabs_idx hsc. have hbrs := bt_pabs hbt. apply sc_tp in hsc. apply bt_tp in hbt.
+      ptyx_atom_tac; [|exact (pabs_case Γ ci p c brs indices ps mdecl idecl hd Xc.1 (ptyx_pabs0 Xc) hpars hinds hsc hbt hbrs)].
       split.
       + have hwb := case_branches_wfm Γ ci mdecl idecl p ps brs hbt.
-        destruct hsc as [_ _ _ _ _ _ _ ind_inst _ _ _ _].
+        destruct hsc as [_ _ _ _ _ _ _ ind_inst _ _ indices_eq _].
         destruct (ctx_inst_sem _ _ _ ind_inst) as [hwi _].
         cbn. rw (declared_name_In _ _ _ (proj1 hd)) hwc.
-        rw forallb_app in hwi. apply andb_prop in hwi. destruct hwi as [-> _]. now rw hwb.
+        rw forallb_app in hwi. apply andb_prop in hwi. destruct hwi as [-> hwi2].
+        rw indices_eq hwi2. now rw hwb.
       + exact (box2_of (case_mem Γ ci p c brs indices ps mdecl idecl hd (box2_fst hc) hsc hbt hct) (fun _ _ _ _ => ttS)).
     - (* type_Proj *)
       intros Γ p c u mdecl idecl cdecl pdecl args s hdp hu _ Xc hl _ _ _ hs.
@@ -3637,13 +3721,13 @@ Section Sound.
       + exact (sound_iota_rel Γ  ci mdecl idecl cdecl c u args p ps brs br indices
                  hd hk hinst heqty hsc hbt hbr hlen).
     - (* conv_iota_irrel *)
-      intros Γ  ci mdecl idecl cdecl indices c p ps brs br s predctx ptm hd hirr hall _ _ [hc _] _ _ _
+      intros Γ  ci mdecl idecl cdecl indices c p ps brs br s predctx ptm hd hirr hall hproofs _ [hc _] _ _ _
         hsc hbt _ [hct _] hk0 hbr0 cbty _ _ ci_br get_proj.
       apply sc_tp in hsc. apply bt_tp in hbt.
       apply pcm_intro.
       + exact (case_mem Γ ci p c brs indices ps mdecl idecl hd (box2_fst hc.2) hsc hbt hct).
       + exact (sound_iota_irrel Γ  ci mdecl idecl cdecl indices c p ps brs br
-                 hd hirr hall hc hsc hbt hk0 hbr0).
+                 hd hirr hall hproofs hc hsc hbt hk0 hbr0).
     - (* conv_fix *)
       intros Γ  mfix idx args narg fn arg Targ T _ [[_ [hm hk]] _] hunf; intros.
       apply pcm_intro; [exact (box hm)|].
@@ -3983,6 +4067,12 @@ Section Sound.
       All (Ppar Γ) p.(pparams).
     Proof. intros [_ _ _ _ _ _ _ ind_inst _ _ _ _]. exact (fst (All_app (ctx_inst_par ind_inst))). Qed.
 
+    Lemma sc_par_idx {Γ ci p ps mdecl idecl indices predctx} :
+      case_side_conditions (fun _ Δ => All_local_env (lift_typing1 TPP) Δ) (fun _ => TPP)
+        Σ Γ ci p ps mdecl idecl indices predctx ->
+      All (Ppar Γ) indices.
+    Proof. intros [_ _ _ _ _ _ _ ind_inst _ _ _ _]. exact (snd (All_app (ctx_inst_par ind_inst))). Qed.
+
     Lemma bt_pp {Γ ci p ps mdecl idecl ptm brs} :
       case_branch_typing (fun _ Δ => All_local_env (lift_typing1 TPP) Δ) (fun _ => TPP)
         Σ Γ ci p ps mdecl idecl ptm brs ->
@@ -4141,7 +4231,7 @@ Section Sound.
         exact (hk ind i u u w w' _ (inst_agree_irr_free irr w w' u ha hfu)).
       - (* type_Case *)
         intros Γ ci p c brs indices ps mdecl idecl predctx ptm hd _ _ hcty [Xc] hsc hbt _ _.
-        have hpP := sc_par hsc. have hbP := bt_par hbt. apply sc_pp in hsc. apply bt_pp in hbt.
+        have hpP := sc_par hsc. have hiP := sc_par_idx hsc. have hbP := bt_par hbt. apply sc_pp in hsc. apply bt_pp in hbt.
         destruct hsc as [eq_npars wf_pred hcons wf_pctx conv_pctx allowed_elim elim_rel ind_inst
                          not_cofinite no_eta indices_eq sort_eq].
         destruct hbt as [wf_brs brs_ty].
@@ -4163,8 +4253,13 @@ Section Sound.
         have epv : pv ≡ map (interp g w' γ) (pparams p)
           := par_args Γ (pparams p) w w' γ hpP ha hw hw' hfp hγ hγ'.
         have ecv : cv ≡ interp g w' γ c := Xc w w' γ ha hw hw' hfc hγ hγ'.
-        refine (transpS (fun x => _ ≡ case_val g w' γ ci p brs x _) epv _).
-        refine (transpS (fun x => _ ≡ case_val g w' γ ci p brs pv x) ecv _).
+        rw -indices_eq in hiP.
+        set (iv := map (interp g w γ) (pindices p)).
+        have eiv : iv ≡ map (interp g w' γ) (pindices p)
+          := par_args Γ (pindices p) w w' γ hiP ha hw hw' hfi hγ hγ'.
+        refine (transpS (fun x => _ ≡ case_val g w' γ ci p brs x _ _) epv _).
+        refine (transpS (fun x => _ ≡ case_val g w' γ ci p brs pv x _) eiv _).
+        refine (transpS (fun x => _ ≡ case_val g w' γ ci p brs pv iv x) ecv _).
         have hcm := par_mem hcty w γ hw hγ.
         cbn [interp] in hcm. rw map_app in hcm.
         pose proof (fstS (sndS (hind_sub _ _ _ _ w _ cv hd (allowed_informative _ _ allowed_elim) hw hcm))) as hcm'.
@@ -4172,7 +4267,7 @@ Section Sound.
         destruct hcm' as [k [bs [hcv hfit]]].
         unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk;
           [|destruct hfit].
-        destruct hfit as [hbl [hbs _]].
+        destruct hfit as [hbl [hbs hbi]]. rw -indices_eq in hbi. fold iv in hbi.
         apply (eqS_nat_elim _ _ _ hbl). intros hbl'.
         destruct (All2i_nth_error_l _ _ _ _ _ _ brs_ty hk) as [br [hbr [heq [hwfl _]]]].
         have hbcl : #|br.(bcontext)| = #|cdecl.(cstr_args)|
@@ -4188,10 +4283,15 @@ Section Sound.
           := tsat_agree g va g va' _ _ _ _ htp (fun i => eqS_refl _) hpf.
         have hbs' : tsat g va' (ctel cdecl) (penv g va' mdecl pv) bs
           := tsat_agree g va g va' _ _ _ _ htc (penv_agree g va g va' mdecl pv htp) hbs.
-        refine (trans (case_select w γ ci p brs mdecl idecl k cdecl br bs pv cv ps hd hk hbr hbcl hbl'
-                         hps allowed_elim hcons hw hpvl hpf hbs hcv) _).
-        refine (trans _ (sym (case_select w' γ ci p brs mdecl idecl k cdecl br bs pv cv ps hd hk hbr
-                                hbcl hbl' hps allowed_elim hcons hw' hpvl hpf' hbs' hcv))).
+        assert (hbi' : cindices g va' mdecl cdecl pv bs ≡ iv).
+        { refine (trans _ hbi). unfold cindices. apply map_eqS_all. intros t.
+          refine (trans (interp_ext g va' _ _ _
+                    (fun j => sym (tenv_agree g va g va' _ _ _ bs htc (penv_agree g va g va' mdecl pv htp) j))) _).
+          exact (sym (interp_agree g va va' t _ hg hva)). }
+        refine (trans (case_select w γ ci p brs mdecl idecl k cdecl br bs pv iv cv ps hd hk hbr hbcl hbl'
+                         hps allowed_elim hcons hw hpvl hpf hbs hbi hcv) _).
+        refine (trans _ (sym (case_select w' γ ci p brs mdecl idecl k cdecl br bs pv iv cv ps hd hk hbr
+                                hbcl hbl' hps allowed_elim hcons hw' hpvl hpf' hbs' hbi' hcv))).
         set (E := branch_env w mdecl cdecl (puinst p) pv bs γ).
         assert (eE : forall i, E i ≡ branch_env w' mdecl cdecl (puinst p) pv bs γ i).
         { intros i. unfold E, branch_env, ctx_env. destruct (i <? #|cstr_args cdecl|); [|reflexivity].
@@ -4523,9 +4623,9 @@ Record ind_fix_interp : Type := {
   (* constructors and case *)
   ri_ctor : forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args;
-  ri_branch : forall ind k mdecl idecl u v pv cv, declared_inductive Σ ind mdecl idecl ->
+  ri_branch : forall ind k mdecl idecl u v pv iv cv, declared_inductive Σ ind mdecl idecl ->
     forall cdecl, nth_error idecl.(ind_ctors) k = Some cdecl ->
-    g.(g_branch) ind k u v pv cv ≡ branch_sem g mdecl idecl k u v pv cv;
+    g.(g_branch) ind k u v pv iv cv ≡ branch_sem g mdecl idecl k u v pv iv cv;
   ri_small : forall ind mdecl idecl k cdecl u v pv,
     declared_inductive Σ ind mdecl idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
     consistent_instance_ext Σ mdecl.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
@@ -4534,7 +4634,7 @@ Record ind_fix_interp : Type := {
     tsat g (subst_instance_valuation u v) (ptel mdecl) junk pv ->
     tsmall g (subst_instance_valuation u v) (lvl (subst_instance_valuation u v) idecl.(ind_sort))
       (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv);
-  ri_single_args : forall ind mdecl idecl (s : sort) cdecl u v pv bs,
+  ri_single_args : forall ind mdecl idecl (s : sort) cdecl u v pv iv bs,
     declared_inductive Σ ind mdecl idecl ->
     Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
     is_allowed_ind_elimination idecl.(ind_kelim) s ->
@@ -4544,7 +4644,8 @@ Record ind_fix_interp : Type := {
     tsat g (subst_instance_valuation u v) (ptel mdecl) junk pv ->
     #|bs| = context_assumptions cdecl.(cstr_args) ->
     tsat g (subst_instance_valuation u v) (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv) bs ->
-    all_in (fun x => x ≡ ∅) bs;
+    cindices g (subst_instance_valuation u v) mdecl cdecl pv bs ≡ iv ->
+    bs ≡ prop_fields idecl cdecl iv;
   (* projections *)
   ri_field_prop : forall ind mdecl idecl cdecl u v pv bs,
     declared_inductive Σ ind mdecl idecl -> idecl.(ind_projs) <> [] ->
@@ -4589,6 +4690,18 @@ Theorem model_sound_rec :
 Proof.
   intros hg [] [] [].
   apply (model_sound_par Σ g hg); assumption.
+Qed.
+
+Theorem model_sound_recX :
+  genv_ok g -> const_interp -> decl_facts -> ind_fix_interp ->
+  sound_par Σ g × (forall Γ t T, Σ ⨾ Γ ⊢ t : T -> PtyX Σ g Γ t T).
+Proof.
+  intros hg [] [] []. split.
+  - apply (model_sound_par Σ g hg); assumption.
+  - assert (H : (forall Γ t T, Σ ⨾ Γ ⊢ t : T -> PtyX Σ g Γ t T) ×
+         (forall Γ t u A, Σ ⨾ Γ ⊢ t ≡ u : A -> Pcm Σ g Γ t u A)).
+    { apply (model_sound Σ g hg); assumption. }
+    exact H.1.
 Qed.
 
 End Rec.

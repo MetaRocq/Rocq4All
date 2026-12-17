@@ -259,23 +259,7 @@ Proof.
 Qed.
 End Spine.
 
-(** ι: a match on a constructor whose value carries tag [k] denotes branch [k]
-    at the branch values (an equation; no guard). *)
-Lemma iota_eq g v γ ci (p : predicate term) ind k u args brs br e :
-  Sort.is_propositional p.(psort) = false ->
-  g.(g_ctor) ind k u v (map (interp g v γ) args) ≡ ⟨ tag k ; e ⟩ ->
-  nth_error brs k = Some br ->
-  interp g v γ (tCase ci p (tConstruct ind k u args) brs) ≡
-  interp g v (ctx_env #|br.(bcontext)| (g.(g_branch) ci.(ci_ind) k p.(puinst) v
-      (map (interp g v γ) p.(pparams)) ⟨ tag k ; e ⟩) γ) br.(bbody).
-Proof.
-  intros hp hc hk. rw interp_tCase hp. unfold case_val. cbn [interp].
-  refine (trans (fequal (fun cv => case_sel cv (mapi (fun k br => interp g v (ctx_env #|bcontext br|
-     (g_branch g (ci_ind ci) k (puinst p) v (map (interp g v γ) (pparams p)) cv) γ) (bbody br)) brs)) hc) _).
-  refine (trans (case_sel_ctor k e _ _) _).
-  - rw mapi_length. apply nth_error_Some. now rw hk.
-  - rw nth_nth_error nth_error_mapi hk. reflexivity.
-Qed.
+(** [iota_eq] (run 269) moved to [ModelIota] (run 273). *)
 
 (** ζ, as an equation of [interp]. *)
 Lemma zeta_eq g v γ na sA b B t T :
@@ -316,7 +300,10 @@ Definition regleb (xo : option UnivConstraintSet.t) s0 (s : sort) : bool :=
 (** Run 266: the container-field kind of the registration: a container
     applied to the family (directly, or through one more container),
     decided under [φ] only.  Run 269: a base shape or a lifted one may sit
-    under a β-redex or a let ([βb], [ζb]). *)
+    under a β-redex or a let ([βb], [ζb]).  Run 313: [regk0] is also
+    accepted at the top level, tried last: a field that is a β-redex (or a
+    let) whose body is the family parameter itself ([βb bkb]), as
+    [(fun _ _ => P) n m] in [mrbox]. *)
 Definition regk0 kn mdecl m : nat -> term -> bool :=
   let b := bkb kn mdecl m in okb b (okb (βb kn mdecl b) (ζb kn mdecl b)).
 Definition regk1 cs kn mdecl s0 φ m : nat -> term -> bool :=
@@ -326,7 +313,7 @@ Definition regkb xo cs kn mdecl p1 s0 : nat -> term -> bool :=
   | None => fun _ _ => false
   | Some φ => let m := famm mdecl p1 s0 in
       let b := lkb kn mdecl cs s0 φ (regk1 cs kn mdecl s0 φ m) in
-      okb b (okb (βb kn mdecl b) (ζb kn mdecl b))
+      okb (okb b (okb (βb kn mdecl b) (ζb kn mdecl b))) (regk0 kn mdecl m)
   end.
 
 (** A kind with its data (run 269): the combinators of [CKind] and of the
@@ -382,8 +369,8 @@ Definition kp_base : K (bkb kn mdecl m) :=
 Definition rk0 : K (regk0 kn mdecl m) := kp_red g0 hg0 kn mdecl _ G _ _ kp_base.
 Definition rk1 : K (regk1 cs kn mdecl s0 φ m) := kp_or g0 kn mdecl _ G _ _ _ rk0 (kp_lift _ rk0).
 Definition rk_pack : K (let b := lkb kn mdecl cs s0 φ (regk1 cs kn mdecl s0 φ m) in
-    okb b (okb (βb kn mdecl b) (ζb kn mdecl b))) :=
-  kp_red g0 hg0 kn mdecl _ G _ _ (kp_lift _ rk1).
+    okb (okb b (okb (βb kn mdecl b) (ζb kn mdecl b))) (regk0 kn mdecl m)) :=
+  kp_or g0 kn mdecl _ G _ _ _ (kp_red g0 hg0 kn mdecl _ G _ _ (kp_lift _ rk1)) rk0.
 End RegKind.
 
 Definition reg_okb xo rest cs kn mdecl p1 nq s0 : bool :=
@@ -449,19 +436,84 @@ Fixpoint cont_okbx (xo : option UnivConstraintSet.t) (decls : global_declaration
   | (kn, _) :: rest => forallb (ce_freshb kn) (cs_ofx xo rest) && cont_okbx xo rest
   end.
 
+(** Run 289: a second registration test [alt], tried at a position only
+    when [reg_okb] fails there; [noalt] gives back the registrations above. *)
+Definition altT := global_declarations -> list centry -> kername -> mutual_inductive_body -> nat -> nat -> sort -> bool.
+Definition noalt : altT := fun _ _ _ _ _ _ _ => false.
+
+Fixpoint reg_allA (alt : altT) xo rest cs kn mdecl s0 (n p1 : nat) : list centry :=
+  match n with
+  | 0 => []
+  | S n => (* run 290: lazy [||] (vm_compute is call-by-value) *)
+           if (if reg_okb xo rest cs kn mdecl p1 (mdecl.(ind_npars) - S p1) s0 then true
+               else alt rest cs kn mdecl p1 (mdecl.(ind_npars) - S p1) s0)
+           then mkCE kn mdecl p1 (mdecl.(ind_npars) - S p1) s0 :: reg_allA alt xo rest cs kn mdecl s0 n (S p1)
+           else reg_allA alt xo rest cs kn mdecl s0 n (S p1)
+  end.
+
+(** Run 290: the lazy test is the old [||] test (by conversion). *)
+Lemma reg_allA_orb alt xo rest cs kn mdecl s0 n p1 : reg_allA alt xo rest cs kn mdecl s0 (S n) p1 =
+  if reg_okb xo rest cs kn mdecl p1 (mdecl.(ind_npars) - S p1) s0 || alt rest cs kn mdecl p1 (mdecl.(ind_npars) - S p1) s0
+  then mkCE kn mdecl p1 (mdecl.(ind_npars) - S p1) s0 :: reg_allA alt xo rest cs kn mdecl s0 n (S p1)
+  else reg_allA alt xo rest cs kn mdecl s0 n (S p1).
+Proof. reflexivity. Qed.
+
+Lemma reg_allA_spec alt xo rest cs kn mdecl s0 n p1 c : In c (reg_allA alt xo rest cs kn mdecl s0 n p1) ->
+  c = mkCE kn mdecl c.(ce_p1) c.(ce_nq) c.(ce_s0) /\
+  (reg_okb xo rest cs kn mdecl c.(ce_p1) c.(ce_nq) c.(ce_s0) || alt rest cs kn mdecl c.(ce_p1) c.(ce_nq) c.(ce_s0)).
+Proof.
+  induction n as [|n IH] in p1 |- *; cbn; [intros []|].
+  case: ifP => h.
+  - intros [e|hin]; [subst c; split; [reflexivity|exact h]|exact (IH _ hin)].
+  - apply IH.
+Qed.
+
+Lemma reg_allA_noalt xo rest cs kn mdecl s0 n p1 :
+  reg_allA noalt xo rest cs kn mdecl s0 n p1 = reg_all xo rest cs kn mdecl s0 n p1.
+Proof. induction n as [|n IH] in p1 |- *; cbn; [reflexivity|]. rewrite IH. now destruct reg_okb. Qed.
+
+Fixpoint cs_ofA (alt : altT) (xo : option UnivConstraintSet.t) (decls : global_declarations) : list centry :=
+  match decls with
+  | [] => []
+  | (kn, InductiveDecl mdecl) :: rest =>
+      let cs := cs_ofA alt xo rest in reg_allA alt xo rest cs kn mdecl (blk_sort mdecl) mdecl.(ind_npars) 0 ++ cs
+  | (_, ConstantDecl _) :: rest => cs_ofA alt xo rest
+  end.
+
+Fixpoint cont_okbA (alt : altT) (xo : option UnivConstraintSet.t) (decls : global_declarations) : bool :=
+  match decls with
+  | [] => true
+  | (kn, _) :: rest => forallb (ce_freshb kn) (cs_ofA alt xo rest) && cont_okbA alt xo rest
+  end.
+
+Lemma cs_ofA_noalt xo decls : cs_ofA noalt xo decls = cs_ofx xo decls.
+Proof.
+  induction decls as [|[kn [cb|mdecl]] rest IH]; cbn; [reflexivity|exact IH|].
+  rewrite IH. unfold reg_allx. now rewrite reg_allA_noalt.
+Qed.
+
+Lemma cont_okbA_noalt xo decls : cont_okbA noalt xo decls = cont_okbx xo decls.
+Proof. induction decls as [|[kn d] rest IH]; cbn; [reflexivity|]. now rewrite IH cs_ofA_noalt. Qed.
+
 (** The run-262 registration. *)
 Definition reg_of cs kn mdecl : option centry := reg_ofx None [] cs kn mdecl.
 Definition cs_of (decls : global_declarations) : list centry := cs_ofx None decls.
 Definition cont_okb (decls : global_declarations) : bool := cont_okbx None decls.
+
+Lemma reg_doms_agree0 rest kn mdecl k v γ d : wfm (fun c => negb (kn == c)) k d ->
+  interp (genv_of ((kn, InductiveDecl mdecl) :: rest)) v γ d ≡ interp (block_base (genv_of rest) kn mdecl) v γ d.
+Proof.
+  intros hd.
+  exact (trans (sym (interp_genv _ _ v _ d γ _ hd (step_agree_ne (genv_of rest) kn (InductiveDecl mdecl))))
+    (interp_genv _ _ v _ d γ _ hd (base_agree_ne (genv_of rest) kn mdecl))).
+Qed.
 
 Lemma reg_doms_agree xo rest cs kn mdecl p1 nq s0 v γ d :
   reg_okb xo rest cs kn mdecl p1 nq s0 -> In d (ce_doms (mkCE kn mdecl p1 nq s0)) ->
   interp (genv_of ((kn, InductiveDecl mdecl) :: rest)) v γ d ≡ interp (block_base (genv_of rest) kn mdecl) v γ d.
 Proof.
   intros hb hin. apply andb_prop in hb as [_ hw].
-  have hd := proj1 (forallb_forall _ _) hw _ hin.
-  exact (trans (sym (interp_genv _ _ v _ d γ _ hd (step_agree_ne (genv_of rest) kn (InductiveDecl mdecl))))
-    (interp_genv _ _ v _ d γ _ hd (base_agree_ne (genv_of rest) kn mdecl))).
+  exact (reg_doms_agree0 rest kn mdecl _ v γ d (proj1 (forallb_forall _ _) hw _ hin)).
 Qed.
 
 Lemma reg_parts xo rest cs kn mdecl p1 nq s0 : reg_okb xo rest cs kn mdecl p1 nq s0 ->
@@ -493,16 +545,16 @@ Proof.
   - exact (lvl_leqcb_spec _ s s0 h w (clos_cs_sat w φ s0 (hφ φ eq_refl w hw))).
 Qed.
 
-Lemma regfs_sound xo G (hGc : gclosed G) rest (hcs : cont_env G (genv_of rest) (cs_ofx xo rest)) kn mdecl s0
-  (hf : forallb (ce_freshb kn) (cs_ofx xo rest)) (hφ : cons_ok xo G) (ho : xo <> None -> orc_ok G rest) :
-  fs_sound (block_base (genv_of rest) kn mdecl) (fun w => lvl w s0) G (regfs xo rest (cs_ofx xo rest) kn s0).
+Lemma regfs_sound xo G (hGc : gclosed G) rest cs (hcs : cont_env G (genv_of rest) cs) kn mdecl s0
+  (hf : forallb (ce_freshb kn) cs) (hφ : cons_ok xo G) (ho : xo <> None -> orc_ok G rest) :
+  fs_sound (block_base (genv_of rest) kn mdecl) (fun w => lvl w s0) G (regfs xo rest cs kn s0).
 Proof.
-  assert (h1 : fs_sound (block_base (genv_of rest) kn mdecl) (fun w => lvl w s0) G (fsmallb (ce_okb (cs_ofx xo rest) s0))).
+  assert (h1 : fs_sound (block_base (genv_of rest) kn mdecl) (fun w => lvl w s0) G (fsmallb (ce_okb cs s0))).
   { apply fsmallb_fs_soundG. intros w hw ind u args h _.
-    exact (ce_ok_small G (genv_of rest) (cs_ofx xo rest) hcs s0 ind u w args (proj2 hGc u w hw) h). }
+    exact (ce_ok_small G (genv_of rest) cs hcs s0 ind u w args (proj2 hGc u w hw) h). }
   destruct xo as [φ|]; [|exact h1].
   assert (h2 : forall ph, (forall w, G w -> satisfies w ph) -> fs_sound (block_base (genv_of rest) kn mdecl)
-      (fun w => lvl w s0) G (fsmall2b kn (cs_ofx (Some φ) rest) s0 ph (bf_of rest) (fun c => cst_find c rest))).
+      (fun w => lvl w s0) G (fsmall2b kn cs s0 ph (bf_of rest) (fun c => cst_find c rest))).
   { intros ph hph w γ t hw h hγ. destruct (ho ltac:(discriminate)) as [hbs hcd].
     pose proof (cont_env_transp G (genv_of rest) (block_base (genv_of rest) kn mdecl) kn
                   (base_agree_ne (genv_of rest) kn mdecl) _ hf hcs) as hcs0.
@@ -521,12 +573,12 @@ Proof.
     (h2 (clos_cs φ s0) (fun w' hw' => clos_cs_sat w' φ s0 (hφ φ eq_refl w' hw'))))).
 Qed.
 
-Definition reg_cont xo G (hGc : gclosed G) rest (hcs : cont_env G (genv_of rest) (cs_ofx xo rest)) kn mdecl p1 nq s0
-  (hf : forallb (ce_freshb kn) (cs_ofx xo rest)) (hφ : cons_ok xo G) (ho : xo <> None -> orc_ok G rest)
-  (hb : reg_okb xo rest (cs_ofx xo rest) kn mdecl p1 nq s0) :
+Definition reg_cont xo G (hGc : gclosed G) rest cs (hcs : cont_env G (genv_of rest) cs) kn mdecl p1 nq s0
+  (hf : forallb (ce_freshb kn) cs) (hφ : cons_ok xo G) (ho : xo <> None -> orc_ok G rest)
+  (hb : reg_okb xo rest cs kn mdecl p1 nq s0) :
   cont_ok G (genv_of ((kn, InductiveDecl mdecl) :: rest)) (mkCE kn mdecl p1 nq s0).
 Proof.
-  have hfs0 := regfs_sound xo G hGc rest hcs kn mdecl s0 hf hφ ho.
+  have hfs0 := regfs_sound xo G hGc rest cs hcs kn mdecl s0 hf hφ ho.
   refine {| co_g := block_base (genv_of rest) kn mdecl |}.
   - intros j u v. destruct xo as [φ|] eqn:ex.
     + exact (fam_ccompG_envg rest kn mdecl p1 nq _ s0 G hGc hfs0 _ (regleb_sound _ G hφ s0) _ (reg_parts _ _ _ _ _ _ _ _ hb) _ _ _ _
@@ -538,7 +590,7 @@ Proof.
         (kp_ok (rk_pack (genv_of rest) kn mdecl _ G hGc hcs s0 φ (hφ φ eq_refl) _ (genv_of_ok rest))) (mkInd kn j) u w Pv idx eq_refl hw).
     + exact (fam_small_envg rest kn mdecl p1 nq _ s0 G hGc hfs0 _ (regleb_sound _ G hφ s0) _ (reg_parts _ _ _ _ _ _ _ _ hb) _ _ _ _
         (fkind_none0 _ _ _ _ _ _) (mkInd kn j) u w Pv idx eq_refl hw).
-  - intros v γ d hin. exact (reg_doms_agree xo rest _ kn mdecl p1 nq s0 v γ d hb hin).
+  - intros v γ d hin. exact (reg_doms_agree xo rest cs kn mdecl p1 nq s0 v γ d hb hin).
 Defined.
 
 Fixpoint cont_env_app G g (l cs : list centry) : cont_env G g l -> cont_env G g cs -> cont_env G g (l ++ cs) :=
@@ -553,22 +605,41 @@ Fixpoint cont_env_of G g (l : list centry) : (forall c, In c l -> cont_ok G g c)
   | c :: l => fun f => (f c (in_eq c l), cont_env_of G g l (fun c' h => f c' (in_cons c c' l h)))
   end.
 
+(** What [cs_envA] needs of [alt]: each of its registrations is a
+    container, given those of the tail. *)
+Definition alt_ok (alt : altT) xo G (decls : global_declarations) : Type :=
+  forall k kn mdecl rest, skipn k decls = (kn, InductiveDecl mdecl) :: rest ->
+  cont_env G (genv_of rest) (cs_ofA alt xo rest) -> forallb (ce_freshb kn) (cs_ofA alt xo rest) ->
+  forall p1 nq s0, alt rest (cs_ofA alt xo rest) kn mdecl p1 nq s0 = true ->
+  cont_ok G (genv_of ((kn, InductiveDecl mdecl) :: rest)) (mkCE kn mdecl p1 nq s0).
+
 (** The registered containers, on a guard set on which the environment
     check of every tail is sound. *)
-Fixpoint cs_envx xo G (hGc : gclosed G) (hφ : cons_ok xo G) (decls : global_declarations) :
-  cont_okbx xo decls -> tails_ok xo G decls -> cont_env G (genv_of decls) (cs_ofx xo decls).
+Fixpoint cs_envA alt xo G (hGc : gclosed G) (hφ : cons_ok xo G) (decls : global_declarations) :
+  alt_ok alt xo G decls -> cont_okbA alt xo decls -> tails_ok xo G decls -> cont_env G (genv_of decls) (cs_ofA alt xo decls).
 Proof.
-  destruct decls as [|[kn d] rest]; [intros _ _; exact tt|].
-  intros h ht. cbn in h. apply andb_prop in h as [hf hr].
-  pose proof (cs_envx xo G hGc hφ rest hr (fun k => ht (S k))) as hcs.
+  destruct decls as [|[kn d] rest]; [intros _ _ _; exact tt|].
+  intros halt h ht. cbn in h. apply andb_prop in h as [hf hr].
+  pose proof (cs_envA alt xo G hGc hφ rest (fun k => halt (S k)) hr (fun k => ht (S k))) as hcs.
   pose proof (cont_env_transp G (genv_of rest) (genv_of ((kn, d) :: rest)) kn
-    (step_agree_ne (genv_of rest) kn d) (cs_ofx xo rest) hf hcs) as htl.
+    (step_agree_ne (genv_of rest) kn d) (cs_ofA alt xo rest) hf hcs) as htl.
   destruct d as [cb|mdecl]; [exact htl|].
-  cbn [cs_ofx]. refine (cont_env_app _ _ _ _ _ htl).
+  cbn [cs_ofA]. refine (cont_env_app _ _ _ _ _ htl).
   refine (cont_env_of _ _ _ (fun c hin => _)).
-  destruct (reg_all_spec _ _ _ _ _ _ _ _ _ hin) as [ec hc].
-  rw ec. exact (reg_cont xo G hGc rest hcs kn mdecl _ _ _ hf hφ (ht 0) hc).
+  destruct (reg_allA_spec _ _ _ _ _ _ _ _ _ _ hin) as [ec hc].
+  rw ec. destruct (reg_okb xo rest (cs_ofA alt xo rest) kn mdecl c.(ce_p1) c.(ce_nq) c.(ce_s0)) eqn:e.
+  - exact (reg_cont xo G hGc rest (cs_ofA alt xo rest) hcs kn mdecl _ _ _ hf hφ (ht 0) e).
+  - exact (halt 0 kn mdecl rest eq_refl hcs hf _ _ _ hc).
 Defined.
+
+Lemma noalt_ok xo G decls : alt_ok noalt xo G decls.
+Proof. intros k kn mdecl rest _ _ _ p1 nq s0 e. discriminate e. Defined.
+
+Definition cs_envx xo G (hGc : gclosed G) (hφ : cons_ok xo G) (decls : global_declarations)
+  (h : cont_okbx xo decls) (ht : tails_ok xo G decls) : cont_env G (genv_of decls) (cs_ofx xo decls) :=
+  eq_rect _ (fun cs => cont_env G (genv_of decls) cs)
+    (cs_envA noalt xo G hGc hφ decls (noalt_ok xo G decls)
+      (eq_rect _ (fun b => is_true b) h _ (eq_sym (cont_okbA_noalt xo decls))) ht) _ (cs_ofA_noalt xo decls).
 
 (** The run-262 containers hold at every valuation; [cont_env_weak]
     restricts them to a guard set. *)

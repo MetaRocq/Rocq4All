@@ -1,0 +1,6 @@
+From MetaRocq.SetModel Require Import SetTheory NestedDirectConsistency.
+Declare Module Z : IZFU.
+Module D := NestedDirectConsistency Z.
+Check D.direct_sprop_consistency. Check D.direct_prop_consistency. Check D.direct_empty_inductive.
+Check D.N.direct_model. Check D.N.direct_model_ax. Check D.N.direct_okb_of_chk.
+Print Assumptions D.direct_sprop_consistency. Print Assumptions D.direct_prop_consistency. Print Assumptions D.direct_empty_inductive.

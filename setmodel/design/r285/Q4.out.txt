@@ -1,0 +1,20 @@
+     = [("type_Case", 18, 16, true,
+         [true; true; true; true; true; true; true; true; true; true; true;
+          true; true; true; true; true])]
+     : list ((((ident × nat) × nat) × bool) × list bool)
+Finished transaction in 53.73 secs (53.459u,0.261s) (successful)
+     = [("conv_Case", 31, 27, true,
+         [true; true; true; true; true; true; true; true; true; true; true;
+          true; true; true; true; true; true; true; true; true; true; true;
+          true; true; true; true; true]);
+        ("conv_iota_rel", 28, 26, true,
+         [true; true; true; true; true; true; true; true; true; true; true;
+          true; true; true; true; true; true; true; true; true; true; true;
+          true; true; true; true]);
+        ("conv_iota_irrel", 29, 24, true,
+         [true; true; true; true; true; true; true; true; true; true; true;
+          true; true; true; true; true; true; true; true; true; true; true;
+          true; true])]
+     : list ((((ident × nat) × nat) × bool) × list bool)
+Finished transaction in 39.35 secs (39.108u,0.235s) (successful)
+timeout ${2:-900} rocq c $FL -R tests-long "" tests-long/R285$1.v  102.53s user 1.94s system 99% cpu 1:44.49 total

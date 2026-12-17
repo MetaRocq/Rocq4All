@@ -127,6 +127,15 @@ Proof.
   intros X' hX' hit. apply ZFincomp. split; [exact (hc X' hX' hit)|exact hq].
 Qed.
 
+(** A guard read before the accessibility (run 286). *)
+Lemma acc_guardP (F : (ZFSet -> ZFSet) -> ZFSet) (Q : SProp) A B g :
+  (Q -> AC.AccR n F A B g) -> AC.AccR n (fun X => { x ϵ F X ∣ Q }) A B g.
+Proof.
+  intros h X hX x hx. apply ZFincomp in hx. destruct hx as [hx hq].
+  destruct (h hq X hX x hx) as [hB [hg hc]]. split; [exact hB|split; [exact hg|]].
+  intros X' hX' hit. apply ZFincomp. split; [exact (hc X' hX' hit)|exact hq].
+Qed.
+
 Lemma acc_widen F A A' B g : A ⊂ A' -> AC.AccR n F A B g -> AC.AccR n F A' B g.
 Proof.
   intros hA h X hX x hx. destruct (h X hX x hx) as [hB hr].

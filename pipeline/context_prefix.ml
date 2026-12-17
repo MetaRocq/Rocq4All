@@ -3,7 +3,7 @@
    constructions makes their identity stable; it does not compare functions.
    Prefix entries contain only successfully computed context-formation results,
    never term-inference or conversion answers. *)
-(* Retain the distinct validator closures in a 24-stage arithmetic
+(* Retain the distinct validator closures in a 48-stage arithmetic
    check, including the outer guard and the base worker. Clearing these
    buckets mid-check repeats validation of all preceding certificates. *)
 let validator_capacity = 64

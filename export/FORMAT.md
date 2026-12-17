@@ -872,6 +872,25 @@ its own universe parameters (`rec_major_ok`); projections occur in constants onl
 outside this ordinary-recursor read-back theorem. The production dispatcher
 (`LeanImport`) accepts supported shared-layout mutual blocks using native mutual
 fixpoints; the fused reader (`LeanStream`) is proved equal to that batch importer.
+For non-nested mutual predicates, leanexport 3.2 can omit every recursor
+equation. When all members are impredicative, disallow large elimination
+and have empty rule inventories, `LeanMutualTranslate` reconstructs the
+equations for recursors whose motives all return `Prop`. Each recursor
+uses the shared motives and minor premises in constructor order. A recursive
+field calls the recursor of its own family, including under function binders.
+The usual inventory checks still apply. The original wire records are
+preserved for reprinting (see `pipeline/fixtures/lean/MutualProp32.lean`).
+
+In Template-first translation a single inductive can have indices hidden
+behind a definition, as in `CategoryTheory.Presieve.ofArrows`. When the
+visible product count is short, the extended importer reduces heads along
+the arity up to the declared parameter and index count. It requires the
+exact resulting count and a final sort. A separate
+`LeanDirectInductiveArity` declaration checks the identity with the original
+domain against the exposed type, so discarded arguments are still type
+checked. The ordinary read-back theorem retains its syntactic arity path.
+See `pipeline/test_hidden_arity.py`.
+
 Container-style nested mutuals retain primary mutual fixpoints and embed their
 validated container-recursion helpers. Successful ordinary resolution and
 canonicalization preserve the original importer (`LeanImport.import_ordinary`),

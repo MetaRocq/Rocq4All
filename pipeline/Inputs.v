@@ -81,7 +81,10 @@ Unset Definitional UIP.
 MetaRocq Quote Recursively Definition quoted_sprop_transport := sprop_transport_check.
 
 (** Positivity through a constructor argument whose type applies a
-    function returning, under an unused [let], a sort. *)
+    function returning, under an unused [let], a sort.
+    Both blocks are now REJECTED by the kernel rule [onRecArgsIndependent]:
+    the type of [f] mentions the block inside the unused [let], so [f]
+    counts as a recursive argument, and [value : f A] mentions [f]. *)
 Universe positivity_cache_type positivity_cache_result.
 Constraint positivity_cache_result < positivity_cache_type.
 Inductive PositivityCacheLet : Type@{positivity_cache_type} :=
@@ -295,6 +298,50 @@ Definition inverted_set (n : nat) (e : seq_set 0 n) : nat :=
 Unset Definitional UIP.
 MetaRocq Quote Recursively Definition quoted_inverted_set := inverted_set.
 
+(* The kernel rule [onSortsUniform]: a mutual block may not mix
+   propositional and non-propositional bodies. The two blocks below have
+   the same shape and differ only in the sort of the second body. *)
+Inductive mixed_data : Type :=
+| mixed_leaf : mixed_data
+| mixed_node : mixed_proof -> mixed_data
+with mixed_proof : Prop :=
+| mixed_intro : mixed_data -> mixed_proof.
+MetaRocq Quote Recursively Definition quoted_mixed_sorts_mutual := mixed_data.
+
+Inductive uniform_data : Type :=
+| uniform_leaf : uniform_data
+| uniform_node : uniform_proof -> uniform_data
+with uniform_proof : Type :=
+| uniform_intro : uniform_data -> uniform_proof.
+MetaRocq Quote Recursively Definition quoted_uniform_sorts_mutual := uniform_data.
+
+(* The kernel rule [onRecArgsIndependent]: no constructor argument may
+   mention the variable of an earlier recursive argument, and no constructor
+   let-in body may mention the block. The accepted twin depends on an
+   earlier non-recursive argument instead. *)
+Inductive rec_dependent : Type :=
+| rec_dependent_leaf : rec_dependent
+| rec_dependent_node : forall t : rec_dependent, t = t -> rec_dependent.
+MetaRocq Quote Recursively Definition quoted_rec_arg_dependent := rec_dependent.
+
+(* The test is syntactic: the second field reduces to [nat], yet it
+   mentions the variable of the recursive argument [t]. *)
+Inductive rec_beta_dependent : Type :=
+| rec_beta_dependent_leaf : rec_beta_dependent
+| rec_beta_dependent_node :
+    forall t : rec_beta_dependent, (fun _ : rec_beta_dependent => nat) t -> rec_beta_dependent.
+MetaRocq Quote Recursively Definition quoted_rec_arg_beta_dependent := rec_beta_dependent.
+
+Inductive rec_let_block : Type :=
+| rec_let_block_leaf : rec_let_block
+| rec_let_block_node : let T := rec_let_block in nat -> rec_let_block.
+MetaRocq Quote Recursively Definition quoted_rec_arg_let_block := rec_let_block.
+
+Inductive rec_independent : Type :=
+| rec_independent_leaf : rec_independent
+| rec_independent_node : forall n : nat, n = n -> rec_independent -> rec_independent.
+MetaRocq Quote Recursively Definition quoted_rec_arg_independent := rec_independent.
+
 (** A Stdlib arithmetic closure covering equality at irrelevant universe
     instances. Its [f_equal_nat] declaration requires masked comparison of
     [eq]; exact instance comparison rejects this valid closure. *)
@@ -461,8 +508,8 @@ Definition test_environments : list (string * string * string * Ast.Env.global_e
    ("function_eta", sprop, ACCEPT, quoted_function_eta.1);
    ("record_eta", sprop, ACCEPT, quoted_record_eta.1);
    ("sprop_transport", sprop, ACCEPT, quoted_sprop_transport.1);
-   ("positivity_cache", sprop, ACCEPT, quoted_positivity_cache.1);
-   ("nested_positivity_cache", sprop, ACCEPT, quoted_nested_positivity_cache.1);
+   ("positivity_cache", sprop, REJECT, quoted_positivity_cache.1);
+   ("nested_positivity_cache", sprop, REJECT, quoted_nested_positivity_cache.1);
    ("add", sprop, ACCEPT, ExportTests.quoted_add.1);
    ("fix_shape", sprop, ACCEPT, env_fix_shape 0);
    ("fix_bad_rarg", sprop, REJECT, env_fix_shape 1);
@@ -494,6 +541,15 @@ Definition test_environments : list (string * string * string * Ast.Env.global_e
    ("synthetic_2000", sprop, ACCEPT, synthetic_env 8 2000);
    (* A mutual block *)
    ("mutual", prop, ACCEPT, ExportTests.quoted_mutual.1);
+   (* A block mixing [Type] and [Prop] is rejected, its all-[Type] twin accepted *)
+   ("mixed_sorts_mutual", prop, REJECT, quoted_mixed_sorts_mutual.1);
+   ("uniform_sorts_mutual", prop, ACCEPT, quoted_uniform_sorts_mutual.1);
+   (* An argument depending on an earlier recursive argument, and a
+      constructor let-in mentioning the block, are rejected *)
+   ("rec_arg_dependent", prop, REJECT, quoted_rec_arg_dependent.1);
+   ("rec_arg_beta_dependent", prop, REJECT, quoted_rec_arg_beta_dependent.1);
+   ("rec_arg_let_block", prop, REJECT, quoted_rec_arg_let_block.1);
+   ("rec_arg_independent", prop, ACCEPT, quoted_rec_arg_independent.1);
    (* The other flags: no SProp, respectively no Prop *)
    ("inverted_with_prop", prop, REJECT, quoted_inverted_set.1);
    ("logic_with_sprop", sprop, REJECT, quoted_logic.1);
@@ -527,6 +583,9 @@ Definition export_tests : list (string * string * string * string) :=
       [("sort_poly_three_qualities_sprop", sprop, REJECT,
         SortMonomorphisationTests.quoted_three_qualities.1)]).
 
+From MetaRocq.SafeChecker.GuardChecker Require TemplateNestedStructuralGuard TemplateDirectListGuard TemplateMixedGuard.
+From MetaRocq.SafeChecker Require TemplateConversionDeltaHeights.
+
 Set Extraction Output Directory "extracted".
 (* [Driver.streamed_main] (proved equal to [TemplateNestedExportPipeline.run_unified_main]),
    with [Driver.executable_guard_for] on the detected dialect,
@@ -536,13 +595,18 @@ Set Extraction Output Directory "extracted".
    original main is retained solely for the differential regression
    executable. *)
 Separate Extraction DeclarationIndexExtract.indexed_positivity_rank
+  TemplateNestedStructuralGuard.nested_structural_template_guard
+  TemplateDirectListGuard.list_template_guard
+  TemplateMixedGuard.mixed_template_guard TemplateMixedGuard.route TemplateMixedGuard.template_only
+  TemplateNestedStructuralGuard.nested_list_fix_guard LeanTranslate.nested_list_rec_body
+  TemplateConversionDeltaHeights.TemplateDeltaHeights.beta_apply
   LeanTranslate.sk_expr_rec LeanTranslate.r_expr_rec LeanAst.expr_rec_wf LeanAst.decl_wf
   LeanCompactMatcher.match_expr_line
   LeanCompactTable.tbl_find LeanCompactExpr.cs_init LeanCompactExpr.cx_step
   LeanCompactParse.compact_parse
   TemplateStaged.signature_no_variance TemplateStaged.staged_mask_completed
   streamed_main incremental_main incremental_verdict incremental_ln_verdict template_first_translate template_first_translation_program TemplateNestedExportPipeline.run_unified_main executable_template_guard executable_guard_for
-  template_first_check
+  template_first_check template_first_check_with_guard
   ImportUnified.reprint ImportUnified.detect_dialect
   bisect explain back_of plain_report lean_report export_tests
   TemplateSyntaxSummary.syntax_summary TemplateSyntaxSummary.summary_check.

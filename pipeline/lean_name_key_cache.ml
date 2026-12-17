@@ -24,7 +24,7 @@ end)
 let capacity = 8192
 let values : Kernames.kername Table.t = Table.create capacity
 let recent : Kernames.kername Recent.t = Recent.create 1
-let share name compute =
+let share_weak name compute =
   match Recent.find_opt recent name with
   | Some value -> value
   | None ->
@@ -38,3 +38,35 @@ let share name compute =
       Recent.clear recent;
       Recent.replace recent name value;
       value
+
+(* Keep equal reconstructed names together only for one translation.
+   The hash examines all components, including the final one. A collision
+   still needs the exact comparison justified by reuse_name_key. *)
+module Names = Hashtbl.Make (struct
+  include Key
+  let equal a b = a == b || LeanQuotient.name_eqb a b
+end)
+
+let mode = Sys.getenv_opt "ROCQ4ALL_LEAN_NAMES"
+let active : Kernames.kername Names.t option ref = ref None
+
+let with_scope run =
+  if mode <> Some "1" && mode <> Some "check" then run () else
+  let saved = !active in
+  active := Some (Names.create 4096);
+  Fun.protect ~finally:(fun () -> active := saved) run
+
+let share name compute =
+  match !active with
+  | None -> share_weak name compute
+  | Some cache ->
+      match Names.find_opt cache name with
+      | Some key ->
+          if mode = Some "check" && not (Kernames.Kername.eqb key (compute ())) then
+            failwith "Lean name rendering mismatch";
+          key
+      | None ->
+          let key = compute () in
+          if Names.length cache >= 524_288 then Names.clear cache;
+          Names.add cache name key;
+          key

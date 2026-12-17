@@ -1,0 +1,25 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping
+  PCUICSigmaCalculus PCUICContextSubst PCUICUnivSubst.
+From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+From MetaRocq.PCUIC Require Import PCUICEquality.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp.
+From MetaRocq.SetModel Require Import ModelTelescope.
+Module AttC (Import Z : IZFU).
+Include ModelTelescope.ModelTelescope Z.
+(* Attempt C: the field of the virtual block at parameter P := vv is the original
+   field read with P's value = the value of vv. *)
+Lemma virt_field g v γ k vv T :
+  interp g v γ (subst [vv] k (lift 1 (S k) T)) ≡ interp g v γ T.
+Proof.
+  refine (trans (interp_subst g v _ _ _ _) _).
+  rw lift_rename. refine (trans (interp_rename _ _ _ _ _) _). apply interp_ext. intros i.
+  rw lift_renaming_spec. unfold subst_env, shiftn, rshiftk.
+  destruct (Nat.ltb_spec i (S k)) as [h|h]; cbn.
+  - destruct (Nat.ltb_spec i k) as [h2|h2]; [reflexivity|].
+    assert (i = k) as -> by lia. rw Nat.sub_diag. cbn.
+    Show.
+Abort.
+End AttC.

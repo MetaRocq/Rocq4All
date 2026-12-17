@@ -159,9 +159,9 @@ Proof.
   (conj declared eq_refl)) as [code]. exact code.
 Qed.
 Theorem realized_rose_constructor_beta k a : k < 2 ->
- g.(g_branch) (mkInd nrs_target 1) k [] v [] (realized_rose_constructor k a) ≡ [a].
+ g.(g_branch) (mkInd nrs_target 1) k [] v [] [] (realized_rose_constructor k a) ≡ [a].
 Proof.
- intro bound. destruct (em_branch Σ modeled (mkInd nrs_target 1) k (finite_target nrs_target nft_families) rose_body [] v []
+ intro bound. destruct (em_branch Σ modeled (mkInd nrs_target 1) k (finite_target nrs_target nft_families) rose_body [] v [] []
   (realized_rose_constructor k a) (conj declared eq_refl)) as [branch].
  assert (decoded : forall i, [dnth 0 (psnd (realized_rose_constructor i a))] ≡ [a]).
  { intro i. refine (trans (fequal (fun value => [dnth 0 (psnd value)]) (realized_rose_constructor_code i a)) _).

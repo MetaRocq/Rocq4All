@@ -86,7 +86,7 @@ Definition genv_rename (f : kername -> kername) (g g' : genv) : SProp :=
   (forall c u v, g.(g_const) c u v ≡ g'.(g_const) c u v) ∧
   (forall ind u v args, g.(g_ind) ind u v args ≡ g'.(g_ind) (nested_map_inductive f ind) u v args) ∧
   (forall ind k u v args, g.(g_ctor) ind k u v args ≡ g'.(g_ctor) (nested_map_inductive f ind) k u v args) ∧
-  (forall ind k u v pv cv, g.(g_branch) ind k u v pv cv ≡ g'.(g_branch) (nested_map_inductive f ind) k u v pv cv).
+  (forall ind k u v pv iv cv, g.(g_branch) ind k u v pv iv cv ≡ g'.(g_branch) (nested_map_inductive f ind) k u v pv iv cv).
 
 Lemma interp_rename_box f g g' v t : genv_rename f g g' ->
   ModelSets.Box (forall γ, interp g v γ t ≡ interp g' v γ (nested_map_names f t)).
@@ -112,24 +112,27 @@ Proof.
     rw map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. now apply h.
   - refine (trans (hk i n u v _) (fequal (g_ctor g' _ n u v) _)).
     rw map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. now apply h.
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) (interp g v γ t) ≡
             case_sel (interp g' v γ (nested_map_names f t))
               (mapi (fun k br => interp g' v (ctx_env #|br.(bcontext)|
                 (g'.(g_branch) (nested_map_inductive f ind.(ci_ind)) k p.(puinst) v
                    (map (interp g' v γ) (map (nested_map_names f) p.(pparams)))
+                   (map (interp g' v γ) (map (nested_map_names f) p.(pindices)))
                    (interp g' v γ (nested_map_names f t))) γ) br.(bbody))
                 (map (fun b => {| bcontext := map (map_decl (nested_map_names f)) b.(bcontext);
                                   bbody := nested_map_names f b.(bbody) |}) l))).
     assert (epv : map (interp g v γ) (pparams p) ≡ map (interp g' v γ) (map (nested_map_names f) p.(pparams))).
     { rw map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. now apply h. }
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ epv (IHt γ)) _).
+    assert (eiv : map (interp g v γ) (pindices p) ≡ map (interp g' v γ) (map (nested_map_names f) p.(pindices))).
+    { rw map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. now apply h. }
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ epv eiv (IHt γ)) _).
     unfold case_val. apply fequal. rw mapi_map. apply mapi_eqS. solve_all.
     match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end.
     constructor. intros j. cbn.
     refine (trans (h _) _). apply interp_ext. intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
-    exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _)).
+    exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ _)).
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ)).
@@ -156,8 +159,8 @@ Definition genv_rename_on (p : inductive -> bool) (f : kername -> kername) (g g'
      g.(g_ind) ind u v args ≡ g'.(g_ind) (nested_map_inductive f ind) u v args) ∧
   (forall ind k u v args, p ind ->
      g.(g_ctor) ind k u v args ≡ g'.(g_ctor) (nested_map_inductive f ind) k u v args) ∧
-  (forall ind k u v pv cv, p ind ->
-     g.(g_branch) ind k u v pv cv ≡ g'.(g_branch) (nested_map_inductive f ind) k u v pv cv).
+  (forall ind k u v pv iv cv, p ind ->
+     g.(g_branch) ind k u v pv iv cv ≡ g'.(g_branch) (nested_map_inductive f ind) k u v pv iv cv).
 
 Lemma interp_rename_on_box p f g g' v t : genv_rename_on p f g g' ->
   ModelSets.Box (forall γ, ind_occ_ok p t -> interp g v γ t ≡ interp g' v γ (nested_map_names f t)).
@@ -183,24 +186,27 @@ Proof.
     rw map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. intros; now apply h.
   - refine (trans (hk i n u v _ ltac:(assumption)) (fequal (g_ctor g' _ n u v) _)).
     rw map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. intros; now apply h.
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p0 l (map (interp g v γ) (pparams p0)) (interp g v γ t) ≡
+    change (case_val g v γ ind p0 l (map (interp g v γ) (pparams p0)) (map (interp g v γ) (pindices p0)) (interp g v γ t) ≡
             case_sel (interp g' v γ (nested_map_names f t))
               (mapi (fun k br => interp g' v (ctx_env #|br.(bcontext)|
                 (g'.(g_branch) (nested_map_inductive f ind.(ci_ind)) k p0.(puinst) v
                    (map (interp g' v γ) (map (nested_map_names f) p0.(pparams)))
+                   (map (interp g' v γ) (map (nested_map_names f) p0.(pindices)))
                    (interp g' v γ (nested_map_names f t))) γ) br.(bbody))
                 (map (fun b => {| bcontext := map (map_decl (nested_map_names f)) b.(bcontext);
                                   bbody := nested_map_names f b.(bbody) |}) l))).
     assert (epv : map (interp g v γ) (pparams p0) ≡ map (interp g' v γ) (map (nested_map_names f) p0.(pparams))).
     { rw map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. intros; now apply h. }
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ epv (IHt γ ltac:(assumption))) _).
+    assert (eiv : map (interp g v γ) (pindices p0) ≡ map (interp g' v γ) (map (nested_map_names f) p0.(pindices))).
+    { rw map_map. apply map_eqS. solve_all. match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end. constructor. intros; now apply h. }
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ epv eiv (IHt γ ltac:(assumption))) _).
     unfold case_val. apply fequal. rw mapi_map. apply mapi_eqS. solve_all.
     match goal with hb' : ModelSets.Box _ |- _ => destruct hb' as [h] end.
     constructor. intros j. cbn.
     refine (trans (h _ ltac:(assumption)) _). apply interp_ext. intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
-    exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ ltac:(assumption))).
+    exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ _ ltac:(assumption))).
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ ltac:(assumption))).

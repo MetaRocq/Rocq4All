@@ -1,0 +1,17 @@
+     = [("dummy", ""); ("contPb vbs", "F"); ("domsb", "T"); (
+        "vb body", "F"); ("vbs body", "F");
+        ("All2[Up(context_decl[Up(t),Up(term[])]),Up(context_decl[Up(t),Up(term[])]),λ(Up(context_decl[Up(t),Up(term[])])).λ(Up(context_decl[Up(…),Up(…)])).Up(eq_decl_upto_names[#1,#0]),((bcontext @ Up(term[])) @ #0),(((cstr_branch_context @ (ci_ind @ #24)) @ #12) @ #1)]",
+         "TFTFFF|F");
+        ("((λ(global_env_ext).λ(list[context_decl[…,…]]).Up(All_local_env[…,…]) @ #26) @ (((app_context @ Up(context_decl[…,…])) @ #25) @ (((fst @ Up(…)) @ Up(term[])) @ (((… @ …) @ #2) @ #1))))",
+         "FFFFFF|T");
+        ("((((λ(global_env_ext).λ(…).… @ #26) @ (((… @ …) @ #25) @ ((… @ …) @ (… @ …)))) @ ((bbody @ Up(term[])) @ #0)) @ (((snd @ Up(context)) @ Up(term[])) @ ((((… @ …) @ #9) @ #2) @ #1)))",
+         "FTFTFF|F");
+        ("((((λ(global_env_ext).λ(…).… @ #26) @ (((… @ …) @ #25) @ ((… @ …) @ (… @ …)))) @ (((snd @ Up(…)) @ Up(term[])) @ (((… @ …) @ #2) @ #1))) @ Cterm3[#21])",
+         "FTFTFF|F")]
+     : list (string × string)
+Finished transaction in 112.378 secs (111.962u,0.397s) (successful)
+
+real	2m3.501s
+user	2m1.762s
+sys	0m1.720s
+rc 0

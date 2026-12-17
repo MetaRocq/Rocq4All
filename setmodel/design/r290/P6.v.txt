@@ -1,0 +1,166 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICReflect.
+From MetaRocq.SetModel Require Import SupportedDec.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedShapeC ModelSatClos ModelVirtualMember ModelTupleField.
+Require TypingAcceptanceDefs.
+
+Module TyMeas (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelNestedShapeC.ModelNestedShapeC Z C.
+Definition tyenv : global_declarations :=
+  (TypingAcceptanceDefs.kn, InductiveDecl TypingAcceptanceDefs.md) :: TypingAcceptanceDefs.rest.
+Definition phi : UnivConstraintSet.t := snd (PCUICNativeTypingData.typing_environment.(universes)).
+
+Fixpoint csn (decls : global_declarations) : list centry :=
+  match decls with
+  | [] => []
+  | (kn, InductiveDecl md) :: rest => let cs := csn rest in List.app (reg_allA noalt (Some phi) rest cs kn md (blk_sort md) md.(ind_npars) 0) cs
+  | _ :: rest => csn rest
+  end.
+Fixpoint findt (n : string) (decls : global_declarations) : option (kername * mutual_inductive_body * global_declarations) :=
+  match decls with [] => None | (kn, InductiveDecl md) :: rest => if String.eqb kn.2 n then Some (kn, md, rest) else findt n rest | _ :: rest => findt n rest end.
+Definition flds kn md : list term :=
+  flat_map (fun idecl => flat_map (fun cdecl => mapi (fun i d => bpar (ptyq kn md) i d.(decl_type)) (zt cdecl))
+    idecl.(ind_ctors)) md.(ind_bodies).
+Definition tf (kn : kername) (md : mutual_inductive_body) rest cs : term -> bool :=
+  let s0 := blk_sort md in let φ := clos_cs phi s0 in
+  tfield_okb kn md cs s0 φ (bf_of rest) (fun c => cst_find c rest) rest (tyf0 kn md cs s0 φ (bf_of rest) (fun c => cst_find c rest) rest).
+Definition grp (b : bool) : nat * bool :=
+  match findt "convSpec0" tyenv with
+  | Some (kn, md0, rest) => let cs := csn rest in let md := vmd kn 2 md0 in
+      let F0 := flds kn md0 in
+      let l := filter (fun t => if existsb (fun u => @eqb term _ t u) F0 then b else negb b) (flds kn md) in
+      (#|l|, forallb (tf kn md rest cs) l)
+  | None => (0, false) end.
+Definition base : nat := match findt "convSpec0" tyenv with Some (_, _, rest) => List.length (csn rest) | None => 0 end.
+Definition cnt : nat * nat := match findt "convSpec0" tyenv with Some (kn, md0, rest) => (#|flds kn md0|, #|flds kn (vmd kn 2 md0)|) | None => (0,0) end.
+Time Definition trip := Eval vm_compute in match findt "convSpec0" tyenv with Some x => x | None => (TypingAcceptanceDefs.kn, TypingAcceptanceDefs.md, []) end.
+Time Definition kn0 := Eval vm_compute in trip.1.1.
+Time Definition md0 := Eval vm_compute in trip.1.2.
+Time Definition rest0 := Eval vm_compute in trip.2.
+Time Definition cs0 := Eval vm_compute in csn rest0.
+Time Definition vmd0 := Eval vm_compute in vmd kn0 2 md0.
+Time Definition F0 := Eval vm_compute in flds kn0 md0.
+Time Definition vfl := Eval vm_compute in filter (fun t => negb (existsb (fun u => @eqb term _ t u) F0)) (flds kn0 vmd0).
+Time Definition s00 := Eval vm_compute in blk_sort md0.
+Time Eval vm_compute in #|vfl|.
+Time Eval vm_compute in UnivConstraintSet.cardinal (clos_cs phi s00).
+Time Eval vm_compute in match s00 with sType u0 => LevelSet.cardinal (upset (clos_cs phi s00) u0) | _ => 0 end.
+Time Eval vm_compute in UnivConstraintSet.cardinal phi.
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 0 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 1 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 2 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 3 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 4 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 5 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 6 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 7 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 8 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 9 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 10 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 11 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 12 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 13 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 14 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 15 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 16 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 17 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 18 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 19 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 20 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 21 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 22 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 23 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 24 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 25 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 26 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 27 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 28 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 29 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 30 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 31 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 32 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 33 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 34 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 35 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 36 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 37 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 38 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 39 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 40 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 41 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 42 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 43 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 44 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 45 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 46 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 47 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 48 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 49 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 50 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 51 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 52 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 53 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 54 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 55 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 56 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 57 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 58 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 59 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 60 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 61 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 62 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 63 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 64 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 65 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 66 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 67 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 68 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 69 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 70 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 71 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 72 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 73 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 74 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 75 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 76 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 77 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 78 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 79 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 80 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 81 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 82 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 83 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 84 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 85 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 86 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 87 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 88 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 89 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 90 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 91 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 92 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 93 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 94 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 95 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 96 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 97 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 98 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 99 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 100 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 101 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 102 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 103 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 104 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 105 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 106 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 107 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 108 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 109 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 110 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 111 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 112 vfl (tRel 0)).
+Time Eval vm_compute in tf kn0 vmd0 rest0 cs0 (nth 113 vfl (tRel 0)).
+End TyMeas.

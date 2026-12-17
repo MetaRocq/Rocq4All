@@ -1,0 +1,2 @@
+Finished transaction in 1146.519 secs (1144.822u,1.661s) (successful)
+timeout 3600 rocq c ${=FL} -Q tests-long "" tests-long/TypingEnvModel.v  1154.20s user 3.09s system 99% cpu 19:17.33 total

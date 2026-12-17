@@ -250,3 +250,34 @@ Proof.
   intro H. rewrite <- TemplateSyntaxSummary.syntax_summary_exact.
   unfold TemplateSyntaxSummary.summary_check. now rewrite H.
 Qed.
+
+Lemma outside_name_lookup_exact (ctx : K.context) name :
+  outer_lookup (Nat.eqb 0) Nat.pred ctx name = K.lookup ctx name.
+Proof. apply outer_lookup_exact. Qed.
+
+From MetaRocq.Utils Require bytestring.
+From Stdlib Require Import Lia.
+Module BS := bytestring.String.
+
+(** The comparator is required to agree with the represented bytes only
+    where both are present. No offset past the shorter slice is accessed. *)
+Lemma slice_prefix_exact a b same :
+  (forall j x y, nth_error (BS.print a) j = Some x ->
+                 nth_error (BS.print b) j = Some y ->
+                 same j = Byte.eqb x y) ->
+  slice_prefix same (length (BS.print a)) (length (BS.print b)) =
+    BS.prefix a b.
+Proof.
+  revert b same. induction a as [|x a IH]; intros [|y b] same H; try reflexivity.
+  apply Bool.eq_true_iff_eq. rewrite slice_prefix_spec. simpl.
+  specialize (IH b (fun j => same (S j)) (fun j => H (S j))).
+  rewrite <- IH. rewrite <- Bool.andb_lazy_alt, Bool.andb_true_iff, slice_prefix_spec.
+  specialize (H 0 x y eq_refl eq_refl).
+  split.
+  - intros [L E]. repeat split; try lia.
+    + rewrite <- H. apply E. lia.
+    + intros j Hj. apply E. lia.
+  - intros [E [L F]]. split; [lia | intros [|j] Hj].
+    + now rewrite H.
+    + apply F. lia.
+Qed.

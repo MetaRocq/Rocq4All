@@ -60,6 +60,31 @@ Section BlockOn.
     intros w j args x hw h. exact (block_lfp_closed_at w j args x (lfp_wit_intro w G hw hmG) h).
   Qed.
 
+  (** Run 293: induction on the least fixed point at one valuation. The
+      step sees the family below as the fixed point restricted to the
+      predicate, so fields nested through a container are covered. *)
+  Lemma block_lfp_ind_on w (P : nat -> list ZFSet -> ZFSet -> SProp) : G w ->
+    (forall j a x,
+       blockΨ (fun w1 j1 a1 x1 => block_lfp w1 j1 a1 x1 ∧ (vagree w1 w -> P j1 a1 x1)) w j a x ->
+       P j a x) ->
+    forall j a x, block_lfp w j a x -> P j a x.
+  Proof.
+    intros hGw hstep.
+    pose (R := fun w1 j1 a1 x1 => block_lfp w1 j1 a1 x1 ∧ (vagree w1 w -> P j1 a1 x1)).
+    assert (hRi : vfam_inv R).
+    { intros w1 w2 h12 j1 a1 x1 [h1 h2]. split; [exact (block_lfp_inv g0 kn mdecl w1 w2 h12 j1 a1 x1 h1)|].
+      intros h2w. apply h2. destruct h12 as [e1 e2], h2w as [e3 e4].
+      split; intros; [now rw e1 e3|now rw e2 e4]. }
+    assert (hRl : vfam_le_on G R block_lfp) by (intros w1 j1 a1 x1 _ h; exact (fstS h)).
+    assert (hRc : vfam_le_on G (blockΨ R) R).
+    { intros w1 j1 a1 x1 gw1 h. split.
+      - apply (block_lfp_closed_on w1 j1 a1 x1 gw1).
+        exact (blockΨ_mono_on R _ hRl (fun _ _ _ _ _ y => y) w1 j1 a1 x1 gw1 h).
+      - intros hw. exact (hstep j1 a1 x1 (blockΨ_inv g0 kn mdecl hg0 R hRi w1 w hw j1 a1 x1 h)). }
+    intros j a x hx.
+    exact (sndS (block_lfp_least_le_on R hRi hRc hRl w j a x hGw hx) (conj (fun _ => eq_refl) (fun _ => eq_refl))).
+  Qed.
+
   Lemma fib_lfp_on w j idecl args : G w ->
     nth_error mdecl.(ind_bodies) j = Some idecl -> mdecl.(ind_npars) <= #|args| ->
     tsat (gV block_lfp) w (ptel mdecl) junk (firstn mdecl.(ind_npars) args) ->

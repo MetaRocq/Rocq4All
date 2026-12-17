@@ -301,6 +301,8 @@ def build_probe(directory, *, probe_source=PROBE, probe_main=MAIN):
         ("Syntax_sharing", ["syntax_sharing.ml"]),
         ("Whnf_memo", ["syntax_sharing.ml", "whnf_memo.ml"]),
         ("Oracle_memo", ["syntax_sharing.ml", "whnf_memo.ml", "oracle_memo.ml"]),
+        ("Oracle_registration_memo", ["syntax_sharing.ml", "whnf_memo.ml",
+                                      "oracle_memo.ml", "oracle_registration_memo.ml"]),
         ("Argument_memo", ["syntax_sharing.ml", "whnf_memo.ml", "argument_memo.ml"]),
         ("Lean_name_key_cache", ["lean_name_key_cache.ml", "lean_name_key_cache.mli"]),
         ("Numeral_candidate_cache", ["numeral_candidate_cache.ml", "numeral_candidate_cache.mli"]),
@@ -311,7 +313,8 @@ def build_probe(directory, *, probe_source=PROBE, probe_main=MAIN):
         shutil.copyfile(ROOT / "pipeline" / name, extracted / name)
     # The replay runtimes call the extracted replay policy, which the pipeline
     # build writes next to its other extractions rather than in this probe.
-    if any("Ln_replay_policy." in (extracted / name).read_text() for name in runtime):
+    if "Ln_replay_policy." in extracted_text or any(
+            "Ln_replay_policy." in (extracted / name).read_text() for name in runtime):
         for name in ["ln_replay_policy.ml", "ln_replay_policy.mli"]:
             shutil.copyfile(ROOT / "pipeline" / "extracted_recent" / name, extracted / name)
     (extracted / "main.ml").write_text(probe_main)

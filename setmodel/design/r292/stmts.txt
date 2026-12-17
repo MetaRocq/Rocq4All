@@ -1,0 +1,184 @@
+Run 292, statement diff vs base 58faa371f.
+Changed existing statements: none. No existing file edited except _RocqProject.in / _RocqTests.in (new lines) and tools/check-build-coverage.py (one EXTERNAL line).
+Protected files (ModelNestedEnv.v, NestedEnvConsistency.v, ModelNestedEnvTests.v), Consistency.v, ConsistencyDirect.v, NestedDirectConsistency.v, ModelNestedShapeC.v: not edited.
+
+== Added, theories/Mutual/Instance/NestedGuardDirect.v (Module NestedGuardDirectCore Z C; includes NestedDirectConsistencyCore Z C) ==
+Definition is_definition (decl : kername * global_decl) : Prop :=
+  match decl.2 with
+  | ConstantDecl cb => match cb.(cst_body) with Some _ => True | None => False end
+  | InductiveDecl _ => False
+  end.
+
+(** The environment of universes [univs] and no declaration is well formed. *)
+Lemma wf_univs {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} univs retro :
+  on_global_univs univs -> wf (mk_global_env univs [] retro).
+
+Definition guard_solutions_at {cf : checker_flags} (other : GuardChecker) : Type :=
+  forall (Σ : global_env) φ, env_model Σ -> on_global_univs Σ.(universes) ->
+    guard_solutions (Σ, φ) (genv_of Σ.(declarations)) other.
+
+(** The base guard has them ([structural_solution] through [GuardShape]). *)
+Lemma shape_guard_solutions_at {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} :
+  guard_solutions_at gc.
+
+Lemma definition_step {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} (other : GuardChecker)
+    univs retro rest kn cb body :
+  on_global_univs univs ->
+  (forall Σ Γ defs, @cofix_guard other Σ Γ defs -> False) ->
+  guard_solutions_at other ->
+  env_model (mk_global_env univs rest retro) ->
+  fresh_global kn rest ->
+  on_udecl univs cb.(cst_universes) ->
+  on_constant_decl (lift_typing (@typing cf other)) (mk_global_env univs rest retro, cb.(cst_universes)) kn cb ->
+  cb.(cst_body) = Some body ->
+  env_model (mk_global_env univs ((kn, ConstantDecl cb) :: rest) retro).
+
+Theorem env_model_wf_nestedc_guard (other : GuardChecker) {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape}
+    (P : global_declarations -> term -> Prop) univs retro top bottom :
+  retro = Retroknowledge.empty ->
+  (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
+     (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T) ->
+  on_global_univs univs ->
+  on_global_decls (lift_typing typing) univs retro bottom ->
+  cont_okbA (valtC (snd univs)) (Some (snd univs)) bottom -> nested_env_okcb (snd univs) bottom ->
+  axioms_ok P bottom ->
+  Forall is_definition top ->
+  on_global_decls (lift_typing (@typing cf other)) univs retro (top ++ bottom) ->
+  (forall Σ Γ defs, @cofix_guard other Σ Γ defs -> False) ->
+  guard_solutions_at other ->
+  env_model (mk_global_env univs (top ++ bottom) retro).
+
+== Added, theories/Guard/NestedListGuard.v (Module NestedListGuard) ==
+Lemma list_nested_guardb_spec b Σ Γ mfix :
+  @guard list_nested_guard b Σ Γ mfix <-> list_nested_guardb b Σ mfix = true.
+
+Lemma list_nested_rejects_cofix Σ Γ mfix : @cofix_guard list_nested_guard Σ Γ mfix -> False.
+
+Lemma list_nested_obligations Σ mfix :
+  nested_listb Σ.1 mfix = false ->
+  @guard_obligations list_nested_guard Σ mfix = FixShape.fix_obligation_list Σ.1 mfix.
+
+Definition list_nested_guard : GuardChecker :=
+  {| guard := fun b Σ Γ mfix =>
+       match b with
+       | Fix => @guard structural_guard_checker Fix Σ Γ mfix \/ nested_listb Σ.1 mfix = true
+       | CoFix => False
+       end;
+     guard_obligations := fun Σ mfix =>
+       if nested_listb Σ.1 mfix then [] else FixShape.fix_obligation_list Σ.1 mfix |}.
+(also: calls_only, list_shapedb, pred_noccur, inner_okb, branch_okb, outer_okb, nested_listb, list_nested_guardb)
+
+== Added, theories/Mutual/Instance/NestedListGuardDirect.v (Module NestedListGuardDirectCore Z C; public Module NestedListGuardDirect Z) ==
+Definition nested_list_semantics {cf : checker_flags} : Type :=
+  forall (Σ : global_env) φ, env_model Σ -> on_global_univs Σ.(universes) ->
+  forall Γ mfix, nested_listb Σ mfix = true ->
+    @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ mfix ->
+    Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
+      sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
+      exS (list ZFSet) (uniqueS (fix_sol #|mfix|
+        (fix_tys (genv_of Σ.(declarations)) v γ mfix) (fix_bods (genv_of Σ.(declarations)) v γ mfix)))).
+Theorem list_nested_solutions {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} :
+  nested_list_semantics -> guard_solutions_at list_nested_guard.
+
+Theorem env_model_list_nested {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape}
+    (P : global_declarations -> term -> Prop) univs retro top bottom :
+  nested_list_semantics ->
+  retro = Retroknowledge.empty ->
+  (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
+     (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T) ->
+  on_global_univs univs ->
+  on_global_decls (lift_typing typing) univs retro bottom ->
+  cont_okbA (valtC (snd univs)) (Some (snd univs)) bottom -> nested_env_okcb (snd univs) bottom ->
+  axioms_ok P bottom ->
+  Forall is_definition top ->
+  on_global_decls (lift_typing (@typing cf list_nested_guard)) univs retro (top ++ bottom) ->
+  env_model (mk_global_env univs (top ++ bottom) retro).
+
+Theorem direct_model_guard {cf : checker_flags} (Σ : global_env_ext) top bottom :
+  nested_list_semantics (cf:=cf) ->
+  Σ.1.(retroknowledge) = Retroknowledge.empty ->
+  Σ.1.(declarations) = top ++ bottom ->
+  @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker
+    (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  axiom_free (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  direct_okb (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) = true ->
+  Forall is_definition top ->
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf list_nested_guard Σ ->
+  env_model Σ.1.
+
+Theorem direct_consistency_guard_gen {cf : checker_flags} (Σ : global_env_ext) top bottom na s t :
+  nested_list_semantics (cf:=cf) ->
+  Σ.1.(retroknowledge) = Retroknowledge.empty ->
+  Σ.1.(declarations) = top ++ bottom ->
+  @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker
+    (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  axiom_free (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  direct_okb (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) = true ->
+  Forall is_definition top ->
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf list_nested_guard Σ ->
+  Sort.is_propositional s = true ->
+  @typing cf list_nested_guard Σ [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
+
+Theorem direct_empty_inductive_guard {cf : checker_flags} (Σ : global_env_ext) top bottom ind u args t mdecl idecl :
+  nested_list_semantics (cf:=cf) ->
+  Σ.1.(retroknowledge) = Retroknowledge.empty ->
+  Σ.1.(declarations) = top ++ bottom ->
+  @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker
+    (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  axiom_free (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  direct_okb (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) = true ->
+  Forall is_definition top ->
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf list_nested_guard Σ ->
+  declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
+  @typing cf list_nested_guard Σ [] t (tInd ind u args) -> False.
+
+Module NestedListGuardDirect (Z : IZFU).
+Module ZC := NoChoice Z.
+Module Import N := NestedListGuardDirectCore Z ZC.
+
+Definition direct_sprop_consistency_guard Σ top bottom na t hsem hretro hdecls hbot haf hok hdef hwf ht :=
+  @direct_consistency_guard_gen sprop_checker_flags Σ top bottom na sSProp t hsem hretro hdecls hbot haf hok hdef hwf eq_refl ht.
+Definition direct_prop_consistency_guard Σ top bottom na t hsem hretro hdecls hbot haf hok hdef hwf ht :=
+  @direct_consistency_guard_gen prop_checker_flags Σ top bottom na sProp t hsem hretro hdecls hbot haf hok hdef hwf eq_refl ht.
+Definition direct_empty_inductive_guard {cf : checker_flags} Σ top bottom ind u args t mdecl idecl :=
+  @N.direct_empty_inductive_guard cf Σ top bottom ind u args t mdecl idecl.
+End NestedListGuardDirect.
+== Added, tests/Guard/RoseSizeGuardTests.v ==
+Lemma nl_env_eq : nl_env = List.app (firstn 1 (from_name "nat" el_rest_b)) (firstn 1 (from_name "list" el_rest_b)).
+
+Lemma size_nested : nested_listb rsΣ [size_def] = true.
+
+Lemma size_not_structural : GuardDef.structural_guard Fix rsΣ [size_def] = false.
+
+Lemma size_guard Γ : @guard list_nested_guard Fix rsΣe Γ [size_def].
+
+Lemma size_obligations : @guard_obligations list_nested_guard rsΣe [size_def] = [].
+
+Lemma add_not_nested : nested_listb rsΣ [add_def] = false.
+
+Lemma add_guard Γ : @guard list_nested_guard Fix rsΣe Γ [add_def].
+
+Lemma rs_axiom_free : axiom_free rs_bottom.
+
+Lemma rs_direct_okb : direct_okb rs_bottom = true.
+
+Lemma rs_top_definitions : Forall is_definition top.
+
+Theorem rose_size_model {cf : checker_flags} :
+  nested_list_semantics (cf:=cf) ->
+  @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker rs_bottom ->
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf list_nested_guard rsΣe ->
+  env_model rsΣ.
+
+Theorem rose_size_consistency {cf : checker_flags} na s t :
+  nested_list_semantics (cf:=cf) ->
+  @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker rs_bottom ->
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf list_nested_guard rsΣe ->
+  Sort.is_propositional s = true ->
+  @typing cf list_nested_guard rsΣe [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
+

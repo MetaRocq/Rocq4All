@@ -1,0 +1,15 @@
+     = (true, true, 29,
+        [("convSpec0", 2); ("conv_prims", 0); ("All3", 3);
+         ("conv_ctx_inst", 0); ("All_local_env", 0);
+         ("primitive_typing_hyps", 1); ("All", 1); (
+         "All_def_body_c", 0); ("All_def_type_c", 0); (
+         "All2i", 2); ("case_side_conditions", 1); (
+         "All2", 2); ("ctx_inst", 0); ("All_local_env_c", 0);
+         ("prim_model", 0); ("array_model", 0); ("sigT", 1); (
+         "def", 0); ("def", 1); ("branch", 0); ("predicate", 0);
+         ("context_decl", 0); ("context_decl", 1); (
+         "option", 0); ("binder_annot", 0); ("t_", 0); (
+         "list", 0); ("prod", 0); ("prod", 1)])
+     : ((bool × bool) × nat) × list (ident × nat)
+Finished transaction in 509.131 secs (503.93u,5.136s) (successful)
+timeout ${2:-900} rocq c $FL -R tests-long "" tests-long/R290$1.v  513.25s user 6.67s system 99% cpu 8:39.98 total

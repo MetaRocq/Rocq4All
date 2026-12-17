@@ -29,6 +29,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp PCUICGuardSpecification.
 From MetaRocq.SafeChecker Require Import PCUICStructuralGuardCorrect.
+From MetaRocq.SetModel Require NestedRecArgsIndependent.
 From MetaRocq.SetModel Require Import SupportedDec SupportedNestedSpec
  NestedMutualSyntax NestedMutualDeclarations NestedMutualChecking
  ModelNestedBlockRealization SetTheory ModelNestedMutualRealization NestedStagedTyping.
@@ -236,7 +237,7 @@ Theorem nested_compiled_target_supported :
  nested_mvp_itargetb target universes params originals copies = true ->
  supported_decl target md /\ plain_decl target md.
 Proof.
- intros pvalid cvalid mvp. split; [|split; [split|]].
+ intros pvalid cvalid mvp. split; [|split].
  - right; right. apply nested_block_bodies_forall. intros b view found.
    destruct (nested_mvp_ibody_weak _ _ _ _ _ _ _ mvp found) as [_ [sort ctors]].
    split; [exact sort|]. apply Forall_forall. intros cd hcd. cbn in hcd.
@@ -251,9 +252,6 @@ Proof.
    apply in_map_iff in hcd. destruct hcd as [c [<- hc]]. cbn.
    apply In_nth_error in hc. destruct hc as [k hk].
    apply Forall_rev_intro. exact (nested_constructor_fields_plain _ _ _ _ _ _ (cvalid b view k c found hk)).
- - apply nested_block_bodies_forall. intros b view found.
-   destruct (nested_mvp_ibody_weak _ _ _ _ _ _ _ mvp found) as [_ [sort _]].
-   cbn. intro e. rw e in sort. discriminate.
 Qed.
 
 Theorem nested_compiled_target_supportedb :
@@ -331,11 +329,59 @@ Proof.
  intros pvalid bodies. exact (nested_compiled_target_supported pvalid (nested_body_checks_valid Σ bodies)).
 Qed.
 
+(** The indexed MVP target has only informative bodies, hence uniform sorts. *)
+Lemma nested_mvp_itargetb_sorts_uniform :
+ nested_mvp_itargetb target universes params originals copies = true ->
+ nested_views_sorts_uniform (originals ++ copies) = true.
+Proof.
+ intro mvp. apply nested_views_sorts_uniform_informative. apply forallb_forall. intros view member.
+ have h := proj1 (forallb_forall _ _) mvp view member.
+ unfold nested_mvp_orig_bodyb in h. apply andb_true_iff in h. exact (proj1 h).
+Qed.
+
+(** The kernel rule on recursive arguments, from the per-constructor checks of
+    the target: assumption fields and [rec_args_ok]. *)
+Lemma nested_declaration_block_rec_args :
+ (forall view c, In view (originals ++ copies) -> In c view.(nbv_constructors) ->
+   forallb is_assumption (nested_constructor_fields target
+     (Instance.of_level_instance (abstract_instance universes)) #|originals| c.2) = true /\
+   rec_args_ok target [] (nested_constructor_fields target
+     (Instance.of_level_instance (abstract_instance universes)) #|originals| c.2) = true) ->
+ ind_rec_args_independent target md = true.
+Proof.
+ intro checks. apply ind_rec_args_independent_spec. intros idecl cdecl hi hc.
+ apply In_nth_error in hi as [i hi].
+ change (nth_error (mapi (nested_declaration_body target (Instance.of_level_instance (abstract_instance universes))
+   #|originals| params) (originals ++ copies)) i = Some idecl) in hi.
+ rw nth_error_mapi in hi.
+ destruct (nth_error (originals ++ copies) i) as [view|] eqn:found; [|discriminate].
+ injection hi as <-. cbn in hc. apply in_map_iff in hc as [c [<- hc]]. cbn.
+ destruct (checks view c (nth_error_In _ _ found) hc) as [ha hr].
+ apply NestedRecArgsIndependent.rec_args_ok_independent.
+ - rw rev_involutive. exact hr.
+ - apply forallb_forall. intros d hd. apply in_rev in hd.
+   have hx := proj1 (forallb_forall _ _) ha d hd. unfold is_assumption in hx.
+   destruct (decl_body d); [discriminate|reflexivity].
+Qed.
+
+Lemma nested_mvp_itargetb_rec_args :
+ nested_mvp_itargetb target universes params originals copies = true ->
+ ind_rec_args_independent target md = true.
+Proof.
+ intro mvp. apply nested_declaration_block_rec_args. intros view c member hc.
+ have h := proj1 (forallb_forall _ _) mvp view member.
+ unfold nested_mvp_orig_bodyb in h. apply andb_true_iff in h. destruct h as [_ h].
+ have hc' := proj1 (forallb_forall _ _) h c hc.
+ unfold nested_mvp_orig_constructorb in hc'. apply andb_true_iff in hc'. exact hc'.
+Qed.
+
 Theorem nested_compiled_target_on_inductive Σ :
  nested_binders_valid source target [] params ->
  nested_binders_typed Σ [] params ->
  nested_binders_typed (arities_env Σ target md) [] params ->
  Alli (nested_body_check Σ source target md #|originals| params) 0 (originals ++ copies) ->
+ nested_views_sorts_uniform (originals ++ copies) = true ->
+ ind_rec_args_independent target md = true ->
  on_inductive (lift_typing typing) Σ target md.
 Proof. exact (nested_declaration_block_checked Σ source target universes params originals copies). Qed.
 
@@ -360,8 +406,12 @@ Proof.
  intros base Σ md wellformed fresh universes_wf valid typed staged bodies mvp.
  split; [|split; [|split]].
  - exact (nested_declaration_environment_checked univs retro rest source target universes params originals copies
-     wellformed fresh universes_wf valid typed staged bodies).
- - exact (nested_compiled_target_on_inductive source target universes params originals copies Σ valid typed staged bodies).
+     wellformed fresh universes_wf valid typed staged bodies
+     (nested_mvp_itargetb_sorts_uniform target universes params originals copies mvp)
+     (nested_mvp_itargetb_rec_args target universes params originals copies mvp)).
+ - exact (nested_compiled_target_on_inductive source target universes params originals copies Σ valid typed staged bodies
+     (nested_mvp_itargetb_sorts_uniform target universes params originals copies mvp)
+     (nested_mvp_itargetb_rec_args target universes params originals copies mvp)).
  - exact (nested_compiled_target_checked_supported source target universes params originals copies Σ valid bodies mvp).
  - intro sel. exact (nested_compiled_target_iblock_shape target universes params originals copies sel mvp).
 Qed.
@@ -388,7 +438,8 @@ Proof.
  exact (nested_compiled_target_environment univs retro rest source target universes params originals copies
    wellformed fresh universes_wf valid typed
    (nested_staged_binders_typed univs retro rest source target universes params originals copies
-      wellformed fresh universes_wf typed bodies) bodies mvp).
+      wellformed fresh universes_wf typed bodies
+      (nested_mvp_itargetb_sorts_uniform target universes params originals copies mvp)) bodies mvp).
 Qed.
 
 (** ** M3 (a)+(b) in the set model: a checked MVP target extends a modeled
@@ -415,7 +466,9 @@ Proof.
  destruct (nested_compiled_target_supportedb source target universes params originals copies valid
    (nested_body_checks_valid source target universes params originals copies Σ bodies) mvp) as [s p].
  exact (nested_declaration_model univs retro rest source target universes params originals copies
-   wellformed model fresh universes_wf valid typed staged bodies s p).
+   wellformed model fresh universes_wf valid typed staged bodies
+   (nested_mvp_itargetb_sorts_uniform target universes params originals copies mvp)
+   (nested_mvp_itargetb_rec_args target universes params originals copies mvp) s p).
 Qed.
 
 Theorem nested_compiled_target_model_unstaged {cf : checker_flags}
@@ -436,6 +489,7 @@ Proof.
    wellformed model fresh universes_wf valid typed
    (nested_staged_binders_typed (gcc := structural_guard_checker_correct)
       univs retro rest source target universes params originals copies
-      wellformed fresh universes_wf typed bodies) bodies mvp).
+      wellformed fresh universes_wf typed bodies
+      (nested_mvp_itargetb_sorts_uniform target universes params originals copies mvp)) bodies mvp).
 Qed.
 End NestedSupportedTargetModel.

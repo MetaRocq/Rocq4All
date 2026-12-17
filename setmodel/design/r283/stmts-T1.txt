@@ -1,0 +1,30 @@
+# run 283 T1 statement changes (ModelNestedAuto.v, Section Block; all new, no existing public statement changed)
+# dargb gained a dargFr disjunct; dargF_sound now proved via dargF_core
+Fixpoint fpinb (o k : nat) (t : term) {struct t} : bool :=
+
+Fixpoint fpo (k : nat) (t : term) {struct t} : option nat :=
+
+Definition dargFr (D a : term) : bool :=
+
+Definition dargb (D a : term) : bool :=
+
+Lemma dargF_core w (hw : G w) X D a : AC.TSp (lvl w s0) X ->
+  dpig lamify (fun s => lvl_leqcb2 φ s0 s) (blkapp blkF dfreeb) dfreeb D a ->
+  Qop g0 kn mdecl w X (fun _ => ∅) a ∈ Qop g0 kn mdecl w X (fun _ => ∅) D.
+
+Lemma sep_in_eqS B S S' : S ≡ S' -> { x ϵ B ∣ x ∈ S } ≡ { x ϵ B ∣ x ∈ S' }.
+
+Lemma map_eqS_fb (p : term -> bool) (f f' : term -> ZFSet) l :
+  All (fun t => Box (p t -> f t ≡ f' t)) l -> forallb p l -> map f l ≡ map f' l.
+
+Definition Xsh (v : ZFSet) (X : ZFSet -> ZFSet) : ZFSet -> ZFSet :=
+
+Lemma Xsh_TSp n v X : AC.TSp n X -> AC.TSp n (Xsh v X).
+
+Lemma fpin_sim_box w X v o t :
+  Box (forall k γ γ', fpinb o k t -> (forall m, m < k -> γ m ≡ γ' m) -> γ (k + o) ≡ v ->
+    Qop g0 kn mdecl w X γ t ≡ Qop g0 kn mdecl w (Xsh v X) γ' t).
+
+Lemma dargF_sound_rel w (hw : G w) X γ D a : AC.TSp (lvl w s0) X -> dargFr D a ->
+  Qop g0 kn mdecl w X γ a ∈ Qop g0 kn mdecl w X γ D.
+

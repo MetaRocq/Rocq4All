@@ -540,57 +540,202 @@ Example integer_sum_contexts_use_nested_validation :
   TemplateNatStagedContext.has_integer_sum [entry "[""Nat""]@0"] = false.
 Proof. repeat split; reflexivity. Qed.
 
-Example products_compare_before_real_quotient_lifts :
-  let carrier name := Ast.tInd (mkInd (MPfile [], name) 0) [] in
-  let mul A := Ast.tApp (Ast.tConst (MPfile [], "[""HMul"",""hMul""]@0") []) [A] in
-  let real := mul (carrier "[""Real""]@0") in
-  let pointwise := mul (Ast.tApp (Ast.tLambda label ty (carrier "[""Rat""]@0")) [ty]) in
-  N.real_product_pair real real = true /\
-  N.real_product_pair pointwise pointwise = true /\
-  N.real_product_pair real identity = false /\
-  N.real_product_pair (mul (carrier "[""Nat""]@0")) real = false.
+(** Shape alone schedules the optional comparison. Neither declaration
+    identity nor the spelling of a library identifier is an input. *)
+Example defer_on_structured_types :
+  let local t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let v := Ast.tRel 0 in
+  let family k := Ast.tInd (mkInd k 0) [] in
+  let apply h args := Ast.tApp h args in
+  let f := Ast.tConst global_key [] in
+  let a := apply f [v] in
+  let b := apply f [ty] in
+  let indexed k := apply (family k) [v; v; a; a] in
+  let renamed := (MPfile [], "unrelated") in
+  let plain := local (apply (family global_key) [v; v; a; ty]) in
+  N.indexed_application (indexed global_key) = true /\
+  N.indexed_application (indexed renamed) = true /\
+  N.structured_context [] [] = false /\
+  N.structured_context [] [plain] = false /\
+  N.structured_context [] [local (indexed renamed)] = true /\
+  N.defer_comparison [] [local (indexed global_key)] a b = true /\
+  N.defer_comparison [] [plain] a b = false.
 Proof. repeat split; reflexivity. Qed.
 
-Example expose_scalar_tower_tensor_projections :
-  let local_type t := TemplateBasicAst.mkdecl label None
-    (TemplateLNKernelReadback.encode (Ast.tApp t [ty])) in
-  let tower := local_type (Ast.tInd (mkInd (MPfile [], "[""IsScalarTower""]@0") 0) []) in
-  let tensor := local_type (Ast.tConst (MPfile [], "[""TensorProduct""]@0") []) in
-  N.defer_projection_context [tensor; tower] = true /\
-  N.defer_projection_context [tensor] = false /\
-  N.defer_projection_context [tower] = false.
+Example projection_context_uses_spines :
+  let local t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let v := Ast.tRel 0 in
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let f := Ast.tConst global_key [] in
+  let a := Ast.tApp f [v] in
+  let binary := local (Ast.tApp i [v; v]) in
+  let env result : Ast.Env.global_declarations :=
+    [(global_key, Ast.Env.ConstantDecl
+      {| Ast.Env.cst_type := Ast.tProd label ty (Ast.tProd label ty
+           (Ast.tProd label ty (Ast.tProd label ty (Ast.tSort result))));
+         Ast.Env.cst_body := None; Ast.Env.cst_universes := Monomorphic_ctx;
+         Ast.Env.cst_relevance := Relevant; Ast.Env.cst_quot := None;
+         Ast.Env.cst_height := 1; Ast.Env.cst_abbrev := false; Ast.Env.cst_opaque := false |})] in
+  let endpoints := [local (Ast.tApp f [i; v; v; v])] in
+  N.projection_context (env Sort.type0) endpoints = true /\
+  N.projection_context (env Sort.sProp) endpoints = false /\
+  N.projection_context [] endpoints = false /\
+  N.projection_context (env Sort.type0) [local (Ast.tApp f [a; v; v; v])] = false /\
+  N.projection_context (env Sort.type0) [local (Ast.tApp f [v; v; v; v])] = false /\
+  N.projection_context [] [local (Ast.tApp i [a; a; a])] = true /\
+  N.projection_context [] [local (Ast.tApp i [i; a; a])] = false /\
+  N.projection_context [] [binary] = false /\
+  N.projection_context [] [local v; binary] = false.
 Proof. repeat split; reflexivity. Qed.
 
-Example expose_trim_and_equalizer_projections :
-  let local_type t := TemplateBasicAst.mkdecl label None
-    (TemplateLNKernelReadback.encode t) in
-  let ind name := Ast.tApp (Ast.tInd (mkInd (MPfile [], name) 0) []) [ty] in
-  let app name x := Ast.tApp (Ast.tConst (MPfile [], name) []) [x] in
-  let measurable := local_type (app "[""Measurable""]@0" ty) in
-  let smaller := local_type (app "[""LE"",""le""]@0" (ind "[""MeasurableSpace""]@0")) in
-  let hom := local_type (ind "[""NormedAddGroupHom""]@0") in
-  let action := local_type (ind "[""MulSemiringAction""]@0") in
-  N.defer_projection_context [action] = true /\
-  N.defer_projection_context [measurable; smaller] = true /\
-  N.defer_projection_context [hom] = true /\
-  N.defer_projection_context [measurable] = false /\
-  N.defer_projection_context [smaller] = false.
+Example projection_context_checks_instance_carrier :
+  let local t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let x := Ast.tRel 1 in
+  let instance := local (Ast.tApp i [x]) in
+  let family arg := local (Ast.tApp i [arg; Ast.tRel 3]) in
+  let tail := [local (Ast.tRel 2); instance; local ty; local ty] in
+  let field t : Ast.Env.projection_body :=
+    {| Ast.Env.proj_name := "field"; Ast.Env.proj_relevance := Relevant;
+       Ast.Env.proj_type := t |} in
+  let env fields : Ast.Env.global_declarations :=
+    [(global_key, Ast.Env.InductiveDecl
+      {| Ast.Env.ind_finite := Finite;
+         Ast.Env.ind_npars := 2; Ast.Env.ind_npars_rec := 2;
+         Ast.Env.ind_params := [Ast.Env.vass label ty; Ast.Env.vass label ty];
+         Ast.Env.ind_bodies :=
+           [{| Ast.Env.ind_name := "bundle"; Ast.Env.ind_indices := [];
+               Ast.Env.ind_sort := Sort.type0; Ast.Env.ind_type := Ast.tProd label ty (Ast.tProd label ty ty);
+               Ast.Env.ind_kelim := IntoAny; Ast.Env.ind_ctors := [];
+               Ast.Env.ind_projs := fields; Ast.Env.ind_relevance := Relevant |}];
+         Ast.Env.ind_universes := Monomorphic_ctx; Ast.Env.ind_variance := None |})] in
+  let bundle := env [field ty; field x] in
+  let ctx := family x :: tail in
+  N.projection_context bundle ctx = true /\
+  N.projection_context (env [field x; field ty]) ctx = false /\
+  N.projection_context (env [field (Ast.tSort Sort.sProp)]) ctx = false /\
+  N.projection_context (env []) ctx = false /\
+  N.projection_context [] ctx = false /\
+  N.projects_carrier bundle (mkInd global_key 1) = false /\
+  N.projection_context bundle [family x; local x; instance; local ty; local ty] = false /\
+  N.projection_context bundle (family (Ast.tRel 2) :: tail) = false /\
+  N.instance_on tail 1 0 = false /\
+  N.instance_on tail 1 5 = false.
 Proof. repeat split; reflexivity. Qed.
 
-Example defer_products_and_membership_for_finite_families_of_maps :
-  let local_type name := TemplateBasicAst.mkdecl label None
-    (TemplateLNKernelReadback.encode
-      (Ast.tApp (Ast.tInd (mkInd (MPfile [], name) 0) []) [ty])) in
-  let linear := local_type "[""ContinuousLinearMap""]@0" in
-  let finite := local_type "[""Fintype""]@0" in
-  let app name := Ast.tApp (Ast.tConst (MPfile [], name) []) [ty] in
-  let mul := app "[""HMul"",""hMul""]@0" in
-  let mem := app "[""Membership"",""mem""]@0" in
-  N.finite_map_operation [linear; finite] mul = true /\
-  N.finite_map_operation [finite; linear] mem = true /\
-  N.finite_map_operation [linear] mem = false /\
-  N.finite_map_operation [finite] mul = false /\
-  N.finite_map_operation [linear; finite] (app "[""HAdd"",""hAdd""]@0") = false.
+Example compare_instances_across_carriers :
+  let local t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let v := Ast.tRel 1 in
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let f := Ast.tConst global_key [] in
+  let a := Ast.tApp f [v] in
+  let fixed := Ast.tApp i [i; v; f; a] in
+  let indexed := Ast.tApp i [v; v; a; a] in
+  let other := Ast.tApp (Ast.tConst (MPfile [], "other") []) [v] in
+  N.defer_comparison [] [local fixed] a (Ast.tApp f [a]) = true /\
+  N.defer_comparison [] [local fixed] a other = false /\
+  N.defer_comparison [] [local fixed] (Ast.tApp f [i]) a = false /\
+  N.fixed_carrier_application fixed = true /\
+  N.fixed_carrier_application indexed = false /\
+  N.structured_context [] [local fixed] = true /\
+  N.defer_comparison [] [local fixed] a v = true /\
+  N.defer_comparison [] [local indexed] a v = true /\
+  N.defer_comparison [] [local indexed; local fixed] a v = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example defer_only_shared_computed_indices :
+  let v := Ast.tRel 1 in
+  let k := Ast.tConst global_key [] in
+  let h := Ast.tConst (MPfile [], "another") [] in
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let a := Ast.tApp k [v] in
+  let b := Ast.tApp h [v; ty] in
+  let decl t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let family t := Ast.tApp i [a; t; v; v] in
+  let ctx := [decl (family b)] in
+  N.defer_comparison [] ctx a b = true /\
+  N.shared_index_application (family (Ast.tApp h [Ast.tRel 2; ty])) = false /\
+  N.shared_index_application (Ast.tApp i [a; b; v]) = false /\
+  N.shared_index_application (Ast.tApp i [v; b; v; v]) = false /\
+  N.defer_comparison [] ctx (Ast.tConstruct (mkInd global_key 0) 0 []) b = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example indexed_relation_checks_carrier_and_heads :
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let v := Ast.tRel 1 in
+  let k := Ast.tConst global_key [] in
+  let a := Ast.tApp k [v] in
+  let b := Ast.tApp k [ty] in
+  let other := Ast.tApp (Ast.tConst (MPfile [], "other") []) [v] in
+  let carrier := Ast.tApp i [v; Ast.tRel 2; a; b] in
+  let relation t u := Ast.tApp i [t; a; u] in
+  let decl t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  N.indexed_relation (relation carrier b) = true /\
+  N.indexed_relation (relation carrier other) = false /\
+  N.indexed_relation (relation v b) = false /\
+  N.indexed_relation (relation carrier v) = false /\
+  N.defer_comparison [] [decl (relation carrier b)] a b = true /\
+  N.defer_comparison [] [decl (relation carrier b)]
+    (Ast.tConstruct (mkInd global_key 0) 0 []) b = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example object_over_carrier_requires_matching_parameters :
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let k := Ast.tConst global_key [] in
+  let x := Ast.tRel 1 in
+  let y := Ast.tRel 2 in
+  let call t := Ast.tApp k [t] in
+  let local t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let object t := local (Ast.tApp k [t; call t]) in
+  let pred t n := Ast.tApp i [x; call t; Ast.tRel n] in
+  let tail := [local ty; local ty] in
+  let ctx := object x :: tail in
+  let family t := local (Ast.tApp i [x; t]) in
+  let indexed := local (Ast.tApp i [x; y; call x; call y]) in
+  let lam := Ast.tLambda label ty (Ast.tRel 0) in
+  N.object_over_carrier ctx (pred x 3) = true /\
+  N.object_over_carrier ctx (pred y 3) = false /\
+  N.object_over_carrier ctx (pred x 4) = false /\
+  N.object_over_carrier (object y :: tail) (pred x 3) = false /\
+  N.defer_comparison [] [family lam; indexed] x (call y) = true /\
+  N.lambda_parameters true (Ast.tApp i [lam; x; lam]) = true /\
+  N.lambda_parameters true (Ast.tApp i [lam; x]) = false /\
+  N.lambda_parameters false (Ast.tApp i [lam; x]) = true /\
+  N.lambda_parameters true (Ast.tApp k [lam; x; lam]) = false /\
+  N.defer_comparison [] [family lam; local (Ast.tApp i [i; x; k; call y])] x (call y) = false /\
+  N.defer_comparison [] [family x; indexed] x (call y) = true /\
+  N.defer_comparison [] (local (pred x 3) :: family lam :: indexed :: ctx) x (call y) = true.
+Proof. repeat split; reflexivity. Qed.
+
+Example constructor_result_precedes_instance_deferral :
+  let i := mkInd global_key 0 in
+  let v := Ast.tRel 1 in
+  let f := Ast.tConst global_key [] in
+  let call := Ast.tApp f [v] in
+  let result := Ast.tConstruct i 0 [] in
+  let local t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let family a := local (Ast.tApp (Ast.tInd i []) [a; v; call; call]) in
+  let fixed := local (Ast.tApp (Ast.tInd i []) [Ast.tInd i []; v; f; call]) in
+  N.defer_comparison [] [fixed] result call = false /\
+  N.defer_comparison [] [family v] result call = false /\
+  N.defer_comparison [] [fixed] (Ast.tApp result [v]) call = true /\
+  N.defer_comparison [] [fixed] result (Ast.tApp v [v]) = true /\
+  N.defer_comparison [] [fixed] call result = true.
+Proof. repeat split; reflexivity. Qed.
+
+Example projection_parameter_shape :
+  let i := mkInd global_key 0 in
+  let v := Ast.tRel 0 in
+  let parameter := Ast.tApp (Ast.tConst global_key []) [v] in
+  let project x := Ast.tProj (mkProjection i 1 0)
+     (Ast.tApp (Ast.tConstruct i 0 []) [x; v]) in
+  let indexed := TemplateBasicAst.mkdecl label None
+    (TemplateLNKernelReadback.encode (Ast.tApp (Ast.tInd i []) [v; v; parameter; parameter])) in
+  N.folded_parameter_projection (project parameter) = true /\
+  N.folded_parameter_projection (project v) = false /\
+  N.folded_parameter_projection parameter = false /\
+  N.defer_comparison [] [indexed] (project parameter) (project v) = false /\
+  N.defer_comparison [] [indexed] (project v) (project parameter) = true.
 Proof. repeat split; reflexivity. Qed.
 
 Example compare_matching_measure_restrictions :
@@ -599,6 +744,59 @@ Example compare_matching_measure_restrictions :
   H.folded_application (call ty) (call (Ast.tRel 0)) = true /\
   H.folded_application (call ty) ty = false /\
   H.folded_application ty (call ty) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example compare_higher_order_calls_before_expansion :
+  let op := Ast.tConst (MPfile [], "op") [] in
+  let body := Ast.tLambda label ty
+    (Ast.tApp op [ty; Ast.tLambda label ty (Ast.tRel 1)]) in
+  let env abbrev value : Ast.Env.global_declarations :=
+    [(global_key, Ast.Env.ConstantDecl
+       {| Ast.Env.cst_type := Ast.tProd label ty ty;
+          Ast.Env.cst_body := value;
+          Ast.Env.cst_universes := Monomorphic_ctx;
+          Ast.Env.cst_relevance := Relevant;
+          Ast.Env.cst_quot := None;
+          Ast.Env.cst_height := 1;
+          Ast.Env.cst_abbrev := abbrev; Ast.Env.cst_opaque := false |})] in
+  let call xs := Ast.tApp (Ast.tConst global_key []) xs in
+  let pair := H.higher_order_pair (env false (Some body)) in
+  pair (call [ty]) (call [Ast.tRel 0]) = true /\
+  pair (call [ty]) (Ast.tApp op [ty]) = false /\
+  pair (call [ty]) (call [ty; ty]) = false /\
+  pair (call [ty; ty]) (call [ty; Ast.tRel 0]) = false /\
+  pair (call [ty]) ty = false /\
+  H.higher_order_pair (env true (Some body)) (call [ty]) call_identity = false /\
+  H.higher_order_pair (env false None) (call [ty]) call_identity = false /\
+  H.higher_order_body [] body = false /\
+  H.higher_order_body [ty] identity = false /\
+  H.higher_order_body [] (Ast.tApp op [identity; ty]) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example schedule_congruence_for_binder_arguments :
+  let app xs := Ast.tApp (Ast.tConst global_key []) xs in
+  let carrier x := Ast.tProd label (Ast.tApp (Ast.tInd (mkInd global_key 0) []) [x]) ty in
+  let inst := app [ty] in
+  let left := carrier ty in
+  let right := carrier (Ast.tRel 0) in
+  let other := Ast.tLambda label ty ty in
+  H.function_carrier_pair (app [left; inst]) (app [right; inst]) = true /\
+  H.function_carrier_pair (app [left; inst]) (app [left; inst]) = false /\
+  H.function_carrier_pair (app [left; inst; ty]) (app [right; inst; ty]) = false /\
+  H.matching_binder_calls (app [inst; identity]) (app [inst; other]) = true /\
+  H.matching_binder_calls (app [inst; identity]) (app [inst; identity]) = false /\
+  H.matching_binder_calls (app [ty; identity]) (app [ty; other]) = false /\
+  H.matching_binder_calls (app [inst; identity]) (app [ty; inst; other]) = false /\
+  H.matching_binder_calls (app [inst; identity]) (app [inst; ty]) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example binder_congruence_checks_the_body :
+  let cmp := H.binder_congruence [] template_exact_universes 4 [] in
+  let beta := Ast.tApp identity [Ast.tApp identity [Ast.tRel 0]] in
+  cmp identity (Ast.tLambda label ty beta) = true /\
+  cmp identity (Ast.tLambda label ty ty) = false /\
+  H.binder_congruence [] template_exact_universes 0 []
+    identity (Ast.tLambda label ty beta) = false.
 Proof. repeat split; reflexivity. Qed.
 
 Example compare_series_bounds_before_unfolding :
@@ -813,97 +1011,6 @@ Example projection_probe_does_not_identify_distinct_fields :
   H.projection_compare [] template_exact_universes (fun _ _ => None) 4
     [local_type; local_type] (field 0) (field 1) = false.
 Proof. reflexivity. Qed.
-
-Example matrix_context_defers_instance_comparison :
-  let local_matrix name := TemplateBasicAst.mkdecl label None
-    (TemplateLNKernelReadback.encode
-      (Ast.tApp (Ast.tConst (MPfile [], name) []) [ty; ty; ty])) in
-  N.algebraic_context [local_matrix "[""Matrix""]@0"] = true /\
-  N.algebraic_context [local_matrix "[""Matrix"",""rank""]@0"] = false /\
-  N.algebraic_context [] = false.
-Proof. repeat split; reflexivity. Qed.
-
-Example algebraic_context_declines_instance_revalidation :
-  let local_class name := TemplateBasicAst.mkdecl label None
-    (TemplateLNKernelReadback.encode
-      (Ast.tApp (Ast.tInd (mkInd (MPfile [], name) 0) []) [ty])) in
-  let group := [local_class "[""NormedAddCommGroup""]@0"] in
-  let inner := Ast.tApp (Ast.tConst (MPfile [], "[""Inner"",""inner""]@0") []) [ty] in
-  let app name xs := Ast.tApp (Ast.tConst (MPfile [], name) []) xs in
-  let lt x := app "[""LT"",""lt""]@0" [ty; ty; x; ty] in
-  let val x := app "[""Subtype"",""val""]@0" [ty; ty; x] in
-  let norm x := val (app "[""NNNorm"",""nnNorm""]@0" [ty; ty; x]) in
-  let measure := local_class "[""MeasurableSpace""]@0" :: group in
-  N.defer_algebraic_comparison group (lt (norm ty)) (lt (norm call_identity)) = false /\
-  N.defer_algebraic_comparison group (norm ty) (norm call_identity) = false /\
-  N.defer_algebraic_comparison group (lt ty) (lt call_identity) = true /\
-  N.defer_algebraic_comparison group (val ty) (val call_identity) = true /\
-  N.defer_algebraic_comparison measure (lt ty) (lt call_identity) = false /\
-  N.defer_algebraic_comparison measure (val ty) (val call_identity) = true /\
-  N.defer_algebraic_comparison measure (lt ty) (val ty) = true /\
-  compare (norm ty) (norm call_identity) = false /\
-  let member name x := app "[""Membership"",""mem""]@0"
-    [ty; Ast.tApp (Ast.tInd (mkInd (MPfile [], name) 0) []) [ty]; ty; ty; x] in
-  let mem := member "[""Set""]@0" in
-  N.defer_algebraic_comparison measure (mem ty) (mem call_identity) = false /\
-  N.defer_algebraic_comparison group (mem ty) (mem call_identity) = true /\
-  N.defer_algebraic_comparison measure (mem ty) (member "[""List""]@0" ty) = true /\
-  compare (mem ty) (mem call_identity) = false /\
-  let bound name x := app "[""LE"",""le""]@0"
-    [Ast.tInd (mkInd (MPfile [], "[""Real""]@0") 0) []; ty;
-     app "[""Norm"",""norm""]@0" [app name [ty]; ty; x]; ty] in
-  let lp := bound "[""PiLp""]@0" ty in
-  let euclidean := bound "[""EuclideanSpace""]@0" call_identity in
-  let other := bound "[""Other""]@0" ty in
-  N.defer_algebraic_comparison group lp euclidean = false /\
-  N.defer_algebraic_comparison group euclidean lp = false /\
-  N.defer_algebraic_comparison group lp other = true /\
-  N.defer_algebraic_comparison group other other = true /\
-  compare lp euclidean = false /\
-  let bounds := app "[""upperBounds""]@0" [ty; ty; ty] in
-  N.comparison_depth (mem bounds) ty = 12 /\
-  N.comparison_depth ty (app "[""InfSet"",""sInf""]@0" [ty]) = 12 /\
-  N.comparison_depth (mem ty) ty = N.shortcut_same_head_depth /\
-  compare bounds ty = false /\
-  let sum name x := app "[""HAdd"",""hAdd""]@0" [app name [ty]; x] in
-  let add := sum "[""Polynomial""]@0" in
-  let count name := app "[""Multiset"",""card""]@0" [ty; app name [ty]] in
-  let roots := count "[""Polynomial"",""roots""]@0" in
-  let aroots := count "[""Polynomial"",""aroots""]@0" in
-  N.defer_algebraic_comparison group (add ty) (add call_identity) = false /\
-  N.defer_algebraic_comparison group (add ty) (sum "[""Other""]@0" ty) = true /\
-  N.defer_algebraic_comparison group roots aroots = false /\
-  N.defer_algebraic_comparison group aroots (count "[""Other""]@0") = true /\
-  N.defer_algebraic_comparison group roots (add ty) = true /\
-  compare roots aroots = false /\
-  compare (add ty) (add call_identity) = false /\
-  let integral x := app "[""MeasureTheory"",""integral""]@0" [ty; x] in
-  N.defer_algebraic_comparison group (integral ty) (integral call_identity) = false /\
-  N.defer_algebraic_comparison group (integral ty) ty = true /\
-  N.defer_algebraic_comparison group (integral ty) (app "[""intervalIntegral""]@0" [ty]) = true /\
-  compare (integral ty) (integral call_identity) = false /\
-  let finite x := app "[""MeasureTheory"",""HasFiniteIntegral""]@0" [ty; x] in
-  N.defer_algebraic_comparison group (finite ty) (finite call_identity) = false /\
-  N.defer_algebraic_comparison group (integral ty) (finite ty) = true /\
-  N.defer_algebraic_comparison group (finite ty) (integral ty) = true /\
-  compare (finite ty) (finite call_identity) = false /\
-  let product name x := Ast.tApp (Ast.tConst (MPfile [], "[""HMul"",""hMul""]@0") [])
-    [Ast.tInd (mkInd (MPfile [], name) 0) []; x] in
-  let mul := product "[""Complex""]@0" in
-  N.defer_algebraic_comparison group (mul ty) (mul call_identity) = false /\
-  N.defer_algebraic_comparison group (mul ty) (product "[""Real""]@0" ty) = true /\
-  N.defer_algebraic_comparison group call_identity (mul ty) = true /\
-  compare (mul ty) (mul call_identity) = false /\
-  N.defer_algebraic_comparison [local_class "[""Algebra""]@0"] call_identity ty = true /\
-  N.defer_algebraic_comparison [local_class "[""RCLike""]@0"] call_identity ty = true /\
-  N.algebraic_context [local_class "[""CommSemiring""]@0"] = true /\
-  (let value := Ast.tConstruct (mkInd (MPfile [], "[""Bool""]@0") 0) 0 [] in
-   N.defer_algebraic_comparison group call_identity value = false /\
-   N.defer_algebraic_comparison group value call_identity = false) /\
-  N.defer_algebraic_comparison group call_identity ty = true /\
-  N.defer_algebraic_comparison group inner ty = false /\
-  N.algebraic_context [local_class "[""Fin""]@0"] = false.
-Proof. repeat split; reflexivity. Qed.
 
 Example keep_product_and_power_spine_operations :
   H.keep_spine_operation (MPfile [], "[""Multiset"",""prod""]@0") = true /\
@@ -2461,6 +2568,83 @@ From MetaRocq.SafeChecker Require TemplateLNReferenceLeaves.
 Module RefLeaves := TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.
 Module KConv := TemplateLNKernelConversion.
 Module NS := TemplateLNNatShortcut.TemplateLNNatShortcut.
+
+Example schedule_matching_relations :
+  let relation n xs := Ast.tApp (Ast.tInd (mkInd global_key n) []) xs in
+  let left := relation 0 [ty; identity; ty] in
+  let right := relation 0 [ty; ty; identity] in
+  KTyping.matching_relation left right = true /\
+  KTyping.matching_relation left (relation 1 [ty; ty; identity]) = false /\
+  KTyping.matching_relation left (relation 0 [ty; identity]) = false /\
+  KTyping.matching_relation (relation 0 [ty; ty]) right = false /\
+  KTyping.compare_local_types [] template_exact_universes
+    (RefLeaves.ln_only (fun _ _ _ => false)) []
+    (KFull.read 0 left) (KFull.read 0 right) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example compare_beta_operands_of_relation :
+  let relation x y := Ast.tApp (Ast.tInd (mkInd global_key 0) []) [ty; x; y] in
+  let beta x := Ast.tApp identity [x] in
+  let read x := KFull.read 0 x in
+  let test := KTyping.compare_local_types [] template_exact_universes
+    (RefLeaves.ln_only (fun _ _ _ => false)) [] in
+  let reduced := relation ty ty in
+  let actual := read (relation (beta reduced) (beta reduced)) in
+  test actual (read (relation reduced reduced)) = true /\
+  test actual (read (relation reduced ty)) = false /\
+  test (read (relation reduced reduced)) actual = true /\
+  test (read (beta (relation reduced reduced))) (read (relation reduced reduced)) = true /\
+  test (read (beta (relation reduced reduced))) (read (relation reduced ty)) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example compare_constant_applications_in_structured_context :
+  let carrier := mkInd global_key 0 in
+  let instance := TemplateBasicAst.mkdecl label None
+    (Ast.tApp (Ast.tInd carrier []) [Ast.tRel 0; Ast.tRel 0; Ast.tApp identity [ty]; Ast.tApp identity [ty]]) in
+  let ctx := KFull.read_context [instance] in
+  let application arg := KFull.read 1 (Ast.tApp (Ast.tConst global_key []) [arg]) in
+  let test := KTyping.compare_local_types (global_identity Relevant) template_exact_universes
+    (RefLeaves.ln_only (fun _ _ _ => false)) in
+  let beta := Ast.tApp identity [ty] in
+  test ctx (application beta) (application ty) = true /\
+  test ctx (application ty) (application identity) = false /\
+  test (KFull.read_context [local_type]) (application beta) (application ty) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example compare_binary_families_and_product_aliases :
+  let ind n := Ast.tApp (Ast.tInd (mkInd global_key n) []) [ty; ty] in
+  let alias := Ast.tApp (Ast.tConst global_key []) [ty; ty] in
+  let prod t := Ast.tProd label ty t in
+  KTyping.matching_binary_family (ind 0) (ind 0) = true /\
+  KTyping.matching_binary_family (ind 0) (ind 1) = false /\
+  KTyping.product_alias_depth 1 0 (prod (ind 0)) (prod alias) = 4 /\
+  KTyping.product_alias_depth 0 0 (prod (ind 0)) (prod alias) = 0 /\
+  KTyping.product_alias_depth 2 0 (ind 0) alias = 0 /\
+  KTyping.product_alias_depth 2 0 (prod alias) (prod (prod (ind 0))) = 0.
+Proof. repeat split; reflexivity. Qed.
+
+Example compare_beta_product :
+  let policy := RefLeaves.ln_only (fun _ _ _ => false) in
+  let test := KTyping.compare_local_types [] template_exact_universes policy in
+  let prod := Ast.tProd label ty ty in
+  let ctx := KFull.read_context [local_type] in
+  let beta := KFull.read 1 (Ast.tApp identity [prod]) in
+  test ctx (KFull.read 1 prod) beta = true /\
+  test ctx beta (KFull.read 1 prod) = true /\
+  test ctx beta (KFull.read 1 (Ast.tProd label ty identity)) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example compare_types_with_local_function :
+  let policy := RefLeaves.ln_only (fun _ _ _ => false) in
+  let fn := TemplateBasicAst.mkdecl label (Some identity) (Ast.tProd label ty ty) in
+  let ctx := KFull.read_context [fn] in
+  let beta := Ast.tApp identity [Ast.tApp identity [ty]] in
+  let test := KTyping.compare_local_types [] template_exact_universes policy in
+  test ctx (KFull.read 1 ty) (KFull.read 1 beta) = true /\
+  test ctx (KFull.read 1 ty) (KFull.read 1 (Ast.tProd label ty ty)) = false /\
+  test ctx (KFull.read 1 ty) (KFull.read 1 ty) = false /\
+  test (KFull.read_context [local_type]) (KFull.read 1 ty) (KFull.read 1 beta) = false.
+Proof. repeat split; reflexivity. Qed.
 
 Local Ltac kernel_comparison_graph :=
   lazymatch goal with

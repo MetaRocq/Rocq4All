@@ -13,7 +13,7 @@ public statements sit in the root files of `theories/`:
 | Layer | Folder | Content |
 |---|---|---|
 | Core | `theories/Core/` (18 files) | the set theory, the interpretation of CIC terms and the soundness of typing, abstract in every inductive type and fixpoint |
-| Mutual | `theories/Mutual/` (50 files) and `theories/Mutual/Instance/` (5 files) | mutual inductive types and fixpoints, generic in the guard and the positivity criterion; the concrete guard, the production criterion and deciders in `Instance/` |
+| Mutual | `theories/Mutual/` (62 files) and `theories/Mutual/Instance/` (5 files) | mutual inductive types and fixpoints, generic in the guard and the positivity criterion; the concrete guard, the production criterion and deciders in `Instance/` |
 | Nested | `theories/Nested/` (75 files) and `theories/Nested/Pipeline/` (218 files) | the nested-to-mutual encoding and the consistency theorems for environments with nested blocks |
 
 ## What is proved
@@ -272,8 +272,8 @@ Definition positivity_sound {cf : checker_flags} {gc : GuardChecker} {pc : Posit
     genv_model Sp (mk_global_env univs ((kn, InductiveDecl mdecl) :: rest) retro) (block_step g kn mdecl).
 ```
 
-`GMB.shape_decl` is `plain_positivity` or the semantic `GMB.nested_shape`
-(both with `sprop_elim_proofs`); `plain_decl` gives it (`GMB.shape_of_plain`).
+`GMB.shape_decl` is `plain_positivity` or the semantic `GMB.nested_shape`;
+`plain_decl` gives it (`GMB.shape_of_plain`).
 `env_model_wf_pos` (same file) takes `positivity_sound` as a hypothesis,
 with the model-indexed `shape_env` in place of `only_supported`
 (`shape_env_of_supported : only_supported -> shape_env`), and
@@ -327,7 +327,7 @@ criterion `pcuic_positivity_criterion` (inside `wf_ext`), and add
 review surface): every inductive block is a variant, a block of
 propositions or a block in `Type` with functional recursive arguments, and
 satisfies `plain_decl` (direct recursive positivity, without reduction or
-nested containers, and `sprop_elim_proofs`). The side conditions are listed
+nested containers). The side conditions are listed
 in detail below.
 
 **The concrete instance.** `theories/Mutual/Instance/` holds what is not
@@ -433,6 +433,104 @@ and runs 211-224 reorganised the development. No work on acceptance is in
 progress; see [`NESTED_MODEL_HANDOFF.md`](NESTED_MODEL_HANDOFF.md) (the
 "RESUME HERE" blocks of runs 205-210) for the state and the open decisions.
 
+**What the nested field counts mean (run 285).** Counts such as "typing
+228/229" or "convSpec0 661/661" in the run notes count only the fields that
+pass `tfield_okb`. They do not mean the block is accepted. The block check
+`vblock_okbT` also checks `qbody_ok`, the parameter telescope, `npars`, the
+sort and the instance. Since run 285 those other parts are true for `typing`
+and convSpec0: value parameters are handled by `psmallb`, and let-in
+constructor fields by the proved ζ-expansion `zt`. A block is accepted only
+when `env_chk` returns `(true, true, _)`. On the `typing` environment it still
+returns `(true, false, 28)`; see `design/R285-block-params-lets.md`.
+Run 286 makes the checker accept the β-redexes at typed parameters, so
+every field of the virtual-member block `vmd kn 2 convSpec0` passes. It
+also proves the block identity between convSpec0 and its virtual member,
+and proves that the tagged join is a container. Registering convSpec0 is
+still open; see `design/R286-redex-guard.md`.
+Run 287 proves that the least tuple lies below `block_lfp`
+(`QNT_lfp_iff`), the fibre transport between the tagged nest of the
+virtual member and the block (`vnest_eq`, theories/Mutual/ModelVirtualNest.v),
+and a container builder from the tagged nest (`vnest_ccomp_of`).
+Registration is still open; see `design/R287-transport.md`.
+Run 288 proves that the block fibre equals the least tuple (`vblock_fib`)
+and transports the parameter guard across `setq` (`vGp_setq`,
+theories/Mutual/ModelVirtualReg.v); see `design/R288-heq.md`.
+Run 289 registers convSpec0 through its virtual member. `vreg_ccompG` and
+`vreg_cont` (theories/Mutual/ModelVirtualReg.v) build its container entry,
+and `env_chk` tries this registration only when the existing one fails
+(`valtC`, `reg_allA`/`cs_envA` in theories/Mutual/ModelContRedex.v).
+`env_chk φ tyenv` now returns `(true, true, 29)` (107 s since run 290, was
+1161 s), and `typing_env_model` (tests-long/TypingEnvModel.v, `make
+long-test-envmodel`, about 2 min) proves `env_model` for the quoted typing
+environment; see `design/R289-registration.md` and, for the check time,
+`design/R290-envchk-perf.md`.
+
+**The direct route (run 291).** Public consistency theorems whose side
+condition is the direct nested check instead of `mvp_env_okb`. The check is
+`direct_okb Σ = cont_okbA (valtC φ) (Some φ) decls && nested_env_okcb φ decls`
+(φ = `Σ.(universes).2`), the two booleans `env_chk` computes
+(`direct_okb_of_chk`). The first one follows from typing
+(`cont_okbA_wf : wf Σ -> cont_okbA .. = true`, hence `direct_okb_of_shape`
+and the variants `direct_consistency_shape`, `direct_empty_inductive_shape`
+that ask only `nested_env_okcb`, in
+[`Mutual/Instance/ContFreshTyped.v`](theories/Mutual/Instance/ContFreshTyped.v),
+using `typed_names_ok` of
+[`Mutual/TypedNames.v`](theories/Mutual/TypedNames.v)). The model is `env_model_wf_nestedc` (accessibility, no
+nested-to-mutual encoding), and the consequences come from `sound_in`
+(`model_sound_rec`). No Nested file is loaded.
+- [`Mutual/Instance/NestedDirectConsistency.v`](theories/Mutual/Instance/NestedDirectConsistency.v),
+  `Module NestedDirectConsistencyCore Z C`: `direct_model_ax` (any guard and
+  positivity criterion with the shape laws, axioms valid in the model),
+  `direct_model`, `direct_consistency_gen` and `direct_empty_inductive`. The last
+  three have the hypotheses of `checked_model`, `checked_consistency_gen` and
+  `checked_empty_inductive`, with `mvp_env_okb Σ.1.(declarations)` replaced by
+  `direct_okb Σ.1 = true`. `Module NestedDirectConsistency (Z : IZFU)`:
+  `direct_sprop_consistency`, `direct_prop_consistency`, `direct_empty_inductive`.
+- [`ConsistencyDirect.v`](theories/ConsistencyDirect.v) (root): the statements of
+  `Consistency.v` with `direct_okb Σ.1 = true` in place of `only_supported Σ.1`, in the modules
+  `ConsistencyDirectAxioms`, `ConsistencyDirect` (without axioms), `ConsistencyDirectEM` and
+  `ConsistencyDirectAC`. Their assumptions are those of the matching root theorems
+  (`design/r291/PA-root-direct.*`).
+- `typing_env_consistency` / `typing_env_empty_inductive` (tests-long/TypingEnvModel.v): the
+  same consequences for the quoted typing environment. They reuse the `tyenv_chk` evaluation.
+The two checks `mvp_env_okb` and `direct_okb` are independent sufficient conditions. No
+implication between them is proved. See `design/R291-direct-consistency.md`.
+
+**Nested recursion on the direct route (run 292).** Definitions may be typed
+under a second guard above the inductive blocks checked by the direct route.
+- [`Mutual/Instance/NestedGuardDirect.v`](theories/Mutual/Instance/NestedGuardDirect.v):
+  `env_model_wf_nestedc_guard other ... top bottom`: `bottom` as in
+  `env_model_wf_nestedc`, `top` definitions only, typed under `other`, which
+  rejects cofixpoints and solves its fixpoints (`guard_solutions_at other`,
+  through `sound_in_guard`). Inductive blocks must all be in `bottom`.
+- [`Guard/NestedListGuard.v`](theories/Guard/NestedListGuard.v):
+  `list_nested_guard`, the structural guard extended by the decidable class
+  `nested_listb` (a fixpoint whose branches call it only through an inner
+  fixpoint on a `list`-shaped field, e.g. rose-tree `size`);
+  `list_nested_guardb_spec`.
+- [`Mutual/Instance/NestedListGuardDirect.v`](theories/Mutual/Instance/NestedListGuardDirect.v):
+  `list_nested_solutions` and `env_model_list_nested`, `direct_model_guard`,
+  `direct_consistency_guard_gen`, `direct_empty_inductive_guard`; `Module
+  NestedListGuardDirect (Z)`: `direct_sprop_consistency_guard`,
+  `direct_prop_consistency_guard`, `direct_empty_inductive_guard`. Since run
+  308 none of them has a semantic premise: `nested_list_semantics` (the unique
+  fixpoint solution on the nested class) is proved,
+  `nested_list_semantics_holds`.
+- `tests/Guard/RoseSizeGuardTests.v`: rose-tree `size` end to end.
+- Run 294: `list_nested_guard` now generates guard obligations on the nested
+  class (a nil and a cons obligation per inner fixpoint, `nested_obligations`;
+  the rose `size` obligations are stated in `size_obligations`);
+  [`Mutual/Instance/NestedListSem.v`](theories/Mutual/Instance/NestedListSem.v):
+  the abstraction lemmas `calls_only_interp`, `repl_interp`; Section `ListRec`
+  of `Guard/ModelNestedListFix.v`: unique solution of list recursion along the
+  spine (`list_rec_eq`).
+- Run 308: `nested_listb` also checks `outer_sideb` (outer match at the empty
+  universe instance, no parameters, one branch per constructor, a single leaf
+  domain `tInd lst pu' [T]` with `closedu_instance 0 pu'`);
+  `nested_list_semantics_holds` closes the nested class. The accepted class and
+  what it does not cover: `design/R308-nested-guard-done.md`.
+See `design/R292-guard-connection.md`, `design/R294-nested-guard-proof.md`.
+
 ## Building and testing
 
 From `setmodel/` (the environment needs the `template` plugin on
@@ -443,7 +541,8 @@ From `setmodel/` (the environment needs the `template` plugin on
 - `make long-test-cs` and `make long-test-typing` run the long tests of
   `tests-long/` (not part of the default build; the two together took about 34 minutes in earlier runs).
   Their rule does not track `theories/`: remove `tests-long/*.vo` to rerun
-  them.
+  them. `make long-test-envmodel` builds the env_model instance of the
+  typing environment (about 2 minutes, run 290).
 - `make check-cs-extracted` runs the extracted test of `tests-extracted/`.
 - `python3 tools/check-build-coverage.py` (from the repository root) lists
   the `.v` files registered in no build file.
@@ -472,10 +571,15 @@ and `choice_safe_axiomsb` with reflection lemmas.
   the form `forall Δ, I pars idx` with block-free, possibly non-uniform
   parameters, no later argument depending on a recursive one), and satisfies
   `plain_decl`: direct recursive positivity without reduction or nested containers
-  (`plain_positivity`) and, for a
-  strict proposition with non-propositional elimination, only proofs as
-  fields (`sprop_elim_proofs`). The kernel accepts more: these two features
-  are not covered by the model.
+  (`plain_positivity`). The kernel accepts more: these two features
+  are not covered by the model. A strict proposition with non-propositional
+  elimination may have data fields, as the kernel asks them to be supplied by
+  the result indices (`constructor_indices_cover`, the shape of Lean's `Acc`):
+  a match on it reads these fields from the index values of the match
+  (`prop_fields` in `Core/ModelInductive.v`). The nested theorems
+  (`env_model_wf_nested`, `env_model_wf_nestedc`) and the direct gate no
+  longer ask `sprop_elim_proofs` of any block.
+  Example: [`tests/Mutual/LeanAccTests.v`](tests/Mutual/LeanAccTests.v).
 - `axiom_free`: no constant without a body, but the quotient constants
   (`cst_quot = Some _`). It implies `safe_axioms`.
 - Quotients: the four quotient constants (`Quot`, `Quot.mk`, `Quot.lift`,
@@ -624,9 +728,16 @@ for the source and the changes.
 
 ## Known limits
 
-- Not covered: recursive mutual blocks mixing propositions and types in
-  `Type`; nested containers, positivity up to reduction, and large elimination of strict
-  propositions with data fields determined by indices (`plain_decl`);
+- Rejected by the kernel rule `onSortsUniform`: mutual blocks mixing
+  propositions (`Prop` or `SProp`) and types in `Type`.
+- Rejected by the kernel rule `onRecArgsIndependent`: a constructor argument
+  whose type or let body mentions an earlier recursive argument, and a
+  constructor let whose body mentions the block. The test is syntactic, not up
+  to reduction.
+- The recursor-shaped guard asks the head match of a fixpoint body to have,
+  as its `pindices`, the indices of the type of the recursive argument
+  (`fs_idxs` in `PCUICFixShape.v`), as it already asks for the parameters.
+- Not covered: nested containers, positivity up to reduction;
   cofixpoints (the structural guard rejects them); primitive values (excluded by the
   empty-retroknowledge hypothesis); axioms outside `safe_axiom_type`, in
   particular Rocq's `eq_rect_eq` and `JMeq_eq`.
@@ -659,3 +770,598 @@ for the source and the changes.
 
 The previous, historical version of this file (the development log of the
 nested model) is in the git history, at commit `725b343d1`.
+
+## Certified nested guards
+
+[ModelNestedFix.v](theories/Guard/ModelNestedFix.v) gives a sufficient condition
+for a nested recursive block to have a unique typed solution in the existing
+set interpretation. The construction determines answers by induction. At
+each argument the step must give a typed answer and depend only on previously
+determined answers. `fix_sol_nested` requires agreement of this step with the
+interpreted body on total typed assignments. A partial callback need not yet
+belong to the domain of the interpreted eliminator. `fix_sol_nested_prop`
+gives a separate criterion for erased products. Both use the existing
+`fix_sol` and leave the PCUIC typing rule unchanged.
+
+[ModelNestedListFix.v](theories/Guard/ModelNestedListFix.v) proves coverage and
+agreement for folds over lists of children.
+[ModelNestedListFixTests.v](tests/Guard/ModelNestedListFixTests.v) applies them
+to a cyclic tree walk with a captured binary operation. For every interpreted
+tree `a` and source list `xs`, the proofs give the equations
+
+```text
+walk (node [])        = zero
+walk (node (a :: xs)) = combine (walk a) (walk (node xs))
+```
+
+The example assumes a well-formed modeled environment containing the emitted
+Tree/List block, the source List declaration, a small result type, its base
+value and the specified monomorphic five-argument fold. It also assumes a
+valid valuation and a context satisfying the type of `combine`.
+`declared_fold_spec` derives the fold equations from the interpreted declaration.
+`walk_headok` proves existence and uniqueness, and `walk_semantics` proves
+membership and unfolding for the actual interpretation of `tFix`.
+Given successful global translation, `WalkGuard.walk_recursive_guard`
+proves acceptance of this same block. `accepted_from_declarations` shows
+the dispatcher takes the list eliminator route. Both the original structural
+test and the case-only traversal fail.
+
+[ModelGuardedCalls.v](theories/Guard/ModelGuardedCalls.v) connects the direct
+guard to the solution criterion. `fix_sol_guarded_calls` covers computational
+mutual blocks. A semantic argument tuple can have several representations
+of its major. Each recursive read must correspond to a call path in the
+erased block between the represented majors. The guard proves those calls
+are well founded. The proof uses the constructor and immediate thunk
+forcing relation from `TemplateThunkSoundness`.
+
+A trace describes a computation using typed values, recursive reads and
+sequencing. Its two interpretations execute with partial answers and with
+a total typed table, respectively. `trace_local` proves that only the
+queried answers matter. `trace_total` gives agreement with the interpreted
+body when all valid answers are typed. Together they discharge coverage
+and agreement for represented inputs. `fix_sol_guarded_proofs` handles
+erased products using traces whose result is the empty set.
+
+[ModelListCallback.v](tests/Guard/ModelListCallback.v) derives the trace
+from annotated syntax for a class of singleton Tree/List traversals.
+The callback can use the base constant, the fold induction hypothesis,
+recursive reads and nested applications of the captured binary operation.
+For example it can combine two reads of the same head or omit recursion
+entirely. `ListWalk.recognize` parses the callback and compares the rebuilt
+block with the input, including annotations. It permits a recursive argument
+to name any of the three callback binders. `CallbackGuard.checked_block`
+proves the guard restricts every such read to the head.
+
+`recognized_semantics` takes successful global translation, recognition
+and the full Template recursive guard decision under the environment and
+context assumptions above. It proves existence and uniqueness, membership
+and unfolding for the input block itself. The caller supplies no trace.
+`shapes_cover` represents each completed tree by a finite branching shape.
+`program_call` constructs a call path for every visited head when a read
+occurs. `independent_run` handles callbacks without reads. `walk_trace`
+combines these results with the interpretation of the parsed expression.
+The separate `walk_headok` proof by list induction works without translating
+the whole global environment.
+
+### Recovering the minor premises before closure
+
+Lean exports the motives and minor premises as arguments to every
+recursor in the family. For the [Rose example](../tools/lean-template-import/tests/ListFold.lean)
+the common prefix contains six arguments, in the following order.
+
+```text
+P     : Rose → Sort u
+Q     : List Rose → Sort u
+leaf  : P leaf
+node  : ∀ xs, Q xs → P (node xs)
+nil   : Q []
+cons  : ∀ a xs, P a → Q xs → Q (a :: xs)
+```
+
+In particular, `Q xs` may differ from `P (node xs)`. The node minor
+converts the list result to the tree result. This construction follows
+[ConLeche's reading of the exported family](https://github.com/leanprover/con-leche/blob/86cd20a65660d757cedc81561a44579099b565d0/ConLeche/Frontend/InModel/Nested.lean#L263-L354).
+Rocq4All keeps its own interpretation of nested inductives.
+
+[RecursorFamily.v](theories/Guard/RecursorFamily.v) reads the recursor metadata
+and translated signatures available before `close_ordered`. The return
+type identifies the motive for each member. For example, the members in
+`NestedMutual` arrive in motive order 0, 4, 2, 3, 1. `read_permutation`
+proves the reordering preserves all the input pairs. `member_at` checks
+the shared prefix types and index arguments. `minor_spec` uses each
+rule's field count to separate fields from induction hypotheses.
+`read_ih_spec` records the destination motive and its arguments, including
+the additional binders of a functional field. These are syntactic results.
+They do not establish positivity or justify calling through a function.
+
+[RecursorListPlan.v](theories/Guard/RecursorListPlan.v) checks a specific
+two-hypothesis list reduction. `certify_spec` relates the original
+contracted branch to the arguments of the lowered `List.rec`. It checks
+the shared arguments, universe instance, head and tail calls, selected
+motives and callback. It works before the remaining recursive calls are
+closed. The four rejection lemmas cover interchanging the calls, dropping
+the result application, replacing the callback by a variable and passing
+the major as the motive.
+
+[ModelRecursorFamily.v](tests/Guard/ModelRecursorFamily.v) compares the
+erased PCUIC product prefix with the recovered Template binder types.
+`BoundMinors.for_plan` selects the two relevant projections as ordinary
+`fix_obligation` records. Under the existing `GuardCheckerCorrect`
+weakening assumptions, `plan_typed` derives their typing from the
+recursor signature in a well-formed environment. This use of weakening
+does not prove those assumptions for a new guard.
+
+In the set model, `apply_bound_minor` uses satisfaction of the prefix
+directly. The minor already has the required type and can be applied
+to a tuple in its domain. `rose_branch_trace` composes the fold at Q
+with the node minor at P for an annotated Rose prefix. `rose_lowered_trace`
+gives agreement for an eliminator satisfying the nil and cons equations
+on typed total assignments. That trace takes a representation of the
+children and call paths as premises.
+
+#### Closed dependent Rose/List recursion
+
+[ModelClosedRecursor.v](tests/Guard/ModelClosedRecursor.v) proves a separate
+result directly about the closed, annotated PCUIC terms. For this shape
+the fixed arguments are `P, Q, leaf, node, nil, cons`. Here `P` ranges over
+trees and `Q` ranges over lists of trees. Both are computational motives.
+For a recursive assignment `r` with these arguments fixed, the list
+traversal in the node branch computes
+
+```text
+walk []        = nil
+walk (a :: xs) = cons a xs (r a) (walk xs)
+step (node xs) = node xs (walk xs)
+```
+
+`rose_check` checks the prefix, products, result and both case bodies.
+It follows the recursive read under the inlined helper and checks that
+the list recursion passes the tail. The proofs of `list_nil`, `list_cons`
+and `helper_beta` interpret those terms. `callback_args` proves that the
+callback belongs to the domain of the dependent list recursor.
+`cover` uses nested induction to show that each child result is available
+when the partial step needs it. `agreement` compares that step with the
+interpreted body on total typed assignments. Together these give the
+unique solution in `rose_hfix` without a call-path premise.
+
+[ModelRoseGuard.v](tests/Guard/ModelRoseGuard.v) specializes the result to
+a monomorphic two-constructor tree, its emitted list copy, the source list
+and a registered singleton list recursor. The ambient environment must
+be well formed and modeled. `realized` derives the constructor and branch
+equations, nested induction and the typed list recursor from these
+declarations. The guard checks registration, including the actual type
+and body of the list constant.
+
+The two list judgments are projections of bound arguments. In the
+six-binder context the base is variable 1 and the step is variable 0.
+`ordinary_obligations` derives both closed lambdas and the sorting of
+their products, with their set-model interpretations, from typing the
+outer signature and passing the shape check. It uses the ambient
+structural checker for weakening and soundness. The local guard requires
+no extra terms because satisfaction of the prefix already supplies both
+values. `ordinary_pty` derives the semantic typing of the fixpoint from
+the guard and ordinary structural typing of its type and open body.
+The outer fixpoint itself need not pass the structural guard.
+
+[ModelRosePlan.v](tests/Guard/ModelRosePlan.v) connects the projections
+to the family recovered before closure. Given two motives, four minors,
+alignment and the checked Rose prefix, `unique_slots` proves that every
+successful identification uses motives 0 and 1 and minors 2 and 3.
+The cons minor is the only one with four arguments. The target motive
+distinguishes nil from leaf. Under successful family reading, list plan
+certification and closed recognition, `plan_projects` proves that
+`for_plan` returns exactly the projections of variables 1 and 0, in that
+order. `plan_obligations` supplies both typing judgments with the full
+`PtyX` evidence given the sorted signature in a modeled well-formed
+environment. This links the selected terms. It assumes both recognition
+checks succeed and does not prove that the translator preserves them.
+
+The typing evidence itself is more general. For any successful
+`BoundMinors.generate` or `BoundMinors.for_plan`, respectively,
+`generated_obligationsX` and `selected_obligationsX` derive the
+`on_obligation` judgments for every returned term under the ambient
+structural checker. These theorems use `ModelGlobal.sound_in_typingX`
+to retain the abstraction, argument and application properties from
+the typing induction, in addition to `Pty`. They require a modeled,
+well-formed environment and ordinary typing of the signature.
+They impose no Rose layout or monomorphic restriction.
+
+[ModelClosedRecursorTests.v](tests/Guard/ModelClosedRecursorTests.v)
+exercises the matcher and registration. It rejects a wrong fixpoint
+binder, a read on the tail, a wrong motive, a discarded accumulator,
+a list call on the old major, missing declarations, a wrong constant
+reference and a mutual block. A list-first input family checks that the
+reader reorders the members and produces exactly the two projections.
+Changing the cons field count makes generation fail. These tests use
+placeholder annotations.
+A typing derivation for the complete exported body remains open.
+In particular the emitted node field has the copy type, while the
+list recursor expects the source list type. Semantic agreement of the
+encodings alone does not give a PCUIC conversion.
+
+The reader and certificates are separate from checker acceptance.
+An instrumented list-elimination build recorded the signatures and
+successful list plans on the
+[selected exports](../tools/benchmarks/optimized-replay-20261214/structural-guard/README.md#targeted-list-elimination-replay).
+The extracted reader and comparison ran offline on those records.
+
+| Selected input | Recursor groups read with all minors | List plans matched |
+| --- | ---: | ---: |
+| CSLib | 52/52 | 53/53 |
+| Mathlib | 49/49 | 51/51 |
+
+These counts measure Template syntax coverage. They exclude the PCUIC
+alignment check, semantic simulation and full-library verification.
+Each plan also rejected four mutated inputs.
+
+### Additional typing judgments for nested calls
+
+The ordinary type and body induction hypotheses already give
+`ordinary_fix_headok` and `ordinary_fix_bodies`. Both the structural and
+nested proofs reuse these lemmas. In the nested case, assuming all of
+`ModelSound.fix_prems` would also assume success of the original guard.
+`guarded_calls_of_typing` and `guarded_proofs_of_typing` instead separate
+the ordinary premises from the remaining work of representing arguments
+and deriving a trace.
+
+For the computational callback grammar, `ListWalk.callback_obligations`
+generates one minor. It replaces recursive reads by a head result and
+binds the tail result as a second argument. `callback_obligations_typed`
+proves the ordinary PCUIC judgments from the declarations of the result
+type and base. `callback_hfix` uses their typing induction hypotheses to
+prove the unique-solution conclusion of `ModelSound.hfix`. The independent
+proof via `recognized_semantics` also derives closure directly from the
+capture and base.
+
+For a singleton proof-valued traversal with type `∀ a : Tree, R a`,
+`tree_obligations` extracts two minors from the case branch and callback.
+Write `P xs = R (node xs)`. The additional open judgments are
+
+```text
+Γ                                      ⊢ base : P nil
+Γ, a : Tree, xs : List Tree,
+   x : R a, y : P xs                   ⊢ step : P (cons a xs)
+```
+
+The generator substitutes the field and the major at each constructor.
+In the step it replaces applications of the recursive function to the
+head by `x` and keeps the accumulator as `y`. It rejects other uses of the
+recursive variable. `tree_obligations_typed` closes the sorted judgments
+as `on_obligation` using ordinary lambda and product typing. In the model,
+`obligation_instance` uses both the closed lambda and its product sorting,
+including for the empty telescope at nil. `dependent_fold_trace` derives
+the motive instances by substitution and reads the child result type
+from the declared product.
+
+`tree_obligations_hfix` proves the unique-solution conclusion for the
+extension branch of the full Template guard. It requires the modeled,
+well-formed Tree/List environment, ordinary body induction hypotheses
+and typing induction hypotheses for the two generated obligations.
+`WalkGuard.tree_request_sound` constructs a call path for every visited
+head from a syntactic occurrence in the erased callback. Proof erasure
+allows the model to use these paths without a computation equation for
+the recursor. The positive and negative syntax fixtures test extraction
+only. They make no claim that the fixture bodies are well typed.
+
+[ModelSound.v](theories/Core/ModelSound.v) defines `fix_prems` for a
+parameterized `GuardChecker`. The lemma `shape_prems` specializes the
+obligations to the structural case under `GuardShape`. The local guards in
+[ModelNestedListFixTests.v](tests/Guard/ModelNestedListFixTests.v) and
+[ModelRoseGuard.v](tests/Guard/ModelRoseGuard.v) exercise both sides of
+this interface.
+
+| Restricted guard | Ordinary PCUIC typing | Set model |
+| --- | --- | --- |
+| `callback_checker` | `callback_type_Fix` derives the extra judgments from the declarations | `callback_checker_hfix` |
+| `tree_checker` | `tree_type_Fix` closes the two open minor judgments | `tree_checker_hfix` |
+| `ModelRoseGuard.checker` | `checker_type_Fix` uses the bound minors | `checker_hfix`, `checker_pty`, `checker_unfold` |
+
+The typing theorems use the existing `type_Fix` rule and require its
+ordinary premises. The model theorems take the corresponding
+`fix_prems` with the induction hypotheses for the terms and
+obligations. None of the local guards is a global instance. The native checker
+is unchanged. The local guards specialize to fixed declaration names,
+and `callback_checker` also fixes the capture context. Renaming a global
+inductive or weakening that context can therefore leave the recognized
+fragment. A checker satisfying the stability laws of `GuardCheckerCorrect`
+needs a more general recognition criterion. The dependent computational proof covers the
+Rose/List shape above. Arbitrary mutual blocks, other local helpers
+and thunk forcing remain open. The tree model identifies
+the source list and its emitted copy semantically. Syntactic convertibility
+and a PCUIC typing derivation for the entire walk remain open.
+
+#### Global typing and conversion with the mixed guard
+
+[ModelGlobalGuard.v](tests/Guard/ModelGlobalGuard.v) proves `nested_sound`
+for entire PCUIC derivations with the explicitly selected `nested_guard`.
+The ambient declarations must be well formed under the structural checker
+and have an environment model. The theorem quantifies over ambient universe
+declarations, contexts and terms. It covers both sides of fixpoint
+conversion and retains universe parametricity and the full `PtyX` result.
+`typing_sound` and `conversion_sound` project the two judgments.
+`no_empty_inhabitant` excludes a closed inhabitant of a type interpreted
+as the empty set at a valid valuation.
+
+The proof uses the following separation of responsibilities.
+
+* [ModelSound.v](theories/Core/ModelSound.v) carries one checker through the
+  joint induction. It needs rejection of cofixpoints and unique solutions
+  for admitted blocks. The proof of conversion compares both solutions.
+* [ModelGlobal.v](theories/Mutual/ModelGlobal.v) supplies the declaration premises
+  of the induction through `sound_in_guard`. The structural solution proof
+  in [ModelFixSol.v](theories/Mutual/ModelFixSol.v) and
+  [ModelFixType.v](theories/Mutual/ModelFixType.v) allows subderivations to use
+  the enclosing checker while keeping the structural block's obligations.
+* `nested_solutions` discharges the solution premise. If the structural
+  skeleton passes, the checker retains the structural obligations, including
+  any annotation failure. Otherwise, `nested_path` selects the Rose/List
+  checks. Each block can use its own recursor and signature. The bound
+  minor arguments supply the values used in the proof. Cofixpoints are
+  rejected in both cases.
+
+[ModelGlobalGuardTests.v](tests/Guard/ModelGlobalGuardTests.v) checks the
+nested path, rejection without registration, cofixpoint rejection and
+preservation of the two obligations of the structural example.
+
+#### Extending the modeled environment
+
+[ModelGuardEnvironment.v](tests/Guard/ModelGuardEnvironment.v) extends a
+structurally well-formed, modeled base with any finite sequence of
+definitions checked under the mixed guard. The universe context and
+retroknowledge stay fixed. Each definition may refer to all earlier
+entries. The prefix uses the kernel's newest-first order.
+
+* `definition_cons` derives the declaration's semantic obligations from
+  its ordinary mixed-guard typing. Freshness preserves interpretation of
+  earlier signatures, including the unique solutions in `headok`.
+* `build` constructs the environment model and the lookup facts needed
+  by the nested proof. `extension_sound` gives typing, conversion and
+  parametricity over that model. The only structural well-formedness
+  premise concerns the starting environment.
+* `from_wf` recovers the sequence from the standard mixed-guard PCUIC
+  `wf` judgment on the extended environment when the added entries are
+  definitions. `wf_extension_sound` applies the result directly.
+
+New axioms and inductive declarations are outside this extension proof.
+The nested path still has the Rose/List scope and the exported-body
+typing limitation described above.
+
+#### Skeleton acceptance and typing obligations
+
+`dispatch_spec` proves that the executable test `dispatchb` decides the
+fixpoint predicate. The nested candidate is a singleton with recursive
+argument 6 and seven lambdas ending in a two-branch case on the last
+binder. This test sees the nameless annotation skeleton. `fix_correct`
+and `cofix_correct` establish all the `GuardFixCofixCorrect` laws, including
+reannotation, substitution, renaming and environment extension.
+
+The typing rule also requires the obligations. On the nested path,
+`annotations` checks the two inductive declarations, the recursive
+argument's inductive, the callback and the referenced list recursor's
+type and body. It reconstructs the motives and minors from the prefix.
+Success yields an empty list. Failure yields `annotation_mismatch`,
+whose term is an untypable existential variable. `typed_annotations`
+and `recover` turn the typing premise into the registered block used
+by the unique-solution proof.
+
+`view` strips root universe lifts for recognition. `recognized_solution`
+uses ordinary typing of the original definition and transports its
+semantic equations. `raise_guard` and `raise_obligations` show that
+raising preserves acceptance and the exact obligation list. The checker
+is also independent of the local context (`change_context`).
+
+The tests use synthetic syntax. Changing the result application's sort
+to Prop erases the application in the model. `erased_skeleton_admitted`
+and `erased_result_rejected` prove that the skeleton still passes and
+the obligations cannot be typed. `wrong_child` also checks that a
+callback reading the tail in place of the child fails the second phase.
+`erased_fix_untypable` and `wrong_child_untypable` rule out any PCUIC
+typing of these fixpoints in the fixture, for every context and result type.
+
+#### Mutual recursion in the set model
+
+[ModelMutualGuard.v](tests/Guard/ModelMutualGuard.v) proves
+`mutual_sound` for derivations whose recursive blocks use the structural
+guard or carry a local proof for a Template constructor path or list
+callback. The base environment must have a model and the same universes
+as a well-formed environment. The proof uses the existing joint induction
+on typing, conversion and parametricity.
+
+A call identifies the target member and its whole argument tuple. The
+target may have a different arity and result type from the caller.
+For each input, `local_rules` requires a representation of the major,
+a checked call edge and a valid target for each requested recursive
+answer, and a branch that produces a result from those typed answers.
+The branch may request a finite list of calls, including repeated calls.
+`covered` uses well-foundedness of the Template call relation to justify
+all requests. The proof does not assume a solution to the recursive
+equations.
+
+For computational blocks, `equations` relates each branch to the
+interpreted body under arbitrary typed recursive functions.
+`invoke_fvals` recovers the answer at the callee's own arguments.
+`mutual_solution` then proves existence and uniqueness for the entire
+block. For proof-valued blocks, each branch proves inhabitedness given
+the requested proofs. Erasure supplies the common proof value.
+
+[ModelMutualGuardTests.v](tests/Guard/ModelMutualGuardTests.v) uses two
+functions that each consume two successors before calling the other.
+`checked_pair` computes the constructor-path verdict and
+`old_major_rejected` checks the invalid call on the original input.
+`pair_rules` and `pair_equations` derive the local obligations from
+the natural number case and field laws. `pair_unique` uses them with
+the ordinary semantic type and body premises. This synthetic example
+does not include a full PCUIC typing derivation.
+
+The certificate is a logical premise of `mutual_guard`. The native
+checker establishes the Template route. Deriving these local semantic
+premises automatically from the typing of every accepted CSLib block
+remains open.
+
+#### Template syntax
+
+[TemplateMixedGuard.v](../safechecker/theories/template-typechecker/GuardChecker/TemplateMixedGuard.v)
+computes the nested candidate directly on Template terms. It strips casts
+and empty applications along the outer spine. `template_candidate_spec`
+proves equality with the candidate on the reconstructed PCUIC skeleton.
+`template_dispatch` and `template_decision` relate the route and the
+decision with annotation evidence to the PCUIC guard. They assume the
+erased definitions reconstruct the original skeletons, the staged
+declarations are translations, and the inductive fields are exact.
+
+`same_template` shows that changing the result sort in the example leaves
+the Template block unchanged. `no_template_obligation_recovery` proves
+that the erased block alone cannot determine both PCUIC obligation lists.
+The Template typing guard `skeleton_guard` accepts structural and nested
+candidates, with the separate obligation premise still required.
+`template_guard_dispatch` proves agreement with the PCUIC guard under
+the hypotheses above. `template_only_spec` shows that without
+annotation evidence the original skeleton check can only accept
+structural blocks.
+
+The extended Template executable also checks a separate descent argument
+for nested blocks. `checked_dispatch` accepts a constructor path or a list
+callback only when `DirectList.guard` succeeds for the whole block.
+`strict_agreement` proves equality of the executable decisions with the
+strict list guard. `recursive_guard_descent` proves that every successful
+nonstructural call through the typing entry point has a descent certificate
+and a well-founded call relation for unit thunk forcing. This termination
+result does not provide PCUIC typing or the set-model equations for
+arbitrary mutual recursors. The registered Rose/List proof still requires
+its annotation obligations.
+
+#### Environment lookups
+
+The PCUIC law `GuardObligationsLookup` requires equal obligation lists
+for guarded blocks with typed source obligations. Its environment premise
+`guard_lookup_agree` preserves inductive lookups and constant lookups
+whose source declaration already has a body. A bodiless constant can
+still gain a body. Both ordinary weakening and body weakening supply
+these premises from the original typing derivation.
+
+`nested_obligations_lookup` proves this law for the mixed guard.
+`obligations_preserved` derives it even without the guard premise.
+`extension_obligations` applies it to the sequence of fresh definitions
+above. The structural checker continues to use only inductive lookups.
+
+The two directions of the list recursor test explain the premises.
+
+* Removing the recursor preserves both inductives (`same_inductives`)
+  and violates `guard_lookup_agree` (`constant_lookup_required`).
+  `mixed_lookup` shows that every permitted extension preserves the
+  empty obligation list for the registered example.
+  `helper_body_required` rules out a different body under the same name
+  and type. `helper_body_may_be_added` permits supplying an absent body.
+* Adding it back preserves all previous lookups (`add_rec_agrees`).
+  The source still passes the skeleton check, but its untypable
+  `[annotation_mismatch]` disappears (`failed_obligations_change`).
+
+A separate law in `GuardObligationsCorrect` requires unconditional
+equality when an inductive's arities are replaced by the completed
+declaration. `mixed_completion_fails` exhibits the remaining obstruction.
+With only the source list's arities visible, the candidate passes but
+registration fails. Completing the list restores registration.
+`typed_completion` proves equality whenever the source obligations
+are typed. `arities_swap` proves unconditional equality when replacing
+one arities declaration by another. Neither arities declaration can
+supply an eliminator or the helper constant. The structural checker
+remains the default.
+
+To inspect the interface proofs with the choice-free implementation,
+run `make tests` in `setmodel/` and compile the following file with the
+load paths from `_RocqTests`.
+
+```coq
+From MetaRocq.SafeChecker.GuardChecker Require TemplateMixedGuard.
+From MetaRocq.SetModel Require Import SetTheory ModelNestedListFixTests ModelRoseGuard ModelRosePlan ModelGlobalGuard ModelGlobalGuardTests ModelGuardEnvironment ModelMutualGuard ModelMutualGuardTests.
+Module Audit (Z : IZFU).
+Module C := NoChoice Z.
+Module W := ModelNestedListFixTests.ModelNestedListFixTests Z C.
+Print Assumptions W.callback_type_Fix.
+Print Assumptions W.callback_checker_hfix.
+Print Assumptions W.tree_type_Fix.
+Print Assumptions W.tree_checker_hfix.
+Module R := ModelRoseGuard.ModelRoseGuard Z C.
+Print Assumptions R.ordinary_obligations.
+Print Assumptions R.ordinary_pty.
+Print Assumptions R.checker_type_Fix.
+Print Assumptions R.checker_hfix.
+Print Assumptions R.checker_pty.
+Print Assumptions R.checker_unfold.
+Module P := ModelRosePlan.ModelRosePlan Z C.
+Print Assumptions P.generated_obligationsX.
+Print Assumptions P.selected_obligationsX.
+Print Assumptions P.slot_shape.
+Print Assumptions P.unique_slots.
+Print Assumptions P.accepted_prefix.
+Print Assumptions P.plan_projects.
+Print Assumptions P.plan_obligations.
+Module U := ModelMutualGuard.ModelMutualGuard Z C.
+Print Assumptions U.answers_local.
+Print Assumptions U.covered.
+Print Assumptions U.invoke_fvals.
+Print Assumptions U.curried_table.
+Print Assumptions U.agree.
+Print Assumptions U.mutual_solution.
+Print Assumptions U.mutual_solutions.
+Print Assumptions U.mutual_sound.
+Module Pair := MutualTests Z.
+Print Assumptions Pair.checked_pair.
+Print Assumptions Pair.old_major_rejected.
+Print Assumptions Pair.cross_edge.
+Print Assumptions Pair.pair_rules.
+Print Assumptions Pair.pair_equations.
+Print Assumptions Pair.pair_unique.
+Module G := ModelGlobalGuard.ModelGlobalGuard Z C.
+Print Assumptions G.W.Ls.sound_in_guard.
+Print Assumptions G.nested_solutions.
+Print Assumptions G.nested_sound.
+Print Assumptions G.typing_sound.
+Print Assumptions G.conversion_sound.
+Print Assumptions G.no_empty_inhabitant.
+Print Assumptions TemplateMixedGuard.template_candidate_spec.
+Print Assumptions TemplateMixedGuard.template_only_spec.
+Print Assumptions G.dispatch_spec.
+Print Assumptions TemplateMixedGuard.no_cofix.
+Print Assumptions TemplateMixedGuard.checked_dispatch_spec.
+Print Assumptions TemplateMixedGuard.direct_certificate.
+Print Assumptions TemplateMixedGuard.strict_agreement.
+Print Assumptions TemplateMixedGuard.recursive_guard_descent.
+Print Assumptions G.template_dispatch.
+Print Assumptions G.template_guard_dispatch.
+Print Assumptions G.template_decision.
+Print Assumptions G.same_mono_block_sound.
+Print Assumptions G.reannotate.
+Print Assumptions G.fix_correct.
+Print Assumptions G.cofix_correct.
+Print Assumptions G.typed_annotations.
+Print Assumptions G.recover.
+Print Assumptions G.obligations_preserved.
+Print Assumptions G.nested_obligations_lookup.
+Print Assumptions G.typed_completion.
+Print Assumptions G.arities_swap.
+Print Assumptions G.raise_guard.
+Print Assumptions G.raise_obligations.
+Module T := GlobalTests Z.
+Print Assumptions T.erased_result_rejected.
+Print Assumptions T.same_template.
+Print Assumptions T.template_candidate_found.
+Print Assumptions T.template_annotation_decisions.
+Print Assumptions T.no_template_obligation_recovery.
+Print Assumptions T.wrong_child.
+Print Assumptions T.erased_fix_untypable.
+Print Assumptions T.wrong_child_untypable.
+Print Assumptions T.constant_lookup_required.
+Print Assumptions T.same_inductives.
+Print Assumptions T.helper_body_required.
+Print Assumptions T.helper_body_may_be_added.
+Print Assumptions T.add_rec_agrees.
+Print Assumptions T.failed_obligations_change.
+Print Assumptions T.mixed_lookup.
+Print Assumptions T.mixed_completion_fails.
+Module E := ModelGuardEnvironment.ModelGuardEnvironment Z C.
+Print Assumptions E.extension_obligations.
+Print Assumptions E.extension_sound.
+Print Assumptions E.wf_extension_sound.
+End Audit.
+```

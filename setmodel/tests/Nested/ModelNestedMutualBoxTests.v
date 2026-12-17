@@ -37,7 +37,7 @@ Theorem mutual_box_model :
 Proof.
  apply (nested_declaration_model univs retro rest nm_source nmb_target Monomorphic_ctx [] [nmb_main] [nmb_copy]
    wellformed modeled fresh legal);
- [repeat constructor|constructor; constructor|constructor; constructor|apply nmb_bodies_checked|reflexivity|reflexivity].
+ [repeat constructor|constructor; constructor|constructor; constructor|apply nmb_bodies_checked|reflexivity|reflexivity|reflexivity|reflexivity].
 Qed.
 End Build.
 Section Completed.
@@ -137,20 +137,20 @@ Proof.
  exists realized_leaf. split; [exact realized_leaf_member|reflexivity].
 Qed.
 Lemma realized_node_beta b :
- g.(g_branch) (mkInd nmb_target 0) 1 [] v [] (realized_node b) ≡ [b].
+ g.(g_branch) (mkInd nmb_target 0) 1 [] v [] [] (realized_node b) ≡ [b].
 Proof.
- destruct (em_branch Σ modeled (mkInd nmb_target 0) 1 nmb_block nmb_tree_body [] v [] (realized_node b)
+ destruct (em_branch Σ modeled (mkInd nmb_target 0) 1 nmb_block nmb_tree_body [] v [] [] (realized_node b)
    (conj declared eq_refl)) as [same].
  refine (trans same _).
- refine (trans (fequal (branch_sem g nmb_block nmb_tree_body 1 [] v []) (realized_node_code b)) _).
+ refine (trans (fequal (branch_sem g nmb_block nmb_tree_body 1 [] v [] []) (realized_node_code b)) _).
  change ([dnth 0 (psnd ⟨tag 1;enc [b]⟩)] ≡ [b]).
  apply (fequal (fun x => [x])). refine (trans (fequal (dnth 0) (psnd_pair _ _)) _).
  exact (dnth_enc 0 [b] ltac:(constructor)).
 Qed.
 Lemma realized_wrap_beta a :
- g.(g_branch) (mkInd nmb_target 1) 0 [] v [] ⟨tag 0;enc [a]⟩ ≡ [a].
+ g.(g_branch) (mkInd nmb_target 1) 0 [] v [] [] ⟨tag 0;enc [a]⟩ ≡ [a].
 Proof.
- destruct (em_branch Σ modeled (mkInd nmb_target 1) 0 nmb_block nmb_box_body [] v [] ⟨tag 0;enc [a]⟩
+ destruct (em_branch Σ modeled (mkInd nmb_target 1) 0 nmb_block nmb_box_body [] v [] [] ⟨tag 0;enc [a]⟩
    (conj declared eq_refl)) as [same].
  exact (trans same (unary_branch_beta g nmb_block nmb_box_body nmb_copy_observation [] v [] a)).
 Qed.

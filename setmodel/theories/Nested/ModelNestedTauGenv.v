@@ -196,9 +196,9 @@ Definition nested_tau_step_at (g gt : genv) (kn tg : kername) (mt : mutual_induc
   (fun ind k u v args => if ind.(inductive_mind) == kn
      then (if ind.(inductive_ind) <? nb then gt.(g_ctor) (mkInd tg ind.(inductive_ind)) k u v args else ∅)
      else g.(g_ctor) ind k u v args)
-  (fun ind k u v pv cv => if ind.(inductive_mind) == kn
-     then (if ind.(inductive_ind) <? nb then gt.(g_branch) (mkInd tg ind.(inductive_ind)) k u v pv cv else [])
-     else g.(g_branch) ind k u v pv cv).
+  (fun ind k u v pv iv cv => if ind.(inductive_mind) == kn
+     then (if ind.(inductive_ind) <? nb then gt.(g_branch) (mkInd tg ind.(inductive_ind)) k u v pv iv cv else [])
+     else g.(g_branch) ind k u v pv iv cv).
 
 Lemma tau_target_genv_at_eq g tg mt caps :
  tau_target_genv g tg mt caps = tau_target_genv_at (block_step g tg mt) tg mt caps.
@@ -221,7 +221,7 @@ Proof.
  rw /block_step. (split; [|split; [|split]]); cbn; try (intros; reflexivity).
  - intros ind u v' args hc. unfold ind_of. now rw (fr _ hc).
  - intros ind k u v' args hc. unfold ctor_of. now rw (fr _ hc).
- - intros ind k u v' pv cv hc. unfold branch_of. now rw (fr _ hc).
+ - intros ind k u v' pv iv cv hc. unfold branch_of. now rw (fr _ hc).
 Qed.
 
 Lemma tau_target_genv_at_ok gt tg mt caps : genv_ok gt -> tau_nopib tg mt xpredT = true ->

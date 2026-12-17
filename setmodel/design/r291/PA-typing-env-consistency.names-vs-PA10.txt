@@ -1,0 +1,5 @@
+Axiom names of N.typing_env_model / N.typing_env_consistency / N.typing_env_empty_inductive vs design/r185/PA10.out.txt (61 names):
+block 1: 61 = 61, identical sets
+block 2: 61 = 61, identical sets
+block 3: 61 = 61, identical sets
+typing_env_model block byte-identical to design/r289/PA-typing-env-model.out.txt

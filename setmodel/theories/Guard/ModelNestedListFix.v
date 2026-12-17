@@ -1,0 +1,143 @@
+(* Distributed under the terms of the MIT license. *)
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
+From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint
+  ModelFix ModelInterp ModelNestedFix.
+
+(** Nested list recursion in the set model. The step used to construct
+    the solution reads the callback only at payloads of this list. *)
+Module ModelNestedListFix (Import Z : IZFU).
+Include ModelNestedFix.ModelNestedFix Z.
+Import L.
+Set Default Goal Selector "!".
+
+Section Fold.
+Context {I : Set} (call : ZFSet -> I)
+  (base : ZFSet) (step : ZFSet -> ZFSet -> ZFSet -> ZFSet -> ZFSet).
+
+Fixpoint run (r : I -> ZFSet) l :=
+  match l with
+  | [] => base
+  | a::l => step a (spine l) (r (call a)) (run r l)
+  end.
+
+Definition fold r xs := read_value (fun y =>
+  exS (list ZFSet) (fun l => xs ≡ spine l ∧ run r l ≡ y)).
+
+Lemma fold_spine r l : fold r (spine l) ≡ run r l.
+Proof.
+  apply read_value_eq. split.
+  - exists l. now split.
+  - intros y [l' [e h]]. exact (trans (fequal (run r) (spine_inj _ _ e)) h).
+Qed.
+
+Context (A : ZFSet) (B : I -> ZFSet) (Q : ZFSet -> ZFSet).
+Context (nil_ok : base ∈ Q nil_value)
+  (cons_ok : forall a l x y, a ∈ A -> all_in (fun b => b ∈ A) l ->
+     x ∈ B (call a) -> y ∈ Q (spine l) -> step a (spine l) x y ∈ Q (cons_value a (spine l))).
+
+Lemma run_local r s l :
+  all_in (fun a => a ∈ A ∧ r (call a) ∈ B (call a) ∧ r (call a) ≡ s (call a)) l ->
+  all_in (fun a => a ∈ A) l ∧ run r l ∈ Q (spine l) ∧ run r l ≡ run s l.
+Proof.
+  induction l as [|a l ih].
+  - intros _. exact (mkAndS ttS (mkAndS nil_ok (eqS_refl _))).
+  - intros [[ha [hin eq]] rest]. destruct (ih rest) as [members [tail et]].
+    split; [exact (mkAndS ha members)|]. split; [exact (cons_ok _ _ _ _ ha members hin tail)|].
+    exact (fequal2 (step a (spine l)) eq et).
+Qed.
+
+(** The graph [elim] need satisfy the two usual equations only on
+    lists in its domain. *)
+Lemma run_agrees r (elim : ZFSet -> ZFSet)
+   (nil_eq : elim nil_value ≡ base)
+   (cons_eq : forall a l, a ∈ A -> all_in (fun b => b ∈ A) l ->
+     elim (cons_value a (spine l)) ≡ step a (spine l) (r (call a)) (elim (spine l))) l :
+  all_in (fun a => a ∈ A) l -> fold r (spine l) ≡ elim (spine l).
+Proof.
+  intro hl. refine (trans (fold_spine _ _) _).
+  induction l as [|a l ih]; [exact (sym nil_eq)|].
+  destruct hl as [ha tail]. refine (trans _ (sym (cons_eq _ _ ha tail))).
+  exact (fequal (step a (spine l) (r (call a))) (ih tail)).
+Qed.
+
+End Fold.
+
+(** Each [x] is a node of the nested family. [call x] includes its
+    definition index and full argument tuple. [children] projects the
+    list field from that tuple. *)
+Definition list_induction (A : ZFSet) (node : ZFSet -> ZFSet) : SProp :=
+  forall P : ZFSet -> SProp,
+    (forall l, all_in (fun a => a ∈ A ∧ P a) l -> node (spine l) ∈ A -> P (node (spine l))) ->
+    forall x, x ∈ A -> P x.
+
+Section Tree.
+Context {I : Set} (D : nested_pred I) (B : I -> ZFSet)
+   (A : ZFSet) (node : ZFSet -> ZFSet) (call : ZFSet -> I)
+   (children : I -> ZFSet)
+   (ind : list_induction A node)
+   (inside : forall x, x ∈ A -> D (call x))
+   (outside : forall t, D t -> exS ZFSet (fun x => x ∈ A ∧ t ≡ call x))
+   (project : forall xs, children (call (node xs)) ≡ xs).
+Context (Q : ZFSet -> ZFSet) (base : ZFSet)
+   (step : ZFSet -> ZFSet -> ZFSet -> ZFSet -> ZFSet)
+   (finish : ZFSet -> ZFSet -> ZFSet)
+   (nil_ok : base ∈ Q nil_value)
+   (cons_ok : forall a l x y, a ∈ A -> all_in (fun b => b ∈ A) l ->
+     x ∈ B (call a) -> y ∈ Q (spine l) -> step a (spine l) x y ∈ Q (cons_value a (spine l)))
+   (node_ok : forall l y, all_in (fun a => a ∈ A) l -> node (spine l) ∈ A ->
+     y ∈ Q (spine l) -> finish (spine l) y ∈ B (call (node (spine l)))).
+
+Definition list_step t r := finish (children t) (fold call base step r (children t)).
+
+Lemma list_cover : nested_le D (nested_lfp (determined D B list_step)).
+Proof.
+  pose (X := nested_lfp (determined D B list_step)).
+  intros t ht. destruct (outside t ht) as [x [hx eq]].
+  refine (transpS X (sym eq) _).
+  refine (ind (fun a => X (call a)) _ x hx).
+  intros l payloads member.
+  apply (nested_lfp_closed _ (determined_mono D B list_step)).
+  split; [exact (inside _ member)|]. intros r s local.
+  assert (hl : all_in (fun a => a ∈ A ∧ r (call a) ∈ B (call a) ∧ r (call a) ≡ s (call a)) l).
+  { clear member. induction l as [|a l ih]; [exact ttS|].
+    destruct payloads as [[ha xa] rest]. exact (mkAndS (mkAndS ha (local _ xa)) (ih rest)). }
+  destruct (run_local call base step A B Q nil_ok cons_ok r s l hl) as [members [typed same]].
+  unfold list_step.
+  refine (transpS (fun z => finish z (fold call base step r z) ∈ B (call (node (spine l))) ∧
+    finish z (fold call base step r z) ≡ finish z (fold call base step s z)) (sym (project _)) _).
+  split.
+  - apply node_ok; [exact members|exact member|].
+    exact (transpS (fun y => y ∈ Q (spine l)) (sym (fold_spine _ _ _ r l)) typed).
+  - apply (fequal (finish _)).
+    exact (trans (fold_spine _ _ _ r l) (trans same (sym (fold_spine _ _ _ s l)))).
+Qed.
+
+(** The actual body uses the pre-existing eliminator, here [elim].
+    Its constructor equations are required on total typed assignments only. *)
+Lemma list_agrees (actual : I -> (I -> ZFSet) -> ZFSet) r
+    (elim : ZFSet -> ZFSet)
+    (nil_eq : elim nil_value ≡ base)
+    (cons_eq : forall a l, a ∈ A -> all_in (fun b => b ∈ A) l ->
+       elim (cons_value a (spine l)) ≡ step a (spine l) (r (call a)) (elim (spine l)))
+    (node_eq : forall l, all_in (fun a => a ∈ A) l -> node (spine l) ∈ A ->
+       actual (call (node (spine l))) r ≡ finish (spine l) (elim (spine l))) t :
+   D t -> list_step t r ≡ actual t r.
+Proof.
+  intro ht. destruct (outside t ht) as [x [hx eq]].
+  refine (transpS (fun t => list_step t r ≡ actual t r) (sym eq) _).
+  refine (ind (fun x => list_step (call x) r ≡ actual (call x) r) _ x hx).
+  intros l payloads member.
+  assert (hl : all_in (fun a => a ∈ A) l).
+  { clear member. induction l as [|a l ih]; [exact ttS|].
+    exact (mkAndS (fstS (fstS payloads)) (ih (sndS payloads))). }
+  refine (trans _ (sym (node_eq l hl member))). unfold list_step.
+  refine (trans (fequal (fun z => finish z (fold call base step r z)) (project _)) _).
+  exact (fequal (finish _) (run_agrees call base step A r elim nil_eq cons_eq l hl)).
+Qed.
+End Tree.
+
+End ModelNestedListFix.

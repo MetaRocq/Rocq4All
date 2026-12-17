@@ -3,9 +3,12 @@
 (* Cache completed recursive requests inside the LN shortcut runner. The
    cached answer comes from the same request and options. A hit keeps the
    current exposure and closing caches, both of which only save work.
-   Contexts are matched in full by same_encoded_context. *)
+   A scoped context ID filters candidates before same_encoded_context.
+   Physical distinctions between equal terms can only cause extra misses.
+   Even a collision cannot make an unequal context match. *)
 module Kernel = TemplateLNKernelConversion.TemplateLNKernelConversion
 
+let native_indices = Sys.getenv_opt "ROCQ4ALL_NATIVE_INDICES" <> Some "0"
 let enabled = Sys.getenv_opt "ROCQ4ALL_LN_INNER_MEMO" <> Some "0"
 let stats = match Sys.getenv_opt "ROCQ4ALL_LN_INNER_MEMO_STATS" with
   | None | Some "" | Some "0" -> false
@@ -27,6 +30,7 @@ module Key = struct
     valid_sort : Obj.t;
     valid_instance : Obj.t;
     kind : kind;
+    context_key : int;
     context : TemplateLNKernelReadback.TemplateLNKernelReadback.context;
     left : Ast.term;
     right : Ast.term;
@@ -36,11 +40,11 @@ module Key = struct
     a.guard == b.guard && a.environment = b.environment && a.kind = b.kind &&
     a.fuel == b.fuel && a.unfolds == b.unfolds &&
     a.valid_sort == b.valid_sort && a.valid_instance == b.valid_instance &&
-    a.left == b.left && a.right == b.right &&
+    a.context_key = b.context_key && a.left == b.left && a.right == b.right &&
     (a.context == b.context || Kernel.same_encoded_context a.context b.context)
 
   let hash k =
-    Hashtbl.hash (k.environment, k.kind, Stdlib.List.length k.context,
+    Hashtbl.hash (k.environment, k.kind, k.context_key,
       Syntax_sharing.hash k.left, Syntax_sharing.hash k.right)
 end
 
@@ -74,7 +78,9 @@ let share guard fuel declarations universes unfolds valid_sort valid_instance re
   | Some scope, Some (kind, context, left, right) ->
       if stats then incr requests;
       let key = {
-        Key.guard = Obj.repr guard;
+        Key.context_key = (if native_indices then Whnf_memo.context scope context
+                           else Stdlib.List.length context);
+        guard = Obj.repr guard;
         environment = Whnf_memo.environment scope
           (Obj.repr declarations) (Obj.repr universes);
         fuel; unfolds = Obj.repr unfolds; valid_sort = Obj.repr valid_sort;

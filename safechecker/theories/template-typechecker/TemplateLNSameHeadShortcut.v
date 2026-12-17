@@ -16,7 +16,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
   PCUICNormalComparisonInduction.
 From MetaRocq.PCUIC Require PCUICChainCollapse.
 From MetaRocq.PCUIC Require Import PCUICWfUniverses.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateSyntaxEquality.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial
   TemplateConversionTwoContexts TemplateConversionSplitNeutrals.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedRelevance UntypedConversionGraph
@@ -1171,6 +1171,44 @@ Definition euclidean_coercion t u :=
 Definition rational_lt_name (k : kername) :=
   String.eqb k.2 "[""Rat"",""blt""]@0"%bs.
 
+(** A saturated definition can pass a lambda as the final
+    argument to another constant, as in a supremum over a set.
+    Unfolding both copies then compares that function under fresh binders,
+    potentially duplicating the original arguments. Follow the leading
+    lambdas without substituting. A projection or partial application does
+    not qualify. This test only schedules the checked congruence probe. *)
+Fixpoint higher_order_body (args : list Ast.term) (body : Ast.term) {struct body} : bool :=
+  match body with
+  | Ast.tCast b _ _ => higher_order_body args b
+  | Ast.tLambda _ _ b =>
+      match args with
+      | _ :: rest => higher_order_body rest b
+      | [] => false
+      end
+  | Ast.tApp (Ast.tConst _ _) xs =>
+      match args with
+      | [] => match List.last xs (Ast.tRel 0) with Ast.tLambda _ _ _ => true | _ => false end
+      | _ => false
+      end
+  | _ => false
+  end.
+
+Definition higher_order_pair declarations t u :=
+  same_spine_head t u &&
+  match t with
+  | Ast.tApp (Ast.tConst k _) args =>
+      match template_lookup declarations k with
+      | Some (Ast.Env.ConstantDecl cb) =>
+          negb cb.(Ast.Env.cst_abbrev) &&
+          match cb.(Ast.Env.cst_body) with
+          | Some body => higher_order_body args body
+          | None => false
+          end
+      | _ => false
+      end
+  | _ => false
+  end.
+
 Definition folded_application t u :=
   measure_application t || tensor_hom_application t || tensor_operation t u ||
   euclidean_map t && euclidean_map u ||
@@ -1207,12 +1245,13 @@ Definition projection_compare declarations universes eval fuel Γ t u :=
       | Ast.tApp (Ast.tConst c _) _ => String.eqb c.2 "[""FiniteDimensional""]@0"%bs
       | _ => false
       end) Γ in
-  let branch := membership || match branch_pair t u with Some _ => true | None => false end in
+  let higher := higher_order_pair declarations t u in
+  let branch := higher || membership || match branch_pair t u with Some _ => true | None => false end in
   (compare_folded_fields t u || word || branch) &&
     let syntax := match syntax_branch t with Some _ => true | None => false end in
     let keep := if euclidean_coercion t u then eigenbasis_name else
                 if syntax then fun _ => false else if branch then
-                  (if membership || folded_application t u then fun k =>
+                  (if higher || membership || folded_application t u then fun k =>
                      match spine_constant t with Some h => eqb k h | None => false end
                    else if identity_bind t then keep_bind_operation
                    else if radius_pair t u then series_radius
@@ -1240,7 +1279,56 @@ Definition dyadic_numeral t u :=
   | _, _ => false
   end.
 
+(** A projection applied to a function type and its instance can hide
+    the index type of the function. Compare the carriers first when
+    their domains are distinct applications of the same inductive. *)
+Definition function_carrier_pair t u :=
+  match t, u with
+  | Ast.tApp _ [Ast.tProd _ (Ast.tApp (Ast.tInd i _) _ as a) _; Ast.tApp _ _],
+    Ast.tApp _ [Ast.tProd _ (Ast.tApp (Ast.tInd j _) _ as b) _; Ast.tApp _ _] =>
+      same_spine_head t u && eqb i j && negb (eqb_template_term a b)
+  | _, _ => false
+  end.
+
+(** When a call ends in an application and a function, unfolding the
+    head can duplicate both. Try comparing the two functions under the
+    binder only when they differ syntactically. *)
+Definition matching_binder_calls t u :=
+  same_spine_head t u &&
+  match t, u with
+  | Ast.tApp _ xs, Ast.tApp _ ys =>
+      match List.rev xs, List.rev ys with
+      | (Ast.tLambda _ _ _ as f) :: Ast.tApp _ _ :: _,
+        (Ast.tLambda _ _ _ as g) :: Ast.tApp _ _ :: _ => negb (eqb_template_term f g)
+      | _, _ => false
+      end
+  | _, _ => false
+  end.
+
+(** Compare corresponding arguments under their binders before reducing
+    the surrounding application. At different heads a bounded run of
+    ordinary conversion can settle a projection against a composition.
+    Exhausting either bound only declines this probe. *)
+Definition binder_leaf_depth := 192.
+
+Fixpoint binder_congruence declarations universes (depth : nat)
+    (Γ : Ast.Env.context) (t u : Ast.term) : bool :=
+  template_partial_shortcut t u || proof_argument declarations Γ t ||
+  match depth with
+  | 0 => false
+  | S k =>
+      let cmp := binder_congruence declarations universes k in
+      lambda_with declarations universes cmp Γ t u ||
+      product_with declarations universes cmp Γ t u ||
+      neutral_with declarations universes cmp Γ t u ||
+      (negb (same_spine_head t u) &&
+       answered_true (bounded_tree declarations universes binder_leaf_depth
+         (@Untyped.step declarations universes
+           (template_completed_backend declarations universes) (untyped_conv Γ t u))))
+  end.
+
 Definition same_head_compare declarations universes eval peek fuel Γ t u :=
+  (matching_binder_calls t u && binder_congruence declarations universes fuel Γ t u) ||
   (dyadic_numeral t u &&
     evaluated_compare declarations universes eval
       (argument_compare declarations universes eval eval true fuel) Γ t u) ||
@@ -1802,12 +1890,33 @@ Proof.
   intros Γ' t' u'. apply argument_compare_sound. apply guarded_eval_sound.
 Qed.
 
+Lemma binder_congruence_sound depth Γ t u :
+  binder_congruence declarations universes depth Γ t u = true ->
+  comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  induction depth as [|depth IH] in Γ, t, u |- *;
+    cbn [binder_congruence]; rewrite !orb_true_iff;
+    intros [[short|proof]|rest].
+  all: try exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ short).
+  all: try exact (proof_argument_sound _ _ _ proof).
+  - discriminate rest.
+  - destruct rest as [[[lam|prod]|neutral]|leaf].
+    + exact (lambda_with_sound _ IH Γ t u lam).
+    + exact (product_with_sound _ IH Γ t u prod).
+    + exact (neutral_with_sound _ IH Γ t u neutral).
+    + apply andb_true_iff in leaf as [_ compared].
+      destruct (bounded_tree declarations universes binder_leaf_depth _) as [[[|]|]|] eqn:run; try discriminate compared.
+      exact (untyped_step_sound step_obligations (untyped_conv Γ t u) _ (bounded_tree_sound _ _ _ run)).
+Qed.
+
 Theorem same_head_compare_sound fuel Γ t u :
   same_head_compare declarations universes eval peek fuel Γ t u = true ->
   comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
   unfold same_head_compare. rewrite !orb_true_iff.
-  intros [[[dyadic|projection]|operation]|[primary|spine]].
+  intros [[[[binders|dyadic]|projection]|operation]|[primary|spine]].
+  { apply andb_true_iff in binders as [_ compared].
+    exact (binder_congruence_sound _ _ _ _ compared). }
   { apply andb_true_iff in dyadic as [_ compared].
     exact (evaluated_compare_sound eval eval_ok _ (argument_compare_sound eval eval_ok true fuel)
       Γ t u compared). }

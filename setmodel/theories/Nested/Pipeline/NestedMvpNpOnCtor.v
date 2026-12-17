@@ -5,6 +5,7 @@ Require MetaRocq.Common.config MetaRocq.Common.BasicAst MetaRocq.Common.Universe
 Require MetaRocq.Common.EnvironmentTyping MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils.
 Require MetaRocq.PCUIC.Syntax.PCUICLiftSubst MetaRocq.PCUIC.PCUICTyping.
 Require MetaRocq.SetModel.Nested.Pipeline.NestedMvpNonUniform.
+Require MetaRocq.SetModel.Nested.NestedRecArgsIndependent.
 
 Module NestedMvpNonUniformTyping.
 (** * Run 131: the arities environment of the regrouped block (A3)
@@ -62,7 +63,7 @@ Lemma mvp_np_on_inductive_arities Σ kn md :
   on_inductive (lift_typing typing) Σ kn (arities_decl (mvp_np_md md)).
 Proof.
   destruct (mvp_np_okb md) eqn:hok0; [have hok := mvp_np_okbw_of md hok0|rw (mvp_np_md_id md hok0); exact on_inductive_arities].
-  intros [onI onP onN onV onNR].
+  intros [onI onP onN onV onNR onSU _ _].
   have hsplit := mvp_np_params_split md.
   constructor.
   - rw /= (mvp_np_md_bodies_w md hok) map_map. apply forall_nth_error_Alli. intros i x hx.
@@ -77,6 +78,9 @@ Proof.
     move: onN. rw -hsplit context_assumptions_app ha /mvp_np_k. lia.
   - reflexivity.
   - cbn. rw (mvp_np_md_npars_w md hok) (mvp_np_md_npars_rec md). lia.
+  - rw -onSU ind_sorts_uniform_arities_decl /ind_sorts_uniform (mvp_np_md_bodies_w md hok).
+    apply bodies_sorts_uniform_map. reflexivity.
+  - apply ind_rec_args_independent_arities_decl.
   - left. apply arities_decl_idempotent.
 Qed.
 
@@ -320,11 +324,12 @@ Context (onI : on_inductive (lift_typing typing) Σ kn md) (hvar : md.(ind_varia
   (hpos : positive_inductive Σ kn md -> positive_inductive Σ kn md')
   (hprojs : forall b, In b md.(ind_bodies) -> b.(ind_projs) = [])
   (hsorts : forall i b, nth_error md.(ind_bodies) i = Some b -> on_ind_body (lift_typing typing) Σ kn md i b ->
-     check_ind_sorts Σ b.(ind_kelim) (mvp_np_body gs b).(ind_ctors) (map cuf b.(ind_ctors)) md.(ind_finite) b.(ind_sort)).
+     check_ind_sorts Σ b.(ind_kelim) (mvp_np_body gs b).(ind_ctors) (map cuf b.(ind_ctors)) md.(ind_finite) b.(ind_sort))
+  (hgsnr : forallb (NestedRecArgsIndependent.decl_nonrec kn) gs = true).
 
 Theorem np_on_inductive : on_inductive (lift_typing typing) Σ kn md'.
 Proof.
-  destruct onI as [onB onP onN onV onNR positive].
+  destruct onI as [onB onP onN onV onNR onSU onRA positive].
   have hsplit := mvp_np_params_split md.
   constructor.
   - rw /md' (mvp_np_md_bodies_w md hok). apply forall_nth_error_Alli. intros i x hx.
@@ -343,6 +348,13 @@ Proof.
     rw /pcuic_inductive_variance_ok /variance_universes_ok /irrelevant_variance_ok /md' mvp_np_md_variance hvar.
     reflexivity.
   - rw /md' (mvp_np_md_npars_w md hok) (mvp_np_md_npars_rec md). lia.
+  - rw -onSU /ind_sorts_uniform /md' (mvp_np_md_bodies_w md hok).
+    apply bodies_sorts_uniform_map. reflexivity.
+  - apply ind_rec_args_independent_spec. intros b' c' hb' hc'.
+    rw /md' (mvp_np_md_bodies_w md hok) in hb'. apply in_map_iff in hb' as [b [<- hb]].
+    cbn in hc'. apply in_map_iff in hc' as [c [<- hc]]. cbn.
+    apply NestedRecArgsIndependent.ctx_rec_args_independent_app_nonrec; [|exact hgsnr].
+    exact (proj1 (ind_rec_args_independent_spec kn md) onRA b c hb hc).
   - destruct positive as [stage|positive]; [left|right; exact (hpos positive)].
     assert (commute : arities_decl (mvp_np_md md) = mvp_np_md (arities_decl md)).
     { unfold mvp_np_md.

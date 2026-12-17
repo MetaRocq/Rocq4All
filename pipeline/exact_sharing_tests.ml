@@ -120,6 +120,30 @@ let dag_controls ()=
  require "shared node at different binder depths"(same(Ast.lift (S O) O t)(Reference_transforms.lift (S O) O t));
  require "substitution at different binder depths"(same(Ast.subst [sort] O t)(Reference_transforms.subst [sort] O t))
 
+let probe_controls () =
+ (* The same hash at the last slot forces wraparound and overflow. *)
+ let mk i = Rocq_tProd(2097151,0,na,sort,rel i) in
+ let live = Array.init 64 (fun i -> cached_intern_exact (mk i)) in
+ Array.iteri (fun i old ->
+   require "probing returns exact child" (match old with
+     | Rocq_tProd (_,_,_,_,x) -> x == rel i | _ -> false)) live;
+ (* Drop some entries before live ones in the same probe sequence. *)
+ for i=0 to 11 do live.(i) <- sort done;
+ Gc.full_major (); Gc.full_major ();
+ for i=12 to 63 do
+   require "retrieval after collection and overflow"
+     (cached_intern_exact (mk i) == live.(i))
+ done;
+ let reads = ref 0 in
+ let lookup _ = incr reads; Some 0 in
+ let observed = ref None in
+ let store n i () = observed := Some (n,i) in
+ let lookup_probe = Recent_intern.bounded_recent Stdlib.Int.equal (fun _ -> 17)
+   lookup (fun _ -> Some 0) store (fun x () -> x) (fun _ x -> x) in
+ require "overflow cannot substitute a different node" (lookup_probe 1 17 (-1) (Some 0) () = 1);
+ require "exactly 24 probes and one overflow insertion"
+   (!reads=24 && !observed=Some(1,-1))
+
 let weak_controls ()=
  let create ()=
   let argument=cached_Rocq_tVar(Byte_string.of_string "only-weak-argument") in
@@ -134,5 +158,5 @@ let weak_controls ()=
  require "weak table storage is bounded"(after>before && writes<=capacity)
 
 let ()=
- metadata_controls();differential();dag_controls();weak_controls();
+ metadata_controls();differential();dag_controls();probe_controls();weak_controls();
  Printf.printf "PASS exact syntax sharing (%d payload, collision, differential, DAG, weak-GC and capacity checks)\n%!" !checks

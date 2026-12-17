@@ -1634,12 +1634,20 @@ Local Definition with_constructor_branch {A} declarations universes ci inst
   | _, _ => None
   end.
 
+(** Observations used by ordinary head replay. The native implementation
+    records the size only when a global body is read or a case is inspected,
+    and records local lookups including misses. These identities leave the
+    reference reduction unchanged. *)
+Definition head_size (size : nat) := size.
+Definition head_lookup (locals : K.context) name := K.lookup locals name.
+
 Definition contract_case declarations universes size relevance (subject : K.term) :=
   match relevance with
   | Irrelevant => None
   | Relevant =>
       match K.syntax subject with
       | Ast.tCase ci predicate receiver branches =>
+          let size := head_size size in
           with_constructor_branch declarations universes ci predicate.(Ast.puinst) receiver branches
             (fun md ctor args branch => case_branch size ci.(ci_ind) predicate.(Ast.puinst)
               md ctor predicate.(Ast.pparams) args branch)
@@ -2258,7 +2266,7 @@ Definition contract_local (locals : K.context) (r : relevance) (subject : K.term
   | Relevant =>
       match K.syntax subject with
       | Ast.tRel name =>
-          match K.lookup locals name with
+          match head_lookup locals name with
           | Some declaration =>
               match (TemplateBasicAst.decl_name declaration).(binder_relevance) with
               | Relevant => TemplateBasicAst.decl_body declaration
@@ -2297,7 +2305,7 @@ Proof.
     end) = option_map relocate (contract_local (opened ++ prefix) Relevant
       (K.encode (Ast.tRel name)))).
   rewrite (K.lookup_inserted_read_context original extra opened scoped name).
-  unfold contract_local. cbn [K.syntax].
+  unfold contract_local, head_lookup. cbn [K.syntax].
   destruct (K.lookup (opened ++ prefix) name) as [[na body ty]|] eqn:found;
     cbn [option_map TemplateBasicAst.map_decl TemplateBasicAst.decl_name TemplateBasicAst.decl_body].
   - repeat destruct binder_relevance; reflexivity.
@@ -2315,7 +2323,7 @@ Lemma contract_local_read (raw : Ast.Env.context) index declaration body :
 Proof.
   intros selected defined relevant scoped.
   rewrite K.read_rel.
-  cbn [contract_local K.syntax]. rewrite K.lookup_read_context, selected.
+  cbn [contract_local head_lookup K.syntax]. rewrite K.lookup_read_context, selected.
   cbn [option_map TemplateBasicAst.map_decl TemplateBasicAst.decl_name
     TemplateBasicAst.decl_body].
   rewrite defined, relevant. cbn [option_map].
@@ -2353,7 +2361,7 @@ Definition contract_global declarations unfolds size (r : relevance) (subject : 
   | Relevant =>
       option_map K.encode
         (unfold_constant_head
-          (fun kn u => option_map (fun t => K.syntax (K.read size t))
+          (fun kn u => option_map (fun t => K.syntax (K.read (head_size size) t))
             (global_body declarations unfolds kn u)) (K.syntax subject))
   end.
 
@@ -2386,7 +2394,7 @@ Lemma contract_global_read declarations unfolds size raw :
   contract_global declarations unfolds size Relevant (K.read size raw) =
     option_map (K.read size) (unfold_constant_head (global_body declarations unfolds) raw).
 Proof.
-  unfold contract_global, K.read, K.read_at. cbn [K.syntax].
+  unfold contract_global, head_size, K.read, K.read_at. cbn [K.syntax].
   change (option_map K.encode
     (unfold_constant_head (fun kn u => option_map (K.map_free (K.name_index size) 0)
       (global_body declarations unfolds kn u)) (K.map_free (K.name_index size) 0 raw)) = option_map (fun t => K.encode (K.map_free (K.name_index size) 0 t)) (unfold_constant_head (global_body declarations unfolds) raw)).
@@ -2628,7 +2636,12 @@ Local Definition head_body (subject : K.term) : orec K.term (fun _ => K.term) K.
   | None => o_ret subject
   end.
 
-Definition reduce_head := computational_pfix head_body.
+Definition share_head (subject : K.term)
+    (run : { p : partial K.term | p = computational_pfix head_body subject }) :=
+  proj1_sig run.
+
+Definition reduce_head subject := share_head subject
+  (@exist _ _ (computational_pfix head_body subject) eq_refl).
 
 Inductive head_execution : K.term -> K.term -> Prop :=
 | head_stable subject : step subject = None -> head_execution subject subject
@@ -3428,10 +3441,10 @@ Proof.
         trans source = Ast.tRel index /\ nth_error Γ index = Some declaration /\
         decl_body declaration = Some body /\ (decl_name declaration).(binder_relevance) = Relevant).
       { destruct (trans source) eqn:erased;
-          try solve [cbn [contract_local K.read K.read_at K.map_free_shared
+          try solve [cbn [contract_local head_lookup K.read K.read_at K.map_free_shared
             K.map_free K.map_free_step K.syntax] in local_step; discriminate].
         rewrite K.read_rel, <- size in local_step.
-        cbn [contract_local K.syntax] in local_step. rewrite K.lookup_read_context in local_step.
+        cbn [contract_local head_lookup K.syntax] in local_step. rewrite K.lookup_read_context in local_step.
         unfold trans_local in local_step. rewrite nth_error_map in local_step.
         destruct (nth_error Γ n) as [declaration|] eqn:found; [|discriminate].
         cbn [option_map trans_decl TemplateBasicAst.map_decl TemplateBasicAst.decl_name
@@ -6180,9 +6193,9 @@ Local Lemma local_contraction_selected raw next :
     TemplateBasicAst.decl_body declaration = Some body /\
     (TemplateBasicAst.decl_name declaration).(binder_relevance) = Relevant.
 Proof.
-  destruct raw; try solve [cbn [contract_local K.read K.read_at K.map_free_shared
+  destruct raw; try solve [cbn [contract_local head_lookup K.read K.read_at K.map_free_shared
     K.map_free K.map_free_step K.syntax] ; discriminate].
-  rewrite K.read_rel. cbn [contract_local K.syntax].
+  rewrite K.read_rel. cbn [contract_local head_lookup K.syntax].
   rewrite K.lookup_read_context.
   destruct (nth_error raw_context n) as [declaration|] eqn:found; [|discriminate].
   cbn [option_map TemplateBasicAst.map_decl TemplateBasicAst.decl_name TemplateBasicAst.decl_body].
@@ -9018,7 +9031,7 @@ Local Lemma contract_local_head_context source target r subject :
   contract_local source r subject = contract_local target r subject.
 Proof.
   intro same.
-  unfold contract_local. destruct r; [|reflexivity].
+  unfold contract_local, head_lookup. destruct r; [|reflexivity].
   destruct (K.syntax subject); try reflexivity.
   pose proof (lookup := head_context_lookup source target n same).
   destruct (K.lookup source n) as [[a b A]|], (K.lookup target n) as [[c d B]|];
@@ -9389,7 +9402,7 @@ Proof.
     destruct (global_body declarations unfolds kn u) as [body|] eqn:found;
       [|reflexivity].
     cbn [option_map]. now rewrite (K.map_free_closed _ _ _ (closed kn u body found)). }
-  unfold contract_global, map_names. cbn [K.syntax].
+  unfold contract_global, head_size, map_names. cbn [K.syntax].
   rewrite (unfold_constant_head_ext _ _ _ (unchanged larger)).
   rewrite (unfold_constant_head_ext _ _ _ (unchanged smaller)).
   rewrite (unfold_constant_head_ext _ _ (K.map_free f 0 raw) independent).

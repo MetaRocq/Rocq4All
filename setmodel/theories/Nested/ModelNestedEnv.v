@@ -1931,7 +1931,7 @@ Qed.
 
 Lemma nb_arg_trans kn d d1 d2 : nb_arg kn d d1 -> nb_arg kn d1 d2 -> nb_arg kn d d2.
 Proof.
-  intros [b1 h1] [b2 h2]. split; [now rw b1 b2|].
+  intros [b1 [n1 h1]] [b2 [n2 h2]]. split; [now rw b1 b2|]. split; [now rw n1 n2|].
   destruct h1 as [->|h1]; [exact h2|right; exact h1].
 Qed.
 
@@ -1955,6 +1955,7 @@ Qed.
 Lemma mvp_strip_nb_arg kn d : nb_arg kn d (mvp_strip_decl kn d).
 Proof.
   split; [rw mvp_strip_decl_body; reflexivity|].
+  split; [rw mvp_strip_decl_name; reflexivity|].
   destruct (mvp_strip_decl_ind kn d) as [e|[s [s' [ind [u [args [et hk]]]]]]]; [now left|right].
   rw /nb_nonrec et. cbn. intros Δd ind' u' args' s0 e. injection e as _ <- _ _ _. exact hk.
 Qed.

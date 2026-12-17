@@ -20,7 +20,7 @@ Definition nts_fields c : list context_decl := match c with
  end.
 Definition nts_base : genv := {|g_const := fun _ _ _ => ∅;
  g_ind := fun _ _ _ _ => oneS; g_ctor := fun _ _ _ _ _ => ∅;
- g_branch := fun _ _ _ _ _ _ => []|}.
+ g_branch := fun _ _ _ _ _ _ _ => []|}.
 Definition nts_env i k := match k with 0 => pfst i | S _ => ∅ end.
 Definition nts_encode (_ : nat) (args : list ZFSet) := enc args.
 Definition nts_valid n i := pfst i ∈ 𝕍 n.

@@ -235,7 +235,7 @@ Inductive derives : AC.fam -> list guard_slot -> env -> Ast.term -> term -> ZFSe
       derives (extend_fields R j k (tenv g w (ctel cd) (penv g w md pv) fields))
         (branch_slots ds ci0.(BasicAst.ci_ind) k (left k) (observe ds ctx src) ++ ctx)
         (ctx_env #|(right k).(bcontext)| (g.(g_branch) ci.(ci_ind) k p.(puinst) v
-          (map (interp g v E) p.(pparams)) (interp g v E c)) E)
+          (map (interp g v E) p.(pparams)) (map (interp g v E) p.(pindices)) (interp g v E c)) E)
         (left k).(Ast.bbody) (right k).(bbody) A) ->
     (R j a (interp g v E c) ∨ (AC.fcode j a ≡ AC.fcode (family root) (params root) ∧ interp g v E c ≡ major root)) ->
     derives R ctx E (Ast.tCase ci0 p0 src bs0)
@@ -247,14 +247,17 @@ Lemma live_case h E ρ ci (p : predicate term) k br c :
   live h E ρ ->
   live (#|br.(bcontext)| + h)
     (ctx_env #|br.(bcontext)| (g.(g_branch) ci.(ci_ind) k p.(puinst) v
-       (map (interp g v E) p.(pparams)) (interp g v E c)) E)
+       (map (interp g v E) p.(pparams)) (map (interp g v E) p.(pindices)) (interp g v E c)) E)
     (case_scope g v ρ ci (map_predicate_k id (lift #|mf|) h p) k br (interp g v E c)).
 Proof.
   intro ok. unfold case_scope. apply live_push; [exact ok|].
-  intro rec. cbn [map_predicate_k pparams puinst]. rw map_map.
-  apply (fequal (fun l => g.(g_branch) ci.(ci_ind) k p.(puinst) v l (interp g v E c))).
-  induction (pparams p) as [|a l ih]; [reflexivity|].
-  exact (fequal2 (@cons ZFSet) (live_lift h E ρ a rec ok) ih).
+  intro rec. cbn [map_predicate_k pparams pindices puinst]. rw !map_map.
+  assert (lifted : forall ts, map (fun a => interp g v (ρ rec) (lift #|mf| h a)) ts ≡
+      map (interp g v E) ts).
+  { induction ts as [|a l ih]; [reflexivity|].
+    exact (fequal2 (@cons ZFSet) (live_lift h E ρ a rec ok) ih). }
+  exact (fequal2 (fun pv iv => g.(g_branch) ci.(ci_ind) k p.(puinst) v pv iv (interp g v E c))
+    (lifted _) (lifted _)).
 Qed.
 
 Context (P : AC.fam) (D : fnode -> SProp)
@@ -616,7 +619,7 @@ Context (base : data = false -> A ⊂ oneS)
   (sig : forall k, k < #|mf| -> exists na s,
     FixShape.strip_prods 1 (fdty mf k) = Some ([vass na s (dom (target k))], lift0 1 B0))
   (branches : forall j id k, nth_error md.(ind_bodies) j = Some id ->
-    forall x, g.(g_branch) (ind j) k u v [] x ≡ branch_sem g md id k u v [] x).
+    forall idxs x, g.(g_branch) (ind j) k u v [] idxs x ≡ branch_sem g md id k u v [] idxs x).
 
 Definition locals := nat -> nat -> bool -> Prop.
 Definition fields (j k : nat) (cd : constructor_body) : locals :=
@@ -630,22 +633,22 @@ Definition scope (root : fnode) (R : AC.fam) (E : nat -> ZFSet) (l : locals) : S
     if strict then R i [] (E q) else
       (AC.fcode i [] ≡ AC.fcode (key root) [] ∧ E q ≡ arg root).
 
-Lemma fields_scope root R E j id k cd pv iv bs x :
+Lemma fields_scope (idxs : list ZFSet) root R E j id k cd pv iv bs x :
   nth_error md.(ind_bodies) j = Some id -> nth_error id.(ind_ctors) k = Some cd ->
   Sort.is_propositional id.(ind_sort) = false ->
   #|pv| = md.(ind_npars) -> ctor_fits g w md id pv iv k bs -> x ≡ ctor_val id k bs ->
   scope root (extend_fields n nest R j k (tenv g w (ctel cd) (penv g w md pv) bs))
-    (ctx_env #|cd.(cstr_args)| (g.(g_branch) (ind j) k u v [] x) E) (fields j k cd).
+    (ctx_env #|cd.(cstr_args)| (g.(g_branch) (ind j) k u v [] idxs x) E) (fields j k cd).
 Proof.
   intros hi hk sort len fit ex q i strict [-> [d [hd [hb [ht hn]]]]].
   rw np in len. destruct pv as [|p pv]; [|discriminate].
   unfold ctor_fits in fit. rw hk in fit. destruct fit as [size [tel _]].
   set (F := tenv g w (ctel cd) (penv g w md []) bs).
   have lt := nth_error_Some_length hd.
-  assert (lookup : ctx_env #|cd.(cstr_args)| (g.(g_branch) (ind j) k u v [] x) E q ≡ F q).
+  assert (lookup : ctx_env #|cd.(cstr_args)| (g.(g_branch) (ind j) k u v [] idxs x) E q ≡ F q).
   { unfold ctx_env. rw (proj2 (Nat.ltb_lt _ _) lt).
-    refine (trans (fequal (fun l => nth q l ∅) (branches _ _ _ hi x)) _).
-    unfold branch_sem. rw hk -(eqS_nat _ _ size) (nth_map_seq _ _ _ _ lt).
+    refine (trans (fequal (fun l => nth q l ∅) (branches _ _ _ hi idxs x)) _).
+    unfold branch_sem. rw hk (branch_fields_rel _ _ _ _ sort) -(eqS_nat _ _ size) (nth_map_seq _ _ _ _ lt).
     exact (fequal (fun l => tenv g w (ctel cd) (penv g w md []) l q)
       (trans (fequal (branch_bs id #|bs|) ex) (dec_ctor_val _ _ _ sort))). }
   split.
@@ -758,7 +761,7 @@ Proof.
     + intros id k cd pv iv children hi hk hp hs hf eq ex.
       destruct (arms _ _ _ hi hk) as [nr [hl [hr [ls lr]]]].
       rw eind eu ep lr. apply (ih id k cd hi hk).
-      * exact (fields_scope root R E _ _ _ _ _ _ _ _ hi hk nr hp hf ex).
+      * exact (fields_scope _ root R E _ _ _ _ _ _ _ _ hi hk nr hp hf ex).
       * intro r. rw length_app ls -Nat.add_assoc ctx_env_after. apply tail.
     + destruct strict; [left|right]; exact access.
 Qed.

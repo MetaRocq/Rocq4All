@@ -1,0 +1,48 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICReflect.
+From MetaRocq.SetModel Require Import SupportedDec.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedShapeC ModelSatClos.
+Require TypingAcceptanceDefs.
+
+Module TyMeas (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelNestedShapeC.ModelNestedShapeC Z C.
+Definition tyenv : global_declarations :=
+  (TypingAcceptanceDefs.kn, InductiveDecl TypingAcceptanceDefs.md) :: TypingAcceptanceDefs.rest.
+Definition phi : UnivConstraintSet.t := snd (PCUICNativeTypingData.typing_environment.(universes)).
+Fixpoint ecX (alt : altT) (nest : bool) (φ : UnivConstraintSet.t) (decls : global_declarations) : bool * bool * list centry :=
+  match decls with
+  | [] => (true, true, [])
+  | (kn, d) :: rest =>
+    let '(co, no, cs) := ecX alt nest φ rest in
+    let co' := if forallb (ce_freshb kn) cs then co else false in
+    match d with
+    | ConstantDecl _ => (co', no, cs)
+    | InductiveDecl mdecl =>
+      (co',
+       (if (if (if supported_declb kn mdecl then sprop_elim_proofsb mdecl else false)
+            then (if plain_positivityb kn mdecl then true
+                  else if nest then nested_okgb (clos_up (clos_cs φ (blk_sort mdecl)) (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest cs kn mdecl else true)
+            else false) then no else false),
+       reg_allA alt (Some φ) rest cs kn mdecl (blk_sort mdecl) mdecl.(ind_npars) 0 ++ cs)
+    end
+  end.
+Definition aF : altT := fun _ _ _ _ _ _ _ => false.
+Definition aC : altT := fun _ _ _ _ _ _ s0 => if Nat.eqb (UnivConstraintSet.cardinal (clos_up (clos_cs phi s0) s0)) 0 then true else false.
+Definition aV : altT := fun rest cs kn md p1 nq s0 =>
+  let xo := Some phi in
+  match md.(ind_bodies) with
+  | [b] => (if (if (if (if (b.(ind_sort) == s0) then (p1 <? md.(ind_npars)) else false)
+     then (nq == md.(ind_npars) - S p1) else false)
+     then negb (block_noocc kn md) else false)
+     then vregck kn md p1 s0 (regfs xo rest cs kn s0) (regleb xo s0) else false)
+  | _ => false end.
+Definition sh (r : bool * bool * list centry) := let '(co,no,cs) := r in (co,no,List.length cs).
+Time Eval vm_compute in sh (ecX aF false phi tyenv).
+Time Eval vm_compute in sh (ecX aF true phi tyenv).
+Time Eval vm_compute in sh (ecX aC false phi tyenv).
+Time Eval vm_compute in sh (ecX aV false phi tyenv).
+Time Eval vm_compute in List.length (filter (fun d => match d.2 with InductiveDecl _ => true | _ => false end) tyenv).
+End TyMeas.

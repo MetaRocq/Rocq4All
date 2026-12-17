@@ -193,7 +193,7 @@ Proof.
  assert (supported : supported_decl nm_target nmd_parameter_block).
  { apply supported_declb_spec. reflexivity. }
  assert (plain : plain_positivity nm_target nmd_parameter_block).
- { apply (proj1 (proj1 (plain_declb_spec nm_target nmd_parameter_block) eq_refl)). }
+ { apply (proj1 (plain_declb_spec nm_target nmd_parameter_block) eq_refl). }
  refine (supported_uniform_specialization_exact univs retro nm_target nmd_parameter_block rest
    wfbase fresh modeled legal checked supported plain 1 body eq_refl ltac:(cbn; lia) _
    hInj hHeads [A] w [A] x valid (eqS_refl _)).
@@ -513,7 +513,7 @@ Qed.
 Theorem nst_three_on_inductive : on_inductive (lift_typing typing) Σ nrs_target nrs_mutual.
 Proof.
  exact (nested_compiled_target_on_inductive nm_source nrs_target Monomorphic_ctx [] _ _ Σ
-   ltac:(constructor) ltac:(constructor; constructor) ltac:(constructor; constructor) (nrs_bodies_checked Σ)).
+   ltac:(constructor) ltac:(constructor; constructor) ltac:(constructor; constructor) (nrs_bodies_checked Σ) eq_refl eq_refl).
 Qed.
 End Checked.
 

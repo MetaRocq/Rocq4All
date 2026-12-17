@@ -78,6 +78,8 @@ let () =
     let expected = sign (Stdlib.String.compare sa sb) in
     check "native ordering" (sign (Byte_string.compare a b) = expected);
     check "rope ordering" (sign (Byte_string.compare_lists [a] [b]) = expected);
+    check "slice prefix"
+      (Bytestring.String.prefix a b = Stdlib.String.starts_with ~prefix:sa sb);
     check "native equality" (Byte_string.eqb a b = (expected = 0));
     let joined = Byte_string.append a b in
     check "append bytes" (Byte_string.to_string joined = sa ^ sb);
@@ -120,6 +122,11 @@ let () =
       (Byte_string.cons ('x', Byte_string.empty)) with
      | Byte_string.Slice (Byte_string.Native _, 0, 7) -> true | _ -> false);
   let large = Byte_string.of_string (Stdlib.String.make 4096 'x') in
+  let long = Stdlib.String.make 100000 'x' in
+  let packed = Byte_string.of_string long in
+  check "long slice prefix" (Bytestring.String.prefix packed packed);
+  check "last byte mismatch" (not (Bytestring.String.prefix packed
+    (Byte_string.of_string (Stdlib.String.sub long 0 99999 ^ "y"))));
   check "large cons retains its tail"
     (match Byte_string.cons ('a', large) with
      | Byte_string.Cons (_, tail) -> tail == large | _ -> false);

@@ -1,0 +1,12 @@
+     = (661, 36,
+        [("All(inner/doms)", 8); ("case_side_conditions(args-occ)", 4);
+         ("unreg:case_branch_typing", 4); ("other:other", 10);
+         ("All_local_env(inner/doms)", 10)],
+        ["All_local_env[λ(context).λ(judgment).Up(prod[case{1}<Up(term[])|1:Up(S)>((((j_term @ Up(t)) @ Up(term[])) @ #0))[1=>Up(convSpec0[#11,#2,#0,(((… @ …) @ Up(…)) @ #1)]) | 0=>Up(unit[])],sigT[t,λ(t).prod[Up(Up(convSpec0[…,…,…,…])),Box[and[case{1}<…|1:…>(…)[1=>… | 0=>…],case{1}<…|1:…>(…)[1=>… | 0=>…]]]]]]),#7]";
+         "All_local_env[λ(context).λ(judgment).Up(prod[case{1}<Up(term[])|1:Up(S)>((((j_term @ Up(t)) @ Up(term[])) @ #0))[1=>Up(convSpec0[#13,#2,#0,(((… @ …) @ Up(…)) @ #1)]) | 0=>Up(unit[])],sigT[t,λ(t).prod[Up(Up(convSpec0[…,…,…,…])),Box[and[case{1}<…|1:…>(…)[1=>… | 0=>…],case{1}<…|1:…>(…)[1=>… | 0=>…]]]]]]),#9]";
+         "All_local_env[λ(context).λ(judgment).Up(prod[case{1}<Up(term[])|1:Up(S)>((((j_term @ Up(t)) @ Up(term[])) @ #0))[1=>Up(convSpec0[#6,#2,#0,(((… @ …) @ Up(…)) @ #1)]) | 0=>Up(unit[])],sigT[t,λ(t).prod[Up(Up(convSpec0[…,…,…,…])),Box[and[case{1}<…|1:…>(…)[1=>… | 0=>…],case{1}<…|1:…>(…)[1=>… | 0=>…]]]]]]),#2]"],
+        ["case_side_conditions[#29,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).λ(judgment).Up(prod[case{1}<Up(…)|1:Up(…)>((… @ …))[1=>Up(…) | 0=>Up(…)],sigT[t,λ(…).…]]),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).Up(convSpec0[#3,#2,#1,#0]),#26,#25,#24,#22,#20,#12,#11,#13,#8]";
+         "case_branch_typing[#30,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).λ(judgment).Up(prod[case{1}<Up(…)|1:Up(…)>((… @ …))[1=>Up(…) | 0=>Up(…)],sigT[t,λ(…).…]]),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#27,#26,#25,#23,#21,#13,#12,#8,#17]"])
+     : (((nat × nat) × list (string × nat)) × list string) × list string
+Finished transaction in 141.26 secs (140.479u,0.763s) (successful)
+timeout 1200 ./c.sh P4.v  150.41s user 2.14s system 99% cpu 2:32.57 total

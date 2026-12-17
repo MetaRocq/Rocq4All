@@ -1,0 +1,50 @@
+1 goal
+  
+  n : nat
+  Θ : (ZFSet -> ZFSet) -> (ZFSet -> ZFSet) -> ZFSet -> ZFSet
+  AX, AY : ZFSet
+  BX, BY : (ZFSet -> ZFSet) -> ZFSet -> ZFSet -> ZFSet
+  gX, gY : (ZFSet -> ZFSet) -> ZFSet -> ZFSet -> ZFSet -> ZFSet
+  cc1 :
+    forall Y : ZFSet -> ZFSet,
+    TSp n Y -> AccC n (fun X : ZFSet -> ZFSet => Θ X Y) AX (BX Y) (gX Y)
+  cc2 : forall X : ZFSet -> ZFSet, TSp n X -> AccC n (Θ X) AY (BY X) (gY X)
+  X0, Y0, Y : ZFSet -> ZFSet
+  hY : TSp n Y
+  ============================
+  AccC n (fun X : ZFSet -> ZFSet => Θ X Y) AX (BX Y0) (gX Y0)
+3 goals
+  
+  n : nat
+  Θ : (ZFSet -> ZFSet) -> (ZFSet -> ZFSet) -> ZFSet -> ZFSet
+  AX, AY : ZFSet
+  BX, BY : (ZFSet -> ZFSet) -> ZFSet -> ZFSet -> ZFSet
+  gX, gY : (ZFSet -> ZFSet) -> ZFSet -> ZFSet -> ZFSet -> ZFSet
+  cc1 :
+    forall Y : ZFSet -> ZFSet,
+    TSp n Y -> AccC n (fun X : ZFSet -> ZFSet => Θ X Y) AX (BX Y) (gX Y)
+  cc2 : forall X : ZFSet -> ZFSet, TSp n X -> AccC n (Θ X) AY (BY X) (gY X)
+  Ψ2 : (ZFSet -> ZFSet) -> ZFSet -> ZFSet
+  hm2 : Maps n Ψ2
+  j : ZFSet
+  X : ZFSet -> ZFSet
+  hX : TSp n X
+  x : ZFSet
+  hx : x ∈ Θ X (Ψ2 X) j
+  hB : BX (Ψ2 X) j x ⊂ AX
+  hg : forall b : ZFSet, b ∈ BX (Ψ2 X) j x -> InT X (gX (Ψ2 X) j x b)
+  hc :
+    forall X' : ZFSet -> ZFSet,
+    TSp n X' ->
+    (forall b : ZFSet, b ∈ BX (Ψ2 X) j x -> InT X' (gX (Ψ2 X) j x b)) ->
+    x ∈ Θ X' (Ψ2 X) j
+  ============================
+  BX (Ψ2 X0) j x ⊂ AX
+
+goal 2 is:
+ forall b : ZFSet, b ∈ BX (Ψ2 X0) j x -> InT X (gX (Ψ2 X0) j x b)
+goal 3 is:
+ forall X' : ZFSet -> ZFSet,
+ TSp n X' ->
+ (forall b : ZFSet, b ∈ BX (Ψ2 X0) j x -> InT X' (gX (Ψ2 X0) j x b)) ->
+ x ∈ Θ X' (Ψ2 X') j

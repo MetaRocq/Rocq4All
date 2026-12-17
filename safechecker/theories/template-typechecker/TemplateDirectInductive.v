@@ -3,7 +3,7 @@ From MetaRocq.Template Require Import TemplateSyntaxSharing.
 From MetaRocq.Utils Require utils.
 From MetaRocq.Common Require config BasicAst UniversesDec Universes.
 From MetaRocq.PCUIC Require PCUICAst PCUICTyping PCUICIndexedSingleton PCUICCtxInst PCUICCumulativitySpec PCUICAnnotatedTypingBoundary PCUICPositivityDefault PCUICWeakeningEnvTyp PCUICLiftSubst PCUICAstUtils PCUICGlobalEnv PCUICUnivSubst PCUICNestedPositivity PCUICTelescopeWf PCUICWeakeningEnv PCUICWfUniverses PCUICPrimitiveFree.
-From MetaRocq.TemplatePCUIC Require PCUICToTemplate PCUICToTemplateVariance.
+From MetaRocq.TemplatePCUIC Require PCUICToTemplate PCUICToTemplateVariance PCUICToTemplateRecArgs.
 From MetaRocq.PCUIC Require PCUICEnvUniverses.
 From MetaRocq.SafeChecker Require TemplateDirectConstructorCheck TemplateConstructorReadback.
 From MetaRocq.PCUIC Require PCUICTelescopeType.
@@ -969,7 +969,7 @@ Import config BasicAst UniversesDec Universes.
 #[local] Existing Instance TemplateSyntaxSharing.syntax_instance_term | 0.
 Import PCUICAst.
 #[local] Existing Instance TemplateSyntaxSharing.syntax_instance_term | 0.
-Import PCUICToTemplateVariance.
+Import PCUICToTemplateVariance PCUICToTemplateRecArgs.
 #[local] Existing Instance TemplateSyntaxSharing.syntax_instance_term | 0.
 Import TemplateStaged TemplateDirectConversionModel TemplateDirectDeclarationCheck TemplateDirectCheck TemplateDirectArityCheck TemplateDirectConstructorCheck TemplateDirectEnvCheck.
 #[local] Existing Instance TemplateSyntaxSharing.syntax_instance_term | 0.
@@ -1120,7 +1120,11 @@ Definition direct_inductive (sprop : bool) (guard : direct_staged_guard)
         (fun bodies =>
           (* The variance condition of [on_inductive] ([onVariance]). *)
           if template_variance_okb (direct_finished_block signature bodies)
-          then p_ret (Some (direct_finished_block signature bodies)) else p_ret None)).
+          then
+            (* The independence of recursive arguments ([onRecArgsIndependent]). *)
+            if template_rec_args_independentb kn (direct_finished_block signature bodies)
+            then p_ret (Some (direct_finished_block signature bodies)) else p_ret None
+          else p_ret None)).
 
 Definition direct_completed_guard (guard : direct_staged_guard) : direct_environment_guard :=
   fun env => guard env.1.(Ast.Env.universes) env.2 env.1.(Ast.Env.retroknowledge)
@@ -1423,6 +1427,7 @@ Lemma direct_finished_block_correct {cf : checker_flags} {gc : GuardChecker} {pc
     (arities : on_inductive (lift_typing typing) Σ kn (arities_decl md))
     (formed : Alli (on_ind_body (lift_typing typing) Σ kn md) 0 bodies)
     (variance : pcuic_inductive_variance_ok kn (direct_source_finished_block md bodies) = true)
+    (independent : ind_rec_args_independent kn (direct_source_finished_block md bodies) = true)
     (positive : positive_inductive Σ kn (direct_source_finished_block md bodies)) :
   on_inductive (lift_typing typing) Σ kn (direct_source_finished_block md bodies).
 Proof.
@@ -1433,6 +1438,10 @@ Proof.
   - exact (onNpars arities).
   - exact variance.
   - exact (onNparsRec arities).
+  - exact (eq_trans (eq_sym (ind_sorts_uniform_arities_decl _))
+      (eq_trans (f_equal ind_sorts_uniform (direct_finished_block_arities md bodies same))
+        (onSortsUniform arities))).
+  - exact independent.
   - exact (inr positive).
 Qed.
 

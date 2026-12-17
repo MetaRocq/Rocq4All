@@ -1,0 +1,158 @@
+Mon Dec 14 17:13:18 UTC 2026
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyList.v", line 423, characters 0-566:
+Warning: To avoid stack overflow, large numbers in nat are interpreted as
+applications of Init.Nat.of_num_uint. [abstract-large-number,numbers,default]
+DFS 14.86 s 3255988 KB
+DEF lines: 191
+Mon Dec 14 17:13:33 UTC 2026
+gen.py: 191 definitions
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The extraction is currently set to bypass opacity, the following
+opaque constant bodies have been accessed
+: Alli_map_gen All_decls_to_alpha fold_rec_bis cardinal_inv_2b All_map
+  up_of_map strictly_extends_decls_refl All_prod All_impl Nat.OddT_2
+  Nat.OddT_1 extends_strictly_on_decls_refl fold_rec_nodep
+  extends_decls_part_trans lift_typing_mapu lift_typing_impl
+  nested_positive_constructor_impl sorts_local_ctx_impl extends_trans
+  lift_sorting_it_impl_gen Alli_nth_error forall_nth_error_Alli
+  positive_cstr_arg_red_impl All_local_env_All_fold primProp_map_inv
+  fresh_evar_id eqb_specT UnivLoopChecking.LevelExprZSet.reflect_eq
+  consistent_dec declared_ind_declared_constructors extends_l_merge_globals
+  primProp_map Forall_All All_local_env_map All_local_env_impl
+  All_local_env_fold lift_sorting_forget_univ lift_sorting_forget_body
+  strictly_extends_decls_extends_decls Nat.odd_OddT
+  check_mutual_inductive_body_spec Nat.EvenT_OddT_rect
+  sorts_local_ctx_impl_gen All_decls_alpha_impl consistent_clause_dec
+  extends_decls_trans reflect_enabled strictly_extends_decls_part_refl
+  lift_sorting_it_impl All2_impl All_decls_impl check_inductive_body_spec
+  on_global_env_impl Nat.EvenT_S_OddT cardinal_inv_2 reflect_option_default
+  All_nth_error type_local_ctx_impl Nat.OddT_S_EvenT lift_sorting_f_impl
+  on_global_decl_impl_only_config Nat.Even_EvenT
+  strictly_extends_decls_extends_strictly_on_decls
+  lift_sorting_ex_it_impl_gen lift_sorting_fu_impl lift_sorting_fu_it_impl
+  ctx_inst_impl reflectT_pred on_global_decl_arities_decl
+  All_local_env_lift_prod_inv lift_sorting_impl
+  on_global_decl_criterion_transfer Nat.EvenT_OddT_dec lift_typing_fu_impl
+  lift_sorting_f_it_impl map_induction positive_argument_is_nested
+  positive_constructor_is_nested cardinal_inv_2 elim Nat.even_EvenT
+  strictly_extends_decls_part_trans equiv_reflectT fold_rel fold_rec
+  on_global_env_impl_config lift_wf_term_it_impl In_dec tPrimProp_prod
+  tPrimProp_impl extends_decls_part_refl extends_decls_part_globals_trans
+  lift_sorting_forget_rel extends_decls_part_globals_refl
+  abstract_nested_constructor_red_impl Ast.branch_eq_dec
+  strictly_extends_decls_trans fold_rec_weak
+  strictly_extends_decls_extends_part_globals set_induction_min
+  set_induction_max ctx_inst_impl_gen lift_wf_wfb_term Nat.OddT_EvenT_rect
+  positive_constructor_is_comparison_nested extends_strictly_on_decls_l_merge
+  lookup_on_global_env test_prim_primProp extends_r_merge
+  All_local_env_prod_inv is_modelP reflectT_and
+  on_global_env_criterion_transfer fold_rel fold_rec
+  nested_comparison_nonproof_impl lift_typing_f_impl extends_r_merge_globals
+  extends_strictly_on_decls_trans entails_dec In_dec All_local_env_impl_ind
+  All_local_env_impl_gen Add_transpose_neqkey set_induction Level.eqb_spec
+  set_induction_bis lift_sorting_size_impl positive_cstr_red_impl
+  extends_decls_extends fold_rec_weak up_reduct_map All_decls_alpha_impl
+  map_induction_bis on_global_decl_impl_full
+  comparison_positive_constructor_impl fold_rec_bis
+  lift_sorting_size_gen_impl cardinal_inv_2b type_local_ctx_impl_gen
+  Nat.Odd_OddT fold_rec_nodep strictly_extends_decls_extends_part
+  strictly_extends_decls_part_globals_trans lift_typing_subjtyp
+  lift_typing_subject strictly_extends_decls_part_globals_refl
+  extends_strictly_on_decls_extends allbiP lift_typing_map All_map_inv
+  lift_typing_size_impl Ast.predicate_eq_dec Nat.EvenT_2 Nat.EvenT_0
+  extends_l_merge comparison_abstract_nested_constructor_impl
+  strictly_extends_decls_l_merge_globals consistent_clauses_dec
+  positive_mutual_inductive_body_constructor extends_decls_refl
+  on_global_decl_impl_simple positive_argument_is_comparison_nested
+  lift_wfu_wfbu_term on_global_env_ext_empty_ext extends_refl
+  All_local_env_app_skipn.
+ [extraction-opaque-accessed,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__sig_pack contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__Signature contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__sig_pack contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__Signature contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier t__rec contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier t__eqdec contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier t__rect contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier t__rec contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__sig_pack contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__Signature contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__sig_pack contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__Signature contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__sig_pack contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__Signature contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__sig_pack contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__Signature contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier t__eqdec contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier t__rect contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier t__rec contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__sig_pack contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__Signature contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__sig_pack contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__Signature contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier t__rect contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier t__rec contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__sig_pack contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__Signature contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__sig_pack contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+File "/tmp/claude-1004/s/154336136332/scratchpad/r231/ty/TyExt.v", line 374, characters 0-201:
+Warning: The identifier lt__Signature contains __ which is reserved for the
+extraction [extraction-reserved-identifier,extraction,default]
+EXT 71.84 s 6035456 KB
+changed files: 0

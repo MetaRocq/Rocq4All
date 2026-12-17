@@ -1,0 +1,4 @@
+     = [(false, false); (false, false); (true, false); (
+        false, false); (false, false)]
+     : list (bool × bool)
+timeout ${2:-900} rocq c $FL -R tests-long "" tests-long/R285$1.v  23.82s user 1.37s system 99% cpu 25.192 total

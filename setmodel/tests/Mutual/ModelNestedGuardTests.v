@@ -346,8 +346,8 @@ Qed.
 Example inferred_alignment g v γ :
   genv_ok g -> interp g v γ G.zero ∈ interp g v γ G.natT ->
   (forall j id k, nth_error G.nat_block.(ind_bodies) j = Some id ->
-    forall x, g.(g_branch) (mkInd G.nat_kn j) k G.g_inst v [] x ≡
-      branch_sem g G.nat_block id k G.g_inst v [] x) ->
+    forall idxs x, g.(g_branch) (mkInd G.nat_kn j) k G.g_inst v [] idxs x ≡
+      branch_sem g G.nat_block id k G.g_inst v [] idxs x) ->
   block_alignment ds (LeanGuard.block (defs 0)) g G.nat_kn G.nat_block G.g_inst v 1 ann
     γ mf (fun _ => 1) (fun _ => 0) (fun _ => []) (fun t => pfst t.2) (fun _ => target).
 Proof.

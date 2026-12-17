@@ -1,0 +1,11 @@
+#!/bin/bash
+P=/tmp/claude-1004/s/154336136332/scratchpad/r291/perf
+cd /home/rocq4lean/wt-setmodel-m6/setmodel
+eval $(opam env --switch=rocq-dev --set-switch); export OCAMLPATH=/home/rocq4lean/wt-setmodel-m6/template:$OCAMLPATH OCAMLRUNPARAM=o=120
+echo "load start: $(cut -d' ' -f1-3 /proc/loadavg)"
+for f in theories/Mutual/Instance/ModelNestedShapeC.v theories/Mutual/Instance/NestedDirectConsistency.v theories/Consistency.v theories/ConsistencyDirect.v theories/Nested/NestedEnvConsistency.v; do
+  b=$(basename $f .v); s=$(date +%s.%N)
+  rocq c $(grep -v "^#" metarocq-config) -R theories MetaRocq.SetModel -o $P/$b.vo $f > $P/$b.log 2>&1; rc=$?
+  echo "$b rc=$rc $(echo "$(date +%s.%N) - $s" | bc)"
+done
+echo "load end: $(cut -d' ' -f1-3 /proc/loadavg)"

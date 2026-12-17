@@ -345,6 +345,34 @@ Proof.
   - exact (ind_relevance_compat Y).
 Qed.
 
+(** The source block with its copies does not mix propositional and other
+    bodies: each of its bodies has the sort of a body of the target block. *)
+Lemma mvp_src_sorts_uniform (wfΣt : wf Σt.1) : ind_sorts_uniform (arities_decl mdS) = true.
+Proof.
+  rw ind_sorts_uniform_arities_decl.
+  have hu : ind_sorts_uniform mt = true.
+  { rw -(ind_sorts_uniform_arities_decl mt). exact (onSortsUniform (mvp_tgt_on_inductive wfΣt)). }
+  have hin : forall b, In b mdS.(ind_bodies) ->
+    exists b', In b' mt.(ind_bodies) /\ ind_body_propositional b = ind_body_propositional b'.
+  { intros b hb. cbn [mdS mvp_src_block ind_bodies] in hb. apply in_app_or in hb as [hb|hb].
+    - apply In_nth_error in hb as [i hi].
+      have e : exists b', nth_error mt.(ind_bodies) i = Some b' /\ b'.(ind_sort) = b.(ind_sort).
+      { rw /mt /nested_declaration_block /= nth_error_mapi.
+        rw nth_error_app_lt; [rw mvp_originals_length; now apply nth_error_Some_length in hi|].
+        rw /mvp_originals nth_error_map hi /=. eexists; split; reflexivity. }
+      destruct e as [b' [e1 e2]]. exists b'. split; [exact (nth_error_In _ _ e1)|].
+      by rw /ind_body_propositional e2.
+    - apply in_map_iff in hb as [c [<- hc]].
+      have hc' : In c mt0.(ind_bodies).
+      { rw -(firstn_skipn #|md.(ind_bodies)| mt0.(ind_bodies)). apply in_or_app. by right. }
+      apply In_nth_error in hc' as [i hi]. destruct (hmt0r _ _ hi) as [b' [e1 e2]].
+      exists b'. split; [exact (nth_error_In _ _ e1)|].
+      exact (f_equal (fun x => Sort.is_propositional x.(ind_sort)) (eq_sym e2)). }
+  apply bodies_sorts_uniform_of_In. intros b1 b2 h1 h2.
+  destruct (hin _ h1) as [b1' [i1 ->]]. destruct (hin _ h2) as [b2' [i2 ->]].
+  exact (bodies_sorts_uniform_In _ hu _ _ i1 i2).
+Qed.
+
 Lemma mvp_src_on_inductive (wfΣt : wf Σt.1) : on_inductive (lift_typing typing) Σ kn (arities_decl mdS).
 Proof.
   constructor.
@@ -366,6 +394,8 @@ Proof.
   - exact (onNpars onI).
   - reflexivity.
   - exact (onNparsRec onI).
+  - exact (mvp_src_sorts_uniform wfΣt).
+  - apply ind_rec_args_independent_arities_decl.
   - left. apply arities_decl_idempotent.
 Qed.
 

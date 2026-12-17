@@ -50,6 +50,61 @@ From MetaRocq.SafeChecker Require TemplateNatContextStage TemplateLNNatShortcut.
 
 Derive Signature for Forall2.
 
+From MetaRocq.SafeChecker Require TemplateLNSameHeadShortcut TemplateConversionPartial.
+From MetaRocq.UntypedSafeChecker Require UntypedConversionSoundness.
+
+(** Traverse shared syntax once per node when deciding whether to use the
+    cast-free typing rule. The state belongs to this single predicate. *)
+Module CastCheck.
+Import Ast TemplateBasicAst.
+Definition state : Type := unit.
+Definition run (f : state -> bool) := f tt.
+Definition remember (_ : state) (_ : term) (compute : unit -> bool) := compute tt.
+
+Section Traversal.
+Variable cache : state.
+Fixpoint visit (t : term) : bool :=
+  remember cache t (fun _ =>
+  match t with
+  | tEvar _ l => forallb visit l
+  | tCast _ _ _ => false
+  | tProd _ a b | tLambda _ a b => visit a && visit b
+  | tLetIn _ a b c => visit a && visit b && visit c
+  | tApp f args => visit f && forallb visit args
+  | tCase _ pr c brs =>
+    forallb visit pr.(pparams) && visit pr.(preturn) &&
+    match pr.(pinvert) with None => true | Some l => forallb visit l end &&
+    visit c && forallb (fun b => visit b.(bbody)) brs
+  | tProj _ c => visit c
+  | tFix mfix _ | tCoFix mfix _ =>
+    forallb (fun d => visit d.(dtype) && visit d.(dbody)) mfix
+  | tArray _ l d ty => forallb visit l && visit d && visit ty
+  | tRel _ | tVar _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _
+  | tInt _ | tFloat _ | tString _ | tNat _ _ => true
+  | tStr _ _ x => visit x
+  end).
+
+Lemma visit_exact t : visit t = TemplateContract.cast_free t.
+Proof.
+  unfold TemplateContract.cast_free.
+  revert t. fix IH 1. intros t. destruct t;
+    cbn [visit remember TemplateContract.term_forall]; try reflexivity;
+    repeat rewrite IH; try reflexivity.
+  all: cbn [andb].
+  all: repeat match goal with
+    | |- ?x && ?y = ?x' && ?y' => apply f_equal2; try reflexivity
+    | |- context [Ast.pinvert ?pr] => destruct (Ast.pinvert pr); try reflexivity
+    | |- forallb _ ?xs = forallb _ ?xs =>
+      induction xs as [|a l E]; cbn [forallb]; [reflexivity|now rewrite !IH, E]
+    end.
+Qed.
+End Traversal.
+
+Definition check t := run (fun cache => visit cache t).
+Lemma exact t : check t = TemplateContract.cast_free t.
+Proof. apply visit_exact. Qed.
+End CastCheck.
+
 Module TemplateLNKernelTyping.
 Module R := TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.
 Module C := TemplateLNKernelConversion.
@@ -98,10 +153,138 @@ Local Definition infer_sort locals inferred : partial (option sort) :=
     p_bind (expose_sort locals ty) (fun result =>
       p_ret (match K.syntax result with Ast.tSort s => Some s | _ => None end))).
 
+(** A local function can have a large proof as its body. Comparing the
+    inferred and expected types here lets us use their typing premises
+    directly, before a nested shortcut needs to validate the context.
+    Try arguments first. For a beta redex, keep constants folded during
+    the first evaluation so that the resulting heads can still match. *)
+Definition local_function (locals : K.context) :=
+  existsb (fun d =>
+    match d.(TemplateBasicAst.decl_body) with
+    | Some b =>
+      match K.syntax b, K.syntax d.(TemplateBasicAst.decl_type) with
+      | Ast.tLambda _ _ _, Ast.tProd _ _ _ => true
+      | _, _ => false
+      end
+    | None => false
+    end) locals.
+
+Local Definition applied_lambda (t : Ast.term) :=
+  match t with Ast.tApp (Ast.tLambda _ _ _) _ => true | _ => false end.
+
+Fixpoint compare_type_arguments (depth : nat) (Γ : Ast.Env.context) (t u : Ast.term) :=
+  let leaf := TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.binder_congruence declarations universes 12 in
+  match depth with
+  | 0 => leaf Γ t u
+  | S k =>
+      let child := compare_type_arguments k in
+      TemplateConversionPartial.template_partial_shortcut t u ||
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.lambda_with declarations universes child Γ t u ||
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.product_with declarations universes child Γ t u ||
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.neutral_with declarations universes child Γ t u ||
+      ((applied_lambda t || applied_lambda u) &&
+       TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare declarations universes
+         (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval declarations universes (fun _ => true) 64) child Γ t u) ||
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare declarations universes
+        (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval declarations universes (fun _ => false) 64) child Γ t u ||
+      leaf Γ t u
+  end.
+
+(** A relation applied to a carrier and two operands often differs only
+    in the instance projections inside the operands. In an algebraic
+    context, try the bounded argument comparison before expanding the
+    relation. The head and arity test only schedules the comparison. *)
+Definition matching_relation (t u : Ast.term) :=
+  match t, u with
+  | Ast.tApp (Ast.tInd i _) [_; _; _], Ast.tApp (Ast.tInd j _) [_; _; _] =>
+      ReflectEq.eqb i j
+  | _, _ => false
+  end.
+
+(** Try the deeper comparison when a head beta step can expose a
+    product or a relation, or simplify either operand of a relation. *)
+Local Definition exposes_type (t u : Ast.term) :=
+  applied_lambda t &&
+  match u with
+  | Ast.tProd _ _ _ | Ast.tApp (Ast.tInd _ _) _ => true
+  | _ => false
+  end.
+
+Local Definition relation_redex (t : Ast.term) :=
+  match t with
+  | Ast.tApp (Ast.tInd _ _) [_; x; y] => applied_lambda x || applied_lambda y
+  | _ => false
+  end.
+
+(** A binary family such as Equiv can carry applications whose instances
+    differ only by a proof argument. Compare those before unfolding. *)
+Definition matching_binary_family (t u : Ast.term) :=
+  match t, u with
+  | Ast.tApp (Ast.tInd i _) [_; _], Ast.tApp (Ast.tInd j _) [_; _] =>
+      ReflectEq.eqb i j
+  | _, _ => false
+  end.
+
+(** At the outer declaration boundary, an abbreviation can hide the
+    inductive head of a product's codomain. Reserve a step per binder
+    and three more for the result. Zero declines the speculative check. *)
+Fixpoint product_alias_depth (fuel depth : nat) (t u : Ast.term) :=
+  match t, u with
+  | Ast.tProd _ _ x, Ast.tProd _ _ y =>
+      match fuel with
+      | 0 => 0
+      | S k => product_alias_depth k (S depth) x y
+      end
+  | Ast.tApp (Ast.tInd _ _) xs, Ast.tApp (Ast.tConst _ _) ys
+  | Ast.tApp (Ast.tConst _ _) xs, Ast.tApp (Ast.tInd _ _) ys =>
+      if negb (Nat.eqb depth 0) && Nat.eqb (length xs) (length ys)
+      then S (S (S depth)) else 0
+  | _, _ => 0
+  end.
+
+Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
+    (locals : K.context) (actual expected : K.term) :=
+  match unfolds with
+  | R.ln_only _ =>
+      (* Reuse the delayed closing hint only after scheduling a comparison. *)
+      let structured := TemplateLNNatShortcut.TemplateLNNatShortcut.structured_context declarations locals in
+      let same_head :=
+        (matching_relation (K.syntax actual) (K.syntax expected) ||
+         TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.same_spine_head
+           (K.syntax actual) (K.syntax expected)) &&
+        structured in
+      let t := K.syntax actual in
+      let u := K.syntax expected in
+      let operand_redex := matching_relation t u && (relation_redex t || relation_redex u) in
+      let redex := exposes_type t u || exposes_type u t || operand_redex in
+      let family := matching_binary_family t u &&
+        structured in
+      let budget := match locals with
+        | [] => product_alias_depth 12 0 t u
+        | _ => 0
+        end in
+      (same_head || redex || family || negb (Nat.eqb budget 0) || local_function locals) &&
+      let t := K.close (length locals) actual in
+      let u := K.close (length locals) expected in
+      negb (TemplateSyntaxEquality.eqb_template_term t u) &&
+      (* When the relation is already visible, descend through it and
+         its operand before binder congruence. A beta step at the outer
+         head may still expose a whole type and needs the deeper search. *)
+      compare_type_arguments
+        (if operand_redex then 2 else if same_head then 0 else if family then 9 else
+          match budget with 0 => 6 | S _ => budget end)
+        (context tt) t u
+  | _ => false
+  end.
+
+Definition compare_local_types (locals : K.context) (actual expected : K.term) :=
+  compare_local_types_with (fun _ => K.close_context locals) locals actual expected.
+
 Local Definition check (locals : K.context) (inferred : partial (option K.term))
     (expected : K.term) : partial (option unit).
 Proof using declarations universes unfolds valid_sort valid_instance.
   exact (bind_some inferred (fun actual =>
+    if compare_local_types locals actual expected then p_ret (Some tt) else
     p_bind (cumulative locals actual expected) (fun result =>
       p_ret (match result with Some true => Some tt | _ => None end)))).
 Defined.
@@ -734,9 +917,24 @@ Local Definition extend_closing locals (closed : closing locals) name body domai
   | None => None
   end.
 
+(** Reuse the context carried by inference. Delay the fallback until
+    the local comparison actually needs it. *)
+Local Definition comparison_context locals (closed : closing locals) :=
+  TemplateSyntaxSharing.syntax_equal (fun _ => K.close_context locals)
+    (fun _ => match closed with
+              | Some known => proj1_sig known
+              | None => K.close_context locals
+              end)
+    (fun _ => match closed with
+              | Some known => proj2_sig known
+              | None => eq_refl
+              end).
+
 Local Definition check_hinted (locals : K.context) (closed : closing locals)
     (inferred : partial (option K.term)) (expected : K.term) : partial (option unit) :=
   bind_some inferred (fun actual =>
+    if compare_local_types_with (fun _ => comparison_context locals closed) locals actual expected
+    then p_ret (Some tt) else
     p_bind (match unfolds with
       | TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.custom_unfolding policy =>
           TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_sorted_cumul_hinted
@@ -1317,7 +1515,7 @@ Local Fixpoint infer_casts locals (raw : Ast.term) : partial (option K.term) :=
   end.
 
 Definition infer_original_with_policy locals raw :=
-  if TemplateContract.cast_free raw then infer_with_policy locals (K.read (length locals) (cast_view raw))
+  if CastCheck.check raw then infer_with_policy locals (K.read (length locals) (cast_view raw))
   else infer_casts locals raw.
 
 Definition check_cast_declaration_with_policy locals relevance A body :=
@@ -1370,6 +1568,42 @@ Proof.
   - apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in continued. discriminate.
 Qed.
 
+Lemma compare_type_arguments_sound depth Γ t u :
+  compare_type_arguments declarations universes depth Γ t u = true ->
+  UntypedConversionSoundness.comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  induction depth as [|depth IH] in Γ, t, u |- *.
+  - exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.binder_congruence_sound wfΣ hInj hHeads hNorm hComparison translated 12 Γ t u).
+  - cbn [compare_type_arguments]. rewrite !orb_true_iff.
+    intros [[[[[[short|lam]|prod]|neutral]|beta]|reduced]|leaf].
+    + exact (UntypedConversionSoundness.shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ short).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.lambda_with_sound wfΣ hInj hHeads hNorm hComparison _ IH Γ t u lam).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.product_with_sound wfΣ hInj hNorm hComparison _ IH Γ t u prod).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.neutral_with_sound wfΣ hInj hHeads hNorm hComparison translated _ IH Γ t u neutral).
+    + apply andb_true_iff in beta as [_ beta].
+      exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare_sound wfΣ hInj hHeads hNorm hComparison translated _
+        (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _) _ IH Γ t u beta).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare_sound wfΣ hInj hHeads hNorm hComparison translated _
+        (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _) _ IH Γ t u reduced).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.binder_congruence_sound wfΣ hInj hHeads hNorm hComparison translated 12 Γ t u leaf).
+Qed.
+
+Lemma compare_local_types_sound Γ B A sB sA :
+  Σ ⨾ Γ ⊢ B : tSort sB ->
+  Σ ⨾ Γ ⊢ A : tSort sA ->
+  compare_local_types declarations universes unfolds (encoded_context Γ) (quoted Γ B) (quoted Γ A) = true ->
+  ∥ PCUICArityRaise.Raise Σ Γ B A ∥.
+Proof.
+  intros hB hA accepted.
+  unfold compare_local_types, compare_local_types_with in accepted. destruct unfolds; try discriminate.
+  apply andb_true_iff in accepted as [_ accepted].
+  apply andb_true_iff in accepted as [_ accepted].
+  rewrite K.read_context_length, K.close_read_context, !K.close_read in accepted.
+  pose proof (compare_type_arguments_sound _ _ _ _ accepted eq_refl Γ B A eq_refl eq_refl eq_refl
+    (tSort sB) (tSort sA) hB hA (inl (inr (sB; (sA; (eq_refl, eq_refl)))))) as chain.
+  destruct chain as [chain]. exact (sq (PCUICArityRaise.raise_chain _ _ _ _ chain)).
+Qed.
+
 Lemma check_sound valid_sort valid_instance
     (valid_instance_spec : forall univs inst,
        valid_instance univs inst = true <-> consistent_instance_ext Σ univs inst)
@@ -1385,11 +1619,14 @@ Proof.
   destruct (bind_some_observation _ _ _ observation) as [encoded [computed compared]].
   destruct (inference _ computed) as [[t [B [typed [erased ->]]]]].
   destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [sB sortedB].
-  destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ compared)
-    as [[accepted|] [observed returned]]; try (destruct accepted);
-    apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; try discriminate.
   assert (lifted : ∥ PCUICArityRaise.Raise Σ Γ B A ∥).
-  { destruct unfolds as [policy|leaf_guard|leaf_guard].
+  { destruct (compare_local_types declarations universes unfolds (encoded_context Γ)
+      (quoted Γ B) (quoted Γ A)) eqn:early.
+    { exact (compare_local_types_sound Γ B A sB s sortedB sorted early). }
+    destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ compared)
+      as [[accepted|] [observed returned]]; try (destruct accepted);
+      apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; try discriminate.
+    destruct unfolds as [policy|leaf_guard|leaf_guard].
     - exact (TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_sorted_cumul_sound TemplateLNNatShortcut.TemplateLNNatShortcut.shortcut_guard wfΣ hInj hHeads hNorm
         hComparison translated policy _ valid_sort valid_instance valid_sort_spec valid_instance_spec
         Γ B A sB s sortedB sorted observed).
@@ -3234,7 +3471,7 @@ Local Lemma infer_original_sound valid_sort valid_instance
   positive_inference Γ (direct_cast_view declarations valid_instance raw)
     (infer_original_with_policy declarations universes unfolds valid_sort valid_instance guard (encoded_context Γ) raw).
 Proof.
-  intros wfΓ. unfold infer_original_with_policy.
+  intros wfΓ. unfold infer_original_with_policy. rewrite ?CastCheck.exact.
   destruct (TemplateContract.cast_free raw).
   - rewrite K.read_context_length. now apply infer_sound.
   - now apply infer_casts_sound.
@@ -3319,7 +3556,7 @@ Lemma infer_original_translated valid_sort valid_instance guard Γ t :
     (locals Γ) (trans t) =
   infer_read valid_sort valid_instance guard Γ (length (trans_local Γ)) 0 (trans t).
 Proof.
-  intro view. unfold infer_original_with_policy. rewrite ?infer_with_policy_exact.
+  intro view. unfold infer_original_with_policy. rewrite ?CastCheck.exact. rewrite ?infer_with_policy_exact.
   now rewrite translated_term_cast_free, view, K.read_context_length.
 Qed.
 
@@ -3376,7 +3613,7 @@ Lemma infer_original_relative_accepts valid_sort valid_instance guard Γ index d
   infer_original_with_policy declarations universes transparent valid_sort valid_instance guard (locals Γ)
     (Ast.tRel index) ↦ Some (quote Γ (lift (S index) 0 d.(decl_type))).
 Proof.
-  unfold infer_original_with_policy. rewrite ?infer_with_policy_exact. cbn [TemplateContract.cast_free direct_cast_view].
+  unfold infer_original_with_policy. rewrite ?CastCheck.exact. rewrite ?infer_with_policy_exact. cbn [TemplateContract.cast_free direct_cast_view].
   rewrite K.read_context_length.
   apply infer_at_relative_accepts. reflexivity.
 Qed.
@@ -3386,7 +3623,7 @@ Lemma infer_original_sort_accepts valid_sort valid_instance guard Γ s :
   infer_original_with_policy declarations universes transparent valid_sort valid_instance guard (locals Γ)
     (Ast.tSort s) ↦ Some (quote Γ (tSort (Sort.super s))).
 Proof.
-  unfold infer_original_with_policy. cbn [TemplateContract.cast_free direct_cast_view].
+  unfold infer_original_with_policy. rewrite ?CastCheck.exact. cbn [TemplateContract.cast_free direct_cast_view].
   rewrite infer_with_policy_exact. apply infer_at_sort_accepts.
 Qed.
 
@@ -3395,7 +3632,7 @@ Lemma infer_original_constant_accepts valid_sort valid_instance guard Γ name in
   infer_original_with_policy declarations universes transparent valid_sort valid_instance guard (locals Γ)
     (Ast.tConst name instance) ↦ Some (quote Γ (subst_instance instance cb.(cst_type))).
 Proof.
-  unfold infer_original_with_policy. cbn [TemplateContract.cast_free direct_cast_view].
+  unfold infer_original_with_policy. rewrite ?CastCheck.exact. cbn [TemplateContract.cast_free direct_cast_view].
   rewrite infer_with_policy_exact. apply infer_at_constant_accepts.
 Qed.
 
@@ -3526,6 +3763,7 @@ Local Lemma check_accepts_from_raise valid_sort valid_instance
 Proof.
   intros sorted_actual sorted_expected raised observed.
   unfold check. eapply bind_some_accepts; [exact observed|].
+  destruct (compare_local_types _ _ _ _ _ _); [apply hasdef_ret|].
   eapply hasdef_bind.
   - pose proof (C.debruijn_head_progress_from_ln_certificates wfΣ hInj hHeads hNorm hComparison
       translated certificates) as head_progress.
@@ -3810,7 +4048,7 @@ Lemma infer_original_nat_accepts valid_sort valid_instance guard Γ ind value T 
   infer_original_with_policy declarations universes transparent valid_sort valid_instance guard (locals Γ)
     (Ast.tNat ind value) ↦ Some (K.read (length (trans_local Γ)) (Ast.tInd ind [])).
 Proof.
-  unfold infer_original_with_policy. cbn [TemplateContract.cast_free direct_cast_view].
+  unfold infer_original_with_policy. rewrite ?CastCheck.exact. cbn [TemplateContract.cast_free direct_cast_view].
   rewrite infer_with_policy_exact. apply infer_at_nat_accepts.
 Qed.
 

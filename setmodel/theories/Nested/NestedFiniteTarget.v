@@ -6,6 +6,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWfUniverses PCUICUnivSubst.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
+From MetaRocq.SetModel Require NestedRecArgsIndependent.
 From MetaRocq.SetModel Require Import NestedMutualSyntax NestedMutualDeclarations
  NestedMutualChecking SupportedSpec SupportedDec.
 Import MetaRocq.SetModel.Nested.NestedMutualChecking.NestedMutualTyping.
@@ -37,6 +38,32 @@ Proof.
 Qed.
 Lemma finite_body_count target bs : #|(finite_target target bs).(ind_bodies)| = #|bs|.
 Proof. unfold finite_target, nested_declaration_block; cbn. now rw mapi_length length_app length_map Nat.add_0_r. Qed.
+Definition finite_context target (fields : list finite_field) :=
+ map (fun field => vass field.1 Sort.type0 (tInd (mkInd target field.2) [] [])) fields.
+Lemma finite_constructor_fields target n fields :
+ nested_constructor_fields target [] n (finite_constructor_view fields) = finite_context target fields.
+Proof. induction fields as [|[na i] rest IH]; cbn; [reflexivity|now rw IH]. Qed.
+Lemma finite_context_recursive target fields recs : rec_args_ok target recs (finite_context target fields).
+Proof.
+ induction fields as [|[na i] rest IH] in recs |- *; cbn; [reflexivity|].
+ have all_true : forallb (fun _ : nat => true) recs = true.
+ { apply forallb_forall. reflexivity. }
+ rw all_true. apply IH.
+Qed.
+(** The kernel rule on recursive arguments holds for a finite target: the
+    fields do not depend on one another. *)
+Lemma finite_target_rec_args target bs : ind_rec_args_independent target (finite_target target bs) = true.
+Proof.
+ apply ind_rec_args_independent_spec. intros idecl cdecl hi hc.
+ apply In_nth_error in hi as [i hi]. cbn in hi. rw nth_error_mapi app_nil_r nth_error_map in hi.
+ destruct (nth_error bs i) as [b|]; [|discriminate]. injection hi as <-.
+ cbn in hc. rw map_map in hc. apply in_map_iff in hc as [c [<- _]]. cbn.
+ apply NestedRecArgsIndependent.rec_args_ok_independent.
+ - rw rev_involutive length_map. rw (finite_constructor_fields target #|bs| c.2). apply finite_context_recursive.
+ - apply forallb_forall. intros d hd. apply in_rev in hd.
+   rw length_map (finite_constructor_fields target #|bs| c.2) in hd.
+   apply in_map_iff in hd as [fld [<- _]]. reflexivity.
+Qed.
 Section Target.
 Context (source target : kername) (bs : list finite_family).
 Let md := finite_target target bs.
@@ -120,24 +147,15 @@ Theorem finite_target_checked : finite_target_bounded bs ->
 Proof.
  intro bounded. unfold md, finite_target.
  apply (nested_declaration_block_checked Σ source target Monomorphic_ctx [] (map finite_family_view bs) []);
- [repeat constructor|constructor; constructor|constructor; constructor|].
- rw length_map app_nil_r. now apply finite_bodies_checked.
+ [repeat constructor|constructor; constructor|constructor; constructor| | |].
+ - rw length_map app_nil_r. now apply finite_bodies_checked.
+ - apply nested_views_sorts_uniform_informative. apply forallb_forall.
+   intros view member. rw app_nil_r in member. apply in_map_iff in member. destruct member as [b [<- _]]. reflexivity.
+ - apply finite_target_rec_args.
 Qed.
 End Checking.
 End Target.
 
-Definition finite_context target (fields : list finite_field) :=
- map (fun field => vass field.1 Sort.type0 (tInd (mkInd target field.2) [] [])) fields.
-Lemma finite_constructor_fields target n fields :
- nested_constructor_fields target [] n (finite_constructor_view fields) = finite_context target fields.
-Proof. induction fields as [|[na i] rest IH]; cbn; [reflexivity|now rw IH]. Qed.
-Lemma finite_context_recursive target fields recs : rec_args_ok target recs (finite_context target fields).
-Proof.
- induction fields as [|[na i] rest IH] in recs |- *; cbn; [reflexivity|].
- have all_true : forallb (fun _ : nat => true) recs = true.
- { apply forallb_forall. reflexivity. }
- rw all_true. apply IH.
-Qed.
 Lemma finite_context_plain target fields : plain_telb target (List.rev (finite_context target fields)).
 Proof.
  unfold plain_telb. rw forallb_rev forallb_map. apply forallb_forall.
@@ -166,12 +184,11 @@ Proof.
 Qed.
 Theorem finite_target_plain target bs : plain_declb target (finite_target target bs).
 Proof.
- unfold plain_declb. apply andb_true_intro. split.
- - unfold plain_positivityb. cbn [finite_target nested_declaration_block ind_params nested_binders_context].
-   apply finite_bodies_forallb. intros i b. cbn. rw !forallb_map.
-   apply forallb_forall. intros [name fields] member. cbn. rw finite_constructor_fields.
-   apply finite_context_plain.
- - unfold sprop_elim_proofsb. apply finite_bodies_forallb. reflexivity.
+ unfold plain_declb.
+ unfold plain_positivityb. cbn [finite_target nested_declaration_block ind_params nested_binders_context].
+ apply finite_bodies_forallb. intros i b. cbn. rw !forallb_map.
+ apply forallb_forall. intros [name fields] member. cbn. rw finite_constructor_fields.
+ apply finite_context_plain.
 Qed.
 
 (** Read actual emitted constructor terms into the ordinary finite backend.

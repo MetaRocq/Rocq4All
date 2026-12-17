@@ -1,0 +1,12 @@
+     = (661, 4, [("unreg:case_branch_typing", 4)],
+        ["case_branch_typing[#26,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#4,#2,#1,#0]))),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#23,#22,#21,#20,#18,#9,#8,#6,#14]";
+         "case_branch_typing[#30,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#4,#2,#1,#0]))),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#27,#26,#25,#23,#21,#13,#12,#8,#17]";
+         "case_branch_typing[#28,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#4,#2,#1,#0]))),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#25,#24,#23,#16,#15,#22,#21,#10,#14]";
+         "case_branch_typing[#28,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#4,#2,#1,#0]))),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#25,#24,#23,#17,#16,#22,#21,#11,#15]"])
+     : ((nat × nat) × list (string × nat)) × list string
+Finished transaction in 602.364 secs (597.569u,4.744s) (successful)
+
+real	10m13.862s
+user	10m7.571s
+sys	0m6.240s
+rc 0

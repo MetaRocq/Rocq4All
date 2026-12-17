@@ -31,24 +31,46 @@ let share cache fuel ctx left right run =
 (* Each table belongs to one guarded evaluator closure. The closure fixes
    the rule, the folded constants, the environment and universe comparison.
    Physical identity of every input suffices even for a failed probe. *)
+let rec depth_of n = function
+  | Datatypes.O -> n
+  | Datatypes.S k -> depth_of (n + 1) k
+
+(* The evaluator can visit one term at many budgets. Mix the remaining
+   depth into the bucket index. The original physical key still decides
+   every hit. For a recursive predecessor obtain the depth in constant
+   time, and count from scratch for unrelated calls. *)
 module Evaluations = Hashtbl.Make (struct
-  type t = Datatypes.nat * Ast.Env.context * Ast.term
-  let equal (n, ctx, t) (m, other, u) = n == m && ctx == other && t == u
-  let hash (_, _, t) = Syntax_sharing.hash t
+  type t = int * Datatypes.nat * Ast.Env.context * Ast.term
+  let equal (_, n, ctx, t) (_, m, other, u) = n == m && ctx == other && t == u
+  let hash (depth, _, _, t) = Syntax_sharing.hash t lxor (depth * 65599)
 end)
 
-type exact_cache = Ast.term option Evaluations.t
+type exact_cache = {
+  exact : Ast.term option Evaluations.t;
+  mutable parent : (Datatypes.nat * int) option;
+}
 
 let share_exact cache fuel ctx term run =
-  let key = fuel, ctx, term in
-  match Evaluations.find_opt cache key with
+  let parent = cache.parent in
+  let depth = match parent with
+    | Some (Datatypes.S child, n) when child == fuel -> n - 1
+    | _ -> depth_of 0 fuel
+  in
+  let key = depth, fuel, ctx, term in
+  let compute () =
+    cache.parent <- Some (fuel, depth);
+    match run () with
+    | answer -> cache.parent <- parent; answer
+    | exception exn -> cache.parent <- parent; raise exn
+  in
+  match Evaluations.find_opt cache.exact key with
   | Some answer ->
-      if !Whnf_memo.check && not (Whnf_memo.same_answer (run ()) answer) then
+      if !Whnf_memo.check && not (Whnf_memo.same_answer (compute ()) answer) then
         failwith "LN guarded evaluation replay mismatch";
       answer
   | None ->
-      let answer = run () in
-      if Evaluations.length cache < 65_536 then Evaluations.replace cache key answer;
+      let answer = compute () in
+      if Evaluations.length cache.exact < 65_536 then Evaluations.replace cache.exact key answer;
       answer
 
 (* In guarded_rule_cached the only observation of the depth parameter
@@ -77,10 +99,6 @@ type evaluator = Exact of exact_cache | Deep of traversal_cache
 type evaluation_cache = evaluator option ref
 
 let with_evaluations run = run (ref None)
-
-let rec depth_of n = function
-  | Datatypes.O -> n
-  | Datatypes.S k -> depth_of (n + 1) k
 
 let share_traversal cache fuel ctx term run =
   let parent = cache.frame and previous = cache.needed in
@@ -128,7 +146,7 @@ let share_evaluation (cache : evaluation_cache) fuel ctx term run =
     | Some selected -> selected
     | None ->
         let selected =
-          if depth_of 0 fuel < 4096 then Exact (Evaluations.create 32)
+          if depth_of 0 fuel < 4096 then Exact { exact = Evaluations.create 32; parent = None }
           else Deep { entries = Traversals.create 32; frame = None; needed = 0 }
         in
         cache := Some selected;

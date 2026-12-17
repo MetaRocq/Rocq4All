@@ -133,6 +133,10 @@ with test_opaque_computation :=
       | tSort ?s => exact (test_opaque_expose_sort ds uv be ctx s)
       | _ => unfold TemplateDeltaFree.expose, TemplateDeltaFree.run; test_opaque_computation
       end
+  | |- opaque_nested_at _ _ _ _ _ _ ↦ _ =>
+      cbn [opaque_nested_at]; test_opaque_computation
+  | |- opaque_positive_probe _ _ _ _ _ ↦ _ =>
+      unfold opaque_positive_probe; test_opaque_computation
   | |- opaque_nested_probe _ _ _ _ _ ↦ _ =>
       unfold opaque_nested_probe, opaque_positive_probe; test_opaque_computation
   | |- opaque_base_probe _ _ _ _ _ ↦ _ =>

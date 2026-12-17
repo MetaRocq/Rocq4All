@@ -333,11 +333,24 @@ Definition famGidx (w : valuation) (idx : list ZFSet) : SProp :=
 (** Run 264: a parameter may also have a telescope type [Π Γ. s] with
     small domains and a leaf [s] below [s0] ([lb]). *)
 (** Run 266: the fields of the container-field kind [cfb] are not checked small by [fs]. *)
-Definition skipK (k : nat) (t : term) : bool := if skipF kn mdecl p1 k t then true else cfb k t.
+(** Run 310: the W-style fields ([pviewF]) are not checked small by [fs] either
+    (their domain is, by [pdomsb]).  Run 312: nor the products over the
+    family parameter ([qviewF]). *)
+Definition skipK (k : nat) (t : term) : bool :=
+  if skipF kn mdecl p1 k t then true else
+  match pviewF kn mdecl p1 k t with Some _ => true | None =>
+  match qviewF kn mdecl k t with Some _ => true | None => cfb k t end end.
 
 Definition famqb (t : term) : bool := if fs t then true else pi_subgb lb fs 0 t.
 
-Definition famc_okgb : bool :=
+(** Run 310: the domains of the W-style fields ([pviewF]) are small by [fs].
+    Run 312: and those of the products over the family parameter ([pdomF]). *)
+Definition pdomsb : bool :=
+  forallb (fun idecl => forallb (fun cdecl =>
+      allj (fun i d => forallb fs (pdomF kn mdecl p1 (nq + i) d.(decl_type))) 0 (ctel cdecl))
+    idecl.(ind_ctors)) mdecl.(ind_bodies).
+
+Definition famc_okgb0 : bool :=
   let ai := abstract_ind_instance mdecl in
   (* Run 264: the [&&] chain as nested [if]s (lazy under [vm_compute]). *)
   if if if if if if if if if if if if if if (mdecl.(ind_npars) =? p1 + S nq)
@@ -356,7 +369,15 @@ Definition famc_okgb : bool :=
   then qsortsgb famqb s0 famQ2 else false
   then pi_okgb lb fs 0 famdP.(decl_type) else false.
 
+Definition famc_okgb : bool := if famc_okgb0 then pdomsb else false.
+
 Context (hb : famc_okgb).
+
+Lemma famc_split : (famc_okgb0 = true) * (pdomsb = true).
+Proof.
+  have h : famc_okgb = true := hb. unfold famc_okgb in h.
+  destruct famc_okgb0; [split; [reflexivity|exact h]|discriminate].
+Qed.
 
 Ltac splitb h := repeat match type of h with
   | is_true (_ && _) => let a := fresh "hb" in apply andb_prop in h as [h a]
@@ -383,7 +404,7 @@ Proof.
     (subst_instance_sort (abstract_ind_instance mdecl) s0 == s0) &&
     negb (Sort.is_propositional s0) && cont_posb kn mdecl &&
     fields_smallgb fs skipK nq mdecl && qsortsgb famqb s0 famQ1 && qsortsgb famqb s0 famQ2 &&
-    pi_okgb lb fs 0 famdP.(decl_type) := hb.
+    pi_okgb lb fs 0 famdP.(decl_type) := famc_split.1.
   splitb h.
   repeat split; try assumption.
   all: try (apply (proj1 (Nat.eqb_eq _ _)); assumption).
@@ -446,9 +467,22 @@ Context (H : valuation -> Prop) (hH : gclosed H) (hfs0 : fs_sound gb (fun w => l
 (** Run 266: the container-field kind meets the interface of [GenF]. *)
 Context (hK : fkind_ok gb kn mdecl (dec famm) H (fun w => lvl w s0) cfb CF CA CB Cg).
 Let hfsK := fun w j idecl k cdecl i d γ hw hj hk hi (hp : fview kn mdecl (nq + i) d.(decl_type) = None)
-  (hr : rviewF kn mdecl p1 (nq + i) d.(decl_type) = None) (hc : cfb (nq + i) d.(decl_type) = false) =>
+  (hr : rviewF kn mdecl p1 (nq + i) d.(decl_type) = None)
+  (hpv : pviewF kn mdecl p1 (nq + i) d.(decl_type) = None) (hqv : qviewF kn mdecl (nq + i) d.(decl_type) = None)
+  (hc : cfb (nq + i) d.(decl_type) = false) =>
   fields_smallgb_sound gb (fun w => lvl w s0) H fs skipK nq mdecl hfs0 fc_fs w j idecl k cdecl i d γ hw hj hk hi
-    (ltac:(unfold skipK, skipF; rw hp hr; exact hc)).
+    (ltac:(unfold skipK, skipF; rw hp hr hpv hqv; exact hc)).
+Lemma famc_hPs w j idecl k cdecl i d A : H w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
+  In A (pdomF kn mdecl p1 (nq + i) d.(decl_type)) ->
+  interp gb w (fun _ => ∅) A ∈ 𝕍 (lvl w s0).
+Proof.
+  intros hw hj hk hi hpv. have hP : pdomsb = true := famc_split.2. unfold pdomsb in hP.
+  apply forallb_Forall in hP. eapply Forall_forall in hP; [|exact (nth_error_In _ _ hj)].
+  apply forallb_Forall in hP. eapply Forall_forall in hP; [|exact (nth_error_In _ _ hk)].
+  have h := allj_nth _ _ _ _ _ hP hi. cbn in h. eapply forallb_forall in h; [|exact hpv].
+  exact (hfs0 w (fun _ => ∅) A hw h (fun _ => empty_in_univ _)).
+Qed.
 Let hCs := fun w Z γ k t hw hZ (_ : forall i, γ i ∈ 𝕍 (lvl w s0)) hb => ko_small hK w Z γ k t hw hZ hb.
 Let hCacc := fun w hw γ k t hb => ko_acc hK w hw γ k t hb.
 
@@ -513,7 +547,7 @@ Definition fam_ccompG (g : genv) ind j0 u v
     (mkfamN p1 (famDs (subst_instance_valuation u v)) enc) :=
   ccompG_fam_gen gb kn mdecl p1 nq famm enc cfb CF CA CB Cg famQ1 famQ2 (dec famm) famc_hpc famdP fc_np famc_hpt fc_body fc_Pkn
     fc_Q1 famc_hQ1l fc_Q2 famc_hQ2l (fun j idecl hj => (fc_bodies j idecl hj).1) (ko_ag hK) hg fc_Pu (ko_v hK) (ko_wa hK)
-    H hH (fun w => lvl w s0) famc_hlvl hfsK hCs
+    H hH (fun w => lvl w s0) famc_hlvl hfsK famc_hPs hCs
     famc_hqs
     (cont_hnpars _ _ fc_pos) (cont_hpar _ _ _ fc_pos) (cont_hmono _ _ _ fc_pos) (cont_hΨ _ _ _ fc_pos)
     famc_hinv famc_hwa (length_dec famm) famc_hPokF (ko_A hK) hCacc famDs famc_hDs famGidx (fun w => H w /\ lvl w s0 <= lvl w famsL) (fun w h => proj1 h) famc_hG1 famc_hG2 g ind j0 u v heq.
@@ -532,7 +566,7 @@ Lemma fam_small w Pv j idx : H w ->
 Proof.
   exact (fib_lfp_small_famF gb kn mdecl p1 nq famm enc cfb CF CA CB Cg famQ1 famQ2 (dec famm) famc_hpc famdP fc_np famc_hpt fc_body
     fc_Pkn fc_Q1 famc_hQ1l fc_Q2 famc_hQ2l (fun j idecl hj => (fc_bodies j idecl hj).1) (ko_ag hK) hg fc_Pu (ko_v hK) (ko_wa hK)
-    H hH (fun w => lvl w s0) famc_hlvl hfsK hCs
+    H hH (fun w => lvl w s0) famc_hlvl hfsK famc_hPs hCs
     famc_hqs
     (cont_hnpars _ _ fc_pos) (cont_hpar _ _ _ fc_pos) (cont_hmono _ _ _ fc_pos) (cont_hΨ _ _ _ fc_pos)
     famc_hinv famc_hwa famc_hPokF (ko_A hK) hCacc w Pv j idx).
@@ -606,7 +640,7 @@ Proof.
     (fun _ _ _ _ y hy => ltac:(apply ZFincomp in hy; destruct hy as [_ []])) h.
   refine (ZFuniv_trans _ _ _ hx _).
   exact (jΘ_maps _ _ (ΦF_maps gb kn mdecl p1 nq enc cfb CF famQ1 famQ2 famdP fc_np famc_hQ1l famc_hQ2l
-    H (fun w => lvl w s0) hfsK hCs
+    H (fun w => lvl w s0) hfsK famc_hPs hCs
     famc_hqs w hw)
     _ _ (famc_hPokF w _ _ hw hP) (fun _ => empty_in_univ _) _).
 Qed.
@@ -810,7 +844,7 @@ Lemma base_agree_ne g kn mdecl : genv_agree (fun c => negb (kn == c)) g (block_b
 Proof.
   (split; [|split; [|split]]); cbn; try (intros; reflexivity).
   - intros ind k u v args hc. unfold ctor_of. now rw (kn_ne _ _ hc).
-  - intros ind k u v pv cv hc. unfold branch_of. now rw (kn_ne _ _ hc).
+  - intros ind k u v pv iv cv hc. unfold branch_of. now rw (kn_ne _ _ hc).
 Qed.
 
 (** No container field (run 266). *)

@@ -174,13 +174,15 @@ Proof.
   have hupΣ : mvp_up_sound (global_constraints Σ0) := hup.
   have hlka := mvp_ext_lookup_spec (Σ0, md'.(ind_universes)) kn md'.
   have wfa := @mvp_k_wfa _ _ structural_guard_checker_correct _ Σ0 kn md' wfr _ _ (fun _ => eq_refl) hupΣ _ _
-    (mvp_k_cvp_sound (pst := mvp_kkp_pst) (gcc := structural_guard_checker_correct) (Σ0, md'.(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) _) _ (fun _ h => h) hk f hud.
+    (mvp_k_cvp_sound (pst := mvp_kkp_pst) (gcc := structural_guard_checker_correct) (Σ0, md'.(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) _) _ (fun _ h => h) hk f hud
+    (eq_trans (mvp_rename_mib_sorts_uniform _ _) (onSortsUniform onS)).
   have hs : forall i b, nth_error md'.(ind_bodies) i = Some b -> mvp_k_sorts_ok Σ0 md' b
     := fun i b hi => mvp_k_sorts_ok_of_source (mk_global_env univs rest retro, md.(ind_universes)) (Σ0, md'.(ind_universes)) kn md _ eq_refl onS i b hi
          (mvp_k_keptb_nsp (cf := cf) _ _ _ _ _ _ _ _ _ hk hi).
   have onI := @mvp_k_on_inductive _ _ structural_guard_checker_correct _ Σ0 kn md' wfr _ _ (fun _ => eq_refl) hlka hupΣ _ _
     (mvp_k_cvp_sound (pst := mvp_kkp_pst) (gcc := structural_guard_checker_correct) (Σ0, md'.(ind_universes)) wfr _ (fun _ => eq_refl) (hup := hupΣ) _) _ (fun _ h => h) (fun _ h => h) wfa
-    (mvp_k_cvp_sound (pst := mvp_kkp_pst) (gcc := structural_guard_checker_correct) (arities_env (Σ0, md'.(ind_universes)) kn md') wfa _ hlka (hup := hupΣ) _) hk hs.
+    (mvp_k_cvp_sound (pst := mvp_kkp_pst) (gcc := structural_guard_checker_correct) (arities_env (Σ0, md'.(ind_universes)) kn md') wfa _ hlka (hup := hupΣ) _) hk hs
+    (eq_trans (mvp_rename_mib_sorts_uniform _ _) (onSortsUniform onS)).
   exact (mvp_k_wf_kept_tp cs univs retro rest kn md hr wfr f hud onI).
 Qed.
 

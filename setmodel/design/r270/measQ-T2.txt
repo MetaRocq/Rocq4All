@@ -1,0 +1,9 @@
+        [("typing", 221, 229,
+          [("occ:app", 4); ("cont-bad:case_side_conditions(level)", 1);
+           ("cont-unregistered:case_branch_typing", 1);
+           ("cont-bad:All(level)", 1); ("cont-unregistered:convSpec0", 1)]);
+         ("convSpec0", 655, 661, [("occ:app", 6)]); (
+         "term", 63, 63, [])])
+     : list (ident × nat)
+       × list (((ident × nat) × nat) × list (string × nat))
+Finished transaction in 110.511 secs (110.055u,0.439s) (successful)

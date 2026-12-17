@@ -1,0 +1,46 @@
+-  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
++  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
+-  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
++  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
+-  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
++  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
++Definition zup (σ : nat -> term) : nat -> term :=
++Definition zcons (b : term) (σ : nat -> term) : nat -> term :=
++Fixpoint zeta_tel (σ : nat -> term) (T : list context_decl) : list context_decl * (nat -> term) :=
++Lemma zeta_ass σ T : qass_tel (fst (zeta_tel σ T)) = true.
++Lemma zeta_len σ T : #|fst (zeta_tel σ T)| = context_assumptions T.
++Lemma zeta_le σ T : #|fst (zeta_tel σ T)| <= #|T|.
++Context (g : genv) (v : valuation).
++Lemma zeta_sem T : forall σ γ E bs, (forall n, γ n ≡ interp g v E (σ n)) ->
++Definition zt (cdecl : constructor_body) : list context_decl :=
++Definition zidx (cdecl : constructor_body) : list term :=
++Lemma zidx_len cdecl : #|zidx cdecl| = #|cdecl.(cstr_indices)|.
++Lemma zt_ass cdecl : qass_tel (zt cdecl) = true.
++Lemma zt_ca cdecl : context_assumptions cdecl.(cstr_args) = #|zt cdecl|.
++Lemma zt_le cdecl : #|zt cdecl| <= #|ctel cdecl|.
++Lemma zt_tsat g v cdecl E bs : tsat g v (ctel cdecl) E bs ↔ tsat g v (zt cdecl) E bs.
++Lemma zt_idx g v cdecl E bs :
+-  forallb (fun cdecl => qtel_ok np (ctel cdecl) && forallb qfree cdecl.(cstr_indices)) idecl.(ind_ctors).
++  forallb (fun cdecl => qtel_ok np (zt cdecl) && forallb qfree (zidx cdecl)) idecl.(ind_ctors).
+-     nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
++     nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
+-     nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
++     nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
+-  Sort.is_propositional idecl.(ind_sort) = false /\ qtel_ok np (ctel cdecl) = true /\
+-  forallb qfree cdecl.(cstr_indices) = true.
++  Sort.is_propositional idecl.(ind_sort) = false /\ qtel_ok np (zt cdecl) = true /\
++  forallb qfree (zidx cdecl) = true.
+-  nth_error (ctel cdecl) i = Some d -> qfld K d.(decl_type) = true ->
++  nth_error (zt cdecl) i = Some d -> qfld K d.(decl_type) = true ->
+-  qass_tel (ctel cdecl) = true -> #|bs| = #|ctel cdecl| -> forallb qfree cdecl.(cstr_indices) = true ->
+-  cindices (gV g0 kn mdecl R) w mdecl cdecl pv bs ≡ map (interp g0 w (pushl bs (pushl pv junk))) cdecl.(cstr_indices).
++  qass_tel (zt cdecl) = true -> #|bs| = #|zt cdecl| -> forallb qfree (zidx cdecl) = true ->
++  cindices (gV g0 kn mdecl R) w mdecl cdecl pv bs ≡ map (interp g0 w (pushl bs (pushl pv junk))) (zidx cdecl).
+-Lemma ca_ctelQ cdecl (bs : list ZFSet) : qtel_ok np (ctel cdecl) = true ->
+-  #|bs| ≡ context_assumptions cdecl.(cstr_args) -> #|bs| = #|ctel cdecl|.
++Lemma ca_ctelQ cdecl (bs : list ZFSet) : qtel_ok np (zt cdecl) = true ->
++  #|bs| ≡ context_assumptions cdecl.(cstr_args) -> #|bs| = #|zt cdecl|.
+-  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
++  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->
+-  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
++  nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (zt cdecl) i = Some d ->

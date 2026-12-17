@@ -711,7 +711,7 @@ Proof.
   rw /gt /block_step. (split; [|split; [|split]]); cbn; try (intros; reflexivity).
   - intros ind u v' args hc. unfold ind_of. now rw (fr _ hc).
   - intros ind k u v' args hc. unfold ctor_of. now rw (fr _ hc).
-  - intros ind k u v' pv cv hc. unfold branch_of. now rw (fr _ hc).
+  - intros ind k u v' pv iv cv hc. unfold branch_of. now rw (fr _ hc).
 Qed.
 
 Context (pnoc : mvp_params_noocb kn tg md) (hpa : forallb is_assumption md.(ind_params))

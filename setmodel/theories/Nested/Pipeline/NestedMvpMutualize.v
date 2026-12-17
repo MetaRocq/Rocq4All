@@ -64,6 +64,9 @@ Definition mvp_rename_mib (f : kername -> kername) (m : mutual_inductive_body) :
      ind_bodies := map (rename_oib f) m.(ind_bodies);
      ind_universes := m.(ind_universes); ind_variance := m.(ind_variance) |}.
 
+Lemma mvp_rename_mib_sorts_uniform f m : ind_sorts_uniform (mvp_rename_mib f m) = ind_sorts_uniform m.
+Proof. unfold ind_sorts_uniform. cbn. apply bodies_sorts_uniform_map. reflexivity. Qed.
+
 Lemma mvp_rename_mib_agree f m : rename_mib_agree f m (mvp_rename_mib f m).
 Proof. split; cbn; try reflexivity. intros i b h. by rw nth_error_map h. Qed.
 

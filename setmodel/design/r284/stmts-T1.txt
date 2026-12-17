@@ -1,0 +1,19 @@
+Run 284 T1 step 1 (62908c344): no existing statement changed.
+New file theories/Mutual/ModelVirtualMember.v (definitions only, no lemma):
+  vdoms, vsort, vptype, vlamp, shead, phd, vt/vargs (Section VT: kn p1 vlp m o), vfld, vmd
+  Module ModelVirtualMember (Z : IZFU) (C : ChoiceOp Z): Include ModelTupleField; vmd_fields_okb.
+_RocqProject.in: + theories/Mutual/ModelVirtualMember.v after ModelNestJoin.v.
+
+Step 2 (commits 24c9c8394, 0bbadc39f), new statements only, no existing statement changed:
+  Fixpoint vsafe / vsafes (top level, Section VS: kn p1 m o pok)
+  Fixpoint sargs
+  Lemma Rk_up, vargs_sargs, appN_congv, shead_spine, vdef, vsafe_app, vt_app, vslot_list, vt_sim_box
+  Lemma vt_sim k γ γ' t : Rk k γ γ' -> vsafe kn p1 m o pok k t ->
+    interp gA w γ t ≡ interp gB w γ' (vt kn p1 vlp m o k t)
+  Lemma vmd_bbnd0, map_lift00
+  Lemma vinst_self (hX : ∀ l, nth p1 l ∅ ≡ Fg -> X (AC.fcode 0 l) ≡ X' (AC.fcode 0 (setq p1 D l))) u l :
+    nth p1 l ∅ ≡ Fg -> (gV g0 kn md (RX X)).(g_ind) (mkInd kn 0) u w l
+      ≡ (gV g0 kn (vmd kn p1 md) (RX X')).(g_ind) (mkInd kn 0) u w (setq p1 D l)
+  Lemma vinst_full γ' args PT : #|args| = #|vdoms PT| -> (∀ l, X' (AC.fcode 1 l) ≡ appN Fg l) ->
+    (∀ l, appN Fg l ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1) ->
+    interp gB w γ' (vlamp kn md PT 0 args) ≡ appN Fg (map (interp gB w γ') args)

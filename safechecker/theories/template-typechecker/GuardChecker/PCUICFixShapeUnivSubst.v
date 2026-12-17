@@ -137,6 +137,7 @@ Section UnivSubst.
        fs_rest := subst_instance u sh.(fs_rest);
        fs_B := subst_instance u sh.(fs_B); fs_sB := subst_instance_sort u sh.(fs_sB);
        fs_pars := map (subst_instance u) sh.(fs_pars);
+       fs_idxs := map (subst_instance u) sh.(fs_idxs);
        fs_fpars := map (subst_instance u) sh.(fs_fpars); fs_u := subst_instance u sh.(fs_u);
        fs_core := subst_instance u sh.(fs_core); fs_score := subst_instance_sort u sh.(fs_score);
        fs_ci := sh.(fs_ci);
@@ -189,6 +190,7 @@ Section UnivSubst.
     intros [= <-]. f_equal. rw /si_shape /=. len. f_equal.
     - rw /subst_instance /= /subst_instance_context /map_context /map_context_su map_skipn //.
     - rw firstn_map !map_map. apply map_ext => x. rw subst_instance_lift //.
+    - rw -map_skipn !map_map. apply map_ext => x. rw subst_instance_lift //.
   Qed.
 End UnivSubst.
 
@@ -609,6 +611,10 @@ Proof.
   rw (_ : (subst_instance u (puinst (fs_p sh)) == subst_instance u (fs_u sh)) = true).
   { rw (eqb_eq _ _ hu). apply eqb_refl. }
   rw hn !is_propositional_subst_instance_univ hs /=.
+  destruct (inds == fs_idxs sh) eqn:hi in h; [|discriminate].
+  rw (_ : (map (subst_instance u) inds == map (subst_instance u) (fs_idxs sh)) = true).
+  { rw (eqb_eq _ _ hi). apply eqb_refl. }
+  cbn iota.
   rw -subst_instance_motive_return.
   move/andP: hc => [/andP [_ hwfp] hwfb].
   rw (combine_map_r (map_branch (subst_instance u) id)).

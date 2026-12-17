@@ -1,0 +1,13 @@
+Run 298 task 0 probe (out of tree, scratch r298/p0.v, compiled rc 0).
+- Block of a checked env: genv_of ((kn, InductiveDecl mdecl) :: rest) = gV g0 kn mdecl (block_lfp g0 kn mdecl),
+  g0 = block_base (genv_of rest) kn mdecl (ModelGlobal.genv_of_rec, block_noocc = false).
+- ctor_mono_on needs NO extra data: block_lfp membership carries it (ModelRecursive.block_lfp_wit:
+  x ∈ block_lfp w -> lfp_wit w = ∃G. G w ∧ ctor_mono_on G, gclosed G inside ctor_mono_on).
+- block_lfp_ind_on (ModelLfpOn.v:66) section premises: genv_ok g0 (block_base_ok + genv_of_ok),
+  hnpars (ic_npars of em/gm_closed), hpar. Only hpar is missing from env_model Σ: gm_closed gives the
+  params closed over declared_name Σ, which contains kn itself.
+- hpar from: fresh_global kn rest (from single_declb of the checker) + params tclosed over declared_name
+  of rest (= GM.bo_params; direct route: wfl_tclosed (sound_in rest) (onParams)), as in GM.rec_hpar.
+- So the block data threaded is: for each split decls = pre ++ (kn,InductiveDecl mdecl)::rest,
+  tclosed (declared_name (mk_global_env univs rest retro)) 0 (rev (ind_params mdecl)).
+  probe_ind (p0.v) instantiates block_lfp_ind_on from exactly this + fresh + npars for any block.

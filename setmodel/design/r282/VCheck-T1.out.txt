@@ -1,0 +1,16 @@
+     = (661, 12, [("All(inner/doms)", 8); ("unreg:case_branch_typing", 4)],
+        ["case_branch_typing[#26,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#4,#2,#1,#0]))),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#23,#22,#21,#20,#18,#9,#8,#6,#14]";
+         "case_branch_typing[#30,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#4,#2,#1,#0]))),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#27,#26,#25,#23,#21,#13,#12,#8,#17]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up((((on_def_type @ λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#13,#2,#1,#0])))) @ #9) @ #0)),#7]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up(((((on_def_body @ λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[…,…,…,…])))) @ (fix_context @ #9)) @ #10) @ #0)),#8]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up((((on_def_type @ λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#15,#2,#1,#0])))) @ #11) @ #0)),#8]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up(((((on_def_body @ λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[…,…,…,…])))) @ (fix_context @ #10)) @ #12) @ #0)),#9]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up((((on_def_type @ λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#13,#2,#1,#0])))) @ #9) @ #0)),#7]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up(((((on_def_body @ λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[…,…,…,…])))) @ (fix_context @ #9)) @ #10) @ #0)),#8]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up((((on_def_type @ λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#15,#2,#1,#0])))) @ #11) @ #0)),#8]";
+         "All[Up(def[t,term[]]),λ(Up(def[t,term[]])).Up(((((on_def_body @ λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[…,…,…,…])))) @ (fix_context @ #10)) @ #12) @ #0)),#9]";
+         "case_branch_typing[#28,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#4,#2,#1,#0]))),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#25,#24,#23,#16,#15,#22,#21,#10,#14]";
+         "case_branch_typing[#28,λ(global_env_ext).λ(list[context_decl[Up(t),Up(term[])]]).Up(All_local_env[λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#4,#2,#1,#0]))),#0]),λ(global_env_ext).λ(context).λ(term[]).λ(term[]).convSpec0[#3,#2,#1,#0],#25,#24,#23,#17,#16,#22,#21,#11,#15]"])
+     : ((nat × nat) × list (string × nat)) × list string
+Finished transaction in 492.59 secs (491.295u,1.275s) (successful)
+rc=0

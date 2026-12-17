@@ -1,0 +1,20 @@
+From MetaRocq.SetModel Require Import SetTheory NestedGuardDirect NestedListGuard NestedListGuardDirect RoseSizeGuardTests.
+Declare Module Z : IZFU.
+Module D := NestedListGuardDirect Z.
+Module T := RoseSizeGuardTests Z.
+Check D.direct_sprop_consistency_guard.
+Check D.direct_prop_consistency_guard.
+Check D.direct_empty_inductive_guard.
+Check T.rose_size_model.
+Check T.rose_size_consistency.
+Print Assumptions D.direct_sprop_consistency_guard.
+Print Assumptions D.direct_prop_consistency_guard.
+Print Assumptions D.direct_empty_inductive_guard.
+Print Assumptions D.N.env_model_list_nested.
+Print Assumptions D.N.list_nested_solutions.
+Print Assumptions D.N.env_model_wf_nestedc_guard.
+Print Assumptions T.rose_size_model.
+Print Assumptions T.rose_size_consistency.
+Print Assumptions RoseSizeData.size_nested.
+Print Assumptions RoseSizeData.size_not_structural.
+Print Assumptions NestedListGuard.list_nested_guardb_spec.

@@ -1,0 +1,8 @@
+         ("context_decl", 1, 0); ("option", 0, 0); (
+         "binder_annot", 0, 0); ("t_", 0, 0); ("list", 0, 0); (
+         "prod", 0, 1); ("prod", 1, 0)])
+     : (bool × bool) × list ((ident × nat) × nat)
+Finished transaction in 65.996 secs (65.677u,0.31s) (successful)
+     = (true, false, 28)
+     : (bool × bool) × nat
+Finished transaction in 99.279 secs (98.749u,0.515s) (successful)

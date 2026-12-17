@@ -63,11 +63,12 @@ Theorem nested_fix_ok {cf : checker_flags} {gc : GuardChecker}
     exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
 Proof.
   constructor. intros v γ hv hγ.
-  have body := fix_prems_bodies Σ g Γ mfix hp v γ hv hγ.
+  destruct hp as (_ & _ & hty & hbod & _ & _).
+  have body := typed_fix_bodies Σ g Γ mfix hbod v γ hv hγ.
   destruct (checked v γ hv hγ) as [kn md u n nest m family params major ind cert].
   destruct cert as [inner hm hr hs branches|hm hp' branches].
   - exact (nested_fix_solution g kn md u v n nest γ mfix m family params major inner
-      ind hm hr branches hs (fix_prems_headok Σ g Γ mfix hp v γ hv hγ) body).
+      ind hm hr branches hs (typed_fix_headok Σ g Γ mfix hty v γ hv hγ) body).
   - exact (nested_proof_solution g kn md u v n nest γ mfix m family params major
       ind hm hp' branches body).
 Qed.
@@ -95,11 +96,10 @@ Theorem nested_sound_in_par (Σ0 : global_env)
   sound_par (Σ, φ) g.
 Proof.
   refine (model_sound_rec _ _ (gm_ok _ _ _ model) (gm_const_interp Sp Σ g φ model)
-    (gm_decl_facts Sp Σ g φ model) (gm_ind_fix_interp_with Sp hS Σ g φ Σ0 model wf0 e _ _)).
+    (gm_decl_facts Sp Σ g φ model) (gm_ind_fix_solutions Sp hS Σ g φ Σ0 model wf0 e gc _ reject)).
   - intros Γ mf hp. destruct (route Γ mf) eqn:which.
     + exact (nested_fix_ok _ _ _ _ hp (nested Γ mf which hp)).
     + exact (ordinary Γ mf which hp).
-  - intros Γ mf [_ [h _]]. exact (reject Γ mf h).
 Qed.
 End Mixed.
 

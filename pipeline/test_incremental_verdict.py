@@ -116,6 +116,33 @@ with tempfile.TemporaryDirectory(prefix='incremental-verdict-corpus-') as direct
         list(pool.map(check, cases))
 print(f'PASS incremental verdict ({len(cases)} cases, identical verdicts/diagnostics/progress, requested output and raw replay)')
 
+# leanexport 3.2 omits the rules for the two mutual predicates and
+# their generated below predicates. The shared counts still have to match.
+with tempfile.TemporaryDirectory(prefix='mutual-prop-') as directory:
+    source = Path(directory) / 'mutual.ndjson'
+    data = (HERE / 'fixtures/lean/MutualProp32.ndjson').read_bytes()
+    for change in (None, 'numMinors', 'numMotives', 'hasLargeElim', 'partial'):
+        records = [json.loads(line) for line in data.splitlines()]
+        block = next(row['inductive'] for row in records
+                     if 'inductive' in row and len(row['inductive']['types']) == 2)
+        rec = block['recs'][0]
+        if change == 'hasLargeElim':
+            block['types'][0][change] = True
+        elif change == 'partial':
+            ctor = block['ctors'][0]
+            rec['rules'] = [dict(ctor=ctor['name'], nfields=ctor['numFields'], rhs=ctor['type'])]
+        elif change:
+            rec[change] += 1
+        source.write_bytes(encode(records))
+        for mode in ('--incremental', '--template-first'):
+            run = subprocess.run([str(CHECKER), '--lean', mode, str(source)],
+                                 capture_output=True, timeout=TIMEOUT)
+            expected = (1, b'REJECT') if change else (0, b'ACCEPT')
+            assert (run.returncode, run.stdout.strip()) == expected, (mode, change, run.stderr)
+            if change:
+                assert b'mutual recursor inventory mismatch' in run.stderr, run.stderr
+print('PASS omitted mutual Prop rules and malformed inventories')
+
 # MutualBeta is the second member of a mutual block. Its single constructor
 # stores a MutualGamma, so projecting field zero has type Beta -> Gamma.
 # The no-output paths build annotation skeletons for the appended definition.

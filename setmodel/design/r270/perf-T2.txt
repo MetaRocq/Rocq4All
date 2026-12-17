@@ -1,0 +1,6 @@
+theories/Mutual/ModelNestedAuto.v                            base    6.15 new    6.20    +0.8%
+theories/Mutual/ModelContRedex.v                             base    5.73 new    5.68    -0.9%
+theories/Nested/ModelNestedEnv.v                             base   19.70 new   19.42    -1.4%
+theories/Nested/NestedEnvConsistency.v                       base    7.23 new    7.17    -0.8%
+tests/Nested/ModelNestedEnvTests.v                           base   93.63 new   93.02    -0.7%
+TOTAL base 132.44 new 131.49 -0.7%

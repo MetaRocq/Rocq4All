@@ -278,7 +278,8 @@ Definition nb_nonrec (kn : kername) (ty : term) : Prop :=
     ind'.(inductive_mind) <> kn.
 
 Definition nb_arg (kn : kername) (d d' : context_decl) : Prop :=
-  d.(decl_body) = d'.(decl_body) /\ (d' = d \/ nb_nonrec kn d.(decl_type)).
+  d.(decl_body) = d'.(decl_body) /\ d.(decl_name) = d'.(decl_name) /\
+  (d' = d \/ nb_nonrec kn d.(decl_type)).
 
 Record nb_ctor (kn : kername) (c c' : constructor_body) : Prop := {
   nbc_indices : c'.(cstr_indices) = c.(cstr_indices);
@@ -307,6 +308,17 @@ Qed.
 
 Lemma nb_args_bodies kn Δ Δ' : Forall2 (nb_arg kn) Δ Δ' -> map decl_body Δ = map decl_body Δ'.
 Proof. intros h. induction h as [|d d' Δ Δ' hd _ IH]; cbn; [reflexivity|]. f_equal; [exact (proj1 hd)|exact IH]. Qed.
+
+Lemma nb_args_names kn Δ Δ' : Forall2 (nb_arg kn) Δ Δ' -> map decl_name Δ = map decl_name Δ'.
+Proof. induction 1 as [|d d' Δ Δ' [_ [hn _]] _ IH]; cbn; [reflexivity|]. now rw hn IH. Qed.
+
+Lemma nb_ctor_proofs kn c c' : nb_ctor kn c c' ->
+  constructor_fields_are_proofs c = constructor_fields_are_proofs c'.
+Proof.
+  intros [_ ha]. unfold constructor_fields_are_proofs.
+  induction ha as [|d d' Δ Δ' [hb [hn _]] _ IH]; [reflexivity|].
+  cbn [forallb]. rw hb hn IH. reflexivity.
+Qed.
 
 Lemma nb_ctor_facts kn c c' : nb_ctor kn c c' ->
   [/\ map decl_body (List.rev c.(cstr_args)) = map decl_body (List.rev c'.(cstr_args)),
@@ -360,8 +372,9 @@ Proof.
   split; cbn; [reflexivity|].
   eapply Forall2_impl; [exact (mvp_omap_Forall2 _ _ _ ha)|].
   intros d d' hd. destruct (mvp_norm_decl_inv _ _ _ _ _ hd) as [t' [_ [ed [ed' hnr]]]].
-  split.
+  split; [|split].
   - rw ed ed'. reflexivity.
+  - rw ed'. reflexivity.
   - destruct hnr as [->|hnr]; [left; rw ed'; exact (eq_sym ed)|right; exact (mvp_nonrecb_nb _ _ hnr)].
 Qed.
 
@@ -747,27 +760,31 @@ Proof.
   rw /ctor_sem (nb_ctor_val b b' rb) (nbk_npars _ _ _ rel) in h. exact h.
 Qed.
 
-Lemma nb_branch_sem b b' k u v pv cv : nb_body kn b b' ->
-  branch_sem g md' b' k u v pv cv = branch_sem g md b k u v pv cv.
+Lemma nb_branch_sem b b' k u v pv iv cv : nb_body kn b b' ->
+  branch_sem g md' b' k u v pv iv cv = branch_sem g md b k u v pv iv cv.
 Proof.
   intros rb. unfold branch_sem.
   destruct (nth_error (ind_ctors b) k) as [c|] eqn:hc.
   - destruct (nb_ctor_at _ _ _ _ rb hc) as [c' [hc' rc]]. rw hc'. cbn zeta.
     destruct (nb_ctor_facts _ _ _ rc) as [e1 e2 e3 _].
-    rw e2 e3 nb_penv /branch_bs (nbb_sort _ _ _ rb). apply map_ext. intros n.
+    rw e3 nb_penv. unfold branch_fields, prop_fields.
+    rw (branch_fields_ext b b' c c' iv cv (nbb_sort _ _ _ rb) (nbc_indices _ _ _ rc)
+          (eq_sym (nb_args_bodies _ _ _ (nbc_args _ _ _ rc)))
+          (eq_sym (nb_args_names _ _ _ (nbc_args _ _ _ rc))) e2).
+    apply map_ext. intros n.
     rw /ctel (tenv_bodies g _ _ _ _ _ e1). reflexivity.
   - destruct (nth_error (ind_ctors b') k) as [c'|] eqn:hc'; [|reflexivity].
     destruct (nb_ctor_at' _ _ _ _ rb hc') as [c [hc2 _]]. rw hc in hc2. discriminate.
 Qed.
 
-Lemma nb_ni_branch : forall ind k mdecl idecl u v pv cv, declared_inductive Σc ind mdecl idecl ->
+Lemma nb_ni_branch : forall ind k mdecl idecl u v pv iv cv, declared_inductive Σc ind mdecl idecl ->
   ind.(inductive_mind) = kn ->
-  Box (g.(g_branch) ind k u v pv cv ≡ branch_sem g mdecl idecl k u v pv cv).
+  Box (g.(g_branch) ind k u v pv iv cv ≡ branch_sem g mdecl idecl k u v pv iv cv).
 Proof.
-  intros [m i] k mdecl b u v pv cv hd hm.
+  intros [m i] k mdecl b u v pv iv cv hd hm.
   nb_open hd hm i b b' hb hb' rb.
-  pose proof (h := rm_branch _ _ modeled (mkInd kn i) k md' b' u v pv cv (nb_decl' i b' hb')).
-  rw (nb_branch_sem b b' k u v pv cv rb) in h. exact h.
+  pose proof (h := rm_branch _ _ modeled (mkInd kn i) k md' b' u v pv iv cv (nb_decl' i b' hb')).
+  rw (nb_branch_sem b b' k u v pv iv cv rb) in h. exact h.
 Qed.
 
 Lemma nb_ni_closed : forall ind mdecl idecl, declared_inductive Σc ind mdecl idecl ->
@@ -831,12 +848,17 @@ Lemma nb_ni_single_args : forall ind mdecl idecl (s : sort) cdecl v pv bs,
   tsat g v (ptel mdecl) junk pv ->
   #|bs| = context_assumptions cdecl.(cstr_args) ->
   tsat g v (ctel cdecl) (penv g v mdecl pv) bs ->
-  Box (all_in (fun x => x ≡ ∅) bs).
+  Box (bs ≡ prop_fields idecl cdecl (cindices g v mdecl cdecl pv bs)).
 Proof.
   intros [m i] mdecl b s c v pv bs hd hm hp hs hk hc hv hl hpv hbs hsat.
   nb_open hd hm i b b' hb hb' rb.
   destruct (nb_ctor_at _ _ _ _ rb hc) as [c' [hc' rc]].
-  destruct (nb_ctor_facts _ _ _ rc) as [e1 e2 _ _].
+  destruct (nb_ctor_facts _ _ _ rc) as [e1 e2 _ e4].
+  assert (hci : cindices g v md' c' pv bs = cindices g v md c pv bs).
+  { unfold cindices. rw e4 nb_penv /ctel (tenv_bodies g v _ _ (penv g v md pv) bs e1). reflexivity. }
+  rw -hci -(prop_fields_ext b b' c c' (cindices g v md' c' pv bs) (nbb_sort _ _ _ rb) e4
+              (eq_sym (nb_args_bodies _ _ _ (nbc_args _ _ _ rc)))
+              (eq_sym (nb_args_names _ _ _ (nbc_args _ _ _ rc))) e2).
   refine (rm_single_args _ _ modeled (mkInd kn i) md' b' s c' v pv bs (nb_decl' i b' hb') _ hs _ hc' _ _ _ _ _).
   - rw (nbb_sort _ _ _ rb). exact hp.
   - rw (nbb_kelim _ _ _ rb). exact hk.
@@ -846,6 +868,7 @@ Proof.
   - rw e2. exact hbs.
   - rw nb_penv. exact (teqv_tsat_fwd g v _ _ _ _ e1 (heq v pv i b b' 0 c c' hv hpv hb hb' hc hc') hsat).
 Qed.
+
 
 Lemma nb_ni_irr : forall ind mdecl idecl, declared_inductive Σc ind mdecl idecl -> ind.(inductive_mind) = kn ->
   idecl.(ind_relevance) = Irrelevant -> Sort.is_propositional idecl.(ind_sort).
@@ -877,7 +900,7 @@ Proof.
   rw (nb_ctor_val b b' rb). apply (hstep i b k c pv iv bs hb hc hl hpv).
   - exact (nb_fits_bwd _ _ i b b' hw hpv hb hb' rb _ _ _ hfit).
   - intros q dd Δd ind' u' args' s' hq hbd hdec hind.
-    destruct (Forall2_nth_l _ _ _ _ _ (nbc_args _ _ _ rc) hq) as [dd' [hq' [_ [->|hnr]]]].
+    destruct (Forall2_nth_l _ _ _ _ _ (nbc_args _ _ _ rc) hq) as [dd' [hq' [_ [_ [->|hnr]]]]].
     + pose proof (h := hih q dd Δd ind' u' args' s' hq' hbd hdec hind).
       rw nb_penv /ctel -(tenv_bodies g _ _ _ _ bs e1) in h. exact h.
     + elim (hnr _ _ _ _ _ hdec hind).
@@ -893,7 +916,7 @@ Proof.
   intros [m i] mdecl b k c q dd Δd ind' u' args' s' hd hm hc hq hbd hdec hind.
   nb_open hd hm i b b' hb hb' rb.
   destruct (nb_ctor_at _ _ _ _ rb hc) as [c' [hc' rc]].
-  destruct (Forall2_nth_l _ _ _ _ _ (nbc_args _ _ _ rc) hq) as [dd' [hq' [_ [->|hnr]]]].
+  destruct (Forall2_nth_l _ _ _ _ _ (nbc_args _ _ _ rc) hq) as [dd' [hq' [_ [_ [->|hnr]]]]].
   - pose proof (h := rm_recarg _ _ modeled (mkInd kn i) md' b' k c' q dd Δd ind' u' args' s'
       (nb_decl' i b' hb') hc' hq' hbd hdec hind).
     rw /abstract_ind_instance (nbk_univs _ _ _ rel) in h. exact h.

@@ -1,3 +1,374 @@
+**RESUME HERE (run 308, 2026-12-17).** Base 2fb4949ed. **Done: `nested_list_semantics` is PROVED
+(`nested_list_semantics_holds`, theories/Mutual/Instance/NestedListGuardDirect.v) and is no longer a premise of
+`list_nested_solutions`, `env_model_list_nested`, `direct_model_guard`, `direct_consistency_guard_gen`,
+`direct_empty_inductive_guard`, `NestedListGuardDirect.direct_{sprop,prop}_consistency_guard`, nor of the rose test
+(`rose_size_model`, `rose_size_consistency`).** The checker `nested_listb` (theories/Guard/NestedListGuard.v) gained
+`outer_sideb`: empty outer universe instance, no parameters (`pparams = []`, `ind_npars = 0`), one branch per constructor,
+all leaves on the same list type `tInd lst pu' [T]`, and — NOT derivable, ADDED AS A CHECK, needs user sign-off —
+`closedu_instance 0 pu'` on that list type. Full description: design/R308-nested-guard-done.md; PA: design/r308/PA-guard.out.txt;
+verification: design/r308/verify-final.txt. Commits (author tabareau, no trailer): a2835b8c4 T1, b56746c36 T2, 2fd554f3e T3, docs.
+
+**RESUME HERE (run 294, 2026-12-16).** Base 75da96b7b. **Partial: `list_nested_guard` now generates guard obligations on the
+nested class (`nested_obligations`: per inner list fixpoint a nil obligation `⊢ nb : Q` and a cons obligation
+`l':L, a:T, y:Q, xa:P ⊢ cb↓ : Q` with the calls abstracted; theories/Guard/NestedListGuard.v), rose `size_obligations` updated;
+N1 abstraction lemmas `calls_only_interp`/`repl_interp` (theories/Mutual/Instance/NestedListSem.v, included by
+`NestedListGuardDirectCore`); N2 set level: Section `ListRec` of theories/Guard/ModelNestedListFix.v (`list_rec_eq`,
+`list_rec_exists`, `lfold_in`). `nested_list_semantics` is STILL a premise of `list_nested_solutions`, `direct_*_guard` and the
+rose test (N2 model part, N3, N4, T2 not done; stopped on context budget, no failing goal).**
+Commits (author tabareau, no trailer): 439b6e19a N0; df504620e N1; cb645c1d8 N2 set level; and the docs commit.
+Next step: the exact lemma `list_model_spine` and `inner_fix_value` in design/R294-nested-guard-proof.md ("Next lemma");
+first strengthen `list_shapedb` with the exact `cstr_args` of `cons` (gap found: only arities are checked).
+Statement changes: design/r294/stmts.txt. Verification: design/r294/verify-final.txt.
+
+**RESUME HERE (run 292, 2026-12-16).** Base 58faa371f. **The direct route accepts definitions typed under a second guard:
+`env_model_wf_nestedc_guard` (theories/Mutual/Instance/NestedGuardDirect.v; inductive blocks in `bottom` at the base guard,
+definitions in `top` under `other`, through `sound_in_guard` with Σ0 = the empty env). `list_nested_guard`
+(theories/Guard/NestedListGuard.v) = structural guard ∨ the decidable class `nested_listb` (recursion through an inner
+fixpoint on a `list`-shaped field), `list_nested_guardb_spec`. `list_nested_solutions` and the direct public theorems
+`direct_*_guard` (NestedListGuardDirect.v) hold UNDER THE OPEN PREMISE `nested_list_semantics` (unique fixpoint solution on
+the nested class; not proved). Rose-tree `size` end to end: tests/Guard/RoseSizeGuardTests.v (`size_nested`,
+`size_not_structural`, `rs_direct_okb` by vm_compute; model/consistency with wf and `nested_list_semantics` as hypotheses).**
+Commits (author tabareau, no trailer): 85c669dac T1; 9d30875ab T2 (+ T4 theorems); 92474a6f8 T3; and the docs commit.
+Next step: prove `nested_list_semantics` from `fix_sol_nested` + `list_cover` at the AccC interpretation
+(design/R292-guard-connection.md). No existing statement changed (design/r292/stmts.txt). PA: design/r292/PA-guard.* (same
+axiom names as run 291). Verification [m] (design/r292/verify-final.txt): make/-q/tests 0, coverage clean, PA10/PANI
+identical, Root 1878 identical, coredep 18/0, mutualdep 56/0, pipelinedep 0, long-test-envmodel 0 (up to date).
+Perf: design/r292/perf-times.txt (existing files within ±3 % of run 291).
+
+**RESUME HERE (run 291, 2026-12-16).** Base ea5ea02af (started on 6caa147b0 in wt-setmodel-m7, cherry-picked and
+finished here). **The direct route reaches the public consistency theorems: `direct_model` / `direct_consistency_gen` /
+`direct_empty_inductive` (theories/Mutual/Instance/NestedDirectConsistency.v) and root theories/ConsistencyDirect.v
+(12 statements of Consistency.v with `direct_okb Σ.1 = true` in place of `only_supported Σ.1`), proved from
+`env_model_wf_nestedc` + `model_sound_rec`, no encoding/Pipeline import. Instance: `typing_env_consistency` /
+`typing_env_empty_inductive` for the quoted typing environment (tests-long/TypingEnvModel.v, reuses `tyenv_chk`,
+`make long-test-envmodel` 2:00 [m]; 61 PA10 axiom names).** The old (`mvp_env_okb`) and direct (`direct_okb`) side
+conditions are independent sufficient checks; no implication proved. No existing statement changed (design/r291/stmts.txt).
+Note: design/R291-direct-consistency.md. Verification [m] (design/r291/verify-final.txt): make/-q/tests 0, coverage
+clean, PA10/PANI identical, Root 1878 identical, coredep 18/0, mutualdep 56/0, pipelinedep 0. Perf: design/r291/perf-times.txt.
+
+**RESUME HERE (run 290, 2026-12-16).** Base d0a765034. **`env_chk φ tyenv` = (true,true,29), same registration list,
+107 s [m] (was 1161 s); `typing_env_model` unchanged and proved (`tyenv_chk` Qed 107 s [m]).** Commits (author tabareau,
+no trailer): 634e89a40 T0 profile; ca7f989f6 lazy `reg_allA`/`valtb`/`vregck` (1161 -> 626 s); 6caa147b0 `tdedup`
+(626 -> 509 s); c351a596d `clos_up` (509 -> 360 s); 57835a43b lazy closure `valtbP` (360 -> 330 s); d34275550 `clos_der`,
+the virtual-member checks read only the derived constraints (330 -> 107 s); and the docs commit. Note:
+design/R290-envchk-perf.md (residual profile, untried ideas). No existing statement changed (design/r290/stmts.txt).
+Verification [m] (design/r290/verify-final.txt): make/-q/tests 0, coverage clean, PA10/PANI identical, Root 1878
+identical, coredep 18/0, mutualdep 56/0, pipelinedep 0. Perf: design/r290/perf-times.txt (all within ±3.1 %).
+
+**RESUME HERE (run 289, 2026-12-16).** Base d0831bc05. **T1–T5 landed. `env_chk φ tyenv` = (true,true,29) [m]
+(1161 s), with convSpec0 registered at p1 = 2 through its virtual member. `typing_env_model` proves env_model of the
+quoted typing environment [m] (tests-long/TypingEnvModel.v, `make long-test-envmodel`, 1154 s; same 61 axioms as PA10).**
+Commits (author tabareau, no trailer): 83f6f2703 T1 (`vreg_ccompG`, ModelVirtualReg Section VR, `vregck`/`vctor_okb`);
+2ec56541a T2 (`vreg_cont`, `reg_allA`/`cs_ofA`/`cont_okbA`/`cs_envA` with the lazy `valtC`, `base_nb`/`valtb`/`valt_cont`);
+b10e96cf4 T4; and the docs commit. Note: design/R289-registration.md. Changed statements: design/r289/stmts-changed.txt
+(nested_shape_gen gains alt/alt_ok; the ShapeC capstones use cont_okbA/cs_ofA (valtC φ); regfs_sound/reg_cont take cs).
+Verification [m] (design/r289/verify-final.txt): make/-q/tests 0, coverage clean, PA10/PANI identical, Root 1878 identical,
+coredep 18/0, mutualdep 56/0, pipelinedep 0. Perf: design/r289/perf-times.txt.
+
+**RESUME HERE (run 288, 2026-12-16).** Base 0a874ef8d. **T1 landed in its generic part (QNT_lfp_iff_at at any instance, vnest_heq for every idx, the vnest_ccomp_reg builder); the convSpec0 instantiation did not land. Before that, only part of T1 had landed: the block fibre equals QNT (`vblock_fib`),
+and the vGp transport across `setq` (`vGp_setq`/`vGp_setq_inv`, new theories/Mutual/ModelVirtualReg.v). The full `heq`,
+T2 (registration), T3 (env_chk), T4 (env_model) and T5 (perf) did NOT land; `env_chk φ tyenv` is still (true,false,28) [i].**
+Exact next steps: `design/R288-heq.md` "What did not land" (the wa/u step, Ds constant, the vnest_eq side conditions,
+ccompG_dec on #|idx|). Statements: design/r288/stmts.txt (additions only). Verification: per-commit make/-q only (closing run pending).
+
+**RESUME HERE (run 287, 2026-12-16).** Base 40d8dac3d. **T1, T2 and T3 landed; T4 landed only in part (the generic
+container builder). The convSpec0 registration (T4 proper), env_model (T5) and the check-time cut (T6) did NOT land;
+`env_chk φ tyenv` is still (true,false,28) [i] (no checker code changed).** Commits (author tabareau, no trailer):
+- 5fd671496 T1: `QNT_lfp`/`QNT_lfp_iff` (QNT ⊂ block_lfp at `wa w`, by `mu_least`) in ModelNestedGen Section QN.
+- eab60309b T2: new theories/Mutual/ModelVirtualNest.v, `vnest_eq` (μ(Θt F) at `setq p1 D l` ≡ QNT at `l`; D constant).
+- d7d687bbb T3: `vblock_acc/maps/tsp`, `nblock_acc` (ModelTupleField), `vnest_inner`.
+- 3d443983a T4 part: `AccR_ext_on`, `vnest_ccomp`, `vnest_ccomp_of`.
+- This docs commit.
+Exact next step: the `heq` argument of `vnest_ccomp_of` for convSpec0; see `design/R287-transport.md` "Next".
+Verification [m] (design/r287/verify-final.txt): make/-q/tests 0, coverage clean, PA10/PANI/Root (1878) identical,
+coredep 18/0, mutualdep 55/0, pipelinedep 0. Perf: design/r287/perf-times.txt. No existing statement changed
+(design/r287/stmts.txt lists additions only).
+
+**RESUME HERE (run 286, 2026-12-16).** Base 5790fd630. **T0 measured; T1 steps a, b and c landed, and d partly (the
+generic tagged join). T1 d (transport), T1 e (registration), T2 (env_model) did NOT land; `env_chk φ tyenv` is still
+(true,false,28) [i].** Commits:
+- b9978f7ff: partial spines are kept as redexes, `hpart` is dropped, `vinst_bare`.
+- da6a0ea1d: guarded `hacc` with `acc_guardP`.
+- 2e934c60a: docs.
+- 2f2babbe4: tests.
+- e5dc937c5: the checker contracts redexes at typed parameters (`bpar`/`ptyq`/`vGp`).
+- bcc09d027: `vfld_sim`.
+- 5f7e617b4: `vblock_id` with `vctor`.
+- 1f5e67322: guarded join and `Jt`/`nest_tag_acc`.
+- 0ed53271d: full-length hXF/hFb.
+- This docs commit.
+
+[m] measurements: `vblock_okb convSpec0` = true (77.5 s); all 650 fields of `vmd kn 2 convSpec0` are accepted (520 s);
+full `vblock_okb (vmd kn 2 convSpec0)` = true (733 s under load). The exact next steps 1-5 are in
+`design/R286-redex-guard.md` ("Not landed"). Verification [m]: make/-q/tests 0, coverage clean (probe copies only), PA10/PANI/Root 1878 identical, coredep 18/0, mutualdep 54/0, pipelinedep 0; perf see note (ModelVirtualMember +15.6%, new proofs). Long tests not run.
+
+**RESUME HERE (run 285, 2026-12-15).** Base 885101f15 (run 284). **T1 (value parameters) and T2 (let-in constructor fields) landed. `typing` and convSpec0 now pass every part of `vblock_okbT` outside the fields [m]. T3 (convSpec0 registration) was not started.**
+- Commits (author tabareau, no trailer):
+  - c193b0497 T1: `psmallb` in ModelTupleField replaces `qsortsb` in `vblock_okbT`. A parameter is accepted if it is a sort, or a kn-free type passing `tfield_okb`, or a Π-telescope of those (`pi_subgb`) whose leaf sort is ≤ s0 by `lvl_leb` or `lvl_leqcb φ`. Soundness comes from `pfsb_sound`/`psmallb_sound` and `tsat_sortsg`. `hGp_in`/`block_hGp_in`/`vblock_hGp_in` gain a `G w` hypothesis.
+  - dcf20339e T2: a proved ζ-expansion in ModelNestedGen (`zeta_tel`, `zeta_sem`, `zt`, `zidx`, `zt_tsat`, `zt_idx`, `zt_ca`). Section QN, `qbody_ok` and NestedAuto `allfields`/`fld` use `zt cdecl`/`zidx cdecl`. It is the identity on let-free telescopes.
+  - docs.
+- Measurements [m] (design/r285/M1, M2): after T2, every column of the P8 table is true for typing, convSpec0 and term. env_chk φ tyenv = (true, false, 28) in about 110 s, unchanged.
+- What the counts mean: "typing 228/229" counts fields only; typing is still NOT an accepted block (1 field fails). Whether `vblock_okbT convSpec0` is fully true depends on all of its (ζ-expanded) fields passing. That was not evaluated as a whole (whole-scan ban). It is inferred true [i] from run 284's 661/661 plus Q4, where all ζ-expanded fields of the let constructors pass.
+- Next: R284 note "Next" item 3 (convSpec0 registration) with option (b) for `hpart`. See design/R285-block-params-lets.md.
+- Verification [m]:
+  - make, -q and tests are all 0; coverage is clean.
+  - PA10, PANI and Root (1878 lines) are identical.
+  - coredep 18/0, mutualdep 54/0, pipelinedep 0.
+  - perf (3 rounds, o=120): chain total +0.7%; max ModelSatLvl +2.7%.
+- Long tests: not run (user request).
+
+**RESUME HERE (run 284, 2026-12-15).** Base 5942a6288 (run 283). **T1 step 1 landed (`vmd` in theories) and step 2 partially (field simulation `vt_sim`, instantiations `vinst_self`/`vinst_full`; `hpart` is semantically false without typed parameters, see R284 note). T1 steps 2-5, T2 (env_model instance) did NOT land: `env_chk = (true,true,_)` is NOT reachable by registering convSpec0 alone** (design/R284-virtual-member.md).
+- Commits (author tabareau, no trailer):
+  - 62908c344 T1 step 1: `theories/Mutual/ModelVirtualMember.v` (`vt`/`vlamp`/`vmd`, generic in `p1`; no β of original redexes; `vmd_fields_okb`). P5 [m]: its fields equal the P4 probe's (661), which pass `tfield_okb` (r283 + P4).
+  - 24c9c8394 T1 step 2a: `vsafe`, Section VSim, `vt_sim` (interp simulation of the field rewrite on the P fibre).
+  - 0bbadc39f T1 step 2b: Section VInst, `vinst_self`, `vinst_full`.
+  - docs.
+- Finding [m] (P7/P8/P9): `vblock_okbT` fails on `typing` and on convSpec0 OUTSIDE the field part, which is all that "228/229" and "661/661" counted:
+  - `qsortsb`: value parameters (`checker_flags`, `global_env_ext`, …) are not sorts.
+  - `qbody_ok`: let-in fields in `type_Case` (typing) and in `conv_Case`/`conv_iota_rel`/`conv_iota_irrel` (convSpec0).
+  - `term` passes all parts.
+- Decision needed: extend the nested-block theory to (1) value parameters (generalise `qsortsb`/`tsat_sorts`) and (2) let-in constructor fields (`QTS`/`qtel_ok`), before or alongside (3) the convSpec0 registration. The next lemma statements are in R284 "Next".
+- Counts are unchanged (no checker change) [i]: typing fields 228/229, term 63/63, 28 registrations, env_chk (true,false,28).
+- Long tests: not run (user request).
+
+**RESUME HERE (run 283, 2026-12-15).** Base 272e9115f (run 282 docs). **T1 (`dargFr`) and T2 (case_branch_typing) landed: the convSpec0 virtual-member block check now rejects 0 of 661 fields [m]. T3 (semantic identity + registration), T4 (env_model) did NOT land.** Counts are unchanged [m]: typing 228/229, term 63/63, 28 registrations; env_chk φ tyenv = (true,false,28) in 110.1 s. Note: design/R283-finish.md.
+- Commits (author tabareau, no trailer):
+  - 06a13eba5 T1: `fpinb`/`fpo`/`dargFr` + `dargF_sound_rel` (outer variable pinned at a self-occurrence fibre argument; simulation `fpin_sim_box` to γ = ∅ at `Xsh (γ o) X`). Virtual member 12 → 4.
+  - 183786144 T2: `Section Ext` in ModelPairField: extension component class, stratum 1 = walk to a `contPb … vbs` container. Virtual member 4 → 0.
+  - docs.
+- No public statement changed (design/r283/stmts-T1.txt, stmts-T2.txt).
+- Next [i] (R283-finish.md "T3 / T4"):
+  - Move `vmd` and its helpers into theories.
+  - Then the fibre-restricted identity `QΦ[convSpec0] w Y c ≡ QΦ[vmd] w (J P Y) c` on fibres with parameter 2 = graph(P).
+  - Then `nest_join_acc`, the QNT ↔ μ transport, a `reg_all` alternative and a `cont_ok` entry.
+- WARNING, still in force: never `vm_compute` the whole-661-field scan. VCheck takes 513 s.
+- Verification [m]: 
+  - make, -q and tests are all 0; coverage is clean.
+  - PA10, PANI and Root (1878 lines) are identical.
+  - coredep 18/0, mutualdep 53/0, pipelinedep 0.
+  - perf: NestedAuto +2.6%, PairField +0.4%, all others within ±3%; chain total +0.7%.
+  - Long tests: not run.
+
+**RESUME HERE (run 282, 2026-12-15).** Base cdf906584 (run 281 docs). **T0 (perf) and T1 (`dargF`) landed. T2 (residual fields), T3 (semantic identity + registration), T4 (env_model) did NOT land.** Counts are unchanged [m]: typing 228/229, term 63/63, 28 registrations; env_chk φ tyenv = (true,false,28) in 112.4 s. Note: design/R282-finish.md.
+- Commits (author tabareau, no trailer):
+  - 6e92ed2e0 T0: `lstrip` goes through a single-match `lopen`. ModelNestedAuto 8.11 s → 7.59 s [m].
+  - 8e578e5ab T1:
+    - `dargF` (closed `a`/`D`, block predicate `blkb ∨ tyf`) and `dargF_sound`, via the new `dpig_sound_s`/`blkapp_small_s` in ModelDpi.
+    - `tyf`/`htyf` section variables in Block/VBlock/TB.
+    - Two strata, `tyf0 := tfield_okb … (fun _ => false)`, and the public `vblock_okb := vblock_okbT … tyf0` (same signature).
+    - The approved small-γ hypothesis was NOT used, and darg_transp/delta_in/field_acc keep their statements (design/r282/stmts-T1.txt).
+  - docs.
+- Virtual member convSpec0 (VCheck) [m]: **16 → 12 / 661 rejected**. case_side_conditions 4 → 0. Remaining: All(inner/doms) 8 and unreg:case_branch_typing 4 (verbatim in design/r282/VCheck-T1.out.txt).
+- Wall [m]: the families contain the OUTER Σ variable (`convSpec0[#13,…]`, `… @ #26`), so they are not closed and `dargF` refuses them.
+- Next [i], needs a decision (R282-finish.md "Next"):
+  - (1) A relativised `dargFr`: free variables allowed only at container-fibre argument positions; prove smallness at any γ from TSp X.
+  - (2) A small-γ `field_acc`. This needs `qnested_ctor_mono`'s `hacc` (ModelNestedGen.v:311) restated with a small-γ premise.
+- WARNING, still in force: never `vm_compute` the whole-661-field scan. VCheck now takes 493 s.
+- Verification [m]:
+  - make, -q and tests are all 0; coverage is clean.
+  - PA10, PANI and Root (1878 lines) are identical.
+  - coredep 18/0, mutualdep 53/0, pipelinedep 0.
+  - perf: every file in the chain is within ±1% except NestedAuto at −6.5%. Chain total −0.8%.
+  - Long tests: skipped by user request.
+
+**RESUME HERE (run 281, 2026-12-15).** Base f1c03362e (run 280 docs). **T1 (`lamify`) landed. T2 (residual fields), T3 (semantic identity + registration), T4 (env_model) did NOT land.** Counts are unchanged [m]: typing 228/229, term 63/63, 28 registrations; env_chk φ tyenv = (true,false,28) in 110.7 s (base 110.9). Note: design/R281-finish.md; probes and outputs in design/r281.
+- Commits (author tabareau, no trailer):
+  - fe4226501 T1:
+    - `dstk` reads through tUpA.
+    - `dpig`/`dpig_sound` take a normaliser `lam` with `hlam`.
+    - New `dbodyk_guard_ab` (ModelDpi).
+    - New `largb`/`lam1`/`lamw`/`lamify` (iterated δ/β to a λ, structural over `cwalk`)/`lstrip`/`lstep` (a new last nstep alternative that rewrites the container family argument into syntactic λs) in ModelNestedAuto.
+    - Soundness: `largb_sound`/`lam1_sem`/`lamw_sem`/`lamify_sem`/`lstrip_sem` (lam_ext)/`lstep_eq`.
+    - `dargb` uses `dpig lamify`.
+    - `contb_atP` and ModelContKind are unchanged.
+    - Arity: `cwalk` is now used by `dargb`…`field_okb`, and `darg_transp` takes `hcb`. TupleField call sites were updated mechanically (design/r281/stmts-T1.txt).
+  - docs.
+- Virtual member convSpec0 (VCheck) [m]: **26 → 16 / 661 rejected**. All_local_env 10 → 0. Remaining: All(inner/doms) 8, case_side_conditions(args-occ) 4, unreg:case_branch_typing 4 (verbatim in design/r281/VCheck-T1.out.txt).
+- Wall [m, VDbg]: P2 = `λ(context).UpA(lift_typing0 @ λλ.Up(convSpec0[…]))` at an argument/slot position. `lamify` now opens it to `λ(judgment).Up(prod[…])` = λ.B. dpig's sort case then needs blk B, but `blkb B = 0` and `dfreeb B = 0`, while `tfield_okb B = 1`.
+- Next [i], needs a decision:
+  - Let the `dargb` sort case use a stratified field check (recursion over `cwalk`, like `lamw`).
+  - Give `dpig_sound`'s `hblk`/`darg_transp`/`delta_in`/`field_acc` a small-γ hypothesis (`∀ m, γ m ∈ 𝕍 n`), because `field_small` needs it. This changes their statements.
+  - Next lemma to state: `dargF_sound w hw X γ D a : AC.TSp (lvl w s0) X -> (∀ m, γ m ∈ 𝕍 (lvl w s0)) -> dargF D a -> Qop X γ a ∈ Qop X γ D`.
+  - Then T3/T4 as in the run 279/280 plan.
+- WARNING, still in force: never `vm_compute` the whole-661-field positivity scan. The VCheck probe (the virtual member only) now takes 440 s.
+- Verification [m]:
+  - make, real-all -q and tests all 0; coverage clean.
+  - PA10, PANI and Root (1878 lines) identical.
+  - coredep 18/0, mutualdep 53/0, pipelinedep 0.
+  - Compile times, 3 interleaved rounds at o=120 (design/r281/perf-times.txt): ModelNestedAuto 7.21 s → 8.07 s (**+11.9%**, the new lamify/lstrip/lstep soundness lemmas; above the ±3% band and the ~10% allowance). Every other file in the ModelDpi…ModelNestJoin chain is within ±3% (ModelDpi +0.6%, ModelTupleField +1.3%). env_chk is 110.7 s, against 110.9 s.
+  - Long tests: skipped by user request.
+
+**RESUME HERE (run 280, 2026-12-15).** Base e06485e46 (run 279 docs). **T1 and T2 landed as checker changes in ModelPairField. T3, T4 and T5 did NOT land.** Counts are unchanged [m]: typing 228/229, term 63/63, 28 registrations; env_chk φ tyenv = (true,false,28) in 110.9 s. Note: design/R280-finish.md; probes and outputs in design/r280.
+- Commits (author tabareau, no trailer):
+  - 3626e3aec T1: match class `vb (tCase …)` (free scrutinee and params, non-propositional; branches `brokb`), sound via `CaseA.acc_case_mapi` / `small_case_sel_gen`. `vb_small` gains `AC.TSp (lvl w s0) X`. ModelCaseAcc moved after ModelParamAcc in _RocqProject.in.
+  - 4ca74e33d T2: `caseb` factored out; `stcase a := stepP caseb a` is an inner-position `compb` alternative (cA/cB/cG := cA0/cB0/cG0 wrapped with caseA/caseB/caseG), sound via `stcase_acc` / `stcase_small`.
+  - docs.
+- Virtual member convSpec0 in the checker alone (VCheck = P5 without `nrm`): still 26/661 rejected [m]. All_local_env(strip) 10, All(inner/doms) 8, case_side_conditions 4, case_branch_typing 4.
+- ONE wall behind all of them [m, probes VOne.v.txt]: the partial application under `tUpA`, `λ(context).UpA(lift_typing0 @ λλ.Up(convSpec0[…]))`.
+  - The strip in `contb_atP` needs 2 λs.
+  - `deltab` of on_def_type fails in `dargb`/`dpig`, which needs a λ under the first binder.
+  - Even with a permissive guard, `dstk` does not cross `tUpA`.
+  - Tuple view on case_side_conditions: everything passes except param slot 1 and the All_local_env component, both of which are this same family. So NO two-slot rule is needed.
+- Next [i]: a `lamify` normaliser (strip tUpA/tUp, then `deltab` of a transparent kn-free head until a λ appears), used in `dpig` and in `contb_atP`'s strip, plus `dstk` through `tUpA`. This edits ModelDpi and ModelNestedAuto (the container checker), so it needs approval, and env_chk must be re-timed. After that come T4 (normalisation soundness, Θ P Y ≡ Ψ(J P Y), QNT↔μ, cont_ok via nest_join_acc, cs_ofx) and T5.
+- WARNING, still in force: never `vm_compute` the whole-661-field positivity scan.
+- Verification [m]:
+  - make, real-all -q and tests all 0; coverage clean.
+  - PA10, PANI and Root (1878 lines) identical.
+  - coredep 18/0, mutualdep 53/0, pipelinedep 0.
+  - ModelPairField compile time 7.23 s → 7.58 s (+5%, 3 interleaved rounds).
+  - Long tests: skipped by user request (design/r280/long.txt).
+
+**RESUME HERE (run 279, 2026-12-15).** Base e5f81676a (run 278 docs). **T1 (convSpec0 as a container inside `typing`) did NOT land. T2 (the env_model capstone) was therefore not reachable and not attempted.** Counts are unchanged [m]: typing 228/229, convSpec0 661/661, term 63/63, 28 registrations. Note: design/R279-finish.md. Probes: design/r279.
+- Commits:
+  - 2a569e8ae, T1 infrastructure: new `theories/Mutual/ModelCaseAcc.v` (unimported, Core + ModelParamAcc only). It contains `acc_case_sel` / `acc_case_mapi` (AccR of a match on a scrutinee free of the family when every branch is AccR, with the supports selected by the same scrutinee), `small_case_sel(_gen)`, `in_case_sel`, `case_sel_at` and `ctor_guard_uniq`. No existing statement changed.
+  - docs.
+- Attempts. Each probe is one compile of the virtual-member construction of run 278 (base: 32/661 rejected). Failing fields are quoted verbatim in the note.
+  1. P2, β of the virtual λ: 26/661 rejected. All_local_env(strip) 10, All(inner/doms) 8, case_side_conditions(args-occ) 4, case_branch_typing(unregistered) 4.
+  2. P4, plus δ (lift_typing0, lift_sorting, option_default, on_def_type, on_def_body) and η: 36/661 rejected. The wall is the match on `j_term j` (unfolded option_default) with a virtP occurrence in one branch; top-level δ adds 10 regressions.
+  3. ModelCaseAcc plus P5, which collapses family-free-scrutinee matches as a measurement of a match class: 8/661 rejected. Only case_side_conditions (4) and case_branch_typing (4) remain. They mention the virtual member in two parameter slots (1 through All_local_env, 2 directly). P6 shows the registry has case_side_conditions only at p1=1 (nq 10) and no case_branch_typing entry.
+- Next [i]:
+  - (a) A syntactic match class in the block check (soundness: `acc_case_mapi`), δ only at inner positions, and a two-slot container class/registration for case_side_conditions and case_branch_typing.
+  - (b) Unchanged from run 278: soundness of the vsub/β/δ normalisation, the fibre-restricted identity Θ P Y ≡ Ψ (J P Y), the QNT↔μ transport, a `cont_ok` entry from `nest_join_acc`, and the `cs_ofx` registration. Then T2.
+- WARNING, still in force: never `vm_compute` the whole-661-field positivity scan (r278 `p1`). P2/P4/P5 run `tfield_okb` over `allfields` of the virtual md, taking 141–255 s each; that is fine.
+- Verification [m]:
+  - make, real-all -q and tests all 0; coverage clean.
+  - PA10, PANI and Root are identical.
+  - coredep 18/0, mutualdep 53/0, pipelinedep 0.
+  - `env_chk φ tyenv` = (true,false,28) in 114.8 s.
+  - Perf of existing files is unchanged by construction [i].
+  - Long tests: rc 0 in 1936 s (design/r279/long.txt).
+
+**RESUME HERE (run 278, 2026-12-15).** Base eeac1f8e5 (run 277 docs). **Infrastructure-only run: typing still 228/229. convSpec0 661/661, term 63/63 and the 28 registrations are unchanged.** Note: design/R278-convspec0-virtual.md; probes and data in design/r278/.
+- Commit (author tabareau, no trailer):
+  - bcad540d0 T1 infra: new `theories/Mutual/ModelNestJoin.v` (Core + ModelParamAcc; listed after ModelTupleField; nothing imports it yet). `join_jacc`/`nest_join_acc`: if Θ P Y ≡ Ψ (J P Y) on small families for a join J with injective, disjoint occurrence encodings, then `Maps n Ψ` + `AccC n Ψ` give JAcc and (via `nest_param_acc`) AccC/Mono/Maps/smallness of P ↦ μY. Θ P Y. One AccC over the joined family, so the run-275 non-uniform-data obstruction does not arise. No existing statement changed.
+  - docs: the note, design/r278, this block.
+- Step 0 [m]: convSpec0 has npars 5, p1=2, m=4, nq=2, 661 fields. Virtual-member probe (body `virtP`, P ↦ λ^4. virtP[..]): `tfield_okb` rejects 32/661 (All_local_env/strip 10; All/on_def_type inner 8; ctx_inst 4; case_side_conditions 4; case_branch_typing 4; primitive_typing_hyps 2). GenF `reg_okb` at p1=2/nq=2 is false (31/47 ctors fail ctor_okF; cont_posb false too).
+- T1 DID NOT LAND. Three documented dead ends (goals verbatim in the note / design/r278):
+  1. virtual member + current block check: `vblock_okb (vmd convSpec0) = false` (first failing field `All_local_env[λ(context).UpA((lift_typing0 @ λ(term).λ(term).Up(…))),#7]`).
+  2. GenF registration: `reg_okb … = false`, cont_posb false.
+  3. semantic join Θ P Y = Ψ (J P Y): field identity reduces to `(if 0 <? 1 then interp g v (fun n => γ (k + n)) vv else γ (k - 1)) ≡ γ k`, false off the λ-graph fibres; so Θ must be restricted to container fibres (co_cc / insF).
+- WARNING: do NOT `vm_compute` the whole-661-field occurrence/positivity scan (`p1`/`allfields md`); it is exponential here (run-263 `cs_of` class) and ran away for 4+ h. Test one field at a time.
+- Next [i]: (a) accept UpA(λ…)/partial virtual-member applications and the δ-headed `All[…on_def_type…]` inner in the block check; (b) prove the fibre-restricted identity + QNT↔Nest transport, then build a `cont_ok` entry from `nest_join_acc`.
+- Verification [m]: make/real-all/tests 0, coverage clean, PA10/PANI identical, coredep 18/0, mutualdep 52/0, pipelinedep 0.
+
+**RESUME HERE (run 277, 2026-12-15).** Base bd8bcad7f (run 275 docs). **typing 226 → 228/229 [m]. convSpec0 661/661, term 63/63 and the 28 registrations are unchanged.** Note: design/R277-tuple-fields.md, probes and data in design/r277/.
+- Commits (author tabareau, no trailer):
+  - b67a9365d T1: new `theories/Mutual/ModelTupleField.v` (Includes ModelPairField; ModelNestedShape now Includes it).
+    - Tuple view of a one-constructor, non-recursive, monomorphic inductive: n-ary product `NP`, `acc_img2` with `e = ⟨tag 0; ·⟩`.
+    - Parameter invariance via `darg_transp`; components accepted by `stp (vP t || vP (upaarg t))` after argument β (`brd`, guarded by pars_fit).
+    - `tfield_okb t := vfield_okb t || tupb t`. The block check (`vblock_okb` … `nblock_parts`) moved from ModelPairField. A new `htup` Context. A new premise `htp0` of `nested_shape_gen` (auto: discriminate; autoc: `bf_of_tup`, via em_sub/em_ind).
+    - case_side_conditions accepted (227).
+  - 03292e38e T2: case_branch_typing accepted (228).
+    - `dal` (λ-domain constant ↦ its body), `zn` (ζ), and a `cwk` case in ModelPairField `compb`/`cA`/`cB`/`cG` (a component whose walk reaches a block field).
+  - f26290775: `||` → `if` in `tfield_okb`/`tcP`/`pqb`. `vm_compute` is call-by-value, so `tupb` was evaluated on every field.
+  - docs: the note, design/r277, this block, README (Mutual: 51 files).
+- Changed internal statements: `nested_shape_gen` (+htp0) and `vblock_parts` (`vfield_okb` → `tfield_okb`); block lemmas moved. List: design/r277/stmts.txt. Public statements and PA are unchanged.
+- Perf [m] (3 rounds vs bd8bcad7f): ModelTupleField 7.2 s (new), PairField −1.1%, Shape +2.8%, ShapeC +2.0%, protected files and Born* within ±1.3%.
+- env_chk [m]: rest 67.0 s, tyenv 110.3 s (base 67.8 / 102.4 s, +7.7% on tyenv).
+- Verification [m]: make/real-all/tests 0, coverage clean, PA10/PANI identical, coredep 18/0, mutualdep 51/0, pipelinedep 0, Root identical. Long tests exit 0 (1932 s, at f26290775).
+- Residual: convSpec0 (unregistered container in the typing block); not attempted.
+
+**RESUME HERE (run 275, 2026-12-15).** Base 6f1e98694 (runs 273+274 pushed). **T1 landed: typing 222 → 226/229 [m]. convSpec0 661/661, term 63/63 and the 28 registrations are unchanged. T2 and T3 did NOT land: each ended with three attempts and the failing goals quoted. T4 and T5 were not attempted.** Note: design/R275-sigt-stfree.md; measurements in design/r275/.
+- Commits (author tabareau, no trailer):
+  - 0375ad411 T1:
+    - ModelSigView now sits below ModelPairField; `pval`/`pdec`/`acc_img2` moved there verbatim. New `acc_sigimg`.
+    - `vb`/`vA`/`vB`/`vG` gain a sigT case (body read under the binder; `lam_par`).
+    - A new `hsig` Context in VBlock/NB, and a premise of `nested_shape_gen` (auto: discriminate; autoc: `bf_of_sig`).
+    - `stfree` (a component whose walk reaches a block-free term counts as constant) in compb/sortokc/lvokc/cA/cB/cG.
+    - Statement list: design/r275/stmts-T1.txt.
+  - docs: the note, design/r275, this block.
+- Perf [m]: ModelPairField +3.9%, Shape +1.8%, ShapeC +0.9%, protected files and Born* within ±1.4%. env_chk 101.9 s quiet (run 274: 86–92 s), a regression that was not addressed.
+- Verification [m]: make/real-all/tests 0, coverage clean, PA10/PANI identical, coredep 18/0, mutualdep 50/0, pipelinedep 0, Root identical. Long tests exit 0 (1894 s).
+- Residual [m]:
+  - case_side_conditions (args-occ: args 1 and 2 both mention the block);
+  - case_branch_typing (unregistered: p1=0 fails pi_okgb, p1=1/2 fail the All2i prod/let field);
+  - convSpec0 (unregistered).
+- DECISION NEEDED (T2/T3): `acc_comp2` needs data at one position that are uniform in the other family. Registrations (`ccompG`) give data `cg_B idx` that depend on all other parameters (goals in design/r275/T2-attempts.*). Options:
+  - (a) a registration over a SET of positions, field-wise (each field mentions at most one of them; this works for case_side_conditions but not for case_branch_typing, whose single All2i field mentions both);
+  - (b) inlining non-recursive one-constructor inductives as an n-ary `pair_sem`, followed by β inside the container argument.
+
+**RESUME HERE (run 274, 2026-12-15).** Base 8a961511b (run 273) on ff5dfd83b. **T0 (walk repair plus perf fix), T1(a) and T1(b) part 1 (sigT view) landed. Counts are unchanged [m]: typing 222/229, convSpec0 661/661, term 63/63, 28 registrations. T2–T4 were not attempted.**
+- Commits (author tabareau, no trailer):
+  - b78bf083b T0: new `theories/Mutual/ModelWalk.v`.
+    - δ is the only measure: a δ on c continues with the walk suffix after c. Between δ steps there is a fixed 4-step non-δ composition, with no counter.
+    - `vfield_okb` walks once.
+    - env_chk 86.3 s (run 273: 115.5 s).
+  - 5129dafd9 T1(a): `blkapp` reads through tUpA, `dpig` through a tUp domain, `fsmall2b` through tUp. The option_default component A of the four lift_typing0 fields is now accepted.
+  - b646a3ccc T1(b) part 1: new `theories/Mutual/ModelSigView.v` (`sig_view`/`sig_view_inv`/`sig_char`/`sigv`/`bf_of_sig`). It recognises `sig` and `sigT` [m].
+  - docs: design/R274-walk-sigview.md, design/r274, README (Mutual 50 files), this block.
+- Next blocker (lift_typing0 ×4): component B = `sigT[t, λ(t).prod[…]]`. Needs:
+  - the `vb` sigT case;
+  - a VBlock `hsig` premise of `nested_shape_gen`, discharged by `bf_of_sig`;
+  - an acc lemma over `⋃_{y1∈A} {pval y1 y2 | y2 ∈ B y1}`;
+  - a reading of the body under the binder.
+- Finding: the fixed Diag classifier (`cwhy` in design/r274/Meas.v.txt) labels case_side_conditions **(args-occ)**, not "(level)".
+- Perf [m]:
+  - ModelNestedAuto +5.6%, Shape/ShapeC +2.1% to +2.2%, protected files within ±1.2%.
+  - env_chk 92.3 s (measured under load 3.2).
+  - Native closure unchanged (edited modules are not in the r231 roots' closure), so the gate line was not re-run.
+- Verification [m]: make 0, real-all -q 0, tests 0, coverage clean (5 pre-existing pipeline files), PA10/PANI identical, coredep 18/0, mutualdep 50/0, pipelinedep 75/218/0, Root identical (1878 lines). Long tests exit 0 (1900 s).
+
+**RESUME HERE (run 273, 2026-12-14).** Base ff5dfd83b. **T1(a) and T1(b) landed; the counts are unchanged (typing 222/229, convSpec0 661/661, term 63/63, 28 registrations). T1(c) and T2–T5 were not attempted.**
+- Commits (author tabareau, no trailer):
+  - a3075f884 T1(a): a multi-step δ walk (`stepw`/`stepP` on Section Block's new `cwalk`).
+  - 41907ee85 T1(b): `ModelIota.v` (ι, `iota_sem`). `stepb` = iargn/δ/βζ/ι. The new premise of `nested_shape_gen` is discharged by `bf_of_iota`.
+  - docs: design/R273-iota-walk.md, design/r273, README (Mutual 48 files), this block.
+- Next blocker (measured residual): the δ step of `option_default` is refused because `dargb` rejects the λ argument with body `(UpA(λλ.Up(typing…)) @ #0) @ …`. Accept a partially applied family head in blkapp/dpig (T4(iii)); after that ι fires on the already normalised `Coption0/1`.
+- Perf regression to fix first: env_chk 115.5 s vs 88.5 s (+30%), introduced by T1(a).
+
+**RESUME HERE (run 272, 2026-12-14).** Base d6e46ab5d. **Only T1's semantic core landed: the new file `theories/Mutual/ModelParamAcc.v`. T1's field acceptance and T2–T5 did NOT land. Counts are unchanged [m]: typing 222/229, convSpec0 661/661, term 63/63, 28 registrations; `env_chk` = (true,false,28) in 88.5 s (base 87.6 s; the new file is imported by nothing).** Note: design/R272-param-acc.md (it has the dependency table and the decisions). Measurements are in design/r272/.
+- Commits (author tabareau, no trailer):
+  - 291b5bf72 T1 core: `jacc_of_sep`, `nest_param_acc` (r268 Q3), `jacc_left/right`, and `acc_comp2` (a two-position container over two readings of one hole, the semantics of case_side_conditions/case_branch_typing).
+  - docs: the note, design/r272, README (Mutual 47 files), this block.
+  - No existing statement changed (design/r272/stmts-T1.txt).
+- Findings:
+  - P2 [m]: convSpec0 at p1=2 has 37 ctor fields rejected by `kind_okF`, in shapes (a)–(f) of the note. T1 therefore depends on T3 (δ/ι/sigT) and T2/T4 (two-position) [i].
+  - P3 [m]: case_side_conditions at p1=2 fails only on the eta-short `ctx_inst[UpA((#16 @ #15)),…]`.
+  - T2's "level" label is again a Diag artefact. The real check is `contb_atP`: arg2 (`typing`) is not free at p1=1 [i].
+- Next / DECISIONS NEEDED:
+  - a two-family Section Block, or a restricted copy;
+  - the ι premise of `nested_shape_gen` (gm_ctor/gm_branch plus branch-context facts, as in `sound_iota_rel`);
+  - syntactic eta for eta-short `P` (needs a typed eta lemma).
+- Verification [m]: make 0, real-all -q 0, tests 0, coverage clean (5 pre-existing pipeline files), PA10/PANI identical, coredep 18/0, mutualdep 47/0, pipelinedep 75/218/0, Root identical. Long tests exit 0 (1929 s). No existing file changed, so no perf rounds and no native rerun (extraction closure unchanged) [i].
+
+**RESUME HERE (run 271, 2026-12-14).** Base 5ee785af6. **T1 (prod pair fields) and T1b (one-step container bodies) landed; T2–T5 (ι, multi-step δ, convSpec0 as a container, env_model instance) did NOT. Counts [m]: typing 222/229 (was 221), convSpec0 661/661 (was 655), term 63/63, 28 registrations; `env_chk` = (true,false,28) in 87.6 s (base 66.3 s, same session).** Note: design/R271-pair-fields.md. Measurements are in design/r271/.
+- Commits (author tabareau, no trailer):
+  - abf29d1b6 T1: new file `theories/Mutual/ModelPairField.v` (pair_view/pair_char/bf_of_pair, acc_pairimg, upleb upward closure, vb/vfield_okb/vblock_okb).
+    - `nested_okgb` now uses `vblock_okb`.
+    - `nested_shape_gen` gains the pair-semantics premise (the only changed statement, design/r271/stmts-T1.txt).
+  - c2741eb6d T1b: `vbs` (the container family body reaches a pair after one step of `strip_up b`) and `unhd` (applications headed by tUpA). This gives conv_branches and All[fix_obligation…].
+  - docs: the note, design/r271, README (Mutual 46 files), this block.
+- Next:
+  - T4: convSpec0 now passes its whole block, so register it as a container (two-family block check + `nest_param_acc`). That should unblock typing `convSpec0` and maybe `case_branch_typing`.
+  - Then lift_typing0 ×4 (ι under a case scrutinee, multi-step δ, sigT via acc_sigma) and case_side_conditions (level).
+- Perf [m]: ModelNestedShape +1.3% to +3.1%, ShapeC +1.6% to +2.7%, protected files within ±0.7%. The relaxed 10% limit applies.
+- Verification [m]: make 0, real-all -q 0, tests 0, coverage clean (5 pre-existing pipeline files), PA10/PANI identical, coredep 18/0, mutualdep 46/0, pipelinedep 75/218/0, Root identical. Long tests exit 0 (1926 s). Native r231: changed files 0 (extraction closure unchanged, no gate rerun needed).
+
+**RESUME HERE (run 270, 2026-12-14).** Base 8348fa2da. **T1 and T2 landed: Π-domain block arguments with a two-step level test, and β/δ with leftover arguments. T3–T7 did NOT land. Counts are unchanged [m]: typing 221/229, convSpec0 655/661, term 63/63, 28 registrations; `env_chk` = (true,false,28) in 64–68 s (base 60–62 s, measured in the same session).** Note: design/R270-dpi-leftover.md (it has the table of remaining fields and the decisions).
+- Commits (author tabareau, no trailer):
+  - 897b544a6 T1:
+    - Diagnosis [m] (design/r270/P3-levels.*): the six convSpec0 Π-domain arguments are monomorphic (u=[]). `s0 ≤ S` holds only by transitivity through `All_Forall.78`, and `leqcb` is one-step.
+    - New file `theories/Mutual/ModelDpi.v` holds `lvl_leqcb2` (two-step, `lvl_leqcb2_spec`), `dpig`/`dpig_sound` (the T3a dpib, generalised) and `lam_in_piV`.
+    - ModelNestedAuto: `dargb` else-branch := `dpig`, plus `dfreeb`/`dfreeb_small`.
+    - Probe result [m]: all 6 convSpec0 first arguments are now accepted.
+  - be9b285bf T2:
+    - ModelDpi adds `bstk`/`dstk`/`dbodyk` (spines that keep the `tApp` annotations and re-apply leftover arguments to the reduct), `unupa` (args wrapped in UpA) and `blkapp` (block arguments that are unreduced applications/λ).
+    - ModelNestedAuto: `redb`/`deltab` use them; `red_in`/`delta_in` are re-proved; `delta_headk` is new.
+    - Result [m]: typing 1–4 now reduce lift_typing0 → lift_sorting → `Up(prod[option_default…, sigT[…]])` (design/r270/P5-chain-T2.out.txt).
+  - docs: the note, design/r270/, README (Mutual 45 files), this block.
+  - No existing statement changed (design/r270/stmts-T1.txt, stmts-T2.txt). Perf TOTAL +0.0% / -0.7%; worst file ModelContRedex +2.3% (T1).
+- Not landed [m/i]:
+  - T3 (prod/sigT variant entries): not started. Every field now stops at prod/sigT/All2/All3.
+  - T4 (ι, option_default on Cjudgment_0): not started; the route is still undecided.
+  - T5 (multi-step δ with a structural bound): `cdf` is an abstract Context function, so a structural env-suffix bound needs a list Context in Section Block. That would change all Section Block statements and their instantiations.
+  - T6 and T7 depend on all fields passing.
+- Verification [m]: make 0, real-all -q 0, tests 0, coverage clean (only the 5 pre-existing repo-root pipeline/ files), PA10/PANI identical, coredep 18/0, mutualdep 45/0, pipelinedep 75/218/0, Root identical. Long tests exit 0 (1895 s). Native r231: changed files 0.
+- DECISIONS NEEDED:
+  - the form of the prod/sigT variant entries (T3);
+  - the ι route (a) or (b) (T4);
+  - whether to make `cdf` an explicit constant list in Section Block for T5;
+  - acceptance of the env_chk increase (+5–9%), caused by the dpig/lvl_leqcb2 checks.
+
 **RESUME HERE (run 269, 2026-12-14).** Base 9febed662. **T1 landed (β/ζ kinds, block-level redex step, strip_up for container inner bodies). T2 (ι) and T3 (multi-step δ / Π-domain arguments) did NOT land; the obstacles were measured. Counts are unchanged [m]: typing 221/229, convSpec0 655/661, term 63/63, 28 registrations; `env_chk φ tyenv` = (true,false,28) in 59.3 s.** Note: design/R269-redex-kinds.md (it has the table of remaining fields).
 - Commits (author tabareau, no trailer):
   - 795c9fe87 T1:

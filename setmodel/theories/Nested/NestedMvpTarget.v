@@ -12,6 +12,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICInductiveRenamingFacts PCUICInductiveRenaming.
 From MetaRocq.PCUIC Require PCUICUnivSubst.
+From MetaRocq.SetModel Require Export ModelSpine.
 From MetaRocq.SetModel Require Import SupportedNestedSpec NestedMvpIContainer NestedMutualSyntax NestedMutualDeclarations
  NestedSupportedTarget NestedMvpCompile ModelNestedBlockRealization NestedMvpInfer NestedMvpILead NestedMvpConv NestedMvpConvD NestedMvpCvLead NestedMvpInferX NestedMvpXOracle NestedMvpBetaChain.
 Import MetaRocq.SetModel.Nested.NestedMvpBetaChain.NestedMvpCapSort.
@@ -52,12 +53,7 @@ Proof.
        | reflexivity ].
 Qed.
 
-Lemma closedn_noccur_between t : forall k n, closedn k t -> noccur_between k n t.
-Proof.
-  induction t using term_forall_list_ind; intros k0 n0; simpl in *;
-    unfold test_def, test_predicate_k, test_branch_k in *; intros; rtoProp; solve_all.
-  all: try (apply/orP; left; assumption).
-Qed.
+(* [closedn_noccur_between] moved to [Core/ModelSpine.v] in run 295. *)
 
 Lemma noccur_between_lift_closed v : forall m j n, closedn m v -> noccur_between j n (lift n j v).
 Proof.
@@ -8394,6 +8390,21 @@ Definition mvp_container_okb (Σ : global_declarations) (k : mvp_key) (cmd : mut
 Definition mvp_copies_recb Σ kn target md : bool :=
   forallb (nested_mvp_orig_bodyb target (Instance.of_level_instance (abstract_instance md.(ind_universes)))
     #|mvp_originals Σ kn target md| (mvp_params md)) (mvp_copies Σ kn target md).
+
+(** The kernel rule [onSortsUniform] for a compiled block: the originals
+    are informative by [mvp_source_okb] and the copies by the copy check,
+    so the views are uniform. *)
+Lemma mvp_views_sorts_uniform Σ kn target md u no params cps :
+  mvp_source_okb md ->
+  forallb (nested_mvp_orig_bodyb target u no params) cps = true ->
+  nested_views_sorts_uniform (mvp_originals Σ kn target md ++ cps) = true.
+Proof.
+  intros hsrc hc. apply nested_views_sorts_uniform_informative. rw forallb_app. apply/andP; split.
+  - rw /mvp_originals forallb_map. apply forallb_forall. intros bo hb.
+    move: (hsrc) => /forallb_forall /(_ bo hb) /andP [hsort _]. exact hsort.
+  - apply forallb_forall. intros v hv.
+    move: hc => /forallb_forall /(_ v hv) /andP [h _]. exact h.
+Qed.
 
 Definition mvp_copy_okb Σ kn target md : bool :=
   forallb (fun k => match mvp_container Σ k with

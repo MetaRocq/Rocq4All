@@ -61,9 +61,10 @@ Theorem nested_declaration_arities_typed Σ target universes params originals co
  let md := nested_declaration_block target universes params originals copies in
  nested_binders_typed Σ [] params ->
  Alli (nested_arity_check Σ target md #|originals| params) 0 (originals ++ copies) ->
+ nested_views_sorts_uniform (originals ++ copies) = true ->
  on_inductive (lift_typing typing) Σ target (arities_decl md).
 Proof.
- intros md typed bodies. constructor.
+ intros md typed bodies uniform. constructor.
  - apply forall_nth_error_Alli. intros i body lookup.
    change (nth_error (map arities_body (mapi (nested_declaration_body target (abstract_ind_instance md) #|originals| params)
      (originals ++ copies))) i = Some body) in lookup.
@@ -89,6 +90,8 @@ Proof.
  - apply nested_declaration_block_parameters.
  - reflexivity.
  - reflexivity.
+ - rw ind_sorts_uniform_arities_decl nested_declaration_block_sorts_uniform. exact uniform.
+ - apply ind_rec_args_independent_arities_decl.
  - left. apply arities_decl_idempotent.
 Qed.
 
@@ -97,9 +100,10 @@ Theorem nested_declaration_arities_checked Σ source target universes params ori
  let md := nested_declaration_block target universes params originals copies in
  nested_binders_typed Σ [] params ->
  Alli (nested_body_check Σ source target md #|originals| params) 0 (originals ++ copies) ->
+ nested_views_sorts_uniform (originals ++ copies) = true ->
  on_inductive (lift_typing typing) Σ target (arities_decl md).
 Proof.
- intros md typed bodies. apply nested_declaration_arities_typed; [exact typed|].
+ intros md typed bodies uniform. apply nested_declaration_arities_typed; [exact typed| |exact uniform].
  eapply Alli_impl; [exact bodies|]. intros r view [arity _ _ relevance]. split; [exact arity|exact relevance].
 Qed.
 
@@ -111,12 +115,13 @@ Theorem nested_arities_env_wf_of_arities univs retro rest target universes param
  wf base -> fresh_global target rest -> on_udecl univs universes ->
  nested_binders_typed Σ [] params ->
  Alli (nested_arity_check Σ target md #|originals| params) 0 (originals ++ copies) ->
+ nested_views_sorts_uniform (originals ++ copies) = true ->
  wf (arities_env Σ target md).1.
 Proof.
- intros base Σ md [univs_wf decls_wf] fresh universes_wf typed bodies.
+ intros base Σ md [univs_wf decls_wf] fresh universes_wf typed bodies uniform.
  split; [exact univs_wf|]. cbn. constructor; [exact decls_wf|].
  constructor; [exact fresh|exact universes_wf|].
- exact (nested_declaration_arities_typed Σ target universes params originals copies typed bodies).
+ exact (nested_declaration_arities_typed Σ target universes params originals copies typed bodies uniform).
 Qed.
 
 Section Env.
@@ -135,12 +140,13 @@ Theorem nested_arities_env_wf univs retro rest source target universes params or
  wf base -> fresh_global target rest -> on_udecl univs universes ->
  nested_binders_typed Σ [] params ->
  Alli (nested_body_check Σ source target md #|originals| params) 0 (originals ++ copies) ->
+ nested_views_sorts_uniform (originals ++ copies) = true ->
  wf (arities_env Σ target md).1.
 Proof.
- intros base Σ md [univs_wf decls_wf] fresh universes_wf typed bodies.
+ intros base Σ md [univs_wf decls_wf] fresh universes_wf typed bodies uniform.
  split; [exact univs_wf|]. cbn. constructor; [exact decls_wf|].
  constructor; [exact fresh|exact universes_wf|].
- exact (nested_declaration_arities_checked Σ source target universes params originals copies typed bodies).
+ exact (nested_declaration_arities_checked Σ source target universes params originals copies typed bodies uniform).
 Qed.
 
 Theorem nested_staged_binders_typed univs retro rest source target universes params originals copies :
@@ -150,12 +156,13 @@ Theorem nested_staged_binders_typed univs retro rest source target universes par
  wf base -> fresh_global target rest -> on_udecl univs universes ->
  nested_binders_typed Σ [] params ->
  Alli (nested_body_check Σ source target md #|originals| params) 0 (originals ++ copies) ->
+ nested_views_sorts_uniform (originals ++ copies) = true ->
  nested_binders_typed (arities_env Σ target md) [] params.
 Proof.
- intros base Σ md wellformed fresh universes_wf typed bodies.
+ intros base Σ md wellformed fresh universes_wf typed bodies uniform.
  exact (nested_binders_typed_weaken Σ _ [] params
    (nested_arities_env_wf univs retro rest source target universes params originals copies
-     wellformed fresh universes_wf typed bodies)
+     wellformed fresh universes_wf typed bodies uniform)
    (nested_arities_extends Σ target md) typed).
 Qed.
 
@@ -168,16 +175,18 @@ Theorem nested_declaration_environment_checked_unstaged univs retro rest source 
  nested_binders_valid source target [] params ->
  nested_binders_typed Σ [] params ->
  Alli (nested_body_check Σ source target md #|originals| params) 0 (originals ++ copies) ->
+ nested_views_sorts_uniform (originals ++ copies) = true ->
+ ind_rec_args_independent target md = true ->
  wf (mk_global_env univs ((target, InductiveDecl md) :: rest) retro) ×
  on_inductive (lift_typing typing) Σ target md.
 Proof.
- intros base Σ md wellformed fresh universes_wf valid typed bodies.
+ intros base Σ md wellformed fresh universes_wf valid typed bodies uniform independent.
  have staged := nested_staged_binders_typed univs retro rest source target universes params originals copies
-   wellformed fresh universes_wf typed bodies.
+   wellformed fresh universes_wf typed bodies uniform.
  split.
  - exact (nested_declaration_environment_checked univs retro rest source target universes params originals copies
-     wellformed fresh universes_wf valid typed staged bodies).
- - exact (nested_declaration_block_checked Σ source target universes params originals copies valid typed staged bodies).
+     wellformed fresh universes_wf valid typed staged bodies uniform independent).
+ - exact (nested_declaration_block_checked Σ source target universes params originals copies valid typed staged bodies uniform independent).
 Qed.
 End Env.
 End Staged.

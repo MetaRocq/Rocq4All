@@ -384,7 +384,7 @@ Qed.
 Theorem nmc_rose_checked : on_inductive (lift_typing typing) Σ nm_target nmd_rose.
 Proof.
  apply (nested_declaration_block_checked Σ nm_source nm_target Monomorphic_ctx [] [nmd_tree_view] [nmd_list_view]);
- [constructor|constructor; constructor|constructor; constructor|exact nmc_rose_bodies].
+ [constructor|constructor; constructor|constructor; constructor|exact nmc_rose_bodies|reflexivity|reflexivity].
 Qed.
 End Rose.
 
@@ -439,7 +439,7 @@ Qed.
 Theorem nmc_parameter_checked Σ : on_inductive (lift_typing typing) Σ nm_target nmd_parameter_block.
 Proof.
  apply (nested_declaration_block_checked Σ nm_source nm_target Monomorphic_ctx [nmd_parameter] [nmd_parameter_view] []);
- [repeat constructor|apply nmc_parameter_binders|apply nmc_parameter_binders|].
+ [repeat constructor|apply nmc_parameter_binders|apply nmc_parameter_binders| |reflexivity|reflexivity].
  constructor; [|constructor]. constructor.
  - change (typing Σ [] (tProd nm_name Sort.type1 (Sort.super Sort.type0) (tSort Sort.type0) (tSort Sort.type0))
      (tSort (Sort.sort_of_product Sort.type1 (Sort.super Sort.type0)))).

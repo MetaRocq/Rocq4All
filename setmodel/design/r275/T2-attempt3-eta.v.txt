@@ -1,0 +1,9 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ZFLibrary ModelSets.
+Module Att3 (Import Z : IZFU).
+Module S := ModelSets.ModelSets Z. Import S.
+(* Attempt 3 (T2): accept the eta-short argument [UpA(#16 @ #15)] at p1=2 by
+   reading it as its eta-expansion [λx. (#16 @ #15) @ x]. *)
+Lemma att3 (F a D : ZFSet) : app F a ≡ lam D (fun x => app (app F a) x).
+Proof. Show. Abort.
+End Att3.

@@ -100,6 +100,7 @@ End WfLocalShape.
     of the block. *)
 Lemma qacc_option_default γ ci (p : predicate term) br0 br1 j args :
   Sort.is_propositional p.(psort) = false -> forallb (no_ind_occ kn) p.(pparams) = true ->
+  forallb (no_ind_occ kn) p.(pindices) = true ->
   no_ind_occ kn br0.(bbody) = true ->
   br1.(bbody) = tInd {| inductive_mind := kn; inductive_ind := j |} (abstract_ind_instance mdecl) args ->
   forallb (no_ind_occ kn) args = true ->
@@ -108,12 +109,12 @@ Lemma qacc_option_default γ ci (p : predicate term) br0 br1 j args :
     (fun x b => case_sel (γ 0) (mapi (fun k _ => match k with 0 => ∅ | _ =>
         ⟨ AC.fcode j (map (interp g0 w (br_env g0 w γ ci p (tRel 0) 1 br1)) args) ; x ⟩ end) [br0; br1])).
 Proof.
-  intros hs hps h0 e1 hargs.
+  intros hs hps hpi h0 e1 hargs.
   refine (qacc_case_var g0 kn mdecl n w γ ci p (tRel 0) [br0; br1] oneS
             (fun k _ => match k with 0 => ∅ | _ => oneS end)
             (fun k x _ => match k with 0 => ∅ | _ =>
                ⟨ AC.fcode j (map (interp g0 w (br_env g0 w γ ci p (tRel 0) 1 br1)) args) ; x ⟩ end)
-            hs eq_refl hps _).
+            hs eq_refl hps hpi _).
   intros [|[|k]] br hbr _; cbn in hbr; [| |destruct k; discriminate].
   - injection hbr as <-. refine (acc_widen n _ ∅ oneS _ _ _ (qacc_free g0 kn mdecl n w _ _ h0)).
     intros z hz. destruct (ZFinempty z hz).

@@ -80,7 +80,7 @@ Theorem nrs_mutual_checked : on_inductive (lift_typing typing) Σ nrs_target nrs
 Proof.
  apply (nested_declaration_block_checked Σ nm_source nrs_target Monomorphic_ctx []
    [nrs_main_view] [nrs_copy_rose_view;nrs_copy_box_view]);
- [repeat constructor|constructor; constructor|constructor; constructor|exact nrs_bodies_checked].
+ [repeat constructor|constructor; constructor|constructor; constructor|exact nrs_bodies_checked|reflexivity|reflexivity].
 Qed.
 End Checking.
 Theorem nrs_mutual_supported : supported_decl nrs_target nrs_mutual /\ plain_decl nrs_target nrs_mutual.

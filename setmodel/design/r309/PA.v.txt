@@ -1,0 +1,13 @@
+From MetaRocq.SetModel Require Import SetTheory GateImplication GateImplicationCounterexample.
+Module X (Z : IZFU) (C : ChoiceOp Z).
+Module G := GateImplication.GateImplication Z C.
+Module K := GateImplicationCounterexample.GateImplicationCounterexample Z C.
+Print Assumptions G.mvp_env_okb_direct_okb_restricted.
+Print Assumptions G.plain_env_direct_okb.
+Print Assumptions G.plain_env_nested_env_okcb.
+Print Assumptions K.wtree_Σ_old_gate.
+Print Assumptions K.wtree_Σ_direct_gate.
+Print Assumptions K.wtree_Σ_axiom_free.
+Print Assumptions K.wtree_Σ_gap.
+Print Assumptions K.uwtree_Σ_direct_gate.
+End X.

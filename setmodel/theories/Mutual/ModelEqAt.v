@@ -27,7 +27,7 @@ Definition genv_eq_at (v : valuation) (g g' : genv) : SProp :=
   (forall c u, g.(g_const) c u v ≡ g'.(g_const) c u v) ∧
   (forall ind u args, g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args) ∧
   (forall ind k u args, g.(g_ctor) ind k u v args ≡ g'.(g_ctor) ind k u v args) ∧
-  (forall ind k u pv cv, g.(g_branch) ind k u v pv cv ≡ g'.(g_branch) ind k u v pv cv).
+  (forall ind k u pv iv cv, g.(g_branch) ind k u v pv iv cv ≡ g'.(g_branch) ind k u v pv iv cv).
 
 Lemma interp_eq_at_box g g' v t :
   genv_eq_at v g g' -> Box (forall γ, interp g v γ t ≡ interp g' v γ t).
@@ -53,11 +53,12 @@ Proof.
     apply map_eqS. solve_all. match goal with hB : Box _ |- _ => destruct hB as [h] end. constructor. now apply h.
   - refine (trans (fequal (g_ctor g i n u v) _) (hk i n u _)).
     apply map_eqS. solve_all. match goal with hB : Box _ |- _ => destruct hB as [h] end. constructor. now apply h.
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
-            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (interp g' v γ t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) (interp g v γ t) ≡
+            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (map (interp g' v γ) (pindices p)) (interp g' v γ t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + apply map_eqS. solve_all. match goal with hB : Box _ |- _ => destruct hB as [h] end. constructor. now apply h.
     + apply map_eqS. solve_all. match goal with hB : Box _ |- _ => destruct hB as [h] end. constructor. now apply h.
     + now apply IHt.
     + unfold case_val. apply fequal. apply mapi_eqS. solve_all.
@@ -65,7 +66,7 @@ Proof.
       constructor. intros j.
       refine (trans (h _) _). apply interp_ext.
       intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
-      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _)).
+      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _)).
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ)).

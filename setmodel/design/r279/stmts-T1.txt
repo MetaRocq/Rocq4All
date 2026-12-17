@@ -1,0 +1,16 @@
+Run 279 T1: changed existing statements: NONE.
+Only addition: new file theories/Mutual/ModelCaseAcc.v (+1 line in _RocqProject.in). New statements:
+22:Lemma ctor_guard_uniq cv j k : ctor_guard j cv -> ctor_guard k cv -> j ≡ k.
+30:Lemma case_sel_at cv k vals : ctor_guard k cv -> k < #|vals| -> case_sel cv vals ≡ nth k vals ∅.
+39:Lemma in_select_mapi cv vals n x : x ∈ select (mapi_rec (fun k y => (ctor_guard k cv, y)) vals n) ->
+50:Lemma in_case_sel cv vals x : x ∈ case_sel cv vals ->
+58:Lemma select_mapi_small n cv l j : (forall y, In y l -> y ∈ 𝕍 n) ->
+74:Lemma small_case_sel_gen n cv vals : (forall y, In y vals -> y ∈ 𝕍 n) -> case_sel cv vals ∈ 𝕍 n.
+87:Lemma nth_map_seq (f : nat -> ZFSet) k : k < m -> nth k (map f (seq 0 m)) ∅ = f k.
+93:Lemma sel_at (f : nat -> ZFSet) k : ctor_guard k cv -> k < m -> sel f ≡ f k.
+99:Lemma acc_case_sel : AccR n (fun X => sel (fun k => F k X)) A (fun x => sel (fun k => B k x))
+119:Lemma small_case_sel (f : nat -> ZFSet) : (forall k, k < m -> f k ∈ 𝕍 n) -> sel f ∈ 𝕍 n.
+126:Lemma mapi_rec_seq {T U : Type} (f : nat -> T -> U) (d : T) l j :
+135:Lemma acc_case_mapi {T : Type} (d : T) n cv (brs : list T) (F : nat -> T -> (ZFSet -> ZFSet) -> ZFSet)
+Diff of existing theories/tests files vs base e5f81676a:
+(empty above = none)

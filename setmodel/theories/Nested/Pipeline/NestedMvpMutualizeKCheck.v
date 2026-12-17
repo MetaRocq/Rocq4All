@@ -156,6 +156,8 @@ Definition mvp_k_keptb : bool :=
   (context_assumptions md.(ind_params) == md.(ind_npars)) &&
   (md.(ind_npars_rec) <=? md.(ind_npars)) &&
   pcuic_inductive_variance_ok kn md &&
+  (* the kernel rule on recursive arguments, re-tested on the renamed block *)
+  ind_rec_args_independent kn md &&
   forallb (fun x => mvp_k_bodyb x.1 x.2) (mapi pair md.(ind_bodies)).
 
 End KBlock.
@@ -228,15 +230,16 @@ Qed.
 
 (** The arities environment of a checked block is well formed. *)
 Lemma mvp_k_wfa : mvp_k_keptb lk0 lka cv0 cva wfu kn md ->
-  fresh_global kn Σ0.(declarations) -> on_udecl Σ0.(universes) md.(ind_universes) -> wf Σa.
+  fresh_global kn Σ0.(declarations) -> on_udecl Σ0.(universes) md.(ind_universes) ->
+  ind_sorts_uniform md = true -> wf Σa.
 Proof.
-  move=> /andP [/andP [/andP [/andP [hp hn] hr] hv] hb] f hud.
+  move=> /andP [/andP [/andP [/andP [/andP [hp hn] hr] hv] hra] hb] f hud hsu.
   have h := mvp_k_alli (P := fun i b => on_ind_body (lift_typing typing) Σ kn (arities_decl md) i (arities_body b))
       _ _ 0 (fun i a _ => mvp_k_arities_body i a) hb.
   have hpar := mvp_k_wflb0 _ hp.
   apply eqb_eq in hn. apply Nat.leb_le in hr.
   have [hu hd] := wfΣ.
-  unfold Σa, Σ in *. clear -h hpar hn hr hu hd f hud.
+  unfold Σa, Σ in *. clear -h hpar hn hr hu hd f hud hsu.
   destruct Σ0 as [u d r]; cbn in *.
   split; [exact hu|]. cbn. constructor; [exact hd|].
   constructor; [exact f|exact hud|]. cbn.
@@ -246,6 +249,8 @@ Proof.
   - exact hn.
   - reflexivity.
   - exact hr.
+  - rw ind_sorts_uniform_arities_decl. exact hsu.
+  - apply ind_rec_args_independent_arities_decl.
   - left. apply arities_decl_idempotent.
 Qed.
 
@@ -306,9 +311,10 @@ Qed.
 Lemma mvp_k_on_inductive (wfa : wf Σa) (hcva : mvp_cv_sound Σa cva) :
   mvp_k_keptb lk0 lka cv0 cva wfu kn md ->
   (forall i b, nth_error md.(ind_bodies) i = Some b -> mvp_k_sorts_ok b) ->
+  ind_sorts_uniform md = true ->
   on_inductive (pc := mvp_true_pc) (lift_typing typing) Σ kn md.
 Proof.
-  move=> /andP [/andP [/andP [/andP [hp hn] hr] hv] hb] hs.
+  move=> /andP [/andP [/andP [/andP [/andP [hp hn] hr] hv] hra] hb] hs hsu.
   apply eqb_eq in hn. apply Nat.leb_le in hr.
   constructor.
   - exact (mvp_k_alli _ _ 0 (fun i a hi h => mvp_k_on_body wfa hcva i a h (hs i a hi)) hb).
@@ -316,6 +322,8 @@ Proof.
   - exact hn.
   - exact hv.
   - exact hr.
+  - exact hsu.
+  - exact hra.
   - right. exact tt.
 Qed.
 

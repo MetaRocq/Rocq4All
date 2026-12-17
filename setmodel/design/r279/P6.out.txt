@@ -1,0 +1,4 @@
+     = [("All_local_env", 0, 0, 2); ("case_side_conditions", 1, 10, 2)]
+     : list (((ident × nat) × nat) × nat)
+Finished transaction in 45.384 secs (45.172u,0.211s) (successful)
+timeout 900 ./c.sh P6.v  55.17s user 1.53s system 99% cpu 56.696 total

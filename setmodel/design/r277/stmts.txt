@@ -1,0 +1,119 @@
+MOVED AF theories/Mutual/ModelPairField.v -> theories/Mutual/ModelTupleField.v
+MOVED nblock_parts theories/Mutual/ModelPairField.v -> theories/Mutual/ModelTupleField.v
+CHANGED nested_shape_gen 
+  before: Lemma nested_shape_gen {cf : checker_flags} univs retro rest kn mdecl φ bf cdf cwalk xo : (forall w, mono_sat (global_constraints (mk_global_env univs rest retro)) w -> satisfies w φ) -> (forall kn' md j idecl u w args, bf kn' = Some md -> nth_error md.(ind_bodies) j = Some idecl -> block_noocc kn' md = false \/ Sort.is_propositional idecl.(ind_sort) = true -> (genv_of rest).(g_ind) (mkInd kn' j) u w args ⊂ bbnd md (subst_instance_valuation u w) j) -> (forall kn' md j idecl u w args, bf kn' = Some md -> nth_error md.(ind_bodies) j = Some idecl -> bsmallb md idecl -> mono_sat (global_constraint 
+  after : Lemma nested_shape_gen {cf : checker_flags} univs retro rest kn mdecl φ bf cdf cwalk xo : (forall w, mono_sat (global_constraints (mk_global_env univs rest retro)) w -> satisfies w φ) -> (forall kn' md j idecl u w args, bf kn' = Some md -> nth_error md.(ind_bodies) j = Some idecl -> block_noocc kn' md = false \/ Sort.is_propositional idecl.(ind_sort) = true -> (genv_of rest).(g_ind) (mkInd kn' j) u w args ⊂ bbnd md (subst_instance_valuation u w) j) -> (forall kn' md j idecl u w args, bf kn' = Some md -> nth_error md.(ind_bodies) j = Some idecl -> bsmallb md idecl -> mono_sat (global_constraint
+MOVED vblock_ctor_mono theories/Mutual/ModelPairField.v -> theories/Mutual/ModelTupleField.v
+MOVED vblock_hGp_in theories/Mutual/ModelPairField.v -> theories/Mutual/ModelTupleField.v
+MOVED vblock_hacc theories/Mutual/ModelPairField.v -> theories/Mutual/ModelTupleField.v
+MOVED vblock_hfs theories/Mutual/ModelPairField.v -> theories/Mutual/ModelTupleField.v
+MOVED vblock_hwa theories/Mutual/ModelPairField.v -> theories/Mutual/ModelTupleField.v
+MOVED vblock_okb theories/Mutual/ModelPairField.v -> theories/Mutual/ModelTupleField.v
+CHANGED vblock_parts 
+  before: Lemma vblock_parts : [/\ forallb vfield_okb AF, forallb (qbody_ok kn mdecl) mdecl.(ind_bodies), qass_tel mdecl.(ind_params), #|mdecl.(ind_params)| = mdecl.(ind_npars), qsortsb s0 (ptel mdecl), Sort.is_propositional s0 = false & subst_instance_sort (abstract_ind_instance mdecl) s0 = s0]. 
+  after : Lemma vblock_parts : [/\ forallb tfield_okb AF, forallb (qbody_ok kn mdecl) mdecl.(ind_bodies), qass_tel mdecl.(ind_params), #|mdecl.(ind_params)| = mdecl.(ind_npars), qsortsb s0 (ptel mdecl), Sort.is_propositional s0 = false & subst_instance_sort (abstract_ind_instance mdecl) s0 = s0].
+MOVED vblock_small theories/Mutual/ModelPairField.v -> theories/Mutual/ModelTupleField.v
+MOVED vqAb theories/Mutual/ModelPairField.v -> theories/Mutual/ModelTupleField.v
+MOVED vqAb_small theories/Mutual/ModelPairField.v -> theories/Mutual/ModelTupleField.v
+MOVED vqB theories/Mutual/ModelPairField.v -> theories/Mutual/ModelTupleField.v
+MOVED vqG theories/Mutual/ModelPairField.v -> theories/Mutual/ModelTupleField.v
+NEW ModelTupleField.v NP
+NEW ModelTupleField.v NP_acc
+NEW ModelTupleField.v NP_small
+NEW ModelTupleField.v NP_small'
+NEW ModelTupleField.v PQ
+NEW ModelTupleField.v PQ_transp
+NEW ModelTupleField.v TpA
+NEW ModelTupleField.v TpA_small
+NEW ModelTupleField.v TpB
+NEW ModelTupleField.v TpG
+NEW ModelTupleField.v ass_tys
+NEW ModelTupleField.v ass_tys_inv
+NEW ModelNestedShapeC.v bf_of_tup
+NEW ModelTupleField.v bguard
+NEW ModelTupleField.v brd
+NEW ModelTupleField.v brd1
+NEW ModelTupleField.v brd1_sound
+NEW ModelTupleField.v brdA
+NEW ModelTupleField.v brdA_sound
+NEW ModelTupleField.v brd_sound
+NEW ModelTupleField.v c_acc
+NEW ModelTupleField.v c_small
+NEW ModelTupleField.v c_spec
+NEW ModelTupleField.v ctx_ass_none
+NEW ModelTupleField.v ctx_env_0
+NEW ModelTupleField.v ctx_env_S
+NEW ModelPairField.v cwd
+NEW ModelPairField.v cwk
+NEW ModelPairField.v cwk_acc
+NEW ModelPairField.v cwk_field
+NEW ModelPairField.v cwk_small
+NEW ModelPairField.v cwk_spec
+NEW ModelTupleField.v dA
+NEW ModelTupleField.v dA_small
+NEW ModelTupleField.v dB
+NEW ModelTupleField.v dG
+NEW ModelTupleField.v dal
+NEW ModelTupleField.v dal_eq
+NEW ModelTupleField.v deq
+NEW ModelTupleField.v deq_eq
+NEW ModelTupleField.v deqc
+NEW ModelTupleField.v ffit
+NEW ModelTupleField.v ffit_len
+NEW ModelTupleField.v ffit_map
+NEW ModelTupleField.v fitl
+NEW ModelTupleField.v in_NP
+NEW ModelTupleField.v indep_tys
+NEW ModelTupleField.v indep_tys_inv
+NEW ModelTupleField.v lifts
+NEW ModelTupleField.v lifts_length
+NEW ModelTupleField.v map_eqS2
+NEW ModelTupleField.v memb_eq
+NEW ModelTupleField.v pdom
+NEW ModelTupleField.v pdom_eq
+NEW ModelTupleField.v pqb
+NEW ModelTupleField.v qsub
+NEW ModelTupleField.v tA
+NEW ModelTupleField.v tA_small
+NEW ModelTupleField.v tB
+NEW ModelTupleField.v tG
+NEW ModelTupleField.v tcP
+NEW ModelTupleField.v tcd
+NEW ModelTupleField.v tcokb
+NEW ModelTupleField.v tcomps
+NEW ModelTupleField.v tcomps_fit
+NEW ModelTupleField.v tcv
+NEW ModelTupleField.v tcv_eq
+NEW ModelTupleField.v tenv_ctx
+NEW ModelTupleField.v tfield_acc
+NEW ModelTupleField.v tfield_okb
+NEW ModelTupleField.v tfield_small
+NEW ModelTupleField.v tfit
+NEW ModelTupleField.v tfit_PQ
+NEW ModelTupleField.v tfit_genv
+NEW ModelTupleField.v tfit_iff
+NEW ModelTupleField.v tfit_lifts
+NEW ModelTupleField.v tinfo
+NEW ModelTupleField.v tinfo_inv
+NEW ModelTupleField.v tnoocc
+NEW ModelTupleField.v tq_char
+NEW ModelTupleField.v tsat_tfit
+NEW ModelTupleField.v tup_acc
+NEW ModelTupleField.v tup_char
+NEW ModelTupleField.v tup_char_genv
+NEW ModelTupleField.v tup_small
+NEW ModelTupleField.v tup_view
+NEW ModelTupleField.v tup_view_inv
+NEW ModelTupleField.v tupb
+NEW ModelTupleField.v tupv
+NEW ModelTupleField.v tupv_inv
+NEW ModelTupleField.v vP_acc
+NEW ModelTupleField.v vP_small
+NEW ModelTupleField.v wfl
+NEW ModelTupleField.v wfl_nth
+NEW ModelTupleField.v yA
+NEW ModelTupleField.v yA_small
+NEW ModelTupleField.v yB
+NEW ModelTupleField.v yG
+NEW ModelTupleField.v zn
+NEW ModelTupleField.v zn_sound

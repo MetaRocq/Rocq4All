@@ -1,0 +1,16 @@
+     = (true, true, 28)
+     : (bool × bool) × nat
+Finished transaction in 43.971 secs (43.745u,0.219s) (successful)
+     = (true, false, 28)
+     : (bool × bool) × nat
+Finished transaction in 73.608 secs (73.096u,0.5s) (successful)
+     = (true, true, 28)
+     : (bool × bool) × nat
+Finished transaction in 61.293 secs (60.776u,0.508s) (successful)
+     = (true, true, 29)
+     : (bool × bool) × nat
+Finished transaction in 34.605 secs (34.486u,0.114s) (successful)
+     = 112
+     : nat
+Finished transaction in 0.001 secs (0.001u,0.s) (successful)
+timeout ${2:-900} rocq c $FL -R tests-long "" tests-long/R290$1.v  221.72s user 2.76s system 99% cpu 3:44.50 total

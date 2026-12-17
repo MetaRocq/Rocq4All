@@ -1,0 +1,5 @@
+     = [["top"; "cont:All3:F";
+         "stp:prod[All2[Up(context_decl[Up(t),Up(term[])]),Up(context_decl[Up(t),Up(term[])]),λ(Up(context_decl[Up(t),Up(term[])])).λ(Up(context_decl[Up(t),Up(term[])])).Up(eq_decl_upto_names[#1,#0]),((bcontext @ Up(term[])) @ #2),((bcontext @ Up(term[])) @ #1)],((((UpA(λ(context).λ(…).…) @ (((… @ …) @ #32) @ ((… @ …) @ #2))) @ ((bbody @ Up(term[])) @ #2)) @ ((bbody @ Up(term[])) @ #1)) @ #0)]";
+         "pair:free/other:((((UpA(λ(…).…) @ ((… @ …) @ (… @ …))) @ ((bbody @ Up(…)) @ #2)) @ ((bbody @ Up(term[])) @ #1)) @ #0)"]]
+     : list (list string)
+Finished transaction in 85.734 secs (85.37u,0.36s) (successful)

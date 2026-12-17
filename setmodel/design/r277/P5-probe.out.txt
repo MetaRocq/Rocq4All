@@ -1,0 +1,13 @@
+     = [[];
+        [[];
+         [(false, true,
+           "All2[Up(context_decl[Up(t), Up(term[])]), Up(context_decl[Up(t), Up(term[])]), λ(Up(context_decl[Up(t), Up(term[])])).λ(Up(context_decl[Up(_), Up(_)])).Up(eq_decl_upto_names[#1, #0]), ((bcontext @ Up(term[])) @ #0), (((cstr_branch_context @ (ci_ind @ #16)) @ #10) @ #1)]");
+          (false, false,
+           "((λ(global_env_ext).λ(list[context_decl[_, _]]).Up(All_local_env_c[_, _]) @ #18) @ (((app_context @ Up(context_decl[_, _])) @ #17) @ (((fst @ Up(_)) @ Up(term[])) @ (((_ @ _) @ #2) @ #1))))");
+          (true, false,
+           "((((λ(global_env_ext).λ(_)._ @ #18) @ (((_ @ _) @ #17) @ ((_ @ _) @ (_ @ _)))) @ ((bbody @ Up(term[])) @ #0)) @ (((snd @ Up(context)) @ Up(term[])) @ ((((_ @ _) @ #7) @ #2) @ #1)))");
+          (true, false,
+           "((((λ(global_env_ext).λ(_)._ @ #18) @ (((_ @ _) @ #17) @ ((_ @ _) @ (_ @ _)))) @ (((snd @ Up(_)) @ Up(term[])) @ (((_ @ _) @ #2) @ #1))) @ ctor)")]];
+        []]
+     : list (list (list ((bool × bool) × string)))
+Finished transaction in 77.027 secs (76.624u,0.39s) (successful)

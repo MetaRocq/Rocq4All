@@ -196,6 +196,7 @@ Definition rn_shape (sh : fix_def_shape) : fix_def_shape :=
      fs_rest := rnc sh.(fs_rest);
      fs_B := rn sh.(fs_B); fs_sB := sh.(fs_sB);
      fs_pars := map rn sh.(fs_pars);
+     fs_idxs := map rn sh.(fs_idxs);
      fs_fpars := map rn sh.(fs_fpars); fs_u := sh.(fs_u);
      fs_core := rn sh.(fs_core); fs_score := sh.(fs_score);
      fs_ci := mk_case_info (rni sh.(fs_ci).(ci_ind)) sh.(fs_ci).(ci_npar) sh.(fs_ci).(ci_relevance);
@@ -275,6 +276,7 @@ Proof.
   intros [= <-]. rw /rn_shape /=. f_equal. f_equal.
   - rw /nested_map_context /map_context map_skipn //.
   - rw firstn_map !map_map. apply map_ext => x. rw nested_map_names_lift //.
+  - rw -map_skipn !map_map. apply map_ext => x. rw nested_map_names_lift //.
 Qed.
 
 (** ** Abstraction of the recursive calls *)
@@ -638,7 +640,9 @@ Proof.
   destruct ((pars == fs_pars sh) && _ && _ && _) eqn:hk in h; [|discriminate].
   move/andP: hk => [/andP [/andP [hp hu] hn] hs].
   rw (map_rn_eqb_forward _ _ hp) hu.
-  rw hn hs /=. rw -rn_motive_return combine_map_rn.
+  rw hn hs /=.
+  destruct (inds == fs_idxs sh) eqn:hi in h; [|discriminate].
+  rw (map_rn_eqb_forward _ _ hi) /=. rw -rn_motive_return combine_map_rn.
   eapply (map_option_out_mapi_rn _ _ (fun '(a, b) => (rename_cstr f a, rnb b)) _ _ 0 obs);
     [|exact h].
   intros i [cdecl br] ob hb. cbn [Nat.add].

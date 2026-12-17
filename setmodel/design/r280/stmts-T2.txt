@@ -1,0 +1,26 @@
++Definition brokb (b : term) : bool :=
++Definition caseb (t : term) : bool :=
++Definition stcase (a : term) : bool :=
++Definition stcd (a : term) : term :=
+-Definition brokb (b : term) : bool :=
+-Definition cA (r : ZFSet) (a : term) : ZFSet :=
++Definition cA0 (r : ZFSet) (a : term) : ZFSet :=
+-Definition cB (r : ZFSet -> ZFSet) (a : term) γ : ZFSet -> ZFSet :=
++Definition cB0 (r : ZFSet -> ZFSet) (a : term) γ : ZFSet -> ZFSet :=
+-Definition cG (r : ZFSet -> ZFSet -> ZFSet) (a : term) γ : ZFSet -> ZFSet -> ZFSet :=
++Definition cG0 (r : ZFSet -> ZFSet -> ZFSet) (a : term) γ : ZFSet -> ZFSet -> ZFSet :=
++Definition caseA (t : term) : ZFSet :=
++Definition caseB (t : term) γ : ZFSet -> ZFSet :=
++Definition caseG (t : term) γ : ZFSet -> ZFSet -> ZFSet :=
++Definition cA (r : ZFSet) (a : term) : ZFSet := cA0 (if stcase a then caseA (stcd a) else r) a.
++Definition cB (r : ZFSet -> ZFSet) (a : term) γ : ZFSet -> ZFSet :=
++Definition cG (r : ZFSet -> ZFSet -> ZFSet) (a : term) γ : ZFSet -> ZFSet -> ZFSet :=
++Lemma case_small w (hw : G w) X γ t : caseb t -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ t ∈ 𝕍 (lvl w s0).
++Lemma case_acc w (hw : G w) γ t : caseb t ->
++Lemma stcase_spec a : stcase a -> exists a', stp caseb a = Some a' /\ stcd a = a' /\ caseb a' = true.
++Lemma stcase_small w (hw : G w) X γ a : stcase a -> AC.TSp (lvl w s0) X -> Qop g0 kn mdecl w X γ a ∈ 𝕍 (lvl w s0).
++Lemma stcase_acc w (hw : G w) γ a : stcase a ->
+-Lemma cA_small w (hw : G w) r a : r ∈ 𝕍 (lvl w s0) -> cA w r a ∈ 𝕍 (lvl w s0).
++Lemma cA0_small w (hw : G w) r a : r ∈ 𝕍 (lvl w s0) -> cA0 w r a ∈ 𝕍 (lvl w s0).
++Lemma caseA_small w (hw : G w) t : caseA w t ∈ 𝕍 (lvl w s0).
++Lemma cA_small w (hw : G w) r a : r ∈ 𝕍 (lvl w s0) -> cA w r a ∈ 𝕍 (lvl w s0).

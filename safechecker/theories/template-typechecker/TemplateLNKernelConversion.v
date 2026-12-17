@@ -6247,7 +6247,7 @@ Local Lemma inserted_local_contraction n :
   H.contract_local target Relevant (K.encode (Ast.tRel (rename n))) =
     moved_option (H.contract_local locals Relevant (K.encode (Ast.tRel n))).
 Proof.
-  unfold H.contract_local. cbn [K.syntax H.K.syntax].
+  unfold H.contract_local, H.head_lookup. cbn [K.syntax H.K.syntax].
   rewrite relative_hint_lookup.
   destruct (K.lookup locals n) as [[na body ty]|];
     cbn [option_map TemplateBasicAst.map_decl TemplateBasicAst.decl_name TemplateBasicAst.decl_body];

@@ -311,13 +311,14 @@ Proof.
  induction fields as [|[na j] fields IH]; cbn; [constructor|].
  apply assumption_context_app_inv; [exact IH|repeat constructor].
 Qed.
-Lemma assumption_branch_encoding g md body k cd u v pv value :
+Lemma assumption_branch_encoding g md body k cd u v pv iv value :
  nth_error body.(ind_ctors) k = Some cd -> Sort.is_propositional body.(ind_sort) = false ->
  assumption_context cd.(cstr_args) ->
- branch_sem g md body k u v pv value ≡
+ branch_sem g md body k u v pv iv value ≡
  map (fun i => nth i (List.rev (dec #|cd.(cstr_args)| (psnd value))) ∅) (seq 0 #|cd.(cstr_args)|).
 Proof.
  intros found informative assumptions. unfold branch_sem. rw found.
+ rw (branch_fields_rel body cd iv value informative).
  unfold branch_bs. rw informative (assumption_context_assumptions _ assumptions).
  apply map_eqS. apply forall_nth_error_All. intros q i index. constructor.
  apply (tenv_assumption_context g (subst_instance_valuation u v) cd.(cstr_args) _ _ assumptions (dec_length _ _)).
@@ -361,9 +362,9 @@ Proof.
  refine (trans source (trans _ (sym copy))). unfold ctor_sem,ctor_val.
  rw (pss_count _ _ _ _ source_shape) (pss_informative _ _ _ _ source_shape). reflexivity.
 Qed.
-Theorem polynomial_branch_coherence k fields value : nth_error templates k = Some fields ->
- g_branch (genv_of Σ.(declarations)) ind k [] v [finite_completed Σ target v parameter] value ≡
- g_branch (genv_of Σ.(declarations)) (mkInd target self) k [] v [] value.
+Theorem polynomial_branch_coherence k fields iv iv' value : nth_error templates k = Some fields ->
+ g_branch (genv_of Σ.(declarations)) ind k [] v [finite_completed Σ target v parameter] iv value ≡
+ g_branch (genv_of Σ.(declarations)) (mkInd target self) k [] v [] iv' value.
 Proof.
  intro selected.
  destruct (All2_nth_error_Some_r k fields (pss_constructors _ _ _ _ source_shape) selected) as [cd [source_at [source_args source_indices]]].
@@ -371,13 +372,13 @@ Proof.
  { unfold polynomial_copy_shape in copy_shape. rw -nth_error_map copy_shape nth_error_map selected. reflexivity. }
  destruct (nth_error family.(ff_constructors) k) as [[name references]|] eqn:copy_at; [|discriminate entries].
  inversion entries; subst references.
- destruct (em_branch Σ modeled ind k md body [] v [finite_completed Σ target v parameter] value polynomial_source_declared) as [source].
- destruct (em_branch Σ modeled (mkInd target self) k (finite_target target families) _ [] v [] value polynomial_target_declared) as [copy].
+ destruct (em_branch Σ modeled ind k md body [] v [finite_completed Σ target v parameter] iv value polynomial_source_declared) as [source].
+ destruct (em_branch Σ modeled (mkInd target self) k (finite_target target families) _ [] v [] iv' value polynomial_target_declared) as [copy].
  refine (trans source (trans _ (sym copy))).
  assert (source_assumptions : assumption_context cd.(cstr_args)).
  { rw source_args. apply polynomial_reverse_assumptions. }
  have source_encoding := assumption_branch_encoding (genv_of Σ.(declarations)) md body k cd [] v
-   [finite_completed Σ target v parameter] value source_at (pss_informative _ _ _ _ source_shape) source_assumptions.
+   [finite_completed Σ target v parameter] iv value source_at (pss_informative _ _ _ _ source_shape) source_assumptions.
  rw source_args List.length_rev polynomial_context_length in source_encoding.
  refine (trans source_encoding (sym _)).
  pose (copy_cd := nested_declaration_constructor target [] #|families| [] self Sort.type0
@@ -386,7 +387,7 @@ Proof.
  { apply finite_constructor_lookup. exact copy_at. }
  assert (copy_assumptions : assumption_context copy_cd.(cstr_args)).
  { unfold copy_cd. cbn [nested_declaration_constructor cstr_args]. rw finite_constructor_fields. apply finite_reverse_assumptions. }
- have copy_encoding := assumption_branch_encoding (genv_of Σ.(declarations)) (finite_target target families) _ k copy_cd [] v [] value
+ have copy_encoding := assumption_branch_encoding (genv_of Σ.(declarations)) (finite_target target families) _ k copy_cd [] v [] iv' value
    copy_lookup eq_refl copy_assumptions.
  unfold copy_cd in copy_encoding. cbn [nested_declaration_constructor cstr_args] in copy_encoding.
  rw finite_constructor_fields List.length_rev in copy_encoding.

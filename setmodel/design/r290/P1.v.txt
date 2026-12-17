@@ -1,0 +1,41 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICReflect.
+From MetaRocq.SetModel Require Import SupportedDec.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedShapeC ModelSatClos.
+Require TypingAcceptanceDefs.
+
+Module TyMeas (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelNestedShapeC.ModelNestedShapeC Z C.
+Definition tyenv : global_declarations :=
+  (TypingAcceptanceDefs.kn, InductiveDecl TypingAcceptanceDefs.md) :: TypingAcceptanceDefs.rest.
+Definition phi : UnivConstraintSet.t := snd (PCUICNativeTypingData.typing_environment.(universes)).
+
+Fixpoint csn (decls : global_declarations) : list centry :=
+  match decls with
+  | [] => []
+  | (kn, InductiveDecl md) :: rest => let cs := csn rest in List.app (reg_allA noalt (Some phi) rest cs kn md (blk_sort md) md.(ind_npars) 0) cs
+  | _ :: rest => csn rest
+  end.
+Fixpoint findt (n : string) (decls : global_declarations) : option (kername * mutual_inductive_body * global_declarations) :=
+  match decls with [] => None | (kn, InductiveDecl md) :: rest => if String.eqb kn.2 n then Some (kn, md, rest) else findt n rest | _ :: rest => findt n rest end.
+Definition vr (n : string) (p1 : nat) : bool :=
+  match findt n tyenv with
+  | Some (kn, md, rest) => let s0 := blk_sort md in let cs := csn rest in
+      vregck kn md p1 s0 (regfs (Some phi) rest cs kn s0) (regleb (Some phi) s0)
+  | None => false end.
+Definition base (n : string) : nat := match findt n tyenv with Some (_, _, rest) => List.length (csn rest) | None => 0 end.
+Time Eval vm_compute in base "convSpec0".
+Time Eval vm_compute in base "typing".
+Time Eval vm_compute in vr "convSpec0" 0.
+Time Eval vm_compute in vr "convSpec0" 1.
+Time Eval vm_compute in vr "convSpec0" 2.
+Time Eval vm_compute in vr "convSpec0" 3.
+Time Eval vm_compute in vr "convSpec0" 4.
+Time Eval vm_compute in vr "typing" 0.
+Time Eval vm_compute in vr "typing" 1.
+Time Eval vm_compute in vr "Forall3" 0.
+Time Eval vm_compute in vr "All3" 0.
+End TyMeas.

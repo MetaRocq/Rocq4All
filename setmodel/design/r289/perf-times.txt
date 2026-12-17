@@ -1,0 +1,19 @@
+base ModelContRedex 5.811197947
+base ModelSigView 6.230638850
+base ModelPairField 7.748333247
+base ModelTupleField 7.121720539
+base ModelVirtualMember 6.951053422
+base ModelVirtualNest 6.210381406
+base ModelVirtualReg 6.025863851
+base ModelNestedShape 5.960287251
+base ModelNestedShapeC 6.117932850
+new ModelContRedex 5.856739960
+new ModelSigView 6.130265648
+new ModelPairField 6.932956147
+new ModelTupleField 7.009726551
+new ModelVirtualMember 6.926963137
+new ModelVirtualNest 6.122986321
+new ModelVirtualReg 6.560358774
+new ModelNestedShape 6.269617342
+new ModelNestedShapeC 6.263748681
+PERFDONE

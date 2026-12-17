@@ -1,0 +1,523 @@
+(* Distributed under the terms of the MIT license. *)
+From Stdlib Require Import ssreflect ssrbool.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
+From MetaRocq.PCUIC Require Import PCUICGuardSpecification PCUICPositivityDefault.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec.
+From MetaRocq.SetModel Require Import GuardShape PositivityShape ModelAxioms ModelNestedShapeC.
+From MetaRocq.SetModel Require Import GuardInst PositivityInst NestedDirectConsistency NestedGuardDirect.
+From MetaRocq.SetModel Require Import NestedListGuard NestedListSem.
+Import NestedListGuard.
+
+(** * The direct route under the guard for recursion through [list] (run 292)
+
+    [list_nested_guard] ([NestedListGuard.v]) extends the structural guard
+    by the decidable class [nested_listb].  Its structural part is solved
+    by [structural_solution]; for the nested class the unique solution of
+    the fixpoint equation in the model is the premise
+    [nested_list_semantics], stated exactly as [guard_solutions] asks it,
+    restricted to the accepted nested fixpoints ([list_nested_solutions]).
+    With it, [env_model_wf_nestedc_guard] gives the model and the
+    consistency of environments whose definitions are typed under
+    [list_nested_guard] over inductive blocks checked by the direct route.
+
+    Run 308: [nested_list_semantics] is proved ([nested_list_semantics_holds],
+    from [nested_list_semantics_nil] and the side conditions [outer_sideb]
+    of [nested_listb]), and the guard theorems at the end of the module no
+    longer take it as a premise: see [design/R308-nested-guard-done.md]. *)
+
+Module NestedListGuardDirectCore (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include NestedListSem.NestedListSemCore Z C.
+Import L.
+
+(** The semantic premise of the nested class: every accepted nested
+    fixpoint, typed under [list_nested_guard] over a model, has a unique
+    solution of its equations. *)
+Definition nested_list_semantics {cf : checker_flags} : Type :=
+  forall (Σ : global_env) φ, env_model Σ -> params_below Σ -> nested_blocks_mono Σ -> on_global_univs Σ.(universes) ->
+  forall Γ mfix, nested_listb Σ mfix = true ->
+    @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ mfix ->
+    Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
+      sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
+      exS (list ZFSet) (uniqueS (fix_sol #|mfix|
+        (fix_tys (genv_of Σ.(declarations)) v γ mfix) (fix_bods (genv_of Σ.(declarations)) v γ mfix)))).
+
+(** ** Run 305: the semantics of an accepted list-nested fixpoint whose outer
+    match is at the empty universe instance.  Remaining explicit premises:
+    every constructor has a branch ([hbrs]), all leaves recurse on the same
+    list type [tInd lst pu' [T]] ([hL1]), the parameters of the match read
+    the same in the block and in the environment ([hpars]) and list
+    closedness of the list instance ([hpuc], run 307, replacing list
+    introduction).  Run 306 replaced the monotonicity witness by
+    [nested_blocks_mono] (see [nested_blocks_mono_of_shape]) and derives the
+    leaf instance lengths from the premises ([leaf_univs_of_prems]). *)
+
+(** No field of a list-shaped block has the type [L' u' [I pi pars]]. *)
+Lemma list_shape_field_ne Σ lst mdecl i idecl k cdecl j dcl lst' u' ind pi pars :
+  list_shapedb Σ lst = true -> lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl mdecl) ->
+  nth_error mdecl.(ind_bodies) i = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+  nth_error cdecl.(cstr_args) j = Some dcl -> dcl.(decl_type) = tInd lst' u' [tInd ind pi pars] -> False.
+Proof.
+  intros hsh hl hi hk hj ht. unfold list_shapedb in hsh. rw hl in hsh.
+  move/andP: hsh => [_ hsh].
+  destruct (ind_bodies mdecl) as [|b [|]] eqn:hbs; [discriminate| |discriminate].
+  try rw hbs in hi. destruct i as [|[]]; cbn in hi; try discriminate. injection hi as <-.
+  destruct (ind_ctors b) as [|cn [|cc [|]]] eqn:hcs; try discriminate. try rw hcs in hk.
+  move/andP: hsh => [/andP [/andP [/andP [/andP [_ _] hn0] _] hca] _].
+  destruct k as [|[|k]]; cbn in hk; [| |destruct k; discriminate]; injection hk as <-.
+  - destruct (cstr_args cn) eqn:ha; [try rw ha in hj; destruct j; discriminate|discriminate].
+  - unfold cons_argsb in hca. destruct (cstr_args cc) as [|dl [|da [|]]] eqn:ha; try discriminate. try rw ha in hj.
+    move/andP: hca => [hta htl].
+    destruct j as [|[|j]]; cbn in hj; [| |destruct j; discriminate]; injection hj as <-.
+    + rw ht in htl. discriminate.
+    + rw ht in hta. apply eqb_eq in hta. discriminate.
+Qed.
+
+(** A block with a field [L' u' [I pi pars]] on itself, [L'] list-shaped, is not plainly positive. *)
+Lemma nested_not_plain Σ kn mdecl lst i idecl k cdecl j dcl u' ind pi pars :
+  lookup_env Σ kn = Some (InductiveDecl mdecl) -> list_shapedb Σ lst = true ->
+  ind.(inductive_mind) = kn ->
+  nth_error mdecl.(ind_bodies) i = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+  nth_error cdecl.(cstr_args) j = Some dcl -> dcl.(decl_body) = None ->
+  dcl.(decl_type) = tInd lst u' [tInd ind pi pars] -> ~ plain_positivity kn mdecl.
+Proof.
+  intros hl hsh hkn hi hk hj hb ht [_ hp].
+  have h1 := proj1 (Forall_forall _ _) hp _ (nth_error_In _ _ hi).
+  have h2 := proj1 (Forall_forall _ _) h1 _ (nth_error_In _ _ hk).
+  have h3 := proj1 (Forall_forall _ _) h2 _ (nth_error_In _ _ hj).
+  destruct h3 as [_ h3]. have h4 := h3 hb. rw ht in h4. cbn in h4.
+  rw hkn eqb_refl in h4. cbn in h4.
+  move: h4. destruct (eqb_spec lst.(inductive_mind) kn) as [e|ne]; [intros _|intros h; rw andb_false_r in h; discriminate h].
+  rw -e in hl. exact (list_shape_field_ne Σ lst mdecl i idecl k cdecl j dcl lst u' ind pi pars hsh hl hi hk hj ht).
+Qed.
+
+(** The guard premise of [nested_fix_sol_leaves] from [nested_blocks_mono]. *)
+Lemma nested_block_guard (Σ : global_env) φ (hu : on_global_univs Σ.(universes)) (hbm : nested_blocks_mono Σ)
+    pre kn mdecl rest u :
+  Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest -> ~ plain_positivity kn mdecl ->
+  exists G, gclosed G /\ Box (ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl G) /\
+    forall v, satisfies v (global_ext_constraints (Σ, φ)) -> G (PCUICUnivSubstitutionConv.subst_instance_valuation u v).
+Proof.
+  intros hd hnp. exists (mono_sat (global_constraints (mk_global_env Σ.(universes) rest Σ.(retroknowledge)))).
+  split; [exact (mono_sat_closed _)|]. split; [exact (hbm _ _ _ _ hd hnp)|].
+  intros v hv. apply (proj2 (mono_sat_closed _)). apply satisfies_union in hv as [_ hv].
+  exact (mono_sat_of_univs _ _ hu hv).
+Qed.
+
+
+
+(** The instance lengths at the leaves follow from the typing of the leaf
+    domains: each inner obligation binds the leaf domain [L], which is the
+    leaf's case-instance, so [inversion_tInd] gives a consistent instance. *)
+Lemma leaf_univs_of_prems {cf : checker_flags} (Σ : global_env) φ (m : env_model Σ) Γ d na sT sP T P na' s1 s2 A B ci p brs :
+  nested_listb Σ [d] = true ->
+  @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ [d] ->
+  d.(dtype) = tProd na sT sP T P ->
+  d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs) ->
+  leaf_univs (Σ, φ) brs.
+Proof.
+  intros hn hp hty hbd br k d' j hk hin ci' p' bn bc na2 s3 s4 A2 B2 hbd'.
+  have hd : outer_okb Σ d = true by (have h0 := hn; move/andP: h0 => [h0 _]; exact h0).
+  destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd) as (_ & _ & _ & _ & _ & _ & _ & _ & hbrs & _).
+  have hbin : In br brs := nth_error_In _ _ hk.
+  destruct (branch_okb_leaf _ _ _ _ _ _ _ (hbrs br hbin) hin) as [hok _].
+  destruct (inner_okb_shape _ _ _ _ hok) as (na3 & sL & sQ & L & Q & na4 & s5 & s6 & A3 & B3 & ci3 & p3 & bn3 & bc3 & hty3 & hbd3).
+  rw hbd' in hbd3. injection hbd3 as <- <- <- <- <- <- <- <- <-.
+  destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hok hty3 hbd') as (_ & _ & _ & _ & _ & _ & hL & hls & _).
+  have hob : exists t, In (mk_fix_obligation [ob_bind sL L; ob_bind sT T; ob_bind sQ Q; ob_bind sP P] t Q sQ) (nested_obligations [d]).
+  { eexists. apply (nested_obligations_inner d na sT sP T P na' s1 s2 A B ci p brs br d' j hty hbd hbin hin).
+    unfold inner_obligations. rw hty3 hbd'. right. left. reflexivity. }
+  destruct hob as [t hob].
+  destruct (nested_prems_obs Σ φ Γ [d] hn hp _ hob) as [_ [ht _]].
+  cbn in ht.
+  destruct (PCUICAlphaAdmissible.inversion_tProd ht) as [_ ht1].
+  destruct (PCUICAlphaAdmissible.inversion_tProd ht1) as [_ ht2].
+  destruct (PCUICAlphaAdmissible.inversion_tProd ht2) as [_ ht3].
+  destruct (PCUICAlphaAdmissible.inversion_tProd ht3) as [hj _].
+  pose proof (unlift_TypUniv hj) as hLt. rw hL in hLt.
+  destruct (PCUICAlphaAdmissible.inversion_tInd hLt) as [mdecl [idecl [_ [[hdm _] [hc _]]]]].
+  unfold list_shapedb in hls.
+  destruct (lookup_env Σ (inductive_mind ci')) as [[cb|ml]|] eqn:hl; try (cbn in hls; discriminate hls).
+  exists ml. split; [exact hl|].
+  rw (em_uniq Σ m _ _ _ (lookup_global_In' _ _ _ hl) hdm). exact (consistent_instance_length hc).
+Qed.
+
+(** Run 307: the leaf field of an actual node lies in [⟦tInd lst pu' [T]⟧],
+    read off [ctor_fits] at the least fixed point; the list instance [pu']
+    is assumed to read alike at the block valuation and at [v]. *)
+Lemma node_field_in {cf : checker_flags} Σ (m : env_model Σ) pre rest kn mdecl
+    (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
+    (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
+    (hpar : forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w
+              (gV (block_base (genv_of rest) kn mdecl) kn mdecl R') w (ptel mdecl))
+    (G : valuation -> Prop) (hGc : gclosed G) (hmG : ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl G)
+    ind idecl pi pars lst pu' u v A0 k cdecl bs j dcl :
+  Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
+  ~ In kn (map fst pre) ->
+  ind.(inductive_mind) = kn -> block_noocc kn mdecl = false ->
+  nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  Sort.is_propositional idecl.(ind_sort) = false ->
+  G (PCUICUnivSubstitutionConv.subst_instance_valuation u v) ->
+  vagree (PCUICUnivSubstitutionConv.subst_instance_valuation pi (PCUICUnivSubstitutionConv.subst_instance_valuation u v))
+         (PCUICUnivSubstitutionConv.subst_instance_valuation u v) ->
+  (forall R, map (interp (gV (block_base (genv_of rest) kn mdecl) kn mdecl R)
+                    (PCUICUnivSubstitutionConv.subst_instance_valuation u v) (fun _ => ∅)) pars = A0) ->
+  closedn 0 (tInd lst pu' [tInd ind pi pars]) ->
+  list_shapedb Σ lst = true ->
+  inst_agree pu' pu' (PCUICUnivSubstitutionConv.subst_instance_valuation u v) v ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true ->
+  nth_error cdecl.(cstr_args) j = Some dcl ->
+  dcl.(decl_type) = tInd lst pu' [tInd ind pi pars] ->
+  ctor_val idecl k bs ∈ (genv_of Σ.(declarations)).(g_ind) ind u v A0 ->
+  nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈
+    (genv_of Σ.(declarations)).(g_ind) lst pu' v [(genv_of Σ.(declarations)).(g_ind) ind u v A0].
+Proof.
+  intros hd hpre hkn hb hi hnp hG hv hpars hcl hls hia hk hnl hj ht hx.
+  rw (genv_of_ind_block Σ pre rest kn mdecl ind u v A0 hd hpre hkn hb) in hx |- *.
+  set w := PCUICUnivSubstitutionConv.subst_instance_valuation u v in hx hG hv hpars hia |- *.
+  set g0 := block_base (genv_of rest) kn mdecl in hx hg0 hpar hmG hpars |- *.
+  have hx' := fstS (ZFincomp _ _ _) hx.
+  have hΨ := block_lfp_unfold_on g0 kn mdecl hg0 hnpars hpar G hGc hmG w _ _ _ hG (sndS hx').
+  unfold blockΨ in hΨ. rw hi in hΨ. destruct hΨ as [_ [_ [hsem _]]].
+  unfold ind_sem_v in hsem. destruct (sndS (fstS (ZFincomp _ _ _) hsem)) as [k' [bs' [hxv hf]]].
+  destruct (ctor_val_inj_all idecl k k' bs bs' hnp hxv) as [hkk [hbs]]. destruct hkk.
+  have hf' := transpS (fun z => ctor_fits _ w mdecl idecl _ _ k z) (sym hbs) hf.
+  have hfl := ctor_fits_field _ w mdecl idecl _ _ k bs cdecl dcl j hk hnl hj ltac:(rw ht; exact hcl) hf'.
+  rw ht in hfl.
+  change (nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈ (gV g0 kn mdecl (block_lfp g0 kn mdecl)).(g_ind) lst pu' w
+    [(gV g0 kn mdecl (block_lfp g0 kn mdecl)).(g_ind) ind pi w (map (interp (gV g0 kn mdecl (block_lfp g0 kn mdecl)) w (fun _ => ∅)) pars)]) in hfl.
+  rw hpars in hfl.
+  assert (eX : (gV g0 kn mdecl (block_lfp g0 kn mdecl)).(g_ind) ind pi w A0 ≡
+      fib (bbnd mdecl w) (block_lfp g0 kn mdecl w) ind.(inductive_ind) A0).
+  { unfold gV. cbn [g_ind]. rw hkn eqb_refl. apply fib_vagree; [apply block_lfp_inv|exact hv]. }
+  have hfl' := transpS (fun X => nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈
+    (gV g0 kn mdecl (block_lfp g0 kn mdecl)).(g_ind) lst pu' w [X]) eX hfl.
+  clear hfl eX.
+  set Y := fib (bbnd mdecl w) (block_lfp g0 kn mdecl w) ind.(inductive_ind) A0 in hfl' |- *.
+  destruct (eqb_spec lst.(inductive_mind) kn) as [ekn|nkn].
+  - exfalso.
+    have hl : lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl mdecl).
+    { unfold lookup_env. rw hd ekn. exact (lookup_global_app_notin _ _ _ _ hpre). }
+    exact (list_shape_field_ne Σ lst mdecl _ idecl k cdecl j dcl lst pu' ind pi pars hls hl hi hk hj ht).
+  - have e : (gV g0 kn mdecl (block_lfp g0 kn mdecl)).(g_ind) lst pu' w [Y] = (genv_of rest).(g_ind) lst pu' w [Y].
+    { unfold gV. cbn [g_ind]. destruct (eqb_spec lst.(inductive_mind) kn); [contradiction|reflexivity]. }
+    rw e in hfl'. clear e.
+    have hfv := transpS (fun z => nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈ z)
+      (fstS (sndS (genv_of_ok rest)) lst pu' pu' w v [Y] hia) hfl'.
+    have hsd : single_declb Σ lst.(inductive_mind) = true.
+    { unfold list_shapedb in hls. destruct (lookup_env Σ lst.(inductive_mind)) as [[|ml]|]; try discriminate.
+      move/andP: hls => [_ hm].
+      destruct (ind_bodies ml) as [|b [|b' bs0]]; try (cbn in hm; discriminate).
+      destruct (ind_ctors b) as [|cn [|cc [|cc' cs]]]; try (cbn in hm; discriminate).
+      move/andP: hm => [_ hm]. unfold plain_blockb in hm. move/andP: hm => [hm _]. exact hm. }
+    destruct (in_dec Kername.eq_dec lst.(inductive_mind) (map fst pre)) as [hin|hnin].
+    + exfalso. unfold single_declb in hsd. rw hd in hsd. apply eqb_eq in hsd.
+      have hr := single_decl_notin pre _ rest _ hsd hin.
+      rw (genv_of_ind_notin rest lst pu' v [Y] hr) in hfv. destruct (ZFinempty _ hfv).
+    + rw hd genv_of_ind_app //. cbn [genv_of g_ind]. unfold ind_of.
+      destruct (eqb_spec lst.(inductive_mind) kn); [contradiction|exact hfv].
+Qed.
+
+Theorem nested_list_semantics_nil {cf : checker_flags} (Σ : global_env) φ
+  (m : env_model Σ) (hpb : params_below Σ) (hu : on_global_univs Σ.(universes)) (hbm : nested_blocks_mono Σ) Γ d na sT sP T P na' s1 s2 A B ci p brs lst pu'
+  (hn : nested_listb Σ [d] = true)
+  (hp : @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ [d])
+  (hty : d.(dtype) = tProd na sT sP T P)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
+  (hpu0 : p.(puinst) = [])
+  (hbrs : forall mdecl idecl, lookup_env Σ ci.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) ->
+     nth_error mdecl.(ind_bodies) ci.(ci_ind).(inductive_ind) = Some idecl ->
+     forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> exists br, nth_error brs k = Some br)
+  (hL1 : forall br k (d' : def sort term) j na sL sQ L Q, nth_error brs k = Some br ->
+     In (tFix [d'] 0, j) (leaves br.(bbody)) -> d'.(dtype) = tProd na sL sQ L Q -> L = tInd lst pu' [T])
+  (hpars : forall pre rest mdecl, Σ.(declarations) = pre ++ (ci.(ci_ind).(inductive_mind), InductiveDecl mdecl) :: rest ->
+     forall v γ, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
+     forall R, map (interp (gV (block_base (genv_of rest) ci.(ci_ind).(inductive_mind) mdecl) ci.(ci_ind).(inductive_mind) mdecl R)
+                    (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v) (fun _ => ∅)) p.(pparams)
+                  = map (interp (genv_of Σ.(declarations)) v γ) p.(pparams))
+  (hpuc : closedu_instance 0 pu') :
+  Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
+    exS (list ZFSet) (uniqueS (fix_sol #|[d]| (fix_tys (genv_of Σ.(declarations)) v γ [d])
+                                         (fix_bods (genv_of Σ.(declarations)) v γ [d])))).
+Proof.
+  have hlu := leaf_univs_of_prems Σ φ m Γ d na sT sP T P na' s1 s2 A B ci p brs hn hp hty hbd.
+  have hd : outer_okb Σ d = true by (have h0 := hn; move/andP: h0 => [h0 _]; exact h0).
+  destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (_ & hcT & hcP & _ & hsP & hplain & hpr & hT & hbr & sQ & Q & hcod & hlv).
+  destruct (nested_block_data Σ m _ hplain)
+    as (pre & rest & mdecl & idecl & hdecl & hnotin & hlk & hidecl & hnp & hlets & hnpars & hfr).
+  have hg0 := block_base_ok _ ci.(ci_ind).(inductive_mind) mdecl (genv_of_ok rest).
+  have hpar := @block_hpar cf Σ.(universes) Σ.(retroknowledge) _ mdecl rest hfr (hpb pre _ mdecl rest hdecl).
+  destruct (outer_first_leaf Σ d na sT sP T P na' s1 s2 A B ci p brs sQ Q hd hty hbd hcod)
+    as (k0 & br0 & d0 & j0 & na1 & sL & ci' & p' & bn & bc & na3 & s3 & s4 & A' & B' & args & dcl0
+        & hbk0 & hin0 & hty0 & hbd0 & hls0 & hcl0 & hargs & hdcl0 & hdt0).
+  have e := hL1 br0 k0 d0 j0 na1 sL sQ _ Q hbk0 hin0 hty0. injection e as hlst hpu'.
+  unfold ctor_args_of in hargs. rw hlk hidecl in hargs. cbn in hargs.
+  destruct (nth_error idecl.(ind_ctors) k0) as [cdecl0|] eqn:hk0; [|discriminate].
+  injection hargs as hargs. subst args.
+  have hnoocc := block_noocc_leaf _ mdecl idecl cdecl0 dcl0 _ k0 j0 _ _ ci.(ci_ind) p.(puinst) p.(pparams)
+    hidecl hk0 hdcl0 ltac:(rw hdt0 hT; reflexivity) eq_refl.
+  have hclo : closedn 0 (tInd lst pu' [tInd ci.(ci_ind) p.(puinst) p.(pparams)]) by (rw -hlst -hpu' -hT; exact hcl0).
+  have hlsh : list_shapedb Σ lst = true by (rw -hlst; exact hls0).
+  have hdt : dcl0.(decl_type) = tInd lst pu' [tInd ci.(ci_ind) p.(puinst) p.(pparams)] by (rw hdt0 hlst hpu' hT; reflexivity).
+  have hb0 : dcl0.(decl_body) = None.
+  { have hl := hlets k0 cdecl0 hk0. unfold no_letsb in hl. move/forallb_forall: hl => hl.
+    move: (hl dcl0 (nth_error_In _ _ hdcl0)). destruct (decl_body dcl0); [discriminate|reflexivity]. }
+  have hnpl := nested_not_plain Σ _ mdecl lst _ idecl k0 cdecl0 j0 dcl0 pu' ci.(ci_ind) p.(puinst) p.(pparams)
+    hlk hlsh eq_refl hidecl hk0 hdcl0 hb0 hdt.
+  destruct (nested_block_guard Σ φ hu hbm pre _ mdecl rest p.(puinst) hdecl hnpl) as (G & hGc & [hmG] & hG).
+  have hpu : forall ml, lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl ml) ->
+      #|pu'| = #|abstract_instance ml.(ind_universes)|.
+  { intros ml hml. destruct (hlu br0 k0 d0 j0 hbk0 hin0 ci' p' bn bc na3 s3 s4 A' B' hbd0) as (ml0 & hml0 & hlen).
+    rw hlst hml in hml0. injection hml0 as <-. rw -hpu'. exact hlen. }
+  have hvag : forall v, vagree (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst)
+                   (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v))
+                 (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v)
+    by (intros v; rw hpu0; exact (vagree_inst_nil v)).
+  constructor. intros v γ hv hγ.
+  refine (nested_fix_sol_leaves (Σ, φ) m (fun Δ t T => @typing cf list_nested_guard (Σ, φ) Δ t T) Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest _ mdecl idecl lst pu'
+    hg0 hnpars hpar G hGc hmG hd hty hbd hcod (nested_prems_obs Σ φ Γ [d] hn hp) hv hγ hlu hdecl hnotin hlk eq_refl hidecl hnp hlets
+    (hbrs mdecl idecl hlk hidecl) hL1 hnoocc (hG v hv) (hvag v) (hpars pre rest mdecl hdecl v γ hv hγ) hclo hlsh hpu
+    (nested_prems_headok Σ φ Γ d hp v γ hv hγ) (nested_prems_bodies Σ φ Γ d hp v γ hv hγ) _).
+  intros k cdecl bs j dcl hk hx hj ht.
+  subst T.
+  assert (hia : inst_agree pu' pu' (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v) v).
+  { have hc := vagree_closedu_instance pu' p.(puinst) v hpuc. split; [intros s; reflexivity|]. intros i. exact (proj2 hc i). }
+  exact (node_field_in Σ m pre rest _ mdecl hg0 hnpars hpar G hGc hmG ci.(ci_ind) idecl p.(puinst) p.(pparams) lst pu'
+    p.(puinst) v _ k cdecl bs j dcl hdecl hnotin eq_refl hnoocc hidecl hnp (hG v hv) (hvag v) (hpars pre rest mdecl hdecl v γ hv hγ)
+    hclo hlsh hia hk (hlets k cdecl hk) hj ht hx).
+Qed.
+
+
+(** * Run 308: the side conditions [outer_sideb] and [nested_list_semantics] *)
+Lemma outer_sideb_inv Σ d na' s1 s2 A B ci p brs :
+  outer_sideb Σ d = true -> d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs) ->
+  p.(puinst) = [] /\ p.(pparams) = [] /\ ctors_countb Σ ci.(ci_ind) #|brs| = true /\
+  exists L Ls, leaf_doms brs = L :: Ls /\ (forall L', In L' Ls -> L' = L) /\ closed_inst_domb L = true.
+Proof.
+  unfold outer_sideb. intros h hbd. rw hbd in h.
+  move/andP: h => [h hl]. move/andP: h => [h hc]. move/andP: h => [h0 h1].
+  split; [destruct (puinst p); [reflexivity|discriminate]|].
+  split; [destruct (pparams p); [reflexivity|discriminate]|].
+  split; [exact hc|].
+  destruct (leaf_doms brs) as [|L Ls]; [discriminate|].
+  move/andP: hl => [hf hcl]. exists L, Ls. split; [reflexivity|]. split; [|exact hcl].
+  intros L' hin. move/forallb_forall: hf => hf. apply eqb_eq. exact (hf L' hin).
+Qed.
+
+Lemma ctors_countb_inv Σ ind n mdecl idecl : ctors_countb Σ ind n = true ->
+  lookup_env Σ ind.(inductive_mind) = Some (InductiveDecl mdecl) ->
+  nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl -> #|idecl.(ind_ctors)| = n.
+Proof.
+  unfold ctors_countb. intros h hl hi. rw hl hi in h. move/andP: h => [_ h]. apply eqb_eq. exact h.
+Qed.
+
+Lemma leaf_doms_in brs k br x : nth_error brs k = Some br -> In x (leaves br.(bbody)) ->
+  In (fix_dom x.1) (leaf_doms brs).
+Proof.
+  intros hk hx. unfold leaf_doms. apply (in_map (fun l : term × nat => fix_dom l.1)). apply in_concat. exists (leaves br.(bbody)).
+  split; [|exact hx]. apply (in_map (fun br : branch term => leaves br.(bbody))). exact (nth_error_In _ _ hk).
+Qed.
+
+Theorem nested_list_semantics_holds {cf : checker_flags} : nested_list_semantics.
+Proof.
+  intros Σ φ hm hpb hbm hu Γ mfix hn hp.
+  destruct (nested_listb_shape Σ mfix hn)
+    as (d & na & sT & sP & T & P & na' & s1 & s2 & A & B & ci & p & brs & -> & hd & hty & hbd).
+  have hs : outer_sideb Σ d = true by (have h0 := hn; move/andP: h0 => [_ h0]; exact h0).
+  destruct (outer_sideb_inv Σ d na' s1 s2 A B ci p brs hs hbd) as (hpu0 & hpp & hcc & L0 & Ls & hld & hLs & hcl).
+  destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (_ & _ & _ & _ & _ & _ & _ & _ & _ & sQ & Q & hcod & _).
+  destruct (outer_first_leaf Σ d na sT sP T P na' s1 s2 A B ci p brs sQ Q hd hty hbd hcod)
+    as (k0 & br0 & d0 & j0 & na1 & sL & ci' & p' & bn & bc & na3 & s3 & s4 & A' & B' & args & dcl0 & hbk0 & hin0 & hty0 & _).
+  have hall : forall x, In x (leaf_doms brs) -> x = L0.
+  { rw hld. intros x [<-|hx]; [reflexivity|exact (hLs x hx)]. }
+  have hL0 : L0 = tInd ci'.(ci_ind) p'.(puinst) [T].
+  { rw -(hall _ (leaf_doms_in brs k0 br0 _ hbk0 hin0)). cbn [fst fix_dom]. rw hty0. reflexivity. }
+  refine (nested_list_semantics_nil Σ φ hm hpb hu hbm Γ d na sT sP T P na' s1 s2 A B ci p brs
+    ci'.(ci_ind) p'.(puinst) hn hp hty hbd hpu0 _ _ _ _).
+  - intros mdecl idecl hl hi k cdecl hk.
+    have hn' := ctors_countb_inv Σ ci.(ci_ind) #|brs| mdecl idecl hcc hl hi.
+    destruct (nth_error brs k) as [br|] eqn:e; [exists br; reflexivity|].
+    apply nth_error_None in e.
+    have hk' : k < #|ind_ctors idecl| by (apply nth_error_Some; rw hk; discriminate).
+    lia.
+  - intros br k d' j na2 sL2 sQ2 L Q2 hk hin hty'.
+    rw -hL0 -(hall _ (leaf_doms_in brs k br _ hk hin)). cbn [fst fix_dom]. rw hty'. reflexivity.
+  - intros. rw hpp. reflexivity.
+  - rw hL0 in hcl. exact hcl.
+Qed.
+
+(** * Run 308: the guard theorems without the premise [nested_list_semantics]
+    (discharged by [nested_list_semantics_holds]); moved here from run 292. *)
+
+(** The guard facts of [list_nested_guard]: structural off the nested class. *)
+Theorem list_nested_solutions {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} :
+  guard_solutions_at list_nested_guard.
+Proof.
+  intros Σ φ hm hpb hbm hu Γ mfix hp.
+  destruct (nested_listb Σ mfix) eqn:e; [exact (nested_list_semantics_holds Σ φ hm hpb hbm hu Γ mfix e hp)|].
+  refine (structural_solution Σ φ (mk_global_env Σ.(universes) [] Retroknowledge.empty) hm
+    (wf_univs (cf:=cf) (gc:=gc) (pc:=pc) _ _ hu) eq_refl list_nested_guard Γ mfix _).
+  destruct hp as (ctx & gd & ty & bd & wff & obs).
+  refine (ctx, (gd, (ty, (bd, (wff, _))))).
+  rw (list_nested_obligations (Σ, φ) mfix e) in obs. exact obs.
+Qed.
+
+(** [env_model_wf_nestedc_guard] at [list_nested_guard]. *)
+Theorem env_model_list_nested {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape}
+    (P : global_declarations -> term -> Prop) univs retro top bottom :
+  retro = Retroknowledge.empty ->
+  (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
+     (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T) ->
+  on_global_univs univs ->
+  on_global_decls (lift_typing typing) univs retro bottom ->
+  cont_okbA (valtC (snd univs)) (Some (snd univs)) bottom -> nested_env_okcb (snd univs) bottom ->
+  axioms_ok P bottom ->
+  Forall is_definition top ->
+  on_global_decls (lift_typing (@typing cf list_nested_guard)) univs retro (top ++ bottom) ->
+  env_model (mk_global_env univs (top ++ bottom) retro).
+Proof.
+  intros hretro hval hu hbot hc hn hax hdef htop.
+  exact (@env_model_wf_nestedc_guard list_nested_guard cf base pc pst gcc gsh psh P univs retro top bottom
+    hretro hval hu hbot hc hn hax hdef htop list_nested_rejects_cofix
+    (@list_nested_solutions cf base pc pst gcc gsh)).
+Qed.
+
+(** The model of a checked environment: inductive blocks and axioms in
+    [bottom], checked by the direct route under the structural guard;
+    definitions in [top], typed under [list_nested_guard]. *)
+Theorem direct_model_guard {cf : checker_flags} (Σ : global_env_ext) top bottom :
+  Σ.1.(retroknowledge) = Retroknowledge.empty ->
+  Σ.1.(declarations) = top ++ bottom ->
+  @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker
+    (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  axiom_free (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  direct_okb (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) = true ->
+  Forall is_definition top ->
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf list_nested_guard Σ ->
+  env_model Σ.1.
+Proof.
+  destruct Σ as [[univs decls retro] φ]; cbn. intros hretro -> [[hu] hbot] haf hok hdef [[_ htop] _].
+  move/andP: hok => [hc hn].
+  refine (env_model_list_nested (base:=structural_guard_checker) (fun _ _ => False) univs retro top bottom
+     hretro _ hu hbot hc hn (axiom_free_axioms_ok _ _ haf) hdef htop).
+  intros ????? _ [].
+Qed.
+
+(** The parameters of the blocks of such an environment are closed below them. *)
+Lemma direct_params_below {cf : checker_flags} (Σ : global_env_ext) top bottom :
+  Σ.1.(retroknowledge) = Retroknowledge.empty ->
+  Σ.1.(declarations) = top ++ bottom ->
+  @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker
+    (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  axiom_free (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  direct_okb (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) = true ->
+  Forall is_definition top ->
+  params_below Σ.1.
+Proof.
+  destruct Σ as [[univs decls retro] φ]; cbn. intros hretro -> [[hu] hbot] haf hok hdef.
+  move/andP: hok => [hc hn].
+  apply (params_below_defs univs retro top bottom hdef).
+  refine (params_below_nestedc (base:=structural_guard_checker) (fun _ _ => False) univs retro bottom
+    hretro _ hu hbot hc hn (axiom_free_axioms_ok _ _ haf)).
+  intros ????? _ [].
+Qed.
+
+Lemma direct_blocks_mono {cf : checker_flags} (Σ : global_env_ext) top bottom :
+  Σ.1.(retroknowledge) = Retroknowledge.empty ->
+  Σ.1.(declarations) = top ++ bottom ->
+  @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker
+    (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  axiom_free (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  direct_okb (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) = true ->
+  Forall is_definition top ->
+  nested_blocks_mono Σ.1.
+Proof.
+  destruct Σ as [[univs decls retro] φ]; cbn. intros hretro -> [[hu] hbot] haf hok hdef.
+  move/andP: hok => [hc hn].
+  apply (nested_blocks_mono_defs univs retro top bottom hdef).
+  apply (nested_blocks_mono_of_shape univs retro bottom (shape_env_autoc univs retro bottom hc hn)).
+  refine (env_model_wf_nestedc_suffixes (base:=structural_guard_checker) (fun _ _ => False) univs retro bottom
+    hretro _ hu hbot hc hn (axiom_free_axioms_ok _ _ haf)).
+  intros ????? _ [].
+Qed.
+
+Theorem direct_consistency_guard_gen {cf : checker_flags} (Σ : global_env_ext) top bottom na s t :
+  Σ.1.(retroknowledge) = Retroknowledge.empty ->
+  Σ.1.(declarations) = top ++ bottom ->
+  @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker
+    (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  axiom_free (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  direct_okb (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) = true ->
+  Forall is_definition top ->
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf list_nested_guard Σ ->
+  Sort.is_propositional s = true ->
+  @typing cf list_nested_guard Σ [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
+Proof.
+  intros hretro hdecls hbot haf hok hdef hwfe hs ht.
+  pose proof (direct_model_guard Σ top bottom  hretro hdecls hbot haf hok hdef hwfe) as hm.
+  pose proof (direct_params_below Σ top bottom hretro hdecls hbot haf hok hdef) as hpb.
+  pose proof (direct_blocks_mono Σ top bottom hretro hdecls hbot haf hok hdef) as hbm.
+  destruct Σ as [Σ1 φ]. destruct hwfe as [[hu _] hud]. destruct hu as [hu]. cbn in *.
+  destruct (@sound_in_guard cf structural_guard_checker _ _ _ Σ1 φ
+    (mk_global_env Σ1.(universes) [] Retroknowledge.empty) hm
+    (wf_univs (cf:=cf) (gc:=structural_guard_checker) (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ _ hu)
+    eq_refl list_nested_guard (list_nested_rejects_cofix _)
+    (@list_nested_solutions cf structural_guard_checker _ _ _ _ Σ1 φ hm hpb hbm hu)) as [_ snd].
+  destruct (snd [] _ _ ht) as [[_ [hsem']] _].
+  destruct hud as [[_ [_ [v hv]]]].
+  pose proof (hsem' v (fun _ => ∅) hv ttS) as h. cbn in h. rw hs in h.
+  assert (hempty : ∅ ∈ interp_sort v s).
+  { rw interp_sort_prop; [exact hs|]. apply empty_in_power. }
+  pose proof (propPi_app _ _ _ ∅ h hempty) as hcontra. cbn in hcontra.
+  destruct (ZFinempty _ hcontra).
+Qed.
+
+Theorem direct_empty_inductive_guard {cf : checker_flags} (Σ : global_env_ext) top bottom ind u args t mdecl idecl :
+  Σ.1.(retroknowledge) = Retroknowledge.empty ->
+  Σ.1.(declarations) = top ++ bottom ->
+  @wf (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker
+    (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  axiom_free (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) ->
+  direct_okb (mk_global_env Σ.1.(universes) bottom Σ.1.(retroknowledge)) = true ->
+  Forall is_definition top ->
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf list_nested_guard Σ ->
+  declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
+  @typing cf list_nested_guard Σ [] t (tInd ind u args) -> False.
+Proof.
+  intros hretro hdecls hbot haf hok hdef hwfe hd hc ht.
+  pose proof (direct_model_guard Σ top bottom  hretro hdecls hbot haf hok hdef hwfe) as hm.
+  pose proof (direct_params_below Σ top bottom hretro hdecls hbot haf hok hdef) as hpb.
+  pose proof (direct_blocks_mono Σ top bottom hretro hdecls hbot haf hok hdef) as hbm.
+  destruct Σ as [Σ1 φ]. destruct hwfe as [[hu _] hud]. destruct hu as [hu]. cbn in *.
+  destruct (@sound_in_guard cf structural_guard_checker _ _ _ Σ1 φ
+    (mk_global_env Σ1.(universes) [] Retroknowledge.empty) hm
+    (wf_univs (cf:=cf) (gc:=structural_guard_checker) (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ _ hu)
+    eq_refl list_nested_guard (list_nested_rejects_cofix _)
+    (@list_nested_solutions cf structural_guard_checker _ _ _ _ Σ1 φ hm hpb hbm hu)) as [_ snd].
+  destruct (snd [] _ _ ht) as [[_ [hsem']] _].
+  destruct hud as [[_ [_ [v hv]]]].
+  enough (hF : FalseS) by destruct hF.
+  pose proof (hsem' v (fun _ => ∅) hv ttS) as h. cbn in h.
+  destruct (em_noctors _ hm ind mdecl idecl u v _ _ hd hc h) as [hF]. exact hF.
+Qed.
+
+End NestedListGuardDirectCore.
+
+(** The public statements, in any model [Z] of [IZFU]. *)
+Module NestedListGuardDirect (Z : IZFU).
+Module ZC := NoChoice Z.
+Module Import N := NestedListGuardDirectCore Z ZC.
+
+Definition direct_sprop_consistency_guard Σ top bottom na t hretro hdecls hbot haf hok hdef hwf ht :=
+  @direct_consistency_guard_gen sprop_checker_flags Σ top bottom na sSProp t hretro hdecls hbot haf hok hdef hwf eq_refl ht.
+Definition direct_prop_consistency_guard Σ top bottom na t hretro hdecls hbot haf hok hdef hwf ht :=
+  @direct_consistency_guard_gen prop_checker_flags Σ top bottom na sProp t hretro hdecls hbot haf hok hdef hwf eq_refl ht.
+Definition direct_empty_inductive_guard {cf : checker_flags} Σ top bottom ind u args t mdecl idecl :=
+  @N.direct_empty_inductive_guard cf Σ top bottom ind u args t mdecl idecl.
+End NestedListGuardDirect.

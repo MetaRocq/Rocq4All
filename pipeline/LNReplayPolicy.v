@@ -259,3 +259,117 @@ Lemma register_cleanup {S} (cleanup : S -> S) previous registered :
   (forall s, previous s = callbacks registered s) ->
   forall s, chain cleanup previous s = callbacks (cleanup::registered) s.
 Proof. unfold chain; simpl; auto. Qed.
+
+(** LN names count from the outside, starting at one. Walk the unary
+    name and the context together, stopping at the end of either one.
+    Only the length of an actual suffix is used as a machine index.
+    A name of zero indexes one past the end and therefore also fails. *)
+Fixpoint outer_offset {A Name} (zero : Name -> bool) (pred : Name -> Name)
+    (xs rest : list A) (name : Name) : option A :=
+  if zero name then nth_error xs (length rest)
+  else match rest with
+       | [] => None
+       | _ :: tail => outer_offset zero pred xs tail (pred name)
+       end.
+
+Definition outer_lookup {A Name} zero pred (xs : list A) (name : Name) :=
+  outer_offset zero pred xs xs name.
+
+Lemma outer_offset_exact {A} (xs rest : list A) n :
+  outer_offset (Nat.eqb 0) Nat.pred xs rest n =
+  if n <=? length rest then nth_error xs (length rest - n) else None.
+Proof.
+  revert n. induction rest as [|x rest IH]; intros [|n]; cbn;
+    try reflexivity; try apply IH.
+Qed.
+
+Lemma outer_lookup_exact {A} (xs : list A) n :
+  outer_lookup (Nat.eqb 0) Nat.pred xs n =
+  if (0 <? n) && (n <=? length xs) then nth_error xs (length xs - n) else None.
+Proof.
+  unfold outer_lookup. rewrite outer_offset_exact.
+  destruct n; [|reflexivity]. rewrite Nat.sub_0_r.
+  apply nth_error_None. lia.
+Qed.
+
+(** A direct slot is used only for the exact successor of a small
+    index. Saturation is outside the table. *)
+Definition small_index (capacity bound : nat) := bound <=? capacity.
+
+(** The support pass counts successors starting at one. Once it
+    saturates it returns the out-of-range sentinel, never a small key. *)
+Fixpoint rel_bound (limit unknown acc i : nat) :=
+  match i with
+  | O => acc
+  | S j => if acc <? limit then rel_bound limit unknown (S acc) j
+           else unknown
+  end.
+
+Lemma rel_bound_spec limit unknown acc i :
+  acc <= limit ->
+  rel_bound limit unknown acc i =
+    if acc + i <=? limit then acc + i else unknown.
+Proof.
+  revert acc. induction i as [|i IH]; intros acc H; cbn [rel_bound].
+  - rewrite Nat.add_0_r, (proj2 (Nat.leb_le _ _) H). reflexivity.
+  - destruct (acc <? limit) eqn:E.
+    + apply Nat.ltb_lt in E. rewrite IH by lia. now replace (S acc + i) with (acc + S i) by lia.
+    + apply Nat.ltb_ge in E. rewrite (proj2 (Nat.leb_gt _ _)) by lia. reflexivity.
+Qed.
+
+Lemma small_rel_exact capacity limit unknown i :
+  1 <= limit -> capacity < unknown ->
+  let bound := rel_bound limit unknown 1 i in
+  small_index capacity bound = true -> bound = S i.
+Proof.
+  intros L H. rewrite rel_bound_spec by assumption. change (1 + i) with (S i).
+  destruct (S i <=? limit); [reflexivity|].
+  unfold small_index. intro E. apply Nat.leb_le in E. lia.
+Qed.
+
+(** The native table contains one shared unary value per length.
+    Large lengths are still computed by the original extraction. *)
+Lemma shared_length_exact {A} (xs : list A) (capacity : nat) (table : nat -> nat) :
+  (forall n, n <= capacity -> table n = n) ->
+  (if small_index capacity (length xs) then table (length xs) else length xs)
+  = length xs.
+Proof.
+  intro H. unfold small_index. destruct (_ <=? _) eqn:E; [|reflexivity].
+  apply H, Nat.leb_le, E.
+Qed.
+
+(** Prefix comparison on two compact slices. The native caller supplies a
+    byte comparison at a relative offset, never beyond either slice. *)
+Fixpoint prefix_at (same : nat -> bool) (offset remaining : nat) : bool :=
+  match remaining with
+  | O => true
+  | S k => if same offset then prefix_at same (S offset) k else false
+  end.
+
+Definition slice_prefix (same : nat -> bool) (m n : nat) :=
+  if m <=? n then prefix_at same 0 m else false.
+
+Lemma prefix_at_spec same i m :
+  prefix_at same i m = true <-> forall j, j < m -> same (i + j) = true.
+Proof.
+  revert i. induction m as [|m IH]; intros i; simpl.
+  - split; [intros; lia | reflexivity].
+  - destruct (same i) eqn:E.
+    + rewrite IH. split.
+      * intros H [|j] Hj.
+        -- now rewrite Nat.add_0_r.
+        -- rewrite Nat.add_succ_r. apply (H j). lia.
+      * intros H j Hj. specialize (H (S j) ltac:(lia)).
+        now rewrite Nat.add_succ_r in H.
+    + split; [discriminate | intros H].
+      specialize (H 0 ltac:(lia)). now rewrite Nat.add_0_r, E in H.
+Qed.
+
+Lemma slice_prefix_spec same m n :
+  slice_prefix same m n = true <->
+  m <= n /\ forall j, j < m -> same j = true.
+Proof.
+  unfold slice_prefix. destruct (m <=? n) eqn:E.
+  - apply Nat.leb_le in E. rewrite prefix_at_spec. simpl. tauto.
+  - apply Nat.leb_gt in E. split; [discriminate | intros [H _]; lia].
+Qed.

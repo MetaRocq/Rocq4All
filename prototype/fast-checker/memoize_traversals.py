@@ -147,7 +147,8 @@ def install_translation(folder):
     ast = folder / "Ast.ml"
     src = ast.read_text()
     start = src.index("let cached_recent_nodes =")
-    end = src.index("let cached_Rocq_tRel ", start)
+    # Keep the mode switch used by the extracted de Bruijn index constructors.
+    end = src.index("let cached_index_mode =", start)
     if "CachedExactTerms.find_opt" not in src[start:end]:
         raise ValueError("review extracted term interning")
     ast.write_text(src[:start] + (here / "fast_intern.ml.inc").read_text() + src[end:])

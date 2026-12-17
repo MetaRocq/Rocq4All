@@ -1,0 +1,20 @@
+Run 289: changed existing statements (base d0831bc05)
+
+ModelContRedex.v
+- regfs_sound: new explicit argument cs (after rest); (cs_ofx xo rest) replaced by cs in hcs/hf/conclusion.
+- reg_cont: new explicit argument cs (after rest); hcs/hf/hb stated at cs instead of cs_ofx xo rest.
+- cs_envx: Fixpoint -> Definition (same type), now an instance of cs_envA at noalt.
+- reg_doms_agree: same statement; proof now via new reg_doms_agree0.
+
+ModelNestedShape.v (Include ModelTupleField -> Include ModelVirtualReg)
+- nested_shape_gen: new argument (alt : altT) after xo; new premise
+  alt_ok alt xo (mono_sat (global_constraints (mk_global_env univs rest retro))) rest;
+  cont_okbx xo (...) -> cont_okbA alt xo (...); nested_okgb ... (cs_ofx xo rest) -> (cs_ofA alt xo rest).
+- nested_shape_auto: unchanged statement.
+
+ModelNestedShapeC.v
+- nested_okcb: cs_ofx (Some φ) rest -> cs_ofA (valtC φ) (Some φ) rest.
+- nested_shape_autoc, shape_env_autoc, env_model_wf_nestedc, env_chk_ok, env_chk_spec:
+  cont_okbx (Some φ) -> cont_okbA (valtC φ) (Some φ); env_chk_spec: cs_ofx (Some φ) -> cs_ofA (valtC φ) (Some φ).
+- env_chk: third component reg_allx (Some φ) rest cs kn mdecl ++ cs ->
+  reg_allA (valtC φ) (Some φ) rest cs kn mdecl (blk_sort mdecl) mdecl.(ind_npars) 0 ++ cs.

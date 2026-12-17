@@ -939,7 +939,7 @@ is evaluated when the program starts, and `Nat.pow 2 20` on unary numbers
 overflowed a default 8 MB system stack.
 
 Replay hooks (identities in Rocq, realized in `pipeline/oracle_memo.ml`
-through `pipeline/SyntaxSharingExtract.v`): `eval_share` around the
+and `pipeline/oracle_registration_memo.ml` through `pipeline/SyntaxSharingExtract.v`): `eval_share` around the
 evaluator body, `oracle_registration_share` around the registration,
 `oracle_rule_scope` around a comparison. Evaluator entries have their own
 table, keyed by environment, rule, context and term; they are never read by
@@ -1644,22 +1644,37 @@ stored answers is still `eval_sound`. The extracted evaluator differs from
 the Rocq function only by answering, on some requests, as the Rocq function
 does at another fuel.
 
-Registration cache. Its key is the declarations and the universe comparison,
-by physical identity, and the Nat and Bool names; `valid_sort`,
-`valid_instance` and the staged view are not in the key. This is safe only
-by an invariant of the call sites: the single chain
-`direct_global_declaration`, `arithmetic_worker_driver`, `oracle_run` builds
-the universe comparison and the two validity tests together from the same
-prepared levels, so one universe comparison never comes with two different
-pairs of validity tests. The universe comparison is a fresh record for each
-checked declaration, so the cache is in effect per checked declaration, not
-per environment. The header of `oracle_memo.ml` states the invariant.
+The exact registration cache in `pipeline/oracle_memo.ml` retains one
+result. Its key includes the declarations, universe comparison, both
+validity tests, staged view, producer and Nat and Bool names.
 
-Check mode. `ROCQ4ALL_WHNF_MEMO_CHECK` now also covers `oracle_memo.ml`: the
-first hit of each stored answer runs the evaluator again and compares, the
-first 64 hits of the registration cache run the registration again and
-compare; a difference prints `ORACLE MEMO MISMATCH` and exits with code 4. A
-recomputation that runs out of fuel is counted, not reported.
+During template-first checking, `pipeline/oracle_registration_memo.ml`
+can also reuse a complete registration across declarations. The Rocq
+theorems `oracle_ops_registered_prefix` and `oracle_ops_registered_empty_prefix`
+transport evidence for enabled operations to a well-formed extension with
+arbitrary local universes. They cover both representations of an empty
+local universe context. LeanTranslate emits `Polymorphic_ctx` with no
+parameters and no constraints even for a monomorphic constant. Neither
+theorem claims that rerunning registration would return identical flags.
+
+The native observer is trusted to enforce the premises. Each replay
+fixes the global universes, retroknowledge and checker configuration.
+Only unstaged requests on the actual checked list can populate a slot.
+All ten flags must be true, which also excludes the Nat-only path.
+The observer publishes the result only when a constant with an empty
+local universe context succeeds and its sealed declaration extends
+that list by one entry.
+Each subsequent step must continue the same accepted list by physical
+identity. The shortcut and proposal have separate slots and both require
+matching Nat and Bool names. The checker still validates the current
+literal metadata, local context and operands.
+
+Set `ROCQ4ALL_ORACLE_PREFIX_MEMO=0` to disable reuse across declarations.
+Set `ROCQ4ALL_ORACLE_PREFIX_CHECK=1` to recompute every prefix hit and
+compare the flags. `ROCQ4ALL_WHNF_MEMO_CHECK` checks the first 64 hits
+of each registration cache and the first hit of each stored evaluator
+answer. A difference prints `ORACLE MEMO MISMATCH` and exits with code 4.
+A recomputation that runs out of fuel is counted separately.
 `ROCQ4ALL_ORACLE_MEMO_STATS` prints the counters on stderr.
 
 Tests. The 105 entries of the manifest never reach the evaluator. The

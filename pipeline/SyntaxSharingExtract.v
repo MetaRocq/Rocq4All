@@ -63,6 +63,20 @@ Extract Constant UntypedOpaqueConversion.argument_share =>
 From MetaRocq.SafeChecker Require TemplateLNNatShortcut.
 From MetaRocq.SafeChecker Require TemplateLNSameHeadShortcut.
 From MetaRocq.SafeChecker Require TemplateLNKernelReadback.
+(* LNReplayInstances.outside_name_lookup_exact identifies the separately
+   extracted offset traversal with lookup, including zero and overflow. *)
+Extract Constant TemplateLNKernelReadback.TemplateLNKernelReadback.lookup => "Ln_renaming_memo.lookup".
+From MetaRocq.SafeChecker Require TemplateLNKernelSubstitution.
+(* Delay the context traversal until a successful delta step or a case
+   actually reads the size. Keep the observations through head_size. *)
+Extraction Inline TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.contract_global
+  TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.contract_case.
+(* LNHeadReplay.replay justifies repeating a completed ordinary reduction
+   when all observations of the source execution agree. The native hooks
+   record those observations while the reference partial value is forced. *)
+Extract Constant TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.head_lookup => "Ln_head_memo.lookup".
+Extract Constant TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.head_size => "Ln_head_memo.size".
+Extract Constant TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.share_head => "Ln_head_memo.share".
 Extract Constant TemplateLNKernelReadback.TemplateLNKernelReadback.with_renaming => "Ln_renaming_memo.with_renaming".
 Extract Constant TemplateLNKernelReadback.TemplateLNKernelReadback.share_renaming => "Ln_renaming_memo.share".
 Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluation_cache => "Ln_argument_memo.evaluation_cache".
@@ -71,8 +85,16 @@ Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.share_eva
 Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.argument_cache => "Ln_argument_memo.cache".
 Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.with_arguments => "Ln_argument_memo.with_arguments".
 Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.share_argument => "Ln_argument_memo.share".
+(* Both registration hooks below use oracle_registration_memo.ml during
+   template-first replay. Trusted: it tracks successive accepted prefixes
+   of this replay, publishes only full registrations from empty local
+   universe contexts, and preserves the producer and inductive names.
+   The evidence for enabled operations is transported by
+   [oracle_ops_registered_prefix] and [oracle_ops_registered_empty_prefix].
+   Neither lemma assumes identical registration results in extensions.
+   The exact-key cache remains in use for all other requests. *)
 Extract Constant TemplateLNNatShortcut.TemplateLNNatShortcut.shortcut_registration_share =>
- "(fun valid_sort valid_instance declarations universes ind boolean registration -> Oracle_memo.registration true (Obj.repr valid_sort, Obj.repr valid_instance) declarations universes ind boolean registration)".
+ "(fun valid_sort valid_instance declarations universes ind boolean registration -> Oracle_registration_memo.registration true (Obj.repr valid_sort, Obj.repr valid_instance) declarations universes ind boolean registration)".
 Extract Constant TemplateLNNatShortcut.TemplateLNNatShortcut.comparison_recall =>
  "(fun guard fuel declarations universes unfolds valid_sort valid_instance locals lhs rhs -> Ln_comparison_memo.recall guard fuel declarations universes unfolds valid_sort valid_instance (Obj.magic locals) (Obj.magic lhs) (Obj.magic rhs))".
 Extract Constant TemplateLNNatShortcut.TemplateLNNatShortcut.comparison_record =>
@@ -91,6 +113,11 @@ Extract Constant TemplateLNNatShortcut.TemplateLNNatShortcut.share_inner_request
 (* Declaration-wide LN memoization replays completed reference answers.
    See ln_declaration_memo.ml for the exact keys and runtime invariant. *)
 From MetaRocq.SafeChecker Require TemplateLNKernelConversion TemplateLNKernelTyping.
+(* CastCheck.visit_exact proves that the traversal computes cast_free.
+   The extraction shares only completed answers for identical nodes. *)
+Extract Constant TemplateLNKernelTyping.CastCheck.state => "bool Syntax_sharing.Cast_nodes.t".
+Extract Constant TemplateLNKernelTyping.CastCheck.run => "Syntax_sharing.with_cast_nodes".
+Extract Constant TemplateLNKernelTyping.CastCheck.remember => "Syntax_sharing.cast_node".
 Extract Constant TemplateLNKernelConversion.TemplateLNKernelConversion.share_ln_exposure =>
  "Ln_declaration_memo.exposure".
 Extract Constant TemplateLNNatShortcut.TemplateLNNatShortcut.share_ln_cumul =>
@@ -148,6 +175,6 @@ From MetaRocq.SafeChecker Require TemplateNatOracleProposal.
 Extract Constant OracleWhnfEvaluator.eval_share =>
  "(fun declarations universes context term reference -> Oracle_memo.share declarations universes context term reference)".
 Extract Constant TemplateNatOracleProposal.oracle_registration_share =>
- "(fun valid_sort valid_instance declarations universes ind boolean registration -> Oracle_memo.registration false (Obj.repr valid_sort, Obj.repr valid_instance) declarations universes ind boolean registration)".
+ "(fun valid_sort valid_instance declarations universes ind boolean registration -> Oracle_registration_memo.registration false (Obj.repr valid_sort, Obj.repr valid_instance) declarations universes ind boolean registration)".
 Extract Constant TemplateNatOracleProposal.oracle_rule_scope =>
  "(fun ind flags run -> Oracle_memo.with_rule ind flags run)".

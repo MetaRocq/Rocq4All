@@ -1,0 +1,36 @@
+     = (sType
+          {|
+            Universe.t_set :=
+              {|
+                LevelExprSet.this :=
+                  [(Level.level "MetaRocq.PCUIC.PCUICCumulativitySpec.82", 0)];
+                LevelExprSet.is_ok := eq_refl
+              |};
+            Universe.t_ne := eq_refl
+          |},
+        [(true, None, [(false, false, false, false)]);
+         (true, None, [(false, false, false, false)]);
+         (false,
+          Some
+            (sType
+               {|
+                 Universe.t_set :=
+                   {|
+                     LevelExprSet.this :=
+                       [(Level.level
+                           "MetaRocq.PCUIC.PCUICCumulativitySpec.1491",
+                         0)];
+                     LevelExprSet.is_ok := eq_refl
+                   |};
+                 Universe.t_ne := eq_refl
+               |}),
+          [(true, true, true, true); (true, true, true, true);
+           (true, true, true, true); (true, true, true, true);
+           (false, false, true, true)]);
+         (true, None, [(false, false, false, false)]);
+         (true, None, [(false, false, false, false)])])
+     : sort
+       × list ((bool × option sort) × list (((bool × bool) × bool) × bool))
+Error: The module TyMeas needs to be closed.
+
+timeout ${2:-900} rocq c $FL -R tests-long "" tests-long/R285$1.v  52.89s user 1.57s system 99% cpu 54.466 total

@@ -126,8 +126,100 @@ Proof.
   destruct (gm_body _ _ _ hm c cb b u w γ hd hb) as [h]. exact h.
 Qed.
 
+(** Run 273: the ι facts ([iota_sem]) of the model of the declarations
+    before a block: constructors and branches of an earlier block are its
+    [ctor_sem] and [branch_sem], and its types have nonempty elements. *)
+Lemma bf_of_ctor decls ind md idecl k u w vs : bf_of decls ind.(inductive_mind) = Some md ->
+  nth_error md.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  (genv_of decls).(g_ctor) ind k u w vs = ctor_sem md idecl k u w vs.
+Proof.
+  unfold bf_of. induction decls as [|[kn' [cb|md']] rest IH]; cbn; try discriminate.
+  - destruct (inductive_mind ind == kn'); [discriminate|exact IH].
+  - unfold ctor_of. destruct (inductive_mind ind == kn'); [|exact IH].
+    intros h hj. injection h as <-. rw hj. reflexivity.
+Qed.
+
+Lemma bf_of_branch decls ind md idecl k u w pv iv cv : bf_of decls ind.(inductive_mind) = Some md ->
+  nth_error md.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  exists g, (genv_of decls).(g_branch) ind k u w pv iv cv = branch_sem g md idecl k u w pv iv cv.
+Proof.
+  unfold bf_of. induction decls as [|[kn' [cb|md']] rest IH]; cbn; try discriminate.
+  - destruct (inductive_mind ind == kn'); [discriminate|exact IH].
+  - unfold branch_of. destruct (inductive_mind ind == kn'); [|exact IH].
+    intros h hj. injection h as <-. rw hj. eexists; reflexivity.
+Qed.
+
+Lemma io_find_inv bf kn ind md idecl : io_find bf kn ind = Some (md, idecl) ->
+  bf ind.(inductive_mind) = Some md /\ nth_error md.(ind_bodies) ind.(inductive_ind) = Some idecl /\
+  Sort.is_propositional idecl.(ind_sort) = false /\ idecl.(ind_ctors) <> [].
+Proof.
+  unfold io_find. destruct (inductive_mind ind == kn); [discriminate|].
+  destruct (bf (inductive_mind ind)) as [md'|] eqn:hb; [|discriminate].
+  destruct (nth_error (ind_bodies md') (inductive_ind ind)) as [idecl'|] eqn:hj; [|discriminate].
+  destruct (Sort.is_propositional (ind_sort idecl')) eqn:hp; [discriminate|].
+  destruct (ind_ctors idecl') eqn:hc; [discriminate|]. intros h. injection h as <- <-.
+  split; [first [exact hb|reflexivity]|split; [first [exact hj|reflexivity]|split; [exact hp|rw hc; discriminate]]].
+Qed.
+
+(** Run 277: the tuple types of earlier blocks, read off the environment model. *)
+Lemma bf_of_tup {cf : checker_flags} univs retro rest kn md idecl cdecl PTs CTs u w pv x :
+  env_model (mk_global_env univs rest retro) -> bf_of rest kn = Some md ->
+  tupv kn md = Some (idecl, cdecl, PTs, CTs) ->
+  mono_sat (global_constraints (mk_global_env univs rest retro)) w -> #|u| = 0 ->
+  x ∈ (genv_of rest).(g_ind) (mkInd kn 0) u w pv ↔
+  x ∈ { x ϵ ind_sem (genv_of rest) md idecl u w pv ∣
+        pars_fit (genv_of rest) md (subst_instance_valuation u w) pv ∧ projs_ok idecl x }.
+Proof.
+  intros hm hb hv hw hu0. destruct (tupv_inv _ _ _ hv) as [hv' hmono].
+  destruct (tup_view_inv _ _ _ _ _ hv') as [hbs [hpj hct] _ _ _].
+  unfold bf_of in hb. destruct (ind_find kn rest) as [md'|] eqn:he; [injection hb as ->|discriminate].
+  have hd : declared_inductive (mk_global_env univs rest retro) (mkInd kn 0) md idecl
+    by (split; [exact (ind_find_declared univs retro rest _ md he)|rw hbs; reflexivity]).
+  have hinf : ind_informative idecl by (left; rw hct; discriminate).
+  split.
+  - intros hx. destruct (em_sub _ hm _ _ _ u w _ _ hd hinf hx) as [[hp [hx' hpo]]].
+    apply ZFincomp. split; [exact hx'|split; [exact hp|exact hpo]].
+  - intros hx. apply ZFincomp in hx. destruct hx as [hx [hp _]].
+    have hc : consistent_instance_ext (mk_global_env univs rest retro, Monomorphic_ctx) (ind_universes md) u
+      by (rw hmono; exact hu0).
+    have hsat : satisfies w (global_ext_constraints (mk_global_env univs rest retro, Monomorphic_ctx)).
+    { apply satisfies_union. split.
+      - intros y hy. cbn in hy. apply UnivConstraintSet.empty_spec in hy. contradiction.
+      - exact (hw w (fun _ => eq_refl)). }
+    destruct (em_ind _ hm Monomorphic_ctx _ _ _ u w _ hd hinf hc hsat hp) as [hind].
+    exact (transpS (fun z => x ∈ z) (sym hind) hx).
+Qed.
+
+Lemma bf_of_iota {cf : checker_flags} univs retro rest kn :
+  env_model (mk_global_env univs rest retro) -> iota_sem (bf_of rest) kn (genv_of rest).
+Proof.
+  intros hm. split; [|split].
+  - intros ind md idecl k u w vs hf. destruct (io_find_inv _ _ _ _ _ hf) as [hb [hj [hp _]]].
+    rw (bf_of_ctor rest ind md idecl k u w vs hb hj). unfold ctor_sem, ctor_val. rw hp. reflexivity.
+  - intros ind md idecl k cdecl u w pv bs hf hk ha hl i iv. destruct (io_find_inv _ _ _ _ _ hf) as [hb [hj [hp _]]].
+    destruct (bf_of_branch rest ind md idecl k u w pv iv (⟨ tag k ; enc bs ⟩) hb hj) as [g e]. rw e.
+    exact (branch_sem_ass g md idecl k cdecl u w pv iv bs i hp hk ha hl).
+  - intros ind md idecl u w vs x hf hx. destruct (io_find_inv _ _ _ _ _ hf) as [hb [hj [hp hc]]].
+    unfold bf_of in hb. destruct (ind_find (inductive_mind ind) rest) as [md'|] eqn:he; [injection hb as <-|discriminate].
+    have hd : declared_inductive (mk_global_env univs rest retro) ind md' idecl
+      by (split; [exact (ind_find_declared univs retro rest _ md' he)|exact hj]).
+    destruct (em_sub _ hm _ _ _ u w _ _ hd (or_introl hc) hx) as [[[hl _] [hx' _]]].
+    destruct (ind_npars md' <=? #|vs|) eqn:hle; [|destruct hl]. apply Nat.leb_le in hle.
+    rw -(firstn_skipn (ind_npars md') vs) in hx'.
+    have hlen : #|firstn (ind_npars md') vs| = ind_npars md' by (rw length_firstn; lia).
+    destruct (ind_sem_elim (genv_of rest) md' idecl u w _ _ x hlen hx') as [k [bs [hxe _]]].
+    unfold ctor_val in hxe. rw hp in hxe. destruct (pair_inhabited (tag k) (enc bs)) as [y hy].
+    exact (exS_intro _ _ y (transpS (fun z => y ∈ z) (sym hxe) hy)).
+Qed.
+
+(** Run 289: the registration through a virtual member, at the
+    environment's constraints. *)
+Definition valtC (φ : UnivConstraintSet.t) : altT := fun rest cs kn md p1 nq s0 =>
+  if valtbP (Some φ) (fun _ => clos_der φ s0) (bf_of rest) (fun c => cst_find c rest) rest rest cs kn md p1 nq s0
+  then forallb (wfm (fun c => negb (kn == c)) p1) (ce_doms (mkCE kn md p1 nq s0)) else false.
+
 Definition nested_okcb (φ : UnivConstraintSet.t) (rest : global_declarations) kn mdecl : bool :=
-  nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) (cs_ofx (Some φ) rest) kn mdecl.
+  nested_okgb (clos_up (clos_cs φ (blk_sort mdecl)) (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest (cs_ofA (valtC φ) (Some φ) rest) kn mdecl.
 
 (** Under the environment's own constraints, with its earlier recursive
     blocks (run 260) and, in the model of the declarations before the
@@ -136,19 +228,45 @@ Definition nested_okcb (φ : UnivConstraintSet.t) (rest : global_declarations) k
     models of the tails. *)
 Theorem nested_shape_autoc {cf : checker_flags} univs retro rest kn mdecl :
   (forall k, env_model (mk_global_env univs (skipn k rest) retro)) ->
-  cont_okbx (Some (snd univs)) ((kn, InductiveDecl mdecl) :: rest) -> nested_okcb (snd univs) rest kn mdecl ->
+  cont_okbA (valtC (snd univs)) (Some (snd univs)) ((kn, InductiveDecl mdecl) :: rest) -> nested_okcb (snd univs) rest kn mdecl ->
   GMB.nested_shape (g:=genv_of rest) univs retro kn mdecl rest.
 Proof.
-  intros hm. apply (nested_shape_gen _ _ _ _ _ _ _ _ (Some (snd univs))).
-  - intros w h. exact (clos_cs_sat _ _ _ (h w (fun _ => eq_refl))).
+  intros hm. apply (nested_shape_gen _ _ _ _ _ _ _ _ _ (Some (snd univs)) (valtC (snd univs))).
+  - intros w h. exact (clos_up_sat _ _ _ (clos_cs_sat _ _ _ (h w (fun _ => eq_refl)))).
   - intros kn' md j idecl u w args h. exact (bf_of_ok rest kn' md j idecl u w args h).
   - intros kn' md j idecl u w args. exact (bf_of_small univs retro rest kn' md j idecl u w args (hm 0)).
   - intros c cb u w γ. exact (cst_find_type univs retro rest c cb u w γ (hm 0)).
   - intros c cb b u w γ hf _ hb. exact (cst_find_body univs retro rest c cb b u w γ (hm 0) hf hb).
+  - intros kn' md sA sB idecl u w a b. exact (bf_of_pair rest kn' md sA sB idecl u w a b).
+  - intros kn' md sA s1 s2 sB idecl u w a b. exact (bf_of_sig rest kn' md sA s1 s2 sB idecl u w a b).
+  - intros kn' md idecl cdecl PTs CTs u w pv x hb hv hw hu0. exact (bf_of_tup univs retro rest kn' md idecl cdecl PTs CTs u w pv x (hm 0) hb hv hw hu0).
+  - exact (bf_of_iota univs retro rest kn (hm 0)).
   - intros φ' e w h. injection e as <-. exact (h w (fun _ => eq_refl)).
   - intros k _. split.
     + intros kn' md j idecl u w args. exact (bf_of_small univs retro (skipn k rest) kn' md j idecl u w args (hm k)).
     + intros c cb u w γ. exact (cst_find_type univs retro (skipn k rest) c cb u w γ (hm k)).
+  - (* run 289: the virtual-member registrations of the tails *)
+    intros k kn' md rest' e hcs hf p1 nq s0 hv.
+    have es : skipn (S k) rest = rest'.
+    { clear -e. induction k as [|k IH] in rest, e |- *; destruct rest as [|d rest]; cbn in *; try discriminate;
+        [injection e as _ ->; reflexivity|exact (IH _ e)]. }
+    have hm' := hm (S k). rw es in hm'.
+    move: hv; rw /valtC; case hvb: (valtbP _ _ _ _ _ _ _ _ _ _ _ _) => // _.
+    refine (valt_cont univs retro rest' kn' md (clos_der (snd univs) s0) (bf_of rest') (fun c => cst_find c rest') rest' (Some (snd univs)) _
+      _ _ _ _ _ _ _ _ _ _ _ hcs hf p1 nq s0 hvb).
+    + intros w h. exact (clos_der_sat _ _ _ (h w (fun _ => eq_refl))).
+    + intros kn'' md' j idecl u w args h. exact (bf_of_ok rest' kn'' md' j idecl u w args h).
+    + intros kn'' md' j idecl u w args. exact (bf_of_small univs retro rest' kn'' md' j idecl u w args hm').
+    + intros c cb u w γ. exact (cst_find_type univs retro rest' c cb u w γ hm').
+    + intros c cb b u w γ hf' _ hb. exact (cst_find_body univs retro rest' c cb b u w γ hm' hf' hb).
+    + intros kn'' md' sA sB idecl u w a b. exact (bf_of_pair rest' kn'' md' sA sB idecl u w a b).
+    + intros kn'' md' sA s1 s2 sB idecl u w a b. exact (bf_of_sig rest' kn'' md' sA s1 s2 sB idecl u w a b).
+    + intros kn'' md' idecl cdecl PTs CTs u w pv x hb hv' hw hu0. exact (bf_of_tup univs retro rest' kn'' md' idecl cdecl PTs CTs u w pv x hm' hb hv' hw hu0).
+    + exact (bf_of_iota univs retro rest' kn' hm').
+    + intros φ' e' w h. injection e' as <-. exact (h w (fun _ => eq_refl)).
+    + intros _. split.
+      * intros kn'' md' j idecl u w args. exact (bf_of_small univs retro rest' kn'' md' j idecl u w args hm').
+      * intros c cb u w γ. exact (cst_find_type univs retro rest' c cb u w γ hm').
 Qed.
 
 Fixpoint nested_env_okcb (φ : UnivConstraintSet.t) (decls : global_declarations) : bool :=
@@ -156,7 +274,7 @@ Fixpoint nested_env_okcb (φ : UnivConstraintSet.t) (decls : global_declarations
   | [] => true
   | (kn, InductiveDecl mdecl) :: rest =>
       (* run 264: lazy under [vm_compute] (a plain block skips [nested_okcb]) *)
-      (if (if (if supported_declb kn mdecl then sprop_elim_proofsb mdecl else false) then (if plain_positivityb kn mdecl then true else nested_okcb φ rest kn mdecl) else false) then nested_env_okcb φ rest else false)
+      (if (if supported_declb kn mdecl then (if plain_positivityb kn mdecl then true else nested_okcb φ rest kn mdecl) else false) then nested_env_okcb φ rest else false)
   | (_, ConstantDecl _) :: rest => nested_env_okcb φ rest
   end.
 
@@ -175,33 +293,32 @@ Fixpoint env_chk (φ : UnivConstraintSet.t) (decls : global_declarations) : bool
     | ConstantDecl _ => (co', no, cs)
     | InductiveDecl mdecl =>
       (co',
-       (if (if (if supported_declb kn mdecl then sprop_elim_proofsb mdecl else false)
+       (if (if supported_declb kn mdecl
             then (if plain_positivityb kn mdecl then true
-                  else nested_okgb (clos_cs φ (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) cs kn mdecl)
+                  else nested_okgb (clos_up (clos_cs φ (blk_sort mdecl)) (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest cs kn mdecl)
             else false) then no else false),
-       reg_allx (Some φ) rest cs kn mdecl ++ cs)
+       reg_allA (valtC φ) (Some φ) rest cs kn mdecl (blk_sort mdecl) mdecl.(ind_npars) 0 ++ cs)
     end
   end.
 
 Lemma env_chk_spec φ decls :
-  env_chk φ decls = (cont_okbx (Some φ) decls, nested_env_okcb φ decls, cs_ofx (Some φ) decls).
+  env_chk φ decls = (cont_okbA (valtC φ) (Some φ) decls, nested_env_okcb φ decls, cs_ofA (valtC φ) (Some φ) decls).
 Proof.
   induction decls as [|[kn [cb|mdecl]] rest IH]; [reflexivity| |]; cbn [env_chk]; rw IH; reflexivity.
 Qed.
 
 Lemma env_chk_ok φ decls cs : env_chk φ decls = (true, true, cs) ->
-  cont_okbx (Some φ) decls /\ nested_env_okcb φ decls.
+  cont_okbA (valtC φ) (Some φ) decls /\ nested_env_okcb φ decls.
 Proof. rw env_chk_spec. intros e. injection e as h1 h2 _. now rw h1 h2. Qed.
 
 Theorem shape_env_autoc {cf : checker_flags} univs retro decls :
-  cont_okbx (Some (snd univs)) decls -> nested_env_okcb (snd univs) decls -> shape_env univs retro decls.
+  cont_okbA (valtC (snd univs)) (Some (snd univs)) decls -> nested_env_okcb (snd univs) decls -> shape_env univs retro decls.
 Proof.
   induction decls as [|[kn [cb|mdecl]] rest IH]; [intros; exact I| |].
   - cbn. move=> /andP [_ hr] h. exact (IH hr h).
-  - intros hc. have hr : cont_okbx (Some (snd univs)) rest by (cbn in hc; move/andP: hc => [_ hr]; exact hr).
-    cbn [nested_env_okcb shape_env]. move/andP => [/andP [/andP [hs hsp] hpn] hn].
+  - intros hc. have hr : cont_okbA (valtC (snd univs)) (Some (snd univs)) rest by (cbn in hc; move/andP: hc => [_ hr]; exact hr).
+    cbn [nested_env_okcb shape_env]. move/andP => [/andP [hs hpn] hn].
     split; [|exact (IH hr hn)]. split; [exact (proj1 (supported_declb_spec _ _) hs)|]. intros hm.
-    split; [|exact (proj1 (sprop_elim_proofsb_spec _) hsp)].
     move/orP: hpn => [hp|hp].
     + left. exact (proj1 (plain_positivityb_spec _ _) hp).
     + right. exact (nested_shape_autoc univs retro rest kn mdecl hm hc hp).
@@ -213,7 +330,7 @@ Theorem env_model_wf_nestedc {cf : checker_flags} {gc : GuardChecker} {pc : Posi
      (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T) ->
   on_global_univs univs ->
   on_global_decls (lift_typing typing) univs retro decls ->
-  cont_okbx (Some (snd univs)) decls -> nested_env_okcb (snd univs) decls ->
+  cont_okbA (valtC (snd univs)) (Some (snd univs)) decls -> nested_env_okcb (snd univs) decls ->
   axioms_ok P decls ->
   env_model (mk_global_env univs decls retro).
 Proof.

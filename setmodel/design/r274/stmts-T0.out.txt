@@ -1,0 +1,46 @@
+NEW setmodel/theories/Mutual/ModelNestedAuto.v:dstep_in
+  after:  w (hw : G w) γ t c t' : dstep t = Some (c, t') -> forall X, AC.TSp (lvl w s0) X -> forall x, x ∈ Qop g0 kn mdecl w X γ t -> x ∈ Qop g0 kn mdecl w X γ t' ∧ (forall X', AC.TSp (lvl w s0) X' -> x ∈ Qop g0 kn mdecl w X' γ t' -> x ∈ Qop g0 kn mdecl w X' γ t).
+NEW setmodel/theories/Mutual/ModelNestedAuto.v:ibeta_eq
+  after:  w γ t t' : ibeta t = Some t' -> exS ZFSet (fun y => y ∈ interp g0 w γ t) -> interp g0 w γ t ≡ interp g0 w γ t'.
+NEW setmodel/theories/Mutual/ModelNestedAuto.v:idel_idelt
+  after:  t c t' : idel t = Some (c, t') -> idelt t = Some t'.
+NEW setmodel/theories/Mutual/ModelNestedAuto.v:idelt_eq
+  after:  w γ t t' : idelt t = Some t' -> exS ZFSet (fun y => y ∈ interp g0 w γ t) -> interp g0 w γ t ≡ interp g0 w γ t'.
+CHANGED setmodel/theories/Mutual/ModelNestedAuto.v:inormw_eq
+  before: w γ : forall l t t', inormw l t = Some t' -> exS ZFSet (fun y => y ∈ interp g0 w γ t) -> interp g0 w γ t ≡ interp g0 w γ t'.
+  after:  w γ l t t' : inormw l t = Some t' -> exS ZFSet (fun y => y ∈ interp g0 w γ t) -> interp g0 w γ t ≡ interp g0 w γ t'.
+REMOVED setmodel/theories/Mutual/ModelNestedAuto.v:istep0_eq
+  before: w γ t t' : istep0 t = Some t' -> exS ZFSet (fun y => y ∈ interp g0 w γ t) -> interp g0 w γ t ≡ interp g0 w γ t'.
+REMOVED setmodel/theories/Mutual/ModelNestedAuto.v:istep_eq
+  before: w γ t t' : istep t = Some t' -> exS ZFSet (fun y => y ∈ interp g0 w γ t) -> interp g0 w γ t ≡ interp g0 w γ t'.
+NEW setmodel/theories/Mutual/ModelNestedAuto.v:istn_eq
+  after:  w γ t t' : istn t = Some t' -> exS ZFSet (fun y => y ∈ interp g0 w γ t) -> interp g0 w γ t ≡ interp g0 w γ t'.
+NEW setmodel/theories/Mutual/ModelNestedAuto.v:nstep_in
+  after:  w (hw : G w) γ t t' : nstep t = Some t' -> forall X, AC.TSp (lvl w s0) X -> forall x, x ∈ Qop g0 kn mdecl w X γ t -> x ∈ Qop g0 kn mdecl w X γ t' ∧ (forall X', AC.TSp (lvl w s0) X' -> x ∈ Qop g0 kn mdecl w X' γ t' -> x ∈ Qop g0 kn mdecl w X' γ t).
+REMOVED setmodel/theories/Mutual/ModelNestedAuto.v:step_in
+  before: w (hw : G w) γ t t' : stepb t = Some t' -> forall X, AC.TSp (lvl w s0) X -> forall x, x ∈ Qop g0 kn mdecl w X γ t -> x ∈ Qop g0 kn mdecl w X γ t' ∧ (forall X', AC.TSp (lvl w s0) X' -> x ∈ Qop g0 kn mdecl w X' γ t' -> x ∈ Qop g0 kn mdecl w X' γ t).
+REMOVED setmodel/theories/Mutual/ModelNestedAuto.v:stepw_P
+  before: P : forall l t t', stepw P l t = Some t' -> P t'.
+REMOVED setmodel/theories/Mutual/ModelNestedAuto.v:stepw_in
+  before: w (hw : G w) γ P : forall l t t', stepw P l t = Some t' -> forall X, AC.TSp (lvl w s0) X -> forall x, x ∈ Qop g0 kn mdecl w X γ t -> x ∈ Qop g0 kn mdecl w X γ t' ∧ (forall X', AC.TSp (lvl w s0) X' -> x ∈ Qop g0 kn mdecl w X' γ t' -> x ∈ Qop g0 kn mdecl w X' γ t).
+NEW setmodel/theories/Mutual/ModelPairField.v:field0_okb
+  after:  u : fz u = true -> field_okb kn mdecl cs s0 φ bf cdf cwalk u = true.
+CHANGED setmodel/theories/Mutual/ModelPairField.v:vd_spec
+  before: t : vfield_okb t -> field_okb kn mdecl cs s0 φ bf cdf cwalk t = false -> vf0 (vd t) /\ (vd t = t \/ stp vf0 t = Some (vd t)).
+  after:  t : vfield_okb t -> vP (vd t) = true /\ stp vP t = Some (vd t).
+NEW setmodel/theories/Mutual/ModelWalk.v:dwalk_P
+  after:  c l : forall t0 t1, fst (fst (dwalk c t0 t1 l)) -> P (dwalk c t0 t1 l).2.
+NEW setmodel/theories/Mutual/ModelWalk.v:dwalk_R
+  after:  c l : forall t0 t1, R t0 t1 -> R t0 (dwalk c t0 t1 l).2.
+NEW setmodel/theories/Mutual/ModelWalk.v:nseq4_P
+  after:  t : fst (fst (nseq4 t)) -> P (nseq4 t).2.
+NEW setmodel/theories/Mutual/ModelWalk.v:nseq4_R
+  after:  t : R t (nseq4 t).2.
+NEW setmodel/theories/Mutual/ModelWalk.v:nst_P
+  after:  (k : term -> wres) (t : term) : (forall t, fst (fst (k t)) -> P (k t).2) -> fst (fst (nst k t)) -> P (nst k t).2.
+NEW setmodel/theories/Mutual/ModelWalk.v:nst_R
+  after:  (k : term -> wres) (t : term) : (forall t, R t (k t).2) -> R t (nst k t).2.
+NEW setmodel/theories/Mutual/ModelWalk.v:walk_P
+  after:  l t : fst (fst (walk l t)) -> P (walk l t).2.
+NEW setmodel/theories/Mutual/ModelWalk.v:walk_R
+  after:  l t : R t (walk l t).2.

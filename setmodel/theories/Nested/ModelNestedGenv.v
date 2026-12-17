@@ -73,9 +73,9 @@ Definition nested_step (g : genv) (kn tg : kername) (mt : mutual_inductive_body)
     (fun ind k u v args => if ind.(inductive_mind) == kn
        then (if ind.(inductive_ind) <? nb then gt.(g_ctor) (mkInd tg ind.(inductive_ind)) k u v args else ∅)
        else g.(g_ctor) ind k u v args)
-    (fun ind k u v pv cv => if ind.(inductive_mind) == kn
-       then (if ind.(inductive_ind) <? nb then gt.(g_branch) (mkInd tg ind.(inductive_ind)) k u v pv cv else [])
-       else g.(g_branch) ind k u v pv cv).
+    (fun ind k u v pv iv cv => if ind.(inductive_mind) == kn
+       then (if ind.(inductive_ind) <? nb then gt.(g_branch) (mkInd tg ind.(inductive_ind)) k u v pv iv cv else [])
+       else g.(g_branch) ind k u v pv iv cv).
 
 Definition plain_blockb (kn : kername) (mdecl : mutual_inductive_body) : bool :=
   supported_declb kn mdecl && plain_declb kn mdecl.

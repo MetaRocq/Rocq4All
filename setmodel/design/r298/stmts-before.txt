@@ -1,0 +1,42 @@
+== NestedGuardDirect.v (before run 298)
+Definition guard_solutions_at {cf : checker_flags} (other : GuardChecker) : Type :=
+  forall (Σ : global_env) φ, env_model Σ -> on_global_univs Σ.(universes) ->
+    guard_solutions (Σ, φ) (genv_of Σ.(declarations)) other.
+Lemma definition_step {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} (other : GuardChecker)
+    univs retro rest kn cb body :
+  on_global_univs univs ->
+  (forall Σ Γ defs, @cofix_guard other Σ Γ defs -> False) ->
+  guard_solutions_at other ->
+  env_model (mk_global_env univs rest retro) ->
+  fresh_global kn rest ->
+  on_udecl univs cb.(cst_universes) ->
+  on_constant_decl (lift_typing (@typing cf other)) (mk_global_env univs rest retro, cb.(cst_universes)) kn cb ->
+  cb.(cst_body) = Some body ->
+  env_model (mk_global_env univs ((kn, ConstantDecl cb) :: rest) retro).
+Proof.
+Theorem env_model_wf_nestedc_guard (other : GuardChecker) {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape}
+    (P : global_declarations -> term -> Prop) univs retro top bottom :
+  retro = Retroknowledge.empty ->
+  (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
+     (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T) ->
+  on_global_univs univs ->
+  on_global_decls (lift_typing typing) univs retro bottom ->
+  cont_okbA (valtC (snd univs)) (Some (snd univs)) bottom -> nested_env_okcb (snd univs) bottom ->
+  axioms_ok P bottom ->
+  Forall is_definition top ->
+  on_global_decls (lift_typing (@typing cf other)) univs retro (top ++ bottom) ->
+  (forall Σ Γ defs, @cofix_guard other Σ Γ defs -> False) ->
+  guard_solutions_at other ->
+  env_model (mk_global_env univs (top ++ bottom) retro).
+Proof.
+== NestedListGuardDirect.v (before run 298)
+Definition nested_list_semantics {cf : checker_flags} : Type :=
+  forall (Σ : global_env) φ, env_model Σ -> on_global_univs Σ.(universes) ->
+  forall Γ mfix, nested_listb Σ mfix = true ->
+    @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ mfix ->
+    Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
+      sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
+      exS (list ZFSet) (uniqueS (fix_sol #|mfix|
+        (fix_tys (genv_of Σ.(declarations)) v γ mfix) (fix_bods (genv_of Σ.(declarations)) v γ mfix)))).

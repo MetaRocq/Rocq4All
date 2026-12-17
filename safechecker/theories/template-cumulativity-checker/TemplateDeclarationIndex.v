@@ -76,8 +76,16 @@ Qed.
 Definition template_equal_lookup (reference efficient : kername -> option Ast.Env.global_decl)
     (agreement : forall kn, efficient kn = reference kn) := reference.
 
+(** The cached value includes absence. Every completed computation for
+    these declarations and this kernel name agrees with list lookup. *)
+Definition template_share_lookup (ds : Ast.Env.global_declarations) (kn : kername)
+    (compute : unit -> { answer | answer = template_lookup_list ds kn }) :=
+  proj1_sig (compute tt).
+
 Definition template_indexed_lookup (ds : Ast.Env.global_declarations) (kn : kername) :=
-  Map.find (decl_key kn) (template_declaration_index ds).
+  template_share_lookup ds kn (fun _ =>
+    @exist _ _ (Map.find (decl_key kn) (template_declaration_index ds))
+      (template_declaration_index_lookup ds kn)).
 
 Definition template_shared_lookup (ds : Ast.Env.global_declarations) :=
   template_equal_lookup (template_lookup_list ds) (template_indexed_lookup ds)

@@ -1,0 +1,19 @@
+     = [[("ndoms", "1");
+         ("b",
+          "Up((((on_def_type @ λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#13,#2,#1,#0])))) @ #9) @ #0))");
+         ("vbs", "F"); ("domsb", "T"); ("walk.a", "F");
+         ("walk.t",
+          "(((on_def_type @ λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#13,#2,#1,#0])))) @ #9) @ #0)")];
+        [("ndoms", "1");
+         ("b",
+          "Up(((((on_def_body @ λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#14,#2,#1,#0])))) @ (fix_context @ #9)) @ #10) @ #0))");
+         ("vbs", "F"); ("domsb", "T"); ("walk.a", "F");
+         ("walk.t",
+          "((((on_def_body @ λ(context).UpA((lift_typing0 @ λ(term[]).λ(term[]).Up(convSpec0[#14,#2,#1,#0])))) @ (FIX @ ((((mapi @ Up(def[t,term[]])) @ Up(context_decl[Up(t),Up(term[])])) @ λ(nat[]).λ(Up(def[t,term[]])).(((vass @ (((… @ …) @ Up(…)) @ #0)) @ (((dsort @ Up(…)) @ Up(term[])) @ #0)) @ (((lift @ #1) @ Cnat0[]) @ (((dtype @ Up(…)) @ Up(term[])) @ #0)))) @ #9))) @ #10) @ #0)")]]
+     : list (list (string × string))
+Finished transaction in 63.271 secs (62.986u,0.275s) (successful)
+
+real	1m14.524s
+user	1m12.835s
+sys	0m1.677s
+rc 0

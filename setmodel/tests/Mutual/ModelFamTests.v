@@ -232,12 +232,29 @@ Definition al_g : genv := genv_of [(al_kn, InductiveDecl al_mdecl); (list_kn, In
 Definition al_K := fkind_none al_gb al_kn al_mdecl (fun c => [c]) (fun _ => True) (fun _ => 1)
   (fun _ _ _ _ _ => ∅) (fun _ _ _ => ∅) (fun _ _ _ _ _ => ∅) (fun _ _ _ _ _ _ => ∅).
 
+(** Run 310: [All] has no W-style field. *)
+Lemma al_hPs w j idecl k cdecl i d A : True -> nth_error (ind_bodies al_mdecl) j = Some idecl ->
+  nth_error (ind_ctors idecl) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
+  In A (pdomF al_kn al_mdecl 1 (0 + i) d.(decl_type)) ->
+  interp al_gb w (fun _ => ∅) A ∈ 𝕍 1.
+Proof.
+  intros _ h1 h2 h3 h4.
+  assert (hb : forallb (fun idecl => forallb (fun cdecl => forallb (fun d =>
+      match d.(decl_type) with tProd _ _ _ _ _ => false | _ => true end) (ctel cdecl))
+      idecl.(ind_ctors)) al_mdecl.(ind_bodies) = true) by (vm_compute; reflexivity).
+  eapply forallb_forall in hb; [|exact (nth_error_In _ _ h1)].
+  eapply forallb_forall in hb; [|exact (nth_error_In _ _ h2)].
+  eapply forallb_forall in hb; [|exact (nth_error_In _ _ h3)].
+  revert h4 hb. unfold pdomF, pviewF, qviewF. destruct (decl_type d); cbn; intros h h'; first [discriminate h' | destruct h].
+Qed.
+
 (** T1: the real [All] as a [ccomp] in its family argument, by [ccomp_fam_gen]. *)
 Definition al_cc w : ccomp 1 (g_ind al_g al_ind [] w) (mkfam 1 0) :=
   ccomp_fam_gen al_gb al_kn al_mdecl 1 0 1 (hd ∅) (fun _ _ => false)
     (fun _ _ _ _ _ => ∅) (fun _ _ _ => ∅) (fun _ _ _ _ _ => ∅) (fun _ _ _ _ _ _ => ∅) al_Q1 [] (fun c => [c]) al_hpc al_dP eq_refl eq_refl eq_refl
     eq_refl eq_refl eq_refl eq_refl eq_refl al_hbodies (ko_ag al_K) al_hgb eq_refl (ko_v al_K) (ko_wa al_K) (fun _ => True) gclosed_true (fun _ => 1) al_hlvl
-    (fun w j idecl k cdecl i d γ _ h1 h2 h3 h4 h5 _ => al_hfs w j idecl k cdecl i d γ h1 h2 h3 h4 h5)
+    (fun w j idecl k cdecl i d γ _ h1 h2 h3 h4 h5 _ _ _ => al_hfs w j idecl k cdecl i d γ h1 h2 h3 h4 h5)
+    al_hPs
     (fun w Z γ k t hw hZ _ hb => ko_small al_K w Z γ k t hw hZ hb) (fun w q1 q2 _ => al_hqs w q1 q2)
     al_hnpars (al_hpar al_gb) (al_hmono al_gb) (al_hΨ al_gb) (fun _ _ _ => eq_refl) (fun _ => eq_refl)
     (fun _ => eq_refl) (fun w q Pv _ => al_hPokF w q Pv) (ko_A al_K) (fun w hw γ k t hb => ko_acc al_K w hw γ k t hb) al_Ds (fun _ _ => eq_refl) al_Gidx (fun _ => True) (fun _ h => h)
@@ -249,7 +266,8 @@ Proof.
   exact (fib_lfp_small_famF al_gb al_kn al_mdecl 1 0 1 (hd ∅) (fun _ _ => false)
     (fun _ _ _ _ _ => ∅) (fun _ _ _ => ∅) (fun _ _ _ _ _ => ∅) (fun _ _ _ _ _ _ => ∅) al_Q1 [] (fun c => [c]) al_hpc al_dP eq_refl eq_refl eq_refl
     eq_refl eq_refl eq_refl eq_refl eq_refl al_hbodies (ko_ag al_K) al_hgb eq_refl (ko_v al_K) (ko_wa al_K) (fun _ => True) gclosed_true (fun _ => 1) al_hlvl
-    (fun w j idecl k cdecl i d γ _ h1 h2 h3 h4 h5 _ => al_hfs w j idecl k cdecl i d γ h1 h2 h3 h4 h5)
+    (fun w j idecl k cdecl i d γ _ h1 h2 h3 h4 h5 _ _ _ => al_hfs w j idecl k cdecl i d γ h1 h2 h3 h4 h5)
+    al_hPs
     (fun w Z γ k t hw hZ _ hb => ko_small al_K w Z γ k t hw hZ hb) (fun w q1 q2 _ => al_hqs w q1 q2)
     al_hnpars (al_hpar al_gb) (al_hmono al_gb) (al_hΨ al_gb) (fun _ _ _ => eq_refl) (fun _ => eq_refl)
     (fun w q Pv _ => al_hPokF w q Pv) (ko_A al_K) (fun w hw γ k t hb => ko_acc al_K w hw γ k t hb) _ Pv 0 idx I).
@@ -313,7 +331,7 @@ Qed.
 
 Lemma t_hacc w j idecl k cdecl i d γ :
   nth_error t_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d ->
+  nth_error (zt cdecl) i = Some d ->
   AC.AccR 1 (fun X => Qop t_g0 t_kn t_mdecl w X γ d.(decl_type)) (t_Ab w) (t_B w j k i γ) (t_G w j k i γ).
 Proof.
   intros hj hk hi.
@@ -326,7 +344,7 @@ Qed.
 
 Lemma t_hfs w j idecl k cdecl i d X pv bs :
   nth_error t_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
+  nth_error (zt cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
   (forall b, In b bs -> b ∈ 𝕍 1) -> AC.TSp 1 X ->
   Qop t_g0 t_kn t_mdecl w X (pushl bs (pushl pv junk)) d.(decl_type) ∈ 𝕍 1.
 Proof.
@@ -349,10 +367,10 @@ Proof. destruct j as [|j]; [|destruct j; discriminate]. intros [= <-]. vm_comput
 Theorem t_hmono : ctor_mono t_g0 t_kn t_mdecl.
 Proof.
   exact (ctor_mono_of_on_true _ _ _ (qnested_ctor_mono t_g0 t_kn t_mdecl (fun _ _ => TrueS) (fun _ => True) gclosed_true (fun _ => 1)
-           t_Ab (fun w _ => t_hAb w) t_B t_G (fun w j idecl k cdecl i d γ _ => t_hacc w j idecl k cdecl i d γ)
+           t_Ab (fun w _ => t_hAb w) t_B t_G (fun w j idecl k cdecl i d pv bs _ hj hk hi _ _ => t_hacc w j idecl k cdecl i d _ hj hk hi)
            (fun w j idecl k cdecl i d X pv bs _ => t_hfs w j idecl k cdecl i d X pv bs)
            t_hbodies t_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
-           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ => ttS))).
+           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ _ => ttS))).
 Qed.
 
 (** ** T1, indexed variant (close to O8): the predicate mentions the block at
@@ -415,7 +433,7 @@ Proof. intros z hz. apply inSetUnion. right. exact hz. Qed.
 
 Lemma ti_hacc w j idecl k cdecl i d γ :
   nth_error ti_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d ->
+  nth_error (zt cdecl) i = Some d ->
   AC.AccR 1 (fun X => Qop ti_g0 ti_kn ti_mdecl w X γ d.(decl_type)) (ti_Ab w) (ti_B w j k i γ) (ti_G w j k i γ).
 Proof.
   intros hj hk hi.
@@ -434,7 +452,7 @@ Qed.
 
 Lemma ti_hfs w j idecl k cdecl i d X pv bs :
   nth_error ti_mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-  nth_error (ctel cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
+  nth_error (zt cdecl) i = Some d -> (fun _ _ => TrueS) w pv -> #|bs| = i ->
   (forall b, In b bs -> b ∈ 𝕍 1) -> AC.TSp 1 X ->
   Qop ti_g0 ti_kn ti_mdecl w X (pushl bs (pushl pv junk)) d.(decl_type) ∈ 𝕍 1.
 Proof.
@@ -457,10 +475,10 @@ Proof. destruct j as [|j]; [|destruct j; discriminate]. intros [= <-]. vm_comput
 Theorem ti_hmono : ctor_mono ti_g0 ti_kn ti_mdecl.
 Proof.
   exact (ctor_mono_of_on_true _ _ _ (qnested_ctor_mono ti_g0 ti_kn ti_mdecl (fun _ _ => TrueS) (fun _ => True) gclosed_true (fun _ => 1)
-           ti_Ab (fun w _ => ti_hAb w) ti_B ti_G (fun w j idecl k cdecl i d γ _ => ti_hacc w j idecl k cdecl i d γ)
+           ti_Ab (fun w _ => ti_hAb w) ti_B ti_G (fun w j idecl k cdecl i d pv bs _ hj hk hi _ _ => ti_hacc w j idecl k cdecl i d _ hj hk hi)
            (fun w j idecl k cdecl i d X pv bs _ => ti_hfs w j idecl k cdecl i d X pv bs)
            ti_hbodies ti_hg0 (fun _ _ _ => eq_refl) (fun _ => eq_refl) (fun _ _ _ _ h => h)
-           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ => ttS))).
+           (fun _ _ => mkAndS (fun h => h) (fun h => h)) eq_refl eq_refl (fun _ _ _ _ _ _ => ttS))).
 Qed.
 
 
@@ -594,13 +612,14 @@ Qed.
 (** B3: a case on a variable bound to a constructor value, one branch. *)
 Lemma qacc_case_var ci (p : predicate term) br e A2 B2 g2 :
   Sort.is_propositional p.(psort) = false -> forallb (no_ind_occ kn) p.(pparams) = true ->
+  forallb (no_ind_occ kn) p.(pindices) = true ->
   γ 0 ≡ ⟨ tag 0 ; e ⟩ ->
   AC.AccR n (fun X => Qop g0 kn mdecl w X
       (ctx_env #|br.(bcontext)| (g0.(g_branch) ci.(ci_ind) 0 p.(puinst) w
-         (map (interp g0 w γ) p.(pparams)) (γ 0)) γ) br.(bbody)) A2 B2 g2 ->
+         (map (interp g0 w γ) p.(pparams)) (map (interp g0 w γ) p.(pindices)) (γ 0)) γ) br.(bbody)) A2 B2 g2 ->
   AC.AccR n (fun X => Qop g0 kn mdecl w X γ (tCase ci p (tRel 0) [br])) A2 B2 g2.
 Proof.
-  intros hs hps e0 ha. exact (qacc_case g0 kn mdecl n w γ ci p (tRel 0) [br] 0 br e A2 B2 g2 hs eq_refl hps eq_refl e0 ha).
+  intros hs hps hpi e0 ha. exact (qacc_case g0 kn mdecl n w γ ci p (tRel 0) [br] 0 br e A2 B2 g2 hs eq_refl hps hpi eq_refl e0 ha).
 Qed.
 End QaccNTests.
 

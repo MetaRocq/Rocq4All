@@ -577,9 +577,12 @@ Proof. apply nested_binders_typed_of_wf_local. rw app_nil_r (mvp_params_context 
 Lemma mvp_target_arities_wf : wf (positivity_criterion := pcuic_positivity_criterion) (arities_env Σ target mt).1.
 Proof.
   have h := mvp_arities_check. have ht := mvp_params_typed_ext.
-  rw /Σ /mt /o /mvp_compile /D in h ht |- *. move: wfp ftg hud h ht. clear.
-  destruct Σ0 as [u r rt]. cbn. intros wfΣ0' ftg' hud' h ht.
-  exact (nested_arities_env_wf_of_arities u rt r target md.(ind_universes) (mvp_params md) _ _ wfΣ0' ftg' hud' ht h).
+  have huU : nested_views_sorts_uniform (mvp_originals D kn target md ++ mvp_copies D kn target md) = true.
+  { move: (hcopy) => /andP [/andP [_ hrecU] _].
+    exact (mvp_views_sorts_uniform D kn target md _ _ _ _ hsrc hrecU). }
+  rw /Σ /mt /o /mvp_compile /D in h ht huU |- *. move: wfp ftg hud h ht huU. clear.
+  destruct Σ0 as [u r rt]. cbn. intros wfΣ0' ftg' hud' h ht huU.
+  exact (nested_arities_env_wf_of_arities u rt r target md.(ind_universes) (mvp_params md) _ _ wfΣ0' ftg' hud' ht h huU).
 Qed.
 
 (** The same at the criterion of the source block, for the lemmas of

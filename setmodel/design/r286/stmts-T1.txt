@@ -1,0 +1,116 @@
++Lemma acc_guardP (F : (ZFSet -> ZFSet) -> ZFSet) (Q : SProp) A B g :
++Context (DX SY : ZFSet -> SProp).
+-  (hJX : forall X Y o, InT X o -> InT (J X Y) (eX o))
+-  (hJY : forall X Y o, InT Y o -> InT (J X Y) (eY o))
++  (hJX : forall X Y o, DX o -> InT X o -> InT (J X Y) (eX o))
++  (hJY : forall X Y o, SY o -> InT Y o -> InT (J X Y) (eY o))
+-  (hdX : forall o, dX (eX o) ≡ o) (hdY : forall o, dY (eY o) ≡ o)
+-  (hdisj : forall a b, eX a ≡ eY b -> FalseS)
++  (hdX : forall o, DX o -> dX (eX o) ≡ o) (hdY : forall o, SY o -> dY (eY o) ≡ o)
++  (hdisj : forall a b, DX a -> SY b -> eX a ≡ eY b -> FalseS)
+-Definition jBX (j x : ZFSet) : ZFSet := { b ϵ B j x ∣ eX (dX (g j x b)) ≡ g j x b }.
+-Definition jBY (j x : ZFSet) : ZFSet := { b ϵ B j x ∣ eY (dY (g j x b)) ≡ g j x b }.
++Definition jBX (j x : ZFSet) : ZFSet := { b ϵ B j x ∣ eX (dX (g j x b)) ≡ g j x b ∧ DX (dX (g j x b)) }.
++Definition jBY (j x : ZFSet) : ZFSet := { b ϵ B j x ∣ eY (dY (g j x b)) ≡ g j x b ∧ SY (dY (g j x b)) }.
++Context (n : nat) (Ψ : (ZFSet -> ZFSet) -> ZFSet -> ZFSet) (DomC : ZFSet -> SProp)
++  (hacc : AccC n Ψ A B g).
++Definition Jt (X Y : ZFSet -> ZFSet) (c : ZFSet) : ZFSet :=
++Definition Θt (X Y : ZFSet -> ZFSet) : ZFSet -> ZFSet := Ψ (Jt X Y).
++Definition eXt (o : ZFSet) : ZFSet := ⟨ ⟨ tag 1 ; pfst o ⟩ ; psnd o ⟩.
++Definition dXt (o : ZFSet) : ZFSet := ⟨ psnd (pfst o) ; psnd o ⟩.
++Definition DXt (o : ZFSet) : SProp := o ≡ ⟨ pfst o ; psnd o ⟩ ∧ DomC (pfst o).
++Definition SYt (o : ZFSet) : SProp := pfst (pfst o) ≡ tag 0.
++Lemma tag10 : tag 1 ≡ tag 0 -> FalseS.
++Lemma Jt_small X Y : TSp n X -> TSp n Y -> TSp n (Jt X Y).
++Lemma Jt_X X Y o : DXt o -> InT X o -> InT (Jt X Y) (eXt o).
++Lemma Jt_Y X Y o : SYt o -> InT Y o -> InT (Jt X Y) o.
++Lemma Jt_inv X Y o : InT (Jt X Y) o ->
++Lemma Jt_dX o : DXt o -> dXt (eXt o) ≡ o.
++Lemma Jt_disj a b : DXt a -> SYt b -> eXt a ≡ b -> FalseS.
++Theorem nest_tag_acc (hA : A ∈ 𝕍 n) : Maps n Ψ ->
+-  (hacc : forall w j idecl k cdecl i d γ, G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
++  (hacc : forall w j idecl k cdecl i d pv bs, G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
+-Lemma QTS_acc w (hw : G w) j idecl k cdecl Q (hj : nth_error mdecl.(ind_bodies) j = Some idecl)
+-  (hk : nth_error idecl.(ind_ctors) k = Some cdecl) T : forall i γ,
++Lemma QTS_acc w (hw : G w) j idecl k cdecl Q pv (hp : Gp w pv) (hj : nth_error mdecl.(ind_bodies) j = Some idecl)
++  (hk : nth_error idecl.(ind_ctors) k = Some cdecl) T : forall i bs, #|bs| = i ->
+-Lemma interp_monoQ R R' w j idecl k cdecl i d γ K : G w ->
++Lemma interp_monoQ R R' w j idecl k cdecl i d pv bs K : G w -> Gp w pv -> #|bs| = i ->
+-  (hk : nth_error idecl.(ind_ctors) k = Some cdecl) (hw : G w) T : forall i K γ bs,
++  (hk : nth_error idecl.(ind_ctors) k = Some cdecl) (hw : G w) pv (hp : Gp w pv) T : forall i K bs0 bs, #|bs0| = i ->
++Context (pt : nat -> option term).
++Definition bpar_red (d : nat) (sB : sort) (f a : term) : option term :=
++Fixpoint bpar (d : nat) (t : term) : term :=
++Lemma bpar_red_sem g v d γ sB f a u :
++Lemma bpar_sound_box g v t : Box (forall d γ,
++Lemma bpar_sound g v d γ t :
++Definition ptyq (kn : kername) (mdecl : mutual_inductive_body) (q : nat) : option term :=
++Definition AFb : list term :=
++Definition fldb (j k i : nat) : term := bpar (ptyq kn mdecl) i (fld mdecl j k i).
++Lemma fldb_in j idecl k cdecl i d : nth_error mdecl.(ind_bodies) j = Some idecl ->
+-Definition vqB w j k i γ := yB w (fld mdecl j k i) γ.
+-Definition vqG w j k i γ := yG w (fld mdecl j k i) γ.
++Definition vqB w j k i γ := yB w (fldb j k i) γ.
++Definition vqG w j k i γ := yG w (fldb j k i) γ.
+-Lemma vblock_hacc w j idecl k cdecl i d γ : G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
++Definition vGp (w : valuation) (pv : list ZFSet) : SProp :=
++Lemma pushl_add (l : list ZFSet) γ q : pushl l γ (#|l| + q) = γ q.
++Lemma vbpar_eq w X pv bs i t :
++Lemma vblock_hacc w j idecl k cdecl i d pv bs : G w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
+-Lemma vblock_hGp_in R w pv : G w -> #|pv| = mdecl.(ind_npars) -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> qGp s0 w pv.
++Lemma sat_ass_nth g v E Δ q d : sat_ass g v E Δ -> nth_error Δ q = Some d -> d.(decl_body) = None ->
++Lemma ptyq_inv q T : ptyq kn mdecl q = Some T ->
++Lemma vblock_hGp_in R w pv : G w -> #|pv| = mdecl.(ind_npars) -> tsat (gV g0 kn mdecl R) w (ptel mdecl) junk pv -> vGp w pv.
++Lemma vGp_v w w' pv : vagree w w' -> vGp w pv -> vGp w' pv.
++Lemma ptyq_wa w q T γ' : ptyq kn mdecl q = Some T ->
++Lemma vGp_wa w pv : vGp (subst_instance_valuation (abstract_ind_instance mdecl) w) pv ↔ vGp w pv.
+-Context (kn : kername) (p1 : nat) (m o : nat) (pok : nat -> list term -> bool).
++Context (kn : kername) (p1 : nat) (m o : nat).
++Definition vctor kn (p1 : nat) (md : mutual_inductive_body) (cdecl : constructor_body) : constructor_body :=
+-Context (kn : kername) (p1 : nat) (vlp : nat -> list term -> term) (m o : nat) (pok : nat -> list term -> bool).
++Context (kn : kername) (p1 : nat) (vlp : nat -> list term -> term) (m o : nat).
+-Lemma vsafe_app k n sA sB A B f a : vsafe kn p1 m o pok k (tApp n sA sB A B f a) =
++Lemma vsafe_app k n sA sB A B f a : vsafe kn p1 m o k (tApp n sA sB A B f a) =
+-Lemma vt_sim k γ γ' t : Rk k γ γ' -> vsafe kn p1 m o pok k t ->
++Lemma vt_sim k γ γ' t : Rk k γ γ' -> vsafe kn p1 m o k t ->
++Lemma pushl_snoc l a γ : pushl (l ++ [a]) γ = scons a (pushl l γ).
++Lemma pushl_rels l γ : map (pushl l γ) (List.rev (seq 0 #|l|)) = l.
++Lemma interp_vlams g γ0 (ds : list (aname * sort * term)) (body : term) :
++Lemma vinst_bare γ' (PT : term) :
++Context (g0 : genv) (kn : kername) (p1 : nat) (md : mutual_inductive_body) (b : one_inductive_body)
++  (hb : md.(ind_bodies) = [b]) (w : valuation) (X X' : ZFSet -> ZFSet) (Fg D : ZFSet).
++Context (hX : forall l, nth p1 l ∅ ≡ Fg -> X (AC.fcode 0 l) ≡ X' (AC.fcode 0 (setq p1 D l)))
++  (hXF : forall l, #|l| = #|vdoms PT| -> X' (AC.fcode 1 l) ≡ appN Fg l)
++  (hFb : forall l, #|l| = #|vdoms PT| -> appN Fg l ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1)
++  (hcl : forall A γ1 γ2, In A (map (fun '(_, _, A) => A) (vdoms PT)) -> interp gB w γ1 A ≡ interp gB w γ2 A)
++  (hns : Sort.is_propositional (vsort md) = false)
++  (hFg : forall γ', Fg ≡ lamN (map (fun '(_, _, A) => interp gB w γ' A) (vdoms PT)) (fun l => X' (AC.fcode 1 l))).
++Lemma vfld_sim k γ γ' T : Rk (k - S p1) Fg D 0 γ γ' ->
++Context (g0 : genv) (kn : kername) (p1 : nat) (md : mutual_inductive_body) (b : one_inductive_body)
++  (hb : md.(ind_bodies) = [b]) (hp1 : p1 < md.(ind_npars)) (w : valuation) (X X' : ZFSet -> ZFSet) (Fg D : ZFSet).
++Context (hX : forall l, nth p1 l ∅ ≡ Fg -> X (AC.fcode 0 l) ≡ X' (AC.fcode 0 (setq p1 D l)))
++  (hXF : forall l, #|l| = #|vdoms PT| -> X' (AC.fcode 1 l) ≡ appN Fg l)
++  (hFb : forall l, #|l| = #|vdoms PT| -> appN Fg l ⊂ bbnd (vmd kn p1 md) (subst_instance_valuation (abstract_ind_instance md) w) 1)
++  (hcl : forall A γ1 γ2, In A (map (fun '(_, _, A) => A) (vdoms PT)) -> interp gB w γ1 A ≡ interp gB w γ2 A)
++  (hns : Sort.is_propositional (vsort md) = false)
++  (hFg : forall γ', Fg ≡ lamN (map (fun '(_, _, A) => interp gB w γ' A) (vdoms PT)) (fun l => X' (AC.fcode 1 l))).
++Lemma Rk_move k k' o' γ γ' : k + o = k' + o' -> Rk o Fg D k γ γ' -> Rk o' Fg D k' γ γ'.
++Lemma qass_mapi f T k : qass_tel T = true -> qass_tel (mapi_rec (fun i d => map_decl (f i) d) T k) = true.
++Lemma vctor_zt c : zt (vctor kn p1 md c) = mapi (fun i d => map_decl (vfld kn p1 md (np + i)) d) (zt c).
++Lemma vctor_zidx c : zidx (vctor kn p1 md c) = zidx c.
++Lemma vQTS T : forall i Q Q' γ γ', Rk o Fg D i γ γ' ->
++Lemma mapi_rec_firstn {A B} (f : nat -> A -> B) n l k : firstn n (mapi_rec f l k) = mapi_rec f (firstn n l) k.
++Lemma mapi_rec_skipn {A B} (f : nat -> A -> B) n l k : skipn n (mapi_rec f l k) = mapi_rec f (skipn n l) (n + k).
++Lemma mapi_rec_id {A} (f : nat -> A -> A) l k : (forall i x, k <= i -> f i x = x) -> mapi_rec f l k = l.
++Lemma nth_mapi_rec {A B} (f : nat -> A -> B) l k i d d' : i < #|l| -> nth i (mapi_rec f l k) d' = f (k + i) (nth i l d).
++Lemma setq_len l : #|setq p1 D l| = #|l|.
++Lemma vpushl_lt (l : list ZFSet) γ n : n < #|l| -> pushl l γ n = nth (#|l| - S n) l ∅.
++Lemma Rk_par pv : #|pv| = np -> nth p1 pv ∅ ≡ Fg -> Rk o Fg D 0 (pushl pv junk) (pushl (setq p1 D pv) junk).
++Lemma vidx k γ γ' l : Rk o Fg D k γ γ' -> forallb (fun t => noccur_between (k + o) 1 t) l ->
++Lemma vmd_npars : ind_npars (vmd kn p1 md) = ind_npars md.
++Lemma vmd_shape : exists b' b'', ind_bodies (vmd kn p1 md) = [b'; b''] /\
++Context (Gp Gp' : valuation -> list ZFSet -> SProp)
++Definition vctor_ok (cdecl : constructor_body) : Prop :=
++Lemma vQCT l cdecl : vctor_ok cdecl -> #|l| = np + #|cdecl.(cstr_indices)| -> nth p1 l ∅ ≡ Fg ->
++Lemma union_emp A A' E : A ≡ A' -> (forall x, x ∈ E -> FalseS) -> setUnion A ∅ ≡ setUnion A' (setUnion E ∅).
++Lemma vblock_id l : (forall cdecl, In cdecl b.(ind_ctors) -> vctor_ok cdecl /\ #|l| = np + #|cdecl.(cstr_indices)|) ->

@@ -46,6 +46,37 @@ Definition arities_block (raw : Ast.Env.mutual_inductive_body)
 
 End IndCheck.
 
+(** ** Sort uniformity across the two syntaxes
+
+    Uniformity of a block reads the sorts of its bodies only, so a Template
+    block and a PCUIC block with the same sorts agree on it. *)
+Lemma template_bodies_sorts_uniform (raws : list Ast.Env.one_inductive_body)
+    (bodies : list one_inductive_body) :
+  map ind_sort bodies = map Ast.Env.ind_sort raws ->
+  bodies_sorts_uniform bodies = Ast.Env.bodies_sorts_uniform raws.
+Proof.
+  intros e. unfold bodies_sorts_uniform, Ast.Env.bodies_sorts_uniform.
+  assert (h : forallb ind_body_propositional bodies = forallb Ast.Env.ind_body_propositional raws /\
+    forallb (fun b => negb (ind_body_propositional b)) bodies
+    = forallb (fun b => negb (Ast.Env.ind_body_propositional b)) raws).
+  { revert raws e. induction bodies as [|b bodies ih]; intros [|r raws] e; try discriminate e.
+    - split; reflexivity.
+    - cbn in e. injection e as eb el. destruct (ih _ el) as [h1 h2].
+      cbn [forallb]. rw h1 h2. unfold ind_body_propositional, Ast.Env.ind_body_propositional.
+      rw eb. split; reflexivity. }
+  destruct h as [h1 h2]. rw h1 h2. reflexivity.
+Qed.
+
+Lemma arities_block_sorts_uniform raw params bodies :
+  map ind_sort bodies = map Ast.Env.ind_sort raw.(Ast.Env.ind_bodies) ->
+  Ast.Env.ind_sorts_uniform raw = true ->
+  ind_sorts_uniform (arities_decl (arities_block raw params bodies)) = true.
+Proof.
+  intros e h. rw ind_sorts_uniform_arities_decl.
+  transitivity (Ast.Env.ind_sorts_uniform raw); [|exact h].
+  exact (template_bodies_sorts_uniform _ _ e).
+Qed.
+
 
 
 (** * Naming a block's recursive occurrences

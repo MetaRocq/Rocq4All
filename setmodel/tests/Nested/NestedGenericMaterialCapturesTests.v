@@ -476,15 +476,15 @@ Proof.
    family_observation_view [] v [A;c] a eq_refl).
 Qed.
 Lemma source_branch_observation g v A c value :
- branch_sem g ngp_family_block ngp_family_body 0 [] v [A;c] value ≡
+ branch_sem g ngp_family_block ngp_family_body 0 [] v [A;c] [] value ≡
  [code_observation value].
 Proof.
  exact (unary_observation_branch g ngp_family_block ngp_family_body
-   family_observation_view [] v [A;c] value).
+   family_observation_view [] v [A;c] [] value).
 Qed.
 Definition family_case_sem g v A c (branch : ZFSet -> ZFSet) value :=
  case_sel value [branch (nth 0
-   (branch_sem g ngp_family_block ngp_family_body 0 [] v [A;c] value) ∅)].
+   (branch_sem g ngp_family_block ngp_family_body 0 [] v [A;c] [] value) ∅)].
 Lemma source_case_is_observed g v A c branch value :
  value ∈ ind_sem g ngp_family_block ngp_family_body [] v [A;c] ->
  family_case_sem g v A c branch value ≡ O.observed_case branch value.

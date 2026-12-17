@@ -334,7 +334,7 @@ Definition skel_shape (sh : fix_def_shape) : fix_def_shape :=
      fs_nup := sh.(fs_nup); fs_nidxT := sh.(fs_nidxT);
      fs_fixed := rsc sh.(fs_fixed); fs_tele := rsc sh.(fs_tele); fs_rest := rsc sh.(fs_rest);
      fs_B := sk sh.(fs_B); fs_sB := Sort.type0;
-     fs_pars := map sk sh.(fs_pars); fs_fpars := map sk sh.(fs_fpars); fs_u := sh.(fs_u);
+     fs_pars := map sk sh.(fs_pars); fs_idxs := map sk sh.(fs_idxs); fs_fpars := map sk sh.(fs_fpars); fs_u := sh.(fs_u);
      fs_core := sk sh.(fs_core); fs_score := Sort.type0;
      fs_ci := sh.(fs_ci); fs_p := skel_predicate sh.(fs_p);
      fs_brs := map skel_branch sh.(fs_brs) |}.
@@ -383,6 +383,7 @@ Proof.
   intros [= <-]. rw /skel_shape /=. f_equal. f_equal.
   - rw rsc_skipn //.
   - rw firstn_map !map_map. apply map_ext => x. symmetry. apply skel_lift.
+  - rw -map_skipn !map_map. apply map_ext => x. symmetry. apply skel_lift.
 Qed.
 
 (** ** The values of the run on the skeleton *)
@@ -1244,7 +1245,7 @@ Lemma def_obligations_skel kn mdecl nfix shapes sh obs :
   def_obligations kn mdecl nfix shapes sh = Some obs ->
   exists obs', def_obligations kn (guard_block_skeleton mdecl) nfix (map skel_shape shapes) (skel_shape sh) = Some obs'.
 Proof.
-  rw /def_obligations. cbn [skel_shape fs_ind fs_p fs_brs fs_rest fs_tele fs_pars fs_u fs_nidxT fs_score fs_core].
+  rw /def_obligations. cbn [skel_shape fs_ind fs_p fs_brs fs_rest fs_tele fs_pars fs_idxs fs_u fs_nidxT fs_score fs_core].
   change (ind_bodies (guard_block_skeleton mdecl)) with (map guard_inductive_skeleton (ind_bodies mdecl)).
   rw nth_error_map. destruct nth_error as [idecl|]; cbn [obind option_map]; [|discriminate].
   rw wf_predicateb_skel wf_branchesb_skel. change (ind_kelim (guard_inductive_skeleton idecl)) with (ind_kelim idecl).
@@ -1265,6 +1266,8 @@ Proof.
   destruct ((pars' == fs_pars sh) && _ && _ && _) eqn:hc; [|discriminate].
   move/andP: hc => [/andP [/andP [hpe hue] hce] _].
   rw (eqb_eq _ _ hpe) eqb_refl hue hce eqb_refl /=.
+  destruct (inds' == fs_idxs sh) eqn:hie in h; [|discriminate].
+  rw (eqb_eq _ _ hie) eqb_refl /=.
   rw combine_map. eapply map_option_out_mapi_ex; [|exact h].
   intros i [cdecl br] y hy.
   have epars := eqb_eq _ _ hpe.

@@ -183,9 +183,9 @@ Proof.
  exact (transpS (fun X => xs ∈ X) (sym (completed_list_equivalence wellformed source_declared)) member).
 Qed.
 Lemma realized_list_node_beta xs :
- g.(g_branch) (mkInd nm_target 0) 0 [] v [] (realized_list_node xs) ≡ [xs].
+ g.(g_branch) (mkInd nm_target 0) 0 [] v [] [] (realized_list_node xs) ≡ [xs].
 Proof.
- destruct (em_branch Σ modeled (mkInd nm_target 0) 0 (finite_target nm_target nft_list_families) main_body [] v []
+ destruct (em_branch Σ modeled (mkInd nm_target 0) 0 (finite_target nm_target nft_list_families) main_body [] v [] []
    (realized_list_node xs) (conj declared eq_refl)) as [branch].
  refine (trans branch _). change ([dnth 0 (psnd (realized_list_node xs))] ≡ [xs]).
  refine (trans (fequal (fun value => [dnth 0 (psnd value)]) (realized_list_node_code xs)) _).
@@ -211,12 +211,12 @@ Proof.
  exact (trans source (sym copy)).
 Qed.
 Lemma completed_list_branch_coherence k value :
- g.(g_branch) npo_ind k [] v [completed_list_tree] value ≡
- g.(g_branch) (mkInd nm_target 1) k [] v [] value.
+ g.(g_branch) npo_ind k [] v [completed_list_tree] [] value ≡
+ g.(g_branch) (mkInd nm_target 1) k [] v [] [] value.
 Proof.
- destruct (em_branch Σ modeled npo_ind k npo_block npo_body [] v [completed_list_tree] value
+ destruct (em_branch Σ modeled npo_ind k npo_block npo_body [] v [completed_list_tree] [] value
    (conj source_declared eq_refl)) as [source].
- destruct (em_branch Σ modeled (mkInd nm_target 1) k (finite_target nm_target nft_list_families) copy_body [] v [] value
+ destruct (em_branch Σ modeled (mkInd nm_target 1) k (finite_target nm_target nft_list_families) copy_body [] v [] [] value
    (conj declared eq_refl)) as [copy].
  refine (trans source (trans _ (sym copy))).
  destruct k as [|[|k]]; [reflexivity|reflexivity|].

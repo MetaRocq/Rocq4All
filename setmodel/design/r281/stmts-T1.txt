@@ -1,0 +1,27 @@
++Definition lamv (lam : term -> option term) (a : term) : option term :=
+-Fixpoint dpig (lev : sort -> bool) (blk free : term -> bool) (D a : term) : bool :=
++Fixpoint dpig (lam : term -> option term) (lev : sort -> bool) (blk free : term -> bool) (D a : term) : bool :=
+-Lemma dpig_sound g w n (lev : sort -> bool) (blk free : term -> bool)
++Lemma lamv_sound g w (lam : term -> option term)
++Lemma dpig_sound g w n (lam : term -> option term) (lev : sort -> bool) (blk free : term -> bool)
++Lemma dbodyk_guard_ab (ab : term -> term -> bool) g γ (hab : forall D a, ab D a -> interp g w γ a ∈ interp g w γ D) :
++Definition largb (D a : term) : bool :=
++Definition lam1 (t : term) : option (kername * term) :=
++Definition islam (t : term) : bool := match unupa t with tLambda _ _ _ _ _ _ => true | _ => false end.
++Fixpoint lamw (c : kername) (t : term) (l : global_declarations) : option term :=
++Definition lamify (t : term) : option term :=
++Fixpoint lstrip (m : nat) (t : term) : option (list lbind * term) :=
++Definition lstep (t : term) : option term :=
++Lemma delta_headk w X γ t c u stk cb b : dstk t [] = Some (c, u, stk) -> cdf c = Some cb -> cokb cb u ->
++Lemma largb_sound w (hw : G w) X γ D a : AC.TSp (lvl w s0) X -> largb D a ->
++Lemma lam1_sem w (hw : G w) X γ t c t' : AC.TSp (lvl w s0) X -> lam1 t = Some (c, t') ->
++Lemma lamw_sem w (hw : G w) X γ (hX : AC.TSp (lvl w s0) X) :
++Lemma lamify_sem w (hw : G w) X γ t t' : AC.TSp (lvl w s0) X -> lamify t = Some t' ->
++Lemma lstrip_sem w (hw : G w) X (hX : AC.TSp (lvl w s0) X) : forall m t bs b, lstrip m t = Some (bs, b) ->
+-Lemma delta_headk w X γ t c u stk cb b : dstk t [] = Some (c, u, stk) -> cdf c = Some cb -> cokb cb u ->
++Lemma lstep_eq w (hw : G w) X γ t t' : AC.TSp (lvl w s0) X -> lstep t = Some t' ->
+# Section-variable arity changes (statement text unchanged):
+#  dargb, deltab, dstep, nstep, stepP, field_okb (and everything above them)
+#  now also take the section variable [cwalk] (used by lamify);
+#  darg_transp now also takes the section hypothesis [hcb] (delta_headk
+#  moved before it).  Call sites in ModelTupleField updated mechanically.

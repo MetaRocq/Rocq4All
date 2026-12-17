@@ -46,6 +46,10 @@ Extraction Inline PrimArray.array.
 Extract Inductive bytestring.String.t => "Byte_string.t"
   [ "Byte_string.empty" "Byte_string.cons" ] "Byte_string.case".
 Extract Constant bytestring.String.append => "Byte_string.append".
+(** LNReplayInstances.slice_prefix_exact proves the relative-offset loop
+    for slices. The compact representation supplies lengths and byte access. *)
+Extract Constant bytestring.String.prefix =>
+  "(fun a b -> Byte_string.prefix Ln_replay_policy.slice_prefix a b)".
 Extract Constant bytestring.String.eqb => "Byte_string.eqb".
 Extract Constant bytestring.String.compare =>
   "(fun a b -> match Byte_string.compare a b with 0 -> Eq | n -> if n < 0 then Lt else Gt)".
@@ -185,9 +189,9 @@ Fixpoint template_first_replay worker seal observe
       (template_first_replay worker seal observe rest)
   end.
 
-Definition template_first_check source sprop (raw : Ast.Env.global_env) (carry : bool) observe :=
+Definition template_first_check_with_guard (checker : TemplateGuardChecker) sprop (raw : Ast.Env.global_env) (carry : bool) observe :=
   if PCUICEnvUniverses.on_global_univs_dec raw.(Ast.Env.universes) then
-  let guard := @template_recursive_guard (executable_guard_for source) in
+  let guard := @template_recursive_guard checker in
   let check_ind := ln_nested_inductive sprop guard template_uniform_positivity_check in
   let worker := ln_declaration sprop (direct_completed_guard guard) check_ind
     raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) in
@@ -196,6 +200,9 @@ Definition template_first_check source sprop (raw : Ast.Env.global_env) (carry :
     {| batch_checked := nil;
        batch_index := if carry then Some DeclarationIndexExtract.checked_prefix_empty else None |}
   else p_ret None.
+
+Definition template_first_check :=
+  template_first_check_with_guard executable_template_guard.
 
 Lemma template_first_replay_accepts sprop guard check_ind u retro seal observe
     (observes : forall kn ds p, observe kn ds p = p) todo prefix raws checked :
@@ -221,14 +228,14 @@ Qed.
 
 (** Replay of an already translated export has the sealed kernel's
     acceptance semantics, including the final universe/retroknowledge view. *)
-Theorem template_first_check_accepts source sprop raw carry observe checked :
+Theorem template_first_check_with_guard_accepts (checker : TemplateGuardChecker) sprop raw carry observe checked :
   (forall kn ds p, observe kn ds p = p) ->
-  template_first_check source sprop raw carry observe ↦ Some checked ->
-  @run_template_ln_sealed_kernel_environment (executable_guard_for source) sprop raw ↦
+  template_first_check_with_guard checker sprop raw carry observe ↦ Some checked ->
+  @run_template_ln_sealed_kernel_environment checker sprop raw ↦
     Some (direct_prefix raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) checked).
 Proof.
   intros observes.
-  unfold template_first_check, run_template_ln_sealed_kernel_environment,
+  unfold template_first_check_with_guard, run_template_ln_sealed_kernel_environment,
     ln_nested_sealed_environment, ln_direct_sealed_environment.
   destruct PCUICEnvUniverses.on_global_univs_dec; intro run.
   2: now apply hasdef_ret_inv in run.
@@ -241,20 +248,39 @@ Proof.
   unfold direct_bind. eapply hasdef_bind; [exact exact_run|apply hasdef_ret].
 Qed.
 
-Theorem template_first_check_sound {gc : GuardChecker} source
+Theorem template_first_check_with_guard_sound (checker : TemplateGuardChecker) {gc : GuardChecker}
     (gbs : forall cf, @GuardBodyStable cf gc) sprop
-    (certificate : @direct_kernel_environment_certificate gc (executable_guard_for source) sprop)
+    (certificate : @direct_kernel_environment_certificate gc checker sprop)
     raw carry observe checked :
   (forall kn ds p, observe kn ds p = p) ->
-  template_first_check source sprop raw carry observe ↦ Some checked ->
+  template_first_check_with_guard checker sprop raw carry observe ↦ Some checked ->
   kernel_checked (direct_prefix raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) checked).
 Proof.
   intros observes run.
-  destruct (run_template_ln_sealed_kernel_environment_sound (tgc := executable_guard_for source)
+  destruct (run_template_ln_sealed_kernel_environment_sound (tgc := checker)
     gbs sprop raw certificate _
-    (template_first_check_accepts source sprop raw carry observe checked observes run))
+    (template_first_check_with_guard_accepts checker sprop raw carry observe checked observes run))
     as [[cf [Σ [valid [translated]]]]].
   apply sq. exists cf, Σ. exact (valid, translated).
+Qed.
+
+Theorem template_first_check_accepts sprop raw carry observe checked :
+  (forall kn ds p, observe kn ds p = p) ->
+  template_first_check sprop raw carry observe ↦ Some checked ->
+  @run_template_ln_sealed_kernel_environment executable_template_guard sprop raw ↦
+    Some (direct_prefix raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) checked).
+Proof. exact (template_first_check_with_guard_accepts executable_template_guard sprop raw carry observe checked). Qed.
+
+Theorem template_first_check_sound {gc : GuardChecker}
+    (gbs : forall cf, @GuardBodyStable cf gc) sprop
+    (certificate : @direct_kernel_environment_certificate gc executable_template_guard sprop)
+    raw carry observe checked :
+  (forall kn ds p, observe kn ds p = p) ->
+  template_first_check sprop raw carry observe ↦ Some checked ->
+  kernel_checked (direct_prefix raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) checked).
+Proof.
+  exact (template_first_check_with_guard_sound executable_template_guard gbs sprop
+    certificate raw carry observe checked).
 Qed.
 
 Theorem incremental_ln_verdict_reference {tgc : TemplateGuardChecker} sprop s :

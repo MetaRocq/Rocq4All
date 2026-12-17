@@ -1,0 +1,42 @@
+Run 290 T0: where the 1161 s of `env_chk φ tyenv` (run 289) go. [m] = measured here.
+
+Cause (from the code): under vm_compute (call-by-value) `||` and `&&` are strict.
+- reg_allA tested `reg_okb … || alt …`: the alternative `valtC φ` was evaluated at EVERY
+  position (block, p1) of the environment, also where reg_okb succeeds.
+- valtb was an `&&` chain: on every single-body block it evaluated vregck,
+  `vblock_okb md` AND `vblock_okb (vmd kn p1 md)` at every p1, whatever the cheap tests said.
+- vregck was an `&&` chain too.
+
+[m] P0 (P0.v.txt/P0.out): registration without the alternative, positions where reg_okb fails
+  (single-body blocks only): 74.5 s (first eval, includes code compilation). The failing
+  positions of blocks with an occurrence (`block_noocc = false`) are those that reach vregck
+  once valtb is lazy: typing p1 0,1; literal_self_view 0; convSpec0 0..4; Forall3 0..3; All3 0..2;
+  conv_ctx_inst 1; All 0; All_def_body_c 1,2; All_def_type_c 1; All2i 0,1,3; All2 0,1;
+  Forall2 0..2; ctx_inst 1; InA 0..2; InT 0; le 0.
+[m] P1 (P1.v.txt/P1.out): vregck (each line includes the ~29 s registration of the tail, base line)
+  base convSpec0 tail 41.7 s (first eval) / typing tail 30.1 s;
+  vregck convSpec0 p1=0 29.1 false, 1 29.1 false, 2 32.3 TRUE, 3 28.1 false, 4 28.9 false
+  -> vregck costs <= ~3 s and passes only at convSpec0 p1 = 2.
+[m] P3 (lazy copy of reg_allA/valtb in the probe, base .vo): env_chk = (true,true,29), 640 s.
+
+== T2a: field dedup (run 290 commit 3) ==
+P6 [m]: per-field tfield_okb over the 114 virtual fields of vmd kn 2 convSpec0: sum 471 s, all true; quantized 6.7/14-16/28.5 s.
+convSpec0 md: 650 fields, 308 distinct; vmd: 114 virtual fields, 105 distinct (P14).
+env_chk [m]: 626.1 s -> 509.1 s (-19%), same value (P4-tdedup.out; output identical to P4.out apart from timing).
+
+== T2b (clos_up) ==
+[m] doubling upset (temporary experiment, reverted) added +2..+6.6 s per slow field -> upset recomputation
+    (17 filter passes over 4809 constraints, 0.37 s per call, at every upleb) is a main per-field cost.
+[m] clos_up adds the u0 <= l constraints of upset once per block sort: env_chk 509.1 s -> 360.1 s, same value.
+
+== after T2b (P22/P23, design notes) ==
+[m] P22: env_chk variants: no alt/no nested 44 s (incl. VM compile); +nested_okgb 73.6 s; alt computing only
+    the closures 61.3 s; alt up to vregck 34.6 s -> the eager closures at every alt call cost ~17-27 s.
+[m] P23 (convSpec0, p1=2, φ = clos_up (clos_cs ..)), base ~31 s: vblock md 19 s net, vblock vmd 221 s net,
+    the 114 virtual fields alone 253 s net (~2 s/field), the 308 distinct md fields 19 s net.
+== T1b (lazy closure) ==
+[m] env_chk 360.1 s -> 329.7 s, same value.
+== T2c (clos_der) ==
+[m] P24 (convSpec0 p1=2): with the 162 derived constraints instead of the 4840 of clos_up (clos_cs ..),
+    vblock vmd 221 s -> ~14 s net, vblock md 19 s -> ~3.5 s net, both still true.
+[m] env_chk 329.7 s -> 107.0 s, same value.

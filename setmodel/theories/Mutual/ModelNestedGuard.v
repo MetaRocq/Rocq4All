@@ -486,7 +486,7 @@ Definition inspect (P : AC.fam) j a x : SProp :=
 Definition case_scope (ρ : (fnode -> ZFSet) -> nat -> ZFSet) ci (p : predicate term)
     k (br : branch term) x rec :=
   ctx_env #|br.(bcontext)| (g.(g_branch) ci.(ci_ind) k p.(puinst) v
-    (map (interp g v (ρ rec)) p.(pparams)) x) (ρ rec).
+    (map (interp g v (ρ rec)) p.(pparams)) (map (interp g v (ρ rec)) p.(pindices)) x) (ρ rec).
 
 Lemma inspect_case P j a x D ρ ci (p : predicate term) c brs C :
   inspect P j a x ->
@@ -647,7 +647,7 @@ Proof.
   refine (fix_sol_of_nodes g v γ mfix m inner hrel hstrip hok hbody V _ _ _).
   - intros t ht. exact (answer_eq conclusion step _ (fstS (solved_all t ht))).
   - intros t ht. exact (eval_typed conclusion step _ _ (fstS (solved_all t ht))).
-  - intros F eq t ht. exact (sndS (solved_all t ht) F eq).
+  - intros F _ eq t ht. exact (sndS (solved_all t ht) F eq).
 Qed.
 (** A proof-valued recursive block only needs the empty set to inhabit
     each conclusion. No proof objects are distinguished by a case split. *)

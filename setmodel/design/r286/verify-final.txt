@@ -1,0 +1,14 @@
+== final Wed Dec 16 06:48:15 UTC 2026 load: 72.02 49.67 23.08
+make -j8: 0
+make -q real-all: 0
+make tests: 0
+coverage:
+unregistered source: setmodel/tests-long/R286T1c.v
+unregistered source: setmodel/tests-long/R286T1d.v
+PA10: identical
+PANI: identical
+core files checked: 18  with Mutual/Nested deps: 0
+mutual files checked: 54  with Instance/Nested deps: 0
+nested top-level files checked: 75  pipeline files: 218  top-level files with Pipeline deps: 0
+load end: 66.85 61.22 34.96
+Root Consistency Check+PA: identical (1878 lines)

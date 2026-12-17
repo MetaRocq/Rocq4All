@@ -5,6 +5,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping
   PCUICSigmaCalculus PCUICContextSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+From MetaRocq.PCUIC Require Import PCUICIndexedSingleton.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelTelescope.
 
 (** * Inductive types in the model
@@ -174,13 +175,380 @@ Definition ctor_sem mdecl idecl (k : nat) (u : Instance.t) (v : valuation) (args
 Definition branch_bs (idecl : one_inductive_body) (m : nat) (cv : ZFSet) : list ZFSet :=
   if Sort.is_propositional idecl.(ind_sort) then repeat ∅ m else dec m (psnd cv).
 
+(** The value of a field of a strict proposition, read from the index
+    values [iv] of the type: the index value at the position of the result
+    index that is this field ([constructor_index_position], the kernel's
+    [constructor_indices_cover]) for a field with a relevant binder, and [∅]
+    for a proof.  [k] is the position of the declaration in [cstr_args]. *)
+Definition idx_field (idx : list term) (iv : list ZFSet) (k : nat) (d : context_decl) : ZFSet :=
+  match d.(decl_name).(binder_relevance), constructor_index_position k idx with
+  | Relevant, Some j => nth j iv ∅
+  | _, _ => ∅
+  end.
+
+(** For a telescope, outermost first: one value for each assumption. *)
+Fixpoint idx_fields_tel (idx : list term) (iv : list ZFSet) (T : list context_decl) : list ZFSet :=
+  match T with
+  | [] => []
+  | d :: T =>
+    match d.(decl_body) with
+    | Some _ => idx_fields_tel idx iv T
+    | None => idx_field idx iv #|T| d :: idx_fields_tel idx iv T
+    end
+  end.
+
+Definition idx_fields (cdecl : constructor_body) (iv : list ZFSet) : list ZFSet :=
+  idx_fields_tel cdecl.(cstr_indices) iv (ctel cdecl).
+
+Lemma idx_fields_tel_length idx iv T : #|idx_fields_tel idx iv T| = context_assumptions T.
+Proof.
+  induction T as [|d T IH]; cbn; [reflexivity|].
+  destruct (decl_body d); cbn; [exact IH|now rw IH].
+Qed.
+
+Lemma idx_fields_tel_ext idx iv T T' :
+  map decl_body T = map decl_body T' -> map decl_name T = map decl_name T' ->
+  idx_fields_tel idx iv T = idx_fields_tel idx iv T'.
+Proof.
+  revert T'. induction T as [|d T IH]; intros [|d' T'] hb hn; try discriminate; [reflexivity|].
+  cbn in hb, hn. injection hb as hb1 hb2. injection hn as hn1 hn2.
+  have el : #|T| = #|T'| by (rewrite -(length_map decl_body T) hb2 length_map; reflexivity).
+  cbn. rewrite -hb1 (IH T' hb2 hn2). unfold idx_field. rewrite hn1 el. reflexivity.
+Qed.
+
+Lemma branch_fields_ext idecl idecl' cdecl cdecl' iv cv :
+  idecl'.(ind_sort) = idecl.(ind_sort) ->
+  cdecl'.(cstr_indices) = cdecl.(cstr_indices) ->
+  map decl_body cdecl'.(cstr_args) = map decl_body cdecl.(cstr_args) ->
+  map decl_name cdecl'.(cstr_args) = map decl_name cdecl.(cstr_args) ->
+  context_assumptions cdecl'.(cstr_args) = context_assumptions cdecl.(cstr_args) ->
+  (if Sort.is_propositional idecl'.(ind_sort)
+   then (if Sort.is_sprop idecl'.(ind_sort) then idx_fields cdecl' iv
+         else repeat ∅ (context_assumptions cdecl'.(cstr_args)))
+   else branch_bs idecl' (context_assumptions cdecl'.(cstr_args)) cv) =
+  (if Sort.is_propositional idecl.(ind_sort)
+   then (if Sort.is_sprop idecl.(ind_sort) then idx_fields cdecl iv
+         else repeat ∅ (context_assumptions cdecl.(cstr_args)))
+   else branch_bs idecl (context_assumptions cdecl.(cstr_args)) cv).
+Proof.
+  intros es ei eb en ea. unfold branch_bs, idx_fields, ctel. rewrite es ei ea.
+  rewrite (idx_fields_tel_ext _ iv (List.rev (cstr_args cdecl')) (List.rev (cstr_args cdecl))).
+  - rewrite !map_rev. now f_equal.
+  - rewrite !map_rev. now f_equal.
+  - reflexivity.
+Qed.
+
+Lemma idx_fields_length cdecl iv : #|idx_fields cdecl iv| = context_assumptions cdecl.(cstr_args).
+Proof. unfold idx_fields, ctel. now rw idx_fields_tel_length context_assumptions_rev. Qed.
+
+Lemma idx_fields_tel_noidx iv T : idx_fields_tel [] iv T = repeat ∅ (context_assumptions T).
+Proof.
+  induction T as [|d T IH]; cbn; [reflexivity|].
+  destruct (decl_body d); cbn; [exact IH|].
+  rw IH. unfold idx_field. cbn. destruct (binder_relevance (decl_name d)); reflexivity.
+Qed.
+
+Lemma all_in_repeat_empty n : all_in (fun x => x ≡ ∅) (repeat ∅ n).
+Proof. induction n; cbn; [exact ttS|split; [reflexivity|exact IHn]]. Qed.
+
+Lemma idx_fields_tel_proofs idx iv T :
+  forallb (fun d => match d.(decl_body) with
+     | Some _ => true
+     | None => match d.(decl_name).(binder_relevance) with
+       | Irrelevant => true | Relevant => false end
+     end) T = true ->
+  idx_fields_tel idx iv T = repeat ∅ (context_assumptions T).
+Proof.
+  induction T as [|d T IH]; cbn; [reflexivity|].
+  intros h. apply andb_true_iff in h. destruct h as [h1 h2].
+  destruct (decl_body d); cbn; [exact (IH h2)|].
+  rw (IH h2). unfold idx_field. destruct (binder_relevance (decl_name d)); [discriminate|reflexivity].
+Qed.
+
+(** When every field is a proof, the fields are all [∅]. *)
+Lemma idx_fields_proofs cdecl iv :
+  constructor_fields_are_proofs cdecl = true ->
+  idx_fields cdecl iv = repeat ∅ (context_assumptions cdecl.(cstr_args)).
+Proof.
+  intros h. unfold idx_fields, ctel. rw idx_fields_tel_proofs.
+  - unfold constructor_fields_are_proofs in h. now rw forallb_rev.
+  - now rw context_assumptions_rev.
+Qed.
+
+(** The fields of the constructor of a proposition, given the index values
+    of its type: read from the indices for a strict proposition
+    ([Sort.sSProp]), all [∅] for [Prop]. *)
+Definition prop_fields (idecl : one_inductive_body) (cdecl : constructor_body) (iv : list ZFSet)
+  : list ZFSet :=
+  if Sort.is_sprop idecl.(ind_sort) then idx_fields cdecl iv
+  else repeat ∅ (context_assumptions cdecl.(cstr_args)).
+
+Lemma prop_fields_length idecl cdecl iv :
+  #|prop_fields idecl cdecl iv| = context_assumptions cdecl.(cstr_args).
+Proof.
+  unfold prop_fields. destruct Sort.is_sprop; [apply idx_fields_length|apply repeat_length].
+Qed.
+
+Lemma prop_fields_proofs idecl cdecl iv :
+  constructor_fields_are_proofs cdecl = true ->
+  prop_fields idecl cdecl iv = repeat ∅ (context_assumptions cdecl.(cstr_args)).
+Proof.
+  intros h. unfold prop_fields. destruct Sort.is_sprop; [now apply idx_fields_proofs|reflexivity].
+Qed.
+
+(** The values of the fields a branch binds, given the index values [iv] of
+    the scrutinee's type and the scrutinee [cv]. *)
+Lemma prop_fields_ext idecl idecl' cdecl cdecl' iv :
+  idecl'.(ind_sort) = idecl.(ind_sort) ->
+  cdecl'.(cstr_indices) = cdecl.(cstr_indices) ->
+  map decl_body cdecl'.(cstr_args) = map decl_body cdecl.(cstr_args) ->
+  map decl_name cdecl'.(cstr_args) = map decl_name cdecl.(cstr_args) ->
+  context_assumptions cdecl'.(cstr_args) = context_assumptions cdecl.(cstr_args) ->
+  prop_fields idecl' cdecl' iv = prop_fields idecl cdecl iv.
+Proof.
+  intros es ei eb en ea. unfold prop_fields, idx_fields, ctel. rewrite es ei ea.
+  rewrite (idx_fields_tel_ext _ iv (List.rev (cstr_args cdecl')) (List.rev (cstr_args cdecl))).
+  - rewrite !map_rev. now f_equal.
+  - rewrite !map_rev. now f_equal.
+  - reflexivity.
+Qed.
+
+Lemma prop_fields_nonsprop_len idecl cdecl iv bs :
+  Sort.is_sprop idecl.(ind_sort) = false -> bs ≡ prop_fields idecl cdecl iv -> bs ≡ repeat ∅ #|bs|.
+Proof.
+  intros e h. refine (transpS (fun l => l ≡ repeat ∅ #|l|) (sym h) _).
+  unfold prop_fields. rw e repeat_length. reflexivity.
+Qed.
+
+Lemma prop_fields_noidx idecl cdecl iv : cdecl.(cstr_indices) = [] ->
+  prop_fields idecl cdecl iv = repeat ∅ (context_assumptions cdecl.(cstr_args)).
+Proof.
+  intros e. unfold prop_fields, idx_fields. rw e idx_fields_tel_noidx.
+  unfold ctel. rw context_assumptions_rev. now destruct Sort.is_sprop.
+Qed.
+
+Definition branch_fields (idecl : one_inductive_body) (cdecl : constructor_body)
+    (iv : list ZFSet) (cv : ZFSet) : list ZFSet :=
+  if Sort.is_propositional idecl.(ind_sort) then prop_fields idecl cdecl iv
+  else branch_bs idecl (context_assumptions cdecl.(cstr_args)) cv.
+
+Lemma branch_fields_rel idecl cdecl iv cv :
+  Sort.is_propositional idecl.(ind_sort) = false ->
+  branch_fields idecl cdecl iv cv = branch_bs idecl (context_assumptions cdecl.(cstr_args)) cv.
+Proof. intros h. unfold branch_fields. now rw h. Qed.
+
+Lemma branch_fields_prop idecl cdecl iv cv :
+  Sort.is_propositional idecl.(ind_sort) = true ->
+  branch_fields idecl cdecl iv cv = prop_fields idecl cdecl iv.
+Proof. intros h. unfold branch_fields. now rw h. Qed.
+
+(** With proofs only, as before the index values were read. *)
+(** For [Prop], and for a strict proposition whose fields are proofs, the
+    fields do not depend on the index values. *)
+Lemma prop_fields_sproofs idecl cdecl iv :
+  (Sort.is_sprop idecl.(ind_sort) -> constructor_fields_are_proofs cdecl = true) ->
+  prop_fields idecl cdecl iv = repeat ∅ (context_assumptions cdecl.(cstr_args)).
+Proof.
+  intros h. unfold prop_fields. destruct Sort.is_sprop; [|reflexivity].
+  now apply idx_fields_proofs, h.
+Qed.
+
+Lemma branch_fields_proofs idecl cdecl iv cv :
+  (Sort.is_propositional idecl.(ind_sort) = true -> constructor_fields_are_proofs cdecl = true) ->
+  branch_fields idecl cdecl iv cv = branch_bs idecl (context_assumptions cdecl.(cstr_args)) cv.
+Proof.
+  intros h. unfold branch_fields, branch_bs.
+  destruct (Sort.is_propositional (ind_sort idecl)); [|reflexivity].
+  now apply prop_fields_proofs, h.
+Qed.
+
+(** ** The fields are determined by the indices
+
+    [env_fields T E] reads the values of the assumptions of the telescope
+    [T] back from the environment [E] it produced. *)
+Fixpoint env_fields (T : list context_decl) (E : nat -> ZFSet) : list ZFSet :=
+  match T with
+  | [] => []
+  | d :: T =>
+    match d.(decl_body) with
+    | Some _ => env_fields T E
+    | None => E #|T| :: env_fields T E
+    end
+  end.
+
+Lemma env_fields_ext T E E' : (forall i, E i ≡ E' i) -> env_fields T E ≡ env_fields T E'.
+Proof.
+  intros e. induction T as [|d T IH]; cbn; [reflexivity|].
+  destruct (decl_body d); [exact IH|].
+  exact (fequal2 (fun x y => x :: y) (e _) IH).
+Qed.
+
+Lemma env_fields_tenv v T : forall γ bs, #|bs| = context_assumptions T ->
+  env_fields T (tenv g v T γ bs) ≡ bs.
+Proof.
+  induction T as [|d T IH]; intros γ bs hl.
+  - destruct bs; [reflexivity|discriminate].
+  - destruct d as [na [b|] ty]; cbn in *; [exact (IH _ _ hl)|].
+    destruct bs as [|b bs]; [discriminate|].
+    have hl' : #|bs| = context_assumptions T by (simpl in hl; lia).
+    cbn. refine (fequal2 (fun x y => x :: y) _ (IH _ _ hl')).
+    pose proof (tenv_shift g v T (scons b γ) bs 0) as h. rw Nat.add_0_r in h. exact h.
+Qed.
+
+Lemma idx_fields_tel_env idx iv T E :
+  (forall k d, nth_error (List.rev T) k = Some d -> d.(decl_body) = None ->
+     idx_field idx iv k d ≡ E k) ->
+  idx_fields_tel idx iv T ≡ env_fields T E.
+Proof.
+  induction T as [|d T IH]; cbn; intros h; [reflexivity|].
+  assert (hT : forall k d0, nth_error (List.rev T) k = Some d0 -> d0.(decl_body) = None ->
+     idx_field idx iv k d0 ≡ E k).
+  { intros k d0 hk. apply h. rw nth_error_app1; [|exact hk].
+    apply nth_error_Some_length in hk. exact hk. }
+  destruct (decl_body d) eqn:hb; [exact (IH hT)|].
+  refine (fequal2 (fun x y => x :: y) _ (IH hT)).
+  apply h; [|exact hb]. rw nth_error_app2; autorewrite with len; rw ?Nat.sub_diag; try lia; reflexivity.
+Qed.
+
+Lemma all_in_env_fields (P : ZFSet -> SProp) T E :
+  all_in P (env_fields T E) ->
+  forall k d, nth_error (List.rev T) k = Some d -> d.(decl_body) = None -> P (E k).
+Proof.
+  induction T as [|d T IH]; cbn; intros h k d0 hk hb; [destruct k; discriminate|].
+  destruct (Nat.ltb_spec k #|List.rev T|) as [hlt|hge].
+  - rw nth_error_app1 in hk; [exact hlt|].
+    destruct (decl_body d); [exact (IH h _ _ hk hb)|exact (IH (sndS h) _ _ hk hb)].
+  - rw nth_error_app2 in hk; [exact hge|].
+    destruct (k - #|List.rev T|) as [|n] eqn:e; [|destruct n; discriminate].
+    cbn in hk. injection hk as ->. rw hb in h. autorewrite with len in hge, e.
+    replace k with #|T| by lia. exact (fstS h).
+Qed.
+
+Lemma interp_up_rel v E k t : up_rel k t -> interp g v E t = E k.
+Proof. induction 1; cbn; [reflexivity|assumption|assumption]. Qed.
+
+(** A field with a relevant binder that an index supplies is the value of
+    that index. *)
+Lemma idx_field_fit v mdecl cdecl pv bs iv k d :
+  cindices v mdecl cdecl pv bs ≡ iv ->
+  d.(decl_name).(binder_relevance) = Relevant ->
+  forall j, constructor_index_position k cdecl.(cstr_indices) = Some j ->
+  idx_field cdecl.(cstr_indices) iv k d ≡ tenv g v (ctel cdecl) (penv v mdecl pv) bs k.
+Proof.
+  intros hi hr j hj. unfold idx_field. rw hr hj.
+  destruct (constructor_index_position_sound _ _ _ hj) as [t [ht hu]].
+  refine (transpS (fun l => nth j l ∅ ≡ _) hi _). unfold cindices.
+  rw (nth_indep _ ∅ (interp g v (tenv g v (ctel cdecl) (penv v mdecl pv) bs) (tRel 0))).
+  { rw length_map. now apply nth_error_Some_length in ht. }
+  rw map_nth (nth_error_nth _ _ _ ht). rw (interp_up_rel _ _ _ _ hu). reflexivity.
+Qed.
+
+(** The determination of the fields: every field that is not supplied by
+    an index being [∅], the fields are those read from the indices. *)
+Lemma idx_fields_det v mdecl cdecl pv bs iv :
+  #|bs| = context_assumptions cdecl.(cstr_args) ->
+  cindices v mdecl cdecl pv bs ≡ iv ->
+  (forall k d, nth_error cdecl.(cstr_args) k = Some d -> d.(decl_body) = None ->
+     match d.(decl_name).(binder_relevance), constructor_index_position k cdecl.(cstr_indices) with
+     | Relevant, Some _ => TrueS
+     | _, _ => tenv g v (ctel cdecl) (penv v mdecl pv) bs k ≡ ∅
+     end) ->
+  bs ≡ idx_fields cdecl iv.
+Proof.
+  intros hl hi h.
+  refine (trans (sym (env_fields_tenv v (ctel cdecl) (penv v mdecl pv) bs _)) _).
+  { unfold ctel. now rw context_assumptions_rev. }
+  apply sym. unfold idx_fields. apply idx_fields_tel_env. intros k d hk hb.
+  unfold ctel in hk. rw rev_involutive in hk. specialize (h k d hk hb).
+  destruct (binder_relevance (decl_name d)) eqn:hr.
+  - destruct (constructor_index_position k (cstr_indices cdecl)) as [j|] eqn:hj.
+    + exact (idx_field_fit v mdecl cdecl pv bs iv k d hi hr j hj).
+    + unfold idx_field. rw hr hj. exact (sym h).
+  - unfold idx_field. rw hr. exact (sym h).
+Qed.
+
+(** In particular when the fields are all [∅]. *)
+Lemma prop_fields_empty v mdecl idecl cdecl pv bs iv :
+  #|bs| = context_assumptions cdecl.(cstr_args) ->
+  cindices v mdecl cdecl pv bs ≡ iv ->
+  all_in (fun x => x ≡ ∅) bs ->
+  bs ≡ prop_fields idecl cdecl iv.
+Proof.
+  intros hl hi ha. unfold prop_fields. destruct Sort.is_sprop.
+  - apply (idx_fields_det v mdecl cdecl pv bs iv hl hi). intros k d hk hb.
+    assert (he : tenv g v (ctel cdecl) (penv v mdecl pv) bs k ≡ ∅).
+    { refine (all_in_env_fields (fun x => x ≡ ∅) (ctel cdecl) _ _ k d _ hb).
+      - refine (transpS (all_in _) (sym (env_fields_tenv v (ctel cdecl) (penv v mdecl pv) bs _)) ha).
+        unfold ctel. now rw context_assumptions_rev.
+      - unfold ctel. now rw rev_involutive. }
+    destruct (binder_relevance (decl_name d)); [destruct constructor_index_position|]; try exact he.
+    constructor.
+  - revert ha. rw -hl. clear. induction bs as [|b bs IH]; cbn; intros h; [reflexivity|].
+    exact (fequal2 (fun x y => x :: y) (fstS h) (IH (sndS h))).
+Qed.
+
+(** The fields selected by [R] are [∅]: a statement about the values
+    alone. *)
+Fixpoint irr_empty (R : context_decl -> Prop) (T : list context_decl) (bs : list ZFSet) : SProp :=
+  match T with
+  | [] => TrueS
+  | d :: T =>
+    match d.(decl_body) with
+    | Some _ => irr_empty R T bs
+    | None => (R d -> hd ∅ bs ≡ ∅) ∧ irr_empty R T (tl bs)
+    end
+  end.
+
+Lemma irr_empty_env R T E :
+  irr_empty R T (env_fields T E) ->
+  forall k d, nth_error (List.rev T) k = Some d -> d.(decl_body) = None -> R d -> E k ≡ ∅.
+Proof.
+  induction T as [|d T IH]; cbn; intros h k d0 hk hb hr; [destruct k; discriminate|].
+  destruct (Nat.ltb_spec k #|List.rev T|) as [hlt|hge].
+  - rw nth_error_app1 in hk; [exact hlt|].
+    destruct (decl_body d); [exact (IH h _ _ hk hb hr)|exact (IH (sndS h) _ _ hk hb hr)].
+  - rw nth_error_app2 in hk; [exact hge|].
+    destruct (k - #|List.rev T|) as [|n] eqn:e; [|destruct n; discriminate].
+    cbn in hk. injection hk as ->. rw hb in h. autorewrite with len in hge, e.
+    replace k with #|T| by lia. exact (fstS h hr).
+Qed.
+
+Lemma irr_empty_all T : forall bs, irr_empty (fun _ => True) T bs -> #|bs| = context_assumptions T ->
+  all_in (fun x => x ≡ ∅) bs.
+Proof.
+  induction T as [|d T IH]; intros bs h hl.
+  - destruct bs; [exact ttS|discriminate].
+  - destruct d as [na [b|] ty]; cbn in *; [exact (IH _ h hl)|].
+    destruct bs as [|b bs]; [discriminate|].
+    have hl' : #|bs| = context_assumptions T by (simpl in hl; lia).
+    cbn in h. split; [exact (fstS h I)|exact (IH _ (sndS h) hl')].
+Qed.
+
+(** The determination of the fields of a constructor whose data fields the
+    indices supply, the others being [∅]. *)
+Lemma idx_fields_cover v mdecl cdecl pv bs iv :
+  #|bs| = context_assumptions cdecl.(cstr_args) ->
+  cindices v mdecl cdecl pv bs ≡ iv ->
+  constructor_indices_cover cdecl ->
+  irr_empty (fun d => d.(decl_name).(binder_relevance) = Irrelevant) (ctel cdecl) bs ->
+  bs ≡ idx_fields cdecl iv.
+Proof.
+  intros hl hi hc hirr. apply (idx_fields_det v mdecl cdecl pv bs iv hl hi). intros k d hk hb.
+  destruct (binder_relevance (decl_name d)) eqn:hr.
+  - pose proof (hc k d hk hb hr) as hex. apply constructor_index_position_complete in hex.
+    destruct hex as [j ->]. constructor.
+  - refine (irr_empty_env (fun d => d.(decl_name).(binder_relevance) = Irrelevant) (ctel cdecl) _ _ k d _ hb hr).
+    + refine (transpS (irr_empty (fun d => d.(decl_name).(binder_relevance) = Irrelevant) (ctel cdecl)) (sym (env_fields_tenv v (ctel cdecl) (penv v mdecl pv) bs _)) hirr).
+      unfold ctel. now rw context_assumptions_rev.
+    + unfold ctel. now rw rev_involutive.
+Qed.
+
 Definition branch_sem mdecl idecl (k : nat) (u : Instance.t) (v : valuation)
-    (pv : list ZFSet) (cv : ZFSet) : list ZFSet :=
+    (pv iv : list ZFSet) (cv : ZFSet) : list ZFSet :=
   match nth_error idecl.(ind_ctors) k with
   | Some cdecl =>
     let v' := subst_instance_valuation u v in
-    map (tenv g v' (ctel cdecl) (penv v' mdecl pv)
-           (branch_bs idecl (context_assumptions cdecl.(cstr_args)) cv))
+    map (tenv g v' (ctel cdecl) (penv v' mdecl pv) (branch_fields idecl cdecl iv cv))
       (seq 0 #|cdecl.(cstr_args)|)
   | None => []
   end.
@@ -367,6 +735,15 @@ Proof.
     exact (tenv_agree _ _ _ _ _ _ _ _ ht (penv_agree _ _ _ _ _ _ hp)).
 Qed.
 
+Lemma cindices_agree g1 v1 g2 v2 mdecl idecl k cdecl pv bs :
+  ind_agree g1 v1 g2 v2 mdecl idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+  cindices g1 v1 mdecl cdecl pv bs ≡ cindices g2 v2 mdecl cdecl pv bs.
+Proof.
+  intros [hp hc] hk. destruct (hc k cdecl hk) as [ht hi].
+  unfold cindices. refine (trans (hi _) _). apply map_interp_env.
+  exact (tenv_agree _ _ _ _ _ _ _ _ ht (penv_agree _ _ _ _ _ _ hp)).
+Qed.
+
 Lemma is_ctor_val_agree g1 v1 g2 v2 mdecl idecl pv iv x :
   ind_agree g1 v1 g2 v2 mdecl idecl ->
   is_ctor_val g1 v1 mdecl idecl pv iv x -> is_ctor_val g2 v2 mdecl idecl pv iv x.
@@ -408,9 +785,9 @@ Proof.
   - exact (is_ctor_val_agree _ _ _ _ _ _ _ _ _ (ind_agree_sym _ _ _ _ _ _ ha) h2).
 Qed.
 
-Lemma branch_sem_agree g1 g2 mdecl idecl k u1 v1 u2 v2 pv cv :
+Lemma branch_sem_agree g1 g2 mdecl idecl k u1 v1 u2 v2 pv iv cv :
   ind_agree g1 (subst_instance_valuation u1 v1) g2 (subst_instance_valuation u2 v2) mdecl idecl ->
-  branch_sem g1 mdecl idecl k u1 v1 pv cv ≡ branch_sem g2 mdecl idecl k u2 v2 pv cv.
+  branch_sem g1 mdecl idecl k u1 v1 pv iv cv ≡ branch_sem g2 mdecl idecl k u2 v2 pv iv cv.
 Proof.
   intros [hp hc]. unfold branch_sem.
   destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk; [|reflexivity].

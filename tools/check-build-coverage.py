@@ -15,23 +15,20 @@ import sys
 LOCAL = {
     "pipeline/Driver.v": "pipeline",
     "pipeline/Inputs.v": "pipeline",
+    "pipeline/RecentIntern.v": "pipeline",
+    "pipeline/RecentInternExtract.v": "pipeline",
+    "pipeline/LNReplayPolicy.v": "pipeline",
+    "pipeline/LNHeadReplay.v": "pipeline",
+    "pipeline/LNReplayInstances.v": "pipeline",
+    "pipeline/LNReplayExtract.v": "pipeline",
     "pipeline/NatLitRef.v": "natlit-tests",
     "pipeline/NatLitExtract.v": "natlit-tests",
     "pipeline/DeclarationIndexExtract.v": "pipeline",
     "pipeline/SyntaxSharingExtract.v": "pipeline",
-    "pipeline/RecentIntern.v": "pipeline",
-    "pipeline/RecentInternExtract.v": "pipeline",
-    "pipeline/LNReplayPolicy.v": "pipeline",
-    "pipeline/LNReplayInstances.v": "pipeline",
-    "pipeline/LNReplayExtract.v": "pipeline",
     "pipeline/NatLitNative.v": "natlit-tests",
     "safechecker/benchmarks/ConversionBenchmarks.v": "conversion-benchmarks",
 }
 EXTERNAL = {
-    "safechecker/theories/almost-untyped-template-checker/UntypedNestedArgumentTests.v":
-        "disabled: fails with \"Failed to progress\" (removed from safechecker/_RocqProject.in)",
-    "safechecker/theories/template-cumulativity-checker/TemplateRecursiveExecutionTests.v":
-        "disabled: fails with \"Failed to progress\" (removed from safechecker/_RocqProject.in)",
     "tools/lean-arena-pipeline/extraction/Extract.v":
         "tools/lean-arena-pipeline/extraction/extract.sh (external extraction setup)",
     "tools/lean-arena-pipeline/plugin/theories/Loader.v":
@@ -42,10 +39,38 @@ EXTERNAL = {
         "tools/lean-arena-pipeline/test-sort-specialization.py (external plugin tests)",
     "tools/lean-arena-pipeline/tests/SortPolyConstraints.v":
         "tools/lean-arena-pipeline/test-sort-specialization.py (external plugin tests)",
+    "setmodel/tests/Nested/GateImplicationCounterexample.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Nested/GateGapWitnesses.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Core/ModelAccessTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Mutual/ModelNestedGuardTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelListCallback.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelRecursorFamily.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelClosedRecursor.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelRoseGuard.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelGlobalGuard.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelMutualGuard.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelMutualGuardTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelGuardEnvironment.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelRosePlan.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelClosedRecursorTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelGlobalGuardTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/ModelNestedListFixTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Guard/RoseSizeGuardTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Mutual/ModelBlockNTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Mutual/ModelBlockGTests.v":
@@ -53,6 +78,8 @@ EXTERNAL = {
     "setmodel/tests/Mutual/ModelFamTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Mutual/ModelFamExtTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Mutual/LeanAccTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Mutual/ModelNestedShapeTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
@@ -168,6 +195,8 @@ EXTERNAL = {
         "setmodel/Makefile long-test, long-test-par, long-test-cs (opt-in, hours)",
     "setmodel/tests-long/ConvSpecDefs.v":
         "setmodel/Makefile long-test, long-test-par, long-test-cs (opt-in, hours)",
+    "setmodel/tests-long/TypingEnvModel.v":
+        "setmodel/Makefile long-test-envmodel (opt-in, about 2 min)",
     "setmodel/tests-long/TypingTopDefs.v":
         "setmodel/Makefile long-test-typing (opt-in)",
     "setmodel/tests-long/ConvSpecT.v":

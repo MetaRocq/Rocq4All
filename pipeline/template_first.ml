@@ -28,7 +28,7 @@ let prepare source =
   | Some (IDecline msg) -> Error (CheckDeclined msg)
   | Some (IOk prepared) -> Ok prepared
 
-let translate ?on_declaration started declarations groups skeletons =
+let translate_scoped ?on_declaration started declarations groups skeletons =
   let program =
     Driver.template_first_translation_program
       (symbol_table declarations) skeletons groups
@@ -56,6 +56,10 @@ let translate ?on_declaration started declarations groups skeletons =
         loop count next rest
   in
   Lean_done_index.with_scope (fun () -> loop 0 st_init declarations)
+
+let translate ?on_declaration started declarations groups skeletons =
+  Lean_name_key_cache.with_scope (fun () ->
+    translate_scoped ?on_declaration started declarations groups skeletons)
 
 let import_lean started (declarations, groups, skeletons) =
   let source_count = Stdlib.List.length declarations in
@@ -101,9 +105,11 @@ let check started source source_count sprop raw =
   let open Ast.Env in
   let total = Stdlib.List.length raw.declarations in
   let count = ref 0 in
+  let registrations = Oracle_registration_memo.create () in
+  let completed = Option.map (fun state -> state.Driver.batch_checked) in
   let observe name checked run =
-    let run = Declaration_progress.watch_with
-        (Option.map (fun state -> state.Driver.batch_checked)) name checked run in
+    let run = Oracle_registration_memo.observe registrations completed name checked run in
+    let run = Declaration_progress.watch_with completed name checked run in
     { run with Partial.value = (fun proof ->
         let answer = run.Partial.value proof in
         Option.iter (fun _ ->
@@ -114,7 +120,7 @@ let check started source source_count sprop raw =
   in
   let carry = Sys.getenv_opt "ROCQ4ALL_CARRIED_INDEX" <> Some "0" in
   checkpoint "translated" started source_count total 0;
-  let checking = Driver.template_first_check source sprop raw carry observe in
+  let checking = Driver.template_first_check_with_guard (Driver.executable_guard_for source) sprop raw carry observe in
   match execute checking with
   | None ->
     checkpoint "check-rejected" started source_count total !count;

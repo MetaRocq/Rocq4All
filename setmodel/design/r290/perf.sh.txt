@@ -1,0 +1,22 @@
+#!/bin/bash
+# usage: perf.sh -- one round base(d0a765034)/new over ModelContRedex and its dependents up to ModelNestedShapeC (topological order)
+P=/tmp/claude-1004/s/154336136332/scratchpad/r290/perf
+SM=/home/rocq4lean/wt-setmodel-m6/setmodel
+eval $(opam env --switch=rocq-dev --set-switch); export OCAMLPATH="/home/rocq4lean/wt-setmodel-m6/template:$OCAMLPATH"; export OCAMLRUNPARAM=o=120
+cd $SM
+FILES="Mutual/ModelContRedex Mutual/ModelSigView Mutual/ModelPairField Mutual/ModelTupleField Mutual/ModelVirtualMember Mutual/ModelVirtualNest Mutual/ModelVirtualReg Mutual/Instance/ModelNestedShape Mutual/Instance/ModelNestedShapeC"
+rm -f $P/times.txt
+for v in base new; do
+  rm -rf $P/$v; cp -r theories $P/$v
+  if [ $v = base ]; then for f in ModelContRedex ModelPairField ModelTupleField ModelVirtualReg Instance/ModelNestedShape Instance/ModelNestedShapeC; do git show d0a765034:setmodel/theories/Mutual/$f.v > $P/$v/Mutual/$f.v; done; fi
+done
+CFG=$(grep -v "^#" metarocq-config)
+for v in base new; do
+  for f in $FILES; do
+    b=$(basename $f)
+    s=$(date +%s.%N)
+    rocq c $CFG -R $P/$v MetaRocq.SetModel $P/$v/$f.v > $P/$v-$b.log 2>&1 || echo "FAIL $v $f" >> $P/times.txt
+    e=$(date +%s.%N); t=$(echo "$e - $s" | bc); echo "$v $b $t" >> $P/times.txt
+  done
+done
+echo PERFDONE >> $P/times.txt

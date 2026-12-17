@@ -139,16 +139,6 @@ theories/template-typechecker/GuardChecker/PCUICStructuralGuardBodyStable.v
 theories/template-typechecker/GuardChecker/PCUICStructuralGuard.v
 theories/template-typechecker/GuardChecker/PCUICStructuralGuardCorrect.v
 theories/template-typechecker/GuardChecker/PCUICStructuralGuardTests.v
-theories/template-typechecker/GuardChecker/TemplateStructuralGuard.v
-theories/template-typechecker/GuardChecker/TemplateStructuralGuardTyping.v
-theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuard.v
-theories/template-typechecker/GuardChecker/TemplateDirectListGuard.v
-theories/template-typechecker/GuardChecker/TemplateLeanGuard.v
-theories/template-typechecker/GuardChecker/TemplateListEliminationSoundness.v
-theories/template-typechecker/GuardChecker/TemplateListGuardSoundness.v
-theories/template-typechecker/GuardChecker/TemplateDirectListGuardSoundness.v
-theories/template-typechecker/GuardChecker/TemplateThunkSoundness.v
-theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuardTests.v
 theories/template-typechecker/PCUICArityContextTransport.v
 theories/template-typechecker/PCUICGuardAnnotationInterface.v
 theories/template-typechecker/PCUICNestedPositivityPlainOccurrence.v
@@ -288,6 +278,22 @@ theories/template-typechecker/TemplateDirectInductiveCorrectness.v
 theories/template-typechecker/TemplateDirectPositivity.v
 theories/template-typechecker/TemplateDirectPositivityTests.v
 theories/template-typechecker/TemplateGuardSpecification.v
+theories/template-typechecker/GuardChecker/TemplateStructuralGuard.v
+theories/template-typechecker/GuardChecker/TemplateStructuralGuardTyping.v
+theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuard.v
+theories/template-typechecker/GuardChecker/TemplateListEliminationSoundness.v
+theories/template-typechecker/GuardChecker/TemplateListGuardSoundness.v
+theories/template-typechecker/GuardChecker/TemplateDirectListGuard.v
+theories/template-typechecker/GuardChecker/TemplateLeanGuard.v
+theories/template-typechecker/GuardChecker/TemplateDirectListGuardSoundness.v
+theories/template-typechecker/GuardChecker/TemplateThunkSoundness.v
+theories/template-typechecker/GuardChecker/TemplateMixedGuard.v
+theories/template-typechecker/GuardChecker/TemplateFunctionalFieldAccessibility.v
+theories/template-typechecker/GuardChecker/TemplateDirectContainerTyping.v
+theories/template-typechecker/GuardChecker/TemplateListClosureSoundness.v
+theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuardTyping.v
+theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuardBoundary.v
+theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuardTests.v
 theories/template-typechecker/TemplateGuardSpecificationCompleteness.v
 theories/template-typechecker/TemplateRecovery.v
 theories/template-typechecker/TemplateRecursiveWellformed.v
@@ -436,9 +442,11 @@ theories/almost-untyped-template-checker/UntypedNatLiteralTests.v
 theories/almost-untyped-template-checker/UntypedRecursiveTests.v
 theories/almost-untyped-template-checker/UntypedNestedArgumentFixtures.v
 theories/almost-untyped-template-checker/UntypedNestedArgumentSourceTests.v
+theories/almost-untyped-template-checker/UntypedNestedArgumentTests.v
 theories/almost-untyped-template-checker/UntypedArithmeticRoutingTests.v
 
 
+theories/template-cumulativity-checker/TemplateRecursiveExecutionTests.v
 
 theories/template-cumulativity-checker/TemplateConversionRun.v
 

@@ -100,13 +100,13 @@ Proof.
     have hd := kk_ins_inductive hx _ _ _ hd' em.
     constructor. refine (trans (hkg ind k u v args (hP _ em)) _).
     destruct (ni_ctor _ _ _ NI ind k m idecl u v args hd em) as [h]. exact h.
-  - intros ind k m idecl u v pv cv hd' em.
+  - intros ind k m idecl u v pv iv cv hd' em.
     have hd := kk_ins_inductive hx _ _ _ hd' em.
     constructor.
     have ha := hagree ind m idecl (subst_instance_valuation u v) hd em.
-    refine (trans _ (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ ha)).
-    refine (trans (hbg ind k u v pv cv (hP _ em)) _).
-    destruct (ni_branch _ _ _ NI ind k m idecl u v pv cv hd em) as [h]. exact h.
+    refine (trans _ (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ _ ha)).
+    refine (trans (hbg ind k u v pv iv cv (hP _ em)) _).
+    destruct (ni_branch _ _ _ NI ind k m idecl u v pv iv cv hd em) as [h]. exact h.
   - intros ind m idecl hd' em.
     have hd := kk_ins_inductive hx _ _ _ hd' em.
     exact (ind_closed_impl _ _ _ _ kk_ins_declared_name (ni_closed _ _ _ NI ind m idecl hd em)).
@@ -123,12 +123,15 @@ Proof.
     exact (ni_single_ctors _ _ _ NI ind m idecl s k cdecl (kk_ins_inductive hx _ _ _ hd' em) em hip hs hel hk).
   - intros ind m idecl s cdecl v pv bs hd' em hip hs hel hk hv hpv hf hbl hbs.
     have hd := kk_ins_inductive hx _ _ _ hd' em.
-    constructor. destruct (hagree ind m idecl v hd em) as [hp hc].
+    constructor. pose proof (hagree ind m idecl v hd em) as hag0.
+    destruct (hagree ind m idecl v hd em) as [hp hc].
     destruct (hc 0 cdecl hk) as [ht _].
     pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ hp) (fun i => eqS_refl _) hf) as hfr.
     pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ ht)
                   (fun i => sym (penv_agree _ _ _ _ _ _ hp i)) hbs) as hbr.
-    destruct (ni_single_args _ _ _ NI ind m idecl s cdecl v pv bs hd em hip hs hel hk hv hpv hfr hbl hbr) as [h]. exact h.
+    destruct (ni_single_args _ _ _ NI ind m idecl s cdecl v pv bs hd em hip hs hel hk hv hpv hfr hbl hbr) as [h].
+    exact (transpS (fun iv => bs ≡ prop_fields idecl cdecl iv)
+             (cindices_agree _ _ _ _ m idecl 0 cdecl pv bs hag0 hk) h).
   - intros ind m idecl hd' em hirr.
     exact (ni_irr _ _ _ NI ind m idecl (kk_ins_inductive hx _ _ _ hd' em) em hirr).
   - intros ind m idecl hd' em hne.
@@ -197,7 +200,7 @@ Proof.
   - intros c u v _. exact (sym (hc c u v)).
   - intros ind u v args h. destruct (_ == kn); [exact (eqS_refl _)|exact (sym (hi ind u v args h))].
   - intros ind k u v args h. destruct (_ == kn); [exact (eqS_refl _)|exact (sym (hk ind k u v args h))].
-  - intros ind k u v pv cv h. destruct (_ == kn); [exact (eqS_refl _)|exact (sym (hb ind k u v pv cv h))].
+  - intros ind k u v pv iv cv h. destruct (_ == kn); [exact (eqS_refl _)|exact (sym (hb ind k u v pv iv cv h))].
 Qed.
 
 (** A realized environment models each of its blocks. *)

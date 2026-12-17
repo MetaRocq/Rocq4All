@@ -1,0 +1,78 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
+From MetaRocq.SetModel Require Import SupportedDec.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedShapeC ModelSatClos.
+From MetaRocq.SetModel Require Import ModelWalk.
+Require TypingAcceptanceDefs.
+Local Open Scope bs_scope.
+
+Module TyMeas (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelNestedShapeC.ModelNestedShapeC Z C.
+
+Local Infix "+++" := List.app (right associativity, at level 60).
+Definition tyenv : global_declarations :=
+  (TypingAcceptanceDefs.kn, InductiveDecl TypingAcceptanceDefs.md) :: TypingAcceptanceDefs.rest.
+
+Definition head (t : term) : string :=
+  match t with
+  | tRel _ => "rel" | tSort _ => "sort" | tProd _ _ _ _ _ => "prod" | tLambda _ _ _ _ _ _ => "lam"
+  | tApp _ _ _ _ _ _ _ => "app" | tConst _ _ => "const" | tInd _ _ _ => "ind"
+  | tCase _ _ _ _ => "case" | tLetIn _ _ _ _ _ _ => "let" | _ => "other" end.
+
+(* class of a failing field *)
+Definition phi : UnivConstraintSet.t := snd (PCUICNativeTypingData.typing_environment.(universes)).
+Definition fcls ph rest cs kn md (s0 : sort) (t : term) : string :=
+  if vfield_okb kn md cs s0 ph (bf_of rest) (fun c => cst_find c rest) rest t then "ok" else
+  match t with
+  | tInd ic _ _ =>
+    if inductive_mind ic == kn then "self-bad"
+    else if no_ind_occ kn t then "free-notsmall:ind"
+    else match ce_lookup cs ic with None => "cont-unregistered:" ++ ic.(inductive_mind).2 | Some c => "cont-bad:" ++ c.(ce_kn).2 ++ (if lvl_eqb (subst_instance_sort (match t with tInd _ u _ => u | _ => [] end) c.(ce_s0)) s0 then "" else "(level)") end
+  | _ => if no_ind_occ kn t then "free-notsmall:" ++ head t else "occ:" ++ head t
+  end.
+
+Definition nodup_s (l : list string) := fold_right (fun s acc => if existsb (fun x => x == s) acc then acc else s :: acc) [] l.
+Definition cnt (l : list string) : list (string * nat) :=
+  map (fun x => (x, #|filter (fun y => y == x) l|)) (nodup_s l).
+Fixpoint meas2 (decls : global_declarations) : list centry * list (((ident * nat) * nat) * list (string * nat)) :=
+  match decls with
+  | [] => ([], [])
+  | (kn, InductiveDecl md) :: rest =>
+    let (cs, r) := meas2 rest in
+    let c' := List.app (reg_allx (Some phi) rest cs kn md) cs in
+    (c', (if plain_positivityb kn md then [] else
+     let s0 := blk_sort md in let F := allfields md in let ph := clos_cs phi s0 in
+     [(kn.2, #|filter (vfield_okb kn md cs s0 ph (bf_of rest) (fun c => cst_find c rest) rest) F|, #|F|, cnt (filter (fun s => negb (s == "ok")) (map (fcls ph rest cs kn md s0) F)))]) +++ r)
+  | _ :: rest => meas2 rest
+  end.
+
+Definition ns2 kn md cs s0 ph bf cd (t : term) : option term :=
+  match redb kn md cs s0 ph bf cd (strip_up t) with Some t' => Some t' | None => iotab bf kn (strip_up t) end.
+Fixpoint pf (V : nat) (decls : global_declarations) : list centry * nat :=
+  match decls with
+  | [] => ([], 0)
+  | (kn, ConstantDecl _) :: rest => pf V rest
+  | (kn, InductiveDecl md) :: rest =>
+    let (cs, r) := pf V rest in
+    let c' := List.app (reg_allx (Some phi) rest cs kn md) cs in
+    (c', (if plain_positivityb kn md then 0 else if rel_blockb kn md then
+     let s0 := blk_sort md in let F := allfields md in let ph := clos_cs phi s0 in
+     let bf := bf_of rest in let cd := (fun c => cst_find c rest) in
+     #|filter (fun t => match V with
+        | 0 => field_okb kn md cs s0 ph bf cd [] t
+        | 1 => field_okb kn md cs s0 ph bf cd rest t
+        | 2 => fst (fst (walk (ns2 kn md cs s0 ph bf cd) (dstep kn md cs s0 ph bf cd) (field0b kn md cs s0 ph bf cd) rest t))
+        | 3 => fst (fst (walk (nstep kn md cs s0 ph bf cd rest) (fun _ => None) (field0b kn md cs s0 ph bf cd) rest t))
+        | 4 => vfield_okb kn md cs s0 ph bf cd [] t
+        | _ => vfield_okb kn md cs s0 ph bf cd rest t end) F| else 0) + r)
+  end.
+Time Eval vm_compute in (pf 0 tyenv).2.
+Time Eval vm_compute in (pf 1 tyenv).2.
+Time Eval vm_compute in (pf 2 tyenv).2.
+Time Eval vm_compute in (pf 3 tyenv).2.
+Time Eval vm_compute in (pf 4 tyenv).2.
+Time Eval vm_compute in (pf 5 tyenv).2.
+End TyMeas.

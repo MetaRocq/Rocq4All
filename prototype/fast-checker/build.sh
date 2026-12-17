@@ -174,7 +174,7 @@ for file in "${files[@]}"; do
     main.ml) continue ;;
   esac
   case "${file#./}" in
-    Ast.ml|fast_names.ml|fast_annotation.ml|fast_translation.ml|LeanTranslate.ml|template_first.ml|fast_constant.ml|TemplateLNEnvironment.ml|checked_index.ml) rebuild=1 ;;
+    Ast.ml|fast_names.ml|fast_annotation.ml|fast_translation.ml|TemplateContract.ml|TemplateDirectDeclarationCheck.ml|TemplateMixedGuard.ml|TemplateDirectListGuard.ml|TemplateNestedStructuralGuard.ml|LeanTranslate.ml|LeanMutualTranslate.ml|template_first.ml|fast_constant.ml|TemplateLNEnvironment.ml|checked_index.ml) rebuild=1 ;;
     TemplateDirectCheck.ml|TemplateDirectCheckEliminations.ml)
       if [[ ${FAST_CHECKER_LN_INFERENCE:-0} == 1 ]]; then
         rebuild=1

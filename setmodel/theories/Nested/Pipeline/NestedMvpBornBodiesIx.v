@@ -358,7 +358,7 @@ Proof.
     (eq_sym (mvp_bshare_ix_arities sb D kn target md))).
   exact (mvp_born_g_copies_bodies (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf mvp_bshare_ix_old
     eq_refl eq_refl (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) wfp acc hud fkn ftg onI
-    hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hue hok hc0 hic hk2 hty).
+    hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hue hok hc0 hic hk2 hty).
 Qed.
 
 End CopiesIx.
@@ -550,7 +550,7 @@ Proof.
     (eq_sym (mvp_bshare_ix_arities sb D kn target md))).
   exact (NestedMvpBornCopiesG.mvp_born_g_copies_bodies (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (mvp_bshare_ix_old Σ0 kn target md sb)
     eq_refl eq_refl (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) wfp acc hud fkn ftg onI
-    hblk hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hue hok hc0 hic hk2 hty).
+    hsrc hblk hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hue hok hc0 hic hk2 hty).
 Qed.
 
 End CopiesIx3.
@@ -687,7 +687,7 @@ Context {wd : bool}
 
 Let hcps0 := mvp_born_cps0b_spec md cps hc0.
 Let wfΣt : wf Σt.1 := NestedMvpBornCopiesG.mvp_born_g_target_arities_wf_pc (pst := pst) (gcc := gcc)
-  Σ0 kn target md sb Lf bo (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) wfp acc hud fkn ftg onI hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hue hok.
+  Σ0 kn target md sb Lf bo eq_refl (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) wfp acc hud fkn ftg onI hsrc hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hue hok.
 
 Lemma mvp_born_ix_hkx k cmd : In k keys -> mvp_container D k = Some cmd ->
   {ue : option LevelSet.t & mvp_ue_ok ue (global_ext_levels Σ) /\
@@ -834,7 +834,7 @@ Proof.
       wfp acc hud fkn ftg ne onI hsrc hblk hpa hidx hue hok hc0 hlate hlead hsorts hccl hcaps hdeps hidxi hokk r bv hb).
   - rw Nat.add_0_l.
     exact (mvp_born_ix_copies_bodies3 (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf hcs0 (hup := hup) (hpxs := hpxs)
-      wfp acc hud fkn ftg onI hblk hpa hidx hue hok hc0 hic hk2 hty).
+      wfp acc hud fkn ftg onI hsrc hblk hpa hidx hue hok hc0 hic hk2 hty).
 Qed.
 End FinalIx.
 

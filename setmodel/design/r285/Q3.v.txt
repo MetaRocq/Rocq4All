@@ -1,0 +1,266 @@
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICReflect.
+From MetaRocq.SetModel Require Import SupportedDec.
+From MetaRocq.SafeChecker Require PCUICNativeTypingData.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedShapeC ModelSatClos ModelVirtualMember.
+Require TypingAcceptanceDefs.
+Local Open Scope bs_scope.
+
+Module TyMeas (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelNestedShapeC.ModelNestedShapeC Z C.
+
+Local Infix "+++" := List.app (right associativity, at level 60).
+Definition tyenv : global_declarations :=
+  (TypingAcceptanceDefs.kn, InductiveDecl TypingAcceptanceDefs.md) :: TypingAcceptanceDefs.rest.
+
+Definition head (t : term) : string :=
+  match t with
+  | tRel _ => "rel" | tSort _ => "sort" | tProd _ _ _ _ _ => "prod" | tLambda _ _ _ _ _ _ => "lam"
+  | tApp _ _ _ _ _ _ _ => "app" | tConst _ _ => "const" | tInd _ _ _ => "ind"
+  | tCase _ _ _ _ => "case" | tLetIn _ _ _ _ _ _ => "let" | _ => "other" end.
+
+(* class of a failing field *)
+Definition phi : UnivConstraintSet.t := snd (PCUICNativeTypingData.typing_environment.(universes)).
+Definition fcls ph rest cs kn md (s0 : sort) (t : term) : string :=
+  if vfield_okb kn md cs s0 ph (bf_of rest) (fun c => cst_find c rest) rest (tyf0 kn md cs s0 ph (bf_of rest) (fun c => cst_find c rest) rest) t then "ok" else
+  match t with
+  | tInd ic _ _ =>
+    if inductive_mind ic == kn then "self-bad"
+    else if no_ind_occ kn t then "free-notsmall:ind"
+    else match ce_lookup cs ic with None => "cont-unregistered:" ++ ic.(inductive_mind).2 | Some c => "cont-bad:" ++ c.(ce_kn).2 ++ (if lvl_eqb (subst_instance_sort (match t with tInd _ u _ => u | _ => [] end) c.(ce_s0)) s0 then "" else "(level)") end
+  | _ => if no_ind_occ kn t then "free-notsmall:" ++ head t else "occ:" ++ head t
+  end.
+
+Definition nodup_s (l : list string) := fold_right (fun s acc => if existsb (fun x => x == s) acc then acc else s :: acc) [] l.
+Definition cnt (l : list string) : list (string * nat) :=
+  map (fun x => (x, #|filter (fun y => y == x) l|)) (nodup_s l).
+Fixpoint meas2 (decls : global_declarations) : list centry * list (((ident * nat) * nat) * list (string * nat)) :=
+  match decls with
+  | [] => ([], [])
+  | (kn, InductiveDecl md) :: rest =>
+    let (cs, r) := meas2 rest in
+    let c' := List.app (reg_allx (Some phi) rest cs kn md) cs in
+    (c', (if plain_positivityb kn md then [] else
+     let s0 := blk_sort md in let F := allfields md in let ph := clos_cs phi s0 in
+     [(kn.2, #|filter (vfield_okb kn md cs s0 ph (bf_of rest) (fun c => cst_find c rest) rest (tyf0 kn md cs s0 ph (bf_of rest) (fun c => cst_find c rest) rest)) F|, #|F|, cnt (filter (fun s => negb (s == "ok")) (map (fcls ph rest cs kn md s0) F)))]) +++ r)
+  | _ :: rest => meas2 rest
+  end.
+
+Definition shw (l : list centry) := map (fun c => (c.(ce_kn).2, c.(ce_p1), c.(ce_nq))) l.
+Fixpoint findt (n : string) (decls : global_declarations) : option (kername * mutual_inductive_body * global_declarations) :=
+  match decls with [] => None | (kn, InductiveDecl md) :: rest => if kn.2 == n then Some (kn, md, rest) else findt n rest | _ :: rest => findt n rest end.
+Definition blk (n : string) : bool :=
+  match findt n tyenv with Some (kn, md, rest) => nested_okcb phi rest kn md | None => false end.
+Fixpoint pr3 (d : nat) (t : term) : string :=
+  match d with 0 => "…" | S d =>
+  match t with
+  | tRel n => "#" ++ string_of_nat n
+  | tSort s => if Sort.is_propositional s then "SP" else "S"
+  | tProd _ _ _ A B => "Π(" ++ pr3 d A ++ ")." ++ pr3 d B
+  | tLambda _ _ sB A _ b => "λ(" ++ pr3 d A ++ ")." ++ pr3 d b
+  | tApp _ _ sB _ _ f a => "(" ++ pr3 d f ++ " @ " ++ pr3 d a ++ ")"
+  | tConst c _ => c.2
+  | tInd ic _ args => ic.(inductive_mind).2 ++ "[" ++ String.concat "," (map (pr3 d) args) ++ "]"
+  | tConstruct ic k _ args => "C" ++ ic.(inductive_mind).2 ++ string_of_nat k ++ "[" ++ String.concat "," (map (pr3 d) args) ++ "]"
+  | tCase ci p c brs => "case{" ++ string_of_nat ci.(ci_npar) ++ "}<" ++ String.concat "," (map (pr3 d) p.(pparams)) ++ "|" ++ string_of_nat #|p.(pcontext)| ++ ":" ++ pr3 d p.(preturn) ++ ">(" ++ pr3 d c ++ ")[" ++ String.concat " | " (map (fun br => string_of_nat #|br.(bcontext)| ++ "=>" ++ pr3 d br.(bbody)) brs) ++ "]"
+  | tProj p _ _ _ c => "proj" ++ string_of_nat p.(proj_arg) ++ "(" ++ pr3 d c ++ ")"
+  | tUp _ _ t => "Up(" ++ pr3 d t ++ ")"
+  | tUpA _ _ t => "UpA(" ++ pr3 d t ++ ")"
+  | tLetIn _ _ b _ t _ => "let(" ++ pr3 d b ++ ")in " ++ pr3 d t
+  | tFix _ _ => "FIX"
+  | _ => "?"
+  end end.
+
+Fixpoint findd (n : string) (decls : global_declarations) : option (kername * global_decl) :=
+  match decls with [] => None | (kn, d) :: rest => if kn.2 == n then Some (kn, d) else findd n rest end.
+Definition bs (b : bool) : string := if b then "1" else "0".
+Definition isT (n : string) (t : term) := match t with tInd ic _ _ => ic.(inductive_mind).2 == n | _ => false end.
+Definition ctorT (n : string) : list term :=
+  match findd n tyenv with Some (_, InductiveDecl md) =>
+    match md.(ind_bodies) with [i] => match i.(ind_ctors) with [c] => map decl_type (List.rev c.(cstr_args)) | _ => [] end | _ => [] end
+  | _ => [] end.
+(* Step 0 (ii): convSpec0 with P (param 2) replaced by a virtual member (body 1) *)
+Definition ai0 md := abstract_ind_instance md.
+Definition doms (T : term) : list (aname * sort * term) :=
+  (fix go T := match T with tProd na sA _ A B => (na, sA, A) :: go B | _ => [] end) T.
+Definition vlam kn md (PT : term) : term :=
+  let ds := doms PT in let m := #|ds| in
+  fold_right (fun '(na, sA, A) b => tLambda na sA (blk_sort md) A b b) (tInd (mkInd kn 1) (ai0 md) (List.rev (map tRel (seq 0 m)))) ds.
+Fixpoint vsub kn s k u :=
+  match u with
+  | tRel n =>
+    if Nat.leb k n then
+      match nth_error s (n - k) with
+      | Some b => lift0 k b
+      | None => tRel (n - List.length s)
+      end
+    else tRel n
+  | tEvar ev args => tEvar ev (List.map (vsub kn s k) args)
+  | tUp s0 s1 A => tUp s0 s1 (vsub kn s k A)
+  | tUpA T s1 f => tUpA (vsub kn s k T) s1 (vsub kn s k f)
+  | tLambda na sA sB T C M =>
+      tLambda na sA sB (vsub kn s k T) (vsub kn s (S k) C) (vsub kn s (S k) M)
+  | tApp na sA sB A B u v =>
+      tApp na sA sB (vsub kn s k A) (vsub kn s (S k) B) (vsub kn s k u) (vsub kn s k v)
+  | tProd na sA sB A B => tProd na sA sB (vsub kn s k A) (vsub kn s (S k) B)
+  | tLetIn na sB b ty b' T =>
+      tLetIn na sB (vsub kn s k b) (vsub kn s k ty) (vsub kn s (S k) b')
+        (vsub kn s (S k) T)
+  | tCase ind p c brs =>
+    let p' := map_predicate_k id (vsub kn s) k p in
+    let brs' := map_branches_k (vsub kn s) id k brs in
+    tCase ind p' (vsub kn s k c) brs'
+  | tInd ind ui args => tInd ind ui (if (inductive_mind ind == kn) && (inductive_ind ind == 0)
+      then mapi (fun i a => if (i == 2) && (match a with tRel n => n == k | _ => false end) then a else vsub kn s k a) args
+      else List.map (vsub kn s k) args)
+  | tConstruct ind c ui args => tConstruct ind c ui (List.map (vsub kn s k) args)
+  | tStr names p e => tStr names p (vsub kn s k e)
+  | tProj p ui pars sp c => tProj p ui (List.map (vsub kn s k) pars) sp (vsub kn s k c)
+  | tFix mfix idx =>
+    let k' := List.length mfix + k in
+    let mfix' := List.map (map_def (vsub kn s k) (vsub kn s k')) mfix in
+    tFix mfix' idx
+  | tCoFix mfix idx =>
+    let k' := List.length mfix + k in
+    let mfix' := List.map (map_def (vsub kn s k) (vsub kn s k')) mfix in
+    tCoFix mfix' idx
+  | tPrim p => tPrim (map_prim (vsub kn s k) p)
+  | x => x
+  end.
+Fixpoint vnf (kn : kername) (t : term) : term :=
+  match t with
+  | tApp na sA sB A B f a =>
+    let f' := vnf kn f in let a' := vnf kn a in
+    match f' with
+    | tLambda _ _ _ _ _ b => if no_ind_occ kn b then tApp na sA sB (vnf kn A) (vnf kn B) f' a' else subst1 a' 0 b
+    | _ => tApp na sA sB (vnf kn A) (vnf kn B) f' a'
+    end
+  | tUpA T s f => let f' := vnf kn f in
+    match f' with tLambda _ _ _ _ _ _ => f' | _ => tUpA (vnf kn T) s f' end
+  | tUp s s' A => tUp s s' (vnf kn A)
+  | tLambda na sA sB T C M => tLambda na sA sB (vnf kn T) (vnf kn C) (vnf kn M)
+  | tProd na sA sB A B => tProd na sA sB (vnf kn A) (vnf kn B)
+  | tInd ind u args => tInd ind u (map (vnf kn) args)
+  | tConstruct ind k u args => tConstruct ind k u (map (vnf kn) args)
+  | x => x
+  end.
+Definition wl (c : kername) : bool := existsb (fun n => c.2 == n) ["lift_typing0"; "lift_sorting"; "option_default"; "on_def_type"; "on_def_body"].
+Definition cbody (c : kername) : option term :=
+  match findd c.2 tyenv with Some (_, ConstantDecl cb) => cb.(cst_body) | _ => None end.
+Fixpoint nrm (kn0 : kername) (n : nat) (t : term) : term :=
+  match n with 0 => t | S n =>
+  match t with
+  | tApp na sA sB A B f a => let f' := nrm kn0 n f in let a' := nrm kn0 n a in
+    match f' with tLambda _ _ _ _ _ b => nrm kn0 n (subst1 a' 0 b) | _ => tApp na sA sB A B f' a' end
+  | tConst c u => if wl c then match cbody c with Some b => nrm kn0 n (subst_instance u b) | None => t end else t
+  | tUpA T s f => let f' := nrm kn0 n f in
+    match f' with
+    | tLambda _ _ _ _ _ _ => f'
+    | _ => match T with
+           | tProd na sA sB A B =>
+             let bd := tApp na sA sB A B (lift0 1 f') (tRel 0) in
+             nrm kn0 n (tLambda na sA sB A B (match B with tProd _ _ _ _ _ => tUpA B s bd | _ => bd end))
+           | _ => tUpA T s f' end
+    end
+  | tUp s s' A => tUp s s' (nrm kn0 n A)
+  | tLambda na sA sB T C M => tLambda na sA sB T C (nrm kn0 n M)
+  | tProd na sA sB A B => tProd na sA sB (nrm kn0 n A) (nrm kn0 n B)
+  | tInd i u args => tInd i u (map (nrm kn0 n) args)
+  | tConstruct i k u args => tConstruct i k u (map (nrm kn0 n) args)
+  | tCase ci p c brs => let c' := nrm kn0 n c in
+    let brs' := map (fun br => mk_branch br.(bcontext) (nrm kn0 n br.(bbody))) brs in
+    if no_ind_occ kn0 c' then
+      match filter (fun br => negb (no_ind_occ kn0 br.(bbody))) brs' with
+      | [br] => subst (repeat c' #|br.(bcontext)|) 0 br.(bbody)
+      | _ => tCase ci p c' brs' end
+    else tCase ci p c' brs'
+  | _ => t
+  end end.
+Definition vfix kn md (PT : term) (k : nat) (T : term) : term :=
+  vnf kn (vsub kn [vlam kn md PT] (k - 3) (lift 1 (k - 2) T)).
+Definition vmd kn (md : mutual_inductive_body) : mutual_inductive_body :=
+  let PT := nth 2 (map decl_type (List.rev md.(ind_params))) (tRel 0) in
+  match md with
+  | Build_mutual_inductive_body fin np npr pars [b] univ var =>
+    match b with Build_one_inductive_body nm idx so ty tys ke ctors prj rel =>
+      Build_mutual_inductive_body fin np npr pars
+        [Build_one_inductive_body nm idx so ty tys ke (map (map_constructor_body np (vfix kn md PT)) ctors) prj rel;
+         Build_one_inductive_body "virtP" [] so PT tys ke [] [] rel] univ var end
+  | _ => md end.
+(* vt: transform with P at index k+o *)
+Fixpoint spine (t : term) (acc : list term) : term * list term * bool :=
+  match t with
+  | tApp _ _ sB _ _ f a => let '(h, l, b) := spine f (a :: acc) in (h, l, b && negb (Sort.is_propositional sB))
+  | _ => (t, acc, true) end.
+Fixpoint shead (t : term) : option (nat * nat) :=
+  match t with
+  | tApp _ _ sB _ _ f _ => if Sort.is_propositional sB then None else option_map (fun '(r, n) => (r, S n)) (shead f)
+  | tRel r => Some (r, 0)
+  | _ => None end.
+Section VT.
+Context (vlp : nat -> list term -> term).
+Definition phd (p : nat) (t : term) : bool := match t with tRel r => r =? p | _ => match shead t with Some (r, _) => r =? p | None => false end end.
+Fixpoint vt (kn : kername) (md : mutual_inductive_body) (m o k : nat) (t : term) {struct t} : term :=
+  match t with
+  | tApp na sA sB A B f a =>
+    match shead t with
+    | Some (r, n) => if (r =? k + o) && (n <=? m) then vlp (m - n) (vargs kn md m o k f +++ [vt kn md m o k a])
+                else tApp na sA sB (vt kn md m o k A) (vt kn md m o (S k) B) (vt kn md m o k f) (vt kn md m o k a)
+    | _ => tApp na sA sB (vt kn md m o k A) (vt kn md m o (S k) B) (vt kn md m o k f) (vt kn md m o k a) end
+  | tUpA T s f => if phd (k + o) f then vt kn md m o k f else tUpA (vt kn md m o k T) s (vt kn md m o k f)
+  | tUp s s' A => tUp s s' (vt kn md m o k A)
+  | tLambda na sA sB T C M => tLambda na sA sB (vt kn md m o k T) (vt kn md m o (S k) C) (vt kn md m o (S k) M)
+  | tProd na sA sB A B => tProd na sA sB (vt kn md m o k A) (vt kn md m o (S k) B)
+  | tRel n => if n =? k + o then vlp m [] else tRel n
+  | tInd ind u args => tInd ind u (if (inductive_mind ind == kn) && (inductive_ind ind == 0)
+      then mapi (fun i a => if (i == 2) && (match a with tRel n => n == k + o | _ => false end) then a else vt kn md m o k a) args
+      else map (vt kn md m o k) args)
+  | tConstruct ind c u args => tConstruct ind c u (map (vt kn md m o k) args)
+  | x => x end
+with vargs (kn : kername) (md : mutual_inductive_body) (m o k : nat) (t : term) {struct t} : list term :=
+  match t with tApp _ _ _ _ _ f a => vargs kn md m o k f +++ [vt kn md m o k a] | _ => [] end.
+(* fragment: which non-fragment heads occur, and whether they contain P or kn *)
+Fixpoint nonfrag kn (p k : nat) (t : term) {struct t} : list string :=
+  match t with
+  | tRel n => if n =? k + p then ["bareP"] else []
+  | tSort _ | tConst _ _ => []
+  | tApp _ _ _ A B f a => match shead t with Some (r, n) => if (r =? k + p) then (if (n =? 4) then (nfargs kn p k f +++ nonfrag kn p k a) else ["partialP"]) else nonfrag kn p k A +++ nonfrag kn p (S k) B +++ nonfrag kn p k f +++ nonfrag kn p k a
+    | _ => nonfrag kn p k A +++ nonfrag kn p (S k) B +++ nonfrag kn p k f +++ nonfrag kn p k a end
+  | tUpA T _ f => nonfrag kn p k T +++ nonfrag kn p k f
+  | tUp _ _ A => nonfrag kn p k A
+  | tLambda _ _ _ T C M => nonfrag kn p k T +++ nonfrag kn p (S k) C +++ nonfrag kn p (S k) M
+  | tProd _ _ _ A B => nonfrag kn p k A +++ nonfrag kn p (S k) B
+  | tInd ind _ args => if (inductive_mind ind == kn) then
+       concat (mapi (fun i a => if (i == 2) && (match a with tRel n => n == k + p | _ => false end) then [] else nonfrag kn p k a) args)
+     else concat (map (nonfrag kn p k) args)
+  | tConstruct _ _ _ args => concat (map (nonfrag kn p k) args)
+  | x => [head x ++ (if no_ind_occ kn x then "" else "+kn") ++ (if noccur_between (k + p) 1 x then "" else "+P")]
+  end
+with nfargs kn (p k : nat) (t : term) {struct t} : list string :=
+  match t with tApp _ _ _ _ _ f a => nfargs kn p k f +++ nonfrag kn p k a | _ => [] end.
+End VT.
+Definition vlamp kn md (PT : term) (r : nat) (args : list term) : term :=
+  let ds := doms PT in let m := #|ds| in
+  fold_right (fun '(na, sA, A) b => tLambda na sA (blk_sort md) A b b)
+    (tInd (mkInd kn 1) (ai0 md) (map (lift0 r) args +++ List.rev (map tRel (seq 0 r)))) (skipn (m - r) ds).
+Definition vmd2 kn (md : mutual_inductive_body) : mutual_inductive_body :=
+  let PT := nth 2 (map decl_type (List.rev md.(ind_params))) (tRel 0) in
+  let f := fun k T => vt (vlamp kn md PT) kn md #|doms PT| (k - 3) 0 T in
+  match md with
+  | Build_mutual_inductive_body fin np npr pars [b] univ var =>
+    match b with Build_one_inductive_body nm idx so ty tys ke ctors prj rel =>
+      Build_mutual_inductive_body fin np npr pars
+        [Build_one_inductive_body nm idx so ty tys ke (map (map_constructor_body np f) ctors) prj rel;
+         Build_one_inductive_body "virtP" [] so PT tys ke [] [] rel] univ var end
+  | _ => md end.
+Definition nm_of (kn : kername) : string := snd kn.
+Fixpoint lastsort (t : term) : option sort := match t with tProd _ _ _ _ B => lastsort B | tSort s => Some s | _ => None end.
+Definition pq3 (nm : string) :=
+  match findt nm tyenv with
+  | Some (kn, md, rest) => let s0 := blk_sort md in let ph := clos_cs phi s0 in
+    map (fun d => match lastsort d.(decl_type) with Some s => (lvl_leqcb ph s s0, lvl_leqcb phi s s0) | None => (false, false) end) (ptel md)
+  | None => [] end.
+Eval vm_compute in pq3 "convSpec0".
+End TyMeas.

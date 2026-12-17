@@ -28,8 +28,10 @@ Proof.
  intros wellformed modeled fresh legal bounded.
  apply (nested_declaration_model univs retro rest target target Monomorphic_ctx [] (map finite_family_view bs) []
    wellformed modeled fresh legal);
- [repeat constructor|constructor; constructor|constructor; constructor| |apply finite_target_supported|apply finite_target_plain].
- rw length_map app_nil_r. now apply finite_bodies_checked.
+ [repeat constructor|constructor; constructor|constructor; constructor| | |apply finite_target_rec_args|apply finite_target_supported|apply finite_target_plain].
+ - rw length_map app_nil_r. now apply finite_bodies_checked.
+ - apply nested_views_sorts_uniform_informative. apply forallb_forall.
+   intros view member. rw app_nil_r in member. apply in_map_iff in member. destruct member as [b [<- _]]. reflexivity.
 Qed.
 Theorem read_finite_target_model {cf : checker_flags} univs retro rest target sources bs :
  wf (mk_global_env univs rest retro) -> env_model (mk_global_env univs rest retro) ->

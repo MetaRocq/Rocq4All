@@ -195,6 +195,7 @@ expect lean_def_at_end sprop "PARSE ERROR" tests/out/lean_def_at_end.ndjson
 
 # Lean exports, detected and forced; the other dialect is DECLINED.
 expect lean_PropRec32 "sprop lean" ACCEPT fixtures/lean/PropRec32.ndjson
+expect lean_MutualProp32 "sprop lean" ACCEPT fixtures/lean/MutualProp32.ndjson
 expect lean_QuotProp32 "sprop lean" ACCEPT fixtures/lean/QuotProp32.ndjson
 expect lean_DirectImport sprop ACCEPT fixtures/lean/DirectImport.ndjson
 expect lean_QuotNoSound sprop ACCEPT fixtures/lean/QuotNoSound.ndjson
@@ -214,6 +215,7 @@ expect add_forced "sprop rocq" ACCEPT $add
 # Reprint: lean4export's own files byte for byte, Features.ndjson (keys in
 # any order, whitespace, escapes) to a fixpoint, a Rocq file identically.
 identical reprint_PropRec32 fixtures/lean/PropRec32.ndjson
+identical reprint_MutualProp32 fixtures/lean/MutualProp32.ndjson
 identical reprint_QuotProp32 fixtures/lean/QuotProp32.ndjson
 identical reprint_DirectImport fixtures/lean/DirectImport.ndjson
 identical reprint_QuotImport fixtures/lean/QuotImport.ndjson

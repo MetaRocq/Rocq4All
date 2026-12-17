@@ -122,18 +122,21 @@ Proof.
     exact (fequal2 app (IHt3 P γ γ' h3 e) (IHt4 P γ γ' h4 e)).
   - apply fequal. exact (map_interp_noccur_box _ _ P γ γ' _ X (noccur_forallb _ _ hP) e).
   - apply fequal. exact (map_interp_noccur_box _ _ P γ γ' _ X (noccur_forallb _ _ hP) e).
-  - destruct X as [hpars _]. destruct IHt as [IHt].
+  - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
     have hpp : forall k, P k -> forallb (noccur_between k 1) p.(pparams).
+    { intros k hk. specialize (hP k hk). cbn in hP. unfold test_predicate_k in hP. now rtoProp. }
+    have hpi : forall k, P k -> forallb (noccur_between k 1) p.(pindices).
     { intros k hk. specialize (hP k hk). cbn in hP. unfold test_predicate_k in hP. now rtoProp. }
     have hc : forall k, P k -> noccur_between k 1 t.
     { intros k hk. specialize (hP k hk). cbn in hP. now rtoProp. }
     have hbr : forall k, P k -> test_branches_k p (fun k => noccur_between k 1) k l.
     { intros k hk. specialize (hP k hk). cbn in hP. now rtoProp. }
     destruct Sort.is_propositional; [reflexivity|].
-    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
-            case_val g v γ' ind p l (map (interp g v γ') (pparams p)) (interp g v γ' t)).
-    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) (interp g v γ t) ≡
+            case_val g v γ' ind p l (map (interp g v γ') (pparams p)) (map (interp g v γ') (pindices p)) (interp g v γ' t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
     + exact (map_interp_noccur_box _ _ P γ γ' _ hpars (noccur_forallb _ _ hpp) e).
+    + exact (map_interp_noccur_box _ _ P γ γ' _ hinds (noccur_forallb _ _ hpi) e).
     + exact (IHt P γ γ' hc e).
     + unfold case_val. apply fequal. apply mapi_eqS.
       assert (hb : All (fun br => forall k, P k -> noccur_between (#|bcontext br| + k) 1 (bbody br)) l).

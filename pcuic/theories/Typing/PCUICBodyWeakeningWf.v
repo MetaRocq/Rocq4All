@@ -97,6 +97,16 @@ Section StripFacts.
     - discriminate.
   Qed.
 
+  (** A constant that has a body in the stripped list has it in the full one. *)
+  Lemma strip_rel_lookup_body Σs Σ c d b : strip_rel retro typed Σs Σ ->
+    lookup_global Σs c = Some (ConstantDecl d) -> d.(cst_body) = Some b ->
+    lookup_global Σ c = Some (ConstantDecl d).
+  Proof.
+    intros h hl hb. destruct (strip_rel_lookup _ _ _ _ h hl) as [d' [hd [->|[df [-> [[= ->] _]]]]]].
+    - exact hd.
+    - discriminate.
+  Qed.
+
   Lemma strip_rel_body_agree Σs Σ : strip_rel retro typed Σs Σ -> NoDup (map fst Σs) ->
     body_agree (env Σs) (env Σ).
   Proof.
@@ -106,6 +116,7 @@ Section StripFacts.
     - apply incl_cs_refl.
     - apply Retroknowledge.extends_refl.
     - now apply strip_rel_inductive_lookup.
+    - intros c d b. exact (strip_rel_lookup_body _ _ c d b h).
     - intros kn m. now apply strip_rel_in_inductive.
     - intros c ds hin.
       exists (match lookup_global Σ c with Some (ConstantDecl d') => d' | _ => ds end).
@@ -123,15 +134,6 @@ Section StripFacts.
       now destruct (hn p).
   Qed.
 
-  (** A constant that has a body in the stripped list has it in the full one. *)
-  Lemma strip_rel_lookup_body Σs Σ c d b : strip_rel retro typed Σs Σ ->
-    lookup_global Σs c = Some (ConstantDecl d) -> d.(cst_body) = Some b ->
-    lookup_global Σ c = Some (ConstantDecl d).
-  Proof.
-    intros h hl hb. destruct (strip_rel_lookup _ _ _ _ h hl) as [d' [hd [->|[df [-> [[= ->] _]]]]]].
-    - exact hd.
-    - discriminate.
-  Qed.
 End StripFacts.
 
 (** ** The production positivity criterion only gains unfoldings *)
@@ -254,7 +256,7 @@ Proof.
     + exact (conj (Xname _ _ (proj1 hn) _ hq)
         (conj (Xname _ _ (proj1 (proj2 hn)) _ hm) (Xeq _ (proj2 (proj2 hn)) _ he))).
     + exact (conj (Xname _ _ (proj1 hn) _ hq) (Xname _ _ (proj2 hn) _ hm)).
-  - revert Xv. intros [onI onP onNP onV onNR positive].
+  - revert Xv. intros [onI onP onNP onV onNR onSU onRA positive].
     assert (onPos : (arities_decl m = m) + positive_inductive Σ' kn m).
     { destruct positive as [stage|positive]; [now left|right; now apply Xpos]. }
     constructor; auto.

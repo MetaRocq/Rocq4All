@@ -1,0 +1,18 @@
+     = 936
+     : nat
+Finished transaction in 79.347 secs (78.969u,0.367s) (successful)
+     = 939
+     : nat
+Finished transaction in 70.692 secs (70.321u,0.36s) (successful)
+     = 939
+     : nat
+Finished transaction in 71.201 secs (70.818u,0.372s) (successful)
+     = 936
+     : nat
+Finished transaction in 58.581 secs (58.481u,0.091s) (successful)
+     = 936
+     : nat
+Finished transaction in 75.708 secs (75.44u,0.256s) (successful)
+     = 946
+     : nat
+Finished transaction in 110.444 secs (110.147u,0.281s) (successful)

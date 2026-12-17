@@ -1,0 +1,57 @@
+== T4 Thu Dec 17 05:41:49 UTC 2026 load: 3.30 2.85 1.56
+make -j8: 0
+make -q real-all: 0
+make tests: 0
+coverage:
+PA10: identical
+PANI: identical
+core files checked: 19  with Mutual/Nested deps: 0
+mutual files checked: 56  with Instance/Nested deps: 0
+nested top-level files checked: 75  pipeline files: 218  top-level files with Pipeline deps: 0
+load end: 4.38 3.58 2.07
+Root Consistency Check+PA: identical (1878 lines)
+make long-test-envmodel: 0 (34s)
+DONE
+
+== perf (OCAMLRUNPARAM=o=120, 3 rounds; baseline design/r292/perf-times.txt at 40cfd3ebb)
+round 1
+load start: 4.65 3.87 2.31
+ModelNestedShapeC rc=0 6.413598879
+NestedDirectConsistency rc=0 7.386134034
+Consistency rc=0 5.946388597
+ConsistencyDirect rc=0 13.346445493
+NestedGuardDirect rc=0 6.605296969
+NestedListGuard rc=0 3.828931172
+NestedListGuardDirect rc=0 9.313949673
+NestedEnvConsistency rc=0 10.181226755
+NestedListSem rc=0 12.587719834
+RoseSizeGuardTests rc=0 23.324688676
+load end: 5.41 4.36 2.65
+round 2
+load start: 5.41 4.36 2.65
+ModelNestedShapeC rc=0 6.403347368
+NestedDirectConsistency rc=0 7.406601719
+Consistency rc=0 5.714926709
+ConsistencyDirect rc=0 12.605305397
+NestedGuardDirect rc=0 6.358033423
+NestedListGuard rc=0 3.820523084
+NestedListGuardDirect rc=0 9.279215555
+NestedEnvConsistency rc=0 7.367437028
+NestedListSem rc=0 12.447687336
+RoseSizeGuardTests rc=0 22.338649679
+load end: 4.59 4.39 2.83
+round 3
+load start: 4.59 4.39 2.83
+ModelNestedShapeC rc=0 6.182161374
+NestedDirectConsistency rc=0 6.915932261
+Consistency rc=0 5.440341499
+ConsistencyDirect rc=0 12.244878921
+NestedGuardDirect rc=0 6.224806586
+NestedListGuard rc=0 3.656744537
+NestedListGuardDirect rc=0 9.112056130
+NestedEnvConsistency rc=0 7.184830606
+NestedListSem rc=0 12.281397709
+RoseSizeGuardTests rc=0 22.391499503
+load end: 4.24 4.33 2.96
+
+Note: NestedListGuardDirect 9.1-9.3s vs 7.4-7.6s (+~23%): the file gained new proofs (outer_sideb_inv, ctors_countb_inv, leaf_doms_in, nested_list_semantics_holds); all other files within noise. NestedListSem and RoseSizeGuardTests have no r292 baseline.

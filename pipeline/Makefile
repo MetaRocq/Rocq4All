@@ -37,7 +37,7 @@ ifeq '$(METAROCQ_CONFIG)' 'local'
 endif
 
 PKGS := rocq-runtime.kernel,unix,zarith
-SHELL_ML := whnf_evidence.ml whnf_memo.ml argument_memo.ml ln_comparison_memo.ml ln_declaration_memo.ml ln_argument_memo.ml ln_renaming_memo.ml ln_inner_memo.ml oracle_memo.ml context_evidence.ml context_prefix.ml declaration_progress.ml declaration_progress.mli numeral_candidate_cache.ml numeral_candidate_cache.mli lean_name_key_cache.ml lean_name_key_cache.mli lean_symbol_index.ml lean_symbol_index.mli lean_done_index.ml environment_preparation_cache.ml syntax_sharing.ml declaration_index_cache.ml byte_string.ml lean_string_runtime.ml natlit_glue.ml shell.ml lean_compact.ml lean_universe_masks.ml template_first.ml main.ml export_tests.ml
+SHELL_ML := whnf_evidence.ml whnf_memo.ml argument_memo.ml ln_comparison_memo.ml ln_declaration_memo.ml ln_argument_memo.ml ln_renaming_memo.ml ln_inner_memo.ml ln_head_memo.ml oracle_memo.ml oracle_registration_memo.ml context_evidence.ml context_prefix.ml declaration_progress.ml declaration_progress.mli numeral_candidate_cache.ml numeral_candidate_cache.mli lean_name_key_cache.ml lean_name_key_cache.mli lean_symbol_index.ml lean_symbol_index.mli lean_done_index.ml environment_preparation_cache.ml syntax_sharing.ml declaration_index_cache.ml byte_string.ml lean_string_runtime.ml natlit_glue.ml shell.ml lean_compact.ml lean_universe_masks.ml template_first.ml main.ml export_tests.ml
 
 all: checker.exe export_tests.exe
 
@@ -65,6 +65,9 @@ cache_term_hashes.exe: cache_term_hashes.ml
 RecentIntern.vo LNReplayPolicy.vo: %.vo: %.v
 	rocq compile -R . MetaRocq.Pipeline $<
 
+LNHeadReplay.vo: LNHeadReplay.v ../safechecker/theories/template-typechecker/TemplateLNKernelSubstitution.vo
+	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline $<
+
 LNReplayInstances.vo: LNReplayInstances.v LNReplayPolicy.vo ../safechecker/theories/template-typechecker/TemplateLNKernelTyping.vo
 	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline $<
 
@@ -74,10 +77,10 @@ extracted_recent/.stamp: RecentInternExtract.v RecentIntern.vo LNReplayExtract.v
 	rocq compile -R . MetaRocq.Pipeline LNReplayExtract.v
 	touch $@
 
-_build/.stamp: LNReplayInstances.vo extracted_recent/.stamp extracted/.stamp $(SHELL_ML) hoist_bytestring_literals.exe cache_term_hashes.exe term_hash_helpers.ml.inc prepare_term_test.py
+_build/.stamp: LNHeadReplay.vo LNReplayInstances.vo extracted_recent/.stamp extracted/.stamp $(SHELL_ML) hoist_bytestring_literals.exe cache_term_hashes.exe term_hash_helpers.ml.inc prepare_term_test.py
 	rm -rf _build && mkdir -p _build
 	cp extracted/*.ml extracted/*.mli extracted_recent/*.ml extracted_recent/*.mli $(SHELL_ML) _build/
-	./hoist_bytestring_literals.exe _build/TemplateNat*.ml
+	./hoist_bytestring_literals.exe _build/TemplateNat*.ml _build/TemplateLN*Shortcut*.ml
 	cd _build && { ulimit -s unlimited 2>/dev/null || ulimit -s $$(ulimit -Hs); } && ocamlfind ocamlopt -bin-annot -w -a -package $(PKGS) -c \
 	  $$(ocamlfind ocamldep -sort *.mli *.ml)
 	mkdir -p _build/reference_interfaces && cp _build/*.cmi _build/reference_interfaces/
@@ -149,7 +152,7 @@ NatLitExtract.vo: NatLitExtract.v Makefile ../Makefile.conf ../common/theories/N
 SyntaxSharingExtract.vo: SyntaxSharingExtract.v Makefile ../Makefile.conf ../template/theories/TemplateSyntaxSharing.vo ../template/theories/TemplateSyntaxSummary.vo ../template/translation/TemplateSyntaxEquality.vo ../safechecker/theories/template-typechecker/TemplateSyntaxSharingScope.vo ../safechecker/theories/template-cumulativity-checker/TemplateConversionWhnfReplay.vo ../safechecker/theories/almost-untyped-template-checker/UntypedOpaqueReplay.vo ../safechecker/theories/template-typechecker/TemplateLNNatShortcut.vo ../safechecker/theories/template-typechecker/TemplateLNKernelConversion.vo ../safechecker/theories/template-typechecker/TemplateLNKernelTyping.vo
 	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline SyntaxSharingExtract.v
 
-DeclarationIndexExtract.vo: DeclarationIndexExtract.v Makefile ../Makefile.conf ../safechecker/theories/template-cumulativity-checker/TemplateDeclarationIndex.vo ../safechecker/theories/template-cumulativity-checker/TemplateLiteralIndex.vo ../safechecker/theories/template-typechecker/TemplateEnvironmentPreparationCorrect.vo ../export/theories/LeanTranslate.vo ../safechecker/theories/template-typechecker/TemplateNatArithmeticEvaluator.vo ../safechecker/theories/template-typechecker/TemplateNatArithmeticBackend.vo ../safechecker/theories/template-typechecker/TemplateNatStagedContext.vo ../safechecker/theories/nested-checker/TemplateNestedPositivityChecker.vo
+DeclarationIndexExtract.vo: DeclarationIndexExtract.v ../export/theories/LeanNorm.vo Makefile ../Makefile.conf ../safechecker/theories/template-cumulativity-checker/TemplateDeclarationIndex.vo ../safechecker/theories/template-cumulativity-checker/TemplateLiteralIndex.vo ../safechecker/theories/template-typechecker/TemplateEnvironmentPreparationCorrect.vo ../export/theories/LeanTranslate.vo ../safechecker/theories/template-typechecker/TemplateNatArithmeticEvaluator.vo ../safechecker/theories/template-typechecker/TemplateNatArithmeticBackend.vo ../safechecker/theories/template-typechecker/TemplateNatStagedContext.vo ../safechecker/theories/nested-checker/TemplateNestedPositivityChecker.vo
 	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline DeclarationIndexExtract.v
 
 extracted_natlit/.stamp: NatLitNative.v NatLitExtract.vo Makefile ../Makefile.conf
@@ -183,11 +186,14 @@ test: all whnf_evidence_tests.exe whnf_memo_tests.exe argument_memo_tests.exe ln
 	python3 -m unittest discover -s ../tools/tests -p test_cache_term_hashes.py
 	./numeral_candidate_tests.exe
 	./lean_name_key_tests.exe
+	ROCQ4ALL_LEAN_NAMES=1 ./lean_name_key_tests.exe
+	ROCQ4ALL_LEAN_NAMES=check ./lean_name_key_tests.exe
 	./syntax_sharing_tests.exe
 	./syntax_summary_tests.exe
 	./nightly_decision_tests.exe ../tools/lean-template-import/tests/NightlyStringLiteral.ndjson
 	./cached_term_hashes_tests.exe
 	./exact_sharing_tests.exe
+	ROCQ4ALL_BOUNDED_INTERN=1 ./exact_sharing_tests.exe
 	./declaration_index_tests.exe
 	./whnf_evidence_tests.exe
 	./whnf_memo_tests.exe
@@ -201,12 +207,12 @@ test: all whnf_evidence_tests.exe whnf_memo_tests.exe argument_memo_tests.exe ln
 	sh run_tests.sh
 	python3 test_streaming.py
 	python3 test_lean_guard.py ./checker.exe
-	python3 test_hidden_arity.py ./checker.exe
 	python3 test_incremental.py
 	python3 test_universe_parameters.py
 	python3 test_lean_hints.py
 	python3 test_incremental_rocq.py
 	python3 test_incremental_verdict.py
+	python3 test_hidden_arity.py ./checker.exe
 
 incremental-test: all
 	python3 test_incremental.py
@@ -214,6 +220,7 @@ incremental-test: all
 	python3 test_lean_hints.py
 	python3 test_incremental_rocq.py
 	python3 test_incremental_verdict.py
+	python3 test_hidden_arity.py ./checker.exe
 
 clean:
 	rm -rf extracted extracted_ref extracted_recent extracted_natlit _build _build_ref tests checker.exe fast_checker.exe export_tests.exe \

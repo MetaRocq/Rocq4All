@@ -1,0 +1,12 @@
+#!/bin/zsh
+# usage: probe.sh NAME  (compiles $D/NAME.v as tests-long/R285NAME.v, output to $D/NAME.out)
+D=/tmp/claude-1004/s/154336136332/scratchpad/r285
+cd /home/rocq4lean/wt-setmodel-m6/setmodel
+eval $(opam env --switch=rocq-dev --set-switch)
+export OCAMLPATH="/home/rocq4lean/wt-setmodel-m6/template:$OCAMLPATH" OCAMLRUNPARAM=o=120
+cp $D/$1.v tests-long/R285$1.v
+FL=($(sed -n 2,4p _RocqTests))
+( time timeout ${2:-900} rocq c $FL -R tests-long "" tests-long/R285$1.v ) > $D/$1.out 2>&1
+rc=$?
+rm -f tests-long/R285$1.*  tests-long/.R285$1.*
+echo rc=$rc

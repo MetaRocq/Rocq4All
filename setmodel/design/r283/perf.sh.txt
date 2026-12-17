@@ -1,0 +1,21 @@
+#!/bin/bash
+# usage: perf.sh  -- 3 interleaved rounds base/new on the Mutual chain Dpi..NestJoin
+P=/tmp/claude-1004/s/154336136332/scratchpad/r283/perf
+SM=/home/rocq4lean/wt-setmodel-m6/setmodel
+eval $(opam env --switch=rocq-dev --set-switch); export OCAMLPATH="/home/rocq4lean/wt-setmodel-m6/template:$OCAMLPATH"; export OCAMLRUNPARAM=o=120
+cd $SM
+FILES="ModelDpi ModelWalk ModelIota ModelNestedAuto ModelContKind ModelContRedex ModelParamAcc ModelCaseAcc ModelSigView ModelPairField ModelTupleField ModelNestJoin"
+for v in base new; do
+  rm -rf $P/$v; cp -r theories $P/$v
+  if [ $v = base ]; then for f in ModelDpi ModelNestedAuto ModelPairField ModelTupleField; do git show 272e9115f:setmodel/theories/Mutual/$f.v > $P/$v/Mutual/$f.v; done; fi
+done
+CFG=$(grep -v "^#" metarocq-config)
+for r in 1 2 3; do for v in base new; do
+  tot=0
+  for f in $FILES; do
+    s=$(date +%s.%N)
+    rocq c $CFG -R $P/$v MetaRocq.SetModel $P/$v/Mutual/$f.v > $P/$v-$f.log 2>&1 || echo "FAIL $v $f"
+    e=$(date +%s.%N); t=$(echo "$e - $s" | bc); echo "$v r$r $f $t" >> $P/times.txt
+  done
+done; done
+echo PERFDONE >> $P/times.txt

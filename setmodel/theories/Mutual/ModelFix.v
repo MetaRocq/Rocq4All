@@ -2,7 +2,8 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICCases.
+From MetaRocq.PCUIC Require Import PCUICFixObligation.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelRel.
 
@@ -544,14 +545,15 @@ Section FixRec.
     apply (uncn_lambdas _ _ _ _ γ); [exact (hstrip _ hk)|exact (hrel _ hk)|exact (hbody l hl hin _ hk)|exact he].
   Qed.
 
-  (** Pass from a solution at argument tuples to a solution of the
-      original block. The ordinary and nested induction principles can
-      produce the tuple solution in different ways. *)
+  (** The link to [fix_val] needs only a typed unique solution at
+      argument tuples. Its construction may use either a fixed child
+      relation or induction over a nested family of values. *)
   Lemma fix_sol_of_nodes (V : fnode -> ZFSet)
       (hVeq : forall t, fnodes t -> V t ≡ fstep t V)
       (hVin : forall t, fnodes t -> V t ∈ fconcl t)
-      (hunique : forall F, (forall t, fnodes t -> F t ≡ fstep t F) ->
-         forall t, fnodes t -> F t ≡ V t) :
+      (hunique : forall F, (forall t, fnodes t -> F t ∈ fconcl t) ->
+        (forall t, fnodes t -> F t ≡ fstep t F) ->
+        forall t, fnodes t -> F t ≡ V t) :
     exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
   Proof.
     pose (l := fvals V).
@@ -582,7 +584,10 @@ Section FixRec.
         rw nth_bods; [exact hk|].
         refine (trans (finner_body l' (k, e) hl'' hin' ht) _).
         exact (fequal (fun l => finner l (k, e)) (sym hFl)). }
-      have hFV := hunique F hF.
+      assert (typed : forall t, fnodes t -> F t ∈ fconcl t).
+      { intros [k e] ht. destruct (fnodes_inv _ ht) as [hk [he]].
+        exact (uncn_in g v _ _ _ _ _ (hrel _ hk) (hin' _ hk) he). }
+      have hFV := hunique F typed hF.
       apply list_eqS_nth; [lia|]. intros k hk. rw hl in hk.
       unfold l. rw nth_fvals; [exact hk|].
       refine (trans _ (curn_uncn _ _ _ _ _ _ (hrel _ hk) (hin' _ hk))).
@@ -596,8 +601,8 @@ Section FixRec.
     have hVeq : forall t, fnodes t -> V t ≡ fstep t V := rval_eq fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc.
     have hVin : forall t, fnodes t -> V t ∈ fconcl t :=
       rval_in fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc (fun t y => y ∈ fconcl t) hmem.
-    exact (fix_sol_of_nodes V hVeq hVin
-      (rval_unique fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc)).
+    refine (fix_sol_of_nodes V hVeq hVin _).
+    intros F _. exact (rval_unique fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc F).
   Qed.
 End FixRec.
 
@@ -822,5 +827,122 @@ Proof.
     cbn [tenv tsat] in hs |- *. destruct (decl_body d0); [exact (IH _ _ _ hs hq hb)|].
     exact (IH _ _ _ (sndS hs) hq hb).
 Qed.
+
+(** ** The ordinary premises shared by fixpoint guards
+
+    [T] is the typing judgment carried alongside the induction hypothesis.
+    Neither projection needs to know which guard supplied that judgment. *)
+
+Lemma ctx_env_after n l E i : ctx_env n l E (n + i) = E i.
+Proof. unfold ctx_env. rw (proj2 (Nat.ltb_ge _ _) (Nat.le_add_r n i)). f_equal. lia. Qed.
+
+Lemma sat_ctx_ass_app g v E Δ Γ :
+  Forall (fun d => d.(decl_body) = None) Δ -> sat_ass g v E Δ ->
+  sat_ctx g v (fun n => E (#|Δ| + n)) Γ -> sat_ctx g v E (Δ ++ Γ).
+Proof.
+  induction Δ as [|d Δ IH] in E |- *; cbn; [intros _ _ h; exact h|].
+  intros hΔ [h1 h2] h3. inversion hΔ as [|? ? hd hΔ']; subst. rw hd in h2 |- *.
+  split; [|split; [exact h2|exact ttS]]. apply IH; [exact hΔ'|exact h1|exact h3].
+Qed.
+
+Lemma fix_context_ass mfix : Forall (fun d => d.(decl_body) = None) (fix_context mfix).
+Proof.
+  unfold fix_context, mapi. apply Forall_rev.
+  assert (h : forall (f : nat -> def sort term -> context_decl), (forall i d, (f i d).(decl_body) = None) ->
+            forall l n, Forall (fun d => d.(decl_body) = None) (mapi_rec f l n)).
+  { intros f hf l. induction l as [|d l IH]; intros n; cbn; constructor; [apply hf|apply IH]. }
+  apply h. intros. reflexivity.
+Qed.
+
+Section OrdinaryFix.
+  Context (Σ : global_env_ext) (g : genv) (T : context -> term -> term -> Type).
+  Let P := Prop_local_conj T (Pty Σ g).
+
+  (** The bodies are in their types when the functions are. *)
+  Lemma ordinary_fix_bodies Γ mfix :
+    All (on_def_body (lift_typing1 P) (fix_context mfix) Γ) mfix ->
+    forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    forall l, #|l| = #|mfix| ->
+      (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
+      forall k, k < #|mfix| ->
+        interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k) ∈ interp g v γ (fdty mfix k).
+  Proof.
+    intros hbod v γ hv hγ l hl hin k hk.
+    unfold fdty, fdbody. destruct (nth_error mfix k) as [d|] eqn:hd; [|apply nth_error_None in hd; lia].
+    destruct (All_nth_error _ _ _ _ _ hbod hd) as [[_ [_ hm]] _].
+    destruct (box2_fst hm) as [h].
+    assert (hE : sat_ctx g v (ctx_env #|mfix| (List.rev l) γ) (fix_context mfix ++ Γ)).
+    { apply sat_ctx_ass_app.
+      - exact (fix_context_ass mfix).
+      - apply sat_ass_fix_context; [exact hl|]. intros k' hk'.
+        have h' := hin k' hk'. unfold fdty in h'.
+        destruct (nth_error mfix k') as [d'|] eqn:hd'; [|apply nth_error_None in hd'; lia].
+        rw (nth_fix_tys g v γ mfix k' d' hd'). exact h'.
+      - refine (sat_ctx_ext _ _ _ _ _ _ hγ). intros i. rw fix_context_length ctx_env_after. reflexivity. }
+    have h' := h v _ hv hE. refine (transpS (fun X => _ ∈ X) _ h').
+    cbn. rw fix_context_length. refine (trans (interp_lift0 _ _ _ _ _) _). apply interp_ext. intros i. rw ctx_env_after. reflexivity.
+  Qed.
+
+  (** The types of the definitions satisfy [headok]. *)
+  Lemma ordinary_fix_headok Γ mfix :
+    All (on_def_type (lift_typing1 P) Γ) mfix ->
+    forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    forall k, k < #|mfix| -> headok g v γ (fdty mfix k).
+  Proof.
+    intros hty v γ hv hγ k hk.
+    unfold fdty. destruct (nth_error mfix k) as [d|] eqn:hd; [|apply nth_error_None in hd; lia].
+    destruct (All_nth_error _ _ _ _ _ hty hd) as [_ [_ [[_ [_ [_ hk']]] _]]].
+    exact (hk' v γ hv hγ).
+  Qed.
+End OrdinaryFix.
+
+(** Fix obligations in the model (moved here from
+    [Guard/ModelGuardedCalls.v] in run 295).  Both typing premises are useful even with an empty telescope.
+    The second puts a propositional product in the power set of the
+    singleton, so any inhabitant supplied by the first is erased. *)
+Section Obligations.
+Context (Σ : global_env_ext) (g : genv) (Γ : context)
+  (T : context -> term -> term -> Type) (ob : fix_obligation).
+
+Lemma obligation_instance :
+  on_obligation (Prop_local_conj T (PtyX Σ g)) Γ ob ->
+  forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+  forall vals, #|vals| = #|ob.(ob_ctx)| ->
+  let E := ctx_env #|ob.(ob_ctx)| vals γ in
+  sat_ass g v E ob.(ob_ctx) ->
+  (if Sort.is_propositional ob.(ob_sort) then ∅ else interp g v E ob.(ob_term))
+    ∈ interp g v E ob.(ob_type).
+Proof.
+  intros [[_ [[_ hm] _]] [_ [[_ hs] _]]] v γ hv hγ vals len E sat.
+  destruct (box2_fst hm) as [member]. have h := member v γ hv hγ.
+  assert (hyp : lam_prod_hyp g v ob.(ob_ctx) ob.(ob_term) ob.(ob_type) ob.(ob_sort) γ).
+  { unfold lam_prod_hyp. destruct (Sort.is_propositional _) eqn:pr; [|exact h].
+    destruct (box2_fst hs) as [sorted]. have hsort := sorted v γ hv hγ.
+    have hp : Sort.is_propositional (ob_pi_sort ob) = true.
+    { unfold ob_pi_sort. now rw it_sort_of_prod_propositional. }
+    rw interp_tSort (interp_sort_prop v _ hp) in hsort.
+    exact (transpS (fun x => x ∈ _) (in_prop_empty _ _ hsort h) h). }
+  destruct (lam_prod_inst_box g v _ vals len) as [inst].
+  have concl := inst _ _ _ _ hyp sat. unfold lam_prod_concl in concl.
+  destruct (Sort.is_propositional _); exact concl.
+Qed.
+
+Lemma obligation_at :
+  on_obligation (Prop_local_conj T (PtyX Σ g)) Γ ob ->
+  forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+  forall vals, #|vals| = #|ob.(ob_ctx)| ->
+  forall E, (forall i, ctx_env #|ob.(ob_ctx)| vals γ i ≡ E i) ->
+  sat_ass g v E ob.(ob_ctx) ->
+  (if Sort.is_propositional ob.(ob_sort) then ∅ else interp g v E ob.(ob_term))
+    ∈ interp g v E ob.(ob_type).
+Proof.
+  intros typed v γ hv hγ vals len E eq sat.
+  have h := obligation_instance typed v γ hv hγ vals len
+    (sat_ass_ext _ _ _ _ _ (fun i => sym (eq i)) sat).
+  refine (transp2S _ _ _ h).
+  - destruct (Sort.is_propositional _); [reflexivity|exact (interp_ext _ _ _ _ _ eq)].
+  - exact (interp_ext _ _ _ _ _ eq).
+Qed.
+End Obligations.
 
 End ModelFix.

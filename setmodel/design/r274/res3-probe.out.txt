@@ -1,0 +1,27 @@
+     = [[("option_default",
+          [(true, "S", "Up(term[])"); (true, "S", "Up(S)");
+           (false, "Π(Up(term[])).Up(S)",
+            "λ(Up(term[])).((UpA(λ(term[]).λ(term[]).Up(typing[#11,#10,#9,#8,#1,#0])) @ #0) @ (((j_typ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#4,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #5)]]))");
+           (true, "option[Up(term[])]", "Coption1[term[]]");
+           (true, "Up(S)", "Up(unit[])")])];
+        [("option_default",
+          [(true, "S", "Up(term[])"); (true, "S", "Up(S)");
+           (false, "Π(Up(term[])).Up(S)",
+            "λ(Up(term[])).((UpA(λ(term[]).λ(term[]).Up(typing[#12,#11,#10,#9,#1,#0])) @ #0) @ (((j_typ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#5,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #6)]]))");
+           (true, "option[Up(term[])]", "Coption1[term[]]");
+           (true, "Up(S)", "Up(unit[])")])];
+        [("option_default",
+          [(true, "S", "Up(term[])"); (true, "S", "Up(S)");
+           (false, "Π(Up(term[])).Up(S)",
+            "λ(Up(term[])).((UpA(λ(term[]).λ(term[]).Up(typing[#13,#12,#11,#10,#1,#0])) @ #0) @ (((j_typ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption0[term[],#6],#5,Coption0[t,#2],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #7)]]))");
+           (true, "option[Up(term[])]", "Coption0[term[],#5]");
+           (true, "Up(S)", "Up(unit[])")])];
+        [("option_default",
+          [(true, "S", "Up(term[])"); (true, "S", "Up(S)");
+           (false, "Π(Up(term[])).Up(S)",
+            "λ(Up(term[])).((UpA(λ(term[]).λ(term[]).Up(typing[#13,#12,#11,#10,#1,#0])) @ #0) @ (((j_typ @ Up(t)) @ Up(term[])) @ Cjudgment_0[Up(t),Up(term[]),Coption1[term[]],#5,Coption0[t,#3],Coption0[relevance[],((binder_relevance @ Up(name[])) @ #6)]]))");
+           (true, "option[Up(term[])]", "Coption1[term[]]");
+           (true, "Up(S)", "Up(unit[])")])];
+        [("nohead", [])]; [("nohead", [])]; [("nohead", [])]]
+     : list (list (ident × list ((bool × string) × string)))
+Finished transaction in 182.385 secs (181.501u,0.868s) (successful)
