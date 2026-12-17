@@ -178,7 +178,7 @@ Section AbsSem.
       { intros a. exact (abs_nil IHt2 eB (agree_up _ _ _ a a (eqS_refl a) ha)). }
       destruct Sort.is_propositional.
       + apply propPi_ext; [exact hA|intros a _; exact (hB a)].
-      + apply setPi_ext; [exact hA|intros a _; exact (hB a)].
+      + apply InformativeProducts.setPi_ext; [exact hA|intros a _; exact (hB a)].
     - (* tLambda *)
       destruct (obind_inv _ _ _ e) as [A' [eA e1]]. destruct (obind_inv _ _ _ e1) as [B' [_ e2]].
       destruct (obind_inv _ _ _ e2) as [b' [eb e3]].
@@ -259,7 +259,7 @@ Proof.
     destruct IHt1 as [IHt1], IHt2 as [IHt2]. cbn [interp].
     destruct Sort.is_propositional.
     + apply propPi_ext; [exact (IHt1 γ)|intros a _; apply IHt2].
-    + apply setPi_ext; [exact (IHt1 γ)|intros a _; apply IHt2].
+    + apply InformativeProducts.setPi_ext; [exact (IHt1 γ)|intros a _; apply IHt2].
   - (* tLambda *)
     destruct IHt1 as [IHt1], IHt3 as [IHt3]. cbn [interp].
     destruct Sort.is_propositional; [reflexivity|].

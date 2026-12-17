@@ -64,16 +64,14 @@ Definition check_eliminator_shape (Σ : global_env) (defs : mfixpoint) : bool :=
   closedn 0 (tFix shape 0) && check_eliminator_layout Σ shape.
 
 (** Keep the distinctions that the model reads from sorts and discard the
-    typing caches. The bound of an informative product stays symbolic so
-    comparison does not require a universe valuation. *)
+    typing caches. The model reads whether a product is propositional. *)
 Fixpoint model_sort_view (t : term) : term :=
   let name := mkBindAnn nAnon Relevant in
   let dummy := tSort sProp in
   let sort_flag s := if Sort.is_propositional s then sProp else Sort.type0 in
   match t with
-  | tProd _ sa sb A B =>
-      tProd name sProp
-        (if Sort.is_propositional sb then sProp else Sort.sort_of_product sa sb)
+  | tProd _ _ sb A B =>
+      tProd name sProp (sort_flag sb)
         (model_sort_view A) (model_sort_view B)
   | tLambda _ _ sb A _ body =>
       tLambda name sProp (sort_flag sb) (model_sort_view A) dummy (model_sort_view body)
@@ -174,19 +172,8 @@ Definition expected_model_eliminator (Σ : global_env) (defs : mfixpoint) : opti
     end
   end.
 
-(** Read the spine flags used to enter the case and the domains and local
-    definitions used in the semantic telescope. *)
-Fixpoint eliminator_type_model_view (ty : term) : term :=
-  let name := mkBindAnn nAnon Relevant in
-  let dummy := tSort sProp in
-  match ty with
-  | tProd _ _ sb domain codomain =>
-      let flag := if Sort.is_propositional sb then sProp else Sort.type0 in
-      tProd name sProp flag (model_sort_view domain) (eliminator_type_model_view codomain)
-  | tLetIn _ _ value _ body _ =>
-      tLetIn name sProp (model_sort_view value) dummy (eliminator_type_model_view body) dummy
-  | _ => model_sort_view ty
-  end.
+(** The declared telescope uses the same projection as its subterms. *)
+Definition eliminator_type_model_view := model_sort_view.
 
 (** Opening the body reads entry let values and then interprets the
     selected branch. The shape check tracks the binders and branches. *)
@@ -200,13 +187,12 @@ Fixpoint eliminator_body_model_view (body : term) : list term * list term :=
   | _ => ([], [])
   end.
 
-(** Compare projected terms. Only product bounds use the universe comparison.
-    Explicit sorts and universe instances still belong to the syntactic layout. *)
-Fixpoint compare_model_views (equal_bound : sort -> sort -> bool) (lhs rhs : term) : bool :=
-  let compare := compare_model_views equal_bound in
+(** Compare projected terms, including explicit sorts and universe instances. *)
+Fixpoint compare_model_views (lhs rhs : term) : bool :=
+  let compare := compare_model_views in
   match lhs, rhs with
   | tProd _ _ s A B, tProd _ _ s' A' B' =>
-      equal_bound s s' && compare A A' && compare B B'
+      eqb s s' && compare A A' && compare B B'
   | tLambda _ _ s A _ b, tLambda _ _ s' A' _ b' =>
       eqb s s' && compare A A' && compare b b'
   | tLetIn _ _ v _ b _, tLetIn _ _ v' _ b' _ =>
@@ -233,38 +219,20 @@ Fixpoint compare_model_views (equal_bound : sort -> sort -> bool) (lhs rhs : ter
 
 (** Compare the copied terms and sort information that the set model
     uses when rebuilding a constructor step. *)
-Definition check_component_model_view (equal_bound : sort -> sort -> bool)
+Definition check_component_model_view
     (def canonical : BasicAst.def sort term) : bool :=
   let '(lets, branches) := eliminator_body_model_view def.(dbody) in
   let '(canonical_lets, canonical_branches) := eliminator_body_model_view canonical.(dbody) in
-  compare_model_views equal_bound (eliminator_type_model_view def.(dtype))
+  compare_model_views (eliminator_type_model_view def.(dtype))
     (eliminator_type_model_view canonical.(dtype)) &&
-  forallb2 (compare_model_views equal_bound) lets canonical_lets &&
-  forallb2 (compare_model_views equal_bound) branches canonical_branches.
-
-Definition equal_model_bound (Σ : global_env_ext) : sort -> sort -> bool :=
-  let prepared := prepare_universes (global_ext_constraints Σ) in
-  fun s s' =>
-    if eqb s s' then true
-    else if eq_sort__dec (prepared_universe_eq_dec prepared) s s' then true else false.
-
-Lemma equal_model_bound_spec Σ s s' :
-  equal_model_bound Σ s s' = true <-> eq_sort (global_ext_constraints Σ) s s'.
-Proof.
-  unfold equal_model_bound.
-  destruct (eqb_spec s s') as [->|].
-  - split; [intros _; reflexivity|reflexivity].
-  - destruct (eq_sort__dec
-      (prepared_universe_eq_dec (prepare_universes (global_ext_constraints Σ))) s s').
-    + now split.
-    + split; [discriminate|contradiction].
-Qed.
+  forallb2 (compare_model_views) lets canonical_lets &&
+  forallb2 (compare_model_views) branches canonical_branches.
 
 (** Compare each component with the annotated generation of its block. *)
 Definition check_model_layout (Σ : global_env_ext) (defs : mfixpoint) : bool :=
   match expected_model_eliminator Σ.1 defs with
   | Some canonical =>
-    forallb2 (check_component_model_view (equal_model_bound Σ)) defs canonical
+    forallb2 (check_component_model_view) defs canonical
   | None => false
   end.
 
@@ -301,7 +269,7 @@ Definition check_fix (Σ : global_env_ext) (_ : context) (defs : mfixpoint) : bo
     | Some canonical =>
       eqb_term (nl (tFix shape 0)) (nl (annotation_skeleton (tFix canonical 0))) &&
       forallb (check_result_sorts s) defs &&
-      forallb2 (check_component_model_view (equal_model_bound Σ)) defs canonical
+      forallb2 (check_component_model_view) defs canonical
     | None => false
     end
   | None => false

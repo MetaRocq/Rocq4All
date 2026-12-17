@@ -121,7 +121,7 @@ Proof.
   destruct (Sort.is_propositional sB).
   - pose proof (propPi_app _ _ _ ∅ member empty_sort) as impossible.
     cbn in impossible. destruct (ZFinempty _ impossible).
-  - pose proof (app_in_pi _ _ _ _ ∅ member empty_sort) as impossible.
+  - pose proof (app_in_pi _ _ _ ∅ member empty_sort) as impossible.
     cbn in impossible. destruct (ZFinempty _ impossible).
 Qed.
 

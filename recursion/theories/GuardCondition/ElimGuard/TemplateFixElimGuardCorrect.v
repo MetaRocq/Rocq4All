@@ -3107,14 +3107,14 @@ Local Lemma convertible_sort_propositional s s' :
 Proof. now destruct s, s'. Qed.
 
 (** Conversion of a product recovers the sorts of its domain and codomain.
-    The model stores their product bound when the codomain is informative. *)
+    The model reads the propositional status of the codomain. *)
 Lemma copied_product_model_view Γ na na' sa sa' sb sb' A A' B B' T T' :
   typing Σ Γ (tProd na sa sb A B) T ->
   typing Σ Γ (tProd na' sa' sb' A' B') T' ->
   template_heterogeneous_conversion Σ Γ (tProd na sa sb A B) (tProd na' sa' sb' A' B') ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view A) (model_sort_view A') = true ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view B) (model_sort_view B') = true ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view (tProd na sa sb A B))
+  compare_model_views (model_sort_view A) (model_sort_view A') = true ->
+  compare_model_views (model_sort_view B) (model_sort_view B') = true ->
+  compare_model_views (model_sort_view (tProd na sa sb A B))
     (model_sort_view (tProd na' sa' sb' A' B')) = true.
 Proof.
   intros left right converted domain_view codomain_view.
@@ -3124,12 +3124,10 @@ Proof.
   have sorted_right := type_Prod Σ Γ _ _ _ _ _ parts_right.1 parts_right.2.
   destruct (converted _ _ sorted_left sorted_right) as [products].
   destruct (property1_product_injective hInj Γ na na' sa sa' sb sb' A A' B B' _ _ _
-    sorted_left sorted_right products) as [_ [domain_sort [_ [codomain_sort _]]]].
+    sorted_left sorted_right products) as [_ [_ [_ [codomain_sort _]]]].
   cbn [model_sort_view compare_model_views].
   rw domain_view codomain_view !andb_true_r (convertible_sort_propositional _ _ codomain_sort).
-  apply equal_model_bound_spec.
-  destruct (Sort.is_propositional sb'); [exact I|].
-  exact (compare_sort_product' domain_sort codomain_sort).
+  exact (eqb_refl _).
 Qed.
 
 (** The type of the head determines the codomain flag at the application.
@@ -3138,9 +3136,9 @@ Lemma copied_application_model_view Γ na na' sa sa' sb sb' A A' B B' f f' a a' 
   typing Σ Γ (tApp na sa sb A B f a) T ->
   typing Σ Γ (tApp na' sa' sb' A' B' f' a') T' ->
   template_heterogeneous_conversion Σ Γ f f' ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view f) (model_sort_view f') = true ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view a) (model_sort_view a') = true ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view (tApp na sa sb A B f a))
+  compare_model_views (model_sort_view f) (model_sort_view f') = true ->
+  compare_model_views (model_sort_view a) (model_sort_view a') = true ->
+  compare_model_views (model_sort_view (tApp na sa sb A B f a))
     (model_sort_view (tApp na' sa' sb' A' B' f' a')) = true.
 Proof.
   intros left right converted head_view arg_view.
@@ -3169,7 +3167,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
 
 Definition model_comparison_at Γ a b :=
   forall A B, typing Σ Γ a A -> typing Σ Γ b B ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view a) (model_sort_view b) = true.
+  compare_model_views (model_sort_view a) (model_sort_view b) = true.
 
 (** Each comparison in a recursive block already types both endpoints in
     the left context. Thus the model comparison of the bodies needs no
@@ -3180,7 +3178,7 @@ Lemma copied_fix_model_view_from_components Γ defs defs' index :
   All2 (fun d e =>
     model_comparison_at Γ d.(dtype) e.(dtype) ×
     model_comparison_at (Γ ,,, fix_context defs) d.(dbody) e.(dbody)) defs defs' ->
-  compare_model_views (equal_model_bound Σ)
+  compare_model_views
     (model_sort_view (tFix defs index)) (model_sort_view (tFix defs' index)) = true.
 Proof.
   intros converted model_ih.
@@ -3203,7 +3201,7 @@ Lemma copied_case_branch_model_views Γ p brs brs' types :
   All2 (fun br br' => forall Δ, model_comparison_at Δ br.(bbody) br'.(bbody)) brs brs' ->
   forallb2 (fun br br' =>
     Nat.eqb #|br.(bcontext)| #|br'.(bcontext)| &&
-    compare_model_views (equal_model_bound Σ)
+    compare_model_views
       (model_sort_view br.(bbody)) (model_sort_view br'.(bbody))) brs brs' = true.
 Proof.
   intros converted model_ih.
@@ -3236,7 +3234,7 @@ Qed.
 Lemma copied_argument_model_views Γ args args' :
   All2 (fun a b => ∑ A, typing Σ Γ a A × typing Σ Γ b A) args args' ->
   All2 (model_comparison_at Γ) args args' ->
-  forallb2 (compare_model_views (equal_model_bound Σ))
+  forallb2 (compare_model_views)
     (map model_sort_view args) (map model_sort_view args') = true.
 Proof.
   intros typed model_ih. rw forallb2_map.
@@ -3251,10 +3249,10 @@ Lemma copied_case_model_view Γ ci p p' c c' brs brs' types :
   Sort.is_propositional (psort p) = Sort.is_propositional (psort p') ->
   All2 (fun a b => ∑ A, typing Σ Γ a A × typing Σ Γ b A) p.(pparams) p'.(pparams) ->
   All2 (model_comparison_at Γ) p.(pparams) p'.(pparams) ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view c) (model_sort_view c') = true ->
+  compare_model_views (model_sort_view c) (model_sort_view c') = true ->
   cumul_branches (fun Δ a b A => cumulSpec0 typing Σ Δ Conv a b A) Γ p brs brs' types ->
   All2 (fun br br' => forall Δ, model_comparison_at Δ br.(bbody) br'.(bbody)) brs brs' ->
-  compare_model_views (equal_model_bound Σ)
+  compare_model_views
     (model_sort_view (tCase ci p c brs)) (model_sort_view (tCase ci p' c' brs')) = true.
 Proof.
   intros instances sorts typed_parameters parameters scrutinee converted_branches branches.
@@ -3265,7 +3263,7 @@ Proof.
   unfold map_branches. rw forallb2_map.
   change (forallb2 (fun br br' => Nat.eqb #|map (fun _ => vass (mkBindAnn nAnon Relevant) Sort.type0 (tSort sProp)) br.(bcontext)|
                                                           #|map (fun _ => vass (mkBindAnn nAnon Relevant) Sort.type0 (tSort sProp)) br'.(bcontext)| &&
-                compare_model_views (equal_model_bound Σ)
+                compare_model_views
                   (model_sort_view br.(bbody)) (model_sort_view br'.(bbody))) brs brs' = true).
   induction converted_branches as [|br br' ty brs brs' types converted tail IH].
   - reflexivity.
@@ -3308,7 +3306,7 @@ Lemma copied_product_comparison Γ na na' sa sa' sb sb' A A' B B' T T' :
   template_heterogeneous_conversion Σ Γ (tProd na sa sb A B) (tProd na' sa' sb' A' B') ->
   copied_comparison A A' ->
   copied_comparison B B' ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view (tProd na sa sb A B))
+  compare_model_views (model_sort_view (tProd na sa sb A B))
     (model_sort_view (tProd na' sa' sb' A' B')) = true.
 Proof.
   intros annots left right whole domains codomains.
@@ -3328,7 +3326,7 @@ Lemma copied_lambda_comparison Γ na na' sa sa' sb sb' A A' B B' b b' T T' :
   typing Σ Γ (tLambda na' sa' sb' A' B' b') T' ->
   copied_comparison A A' ->
   copied_comparison b b' ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view (tLambda na sa sb A B b))
+  compare_model_views (model_sort_view (tLambda na sa sb A B b))
     (model_sort_view (tLambda na' sa' sb' A' B' b')) = true.
 Proof.
   intros annots left right domains bodies.
@@ -3357,7 +3355,7 @@ Lemma copied_let_comparison Γ na na' s s' value value' A A' B B' b b' T T' :
   copied_comparison A A' ->
   copied_comparison value value' ->
   copied_comparison b b' ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view (tLetIn na s value A b B))
+  compare_model_views (model_sort_view (tLetIn na s value A b B))
     (model_sort_view (tLetIn na' s' value' A' b' B')) = true.
 Proof.
   intros annots left right domains values bodies.
@@ -3384,7 +3382,7 @@ Lemma copied_list_views Γ xs ys :
   All2 (fun x y => model_comparison_at (Σ := Σ) Γ x y) xs ys ->
   All (fun x => ∑ T, typing Σ Γ x T) xs ->
   All (fun y => ∑ T, typing Σ Γ y T) ys ->
-  forallb2 (compare_model_views (equal_model_bound Σ)) (map model_sort_view xs)
+  forallb2 (compare_model_views) (map model_sort_view xs)
     (map model_sort_view ys) = true.
 Proof.
   intros compared typed_x typed_y. rw forallb2_map.
@@ -3396,7 +3394,7 @@ Qed.
 Lemma copied_inductive_comparison Γ ind u args args' T T' :
   typing Σ Γ (tInd ind u args) T -> typing Σ Γ (tInd ind u args') T' ->
   All2 (fun x y => model_comparison_at (Σ := Σ) Γ x y) args args' ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view (tInd ind u args))
+  compare_model_views (model_sort_view (tInd ind u args))
     (model_sort_view (tInd ind u args')) = true.
 Proof.
   intros left right arguments.
@@ -3411,7 +3409,7 @@ Qed.
 Lemma copied_constructor_comparison Γ ind n u args args' T T' :
   typing Σ Γ (tConstruct ind n u args) T -> typing Σ Γ (tConstruct ind n u args') T' ->
   All2 (fun x y => model_comparison_at (Σ := Σ) Γ x y) args args' ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view (tConstruct ind n u args))
+  compare_model_views (model_sort_view (tConstruct ind n u args))
     (model_sort_view (tConstruct ind n u args')) = true.
 Proof.
   intros left right arguments.
@@ -3425,7 +3423,7 @@ Qed.
 Lemma copied_projection_comparison Γ p u u' pars pars' s s' c c' T T' :
   typing Σ Γ (tProj p u pars s c) T -> typing Σ Γ (tProj p u' pars' s' c') T' ->
   copied_comparison c c' ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view (tProj p u pars s c))
+  compare_model_views (model_sort_view (tProj p u pars s c))
     (model_sort_view (tProj p u' pars' s' c')) = true.
 Proof.
   intros left right scrutinee.
@@ -3458,7 +3456,7 @@ Lemma copied_case_comparison Γ ci p p' c c' brs brs' T T' :
   copied_comparison c c' -> copied_comparison p.(preturn) p'.(preturn) ->
   All2 (fun a b => model_comparison_at (Σ := Σ) Γ a b) p.(pparams) p'.(pparams) ->
   All2 (fun b b' : branch term => copied_comparison b.(bbody) b'.(bbody)) brs brs' ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view (tCase ci p c brs))
+  compare_model_views (model_sort_view (tCase ci p c brs))
     (model_sort_view (tCase ci p' c' brs')) = true.
 Proof.
   intros left right instances scrutinees returns params branches.
@@ -3507,7 +3505,7 @@ Lemma copied_fixpoint_comparison Γ defs defs' i T T' :
   All2 (fun d e : BasicAst.def sort term =>
     d.(rarg) = e.(rarg) /\ eq_binder_annot d.(dname) e.(dname) /\
     copied_comparison d.(dtype) e.(dtype) /\ copied_comparison d.(dbody) e.(dbody)) defs defs' ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view (tFix defs i))
+  compare_model_views (model_sort_view (tFix defs i))
     (model_sort_view (tFix defs' i)) = true.
 Proof.
   intros left right components.
@@ -3628,39 +3626,15 @@ Import BasicAst Universes.
 Import PCUICFixElimGuard.
 Import ssreflect ssrbool.
 
-(** The outer type telescope only needs the propositional status of a
-    product. The full model view has already compared its bound. *)
-Lemma compare_eliminator_type_projection (Σ : global_env_ext) actual reference :
-  nl (annotation_skeleton actual) = nl (annotation_skeleton reference) ->
-  compare_model_views (equal_model_bound Σ) (model_sort_view actual)
-    (model_sort_view reference) = true ->
-  compare_model_views (equal_model_bound Σ) (eliminator_type_model_view actual)
-    (eliminator_type_model_view reference) = true.
-Proof.
-  induction actual in reference |- *; destruct reference; intros retained compared;
-    try discriminate retained;
-    try solve [exact compared].
-  - move/andP: compared => [/andP [bound domain] tail].
-    apply/andP. split; [apply/andP; split; [|exact domain]|].
-    + apply equal_model_bound_spec in bound.
-      apply equal_model_bound_spec.
-      destruct sA, sB, sA0, sB0; cbn in bound |- *; try reflexivity; contradiction.
-    + eapply IHactual2; [now injection retained|exact tail].
-  - move/andP: compared => [value tail].
-    apply/andP. split; [exact value|].
-    eapply IHactual3; [now injection retained|exact tail].
-Qed.
-
-
 (** A comparison of the whole body supplies the two lists compared by the
     guard's body projection. *)
-Lemma compare_eliminator_body_projection equal_bound actual reference :
+Lemma compare_eliminator_body_projection actual reference :
   nl (annotation_skeleton actual) = nl (annotation_skeleton reference) ->
-  compare_model_views equal_bound (model_sort_view actual) (model_sort_view reference) = true ->
+  compare_model_views (model_sort_view actual) (model_sort_view reference) = true ->
   let '(lets, branches) := eliminator_body_model_view actual in
   let '(lets', branches') := eliminator_body_model_view reference in
-  forallb2 (compare_model_views equal_bound) lets lets' = true /\
-  forallb2 (compare_model_views equal_bound) branches branches' = true.
+  forallb2 (compare_model_views) lets lets' = true /\
+  forallb2 (compare_model_views) branches branches' = true.
 Proof.
   induction actual in reference |- *; destruct reference; intros retained compared;
     try discriminate retained;
@@ -3668,7 +3642,7 @@ Proof.
   - apply andb_true_iff in compared as [_ compared].
     eapply IHactual3; [now injection retained|exact compared].
   - apply andb_true_iff in compared as [value body].
-    change (compare_model_views equal_bound (model_sort_view actual1)
+    change (compare_model_views (model_sort_view actual1)
       (model_sort_view reference1) = true) in value.
     specialize (IHactual3 reference3 ltac:(now injection retained) body).
     destruct (eliminator_body_model_view actual3), (eliminator_body_model_view reference3).
@@ -3789,15 +3763,15 @@ Proof.
   exact (ReflectEq.elimP (PCUICReflect.eqb_term_spec _ _) compared).
 Qed.
 
-Lemma compare_model_block_from_components Σ defs reference :
+Lemma compare_model_block_from_components defs reference :
   nl (annotation_skeleton (tFix defs 0)) = nl (annotation_skeleton (tFix reference 0)) ->
   (forall i d d',
     nth_error defs i = Some d ->
     nth_error reference i = Some d' ->
     nl (annotation_skeleton d.(dtype)) = nl (annotation_skeleton d'.(dtype)) ->
     nl (annotation_skeleton d.(dbody)) = nl (annotation_skeleton d'.(dbody)) ->
-    check_component_model_view (equal_model_bound Σ) d d' = true) ->
-  forallb2 (check_component_model_view (equal_model_bound Σ)) defs reference = true.
+    check_component_model_view d d' = true) ->
+  forallb2 (check_component_model_view) defs reference = true.
 Proof.
   intros same component.
   cbn [annotation_skeleton nl] in same. injection same as same_defs.
@@ -3960,23 +3934,21 @@ Lemma matched_eliminator_component_model_views Γ mfix actual expected :
     (lift0 #|fix_context mfix| actual.(dtype)) ->
   nl (annotation_skeleton actual.(dtype)) = nl (annotation_skeleton expected.(dtype)) ->
   nl (annotation_skeleton actual.(dbody)) = nl (annotation_skeleton expected.(dbody)) ->
-  check_component_model_view (equal_model_bound Σ) actual expected = true.
+  check_component_model_view actual expected = true.
 Proof.
   intros type_conversion body_conversion same_type same_body.
   destruct (cumul_typing wfΣ _ Conv _ _ _ type_conversion) as [actual_type expected_type].
   pose proof (copied_annotations_model_comparison wfΣ injectivity normalization
     _ _ same_type _ _ _ actual_type expected_type) as full_type_view.
-  pose proof (ModelViews.compare_eliminator_type_projection
-    Σ _ _ same_type full_type_view) as declared_type_view.
   destruct (cumul_typing wfΣ _ Conv _ _ _ body_conversion) as [actual_body expected_body].
   pose proof (copied_annotations_model_comparison wfΣ injectivity normalization
     _ _ same_body _ _ _ actual_body expected_body) as full_body_view.
   pose proof (ModelViews.compare_eliminator_body_projection
-    (equal_model_bound Σ) _ _ same_body full_body_view) as projections.
+    _ _ same_body full_body_view) as projections.
   unfold check_component_model_view.
   destruct (eliminator_body_model_view actual.(dbody)),
     (eliminator_body_model_view expected.(dbody)).
-  destruct projections as [lets branches]. now rw declared_type_view lets branches.
+  destruct projections as [lets branches]. unfold eliminator_type_model_view. now rw full_type_view lets branches.
 Qed.
 
 Lemma template_acceptance_model_views Γ mfix :

@@ -427,10 +427,9 @@ Proof.
   pose proof (soundness φ) as snd.
   destruct (snd _ _ _ hB) as [_ [hsem]].
   apply lam_in_pi; intros a ha.
-  all: assert (hγ' : sat_ctx g v (scons a γ) (Γ ,, vass na sA A))
+  assert (hγ' : sat_ctx g v (scons a γ) (Γ ,, vass na sA A))
          by (split; [exact hγ|]; split; [exact ha|exact ttS]).
-  - exact (lvl_product_cod v sA sB _ hs (hsem v _ hv hγ')).
-  - exact (h a ha hγ' hB).
+  exact (h a ha hγ' hB).
 Qed.
 
 (** The domain of a well typed product is typed by its annotation. *)
@@ -565,7 +564,7 @@ Proof.
   repeat match goal with e : Sort.is_propositional ?a = false |- _ =>
     try rw e in hf; try rw e in hf'; try rw e in hk; clear e end.
   repeat match goal with e : is_true (Sort.is_propositional ?a) |- _ => try rw e in hk; clear e end.
-  refine (pi_funext _ _ _ _ _ hf hf' _). intros a ha.
+  refine (pi_funext _ _ _ _ hf hf' _). intros a ha.
   have h0 := propPi_app _ _ _ _ hk ha. cbn beta in h0.
   match type of h0 with _ ∈ g_ind _ ?i _ _ _ =>
     match goal with he : is_true (ind_shaped eq_shape _ i) |- _ => exact (eq_elim _ _ _ _ _ _ he h0) end end.
@@ -601,7 +600,7 @@ Proof.
   cbn in hR, ha, hb, hk |- *.
   repeat match goal with e : Sort.is_propositional ?x = false |- _ =>
     try rw e in hR; try rw e in hk; try rw e; clear e end.
-  have hP := app_in_pi _ _ _ _ _ (app_in_pi _ _ _ _ _ hR ha) hb. cbn beta in hP.
+  have hP := app_in_pi _ _ _ _ (app_in_pi _ _ _ _ hR ha) hb. cbn beta in hP.
   rw interp_sort_prop in hP; [assumption|].
   have hab : qrel R a b := transpS (fun x => x ∈ _) (in_prop_empty _ _ hP hk) hk.
   match goal with he : context [const_shaped quot_mk_shape _ ?c] |- _ =>
@@ -1000,7 +999,7 @@ Proof.
   destruct (ex_elim _ _ _ _ _ _ hex hw) as [y [hy hpy]].
   destruct hdP as [[q hq]|hnQ]; [|destruct (hnQ (exS_intro _ _ y (mkAndS hy hpy)))].
   cbn in hP. repeat match goal with e : Sort.is_propositional ?a = false |- _ => rw e in hP; clear e end.
-  have hPx := app_in_pi _ _ _ _ _ hP hdA. cbn beta in hPx.
+  have hPx := app_in_pi _ _ _ _ hP hdA. cbn beta in hPx.
   match goal with e : is_true (Sort.is_propositional ?sP), h : _ ∈ interp_sort _ ?sP |- _ =>
     rw (interp_sort_prop _ sP e) in h end.
   exact (transpS (fun z => z ∈ _) (in_prop_empty _ _ hPx hq) hq).

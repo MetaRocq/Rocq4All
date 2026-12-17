@@ -1252,7 +1252,7 @@ Section Recargs.
       + assert (e0 : f ≡ ∅) by (apply in_oneS; exact (propPi_sub _ _ _ hf)).
         refine (transpS (fun y => y ∈ _) (sym (trans (fequal (fun y => app y a) e0) (app_empty a))) _).
         exact (propPi_app _ _ _ _ hf ha).
-      + exact (app_in_pi _ _ _ _ _ hf ha).
+      + exact (app_in_pi _ _ _ _ hf ha).
   Qed.
 
   (** The one proof is in a product, along a context of assumptions, into a

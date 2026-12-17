@@ -297,8 +297,8 @@ Proof.
   now rw Bool.eqb_reflx.
 Qed.
 
-Local Lemma generated_block_model_view Σ defs :
-  forallb2 (check_component_model_view (equal_model_bound Σ)) defs defs = true.
+Local Lemma generated_block_model_view defs :
+  forallb2 (check_component_model_view) defs defs = true.
 Proof.
   apply forallb2_refl, check_component_model_view_refl.
 Qed.

@@ -70,6 +70,20 @@ Example nat_eliminator_accepted :
   PCUICFixElimGuard.check_fix test_env [] nat_eliminator = true.
 Proof. vm_compute. reflexivity. Qed.
 
+(** Change the numeric codomain sort of the product that types the motive. *)
+Definition change_motive_product_annotation (ty : term) : term :=
+  match ty with
+  | tProd na sA sB (tProd motive_na motive_dom motive_cod A B) tail =>
+    let other := if eqb motive_cod Sort.type1 then Sort.type0 else Sort.type1 in
+    tProd na sA sB (tProd motive_na motive_dom other A B) tail
+  | _ => ty
+  end.
+
+Example numeric_motive_product_annotation_ignored :
+  let defs := map (map_def change_motive_product_annotation id) nat_eliminator in
+  defs <> nat_eliminator /\ check_fix test_env [] defs = true.
+Proof. vm_compute. split; [discriminate|reflexivity]. Qed.
+
 Example propositional_nat_eliminator_accepted :
   option_map (check_fix test_env [])
     (gen_elim_block nat_block nat_name [] sProp) = Some true.

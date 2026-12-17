@@ -211,9 +211,7 @@ Proof.
       have member := tail a ha.
       exact (transpS (fun x => x ∈ interp g v (scons a γ) t2)
         (in_prop_empty _ _ sorted member) member).
-    + apply lam_in_pi; [|exact tail].
-      intros a ha. apply lvl_product_cod; [exact prop|].
-      exact (fstS (sndS head a ha)).
+    + exact (lam_in_pi _ _ _ tail).
   - cbn [headok dsetp_spine denv dconcl cur interp].
     apply IHt3.
 Qed.
@@ -227,9 +225,9 @@ Proof.
   - cbn [interp cur] in member |- *.  rw prop in member |- *.
     apply sym, in_oneS. exact (propPi_sub _ _ _ member).
   - rw interp_prod_rel in member; [exact prop|].
-    cbn [cur]. rw prop. refine (trans _ (lam_app_eta _ _ _ _ member)).
+    cbn [cur]. rw prop. refine (trans _ (lam_app_eta _ _ _ member)).
     apply lam_ext; [reflexivity|]. intros a in_domain.
-    refine (trans _ (IHt2 _ _ (app_in_pi _ _ _ _ _ member in_domain))).
+    refine (trans _ (IHt2 _ _ (app_in_pi _ _ _ _ member in_domain))).
     apply cur_ext_all. intros e. cbn [unc].
     exact (fequal2 (fun x y => unc t2 (app f x) y) (pfst_pair a e) (psnd_pair a e)).
 Qed.
@@ -268,7 +266,7 @@ Proof.
        interp g v (denv g v t2 (scons x γ) y) (dconcl t2) ⊂ oneS)
       (sym (pfst_pair a tail)) (sym (psnd_pair a tail)) subset).
   - rw interp_prod_rel in member; [exact prop|].
-    destruct (empty_not_in_pi _ _ _ _ member in_domain).
+    destruct (empty_not_in_pi _ _ _ member in_domain).
 Qed.
 
 (** Reading the curried function returns the supplied typed leaf. The typing
@@ -371,11 +369,11 @@ Proof.
       refine (trans _ (fequal2
         (fun a rest => elim_body_at g v ty2 body3 (scons a Ebody) rest)
         (sym (pfst_pair arg tail)) (sym (psnd_pair arg tail)))).
-      have applied := app_in_pi _ _ _ _ _ typed in_domain.
+      have applied := app_in_pi _ _ _ _ typed in_domain.
       cbn [interp] in typed, applied |- *.
       destruct (Sort.is_propositional sB0) eqn:proof_lambda.
-      * destruct (empty_not_in_pi _ _ _ _ typed in_domain).
-      * have arg_body := lam_dom _ _ _ _ _ _ typed in_domain.
+      * destruct (empty_not_in_pi _ _ _ typed in_domain).
+      * have arg_body := lam_dom _ _ _ _ _ typed in_domain.
         pose proof (app_lam _ (fun a => interp g v (scons a Ebody) body3) _ arg_body) as beta.
         refine (trans (fequal (fun f => unc ty2 f tail) beta) _).
         exact (IHty2 body3 (scons arg Ety) (scons arg Ebody) tail
@@ -5897,71 +5895,26 @@ Module ElimModelView (Import Z : IZFU).
 Include ModelCase.ModelCase Z.
 Import L PCUICEnvironment ModelAbsSyntax.
 
-Definition model_product_sort v sa sb :=
-  if Sort.is_propositional sb then sProp
-  else sType (Universe.make (Level.lzero, lvl v (Sort.sort_of_product sa sb))).
-
-Lemma model_product_sort_propositional v sa sb :
-  Sort.is_propositional (model_product_sort v sa sb) = Sort.is_propositional sb.
-Proof. unfold model_product_sort. now destruct (Sort.is_propositional sb). Qed.
-
-Lemma model_product_sort_level v sa sb :
-  Sort.is_propositional sb = false ->
-  lvl v (Sort.sort_of_product sProp (model_product_sort v sa sb)) =
-    lvl v (Sort.sort_of_product sa sb).
-Proof.
-  unfold model_product_sort at 1. intros ->.
-  change (val v (Universe.make (Level.lzero, lvl v (Sort.sort_of_product sa sb))) =
-    lvl v (Sort.sort_of_product sa sb)).
-  rewrite Universe.val_make. cbn. lia.
-Qed.
-
-Definition model_view_context (Γ : context) : context :=
-  map (fun _ => vass erase_name Sort.type0 erase_dummy) Γ.
-
-(** Retain the syntax read by the model, with the flags and numeric product
-    bounds at the chosen universe valuation. *)
-Fixpoint model_view v (t : term) : term :=
-  match t with
-  | tProd _ sa sb A B => tProd erase_name sProp (model_product_sort v sa sb) (model_view v A) (model_view v B)
-  | tLambda _ _ sb A _ b => tLambda erase_name sProp (erase_sort sb) (model_view v A) erase_dummy (model_view v b)
-  | tLetIn _ _ value _ body _ => tLetIn erase_name sProp (model_view v value) erase_dummy (model_view v body) erase_dummy
-  | tApp _ _ sb _ _ f a => tApp erase_name sProp (erase_sort sb) erase_dummy erase_dummy (model_view v f) (model_view v a)
-  | tInd ind u args => tInd ind u (map (model_view v) args)
-  | tConstruct ind k u args => tConstruct ind k u (map (model_view v) args)
-  | tCase ci p c brs =>
-      tCase ci
-        {| puinst := p.(puinst); psort := erase_sort p.(psort);
-           pparams := map (model_view v) p.(pparams); pindices := [];
-           pcontext := []; preturn := erase_dummy |}
-        (model_view v c) (map_branches (model_view v) model_view_context brs)
-  | tProj p _ _ s c => tProj p Instance.empty [] (erase_sort s) (model_view v c)
-  | tFix defs i =>
-      tFix (map (fun d => {| dname := erase_name; dsort := sProp;
-        dtype := model_view v d.(dtype); dbody := model_view v d.(dbody); rarg := 0 |}) defs) i
-  | tRel _ | tSort _ | tConst _ _ => t
-  | _ => tCoFix [] 0
-  end.
+Definition model_view (_ : valuation) := model_sort_view.
 
 Lemma interp_model_view_box g v t :
   Box (forall E, interp g v E (model_view v t) ≡ interp g v E t).
 Proof.
-  induction t using term_forall_list_ind; constructor; intros E; cbn [model_view]; try reflexivity.
+  induction t using term_forall_list_ind; constructor; intros E; cbn [model_view model_sort_view]; try reflexivity.
   - destruct IHt1 as [domain], IHt2 as [codomain].
-    cbn [interp]. rw model_product_sort_propositional.
+    cbn [interp]. fold (erase_sort sB). rw erase_sort_propositional.
     destruct (Sort.is_propositional sB) eqn:proof.
     + apply propPi_ext; [exact (domain E)|intros a _; apply codomain].
-    + rw (model_product_sort_level _ _ _ proof).
-      apply setPi_ext; [exact (domain E)|intros a _; apply codomain].
+    + apply InformativeProducts.setPi_ext; [exact (domain E)|intros a _; apply codomain].
   - destruct IHt1 as [domain], IHt3 as [body].
-    cbn [interp]. rw erase_sort_propositional.
+    cbn [interp]. fold erase_sort. rw erase_sort_propositional.
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [exact (domain E)|intros a _; apply body].
   - destruct IHt1 as [value], IHt3 as [body].
     cbn [interp]. refine (trans (body _) _).
     apply interp_ext. intros [|i]; [exact (value E)|reflexivity].
   - destruct IHt3 as [function], IHt4 as [argument].
-    cbn [interp]. rw erase_sort_propositional.
+    cbn [interp]. fold erase_sort. rw erase_sort_propositional.
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal2 app (function E) (argument E)).
   - cbn [interp]. apply fequal. rw map_map. apply map_eqS.
@@ -5969,7 +5922,7 @@ Proof.
   - cbn [interp]. apply fequal. rw map_map. apply map_eqS.
     eapply All_impl; [exact X|]. intros a [argument]. constructor. apply argument.
   - destruct X as [params _]. destruct IHt as [scrutinee].
-    rw !interp_tCase. cbn [psort]. rw erase_sort_propositional.
+    rw !interp_tCase. cbn [psort]. fold erase_sort. rw erase_sort_propositional.
     destruct Sort.is_propositional; [reflexivity|].
     refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
     + cbn [pparams]. rw map_map. apply map_eqS.
@@ -5978,9 +5931,9 @@ Proof.
     + unfold case_val. cbn [puinst]. apply fequal.
       rw /map_branches mapi_map. apply mapi_eqS.
       eapply All_impl; [exact X0|]. intros br [_ [body]]. constructor. intros k.
-      cbn [map_branch bcontext bbody]. rw /model_view_context length_map.
+      cbn [map_branch bcontext bbody]. rw length_map.
       apply body.
-  - destruct IHt as [scrutinee]. cbn [interp]. rw erase_sort_propositional.
+  - destruct IHt as [scrutinee]. cbn [interp]. fold erase_sort. rw erase_sort_propositional.
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (scrutinee E)).
   - rw !interp_tFix /fix_tys /fix_bods !length_map !map_map. apply fix_val_ext.
@@ -6004,53 +5957,32 @@ Proof.
   rw view. exact (trans (interp_ext _ _ _ _ _ env) (interp_model_view g v E' t')).
 Qed.
 
+(** A telescope projection keeps only the term read from each declaration
+    by the model. *)
+Definition projected_declaration (d : context_decl) : term + term :=
+  match d.(decl_body) with
+  | Some value => inl value
+  | None => inr d.(decl_type)
+  end.
+
+Definition declaration_sort_view (d : context_decl) : term + term :=
+  match d.(decl_body) with
+  | Some value => inl (model_sort_view value)
+  | None => inr (model_sort_view d.(decl_type))
+  end.
+
 Definition decl_model_view v (d : context_decl) : term + term :=
   match d.(decl_body) with
   | Some b => inl (model_view v b)
   | None => inr (model_view v d.(decl_type))
   end.
 
-(** Evaluating the symbolic product bounds gives exactly the model view. *)
-Lemma model_view_of_sort_view v t :
-  model_view v (model_sort_view t) = model_view v t.
-Proof.
-  induction t using term_forall_list_ind; cbn [model_view model_sort_view]; try reflexivity.
-  - rw IHt1 IHt2. destruct sB, sA; reflexivity.
-  - rw IHt1 IHt3. destruct sB; reflexivity.
-  - now rw IHt1 IHt3.
-  - rw IHt3 IHt4. destruct sB; reflexivity.
-  - f_equal. rw map_map. now apply All_map_eq.
-  - f_equal. rw map_map. now apply All_map_eq.
-  - destruct X as [params _].
-    assert (params_eq : map (model_view v) (map model_sort_view p.(pparams)) =
-      map (model_view v) p.(pparams)).
-    { rw map_map. now apply All_map_eq. }
-    rw params_eq IHt.
-    destruct p as [parameters indices return_sort instance context return_term].
-    destruct return_sort; cbn [erase_sort]; f_equal.
-    all: unfold map_branches; rw map_map; apply All_map_eq;
-      eapply All_impl; [exact X0|]; intros branch [_ body];
-      destruct branch as [context' body']; unfold map_branch; cbn [bcontext bbody] in *;
-      now rw body /model_view_context map_map.
-  - rw IHt. destruct sp; reflexivity.
-  - f_equal. rw map_map. apply All_map_eq.
-    eapply All_impl; [exact X|]. intros def [ty body].
-    cbn [dtype dbody]. now rw ty body.
-Qed.
-
-Lemma model_view_eq_of_sort_views v lhs rhs :
-  model_sort_view lhs = model_sort_view rhs -> model_view v lhs = model_view v rhs.
-Proof.
-  intros equal.
-  now rw -(model_view_of_sort_view v lhs) -(model_view_of_sort_view v rhs) equal.
-Qed.
-
 Lemma model_view_rename v f t :
   model_view v (rename f t) = rename f (model_view v t).
 Proof.
   induction t in f |- * using term_forall_list_ind; cbn in *;
     autorewrite with map; unfold map_def, map_def_su, map_predicate_shift,
-      map_branch_shift, map_branches, map_branch, model_view_context in *;
+      map_branch_shift, map_branches, map_branch in *;
     cbn in *; autorewrite with map;
     try solve [f_equal; solve_all]; try reflexivity.
   - destruct X as [params [indices [ctx result]]].
@@ -6089,29 +6021,13 @@ Proof.
     cbn [dtype dbody]. now rw ty body.
 Qed.
 
-Local Lemma eliminator_type_model_view_projected t :
-  model_sort_view (eliminator_type_model_view t) = eliminator_type_model_view t.
-Proof.
-  induction t;
-    try solve [lazymatch goal with
-      | |- model_sort_view (eliminator_type_model_view ?x) = _ =>
-        exact (model_sort_view_idempotent x)
-      end];
-    cbn [eliminator_type_model_view model_sort_view].
-  - rw model_sort_view_idempotent IHt2. now destruct sB.
-  - now rw ?model_sort_view_idempotent ?IHt3.
-Qed.
+Lemma model_view_of_sort_view v t :
+  model_view v (model_sort_view t) = model_view v t.
+Proof. exact (model_sort_view_idempotent t). Qed.
 
-Local Lemma equal_model_bounds_at_valuation Σ v s s' :
-  satisfies v (global_ext_constraints Σ) ->
-  equal_model_bound Σ s s' = true ->
-  model_product_sort v sProp s = model_product_sort v sProp s'.
-Proof.
-  intros valid equal. apply equal_model_bound_spec in equal.
-  destruct s, s'; cbn in equal |- *; try reflexivity; try contradiction.
-  unfold model_product_sort, lvl. cbn.
-  now rw (equal v valid).
-Qed.
+Lemma model_view_eq_of_sort_views v lhs rhs :
+  model_sort_view lhs = model_sort_view rhs -> model_view v lhs = model_view v rhs.
+Proof. exact (fun h => h). Qed.
 
 Local Lemma compare_model_list_view {A B} (compare : A -> A -> bool)
     (view : A -> B) (P : A -> Type) xs ys :
@@ -6125,31 +6041,29 @@ Proof.
     depelim ih; cbn; f_equal; eauto.
 Qed.
 
-Local Lemma compare_model_views_evaluated Σ v :
-  satisfies v (global_ext_constraints Σ) ->
+Local Lemma compare_model_views_evaluated v :
   forall lhs rhs,
-  compare_model_views (equal_model_bound Σ) (model_sort_view lhs) (model_sort_view rhs) = true ->
+  compare_model_views (model_sort_view lhs) (model_sort_view rhs) = true ->
   model_view v lhs = model_view v rhs.
 Proof.
-  intros valid lhs.
+  intros lhs.
   induction lhs using term_forall_list_ind; intros rhs checked; destruct rhs;
     cbn [compare_model_views model_sort_view] in checked;
     try reflexivity;
     try solve [apply model_view_eq_of_sort_views;
       exact (eqb_term_spec _ _ checked)];
-    cbn [model_view].
+    cbn [model_view model_sort_view].
   - move/andP: checked => [/andP [sorts domains] codomains].
     rw (IHlhs1 _ domains) (IHlhs2 _ codomains).
     f_equal.
-    pose proof (equal_model_bounds_at_valuation Σ v _ _ valid sorts) as levels.
-    destruct sA, sB, sA0, sB0; exact levels.
+    now apply eqb_eq in sorts.
   - move/andP: checked => [/andP [flags domains] bodies].
-    apply eqb_eq in flags. fold (erase_sort sB) (erase_sort sB0) in flags.
+    apply eqb_eq in flags.
     now rw flags (IHlhs1 _ domains) (IHlhs3 _ bodies).
   - move/andP: checked => [values bodies].
     now rw (IHlhs1 _ values) (IHlhs3 _ bodies).
   - move/andP: checked => [/andP [flags functions] arguments].
-    apply eqb_eq in flags. fold (erase_sort sB) (erase_sort sB0) in flags.
+    apply eqb_eq in flags.
     now rw flags (IHlhs3 _ functions) (IHlhs4 _ arguments).
   - move/andP: checked => [/andP [same_ind same_instance] args_ok].
     apply eqb_eq in same_ind, same_instance. subst.
@@ -6170,21 +6084,17 @@ Proof.
     rw forallb2_map in parameters.
     have same_params := compare_model_list_view _ (model_view v) _ _ _ params
       (fun x y ih => ih y) parameters.
-    fold (erase_sort psort) (erase_sort psort0) in sort.
     rw same_params sort. f_equal.
     unfold map_branches in branches |- *. rw forallb2_map in branches.
     eapply compare_model_list_view; [exact X0| |exact branches].
     intros b b' [_ ih]. move/andP => [size body].
-    apply Nat.eqb_eq in size. unfold map_branch, model_view_context.
+    apply Nat.eqb_eq in size. unfold map_branch.
     destruct b as [bc bt], b' as [bc' bt']; cbn in *.
     rw (ih _ body). f_equal.
     rw !length_map in size.
     now rw !map_cst_repeat size.
   - move/andP: checked => [/andP [same_proj flags] values].
-    apply eqb_eq in same_proj, flags. subst. match type of flags with
-    | (if Sort.is_propositional ?s then _ else _) =
-      (if Sort.is_propositional ?s' then _ else _) => change (erase_sort s = erase_sort s') in flags
-    end.
+    apply eqb_eq in same_proj, flags. subst.
     now rw flags (IHlhs _ values).
   - move/andP: checked => [index definitions]. apply Nat.eqb_eq in index. subst. f_equal.
     rw forallb2_map in definitions.
@@ -6194,14 +6104,14 @@ Proof.
 Qed.
 
 (** Keep the comparison evidence for the declared type, entry lets and
-    branches. Product bounds can agree under the environment constraints. *)
-Lemma checked_component_model_views Σ (def canonical : BasicAst.def sort term) :
-  check_component_model_view (equal_model_bound Σ) def canonical ->
-  compare_model_views (equal_model_bound Σ) (eliminator_type_model_view def.(dtype))
+    branches. *)
+Lemma checked_component_model_views (def canonical : BasicAst.def sort term) :
+  check_component_model_view def canonical ->
+  compare_model_views (eliminator_type_model_view def.(dtype))
     (eliminator_type_model_view canonical.(dtype)) ×
-  (forallb2 (compare_model_views (equal_model_bound Σ))
+  (forallb2 (compare_model_views)
       (eliminator_body_model_view def.(dbody)).1 (eliminator_body_model_view canonical.(dbody)).1 &&
-   forallb2 (compare_model_views (equal_model_bound Σ))
+   forallb2 (compare_model_views)
       (eliminator_body_model_view def.(dbody)).2 (eliminator_body_model_view canonical.(dbody)).2 = true).
 Proof.
   unfold check_component_model_view.
@@ -6211,15 +6121,17 @@ Proof.
   now rw lets branches.
 Qed.
 
-Lemma checked_type_view_evaluated Σ v ty ty' :
-  satisfies v (global_ext_constraints Σ) ->
-  compare_model_views (equal_model_bound Σ) (eliminator_type_model_view ty)
+Lemma checked_type_view_evaluated v ty ty' :
+  compare_model_views (eliminator_type_model_view ty)
     (eliminator_type_model_view ty') ->
   model_view v (eliminator_type_model_view ty) =
   model_view v (eliminator_type_model_view ty').
 Proof.
-  intros valid checked. apply (compare_model_views_evaluated Σ v valid).
-  now rw !eliminator_type_model_view_projected.
+  intros checked. apply (compare_model_views_evaluated v
+    (eliminator_type_model_view ty) (eliminator_type_model_view ty')).
+  have projected t : model_sort_view (eliminator_type_model_view t) = eliminator_type_model_view t.
+  { unfold eliminator_type_model_view. apply model_sort_view_idempotent. }
+  now rewrite !projected.
 Qed.
 
 Local Lemma projected_body_terms body :
@@ -6236,18 +6148,16 @@ Proof.
     induction brs; constructor; [apply model_sort_view_idempotent|assumption].
 Qed.
 
-Lemma checked_body_view_evaluated Σ v body body' :
-  satisfies v (global_ext_constraints Σ) ->
-  (forallb2 (compare_model_views (equal_model_bound Σ))
+Lemma checked_body_view_evaluated v body body' :
+  (forallb2 (compare_model_views)
       (eliminator_body_model_view body).1 (eliminator_body_model_view body').1 &&
-   forallb2 (compare_model_views (equal_model_bound Σ))
+   forallb2 (compare_model_views)
       (eliminator_body_model_view body).2 (eliminator_body_model_view body').2 = true) ->
   (map (model_view v) (eliminator_body_model_view body).1 =
     map (model_view v) (eliminator_body_model_view body').1) ×
   (map (model_view v) (eliminator_body_model_view body).2 =
     map (model_view v) (eliminator_body_model_view body').2).
 Proof.
-  intros valid.
   pose proof (projected_body_terms body) as left.
   pose proof (projected_body_terms body') as right.
   destruct (eliminator_body_model_view body), (eliminator_body_model_view body').
@@ -6255,31 +6165,17 @@ Proof.
   assert (evaluate : forall xs ys,
     All (fun t => model_sort_view t = t) xs ->
     All (fun t => model_sort_view t = t) ys ->
-    forallb2 (compare_model_views (equal_model_bound Σ)) xs ys ->
+    forallb2 (compare_model_views) xs ys ->
     map (model_view v) xs = map (model_view v) ys).
   { intros xs ys hx hy checked. apply forallb2_All2 in checked.
     induction checked as [|x y xs ys head tail step] in hx, hy |- *;
       depelim hx; depelim hy; cbn; f_equal; auto.
-    apply (compare_model_views_evaluated Σ v valid).
+    apply (compare_model_views_evaluated v).
     have x_projected : model_sort_view x = x by assumption.
     have y_projected : model_sort_view y = y by assumption.
     now rw x_projected y_projected. }
   move/andP => [lets branches]. split; eauto.
 Qed.
-
-(** A telescope projection keeps only the term read from each declaration
-    by the model. *)
-Definition projected_declaration (d : context_decl) : term + term :=
-  match d.(decl_body) with
-  | Some value => inl value
-  | None => inr d.(decl_type)
-  end.
-
-Definition declaration_sort_view (d : context_decl) : term + term :=
-  match projected_declaration d with
-  | inl value => inl (model_sort_view value)
-  | inr domain => inr (model_sort_view domain)
-  end.
 
 Lemma decompose_model_sort_view ty s projected_sort :
   let '(ctx, head, _) := PCUICEliminators.decompose_prod_decls ty s in
@@ -6291,10 +6187,10 @@ Proof.
   induction ty in s, projected_sort |- *;
     cbn [model_sort_view PCUICEliminators.decompose_prod_decls];
     try (split; reflexivity).
-  - specialize (IHty2 sB (if Sort.is_propositional sB then sProp else Sort.sort_of_product sA sB)).
+  - specialize (IHty2 sB (if Sort.is_propositional sB then sProp else Sort.type0)).
     destruct (PCUICEliminators.decompose_prod_decls ty2 sB) as [[ctx head] last].
     destruct (PCUICEliminators.decompose_prod_decls (model_sort_view ty2)
-      (if Sort.is_propositional sB then sProp else Sort.sort_of_product sA sB)) as [[projected_ctx projected_head] last'] eqn:projected.
+      (if Sort.is_propositional sB then sProp else Sort.type0)) as [[projected_ctx projected_head] last'] eqn:projected.
     destruct IHty2 as [ctx_eq head_eq]. rw ?projected. split; [now rw !map_app ctx_eq|exact head_eq].
   - specialize (IHty3 s projected_sort).
     destruct (PCUICEliminators.decompose_prod_decls ty3 s) as [[ctx head] last].
@@ -6309,21 +6205,7 @@ Lemma decompose_evaluated_model_view v ty s projected_sort :
     (model_view v ty) projected_sort in
   map projected_declaration projected_ctx = map (decl_model_view v) ctx ×
   projected_head = model_view v head.
-Proof.
-  induction ty in s, projected_sort |- *;
-    cbn [model_view PCUICEliminators.decompose_prod_decls];
-    try (split; reflexivity).
-  - specialize (IHty2 sB (model_product_sort v sA sB)).
-    destruct (PCUICEliminators.decompose_prod_decls ty2 sB) as [[ctx head] last].
-    destruct (PCUICEliminators.decompose_prod_decls (model_view v ty2)
-      (model_product_sort v sA sB)) as [[projected_ctx projected_head] last'].
-    destruct IHty2 as [ctx_eq head_eq]. split; [now rw !map_app ctx_eq|exact head_eq].
-  - specialize (IHty3 s projected_sort).
-    destruct (PCUICEliminators.decompose_prod_decls ty3 s) as [[ctx head] last].
-    destruct (PCUICEliminators.decompose_prod_decls (model_view v ty3)
-      projected_sort) as [[projected_ctx projected_head] last'].
-    destruct IHty3 as [ctx_eq head_eq]. split; [now rw !map_app ctx_eq|exact head_eq].
-Qed.
+Proof. exact (decompose_model_sort_view ty s projected_sort). Qed.
 
 Lemma decompose_evaluated_eliminator_type_view v ty s projected_sort :
   let '(ctx, head, _) := PCUICEliminators.decompose_prod_decls ty s in
@@ -6332,29 +6214,9 @@ Lemma decompose_evaluated_eliminator_type_view v ty s projected_sort :
   map projected_declaration projected_ctx = map (decl_model_view v) ctx ×
   projected_head = model_view v head.
 Proof.
-  induction ty in s, projected_sort |- *;
-    try solve [lazymatch goal with
-      | |- context [model_view v (eliminator_type_model_view ?t)] =>
-        change (eliminator_type_model_view t) with (model_sort_view t);
-        rw model_view_of_sort_view; apply decompose_evaluated_model_view
-      end];
-    cbn [eliminator_type_model_view model_view PCUICEliminators.decompose_prod_decls].
-  - set (bound := model_product_sort v sProp
-      (if Sort.is_propositional sB then sProp else Sort.type0)).
-    specialize (IHty2 sB bound).
-    destruct (PCUICEliminators.decompose_prod_decls ty2 sB) as [[ctx head] last].
-    destruct (PCUICEliminators.decompose_prod_decls
-      (model_view v (eliminator_type_model_view ty2)) bound)
-      as [[projected_ctx projected_head] last'].
-    destruct IHty2 as [ctx_eq head_eq]. split; [|exact head_eq].
-    now rw !map_app ctx_eq model_view_of_sort_view.
-  - specialize (IHty3 s projected_sort).
-    destruct (PCUICEliminators.decompose_prod_decls ty3 s) as [[ctx head] last].
-    destruct (PCUICEliminators.decompose_prod_decls
-      (model_view v (eliminator_type_model_view ty3)) projected_sort)
-      as [[projected_ctx projected_head] last'].
-    destruct IHty3 as [ctx_eq head_eq]. split; [|exact head_eq].
-    now rw !map_app ctx_eq model_view_of_sort_view.
+  unfold eliminator_type_model_view.
+  rw model_view_of_sort_view.
+  apply decompose_evaluated_model_view.
 Qed.
 
 
@@ -6377,14 +6239,7 @@ Proof.
   destruct actual as [actual actual_head], raw as [raw raw_head_view].
   split; [|exact (eq_trans (eq_sym actual_head) raw_head_view,
     eq_trans (eq_sym actual) raw)].
-  pose (evaluate := fun decl : term + term =>
-    match decl with inl value => inl (model_view v value) | inr domain => inr (model_view v domain) end).
-  pose proof (f_equal (map evaluate) (eq_trans (eq_sym actual) raw)) as contexts.
-  rw !map_map in contexts.
-  have evaluate_decl decl : evaluate (declaration_sort_view decl) = decl_model_view v decl.
-  { unfold evaluate, declaration_sort_view, decl_model_view, projected_declaration.
-    destruct decl.(decl_body); now rw model_view_of_sort_view. }
-  now rw (map_ext _ _ ctx evaluate_decl) (map_ext _ _ raw_ctx evaluate_decl) in contexts.
+  exact (eq_trans (eq_sym actual) raw).
 Qed.
 
 
@@ -7476,8 +7331,8 @@ Proof.
   - exact IHty3.
 Qed.
 
-Local Lemma checked_informative_result_path Σ ty ty' :
-  compare_model_views (equal_model_bound Σ) (eliminator_type_model_view ty)
+Local Lemma checked_informative_result_path ty ty' :
+  compare_model_views (eliminator_type_model_view ty)
     (eliminator_type_model_view ty') = true ->
   informative_result_path ty = informative_result_path ty'.
 Proof.
@@ -7489,8 +7344,8 @@ Proof.
     try reflexivity;
     try solve [exact (f_equal informative_result_path (eqb_term_spec _ _ checked))].
   - move/andP: checked => [/andP [sorts _] body].
-    apply equal_model_bound_spec in sorts.
-    rw (IHleft2 _ body). destruct sB, sB0; cbn in sorts; try contradiction; reflexivity.
+    apply eqb_eq in sorts.
+    rw (IHleft2 _ body). now rewrite sorts.
   - move/andP: checked => [_ body]. now apply IHleft3.
 Qed.
 
@@ -7561,7 +7416,7 @@ Proof.
     map (fun a => Sort.is_propositional a.(aa_scod)) (snd (decompose_app_rec term acc'))).
   { apply flags. reflexivity. }
   clear t. induction term; intros acc acc' tail;
-    cbn [SortView.model_view decompose_app_rec snd]; try exact tail.
+    cbn [SortView.model_view model_sort_view decompose_app_rec snd]; try exact tail.
   apply IHterm3. cbn [map aa_scod]. destruct sB; now rw tail.
 Qed.
 
@@ -7578,7 +7433,7 @@ Qed.
 Local Lemma evaluated_recursive_hypothesis_flags v argument :
   informative_recursive_hypothesis (SortView.model_view v argument) = informative_recursive_hypothesis argument.
 Proof.
-  induction argument; cbn [SortView.model_view informative_recursive_hypothesis]; try reflexivity.
+  induction argument; cbn [SortView.model_view model_sort_view informative_recursive_hypothesis]; try reflexivity.
   - rw IHargument3. destruct sB; reflexivity.
   - exact IHargument3.
   - exact (evaluated_motive_application_flags v (tApp na sA sB argument1 argument2 argument3 argument4)).
@@ -7596,7 +7451,7 @@ Proof.
     forallb informative_recursive_hypothesis (map aa_arg (snd (decompose_app_rec term acc')))).
   { apply flags. reflexivity. }
   clear t. induction term; intros acc acc' tail;
-    cbn [SortView.model_view decompose_app_rec snd]; try exact tail.
+    cbn [SortView.model_view model_sort_view decompose_app_rec snd]; try exact tail.
   apply IHterm3. cbn [map forallb aa_arg]. now rw evaluated_recursive_hypothesis_flags tail.
 Qed.
 
@@ -7612,7 +7467,7 @@ Proof.
       map (SortView.model_view v) (map aa_arg (snd (decompose_app_rec term acc')))).
   { apply arguments. reflexivity. }
   clear t. induction term; intros acc acc' tail;
-    cbn [SortView.model_view decompose_app_rec snd]; try exact tail.
+    cbn [SortView.model_view model_sort_view decompose_app_rec snd]; try exact tail.
   apply IHterm3. cbn [map aa_arg]. now rw tail.
 Qed.
 
@@ -7622,7 +7477,7 @@ Local Lemma peel_evaluated_model_view v body :
   map SortView.projected_declaration projected_locals = map (SortView.decl_model_view v) locals ×
   projected_core = SortView.model_view v core.
 Proof.
-  induction body; cbn [peel_eliminator_hypothesis SortView.model_view]; try (split; reflexivity).
+  induction body; cbn [peel_eliminator_hypothesis SortView.model_view model_sort_view]; try (split; reflexivity).
   all: destruct (peel_eliminator_hypothesis body3) as [locals core];
     destruct (peel_eliminator_hypothesis (SortView.model_view v body3)) as [projected_locals projected_core];
     destruct IHbody3 as [local_views core_view]; split; [now rw !map_app local_views|exact core_view].
@@ -7667,7 +7522,7 @@ Proof.
     SortView.model_view v (fst (decompose_app_rec term acc'))).
   { apply heads. }
   clear t. induction term; intros acc acc';
-    cbn [SortView.model_view decompose_app_rec fst]; try reflexivity.
+    cbn [SortView.model_view model_sort_view decompose_app_rec fst]; try reflexivity.
   apply IHterm3.
 Qed.
 
@@ -8155,7 +8010,7 @@ Proof.
   destruct generated as [position bound|raw_q ty sd proof bound trace native].
   - destruct (equal_hypothesis_model_views v argument (tRel position) locals core [] (tRel position)
       peeled eq_refl checked) as [_ core_sort].
-    rw core_eq app_assoc mkApps_app in core_sort. cbn [mkApps SortView.model_view] in core_sort.
+    rw core_eq app_assoc mkApps_app in core_sort. cbn [mkApps SortView.model_view model_sort_view] in core_sort.
     discriminate.
   - destruct trace as [raw_locals raw_ind raw_u raw_args raw_sort child raw_field raw_call raw_spine
         raw_exposed raw_mind child_at raw_field_applied raw_call_applied raw_core raw_arguments raw_closed].
@@ -8485,8 +8340,8 @@ Local Lemma accepted_component_annotations_at_generated_sort {cf : checker_flags
     Gen.gen_elim_block mib kn u s = Some raw ×
     #|raw| = #|mfix| ×
     nth_error raw i = Some raw_def ×
-    check_component_model_view (equal_model_bound Σ) def raw_def ×
-    forallb2 (check_component_model_view (equal_model_bound Σ)) mfix raw.
+    check_component_model_view def raw_def ×
+    forallb2 (check_component_model_view) mfix raw.
 Proof.
   intros wf_env guarded chosen declared generated canonical_at retained_type retained_body.
   destruct (check_fix_generated_layout_with_model _ _ _ guarded)
@@ -8719,11 +8574,11 @@ Proof.
     canonical canonical_def wf_env guarded chosen declared generated canonical_at
     retained_type retained_body)
     as (checked & raw & raw_def & raw_generation & raw_size & raw_at & component_checked & raw_views).
-  destruct (SortView.checked_component_model_views Σ _ _ component_checked) as [type_checked body_checked].
+  destruct (SortView.checked_component_model_views _ _ component_checked) as [type_checked body_checked].
   pose proof (checked_component_result_sorts s def Δ ci p scrutinee branches checked opened) as flags.
   assert (path : Sort.is_propositional s = false -> informative_result_path def.(dtype) = true).
   { intros informative.
-    rw (checked_informative_result_path Σ _ _ type_checked).
+    rw (checked_informative_result_path _ _ type_checked).
     eapply generated_informative_result_path; eassumption. }
   assert (entry : forall v T result rs,
     satisfies v (global_ext_constraints Σ) ->
@@ -8736,8 +8591,8 @@ Proof.
     rw -raw_size in retained |- *.
     exact (accepted_entry_definition_views v kn mib u s raw i def raw_def
       Δ (tCase ci p scrutinee branches) T result rs raw_generation raw_at
-      (SortView.checked_type_view_evaluated Σ v _ _ valid type_checked)
-      (SortView.checked_body_view_evaluated Σ v def.(dbody) raw_def.(dbody) valid body_checked).1
+      (SortView.checked_type_view_evaluated v _ _ type_checked)
+      (SortView.checked_body_view_evaluated v def.(dbody) raw_def.(dbody) body_checked).1
       opened decomposed retained). }
   have raw_matches := forallb2_All2 raw_views.
   assert (fixed_views : forall v j callee child_idecl,
@@ -8748,12 +8603,12 @@ Proof.
     map (SortView.decl_model_view v) (List.rev (fixed_argument_telescope kn mib u child_idecl callee))).
   { intros v j callee child_idecl valid at_callee child_at.
     destruct (All2_nth_error_Some _ _ raw_matches at_callee) as [raw_callee [raw_callee_at child_checked]].
-    pose proof (SortView.checked_component_model_views Σ _ _ child_checked) as [child_type_checked _].
-    pose proof (SortView.checked_type_view_evaluated Σ v _ _ valid child_type_checked) as child_projection.
+    pose proof (SortView.checked_component_model_views _ _ child_checked) as [child_type_checked _].
+    pose proof (SortView.checked_type_view_evaluated v _ _ child_type_checked) as child_projection.
     exact (accepted_fixed_argument_telescope_views v kn mib u s raw i j
       idecl child_idecl def callee raw_def raw_callee raw_generation raw_at raw_callee_at
       (proj2 declared) child_at
-      (SortView.checked_type_view_evaluated Σ v _ _ valid type_checked) child_projection). }
+      (SortView.checked_type_view_evaluated v _ _ type_checked) child_projection). }
   assert (varying_views : forall v j callee child_idecl uniform nonuniform telescope result rs,
     satisfies v (global_ext_constraints Σ) ->
     nth_error mfix j = Some callee ->
@@ -8764,12 +8619,12 @@ Proof.
     (Sort.is_propositional s = false -> informative_result_path callee.(dtype) = true)).
   { intros v j callee child_idecl uniform nonuniform telescope result rs valid at_callee child_at split decomposed.
     destruct (All2_nth_error_Some _ _ raw_matches at_callee) as [raw_callee [raw_callee_at child_checked]].
-    pose proof (SortView.checked_component_model_views Σ _ _ child_checked) as [child_type_checked _].
-    pose proof (SortView.checked_type_view_evaluated Σ v _ _ valid child_type_checked) as child_projection.
+    pose proof (SortView.checked_component_model_views _ _ child_checked) as [child_type_checked _].
+    pose proof (SortView.checked_type_view_evaluated v _ _ child_type_checked) as child_projection.
     split.
     - eapply accepted_callee_telescope_views; eassumption.
     - intros informative.
-      rw (checked_informative_result_path Σ _ _ child_type_checked).
+      rw (checked_informative_result_path _ _ child_type_checked).
       eapply generated_informative_result_path; eassumption. }
   assert (motive_flags : forall j callee position spine,
     nth_error mfix j = Some callee ->
@@ -8777,9 +8632,9 @@ Proof.
     forallb (fun a => negb (Sort.is_propositional a.(aa_scod))) spine = true).
   { intros j callee position spine at_callee applied.
     destruct (All2_nth_error_Some _ _ raw_matches at_callee) as [raw_callee [raw_callee_at child_checked]].
-    pose proof (SortView.checked_component_model_views Σ _ _ child_checked) as [child_type_checked _].
-    pose proof (SortView.checked_type_view_evaluated Σ flag_valuation _ _
-      flag_valuation_valid child_type_checked) as child_projection.
+    pose proof (SortView.checked_component_model_views _ _ child_checked) as [child_type_checked _].
+    pose proof (SortView.checked_type_view_evaluated flag_valuation _ _
+      child_type_checked) as child_projection.
     pose proof (SortView.decompose_evaluated_eliminator_type_view flag_valuation callee.(dtype) callee.(dsort) sProp)
       as child_view.
     pose proof (SortView.decompose_evaluated_eliminator_type_view flag_valuation raw_callee.(dtype) raw_callee.(dsort) sProp)
@@ -8811,7 +8666,7 @@ Proof.
     have picked := elim_branch_at_prefix _ _ _ _ _ _ _ _ opened branch_at.
     destruct (checked_branch_application_flags flag_valuation _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
       raw_generation raw_at (proj2 declared) ctor_at
-      (SortView.checked_body_view_evaluated Σ flag_valuation def.(dbody) raw_def.(dbody) flag_valuation_valid body_checked).2
+      (SortView.checked_body_view_evaluated flag_valuation def.(dbody) raw_def.(dbody) body_checked).2
       picked applied informative)
       as [applications operands].
     split; [exact applications|].
@@ -8838,8 +8693,8 @@ Proof.
   { intros v k branch ctor descriptor spine outer depth position argument view
       valid _ ctor_at branch_at _ applied outer_kinds arg_at _.
     have picked := elim_branch_at_prefix _ _ _ _ _ _ _ _ opened branch_at.
-    have evaluated := (SortView.checked_body_view_evaluated Σ v def.(dbody)
-      raw_def.(dbody) valid body_checked).2.
+    have evaluated := (SortView.checked_body_view_evaluated v def.(dbody)
+      raw_def.(dbody) body_checked).2.
     eapply checked_recursive_field_annotations; try eassumption. exact (proj2 declared). }
   destruct (PCUICEliminators.decompose_prod_decls def.(dtype) def.(dsort))
     as [[telescope result] result_sort].
@@ -9796,9 +9651,7 @@ Proof.
       refine (transpS (fun X => X ∈ _) (sym (lam_ext _ _ _ _ domain _)) _).
       * intros a _. reflexivity.
       * apply lam_in_pi.
-        -- intros arg member. apply lvl_product_cod; [exact propositional|].
-           exact (fstS (sorted arg member)).
-        -- intros arg member. exact (IHty2 _ _ _ _ (sndS (sorted arg member)) (body arg member)).
+        intros arg member. exact (IHty2 _ _ _ _ (sndS (sorted arg member)) (body arg member)).
   - cbn [interp]. apply IHty3.
 Qed.
 
@@ -10702,7 +10555,7 @@ Proof.
       - refine (transpS (fun f => f ∈ _) _ (propPi_app _ _ _ _ fn_mem arg_mem)).
         cbn [mkApp interp]. now rewrite same_flag ?flag.
       - exact (transpS (fun f => f ∈ _) (sym step_eq)
-          (app_in_pi _ _ _ _ _ fn_mem arg_mem)). }
+          (app_in_pi _ _ _ _ fn_mem arg_mem)). }
     refine (trans (IHty2 _ _ _ _ step_mem tail_mem flags tail_eq) _).
     exact (fequal2 (unc ty2) (trans step_eq (fequal (app (interp g v actual head))
       (sym (pfst_pair _ _)))) (sym (psnd_pair _ _))).
@@ -13780,7 +13633,7 @@ Local Lemma evaluated_field_telescope_flags v ty :
   field_telescope_application_flags (SortView.model_view v ty) =
   field_telescope_application_flags ty.
 Proof.
-  induction ty; cbn [SortView.model_view field_telescope_application_flags]; try reflexivity.
+  induction ty; cbn [SortView.model_view model_sort_view field_telescope_application_flags]; try reflexivity.
   - rw IHty2. now destruct sA, sB.
   - exact IHty3.
 Qed.
@@ -14687,8 +14540,8 @@ Proof.
       retained_type retained_body)
       as (_ & annotated_block & annotated_def & annotated_generation & _ & annotated_at &
         annotated_checked & _).
-    have annotated_type := (SortView.checked_component_model_views Σ _ _ annotated_checked).1.
-    have annotated_projection := SortView.checked_type_view_evaluated Σ v _ _ valuation annotated_type.
+    have annotated_type := (SortView.checked_component_model_views _ _ annotated_checked).1.
+    have annotated_projection := SortView.checked_type_view_evaluated v _ _ annotated_type.
     destruct (StructuralTelescope.generated_eliminator_structural_entry _ _ _ _ _ _ _
       annotated_generation annotated_at)
       as (annotated_component & annotated_uniform & annotated_nonuniform & annotated_methods &

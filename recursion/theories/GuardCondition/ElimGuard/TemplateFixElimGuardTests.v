@@ -158,48 +158,21 @@ MetaRocq Run (tmBind (quote_block "guard_function_tree") (tmDefinition "guard_fu
 
 Check eq_refl : check_generated guard_function_tree_quoted sProp = Some true.
 
-Module PCUICProductBounds.
-Import PCUICAst.PCUICEnvironment.
+Module PCUICProductSorts.
 
-Definition named_level := Level.level "elim_guard_named_level".
-Definition named_universe := Universe.make (LevelExpr.make named_level).
-Definition another_level := Level.level "elim_guard_another_level".
-Definition another_universe := Universe.make (LevelExpr.make another_level).
-Definition local_universe := Universe.make (LevelExpr.make (Level.lvar 0)).
-
-Definition empty_global constraints : global_env :=
-  {| universes := (LevelSetProp.of_list [named_level; another_level], constraints);
-     declarations := []; retroknowledge := Retroknowledge.empty |}.
-
-Definition compare_product_bounds (Σ : global_env_ext) (s s' : sort) : bool :=
-  let product bound := PCUICFixElimGuard.model_sort_view
+Definition product_view (bound : sort) :=
+  PCUICFixElimGuard.model_sort_view
     (PCUICAst.tProd (mkBindAnn nAnon Relevant) sProp bound
-      (PCUICAst.tRel 0) (PCUICAst.tRel 0)) in
-  PCUICFixElimGuard.compare_model_views (PCUICFixElimGuard.equal_model_bound Σ)
-    (product s) (product s').
+      (PCUICAst.tRel 0) (PCUICAst.tRel 0)).
 
-Example bounds_equal_by_global_constraint :
-  let global := empty_global
-    (UnivConstraintSet.singleton (named_universe, ConstraintType.Eq, another_universe)) in
-  compare_product_bounds (global, Monomorphic_ctx)
-    (sType named_universe) (sType another_universe) = true.
-Proof. vm_compute. reflexivity. Qed.
-
-Example bounds_equal_by_local_constraint :
-  let local := Polymorphic_ctx (AUContext.make [nNamed "u"]
-    (UnivConstraintSet.singleton (named_universe, ConstraintType.Eq, local_universe))) in
-  compare_product_bounds (empty_global UnivConstraintSet.empty, local)
-    (sType named_universe) (sType local_universe) = true.
-Proof. vm_compute. reflexivity. Qed.
-
-Example unconstrained_bounds_disagree :
-  compare_product_bounds (empty_global UnivConstraintSet.empty, Monomorphic_ctx)
-    (sType named_universe) (sType another_universe) = false.
+Example informative_product_bounds_are_ignored :
+  PCUICFixElimGuard.compare_model_views
+    (product_view (sType (Universe.make (LevelExpr.make (Level.level "elim_guard_u")))))
+    (product_view (sType (Universe.make (LevelExpr.make (Level.level "elim_guard_v"))))) = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Example propositional_and_informative_products_disagree :
-  compare_product_bounds (empty_global UnivConstraintSet.empty, Monomorphic_ctx)
-    sProp (sType named_universe) = false.
+  PCUICFixElimGuard.compare_model_views (product_view sProp) (product_view Sort.type0) = false.
 Proof. vm_compute. reflexivity. Qed.
 
-End PCUICProductBounds.
+End PCUICProductSorts.
