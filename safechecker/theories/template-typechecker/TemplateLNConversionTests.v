@@ -595,9 +595,30 @@ Example projection_context_checks_instance_carrier :
   let instance := local (Ast.tApp i [x]) in
   let family arg := local (Ast.tApp i [arg; Ast.tRel 3]) in
   let tail := [local (Ast.tRel 2); instance; local ty; local ty] in
-  N.projection_context [] (family x :: tail) = true /\
-  N.projection_context [] [family x; local x; instance; local ty; local ty] = false /\
-  N.projection_context [] (family (Ast.tRel 2) :: tail) = false /\
+  let field t : Ast.Env.projection_body :=
+    {| Ast.Env.proj_name := "field"; Ast.Env.proj_relevance := Relevant;
+       Ast.Env.proj_type := t |} in
+  let env fields : Ast.Env.global_declarations :=
+    [(global_key, Ast.Env.InductiveDecl
+      {| Ast.Env.ind_finite := Finite;
+         Ast.Env.ind_npars := 2; Ast.Env.ind_npars_rec := 2;
+         Ast.Env.ind_params := [Ast.Env.vass label ty; Ast.Env.vass label ty];
+         Ast.Env.ind_bodies :=
+           [{| Ast.Env.ind_name := "bundle"; Ast.Env.ind_indices := [];
+               Ast.Env.ind_sort := Sort.type0; Ast.Env.ind_type := Ast.tProd label ty (Ast.tProd label ty ty);
+               Ast.Env.ind_kelim := IntoAny; Ast.Env.ind_ctors := [];
+               Ast.Env.ind_projs := fields; Ast.Env.ind_relevance := Relevant |}];
+         Ast.Env.ind_universes := Monomorphic_ctx; Ast.Env.ind_variance := None |})] in
+  let bundle := env [field ty; field x] in
+  let ctx := family x :: tail in
+  N.projection_context bundle ctx = true /\
+  N.projection_context (env [field x; field ty]) ctx = false /\
+  N.projection_context (env [field (Ast.tSort Sort.sProp)]) ctx = false /\
+  N.projection_context (env []) ctx = false /\
+  N.projection_context [] ctx = false /\
+  N.projects_carrier bundle (mkInd global_key 1) = false /\
+  N.projection_context bundle [family x; local x; instance; local ty; local ty] = false /\
+  N.projection_context bundle (family (Ast.tRel 2) :: tail) = false /\
   N.instance_on tail 1 0 = false /\
   N.instance_on tail 1 5 = false.
 Proof. repeat split; reflexivity. Qed.
@@ -620,6 +641,22 @@ Example compare_instances_across_carriers :
   N.defer_comparison [] [local fixed] a v = true /\
   N.defer_comparison [] [local indexed] a v = true /\
   N.defer_comparison [] [local indexed; local fixed] a v = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example constructor_result_precedes_instance_deferral :
+  let i := mkInd global_key 0 in
+  let v := Ast.tRel 1 in
+  let f := Ast.tConst global_key [] in
+  let call := Ast.tApp f [v] in
+  let result := Ast.tConstruct i 0 [] in
+  let local t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let family a := local (Ast.tApp (Ast.tInd i []) [a; v; call; call]) in
+  let fixed := local (Ast.tApp (Ast.tInd i []) [Ast.tInd i []; v; f; call]) in
+  N.defer_comparison [] [fixed] result call = false /\
+  N.defer_comparison [] [family v] result call = false /\
+  N.defer_comparison [] [fixed] (Ast.tApp result [v]) call = true /\
+  N.defer_comparison [] [fixed] result (Ast.tApp v [v]) = true /\
+  N.defer_comparison [] [fixed] call result = true.
 Proof. repeat split; reflexivity. Qed.
 
 Example projection_parameter_shape :
@@ -2479,6 +2516,21 @@ Example schedule_matching_relations :
   KTyping.compare_local_types [] template_exact_universes
     (RefLeaves.ln_only (fun _ _ _ => false)) []
     (KFull.read 0 left) (KFull.read 0 right) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example compare_beta_operands_of_relation :
+  let relation x y := Ast.tApp (Ast.tInd (mkInd global_key 0) []) [ty; x; y] in
+  let beta x := Ast.tApp identity [x] in
+  let read x := KFull.read 0 x in
+  let test := KTyping.compare_local_types [] template_exact_universes
+    (RefLeaves.ln_only (fun _ _ _ => false)) [] in
+  let reduced := relation ty ty in
+  let actual := read (relation (beta reduced) (beta reduced)) in
+  test actual (read (relation reduced reduced)) = true /\
+  test actual (read (relation reduced ty)) = false /\
+  test (read (relation reduced reduced)) actual = true /\
+  test (read (beta (relation reduced reduced))) (read (relation reduced reduced)) = true /\
+  test (read (beta (relation reduced reduced))) (read (relation reduced ty)) = false.
 Proof. repeat split; reflexivity. Qed.
 
 Example compare_constant_applications_in_structured_context :

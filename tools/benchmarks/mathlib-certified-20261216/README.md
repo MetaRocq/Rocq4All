@@ -415,3 +415,60 @@ runtime and cannot establish a speedup for Mathlib as a whole.
 
 The executable SHA-256 was
 `afa6f210721c456f04bddec142844b7be8992c5d8bda8ab02e05252245358fc1`.
+
+## Scheduling comparisons from projection types and operand shapes
+
+The ordered prefix with `0e3810f2a` accepted 58,139 declarations and timed
+out at `MeasureTheory.integrableOn_Ici_iff_integrableAtFilter_atTop`.
+Parsing took 39.543 s, translation and setup took 149.036 s, and checking
+took 1,024.511 s before the timed-out attempt. The previous full run had
+spent only 0.013 s on that declaration, so the sample selected by
+previous runtime missed the regression.
+
+The instance test for `F A inst` also matched measures and predicates.
+For this branch the scheduler now looks up the inductive body and
+requires its first projection to have a non-propositional sort as its
+type. Missing metadata, a missing projection or an out-of-range body
+index makes this test fail. This only changes when the checker tries
+speculative validation.
+
+A parallel check of the prepared prefix exposed another source of
+timeouts. In contexts with a fixed carrier, the checker could defer
+validation of a reflected decision even when comparing a bare
+constructor on the left with a constant application on the right.
+The scheduler now lets this shape try the existing validator first.
+The test does not apply to a constructor with arguments, a local
+function call or the reverse comparison. Neither change uses a
+mathematical declaration name or changes the acceptance criteria.
+
+The intermediate checker still hit the limit at 77,190 under load.
+It repeatedly compared relation operands after exposing beta redexes.
+The bounded comparison now has two recursive levels for this case,
+one for the relation and one for the operand. A beta redex at the head
+can expose a whole type and retains the deeper search. Binder congruence and
+the usual kernel comparison remain available.
+
+The extracted worker checked the following declarations on the prepared
+prefix ending at 115,232. For each gap the harness inserted the expected
+views into the index. It verified the returned view for each checked
+declaration under the same 60 s wall-clock limit.
+
+| Position | Declaration suffix | Checking (s) |
+| ---: | --- | ---: |
+| 58,140 | `integrableOn_Ici_iff_integrableAtFilter_atTop` | 0.193 |
+| 62,085 | `Real.fourierCoeff_tsum_comp_add` | 0.466 |
+| 65,623 | `WeakFEPair.Λ_residue_k._proof_1_2` | 1.274 |
+| 65,747 | `WeakFEPair.f_modif_aux2._proof_1_7` | 1.449 |
+| 72,990 | `isIdempotentElem_iff_quasispectrum_subset._proof_1_5` | 0.189 |
+| 77,190 | `isDedekindDomain_iff_isDedekindDomainInv` | 4.534 |
+| 97,921 | `ModuleCat.matrixEquivalence._proof_3` | 4.173 |
+
+A separate sweep checked every position from 1 through 115,232 in
+28 contiguous batches, with six workers. All returned the expected
+views. The longest check took 36.031 s at position 34,537.
+Position 115,232 took 19.285 s. Each batch started from the
+expected views of its predecessors, so these results cover the worker
+and leave ordered replay to be measured separately.
+
+The executable SHA-256 was
+`b54bfc2e26d8ca77cedcfb20b00bd3832c59368ca478eb354d97bac882285283`.

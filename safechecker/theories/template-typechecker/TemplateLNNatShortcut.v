@@ -350,10 +350,31 @@ Definition type_valued_family declarations k arity :=
   | _ => false
   end.
 
+(** A dependent record may bundle a carrier with its operations. A local
+    instance argument alone also occurs in predicates and ordinary data.
+    Require the first projection to return a non-propositional sort. *)
+Definition projects_carrier declarations i :=
+  match template_lookup declarations i.(inductive_mind) with
+  | Some (Ast.Env.InductiveDecl md) =>
+    match nth_error md.(Ast.Env.ind_bodies) i.(inductive_ind) with
+    | Some body =>
+      match body.(Ast.Env.ind_projs) with
+      | p :: _ =>
+        match p.(Ast.Env.proj_type) with
+        | Ast.tSort s => negb (Sort.is_propositional s)
+        | _ => false
+        end
+      | [] => false
+      end
+    | None => false
+    end
+  | _ => false
+  end.
+
 (** Rechecking both operands can repeatedly validate a whole local
     diagram. Prefer ordinary LN projection steps for morphisms between
     variables over a concrete carrier, relations with computed arguments
-    over a folded carrier, and local families carrying an instance.
+    over a folded carrier, and bundled carriers with a local instance.
     These tests only decline a speculative shortcut. *)
 Definition projection_context declarations (locals : K.context) :=
   has_local_type (fun t =>
@@ -361,8 +382,8 @@ Definition projection_context declarations (locals : K.context) :=
     | Ast.tApp (Ast.tConst k _) [Ast.tInd _ _; _; Ast.tRel _; Ast.tRel _] =>
       type_valued_family declarations k 4
     | Ast.tApp (Ast.tInd _ _) [Ast.tApp (Ast.tConst _ _) _; Ast.tApp _ _; Ast.tApp _ _] => true
-    | Ast.tApp (Ast.tInd _ _) [Ast.tRel x; Ast.tRel y] =>
-      instance_on locals x y &&
+    | Ast.tApp (Ast.tInd i _) [Ast.tRel x; Ast.tRel y] =>
+      instance_on locals x y && projects_carrier declarations i &&
       (* An element of the carrier itself adds no second local type. *)
       has_local_type (fun u =>
         match u with Ast.tRel z => negb (Nat.eqb x z) | _ => false end) locals
@@ -511,8 +532,19 @@ Definition defer_fixed_carrier lhs rhs :=
   | _, _ => true
   end.
 
+(** A bare constructor compared with a computation can be the result
+    of a reflected decision. Give the ordinary validator a chance before
+    unfolding the computation, regardless of the surrounding instances.
+    Nomination, relevance and the certified checks still apply. *)
+Definition constructor_result lhs rhs :=
+  match lhs, rhs with
+  | Ast.tConstruct _ _ _, Ast.tApp (Ast.tConst _ _) _ => true
+  | _, _ => false
+  end.
+
 Definition defer_comparison declarations locals lhs rhs :=
-  let indexed := has_local_type indexed_application locals in
+  negb (constructor_result lhs rhs) &&
+  (let indexed := has_local_type indexed_application locals in
   (if has_local_type fixed_carrier_application locals then
      negb indexed && defer_fixed_carrier lhs rhs
    else
@@ -523,7 +555,7 @@ Definition defer_comparison declarations locals lhs rhs :=
     | _, _ => true
     end)) &&
   negb (TemplateLNSameHeadShortcut.higher_order_pair declarations lhs rhs ||
-        TemplateLNSameHeadShortcut.function_carrier_pair lhs rhs).
+        TemplateLNSameHeadShortcut.function_carrier_pair lhs rhs)).
 
 Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : option (bool * inductive) :=
   if eqb_template_term (K.syntax lhs) (K.syntax rhs) then None else

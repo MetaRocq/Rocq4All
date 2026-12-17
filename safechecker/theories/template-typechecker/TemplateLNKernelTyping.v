@@ -246,9 +246,7 @@ Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
     (locals : K.context) (actual expected : K.term) :=
   match unfolds with
   | R.ln_only _ =>
-      (* Reuse the delayed closing hint only after scheduling a comparison.
-         An exposed beta step needs the recursive comparison even if the
-         outer heads already match. *)
+      (* Reuse the delayed closing hint only after scheduling a comparison. *)
       let structured := TemplateLNNatShortcut.TemplateLNNatShortcut.structured_context declarations locals in
       let same_head :=
         (matching_relation (K.syntax actual) (K.syntax expected) ||
@@ -257,8 +255,8 @@ Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
         structured in
       let t := K.syntax actual in
       let u := K.syntax expected in
-      let redex := exposes_type t u || exposes_type u t ||
-        (matching_relation t u && (relation_redex t || relation_redex u)) in
+      let operand_redex := matching_relation t u && (relation_redex t || relation_redex u) in
+      let redex := exposes_type t u || exposes_type u t || operand_redex in
       let family := matching_binary_family t u &&
         structured in
       let budget := match locals with
@@ -269,8 +267,11 @@ Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
       let t := K.close (length locals) actual in
       let u := K.close (length locals) expected in
       negb (TemplateSyntaxEquality.eqb_template_term t u) &&
+      (* When the relation is already visible, descend through it and
+         its operand before binder congruence. A beta step at the outer
+         head may still expose a whole type and needs the deeper search. *)
       compare_type_arguments
-        (if same_head && negb redex then 0 else if family then 9 else
+        (if operand_redex then 2 else if same_head then 0 else if family then 9 else
           match budget with 0 => 6 | S _ => budget end)
         (context tt) t u
   | _ => false
