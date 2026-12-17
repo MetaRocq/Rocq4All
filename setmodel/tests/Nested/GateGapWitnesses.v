@@ -7,7 +7,7 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import SetTheory ConsistencySpec NestedMutualSyntaxTests NestedMvpCompileTests
   NestedMvpTarget NestedMvpInfer ModelNestedEnv ModelNestedEnvTests NestedDirectConsistency SupportedDec.
 From MetaRocq.SetModel Require Import NestedMutualSyntax NestedMutualDeclarations NestedMutualDeclarationsTests
-  NestedRepeatedSpecializationTests.
+  NestedRepeatedSpecializationTests GateImplication.
 From MetaRocq.Utils Require Import bytestring.
 
 (** * Run 311: environments separating the old gate from the direct gate
@@ -182,15 +182,8 @@ Definition wb_env := (wb_name, InductiveDecl wb_block) :: nmc_mix_env.
 Definition wbtree_block := r315_tree wb_name [nmc_nat; nrs_tree].
 
 (** Q3: on the old nested disjuncts, [mvp_source_shapeb] (a conjunct of
-    [mvp_nested_block_checksb]) already gives [sprop_elim_proofsb]. *)
-Lemma mvp_source_shapeb_sprop_elim md : mvp_source_shapeb md = true -> sprop_elim_proofsb md = true.
-Proof.
-  unfold mvp_source_shapeb, sprop_elim_proofsb.
-  induction (ind_bodies md) as [|b bs IH]; cbn; [reflexivity|].
-  intros h. apply andb_prop in h as [hb hbs]. apply andb_prop in hb as [hp _].
-  rewrite (IH hbs). destruct (ind_sort b); cbn in hp |- *; try discriminate;
-    destruct (ind_kelim b) as [[]|]; reflexivity.
-Qed.
+    [mvp_nested_block_checksb]) already gives [sprop_elim_proofsb]: lemma
+    [GateImplication.mvp_source_shapeb_sprop_elim] (moved there in run 317). *)
 
 Module GateGapWitnesses (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module T := ModelNestedEnvTests.ModelNestedEnvTests Z C.

@@ -3,7 +3,7 @@ From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst.
-From MetaRocq.SetModel Require Import SetTheory SupportedDec NestedMvpInfer.
+From MetaRocq.SetModel Require Import SetTheory SupportedDec NestedMvpTarget NestedMvpInfer.
 From MetaRocq.SetModel Require ModelNestedEnv NestedDirectConsistency.
 
 (** * The old gate and the direct gate (run 309)
@@ -29,6 +29,17 @@ From MetaRocq.SetModel Require ModelNestedEnv NestedDirectConsistency.
       test (strict propositions with fields supplied by the result
       indices are plain), while the direct gate still asks it of every
       block. *)
+
+(** Run 317 (moved from [tests/Nested/GateGapWitnesses.v], run 311): on the
+    old nested disjuncts, [mvp_source_shapeb] gives [sprop_elim_proofsb]. *)
+Lemma mvp_source_shapeb_sprop_elim md : mvp_source_shapeb md = true -> sprop_elim_proofsb md = true.
+Proof.
+  unfold mvp_source_shapeb, sprop_elim_proofsb.
+  induction (ind_bodies md) as [|b bs IH]; cbn; [reflexivity|].
+  intros h. apply andb_prop in h as [hb hbs]. apply andb_prop in hb as [hp _].
+  rw (IH hbs). destruct (ind_sort b); cbn in hp |- *; try discriminate;
+    destruct (ind_kelim b) as [[]|]; reflexivity.
+Qed.
 
 Module GateImplication (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module E := ModelNestedEnv.ModelNestedEnv Z C.
@@ -63,6 +74,46 @@ Fixpoint plain_proofs_ok (decls : global_declarations) : Prop :=
   | (kn, InductiveDecl md) :: rest =>
     (E.plain_blockb kn md = true -> sprop_elim_proofsb md = true) /\ plain_proofs_ok rest
   end.
+
+(** Run 317: the per-block conjuncts of the direct check that the old
+    nested disjuncts give.  [supported_declb] follows from [nested_okcb]
+    (its first conjunct is [rel_blockb]); [sprop_elim_proofsb] follows from
+    [mvp_source_shapeb], the first conjunct of both nested disjuncts. *)
+Lemma nested_okcb_rel_blockb φ rest kn md :
+  D.nested_okcb φ rest kn md = true -> rel_blockb kn md = true.
+Proof.
+  rw /D.nested_okcb /D.nested_okgb. by case: (rel_blockb kn md).
+Qed.
+
+Lemma nested_okcb_supported_declb φ rest kn md :
+  D.nested_okcb φ rest kn md = true -> supported_declb kn md = true.
+Proof.
+  move=> h. by rw /supported_declb (nested_okcb_rel_blockb φ rest kn md h) !orbT.
+Qed.
+
+Lemma mvp_nested_okb_sprop_elim rest kn md :
+  E.mvp_nested_okb rest kn md = true -> sprop_elim_proofsb md = true.
+Proof.
+  rw /E.mvp_nested_okb /E.mvp_nested_block_checksb. cbv zeta.
+  case hs: (mvp_source_shapeb md) => h; [exact (mvp_source_shapeb_sprop_elim md hs)|discriminate h].
+Qed.
+
+Lemma mvp_nested_cap_okb_sprop_elim rest kn md :
+  E.mvp_nested_cap_okb rest kn md = true -> sprop_elim_proofsb md = true.
+Proof.
+  rw E.mvp_nested_cap_okb_r30_eq /E.mvp_nested_cap_okb_r30 /E.mvp_nested_cap_checksb. cbv zeta.
+  case hs: (mvp_source_shapeb md) => h; [exact (mvp_source_shapeb_sprop_elim md hs)|discriminate h].
+Qed.
+
+(** Both modes: on a block the old gate accepts through a nested disjunct,
+    [nested_okcb] alone gives the direct per-block check. *)
+Lemma mvp_nested_direct_blockb φ rest kn md :
+  E.mvp_nested_okb rest kn md || E.mvp_nested_cap_okb rest kn md = true ->
+  D.nested_okcb φ rest kn md = true -> direct_blockb φ rest kn md = true.
+Proof.
+  move=> hd hn. rw /direct_blockb (nested_okcb_supported_declb φ rest kn md hn) hn orbT andbT /=.
+  case/orP: hd => [h|h]; [exact (mvp_nested_okb_sprop_elim _ _ _ h)|exact (mvp_nested_cap_okb_sprop_elim _ _ _ h)].
+Qed.
 
 (** Plain case: the plain disjunct with [sprop_elim_proofsb] is the direct
     per-block check. *)
