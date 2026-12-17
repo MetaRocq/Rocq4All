@@ -48,9 +48,9 @@ Theorem check_constructor_fields_complete_with_skeleton {cf : checker_flags} {Σ
     (arity_indices : declared_body.(ind_indices)@[u] = indices)
     (same_sort : declared_body.(ind_sort)@[u] = s)
     (relevant : isSortRel s r)
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) environment
+    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) environment declsT htrans
       kn ninds i u params indices s r hp hi (trans_local sourceparams) readparams
       (trans_constructor_body kn ninds #|sourceparams| u cd) = Some result /\
     ∥ conv_ctx Σ (params ,,, result.(cc_args)) (sourceparams ,,, cd.(cstr_args)) ∥ /\
@@ -65,11 +65,14 @@ Proof.
   destruct hi_resource as [inj]. destruct hn_resource as [norm]. destruct hc_resource as [comparison].
   destruct (named_constructor_arguments_skeleton_complete w inj norm comparison
     (res_guard res Σ) guard_annotations
+    (head_exposure_with (sq w) (sq inj) (sq norm) (sq comparison) (res_compare res Σ (sq w) declsT htrans))
     sourceparams kn ninds u cd arguments) as [arguments_bound arguments_complete].
   destruct (named_constructor_indices_typed_complete w inj norm comparison
     (res_guard res Σ) guard_annotations
+    (head_exposure_with (sq w) (sq inj) (sq norm) (sq comparison) (res_compare res Σ (sq w) declsT htrans))
     (kn := kn) (ninds := ninds) (u := u) indices_typed arguments sourcearity) as [indices_bound indices_complete].
-  destruct (check_ctx_inst_skeleton w inj norm comparison (res_guard res Σ) guard_annotations indices_typed)
+  destruct (check_ctx_inst_skeleton w inj norm comparison (res_guard res Σ) guard_annotations
+    (head_exposure_with (sq w) (sq inj) (sq norm) (sq comparison) (res_compare res Σ (sq w) declsT htrans)) indices_typed)
     as [index_shape_bound index_shapes].
   exists (Nat.max arguments_bound (Nat.max indices_bound index_shape_bound)). intros fuel enough.
   destruct (arguments_complete fuel ltac:(lia) params parameter_agreement hp)
@@ -77,11 +80,11 @@ Proof.
   assert (parameter_lengths : #|params| = #|sourceparams|).
   { destruct parameter_agreement as [related]. exact (All2_fold_length related). }
   unfold check_constructor.
-  cbv beta iota zeta delta [resources_at_fuel resources_without_fuel
-    res_fuel res_inj res_norm res_comparison_injectivity res_guard
-    env_inj env_norm env_comparison_injectivity env_guard].
+  cbv beta iota zeta delta [resources_at_fuel resources_without_fuel res_exposure
+    res_fuel res_inj res_norm res_comparison_injectivity res_guard res_compare
+    env_inj env_norm env_comparison_injectivity env_guard env_compare].
   fold (res_inj res) (res_norm res) (res_comparison_injectivity res)
-    (res_guard res).
+    (res_guard res) (res_compare res).
   rw -inj_resource -norm_resource -comparison_resource found_arguments.
   assert (argument_count : context_assumptions args = cd.(cstr_arity)).
   { pose proof (read := map_squash snd arguments_read). destruct read as [read0].
@@ -91,7 +94,7 @@ Proof.
   destruct (Classes.eq_dec (context_assumptions args) cd.(cstr_arity)) as [count|bad_count];
     [|contradiction].
   match goal with
-  | |- context [check_ctx_inst _ _ _ _ _ _ _ ?hwΓ _ _ _ _ ?htele _] =>
+  | |- context [check_ctx_inst _ _ _ _ _ _ _ _ ?hwΓ _ _ _ _ ?htele _] =>
     destruct (indices_complete fuel ltac:(lia) params args indices
       parameter_agreement compared_arguments arity_agreement (sq arity) hwΓ htele)
       as [[values values_read] [found_indices compared_indices]]
@@ -162,9 +165,9 @@ Theorem check_constructor_fields_complete_with_agreement {cf : checker_flags} {�
     (arity_indices : declared_body.(ind_indices)@[u] = indices)
     (same_sort : declared_body.(ind_sort)@[u] = s)
     (relevant : isSortRel s r)
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) environment
+    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) environment declsT htrans
       kn ninds i u params indices s r hp hi (trans_local sourceparams) readparams
       (trans_constructor_body kn ninds #|sourceparams| u cd) = Some result /\
     ∥ conv_ctx Σ (params ,,, result.(cc_args)) (sourceparams ,,, cd.(cstr_args)) ∥.
@@ -172,7 +175,7 @@ Proof.
   destruct (check_constructor_fields_complete_with_skeleton res environment guard_annotations
     arguments indices_typed sourcearity parameter_agreement arity_agreement arity
     source_shape argument_arity declared consistent parameters arity_indices same_sort
-    relevant ninds hp hi readparams) as [bound complete].
+    relevant ninds hp hi readparams declsT htrans) as [bound complete].
   exists bound. intros fuel enough.
   destruct (complete fuel enough) as [result [accepted [agreement shapes]]].
   exists result. split; assumption.
@@ -201,16 +204,16 @@ Theorem check_constructor_fields_complete {cf : checker_flags} {Σ : global_env_
     (arity_indices : declared_body.(ind_indices)@[u] = indices)
     (same_sort : declared_body.(ind_sort)@[u] = s)
     (relevant : isSortRel s r)
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) environment
+    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) environment declsT htrans
       kn ninds i u params indices s r hp hi (trans_local sourceparams) readparams
       (trans_constructor_body kn ninds #|sourceparams| u cd) = Some result.
 Proof.
   destruct (check_constructor_fields_complete_with_agreement res environment guard_annotations
     arguments indices_typed sourcearity parameter_agreement arity_agreement arity
     source_shape argument_arity declared consistent parameters arity_indices same_sort
-    relevant ninds hp hi readparams) as [bound complete].
+    relevant ninds hp hi readparams declsT htrans) as [bound complete].
   exists bound. intros fuel enough.
   destruct (complete fuel enough) as [result [accepted agreement]].
   exists result. exact accepted.
@@ -231,9 +234,9 @@ Theorem check_source_constructor_complete {cf : checker_flags} {Σ : global_env_
     (arity_indices : declared_body.(ind_indices)@[abstract_ind_instance m] = indices)
     (same_sort : declared_body.(ind_sort)@[abstract_ind_instance m] = body.(ind_sort))
     (relevant : isSortRel body.(ind_sort) body.(ind_relevance))
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) (sq w)
+    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) (sq w) declsT htrans
       kn ninds i (abstract_ind_instance m) m.(ind_params) indices
       body.(ind_sort) body.(ind_relevance) hp hi (trans_local m.(ind_params)) readparams
       (trans_constructor_body kn ninds #|m.(ind_params)| (abstract_ind_instance m) cd)
@@ -311,9 +314,9 @@ Theorem check_source_constructors_complete {cf : checker_flags} {Σ : global_env
     (arity_indices : declared_body.(ind_indices)@[abstract_ind_instance m] = indices)
     (same_sort : declared_body.(ind_sort)@[abstract_ind_instance m] = body.(ind_sort))
     (relevant : isSortRel body.(ind_sort) body.(ind_relevance))
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) (sq w)
+    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) (sq w) declsT htrans
       kn ninds i (abstract_ind_instance m) m.(ind_params) indices
       body.(ind_sort) body.(ind_relevance) hp hi (trans_local m.(ind_params)) readparams
       (map (trans_constructor_body kn ninds #|m.(ind_params)| (abstract_ind_instance m)) cds)
@@ -322,7 +325,7 @@ Proof.
   induction typed as [|cd cds [universes typed] tail ih].
   - exists 0. intros fuel enough. eexists. reflexivity.
   - destruct (check_source_constructor_complete res w guard_annotations typed arity declared
-      consistent parameters arity_indices same_sort relevant ninds hp hi readparams)
+      consistent parameters arity_indices same_sort relevant ninds hp hi readparams declsT htrans)
       as [head_bound head_complete].
     destruct ih as [tail_bound tail_complete].
     exists (Nat.max head_bound tail_bound). intros fuel enough.
@@ -346,9 +349,9 @@ Corollary check_source_constructors_wellformed_complete
     (arity : wf_local (arities_env Σ kn m) (m.(ind_params) ,,, body.(ind_indices)))
     (sort_valid : wf_sort (arities_env Σ kn m) body.(ind_sort))
     (relevant : isSortRel body.(ind_sort) body.(ind_relevance))
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) (sq w)
+    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) (sq w) declsT htrans
       kn ninds i (abstract_ind_instance m) m.(ind_params) body.(ind_indices)
       body.(ind_sort) body.(ind_relevance) hp hi (trans_local m.(ind_params)) readparams
       (map (trans_constructor_body kn ninds #|m.(ind_params)| (abstract_ind_instance m)) cds)
@@ -368,9 +371,9 @@ Corollary check_typed_body_constructors_complete
     (found : nth_error m.(ind_bodies) i = Some body)
     (same_universes : Σ.2 = m.(ind_universes))
     (universes_valid : on_udecl_prop Σ.1 Σ.2)
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) (sq w)
+    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) (sq w) declsT htrans
       kn ninds i (abstract_ind_instance m) m.(ind_params) body.(ind_indices)
       body.(ind_sort) body.(ind_relevance) hp hi (trans_local m.(ind_params)) readparams
       (map (trans_constructor_body kn ninds #|m.(ind_params)| (abstract_ind_instance m))
@@ -429,9 +432,9 @@ Corollary check_recovered_constructor_complete_with_agreement {cf : checker_flag
     (typed : on_constructor (lift_typing typing) Σ kn source 0 body
       body.(ind_indices) cd universes)
     (relevant : isSortRel body.(ind_sort) body.(ind_relevance))
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf)
+    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf) declsT htrans
       kn ninds 0 (abstract_ind_instance source) ar.(ar_params) ar.(ar_shape).(cb_indices)
       body.(ind_sort) body.(ind_relevance) hp hi (trans_local source.(ind_params)) readparams
       (trans_constructor_body kn ninds #|source.(ind_params)| (abstract_ind_instance source) cd)
@@ -490,9 +493,9 @@ Corollary check_recovered_constructor_complete {cf : checker_flags}
     (typed : on_constructor (lift_typing typing) Σ kn source 0 body
       body.(ind_indices) cd universes)
     (relevant : isSortRel body.(ind_sort) body.(ind_relevance))
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf)
+    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf) declsT htrans
       kn ninds 0 (abstract_ind_instance source) ar.(ar_params) ar.(ar_shape).(cb_indices)
       body.(ind_sort) body.(ind_relevance) hp hi (trans_local source.(ind_params)) readparams
       (trans_constructor_body kn ninds #|source.(ind_params)| (abstract_ind_instance source) cd)
@@ -500,7 +503,7 @@ Corollary check_recovered_constructor_complete {cf : checker_flags}
 Proof.
   destruct (check_recovered_constructor_complete_with_agreement ar source body res guard_annotations
     one_body fresh source_universes target_universes valid source_context same_sort
-    parameters_related arity_related compatible typed relevant ninds hp hi readparams)
+    parameters_related arity_related compatible typed relevant ninds hp hi readparams declsT htrans)
     as [bound complete].
   exists bound. intros fuel enough.
   destruct (complete fuel enough) as [result [accepted agreement]].
@@ -532,9 +535,9 @@ Corollary check_recovered_constructors_complete_with_agreement {cf : checker_fla
       on_constructor (lift_typing typing) Σ kn source 0 body
         body.(ind_indices) cd universes}) cds)
     (relevant : isSortRel body.(ind_sort) body.(ind_relevance))
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf)
+    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf) declsT htrans
       kn ninds 0 (abstract_ind_instance source) ar.(ar_params) ar.(ar_shape).(cb_indices)
       body.(ind_sort) body.(ind_relevance) hp hi (trans_local source.(ind_params)) readparams
       (map (trans_constructor_body kn ninds #|source.(ind_params)|
@@ -551,7 +554,7 @@ Proof.
   - exists 0. intros fuel enough. eexists. split; [reflexivity|exact (sq All2_nil)].
   - destruct (check_recovered_constructor_complete_with_agreement ar source body res guard_annotations
       one_body fresh source_universes target_universes valid source_context same_sort
-      parameters_related arity_related compatible typed relevant ninds hp hi readparams)
+      parameters_related arity_related compatible typed relevant ninds hp hi readparams declsT htrans)
       as [head_bound head_complete].
     destruct ih as [tail_bound tail_complete].
     exists (Nat.max head_bound tail_bound). intros fuel enough.
@@ -588,9 +591,9 @@ Corollary check_recovered_constructors_complete {cf : checker_flags}
       on_constructor (lift_typing typing) Σ kn source 0 body
         body.(ind_indices) cd universes}) cds)
     (relevant : isSortRel body.(ind_sort) body.(ind_relevance))
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf)
+    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf) declsT htrans
       kn ninds 0 (abstract_ind_instance source) ar.(ar_params) ar.(ar_shape).(cb_indices)
       body.(ind_sort) body.(ind_relevance) hp hi (trans_local source.(ind_params)) readparams
       (map (trans_constructor_body kn ninds #|source.(ind_params)|
@@ -599,7 +602,7 @@ Corollary check_recovered_constructors_complete {cf : checker_flags}
 Proof.
   destruct (check_recovered_constructors_complete_with_agreement ar source body res guard_annotations
     one_body fresh source_universes target_universes valid source_context same_sort
-    parameters_related arity_related compatible typed relevant ninds hp hi readparams)
+    parameters_related arity_related compatible typed relevant ninds hp hi readparams declsT htrans)
     as [bound complete].
   exists bound. intros fuel enough.
   destruct (complete fuel enough) as [result [accepted agreement]].

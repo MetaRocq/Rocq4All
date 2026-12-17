@@ -34,24 +34,28 @@ Proof.
 Qed.
 
 Lemma constant_resource_completion {cf : checker_flags} (res : environment_resources cf)
-    (Σ : global_env_ext) (wfΣ : ∥ wf Σ ∥) old
+    (Σ : global_env_ext) (wfΣ : ∥ wf Σ ∥)
+    (declsT : option Ast.Env.global_declarations) (htrans : ∥ translation_of Σ declsT ∥) old
     (typed : on_constant_decl (lift_typing typing) Σ old)
     fuel
     (enough : recovery_constant_depth (trans_constant_body old) <= fuel) :
   exists result,
-    template_constant_checker (resources_at_fuel res fuel) Σ wfΣ (trans_constant_body old) = Some result /\
+    template_constant_checker (resources_at_fuel res fuel) Σ wfΣ declsT htrans (trans_constant_body old) = Some result /\
     constant_semantic_agreement Σ old result.π1.
 Proof.
   destruct wfΣ as [w].
   destruct (env_inj res Σ (sq w)) as [injection] eqn:injection_resource.
   destruct (env_norm res Σ (sq w)) as [normalization] eqn:normalization_resource.
   destruct (env_comparison_injectivity res Σ (sq w)) as [comparison] eqn:comparison_resource.
-  destruct (check_constant_typed_fixed w injection normalization comparison (env_guard res Σ)
-    (@guard_checking_correct cf) old typed)
-    as [result [ready agreement]].
-  exists result. split; [|exact agreement].
-  unfold template_constant_checker. cbn [resources_at_fuel res_inj res_norm res_comparison_injectivity res_guard res_fuel].
-  rw injection_resource normalization_resource comparison_resource. exact (ready fuel enough).
+  unfold template_constant_checker.
+  cbn [resources_at_fuel res_exposure res_inj res_norm res_comparison_injectivity res_guard
+    res_compare res_fuel].
+  rw injection_resource normalization_resource comparison_resource.
+  match goal with |- context [check_constant _ _ _ _ _ ?engine] =>
+    destruct (check_constant_typed_fixed w injection normalization comparison (env_guard res Σ)
+      (@guard_checking_correct cf) engine old typed)
+      as [result [ready agreement]] end.
+  exists result. split; [exact (ready fuel enough)|exact agreement].
 Qed.
 
 Section Prefix.
@@ -78,7 +82,8 @@ Proof.
     destruct decl as [old|block]; [|contradiction].
     change (Nat.max (recovery_constant_depth (trans_constant_body old))
       (recovery_constant_prefix_depth (erase_constant_prefix source)) <= fuel) in enough.
-    destruct (IH tail_constants fuel ltac:(lia)) as [[target [target_wf reads]] [tail_run [paired]]].
+    destruct (IH tail_constants fuel ltac:(lia))
+      as [[target [[target_wf reads] [targetT target_trans]]] [tail_run [paired]]].
     pose proof (target_global_wf := prefix_wf univs retro huniv target_wf).
     destruct target_global_wf as [target_global_wf].
     pose proof (transport := (constant_environment_transport_from_recovery univs retro source target
@@ -89,7 +94,7 @@ Proof.
       intros t A proof. exact (transport [] t A proof). }
     destruct (constant_resource_completion res
       (prefix_env univs retro target, old.(cst_universes))
-      (prefix_wf univs retro huniv target_wf) old old_typed fuel ltac:(lia))
+      (prefix_wf univs retro huniv target_wf) targetT target_trans old old_typed fuel ltac:(lia))
       as [[new certificate] [head_run agreement]].
     assert (new_fresh : fresh_global kn target).
     { exact (constant_declaration_agreement_fresh _ _ _ kn paired (kn_fresh _ _ _ _ _ _ head)). }
@@ -145,7 +150,7 @@ Proof.
   destruct (on_global_univs_dec univs) as [checked_univs|invalid]; [|contradiction].
   destruct (check_constant_declarations_typed_complete res accept_guard univs retro checked_univs
     source typed only_constants fuel enough)
-    as [[target [wf_target reads]] [found agreement]].
+    as [[target [[wf_target reads] translation]] [found agreement]].
   rw found. eexists. split; [reflexivity|exact agreement].
 Qed.
 

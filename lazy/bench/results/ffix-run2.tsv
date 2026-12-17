@@ -1,0 +1,32 @@
+# normal B3_search_free vlazy  16:24:46 up 16 days,  4:59,  1 user,  load average: 19,94, 9,21, 7,65
+B3_search_free	vlazy	timeout
+# normal B3_search_free veager  16:29:46 up 16 days,  5:04,  1 user,  load average: 11,83, 12,90, 9,89
+B3_search_free	veager	true	1	53.886	53.886	53.886	1	0.471	53.411	0.000	0	0	169.0	48.1	true	0.000	0.000	0.000
+# normal E2_tauto vlazy  16:29:46 up 16 days,  5:04,  1 user,  load average: 12,64, 13,05, 9,95
+E2_tauto	vlazy	timeout
+# normal E2_tauto veager  16:34:46 up 16 days,  5:09,  1 user,  load average: 9,06, 11,32, 10,10
+E2_tauto	veager	true	1	0.724	0.724	0.724	1	0.261	0.460	0.000	0	0	1.9	47.2	true	0.000	0.000	0.000
+# noreadback A1_fin_proofs vlazy
+A1_fin_proofs	vlazy	true	1	47.504	47.504	47.504	1	11.638	35.863	0.000	0	0	215.1	55.9	true	0.000	0.000	0.000
+# noreadback A1_fin_proofs veager
+A1_fin_proofs	veager	true	1	42.201	42.201	42.201	1	11.790	30.406	0.000	0	0	160.7	55.5	true	0.000	0.000	0.000
+# noreadback A2_fin_proj vlazy
+A2_fin_proj	vlazy	true	1	12.576	12.576	12.576	1	1.856	10.718	0.000	0	0	52.1	48.5	true	0.000	0.000	0.000
+# noreadback A2_fin_proj veager
+A2_fin_proj	veager	true	1	12.383	12.383	12.383	1	1.819	10.561	0.000	0	0	38.6	50.4	true	0.000	0.000	0.000
+# noreadback A3_fin_free vlazy
+A3_fin_free	vlazy	true	1	9.643	9.643	9.643	1	1.392	8.249	0.000	0	0	35.6	48.1	true	0.000	0.000	0.000
+# noreadback A3_fin_free veager
+A3_fin_free	veager	true	1	9.053	9.053	9.053	1	1.363	7.686	0.000	0	0	27.5	48.1	true	0.000	0.000	0.000
+# noreadback B1_search_proofs vlazy
+B1_search_proofs	vlazy	true	1	41.727	41.727	41.727	1	9.810	31.912	0.000	0	0	176.8	56.0	true	0.000	0.000	0.000
+# noreadback B1_search_proofs veager
+B1_search_proofs	veager	true	1	29.534	29.534	29.534	1	9.041	20.490	0.000	0	0	116.1	50.5	true	0.000	0.000	0.000
+# noreadback map200 vlazy
+map200	vlazy	true	1	37.347	37.347	37.347	1	13.307	24.036	0.000	0	0	154.9	55.4	true	0.000	0.000	0.000
+# noreadback map200 veager
+map200	veager	true	1	36.269	36.269	36.269	1	13.328	22.939	0.000	0	0	125.8	54.6	true	0.000	0.000	0.000
+# noreadback B3_search_free vlazy
+B3_search_free	vlazy	timeout
+# noreadback B3_search_free veager
+B3_search_free	veager	true	1	7.923	7.923	7.923	1	0.442	7.477	0.000	0	0	25.0	46.0	true	0.000	0.000	0.000

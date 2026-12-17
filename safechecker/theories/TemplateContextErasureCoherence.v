@@ -10,7 +10,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateContextCompleteness
-  TemplateEnvCheck PCUICGuardAnnotationInterface PCUICCaseCacheRepair.
+  TemplateEnvCheck PCUICGuardAnnotationInterface PCUICCaseCacheRepair TemplateAnnotationSearch.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -22,21 +22,22 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (hComparison : DeclarativeComparisonInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
   (compatible : @GuardCheckerCorrect cf).
+Local Abbreviation normalize := (principal_head_exposure (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)).
 
 Theorem typed_context_erasure_conversion {Γ Δ}
     (left_typed : wf_local Σ Γ) (right_typed : wf_local Σ Δ)
     (erased : trans_local Γ = trans_local Δ) :
   ∥ conv_ctx Σ Γ Δ ∥.
 Proof.
-  destruct (check_context_complete wfΣ hInj hNorm hComparison guards compatible left_typed)
+  destruct (check_context_complete wfΣ hInj hNorm hComparison guards compatible normalize left_typed)
     as [left_bound left_complete].
-  destruct (check_context_complete wfΣ hInj hNorm hComparison guards compatible right_typed)
+  destruct (check_context_complete wfΣ hInj hNorm hComparison guards compatible normalize right_typed)
     as [right_bound right_complete].
   pose (fuel := Nat.max left_bound right_bound).
   destruct (left_complete fuel (Nat.le_max_l _ _)) as [left [found_left left_conv]].
   destruct (right_complete fuel (Nat.le_max_r _ _)) as [right [found_right right_conv]].
   pose (subject := fun raw => option_map (fun result => result.π1)
-    (check_context (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) guards fuel raw)).
+    (check_context (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) guards normalize fuel raw)).
   assert (left_subject : subject (trans_local Γ) = Some left.π1).
   { unfold subject. now rw found_left. }
   assert (right_subject : subject (trans_local Δ) = Some right.π1).

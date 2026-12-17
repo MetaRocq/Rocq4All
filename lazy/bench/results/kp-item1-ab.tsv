@@ -1,0 +1,78 @@
+# WP-KP item 1 A/B: harness run ROW SIDE 9 (medians), interleaved per row; harness-base = 6bdaeca89 (merged base + item 0), harness-i1d = 1a+1c without the memo (intermediate), harness-i1e = bbbeaa4df/edfd16746 (item 1 final); ROCQGC default; col 1 = binary, then harness.ml's columns
+#  18:22:43 up 16 days,  6:57,  1 user,  load average: 5,74, 5,37, 5,93
+harness-base	mul100	vlazy	true	9	18.357	17.199	18.520	1	8.535	9.707	0.000	0	0	45.8	94.3	true	0.000	0.000	0.000
+harness-i1d	mul100	vlazy	true	9	12.613	12.150	13.431	1	3.878	8.784	0.000	0	0	46.1	97.3	true	0.000	0.000	0.000
+harness-i1e	mul100	vlazy	true	9	12.197	11.915	12.468	1	3.500	8.633	0.000	0	0	44.2	91.7	true	0.000	0.000	0.000
+harness-base	mul100	veager	true	9	17.255	16.920	19.207	1	8.488	8.725	0.000	0	0	45.3	92.4	true	0.000	0.000	0.000
+harness-i1d	mul100	veager	true	9	12.039	11.513	12.158	1	3.735	8.176	0.000	0	0	45.6	91.9	true	0.000	0.000	0.000
+harness-i1e	mul100	veager	true	9	12.117	11.881	12.887	1	3.493	8.635	0.000	0	0	43.6	92.2	true	0.000	0.000	0.000
+#  18:22:46 up 16 days,  6:57,  1 user,  load average: 5,74, 5,37, 5,93
+harness-base	fact8	vlazy	true	9	79.114	77.756	82.323	1	35.168	43.938	0.000	0	0	187.2	233.8	true	0.000	0.000	0.000
+harness-i1d	fact8	vlazy	true	9	58.789	58.154	59.326	1	16.421	42.234	0.000	0	0	188.4	235.6	true	0.000	0.000	0.000
+harness-i1e	fact8	vlazy	true	9	57.804	56.542	61.415	1	14.793	43.009	0.000	0	0	180.7	228.2	true	0.000	0.000	0.000
+harness-base	fact8	veager	true	9	78.731	77.333	79.668	1	36.435	42.606	0.000	0	0	185.0	232.3	true	0.000	0.000	0.000
+harness-i1d	fact8	veager	true	9	57.421	56.138	60.472	1	16.921	40.802	0.000	0	0	186.3	232.2	true	0.000	0.000	0.000
+harness-i1e	fact8	veager	true	9	55.391	54.977	58.292	1	14.976	40.397	0.000	0	0	178.6	226.2	true	0.000	0.000	0.000
+#  18:22:51 up 16 days,  6:57,  1 user,  load average: 5,68, 5,37, 5,92
+harness-base	church_exp	vlazy	true	9	39.624	39.305	40.219	1	13.257	26.417	0.000	0	0	106.0	154.2	true	0.000	0.000	0.000
+harness-i1d	church_exp	vlazy	true	9	32.191	31.748	32.756	1	6.130	26.061	0.000	0	0	106.5	154.4	true	0.000	0.000	0.000
+harness-i1e	church_exp	vlazy	true	9	31.632	31.186	32.114	1	5.800	25.783	0.000	0	0	103.3	150.9	true	0.000	0.000	0.000
+harness-base	church_exp	veager	true	9	36.227	36.061	36.759	1	13.993	22.200	0.000	0	0	94.5	141.4	true	0.000	0.000	0.000
+harness-i1d	church_exp	veager	true	9	27.980	27.492	28.238	1	6.177	21.893	0.000	0	0	95.0	142.5	true	0.000	0.000	0.000
+harness-i1e	church_exp	veager	true	9	28.276	27.864	28.569	1	5.850	22.416	0.000	0	0	91.8	143.4	true	0.000	0.000	0.000
+#  18:22:54 up 16 days,  6:57,  1 user,  load average: 5,70, 5,38, 5,92
+harness-base	shared_let	vlazy	true	9	38.603	38.245	39.025	1	16.685	21.892	0.000	0	0	97.7	143.6	true	0.000	0.000	0.000
+harness-i1d	shared_let	vlazy	true	9	27.717	27.333	28.350	1	7.622	20.084	0.000	0	0	98.3	145.7	true	0.000	0.000	0.000
+harness-i1e	shared_let	vlazy	true	9	28.089	27.323	31.720	1	7.772	20.372	0.000	0	0	94.5	141.7	true	0.000	0.000	0.000
+harness-base	shared_let	veager	true	9	37.609	36.725	38.365	1	16.728	20.944	0.000	0	0	90.2	137.6	true	0.000	0.000	0.000
+harness-i1d	shared_let	veager	true	9	27.600	26.929	29.512	1	7.598	20.109	0.000	0	0	90.8	141.4	true	0.000	0.000	0.000
+harness-i1e	shared_let	veager	true	9	26.934	26.622	27.847	1	7.170	19.766	0.000	0	0	87.0	133.7	true	0.000	0.000	0.000
+#  18:22:58 up 16 days,  6:57,  1 user,  load average: 5,65, 5,37, 5,92
+harness-base	A1_fin_proofs	vlazy	true	9	21.005	20.911	28.232	1	5.933	15.091	0.000	0	0	78.7	124.2	true	0.000	0.000	0.000
+harness-i1d	A1_fin_proofs	vlazy	true	9	18.311	18.271	18.640	1	4.274	14.041	0.000	0	0	79.3	128.3	true	0.000	0.000	0.000
+harness-i1e	A1_fin_proofs	vlazy	true	9	18.283	17.747	18.613	1	4.365	13.992	0.000	0	0	76.5	127.3	true	0.000	0.000	0.000
+harness-base	A1_fin_proofs	veager	true	9	20.088	19.949	22.124	1	5.952	14.143	0.000	0	0	77.7	127.2	true	0.000	0.000	0.000
+harness-i1d	A1_fin_proofs	veager	true	9	18.487	18.276	18.751	1	4.271	14.058	0.000	0	0	78.3	123.8	true	0.000	0.000	0.000
+harness-i1e	A1_fin_proofs	veager	true	9	17.883	17.575	22.134	1	3.878	13.985	0.000	0	0	75.5	124.2	true	0.000	0.000	0.000
+#  18:23:00 up 16 days,  6:57,  1 user,  load average: 5,65, 5,37, 5,92
+harness-base	mul30	vlazy	true	9	1.597	1.560	1.638	1	0.828	0.766	0.000	0	0	4.2	52.3	true	0.000	0.000	0.000
+harness-i1d	mul30	vlazy	true	9	1.171	1.168	1.208	1	0.373	0.798	0.000	0	0	4.3	49.6	true	0.000	0.000	0.000
+harness-i1e	mul30	vlazy	true	9	1.150	1.100	1.164	1	0.355	0.795	0.000	0	0	4.1	50.2	true	0.000	0.000	0.000
+harness-base	mul30	veager	true	9	1.513	1.494	1.587	1	0.771	0.745	0.000	0	0	4.2	55.1	true	0.000	0.000	0.000
+harness-i1d	mul30	veager	true	9	1.102	1.088	1.197	1	0.379	0.722	0.000	0	0	4.2	51.9	true	0.000	0.000	0.000
+harness-i1e	mul30	veager	true	9	1.149	1.099	1.206	1	0.349	0.799	0.000	0	0	4.0	50.3	true	0.000	0.000	0.000
+#  18:23:02 up 16 days,  6:57,  1 user,  load average: 5,65, 5,37, 5,92
+harness-base	map200	vlazy	true	9	19.553	19.507	19.603	1	6.932	12.618	0.000	0	0	82.2	127.9	true	0.000	0.000	0.000
+harness-i1d	map200	vlazy	true	9	16.592	16.280	16.725	1	4.853	11.734	0.000	0	0	82.8	130.9	true	0.000	0.000	0.000
+harness-i1e	map200	vlazy	true	9	15.631	15.450	18.048	1	4.599	11.033	0.000	0	0	79.1	126.7	true	0.000	0.000	0.000
+harness-base	map200	veager	true	9	19.360	19.051	19.727	1	6.995	12.375	0.000	0	0	80.9	128.0	true	0.000	0.000	0.000
+harness-i1d	map200	veager	true	9	16.653	16.349	19.063	1	4.889	11.753	0.000	0	0	81.5	130.3	true	0.000	0.000	0.000
+harness-i1e	map200	veager	true	9	15.943	15.745	16.206	1	4.618	11.164	0.000	0	0	77.7	123.7	true	0.000	0.000	0.000
+#  18:23:04 up 16 days,  6:58,  1 user,  load average: 5,59, 5,37, 5,91
+harness-base	A2_fin_proj	vlazy	true	9	5.322	5.307	5.557	1	1.488	3.829	0.000	0	0	19.6	65.5	true	0.000	0.000	0.000
+harness-i1d	A2_fin_proj	vlazy	true	9	4.760	4.735	4.863	1	1.122	3.635	0.000	0	0	19.8	69.1	true	0.000	0.000	0.000
+harness-i1e	A2_fin_proj	vlazy	true	9	4.714	4.682	4.838	1	1.026	3.684	0.000	0	0	19.0	69.4	true	0.000	0.000	0.000
+harness-base	A2_fin_proj	veager	true	9	5.180	5.154	5.288	1	1.515	3.667	0.000	0	0	19.4	69.5	true	0.000	0.000	0.000
+harness-i1d	A2_fin_proj	veager	true	9	4.780	4.772	4.854	1	1.129	3.651	0.000	0	0	19.5	65.9	true	0.000	0.000	0.000
+harness-i1e	A2_fin_proj	veager	true	9	4.660	4.645	4.948	1	1.017	3.641	0.000	0	0	18.8	66.2	true	0.000	0.000	0.000
+#  18:23:06 up 16 days,  6:58,  1 user,  load average: 5,59, 5,37, 5,91
+harness-base	E2_tauto	vlazy	true	9	0.658	0.652	0.703	1	0.244	0.413	0.000	0	0	1.9	47.8	true	0.000	0.000	0.000
+harness-i1d	E2_tauto	vlazy	true	9	0.643	0.628	0.669	1	0.227	0.412	0.000	0	0	1.9	51.0	true	0.000	0.000	0.000
+harness-i1e	E2_tauto	vlazy	true	9	0.659	0.648	0.698	1	0.238	0.424	0.000	0	0	1.9	50.8	true	0.000	0.000	0.000
+harness-base	E2_tauto	veager	true	9	0.664	0.651	0.721	1	0.251	0.417	0.000	0	0	1.9	50.2	true	0.000	0.000	0.000
+harness-i1d	E2_tauto	veager	true	9	0.647	0.630	0.700	1	0.223	0.419	0.000	0	0	1.9	50.8	true	0.000	0.000	0.000
+harness-i1e	E2_tauto	veager	true	9	0.660	0.643	0.864	1	0.227	0.428	0.000	0	0	1.9	50.4	true	0.000	0.000	0.000
+#  18:23:08 up 16 days,  6:58,  1 user,  load average: 5,55, 5,36, 5,91
+harness-base	D_pfilter	vlazy	true	9	5.703	5.577	7.424	1	0.456	5.233	0.000	0	0	20.8	68.7	true	0.000	0.000	0.000
+harness-i1d	D_pfilter	vlazy	true	9	5.390	5.366	7.648	1	0.377	5.014	0.000	0	0	20.8	68.2	true	0.000	0.000	0.000
+harness-i1e	D_pfilter	vlazy	true	9	5.558	5.467	5.704	1	0.374	5.177	0.000	0	0	20.8	67.4	true	0.000	0.000	0.000
+harness-base	D_pfilter	veager	true	9	5.171	5.128	5.207	1	0.433	4.712	0.000	0	0	18.6	66.1	true	0.000	0.000	0.000
+harness-i1d	D_pfilter	veager	true	9	4.977	4.951	5.076	1	0.374	4.602	0.000	0	0	18.6	69.4	true	0.000	0.000	0.000
+harness-i1e	D_pfilter	veager	true	9	5.162	5.100	5.181	1	0.352	4.806	0.000	0	0	18.6	67.0	true	0.000	0.000	0.000
+#  18:23:09 up 16 days,  6:58,  1 user,  load average: 5,55, 5,36, 5,91
+harness-base	fold10_delta	vlazy	true	9	0.223	0.217	0.238	1	0.138	0.086	0.000	0	0	0.5	47.5	true	0.000	0.000	0.000
+harness-i1d	fold10_delta	vlazy	true	9	0.182	0.176	0.295	1	0.095	0.086	0.000	0	0	0.5	49.4	true	0.000	0.000	0.000
+harness-i1e	fold10_delta	vlazy	true	9	0.171	0.168	0.181	1	0.088	0.083	0.000	0	0	0.5	50.1	true	0.000	0.000	0.000
+harness-base	fold10_delta	veager	true	9	0.216	0.211	0.225	1	0.135	0.079	0.000	0	0	0.5	47.7	true	0.000	0.000	0.000
+harness-i1d	fold10_delta	veager	true	9	0.173	0.161	0.209	1	0.095	0.076	0.000	0	0	0.5	49.3	true	0.000	0.000	0.000
+harness-i1e	fold10_delta	veager	true	9	0.173	0.166	0.291	1	0.091	0.082	0.000	0	0	0.5	47.7	true	0.000	0.000	0.000

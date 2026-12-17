@@ -34,7 +34,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (w : wf Σ)
   (inj : Property1 Σ) (norm : TypingCertificates.DeepNormalizationIn Σ)
   (comparison : DeclarativeComparisonInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
-  (guard_annotations : @GuardCheckerCorrect cf).
+  (guard_annotations : @GuardCheckerCorrect cf)
+  (normalize : annotated_head_exposure Σ).
 
 (** Every successful first-stage certificate carries transport of source
     typing and conversion, conditional only on the recursive guard's
@@ -49,7 +50,7 @@ Theorem check_arities_typed_complete_with_transport kn m body kelim raw
     (valid_universes : on_udecl Σ.1.(universes) m.(ind_universes)) :
   eventually (fun fuel =>
     {ar : checked_arities (Σ := Σ) kn raw &
-      (check_arities (sq w) (sq inj) (sq norm) (sq comparison) guards
+      (check_arities (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
         fuel kn raw = Some ar) *
       (∥ conv_ctx Σ ar.(ar_params) m.(ind_params) ∥ *
        (∥ conv_ctx Σ (ar.(ar_params) ,,, ar.(ar_shape).(cb_indices))
@@ -69,7 +70,7 @@ Proof.
   rw app_context_nil_l in inner.
   pose proof (context_typed := it_mkProd_or_LetIn_wf_local (wfΣ := w) _ _ _ _ _ inner).
   destruct (check_arities_typed_complete_with_agreement w inj norm comparison
-    guards guard_annotations kn m body kelim raw typed one_body completed translated same_universes
+    guards guard_annotations normalize kn m body kelim raw typed one_body completed translated same_universes
     fresh valid_universes) as [bound complete].
   exists bound. intros fuel enough.
   destruct (complete fuel enough) as [ar [found [parameters [sorts contexts]]]].

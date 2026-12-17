@@ -1,0 +1,71 @@
+File "./BenchValueRocq.v", line 10, characters 11-166:
+[missing-proof-command,fragile,default]
+VERDICT old mr_kername_eqb (Some true)
+Tactic call
+VM old mr_kername_eqb ran for 1.534 secs (1.526u,0.002s) 
+(success)
+VERDICT old mr_kername_eqb (Some true)
+Tactic call VM old mr_kername_eqb ran for 1.376 secs (1.372u,0.s) (success)
+VERDICT old mr_kername_eqb (Some true)
+Tactic call VM old mr_kername_eqb ran for 1.375 secs (1.371u,0.s) (success)
+File "./BenchValueRocq.v", line 11, characters 11-173:
+[missing-proof-command,fragile,default]
+VERDICT evalue mr_kername_eqb (Some true)
+Tactic call
+VM evalue mr_kername_eqb ran for 85.086 secs (84.878u,0.002s) 
+(success)
+VERDICT evalue mr_kername_eqb (Some true)
+Tactic call
+VM evalue mr_kername_eqb ran for 82.684 secs (82.481u,0.005s) 
+(success)
+VERDICT evalue mr_kername_eqb (Some true)
+Tactic call
+VM evalue mr_kername_eqb ran for 83.117 secs (82.888u,0.01s) 
+(success)
+File "./BenchValueRocq.v", line 12, characters 11-166:
+[missing-proof-command,fragile,default]
+VERDICT load mr_kername_eqb true
+Tactic call
+VM load mr_kername_eqb ran for 82.537 secs (82.281u,0.009s) 
+(success)
+VERDICT load mr_kername_eqb true
+Tactic call
+VM load mr_kername_eqb ran for 83.129 secs (82.873u,0.022s) 
+(success)
+VERDICT load mr_kername_eqb true
+Tactic call
+VM load mr_kername_eqb ran for 82.398 secs (82.151u,0.012s) 
+(success)
+File "./BenchValueRocq.v", line 13, characters 11-145:
+[missing-proof-command,fragile,default]
+VERDICT old mr_lift (Some true)
+Tactic call VM old mr_lift ran for 1.488 secs (1.482u,0.001s) (success)
+VERDICT old mr_lift (Some true)
+Tactic call VM old mr_lift ran for 0.898 secs (0.895u,0.s) (success)
+VERDICT old mr_lift (Some true)
+Tactic call VM old mr_lift ran for 0.895 secs (0.893u,0.s) (success)
+File "./BenchValueRocq.v", line 14, characters 11-152:
+[missing-proof-command,fragile,default]
+VERDICT evalue mr_lift (Some true)
+Tactic call VM evalue mr_lift ran for 90.292 secs (90.035u,0.005s) (success)
+VERDICT evalue mr_lift (Some true)
+Tactic call VM evalue mr_lift ran for 90.168 secs (89.885u,0.018s) (success)
+VERDICT evalue mr_lift (Some true)
+Tactic call VM evalue mr_lift ran for 90.186 secs (89.93u,0.011s) (success)
+File "./BenchValueRocq.v", line 15, characters 11-148:
+[missing-proof-command,fragile,default]
+VERDICT old mr_subst (Some true)
+Tactic call VM old mr_subst ran for 1.127 secs (1.124u,0.s) (success)
+VERDICT old mr_subst (Some true)
+Tactic call VM old mr_subst ran for 0.54 secs (0.538u,0.s) (success)
+VERDICT old mr_subst (Some true)
+Tactic call VM old mr_subst ran for 0.544 secs (0.542u,0.s) (success)
+File "./BenchValueRocq.v", line 16, characters 11-155:
+[missing-proof-command,fragile,default]
+VERDICT evalue mr_subst (Some true)
+Tactic call VM evalue mr_subst ran for 90.177 secs (89.911u,0.004s) (success)
+VERDICT evalue mr_subst (Some true)
+Tactic call VM evalue mr_subst ran for 90.313 secs (90.048u,0.009s) (success)
+VERDICT evalue mr_subst (Some true)
+Tactic call VM evalue mr_subst ran for 89.878 secs (89.62u,0.007s) (success)
+ BenchValueRocq.v  1049,55s user 0,24s system 99% cpu 17:32,68 total

@@ -1,0 +1,61 @@
+# 2026-10-23T00:05:23+02:00 commit 803b8c95b  00:05:23 up 16 days, 12:40,  1 user,  load average: 2,76, 3,39, 3,89
+# uptime stdlib_nat --prop:  00:05:23 up 16 days, 12:40,  1 user,  load average: 2,76, 3,39, 3,89
+stdlib_nat	--prop	old	1	REJECT	0.80 271104
+stdlib_nat	--prop	lazy	1	REJECT	0.40 203836
+stdlib_nat	--prop	eager	1	REJECT	0.41 203268
+stdlib_nat	--prop	old	2	REJECT	0.78 271312
+stdlib_nat	--prop	lazy	2	REJECT	0.40 203408
+stdlib_nat	--prop	eager	2	REJECT	0.40 203740
+stdlib_nat	--prop	old	3	REJECT	0.78 271988
+stdlib_nat	--prop	lazy	3	REJECT	0.40 203760
+stdlib_nat	--prop	eager	3	REJECT	0.41 202712
+# uptime stdlib_nat --sprop:  00:05:28 up 16 days, 12:40,  1 user,  load average: 2,78, 3,38, 3,88
+stdlib_nat	--sprop	old	1	REJECT	0.17 160656
+stdlib_nat	--sprop	lazy	1	REJECT	0.17 160348
+stdlib_nat	--sprop	eager	1	REJECT	0.18 160168
+stdlib_nat	--sprop	old	2	REJECT	0.17 160440
+stdlib_nat	--sprop	lazy	2	REJECT	0.17 160580
+stdlib_nat	--sprop	eager	2	REJECT	0.19 160552
+stdlib_nat	--sprop	old	3	REJECT	0.18 160956
+stdlib_nat	--sprop	lazy	3	REJECT	0.17 160980
+stdlib_nat	--sprop	eager	3	REJECT	0.18 160516
+# uptime synthetic_500 --sprop:  00:05:30 up 16 days, 12:40,  1 user,  load average: 2,78, 3,38, 3,88
+synthetic_500	--sprop	old	1	ACCEPT	0.40 316204
+synthetic_500	--sprop	lazy	1	ACCEPT	0.38 316168
+synthetic_500	--sprop	eager	1	ACCEPT	0.37 316504
+synthetic_500	--sprop	old	2	ACCEPT	0.38 316348
+synthetic_500	--sprop	lazy	2	ACCEPT	0.37 316448
+synthetic_500	--sprop	eager	2	ACCEPT	0.38 316360
+synthetic_500	--sprop	old	3	ACCEPT	0.38 316288
+synthetic_500	--sprop	lazy	3	ACCEPT	0.37 316464
+synthetic_500	--sprop	eager	3	ACCEPT	0.37 315864
+# uptime synthetic_2000 --sprop:  00:05:33 up 16 days, 12:40,  1 user,  load average: 2,80, 3,37, 3,88
+synthetic_2000	--sprop	old	1	ACCEPT	2.27 602824
+synthetic_2000	--sprop	lazy	1	ACCEPT	2.27 603064
+synthetic_2000	--sprop	eager	1	ACCEPT	2.30 602444
+synthetic_2000	--sprop	old	2	ACCEPT	2.31 603096
+synthetic_2000	--sprop	lazy	2	ACCEPT	2.29 603380
+synthetic_2000	--sprop	eager	2	ACCEPT	2.28 602944
+synthetic_2000	--sprop	old	3	ACCEPT	2.27 602824
+synthetic_2000	--sprop	lazy	3	ACCEPT	2.27 603368
+synthetic_2000	--sprop	eager	3	ACCEPT	2.27 603096
+# uptime DirectImport --sprop:  00:05:54 up 16 days, 12:40,  1 user,  load average: 3,45, 3,48, 3,90
+DirectImport	--sprop	old	1	ACCEPT	0.03 38924
+DirectImport	--sprop	lazy	1	ACCEPT	0.03 34904
+DirectImport	--sprop	eager	1	ACCEPT	0.03 34516
+DirectImport	--sprop	old	2	ACCEPT	0.03 39408
+DirectImport	--sprop	lazy	2	ACCEPT	0.03 34652
+DirectImport	--sprop	eager	2	ACCEPT	0.03 34100
+DirectImport	--sprop	old	3	ACCEPT	0.02 38524
+DirectImport	--sprop	lazy	3	ACCEPT	0.03 34520
+DirectImport	--sprop	eager	3	ACCEPT	0.03 34460
+# uptime QuotImport --sprop:  00:05:54 up 16 days, 12:40,  1 user,  load average: 3,45, 3,48, 3,90
+QuotImport	--sprop	old	1	ACCEPT	0.03 45156
+QuotImport	--sprop	lazy	1	ACCEPT	0.03 41308
+QuotImport	--sprop	eager	1	ACCEPT	0.03 40816
+QuotImport	--sprop	old	2	ACCEPT	0.03 45464
+QuotImport	--sprop	lazy	2	ACCEPT	0.04 41272
+QuotImport	--sprop	eager	2	ACCEPT	0.03 41296
+QuotImport	--sprop	old	3	ACCEPT	0.03 44880
+QuotImport	--sprop	lazy	3	ACCEPT	0.03 41080
+QuotImport	--sprop	eager	3	ACCEPT	0.03 40916

@@ -1,0 +1,320 @@
+# 2026-10-21T01:44:48+02:00 host=zbook reps=7 timeout=60s sides=old evalue evalue-eager evalue-on evproto
+# commit 57adc0d6d 2 dirty
+# uptime applications_8:  01:44:48 up 14 days, 14:19,  1 user,  load average: 3,87, 4,18, 4,09
+applications_8	old	true	7	0.001	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+applications_8	evalue	true	7	0.001	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	45.5	true	0.000	0.000	0.000
+applications_8	evalue-eager	true	7	0.002	0.001	0.014	0	0.000	0.000	0.000	0	0	0.0	47.4	true	0.000	0.000	0.000
+applications_8	evalue-on	true	7	0.001	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+applications_8	evproto	true	7	0.001	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	47.4	true	0.000	0.000	0.000
+# uptime applications_16:  01:44:49 up 14 days, 14:19,  1 user,  load average: 3,88, 4,18, 4,09
+applications_16	old	true	7	0.001	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	45.5	true	0.000	0.000	0.000
+applications_16	evalue	true	7	0.002	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	45.3	true	0.000	0.000	0.000
+applications_16	evalue-eager	true	7	0.001	0.001	0.001	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+applications_16	evalue-on	true	7	0.001	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+applications_16	evproto	true	7	0.001	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	47.2	true	0.000	0.000	0.000
+# uptime applications_32:  01:44:50 up 14 days, 14:19,  1 user,  load average: 3,88, 4,18, 4,09
+applications_32	old	true	7	0.002	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+applications_32	evalue	true	7	0.001	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	45.5	true	0.000	0.000	0.000
+applications_32	evalue-eager	true	7	0.002	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	47.2	true	0.000	0.000	0.000
+applications_32	evalue-on	true	7	0.003	0.002	0.003	0	0.000	0.000	0.000	0	0	0.0	46.7	true	0.000	0.000	0.000
+applications_32	evproto	true	7	0.002	0.001	0.005	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+# uptime applications_64:  01:44:51 up 14 days, 14:19,  1 user,  load average: 3,88, 4,18, 4,09
+applications_64	old	true	7	0.002	0.001	0.006	0	0.000	0.000	0.000	0	0	0.0	47.4	true	0.000	0.000	0.000
+applications_64	evalue	true	7	0.002	0.002	0.006	0	0.000	0.000	0.000	0	0	0.0	47.0	true	0.000	0.000	0.000
+applications_64	evalue-eager	true	7	0.002	0.001	0.005	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+applications_64	evalue-on	true	7	0.002	0.002	0.002	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+applications_64	evproto	true	7	0.002	0.002	0.003	0	0.000	0.000	0.000	0	0	0.0	47.0	true	0.000	0.000	0.000
+# uptime product_refutation_16:  01:44:52 up 14 days, 14:19,  1 user,  load average: 3,88, 4,18, 4,09
+product_refutation_16	old	false	7	0.018	0.018	0.019	0	0.000	0.000	0.000	0	0	0.0	45.5	false	0.000	0.000	0.000
+product_refutation_16	evalue	none	7	0.033	0.031	0.036	1	0.020	0.008	0.000	0	1	0.1	45.4	false	0.000	0.000	0.000
+product_refutation_16	evalue-eager	none	7	0.032	0.031	0.047	1	0.020	0.009	0.000	0	1	0.1	46.4	false	0.000	0.000	0.000
+product_refutation_16	evalue-on	none	7	0.033	0.032	0.059	1	0.021	0.009	0.000	0	1	0.1	45.3	false	0.000	0.000	0.000
+product_refutation_16	evproto	false	7	0.031	0.031	0.039	1	0.020	0.007	0.000	0	0	0.0	45.1	false	0.000	0.000	0.000
+# uptime product_refutation_32:  01:44:52 up 14 days, 14:19,  1 user,  load average: 3,88, 4,18, 4,09
+product_refutation_32	old	false	7	0.091	0.090	0.096	0	0.000	0.000	0.000	0	0	0.0	47.2	false	0.000	0.000	0.000
+product_refutation_32	evalue	none	7	0.045	0.043	0.047	1	0.023	0.012	0.000	0	1	0.1	47.4	false	0.000	0.000	0.000
+product_refutation_32	evalue-eager	none	7	0.046	0.045	0.047	1	0.024	0.013	0.000	0	1	0.1	46.9	false	0.000	0.000	0.000
+product_refutation_32	evalue-on	none	7	0.047	0.045	0.057	1	0.025	0.013	0.000	0	1	0.1	45.4	false	0.000	0.000	0.000
+product_refutation_32	evproto	false	7	0.045	0.043	0.048	1	0.024	0.012	0.000	0	0	0.1	47.2	false	0.000	0.000	0.000
+# uptime product_refutation_64:  01:44:53 up 14 days, 14:19,  1 user,  load average: 3,81, 4,16, 4,08
+product_refutation_64	old	false	7	0.615	0.603	0.644	0	0.000	0.000	0.000	0	0	0.0	45.4	false	0.000	0.000	0.000
+product_refutation_64	evalue	none	7	0.085	0.085	0.087	1	0.029	0.029	0.000	0	1	0.2	45.4	false	0.000	0.000	0.000
+product_refutation_64	evalue-eager	none	7	0.084	0.083	0.109	1	0.030	0.028	0.000	0	1	0.2	45.4	false	0.000	0.000	0.000
+product_refutation_64	evalue-on	none	7	0.087	0.085	0.099	1	0.031	0.028	0.000	0	1	0.2	45.4	false	0.000	0.000	0.000
+product_refutation_64	evproto	false	7	0.100	0.078	0.157	1	0.041	0.028	0.000	0	0	0.2	47.4	false	0.000	0.000	0.000
+# uptime guarded_fix_8:  01:44:54 up 14 days, 14:19,  1 user,  load average: 3,81, 4,16, 4,08
+guarded_fix_8	old	true	7	0.010	0.009	0.013	0	0.000	0.000	0.000	0	0	0.0	46.6	true	0.000	0.000	0.000
+guarded_fix_8	evalue	none	7	0.044	0.042	0.046	1	0.034	0.009	0.000	0	1	0.1	47.3	true	0.000	0.000	0.000
+guarded_fix_8	evalue-eager	none	7	0.043	0.041	0.053	1	0.034	0.008	0.000	0	1	0.1	45.4	true	0.000	0.000	0.000
+guarded_fix_8	evalue-on	none	7	0.044	0.043	0.047	1	0.034	0.009	0.000	0	1	0.1	45.4	true	0.000	0.000	0.000
+guarded_fix_8	evproto	true	7	0.074	0.048	0.082	1	0.049	0.023	0.000	0	0	0.1	45.5	true	0.000	0.000	0.000
+# uptime guarded_fix_16:  01:44:55 up 14 days, 14:19,  1 user,  load average: 3,81, 4,16, 4,08
+guarded_fix_16	old	true	7	0.014	0.009	0.024	0	0.000	0.000	0.000	0	0	0.0	45.5	true	0.000	0.000	0.000
+guarded_fix_16	evalue	none	7	0.051	0.046	0.098	1	0.039	0.010	0.000	0	1	0.1	45.4	true	0.000	0.000	0.000
+guarded_fix_16	evalue-eager	none	7	0.047	0.044	0.051	1	0.037	0.010	0.000	0	1	0.1	45.3	true	0.000	0.000	0.000
+guarded_fix_16	evalue-on	none	7	0.047	0.047	0.056	1	0.037	0.010	0.000	0	1	0.1	45.5	true	0.000	0.000	0.000
+guarded_fix_16	evproto	true	7	0.056	0.053	0.082	1	0.039	0.016	0.000	0	0	0.1	45.2	true	0.000	0.000	0.000
+# uptime guarded_fix_32:  01:44:56 up 14 days, 14:19,  1 user,  load average: 3,81, 4,16, 4,08
+guarded_fix_32	old	true	7	0.012	0.010	0.022	0	0.000	0.000	0.000	0	0	0.0	47.4	true	0.000	0.000	0.000
+guarded_fix_32	evalue	none	7	0.059	0.057	0.067	1	0.046	0.012	0.000	0	1	0.1	45.2	true	0.000	0.000	0.000
+guarded_fix_32	evalue-eager	none	7	0.059	0.057	0.064	1	0.047	0.012	0.000	0	1	0.1	45.3	true	0.000	0.000	0.000
+guarded_fix_32	evalue-on	none	7	0.058	0.056	0.084	1	0.045	0.012	0.000	0	1	0.1	47.0	true	0.000	0.000	0.000
+guarded_fix_32	evproto	true	7	0.065	0.064	0.068	1	0.046	0.019	0.000	0	0	0.1	47.3	true	0.000	0.000	0.000
+# uptime cofix_observations_8:  01:44:57 up 14 days, 14:19,  1 user,  load average: 3,81, 4,16, 4,08
+cofix_observations_8	old	true	7	0.006	0.006	0.013	0	0.000	0.000	0.000	0	0	0.0	46.6	true	0.000	0.000	0.000
+cofix_observations_8	evalue	none	7	0.066	0.040	0.068	1	0.050	0.014	0.000	0	1	0.0	46.9	true	0.000	0.000	0.000
+cofix_observations_8	evalue-eager	none	7	0.036	0.035	0.040	1	0.029	0.007	0.000	0	1	0.0	45.4	true	0.000	0.000	0.000
+cofix_observations_8	evalue-on	none	7	0.043	0.036	0.062	1	0.035	0.007	0.000	0	1	0.0	47.4	true	0.000	0.000	0.000
+cofix_observations_8	evproto	true	7	0.044	0.043	0.090	1	0.031	0.013	0.000	0	0	0.1	45.2	true	0.000	0.000	0.000
+# uptime cofix_observations_16:  01:44:58 up 14 days, 14:19,  1 user,  load average: 3,81, 4,16, 4,08
+cofix_observations_16	old	true	7	0.007	0.006	0.015	0	0.000	0.000	0.000	0	0	0.0	45.2	true	0.000	0.000	0.000
+cofix_observations_16	evalue	none	7	0.043	0.038	0.054	1	0.034	0.009	0.000	0	1	0.0	45.5	true	0.000	0.000	0.000
+cofix_observations_16	evalue-eager	none	7	0.039	0.037	0.045	1	0.031	0.007	0.000	0	1	0.0	45.3	true	0.000	0.000	0.000
+cofix_observations_16	evalue-on	none	7	0.039	0.038	0.044	1	0.031	0.007	0.000	0	1	0.0	46.8	true	0.000	0.000	0.000
+cofix_observations_16	evproto	true	7	0.074	0.050	0.075	1	0.045	0.026	0.000	0	0	0.1	46.9	true	0.000	0.000	0.000
+# uptime cofix_observations_32:  01:44:59 up 14 days, 14:19,  1 user,  load average: 3,99, 4,19, 4,09
+cofix_observations_32	old	true	7	0.008	0.007	0.015	0	0.000	0.000	0.000	0	0	0.0	46.9	true	0.000	0.000	0.000
+cofix_observations_32	evalue	none	7	0.047	0.043	0.071	1	0.037	0.009	0.000	0	1	0.1	45.4	true	0.000	0.000	0.000
+cofix_observations_32	evalue-eager	none	7	0.047	0.043	0.073	1	0.037	0.009	0.000	0	1	0.1	47.2	true	0.000	0.000	0.000
+cofix_observations_32	evalue-on	none	7	0.042	0.042	0.049	1	0.035	0.008	0.000	0	1	0.1	45.4	true	0.000	0.000	0.000
+cofix_observations_32	evproto	true	7	0.067	0.065	0.092	1	0.034	0.032	0.000	0	0	0.4	45.3	true	0.000	0.000	0.000
+# uptime beta_8:  01:45:00 up 14 days, 14:19,  1 user,  load average: 3,99, 4,19, 4,09
+beta_8	old	true	7	0.002	0.001	0.003	0	0.000	0.000	0.000	0	0	0.0	47.4	true	0.000	0.000	0.000
+beta_8	evalue	true	7	0.003	0.002	0.003	0	0.000	0.000	0.000	0	0	0.0	45.5	true	0.000	0.000	0.000
+beta_8	evalue-eager	true	7	0.003	0.001	0.003	0	0.000	0.000	0.000	0	0	0.0	47.1	true	0.000	0.000	0.000
+beta_8	evalue-on	true	7	0.002	0.002	0.005	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+beta_8	evproto	true	7	0.002	0.002	0.003	0	0.000	0.000	0.000	0	0	0.0	46.8	true	0.000	0.000	0.000
+# uptime beta_16:  01:45:01 up 14 days, 14:19,  1 user,  load average: 3,99, 4,19, 4,09
+beta_16	old	true	7	0.004	0.004	0.004	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+beta_16	evalue	true	7	0.004	0.003	0.010	0	0.000	0.000	0.000	0	0	0.0	45.5	true	0.000	0.000	0.000
+beta_16	evalue-eager	true	7	0.004	0.003	0.009	0	0.000	0.000	0.000	0	0	0.0	45.5	true	0.000	0.000	0.000
+beta_16	evalue-on	true	7	0.004	0.003	0.009	0	0.000	0.000	0.000	0	0	0.0	46.8	true	0.000	0.000	0.000
+beta_16	evproto	true	7	0.004	0.004	0.005	0	0.000	0.000	0.000	0	0	0.0	46.7	true	0.000	0.000	0.000
+# uptime beta_32:  01:45:02 up 14 days, 14:19,  1 user,  load average: 3,99, 4,19, 4,09
+beta_32	old	true	7	0.010	0.009	0.010	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+beta_32	evalue	true	7	0.010	0.009	0.010	0	0.000	0.000	0.000	0	0	0.0	47.5	true	0.000	0.000	0.000
+beta_32	evalue-eager	true	7	0.011	0.010	0.011	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+beta_32	evalue-on	true	7	0.010	0.010	0.010	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+beta_32	evproto	true	7	0.011	0.010	0.012	0	0.000	0.000	0.000	0	0	0.0	45.4	true	0.000	0.000	0.000
+# uptime beta_64:  01:45:03 up 14 days, 14:19,  1 user,  load average: 3,99, 4,19, 4,09
+beta_64	old	true	7	0.041	0.041	0.042	0	0.000	0.000	0.000	0	0	0.2	45.3	true	0.000	0.000	0.000
+beta_64	evalue	true	7	0.043	0.042	0.047	0	0.000	0.000	0.000	0	0	0.2	47.4	true	0.000	0.000	0.000
+beta_64	evalue-eager	true	7	0.042	0.042	0.046	0	0.000	0.000	0.000	0	0	0.2	46.7	true	0.000	0.000	0.000
+beta_64	evalue-on	true	7	0.043	0.042	0.043	0	0.000	0.000	0.000	0	0	0.2	46.6	true	0.000	0.000	0.000
+beta_64	evproto	true	7	0.042	0.041	0.047	0	0.000	0.000	0.000	0	0	0.2	45.5	true	0.000	0.000	0.000
+# uptime mul30:  01:45:04 up 14 days, 14:20,  1 user,  load average: 3,91, 4,17, 4,09
+mul30	old	true	7	8.649	8.159	13.250	0	0.000	0.000	0.000	0	0	17.3	49.7	true	0.000	0.000	0.000
+mul30	evalue	true	7	1.925	1.796	8.340	1	0.608	1.296	0.000	0	0	5.6	45.7	true	0.000	0.000	0.000
+mul30	evalue-eager	true	7	1.709	1.678	8.438	1	0.581	1.127	0.000	0	0	5.6	45.8	true	0.000	0.000	0.000
+mul30	evalue-on	true	7	1.853	1.780	9.537	1	0.605	1.244	0.000	0	0	5.6	45.8	true	0.000	0.000	0.000
+mul30	evproto	true	7	4.115	1.491	9.286	1	0.620	3.477	0.000	0	0	4.4	45.7	true	0.000	0.000	0.000
+# uptime mul100:  01:45:05 up 14 days, 14:20,  1 user,  load average: 3,91, 4,17, 4,09
+mul100	old	true	7	290.915	287.410	292.590	0	0.000	0.000	0.000	0	0	381.5	168.9	true	0.000	0.000	0.000
+mul100	evalue	true	7	23.947	23.731	24.482	1	8.766	15.189	0.000	0	0	61.2	51.6	true	0.000	0.000	0.000
+mul100	evalue-eager	true	7	24.030	23.641	26.815	1	9.072	15.132	0.000	0	0	61.0	51.4	true	0.000	0.000	0.000
+mul100	evalue-on	true	7	23.723	23.476	24.776	1	8.625	15.092	0.000	0	0	61.0	51.6	true	0.000	0.000	0.000
+mul100	evproto	true	7	21.579	21.352	22.185	1	8.781	12.797	0.000	0	0	48.2	51.4	true	0.000	0.000	0.000
+# uptime fold200:  01:45:09 up 14 days, 14:20,  1 user,  load average: 3,92, 4,17, 4,09
+fold200	old	timeout
+fold200	evalue	true	7	790.769	765.764	799.405	1	16.501	774.578	0.000	0	0	954.0	410.5	true	0.000	0.000	0.000
+fold200	evalue-eager	true	7	811.979	798.684	826.374	1	16.553	794.986	0.000	0	0	940.6	410.1	true	0.000	0.000	0.000
+fold200	evalue-on	true	7	776.067	759.325	830.869	1	16.862	758.157	0.000	0	0	954.0	410.6	true	0.000	0.000	0.000
+fold200	evproto	true	7	779.466	760.485	783.819	1	16.721	761.886	0.000	0	0	928.5	410.0	true	0.000	0.000	0.000
+# uptime rev1000:  01:46:37 up 14 days, 14:21,  1 user,  load average: 4,23, 4,21, 4,11
+rev1000	old	timeout
+rev1000	evalue	true	7	421.926	414.856	430.020	1	1.108	420.813	0.000	0	0	692.6	216.8	true	0.000	0.000	0.000
+rev1000	evalue-eager	true	7	357.767	350.211	376.593	1	1.127	356.570	0.000	0	0	356.1	216.8	true	0.000	0.000	0.000
+rev1000	evalue-on	true	7	357.934	349.896	385.213	1	1.107	356.810	0.000	0	0	356.2	216.7	true	0.000	0.000	0.000
+rev1000	evproto	true	7	355.691	344.513	361.801	1	1.098	354.594	0.000	0	0	354.9	216.4	true	0.000	0.000	0.000
+# uptime map200:  01:47:54 up 14 days, 14:22,  1 user,  load average: 4,22, 4,18, 4,10
+map200	old	true	7	13.035	13.003	13.083	0	0.000	0.000	0.000	0	0	25.3	47.6	true	0.000	0.000	0.000
+map200	evalue	true	7	28.457	27.838	28.818	1	10.502	17.874	0.000	0	0	112.8	54.7	true	0.000	0.000	0.000
+map200	evalue-eager	true	7	29.762	29.735	30.667	1	11.513	18.306	0.000	0	0	112.4	53.6	true	0.000	0.000	0.000
+map200	evalue-on	true	7	28.457	28.264	29.072	1	10.386	18.033	0.000	0	0	112.8	54.3	true	0.000	0.000	0.000
+map200	evproto	true	7	24.985	24.832	25.823	1	10.676	14.340	0.000	0	0	86.5	53.2	true	0.000	0.000	0.000
+# uptime fold10_delta:  01:47:55 up 14 days, 14:22,  1 user,  load average: 4,22, 4,18, 4,10
+fold10_delta	old	true	7	0.485	0.472	0.501	0	0.000	0.000	0.000	0	0	2.6	47.0	true	0.000	0.000	0.000
+fold10_delta	evalue	true	7	0.190	0.185	0.192	1	0.118	0.070	0.000	0	0	0.5	45.5	true	0.000	0.000	0.000
+fold10_delta	evalue-eager	true	7	0.177	0.174	0.181	1	0.113	0.063	0.000	0	0	0.5	45.4	true	0.000	0.000	0.000
+fold10_delta	evalue-on	true	7	0.196	0.187	0.224	1	0.124	0.071	0.000	0	0	0.5	45.4	true	0.000	0.000	0.000
+fold10_delta	evproto	true	7	0.178	0.174	0.187	1	0.115	0.061	0.000	0	0	0.5	45.2	true	0.000	0.000	0.000
+# uptime open_mul:  01:47:56 up 14 days, 14:22,  1 user,  load average: 4,22, 4,18, 4,10
+open_mul	old	true	7	0.113	0.110	0.127	0	0.000	0.000	0.000	0	0	0.5	45.3	true	0.000	0.000	0.000
+open_mul	evalue	none	7	0.135	0.132	0.226	1	0.118	0.015	0.000	0	1	0.4	45.2	true	0.000	0.000	0.000
+open_mul	evalue-eager	none	7	0.137	0.135	0.174	1	0.119	0.016	0.000	0	1	0.4	46.9	true	0.000	0.000	0.000
+open_mul	evalue-on	none	7	0.135	0.134	0.162	1	0.118	0.015	0.000	0	1	0.4	45.4	true	0.000	0.000	0.000
+open_mul	evproto	true	7	0.161	0.159	0.168	1	0.118	0.042	0.000	0	0	0.6	45.5	true	0.000	0.000	0.000
+# uptime A1_fin_proofs:  01:47:57 up 14 days, 14:22,  1 user,  load average: 4,22, 4,18, 4,10
+A1_fin_proofs	old	true	7	159.283	159.073	163.016	0	0.000	0.000	0.000	0	0	466.9	71.6	true	0.000	0.000	0.000
+A1_fin_proofs	evalue	true	7	25.784	25.002	26.633	1	8.506	17.277	0.000	0	0	76.0	52.7	true	0.000	0.000	0.000
+A1_fin_proofs	evalue-eager	true	7	24.949	24.674	25.645	1	8.319	16.629	0.000	0	0	71.3	54.3	true	0.000	0.000	0.000
+A1_fin_proofs	evalue-on	true	7	25.079	24.920	25.598	1	8.609	16.462	0.000	0	0	71.5	52.3	true	0.000	0.000	0.000
+A1_fin_proofs	evproto	true	7	21.740	21.368	21.969	1	8.398	13.066	0.000	0	0	57.6	52.2	true	0.000	0.000	0.000
+# uptime A2_fin_proj:  01:48:00 up 14 days, 14:22,  1 user,  load average: 4,20, 4,18, 4,10
+A2_fin_proj	old	true	7	1665.458	1660.860	1673.001	0	0.000	0.000	0.000	0	0	2059.7	140.8	true	0.000	0.000	0.000
+A2_fin_proj	evalue	true	7	6.557	6.526	12.198	1	1.238	5.313	0.000	0	0	18.1	47.6	true	0.000	0.000	0.000
+A2_fin_proj	evalue-eager	true	7	6.688	6.623	11.313	1	1.190	5.494	0.000	0	0	16.3	49.8	true	0.000	0.000	0.000
+A2_fin_proj	evalue-on	true	7	6.706	6.652	11.278	1	1.184	5.520	0.000	0	0	16.3	48.0	true	0.000	0.000	0.000
+A2_fin_proj	evproto	true	7	5.998	5.940	13.888	1	1.193	4.804	0.000	0	0	13.9	47.9	true	0.000	0.000	0.000
+# uptime A3_fin_free:  01:48:15 up 14 days, 14:23,  1 user,  load average: 4,22, 4,19, 4,10
+A3_fin_free	old	true	7	1687.658	1674.559	1694.101	0	0.000	0.000	0.000	0	0	1897.5	142.0	true	0.000	0.000	0.000
+A3_fin_free	evalue	true	7	6.160	6.080	11.725	1	1.055	5.103	0.000	0	0	17.3	47.6	true	0.000	0.000	0.000
+A3_fin_free	evalue-eager	true	7	5.987	5.796	15.845	1	1.018	4.966	0.000	0	0	15.5	47.5	true	0.000	0.000	0.000
+A3_fin_free	evalue-on	true	7	5.571	5.449	13.419	1	1.033	4.537	0.000	0	0	15.6	47.6	true	0.000	0.000	0.000
+A3_fin_free	evproto	true	7	4.967	4.821	14.942	1	1.016	3.931	0.000	0	0	13.2	47.5	true	0.000	0.000	0.000
+# uptime B1_search_proofs:  01:48:30 up 14 days, 14:23,  1 user,  load average: 4,18, 4,18, 4,10
+B1_search_proofs	old	true	7	25.087	25.017	25.485	0	0.000	0.000	0.000	0	0	107.2	51.2	true	0.000	0.000	0.000
+B1_search_proofs	evalue	true	7	12.274	12.176	12.823	1	6.448	5.860	0.000	0	0	27.0	49.7	true	0.000	0.000	0.000
+B1_search_proofs	evalue-eager	true	7	10.287	10.181	16.446	1	6.818	3.516	0.000	0	0	18.7	48.3	true	0.000	0.000	0.000
+B1_search_proofs	evalue-on	true	7	9.676	9.561	14.571	1	6.334	3.340	0.000	0	0	18.7	48.2	true	0.000	0.000	0.000
+B1_search_proofs	evproto	true	7	9.577	9.156	17.038	1	6.544	3.030	0.000	0	0	17.2	48.3	true	0.000	0.000	0.000
+# uptime B3_search_free:  01:48:31 up 14 days, 14:23,  1 user,  load average: 4,18, 4,18, 4,10
+B3_search_free	old	timeout
+B3_search_free	evalue	timeout
+B3_search_free	evalue-eager	true	7	6.895	6.838	9.318	1	0.339	6.555	0.000	0	0	19.6	46.7	true	0.000	0.000	0.000
+B3_search_free	evalue-on	true	7	6.968	6.917	9.253	1	0.340	6.627	0.000	0	0	19.6	45.6	true	0.000	0.000	0.000
+B3_search_free	evproto	true	7	6.859	6.799	9.396	1	0.338	6.519	0.000	0	0	19.5	45.7	true	0.000	0.000	0.000
+# uptime C1_gcd_wf:  01:50:32 up 14 days, 14:25,  1 user,  load average: 4,66, 4,36, 4,18
+C1_gcd_wf	old	true	7	446.946	444.252	448.741	0	0.000	0.000	0.000	0	0	832.5	87.1	true	0.000	0.000	0.000
+C1_gcd_wf	evalue	true	7	16.752	16.502	18.603	1	12.664	4.171	0.000	0	0	31.0	48.6	true	0.000	0.000	0.000
+C1_gcd_wf	evalue-eager	true	7	15.543	15.311	24.937	1	12.837	2.694	0.000	0	0	20.9	50.5	true	0.000	0.000	0.000
+C1_gcd_wf	evalue-on	true	7	15.334	15.249	19.720	1	12.310	3.055	0.000	0	0	21.1	48.5	true	0.000	0.000	0.000
+C1_gcd_wf	evproto	true	7	14.284	14.112	20.599	1	12.177	2.108	0.000	0	0	20.9	50.4	true	0.000	0.000	0.000
+# uptime C2_vrev:  01:50:37 up 14 days, 14:25,  1 user,  load average: 4,68, 4,37, 4,18
+C2_vrev	old	true	7	59.653	59.243	62.801	0	0.000	0.000	0.000	0	0	159.0	60.1	true	0.000	0.000	0.000
+C2_vrev	evalue	true	7	21.524	20.993	23.817	1	1.065	20.436	0.000	0	0	51.7	55.3	true	0.000	0.000	0.000
+C2_vrev	evalue-eager	true	7	3.908	3.892	11.553	1	1.090	2.819	0.000	0	0	14.4	47.2	true	0.000	0.000	0.000
+C2_vrev	evalue-on	true	7	3.902	3.831	11.656	1	1.062	2.833	0.000	0	0	14.4	47.2	true	0.000	0.000	0.000
+C2_vrev	evproto	true	7	3.433	3.368	13.288	1	1.063	2.369	0.000	0	0	12.0	46.1	true	0.000	0.000	0.000
+# uptime D_pfilter:  01:50:39 up 14 days, 14:25,  1 user,  load average: 4,87, 4,41, 4,20
+D_pfilter	old	true	7	653.719	640.871	661.573	0	0.000	0.000	0.000	0	0	1694.5	87.1	true	0.000	0.000	0.000
+D_pfilter	evalue	true	7	2903.869	2859.686	3064.017	1	0.428	2903.426	0.000	0	0	1725.3	1696.1	true	0.000	0.000	0.000
+D_pfilter	evalue-eager	true	7	6.797	6.664	12.804	1	0.372	6.432	0.000	0	0	18.3	47.4	true	0.000	0.000	0.000
+D_pfilter	evalue-on	true	7	8.099	8.049	12.134	1	0.375	7.722	0.000	0	0	20.5	47.6	true	0.000	0.000	0.000
+D_pfilter	evproto	true	7	8.193	8.078	12.140	1	0.383	7.809	0.000	0	0	20.4	47.5	true	0.000	0.000	0.000
+# uptime E2_tauto:  01:51:13 up 14 days, 14:26,  1 user,  load average: 4,60, 4,40, 4,20
+E2_tauto	old	true	7	213.425	212.553	214.550	0	0.000	0.000	0.000	0	0	1037.8	65.5	true	0.000	0.000	0.000
+E2_tauto	evalue	true	7	84.501	83.489	89.571	1	0.246	84.240	0.000	0	0	130.1	74.3	true	0.000	0.000	0.000
+E2_tauto	evalue-eager	true	7	0.625	0.613	0.629	1	0.215	0.408	0.000	0	0	1.9	45.4	true	0.000	0.000	0.000
+E2_tauto	evalue-on	true	7	0.621	0.610	0.687	1	0.215	0.409	0.000	0	0	1.9	47.1	true	0.000	0.000	0.000
+E2_tauto	evproto	true	7	0.628	0.601	0.681	1	0.221	0.407	0.000	0	0	1.9	46.9	true	0.000	0.000	0.000
+# uptime kchain20k:  01:51:16 up 14 days, 14:26,  1 user,  load average: 4,39, 4,36, 4,19
+kchain20k	old	timeout
+kchain20k	evalue	true	7	42.251	41.779	43.298	1	14.173	28.045	0.000	0	0	49.2	71.6	true	0.000	0.000	0.000
+kchain20k	evalue-eager	true	7	41.281	41.008	47.717	1	13.995	27.481	0.000	0	0	49.2	71.6	true	0.000	0.000	0.000
+kchain20k	evalue-on	true	7	41.469	40.944	42.696	1	13.943	27.648	0.000	0	0	49.2	71.5	true	0.000	0.000	0.000
+kchain20k	evproto	true	7	42.200	41.807	43.489	1	14.543	27.744	0.000	0	0	49.2	71.7	true	0.000	0.000	0.000
+# uptime kchain100k:  01:52:19 up 14 days, 14:27,  1 user,  load average: 4,83, 4,50, 4,25
+kchain100k	old	timeout
+kchain100k	evalue	true	7	218.036	213.582	224.632	1	72.922	145.000	0.000	0	0	245.7	153.0	true	0.000	0.000	0.000
+kchain100k	evalue-eager	true	7	218.594	217.695	220.469	1	75.355	143.302	0.000	0	0	245.7	152.9	true	0.000	0.000	0.000
+kchain100k	evalue-on	true	7	224.202	219.134	231.505	1	78.748	145.101	0.000	0	0	245.7	152.9	true	0.000	0.000	0.000
+kchain100k	evproto	true	7	225.138	217.825	230.479	1	76.204	146.653	0.000	0	0	245.7	153.0	true	0.000	0.000	0.000
+# uptime fold_Nadd:  01:53:28 up 14 days, 14:28,  1 user,  load average: 7,96, 5,32, 4,54
+fold_Nadd	old	timeout
+fold_Nadd	evalue	timeout
+fold_Nadd	evalue-eager	true	7	75.581	73.943	77.153	1	14.267	61.138	0.000	0	0	76.5	79.9	true	0.000	0.000	0.000
+fold_Nadd	evalue-on	timeout
+fold_Nadd	evproto	timeout
+# uptime church_mul:  01:57:29 up 14 days, 14:32,  1 user,  load average: 5,82, 5,29, 4,69
+church_mul	old	true	7	388.047	383.819	394.372	0	0.000	0.000	0.000	0	0	548.2	169.3	true	0.000	0.000	0.000
+church_mul	evalue	true	7	23.442	23.006	27.207	1	9.132	14.339	0.000	0	0	49.2	51.2	true	0.000	0.000	0.000
+church_mul	evalue-eager	true	7	23.260	22.671	23.927	1	9.016	14.173	0.000	0	0	49.0	51.1	true	0.000	0.000	0.000
+church_mul	evalue-on	true	7	23.761	23.494	24.448	1	8.885	14.792	0.000	0	0	49.1	51.1	true	0.000	0.000	0.000
+church_mul	evproto	true	7	20.356	19.850	20.618	1	8.591	11.780	0.000	0	0	40.3	51.2	true	0.000	0.000	0.000
+# uptime church_exp:  01:57:34 up 14 days, 14:32,  1 user,  load average: 5,59, 5,25, 4,68
+church_exp	old	true	7	3009.954	3003.167	3030.539	0	0.000	0.000	0.000	0	0	9193.8	613.6	true	0.000	0.000	0.000
+church_exp	evalue	true	7	61.029	60.802	62.027	1	14.663	46.339	0.000	0	0	132.4	65.4	true	0.000	0.000	0.000
+church_exp	evalue-eager	true	7	52.611	50.692	54.174	1	14.439	38.221	0.000	0	0	103.8	60.5	true	0.000	0.000	0.000
+church_exp	evalue-on	true	7	58.296	57.924	59.568	1	14.282	44.213	0.000	0	0	118.2	61.1	true	0.000	0.000	0.000
+church_exp	evproto	true	7	52.513	52.296	53.511	1	14.185	38.258	0.000	0	0	101.6	62.2	true	0.000	0.000	0.000
+# uptime dead_arg:  01:58:02 up 14 days, 14:32,  1 user,  load average: 5,14, 5,16, 4,66
+dead_arg	old	true	7	0.005	0.005	0.012	0	0.000	0.000	0.000	0	0	0.0	45.2	true	0.000	0.000	0.000
+dead_arg	evalue	true	7	0.061	0.055	0.085	1	0.050	0.010	0.000	0	0	0.1	45.4	true	0.000	0.000	0.000
+dead_arg	evalue-eager	true	7	0.054	0.052	0.056	1	0.046	0.008	0.000	0	0	0.1	45.5	true	0.000	0.000	0.000
+dead_arg	evalue-on	true	7	0.057	0.054	0.060	1	0.046	0.009	0.000	0	0	0.1	46.7	true	0.000	0.000	0.000
+dead_arg	evproto	true	7	0.057	0.054	0.087	1	0.049	0.009	0.000	0	0	0.1	45.4	true	0.000	0.000	0.000
+# uptime shared_let:  01:58:03 up 14 days, 14:32,  1 user,  load average: 5,14, 5,16, 4,66
+shared_let	old	true	7	995.237	990.778	1005.799	0	0.000	0.000	0.000	0	0	1417.3	362.0	true	0.000	0.000	0.000
+shared_let	evalue	true	7	53.717	52.745	55.071	1	17.939	35.785	0.000	0	0	128.6	59.9	true	0.000	0.000	0.000
+shared_let	evalue-eager	true	7	47.249	46.576	47.821	1	17.641	29.607	0.000	0	0	121.8	59.9	true	0.000	0.000	0.000
+shared_let	evalue-on	true	7	54.160	53.098	56.942	1	18.460	35.701	0.000	0	0	128.2	60.2	true	0.000	0.000	0.000
+shared_let	evproto	true	7	47.562	46.584	49.634	1	17.690	29.838	0.000	0	0	102.6	60.2	true	0.000	0.000	0.000
+# uptime open_add:  01:58:14 up 14 days, 14:33,  1 user,  load average: 4,87, 5,11, 4,65
+open_add	old	true	7	381.424	378.553	384.215	0	0.000	0.000	0.000	0	0	1483.7	134.1	true	0.000	0.000	0.000
+open_add	evalue	true	7	47.880	46.932	49.092	1	3.695	44.182	0.000	0	0	161.6	65.3	true	0.000	0.000	0.000
+open_add	evalue-eager	none	7	6.706	3.574	10.682	1	6.690	0.013	0.000	0	1	3.3	45.7	true	0.000	0.000	0.000
+open_add	evalue-on	true	7	11.654	11.389	12.171	1	3.750	7.832	0.000	0	0	31.7	47.9	true	0.000	0.000	0.000
+open_add	evproto	true	7	10.069	9.694	10.511	1	3.652	6.426	0.000	0	0	24.8	48.1	true	0.000	0.000	0.000
+# uptime mr_string_of_kername:  01:58:19 up 14 days, 14:33,  1 user,  load average: 5,12, 5,15, 4,67
+mr_string_of_kername	old	true	7	0.205	0.202	0.209	0	0.000	0.000	0.000	0	0	1.0	45.4	true	0.000	0.000	0.000
+mr_string_of_kername	evalue	true	7	1.766	1.727	1.786	1	1.400	0.363	0.000	0	0	2.2	45.7	true	0.000	0.000	0.000
+mr_string_of_kername	evalue-eager	true	7	1.659	1.641	1.779	1	1.412	0.258	0.000	0	0	2.1	45.5	true	0.000	0.000	0.000
+mr_string_of_kername	evalue-on	true	7	1.746	1.621	2.771	1	1.425	0.279	0.000	0	0	2.2	47.4	true	0.000	0.000	0.000
+mr_string_of_kername	evproto	true	7	1.661	1.610	1.712	1	1.407	0.254	0.000	0	0	2.1	45.6	true	0.000	0.000	0.000
+# uptime mr_string_of_nat:  01:58:20 up 14 days, 14:33,  1 user,  load average: 5,12, 5,15, 4,67
+mr_string_of_nat	old	true	7	200.917	195.332	204.503	0	0.000	0.000	0.000	0	0	468.6	78.7	true	0.000	0.000	0.000
+mr_string_of_nat	evalue	true	7	89.793	89.063	95.821	1	1.305	88.476	0.000	0	0	517.0	71.5	true	0.000	0.000	0.000
+mr_string_of_nat	evalue-eager	true	7	5.217	2.164	9.626	1	1.368	3.841	0.000	0	0	4.0	45.6	true	0.000	0.000	0.000
+mr_string_of_nat	evalue-on	true	7	6.396	2.028	10.581	1	1.383	4.543	0.000	0	0	4.0	47.4	true	0.000	0.000	0.000
+mr_string_of_nat	evproto	true	7	5.375	2.234	10.198	1	1.417	3.957	0.000	0	0	4.0	45.6	true	0.000	0.000	0.000
+# uptime add200:  01:58:23 up 14 days, 14:33,  1 user,  load average: 5,12, 5,15, 4,67
+add200	old	true	7	7.793	7.409	14.841	0	0.000	0.000	0.000	0	0	9.9	48.1	true	0.000	0.000	0.000
+add200	evalue	true	7	0.559	0.535	0.804	1	0.378	0.171	0.000	0	0	1.7	47.1	true	0.000	0.000	0.000
+add200	evalue-eager	true	7	0.532	0.525	0.541	1	0.370	0.161	0.000	0	0	1.7	45.2	true	0.000	0.000	0.000
+add200	evalue-on	true	7	0.536	0.526	0.554	1	0.362	0.174	0.000	0	0	1.7	45.4	true	0.000	0.000	0.000
+add200	evproto	true	7	0.505	0.500	0.525	1	0.369	0.135	0.000	0	0	1.4	46.9	true	0.000	0.000	0.000
+# uptime rev10:  01:58:24 up 14 days, 14:33,  1 user,  load average: 5,35, 5,20, 4,69
+rev10	old	true	7	0.228	0.221	0.261	0	0.000	0.000	0.000	0	0	1.3	45.3	true	0.000	0.000	0.000
+rev10	evalue	true	7	0.152	0.148	0.203	1	0.103	0.047	0.000	0	0	0.4	45.2	true	0.000	0.000	0.000
+rev10	evalue-eager	true	7	0.139	0.134	0.146	1	0.097	0.040	0.000	0	0	0.3	45.3	true	0.000	0.000	0.000
+rev10	evalue-on	true	7	0.150	0.143	0.235	1	0.102	0.044	0.000	0	0	0.3	46.8	true	0.000	0.000	0.000
+rev10	evproto	true	7	0.143	0.139	0.164	1	0.102	0.039	0.000	0	0	0.3	45.5	true	0.000	0.000	0.000
+# uptime fact8:  01:58:25 up 14 days, 14:33,  1 user,  load average: 5,35, 5,20, 4,69
+fact8	old	true	7	4821.197	4802.215	4862.588	0	0.000	0.000	0.000	0	0	14253.5	883.0	true	0.000	0.000	0.000
+fact8	evalue	true	7	575.888	570.675	582.630	1	36.941	538.477	0.000	0	0	1441.5	190.9	true	0.000	0.000	0.000
+fact8	evalue-eager	true	7	113.932	111.583	119.584	1	39.624	74.495	0.000	0	0	248.7	71.9	true	0.000	0.000	0.000
+fact8	evalue-on	true	7	113.330	111.735	115.621	1	38.343	74.650	0.000	0	0	248.7	71.9	true	0.000	0.000	0.000
+fact8	evproto	true	7	98.928	98.338	99.838	1	38.094	60.992	0.000	0	0	197.0	71.8	true	0.000	0.000	0.000
+# uptime zmul:  01:59:16 up 14 days, 14:34,  1 user,  load average: 4,73, 5,07, 4,67
+zmul	old	true	7	1.697	1.667	9.015	0	0.000	0.000	0.000	0	0	8.0	45.9	true	0.000	0.000	0.000
+zmul	evalue	true	7	0.153	0.152	0.160	1	0.093	0.060	0.000	0	0	0.4	47.4	true	0.000	0.000	0.000
+zmul	evalue-eager	true	7	0.124	0.115	0.137	1	0.078	0.044	0.000	0	0	0.4	45.4	true	0.000	0.000	0.000
+zmul	evalue-on	true	7	0.141	0.135	0.170	1	0.091	0.048	0.000	0	0	0.4	45.3	true	0.000	0.000	0.000
+zmul	evproto	true	7	0.134	0.128	0.138	1	0.089	0.042	0.000	0	0	0.4	45.4	true	0.000	0.000	0.000
+# uptime ack23:  01:59:17 up 14 days, 14:34,  1 user,  load average: 4,73, 5,07, 4,67
+ack23	old	true	7	0.100	0.097	0.111	0	0.000	0.000	0.000	0	0	0.7	46.8	true	0.000	0.000	0.000
+ack23	evalue	true	7	0.062	0.060	0.098	1	0.042	0.022	0.000	0	0	0.1	45.3	true	0.000	0.000	0.000
+ack23	evalue-eager	true	7	0.066	0.064	0.068	1	0.043	0.021	0.000	0	0	0.1	45.2	true	0.000	0.000	0.000
+ack23	evalue-on	true	7	0.068	0.063	0.095	1	0.044	0.023	0.000	0	0	0.1	45.3	true	0.000	0.000	0.000
+ack23	evproto	true	7	0.064	0.059	0.067	1	0.043	0.020	0.000	0	0	0.1	47.2	true	0.000	0.000	0.000
+# uptime share_beta:  01:59:18 up 14 days, 14:34,  1 user,  load average: 4,73, 5,07, 4,67
+share_beta	old	true	7	88.867	88.596	89.422	0	0.000	0.000	0.000	0	0	383.3	71.6	true	0.000	0.000	0.000
+share_beta	evalue	true	7	12.201	12.074	12.471	1	1.020	11.205	0.000	0	0	43.4	51.2	true	0.000	0.000	0.000
+share_beta	evalue-eager	true	7	2.981	2.921	11.448	1	0.960	1.988	0.000	0	0	8.9	47.2	true	0.000	0.000	0.000
+share_beta	evalue-on	true	7	3.601	3.383	13.066	1	0.991	2.611	0.000	0	0	9.5	47.4	true	0.000	0.000	0.000
+share_beta	evproto	true	7	3.000	2.979	10.852	1	0.932	2.067	0.000	0	0	7.7	46.2	true	0.000	0.000	0.000
+# uptime mul30_neq:  01:59:20 up 14 days, 14:34,  1 user,  load average: 4,51, 5,02, 4,66
+mul30_neq	old	false	7	8.291	8.058	13.562	0	0.000	0.000	0.000	0	0	17.3	48.8	false	0.000	0.000	0.000
+mul30_neq	evalue	false	7	2.033	1.776	8.526	1	0.629	1.191	0.000	0	0	5.6	46.9	false	0.000	0.000	0.000
+mul30_neq	evalue-eager	false	7	1.723	1.706	9.248	1	0.604	1.126	0.000	0	0	5.6	46.9	false	0.000	0.000	0.000
+mul30_neq	evalue-on	false	7	1.848	1.789	9.014	1	0.592	1.216	0.000	0	0	5.6	46.9	false	0.000	0.000	0.000
+mul30_neq	evproto	false	7	4.067	1.517	7.452	1	0.600	3.467	0.000	0	0	4.4	45.7	false	0.000	0.000	0.000
+# uptime fact8_neq:  01:59:21 up 14 days, 14:34,  1 user,  load average: 4,51, 5,02, 4,66
+fact8_neq	old	false	7	4710.649	4691.017	4731.383	0	0.000	0.000	0.000	0	0	14252.6	881.0	false	0.000	0.000	0.000
+fact8_neq	evalue	false	7	571.295	564.174	592.939	1	36.176	533.433	0.000	0	0	1440.6	190.7	false	0.000	0.000	0.000
+fact8_neq	evalue-eager	false	7	114.236	112.247	123.957	1	38.643	75.849	0.000	0	0	247.8	71.8	false	0.000	0.000	0.000
+fact8_neq	evalue-on	false	7	116.979	114.855	118.732	1	40.450	76.603	0.000	0	0	247.8	71.8	false	0.000	0.000	0.000
+fact8_neq	evproto	false	7	100.448	97.969	107.861	1	38.289	61.709	0.000	0	0	196.1	71.9	false	0.000	0.000	0.000
+# uptime undecided_var:  02:00:11 up 14 days, 14:35,  1 user,  load average: 4,49, 4,93, 4,64
+undecided_var	old	none	7	0.004	0.002	0.008	0	0.000	0.000	0.000	0	0	0.0	46.9	none	0.000	0.000	0.000
+undecided_var	evalue	none	7	0.017	0.014	0.030	0	0.015	0.000	0.000	1	0	0.0	45.4	none	0.000	0.000	0.000
+undecided_var	evalue-eager	none	7	0.016	0.014	0.035	0	0.014	0.000	0.000	1	0	0.0	46.6	none	0.000	0.000	0.000
+undecided_var	evalue-on	none	7	0.016	0.013	0.026	0	0.014	0.000	0.000	1	0	0.0	47.4	none	0.000	0.000	0.000
+undecided_var	evproto	none	7	0.015	0.013	0.017	0	0.014	0.000	0.000	1	0	0.0	46.7	none	0.000	0.000	0.000
+# uptime undecided_fuel:  02:00:12 up 14 days, 14:35,  1 user,  load average: 4,49, 4,93, 4,64
+undecided_fuel	old	none	7	0.454	0.451	0.468	0	0.000	0.000	0.000	0	0	1.2	47.0	none	0.000	0.000	0.000
+undecided_fuel	evalue	none	7	8.780	8.473	19.112	1	8.760	0.019	0.000	0	1	6.5	47.5	none	0.000	0.000	0.000
+undecided_fuel	evalue-eager	none	7	8.526	8.363	16.006	1	8.500	0.014	0.000	0	1	6.5	47.6	none	0.000	0.000	0.000
+undecided_fuel	evalue-on	none	7	8.407	8.303	15.961	1	8.376	0.016	0.000	0	1	6.5	47.4	none	0.000	0.000	0.000
+undecided_fuel	evproto	none	7	8.642	8.369	15.559	1	8.625	0.024	0.000	0	1	6.5	47.5	none	0.000	0.000	0.000

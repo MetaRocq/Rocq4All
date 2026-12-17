@@ -27,7 +27,8 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
-Local Definition normalize := principal_head_exposure wfΣ hInj hNorm hComparison.
+(* generic in the elaborator's engine since WP-V7 (was the principal one) *)
+Context (normalize : annotated_head_exposure Σ).
 Local Abbreviation search := (infer_template wfΣ hInj hNorm hComparison normalize guards).
 
 Lemma check_template_stable raw lower upper
@@ -45,15 +46,14 @@ Qed.
 Lemma check_context_rel_stable raw lower upper
     (low : recovery_context_depth raw <= lower) (up : recovery_context_depth raw <= upper)
     Γ hw :
-  check_context_rel wfΣ hInj hNorm hComparison guards lower Γ hw raw =
-  check_context_rel wfΣ hInj hNorm hComparison guards upper Γ hw raw.
+  check_context_rel wfΣ hInj hNorm hComparison guards normalize lower Γ hw raw =
+  check_context_rel wfΣ hInj hNorm hComparison guards normalize upper Γ hw raw.
 Proof.
   induction raw as [|d raw ih]; [reflexivity|].
   change (Nat.max (recovery_declaration_depth d) (recovery_context_depth raw) <= lower) in low.
   change (Nat.max (recovery_declaration_depth d) (recovery_context_depth raw) <= upper) in up.
   cbn [check_context_rel]. rw (ih ltac:(lia) ltac:(lia)).
-  destruct (check_context_rel _ _ _ _ _ upper Γ hw raw) as [[Δ cert]|]; [|reflexivity].
-  unfold TemplateEnvCheck.normalize. fold normalize.
+  destruct (check_context_rel _ _ _ _ _ _ upper Γ hw raw) as [[Δ cert]|]; [|reflexivity].
   unfold recovery_declaration_depth in low, up.
   rw (infer_template_stable wfΣ hInj hNorm hComparison normalize guards
     (recovery_depth d.(TemplateBasicAst.decl_type)) _ (Nat.le_refl _) lower upper
@@ -69,15 +69,15 @@ Qed.
 
 Lemma check_context_stable raw lower upper
     (low : recovery_context_depth raw <= lower) (up : recovery_context_depth raw <= upper) :
-  check_context wfΣ hInj hNorm hComparison guards lower raw =
-  check_context wfΣ hInj hNorm hComparison guards upper raw.
+  check_context wfΣ hInj hNorm hComparison guards normalize lower raw =
+  check_context wfΣ hInj hNorm hComparison guards normalize upper raw.
 Proof. unfold check_context. rw (check_context_rel_stable raw lower upper low up). reflexivity. Qed.
 
 Lemma check_body_shape_stable raw lower upper
     (low : recovery_context_depth raw.(Ast.Env.ind_indices) <= lower)
     (up : recovery_context_depth raw.(Ast.Env.ind_indices) <= upper) params hp :
-  check_body_shape wfΣ hInj hNorm hComparison guards lower params hp raw =
-  check_body_shape wfΣ hInj hNorm hComparison guards upper params hp raw.
+  check_body_shape wfΣ hInj hNorm hComparison guards normalize lower params hp raw =
+  check_body_shape wfΣ hInj hNorm hComparison guards normalize upper params hp raw.
 Proof.
   unfold check_body_shape.
   rw (check_context_rel_stable _ lower upper low up). reflexivity.
@@ -85,8 +85,8 @@ Qed.
 
 Theorem check_arities_stable kn raw lower upper
     (low : recovery_arity_depth raw <= lower) (up : recovery_arity_depth raw <= upper) :
-  check_arities wfΣ hInj hNorm hComparison guards lower kn raw =
-  check_arities wfΣ hInj hNorm hComparison guards upper kn raw.
+  check_arities wfΣ hInj hNorm hComparison guards normalize lower kn raw =
+  check_arities wfΣ hInj hNorm hComparison guards normalize upper kn raw.
 Proof.
   unfold recovery_arity_depth in low, up.
   unfold check_arities.
@@ -94,7 +94,7 @@ Proof.
   destruct fresh_global_dec; [|reflexivity].
   destruct on_udecl_dec; [|reflexivity].
   rw (check_context_stable raw.(Ast.Env.ind_params) lower upper ltac:(lia) ltac:(lia)).
-  destruct (check_context _ _ _ _ _ upper _) as [[params cert]|]; [|reflexivity].
+  destruct (check_context _ _ _ _ _ _ upper _) as [[params cert]|]; [|reflexivity].
   destruct Classes.eq_dec; [|reflexivity].
   destruct raw as [finite npars rawparams bodies univs variance].
   cbn [Ast.Env.ind_bodies] in low, up |- *.
@@ -110,10 +110,10 @@ Theorem check_arities_eventually_fixed kn raw
     (P : checked_arities (Σ := Σ) kn raw -> Type)
     (complete : eventually (fun fuel =>
       {ar : checked_arities (Σ := Σ) kn raw &
-        (check_arities wfΣ hInj hNorm hComparison guards fuel kn raw = Some ar) * P ar})) :
+        (check_arities wfΣ hInj hNorm hComparison guards normalize fuel kn raw = Some ar) * P ar})) :
   {ar : checked_arities (Σ := Σ) kn raw &
     (forall fuel, recovery_arity_depth raw <= fuel ->
-      check_arities wfΣ hInj hNorm hComparison guards fuel kn raw = Some ar) * P ar}.
+      check_arities wfΣ hInj hNorm hComparison guards normalize fuel kn raw = Some ar) * P ar}.
 Proof.
   destruct complete as [bound complete].
   destruct (complete (Nat.max bound (recovery_arity_depth raw)) ltac:(lia))

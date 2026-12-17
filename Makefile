@@ -1,5 +1,5 @@
 
-all: printconf pcuic export safechecker template-pcuic
+all: printconf pcuic export safechecker lazy template-pcuic
 
 -include Makefile.conf
 
@@ -12,7 +12,7 @@ ifeq '$(METAROCQ_CONFIG)' 'local'
   export OCAMLPATH
 endif
 
-.PHONY: printconf all utils common template-rocq template-pcuic pcuic safechecker export pipeline install uninstall html clean mrproper .merlin checktodos checkclosure
+.PHONY: printconf all utils common template-rocq template-pcuic pcuic safechecker export pipeline install uninstall html clean mrproper .merlin checktodos checkclosure lazy
 
 printconf:
 ifeq '$(METAROCQ_CONFIG)' 'local'
@@ -34,6 +34,7 @@ install: all
 	$(MAKE) -C template-rocq install
 	$(MAKE) -C template-pcuic install
 	$(MAKE) -C export install
+	$(MAKE) -C lazy install
 
 uninstall:
 	$(MAKE) -C utils uninstall
@@ -43,6 +44,7 @@ uninstall:
 	$(MAKE) -C template-rocq uninstall
 	$(MAKE) -C template-pcuic uninstall
 	$(MAKE) -C export uninstall
+	$(MAKE) -C lazy uninstall
 
 html: all
 	"rocq doc" --multi-index -toc -utf8 -html \
@@ -68,6 +70,7 @@ clean:
 	$(MAKE) -C template-rocq clean
 	$(MAKE) -C template-pcuic clean
 	$(MAKE) -C export clean
+	$(MAKE) -C lazy clean
 
 vos:
 	$(MAKE) -C utils
@@ -77,6 +80,7 @@ vos:
 	$(MAKE) -C template-rocq vos
 	$(MAKE) -C template-pcuic vos
 	$(MAKE) -C export vos
+	$(MAKE) -C lazy vos
 
 quick:
 	$(MAKE) -C utils
@@ -95,6 +99,7 @@ mrproper:
 	$(MAKE) -C template-rocq mrproper
 	$(MAKE) -C template-pcuic mrproper
 	$(MAKE) -C export mrproper
+	$(MAKE) -C lazy mrproper
 
 .merlin:
 	$(MAKE) -C utils .merlin
@@ -104,6 +109,7 @@ mrproper:
 	$(MAKE) -C template-rocq .merlin
 	$(MAKE) -C template-pcuic .merlin
 	$(MAKE) -C export .merlin
+	$(MAKE) -C lazy .merlin
 
 utils:
 	$(MAKE) -C utils
@@ -123,11 +129,14 @@ template-pcuic: pcuic template-rocq
 export: template-rocq
 	$(MAKE) -C export
 
+lazy: safechecker
+	$(MAKE) -C lazy
+
 safechecker: pcuic template-pcuic export
 	$(MAKE) -C safechecker
 
 # The extracted export -> check -> print executable; needs OCaml, not in `all`.
-pipeline: safechecker
+pipeline: safechecker lazy
 	$(MAKE) -C pipeline
 
 ci:

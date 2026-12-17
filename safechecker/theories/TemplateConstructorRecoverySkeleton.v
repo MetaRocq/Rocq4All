@@ -44,9 +44,9 @@ Corollary check_recovered_constructor_complete_with_skeleton {cf : checker_flags
     (typed : on_constructor (lift_typing typing) Σ kn source 0 body
       body.(ind_indices) cd universes)
     (relevant : isSortRel body.(ind_sort) body.(ind_relevance))
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf)
+    check_constructor (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf) declsT htrans
       kn ninds 0 (abstract_ind_instance source) ar.(ar_params) ar.(ar_shape).(cb_indices)
       body.(ind_sort) body.(ind_relevance) hp hi (trans_local source.(ind_params)) readparams
       (trans_constructor_body kn ninds #|source.(ind_params)| (abstract_ind_instance source) cd)
@@ -109,9 +109,9 @@ Corollary check_recovered_constructors_complete_with_skeleton {cf : checker_flag
       on_constructor (lift_typing typing) Σ kn source 0 body
         body.(ind_indices) cd universes}) cds)
     (relevant : isSortRel body.(ind_sort) body.(ind_relevance))
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf)
+    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf) declsT htrans
       kn ninds 0 (abstract_ind_instance source) ar.(ar_params) ar.(ar_shape).(cb_indices)
       body.(ind_sort) body.(ind_relevance) hp hi (trans_local source.(ind_params)) readparams
       (map (trans_constructor_body kn ninds #|source.(ind_params)|
@@ -127,7 +127,7 @@ Proof.
   - exists 0. intros fuel enough. eexists. split; [reflexivity|exact (sq All2_nil)].
   - destruct (check_recovered_constructor_complete_with_skeleton ar source body res guard_annotations
       one_body fresh source_universes target_universes valid source_context same_sort
-      parameters_related arity_related compatible typed relevant ninds hp hi readparams)
+      parameters_related arity_related compatible typed relevant ninds hp hi readparams declsT htrans)
       as [head_bound head_complete].
     destruct ih as [tail_bound tail_complete].
     exists (Nat.max head_bound tail_bound). intros fuel enough.

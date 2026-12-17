@@ -321,12 +321,12 @@ Section Completeness.
 Context {cf : checker_flags} {Σ : global_env_ext} (w : wf Σ)
   (inj : Property1 Σ) (norm : TypingCertificates.DeepNormalizationIn Σ)
   (comparison : DeclarativeComparisonInjectivity Σ)
-  (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
-Local Definition normalize := principal_head_exposure (sq w) (sq inj) (sq norm) (sq comparison).
+  (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
+  (normalize : annotated_head_exposure Σ).
 Local Abbreviation search :=
   (infer_template (sq w) (sq inj) (sq norm) (sq comparison) normalize guards).
 Local Abbreviation check :=
-  (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards).
+  (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards normalize).
 
 (** Keep the unconsumed telescope fixed and relate the two substitution
     prefixes. Each recovered index extends that relation, so subsequent
@@ -366,7 +366,7 @@ Proof.
         |exact (typing_subst_congr_list2 hwbase hwΔ (cumul_ctx_pb_refl hwΔ) sub0 hb)]. }
     rw -(PCUICCtxInst.subst_app_telescope [subst0 σ b] σ 0 Ξ) in tail_typed.
     cbn [check_ctx_inst].
-    match goal with |- context [check_ctx_inst _ _ _ _ _ _ _ _ _ _ ?sub _ ?tele _] =>
+    match goal with |- context [check_ctx_inst _ _ _ _ _ _ _ _ _ _ _ ?sub _ ?tele _] =>
       pose (tail_sub := sub); pose (tail_tele := tele)
     end.
     destruct (ih (Δ ,, vdef na sd b T) _ _ _ _ hw extended tail_typed fuel ready
@@ -415,7 +415,7 @@ Proof.
     { destruct hsub as [sub0]. destruct harg' as [[typed' read]].
       destruct subjects'' as [subjects0]. destruct head_typed as [typed0].
       apply sq. econstructor; eassumption. }
-    match goal with |- context [check_ctx_inst _ _ _ _ _ _ _ _ _ _ ?sub _ ?tele _] =>
+    match goal with |- context [check_ctx_inst _ _ _ _ _ _ _ _ _ _ _ ?sub _ ?tele _] =>
       pose (tail_sub := sub); pose (tail_tele := tele)
     end.
     destruct (ih (Δ ,, vass na sd T) _ _ _ _ hw extended tail_typed fuel ready

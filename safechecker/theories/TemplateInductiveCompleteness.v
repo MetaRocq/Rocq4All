@@ -23,7 +23,8 @@ Set Default Goal Selector "!".
 Section Assembly.
 Context {cf : checker_flags}
   {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥) {kn raw}
-  (ar : checked_arities (Σ := Σ) kn raw).
+  (ar : checked_arities (Σ := Σ) kn raw)
+  (declsT : option Ast.Env.global_declarations) (htrans : ∥ translation_of Σ declsT ∥).
 Let params := ar.(ar_params).
 Let indices := ar.(ar_shape).(cb_indices).
 Let rawb := ar.(ar_body).
@@ -39,7 +40,9 @@ Lemma check_block_second_finish (res : elaboration_resources cf)
     (ccs : All (@checked_constructor cf (recovered_arities_environment ar)
       kn 1 0 u params indices rawb.(Ast.Env.ind_sort) rawb.(Ast.Env.ind_relevance))
       rawb.(Ast.Env.ind_ctors))
-    (constructors : check_constructors res ar.(ar_wf) kn 1 0 u params indices
+    (constructors : check_constructors res ar.(ar_wf)
+      (arities_translation declsT kn (recovered_arities_block ar))
+      (arities_translation_ok Σ declsT htrans kn (recovered_arities_block ar)) kn 1 0 u params indices
       rawb.(Ast.Env.ind_sort) rawb.(Ast.Env.ind_relevance) hp hi
       raw.(Ast.Env.ind_params) ar.(ar_params_read) rawb.(Ast.Env.ind_ctors) = Some ccs)
     projs
@@ -58,7 +61,7 @@ Lemma check_block_second_finish (res : elaboration_resources cf)
         (cstrs_bodies rawb.(Ast.Env.ind_ctors) ccs) projs.π1]) kn 0
       (full_body params rawb indices (cstrs_bodies rawb.(Ast.Env.ind_ctors) ccs) projs.π1)
       indices = inl accepted) :
-  exists result, check_block_second res wfΣ kn raw params ar.(ar_params_wf)
+  exists result, check_block_second res wfΣ declsT htrans kn raw params ar.(ar_params_wf)
     ar.(ar_params_read) ar.(ar_npars) rawb ar.(ar_bodies_eq) indices
     ar.(ar_shape).(cb_indices_wf) ar.(ar_shape).(cb_indices_read)
     ar.(ar_shape).(cb_sort_wf) ar.(ar_shape).(cb_relevance) ar.(ar_wf) = Some result.
@@ -165,11 +168,11 @@ Theorem check_inductive_at_complete_from_fixed_arities (res : elaboration_resour
       map (trans_constructor_body kn 1 #|source.(ind_params)| u) body.(ind_ctors))
     (raw_projections : rawb.(Ast.Env.ind_projs) = map trans_projection_body body.(ind_projs))
     (arity_ready : check_arities wfΣ (res_inj res Σ wfΣ) (res_norm res Σ wfΣ)
-      (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ)
+      (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ) (res_exposure res Σ wfΣ declsT htrans)
       (recovery_arity_depth raw) kn raw = Some ar) :
   exists bound, forall fuel, bound <= fuel -> exists result,
     check_inductive_at (resources_at_fuel (resources_without_fuel res) fuel)
-      wfΣ kn raw = Some result.
+      wfΣ declsT htrans kn raw = Some result.
 Proof.
   assert (typed_constructors : All (fun cd => {universes &
     on_constructor (lift_typing typing) Σ kn source 0 body
@@ -188,7 +191,9 @@ Proof.
   assert (complete : exists bound, forall fuel, bound <= fuel -> exists ccs,
     check_constructors (Σ' := recovered_arities_environment ar)
       (resources_at_fuel (resources_without_fuel res) fuel)
-      ar.(ar_wf) kn 1 0 u params indices rawb.(Ast.Env.ind_sort)
+      ar.(ar_wf) (arities_translation declsT kn (recovered_arities_block ar))
+      (arities_translation_ok Σ declsT htrans kn (recovered_arities_block ar))
+      kn 1 0 u params indices rawb.(Ast.Env.ind_sort)
       rawb.(Ast.Env.ind_relevance) hp hi raw.(Ast.Env.ind_params)
       ar.(ar_params_read) rawb.(Ast.Env.ind_ctors) = Some ccs /\
     ∥ All2 (fun rebuilt original => conv_ctx (recovered_arities_environment ar)
@@ -203,11 +208,15 @@ Proof.
     destruct (check_recovered_constructors_complete_with_agreement ar source body res
       guard_annotations one_body fresh source_universes target_universes valid source_context
       same_sort parameters_related arity_related compatible typed_constructors
-      typed.(ind_relevance_compat) 1 hp hi readparams) as [first agreement].
+      typed.(ind_relevance_compat) 1 hp hi readparams
+      (arities_translation declsT kn (recovered_arities_block ar))
+      (arities_translation_ok Σ declsT htrans kn (recovered_arities_block ar))) as [first agreement].
     destruct (check_rebuilt_block_positivity_complete ar source body res guard_annotations
       one_body fresh source_universes target_universes valid source_context same_sort
       parameters_related arity_related parameter_shapes compatible typed_constructors
-      typed.(ind_relevance_compat) typed.(ind_arity_eq) indices_read 1 hp hi readparams)
+      typed.(ind_relevance_compat) typed.(ind_arity_eq) indices_read 1 hp hi readparams
+      (arities_translation declsT kn (recovered_arities_block ar))
+      (arities_translation_ok Σ declsT htrans kn (recovered_arities_block ar)))
       as [second positivity].
     exists (Nat.max first second). intros fuel enough.
     destruct (agreement fuel ltac:(lia)) as [ccs [found related]].
@@ -218,7 +227,7 @@ Proof.
   exists (Nat.max (recovery_arity_depth raw) bound). intros fuel enough.
   unfold check_inductive_at.
   rw (check_arities_stable wfΣ (res_inj res Σ wfΣ) (res_norm res Σ wfΣ)
-    (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ) kn raw fuel
+    (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ) (res_exposure res Σ wfΣ declsT htrans) kn raw fuel
     (recovery_arity_depth raw) ltac:(lia) (Nat.le_refl _)) arity_ready.
   destruct (complete fuel ltac:(lia)) as [ccs [found [arguments positive]]].
   destruct (recovered_block_metadata_complete source body typed target_parameters
@@ -243,16 +252,19 @@ Theorem check_inductive_at_typed_complete {cf : checker_flags}
     (same_universes : Σ.2 = source.(ind_universes))
     (fresh : fresh_global kn Σ.1.(declarations))
     (valid_universes : on_udecl Σ.1.(universes) source.(ind_universes))
-    (guard_annotations : @GuardCheckerCorrect cf) :
+    (guard_annotations : @GuardCheckerCorrect cf)
+    (declsT : option Ast.Env.global_declarations) (htrans : ∥ translation_of Σ declsT ∥) :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_inductive_at (resources_at_fuel res fuel) wfΣ kn raw = Some result.
+    check_inductive_at (resources_at_fuel res fuel) wfΣ declsT htrans kn raw = Some result.
 Proof.
   destruct wfΣ as [w].
   destruct (env_inj res Σ (sq w)) as [inj] eqn:injection_resource.
   destruct (env_norm res Σ (sq w)) as [norm] eqn:normalization_resource.
   destruct (env_comparison_injectivity res Σ (sq w)) as [comparison] eqn:comparison_resource.
   destruct (check_arities_typed_skeleton_fixed w inj norm comparison
-    (env_guard res Σ) guard_annotations kn source body kelim raw typed one_body completed
+    (env_guard res Σ) guard_annotations
+    (head_exposure_with (sq w) (sq inj) (sq norm) (sq comparison) (env_compare res Σ (sq w) declsT htrans))
+    kn source body kelim raw typed one_body completed
     translated same_universes fresh valid_universes)
     as [ar [found [[parameters [sorts contexts]] [parameter_shapes index_shapes]]]].
   pose proof (bodies := typed.(onInductives)). rw one_body in bodies.
@@ -288,7 +300,7 @@ Proof.
       [raw_projections [raw_npars [raw_variance raw_name]]]]]]]]].
   assert (target_universes : raw.(Ast.Env.ind_universes) = Σ.2).
   { rw (translated_block_universes kn source raw translated). symmetry. exact same_universes. }
-  eapply (check_inductive_at_complete_from_fixed_arities (sq w) ar
+  eapply (check_inductive_at_complete_from_fixed_arities (sq w) ar declsT htrans
     (resources_at_fuel res 0) source body).
   - exact guard_annotations.
   - exact one_body.
@@ -313,6 +325,8 @@ Proof.
   - unfold abstract_ind_instance, recovered_arities_block. cbn.
     rw target_universes same_universes. exact raw_constructors.
   - exact raw_projections.
-  - cbn. rw injection_resource normalization_resource comparison_resource.
+  - unfold res_exposure.
+    cbn [resources_at_fuel res_inj res_norm res_comparison_injectivity res_guard res_fuel res_compare].
+    rw injection_resource normalization_resource comparison_resource.
     exact (found _ (Nat.le_refl _)).
 Qed.

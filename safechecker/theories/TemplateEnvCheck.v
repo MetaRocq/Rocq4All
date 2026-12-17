@@ -45,8 +45,10 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
 
-Local Definition normalize : annotated_head_exposure Σ :=
-  principal_head_exposure wfΣ hInj hNorm hComparison.
+(** The elaborator's reduction-and-conversion engine: the walk binds it once
+    per declaration ([template_constant_checker]); the checker's is
+    [res_exposure], [principal_head_exposure] by default (WP-V7). *)
+Context (normalize : annotated_head_exposure Σ).
 
 (** *** Contexts
 
@@ -229,6 +231,13 @@ End Elaborate.
     exists. The remaining resources provide normalization, type injectivity,
     and declarative comparison injectivity. Certified comparison completeness
     follows from these through [joint_steps_certified_neutral_app]. *)
+(** A comparator for every environment, as the elaborator's resources carry
+    it.  Like [res_guard], it is a decision: its answer is determined. *)
+Definition environment_comparator {cf : checker_flags} : Type :=
+  forall Σ : global_env_ext, ∥ wf Σ ∥ ->
+  forall declsT : option Ast.Env.global_declarations, ∥ translation_of Σ declsT ∥ ->
+  annotated_comparator Σ.
+
 Record elaboration_resources {cf : checker_flags} := {
   res_inj : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ Property1 Σ ∥;
   res_norm : forall Σ : global_env_ext, ∥ wf Σ ∥ ->
@@ -236,16 +245,47 @@ Record elaboration_resources {cf : checker_flags} := {
   res_comparison_injectivity : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ DeclarativeComparisonInjectivity Σ ∥;
   res_guard : forall (Σ : global_env_ext) kind Γ ds,
     {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds};
+  res_compare : environment_comparator;
   res_fuel : nat;
 }.
 Arguments elaboration_resources : clear implicits.
 
-(** The constant checker the walk asks for. *)
+(** The certified comparator for every environment. *)
+Definition principal_environment_comparator {cf : checker_flags}
+    (inj : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ Property1 Σ ∥)
+    (norm : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
+    (cmp : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ DeclarativeComparisonInjectivity Σ ∥) :
+    environment_comparator :=
+  fun Σ wfΣ _ _ => principal_comparator wfΣ (inj Σ wfΣ) (norm Σ wfΣ) (cmp Σ wfΣ).
+
+(** The resources of the old checker: conversion by the certified comparator. *)
+Definition principal_resources {cf : checker_flags}
+    (inj : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ Property1 Σ ∥)
+    (norm : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
+    (cmp : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ DeclarativeComparisonInjectivity Σ ∥)
+    (guard : forall (Σ : global_env_ext) kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
+    (fuel : nat) : elaboration_resources cf :=
+  {| res_inj := inj; res_norm := norm; res_comparison_injectivity := cmp;
+     res_guard := guard; res_compare := principal_environment_comparator inj norm cmp;
+     res_fuel := fuel |}.
+
+(** The elaborator's engine at one environment: the checker's head exposure
+    and cache reduction, and the resources' comparator. *)
+Definition res_exposure {cf : checker_flags} (res : elaboration_resources cf)
+    (Σ : global_env_ext) (wfΣ : ∥ wf Σ ∥) (declsT : option Ast.Env.global_declarations)
+    (htrans : ∥ translation_of Σ declsT ∥) : annotated_head_exposure Σ :=
+  head_exposure_with wfΣ (res_inj res Σ wfΣ) (res_norm res Σ wfΣ)
+    (res_comparison_injectivity res Σ wfΣ) (res_compare res Σ wfΣ declsT htrans).
+
+(** The constant checker the walk asks for.  The engine is bound once per
+    declaration, to the walk's Template translation of the environment
+    ([declsT], WP-V7 step 3b: never recomputed). *)
 Definition template_constant_checker {cf : checker_flags}
     (res : elaboration_resources cf) : constant_checker template_adaptation :=
-  fun Σ wfΣ raw =>
+  fun Σ wfΣ declsT htrans raw =>
+    let normalize := res_exposure res Σ wfΣ declsT htrans in
     check_constant wfΣ (res_inj res Σ wfΣ) (res_norm res Σ wfΣ)
-      (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ)
+      (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ) normalize
       (res_fuel res) raw.
 
 (** ** The checker

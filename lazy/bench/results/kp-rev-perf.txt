@@ -1,0 +1,28 @@
+# WP-KP review fixes: perf stat (user-mode counters), 2026-10-22, shared machine (load avg 5-7).
+# Binaries: before = lv-INT 3be80e92f's committed harness (3fc854ee0); fix1 = review 3.1 only (scratch build);
+# after = 7aa971db2 (3.1 + 3.4 with de_decl a thunk too); after3 = final (3.1 + 3.4, de_decl plain);
+# dplain = after's extraction hand-edited to de_decl plain (same semantics as after3, other layout);
+# bpad = before + an unused toplevel function in VGInstance.ml (layout probe).
+
+## Load only: `harness profload ROW vlazy N`, (count(N=201) - count(N=1)) / 200, per load
+row            before instr / cycles     after3 instr / cycles
+mul100         27.07M / 6.98M            27.10M / 6.90M
+fact8          110.11M / 29.26M          110.12M / 29.15M
+A1_fin_proofs  29.82M / 8.57M            29.77M / 8.58M
+
+## Whole process, `harness run ROW SIDE 60` (61 iterations incl. warm-up and a Gc.full_major each), instructions:u
+row         side    before   fix1     after    dplain   after3
+mul100      vlazy   20948M   20948M   20976M   20962M   20960M
+mul100      veager  20893M   20887M   20915M   20902M   20900M
+shared_let  vlazy   26771M   26771M   26828M   26798M   26796M
+shared_let  veager  25616M   25657M   25673M   25642M   25641M
+fact8       vlazy   36032M   36033M   -        -        36080M
+A1          vlazy   23416M   23418M   -        -        23438M
+
+## Layout: `harness run fact8 vlazy 30`
+binary  cycles:u  instructions:u  L1-icache-load-misses:u  branch-misses:u
+before  5.41G     18.45G          4.7M                     6.6M
+bpad    5.22G     18.45G          3.4M                     6.3M
+fix1    5.53G     18.45G          4.8M                     6.4M
+dplain  5.46G     18.48G          6.3M                     5.8M
+after3  5.65G     18.48G          24.0M                    6.2M

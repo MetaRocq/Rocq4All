@@ -24,7 +24,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (w : wf Σ)
   (inj : Property1 Σ) (norm : TypingCertificates.DeepNormalizationIn Σ)
   (comparison : DeclarativeComparisonInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
-  (guard_annotations : @GuardCheckerCorrect cf).
+  (guard_annotations : @GuardCheckerCorrect cf)
+  (normalize : annotated_head_exposure Σ).
 
 Theorem check_body_shape_skeleton_complete params indices raw
     (read_indices : raw.(Ast.Env.ind_indices) = trans_local indices)
@@ -33,7 +34,7 @@ Theorem check_body_shape_skeleton_complete params indices raw
     (relevance : isSortRel raw.(Ast.Env.ind_sort) raw.(Ast.Env.ind_relevance)) :
   eventually (fun fuel => forall params', ∥ conv_ctx Σ params' params ∥ -> forall hp,
     {result : checked_body_shape (Σ := Σ) params' raw &
-      (check_body_shape (sq w) (sq inj) (sq norm) (sq comparison) guards
+      (check_body_shape (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
         fuel params' hp raw = Some result) *
       (∥ conv_ctx Σ (params' ,,, result.(cb_indices)) (params ,,, indices) ∥ *
        same_annotation_fields indices result.(cb_indices))}).
@@ -41,7 +42,7 @@ Proof.
   destruct raw as [name raw_indices s ty kelim ctors projs rel].
   cbn in read_indices. subst raw_indices.
   cbn in valid_sort, relevance.
-  destruct (check_context_rel_skeleton_complete w inj norm comparison guards guard_annotations
+  destruct (check_context_rel_skeleton_complete w inj norm comparison guards guard_annotations normalize
     (All_local_env_app_inv typed).2) as [bound complete].
   exists bound. intros fuel enough params' contexts hp.
   destruct (complete fuel enough params' contexts hp)
@@ -66,7 +67,7 @@ Theorem check_arities_skeleton_complete kn raw params indices rawb
     (relevance : isSortRel rawb.(Ast.Env.ind_sort) rawb.(Ast.Env.ind_relevance)) :
   eventually (fun fuel =>
     {result : checked_arities (Σ := Σ) kn raw &
-      (check_arities (sq w) (sq inj) (sq norm) (sq comparison) guards
+      (check_arities (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
         fuel kn raw = Some result) *
       ((∥ conv_ctx Σ result.(ar_params) params ∥ *
        ((result.(ar_body) = rawb) *
@@ -78,7 +79,7 @@ Proof.
   destruct raw as [finite raw_npars raw_params raw_bodies univs variance].
   cbn in read_params, one_body, same_universes, valid_universes, npars.
   subst raw_params raw_bodies raw_npars.
-  destruct (check_context_skeleton_complete w inj norm comparison guards guard_annotations
+  destruct (check_context_skeleton_complete w inj norm comparison guards guard_annotations normalize
     (wf_local_app_l Σ params indices typed)) as [param_bound params_complete].
   destruct (check_body_shape_skeleton_complete params indices rawb read_indices typed valid_sort relevance)
     as [body_bound body_complete].
@@ -115,7 +116,7 @@ Corollary check_arities_typed_skeleton_complete kn m body kelim raw
     (valid_universes : on_udecl Σ.1.(universes) m.(ind_universes)) :
   eventually (fun fuel =>
     {result : checked_arities (Σ := Σ) kn raw &
-      (check_arities (sq w) (sq inj) (sq norm) (sq comparison) guards
+      (check_arities (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
         fuel kn raw = Some result) *
       ((∥ conv_ctx Σ result.(ar_params) m.(ind_params) ∥ *
        ((body.(ind_sort) = result.(ar_body).(Ast.Env.ind_sort)) *
@@ -171,7 +172,7 @@ Corollary check_arities_typed_skeleton_fixed kn m body kelim raw
     (valid_universes : on_udecl Σ.1.(universes) m.(ind_universes)) :
   {result : checked_arities (Σ := Σ) kn raw &
       (forall fuel, recovery_arity_depth raw <= fuel ->
-       check_arities (sq w) (sq inj) (sq norm) (sq comparison) guards
+       check_arities (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
         fuel kn raw = Some result) *
       ((∥ conv_ctx Σ result.(ar_params) m.(ind_params) ∥ *
        ((body.(ind_sort) = result.(ar_body).(Ast.Env.ind_sort)) *

@@ -79,7 +79,7 @@ Proof.
     destruct (when_verified_result _ _ _ success) as [equal found].
     destruct (decide_reflected (wf_sort_reflect Σ (s := s))) as [hs|invalid];
       [|discriminate found].
-    destruct (isconv_term_view (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) (align_type_sort (sq wfΣ) hI hs equal) sorted
+    destruct (compare_annotated normalize (align_type_sort (sq wfΣ) hI hs equal) sorted
       (sort_of_sort (sq wfΣ) sorted)); [|discriminate found].
     injection found as same. subst checked. reflexivity.
 Qed.

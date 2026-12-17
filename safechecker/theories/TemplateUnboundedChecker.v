@@ -26,19 +26,20 @@ Record environment_resources {cf : checker_flags} := {
   env_comparison_injectivity : forall Σ : global_env_ext, ∥ wf Σ ∥ ->
     ∥ DeclarativeComparisonInjectivity Σ ∥;
   env_guard : forall (Σ : global_env_ext) kind Γ ds,
-    {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}
+    {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds};
+  env_compare : environment_comparator
 }.
 Arguments environment_resources : clear implicits.
 
 Definition resources_at_fuel {cf} (res : environment_resources cf) fuel : elaboration_resources cf :=
   {| res_inj := res.(env_inj); res_norm := res.(env_norm);
      res_comparison_injectivity := res.(env_comparison_injectivity);
-     res_guard := res.(env_guard); res_fuel := fuel |}.
+     res_guard := res.(env_guard); res_compare := res.(env_compare); res_fuel := fuel |}.
 
 Definition resources_without_fuel {cf} (res : elaboration_resources cf) : environment_resources cf :=
   {| env_inj := res.(res_inj); env_norm := res.(res_norm);
      env_comparison_injectivity := res.(res_comparison_injectivity);
-     env_guard := res.(res_guard) |}.
+     env_guard := res.(res_guard); env_compare := res.(res_compare) |}.
 
 Definition check_template_environment {cf} (res : environment_resources cf)
     (raw : Ast.Env.global_env) : partial (checked_global_env template_adaptation block_readback raw) :=
