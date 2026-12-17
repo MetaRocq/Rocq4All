@@ -19,14 +19,14 @@ def reqs(p):
             b=n.split('.')[-1]
             if b in files: out.update(files[b])
     return out
-mut=sorted(p for v in files.values() for p in v if p.startswith('theories/Mutual/') and not p.startswith('theories/Mutual/Instance/'))
+generic=sorted(p for v in files.values() for p in v if p.startswith('theories/Inductive/') and not p.startswith('theories/Inductive/Instance/'))
 bad=0
-for c in mut:
+for c in generic:
     seen=set(); st=[c]
     while st:
         x=st.pop()
         if x in seen: continue
         seen.add(x); st.extend(reqs(x))
-    hit=sorted(p for p in seen if p.startswith(('theories/Mutual/Instance/','theories/Legacy/')))
-    if hit: bad+=1; print('MUTUAL',c,'->',hit)
-print('mutual files checked:',len(mut),' with Instance/Legacy deps:',bad)
+    hit=sorted(p for p in seen if p.startswith(('theories/Inductive/Instance/','theories/Legacy/')))
+    if hit: bad+=1; print('INDUCTIVE',c,'->',hit)
+print('inductive files checked:',len(generic),' with Instance/Legacy deps:',bad)

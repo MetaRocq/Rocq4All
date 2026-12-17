@@ -501,7 +501,7 @@ constructors ([`ConsistencySig`](setmodel/theories/ConsistencySpec.v#L27)).
 The same holds for the declarations of an environment a checker accepts
 ([`CheckerConsistencySig`](setmodel/theories/CheckerConsistencySpec.v#L20)).
 
-The core and mutual layers provide the direct model. The legacy encoding
+The Core and Inductive layers provide the direct model. The legacy encoding
 builds on them for additional nested cases.
 
 ### Core model
@@ -518,20 +518,20 @@ any guard ([`consistency_no_inductives`](setmodel/theories/Core/ModelNoInductive
 
 ### Mutual inductive types
 
-The [mutual layer](setmodel/README.md#layer-2-mutual-mutual-inductive-types-and-fixpoints)
+The [Inductive layer](setmodel/README.md#layer-2-inductive-types-and-fixpoints)
 interprets blocks of mutual inductive types and fixpoints, and discharges the
 requirements of the core model. It remains generic in the positivity
 criterion, asking only that it accepts positive constructors
-([`PositivityShape`](setmodel/theories/Mutual/PositivityShape.v#L13)). It is
+([`PositivityShape`](setmodel/theories/Inductive/PositivityShape.v#L13)). It is
 not generic in the guard: it only interprets structural fixpoints, so the guard
 must be one that reduces to structural recursion and rejects cofixpoints
-([`GuardShape`](setmodel/theories/Mutual/GuardShape.v#L12)). Under these
+([`GuardShape`](setmodel/theories/Inductive/GuardShape.v#L12)). Under these
 conditions, every well-formed environment of supported mutual blocks has a model
-([`env_model_wf`](setmodel/theories/Mutual/ModelBlocks.v#L959)). The kernel's
+([`env_model_wf`](setmodel/theories/Inductive/ModelBlocks.v#L1136)). The kernel's
 structural guard
-([`structural_guard_shape`](setmodel/theories/Mutual/Instance/GuardInst.v#L14))
+([`structural_guard_shape`](setmodel/theories/Inductive/Instance/GuardInst.v#L14))
 and positivity criterion
-([`pcuic_positivity_shape`](setmodel/theories/Mutual/Instance/PositivityInst.v#L10))
+([`pcuic_positivity_shape`](setmodel/theories/Inductive/Instance/PositivityInst.v#L10))
 are then proven to be instances.
 
 The model does not yet justify every mutual inductive type that Rocq accepts,
@@ -545,12 +545,12 @@ blocks. The [term](setmodel/theories/ConsistencyDirect.v) and
 [global environment](setmodel/theories/CheckerConsistency.v) consistency
 proofs share this construction. Every environment satisfying `only_supported`
 passes the direct check
-([`only_supported_direct_okb`](setmodel/theories/Mutual/Instance/NestedDirectConsistency.v)).
+([`only_supported_direct_okb`](setmodel/theories/Inductive/Instance/NestedDirectConsistency.v)).
 
 The [legacy encoding](setmodel/README.md#legacy-encoding) compiles each nested block to
 a mutual block, with one copy of the container's bodies for each nested
 occurrence ([`mvp_compile`](setmodel/theories/Legacy/NestedMvpCompile.v#L4334)),
-which the mutual layer interprets. This gives a model of every environment
+which the Inductive layer interprets. This gives a model of every environment
 whose nested blocks the compiler accepts
 ([`nested_env_model`](setmodel/theories/Legacy/ModelNestedEnv.v#L1282)), and
 consistency for these environments

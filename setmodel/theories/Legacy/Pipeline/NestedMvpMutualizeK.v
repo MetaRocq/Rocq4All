@@ -2,7 +2,7 @@
 (* run 212: libraries required by the merged modules below *)
 Require Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool MetaRocq.Utils.utils MetaRocq.Common.config.
 Require MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping.
-Require MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.SetModel.Core.SetTheory MetaRocq.SetModel.Mutual.SupportedSpec.
+Require MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.SetModel.Core.SetTheory MetaRocq.SetModel.Inductive.SupportedSpec.
 Require MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMvpIContainer.
 Require MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.NestedMvpTarget.
 Require MetaRocq.SetModel.Legacy.NestedMvpInfer MetaRocq.SetModel.Legacy.ModelNestedGenv.
@@ -465,7 +465,7 @@ Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICPositivityDefault.
-Import MetaRocq.SetModel.Core.SetTheory MetaRocq.SetModel.Mutual.SupportedSpec MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMvpIContainer MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.NestedMvpTarget MetaRocq.SetModel.Legacy.NestedMvpInfer MetaRocq.SetModel.Legacy.ModelNestedGenv MetaRocq.SetModel.Legacy.ModelNestedEnv MetaRocq.SetModel.Legacy.Pipeline.NestedMvpMutualize.
+Import MetaRocq.SetModel.Core.SetTheory MetaRocq.SetModel.Inductive.SupportedSpec MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMvpIContainer MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.NestedMvpTarget MetaRocq.SetModel.Legacy.NestedMvpInfer MetaRocq.SetModel.Legacy.ModelNestedGenv MetaRocq.SetModel.Legacy.ModelNestedEnv MetaRocq.SetModel.Legacy.Pipeline.NestedMvpMutualize.
 
 Module NestedMvpMutualizeKModel (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module Import E := ModelNestedEnv.ModelNestedEnv Z C.

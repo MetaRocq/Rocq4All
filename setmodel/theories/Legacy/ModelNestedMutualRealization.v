@@ -2,10 +2,10 @@
 (* run 212: libraries required by the merged modules below *)
 Require MetaRocq.Utils.utils MetaRocq.Common.config MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping.
 Require MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Require MetaRocq.SetModel.Mutual.ModelGenvRename MetaRocq.SetModel.Mutual.Instance.SupportedDec.
+Require MetaRocq.SetModel.Inductive.ModelGenvRename MetaRocq.SetModel.Inductive.Instance.SupportedDec.
 Require MetaRocq.SetModel.Legacy.NestedMutualChecking.
-Require MetaRocq.SetModel.Mutual.Instance.GuardInst.
-Require MetaRocq.SetModel.Mutual.Instance.PositivityInst.
+Require MetaRocq.SetModel.Inductive.Instance.GuardInst.
+Require MetaRocq.SetModel.Inductive.Instance.PositivityInst.
 
 Module ModelNestedChecking.
 (** Checked specialization views enter the existing PCUIC set model. This
@@ -15,7 +15,7 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.PCUICTyping.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Typing.PCUICWeakeningEnvTyp.
-Import MetaRocq.SetModel.Core.SetTheory MetaRocq.SetModel.Mutual.ModelBlocks MetaRocq.SetModel.Mutual.Instance.SupportedDec MetaRocq.SetModel.Legacy.NestedMutualDeclarations MetaRocq.SetModel.Legacy.NestedMutualChecking MetaRocq.SetModel.Legacy.NestedMutualChecking.NestedMutualTyping.
+Import MetaRocq.SetModel.Core.SetTheory MetaRocq.SetModel.Inductive.ModelBlocks MetaRocq.SetModel.Inductive.Instance.SupportedDec MetaRocq.SetModel.Legacy.NestedMutualDeclarations MetaRocq.SetModel.Legacy.NestedMutualChecking MetaRocq.SetModel.Legacy.NestedMutualChecking.NestedMutualTyping.
 
 Module ModelNestedChecking (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelGenvRename.ModelGenvRename Z C.

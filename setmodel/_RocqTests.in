@@ -2,19 +2,19 @@
 -R tests MetaRocq.SetModel
 
 tests/Core/ModelAccessTests.v
-tests/Mutual/ModelNestedGuardTests.v
-tests/Mutual/ModelBlockNTests.v
-tests/Mutual/ModelBlockGTests.v
-tests/Mutual/ModelFamTests.v
-tests/Mutual/ModelFamExtTests.v
-tests/Mutual/LeanAccTests.v
-tests/Mutual/ModelNestedShapeTests.v
-tests/Mutual/ModelContPolyTests.v
-tests/Mutual/ModelContNooccTests.v
-tests/Mutual/ModelContCumulTests.v
-tests/Mutual/ModelContOracleTests.v
-tests/Mutual/ModelContCompTests.v
-tests/Mutual/ModelNestedShapeCTests.v
+tests/Inductive/ModelNestedGuardTests.v
+tests/Inductive/ModelBlockNTests.v
+tests/Inductive/ModelBlockGTests.v
+tests/Inductive/ModelFamTests.v
+tests/Inductive/ModelFamExtTests.v
+tests/Inductive/LeanAccTests.v
+tests/Inductive/ModelNestedShapeTests.v
+tests/Inductive/ModelContPolyTests.v
+tests/Inductive/ModelContNooccTests.v
+tests/Inductive/ModelContCumulTests.v
+tests/Inductive/ModelContOracleTests.v
+tests/Inductive/ModelContCompTests.v
+tests/Inductive/ModelNestedShapeCTests.v
 tests/Legacy/NestedObservationTests.v
 tests/Legacy/ModelNestedSourceTests.v
 tests/Legacy/ModelNestedTelescopeTests.v

@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Realized environment models (generic mutual layer)
+(** * Realized environment models (generic Inductive layer)
 
     A semantic environment for source declarations need not be the old
     recursive [genv_of]. Keep its complete obligations explicit, and derive

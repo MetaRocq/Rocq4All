@@ -22,7 +22,7 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICPositivityDefault.
 Import MetaRocq.SafeChecker.GuardChecker.PCUICStructuralGuard.
-Import MetaRocq.SetModel.Core.SetTheory MetaRocq.SetModel.Core.SetLogic MetaRocq.SetModel.Mutual.SupportedSpec MetaRocq.SetModel.Mutual.Instance.SupportedDec MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMvpTarget MetaRocq.SetModel.Legacy.NestedMvpBodyCheck MetaRocq.SetModel.Legacy.ModelNestedGenv MetaRocq.SetModel.Mutual.ModelGenericBlocks.
+Import MetaRocq.SetModel.Core.SetTheory MetaRocq.SetModel.Core.SetLogic MetaRocq.SetModel.Inductive.SupportedSpec MetaRocq.SetModel.Inductive.Instance.SupportedDec MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMvpTarget MetaRocq.SetModel.Legacy.NestedMvpBodyCheck MetaRocq.SetModel.Legacy.ModelNestedGenv MetaRocq.SetModel.Inductive.ModelGenericBlocks.
 Import MetaRocq.SafeChecker.GuardChecker.PCUICStructuralGuardCorrect.
 
 Set Default Goal Selector "!".

@@ -6,7 +6,7 @@ Require MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.Conversion.PCUICUnivSubstituti
 Require MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Syntax.PCUICLiftSubst MetaRocq.SetModel.Core.SetTheory.
 Require MetaRocq.SetModel.Core.SetLogic MetaRocq.SetModel.Core.NestedFixedPoint MetaRocq.SetModel.Core.ModelSets.
 Require MetaRocq.SetModel.Core.ModelPCUICLemmas MetaRocq.SetModel.Core.ModelInterp MetaRocq.SetModel.Core.ModelSound.
-Require MetaRocq.SetModel.Mutual.ModelGlobal MetaRocq.SetModel.Core.ModelInductive.
+Require MetaRocq.SetModel.Inductive.ModelGlobal MetaRocq.SetModel.Core.ModelInductive.
 Require MetaRocq.SetModel.Legacy.ModelNestedBlockRealization.
 Require MetaRocq.SetModel.Legacy.ModelNestedIndexedRealization MetaRocq.SetModel.Legacy.ModelNestedNewInd.
 Require MetaRocq.SetModel.Legacy.ModelNestedTau MetaRocq.SetModel.Legacy.ModelNestedTauCopy.
@@ -20,7 +20,7 @@ Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.Conversion.PCUICUnivSubstitutionConv.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.Syntax.PCUICLiftSubst.
 Import MetaRocq.SetModel.Core.SetTheory MetaRocq.SetModel.Core.SetLogic MetaRocq.SetModel.Core.NestedFixedPoint MetaRocq.SetModel.Core.ModelSets MetaRocq.SetModel.Core.ModelPCUICLemmas MetaRocq.SetModel.Core.ModelInterp.
-Import MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Mutual.ModelGlobal MetaRocq.SetModel.Core.ModelInductive.
+Import MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Inductive.ModelGlobal MetaRocq.SetModel.Core.ModelInductive.
 Import MetaRocq.SetModel.Legacy.ModelNestedBlockRealization MetaRocq.SetModel.Legacy.ModelNestedIndexedRealization MetaRocq.SetModel.Legacy.ModelNestedNewInd MetaRocq.SetModel.Legacy.ModelNestedTau MetaRocq.SetModel.Legacy.ModelNestedTauCopy MetaRocq.SetModel.Legacy.NestedMvpInfer MetaRocq.SetModel.Legacy.NestedMvpXOracle MetaRocq.SetModel.Legacy.NestedMvpTarget MetaRocq.SetModel.Legacy.Pipeline.ModelNestedBornRealBwd.
 
 Module ModelNestedBornPk (Import Z : IZFU) (Import C : ChoiceOp Z).

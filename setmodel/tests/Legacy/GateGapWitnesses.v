@@ -420,7 +420,7 @@ Proof.
 Qed.
 
 (** The direct gate accepts the [Acc]-shaped strict proposition of
-    [tests/Mutual/LeanAccTests.v] (a plain block whose data field is
+    [tests/Inductive/LeanAccTests.v] (a plain block whose data field is
     supplied by the result index), although [sprop_elim_proofsb] fails on
     it: neither disjunct of the direct per-block check asks it any more. *)
 Example accs_env_direct : G.D.direct_okb LeanAccTests.accs_env = true.

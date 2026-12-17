@@ -5,9 +5,9 @@ Require MetaRocq.SetModel.Core.SetLogic MetaRocq.Utils.utils MetaRocq.Common.con
 Require MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping.
 Require MetaRocq.PCUIC.Conversion.PCUICUnivSubstitutionConv MetaRocq.PCUIC.Syntax.PCUICLiftSubst.
 Require MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.PCUICInductiveRenaming.
-Require MetaRocq.SetModel.Mutual.FreshNameInvariance MetaRocq.SetModel.Core.NestedFixedPoint.
+Require MetaRocq.SetModel.Inductive.FreshNameInvariance MetaRocq.SetModel.Core.NestedFixedPoint.
 Require MetaRocq.SetModel.Core.ModelSets MetaRocq.SetModel.Core.ModelPCUICLemmas MetaRocq.SetModel.Core.ModelInterp.
-Require MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Mutual.ModelGlobal MetaRocq.SetModel.Core.ModelInductive.
+Require MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Inductive.ModelGlobal MetaRocq.SetModel.Core.ModelInductive.
 Require MetaRocq.SetModel.Core.ModelTelescope MetaRocq.SetModel.Legacy.ModelRealizedEnvironment.
 Require MetaRocq.SetModel.Legacy.NestedMutualDeclarations MetaRocq.SetModel.Legacy.ModelNestedGenv.
 Require MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMutualSyntax.
@@ -43,9 +43,9 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.Conversion.PCUICUnivSubstitutionConv MetaRocq.PCUIC.Syntax.PCUICLiftSubst.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.PCUICInductiveRenaming.
-Import MetaRocq.SetModel.Mutual.FreshNameInvariance.
+Import MetaRocq.SetModel.Inductive.FreshNameInvariance.
 Import MetaRocq.SetModel.Core.NestedFixedPoint MetaRocq.SetModel.Core.ModelSets MetaRocq.SetModel.Core.ModelPCUICLemmas MetaRocq.SetModel.Core.ModelInterp.
-Import MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Mutual.ModelGlobal MetaRocq.SetModel.Core.ModelInductive MetaRocq.SetModel.Core.ModelTelescope MetaRocq.SetModel.Legacy.ModelRealizedEnvironment.
+Import MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Inductive.ModelGlobal MetaRocq.SetModel.Core.ModelInductive MetaRocq.SetModel.Core.ModelTelescope MetaRocq.SetModel.Legacy.ModelRealizedEnvironment.
 Import MetaRocq.SetModel.Legacy.NestedMutualDeclarations MetaRocq.SetModel.Legacy.ModelNestedGenv MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMutualSyntax.
 Import MetaRocq.SetModel.Legacy.NestedMvpInfer MetaRocq.SetModel.Legacy.NestedMvpIContainer MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.NestedMvpTarget MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNonUniform.
 Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNpCapSyn MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNpCapSynIx MetaRocq.SetModel.Legacy.NestedMvpShare MetaRocq.SetModel.Legacy.Pipeline.NestedMvpShareIx MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBorn.
@@ -204,9 +204,9 @@ Require MetaRocq.SetModel.Core.SetLogic MetaRocq.Utils.utils MetaRocq.Common.con
 Require MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping.
 Require MetaRocq.PCUIC.Conversion.PCUICUnivSubstitutionConv MetaRocq.PCUIC.Syntax.PCUICLiftSubst.
 Require MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.PCUICInductiveRenaming.
-Require MetaRocq.SetModel.Mutual.FreshNameInvariance MetaRocq.SetModel.Core.NestedFixedPoint.
+Require MetaRocq.SetModel.Inductive.FreshNameInvariance MetaRocq.SetModel.Core.NestedFixedPoint.
 Require MetaRocq.SetModel.Core.ModelSets MetaRocq.SetModel.Core.ModelPCUICLemmas MetaRocq.SetModel.Core.ModelInterp.
-Require MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Mutual.ModelGlobal MetaRocq.SetModel.Core.ModelInductive.
+Require MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Inductive.ModelGlobal MetaRocq.SetModel.Core.ModelInductive.
 Require MetaRocq.SetModel.Core.ModelTelescope MetaRocq.SetModel.Legacy.ModelRealizedEnvironment.
 Require MetaRocq.SetModel.Legacy.NestedMutualDeclarations MetaRocq.SetModel.Legacy.ModelNestedGenv.
 Require MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMutualSyntax.
@@ -251,9 +251,9 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.Conversion.PCUICUnivSubstitutionConv MetaRocq.PCUIC.Syntax.PCUICLiftSubst.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.PCUICInductiveRenaming.
-Import MetaRocq.SetModel.Mutual.FreshNameInvariance.
+Import MetaRocq.SetModel.Inductive.FreshNameInvariance.
 Import MetaRocq.SetModel.Core.NestedFixedPoint MetaRocq.SetModel.Core.ModelSets MetaRocq.SetModel.Core.ModelPCUICLemmas MetaRocq.SetModel.Core.ModelInterp.
-Import MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Mutual.ModelGlobal MetaRocq.SetModel.Core.ModelInductive MetaRocq.SetModel.Core.ModelTelescope MetaRocq.SetModel.Legacy.ModelRealizedEnvironment.
+Import MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Inductive.ModelGlobal MetaRocq.SetModel.Core.ModelInductive MetaRocq.SetModel.Core.ModelTelescope MetaRocq.SetModel.Legacy.ModelRealizedEnvironment.
 Import MetaRocq.SetModel.Legacy.NestedMutualDeclarations MetaRocq.SetModel.Legacy.ModelNestedGenv MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMutualSyntax.
 Import MetaRocq.SetModel.Legacy.NestedMvpInfer MetaRocq.SetModel.Legacy.NestedMvpIContainer MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.NestedMvpTarget MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNonUniform.
 Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNpCapSyn MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNpCapSynIx MetaRocq.SetModel.Legacy.NestedMvpShare MetaRocq.SetModel.Legacy.Pipeline.NestedMvpShareIx MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBorn.
@@ -350,9 +350,9 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.Conversion.PCUICUnivSubstitutionConv MetaRocq.PCUIC.Syntax.PCUICLiftSubst.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.PCUICInductiveRenaming.
-Import MetaRocq.SetModel.Mutual.FreshNameInvariance.
+Import MetaRocq.SetModel.Inductive.FreshNameInvariance.
 Import MetaRocq.SetModel.Core.NestedFixedPoint MetaRocq.SetModel.Core.ModelSets MetaRocq.SetModel.Core.ModelPCUICLemmas MetaRocq.SetModel.Core.ModelInterp.
-Import MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Mutual.ModelGlobal MetaRocq.SetModel.Core.ModelInductive MetaRocq.SetModel.Core.ModelTelescope MetaRocq.SetModel.Legacy.ModelRealizedEnvironment.
+Import MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Inductive.ModelGlobal MetaRocq.SetModel.Core.ModelInductive MetaRocq.SetModel.Core.ModelTelescope MetaRocq.SetModel.Legacy.ModelRealizedEnvironment.
 Import MetaRocq.SetModel.Legacy.NestedMutualDeclarations MetaRocq.SetModel.Legacy.ModelNestedGenv MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMutualSyntax.
 Import MetaRocq.SetModel.Legacy.NestedMvpInfer MetaRocq.SetModel.Legacy.NestedMvpIContainer MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.NestedMvpTarget MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNonUniform.
 Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNpCapSyn MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNpCapSynIx MetaRocq.SetModel.Legacy.NestedMvpShare MetaRocq.SetModel.Legacy.Pipeline.NestedMvpShareIx MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBorn.
@@ -501,9 +501,9 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.Conversion.PCUICUnivSubstitutionConv MetaRocq.PCUIC.Syntax.PCUICLiftSubst.
 Import MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.PCUIC.PCUICInductiveRenaming.
-Import MetaRocq.SetModel.Mutual.FreshNameInvariance.
+Import MetaRocq.SetModel.Inductive.FreshNameInvariance.
 Import MetaRocq.SetModel.Core.NestedFixedPoint MetaRocq.SetModel.Core.ModelSets MetaRocq.SetModel.Core.ModelPCUICLemmas MetaRocq.SetModel.Core.ModelInterp.
-Import MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Mutual.ModelGlobal MetaRocq.SetModel.Core.ModelInductive MetaRocq.SetModel.Core.ModelTelescope MetaRocq.SetModel.Legacy.ModelRealizedEnvironment.
+Import MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Inductive.ModelGlobal MetaRocq.SetModel.Core.ModelInductive MetaRocq.SetModel.Core.ModelTelescope MetaRocq.SetModel.Legacy.ModelRealizedEnvironment.
 Import MetaRocq.SetModel.Legacy.NestedMutualDeclarations MetaRocq.SetModel.Legacy.ModelNestedGenv MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMutualSyntax.
 Import MetaRocq.SetModel.Legacy.NestedMvpInfer MetaRocq.SetModel.Legacy.NestedMvpIContainer MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.NestedMvpTarget MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNonUniform.
 Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNpCapSyn MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNpCapSynIx MetaRocq.SetModel.Legacy.NestedMvpShare MetaRocq.SetModel.Legacy.Pipeline.NestedMvpShareIx MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBorn.

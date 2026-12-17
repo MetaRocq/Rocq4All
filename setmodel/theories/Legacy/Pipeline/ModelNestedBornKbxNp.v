@@ -6,7 +6,7 @@ Require MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICPositivityDefault.
 Require MetaRocq.SafeChecker.GuardChecker.PCUICFixShape MetaRocq.SafeChecker.GuardChecker.PCUICStructuralGuard.
 Require MetaRocq.SetModel.Core.SetTheory MetaRocq.SetModel.Core.SetLogic MetaRocq.SetModel.Core.ModelSets.
 Require MetaRocq.SetModel.Core.ModelPCUICLemmas MetaRocq.SetModel.Core.ModelInterp MetaRocq.SetModel.Core.ModelSound.
-Require MetaRocq.SetModel.Mutual.ModelGlobal MetaRocq.SetModel.Core.ModelInductive MetaRocq.SetModel.Mutual.Instance.SupportedDec.
+Require MetaRocq.SetModel.Inductive.ModelGlobal MetaRocq.SetModel.Core.ModelInductive MetaRocq.SetModel.Inductive.Instance.SupportedDec.
 Require MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMvpIContainer.
 Require MetaRocq.SetModel.Legacy.NestedMutualSyntax MetaRocq.SetModel.Legacy.NestedMutualDeclarations.
 Require MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.NestedMvpTarget.
@@ -29,7 +29,7 @@ Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC
 Import MetaRocq.PCUIC.PCUICPositivityDefault.
 Import MetaRocq.SafeChecker.GuardChecker.PCUICFixShape MetaRocq.SafeChecker.GuardChecker.PCUICStructuralGuard.
 Import MetaRocq.SetModel.Core.SetTheory MetaRocq.SetModel.Core.SetLogic MetaRocq.SetModel.Core.ModelSets MetaRocq.SetModel.Core.ModelPCUICLemmas MetaRocq.SetModel.Core.ModelInterp.
-Import MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Mutual.ModelGlobal MetaRocq.SetModel.Core.ModelInductive MetaRocq.SetModel.Mutual.Instance.SupportedDec.
+Import MetaRocq.SetModel.Core.ModelSound MetaRocq.SetModel.Inductive.ModelGlobal MetaRocq.SetModel.Core.ModelInductive MetaRocq.SetModel.Inductive.Instance.SupportedDec.
 Import MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMvpIContainer MetaRocq.SetModel.Legacy.NestedMutualSyntax MetaRocq.SetModel.Legacy.NestedMutualDeclarations MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.NestedMvpTarget MetaRocq.SetModel.Legacy.NestedSupportedTarget MetaRocq.SetModel.Legacy.ModelNestedGenv MetaRocq.SetModel.Legacy.ModelNestedEnvCons.
 Import MetaRocq.SetModel.Legacy.ModelGenericBlockRealization MetaRocq.SetModel.Legacy.ModelNestedNewInd MetaRocq.SetModel.Legacy.ModelTypedOccurrences MetaRocq.SetModel.ConsistencySpec.
 Import MetaRocq.SetModel.Legacy.NestedMvpNorm MetaRocq.SetModel.Legacy.NestedMvpNormPass MetaRocq.SetModel.Legacy.ModelNestedNormBlock MetaRocq.SetModel.Legacy.NestedMvpNormPassOn.

@@ -44,7 +44,7 @@ EXTERNAL = {
     "setmodel/tests/Legacy/GateGapWitnesses.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Core/ModelAccessTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Mutual/ModelNestedGuardTests.v":
+    "setmodel/tests/Inductive/ModelNestedGuardTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Guard/ModelListCallback.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
@@ -71,24 +71,24 @@ EXTERNAL = {
     "setmodel/tests/Guard/ModelNestedListFixTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Guard/RoseSizeGuardTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Mutual/ModelBlockNTests.v":
+    "setmodel/tests/Inductive/ModelBlockNTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Mutual/ModelBlockGTests.v":
+    "setmodel/tests/Inductive/ModelBlockGTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Mutual/ModelFamTests.v":
+    "setmodel/tests/Inductive/ModelFamTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Mutual/ModelFamExtTests.v":
+    "setmodel/tests/Inductive/ModelFamExtTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Mutual/LeanAccTests.v":
+    "setmodel/tests/Inductive/LeanAccTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Mutual/ModelNestedShapeTests.v":
+    "setmodel/tests/Inductive/ModelNestedShapeTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Mutual/ModelContPolyTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Mutual/ModelContNooccTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Mutual/ModelContCumulTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Mutual/ModelContOracleTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Mutual/ModelContCompTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Mutual/ModelNestedShapeCTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Inductive/ModelContPolyTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Inductive/ModelContNooccTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Inductive/ModelContCumulTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Inductive/ModelContOracleTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Inductive/ModelContCompTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Inductive/ModelNestedShapeCTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Legacy/NestedMutualSyntaxTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Legacy/NestedMutualDeclarationsTests.v":

@@ -8,13 +8,13 @@ Template guard and its list elimination proofs. Run `make setmodel` from the
 repository root to build the prerequisites and the model.
 
 The public statements live at the root of `theories/`. The direct model
-uses Core, Mutual and Guard. The default build also checks the legacy
+uses Core, Inductive and Guard. The default build also checks the legacy
 encoding and the comparison between the two interpretations.
 
 | Folder | Content |
 |---|---|
 | [Core](theories/Core/) | Set theory, shared fixed-point lemmas, interpretation of terms and soundness of typing |
-| [Mutual](theories/Mutual/) | Direct interpretation of ordinary and supported nested mutual blocks and fixpoints, with concrete instances in [Instance](theories/Mutual/Instance/) |
+| [Inductive](theories/Inductive/) | Direct interpretation of ordinary and supported nested mutual blocks and fixpoints, with concrete instances in [Instance](theories/Inductive/Instance/) |
 | [Guard](theories/Guard/) | Guard conditions and semantic lemmas for recursion |
 | [Legacy](theories/Legacy/) | Nested-to-mutual encoding, consistency results, comparison with the direct model and the [experimental pipeline](theories/Legacy/Pipeline/) |
 
@@ -134,17 +134,22 @@ no eliminations, no projections, `common/theories/Environment.v`) is
 accepted without the criterion. Such blocks may occur in `Σ`; the model
 interprets each as the empty set (`triv_ind_fix_interp`). Quotient constants
 need a non-empty retroknowledge, which the first hypothesis excludes.
-Nothing in `Core/` depends on `Mutual/` or `Legacy/` (checked by
+Nothing in `Core/` depends on `Inductive/` or `Legacy/` (checked by
 `design/r218/coredep.py.txt`, below).
 
-## Layer 2: Mutual (mutual inductive types and fixpoints)
+## Layer 2: Inductive types and fixpoints
 
-`theories/Mutual/` builds a model of every environment of mutual blocks in
-the supported fragment and discharges the Core boundary records with it.
+`theories/Inductive/` interprets ordinary, mutual and supported nested
+inductive types and supplies the model required by Core. The corresponding
+tests live in [`tests/Inductive/`](tests/Inductive/).
+
+For fully qualified imports, replace `MetaRocq.SetModel.Mutual` with
+`MetaRocq.SetModel.Inductive`. Short imports such as
+`From MetaRocq.SetModel Require Import ModelBlocks.` still work.
 
 **Generic in the guard.** The layer is generic in the guard checker `gc`
 (with `GuardCheckerCorrect`) and asks of it the class of
-[`Mutual/GuardShape.v`](theories/Mutual/GuardShape.v):
+[`Inductive/GuardShape.v`](theories/Inductive/GuardShape.v):
 
 ```
 Class GuardShape {gc : GuardChecker} : Prop := {
@@ -154,7 +159,7 @@ Class GuardShape {gc : GuardChecker} : Prop := {
 ```
 
 What the model needs of the guard is the record `guard_sound` of
-[`Mutual/ModelGlobal.v`](theories/Mutual/ModelGlobal.v):
+[`Inductive/ModelGlobal.v`](theories/Inductive/ModelGlobal.v):
 
 ```
 Record guard_sound {cf : checker_flags} {gc : GuardChecker} : Type := {
@@ -165,7 +170,7 @@ Record guard_sound {cf : checker_flags} {gc : GuardChecker} : Type := {
 and `shape_guard_sound` (same file) builds it from any `GuardShape`.
 
 **Direct nested recursion.** The separate
-[set-model extension](theories/Mutual/ModelNestedGlobal.v) uses the existing
+[set-model extension](theories/Inductive/ModelNestedGlobal.v) uses the existing
 PCUIC interpretation of fixpoints. For example, when a constructor has a
 field of type `List (Tree A)`, the induction hypothesis covers every tree in
 the list. The list spine and the result of a fold do not themselves become
@@ -177,13 +182,13 @@ smaller trees.
   parameter, and functions over a fixed domain. It requires the corresponding
   smallness and container invariants. The induction principle transfers to
   later environments that agree on the declarations used by the block.
-* [ModelNestedGuard](theories/Mutual/ModelNestedGuard.v) proves existence and
+* [ModelNestedGuard](theories/Inductive/ModelNestedGuard.v) proves existence and
   uniqueness for data and proof blocks under the respective branch premises.
   Data branches can read recursive answers at typed smaller inputs, inspect
   further constructors and use earlier answers in later computations.
-  [ModelNestedList](theories/Mutual/ModelNestedList.v) relates callback traces
+  [ModelNestedList](theories/Inductive/ModelNestedList.v) relates callback traces
   to container support.
-* [ModelNestedCalls](theories/Mutual/ModelNestedCalls.v) recovers the scans of
+* [ModelNestedCalls](theories/Inductive/ModelNestedCalls.v) recovers the scans of
   individual functions and case arms from the executable block decision.
   `aligned_sound` uses those scans to authorize calls on marked arguments.
   It handles case branches, lambdas, local helpers and list folds.
@@ -193,7 +198,7 @@ smaller trees.
   a nested block certificate. `nested_sound_in_par` combines this case with
   a separately supplied solver for ordinary blocks and cofixpoint rejection.
 
-[ModelNestedAlignment](theories/Mutual/ModelNestedAlignment.v) derives
+[ModelNestedAlignment](theories/Inductive/ModelNestedAlignment.v) derives
 `block_alignment` and `proof_alignment` from typing rules for open bodies.
 The rules keep the recursive functions out of the environment used to
 type ordinary terms. They recover the actual PCUIC meaning after the
@@ -209,7 +214,7 @@ The regression `AlignmentTest.inferred_alignment` derives alignment for a
 call on the predecessor of the predecessor. The guard rejects the variant
 calling on the original input.
 
-[ModelDependentAlignment](theories/Mutual/ModelDependentAlignment.v)
+[ModelDependentAlignment](theories/Inductive/ModelDependentAlignment.v)
 extends the derivation to mutual blocks with different arities,
 parameters, indices and dependent results. The major is the last
 argument of the stripped telescope. `dependent_alignment` substitutes
@@ -234,7 +239,7 @@ paths, and the general correspondence with the Lean view remain open.
 The model also needs `fields_read`. The public consistency theorems
 still use the structural guard.
 
-The [regressions](tests/Mutual/ModelNestedGuardTests.v) cover nested lists,
+The [regressions](tests/Inductive/ModelNestedGuardTests.v) cover nested lists,
 unit thunks and the unique solution for leftmost depth. A callback test
 checks that the head authorizes a recursive proof call and that both
 the tail and the accumulator fail the scan.
@@ -256,7 +261,7 @@ Definition realized_env_model {cf : checker_flags} (Σ : global_env) (g : genv) 
 ```
 
 What the model needs of positivity is the statement `positivity_sound`
-of [`Mutual/ModelBlocks.v`](theories/Mutual/ModelBlocks.v), the
+of [`Inductive/ModelBlocks.v`](theories/Inductive/ModelBlocks.v), the
 counterpart of `guard_sound`: a supported block that the kernel accepts
 (positivity is part of `on_inductive`) over an environment that has a
 model gives a model of the extended environment. It is stated for any
@@ -288,7 +293,7 @@ with the model-indexed `shape_env` in place of `only_supported`
 `comparison_positivity_sound` proves it for every criterion with
 `PositivityShape` (below); `env_model_wf_gen` is the instance. On the realized side,
 `realized_cons_block_pos` of
-[`Mutual/ModelGenericBlocks.v`](theories/Mutual/ModelGenericBlocks.v)
+[`Inductive/ModelGenericBlocks.v`](theories/Inductive/ModelGenericBlocks.v)
 extends a `realized_env_model` by a block under the same hypothesis, and
 `realized_cons_block` (statement unchanged) is its instance at
 `comparison_positivity_sound`. The environment-level induction of the
@@ -297,7 +302,7 @@ realized chain is in the legacy encoding, which calls `realized_cons_block`.
 **Generic in the positivity criterion.** As for the guard, the layer is
 generic in the positivity criterion `pc` of `wf` and `on_inductive` (with
 `PositivityStable`, which `wf` needs), and asks of it the class of
-[`Mutual/PositivityShape.v`](theories/Mutual/PositivityShape.v):
+[`Inductive/PositivityShape.v`](theories/Inductive/PositivityShape.v):
 
 ```
 Class PositivityShape {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} : Type := {
@@ -319,7 +324,7 @@ that criterion, are unchanged.
 builds an `env_model` of every well-formed environment with empty
 retroknowledge that is `only_supported` and satisfies `safe_axioms_decls`.
 `realized_consistency`
-([`Mutual/ModelRealizedEnv.v`](theories/Mutual/ModelRealizedEnv.v)) derives
+([`Inductive/ModelRealizedEnv.v`](theories/Inductive/ModelRealizedEnv.v)) derives
 consistency from any realized model:
 
 ```
@@ -331,25 +336,25 @@ Theorem realized_consistency {cf : checker_flags} {gc : GuardChecker} {pc : Posi
 
 **What is assumed of positivity.** The statements are at the kernel's
 criterion `pcuic_positivity_criterion` (inside `wf_ext`), and add
-`only_supported` ([`Mutual/SupportedSpec.v`](theories/Mutual/SupportedSpec.v),
+`only_supported` ([`Inductive/SupportedSpec.v`](theories/Inductive/SupportedSpec.v),
 review surface): every inductive block is a variant, a block of
 propositions or a block in `Type` with functional recursive arguments, and
 satisfies `plain_decl` (direct recursive positivity, without reduction or
 nested containers). The side conditions are listed
 in detail below.
 
-**The concrete instance.** `theories/Mutual/Instance/` holds what is not
-generic: [`GuardInst.v`](theories/Mutual/Instance/GuardInst.v) makes the
+**The concrete instance.** `theories/Inductive/Instance/` holds what is not
+generic: [`GuardInst.v`](theories/Inductive/Instance/GuardInst.v) makes the
 structural guard and its correctness global instances and proves
 `structural_guard_shape : GuardShape.GuardShape`;
-[`PositivityInst.v`](theories/Mutual/Instance/PositivityInst.v) proves
+[`PositivityInst.v`](theories/Inductive/Instance/PositivityInst.v) proves
 `pcuic_positivity_shape` for `pcuic_positivity_criterion` and makes its
 `PositivityStable` law a global instance;
-[`SupportedDec.v`](theories/Mutual/Instance/SupportedDec.v) decides the side
-conditions. No other `Mutual/` file depends on `Instance/` or `Legacy/`
+[`SupportedDec.v`](theories/Inductive/Instance/SupportedDec.v) decides the side
+conditions. No other `Inductive/` file depends on `Instance/` or `Legacy/`
 (checked by `design/r220/mutualdep.py.txt`, the check of `design/r221`,
 which must stay at 0; with `PositivityShape.v` it covers 24 files, and no
-`Mutual/` file outside `Instance/` names `pcuic_positivity_criterion`). The
+`Inductive/` file outside `Instance/` names `pcuic_positivity_criterion`). The
 root files `Consistency.v` and `CheckerConsistency.v` load `GuardInst` and
 `PositivityInst` (the latter through
 `Consistency`) and specialize the direct proofs built on
@@ -360,7 +365,7 @@ same block interpretation in `env_model_wf_pos`.
 
 The direct route uses the same least fixed point for ordinary and nested
 mutual blocks. It does not import the nested-to-mutual compiler.
-[`ModelNestedShapeC.v`](theories/Mutual/Instance/ModelNestedShapeC.v)
+[`ModelNestedShapeC.v`](theories/Inductive/Instance/ModelNestedShapeC.v)
 checks each supported block as follows.
 
 - Plain positivity suffices for ordinary blocks, including mutually
@@ -369,8 +374,8 @@ checks each supported block as follows.
   `sprop_elim_proofsb`. Typing supplies the elimination condition.
 
 For well-formed environments, `cont_okbA_wf` derives registry freshness
-from [`typed_names_ok`](theories/Mutual/TypedNames.v) and the domain check
-in `valtC`. The [shape theorems](theories/Mutual/Instance/ContFreshTyped.v)
+from [`typed_names_ok`](theories/Inductive/TypedNames.v) and the domain check
+in `valtC`. The [shape theorems](theories/Inductive/Instance/ContFreshTyped.v)
 therefore require only `nested_env_okcb` for direct consistency.
 
 `env_chk` computes freshness, the verdict and the registry in one pass.
@@ -379,7 +384,7 @@ with the recursive check `nested_env_okcb` and `direct_okb_suffix` proves
 that the declarations preceding a constant also pass. The latter is what
 lets the global proofs interpret the constant in its original environment.
 
-- [`Mutual/Instance/NestedDirectConsistency.v`](theories/Mutual/Instance/NestedDirectConsistency.v),
+- [`Inductive/Instance/NestedDirectConsistency.v`](theories/Inductive/Instance/NestedDirectConsistency.v),
   `Module NestedDirectConsistencyCore Z C`: `direct_model_ax` (any guard and
   positivity criterion with the shape laws, axioms valid in the model),
   `direct_model`, `direct_consistency_gen` and `direct_empty_inductive`. The last
@@ -402,7 +407,7 @@ lets the global proofs interpret the constant in its original environment.
 
 **Nested recursion on the direct route (run 292).** Definitions may be typed
 under a second guard above the inductive blocks checked by the direct route.
-- [`Mutual/Instance/NestedGuardDirect.v`](theories/Mutual/Instance/NestedGuardDirect.v):
+- [`Inductive/Instance/NestedGuardDirect.v`](theories/Inductive/Instance/NestedGuardDirect.v):
   `env_model_wf_nestedc_guard other ... top bottom`: `bottom` as in
   `env_model_wf_nestedc`, `top` definitions only, typed under `other`, which
   rejects cofixpoints and solves its fixpoints (`guard_solutions_at other`,
@@ -412,7 +417,7 @@ under a second guard above the inductive blocks checked by the direct route.
   `nested_listb` (a fixpoint whose branches call it only through an inner
   fixpoint on a `list`-shaped field, e.g. rose-tree `size`);
   `list_nested_guardb_spec`.
-- [`Mutual/Instance/NestedListGuardDirect.v`](theories/Mutual/Instance/NestedListGuardDirect.v):
+- [`Inductive/Instance/NestedListGuardDirect.v`](theories/Inductive/Instance/NestedListGuardDirect.v):
   `list_nested_solutions` and `env_model_list_nested`, `direct_model_guard`,
   `direct_consistency_guard_gen`, `direct_empty_inductive_guard`; `Module
   NestedListGuardDirect (Z)`: `direct_sprop_consistency_guard`,
@@ -424,7 +429,7 @@ under a second guard above the inductive blocks checked by the direct route.
 - Run 294: `list_nested_guard` now generates guard obligations on the nested
   class (a nil and a cons obligation per inner fixpoint, `nested_obligations`;
   the rose `size` obligations are stated in `size_obligations`);
-  [`Mutual/Instance/NestedListSem.v`](theories/Mutual/Instance/NestedListSem.v):
+  [`Inductive/Instance/NestedListSem.v`](theories/Inductive/Instance/NestedListSem.v):
   the abstraction lemmas `calls_only_interp`, `repl_interp`; Section `ListRec`
   of `Guard/ModelNestedListFix.v`: unique solution of list recursion along the
   spine (`list_rec_eq`).
@@ -451,16 +456,16 @@ and proves that the tagged join is a container. Registering convSpec0 is
 still open; see `design/R286-redex-guard.md`.
 Run 287 proves that the least tuple lies below `block_lfp`
 (`QNT_lfp_iff`), the fibre transport between the tagged nest of the
-virtual member and the block (`vnest_eq`, theories/Mutual/ModelVirtualNest.v),
+virtual member and the block (`vnest_eq`, theories/Inductive/ModelVirtualNest.v),
 and a container builder from the tagged nest (`vnest_ccomp_of`).
 Registration is still open; see `design/R287-transport.md`.
 Run 288 proves that the block fibre equals the least tuple (`vblock_fib`)
 and transports the parameter guard across `setq` (`vGp_setq`,
-theories/Mutual/ModelVirtualReg.v); see `design/R288-heq.md`.
+theories/Inductive/ModelVirtualReg.v); see `design/R288-heq.md`.
 Run 289 registers convSpec0 through its virtual member. `vreg_ccompG` and
-`vreg_cont` (theories/Mutual/ModelVirtualReg.v) build its container entry,
+`vreg_cont` (theories/Inductive/ModelVirtualReg.v) build its container entry,
 and `env_chk` tries this registration only when the existing one fails
-(`valtC`, `reg_allA`/`cs_envA` in theories/Mutual/ModelContRedex.v).
+(`valtC`, `reg_allA`/`cs_envA` in theories/Inductive/ModelContRedex.v).
 `env_chk φ tyenv` now returns `(true, true, 29)` (107 s since run 290, was
 1161 s), and `typing_env_model` (tests-long/TypingEnvModel.v, `make
 long-test-envmodel`, about 2 min) proves `env_model` for the quoted typing
@@ -475,7 +480,7 @@ nested source block into a mutual target block: every source body becomes
 an original body, and every distinct nested occurrence `tInd (C,i) u args`
 gets one copy of every body of the container `C`, the occurrence becoming
 a reference to the copy of body `i`. It does no reduction and no typing. The target is modelled by the
-Mutual layer, and the original containers are read back at the completed
+Inductive layer, and the original containers are read back at the completed
 target. [`Legacy/ModelNestedEnv.v`](theories/Legacy/ModelNestedEnv.v)
 defines the decidable check `mvp_env_okb` (every inductive block is plain,
 or nested and accepted by the compiler's checks) and the model
@@ -579,18 +584,18 @@ From `setmodel/` (the environment needs the `template` plugin on
 From `setmodel/`, each prints a count that must be 0:
 
 ```sh
-python3 design/r218/coredep.py.txt .     # Core files requiring Mutual/Legacy
-python3 design/r220/mutualdep.py.txt .   # Mutual files requiring Instance/Legacy
+python3 design/r218/coredep.py.txt .     # Core files requiring Inductive/Legacy
+python3 design/r220/mutualdep.py.txt .   # Inductive files requiring Instance/Legacy
 python3 design/r224/pipelinedep.py.txt . # Direct dependencies on Legacy and legacy dependencies on Pipeline
 ```
 
 ### The side conditions
 
-These are syntactic and decidable: [`theories/Mutual/Instance/SupportedDec.v`](theories/Mutual/Instance/SupportedDec.v)
+These are syntactic and decidable: [`theories/Inductive/Instance/SupportedDec.v`](theories/Inductive/Instance/SupportedDec.v)
 gives `only_supportedb`, `axiom_freeb`, `safe_axiomsb`, `classical_safe_axiomsb`
 and `choice_safe_axiomsb` with reflection lemmas.
 
-- `only_supported` ([`theories/Mutual/SupportedSpec.v`](theories/Mutual/SupportedSpec.v)):
+- `only_supported` ([`theories/Inductive/SupportedSpec.v`](theories/Inductive/SupportedSpec.v)):
   every inductive block is a `variant_decl` (no constructor mentions the
   block), a `prop_block` (all types propositions, possibly
   recursive, `Finite` allowed, large elimination of singletons allowed) or a
@@ -606,7 +611,7 @@ and `choice_safe_axiomsb` with reflection lemmas.
   (`prop_fields` in `Core/ModelInductive.v`). The nested theorems
   (`env_model_wf_nested`, `env_model_wf_nestedc`) and the direct gate no
   longer ask `sprop_elim_proofs` of any block.
-  Example: [`tests/Mutual/LeanAccTests.v`](tests/Mutual/LeanAccTests.v).
+  Example: [`tests/Inductive/LeanAccTests.v`](tests/Inductive/LeanAccTests.v).
 - `axiom_free`: no constant without a body, but the quotient constants
   (`cst_quot = Some _`). It implies `safe_axioms`.
 - Quotients: the four quotient constants (`Quot`, `Quot.mk`, `Quot.lift`,
@@ -1116,10 +1121,10 @@ The proof uses the following separation of responsibilities.
 * [ModelSound.v](theories/Core/ModelSound.v) carries one checker through the
   joint induction. It needs rejection of cofixpoints and unique solutions
   for admitted blocks. The proof of conversion compares both solutions.
-* [ModelGlobal.v](theories/Mutual/ModelGlobal.v) supplies the declaration premises
+* [ModelGlobal.v](theories/Inductive/ModelGlobal.v) supplies the declaration premises
   of the induction through `sound_in_guard`. The structural solution proof
-  in [ModelFixSol.v](theories/Mutual/ModelFixSol.v) and
-  [ModelFixType.v](theories/Mutual/ModelFixType.v) allows subderivations to use
+  in [ModelFixSol.v](theories/Inductive/ModelFixSol.v) and
+  [ModelFixType.v](theories/Inductive/ModelFixType.v) allows subderivations to use
   the enclosing checker while keeping the structural block's obligations.
 * `nested_solutions` discharges the solution premise. If the structural
   skeleton passes, the checker retains the structural obligations, including

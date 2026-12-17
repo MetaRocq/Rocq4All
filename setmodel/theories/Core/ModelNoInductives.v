@@ -22,7 +22,7 @@
       separate hypothesis: they require a non-empty retroknowledge, which
       [PrimitiveFree] excludes.
 
-    Nothing here depends on [Mutual] or [Nested]. *)
+    Nothing here depends on [Inductive] or [Legacy]. *)
 From Stdlib Require Import ssreflect ssrbool.
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.

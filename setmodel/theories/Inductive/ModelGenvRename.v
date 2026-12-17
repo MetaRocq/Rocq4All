@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Interpretation under a renaming of inductive names (generic mutual layer)
+(** * Interpretation under a renaming of inductive names (generic Inductive layer)
 
     Run 220: moved here from [Nested/ModelGenericBlockRealization.v]
     (the reference-wise renaming predicate [ind_occ_ok] and the part of the

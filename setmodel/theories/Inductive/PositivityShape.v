@@ -3,9 +3,9 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 
-(** * What the Mutual layer asks of positivity
+(** * What the Inductive layer asks of positivity
 
-    The Mutual model is generic in the positivity criterion [pc].  It
+    The Inductive model is generic in the positivity criterion [pc].  It
     reads the constructors of an accepted block through the comparison
     criterion of PCUIC, so it asks that every constructor of a block that
     the criterion accepts be positive in the comparison sense.  The

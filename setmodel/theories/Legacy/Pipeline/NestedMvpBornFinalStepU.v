@@ -4,7 +4,7 @@ Require MetaRocq.Utils.utils MetaRocq.Common.config MetaRocq.Common.BasicAst Met
 Require MetaRocq.Common.Environment MetaRocq.Common.EnvironmentTyping MetaRocq.PCUIC.PCUICAst.
 Require MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICGuardSpecification.
 Require MetaRocq.PCUIC.PCUICPositivityDefault MetaRocq.SafeChecker.GuardChecker.PCUICStructuralGuardCorrect.
-Require MetaRocq.SetModel.Mutual.SupportedSpec MetaRocq.SetModel.Legacy.SupportedNestedSpec.
+Require MetaRocq.SetModel.Inductive.SupportedSpec MetaRocq.SetModel.Legacy.SupportedNestedSpec.
 Require MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.NestedMvpTarget.
 Require MetaRocq.SetModel.Legacy.NestedMvpInfer MetaRocq.SetModel.Legacy.NestedMvpIContainer.
 Require MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBorn MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornChecks.
@@ -138,7 +138,7 @@ Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config MetaRocq.Common.BasicAst MetaRocq.Common.Universes MetaRocq.Common.Environment MetaRocq.Common.EnvironmentTyping.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping MetaRocq.PCUIC.PCUICGuardSpecification MetaRocq.PCUIC.PCUICPositivityDefault.
 Import MetaRocq.SafeChecker.GuardChecker.PCUICStructuralGuardCorrect.
-Import MetaRocq.SetModel.Mutual.SupportedSpec MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.NestedMvpTarget MetaRocq.SetModel.Legacy.NestedMvpInfer MetaRocq.SetModel.Legacy.NestedMvpIContainer MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBorn MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornChecks MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornNu MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornBeta2 MetaRocq.SetModel.Legacy.ModelNestedGenv MetaRocq.SetModel.Legacy.ModelNestedBlockRealization MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornFinal MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornFinalStep MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornOrigBx MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornBodiesFinal MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornBodiesFinal.NestedMvpBornTyckAll MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornBodiesFinal.NestedMvpEnvLevels MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornBodiesFinalU2.
+Import MetaRocq.SetModel.Inductive.SupportedSpec MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.NestedMvpCompile MetaRocq.SetModel.Legacy.NestedMvpTarget MetaRocq.SetModel.Legacy.NestedMvpInfer MetaRocq.SetModel.Legacy.NestedMvpIContainer MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBorn MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornChecks MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornNu MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornBeta2 MetaRocq.SetModel.Legacy.ModelNestedGenv MetaRocq.SetModel.Legacy.ModelNestedBlockRealization MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornFinal MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornFinalStep MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornOrigBx MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornBodiesFinal MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornBodiesFinal.NestedMvpBornTyckAll MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornBodiesFinal.NestedMvpEnvLevels MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornBodiesFinalU2.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 
 Set Default Goal Selector "!".

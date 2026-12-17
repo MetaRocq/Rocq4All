@@ -1,6 +1,6 @@
 (* Distributed under the terms of the MIT license. *)
 (* run 212: libraries required by the merged modules below *)
-Require MetaRocq.SetModel.Mutual.NestedInductiveRenaming MetaRocq.SafeChecker.PCUICNestedRenamingCases.
+Require MetaRocq.SetModel.Inductive.NestedInductiveRenaming MetaRocq.SafeChecker.PCUICNestedRenamingCases.
 
 Module NestedInductiveRenamingCases.
 (** * Renaming global inductives: the syntax the typing rules compute
@@ -12,7 +12,7 @@ Module NestedInductiveRenamingCases.
     and record eta.  Everything here is pure syntax. *)
 (* The lemmas moved to [MetaRocq.SafeChecker.PCUICNestedRenamingCases]
    (they only depend on pcuic); re-exported under the same names. *)
-Export MetaRocq.SetModel.Mutual.NestedInductiveRenaming.
+Export MetaRocq.SetModel.Inductive.NestedInductiveRenaming.
 Export MetaRocq.SafeChecker.PCUICNestedRenamingCases.
 End NestedInductiveRenamingCases.
 

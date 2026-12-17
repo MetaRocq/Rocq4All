@@ -51,7 +51,7 @@ Require MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornMt MetaRocq.SetModel.Lega
 Require MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornFields MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornMtB.
 Require MetaRocq.SetModel.Legacy.NestedSupportedTarget MetaRocq.SetModel.Legacy.ModelNestedBlockRealization.
 Require MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornBody MetaRocq.SetModel.Legacy.ModelNestedGenv.
-Require MetaRocq.SetModel.Mutual.NestedInductiveRenaming MetaRocq.SetModel.Legacy.NestedMvpTyping.
+Require MetaRocq.SetModel.Inductive.NestedInductiveRenaming MetaRocq.SetModel.Legacy.NestedMvpTyping.
 Require MetaRocq.SetModel.Legacy.NestedMvpNorm MetaRocq.SetModel.Legacy.NestedMvpNormPass.
 Require MetaRocq.SetModel.Legacy.NestedMvpXOracle.
 Require MetaRocq.SetModel.Legacy.NestedMvpBetaX MetaRocq.SetModel.Legacy.Pipeline.NestedMvpXOracleS.
@@ -381,7 +381,7 @@ Import MetaRocq.SetModel.Legacy.SupportedNestedSpec MetaRocq.SetModel.Legacy.Nes
 Import MetaRocq.SetModel.Legacy.NestedMutualChecking.NestedMutualTyping MetaRocq.SetModel.Legacy.Pipeline.NestedMvpSrcArity.NestedMvpCopyArity MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornGxS.NestedMvpBornN15.
 Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornN14.NestedMvpBornN13 MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornChecks.NestedMvpBornLeadX MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornMtB.NestedMvpBornCtorB.
 Import MetaRocq.SetModel.Legacy.NestedMvpBodyCheck MetaRocq.SetModel.Legacy.NestedSupportedTarget MetaRocq.SetModel.Legacy.ModelNestedBlockRealization MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornBody MetaRocq.SetModel.Legacy.ModelNestedGenv.
-Import MetaRocq.SetModel.Legacy.NestedMutualChecking MetaRocq.SetModel.Legacy.NestedStagedTyping MetaRocq.SetModel.Mutual.NestedInductiveRenaming MetaRocq.SetModel.Legacy.NestedMvpTyping MetaRocq.SetModel.Legacy.NestedMvpNorm MetaRocq.SetModel.Legacy.NestedMvpNormPass MetaRocq.SetModel.Legacy.NestedMvpXOracle MetaRocq.SetModel.Legacy.NestedMvpBetaX MetaRocq.SetModel.Legacy.Pipeline.NestedMvpXOracleS MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornL12 MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornL15 MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornFinal.
+Import MetaRocq.SetModel.Legacy.NestedMutualChecking MetaRocq.SetModel.Legacy.NestedStagedTyping MetaRocq.SetModel.Inductive.NestedInductiveRenaming MetaRocq.SetModel.Legacy.NestedMvpTyping MetaRocq.SetModel.Legacy.NestedMvpNorm MetaRocq.SetModel.Legacy.NestedMvpNormPass MetaRocq.SetModel.Legacy.NestedMvpXOracle MetaRocq.SetModel.Legacy.NestedMvpBetaX MetaRocq.SetModel.Legacy.Pipeline.NestedMvpXOracleS MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornL12 MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornL15 MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornFinal.
 Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpXOracleS.NestedMvpXOracleSTyp.
 Import Stdlib.ssr.ssreflect Stdlib.ssr.ssrbool.
 Import MetaRocq.SetModel.Legacy.Pipeline.NestedMvpBornFinalStep MetaRocq.SetModel.Legacy.Pipeline.NestedMvpShareIx.

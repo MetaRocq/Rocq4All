@@ -20,7 +20,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelBlockLfp
     The joint operator is obtained from a one-variable accessible operator
     on the joined tuple [jn X Y] ([jΘ_maps], [jΘ_acc]), so it can be built
     with the closure lemmas of [ModelAccess] ([acc_tagsum], [acc_sigma],
-    [acc_hole], [acc_const]), see [tests/Mutual/ModelBlockNTests.v] for
+    [acc_hole], [acc_const]), see [tests/Inductive/ModelBlockNTests.v] for
     [list]. *)
 Module ModelContainerInv (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelBlockLfp.ModelBlockLfp Z C.
