@@ -1,0 +1,127 @@
+(* Distributed under the terms of the MIT license. *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst.
+From MetaRocq.SetModel Require Import SetTheory ConsistencySpec NestedMutualSyntaxTests NestedMvpCompileTests
+  NestedMvpTarget NestedMvpInfer ModelNestedEnv ModelNestedEnvTests NestedDirectConsistency SupportedDec.
+
+(** * Run 311: environments separating the old gate from the direct gate
+
+    Each witness [Σ] below has [T.E.mvp_env_okb Σ.(declarations) = true]
+    and [D.direct_okb Σ = false], by [vm_compute].  In both, the failing
+    conjunct is [nested_env_okcb] at the source block, and inside it
+    [nested_okcb] (more precisely [vblock_okb]): the container is not
+    registered by [cs_ofA (valtC φ)], whose entries are only
+    [nested_mutual] and [nmc_list].  [cont_okbA], [supported_declb] and
+    [sprop_elim_proofsb] all hold.
+
+    - [pftree_Σ] (question Q1(c), closed mode [mvp_nested_okb]; a
+      dependent codomain under a product):
+      [pfbox (P : nat -> Type0) : Type0 := mk (f : forall n : nat, P n)],
+      [Tree := leaf | node (b : pfbox (fun _ : nat => Tree))].  The
+      parameter is higher order and the field is a product whose codomain
+      applies it to the bound variable; [pbox] (the field [P n] without
+      the product) is registered.
+    - [mrtree_Σ] (question Q2, capture mode [mvp_nested_cap_okb]; the
+      closed mode rejects it), a container field that is a beta-redex:
+      [mrbox (P : Type0) : Type0 := mrx (n m : nat) (p : (fun _ _ : nat => P) n m)],
+      [Tree := leaf | node (b : mrbox Tree)].
+
+    The Rocq kernel accepts both (module [Native]). *)
+
+#[local] Existing Instance NestedMvpInfer.mvp_orc_none.
+
+#[local] Set Warnings "-register-all".
+Module Native.
+  Inductive pfbox (P : nat -> Type) : Type := mk : (forall n : nat, P n) -> pfbox P.
+  Inductive PTree : Type := pleaf : PTree | pnode : pfbox (fun _ : nat => PTree) -> PTree.
+  Inductive mrbox (P : Type) : Type := mrx : forall n m : nat, (fun _ _ : nat => P) n m -> mrbox P.
+  Inductive MTree : Type := mleaf : MTree | mnode : mrbox MTree -> MTree.
+End Native.
+
+(** Q3: on the old nested disjuncts, [mvp_source_shapeb] (a conjunct of
+    [mvp_nested_block_checksb]) already gives [sprop_elim_proofsb]. *)
+Lemma mvp_source_shapeb_sprop_elim md : mvp_source_shapeb md = true -> sprop_elim_proofsb md = true.
+Proof.
+  unfold mvp_source_shapeb, sprop_elim_proofsb.
+  induction (ind_bodies md) as [|b bs IH]; cbn; [reflexivity|].
+  intros h. apply andb_prop in h as [hb hbs]. apply andb_prop in hb as [hp _].
+  rewrite (IH hbs). destruct (ind_sort b); cbn in hp |- *; try discriminate;
+    destruct (ind_kelim b) as [[]|]; reflexivity.
+Qed.
+
+Module GateGapWitnesses (Import Z : IZFU) (Import C : ChoiceOp Z).
+Module T := ModelNestedEnvTests.ModelNestedEnvTests Z C.
+Module D := NestedDirectConsistency.NestedDirectConsistencyCore Z C.
+
+Definition pftree_Σ : global_env :=
+  {| universes := ContextSet.empty;
+     declarations := (nm_source, InductiveDecl pftree_block) :: pfbox_env;
+     retroknowledge := Retroknowledge.empty |}.
+
+Example pftree_Σ_old_gate : T.E.mvp_env_okb pftree_Σ.(declarations) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pftree_Σ_closed_mode : T.E.mvp_nested_okb pfbox_env nm_source pftree_block = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pftree_Σ_direct_gate : D.direct_okb pftree_Σ = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pftree_Σ_cont : D.cont_okbA (D.valtC pftree_Σ.(universes).2) (Some pftree_Σ.(universes).2) pftree_Σ.(declarations) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pftree_Σ_nested_env : D.nested_env_okcb pftree_Σ.(universes).2 pftree_Σ.(declarations) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pftree_Σ_rest : D.nested_env_okcb pftree_Σ.(universes).2 pfbox_env = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pftree_Σ_head :
+  (supported_declb nm_source pftree_block, sprop_elim_proofsb pftree_block,
+   plain_positivityb nm_source pftree_block, D.nested_okcb pftree_Σ.(universes).2 pfbox_env nm_source pftree_block)
+  = (true, true, false, false).
+Proof. vm_compute. reflexivity. Qed.
+
+Example pftree_Σ_registered :
+  map D.ce_kn (D.cs_ofA (D.valtC pftree_Σ.(universes).2) (Some pftree_Σ.(universes).2) pfbox_env)
+  = [nm_target; nmc_list_name].
+Proof. vm_compute. reflexivity. Qed.
+
+Definition mrtree_Σ : global_env :=
+  {| universes := ContextSet.empty;
+     declarations := (nm_source, InductiveDecl mrtree_block) :: mrbox_env;
+     retroknowledge := Retroknowledge.empty |}.
+
+Example mrtree_Σ_old_gate : T.E.mvp_env_okb mrtree_Σ.(declarations) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example mrtree_Σ_capture_mode :
+  (T.E.mvp_nested_okb mrbox_env nm_source mrtree_block, T.E.mvp_nested_cap_okb mrbox_env nm_source mrtree_block)
+  = (false, true).
+Proof. vm_compute. reflexivity. Qed.
+
+Example mrtree_Σ_direct_gate : D.direct_okb mrtree_Σ = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example mrtree_Σ_cont : D.cont_okbA (D.valtC mrtree_Σ.(universes).2) (Some mrtree_Σ.(universes).2) mrtree_Σ.(declarations) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example mrtree_Σ_nested_env : D.nested_env_okcb mrtree_Σ.(universes).2 mrtree_Σ.(declarations) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example mrtree_Σ_rest : D.nested_env_okcb mrtree_Σ.(universes).2 mrbox_env = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example mrtree_Σ_head :
+  (supported_declb nm_source mrtree_block, sprop_elim_proofsb mrtree_block,
+   plain_positivityb nm_source mrtree_block, D.nested_okcb mrtree_Σ.(universes).2 mrbox_env nm_source mrtree_block)
+  = (true, true, false, false).
+Proof. vm_compute. reflexivity. Qed.
+
+Example mrtree_Σ_registered :
+  map D.ce_kn (D.cs_ofA (D.valtC mrtree_Σ.(universes).2) (Some mrtree_Σ.(universes).2) mrbox_env)
+  = [nm_target; nmc_list_name].
+Proof. vm_compute. reflexivity. Qed.
+
+End GateGapWitnesses.

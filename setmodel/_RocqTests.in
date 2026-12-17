@@ -42,6 +42,7 @@ tests/Nested/NestedMvpMutualizeKVariantTests.v
 tests/Nested/ModelNestedKKBornFoldTests.v
 tests/Nested/ModelNestedEnvTests.v
 tests/Nested/GateImplicationCounterexample.v
+tests/Nested/GateGapWitnesses.v
 tests/Nested/ModelNestedEnvClientTests.v
 tests/Nested/ModelNestedUpIndTests.v
 tests/Nested/ModelNestedUxTests.v
