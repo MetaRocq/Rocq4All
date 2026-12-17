@@ -71,3 +71,32 @@ unchanged as statements.
 
 ModelContRedex.v: `regkb` (definition), `rk_pack` (its type and term).
 No public statement changes.
+
+## Outcome (run 313)
+
+- T2 (fe6c14e01): `regkb` gets the top-level alternative `regk0`
+  (tried last); `rk_pack` is `kp_or (kp_red (kp_lift rk1)) rk0`, using
+  the existing kinds `rk0 = kp_red kp_base` (soundness `bk_ok`, `β_ok`,
+  `ζ_ok`, `ok_ok`, unchanged).  No other theory file changes.
+- T3: no code change.  The use side (`nested_okcb` / `vblock_okb`)
+  accepts `Tree` once `mrbox` is registered;
+  `env_model_wf_nestedc` and `env_model_wf_nestedc_guard` build unchanged.
+- tests/Nested/GateGapWitnesses.v: `mrtree_Σ_direct_gate`,
+  `mrtree_Σ_nested_env` now `= true`, `mrtree_Σ_head` last component
+  `true`, registered list `[mrbox; nm_target; nmc_list]`; old-gate facts
+  kept; new `mrtree_Σ_axiom_free`, `mrtree_Σ_retro`, `mrtree_Σ_model`
+  (via `direct_model`, under `wf_ext` only).
+- `make -j8` rc 0, `make -f Makefile.rocq -q real-all` rc 0,
+  `make -j8 tests` rc 0 (every other test fact unchanged).
+- `long-test-envmodel` (OCAMLRUNPARAM=o=120) rc 0: 126.02 s base,
+  125.52 s after.
+- Compile time of Mutual/ModelContRedex.v (s, interleaved base/after):
+  4.40/4.34, 4.36/4.30, 4.27/4.38 (no change).
+- Print Assumptions (design/r313/PA.out.txt, script PA.v.txt): the first
+  1263 lines are byte-identical to design/r312/PA.out.txt; the
+  `mrtree_Σ_direct_gate` block is identical to the `pftree_Σ_direct_gate`
+  block and the `mrtree_Σ_model` block to the `pftree_Σ_model` block; no
+  new axiom.
+- Not covered: a redex whose body is not the family parameter itself
+  (product, recursive occurrence, nested redex), in particular the
+  `mrfbox` variant `Π n m. (λ _ _. P) n m` (a product over a redex).
