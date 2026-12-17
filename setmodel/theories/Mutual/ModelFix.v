@@ -544,13 +544,16 @@ Section FixRec.
     apply (uncn_lambdas _ _ _ _ γ); [exact (hstrip _ hk)|exact (hrel _ hk)|exact (hbody l hl hin _ hk)|exact he].
   Qed.
 
-  Theorem fix_sol_rec :
+  (** Pass from a solution at argument tuples to a solution of the
+      original block. The ordinary and nested induction principles can
+      produce the tuple solution in different ways. *)
+  Lemma fix_sol_of_nodes (V : fnode -> ZFSet)
+      (hVeq : forall t, fnodes t -> V t ≡ fstep t V)
+      (hVin : forall t, fnodes t -> V t ∈ fconcl t)
+      (hunique : forall F, (forall t, fnodes t -> F t ≡ fstep t F) ->
+         forall t, fnodes t -> F t ≡ V t) :
     exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
   Proof.
-    pose (V := rval fnodes child fstep).
-    have hVeq : forall t, fnodes t -> V t ≡ fstep t V := rval_eq fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc.
-    have hVin : forall t, fnodes t -> V t ∈ fconcl t :=
-      rval_in fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc (fun t y => y ∈ fconcl t) hmem.
     pose (l := fvals V).
     have hl : #|l| = #|mfix| := length_fvals V.
     assert (hin : forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty k)).
@@ -579,11 +582,22 @@ Section FixRec.
         rw nth_bods; [exact hk|].
         refine (trans (finner_body l' (k, e) hl'' hin' ht) _).
         exact (fequal (fun l => finner l (k, e)) (sym hFl)). }
-      have hFV := rval_unique fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc F hF.
+      have hFV := hunique F hF.
       apply list_eqS_nth; [lia|]. intros k hk. rw hl in hk.
       unfold l. rw nth_fvals; [exact hk|].
       refine (trans _ (curn_uncn _ _ _ _ _ _ (hrel _ hk) (hin' _ hk))).
       apply curn_ext. intros e he. exact (sym (hFV (k, e) (fnodes_intro _ _ hk he))).
+  Qed.
+
+  Theorem fix_sol_rec :
+    exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
+  Proof.
+    pose (V := rval fnodes child fstep).
+    have hVeq : forall t, fnodes t -> V t ≡ fstep t V := rval_eq fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc.
+    have hVin : forall t, fnodes t -> V t ∈ fconcl t :=
+      rval_in fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc (fun t y => y ∈ fconcl t) hmem.
+    exact (fix_sol_of_nodes V hVeq hVin
+      (rval_unique fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc)).
   Qed.
 End FixRec.
 

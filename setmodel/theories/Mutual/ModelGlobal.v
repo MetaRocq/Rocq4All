@@ -1084,11 +1084,21 @@ Proof.
   - exact (gm_prim_free _ _ _ hm).
 Qed.
 
-Lemma gm_ind_fix_interp (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
+(** Factor the two recursion cases from the rest of the model. A solver
+    for nested blocks can use this entry point without identifying its
+    obligations with the structural guard's list. *)
+Definition solves_fixes (Σ : global_env_ext) (g : genv) : Type :=
+  forall Γ mfix, fix_prems Σ g Γ mfix ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
+
+Lemma gm_ind_fix_interp_with (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
   genv_model Sp Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  solves_fixes (Σ, φ) g ->
+  (forall Γ mfix, cofix_prems (Σ, φ) g Γ mfix -> False) ->
   ind_fix_interp (Σ, φ) g.
 Proof.
-  intros hm wf0 e. constructor.
+  intros hm wf0 e solve reject. constructor.
   - intros ind mdecl idecl u v args hd hinf hu hv hpf.
     destruct (gm_ind _ _ _ hm φ ind mdecl idecl u v args hd hinf hu hv hpf) as [h]. exact h.
   - intros ind mdecl idecl u v args x hd hinf hv hx.
@@ -1111,6 +1121,15 @@ Proof.
     pose proof (instance_valuation_satisfies (gcc:=gcc) (pst:=pst) Σ Σ0 φ _ u v wf0 e (gm_udecl _ _ _ hm _ _ (proj1 hd)) hu hv) as hv'.
     destruct (gm_field_prop _ _ _ hm ind mdecl idecl cdecl _ pv bs hd hne hk hv' hpv hf hbl hbs j hj hjs) as [h].
     exact h.
+  - exact solve.
+  - exact reject.
+Qed.
+
+Lemma gm_ind_fix_interp (Σ : global_env) (g : genv) φ (Σ0 : global_env) :
+  genv_model Sp Σ g -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  ind_fix_interp (Σ, φ) g.
+Proof.
+  intros hm wf0 e. apply (gm_ind_fix_interp_with Σ g φ Σ0 hm wf0 e).
   - intros Γ mfix hp. have hh := gs_fix GS (Σ, φ) g Γ mfix hp.
     apply (fix_ok_block (Σ, φ) _ (gm_ok _ _ _ hm)); [| | | | | | | |exact hp|
       intros obs bf;
@@ -1277,17 +1296,33 @@ Qed.
 
 (** The premise of the induction principle on a block's values, in two
     global interpretations that agree on what the block mentions. *)
-Lemma rec_step_agree (P0 : kername -> bool) g1 g2 kn mdecl u v P :
+Definition rec_step_with (env : genv) kn m u v P
+    (extra : constructor_body -> (nat -> ZFSet) -> SProp) : SProp :=
+  let w := subst_instance_valuation u v in
+  forall j idecl k cd pv iv bs,
+    nth_error m.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cd ->
+    #|pv| = m.(ind_npars) -> tsat env w (ptel m) junk pv ->
+    ctor_fits env w m idecl pv iv k bs ->
+    let E := tenv env w (ctel cd) (penv env w m pv) bs in
+    extra cd E -> rec_ih env kn u v w P cd E ->
+    P j (pv ++ iv) (ctor_val idecl k bs).
+
+Lemma rec_step_with_agree (P0 : kername -> bool) g1 g2 kn mdecl u v P
+    (extra : constructor_body -> (nat -> ZFSet) -> SProp)
+    (transport : forall cd E E', (forall i, E i ≡ E' i) -> extra cd E -> extra cd E') :
   genv_agree P0 g1 g2 -> P0 kn ->
   (forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl -> ind_closed P0 mdecl idecl) ->
-  rec_step g2 kn mdecl u v P -> rec_step g1 kn mdecl u v P.
+  rec_step_with g2 kn mdecl u v P extra -> rec_step_with g1 kn mdecl u v P extra.
 Proof.
-  intros hg hkn hcl H j idecl k cdecl pv iv bs hn hk hpv hp hfit IH1.
+  intros hg hkn hcl H j idecl k cdecl pv iv bs hn hk hpv hp hfit E hxtra IH1.
   have hcl' := hcl j idecl hn.
   have ha := ind_agree_closed P0 g1 g2 (subst_instance_valuation u v) mdecl idecl hg hcl'.
   apply (H j idecl k cdecl pv iv bs hn hk hpv).
   - exact (tsat_agree _ _ _ _ _ _ _ _ (fstS ha) (fun _ => eqS_refl _) hp).
   - exact (ctor_fits_agree _ _ _ _ _ _ _ _ _ _ ha hfit).
+  - destruct (sndS ha k cdecl hk) as [ht _].
+    exact (transport cdecl _ _ (tenv_agree _ _ _ _ _ _ _ bs ht
+      (penv_agree _ _ _ _ _ pv (fstS ha))) hxtra).
   - destruct (sndS ha k cdecl hk) as [ht _].
     pose proof (tenv_agree _ _ _ _ _ _ _ bs ht (penv_agree _ _ _ _ _ pv (fstS ha))) as hE.
     intros q dd Δd ind' u' args' s' hq hb hd hm e he hx.
@@ -1309,6 +1344,19 @@ Proof.
                   (sym (trans (hi ind' u v _ ltac:(rw hm; exact hkn)) (fequal (g_ind g2 ind' u v) eargs)))
                   (transpS (fun y => y ∈ _) (sym eunc) hx).
     exact (transp2S (fun l y => P _ l y) eargs eunc (IH1 q dd Δd ind' u' args' s' hq hb hd hm e he1 hx1)).
+Qed.
+
+Lemma rec_step_agree (P0 : kername -> bool) g1 g2 kn mdecl u v P :
+  genv_agree P0 g1 g2 -> P0 kn ->
+  (forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl -> ind_closed P0 mdecl idecl) ->
+  rec_step g2 kn mdecl u v P -> rec_step g1 kn mdecl u v P.
+Proof.
+  intros hg hkn hcl H j id k cd pv iv bs hi hk hl hp hf.
+  refine (rec_step_with_agree P0 g1 g2 kn mdecl u v P (fun _ _ => TrueS)
+    (fun _ _ _ _ h => h) hg hkn hcl _ j id k cd pv iv bs hi hk hl hp hf _).
+  - intros i id' k' cd' pv' iv' bs' hi' hk' hl' hp' hf' E extra.
+    exact (H i id' k' cd' pv' iv' bs' hi' hk' hl' hp' hf').
+  - constructor.
 Qed.
 
 (** Two global interpretations that agree on the parameters and on the
@@ -1716,13 +1764,26 @@ Section Rec.
       fit in that family, read at a tuple of its domains, is in the
       family at the block's own instance, which agrees with the valuation
       of the instance when the instance has the right length. *)
-  Lemma rec_ind
+  (** Each assumption of the constructor telescope also belongs to its
+      reading with the block restricted to values satisfying [P]. This
+      includes fields headed by another inductive, for which [rec_ih]
+      alone supplies no information. *)
+  Definition restricted_fields u v (P : fam) (cd : constructor_body) (E : nat -> ZFSet) : SProp :=
+    let w := subst_instance_valuation u v in
+    let R := fun w' i a y => L w' i a y ∧ (vagree w' w -> P i a y) in
+    forall q dd, nth_error cd.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
+      E q ∈ interp (gV g0 kn m R) w (fun i => E (S q + i)) dd.(decl_type).
+
+  Definition rec_step_fields (env : genv) u v (P : fam) : SProp :=
+    rec_step_with env kn m u v P (restricted_fields u v P).
+
+  Lemma rec_ind_fields
     (hlets : forall i idecl, nth_error m.(ind_bodies) i = Some idecl ->
        Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
                               cdecl.(cstr_args)) idecl.(ind_ctors))
     u v P j a x :
     #|u| = #|abstract_instance m.(ind_universes)| ->
-    rec_step (block_step g kn m) kn m u v P ->
+    rec_step_fields (block_step g kn m) u v P ->
     x ∈ (block_step g kn m).(g_ind)
           {| inductive_mind := kn; inductive_ind := j |} u v a ->
     P j a x.
@@ -1770,18 +1831,33 @@ Section Rec.
           constructor. intros E.
           exact (interp_genv_noocc (gV g0 kn m R) (gV g0 kn m L) _ b E kn (fun c u v => eqS_refl _) (gV_agree g0 kn m R L) hdd). }
         pose proof (tenv_lets _ _ _ _ _ _ bs hl (penv_agree _ _ _ _ _ (firstn (ind_npars m) a1) (rec_hpar R L w))) as hE.
-        have hP := H j1 idecl k cdecl _ _ bs hn hk hpv hpL hfitL.
+        assert (field : forall q dd, nth_error cdecl.(cstr_args) q = Some dd ->
+          dd.(decl_body) = None ->
+          tenv (gV g0 kn m R) w (ctel cdecl) (penv (gV g0 kn m R) w m (firstn (ind_npars m) a1)) bs q
+            ∈ interp (gV g0 kn m R) w
+              (fun i => tenv (gV g0 kn m R) w (ctel cdecl)
+                (penv (gV g0 kn m R) w m (firstn (ind_npars m) a1)) bs (S q + i)) dd.(decl_type)).
+        { intros q dd hq hb.
+          have hql := nth_error_Some_length hq.
+          assert (hq' : nth_error (ctel cdecl) (#|cstr_args cdecl| - S q) = Some dd).
+          { unfold ctel. rw -nth_error_rev; [exact hql|exact hq]. }
+          have hmem := tsat_nth _ _ _ _ _ _ _ hts hq' hb.
+          have hlen : #|ctel cdecl| = #|cstr_args cdecl| by (unfold ctel; now rw List.length_rev).
+          have e1 : #|cstr_args cdecl| - S (#|cstr_args cdecl| - S q) = q by lia.
+          have e2 : #|cstr_args cdecl| - (#|cstr_args cdecl| - S q) = S q by lia.
+          rw hlen e1 e2 in hmem.
+          exact hmem. }
+        assert (fields : restricted_fields u v P cdecl
+          (tenv (gV g0 kn m L) w (ctel cdecl) (penv (gV g0 kn m L) w m (firstn (ind_npars m) a1)) bs)).
+        { intros q dd hq hb.
+          refine (transpS (fun z => z ∈ _) (hE q) _).
+          refine (transpS (fun X => _ ∈ X) _ (field q dd hq hb)).
+          apply interp_ext. exact (fun i => hE (S q + i)). }
+        have hP := H j1 idecl k cdecl _ _ bs hn hk hpv hpL hfitL fields.
         rw firstn_skipn in hP. refine (transpS (fun y => P j1 a1 y) (sym ex) (hP _)).
         intros q dd Δd ind' u' args' s' hq hb hd hm e he _.
         destruct (bo_recarg _ _ _ _ bo _ _ _ _ _ _ _ _ _ _ _ hn hk hq hb hd hm) as [hdom [-> hargs]].
-        have hql := nth_error_Some_length hq.
-        assert (hq' : nth_error (ctel cdecl) (#|cstr_args cdecl| - S q) = Some dd).
-        { unfold ctel. rw -nth_error_rev; [exact hql|exact hq]. }
-        have hmem := tsat_nth _ _ _ _ _ _ _ hts hq' hb.
-        have hlen : #|ctel cdecl| = #|cstr_args cdecl| by (unfold ctel; now rw List.length_rev).
-        have e1 : #|cstr_args cdecl| - S (#|cstr_args cdecl| - S q) = q by lia.
-        have e2 : #|cstr_args cdecl| - (#|cstr_args cdecl| - S q) = S q by lia.
-        rw hlen e1 e2 in hmem.
+        have hmem := field q dd hq hb.
         pose proof (dsetp_noocc (gV g0 kn m L) (gV g0 kn m R) w kn #|Δd| dd.(decl_type) _ _
                       (fun c u v => eqS_refl _) (gV_agree g0 kn m L R) hdom (fun i => sym (hE (S q + i))))
           as hds.
@@ -1796,6 +1872,22 @@ Section Rec.
         pose proof (fequal (fun f => uncn #|Δd| dd.(decl_type) f e) (hE q)) as eunc.
         exact (transp2S (fun l y => P _ l y) eargs eunc (sndS hR (vagree_refl' w))). }
     exact (sndS (block_lfp_least_le_on g0 kn m G hGc hmG R hRi hRc hRl w j a x hGw hx) (vagree_refl' w)).
+  Qed.
+
+  Lemma rec_ind
+    (hlets : forall i idecl, nth_error m.(ind_bodies) i = Some idecl ->
+       Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
+                              cdecl.(cstr_args)) idecl.(ind_ctors))
+    u v P j a x :
+    #|u| = #|abstract_instance m.(ind_universes)| ->
+    rec_step (block_step g kn m) kn m u v P ->
+    x ∈ (block_step g kn m).(g_ind)
+          {| inductive_mind := kn; inductive_ind := j |} u v a ->
+    P j a x.
+  Proof.
+    intros hu step. apply (rec_ind_fields hlets u v P j a x hu).
+    intros i id k cd pv iv bs hi hk hp hv hf E fields.
+    exact (step i id k cd pv iv bs hi hk hp hv hf).
   Qed.
 
   Lemma rec_noctors ind idecl u v args x :

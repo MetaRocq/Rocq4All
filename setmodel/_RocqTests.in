@@ -2,6 +2,7 @@
 -R tests MetaRocq.SetModel
 
 tests/Core/ModelAccessTests.v
+tests/Mutual/ModelNestedGuardTests.v
 tests/Mutual/ModelBlockNTests.v
 tests/Mutual/ModelBlockGTests.v
 tests/Mutual/ModelFamTests.v

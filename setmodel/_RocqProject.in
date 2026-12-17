@@ -88,10 +88,15 @@ theories/Mutual/ModelFix.v
 theories/Mutual/ModelFixOk.v
 theories/Mutual/ModelFixNested.v
 theories/Mutual/ModelAccPos.v
+theories/Mutual/ModelNestedGuard.v
+theories/Mutual/ModelNestedList.v
+theories/Mutual/ModelNestedCalls.v
 theories/Mutual/ModelAbsTyped.v
 theories/Mutual/ModelFixSol.v
 theories/Mutual/ModelFixType.v
 theories/Mutual/ModelGlobal.v
+theories/Mutual/ModelNestedGlobal.v
+theories/Mutual/ModelNestedAlignment.v
 theories/Mutual/ModelBlockN.v
 theories/Mutual/ModelBlockLfp.v
 theories/Mutual/ModelContainerInv.v

@@ -21,7 +21,7 @@ then
         SAFECHECKER_DEPS="-R ../pcuic/theories MetaRocq.PCUIC -R ../template/theories MetaRocq.Template -R ../template/translation MetaRocq.TemplatePCUIC -R ../export/theories MetaRocq.Export"
         EXPORT_DEPS="${COMMON_DEPS} ${PCUIC_DEPS} -R ../template/theories MetaRocq.Template"
         CHECKER_PATHS=$(python3 tools/checker_layout.py --prefix ../safechecker/theories)
-        SETMODEL_DEPS="-R ../pcuic/theories MetaRocq.PCUIC ${CHECKER_PATHS} -R ../template/theories MetaRocq.Template -R ../template/translation MetaRocq.TemplatePCUIC"
+        SETMODEL_DEPS="${SAFECHECKER_DEPS} ${CHECKER_PATHS}"
         echo "METAROCQ_CONFIG = local" > Makefile.conf
     else
         echo "Building MetaRocq globally (default)"

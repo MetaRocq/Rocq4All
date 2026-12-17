@@ -2,10 +2,10 @@
 
 This subproject proves that the kernel of `pcuic/` is consistent, by
 interpreting well-formed environments and typed terms in every model of an
-intuitionistic set theory with universes. It depends on `pcuic/` and on the
-structural guard in `safechecker/theories/template-typechecker/GuardChecker/`, not on the checker. Build it
-with `make setmodel` from the repository root (which builds `safechecker`
-first); `make` (`make all`) builds it too.
+intuitionistic set theory with universes. The structural consistency proof
+uses the PCUIC guard. The direct nested recursion lemmas also import the
+Template guard and its list elimination proofs. Run `make setmodel` from the
+repository root to build the prerequisites and the model.
 
 The development has three layers, each a folder of `theories/`, and the
 public statements sit in the root files of `theories/`:
@@ -13,7 +13,7 @@ public statements sit in the root files of `theories/`:
 | Layer | Folder | Content |
 |---|---|---|
 | Core | `theories/Core/` (18 files) | the set theory, the interpretation of CIC terms and the soundness of typing, abstract in every inductive type and fixpoint |
-| Mutual | `theories/Mutual/` (44 files) and `theories/Mutual/Instance/` (5 files) | mutual inductive types and fixpoints, generic in the guard and the positivity criterion; the concrete guard, the production criterion and deciders in `Instance/` |
+| Mutual | `theories/Mutual/` (49 files) and `theories/Mutual/Instance/` (5 files) | mutual inductive types and fixpoints, generic in the guard and the positivity criterion; the concrete guard, the production criterion and deciders in `Instance/` |
 | Nested | `theories/Nested/` (75 files) and `theories/Nested/Pipeline/` (218 files) | the nested-to-mutual encoding and the consistency theorems for environments with nested blocks |
 
 ## What is proved
@@ -155,6 +155,64 @@ Record guard_sound {cf : checker_flags} {gc : GuardChecker} : Type := {
 ```
 
 and `shape_guard_sound` (same file) builds it from any `GuardShape`.
+
+**Direct nested recursion.** The separate
+[set-model extension](theories/Mutual/ModelNestedGlobal.v) uses the existing
+PCUIC interpretation of fixpoints. For example, when a constructor has a
+field of type `List (Tree A)`, the induction hypothesis covers every tree in
+the list. The list spine and the result of a fold do not themselves become
+smaller trees.
+
+* `global_nested_ind` obtains constructor field membership in the family
+  restricted by the induction predicate. `field_shape` covers direct
+  occurrences, compositions of accessible containers in their first
+  parameter, and functions over a fixed domain. It requires the corresponding
+  smallness and container invariants. The induction principle transfers to
+  later environments that agree on the declarations used by the block.
+* [ModelNestedGuard](theories/Mutual/ModelNestedGuard.v) proves existence and
+  uniqueness for data and proof blocks under the respective branch premises.
+  Data branches can read recursive answers at typed smaller inputs, inspect
+  further constructors and use earlier answers in later computations.
+  [ModelNestedList](theories/Mutual/ModelNestedList.v) relates callback traces
+  to container support.
+* [ModelNestedCalls](theories/Mutual/ModelNestedCalls.v) recovers the scans of
+  individual functions and case arms from the executable block decision.
+  `aligned_sound` uses those scans to authorize calls on marked arguments.
+  It handles case branches, lambdas, local helpers and list folds.
+  `lean_nested_block` and `lean_nested_proof_block` use the decision of
+  `lean_template_guard` when the ordinary structural check returned false.
+* `nested_fix_ok` discharges the model's fixpoint case from `fix_prems` and
+  a nested block certificate. `nested_sound_in_par` combines this case with
+  a separately supplied solver for ordinary blocks and cofixpoint rejection.
+
+[ModelNestedAlignment](theories/Mutual/ModelNestedAlignment.v) derives
+`block_alignment` and `proof_alignment` from typing rules for open bodies.
+The rules keep the recursive functions out of the environment used to
+type ordinary terms. They recover the actual PCUIC meaning after the
+recursive functions are inserted. The lemmas `checked_value`,
+`checked_method` and `checked_call_arguments` consume matching entries in
+the guard obligations of `type_Fix` when available.
+
+For unary functions over parameter-free, unindexed families with a common
+result type, `lean_paths` uses a syntactic derivation (`path_block`), field
+annotations and the model laws. It handles successive constructor matches,
+a typed base value, recursive calls on fields and ambient unary methods.
+The regression `AlignmentTest.inferred_alignment` derives alignment for a
+call on the predecessor of the predecessor. The guard rejects the variant
+calling on the original input.
+
+The general case remains open. Guard acceptance alone does not provide
+the open typing derivations or generate all the required obligations.
+The fold rule requires equations for the interpreted fold and a typed
+step. General dependent calls, helpers, and the connection between
+the viewed Lean body and the typed PCUIC body still require evidence.
+The model also needs `fields_read`. The public consistency theorems
+still use the structural guard.
+
+The [regressions](tests/Mutual/ModelNestedGuardTests.v) cover nested lists,
+unit thunks and the unique solution for leftmost depth. A callback test
+checks that the head authorizes a recursive proof call and that both
+the tail and the accumulator fail the scan.
 
 **The environment model.** A model of an environment is a record of fields
 over a `genv`, in `ModelGlobal.v`: `genv_fields Sp Σ g` (27 fields: the

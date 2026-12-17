@@ -815,6 +815,94 @@ Proof.
     exact (transpS (InT X') (happ p o h) (hit p hp)).
 Qed.
 
+(** A nested call can leave a container through an X-field, possibly
+    after inspecting any finite number of Y-fields. For a list these
+    are head and tail respectively. The callback result is neither.
+    This description mentions only a single constructor at a time,
+    independently of the encoding of paths in [V]. *)
+Definition nested_visit (j y o : ZFSet) : SProp :=
+  forall P : ZFSet -> ZFSet -> SProp,
+    (forall i z a, a ∈ BX i z -> gX i z a ≡ o -> P i z) ->
+    (forall i z b, b ∈ BY i z ->
+       P (pfst (gY i z b)) (psnd (gY i z b)) -> P i z) ->
+    P j y.
+
+Lemma visit_field j y a : a ∈ BX j y -> nested_visit j y (gX j y a).
+Proof. intros ha P here _. exact (here j y a ha (eqS_refl _)). Qed.
+
+Lemma visit_deeper j y b o :
+  b ∈ BY j y -> nested_visit (pfst (gY j y b)) (psnd (gY j y b)) o ->
+  nested_visit j y o.
+Proof. intros hb h P here step. exact (step j y b hb (h P here step)). Qed.
+
+(** Every such path has a slot in the canonical support. This direction
+    uses the typing of the starting container to justify every intermediate
+    projection, including the index of the next container. *)
+Lemma visit_graph X (hX : TSp n X) j y o :
+  Lp n (Θ X) j y -> nested_visit j y o ->
+  exS ZFSet (fun p => ⟨ p ; o ⟩ ∈ V ⟨ j ; y ⟩).
+Proof.
+  intros hy path. revert hy.
+  apply (path (fun i z => Lp n (Θ X) i z ->
+    exS ZFSet (fun p => ⟨ p ; o ⟩ ∈ V ⟨ i ; z ⟩))).
+  - intros i z a ha ea hz.
+    assert (hl : Lall ⟨ i ; z ⟩) by (exists X; split; [exact hX|now apply Lpc_pair]).
+    exists ⟨ ∅ ; a ⟩. apply (transpS (fun v => _ ∈ v) (sym (V_pair i z hl))).
+    apply in_Hjy. left. exists a. split; [exact ha|exact (fequal _ (sym ea))].
+  - intros i z b hb ih hz.
+    assert (hl : Lall ⟨ i ; z ⟩) by (exists X; split; [exact hX|now apply Lpc_pair]).
+    destruct (Lp_inv n (Θ X) i z hz) as [Y [hY [incl hu]]].
+    destruct (hacc X Y hX hY i z hu) as [_ [_ [_ [hcs _]]]].
+    destruct (InT_eta Y _ (hcs b hb)) as [eta hc].
+    destruct (ih (incl _ _ hc)) as [p hp].
+    exists ⟨ oneS ; ⟨ b ; p ⟩ ⟩.
+    apply (transpS (fun v => _ ∈ v) (sym (V_pair i z hl))).
+    apply in_Hjy. right. exists b. split; [exact hb|].
+    exists ⟨ p ; o ⟩. split.
+    + exact (transpS (fun t => _ ∈ V t) (sym eta) hp).
+    + exact (fequal2 setMkPair (fequal (setMkPair oneS) (fequal (setMkPair b) (sym (pfst_pair p o))))
+              (sym (psnd_pair p o))).
+Qed.
+
+(** Conversely the canonical support contains only reachable fields. *)
+Lemma graph_visit X (hX : TSp n X) j y :
+  Lp n (Θ X) j y -> forall r, r ∈ V ⟨ j ; y ⟩ -> nested_visit j y (psnd r).
+Proof.
+  revert j y. refine (Lp_ind n (Θ X) (fun j y => forall r, r ∈ V ⟨ j ; y ⟩ -> nested_visit j y (psnd r)) _).
+  intros Y hY ih i z hz r hr.
+  assert (hl : Lall ⟨ i ; z ⟩).
+  { exists X. split; [exact hX|]. apply Lpc_pair.
+    apply (Lp_closed n (Θ X) Y hY); [|exact hz].
+    intros j y hy. exact (fstS (ih j y hy)). }
+  apply (transpS (fun v => r ∈ v) (V_pair i z hl)) in hr.
+  apply in_Hjy in hr. destruct hr as [[a [ha e]]|[b [hb [q [hq e]]]]].
+  - exact (transpS (nested_visit i z) (sym (psnd_eq _ _ _ e)) (visit_field i z a ha)).
+  - destruct (hacc X Y hX hY i z hz) as [_ [_ [_ [hcs _]]]].
+    destruct (InT_eta Y _ (hcs b hb)) as [eta hc].
+    refine (transpS (nested_visit i z) (sym (psnd_eq _ _ _ e)) _).
+    apply (visit_deeper i z b _ hb).
+    exact (sndS (ih _ _ hc) q (transpS (fun t => q ∈ V t) eta hq)).
+Qed.
+
+Theorem visit_support X (hX : TSp n X) j y (hy : y ∈ Nest X j) o :
+  nested_visit j y o ↔ exS ZFSet (fun p => p ∈ Bmu j y ∧ gmu j y p ≡ o).
+Proof.
+  apply (in_mu n (Θ X) j y (inner_maps X hX)) in hy.
+  destruct (V_inv X hX j y hy) as [pair [uniq _]].
+  assert (value : forall p z, ⟨ p ; z ⟩ ∈ V ⟨ j ; y ⟩ -> gmu j y p ≡ z).
+  { intros p z h. apply app_unique; [exact h|]. intros z' h'. exact (uniq _ _ _ h' h). }
+  split.
+  - intros path. destruct (visit_graph X hX j y o hy path) as [p hp].
+    exists p. split; [|exact (value p o hp)].
+    apply in_repl. exists ⟨ p ; o ⟩. split; [exact hp|exact (sym (pfst_pair p o))].
+  - intros [p [hp e]]. apply in_repl in hp. destruct hp as [r [hr ep]].
+    destruct (pair r hr) as [a [z [er _]]].
+    pose proof (trans ep (pfst_eq _ _ _ er)) as ea.
+    pose proof (value a z (transpS (fun q => q ∈ _) er hr)) as ez.
+    refine (transpS (nested_visit j y) _ (graph_visit X hX j y hy r hr)).
+    exact (trans (psnd_eq _ _ _ er) (trans (sym ez) (trans (fequal (gmu j y) (sym ea)) e))).
+Qed.
+
 (** Hence the nested operator is itself accessible: [μ X. μ Y. Θ X Y] is
     small. *)
 Corollary nested_small : TSp n (mu n Nest).
