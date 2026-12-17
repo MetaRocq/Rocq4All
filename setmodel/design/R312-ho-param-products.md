@@ -66,3 +66,30 @@ valuation-invariance companions at the abstract instance, `TSF_small`,
 `FAF_small`; the internal `GenF` hypotheses `hfs` (one more `= None`
 premise) and `hPs` (stated on `pdomF`).  ModelContAuto.v: `skipK`,
 `pdomsb`, `hfsK`, `famc_hPs`.  No public statement changes.
+
+## Outcome (run 312)
+
+- T2 (3582d40b2): `qviewF`, `pdomF` and the new `GenF` cases in
+  Mutual/ModelContainerFam.v (`FTF_acc`, `FTF_eq_f`, `FTF_in`/`FTF_out`,
+  `FTF_IR`, `TSF_small`, `FAF_small`, `AU_small`, `ΦF_maps`); in
+  Mutual/ModelContAuto.v `skipK`, `pdomsb` (now over `pdomF`), `hfsK`,
+  `famc_hPs`.  The internal hypotheses `hfs` (extra `qviewF = None`
+  premise) and `hPs` (stated on `pdomF`) stay discharged by the gate
+  check `pdomsb`/`fields_smallgb`.  tests/Mutual/ModelFamTests.v: `al_hPs`
+  restated on `pdomF` (internal test hypothesis, not a public statement).
+- T3: no code change.  The use side (`nested_okcb`, lambda key
+  `fun _ => Tree`) already handled registered family containers;
+  `env_model_wf_nestedc` and `env_model_wf_nestedc_guard` build unchanged.
+- `direct_okb pftree_Σ = true`; registered list is
+  `[pfbox; nested_mutual; nmc_list]`; `pftree_Σ_model` via `direct_model`
+  under `wf_ext` only.  `mrtree_Σ` facts unchanged (still rejected).
+- `make tests` rc 0; `long-test-envmodel` (OCAMLRUNPARAM=o=120) rc 0,
+  125.76 s vs 126.34 s base.
+- Compile times (s, base → after): ModelContainerFam 7.91/7.79 →
+  7.96/8.10; ModelContAuto 5.36/5.47 → 6.22/5.53/6.37/5.47 (noisy;
+  best +2 %, median about +8 %).
+- Print Assumptions (design/r312/PA.out.txt): the r310 blocks are
+  byte-identical; `pftree_Σ_direct_gate`, `pftree_Σ_model` add no axiom.
+- Not covered: product domains mentioning parameters or earlier fields,
+  more than one product layer, and the beta-redex field of `mrtree_Σ`
+  (E2, not started).

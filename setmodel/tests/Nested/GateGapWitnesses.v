@@ -2,6 +2,8 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst.
+From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuardSpecification PCUICPositivityDefault.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import SetTheory ConsistencySpec NestedMutualSyntaxTests NestedMvpCompileTests
   NestedMvpTarget NestedMvpInfer ModelNestedEnv ModelNestedEnvTests NestedDirectConsistency SupportedDec.
 
@@ -27,7 +29,12 @@ From MetaRocq.SetModel Require Import SetTheory ConsistencySpec NestedMutualSynt
       [mrbox (P : Type0) : Type0 := mrx (n m : nat) (p : (fun _ _ : nat => P) n m)],
       [Tree := leaf | node (b : mrbox Tree)].
 
-    The Rocq kernel accepts both (module [Native]). *)
+    The Rocq kernel accepts both (module [Native]).
+
+    Run 312: [pfbox] is now registered (the [qviewF] field view of the
+    generic family container), so [pftree_Σ] is accepted by the direct
+    gate and has a model ([pftree_Σ_model]); the facts above about it are
+    flipped accordingly.  [mrtree_Σ] is unchanged. *)
 
 #[local] Existing Instance NestedMvpInfer.mvp_orc_none.
 
@@ -65,13 +72,13 @@ Proof. vm_compute. reflexivity. Qed.
 Example pftree_Σ_closed_mode : T.E.mvp_nested_okb pfbox_env nm_source pftree_block = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Example pftree_Σ_direct_gate : D.direct_okb pftree_Σ = false.
+Example pftree_Σ_direct_gate : D.direct_okb pftree_Σ = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Example pftree_Σ_cont : D.cont_okbA (D.valtC pftree_Σ.(universes).2) (Some pftree_Σ.(universes).2) pftree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Example pftree_Σ_nested_env : D.nested_env_okcb pftree_Σ.(universes).2 pftree_Σ.(declarations) = false.
+Example pftree_Σ_nested_env : D.nested_env_okcb pftree_Σ.(universes).2 pftree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Example pftree_Σ_rest : D.nested_env_okcb pftree_Σ.(universes).2 pfbox_env = true.
@@ -80,13 +87,29 @@ Proof. vm_compute. reflexivity. Qed.
 Example pftree_Σ_head :
   (supported_declb nm_source pftree_block, sprop_elim_proofsb pftree_block,
    plain_positivityb nm_source pftree_block, D.nested_okcb pftree_Σ.(universes).2 pfbox_env nm_source pftree_block)
-  = (true, true, false, false).
+  = (true, true, false, true).
 Proof. vm_compute. reflexivity. Qed.
 
 Example pftree_Σ_registered :
   map D.ce_kn (D.cs_ofA (D.valtC pftree_Σ.(universes).2) (Some pftree_Σ.(universes).2) pfbox_env)
-  = [nm_target; nmc_list_name].
+  = [pfbox_name; nm_target; nmc_list_name].
 Proof. vm_compute. reflexivity. Qed.
+
+Example pftree_Σ_axiom_free : axiom_free pftree_Σ.
+Proof. repeat constructor. Qed.
+
+Example pftree_Σ_retro : pftree_Σ.(retroknowledge) = Retroknowledge.empty.
+Proof. reflexivity. Qed.
+
+(** Run 312: [pfbox] is registered (field view [qviewF] of the generic
+    family container), so the direct gate accepts [pftree_Σ] and
+    [env_model] follows from [direct_model] under [wf_ext] alone. *)
+Lemma pftree_Σ_model {cf : checker_flags} univs :
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker (pftree_Σ, univs) ->
+  D.env_model pftree_Σ.
+Proof.
+  intros h. exact (D.direct_model (pftree_Σ, univs) pftree_Σ_retro h pftree_Σ_axiom_free pftree_Σ_direct_gate).
+Qed.
 
 Definition mrtree_Σ : global_env :=
   {| universes := ContextSet.empty;
