@@ -63,3 +63,34 @@ induction on `Ds` from the old one-layer proof: `qviewF_inv`, `FTF_acc`,
 `FTF_in`, `FTF_out`, `FTF_IR`, `TSF_small`, `FAF_small` and the uses of
 `pdomF`, which becomes the list of all domains (hypothesis `hPs` and the
 check `pdomsb` quantify over its members).  Public statements are unchanged.
+
+## Outcome (T4)
+
+Commits: 7bc4400c5 (T1 note), 3d4270dae (T2: recursive `qviewF` with
+`QTF/QAF/QBF/QgF`, `pdomF` returning the list of domains, `pdomsb` /
+`famc_hPs` / `al_hPs` over its members, and the witnesses).  T3 did not need a
+separate commit: registration is generic, so the use side and
+`env_model_wf_nestedc` go through unchanged.
+
+1. `direct_okb pp2tree_Σ = true` (`vm_compute`), `pp2tree_Σ_model` via
+   `direct_model`; three layers: `pp3tree_Σ` (`nat -> nat -> nat -> A`) is
+   accepted, with `pp3tree_Σ_model`.  `pqtree_Σ` (`forall n m, P m`, P family
+   parameter) is accepted.  Unsupported old-gate shapes are witnessed with old
+   gate true / direct false, and each has a `Native` declaration:
+   `dptree_Σ` ((iii) `forall (n:nat) (v : vec nat n), A`), `pb1tree_Σ` and
+   `pb2tree_Σ` (domain is an earlier type parameter `B`: `B -> A`,
+   `B -> nat -> A`).
+2. `make -j8` rc 0, `make -f Makefile.rocq -q real-all` rc 0, `make -j8 tests`
+   rc 0.  With `OCAMLRUNPARAM=o=120`, `make -W tests-long/TypingAcceptanceDefs.v
+   long-test-envmodel` takes 125.85 s before and 126.22 s after (+0.3 %),
+   rc 0 both times.
+3. No public statement changes.  The internal hypothesis `hPs` now ranges
+   over `In A (pdomF ..)` and is discharged by `pdomsb` inside the gate.
+4. `design/r315/PA.out.txt`: 16 Print Assumptions blocks (r313's 13 plus
+   `pp2tree_Σ_direct_gate`, `pp2tree_Σ_model`, `pp3tree_Σ_model`).  Axiom
+   names: 61 in both r313 and r315, none new (only the primitive
+   Int63/Float/String axioms).
+5. Interleaved per-file compile times, 3 runs each, base / after (s):
+   `ModelContainerFam.v` 8.01/8.03, 7.97/8.12, 7.99/8.14, mean 7.99 / 8.09
+   (+1.3 %); `ModelContAuto.v` 5.46/5.54, 5.43/5.49, 5.49/5.49, mean 5.46 / 5.51
+   (+0.9 %).

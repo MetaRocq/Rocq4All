@@ -1,0 +1,23 @@
+From MetaRocq.SetModel Require Import SetTheory NestedDirectConsistency NestedGuardDirect GateImplicationCounterexample GateGapWitnesses.
+Module X (Z : IZFU) (C : ChoiceOp Z).
+Module D := NestedDirectConsistency.NestedDirectConsistencyCore Z C.
+Module GD := NestedGuardDirect.NestedGuardDirectCore Z C.
+Module K := GateImplicationCounterexample.GateImplicationCounterexample Z C.
+Module W := GateGapWitnesses.GateGapWitnesses Z C.
+Print Assumptions D.direct_model.
+Print Assumptions D.direct_consistency_gen.
+Print Assumptions D.direct_empty_inductive.
+Print Assumptions D.env_model_wf_nestedc.
+Print Assumptions GD.env_model_wf_nestedc_guard.
+Print Assumptions K.wtree_Σ_direct_gate.
+Print Assumptions K.uwtree_Σ_direct_gate.
+Print Assumptions K.wtree_Σ_model.
+Print Assumptions K.wtree_Σ_gap.
+Print Assumptions W.pftree_Σ_direct_gate.
+Print Assumptions W.pftree_Σ_model.
+Print Assumptions W.mrtree_Σ_direct_gate.
+Print Assumptions W.mrtree_Σ_model.
+Print Assumptions W.pp2tree_Σ_direct_gate.
+Print Assumptions W.pp2tree_Σ_model.
+Print Assumptions W.pp3tree_Σ_model.
+End X.
