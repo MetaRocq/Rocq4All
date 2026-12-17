@@ -394,7 +394,13 @@ environment; see `design/R289-registration.md` and, for the check time,
 condition is the direct nested check instead of `mvp_env_okb`. The check is
 `direct_okb Σ = cont_okbA (valtC φ) (Some φ) decls && nested_env_okcb φ decls`
 (φ = `Σ.(universes).2`), the two booleans `env_chk` computes
-(`direct_okb_of_chk`). The model is `env_model_wf_nestedc` (accessibility, no
+(`direct_okb_of_chk`). The first one follows from typing
+(`cont_okbA_wf : wf Σ -> cont_okbA .. = true`, hence `direct_okb_of_shape`
+and the variants `direct_consistency_shape`, `direct_empty_inductive_shape`
+that ask only `nested_env_okcb`, in
+[`Mutual/Instance/ContFreshTyped.v`](theories/Mutual/Instance/ContFreshTyped.v),
+using `typed_names_ok` of
+[`Mutual/TypedNames.v`](theories/Mutual/TypedNames.v)). The model is `env_model_wf_nestedc` (accessibility, no
 nested-to-mutual encoding), and the consequences come from `sound_in`
 (`model_sound_rec`). No Nested file is loaded.
 - [`Mutual/Instance/NestedDirectConsistency.v`](theories/Mutual/Instance/NestedDirectConsistency.v),

@@ -17388,3 +17388,53 @@ premise or a check; no conclusion changes.
   the registration checks themselves.
 - `sprop_elim_proofs` / `sprop_elim_proofsb` remain as definitions (used by
   the lemmas above and by tests).
+
+### `cont_okbA` derived from typing (item E3 of design/R311)
+
+Changed definition (a decidable conjunct added inside the direct gate):
+
+- `valtC φ` (setmodel/theories/Mutual/Instance/ModelNestedShapeC.v), the
+  second registration route of the direct gate.
+  Old: `fun rest cs kn md p1 nq s0 => valtbP (Some φ) (fun _ => clos_der φ s0) (bf_of rest) (fun c => cst_find c rest) rest rest cs kn md p1 nq s0`.
+  New: `if valtbP .. (same call) then forallb (wfm (fun c => negb (kn == c)) p1) (ce_doms (mkCE kn md p1 nq s0)) else false`.
+  The added check is the one `reg_okb` already has on the first route. It
+  makes `valtC` smaller, so `cs_ofA (valtC φ)`, `cont_okbA (valtC φ)`,
+  `nested_okcb`, `nested_env_okcb`, `env_chk`, `direct_okb` can change value
+  on an environment where an entry registered only through `valtC` has a
+  domain that fails `wfm` (for instance one containing a `tCoFix`, or
+  mentioning the block's own name). Consumers: every theorem with a
+  `direct_okb` or `nested_env_okcb` premise (NestedDirectConsistency.v,
+  ConsistencyDirect.v, NestedGuardDirect.v, NestedListGuardDirect.v,
+  GateImplication.v). No existing test changed verdict (tests build, 0
+  errors). Only the proof of `nested_shape_autoc` was adapted; no statement
+  of an existing theorem changed.
+
+New files and statements (no existing statement changed):
+
+- setmodel/theories/Mutual/TypedNames.v: `names_ok Q t` (every global name
+  that `wfm` would test satisfies `Q`), `names_ok_impl`, `names_ok_lift`,
+  `names_ok_subst_rels`, `declb Σ c := isSome (lookup_env Σ c)`,
+  `typecheck_names_ok` (an `env_prop`),
+  `typed_names_ok Σ Γ t T : wf Σ.1 -> Σ ;;; Γ |- t : T -> names_ok (declb Σ.1) t`,
+  `wf_local_names_ok`.
+- setmodel/theories/Mutual/Instance/ContFreshTyped.v (functor over `IZFU`,
+  `ChoiceOp`): `wfm_names P Q k t : wfm P k t -> names_ok Q t -> wfm Q k t`,
+  `alt_wfm`, `valtC_wfm`, `noalt_wfm`, `cs_ofA_fresh`, `cont_okbA_typed`,
+  `cont_okbA_wf Σ : wf Σ -> cont_okbA (valtC Σ.(universes).2) (Some Σ.(universes).2) Σ.(declarations) = true`,
+  `direct_okb_wf Σ : wf Σ -> direct_okb Σ = nested_env_okcb Σ.(universes).2 Σ.(declarations)`,
+  `direct_okb_of_shape`, and `direct_consistency_shape`,
+  `direct_empty_inductive_shape`: the statements of `direct_consistency_gen`
+  and `direct_empty_inductive` with the premise
+  `nested_env_okcb Σ.1.(universes).2 Σ.1.(declarations) = true` in place of
+  `direct_okb Σ.1 = true` (a weaker premise, since `wf_ext` is already
+  there).
+- setmodel/theories/GateImplication.v: `Module F := ContFreshTyped Z C` and
+  `Module D := F.D` (was a separate instance of
+  `NestedDirectConsistencyCore Z C`; same contents);
+  `mvp_env_okb_direct_okb_wf Σ : wf Σ -> E.mvp_env_okb Σ.(declarations) = true -> nested_reg_ok Σ.(universes).2 Σ.(declarations) -> D.direct_okb Σ = true`.
+  `mvp_env_okb_direct_okb` keeps its three premises (its test consumer has
+  no `wf` proof of the quoted environment).
+
+Not done: the existing direct-route theorems (ConsistencyDirect.v,
+NestedGuardDirect.v, NestedListGuardDirect.v) keep `direct_okb` as their
+premise; only the two `_shape` variants above were added.

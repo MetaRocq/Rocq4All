@@ -32,7 +32,12 @@ of the plain gate and the removal of `sprop_elim_proofsb` from the direct gate
 
 - `mvp_env_okb`: the old gate.
 - `cont_okbA`: every later name is fresh against the containers registered by
-  `cs_ofA (valtC φ)`. The old gate never checks this.
+  `cs_ofA (valtC φ)`. The old gate never checks this. It is not independent
+  of typing: `F.cont_okbA_wf` (Mutual/Instance/ContFreshTyped.v) derives it
+  from `wf Σ`, and `mvp_env_okb_direct_okb_wf` is the theorem above with
+  `wf Σ` in place of this hypothesis. For that proof `valtC` got one more
+  decidable conjunct (the `wfm` check of the entry's domains against its own
+  name, the one `reg_okb` already had).
 - `nested_reg_ok`: on each inductive block that fails `plain_blockb` and is accepted
   by a nested disjunct of the old gate (closed mode `mvp_nested_okb` or capture mode
   `mvp_nested_cap_okb`), the direct registration check `nested_okcb` holds at the

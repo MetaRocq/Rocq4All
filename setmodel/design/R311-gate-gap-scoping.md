@@ -78,6 +78,13 @@ probes were run with φ empty unless stated otherwise.
 3. **E3 (Q4, size S, optional):** add the `wfm` domain check that
    `reg_okb` already has to `valtbP`.  Then `cont_okbA` would follow from
    fresh names plus scoping.
+   DONE (after run 317): the check was added in `valtC` (the instance of
+   `valtbP` used by the direct gate, Mutual/Instance/ModelNestedShapeC.v),
+   and `cont_okbA_wf : wf Σ -> cont_okbA (valtC φ) (Some φ) decls = true`
+   is proved in Mutual/Instance/ContFreshTyped.v from fresh names and
+   `typed_names_ok` (Mutual/TypedNames.v: a well-typed term mentions only
+   declared names).  Corollary `mvp_env_okb_direct_okb_wf` in
+   GateImplication.v.
 
 ## Smallest extra hypothesis (stated, not proved)
 

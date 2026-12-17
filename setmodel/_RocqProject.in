@@ -111,6 +111,7 @@ theories/Mutual/ModelWalk.v
 theories/Mutual/ModelIota.v
 theories/Mutual/ModelNestedAuto.v
 theories/Mutual/ModelContKind.v
+theories/Mutual/TypedNames.v
 theories/Mutual/ModelContRedex.v
 theories/Mutual/ModelParamAcc.v
 theories/Mutual/ModelCaseAcc.v
@@ -152,6 +153,7 @@ theories/Mutual/ModelGenericBlocks.v
 theories/Mutual/ModelGenvRename.v
 theories/Consistency.v
 theories/ConsistencyDirect.v
+theories/Mutual/Instance/ContFreshTyped.v
 theories/GateImplication.v
 theories/Mutual/Instance/SupportedDec.v
 theories/Mutual/Instance/ModelNestedShape.v

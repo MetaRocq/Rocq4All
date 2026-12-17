@@ -4,7 +4,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst.
 From MetaRocq.SetModel Require Import SetTheory SupportedDec NestedMvpTarget NestedMvpInfer.
-From MetaRocq.SetModel Require ModelNestedEnv NestedDirectConsistency.
+From MetaRocq.PCUIC Require PCUICTyping PCUICGuard.
+From MetaRocq.SetModel Require ModelNestedEnv NestedDirectConsistency ContFreshTyped.
 
 (** * The old gate and the direct gate (run 309)
 
@@ -47,7 +48,8 @@ Qed.
 
 Module GateImplication (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module E := ModelNestedEnv.ModelNestedEnv Z C.
-Module D := NestedDirectConsistency.NestedDirectConsistencyCore Z C.
+Module F := ContFreshTyped.ContFreshTyped Z C.
+Module D := F.D.
 
 #[local] Existing Instance NestedMvpInfer.mvp_orc_none.
 #[local] Existing Instance NestedMvpInfer.mvp_up_none_sound.
@@ -187,6 +189,19 @@ Theorem mvp_env_okb_direct_okb (Σ : global_env) :
 Proof.
   move=> hold hcont hreg. exact (mvp_env_okb_direct_okb_restricted Σ hold hcont
     (nested_reg_ok_nested_gap_ok _ _ hold hreg)).
+Qed.
+
+(** Item E3 of R311: in a well-formed environment the registration check
+    [cont_okbA] holds ([ContFreshTyped.cont_okbA_wf]), so the implication
+    needs it no more. *)
+Theorem mvp_env_okb_direct_okb_wf {cf : checker_flags} {pc : PositivityCriterion}
+    {gc : PCUICGuard.GuardChecker} (Σ : global_env) :
+  PCUICTyping.wf Σ ->
+  E.mvp_env_okb Σ.(declarations) = true ->
+  nested_reg_ok Σ.(universes).2 Σ.(declarations) ->
+  D.direct_okb Σ = true.
+Proof.
+  move=> wfΣ hold hreg. exact (mvp_env_okb_direct_okb Σ hold (F.cont_okbA_wf Σ wfΣ) hreg).
 Qed.
 
 (** The new hypothesis is weaker than the old one: on a block that fails
