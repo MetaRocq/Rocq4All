@@ -1364,4 +1364,104 @@ Proof.
   - exact (trans e1 (trans k2 (sym e2))).
 Qed.
 
+
+(** ** Node inversion (run 304, group F1)
+
+    A value of a plain block inductive is a constructor value with the
+    right number of fields ([node_inv]); its branch values are the
+    reversed fields ([node_branch]); its tag is the constructor index
+    ([ctor_val_guard]). *)
+Lemma enc_inj_all l l' : enc l ≡ enc l' -> l ≡ l'.
+Proof.
+  induction l as [|a l IH] in l' |- *; destruct l' as [|a' l']; cbn; intros e.
+  - reflexivity.
+  - destruct (pair_not_empty _ _ (sym e)).
+  - destruct (pair_not_empty _ _ e).
+  - destruct (pair_inj _ _ _ _ e) as [e1 e2]. exact (fequal2 (@cons ZFSet) e1 (IH _ e2)).
+Qed.
+
+Lemma ctor_val_inj_all idecl k k' bs bs' :
+  Sort.is_propositional idecl.(ind_sort) = false ->
+  ctor_val idecl k bs ≡ ctor_val idecl k' bs' -> k = k' /\ Box (bs ≡ bs').
+Proof.
+  intros hp e. split; [exact (ctor_val_tag idecl k k' bs bs' hp e)|]. constructor.
+  unfold ctor_val in e. rw hp in e. exact (enc_inj_all _ _ (sndS (pair_inj _ _ _ _ e))).
+Qed.
+
+Lemma node_inv {cf : checker_flags} Σ pre rest kn mdecl
+    (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
+    (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
+    (hpar : forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w
+              (gV (block_base (genv_of rest) kn mdecl) kn mdecl R') w (ptel mdecl))
+    (G : valuation -> Prop) (hGc : gclosed G) (hmG : ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl G)
+    ind idecl u v args x :
+  Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
+  ~ In kn (map fst pre) ->
+  ind.(inductive_mind) = kn -> block_noocc kn mdecl = false ->
+  nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  G (PCUICUnivSubstitutionConv.subst_instance_valuation u v) ->
+  x ∈ (genv_of Σ.(declarations)).(g_ind) ind u v args ->
+  exS nat (fun k => exS (list ZFSet) (fun bs => x ≡ ctor_val idecl k bs ∧
+    match nth_error idecl.(ind_ctors) k with
+    | Some cdecl => #|bs| ≡ context_assumptions cdecl.(cstr_args) | None => FalseS end)).
+Proof.
+  intros hd hpre hkn hb hi hG hx.
+  rw (genv_of_ind_block Σ pre rest kn mdecl ind u v args hd hpre hkn hb) in hx.
+  set w := PCUICUnivSubstitutionConv.subst_instance_valuation u v in hx hG |- *.
+  set g0 := block_base (genv_of rest) kn mdecl in hx hg0 hpar hmG |- *.
+  pose (P' := fun j (a : list ZFSet) y => j ≡ ind.(inductive_ind) ->
+    exS nat (fun k => exS (list ZFSet) (fun bs => y ≡ ctor_val idecl k bs ∧
+    match nth_error idecl.(ind_ctors) k with
+    | Some cdecl => #|bs| ≡ context_assumptions cdecl.(cstr_args) | None => FalseS end))).
+  have hx' := fstS (ZFincomp _ _ _) hx.
+  refine (block_lfp_ind_on g0 kn mdecl hg0 hnpars hpar G hGc hmG w P' hG _ _ _ _ (sndS hx') (eqS_refl _)).
+  clear x hx hx'. intros j a x hΨ ej.
+  have hΨ' := transpS (fun j => blockΨ g0 kn mdecl _ w j a x) ej hΨ.
+  clear hΨ. unfold blockΨ in hΨ'. rw hi in hΨ'. destruct hΨ' as [_ [_ [hsem _]]].
+  unfold ind_sem_v in hsem. destruct (sndS (fstS (ZFincomp _ _ _) hsem)) as [k [bs [hxv hf]]].
+  exists k, bs. refine (mkAndS hxv _). unfold ctor_fits in hf.
+  destruct (nth_error idecl.(ind_ctors) k); [exact (fstS hf)|exact hf].
+Qed.
+
+Lemma genv_of_branch_app pre rest i k u v pv cv :
+  ~ In i.(inductive_mind) (map fst pre) ->
+  (genv_of (pre ++ rest)).(g_branch) i k u v pv cv = (genv_of rest).(g_branch) i k u v pv cv.
+Proof.
+  induction pre as [|[kn []] pre IH]; intros hn; [reflexivity| |].
+  - change (((kn, ConstantDecl c) :: pre) ++ rest) with ((kn, ConstantDecl c) :: (pre ++ rest)).
+    cbn [genv_of g_branch]. apply IH. intros h; apply hn; now right.
+  - change (((kn, InductiveDecl m) :: pre) ++ rest) with ((kn, InductiveDecl m) :: (pre ++ rest)).
+    cbn [genv_of g_branch]. unfold branch_of. destruct (eqb_spec i.(inductive_mind) kn) as [e|ne].
+    + exfalso; apply hn; left; now symmetry.
+    + apply IH. intros h; apply hn; now right.
+Qed.
+
+Lemma node_branch Σ pre rest kn mdecl ind idecl k cdecl u v pv x bs i :
+  Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest ->
+  ~ In kn (map fst pre) -> ind.(inductive_mind) = kn ->
+  nth_error mdecl.(ind_bodies) ind.(inductive_ind) = Some idecl ->
+  Sort.is_propositional idecl.(ind_sort) = false ->
+  nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true ->
+  x ≡ ctor_val idecl k bs -> #|bs| ≡ context_assumptions cdecl.(cstr_args) ->
+  nth i ((genv_of Σ.(declarations)).(g_branch) ind k u v pv x) ∅ ≡ nth i (List.rev bs) ∅.
+Proof.
+  intros hd hpre hkn hi hp hk hnl hx hl.
+  rw hd genv_of_branch_app; [rw hkn; exact hpre|].
+  cbn [genv_of g_branch]. unfold branch_of. rw hkn eqb_refl hi.
+  have ha : forallb io_ass cdecl.(cstr_args) = true by exact hnl.
+  rw (ctx_ass_len _ ha) in hl.
+  destruct (Nat.eq_dec #|bs| #|cdecl.(cstr_args)|) as [e|ne].
+  2:{ have h : (if Nat.eqb #|bs| #|cdecl.(cstr_args)| then TrueS else FalseS) :=
+        transpS (fun z => if Nat.eqb #|bs| z then TrueS else FalseS) hl ltac:(cbv beta; rw Nat.eqb_refl; constructor).
+      apply Nat.eqb_neq in ne. rw ne in h. destruct h. }
+  refine (transpS (fun z => nth i (branch_sem _ mdecl idecl k u v pv z) ∅ ≡ _) (sym hx) _).
+  unfold ctor_val. rw hp. exact (branch_sem_ass _ mdecl idecl k cdecl u v pv bs i hp hk ha e).
+Qed.
+
+Lemma ctor_val_guard idecl k bs x :
+  Sort.is_propositional idecl.(ind_sort) = false -> x ≡ ctor_val idecl k bs -> ctor_guard k x.
+Proof.
+  intros hp hx. left. exists (enc bs). unfold ctor_val in hx. rw hp in hx. exact hx.
+Qed.
+
 End NestedListSemCore.
