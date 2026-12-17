@@ -404,4 +404,38 @@ Proof. vm_compute. reflexivity. Qed.
 Example wbtree_Σ_direct_gate : D.direct_okb wbtree_Σ = false.
 Proof. vm_compute. reflexivity. Qed.
 
+(** * Run 317: [GateImplication.mvp_env_okb_direct_okb] on the witnesses. *)
+Module G := GateImplication.GateImplication Z C.
+
+(** Accepted: [pp2tree_Σ] (closed mode); every hypothesis by [vm_compute]. *)
+Example pp2tree_Σ_reg : G.nested_reg_okb pp2tree_Σ.(universes).2 pp2tree_Σ.(declarations) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pp2tree_Σ_direct_via_reg : G.D.direct_okb pp2tree_Σ = true.
+Proof.
+  apply G.mvp_env_okb_direct_okb.
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+  - apply G.nested_reg_okb_spec. vm_compute. reflexivity.
+  - vm_compute. repeat split; intros; (reflexivity || discriminate).
+Qed.
+
+(** Rejected: [pb1tree_Σ].  The old gate and [cont_okbA] hold, the direct
+    gate fails, and so does [nested_reg_ok]: the hypothesis cannot be
+    dropped. *)
+Example pb1tree_Σ_old_gate_G : G.E.mvp_env_okb pb1tree_Σ.(declarations) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pb1tree_Σ_cont : G.D.cont_okbA (G.D.valtC pb1tree_Σ.(universes).2) (Some pb1tree_Σ.(universes).2) pb1tree_Σ.(declarations) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pb1tree_Σ_reg_okb : G.nested_reg_okb pb1tree_Σ.(universes).2 pb1tree_Σ.(declarations) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example pb1tree_Σ_not_reg : ~ G.nested_reg_ok pb1tree_Σ.(universes).2 pb1tree_Σ.(declarations).
+Proof.
+  intros h. pose proof (G.nested_reg_ok_nested_reg_okb _ _ h) as hb.
+  rewrite pb1tree_Σ_reg_okb in hb. discriminate hb.
+Qed.
+
 End GateGapWitnesses.

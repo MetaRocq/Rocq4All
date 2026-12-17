@@ -113,6 +113,15 @@ Corollaries:
 `nested_gap_ok` and, since the `Acc` change of the plain gate, `plain_proofs_ok`. The
 wf/axiom_free hypotheses are not used.
 
+**Final relationship (run 317, `design/R317-implication-with-reg.md`).** The theorem
+`mvp_env_okb_direct_okb` replaces `nested_gap_ok` by the weaker `nested_reg_ok`: on
+blocks accepted only through a nested disjunct of the old gate it asks for
+`nested_okcb` alone; `supported_declb` and `sprop_elim_proofsb` are derived from the
+old gate in both the closed and the capture mode. Under the old gate the two
+hypotheses are equivalent (`nested_gap_ok_nested_reg_ok`, `nested_reg_ok_nested_gap_ok`).
+So: old gate + `cont_okbA` + `nested_reg_ok` + `plain_proofs_ok` implies the direct
+gate, and `nested_reg_ok` cannot be dropped (`pb1tree_Σ`).
+
 - Reused: `plain_blockb`/`plain_declb` (definitional), `sprop_elim_proofsb`, the
   `nested_env_okcb` unfolding.
 - No other existing lemma is needed.

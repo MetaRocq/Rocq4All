@@ -28,7 +28,12 @@ From MetaRocq.SetModel Require ModelNestedEnv NestedDirectConsistency.
       [sprop_elim_proofsb].  The plain disjunct no longer contains this
       test (strict propositions with fields supplied by the result
       indices are plain), while the direct gate still asks it of every
-      block. *)
+      block.
+
+    Run 317: [mvp_env_okb_direct_okb] weakens [nested_gap_ok] to
+    [nested_reg_ok], which only asks for the registration check
+    [nested_okcb] on those blocks; the other two conjuncts follow from the
+    old gate in both modes.  It keeps [cont_okbA] and [plain_proofs_ok]. *)
 
 (** Run 317 (moved from [tests/Nested/GateGapWitnesses.v], run 311): on the
     old nested disjuncts, [mvp_source_shapeb] gives [sprop_elim_proofsb]. *)

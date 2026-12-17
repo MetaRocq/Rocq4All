@@ -1,0 +1,11 @@
+From MetaRocq.SetModel Require Import SetTheory GateImplication GateGapWitnesses.
+Module X (Z : IZFU) (C : ChoiceOp Z).
+Module G := GateImplication.GateImplication Z C.
+Module W := GateGapWitnesses.GateGapWitnesses Z C.
+Print Assumptions G.mvp_env_okb_direct_okb.
+Print Assumptions G.nested_gap_ok_nested_reg_ok.
+Print Assumptions G.nested_reg_ok_nested_gap_ok.
+Print Assumptions G.nested_reg_okb_spec.
+Print Assumptions W.pp2tree_Σ_direct_via_reg.
+Print Assumptions W.pb1tree_Σ_not_reg.
+End X.
