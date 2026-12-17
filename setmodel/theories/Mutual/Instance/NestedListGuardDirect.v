@@ -23,15 +23,10 @@ Import NestedListGuard.
     consistency of environments whose definitions are typed under
     [list_nested_guard] over inductive blocks checked by the direct route.
 
-    What [nested_list_semantics] would need from the generic theory: the
-    solution [ModelNestedFix.fix_sol_nested] with its cover from
-    [ModelNestedListFix.list_cover], whose premises are facts about the
-    interpretation of the tree inductive in the direct model (induction
-    through the list spine [list_induction], the field projection
-    [project], [inside]/[outside]) and the evaluation of the body
-    ([agree]: the interpretation of the matched outer body and of the inner
-    list fixpoint against the fold [list_step]).  None of them is proved
-    here: see [design/R292-guard-connection.md]. *)
+    Run 308: [nested_list_semantics] is proved ([nested_list_semantics_holds],
+    from [nested_list_semantics_nil] and the side conditions [outer_sideb]
+    of [nested_listb]), and the guard theorems at the end of the module no
+    longer take it as a premise: see [design/R308-nested-guard-done.md]. *)
 
 Module NestedListGuardDirectCore (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include NestedListSem.NestedListSemCore Z C.

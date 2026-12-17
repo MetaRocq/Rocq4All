@@ -1,3 +1,13 @@
+**RESUME HERE (run 308, 2026-12-17).** Base 2fb4949ed. **Done: `nested_list_semantics` is PROVED
+(`nested_list_semantics_holds`, theories/Mutual/Instance/NestedListGuardDirect.v) and is no longer a premise of
+`list_nested_solutions`, `env_model_list_nested`, `direct_model_guard`, `direct_consistency_guard_gen`,
+`direct_empty_inductive_guard`, `NestedListGuardDirect.direct_{sprop,prop}_consistency_guard`, nor of the rose test
+(`rose_size_model`, `rose_size_consistency`).** The checker `nested_listb` (theories/Guard/NestedListGuard.v) gained
+`outer_sideb`: empty outer universe instance, no parameters (`pparams = []`, `ind_npars = 0`), one branch per constructor,
+all leaves on the same list type `tInd lst pu' [T]`, and — NOT derivable, ADDED AS A CHECK, needs user sign-off —
+`closedu_instance 0 pu'` on that list type. Full description: design/R308-nested-guard-done.md; PA: design/r308/PA-guard.out.txt;
+verification: design/r308/verify-final.txt. Commits (author tabareau, no trailer): a2835b8c4 T1, b56746c36 T2, 2fd554f3e T3, docs.
+
 **RESUME HERE (run 294, 2026-12-16).** Base 75da96b7b. **Partial: `list_nested_guard` now generates guard obligations on the
 nested class (`nested_obligations`: per inner list fixpoint a nil obligation `⊢ nb : Q` and a cons obligation
 `l':L, a:T, y:Q, xa:P ⊢ cb↓ : Q` with the calls abstracted; theories/Guard/NestedListGuard.v), rose `size_obligations` updated;

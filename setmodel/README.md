@@ -431,9 +431,10 @@ under a second guard above the inductive blocks checked by the direct route.
   `list_nested_solutions` and `env_model_list_nested`, `direct_model_guard`,
   `direct_consistency_guard_gen`, `direct_empty_inductive_guard`; `Module
   NestedListGuardDirect (Z)`: `direct_sprop_consistency_guard`,
-  `direct_prop_consistency_guard`, `direct_empty_inductive_guard`. All under the
-  open premise `nested_list_semantics` (the unique fixpoint solution on the
-  nested class), which is not proved.
+  `direct_prop_consistency_guard`, `direct_empty_inductive_guard`. Since run
+  308 none of them has a semantic premise: `nested_list_semantics` (the unique
+  fixpoint solution on the nested class) is proved,
+  `nested_list_semantics_holds`.
 - `tests/Guard/RoseSizeGuardTests.v`: rose-tree `size` end to end.
 - Run 294: `list_nested_guard` now generates guard obligations on the nested
   class (a nil and a cons obligation per inner fixpoint, `nested_obligations`;
@@ -441,7 +442,12 @@ under a second guard above the inductive blocks checked by the direct route.
   [`Mutual/Instance/NestedListSem.v`](theories/Mutual/Instance/NestedListSem.v):
   the abstraction lemmas `calls_only_interp`, `repl_interp`; Section `ListRec`
   of `Guard/ModelNestedListFix.v`: unique solution of list recursion along the
-  spine (`list_rec_eq`). `nested_list_semantics` is still a premise.
+  spine (`list_rec_eq`).
+- Run 308: `nested_listb` also checks `outer_sideb` (outer match at the empty
+  universe instance, no parameters, one branch per constructor, a single leaf
+  domain `tInd lst pu' [T]` with `closedu_instance 0 pu'`);
+  `nested_list_semantics_holds` closes the nested class. The accepted class and
+  what it does not cover: `design/R308-nested-guard-done.md`.
 See `design/R292-guard-connection.md`, `design/R294-nested-guard-proof.md`.
 
 ## Building and testing
