@@ -1464,4 +1464,233 @@ Proof.
   intros hp hx. left. exists (enc bs). unfold ctor_val in hx. rw hp in hx. exact hx.
 Qed.
 
+
+(** * Local soundness of the outer step (run 304, group F2) *)
+
+Local Notation "⟨ a ; b ⟩" := (L.setMkPair a b) (at level 0).
+
+Lemma app_curn1 g v γ na sT sP T P F a :
+  Sort.is_propositional sP = false -> a ∈ interp g v γ T ->
+  app (curn g v 1 (tProd na sT sP T P) γ F) a ≡ F ⟨ a ; ∅ ⟩.
+Proof. intros hs ha. cbn [curn]. rw hs. exact (app_lam _ _ _ ha). Qed.
+
+Lemma Ysel_nil g v γ ci p brs f x k br :
+  (forall vals : list ZFSet, k < #|vals| -> case_sel x vals ≡ nth k vals ∅) -> nth_error brs k = Some br ->
+  leaves br.(bbody) = [] -> Ysel g v γ ci p brs f x ≡ ∅.
+Proof.
+  intros hx hk hlv. unfold Ysel.
+  refine (trans (hx _ _) _).
+  { first [rw length_mapi | rw mapi_length]. apply nth_error_Some. rw hk. discriminate. }
+  rw (nth_mapi_at _ _ _ _ hk). cbv beta. rw hlv. reflexivity.
+Qed.
+
+Lemma outer_obl_at {cf : checker_flags} (Σ : global_env_ext) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q
+  (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
+  (hcod : brs_codom brs = Some (sQ, Q)) (hcQ : closedn 0 Q)
+  (hobs : forall ob, In ob (nested_obligations [d]) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ) x y
+  (hx : x ∈ interp (genv_of Σ.(declarations)) v γ T) (hy : y ∈ interp (genv_of Σ.(declarations)) v γ Q) :
+  interp (genv_of Σ.(declarations)) v (scons x (ctx_env 1 [y] γ)) (obt ci p brs)
+  ∈ interp (genv_of Σ.(declarations)) v γ P.
+Proof.
+  destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (_ & hcT & hcP & _ & hsP & _).
+  assert (hin : In (mk_fix_obligation [ob_bind sT T; ob_bind sQ Q] (obt ci p brs) P sP)
+                   (nested_obligations [d])).
+  { apply (nested_obligations_outer d na sT sP T P na' s1 s2 A B ci p brs hty hbd).
+    unfold outer_obligation. rw hcod. left. reflexivity. }
+  pose (E := scons x (ctx_env 1 [y] γ)).
+  assert (hs : sat_ass (genv_of Σ.(declarations)) v E [ob_bind sT T; ob_bind sQ Q]).
+  { cbn [sat_ass ob_bind vass decl_body decl_type].
+    split; [split; [constructor|]|].
+    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcQ) hy).
+    - exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcT) hx). }
+  have h := obligation_at Σ (genv_of Σ.(declarations)) Γ Tt _ (hobs _ hin) v γ hv hΓ
+    [x; y] eq_refl E (fun i => match i with 0 => eqS_refl _ | 1 => eqS_refl _ | S (S i) => eqS_refl _ end) hs.
+  cbn [ob_sort ob_term ob_type] in h. rw hsP in h.
+  exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ E γ hcP) h).
+Qed.
+
+Lemma Hout_leafless {cf : checker_flags} (Σ : global_env_ext) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q br k e r s y0
+  (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
+  (hcod : brs_codom brs = Some (sQ, Q)) (hcQ : closedn 0 Q)
+  (hobs : forall ob, In ob (nested_obligations [d]) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
+  (hk : nth_error brs k = Some br) (hg : ctor_guard k (pfst e))
+  (hx : pfst e ∈ interp (genv_of Σ.(declarations)) v γ T)
+  (hl : leaves br.(bbody) = []) (hy0 : y0 ∈ interp (genv_of Σ.(declarations)) v γ Q) :
+  Hout (genv_of Σ.(declarations)) v γ d ci p brs (0, e) r ∈ interp (genv_of Σ.(declarations)) v γ P ∧
+  Hout (genv_of Σ.(declarations)) v γ d ci p brs (0, e) r ≡ Hout (genv_of Σ.(declarations)) v γ d ci p brs (0, e) s.
+Proof.
+  destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (_ & hcT & hcP & _ & hsP & _ & hp & _ & hbr & _).
+  set g := genv_of Σ.(declarations).
+  have hs := fun vals => case_sel_at2 (pfst e) k vals hg.
+  pose (H0 := fun y => interp g v (scons (pfst e) (ctx_env 1 [y] γ)) (obt ci p brs)).
+  have hr : Hout g v γ d ci p brs (0, e) r ≡ H0 ∅ := fequal H0 (Ysel_nil g v γ ci p brs _ _ k br hs hk hl).
+  have hs' : Hout g v γ d ci p brs (0, e) s ≡ H0 ∅ := fequal H0 (Ysel_nil g v γ ci p brs _ _ k br hs hk hl).
+  refine (mkAndS _ (trans hr (sym hs'))).
+  have hb := hbr br (nth_error_In _ _ hk).
+  have agree := fun y => outer_case_agree g v Σ T ci p brs br k (scons (pfst e) (ctx_env 1 [∅] γ))
+    (scons (pfst e) (ctx_env 1 [y] γ)) y hp hk hb hg
+    (fun i => match i with 0 => fun _ => eqS_refl _ | 1 => fun h => ltac:(discriminate h) | S (S i) => fun _ => eqS_refl _ end)
+    (eqS_refl _) (fun u j hin => ltac:(rw hl in hin; destruct hin)).
+  have e0 : H0 ∅ ≡ H0 y0 := trans (sym (agree ∅)) (agree y0).
+  exact (transpS (fun z => z ∈ _) (sym (trans hr e0))
+    (outer_obl_at Σ Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q hd hty hbd hcod hcQ hobs hv hΓ _ _ hx hy0)).
+Qed.
+
+Lemma Hout_leaf {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q br k d' j ls e r s
+  (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
+  (hcod : brs_codom brs = Some (sQ, Q))
+  (hobs : forall ob, In ob (nested_obligations [d]) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
+  (hk : nth_error brs k = Some br) (hg : ctor_guard k (pfst e))
+  (hx : pfst e ∈ interp (genv_of Σ.(declarations)) v γ T)
+  (hl : leaves br.(bbody) = (tFix [d'] 0, j) :: ls)
+  (hlu : forall ci' p' (bn bc : branch term) na' s1 s2 A B,
+     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
+     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
+       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hsp : exS (list ZFSet) (fun l =>
+     (forall f, benv (genv_of Σ.(declarations)) v γ ci p f (pfst e) k br j ≡ spine l) ∧
+     (forall na sL sQ L Q, d'.(dtype) = tProd na sL sQ L Q -> spine l ∈ interp (genv_of Σ.(declarations)) v γ L) ∧
+     all_in (fun a => a ∈ interp (genv_of Σ.(declarations)) v γ T ∧
+       (r (0, ⟨ a ; ∅ ⟩) ∈ interp (genv_of Σ.(declarations)) v γ P ∧ r (0, ⟨ a ; ∅ ⟩) ≡ s (0, ⟨ a ; ∅ ⟩))) l)) :
+  Hout (genv_of Σ.(declarations)) v γ d ci p brs (0, e) r ∈ interp (genv_of Σ.(declarations)) v γ P ∧
+  Hout (genv_of Σ.(declarations)) v γ d ci p brs (0, e) r ≡ Hout (genv_of Σ.(declarations)) v γ d ci p brs (0, e) s.
+Proof.
+  destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (_ & hcT & hcP & _ & hsP & _ & hp & _ & hbr & sQ0 & Q0 & hcod0 & hlo).
+  rw hcod in hcod0. injection hcod0 as <- <-.
+  set g := genv_of Σ.(declarations).
+  have hs := fun vals => case_sel_at2 (pfst e) k vals hg.
+  have hb := hbr br (nth_error_In _ _ hk).
+  have hin : In (tFix [d'] 0, j) (leaves br.(bbody)) by rw hl; left; reflexivity.
+  destruct (branch_okb_leaf _ _ _ _ _ _ _ hb hin) as [hd' _].
+  destruct (inner_okb_shape _ _ _ _ hd') as (na1 & sL & sQ1 & L & Q1 & na2 & s3 & s4 & A' & B' & ci' & p' & bn & bc & hty' & hbd').
+  destruct (leaves_okb_inv _ _ _ _ _ _ _ _ _ (brs_leaves_okb_nth _ _ _ _ _ _ _ _ hlo hk) hl)
+    as (_ & (sQ' & hfc & _) & _).
+  cbn [fix_codom] in hfc. rw hty' in hfc. injection hfc as _ ->.
+  destruct (hlu _ _ _ _ _ _ _ _ _ hbd') as (mdecl & hlk & hu).
+  destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd' hty' hbd') as (hcL & hcQ & _).
+  have hob : forall ob, In ob (inner_obligations T P sT sP (S #|bcontext br|) d') ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ g)) Γ ob :=
+    fun ob h => hobs ob (nested_obligations_inner d na sT sP T P na' s1 s2 A B ci p brs br d' j hty hbd
+                           (nth_error_In _ _ hk) hin ob h).
+  destruct hsp as [l [hj [hL hall]]].
+  pose (H0 := fun y => interp g v (scons (pfst e) (ctx_env 1 [y] γ)) (obt ci p brs)).
+  pose (fr := curn g v 1 d.(dtype) γ (fun e => r (0, e))).
+  pose (fs := curn g v 1 d.(dtype) γ (fun e => s (0, e))).
+  have hY := fun f => Ysel_at g v γ ci p brs f (pfst e) k br (tFix [d'] 0) j ls hs hk hl.
+  assert (hall' : all_in (fun a => a ∈ in_T Σ v (benv g v γ ci p fr (pfst e) k br) T ∧
+     (app (benv g v γ ci p fr (pfst e) k br (S #|bcontext br|)) a
+        ∈ interp g v (benv g v γ ci p fr (pfst e) k br) P ∧
+      app (benv g v γ ci p fr (pfst e) k br (S #|bcontext br|)) a
+        ≡ app (benv g v γ ci p fs (pfst e) k br (S #|bcontext br|)) a)) l).
+  { refine (all_in_impl _ _ l _ hall). intros a [ha [hra hrs]]. rw !benv_slot.
+    assert (ear : app fr a ≡ r (0, ⟨ a ; ∅ ⟩)) by (unfold fr; rw hty; exact (app_curn1 _ _ _ _ _ _ _ _ _ _ hsP ha)).
+    assert (eas : app fs a ≡ s (0, ⟨ a ; ∅ ⟩)) by (unfold fs; rw hty; exact (app_curn1 _ _ _ _ _ _ _ _ _ _ hsP ha)).
+    refine (mkAndS _ (mkAndS _ (trans ear (trans hrs (sym eas))))).
+    - unfold in_T. exact (transpS (fun z => a ∈ z) (interp_closed0 _ _ _ γ _ hcT) ha).
+    - exact (transpS (fun z => z ∈ _) (sym ear) (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcP) hra)). }
+  assert (hlL : spine l ∈ in_L Σ v (benv g v γ ci p fr (pfst e) k br) L).
+  { unfold in_L. exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcL) (hL _ _ _ _ _ hty')). }
+  destruct (lval_local Σ m Tt Γ v γ (benv g v γ ci p fr (pfst e) k br) (benv g v γ ci p fs (pfst e) k br)
+    T P sT sP (S #|bcontext br|) d' hd' na1 sL sQ1 L Q hty' na2 s3 s4 A' B' ci' p' bn bc hbd' mdecl hlk hu hob hv hΓ
+    hcT hcP j l (hj fr) (hj fs) hlL hall') as [hty0 heq].
+  have er : Hout g v γ d ci p brs (0, e) r ≡ H0 (lval g v (benv g v γ ci p fr (pfst e) k br) (S #|bcontext br|) (tFix [d'] 0) j) :=
+    fequal H0 (hY fr).
+  have es : Hout g v γ d ci p brs (0, e) s ≡ H0 (lval g v (benv g v γ ci p fs (pfst e) k br) (S #|bcontext br|) (tFix [d'] 0) j) :=
+    fequal H0 (hY fs).
+  refine (mkAndS _ (trans er (trans (fequal H0 heq) (sym es)))).
+  exact (transpS (fun z => z ∈ _) (sym er)
+    (outer_obl_at Σ Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q hd hty hbd hcod hcQ hobs hv hΓ _ _ hx
+      (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ _ γ hcQ) hty0))).
+Qed.
+
+Lemma brs_codom_leaf brs sQ Q :
+  brs_codom brs = Some (sQ, Q) ->
+  exists br d' j na sL L, In br brs /\ In (tFix [d'] 0, j) (leaves br.(bbody)) /\ d'.(dtype) = tProd na sL sQ L Q.
+Proof.
+  unfold brs_codom. destruct (concat _) as [|[u j] rest] eqn:hc; [discriminate|].
+  intros hcod.
+  have hin : In (u, j) (concat (map (fun br => leaves br.(bbody)) brs)) by rw hc; left; reflexivity.
+  apply in_concat in hin. destruct hin as (l & hl & hul).
+  apply in_map_iff in hl. destruct hl as (br & <- & hbr).
+  destruct (leaves_fix _ _ _ hul) as [d' ->].
+  cbn [fix_codom] in hcod. destruct (dtype d') eqn:ht; try discriminate.
+  injection hcod as -> ->.
+  exists br, d', j. do 3 eexists. split; [exact hbr|split; [exact hul|exact ht]].
+Qed.
+
+Lemma outer_y0 {cf : checker_flags} (Σ : global_env_ext) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q
+  (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
+  (hcod : brs_codom brs = Some (sQ, Q))
+  (hobs : forall ob, In ob (nested_obligations [d]) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (γ0 : nat -> ZFSet) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ0 Γ) :
+  exS ZFSet (fun y0 => y0 ∈ interp (genv_of Σ.(declarations)) v γ Q).
+Proof.
+  destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd)
+    as (_ & _ & _ & _ & _ & _ & _ & _ & hbr & _).
+  destruct (brs_codom_leaf _ _ _ hcod) as (br & d' & j & na1 & sL & L & hbr0 & hin & hty').
+  destruct (branch_okb_leaf _ _ _ _ _ _ _ (hbr br hbr0) hin) as [hd' _].
+  destruct (inner_okb_shape _ _ _ _ hd') as (na2 & sL2 & sQ2 & L2 & Q2 & na3 & s3 & s4 & A' & B' & ci' & p' & bn & bc & hty2 & hbd').
+  rw hty' in hty2. injection hty2 as <- <- <- <- <-.
+  exists (in_base Σ v γ bn).
+  exact (inner_nil_ok Σ Tt Γ v γ T P sT sP _ d' hd' na1 sL sQ L Q hty' na3 s3 s4 A' B' ci' p' bn bc hbd'
+    (fun ob h => hobs ob (nested_obligations_inner d na sT sP T P na' s1 s2 A B ci p brs br d' j hty hbd hbr0 hin ob h))
+    hv γ0 hΓ).
+Qed.
+Lemma Hout_local {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q br k e r s
+  (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
+  (hcod : brs_codom brs = Some (sQ, Q))
+  (hobs : forall ob, In ob (nested_obligations [d]) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
+  (hk : nth_error brs k = Some br) (hg : ctor_guard k (pfst e))
+  (hx : pfst e ∈ interp (genv_of Σ.(declarations)) v γ T)
+  (hlu : forall (d' : def sort term) ci' p' (bn bc : branch term) na' s1 s2 A B,
+     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
+     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
+       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hsp : forall (d' : def sort term) j ls, leaves br.(bbody) = (tFix [d'] 0, j) :: ls -> exS (list ZFSet) (fun l =>
+     (forall f, benv (genv_of Σ.(declarations)) v γ ci p f (pfst e) k br j ≡ spine l) ∧
+     (forall na sL sQ L Q, d'.(dtype) = tProd na sL sQ L Q -> spine l ∈ interp (genv_of Σ.(declarations)) v γ L) ∧
+     all_in (fun a => a ∈ interp (genv_of Σ.(declarations)) v γ T ∧
+       (r (0, ⟨ a ; ∅ ⟩) ∈ interp (genv_of Σ.(declarations)) v γ P ∧ r (0, ⟨ a ; ∅ ⟩) ≡ s (0, ⟨ a ; ∅ ⟩))) l)) :
+  Hout (genv_of Σ.(declarations)) v γ d ci p brs (0, e) r ∈ interp (genv_of Σ.(declarations)) v γ P ∧
+  Hout (genv_of Σ.(declarations)) v γ d ci p brs (0, e) r ≡ Hout (genv_of Σ.(declarations)) v γ d ci p brs (0, e) s.
+Proof.
+  destruct (leaves (bbody br)) as [|[u j] ls] eqn:hl.
+  - destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd) as (_ & _ & _ & _ & _ & _ & _ & _ & _ & sQ0 & Q0 & hcod0 & _).
+    rw hcod in hcod0. injection hcod0 as <- <-.
+    have hcQ : closedn 0 Q.
+    { destruct (brs_codom_leaf _ _ _ hcod) as (br0 & d' & j & na1 & sL & L & hbr0 & hin & hty').
+      destruct (outer_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd) as (_ & _ & _ & _ & _ & _ & _ & _ & hbr & _).
+      destruct (branch_okb_leaf _ _ _ _ _ _ _ (hbr br0 hbr0) hin) as [hd' _].
+      destruct (inner_okb_shape _ _ _ _ hd') as (na2 & sL2 & sQ2 & L2 & Q2 & na3 & s3 & s4 & A' & B' & ci' & p' & bn & bc & hty2 & hbd').
+      destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd' hty2 hbd') as (_ & hcQ & _).
+      rw hty' in hty2. injection hty2 as _ _ _ _ <-. exact hcQ. }
+    destruct (outer_y0 Σ Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q hd hty hbd hcod hobs hv γ hΓ) as [y0 hy0].
+    exact (Hout_leafless Σ Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q br k e r s y0 hd hty hbd hcod hcQ hobs hv hΓ hk hg hx hl hy0).
+  - have hin : In (u, j) (leaves br.(bbody)) by rw hl; left; reflexivity.
+    destruct (leaves_fix _ _ _ hin) as [d' ->].
+    exact (Hout_leaf Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q br k d' j ls e r s hd hty hbd hcod hobs hv hΓ hk hg hx hl (hlu d') (hsp d' j ls eq_refl)).
+Qed.
+
 End NestedListSemCore.
