@@ -30,7 +30,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
 From MetaRocq.PCUIC Require Import PCUICBodyWeakeningEnv PCUICBodyWeakeningWf.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateEnvWalk.
 From MetaRocq.SafeChecker Require Import TemplateNestedInductive
-  TemplateNestedPositivityLinks TemplateDirectInductiveCorrectness
+  TemplatePositivitySpecification TemplateInductiveCheck TemplateDirectInductiveCorrectness
   TemplateDirectInductive TemplateDirectEnvCheck TemplateDirectDeclarationCheck
   TemplateDirectCheck TemplateStaged TemplateNestedKernel TemplateSyntaxSharingScope
   TemplateGuardSpecification TemplateDirectCheckCompleteness TemplateDirectConversionModel
@@ -200,7 +200,7 @@ Definition direct_sealed_environment sprop guard check_ind (raw : Ast.Env.global
   else p_ret None.
 
 Definition nested_sealed_environment sprop guard positivity :=
-  direct_sealed_environment sprop (direct_completed_guard guard) (nested_inductive sprop guard positivity).
+  direct_sealed_environment sprop (direct_completed_guard guard) (check_inductive sprop guard positivity).
 
 Definition run_template_sealed_kernel_environment {tgc : TemplateGuardChecker} sprop raw :=
   nested_sealed_environment sprop template_recursive_guard template_uniform_positivity_check raw.
@@ -256,11 +256,11 @@ Section Correctness.
 Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
  {gcc:GuardCheckerCorrect} {gbs : GuardBodyStable} guard
  (resources:direct_inductive_resources guard)
- positivity (psound:nested_positivity_sound positivity) (univs:ContextSet.t) (retro:Retroknowledge.t)
+  positivity (psound : template_positivity_sound positivity) (univs : ContextSet.t) (retro : Retroknowledge.t)
  (hunivs:on_global_univs univs) (enabled : bool).
 
 Theorem nested_sealed_declarations_sound raws checked
- (execution:direct_sealed_declarations use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard positivity)
+  (execution : direct_sealed_declarations use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard positivity)
    univs retro enabled raws ↦ Some checked) :
  ∥ ∑ ds full, on_global_decls (lift_typing typing) univs retro ds * (trans_global_decls ds=Some checked) *
    retroknowledge_wellformed_env (mk_global_env univs ds retro) *
@@ -298,7 +298,7 @@ End Correctness.
 
 Theorem nested_sealed_environment_sound {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion}
  {pst : PositivityStable} {gcc:GuardCheckerCorrect} {gbs : GuardBodyStable} guard
- (resources:direct_inductive_resources guard) positivity (psound:nested_positivity_sound positivity) raw checked
+  (resources : direct_inductive_resources guard) positivity (psound : template_positivity_sound positivity) raw checked
  (execution:nested_sealed_environment use_sprop guard positivity raw ↦ Some checked) :
  ∥ ∑ Σ full,(wf Σ * Box (trans_global_env Σ=Some checked)) * Box (retroknowledge_wellformed_env Σ) *
    strip_rel Σ.(retroknowledge) (body_typed Σ.(universes) Σ.(retroknowledge)) Σ.(declarations) full ∥.

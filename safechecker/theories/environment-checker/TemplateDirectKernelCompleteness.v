@@ -15,7 +15,8 @@ From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateGuar
 From MetaRocq.PCUIC Require Import PCUICEnvUniverses.
 From MetaRocq.TemplatePCUIC Require Import TemplateEnvWalk.
 From MetaRocq.PCUIC Require Import PCUICIndProjCheck.
-From MetaRocq.SafeChecker Require Import TemplateUniformityPrimitives TemplateDeclarationUniformity TemplateDeclarationUniformityKernel TemplateNestedPositivityLinks TemplateNestedUniformPositivity.
+From MetaRocq.SafeChecker Require Import TemplateUniformityPrimitives TemplateDeclarationUniformity
+  TemplateDeclarationUniformityKernel TemplateNestedUniformPositivity.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.SafeChecker Require Import TemplateDirectDeclarationCheckCompleteness.
@@ -199,7 +200,7 @@ Lemma declaration_checked_block_complete
     (uniform : forall i body, nth_error md.(ind_bodies) i = Some body ->
       forall cd, In cd body.(ind_ctors) ->
       ∥ constructor_uniform (convSpec0 typing) (Σ, md.(ind_universes)) kn md cd.(cstr_type) ∥) :
-  declaration_uniform_block prefix_decls (nested_positivity_environment_of Σ) kn raw ↦ true.
+  declaration_uniform_block prefix_decls (template_positivity_environment_of Σ) kn raw ↦ true.
 Proof.
   pose proof (onNparsRec checked) as bounded.
   assert (bounded' : Nat.leb raw.(Ast.Env.ind_npars_rec) raw.(Ast.Env.ind_npars) = true).

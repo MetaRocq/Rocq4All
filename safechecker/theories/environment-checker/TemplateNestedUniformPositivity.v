@@ -19,7 +19,10 @@ From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.PCUIC Require PCUICUniformParameters PCUICPositivityDefault PCUICWeakeningEnvTyp PCUICComparisonPositivity PCUICLiftSubst PCUICUniformDeclaration.
 From MetaRocq.SafeChecker Require Import TemplateDirectInductive.
-From MetaRocq.SafeChecker Require TemplateDeclarationUniformityKernel TemplateNestedPositivityLinks TemplateDeclarationUniformity TemplateNestedPositivitySoundness TemplateStaged TemplateNestedPositivityChecker PCUICNestedPositivityNormalization TemplateDirectPositivity.
+From MetaRocq.SafeChecker Require TemplateDeclarationUniformityKernel
+  TemplatePositivitySpecification TemplateNestedPositivityInstance TemplateDeclarationUniformity
+  TemplateNestedPositivitySoundness TemplateStaged TemplateNestedPositivityChecker
+  PCUICNestedPositivityNormalization TemplateDirectPositivity.
 From MetaRocq.Utils Require PartialFixpoint.
 From MetaRocq.SafeChecker Require TemplateNestedPositivityTermination TemplateUniformityPrimitives.
 From MetaRocq.Template Require Ast AstUtils.
@@ -49,7 +52,8 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 From MetaRocq.SafeChecker Require TemplateConstructorReadback TemplateIndCheck TemplateBlockReadback.
 From MetaRocq.PCUIC Require PCUICUniformPositivity.
-Import TemplateDeclarationUniformityKernel TemplateNestedPositivityLinks PCUICPrimitiveFree PCUICUniformPositivity.
+Import TemplateDeclarationUniformityKernel TemplatePositivitySpecification
+  TemplateNestedPositivityInstance PCUICPrimitiveFree PCUICUniformPositivity.
 Import TemplateIndCheck TemplateConstructorReadback TemplateBlockReadback TemplateStaged TemplateNestedPositivityChecker.
 
 (** ** The executable check *)
@@ -74,7 +78,7 @@ Definition declaration_uniform_signature_universes declarations environment kn
  (signature:template_mutual_signature) :=
  template_environment_universes
    (UnivConstraintSet.union (constraints_of_udecl signature.(signature_universes))
-     environment.(nested_global_constraints)) environment.(nested_retroknowledge)
+      environment.(positivity_global_constraints)) environment.(positivity_retroknowledge)
    (staged_summary_of (stage_arities declarations kn signature)).
 
 (** [declaration_uniform_constructor], read from a block signature, with the
@@ -172,14 +176,15 @@ Qed.
 
 (** Refine acceptance by checking recorded uniform parameters against the
     same completed block and environment prefix. *)
-Definition nested_uniform_positivity_check (base:nested_positivity_check) : nested_positivity_check :=
+Definition nested_uniform_positivity_check (base : template_positivity_check) : template_positivity_check :=
  fun declarations environment kn block =>
   p_bind (base declarations environment kn block)
    (fun accepted => if accepted then declaration_uniform_block declarations environment kn block
                     else p_ret false).
 
 (** The production instance of the public nested kernel. *)
-Definition template_uniform_positivity_check : nested_positivity_check :=
+
+Definition template_uniform_positivity_check : template_positivity_check :=
  nested_uniform_positivity_check template_nested_positivity_check.
 
 (** ** Soundness *)
@@ -213,7 +218,7 @@ Qed.
 
 Lemma declaration_uniform_signature_setup (Σ:global_env) declarations kn md i s cd
  (prefix:trans_global_decls Σ.(PCUICEnvironment.declarations)=Some declarations):
- declaration_uniform_signature_constructor declarations (nested_positivity_environment_of Σ) kn
+  declaration_uniform_signature_constructor declarations (template_positivity_environment_of Σ) kn
    (trans_mutual_signature md) i
    (trans_constructor_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) cd) =
  if Nat.leb md.(ind_npars_rec) md.(ind_npars) then
@@ -282,8 +287,8 @@ Qed.
 
 Lemma declaration_signature_constructor_sound i cd T
  (typed:stagedΣ ⨾ [] ⊢ cd.(cstr_type) : T)
- (shape:nested_constructor_shape kn md i cd)
- (execution:declaration_uniform_signature_constructor declarations (nested_positivity_environment_of Σ) kn
+  (shape : template_positivity_constructor_shape kn md i cd)
+  (execution : declaration_uniform_signature_constructor declarations (template_positivity_environment_of Σ) kn
    (trans_mutual_signature md) i
    (trans_constructor_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) cd) ↦ true):
  ∥constructor_uniform (convSpec0 typing) (Σ,md.(ind_universes)) kn md cd.(cstr_type)∥.
@@ -314,8 +319,8 @@ Qed.
     terminates. *)
 Lemma declaration_signature_constructor_total i cd T
  (typed:stagedΣ ⨾ [] ⊢ cd.(cstr_type) : T)
- (shape:nested_constructor_shape kn md i cd) :
- exists result, declaration_uniform_signature_constructor declarations (nested_positivity_environment_of Σ) kn
+  (shape : template_positivity_constructor_shape kn md i cd) :
+  exists result, declaration_uniform_signature_constructor declarations (template_positivity_environment_of Σ) kn
    (trans_mutual_signature md) i
    (trans_constructor_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) cd) ↦ result.
 Proof.
@@ -341,10 +346,10 @@ Qed.
     completed run of the staged check. *)
 Lemma declaration_signature_constructor_complete i cd T result
  (typed:stagedΣ ⨾ [] ⊢ cd.(cstr_type) : T)
- (shape:nested_constructor_shape kn md i cd)
+  (shape : template_positivity_constructor_shape kn md i cd)
  (uniform:constructor_uniform (convSpec0 typing) (Σ,md.(ind_universes)) kn md cd.(cstr_type))
  (bounded:md.(ind_npars_rec)<=md.(ind_npars))
- (execution:declaration_uniform_signature_constructor declarations (nested_positivity_environment_of Σ) kn
+  (execution : declaration_uniform_signature_constructor declarations (template_positivity_environment_of Σ) kn
    (trans_mutual_signature md) i
    (trans_constructor_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) cd) ↦ result):
  result=true.
@@ -399,11 +404,16 @@ Qed.
 
 (** ** The soundness link *)
 
-Theorem template_uniform_positivity_sound {cf:checker_flags}{gc:GuardChecker}{gcc:GuardCheckerCorrect} :
- nested_positivity_sound (pc:=uniform_comparison_positivity_criterion (convSpec0 typing))
+Theorem template_uniform_positivity_sound
+    {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} :
+  template_positivity_sound (pc := uniform_comparison_positivity_criterion (convSpec0 typing))
    (pst:=uniform_comparison_positivity_stable) template_uniform_positivity_check.
 Proof.
- intros Σ wfΣ hretroW kernel kn md wfAr fresh declarations translated checked erased inputs own count shapes execution.
+  intros Σ kn md declarations checked wfΣ hretroW kernel fresh own wfAr checked_bodies translated
+    erased execution.
+  pose proof (template_positivity_checked_block_inputs Σ kn md checked checked_bodies erased) as inputs.
+  pose proof (template_positivity_checked_block_shapes Σ kn md checked_bodies) as shapes.
+  pose proof (onNpars (direct_arities_formation Σ kn md own wfAr)) as count.
  unfold template_uniform_positivity_check, nested_uniform_positivity_check in execution.
  apply uniform_bind_observation in execution as [[|][base uniform]];
    [|apply uniform_return_observation in uniform;discriminate].
@@ -429,7 +439,7 @@ Proof.
    cbn [declaration_uniform_bodies] in uniform.
    apply uniform_bind_observation in uniform as [[|] [head rest]];
      [|apply uniform_return_observation in rest; discriminate].
-   destruct (ih tail_shapes rest tail_positive) as [tail_certified].
+    destruct (ih rest tail_shapes tail_positive) as [tail_certified].
    pose proof (declaration_uniform_constructors_observations _ _ _ _ _ _ head) as each.
    assert (head_certified : ∥All (fun cd =>
      comparison_positive_constructor (convSpec0 typing) (Σ,md.(ind_universes)) kn md i [] cd.(cstr_type) *
@@ -461,36 +471,45 @@ Proof. intros [d first] [_ second]. rewrite <- (first d). exact (second d). Qed.
     satisfies the uniform-parameter half of the uniform criterion; the
     constructor shape and the block's universe context are the ones the
     criterion's [on_constructor] provides. *)
-Definition nested_uniform_constructor_condition {cf:checker_flags}{gc:GuardChecker} : nested_constructor_condition :=
+Definition nested_uniform_constructor_condition {cf : checker_flags}{gc : GuardChecker} : template_positivity_constructor_condition :=
  fun Σ _ kn md i cd =>
-  (Box (Σ.2 = md.(ind_universes)) * nested_constructor_shape kn md i cd *
+  (Box (Σ.2 = md.(ind_universes)) * template_positivity_constructor_shape kn md i cd *
    constructor_uniform (convSpec0 typing) (Σ.1,md.(ind_universes)) kn md cd.(cstr_type))%type.
-
-Definition nested_uniform_condition {cf:checker_flags}{gc:GuardChecker}
-    (base:nested_positivity_condition) : nested_positivity_condition :=
- fun Σ declarations kn md =>
-   (base Σ declarations kn md *
-    nested_block_condition nested_uniform_constructor_condition Σ kn md declarations)%type.
 
 (** Completeness of the uniform refinement under the uniform criterion: the
     base check's completeness is lifted, and the uniformity check is complete
     for constructors satisfying [constructor_uniform]. *)
-Theorem nested_uniform_positivity_complete {cf:checker_flags}{gc:GuardChecker}{gcc:GuardCheckerCorrect}
+Definition nested_uniform_condition {cf:checker_flags}{gc:GuardChecker}
+    (base : template_positivity_condition) : template_positivity_condition :=
+  fun Σ declarations kn md =>
+    (base Σ declarations kn md *
+    template_positivity_block_condition nested_uniform_constructor_condition Σ kn md declarations)%type.
+
+(** Completeness of the uniform refinement under the uniform criterion: the
+    base check's completeness is lifted, and the uniformity check is complete
+    for constructors satisfying [constructor_uniform]. *)
+
+Theorem nested_uniform_positivity_complete {cf : checker_flags} {gc : GuardChecker} {gcc :
+    GuardCheckerCorrect}
  base condition
- (complete:nested_positivity_complete (pc:=uniform_comparison_positivity_criterion (convSpec0 typing))
+    (complete : template_positivity_complete (pc := uniform_comparison_positivity_criterion (convSpec0
+      typing))
    (pst:=uniform_comparison_positivity_stable) base condition) :
- nested_positivity_complete (pc:=uniform_comparison_positivity_criterion (convSpec0 typing))
+  template_positivity_complete (pc := uniform_comparison_positivity_criterion (convSpec0 typing))
    (pst:=uniform_comparison_positivity_stable)
    (nested_uniform_positivity_check base) (nested_uniform_condition condition).
 Proof.
- intros Σ wfΣ hretroW kernel kn md wfAr fresh declarations translated checked erased inputs
-   own result conditions execution.
+  intros Σ kn md declarations checked result wfΣ hretroW kernel fresh own wfAr checked_bodies
+    translated erased conditions execution.
+  pose proof (template_positivity_checked_block_inputs Σ kn md checked checked_bodies erased) as inputs.
  unfold nested_uniform_positivity_check in execution.
  apply uniform_bind_observation in execution as [accepted [first rest]].
  destruct conditions as [base_conditions conditions].
- pose proof (complete Σ wfΣ hretroW kernel kn md wfAr fresh declarations translated checked erased inputs
-   own accepted base_conditions first) as ->.
- pose proof (nested_block_condition_alli _ _ _ _ _ conditions) as indexed.
+  pose proof (complete Σ kn md declarations checked accepted wfΣ hretroW kernel fresh own wfAr
+    checked_bodies translated erased base_conditions first) as ->.
+  pose proof conditions as indexed.
+  unfold template_positivity_block_condition, positive_mutual_inductive_body,
+    positive_inductive_body in indexed.
  pose proof (completed_mutual_signature_trans kn md checked erased) as signature.
  pose proof (f_equal signature_npars signature) as params.
  pose proof (f_equal signature_npars_rec signature) as recursive_params.
@@ -536,31 +555,38 @@ Qed.
     body count are not needed. The kernel walk lifts this
     to environments: definedness of the base run implies definedness of the
     uniform run. *)
-Definition nested_positivity_refines {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
- (fine coarse:nested_positivity_check) : Prop :=
- forall (Σ:global_env_ext) (wfΣ:wf Σ) (hretroW:RetroknowledgeWellformed Σ) (kernel:direct_kernel_assumptions)
+Definition template_positivity_refines {cf : checker_flags} {gc : GuardChecker} {pc :
+    PositivityCriterion} {pst : PositivityStable}
+  (fine coarse : template_positivity_check) : Prop :=
+  forall (Σ : global_env_ext) (wfΣ : wf Σ) (hretroW : RetroknowledgeWellformed Σ) (kernel :
+    direct_kernel_assumptions)
   kn md (wfAr:wf(arities_env Σ kn md)) (fresh:lookup_env Σ kn=None) declarations
   (translated:trans_global_decls Σ.1.(PCUICEnvironment.declarations)=Some declarations)
   checked (erased:trans_minductive_body kn md=Some checked)
-  (inputs:All2i (fun i raw body=>All2 (nested_typed_constructor_input (Σ:=Σ) kn md i)
-    raw.(Ast.Env.ind_ctors) body.(ind_ctors)) 0 checked.(Ast.Env.ind_bodies) md.(ind_bodies))
-  (own:md.(ind_universes)=Σ.2) (count:context_assumptions md.(ind_params)=md.(ind_npars))
-  (shapes:Alli (fun i body=>All (nested_constructor_shape kn md i) body.(ind_ctors)) 0 md.(ind_bodies))
+    (own : md.(ind_universes) = Σ.2)
+    (bodies : Alli (on_ind_body (lift_typing typing) Σ kn md) 0 md.(ind_bodies))
   result,
-  coarse declarations (nested_positivity_environment_of Σ.1) kn checked ↦ result ->
-  exists result', fine declarations (nested_positivity_environment_of Σ.1) kn checked ↦ result' /\
+    coarse declarations (template_positivity_environment_of Σ.1) kn checked ↦ result ->
+    exists result', fine declarations (template_positivity_environment_of Σ.1) kn checked ↦ result' /\
    (result' = true -> result = true).
 
-Theorem template_uniform_positivity_refines {cf:checker_flags}{gc:GuardChecker}{gcc:GuardCheckerCorrect} :
- nested_positivity_refines template_uniform_positivity_check template_nested_positivity_check.
+(** Show that adding the uniformity pass preserves termination on completed base runs and
+      can only restrict acceptance. *)
+
+Theorem template_uniform_positivity_refines
+    {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} :
+  template_positivity_refines template_uniform_positivity_check template_nested_positivity_check.
 Proof.
- intros Σ wfΣ hretroW kernel kn md wfAr fresh declarations translated checked erased inputs
-   own count shapes result execution.
+  intros Σ wfΣ hretroW kernel kn md wfAr fresh declarations translated checked erased
+    own checked_bodies result execution.
+  pose proof (template_positivity_checked_block_inputs Σ kn md checked checked_bodies erased) as inputs.
+  pose proof (template_positivity_checked_block_shapes Σ kn md checked_bodies) as shapes.
+  pose proof (onNpars (direct_arities_formation Σ kn md own wfAr)) as count.
  unfold template_uniform_positivity_check, nested_uniform_positivity_check.
  destruct result.
  2:{ exists false. split; [eapply hasdef_bind; [exact execution|apply hasdef_ret]|discriminate]. }
  enough (total : exists answer, declaration_uniform_block declarations
-   (nested_positivity_environment_of Σ.1) kn checked ↦ answer).
+    (template_positivity_environment_of Σ.1) kn checked ↦ answer).
  { destruct total as [answer total]. exists answer.
    split; [eapply hasdef_bind; [exact execution|exact total]|reflexivity]. }
  clear execution.
@@ -577,7 +603,7 @@ Proof.
  - inversion shapes as [|? ? head_shapes tail_shapes]; subst.
    destruct (ih tail_shapes) as [tail_answer tail_execution].
    assert (head_total : exists answer, declaration_uniform_constructors declarations
-     (nested_positivity_environment_of Σ) kn checked i raw.(Ast.Env.ind_ctors) ↦ answer).
+      (template_positivity_environment_of Σ) kn checked i raw.(Ast.Env.ind_ctors) ↦ answer).
    { induction inputs as [|raw_ctor cd raw_ctors cds [[[T typed] [encoded]] _] inputs ih_c]
        in head_shapes |- *.
      - exists true. cbn [declaration_uniform_constructors]. rw count_valid. apply hasdef_ret.
@@ -616,17 +642,26 @@ Proof.
  - subst name. rw eqb_refl in different. discriminate.
  - cbn. now rw ih.
 Qed.
-Definition nested_ordinary_constructor_condition {cf:checker_flags} : nested_constructor_condition :=
+(** Use the ordinary PCUIC constructor positivity judgment as the completeness condition. *)
+Definition nested_ordinary_constructor_condition {cf : checker_flags} : template_positivity_constructor_condition :=
  fun Σ _ kn md i cd => positive_cstr Σ kn md i [] cd.(cstr_type).
 
-Definition nested_ordinary_condition {cf:checker_flags} : nested_positivity_condition :=
- fun Σ declarations kn md => nested_block_condition nested_ordinary_constructor_condition Σ kn md declarations.
 
-Theorem template_nested_positivity_ordinary_complete {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} :
- nested_positivity_complete (pc:=uniform_comparison_positivity_criterion (convSpec0 typing))
+
+Definition nested_ordinary_condition {cf : checker_flags} : template_positivity_condition :=
+  fun Σ declarations kn md => template_positivity_block_condition nested_ordinary_constructor_condition Σ kn md declarations.
+
+(** Show that any completed nested positivity run accepts the translation of an
+    ordinarily positive block. *)
+
+Theorem template_nested_positivity_ordinary_complete
+    {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} :
+  template_positivity_complete (pc := uniform_comparison_positivity_criterion (convSpec0 typing))
    (pst:=uniform_comparison_positivity_stable) template_nested_positivity_check nested_ordinary_condition.
 Proof.
- intros Σ wfΣ hretroW kernel kn md wfAr fresh declarations translated checked erased inputs own result conditions execution.
+  intros Σ kn md declarations checked result wfΣ hretroW kernel fresh own wfAr checked_bodies
+    translated erased conditions execution.
+  pose proof (template_positivity_checked_block_inputs Σ kn md checked checked_bodies erased) as inputs.
  pose proof (wf_uniform_production _ wfAr) as formed.
  destruct (kernel_injectivity kernel _ wfAr) as [hInj], (kernel_comparison kernel _ wfAr) as [hComparison],
    (kernel_normalization kernel _ wfAr) as [hNorm].
@@ -641,11 +676,14 @@ Proof.
  destruct (nested_checked_block_signature Σ kn md checked
    (direct_arities_formation Σ kn md own wfAr) erased) as [instance [bodycount arities]].
  enough (accepted : template_nested_positivity_check declarations
-   (nested_positivity_environment_of Σ.1) kn checked ↦ true).
+    (template_positivity_environment_of Σ.1) kn checked ↦ true).
  { exact (nested_partial_result_unique _ _ _ execution accepted). }
  unfold template_nested_positivity_check, template_nested_typed_positive_block.
  rewrite arities.
- pose proof (nested_block_condition_alli _ _ _ _ _ conditions) as indexed.
+  pose proof conditions as indexed.
+  unfold nested_ordinary_condition, template_positivity_block_condition,
+    positive_mutual_inductive_body,
+    positive_inductive_body in indexed.
  clear execution conditions erased arities.
  remember (map ind_realargs md.(ind_bodies)) as block_arities eqn:all_arities.
  induction inputs as [|i raw body raws bodies inputs tail ih] in indexed |- *.
@@ -665,6 +703,6 @@ Proof.
        [exact formed|apply extends_add_global_decl|exact reduction]. }
    eapply hasdef_bind.
    + exact (template_nested_typed_exhaustive_ordinary_constructor_complete formed hInj
-       (comparison_neutral_injectivity hComparison) hNorm view (nested_positivity_environment_of Σ.1) kn md i _ _ typed positive).
+        (comparison_neutral_injectivity hComparison) hNorm view (template_positivity_environment_of Σ.1) kn md i _ _ typed positive).
    + exact (ih_c tail').
 Qed.

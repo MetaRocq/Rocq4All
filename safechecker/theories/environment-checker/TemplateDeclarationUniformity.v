@@ -236,9 +236,12 @@ Definition declaration_uniform_body declarations
  | Some _=>declaration_uniform_nonproof declarations run owner marker u members nrec Γ parameters t
  | None=>o_ret None
  end).
-Definition declaration_uniform_abstraction declarations (run:nested_typed_reader) owner marker u members nrec Γ parameters t:=
- computational_pfix(declaration_uniform_body declarations run owner marker u members nrec)(Γ,(parameters,t)).
 
+(** Run recursive abstraction on a source term and its expected uniform arguments. *)
+Definition declaration_uniform_abstraction declarations
+    (run : nested_typed_reader) owner marker u members nrec Γ parameters t :=
+  computational_pfix (declaration_uniform_body declarations run owner marker u members nrec)
+    (Γ, (parameters, t)).
 
 (** The source helper used for nested opening is singleton-specific. Declaration
     checking must name references using the size of the entire mutual block. *)
@@ -259,7 +262,8 @@ Definition declaration_uniform_constructor declarations environment kn md i cd :
  let source_declarations := staged_completed_view staged in
  let universes := template_environment_universes
    (UnivConstraintSet.union (constraints_of_udecl md.(Ast.Env.ind_universes))
-     environment.(nested_global_constraints)) environment.(nested_retroknowledge)
+        environment.(positivity_global_constraints))
+      environment.(positivity_retroknowledge)
      (staged_summary_of staged) in
  let run := nested_staged_reader staged universes in
  let parameters := firstn nrec (map Ast.tRel (List.rev (seq 0 md.(Ast.Env.ind_npars)))) in

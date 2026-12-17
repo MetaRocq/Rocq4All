@@ -14,7 +14,10 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICCumulativitySpec.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateNestedInductive TemplateNestedPositivityLinks TemplateDirectInductiveCorrectness TemplateDirectInductive TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateDirectCheck TemplateDirectCheckCompleteness TemplateDirectConversionModel TemplateStaged.
+From MetaRocq.SafeChecker Require Import TemplateNestedInductive TemplatePositivitySpecification
+  TemplateInductiveCheck TemplateNestedPositivityInstance TemplateDirectInductiveCorrectness
+  TemplateDirectInductive TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateDirectCheck
+  TemplateDirectCheckCompleteness TemplateDirectConversionModel TemplateStaged.
 From MetaRocq.SafeChecker Require Import TemplateRecursiveInstances.
 From MetaRocq.PCUIC Require Import PCUICEnvUniverses.
 From MetaRocq.TemplatePCUIC Require Import TemplateEnvWalk.
@@ -31,7 +34,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateDeclarationUniformityKernel
   TemplateDeclarationUniformity TemplateGuardSpecification TemplateDirectCheck
-  TemplateDirectInductiveCorrectness TemplateNestedPositivityLinks.
+  TemplateDirectInductiveCorrectness TemplatePositivitySpecification TemplateInductiveCheck TemplateNestedPositivityInstance.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Template Require Ast.
@@ -51,12 +54,12 @@ From MetaRocq.PCUIC Require Import PCUICUniformPositivity.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Definition nested_kernel_environment sprop guard positivity :=
- direct_global_environment sprop (direct_completed_guard guard) (nested_inductive sprop guard positivity).
+  direct_global_environment sprop (direct_completed_guard guard) (check_inductive sprop guard positivity).
 
 Section Correctness.
 Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} guard
  (resources:direct_inductive_resources guard)
- positivity (psound:nested_positivity_sound positivity) (univs:ContextSet.t) (retro:Retroknowledge.t)
+  positivity (psound : template_positivity_sound positivity) (univs : ContextSet.t) (retro : Retroknowledge.t)
  (hunivs:on_global_univs univs).
 Lemma nested_kernel_declaration_sound_with_inductive check_ind
  (inductive_sound : forall (Σ : global_env_ext) decls (formed : wf Σ)
@@ -113,21 +116,21 @@ Lemma nested_kernel_declaration_sound ds decls
  (translated:trans_global_decls ds=Some decls)
  (hretro:retroknowledge_wellformed_env (mk_global_env univs ds retro))
  (surface:surface_inductives (mk_global_env univs ds retro)) kn raw checked
- (execution:direct_global_declaration use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard positivity)
+  (execution : direct_global_declaration use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard positivity)
    univs retro decls kn raw ↦ Some checked) :
  ∥ ∑ d,on_global_decls_data (lift_typing typing) univs retro ds kn d *
    (trans_global_decl kn d=Some checked) *
    retroknowledge_wellformed_env (mk_global_env univs ((kn,d)::ds) retro) *
    surface_inductives (mk_global_env univs ((kn,d)::ds) retro) ∥.
 Proof.
- refine (nested_kernel_declaration_sound_with_inductive (nested_inductive use_sprop guard positivity)
+  refine (nested_kernel_declaration_sound_with_inductive (check_inductive use_sprop guard positivity)
    _ ds decls wfds translated hretro surface kn raw checked execution).
  intros Σ prefix formed erased retro_wf name block result _ own observed.
  exact (nested_inductive_sound guard resources positivity psound Σ prefix formed erased
    name block result own (hretroW := retro_wf) observed).
 Qed.
 Theorem nested_kernel_declarations_sound raws checked
- (execution:direct_global_declarations use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard positivity)
+  (execution : direct_global_declarations use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard positivity)
    univs retro raws ↦ Some checked) :
  ∥ ∑ ds,on_global_decls (lift_typing typing) univs retro ds * (trans_global_decls ds=Some checked) *
    retroknowledge_wellformed_env (mk_global_env univs ds retro) *
@@ -147,7 +150,7 @@ Proof.
 Qed.
 End Correctness.
 Theorem nested_kernel_environment_sound {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} guard
- (resources:direct_inductive_resources guard) positivity (psound:nested_positivity_sound positivity) raw checked
+  (resources : direct_inductive_resources guard) positivity (psound : template_positivity_sound positivity) raw checked
  (execution:nested_kernel_environment use_sprop guard positivity raw ↦ Some checked) :
  ∥ ∑ Σ,(wf Σ * Box (trans_global_env Σ=Some checked)) * Box (retroknowledge_wellformed_env Σ) ∥.
 Proof.
@@ -206,19 +209,23 @@ Proof.
  exact fine_domain.
 Qed.
 
-Theorem nested_inductive_refines {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} guard
- (resources:direct_inductive_resources guard) fine coarse (refines:nested_positivity_refines fine coarse)
+(** Lift refinement of two positivity checks to refinement of the corresponding inductive
+    declaration checks. *)
+Theorem nested_inductive_refines {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect} guard
+    (resources : direct_inductive_resources guard) fine coarse (refines : template_positivity_refines
+      fine coarse)
  (Σ:global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
  (wfΣ:wf Σ) (translated:trans_global_decls Σ.1.(declarations)=Some decls)
  kn raw (own:raw.(Ast.Env.ind_universes)=Σ.2) :
- nested_run_refines (nested_inductive use_sprop guard fine (direct_raw_ext Σ decls) kn raw)
-   (nested_inductive use_sprop guard coarse (direct_raw_ext Σ decls) kn raw).
+  nested_run_refines (check_inductive use_sprop guard fine (direct_raw_ext Σ decls) kn raw)
+    (check_inductive use_sprop guard coarse (direct_raw_ext Σ decls) kn raw).
 Proof.
  assert (kernel : direct_kernel_assumptions).
  { destruct resources as [injectivity normalization comparison guarded].
    exact {| kernel_injectivity := injectivity; kernel_normalization := normalization;
      kernel_comparison := comparison |}. }
- unfold nested_inductive, nested_inductive_with_arities, direct_raw_ext, direct_prefix. cbv zeta. cbn.
+  unfold check_inductive, check_inductive_with_arities, direct_raw_ext, direct_prefix. cbv zeta. cbn.
  unfold direct_arities_worker, direct_prepared_arities_worker.
  rewrite direct_arities_with_prepared_universes own.
  apply nested_run_refines_bind; [apply nested_run_refines_refl|].
@@ -232,13 +239,13 @@ Proof.
  cbv beta.
  destruct (template_inductive_formation_okb kn (direct_finished_block signature bodies)) eqn:formation;
    [|apply nested_run_refines_refl].
- rewrite nested_prepared_inductive_bodies_prepare in checked.
+ rewrite check_prepared_inductive_bodies_prepare in checked.
  destruct (nested_checked_bodies_formation guard resources Σ decls wfΣ translated kn raw signature bodies own formed_arities checked formation)
-   as [[md [[[[[[[[wfAr fresh] erased] own_md] count] inputs] shapes] _] _]]].
+    as [[md [[[[[[wfAr fresh] erased] own_md] checked_bodies] _] _]]].
  intros result execution.
  apply nested_partial_bind_inv in execution as [answer [accepted returned]].
  destruct (refines Σ wfΣ hretroW kernel kn md wfAr fresh decls translated _
-   erased inputs own_md count shapes answer accepted) as [answer' [accepted' agrees]].
+    erased own_md checked_bodies answer accepted) as [answer' [accepted' agrees]].
  destruct answer'.
  - specialize (agrees eq_refl). subst answer.
    exists result. split; [eapply hasdef_bind; eassumption|now right].
@@ -248,15 +255,15 @@ Qed.
 Section RefinedEnvironment.
 Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} guard
  (resources:direct_inductive_resources guard)
- fine coarse (refines:nested_positivity_refines fine coarse) (psound:nested_positivity_sound coarse)
+  fine coarse (refines : template_positivity_refines fine coarse) (psound : template_positivity_sound coarse)
  (univs:ContextSet.t) (retro:Retroknowledge.t) (hunivs:on_global_univs univs).
 Lemma nested_declaration_refines ds decls
  (wfds:on_global_decls (lift_typing typing) univs retro ds)
  (translated:trans_global_decls ds=Some decls)
  (hretro:retroknowledge_wellformed_env (mk_global_env univs ds retro)) kn raw :
  nested_run_refines
-  (direct_global_declaration use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard fine) univs retro decls kn raw)
-  (direct_global_declaration use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard coarse) univs retro decls kn raw).
+  (direct_global_declaration use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard fine) univs retro decls kn raw)
+  (direct_global_declaration use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard coarse) univs retro decls kn raw).
 Proof.
  destruct raw as [rawc|rawm]; [apply nested_run_refines_refl|].
  unfold direct_global_declaration. cbv zeta beta.
@@ -271,8 +278,8 @@ Qed.
 
 Lemma nested_declarations_refines raws :
  nested_run_refines
-  (direct_global_declarations use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard fine) univs retro raws)
-  (direct_global_declarations use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard coarse) univs retro raws).
+  (direct_global_declarations use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard fine) univs retro raws)
+  (direct_global_declarations use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard coarse) univs retro raws).
 Proof.
  induction raws as [|[kn raw] rest ih]; [apply nested_run_refines_refl|].
  cbn[direct_global_declarations]. apply nested_run_refines_bind; [exact ih|].
@@ -286,7 +293,7 @@ End RefinedEnvironment.
 
 Theorem nested_kernel_environment_refines {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} guard
  (resources:direct_inductive_resources guard)
- fine coarse (refines:nested_positivity_refines fine coarse) (psound:nested_positivity_sound coarse) raw :
+  fine coarse (refines : template_positivity_refines fine coarse) (psound : template_positivity_sound coarse) raw :
  nested_run_refines (nested_kernel_environment use_sprop guard fine raw) (nested_kernel_environment use_sprop guard coarse raw).
 Proof.
  unfold nested_kernel_environment, direct_global_environment.
@@ -306,16 +313,18 @@ Import PCUICToTemplateVariance PCUICToTemplateRecArgs TemplateDirectInductive Te
   TemplateDeclarationUniformity TemplateNestedUniformPositivity.
 
 Section UniformSimulation.
-Context (base:nested_positivity_check).
+
+Context (base : template_positivity_check).
+
 
 Lemma nested_uniform_inductive_simulation sprop guard (env:Ast.Env.global_env_ext) kn raw out
- (execution:nested_inductive sprop guard base env kn raw ↦ Some out)
+  (execution : check_inductive sprop guard base env kn raw ↦ Some out)
  (accepted:declaration_uniform_block env.1.(Ast.Env.declarations)
-   {| nested_global_constraints:=env.1.(Ast.Env.universes).2;
-      nested_retroknowledge:=env.1.(Ast.Env.retroknowledge) |} kn out ↦ true) :
- nested_inductive sprop guard (nested_uniform_positivity_check base) env kn raw ↦ Some out.
+    {| positivity_global_constraints := env.1.(Ast.Env.universes).2;
+      positivity_retroknowledge := env.1.(Ast.Env.retroknowledge) |} kn out ↦ true) :
+  check_inductive sprop guard (nested_uniform_positivity_check base) env kn raw ↦ Some out.
 Proof.
- unfold nested_inductive,nested_inductive_with_arities in execution |- *. cbv zeta in execution |- *.
+  unfold check_inductive,check_inductive_with_arities in execution |- *. cbv zeta in execution |- *.
  apply nested_direct_bind_some_inv in execution as [signature [arity rest]].
  apply nested_direct_bind_some_inv in rest as [bodies [checked final]].
  destruct (template_inductive_formation_okb kn (direct_finished_block signature bodies)) eqn:formation.
@@ -330,12 +339,12 @@ Proof.
 Qed.
 
 Lemma nested_uniform_declaration_simulation sprop guard iguard univs retro decls kn raw out
- (execution:direct_global_declaration sprop guard (nested_inductive sprop iguard base) univs retro decls kn raw ↦ Some out)
+  (execution : direct_global_declaration sprop guard (check_inductive sprop iguard base) univs retro decls kn raw ↦ Some out)
  (accepted:match out with
    | Ast.Env.InductiveDecl md =>
-     declaration_uniform_block decls {| nested_global_constraints:=univs.2; nested_retroknowledge:=retro |} kn md ↦ true
+      declaration_uniform_block decls {| positivity_global_constraints := univs.2; positivity_retroknowledge := retro |} kn md ↦ true
    | Ast.Env.ConstantDecl _ => True end) :
- direct_global_declaration sprop guard (nested_inductive sprop iguard (nested_uniform_positivity_check base))
+  direct_global_declaration sprop guard (check_inductive sprop iguard (nested_uniform_positivity_check base))
    univs retro decls kn raw ↦ Some out.
 Proof.
  unfold direct_global_declaration in execution |- *. cbv zeta in execution |- *.
@@ -351,10 +360,10 @@ Proof.
 Qed.
 
 Lemma nested_uniform_declarations_simulation sprop guard iguard univs retro raws outs
- (execution:direct_global_declarations sprop guard (nested_inductive sprop iguard base) univs retro raws ↦ Some outs)
+  (execution : direct_global_declarations sprop guard (check_inductive sprop iguard base) univs retro raws ↦ Some outs)
  (accepted:declaration_uniform_environment_observations
-   {| nested_global_constraints:=univs.2; nested_retroknowledge:=retro |} outs) :
- direct_global_declarations sprop guard (nested_inductive sprop iguard (nested_uniform_positivity_check base))
+    {| positivity_global_constraints := univs.2; positivity_retroknowledge := retro |} outs) :
+  direct_global_declarations sprop guard (check_inductive sprop iguard (nested_uniform_positivity_check base))
    univs retro raws ↦ Some outs.
 Proof.
  induction raws as [|[kn raw] rest ih] in outs, execution, accepted |- *; [exact execution|].
@@ -372,8 +381,8 @@ Qed.
 Theorem nested_uniform_environment_simulation sprop guard raw checked
  (execution:nested_kernel_environment sprop guard base raw ↦ Some checked)
  (validated:declaration_uniform_environment_observations
-   {| nested_global_constraints:=checked.(Ast.Env.universes).2;
-      nested_retroknowledge:=checked.(Ast.Env.retroknowledge) |} checked.(Ast.Env.declarations)) :
+    {| positivity_global_constraints := checked.(Ast.Env.universes).2;
+      positivity_retroknowledge := checked.(Ast.Env.retroknowledge) |} checked.(Ast.Env.declarations)) :
  nested_kernel_environment sprop guard (nested_uniform_positivity_check base) raw ↦ Some checked.
 Proof.
  unfold nested_kernel_environment, direct_global_environment in execution |- *.
@@ -472,8 +481,8 @@ Qed.
 Theorem run_template_nested_kernel_environment_acceptance {tgc:TemplateGuardChecker} sprop raw checked:
  nested_kernel_environment sprop template_recursive_guard template_nested_positivity_check raw ↦ Some checked ->
  declaration_uniform_environment_observations
-   {| nested_global_constraints:=checked.(Ast.Env.universes).2;
-      nested_retroknowledge:=checked.(Ast.Env.retroknowledge) |} checked.(Ast.Env.declarations) ->
+    {| positivity_global_constraints := checked.(Ast.Env.universes).2;
+      positivity_retroknowledge := checked.(Ast.Env.retroknowledge) |} checked.(Ast.Env.declarations) ->
  run_template_nested_kernel_environment sprop raw ↦ Some checked.
 Proof. exact (nested_uniform_environment_simulation _ sprop _ raw checked). Qed.
 
@@ -484,7 +493,10 @@ Proof. exact (nested_uniform_environment_simulation _ sprop _ raw checked). Qed.
     hypothesis is needed to invert an accepted partial execution. *)
 Import utils.
 Import config BasicAst Universes.
-Import TemplateKernelView TemplateNestedPositivityLinks TemplateDirectInductive TemplateDirectEnvCheck TemplateDirectArityCheck TemplateDirectCheck TemplateStaged TemplateGuardSpecification PCUICEnvUniverses.
+Import TemplateKernelView TemplatePositivitySpecification TemplateInductiveCheck
+  TemplateNestedPositivityInstance TemplateDirectInductive TemplateDirectEnvCheck
+  TemplateDirectArityCheck TemplateDirectCheck TemplateStaged TemplateGuardSpecification
+  PCUICEnvUniverses.
 Import Util Partial.
 Import ssreflect ssrbool.
 Import PCUICToTemplateVariance PCUICToTemplateRecArgs.
@@ -493,20 +505,20 @@ Set Default Goal Selector "!".
 
 Lemma nested_kernel_inductive_bodies_inv ds prefix levels constraints valid_sort guard kn signature i
     bodies raws checked :
-  nested_inductive_bodies ds prefix levels constraints valid_sort guard kn signature i bodies raws ↦ Some checked ->
+  check_inductive_bodies ds prefix levels constraints valid_sort guard kn signature i bodies raws ↦ Some checked ->
   checked = kernel_bodies_view ds (direct_instanceb levels constraints) kn
     #|signature.(signature_bodies)| #|signature.(signature_params)|
     (Instance.of_level_instance (abstract_instance signature.(signature_universes)))
     signature.(signature_params) signature.(signature_npars) signature.(signature_finite) i bodies raws.
 Proof.
   induction bodies as [|body bodies ih] in i, raws, checked |- *; destruct raws as [|raw raws];
-    cbn [nested_inductive_bodies kernel_bodies_view]; intros h;
+    cbn [check_inductive_bodies kernel_bodies_view]; intros h;
     try kernel_none.
   - apply kernel_ret_inv in h. now injection h as <-.
   - apply kernel_direct_bind_inv in h as [one [hone h]].
     apply kernel_direct_bind_inv in h as [rest [hrest h]].
     apply kernel_ret_inv in h. injection h as <-. f_equal; [|exact (ih _ _ _ hrest)].
-    unfold nested_inductive_body in hone.
+    unfold TemplateInductiveCheck.check_inductive_body in hone.
     apply kernel_direct_bind_inv in hone as [datas [hdatas hone]].
     unfold direct_finish_constructor_metadata, direct_prepared_finish_constructor_metadata in hone.
     destruct (_ && _ && _); [|kernel_none].
@@ -520,16 +532,16 @@ Proof.
 Qed.
 
 Lemma nested_kernel_inductive_inv sprop guard positivity (env : Ast.Env.global_env_ext) kn raw checked :
-  nested_inductive sprop guard positivity env kn raw ↦ Some checked ->
+  check_inductive sprop guard positivity env kn raw ↦ Some checked ->
   checked = kernel_inductive_view env.1.(Ast.Env.universes) env.1.(Ast.Env.declarations) kn raw /\
   kernel_decl_ok (Ast.Env.InductiveDecl raw).
 Proof.
-  unfold nested_inductive,nested_inductive_with_arities. cbv zeta.
+  unfold check_inductive,check_inductive_with_arities. cbv zeta.
   unfold direct_arities_worker, direct_prepared_arities_worker. rw direct_arities_with_prepared_universes. intros h.
   apply kernel_direct_bind_inv in h as [signature [hsignature h]].
   apply kernel_arities_inv in hsignature as [-> hok].
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
-  rw nested_prepared_inductive_bodies_prepare in hbodies.
+  rw check_prepared_inductive_bodies_prepare in hbodies.
   destruct (template_inductive_formation_okb _ _); [|kernel_none].
   apply kernel_bind_inv in h as [[|] [_ h]]; [|kernel_none].
   apply kernel_ret_inv in h. injection h as <-.
@@ -538,7 +550,7 @@ Proof.
 Qed.
 
 Lemma nested_kernel_global_declaration_inv sprop guard iguard positivity univs retro decls kn raw d :
-  direct_global_declaration sprop guard (nested_inductive sprop iguard positivity) univs retro decls kn raw ↦ Some d ->
+  direct_global_declaration sprop guard (check_inductive sprop iguard positivity) univs retro decls kn raw ↦ Some d ->
   d = kernel_decl_view univs retro decls kn raw /\ kernel_decl_ok raw.
 Proof.
   unfold direct_global_declaration. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). intros h.
@@ -556,7 +568,7 @@ Proof.
 Qed.
 
 Lemma nested_kernel_global_declarations_inv sprop guard iguard positivity univs retro raws ds :
-  direct_global_declarations sprop guard (nested_inductive sprop iguard positivity) univs retro raws ↦ Some ds ->
+  direct_global_declarations sprop guard (check_inductive sprop iguard positivity) univs retro raws ↦ Some ds ->
   ds = kernel_decls_view univs retro raws /\ Forall (fun kd => kernel_decl_ok kd.2) raws.
 Proof.
   induction raws as [|[kn raw] rest ih] in ds |- *; cbn [direct_global_declarations kernel_decls_view].
@@ -606,7 +618,9 @@ Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Import TemplateNestedInductive TemplateNestedPositivityLinks TemplateNestedPositivitySoundness TemplateNestedPositivityChecker.
+Import TemplateNestedInductive TemplatePositivitySpecification TemplateInductiveCheck
+  TemplateNestedPositivityInstance TemplateNestedPositivitySoundness
+  TemplateNestedPositivityChecker.
 Import PCUICCumulativitySpec.
 Import PCUICPositivityDefault.
 Import PCUICWeakeningEnvTyp.
@@ -615,7 +629,7 @@ Import PCUICWeakeningEnvTyp.
     inductive blocks, checked at their own prefix ([nested_env_condition]).
     For the production check the condition is fixpoint-freedom with
     decreasing openings ([nested_env_fixfree]). *)
-Definition nested_decl_condition {cf : checker_flags} (condition : nested_positivity_condition) univs retro ds kn d : Type :=
+Definition nested_decl_condition {cf : checker_flags} (condition : template_positivity_condition) univs retro ds kn d : Type :=
   match d with
   | InductiveDecl md =>
       match trans_global_decls ds with
@@ -655,12 +669,12 @@ Proof.
  destruct fixfree as [free frees]. split; [|exact (ih wftail frees)].
  destruct d as [c|md]; [exact tt|]. cbn [nested_decl_condition] in free |- *.
  destruct (trans_global_decls ds) as [decls|]; [|exact tt].
- split; [exact free|]. intros i body member.
+  split; [exact free|]. apply forall_nth_error_Alli. intros i body member.
  pose proof (on_global_decl_d _ _ _ _ _ _ data) as typed. cbn in typed.
  pose proof (Alli_nth_error _ _ _ _ _ _ (onInductives typed) member) as typed_body. cbn in typed_body.
  pose proof (uniform_positivity_constructors _ _ _ typed) as positive.
  pose proof (Alli_nth_error _ _ _ _ _ _ positive member) as body_positive.
- unfold positive_inductive_body in body_positive.
+  unfold positive_inductive_body in body_positive |- *.
  pose proof (onConstructors typed_body) as constructors.
  revert body_positive.
  induction constructors as [|cd levels cds levelss head tail ih']; intro body_positive; [constructor|].
@@ -683,13 +697,13 @@ Proof.
  induction ds as [|[kn d] ds ih]; [exact tt|]. destruct ordinary as [rest current].
  split; [|exact (ih rest)]. destruct d as [c|md]; [exact tt|]. cbn [nested_decl_condition].
  destruct (trans_global_decls ds); [|exact tt].
- intros i body member. exact (Alli_nth_error _ _ _ _ _ _ current member).
+  exact current.
 Qed.
 
 Section Complete.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard (resources : direct_inductive_resources guard)
   (complete : direct_inductive_guard_complete guard)
-  positivity condition (pcomplete : nested_positivity_complete positivity condition)
+  positivity condition (pcomplete : template_positivity_complete positivity condition)
   univs (retro : Retroknowledge.t) (hunivs : on_global_univs univs).
 
 Lemma nested_kernel_declaration_execution_complete ds decls
@@ -701,7 +715,7 @@ Lemma nested_kernel_declaration_execution_complete ds decls
     (hinv : forall tag cdecl, direct_primitive_constant retro tag = Some kn -> d = ConstantDecl cdecl ->
       primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
     (hprefix : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
-  forall result,direct_global_declaration use_sprop(direct_completed_guard guard)(nested_inductive use_sprop guard positivity)
+  forall result,direct_global_declaration use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard positivity)
     univs retro decls kn raw ↦ result -> result=Some raw.
 Proof.
  intros result execution.
@@ -737,7 +751,7 @@ Theorem nested_kernel_declarations_execution_complete ds raws
  (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
    d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
  (fixfree:nested_decls_condition condition univs retro ds):
- forall result,direct_global_declarations use_sprop(direct_completed_guard guard)(nested_inductive use_sprop guard positivity)
+  forall result,direct_global_declarations use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard positivity)
   univs retro raws ↦ result->result=Some raws.
 Proof.
  induction valid as[|ds kn d formed ih valid]in raws,erased,hretro,fixfree|-*;intros result execution.
@@ -763,7 +777,7 @@ End Complete.
 Theorem nested_kernel_environment_execution_complete
  {cf:checker_flags}{gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}{gcc:PCUICGuardSpecification.GuardCheckerCorrect}guard
  (resources:direct_inductive_resources guard)(complete:direct_inductive_guard_complete guard)
- positivity condition (pcomplete:nested_positivity_complete positivity condition)
+  positivity condition (pcomplete : template_positivity_complete positivity condition)
  Σ raw result(valid:wf Σ)(erased:trans_global_env Σ=Some raw)(hretro:retroknowledge_wellformed_env Σ)
  (fixfree:nested_env_condition condition Σ):
  nested_kernel_environment use_sprop guard positivity raw ↦ result->result=Some raw.
@@ -862,12 +876,16 @@ Qed.
 (** The nested environment path preserves every successful ordinary execution,
     including its exact checked output. *)
 Import PCUICPrimitiveFree.
-Import TemplateNestedPositivityLinks.
+Import TemplatePositivitySpecification TemplateInductiveCheck TemplateNestedPositivityInstance.
 Import utils.
 Import config BasicAst Universes.
 Import PCUICAst PCUICTyping PCUICGuardSpecification.
 Import PCUICToTemplate.
-Import TemplateNestedInductive TemplateNestedPositivityLinks TemplateDirectInductive TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckCompleteness TemplateStaged PCUICEnvUniverses TemplateEnvWalk TemplateGuardSpecification TemplateDirectKernelCompleteness TemplateDirectInductiveCorrectness.
+Import TemplateNestedInductive TemplatePositivitySpecification TemplateInductiveCheck
+  TemplateNestedPositivityInstance TemplateDirectInductive TemplateDirectEnvCheck
+  TemplateDirectCheck TemplateDirectCheckCompleteness TemplateStaged PCUICEnvUniverses
+  TemplateEnvWalk TemplateGuardSpecification TemplateDirectKernelCompleteness
+  TemplateDirectInductiveCorrectness.
 Import TemplateGuardSpecificationCompleteness.
 Import TemplateDirectKernelEnvironment TemplateDeclarationUniformity.
 Import Util Partial.
@@ -885,7 +903,7 @@ Lemma nested_declaration_preserves_direct_base_acceptance ds decls
  (translated:trans_global_decls ds=Some decls) (hretro:retroknowledge_wellformed_env (mk_global_env univs ds retro)) kn raw checked
  (execution:direct_global_declaration use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
    univs retro decls kn raw ↦ Some checked) :
- direct_global_declaration use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard template_nested_positivity_check)
+  direct_global_declaration use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard template_nested_positivity_check)
    univs retro decls kn raw ↦ Some checked.
 Proof.
  unfold direct_global_declaration in execution |- *. try rw direct_declaration_universes_prepare in execution |- *. fold (on_udecl_dec univs) in execution |- *.
@@ -904,7 +922,7 @@ Qed.
 Theorem nested_declarations_preserve_direct_base_acceptance raws checked
  (execution:direct_global_declarations use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
    univs retro raws ↦ Some checked) :
- direct_global_declarations use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard template_nested_positivity_check)
+  direct_global_declarations use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard template_nested_positivity_check)
    univs retro raws ↦ Some checked.
 Proof.
  induction raws as [|[kn raw] rest ih] in checked,execution |- *; [exact execution|].
@@ -946,7 +964,7 @@ Lemma nested_declaration_preserves_direct_acceptance ds decls
  (translated:trans_global_decls ds=Some decls) (hretro:retroknowledge_wellformed_env (mk_global_env univs ds retro)) kn raw checked
  (execution:direct_global_declaration use_sprop (direct_completed_guard guard) (direct_uniform_inductive use_sprop guard)
    univs retro decls kn raw ↦ Some checked) :
- direct_global_declaration use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard template_uniform_positivity_check)
+  direct_global_declaration use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard template_uniform_positivity_check)
    univs retro decls kn raw ↦ Some checked.
 Proof.
  unfold direct_global_declaration in execution |- *. try rw direct_declaration_universes_prepare in execution |- *. fold (on_udecl_dec univs) in execution |- *.
@@ -972,7 +990,7 @@ Qed.
 Theorem nested_declarations_preserve_direct_acceptance raws checked
  (execution:direct_global_declarations use_sprop (direct_completed_guard guard) (direct_uniform_inductive use_sprop guard)
    univs retro raws ↦ Some checked) :
- direct_global_declarations use_sprop (direct_completed_guard guard) (nested_inductive use_sprop guard template_uniform_positivity_check)
+  direct_global_declarations use_sprop (direct_completed_guard guard) (check_inductive use_sprop guard template_uniform_positivity_check)
    univs retro raws ↦ Some checked.
 Proof.
  induction raws as [|[kn raw] rest ih] in checked,execution |- *; [exact execution|].

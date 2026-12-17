@@ -4,7 +4,7 @@ From MetaRocq.Common Require Import BasicAst Universes.
 From MetaRocq.Template Require Import Loader Ast.
 From MetaRocq.SafeChecker Require Import TemplateNestedKernelTests TemplateDirectKernelEnvironment
   TemplateNestedKernel TemplateDirectInductiveTests TemplateDirectArityTests
-  TemplateGuardSpecification.
+  TemplateGuardSpecification TemplateNestedPositivityInstance.
 
 Inductive uniform_phantom (A:Set):Set:=uniform_phantom_intro.
 Inductive uniform_hidden (F:Set->Set):Set:=
@@ -37,7 +37,12 @@ Definition uniform_limited_nesting:=inductive_test_environment
  [(nested_env_tree_kn,Ast.Env.InductiveDecl(arity_test_block [] 0
    [nested_env_tree_body 1 0(nested_env_box(nested_env_self 0))]));
   (nested_env_box_kn,Ast.Env.InductiveDecl(uniform_annotate 0 nested_env_box_block))].
-Definition uniform_nested_core_run:=nested_kernel_environment false
- (template_recursive_guard (tgc:=inductive_test_template_guard)) TemplateNestedPositivityLinks.template_nested_positivity_check.
-Definition uniform_direct_core_run:=@TemplateDirectKernelEnvironment.direct_base_kernel_environment
+
+(** Run the base nested positivity checker for comparison with the uniformity refinement. *)
+Definition uniform_nested_core_run :=
+  nested_kernel_environment false (template_recursive_guard (tgc := inductive_test_template_guard))
+    TemplateNestedPositivityInstance.template_nested_positivity_check.
+
+Definition uniform_direct_core_run :=
+  @TemplateDirectKernelEnvironment.direct_base_kernel_environment
  false (template_recursive_guard (tgc:=inductive_test_template_guard)).

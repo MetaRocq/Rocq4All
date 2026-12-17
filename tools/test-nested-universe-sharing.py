@@ -89,7 +89,7 @@ source = '''From Stdlib Require Import Extraction ExtrOCamlInt63 ExtrOCamlFloats
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes UniversesDec UnivConstraintType.
 From MetaRocq.Template Require Import Ast AstUtils.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityLinks TemplateNestedPositivityTypedChecker TemplateNestedKernel TemplateNestedKernelTests TemplateDirectInductiveTests TemplateDirectDeclarationTests TemplateDirectEnvCheck TemplateDirectInductive TemplateDirectArityCheck TemplateDirectDeclarationCheck TemplateStaged TemplateConversion.
+From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTypedChecker TemplateNestedKernel TemplateNestedKernelTests TemplateDirectInductiveTests TemplateDirectDeclarationTests TemplateDirectEnvCheck TemplateDirectInductive TemplateDirectArityCheck TemplateDirectDeclarationCheck TemplateStaged TemplateConversion.
 From MetaRocq.PCUIC Require Import PCUICEnvUniverses.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification.
 From Partial Require Import Util Partial.

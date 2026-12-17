@@ -11,7 +11,7 @@ From MetaRocq.PCUIC Require Import PCUICEnvUniverses.
 From MetaRocq.Export Require Import ExportJsonEnv ImportUnified.
 From MetaRocq.SafeChecker Require Import TemplateIncrementalKernel
  TemplateGuardSpecification TemplateNestedKernel TemplateNestedInductive
- TemplateNestedUniformPositivity TemplateNestedPositivityLinks TemplateDirectEnvCheck
+  TemplateNestedUniformPositivity TemplateInductiveCheck TemplateDirectEnvCheck
  TemplateDirectCheck TemplateDirectInductive TemplateExportPipeline TemplateDirectKernelEnvironment.
 Import ListNotations.
 Set Default Goal Selector "!".
@@ -21,7 +21,7 @@ Context {tgc : TemplateGuardChecker} (sprop : bool).
 Local Definition checker := run_template_nested_kernel_environment sprop.
 Local Definition declaration univs retro prefix kn raw :=
  direct_global_declaration sprop (direct_completed_guard template_recursive_guard)
-  (nested_inductive sprop template_recursive_guard template_uniform_positivity_check)
+  (check_inductive sprop template_recursive_guard template_uniform_positivity_check)
   univs retro prefix kn raw.
 
 Definition rocq_append univs retro kn raw (previous : option Ast.Env.global_env) :=

@@ -857,10 +857,10 @@ Local Open Scope type_scope.
     the certified source reader. *)
 Lemma nested_typed_container_reader_environment declarations (Σ:global_env) md
  (translated:trans_global_decls Σ.(PCUICEnvironment.declarations)=Some declarations):
- nested_typed_container_reader declarations(nested_positivity_environment_of Σ)md =
+  nested_typed_container_reader declarations (template_positivity_environment_of Σ) md =
  nested_completed_reader declarations(template_universes(Σ,md.(Ast.Env.ind_universes))).
 Proof.
- unfold nested_typed_container_reader, nested_positivity_environment_of, template_universes.
+  unfold nested_typed_container_reader, template_positivity_environment_of, template_universes.
  now rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated).
 Qed.
 Definition nested_typed_constructor_search_shared declarations shared:nested_constructor_search:=

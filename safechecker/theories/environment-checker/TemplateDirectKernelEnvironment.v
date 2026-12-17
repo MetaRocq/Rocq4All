@@ -26,9 +26,12 @@ Local Open Scope type_scope.
 (** The positivity environment of a raw environment: its global constraints
     and retroknowledge. On [direct_raw_ext Σ decls] it is
     [nested_positivity_environment_of Σ.1]. *)
-Definition direct_uniform_environment (env : Ast.Env.global_env) : nested_positivity_environment :=
-  {| nested_global_constraints := env.(Ast.Env.universes).2;
-     nested_retroknowledge := env.(Ast.Env.retroknowledge) |}.
+Definition direct_uniform_environment (env : Ast.Env.global_env)
+    : template_positivity_environment :=
+  {|
+    positivity_global_constraints := env.(Ast.Env.universes).2;
+    positivity_retroknowledge := env.(Ast.Env.retroknowledge)
+  |}.
 
 (** The inductive worker: the direct block checks, then the uniform-parameter
     check of the checked block against the prefix. *)

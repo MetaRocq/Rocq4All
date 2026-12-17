@@ -18,7 +18,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
 From MetaRocq.PCUIC Require Import PCUICBodyWeakeningEnv PCUICBodyWeakeningWf.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate TemplateEnvWalk.
 From MetaRocq.SafeChecker Require Import TemplateNestedInductive
-  TemplateNestedPositivityLinks TemplateDirectInductiveCorrectness
+  TemplatePositivitySpecification TemplateInductiveCheck TemplateDirectInductiveCorrectness
   TemplateDirectInductive TemplateDirectEnvCheck TemplateDirectDeclarationCheck
   TemplateDirectCheck TemplateStaged TemplateNestedKernel TemplateSyntaxSharingScope
   TemplateGuardSpecification TemplateDirectCheckCompleteness TemplateDirectConversionModel
@@ -33,7 +33,7 @@ From MetaRocq.SafeChecker Require Import TemplateLNEnvironment TemplateLNConstan
   TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectInductive TemplateDirectDeclarationCheck
   TemplateConversion TemplateConversionFoundations TemplateBidirectional TemplateDirectUniverseLevels
   TemplateConversionLazyDeltaCorrectness TemplateNestedKernel TemplateSealedKernel
-  TemplateNestedUniformPositivity TemplateNestedPositivityLinks TemplateGuardSpecification.
+  TemplateNestedUniformPositivity TemplatePositivitySpecification TemplateInductiveCheck TemplateGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction PCUICNormalInjectivity PCUICNormalCertificate.
 From MetaRocq.Common Require Import Kernames Environment.
 From MetaRocq.Template Require Ast.
@@ -42,10 +42,13 @@ Import TemplateLazyDeltaCorrectness.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Definition ln_nested_inductive := nested_inductive_with_arities check_ln_prepared_arities.
+(** Run the shared inductive declaration checker with locally nameless arity checking. *)
+Definition ln_nested_inductive := check_inductive_with_arities check_ln_prepared_arities.
 
+(** Recover a well-formed PCUIC inductive declaration from a successful locally nameless
+    check. *)
 Theorem ln_nested_inductive_sound {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} guard
- (resources:direct_inductive_resources guard) positivity (psound:nested_positivity_sound positivity) (Σ:global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
+  (resources : direct_inductive_resources guard) positivity (psound : template_positivity_sound positivity) (Σ : global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
  (wfΣ:wf Σ) (translated:trans_global_decls Σ.1.(declarations)=Some decls)
  kn raw checked (own:raw.(Ast.Env.ind_universes)=Σ.2)
  (rawFresh:direct_freshb kn decls=true)
@@ -111,7 +114,7 @@ Section Correctness.
 Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
  {gcc:GuardCheckerCorrect} {gbs : GuardBodyStable} guard
  (resources:direct_inductive_resources guard)
- positivity (psound:nested_positivity_sound positivity) (univs:ContextSet.t) (retro:Retroknowledge.t)
+  positivity (psound : template_positivity_sound positivity) (univs : ContextSet.t) (retro : Retroknowledge.t)
  (hunivs:on_global_univs univs) (enabled : bool).
 
 Lemma ln_kernel_declaration_sound ds decls
@@ -214,7 +217,7 @@ End Correctness.
 
 Theorem ln_nested_sealed_environment_sound {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion}
  {pst : PositivityStable} {gcc:GuardCheckerCorrect} {gbs : GuardBodyStable} guard
- (resources:direct_inductive_resources guard) positivity (psound:nested_positivity_sound positivity) raw checked
+  (resources : direct_inductive_resources guard) positivity (psound : template_positivity_sound positivity) raw checked
  (execution:ln_nested_sealed_environment use_sprop guard positivity raw ↦ Some checked) :
  ∥ ∑ Σ full,(wf Σ * Box (trans_global_env Σ=Some checked)) * Box (retroknowledge_wellformed_env Σ) *
    strip_rel Σ.(retroknowledge) (body_typed Σ.(universes) Σ.(retroknowledge)) Σ.(declarations) full ∥.

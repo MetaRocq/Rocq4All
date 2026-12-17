@@ -13,7 +13,8 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTypedChecker TemplateNestedPositivitySoundness TemplateDirectInductiveCorrectness TemplateConversionFoundations TemplateNestedPositivityChecker TemplateDirectInductive TemplateDirectConstructorCheck TemplateIndCheck.
 From MetaRocq.SafeChecker Require Import TemplateRecursiveInstances.
 From MetaRocq.PCUIC Require Import PCUICConstructorType PCUICTelescopeType.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec TemplateNestedPositivityLinks.
+From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySpec TemplatePositivitySpecification
+  TemplateInductiveCheck TemplateNestedPositivityInstance.
 From Partial Require Import Util Partial.
 From Stdlib Require ssreflect ssrbool Lia Program.Equality.
 From MetaRocq.PCUIC Require PCUICPositivityDefault PCUICWeakeningEnvTyp PCUICGlobalEnv PCUICCumulativitySpec PCUICUnivSubst PCUICCtxInst.
@@ -63,8 +64,12 @@ Import config BasicAst Universes.
 Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICGlobalEnv.
 Import PCUICNormalInjectivity.
 Import PCUICToTemplate.
-Import TemplateConversion TemplateStaged TemplateNestedPositivityLinks TemplateDirectConstructorCheck TemplateDirectInductive TemplateNestedPositivityChecker TemplateNestedPositivitySoundness TemplateIndCheck PCUICTelescopeType.
-Import TemplateDirectInductiveCorrectness TemplateNestedPositivityLinks.
+Import TemplateConversion TemplateStaged TemplatePositivitySpecification TemplateInductiveCheck
+  TemplateNestedPositivityInstance TemplateDirectConstructorCheck TemplateDirectInductive
+  TemplateNestedPositivityChecker TemplateNestedPositivitySoundness TemplateIndCheck
+  PCUICTelescopeType.
+Import TemplateDirectInductiveCorrectness TemplatePositivitySpecification TemplateInductiveCheck
+  TemplateNestedPositivityInstance.
 Import Util Partial PFix.
 Import ssreflect ssrbool.
 Local Open Scope type_scope.
@@ -122,8 +127,13 @@ Import config BasicAst Universes.
 Import PCUICPrimitiveFree PCUICAst PCUICTyping PCUICGuardSpecification PCUICCumulativitySpec PCUICUnivSubst PCUICGlobalEnv.
 Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
 Import PCUICToTemplate.
-Import TemplateNestedPositivityLinks TemplateStaged TemplateDirectConversionModel TemplateDirectConstructorCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateDirectArityCheck TemplateIndCheck TemplateConversionEnvironmentModel TemplateConversionTwoContexts TemplateNestedPositivitySoundness TemplateDirectInductive.
-Import TemplateDirectInductiveCorrectness TemplateNestedPositivityLinks.
+Import TemplatePositivitySpecification TemplateInductiveCheck TemplateNestedPositivityInstance
+  TemplateStaged TemplateDirectConversionModel TemplateDirectConstructorCheck TemplateDirectCheck
+  TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateDirectArityCheck
+  TemplateIndCheck TemplateConversionEnvironmentModel TemplateConversionTwoContexts
+  TemplateNestedPositivitySoundness TemplateDirectInductive.
+Import TemplateDirectInductiveCorrectness TemplatePositivitySpecification TemplateInductiveCheck
+  TemplateNestedPositivityInstance.
 Import Util Partial PFix.
 Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
@@ -157,7 +167,7 @@ Theorem nested_inductive_body_sound i body raw checked
  (sort_identity:body.(ind_sort)@[abstract_ind_instance md]=body.(ind_sort))
  (wfparams:wf_local (arities_env Σ kn md) md.(ind_params))
  (wfindices:wf_local (arities_env Σ kn md) (md.(ind_params),,,body.(ind_indices)))
- (execution:nested_inductive_body ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
+  (execution : TemplateInductiveCheck.check_inductive_body ds (template_positivity_environment_of Σ.1) (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)
    valid_sort guard kn (trans_mutual_signature md) i (trans_inductive_signature body) raw ↦ Some checked) :
  ∥ ∑ source,
    direct_same_signature body source * on_ind_body (lift_typing typing) Σ kn md i source *
@@ -165,7 +175,7 @@ Theorem nested_inductive_body_sound i body raw checked
    All2 (constructor_readback kn #|md.(ind_bodies)| md.(ind_params) (abstract_ind_instance md))
      raw.(Ast.Env.ind_ctors) source.(ind_ctors) ∥.
 Proof.
- unfold nested_inductive_body in execution.
+  unfold TemplateInductiveCheck.check_inductive_body in execution.
  apply nested_direct_bind_some_inv in execution as [datas [typed finished]].
  cbv beta iota zeta delta [trans_mutual_signature trans_inductive_signature signature_bodies signature_params
    signature_universes signature_indices] in typed.
@@ -204,7 +214,7 @@ Context {cf:checker_flags} {gc:GuardChecker} {pc:PositivityCriterion} {pst:Posit
 
 Theorem nested_inductive_bodies_sound i bodies raws checked
  (selected:Alli (fun j body=>nth_error md.(ind_bodies) j=Some body) i bodies)
- (execution:nested_inductive_bodies ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
+  (execution : check_inductive_bodies ds (template_positivity_environment_of Σ.1) (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)
    valid_sort guard kn (trans_mutual_signature md) i (map trans_inductive_signature bodies) raws ↦ Some checked) :
  ∥ ∑ sources,
    All2 direct_same_signature bodies sources *
@@ -215,7 +225,7 @@ Theorem nested_inductive_bodies_sound i bodies raws checked
      (abstract_ind_instance md)) raw.(Ast.Env.ind_ctors) source.(ind_ctors)) raws sources ∥.
 Proof.
  induction selected as [i|i body bodies found selected ih] in raws,checked,execution |- *;
-   destruct raws as [|raw raws]; cbn [map nested_inductive_bodies] in execution.
+    destruct raws as [|raw raws]; cbn [map check_inductive_bodies] in execution.
  - destruct execution as [domain finished]. specialize(finished domain). cbn in finished.
    injection finished as <-. apply sq. exists []; repeat split; constructor.
  - destruct execution as [domain impossible]. discriminate(impossible domain).
@@ -244,8 +254,12 @@ Import config BasicAst Universes.
 Import PCUICPrimitiveFree PCUICAst PCUICTyping PCUICGuardSpecification PCUICGlobalEnv PCUICCumulativitySpec.
 Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
 Import PCUICToTemplate PCUICToTemplateVariance PCUICToTemplateRecArgs.
-Import TemplateNestedPositivityLinks TemplateDirectInductiveCorrectness TemplateDirectInductive TemplateStaged TemplateDirectArityCheck TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateNestedPositivityChecker TemplateDirectConversionModel.
-Import TemplateDirectInductiveCorrectness TemplateNestedPositivityLinks.
+Import TemplatePositivitySpecification TemplateInductiveCheck TemplateNestedPositivityInstance
+  TemplateDirectInductiveCorrectness TemplateDirectInductive TemplateStaged TemplateDirectArityCheck
+  TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckEliminations
+  TemplateDirectCheckCompleteness TemplateNestedPositivityChecker TemplateDirectConversionModel.
+Import TemplateDirectInductiveCorrectness TemplatePositivitySpecification TemplateInductiveCheck
+  TemplateNestedPositivityInstance.
 Import TemplateDirectDeclarationCheck.
 Import Util Partial PFix.
 Import ssreflect ssrbool.
@@ -253,11 +267,11 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Lemma nested_inductive_bodies_length ds prefix_constraints levels constraints valid_sort guard kn signature i bodies raws checked :
- nested_inductive_bodies ds prefix_constraints levels constraints valid_sort guard kn signature i bodies raws ↦ Some checked ->
+  check_inductive_bodies ds prefix_constraints levels constraints valid_sort guard kn signature i bodies raws ↦ Some checked ->
  #|bodies|=#|raws|.
 Proof.
  induction bodies as [|body bodies ih] in i,raws,checked |- *; destruct raws as [|raw raws];
-   cbn[nested_inductive_bodies]; intro execution.
+    cbn [check_inductive_bodies]; intro execution.
  - reflexivity.
  - destruct execution as [domain impossible]. discriminate(impossible domain).
  - destruct execution as [domain impossible]. discriminate(impossible domain).
@@ -280,48 +294,6 @@ Proof.
  - cbn. now rw ih.
 Qed.
 
-(** The final block check receives the same constructor types that were
-    typed at the temporary arity declaration. *)
-Lemma nested_checked_block_inputs {cf:checker_flags} {gc:GuardChecker} Σ kn md checked
-    (completed_bodies : Alli (on_ind_body (lift_typing typing) Σ kn md) 0 md.(ind_bodies))
-    (erased : trans_minductive_body kn md = Some checked) :
-  All2i (fun i raw body => All2 (nested_typed_constructor_input (Σ:=Σ) kn md i)
-    raw.(Ast.Env.ind_ctors) body.(ind_ctors)) 0 checked.(Ast.Env.ind_bodies) md.(ind_bodies).
-Proof.
- assert (collect : forall source_bodies raw_bodies start,
-   All2 (fun body raw => Box (trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)|
-     (abstract_ind_instance md) body = Some raw)) source_bodies raw_bodies ->
-   Alli (on_ind_body (lift_typing typing) Σ kn md) start source_bodies ->
-   All2i (fun i raw body => All2 (nested_typed_constructor_input (Σ:=Σ) kn md i)
-     raw.(Ast.Env.ind_ctors) body.(ind_ctors)) start raw_bodies source_bodies).
- { intros source_bodies raw_bodies start bodies.
-   induction bodies as [|body raw bodies raws [erasure] related ih] in start |- *;
-     intro formed; [constructor|].
-   inversion formed as [|? ? valid tail]; subst. constructor; [|now apply ih].
-   unfold trans_one_ind_body in erasure.
-   destruct body.(ind_kelim); [|discriminate].
-   cbn in erasure. injection erasure as <-. cbn.
-   pose proof (constructors := onConstructors valid).
-   induction constructors as [|cd sorts cds sortss typed_constructor rest complete];
-     cbn; constructor; [|exact complete].
-   split; [split|].
-   - destruct (on_ctype typed_constructor) as [_ [r [typed _]]]. now exists (tSort r).
-   - apply box. reflexivity.
-   - rewrite (cstr_eq typed_constructor). apply nested_constructor_telescope_products,
-       nested_constructor_telescope_products, nct_conclusion. }
- exact (collect _ _ _ (direct_translated_bodies kn md checked erased) completed_bodies).
-Qed.
-
-Lemma nested_checked_block_shapes {cf:checker_flags} {gc:GuardChecker} Σ kn md :
- Alli (on_ind_body (lift_typing typing) Σ kn md) 0 md.(ind_bodies) ->
- Alli (fun i body=>All (nested_constructor_shape kn md i) body.(ind_ctors)) 0 md.(ind_bodies).
-Proof.
- intro formed. eapply Alli_impl; [exact formed|].
- intros i body valid. pose proof (constructors := onConstructors valid).
- induction constructors as [|cd sorts cds sortss typed_constructor rest ih]; constructor; [|exact ih].
- now exists body.(ind_sort); exact (cstr_eq typed_constructor).
-Qed.
-
 (** Formation of the checked block before its positivity decision. *)
 Lemma nested_checked_bodies_formation
     {cf:checker_flags} {gc:GuardChecker} {pc:PositivityCriterion} {pst:PositivityStable}
@@ -337,18 +309,16 @@ Lemma nested_checked_bodies_formation
           Forall (fun d => PCUICErasureNormalDeterminism.not_up d.(decl_type))
             (md.(ind_params) ,,, b.(ind_indices))) ∥)
     (checkedBodies:
-      nested_inductive_bodies (stage_arities decls kn signature)
-        (nested_positivity_environment_of Σ.1) (global_ext_levels Σ) Σ
+      check_inductive_bodies (stage_arities decls kn signature)
+        (template_positivity_environment_of Σ.1) (global_ext_levels Σ) Σ
         (direct_sortb use_sprop (global_ext_levels Σ))
         (guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) (stage_arities decls kn signature))
         kn signature 0 signature.(signature_bodies) raw.(Ast.Env.ind_bodies) ↦ Some bodies)
     (formation:template_inductive_formation_okb kn (direct_finished_block signature bodies)=true) :
   ∥ ∑ src, wf (arities_env Σ kn src) * (lookup_env Σ kn=None) *
     (trans_minductive_body kn src=Some (direct_finished_block signature bodies)) *
-    (src.(ind_universes)=Σ.2) * (context_assumptions src.(ind_params)=src.(ind_npars)) *
-    All2i (fun i raw body=>All2 (nested_typed_constructor_input (Σ:=Σ) kn src i)
-      raw.(Ast.Env.ind_ctors) body.(ind_ctors)) 0 bodies src.(ind_bodies) *
-    Alli (fun i body=>All (nested_constructor_shape kn src i) body.(ind_ctors)) 0 src.(ind_bodies) *
+    (src.(ind_universes) = Σ.2) *
+    Alli (on_ind_body (lift_typing typing) Σ kn src) 0 src.(ind_bodies) *
     inductive_surface src *
     (positive_inductive Σ kn src -> on_inductive (lift_typing typing) Σ kn src) ∥.
 Proof.
@@ -370,14 +340,11 @@ Proof.
  pose proof (completed_erasure := direct_finished_block_erasure kn md sources bodies same erased).
  pose proof (completed_formation := Alli_impl _ formed
    (fun i body valid => direct_finished_body_transport Σ kn md sources same i body valid)).
- pose proof (inputs := nested_checked_block_inputs Σ kn _ _ completed_formation completed_erasure).
  pose proof (completed_env := direct_finished_block_environment Σ kn md sources same).
  assert (completed_wf : wf (arities_env Σ kn (direct_source_finished_block md sources)))
    by now rewrite completed_env.
  apply sq. exists (direct_source_finished_block md sources).
- refine ((((((((completed_wf, fresh), completed_erasure), sameUniverses), _), inputs), _), _), _).
- - exact (onNpars (direct_arities_formation Σ kn md sameUniverses wfAr)).
- - exact (nested_checked_block_shapes Σ kn _ completed_formation).
+  refine ((((((completed_wf, fresh), completed_erasure), sameUniverses), completed_formation), _), _).
  - exact (direct_finished_block_surface Σ kn md sources wfAr hNormAr hInjAr surfaceMd same formed).
  - intro positive. apply andb_true_iff in formation as [formation instances].
    apply andb_true_iff in formation as [variance independence].
@@ -388,8 +355,14 @@ Proof.
    + exact (direct_finished_block_recursive_instances kn md sources bodies same erased instances).
 Qed.
 
-Lemma nested_inductive_with_arities_sound {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} guard
- (resources:direct_inductive_resources guard) positivity (psound:nested_positivity_sound positivity) (Σ:global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
+(** Combine arity and constructor checking with positivity soundness to recover the
+    completed PCUIC declaration. *)
+Lemma nested_inductive_with_arities_sound
+    {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect} guard
+    (resources : direct_inductive_resources guard)
+    positivity (psound : template_positivity_sound positivity)
+    (Σ : global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
  (wfΣ:wf Σ) (translated:trans_global_decls Σ.1.(declarations)=Some decls)
  kn raw checked (own:raw.(Ast.Env.ind_universes)=Σ.2)
  check_arities
@@ -405,17 +378,18 @@ Lemma nested_inductive_with_arities_sound {cf:checker_flags} {gc:GuardChecker} {
       (forall b, In b md.(ind_bodies) ->
         Forall (fun d => PCUICErasureNormalDeterminism.not_up d.(decl_type))
           (md.(ind_params) ,,, b.(ind_indices))) ∥)
- (execution:nested_inductive_with_arities check_arities use_sprop guard positivity (direct_raw_ext Σ decls) kn raw ↦ Some checked) :
+    (execution : check_inductive_with_arities check_arities use_sprop guard positivity
+      (direct_raw_ext Σ decls) kn raw ↦ Some checked) :
  ∥ ∑ source,on_inductive (lift_typing typing) Σ kn source *
    (trans_minductive_body kn source=Some checked) * (source.(ind_universes)=Σ.2) *
    inductive_surface source ∥.
 Proof.
- unfold nested_inductive_with_arities, direct_raw_ext, direct_prefix in execution.
+  unfold check_inductive_with_arities, direct_raw_ext, direct_prefix in execution.
  cbv zeta in execution. cbn in execution.
  apply nested_direct_bind_some_inv in execution as [signature [arities rest]].
  apply nested_direct_bind_some_inv in rest as [bodies [checkedBodies returned]].
  rewrite own in checkedBodies.
- rewrite nested_prepared_inductive_bodies_prepare in checkedBodies.
+  rewrite check_prepared_inductive_bodies_prepare in checkedBodies.
  destruct (template_inductive_formation_okb kn (direct_finished_block signature bodies)) eqn:formation.
  2:{ destruct returned as [domain impossible]. discriminate (impossible domain). }
  apply nested_partial_bind_inv in returned as [[|] [accepted returned]];
@@ -424,13 +398,13 @@ Proof.
 
  destruct (nested_checked_bodies_formation guard resources Σ decls wfΣ translated kn raw
    signature bodies own (recover_arities signature arities) checkedBodies formation)
-   as [[source [[[[[[[[wfAr fresh] erased] source_own] count] inputs] shapes] surface] formed]]].
+    as [[source [[[[[[wfAr fresh] erased] source_own] checked_bodies] surface] formed]]].
  assert (kernel : direct_kernel_assumptions).
  { destruct resources as [injectivity normalization comparison guarded].
    exact {| kernel_injectivity := injectivity; kernel_normalization := normalization;
      kernel_comparison := comparison |}. }
- destruct (psound Σ wfΣ hretroW kernel kn source wfAr fresh decls translated _
-   erased inputs source_own count shapes accepted) as [positive].
+  destruct (psound Σ kn source decls _ wfΣ hretroW kernel fresh source_own wfAr
+    checked_bodies translated erased accepted) as [positive].
  apply sq. exists source. exact (((formed positive, erased), source_own), surface).
 Qed.
 
@@ -472,10 +446,10 @@ Proof.
 Qed.
 
 Theorem nested_inductive_sound {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc:GuardCheckerCorrect} guard
- (resources:direct_inductive_resources guard) positivity (psound:nested_positivity_sound positivity) (Σ:global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
+  (resources : direct_inductive_resources guard) positivity (psound : template_positivity_sound positivity) (Σ : global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
  (wfΣ:wf Σ) (translated:trans_global_decls Σ.1.(declarations)=Some decls)
  kn raw checked (own:raw.(Ast.Env.ind_universes)=Σ.2)
- (execution:nested_inductive use_sprop guard positivity (direct_raw_ext Σ decls) kn raw ↦ Some checked) :
+  (execution : check_inductive use_sprop guard positivity (direct_raw_ext Σ decls) kn raw ↦ Some checked) :
  ∥ ∑ source,on_inductive (lift_typing typing) Σ kn source *
    (trans_minductive_body kn source=Some checked) * (source.(ind_universes)=Σ.2) *
    inductive_surface source ∥.
@@ -505,7 +479,9 @@ Import ssreflect ssrbool Program.Equality.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Import TemplateDirectConstructorCheck TemplateNestedPositivityLinks TemplateNestedPositivityChecker TemplateNestedPositivitySoundness TemplateNestedPositivityCompleteness TemplateDirectInductiveCorrectness PCUICNestedPositivitySpec.
+Import TemplateDirectConstructorCheck TemplatePositivitySpecification TemplateInductiveCheck
+  TemplateNestedPositivityInstance TemplateNestedPositivityChecker TemplateNestedPositivitySoundness
+  TemplateNestedPositivityCompleteness TemplateDirectInductiveCorrectness PCUICNestedPositivitySpec.
 Import TemplateConversionEnvironment.
 
 Lemma nested_direct_bind_known_some {A B}(p:partial(option A))(k:A->partial(option B)) x result:
@@ -540,7 +516,7 @@ Theorem nested_inductive_body_execution_complete i body raw result
     (selected : nth_error md.(ind_bodies) i = Some body)
     (valid : on_ind_body (lift_typing typing) Σ kn md i body)
     (erased : trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) body = Some raw) :
-  nested_inductive_body ds (nested_positivity_environment_of Σ.1) (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)
+  TemplateInductiveCheck.check_inductive_body ds (template_positivity_environment_of Σ.1) (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)
     valid_sort guard kn (trans_mutual_signature md) i (trans_inductive_signature body) raw ↦ result -> result=Some raw.
 Proof.
  intro execution.
@@ -564,7 +540,7 @@ Proof.
     #|md.(ind_params)| (abstract_ind_instance md)) body.(ind_ctors)).
   { unfold trans_one_ind_body in erased. destruct body.(ind_kelim); [|discriminate].
     cbn in erased. now injection erased as <-. }
-  unfold nested_inductive_body in execution.
+  unfold TemplateInductiveCheck.check_inductive_body in execution.
   assert(first:staged_block_constructors ds (global_ext_levels(arities_env Σ kn md))
    (arities_env Σ kn md) Σ.1.(retroknowledge) valid_sort guard kn #|(signature_bodies(trans_mutual_signature md))| i
    (abstract_instance(signature_universes(trans_mutual_signature md)))
@@ -587,13 +563,13 @@ Theorem nested_inductive_bodies_execution_complete i bodies raws
  (valid:Alli(on_ind_body(lift_typing typing)Σ kn md)i bodies)
  (erased:All2(fun body raw=>Box (trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)|
     (abstract_ind_instance md)body=Some raw))bodies raws):
- forall result,nested_inductive_bodies ds (nested_positivity_environment_of Σ.1)(global_ext_levels(arities_env Σ kn md))(arities_env Σ kn md)
+  forall result,check_inductive_bodies ds (template_positivity_environment_of Σ.1) (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)
   valid_sort guard kn(trans_mutual_signature md)i(map trans_inductive_signature bodies)raws ↦ result ->result=Some raws.
 Proof.
  induction erased as[|body raw bodies raws [erased] rest ih]in i,selected,valid|-*;intros result execution.
  - symmetry. eapply direct_hasdef_unique;[apply hasdef_ret|exact execution].
  - inversion selected;subst. inversion valid;subst.
-   cbn[map nested_inductive_bodies]in execution. unfold direct_bind at 1 in execution.
+    cbn [map check_inductive_bodies] in execution. unfold direct_bind at 1 in execution.
    apply nested_partial_bind_inv in execution as[first[checked remaining]].
    assert(first=Some raw)by(eapply nested_inductive_body_execution_complete;eassumption).
    subst first. cbn in remaining. unfold direct_bind in remaining.
@@ -603,9 +579,14 @@ Proof.
 Qed.
 End Bodies.
 
-Theorem nested_inductive_execution_complete {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
-    (resources : direct_inductive_resources guard) (guards_complete : direct_inductive_guard_complete guard)
-    positivity condition (pcomplete : nested_positivity_complete positivity condition)
+(** Show that a completed check returns the translation when the PCUIC declaration meets
+    the positivity completeness condition. *)
+Theorem nested_inductive_execution_complete {cf : checker_flags} {gc : GuardChecker} {pc :
+    PositivityCriterion} {pst : PositivityStable} {gcc :
+    PCUICGuardSpecification.GuardCheckerCorrect} guard
+      (resources : direct_inductive_resources guard) (guards_complete :
+        direct_inductive_guard_complete guard)
+      positivity condition (pcomplete : template_positivity_complete positivity condition)
     (Σ : global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls (wfΣ : wf Σ)
     (translated : trans_global_decls Σ.1.(declarations) = Some decls)
     kn md raw result (own : md.(ind_universes) = Σ.2)
@@ -613,7 +594,7 @@ Theorem nested_inductive_execution_complete {cf : checker_flags} {gc : GuardChec
     (valid : on_inductive (lift_typing typing) Σ kn md)
     (fixfree : condition Σ (nested_checked_declarations decls kn md) kn md)
     (erased : trans_minductive_body kn md = Some raw) :
-  nested_inductive use_sprop guard positivity (direct_raw_ext Σ decls) kn raw ↦ result -> result=Some raw.
+    check_inductive use_sprop guard positivity (direct_raw_ext Σ decls) kn raw ↦ result -> result = Some raw.
 Proof.
  intro execution.
   assert (wfAr : wf (arities_env Σ kn md)).
@@ -644,14 +625,14 @@ Proof.
   assert(instance:nested_template_instance raw=abstract_ind_instance md).
   { unfold nested_template_instance,abstract_ind_instance. now rw rawown own. }
   pose proof(template_translated_block_length kn md raw erased)as bodycount.
-  unfold nested_inductive,nested_inductive_with_arities,direct_raw_ext,direct_prefix in execution.
+    unfold check_inductive, check_inductive_with_arities, direct_raw_ext, direct_prefix in execution.
   cbv zeta in execution.
  cbn in execution.
   unfold direct_arities_worker, direct_prepared_arities_worker in execution. rw direct_arities_with_prepared_universes in execution. rw rawown in execution.
   rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated) in execution.
   pose proof(nested_direct_bind_known_some _ _ (trans_mutual_signature md) result arity execution)as rest.
   unfold direct_bind in rest. apply nested_partial_bind_inv in rest as[bodies[checked returned]].
- rw nested_prepared_inductive_bodies_prepare in checked.
+  rw check_prepared_inductive_bodies_prepare in checked.
   assert(bodies=Some raw.(Ast.Env.ind_bodies)).
   { eapply(nested_inductive_bodies_execution_complete Σ kn md wfΣ wfAr own hInjAr hNormAr hComparisonAr
       _ pending
@@ -665,8 +646,8 @@ Proof.
   rw finished (template_inductive_formation_complete kn md raw valid erased) in returned.
   apply nested_partial_bind_inv in returned as [positive [decision returned]].
   assert (positive = true).
-  { eapply (pcomplete Σ wfΣ hretroW kernel kn md wfAr missing decls translated raw erased
-      (nested_checked_block_inputs Σ kn md raw (onInductives valid) erased) own);
+    { eapply (pcomplete Σ kn md decls raw positive wfΣ hretroW kernel missing own wfAr
+        (onInductives valid) translated erased);
       try eassumption.
     unfold nested_checked_declarations in fixfree.
     rewrite (nested_staged_completed_prefix decls kn _
@@ -684,7 +665,13 @@ Import config BasicAst Universes.
 Import PCUICPrimitiveFree PCUICAst PCUICTyping PCUICGuardSpecification PCUICGlobalEnv PCUICCumulativitySpec PCUICUnivSubst.
 Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
 Import PCUICToTemplate PCUICToTemplateVariance PCUICToTemplateRecArgs.
-Import TemplateNestedPositivityLinks TemplateNestedPositivityChecker TemplateNestedPositivityCompleteness TemplateNestedPositivitySoundness TemplateDirectCheckCompleteness TemplateConversionEnvironmentModel TemplateStaged TemplateDirectConversionModel TemplateDirectConstructorCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectArityCheck TemplateIndCheck TemplateConversionTwoContexts TemplateDirectInductiveCorrectness TemplateDirectInductive TemplateDirectEnvCheck.
+Import TemplatePositivitySpecification TemplateInductiveCheck TemplateNestedPositivityInstance
+  TemplateNestedPositivityChecker TemplateNestedPositivityCompleteness
+  TemplateNestedPositivitySoundness TemplateDirectCheckCompleteness
+  TemplateConversionEnvironmentModel TemplateStaged TemplateDirectConversionModel
+  TemplateDirectConstructorCheck TemplateDirectCheck TemplateDirectCheckEliminations
+  TemplateDirectArityCheck TemplateIndCheck TemplateConversionTwoContexts
+  TemplateDirectInductiveCorrectness TemplateDirectInductive TemplateDirectEnvCheck.
 Import Util Partial PFix.
 Import ssreflect ssrbool.
 Import PCUICPositivityDefault.
@@ -709,7 +696,7 @@ Theorem nested_finish_preserves_direct_acceptance rawmd i body raw datas checked
  direct_finish_constructor_metadata Σ kn (trans_mutual_signature md) i
    (trans_inductive_signature body) raw datas true ↦ Some checked /\
  nested_typed_exhaustive_check_constructors (staged_completed_view ds)
-   (nested_positivity_environment_of Σ.1) kn rawmd (map ind_realargs md.(ind_bodies)) i
+    (template_positivity_environment_of Σ.1) kn rawmd (map ind_realargs md.(ind_bodies)) i
    checked.(Ast.Env.ind_ctors) ↦ true.
 Proof.
  unfold direct_finish_constructor_checks, direct_prepared_finish_constructor_checks in execution.
@@ -761,11 +748,11 @@ Theorem nested_body_preserves_direct_acceptance rawmd i body raw checked
  (wfindices:wf_local (arities_env Σ kn md) (md.(ind_params),,,body.(ind_indices)))
  (execution:direct_inductive_body ds (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
    Σ.1.(retroknowledge) valid_sort guard kn (trans_mutual_signature md) i (trans_inductive_signature body) raw ↦ Some checked) :
- nested_inductive_body ds (nested_positivity_environment_of Σ.1)
+  TemplateInductiveCheck.check_inductive_body ds (template_positivity_environment_of Σ.1)
    (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)
    valid_sort guard kn (trans_mutual_signature md) i (trans_inductive_signature body) raw ↦ Some checked /\
  nested_typed_exhaustive_check_constructors (staged_completed_view ds)
-   (nested_positivity_environment_of Σ.1) kn rawmd (map ind_realargs md.(ind_bodies)) i
+    (template_positivity_environment_of Σ.1) kn rawmd (map ind_realargs md.(ind_bodies)) i
    checked.(Ast.Env.ind_ctors) ↦ true.
 Proof.
  unfold direct_inductive_body, direct_prepared_inductive_body in execution.
@@ -795,7 +782,7 @@ Proof.
    (comparison_neutral_injectivity hComparison) hNorm hComparison ds
    (@direct_environment_view _ _ _ _ contract) formed rawmd i body _ datas checked
    instance bodycount bodyValid repaired_evidence finished) as [metadata positive].
- split; [|exact positive]. unfold nested_inductive_body.
+  split; [|exact positive]. unfold TemplateInductiveCheck.check_inductive_body.
  eapply direct_bind_some; [exact original_typed|exact metadata].
 Qed.
 End Body.
@@ -814,11 +801,11 @@ Theorem nested_bodies_preserves_direct_acceptance rawmd i bodies raws checked
  (selected:Alli (fun j body=>nth_error md.(ind_bodies) j=Some body) i bodies)
  (execution:direct_inductive_bodies ds (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
    Σ.1.(retroknowledge) valid_sort guard kn (trans_mutual_signature md) i (map trans_inductive_signature bodies) raws ↦ Some checked) :
- nested_inductive_bodies ds (nested_positivity_environment_of Σ.1)
+  check_inductive_bodies ds (template_positivity_environment_of Σ.1)
    (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md)
    valid_sort guard kn (trans_mutual_signature md) i (map trans_inductive_signature bodies) raws ↦ Some checked /\
  nested_typed_exhaustive_check_bodies (staged_completed_view ds)
-   (nested_positivity_environment_of Σ.1) kn rawmd (map ind_realargs md.(ind_bodies)) i checked ↦ true.
+    (template_positivity_environment_of Σ.1) kn rawmd (map ind_realargs md.(ind_bodies)) i checked ↦ true.
 Proof.
  induction selected as [i|i body bodies found selected ih] in raws,checked,execution |- *;
    destruct raws as [|raw raws]; cbn [map direct_inductive_bodies direct_prepared_inductive_bodies] in execution.
@@ -838,7 +825,7 @@ Proof.
      wfparams wfindices executed) as [completed positive].
    destruct (ih raws tail executed_tail) as [completed_tail positive_tail].
    split.
-   + cbn [map nested_inductive_bodies]. eapply direct_bind_some; [exact completed|].
+    + cbn [map check_inductive_bodies]. eapply direct_bind_some; [exact completed|].
      eapply direct_bind_some; [exact completed_tail|apply hasdef_ret].
    + cbn [nested_typed_exhaustive_check_bodies]. eapply hasdef_bind; eassumption.
 Qed.
@@ -861,11 +848,11 @@ Qed.
 
 (** Finishing the bodies preserves the staged signature. *)
 Lemma nested_inductive_bodies_signatures ds prefix_constraints levels constraints valid_sort guard kn signature i bodies raws checked :
- nested_inductive_bodies ds prefix_constraints levels constraints valid_sort guard kn signature i bodies raws ↦ Some checked ->
+  check_inductive_bodies ds prefix_constraints levels constraints valid_sort guard kn signature i bodies raws ↦ Some checked ->
  map completed_inductive_signature checked = bodies.
 Proof.
  induction bodies as [|body bodies ih] in i, raws, checked |- *; destruct raws as [|raw raws];
-   cbn [nested_inductive_bodies]; intro execution.
+    cbn [check_inductive_bodies]; intro execution.
  - destruct execution as [domain result]. now specialize (result domain); injection result as <-.
  - destruct execution as [domain impossible]. discriminate (impossible domain).
  - destruct execution as [domain impossible]. discriminate (impossible domain).
@@ -873,7 +860,7 @@ Proof.
    apply nested_direct_bind_some_inv in tail as [rest [tail returned]].
    destruct returned as [domain result]. specialize (result domain). injection result as <-.
    cbn. rewrite (ih _ _ _ tail). f_equal.
-   unfold nested_inductive_body in head.
+    unfold TemplateInductiveCheck.check_inductive_body in head.
    apply nested_direct_bind_some_inv in head as [datas [_ finished]].
    unfold direct_finish_constructor_metadata, direct_prepared_finish_constructor_metadata in finished.
    destruct (_ && _ && _); destruct finished as [finish_domain finish_result]; specialize (finish_result finish_domain);
@@ -885,7 +872,7 @@ Theorem nested_inductive_preserves_direct_acceptance {cf:checker_flags} {gc:Guar
  (wfΣ:wf Σ) (translated:trans_global_decls Σ.1.(declarations)=Some decls)
  kn raw checked (own:raw.(Ast.Env.ind_universes)=Σ.2)
  (execution:direct_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ Some checked) :
- nested_inductive use_sprop guard template_nested_positivity_check (direct_raw_ext Σ decls) kn raw ↦ Some checked.
+  check_inductive use_sprop guard template_nested_positivity_check (direct_raw_ext Σ decls) kn raw ↦ Some checked.
 Proof.
  destruct resources as [injectivity normalization comparison guarded].
  destruct(injectivity Σ wfΣ) as [hInj],(normalization Σ wfΣ) as [hNorm],(comparison Σ wfΣ) as [hComparison].
@@ -938,12 +925,12 @@ Proof.
    rewrite direct_context_assumptions_trans.
    exact (f_equal (fun count => count + template_assumptions body.(Ast.Env.ind_indices))%nat
      (eq_sym (onNpars (direct_arities_formation Σ kn md sameUniverses wfAr)))). }
- unfold nested_inductive, nested_inductive_with_arities, direct_raw_ext, direct_prefix.
+  unfold check_inductive, check_inductive_with_arities, direct_raw_ext, direct_prefix.
  cbv zeta. cbn.
  unfold direct_arities_worker, direct_prepared_arities_worker. rewrite direct_arities_with_prepared_universes own.
  rewrite (TemplateConversionFoundations.TemplateConversionEnvironment.template_summary_translated _ _ translated).
  eapply direct_bind_some; [exact arities|].
- rewrite nested_prepared_inductive_bodies_prepare.
+  rewrite check_prepared_inductive_bodies_prepare.
  eapply direct_bind_some; [exact checked_nested|].
  cbv beta. rewrite formation.
  eapply hasdef_bind with (w := true); [|apply hasdef_ret].

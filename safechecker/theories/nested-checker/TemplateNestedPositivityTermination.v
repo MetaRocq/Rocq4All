@@ -2048,7 +2048,7 @@ Definition nested_typed_sources_ready declarations constraints kn : Type :=
      (firstn nrec(map Ast.tRel(List.rev(seq 0 md.(Ast.Env.ind_npars)))))source ↦ outputs))
  (map(nested_template_source ind md)body.(Ast.Env.ind_ctors)).
 Section Total.
-Context(declarations:Ast.Env.global_declarations)(constraints:nested_positivity_environment)(kn:kername)(instance:Instance.t)(arities:list nat).
+Context (declarations : Ast.Env.global_declarations) (constraints : template_positivity_environment) (kn : kername) (instance : Instance.t) (arities : list nat).
 Let worker:=nested_typed_exhaustive_body declarations constraints kn instance arities.
 Let search:=nested_typed_constructor_search declarations constraints.
 Lemma nested_typed_fresh_total heads args sources candidate :
@@ -2299,7 +2299,7 @@ Lemma nested_original_typed_helpers_total name md body cd raw marker nrec T
  {ind other}(declared:declared_inductive Σ.1 ind md other)(named:ind.(inductive_mind)=name)
  (typed:(Σ.1,md.(ind_universes)) ⨾ smash_context [] md.(ind_params) ⊢
    nested_constructor_source name md body cd : T):
- let run:=nested_typed_container_reader declarations(nested_positivity_environment_of Σ.1)raw in
+  let run := nested_typed_container_reader declarations (template_positivity_environment_of Σ.1) raw in
  let Γ:=nested_typed_parameter_context raw.(Ast.Env.ind_params)in
  let ps:=firstn nrec(map Ast.tRel(List.rev(seq 0 raw.(Ast.Env.ind_npars))))in
  let source:=nested_template_source(mkInd name 0)raw
@@ -2342,7 +2342,7 @@ Theorem nested_declared_typed_helpers_total name md body cd c raw marker nrec
  (declared:declared_constructor Σ(mkInd name 0,c)md body cd)
  (block:trans_minductive_body name md=Some raw)
  (count:context_assumptions md.(ind_params)=md.(ind_npars)):
- let run:=nested_typed_container_reader declarations(nested_positivity_environment_of Σ.1)raw in
+  let run := nested_typed_container_reader declarations (template_positivity_environment_of Σ.1) raw in
  let Γ:=nested_typed_parameter_context raw.(Ast.Env.ind_params)in
  let ps:=firstn nrec(map Ast.tRel(List.rev(seq 0 raw.(Ast.Env.ind_npars))))in
  let source:=nested_template_source(mkInd name 0)raw
@@ -2364,13 +2364,13 @@ Theorem nested_declared_typed_search_total
  (declared:declared_constructor Σ(mkInd name 0,c)md body cd)
  (block:trans_minductive_body name md=Some raw)
  (count:context_assumptions md.(ind_params)=md.(ind_npars))
- (fields:forall output,nested_typed_constructor_abstraction declarations(nested_positivity_environment_of Σ.1)
+  (fields : forall output, nested_typed_constructor_abstraction declarations (template_positivity_environment_of Σ.1)
    (mkInd name 0)marker raw nrec
    (nested_template_source(mkInd name 0)raw
      (trans_constructor_body name 1 #|md.(ind_params)|(abstract_ind_instance md)cd))output->
    exists accepted,orec_returns worker(check output)accepted):
  exists accepted,orec_returns worker
-   (nested_typed_constructor_search declarations(nested_positivity_environment_of Σ.1)(mkInd name 0)marker raw nrec
+    (nested_typed_constructor_search declarations (template_positivity_environment_of Σ.1) (mkInd name 0) marker raw nrec
      (firstn nrec(map Ast.tRel(List.rev(seq 0 raw.(Ast.Env.ind_npars)))))
      (nested_template_source(mkInd name 0)raw
        (trans_constructor_body name 1 #|md.(ind_params)|(abstract_ind_instance md)cd))check)accepted.
@@ -2660,15 +2660,20 @@ Theorem nested_represented_typed_opening_transition_normal signature heads bound
  (prefix:In nrec(seq(nested_template_prefix kn(firstn rawmd.(Ast.Env.ind_npars)args))
    (S(nested_template_uniform_bound rawmd)-nested_template_prefix kn(firstn rawmd.(Ast.Env.ind_npars)args))))
  (member:In source(map(nested_template_source ind rawmd)rawbody.(Ast.Env.ind_ctors)))
- (abstraction:nested_typed_constructor_abstraction declarations(nested_positivity_environment_of Σ.1)ind(mkInd marker 0)rawmd nrec source output)
+    (abstraction : nested_typed_constructor_abstraction declarations
+      (template_positivity_environment_of Σ.1) ind (mkInd marker 0) rawmd nrec source output)
  (missing_full:lookup_env full marker=None):
  ∥∑ signature', nested_symbolic_signature Σ kn md ((mkInd marker 0,u)::heads)signature' *
  nested_represented_request full signature'
   (nt_constructor ((mkInd marker 0,u)::heads) (Some (nested_boundary declarations ind u args)) (nested_template_open_flags declarations u rawmd nrec (firstn rawmd.(Ast.Env.ind_npars) args) (rec))
     (rawmd.(Ast.Env.ind_npars)-nrec+depth)(mkInd marker 0)u true
-    (Ast.subst0(List.rev(nested_template_open_arguments rawmd nrec(firstn rawmd.(Ast.Env.ind_npars)args))) output@[u]))∥ /\
- Acc(nested_typed_computation_descent declarations(nested_positivity_environment_of Σ.1)kn)
-  (nt_constructor ((mkInd marker 0,u)::heads) (Some (nested_boundary declarations ind u args)) (nested_template_open_flags declarations u rawmd nrec (firstn rawmd.(Ast.Env.ind_npars) args) (rec))
+        (Ast.subst0 (List.rev (nested_template_open_arguments rawmd nrec
+          (firstn rawmd.(Ast.Env.ind_npars) args))) output@[u])) ∥ /\
+  Acc (nested_typed_computation_descent declarations (template_positivity_environment_of Σ.1) kn)
+    (nt_constructor ((mkInd marker 0, u) :: heads)
+      (Some (nested_boundary declarations ind u args))
+      (nested_template_open_flags declarations u rawmd nrec
+        (firstn rawmd.(Ast.Env.ind_npars) args) (rec))
     (rawmd.(Ast.Env.ind_npars)-nrec+depth)(mkInd marker 0)u true
     (Ast.subst0(List.rev(nested_template_open_arguments rawmd nrec(firstn rawmd.(Ast.Env.ind_npars)args))) output@[u])).
 Proof.
@@ -2771,7 +2776,8 @@ Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:Positivi
  (kn:kername)(md:mutual_inductive_body)(wfAr:wf(arities_env Σ kn md))
  (assumptions:direct_kernel_assumptions).
 Theorem nested_represented_typed_inspection_step child parent
- (edge:nested_typed_inspection_descent declarations(nested_positivity_environment_of Σ.1)kn child parent):
+  (edge : nested_typed_inspection_descent declarations (template_positivity_environment_of Σ.1) kn
+    child parent):
  nested_represented_inspection Σ kn md parent -> nested_represented_inspection Σ kn md child.
 Proof.
  intros[[signature[valid represented]]]. pose proof edge as original.
@@ -2787,7 +2793,8 @@ Proof.
  eapply (nested_selected_marker_arities_missing translated kn md);eassumption.
 Qed.
 Theorem nested_represented_typed_inspection_path child parent
- (path:clos_refl_trans _ (nested_typed_inspection_descent declarations(nested_positivity_environment_of Σ.1)kn)child parent):
+  (path : clos_refl_trans _ (nested_typed_inspection_descent declarations
+    (template_positivity_environment_of Σ.1) kn) child parent):
  nested_represented_inspection Σ kn md parent -> nested_represented_inspection Σ kn md child.
 Proof.
  induction path;intro represented.
@@ -2798,9 +2805,10 @@ Qed.
 (** Every opening starts a locally terminating constructor inspection. This
     follows from the declared source's sort, independently of the sort mode. *)
 Theorem nested_represented_typed_opening_computation_accessible child parent
- (edge:nested_typed_container_descent declarations(nested_positivity_environment_of Σ.1)kn child parent)
+  (edge : nested_typed_container_descent declarations (template_positivity_environment_of Σ.1) kn
+    child parent)
  (represented:nested_represented_inspection Σ kn md parent):
- Acc(nested_typed_computation_descent declarations(nested_positivity_environment_of Σ.1)kn)child.
+  Acc (nested_typed_computation_descent declarations (template_positivity_environment_of Σ.1) kn) child.
 Proof.
  destruct represented as[[signature[valid represented]]].
  destruct edge as[edge opening]. destruct edge;
@@ -2811,20 +2819,24 @@ Proof.
  eapply (nested_selected_marker_arities_missing translated kn md);eassumption.
 Qed.
 Theorem nested_represented_typed_inspection_computation_step child parent
- (edge:nested_typed_inspection_descent declarations(nested_positivity_environment_of Σ.1)kn child parent)
+  (edge : nested_typed_inspection_descent declarations (template_positivity_environment_of Σ.1) kn
+    child parent)
  (represented:nested_represented_inspection Σ kn md parent)
- (normal:Acc(nested_typed_computation_descent declarations(nested_positivity_environment_of Σ.1)kn)parent):
- Acc(nested_typed_computation_descent declarations(nested_positivity_environment_of Σ.1)kn)child.
+  (normal : Acc (nested_typed_computation_descent declarations (template_positivity_environment_of
+    Σ.1) kn) parent):
+  Acc (nested_typed_computation_descent declarations (template_positivity_environment_of Σ.1) kn) child.
 Proof.
  destruct(nested_opens_container child parent)eqn:opens.
  - eapply nested_represented_typed_opening_computation_accessible;[split;eassumption|exact represented].
  - eapply Acc_inv;[exact normal|split;eassumption].
 Qed.
 Theorem nested_represented_typed_inspection_normal_path child parent
- (path:clos_refl_trans _ (nested_typed_inspection_descent declarations(nested_positivity_environment_of Σ.1)kn)child parent):
+  (path : clos_refl_trans _ (nested_typed_inspection_descent declarations
+    (template_positivity_environment_of Σ.1) kn) child parent):
  nested_represented_inspection Σ kn md parent ->
- Acc(nested_typed_computation_descent declarations(nested_positivity_environment_of Σ.1)kn)parent ->
- Acc(nested_typed_computation_descent declarations(nested_positivity_environment_of Σ.1)kn)child.
+  Acc (nested_typed_computation_descent declarations (template_positivity_environment_of Σ.1) kn)
+    parent ->
+  Acc (nested_typed_computation_descent declarations (template_positivity_environment_of Σ.1) kn) child.
 Proof.
  induction path;intros represented normal.
  - eapply nested_represented_typed_inspection_computation_step;eassumption.
@@ -2835,8 +2847,9 @@ Proof.
 Qed.
 Theorem nested_represented_typed_opening_normalization_from_root root
  (represented:nested_represented_inspection Σ kn md root)
- (normal:Acc(nested_typed_computation_descent declarations(nested_positivity_environment_of Σ.1)kn)root):
- nested_typed_opening_local_normalization declarations(nested_positivity_environment_of Σ.1)kn root.
+  (normal : Acc (nested_typed_computation_descent declarations (template_positivity_environment_of
+    Σ.1) kn) root):
+  nested_typed_opening_local_normalization declarations (template_positivity_environment_of Σ.1) kn root.
 Proof.
  intros node path. eapply nested_represented_typed_inspection_normal_path;
  [|exact represented|exact normal].
@@ -2847,9 +2860,10 @@ Proof.
 Qed.
 Theorem nested_represented_typed_inspection_opening_iff_from_root root
  (represented:nested_represented_inspection Σ kn md root)
- (normal:Acc(nested_typed_computation_descent declarations(nested_positivity_environment_of Σ.1)kn)root):
- Acc(nested_typed_inspection_descent declarations(nested_positivity_environment_of Σ.1)kn)root <->
- Acc(nested_typed_opening_frontier declarations(nested_positivity_environment_of Σ.1)kn)root.
+  (normal : Acc (nested_typed_computation_descent declarations (template_positivity_environment_of
+    Σ.1) kn) root):
+  Acc (nested_typed_inspection_descent declarations (template_positivity_environment_of Σ.1) kn) root <->
+  Acc (nested_typed_opening_frontier declarations (template_positivity_environment_of Σ.1) kn) root.
 Proof.
  rw nested_typed_inspection_accessibility_split. split;[tauto|].
  intro openings. split;[exact openings|].
@@ -2860,7 +2874,7 @@ Theorem nested_typed_constructor_inspection_local_production Γ source T q ind
  (shape:nested_constructor_telescope ind source)
  (typed:arities_env Σ kn md ⨾ Γ ⊢ source : T)
  (depth:#|Γ|=nested_inspection_depth q)(erased:trans source=nested_inspection_term q):
- Acc(nested_typed_computation_descent declarations(nested_positivity_environment_of Σ.1)kn)q.
+  Acc (nested_typed_computation_descent declarations (template_positivity_environment_of Σ.1) kn) q.
 Proof.
  pose proof(nested_arities_symbolic_signature wfΣ kn md wfAr fresh)as signature.
  destruct(kernel_injectivity assumptions(arities_env Σ kn md)wfAr)as[injectivity].
@@ -2916,10 +2930,10 @@ Lemma nested_typed_opened_sources_ready
  (lookup:template_inductive declarations ind=Some(rawmd,rawbody))
  (opened:nested_raw_open_valid kn depth ind u args rawmd rawbody) marker nrec :
  All(fun source=>
-   (exists output,nested_typed_abstraction declarations(nested_typed_container_reader declarations(nested_positivity_environment_of Σ.1)rawmd)
+    (exists output, nested_typed_abstraction declarations (nested_typed_container_reader declarations (template_positivity_environment_of Σ.1) rawmd)
      ind marker(nested_template_instance rawmd)nrec(nested_typed_parameter_context rawmd.(Ast.Env.ind_params))
      (firstn nrec(map Ast.tRel(List.rev(seq 0 rawmd.(Ast.Env.ind_npars)))))source ↦ output)/\
-   (exists outputs,nested_typed_candidates declarations(nested_typed_container_reader declarations(nested_positivity_environment_of Σ.1)rawmd)
+    (exists outputs, nested_typed_candidates declarations (nested_typed_container_reader declarations (template_positivity_environment_of Σ.1) rawmd)
      ind marker(nested_template_instance rawmd)nrec(nested_typed_parameter_context rawmd.(Ast.Env.ind_params))
      (firstn nrec(map Ast.tRel(List.rev(seq 0 rawmd.(Ast.Env.ind_npars)))))source ↦ outputs))
  (map(nested_template_source ind rawmd)rawbody.(Ast.Env.ind_ctors)).
@@ -2947,24 +2961,28 @@ Proof.
  symmetry. exact(declared_minductive_ind_npars(wfΣ:=wfΣ)(proj1 declared)).
 Qed.
 
-Lemma nested_kernel_sources_ready kn : nested_typed_sources_ready declarations(nested_positivity_environment_of Σ.1)kn.
+Lemma nested_kernel_sources_ready kn : nested_typed_sources_ready declarations (template_positivity_environment_of Σ.1)kn.
 Proof. intros depth ind u args md body lookup opened marker nrec.
  exact(nested_typed_opened_sources_ready kn depth ind u args md body lookup opened marker nrec). Qed.
 
 Theorem nested_kernel_inspection_terminates kn instance arities q
- (accessible:Acc(nested_typed_inspection_descent declarations(nested_positivity_environment_of Σ.1)kn)q)
+  (accessible : Acc (nested_typed_inspection_descent declarations (template_positivity_environment_of Σ.1) kn) q)
  (inspected:nested_inspection_request q):
- exists result,template_nested_typed_exhaustive declarations(nested_positivity_environment_of Σ.1)kn instance arities q ↦ result.
+  exists result, template_nested_typed_exhaustive declarations (template_positivity_environment_of
+    Σ.1) kn instance arities q ↦ result.
 Proof.
- destruct(nested_typed_inspection_total declarations(nested_positivity_environment_of Σ.1)kn instance arities
+  destruct (nested_typed_inspection_total declarations (template_positivity_environment_of Σ.1) kn
+    instance arities
    (nested_kernel_sources_ready kn)q accessible inspected)as[result executed].
  exists result. now apply computational_pfix_graph_iff.
 Qed.
 Theorem nested_kernel_opening_terminates kn instance arities q
- (openings:Acc(nested_typed_opening_frontier declarations(nested_positivity_environment_of Σ.1)kn)q)
- (normal:nested_typed_opening_local_normalization declarations(nested_positivity_environment_of Σ.1)kn q)
+  (openings : Acc (nested_typed_opening_frontier declarations (template_positivity_environment_of Σ.1) kn) q)
+  (normal : nested_typed_opening_local_normalization declarations (template_positivity_environment_of
+    Σ.1) kn q)
  (inspected:nested_inspection_request q):
- exists result,template_nested_typed_exhaustive declarations(nested_positivity_environment_of Σ.1)kn instance arities q ↦ result.
+  exists result, template_nested_typed_exhaustive declarations (template_positivity_environment_of
+    Σ.1) kn instance arities q ↦ result.
 Proof.
  apply nested_kernel_inspection_terminates;[|exact inspected].
  apply(proj2(nested_typed_inspection_accessibility_split _ _ _ _)). now split.
@@ -3025,7 +3043,7 @@ Context {cf:checker_flags}{gc:GuardChecker}{pc:PositivityCriterion}{pst:Positivi
 Lemma nested_typed_checked_constructor_represented rawmd i raw cd
  (instance:nested_template_instance rawmd=abstract_ind_instance md)
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
- (input:nested_typed_constructor_input(Σ:=Σ)kn md i raw cd):
+  (input : template_positivity_constructor_input (Σ := Σ) kn md i raw cd):
  nested_represented_inspection Σ kn md(nested_constructor_request kn rawmd i raw).
 Proof.
  destruct input as[[[T typed][encoded]]shape].
@@ -3038,8 +3056,9 @@ Qed.
 Lemma nested_typed_checked_constructor_local rawmd i raw cd
  (instance:nested_template_instance rawmd=abstract_ind_instance md)
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
- (input:nested_typed_constructor_input(Σ:=Σ)kn md i raw cd):
- Acc(nested_typed_computation_descent declarations(nested_positivity_environment_of Σ.1)kn)(nested_constructor_request kn rawmd i raw).
+  (input : template_positivity_constructor_input (Σ := Σ) kn md i raw cd):
+  Acc (nested_typed_computation_descent declarations (template_positivity_environment_of Σ.1) kn)
+    (nested_constructor_request kn rawmd i raw).
 Proof.
  destruct input as[[[T typed][encoded]]shape].
  unfold nested_constructor_request. rw instance bodycount -encoded.
@@ -3051,8 +3070,8 @@ Qed.
 Theorem nested_typed_checked_constructor_opening_local_normalization rawmd i raw cd
  (instance:nested_template_instance rawmd=abstract_ind_instance md)
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
- (input:nested_typed_constructor_input(Σ:=Σ)kn md i raw cd):
- nested_typed_opening_local_normalization declarations(nested_positivity_environment_of Σ.1)kn(nested_constructor_request kn rawmd i raw).
+  (input : template_positivity_constructor_input (Σ := Σ) kn md i raw cd):
+  nested_typed_opening_local_normalization declarations (template_positivity_environment_of Σ.1) kn (nested_constructor_request kn rawmd i raw).
 Proof.
  eapply nested_represented_typed_opening_normalization_from_root;
  [exact wfΣ|exact hretroW|exact translated|exact wfAr|exact assumptions| |].
@@ -3062,8 +3081,8 @@ Qed.
 Lemma nested_typed_checked_constructors_opening_accessibility rawmd i raws constructors
  (instance:nested_template_instance rawmd=abstract_ind_instance md)
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
- (inputs:All2(nested_typed_constructor_input(Σ:=Σ)kn md i)raws constructors):
- All(fun raw=>Acc(nested_typed_inspection_descent declarations(nested_positivity_environment_of Σ.1)kn)(nested_constructor_request kn rawmd i raw))raws.
+  (inputs : All2 (template_positivity_constructor_input (Σ := Σ) kn md i) raws constructors):
+  All (fun raw => Acc (nested_typed_inspection_descent declarations (template_positivity_environment_of Σ.1) kn) (nested_constructor_request kn rawmd i raw)) raws.
 Proof.
  induction inputs as[|raw cd raws cds input inputs ih].
  - constructor.
@@ -3076,9 +3095,9 @@ Qed.
 Lemma nested_typed_checked_bodies_opening_accessibility rawmd start raws bodies
  (instance:nested_template_instance rawmd=abstract_ind_instance md)
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
- (inputs:All2i(fun i raw body=>All2(nested_typed_constructor_input(Σ:=Σ)kn md i)
+  (inputs : All2i (fun i raw body => All2 (template_positivity_constructor_input (Σ := Σ) kn md i)
   raw.(Ast.Env.ind_ctors)body.(ind_ctors))start raws bodies):
- Alli(fun i body=>All(fun raw=>Acc(nested_typed_inspection_descent declarations(nested_positivity_environment_of Σ.1)kn)
+  Alli (fun i body => All (fun raw => Acc (nested_typed_inspection_descent declarations (template_positivity_environment_of Σ.1) kn)
   (nested_constructor_request kn rawmd i raw))body.(Ast.Env.ind_ctors))start raws.
 Proof.
  induction inputs as[|start raw body raws bodies head inputs ih].
@@ -3090,12 +3109,13 @@ Qed.
 Lemma nested_typed_checked_constructors_terminate rawmd arities i raws constructors
  (instance:nested_template_instance rawmd=abstract_ind_instance md)
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
- (inputs:All2(nested_typed_constructor_input(Σ:=Σ)kn md i)raws constructors):
- exists result,nested_typed_exhaustive_check_constructors declarations(nested_positivity_environment_of Σ.1)kn rawmd arities i raws ↦ result.
+  (inputs : All2 (template_positivity_constructor_input (Σ := Σ) kn md i) raws constructors):
+  exists result, nested_typed_exhaustive_check_constructors declarations
+    (template_positivity_environment_of Σ.1) kn rawmd arities i raws ↦ result.
 Proof.
  induction inputs as[|raw cd raws cds input inputs ih].
  - exists true;apply hasdef_ret.
- - assert(normal:nested_typed_opening_local_normalization declarations(nested_positivity_environment_of Σ.1)kn
+  - assert (normal : nested_typed_opening_local_normalization declarations (template_positivity_environment_of Σ.1) kn
      (nested_constructor_request kn rawmd i raw)).
    { eapply nested_typed_checked_constructor_opening_local_normalization;eassumption. }
    destruct(nested_kernel_opening_terminates wfΣ assumptions translated kn(nested_template_instance rawmd)arities
@@ -3108,9 +3128,10 @@ Qed.
 Lemma nested_typed_checked_bodies_terminate rawmd arities start raws bodies
  (instance:nested_template_instance rawmd=abstract_ind_instance md)
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
- (inputs:All2i(fun i raw body=>All2(nested_typed_constructor_input(Σ:=Σ)kn md i)
+  (inputs : All2i (fun i raw body => All2 (template_positivity_constructor_input (Σ := Σ) kn md i)
    raw.(Ast.Env.ind_ctors)body.(ind_ctors))start raws bodies):
- exists result,nested_typed_exhaustive_check_bodies declarations(nested_positivity_environment_of Σ.1)kn rawmd arities start raws ↦ result.
+  exists result, nested_typed_exhaustive_check_bodies declarations (template_positivity_environment_of
+    Σ.1) kn rawmd arities start raws ↦ result.
 Proof.
  induction inputs as[|i raw body raws bodies input inputs ih].
  - exists true;apply hasdef_ret.
@@ -3123,9 +3144,9 @@ Qed.
 Theorem nested_typed_checked_block_domain rawmd
  (instance:nested_template_instance rawmd=abstract_ind_instance md)
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
- (inputs:All2i(fun i raw body=>All2(nested_typed_constructor_input(Σ:=Σ)kn md i)
+  (inputs : All2i (fun i raw body => All2 (template_positivity_constructor_input (Σ := Σ) kn md i)
    raw.(Ast.Env.ind_ctors)body.(ind_ctors))0 rawmd.(Ast.Env.ind_bodies)md.(ind_bodies)):
- defined(template_nested_typed_positive_block declarations(nested_positivity_environment_of Σ.1)kn rawmd).
+  defined (template_nested_typed_positive_block declarations (template_positivity_environment_of Σ.1) kn rawmd).
 Proof.
  destruct(nested_typed_checked_bodies_terminate rawmd
    (map(fun body=>(rawmd.(Ast.Env.ind_npars)+template_assumptions body.(Ast.Env.ind_indices))%nat)rawmd.(Ast.Env.ind_bodies))

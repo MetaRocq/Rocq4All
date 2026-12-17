@@ -7,6 +7,7 @@ From MetaRocq.Template Require Import TemplateSyntaxSharing.
     certificate records original abstraction/uniformity, a fresh symbolic head,
     an admissible prefix, and every instantiated constructor. The PCUIC interpretation
     of symbolic fields is in TemplateNestedPositivityFieldInterpretation. *)
+From MetaRocq.SafeChecker Require Export TemplatePositivitySpecification TemplatePositivityHelpers.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes.
 From MetaRocq.Utils Require Import PartialFixpoint.
@@ -415,7 +416,7 @@ Definition nested_typed_raw_fields declarations constraints kn instance arities 
      (nested_template_open_flags declarations u md nrec actual rec) (md.(Ast.Env.ind_npars) - nrec + depth) marker u true
      (TemplateSyntaxSharing.shared_subst0(List.rev (nested_template_open_arguments md nrec actual))(subst_instance u abstracted)))sources.
 Section Soundness.
-Context(declarations:Ast.Env.global_declarations)(constraints:nested_positivity_environment)(kn:kername)(instance:Instance.t)(arities:list nat).
+Context (declarations : Ast.Env.global_declarations) (constraints : template_positivity_environment) (kn : kername) (instance : Instance.t) (arities : list nat).
 Let worker:=nested_typed_exhaustive_body declarations constraints kn instance arities.
 Let search:=nested_typed_constructor_search declarations constraints.
 Let post:=nested_typed_raw_post declarations constraints kn instance arities.
@@ -1625,7 +1626,7 @@ Lemma nested_original_comparison_abstraction_trans name container body rawmd raw
  (abstraction:comparison_abstract_nested_constructor (convSpec0 typing) (Σ.1,container.(ind_universes)) (mkInd name 0) marker (abstract_ind_instance container) nrec
    (firstn nrec(to_extended_list(smash_context [] container.(ind_params))))
    (smash_context [] container.(ind_params)) (nested_constructor_source name container body cd) output) :
- ∥ nested_typed_constructor_abstraction declarations (nested_positivity_environment_of Σ.1) (mkInd name 0) marker rawmd nrec
+  ∥ nested_typed_constructor_abstraction declarations (template_positivity_environment_of Σ.1) (mkInd name 0) marker rawmd nrec
   (nested_template_source (mkInd name 0) rawmd
     (trans_constructor_body name 1 #|container.(ind_params)| (abstract_ind_instance container) cd))
   (trans output) ∥.
@@ -1668,14 +1669,14 @@ Lemma nested_typed_opening_payload_trans name u ps container body rawmd rawbody 
    P abstracted ->
    ∥ check(trans(nested_constructor_instance u ps abstracted)) ∥) :
  ∥ All(fun source=>∑ abstracted,
-  nested_typed_constructor_abstraction declarations (nested_positivity_environment_of Σ.1) (mkInd name 0) marker rawmd nrec source abstracted *
+  nested_typed_constructor_abstraction declarations (template_positivity_environment_of Σ.1) (mkInd name 0) marker rawmd nrec source abstracted *
   check(Ast.subst0(List.rev(map trans ps)) abstracted@[u]))
   (map(nested_template_source (mkInd name 0) rawmd) rawbody.(Ast.Env.ind_ctors)) ∥.
 Proof.
  destruct(nested_translated_block_data _ _ _ block) as [params [instance npars]].
  pose proof(nested_declared_body_sources_typed (wfΣ:=wfΣ) name container body declared) as typed_sources.
  assert(paired:∥ All(fun cd=>∑ abstracted,
-  nested_typed_constructor_abstraction declarations (nested_positivity_environment_of Σ.1) (mkInd name 0) marker rawmd nrec
+  nested_typed_constructor_abstraction declarations (template_positivity_environment_of Σ.1) (mkInd name 0) marker rawmd nrec
    (nested_template_source (mkInd name 0) rawmd
     (trans_constructor_body name 1 #|container.(ind_params)| (abstract_ind_instance container) cd)) (trans abstracted) *
   check(Ast.subst0(List.rev(map trans ps))(subst_instance u(trans abstracted)))) body.(ind_ctors) ∥).
@@ -1793,7 +1794,7 @@ Lemma nested_original_typed_abstraction_reflect name md body cd raw marker nrec 
  {ind other}(declared:declared_inductive Σ.1 ind md other)(named:ind.(inductive_mind)=name)
  (typed:(Σ.1,md.(ind_universes)) ⨾ smash_context [] md.(ind_params) ⊢
    nested_constructor_source name md body cd : T)
- (abstraction:nested_typed_constructor_abstraction declarations (nested_positivity_environment_of Σ.1)
+  (abstraction : nested_typed_constructor_abstraction declarations (template_positivity_environment_of Σ.1)
    (mkInd name 0) marker raw nrec
    (nested_template_source (mkInd name 0) raw
      (trans_constructor_body name 1 #|md.(ind_params)| (abstract_ind_instance md) cd)) output):
@@ -1877,7 +1878,7 @@ Lemma nested_typed_instantiated_field_reflect signature name container body cd r
  (closed_arguments:forallb(closedn #|Γ|) ps)
  (typed:(Σ.1,container.(ind_universes)) ⨾ smash_context [] container.(ind_params) ⊢
    nested_constructor_source name container body cd : T)
- (original:nested_typed_constructor_abstraction declarations(nested_positivity_environment_of Σ.1)
+  (original : nested_typed_constructor_abstraction declarations (template_positivity_environment_of Σ.1)
    (mkInd name 0)(mkInd marker 0)rawmd nrec
    (nested_template_source (mkInd name 0) rawmd
      (trans_constructor_body name 1 #|container.(ind_params)| (abstract_ind_instance container) cd)) raw_abstracted) :
@@ -1922,13 +1923,13 @@ Lemma nested_rec_flags_extend Γ na sa A B :
 Proof. intros <-. exact (nested_rec_flags_translated_extend Σ declarations translated Γ na sa A). Qed.
 
 Fixpoint nested_typed_raw_argument_reflect heads rec depth raw
- (checked:nested_typed_raw_argument declarations(nested_positivity_environment_of Σ.1)kn instance arities heads rec depth raw) {struct checked} :
+  (checked : nested_typed_raw_argument declarations (template_positivity_environment_of Σ.1) kn instance arities heads rec depth raw) {struct checked} :
  forall (Γ:context) t signature, #|Γ|=depth -> rec=nested_rec_flags Σ Γ -> trans t=raw -> closedn #|Γ| t ->
  nested_head_saturated signature t -> nested_symbolic_signature Σ kn md heads signature ->
  All(fun h:nesting_head=>h.1.(inductive_mind)<>kn) heads ->
  ∥ comparison_positive_argument (convSpec0 typing) Σ kn md heads Γ t ∥
 with nested_typed_raw_container_reflect heads rec depth head u reduce raw
- (checked:nested_typed_raw_constructor declarations(nested_positivity_environment_of Σ.1)kn instance arities heads rec depth head u reduce raw) {struct checked} :
+  (checked : nested_typed_raw_constructor declarations (template_positivity_environment_of Σ.1) kn instance arities heads rec depth head u reduce raw) {struct checked} :
  forall (Γ:context) t signature, #|Γ|=depth -> rec=nested_rec_flags Σ Γ -> trans t=raw -> closedn #|Γ| t ->
  nested_head_saturated signature t -> nested_symbolic_signature Σ kn md heads signature ->
  All(fun h:nesting_head=>h.1.(inductive_mind)<>kn) heads ->
@@ -2157,7 +2158,7 @@ Proof.
      apply sq. eapply cpc_reduction; [exact reduces|exact positive].
 Defined.
 Lemma nested_typed_raw_constructor_reflect i heads rec depth head u reduce raw
- (checked:nested_typed_raw_constructor declarations(nested_positivity_environment_of Σ.1)kn instance arities heads rec depth head u reduce raw) :
+  (checked : nested_typed_raw_constructor declarations (template_positivity_environment_of Σ.1) kn instance arities heads rec depth head u reduce raw) :
  heads=[] -> head=mkInd kn i -> u=instance -> reduce=false ->
  forall (Γ:context) t signature, #|Γ|=depth -> rec=nested_rec_flags Σ Γ -> trans t=raw -> closedn #|Γ| t ->
  nested_head_saturated signature t -> nested_symbolic_signature Σ kn md [] signature ->
@@ -2242,7 +2243,7 @@ Context {cf:checker_flags} {gc:GuardChecker} {pc : PositivityCriterion} {pst : P
  (translated:trans_global_decls Σ.1.(PCUICEnvironment.declarations)=Some declarations).
 Theorem template_nested_typed_argument_sound Γ t T
  (typed:arities_env Σ kn md ⨾ Γ ⊢ t : T)
- (execution:template_nested_typed_exhaustive declarations(nested_positivity_environment_of Σ.1)kn (abstract_ind_instance md)
+  (execution : template_nested_typed_exhaustive declarations (template_positivity_environment_of Σ.1) kn (abstract_ind_instance md)
    (map ind_realargs md.(ind_bodies))(nt_argument [] None (nested_rec_flags Σ Γ) #|Γ| (trans t)) ↦ true) :
  ∥ comparison_positive_argument (convSpec0 typing) Σ kn md [] Γ t ∥.
 Proof.
@@ -2256,7 +2257,7 @@ Qed.
 Theorem template_nested_typed_constructor_sound i t T
  (typed:arities_env Σ kn md ⨾ [] ⊢ t : T)
  (shape:nested_constructor_telescope(mkInd kn i) t)
- (execution:template_nested_typed_exhaustive declarations(nested_positivity_environment_of Σ.1)kn (abstract_ind_instance md)
+  (execution : template_nested_typed_exhaustive declarations (template_positivity_environment_of Σ.1) kn (abstract_ind_instance md)
    (map ind_realargs md.(ind_bodies))(nt_constructor [] None [] 0 (mkInd kn i) (abstract_ind_instance md) false (trans t)) ↦ true) :
  ∥ comparison_positive_constructor (convSpec0 typing) Σ kn md i [] t ∥.
 Proof.
@@ -2267,16 +2268,12 @@ Proof.
    (nested_typed_head_saturated wfAr typed)
    (nested_arities_symbolic_signature wfΣ kn md wfAr fresh) shape).
 Qed.
-Definition nested_typed_constructor_input i (raw:Ast.Env.constructor_body) (cd:constructor_body) : Type :=
- (∑ T, arities_env Σ kn md ⨾ [] ⊢ cd.(cstr_type) : T) *
- Box (trans_constructor_body kn #|md.(ind_bodies)| #|md.(ind_params)|
-    (abstract_ind_instance md) cd=raw) *
- nested_constructor_telescope(mkInd kn i) cd.(cstr_type).
+
 Theorem template_nested_typed_constructors_sound rawmd i rawconstructors constructors
  (instance:nested_template_instance rawmd=abstract_ind_instance md)
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
- (inputs:All2 (nested_typed_constructor_input i) rawconstructors constructors)
- (execution:nested_typed_exhaustive_check_constructors declarations(nested_positivity_environment_of Σ.1)kn rawmd
+  (inputs : All2 (template_positivity_constructor_input (Σ := Σ) kn md i) rawconstructors constructors)
+  (execution : nested_typed_exhaustive_check_constructors declarations (template_positivity_environment_of Σ.1) kn rawmd
    (map ind_realargs md.(ind_bodies)) i rawconstructors ↦ true) :
  ∥ All (fun cd=>comparison_positive_constructor (convSpec0 typing) Σ kn md i [] cd.(cstr_type)) constructors ∥.
 Proof.
@@ -2294,9 +2291,9 @@ Qed.
 Theorem template_nested_typed_bodies_sound rawmd start rawbodies bodies
  (instance:nested_template_instance rawmd=abstract_ind_instance md)
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
- (inputs:All2i (fun i raw body=>All2 (nested_typed_constructor_input i)
+  (inputs : All2i (fun i raw body => All2 (template_positivity_constructor_input (Σ := Σ) kn md i)
    raw.(Ast.Env.ind_ctors) body.(ind_ctors)) start rawbodies bodies)
- (execution:nested_typed_exhaustive_check_bodies declarations(nested_positivity_environment_of Σ.1)kn rawmd
+  (execution : nested_typed_exhaustive_check_bodies declarations (template_positivity_environment_of Σ.1) kn rawmd
    (map ind_realargs md.(ind_bodies)) start rawbodies ↦ true) :
  ∥ Alli (fun i body=>All (fun cd=>comparison_positive_constructor (convSpec0 typing) Σ kn md i [] cd.(cstr_type))
    body.(ind_ctors)) start bodies ∥.
@@ -2314,9 +2311,9 @@ Theorem template_nested_typed_block_sound rawmd
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
  (arities:map (fun body=>(rawmd.(Ast.Env.ind_npars)+template_assumptions body.(Ast.Env.ind_indices))%nat)
     rawmd.(Ast.Env.ind_bodies)=map ind_realargs md.(ind_bodies))
- (inputs:All2i (fun i raw body=>All2 (nested_typed_constructor_input i)
+  (inputs : All2i (fun i raw body => All2 (template_positivity_constructor_input (Σ := Σ) kn md i)
    raw.(Ast.Env.ind_ctors) body.(ind_ctors)) 0 rawmd.(Ast.Env.ind_bodies) md.(ind_bodies))
- (execution:template_nested_typed_positive_block declarations(nested_positivity_environment_of Σ.1)kn rawmd ↦ true) :
+  (execution : template_nested_typed_positive_block declarations (template_positivity_environment_of Σ.1) kn rawmd ↦ true) :
  ∥ Alli (fun i body=>All (fun cd=>comparison_positive_constructor (convSpec0 typing) Σ kn md i [] cd.(cstr_type))
    body.(ind_ctors)) 0 md.(ind_bodies) ∥.
 Proof.
@@ -2328,14 +2325,14 @@ Theorem check_template_nested_typed_positive_block_sound rawmd domain
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
  (arities:map(fun body=>(rawmd.(Ast.Env.ind_npars)+template_assumptions body.(Ast.Env.ind_indices))%nat)
    rawmd.(Ast.Env.ind_bodies)=map ind_realargs md.(ind_bodies))
- (inputs:All2i(fun i raw body=>All2(nested_typed_constructor_input i)
+  (inputs : All2i (fun i raw body => All2 (template_positivity_constructor_input (Σ := Σ) kn md i)
    raw.(Ast.Env.ind_ctors) body.(ind_ctors)) 0 rawmd.(Ast.Env.ind_bodies) md.(ind_bodies)) :
- check_template_nested_typed_positive_block declarations(nested_positivity_environment_of Σ.1)kn rawmd domain=true ->
+  check_template_nested_typed_positive_block declarations (template_positivity_environment_of Σ.1) kn rawmd domain = true ->
  ∥ Alli(fun i body=>All(fun cd=>comparison_positive_constructor (convSpec0 typing) Σ kn md i [] cd.(cstr_type))
    body.(ind_ctors)) 0 md.(ind_bodies) ∥.
 Proof.
  intro accepted.
- pose proof(check_template_nested_typed_positive_block_executes declarations(nested_positivity_environment_of Σ.1)kn rawmd domain)as execution.
+  pose proof (check_template_nested_typed_positive_block_executes declarations (template_positivity_environment_of Σ.1) kn rawmd domain) as execution.
  rw accepted in execution. eapply template_nested_typed_block_sound; eassumption.
 Qed.
 End Correctness.

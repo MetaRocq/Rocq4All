@@ -781,7 +781,7 @@ Local Open Scope type_scope.
 Lemma declaration_uniform_checked_setup (Σ:global_env) declarations kn md raw i body cd
  (prefix:trans_global_decls Σ.(PCUICEnvironment.declarations)=Some declarations)
  (block:trans_minductive_body kn md=Some raw):
- declaration_uniform_constructor declarations (nested_positivity_environment_of Σ) kn raw i
+  declaration_uniform_constructor declarations (template_positivity_environment_of Σ) kn raw i
    (trans_constructor_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) cd) =
  if Nat.leb md.(ind_npars_rec) md.(ind_npars) then
  let staged:=stage_arities declarations kn (trans_mutual_signature md) in
@@ -842,7 +842,7 @@ Qed.
 
 Lemma declaration_checked_constructor_sound i body cd levels
  (checked:on_constructor (lift_typing typing) (Σ,md.(ind_universes)) kn md i body body.(ind_indices) cd levels)
- (execution:declaration_uniform_constructor declarations (nested_positivity_environment_of Σ) kn raw i
+  (execution : declaration_uniform_constructor declarations (template_positivity_environment_of Σ) kn raw i
    (trans_constructor_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) cd) ↦ true):
  ∥constructor_uniform (convSpec0 typing) (Σ,md.(ind_universes)) kn md cd.(cstr_type)∥.
 Proof.
@@ -867,7 +867,7 @@ Qed.
 
 Lemma declaration_checked_constructor_total i body cd levels
  (checked:on_constructor (lift_typing typing) (Σ,md.(ind_universes)) kn md i body body.(ind_indices) cd levels):
- exists answer,declaration_uniform_constructor declarations (nested_positivity_environment_of Σ) kn raw i
+  exists answer,declaration_uniform_constructor declarations (template_positivity_environment_of Σ) kn raw i
    (trans_constructor_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) cd) ↦ answer.
 Proof.
  rw (declaration_uniform_checked_setup Σ declarations kn md raw i body cd prefix block).
@@ -886,7 +886,7 @@ Qed.
 
 Lemma declaration_checked_block_sound
  (checked:on_inductive (lift_typing typing) (Σ,md.(ind_universes)) kn md)
- (execution:declaration_uniform_block declarations (nested_positivity_environment_of Σ) kn raw ↦ true):
+  (execution : declaration_uniform_block declarations (template_positivity_environment_of Σ) kn raw ↦ true):
  forall i body,nth_error md.(ind_bodies) i=Some body ->
  forall cd,In cd body.(ind_ctors) ->
  ∥constructor_uniform (convSpec0 typing) (Σ,md.(ind_universes)) kn md cd.(cstr_type)∥.
@@ -909,7 +909,7 @@ Qed.
 
 Lemma declaration_checked_block_total
  (checked:on_inductive (lift_typing typing) (Σ,md.(ind_universes)) kn md):
- exists answer,declaration_uniform_block declarations (nested_positivity_environment_of Σ) kn raw ↦ answer.
+  exists answer,declaration_uniform_block declarations (template_positivity_environment_of Σ) kn raw ↦ answer.
 Proof.
  unfold declaration_uniform_block.
  destruct(Nat.leb _ _);[|exists false;apply hasdef_ret].

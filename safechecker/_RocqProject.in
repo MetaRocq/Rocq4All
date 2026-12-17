@@ -295,6 +295,8 @@ theories/template-typechecker/GuardChecker/TemplateListClosureSoundness.v
 theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuardTyping.v
 theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuardBoundary.v
 theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuardTests.v
+theories/template-typechecker/TemplatePositivitySpecification.v
+theories/template-typechecker/TemplatePositivityHelpers.v
 theories/template-typechecker/TemplateGuardSpecificationCompleteness.v
 theories/template-typechecker/TemplateRecovery.v
 theories/template-typechecker/TemplateRecursiveWellformed.v
@@ -326,7 +328,7 @@ theories/nested-checker/PCUICNestedPositivityTransport.v
 theories/nested-checker/TemplateNestedGenericPositivity.v
 theories/nested-checker/TemplateNestedPositivityChecker.v
 theories/nested-checker/TemplateNestedPositivityCompleteness.v
-theories/nested-checker/TemplateNestedPositivityLinks.v
+theories/nested-checker/TemplateNestedPositivityInstance.v
 theories/nested-checker/TemplateNestedPositivityReflection.v
 theories/nested-checker/TemplateNestedPositivitySoundness.v
 theories/nested-checker/TemplateNestedPositivityTermination.v
@@ -347,6 +349,7 @@ theories/environment-checker/TemplateDirectKernelEnvironment.v
 theories/environment-checker/TemplateDirectProjectionFieldTests.v
 theories/environment-checker/TemplateDirectQuotTests.v
 theories/environment-checker/TemplateKernelView.v
+theories/environment-checker/TemplateInductiveCheck.v
 theories/environment-checker/TemplateNestedInductive.v
 theories/environment-checker/TemplateNestedKernel.v
 theories/environment-checker/TemplateIncrementalKernel.v

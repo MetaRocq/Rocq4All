@@ -11,7 +11,8 @@ From MetaRocq.Template Require Ast.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEnvUniverses.
 From MetaRocq.SafeChecker Require Import TemplateDirectEnvCheck
   TemplateDirectCheckEliminations TemplateNestedKernel TemplateNestedInductive
-  TemplateGuardSpecification TemplateNestedUniformPositivity TemplateNestedPositivityLinks TemplateDirectCheck TemplateDirectInductive.
+  TemplateGuardSpecification TemplateNestedUniformPositivity TemplateInductiveCheck
+  TemplateDirectCheck TemplateDirectInductive.
 From MetaRocq.Export Require Import ImportUnified.
 Import ListNotations.
 Set Default Goal Selector "!".
@@ -45,7 +46,7 @@ Section Prefix.
 Context {tgc : TemplateGuardChecker} (sprop : bool).
 Definition incremental_declarations retro :=
   direct_global_declarations sprop (direct_completed_guard template_recursive_guard)
-    (nested_inductive sprop template_recursive_guard template_uniform_positivity_check)
+    (check_inductive sprop template_recursive_guard template_uniform_positivity_check)
     ContextSet.empty retro.
 
 Fixpoint incremental_extend_declarations retro checked (delta : Ast.Env.global_declarations) :=
@@ -55,7 +56,7 @@ Fixpoint incremental_extend_declarations retro checked (delta : Ast.Env.global_d
    direct_bind (incremental_extend_declarations retro checked rest) (fun prefix =>
      incremental_declaration_progress kn prefix (direct_bind (template_syntax_scope (direct_global_declaration sprop
        (direct_completed_guard template_recursive_guard)
-       (nested_inductive sprop template_recursive_guard template_uniform_positivity_check)
+            (check_inductive sprop template_recursive_guard template_uniform_positivity_check)
        ContextSet.empty retro prefix kn raw))
        (fun body => p_ret (Some ((kn,body)::prefix)))))
  end.

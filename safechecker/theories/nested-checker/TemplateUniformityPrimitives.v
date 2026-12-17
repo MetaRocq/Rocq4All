@@ -2,6 +2,7 @@
 (** Shared executable uniformity primitives. This module is below both the
     direct and nested declaration checkers; semantic reflection belongs in
     their proof modules. *)
+From MetaRocq.SafeChecker Require Export TemplatePositivitySpecification.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst.
@@ -83,19 +84,13 @@ Fixpoint nested_typed_parameter_context(params:Ast.Env.context):Ast.Env.context:
      nested_typed_parameter_context params
    end
  end.
-(** The reader needs the prefix's primitive registrations as well as its
-    constraints. Quotient names are read from the translated declarations. *)
-Record nested_positivity_environment := {
- nested_global_constraints : UnivConstraintSet.t;
- nested_retroknowledge : Retroknowledge.t
-}.
-Definition nested_positivity_environment_of (Σ : PCUICEnvironment.global_env) :=
- {| nested_global_constraints := global_constraints Σ;
-    nested_retroknowledge := Σ.(PCUICEnvironment.retroknowledge) |}.
+
+(** Prepare the container reader with the prefix constraints and the universe declaration
+    of the current block. *)
 Definition nested_typed_container_reader declarations environment(md:Ast.Env.mutual_inductive_body):=
  let universes:=template_environment_universes(UnivConstraintSet.union
-   (constraints_of_udecl md.(Ast.Env.ind_universes)) environment.(nested_global_constraints))
-   environment.(nested_retroknowledge) (template_summary_of declarations) in
+    (constraints_of_udecl md.(Ast.Env.ind_universes)) environment.(positivity_global_constraints))
+    environment.(positivity_retroknowledge) (template_summary_of declarations) in
  @nested_backend_reader declarations universes(template_completed_backend declarations universes).
 
 (** A worker prepares the universe model only for declarations it reads.
@@ -109,10 +104,13 @@ Extract Constant nested_memo_udecl =>
      | Some (previous, value) when previous == key -> value
      | _ -> let value = compute key in recent := Some (key, value); value)".
 
+(** Combine the checked prefix constraints with those of the supplied universe
+    declaration. *)
 Definition nested_typed_udecl_universes declarations environment(udecl:universes_decl):=
  template_environment_universes(UnivConstraintSet.union
-   (constraints_of_udecl udecl) environment.(nested_global_constraints))
-   environment.(nested_retroknowledge) (template_summary_of declarations).
+    (constraints_of_udecl udecl) environment.(positivity_global_constraints))
+    environment.(positivity_retroknowledge) (template_summary_of declarations).
+
 Definition nested_typed_universe_cache declarations environment :=
   nested_memo_udecl (nested_typed_udecl_universes declarations environment).
 
