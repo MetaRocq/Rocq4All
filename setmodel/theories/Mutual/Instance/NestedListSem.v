@@ -2312,4 +2312,57 @@ Proof.
 Qed.
 
 
+(** ** Run 305: obligations, type heads and bodies of an accepted nested fixpoint from [fix_prems] *)
+
+Lemma fix_obligation_eq_dec (a b : fix_obligation) : sumbool (a = b) (a <> b).
+Proof.
+  destruct a as [c1 t1 T1 s1], b as [c2 t2 T2 s2].
+  destruct (c1 == c2) eqn:hc1; [apply eqb_eq in hc1|right; intros e; injection e; intros; subst; rw eqb_refl in hc1; discriminate].
+  destruct (t1 == t2) eqn:ht1; [apply eqb_eq in ht1|right; intros e; injection e; intros; subst; rw eqb_refl in ht1; discriminate].
+  destruct (T1 == T2) eqn:hT1; [apply eqb_eq in hT1|right; intros e; injection e; intros; subst; rw eqb_refl in hT1; discriminate].
+  destruct (s1 == s2) eqn:hs1; [apply eqb_eq in hs1|right; intros e; injection e; intros; subst; rw eqb_refl in hs1; discriminate].
+  left; subst; reflexivity.
+Defined.
+
+Lemma All_In_ob (Q : fix_obligation -> Type) l : All Q l -> forall ob, In ob l -> Q ob.
+Proof.
+  intros a ob hin. induction a as [|x l hx _ IH]; [destruct hin|].
+  destruct (fix_obligation_eq_dec x ob) as [<-|hne]; [exact hx|].
+  apply IH. destruct hin as [h|h]; [contradiction|exact h].
+Qed.
+
+Lemma nested_prems_obs {cf : checker_flags} (Σ : global_env) φ Γ mfix :
+  nested_listb Σ mfix = true ->
+  @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ mfix ->
+  forall ob, In ob (nested_obligations mfix) ->
+    on_obligation (Prop_local_conj (fun Δ t T => @typing cf list_nested_guard (Σ, φ) Δ t T) (PtyX (Σ, φ) (genv_of Σ.(declarations)))) Γ ob.
+Proof.
+  intros hn (_ & _ & _ & _ & _ & obs) ob hob.
+  have e : @guard_obligations list_nested_guard (Σ, φ) mfix = nested_obligations mfix by (cbn; rw hn; reflexivity).
+  rw e in obs. exact (All_In_ob _ _ obs ob hob).
+Qed.
+
+Lemma nested_prems_headok {cf : checker_flags} (Σ : global_env) φ Γ d :
+  @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ [d] ->
+  forall v γ, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
+  headok (genv_of Σ.(declarations)) v γ d.(dtype).
+Proof.
+  intros (_ & _ & tys & _) v γ hv hγ.
+  exact (ordinary_fix_headok (Σ, φ) (genv_of Σ.(declarations)) (fun Δ t T => @typing cf list_nested_guard (Σ, φ) Δ t T) Γ [d] tys v γ hv hγ 0 (le_n _)).
+Qed.
+
+Lemma nested_prems_bodies {cf : checker_flags} (Σ : global_env) φ Γ d :
+  @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ [d] ->
+  forall v γ, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
+  forall l, #|l| = #|[d]| ->
+     (forall k, k < #|[d]| -> nth k l ∅ ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k)) ->
+     forall k, k < #|[d]| ->
+     interp (genv_of Σ.(declarations)) v (ctx_env #|[d]| (List.rev l) γ) (fdbody [d] k)
+       ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k).
+Proof.
+  intros (_ & _ & _ & bds & _) v γ hv hγ.
+  exact (ordinary_fix_bodies (Σ, φ) (genv_of Σ.(declarations)) (fun Δ t T => @typing cf list_nested_guard (Σ, φ) Δ t T) Γ [d] bds v γ hv hγ).
+Qed.
+
+
 End NestedListSemCore.
