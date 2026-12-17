@@ -195,6 +195,7 @@ Context (formed : wf stagedΣ) {hretroW : RetroknowledgeWellformed stagedΣ}
   (injectivity : DeepTypeCtorInjStatement stagedΣ) (normalization : TypingCertificates.DeepNormalizationIn stagedΣ)
   (comparison : DeclarativeComparisonInjectivity stagedΣ).
 
+(** Use the checked PCUIC declaration to derive an accepting Template uniformity verdict. *)
 Lemma declaration_checked_block_complete
     (checked : on_inductive (lift_typing typing) (Σ, md.(ind_universes)) kn md)
     (uniform : forall i body, nth_error md.(ind_bodies) i = Some body ->
