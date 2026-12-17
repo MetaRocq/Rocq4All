@@ -1654,7 +1654,24 @@ Proof.
     (fun ob h => hobs ob (nested_obligations_inner d na sT sP T P na' s1 s2 A B ci p brs br d' j hty hbd hbr0 hin ob h))
     hv γ0 hΓ).
 Qed.
-Lemma Hout_local {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+(** The universe instances of the inner matches of the leaves of [brs]
+    have the length of their inductive's abstract instance. *)
+Definition leaf_univs (Σ : global_env_ext) (brs : list (branch term)) : Prop :=
+  forall br k (d' : def sort term) j, nth_error brs k = Some br -> In (tFix [d'] 0, j) (leaves br.(bbody)) ->
+  forall ci' p' (bn bc : branch term) na' s1 s2 A B,
+     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
+     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
+       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|.
+
+Lemma leaf_univs_of (Σ : global_env_ext) brs
+  (hlu : forall (d' : def sort term) ci' p' (bn bc : branch term) na' s1 s2 A B,
+     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
+     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
+       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+ : leaf_univs Σ brs.
+Proof. intros br k d' j _ _. exact (hlu d'). Qed.
+
+Lemma Hout_local_leaves {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
   (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q br k e r s
   (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
   (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
@@ -1664,10 +1681,7 @@ Lemma Hout_local {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (
   (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
   (hk : nth_error brs k = Some br) (hg : ctor_guard k (pfst e))
   (hx : pfst e ∈ interp (genv_of Σ.(declarations)) v γ T)
-  (hlu : forall (d' : def sort term) ci' p' (bn bc : branch term) na' s1 s2 A B,
-     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
-     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
-       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hlu : leaf_univs Σ brs)
   (hsp : forall (d' : def sort term) j ls, leaves br.(bbody) = (tFix [d'] 0, j) :: ls -> exS (list ZFSet) (fun l =>
      (forall f, benv (genv_of Σ.(declarations)) v γ ci p f (pfst e) k br j ≡ spine l) ∧
      (forall na sL sQ L Q, d'.(dtype) = tProd na sL sQ L Q -> spine l ∈ interp (genv_of Σ.(declarations)) v γ L) ∧
@@ -1690,13 +1704,39 @@ Proof.
     exact (Hout_leafless Σ Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q br k e r s y0 hd hty hbd hcod hcQ hobs hv hΓ hk hg hx hl hy0).
   - have hin : In (u, j) (leaves br.(bbody)) by rw hl; left; reflexivity.
     destruct (leaves_fix _ _ _ hin) as [d' ->].
-    exact (Hout_leaf Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q br k d' j ls e r s hd hty hbd hcod hobs hv hΓ hk hg hx hl (hlu d') (hsp d' j ls eq_refl)).
+    exact (Hout_leaf Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q br k d' j ls e r s hd hty hbd hcod hobs hv hΓ hk hg hx hl (hlu br k d' j hk hin) (hsp d' j ls eq_refl)).
 Qed.
+
+Lemma Hout_local {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q br k e r s
+  (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
+  (hcod : brs_codom brs = Some (sQ, Q))
+  (hobs : forall ob, In ob (nested_obligations [d]) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
+  (hk : nth_error brs k = Some br) (hg : ctor_guard k (pfst e))
+  (hx : pfst e ∈ interp (genv_of Σ.(declarations)) v γ T)
+  (hlu : forall (d' : def sort term) ci' p' (bn bc : branch term) na' s1 s2 A B,
+     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
+     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
+       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hsp : forall (d' : def sort term) j ls, leaves br.(bbody) = (tFix [d'] 0, j) :: ls -> exS (list ZFSet) (fun l =>
+     (forall f, benv (genv_of Σ.(declarations)) v γ ci p f (pfst e) k br j ≡ spine l) ∧
+     (forall na sL sQ L Q, d'.(dtype) = tProd na sL sQ L Q -> spine l ∈ interp (genv_of Σ.(declarations)) v γ L) ∧
+     all_in (fun a => a ∈ interp (genv_of Σ.(declarations)) v γ T ∧
+       (r (0, ⟨ a ; ∅ ⟩) ∈ interp (genv_of Σ.(declarations)) v γ P ∧ r (0, ⟨ a ; ∅ ⟩) ≡ s (0, ⟨ a ; ∅ ⟩))) l)) :
+  Hout (genv_of Σ.(declarations)) v γ d ci p brs (0, e) r ∈ interp (genv_of Σ.(declarations)) v γ P ∧
+  Hout (genv_of Σ.(declarations)) v γ d ci p brs (0, e) r ≡ Hout (genv_of Σ.(declarations)) v γ d ci p brs (0, e) s.
+Proof.
+  exact (Hout_local_leaves Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q br k e r s hd hty hbd hcod hobs hv hΓ hk hg hx (leaf_univs_of Σ brs hlu) hsp).
+Qed.
+
 
 
 (** The step premise of [nested_cover] for the outer fixpoint (run 304, group F2). *)
 
-Lemma Hout_step {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+Lemma Hout_step_leaves {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
   (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q
   pre rest kn mdecl idecl lst pu'
   (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
@@ -1705,10 +1745,7 @@ Lemma Hout_step {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (T
   (hobs : forall ob, In ob (nested_obligations [d]) ->
      on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
   (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
-  (hlu : forall (d' : def sort term) ci' p' (bn bc : branch term) na' s1 s2 A B,
-     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
-     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
-       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hlu : leaf_univs Σ brs)
   (hdecl : Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest)
   (hnotin : ~ In kn (map fst pre))
   (hlk : lookup_env Σ kn = Some (InductiveDecl mdecl))
@@ -1761,7 +1798,7 @@ Proof.
   have hg := ctor_val_guard idecl k bs (pfst e) hnp hxv.
   have hxc : ctor_val idecl k bs ∈ interp g v γ T := transpS (fun z => z ∈ _) hxv hxT.
   have hl0 := hlen k cdecl bs hk hxc.
-  refine ((fun hh => _) (Hout_local Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q br k e r s hd hty hbd hcod hobs hv hΓ hbk hg hxT hlu _)).
+  refine ((fun hh => _) (Hout_local_leaves Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q br k e r s hd hty hbd hcod hobs hv hΓ hbk hg hxT hlu _)).
   { destruct hh as [h1 h2]. exact (mkAndS (transpS (fun z => _ ∈ z) (sym (hcl e)) h1) h2). }
   intros d' j ls hl.
   have hin : In (tFix [d'] 0, j) (leaves br.(bbody)) by rw hl; left; reflexivity.
@@ -1790,6 +1827,52 @@ Proof.
     destruct (hrs _ hX0) as [hb heq].
     exact (mkAndS haT (mkAndS (transpS (fun z => _ ∈ z) (hcl _) hb) heq)).
 Qed.
+
+Lemma Hout_step {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q
+  pre rest kn mdecl idecl lst pu'
+  (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
+  (hcod : brs_codom brs = Some (sQ, Q))
+  (hobs : forall ob, In ob (nested_obligations [d]) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
+  (hlu : forall (d' : def sort term) ci' p' (bn bc : branch term) na' s1 s2 A B,
+     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
+     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
+       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hdecl : Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest)
+  (hnotin : ~ In kn (map fst pre))
+  (hlk : lookup_env Σ kn = Some (InductiveDecl mdecl))
+  (hmind : ci.(ci_ind).(inductive_mind) = kn)
+  (hidecl : nth_error mdecl.(ind_bodies) ci.(ci_ind).(inductive_ind) = Some idecl)
+  (hnp : Sort.is_propositional idecl.(ind_sort) = false)
+  (hlets : forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true)
+  (hbrs : forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> exists br, nth_error brs k = Some br)
+  (hL1 : forall br k (d' : def sort term) j na sL sQ L Q, nth_error brs k = Some br ->
+     In (tFix [d'] 0, j) (leaves br.(bbody)) -> d'.(dtype) = tProd na sL sQ L Q -> L = tInd lst pu' [T])
+  (hlen : forall k cdecl bs, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     ctor_val idecl k bs ∈ interp (genv_of Σ.(declarations)) v γ T -> #|bs| = #|cdecl.(cstr_args)|)
+  (hfld : forall k cdecl bs j dcl, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     ctor_val idecl k bs ∈ interp (genv_of Σ.(declarations)) v γ T ->
+     nth_error cdecl.(cstr_args) j = Some dcl -> dcl.(decl_type) = tInd lst pu' [T] ->
+     nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈ interp (genv_of Σ.(declarations)) v γ (tInd lst pu' [T])) :
+  forall (X : fnode -> SProp) x k cdecl bs,
+     nth_error idecl.(ind_ctors) k = Some cdecl -> x ≡ ctor_val idecl k bs ->
+     (forall j dcl, nth_error cdecl.(cstr_args) j = Some dcl ->
+        dcl.(decl_type) = tInd lst pu' [tInd ci.(ci_ind) p.(puinst) p.(pparams)] ->
+        exS (list ZFSet) (fun l => nth (#|cdecl.(cstr_args)| - S j) bs ∅ ≡ spine l ∧
+          all_in (fun a => a ∈ (genv_of Σ.(declarations)).(g_ind) ci.(ci_ind) p.(puinst) v
+                                 (map (interp (genv_of Σ.(declarations)) v γ) p.(pparams)) ∧
+                           forall e, fnodes (genv_of Σ.(declarations)) v γ [d] (fun _ => 1) (0, e) -> pfst e ≡ a -> X (0, e)) l)) ->
+     forall e, fnodes (genv_of Σ.(declarations)) v γ [d] (fun _ => 1) (0, e) -> pfst e ≡ x ->
+     NF.determined (fnodes (genv_of Σ.(declarations)) v γ [d] (fun _ => 1))
+       (fconcl (genv_of Σ.(declarations)) v γ [d] (fun _ => 1))
+       (fun t r => Hout (genv_of Σ.(declarations)) v γ d ci p brs t r) X (0, e).
+Proof.
+  exact (Hout_step_leaves Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu' hd hty hbd hcod hobs hv hΓ (leaf_univs_of Σ brs hlu) hdecl hnotin hlk hmind hidecl hnp hlets hbrs hL1 hlen hfld).
+Qed.
+
 
 
 (** * Existence and uniqueness for the outer fixpoint (run 304, group F3) *)
@@ -1821,7 +1904,7 @@ Proof.
     exact (transpS (fun z => if Nat.eqb #|bs| z then TrueS else FalseS) hl' ltac:(cbv beta; rw Nat.eqb_refl; constructor)). }
   destruct (Nat.eqb_spec #|bs| #|cstr_args cdecl|) as [e|_]; [exact e|destruct hb'].
 Qed.
-Lemma Hout_agree_all {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+Lemma Hout_agree_all_leaves {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
   (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q
   pre rest kn mdecl idecl lst pu'
   (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
@@ -1830,10 +1913,7 @@ Lemma Hout_agree_all {cf : checker_flags} (Σ : global_env_ext) (m : env_model �
   (hobs : forall ob, In ob (nested_obligations [d]) ->
      on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
   (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
-  (hlu : forall (d' : def sort term) ci' p' (bn bc : branch term) na' s1 s2 A B,
-     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
-     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
-       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hlu : leaf_univs Σ brs)
   (hdecl : Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest)
   (hnotin : ~ In kn (map fst pre))
   (hlk : lookup_env Σ kn = Some (InductiveDecl mdecl))
@@ -1903,7 +1983,7 @@ Proof.
      on_obligation (Prop_local_conj Tt (PtyX Σ g)) Γ ob :=
     fun ob h => hobs ob (nested_obligations_inner d na sT sP T P na' s1 s2 A B ci p brs br d' j hty hbd
                            (nth_error_In _ _ hbk) hin ob h).
-  refine (Hout_agree_cons Σ m Tt Γ v γ γ d T P sT sP ci p brs br k d' j ls e r hp hbk hb hg hs hl hall hob hv hΓ hcT hcP (hlu d') _ _).
+  refine (Hout_agree_cons Σ m Tt Γ v γ γ d T P sT sP ci p brs br k d' j ls e r hp hbk hb hg hs hl hall hob hv hΓ hcT hcP (hlu br k d' j hbk hin) _ _).
   - intros a ha. rw hty.
     refine (transpS (fun z => z ∈ _) (sym (app_curn1 g v γ na sT sP T P _ a hsP ha)) _).
     exact (transpS (fun z => _ ∈ z) (hcl _) (hr _ (hD a ha))).
@@ -1913,7 +1993,49 @@ Proof.
     { rw (ctx_ass_len _ (hlets k cdecl hk)) hl0. reflexivity. }
     rw (rev_nth bs ∅ hjb) hl0. exact (hfld k cdecl bs j dcl hk hxc hdcl hdt1).
 Qed.
-Theorem nested_fix_sol {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+
+Lemma Hout_agree_all {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q
+  pre rest kn mdecl idecl lst pu'
+  (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
+  (hcod : brs_codom brs = Some (sQ, Q))
+  (hobs : forall ob, In ob (nested_obligations [d]) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
+  (hlu : forall (d' : def sort term) ci' p' (bn bc : branch term) na' s1 s2 A B,
+     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
+     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
+       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hdecl : Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest)
+  (hnotin : ~ In kn (map fst pre))
+  (hlk : lookup_env Σ kn = Some (InductiveDecl mdecl))
+  (hmind : ci.(ci_ind).(inductive_mind) = kn)
+  (hidecl : nth_error mdecl.(ind_bodies) ci.(ci_ind).(inductive_ind) = Some idecl)
+  (hnp : Sort.is_propositional idecl.(ind_sort) = false)
+  (hlets : forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true)
+  (hbrs : forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> exists br, nth_error brs k = Some br)
+  (hL1 : forall br k (d' : def sort term) j na sL sQ L Q, nth_error brs k = Some br ->
+     In (tFix [d'] 0, j) (leaves br.(bbody)) -> d'.(dtype) = tProd na sL sQ L Q -> L = tInd lst pu' [T])
+  (hlen : forall k cdecl bs, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     ctor_val idecl k bs ∈ interp (genv_of Σ.(declarations)) v γ T -> #|bs| = #|cdecl.(cstr_args)|)
+  (hfld : forall k cdecl bs j dcl, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     ctor_val idecl k bs ∈ interp (genv_of Σ.(declarations)) v γ T ->
+     nth_error cdecl.(cstr_args) j = Some dcl -> dcl.(decl_type) = tInd lst pu' [T] ->
+     nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈ interp (genv_of Σ.(declarations)) v γ (tInd lst pu' [T]))
+  (hnode : forall x, x ∈ interp (genv_of Σ.(declarations)) v γ T ->
+     exS nat (fun k => exS (list ZFSet) (fun bs => x ≡ ctor_val idecl k bs ∧
+       match nth_error idecl.(ind_ctors) k with Some _ => TrueS | None => FalseS end))) :
+  forall r, (forall t, fnodes (genv_of Σ.(declarations)) v γ [d] (fun _ => 1) t ->
+                r t ∈ fconcl (genv_of Σ.(declarations)) v γ [d] (fun _ => 1) t) ->
+  forall t, fnodes (genv_of Σ.(declarations)) v γ [d] (fun _ => 1) t ->
+  Hout (genv_of Σ.(declarations)) v γ d ci p brs t r
+  ≡ fstep (genv_of Σ.(declarations)) v γ [d] (fun _ => 1) (fun _ => tCase ci p (tRel 0) brs) t r.
+Proof.
+  exact (Hout_agree_all_leaves Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu' hd hty hbd hcod hobs hv hΓ (leaf_univs_of Σ brs hlu) hdecl hnotin hlk hmind hidecl hnp hlets hbrs hL1 hlen hfld hnode).
+Qed.
+
+Theorem nested_fix_sol_leaves {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
   (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q
   pre rest kn mdecl idecl lst pu'
   (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
@@ -1927,10 +2049,7 @@ Theorem nested_fix_sol {cf : checker_flags} (Σ : global_env_ext) (m : env_model
   (hobs : forall ob, In ob (nested_obligations [d]) ->
      on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
   (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
-  (hlu : forall (d' : def sort term) ci' p' (bn bc : branch term) na' s1 s2 A B,
-     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
-     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
-       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hlu : leaf_univs Σ brs)
   (hdecl : Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest)
   (hnotin : ~ In kn (map fst pre))
   (hlk : lookup_env Σ kn = Some (InductiveDecl mdecl))
@@ -1991,7 +2110,7 @@ Proof.
   pose (D := fnodes g v γ [d] (fun _ => 1)).
   pose (Bs := fconcl g v γ [d] (fun _ => 1)).
   pose (H := fun t r => Hout g v γ d ci p brs t r).
-  have agree := Hout_agree_all Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu'
+  have agree := Hout_agree_all_leaves Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu'
                hd hty hbd hcod hobs hv hΓ hlu hdecl hnotin hlk hmind hidecl hnp hlets hbrs hL1 hlen hfld hnode.
   assert (hD1 : forall n e, D (S n, e) -> FalseS).
   { intros n e hDe. unfold D, fnodes in hDe. cbn in hDe. destruct hDe. }
@@ -2000,7 +2119,7 @@ Proof.
   have cover := (nested_cover Σ m pre rest kn mdecl hg0 hnpars hpar G hGc hmG ci.(ci_ind) idecl p.(puinst) v
       (map (interp g v γ) p.(pparams)) p.(puinst) p.(pparams) lst pu' D Bs H pfst
       hdecl hnotin hmind hnoocc hidecl hG hvag hpars hclo hlsh hpu hlets hD1 hD0
-      (Hout_step Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu'
+      (Hout_step_leaves Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu'
          hd hty hbd hcod hobs hv hΓ hlu hdecl hnotin hlk hmind hidecl hnp hlets hbrs hL1 hlen hfld)).
   pose (V := NF.solution D Bs H).
   have typed : forall t, D t -> V t ∈ Bs t := fun t ht => fstS (NF.solution_step D Bs H t (cover t ht)).
@@ -2013,5 +2132,62 @@ Proof.
     refine (NF.solution_unique D Bs H F _ t (cover t ht)).
     intros c hc. exact (trans (eq c hc) (sym (agree F typedF c hc))).
 Qed.
+
+Theorem nested_fix_sol {cf : checker_flags} (Σ : global_env_ext) (m : env_model Σ) (Tt : context -> term -> term -> Type) (Γ : context)
+  (v : valuation) (γ : nat -> ZFSet) (d : def sort term) na sT sP T P na' s1 s2 A B ci p brs sQ Q
+  pre rest kn mdecl idecl lst pu'
+  (hg0 : genv_ok (block_base (genv_of rest) kn mdecl))
+  (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params))
+  (hpar : forall R R' w, tagree (gV (block_base (genv_of rest) kn mdecl) kn mdecl R) w
+            (gV (block_base (genv_of rest) kn mdecl) kn mdecl R') w (ptel mdecl))
+  (G : valuation -> Prop) (hGc : gclosed G) (hmG : ctor_mono_on (block_base (genv_of rest) kn mdecl) kn mdecl G)
+  (hd : outer_okb Σ d = true) (hty : d.(dtype) = tProd na sT sP T P)
+  (hbd : d.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci p (tRel 0) brs))
+  (hcod : brs_codom brs = Some (sQ, Q))
+  (hobs : forall ob, In ob (nested_obligations [d]) ->
+     on_obligation (Prop_local_conj Tt (PtyX Σ (genv_of Σ.(declarations)))) Γ ob)
+  (hv : satisfies v Σ) (hΓ : sat_ctx (genv_of Σ.(declarations)) v γ Γ)
+  (hlu : forall (d' : def sort term) ci' p' (bn bc : branch term) na' s1 s2 A B,
+     d'.(BasicAst.dbody) = tLambda na' s1 s2 A B (tCase ci' p' (tRel 0) [bn; bc]) ->
+     exists mdecl, lookup_env Σ ci'.(ci_ind).(inductive_mind) = Some (InductiveDecl mdecl) /\
+       #|p'.(puinst)| = #|abstract_instance mdecl.(ind_universes)|)
+  (hdecl : Σ.(declarations) = pre ++ (kn, InductiveDecl mdecl) :: rest)
+  (hnotin : ~ In kn (map fst pre))
+  (hlk : lookup_env Σ kn = Some (InductiveDecl mdecl))
+  (hmind : ci.(ci_ind).(inductive_mind) = kn)
+  (hidecl : nth_error mdecl.(ind_bodies) ci.(ci_ind).(inductive_ind) = Some idecl)
+  (hnp : Sort.is_propositional idecl.(ind_sort) = false)
+  (hlets : forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> no_letsb cdecl.(cstr_args) = true)
+  (hbrs : forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl -> exists br, nth_error brs k = Some br)
+  (hL1 : forall br k (d' : def sort term) j na sL sQ L Q, nth_error brs k = Some br ->
+     In (tFix [d'] 0, j) (leaves br.(bbody)) -> d'.(dtype) = tProd na sL sQ L Q -> L = tInd lst pu' [T])
+  (hnoocc : block_noocc kn mdecl = false)
+  (hG : G (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v))
+  (hvag : vagree (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst)
+                   (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v))
+                 (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v))
+  (hpars : forall R, map (interp (gV (block_base (genv_of rest) kn mdecl) kn mdecl R)
+                    (PCUICUnivSubstitutionConv.subst_instance_valuation p.(puinst) v) (fun _ => ∅)) p.(pparams)
+                  = map (interp (genv_of Σ.(declarations)) v γ) p.(pparams))
+  (hclo : closedn 0 (tInd lst pu' [tInd ci.(ci_ind) p.(puinst) p.(pparams)]))
+  (hlsh : list_shapedb Σ lst = true)
+  (hpu : forall ml, lookup_env Σ lst.(inductive_mind) = Some (InductiveDecl ml) ->
+     #|pu'| = #|abstract_instance ml.(ind_universes)|)
+  (hok : headok (genv_of Σ.(declarations)) v γ d.(dtype))
+  (hbody : forall l, #|l| = #|[d]| ->
+     (forall k, k < #|[d]| -> nth k l ∅ ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k)) ->
+     forall k, k < #|[d]| ->
+     interp (genv_of Σ.(declarations)) v (ctx_env #|[d]| (List.rev l) γ) (fdbody [d] k)
+       ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k))
+  (hfld : forall k cdecl bs j dcl, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     ctor_val idecl k bs ∈ interp (genv_of Σ.(declarations)) v γ T ->
+     nth_error cdecl.(cstr_args) j = Some dcl -> dcl.(decl_type) = tInd lst pu' [T] ->
+     nth (#|cdecl.(cstr_args)| - S j) bs ∅ ∈ interp (genv_of Σ.(declarations)) v γ (tInd lst pu' [T])) :
+  exS (list ZFSet) (uniqueS (fix_sol #|[d]| (fix_tys (genv_of Σ.(declarations)) v γ [d])
+                                        (fix_bods (genv_of Σ.(declarations)) v γ [d]))).
+Proof.
+  exact (nested_fix_sol_leaves Σ m Tt Γ v γ d na sT sP T P na' s1 s2 A B ci p brs sQ Q pre rest kn mdecl idecl lst pu' hg0 hnpars hpar G hGc hmG hd hty hbd hcod hobs hv hΓ (leaf_univs_of Σ brs hlu) hdecl hnotin hlk hmind hidecl hnp hlets hbrs hL1 hnoocc hG hvag hpars hclo hlsh hpu hok hbody hfld).
+Qed.
+
 
 End NestedListSemCore.
