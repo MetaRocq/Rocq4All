@@ -472,3 +472,25 @@ and leave ordered replay to be measured separately.
 
 The executable SHA-256 was
 `b54bfc2e26d8ca77cedcfb20b00bd3832c59368ca478eb354d97bac882285283`.
+
+On the larger prepared export, the worker checked positions 115,233
+through 156,601 in 12 batches. It accepted 41,357 of 41,369 and hit the
+60 s limit at 12 positions. The first was `IsSeparable.of_equiv_equiv`
+at 127,549. Workers resumed after each timeout using the expected view.
+These batches do not certify an uninterrupted prefix past a timeout.
+
+## Delaying context length computation in extracted head reduction
+
+Sampling the integer arithmetic proof at 142,964 found repeated list
+traversals from `contract_root` and `contract_redex`. Inlining
+`contract_global` and `contract_case` during extraction moves
+`length locals` inside the constant-body and case branches.
+Both continue to use the existing `head_size` observation for replay.
+
+The resulting executable had SHA-256
+`339518df12d52d9efbdae50a0c8cbec93c7e57e25f1a18c11d370ba21dd55df8`. The eight prepared checks
+at 58,140, 62,085, 65,623, 65,747, 72,990, 77,190, 97,921 and 115,232
+returned the expected views. The slowest took 24.065 s.
+Among the additional isolated checks, 142,946 passed under the limit.
+Positions 127,549 and 142,964 still timed out. These timings include
+concurrent jobs and do not establish an overall speedup.

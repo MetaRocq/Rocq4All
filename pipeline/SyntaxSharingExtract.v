@@ -67,6 +67,10 @@ From MetaRocq.SafeChecker Require TemplateLNKernelReadback.
    extracted offset traversal with lookup, including zero and overflow. *)
 Extract Constant TemplateLNKernelReadback.TemplateLNKernelReadback.lookup => "Ln_renaming_memo.lookup".
 From MetaRocq.SafeChecker Require TemplateLNKernelSubstitution.
+(* Delay the context traversal until a successful delta step or a case
+   actually reads the size. Keep the observations through head_size. *)
+Extraction Inline TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.contract_global
+  TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.contract_case.
 (* LNHeadReplay.replay justifies repeating a completed ordinary reduction
    when all observations of the source execution agree. The native hooks
    record those observations while the reference partial value is forced. *)
