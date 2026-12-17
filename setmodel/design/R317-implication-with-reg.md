@@ -20,21 +20,17 @@ Theorem mvp_env_okb_direct_okb (Σ : global_env) :
   E.mvp_env_okb Σ.(declarations) = true ->
   D.cont_okbA (D.valtC Σ.(universes).2) (Some Σ.(universes).2) Σ.(declarations) = true ->
   nested_reg_ok Σ.(universes).2 Σ.(declarations) ->
-  plain_proofs_ok Σ.(declarations) ->
   D.direct_okb Σ = true.
 ```
 
-The fourth premise, `plain_proofs_ok`, was added when this run was rebased onto the
-`Acc` change of the plain gate: the old gate's plain disjunct no longer contains
-`sprop_elim_proofsb`, while the direct gate asks it of every block, so
-`mvp_env_okb_direct_okb_restricted` carries `plain_proofs_ok` and this theorem,
-proved from it, passes it through.
+A fourth premise, `plain_proofs_ok`, existed between the rebase onto the `Acc` change
+of the plain gate and the removal of `sprop_elim_proofsb` from the direct gate
+(`nested_env_okcb`, `env_chk`, `nested_env_okb`). Neither gate asks
+`sprop_elim_proofsb` now, and the theorem has its original three premises.
 
 ## The hypotheses
 
 - `mvp_env_okb`: the old gate.
-- `plain_proofs_ok`: every block accepted by the plain disjunct passes
-  `sprop_elim_proofsb` (see above).
 - `cont_okbA`: every later name is fresh against the containers registered by
   `cs_ofA (valtC φ)`. The old gate never checks this.
 - `nested_reg_ok`: on each inductive block that fails `plain_blockb` and is accepted
@@ -43,7 +39,8 @@ proved from it, passes it through.
   environment's constraints. Blocks accepted by the plain disjunct and constants
   impose nothing.
 
-The other two conjuncts of the direct per-block check are derived, in both modes:
+The other conjunct of the direct per-block check is derived (the second fact below
+is no longer needed by the direct check and is kept as a lemma about the old gate):
 - `supported_declb`: from `nested_okcb`, whose first conjunct is `rel_blockb`
   (`nested_okcb_rel_blockb`, `nested_okcb_supported_declb`).
 - `sprop_elim_proofsb`: from `mvp_source_shapeb`, the first conjunct of both
@@ -75,8 +72,7 @@ The full implication `mvp_env_okb -> direct_okb` is false, and so is
   R316 explains why this domain shape is not registered (open domains).
 
 Accepted example: `pp2tree_Σ_direct_via_reg` applies `mvp_env_okb_direct_okb`
-with all four hypotheses discharged by computation (`plain_proofs_ok` by
-`vm_compute` and case analysis).
+with all three hypotheses discharged by computation.
 
 ## Assumptions
 

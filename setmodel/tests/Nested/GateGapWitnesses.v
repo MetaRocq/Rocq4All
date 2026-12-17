@@ -9,6 +9,7 @@ From MetaRocq.SetModel Require Import SetTheory ConsistencySpec NestedMutualSynt
 From MetaRocq.SetModel Require Import NestedMutualSyntax NestedMutualDeclarations NestedMutualDeclarationsTests
   NestedRepeatedSpecializationTests GateImplication.
 From MetaRocq.Utils Require Import bytestring.
+From MetaRocq.SetModel Require LeanAccTests.
 
 (** * Run 311: environments separating the old gate from the direct gate
 
@@ -417,8 +418,17 @@ Proof.
   - vm_compute. reflexivity.
   - vm_compute. reflexivity.
   - apply G.nested_reg_okb_spec. vm_compute. reflexivity.
-  - vm_compute. repeat split; intros; (reflexivity || discriminate).
 Qed.
+
+(** The direct gate accepts the [Acc]-shaped strict proposition of
+    [tests/Mutual/LeanAccTests.v] (a plain block whose data field is
+    supplied by the result index), although [sprop_elim_proofsb] fails on
+    it: neither disjunct of the direct per-block check asks it any more. *)
+Example accs_env_direct : G.D.direct_okb LeanAccTests.accs_env = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example accs_env_plain_envb : G.plain_envb LeanAccTests.accs_env.(declarations) = true.
+Proof. vm_compute. reflexivity. Qed.
 
 (** Rejected: [pb1tree_Σ].  The old gate and [cont_okbA] hold, the direct
     gate fails, and so does [nested_reg_ok]: the hypothesis cannot be

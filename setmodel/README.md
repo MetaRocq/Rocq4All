@@ -197,8 +197,8 @@ Definition positivity_sound {cf : checker_flags} {gc : GuardChecker} {pc : Posit
     genv_model Sp (mk_global_env univs ((kn, InductiveDecl mdecl) :: rest) retro) (block_step g kn mdecl).
 ```
 
-`GMB.shape_decl` is `plain_positivity`, or the semantic `GMB.nested_shape`
-together with `sprop_elim_proofs`; `plain_decl` gives it (`GMB.shape_of_plain`).
+`GMB.shape_decl` is `plain_positivity` or the semantic `GMB.nested_shape`;
+`plain_decl` gives it (`GMB.shape_of_plain`).
 `env_model_wf_pos` (same file) takes `positivity_sound` as a hypothesis,
 with the model-indexed `shape_env` in place of `only_supported`
 (`shape_env_of_supported : only_supported -> shape_env`), and
@@ -496,8 +496,8 @@ and `choice_safe_axiomsb` with reflection lemmas.
   the result indices (`constructor_indices_cover`, the shape of Lean's `Acc`):
   a match on it reads these fields from the index values of the match
   (`prop_fields` in `Core/ModelInductive.v`). The nested theorems
-  (`env_model_wf_nested`, `env_model_wf_nestedc`) still ask such a block to
-  have only proofs as fields (`sprop_elim_proofs`).
+  (`env_model_wf_nested`, `env_model_wf_nestedc`) and the direct gate no
+  longer ask `sprop_elim_proofs` of any block.
   Example: [`tests/Mutual/LeanAccTests.v`](tests/Mutual/LeanAccTests.v).
 - `axiom_free`: no constant without a body, but the quotient constants
   (`cst_quot = Some _`). It implies `safe_axioms`.
@@ -656,9 +656,7 @@ for the source and the changes.
 - The recursor-shaped guard asks the head match of a fixpoint body to have,
   as its `pindices`, the indices of the type of the recursive argument
   (`fs_idxs` in `PCUICFixShape.v`), as it already asks for the parameters.
-- Not covered: nested containers, positivity up to reduction, and, in blocks
-  with nested containers, large elimination of strict
-  propositions with data fields determined by indices (`sprop_elim_proofs`);
+- Not covered: nested containers, positivity up to reduction;
   cofixpoints (the structural guard rejects them); primitive values (excluded by the
   empty-retroknowledge hypothesis); axioms outside `safe_axiom_type`, in
   particular Rocq's `eq_rect_eq` and `JMeq_eq`.

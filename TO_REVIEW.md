@@ -17294,7 +17294,7 @@ Changed statements.
   of the environment left as a premise: the test does not typecheck the
   environment, in the style of `AccNExample.v`).
 
-Limits. Nested blocks still need `sprop_elim_proofs`. `wf_ext accs_env` is
+Limits. (Nested blocks needed `sprop_elim_proofs` at this point; see the last subsection.) `wf_ext accs_env` is
 not proved in the test, so the test shows the gate and the guard, not an
 end-to-end typing derivation.
 
@@ -17334,3 +17334,57 @@ signatures before this change. Adaptations, all in `setmodel/theories`:
   on index-free inductives, so the new guard requirement holds) and
   `GateImplicationCounterexample.v`. `design/R309-gate-implication.md`
   quotes the new forms.
+
+### `sprop_elim_proofs` removed from the nested disjunct and from the direct gate
+
+The conjunct `sprop_elim_proofs` of the nested disjunct of `shape_decl` was
+no longer used by `block_ok_of` (the determination form of `single_args` is
+proved from `onIndSorts` / `check_sprop_elimination` for every block, and
+the nested builders transport it), so it is removed, and with it the test
+`sprop_elim_proofsb` of the executable gates. Every change below weakens a
+premise or a check; no conclusion changes.
+
+- `ModelBlocks.shape_decl`: old
+  `plain_positivity kn mdecl \/ (nested_shape univs retro kn mdecl rest /\ sprop_elim_proofs mdecl)`;
+  new `plain_positivity kn mdecl \/ nested_shape univs retro kn mdecl rest`.
+  Consumers `env_model_wf_pos`, `env_model_wf_gen`, `env_model_wf` and
+  `shape_env` get a weaker premise.
+- `ModelNestedShapeC.nested_env_okcb` and `env_chk`, per block: old
+  `supported_declb && sprop_elim_proofsb && (plain_positivityb || nested_okcb ..)`;
+  new `supported_declb && (plain_positivityb || nested_okcb ..)` (same lazy
+  `if` form). `env_chk_spec`, `env_chk_ok`, `shape_env_autoc`,
+  `env_model_wf_nestedc` keep their texts; `direct_okb` and the direct
+  consistency theorems accept more environments.
+- `ModelNestedShape.nested_env_okb`, per block: old
+  `supported_declb && sprop_elim_proofsb && (plain_positivityb || nested_okb ..)`;
+  new `supported_declb && (plain_positivityb || nested_okb ..)`.
+  `shape_env_auto`, `env_model_wf_nested` keep their texts.
+- `GateImplication.v` (this undoes the adaptation made at the rebase):
+  - `direct_blockb`: old
+    `supported_declb kn md && sprop_elim_proofsb md && (plain_positivityb kn md || D.nested_okcb φ rest kn md)`;
+    new `supported_declb kn md && (plain_positivityb kn md || D.nested_okcb φ rest kn md)`.
+    `nested_gap_ok` is stated with it and so asks less.
+  - `plain_proofs_ok` and `plain_envb_plain_proofs_ok`: removed.
+  - `plain_blockb_direct`: old
+    `E.plain_blockb kn md = true -> sprop_elim_proofsb md = true -> direct_blockb φ rest kn md = true`;
+    new `E.plain_blockb kn md = true -> direct_blockb φ rest kn md = true`.
+  - `mvp_env_okb_nested_env_okcb`, `mvp_env_okb_direct_okb_restricted`,
+    `mvp_env_okb_direct_okb`: the premise `plain_proofs_ok ..` is removed
+    (`mvp_env_okb_direct_okb` has its run 317 statement again).
+  - `plain_envb`, per block: old `E.plain_blockb kn md && sprop_elim_proofsb md`;
+    new `E.plain_blockb kn md`. `plain_env_nested_env_okcb` and
+    `plain_env_direct_okb` keep their texts.
+  - `mvp_nested_direct_blockb` keeps its statement (its first premise is
+    no longer used); `mvp_source_shapeb_sprop_elim`,
+    `mvp_nested_okb_sprop_elim`, `mvp_nested_cap_okb_sprop_elim` are kept.
+- `NestedGuardDirect.shape_env_block_mono`: proof pattern only.
+- Tests: `tests/Nested/GateGapWitnesses.v`: `pp2tree_Σ_direct_via_reg` has
+  three hypotheses; new `accs_env_direct`
+  (`direct_okb LeanAccTests.accs_env = true`) and `accs_env_plain_envb`.
+- Limit of the evidence: `accs_block` is a plain block. No strict
+  proposition with index-supplied fields that goes through the nested
+  disjunct (`nested_okcb`) was built; the nested builders are stated for
+  non-propositional source blocks, so such a block may still be rejected by
+  the registration checks themselves.
+- `sprop_elim_proofs` / `sprop_elim_proofsb` remain as definitions (used by
+  the lemmas above and by tests).

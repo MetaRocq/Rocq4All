@@ -353,7 +353,7 @@ Fixpoint nested_env_okb (decls : global_declarations) : bool :=
   match decls with
   | [] => true
   | (kn, InductiveDecl mdecl) :: rest =>
-      supported_declb kn mdecl && sprop_elim_proofsb mdecl &&
+      supported_declb kn mdecl &&
       (plain_positivityb kn mdecl || nested_okb (cs_of rest) kn mdecl) && nested_env_okb rest
   | (_, ConstantDecl _) :: rest => nested_env_okb rest
   end.
@@ -364,12 +364,11 @@ Proof.
   induction decls as [|[kn [cb|mdecl]] rest IH]; [intros; exact I| |].
   - cbn. move=> /andP [_ hr] h. exact (IH hr h).
   - intros hc. have hr : cont_okb rest by (cbn in hc; move/andP: hc => [_ hr]; exact hr).
-    cbn [nested_env_okb shape_env]. move/andP => [/andP [/andP [hs hsp] hpn] hn].
+    cbn [nested_env_okb shape_env]. move/andP => [/andP [hs hpn] hn].
     split; [|exact (IH hr hn)]. split; [exact (proj1 (supported_declb_spec _ _) hs)|]. intros hm.
     move/orP: hpn => [hp|hp].
     + left. exact (proj1 (plain_positivityb_spec _ _) hp).
-    + right. split; [|exact (proj1 (sprop_elim_proofsb_spec _) hsp)].
-      exact (nested_shape_auto univs retro rest kn mdecl hc hp).
+    + right. exact (nested_shape_auto univs retro rest kn mdecl hc hp).
 Qed.
 
 (** ** The model of an environment that passes the checks *)

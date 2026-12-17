@@ -86,7 +86,7 @@ Lemma shape_env_block_mono {cf : checker_flags} univs retro pre kn mdecl rest :
     (mono_sat (global_constraints (mk_global_env univs rest retro)))).
 Proof.
   induction pre as [|[kn' [cb|md]] pre IH]; cbn; intros hs hm hnp.
-  - destruct hs as [[_ hsh] _]. destruct (hsh hm) as [hpl|[hns _]]; [contradiction|exact (proj1 (proj2 hns))].
+  - destruct hs as [[_ hsh] _]. destruct (hsh hm) as [hpl|hns]; [contradiction|exact (proj1 (proj2 hns))].
   - exact (IH hs hm hnp).
   - exact (IH (proj2 hs) hm hnp).
 Qed.

@@ -214,7 +214,7 @@ Definition nested_shape {cf : checker_flags} univs retro kn mdecl (rest : global
   recarg_ok kn mdecl.
 
 Definition shape_decl {cf : checker_flags} univs retro kn mdecl rest : Prop :=
-  plain_positivity kn mdecl \/ (nested_shape univs retro kn mdecl rest /\ sprop_elim_proofs mdecl).
+  plain_positivity kn mdecl \/ nested_shape univs retro kn mdecl rest.
 
 Lemma shape_of_plain {cf : checker_flags} univs retro kn mdecl rest :
   plain_decl kn mdecl -> shape_decl univs retro kn mdecl rest.
@@ -291,7 +291,7 @@ Proof.
       split; [|split; [|split]]; cbn; try (intros; reflexivity).
       - intros ind k u w args h. unfold ctor_of. now rw (fr _ h).
       - intros ind k u w pv' iv' cv h. unfold branch_of. now rw (fr _ h). }
-    destruct hsh as [hpp|[[_ [[hmono] [[hX] [hkf hrok]]]] _]].
+    destruct hsh as [hpp|[_ [[hmono] [[hX] [hkf hrok]]]]].
     - assert (hpos : forall i idecl k cdecl, nth_error (ind_bodies mdecl) i = Some idecl ->
         nth_error (ind_ctors idecl) k = Some cdecl ->
         postel kn mdecl i (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl i cdecl)).

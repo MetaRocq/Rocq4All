@@ -272,7 +272,7 @@ Fixpoint nested_env_okcb (φ : UnivConstraintSet.t) (decls : global_declarations
   | [] => true
   | (kn, InductiveDecl mdecl) :: rest =>
       (* run 264: lazy under [vm_compute] (a plain block skips [nested_okcb]) *)
-      (if (if (if supported_declb kn mdecl then sprop_elim_proofsb mdecl else false) then (if plain_positivityb kn mdecl then true else nested_okcb φ rest kn mdecl) else false) then nested_env_okcb φ rest else false)
+      (if (if supported_declb kn mdecl then (if plain_positivityb kn mdecl then true else nested_okcb φ rest kn mdecl) else false) then nested_env_okcb φ rest else false)
   | (_, ConstantDecl _) :: rest => nested_env_okcb φ rest
   end.
 
@@ -291,7 +291,7 @@ Fixpoint env_chk (φ : UnivConstraintSet.t) (decls : global_declarations) : bool
     | ConstantDecl _ => (co', no, cs)
     | InductiveDecl mdecl =>
       (co',
-       (if (if (if supported_declb kn mdecl then sprop_elim_proofsb mdecl else false)
+       (if (if supported_declb kn mdecl
             then (if plain_positivityb kn mdecl then true
                   else nested_okgb (clos_up (clos_cs φ (blk_sort mdecl)) (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest cs kn mdecl)
             else false) then no else false),
@@ -315,12 +315,11 @@ Proof.
   induction decls as [|[kn [cb|mdecl]] rest IH]; [intros; exact I| |].
   - cbn. move=> /andP [_ hr] h. exact (IH hr h).
   - intros hc. have hr : cont_okbA (valtC (snd univs)) (Some (snd univs)) rest by (cbn in hc; move/andP: hc => [_ hr]; exact hr).
-    cbn [nested_env_okcb shape_env]. move/andP => [/andP [/andP [hs hsp] hpn] hn].
+    cbn [nested_env_okcb shape_env]. move/andP => [/andP [hs hpn] hn].
     split; [|exact (IH hr hn)]. split; [exact (proj1 (supported_declb_spec _ _) hs)|]. intros hm.
     move/orP: hpn => [hp|hp].
     + left. exact (proj1 (plain_positivityb_spec _ _) hp).
-    + right. split; [|exact (proj1 (sprop_elim_proofsb_spec _) hsp)].
-      exact (nested_shape_autoc univs retro rest kn mdecl hm hc hp).
+    + right. exact (nested_shape_autoc univs retro rest kn mdecl hm hc hp).
 Qed.
 
 Theorem env_model_wf_nestedc {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} (P : global_declarations -> term -> Prop) univs retro decls :
