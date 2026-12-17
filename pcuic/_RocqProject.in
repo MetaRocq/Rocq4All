@@ -131,6 +131,7 @@ theories/PCUICTelescopeWf.v
 theories/PCUICCtxInst.v
 theories/PCUICConversionBoundary.v
 theories/PCUICAnnotatedSpine.v
+theories/PCUICAnnotatedTerm.v
 theories/PCUICAnnotatedBeta.v
 theories/PCUICBranchInstantiation.v
 theories/PCUICIrrelevantFields.v
@@ -211,3 +212,13 @@ theories/PCUICEnvUniverses.v
 
 theories/Conversion/PCUICNormalCoreSize.v
 theories/PCUICNatLiteralInjectivity.v
+
+# Syntactic positivity and dependent eliminators
+theories/SyntacticPositivity/PCUICSyntacticPositivityEliminators.v
+theories/SyntacticPositivity/PCUICSyntacticPositivity.v
+theories/SyntacticPositivity/PCUICSyntacticPositivityCorrect.v
+theories/SyntacticPositivity/PCUICSyntacticPositivityEliminatorsCorrect.v
+theories/SyntacticPositivity/PCUICSyntacticPositivityEliminatorsTests.v
+theories/SyntacticPositivity/PCUICEliminatorsSpecification.v
+theories/SyntacticPositivity/PCUICSyntacticPositivityUniformParameters.v
+theories/SyntacticPositivity/PCUICSyntacticPositivityUniformParametersLemmas.v

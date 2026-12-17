@@ -795,3 +795,32 @@ Proof.
   induction ctx as [|[na [value|] A sd] ctx ih]; [reflexivity| |].
   all: rewrite lift_context_snoc0; cbn; auto.
 Qed.
+
+(** Lifting and substitution preserve absence of an inductive block. *)
+
+Lemma no_ind_occ_lift kn t n k :
+  no_ind_occ kn (lift n k t) = no_ind_occ kn t.
+Proof.
+  induction t in n, k |- * using term_forall_list_ind;
+    cbn in *; autorewrite with map;
+    unfold test_predicate, test_branch, test_def in *;
+    solve_all; try easy; try solve [f_equal; solve_all].
+  - unfold map_predicate_k, map_branch_k. cbn.
+    autorewrite with map. rw IHt b. repeat (f_equal; solve_all).
+  - unfold map_def, test_def. cbn. repeat (f_equal; solve_all).
+  - unfold map_def, test_def. cbn. repeat (f_equal; solve_all).
+Qed.
+
+Lemma no_ind_occ_subst kn t σ k
+    (values : forallb (no_ind_occ kn) σ) :
+  no_ind_occ kn t -> no_ind_occ kn (subst σ k t).
+Proof.
+  induction t in k |- * using term_forall_list_ind; intros absent;
+    cbn in *; autorewrite with map;
+    unfold test_predicate, test_branch, test_def in *;
+    repeat (rtoProp; cbn in *; solve_all); try easy.
+  - destruct (Nat.leb k n) eqn:above; cbn; [|reflexivity].
+    destruct (nth_error σ (n - k)) as [value|] eqn:lookup; cbn; [|reflexivity].
+    rw no_ind_occ_lift.
+    exact (nth_error_all lookup values).
+Qed.
