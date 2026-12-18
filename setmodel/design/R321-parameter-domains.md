@@ -261,3 +261,41 @@ gate at `true` (gate `famc_okgb` with flagged views); build `co_ccq` from `ccomp
 `pb1tree_Σ`/`pb2tree_Σ`/`wbtree_Σ`. Timings: `design/r324/timings.txt` (ModelContainerFam +0.4 s,
 ~5%, from the added lemmas; ModelContAuto unchanged; long test 140.3/138.0 s); Print Assumptions
 `design/r324/PA.out.txt` identical to run 323.
+
+## Outcome (run 325): stage C not started (context budget); refined plan
+
+No theory or test file changed; witnesses still `direct = false`.  Findings, to implement in order:
+
+1. **`gclosed H` is too strong for `H' w := H w ∧ q0 small at lvl w s0`** (not closed under an
+   arbitrary instance `u`).  In `ModelContainerFam.v`, `hH` is only used at `NFH_inv` (vagree) and
+   `NFH_closed` (`proj2 hH _ w` at `wa w`).  Weaken the `ContInvF`/`GenF` context to
+   "closed under `vagree` and `wa`" (callers pass the projection of `gclosed`); `H'` is then closed by
+   `famc_hinv`/`famc_hwa`.
+2. **`hfs` in `GenF`**: state it with `pviewR rq`/`qviewR rq = None` (its two uses, lines ~1985 and
+   ~2103, pass `pviewR_none`; pass the hypothesis directly).  At `rq = false` it is `pviewF` by delta.
+   The flagged gate's `skipK` then uses the `R true` views.
+3. **Flagged gate** (`ModelContAuto.v`): `famc_okgb0R`/`pdomsbR` = `famc_okgb0`/`pdomsb` with
+   `body_okR true`, `skipKR` (R views), `pdomR true`; require `ce_unifb c = false` so `co_cc` is vacuous
+   (data `∅`, guard contradicts).  In `ModelContRedex.v` `reg_okb` becomes
+   `if famc_okgb .. then .. else (flagged)` (flagged only evaluated on failure).
+4. **`co_ccq`**: for each `q0`, decide `#|q0| =? p1` (else empty `ccompG` as in `ccompG_dec`), then
+   `ccompG_fam_genq` with `rq := true`, `H' w := H w ∧ (∀ x ∈ q0, x ∈ 𝕍 (lvl w s0))`,
+   `GG w := (H w ∧ leaf) ∧ #|q0| = p1 ∧ ∀ i, Box (nth i q0 ∅ ∈ 𝕍 ..)`, `hq0s` from `H'`.
+5. **`co_small` is quantified over all `idx`** (used by the oracles `ce_ok_small`/`ce_oku_small` at
+   arbitrary args) and is false for non-small `q1` unless the lfp is empty there.  Route: by
+   `block_lfp_unfold_any` (ModelRecursive.v) every element of the fibre has
+   `tsat (ptel mdecl) (firstn npars args)`, hence `firstn p1 idx` is small (famqb soundness, as in
+   `famc_padF_small`); so `fib ≡ {x ϵ fib | q small}` and `comp_guard_small` (ModelContainerGen.v:775)
+   reduces to `fib_lfp_small_famF` at `q0 := firstn p1 idx` under the guard.
+6. **Use site**: consumers of `co_cc` are ModelContKind.v:179/190/204/327/342, ModelPairField.v:1146-1162,
+   ModelNestedAuto.v:931-977 and `cfb_cc` (1217).  Plan: total accessors
+   `cu_A co j uc w args := if ce_unifb c then cg_A (co_cc ..) else cg_A (co_ccq .. q0c)` with
+   `q0c := map (interp g0 w (fun _ => ∅)) (firstn p1 args)` (γ-independent bound), `cu_B .. idx`
+   (`skipn p1 idx` in the non-uniform branch), `cu_g`, `cu_compB/G`; replace the `co_cc` reads by them.
+   Proofs: a pointwise `ccomp n C (fun F _ => mkfamN p1 Ds enc F idx0)` (constant `mk`, so `cc_acc`
+   holds for all idx) fed to `ccomp_comp`; generalise `qacc_famP`/`qsmall_famP` (ModelNestedAuto.v ~415)
+   to a `cc : ccomp n C mk` with `mk F idx' = mkfamN p Ds pk F (map interp (l1 ++ l2))` (Leibniz).
+   `contb_atP`: replace `if ce_unifb c then cuseb .. else false` by
+   `if (if ce_unifb c then true else q1okb l1) then cuseb .. else false`, `q1okb` = every `l1` term
+   closed (`wfm 0`) and small by the section's sound oracle; `firstn p1 idx = q0c` via `interp_closed`
+   (check whether it is Leibniz or `≡`; if `≡`, compute `idx` with the closed reading for the prefix).
