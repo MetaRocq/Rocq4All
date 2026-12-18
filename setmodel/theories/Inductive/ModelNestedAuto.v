@@ -68,9 +68,12 @@ Fixpoint unif_dsb (dp : nat) (Ds : list (term * sort)) : bool :=
   | (A, _) :: Ds => if wfm (fun _ => true) dp A then unif_dsb (S dp) Ds else false
   end.
 
+(** Run 328: the fields are read through the flagged views ([pviewR true] /
+    [qviewR true]), so that a field whose domain is a parameter (rejected by
+    the unflagged views) is seen, and the container is non-uniform. *)
 Definition unif_fieldb (kn : kername) (md : mutual_inductive_body) (p1 nq k : nat) (t : term) : bool :=
-  match pviewF kn md p1 k t with Some (A, _, _, _) => wfm (fun _ => true) 0 A | None =>
-  match qviewF kn md p1 nq k t with Some (Ds, _) => unif_dsb (k - nq) Ds | None => true end end.
+  match pviewR kn md p1 true k t with Some (A, _, _, _) => wfm (fun _ => true) 0 A | None =>
+  match qviewR kn md p1 nq true k t with Some (Ds, _) => unif_dsb (k - nq) Ds | None => true end end.
 
 Definition ce_unifb (c : centry) : bool :=
   forallb (fun idecl => forallb (fun cdecl =>
