@@ -197,10 +197,13 @@ Definition nested_empty_inductive {cf : checker_flags} (O : nested_model_obligat
 (** The theorems of [ConsistencySig], re-derived. *)
 Module Plain : ConsistencySig.
 Definition sprop_consistency Σ na t hretro hwf hni haf ht :=
-  @plain_consistency_gen sprop_checker_flags Σ na sSProp t hretro hwf hni haf eq_refl ht.
+  @plain_consistency_gen sprop_checker_flags Σ na sSProp t hretro hwf
+    (SupportedTyped.only_supported_of_wf Σ.1 hwf.1 hni) haf eq_refl ht.
 Definition prop_consistency Σ na t hretro hwf hni haf ht :=
-  @plain_consistency_gen prop_checker_flags Σ na sProp t hretro hwf hni haf eq_refl ht.
-Definition empty_inductive {cf : checker_flags} Σ ind u args t mdecl idecl :=
-  @plain_empty_inductive cf Σ ind u args t mdecl idecl.
+  @plain_consistency_gen prop_checker_flags Σ na sProp t hretro hwf
+    (SupportedTyped.only_supported_of_wf Σ.1 hwf.1 hni) haf eq_refl ht.
+Definition empty_inductive {cf : checker_flags} Σ ind u args t mdecl idecl hretro hwf hni :=
+  @plain_empty_inductive cf Σ ind u args t mdecl idecl hretro hwf
+    (SupportedTyped.only_supported_of_wf Σ.1 hwf.1 hni).
 End Plain.
 End NestedConsistency.

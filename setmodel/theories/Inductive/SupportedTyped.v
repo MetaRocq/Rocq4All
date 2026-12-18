@@ -180,7 +180,7 @@ Theorem wf_supported (Σ : global_env) : wf Σ -> ind_decls_all supported_decl �
 Proof. intros [_ hd]. exact (on_decls_supported _ _ _ hd). Qed.
 
 Theorem only_supported_of_wf (Σ : global_env) :
-  wf Σ -> ind_decls_all plain_decl Σ.(declarations) -> only_supported Σ.
+  wf Σ -> only_plain Σ -> only_supported Σ.
 Proof.
   intros wfΣ ha. pose proof (wf_supported Σ wfΣ) as hs.
   unfold ind_decls_all, only_supported in *.
@@ -191,3 +191,15 @@ Proof.
 Qed.
 
 End Typed.
+
+(** [only_plain] is [ind_decls_all plain_decl], and is implied by
+    [only_supported]. *)
+Lemma only_plain_ind_decls_all (Σ : global_env) :
+  only_plain Σ <-> ind_decls_all plain_decl Σ.(declarations).
+Proof. reflexivity. Qed.
+
+Lemma only_supported_plain (Σ : global_env) : only_supported Σ -> only_plain Σ.
+Proof.
+  unfold only_supported, only_plain. intros h. eapply Forall_impl; [exact h|].
+  intros [kn [cb|mdecl]]; cbn; [easy|]. now intros [_ hp].
+Qed.

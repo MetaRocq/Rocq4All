@@ -17279,6 +17279,8 @@ are the statements of `consistency_gen` and `empty_inductive_gen` with
 `ind_decls_all plain_decl Σ.1.(declarations)` in place of `only_supported
 Σ.1`. Before: `ind_decls_all (fun kn mdecl => plain_decl kn mdecl /\
 rec_args_annot_ok kn mdecl) Σ.1.(declarations)`.
+(Later removed: `consistency_gen` and `empty_inductive_gen` themselves now
+have the `only_plain` premise, see the last subsection.)
 
 `Legacy` adaptations (statements changed, all to the weaker premise or the
 conclusion that `rel_block` now needs):
@@ -17386,9 +17388,83 @@ premise of `mvp_env_okb_direct_iff`, by `vm_compute` of `supported_declb`)
 and `direct_blockb_no_supported` (restates `direct_blockb_spec`); the
 existing `vm_compute` examples of the gate are unchanged.
 
-Now replaceable, not done: `only_supported Σ.1` in the sealed signatures of
-`ConsistencySpec.v` could be `ind_decls_all plain_decl Σ.1.(declarations)`,
-since `wf_ext` is a premise next to it (`only_supported_of_wf`;
-`consistency_gen_typed` and `empty_inductive_gen_typed` already have that
-form). The other tests of the gate (`plain_positivityb`, `nested_okcb`) are
+Done in the next subsection: `only_supported Σ.1` in the sealed signatures
+of `ConsistencySpec.v` is replaced by `only_plain Σ.1`. The other tests of the gate (`plain_positivityb`, `nested_okcb`) are
 not given by typing.
+
+### Sealed consistency statements premise `only_plain` (statements strengthened, TO REVIEW)
+
+The premise `only_supported` of the sealed statements is replaced by the
+weaker `only_plain`. Each of these statements has `wf_ext Σ` or `wf Σ` next
+to it, and `only_supported_of_wf` gives `only_supported` from typing and
+`only_plain`. Theorem names are kept. Only `setmodel` is touched.
+
+New definition (`setmodel/theories/Inductive/SupportedSpec.v`, review surface):
+```coq
+Definition only_plain (Σ : global_env) : Prop :=
+  Forall (fun d => match d.2 with
+                   | InductiveDecl mdecl => plain_decl d.1 mdecl
+                   | ConstantDecl _ => True
+                   end) Σ.(declarations).
+```
+A named predicate was chosen over `ind_decls_all plain_decl Σ.(declarations)`
+because `ind_decls_all` lives in `SupportedTyped.v`, which the review
+surface does not import; the two are convertible
+(`only_plain_ind_decls_all`, by `reflexivity`).
+
+New lemmas (`setmodel/theories/Inductive/SupportedTyped.v`):
+- `only_plain_ind_decls_all Σ : only_plain Σ <-> ind_decls_all plain_decl Σ.(declarations)`.
+- `only_supported_plain Σ : only_supported Σ -> only_plain Σ` (the old
+  statements follow from the new ones).
+
+Changed statements, all by the same replacement.
+Old premise: `only_supported Σ.1` (resp. `only_supported Σ`).
+New premise: `only_plain Σ.1` (resp. `only_plain Σ`).
+- `setmodel/theories/ConsistencySpec.v`, 12 statements: `sprop_consistency`,
+  `prop_consistency`, `empty_inductive` in each of `ConsistencySig`,
+  `ConsistencyAxiomsSig`, `ConsistencyEMSig`, `ConsistencyACSig`.
+  Example, `ConsistencySig.sprop_consistency`.
+  Old: `Σ.1.(retroknowledge) = Retroknowledge.empty -> @wf_ext ... Σ -> only_supported Σ.1 -> axiom_free Σ.1 -> @typing sprop_checker_flags structural_guard_checker Σ [] t (tProd na (Sort.super sSProp) sSProp (tSort sSProp) (tRel 0)) -> False`.
+  New: the same with `only_plain Σ.1`.
+- `setmodel/theories/CheckerConsistencySpec.v`, 8 statements:
+  `wf_env_no_forall_P_P`, `wf_env_no_empty_constant` in each of
+  `CheckerConsistencySig`, `CheckerConsistencyAxiomsSig`,
+  `CheckerConsistencyEMSig`, `CheckerConsistencyACSig`.
+  Old: `... -> @wf ... Σ -> only_supported Σ -> axiom_free Σ -> ...`.
+  New: `... -> @wf ... Σ -> only_plain Σ -> axiom_free Σ -> ...`.
+- `setmodel/theories/Consistency.v` (`ConsistencyCore`): `consistency_gen`,
+  `empty_inductive_gen`.
+  Old: `wf_ext Σ -> only_supported Σ.1 -> safe_axioms_decls em ac Σ.1.(declarations) -> ...`.
+  New: `wf_ext Σ -> only_plain Σ.1 -> safe_axioms_decls em ac Σ.1.(declarations) -> ...`.
+  REMOVED: `consistency_gen_typed`, `empty_inductive_gen_typed` (they are
+  now exactly `consistency_gen`, `empty_inductive_gen`).
+- `setmodel/theories/CheckerConsistency.v` (`CheckerConsistencyCore`):
+  `wf_env_no_forall_P_P_gen`, `wf_env_no_empty_constant_gen`.
+  Old: `wf Σ -> only_supported Σ -> safe_axioms_decls em ac Σ.(declarations) -> ...`.
+  New: `wf Σ -> only_plain Σ -> safe_axioms_decls em ac Σ.(declarations) -> ...`.
+- `setmodel/theories/Inductive/SupportedTyped.v`: `only_supported_of_wf`.
+  Old: `wf Σ -> ind_decls_all plain_decl Σ.(declarations) -> only_supported Σ`.
+  New: `wf Σ -> only_plain Σ -> only_supported Σ` (convertible).
+
+Adapted proofs, statements unchanged: the two re-derivations
+`Module Plain : ConsistencySig` in `setmodel/theories/Legacy/NestedConsistency.v`
+and `Legacy/NestedEnvConsistency.v` (they now prove the `only_plain` form,
+through `only_supported_of_wf`).
+
+Left with `only_supported` (not sealed signatures; reported, not changed):
+- `plain_consistency_gen`, `plain_empty_inductive`
+  (`Legacy/NestedConsistency.v`): `only_supported Σ.1` next to `wf_ext`.
+  Legacy theorems, kept as they are.
+- `realized_model_consistency`, `realized_model_empty_inductive` (same
+  file): the premise is the sum
+  `only_supported Σ.1 + (~ only_supported Σ.1 -> ...)`, not replaceable as is.
+- `wf_constant_prefix` (`CheckerConsistency.v`): instance of
+  `wf_constant_prefix_for` at `only_supported`, which also appears in its
+  conclusion.
+- Statements without a `wf` premise, unchanged: `only_supported_direct_okb`,
+  `only_supported_nested_env_okcb`, `only_supported_mvp_env`,
+  `shape_env_of_supported` and the `ModelBlocks.v` lemmas,
+  `only_supportedb_spec`.
+
+Also: the unused binding `hs` in the proof of
+`only_supported_nested_env_okcb` (`ModelNestedShapeC.v`) is dropped.
