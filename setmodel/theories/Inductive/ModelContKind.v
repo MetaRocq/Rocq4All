@@ -176,7 +176,7 @@ Definition lkA (w : valuation) (k : nat) (t : term) : ZFSet :=
     match ce_getP (lpred k ic uc args) G g0 cs hcs ic with
     | Some (existT c co) =>
       match strip_lams #|ce_doms c| (nth c.(ce_p1) args (tRel 0)) with
-      | Some (bs, b) => cg_A (co_cc co ic.(inductive_ind) uc w) ⨯ iA w (k + #|ce_doms c|) b
+      | Some (bs, b) => cu_A co ic.(inductive_ind) uc w (cq0 g0 w c args) ⨯ iA w (k + #|ce_doms c|) b
       | None => ∅ end
     | None => ∅ end
   | _ => ∅ end.
@@ -187,7 +187,7 @@ Definition lkB (w : valuation) (γ : nat -> ZFSet) (k : nat) (t : term) : ZFSet 
     match ce_getP (lpred k ic uc args) G g0 cs hcs ic with
     | Some (existT c co) =>
       match strip_lams #|ce_doms c| (nth c.(ce_p1) args (tRel 0)) with
-      | Some (bs, b) => cg_compB (co_cc co ic.(inductive_ind) uc w)
+      | Some (bs, b) => cu_compB co ic.(inductive_ind) uc w (cq0 g0 w c args)
           (map (interp g0 w γ) (firstn c.(ce_p1) args ++ skipn (S c.(ce_p1)) args))
           (fun c' => iB w (pushs (dec #|ce_doms c| c') γ) (k + #|ce_doms c|) b)
           (fun c' => ig w (pushs (dec #|ce_doms c| c') γ) (k + #|ce_doms c|) b)
@@ -201,7 +201,7 @@ Definition lkg (w : valuation) (γ : nat -> ZFSet) (k : nat) (t : term) : ZFSet 
     match ce_getP (lpred k ic uc args) G g0 cs hcs ic with
     | Some (existT c co) =>
       match strip_lams #|ce_doms c| (nth c.(ce_p1) args (tRel 0)) with
-      | Some (bs, b) => cg_compG (co_cc co ic.(inductive_ind) uc w)
+      | Some (bs, b) => cu_compG co ic.(inductive_ind) uc w (cq0 g0 w c args)
           (map (interp g0 w γ) (firstn c.(ce_p1) args ++ skipn (S c.(ce_p1)) args))
           (fun c' => iB w (pushs (dec #|ce_doms c| c') γ) (k + #|ce_doms c|) b)
           (fun c' => ig w (pushs (dec #|ce_doms c| c') γ) (k + #|ce_doms c|) b)
@@ -324,12 +324,12 @@ Proof.
     have hq := cfb_q kn G hGc s0 φ hGφ w j0 uc args c bs b _ hw hst hc.
     have hib := lk_ib k j0 uc args c bs b hst hp.
     apply (AccR_cast _ _ _ _ _ _ hlv).
-    refine (AccR_ext_T _ _ _ _ _ _ _ (ccomp_comp (ccomp_at (co_cc co j0 uc w) hq) _
+    refine (AccR_ext_T _ _ _ _ _ _ _ (ccomp_comp (cfb_cc g0 kn G hGc s0 φ hGφ w γ j0 uc args c co bs b _ hw hst hc) _
       (fun Z c' => iF w Z (pushs (dec #|ce_doms c| c') γ) (k + #|ce_doms c|) b) _ _ _
       (fun Z hZ c' => small_cast _ _ _ (eq_sym hlv)
          (ko_small hi w Z _ _ b hw (TSp_cast _ _ _ (eq_sym hlv) hZ) hib))
       (fun c' => AccR_cast _ _ _ _ _ _ (eq_sym hlv) (ko_acc hi w hw _ _ b hib)))).
-    intros Z _. exact (lk_eq w γ k j0 uc args c co bs b hst hp Z).
+    2: exact []. intros Z _. exact (lk_eq w γ k j0 uc args c co bs b hst hp Z).
   - intros w Z γ k t hw hZ hb. destruct (lkb_inv k t hb) as [j0 [uc [args [c [bs [b [hs [hl [hst hp]]]]]]]]].
     destruct (ce_getP_lookupP _ G g0 cs hcs _ c hl) as [co hco].
     unfold lkF. rw hs hl hst.
@@ -339,7 +339,7 @@ Proof.
     have hib := lk_ib k j0 uc args c bs b hst hp.
     apply (small_cast _ _ _ hlv).
     refine (transpS (fun A => A ∈ 𝕍 _) (lk_eq w γ k j0 uc args c co bs b hst hp Z) _).
-    exact (cc_small (ccomp_at (co_cc co j0 uc w) hq) _ _
+    exact (cc_small (cfb_cc g0 kn G hGc s0 φ hGφ w γ j0 uc args c co bs b _ hw hst hc) _ []
       (fun c' => small_cast _ _ _ (eq_sym hlv) (ko_small hi w Z _ _ b hw hZ hib))).
   - intros w k t hw hb. destruct (lkb_inv k t hb) as [j0 [uc [args [c [bs [b [hs [hl [hst hp]]]]]]]]].
     destruct (ce_getP_lookupP _ G g0 cs hcs _ c hl) as [co hco].
@@ -348,7 +348,7 @@ Proof.
     have hlv := cfb_lvl kn G s0 φ hGφ w j0 uc args c bs b _ hw hst hc.
     have hq := cfb_q kn G hGc s0 φ hGφ w j0 uc args c bs b _ hw hst hc.
     have hib := lk_ib k j0 uc args c bs b hst hp.
-    apply setProd_typing; [exact (small_cast _ _ _ hlv (cg_hA _ hq))|exact (ko_A hi w _ b hw hib)].
+    apply setProd_typing; [exact (small_cast _ _ _ hlv (cc_hA (cfb_cc g0 kn G hGc s0 φ hGφ w (fun _ => ∅) j0 uc args c co bs b _ hw hst hc)))|exact (ko_A hi w _ b hw hib)].
   - intros R w Pv Z hX k t γ γ' hb hd hP. destruct (lkb_inv k t hb) as [j0 [uc [args [c [bs [b [hs [hl [hst hp]]]]]]]]].
     destruct (lpred_parts _ _ _ _ _ hp) as [[[[hc hf1] hf2] _] hft].
     destruct (cfb_parts kn s0 φ j0 uc args c bs b _ hst hc) as [hlt hic hl1 hl2 ? hib hdm].

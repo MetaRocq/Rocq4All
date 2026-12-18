@@ -184,6 +184,54 @@ Definition mk_cont_ok (G : valuation -> Prop) (g : genv) (c : centry) (cg : genv
      co_ccq := fun j u v q0 => ccompG_restr q0 (fun q => conj (proj1 q) (proj1 (proj2 q))) (cc j u v);
      co_small := sm; co_doms := dm |}.
 
+(** Run 327 (stage C, S2): use-site accessors of a container. A uniform
+    container ([ce_unifb c = true]) is read through [co_cc] exactly as before;
+    a non-uniform one through [co_ccq] at the prefix [q0], with the family
+    arguments [skipn p1 idx]. [cqok] is what a use site must provide about [q0]. *)
+Definition cq0 (g : genv) (w : valuation) (c : centry) (args : list term) : list ZFSet :=
+  map (interp g w (fun _ => ∅)) (firstn c.(ce_p1) args).
+
+Definition cqok (c : centry) (w : valuation) (q0 idx : list ZFSet) : Prop :=
+  if ce_unifb c then True else
+    #|q0| = c.(ce_p1) /\ (forall i, Box (nth i q0 ∅ ∈ 𝕍 (lvl w c.(ce_s0)))) /\ firstn c.(ce_p1) idx = q0.
+
+Section ContUse.
+Context {G : valuation -> Prop} {g : genv} {c : centry} (co : cont_ok G g c).
+
+Definition cu_A j u v q0 : ZFSet :=
+  if ce_unifb c then cg_A (co_cc co j u v) else cg_A (co_ccq co j u v q0).
+Definition cu_B j u v q0 idx : ZFSet -> ZFSet :=
+  if ce_unifb c then cg_B (co_cc co j u v) idx else cg_B (co_ccq co j u v q0) (skipn c.(ce_p1) idx).
+Definition cu_g j u v q0 idx : ZFSet -> ZFSet -> ZFSet :=
+  if ce_unifb c then cg_g (co_cc co j u v) idx else cg_g (co_ccq co j u v q0) (skipn c.(ce_p1) idx).
+
+Definition cu_compB j u v q0 idx (B2 : ZFSet -> ZFSet -> ZFSet) (g2 : ZFSet -> ZFSet -> ZFSet -> ZFSet) (x : ZFSet) : ZFSet :=
+  AC.dpairs (cu_B j u v q0 idx x) (fun a => B2 (pfst (cu_g j u v q0 idx x a)) (psnd (cu_g j u v q0 idx x a))).
+Definition cu_compG j u v q0 idx (B2 : ZFSet -> ZFSet -> ZFSet) (g2 : ZFSet -> ZFSet -> ZFSet -> ZFSet) (x p : ZFSet) : ZFSet :=
+  g2 (pfst (cu_g j u v q0 idx x (pfst p))) (psnd (cu_g j u v q0 idx x (pfst p))) (psnd p).
+
+(** The container at one family index [idx] (constant [mk]). *)
+Definition cu_cc j u v q0 idx
+  (hG : G (subst_instance_valuation u v) /\ cleaf c (subst_instance_valuation u v))
+  (hq : cqok c (subst_instance_valuation u v) q0 idx) :
+  ccomp (lvl (subst_instance_valuation u v) c.(ce_s0)) (g.(g_ind) (mkInd c.(ce_kn) j) u v)
+    (fun F _ => mkfamN c.(ce_p1) (famDs (co_g co) c.(ce_md) c.(ce_p1) c.(ce_s0) (subst_instance_valuation u v)) enc F idx).
+Proof.
+  refine {| cc_A := cu_A j u v q0; cc_B := fun _ => cu_B j u v q0 idx; cc_g := fun _ => cu_g j u v q0 idx |};
+    revert hq; unfold cqok, cu_A, cu_B, cu_g; generalize (co_cc co j u v); destruct (ce_unifb c) eqn:e; intros cc hq.
+  - exact (cg_hA cc (conj (proj1 hG) (conj (proj2 hG) eq_refl))).
+  - exact (cg_hA (co_ccq co j u v q0) (conj (proj1 hG) (conj (proj2 hG) (conj (proj1 hq) (proj1 (proj2 hq)))))).
+  - intros _. exact (cg_acc cc (conj (proj1 hG) (conj (proj2 hG) eq_refl)) idx).
+  - intros _. destruct hq as [hl [hs hf]]. subst q0.
+    have h := cg_acc (co_ccq co j u v (firstn c.(ce_p1) idx)) (conj (proj1 hG) (conj (proj2 hG) (conj hl hs))) (skipn c.(ce_p1) idx).
+    rw firstn_skipn in h. exact h.
+  - intros F _. exact (cg_small cc (conj (proj1 hG) (conj (proj2 hG) eq_refl)) F idx).
+  - intros F _ hF. destruct hq as [hl [hs hf]]. subst q0.
+    have h := cg_small (co_ccq co j u v (firstn c.(ce_p1) idx)) (conj (proj1 hG) (conj (proj2 hG) (conj hl hs))) F (skipn c.(ce_p1) idx) hF.
+    rw firstn_skipn in h. exact h.
+Defined.
+End ContUse.
+
 (** Container data on a guard set hold on every smaller set. *)
 Definition cont_ok_weak (G G' : valuation -> Prop) (h : forall v, G' v -> G v) g c (co : cont_ok G g c) :
     cont_ok G' g c :=
@@ -410,7 +458,8 @@ Proof.
 Qed.
 
 Context (n : nat) (C : list ZFSet -> ZFSet) (eC : forall l, C l ≡ g0.(g_ind) ic uc w l)
-  (p : nat) (hp : #|l1| = p) (cc : ccomp n C (mkfamN p Ds pk)).
+  (p : nat) (hp : #|l1| = p) (mk : (ZFSet -> ZFSet) -> list ZFSet -> list ZFSet) (cc : ccomp n C mk)
+  (hmk : forall F, mk F (map (interp g0 w γ) (l1 ++ l2)) = mkfamN p Ds pk F (map (interp g0 w γ) (l1 ++ l2))).
 
 Lemma qacc_famP A2 B2 g2 :
   (forall c, AC.AccR n (fun X => ΨP X c) A2 (B2 c) (g2 c)) ->
@@ -421,14 +470,14 @@ Lemma qacc_famP A2 B2 g2 :
 Proof.
   intros ha hm. subst p.
   refine (AccR_ext_T n _ _ _ _ _ _ (ccomp_comp cc _ ΨP A2 B2 g2 (fun X hX c => hm c X hX) ha)).
-  intros X _. exact (trans (eC _) (sym (Qop_famP X))).
+  intros X _. rw hmk. exact (trans (eC _) (sym (Qop_famP X))).
 Qed.
 
 Lemma qsmall_famP X : AC.TSp n X -> (forall c, ΨP X c ∈ 𝕍 n) ->
   Qop g0 kn mdecl w X γ (tInd ic uc (l1 ++ lams bs b :: l2)) ∈ 𝕍 n.
 Proof.
   intros hX hm. subst p. refine (transpS (fun s => s ∈ 𝕍 n) (trans (eC _) (sym (Qop_famP X))) _).
-  exact (cc_small cc (ΨP X) _ hm).
+  have h := cc_small cc (ΨP X) (map (interp g0 w γ) (l1 ++ l2)) hm. rw hmk in h. exact h.
 Qed.
 End ContField.
 
@@ -928,7 +977,7 @@ Definition cont_dataP (inner : term -> bool) (t : term) : option (sigT (cont_ok 
 
 Definition fAc (t : term) : ZFSet :=
   match t, cont_dataP selfb t with
-  | tInd ic uc _, Some (existT c co) => cg_A (co_cc co ic.(inductive_ind) uc w) ⨯ oneS
+  | tInd ic uc args, Some (existT c co) => cu_A co ic.(inductive_ind) uc w (cq0 g0 w c args) ⨯ oneS
   | _, _ => ∅
   end.
 
@@ -941,7 +990,7 @@ Definition cont_b (c : centry) (args : list term) : term :=
 Definition fBc (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet :=
   match t, cont_dataP selfb t with
   | tInd ic uc args, Some (existT c co) =>
-    cg_compB (co_cc co ic.(inductive_ind) uc w) (cont_idx γ c args) (fun _ _ => oneS)
+    cu_compB co ic.(inductive_ind) uc w (cq0 g0 w c args) (cont_idx γ c args) (fun _ _ => oneS)
       (fun c' => self_G (pushs (dec #|ce_doms c| c') γ) (cont_b c args))
   | _, _ => fun _ => ∅
   end.
@@ -949,7 +998,7 @@ Definition fBc (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet :=
 Definition fGc (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet -> ZFSet :=
   match t, cont_dataP selfb t with
   | tInd ic uc args, Some (existT c co) =>
-    cg_compG (co_cc co ic.(inductive_ind) uc w) (cont_idx γ c args) (fun _ _ => oneS)
+    cu_compG co ic.(inductive_ind) uc w (cq0 g0 w c args) (cont_idx γ c args) (fun _ _ => oneS)
       (fun c' => self_G (pushs (dec #|ce_doms c| c') γ) (cont_b c args))
   | _, _ => fun _ _ => ∅
   end.
@@ -958,14 +1007,14 @@ Definition fGc (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet -> ZFSet :=
     container's data in its body. *)
 Definition fA2 (t : term) : ZFSet :=
   match t, cont_dataP contub t with
-  | tInd ic uc args, Some (existT c co) => cg_A (co_cc co ic.(inductive_ind) uc w) ⨯ fAc (strip_up (cont_b c args))
+  | tInd ic uc args, Some (existT c co) => cu_A co ic.(inductive_ind) uc w (cq0 g0 w c args) ⨯ fAc (strip_up (cont_b c args))
   | _, _ => ∅
   end.
 
 Definition fB2 (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet :=
   match t, cont_dataP contub t with
   | tInd ic uc args, Some (existT c co) =>
-    cg_compB (co_cc co ic.(inductive_ind) uc w) (cont_idx γ c args)
+    cu_compB co ic.(inductive_ind) uc w (cq0 g0 w c args) (cont_idx γ c args)
       (fun c' => fBc (strip_up (cont_b c args)) (pushs (dec #|ce_doms c| c') γ))
       (fun c' => fGc (strip_up (cont_b c args)) (pushs (dec #|ce_doms c| c') γ))
   | _, _ => fun _ => ∅
@@ -974,7 +1023,7 @@ Definition fB2 (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet :=
 Definition fG2 (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet -> ZFSet :=
   match t, cont_dataP contub t with
   | tInd ic uc args, Some (existT c co) =>
-    cg_compG (co_cc co ic.(inductive_ind) uc w) (cont_idx γ c args)
+    cu_compG co ic.(inductive_ind) uc w (cq0 g0 w c args) (cont_idx γ c args)
       (fun c' => fBc (strip_up (cont_b c args)) (pushs (dec #|ce_doms c| c') γ))
       (fun c' => fGc (strip_up (cont_b c args)) (pushs (dec #|ce_doms c| c') γ))
   | _, _ => fun _ _ => ∅
@@ -1188,12 +1237,14 @@ Proof.
   move=> /andP[_ /andP[_ /andP[_ /andP[_ /andP[_ /andP[_ /andP[e _]]]]]]]. exact e.
 Qed.
 
-Lemma cfb_q : G (subst_instance_valuation uc w) /\ cleaf c (subst_instance_valuation uc w) /\
-  ce_unifb c = true.
+Lemma cfb_q : G (subst_instance_valuation uc w) /\ cleaf c (subst_instance_valuation uc w).
 Proof.
-  split; [exact (proj2 hGc uc w hw)|]. split; [|exact cfb_unif].
+  split; [exact (proj2 hGc uc w hw)|].
   destruct cfb_parts as [? ? ? ? h5 ? ?]. exact (cuseb_leaf _ _ _ _ w h5 (hGφ w hw)).
 Qed.
+
+Lemma cfb_qq : cqok c (subst_instance_valuation uc w) (cq0 g0 w c args) idx.
+Proof. unfold cqok. rw cfb_unif. exact I. Qed.
 
 Lemma cfb_hE i : i < #|List.rev l1| ->
   interp g0 w γ (nth i (List.rev l1) (tRel 0)) ≡ pushl (padF p1 (firstn p1 idx)) junk i.
@@ -1214,7 +1265,7 @@ Qed.
 Lemma cfb_hpk l : #|l| = #|Ds idx| -> dec #|ce_doms c| (enc l) ≡ l.
 Proof. intros hl. unfold Ds, famDs in hl. rw length_map in hl. unfold ce_doms, ce_dP. rw -hl. exact (dec_enc l). Qed.
 
-Definition cfb_cc := ccomp_at (co_cc co j0 uc w) cfb_q.
+Definition cfb_cc := cu_cc co j0 uc w (cq0 g0 w c args) idx cfb_q cfb_qq.
 
 Section Body.
 Context (A2 : ZFSet) (B2 : ZFSet -> ZFSet -> ZFSet) (g2 : ZFSet -> ZFSet -> ZFSet -> ZFSet)
@@ -1228,7 +1279,7 @@ Proof.
   destruct cfb_parts as [hlt hic hl1 hl2 ? hb hd].
   apply (AccR_cast _ _ _ _ _ _ cfb_lvl).
   refine (AccR_ext_T _ _ _ _ _ _ _ (qacc_famP g0 kn mdecl w (mkInd c.(ce_kn) j0) uc hic l1 l2 hl1 hl2 γ Ds (Ds idx) eq_refl
-    enc (dec #|ce_doms c|) cfb_hpk bs b (domsb_ok 0 _ bs _ hd) cfb_eD _ _ (fun l => eqS_refl _) p1 cfb_len cfb_cc
+    enc (dec #|ce_doms c|) cfb_hpk bs b (domsb_ok 0 _ bs _ hd) cfb_eD _ _ (fun l => eqS_refl _) p1 cfb_len _ cfb_cc (fun _ => eq_refl)
     A2 B2 g2 (fun c' => AccR_cast _ _ _ _ _ _ (eq_sym cfb_lvl) (ha c'))
     (fun c' X hX => small_cast _ _ _ (eq_sym cfb_lvl) (hm c' X (TSp_cast _ _ _ (eq_sym cfb_lvl) hX))))).
   intros X _. rw -(strip_lams_spec _ _ _ _ hst). unfold l1, l2. rw (split_nth p1 args (tRel 0) hlt). exact (eqS_refl _).
@@ -1242,7 +1293,7 @@ Proof.
   have e := strip_lams_spec _ _ _ _ hst. have e2 := split_nth p1 args (tRel 0) hlt.
   rw e in e2. rw -e2.
   exact (qsmall_famP g0 kn mdecl w (mkInd c.(ce_kn) j0) uc hic l1 l2 hl1 hl2 γ Ds (Ds idx) eq_refl
-    enc (dec #|ce_doms c|) cfb_hpk bs b (domsb_ok 0 _ bs _ hd) cfb_eD _ _ (fun l => eqS_refl _) p1 cfb_len cfb_cc
+    enc (dec #|ce_doms c|) cfb_hpk bs b (domsb_ok 0 _ bs _ hd) cfb_eD _ _ (fun l => eqS_refl _) p1 cfb_len _ cfb_cc (fun _ => eq_refl)
     X (TSp_cast _ _ _ cfb_lvl hX)
     (fun c' => small_cast _ _ _ (eq_sym cfb_lvl) (hm c' X hX))).
 Qed.
@@ -1318,7 +1369,7 @@ Proof.
   intros j0 uc args c co bs b hl eco hst hca. cbv beta.
   unfold fAc, cont_dataP. cbv iota beta. rw eco. cbv iota beta.
   apply (small_cast _ _ _ (cfb_lvl w j0 uc args c bs b selfb hw hst hca)).
-  apply setProd_typing; [exact (cg_hA _ (cfb_q w j0 uc args c bs b selfb hw hst hca))|apply oneS_in_univ].
+  apply setProd_typing; [exact (cc_hA (cfb_cc w (fun _ => ∅) j0 uc args c _ bs b selfb hw hst hca))|apply oneS_in_univ].
 Qed.
 
 Lemma Qop_up w X γ t : Qop g0 kn mdecl w X γ (strip_up t) = Qop g0 kn mdecl w X γ t.
@@ -1360,7 +1411,7 @@ Proof.
   intros j0 uc args c co bs b hl eco hst hca. cbv beta. have hb := contb_atP_inner _ _ _ _ _ _ _ hst hca.
   unfold fA2, cont_dataP. cbv iota beta. rw eco. cbv iota beta. unfold cont_b. rw hst.
   apply setProd_typing; [|exact (fAc_small w hw _ hb)].
-  apply (small_cast _ _ _ (cfb_lvl w j0 uc args c bs b contub hw hst hca)). exact (cg_hA _ (cfb_q w j0 uc args c bs b contub hw hst hca)).
+  apply (small_cast _ _ _ (cfb_lvl w j0 uc args c bs b contub hw hst hca)). exact (cc_hA (cfb_cc w (fun _ => ∅) j0 uc args c _ bs b contub hw hst hca)).
 Qed.
 
 Lemma field0_acc w (hw : G w) γ t : field0b t ->

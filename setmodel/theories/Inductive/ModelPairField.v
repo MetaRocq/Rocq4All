@@ -1143,14 +1143,14 @@ Qed.
 (** Containers whose family body is a pair field. *)
 Definition vcA w (t : term) : ZFSet :=
   match t, cont_dataP g0 kn cs G hcs s0 φ vbs t with
-  | tInd ic uc args, Some (existT c co) => cg_A (co_cc co ic.(inductive_ind) uc w) ⨯ vsA w (cont_b c args)
+  | tInd ic uc args, Some (existT c co) => cu_A co ic.(inductive_ind) uc w (cq0 g0 w c args) ⨯ vsA w (cont_b c args)
   | _, _ => ∅
   end.
 
 Definition vcB w (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet :=
   match t, cont_dataP g0 kn cs G hcs s0 φ vbs t with
   | tInd ic uc args, Some (existT c co) =>
-    cg_compB (co_cc co ic.(inductive_ind) uc w) (cont_idx g0 w γ c args)
+    cu_compB co ic.(inductive_ind) uc w (cq0 g0 w c args) (cont_idx g0 w γ c args)
       (fun c' => vsB w (cont_b c args) (pushs (dec #|ce_doms c| c') γ))
       (fun c' => vsG w (cont_b c args) (pushs (dec #|ce_doms c| c') γ))
   | _, _ => fun _ => ∅
@@ -1159,7 +1159,7 @@ Definition vcB w (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet :=
 Definition vcG w (t : term) (γ : nat -> ZFSet) : ZFSet -> ZFSet -> ZFSet :=
   match t, cont_dataP g0 kn cs G hcs s0 φ vbs t with
   | tInd ic uc args, Some (existT c co) =>
-    cg_compG (co_cc co ic.(inductive_ind) uc w) (cont_idx g0 w γ c args)
+    cu_compG co ic.(inductive_ind) uc w (cq0 g0 w c args) (cont_idx g0 w γ c args)
       (fun c' => vsB w (cont_b c args) (pushs (dec #|ce_doms c| c') γ))
       (fun c' => vsG w (cont_b c args) (pushs (dec #|ce_doms c| c') γ))
   | _, _ => fun _ _ => ∅
@@ -1194,7 +1194,7 @@ Proof.
   unfold vcA, cont_dataP. cbv iota beta. rw eco. cbv iota beta. unfold cont_b. rw hst.
   apply setProd_typing; [|exact (vsA_small w hw b)].
   apply (small_cast _ _ _ (cfb_lvl kn G s0 φ hGφ w j0 uc args c bs b vbs hw hst hca)).
-  exact (cg_hA _ (cfb_q kn G hGc s0 φ hGφ w j0 uc args c bs b vbs hw hst hca)).
+  exact (cc_hA (cfb_cc g0 kn G hGc s0 φ hGφ w (fun _ => ∅) j0 uc args c co bs b vbs hw hst hca)).
 Qed.
 
 End Ext.
