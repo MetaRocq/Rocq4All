@@ -26,6 +26,7 @@ theories/Core/ModelAbsSyntax.v
 theories/Core/ModelAbsSem.v
 theories/Inductive/SupportedSpec.v
 theories/Inductive/SupportedPositivity.v
+theories/Inductive/SupportedTyped.v
 theories/Inductive/GuardShape.v
 theories/Inductive/Instance/GuardInst.v
 theories/Inductive/PositivityShape.v

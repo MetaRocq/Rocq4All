@@ -17441,3 +17441,94 @@ New files and statements (no existing statement changed):
 Not done: the existing direct-route theorems (ConsistencyDirect.v,
 NestedGuardDirect.v, NestedListGuardDirect.v) keep `direct_okb` as their
 premise; only the two `_shape` variants above were added.
+
+### What typing gives of `supported_decl` (option C: residual isolated)
+
+No existing definition or statement is changed. New file
+`setmodel/theories/Inductive/SupportedTyped.v` (registered in
+`setmodel/_RocqProject.in`), and two lemmas added to
+`setmodel/theories/Consistency.v`.
+
+Result. From the kernel fields `onSortsUniform` and `onRecArgsIndependent`
+of `on_inductive`, every block of a well-formed environment has
+`typed_shape`. This is NOT `supported_decl`: one condition remains,
+`rec_args_annot_ok`, and it is a genuine gap, not a proof shortcut.
+
+Why option A (annotation-blind `rec_args_ok`) fails. `rec_args_ok` tests
+`noccur_between`, the kernel rule `noccur_plain`. The only model consumer of
+`rec_args_ok` is `Inductive/ModelRelBlock.v` (`rec_args_strong`,
+`rec_args_strong_of`, `rec_args_of_positive`), which feeds the facts
+`noccur_between j 1 d.(decl_type)` to `interp_noccur_box`
+(`Inductive/ModelRel.v`): the interpretation does not depend on a variable
+that does not occur. That lemma is false with `noccur_plain`, because
+`interp` (`Core/ModelInterp.v`) reads two positions `noccur_plain`
+(`pcuic/theories/PCUICAst.v`) does not inspect:
+- `p.(pindices)` of a `tCase`: `interp` passes their values to `g_branch`
+  (since the `Acc` work above); `noccur_plain` checks `pparams`, `preturn`,
+  the scrutinee and the branch bodies only;
+- the expansion `e` of `tStr _ _ e`: `interp` interprets `e`, `noccur_plain`
+  returns `true`.
+Every other annotation (`tApp` domain and codomain, `tLambda` codomain,
+`tLetIn` annotations, `tUpA` type, `preturn`) is ignored by `interp`, and
+every other position `interp` reads is checked by `noccur_plain`. The first
+item was introduced by the `Acc` change itself (before it, only `tStr`
+separated the two tests). A kernel-side repair would be to make
+`noccur_plain` also test `pindices` and the `tStr` expansion; the kernel was
+not changed here. A semantic repair (typing forces `pindices` to be
+convertible to the indices of the scrutinee type, whose occurrences are
+controlled) would need conversion soundness inside the block construction
+and was not attempted.
+
+The `isrec` notions agree: the kernel's `decl_is_rec_arg kn d` is literally
+the `isrec` test of `rec_args_ok` (`None => negb (no_ind_occ kn decl_type)`,
+`Some _ => false`).
+
+New definitions (`SupportedTyped.v`):
+- `rec_args_ok_plain kn recs T : bool`: `rec_args_ok` with `noccur_plain`.
+- `recs_of kn Γ : list nat`: indices of the recursive arguments of a context.
+- `typed_shape kn mdecl : Prop := prop_block kn mdecl \/ Forall (fun idecl =>
+  Sort.is_propositional idecl.(ind_sort) = false /\ Forall (fun cdecl =>
+  Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
+  cdecl.(cstr_args) /\ rec_args_ok_plain kn [] (List.rev cdecl.(cstr_args)))
+  idecl.(ind_ctors)) mdecl.(ind_bodies)`.
+- `rec_args_annot_ok kn mdecl : Prop := Forall (fun idecl =>
+  Sort.is_propositional idecl.(ind_sort) = false -> Forall (fun cdecl =>
+  rec_args_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))
+  mdecl.(ind_bodies)` (the residual), with boolean `rec_args_annot_okb`.
+- `ind_decls_all P decls : Prop`: `P kn mdecl` for every inductive
+  declaration of `decls`.
+
+New statements (`SupportedTyped.v`), generic in `checker_flags`,
+`PositivityCriterion` and `GuardChecker`:
+- `rec_vars_absent_recs`, `rec_args_plain_gen`, `ctx_rec_args_plain kn Γ :
+  ctx_rec_args_independent kn Γ = true -> rec_args_ok_plain kn [] (List.rev Γ)
+  = true`, `ctx_rec_args_lets`.
+- `kernel_typed_shape kn mdecl : ind_sorts_uniform mdecl = true ->
+  ind_rec_args_independent kn mdecl = true -> typed_shape kn mdecl`.
+- `rec_args_annot_okb_spec : rec_args_annot_okb kn mdecl = true ->
+  rec_args_annot_ok kn mdecl`.
+- `rec_args_ok_norec kn T : forallb (fun d => negb (decl_is_rec_arg kn d)) T
+  = true -> rec_args_ok kn [] T = true`.
+- `typed_shape_supported : typed_shape kn mdecl -> rec_args_annot_ok kn mdecl
+  -> supported_decl kn mdecl`.
+- `wf_typed_shape Σ : wf Σ -> ind_decls_all typed_shape Σ.(declarations)`.
+- `wf_supported Σ : wf Σ -> ind_decls_all rec_args_annot_ok Σ.(declarations)
+  -> ind_decls_all supported_decl Σ.(declarations)`.
+- `only_supported_of_wf Σ : wf Σ -> ind_decls_all (fun kn mdecl => plain_decl
+  kn mdecl /\ rec_args_annot_ok kn mdecl) Σ.(declarations) -> only_supported Σ`.
+
+New statements (`Consistency.v`, inside `ConsistencyCore`):
+`consistency_gen_typed` and `empty_inductive_gen_typed`: the statements of
+`consistency_gen` and `empty_inductive_gen` with `ind_decls_all (fun kn mdecl
+=> plain_decl kn mdecl /\ rec_args_annot_ok kn mdecl) Σ.1.(declarations)` in
+place of `only_supported Σ.1`. Under `wf` the new premise implies
+`only_supported` (`only_supported_of_wf`). The converse (`only_supported`
+implies the new premise) is expected, since `rel_block` contains
+`rec_args_ok` and a `variant_decl` has no recursive argument, but it is
+neither stated nor proved here.
+
+Not done: the direct gate (`nested_env_okcb`, `env_chk`, `nested_env_okb`)
+still tests `supported_declb` per block, and the sealed signatures of
+`ConsistencySpec.v` are unchanged. As the residual condition remains, the
+gate could at best trade `supported_declb` for `rec_args_annot_okb`.
+
