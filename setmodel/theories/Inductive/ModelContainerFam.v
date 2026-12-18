@@ -613,12 +613,15 @@ Definition pdomF (k : nat) (t : term) : list term :=
   match pviewF k t with Some (A, _, _, _) => [A] | None =>
   match qviewF k t with Some (Ds, _) => map fst Ds | None => [] end end.
 
+(** Run 330: [if ft k t then true else cfb k t] rather than [ft k t || cfb k t]
+    (convertible): under call-by-value evaluation the container test [cfb] is
+    then only computed when [ft k t] is false. *)
 Definition kind_okF (k : nat) (t : term) : bool :=
   match fview k t with
   | Some l => #|l| =? m
   | None => match rviewF k t with Some _ => true | None =>
             match pviewF k t with Some _ => true | None =>
-            match qviewF k t with Some (_, l) => #|l| =? m | None => ft k t || cfb k t end end end
+            match qviewF k t with Some (_, l) => #|l| =? m | None => if ft k t then true else cfb k t end end end
   end.
 
 Fixpoint ctel_okF (k : nat) (T : list context_decl) : bool :=
@@ -681,7 +684,7 @@ Definition kind_okR (rq : bool) (k : nat) (t : term) : bool :=
   | Some l => #|l| =? m
   | None => match rviewF k t with Some _ => true | None =>
             match pviewR rq k t with Some _ => true | None =>
-            match qviewR rq k t with Some (_, l) => #|l| =? m | None => ft k t || cfb k t end end end
+            match qviewR rq k t with Some (_, l) => #|l| =? m | None => if ft k t then true else cfb k t end end end
   end.
 
 Fixpoint ctel_okR (rq : bool) (k : nat) (T : list context_decl) : bool :=
@@ -1559,7 +1562,7 @@ Proof.
       destruct (qviewR rq k t) as [[Ds lc]|] eqn:hqv.
       { apply Nat.eqb_eq in hk. exact (transpS (fun X => x ∈ X) (QTF_eq k t Ds lc γ γ' hqv hk hd hP) hx). }
       destruct (cfb k t) eqn:hb; [exact (transpS (fun s => x ∈ s) (hCag R w Pv Z hX k t γ γ' hb hd hP) hx)|].
-      rewrite Bool.orb_false_r in hk.
+      change (ft k t || false = true) in hk. rewrite Bool.orb_false_r in hk.
       exact (transpS (fun s => x ∈ s) (IR_gV gb kn mdecl R w k t γ γ' hk hd) hx).
 Qed.
 
@@ -1612,7 +1615,7 @@ Proof.
       destruct (qviewR rq k t) as [[Ds lc]|] eqn:hqv.
       { apply Nat.eqb_eq in hk. exact (transpS (fun X => x ∈ X) (sym (QTF_eq k t Ds lc γ γ' hqv hk hd hP)) hx). }
       destruct (cfb k t) eqn:hb; [exact (transpS (fun s => x ∈ s) (sym (hCag R w Pv Z hX k t γ γ' hb hd hP)) hx)|].
-      rewrite Bool.orb_false_r in hk.
+      change (ft k t || false = true) in hk. rewrite Bool.orb_false_r in hk.
       exact (transpS (fun s => x ∈ s) (IR_Vg gb kn mdecl R w k t γ' γ hk (fun i hi => sym (hd i hi))) hx).
 Qed.
 
@@ -1871,7 +1874,7 @@ Proof.
           exact (transpS (fun l' => a ∈ Z (cY (AC.fcode j' l'))) (sym (eL d)) h2). }
       destruct (qviewR rq k t) as [[Ds l]|] eqn:hqv; [exact (QTF_IR Z k t Ds l γ hqv)|].
       destruct (cfb k t) eqn:hb; [exact (hCIR Z γ k t hb)|].
-      rewrite Bool.orb_false_r in hk.
+      change (ft k t || false = true) in hk. rewrite Bool.orb_false_r in hk.
       exact (hIR k t γ γ hk (fun _ _ => eqS_refl _)).
 Qed.
 
