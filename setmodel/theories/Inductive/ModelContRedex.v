@@ -579,7 +579,7 @@ Definition reg_cont xo G (hGc : gclosed G) rest cs (hcs : cont_env G (genv_of re
   cont_ok G (genv_of ((kn, InductiveDecl mdecl) :: rest)) (mkCE kn mdecl p1 nq s0).
 Proof.
   have hfs0 := regfs_sound xo G hGc rest cs hcs kn mdecl s0 hf hφ ho.
-  refine {| co_g := block_base (genv_of rest) kn mdecl |}.
+  refine (mk_cont_ok _ _ _ (block_base (genv_of rest) kn mdecl) _ _ _).
   - intros j u v. destruct xo as [φ|] eqn:ex.
     + exact (fam_ccompG_envg rest kn mdecl p1 nq _ s0 G hGc hfs0 _ (regleb_sound _ G hφ s0) _ (reg_parts _ _ _ _ _ _ _ _ hb) _ _ _ _
         (kp_ok (rk_pack (genv_of rest) kn mdecl _ G hGc hcs s0 φ (hφ φ eq_refl) _ (genv_of_ok rest))) (mkInd kn j) u v eq_refl).

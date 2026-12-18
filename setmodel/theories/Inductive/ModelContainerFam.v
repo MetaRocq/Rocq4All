@@ -181,6 +181,14 @@ Definition ccompG_weak {Q Q' n C mk} (h : Q' -> Q) (c : ccompG Q n C mk) : ccomp
   {| cg_A := cg_A c; cg_B := cg_B c; cg_g := cg_g c;
      cg_hA := fun q => cg_hA c (h q); cg_acc := fun q => cg_acc c (h q); cg_small := fun q => cg_small c (h q) |}.
 
+(** Run 322: the restriction of a [ccompG] to the argument lists with a
+    fixed prefix [pre] (the bound is that of the whole family). *)
+Definition ccompG_restr {Q Q' n C mk} (pre : list ZFSet) (h : Q' -> Q) (c : ccompG Q n C mk) :
+    ccompG Q' n C (fun F idx' => mk F (pre ++ idx')) :=
+  {| cg_A := cg_A c; cg_B := fun idx' => cg_B c (pre ++ idx'); cg_g := fun idx' => cg_g c (pre ++ idx');
+     cg_hA := fun q => cg_hA c (h q); cg_acc := fun q idx' => cg_acc c (h q) (pre ++ idx');
+     cg_small := fun q F idx' => cg_small c (h q) F (pre ++ idx') |}.
+
 
 (** ** The container invariant of a block with a family parameter
 
