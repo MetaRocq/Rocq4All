@@ -648,10 +648,20 @@ Fixpoint pref_okF (b : bool) (k : nat) (T : list context_decl) : bool :=
   | d :: T => (b || cflag k d.(decl_type)) && pref_okF (b && plainb k d.(decl_type)) (S k) T
   end.
 
+(** Run 329: a cheap pre-test for [pref_okF]: when every field has
+    [cflag], [pref_okF] is [true] ([pref_okF_cflags]) and is not evaluated
+    ([plainb] calls the container-kind test [cfb] on every field). *)
+Fixpoint cflags (k : nat) (T : list context_decl) : bool :=
+  match T with
+  | [] => true
+  | d :: T => if cflag k d.(decl_type) then cflags (S k) T else false
+  end.
+Definition prefF (k : nat) (T : list context_decl) : bool := if cflags k T then true else pref_okF true k T.
+
 Definition LbF (idecl : one_inductive_body) : nat := p1 + nq + context_assumptions idecl.(ind_indices).
 
 Definition ctor_okF (idecl : one_inductive_body) (cdecl : constructor_body) : bool :=
-  (ctel_okF nq (ctel cdecl) && pref_okF true nq (ctel cdecl)) && forallb (ft (nq + #|ctel cdecl|)) cdecl.(cstr_indices) &&
+  (ctel_okF nq (ctel cdecl) && prefF nq (ctel cdecl)) && forallb (ft (nq + #|ctel cdecl|)) cdecl.(cstr_indices) &&
   (#|cdecl.(cstr_indices)| =? context_assumptions idecl.(ind_indices)).
 
 Definition body_okF (idecl : one_inductive_body) : bool :=
@@ -693,8 +703,25 @@ Fixpoint pref_okR (rq b : bool) (k : nat) (T : list context_decl) : bool :=
   | d :: T => (b || cflagR rq k d.(decl_type)) && pref_okR rq (b && plainbR rq k d.(decl_type)) (S k) T
   end.
 
+Fixpoint cflagsR (rq : bool) (k : nat) (T : list context_decl) : bool :=
+  match T with
+  | [] => true
+  | d :: T => if cflagR rq k d.(decl_type) then cflagsR rq (S k) T else false
+  end.
+Definition prefR (rq : bool) (k : nat) (T : list context_decl) : bool :=
+  if cflagsR rq k T then true else pref_okR rq true k T.
+
+Lemma pref_okR_cflags rq b k T : cflagsR rq k T = true -> pref_okR rq b k T = true.
+Proof.
+  induction T as [|d T IH] in b, k |- *; [reflexivity|]. cbn [cflagsR pref_okR].
+  destruct (cflagR rq k d.(decl_type)); [|discriminate]. intros h. rewrite orb_true_r. exact (IH _ _ h).
+Qed.
+
+Lemma prefR_eq rq k T : prefR rq k T = pref_okR rq true k T.
+Proof. unfold prefR. case_eq (cflagsR rq k T); [intros h; symmetry; exact (pref_okR_cflags rq true k T h)|reflexivity]. Qed.
+
 Definition ctor_okR (rq : bool) (idecl : one_inductive_body) (cdecl : constructor_body) : bool :=
-  (ctel_okR rq nq (ctel cdecl) && pref_okR rq true nq (ctel cdecl)) && forallb (ft (nq + #|ctel cdecl|)) cdecl.(cstr_indices) &&
+  (ctel_okR rq nq (ctel cdecl) && prefR rq nq (ctel cdecl)) && forallb (ft (nq + #|ctel cdecl|)) cdecl.(cstr_indices) &&
   (#|cdecl.(cstr_indices)| =? context_assumptions idecl.(ind_indices)).
 
 Definition body_okR (rq : bool) (idecl : one_inductive_body) : bool :=
@@ -712,7 +739,10 @@ Lemma body_okF_R idecl : body_okF idecl -> body_okR false idecl.
 Proof.
   unfold body_okF, body_okR, ctor_okF, ctor_okR.
   intros h. erewrite forallb_ext; [exact h|]. intros c. cbn beta.
-  now rw ctel_okR_false pref_okR_false.
+  rw ctel_okR_false. f_equal. f_equal. f_equal. unfold prefR, prefF.
+  have -> : cflagsR false nq (ctel c) = cflags nq (ctel c).
+  { clear. generalize nq. induction (ctel c) as [|d T IH]; intros k; [reflexivity|]. cbn [cflagsR cflags]. now rw IH. }
+  now rw pref_okR_false.
 Qed.
 
 Definition γF (q1 q2 : list ZFSet) : nat -> ZFSet := pushl q2 (scons ∅ (pushl q1 junk)).
@@ -1411,7 +1441,7 @@ Proof.
   intros hj hk. have hb := hbodies j idecl hj. unfold body_okR in hb.
   andb3 hb hp hpr hcs.
   have hc := proj1 (forallb_forall _ _) hcs cdecl (nth_error_In _ _ hk).
-  unfold ctor_okR in hc. andb3 hc h1 h2 h3. apply andb_prop in h1. exact (proj2 h1).
+  unfold ctor_okR in hc. andb3 hc h1 h2 h3. apply andb_prop in h1. rewrite -prefR_eq. exact (proj2 h1).
 Qed.
 
 Lemma ctelF_ca k T : ctel_okR rq k T -> context_assumptions T = #|T|.
