@@ -195,7 +195,7 @@ Theorem accs_env_consistent na t :
 Proof.
   intros hwf ht.
   exact (Assumptions.C.sprop_consistency (accs_env, Monomorphic_ctx) na t eq_refl hwf
-           accs_env_supported accs_env_axiom_free ht).
+           (SupportedTyped.only_supported_plain _ accs_env_supported) accs_env_axiom_free ht).
 Qed.
 
 (** The global theorem needs only [wf], even for this indexed singleton. *)
