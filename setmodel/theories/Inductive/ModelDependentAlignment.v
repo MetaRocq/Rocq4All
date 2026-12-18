@@ -278,6 +278,12 @@ Inductive checked : labels -> list guard_slot -> context -> Ast.term -> term -> 
     argument Δ x U ->
     checked l ctx Δ src (mkApps (b {0 := a.(aa_arg)}) rest) T ->
     checked l ctx Δ src (mkApps (tLambda na sA sB (lift #|mf| #|ctx| U) V b) (a :: rest)) T
+| check_apply l ctx Δ j args i src na s r U V f a A B :
+    data = true -> Sort.is_propositional r = false ->
+    nth_error args i = Some src ->
+    checked l ctx Δ src a A ->
+    checked l ctx Δ (Ast.tApp (Ast.tRel j) args) f (tProd na s r A (lift0 1 B)) ->
+    checked l ctx Δ (Ast.tApp (Ast.tRel j) args) (tApp na s r U V f a) B
 | check_method l ctx Δ j args i src a na s A b B :
     nth_error args i = Some src -> checked l ctx Δ src a A ->
     entry Σ mf data (vass na s A :: Δ) b (lift0 1 B) ->
@@ -318,6 +324,7 @@ Proof.
     |l ctx Δ src t A mode var
     |l ctx Δ actuals k d args tel U hd hk strip len rel typed child
     |l ctx Δ src na sA sB U V b x a rest T lr ar eq arg sub ih
+    |l ctx Δ j args i src na s r U V f a A B mode nr idx _ ia _ ihf
     |l ctx Δ j args i src a na s A b B idx sub ih meth
     |l ctx Δ ci0 p0 src bs0 j a c strict ci p bs cs left right A atc key ui pp sub rel meta arms ih];
     intros root R E shape sat tail scope.
@@ -332,6 +339,11 @@ Proof.
       exact (sym (eval_call g v γ E _ args U _ len tail)).
   - eapply ty_beta; [exact lr|exact ar|exact eq| |exact (ih root R E shape sat tail scope)].
     exact (argument_mem Δ E x U shape sat tail arg).
+  - eapply ty_apply; [exact mode|exact nr|exact idx|exact (ia root R E shape sat tail scope)|
+      exact (ihf root R E shape sat tail scope)|].
+    intros x hx h hh. cbn [interp] in hh. rw nr in hh.
+    refine (transpS (fun z => app h x ∈ z) (interp_lift0 g v 1 B (scons x E)) _).
+    exact (app_in_pi _ _ _ _ _ hh hx).
   - exact (checked_method Σ g Γ mf hp v γ hv hγ ds defs md u n nest m family params major data
       root R ctx E j args i src a na s Δ A b B idx (ih root R E shape sat tail scope)
       meth shape sat tail).
@@ -464,7 +476,7 @@ End Decision.
 Theorem lean_dependent_block check_univs decl check_retro ctx originals inner :
   defs = LeanGuard.block originals ->
   @template_recursive_guard lean_template_guard check_univs decl check_retro ds false ctx originals = true ->
-  template_structural_fix_guard ds defs = false ->
+  (negb (template_structural_fix_guard ds defs) || DirectList.guard #|ctx| ds defs) = true ->
   checked_block inner ->
   (forall k, k < #|mf| -> FixShape.strip_lambdas (m k) (fdbody mf k) = Some (inner k)) ->
   (forall k, k < #|mf| -> if data then FixShape.relprods (m k) (fdty mf k)
@@ -476,7 +488,8 @@ Proof.
   intros eq ok nonstruct syntax strip prods ind.
   refine (nested_at g v γ mf kn md u n nest m family params major ind _).
   refine (dependent_certificate #|ctx| _ inner syntax strip prods).
-  rw eq. rw eq in nonstruct.
+  apply orb_true_iff in nonstruct as [nonstruct|scanned]; [|exact scanned].
+  apply negb_true_iff in nonstruct. rw eq. rw eq in nonstruct.
   exact (lean_nested_scan check_univs decl check_retro ds ctx originals ok nonstruct).
 Qed.
 End Derivation.

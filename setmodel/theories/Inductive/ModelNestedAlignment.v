@@ -222,6 +222,15 @@ Inductive derives : AC.fam -> list guard_slot -> env -> Ast.term -> term -> ZFSe
     derives R ctx E src (mkApps (b {0 := a.(aa_arg)}) rest) T ->
     derives R ctx E src
       (mkApps (tLambda na sA sB (lift #|mf| #|ctx| U) V b) (a :: rest)) T
+(** A method prefix can itself depend on earlier recursive results.
+    Each actual is authorized by its own occurrence in the source scan. *)
+| ty_apply R ctx E j args i src na s r U V f a A F B :
+    data = true -> Sort.is_propositional r = false ->
+    nth_error args i = Some src ->
+    derives R ctx E src a A ->
+    derives R ctx E (Ast.tApp (Ast.tRel j) args) f F ->
+    (∀ x ∈ A, ∀ h ∈ F, app h x ∈ B) ->
+    derives R ctx E (Ast.tApp (Ast.tRel j) args) (tApp na s r U V f a) B
 | ty_method R ctx E j args i src a A b B :
     nth_error args i = Some src -> derives R ctx E src a A ->
     (∀ x ∈ A, result (interp g v (scons x E) b) ∈ B) ->
@@ -340,7 +349,7 @@ Theorem derive_open R ctx E src t A :
   forall ρ, live #|ctx| E ρ -> (forall i a x, R i a x -> P i a x) ->
     checks ctx [] src (run_term ρ t) A.
 Proof.
-  intro proof. induction proof as [R ctx E src t A fold|R ctx E src t A H|R ctx E src t A B sub IHderives H|R ctx E actuals k d args Δ U H H0 H1 H2 H3 H4 H5|R ctx E src na sA sB U V b x a rest B lamrel apprel arg mem sub ih|R ctx E j args i src a A b B H sub IHderives H0|R ctx E ci0 p0 src bs0 j a c ci p bs left right A ps shape sub arms access]; intros ρ ok old.
+  intro proof. induction proof as [R ctx E src t A fold|R ctx E src t A H|R ctx E src t A B sub IHderives H|R ctx E actuals k d args Δ U H H0 H1 H2 H3 H4 H5|R ctx E src na sA sB U V b x a rest B lamrel apprel arg mem sub ih|R ctx E j args i src na s r U V f a A F B mode nr idx _ ia _ iff0 sound|R ctx E j args i src a A b B H sub IHderives H0|R ctx E ci0 p0 src bs0 j a c ci p bs left right A ps shape sub arms access]; intros ρ ok old.
   - exact (fold_spec_aligned _ _ _ _ _ _ fold ρ ok old).
   - eapply al_eq; [apply al_value; exact H|].
     intro rec. exact (fequal result (sym (live_lift _ _ _ t rec ok))).
@@ -370,6 +379,12 @@ Proof.
     unfold mkApp. cbn [interp]. rw apprel lamrel. apply sym, app_lam.
     rw arg. exact (transp2S (fun x X => x ∈ X)
       (sym (live_lift _ _ _ _ rec ok)) (sym (live_lift _ _ _ _ rec ok)) mem).
+  - eapply al_eq.
+    + refine (al_arg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ctx j args i src _ A
+        (fun x rec => app (run_term ρ f rec) x) _ idx (ia ρ ok old) _).
+      intros x hx. exact (al_map _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ctx _ _ F
+        (fun h => app h x) _ (iff0 ρ ok old) (sound x hx)).
+    + intro rec. unfold run_term, result. cbn [interp]. now rw mode nr.
   - eapply lift_method; [reflexivity|exact ok|exact H|exact (IHderives ρ ok old)|exact H0].
   - assert (see : inspect g kn md u v n nest P j a (interp g v E c)).
     { destruct access as [child|[code val]].

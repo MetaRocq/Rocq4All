@@ -3,12 +3,12 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuard
-  PCUICLiftSubst PCUICFixObligation PCUICReflect PCUICUnivSubst PCUICWfUniverses.
+  PCUICLiftSubst PCUICFixObligation PCUICReflect PCUICUnivSubst PCUICWfUniverses PCUICSize PCUICCumulativitySpec.
 
 From MetaRocq.SafeChecker Require Import TemplateDirectCheck.
 
 (** Check the two closed judgments required by the annotated fixpoint
-    rule. This is a sufficient test, with no conversion or recursive calls
+    rule. This is a sufficient test, with no recursive calls
     to the guard. Universe instances use the Template checker’s verified validator. *)
 Module ReplayObligations.
 Set Default Goal Selector "!".
@@ -75,10 +75,110 @@ Fixpoint check (fuel : nat) (Γ : context) (t T : term) : bool :=
     | _ => false end
   end.
 
+(** Structural branch obligations can have a type of the form
+    [(fun x : I => P) (c args)]. Check one typed beta conversion at
+    the target, underneath the lambdas that close the obligation. *)
+Definition exactb Γ t T := check (size t) Γ t T.
+
+Definition beta_target Γ t T :=
+  match T with
+  | tApp na s r A (tSort u) (tLambda na' s' r' A' B' b as f) x =>
+    let Δ := vass na s A :: Γ in
+    (relevance_of_sort s == na.(binder_relevance)) &&
+    exactb Γ A (tSort s) && exactb Δ (tSort u) (tSort r) &&
+    exactb Δ b (tSort u) && exactb Γ x A &&
+    exactb Γ f (tProd na s r A (tSort u)) &&
+    exactb Γ t (b{0 := x})
+  | _ => false end.
+
+Fixpoint under_lambdas Γ t T :=
+  match t with
+  | tLambda na s r A B b =>
+    let Δ := vass na s A :: Γ in
+    (tProd na s r A B == T) &&
+    (relevance_of_sort s == na.(binder_relevance)) &&
+    exactb Γ A (tSort s) && exactb Δ B (tSort r) &&
+    under_lambdas Δ b B
+  | _ => beta_target Γ t T end.
+
 Definition obligations fuel Γ obs :=
   forallb (fun ob =>
-    check fuel Γ (ob_lambda ob) (ob_pi ob) &&
+    (check fuel Γ (ob_lambda ob) (ob_pi ob) ||
+     under_lambdas Γ (ob_lambda ob) (ob_pi ob)) &&
     check fuel Γ (ob_pi ob) (tSort (ob_pi_sort ob))) obs.
+
+(** No fuel search is needed. A recursive call in [check] always inspects
+    a strict subterm of the subject, even when the expected type grows
+    by dependent substitution. *)
+Lemma actuals_transfer f g xs tel :
+  (forall x T, size x < list_size size xs -> f x T = true -> g x T = true) ->
+  actuals f xs tel = true -> actuals g xs tel = true.
+Proof.
+  induction xs as [|x xs rec] in tel |- *; destruct tel as [|[na body A s] ds];
+    cbn [actuals list_size decl_body decl_type]; try discriminate; try reflexivity.
+  destruct body; [discriminate|]. intros ih h.
+  apply andb_true_iff in h as [head tail]. apply andb_true_iff. split.
+  - apply ih; [lia|exact head].
+  - apply rec; [intros y T le; apply ih; lia|exact tail].
+Qed.
+
+Lemma check_bound fuel n Γ t T :
+  size t <= n -> check fuel Γ t T = true -> check n Γ t T = true.
+Proof.
+  induction fuel as [|k ih] in n, Γ, t, T |- *; [discriminate|].
+  destruct t as [i| | |s| |na s r A B|na s r A B b| |na s r A B f x|kn u|i u xs|i j u xs| | | | | | | | ];
+    destruct n as [|n]; cbn [size check]; try lia; try discriminate; try tauto.
+  - intros le h. apply andb_true_iff in h as [h eq].
+    apply andb_true_iff in h as [h cod]. apply andb_true_iff in h as [rel dom].
+    now rw rel (ih n _ A _ ltac:(lia) dom) (ih n _ B _ ltac:(lia) cod) eq.
+  - intros le h. apply andb_true_iff in h as [h eq].
+    apply andb_true_iff in h as [h body]. apply andb_true_iff in h as [h cod].
+    apply andb_true_iff in h as [rel dom].
+    now rw rel (ih n _ A _ ltac:(lia) dom) (ih n _ B _ ltac:(lia) cod)
+      (ih n _ b _ ltac:(lia) body) eq.
+  - intros le h. apply andb_true_iff in h as [h eq].
+    apply andb_true_iff in h as [h arg]. apply andb_true_iff in h as [h fn].
+    apply andb_true_iff in h as [h cod]. apply andb_true_iff in h as [rel dom].
+    now rw rel (ih n _ A _ ltac:(lia) dom) (ih n _ B _ ltac:(lia) cod)
+      (ih n _ f _ ltac:(lia) fn) (ih n _ x _ ltac:(lia) arg) eq.
+  - unfold node. destruct (lookup_env _ _) as [[|md]|]; try discriminate.
+    destruct (nth_error _ _) as [id|]; [|discriminate].
+    intros le h. apply andb_true_iff in h as [inst ok].
+    apply andb_true_iff in ok as [args eq].
+    rw inst eq andb_true_l andb_true_r. eapply actuals_transfer; [|exact args].
+    intros a U lt. apply ih. lia.
+  - unfold node. destruct (lookup_env _ _) as [[|md]|]; try discriminate.
+    destruct (nth_error _ _) as [id|]; [|discriminate].
+    destruct (nth_error _ _) as [cd|]; [|cbn; now rw andb_false_r].
+    intros le h. apply andb_true_iff in h as [inst ok].
+    apply andb_true_iff in ok as [args eq].
+    rw inst eq andb_true_l andb_true_r. eapply actuals_transfer; [|exact args].
+    intros a U lt. apply ih. lia.
+Qed.
+
+Definition budget (obs : list fix_obligation) :=
+  fold_right (fun ob n => Nat.max (size (ob_lambda ob)) (Nat.max (size (ob_pi ob)) n)) 0 obs.
+
+Lemma obligations_bound Γ obs n fuel :
+  budget obs <= n -> obligations fuel Γ obs = true -> obligations n Γ obs = true.
+Proof.
+  induction obs as [|ob obs ih]; [reflexivity|].
+  cbn [budget fold_right obligations forallb] in *.
+  intros le ok. apply andb_true_iff in ok as [hd tl]. apply andb_true_iff in hd as [tm ty].
+  apply andb_true_iff. split; [apply andb_true_iff; split|].
+  - apply orb_true_iff in tm as [tm|tm]; apply orb_true_iff.
+    + left. eapply check_bound; [|exact tm]. lia.
+    + now right.
+  - eapply check_bound; [|exact ty]. lia.
+  - apply ih; [unfold budget in *; lia|exact tl].
+Qed.
+
+Theorem budget_spec Γ obs :
+  obligations (budget obs) Γ obs = true <-> exists fuel, obligations fuel Γ obs = true.
+Proof.
+  split; [intro h; now exists (budget obs)|].
+  intros [fuel ok]. exact (obligations_bound Γ obs _ fuel (Nat.le_refl _) ok).
+Qed.
 
 Context {gc : GuardChecker}.
 
@@ -163,6 +263,52 @@ Proof.
     exact (actuals_sound Γ _ _ _ (fun x A => ih _ x A wfΓ) args).
 Qed.
 
+Lemma exactb_sound Γ t T :
+  wf_local Σ Γ -> exactb Γ t T = true -> Σ ⨾ Γ ⊢ t : T.
+Proof. exact (check_sound _ _ _ _). Qed.
+
+Lemma beta_target_sound Γ t T :
+  wf_local Σ Γ -> beta_target Γ t T = true -> Σ ⨾ Γ ⊢ t : T.
+Proof.
+  intros wfΓ.
+  destruct T as [| | | | | | | |na s r A B f x| | | | | | | | | | | ]; try discriminate.
+  destruct B as [| | |u| | | | | | | | | | | | | | | | ]; try discriminate.
+  destruct f as [| | | | | |na' s' r' A' B' b| | | | | | | | | | | | | ]; try discriminate.
+  cbn [beta_target]. intro h.
+  apply andb_true_iff in h as [h body].
+  apply andb_true_iff in h as [h fn].
+  apply andb_true_iff in h as [h arg].
+  apply andb_true_iff in h as [h mot].
+  apply andb_true_iff in h as [h cod].
+  apply andb_true_iff in h as [rel dom]. apply eqb_eq in rel.
+  pose proof (checked_binder _ _ _ _ rel (exactb_sound _ _ _ wfΓ dom)) as bind.
+  have ext : wf_local Σ (vass na s A :: Γ) by now constructor.
+  pose proof (exactb_sound _ _ _ ext cod) as sortB.
+  pose proof (exactb_sound _ _ _ wfΓ fn) as head.
+  pose proof (exactb_sound _ _ _ wfΓ arg) as actual.
+  apply (type_Conv _ _ _ (b{0 := x}) _ u).
+  - exact (exactb_sound _ _ _ wfΓ body).
+  - exact (type_App _ _ _ na A (tSort u) s r x bind sortB head actual).
+  - apply conv_Sym. exact (conv_beta _ _ _ na A b x (tSort u) s r
+      na' A' B' s' r' bind sortB (exactb_sound _ _ _ ext mot) actual head).
+Qed.
+
+Lemma under_lambdas_sound Γ t T :
+  wf_local Σ Γ -> under_lambdas Γ t T = true -> Σ ⨾ Γ ⊢ t : T.
+Proof.
+  revert Γ t T. fix ih 2. intros Γ t T wfΓ.
+  destruct t as [| | | | | |na s r A B b| | | | | | | | | | | | | ];
+    try exact (beta_target_sound _ _ _ wfΓ).
+  cbn [under_lambdas]. intro h.
+  apply andb_true_iff in h as [h body].
+  apply andb_true_iff in h as [h cod].
+  apply andb_true_iff in h as [h dom].
+  apply andb_true_iff in h as [eq rel]. apply eqb_eq in eq, rel. subst T.
+  pose proof (checked_binder _ _ _ _ rel (exactb_sound _ _ _ wfΓ dom)) as bind.
+  have ext : wf_local Σ (vass na s A :: Γ) by now constructor.
+  exact (type_Lambda _ _ _ _ _ _ _ _ bind (exactb_sound _ _ _ ext cod) (ih _ _ _ ext body)).
+Qed.
+
 Theorem obligations_sound fuel Γ obs :
   wf_local Σ Γ -> obligations fuel Γ obs = true ->
   All (on_obligation (typing Σ) Γ) obs.
@@ -170,7 +316,37 @@ Proof.
   intros wfΓ. induction obs as [|ob obs ih]; [constructor|].
   cbn [obligations forallb]. intro ok. apply andb_true_iff in ok as [head tail].
   apply andb_true_iff in head as [body ty].
-  constructor; [exact (check_sound _ _ _ _ wfΓ body, check_sound _ _ _ _ wfΓ ty)|exact (ih tail)].
+  constructor; [|exact (ih tail)]. split; [|exact (check_sound _ _ _ _ wfΓ ty)].
+  destruct (check fuel Γ (ob_lambda ob) (ob_pi ob)) eqn:h.
+  - exact (check_sound _ _ _ _ wfΓ h).
+  - exact (under_lambdas_sound _ _ _ wfΓ body).
+Qed.
+
+(** Keep only the obligations outside the exact decision's fragment.
+    A proof of those entries suffices, even when the decision is incomplete. *)
+Definition pending Γ obs :=
+  let fuel := budget obs in
+  filter (fun ob => negb (obligations fuel Γ [ob])) obs.
+
+Lemma pending_of_all Γ obs :
+  All (on_obligation (typing Σ) Γ) obs ->
+  All (on_obligation (typing Σ) Γ) (pending Γ obs).
+Proof.
+  unfold pending. generalize (budget obs) as n. intros n all.
+  induction all; [constructor|]. cbn [filter].
+  destruct (negb _); [now constructor|assumption].
+Qed.
+
+Lemma complete_pending Γ obs :
+  wf_local Σ Γ -> All (on_obligation (typing Σ) Γ) (pending Γ obs) ->
+  All (on_obligation (typing Σ) Γ) obs.
+Proof.
+  intros wfΓ. unfold pending. generalize (budget obs) as n. intro n.
+  induction obs as [|ob obs ih]; [constructor|]. cbn [filter].
+  destruct (obligations n Γ [ob]) eqn:ok; cbn [negb].
+  - intro tail. constructor; [|exact (ih tail)].
+    pose proof (obligations_sound _ _ _ wfΓ ok) as head. now inversion head.
+  - intro h. inversion h; subst. constructor; [assumption|now apply ih].
 Qed.
 
 Theorem checked_fix fuel Γ mf i d :
