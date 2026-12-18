@@ -17300,12 +17300,95 @@ The block passes still establish and consume the strict `rec_args_ok`
 `Legacy/Pipeline/NestedCapture*.v`, `rec_args_ok_independent`); these
 statements are unchanged.
 
-Not done: the direct gate (`nested_env_okcb`, `env_chk`, `nested_env_okb`)
-still tests `supported_declb` per block, and the sealed signatures of
-`ConsistencySpec.v` are unchanged. What is now removable: under `wf`, the
-conjunct `supported_declb kn md` of `direct_blockb` is implied by typing
-(`wf_supported`), so the gate could test `plain_positivityb || nested_okcb`
-only (and `only_supported` could be replaced by `ind_decls_all plain_decl`
-in the sealed signatures, as `consistency_gen_typed` already does). The
-other conjuncts (`plain_decl`, the nested and container tests) are not
-given by typing.
+The direct gate was changed afterwards: see the next subsection. The sealed
+signatures of `ConsistencySpec.v` are unchanged.
+
+### Direct gate without `supported_declb` (gate change, TO REVIEW)
+
+Since typing gives `supported_decl` (`wf_supported`), the direct gate no
+longer tests `supported_declb`. Its soundness theorems obtain
+`supported_decl` from the typing of the declarations, which all of them
+already had as a premise. Only `setmodel` is touched.
+
+New statement (`setmodel/theories/Inductive/SupportedTyped.v`):
+- `on_decls_supported univs retro decls : on_global_decls (lift_typing typing) univs retro decls -> ind_decls_all supported_decl decls`.
+  `wf_supported` (statement unchanged) is now a corollary.
+
+Changed definitions (`setmodel/theories/Inductive/Instance/ModelNestedShapeC.v`):
+- `direct_blockb φ rest kn md`.
+  Old: `if supported_declb kn md then (if plain_positivityb kn md then true else nested_okcb φ rest kn md) else false`.
+  New: `if plain_positivityb kn md then true else nested_okcb φ rest kn md`.
+  `nested_env_okcb` (text unchanged, `direct_blockb φ rest kn md && nested_env_okcb φ rest`)
+  and `direct_okb` therefore accept more: a block that fails
+  `supported_declb` but passes plain positivity or `nested_okcb`. No such
+  block exists in a well-formed environment.
+- `env_chk`, inductive case, second component.
+  Old: `if (if supported_declb kn mdecl then (if plain_positivityb kn mdecl then true else nested_okgb ...) else false) then no else false`.
+  New: `if (if plain_positivityb kn mdecl then true else nested_okgb ...) then no else false`.
+  `env_chk_spec` keeps its statement.
+
+Changed definition (`setmodel/theories/Inductive/Instance/ModelNestedShape.v`):
+- `nested_env_okb`, inductive case.
+  Old: `supported_declb kn mdecl && (plain_positivityb kn mdecl || nested_okb (cs_of rest) kn mdecl) && nested_env_okb rest`.
+  New: `(plain_positivityb kn mdecl || nested_okb (cs_of rest) kn mdecl) && nested_env_okb rest`.
+
+Changed statements:
+- `direct_blockb_spec` (ModelNestedShapeC.v).
+  Old: `direct_blockb φ rest kn md = (supported_declb kn md && (plain_positivityb kn md || nested_okcb φ rest kn md))`.
+  New: `direct_blockb φ rest kn md = (plain_positivityb kn md || nested_okcb φ rest kn md)`.
+- `shape_env_autoc` (ModelNestedShapeC.v), NEW FIRST PREMISE.
+  Old: `cont_okbA (valtC (snd univs)) (Some (snd univs)) decls -> nested_env_okcb (snd univs) decls -> shape_env univs retro decls`.
+  New: `ind_decls_all supported_decl decls -> cont_okbA ... decls -> nested_env_okcb (snd univs) decls -> shape_env univs retro decls`.
+  The premise cannot be avoided: `shape_env` contains `supported_decl` of
+  every block and the lemma has no typing premise.
+- `shape_env_auto` (ModelNestedShape.v), NEW FIRST PREMISE.
+  Old: `cont_okb decls -> nested_env_okb decls -> shape_env univs retro decls`.
+  New: `ind_decls_all supported_decl decls -> cont_okb decls -> nested_env_okb decls -> shape_env univs retro decls`.
+- `direct_blockb_nested_okcb` (`setmodel/theories/Legacy/GateImplication.v`), NEW FIRST PREMISE.
+  Old: `E.plain_blockb kn md = false -> D.direct_blockb φ rest kn md = true -> D.nested_okcb φ rest kn md = true`.
+  New: `supported_declb kn md = true -> E.plain_blockb kn md = false -> D.direct_blockb φ rest kn md = true -> D.nested_okcb φ rest kn md = true`.
+  The old statement is false for the new gate: `plain_blockb` is
+  `supported_declb && plain_positivityb`, so a block with `supported_declb`
+  false and `plain_positivityb` true fails `plain_blockb`, passes
+  `direct_blockb`, and need not pass `nested_okcb`.
+- `nested_gap_ok_nested_reg_ok` (GateImplication.v), NEW FIRST PREMISE.
+  Old: `nested_gap_ok φ decls -> nested_reg_ok φ decls`.
+  New: `ind_decls_all supported_decl decls -> nested_gap_ok φ decls -> nested_reg_ok φ decls`.
+- `mvp_env_okb_direct_iff` (GateImplication.v), NEW FIRST PREMISE (used by the
+  direction from `direct_okb` to `nested_reg_ok` only).
+  Old: `E.mvp_env_okb Σ.(declarations) = true -> (D.direct_okb Σ = true <-> nested_reg_ok Σ.(universes).2 Σ.(declarations))`.
+  New: `ind_decls_all supported_decl Σ.(declarations) -> E.mvp_env_okb Σ.(declarations) = true -> (D.direct_okb Σ = true <-> nested_reg_ok ...)`.
+  New corollary `mvp_env_okb_direct_iff_wf`, same conclusion with
+  `PCUICTyping.wf Σ` in place of the new premise.
+
+Statements with unchanged text over a weaker boolean (their typing premise
+now also supplies `supported_decl`): `env_model_wf_nested`,
+`env_model_wf_nestedc`, `env_model_wf_nestedc_suffixes` and the theorems
+built on them (`direct_okb_*`, `ConsistencyDirect.v`,
+`NestedDirectConsistency.v`, `ContFreshTyped.v`, `NestedGuardDirect.v`,
+`NestedListGuardDirect.v`); `only_supported_nested_env_okcb`,
+`only_supported_direct_okb`; in GateImplication.v `plain_blockb_direct`,
+`mvp_nested_direct_blockb`, `mvp_env_okb_nested_env_okcb`,
+`nested_env_okcb_nested_gap_ok`, `mvp_env_okb_direct_okb_restricted`,
+`mvp_env_okb_direct_okb`, `mvp_env_okb_direct_okb_wf`,
+`plain_env_nested_env_okcb`, `plain_env_direct_okb`. No public theorem of
+`ConsistencySpec.v`, `Consistency.v` or `ConsistencyDirect.v` gets a new
+premise.
+
+Not changed: the Legacy gate (`mvp_env_okb`, `plain_blockb`, which still
+tests `supported_declb`), `supported_declb` itself and its spec, the sealed
+signatures of `ConsistencySpec.v`. `nested_okcb_rel_blockb` and
+`nested_okcb_supported_declb` (GateImplication.v) are kept; the second is no
+longer used.
+
+Tests: `tests/Legacy/GateGapWitnesses.v` gets `pb1tree_Σ_supported` (the new
+premise of `mvp_env_okb_direct_iff`, by `vm_compute` of `supported_declb`)
+and `direct_blockb_no_supported` (restates `direct_blockb_spec`); the
+existing `vm_compute` examples of the gate are unchanged.
+
+Now replaceable, not done: `only_supported Σ.1` in the sealed signatures of
+`ConsistencySpec.v` could be `ind_decls_all plain_decl Σ.1.(declarations)`,
+since `wf_ext` is a premise next to it (`only_supported_of_wf`;
+`consistency_gen_typed` and `empty_inductive_gen_typed` already have that
+form). The other tests of the gate (`plain_positivityb`, `nested_okcb`) are
+not given by typing.

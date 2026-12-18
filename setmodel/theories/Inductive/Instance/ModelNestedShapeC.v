@@ -7,7 +7,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets.
-From MetaRocq.SetModel Require Import GuardShape PositivityShape SupportedSpec SupportedDec ModelNestedShape ModelSatClos.
+From MetaRocq.SetModel Require Import GuardShape PositivityShape SupportedSpec SupportedTyped SupportedDec ModelNestedShape ModelSatClos.
 
 From MetaRocq.PCUIC Require PCUICAstUtils PCUICInduction PCUICPositivityDefault.
 From MetaRocq.SetModel Require TypedNames.
@@ -273,17 +273,17 @@ Proof.
 Qed.
 
 (** Plain blocks skip registration during the shape test. Freshness
-    of the container registry follows independently from typing. *)
+    of the container registry follows independently from typing.
+    The gate does not test [supported_declb]: [supported_decl] follows
+    from typing ([SupportedTyped.on_decls_supported]). *)
 Definition direct_blockb φ rest kn md : bool :=
-  if supported_declb kn md then
-    if plain_positivityb kn md then true else nested_okcb φ rest kn md
-  else false.
+  if plain_positivityb kn md then true else nested_okcb φ rest kn md.
 
 Lemma direct_blockb_spec φ rest kn md :
   direct_blockb φ rest kn md =
-  (supported_declb kn md && (plain_positivityb kn md || nested_okcb φ rest kn md)).
+  (plain_positivityb kn md || nested_okcb φ rest kn md).
 Proof.
-  unfold direct_blockb. destruct (supported_declb kn md), (plain_positivityb kn md); reflexivity.
+  unfold direct_blockb. destruct (plain_positivityb kn md); reflexivity.
 Qed.
 
 Fixpoint nested_env_okcb (φ : UnivConstraintSet.t) (decls : global_declarations) : bool :=
@@ -300,7 +300,7 @@ Proof.
   move=> /only_supportedb_spec. unfold only_supportedb.
   induction (declarations Σ) as [|[kn [cb|md]] rest IH]; [reflexivity|exact IH|].
   cbn [forallb fst snd nested_env_okcb]. move=> /andP [/andP [hs hp] hr].
-  unfold plain_declb in hp. by rw /direct_blockb hs hp (IH hr).
+  unfold plain_declb in hp. by rw /direct_blockb hp (IH hr).
 Qed.
 
 (** Run 264: one pass computing [cont_okbA], [nested_env_okcb] and
@@ -318,10 +318,9 @@ Fixpoint env_chk (φ : UnivConstraintSet.t) (decls : global_declarations) : bool
     | ConstantDecl _ => (co', no, cs)
     | InductiveDecl mdecl =>
       (co',
-       (if (if supported_declb kn mdecl
-            then (if plain_positivityb kn mdecl then true
-                  else nested_okgb (clos_up (clos_cs φ (blk_sort mdecl)) (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest cs kn mdecl)
-            else false) then no else false),
+       (if (if plain_positivityb kn mdecl then true
+            else nested_okgb (clos_up (clos_cs φ (blk_sort mdecl)) (blk_sort mdecl)) (bf_of rest) (fun c => cst_find c rest) rest cs kn mdecl)
+        then no else false),
        reg_allA (valtC φ) (Some φ) rest cs kn mdecl (blk_sort mdecl) mdecl.(ind_npars) 0 ++ cs)
     end
   end.
@@ -337,13 +336,17 @@ Lemma env_chk_ok φ decls cs : env_chk φ decls = (true, true, cs) ->
 Proof. rw env_chk_spec. intros e. injection e as h1 h2 _. now rw h1 h2. Qed.
 
 Theorem shape_env_autoc {cf : checker_flags} univs retro decls :
+  ind_decls_all supported_decl decls ->
   cont_okbA (valtC (snd univs)) (Some (snd univs)) decls -> nested_env_okcb (snd univs) decls -> shape_env univs retro decls.
 Proof.
   induction decls as [|[kn [cb|mdecl]] rest IH]; [intros; exact I| |].
-  - cbn. move=> /andP [_ hr] h. exact (IH hr h).
-  - intros hc. have hr : cont_okbA (valtC (snd univs)) (Some (snd univs)) rest by (cbn in hc; move/andP: hc => [_ hr]; exact hr).
-    cbn [nested_env_okcb shape_env]. rw direct_blockb_spec. move/andP => [/andP [hs hpn] hn].
-    split; [|exact (IH hr hn)]. split; [exact (proj1 (supported_declb_spec _ _) hs)|]. intros hm.
+  - intros hsd. have hsr : ind_decls_all supported_decl rest by (inversion hsd; assumption).
+    cbn. move=> /andP [_ hr] h. exact (IH hsr hr h).
+  - intros hsd hc. have hsr : ind_decls_all supported_decl rest by (inversion hsd; assumption).
+    have hs : supported_decl kn mdecl by (inversion hsd; assumption).
+    have hr : cont_okbA (valtC (snd univs)) (Some (snd univs)) rest by (cbn in hc; move/andP: hc => [_ hr]; exact hr).
+    cbn [nested_env_okcb shape_env]. rw direct_blockb_spec. move/andP => [hpn hn].
+    split; [|exact (IH hsr hr hn)]. split; [exact hs|]. intros hm.
     move/orP: hpn => [hp|hp].
     + left. exact (proj1 (plain_positivityb_spec _ _) hp).
     + right. exact (nested_shape_autoc univs retro rest kn mdecl hm hc hp).
@@ -452,7 +455,7 @@ Proof.
   intros hretro hval hu hdecls hn hax.
   have hc := Fresh.cont_okbA_typed _ (Some (snd univs)) _ _ _ hu hdecls (Fresh.valtC_wfm (snd univs)).
   exact (env_model_wf_pos P univs retro decls comparison_positivity_sound hretro hval hu hdecls
-    (shape_env_autoc univs retro decls hc hn) hax).
+    (shape_env_autoc univs retro decls (on_decls_supported _ _ _ hdecls) hc hn) hax).
 Qed.
 
 

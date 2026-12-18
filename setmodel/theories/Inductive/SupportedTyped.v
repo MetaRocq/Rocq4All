@@ -164,14 +164,20 @@ Definition ind_decls_all (P : kername -> mutual_inductive_body -> Prop)
 Section Typed.
 Context {cf : checker_flags} {pc : PositivityCriterion} {gc : GuardChecker}.
 
-Theorem wf_supported (Σ : global_env) : wf Σ -> ind_decls_all supported_decl Σ.(declarations).
+(** The same fact on a list of typed declarations: the form used by the
+    direct gate, whose boolean test no longer checks [supported_decl]. *)
+Theorem on_decls_supported univs retro decls :
+  on_global_decls (lift_typing typing) univs retro decls -> ind_decls_all supported_decl decls.
 Proof.
-  intros [_ hd]. unfold ind_decls_all.
+  intros hd. unfold ind_decls_all.
   induction hd as [|Σ' kn d hd IH od]; constructor; [|exact IH].
   destruct d as [c|mdecl]; cbn; [exact I|].
   pose proof (on_global_decl_d _ _ _ _ _ _ od) as o. cbn in o.
   exact (kernel_supported kn mdecl (onSortsUniform o) (onRecArgsIndependent o)).
 Qed.
+
+Theorem wf_supported (Σ : global_env) : wf Σ -> ind_decls_all supported_decl Σ.(declarations).
+Proof. intros [_ hd]. exact (on_decls_supported _ _ _ hd). Qed.
 
 Theorem only_supported_of_wf (Σ : global_env) :
   wf Σ -> ind_decls_all plain_decl Σ.(declarations) -> only_supported Σ.
