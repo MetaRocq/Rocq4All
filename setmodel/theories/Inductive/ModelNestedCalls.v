@@ -280,6 +280,9 @@ Inductive aligned : list guard_slot -> list guard_slot -> Ast.term -> rhs -> ZFS
 | al_eq ctx pending src F G C :
     aligned ctx pending src F C -> (forall rec, F rec ≡ G rec) ->
     aligned ctx pending src G C
+| al_map ctx src F A (f : ZFSet -> ZFSet) C :
+    aligned ctx [] src F A -> (∀ x ∈ A, f x ∈ C) ->
+    aligned ctx [] src (fun rec => f (F rec)) C
 | al_local ctx j args F C :
     j < length ctx -> branch_ih D T F C ->
     aligned ctx [] (Ast.tApp (Ast.tRel j) args) F C
@@ -416,6 +419,7 @@ Proof.
   intro cert. induction cert as
     [ctx pending src z C val
     |ctx pending src F G C _ ih e
+    |ctx src F A f C _ ih map_ok
     |ctx j args F C local known
     |ctx actuals k d e relevant hd domain marks
     |ctx actuals k d e proof hd domain marks
@@ -431,6 +435,8 @@ Proof.
       small E X y F C open_cb hX hy hlist _ ih]; intro scan.
   - exact (branch_pure D T _ _ val).
   - exact (branch_eq D T _ _ _ (ih scan) e).
+  - exact (branch_bind D T F A (fun x _ => f x) C (ih scan)
+      (fun x hx => branch_pure D T _ _ (map_ok x hx))).
   - exact known.
   - unfold permission in calls. rewrite relevant in calls.
     destruct (selected_mark _ _ _ _ _ _ _ _ hd scan) as [selected [arg hit]].
