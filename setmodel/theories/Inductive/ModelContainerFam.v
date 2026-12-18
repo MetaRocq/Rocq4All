@@ -536,32 +536,45 @@ Definition rviewF (k : nat) (t : term) : option (nat * list term) :=
 (** Run 310: a product over a recursive occurrence (W-style), with a
     closed, block-free domain, at a non-propositional sort stable under the
     abstract instance. *)
-Definition pviewF (k : nat) (t : term) : option (term * sort * nat * list term) :=
+(** Run 323 (R321 stage B): the domain check of the views.  With [rq]
+    ("q1 range allowed") a domain may also mention the parameters [q1]
+    before the family slot (the variables [S k .. k + p1] at level [k]):
+    it is then a renaming, by [qren dp k], of a term over [dp + p1]
+    variables.  The gate passes [rq = false]. *)
+Definition qren (dp k : nat) (i : nat) : nat := if i <? dp then i else i + (S k - dp).
+Definition qunren (dp k : nat) (i : nat) : nat := if i <? dp then i else i - (S k - dp).
+Definition domq (rq : bool) (dp k : nat) (A : term) : bool :=
+  wfm (fun _ => true) dp A ||
+  (rq && (dp <=? S k) && wfm (fun _ => true) (dp + p1) (PCUICSigmaCalculus.rename (qunren dp k) A) &&
+   eqb (PCUICSigmaCalculus.rename (qren dp k) (PCUICSigmaCalculus.rename (qunren dp k) A)) A).
+
+Definition pviewR (rq : bool) (k : nat) (t : term) : option (term * sort * nat * list term) :=
   match t with
   | tProd _ s1 s2 A B =>
     if Sort.is_propositional s2 then None else
-    if wfm (fun _ => true) 0 A then
+    if domq rq 0 k A then
     if ft k A then
     if subst_instance_sort ai (Sort.sort_of_product s1 s2) == Sort.sort_of_product s1 s2 then
       match rviewF (S k) B with Some (j', l) => Some (A, Sort.sort_of_product s1 s2, j', l) | None => None end
     else None else None else None
   | _ => None
   end.
+Definition pviewF (k : nat) (t : term) : option (term * sort * nat * list term) := pviewR false k t.
 
 (** Run 312: a product over a full application of the family parameter
     ([Π (x : A). P a1 .. am]), with a closed, block-free domain, at a
     non-propositional sort stable under the abstract instance. *)
 (** Run 315: recursive in the codomain: a telescope of [n >= 1] closed
     products (the layers [Ds], domain and product sort) over a field view. *)
-Fixpoint qviewD (dp k : nat) (t : term) : option (list (term * sort) * list term) :=
+Fixpoint qviewD (rq : bool) (dp k : nat) (t : term) : option (list (term * sort) * list term) :=
   match t with
   | tProd _ s1 s2 A B =>
     if Sort.is_propositional s2 then None else
-    if wfm (fun _ => true) dp A then
+    if domq rq dp k A then
     if ft k A then
     if subst_instance_sort ai (Sort.sort_of_product s1 s2) == Sort.sort_of_product s1 s2 then
       match fview (S k) B with Some l => Some ([(A, Sort.sort_of_product s1 s2)], l) | None =>
-      match qviewD (S dp) (S k) B with Some (Ds, l) => Some ((A, Sort.sort_of_product s1 s2) :: Ds, l) | None => None end end
+      match qviewD rq (S dp) (S k) B with Some (Ds, l) => Some ((A, Sort.sort_of_product s1 s2) :: Ds, l) | None => None end end
     else None else None else None
   | _ => None
   end.
@@ -570,7 +583,8 @@ Fixpoint qviewD (dp k : nat) (t : term) : option (list (term * sort) * list term
     [x1 .. x(i-1)] of the telescope ([wfm _ (i-1) Ai]).
     Run 320: and the earlier fields of the constructor (the [k - nq]
     variables below the telescope), but not the parameters. *)
-Definition qviewF (k : nat) (t : term) : option (list (term * sort) * list term) := qviewD (k - nq) k t.
+Definition qviewF (k : nat) (t : term) : option (list (term * sort) * list term) := qviewD false (k - nq) k t.
+Definition qviewR (rq : bool) (k : nat) (t : term) : option (list (term * sort) * list term) := qviewD rq (k - nq) k t.
 
 (** Run 312: the domain of a product field ([pviewF] or [qviewF]).
     Run 315: all the domains of the telescope. *)
@@ -603,7 +617,7 @@ Definition plainb (k : nat) (t : term) : bool :=
 (** Run 320: the access bound of the field does not depend on the earlier
     fields (no [qviewF] telescope, or one with closed domains). *)
 Definition cflag (k : nat) (t : term) : bool :=
-  match qviewF k t with None => true | Some _ => isSomeF (qviewD 0 k t) end.
+  match qviewF k t with None => true | Some _ => isSomeF (qviewD false 0 k t) end.
 
 (** Run 320: a field whose bound depends on earlier fields only follows
     plain fields ([b]: all the fields so far are plain). *)
@@ -853,35 +867,58 @@ Proof.
   rewrite ef es. repeat split; try assumption. exact (nth_error_split_eq l p1 _ hn).
 Qed.
 
-Lemma pviewF_inv k t A s j' l : pviewF k t = Some (A, s, j', l) ->
-  exists na s1 s2 B, t = tProd na s1 s2 A B /\ Sort.is_propositional s2 = false /\ wfm (fun _ => true) 0 A /\
+Lemma domq_false dp k A : domq false dp k A = wfm (fun _ => true) dp A.
+Proof. unfold domq. cbn. apply orb_false_r. Qed.
+
+(** Run 323: a domain accepted by [domq] is read the same at two
+    environments that agree below [dp] and, if [rq], on the [q1] range. *)
+Lemma interp_domq g v rq dp k A ρ γ : domq rq dp k A -> (forall n, n < dp -> ρ n ≡ γ n) ->
+  (rq = true -> forall n, S k <= n -> n < S k + p1 -> ρ n ≡ γ n) -> interp g v ρ A ≡ interp g v γ A.
+Proof.
+  unfold domq. destruct (wfm (fun _ => true) dp A) eqn:h0.
+  - intros _ h _. exact (interp_closed g v dp A ρ γ _ h0 h).
+  - destruct rq; [|intros h; discriminate h]. cbn. intros h hlt hq. specialize (hq eq_refl).
+    apply andb_prop in h as [h he]. apply andb_prop in h as [hd hw]. apply Nat.leb_le in hd.
+    destruct (eqb_spec (PCUICSigmaCalculus.rename (qren dp k) (PCUICSigmaCalculus.rename (qunren dp k) A)) A) as [e|]; [|discriminate].
+    rewrite <- e. refine (trans (interp_rename g v _ _ ρ) (trans _ (sym (interp_rename g v _ _ γ)))).
+    apply (interp_closed g v (dp + p1) _ _ _ (fun _ => true) hw).
+    intros n hn. unfold qren. destruct (Nat.ltb_spec n dp); [exact (hlt n ltac:(assumption))|]. apply hq; lia.
+Qed.
+
+Lemma pviewR_inv rq k t A s j' l : pviewR rq k t = Some (A, s, j', l) ->
+  exists na s1 s2 B, t = tProd na s1 s2 A B /\ Sort.is_propositional s2 = false /\ domq rq 0 k A /\
     ft k A /\ s = Sort.sort_of_product s1 s2 /\ subst_instance_sort ai s = s /\ rviewF (S k) B = Some (j', l).
 Proof.
-  unfold pviewF. destruct t; try discriminate.
+  unfold pviewR. destruct t; try discriminate.
   lazymatch goal with |- context [tProd ?n ?a ?b ?c ?d] => rename n into na, a into s1, b into s2, c into A0, d into B end.
   destruct (Sort.is_propositional s2) eqn:h1; [discriminate|].
-  destruct (wfm (fun _ => true) 0 A0) eqn:h2; [|discriminate].
+  destruct (domq rq 0 k A0) eqn:h2; [|discriminate].
   destruct (ft k A0) eqn:h3; [|discriminate].
   destruct (eqb_spec (subst_instance_sort ai (Sort.sort_of_product s1 s2)) (Sort.sort_of_product s1 s2)) as [h4|]; [|discriminate].
   destruct (rviewF (S k) B) as [[j0 l0]|] eqn:h5; [|discriminate].
   intros e; injection e as <- <- <- <-. exists na, s1, s2, B. repeat split; try assumption; reflexivity.
 Qed.
 
-Lemma qviewD_inv dp k t Ds l : qviewD dp k t = Some (Ds, l) ->
-  exists na s1 s2 A B Ds', t = tProd na s1 s2 A B /\ Sort.is_propositional s2 = false /\ wfm (fun _ => true) dp A /\
+Lemma pviewF_inv k t A s j' l : pviewF k t = Some (A, s, j', l) ->
+  exists na s1 s2 B, t = tProd na s1 s2 A B /\ Sort.is_propositional s2 = false /\ wfm (fun _ => true) 0 A /\
+    ft k A /\ s = Sort.sort_of_product s1 s2 /\ subst_instance_sort ai s = s /\ rviewF (S k) B = Some (j', l).
+Proof. intros h. have := pviewR_inv false k t A s j' l h. rewrite domq_false. exact id. Qed.
+
+Lemma qviewD_inv rq dp k t Ds l : qviewD rq dp k t = Some (Ds, l) ->
+  exists na s1 s2 A B Ds', t = tProd na s1 s2 A B /\ Sort.is_propositional s2 = false /\ domq rq dp k A /\
     ft k A /\ subst_instance_sort ai (Sort.sort_of_product s1 s2) = Sort.sort_of_product s1 s2 /\
-    Ds = (A, Sort.sort_of_product s1 s2) :: Ds' /\ ((fview (S k) B = Some l /\ Ds' = []) \/ qviewD (S dp) (S k) B = Some (Ds', l)).
+    Ds = (A, Sort.sort_of_product s1 s2) :: Ds' /\ ((fview (S k) B = Some l /\ Ds' = []) \/ qviewD rq (S dp) (S k) B = Some (Ds', l)).
 Proof.
   destruct t; try discriminate. cbn [qviewD].
   lazymatch goal with |- context [tProd ?n ?a ?b ?c ?d] => rename n into na, a into s1, b into s2, c into A0, d into B end.
   destruct (Sort.is_propositional s2) eqn:h1; [discriminate|].
-  destruct (wfm (fun _ => true) dp A0) eqn:h2; [|discriminate].
+  destruct (domq rq dp k A0) eqn:h2; [|discriminate].
   destruct (ft k A0) eqn:h3; [|discriminate].
   destruct (eqb_spec (subst_instance_sort ai (Sort.sort_of_product s1 s2)) (Sort.sort_of_product s1 s2)) as [h4|]; [|discriminate].
   destruct (fview (S k) B) as [l0|] eqn:h5.
   - intros e; injection e as <- <-. exists na, s1, s2, A0, B, [].
     refine (conj eq_refl (conj h1 (conj h2 (conj h3 (conj h4 (conj eq_refl _)))))). left. exact (conj h5 eq_refl).
-  - destruct (qviewD (S dp) (S k) B) as [[Ds0 l0]|] eqn:h6; [|discriminate].
+  - destruct (qviewD rq (S dp) (S k) B) as [[Ds0 l0]|] eqn:h6; [|discriminate].
     intros e; injection e as <- <-. exists na, s1, s2, A0, B, Ds0.
     refine (conj eq_refl (conj h1 (conj h2 (conj h3 (conj h4 (conj eq_refl _)))))). right. exact h6.
 Qed.
@@ -897,30 +934,30 @@ Definition FAFP (w : valuation) (k : nat) (T : list context_decl) (i : nat) (d :
   if cflag (k + i) d.(decl_type) then FAF w (fun _ => ∅) (k + i) d.(decl_type)
   else PU w (fun _ => ∅) (firstn i T) (fun ρ => FAF w ρ (k + i) d.(decl_type)).
 
-Lemma qviewD_uniq dp dp' k t x y : qviewD dp k t = Some x -> qviewD dp' k t = Some y -> x = y.
+Lemma qviewD_uniq dp dp' k t x y : qviewD false dp k t = Some x -> qviewD false dp' k t = Some y -> x = y.
 Proof.
   induction t in dp, dp', k, x, y |- *; cbn [qviewD]; try (intros h; discriminate h).
-  lazymatch goal with |- context [wfm (fun _ => true) dp ?a] => rename a into A0 end.
+  lazymatch goal with |- context [domq false dp k ?a] => rename a into A0 end.
   lazymatch goal with |- context [fview (S k) ?b] => rename b into B end.
   destruct (Sort.is_propositional _); [discriminate|].
-  destruct (wfm (fun _ => true) dp A0); [|discriminate]. destruct (wfm (fun _ => true) dp' A0); [|discriminate].
+  destruct (domq false dp k A0); [|discriminate]. destruct (domq false dp' k A0); [|discriminate].
   destruct (ft k A0); [|discriminate].
   destruct (subst_instance_sort ai _ == _); [|discriminate].
   destruct (fview (S k) B); [congruence|].
-  destruct (qviewD (S dp) (S k) B) as [[D1 l1]|] eqn:h1; [|discriminate].
-  destruct (qviewD (S dp') (S k) B) as [[D2 l2]|] eqn:h2; [|discriminate].
+  destruct (qviewD false (S dp) (S k) B) as [[D1 l1]|] eqn:h1; [|discriminate].
+  destruct (qviewD false (S dp') (S k) B) as [[D2 l2]|] eqn:h2; [|discriminate].
   intros [= <-] [= <-].
-  lazymatch goal with IH : forall dp dp' k x y, qviewD dp k B = _ -> _ |- _ => have e := IH _ _ _ _ _ h1 h2 end.
+  lazymatch goal with IH : forall dp dp' k x y, qviewD false dp k B = _ -> _ |- _ => have e := IH _ _ _ _ _ h1 h2 end.
   injection e as -> ->. reflexivity.
 Qed.
 
-Lemma QAF_extD w dp k t Ds l ρ ρ' : qviewD dp k t = Some (Ds, l) -> (forall n, n < dp -> ρ n ≡ ρ' n) ->
+Lemma QAF_extD w dp k t Ds l ρ ρ' : qviewD false dp k t = Some (Ds, l) -> (forall n, n < dp -> ρ n ≡ ρ' n) ->
   QAF w ρ Ds ≡ QAF w ρ' Ds.
 Proof.
   induction Ds as [|[A0 s0] Ds IH] in dp, k, t, ρ, ρ' |- *; intros hv hρ; [exact (eqS_refl _)|].
-  destruct (qviewD_inv dp k t _ l hv) as [na [s1 [s2 [A [B [Ds' [-> [hs2 [hcl [hft [_ [e hB]]]]]]]]]]]].
+  destruct (qviewD_inv false dp k t _ l hv) as [na [s1 [s2 [A [B [Ds' [-> [hs2 [hcl [hft [_ [e hB]]]]]]]]]]]].
   injection e as -> -> ->. cbn [QAF]. apply dpairs_ext.
-  - exact (interp_closed gb w dp A ρ ρ' (fun _ => true) hcl hρ).
+  - exact (interp_domq gb w false dp k A ρ ρ' hcl hρ (fun e => ltac:(discriminate e))).
   - intros d. destruct hB as [[_ ->]|hq]; [exact (eqS_refl _)|].
     refine (IH (S dp) (S k) B (scons d ρ) (scons d ρ') hq _).
     intros [|n] hn; [exact (eqS_refl _)|exact (hρ n ltac:(lia))].
@@ -940,7 +977,7 @@ Proof.
   destruct (rviewF k t) as [[]|]; [exact (eqS_refl _)|].
   destruct (pviewF k t) as [[[[] ] ]|]; [exact (eqS_refl _)|].
   destruct (qviewF k t) as [[Ds l]|] eqn:hq; [|exact (eqS_refl _)].
-  destruct (qviewD 0 k t) as [x|] eqn:h0; [|discriminate].
+  destruct (qviewD false 0 k t) as [x|] eqn:h0; [|discriminate].
   have e := qviewD_uniq _ _ _ _ _ _ h0 hq. subst x.
   exact (QAF_extD w 0 k t Ds l ρ ρ' h0 (fun n h => match Nat.nlt_0_r n h with end)).
 Qed.
@@ -1232,13 +1269,13 @@ Qed.
 (** Run 315: a telescope of closed products over a full application.
     Run 319: the domains are read at the telescope environment [ρ], which
     agrees with γ below the depth [dp]. *)
-Lemma QTF_eqD dp k t Ds l γ ρ γ' : qviewD dp k t = Some (Ds, l) -> #|l| = m -> (forall n, n < dp -> ρ n ≡ γ n) ->
+Lemma QTF_eqD dp k t Ds l γ ρ γ' : qviewD false dp k t = Some (Ds, l) -> #|l| = m -> (forall n, n < dp -> ρ n ≡ γ n) ->
   (forall i, (i =? k) = false -> γ i ≡ γ' i) -> γ' k ≡ Pv -> QTF w Z γ ρ Ds l ≡ interp (gV gb kn mdecl R) w γ' t.
 Proof.
   induction Ds as [|[A0 s0] Ds IH] in dp, k, t, γ, ρ, γ' |- *; intros hv hk hρ hd hP;
-    destruct (qviewD_inv dp k t _ l hv) as [na [s1 [s2 [A [B [Ds' [-> [hs2 [hcl [hft [_ [e hB]]]]]]]]]]]]; [discriminate e|].
+    destruct (qviewD_inv false dp k t _ l hv) as [na [s1 [s2 [A [B [Ds' [-> [hs2 [hcl [hft [_ [e hB]]]]]]]]]]]]; [discriminate e|].
   injection e as -> -> ->. cbn [QTF interp]. rewrite hs2. apply setPi_ext.
-  - exact (trans (interp_closed gb w dp A ρ γ (fun _ => true) hcl hρ) (IR_gV gb kn mdecl R w k A γ γ' hft hd)).
+  - exact (trans (interp_domq gb w false dp k A ρ γ hcl hρ (fun e => ltac:(discriminate e))) (IR_gV gb kn mdecl R w k A γ γ' hft hd)).
   - intros d _. assert (hd' : forall i, (i =? S k) = false -> scons d γ i ≡ scons d γ' i).
     { intros [|i] hi; [exact (eqS_refl _)|exact (hd i hi)]. }
     destruct hB as [[hf ->]|hq]; [exact (FTF_eq_f (S k) B (scons d γ) (scons d γ') l hf hk hd' hP)|].
@@ -1554,10 +1591,10 @@ Context (w w' : valuation) (hIR : IR kn mdecl gb w gb w') (hbb : forall j, bbnd 
   (hCIR : forall Z γ k t, cfb k t = true -> CF w Z γ k t ≡ CF w' Z γ k t)
   (hsl : forall s, subst_instance_sort ai s = s -> lvl w s = lvl w' s).
 
-Lemma QTF_IRD Z dp k t Ds l γ ρ : qviewD dp k t = Some (Ds, l) -> QTF w Z γ ρ Ds l ≡ QTF w' Z γ ρ Ds l.
+Lemma QTF_IRD Z dp k t Ds l γ ρ : qviewD false dp k t = Some (Ds, l) -> QTF w Z γ ρ Ds l ≡ QTF w' Z γ ρ Ds l.
 Proof.
   induction Ds as [|[A0 s0] Ds IH] in dp, k, t, γ, ρ |- *; intros hv;
-    destruct (qviewD_inv dp k t _ l hv) as [na [s1 [s2 [A [B [Ds' [-> [_ [_ [hft [hs [e hB]]]]]]]]]]]]; [discriminate e|].
+    destruct (qviewD_inv false dp k t _ l hv) as [na [s1 [s2 [A [B [Ds' [-> [_ [_ [hft [hs [e hB]]]]]]]]]]]]; [discriminate e|].
   injection e as -> -> ->. cbn [QTF]. rewrite (hsl _ hs).
   apply setPi_ext; [exact (hIR k A ρ ρ hft (fun _ _ => eqS_refl _))|]. intros d _.
   destruct hB as [[hf ->]|hq]; [|exact (IH (S dp) (S k) B (scons d γ) (scons d ρ) hq)].

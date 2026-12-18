@@ -70,7 +70,7 @@ Fixpoint unif_dsb (dp : nat) (Ds : list (term * sort)) : bool :=
 
 Definition unif_fieldb (kn : kername) (md : mutual_inductive_body) (p1 nq k : nat) (t : term) : bool :=
   match pviewF kn md p1 k t with Some (A, _, _, _) => wfm (fun _ => true) 0 A | None =>
-  match qviewF kn md nq k t with Some (Ds, _) => unif_dsb (k - nq) Ds | None => true end end.
+  match qviewF kn md p1 nq k t with Some (Ds, _) => unif_dsb (k - nq) Ds | None => true end end.
 
 Definition ce_unifb (c : centry) : bool :=
   forallb (fun idecl => forallb (fun cdecl =>

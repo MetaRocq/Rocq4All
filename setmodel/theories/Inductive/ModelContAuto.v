@@ -339,7 +339,7 @@ Definition famGidx (w : valuation) (idx : list ZFSet) : SProp :=
 Definition skipK (k : nat) (t : term) : bool :=
   if skipF kn mdecl p1 k t then true else
   match pviewF kn mdecl p1 k t with Some _ => true | None =>
-  match qviewF kn mdecl nq k t with Some _ => true | None => cfb k t end end.
+  match qviewF kn mdecl p1 nq k t with Some _ => true | None => cfb k t end end.
 
 Definition famqb (t : term) : bool := if fs t then true else pi_subgb lb fs 0 t.
 
@@ -468,7 +468,7 @@ Context (H : valuation -> Prop) (hH : gclosed H) (hfs0 : fs_sound gb (fun w => l
 Context (hK : fkind_ok gb kn mdecl (dec famm) H (fun w => lvl w s0) cfb CF CA CB Cg).
 Let hfsK := fun w j idecl k cdecl i d γ hw hj hk hi (hp : fview kn mdecl (nq + i) d.(decl_type) = None)
   (hr : rviewF kn mdecl p1 (nq + i) d.(decl_type) = None)
-  (hpv : pviewF kn mdecl p1 (nq + i) d.(decl_type) = None) (hqv : qviewF kn mdecl nq (nq + i) d.(decl_type) = None)
+  (hpv : pviewF kn mdecl p1 (nq + i) d.(decl_type) = None) (hqv : qviewF kn mdecl p1 nq (nq + i) d.(decl_type) = None)
   (hc : cfb (nq + i) d.(decl_type) = false) =>
   fields_smallgb_sound gb (fun w => lvl w s0) H fs skipK nq mdecl hfs0 fc_fs w j idecl k cdecl i d γ hw hj hk hi
     (ltac:(unfold skipK, skipF; rw hp hr hpv hqv; exact hc)).
