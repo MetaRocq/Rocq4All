@@ -224,3 +224,40 @@ Stage B, partially done (all behaviour-preserving; no gate accepts anything new,
      then `co_ccq` for flagged containers (unused by any gate until stage C).
    Every lemma of `GenF` between `FTF` and `fib_lfp_famF` (~1100 lines) is touched; this did not fit the
    run's context budget and was not started (no partial patch).
+
+## Outcome (run 324): stage B step 3 done
+
+Commits `2e7aa9216` (sub-steps i-iv) and `8d7a9a182` (v), only `ModelContainerFam.v` (+452/-200 overall,
+with the call sites), `ModelContAuto.v`, `tests/Inductive/ModelFamTests.v`. The gate instantiates
+`rq := false`, `q0 := []`; nothing new is accepted, test facts unchanged.
+
+* `GenF` has `Context (rq : bool) (q0 : list ZFSet)` after `Q1 Q2`. Gate predicates have `R` copies
+  (`pdomR`, `kind_okR`, `ctel_okR`, `plainbR`, `cflagR`, `pref_okR`, `ctor_okR`, `body_okR rq`); the
+  old `F` ones are unchanged; `body_okF_R : body_okF -> body_okR false` (the fixpoints are not
+  convertible, hence `ctel_okR_false`/`pref_okR_false`). `hbodies`, `hPs` are stated with the `R`
+  versions; `hfs` keeps `pviewF`/`qviewF` (bridged by `pviewR_none`/`qviewR_none`).
+* `FTF/FBF/FgF/FAF` use `pviewR rq`/`qviewR rq`, the pview domain read in the environment.
+  `ρqF mq := pushl (repeat ∅ mq) (scons ∅ (pushl q0 junk))`.
+  Deviation: `q2of` of a code need not have length `nq` (`tsat` does not force lengths), so the q1 slots
+  of `γF q1 q2` sit at `#|q2|`; hence `AU w` is a union over `mq <= nq` of `AU0 w mq` (bound read at
+  `ρqF mq`), and `ΦF_acc` uses `ρqF #|q2of ..|` (`q2of_len`, `qag_γF`).
+* q1-agreement: `qagF rb k ρ ρ' : SProp` (`rb = true ->` agreement on `[S k, S k + p1)`), threaded
+  through `QAF_extD`, `FAF_ext`, `FAF_cl`, `TSF_acc`, `QTF_eqD`, `QTF_IRD`; `interp_domq` replaces
+  `interp_closed` for domains. `qviewD_uniq` takes two flags.
+* `ΦF` guard: `if rq then pfst c ≡ tag j ∧ q1of idecl (psnd c) ≡ q0 else pfst c ≡ tag j`
+  (`guard_tag`, `guard_q1`, `guard_intro`); `acc_bodiesG` replaces `acc_bodies` in `ΦF_acc`.
+  `QfF q := if rq then q ≡ q0 else TrueS`; `ΘF_out`, `fib_lfp_famF`, `fib_lfp_small_famF` take
+  `QfF (firstn p1 idx)` (callers: `ttS`); `ccompG_fam_gen`/`ccomp_fam_gen` take `hpre` (callers:
+  `fun _ _ => ttS`).
+* Smallness of `q0`: `Context (hq0s : ∀ w, H w -> ∀ x, In x q0 -> x ∈ 𝕍 (nw w))` (callers at `[]`:
+  `fun _ _ _ h => match h with end`); `AU_small` takes it, `AUD_smallq` packages it.
+* `ccompG_fam_genq g ind j0 u v (hq0l : #|q0| = p1) heq : ccompG (GG w) (nw w) (g_ind ..)
+  (fun F idx => mkfamN p1 (Ds w) pc F (q0 ++ idx))` (`QfF_q0`).
+
+Stage C needs: instantiate `GenF` with `rq := true`, a fixed `q0` and `H' w := H w ∧ q0 small at
+lvl s0` (discharging `hq0s`), with `GG` containing `#|q0| = p1`; prove `hbodies`/`hPs` for the `R`
+gate at `true` (gate `famc_okgb` with flagged views); build `co_ccq` from `ccompG_fam_genq` in
+`ModelContAuto.v`/`ModelNestedAuto.v`; then let the gate accept flagged containers and flip
+`pb1tree_Σ`/`pb2tree_Σ`/`wbtree_Σ`. Timings: `design/r324/timings.txt` (ModelContainerFam +0.4 s,
+~5%, from the added lemmas; ModelContAuto unchanged; long test 140.3/138.0 s); Print Assumptions
+`design/r324/PA.out.txt` identical to run 323.

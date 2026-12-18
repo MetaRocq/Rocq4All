@@ -1,0 +1,15 @@
+# Run 324: compile times (s), base 4def4c29c vs after 8d7a9a182, interleaved, OCAMLRUNPARAM=o=120
+ModelContainerFam base run1 rc0 7.88
+ModelContainerFam after run1 rc0 8.28
+ModelContAuto base run1 rc0 5.55
+ModelContAuto after run1 rc0 5.54
+ModelContainerFam base run2 rc0 7.86
+ModelContainerFam after run2 rc0 8.30
+ModelContAuto base run2 rc0 6.05
+ModelContAuto after run2 rc0 5.60
+ModelContainerFam base run3 rc0 7.95
+ModelContainerFam after run3 rc0 8.26
+ModelContAuto base run3 rc0 5.54
+ModelContAuto after run3 rc0 5.58
+
+long-test-envmodel (OCAMLRUNPARAM=o=120): run1 140.3 s, run2 138.0 s, both rc 0 (reference 131.6-140.8 s)
