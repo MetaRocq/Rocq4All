@@ -458,11 +458,60 @@ Proof.
   apply argumentb_sound. unfold argumentb. now rw var.
 Qed.
 
+(** A callback argument is arbitrary. Only the captured values retain
+    descent evidence, shifted over the new binder. *)
+Definition capture (r : marks) : marks :=
+  fun i => match i with
+  | 0 => None
+  | S q => match r q with
+    | Some (j,ts,b) => Some (j,map (lift0 1) ts,b)
+    | None => None end end.
+
+Lemma capture_ok r l : marks_ok r l -> marks_ok (capture r) (shifted 1 l).
+Proof.
+  intros ok [|q] i ts b; [discriminate|]. cbn [capture].
+  destruct (r q) as [[[j xs] strict]|] eqn:h; [|discriminate].
+  injection 1 as <- <- <-. exists xs,(tRel q).
+  split; [exact (ok _ _ _ _ h)|]. split; [reflexivity|].
+  cbn. reflexivity.
+Qed.
+
+Definition visit_callback (next : visitor) r ctx Δ (src : Ast.term) (t T : term) :=
+  match src,t with
+  | Ast.tLambda _ _ body, tLambda na s u D V b =>
+    let A := drop_rec #|ctx| D in
+    let B := drop_rec (S #|ctx|) V in
+    let Δ' := vass na s A :: Δ in
+    data && negb (Sort.is_propositional u) &&
+    (lift #|mf| #|ctx| A == D) && (lift #|mf| (S #|ctx|) B == V) &&
+    (tProd na s u A B == T) && entryb true Δ' B (tSort u) &&
+    next (capture r) (Unknown :: ctx) Δ' body b B
+  | _,_ => false end.
+
+Lemma visit_callback_sound g v next :
+  visitor_sound g v next -> visitor_sound g v (visit_callback next).
+Proof.
+  intros ih r l ctx Δ src t T ok. destruct src; try discriminate.
+  destruct t; try discriminate. unfold visit_callback. cbn zeta.
+  intro h. apply andb_true_iff in h as [h body].
+  apply andb_true_iff in h as [h cod].
+  apply andb_true_iff in h as [h ret].
+  apply andb_true_iff in h as [h val].
+  apply andb_true_iff in h as [h dom].
+  apply andb_true_iff in h as [mode nr]. apply eqb_eq in ret,val,dom.
+  rw -ret. match type of dom with lift _ _ ?A = _ => set (D := A) in * end.
+  match type of val with lift _ _ ?B = _ => set (V := B) in * end.
+  rw -val -dom. apply check_lambda; [exact mode|now apply negb_true_iff| |].
+  - exact (entryb_sound _ _ _ _ cod).
+  - exact (ih _ _ _ _ _ _ _ (capture_ok _ _ ok) body).
+Qed.
+
 Definition basic_step (next : visitor) : visitor :=
   fun r ctx Δ src t A =>
     match beta_step #|ctx| Δ t with
     | Some t' => next r ctx Δ src t' A
-    | None => atom r ctx Δ src t A || visit_method next r ctx Δ src t A end.
+    | None => atom r ctx Δ src t A || visit_method next r ctx Δ src t A ||
+              visit_callback next r ctx Δ src t A end.
 
 Lemma basic_step_sound g v next :
   visitor_sound g v next -> visitor_sound g v (basic_step next).
@@ -470,7 +519,9 @@ Proof.
   intros ih r l ctx Δ src t A ok. unfold basic_step.
   destruct (beta_step _ _ _) as [t'|] eqn:step.
   { intro h. eapply beta_step_sound; [exact step|exact (ih _ _ _ _ _ _ _ ok h)]. }
-  intro h. apply orb_true_iff in h as [a|meth].
+  intro h. apply orb_true_iff in h as [h|lam].
+  2: exact (visit_callback_sound _ _ _ ih _ _ _ _ _ _ _ ok lam).
+  apply orb_true_iff in h as [a|meth].
   - exact (atom_sound _ _ _ _ _ _ _ _ _ ok a).
   - exact (visit_method_sound _ _ _ ih _ _ _ _ _ _ _ ok meth).
 Qed.
@@ -522,7 +573,10 @@ Lemma basic_agree f g r ctx Δ src t A :
 Proof.
   intro agree. unfold basic_step. destruct (beta_step _ _ _) as [a|] eqn:step.
   - apply agree. now apply (beta_weight _ _ _ _ step).
-  - unfold visit_method. destruct src; try reflexivity.
+  - f_equal.
+    2: { unfold visit_callback. destruct src; try reflexivity.
+         destruct t; try reflexivity. f_equal. apply agree. cbn [weight]. lia. }
+    unfold visit_method. destruct src; try reflexivity.
     match goal with |- context [match ?fn with Ast.tRel _ => _ | _ => _ end] =>
       destruct fn; try reflexivity end.
     destruct t; try reflexivity. destruct (nth_error _ _); [|reflexivity].
@@ -761,6 +815,13 @@ Fixpoint replay_branch_obs (mf : mfixpoint) (md : mutual_inductive_body)
         replay_branch_obs mf md n (ext ++ Δ) b.(bbody) (lift0 #|ext| A) s)
         (List.combine id.(ind_ctors) bs))
     | None => [] end
+  | S n,tLambda na sA sB U V b =>
+    if closed_prefix mf #|Δ| t then replay_leaf_obs mf Δ t A s
+    else
+      let Δ' := vass na sA (drop_rec mf #|Δ| U) :: Δ in
+      let B := drop_rec mf (S #|Δ|) V in
+      mk_fix_obligation Δ' B (tSort sB) (Sort.super sB) ::
+      replay_branch_obs mf md n Δ' b B sB
   | S n,tApp na sA sB U B f a =>
     match beta_step mf #|Δ| Δ t with
     | Some t' => replay_branch_obs mf md n Δ t' A s
@@ -791,6 +852,8 @@ Proof.
   induction n as [|n ih] in k, Δ, t, A, s |- *; [lia|].
   destruct k as [|k]; [lia|]. intros hn hk.
   destruct t; try reflexivity.
+  - cbn [replay_branch_obs]. destruct (closed_prefix _ _ _); [reflexivity|].
+    f_equal. apply ih; cbn [weight] in hn,hk; lia.
   - cbn [replay_branch_obs].
     destruct (beta_step _ _ _ _) as [t'|] eqn:step.
     + have h := beta_weight _ _ _ _ _ step. apply ih; lia.

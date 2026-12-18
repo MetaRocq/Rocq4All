@@ -7,7 +7,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICUnivSubst PCUICGu
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateConversionFoundations TemplateStaged.
 From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard TemplateLeanGuard PCUICStructuralGuard TemplateDirectListGuard.
 From MetaRocq.SafeChecker.GuardChecker Require PCUICStructuralGuardTests.
-From MetaRocq.SetModel Require Import SetTheory ModelLeanGuard ModelNestedGuardTests ReplayObligations ReplayCases.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.SetModel Require Import SetTheory ModelLeanGuard ModelNestedGuardTests ReplayDepth ReplayObligations ReplayCases.
 
 Module ReplayTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module X := AlignmentTest Z C.
@@ -564,5 +565,87 @@ Example recheck_changed_parts :
   revisit with_call 1 G.natT = false /\
   revisit [] 1 (tRel 1) = false.
 Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Local Definition consumer := tProd G.g_name G.g_sort G.g_sort fn G.natT.
+Local Definition consume_ctx := [vass G.g_name G.g_sort consumer].
+Local Definition callback_body i :=
+  lam_nat G.natT (X.target_case 1 (X.target_case 2
+    (tApp G.g_name G.g_sort G.g_sort fn G.natT (tRel 4)
+      (lam_nat G.natT (apply_nat (tRel 4) (tRel i)))))).
+Local Definition callback_block i := G.fix1 0 (callback_body i).
+
+Local Definition callback_def i := {| dname := G.g_name; dtype := fn;
+   dbody := callback_body i; rarg := 0; dsort := G.g_sort |}.
+
+(** The callback argument (0) has no descent evidence. The two
+    predecessors (1 and 2) keep theirs. The original input (3) is
+    accessible but is not strictly smaller. *)
+Example callback_descent :
+  map (fun i => @template_recursive_guard lean_template_guard
+    Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) X.ds false (trans_local consume_ctx)
+    (map template_erased_definition (callback_block i))) [0;1;2;3] = [false;true;true;false] /\
+  map (fun i => alignment_at completed_stage Σ consume_ctx (callback_block i)
+    (ReplayDepth.bound (callback_block i))) [0;1;2;3] = [false;true;true;false] /\
+  GuardDef.structural_guard Fix Σ.1 (callback_block 1) = false /\
+  supplemental completed_stage Σ consume_ctx (callback_block 1) = true /\
+  supplemental completed_stage Σ ambient (callback_block 1) = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+(** Two base cases and the ambient method do not suffice. The callback
+    also needs its codomain to be sorted under the new binder. *)
+Example callback_requires_codomain :
+  let mf := callback_block 1 in
+  let obs := guard_obligations Σ mf in
+  let h := erased_hint X.ds (ReplayDepth.bound mf) mf in
+  #|obs| = 4 /\
+  @replay_check (with_obs (fun _ _ => obs)) Σ consume_ctx mf h
+    G.nat_kn G.nat_block G.g_inst = true /\
+  @replay_check (with_obs (fun _ _ => firstn 3 obs)) Σ consume_ctx mf h
+    G.nat_kn G.nat_block G.g_inst = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+(** The immediate predecessor takes the structural route. Its
+    shifted callback is reconstructed by the case replay pass. *)
+Example callback_structural :
+  GuardDef.structural_guard Fix Σ.1 (callback_block 2) = true /\
+  #|ReplayObligations.pending Σ consume_ctx (guard_obligations Σ (callback_block 2))| = 1 /\
+  ReplayCases.remaining Σ consume_ctx (callback_block 2)
+    (guard_obligations Σ (callback_block 2)) = [].
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Example captured_callback_typed i :
+  (i = 1 \/ i = 2) -> Σ ⨾ consume_ctx ⊢ tFix (callback_block i) 0 : fn.
+Proof.
+  intro index.
+  have outer : wf_local Σ consume_ctx.
+  { constructor; [constructor|]. apply ReplayObligations.checked_binder; [reflexivity|].
+    apply (ReplayObligations.check_sound Σ 4); [constructor|vm_compute; reflexivity]. }
+  have w : wf_local Σ (fix_context (callback_block i) ++ consume_ctx).
+  { constructor; [exact outer|]. apply ReplayObligations.checked_binder; [reflexivity|].
+    apply (ReplayObligations.check_sound Σ 4); [exact outer|vm_compute; reflexivity]. }
+  have w1 := push _ w. have w2 := push _ w1. have w3 := push _ w2.
+  eapply (staged_replay_fix_cases completed_stage Σ X.ds consume_ctx (callback_block i) 0 (callback_def i)).
+  - reflexivity.
+  - destruct index as [->| ->]; vm_compute; reflexivity.
+  - destruct index as [->| ->]; vm_compute; reflexivity.
+  - destruct index as [->| ->]; vm_compute; reflexivity.
+  - destruct index as [->| ->]; vm_compute; reflexivity.
+  - exact outer.
+  - reflexivity.
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| |constructor].
+    apply (ReplayObligations.check_sound Σ 4); [exact outer|vm_compute; reflexivity].
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| | |constructor].
+    + change (Σ ⨾ (fix_context (callback_block i) ++ consume_ctx) ⊢ (callback_def i).(dbody) : fn).
+      apply type_Lambda.
+      * apply ReplayObligations.checked_binder; [reflexivity|].
+        apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+      * apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+      * apply (typed_case 1); [exact w1| |].
+        -- apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+        -- apply (typed_case 2); [exact w2| |].
+           ++ apply (ReplayObligations.check_sound Σ 2); [exact w2|vm_compute; reflexivity].
+           ++ apply (ReplayObligations.check_sound Σ 7); [exact w3|destruct index as [->| ->]; vm_compute; reflexivity].
+    + apply (ReplayObligations.check_sound Σ 4); [exact w|vm_compute; reflexivity].
+Qed.
 End TypedRule.
 End ReplayTests.

@@ -214,6 +214,16 @@ Inductive derives : AC.fam -> list guard_slot -> env -> Ast.term -> term -> ZFSe
     derives R ctx E (Ast.tApp (Ast.tRel (reference ctx defs k)) actuals)
       (mkApps (tRel (reference ctx defs k)) (insert_args #|ctx| args))
       (T (k,tup (actual_values E args)))
+(** A callback can read the same recursive oracle at every argument.
+    Its argument is unmarked and the open environment grows by one. *)
+| ty_lambda R ctx E na0 A0 src na s r A B b (F : ZFSet -> ZFSet) :
+    data = true -> Sort.is_propositional r = false ->
+    (∀ x ∈ interp g v E A, F x ∈ 𝕍 (lvl v (Sort.sort_of_product s r))) ->
+    (∀ x ∈ interp g v E A,
+      derives R (Unknown :: ctx) (scons x E) src b (F x)) ->
+    derives R ctx E (Ast.tLambda na0 A0 src)
+      (tLambda na s r (lift #|mf| #|ctx| A) B b)
+      (setPi (lvl v (Sort.sort_of_product s r)) (interp g v E A) F)
 | ty_beta R ctx E src na sA sB U V b x (a : app_annot) rest T :
     Sort.is_propositional sB = false ->
     Sort.is_propositional a.(aa_scod) = false ->
@@ -229,7 +239,7 @@ Inductive derives : AC.fam -> list guard_slot -> env -> Ast.term -> term -> ZFSe
     nth_error args i = Some src ->
     derives R ctx E src a A ->
     derives R ctx E (Ast.tApp (Ast.tRel j) args) f F ->
-    (∀ x ∈ A, ∀ h ∈ F, app h x ∈ B) ->
+    (∀ x ∈ A, (∀ h ∈ F, app h x ∈ B)) ->
     derives R ctx E (Ast.tApp (Ast.tRel j) args) (tApp na s r U V f a) B
 | ty_method R ctx E j args i src a A b B :
     nth_error args i = Some src -> derives R ctx E src a A ->
@@ -349,7 +359,16 @@ Theorem derive_open R ctx E src t A :
   forall ρ, live #|ctx| E ρ -> (forall i a x, R i a x -> P i a x) ->
     checks ctx [] src (run_term ρ t) A.
 Proof.
-  intro proof. induction proof as [R ctx E src t A fold|R ctx E src t A H|R ctx E src t A B sub IHderives H|R ctx E actuals k d args Δ U H H0 H1 H2 H3 H4 H5|R ctx E src na sA sB U V b x a rest B lamrel apprel arg mem sub ih|R ctx E j args i src na s r U V f a A F B mode nr idx _ ia _ iff0 sound|R ctx E j args i src a A b B H sub IHderives H0|R ctx E ci0 p0 src bs0 j a c ci p bs left right A ps shape sub arms access]; intros ρ ok old.
+  intro proof. induction proof as
+    [R ctx E src t A fold
+    |R ctx E src t A H
+    |R ctx E src t A B sub IHderives H
+    |R ctx E actuals k d args Δ U H H0 H1 H2 H3 H4 H5
+    |R ctx E na0 A0 src na s r A B b F mode nr small sub ih
+    |R ctx E src na sA sB U V b x a rest B lamrel apprel arg mem sub ih
+    |R ctx E j args i src na s r U V f a A F B mode nr idx _ ia _ iff0 sound
+    |R ctx E j args i src a A b B H sub IHderives H0
+    |R ctx E ci0 p0 src bs0 j a c ci p bs left right A ps shape sub arms access]; intros ρ ok old.
   - exact (fold_spec_aligned _ _ _ _ _ _ fold ρ ok old).
   - eapply al_eq; [apply al_value; exact H|].
     intro rec. exact (fequal result (sym (live_lift _ _ _ t rec ok))).
@@ -370,6 +389,16 @@ Proof.
       * intros l eq selected hs. destruct (sym eq). eapply track_hole; [reflexivity|intros _; exact old].
     + eapply al_proof; [reflexivity|exact H|exact tuple|].
       intros selected hs. eapply track_hole; [reflexivity|intros _; exact old].
+  - eapply al_eq.
+    + eapply al_lambda with (F := fun x => run_term (fun rec => scons x (ρ rec)) b).
+      * exact small.
+      * intros x hx. refine (ih x hx _ _ old).
+        destruct ok as [loc [block tail]]. split.
+        -- intros rec [|i] hi; [reflexivity|]. apply loc. cbn in hi. lia.
+        -- split; [exact block|exact tail].
+    + intro rec. unfold run_term, result. cbn [interp]. rw mode nr.
+      apply lam_ext; [exact (sym (live_lift _ _ _ _ rec ok))|].
+      intros x hx. reflexivity.
   - (* Restore the original annotated application for every recursive
        oracle. The argument and its domain only use the open context. *)
     eapply al_eq; [exact (ih ρ ok old)|].

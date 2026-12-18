@@ -157,29 +157,41 @@ Qed.
 End Family.
 
 
-(** A case introduces a new group of labels. It does not hide the
-    previously accessible fields, even when the new group has lets. *)
+(** Both cases and callbacks preserve earlier field paths. A case
+    adds the fields of the constructor, a callback adds no paths. *)
+Definition shifted (b : nat) (l : labels) : labels :=
+  fun i a x strict => exists ts y, l i ts y strict /\
+    a = map (lift0 b) ts /\ x = lift0 b y.
+
 Definition under (b : nat) (fresh old : labels) : labels :=
-  fun i a x strict => fresh i a x strict \/
-    exists ts y, old i ts y strict /\ a = map (lift0 b) ts /\ x = lift0 b y.
+  fun i a x strict => fresh i a x strict \/ shifted b old i a x strict.
+
+Lemma shifted_sound g v (R P : AC.fam) r ra rx E E' b l :
+  (forall i a x, R i a x -> P i a x) ->
+  (forall t, interp g v E' (lift0 b t) ≡ interp g v E t) ->
+  realizes g v R r ra rx E l ->
+  realizes g v P r ra rx E' (shifted b l).
+Proof.
+  intros keep lifted prev i a x strict [ts [y [lab [-> ->]]]].
+  pose proof (prev _ _ _ _ lab) as fact.
+  assert (args : map (interp g v E') (map (lift0 b) ts) ≡ map (interp g v E) ts).
+  { rw map_map. clear lab fact. induction ts; [reflexivity|exact (fequal2 (@cons ZFSet) (lifted _) IHts)]. }
+  cbn zeta in fact |- *. destruct strict.
+  - exact (transp2S (P i) (sym args) (sym (lifted y)) (keep _ _ _ fact)).
+  - split.
+    + exact (trans (fequal (AC.fcode i) args) (fstS fact)).
+    + exact (trans (lifted y) (sndS fact)).
+Qed.
 
 Lemma under_sound g v R r ra rx E b vals fresh old n nest j k F :
   realizes g v R r ra rx E old ->
   realizes g v (extend_fields n nest R j k F) r ra rx (ctx_env b vals E) fresh ->
   realizes g v (extend_fields n nest R j k F) r ra rx (ctx_env b vals E) (under b fresh old).
 Proof.
-  intros prev new i a x strict [h|[ts [y [lab [-> ->]]]]]; [exact (new i a x strict h)|].
-  pose proof (prev i ts y strict lab) as fact.
-  assert (lifted : forall t, interp g v (ctx_env b vals E) (lift0 b t) ≡ interp g v E t).
-  { intro t. refine (trans (interp_lift0 _ _ _ _ _) _). apply interp_ext. intro z. now rw ctx_env_after. }
-  assert (args : map (interp g v (ctx_env b vals E)) (map (lift0 b) ts) ≡ map (interp g v E) ts).
-  { rw map_map. clear lab fact. induction ts; [reflexivity|exact (fequal2 (@cons ZFSet) (lifted _) IHts)]. }
-  cbn zeta in fact |- *. destruct strict.
-  - refine (transp2S (extend_fields n nest R j k F i) (sym args) (sym (lifted y)) _).
-    intros Q keep _. exact (keep fact).
-  - split.
-    + exact (trans (fequal (AC.fcode i) args) (fstS fact)).
-    + exact (trans (lifted y) (sndS fact)).
+  intros prev new i a x strict [h|h]; [exact (new i a x strict h)|].
+  refine (shifted_sound _ _ _ _ _ _ _ _ _ _ _ _ _ prev i a x strict h).
+  - intros m ts y fact Q keep _. exact (keep fact).
+  - intro t. refine (trans (interp_lift0 _ _ _ _ _) _). apply interp_ext. intro z. now rw ctx_env_after.
 Qed.
 
 Section Derivation.
@@ -271,6 +283,13 @@ Inductive checked : labels -> list guard_slot -> context -> Ast.term -> term -> 
     checked l ctx Δ (Ast.tApp (Ast.tRel (reference ctx defs k)) actuals)
       (mkApps (tRel (reference ctx defs k)) (insert_args mf #|ctx| args))
       (specialize_call #|Δ| args U)
+| check_lambda l ctx Δ na0 A0 src na s r A B b :
+    data = true -> Sort.is_propositional r = false ->
+    entry Σ mf true (vass na s A :: Δ) B (tSort r) ->
+    checked (shifted 1 l) (Unknown :: ctx) (vass na s A :: Δ) src b B ->
+    checked l ctx Δ (Ast.tLambda na0 A0 src)
+      (tLambda na s r (lift #|mf| #|ctx| A) (lift #|mf| (S #|ctx|) B) b)
+      (tProd na s r A B)
 | check_beta l ctx Δ src na sA sB U V b x (a : app_annot) rest T :
     Sort.is_propositional sB = false ->
     Sort.is_propositional a.(aa_scod) = false ->
@@ -323,6 +342,7 @@ Proof.
     [l ctx Δ src t A leaf
     |l ctx Δ src t A mode var
     |l ctx Δ actuals k d args tel U hd hk strip len rel typed child
+    |l ctx Δ na0 A0 src na s r A B b mode nr cod sub ih
     |l ctx Δ src na sA sB U V b x a rest T lr ar eq arg sub ih
     |l ctx Δ j args i src na s r U V f a A B mode nr idx _ ia _ ihf
     |l ctx Δ j args i src a na s A b B idx sub ih meth
@@ -337,6 +357,17 @@ Proof.
           (eval_call g v γ E _ args (tRel 0) _ len tail) (scope _ _ _ true child)).
     + unfold fconcl. cbn. rw (strip_prods_concl _ _ _ _ strip).
       exact (sym (eval_call g v γ E _ args U _ len tail)).
+  - cbn [interp]. rw nr.
+    assert (ext : outer_assumption (vass na s A :: Δ)).
+    { destruct shape as [older [d [eq ass]]]. exists (vass na s A :: older), d.
+      split; [now rw eq|exact ass]. }
+    apply ty_lambda; [exact mode|exact nr| |].
+    + intros x hx. apply lvl_product_cod; [exact nr|].
+      exact (entry_mem Σ g Γ mf hp v γ hv hγ true _ _ _ (scons x E) cod ext
+        (mkAndS sat hx) tail).
+    + intros x hx. exact (ih root R (scons x E) ext (mkAndS sat hx) tail
+        (shifted_sound _ _ _ _ _ _ _ _ _ _ _ (fun _ _ _ h => h)
+          (fun t => interp_lift0 g v 1 t (scons x E)) scope)).
   - eapply ty_beta; [exact lr|exact ar|exact eq| |exact (ih root R E shape sat tail scope)].
     exact (argument_mem Δ E x U shape sat tail arg).
   - eapply ty_apply; [exact mode|exact nr|exact idx|exact (ia root R E shape sat tail scope)|

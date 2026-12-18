@@ -244,6 +244,15 @@ well as the last argument. Each recursive result needs its own descent
 evidence. The new prefix rule uses a nondependent product with a
 nonpropositional codomain.
 
+An ambient method can also receive a callback that calls the recursive
+function. For a data result and a nonpropositional callback codomain,
+`visit_callback_sound` verifies the annotated domain and codomain and
+replays the callback body under a fresh binder. `shifted_sound` lifts the
+captured field paths and their indices. The callback argument has no
+descent evidence. A separate obligation checks that the codomain has
+the specified sort for every argument. This lets the model interpret
+the callback as a function for each recursive oracle.
+
 [ReplayObligations](theories/Guard/ReplayObligations.v) checks the two
 judgments required by `type_Fix` for each generated obligation. It checks
 the closed term against its product and the product against its sort.
@@ -275,6 +284,11 @@ the original application. `two_results_typed` passes the results of calls
 on two different descendants to the same binary method. The tests reject
 a call on the original input in either position, a wrong domain hidden
 by the rule view, and an ambient method of the wrong type.
+In `captured_callback_typed`, the callback may recurse on either of
+two captured predecessors. The immediate predecessor uses structural
+checking and case replay. The second predecessor needs the nested descent
+scan. The tests reject recursion on the arbitrary callback argument
+or the original input, and reject a missing codomain obligation.
 
 [LeanReplayDirect](theories/Inductive/Instance/LeanReplayDirect.v)
 proves semantic typing, consistency for propositional sorts and exclusion
