@@ -156,7 +156,9 @@ Definition pb2tree_block := r315_tree pb2_name [nmc_nat; nrs_tree].
            used at [pd Tree 0];
     (viii) a W-style field (one product over the recursive occurrence)
            whose domain is another parameter:
-           [wb (B A : Type0) := wbl (a : A) | wbn (f : B -> wb B A)], used at [B := nat]. *)
+           [wb (B A : Type0) := wbl (a : A) | wbn (f : B -> wb B A)], used at [B := nat].
+    Run 320: (vi) and (vii) are now accepted by the direct gate as well
+    ([setmodel/design/R320-field-index-domains.md]); (viii) is not. *)
 Definition r316_vn t := tInd (mkInd vec_name 0) [] [nmc_nat; t].
 Definition pc_name : kername := (MPfile [], "pc").
 Definition pc_block :=
@@ -400,17 +402,35 @@ Proof. vm_compute. reflexivity. Qed.
 Example pb2tree_Σ_direct_gate : D.direct_okb pb2tree_Σ = false.
 Proof. vm_compute. reflexivity. Qed.
 
-(** Run 316. *)
+(** Run 316; run 320: [pctree]/[pdtree] are accepted by the direct gate
+    (field domains may mention earlier plain fields,
+    [setmodel/design/R320-field-index-domains.md]). *)
 Definition pctree_Σ := r315_Σ pc_env pctree_block.
 Example pctree_Σ_old_gate : T.E.mvp_env_okb pctree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
 Example pctree_Σ_direct_gate : D.direct_okb pctree_Σ = true.
 Proof. vm_compute. reflexivity. Qed.
+Example pctree_Σ_axiom_free : axiom_free pctree_Σ.
+Proof. repeat constructor. Qed.
+Lemma pctree_Σ_model {cf : checker_flags} univs :
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker (pctree_Σ, univs) ->
+  D.env_model pctree_Σ.
+Proof.
+  intros h. exact (D.direct_model (pctree_Σ, univs) eq_refl h pctree_Σ_axiom_free pctree_Σ_direct_gate).
+Qed.
 Definition pdtree_Σ := r315_Σ pd_env pdtree_block.
 Example pdtree_Σ_old_gate : T.E.mvp_env_okb pdtree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
 Example pdtree_Σ_direct_gate : D.direct_okb pdtree_Σ = true.
 Proof. vm_compute. reflexivity. Qed.
+Example pdtree_Σ_axiom_free : axiom_free pdtree_Σ.
+Proof. repeat constructor. Qed.
+Lemma pdtree_Σ_model {cf : checker_flags} univs :
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker (pdtree_Σ, univs) ->
+  D.env_model pdtree_Σ.
+Proof.
+  intros h. exact (D.direct_model (pdtree_Σ, univs) eq_refl h pdtree_Σ_axiom_free pdtree_Σ_direct_gate).
+Qed.
 Definition wbtree_Σ := r315_Σ wb_env wbtree_block.
 Example wbtree_Σ_old_gate : T.E.mvp_env_okb wbtree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.

@@ -53,3 +53,17 @@ the R319 treatment (`cflag`).  Checked by the new conjunct
 No public statement changes: the new side condition is a conjunct of the
 existing boolean check, and its consequence `ctor_prefF` is derived from the
 existing `hbodies` hypothesis.
+
+## Outcome (run 320)
+
+* `pctree_Σ_direct_gate` and `pdtree_Σ_direct_gate` now read `= true`;
+  `pctree_Σ_model` / `pdtree_Σ_model` follow from `D.direct_model`
+  (`tests/Legacy/GateGapWitnesses.v`).  `pb1`/`pb2`/`wb` stay `false`.
+* Soundness is unconditional: the new side condition is the `pref_okF`
+  conjunct of `ctor_okF`; no public statement changed.
+* Print Assumptions: `design/r320/PA.v.txt` / `PA.out.txt` — same 61
+  axiom names as r319, no new axioms.
+* Timings (`OCAMLRUNPARAM=o=120`, interleaved, 3 runs, `design/r320/timings.txt`):
+  `ModelContainerFam.v` 9.02 s -> 9.46 s (+4.9%);
+  `ModelContAuto.v` 6.66 s -> 6.70 s (+0.6%);
+  `long-test-envmodel` 141.0 s (base reference ~133-135 s).
