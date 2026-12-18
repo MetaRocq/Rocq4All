@@ -67,3 +67,31 @@ Not done: the pre-existing eager `ft k t || cfb k t` in `kind_okF` (the
 `ctel_okF` row above, +15 s in the probe) costs as much as `pref_okF` did; it
 predates run 320 and is left as is (a convertible lazy `if` would be the cheap
 fix if more time is wanted).
+
+## Run 330 — lazy `ft k t || cfb k t` in `kind_okF`/`kind_okR` (reverted: does not pay)
+
+Change tried (commit 731f42a08): in `kind_okF` and `kind_okR`
+(`theories/Inductive/ModelContainerFam.v`) the last branch
+`ft k t || cfb k t` was replaced by the convertible
+`if ft k t then true else cfb k t`, so that `cfb` is only evaluated when
+`ft k t` is false; the three proofs that did
+`rewrite Bool.orb_false_r in hk` got a `change (ft k t || false = true) in hk`
+first.  Same booleans, no statement change.  `make -j8` rc 0,
+`make -j8 tests` rc 0.
+
+Measurement (`OCAMLRUNPARAM=o=120`,
+`make -W tests-long/TypingAcceptanceDefs.v long-test-envmodel`, 5 runs, first
+discarded): 130.3 (discarded), 126.6, 126.4, 126.6, 128.0 s — mean 126.9 s
+(all rc 0), against 127.7 s after run 329 (same method).  The -0.8 s is within
+the run-to-run spread (125.0–132.0 s in run 329), far below the ~3 s
+threshold of the brief, so the change was reverted (this commit restores the
+run-329 sources exactly).  Compile-time comparison not done (no theory file
+changed in the end).
+
+Reading: the `+15 s` of the `ctel_okF` row of the run-329 probe is not spent
+in the `cfb` of the last `kind_okF` branch on `tyenv`; either `ft k t` is
+false on the fields reaching that branch (so `cfb` is needed anyway), or the
+cost is in the views `fview`/`rviewF`/`pviewF`/`qviewF` evaluated before it.
+Not probed further (the brief asks to stop when the change does not pay); a
+probe splitting `ctel_okF` into the view calls and the last branch would
+decide it.
