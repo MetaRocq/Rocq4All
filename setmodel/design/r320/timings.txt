@@ -1,0 +1,13 @@
+base ModelContainerFam 9.059320187
+after ModelContainerFam 9.593406259
+base ModelContAuto 6.651582019
+after ModelContAuto 6.716978589
+base ModelContainerFam 8.946034584
+after ModelContainerFam 9.280873690
+base ModelContAuto 6.707786909
+after ModelContAuto 6.698522467
+base ModelContainerFam 9.056485287
+after ModelContainerFam 9.513266925
+base ModelContAuto 6.618550818
+after ModelContAuto 6.676314748
+long-test-envmodel (after, OCAMLRUNPARAM=o=120): 141.0 s wall, rc 0 (base reference ~133-135 s)
