@@ -547,7 +547,7 @@ Definition fam_ccompG (g : genv) ind j0 u v
     (mkfamN p1 (famDs (subst_instance_valuation u v)) enc) :=
   ccompG_fam_gen gb kn mdecl p1 nq famm enc cfb CF CA CB Cg famQ1 famQ2 false [] (dec famm) famc_hpc famdP fc_np famc_hpt fc_body fc_Pkn
     fc_Q1 famc_hQ1l fc_Q2 famc_hQ2l (fun j idecl hj => body_okF_R _ _ _ _ _ _ _ (fc_bodies j idecl hj).1) (ko_ag hK) hg fc_Pu (ko_v hK) (ko_wa hK)
-    H hH (fun w => lvl w s0) famc_hlvl hfsK famc_hPs hCs
+    H (gclosedA_of mdecl H hH) (fun w => lvl w s0) famc_hlvl hfsK famc_hPs hCs
     famc_hqs
     (cont_hnpars _ _ fc_pos) (cont_hpar _ _ _ fc_pos) (cont_hmono _ _ _ fc_pos) (cont_hΨ _ _ _ fc_pos)
     famc_hinv famc_hwa (length_dec famm) famc_hPokF (ko_A hK) hCacc (fun _ _ _ h => match h with end) famDs famc_hDs famGidx (fun w => H w /\ lvl w s0 <= lvl w famsL) (fun w h => proj1 h) famc_hG1 famc_hG2 g ind j0 u v (fun _ _ => ttS) heq.
@@ -566,7 +566,7 @@ Lemma fam_small w Pv j idx : H w ->
 Proof.
   intros hw. exact (fib_lfp_small_famF gb kn mdecl p1 nq famm enc cfb CF CA CB Cg famQ1 famQ2 false [] (dec famm) famc_hpc famdP fc_np famc_hpt fc_body
     fc_Pkn fc_Q1 famc_hQ1l fc_Q2 famc_hQ2l (fun j idecl hj => body_okF_R _ _ _ _ _ _ _ (fc_bodies j idecl hj).1) (ko_ag hK) hg fc_Pu (ko_v hK) (ko_wa hK)
-    H hH (fun w => lvl w s0) famc_hlvl hfsK famc_hPs hCs
+    H (gclosedA_of mdecl H hH) (fun w => lvl w s0) famc_hlvl hfsK famc_hPs hCs
     famc_hqs
     (cont_hnpars _ _ fc_pos) (cont_hpar _ _ _ fc_pos) (cont_hmono _ _ _ fc_pos) (cont_hΨ _ _ _ fc_pos)
     famc_hinv famc_hwa famc_hPokF (ko_A hK) hCacc (fun _ _ _ h => match h with end) w Pv j idx hw ttS).

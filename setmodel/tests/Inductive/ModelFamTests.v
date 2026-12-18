@@ -252,7 +252,7 @@ Qed.
 Definition al_cc w : ccomp 1 (g_ind al_g al_ind [] w) (mkfam 1 0) :=
   ccomp_fam_gen al_gb al_kn al_mdecl 1 0 1 (hd ∅) (fun _ _ => false)
     (fun _ _ _ _ _ => ∅) (fun _ _ _ => ∅) (fun _ _ _ _ _ => ∅) (fun _ _ _ _ _ _ => ∅) al_Q1 [] false [] (fun c => [c]) al_hpc al_dP eq_refl eq_refl eq_refl
-    eq_refl eq_refl eq_refl eq_refl eq_refl (fun j idecl hj => body_okF_R _ _ _ _ _ _ _ (al_hbodies j idecl hj)) (ko_ag al_K) al_hgb eq_refl (ko_v al_K) (ko_wa al_K) (fun _ => True) gclosed_true (fun _ => 1) al_hlvl
+    eq_refl eq_refl eq_refl eq_refl eq_refl (fun j idecl hj => body_okF_R _ _ _ _ _ _ _ (al_hbodies j idecl hj)) (ko_ag al_K) al_hgb eq_refl (ko_v al_K) (ko_wa al_K) (fun _ => True) (gclosedA_of _ _ gclosed_true) (fun _ => 1) al_hlvl
     (fun w j idecl k cdecl i d γ _ h1 h2 h3 h4 h5 _ _ _ => al_hfs w j idecl k cdecl i d γ h1 h2 h3 h4 h5)
     al_hPs
     (fun w Z γ k t hw hZ _ hb => ko_small al_K w Z γ k t hw hZ hb) (fun w q1 q2 _ => al_hqs w q1 q2)
@@ -265,7 +265,7 @@ Lemma al_small_any w Pv idx : g_ind al_g al_ind [] w (insF 1 Pv idx) ∈ 𝕍 1.
 Proof.
   exact (fib_lfp_small_famF al_gb al_kn al_mdecl 1 0 1 (hd ∅) (fun _ _ => false)
     (fun _ _ _ _ _ => ∅) (fun _ _ _ => ∅) (fun _ _ _ _ _ => ∅) (fun _ _ _ _ _ _ => ∅) al_Q1 [] false [] (fun c => [c]) al_hpc al_dP eq_refl eq_refl eq_refl
-    eq_refl eq_refl eq_refl eq_refl eq_refl (fun j idecl hj => body_okF_R _ _ _ _ _ _ _ (al_hbodies j idecl hj)) (ko_ag al_K) al_hgb eq_refl (ko_v al_K) (ko_wa al_K) (fun _ => True) gclosed_true (fun _ => 1) al_hlvl
+    eq_refl eq_refl eq_refl eq_refl eq_refl (fun j idecl hj => body_okF_R _ _ _ _ _ _ _ (al_hbodies j idecl hj)) (ko_ag al_K) al_hgb eq_refl (ko_v al_K) (ko_wa al_K) (fun _ => True) (gclosedA_of _ _ gclosed_true) (fun _ => 1) al_hlvl
     (fun w j idecl k cdecl i d γ _ h1 h2 h3 h4 h5 _ _ _ => al_hfs w j idecl k cdecl i d γ h1 h2 h3 h4 h5)
     al_hPs
     (fun w Z γ k t hw hZ _ hb => ko_small al_K w Z γ k t hw hZ hb) (fun w q1 q2 _ => al_hqs w q1 q2)

@@ -190,6 +190,17 @@ Definition ccompG_restr {Q Q' n C mk} (pre : list ZFSet) (h : Q' -> Q) (c : ccom
      cg_small := fun q F idx' => cg_small c (h q) F (pre ++ idx') |}.
 
 
+(** Run 326: the closure of a guard set actually used by the container
+    invariant: under agreement and under the abstract instance of the block
+    (rather than under every instance, as [gclosed]). *)
+Definition gclosedA (mdecl : mutual_inductive_body) (H : valuation -> Prop) : Prop :=
+  (forall w w', vagree w w' -> H w -> H w') /\
+  (forall w, H w -> H (subst_instance_valuation (abstract_ind_instance mdecl) w)).
+
+Lemma gclosedA_of mdecl H : gclosed H -> gclosedA mdecl H.
+Proof. intros [h1 h2]. split; [exact h1|intros w; exact (h2 _ w)]. Qed.
+
+
 (** ** The container invariant of a block with a family parameter
 
     The family parameter is argument [p1] of the block; [Pok w q Pv] is the
@@ -207,9 +218,9 @@ Context (gb : genv) (kn : kername) (mdecl : mutual_inductive_body)
 Context (p1 : nat) (pk : list ZFSet -> ZFSet) (unpk : ZFSet -> list ZFSet)
   (Pok : valuation -> list ZFSet -> ZFSet -> SProp).
 (** Run 263: the smallness data hold on a guard set [H] (closed under
-    agreement and instances), e.g. the valuations satisfying the global
+    agreement and the abstract instance, [gclosedA] since run 326), e.g. the valuations satisfying the global
     constraints, under which an environment oracle is sound. *)
-Context (H : valuation -> Prop) (hH : gclosed H).
+Context (H : valuation -> Prop) (hH : gclosedA mdecl H).
 Context (nw : valuation -> nat) (Θ : valuation -> (ZFSet -> ZFSet) -> (ZFSet -> ZFSet) -> ZFSet -> ZFSet)
   (AX AY : valuation -> ZFSet) (hAX : forall w, H w -> AX w ∈ 𝕍 (nw w)) (hAY : forall w, H w -> AY w ∈ 𝕍 (nw w))
   (BX BY : valuation -> ZFSet -> ZFSet -> ZFSet) (gX gY : valuation -> ZFSet -> ZFSet -> ZFSet -> ZFSet)
@@ -291,7 +302,7 @@ Proof.
   apply (hag_out NFH w j (nth p1 args ∅) (rmF p1 args) x (NwF w (nth p1 args ∅)) (le_leS _ _ hlen) hP hQ
            (NwF_small w _ _ hw hQ hP)); [|rewrite hargs; exact h].
   intros j' idx' hq hl2 z hz. apply ZFincomp in hz. destruct hz as [_ hz].
-  destruct (hz (proj2 hH _ w hw)) as [_ [hP' hz']].
+  destruct (hz (proj2 hH w hw)) as [_ [hP' hz']].
   have hl2' := leS_le _ _ hl2.
   rewrite (rm_ins p1 _ _ hl2') (nth_ins p1 _ _ hl2') (firstn_insF p1 _ _ hl2') in hz'.
   have hz2 := hz' (transpS (fun q => Qf (wa w) q) (sym hq) (hQf_wa _ _ hQ)).
@@ -1909,7 +1920,7 @@ Qed.
 
 (** *** Smallness *)
 
-Context (H : valuation -> Prop) (hH : gclosed H) (nw : valuation -> nat)
+Context (H : valuation -> Prop) (hH : gclosedA mdecl H) (nw : valuation -> nat)
   (hlvl : forall w j idecl, nth_error mdecl.(ind_bodies) j = Some idecl -> lvl w idecl.(ind_sort) = nw w)
   (hfs : forall w j idecl k cdecl i d γ, H w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
      nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
