@@ -227,17 +227,32 @@ The regression `DependentCallTest.inferred_call` checks a four-argument
 call returning `Vec n` in the successor branch of a three-argument caller.
 It exercises the call rule in isolation.
 
-These results require a `checked_block` derivation for the viewed
-Template source and the original PCUIC bodies. Local arguments can
-be typed by lookup. Other arguments, leaves and method bodies may
-require matching entries in the guard obligations of `type_Fix`.
-The guard does not yet produce all this evidence. The case rule covers
-data constructors with direct field annotations. The fold rule in
-`ModelNestedAlignment` still requires equations for the interpreted
-fold and a typed step. Arbitrary helpers, functional and container
-paths, and the general correspondence with the Lean view remain open.
-The model also needs `fields_read`. The public consistency theorems
-still use the structural guard.
+[ModelLeanGuard](theories/Inductive/ModelLeanGuard.v) derives
+`checked_block` by replaying the viewed Template block against the
+annotated PCUIC bodies. For direct constructor fields it obtains the
+induction hypotheses from ordinary mutual induction. It checks signatures,
+dependent call arguments, result indices and strict descent. It generates
+typing obligations for leaves, non-variable arguments and ambient methods
+applied to recursive results. The existing `type_Fix` rule requires the
+closed terms and their product types to be typed. The
+[tests](tests/Inductive/ModelLeanGuardTests.v) derive both judgments for
+the two base cases of the predecessor-of-predecessor example.
+
+[LeanReplayDirect](theories/Inductive/Instance/LeanReplayDirect.v)
+proves semantic typing, consistency for propositional sorts and exclusion
+of inhabitants of empty inductives for `replay_guard`. It allows a prefix
+of definitions above an axiom-free, structurally well-formed base accepted
+by the direct model, with empty retroknowledge. The full environment must
+be well formed under replay. The proofs work for arbitrary source hints.
+For completed declarations, `from_erasure` reconstructs the source from
+PCUIC using a supplied traversal bound.
+
+This is a restricted PCUIC guard. Production uses `lean_template_guard`
+without the extra replay checks. The converse of
+`erased_replay_accepts_source` and general typing of the emitted obligations
+are open. Further work includes applied recursor rules, helpers, functional
+and container paths, and folds with typed steps. The public consistency
+theorems still use the structural guard.
 
 The [regressions](tests/Inductive/ModelNestedGuardTests.v) cover nested lists,
 unit thunks and the unique solution for leftmost depth. A callback test

@@ -7,11 +7,11 @@ From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard TemplateNestedStructuralGuard TemplateLeanGuard TemplateDirectListGuard PCUICFixShape.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedAlignment.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelGlobal ModelNestedGlobal ModelNestedAlignment.
 
 (** * Open dependent telescopes of mutual recursive blocks *)
-Module ModelDependentAlignment (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelNestedAlignment.ModelNestedAlignment Z C.
+Module ModelDependentAlignmentF (Import Z : IZFU) (Import C : ChoiceOp Z) (Import M : GlobalT Z C).
+Include ModelNestedAlignmentF Z C M.
 Import L.
 Set Default Goal Selector "!".
 
@@ -471,4 +471,9 @@ Proof.
 Qed.
 End Derivation.
 
+End ModelDependentAlignmentF.
+
+Module ModelDependentAlignment (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelGlobal.ModelGlobal Z C.
+Include ModelDependentAlignmentF Z C.
 End ModelDependentAlignment.

@@ -1,0 +1,766 @@
+(* Distributed under the terms of the MIT license. *)
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICGuard PCUICGuardSpecification PCUICAstUtils PCUICTyping PCUICLiftSubst PCUICSigmaCalculus PCUICInduction PCUICFixObligation PCUICUnivSubst PCUICContextSubst.
+From MetaRocq.PCUIC Require Import PCUICReflect.
+From MetaRocq.Template Require Ast.
+From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification TemplateConversionFoundations.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard TemplateNestedStructuralGuard TemplateLeanGuard TemplateDirectListGuard PCUICStructuralGuard PCUICFixShape.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelGlobal ModelNestedGlobal ModelNestedAlignment.
+From MetaRocq.SetModel Require Import ModelDependentAlignment.
+
+Module ModelLeanGuardF (Import Z : IZFU) (Import C : ChoiceOp Z) (Import M : GlobalT Z C).
+Include ModelDependentAlignmentF Z C M.
+Import L.
+Set Default Goal Selector "!".
+
+(** Direct fields already have induction hypotheses in [gm_rec]. Recover
+    their dependent indices in the constructor environment, without a
+    separate bound on the universe of the whole family. *)
+Section DirectFields.
+Context (g : genv) (kn : kername) (md : mutual_inductive_body)
+  (u : Instance.t) (v : valuation).
+Let w := subst_instance_valuation u v.
+
+Definition direct_field (q : nat) (d : context_decl) : option (nest_occ 0) :=
+  match d.(decl_body), d.(decl_type) with
+  | None, tInd ind _ args =>
+      if eqb ind.(inductive_mind) kn then
+        Some (hole_occ 0 (fun E => AC.fcode ind.(inductive_ind)
+          (map (interp g w (fun z => E (S q + z))) args)))
+      else None
+  | _, _ => None
+  end.
+
+Definition direct_fields : nest_ann 0 :=
+  fun i k q =>
+    match nth_error md.(ind_bodies) i with
+    | Some id =>
+      match nth_error id.(ind_ctors) k with
+      | Some cd =>
+        match nth_error cd.(cstr_args) q with
+        | Some d => direct_field q d
+        | None => None end
+      | None => None end
+    | None => None end.
+
+Context {cf : checker_flags} (Sp : global_env -> universes_decl -> valuation -> Prop)
+  (Σ : global_env) (model : genv_model Sp Σ g) (decl : declared_minductive Σ kn md)
+  (hu : #|u| = #|abstract_instance md.(ind_universes)|).
+
+Lemma direct_ih i id k cd pv iv bs :
+  nth_error md.(ind_bodies) i = Some id -> nth_error id.(ind_ctors) k = Some cd ->
+  ctor_fits g w md id pv iv k bs ->
+  let E := tenv g w (ctel cd) (penv g w md pv) bs in
+  forall P, rec_ih g kn u v w P cd E -> nest_ih direct_fields i k P E.
+Proof.
+  intros hi hk fit E P ih q no h.
+  unfold direct_fields in h. rw hi hk in h.
+  destruct (nth_error cd.(cstr_args) q) as [d|] eqn:hd; [|discriminate].
+  unfold direct_field in h. destruct (decl_body d) eqn:hb; [discriminate|].
+  destruct (decl_type d) eqn:ht; try discriminate.
+  match type of ht with _ = tInd ?i ?ui ?a => rename i into ind, ui into ui0, a into args end.
+  destruct (eqb_spec ind.(inductive_mind) kn) as [key|]; [|discriminate].
+  injection h as <-.
+  have dec : FixShape.decompose_prods d.(decl_type) sProp = ([], tInd ind ui0 args, sProp).
+  { rw ht. reflexivity. }
+  have ui0' := gm_recarg _ _ _ model (mkInd kn i) md id k cd q d [] ind ui0 args sProp
+    (conj decl hi) hk hd hb dec key.
+  unfold ctor_fits in fit. rw hk in fit. destruct fit as [_ [sat _]].
+  have lt := nth_error_Some_length hd.
+  have atq : nth_error (ctel cd) (#|cd.(cstr_args)| - S q) = Some d.
+  { unfold ctel. rw -nth_error_rev; assumption. }
+  have mem := tsat_nth _ _ _ _ _ _ _ sat atq hb.
+  have len : #|ctel cd| = #|cd.(cstr_args)| by (unfold ctel; now rw List.length_rev).
+  rw len ht ui0' in mem.
+  replace (#|cd.(cstr_args)| - S (#|cd.(cstr_args)| - S q)) with q in mem by lia.
+  replace (#|cd.(cstr_args)| - (#|cd.(cstr_args)| - S q)) with (S q) in mem by lia.
+  have direct := ih q d [] ind ui0 args sProp hd hb dec key ∅ empty_in_oneS
+    (transpS (fun X => _ ∈ X) (g_ind_abstract g (gm_ok _ _ _ model) md u v ind _ hu) mem).
+  intros p hp j a eq.
+  destruct (AC.fcode_inj _ _ _ _ (trans (sym (AC.pfst_pair _ _)) eq)) as [ej ea].
+  exact (transpS (P j a) (sym (AC.psnd_pair _ _))
+    (transp2S (fun i a => P i a (E q)) ej ea direct)).
+Qed.
+
+Theorem direct_induction φ (sat : Sp Σ φ v) P :
+  rec_step_nested g kn md u v direct_fields P ->
+  forall j a x, x ∈ g.(g_ind) (mkInd kn j) u v a -> P j a x.
+Proof.
+  intros step j a x hx.
+  assert (rs : rec_step g kn md u v P).
+  { intros i id k cd pv iv bs hi hk np pars fit ih.
+    exact (step i id k cd pv iv bs hi hk np pars fit
+      (mkAndS ih (direct_ih i id k cd pv iv bs hi hk fit P ih))). }
+  destruct (gm_rec _ _ _ model kn md u v P decl φ sat hu rs j a x hx) as [h]. exact h.
+Qed.
+End DirectFields.
+
+(** Scope information for the major argument and the direct fields in
+    scope. The flag distinguishes a strict subterm from the original root. *)
+Definition marks := nat -> option (nat * list term * bool).
+Definition marks_ok (r : marks) (l : labels) :=
+  forall q i ts b, r q = Some (i,ts,b) -> l i ts (tRel q) b.
+
+Section Replay.
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
+  (mf : mfixpoint) (ds : template_staged_declarations) (defs : B.mfixpoint Ast.term)
+  (kn : kername) (md : mutual_inductive_body) (u : Instance.t)
+  (m target : nat -> nat) (indices : nat -> list term) (data : bool).
+
+Definition new_marks (cd : constructor_body) (p : predicate term) (r : marks) : marks :=
+  fun q => match nth_error cd.(cstr_args) q with
+  | Some d =>
+    match d.(decl_body), d.(decl_type) with
+    | None, tInd ind _ ts =>
+      if (ind.(inductive_mind) == kn) &&
+         forallb (wfm (declared_name Σ.1) (#|cd.(cstr_args)| - S q + #|md.(ind_params)|)) ts
+      then Some (ind.(inductive_ind),field_terms md u p q (#|cd.(cstr_args)| - S q) ts,true)
+      else None
+    | _, _ => None end
+  | None => match r (q - #|cd.(cstr_args)|) with
+    | Some (i,ts,b) => Some (i, map (lift0 #|cd.(cstr_args)|) ts,b)
+    | None => None end
+  end.
+
+Lemma new_marks_ok g v j id k cd p r l :
+  nth_error md.(ind_bodies) j = Some id -> nth_error id.(ind_ctors) k = Some cd ->
+  marks_ok r l ->
+  marks_ok (new_marks cd p r)
+    (under #|cd.(cstr_args)| (slots g md u v 0 (direct_fields g kn md u v)
+      (declared_name Σ.1) j k cd p) l).
+Proof.
+  intros hj hk prev q i ts b. unfold new_marks.
+  destruct (nth_error cd.(cstr_args) q) as [d|] eqn:hd.
+  - destruct (decl_body d) eqn:hb; [discriminate|].
+    destruct (decl_type d) eqn:ht; try discriminate.
+    match type of ht with _ = tInd ?idx ?ui ?a => rename idx into ind, a into args end.
+    destruct (_ && _) eqn:both; [|discriminate].
+    injection 1 as <- <- <-. left. split; [reflexivity|].
+    apply andb_true_iff in both as [key scope].
+    exists q, args. split; [exact (nth_error_Some_length hd)|].
+    split; [reflexivity|]. split; [reflexivity|]. split.
+    + exact (proj2 (forallb_Forall _ _) scope).
+    + unfold direct_fields. rw hj hk hd. unfold direct_field. rw hb ht key. reflexivity.
+  - destruct (r _) as [[[a fields] strict]|] eqn:old; [|discriminate].
+    injection 1 as <- <- <-. right. apply nth_error_None in hd.
+    exists fields, (tRel (q - #|cd.(cstr_args)|)). split; [exact (prev _ _ _ _ old)|].
+    split; [reflexivity|]. cbn. f_equal. lia.
+Qed.
+
+Definition entryb mode Δ t A :=
+  existsb (fun ob =>
+    (Sort.is_propositional ob.(ob_sort) == negb mode) &&
+    (ob.(ob_ctx) == Δ) && (ob.(ob_term) == t) && (ob.(ob_type) == A))
+    (guard_obligations Σ mf).
+
+Lemma entryb_sound mode Δ t A : entryb mode Δ t A = true -> entry Σ mf mode Δ t A.
+Proof.
+  unfold entryb. intros h. apply existsb_exists in h as [[Δ' t' A' s] [hin h]].
+  apply In_nth_error in hin as [i hi].
+  repeat rw andb_true_iff in h. destruct h as [[[hs hΔ] ht] ha].
+  apply eqb_eq in hΔ, ht, ha. cbn in hΔ, ht, ha. subst Δ' t' A'.
+  exists i,s. split; [exact (eqb_eq _ _ hs)|exact hi].
+Qed.
+
+Definition variableb (Δ : context) t A :=
+  match t with
+  | tRel i => match nth_error Δ i with
+    | Some d => match d.(decl_body) with
+      | None => lift0 (S i) d.(decl_type) == A
+      | Some _ => false end
+    | None => false end
+  | _ => false end.
+
+Definition argumentb Δ t A := variableb Δ t A || entryb true Δ t A.
+
+Lemma argumentb_sound Δ t A : argumentb Δ t A = true -> argument Σ mf Δ t A.
+Proof.
+  unfold argumentb. intros h. apply orb_true_iff in h as [h|h].
+  - destruct t; try discriminate. unfold variableb in h.
+    destruct (nth_error Δ n) as [d|] eqn:hd; [|discriminate].
+    destruct (decl_body d) eqn:hb; [discriminate|].
+    apply eqb_eq in h. subst A. exact (arg_var Σ mf Δ n d hd hb).
+  - exact (arg_checked Σ mf Δ t A (entryb_sound _ _ _ _ h)).
+Qed.
+
+Fixpoint spineb Δ (args : list term) (tel : context) :=
+  match args,tel with
+  | [], [] => true
+  | a :: args', d :: tel' =>
+    match d.(decl_body) with
+    | None => argumentb Δ a d.(decl_type) && spineb Δ args' (subst_telescope [a] 0 tel')
+    | Some _ => false end
+  | _, _ => false end.
+
+Lemma spineb_sound Δ args tel : spineb Δ args tel = true ->
+  ctx_inst (argument Σ mf) Δ args tel.
+Proof.
+  induction args as [|a args ih] in tel |- *; destruct tel as [|[na body A s] tel]; try discriminate.
+  - intros _. constructor.
+  - destruct body; [discriminate|]. cbn. intro h. apply andb_true_iff in h as [arg rest].
+    constructor; [exact (argumentb_sound _ _ _ arg)|exact (ih _ rest)].
+Qed.
+
+(** Removing recursive binders here is a guess. Each consumer checks
+    that inserting them again reconstructs the original PCUIC term. *)
+Definition drop_rec h := subst (repeat (tRel 0) #|mf|) h.
+Definition drop_args h (args : list app_annot) :=
+  map (fun a => mk_app_annot a.(aa_name) a.(aa_sdom) a.(aa_scod)
+    (drop_rec h a.(aa_dom)) (drop_rec (S h) a.(aa_cod)) (drop_rec h a.(aa_arg))) args.
+
+Definition labelb (r : marks) i ts x strict :=
+  match x with
+  | tRel q => match r q with
+    | Some (j,us,b) => (j == i) && (us == ts) && (b == strict)
+    | _ => false end
+  | _ => false end.
+
+Lemma labelb_sound r l i ts x strict :
+  marks_ok r l -> labelb r i ts x strict = true -> l i ts x strict.
+Proof.
+  intros ok. destruct x; try discriminate. unfold labelb.
+  destruct (r n) as [[[j us] b]|] eqn:h; [|discriminate].
+  intro yes. repeat rw andb_true_iff in yes. destruct yes as [[hi ht] hb].
+  apply eqb_eq in hi, ht, hb. subst i ts strict. exact (ok _ _ _ _ h).
+Qed.
+
+Definition verify_call (r : marks) (ctx : list guard_slot) (Δ : context)
+    (idx k : nat) args t A :=
+  match nth_error defs k, FixShape.strip_prods (m k) (fdty mf k) with
+  | Some _, Some (tel,U) =>
+    (idx == reference ctx defs k) && (k <? #|mf|) && (#|args| == m k) &&
+    (if data then forallb (fun a => negb (Sort.is_propositional a.(aa_scod))) args else true) &&
+    spineb Δ (map aa_arg args) (List.rev (lift_context #|Δ| 0 tel)) &&
+    labelb r (target k) (map (specialize_call #|Δ| args) (indices k))
+      (specialize_call #|Δ| args (tRel 0)) true &&
+    (mkApps (tRel idx) (insert_args mf #|ctx| args) == t) &&
+    (specialize_call #|Δ| args U == A)
+  | _, _ => false end.
+
+Local Abbreviation validates g v :=
+  (checked Σ g mf v ds defs kn md u 0 (direct_fields g kn md u v)
+    (declared_name Σ.1) m target indices data).
+
+Lemma verify_call_sound g v r l ctx Δ idx k args t A actuals :
+  marks_ok r l -> verify_call r ctx Δ idx k args t A = true ->
+  validates g v l ctx Δ (Ast.tApp (Ast.tRel idx) actuals) t A.
+Proof.
+  intros ok. unfold verify_call.
+  destruct (nth_error defs k) as [d|] eqn:hd; [|discriminate].
+  destruct (FixShape.strip_prods _ _) as [[tel U]|] eqn:ht; [|discriminate].
+  intro h. repeat rw andb_true_iff in h.
+  destruct h as [[[[[[[ref bound] ar] rel] spine] lab] et] ea].
+  apply eqb_eq in ref, ar, et, ea. subst t A idx.
+  refine (check_call _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ k d args tel U hd
+    (proj1 (Nat.ltb_lt _ _) bound) ht ar _ (spineb_sound _ _ _ spine)
+    (labelb_sound _ _ _ _ _ _ ok lab)).
+  intro e. rw e in rel. clear -rel.
+  induction args; [constructor|]. cbn in rel. apply andb_true_iff in rel as [ha tl].
+  constructor; [exact (proj1 (negb_true_iff _) ha)|exact (IHargs tl)].
+Qed.
+
+Definition atom (r : marks) (ctx : list guard_slot) Δ (src : Ast.term) (t A : term) :=
+  let b := drop_rec #|ctx| t in
+  ((lift #|mf| #|ctx| b == t) && (entryb data Δ b A || (data && variableb Δ b A))) ||
+  match src with
+  | Ast.tApp (Ast.tRel idx) _ =>
+    verify_call r ctx Δ idx (#|defs| - S (idx - #|ctx|))
+      (drop_args #|ctx| (snd (decompose_app t))) t A
+  | _ => false end.
+
+Lemma atom_sound g v r l ctx Δ src t A :
+  marks_ok r l -> atom r ctx Δ src t A = true -> validates g v l ctx Δ src t A.
+Proof.
+  intros ok. unfold atom. set (b := drop_rec _ _). intro h. apply orb_true_iff in h as [h|h].
+  - apply andb_true_iff in h as [et alt]. apply eqb_eq in et. rw -et.
+    apply orb_true_iff in alt as [h|h].
+    + apply check_leaf. exact (entryb_sound _ _ _ _ h).
+    + apply andb_true_iff in h as [e h]. apply check_var; [exact e|].
+      apply argumentb_sound. unfold argumentb. now rw h.
+  - destruct src; try discriminate.
+    match goal with |- context [Ast.tApp ?f _] => destruct f; try discriminate end.
+    eapply verify_call_sound; eassumption.
+Qed.
+
+Definition every {X : Type} (xs : list X) (f : nat -> X -> bool) :=
+  forallb (fun k => match nth_error xs k with Some x => f k x | None => false end)
+    (seq 0 #|xs|).
+
+Lemma every_nth {X} (xs : list X) f k x :
+  every xs f = true -> nth_error xs k = Some x -> f k x = true.
+Proof.
+  intros all hx. unfold every in all.
+  have hi : In k (seq 0 #|xs|).
+  { apply in_seq. split; [lia|exact (nth_error_Some_length hx)]. }
+  have h := proj1 (List.forallb_forall _ _) all k hi. now rw hx in h.
+Qed.
+
+Definition source_arm (bs : list (Ast.branch Ast.term)) k :=
+  nth k bs {| Ast.bcontext := []; Ast.bbody := Ast.tRel 0 |}.
+Definition target_arm (bs : list (branch term)) k := nth k bs (mk_branch [] (tRel 0)).
+Definition visitor := marks -> list guard_slot -> context -> Ast.term -> term -> term -> bool.
+
+Definition arms (next : visitor) r ctx Δ ci0 src bs0 j (p : predicate term) bs A
+    (k : nat) (cd : constructor_body) :=
+  let b0 := source_arm bs0 k in
+  let b := target_arm bs k in
+  let fresh := branch_slots ds ci0.(BasicAst.ci_ind) k b0 (observe ds ctx src) in
+  let ext := case_branch_context (mkInd kn j) md p (map decl_name b.(bcontext)) cd in
+  let n := #|cd.(cstr_args)| in
+  (k <? #|bs0|) && (k <? #|bs|) && (#|fresh| == n) && (#|b.(bcontext)| == n) &&
+  (#|ext| == n) && tclosed (declared_name Σ.1) #|md.(ind_params)| (ctel cd) &&
+  next (new_marks cd p r) (fresh ++ ctx) (ext ++ Δ) b0.(Ast.bbody) b.(bbody) (lift0 n A).
+
+Definition visit_case (next : visitor) (r : marks) ctx Δ ci0 src bs0 ci (p : predicate term)
+    q bs t A :=
+  match r q with
+  | Some (j,a,_) =>
+    match nth_error md.(ind_bodies) j,
+      make_context_subst (List.rev (subst_instance u md.(ind_params))) p.(pparams) [] with
+    | Some idecl, Some _ =>
+      (ci.(ci_ind) == mkInd kn j) && (p.(puinst) == u) &&
+      (p.(pparams) == firstn md.(ind_npars) a) &&
+      (if data then negb (Sort.is_propositional p.(psort)) else true) &&
+      negb (Sort.is_propositional idecl.(ind_sort)) &&
+      (tCase ci (map_predicate_k id (lift #|mf|) #|ctx| p) (lift #|mf| #|ctx| (tRel q)) bs == t) &&
+      every idecl.(ind_ctors) (arms next r ctx Δ ci0 src bs0 j p bs A)
+    | _,_ => false end
+  | None => false end.
+
+Definition visitor_sound g v (next : visitor) :=
+  forall r l ctx Δ src t A, marks_ok r l -> next r ctx Δ src t A = true ->
+    validates g v l ctx Δ src t A.
+
+Lemma visit_case_sound g v next r l ctx Δ ci0 p0 src bs0 ci p q bs t A :
+  visitor_sound g v next -> marks_ok r l ->
+  visit_case next r ctx Δ ci0 src bs0 ci p q bs t A = true ->
+  validates g v l ctx Δ (Ast.tCase ci0 p0 src bs0) t A.
+Proof.
+  intros ih ok. unfold visit_case.
+  destruct (r q) as [[[j a] b]|] eqn:hq; [|discriminate].
+  destruct (nth_error md.(ind_bodies) j) as [idecl|] eqn:hj; [|discriminate].
+  destruct (make_context_subst _ _ _) as [cs|] eqn:hc; [|discriminate].
+  intro h. repeat rw andb_true_iff in h.
+  destruct h as [[[[[[hi hu] hp] hd] hs] ht] all].
+  apply eqb_eq in hi, hu, hp, ht. subst t.
+  apply make_context_subst_spec in hc. rw List.rev_involutive in hc.
+  refine (check_case Σ g mf v ds defs kn md u 0 _ _ m target indices data l ctx Δ ci0 p0 src bs0
+    j a (tRel q) b ci p bs cs (source_arm bs0) (target_arm bs) A
+    (ok _ _ _ _ hq) hi hu hp hc _ _ _).
+  - intro e. rw e in hd. exact (proj1 (negb_true_iff _) hd).
+  - intros id k cd he hk. rw hj in he. injection he as <-.
+    have h := every_nth _ _ _ _ all hk. unfold arms in h. cbn zeta in h.
+    repeat rw andb_true_iff in h.
+    destruct h as [[[[[[h0 h1] hf] hb] hlen] cl] _].
+    split; [exact (proj1 (negb_true_iff _) hs)|].
+    split; [apply nth_error_nth'; exact (proj1 (Nat.ltb_lt _ _) h0)|].
+    split; [apply nth_error_nth'; exact (proj1 (Nat.ltb_lt _ _) h1)|].
+    exact (conj (eqb_eq _ _ hf) (conj (eqb_eq _ _ hb) (conj (eqb_eq _ _ hlen) cl))).
+  - intros id k cd he hk. rw hj in he. injection he as <-.
+    have h := every_nth _ _ _ _ all hk. unfold arms in h. cbn zeta in h.
+    apply andb_true_iff in h as [_ h].
+    exact (ih _ _ _ _ _ _ _ (new_marks_ok _ _ _ _ _ _ _ _ _ hj hk ok) h).
+Qed.
+
+(** Abstract the last actual of a method application. The resulting
+    function must be typable outside the recursive block, and plugging
+    the recursively checked argument back in must recover the target. *)
+Definition method_body h na sA sB A B f :=
+  tApp na sA sB (lift0 1 (drop_rec h A)) (lift 1 1 (drop_rec (S h) B))
+    (lift0 1 (drop_rec h f)) (tRel 0).
+
+Definition visit_method (next : visitor) r ctx Δ (src : Ast.term) (t T : term) :=
+  match src,t with
+  | Ast.tApp (Ast.tRel _) args, tApp na sA sB A B f a =>
+    match nth_error args (#|args| - 1) with
+    | Some arg =>
+      let b := method_body #|ctx| na sA sB A B f in
+      let U := drop_rec #|ctx| A in
+      (((lift #|mf| (S #|ctx|) b) {0 := a}) == t) &&
+      entryb data (vass na sA U :: Δ) b (lift0 1 T) &&
+      next r ctx Δ arg a U
+    | None => false end
+  | _,_ => false end.
+
+Lemma visit_method_sound g v next :
+  visitor_sound g v next -> visitor_sound g v (visit_method next).
+Proof.
+  intros ih r l ctx Δ src t T ok.
+  destruct src; try discriminate.
+  match goal with |- context [Ast.tApp ?f _] => destruct f; try discriminate end.
+  destruct t; try discriminate. unfold visit_method.
+  match goal with |- context [nth_error ?args ?i] =>
+    destruct (nth_error args i) as [arg|] eqn:idx; [|discriminate] end.
+  intro h. apply andb_true_iff in h as [h sub].
+  apply andb_true_iff in h as [eq ent]. apply eqb_eq in eq. rw -eq.
+  eapply check_method; [exact idx| |exact (entryb_sound _ _ _ _ ent)].
+  exact (ih _ _ _ _ _ _ _ ok sub).
+Qed.
+
+Definition basic_step (next : visitor) : visitor :=
+  fun r ctx Δ src t A => atom r ctx Δ src t A || visit_method next r ctx Δ src t A.
+
+Lemma basic_step_sound g v next :
+  visitor_sound g v next -> visitor_sound g v (basic_step next).
+Proof.
+  intros ih r l ctx Δ src t A ok h. apply orb_true_iff in h as [a|meth].
+  - exact (atom_sound _ _ _ _ _ _ _ _ _ ok a).
+  - exact (visit_method_sound _ _ _ ih _ _ _ _ _ _ _ ok meth).
+Qed.
+
+Fixpoint replay (fuel : nat) : visitor :=
+  match fuel with
+  | 0 => atom
+  | S n => fun r ctx Δ src t A =>
+    match src,t with
+    | Ast.tCase ci0 _ x bs0, tCase ci p (tRel q) bs =>
+      visit_case (replay n) r ctx Δ ci0 x bs0 ci
+        (map_predicate_k id drop_rec #|ctx| p) q bs t A
+    | _, _ => basic_step (replay n) r ctx Δ src t A end
+  end.
+
+Lemma replay_sound g v fuel : visitor_sound g v (replay fuel).
+Proof.
+  induction fuel as [|n ih]; [exact (atom_sound g v)|].
+  intros r l ctx Δ src t A ok.
+  destruct src; try exact (basic_step_sound g v _ ih _ _ _ _ _ _ _ ok).
+  destruct t; try exact (basic_step_sound g v _ ih _ _ _ _ _ _ _ ok).
+  match goal with |- context [tCase _ _ ?c _] => destruct c end;
+    try exact (basic_step_sound g v _ ih _ _ _ _ _ _ _ ok).
+  apply (visit_case_sound _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih ok).
+Qed.
+
+Definition root_marks k : marks :=
+  fun i => match i with 0 => Some (target k,indices k,false) | _ => None end.
+
+Definition peeled_body k :=
+  match FixShape.strip_lambdas (m k) (fdbody mf k) with
+  | Some t => t | None => tRel 0 end.
+
+Definition signatureb k (Δ : context) :=
+  match Δ with
+  | d :: _ =>
+    match d.(decl_body), d.(decl_type) with
+    | None, tInd ind ui ts =>
+      (ind == mkInd kn (target k)) && (ui == u) && (map (lift0 1) ts == indices k)
+    | _, _ => false end
+  | [] => false end.
+
+Lemma signatureb_sound k Δ U :
+  FixShape.strip_prods (m k) (fdty mf k) = Some (Δ,U) ->
+  signatureb k Δ = true -> signature mf kn u m target indices k.
+Proof.
+  intros ht. destruct Δ as [|[na body ty s] Δ]; [discriminate|].
+  destruct body; [discriminate|]. destruct ty; try discriminate.
+  unfold signatureb. cbn [decl_type decl_body].
+  intro h. repeat rw andb_true_iff in h. destruct h as [[hi hu] hx].
+  apply eqb_eq in hi, hu, hx. rw hi hu in ht.
+  do 5 eexists. split; [exact ht|exact (eq_sym hx)].
+Qed.
+
+Definition memberb fuel k (d : B.def Ast.term) :=
+  match peel (S d.(B.rarg)) d.(B.dbody),
+        FixShape.strip_prods (m k) (fdty mf k),
+        FixShape.strip_lambdas (m k) (fdbody mf k) with
+  | Some src, Some (Δ,U), Some t =>
+    (m k == S d.(B.rarg)) && signatureb k Δ &&
+    (if data then FixShape.relprods (m k) (fdty mf k) else FixShape.proprods (m k) (fdty mf k)) &&
+    replay fuel (root_marks k) (inputs d) Δ src t U
+  | _,_,_ => false end.
+
+Definition blockb fuel := (#|defs| == #|mf|) && every defs (memberb fuel).
+
+Lemma blockb_checked g v fuel :
+  blockb fuel = true ->
+  checked_block Σ g mf v ds defs kn md u 0 (direct_fields g kn md u v)
+    (declared_name Σ.1) m target indices data peeled_body.
+Proof.
+  intros h k d src Δ U hd hs ht.
+  have test := every_nth _ _ _ _ (proj2 (proj1 (andb_true_iff _ _) h)) hd.
+  unfold memberb in test. rw hs ht in test.
+  unfold peeled_body. destruct (FixShape.strip_lambdas _ _) as [t|]; [|discriminate].
+  apply andb_true_iff in test as [_ ok].
+  refine (replay_sound g v fuel _ _ _ _ _ _ _ _ ok).
+  intros [|q] i a b eq; [|discriminate]. injection eq as <- <- <-. repeat split.
+Qed.
+
+Lemma blockb_facts fuel :
+  blockb fuel = true ->
+  #|defs| = #|mf| /\
+  (forall k d, nth_error defs k = Some d -> m k = S d.(B.rarg)) /\
+  (forall k, k < #|mf| -> signature mf kn u m target indices k) /\
+  (forall k, k < #|mf| -> FixShape.strip_lambdas (m k) (fdbody mf k) = Some (peeled_body k)) /\
+  (forall k, k < #|mf| -> if data then FixShape.relprods (m k) (fdty mf k)
+                           else FixShape.proprods (m k) (fdty mf k)).
+Proof.
+  intros h. apply andb_true_iff in h as [len all]. apply eqb_eq in len.
+  have facts : forall k d, nth_error defs k = Some d ->
+    m k = S d.(B.rarg) /\ signature mf kn u m target indices k /\
+    FixShape.strip_lambdas (m k) (fdbody mf k) = Some (peeled_body k) /\
+    (if data then FixShape.relprods (m k) (fdty mf k) else FixShape.proprods (m k) (fdty mf k)).
+  { intros k d hd. have ok := every_nth _ _ _ _ all hd. unfold memberb in ok.
+    destruct (peel _ _); [|discriminate].
+    destruct (FixShape.strip_prods _ _) as [[Δ U]|] eqn:ht; [|discriminate].
+    unfold peeled_body. destruct (FixShape.strip_lambdas _ _); [|discriminate].
+    repeat rw andb_true_iff in ok. destruct ok as [[[ar sig] rel] _].
+    exact (conj (eqb_eq _ _ ar) (conj (signatureb_sound _ _ _ ht sig) (conj eq_refl rel))). }
+  split; [exact len|]. split; [intros k d hd; exact (proj1 (facts _ _ hd))|].
+  split; [|split]; intros k bound; rw -len in bound;
+    destruct (nth_error defs k) as [d|] eqn:hd;
+    try (apply nth_error_None in hd; lia);
+    destruct (facts _ _ hd) as [_ [sig [body rel]]]; assumption.
+Qed.
+
+
+(** From the Lean decision and a successful replay to a unique solution.
+    Every entry read during replay belongs to this very [mf]'s typed
+    obligations. No semantic branch, field or induction premises remain. *)
+Theorem replay_solution
+    (Sp : global_env -> universes_decl -> valuation -> Prop)
+    (hS : forall v, satisfies v (global_ext_constraints Σ) -> Sp Σ.1 Σ.2 v)
+    g (model : genv_model Sp Σ.1 g) Γ (hp : fix_prems Σ g Γ mf)
+    (declared : declared_minductive Σ.1 kn md)
+    i id (member : nth_error md.(ind_bodies) i = Some id)
+    (size : #|u| = #|abstract_instance md.(ind_universes)|)
+    univs decl retro ctx originals fuel :
+  defs = LeanGuard.block originals ->
+  @template_recursive_guard lean_template_guard univs decl retro ds false ctx originals = true ->
+  template_structural_fix_guard ds defs = false ->
+  blockb fuel = true ->
+  Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
+Proof.
+  intros view ok nonstruct replayed.
+  destruct (blockb_facts fuel replayed) as [len [arity [sigs [body prods]]]].
+  have cl := gm_closed _ _ _ model (mkInd kn i) md id (conj declared member).
+  refine (nested_fix_ok _ _ _ _ hp _). intros v γ hv hγ.
+  refine (lean_dependent_block Σ g (gm_ok _ _ _ model) Γ mf hp v γ hv hγ ds defs kn md u
+    0 (direct_fields g kn md u v) (declared_name Σ.1) (ic_params _ _ _ cl)
+    _ m target indices data sigs len arity univs decl retro ctx originals peeled_body
+    view ok nonstruct (blockb_checked g v fuel replayed) body prods _).
+  - intros j idecl k hj pv iv x.
+    destruct (gm_branch _ _ _ model (mkInd kn j) k md idecl u v pv iv x (conj declared hj)) as [h].
+    exact h.
+  - exact (direct_induction g kn md u v Sp Σ.1 model declared size Σ.2 (hS v hv)).
+Qed.
+
+End Replay.
+
+(** Infer the signature and the additional typing obligations from PCUIC.
+    A hint supplies only the staged source and a traversal bound. The
+    soundness argument works for arbitrary hints, including mismatched
+    ones, since replay independently checks the PCUIC body. *)
+Record source_hint := {
+  hint_decls : template_staged_declarations;
+  hint_defs : B.mfixpoint Ast.term;
+  hint_depth : nat
+}.
+
+Definition nargs (mf : mfixpoint) k :=
+  match nth_error mf k with Some d => S d.(rarg) | _ => 0 end.
+
+Definition major_type mf k :=
+  match FixShape.strip_prods (nargs mf k) (fdty mf k) with
+  | Some (d :: _,_) => d.(decl_type)
+  | _ => tRel 0 end.
+
+Definition replay_member mf k :=
+  match major_type mf k with tInd ind _ _ => ind.(inductive_ind) | _ => 0 end.
+Definition replay_indices mf k :=
+  match major_type mf k with tInd _ _ args => map (lift0 1) args | _ => [] end.
+
+(** Only non-variable arguments need a separate typing judgment.
+    Replay verifies the whole dependent spine, even for variables. *)
+Fixpoint actual_obs Δ (args : list term) (tel : context) :=
+  match args,tel with
+  | a :: rest,d :: tail =>
+    let obs := actual_obs Δ rest (subst_telescope [a] 0 tail) in
+    if variableb Δ a d.(decl_type) then obs
+    else mk_fix_obligation Δ a d.(decl_type) d.(decl_sort) :: obs
+  | _,_ => [] end.
+
+Definition replay_leaf_obs mf Δ t A s :=
+  let b := drop_rec mf #|Δ| t in
+  if variableb Δ b A && negb (Sort.is_propositional s) then []
+  else match decompose_app t with
+  | (tRel q,args) =>
+    if (#|Δ| <=? q) && (q <? #|Δ| + #|mf|) then
+      let k := #|mf| - S (q - #|Δ|) in
+      match FixShape.strip_prods (nargs mf k) (fdty mf k) with
+      | Some (tel,_) =>
+        actual_obs Δ (map aa_arg (drop_args mf #|Δ| args)) (List.rev (lift_context #|Δ| 0 tel))
+      | _ => [] end
+    else [mk_fix_obligation Δ b A s]
+  | _ => [mk_fix_obligation Δ b A s] end.
+
+Fixpoint replay_branch_obs (mf : mfixpoint) (md : mutual_inductive_body)
+    (fuel : nat) (Δ : context) t A s : list fix_obligation :=
+  match fuel,t with
+  | S n,tCase ci p (tRel _) bs =>
+    match nth_error md.(ind_bodies) ci.(ci_ind).(inductive_ind) with
+    | Some id =>
+      List.concat (map (fun '(cd,b) =>
+        let ext := case_branch_context ci.(ci_ind) md p (map decl_name b.(bcontext)) cd in
+        replay_branch_obs mf md n (ext ++ Δ) b.(bbody) (lift0 #|ext| A) s)
+        (List.combine id.(ind_ctors) bs))
+    | None => [] end
+  | S n,tApp na sA sB U B f a =>
+    match fst (decompose_app t) with
+    | tRel j =>
+      if (#|Δ| + #|mf| <=? j) then
+        let V := drop_rec mf #|Δ| U in
+        let b := method_body mf #|Δ| na sA sB U B f in
+        mk_fix_obligation (vass na sA V :: Δ) b (lift0 1 A) s ::
+          replay_branch_obs mf md n Δ a V sA
+      else replay_leaf_obs mf Δ t A s
+    | _ => replay_leaf_obs mf Δ t A s end
+  | _,_ => replay_leaf_obs mf Δ t A s end.
+
+Definition member_obs mf md fuel (d : def sort term) :=
+  let n := S d.(rarg) in
+  match FixShape.strip_prods_s n d.(dtype) d.(dsort), FixShape.strip_lambdas n d.(dbody) with
+  | Some (Δ,A,s),Some t => replay_branch_obs mf md fuel Δ t A s
+  | _,_ => [] end.
+
+Definition emitted mf md fuel := List.concat (map (member_obs mf md fuel) mf).
+
+Definition replay_data (Σ : global_env_ext) mf :=
+  match major_type mf 0 with
+  | tInd ind u _ =>
+    match lookup_env Σ.1 ind.(inductive_mind) with
+    | Some (InductiveDecl md) => Some (ind.(inductive_mind),md,u)
+    | _ => None end
+  | _ => None end.
+
+Definition hints := global_env_ext -> mfixpoint -> option source_hint.
+Definition replay_obligations (find : hints) Σ mf :=
+  match find Σ mf, replay_data Σ mf with
+  | Some h, Some (_,md,_) => emitted mf md h.(hint_depth)
+  | _,_ => FixShape.fix_obligation_list Σ.1 mf end.
+
+Definition replay_check {gc : GuardChecker} (Σ : global_env_ext) Γ mf h kn md u :=
+  let ds := h.(hint_decls) in
+  let defs := LeanGuard.block h.(hint_defs) in
+  @template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    ds false (trans_local Γ) h.(hint_defs) &&
+  negb (template_structural_fix_guard ds defs) &&
+  (0 <? #|md.(ind_bodies)|) && (#|u| == #|abstract_instance md.(ind_universes)|) &&
+  blockb Σ mf ds defs kn md u (nargs mf) (replay_member mf) (replay_indices mf)
+    (FixShape.relprods (nargs mf 0) (fdty mf 0)) h.(hint_depth).
+
+(** [blockb] reads only the obligation projection. *)
+Definition with_obs (obs : global_env_ext -> mfixpoint -> list fix_obligation) : GuardChecker :=
+  {| guard := fun _ _ _ _ => False; guard_obligations := obs |}.
+
+Definition replay_guardb (find : hints) (Σ : global_env_ext) Γ mf :=
+  match find Σ mf, replay_data Σ mf with
+  | Some h, Some (kn,md,u) => @replay_check (with_obs (replay_obligations find)) Σ Γ mf h kn md u
+  | _,_ => GuardDef.structural_guard Fix Σ.1 mf end.
+
+Definition replay_guard (find : hints) : GuardChecker :=
+  {| guard := fun b Σ Γ mf =>
+       match b with Fix => replay_guardb find Σ Γ mf = true | CoFix => False end;
+     guard_obligations := replay_obligations find |}.
+
+
+Lemma replay_data_declared Σ mf kn md u :
+  replay_data Σ mf = Some (kn,md,u) -> declared_minductive Σ.1 kn md.
+Proof.
+  unfold replay_data. destruct (major_type mf 0); try discriminate.
+  match goal with |- context [lookup_env ?e ?k] =>
+    destruct (lookup_env e k) as [[|decl]|] eqn:look; try discriminate end.
+  intros h. injection h as <- <- <-. exact (lookup_global_Some_if_In _ _ _ look).
+Qed.
+
+(** On completed declarations, recover the source directly by the erasure
+    used in [TemplateGuardCoincide]. Structural blocks keep their ordinary
+    guard and obligations. The bound controls how far to split cases. *)
+Definition erased_hint ds fuel mf : source_hint :=
+  {| hint_decls := ds; hint_defs := map template_erased_definition mf; hint_depth := fuel |}.
+
+Definition from_erasure (fuel : nat) : hints := fun Σ mf =>
+  match trans_global_decls Σ.1.(declarations) with
+  | Some raw =>
+    let ds := stage_completed raw in
+    let h := erased_hint ds fuel mf in
+    if template_structural_fix_guard ds (LeanGuard.block h.(hint_defs))
+    then None else Some h
+  | None => None end.
+
+Lemma erased_replay_accepts_source fuel Σ Γ mf raw kn md u :
+  trans_global_decls Σ.1.(declarations) = Some raw ->
+  let ds := stage_completed raw in
+  let defs := map template_erased_definition mf in
+  template_structural_fix_guard ds (LeanGuard.block defs) = false ->
+  replay_data Σ mf = Some (kn,md,u) ->
+  @fix_guard (replay_guard (from_erasure fuel)) Σ Γ mf ->
+  @template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    ds false (trans_local Γ) defs = true.
+Proof.
+  intros translated ds defs path report.
+  intro h. change (replay_guardb (from_erasure fuel) Σ Γ mf = true) in h.
+  unfold replay_guardb in h. rw report in h. unfold from_erasure at 1 in h. rw translated in h.
+  change (template_structural_fix_guard ds
+    (LeanGuard.block (erased_hint ds fuel mf).(hint_defs)) = false) in path.
+  rw path in h. unfold replay_check in h. cbn zeta in h.
+  do 4 (apply andb_true_iff in h as [h _]). exact h.
+Qed.
+
+Section Sound.
+Context {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : @GuardCheckerCorrect cf base}
+  (Σ : global_env) (φ : universes_decl) (Σ0 : global_env)
+  (model : env_model Σ) (wf0 : @wf pc cf base Σ0)
+  (same : Σ0.(universes) = Σ.(universes)) (find : hints).
+
+Theorem replay_solutions :
+  guard_solutions (Σ,φ) (genv_of Σ.(declarations)) (replay_guard find).
+Proof.
+  intros Γ mf hp.
+  have fallback : replay_obligations find (Σ,φ) mf = FixShape.fix_obligation_list Σ mf ->
+    structural_prems (gc:=replay_guard find) (Σ,φ) (genv_of Σ.(declarations)) Γ mf.
+  { intros eq. destruct hp as (ctx & gd & ty & bd & wff & obs).
+    refine (ctx, (gd, (ty, (bd, (wff, _))))).
+    cbn [guard_obligations replay_guard] in obs. rw eq in obs. exact obs. }
+  have gd : replay_guardb find (Σ,φ) Γ mf = true := hp.2.1.
+  unfold replay_guardb in gd.
+  destruct (find (Σ,φ) mf) as [h|] eqn:hint.
+  2: { apply (structural_solution Σ φ Σ0 model wf0 same (replay_guard find) Γ mf).
+       apply fallback. unfold replay_obligations. now rw hint. }
+  destruct (replay_data (Σ,φ) mf) as [[[kn md] u]|] eqn:hd.
+  2: { apply (structural_solution Σ φ Σ0 model wf0 same (replay_guard find) Γ mf).
+       apply fallback. unfold replay_obligations. now rw hint hd. }
+  unfold replay_check in gd. cbn zeta in gd.
+  apply andb_true_iff in gd as [gd checked].
+  apply andb_true_iff in gd as [gd len].
+  apply andb_true_iff in gd as [gd has].
+  apply andb_true_iff in gd as [ok path].
+  apply negb_true_iff in path. apply eqb_eq in len. apply Nat.ltb_lt in has.
+  destruct (nth_error md.(ind_bodies) 0) as [body|] eqn:hb.
+  2: { apply nth_error_None in hb. lia. }
+  exact (@replay_solution cf (replay_guard find) (Σ,φ) mf h.(hint_decls)
+    (LeanGuard.block h.(hint_defs)) kn md u (nargs mf) (replay_member mf) (replay_indices mf)
+    (FixShape.relprods (nargs mf 0) (fdty mf 0)) _ (fun _ _ => I) _ (env_gm _ model)
+    Γ hp (replay_data_declared _ _ _ _ _ hd) 0 body hb len _ _ _ _ _ h.(hint_depth)
+    eq_refl ok path checked).
+Qed.
+
+Theorem replay_sound_in :
+  @sound_par cf (replay_guard find) (Σ,φ) (genv_of Σ.(declarations)) ×
+  (forall Γ t T, @typing cf (replay_guard find) (Σ,φ) Γ t T ->
+    PtyX (Σ,φ) (genv_of Σ.(declarations)) Γ t T).
+Proof.
+  exact (sound_in_guard Σ φ Σ0 model wf0 same (replay_guard find)
+    (fun _ _ impossible => impossible) replay_solutions).
+Qed.
+End Sound.
+End ModelLeanGuardF.
+
+Module ModelLeanGuard (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelGlobal.ModelGlobal Z C.
+Include ModelLeanGuardF Z C.
+End ModelLeanGuard.

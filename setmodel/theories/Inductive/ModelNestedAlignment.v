@@ -7,7 +7,7 @@ From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard TemplateNestedStructuralGuard TemplateLeanGuard TemplateDirectListGuard PCUICFixShape.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedGlobal.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelGlobal ModelNestedGlobal.
 
 (** * Typing the open terms of nested recursors
 
@@ -15,8 +15,8 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelNestedGl
     Reinsert the block only when interpreting the original PCUIC body.
     The two environments can agree on the locals without assigning
     well-typed values to the recursive functions. *)
-Module ModelNestedAlignment (Import Z : IZFU) (Import C : ChoiceOp Z).
-Include ModelNestedGlobal.ModelNestedGlobal Z C.
+Module ModelNestedAlignmentF (Import Z : IZFU) (Import C : ChoiceOp Z) (Import M : GlobalT Z C).
+Include ModelNestedGlobalF Z C M.
 Import L.
 Set Default Goal Selector "!".
 
@@ -865,4 +865,9 @@ Proof.
 Qed.
 
 End Paths.
+End ModelNestedAlignmentF.
+
+Module ModelNestedAlignment (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelGlobal.ModelGlobal Z C.
+Include ModelNestedAlignmentF Z C.
 End ModelNestedAlignment.
