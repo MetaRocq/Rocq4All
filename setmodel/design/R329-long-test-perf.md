@@ -38,3 +38,32 @@ Findings:
 
 Remedy (T2): a cheap pre-test — `pref_okF` is skipped when every field has
 `cflag = true` (then it is `true`); extensionally the same boolean.
+
+## Change (T2, commit dd08e1a44)
+
+`theories/Inductive/ModelContainerFam.v` only: new `cflags`/`prefF` (F side) and
+`cflagsR`/`prefR` (R side); `ctor_okF`/`ctor_okR` use `prefF nq (ctel cdecl)` /
+`prefR rq nq (ctel cdecl)` in place of `pref_okF true …` / `pref_okR rq true …`,
+where `prefR rq k T := if cflagsR rq k T then true else pref_okR rq true k T`.
+`prefR_eq : prefR rq k T = pref_okR rq true k T` (from `pref_okR_cflags`), so the
+booleans are the same; `ctor_prefF` and `body_okF_R` re-proved through it.  No
+other file changed; no statement outside these definitions changed; every
+test fact (incl. `tests/Legacy/GateGapWitnesses.v`) rebuilt unchanged.
+`make -j8` rc 0, `make -j8 tests` rc 0.
+
+## Measurements (T3, `OCAMLRUNPARAM=o=120`)
+
+`make -W tests-long/TypingAcceptanceDefs.v long-test-envmodel`, after dd08e1a44,
+5 runs, first discarded (after the tests rebuild): 129.9 (discarded), 128.7,
+125.0, 125.2, 132.0 s — mean 127.7 s (all rc 0).
+Reference (brief): 954ba9396 126.8 s, eac3943dc 138.4 s.  So +0.7% over the
+pre-run-320 time; -10.7 s (-7.7%) against eac3943dc.
+
+`ModelContainerFam.v` compile time (`rocq compile -q -native-compiler no`,
+interleaved, 3 runs): base eac3943dc 10.19 / 8.58 / 9.71 s (mean 9.50);
+after 8.54 / 8.70 / 10.22 s (mean 9.16) — unchanged within noise.
+
+Not done: the pre-existing eager `ft k t || cfb k t` in `kind_okF` (the
+`ctel_okF` row above, +15 s in the probe) costs as much as `pref_okF` did; it
+predates run 320 and is left as is (a convertible lazy `if` would be the cheap
+fix if more time is wanted).
