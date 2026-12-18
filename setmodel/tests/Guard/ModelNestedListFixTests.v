@@ -331,7 +331,7 @@ Let fold_graph := app (app (app (g.(g_const) recursor [] v) A) B) z.
 Let elim f := app fold_graph (cb f).
 Let total f := forall x, x ∈ A -> app f x ∈ B.
 Let n := lvl v (Sort.sort_of_product Sort.type0 Sort.type0).
-Let arr X Y := setPi n X (fun _ => Y).
+Let arr X Y := InformativeProducts.setPi X (fun _ => Y).
 Let callbacks := arr A (arr lists (arr B B)).
 Definition fold_spec (graph : ZFSet) : SProp :=
   (forall c, c ∈ callbacks -> app (app graph c) nil_value ≡ z) ∧
@@ -366,8 +366,8 @@ Qed.
 Lemma add_ok x y : x ∈ B -> y ∈ B -> add x y ∈ B.
 Proof.
   intros hx hy.
-  exact (app_in_pi n B (fun _ => B) _ y
-    (app_in_pi n B (fun _ => arr B B) (γ 0) x (fstS (sndS context_ok)) hx) hy).
+  exact (InformativeProducts.app_in_pi B (fun _ => B) _ y
+    (InformativeProducts.app_in_pi B (fun _ => arr B B) (γ 0) x (fstS (sndS context_ok)) hx) hy).
 Qed.
 
 Lemma combine_ok x y : x ∈ B -> y ∈ B -> combine x y ∈ B.
@@ -393,7 +393,7 @@ Proof.
   change (recval ≡ interp g v γ (tFix [fold_def] 0)) in unfolded.
   refine (trans unfolded (trans _ (fequal (fun h => interp g v (ctx_env 1 [h] γ) fold_def.(dbody))
     (sym unfolded)))).
-  exact (typed_singleton_unfold g v γ fold_def (lvl v (Sort.sort_of_product Sort.type1 Sort.type1))
+  exact (typed_singleton_unfold g v γ fold_def
     U (fun X => interp g v (scons X γ) (family (tRel 0))) A
     (transpS (fun h => h ∈ interp g v γ fold_type) unfolded typed) tree_small).
 Qed.
@@ -489,11 +489,9 @@ Context (minor_ok : forall x y, x ∈ B -> y ∈ B -> combine x y ∈ B).
 Lemma callback_member f : total f -> cb f ∈ callbacks.
 Proof.
   intro typed.
-  have bb : arr B B ∈ 𝕍 n := setPi_typing n small (fun _ _ => small).
-  have family : arr lists (arr B B) ∈ 𝕍 n := setPi_typing n lists_small (fun _ _ => bb).
-  apply lam_in_pi; [exact (fun _ _ => family)|]. intros a ha.
-  apply lam_in_pi; [exact (fun _ _ => bb)|]. intros xs _.
-  apply lam_in_pi; [exact (fun _ _ => small)|]. intros y hy.
+  apply InformativeProducts.lam_in_pi. intros a ha.
+  apply InformativeProducts.lam_in_pi. intros xs _.
+  apply InformativeProducts.lam_in_pi. intros y hy.
   exact (minor_ok _ _ (typed _ ha) hy).
 Qed.
 
@@ -564,8 +562,8 @@ Proof.
   destruct l as [|f [|u l]]; try discriminate. intros _ typed k hk.
   change (k < 1) in hk. replace k with 0 by lia.
   have tf : total f := fun a ha =>
-    app_in_pi n A (fun _ => B) f a (typed 0 ltac:(constructor)) ha.
-  apply (lam_in_pi n A (fun _ => B) (eval f)); [exact (fun _ _ => small)|].
+    InformativeProducts.app_in_pi A (fun _ => B) f a (typed 0 ltac:(constructor)) ha.
+  apply (InformativeProducts.lam_in_pi A (fun _ => B) (eval f)).
   refine (tree_induction (fun x => eval f x ∈ B) _).
   intros l payloads _.
   assert (members : all_in (fun a => a ∈ A) l).
@@ -795,7 +793,7 @@ Qed.
 
 Lemma walk_total : total value.
 Proof.
-  intros a ha. exact (app_in_pi n A (fun _ => B) _ _ (fstS walk_semantics) ha).
+  intros a ha. exact (InformativeProducts.app_in_pi A (fun _ => B) _ _ (fstS walk_semantics) ha).
 Qed.
 
 Theorem walk_nil : app value (node nil_value) ≡ z.

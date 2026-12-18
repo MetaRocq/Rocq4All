@@ -49,7 +49,7 @@ Proof.
   destruct (relprods_S _ _ nu hr) as (na & s1 & s2 & A & B & -> & pr & _).
   apply (in_dsetn_prod _ _ _ _ _ _ _ _ _ _ pr) in args.
   destruct args as [a [ha _]]. cbn [interp] in hf. rw pr in hf.
-  exact (typed_singleton_unfold g v γ d _ _ _ a hf ha).
+  exact (typed_singleton_unfold g v γ d _ _ a hf ha).
 Qed.
 
 Lemma closed_apply g v γ d inner x xs :
@@ -440,9 +440,8 @@ Lemma lambda_typed g v γ na sa sb A C f :
   (∀ x ∈ interp g v γ A, f x ∈ interp g v (scons x γ) C) ->
   lam (interp g v γ A) f ∈ interp g v γ (tProd na sa sb A C).
 Proof.
-  intros pr h hf. rw interp_prod_rel; [exact pr|].
-  apply lam_in_pi; [|exact hf]. intros x hx.
-  apply lvl_product_cod; [exact pr|exact (fstS (sndS h x hx))].
+  intros pr _ hf. rw interp_prod_rel; [exact pr|].
+  exact (InformativeProducts.lam_in_pi _ _ _ hf).
 Qed.
 
 (** Locate the domain of the next parameter after supplying a prefix. *)
@@ -678,18 +677,14 @@ Proof.
   refine (lambda_typed g v (scons a (extend_args γ [trees;E 4;E 1]))
     name Sort.type0 u (tInd li lu [tRel 3])
     (list_accumulator li lu name ih u) _ relevant hk' _). intros t ht.
-  have hk'' := sndS (sndS hk' t ht).
-  unfold cb, callback.
-  cbn [headok interp] in hk''. rw sup in hk''.
-  unfold list_accumulator. cbn [interp]. rw relevant sup. apply lam_in_pi.
-  - intros y hy. apply lvl_product_cod; [exact relevant|exact (fstS (sndS hk'' y hy))].
-  - intros y hy.
-    pose (x := apps (table_fun g v γ ty r) (fixed E ++ [a])).
-    refine (transpS (fun z => rose_step E a t x y ∈ app (E 4) z) (sym (cell a t)) _).
-    refine (rose_cons g v E tree li tu lu name ih u s ty Δ aligned sat prefix
-      cell a t x y ha ht _ hy).
-    exact (transpS (fun x => x ∈ app (E 5) a)
-      (sym (read_tree g v γ ty E r a rel (in_domain E a ok ha))) (reads _ ha)).
+  unfold cb, callback, list_accumulator. cbn [interp]. rw relevant sup.
+  apply InformativeProducts.lam_in_pi. intros y hy.
+  pose (x := apps (table_fun g v γ ty r) (fixed E ++ [a])).
+  refine (transpS (fun z => rose_step E a t x y ∈ app (E 4) z) (sym (cell a t)) _).
+  refine (rose_cons g v E tree li tu lu name ih u s ty Δ aligned sat prefix
+    cell a t x y ha ht _ hy).
+  exact (transpS (fun x => x ∈ app (E 5) a)
+    (sym (read_tree g v γ ty E r a rel (in_domain E a ok ha))) (reads _ ha)).
 Qed.
 
 Context (delta : g.(g_const) kn ui v ≡ interp g v γ (tFix [d] 0))

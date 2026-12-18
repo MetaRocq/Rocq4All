@@ -103,7 +103,7 @@ Proof.
     { intros a. apply (IHt2 (pshift 1 P)); [exact (pshift_noccur _ _ _ h2)|exact (pshift_scons _ _ _ _ e)]. }
     destruct Sort.is_propositional.
     + apply propPi_ext; [exact hA|intros a _; apply hB].
-    + apply setPi_ext; [exact hA|intros a _; apply hB].
+    + apply InformativeProducts.setPi_ext; [exact hA|intros a _; apply hB].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     have h1 : forall k, P k -> noccur_between k 1 t1 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
     have h3 : forall k, P k -> noccur_between (1 + k) 1 t3 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
@@ -297,23 +297,10 @@ Qed.
 Lemma cur_ext_all g v t γ F F' : (forall e, F e ≡ F' e) -> cur g v t γ F ≡ cur g v t γ F'.
 Proof. intros h. apply cur_ext. intros e _. apply h. Qed.
 
-Lemma lam_app_eta n A B f : f ∈ setPi n A B -> lam A (app f) ≡ f.
-Proof.
-  intros hf. apply ZFincomp in hf. destruct hf as [harr _].
-  assert (hv : ∀ a ∈ A, app f a ∈ 𝕍 n).
-  { intros a ha. refine (transpS (fun X => X ∈ 𝕍 n) (sym (app_graph _ _ _ _ harr ha)) _).
-    exact (setAppArr_typing harr ha). }
-  have hl := lam_in_arr n A (app f) hv.
-  apply (setArr_funext hl harr). intros a ha.
-  refine (trans (sym (app_graph _ _ _ _ hl ha)) _).
-  refine (trans (app_lam _ _ _ ha) _).
-  exact (app_graph _ _ _ _ harr ha).
-Qed.
-
 Lemma interp_prod_rel g v γ na s1 s2 A B :
   Sort.is_propositional s2 = false ->
   interp g v γ (tProd na s1 s2 A B) =
-  setPi (lvl v (Sort.sort_of_product s1 s2)) (interp g v γ A) (fun a => interp g v (scons a γ) B).
+  InformativeProducts.setPi (interp g v γ A) (fun a => interp g v (scons a γ) B).
 Proof. intros h. cbn. now rw h. Qed.
 
 Lemma cur_unc g v t γ f : rshape t -> f ∈ interp g v γ t -> cur g v t γ (unc t f) ≡ f.
@@ -323,9 +310,9 @@ Proof.
   intros hs hf. destruct (Sort.is_propositional sB) eqn:hs2.
   { cbn in hf |- *. rw hs2 in hf |- *. apply sym, in_oneS. exact (propPi_sub _ _ _ hf). }
   rw interp_prod_rel in hf; [exact hs2|].
-  cbn [cur]. rw hs2. refine (trans _ (lam_app_eta _ _ _ _ hf)).
+  cbn [cur]. rw hs2. refine (trans _ (InformativeProducts.lam_app_eta _ _ _ hf)).
   apply lam_ext; [reflexivity|]. intros a ha.
-  refine (trans _ (IHt2 _ _ hs (app_in_pi _ _ _ _ _ hf ha))).
+  refine (trans _ (IHt2 _ _ hs (InformativeProducts.app_in_pi _ _ _ _ hf ha))).
   apply cur_ext_all. intros e. cbn [unc].
   exact (fequal2 (fun x y => unc t2 (app f x) y) (pfst_pair a e) (psnd_pair a e)).
 Qed.
@@ -340,7 +327,7 @@ Proof.
   rw interp_prod_rel in hf; [exact hs2|].
   apply (in_dset_prod _ _ _ _ _ _ _ _ _ hs2) in he. destruct he as [a [ha [e' [he' ee]]]].
   destruct (sym ee). cbn [unc denv dconcl].
-  have h := IHt2 _ _ _ hs (app_in_pi _ _ _ _ _ hf ha) he'.
+  have h := IHt2 _ _ _ hs (InformativeProducts.app_in_pi _ _ _ _ hf ha) he'.
   refine (transp2S (fun x y => unc t2 (app f x) y ∈ interp g v (denv g v t2 (scons x γ) y) (dconcl t2))
             (sym (pfst_pair a e')) (sym (psnd_pair a e')) h).
 Qed.

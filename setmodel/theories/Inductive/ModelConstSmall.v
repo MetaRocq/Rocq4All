@@ -78,8 +78,8 @@ Proof.
   - exact (sort_small _ _ _ hw _ _ h hX).
   - apply andb_prop in h as [hs h]. lazymatch type of hs with context [Sort.is_propositional ?x] =>
       destruct (Sort.is_propositional x); [discriminate hs|] end.
-    lazymatch type of hX with _ ∈ setPi _ ?A _ => intros a; apply (Sm_guard _ _ _ (a ∈ A)) end.
-    + intros ha. exact (IH _ _ _ h (app_in_pi _ _ _ _ _ hX ha)).
+    lazymatch type of hX with _ ∈ InformativeProducts.setPi ?A _ => intros a; apply (Sm_guard _ _ _ (a ∈ A)) end.
+    + intros ha. exact (IH _ _ _ h (InformativeProducts.app_in_pi _ _ _ _ hX ha)).
     + intros z hz. destruct (app_inv X a z hz) as [b hb].
       apply ZFincomp in hX. destruct hX as [harr _]. apply ZFincomp in harr. destruct harr as [hp _].
       apply ZFinpower in hp. exact (fstS (setMkPair_detyping (hp _ hb))).
@@ -107,8 +107,7 @@ Qed.
 
 (** * Run 265: small products and head beta-redexes
 
-    A subset of a small set is small; a product of small sets is small
-    whatever its level; and a head beta-redex [(λ x. b) a ..] denotes a
+    A subset of a small set is small; a product of small sets is small; and a head beta-redex [(λ x. b) a ..] denotes a
     SUBSET of its reduct [b{0 := a} ..] ([app_lam_dom]: an element of
     [app (lam A f) a] puts [a] in [A]), so no domain side condition is
     needed for smallness. *)
@@ -116,18 +115,6 @@ Qed.
 Lemma sub_small n X Y : X ⊂ Y -> Y ∈ 𝕍 n -> X ∈ 𝕍 n.
 Proof.
   intros h hY. apply (ZFuniv_trans _ _ (𝒫 Y)); [apply ZFinpower; exact h|exact (ZFuniv_power _ _ hY)].
-Qed.
-
-Lemma setPi_small m n A B : A ∈ 𝕍 n -> (∀ a ∈ A, B a ∈ 𝕍 n) -> setPi m A B ∈ 𝕍 n.
-Proof.
-  intros hA hB. apply (sub_small _ _ (setPi n A B)); [|exact (setPi_typing n hA hB)].
-  pose proof (@univ_le_incl m (Nat.max m n) (Nat.le_max_l m n)) as hV.
-  pose proof (setPi_level n (Nat.max m n) A B (Nat.le_max_r m n)
-    (fun a ha z hz => ZFuniv_trans _ _ _ hz (hB a ha))) as e.
-  intros f hf. refine (transpS (fun X => f ∈ X) (sym e) _).
-  apply ZFincomp in hf. destruct hf as [hf hb]. apply ZFincomp. split.
-  - exact (setArr_cod_mono hV hf).
-  - intros a ha. exact (transpS (fun X => X ∈ B a) (setAppArr_cod_mono hV hf ha) (hb a ha)).
 Qed.
 
 Lemma propPi_small n A B : propPi A B ∈ 𝕍 n.

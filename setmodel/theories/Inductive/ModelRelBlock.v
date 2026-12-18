@@ -423,9 +423,6 @@ Proof.
     { apply hTn. refine (transpS (fun X => _ ∈ X) (sym (hT v γ hv hγ)) _). rw hsop. exact hAm. }
     assert (hsat : forall a, a ∈ interp g v γ t1 -> sat_ctx g v (scons a γ) (Γ ,, vass na sA t1)).
     { intros a ha. cbn. split; [exact hγ|split; [exact ha|exact ttS]]. }
-    assert (hBm : ∀ a ∈ interp g v γ t1, interp g v (scons a γ) t2 ∈ 𝕍 m).
-    { intros a ha. pose proof (hBs v _ hv (hsat a ha)) as h. rw interp_tSort in h.
-      exact (lvl_product_cod v sA sB _ hs2 h). }
     assert (hIH : ∀ a ∈ interp g v γ t1,
               cur g v t2 (scons a γ) (fun _ => ∅) ∈ interp g v (scons a γ) t2 ∧
               dsmall g v n t2 (scons a γ) ∧
@@ -436,7 +433,7 @@ Proof.
       exact (lvl_product_cod v sA sB _ hs2 hX). }
     split; [|split].
     + rw interp_prod_rel; [exact hs2|]. cbn [cur]. rw hs2.
-      apply lam_in_pi; [exact hBm|]. intros a ha. exact (fstS (hIH a ha)).
+      apply InformativeProducts.lam_in_pi. intros a ha. exact (fstS (hIH a ha)).
     + cbn [dsmall]. rw hs2. split; [exact hAn|]. intros a ha. exact (fstS (sndS (hIH a ha))).
     + intros hps e he. cbn [pos_shape] in hps. apply andb_prop in hps as [_ hps].
       apply (in_dset_prod _ _ _ _ _ _ _ _ _ hs2) in he. destruct he as [a [ha [e' [he' ee]]]]. destruct (sym ee).
@@ -956,7 +953,7 @@ Proof.
     refine (transp2S (fun x y => R wabs (concl_ind ty2)
                        (map (interp (gV g0 kn mdecl R) w (denv (gV g0 kn mdecl R) w ty2 (scons x γ) y)) (dargs ty2)) (unc ty2 (app f x) y))
               (sym (pfst_pair a e')) (sym (psnd_pair a e')) _).
-    exact (IHty2 (scons a γ) (app f a) e' hB (app_in_pi _ _ _ _ _ hf ha) he').
+    exact (IHty2 (scons a γ) (app f a) e' hB (InformativeProducts.app_in_pi _ _ _ _ hf ha) he').
   - intros hok hf he. apply andb_prop in hok as [_ body].
     exact (IHty3 _ _ _ body hf he).
   - intros hok hf _.
@@ -1930,7 +1927,7 @@ Proof.
     have eA := interp_genv_noocc g1 g2 v t1 γ kn hc hg hA.
     cbn. destruct Sort.is_propositional.
     + apply propPi_ext; [exact eA|]. intros a _. exact (IHt2 _ hB).
-    + apply setPi_ext; [exact eA|]. intros a _. exact (IHt2 _ hB).
+    + apply InformativeProducts.setPi_ext; [exact eA|]. intros a _. exact (IHt2 _ hB).
   - intros h. apply andb_prop in h as [prefix body].
     apply andb_prop in prefix as [value domain].
     have eb := interp_genv_noocc g1 g2 v t1 γ kn hc hg value.

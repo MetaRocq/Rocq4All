@@ -856,9 +856,8 @@ Proof.
   cbn [pi_ok] in h. cbn [headok] in hT.
   match goal with h : context [Sort.is_propositional ?s] |- _ => destruct (Sort.is_propositional s) eqn:hs end;
     [destruct h|].
-  cbn [pi_lam_sem interp]. rw hs. apply lam_in_pi.
-  - intros a ha. exact (lvl_product_cod v _ _ _ hs (fstS (sndS hT a ha))).
-  - intros a ha. exact (IH _ _ _ (sndS (sndS hT a ha)) (h a ha)).
+  cbn [pi_lam_sem interp]. rw hs. apply InformativeProducts.lam_in_pi.
+  intros a ha. exact (IH _ _ _ (sndS (sndS hT a ha)) (h a ha)).
 Qed.
 
 Definition quot_lu : Universe.t := Universe.make (LevelExpr.make (Level.lvar 0)).
@@ -955,7 +954,7 @@ Proof.
       (mkAndS hα (mkAndS hr (mkAndS hβ (mkAndS hf (mkAndS hh' (mkAndS hx ttS))))))) as [[a0 [ha0 ex]] hresp].
     refine (transpS (fun X => X ∈ β)
       (sym (trans (fequal (fun X => ⋃ (repl X (app f))) ex) (qlift_cls _ _ _ a0 hresp ha0))) _).
-    exact (app_in_pi _ _ _ _ _ hf ha0).
+    exact (InformativeProducts.app_in_pi _ _ _ _ hf ha0).
   - destruct hn as [hq hmk]. rw eq in hq. rw em in hmk.
     destruct (quot_name_declared _ _ _ hq) as [dq [hdq hkq]].
     destruct (quot_name_declared _ _ _ hmk) as [dm [hdm hkm]].

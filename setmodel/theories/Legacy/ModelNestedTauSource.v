@@ -592,10 +592,9 @@ Proof.
    assert (eA : interp g' wt E A ≡ interp gt wt γ A).
    { refine (trans (tau_free_interp gt tg mt caps ut v 0 A E hfree) _).
      exact (interp_closed gt wt 0 A E γ _ hfree (fun n hn => match Nat.nlt_0_r n hn with end)). }
-   refine (transpS (fun X => lam X _ ∈ setPi _ (interp gt wt γ A) _) (sym eA) _).
+   refine (transpS (fun X => lam X _ ∈ InformativeProducts.setPi (interp gt wt γ A) _) (sym eA) _).
    apply lam_in_pi.
-   + intros x _. apply lvl_product_cod; [exact hsp|]. exact (tau_tele_sorted T' sS _ htele).
-   + intros x _. apply IH. intros i. exact (hE i).
+   intros x _. apply IH. intros i. exact (hE i).
 Qed.
 
 Lemma tau_arg_r14_mem ui (cu : closedu_instance 0 ui) a p γ : tau_arg_r14 ui a p ->
@@ -642,11 +641,9 @@ Proof.
    assert (eA : interp g' wt Ecap A ≡ interp gt wt γ A).
    { refine (trans (tau_free_interp gt tg mt caps ut v 0 A Ecap hfree) _).
      exact (interp_closed gt wt 0 A Ecap γ _ hfree (fun n hn => match Nat.nlt_0_r n hn with end)). }
-   refine (transpS (fun X => lam X _ ∈ setPi _ (interp gt wt γ A) _) (sym eA) _).
+   refine (transpS (fun X => lam X _ ∈ InformativeProducts.setPi (interp gt wt γ A) _) (sym eA) _).
    apply lam_in_pi.
-   + intros _ _. apply lvl_product_cod; [exact hsp|]. unfold interp_sort. rw to_csort_super.
-     destruct (Sort.to_csort _ (ind_sort body)); [apply prop_in_univ|apply prop_in_univ|apply ZFuniv_hierarchy].
-   + intros x _.
+   intros x _.
      refine (tau_idirect_small (scons x Ecap) (S m) j body idx _ found).
      intros i. exact (tau_cap_env_pars i).
  - destruct h as (j & B & -> & hj & hB & hty).

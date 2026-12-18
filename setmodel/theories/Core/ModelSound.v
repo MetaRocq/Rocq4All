@@ -118,7 +118,7 @@ Qed.
 Lemma product_sorted v (s1 s2 : sort) A B :
   A ∈ interp_sort v s1 -> (∀ a ∈ A, B a ∈ interp_sort v s2) ->
   (if Sort.is_propositional s2 then propPi A B
-   else setPi (lvl v (Sort.sort_of_product s1 s2)) A B)
+   else InformativeProducts.setPi A B)
   ∈ interp_sort v (Sort.sort_of_product s1 s2).
 Proof.
   intros hA hB. destruct (Sort.is_propositional s2) eqn:hs2.
@@ -127,17 +127,9 @@ Proof.
                  𝕍 (lvl v (Sort.sort_of_product s1 s2))).
     { destruct s2; try discriminate. unfold interp_sort, lvl.
       rw to_csort_sort_of_product. now destruct s1. }
-    rw hT. apply setPi_typing.
+    rw hT. apply InformativeProducts.setPi_typing.
     + now apply lvl_product_dom.
     + intros a ha. now apply lvl_product_cod, hB.
-Qed.
-
-Lemma lvl_product_eq φ v (s1 s2 s1' s2' : sort) :
-  satisfies v φ -> eq_sort φ s1 s1' -> eq_sort φ s2 s2' ->
-  lvl v (Sort.sort_of_product s1 s2) = lvl v (Sort.sort_of_product s1' s2').
-Proof.
-  intros hv e1 e2. unfold lvl. rw !to_csort_sort_of_product.
-  now rw (to_csort_eq φ v s1 s1' hv e1) (to_csort_eq φ v s2 s2' hv e2).
 Qed.
 
 (** Lifts along [leq_sort] keep the kind of a sort and raise its level. *)
@@ -156,30 +148,6 @@ Lemma interp_sort_leq φ v (s s' : sort) X :
 Proof.
   intros hv e hX. destruct s, s'; cbn in e |- *; try contradiction; try exact hX.
   unfold interp_sort in *; cbn in *. exact (univ_le_incl (e v hv) X hX).
-Qed.
-
-Lemma lvl_product_dom_leq φ v (s1 s1' s2 : sort) : satisfies v φ -> leq_sort φ s1 s1' ->
-  lvl v (Sort.sort_of_product s1 s2) <= lvl v (Sort.sort_of_product s1' s2).
-Proof.
-  intros hv e. unfold lvl. rw !to_csort_sort_of_product.
-  destruct s1, s1', s2; cbn in e |- *; try contradiction; try lia.
-  pose proof (e v hv). lia.
-Qed.
-
-Lemma lvl_product_up φ v (sA sB s' : sort) : satisfies v φ ->
-  leq_sort φ (Sort.sort_of_product sA sB) s' ->
-  lvl v (Sort.sort_of_product sA sB) <= lvl v (Sort.sort_of_product sA s').
-Proof.
-  intros hv e. pose proof (sort_of_product_up φ sA sB s' e) as [_ e'].
-  unfold lvl at 2. rw (to_csort_eq φ v _ _ hv e'). exact (lvl_leq φ v _ _ hv e).
-Qed.
-
-(** The codomains of a product formed at [s1, s2] fit in its level. *)
-Lemma product_cod_incl v (s1 s2 : sort) X :
-  Sort.is_propositional s2 = false -> X ∈ interp_sort v s2 ->
-  X ⊂ 𝕍 (lvl v (Sort.sort_of_product s1 s2)).
-Proof.
-  intros hs hX x hx. exact (ZFuniv_trans _ _ _ hx (lvl_product_cod v s1 s2 X hs hX)).
 Qed.
 
 (** ** Instances *)
@@ -379,21 +347,21 @@ End SmashSem.
     product is a total graph on its domain: an abstraction in it has every
     element of that domain in its own domain. *)
 
-Lemma pi_pair n A B F x : F ∈ setPi n A B -> x ∈ A -> exS ZFSet (fun y => ⟨ x ; y ⟩ ∈ F).
+Lemma pi_pair A B F x : F ∈ InformativeProducts.setPi A B -> x ∈ A -> exS ZFSet (fun y => ⟨ x ; y ⟩ ∈ F).
 Proof.
   intros hF hx. apply ZFincomp in hF. destruct hF as [harr _].
   exact (exS_intro _ _ _ (setAppArr_inRel harr hx)).
 Qed.
 
-Lemma lam_dom_pi n A B D f x : lam D f ∈ setPi n A B -> x ∈ A -> x ∈ D.
+Lemma lam_dom_pi A B D f x : lam D f ∈ InformativeProducts.setPi A B -> x ∈ A -> x ∈ D.
 Proof.
-  intros hF hx. destruct (pi_pair _ _ _ _ _ hF hx) as [y hy].
+  intros hF hx. destruct (pi_pair _ _ _ _ hF hx) as [y hy].
   apply in_lam in hy. destruct hy as [x' [hx' e]].
   destruct (pair_inj _ _ _ _ e) as [e1 _]. exact (transpS (fun z => z ∈ D) (sym e1) hx').
 Qed.
 
-Lemma empty_not_pi n A B x : ∅ ∈ setPi n A B -> x ∈ A -> FalseS.
-Proof. intros hF hx. destruct (pi_pair _ _ _ _ _ hF hx) as [y hy]. exact (ZFinempty _ hy). Qed.
+Lemma empty_not_pi A B x : ∅ ∈ InformativeProducts.setPi A B -> x ∈ A -> FalseS.
+Proof. intros hF hx. destruct (pi_pair _ _ _ _ hF hx) as [y hy]. exact (ZFinempty _ hy). Qed.
 
 (** Whether [t] is an application node with a propositional codomain. *)
 Definition top_prop (t : term) : bool :=
@@ -410,7 +378,7 @@ Lemma dead_node g v γ na sA sB A B F x : F ≡ ∅ -> F ∈ interp g v γ (tPro
   x ∈ interp g v γ A -> Sort.is_propositional sB = true.
 Proof.
   intros e hF hx. destruct (Sort.is_propositional sB) eqn:h; [reflexivity|].
-  cbn in hF. rw h in hF. destruct (empty_not_pi _ _ _ _ (transpS (fun X => X ∈ _) e hF) hx).
+  cbn in hF. rw h in hF. destruct (empty_not_pi _ _ _ (transpS (fun X => X ∈ _) e hF) hx).
 Qed.
 
 (** Whether the first [n] products of [T] have non-propositional codomains. *)
@@ -426,7 +394,7 @@ Definition nonprop_nodes (l : list app_annot) : bool :=
 
 Lemma lam_node_dom g v γ na sA sB A B D f x : Sort.is_propositional sB = false ->
   lam D f ∈ interp g v γ (tProd na sA sB A B) -> x ∈ interp g v γ A -> x ∈ D.
-Proof. intros h hF hx. cbn in hF. rw h in hF. exact (lam_dom_pi _ _ _ _ _ _ hF hx). Qed.
+Proof. intros h hF hx. cbn in hF. rw h in hF. exact (lam_dom_pi _ _ _ _ _ hF hx). Qed.
 
 (** ** The values of the quotient constants
 
@@ -2427,7 +2395,7 @@ Section Sound.
                              (agree_up _ _ _ _ a a (eqS_refl a) ha) (sat_ctx_vass _ _ _ _ _ _ _ hsat hin)). }
     cbn [interp]. destruct Sort.is_propositional.
     - apply propPi_ext; [exact eA|exact eB].
-    - apply setPi_ext; [exact eA|exact eB].
+    - apply InformativeProducts.setPi_ext; [exact eA|exact eB].
   Qed.
 
   Lemma pabs_lambda Γ na sA sB A B b : PabsT0 Γ A -> PabsT0 (Γ ,, vass na sA A) b ->
@@ -3249,10 +3217,8 @@ Section Sound.
     - cbn [arity_concl] in hc. apply andb_prop in hrel as [hs hrel]. apply negb_true_iff in hs.
       cbn [arity_up] in hU |- *. cbn [headok] in hB, hU. cbn [interp].
       rw hs (arity_up_sort_nonprop B2 s').
-      apply setPi_incl.
-      + intros a ha. exact (IHB2 _ hrel hc (sndS (sndS hB a ha)) (sndS (sndS hU a ha))).
-      + intros a ha. exact (product_cod_incl v _ _ _ hs (fstS (sndS hB a ha))).
-      + intros a ha. exact (product_cod_incl v _ _ _ (arity_up_sort_nonprop B2 s') (fstS (sndS hU a ha))).
+      apply InformativeProducts.setPi_incl.
+      intros a ha. exact (IHB2 _ hrel hc (sndS (sndS hB a ha)) (sndS (sndS hU a ha))).
   Qed.
 
   (** The parameters of a typed occurrence fit the block's telescope, as
@@ -3392,9 +3358,8 @@ Section Sound.
         pose proof (ht v _ hv (hext a ha)) as hta.
         rw interp_tSort (interp_sort_prop v s2 hs2) in hBa.
         exact (transpS (fun X => X ∈ _) (in_prop_empty _ _ hBa hta) hta).
-      + apply lam_in_pi.
-        * intros a ha. apply lvl_product_cod; [exact hs2|]. exact (hB v _ hv (hext a ha)).
-        * intros a ha. exact (ht v _ hv (hext a ha)).
+      + apply InformativeProducts.lam_in_pi.
+        intros a ha. exact (ht v _ hv (hext a ha)).
     - (* type_LetIn *)
       intros Γ na b B t A s sA hb _ XA _ Xt. pose proof XA as [[hwA [hA]] _]. pose proof Xt as [[hwt [ht htk]] _].
       destruct (lift_sort hb) as [[_ [[hwB _] _]] [_ Xb]]. pose proof Xb as [[hwb [hb']] _].
@@ -3426,7 +3391,7 @@ Section Sound.
       pose proof (ht v γ hv hγ) as htv. pose proof (hu v γ hv hγ) as huv. cbn in htv.
       destruct (Sort.is_propositional sB).
       + exact (propPi_app _ _ _ _ htv huv).
-      + exact (app_in_pi _ _ _ _ _ htv huv).
+      + exact (InformativeProducts.app_in_pi _ _ _ _ htv huv).
     - (* type_Const *)
       intros Γ cst u decl _ hd hu. ptyx_atom_tac; [|exact (pabs_const Γ cst u)]. split; [cbn; exact (declared_name_In _ _ _ hd)|].
       refine (box2 _ (fun _ _ _ _ => ttS)). intros v γ hv _. exact (hconst cst decl u v γ hd hu hv).
@@ -3567,7 +3532,7 @@ Section Sound.
       + cbn. refine (transpS (fun X => _ ∈ X) (sym (interp_subst0 _ _ _ _ _)) _).
         cbn in htm. destruct (Sort.is_propositional sB).
         * exact (propPi_app _ _ _ _ htm hum).
-        * exact (app_in_pi _ _ _ _ _ htm hum).
+        * exact (InformativeProducts.app_in_pi _ _ _ _ htm hum).
       + cbn. rw -(eq_sort_propositional _ _ _ esB).
         destruct Sort.is_propositional; [reflexivity|].
         exact (fequal2 app hte hue).
@@ -3583,9 +3548,8 @@ Section Sound.
           pose proof (fstS (ht v _ hv (hext a ha))) as hta.
           rw interp_tSort (interp_sort_prop v s2 hs2) in hBa.
           exact (transpS (fun X => X ∈ _) (in_prop_empty _ _ hBa hta) hta).
-        * apply lam_in_pi.
-          -- intros a ha. apply lvl_product_cod; [exact hs2|]. exact (fstS (hcod v _ hv (hext a ha))).
-          -- intros a ha. exact (fstS (ht v _ hv (hext a ha))).
+        * apply InformativeProducts.lam_in_pi.
+          intros a ha. exact (fstS (ht v _ hv (hext a ha))).
       + cbn. rw -(eq_sort_propositional _ _ _ es2).
         destruct Sort.is_propositional; [reflexivity|].
         apply lam_ext; [exact (sndS (hty' v γ hv hγ))|].
@@ -3600,13 +3564,13 @@ Section Sound.
       + apply product_sorted.
         * exact (ha' v γ hv hγ).
         * intros x hx. exact (fstS (hbb v (scons x γ) hv (hext x hx))).
-      + cbn. rw -(eq_sort_propositional _ _ _ es2) (lvl_product_eq _ v s1 s2 s1' s2' hv es1 es2).
+      + cbn. rw -(eq_sort_propositional _ _ _ es2).
         assert (hb : ∀ x ∈ interp g v γ a,
                    interp g v (scons x γ) b ≡ interp g v (scons x γ) b').
         { intros x hx. exact (sndS (hbb v (scons x γ) hv (hext x hx))). }
         destruct Sort.is_propositional.
         * apply propPi_ext; [exact (sndS (haa v γ hv hγ))|exact hb].
-        * apply setPi_ext; [exact (sndS (haa v γ hv hγ))|exact hb].
+        * apply InformativeProducts.setPi_ext; [exact (sndS (haa v γ hv hγ))|exact hb].
     - (* conv_LetIn *)
       intros Γ  na na' t t' ty ty' codom codom' s s' s2 u u' _ _ _ ht _ [htt] _ _ _ _ _ [huu].
       destruct (lift_sort ht) as [_ [_ [[_ [htv]] _]]].
@@ -3868,7 +3832,7 @@ Section Sound.
       pose proof (ht v γ hv hγ) as htv. pose proof (hu v γ hv hγ) as huv. cbn in htv, huv.
       destruct (Sort.is_propositional sB) eqn:hsB.
       + exact (oneS_unique _ _ _ (propPi_sub _ _) htv huv).
-      + apply (pi_funext _ _ _ _ _ htv huv). intros a ha.
+      + apply (InformativeProducts.pi_funext _ _ _ _ htv huv). intros a ha.
         assert (hsat : sat_ctx g v (scons a γ) (Γ ,, vass na sA A)).
         { cbn. split; [exact hγ|split; [exact ha|exact ttS]]. }
         pose proof (sndS (happ v (scons a γ) hv hsat)) as e. cbn in e. rw hsB in e.
@@ -3906,10 +3870,7 @@ Section Sound.
         * exact (hA' v γ hv hγ).
         * intros a ha. exact (hB v (scons a γ) hv (hext v γ a hγ ha)).
       + cbn [interp]. pose proof (sort_of_product_up _ sA sB s' hle) as [hle' _].
-        rw -(leq_sort_propositional _ _ _ hle').
-        destruct (Sort.is_propositional sB) eqn:hs; [reflexivity|].
-        apply setPi_level; [exact (lvl_product_up _ v sA sB s' hv hle)|].
-        intros a ha. exact (product_cod_incl v sA sB _ hs (hB v (scons a γ) hv (hext v γ a hγ ha))).
+        now rw -(leq_sort_propositional _ _ _ hle').
     - (* conv_up_dom *)
       intros Γ  na A B s1 s1' s2 hA _ XB _ _ _ _ hle. pose proof XB as [[_ [hB _]] _].
       destruct (lift_sort hA) as [[_ XA] _]. pose proof XA as [[_ [hA' _]] _].
@@ -3920,9 +3881,7 @@ Section Sound.
       + cbn [interp]. apply product_sorted.
         * exact (interp_sort_leq _ v s1 s1' _ hv hle (hA' v γ hv hγ)).
         * intros a ha. exact (hB v (scons a γ) hv (hext v γ a hγ ha)).
-      + cbn [interp]. destruct (Sort.is_propositional s2) eqn:hs; [reflexivity|].
-        apply sym, setPi_level; [exact (lvl_product_dom_leq _ v s1 s1' s2 hv hle)|].
-        intros a ha. exact (product_cod_incl v s1 s2 _ hs (hB v (scons a γ) hv (hext v γ a hγ ha))).
+      + reflexivity.
     - (* conv_case_up *)
       intros Γ  ci p c brs s' T _ hle _ X1 _ _. destruct X1 as [[_ [h1 _]] _].
       constructor. intros v γ hv hγ. split; [exact (h1 v γ hv hγ)|].
@@ -4158,19 +4117,7 @@ Section Sound.
         { intros a h. exact (XB w w' (scons a γ) ha hw hw' hfB (hext a h) (hext' a h)). }
         cbn [interp]. destruct (Sort.is_propositional s2) eqn:hs2.
         + exact (propPi_ext _ _ _ _ eA eB).
-        + refine (trans (setPi_ext _ _ _ _ _ eA eB) _).
-          assert (hin : forall a, a ∈ interp g w' γ A -> a ∈ interp g w γ A).
-          { intros a h. exact (transpS (fun X => a ∈ X) (sym eA) h). }
-          assert (hb' : forall a, a ∈ interp g w' γ A ->
-                    interp g w' (scons a γ) B ⊂ 𝕍 (lvl w' (Sort.sort_of_product s1 s2))).
-          { intros a h. apply product_cod_incl; [exact hs2|].
-            exact (par_mem hB w' (scons a γ) hw' (hext' a (hin a h))). }
-          assert (hb : forall a, a ∈ interp g w' γ A ->
-                    interp g w' (scons a γ) B ⊂ 𝕍 (lvl w (Sort.sort_of_product s1 s2))).
-          { intros a h. refine (transpS (fun X => X ⊂ _) (eB a (hin a h)) _).
-            apply product_cod_incl; [exact hs2|].
-            exact (par_mem hB w (scons a γ) hw (hext a (hin a h))). }
-          apply ZFext; apply setPi_incl; try assumption; intros a _ x hx; exact hx.
+        + exact (InformativeProducts.setPi_ext _ _ _ _ eA eB).
       - (* type_Lambda *)
         intros Γ na A t B s1 s2 hA _ _ _ [Xt]. destruct (lift_sort hA) as [[hAty [XA]] _].
         constructor. intros w w' γ ha hw hw' hf hγ hγ'.

@@ -251,12 +251,10 @@ Definition iblock_field {cf : checker_flags} (g : genv) kn md sel u v
  match classify_ifield kn sel (abstract_instance md.(ind_universes)) md.(ind_npars) q t with
  | ik_rec b idx => P (b, (map (interp (g) (subst_instance_valuation u v) E) idx, a))
  | ik_pi _ s1 s2 X b idx =>
-   a ∈ interp (g) (subst_instance_valuation u v) E X ⇒
-       𝕍 (lvl (subst_instance_valuation u v) (Sort.sort_of_product s1 s2)) ∧
+   a ≡ lam (interp (g) (subst_instance_valuation u v) E X) (app a) ∧
    (∀ d ∈ interp (g) (subst_instance_valuation u v) E X,
      P (b, (map (interp (g) (subst_instance_valuation u v) (scons d E)) idx,
-       setAppArr (interp (g) (subst_instance_valuation u v) E X)
-          (𝕍 (lvl (subst_instance_valuation u v) (Sort.sort_of_product s1 s2))) a d)))
+       app a d)))
  | ik_fixed => a ∈ interp (g) (subst_instance_valuation u v) E t
  end.
 Fixpoint iblock_fields {cf : checker_flags} (g : genv) kn md sel u v P q (E : nat -> ZFSet)
@@ -415,15 +413,14 @@ Proof.
  - destruct (classify_ipi_spec _ _ _ _ _ _ _ _ _ _ _ _ kind) as [-> [prop _]].
    cbn [interp]. rw prop.
    set (D := interp g w E X).
-   set (m := lvl w (Sort.sort_of_product s1 s2)).
-   assert (e : setPi m D (fun a' => interp g w (scons a' E) (tInd (mkInd kn b) ui (container_args n (S q) ++ idx)))
-     ≡ setPi m D (fun a' => iblock_original g kn b u v As (map (interp g w (scons a' E)) idx))).
-   { apply setPi_cong. intros a' _. cbn [interp].
+   assert (e : InformativeProducts.setPi D (fun a' => interp g w (scons a' E) (tInd (mkInd kn b) ui (container_args n (S q) ++ idx)))
+     ≡ InformativeProducts.setPi D (fun a' => iblock_original g kn b u v As (map (interp g w (scons a' E)) idx))).
+   { apply InformativeProducts.setPi_ext; [reflexivity|]. intros a' _. cbn [interp].
      apply (giblock_rec_interp (scons a' E) As (S q) b idx length). intro i. exact (shift i). }
    split; intro h.
-   + have h' := transpS (fun Z => a ∈ Z) e h. unfold setPi in h'. apply ZFincomp in h'. destruct h' as [harr hall].
+   + have h' := transpS (fun Z => a ∈ Z) e h. apply InformativeProducts.in_setPi_iff in h'. destruct h' as [harr hall].
      split; [exact harr|]. intros d hd. exact (hall d hd).
-   + apply (transpS (fun Z => a ∈ Z) (sym e)). destruct h as [harr hall]. unfold setPi. apply ZFincomp.
+   + apply (transpS (fun Z => a ∈ Z) (sym e)). destruct h as [harr hall]. apply InformativeProducts.in_setPi_iff.
      split; [exact harr|]. exact hall.
  - split; intro h; exact h.
 Qed.
@@ -551,8 +548,6 @@ Proof.
    exact r.
  - destruct (classify_ipi_spec _ _ _ _ _ _ _ _ _ _ _ _ kind) as [dtype [prop selb]].
    destruct field as [harr hall]. split; [exact harr|]. intros dd hd.
-   set (D := interp g w Eq X) in *.
-   set (m := lvl w (Sort.sort_of_product s1 s2)) in *.
    assert (he : ⟨ dd ; ∅ ⟩ ∈ dsetp g w 1 d.(decl_type) F).
    { rw dtype. apply (pair_in_dsetp g w 0 na s1 s2 X _ F dd ∅).
      - exact (transpS (fun Z => dd ∈ Z) (sym (interp_ext g w X F Eq envE)) hd).
@@ -563,8 +558,8 @@ Proof.
    set (G := scons (pfst ⟨ dd ; ∅ ⟩) F) in *.
    have argsG := giblock_args_interp G pv (S q') length shiftF.
    have idxG := map_pointwise _ _ idx (fun t => interp_ext g w t G (scons dd Eq) (scons_ext _ _ _ _ (pfst_pair dd ∅) envE)).
-   assert (app_eq : app (E pos) (pfst ⟨ dd ; ∅ ⟩) ≡ setAppArr D (𝕍 m) a dd).
-   { exact (trans (fequal2 app value_eq (pfst_pair dd ∅)) (app_graph D (𝕍 m) a dd harr hd)). }
+   assert (app_eq : app (E pos) (pfst ⟨ dd ; ∅ ⟩) ≡ app a dd).
+   { exact (fequal2 app value_eq (pfst_pair dd ∅)). }
    assert (mem : app (E pos) (pfst ⟨ dd ; ∅ ⟩) ∈ g.(g_ind) (mkInd kn b) u v
        (map (interp g w G) (container_args n (S q')) ++ map (interp g w G) idx)).
    { apply (transpS (fun l => app (E pos) (pfst ⟨ dd ; ∅ ⟩) ∈ g.(g_ind) (mkInd kn b) u v l)
@@ -741,13 +736,13 @@ Lemma cm_iblock_closed As : #|As| = md.(ind_npars) -> pars_fit g md (subst_insta
 Proof. exact (giblock_closed g kn md sel shape u v (cm_ok _ _ _ _ _ cm) (cm_len _ _ _ _ _ cm) (cm_ind _ _ _ _ _ cm) As). Qed.
 End CM.
 
-Lemma ipi_field_transport (P Q : ZFSet -> ZFSet -> SProp) a D D' (m m' : nat) : D ≡ D' -> m ≡ m' ->
+Lemma ipi_field_transport (P Q : ZFSet -> ZFSet -> SProp) a D D' : D ≡ D' ->
  (forall d y, P d y -> Q d y) ->
- (a ∈ D ⇒ 𝕍 m ∧ (∀ d ∈ D, P d (setAppArr D (𝕍 m) a d))) -> (a ∈ D' ⇒ 𝕍 m' ∧ (∀ d ∈ D', Q d (setAppArr D' (𝕍 m') a d))).
+ (a ≡ lam D (app a) ∧ (∀ d ∈ D, P d (app a d))) ->
+ (a ≡ lam D' (app a) ∧ (∀ d ∈ D', Q d (app a d))).
 Proof.
- intros eD em step h. apply (transpS (fun D' => a ∈ D' ⇒ 𝕍 m' ∧ (∀ d ∈ D', Q d (setAppArr D' (𝕍 m') a d))) eD).
- apply (transpS (fun m' => a ∈ D ⇒ 𝕍 m' ∧ (∀ d ∈ D, Q d (setAppArr D (𝕍 m') a d))) em).
- destruct h as [harr hall]. split; [exact harr|]. intros d hd. exact (step _ _ (hall d hd)).
+ intros eD step h. destruct eD. destruct h as [graph values].
+ split; [exact graph|]. intros d hd. exact (step _ _ (values d hd)).
 Qed.
 
 (** ** Transport between an indexed container block and its copy *)
@@ -863,7 +858,7 @@ Proof.
      exact (icopy_rel_elim b j _ cr (fun e => step b _ a ff j e)).
    + destruct fc as [cr [em [eD ei]]].
      refine (ipi_field_transport (fun d y => Pc (b, (map (interp g wc (scons d Ec)) ic', y)))
-       (fun d y => Pt (j, (map (interp g wt (scons d Et)) it', y))) a _ _ _ _ eD em _ ff).
+       (fun d y => Pt (j, (map (interp g wt (scons d Et)) it', y))) a _ _ eD _ ff).
      intros d0 y hy. apply (transpS (fun Is => Pt (j, (Is, y))) (ei d0)).
      exact (icopy_rel_elim b j _ cr (fun e => step b _ y hy j e)).
    + exact (transpS (fun X => a ∈ X) fc ff).
@@ -895,7 +890,7 @@ Proof.
      exact (icopy_rel_elim b j _ cr (fun e => step j _ a ff b e)).
    + destruct fc as [cr [em [eD ei]]].
      refine (ipi_field_transport (fun d y => Pt (j, (map (interp g wt (scons d Et)) it', y)))
-       (fun d y => Pc (b, (map (interp g wc (scons d Ec)) ic', y))) a _ _ _ _ (sym eD) (sym em) _ ff).
+       (fun d y => Pc (b, (map (interp g wc (scons d Ec)) ic', y))) a _ _ (sym eD) _ ff).
      intros d0 y hy. apply (transpS (fun Is => Pc (b, (Is, y))) (sym (ei d0))).
      exact (icopy_rel_elim b j _ cr (fun e => step j _ y hy b e)).
    + exact (transpS (fun X => a ∈ X) (sym fc) ff).

@@ -209,7 +209,7 @@ Proof.
   - destruct IHt1 as [IHt1], IHt2 as [IHt2]. cbn.
     destruct Sort.is_propositional.
     + apply propPi_ext; [apply IHt1|intros a _; apply IHt2].
-    + apply setPi_ext; [apply IHt1|intros a _; apply IHt2].
+    + apply InformativeProducts.setPi_ext; [apply IHt1|intros a _; apply IHt2].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3]. cbn.
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [apply IHt1|intros a _; apply IHt3].

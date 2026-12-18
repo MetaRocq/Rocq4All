@@ -129,16 +129,11 @@ Proof.
      ltac:(cbn; split; [exact hE|split; [exact (value_sem v E hv hE)|reflexivity]])). }
  intros shape typed v E hv hE.
  destruct (prod_inv Σ g hsnd hconv _ _ _ _ _ _ _ typed) as [domain [codomain _]].
- destruct (hsnd _ _ _ codomain) as [_ [body_sort]].
  cbn [recursive_rebuild_ready]. destruct (Sort.is_propositional sB) eqn:body_prop.
  - intros a ha. apply (recursive_proposition_inhabited _ _ _ shape codomain body_prop v (scons a E) hv).
    cbn. split; [exact hE|split; [exact ha|exact ttS]].
- - split.
-   + intros a ha x hx. refine (ZFuniv_trans _ _ _ hx _).
-     apply (lvl_product_cod v sA sB); [exact body_prop|].
-     exact (body_sort v (scons a E) hv ltac:(cbn; split; [exact hE|split; [exact ha|exact ttS]])).
-   + intros a ha. exact (IHt2 _ _ shape codomain v (scons a E) hv
-       ltac:(cbn; split; [exact hE|split; [exact ha|exact ttS]])).
+ - intros a ha. exact (IHt2 _ _ shape codomain v (scons a E) hv
+     ltac:(cbn; split; [exact hE|split; [exact ha|exact ttS]])).
 Qed.
 Theorem recursive_typed_cur_membership t Γ A v E h :
  prod_ind_shape owner t -> Σ ⨾ Γ ⊢ t : A ->

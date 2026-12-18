@@ -240,7 +240,7 @@ Inductive field_shape (q : nat) : term -> nest_occ n -> SProp :=
     Sort.is_propositional t = false -> is_true (no_ind_occ kn A) ->
     (forall γ, interp full w γ A ≡ D) -> field_shape q B no ->
     field_shape q (tProd na s t A (lift0 1 B))
-      (arrow_occ n (lvl w (Sort.sort_of_product s t)) D hd no).
+      (arrow_occ n D hd no).
 
 Lemma shape_read q ty no :
   #|u| = #|abstract_instance md.(ind_universes)| ->
@@ -267,9 +267,9 @@ Proof.
     { refine (trans (noocc_eq2 kn (restricted P) full w (fun _ _ _ => eqS_refl _) _ γ A ha) (hD γ)).
       apply gV_agree. }
     intros f hf. cbn [interp] in hf. rw ht in hf.
-    refine (transpS (fun X => f ∈ setPi (lvl w (Sort.sort_of_product s t)) X
+    refine (transpS (fun X => f ∈ InformativeProducts.setPi X
       (fun _ => na_F no E (cut Y P))) e _).
-    apply ZFincomp in hf. apply ZFincomp. split; [exact (fstS hf)|].
+    apply InformativeProducts.in_setPi_iff in hf. apply InformativeProducts.in_setPi_iff. split; [exact (fstS hf)|].
     intros d hd'. apply sub. exact (transpS (fun X => _ ∈ X)
       (interp_lift0 (restricted P) w 1 B (scons d γ)) (sndS hf d hd')).
 Qed.

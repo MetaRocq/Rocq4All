@@ -377,7 +377,7 @@ Proof.
     refine (transpS (fun Ds => lamN Ds f ∈ _) (sym (vr_Ds_eq w (fun _ => ∅))) _).
     rewrite -c2.
     unfold famsL in hleaf. rewrite c1 in hleaf.
-    exact (pi_tel_lam g0 w fs s0 (fun γ t h hγ => hfs w γ t hw h hγ) lb T 0 (fun _ => ∅) (fun _ => ∅) f c7 hleaf (fun _ => empty_in_univ _) (fun _ => eqS_refl _) hf).
+    exact (pi_tel_lam g0 w fs s0 lb T 0 (fun _ => ∅) (fun _ => ∅) f c7 hleaf (fun _ => empty_in_univ _) (fun _ => eqS_refl _) hf).
 Qed.
 
 Lemma vr_tsat_closed gg v : forall Tl γ bs,

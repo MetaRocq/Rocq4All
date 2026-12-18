@@ -248,7 +248,7 @@ Proof.
     cbn [interp]. destruct (Sort.is_propositional sB).
     + apply propPi_ext; [exact eA|]. intros a ha.
       exact (IH t2 _ _ B' (hMcons D γ A' a m (transpS (fun X => a ∈ X) eA ha)) e2).
-    + apply setPi_ext; [exact eA|]. intros a ha.
+    + apply InformativeProducts.setPi_ext; [exact eA|]. intros a ha.
       exact (IH t2 _ _ B' (hMcons D γ A' a m (transpS (fun X => a ∈ X) eA ha)) e2).
   - (* tLambda *)
     cbn [mvp_bzdevd] in h. move: h. destruct (mvp_bzdevd dl ua xk D t1) as [A'|] eqn:e1; [|intros hh; discriminate hh].
@@ -342,7 +342,7 @@ Proof.
   - exact (IH y γ).
   - destruct (Sort.is_propositional s2).
     + apply propPi_ext; [exact (IH A γ)|]. intros a _. exact (IH B _).
-    + apply setPi_ext; [exact (IH A γ)|]. intros a _. exact (IH B _).
+    + apply InformativeProducts.setPi_ext; [exact (IH A γ)|]. intros a _. exact (IH B _).
   - destruct (Sort.is_propositional s2); [reflexivity|].
     apply lam_ext; [exact (IH A γ)|]. intros a _. exact (IH b _).
   - refine (trans (IH u _) _). apply interp_ext. intros [|i]; [exact (IH b γ)|reflexivity].
@@ -538,10 +538,8 @@ Proof.
     destruct (k (A1 :: D) B2 (tSort t2)) eqn:kB; [|intros hh; cbv beta iota in hh; discriminate hh].
     intros hh. apply hs. cbn. rw p2 q2.
     have eD := hdeq _ _ γ ed. destruct eD.
-    apply lam_in_pi.
-    + intros a ha. apply lvl_product_cod; [exact q2|].
-      exact (hk _ _ _ _ (hMcons D γ A1 a m ha) kB).
-    + intros a ha. exact (IH b _ _ _ (hMcons D γ A1 a m ha) hh).
+    apply InformativeProducts.lam_in_pi.
+    intros a ha. exact (IH b _ _ _ (hMcons D γ A1 a m ha) hh).
   - (* tInd *)
     destruct (NestedMvpIContainer.mvp_strip_up A) as [| | |s | | | | | | | | | | | | | | | |] eqn:eA; try (intros hh; cbv beta iota in hh; discriminate hh).
     destruct (mo_ar mo D ind ui args s) eqn:ear; [intros _; apply hs; exact (har D γ ind ui args s m ear)|].

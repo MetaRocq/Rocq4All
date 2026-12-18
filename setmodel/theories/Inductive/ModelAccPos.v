@@ -124,10 +124,10 @@ Qed.
 Lemma prod_acc_each d : d ∈ D0 -> AC.AccR n (G d) prodA (ad_B (h d)) (ad_g (h d)).
 Proof. intros hd. exact (AccR_weakA _ _ _ _ _ (prodA_sub d hd) (ad_acc (h d))). Qed.
 
-Definition acc_setPi m : accd (fun X => setPi m (D X) (fun d => G d X)) :=
-  accd_ext (fun X => setPi m D0 (fun d => G d X)) _
-    (fun X => fequal (fun Z => setPi m Z (fun d => G d X)) (eD X))
-    (mk_accd _ _ _ _ (AC.acc_pi n m D0 G prodA (fun d => ad_B (h d)) (fun d => ad_g (h d))
+Definition acc_setPi : accd (fun X => InformativeProducts.setPi (D X) (fun d => G d X)) :=
+  accd_ext (fun X => InformativeProducts.setPi D0 (fun d => G d X)) _
+    (fun X => fequal (fun Z => InformativeProducts.setPi Z (fun d => G d X)) (eD X))
+    (mk_accd _ _ _ _ (AC.acc_pi n D0 G prodA (fun d => ad_B (h d)) (fun d => ad_g (h d))
        prod_acc_each)).
 
 Definition acc_propPi_dom : accd (fun X => propPi (D X) (fun d => G d X)) :=
@@ -146,7 +146,7 @@ Proof.
              (fun d => hB v (scons d γ))).
   - exact (acc_setPi (fun X => opT v γ A X) (opT v γ A (fun _ => ∅))
              (fun X => opT_noocc v γ A X hA) (fun d => opT v (scons d γ) B)
-             (fun d => hB v (scons d γ)) _).
+             (fun d => hB v (scons d γ))).
 Defined.
 
 (** ** Structurally positive arguments *)

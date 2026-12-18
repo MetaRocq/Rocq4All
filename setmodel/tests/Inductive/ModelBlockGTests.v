@@ -148,17 +148,16 @@ Qed.
 (** The self field, inside [list]. *)
 Definition rr_Bi w : ZFSet -> ZFSet := cc_compB (rr_cc w) [] (fun _ _ => oneS) (fun _ x _ => ⟨ AC.fcode 0 [] ; x ⟩).
 Definition rr_Gi w : ZFSet -> ZFSet -> ZFSet := cc_compG (rr_cc w) [] (fun _ _ => oneS) (fun _ x _ => ⟨ AC.fcode 0 [] ; x ⟩).
-Definition rr_m w : nat := lvl w (Sort.sort_of_product (Sort.super Sort.type0) Sort.type1).
 
 Definition rr_B w (j k i : nat) (γ : nat -> ZFSet) : ZFSet -> ZFSet :=
   match i with
   | 0 => cc_compB (rr_cc w) [] (fun _ => rr_Bi w) (fun _ => rr_Gi w)
-  | _ => fun f => AC.dpairs (rr_D w) (fun d => rr_Bi w (setAppArr (rr_D w) (𝕍 (rr_m w)) f d))
+  | _ => fun f => AC.dpairs (rr_D w) (fun d => rr_Bi w (app f d))
   end.
 Definition rr_G w (j k i : nat) (γ : nat -> ZFSet) : ZFSet -> ZFSet -> ZFSet :=
   match i with
   | 0 => cc_compG (rr_cc w) [] (fun _ => rr_Bi w) (fun _ => rr_Gi w)
-  | _ => fun f p => rr_Gi w (setAppArr (rr_D w) (𝕍 (rr_m w)) f (pfst p)) (psnd p)
+  | _ => fun f p => rr_Gi w (app f (pfst p)) (psnd p)
   end.
 
 Lemma rr_acc_in w γ : AC.AccR 1 (fun X => Qop rr_g0 rr_kn rr_mdecl w X γ (tInd list_ind [] [rr_self]))
@@ -205,9 +204,9 @@ Proof.
   - exact (qcont_small rr_g0 rr_kn rr_mdecl 1 w list_ind [] eq_refl [] [] eq_refl eq_refl _ (rr_cc w) X _ hX
              (fun X' hX' => rr_small_in w _ X' hX')).
   - unfold Qop. cbn [decl_type rr_tf interp]. cbn [Sort.is_propositional].
-    change (setPi 1 (rr_D w) (fun a => Qop rr_g0 rr_kn rr_mdecl w X (scons a (pushl bs (pushl pv junk)))
+    change (InformativeProducts.setPi (rr_D w) (fun a => Qop rr_g0 rr_kn rr_mdecl w X (scons a (pushl bs (pushl pv junk)))
               (tInd list_ind [] [rr_self])) ∈ 𝕍 1).
-    exact (setPi_typing 1 (ZFuniv_hierarchy 0) (fun a _ => rr_small_in w _ X hX)).
+    exact (InformativeProducts.setPi_typing 1 _ _ (ZFuniv_hierarchy 0) (fun a _ => rr_small_in w _ X hX)).
 Qed.
 
 Lemma rr_hbodies j idecl : nth_error rr_mdecl.(ind_bodies) j = Some idecl -> qbody_ok rr_kn rr_mdecl idecl = true.
@@ -433,7 +432,7 @@ Definition SS (A P : ZFSet) : ZFSet := AC.dpairs A (fun a => AC.dpairs (app P a)
 Definition ST (A P : ZFSet) : ZFSet := AC.tagsum [tt] (fun _ _ _ => SS A P) (fun _ => ∅).
 
 Definition sig_guard (args : list ZFSet) : SProp :=
-  #|args| ≡ 2 ∧ nth 0 args ∅ ∈ 𝕍 1 ∧ nth 1 args ∅ ∈ setPi 2 (nth 0 args ∅) (fun _ => 𝕍 1).
+  #|args| ≡ 2 ∧ nth 0 args ∅ ∈ 𝕍 1 ∧ nth 1 args ∅ ∈ InformativeProducts.setPi (nth 0 args ∅) (fun _ => 𝕍 1).
 
 Lemma sig_sem g u v args : g_ind (genv_of ((sig_kn, InductiveDecl sig_mdecl) :: g)) sig_ind u v args ≡
   {x ϵ ST (nth 0 args ∅) (nth 1 args ∅) ∣ sig_guard args}.
@@ -471,11 +470,11 @@ Proof.
       * cbn. intros i pdecl hi. destruct i; discriminate.
 Qed.
 
-Lemma ST_small A P : A ∈ 𝕍 1 -> P ∈ setPi 2 A (fun _ => 𝕍 1) -> ST A P ∈ 𝕍 1.
+Lemma ST_small A P : A ∈ 𝕍 1 -> P ∈ InformativeProducts.setPi A (fun _ => 𝕍 1) -> ST A P ∈ 𝕍 1.
 Proof.
   intros hA hP.
   assert (hSS : SS A P ∈ 𝕍 1).
-  { apply dpairs_in_univ; [exact hA|intros a ha]. apply dpairs_in_univ; [exact (app_in_pi _ _ _ _ _ hP ha)|intros b _].
+  { apply dpairs_in_univ; [exact hA|intros a ha]. apply dpairs_in_univ; [exact (InformativeProducts.app_in_pi _ _ _ _ hP ha)|intros b _].
     exact (setSingl_sorting (empty_in_univ 1)). }
   unfold ST. apply union_list_in_univ. apply (all_in_mapi 1 _ [tt] 0). intros k t _. apply repl_in_univ; [exact hSS|].
   intros e he. apply setMkPair_sorting; [apply tag_in_univ|exact (ZFuniv_trans _ _ _ he hSS)].
@@ -518,7 +517,7 @@ Proof.
         exact (fequal (fun D => AC.dpairs D (fun _ => setSingl ∅)) (app_lam A F a ha)).
       * intros _ [_ [hA _]]. split; [reflexivity|exact hA].
       * intros _ [_ hA]. split; [reflexivity|split; [exact hA|]].
-        exact (lam_in_pi 2 A (fun _ => 𝕍 1) F (fun _ _ => ZFuniv_hierarchy 1) (fun a _ => hF a)).
+        exact (InformativeProducts.lam_in_pi A (fun _ => 𝕍 1) F (fun a _ => hF a)).
     + apply comp_false; intros [hl _]; cbn in hl; discriminate (nat_eqS_eq _ _ hl).
   - apply acc_guard. refine (AC.acc_tagsum 1 [tt] _ _ _ _ _). intros k t _.
     refine (AC.acc_sigma 1 _ _ _ _ _ _ _ _ (AC.acc_const _ _) (fun a => _)).

@@ -195,11 +195,12 @@ Section Positive.
       + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split; [exact h1|].
         intros a ha. apply (IH R R' hR v (scons a γ)).
         exact (h2 a (transpS (fun X => a ∈ X) (sym hA) ha)).
-      + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split.
-        * exact (transpS (fun X => x ∈ X ⇒ 𝕍 _) hA h1).
-        * intros a ha. have ha' := transpS (fun X => a ∈ X) (sym hA) ha.
-          refine (transpS (fun X => setAppArr X (𝕍 _) x a ∈ _) hA _).
-          exact (IH R R' hR v (scons a γ) _ (h2 a ha')).
+      + apply (sndS (InformativeProducts.in_setPi_iff _ _ _)).
+        destruct (fstS (InformativeProducts.in_setPi_iff _ _ _) hx) as [graph values].
+        split.
+        * exact (trans graph (fequal (fun D => lam D (app x)) hA)).
+        * intros a ha. apply (IH R R' hR v (scons a γ)).
+          exact (values a (transpS (fun X => a ∈ X) (sym hA) ha)).
     - cbn in hx |- *. exact (IH R R' hR v γ x hx).
   Qed.
 End Positive.
@@ -367,11 +368,12 @@ Section Pos2.
       + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split; [exact h1|].
         intros a ha'. apply (IH (scons a γ)).
         exact (h2 a (transpS (fun X => a ∈ X) (sym hA) ha')).
-      + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split.
-        * exact (transpS (fun X => x ∈ X ⇒ 𝕍 _) hA h1).
-        * intros a ha'. have ha'' := transpS (fun X => a ∈ X) (sym hA) ha'.
-          refine (transpS (fun X => setAppArr X (𝕍 _) x a ∈ _) hA _).
-          exact (IH (scons a γ) _ (h2 a ha'')).
+      + apply (sndS (InformativeProducts.in_setPi_iff _ _ _)).
+        destruct (fstS (InformativeProducts.in_setPi_iff _ _ _) hx) as [graph values].
+        split.
+        * exact (trans graph (fequal (fun D => lam D (app x)) hA)).
+        * intros a ha'. apply (IH (scons a γ)).
+          exact (values a (transpS (fun X => a ∈ X) (sym hA) ha')).
     - cbn in hx |- *. exact (IH γ x hx).
   Qed.
 
@@ -425,7 +427,7 @@ Proof.
   - destruct IHt1 as [IHt1], IHt2 as [IHt2].
     destruct Sort.is_propositional.
     + apply propPi_ext; [now apply IHt1|intros a _; now apply IHt2].
-    + apply setPi_ext; [now apply IHt1|intros a _; now apply IHt2].
+    + apply InformativeProducts.setPi_ext; [now apply IHt1|intros a _; now apply IHt2].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply IHt1|intros a _; now apply IHt3].

@@ -136,7 +136,7 @@ Proof.
   - destruct IHt1 as [IHt1], IHt2 as [IHt2].
     destruct Sort.is_propositional.
     + apply propPi_ext; [exact (IHt1 γ)|intros a _; apply IHt2].
-    + apply setPi_ext; [exact (IHt1 γ)|intros a _; apply IHt2].
+    + apply InformativeProducts.setPi_ext; [exact (IHt1 γ)|intros a _; apply IHt2].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [exact (IHt1 γ)|intros a _; apply IHt3].
@@ -201,7 +201,7 @@ Proof.
     destruct IHt1 as [IHt1], IHt2 as [IHt2].
     destruct Sort.is_propositional.
     + apply propPi_ext; [exact (IHt1 _ γ h1)|intros a _; exact (IHt2 _ _ h2)].
-    + apply setPi_ext; [exact (IHt1 _ γ h1)|intros a _; exact (IHt2 _ _ h2)].
+    + apply InformativeProducts.setPi_ext; [exact (IHt1 _ γ h1)|intros a _; exact (IHt2 _ _ h2)].
   - apply andb_prop in h as [h h4]. apply andb_prop in h as [h h3]. apply andb_prop in h as [h h2].
     apply andb_prop in h as [h h1]. apply andb_prop in h as [h hB]. apply andb_prop in h as [hn hA].
     apply eqb_eq in hn, hA, hB. subst. cbn [interp].
