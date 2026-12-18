@@ -336,7 +336,7 @@ Definition famGidx (w : valuation) (idx : list ZFSet) : SProp :=
 Definition skipK (k : nat) (t : term) : bool :=
   if skipF kn mdecl p1 k t then true else
   match pviewF kn mdecl p1 k t with Some _ => true | None =>
-  match qviewF kn mdecl k t with Some _ => true | None => cfb k t end end.
+  match qviewF kn mdecl nq k t with Some _ => true | None => cfb k t end end.
 
 Definition famqb (t : term) : bool := if fs t then true else pi_subgb lb fs 0 t.
 
@@ -344,7 +344,7 @@ Definition famqb (t : term) : bool := if fs t then true else pi_subgb lb fs 0 t.
     Run 312: and those of the products over the family parameter ([pdomF]). *)
 Definition pdomsb : bool :=
   forallb (fun idecl => forallb (fun cdecl =>
-      allj (fun i d => forallb fs (pdomF kn mdecl p1 (nq + i) d.(decl_type))) 0 (ctel cdecl))
+      allj (fun i d => forallb fs (pdomF kn mdecl p1 nq (nq + i) d.(decl_type))) 0 (ctel cdecl))
     idecl.(ind_ctors)) mdecl.(ind_bodies).
 
 Definition famc_okgb0 : bool :=
@@ -465,20 +465,20 @@ Context (H : valuation -> Prop) (hH : gclosed H) (hfs0 : fs_sound gb (fun w => l
 Context (hK : fkind_ok gb kn mdecl (dec famm) H (fun w => lvl w s0) cfb CF CA CB Cg).
 Let hfsK := fun w j idecl k cdecl i d γ hw hj hk hi (hp : fview kn mdecl (nq + i) d.(decl_type) = None)
   (hr : rviewF kn mdecl p1 (nq + i) d.(decl_type) = None)
-  (hpv : pviewF kn mdecl p1 (nq + i) d.(decl_type) = None) (hqv : qviewF kn mdecl (nq + i) d.(decl_type) = None)
+  (hpv : pviewF kn mdecl p1 (nq + i) d.(decl_type) = None) (hqv : qviewF kn mdecl nq (nq + i) d.(decl_type) = None)
   (hc : cfb (nq + i) d.(decl_type) = false) =>
   fields_smallgb_sound gb (fun w => lvl w s0) H fs skipK nq mdecl hfs0 fc_fs w j idecl k cdecl i d γ hw hj hk hi
     (ltac:(unfold skipK, skipF; rw hp hr hpv hqv; exact hc)).
 Lemma famc_hPs w j idecl k cdecl i d A : H w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
   nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
-  In A (pdomF kn mdecl p1 (nq + i) d.(decl_type)) ->
-  interp gb w (fun _ => ∅) A ∈ 𝕍 (lvl w s0).
+  In A (pdomF kn mdecl p1 nq (nq + i) d.(decl_type)) ->
+  forall ρ, (forall i, ρ i ∈ 𝕍 (lvl w s0)) -> interp gb w ρ A ∈ 𝕍 (lvl w s0).
 Proof.
-  intros hw hj hk hi hpv. have hP : pdomsb = true := famc_split.2. unfold pdomsb in hP.
+  intros hw hj hk hi hpv ρ hρ. have hP : pdomsb = true := famc_split.2. unfold pdomsb in hP.
   apply forallb_Forall in hP. eapply Forall_forall in hP; [|exact (nth_error_In _ _ hj)].
   apply forallb_Forall in hP. eapply Forall_forall in hP; [|exact (nth_error_In _ _ hk)].
   have h := allj_nth _ _ _ _ _ hP hi. cbn in h. eapply forallb_forall in h; [|exact hpv].
-  exact (hfs0 w (fun _ => ∅) A hw h (fun _ => empty_in_univ _)).
+  exact (hfs0 w ρ A hw h hρ).
 Qed.
 Let hCs := fun w Z γ k t hw hZ (_ : forall i, γ i ∈ 𝕍 (lvl w s0)) hb => ko_small hK w Z γ k t hw hZ hb.
 Let hCacc := fun w hw γ k t hb => ko_acc hK w hw γ k t hb.
