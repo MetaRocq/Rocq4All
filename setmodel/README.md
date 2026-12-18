@@ -612,21 +612,19 @@ and `choice_safe_axiomsb` with reflection lemmas.
   (`env_model_wf_nested`, `env_model_wf_nestedc`) and the direct gate no
   longer ask `sprop_elim_proofs` of any block.
   Example: [`tests/Inductive/LeanAccTests.v`](tests/Inductive/LeanAccTests.v).
-  Part of `supported_decl` follows from typing
+  `supported_decl` follows from typing
   ([`theories/Inductive/SupportedTyped.v`](theories/Inductive/SupportedTyped.v)):
   the kernel fields `onSortsUniform` and `onRecArgsIndependent` make every
-  block of a well-formed environment a `prop_block`, or a block in `Type`
-  with block-free `let`s whose arguments do not mention an earlier recursive
-  argument outside annotations (`typed_shape`, `wf_typed_shape`). What is
-  left of `supported_decl` is one condition, `rec_args_annot_ok`: the same
-  independence with annotations included (`noccur_between` where the kernel
-  tests `noccur_plain`). It is not a consequence of the kernel rule and the
-  model needs it, as `interp` reads two positions that `noccur_plain` skips:
-  the `pindices` of a `tCase` and the expansion of a `tStr`.
-  `only_supported_of_wf` gives `only_supported` from `wf`, `plain_decl` and
-  `rec_args_annot_ok`; `consistency_gen_typed` and
-  `empty_inductive_gen_typed` (`Consistency.v`) are the root statements with
-  that premise. The direct gate still tests `supported_declb`.
+  block of a well-formed environment a `prop_block` or a `rel_block`
+  (`wf_supported`). The kernel rule and `rel_block` use the same occurrence
+  test, `noccur_plain_idx` (`rec_args_idx_ok`): the computational skeleton,
+  plus the two annotation positions that `interp` reads, the `pindices` of
+  a `tCase` and the expansion of a `tStr`. That `interp` reads nothing else
+  is proved by `interp_noccur_idx` (`Inductive/ModelRel.v`).
+  `only_supported_of_wf` gives `only_supported` from `wf` and `plain_decl`;
+  `consistency_gen_typed` and `empty_inductive_gen_typed` (`Consistency.v`)
+  are the root statements with that premise. The direct gate still tests
+  `supported_declb`.
 - `axiom_free`: no constant without a body, but the quotient constants
   (`cst_quot = Some _`). It implies `safe_axioms`.
 - Quotients: the four quotient constants (`Quot`, `Quot.mk`, `Quot.lift`,

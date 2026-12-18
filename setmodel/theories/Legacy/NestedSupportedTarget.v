@@ -29,7 +29,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp PCUICGuardSpecification.
 From MetaRocq.SafeChecker Require Import PCUICStructuralGuardCorrect.
-From MetaRocq.SetModel Require NestedRecArgsIndependent.
+From MetaRocq.SetModel Require NestedRecArgsIndependent SupportedTyped.
 From MetaRocq.SetModel Require Import SupportedDec SupportedNestedSpec
  NestedMutualSyntax NestedMutualDeclarations NestedMutualChecking
  ModelNestedBlockRealization SetTheory ModelNestedMutualRealization NestedStagedTyping.
@@ -245,7 +245,7 @@ Proof.
    destruct (ctors c hc) as [ha hr]. split.
    + apply Forall_rev_intro. apply Forall_forall. intros d hd.
      have none := proj1 (Forall_forall _ _) (forallb_assumption_bodies _ ha) d hd. now rw none.
-   + rw List.rev_involutive. exact hr.
+   + rw List.rev_involutive. exact (SupportedTyped.rec_args_ok_idx _ _ _ hr).
  - exact (nested_binders_valid_absent _ _ _ _ pvalid).
  - apply nested_block_bodies_forall. intros b view found.
    apply Forall_forall. intros cd hcd. cbn in hcd.

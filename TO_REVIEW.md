@@ -16945,7 +16945,7 @@ Definition decl_is_rec_arg (kn : kername) (d : context_decl) : bool :=
   end.
 
 Definition decl_noccur_var (i : nat) (d : context_decl) : bool :=
-  noccur_plain i 1 d.(decl_type) && option_default (noccur_plain i 1) d.(decl_body) true.
+  noccur_plain_idx i 1 d.(decl_type) && option_default (noccur_plain_idx i 1) d.(decl_body) true.
 
 Fixpoint rec_vars_absent (kn : kername) (i : nat) (Γ : context) (d : context_decl) : bool :=
   match Γ with
@@ -16974,10 +16974,11 @@ onRecArgsIndependent : ind_rec_args_independent mind mdecl = true;
 
 Points to review.
 
-The test is syntactic. It uses `no_ind_occ` and `noccur_plain`, the two
-occurrence tests of the `Term` interface that ignore the annotations of
-PCUIC terms, so that the Template checker can decide it on the raw
-declaration. It is not taken up to reduction. A field such as
+The test is syntactic. It uses `no_ind_occ` and `noccur_plain_idx`, two
+occurrence tests of the `Term` interface that read only positions the
+Template term keeps, so that the Template checker can decide it on the raw
+declaration (see "Rule extended to match indices and string expansions"
+below: the variable test was `noccur_plain` at first). It is not taken up to reduction. A field such as
 `(fun _ : T => nat) t`, where `t` is an earlier recursive argument, is
 therefore now REJECTED although its type does not really depend on `t` (Lean
 accepts such a field after reduction). Likewise a constructor let whose body
@@ -17037,498 +17038,274 @@ with the transport lemmas. What is PROVED:
   (`nested_mvp_itargetb_rec_args`), and the finite target satisfies it
   (`finite_target_rec_args`).
 
-The converse direction is NOT stated and is not provable: `rec_args_ok` uses
-`noccur_between`, which also inspects annotations, while the kernel rule uses
-the annotation-free `noccur_plain`. So `rel_block` still carries its own
-`rec_args_ok` conjunct, and `supported_decl` is unchanged.
+The converse direction for `rec_args_ok` is NOT stated and is not provable:
+`rec_args_ok` uses `noccur_between`, which inspects every annotation, while
+the kernel rule uses `noccur_plain_idx`. Since the extension below,
+`rel_block` no longer contains `rec_args_ok` but `rec_args_idx_ok`, the same
+test as the kernel rule, and the kernel rule implies it
+(`SupportedTyped.v`).
 
-Decidable gates narrowed (a test instead of a proof). Three gates now test
-`ind_rec_args_independent kn md'` on their output block, next to the
-variance test they already repeat:
+### Rule extended to match indices and string expansions (kernel rule change, TO REVIEW)
 
-- `mvp_norm_block` (`NestedMvpNormPass.v`) and `mvp_norm_block_g`
-  (`NestedMvpNormPassOn.v`): the certified reducer `mvp_nred` is only proved
-  to preserve conversion. Preservation of the two occurrence tests would
-  need a freshness lemma for unfolded constants and fails syntactically for
-  the eta step, which moves annotation content into an inspected position.
-- `mvp_k_keptb` (`Pipeline/NestedMvpMutualizeKCheck.v`), the check of a
-  renamed block: preservation under `mvp_rename_mib` would need injectivity
-  facts about the renaming at the block name that are not available there.
+User-approved kernel change. The variable test of clause (b) was
+`noccur_plain`, which skips two positions that the set model's `interp`
+reads: the indices `p.(pindices)` of a `tCase` and the expansion `e` of
+`tStr _ _ e`. The rule now uses a new test that inspects them.
 
-These tests only narrow what the model accepts; every theorem stated with
-these gates keeps its statement.
+New definition (`pcuic/theories/PCUICAst.v`), `noccur_plain` itself is
+unchanged, so no other kernel condition changes:
 
-Statements with a new premise. `nested_declaration_block_checked`,
-`nested_declaration_environment_checked` (`NestedMutualChecking.v`),
-`nested_declaration_environment_checked_unstaged` (`NestedStagedTyping.v`),
-`nested_declaration_model` (`ModelNestedMutualRealization.v`) and
-`nested_compiled_target_on_inductive` (`NestedSupportedTarget.v`) take the
-premise `ind_rec_args_independent target md = true` on the declared block,
-after the uniformity premise of the previous section. The theorems stated
-with `nested_mvp_itargetb` are unchanged.
+```coq
+Fixpoint noccur_plain_idx (k n : nat) (t : term) : bool :=
+  match t with
+  | tRel i => Nat.ltb i k || Nat.leb (k + n) i
+  | tVar _ | tSort _ | tConst _ _ | tNat _ _ => true
+  | tStr _ _ e => noccur_plain_idx k n e
+  | tEvar ev args => forallb (noccur_plain_idx k n) args
+  | tProd _ _ _ A B => noccur_plain_idx k n A && noccur_plain_idx (S k) n B
+  | tLambda _ _ _ A _ t => noccur_plain_idx k n A && noccur_plain_idx (S k) n t
+  | tLetIn _ _ b B t _ =>
+      noccur_plain_idx k n b && noccur_plain_idx k n B && noccur_plain_idx (S k) n t
+  | tApp _ _ _ _ _ u v => noccur_plain_idx k n u && noccur_plain_idx k n v
+  | tInd _ _ args => forallb (noccur_plain_idx k n) args
+  | tConstruct _ _ _ args => forallb (noccur_plain_idx k n) args
+  | tCase ci p c brs =>
+      (forallb (noccur_plain_idx k n) p.(pparams)
+       && forallb (noccur_plain_idx k n) p.(pindices)
+       && noccur_plain_idx (#|p.(pcontext)| + k) n p.(preturn))
+      && noccur_plain_idx k n c
+      && forallb (fun b => noccur_plain_idx (#|b.(bcontext)| + k) n b.(bbody)) brs
+  | tProj _ _ _ _ c => noccur_plain_idx k n c
+  | tFix mfix _ => forallb (test_def (noccur_plain_idx k n) (noccur_plain_idx (#|mfix| + k) n)) mfix
+  | tCoFix mfix _ => forallb (test_def (noccur_plain_idx k n) (noccur_plain_idx (#|mfix| + k) n)) mfix
+  | tPrim p => test_prim (noccur_plain_idx k n) p
+  | tUp _ _ A => noccur_plain_idx k n A
+  | tUpA _ _ f => noccur_plain_idx k n f
+  end.
+```
 
-Tests. `pipeline/Inputs.v` registers four inputs. Verdicts of the checker
-built before the rule are given for comparison.
-- `rec_arg_beta_dependent`: a field `(fun _ : I => nat) t` after a recursive
-  argument `t`. Expected `REJECT`; accepted before. This is the test that
-  shows clause (b).
-- `rec_arg_let_block`: a constructor `let T := I in nat -> I`. Expected
-  `REJECT`; accepted before. It shows clause (a).
-- `rec_arg_dependent`: a field `t = t` after a recursive argument `t`.
-  Expected `REJECT`, but it was ALREADY rejected before the rule, by another
-  check, so it does not show the rule by itself.
-- `rec_arg_independent`: dependency on a non-recursive argument only.
-  Expected `ACCEPT`, as before.
+Changed definitions:
+- `common/theories/Environment.v`: the `Term` module type has the new field
+  `Parameter Inline noccur_plain_idx : nat -> nat -> term -> bool.` (a
+  module-type field; `PCUICTerm` is its only instance and defines it as the
+  fixpoint above). `decl_noccur_var i d` is now `noccur_plain_idx i 1
+  d.(decl_type) && option_default (noccur_plain_idx i 1) d.(decl_body)
+  true`. The field `onRecArgsIndependent` is textually unchanged; it is
+  stronger (rejects more) through `decl_noccur_var`.
+- The block-occurrence side is unchanged: `no_ind_occ` (used by
+  `decl_is_rec_arg` and by the clause on lets) already inspects `pindices`
+  and the expansion of `tStr`. It has many other users (positivity,
+  uniform parameters, the model); no stricter variant was needed.
 
-Summary of the narrowed gates, stated plainly: `mvp_norm_block`,
-`mvp_norm_block_g` and `mvp_k_keptb` each got an executable test of the rule
-instead of a preservation proof. `mvp_k_keptb` is the third one, for the
-renaming pass.
+Effect on verdicts: a later argument that mentions an earlier recursive
+argument only inside the indices of a match, or only inside the expansion
+of a string literal, is now REJECTED. It was accepted by the rule before.
 
-## Set model: `Acc`-shaped strict propositions (fields supplied by the result indices)
+Template side.
+- `template/translation/PCUICToTemplateOccurrence.v`: new
+  `template_noccur_plain_idx`, which reads the Template positions that
+  `trans` fills with these two: `pinvert` of a match and the expansion of
+  `Ast.tStr`. New lemmas `template_noccur_plain_idx_mkApps` and
+  `noccur_plain_idx_trans k n t : template_noccur_plain_idx k n (trans t) =
+  noccur_plain_idx k n t`.
+- The case `pinvert = None`: there are no indices to inspect and the test
+  is `true` on that position (`option_default (forallb ...) p.(Ast.pinvert)
+  true`). This agrees with the PCUIC side under `trans`, because `trans`
+  always produces `pinvert := Some (map trans p.(pindices))`
+  (`template/translation/PCUICToTemplate.v`). A raw Template match with
+  `pinvert = None` is not the image of a PCUIC term whose indices could
+  hide a variable in this position.
+- `template/translation/PCUICToTemplateRecArgs.v`:
+  `template_decl_noccur_var` uses `template_noccur_plain_idx`; new lemma
+  `template_noccur_plain_idx_abstract`. The statement of
+  `template_rec_args_independentb_trans` is textually unchanged (both sides
+  changed through the definitions).
 
-Status. The set model now covers, for plain blocks, strict propositions
-(`ind_sort = sSProp`) with non-propositional elimination whose single
-constructor has data fields supplied by the result indices
-(`constructor_indices_cover`, the shape of Lean's `Acc`). Three parts: a match
-reads the index values (`g_branch`), the gate conjunct `sprop_elim_proofs` is
-dropped from `plain_decl`, and the recursor-shaped guard has ONE NEW
-REQUIREMENT (kernel side, see first item). `Print Assumptions` of
-`C.sprop_consistency`, `CA.empty_inductive` and `K.wf_env_no_forall_P_P` is
-unchanged. The executable checker still runs
-`direct_unguarded_template_guard`; the 38 regression inputs and the fixtures
-keep their verdicts.
+Checkers. `TemplateDirectInductive.v`, `TemplateLNInductiveArities.v` and
+`TemplateNestedPositivityLinks.v` call `template_rec_args_independentb` and
+its agreement theorem by name; no file of `safechecker/` or `pipeline/` was
+edited, and their public statements are unchanged.
 
-### Kernel side: new guard requirement (TO REVIEW)
+Set model, kernel-rule transport (`setmodel/theories/Legacy/NestedRecArgsIndependent.v`).
+- `noccur_plain_zero` is replaced by `noccur_plain_idx_zero t : forall k,
+  noccur_plain_idx k 0 t`.
+- `noccur_between_plain` (`noccur_between k n t -> noccur_plain k n t`) is
+  removed; its replacement is `noccur_between_plain_idx t : forall k n,
+  noccur_between k n t -> noccur_plain_idx k n t` in
+  `setmodel/theories/Inductive/SupportedTyped.v`.
+- New `idx_view` (the `plain_view` of the safechecker, keeping the indices
+  of a match and the expansion of a string literal), with `idx_view_noccur`,
+  `idx_view_lift`, `idx_view_subst`.
+- `noccur_plain_subst_low` and `noccur_plain_subst_high` are replaced by
+  `noccur_plain_idx_subst_low b K i t : i < K -> noccur_plain_idx i 1 t ->
+  noccur_plain_idx i 1 (subst [b] K t)` and `noccur_plain_idx_subst_high b K
+  j t : noccur_plain_idx (S (K + j)) 1 t -> noccur_plain_idx j 1 b ->
+  noccur_plain_idx (K + j) 1 (subst [b] K t)`;
+  `decl_noccur_var_subst_high` takes `noccur_plain_idx j 1 b` in place of
+  `noccur_plain j 1 b`.
+- `rec_args_ok_spec`, `rec_args_ok_independent`,
+  `ctx_rec_args_independent_smash` and the pass lemmas keep their
+  statements (they mention `decl_noccur_var`, whose definition changed).
+- The three gate tests (`mvp_norm_block`, `mvp_norm_block_g`,
+  `mvp_k_keptb`) are still gate tests.
 
-- `fix_def_shape` (`safechecker/.../GuardChecker/PCUICFixShape.v`): new field
-  `fs_idxs : list term`, set by `def_shape_lk` to
-  `map (lift0 (S nrest)) (skipn npars args)` where `tInd ind u args` is the
-  type of the recursive argument (next to the existing
-  `fs_pars := map (lift0 (S nrest)) (firstn npars args)`).
-- `def_obligations`: old condition
-  `(pars' == fs_pars) && (puinst == fs_u) && (#|pcontext| =? S fs_nidxT) && (sort test)`;
-  new: the same, and then `inds' == sh.(fs_idxs)`, where `inds'` is the
-  abstraction of `p.(pindices)` of the head match (already computed before,
-  but only required to exist). So `fix_obligations`, hence the guard
-  `structural_guard_checker` used by the consistency statements, rejects a
-  fixpoint whose head match on the recursive argument has `pindices` that are
-  not syntactically the indices of the argument's type. The check is on the
-  head match only, not on other matches. A recursor-compiled definition has
-  the index variables there (test: `accs_rec_nat_guard`, and the negative
-  `accs_rec_wrong_index_guard` in `setmodel/tests/Mutual/LeanAccTests.v`).
-  Effect on statements: every theorem with typing at this guard as a premise
-  has a formally STRONGER guard inside `wf_ext`/`typing` (fewer fixpoints
-  accepted). No statement text changed.
-- Repaired correspondence proofs (same statements, shape records got
-  `fs_idxs := map f sh.(fs_idxs)`): `PCUICFixShapeNameless.v`
-  (`def_shape_lk_nl`, `def_obligations_nl`), `PCUICFixShapeInst.v`,
-  `PCUICFixShapeRenameInd.v`, `PCUICFixShapeUnivSubst.v`,
-  `PCUICFixShapeSkeletonCheck.v`, `TemplateDirectContainerTyping.v`
-  (`nested_callback_definition`). No Template or LN-side copy of the
-  obligations check was found: `def_obligations` is only called, never
-  re-implemented, outside `PCUICFixShape*.v` (grep).
+Set model, supported fragment: see "What typing gives of `supported_decl`"
+at the end of this file. `rel_block` now uses the kernel's test, and typing
+gives `supported_decl` with no residual condition.
 
-### Gate (`setmodel/theories/Mutual`)
+Test. No pipeline input was added for the new positions (NOT DONE). The
+inputs of `pipeline/Inputs.v` are quoted Rocq declarations, and in a quoted
+declaration the indices stored on a match (`pinvert = Some _`) are those of
+the inferred type of the scrutinee. No source declaration was found whose
+match indices mention the variable of a recursive argument while no
+position read by `noccur_plain` does (the inferred type mentions only what
+the scrutinee, its binders or a cast mention). Such an input would have to
+be a Template term written by hand; this was not attempted. The existing
+inputs `rec_arg_dependent`, `rec_arg_beta_dependent`, `rec_arg_let_block`
+(REJECT) and `rec_arg_independent` (ACCEPT) are unchanged.
 
-- `plain_decl kn mdecl` (`SupportedSpec.v`): old
-  `plain_positivity kn mdecl /\ sprop_elim_proofs mdecl`; new
-  `plain_positivity kn mdecl`. So `only_supported` is WEAKER, and with it the
-  premises of all statements of `ConsistencySpec.v`,
-  `CheckerConsistencySpec.v`, `Consistency.v`, `CheckerConsistency.v`
-  (texts unchanged). `sprop_elim_proofs` is kept as a definition.
-- `plain_declb` (`Instance/SupportedDec.v`): old
-  `plain_positivityb kn mdecl && sprop_elim_proofsb mdecl`; new
-  `plain_positivityb kn mdecl`. `plain_declb_spec` unchanged in text.
-- `shape_decl` (`ModelBlocks.v`): old
-  `(plain_positivity kn mdecl \/ nested_shape univs retro kn mdecl rest) /\ sprop_elim_proofs mdecl`;
-  new
-  `plain_positivity kn mdecl \/ (nested_shape univs retro kn mdecl rest /\ sprop_elim_proofs mdecl)`.
-  Weaker premise for `env_model_wf_pos`, `env_model_wf_gen`, `env_model_wf`,
-  `block_ok_of`. The nested booleans `nested_env_okb`, `nested_env_okcb` and
-  the statements `env_model_wf_nested`, `env_model_wf_nestedc` are unchanged
-  (they still require `sprop_elim_proofsb`).
-- Also weaker through `plain_decl`: `supported_nested_decl`,
-  `only_supported_nested` (`Nested/SupportedNestedSpec.v`), hence the
-  premises of `nested_consistency_gen`, `plain_consistency_gen`
-  (`Nested/NestedConsistency.v`); and every statement of the form
-  `supported_decl tg mt /\ plain_decl tg mt` about compiled nested targets
-  (`NestedSupportedTarget.v`, `NestedMvpBodyCheck.v`, `Pipeline/NestedMvp*`)
-  now concludes less (the `sprop_elim_proofs` conjunct is gone from the
-  conclusion, as it is from the definition that consumes it).
-  `finite_target_plain` and `nested_compiled_target_supported` lost the
-  corresponding proof bullet.
+### What typing gives of `supported_decl` (residual closed by the kernel rule change)
 
-### Model (`setmodel/theories`)
-
-Changed definitions (old form, then new form).
-
-- `genv.g_branch` (`Core/ModelInterp.v`): `inductive -> nat -> Instance.t ->
-  valuation -> list ZFSet -> ZFSet -> list ZFSet`, now with one more
-  `list ZFSet` (the index values) after the parameter values:
-  `g_branch ind k u v pv iv cv`. `interp` of `tCase ci p c brs` passes
-  `map (interp g v γ) p.(pindices)`. `case_val g v γ ci p brs pv cv` is now
-  `case_val g v γ ci p brs pv iv cv`; `interp_tCase`, `case_val_args`
-  (one more premise `iv ≡ iv'`), `genv_ok`, `genv_agree`, `genv_agree2`
-  quantify over `iv`.
-- `wfm` and `wfm2` (`Core/ModelInterp.v`), `tCase` clause: now also require
-  `forallb (wfm P k) p.(pindices)`. `wfm (declared_name Σ)` is derived from
-  typing (`Pty`), where the indices are available.
-- `branch_sem mdecl idecl k u v pv cv` (`Core/ModelInductive.v`) is now
-  `branch_sem mdecl idecl k u v pv iv cv` and uses
-  `branch_fields idecl cdecl iv cv` in place of
-  `branch_bs idecl (context_assumptions args) cv`. New definitions:
-  `idx_field` (for a Relevant binder at an index position `j`, `nth j iv ∅`;
-  otherwise `∅`), `idx_fields_tel`, `idx_fields`, `prop_fields`
-  (`idx_fields` for `sSProp`, `repeat ∅` for `Prop`), `branch_fields`
-  (`prop_fields` for propositional inductives, `branch_bs` otherwise),
-  `env_fields`, `irr_empty`, `irr_empty_env`. New lemmas:
-  `idx_fields_proofs`, `prop_fields_proofs`, `prop_fields_sproofs`,
-  `prop_fields_noidx`, `prop_fields_ext`, `prop_fields_nonsprop_len`,
-  `branch_fields_rel`, `branch_fields_prop`, `branch_fields_proofs`,
-  `branch_fields_ext`, `interp_up_rel`, `idx_fields_det`, `idx_fields_cover`
-  (the determination property from `constructor_indices_cover` and emptiness
-  of the Irrelevant fields), `prop_fields_empty`, `irr_empty_all`,
-  `cindices_agree`. `branch_bs` is unchanged. When all fields are proofs
-  `branch_fields` equals the old value.
-- NARROWED boolean classes on the nested side (needed because `interp` reads
-  `pindices`; each gets one more conjunct on the `pindices` of a `tCase`):
-  `caseb` (`Mutual/ModelPairField.v`): adds
-  `forallb (no_ind_occ kn) p.(pindices)`;
-  `mvp_nocase` (`Nested/NestedMvpZeta.v`): adds
-  `forallb (mvp_nocase kn) p.(pindices)`;
-  `wfmi` (`Nested/Pipeline/ModelNestedTauNp.v`): adds
-  `forallb (wfmi P) p.(pindices)`.
-  A match inside a nested constructor argument (or block declaration) whose
-  parameters, scrutinee and branches avoid the block but whose `pindices`
-  mention it is no longer accepted by these checks. Consumers (traced by grep
-  and imports, not by a dependency tool): `caseb` is the match class of
-  `ModelPairField.v` (`stcase`, `compb`), used through `ModelTupleField.v`,
-  `ModelSigView.v` and `Instance/ModelNestedShape.v`, i.e. `nested_env_okb`
-  and `env_model_wf_nested`; `mvp_nocase` enters `mvp_nocase_block` in the
-  `mvp_nested_*_okb` family of `Nested/ModelNestedEnv.v`, i.e. the
-  `mvp_env_okb*` premises of `checked_consistency_gen*`
-  (`Nested/NestedEnvConsistency.v`) and of the born-fold theorems; `wfmi`
-  is in the born checks (`Pipeline/ModelNestedBornEnv.v`, `BornNp`,
-  `BornKbxNp`, `BornKbxTau`, `BornCert`), i.e. `born_arm_consistency`,
-  `mvp_env_okb_nb*` and `checked_consistency_gen_nb*`. For these theorems
-  the boolean premise is STRONGER in principle. No example in
-  `setmodel tests` is affected. `nested_consistency_gen` (premise
-  `only_supported_nested`, a spec predicate) is proved as before.
-- `nb_arg kn d d'` (`Nested/ModelNestedNormBlock.v`): from
-  `decl_body d = decl_body d' /\ (d' = d \/ nb_nonrec kn (decl_type d))` to
-  `decl_body d = decl_body d' /\ decl_name d = decl_name d' /\ (...)`
-  (internal relation between a block and its normalised form; the passes keep
-  names). Adapted: `nb_arg_trans`, `mvp_strip_nb_arg`, `mvp_norm_nb_block`
-  and the `NestedMvpNormPassOn.v` twin. New `nb_args_names`.
-
-Changed statements.
-
-- `Core/ModelSound.v`. Section hypothesis `hbranch` and record field
-  `ri_branch`: quantify over `iv`. Section hypothesis `hsingle_args` and
-  record field `ri_single_args` (record `ind_fix_interp`): old conclusion
-  `all_in (fun x => x ≡ ∅) bs`; new: one more premise
-  `cindices g v' mdecl cdecl pv bs ≡ iv` and conclusion
-  `bs ≡ prop_fields idecl cdecl iv` (the determination property).
-  `branch_val_eq`: premise `branch_fields idecl cdecl iv cv ≡ bs`.
-  `case_select`: new argument `iv`, new premise
-  `cindices g v' mdecl cdecl pv bs ≡ iv`. New `case_select_fields` (premise
-  `is_propositional ind_sort = true -> bs ≡ prop_fields idecl cdecl iv`),
-  `cindices_node`, `sc_pabs_idx`, `sc_par_idx`. `sound_iota_irrel`: new
-  premise `constructor_fields_are_proofs cdecl = true` (supplied by the rule
-  `conv_iota_irrel`). `pabs_case`: new premise `All (PabsT0 Γ) indices`.
-  `case_val_cong`: `iv`, `iv'` and premise `iv ≡ iv'`.
-- `Mutual/ModelGlobal.v`. `gm_single_args` (`genv_fields`), `bo_single_args`
-  (`block_ok`), `hsingle_argsA`: same premises; old conclusion
-  `Box (all_in (fun x => x ≡ ∅) bs)`, new conclusion
-  `Box (bs ≡ prop_fields idecl cdecl (cindices g v mdecl cdecl pv bs))`.
-  `gm_branch`, `bo_branch` and all `branch` fields quantify over `iv`.
-  `singleton_elim_body`: the premises `sprop_elim_proofs mdecl` and
-  `nth_error mdecl.(ind_bodies) i = Some idecl` are replaced by
-  `ind_sort idecl = sSProp -> Forall (fun cd => constructor_fields_are_proofs cd) (ind_ctors idecl)`
-  (same conclusion; used for records with projections, where it follows
-  from `on_projs_noidx`). New: `tallr`, `tallr_app`, `tallr_irr`,
-  `sorts_ctx_tallr`, `sprop_elim_cover` (from `check_ind_sorts`: an `sSProp`
-  body with a non-propositional elimination has exactly one constructor and
-  it satisfies `constructor_indices_cover`), `singleton_count`,
-  `cover_noidx_proofs`.
-- `Mutual/ModelBlocks.v`. `block_ok_of` proves the new `bo_single_args` from
-  `onIndSorts` (`check_sprop_elimination`) instead of `sprop_elim_proofs`;
-  `bo_single_ctors` uses `singleton_count`.
-- `Nested/ModelNestedEnvCons.v` `ni_single_args` (record `new_ind_model`)
-  and its six builders (`ni_single_args_new`, `tau_ni_single_args` twice,
-  `np_ni_single_args`, `zb_ni_single_args`, `nb_ni_single_args`),
-  `Mutual/ModelRealizedEnv.v` `rm_single_args`: same change of conclusion.
-- `Mutual/ModelFixOk.v`. Record `shape_facts`: new field
-  `sf_idxs : fs_idxs sh = map (lift0 (S #|fs_rest|)) (skipn ind_npars sf_args)`.
-  Record `def_facts`: new fields `df_idx` (the abstraction of
-  `fs_p.(pindices)` is `df_inds`) and `df_indeq : df_inds = fs_idxs sh`.
-- `Mutual/ModelFixType.v`. `hsingle_args` (section hypothesis and
-  `fix_ok_block` binder): determination form as in `ModelSound.v`.
-  `node_data`: new field `nd_idx`. New `abs_node` (generalises `pars_node`).
-  `node_xa`: fifth conjunct
-  `map (interp g v (tenvn m γ e)) fs_idxs ≡ skipn ind_npars (map (interp g v (Fv (nfixedv (k, e)))) Pf ++ nidxv (k, e))`.
-  `child`: new premise
-  `cindices g wv mdecl cdecl pv bs ≡ skipn ind_npars (map (interp g v (Fv (nfixedv t))) Pf ++ nidxv t)`
-  (supplied in `child_wf` by the index fit of `rec_step`, used in `ih_node`
-  to identify the fields of the node by determination).
-- `Mutual/ModelContainerFam.v` `qacc_case`, `Mutual/ModelFamExt.v`
-  `Qop_case_free`, `qacc_case_var`, `Mutual/ModelPairField.v` `Qop_case`:
-  new premise `forallb (no_ind_occ kn) p.(pindices) = true`.
-- `Mutual/ModelIota.v` `io_branch` field and `branch_sem_ass`,
-  `Mutual/ModelFixSol.v` `case_select_rel`,
-  `Nested/ModelObservations.v` `unary_observation_branch`,
-  `Nested/ModelNestedMutualRealization.v` `unary_branch_beta`,
-  `Nested/ModelNestedPolynomialRealization.v` `assumption_branch_encoding`,
-  `polynomial_branch_coherence`: index-value argument added.
-- Tests: `tests/Guard/ModelClosedRecursor.v` `list_shape`, `outer_shape` get
-  the conjunct `Nat.eqb #|p.(pindices)| 0`; `tests/Mutual/ModelFamTests.v`
-  `qacc_case_var` and `tests/Mutual/ModelFamExtTests.v`
-  `qacc_option_default` get the `pindices` premise; other tests pass `[]` as
-  the index list; `tests/Nested/ModelNestedRealizationTests.v` adapts one
-  projection of `plain_declb_spec`.
-- New test `tests/Mutual/LeanAccTests.v` (registered in `_RocqTests.in` and
-  `tools/check-build-coverage.py`): `AccS : nat -> SProp` with constructor
-  `AccS_intro x h : AccS x` (`x` Relevant, index `tRel 1`), `IntoAny`;
-  `sprop_elim_proofsb accs_block = false`, `plain_declb = true`,
-  `only_supported accs_env`, `axiom_free`, `safe_axioms`; the recursor into
-  `nat` as a fixpoint passes `fix_obligations` and fails it with a wrong
-  index; `accs_env_consistent` applies `C.sprop_consistency` (with `wf_ext`
-  of the environment left as a premise: the test does not typecheck the
-  environment, in the style of `AccNExample.v`).
-
-Limits. (Nested blocks needed `sprop_elim_proofs` at this point; see the last subsection.) `wf_ext accs_env` is
-not proved in the test, so the test shows the gate and the guard, not an
-end-to-end typing derivation.
-
-### Adaptation of the direct nested route after rebase
-
-The direct nested route (set-model runs 290 to 309) was written against the
-signatures before this change. Adaptations, all in `setmodel/theories`:
-
-- `Mutual/Instance/NestedListSem.v`:
-  - `benv` (definition): the branch environment passes the index values,
-    `g_branch g ci.(ci_ind) k p.(puinst) v (map (interp g v E) p.(pparams))
-    (map (interp g v E) p.(pindices)) x` with `E := scons x (ctx_env 1 [f] γ)`
-    (old: no `pindices` argument).
-  - `outer_case_agree`: the leaf hypothesis is stated at the same `g_branch`
-    with `(map (interp g v E) p.(pindices))` added. No new premise: the
-    premise `pred_noccur 1 p = true` already covered `pindices`.
-  - `genv_of_branch_app pre rest i k u v pv iv cv` and
-    `node_branch Σ pre rest kn mdecl ind idecl k cdecl u v pv iv x bs i`: one
-    more universally quantified `iv`, passed to `g_branch`.
-  - Proofs only: `in_cons`, the two uses of `node_branch`.
-- `Mutual/Instance/NestedGuardDirect.v`: proof of `shape_env_block_mono`
-  only (pattern for the new `shape_decl`).
-- `GateImplication.v` (the old plain disjunct no longer contains
-  `sprop_elim_proofsb`, the direct gate `nested_env_okcb` still asks it):
-  - new `plain_proofs_ok decls` (every block with `E.plain_blockb kn md = true`
-    has `sprop_elim_proofsb md = true`) and `plain_envb_plain_proofs_ok`;
-  - `plain_blockb_direct`: new premise `sprop_elim_proofsb md = true`;
-  - `mvp_env_okb_nested_env_okcb` and `mvp_env_okb_direct_okb_restricted`: new
-    premise `plain_proofs_ok decls` (resp. `plain_proofs_ok Σ.(declarations)`),
-    same conclusions;
-  - `plain_envb`: per block `E.plain_blockb kn md && sprop_elim_proofsb md`
-    (old: `E.plain_blockb kn md`); `plain_env_nested_env_okcb` and
-    `plain_env_direct_okb` keep their statements over this stronger boolean.
-- Unchanged: `ConsistencyDirect.v`, `NestedDirectConsistency.v`,
-  `NestedListGuardDirect.v`, `Guard/NestedListGuard.v`, `Core/ModelSpine.v`,
-  the tests `RoseSizeGuardTests.v` (its head matches have `pindices := []`
-  on index-free inductives, so the new guard requirement holds) and
-  `GateImplicationCounterexample.v`. `design/R309-gate-implication.md`
-  quotes the new forms.
-
-### `sprop_elim_proofs` removed from the nested disjunct and from the direct gate
-
-The conjunct `sprop_elim_proofs` of the nested disjunct of `shape_decl` was
-no longer used by `block_ok_of` (the determination form of `single_args` is
-proved from `onIndSorts` / `check_sprop_elimination` for every block, and
-the nested builders transport it), so it is removed, and with it the test
-`sprop_elim_proofsb` of the executable gates. Every change below weakens a
-premise or a check; no conclusion changes.
-
-- `ModelBlocks.shape_decl`: old
-  `plain_positivity kn mdecl \/ (nested_shape univs retro kn mdecl rest /\ sprop_elim_proofs mdecl)`;
-  new `plain_positivity kn mdecl \/ nested_shape univs retro kn mdecl rest`.
-  Consumers `env_model_wf_pos`, `env_model_wf_gen`, `env_model_wf` and
-  `shape_env` get a weaker premise.
-- `ModelNestedShapeC.nested_env_okcb` and `env_chk`, per block: old
-  `supported_declb && sprop_elim_proofsb && (plain_positivityb || nested_okcb ..)`;
-  new `supported_declb && (plain_positivityb || nested_okcb ..)` (same lazy
-  `if` form). `env_chk_spec`, `env_chk_ok`, `shape_env_autoc`,
-  `env_model_wf_nestedc` keep their texts; `direct_okb` and the direct
-  consistency theorems accept more environments.
-- `ModelNestedShape.nested_env_okb`, per block: old
-  `supported_declb && sprop_elim_proofsb && (plain_positivityb || nested_okb ..)`;
-  new `supported_declb && (plain_positivityb || nested_okb ..)`.
-  `shape_env_auto`, `env_model_wf_nested` keep their texts.
-- `GateImplication.v` (this undoes the adaptation made at the rebase):
-  - `direct_blockb`: old
-    `supported_declb kn md && sprop_elim_proofsb md && (plain_positivityb kn md || D.nested_okcb φ rest kn md)`;
-    new `supported_declb kn md && (plain_positivityb kn md || D.nested_okcb φ rest kn md)`.
-    `nested_gap_ok` is stated with it and so asks less.
-  - `plain_proofs_ok` and `plain_envb_plain_proofs_ok`: removed.
-  - `plain_blockb_direct`: old
-    `E.plain_blockb kn md = true -> sprop_elim_proofsb md = true -> direct_blockb φ rest kn md = true`;
-    new `E.plain_blockb kn md = true -> direct_blockb φ rest kn md = true`.
-  - `mvp_env_okb_nested_env_okcb`, `mvp_env_okb_direct_okb_restricted`,
-    `mvp_env_okb_direct_okb`: the premise `plain_proofs_ok ..` is removed
-    (`mvp_env_okb_direct_okb` has its run 317 statement again).
-  - `plain_envb`, per block: old `E.plain_blockb kn md && sprop_elim_proofsb md`;
-    new `E.plain_blockb kn md`. `plain_env_nested_env_okcb` and
-    `plain_env_direct_okb` keep their texts.
-  - `mvp_nested_direct_blockb` keeps its statement (its first premise is
-    no longer used); `mvp_source_shapeb_sprop_elim`,
-    `mvp_nested_okb_sprop_elim`, `mvp_nested_cap_okb_sprop_elim` are kept.
-- `NestedGuardDirect.shape_env_block_mono`: proof pattern only.
-- Tests: `tests/Nested/GateGapWitnesses.v`: `pp2tree_Σ_direct_via_reg` has
-  three hypotheses; new `accs_env_direct`
-  (`direct_okb LeanAccTests.accs_env = true`) and `accs_env_plain_envb`.
-- Limit of the evidence: `accs_block` is a plain block. No strict
-  proposition with index-supplied fields that goes through the nested
-  disjunct (`nested_okcb`) was built; the nested builders are stated for
-  non-propositional source blocks, so such a block may still be rejected by
-  the registration checks themselves.
-- `sprop_elim_proofs` / `sprop_elim_proofsb` remain as definitions (used by
-  the lemmas above and by tests).
-
-### `cont_okbA` derived from typing (item E3 of design/R311)
-
-Changed definition (a decidable conjunct added inside the direct gate):
-
-- `valtC φ` (setmodel/theories/Mutual/Instance/ModelNestedShapeC.v), the
-  second registration route of the direct gate.
-  Old: `fun rest cs kn md p1 nq s0 => valtbP (Some φ) (fun _ => clos_der φ s0) (bf_of rest) (fun c => cst_find c rest) rest rest cs kn md p1 nq s0`.
-  New: `if valtbP .. (same call) then forallb (wfm (fun c => negb (kn == c)) p1) (ce_doms (mkCE kn md p1 nq s0)) else false`.
-  The added check is the one `reg_okb` already has on the first route. It
-  makes `valtC` smaller, so `cs_ofA (valtC φ)`, `cont_okbA (valtC φ)`,
-  `nested_okcb`, `nested_env_okcb`, `env_chk`, `direct_okb` can change value
-  on an environment where an entry registered only through `valtC` has a
-  domain that fails `wfm` (for instance one containing a `tCoFix`, or
-  mentioning the block's own name). Consumers: every theorem with a
-  `direct_okb` or `nested_env_okcb` premise (NestedDirectConsistency.v,
-  ConsistencyDirect.v, NestedGuardDirect.v, NestedListGuardDirect.v,
-  GateImplication.v). No existing test changed verdict (tests build, 0
-  errors). Only the proof of `nested_shape_autoc` was adapted; no statement
-  of an existing theorem changed.
-
-New files and statements (no existing statement changed):
-
-- setmodel/theories/Mutual/TypedNames.v: `names_ok Q t` (every global name
-  that `wfm` would test satisfies `Q`), `names_ok_impl`, `names_ok_lift`,
-  `names_ok_subst_rels`, `declb Σ c := isSome (lookup_env Σ c)`,
-  `typecheck_names_ok` (an `env_prop`),
-  `typed_names_ok Σ Γ t T : wf Σ.1 -> Σ ;;; Γ |- t : T -> names_ok (declb Σ.1) t`,
-  `wf_local_names_ok`.
-- setmodel/theories/Mutual/Instance/ContFreshTyped.v (functor over `IZFU`,
-  `ChoiceOp`): `wfm_names P Q k t : wfm P k t -> names_ok Q t -> wfm Q k t`,
-  `alt_wfm`, `valtC_wfm`, `noalt_wfm`, `cs_ofA_fresh`, `cont_okbA_typed`,
-  `cont_okbA_wf Σ : wf Σ -> cont_okbA (valtC Σ.(universes).2) (Some Σ.(universes).2) Σ.(declarations) = true`,
-  `direct_okb_wf Σ : wf Σ -> direct_okb Σ = nested_env_okcb Σ.(universes).2 Σ.(declarations)`,
-  `direct_okb_of_shape`, and `direct_consistency_shape`,
-  `direct_empty_inductive_shape`: the statements of `direct_consistency_gen`
-  and `direct_empty_inductive` with the premise
-  `nested_env_okcb Σ.1.(universes).2 Σ.1.(declarations) = true` in place of
-  `direct_okb Σ.1 = true` (a weaker premise, since `wf_ext` is already
-  there).
-- setmodel/theories/GateImplication.v: `Module F := ContFreshTyped Z C` and
-  `Module D := F.D` (was a separate instance of
-  `NestedDirectConsistencyCore Z C`; same contents);
-  `mvp_env_okb_direct_okb_wf Σ : wf Σ -> E.mvp_env_okb Σ.(declarations) = true -> nested_reg_ok Σ.(universes).2 Σ.(declarations) -> D.direct_okb Σ = true`.
-  `mvp_env_okb_direct_okb` keeps its three premises (its test consumer has
-  no `wf` proof of the quoted environment).
-
-Not done: the existing direct-route theorems (ConsistencyDirect.v,
-NestedGuardDirect.v, NestedListGuardDirect.v) keep `direct_okb` as their
-premise; only the two `_shape` variants above were added.
-
-### What typing gives of `supported_decl` (option C: residual isolated)
-
-No existing definition or statement is changed. New file
-`setmodel/theories/Inductive/SupportedTyped.v` (registered in
-`setmodel/_RocqProject.in`), and two lemmas added to
-`setmodel/theories/Consistency.v`.
+This subsection replaces "option C: residual isolated". It depends on the
+kernel rule change "Rule extended to match indices and string expansions"
+above.
 
 Result. From the kernel fields `onSortsUniform` and `onRecArgsIndependent`
-of `on_inductive`, every block of a well-formed environment has
-`typed_shape`. This is NOT `supported_decl`: one condition remains,
-`rec_args_annot_ok`, and it is a genuine gap, not a proof shortcut.
+of `on_inductive`, every inductive block of a well-formed environment is a
+`supported_decl`. No residual condition remains.
 
-Why option A (annotation-blind `rec_args_ok`) fails. `rec_args_ok` tests
-`noccur_between`, the kernel rule `noccur_plain`. The only model consumer of
-`rec_args_ok` is `Inductive/ModelRelBlock.v` (`rec_args_strong`,
-`rec_args_strong_of`, `rec_args_of_positive`), which feeds the facts
-`noccur_between j 1 d.(decl_type)` to `interp_noccur_box`
-(`Inductive/ModelRel.v`): the interpretation does not depend on a variable
-that does not occur. That lemma is false with `noccur_plain`, because
-`interp` (`Core/ModelInterp.v`) reads two positions `noccur_plain`
-(`pcuic/theories/PCUICAst.v`) does not inspect:
-- `p.(pindices)` of a `tCase`: `interp` passes their values to `g_branch`
-  (since the `Acc` work above); `noccur_plain` checks `pparams`, `preturn`,
-  the scrutinee and the branch bodies only;
-- the expansion `e` of `tStr _ _ e`: `interp` interprets `e`, `noccur_plain`
-  returns `true`.
-Every other annotation (`tApp` domain and codomain, `tLambda` codomain,
-`tLetIn` annotations, `tUpA` type, `preturn`) is ignored by `interp`, and
-every other position `interp` reads is checked by `noccur_plain`. The first
-item was introduced by the `Acc` change itself (before it, only `tStr`
-separated the two tests). A kernel-side repair would be to make
-`noccur_plain` also test `pindices` and the `tStr` expansion; the kernel was
-not changed here. A semantic repair (typing forces `pindices` to be
-convertible to the indices of the scrutinee type, whose occurrences are
-controlled) would need conversion soundness inside the block construction
-and was not attempted.
+How the gap was closed. Three things changed together.
 
-The `isrec` notions agree: the kernel's `decl_is_rec_arg kn d` is literally
-the `isrec` test of `rec_args_ok` (`None => negb (no_ind_occ kn decl_type)`,
-`Some _ => false`).
+1. Kernel: the rule tests `noccur_plain_idx` (above).
+2. Spec (`setmodel/theories/Inductive/SupportedSpec.v`, REVIEW SURFACE):
+   new `rec_args_idx_ok`, the text of `rec_args_ok` with `noccur_plain_idx`
+   in place of `noccur_between`:
 
-New definitions (`SupportedTyped.v`):
-- `rec_args_ok_plain kn recs T : bool`: `rec_args_ok` with `noccur_plain`.
-- `recs_of kn Γ : list nat`: indices of the recursive arguments of a context.
-- `typed_shape kn mdecl : Prop := prop_block kn mdecl \/ Forall (fun idecl =>
-  Sort.is_propositional idecl.(ind_sort) = false /\ Forall (fun cdecl =>
-  Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
-  cdecl.(cstr_args) /\ rec_args_ok_plain kn [] (List.rev cdecl.(cstr_args)))
-  idecl.(ind_ctors)) mdecl.(ind_bodies)`.
-- `rec_args_annot_ok kn mdecl : Prop := Forall (fun idecl =>
-  Sort.is_propositional idecl.(ind_sort) = false -> Forall (fun cdecl =>
-  rec_args_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))
-  mdecl.(ind_bodies)` (the residual), with boolean `rec_args_annot_okb`.
-- `ind_decls_all P decls : Prop`: `P kn mdecl` for every inductive
-  declaration of `decls`.
+   ```coq
+   Fixpoint rec_args_idx_ok (kn : kername) (recs : list nat) (T : list context_decl) : bool :=
+     match T with
+     | [] => true
+     | d :: T =>
+       forallb (fun i => noccur_plain_idx i 1 d.(decl_type) &&
+                         option_default (noccur_plain_idx i 1) d.(decl_body) true) recs &&
+       let isrec := match d.(decl_body) with
+                    | None => negb (no_ind_occ kn d.(decl_type))
+                    | Some _ => false
+                    end in
+       rec_args_idx_ok kn (if isrec then 0 :: map S recs else map S recs) T
+     end.
+   ```
 
-New statements (`SupportedTyped.v`), generic in `checker_flags`,
-`PositivityCriterion` and `GuardChecker`:
-- `rec_vars_absent_recs`, `rec_args_plain_gen`, `ctx_rec_args_plain kn Γ :
-  ctx_rec_args_independent kn Γ = true -> rec_args_ok_plain kn [] (List.rev Γ)
-  = true`, `ctx_rec_args_lets`.
-- `kernel_typed_shape kn mdecl : ind_sorts_uniform mdecl = true ->
-  ind_rec_args_independent kn mdecl = true -> typed_shape kn mdecl`.
-- `rec_args_annot_okb_spec : rec_args_annot_okb kn mdecl = true ->
-  rec_args_annot_ok kn mdecl`.
-- `rec_args_ok_norec kn T : forallb (fun d => negb (decl_is_rec_arg kn d)) T
-  = true -> rec_args_ok kn [] T = true`.
-- `typed_shape_supported : typed_shape kn mdecl -> rec_args_annot_ok kn mdecl
-  -> supported_decl kn mdecl`.
-- `wf_typed_shape Σ : wf Σ -> ind_decls_all typed_shape Σ.(declarations)`.
-- `wf_supported Σ : wf Σ -> ind_decls_all rec_args_annot_ok Σ.(declarations)
-  -> ind_decls_all supported_decl Σ.(declarations)`.
-- `only_supported_of_wf Σ : wf Σ -> ind_decls_all (fun kn mdecl => plain_decl
-  kn mdecl /\ rec_args_annot_ok kn mdecl) Σ.(declarations) -> only_supported Σ`.
+   CHANGED DEFINITION: `rel_block` has `rec_args_idx_ok kn [] (List.rev
+   cdecl.(cstr_args))` where it had `rec_args_ok kn [] (List.rev
+   cdecl.(cstr_args))`. Hence `supported_decl` and `only_supported` are
+   WEAKER predicates than before (`rec_args_ok` implies `rec_args_idx_ok`,
+   lemma `rec_args_ok_idx`), and every theorem with the premise
+   `only_supported` (the sealed signatures of `ConsistencySpec.v`,
+   `CheckerConsistencySpec.v`) is textually unchanged and covers more
+   environments. `rec_args_ok` is kept in `SupportedSpec.v`, unchanged, for
+   the `Legacy` block passes; it is no longer part of `rel_block`.
+3. Model: the fact "the interpretation does not depend on a variable that
+   does not occur" is now proved for `noccur_plain_idx`
+   (`Inductive/ModelRel.v`):
 
-New statements (`Consistency.v`, inside `ConsistencyCore`):
-`consistency_gen_typed` and `empty_inductive_gen_typed`: the statements of
-`consistency_gen` and `empty_inductive_gen` with `ind_decls_all (fun kn mdecl
-=> plain_decl kn mdecl /\ rec_args_annot_ok kn mdecl) Σ.1.(declarations)` in
-place of `only_supported Σ.1`. Under `wf` the new premise implies
-`only_supported` (`only_supported_of_wf`). The converse (`only_supported`
-implies the new premise) is expected, since `rel_block` contains
-`rec_args_ok` and a `variant_decl` has no recursive argument, but it is
-neither stated nor proved here.
+   ```coq
+   Lemma interp_noccur_idx g v t (P : nat -> bool) γ γ' :
+     (forall k, P k -> noccur_plain_idx k 1 t) -> (forall i, P i = false -> γ i ≡ γ' i) ->
+     interp g v γ t ≡ interp g v γ' t.
+   ```
+
+   (`interp_noccur_idx_box` is its boxed form.) This PROVES the claim that
+   was only read off `Core/ModelInterp.v` before: `interp` reads no
+   position that `noccur_plain_idx` skips. `interp_noccur_box` and
+   `interp_noccur` (for `noccur_between`) keep their statements and are now
+   corollaries, by `noccur_between_plain_idx`. The helper lemmas
+   `pshift_noccur`, `noccur_forallb`, `map_interp_noccur_box` and
+   `noccur_fix_All` of `ModelRel.v` are now stated with `noccur_plain_idx`
+   (they were stated with `noccur_between`; they are used only inside
+   `ModelRel.v` and `ModelRelBlock.v`).
+
+Changed statements and definitions in the model
+(`Inductive/ModelRelBlock.v`): `rec_args_strong` tests `noccur_plain_idx`;
+`rec_args_strong_of` and `rec_args_of_positive` take `rec_args_idx_ok` in
+place of `rec_args_ok`; `rel_block_body` gives `rec_args_idx_ok`;
+`dargs_agree` takes `forall k, P k -> noccur_plain_idx k 1 t`; the two
+lemmas on `precs` are stated with `noccur_plain_idx`. In
+`Inductive/ModelRel.v`, `dagree_of` takes the same premise `forall k, P k
+-> noccur_plain_idx k 1 t` (it was `noccur_between k 1 t`; its two callers
+are `ModelRelBlock.v` and
+`Legacy/Pipeline/ModelNestedTelescopeReconstruction.v`).
+
+Gate (`Inductive/Instance/SupportedDec.v`). `rel_blockb` computes
+`rec_args_idx_ok` where it computed `rec_args_ok`, so that `rel_blockb_spec
+: rel_blockb kn mdecl <-> rel_block kn mdecl`, `supported_declb_spec` and
+`only_supportedb_spec` keep their statements. The definitions of the direct
+gate (`nested_env_okcb`, `env_chk`, `nested_env_okb`) were not edited, but
+they call `supported_declb`, so the function they compute accepts more
+blocks than before (those whose only violation of `rec_args_ok` was in an
+annotation that `noccur_plain_idx` skips). To review: this is a change of
+what the gate computes, by unfolding.
+
+`setmodel/theories/Inductive/SupportedTyped.v` (rewritten). Removed, all
+introduced by the previous commit and now without object:
+`rec_args_ok_plain`, `typed_shape`, `kernel_typed_shape`,
+`rec_args_annot_ok`, `rec_args_annot_okb`, `rec_args_annot_okb_spec`,
+`rec_args_ok_norec`, `typed_shape_supported`, `wf_typed_shape`.
+`rec_args_plain_gen` and `ctx_rec_args_plain` are renamed
+`rec_args_idx_gen` and `ctx_rec_args_idx` and conclude `rec_args_idx_ok`.
+Statements, generic in `checker_flags`, `PositivityCriterion` and
+`GuardChecker`:
+- `noccur_between_plain_idx t : forall k n, noccur_between k n t ->
+  noccur_plain_idx k n t`.
+- `rec_args_ok_idx kn T : forall recs, rec_args_ok kn recs T = true ->
+  rec_args_idx_ok kn recs T = true`.
+- `ctx_rec_args_idx kn Γ : ctx_rec_args_independent kn Γ = true ->
+  rec_args_idx_ok kn [] (List.rev Γ) = true`.
+- `kernel_supported_rec kn mdecl : ind_sorts_uniform mdecl = true ->
+  ind_rec_args_independent kn mdecl = true -> prop_block kn mdecl \/
+  rel_block kn mdecl`, and `kernel_supported` with conclusion
+  `supported_decl kn mdecl`.
+- CHANGED (premise removed): `wf_supported Σ : wf Σ -> ind_decls_all
+  supported_decl Σ.(declarations)`. Before: with the extra premise
+  `ind_decls_all rec_args_annot_ok Σ.(declarations)`.
+- CHANGED (premise reduced): `only_supported_of_wf Σ : wf Σ ->
+  ind_decls_all plain_decl Σ.(declarations) -> only_supported Σ`. Before:
+  premise `ind_decls_all (fun kn mdecl => plain_decl kn mdecl /\
+  rec_args_annot_ok kn mdecl) Σ.(declarations)`.
+
+`setmodel/theories/Consistency.v` (inside `ConsistencyCore`). CHANGED
+(premise reduced): `consistency_gen_typed` and `empty_inductive_gen_typed`
+are the statements of `consistency_gen` and `empty_inductive_gen` with
+`ind_decls_all plain_decl Σ.1.(declarations)` in place of `only_supported
+Σ.1`. Before: `ind_decls_all (fun kn mdecl => plain_decl kn mdecl /\
+rec_args_annot_ok kn mdecl) Σ.1.(declarations)`.
+
+`Legacy` adaptations (statements changed, all to the weaker premise or the
+conclusion that `rel_block` now needs):
+- `generic_plain_rec_args_strong`
+  (`Legacy/Pipeline/ModelNestedTelescopeSignature.v`), and the hypothesis
+  `forall c, c < kinds -> Matches i c -> ... kn [] (T c)` of one lemma of
+  `ModelNestedTelescopeReconstruction.v` and three of
+  `ModelNestedTypedReconstruction.v`: `rec_args_idx_ok` in place of
+  `rec_args_ok`.
+- `variant_telescope_nonrecursive`
+  (`Legacy/Pipeline/ModelNestedLawfulSlices.v`) concludes `rec_args_idx_ok
+  kn [] T`.
+- `nu_rec_args_ok` (`AccNExample.v`) is stated with `rec_args_idx_ok`.
+- Proofs only: `finite_target_supported` (`Legacy/NestedFiniteTarget.v`)
+  and `nested_compiled_target_supported`
+  (`Legacy/NestedSupportedTarget.v`) go through `rec_args_ok_idx`.
+The block passes still establish and consume the strict `rec_args_ok`
+(`nested_mvp_itargetb`, the capture lemmas of
+`Legacy/Pipeline/NestedCapture*.v`, `rec_args_ok_independent`); these
+statements are unchanged.
 
 Not done: the direct gate (`nested_env_okcb`, `env_chk`, `nested_env_okb`)
 still tests `supported_declb` per block, and the sealed signatures of
-`ConsistencySpec.v` are unchanged. As the residual condition remains, the
-gate could at best trade `supported_declb` for `rec_args_annot_okb`.
-
+`ConsistencySpec.v` are unchanged. What is now removable: under `wf`, the
+conjunct `supported_declb kn md` of `direct_blockb` is implied by typing
+(`wf_supported`), so the gate could test `plain_positivityb || nested_okcb`
+only (and `only_supported` could be replaced by `ind_decls_all plain_decl`
+in the sealed signatures, as `consistency_gen_typed` already does). The
+other conjuncts (`plain_decl`, the nested and container tests) are not
+given by typing.

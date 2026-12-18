@@ -173,3 +173,69 @@ Proof.
     inversion a0 as [|? ? h1 h2]; subst;
     first [now apply h1 | rw forallb_map; eapply All_forallb_eq_forallb; [exact h2|]; cbn; intros ? ih; now apply ih] end).
 Qed.
+
+(** [template_noccur_plain] also inspecting the case-inversion indices,
+    when the predicate carries them, and the expansion of a string literal:
+    the Template mirror of [noccur_plain_idx].  A raw predicate with
+    [pinvert = None] has no indices to inspect, and the translation of a
+    PCUIC predicate always has [pinvert = Some _]. *)
+Fixpoint template_noccur_plain_idx k n (t : Ast.term) : bool :=
+  match t with
+  | Ast.tRel i => Nat.ltb i k || Nat.leb (k + n) i
+  | Ast.tEvar ev args => forallb (template_noccur_plain_idx k n) args
+  | Ast.tLambda _ T M | Ast.tProd _ T M =>
+    template_noccur_plain_idx k n T && template_noccur_plain_idx (S k) n M
+  | Ast.tApp u v => template_noccur_plain_idx k n u && forallb (template_noccur_plain_idx k n) v
+  | Ast.tCast c kind t => template_noccur_plain_idx k n c && template_noccur_plain_idx k n t
+  | Ast.tLetIn na b t b' =>
+    template_noccur_plain_idx k n b && template_noccur_plain_idx k n t && template_noccur_plain_idx (S k) n b'
+  | Ast.tCase ind p c brs =>
+    (forallb (template_noccur_plain_idx k n) p.(Ast.pparams)
+     && option_default (forallb (template_noccur_plain_idx k n)) p.(Ast.pinvert) true
+     && template_noccur_plain_idx (#|p.(Ast.pcontext)| + k) n p.(Ast.preturn))
+    && template_noccur_plain_idx k n c
+    && forallb (fun b => template_noccur_plain_idx (#|b.(Ast.bcontext)| + k) n b.(Ast.bbody)) brs
+  | Ast.tProj p c => template_noccur_plain_idx k n c
+  | Ast.tFix mfix idx | Ast.tCoFix mfix idx =>
+    let k' := #|mfix| + k in
+    forallb (TemplateBasicAst.test_def (template_noccur_plain_idx k n) (template_noccur_plain_idx k' n)) mfix
+  | Ast.tArray u arr def ty =>
+    forallb (template_noccur_plain_idx k n) arr
+    && template_noccur_plain_idx k n def && template_noccur_plain_idx k n ty
+  | Ast.tStr _ _ e => template_noccur_plain_idx k n e
+  | _ => true
+  end.
+
+Lemma template_noccur_plain_idx_mkApps k n f args :
+  template_noccur_plain_idx k n (Ast.mkApps f args)
+  = template_noccur_plain_idx k n f && forallb (template_noccur_plain_idx k n) args.
+Proof.
+  destruct args as [|a args]; [cbn; now rw Bool.andb_true_r|].
+  destruct f; cbn; try reflexivity.
+  rw forallb_app. now rw Bool.andb_assoc.
+Qed.
+
+(** The stricter test is preserved by the translation, which keeps both
+    extra positions ([pinvert := Some (map trans pindices)]). *)
+Lemma noccur_plain_idx_trans k n t : template_noccur_plain_idx k n (trans t) = noccur_plain_idx k n t.
+Proof.
+  induction t in k |- * using term_forall_list_ind;
+    cbn [trans noccur_plain_idx template_noccur_plain_idx];
+    try rw template_noccur_plain_idx_mkApps;
+    cbn [template_noccur_plain_idx]; autorewrite with map;
+    unfold test_def in *; cbn in *; solve_all; try easy;
+    try (repeat (f_equal; solve_all)).
+  all: try (now rw Bool.andb_true_r).
+  all: try (destruct p as [tag value]; destruct value; cbn in *;
+    autorewrite with map; solve_all; try easy; repeat (f_equal; solve_all)).
+  all: try (unfold TemplateBasicAst.test_def; cbn;
+    autorewrite with map; solve_all; try easy; repeat (f_equal; solve_all)).
+  all: cbn [Ast.pparams Ast.pcontext Ast.preturn Ast.bcontext Ast.bbody];
+    autorewrite with map; cbn [andb forallb];
+    repeat match goal with |- (_ && _) = (_ && _) => f_equal end.
+  all: try solve [eapply All_forallb_eq_forallb; [eassumption|]; cbn; intros ? ih; now apply ih].
+  all: try solve [solve_all].
+  all: try (match goal with a0 : All _ (_ :: _) |- _ =>
+    inversion a0 as [|? ? h1 h2]; subst;
+    first [now apply h1 | rw forallb_map; eapply All_forallb_eq_forallb; [exact h2|]; cbn; intros ? ih; now apply ih] end).
+Qed.

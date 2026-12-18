@@ -110,7 +110,7 @@ Qed.
 
 Lemma generic_plain_rec_args_strong {cf : checker_flags} {gc : GuardChecker}
  abstracts Σ kn md (contexts : nat -> context) recs T :
- rec_args_ok kn recs T ->
+ rec_args_idx_ok kn recs T ->
  (forall q d, nth_error T q = Some d -> d.(decl_body) = None ->
    no_ind_occ kn d.(decl_type) = false ->
    prod_ind_shape kn d.(decl_type) *

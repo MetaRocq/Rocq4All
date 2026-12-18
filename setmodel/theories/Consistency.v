@@ -54,14 +54,13 @@ Proof.
 Qed.
 
 (** The same two statements with the part of [only_supported] that typing
-    does not give ([SupportedTyped.v]): [plain_decl], and
-    [rec_args_annot_ok], the independence of the earlier recursive
-    arguments with annotations included. *)
+    does not give: [plain_decl].  Typing gives [supported_decl]
+    ([SupportedTyped.v], [wf_supported]). *)
 Lemma consistency_gen_typed {cf : checker_flags} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
     (Σ : global_env_ext) na s t :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   wf_ext Σ ->
-  ind_decls_all (fun kn mdecl => plain_decl kn mdecl /\ rec_args_annot_ok kn mdecl) Σ.1.(declarations) ->
+  ind_decls_all plain_decl Σ.1.(declarations) ->
   safe_axioms_decls em ac Σ.1.(declarations) ->
   Sort.is_propositional s = true ->
   Σ ⨾ [] ⊢ t : tProd na (Sort.super s) s (tSort s) (tRel 0) -> False.
@@ -74,7 +73,7 @@ Lemma empty_inductive_gen_typed {cf : checker_flags} em ac (hem : em = true -> e
     (Σ : global_env_ext) ind u args t mdecl idecl :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   wf_ext Σ ->
-  ind_decls_all (fun kn mdecl => plain_decl kn mdecl /\ rec_args_annot_ok kn mdecl) Σ.1.(declarations) ->
+  ind_decls_all plain_decl Σ.1.(declarations) ->
   safe_axioms_decls em ac Σ.1.(declarations) ->
   declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
   Σ ⨾ [] ⊢ t : tInd ind u args -> False.

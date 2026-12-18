@@ -254,7 +254,7 @@ Theorem telescope_checked_generic_source_equation
  Q n i : nb = #|md.(ind_bodies)| -> Valid n i ->
  (forall name instance valuation, g_const g0 name instance valuation ≡ g_const (base i) name instance valuation) ->
  genv_agree (fun name => negb (kn == name)) (gV g0 kn md R) (base i) ->
- (forall c, c < kinds -> Matches i c -> rec_args_ok kn [] (T c)) ->
+ (forall c, c < kinds -> Matches i c -> rec_args_idx_ok kn [] (T c)) ->
  (forall c, c < kinds -> Matches i c -> forall q d,
    nth_error (T c) q = Some d -> d.(decl_body) = None -> no_ind_occ kn d.(decl_type) = false ->
    (prod_ind_shape kn d.(decl_type) *
@@ -300,7 +300,7 @@ Theorem telescope_checked_canonical_source_equation
  n i : nb = #|md.(ind_bodies)| -> Valid n i ->
  (forall name instance valuation, g_const g0 name instance valuation ≡ g_const (base i) name instance valuation) ->
  genv_agree (fun name => negb (kn == name)) (gV g0 kn md bounded) (base i) ->
- (forall c, c < kinds -> Matches i c -> rec_args_ok kn [] (T c)) ->
+ (forall c, c < kinds -> Matches i c -> rec_args_idx_ok kn [] (T c)) ->
  (forall c, c < kinds -> Matches i c -> forall q d,
    nth_error (T c) q = Some d -> d.(decl_body) = None -> no_ind_occ kn d.(decl_type) = false ->
    (prod_ind_shape kn d.(decl_type) *
@@ -404,7 +404,7 @@ Theorem telescope_checked_observed_source_equation
  n i : nb = #|md.(ind_bodies)| -> Valid n i ->
  (forall name instance valuation, g_const g0 name instance valuation ≡ g_const (base i) name instance valuation) ->
  genv_agree (fun name => negb (kn == name)) (gV g0 kn md bounded) (base i) ->
- (forall c, c < kinds -> Matches i c -> rec_args_ok kn [] (T c)) ->
+ (forall c, c < kinds -> Matches i c -> rec_args_idx_ok kn [] (T c)) ->
  (forall c, c < kinds -> Matches i c -> forall q d,
    nth_error (T c) q = Some d -> d.(decl_body) = None -> no_ind_occ kn d.(decl_type) = false ->
    (prod_ind_shape kn d.(decl_type) *

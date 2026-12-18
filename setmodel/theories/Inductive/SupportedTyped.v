@@ -5,44 +5,68 @@
     bodies are all propositional or all non-propositional
     ([onSortsUniform]) and that its constructors have block-free [let]s and
     no argument mentioning an earlier recursive one
-    ([onRecArgsIndependent]).  This file relates these two fields to
-    [supported_decl] of [SupportedSpec.v].
+    ([onRecArgsIndependent]).  This file derives [supported_decl] of
+    [SupportedSpec.v] from these two fields.
 
     - A block of propositions is a [prop_block].
-    - A block in [Type] has every part of [rel_block] except one: the
-      kernel tests occurrences of the earlier recursive arguments with
-      [noccur_plain], which does not inspect annotations, while
-      [rec_args_ok] uses [noccur_between], which does.  The kernel gives
-      [rec_args_ok_plain] ([typed_shape], [wf_typed_shape]).
-    - The gap is real for the model: [interp] reads two positions that
-      [noccur_plain] skips, the [pindices] of a [tCase] and the expansion
-      of a [tStr].  The residual condition is the one predicate
-      [rec_args_annot_ok]; with it, typing gives [supported_decl]
-      ([wf_supported], [only_supported_of_wf]).  It holds in particular
-      when no constructor argument is recursive ([rec_args_ok_norec]).
+    - A block in [Type] is a [rel_block]: the kernel rule and
+      [rec_args_idx_ok] use the same occurrence test [noccur_plain_idx]
+      (the computational positions, the indices of a match, the expansion
+      of a string literal) and the same notion of recursive argument
+      ([decl_is_rec_arg]).
+    - Hence [wf Σ] gives [supported_decl] for every block
+      ([wf_supported]), and [only_supported] follows from [plain_decl]
+      alone ([only_supported_of_wf]).
+    - [noccur_between], which inspects every annotation, implies
+      [noccur_plain_idx] ([noccur_between_plain_idx]), so the stricter
+      [rec_args_ok] implies [rec_args_idx_ok] ([rec_args_ok_idx]).
 
     The file is generic (no set model content). *)
 From Stdlib Require Import ssreflect ssrbool Lia.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping.
 From MetaRocq.SetModel Require Import SupportedSpec.
 
 Set Default Goal Selector "!".
 
-(** [rec_args_ok] with the annotation-blind occurrence test of the kernel. *)
-Fixpoint rec_args_ok_plain (kn : kername) (recs : list nat) (T : list context_decl) : bool :=
-  match T with
-  | [] => true
-  | d :: T =>
-    forallb (fun i => noccur_plain i 1 d.(decl_type) &&
-                      option_default (noccur_plain i 1) d.(decl_body) true) recs &&
-    let isrec := match d.(decl_body) with
-                 | None => negb (no_ind_occ kn d.(decl_type))
-                 | Some _ => false
-                 end in
-    rec_args_ok_plain kn (if isrec then 0 :: map S recs else map S recs) T
-  end.
+(** [noccur_plain_idx] inspects every position [interp] reads: the
+    computational ones, the indices of a match and the expansion of a string
+    literal.  [noccur_between] inspects the other annotations too. *)
+Lemma noccur_between_plain_idx t : forall k n, noccur_between k n t -> noccur_plain_idx k n t.
+Proof.
+  induction t using term_forall_list_ind; intros k nn; cbn; try easy.
+  all: try solve [solve_all].
+  - destruct X as (hpars & hinds & _ & hret).
+    move/andP => [/andP [hp hc] hb].
+    move: hp. unfold test_predicate_k. move/andP => [/andP [/andP [/andP [_ hp] hi] _] hr].
+    rewrite (IHt _ _ hc) (hret _ _ hr).
+    apply/andP; split; [apply/andP; split; [apply/andP; split; [apply/andP; split|reflexivity]|reflexivity]|].
+    + solve_all.
+    + solve_all.
+    + move: hb. unfold test_branches_k, test_branch_k.
+      induction X0 as [|x l' [_ hx] _ IH]; cbn; [easy|].
+      move/andP => [/andP [_ h] tl]. apply/andP; split; [exact (hx _ _ h)|exact (IH tl)].
+  - generalize (#|m| + k) as k'; intros k'.
+    induction X as [|d m' [h1 h2] _ IH]; cbn; [easy|].
+    move/andP => [hd tl]. unfold test_def in hd. move/andP: hd => [a b].
+    apply/andP; split; [|exact (IH tl)]. unfold test_def. now rewrite (h1 _ _ a) (h2 _ _ b).
+  - generalize (#|m| + k) as k'; intros k'.
+    induction X as [|d m' [h1 h2] _ IH]; cbn; [easy|].
+    move/andP => [hd tl]. unfold test_def in hd. move/andP: hd => [a b].
+    apply/andP; split; [|exact (IH tl)]. unfold test_def. now rewrite (h1 _ _ a) (h2 _ _ b).
+Qed.
+
+Lemma rec_args_ok_idx kn T : forall recs,
+  rec_args_ok kn recs T = true -> rec_args_idx_ok kn recs T = true.
+Proof.
+  induction T as [|d T IH]; intros recs; cbn [rec_args_ok rec_args_idx_ok]; [reflexivity|].
+  intros h. apply andb_true_iff in h as [h1 h2]. apply andb_true_iff. split; [|exact (IH _ h2)].
+  eapply forallb_impl; [|exact h1]. cbv beta. intros i _ hi.
+  apply andb_true_iff in hi as [x y]. apply andb_true_iff. split.
+  - exact (noccur_between_plain_idx _ _ _ x).
+  - destruct (decl_body d); cbn in *; [exact (noccur_between_plain_idx _ _ _ y)|reflexivity].
+Qed.
 
 (** The de Bruijn indices of the recursive arguments of a context. *)
 Fixpoint recs_of (kn : kername) (Γ : context) : list nat :=
@@ -67,12 +91,12 @@ Qed.
 Lemma skipn_S_app {A} (l : list A) x l' : skipn (S #|l|) (l ++ x :: l') = l'.
 Proof. induction l as [|a l IH]; cbn; [reflexivity|exact IH]. Qed.
 
-Lemma rec_args_plain_gen kn T Γ1 :
+Lemma rec_args_idx_gen kn T Γ1 :
   ctx_rec_args_independent kn (List.rev T ++ Γ1) = true ->
-  rec_args_ok_plain kn (recs_of kn Γ1) T = true.
+  rec_args_idx_ok kn (recs_of kn Γ1) T = true.
 Proof.
   induction T as [|d T IH] in Γ1 |- *; [reflexivity|].
-  cbn [List.rev rec_args_ok_plain]. intros h.
+  cbn [List.rev rec_args_idx_ok]. intros h.
   rewrite -app_assoc in h. cbn [app] in h.
   apply andb_true_iff. split.
   - destruct (ctx_rec_args_independent_nth kn _ h #|List.rev T| d) as [_ ha].
@@ -82,10 +106,10 @@ Proof.
   - exact (IH (d :: Γ1) h).
 Qed.
 
-Lemma ctx_rec_args_plain kn Γ :
-  ctx_rec_args_independent kn Γ = true -> rec_args_ok_plain kn [] (List.rev Γ) = true.
+Lemma ctx_rec_args_idx kn Γ :
+  ctx_rec_args_independent kn Γ = true -> rec_args_idx_ok kn [] (List.rev Γ) = true.
 Proof.
-  intros h. apply (rec_args_plain_gen kn (List.rev Γ) []).
+  intros h. apply (rec_args_idx_gen kn (List.rev Γ) []).
   now rewrite List.rev_involutive app_nil_r.
 Qed.
 
@@ -99,31 +123,22 @@ Proof.
   - exact (IH h3).
 Qed.
 
-(** What the two kernel fields give: a block of propositions, or a block in
-    [Type] with block-free [let]s and annotation-blind independence. *)
-Definition typed_shape (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
-  prop_block kn mdecl \/
-  Forall (fun idecl =>
-    Sort.is_propositional idecl.(ind_sort) = false /\
-    Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
-                           cdecl.(cstr_args) /\
-                         rec_args_ok_plain kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))
-    mdecl.(ind_bodies).
-
-Lemma kernel_typed_shape kn mdecl :
+(** What the two kernel fields give: a block of propositions or a block in
+    [Type] with independent recursive arguments. *)
+Lemma kernel_supported_rec kn mdecl :
   ind_sorts_uniform mdecl = true -> ind_rec_args_independent kn mdecl = true ->
-  typed_shape kn mdecl.
+  prop_block kn mdecl \/ rel_block kn mdecl.
 Proof.
   intros hu hi.
   assert (hc : forall idecl, In idecl mdecl.(ind_bodies) ->
     Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
                            cdecl.(cstr_args) /\
-                         rec_args_ok_plain kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors)).
+                         rec_args_idx_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors)).
   { intros idecl hin. apply Forall_forall. intros cdecl hc.
     unfold ind_rec_args_independent in hi.
     pose proof (proj1 (forallb_forall _ _) hi idecl hin) as h1. cbn in h1.
     pose proof (proj1 (forallb_forall _ _) h1 cdecl hc) as h2. cbn in h2.
-    split; [exact (ctx_rec_args_lets kn _ h2)|exact (ctx_rec_args_plain kn _ h2)]. }
+    split; [exact (ctx_rec_args_lets kn _ h2)|exact (ctx_rec_args_idx kn _ h2)]. }
   unfold ind_sorts_uniform, bodies_sorts_uniform in hu.
   apply orb_true_iff in hu as [hp|hn].
   - left. apply Forall_forall. intros idecl hin. split.
@@ -134,48 +149,10 @@ Proof.
     unfold ind_body_propositional in h. now apply negb_true_iff in h.
 Qed.
 
-(** The residual condition: in a block in [Type], no constructor argument
-    mentions an earlier recursive argument, annotations included. *)
-Definition rec_args_annot_ok (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
-  Forall (fun idecl => Sort.is_propositional idecl.(ind_sort) = false ->
-    Forall (fun cdecl => rec_args_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))
-    mdecl.(ind_bodies).
-
-Definition rec_args_annot_okb (kn : kername) (mdecl : mutual_inductive_body) : bool :=
-  forallb (fun idecl => Sort.is_propositional idecl.(ind_sort) ||
-    forallb (fun cdecl => rec_args_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))
-    mdecl.(ind_bodies).
-
-Lemma rec_args_annot_okb_spec kn mdecl :
-  rec_args_annot_okb kn mdecl = true -> rec_args_annot_ok kn mdecl.
-Proof.
-  intros h. apply Forall_forall. intros idecl hin hs.
-  pose proof (proj1 (forallb_forall _ _) h idecl hin) as h1. cbn in h1.
-  rewrite hs in h1. cbn in h1. apply Forall_forall. intros cdecl hc.
-  exact (proj1 (forallb_forall _ _) h1 cdecl hc).
-Qed.
-
-(** Without recursive arguments there is nothing to check. *)
-Lemma rec_args_ok_norec kn T :
-  forallb (fun d => negb (decl_is_rec_arg kn d)) T = true -> rec_args_ok kn [] T = true.
-Proof.
-  induction T as [|d T IH]; cbn; [reflexivity|]. intros h.
-  apply andb_true_iff in h as [h1 h2]. unfold decl_is_rec_arg in h1.
-  destruct (decl_body d); [exact (IH h2)|].
-  destruct (no_ind_occ kn (decl_type d)); cbn in *; [exact (IH h2)|discriminate].
-Qed.
-
-Lemma typed_shape_supported kn mdecl :
-  typed_shape kn mdecl -> rec_args_annot_ok kn mdecl -> supported_decl kn mdecl.
-Proof.
-  intros [hp|hr] ha; [right; left; exact hp|]. right. right.
-  apply Forall_forall. intros idecl hin.
-  destruct (proj1 (Forall_forall _ _) hr idecl hin) as [hs hc]. split; [exact hs|].
-  pose proof (proj1 (Forall_forall _ _) ha idecl hin hs) as hk.
-  apply Forall_forall. intros cdecl hcd. split.
-  - exact (proj1 (proj1 (Forall_forall _ _) hc cdecl hcd)).
-  - exact (proj1 (Forall_forall _ _) hk cdecl hcd).
-Qed.
+Lemma kernel_supported kn mdecl :
+  ind_sorts_uniform mdecl = true -> ind_rec_args_independent kn mdecl = true ->
+  supported_decl kn mdecl.
+Proof. intros hu hi. right. exact (kernel_supported_rec kn mdecl hu hi). Qed.
 
 Definition ind_decls_all (P : kername -> mutual_inductive_body -> Prop)
     (decls : global_declarations) : Prop :=
@@ -187,38 +164,24 @@ Definition ind_decls_all (P : kername -> mutual_inductive_body -> Prop)
 Section Typed.
 Context {cf : checker_flags} {pc : PositivityCriterion} {gc : GuardChecker}.
 
-Lemma wf_typed_shape (Σ : global_env) : wf Σ -> ind_decls_all typed_shape Σ.(declarations).
+Theorem wf_supported (Σ : global_env) : wf Σ -> ind_decls_all supported_decl Σ.(declarations).
 Proof.
   intros [_ hd]. unfold ind_decls_all.
   induction hd as [|Σ' kn d hd IH od]; constructor; [|exact IH].
   destruct d as [c|mdecl]; cbn; [exact I|].
   pose proof (on_global_decl_d _ _ _ _ _ _ od) as o. cbn in o.
-  exact (kernel_typed_shape kn mdecl (onSortsUniform o) (onRecArgsIndependent o)).
-Qed.
-
-Theorem wf_supported (Σ : global_env) :
-  wf Σ -> ind_decls_all rec_args_annot_ok Σ.(declarations) ->
-  ind_decls_all supported_decl Σ.(declarations).
-Proof.
-  intros wfΣ ha. pose proof (wf_typed_shape Σ wfΣ) as hs. unfold ind_decls_all in *.
-  apply Forall_forall. intros [kn d] hin.
-  pose proof (proj1 (Forall_forall _ _) hs _ hin) as h1.
-  pose proof (proj1 (Forall_forall _ _) ha _ hin) as h2. cbn in *.
-  destruct d as [c|mdecl]; [exact I|]. exact (typed_shape_supported kn mdecl h1 h2).
+  exact (kernel_supported kn mdecl (onSortsUniform o) (onRecArgsIndependent o)).
 Qed.
 
 Theorem only_supported_of_wf (Σ : global_env) :
-  wf Σ ->
-  ind_decls_all (fun kn mdecl => plain_decl kn mdecl /\ rec_args_annot_ok kn mdecl) Σ.(declarations) ->
-  only_supported Σ.
+  wf Σ -> ind_decls_all plain_decl Σ.(declarations) -> only_supported Σ.
 Proof.
-  intros wfΣ ha. pose proof (wf_typed_shape Σ wfΣ) as hs.
+  intros wfΣ ha. pose proof (wf_supported Σ wfΣ) as hs.
   unfold ind_decls_all, only_supported in *.
   apply Forall_forall. intros [kn d] hin.
   pose proof (proj1 (Forall_forall _ _) hs _ hin) as h1.
   pose proof (proj1 (Forall_forall _ _) ha _ hin) as h2. cbn in *.
-  destruct d as [c|mdecl]; [exact I|]. destruct h2 as [hp hr].
-  split; [exact (typed_shape_supported kn mdecl h1 hr)|exact hp].
+  destruct d as [c|mdecl]; [exact I|]. split; [exact h1|exact h2].
 Qed.
 
 End Typed.
