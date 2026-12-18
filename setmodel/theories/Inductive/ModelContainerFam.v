@@ -1922,10 +1922,11 @@ Qed.
 
 Context (H : valuation -> Prop) (hH : gclosedA mdecl H) (nw : valuation -> nat)
   (hlvl : forall w j idecl, nth_error mdecl.(ind_bodies) j = Some idecl -> lvl w idecl.(ind_sort) = nw w)
+  (* Run 326: [hfs] with the views at the flag [rq] (at [rq := false], [pviewF]/[qviewF]). *)
   (hfs : forall w j idecl k cdecl i d γ, H w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
      nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
      fview (nq + i) d.(decl_type) = None -> rviewF (nq + i) d.(decl_type) = None ->
-     pviewF (nq + i) d.(decl_type) = None -> qviewF (nq + i) d.(decl_type) = None -> cfb (nq + i) d.(decl_type) = false ->
+     pviewR rq (nq + i) d.(decl_type) = None -> qviewR rq (nq + i) d.(decl_type) = None -> cfb (nq + i) d.(decl_type) = false ->
      (forall m, γ m ∈ 𝕍 (nw w)) -> interp gb w γ d.(decl_type) ∈ 𝕍 (nw w))
   (* Run 310: the domains of the W-style fields are small.  Run 312: and
      those of the products over the family parameter ([pdomF]). *)
@@ -1993,7 +1994,7 @@ Proof.
     - refine (hqs w _ _ hw _ _ hG).
       + unfold q1of. rewrite length_firstn length_dec. unfold LbF. lia.
       + unfold q2of. rewrite length_firstn length_skipn length_dec. unfold LbF. lia.
-    - intros i d γ hi hp hr hpv hqv hc hγ. exact (hfs w j idecl k cdecl i d γ hw hj hk hi hp hr (pviewR_none rq _ _ hpv) (qviewR_none rq _ _ hqv) hc hγ).
+    - intros i d γ hi hp hr hpv hqv hc hγ. exact (hfs w j idecl k cdecl i d γ hw hj hk hi hp hr hpv hqv hc hγ).
     - intros i d A hi hpv. exact (hPs w j idecl k cdecl i d A hw hj hk hi hpv). }
   apply repl_in_univ; [exact hCF|]. intros e he.
   exact (setMkPair_sorting (tag_in_univ _ _) (ZFuniv_trans _ _ _ he hCF)).
@@ -2111,7 +2112,7 @@ Proof.
     + intros j0 d' hj0 ρ' hρ'.
       have hpl := pref_true_plain nq _ i d j0 d' (ctor_prefF j idecl k cdecl hj hk) hi hcf hj0.
       destruct (plainb_views _ _ hpl) as [h1 [h2 [h3 [h4 h5]]]].
-      exact (hfs w j idecl k cdecl j0 d' ρ' hw hj hk (nth_firstn_some _ _ _ _ hj0) h1 h2 (pviewR_none rq _ _ h3) (qviewR_none rq _ _ h4) h5 hρ').
+      exact (hfs w j idecl k cdecl j0 d' ρ' hw hj hk (nth_firstn_some _ _ _ _ hj0) h1 h2 h3 h4 h5 hρ').
 Qed.
 
 (** The bound of the block's paths. *)
