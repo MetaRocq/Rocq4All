@@ -859,6 +859,37 @@ Fixpoint noccur_plain (k n : nat) (t : term) : bool :=
   | tUpA _ _ f => noccur_plain k n f
   end.
 
+(** [noccur_plain] also inspecting the indices of a case predicate and the
+    expansion of a string literal, which carry computational content and
+    are kept by the translation to Template terms.  It is the test of the
+    rule on recursive constructor arguments ([decl_noccur_var]). *)
+Fixpoint noccur_plain_idx (k n : nat) (t : term) : bool :=
+  match t with
+  | tRel i => Nat.ltb i k || Nat.leb (k + n) i
+  | tVar _ | tSort _ | tConst _ _ | tNat _ _ => true
+  | tStr _ _ e => noccur_plain_idx k n e
+  | tEvar ev args => forallb (noccur_plain_idx k n) args
+  | tProd _ _ _ A B => noccur_plain_idx k n A && noccur_plain_idx (S k) n B
+  | tLambda _ _ _ A _ t => noccur_plain_idx k n A && noccur_plain_idx (S k) n t
+  | tLetIn _ _ b B t _ =>
+      noccur_plain_idx k n b && noccur_plain_idx k n B && noccur_plain_idx (S k) n t
+  | tApp _ _ _ _ _ u v => noccur_plain_idx k n u && noccur_plain_idx k n v
+  | tInd _ _ args => forallb (noccur_plain_idx k n) args
+  | tConstruct _ _ _ args => forallb (noccur_plain_idx k n) args
+  | tCase ci p c brs =>
+      (forallb (noccur_plain_idx k n) p.(pparams)
+       && forallb (noccur_plain_idx k n) p.(pindices)
+       && noccur_plain_idx (#|p.(pcontext)| + k) n p.(preturn))
+      && noccur_plain_idx k n c
+      && forallb (fun b => noccur_plain_idx (#|b.(bcontext)| + k) n b.(bbody)) brs
+  | tProj _ _ _ _ c => noccur_plain_idx k n c
+  | tFix mfix _ => forallb (test_def (noccur_plain_idx k n) (noccur_plain_idx (#|mfix| + k) n)) mfix
+  | tCoFix mfix _ => forallb (test_def (noccur_plain_idx k n) (noccur_plain_idx (#|mfix| + k) n)) mfix
+  | tPrim p => test_prim (noccur_plain_idx k n) p
+  | tUp _ _ A => noccur_plain_idx k n A
+  | tUpA _ _ f => noccur_plain_idx k n f
+  end.
+
 Module PCUICTerm <: Term.
 
   Definition term := term.
@@ -889,6 +920,7 @@ Module PCUICTerm <: Term.
   Definition all_ind_occ := all_ind_occ.
   Definition check_recursive_instances := check_recursive_instances.
   Definition noccur_plain := noccur_plain.
+  Definition noccur_plain_idx := noccur_plain_idx.
   Definition subst_instance_constr : UnivSubst term := subst_instance.
 End PCUICTerm.
 

@@ -44,8 +44,9 @@ of the plain gate and the removal of `sprop_elim_proofsb` from the direct gate
   environment's constraints. Blocks accepted by the plain disjunct and constants
   impose nothing.
 
-The other conjunct of the direct per-block check is derived (the second fact below
-is no longer needed by the direct check and is kept as a lemma about the old gate):
+The two facts below were conjuncts of the direct per-block check. Neither is one any
+more (`supported_declb` was removed when typing started to give `supported_decl`); they
+are kept as lemmas:
 - `supported_declb`: from `nested_okcb`, whose first conjunct is `rel_blockb`
   (`nested_okcb_rel_blockb`, `nested_okcb_supported_declb`).
 - `sprop_elim_proofsb`: from `mvp_source_shapeb`, the first conjunct of both
@@ -55,8 +56,10 @@ is no longer needed by the direct check and is kept as a lemma about the old gat
 
 ## Relation to the run-309 statement
 
-- `nested_gap_ok_nested_reg_ok : nested_gap_ok φ decls -> nested_reg_ok φ decls`
-  (unconditional, so the new hypothesis is weaker).
+- `nested_gap_ok_nested_reg_ok : ind_decls_all supported_decl decls ->
+  nested_gap_ok φ decls -> nested_reg_ok φ decls`
+  (the first premise was added when `supported_declb` left the direct check; it holds
+  on every well-formed environment, `SupportedTyped.wf_supported`).
 - `nested_reg_ok_nested_gap_ok : mvp_env_okb decls = true -> nested_reg_ok φ decls -> nested_gap_ok φ decls`.
   Under the old gate the two hypotheses are equivalent. The new theorem is proved
   from `mvp_env_okb_direct_okb_restricted` with this lemma, and the restricted

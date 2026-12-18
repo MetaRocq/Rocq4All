@@ -80,6 +80,10 @@ Module Type Term.
       skeleton of a term: annotations are not inspected, as for
       [no_ind_occ]. *)
   Parameter Inline noccur_plain : nat -> nat -> term -> bool.
+  (** [noccur_plain] also inspecting the two annotation-like positions
+      that carry computational content: the indices of a case predicate
+      and the expansion of a string literal. *)
+  Parameter Inline noccur_plain_idx : nat -> nat -> term -> bool.
   Parameter Inline subst_instance_constr : UnivSubst term.
 
   Abbreviation lift0 n := (lift n 0).
@@ -1637,7 +1641,9 @@ Proof. decide equality. Defined.
       no [let] of a constructor has a body mentioning the block, and no
       later argument (type or [let] body) mentions the variable of an
       earlier recursive argument.  Both tests are syntactic, on the
-      computational skeleton ([no_ind_occ], [noccur_plain]); the result
+      computational skeleton ([no_ind_occ], [noccur_plain_idx]: the indices
+      of a case predicate and the expansion of a string literal are
+      inspected, the other annotations are not); the result
       indices of the constructor are not constrained. *)
   Definition decl_is_rec_arg (kn : kername) (d : context_decl) : bool :=
     match d.(decl_body) with
@@ -1646,7 +1652,7 @@ Proof. decide equality. Defined.
     end.
 
   Definition decl_noccur_var (i : nat) (d : context_decl) : bool :=
-    noccur_plain i 1 d.(decl_type) && option_default (noccur_plain i 1) d.(decl_body) true.
+    noccur_plain_idx i 1 d.(decl_type) && option_default (noccur_plain_idx i 1) d.(decl_body) true.
 
   (** [d] lives under [Γ]; the head of [Γ] is the variable [i] of [d]. *)
   Fixpoint rec_vars_absent (kn : kername) (i : nat) (Γ : context) (d : context_decl) : bool :=

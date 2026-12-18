@@ -3,7 +3,7 @@ From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst.
-From MetaRocq.SetModel Require Import SetTheory SupportedDec NestedMvpTarget NestedMvpInfer.
+From MetaRocq.SetModel Require Import SetTheory SupportedSpec SupportedTyped SupportedDec NestedMvpTarget NestedMvpInfer.
 From MetaRocq.PCUIC Require PCUICTyping PCUICGuard.
 From MetaRocq.SetModel Require ModelNestedEnv NestedDirectConsistency ContFreshTyped.
 
@@ -81,14 +81,14 @@ Lemma plain_blockb_direct φ rest kn md :
   E.plain_blockb kn md = true -> D.direct_blockb φ rest kn md = true.
 Proof.
   rw /E.plain_blockb /plain_declb D.direct_blockb_spec.
-  move=> /andP [-> ->]. reflexivity.
+  move=> /andP [_ ->]. reflexivity.
 Qed.
 
 Lemma mvp_nested_direct_blockb φ rest kn md :
   E.mvp_nested_okb rest kn md || E.mvp_nested_cap_okb rest kn md = true ->
   D.nested_okcb φ rest kn md = true -> D.direct_blockb φ rest kn md = true.
 Proof.
-  move=> _ hn. by rw D.direct_blockb_spec (nested_okcb_supported_declb φ rest kn md hn) hn orbT.
+  move=> _ hn. by rw D.direct_blockb_spec hn orbT.
 Qed.
 
 Fixpoint nested_reg_ok φ (decls : global_declarations) : Prop :=
@@ -110,20 +110,28 @@ Proof.
   move=> hp hd. exact (mvp_nested_direct_blockb φ rest kn md hd (hreg hp hd)).
 Qed.
 
+(** The direct check no longer tests [supported_declb]; the converse
+    direction needs it as a premise (it follows from typing,
+    [SupportedTyped.wf_supported]). *)
 Lemma direct_blockb_nested_okcb φ rest kn md :
+  supported_declb kn md = true ->
   E.plain_blockb kn md = false -> D.direct_blockb φ rest kn md = true ->
   D.nested_okcb φ rest kn md = true.
 Proof.
   rw /E.plain_blockb /plain_declb D.direct_blockb_spec.
-  move=> hp /andP [hs h]. rw hs andTb in hp. rw hp orFb in h.
+  move=> hs hp h. rw hs andTb in hp. rw hp orFb in h.
   exact h.
 Qed.
 
-Lemma nested_gap_ok_nested_reg_ok φ decls : nested_gap_ok φ decls -> nested_reg_ok φ decls.
+Lemma nested_gap_ok_nested_reg_ok φ decls :
+  ind_decls_all supported_decl decls -> nested_gap_ok φ decls -> nested_reg_ok φ decls.
 Proof.
-  induction decls as [|[kn [cb|md]] rest IH]; [intros; exact I|exact IH|].
-  cbn [nested_reg_ok nested_gap_ok]. move=> [hgap hr]. split; [|exact (IH hr)].
-  move=> hp hd. exact (direct_blockb_nested_okcb φ rest kn md hp (hgap hp hd)).
+  induction decls as [|[kn [cb|md]] rest IH]; [intros; exact I| |].
+  - intros hsd. apply IH. inversion hsd; assumption.
+  - intros hsd. have hsr : ind_decls_all supported_decl rest by (inversion hsd; assumption).
+    have hs : supported_decl kn md by (inversion hsd; assumption).
+    cbn [nested_reg_ok nested_gap_ok]. move=> [hgap hr]. split; [|exact (IH hsr hr)].
+    move=> hp hd. exact (direct_blockb_nested_okcb φ rest kn md (proj2 (supported_declb_spec _ _) hs) hp (hgap hp hd)).
 Qed.
 
 Lemma mvp_env_okb_nested_env_okcb φ decls :
@@ -172,12 +180,23 @@ Proof.
 Qed.
 
 Theorem mvp_env_okb_direct_iff (Σ : global_env) :
+  ind_decls_all supported_decl Σ.(declarations) ->
   E.mvp_env_okb Σ.(declarations) = true ->
   (D.direct_okb Σ = true <-> nested_reg_ok Σ.(universes).2 Σ.(declarations)).
 Proof.
-  intros hold. split; [|exact (mvp_env_okb_direct_okb Σ hold)].
+  intros hsd hold. split; [|exact (mvp_env_okb_direct_okb Σ hold)].
   rw D.direct_okb_spec. intros hd.
-  exact (nested_gap_ok_nested_reg_ok _ _ (nested_env_okcb_nested_gap_ok _ _ hd)).
+  exact (nested_gap_ok_nested_reg_ok _ _ hsd (nested_env_okcb_nested_gap_ok _ _ hd)).
+Qed.
+
+(** On a well-formed environment the premise is given by typing. *)
+Theorem mvp_env_okb_direct_iff_wf {cf : checker_flags} {pc : PositivityCriterion}
+    {gc : PCUICGuard.GuardChecker} (Σ : global_env) :
+  PCUICTyping.wf Σ ->
+  E.mvp_env_okb Σ.(declarations) = true ->
+  (D.direct_okb Σ = true <-> nested_reg_ok Σ.(universes).2 Σ.(declarations)).
+Proof.
+  intros wfΣ. exact (mvp_env_okb_direct_iff Σ (wf_supported Σ wfΣ)).
 Qed.
 
 (** Boolean version, for [vm_compute] on a concrete environment. *)

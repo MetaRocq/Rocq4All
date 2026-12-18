@@ -373,7 +373,7 @@ Import MetaRocq.SetModel.Core.SetLogic MetaRocq.SetModel.Core.SetTheory MetaRocq
 
 Lemma variant_telescope_nonrecursive kn T :
  Forall (fun d => no_ind_occ kn d.(decl_type) /\ option_default (no_ind_occ kn) d.(decl_body) true) T ->
- rec_args_ok kn [] T.
+ rec_args_idx_ok kn [] T.
 Proof.
  induction 1 as [|[na b A s] T [absent body] tail IH]; [reflexivity|].
  cbn in *. destruct b; cbn; [exact IH|]. rw absent. exact IH.

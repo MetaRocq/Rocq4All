@@ -442,7 +442,7 @@ Proof.
   have hn := hok. rw direct_okb_spec in hn.
   apply (nested_blocks_mono_defs univs retro top bottom hdef).
   apply (nested_blocks_mono_of_shape univs retro bottom (shape_env_autoc univs retro bottom
-    (Fresh.cont_okbA_typed _ _ _ _ _ hu hbot (Fresh.valtC_wfm _)) hn)).
+    (SupportedTyped.on_decls_supported _ _ _ hbot) (Fresh.cont_okbA_typed _ _ _ _ _ hu hbot (Fresh.valtC_wfm _)) hn)).
   refine (env_model_wf_nestedc_suffixes (base:=structural_guard_checker) (fun _ _ => False) univs retro bottom
     hretro _ hu hbot hn (axiom_free_axioms_ok _ _ haf)).
   intros ????? _ [].

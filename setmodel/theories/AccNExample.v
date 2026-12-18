@@ -195,7 +195,7 @@ Definition nu_block :=
            ind_projs := []; ind_relevance := Relevant |}];
      ind_universes := Monomorphic_ctx; ind_variance := None |}.
 
-Example nu_rec_args_ok : rec_args_ok nu_kn [] (List.rev (vass g_name s0 (nuT (succ (tRel 0))) :: [])).
+Example nu_rec_args_ok : rec_args_idx_ok nu_kn [] (List.rev (vass g_name s0 (nuT (succ (tRel 0))) :: [])).
 Proof. vm_compute. reflexivity. Qed.
 
 Example nu_rel_block : rel_block nu_kn nu_block.

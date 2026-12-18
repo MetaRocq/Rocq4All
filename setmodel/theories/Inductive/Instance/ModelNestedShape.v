@@ -7,7 +7,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets.
-From MetaRocq.SetModel Require Import GuardShape PositivityShape SupportedSpec SupportedDec ModelNestedAuto ModelContKind ModelContRedex ModelPairField ModelTupleField ModelVirtualReg.
+From MetaRocq.SetModel Require Import GuardShape PositivityShape SupportedSpec SupportedTyped SupportedDec ModelNestedAuto ModelContKind ModelContRedex ModelPairField ModelTupleField ModelVirtualReg.
 
 (** * Nested blocks checked by booleans (run 255, T3/T4)
 
@@ -353,19 +353,22 @@ Fixpoint nested_env_okb (decls : global_declarations) : bool :=
   match decls with
   | [] => true
   | (kn, InductiveDecl mdecl) :: rest =>
-      supported_declb kn mdecl &&
       (plain_positivityb kn mdecl || nested_okb (cs_of rest) kn mdecl) && nested_env_okb rest
   | (_, ConstantDecl _) :: rest => nested_env_okb rest
   end.
 
 Theorem shape_env_auto {cf : checker_flags} univs retro decls :
+  ind_decls_all supported_decl decls ->
   cont_okb decls -> nested_env_okb decls -> shape_env univs retro decls.
 Proof.
   induction decls as [|[kn [cb|mdecl]] rest IH]; [intros; exact I| |].
-  - cbn. move=> /andP [_ hr] h. exact (IH hr h).
-  - intros hc. have hr : cont_okb rest by (cbn in hc; move/andP: hc => [_ hr]; exact hr).
-    cbn [nested_env_okb shape_env]. move/andP => [/andP [hs hpn] hn].
-    split; [|exact (IH hr hn)]. split; [exact (proj1 (supported_declb_spec _ _) hs)|]. intros hm.
+  - intros hsd. have hsr : ind_decls_all supported_decl rest by (inversion hsd; assumption).
+    cbn. move=> /andP [_ hr] h. exact (IH hsr hr h).
+  - intros hsd hc. have hsr : ind_decls_all supported_decl rest by (inversion hsd; assumption).
+    have hs : supported_decl kn mdecl by (inversion hsd; assumption).
+    have hr : cont_okb rest by (cbn in hc; move/andP: hc => [_ hr]; exact hr).
+    cbn [nested_env_okb shape_env]. move/andP => [hpn hn].
+    split; [|exact (IH hsr hr hn)]. split; [exact hs|]. intros hm.
     move/orP: hpn => [hp|hp].
     + left. exact (proj1 (plain_positivityb_spec _ _) hp).
     + right. exact (nested_shape_auto univs retro rest kn mdecl hc hp).
@@ -385,7 +388,7 @@ Theorem env_model_wf_nested {cf : checker_flags} {gc : GuardChecker} {pc : Posit
 Proof.
   intros hretro hval hu hdecls hc hn hax.
   exact (env_model_wf_pos P univs retro decls comparison_positivity_sound hretro hval hu hdecls
-    (shape_env_auto univs retro decls hc hn) hax).
+    (shape_env_auto univs retro decls (on_decls_supported _ _ _ hdecls) hc hn) hax).
 Qed.
 
 End ModelNestedShape.

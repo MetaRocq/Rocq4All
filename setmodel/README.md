@@ -405,7 +405,11 @@ same block interpretation in `env_model_wf_pos`.
 The direct route uses the same least fixed point for ordinary and nested
 mutual blocks. It does not import the nested-to-mutual compiler.
 [`ModelNestedShapeC.v`](theories/Inductive/Instance/ModelNestedShapeC.v)
-checks each supported block as follows.
+checks each block as follows; the per-block test is
+`plain_positivityb kn md || nested_okcb φ rest kn md` (`direct_blockb`).
+It does not test `supported_declb`: `supported_decl` follows from typing
+(`SupportedTyped.on_decls_supported`, `wf_supported`), and the soundness
+theorems of the gate all have the typing of the declarations as a premise.
 
 - Plain positivity suffices for ordinary blocks, including mutually
   recursive families with different sorts and indexed singletons.
@@ -575,7 +579,8 @@ proof of the root `ConsistencySig` through the nested model.
 theorems; the expected output is `design/r185/PA10.out.txt`.
 
 [`GateImplication.v`](theories/Legacy/GateImplication.v) proves
-`mvp_env_okb_direct_iff`. For environments accepted by `mvp_env_okb`,
+`mvp_env_okb_direct_iff` (premise `ind_decls_all supported_decl`, given by
+typing: `mvp_env_okb_direct_iff_wf`). For environments accepted by `mvp_env_okb`,
 the direct check succeeds exactly when `nested_reg_ok` holds at the
 blocks accepted only through nesting. The encoding still covers some
 unregistered containers, including `pb1tree_Σ` in
@@ -651,6 +656,20 @@ and `choice_safe_axiomsb` with reflection lemmas.
   (`env_model_wf_nested`, `env_model_wf_nestedc`) and the direct gate no
   longer ask `sprop_elim_proofs` of any block.
   Example: [`tests/Inductive/LeanAccTests.v`](tests/Inductive/LeanAccTests.v).
+  `supported_decl` follows from typing
+  ([`theories/Inductive/SupportedTyped.v`](theories/Inductive/SupportedTyped.v)):
+  the kernel fields `onSortsUniform` and `onRecArgsIndependent` make every
+  block of a well-formed environment a `prop_block` or a `rel_block`
+  (`wf_supported`). The kernel rule and `rel_block` use the same occurrence
+  test, `noccur_plain_idx` (`rec_args_idx_ok`): the computational skeleton,
+  plus the two annotation positions that `interp` reads, the `pindices` of
+  a `tCase` and the expansion of a `tStr`. That `interp` reads nothing else
+  is proved by `interp_noccur_idx` (`Inductive/ModelRel.v`).
+  `only_supported_of_wf` gives `only_supported` from `wf` and `plain_decl`;
+  `consistency_gen_typed` and `empty_inductive_gen_typed` (`Consistency.v`)
+  are the root statements with that premise. The direct gate
+  (`nested_env_okcb`, `env_chk`, `nested_env_okb`) does not test
+  `supported_declb`.
 - `axiom_free`: no constant without a body, but the quotient constants
   (`cst_quot = Some _`). It implies `safe_axioms`.
 - Quotients: the four quotient constants (`Quot`, `Quot.mk`, `Quot.lift`,

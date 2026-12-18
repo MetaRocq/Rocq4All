@@ -4,8 +4,8 @@
     [on_inductive] demands [ind_rec_args_independent kn mdecl]
     ([onRecArgsIndependent]): no let-in field of a constructor mentions the
     block, and no field mentions the variable of an earlier recursive field.
-    The tests are on the computational skeleton ([no_ind_occ],
-    [noccur_plain]).
+    The tests are [no_ind_occ] and [noccur_plain_idx]: the computational
+    skeleton, the indices of a match and the expansion of a string literal.
 
     This file proves the facts the block passes need:
     - [ctx_rec_args_independent_map]: a map of fields that preserves the
@@ -13,7 +13,7 @@
     - [rec_args_ok_independent]: the model condition [rec_args_ok], which
       reads annotations too ([noccur_between]), together with block-free
       let-in fields, implies the rule.  The converse does not hold, since
-      [noccur_plain] does not inspect annotations;
+      [noccur_plain_idx] does not inspect the other annotations;
     - [ctx_rec_args_independent_smash]: expanding the let-in fields
       ([smash_context]) preserves the rule. *)
 From Stdlib Require Import ssreflect ssrbool Lia.
@@ -21,9 +21,11 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
   PCUICOnFreeVars.
+From MetaRocq.PCUIC Require Import PCUICAnnotationSkeleton.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivityPlainOccurrence.
 From MetaRocq.SafeChecker Require PCUICNestedPositivitySyntax.
 From MetaRocq.SetModel Require Import SupportedSpec.
+From MetaRocq.SetModel Require SupportedTyped.
 Set Default Goal Selector "!".
 
 (** ** Maps of fields *)
@@ -104,7 +106,7 @@ Qed.
 
 (** ** From the model condition *)
 
-Lemma noccur_plain_zero t : forall k, noccur_plain k 0 t.
+Lemma noccur_plain_idx_zero t : forall k, noccur_plain_idx k 0 t.
 Proof.
   induction t using term_forall_list_ind; intros k; cbn; try reflexivity.
   1: { apply/orP. destruct (Nat.ltb_spec n k) as [h|h]; [now left|right; apply Nat.leb_le; lia]. }
@@ -114,27 +116,98 @@ Proof.
   all: unfold test_def at 1; now rw h1 h2 IH.
 Qed.
 
-Lemma noccur_between_plain t : forall k n, noccur_between k n t -> noccur_plain k n t.
+(** [plain_view], keeping the two annotations [noccur_plain_idx] inspects:
+    the indices of a match and the expansion of a string literal. *)
+Fixpoint idx_view (t : term) : term :=
+  match t with
+  | tRel n => tRel n
+  | tVar n => tVar n
+  | tEvar n args => tEvar n (map idx_view args)
+  | tSort s => tSort s
+  | tProd na _ _ A B => tProd na Sort.type0 Sort.type0 (idx_view A) (idx_view B)
+  | tLambda na _ _ A _ b => tLambda na Sort.type0 Sort.type0 (idx_view A) (tSort Sort.type0) (idx_view b)
+  | tLetIn na _ b A t _ => tLetIn na Sort.type0 (idx_view b) (idx_view A) (idx_view t) (tSort Sort.type0)
+  | tApp _ _ _ _ _ f a => tApp {| binder_name := nAnon; binder_relevance := Relevant |} Sort.type0 Sort.type0 (tSort Sort.type0) (tSort Sort.type0) (idx_view f) (idx_view a)
+  | tConst c u => tConst c u
+  | tInd ind u args => tInd ind u (map idx_view args)
+  | tConstruct ind k u args => tConstruct ind k u (map idx_view args)
+  | tCase ci p c brs => tCase ci
+      {| puinst := p.(puinst); psort := Sort.type0;
+         pparams := map idx_view p.(pparams); pindices := map idx_view p.(pindices);
+         pcontext := erased_context p.(pcontext); preturn := idx_view p.(preturn) |}
+      (idx_view c)
+      (map (fun b => {| bcontext := erased_context b.(bcontext); bbody := idx_view b.(bbody) |}) brs)
+  | tProj p _ _ _ c => tProj p Instance.empty [] Sort.type0 (idx_view c)
+  | tUp _ _ A => idx_view A
+  | tUpA _ _ f => idx_view f
+  | tFix ds i => tFix (map (map_def_su (fun _ => Sort.type0) idx_view idx_view) ds) i
+  | tCoFix ds i => tCoFix (map (map_def_su (fun _ => Sort.type0) idx_view idx_view) ds) i
+  | tPrim p => tPrim (map_prim idx_view p)
+  | tNat ind value => tNat ind value
+  | tStr n p e => tStr n p (idx_view e)
+  end.
+
+Lemma idx_view_noccur t : forall P k n, P ≐1 noccP k n ->
+  noccur_plain_idx k n t = on_free_vars P (idx_view t).
 Proof.
-  induction t using term_forall_list_ind; intros k nn; cbn; try easy.
-  all: try solve [solve_all].
-  - destruct X as (hpars & _ & _ & hret).
-    move/andP => [/andP [hp hc] hb].
-    move: hp. unfold test_predicate_k. move/andP => [/andP [/andP [/andP [_ hp] _] _] hr].
-    rw (IHt _ _ hc) (hret _ _ hr).
-    apply/andP; split; [apply/andP; split; [apply/andP; split; [|reflexivity]|reflexivity]|].
-    + solve_all.
-    + move: hb. unfold test_branches_k, test_branch_k.
-      induction X0 as [|x l' [_ hx] _ IH]; cbn; [easy|].
-      move/andP => [/andP [_ h] tl]. apply/andP; split; [exact (hx _ _ h)|exact (IH tl)].
-  - generalize (#|m| + k) as k'; intros k'.
-    induction X as [|d m' [h1 h2] _ IH]; cbn; [easy|].
-    move/andP => [hd tl]. unfold test_def in hd. move/andP: hd => [a b].
-    apply/andP; split; [|exact (IH tl)]. unfold test_def. now rw (h1 _ _ a) (h2 _ _ b).
-  - generalize (#|m| + k) as k'; intros k'.
-    induction X as [|d m' [h1 h2] _ IH]; cbn; [easy|].
-    move/andP => [hd tl]. unfold test_def in hd. move/andP: hd => [a b].
-    apply/andP; split; [|exact (IH tl)]. unfold test_def. now rw (h1 _ _ a) (h2 _ _ b).
+  induction t using term_forall_list_ind; intros P k nn e; cbn.
+  all: try reflexivity.
+  1: now rw (e n) /noccP.
+  all: try solve [rw forallb_map; eapply All_forallb_eq_forallb; [exact X|]; intros x ih; now apply ih].
+  - rw (IHt1 P k nn e) (IHt2 (shiftnP 1 P) (S k) nn (noccP_shift 1 P k nn e)). reflexivity.
+  - rw (IHt1 P k nn e) (IHt3 (shiftnP 1 P) (S k) nn (noccP_shift 1 P k nn e)). reflexivity.
+  - rw (IHt1 P k nn e) (IHt2 P k nn e) (IHt3 (shiftnP 1 P) (S k) nn (noccP_shift 1 P k nn e)). cbn.
+    destruct (on_free_vars P (idx_view t1)), (on_free_vars P (idx_view t2)),
+      (on_free_vars (shiftnP 1 P) (idx_view t3)); reflexivity.
+  - rw (IHt3 P k nn e) (IHt4 P k nn e). reflexivity.
+  - destruct X as (hpars & hinds & _ & hret).
+    rw erased_context_length erased_context_test (IHt P k nn e)
+      (hret (shiftnP (List.length (pcontext p)) P) (List.length (pcontext p) + k)%nat nn (noccP_shift _ P k nn e)).
+    assert (pe : forallb (noccur_plain_idx k nn) (pparams p) = forallb (on_free_vars P) (map idx_view (pparams p)))
+      by (rw forallb_map; eapply All_forallb_eq_forallb; [exact hpars|]; intros x ih; now apply ih).
+    assert (ie : forallb (noccur_plain_idx k nn) (pindices p) = forallb (on_free_vars P) (map idx_view (pindices p)))
+      by (rw forallb_map; eapply All_forallb_eq_forallb; [exact hinds|]; intros x ih; now apply ih).
+    assert (be : forallb (fun b : branch term => noccur_plain_idx (#|bcontext b| + k) nn (bbody b)) l =
+      forallb (fun br : branch term => test_context_k (fun k0 : nat => on_free_vars (closedP k0 xpredT))
+        #|map idx_view (pparams p)| (bcontext br) && on_free_vars (shiftnP #|bcontext br| P) (bbody br))
+        (map (fun b : branch term => {| bcontext := erased_context (bcontext b); bbody := idx_view (bbody b) |}) l)).
+    { rw forallb_map. eapply All_forallb_eq_forallb; [exact X0|]. intros x [_ ih]. cbn.
+      rw erased_context_test erased_context_length. now apply ih, noccP_shift. }
+    rw pe ie be. destruct (forallb _ (map idx_view (pparams p))), (forallb _ (map idx_view (pindices p))),
+      (on_free_vars (shiftnP _ P) _), (on_free_vars P (idx_view t)), (forallb _ (map _ l)); reflexivity.
+  - now apply IHt.
+  - rw forallb_map length_map. eapply All_forallb_eq_forallb; [exact X|].
+    intros [? ? ? ? ?] [ih1 ih2]; cbn in *. unfold test_def; cbn.
+    rw (ih1 P k nn e) (ih2 _ _ nn (noccP_shift _ P k nn e)). reflexivity.
+  - rw forallb_map length_map. eapply All_forallb_eq_forallb; [exact X|].
+    intros [? ? ? ? ?] [ih1 ih2]; cbn in *. unfold test_def; cbn.
+    rw (ih1 P k nn e) (ih2 _ _ nn (noccP_shift _ P k nn e)). reflexivity.
+  - destruct p as [? []]; cbn in *; try reflexivity; intuition auto.
+    rw (a0 P k nn e) (a1 P k nn e) forallb_map. f_equal. f_equal.
+    eapply All_forallb_eq_forallb; [exact b0|]. intros y ih. now apply ih.
+  - cbn. now apply IHt.
+  - now apply IHt2.
+  - now apply IHt.
+Qed.
+
+Lemma idx_view_lift t n k :
+  idx_view (lift n k t) = lift n k (idx_view t).
+Proof.
+  induction t in n, k |- * using term_forall_list_ind; cbn in *;
+    autorewrite with map; unfold map_def, map_def_su, map_predicate_k, map_branch_k in *;
+    cbn in *; autorewrite with map; unfold erased_context; autorewrite with map;
+    cbn; solve_all; try easy; repeat progress (f_equal; solve_all).
+Qed.
+
+Lemma idx_view_subst t σ k :
+  idx_view (subst σ k t) = subst (map idx_view σ) k (idx_view t).
+Proof.
+  induction t in k |- * using term_forall_list_ind; cbn in *;
+    autorewrite with map; unfold map_def, map_def_su, map_predicate_k, map_branch_k in *;
+    cbn in *; autorewrite with map; unfold erased_context; autorewrite with map;
+    cbn; solve_all; try easy; try (repeat progress (f_equal; solve_all)).
+  destruct (Nat.leb k n); cbn; [|reflexivity].
+  rw nth_error_map. destruct (nth_error σ (n - k)); cbn; [now rw idx_view_lift|reflexivity].
 Qed.
 
 Lemma rec_args_ok_spec kn T : forall recs, rec_args_ok kn recs T ->
@@ -150,8 +223,8 @@ Proof.
   destruct a as [|a]; cbn in ha.
   - injection ha as ->. split; [|intros; lia]. intros r hr. rw Nat.add_0_r.
     move/forallb_forall: h1 => h1. specialize (h1 r hr). move/andP: h1 => [x y].
-    apply/andP; split; [exact (noccur_between_plain _ _ _ x)|].
-    destruct (decl_body d); cbn in *; [exact (noccur_between_plain _ _ _ y)|reflexivity].
+    apply/andP; split; [exact (SupportedTyped.noccur_between_plain_idx _ _ _ x)|].
+    destruct (decl_body d); cbn in *; [exact (SupportedTyped.noccur_between_plain_idx _ _ _ y)|reflexivity].
   - destruct (IH _ h2 a d ha) as [i1 i2]. split.
     + intros r hr. rw -plus_n_Sm. change (S (r + a)) with (S r + a). apply i1.
       destruct (decl_is_rec_arg kn t0); [right|]; now apply in_map.
@@ -189,28 +262,28 @@ Ltac noccP_cases :=
   | |- context [Nat.leb ?a ?b] => destruct (Nat.leb_spec a b)
   end; cbn; solve [easy | intros; lia].
 
-Lemma noccur_plain_subst_low b K i t :
-  i < K -> noccur_plain i 1 t -> noccur_plain i 1 (subst [b] K t).
+Lemma noccur_plain_idx_subst_low b K i t :
+  i < K -> noccur_plain_idx i 1 t -> noccur_plain_idx i 1 (subst [b] K t).
 Proof.
   intros lt h.
-  rw (plain_view_noccur _ (noccP i 1) i 1 (fun _ => eq_refl)) plain_view_subst.
-  rw (plain_view_noccur _ (noccP i 1) i 1 (fun _ => eq_refl)) in h.
-  assert (hb : on_free_vars_terms (noccP 0 0) (map plain_view [b])).
-  { cbn. rw -(plain_view_noccur b (noccP 0 0) 0 0 (fun _ => eq_refl)) (noccur_plain_zero b 0).
+  rw (idx_view_noccur _ (noccP i 1) i 1 (fun _ => eq_refl)) idx_view_subst.
+  rw (idx_view_noccur _ (noccP i 1) i 1 (fun _ => eq_refl)) in h.
+  assert (hb : on_free_vars_terms (noccP 0 0) (map idx_view [b])).
+  { cbn. rw -(idx_view_noccur b (noccP 0 0) 0 0 (fun _ => eq_refl)) (noccur_plain_idx_zero b 0).
     reflexivity. }
   eapply on_free_vars_impl; [|exact (on_free_vars_subst_gen _ _ _ K _ hb h)].
   noccP_cases.
 Qed.
 
-Lemma noccur_plain_subst_high b K j t :
-  noccur_plain (S (K + j)) 1 t -> noccur_plain j 1 b ->
-  noccur_plain (K + j) 1 (subst [b] K t).
+Lemma noccur_plain_idx_subst_high b K j t :
+  noccur_plain_idx (S (K + j)) 1 t -> noccur_plain_idx j 1 b ->
+  noccur_plain_idx (K + j) 1 (subst [b] K t).
 Proof.
   intros h hb.
-  rw (plain_view_noccur _ (noccP (K + j) 1) (K + j) 1 (fun _ => eq_refl)) plain_view_subst.
-  rw (plain_view_noccur _ (noccP (S (K + j)) 1) (S (K + j)) 1 (fun _ => eq_refl)) in h.
-  assert (hb' : on_free_vars_terms (noccP j 1) (map plain_view [b])).
-  { cbn. rw -(plain_view_noccur b (noccP j 1) j 1 (fun _ => eq_refl)) hb. reflexivity. }
+  rw (idx_view_noccur _ (noccP (K + j) 1) (K + j) 1 (fun _ => eq_refl)) idx_view_subst.
+  rw (idx_view_noccur _ (noccP (S (K + j)) 1) (S (K + j)) 1 (fun _ => eq_refl)) in h.
+  assert (hb' : on_free_vars_terms (noccP j 1) (map idx_view [b])).
+  { cbn. rw -(idx_view_noccur b (noccP j 1) j 1 (fun _ => eq_refl)) hb. reflexivity. }
   eapply on_free_vars_impl; [|exact (on_free_vars_subst_gen _ _ _ K _ hb' h)].
   noccP_cases.
 Qed.
@@ -219,17 +292,17 @@ Lemma decl_noccur_var_subst_low b K i a :
   i < K -> decl_noccur_var i a -> decl_noccur_var i (map_decl (subst [b] K) a).
 Proof.
   intros lt. destruct a as [na [bd|] ty s]; rw /decl_noccur_var /=.
-  - move/andP => [h1 h2]. apply/andP; split; now apply noccur_plain_subst_low.
-  - rw !andb_true_r. now apply noccur_plain_subst_low.
+  - move/andP => [h1 h2]. apply/andP; split; now apply noccur_plain_idx_subst_low.
+  - rw !andb_true_r. now apply noccur_plain_idx_subst_low.
 Qed.
 
 Lemma decl_noccur_var_subst_high b K j a :
-  decl_noccur_var (S (K + j)) a -> noccur_plain j 1 b ->
+  decl_noccur_var (S (K + j)) a -> noccur_plain_idx j 1 b ->
   decl_noccur_var (K + j) (map_decl (subst [b] K) a).
 Proof.
   destruct a as [na [bd|] ty s]; rw /decl_noccur_var /=.
-  - move/andP => [h1 h2] hb. apply/andP; split; now apply noccur_plain_subst_high.
-  - rw !andb_true_r. intros h hb. now apply noccur_plain_subst_high.
+  - move/andP => [h1 h2] hb. apply/andP; split; now apply noccur_plain_idx_subst_high.
+  - rw !andb_true_r. intros h hb. now apply noccur_plain_idx_subst_high.
 Qed.
 
 Lemma decl_is_rec_arg_subst kn b K a :
