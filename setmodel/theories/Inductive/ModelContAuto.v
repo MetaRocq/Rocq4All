@@ -572,6 +572,71 @@ Proof.
     famc_hinv famc_hwa famc_hPokF (ko_A hK) hCacc (fun _ _ _ h => match h with end) w Pv j idx hw ttS).
 Qed.
 
+
+(** *** Smallness at any prefix (run 326, stage C P3)
+
+    [co_small] is quantified over every [idx]; for a container that is not
+    uniform in its first [p1] parameters, the fibre is a priori small only
+    when the prefix [firstn p1 idx] is.  Every element of the fibre carries
+    the parameter typing ([block_lfp_unfold_any]), hence a small prefix
+    ([famqb_sound]); the fibre is thus its own restriction to a small
+    prefix ([comp_guard_small]), and its smallness reduces to the fibered
+    one at [q0 := firstn p1 idx] ([fib_lfp_small_famF] with [rq := true]). *)
+Lemma famc_guard_small n A (P : SProp) : (forall x, x ∈ A -> P) -> (P -> A ∈ 𝕍 n) -> A ∈ 𝕍 n.
+Proof.
+  intros h1 h2. refine (transpS (fun B => B ∈ 𝕍 n) _ (comp_guard_small n A P h2)).
+  apply ZFext.
+  - intros x hx. apply ZFincomp in hx. exact (fstS hx).
+  - intros x hx. apply ZFincomp. split; [exact hx|exact (h1 x hx)].
+Qed.
+
+Lemma famc_tsat_app_l g v T1 T2 γ bs : tsat g v (T1 ++ T2) γ bs -> tsat g v T1 γ bs.
+Proof.
+  induction T1 as [|d T1 IH] in γ, bs |- *; cbn; [intros _; exact ttS|].
+  destruct (decl_body d); [apply IH|]. intros [h1 h2]. split; [exact h1|exact (IH _ _ h2)].
+Qed.
+
+Lemma famc_fib_prefix_small w j args x : H w ->
+  x ∈ fib (bbnd mdecl w) (block_lfp gb kn mdecl w) j args ->
+  leS mdecl.(ind_npars) #|args| ∧ (forall i, nth i (firstn p1 args) ∅ ∈ 𝕍 (lvl w s0)).
+Proof.
+  intros hw hx. unfold fib in hx. apply ZFincomp in hx. destruct hx as [_ h].
+  have h' := block_lfp_unfold_any gb kn mdecl hg (cont_hnpars _ _ fc_pos) (cont_hpar _ _ _ fc_pos) w j args x h.
+  unfold blockΨ in h'. destruct (nth_error (ind_bodies mdecl) j); [|destruct h'].
+  destruct h' as [hl [ht _]]. destruct (ind_npars mdecl <=? #|args|) eqn:e; [|destruct hl].
+  split; [apply le_leS; apply Nat.leb_le; exact e|].
+  assert (ht' : tsat gb w (ptel mdecl) junk (firstn (ind_npars mdecl) args)).
+  { refine (tsat_agree _ _ _ _ _ _ _ _ _ (fun _ => eqS_refl _) ht).
+    apply (tagree_noocc (gV gb kn mdecl (block_lfp gb kn mdecl)) gb w kn _ (fun _ _ _ => eqS_refl _) (gV_gb_agree gb kn mdecl _)).
+    have hp := cont_hp _ _ fc_pos. unfold ptel. apply Forall_rev. apply forallb_Forall in hp. eapply Forall_impl; [exact hp|].
+    intros d hd. move/andP: hd => [h1 h2]. split; assumption. }
+  rw famc_hpt in ht'. have h1 := famc_tsat_app_l _ _ _ _ _ _ ht'.
+  intros i. have hs := tsat_sorts_firstng gb w s0 fc_np0 H famqb famqb_sound hw famQ1 fc_qs1 _ _ (fun _ => empty_in_univ _) h1 i.
+  rw famc_hQ1l firstn_firstn in hs. rw fc_np in hs.
+  replace (Init.Nat.min p1 (p1 + S nq)) with p1 in hs by lia. exact hs.
+Qed.
+
+(** The guard of the fibered instance at a prefix [q0]: [H] and the
+    smallness of [q0], closed as [GenF] requires ([gclosedA]). *)
+Lemma famc_gclosedA_q0 q0 : gclosedA mdecl (fun w => H w /\ Box (forall x, In x q0 -> x ∈ 𝕍 (lvl w s0))).
+Proof.
+  have hA := gclosedA_of mdecl H hH. split.
+  - intros w w' e [h1 [h2]]. split; [exact (proj1 hA w w' e h1)|constructor].
+    intros x hx. rw -(famc_hinv w w' e). exact (h2 x hx).
+  - intros w [h1 [h2]]. split; [exact (proj2 hA w h1)|constructor].
+    intros x hx. rw famc_hwa. exact (h2 x hx).
+Qed.
+
+Lemma famc_small_prefix w Pv j idx : H w ->
+  ((forall i, nth i (firstn p1 idx) ∅ ∈ 𝕍 (lvl w s0)) ->
+     fib (bbnd mdecl w) (block_lfp gb kn mdecl w) j (insF p1 Pv idx) ∈ 𝕍 (lvl w s0)) ->
+  fib (bbnd mdecl w) (block_lfp gb kn mdecl w) j (insF p1 Pv idx) ∈ 𝕍 (lvl w s0).
+Proof.
+  intros hw hq. apply (famc_guard_small _ _ (forall i, nth i (firstn p1 idx) ∅ ∈ 𝕍 (lvl w s0))); [|exact hq].
+  intros x hx. destruct (famc_fib_prefix_small w j _ x hw hx) as [hl hs].
+  have hl' := leS_le _ _ hl. rw length_ins fc_np in hl'.
+  rw (firstn_insF p1 Pv idx ltac:(lia)) in hs. exact hs.
+Qed.
 (** *** A block without recursive occurrence (run 258, T1)
 
     When no constructor argument mentions the block ([block_noocc]), the
