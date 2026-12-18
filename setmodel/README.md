@@ -25,7 +25,8 @@ proving them implement those module types for every model of the set theory.
 
 - [`theories/ConsistencySpec.v`](theories/ConsistencySpec.v), proved in
   `Consistency.v`. `ConsistencySig` (`Consistency`): for `wf_ext Σ`,
-  `only_supported Σ` and `axiom_free Σ` (no constant without a body but the
+  `only_plain Σ` (every inductive block passes plain positivity,
+  `plain_decl`) and `axiom_free Σ` (no constant without a body but the
   quotient constants), there is
   no closed term of type `forall P : SProp, P` (`sprop_consistency`, with
   `sprop_checker_flags`) nor of type `forall P : Prop, P` (`prop_consistency`,
@@ -42,10 +43,11 @@ proving them implement those module types for every model of the set theory.
   (`wf_env_no_empty_constant`).
 
 Both sets of theorems use the [direct interpretation](#direct-interpretation)
-of ordinary and nested mutual inductives. Their original statements follow
-from the more general theorems by `only_supported_direct_okb`. This inclusion
-requires no hypotheses about containers or strict propositions beyond
-`only_supported` itself.
+of ordinary and nested mutual inductives. Their statements follow
+from the more general theorems by `only_supported_of_wf` (typing and
+`only_plain` give `only_supported`) and `only_supported_direct_okb`. This
+inclusion requires no hypotheses about containers or strict propositions
+beyond `only_plain` itself.
 
 Both are stated for typing at the recursor-shaped guard
 `structural_guard_checker`
@@ -375,8 +377,9 @@ Theorem realized_consistency {cf : checker_flags} {gc : GuardChecker} {pc : Posi
 
 **What is assumed of positivity.** The statements are at the kernel's
 criterion `pcuic_positivity_criterion` (inside `wf_ext`), and add
-`only_supported` ([`Inductive/SupportedSpec.v`](theories/Inductive/SupportedSpec.v),
-review surface): every inductive block is a variant, a block of
+`only_plain` ([`Inductive/SupportedSpec.v`](theories/Inductive/SupportedSpec.v),
+review surface): every inductive block satisfies `plain_decl`. With typing
+this gives `only_supported` (`only_supported_of_wf`): every inductive block is a variant, a block of
 propositions or a block in `Type` with functional recursive arguments, and
 satisfies `plain_decl` (direct recursive positivity, without reduction or
 nested containers). The side conditions are listed
@@ -665,9 +668,10 @@ and `choice_safe_axiomsb` with reflection lemmas.
   plus the two annotation positions that `interp` reads, the `pindices` of
   a `tCase` and the expansion of a `tStr`. That `interp` reads nothing else
   is proved by `interp_noccur_idx` (`Inductive/ModelRel.v`).
-  `only_supported_of_wf` gives `only_supported` from `wf` and `plain_decl`;
-  `consistency_gen_typed` and `empty_inductive_gen_typed` (`Consistency.v`)
-  are the root statements with that premise. The direct gate
+  `only_supported_of_wf` gives `only_supported` from `wf` and `only_plain`
+  (`plain_decl` of every block); the sealed statements of
+  `ConsistencySpec.v` and `CheckerConsistencySpec.v` have `only_plain` as
+  their premise on inductive types. The direct gate
   (`nested_env_okcb`, `env_chk`, `nested_env_okb`) does not test
   `supported_declb`.
 - `axiom_free`: no constant without a body, but the quotient constants
@@ -855,7 +859,7 @@ for the source and the changes.
   same universe instance; the annotations and the type argument of `Eq` are
   not matched.
 
-- These limits are those of the root theorems (`only_supported`). The
+- These limits are those of the root theorems (`only_plain`). The
   direct theorems cover `direct_okb` and the encoding covers `mvp_env_okb`.
   Coverage of real environments with nested blocks remains incomplete
   (see Layer 3).

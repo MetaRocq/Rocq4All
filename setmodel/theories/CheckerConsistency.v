@@ -216,25 +216,25 @@ Qed.
 Lemma wf_env_no_forall_P_P_gen {cf : checker_flags} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
     (Σ : global_env) :
   Σ.(retroknowledge) = Retroknowledge.empty ->
-  wf Σ -> only_supported Σ -> safe_axioms_decls em ac Σ.(declarations) ->
+  wf Σ -> only_plain Σ -> safe_axioms_decls em ac Σ.(declarations) ->
   forall kn cb na sA sB s, In (kn, ConstantDecl cb) Σ.(declarations) ->
   Sort.is_propositional s = true ->
   cb.(cst_type) = tProd na sA sB (tSort s) (tRel 0) -> False.
 Proof.
   intros hretro hwf hov.
-  exact (direct_wf_env_no_forall_P_P_gen em ac hem hac Σ hretro hwf (only_supported_direct_okb _ hov)).
+  exact (direct_wf_env_no_forall_P_P_gen em ac hem hac Σ hretro hwf (only_supported_direct_okb _ (SupportedTyped.only_supported_of_wf Σ hwf hov))).
 Qed.
 
 Lemma wf_env_no_empty_constant_gen {cf : checker_flags} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
     (Σ : global_env) :
   Σ.(retroknowledge) = Retroknowledge.empty ->
-  wf Σ -> only_supported Σ -> safe_axioms_decls em ac Σ.(declarations) ->
+  wf Σ -> only_plain Σ -> safe_axioms_decls em ac Σ.(declarations) ->
   forall kn cb ind u args mdecl idecl, In (kn, ConstantDecl cb) Σ.(declarations) ->
   declared_inductive Σ ind mdecl idecl -> idecl.(ind_ctors) = [] ->
   cb.(cst_type) = tInd ind u args -> False.
 Proof.
   intros hretro hwf hov.
-  exact (direct_wf_env_no_empty_constant_gen em ac hem hac Σ hretro hwf (only_supported_direct_okb _ hov)).
+  exact (direct_wf_env_no_empty_constant_gen em ac hem hac Σ hretro hwf (only_supported_direct_okb _ (SupportedTyped.only_supported_of_wf Σ hwf hov))).
 Qed.
 
 End CheckerConsistencyCore.
