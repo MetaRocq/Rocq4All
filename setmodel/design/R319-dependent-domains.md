@@ -43,3 +43,30 @@ earlier fields or indices (D2/D3 are not started).  The one-layer W-style view
   instead of `hfs0 w ∅` (check unchanged); `tests/Inductive/ModelFamTests.v`:
   `al_hPs` restated accordingly.
 * No public statement changes; no new check in the gate.
+
+## Outcome (run 319)
+
+1. `D.direct_okb dptree_Σ = true` by `vm_compute` (`tests/Legacy/GateGapWitnesses.v`,
+   fact flipped; old-gate fact kept), plus `dptree_Σ_axiom_free` and
+   `dptree_Σ_model` through `D.direct_model` under `wf_ext` only (style of
+   `pp2tree_Σ_model`).
+2. `make -j8` rc 0, `make -f Makefile.rocq -q real-all` rc 0, `make -j8 tests`
+   rc 0.  The only test fact that changed is `dptree_Σ_direct_gate`; the
+   `pb1/pb2/pc/pd/wb` witnesses stay `direct = false`.
+3. No public statement changes, no new hypothesis on a public theorem.
+   Only internal hypotheses changed (`hPs`, `TSF_small`/`FAF_small` premises,
+   `famc_hPs`, the test-local `al_hPs`), now quantified over small local
+   environments ρ.  `famc_hPs` is discharged inside the gate from `pdomsb`
+   via `hfs0 w ρ`.  The gate's check is unchanged except that `qviewF`
+   now accepts domains with free variables below the telescope depth.
+4. `design/r319/PA.out.txt`: 18 Print Assumptions blocks (r315's 16 plus
+   `dptree_Σ_direct_gate`, `dptree_Σ_model`).  Axiom names: 61 in both r315
+   and r319, the same set (only the primitive Int63/Float/String axioms).
+5. Interleaved per-file compile times, `OCAMLRUNPARAM=o=120`, 3 runs each,
+   base / after (s):
+   `ModelContainerFam.v` 9.00/9.09, 8.95/9.05, 8.90/8.94, mean 8.95 / 9.03
+   (+0.8 %); `ModelContAuto.v` 6.74/6.55, 6.70/6.62, 6.65/6.71, mean
+   6.70 / 6.63 (-1.0 %).  The base runs used a shadow tree with the base
+   `ModelContainerFam`/`ModelContOk`/`ModelSatLvl` recompiled.
+   `make -W tests-long/TypingAcceptanceDefs.v long-test-envmodel`: base
+   135.28 s, after 132.49 s and 135.03 s, rc 0 every time.
