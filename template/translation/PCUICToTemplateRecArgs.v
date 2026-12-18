@@ -143,6 +143,43 @@ Proof.
     apply forallb_All_eq. eapply All_impl; [exact X|]. intros x hx. now apply hx.
 Qed.
 
+(** Abstraction does not touch the variables below its insertion point. *)
+Lemma template_noccur_plain_idx_abstract kn ninds u t i n k :
+  i + n <= k ->
+  template_noccur_plain_idx i n (abstract_inductive_block kn ninds k u t) =
+  template_noccur_plain_idx i n t.
+Proof.
+  induction t in i, k |- * using template_term_ind; intros le;
+    cbn [abstract_inductive_block template_noccur_plain_idx]; try reflexivity.
+  all: rw ?template_noccur_plain_idx_mkApps ?forallb_map ?length_map.
+  all: cbn [template_noccur_plain_idx TemplateBasicAst.dtype TemplateBasicAst.dbody TemplateBasicAst.map_def
+    Ast.pparams Ast.pinvert Ast.pcontext Ast.preturn Ast.bcontext Ast.bbody Ast.puinst].
+  - destruct (Nat.leb_spec k n0) as [h|h]; [|reflexivity].
+    transitivity true; [|symmetry]; apply Bool.orb_true_iff; right; apply Nat.leb_le; lia.
+  - apply forallb_All_eq. eapply All_impl; [exact X|]. intros x hx. now apply hx.
+  - rw IHt1 // IHt2 //.
+  - rw IHt1 // IHt2 //. lia.
+  - rw IHt1 // IHt2 //. lia.
+  - rw IHt1 // IHt2 // IHt3 //. lia.
+  - rw IHt //. f_equal. apply forallb_All_eq. eapply All_impl; [exact X|]. intros x hx. now apply hx.
+  - destruct (_ && _ && _); [|reflexivity]. cbn [template_noccur_plain_idx].
+    apply Bool.orb_true_iff; right; apply Nat.leb_le; lia.
+  - destruct X as [hpar [hret hinv]]. cbn in hret.
+    rw IHt // hret; [lia|]. repeat (apply (f_equal2 andb)); try reflexivity.
+    + apply forallb_All_eq. eapply All_impl; [exact hpar|]. intros x hx. now apply hx.
+    + destruct (Ast.pinvert p) as [l|]; cbn in *; [|reflexivity].
+      rw forallb_map. apply forallb_All_eq. eapply All_impl; [exact hinv|]. intros x hx. now apply hx.
+    + apply forallb_All_eq. eapply All_impl; [exact X0|]. intros x hx. cbn. apply hx. lia.
+  - now rw IHt.
+  - apply forallb_All_eq. eapply All_impl; [exact X|]. intros x [h1 h2].
+    unfold TemplateBasicAst.test_def. cbn. rw h1 // h2 //. lia.
+  - apply forallb_All_eq. eapply All_impl; [exact X|]. intros x [h1 h2].
+    unfold TemplateBasicAst.test_def. cbn. rw h1 // h2 //. lia.
+  - rw IHt1 // IHt2 //. repeat (apply (f_equal2 andb)); try reflexivity.
+    apply forallb_All_eq. eapply All_impl; [exact X|]. intros x hx. now apply hx.
+  - now apply IHt.
+Qed.
+
 (** * The test on Template constructor arguments
 
     The declaration at depth [k] of a constructor sees the arities of its
@@ -154,8 +191,8 @@ Definition template_decl_is_rec_arg kn ninds k (d : Ast.Env.context_decl) : bool
   end.
 
 Definition template_decl_noccur_var (i : nat) (d : Ast.Env.context_decl) : bool :=
-  template_noccur_plain i 1 d.(TemplateBasicAst.decl_type)
-  && option_default (template_noccur_plain i 1) d.(TemplateBasicAst.decl_body) true.
+  template_noccur_plain_idx i 1 d.(TemplateBasicAst.decl_type)
+  && option_default (template_noccur_plain_idx i 1) d.(TemplateBasicAst.decl_body) true.
 
 Fixpoint template_rec_vars_absent kn ninds base (i : nat) (Γ : Ast.Env.context)
     (d : Ast.Env.context_decl) : bool :=
@@ -200,8 +237,8 @@ Lemma template_decl_noccur_var_abstract kn ninds u k i d :
   decl_noccur_var i d.
 Proof.
   intros lt. destruct d as [na [b|] ty srt]; unfold template_decl_noccur_var, decl_noccur_var; cbn.
-  all: rw ?template_noccur_plain_abstract; try lia.
-  all: now rw ?noccur_plain_trans.
+  all: rw ?template_noccur_plain_idx_abstract; try lia.
+  all: now rw ?noccur_plain_idx_trans.
 Qed.
 
 Lemma template_rec_vars_absent_abstract kn ninds base u k i Γ d :

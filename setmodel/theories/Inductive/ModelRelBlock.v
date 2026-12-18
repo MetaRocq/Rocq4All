@@ -88,8 +88,8 @@ Fixpoint rec_args_strong (kn : kername) (mdecl : mutual_inductive_body) (recs : 
   match T with
   | [] => true
   | d :: T =>
-    forallb (fun i => noccur_between i 1 d.(decl_type) &&
-                      option_default (noccur_between i 1) d.(decl_body) true) recs &&
+    forallb (fun i => noccur_plain_idx i 1 d.(decl_type) &&
+                      option_default (noccur_plain_idx i 1) d.(decl_body) true) recs &&
     let isrec := match d.(decl_body) with
                  | None => negb (no_ind_occ kn d.(decl_type))
                  | Some _ => false
@@ -110,7 +110,7 @@ Proof.
 Qed.
 
 Lemma rec_args_strong_of kn mdecl recs T :
-  rec_args_ok kn recs T ->
+  rec_args_idx_ok kn recs T ->
   (forall q d, nth_error T q = Some d -> d.(decl_body) = None -> no_ind_occ kn d.(decl_type) = false ->
      pos_shape kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) d.(decl_type)) ->
   rec_args_strong kn mdecl recs T.
@@ -235,7 +235,7 @@ Qed.
     arguments of the shape the model reads. *)
 Lemma rec_args_of_positive kn mdecl i cdecl :
   postel kn mdecl i (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl i cdecl) ->
-  rec_args_ok kn [] (ctel cdecl) -> plain_tel kn (ctel cdecl) -> rec_args_strong kn mdecl [] (ctel cdecl).
+  rec_args_idx_ok kn [] (ctel cdecl) -> plain_tel kn (ctel cdecl) -> rec_args_strong kn mdecl [] (ctel cdecl).
 Proof.
   intros hpos h hpl. apply (rec_args_strong_of _ _ _ _ h). intros q d hq hb hno.
   have hq' : nth_error (ptel mdecl ++ ctel cdecl) (#|ptel mdecl| + q) = Some d
@@ -558,9 +558,9 @@ End SortsCtxD.
 Definition precs (recs : list nat) : nat -> bool := fun i => existsb (Nat.eqb i) recs.
 
 Lemma precs_noccur recs t b :
-  forallb (fun i => noccur_between i 1 t && option_default (noccur_between i 1) b true) recs ->
-  (forall k, precs recs k -> noccur_between k 1 t) /\
-  (forall k, precs recs k -> option_default (noccur_between k 1) b true).
+  forallb (fun i => noccur_plain_idx i 1 t && option_default (noccur_plain_idx i 1) b true) recs ->
+  (forall k, precs recs k -> noccur_plain_idx k 1 t) /\
+  (forall k, precs recs k -> option_default (noccur_plain_idx k 1) b true).
 Proof.
   intros h. split; intros k hk; unfold precs in hk; apply existsb_exists in hk as [i [hi e]];
     apply Nat.eqb_eq in e; subst i; eapply forallb_forall in h; try exact hi; now rtoProp.
@@ -586,8 +586,8 @@ Qed.
 
 Lemma rec_args_cons kn mdecl recs d T :
   rec_args_strong kn mdecl recs (d :: T) ->
-  (forall j, precs recs j -> noccur_between j 1 d.(decl_type)) /\
-  (forall j, precs recs j -> option_default (noccur_between j 1) d.(decl_body) true) /\
+  (forall j, precs recs j -> noccur_plain_idx j 1 d.(decl_type)) /\
+  (forall j, precs recs j -> option_default (noccur_plain_idx j 1) d.(decl_body) true) /\
   (match d.(decl_body) with
    | None => no_ind_occ kn d.(decl_type) = false -> rec_concl_strong kn mdecl d.(decl_type)
    | Some _ => True end) /\
@@ -900,7 +900,7 @@ End WalkLemmas.
 Lemma dargs_agree g1 g2 v kn nb u0 t (P : nat -> bool) γ γ' e :
   (forall c u v, g1.(g_const) c u v ≡ g2.(g_const) c u v) ->
   genv_agree (fun c => negb (kn == c)) g1 g2 ->
-  pos_shape kn nb u0 t -> (forall k, P k -> noccur_between k 1 t) ->
+  pos_shape kn nb u0 t -> (forall k, P k -> noccur_plain_idx k 1 t) ->
   (forall i, P i = false -> γ i ≡ γ' i) ->
   map (interp g1 v (denv g1 v t γ e)) (dargs t) ≡ map (interp g2 v (denv g2 v t γ' e)) (dargs t).
 Proof.
@@ -913,18 +913,18 @@ Proof.
     apply andb_prop in prefix as [value domain].
     assert (hb : interp g1 v γ t1 ≡ interp g2 v γ' t1).
     { refine (trans (interp_genv_noocc g1 g2 v t1 γ kn hc hg value) _).
-      apply (interp_noccur _ _ _ P); [|exact he].
+      apply (interp_noccur_idx _ _ _ P); [|exact he].
       intros k hk. specialize (hP k hk). cbn in hP. now rtoProp. }
     cbn [denv dargs dconcl]. destruct hb.
     apply (IHt3 (pshift 1 P)); [exact body| |exact (pshift_scons _ _ _ _ he)].
     apply pshift_noccur. intros k hk. specialize (hP k hk). cbn in hP. now rtoProp.
   - intros hps hP he. apply andb_prop in hps as [_ hl]. cbn [denv dargs dconcl].
     refine (trans (map_interp_noocc g1 g2 v kn γ args hc hg hl) _).
-    assert (hall : forall k, P k -> forallb (noccur_between k 1) args).
+    assert (hall : forall k, P k -> forallb (noccur_plain_idx k 1) args).
     { intros k hk. specialize (hP k hk). cbn in hP. exact hP. }
     clear hl hP. induction args as [|a l IHl]; [reflexivity|]. cbn.
     refine (fequal2 (fun x y => x :: y) _ (IHl _)).
-    + apply (interp_noccur _ _ _ P); [|exact he]. intros k hk. specialize (hall k hk). cbn in hall. now rtoProp.
+    + apply (interp_noccur_idx _ _ _ P); [|exact he]. intros k hk. specialize (hall k hk). cbn in hall. now rtoProp.
     + intros k hk. specialize (hall k hk). cbn in hall. now rtoProp.
 Qed.
 
@@ -983,7 +983,7 @@ Proof.
     inversion hlets as [|? ? hlet hlets']; subst.
     destruct d as [na [b|] ty sd]; cbn in hn1, hn2, hrc, hok', hlet, hsat, hlen, htl |- *.
     + assert (eb : interp (gV g0 kn mdecl R) w γa b ≡ interp gT w γs b).
-      { refine (trans (hgc _ _ hlet) _). apply (interp_noccur _ _ _ (precs recs)); [exact hn2|exact hagr]. }
+      { refine (trans (hgc _ _ hlet) _). apply (interp_noccur_idx _ _ _ (precs recs)); [exact hn2|exact hagr]. }
       destruct (IH (map S recs) (S q) _ _ bs hok' hlets' (agree_scons_same _ _ _ _ _ eb hagr)
                   hsat hlen htl) as [h1 [h2 h3]].
       split; [exact h1|]. split; [exact h2|].
@@ -992,7 +992,7 @@ Proof.
       * destruct bs as [|a bs]; [discriminate|]. cbn in hsat, hlen |- *.
         destruct hsat as [ha hsat]. destruct htl as [hq htl].
         assert (ea : interp (gV g0 kn mdecl R) w γa ty ≡ interp gT w γs ty).
-        { refine (trans (hgc _ _ hno) _). apply (interp_noccur _ _ _ (precs recs)); [exact hn1|exact hagr]. }
+        { refine (trans (hgc _ _ hno) _). apply (interp_noccur_idx _ _ _ (precs recs)); [exact hn1|exact hagr]. }
         have ha' := transpS (fun X => a ∈ X) ea ha.
         destruct (IH (map S recs) (S q) (scons a γa) (scons a γs) bs hok' hlets'
                     (agree_scons_same _ _ _ _ _ (eqS_refl a) hagr) hsat ltac:(lia)
@@ -2031,7 +2031,7 @@ Lemma rel_block_body kn mdecl j idecl :
   rel_block kn mdecl -> nth_error mdecl.(ind_bodies) j = Some idecl ->
   Sort.is_propositional idecl.(ind_sort) = false /\
   Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) cdecl.(cstr_args) /\
-                       rec_args_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors).
+                       rec_args_idx_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors).
 Proof.
   intros h hj. unfold rel_block in h. eapply Forall_forall in h; [|exact (nth_error_In _ _ hj)].
   destruct h as [h1 h2]. now split.

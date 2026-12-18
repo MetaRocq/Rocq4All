@@ -32,7 +32,27 @@ Definition prop_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
     of the earlier recursive ones: an argument mentioning the block is
     recursive, and no argument mentions an earlier recursive one.  With
     positivity and [plain_decl], a recursive argument is
-    [forall Δ, I pars idx] with block-free, possibly non-uniform [pars]. *)
+    [forall Δ, I pars idx] with block-free, possibly non-uniform [pars].
+    The occurrence test is the one of the kernel rule
+    [onRecArgsIndependent] ([noccur_plain_idx]): the computational
+    positions, the indices of a match and the expansion of a string
+    literal; the other annotations are not inspected. *)
+Fixpoint rec_args_idx_ok (kn : kername) (recs : list nat) (T : list context_decl) : bool :=
+  match T with
+  | [] => true
+  | d :: T =>
+    forallb (fun i => noccur_plain_idx i 1 d.(decl_type) &&
+                      option_default (noccur_plain_idx i 1) d.(decl_body) true) recs &&
+    let isrec := match d.(decl_body) with
+                 | None => negb (no_ind_occ kn d.(decl_type))
+                 | Some _ => false
+                 end in
+    rec_args_idx_ok kn (if isrec then 0 :: map S recs else map S recs) T
+  end.
+
+(** The same with [noccur_between], which inspects every annotation.  It
+    implies [rec_args_idx_ok] ([rec_args_ok_idx], [SupportedTyped.v]) and
+    is not part of [rel_block]; the block passes of [Legacy] establish it. *)
 Fixpoint rec_args_ok (kn : kername) (recs : list nat) (T : list context_decl) : bool :=
   match T with
   | [] => true
@@ -47,13 +67,13 @@ Fixpoint rec_args_ok (kn : kername) (recs : list nat) (T : list context_decl) : 
   end.
 
 (** All types in [Type], in any universes; recursive arguments as in
-    [rec_args_ok]; no [let] of a constructor mentions the block. *)
+    [rec_args_idx_ok]; no [let] of a constructor mentions the block. *)
 Definition rel_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
   Forall (fun idecl =>
     Sort.is_propositional idecl.(ind_sort) = false /\
     Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
                            cdecl.(cstr_args) /\
-                         rec_args_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))
+                         rec_args_idx_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))
     mdecl.(ind_bodies).
 
 Definition supported_decl (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
