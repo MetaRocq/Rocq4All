@@ -373,9 +373,30 @@ Definition rk_pack : K (let b := lkb kn mdecl cs s0 φ (regk1 cs kn mdecl s0 φ 
   kp_or g0 kn mdecl _ G _ _ _ (kp_red g0 hg0 kn mdecl _ G _ _ (kp_lift _ rk1)) rk0.
 End RegKind.
 
-Definition reg_okb xo rest cs kn mdecl p1 nq s0 : bool :=
+(** Run 328 (T2): the uniform check [reg_okbU]; when its family check
+    [famc_okgb] fails, the flagged check [reg_okbR] (a non-uniform container,
+    some field domain a type parameter before the family slot). *)
+Definition reg_okbU xo rest cs kn mdecl p1 nq s0 : bool :=
   if famc_okgb kn mdecl p1 nq (regfs xo rest cs kn s0) s0 (regleb xo s0) (regkb xo cs kn mdecl p1 s0)
   then forallb (wfm (fun c => negb (kn == c)) p1) (ce_doms (mkCE kn mdecl p1 nq s0)) else false.
+
+Definition reg_okbR xo rest cs kn mdecl p1 nq s0 : bool :=
+  if ce_unifb (mkCE kn mdecl p1 nq s0) then false else
+  if famc_okgbR kn mdecl p1 nq (regfs xo rest cs kn s0) s0 (regleb xo s0) (regkb xo cs kn mdecl p1 s0)
+  then forallb (wfm (fun c => negb (kn == c)) p1) (ce_doms (mkCE kn mdecl p1 nq s0)) else false.
+
+Definition reg_okb xo rest cs kn mdecl p1 nq s0 : bool :=
+  if famc_okgb kn mdecl p1 nq (regfs xo rest cs kn s0) s0 (regleb xo s0) (regkb xo cs kn mdecl p1 s0)
+  then forallb (wfm (fun c => negb (kn == c)) p1) (ce_doms (mkCE kn mdecl p1 nq s0))
+  else reg_okbR xo rest cs kn mdecl p1 nq s0.
+
+(** The domains of a registered entry mention only names other than [kn]. *)
+Lemma reg_okb_wfm xo rest cs kn mdecl p1 nq s0 : reg_okb xo rest cs kn mdecl p1 nq s0 ->
+  forallb (wfm (fun c => negb (kn == c)) p1) (ce_doms (mkCE kn mdecl p1 nq s0)).
+Proof.
+  unfold reg_okb, reg_okbR. case: (famc_okgb _ _ _ _ _ _ _ _); [exact id|].
+  case: (ce_unifb _); [discriminate|]. by case: (famc_okgbR _ _ _ _ _ _ _ _).
+Qed.
 
 Fixpoint reg_find xo rest cs kn mdecl s0 (n p1 : nat) : option centry :=
   match n with
@@ -508,15 +529,15 @@ Proof.
     (interp_genv _ _ v _ d γ _ hd (base_agree_ne (genv_of rest) kn mdecl))).
 Qed.
 
-Lemma reg_doms_agree xo rest cs kn mdecl p1 nq s0 v γ d :
-  reg_okb xo rest cs kn mdecl p1 nq s0 -> In d (ce_doms (mkCE kn mdecl p1 nq s0)) ->
+Lemma reg_doms_agreeU xo rest cs kn mdecl p1 nq s0 v γ d :
+  reg_okbU xo rest cs kn mdecl p1 nq s0 -> In d (ce_doms (mkCE kn mdecl p1 nq s0)) ->
   interp (genv_of ((kn, InductiveDecl mdecl) :: rest)) v γ d ≡ interp (block_base (genv_of rest) kn mdecl) v γ d.
 Proof.
   intros hb hin. apply andb_prop in hb as [_ hw].
   exact (reg_doms_agree0 rest kn mdecl _ v γ d (proj1 (forallb_forall _ _) hw _ hin)).
 Qed.
 
-Lemma reg_parts xo rest cs kn mdecl p1 nq s0 : reg_okb xo rest cs kn mdecl p1 nq s0 ->
+Lemma reg_parts xo rest cs kn mdecl p1 nq s0 : reg_okbU xo rest cs kn mdecl p1 nq s0 ->
   famc_okgb kn mdecl p1 nq (regfs xo rest cs kn s0) s0 (regleb xo s0) (regkb xo cs kn mdecl p1 s0).
 Proof. intros hb. apply andb_prop in hb as [hb _]. exact hb. Qed.
 
@@ -573,9 +594,9 @@ Proof.
     (h2 (clos_cs φ s0) (fun w' hw' => clos_cs_sat w' φ s0 (hφ φ eq_refl w' hw'))))).
 Qed.
 
-Definition reg_cont xo G (hGc : gclosed G) rest cs (hcs : cont_env G (genv_of rest) cs) kn mdecl p1 nq s0
+Definition reg_contU xo G (hGc : gclosed G) rest cs (hcs : cont_env G (genv_of rest) cs) kn mdecl p1 nq s0
   (hf : forallb (ce_freshb kn) cs) (hφ : cons_ok xo G) (ho : xo <> None -> orc_ok G rest)
-  (hb : reg_okb xo rest cs kn mdecl p1 nq s0) :
+  (hb : reg_okbU xo rest cs kn mdecl p1 nq s0) :
   cont_ok G (genv_of ((kn, InductiveDecl mdecl) :: rest)) (mkCE kn mdecl p1 nq s0).
 Proof.
   have hfs0 := regfs_sound xo G hGc rest cs hcs kn mdecl s0 hf hφ ho.
@@ -590,16 +611,11 @@ Proof.
         (kp_ok (rk_pack (genv_of rest) kn mdecl _ G hGc hcs s0 φ (hφ φ eq_refl) _ (genv_of_ok rest))) (mkInd kn j) u w Pv idx eq_refl hw).
     + exact (fam_small_envg rest kn mdecl p1 nq _ s0 G hGc hfs0 _ (regleb_sound _ G hφ s0) _ (reg_parts _ _ _ _ _ _ _ _ hb) _ _ _ _
         (fkind_none0 _ _ _ _ _ _) (mkInd kn j) u w Pv idx eq_refl hw).
-  - intros v γ d hin. exact (reg_doms_agree xo rest cs kn mdecl p1 nq s0 v γ d hb hin).
+  - intros v γ d hin. exact (reg_doms_agreeU xo rest cs kn mdecl p1 nq s0 v γ d hb hin).
 Defined.
 
-(** Run 327 (stage C, S1): the flagged registration check, for a non-uniform
-    container (some field domain is a type parameter before the family slot):
-    the views are read at the flag [true]. Not yet used by [reg_okb]. *)
-Definition reg_okbR xo rest cs kn mdecl p1 nq s0 : bool :=
-  if ce_unifb (mkCE kn mdecl p1 nq s0) then false else
-  if famc_okgbR kn mdecl p1 nq (regfs xo rest cs kn s0) s0 (regleb xo s0) (regkb xo cs kn mdecl p1 s0)
-  then forallb (wfm (fun c => negb (kn == c)) p1) (ce_doms (mkCE kn mdecl p1 nq s0)) else false.
+(** Run 327 (stage C, S1): the flagged registration check [reg_okbR]
+    (defined with [reg_okb]) reads the views at the flag [true]. *)
 
 Lemma reg_unifR xo rest cs kn mdecl p1 nq s0 : reg_okbR xo rest cs kn mdecl p1 nq s0 ->
   ce_unifb (mkCE kn mdecl p1 nq s0) = false.
@@ -651,6 +667,19 @@ Proof.
     + exact (fam_smallq_envg rest kn mdecl p1 nq _ s0 G hGc hfs0 _ (regleb_sound _ G hφ s0) _ true hP _ _ _ _
         (fkind_none0 _ _ _ _ _ _) (mkInd kn j) u w Pv idx eq_refl hw).
   - intros v γ d hin. exact (reg_doms_agreeR xo rest cs kn mdecl p1 nq s0 v γ d hb hin).
+Defined.
+
+(** Run 328 (T2): the container of a registered block, uniform or not. *)
+Definition reg_cont xo G (hGc : gclosed G) rest cs (hcs : cont_env G (genv_of rest) cs) kn mdecl p1 nq s0
+  (hf : forallb (ce_freshb kn) cs) (hφ : cons_ok xo G) (ho : xo <> None -> orc_ok G rest)
+  (hb : reg_okb xo rest cs kn mdecl p1 nq s0) :
+  cont_ok G (genv_of ((kn, InductiveDecl mdecl) :: rest)) (mkCE kn mdecl p1 nq s0).
+Proof.
+  move: hb. unfold reg_okb.
+  destruct (famc_okgb kn mdecl p1 nq (regfs xo rest cs kn s0) s0 (regleb xo s0) (regkb xo cs kn mdecl p1 s0)) eqn:e;
+    intros hb.
+  - refine (reg_contU xo G hGc rest cs hcs kn mdecl p1 nq s0 hf hφ ho _). unfold reg_okbU. rw e. exact hb.
+  - exact (reg_contR xo G hGc rest cs hcs kn mdecl p1 nq s0 hf hφ ho hb).
 Defined.
 
 Fixpoint cont_env_app G g (l cs : list centry) : cont_env G g l -> cont_env G g cs -> cont_env G g (l ++ cs) :=
