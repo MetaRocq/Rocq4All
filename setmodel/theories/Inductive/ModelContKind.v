@@ -19,6 +19,11 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelContAuto
 Module ModelContKind (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedAuto.ModelNestedAuto Z C.
 Import L.
+
+(** Run 328: the container lift reads no earlier block or constant; the
+    use-site oracle [q1nb] is then [fsmall2b] without [bndb]/[constb]. *)
+Definition nobf : kername -> option mutual_inductive_body := fun _ => None.
+Definition nocdf : kername -> option constant_body := fun _ => None.
 Set Default Goal Selector "!".
 
 
@@ -145,7 +150,7 @@ Context (ib : nat -> term -> bool) (iF : valuation -> (ZFSet -> ZFSet) -> (nat -
   (ig : valuation -> (nat -> ZFSet) -> nat -> term -> ZFSet -> ZFSet -> ZFSet).
 
 Definition lpred (k : nat) (ic : inductive) (uc : Instance.t) (args : list term) (c : centry) : bool :=
-  if contb_atP kn s0 φ (fun b => ib (k + #|ce_doms c|) b) c ic uc args then
+  if contb_atP kn cs s0 φ nobf nocdf (fun b => ib (k + #|ce_doms c|) b) c ic uc args then
   if forallb (free_t kn mdecl k) (firstn c.(ce_p1) args) then
   if forallb (free_t kn mdecl k) (skipn (S c.(ce_p1)) args) then
   if subst_instance ai uc == uc then
@@ -176,7 +181,7 @@ Definition lkA (w : valuation) (k : nat) (t : term) : ZFSet :=
     match ce_getP (lpred k ic uc args) G g0 cs hcs ic with
     | Some (existT c co) =>
       match strip_lams #|ce_doms c| (nth c.(ce_p1) args (tRel 0)) with
-      | Some (bs, b) => cg_A (co_cc co ic.(inductive_ind) uc w) ⨯ iA w (k + #|ce_doms c|) b
+      | Some (bs, b) => cu_A co ic.(inductive_ind) uc w (cq0 g0 w c args) ⨯ iA w (k + #|ce_doms c|) b
       | None => ∅ end
     | None => ∅ end
   | _ => ∅ end.
@@ -187,7 +192,7 @@ Definition lkB (w : valuation) (γ : nat -> ZFSet) (k : nat) (t : term) : ZFSet 
     match ce_getP (lpred k ic uc args) G g0 cs hcs ic with
     | Some (existT c co) =>
       match strip_lams #|ce_doms c| (nth c.(ce_p1) args (tRel 0)) with
-      | Some (bs, b) => cg_compB (co_cc co ic.(inductive_ind) uc w)
+      | Some (bs, b) => cu_compB co ic.(inductive_ind) uc w (cq0 g0 w c args)
           (map (interp g0 w γ) (firstn c.(ce_p1) args ++ skipn (S c.(ce_p1)) args))
           (fun c' => iB w (pushs (dec #|ce_doms c| c') γ) (k + #|ce_doms c|) b)
           (fun c' => ig w (pushs (dec #|ce_doms c| c') γ) (k + #|ce_doms c|) b)
@@ -201,7 +206,7 @@ Definition lkg (w : valuation) (γ : nat -> ZFSet) (k : nat) (t : term) : ZFSet 
     match ce_getP (lpred k ic uc args) G g0 cs hcs ic with
     | Some (existT c co) =>
       match strip_lams #|ce_doms c| (nth c.(ce_p1) args (tRel 0)) with
-      | Some (bs, b) => cg_compG (co_cc co ic.(inductive_ind) uc w)
+      | Some (bs, b) => cu_compG co ic.(inductive_ind) uc w (cq0 g0 w c args)
           (map (interp g0 w γ) (firstn c.(ce_p1) args ++ skipn (S c.(ce_p1)) args))
           (fun c' => iB w (pushs (dec #|ce_doms c| c') γ) (k + #|ce_doms c|) b)
           (fun c' => ig w (pushs (dec #|ce_doms c| c') γ) (k + #|ce_doms c|) b)
@@ -241,7 +246,7 @@ Lemma kn_ne_neg (k' : kername) : (k' == kn) = false -> negb (kn == k') = true.
 Proof. intros h. destruct (eqb_spec kn k') as [->|]; [now rw eqb_refl in h|reflexivity]. Qed.
 
 Lemma lpred_parts k ic uc args c : lpred k ic uc args c ->
-  contb_atP kn s0 φ (fun b => ib (k + #|ce_doms c|) b) c ic uc args *
+  contb_atP kn cs s0 φ nobf nocdf (fun b => ib (k + #|ce_doms c|) b) c ic uc args *
   forallb (free_t kn mdecl k) (firstn c.(ce_p1) args) * forallb (free_t kn mdecl k) (skipn (S c.(ce_p1)) args) *
   (subst_instance ai uc = uc) *
   (forall bs b, strip_lams #|ce_doms c| (nth c.(ce_p1) args (tRel 0)) = Some (bs, b) -> lams_ft k bs).
@@ -286,23 +291,23 @@ Let idx := map (interp g0 w γ) (l1 ++ l2).
 Let Ds := famDs (co_g co) c.(ce_md) c.(ce_p1) c.(ce_s0) (subst_instance_valuation uc w).
 
 Lemma lk_ib : ib K b = true.
-Proof. destruct (cfb_parts kn s0 φ j0 uc args c bs b _ hst hc) as [? ? ? ? ? hb ?]. exact hb. Qed.
+Proof. destruct (cfb_parts kn cs s0 φ nobf nocdf j0 uc args c bs b _ hst hc) as [? ? ? ? ? hb ?]. exact hb. Qed.
 
 Lemma lk_eq Z : g0.(g_ind) (mkInd c.(ce_kn) j0) uc w
     (mkfamN c.(ce_p1) Ds enc (fun c' => iF w Z (pushs (dec #|ce_doms c| c') γ) K b) idx) ≡
   gb.(g_ind) (mkInd c.(ce_kn) j0) uc w (map (interp gb w γ) l1 ++
     lamsI w γ bs (fun γ1 => iF w Z γ1 K b) :: map (interp gb w γ) l2).
 Proof.
-  destruct (cfb_parts kn s0 φ j0 uc args c bs b _ hst hc) as [hlt hic hl1 hl2 ? hb hd].
+  destruct (cfb_parts kn cs s0 φ nobf nocdf j0 uc args c bs b _ hst hc) as [hlt hic hl1 hl2 ? hb hd].
   apply fequal. unfold mkfamN.
-  have hlen := cfb_len g0 kn G s0 φ w γ j0 uc args c co bs b _ hst hc.
+  have hlen := cfb_len g0 kn cs G s0 φ nobf nocdf w γ j0 uc args c co bs b _ hst hc.
   destruct (firstn_skipn_app (map (interp g0 w γ) l1) (map (interp g0 w γ) l2) c.(ce_p1)) as [h1 h2];
     [rw length_map; exact (eq_sym hlen)|].
   have e : idx = map (interp g0 w γ) l1 ++ map (interp g0 w γ) l2 by (apply map_app).
   apply app_cons_eq.
   - rw e h1. exact (map_noocc w γ l1 hl1).
   - refine (sym (trans (lamsI_lamN w γ bs (Ds idx) _ (domsb_ok kn 0 _ bs _ hd)
-      (cfb_eD g0 kn G s0 φ hg0 w γ j0 uc args c co bs b _ hst hc)) _)).
+      (cfb_eD g0 kn cs G s0 φ nobf nocdf hg0 w γ j0 uc args c co bs b _ hst hc)) _)).
     apply lamN_ext. intros l hl.
     exact (fequal (fun l => iF w Z (pushs l γ) K b) (sym (cfb_hpk g0 G w γ uc args c co l hl))).
   - rw e h2. exact (map_noocc w γ l2 hl2).
@@ -320,38 +325,38 @@ Proof.
     destruct (ce_getP_lookupP _ G g0 cs hcs _ c hl) as [co hco].
     unfold lkF, lkA, lkB, lkg. rw hs hl hco. cbn [inductive_ind]. rw hst.
     have hc := fst (fst (fst (fst (lpred_parts _ _ _ _ _ hp)))).
-    have hlv := cfb_lvl kn G s0 φ hGφ w j0 uc args c bs b _ hw hst hc.
-    have hq := cfb_q kn G hGc s0 φ hGφ w j0 uc args c bs b _ hw hst hc.
+    have hlv := cfb_lvl kn cs G s0 φ nobf nocdf hGφ w j0 uc args c bs b _ hw hst hc.
+    have hq := cfb_q kn cs G hGc s0 φ nobf nocdf hGφ w j0 uc args c bs b _ hw hst hc.
     have hib := lk_ib k j0 uc args c bs b hst hp.
     apply (AccR_cast _ _ _ _ _ _ hlv).
-    refine (AccR_ext_T _ _ _ _ _ _ _ (ccomp_comp (ccomp_at (co_cc co j0 uc w) hq) _
+    refine (AccR_ext_T _ _ _ _ _ _ _ (ccomp_comp (cfb_cc g0 kn cs G hGc hcs s0 φ nobf nocdf hGφ ltac:(intros; discriminate) ltac:(intros; discriminate) ltac:(intros; discriminate) w γ j0 uc args c co bs b _ hw hst hc) _
       (fun Z c' => iF w Z (pushs (dec #|ce_doms c| c') γ) (k + #|ce_doms c|) b) _ _ _
       (fun Z hZ c' => small_cast _ _ _ (eq_sym hlv)
          (ko_small hi w Z _ _ b hw (TSp_cast _ _ _ (eq_sym hlv) hZ) hib))
       (fun c' => AccR_cast _ _ _ _ _ _ (eq_sym hlv) (ko_acc hi w hw _ _ b hib)))).
-    intros Z _. exact (lk_eq w γ k j0 uc args c co bs b hst hp Z).
+    2: exact []. intros Z _. exact (lk_eq w γ k j0 uc args c co bs b hst hp Z).
   - intros w Z γ k t hw hZ hb. destruct (lkb_inv k t hb) as [j0 [uc [args [c [bs [b [hs [hl [hst hp]]]]]]]]].
     destruct (ce_getP_lookupP _ G g0 cs hcs _ c hl) as [co hco].
     unfold lkF. rw hs hl hst.
     have hc := fst (fst (fst (fst (lpred_parts _ _ _ _ _ hp)))).
-    have hlv := cfb_lvl kn G s0 φ hGφ w j0 uc args c bs b _ hw hst hc.
-    have hq := cfb_q kn G hGc s0 φ hGφ w j0 uc args c bs b _ hw hst hc.
+    have hlv := cfb_lvl kn cs G s0 φ nobf nocdf hGφ w j0 uc args c bs b _ hw hst hc.
+    have hq := cfb_q kn cs G hGc s0 φ nobf nocdf hGφ w j0 uc args c bs b _ hw hst hc.
     have hib := lk_ib k j0 uc args c bs b hst hp.
     apply (small_cast _ _ _ hlv).
     refine (transpS (fun A => A ∈ 𝕍 _) (lk_eq w γ k j0 uc args c co bs b hst hp Z) _).
-    exact (cc_small (ccomp_at (co_cc co j0 uc w) hq) _ _
+    exact (cc_small (cfb_cc g0 kn cs G hGc hcs s0 φ nobf nocdf hGφ ltac:(intros; discriminate) ltac:(intros; discriminate) ltac:(intros; discriminate) w γ j0 uc args c co bs b _ hw hst hc) _ []
       (fun c' => small_cast _ _ _ (eq_sym hlv) (ko_small hi w Z _ _ b hw hZ hib))).
   - intros w k t hw hb. destruct (lkb_inv k t hb) as [j0 [uc [args [c [bs [b [hs [hl [hst hp]]]]]]]]].
     destruct (ce_getP_lookupP _ G g0 cs hcs _ c hl) as [co hco].
     unfold lkA. rw hs hco. cbn [inductive_ind]. rw hst.
     have hc := fst (fst (fst (fst (lpred_parts _ _ _ _ _ hp)))).
-    have hlv := cfb_lvl kn G s0 φ hGφ w j0 uc args c bs b _ hw hst hc.
-    have hq := cfb_q kn G hGc s0 φ hGφ w j0 uc args c bs b _ hw hst hc.
+    have hlv := cfb_lvl kn cs G s0 φ nobf nocdf hGφ w j0 uc args c bs b _ hw hst hc.
+    have hq := cfb_q kn cs G hGc s0 φ nobf nocdf hGφ w j0 uc args c bs b _ hw hst hc.
     have hib := lk_ib k j0 uc args c bs b hst hp.
-    apply setProd_typing; [exact (small_cast _ _ _ hlv (cg_hA _ hq))|exact (ko_A hi w _ b hw hib)].
+    apply setProd_typing; [exact (small_cast _ _ _ hlv (cc_hA (cfb_cc g0 kn cs G hGc hcs s0 φ nobf nocdf hGφ ltac:(intros; discriminate) ltac:(intros; discriminate) ltac:(intros; discriminate) w (fun _ => ∅) j0 uc args c co bs b _ hw hst hc)))|exact (ko_A hi w _ b hw hib)].
   - intros R w Pv Z hX k t γ γ' hb hd hP. destruct (lkb_inv k t hb) as [j0 [uc [args [c [bs [b [hs [hl [hst hp]]]]]]]]].
     destruct (lpred_parts _ _ _ _ _ hp) as [[[[hc hf1] hf2] _] hft].
-    destruct (cfb_parts kn s0 φ j0 uc args c bs b _ hst hc) as [hlt hic hl1 hl2 ? hib hdm].
+    destruct (cfb_parts kn cs s0 φ nobf nocdf j0 uc args c bs b _ hst hc) as [hlt hic hl1 hl2 ? hib hdm].
     unfold lkF. rw hs hl hst.
     rw -(interp_strip_up0 (gV gb kn mdecl R) w γ' t). rw hs. cbn [interp].
     destruct (gV_gb_agree gb kn mdecl R) as [_ [hgi _]].
@@ -365,7 +370,7 @@ Proof.
     + exact (map_IR kn mdecl _ _ _ _ k _ γ γ' (IR_gV gb kn mdecl R w) hf2 hd).
   - intros w w' hv Z γ k t hb. destruct (lkb_inv k t hb) as [j0 [uc [args [c [bs [b [hs [hl [hst hp]]]]]]]]].
     destruct (lpred_parts _ _ _ _ _ hp) as [[[[hc hf1] hf2] _] hft].
-    destruct (cfb_parts kn s0 φ j0 uc args c bs b _ hst hc) as [? ? ? ? ? hib ?].
+    destruct (cfb_parts kn cs s0 φ nobf nocdf j0 uc args c bs b _ hst hc) as [? ? ? ? ? hib ?].
     unfold lkF. rw hs hl hst.
     have hgi := gok_ind gb hgb.
     refine (trans (hgi _ uc uc w w' _ (inst_agree_vagree w w' uc hv)) _). apply fequal.
@@ -377,7 +382,7 @@ Proof.
     + exact (map_IR kn mdecl _ _ _ _ k _ γ γ (IR_vagree gb kn mdecl hgb w w' hv) hf2 (fun _ _ => eqS_refl _)).
   - intros w Z γ k t hb. destruct (lkb_inv k t hb) as [j0 [uc [args [c [bs [b [hs [hl [hst hp]]]]]]]]].
     destruct (lpred_parts _ _ _ _ _ hp) as [[[[hc hf1] hf2] hu] hft].
-    destruct (cfb_parts kn s0 φ j0 uc args c bs b _ hst hc) as [? ? ? ? ? hib ?].
+    destruct (cfb_parts kn cs s0 φ nobf nocdf j0 uc args c bs b _ hst hc) as [? ? ? ? ? hib ?].
     unfold lkF. rw hs hl hst.
     have ha := inst_agree_subst_instance ai uc w. rw hu in ha.
     have hgi := gok_ind gb hgb.
