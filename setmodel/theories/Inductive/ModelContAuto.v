@@ -545,12 +545,12 @@ Definition fam_ccompG (g : genv) ind j0 u v
   ccompG (H (subst_instance_valuation u v) /\ lvl (subst_instance_valuation u v) s0 <= lvl (subst_instance_valuation u v) famsL)
     (lvl (subst_instance_valuation u v) s0) (g.(g_ind) ind u v)
     (mkfamN p1 (famDs (subst_instance_valuation u v)) enc) :=
-  ccompG_fam_gen gb kn mdecl p1 nq famm enc cfb CF CA CB Cg famQ1 famQ2 (dec famm) famc_hpc famdP fc_np famc_hpt fc_body fc_Pkn
-    fc_Q1 famc_hQ1l fc_Q2 famc_hQ2l (fun j idecl hj => (fc_bodies j idecl hj).1) (ko_ag hK) hg fc_Pu (ko_v hK) (ko_wa hK)
+  ccompG_fam_gen gb kn mdecl p1 nq famm enc cfb CF CA CB Cg famQ1 famQ2 false [] (dec famm) famc_hpc famdP fc_np famc_hpt fc_body fc_Pkn
+    fc_Q1 famc_hQ1l fc_Q2 famc_hQ2l (fun j idecl hj => body_okF_R _ _ _ _ _ _ _ (fc_bodies j idecl hj).1) (ko_ag hK) hg fc_Pu (ko_v hK) (ko_wa hK)
     H hH (fun w => lvl w s0) famc_hlvl hfsK famc_hPs hCs
     famc_hqs
     (cont_hnpars _ _ fc_pos) (cont_hpar _ _ _ fc_pos) (cont_hmono _ _ _ fc_pos) (cont_hΨ _ _ _ fc_pos)
-    famc_hinv famc_hwa (length_dec famm) famc_hPokF (ko_A hK) hCacc famDs famc_hDs famGidx (fun w => H w /\ lvl w s0 <= lvl w famsL) (fun w h => proj1 h) famc_hG1 famc_hG2 g ind j0 u v heq.
+    famc_hinv famc_hwa (length_dec famm) famc_hPokF (ko_A hK) hCacc (fun _ _ _ h => match h with end) famDs famc_hDs famGidx (fun w => H w /\ lvl w s0 <= lvl w famsL) (fun w h => proj1 h) famc_hG1 famc_hG2 g ind j0 u v (fun _ _ => ttS) heq.
 
 Definition fam_ccomp (g : genv) ind j0 u v
   (heq : forall args, g.(g_ind) ind u v args ≡
@@ -564,12 +564,12 @@ Definition fam_ccomp (g : genv) ind j0 u v
 Lemma fam_small w Pv j idx : H w ->
   fib (bbnd mdecl w) (block_lfp gb kn mdecl w) j (insF p1 Pv idx) ∈ 𝕍 (lvl w s0).
 Proof.
-  exact (fib_lfp_small_famF gb kn mdecl p1 nq famm enc cfb CF CA CB Cg famQ1 famQ2 (dec famm) famc_hpc famdP fc_np famc_hpt fc_body
-    fc_Pkn fc_Q1 famc_hQ1l fc_Q2 famc_hQ2l (fun j idecl hj => (fc_bodies j idecl hj).1) (ko_ag hK) hg fc_Pu (ko_v hK) (ko_wa hK)
+  intros hw. exact (fib_lfp_small_famF gb kn mdecl p1 nq famm enc cfb CF CA CB Cg famQ1 famQ2 false [] (dec famm) famc_hpc famdP fc_np famc_hpt fc_body
+    fc_Pkn fc_Q1 famc_hQ1l fc_Q2 famc_hQ2l (fun j idecl hj => body_okF_R _ _ _ _ _ _ _ (fc_bodies j idecl hj).1) (ko_ag hK) hg fc_Pu (ko_v hK) (ko_wa hK)
     H hH (fun w => lvl w s0) famc_hlvl hfsK famc_hPs hCs
     famc_hqs
     (cont_hnpars _ _ fc_pos) (cont_hpar _ _ _ fc_pos) (cont_hmono _ _ _ fc_pos) (cont_hΨ _ _ _ fc_pos)
-    famc_hinv famc_hwa famc_hPokF (ko_A hK) hCacc w Pv j idx).
+    famc_hinv famc_hwa famc_hPokF (ko_A hK) hCacc (fun _ _ _ h => match h with end) w Pv j idx hw ttS).
 Qed.
 
 (** *** A block without recursive occurrence (run 258, T1)
@@ -626,7 +626,7 @@ Qed.
 Lemma noocc_small w j args x : H w -> blockΨ gb kn mdecl vfam0 w j args x -> x ∈ 𝕍 (lvl w s0).
 Proof.
   intros hw h.
-  destruct (ΘF_shape gb kn mdecl p1 nq enc famQ1 famQ2 famdP fc_np famc_hpt fc_body fc_Pkn fc_Q1 famc_hQ1l
+  destruct (ΘF_shape gb kn mdecl p1 nq enc famQ1 famQ2 [] famdP fc_np famc_hpt fc_body fc_Pkn fc_Q1 famc_hQ1l
     famc_hQ2l vfam0 w j args x h) as [hl hP].
   have hl' := leS_le _ _ hl.
   have e := ins_rm p1 args hl'.
@@ -634,12 +634,12 @@ Proof.
   { rw -(firstn_insF p1 (nth p1 args ∅) (rmF p1 args)); [|now rw e].
     unfold rmF. rw length_app length_firstn. lia. }
   rw -e in h. rw -hf in hP.
-  have hx := ΘF_out gb kn mdecl p1 nq famm enc cfb CF famQ1 famQ2 (dec famm) famc_hpc famdP fc_np famc_hpt fc_body
-    fc_Q1 famc_hQ1l fc_Q2 famc_hQ2l (fun j idecl hj => (fc_bodies j idecl hj).1) (ko_ag hK) vfam0 w j (nth p1 args ∅)
-    (rmF p1 args) x (fun _ => ∅) ltac:(apply le_leS; unfold rmF; rw length_app length_firstn; lia) hP
+  have hx := ΘF_out gb kn mdecl p1 nq famm enc cfb CF famQ1 famQ2 false [] (dec famm) famc_hpc famdP fc_np famc_hpt fc_body
+    fc_Q1 famc_hQ1l fc_Q2 famc_hQ2l (fun j idecl hj => body_okF_R _ _ _ _ _ _ _ (fc_bodies j idecl hj).1) (ko_ag hK) vfam0 w j (nth p1 args ∅)
+    (rmF p1 args) x (fun _ => ∅) ltac:(apply le_leS; unfold rmF; rw length_app length_firstn; lia) hP ttS
     (fun _ _ _ _ y hy => ltac:(apply ZFincomp in hy; destruct hy as [_ []])) h.
   refine (ZFuniv_trans _ _ _ hx _).
-  exact (jΘ_maps _ _ (ΦF_maps gb kn mdecl p1 nq enc cfb CF famQ1 famQ2 famdP fc_np famc_hQ1l famc_hQ2l
+  exact (jΘ_maps _ _ (ΦF_maps gb kn mdecl p1 nq enc cfb CF famQ1 famQ2 false [] famdP fc_np famc_hQ1l famc_hQ2l
     H (fun w => lvl w s0) hfsK famc_hPs hCs
     famc_hqs w hw)
     _ _ (famc_hPokF w _ _ hw hP) (fun _ => empty_in_univ _) _).
@@ -678,7 +678,7 @@ Proof.
       - exact (tsat_agree _ _ _ _ _ _ _ _ (fstS ha) (fun _ => eqS_refl _) h3).
       - split; [|exact h4]. exact (transpS (fun X => x ∈ X) (ind_sem_v_agree _ _ _ _ idecl args ha) h1). }
     apply ZFincomp. split; [|exact (noocc_lfp_in w j args x hΨ0)].
-    exact (ΘF_bnd kn mdecl p1 nq famm cfb (fun j idecl hj => (fc_bodies j idecl hj).1) (fun w => lvl w s0) famc_hlvl
+    exact (ΘF_bnd kn mdecl p1 nq famm cfb false (fun j idecl hj => body_okF_R _ _ _ _ _ _ _ (fc_bodies j idecl hj).1) (fun w => lvl w s0) famc_hlvl
       w j idecl hj x (noocc_small w j args x hw hΨ0)).
   - apply ZFincomp in hx. destruct hx as [_ hl].
     have h := noocc_lfp_out w j args x hl. unfold blockΨ in h.
