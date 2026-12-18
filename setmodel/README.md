@@ -402,8 +402,11 @@ lets the global proofs interpret the constant in its original environment.
   for global environments in the axiom-free, safe-axiom, classical and
   choice variants. The original `CheckerConsistencySpec.v` signatures
   remain valid.
-- `typing_env_consistency` / `typing_env_empty_inductive` (tests-long/TypingEnvModel.v): the
-  same consequences for the quoted typing environment. They reuse the `tyenv_chk` evaluation.
+- [TypingEnvModel.v](tests-long/TypingEnvModel.v) derives
+  `typing_env_consistency` and `typing_env_empty_inductive` from `tyenv_chk`
+  **assuming** well-formedness and axiom freedom. The current quotation
+  fails the structural guard, as [TypingTransparentGuard.v](tests-long/TypingTransparentGuard.v)
+  proves in `original_not_wf`.
 
 **Nested recursion on the direct route (run 292).** Definitions may be typed
 under a second guard above the inductive blocks checked by the direct route.
@@ -468,9 +471,9 @@ and `env_chk` tries this registration only when the existing one fails
 (`valtC`, `reg_allA`/`cs_envA` in theories/Inductive/ModelContRedex.v).
 `env_chk φ tyenv` now returns `(true, true, 29)` (107 s since run 290, was
 1161 s), and `typing_env_model` (tests-long/TypingEnvModel.v, `make
-long-test-envmodel`, about 2 min) proves `env_model` for the quoted typing
-environment; see `design/R289-registration.md` and, for the check time,
-`design/R290-envchk-perf.md`.
+long-test-envmodel`, about 2 min) derives `env_model` under well-formedness
+and axiom-validity assumptions. See `design/R289-registration.md` and
+`design/R290-envchk-perf.md` for the registration and check time.
 
 ## Legacy encoding
 
@@ -573,8 +576,36 @@ From `setmodel/` (the environment needs the `template` plugin on
 - `make long-test-cs` and `make long-test-typing` run the long tests of
   `tests-long/` (not part of the default build; the two together took about 34 minutes in earlier runs).
   Their rule does not track `theories/`: remove `tests-long/*.vo` to rerun
-  them. `make long-test-envmodel` builds the env_model instance of the
-  typing environment (about 2 minutes, run 290).
+  them. `make long-test-envmodel` checks the inductive shapes and the
+  conditional model proof for the original quotation (about 2 minutes).
+- `make long-test-transparent` quotes the same declaration with opaque proofs
+  included. [TypingTransparent.v](tests-long/TypingTransparent.v) compares
+  full kernel names with the original quotation. It recovers 26 bodies and
+  checks that the only remaining bodyless, non-quotient constants in the
+  expanded dependency set are `PrimString.string`, `PrimFloat.float` and
+  `PrimInt63.int`.
+  [TypingTransparentDirect.v](tests-long/TypingTransparentDirect.v)
+  proves `transparent_direct` for the whole environment by computation.
+  Elaborating constant bodies matters here. With only declaration types
+  elaborated, `typing` and `convSpec0` fail the direct check.
+  [TypingTransparentModel.v](tests-long/TypingTransparentModel.v)
+  proves that the three remaining declarations have sorts as types and
+  that the axiom condition survives annotation and elaboration.
+  It derives a model and consistency for well-formed environments that
+  pass the direct check and have only abstract types as axioms, with
+  empty retroknowledge. This gives no semantics for primitive operations.
+  **The current elaboration fails well-formedness.**
+  [TypingTransparentGuard.v](tests-long/TypingTransparentGuard.v) proves
+  `transparent_not_wf` and `original_not_wf` for the expanded and original
+  environments under the structural guard. The outer match of
+  `Pos.compare_cont r x y` scrutinizes `x`,
+  while the declared decreasing argument is `y`. The guard requires
+  that first match to scrutinize `y`. The successful inductive check
+  therefore gives no consistency result for this quotation.
+  In a separate scan of the expanded, elaborated environment, 83
+  constants had a top-level `tFix` body. Of these, 76 passed
+  `FixShape.def_shape_lk` for every member and 63 passed the structural
+  guard. This count excludes fixpoints nested inside other terms.
 - `make check-cs-extracted` runs the extracted test of `tests-extracted/`.
 - `python3 tools/check-build-coverage.py` (from the repository root) lists
   the `.v` files registered in no build file.
