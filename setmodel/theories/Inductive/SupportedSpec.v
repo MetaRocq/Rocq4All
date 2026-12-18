@@ -118,3 +118,13 @@ Definition only_supported (Σ : global_env) : Prop :=
                    | InductiveDecl mdecl => supported_decl d.1 mdecl /\ plain_decl d.1 mdecl
                    | ConstantDecl _ => True end)
     Σ.(declarations).
+
+(** The part of [only_supported] that typing does not give: on a
+    well-formed environment [only_plain] implies [only_supported]
+    ([SupportedTyped.only_supported_of_wf]).  This is the premise of the
+    consistency statements ([ConsistencySpec.v]). *)
+Definition only_plain (Σ : global_env) : Prop :=
+  Forall (fun d => match d.2 with
+                   | InductiveDecl mdecl => plain_decl d.1 mdecl
+                   | ConstantDecl _ => True
+                   end) Σ.(declarations).

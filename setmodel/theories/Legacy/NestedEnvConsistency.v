@@ -301,10 +301,10 @@ Definition checked_empty_inductive_nu {cf : checker_flags} Σ pairs tbl ncs ind 
 (** The plain theorems of [ConsistencySig] as corollaries. *)
 Module Plain : ConsistencySig.
 Definition sprop_consistency Σ na t hretro hwf hni haf ht :=
-  checked_sprop_consistency Σ na t hretro hwf haf (only_supported_mvp_env _ hni) ht.
+  checked_sprop_consistency Σ na t hretro hwf haf (only_supported_mvp_env _ (SupportedTyped.only_supported_of_wf Σ.1 hwf.1 hni)) ht.
 Definition prop_consistency Σ na t hretro hwf hni haf ht :=
-  checked_prop_consistency Σ na t hretro hwf haf (only_supported_mvp_env _ hni) ht.
+  checked_prop_consistency Σ na t hretro hwf haf (only_supported_mvp_env _ (SupportedTyped.only_supported_of_wf Σ.1 hwf.1 hni)) ht.
 Definition empty_inductive {cf : checker_flags} Σ ind u args t mdecl idecl hretro hwf hni haf :=
-  @N.checked_empty_inductive cf Σ ind u args t mdecl idecl hretro hwf haf (only_supported_mvp_env _ hni).
+  @N.checked_empty_inductive cf Σ ind u args t mdecl idecl hretro hwf haf (only_supported_mvp_env _ (SupportedTyped.only_supported_of_wf Σ.1 hwf.1 hni)).
 End Plain.
 End NestedEnvConsistency.

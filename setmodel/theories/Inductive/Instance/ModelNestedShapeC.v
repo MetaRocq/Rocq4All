@@ -299,7 +299,7 @@ Lemma only_supported_nested_env_okcb φ Σ :
 Proof.
   move=> /only_supportedb_spec. unfold only_supportedb.
   induction (declarations Σ) as [|[kn [cb|md]] rest IH]; [reflexivity|exact IH|].
-  cbn [forallb fst snd nested_env_okcb]. move=> /andP [/andP [hs hp] hr].
+  cbn [forallb fst snd nested_env_okcb]. move=> /andP [/andP [_ hp] hr].
   unfold plain_declb in hp. by rw /direct_blockb hp (IH hr).
 Qed.
 
