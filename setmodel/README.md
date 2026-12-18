@@ -380,11 +380,39 @@ this result for the constant example and a recursive call beneath the
 inner match. Each has one pending entry after the first pass and none
 after the second.
 
-General production coverage remains open. The match search follows
-lambdas, applications, scrutinees and branches. Unsupported terms and
-conversions can leave obligations pending. The alignment proof still
-needs helper fixpoints, functional and container paths, and folds with
-typed steps. The public consistency theorems still use the structural guard.
+**The universal guard specification is false.** The
+[annotation counterexample](tests/Inductive/LeanGuardBoundary.v)
+uses a well-formed environment with one two-constructor type `U`. The
+erased function matches its input and returns a constant. In one PCUIC
+annotation a branch contains the type `(fun _ : U => U) (f x)`, where
+`x` is the original input. The type reduces to `U`, so both the definition
+type and body check in the ordinary recursive context. Translation drops
+the application and lambda codomain annotations. The executable Lean guard
+therefore sees exactly the same block as when the annotation is simply `U`.
+
+The structural obligation generator sees the call on `x` and produces
+`annotation_mismatch`. No typing derivation can discharge this obligation.
+`Replay.typed_boundary` proves all the other premises, including the
+guard decision and the fixpoint shape. `Replay.requirements_false` refutes
+the remaining universal premise of `lean_guard_spec_iff`. The obstruction
+also applies to the ordinary PCUIC structural guard.
+`erased_obstruction` proves that any check on the erased syntax satisfying
+this specification must reject even the constant implementation.
+
+[ReplayWitness](theories/Guard/ReplayWitness.v) proves a different
+sufficient condition for the recursive inference step. `witness_spec`
+requires one fully typed representative for the whole block with exactly
+the same erased definitions. `direct_recursive_correct_witness` uses that
+representative to establish the checker's original inference result,
+including the selected member's erased type. `Replay.repaired` supplies
+the representative for the counterexample. Thus the counterexample
+refutes the old proof obligation without refuting the inference result.
+
+General production soundness remains open. The new proof does not establish
+`witness_spec` for all Lean inputs or replace the production kernel
+certificate. Remaining cases include helper fixpoints, functional and
+container paths, and folds with typed steps. The public consistency
+theorems still use the structural guard.
 
 The [regressions](tests/Inductive/ModelNestedGuardTests.v) cover nested lists,
 unit thunks and the unique solution for leftmost depth. A callback test
