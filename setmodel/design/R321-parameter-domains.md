@@ -383,3 +383,50 @@ Timings (run 327, OCAMLRUNPARAM=o=120, shadow copy, 3 interleaved runs, seconds,
 ModelContAuto 6.00/5.60/6.06 vs 6.54/5.93/6.68; ModelNestedAuto 6.61/6.58/6.65 vs 6.74/6.75/6.76;
 ModelContKind 5.33/5.35/5.36 vs 5.38/5.90/5.74; ModelContRedex 5.80/5.88/5.83 vs 5.61/6.00/5.97;
 ModelPairField 6.60/7.22/6.70 vs 6.66/7.30/6.72. long-test-envmodel: 138 s, 132 s (rc 0 both).
+
+## Outcome (run 328): stage C S4 done (T1–T3); witnesses flipped
+
+- **T1** `9451f85d7` (ModelNestedAuto.v, ModelContKind.v, ModelPairField.v, ModelTupleField.v,
+  tests/Inductive/ModelContCompTests.v).  `q1nb t := if wfm (fun _ => true) 0 t then fsmall2b t
+  else false` (Block section, depends on `cs bf cdf`); `q1nb_closed`, `q1nb_small` (`q1nb_any`
+  removed); `cfb_q1_small` by `fsmall2b_sound .. (fun _ => ∅) .. (fun _ => empty_in_univ _)`.
+  `bf cdf` are threaded to `contb_atP`/`contPb`/`blkb`/`cont_dataP`/`cont_caseP` and the `cfb_*`
+  lemmas (`hbf hbsm hcf` where `fsmall2b_sound` is needed).  ModelContKind passes `nobf nocdf`
+  (constant `None`, hypotheses by `discriminate`); ModelPairField/ModelTupleField pass their real
+  `bf cdf hbf hbsm hcf`.  Test values unchanged.
+- **T2** `dd598536d` (ModelContRedex.v, Instance/ModelNestedShapeC.v).  Old `reg_okb` renamed
+  `reg_okbU`; `reg_okb := if famc_okgb .. then (doms check) else reg_okbR ..`; `reg_okb_wfm`
+  (doms closedness, used at ModelNestedShapeC.v:404); `reg_doms_agreeU`, `reg_contU` (old proofs on
+  `reg_okbU`); `reg_cont` dispatches on `famc_okgb` to `reg_contU` / `reg_contR`.  Public statement of
+  `reg_cont` unchanged.  No test value changed (the witnesses still failed: see T3).
+- **T3** `81b97e892` (ModelNestedAuto.v, tests/Legacy/GateGapWitnesses.v).  Diagnosis: `pb1` was
+  never registered because `ce_unifb` read the fields with the unflagged views `pviewF`/`qviewF`,
+  which reject a field whose domain is a parameter, so `unif_fieldb` returned `true` vacuously and
+  `reg_okbR` (requires `ce_unifb = false`) refused.  Fix: `unif_fieldb` reads through
+  `pviewR .. true` / `qviewR .. true`.  No proof unfolds `ce_unifb`/`unif_fieldb` (all proofs branch
+  on its value), so this is a pure gate-precision change with no soundness obligation.
+  Facts: `pb1tree_Σ_direct_gate`, `pb2tree_Σ_direct_gate`, `wbtree_Σ_direct_gate` are now `= true`,
+  with `_axiom_free`/`_model` lemmas (pattern of `pctree_Σ_model`); old-gate facts kept.
+  `pb1tree_Σ_reg_okb` is now `= true`; `pb1tree_Σ_not_reg` and `pb1tree_Σ_rejected_via_reg`
+  (now false) are replaced by `pb1tree_Σ_reg : G.nested_reg_ok ..` and
+  `pb1tree_Σ_direct_via_reg : G.D.direct_okb pb1tree_Σ = true` (via `G.mvp_env_okb_direct_okb`).
+  `wbtree_Σ` flips as well.  Print Assumptions: `design/r328/PA.v.txt` (r320 list plus the new
+  facts), output `design/r328/PA.out.txt`: no new axiom names (sorted line set identical to r320).
+
+Class supported (now reachable from the gate): a container block accepted either by `famc_okgb`
+(uniform reading, as before) or, failing that, by the flagged registration `famc_okgbR` (product
+domains of family-slot fields may be type parameters placed before the family slot, read through
+`pviewR true`/`qviewR true`), non-uniform (`ce_unifb = false`, computed with the flagged views),
+used at an instance whose first `p1` arguments are closed (`wfm 0`) and accepted by `fsmall2b`
+(`q1nb`).
+
+Timings (run 328, OCAMLRUNPARAM=o=120, shadow copy, 3 interleaved runs, seconds, base e367baf92 vs
+after 81b97e892): ModelNestedAuto 8.7/7.8/7.8 vs 8.2/7.8/7.0; ModelContRedex 5.7/6.5/6.5 vs
+6.5/6.6/6.4; ModelContKind 6.3/6.4/6.1 vs 6.4/6.3/6.2; ModelPairField 7.9/7.8/8.0 vs 7.9/7.9/6.8;
+ModelTupleField 6.8/8.1/6.8 vs 7.5/6.8/6.8; ModelNestedShapeC 8.4/8.3/7.2 vs 7.1/7.2/7.2.
+long-test-envmodel (OCAMLRUNPARAM=o=120, wall time including make): 141 s, 142 s (rc 0 both), at the
+upper end of the 131–141 s reference band (ceiling about 142 s).
+
+Remaining: nothing of S4.  Possible follow-ups: a richer use-site oracle than `fsmall2b`
+(e.g. parameters themselves at non-closed instances), and measuring whether the long-test
+drift (141/142 s vs 138/132 s in run 327) is noise.
