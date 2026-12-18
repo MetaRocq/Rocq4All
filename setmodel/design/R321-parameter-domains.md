@@ -299,3 +299,33 @@ No theory or test file changed; witnesses still `direct = false`.  Findings, to 
    `if (if ce_unifb c then true else q1okb l1) then cuseb .. else false`, `q1okb` = every `l1` term
    closed (`wfm 0`) and small by the section's sound oracle; `firstn p1 idx = q0c` via `interp_closed`
    (check whether it is Leibniz or `≡`; if `≡`, compute `idx` with the closed reading for the prefix).
+
+## Outcome (run 326): stage C preparations P1–P3 done
+
+Behaviour-preserving; no gate accepts anything new, witnesses still `direct = false`.
+
+- **P1** (point 1), `00c928be8`: `gclosedA mdecl H` (ModelContainerFam.v, before `ContInvF`) =
+  closure under `vagree` and under `subst_instance_valuation (abstract_ind_instance mdecl)`;
+  `gclosedA_of : gclosed H -> gclosedA mdecl H`.  `ContInvF`/`GenF` take `hH : gclosedA mdecl H`;
+  callers (ModelContAuto `fam_ccompG`/`fam_small`, tests ModelFamTests `al_cc`/`al_small_any`)
+  pass `gclosedA_of`.
+- **P2** (point 2), `e48d98fd0`: `GenF`'s `hfs` takes `pviewR rq`/`qviewR rq = None`; its two
+  uses pass the hypotheses directly; callers at `rq := false` unchanged (delta).
+- **P3** (point 4), `703c13c3f`, ModelContAuto.v (section `Hok`, after `fam_small`):
+  `famc_guard_small` (a set all of whose elements force `P` is small if it is under `P`),
+  `famc_tsat_app_l`, `famc_fib_prefix_small` (element of an lfp fibre ⇒ `npars ≤ #|args|` and
+  `firstn p1 args` small, via `block_lfp_unfold_any` + `tagree_noocc`/`cont_hp` + `famqb_sound`),
+  `famc_small_prefix w Pv j idx : H w -> ((∀ i, nth i (firstn p1 idx) ∅ ∈ 𝕍) -> fib .. ∈ 𝕍) -> fib .. ∈ 𝕍`,
+  and `famc_gclosedA_q0 q0` (guard `H w ∧ Box (∀ x, In x q0 -> x ∈ 𝕍 (lvl w s0))` is `gclosedA`).
+
+Next run (points 3, 5, and the use of P3): flagged gate (`famc_okgb0R`/`pdomsbR` with
+`body_okR true`, `skipKR`, `pdomR true`, `ce_unifb c = false`); `co_ccq` via `ccompG_fam_genq`
+with `rq := true`, `H := fun w => H w ∧ Box (..q0 small..)` (`famc_gclosedA_q0`); `co_small` by
+`famc_small_prefix` whose premise is `fib_lfp_small_famF` at `rq := true`, `q0 := firstn p1 idx`
+(`QfF` at `firstn p1 idx` is `≡`-reflexive, `hq0s` from the `Box` guard); then point 5 accessors.
+
+Verification: `make -j8` rc 0 and `make -j8 tests` rc 0 at each commit; no Admitted/admit.
+Timings (`OCAMLRUNPARAM=o=120`, base `447815273` vs after, interleaved, 3 runs, s):
+ModelContainerFam.v 8.23/8.89/9.16 vs 8.95/9.15/9.08; ModelContAuto.v 6.08/6.04/6.04 vs
+6.17/6.17/6.29 (+0.1 s, the five new lemmas).  `long-test-envmodel` rc 0, 131.4 s.
+Print Assumptions skipped in this run (per brief).
