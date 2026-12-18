@@ -193,7 +193,7 @@ Definition cq0 (g : genv) (w : valuation) (c : centry) (args : list term) : list
 
 Definition cqok (c : centry) (w : valuation) (q0 idx : list ZFSet) : Prop :=
   if ce_unifb c then True else
-    #|q0| = c.(ce_p1) /\ (forall i, Box (nth i q0 ∅ ∈ 𝕍 (lvl w c.(ce_s0)))) /\ firstn c.(ce_p1) idx = q0.
+    #|q0| = c.(ce_p1) /\ (forall i, Box (nth i q0 ∅ ∈ 𝕍 (lvl w c.(ce_s0)))) /\ Box (firstn c.(ce_p1) idx ≡ q0).
 
 Section ContUse.
 Context {G : valuation -> Prop} {g : genv} {c : centry} (co : cont_ok G g c).
@@ -222,11 +222,11 @@ Proof.
   - exact (cg_hA cc (conj (proj1 hG) (conj (proj2 hG) eq_refl))).
   - exact (cg_hA (co_ccq co j u v q0) (conj (proj1 hG) (conj (proj2 hG) (conj (proj1 hq) (proj1 (proj2 hq)))))).
   - intros _. exact (cg_acc cc (conj (proj1 hG) (conj (proj2 hG) eq_refl)) idx).
-  - intros _. destruct hq as [hl [hs hf]]. subst q0.
+  - intros _. destruct hq as [hl [hs [hf]]]. revert hl hs. destruct hf. intros hl hs.
     have h := cg_acc (co_ccq co j u v (firstn c.(ce_p1) idx)) (conj (proj1 hG) (conj (proj2 hG) (conj hl hs))) (skipn c.(ce_p1) idx).
     rw firstn_skipn in h. exact h.
   - intros F _. exact (cg_small cc (conj (proj1 hG) (conj (proj2 hG) eq_refl)) F idx).
-  - intros F _ hF. destruct hq as [hl [hs hf]]. subst q0.
+  - intros F _ hF. destruct hq as [hl [hs [hf]]]. revert hl hs. destruct hf. intros hl hs.
     have h := cg_small (co_ccq co j u v (firstn c.(ce_p1) idx)) (conj (proj1 hG) (conj (proj2 hG) (conj hl hs))) F (skipn c.(ce_p1) idx) hF.
     rw firstn_skipn in h. exact h.
 Defined.
@@ -588,6 +588,26 @@ Fixpoint domsb (k : nat) (sb : list term) (bs : list lbind) (ds : list term) : b
   | _, _ => false
   end.
 
+(** Run 327 (stage C, S3): the parameter prefix of a non-uniform container
+    must be closed and small.  [q1nb] is the per-argument oracle; it is
+    [false] for now (no non-uniform container is registered yet), and the
+    use-site proofs ([cfb_qq]) only rely on [q1nb_closed] and [q1nb_any]. *)
+Definition q1nb (t : term) : bool := false.
+Lemma q1nb_closed t : q1nb t -> wfm (fun _ => true) 0 t.
+Proof. discriminate. Qed.
+Lemma q1nb_any (P : term -> SProp) t : q1nb t -> P t.
+Proof. discriminate. Qed.
+Definition q1okb (l : list term) : bool := forallb q1nb l.
+
+Lemma q1okb_closed g v γ γ' l : q1okb l -> map (interp g v γ) l ≡ map (interp g v γ') l.
+Proof.
+  unfold q1okb. induction l as [|t l IH]; cbn [map forallb]; [intros _; reflexivity|].
+  intros h. destruct (andb_prop _ _ h) as [h1 h2]. have hc := q1nb_closed t h1.
+  exact (trans (fequal (fun x => x :: map (interp g v γ) l)
+    (interp_closed g v 0 t γ γ' (fun _ => true) hc (fun n hn => match Nat.nlt_0_r n hn with end)))
+    (fequal (cons (interp g v γ' t)) (IH h2))).
+Qed.
+
 (** The container class, read from its entry [c], with the check [inner]
     on the family's body (run 258: [selfb] for a direct use, [contb] for a
     composition of two containers).  Run 264: the level check [cuseb], which
@@ -602,7 +622,7 @@ Definition contb_atP (inner : term -> bool) (c : centry) (ic : inductive) (uc : 
     | Some (bs, b) =>
       if inner b then
       if domsb 0 (List.rev (firstn p1 args)) bs (ce_doms c) then
-      if ce_unifb c then cuseb φ c uc s0 else false else false else false
+      if (if ce_unifb c then true else q1okb (firstn p1 args)) then cuseb φ c uc s0 else false else false else false
     | None => false
     end
   else false else false else false else false.
@@ -1231,10 +1251,16 @@ Proof.
   destruct cfb_parts as [? ? ? ? h5 ? ?]. exact (cuseb_lvl _ _ _ _ w h5 (hGφ w hw)).
 Qed.
 
-Lemma cfb_unif : ce_unifb c = true.
+Lemma cfb_q1 : ce_unifb c = false -> q1okb l1.
 Proof.
-  move: hc. unfold contb_atP. rw hst. cbn zeta.
-  move=> /andP[_ /andP[_ /andP[_ /andP[_ /andP[_ /andP[_ /andP[e _]]]]]]]. exact e.
+  intros e. move: hc. unfold contb_atP. rw hst. cbn zeta.
+  move=> /andP[_ /andP[_ /andP[_ /andP[_ /andP[_ /andP[_ /andP[h _]]]]]]]. move: h. rw e. exact id.
+Qed.
+
+Lemma cfb_q1_small : q1okb l1 -> forall x, In x (map (interp g0 w (fun _ => ∅)) l1) -> x ∈ 𝕍 (lvl w s0).
+Proof.
+  unfold q1okb. intros h x hx. apply in_map_iff in hx. destruct hx as [t [<- ht]].
+  exact (q1nb_any (fun t => interp g0 w (fun _ => ∅) t ∈ 𝕍 (lvl w s0)) t (proj1 (forallb_forall _ _) h t ht)).
 Qed.
 
 Lemma cfb_q : G (subst_instance_valuation uc w) /\ cleaf c (subst_instance_valuation uc w).
@@ -1244,7 +1270,19 @@ Proof.
 Qed.
 
 Lemma cfb_qq : cqok c (subst_instance_valuation uc w) (cq0 g0 w c args) idx.
-Proof. unfold cqok. rw cfb_unif. exact I. Qed.
+Proof.
+  unfold cqok. destruct (ce_unifb c) eqn:e; [exact I|].
+  have hq := cfb_q1 e.
+  split; [unfold cq0; rw length_map; exact cfb_len|split].
+  - intros i. constructor. rw -cfb_lvl.
+    destruct (Nat.lt_ge_cases i #|cq0 g0 w c args|) as [hi|hi].
+    + exact (cfb_q1_small hq _ (nth_In _ _ hi)).
+    + rw (nth_overflow _ _ hi). exact (empty_in_univ _).
+  - constructor. unfold idx, cq0.
+    destruct (firstn_skipn_app (map (interp g0 w γ) l1) (map (interp g0 w γ) l2) p1) as [h1 _];
+      [rw length_map; exact (eq_sym cfb_len)|].
+    rw map_app h1. exact (q1okb_closed _ _ _ _ _ hq).
+Qed.
 
 Lemma cfb_hE i : i < #|List.rev l1| ->
   interp g0 w γ (nth i (List.rev l1) (tRel 0)) ≡ pushl (padF p1 (firstn p1 idx)) junk i.
