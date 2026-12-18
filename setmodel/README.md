@@ -233,10 +233,28 @@ annotated PCUIC bodies. For direct constructor fields it obtains the
 induction hypotheses from ordinary mutual induction. It checks signatures,
 dependent call arguments, result indices and strict descent. It generates
 typing obligations for leaves, non-variable arguments and ambient methods
-applied to recursive results. The existing `type_Fix` rule requires the
-closed terms and their product types to be typed. The
-[tests](tests/Inductive/ModelLeanGuardTests.v) derive both judgments for
-the two base cases of the predecessor-of-predecessor example.
+applied to recursive results. For a lambda-headed recursor rule applied
+to local assumptions, `beta_step_sound` checks the original annotated
+domain and the relevance of the lambda and application. The semantic
+proof uses substitution and application of a set-theoretic function at
+an argument in its domain. It restores the original body for every
+recursive oracle, including any remaining applications.
+
+[ReplayObligations](theories/Guard/ReplayObligations.v) checks the two
+judgments required by `type_Fix` for each generated obligation. It checks
+the closed term against its product and the product against its sort.
+The checker handles variables, sorts, products, lambdas, applications,
+constants and saturated inductive and constructor nodes. It substitutes
+actuals into dependent telescopes and uses the verified universe-instance
+test. It requires exact annotated types. Unsupported syntax, conversion
+and exhaustion of the traversal bound can all prevent certification.
+
+The [tests](tests/Inductive/ModelLeanGuardTests.v) include
+`applied_rule_typed`, a complete PCUIC typing derivation for a nested
+match with an unreduced rule application. `pending_rule` checks the same
+block with a pending inductive signature. The negative tests distinguish
+a wrong lambda domain hidden by the rule view from a wrong ambient method
+type that passes descent but fails obligation checking.
 
 [LeanReplayDirect](theories/Inductive/Instance/LeanReplayDirect.v)
 proves semantic typing, consistency for propositional sorts and exclusion
@@ -245,14 +263,25 @@ of definitions above an axiom-free, structurally well-formed base accepted
 by the direct model, with empty retroknowledge. The full environment must
 be well formed under replay. The proofs work for arbitrary source hints.
 For completed declarations, `from_erasure` reconstructs the source from
-PCUIC using a supplied traversal bound.
+PCUIC. `from_stages` can also use a stage with pending arities.
+On the nested route with completed declarations and recovered block
+metadata, `erased_replay_iff` characterizes replay acceptance as the Lean
+decision together with `erased_alignment`. The theorem `erased_replay_fix`
+combines those checks with the obligation decision and ordinary fixpoint
+premises to derive typing.
 
-This is a restricted PCUIC guard. Production uses `lean_template_guard`
-without the extra replay checks. The converse of
-`erased_replay_accepts_source` and general typing of the emitted obligations
-are open. Further work includes applied recursor rules, helpers, functional
-and container paths, and folds with typed steps. The public consistency
-theorems still use the structural guard.
+Production uses `lean_template_guard` without these additional checks.
+For an individual block, `staged_replay_sound` takes production acceptance,
+a well-formed local context and successful `supplemental` checks to derive
+the PCUIC guard, fixpoint shape and typed obligations. The theorem
+`lean_guard_spec` gives the checker's `direct_recursive_guard_spec`
+**under the coverage hypothesis** `covers_stage`. This requires every
+accepted block with typed definitions at that stage to pass the extra
+checks for the chosen replay depth and some obligation-checking fuel.
+Coverage is unproved. A fixed depth can miss deeper terms, and the
+current fragment still lacks general helpers, functional and container
+paths, and folds with typed steps. The public consistency theorems
+still use the structural guard.
 
 The [regressions](tests/Inductive/ModelNestedGuardTests.v) cover nested lists,
 unit thunks and the unique solution for leftmost depth. A callback test

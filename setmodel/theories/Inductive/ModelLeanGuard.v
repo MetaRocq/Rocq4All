@@ -2,15 +2,15 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICGuard PCUICGuardSpecification PCUICAstUtils PCUICTyping PCUICLiftSubst PCUICSigmaCalculus PCUICInduction PCUICFixObligation PCUICUnivSubst PCUICContextSubst.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICGuard PCUICGuardSpecification PCUICCumulativitySpec PCUICAstUtils PCUICTyping PCUICLiftSubst PCUICSigmaCalculus PCUICInduction PCUICFixObligation PCUICUnivSubst PCUICContextSubst.
 From MetaRocq.PCUIC Require Import PCUICReflect.
 From MetaRocq.Template Require Ast.
-From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification TemplateConversionFoundations.
+From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification TemplateConversionFoundations TemplateDirectCheckEliminations.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard TemplateNestedStructuralGuard TemplateLeanGuard TemplateDirectListGuard PCUICStructuralGuard PCUICFixShape.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelGlobal ModelNestedGlobal ModelNestedAlignment.
-From MetaRocq.SetModel Require Import ModelDependentAlignment.
+From MetaRocq.SetModel Require Import ModelDependentAlignment ReplayObligations.
 
 Module ModelLeanGuardF (Import Z : IZFU) (Import C : ChoiceOp Z) (Import M : GlobalT Z C).
 Include ModelDependentAlignmentF Z C M.
@@ -401,13 +401,54 @@ Proof.
   exact (ih _ _ _ _ _ _ _ ok sub).
 Qed.
 
+(** Replay one head beta step on the annotated term. The viewed Template
+    branch is already instantiated. Check the original lambda domain,
+    argument and both result relevances before going under the remaining
+    applications. No new typing entry is needed for a local assumption. *)
+Definition beta_step h Δ t :=
+  match decompose_app t with
+  | (tLambda _ _ sB D _ b, a :: rest) =>
+    let U := drop_rec h D in
+    let x := a.(aa_arg) in
+    if negb (Sort.is_propositional sB) && negb (Sort.is_propositional a.(aa_scod)) &&
+       (lift #|mf| h U == D) && (x == lift #|mf| h x) && variableb Δ x U
+    then Some (mkApps (b {0 := x}) rest) else None
+  | _ => None end.
+
+Lemma beta_step_sound g v l ctx Δ src t t' T :
+  beta_step #|ctx| Δ t = Some t' ->
+  validates g v l ctx Δ src t' T -> validates g v l ctx Δ src t T.
+Proof.
+  unfold beta_step. destruct (decompose_app t) as [f args] eqn:head.
+  rw (decompose_app_inv head).
+  destruct f; try discriminate. destruct args as [|a rest]; [discriminate|].
+  match goal with |- (if ?cond then _ else _) = _ -> _ =>
+    destruct cond eqn:ok; [|discriminate] end.
+  intros eq sub. injection eq as <-.
+  apply andb_true_iff in ok as [ok var].
+  apply andb_true_iff in ok as [ok fixed].
+  apply andb_true_iff in ok as [ok dom].
+  apply andb_true_iff in ok as [lr ar].
+  apply eqb_eq in fixed, dom.
+  match type of dom with lift _ _ ?A = _ => set (U := A) in * end.
+  rw -dom.
+  eapply check_beta; [now apply negb_true_iff|now apply negb_true_iff|exact fixed| |exact sub].
+  apply argumentb_sound. unfold argumentb. now rw var.
+Qed.
+
 Definition basic_step (next : visitor) : visitor :=
-  fun r ctx Δ src t A => atom r ctx Δ src t A || visit_method next r ctx Δ src t A.
+  fun r ctx Δ src t A =>
+    match beta_step #|ctx| Δ t with
+    | Some t' => next r ctx Δ src t' A
+    | None => atom r ctx Δ src t A || visit_method next r ctx Δ src t A end.
 
 Lemma basic_step_sound g v next :
   visitor_sound g v next -> visitor_sound g v (basic_step next).
 Proof.
-  intros ih r l ctx Δ src t A ok h. apply orb_true_iff in h as [a|meth].
+  intros ih r l ctx Δ src t A ok. unfold basic_step.
+  destruct (beta_step _ _ _) as [t'|] eqn:step.
+  { intro h. eapply beta_step_sound; [exact step|exact (ih _ _ _ _ _ _ _ ok h)]. }
+  intro h. apply orb_true_iff in h as [a|meth].
   - exact (atom_sound _ _ _ _ _ _ _ _ _ ok a).
   - exact (visit_method_sound _ _ _ ih _ _ _ _ _ _ _ ok meth).
 Qed.
@@ -609,7 +650,9 @@ Fixpoint replay_branch_obs (mf : mfixpoint) (md : mutual_inductive_body)
         (List.combine id.(ind_ctors) bs))
     | None => [] end
   | S n,tApp na sA sB U B f a =>
-    match fst (decompose_app t) with
+    match beta_step mf #|Δ| Δ t with
+    | Some t' => replay_branch_obs mf md n Δ t' A s
+    | None => match fst (decompose_app t) with
     | tRel j =>
       if (#|Δ| + #|mf| <=? j) then
         let V := drop_rec mf #|Δ| U in
@@ -617,7 +660,7 @@ Fixpoint replay_branch_obs (mf : mfixpoint) (md : mutual_inductive_body)
         mk_fix_obligation (vass na sA V :: Δ) b (lift0 1 A) s ::
           replay_branch_obs mf md n Δ a V sA
       else replay_leaf_obs mf Δ t A s
-    | _ => replay_leaf_obs mf Δ t A s end
+    | _ => replay_leaf_obs mf Δ t A s end end
   | _,_ => replay_leaf_obs mf Δ t A s end.
 
 Definition member_obs mf md fuel (d : def sort term) :=
@@ -642,15 +685,18 @@ Definition replay_obligations (find : hints) Σ mf :=
   | Some h, Some (_,md,_) => emitted mf md h.(hint_depth)
   | _,_ => FixShape.fix_obligation_list Σ.1 mf end.
 
-Definition replay_check {gc : GuardChecker} (Σ : global_env_ext) Γ mf h kn md u :=
+Definition alignmentb {gc : GuardChecker} (Σ : global_env_ext) mf h kn md u :=
   let ds := h.(hint_decls) in
   let defs := LeanGuard.block h.(hint_defs) in
-  @template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
-    ds false (trans_local Γ) h.(hint_defs) &&
   negb (template_structural_fix_guard ds defs) &&
   (0 <? #|md.(ind_bodies)|) && (#|u| == #|abstract_instance md.(ind_universes)|) &&
   blockb Σ mf ds defs kn md u (nargs mf) (replay_member mf) (replay_indices mf)
     (FixShape.relprods (nargs mf 0) (fdty mf 0)) h.(hint_depth).
+
+Definition replay_check {gc : GuardChecker} (Σ : global_env_ext) Γ mf h kn md u :=
+  @template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    h.(hint_decls) false (trans_local Γ) h.(hint_defs) &&
+  alignmentb Σ mf h kn md u.
 
 (** [blockb] reads only the obligation projection. *)
 Definition with_obs (obs : global_env_ext -> mfixpoint -> list fix_obligation) : GuardChecker :=
@@ -682,14 +728,115 @@ Qed.
 Definition erased_hint ds fuel mf : source_hint :=
   {| hint_decls := ds; hint_defs := map template_erased_definition mf; hint_depth := fuel |}.
 
-Definition from_erasure (fuel : nat) : hints := fun Σ mf =>
-  match trans_global_decls Σ.1.(declarations) with
-  | Some raw =>
-    let ds := stage_completed raw in
-    let h := erased_hint ds fuel mf in
-    if template_structural_fix_guard ds (LeanGuard.block h.(hint_defs))
-    then None else Some h
-  | None => None end.
+(** The checker can be inside an inductive declaration with pending
+    arities. Use its actual stage in that case. No agreement between a
+    pending declaration and a completed translation is assumed. *)
+Definition select_hint depth ds mf :=
+  let h := erased_hint ds depth mf in
+  if template_structural_fix_guard ds (LeanGuard.block h.(hint_defs))
+  then None else Some h.
+
+Definition from_stages (depth : nat)
+    (stage : global_env_ext -> option template_staged_declarations) : hints :=
+  fun Σ mf => match stage Σ with
+              | Some ds => select_hint depth ds mf
+              | None => None end.
+
+Definition completed_stage (Σ : global_env_ext) :=
+  option_map stage_completed (trans_global_decls Σ.1.(declarations)).
+
+Definition from_erasure (depth : nat) := from_stages depth completed_stage.
+
+Section StagedReplay.
+Context {cf : checker_flags} (depth : nat)
+  (stage : global_env_ext -> option template_staged_declarations).
+Let find := from_stages depth stage.
+Local Instance staged_guard : GuardChecker := replay_guard find.
+
+(** Check the PCUIC evidence missing from the source decision. On the
+    ordinary route the annotations must still pass the structural test.
+    The nested route uses the original PCUIC terms in [alignmentb]. *)
+Definition supplemental (Σ : global_env_ext) Γ mf fuel :=
+  let obs := replay_obligations find Σ mf in
+  let aligned :=
+    match find Σ mf, replay_data Σ mf with
+    | Some h, Some (kn,md,u) =>
+      @alignmentb (with_obs (replay_obligations find)) Σ mf h kn md u
+    | _,_ => GuardDef.structural_guard Fix Σ.1 mf end in
+  aligned && wf_fixpoint Σ.1 mf && ReplayObligations.obligations Σ fuel Γ obs.
+
+Lemma staged_replay_sound (Σ : global_env_ext) ds Γ mf fuel :
+  stage Σ = Some ds ->
+  @template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    ds false (trans_local Γ) (map template_erased_definition mf) = true ->
+  supplemental Σ Γ mf fuel = true ->
+  wf_local Σ Γ ->
+  fix_guard Σ Γ mf /\ wf_fixpoint Σ mf /\
+    ∥ All (on_obligation (typing Σ) Γ) (guard_obligations Σ mf) ∥.
+Proof.
+  intros at_stage accepted checks wfΓ.
+  unfold supplemental in checks. apply andb_true_iff in checks as [h obs].
+  apply andb_true_iff in h as [aligned shape].
+  split.
+  - change (replay_guardb find Σ Γ mf = true). unfold replay_guardb.
+    destruct (find Σ mf) as [h|] eqn:chosen; [|exact aligned].
+    destruct (replay_data Σ mf) as [[[kn md] u]|]; [|exact aligned].
+    unfold find, from_stages in chosen. rw at_stage in chosen.
+    unfold select_hint in chosen. cbn zeta in chosen.
+    destruct (template_structural_fix_guard _ _) in chosen; [discriminate|].
+    injection chosen as <-. unfold replay_check. apply andb_true_iff. exact (conj accepted aligned).
+  - split; [exact shape|]. constructor.
+    exact (ReplayObligations.obligations_sound Σ fuel Γ _ wfΓ obs).
+Qed.
+
+(** The outstanding implication for the production checker is quantified
+    over typed blocks at this stage. Neither a semantic certificate nor
+    typing derivations for the generated obligations occur in it. *)
+Definition covers_stage (Σ : global_env_ext) ds :=
+  forall Γ mf, wf_local Σ Γ ->
+    All (on_def_type (lift_typing1 (typing Σ)) Γ) mf ->
+    All (on_def_body (lift_typing1 (typing Σ)) (fix_context mf) Γ) mf ->
+    @template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+      ds false (trans_local Γ) (map template_erased_definition mf) = true ->
+    exists fuel, supplemental Σ Γ mf fuel = true.
+
+Theorem lean_guard_spec (Σ : global_env_ext) ds :
+  stage Σ = Some ds -> covers_stage Σ ds ->
+  direct_recursive_guard_spec (Σ := Σ)
+    (@template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
+Proof.
+  intros at_stage covered co Γ mf wfΓ types bodies ok.
+  destruct co; [discriminate|].
+  destruct (covered Γ mf wfΓ types bodies ok) as [fuel cert].
+  exact (staged_replay_sound Σ ds Γ mf fuel at_stage ok cert wfΓ).
+Qed.
+End StagedReplay.
+(** What remains to check on the annotated block once the executable
+    guard has accepted. This function never calls the source guard. *)
+Definition erased_alignment fuel Σ mf ds kn md u :=
+  @alignmentb (with_obs (replay_obligations (from_erasure fuel))) Σ mf
+    (erased_hint ds fuel mf) kn md u.
+
+Lemma erased_replay_iff fuel Σ Γ mf raw kn md u :
+  trans_global_decls Σ.1.(declarations) = Some raw ->
+  let ds := stage_completed raw in
+  let defs := map template_erased_definition mf in
+  template_structural_fix_guard ds (LeanGuard.block defs) = false ->
+  replay_data Σ mf = Some (kn,md,u) ->
+  (@fix_guard (replay_guard (from_erasure fuel)) Σ Γ mf <->
+   @template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+     ds false (trans_local Γ) defs = true /\
+   erased_alignment fuel Σ mf ds kn md u = true).
+Proof.
+  intros translated ds defs path report. unfold fix_guard. cbn [replay_guard guard].
+  have found : from_erasure fuel Σ mf = Some (erased_hint ds fuel mf).
+  { unfold from_erasure, from_stages, completed_stage. rw translated.
+    change (select_hint fuel ds mf = Some (erased_hint ds fuel mf)). unfold select_hint.
+    change (template_structural_fix_guard ds
+      (LeanGuard.block (erased_hint ds fuel mf).(hint_defs)) = false) in path.
+    cbn zeta. now rw path. }
+  unfold replay_guardb. rw report found. unfold replay_check. apply andb_true_iff.
+Qed.
 
 Lemma erased_replay_accepts_source fuel Σ Γ mf raw kn md u :
   trans_global_decls Σ.1.(declarations) = Some raw ->
@@ -701,14 +848,38 @@ Lemma erased_replay_accepts_source fuel Σ Γ mf raw kn md u :
   @template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
     ds false (trans_local Γ) defs = true.
 Proof.
-  intros translated ds defs path report.
-  intro h. change (replay_guardb (from_erasure fuel) Σ Γ mf = true) in h.
-  unfold replay_guardb in h. rw report in h. unfold from_erasure at 1 in h. rw translated in h.
-  change (template_structural_fix_guard ds
-    (LeanGuard.block (erased_hint ds fuel mf).(hint_defs)) = false) in path.
-  rw path in h. unfold replay_check in h. cbn zeta in h.
-  do 4 (apply andb_true_iff in h as [h _]). exact h.
+  intros translated ds defs path report h.
+  exact (proj1 (proj1 (erased_replay_iff fuel Σ Γ mf raw kn md u translated path report) h)).
 Qed.
+
+Section ErasedTyping.
+Context {cf : checker_flags} (depth : nat).
+Local Instance erased_guard : GuardChecker := replay_guard (from_erasure depth).
+
+(** For completed declarations on the nested route, derive [type_Fix]
+    with computed alignment and typing checks. No premise supplies the
+    typing judgments for the auxiliary closed terms. *)
+Theorem erased_replay_fix fuel (Σ : global_env_ext) Γ mf raw kn md u i d :
+  trans_global_decls Σ.1.(declarations) = Some raw ->
+  let ds := stage_completed raw in
+  let defs := map template_erased_definition mf in
+  template_structural_fix_guard ds (LeanGuard.block defs) = false ->
+  replay_data Σ mf = Some (kn,md,u) ->
+  @template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    ds false (trans_local Γ) defs = true ->
+  erased_alignment depth Σ mf ds kn md u = true ->
+  ReplayObligations.obligations Σ fuel Γ (replay_obligations (from_erasure depth) Σ mf) = true ->
+  wf_local Σ Γ -> nth_error mf i = Some d ->
+  All_def_type_c (typing Σ) Γ mf ->
+  All_def_body_c (typing Σ) (fix_context mf) Γ mf -> wf_fixpoint Σ mf ->
+  Σ ⨾ Γ ⊢ tFix mf i : d.(dtype).
+Proof.
+  intros tr ds defs path report src align obs wfΓ idx ty bd shape.
+  exact (ReplayObligations.checked_fix Σ fuel Γ mf i d wfΓ
+    (proj2 (erased_replay_iff depth Σ Γ mf raw kn md u tr path report) (conj src align))
+    idx ty bd shape obs).
+Qed.
+End ErasedTyping.
 
 Section Sound.
 Context {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
@@ -734,12 +905,12 @@ Proof.
   destruct (replay_data (Σ,φ) mf) as [[[kn md] u]|] eqn:hd.
   2: { apply (structural_solution Σ φ Σ0 model wf0 same (replay_guard find) Γ mf).
        apply fallback. unfold replay_obligations. now rw hint hd. }
-  unfold replay_check in gd. cbn zeta in gd.
+  unfold replay_check in gd. apply andb_true_iff in gd as [ok gd].
+  unfold alignmentb in gd. cbn zeta in gd.
   apply andb_true_iff in gd as [gd checked].
   apply andb_true_iff in gd as [gd len].
   apply andb_true_iff in gd as [gd has].
-  apply andb_true_iff in gd as [ok path].
-  apply negb_true_iff in path. apply eqb_eq in len. apply Nat.ltb_lt in has.
+  apply negb_true_iff in gd. rename gd into path. apply eqb_eq in len. apply Nat.ltb_lt in has.
   destruct (nth_error md.(ind_bodies) 0) as [body|] eqn:hb.
   2: { apply nth_error_None in hb. lia. }
   exact (@replay_solution cf (replay_guard find) (Σ,φ) mf h.(hint_decls)

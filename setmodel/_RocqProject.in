@@ -409,3 +409,4 @@ theories/Guard/ModelGuardedCalls.v
 theories/Guard/RecursorFamily.v
 theories/Guard/RecursorListPlan.v
 theories/Guard/NestedListGuard.v
+theories/Guard/ReplayObligations.v

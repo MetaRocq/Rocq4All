@@ -271,6 +271,13 @@ Inductive checked : labels -> list guard_slot -> context -> Ast.term -> term -> 
     checked l ctx Δ (Ast.tApp (Ast.tRel (reference ctx defs k)) actuals)
       (mkApps (tRel (reference ctx defs k)) (insert_args mf #|ctx| args))
       (specialize_call #|Δ| args U)
+| check_beta l ctx Δ src na sA sB U V b x (a : app_annot) rest T :
+    Sort.is_propositional sB = false ->
+    Sort.is_propositional a.(aa_scod) = false ->
+    a.(aa_arg) = lift #|mf| #|ctx| x ->
+    argument Δ x U ->
+    checked l ctx Δ src (mkApps (b {0 := a.(aa_arg)}) rest) T ->
+    checked l ctx Δ src (mkApps (tLambda na sA sB (lift #|mf| #|ctx| U) V b) (a :: rest)) T
 | check_method l ctx Δ j args i src a na s A b B :
     nth_error args i = Some src -> checked l ctx Δ src a A ->
     entry Σ mf data (vass na s A :: Δ) b (lift0 1 B) ->
@@ -310,6 +317,7 @@ Proof.
     [l ctx Δ src t A leaf
     |l ctx Δ src t A mode var
     |l ctx Δ actuals k d args tel U hd hk strip len rel typed child
+    |l ctx Δ src na sA sB U V b x a rest T lr ar eq arg sub ih
     |l ctx Δ j args i src a na s A b B idx sub ih meth
     |l ctx Δ ci0 p0 src bs0 j a c strict ci p bs cs left right A atc key ui pp sub rel meta arms ih];
     intros root R E shape sat tail scope.
@@ -322,6 +330,8 @@ Proof.
           (eval_call g v γ E _ args (tRel 0) _ len tail) (scope _ _ _ true child)).
     + unfold fconcl. cbn. rw (strip_prods_concl _ _ _ _ strip).
       exact (sym (eval_call g v γ E _ args U _ len tail)).
+  - eapply ty_beta; [exact lr|exact ar|exact eq| |exact (ih root R E shape sat tail scope)].
+    exact (argument_mem Δ E x U shape sat tail arg).
   - exact (checked_method Σ g Γ mf hp v γ hv hγ ds defs md u n nest m family params major data
       root R ctx E j args i src a na s Δ A b B idx (ih root R E shape sat tail scope)
       meth shape sat tail).

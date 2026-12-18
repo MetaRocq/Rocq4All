@@ -214,6 +214,14 @@ Inductive derives : AC.fam -> list guard_slot -> env -> Ast.term -> term -> ZFSe
     derives R ctx E (Ast.tApp (Ast.tRel (reference ctx defs k)) actuals)
       (mkApps (tRel (reference ctx defs k)) (insert_args #|ctx| args))
       (T (k,tup (actual_values E args)))
+| ty_beta R ctx E src na sA sB U V b x (a : app_annot) rest T :
+    Sort.is_propositional sB = false ->
+    Sort.is_propositional a.(aa_scod) = false ->
+    a.(aa_arg) = lift #|mf| #|ctx| x ->
+    interp g v E x ∈ interp g v E U ->
+    derives R ctx E src (mkApps (b {0 := a.(aa_arg)}) rest) T ->
+    derives R ctx E src
+      (mkApps (tLambda na sA sB (lift #|mf| #|ctx| U) V b) (a :: rest)) T
 | ty_method R ctx E j args i src a A b B :
     nth_error args i = Some src -> derives R ctx E src a A ->
     (∀ x ∈ A, result (interp g v (scons x E) b) ∈ B) ->
@@ -332,7 +340,7 @@ Theorem derive_open R ctx E src t A :
   forall ρ, live #|ctx| E ρ -> (forall i a x, R i a x -> P i a x) ->
     checks ctx [] src (run_term ρ t) A.
 Proof.
-  intro proof. induction proof as [R ctx E src t A fold|R ctx E src t A H|R ctx E src t A B sub IHderives H|R ctx E actuals k d args Δ U H H0 H1 H2 H3 H4 H5|R ctx E j args i src a A b B H sub IHderives H0|R ctx E ci0 p0 src bs0 j a c ci p bs left right A ps shape sub arms access]; intros ρ ok old.
+  intro proof. induction proof as [R ctx E src t A fold|R ctx E src t A H|R ctx E src t A B sub IHderives H|R ctx E actuals k d args Δ U H H0 H1 H2 H3 H4 H5|R ctx E src na sA sB U V b x a rest B lamrel apprel arg mem sub ih|R ctx E j args i src a A b B H sub IHderives H0|R ctx E ci0 p0 src bs0 j a c ci p bs left right A ps shape sub arms access]; intros ρ ok old.
   - exact (fold_spec_aligned _ _ _ _ _ _ fold ρ ok old).
   - eapply al_eq; [apply al_value; exact H|].
     intro rec. exact (fequal result (sym (live_lift _ _ _ t rec ok))).
@@ -353,6 +361,15 @@ Proof.
       * intros l eq selected hs. destruct (sym eq). eapply track_hole; [reflexivity|intros _; exact old].
     + eapply al_proof; [reflexivity|exact H|exact tuple|].
       intros selected hs. eapply track_hole; [reflexivity|intros _; exact old].
+  - (* Restore the original annotated application for every recursive
+       oracle. The argument and its domain only use the open context. *)
+    eapply al_eq; [exact (ih ρ ok old)|].
+    intro rec. unfold run_term. apply (fequal result).
+    cbn [mkApps]. apply interp_mkApps_cong.
+    refine (trans (interp_subst0 _ _ _ _ _) _).
+    unfold mkApp. cbn [interp]. rw apprel lamrel. apply sym, app_lam.
+    rw arg. exact (transp2S (fun x X => x ∈ X)
+      (sym (live_lift _ _ _ _ rec ok)) (sym (live_lift _ _ _ _ rec ok)) mem).
   - eapply lift_method; [reflexivity|exact ok|exact H|exact (IHderives ρ ok old)|exact H0].
   - assert (see : inspect g kn md u v n nest P j a (interp g v E c)).
     { destruct access as [child|[code val]].
