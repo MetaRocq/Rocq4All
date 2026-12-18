@@ -329,3 +329,57 @@ Timings (`OCAMLRUNPARAM=o=120`, base `447815273` vs after, interleaved, 3 runs, 
 ModelContainerFam.v 8.23/8.89/9.16 vs 8.95/9.15/9.08; ModelContAuto.v 6.08/6.04/6.04 vs
 6.17/6.17/6.29 (+0.1 s, the five new lemmas).  `long-test-envmodel` rc 0, 131.4 s.
 Print Assumptions skipped in this run (per brief).
+
+## Outcome (run 327): stage C S1–S3 done, S4 not done
+
+Behaviour-preserving; no test fact changed; witnesses still `direct = false`.
+
+- **S1** `576fe95b2` (ModelContAuto.v, ModelContRedex.v).  Section `FamAuto` is generic in
+  `(rq : bool) (hFP : famc_partsT rq)`; `famc_chain bo sk` is the 15-check chain, `famc_okgb0`
+  (unchanged behaviour) and the flagged `famc_okgb0R := famc_chain (body_okR .. true) (skipKR true)`,
+  `famc_okgbR := if famc_okgb0R then pdomsbR true else false`; `famc_parts : famc_okgb -> famc_partsT
+  false`, `famc_partsR : famc_okgbR -> famc_partsT true`.  `fam_ccompG`/`fam_small`/`fam_ccomp` take
+  `(e : rq = false)`.  New: `famHq q0 w := H w /\ Box (q0 small)`, `fam_ccompGq q0 (#|q0| = p1)`
+  (from `ccompG_fam_genq` with `famc_gclosedA_q0`), `fam_smallq` (from `famc_small_prefix` +
+  `fib_lfp_small_famF` at `q0 := firstn p1 idx`), env wrappers `fam_ccompGq_envg`/`fam_smallq_envg`.
+  ModelContRedex: `reg_okbR` (requires `ce_unifb = false`, then `famc_okgbR`, then the doms check),
+  `reg_partsR`, `reg_doms_agreeR`, `reg_contR : reg_okbR .. -> cont_ok G .. (mkCE ..)` (`co_cc` vacuous
+  by `ccompG_dec`, `co_ccq` by `Nat.eq_dec #|q0| p1`).  Not called by `reg_okb`.
+- **S2** `3edfe7716` (ModelNestedAuto.v, ModelContKind.v, ModelPairField.v).  `cq0 g w c args :=
+  map (interp g w (fun _ => ∅)) (firstn p1 args)`; `cqok c w q0 idx := if ce_unifb c then True else
+  #|q0| = p1 /\ (∀ i, Box (nth i q0 ∅ small)) /\ Box (firstn p1 idx ≡ q0)` (eqS, so the closed reading
+  needs no Leibniz equality); accessors `cu_A/cu_B/cu_g/cu_compB/cu_compG` (branch on `ce_unifb`;
+  non-uniform branch uses `co_ccq .. q0` at `skipn p1 idx`); `cu_cc .. (hG) (hq : cqok ..) : ccomp ..
+  (fun F _ => mkfamN .. F idx)`.  `qacc_famP`/`qsmall_famP` take any `cc : ccomp n C mk` with a Leibniz
+  `hmk`; `cfb_cc := cu_cc .. cfb_q cfb_qq`.  All `co_cc` reads at use sites are replaced.
+- **S3** `ff7557e45` (ModelNestedAuto.v).  `contb_atP` ends with
+  `if (if ce_unifb c then true else q1okb (firstn p1 args)) then cuseb .. else false`,
+  `q1okb := forallb q1nb`; the use-site proof `cfb_qq` (non-uniform branch) uses only
+  `q1nb_closed` (wfm 0, hence `q1okb_closed` by `interp_closed`) and `q1nb_any` (smallness).
+  **`q1nb` is the constant `false` for now**: the natural oracle
+  (`wfm 0 t && fsmall2b t`, sound by `fsmall2b_sound`) depends on the Block section variables
+  `cs bf cdf` (via `ce_okub`, `bndb`, `constb`), which would change the signature of `contb_atP`
+  and of every `cfb_*`/`cont_caseP` lemma called with explicit arguments from ModelContKind.v
+  (`lpred`, `lk_ok`) and ModelPairField.v; those sections do not have `bf`/`cdf`/`hbf`/`hbsm` in scope.
+
+Class supported by the new code (not yet reachable from the gate): a container block accepted by
+the flagged registration `famc_okgbR` (product domains of family-slot fields may be type parameters
+placed before the family slot, read through `pviewR true`/`qviewR true`), non-uniform
+(`ce_unifb = false`), used at an instance whose first `p1` arguments are closed and accepted by `q1nb`.
+
+Remaining (S4):
+1. Real use-site oracle: make `q1nb` a section-dependent check (`wfm 0 t && fsmall2b t`), threading
+   `cs bf cdf` (and `hbf hbsm hcf hcb` for `fsmall2b_sound`) to `contb_atP` and its lemma callers in
+   ModelContKind.v/ModelPairField.v, or pass the oracle as an explicit argument with its two
+   soundness facts as `ContFieldB` hypotheses (ContKind/PairField pass `fun _ => false`).  Without it
+   the witnesses cannot flip even with the registration wired (B := nat is refused at the use site).
+2. `reg_okb` (ModelContRedex.v): `if famc_okgb .. then (doms) else reg_okbR ..`; adapt `reg_find`,
+   `reg_doms_agree`, `reg_parts`, line ~630 and `reg_cont` to branch (`reg_cont` vs `reg_contR`).
+3. Flip `pb1tree_Σ`/`pb2tree_Σ` (`_direct_gate`, `pb1tree_Σ_reg_okb`, replace `pb1tree_Σ_not_reg`
+   and `pb1tree_Σ_rejected_via_reg` by positive counterparts), `_axiom_free`/`_model` lemmas,
+   `wbtree_Σ` per the `pviewR` side; PA in `design/r327/PA.out.txt`.
+
+Timings (run 327, OCAMLRUNPARAM=o=120, shadow copy, 3 interleaved runs, seconds, base a414f9cbf vs after ff7557e45):
+ModelContAuto 6.00/5.60/6.06 vs 6.54/5.93/6.68; ModelNestedAuto 6.61/6.58/6.65 vs 6.74/6.75/6.76;
+ModelContKind 5.33/5.35/5.36 vs 5.38/5.90/5.74; ModelContRedex 5.80/5.88/5.83 vs 5.61/6.00/5.97;
+ModelPairField 6.60/7.22/6.70 vs 6.66/7.30/6.72. long-test-envmodel: 138 s, 132 s (rc 0 both).
