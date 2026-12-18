@@ -1,0 +1,651 @@
+(* Distributed under the terms of the MIT license. *)
+From Stdlib Require Import List ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICTyping PCUICReflect PCUICCumulativitySpec PCUICCases.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICUnivSubst PCUICGuard.
+From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateConversionFoundations TemplateStaged.
+From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard TemplateLeanGuard PCUICStructuralGuard TemplateDirectListGuard.
+From MetaRocq.SafeChecker.GuardChecker Require PCUICStructuralGuardTests.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.SetModel Require Import SetTheory ModelLeanGuard ModelNestedGuardTests ReplayDepth ReplayObligations ReplayCases.
+
+Module ReplayTests (Import Z : IZFU) (Import C : ChoiceOp Z).
+Module X := AlignmentTest Z C.
+Module G := PCUICStructuralGuardTests.
+Module M := ModelLeanGuard.ModelLeanGuard Z C.
+Import M ListNotations.
+Set Default Goal Selector "!".
+
+Local Definition Σ := empty_ext G.g_env.
+Local Definition hint n arg : source_hint :=
+  {| hint_decls := X.ds; hint_defs := X.defs arg; hint_depth := n |}.
+Local Definition propose n arg : hints := fun _ _ => Some (hint n arg).
+
+(** No hand-written Template source or typing obligations. *)
+Example erased_cases :
+  replay_guardb (from_erasure 2) Σ [] X.mf = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example two_cases :
+  replay_guardb (propose 2 0) Σ [] X.mf = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** The base cases are under one and two local assumptions respectively.
+    There is no obligation for the call on the strictly smaller field. *)
+Local Definition x := vass G.g_name G.g_sort G.natT.
+Local Definition zero_ob Δ := mk_fix_obligation Δ G.zero G.natT G.g_sort.
+
+Example base_obligations :
+  @guard_obligations (replay_guard (propose 2 0)) Σ X.mf =
+    [zero_ob [x]; zero_ob [vass G.g_name (subst_instance G.g_inst G.g_sort) G.natT;x]].
+Proof. vm_compute. reflexivity. Qed.
+
+Example absent_entry :
+  @replay_check (with_obs (fun _ _ => [zero_ob [x]])) Σ [] X.mf
+    (hint 2 0) G.nat_kn G.nat_block G.g_inst = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** Keep the accepted Template term but change the PCUIC call to use
+    the original input. The nested guard on the source cannot see this. *)
+Local Definition bad_body := X.target_case 1 (X.target_case 2
+  (tApp G.g_name G.g_sort G.g_sort G.natT G.natT (tRel 3) (tRel 2))).
+Local Definition bad_mf := G.fix1 0 (tLambda G.g_name G.g_sort G.g_sort G.natT G.natT bad_body).
+
+Example erased_original_input :
+  replay_guardb (from_erasure 2) Σ [] bad_mf = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example reject_non_decreasing_target :
+  replay_guardb (propose 2 0) Σ [] bad_mf = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example reject_non_decreasing_source :
+  replay_guardb (propose 2 2) Σ [] X.mf = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Module Y := DependentCallTest Z C.
+Local Definition call_result A :=
+  @verify_call (with_obs (fun _ _ => [])) Σ Y.block Y.definitions
+    Y.ar (fun _ => 0) (fun _ => []) true
+    (fun q => if Nat.eqb q 0 then Some (0,[],true) else None)
+    Y.ctx Y.call_context 4 1 Y.args (mkApps (tRel 4) (insert_args Y.block 4 Y.args)) A.
+
+Example specialize_mutual :
+  call_result (G.vecT (tRel 3)) = true /\ call_result (G.vecT (tRel 0)) = false.
+Proof. vm_compute. split; reflexivity. Qed.
+(** Derive the actual closed PCUIC judgments requested by [type_Fix]
+    for the two base cases, including both product sorts. *)
+Section Obligations.
+Context {cf : checker_flags}.
+Local Instance guard_for_test : GuardChecker := replay_guard (from_erasure 2).
+Example typed_obligations :
+  All (on_obligation (typing Σ) []) (guard_obligations Σ X.mf).
+Proof.
+  apply (ReplayObligations.obligations_sound Σ 4); [constructor|vm_compute; reflexivity].
+Qed.
+End Obligations.
+(** The ambient method is outside the block and the three local
+    declarations. The last argument is the result of a recursive call. *)
+Local Definition ambient := [vass G.g_name G.g_sort
+  (tProd G.g_name G.g_sort G.g_sort G.natT G.natT)].
+Local Definition apply_nat f a := tApp G.g_name G.g_sort G.g_sort G.natT G.natT f a.
+Local Definition via_method := G.fix1 0 (tLambda G.g_name G.g_sort G.g_sort G.natT G.natT
+  (X.target_case 1 (X.target_case 2
+    (apply_nat (tRel 4) (apply_nat (tRel 3) (tRel 0)))))).
+
+Example method_on_result :
+  replay_guardb (from_erasure 3) Σ ambient via_method = true /\
+  replay_guardb (from_erasure 3) Σ [] via_method = false /\
+  #|replay_obligations (from_erasure 3) Σ via_method| = 3.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+(** In the successor branch Lean applies its recursor rule to the field.
+    The nested match appears only after beta reduction. *)
+Local Definition lam_nat A t := tLambda G.g_name G.g_sort G.g_sort A G.natT t.
+Local Definition rule_body j :=
+  X.target_case 2 (apply_nat (tRel 4) (tRel j)).
+Local Definition via_rule A j := G.fix1 0 (lam_nat G.natT
+  (X.target_case 1 (apply_nat (lam_nat A (rule_body j)) (tRel 0)))).
+
+Example rule_view :
+  LeanGuard.block (map template_erased_definition (via_rule G.natT 0)) =
+    LeanGuard.block (map template_erased_definition X.mf).
+Proof. vm_compute. reflexivity. Qed.
+
+Example rule_replay :
+  replay_guardb (from_erasure 3) Σ [] (via_rule G.natT 0) = true /\
+  replay_obligations (from_erasure 3) Σ (via_rule G.natT 0) =
+    replay_obligations (from_erasure 2) Σ X.mf /\
+  replay_guardb (from_erasure 3) Σ [] (via_rule G.natT 3) = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+(** The Template view discards the binder domain. The model requires
+    evidence that the actual argument belongs to the original domain. *)
+Example wrong_domain :
+  LeanGuard.block (map template_erased_definition (via_rule G.accT 0)) =
+    LeanGuard.block (map template_erased_definition X.mf) /\
+  replay_guardb (from_erasure 3) Σ [] (via_rule G.accT 0) = false.
+Proof. vm_compute. split; reflexivity. Qed.
+(** Two arguments to one recursor rule. The first step must preserve the
+    trailing application while reducing the head. *)
+Local Definition via_two := G.fix1 0 (lam_nat G.natT (X.target_case 1
+  (apply_nat
+    (tApp G.g_name G.g_sort G.g_sort G.natT
+      (tProd G.g_name G.g_sort G.g_sort G.natT G.natT)
+      (tLambda G.g_name G.g_sort G.g_sort G.natT
+        (tProd G.g_name G.g_sort G.g_sort G.natT G.natT)
+        (lam_nat G.natT (X.target_case 3 (apply_nat (tRel 5) (tRel 0)))))
+      (tRel 1))
+    (tRel 0)))).
+
+Example two_arguments :
+  replay_guardb (from_erasure 4) Σ [] via_two = true /\
+  replay_guardb (from_erasure 3) Σ [] via_two = false.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Section Automatic.
+Context {cf : checker_flags}.
+Local Instance guard_auto : GuardChecker := replay_guard (from_erasure 3).
+
+Example rule_obligations :
+  All (on_obligation (typing Σ) []) (guard_obligations Σ (via_rule G.natT 0)).
+Proof.
+  apply (ReplayObligations.obligations_sound Σ 4); [constructor|vm_compute; reflexivity].
+Qed.
+
+Example method_obligations :
+  wf_local Σ ambient ->
+  All (on_obligation (typing Σ) ambient) (guard_obligations Σ via_method).
+Proof.
+  intro wfΓ. apply (ReplayObligations.obligations_sound Σ 6); [exact wfΓ|vm_compute; reflexivity].
+Qed.
+
+Example wrong_method_type :
+  replay_guardb (from_erasure 3) Σ [x] via_method = true /\
+  ReplayObligations.obligations Σ 6 [x] (guard_obligations Σ via_method) = false.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example invalid_constructor :
+  ReplayObligations.obligations Σ 4 []
+    [mk_fix_obligation [x] (G.succ G.zero) G.natT G.g_sort] = true /\
+  ReplayObligations.obligations Σ 4 []
+    [mk_fix_obligation [x] (G.succ G.natT) G.natT G.g_sort] = false.
+Proof. vm_compute. split; reflexivity. Qed.
+End Automatic.
+
+(** Derive a complete typing judgment for the original, unreduced rule. *)
+Section TypedRule.
+Local Existing Instance sprop_checker_flags.
+Local Instance typed_guard : GuardChecker := replay_guard (bounded_stages completed_stage).
+Local Definition nat_body :=
+  G.body_with "nat" [G.ctor "O" []; G.ctor "S" [x]].
+Local Definition fn := tProd G.g_name G.g_sort G.g_sort G.natT G.natT.
+Local Definition result a :=
+  let U := tSort G.g_sort in
+  let s := Sort.super G.g_sort in
+  tApp G.g_name G.g_sort s G.natT U
+    (tLambda G.g_name G.g_sort s G.natT U G.natT) a.
+
+Local Lemma push Γ : wf_local Σ Γ -> wf_local Σ (x :: Γ).
+Proof.
+  intro w. constructor; [exact w|].
+  apply ReplayObligations.checked_binder; [reflexivity|].
+  apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+Qed.
+
+Local Lemma motive_beta Γ a :
+  wf_local Σ Γ -> Σ ⨾ Γ ⊢ a : G.natT ->
+  convSpec0 typing Σ Γ (result a) G.natT (tSort G.g_sort).
+Proof.
+  intros w arg. pose proof (push Γ w) as ext.
+  unfold result. eapply (conv_beta _ _ _ G.g_name G.natT G.natT a (tSort G.g_sort)
+    G.g_sort (Sort.super G.g_sort)).
+  - apply ReplayObligations.checked_binder; [reflexivity|].
+    apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+  - apply (ReplayObligations.check_sound Σ 2); [exact ext|vm_compute; reflexivity].
+  - apply (ReplayObligations.check_sound Σ 2); [exact ext|vm_compute; reflexivity].
+  - exact arg.
+  - apply (ReplayObligations.check_sound Σ 3); [exact w|vm_compute; reflexivity].
+Qed.
+
+Local Lemma typed_case_at h i Γ b :
+  wf_local Σ Γ -> Σ ⨾ Γ ⊢ tRel i : G.natT ->
+  Σ ⨾ (x :: Γ) ⊢ b : G.natT -> Σ ⨾ Γ ⊢ tCase X.ci X.pred1 (tRel i) [X.right h b 0;X.right h b 1] : G.natT.
+Proof.
+  intros w arg step.
+  have ext := push Γ w.
+  have ctx : case_predicate_context X.ci G.nat_block nat_body X.pred1 = [x].
+  { apply eqb_eq. vm_compute. reflexivity. }
+  have ret : case_type [x] X.pred1 [] (tRel i) = result (tRel i).
+  { reflexivity. }
+  apply (type_Conv _ _ _ (result (tRel i)) _ G.g_sort); [|apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity]
+                     |exact (motive_beta _ _ w arg)].
+  rw -ret -ctx.
+  apply (type_Case Σ Γ X.ci X.pred1 (tRel i) [X.right h b 0;X.right h b 1] []
+    G.g_sort G.nat_block nat_body).
+  - split; [apply lookup_global_Some_if_In; reflexivity|reflexivity].
+  - rw ctx. apply (ReplayObligations.check_sound Σ 2); [exact ext|vm_compute; reflexivity].
+  - exact arg.
+  - constructor; try reflexivity.
+    + split; [reflexivity|constructor; [reflexivity|constructor]].
+    + rw ctx. exact (wf_local_c_of_wf_local ext).
+    + vm_compute. repeat constructor.
+    + constructor.
+  - constructor.
+    + repeat constructor.
+    + constructor.
+      * split; [constructor|].
+        cbn zeta. match goal with |- context [case_branch_type ?i ?m ?d ?p ?br ?mot ?k ?cd] =>
+          have E : case_branch_type i m d p br mot k cd = ([],result G.zero)
+            by (apply eqb_eq; vm_compute; reflexivity) end. rw E.
+        split; [exact (wf_local_c_of_wf_local w)|].
+        split.
+        -- eapply (type_Conv _ _ _ G.natT _ G.g_sort).
+           ++ apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+           ++ apply (ReplayObligations.check_sound Σ 5); [exact w|vm_compute; reflexivity].
+           ++ apply conv_Sym. apply (motive_beta Γ G.zero w).
+              apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+        -- apply (ReplayObligations.check_sound Σ 5); [exact w|vm_compute; reflexivity].
+      * constructor; [|constructor]. split; [vm_compute; repeat constructor|].
+        cbn zeta. match goal with |- context [case_branch_type ?i ?m ?d ?p ?br ?mot ?k ?cd] =>
+          have E : case_branch_type i m d p br mot k cd = ([x],result (G.succ (tRel 0)))
+            by (apply eqb_eq; vm_compute; reflexivity) end. rw E.
+        split; [exact (wf_local_c_of_wf_local ext)|]. split.
+        -- eapply (type_Conv _ _ _ G.natT _ G.g_sort).
+           ++ exact step.
+           ++ apply (ReplayObligations.check_sound Σ 5); [exact ext|vm_compute; reflexivity].
+           ++ apply conv_Sym. apply (motive_beta _ (G.succ (tRel 0)) ext).
+              apply (ReplayObligations.check_sound Σ 2); [exact ext|vm_compute; reflexivity].
+        -- apply (ReplayObligations.check_sound Σ 5); [exact ext|vm_compute; reflexivity].
+  - rw ctx ret. apply (type_App _ _ _ G.g_name G.natT (tSort G.g_sort)
+      G.g_sort (Sort.super G.g_sort) _).
+    + apply ReplayObligations.checked_binder; [reflexivity|].
+      apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+    + apply (ReplayObligations.check_sound Σ 2); [exact ext|vm_compute; reflexivity].
+    + apply (ReplayObligations.check_sound Σ 3); [exact w|vm_compute; reflexivity].
+    + exact arg.
+Qed.
+Local Definition typed_case h := typed_case_at h 0.
+
+Local Definition rule := via_rule G.natT 0.
+Local Definition rd := {| dname := G.g_name; dtype := fn;
+   dbody := lam_nat G.natT (X.target_case 1
+     (apply_nat (lam_nat G.natT (rule_body 0)) (tRel 0)));
+   rarg := 0; dsort := G.g_sort |}.
+
+Local Lemma fn_ctx : wf_local Σ (fix_context rule).
+Proof.
+  constructor; [constructor|].
+  apply ReplayObligations.checked_binder; [reflexivity|].
+  apply (ReplayObligations.check_sound Σ 4); [constructor|vm_compute; reflexivity].
+Qed.
+
+Local Lemma typed_body :
+  Σ ⨾ (fix_context rule) ⊢ rd.(dbody) : fn.
+Proof.
+  have w := fn_ctx.
+  have w1 := push _ w. have w2 := push _ w1.
+  have w3 := push _ w2. have w4 := push _ w3.
+  apply type_Lambda.
+  - apply ReplayObligations.checked_binder; [reflexivity|].
+    apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+  - apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+  - apply (typed_case 1); [exact w1| |].
+    + apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+    + apply (type_App _ _ _ G.g_name G.natT G.natT G.g_sort G.g_sort _).
+      * apply ReplayObligations.checked_binder; [reflexivity|].
+        apply (ReplayObligations.check_sound Σ 2); [exact w2|vm_compute; reflexivity].
+      * apply (ReplayObligations.check_sound Σ 2); [exact w3|vm_compute; reflexivity].
+      * apply type_Lambda.
+        -- apply ReplayObligations.checked_binder; [reflexivity|].
+           apply (ReplayObligations.check_sound Σ 2); [exact w2|vm_compute; reflexivity].
+        -- apply (ReplayObligations.check_sound Σ 2); [exact w3|vm_compute; reflexivity].
+        -- apply (typed_case 2); [exact w3| |].
+           ++ apply (ReplayObligations.check_sound Σ 2); [exact w3|vm_compute; reflexivity].
+           ++ apply (ReplayObligations.check_sound Σ 4); [exact w4|vm_compute; reflexivity].
+      * apply (ReplayObligations.check_sound Σ 2); [exact w2|vm_compute; reflexivity].
+Qed.
+
+Example applied_rule_typed : Σ ⨾ [] ⊢ tFix rule 0 : fn.
+Proof.
+  eapply (staged_replay_fix completed_stage Σ X.ds [] rule 0 rd).
+  - reflexivity.
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+  - constructor.
+  - reflexivity.
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| |constructor].
+    apply (ReplayObligations.check_sound Σ 4); [constructor|vm_compute; reflexivity].
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor|exact typed_body| |constructor].
+    apply (ReplayObligations.check_sound Σ 4); [exact fn_ctx|vm_compute; reflexivity].
+Qed.
+
+(** Use the same rule while a fresh inductive signature is pending.
+    This checks the actual stage, including the pending declaration. *)
+Local Definition fresh : kername := (MPfile ["Replay"],"pending").
+Local Definition pending := staged_push fresh
+  (template_pending (signature_no_variance (trans_mutual_signature G.acc_block))) X.ds.
+Local Definition pending_env := empty_ext (add_global_decl G.g_env
+  (fresh,InductiveDecl (arities_decl G.acc_block))).
+Local Definition pending_stage (_ : global_env_ext) := Some pending.
+
+Example pending_translation :
+  staged_declarations_translation pending_env.1.(declarations) pending.
+Proof.
+  apply staged_translation_arities. apply staged_translation_completed. reflexivity.
+Qed.
+
+Example pending_rule :
+  @fix_guard (replay_guard (bounded_stages pending_stage)) pending_env [] rule /\
+  wf_fixpoint pending_env rule /\
+  ∥ All (on_obligation (@typing sprop_checker_flags
+    (replay_guard (bounded_stages pending_stage)) pending_env) [])
+    (replay_obligations (bounded_stages pending_stage) pending_env rule) ∥.
+Proof.
+  apply (staged_replay_sound pending_stage pending_env pending [] rule).
+  - reflexivity.
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+  - constructor.
+Qed.
+
+(** On this input the viewed rule is structural, but the original PCUIC
+    application hides the decreasing field from the structural checker.
+    Replay checks the scan separately and retains the original body. *)
+Local Definition single_branch :=
+  apply_nat (lam_nat G.natT (apply_nat (tRel 3) (tRel 0))) (tRel 0).
+Local Definition single := G.fix1 0 (lam_nat G.natT (X.target_case 1 single_branch)).
+Local Definition single_def := {| dname := G.g_name; dtype := fn;
+   dbody := lam_nat G.natT (X.target_case 1 single_branch);
+   rarg := 0; dsort := G.g_sort |}.
+
+Example structural_view :
+  template_structural_fix_guard X.ds
+    (LeanGuard.block (map template_erased_definition single)) = true /\
+  GuardDef.structural_guard Fix Σ.1 single = false /\
+  supplemental completed_stage Σ [] single = true.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Example structural_view_typed : Σ ⨾ [] ⊢ tFix single 0 : fn.
+Proof.
+  have w := fn_ctx. have w1 := push _ w. have w2 := push _ w1.
+  eapply (staged_replay_fix completed_stage Σ X.ds [] single 0 single_def).
+  - reflexivity.
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+  - constructor.
+  - reflexivity.
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| |constructor].
+    apply (ReplayObligations.check_sound Σ 4); [constructor|vm_compute; reflexivity].
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| | |constructor].
+    + change (Σ ⨾ fix_context rule ⊢ single_def.(dbody) : fn).
+      apply type_Lambda.
+      * apply ReplayObligations.checked_binder; [reflexivity|].
+        apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+      * apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+      * apply (typed_case 1); [exact w1| |].
+        -- apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+        -- apply (ReplayObligations.check_sound Σ 6); [exact w2|vm_compute; reflexivity].
+    + apply (ReplayObligations.check_sound Σ 4); [exact w|vm_compute; reflexivity].
+Qed.
+
+Example automatic_bounds :
+  supplemental completed_stage Σ [] via_two = true /\
+  supplemental completed_stage Σ ambient via_method = true /\
+  supplemental completed_stage Σ [x] via_method = false /\
+  supplemental completed_stage Σ [] (via_rule G.accT 0) = false /\
+  supplemental completed_stage Σ [] bad_mf = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+Local Definition plain := G.fix1 0 (lam_nat G.natT (X.target_case 1
+  (apply_nat (tRel 2) (tRel 0)))).
+
+Example structural_motive :
+  GuardDef.structural_guard Fix Σ.1 plain = true /\
+  supplemental completed_stage Σ [] plain = true /\
+  ReplayObligations.beta_target Σ [] G.zero (result G.natT) = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Local Definition binary := tProd G.g_name G.g_sort G.g_sort G.natT fn.
+Local Definition binary_ctx := [vass G.g_name G.g_sort binary].
+Local Definition rec_call i := apply_nat (tRel 3) (tRel i).
+Local Definition wrapped_call i j := apply_nat
+  (tApp G.g_name G.g_sort G.g_sort G.natT fn (tRel 4) (rec_call i)) (rec_call j).
+Local Definition binary_body i j := lam_nat G.natT
+  (X.target_case 1 (X.target_case 2 (wrapped_call i j))).
+Local Definition wrapped i j := G.fix1 0 (binary_body i j).
+Local Definition binary_def := {| dname := G.g_name; dtype := fn;
+   dbody := binary_body 1 0; rarg := 0; dsort := G.g_sort |}.
+
+(** The two arguments call the same member on different descendants.
+    Replacing either with the original input must fail independently. *)
+Example two_results :
+  supplemental completed_stage Σ binary_ctx (wrapped 1 0) = true /\
+  supplemental completed_stage Σ binary_ctx (wrapped 2 0) = false /\
+  supplemental completed_stage Σ binary_ctx (wrapped 1 2) = false /\
+  supplemental completed_stage Σ ambient (wrapped 1 0) = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Example two_results_typed : Σ ⨾ binary_ctx ⊢ tFix (wrapped 1 0) 0 : fn.
+Proof.
+  have outer : wf_local Σ binary_ctx.
+  { constructor; [constructor|]. apply ReplayObligations.checked_binder; [reflexivity|].
+    apply (ReplayObligations.check_sound Σ 4); [constructor|vm_compute; reflexivity]. }
+  have w : wf_local Σ (fix_context (wrapped 1 0) ++ binary_ctx).
+  { constructor; [exact outer|]. apply ReplayObligations.checked_binder; [reflexivity|].
+    apply (ReplayObligations.check_sound Σ 4); [exact outer|vm_compute; reflexivity]. }
+  have w1 := push _ w. have w2 := push _ w1. have w3 := push _ w2.
+  eapply (staged_replay_fix completed_stage Σ X.ds binary_ctx (wrapped 1 0) 0 binary_def).
+  - reflexivity.
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+  - exact outer.
+  - reflexivity.
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| |constructor].
+    apply (ReplayObligations.check_sound Σ 4); [exact outer|vm_compute; reflexivity].
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| | |constructor].
+    + change (Σ ⨾ (fix_context (wrapped 1 0) ++ binary_ctx) ⊢ binary_def.(dbody) : fn).
+      apply type_Lambda.
+      * apply ReplayObligations.checked_binder; [reflexivity|].
+        apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+      * apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+      * apply (typed_case 1); [exact w1| |].
+        -- apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+        -- apply (typed_case 2); [exact w2| |].
+           ++ apply (ReplayObligations.check_sound Σ 2); [exact w2|vm_compute; reflexivity].
+           ++ apply (ReplayObligations.check_sound Σ 6); [exact w3|vm_compute; reflexivity].
+    + apply (ReplayObligations.check_sound Σ 4); [exact w|vm_compute; reflexivity].
+Qed.
+
+(** This block needs no recursive call. The inner case is an ordinary
+    typed expression inside the structural branch obligation. *)
+Local Definition inside t := G.fix1 0
+  (lam_nat G.natT (X.target_case 1 (X.target_case 2 t))).
+Local Definition no_call := inside G.zero.
+Local Definition with_call := inside (rec_call 1).
+Example nested_constant_accepted :
+  @template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    X.ds false [] (map template_erased_definition no_call) = true /\
+  GuardDef.structural_guard Fix Σ.1 no_call = true /\
+  wf_fixpoint_gen (lookup_env Σ.1) no_call = true /\
+  supplemental completed_stage Σ [] no_call = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Local Lemma inside_types t : All_def_type_c (typing Σ) [] (inside t).
+Proof.
+  econstructor 2 with (s:=G.g_sort); [repeat constructor| |constructor].
+  apply (ReplayObligations.check_sound Σ 4); [constructor|vm_compute; reflexivity].
+Qed.
+
+Local Lemma inside_bodies t :
+  ReplayObligations.exactb Σ (x :: x :: x :: fix_context rule) t G.natT = true ->
+  All_def_body_c (typing Σ) (fix_context (inside t)) [] (inside t).
+Proof.
+  intro leaf. have w := fn_ctx.
+  have w1 := push _ w. have w2 := push _ w1. have w3 := push _ w2.
+  econstructor 2 with (s:=G.g_sort); [repeat constructor| | |constructor].
+  - change (Σ ⨾ (fix_context rule) ⊢ lam_nat G.natT (X.target_case 1 (X.target_case 2 t)) : fn).
+    apply type_Lambda.
+    + apply ReplayObligations.checked_binder; [reflexivity|].
+      apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+    + apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+    + apply (typed_case 1); [exact w1| |].
+      * apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+      * apply (typed_case 2); [exact w2| |].
+        -- apply (ReplayObligations.check_sound Σ 2); [exact w2|vm_compute; reflexivity].
+        -- exact (ReplayObligations.exactb_sound Σ _ _ _ w3 leaf).
+  - apply (ReplayObligations.check_sound Σ 4); [exact w|vm_compute; reflexivity].
+Qed.
+
+Local Lemma no_call_bodies :
+  All_def_body_c (typing Σ) (fix_context no_call) [] no_call.
+Proof. apply inside_bodies. vm_compute. reflexivity. Qed.
+
+(** Even typed definitions do not imply completeness of the exact
+    obligation decision. This concerns the sufficient check only. *)
+Example no_universal_coverage : ~ covers_stage completed_stage Σ X.ds.
+Proof.
+  intro all.
+  have pass := all [] no_call localenv_nil (All_def_type_of_c (inside_types G.zero))
+    (All_def_body_of_c no_call_bodies) (proj1 nested_constant_accepted).
+  exact (diff_true_false (eq_trans (eq_sym pass) (proj2 (proj2 (proj2 nested_constant_accepted))))).
+Qed.
+
+(** The original decision leaves the shifted inner case pending.
+    Use the match in the ordinarily typed body, checking its scrutinee
+    and arms again in the three-binder obligation context. *)
+Example nested_constant_resolved :
+  #|ReplayObligations.pending Σ [] (guard_obligations Σ no_call)| = 1 /\
+  ReplayCases.remaining Σ [] no_call (guard_obligations Σ no_call) = [].
+Proof. vm_compute. split; reflexivity. Qed.
+
+Example nested_constant_typed : Σ ⨾ [] ⊢ tFix no_call 0 : fn.
+Proof.
+  apply (staged_replay_fix_cases completed_stage Σ X.ds [] no_call 0 (nth 0 no_call rd)).
+  - reflexivity.
+  - exact (proj1 nested_constant_accepted).
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+  - exact (proj2 nested_constant_resolved).
+  - constructor.
+  - reflexivity.
+  - apply inside_types.
+  - exact no_call_bodies.
+Qed.
+(** The recursive call on the outer predecessor becomes a local
+    induction hypothesis beneath the inner successor binder. *)
+Example nested_recursive_resolved :
+  GuardDef.structural_guard Fix Σ.1 with_call = true /\
+  #|ReplayObligations.pending Σ [] (guard_obligations Σ with_call)| = 1 /\
+  ReplayCases.remaining Σ [] with_call (guard_obligations Σ with_call) = [].
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Example nested_recursive_typed : Σ ⨾ [] ⊢ tFix with_call 0 : fn.
+Proof.
+  apply (staged_replay_fix_cases completed_stage Σ X.ds [] with_call 0 (nth 0 with_call rd)).
+  - reflexivity.
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+  - exact (proj2 (proj2 nested_recursive_resolved)).
+  - constructor.
+  - reflexivity.
+  - apply inside_types.
+  - apply inside_bodies. vm_compute. reflexivity.
+Qed.
+
+Local Definition revisit mf i t :=
+  ReplayCases.replay Σ mf 4 [x;x;x]
+    (tCase X.ci X.pred1 (tRel i) [X.right 2 t 0; X.right 2 t 1]) G.natT.
+
+Example recheck_changed_parts :
+  revisit with_call 1 (tRel 1) = true /\
+  revisit with_call 3 (tRel 1) = false /\
+  revisit with_call 1 (tRel 4) = false /\
+  revisit with_call 1 G.natT = false /\
+  revisit [] 1 (tRel 1) = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Local Definition consumer := tProd G.g_name G.g_sort G.g_sort fn G.natT.
+Local Definition consume_ctx := [vass G.g_name G.g_sort consumer].
+Local Definition callback_body i :=
+  lam_nat G.natT (X.target_case 1 (X.target_case 2
+    (tApp G.g_name G.g_sort G.g_sort fn G.natT (tRel 4)
+      (lam_nat G.natT (apply_nat (tRel 4) (tRel i)))))).
+Local Definition callback_block i := G.fix1 0 (callback_body i).
+
+Local Definition callback_def i := {| dname := G.g_name; dtype := fn;
+   dbody := callback_body i; rarg := 0; dsort := G.g_sort |}.
+
+(** The callback argument (0) has no descent evidence. The two
+    predecessors (1 and 2) keep theirs. The original input (3) is
+    accessible but is not strictly smaller. *)
+Example callback_descent :
+  map (fun i => @template_recursive_guard lean_template_guard
+    Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) X.ds false (trans_local consume_ctx)
+    (map template_erased_definition (callback_block i))) [0;1;2;3] = [false;true;true;false] /\
+  map (fun i => alignment_at completed_stage Σ consume_ctx (callback_block i)
+    (ReplayDepth.bound (callback_block i))) [0;1;2;3] = [false;true;true;false] /\
+  GuardDef.structural_guard Fix Σ.1 (callback_block 1) = false /\
+  supplemental completed_stage Σ consume_ctx (callback_block 1) = true /\
+  supplemental completed_stage Σ ambient (callback_block 1) = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+(** Two base cases and the ambient method do not suffice. The callback
+    also needs its codomain to be sorted under the new binder. *)
+Example callback_requires_codomain :
+  let mf := callback_block 1 in
+  let obs := guard_obligations Σ mf in
+  let h := erased_hint X.ds (ReplayDepth.bound mf) mf in
+  #|obs| = 4 /\
+  @replay_check (with_obs (fun _ _ => obs)) Σ consume_ctx mf h
+    G.nat_kn G.nat_block G.g_inst = true /\
+  @replay_check (with_obs (fun _ _ => firstn 3 obs)) Σ consume_ctx mf h
+    G.nat_kn G.nat_block G.g_inst = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+(** The immediate predecessor takes the structural route. Its
+    shifted callback is reconstructed by the case replay pass. *)
+Example callback_structural :
+  GuardDef.structural_guard Fix Σ.1 (callback_block 2) = true /\
+  #|ReplayObligations.pending Σ consume_ctx (guard_obligations Σ (callback_block 2))| = 1 /\
+  ReplayCases.remaining Σ consume_ctx (callback_block 2)
+    (guard_obligations Σ (callback_block 2)) = [].
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Example captured_callback_typed i :
+  (i = 1 \/ i = 2) -> Σ ⨾ consume_ctx ⊢ tFix (callback_block i) 0 : fn.
+Proof.
+  intro index.
+  have outer : wf_local Σ consume_ctx.
+  { constructor; [constructor|]. apply ReplayObligations.checked_binder; [reflexivity|].
+    apply (ReplayObligations.check_sound Σ 4); [constructor|vm_compute; reflexivity]. }
+  have w : wf_local Σ (fix_context (callback_block i) ++ consume_ctx).
+  { constructor; [exact outer|]. apply ReplayObligations.checked_binder; [reflexivity|].
+    apply (ReplayObligations.check_sound Σ 4); [exact outer|vm_compute; reflexivity]. }
+  have w1 := push _ w. have w2 := push _ w1. have w3 := push _ w2.
+  eapply (staged_replay_fix_cases completed_stage Σ X.ds consume_ctx (callback_block i) 0 (callback_def i)).
+  - reflexivity.
+  - destruct index as [->| ->]; vm_compute; reflexivity.
+  - destruct index as [->| ->]; vm_compute; reflexivity.
+  - destruct index as [->| ->]; vm_compute; reflexivity.
+  - destruct index as [->| ->]; vm_compute; reflexivity.
+  - exact outer.
+  - reflexivity.
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| |constructor].
+    apply (ReplayObligations.check_sound Σ 4); [exact outer|vm_compute; reflexivity].
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| | |constructor].
+    + change (Σ ⨾ (fix_context (callback_block i) ++ consume_ctx) ⊢ (callback_def i).(dbody) : fn).
+      apply type_Lambda.
+      * apply ReplayObligations.checked_binder; [reflexivity|].
+        apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+      * apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+      * apply (typed_case 1); [exact w1| |].
+        -- apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+        -- apply (typed_case 2); [exact w2| |].
+           ++ apply (ReplayObligations.check_sound Σ 2); [exact w2|vm_compute; reflexivity].
+           ++ apply (ReplayObligations.check_sound Σ 7); [exact w3|destruct index as [->| ->]; vm_compute; reflexivity].
+    + apply (ReplayObligations.check_sound Σ 4); [exact w|vm_compute; reflexivity].
+Qed.
+End TypedRule.
+End ReplayTests.
