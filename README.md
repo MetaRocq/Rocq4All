@@ -20,6 +20,7 @@ developed in Rocq on top of a fork of
 [Meven Lennon-Bertrand](https://www.meven.ac/),
 [Yann Leray](https://yann-leray.github.io/),
 [Kenji Maillard](https://kenji.maillard.blue/),
+[Loïc Pujet](https://pujet.fr/),
 [Matthieu Sozeau](https://sozeau.gitlabpages.inria.fr/www/),
 [Nicolas Tabareau](https://tabareau.fr/),
 [Éric Tanter](https://pleiad.cl/people/etanter),
