@@ -1,0 +1,26 @@
+A run1 ModelContainerFam base rc=0 8.98
+A run1 ModelContainerFam after rc=0 8.12
+A run1 ModelNestedAuto base rc=0 7.40
+A run1 ModelNestedAuto after rc=0 6.91
+A run1 ModelVirtualReg base rc=0 6.88
+A run1 ModelVirtualReg after rc=0 6.40
+A run1 ModelContRedex base rc=0 6.24
+A run1 ModelContRedex after rc=0 6.49
+A run2 ModelContainerFam base rc=0 8.17
+A run2 ModelContainerFam after rc=0 8.89
+A run2 ModelNestedAuto base rc=0 6.86
+A run2 ModelNestedAuto after rc=0 7.68
+A run2 ModelVirtualReg base rc=0 6.44
+A run2 ModelVirtualReg after rc=0 6.81
+A run2 ModelContRedex base rc=0 5.73
+A run2 ModelContRedex after rc=0 6.10
+A run3 ModelContainerFam base rc=0 8.09
+A run3 ModelContainerFam after rc=0 8.60
+A run3 ModelNestedAuto base rc=0 7.19
+A run3 ModelNestedAuto after rc=0 6.96
+A run3 ModelVirtualReg base rc=0 6.86
+A run3 ModelVirtualReg after rc=0 6.79
+A run3 ModelContRedex base rc=0 5.76
+A run3 ModelContRedex after rc=0 6.07
+
+long-test-envmodel (OCAMLRUNPARAM=o=120, after stage A): run1 138.38 s, run2 131.61 s (reported); base 137.6-140.8 s at b99a1d580

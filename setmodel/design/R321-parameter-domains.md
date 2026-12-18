@@ -150,3 +150,39 @@ need the same mechanism: `wb` only adds the `pviewF` view change in Stage B.
 
 T1 only, no-go.  No theory or test file changed.  The witnesses stay
 `direct = false` and their old-gate facts are unchanged.
+
+## Outcome (run 322)
+
+Stage A done (commit 63828a6dd), behaviour-preserving:
+
+* `ModelContainerFam.v`: generic `ccompG_restr pre` (restrict a `ccompG`
+  to the index suffix after a fixed prefix; same `cg_A`).
+* `ModelNestedAuto.v`: computed flag `ce_unifb` (via `unif_fieldb` /
+  `unif_dsb`): every `pviewF` domain is `wfm 0` and every `qviewF` layer
+  domain is `wfm (k - nq)`, i.e. no q1 reference.  `co_cc` is now guarded by
+  `G w /\ cleaf c w /\ ce_unifb c = true`.  A new field `co_ccq j u v q0` has
+  guard `G w /\ cleaf c w /\ #|q0| = ce_p1 /\ forall i, Box (nth i q0 ∅ ∈ 𝕍 lvl)`
+  and family `fun F idx' => mkfamN .. F (q0 ++ idx')`.  The smart constructor
+  `mk_cont_ok` derives both fields from the old-guard `ccompG`, so producers
+  (`reg_cont`, `vreg_cont`) only switched to it.  `contb_atP` also checks
+  `ce_unifb c`.  On today's gate this is implied by `famc_okgb`, so no lookup
+  changes.  `cfb_q` proves the new guard (lemma `cfb_unif`).
+* Tests unchanged; long test 131.6 s (second run, design/r322/timings.txt).  `Print Assumptions` is identical
+  to r320 (design/r322/PA.out.txt).
+
+Stage B not started (context budget).  Findings for the next run:
+
+* The views must not be relaxed in place.  `kind_okF` / `famc_okgb` use
+  `pviewF` / `qviewD`, so relaxing them would make today's gate register new
+  containers.  Parameterise the views by a flag `rq` ("q1 range allowed"),
+  with the gate passing `false` until stage C.
+* Fibering `ContInvF` (Θ/AX/AY/BX/BY/gX/gY taking `q`) needs a smallness
+  predicate `Qs w q` guarding `hAX`/`hAY`/`hmaps`/`hacc`, with `Pok -> Qs`
+  on `firstn p1`.  The current hypotheses are unconditional in `q`.
+* The uniform `co_cc` must still come out of the fibered construction for
+  `ce_unifb` containers, without a proof twin.  This needs either q-independent
+  bounds (`AX w q ≡ AX w q'` when the kind has no q1 reference) or a separate
+  uniform instantiation that passes a q-constant `Θ` (the brief's suggestion).
+  The latter is cheaper: `ccompG_fam_gen` keeps its current instantiation and
+  `co_ccq` for non-uniform containers comes from a new fibered instantiation.
+  Only containers that stage C admits need the fibered one.
