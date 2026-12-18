@@ -3,6 +3,7 @@
 
 tests/Core/ModelAccessTests.v
 tests/Inductive/ModelNestedGuardTests.v
+tests/Inductive/ModelLeanGuardTests.v
 tests/Inductive/ModelBlockNTests.v
 tests/Inductive/ModelBlockGTests.v
 tests/Inductive/ModelFamTests.v

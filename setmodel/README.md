@@ -266,17 +266,125 @@ The regression `DependentCallTest.inferred_call` checks a four-argument
 call returning `Vec n` in the successor branch of a three-argument caller.
 It exercises the call rule in isolation.
 
-These results require a `checked_block` derivation for the viewed
-Template source and the original PCUIC bodies. Local arguments can
-be typed by lookup. Other arguments, leaves and method bodies may
-require matching entries in the guard obligations of `type_Fix`.
-The guard does not yet produce all this evidence. The case rule covers
-data constructors with direct field annotations. The fold rule in
-`ModelNestedAlignment` still requires equations for the interpreted
-fold and a typed step. Arbitrary helpers, functional and container
-paths, and the general correspondence with the Lean view remain open.
-The model also needs `fields_read`. The public consistency theorems
-still use the structural guard.
+[ModelLeanGuard](theories/Inductive/ModelLeanGuard.v) derives
+`checked_block` by replaying the viewed Template block against the
+annotated PCUIC bodies. For direct constructor fields it obtains the
+induction hypotheses from ordinary mutual induction. It checks signatures,
+dependent call arguments, result indices and strict descent. It generates
+typing obligations for leaves, non-variable arguments and ambient methods
+applied to recursive results. For a lambda-headed recursor rule applied
+to local assumptions, `beta_step_sound` checks the original annotated
+domain and the relevance of the lambda and application. The semantic
+proof uses substitution and application of a set-theoretic function at
+an argument in its domain. It restores the original body for every
+recursive oracle, including any remaining applications. When a method
+takes several recursive results, replay checks the function prefix as
+well as the last argument. Each recursive result needs its own descent
+evidence. The new prefix rule uses a nondependent product with a
+nonpropositional codomain.
+
+An ambient method can also receive a callback that calls the recursive
+function. For a data result and a nonpropositional callback codomain,
+`visit_callback_sound` verifies the annotated domain and codomain and
+replays the callback body under a fresh binder. `shifted_sound` lifts the
+captured field paths and their indices. The callback argument has no
+descent evidence. A separate obligation checks that the codomain has
+the specified sort for every argument. This lets the model interpret
+the callback as a function for each recursive oracle.
+
+[ReplayObligations](theories/Guard/ReplayObligations.v) checks the two
+judgments required by `type_Fix` for each generated obligation. It checks
+the closed term against its product and the product against its sort.
+The checker handles variables, sorts, products, lambdas, applications,
+constants and saturated inductive and constructor nodes. It substitutes
+actuals into dependent telescopes and uses the verified universe-instance
+test. It compares annotated types exactly, with one additional rule for
+the application of a case motive to a constructor. Beneath the closing
+lambdas, it checks the premises of a typed head beta step on the expected
+type and converts the term back to the original type. Other conversions
+and unsupported syntax can still prevent certification.
+
+[ReplayDepth](theories/Guard/ReplayDepth.v) bounds the traversal by
+counting applications, lambdas and case arms in the annotated block.
+Substitution of a local variable preserves this weight, so contracting
+a rule on a variable strictly decreases it. `alignment_bound` and
+`bounded_obligations` prove that larger depths give the same decision
+and the same obligations. `ReplayObligations.budget_spec` proves that
+the maximum size of the closed subjects suffices whenever any fuel
+would succeed. The staged interface computes both bounds per block.
+
+The [tests](tests/Inductive/ModelLeanGuardTests.v) include
+`applied_rule_typed`, a complete PCUIC typing derivation for a nested
+match with an unreduced rule application. `pending_rule` checks the same
+block with a pending inductive signature. In `structural_view_typed` the
+view passes the structural test while the original application fails it.
+Replay uses the separate descent scan of the view and proves typing for
+the original application. `two_results_typed` passes the results of calls
+on two different descendants to the same binary method. The tests reject
+a call on the original input in either position, a wrong domain hidden
+by the rule view, and an ambient method of the wrong type.
+In `captured_callback_typed`, the callback may recurse on either of
+two captured predecessors. The immediate predecessor uses structural
+checking and case replay. The second predecessor needs the nested descent
+scan. The tests reject recursion on the arbitrary callback argument
+or the original input, and reject a missing codomain obligation.
+
+[LeanReplayDirect](theories/Inductive/Instance/LeanReplayDirect.v)
+proves semantic typing, consistency for propositional sorts and exclusion
+of inhabitants of empty inductives for `replay_guard`. It allows a prefix
+of definitions above an axiom-free, structurally well-formed base accepted
+by the direct model, with empty retroknowledge. The full environment must
+be well formed under replay. The proofs work for arbitrary source hints.
+For completed declarations, `from_erasure` reconstructs the source from
+PCUIC. `from_stages` can also use a stage with pending arities.
+On the nested route with completed declarations and recovered block
+metadata, `erased_replay_iff` characterizes replay acceptance as the Lean
+decision together with `erased_alignment`. The theorem `erased_replay_fix`
+combines those checks with the obligation decision and ordinary fixpoint
+premises to derive typing.
+
+Production uses `lean_template_guard` without these additional checks.
+For an individual block, `staged_replay_sound` takes production acceptance,
+a well-formed local context and successful `supplemental` checks to derive
+the PCUIC guard, fixpoint shape and typed obligations. With the usual
+definition typing and member lookup, `staged_replay_fix` reconstructs
+the `type_Fix` judgment. Neither theorem requires choosing a traversal
+depth or typing fuel.
+
+The sufficient hypothesis `covers_stage` of `lean_guard_spec` requires
+all accepted blocks with typed definitions to pass `supplemental`.
+**This fails in general.** In the regression `no_universal_coverage`,
+a constant function matches its input and then its predecessor. Both
+structural guards accept the block. The successor branch contains a
+match that the first obligation check leaves in `ReplayObligations.pending`.
+
+[ReplayCases](theories/Guard/ReplayCases.v) uses ordinary definition
+typing to discharge such matches. The lemma `abstract_case` shows which
+information survives replacement of recursive calls by induction
+hypotheses. The proof looks for a match with the same case information,
+universe instance, result sort, parameter count and cached contexts
+in a typed body. It recovers the inductive declaration and elimination
+conditions there. It checks the parameters, indices, motive, scrutinee,
+branch bodies and result type again in the new context. This also handles
+a change of binder depth when the branch gains an induction hypothesis.
+
+For the replay guard, `lean_guard_spec_iff` characterizes the checker's
+`direct_recursive_guard_spec` by `stage_requirements`. Given the matching
+stage, each accepted block with typed definitions requires annotated
+alignment, PCUIC fixpoint shape and typing of only the entries returned
+by `ReplayCases.remaining`. The lemma `ReplayCases.complete` reconstructs
+all the obligation judgments. When the remaining list is empty,
+`staged_replay_fix_cases` derives fixpoint typing from the other premises.
+The regressions `nested_constant_typed` and `nested_recursive_typed` use
+this result for the constant example and a recursive call beneath the
+inner match. Each has one pending entry after the first pass and none
+after the second.
+
+General production coverage remains open. The match search follows
+lambdas, applications, scrutinees and branches. Unsupported terms and
+conversions can leave obligations pending. The alignment proof still
+needs helper fixpoints, functional and container paths, and folds with
+typed steps. The public consistency theorems still use the structural guard.
 
 The [regressions](tests/Inductive/ModelNestedGuardTests.v) cover nested lists,
 unit thunks and the unique solution for leftmost depth. A callback test

@@ -102,6 +102,7 @@ theories/Inductive/ModelGlobal.v
 theories/Inductive/ModelNestedGlobal.v
 theories/Inductive/ModelNestedAlignment.v
 theories/Inductive/ModelDependentAlignment.v
+theories/Inductive/ModelLeanGuard.v
 theories/Inductive/ModelBlockN.v
 theories/Inductive/ModelBlockLfp.v
 theories/Inductive/ModelContainerInv.v
@@ -173,6 +174,7 @@ theories/Inductive/Instance/ModelNestedShape.v
 theories/Inductive/Instance/ModelNestedShapeC.v
 theories/Inductive/Instance/NestedDirectConsistency.v
 theories/Inductive/Instance/NestedGuardDirect.v
+theories/Inductive/Instance/LeanReplayDirect.v
 theories/Inductive/Instance/NestedListSem.v
 theories/Inductive/Instance/NestedListGuardDirect.v
 theories/CheckerConsistencySpec.v
@@ -414,3 +416,6 @@ theories/Guard/ModelGuardedCalls.v
 theories/Guard/RecursorFamily.v
 theories/Guard/RecursorListPlan.v
 theories/Guard/NestedListGuard.v
+theories/Guard/ReplayDepth.v
+theories/Guard/ReplayObligations.v
+theories/Guard/ReplayCases.v
