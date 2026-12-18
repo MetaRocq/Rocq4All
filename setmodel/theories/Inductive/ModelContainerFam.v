@@ -2168,6 +2168,38 @@ Definition ccompG_fam_gen (g : genv) ind j0 u v
     (fun R w j Pv idx x Y hl hP hQ _ hout hx => ΘF_out R w j Pv idx x Y hl hP hQ hout hx)
     m hunpc Ds hDs Gidx GG hGH hG1 (fun w F idx hF hl hP _ => hG2 w F idx hF hl hP) g ind j0 u v [] hpre heq.
 
+(** Run 324: the fibre prefix [q0] satisfies the fibre predicate. *)
+Lemma QfF_q0 idx : #|q0| = p1 -> QfF (firstn p1 (q0 ++ idx)).
+Proof.
+  intros h.
+  have e : firstn p1 (q0 ++ idx) = q0.
+  { rewrite firstn_app h Nat.sub_diag firstn_O app_nil_r -h. apply firstn_all. }
+  rewrite e. unfold QfF. destruct rq; [exact (eqS_refl _)|exact ttS].
+Qed.
+
+(** Run 324: the fibered family [ccompG] of a generic block, on the fibre of the
+    parameter prefix [q0] (of length [p1]): the family slot follows [q0]. The
+    smallness of [q0] is the section hypothesis [hq0s] (callers fold it into [H]).
+    With [rq := false], [q0 := []] this is not used by any gate (run 324). *)
+Definition ccompG_fam_genq (g : genv) ind j0 u v (hq0l : #|q0| = p1)
+  (heq : GG (subst_instance_valuation u v) -> forall args, g.(g_ind) ind u v args ≡
+     fib (bbnd mdecl (subst_instance_valuation u v)) (block_lfp gb kn mdecl (subst_instance_valuation u v)) j0 args) :
+  let w := subst_instance_valuation u v in
+  ccompG (GG w) (nw w) (g.(g_ind) ind u v) (fun F idx => mkfamN p1 (Ds w) pc F (q0 ++ idx)) :=
+  ccompG_famN gb kn mdecl hnpars hpar hmono hΨ p1 pc upc PokF H hH nw ΘF AUD AUD
+    AUD_smallq AUD_smallq
+    (fun w => jB (BΦF w) (gΦF w) ∅)
+    (fun w => jB (BΦF w) (gΦF w) oneS)
+    (fun w => jg (gΦF w)) (fun w => jg (gΦF w))
+    (fun w hw => jΘ_maps _ _ (ΦF_maps w hw)) (fun w hw => jΘ_acc _ _ _ _ _ (ΦF_acc _ w (hCacc w hw) ctor_prefF))
+    (fun _ q => QfF q) (fun _ _ _ _ h => h) (fun _ _ h => h)
+    (fun w q Pv hw _ hP => hPokF w q Pv hw hP) PokF_inv PokF_wa hinv_n (fun w w' hv X Y c _ _ => ΘF_vagree w w' hv X Y c)
+    hwa_n (fun w X Y c _ _ => ΘF_wa w X Y c) ΘF_bnd ΘF_shape
+    (fun R w j Pv idx x Y hl hP _ _ hin hx => ΘF_in R w j Pv idx x Y hl hP hin hx)
+    (fun R w j Pv idx x Y hl hP hQ _ hout hx => ΘF_out R w j Pv idx x Y hl hP hQ hout hx)
+    m hunpc Ds hDs Gidx GG hGH hG1 (fun w F idx hF hl hP _ => hG2 w F idx hF hl hP) g ind j0 u v q0
+    (fun idx _ => QfF_q0 idx hq0l) heq.
+
 Definition ccomp_fam_gen (g : genv) ind j0 u v
   (hpre : forall idx, GG (subst_instance_valuation u v) -> QfF (firstn p1 idx))
   (heq : forall args, g.(g_ind) ind u v args ≡
