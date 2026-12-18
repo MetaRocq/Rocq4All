@@ -10,7 +10,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard TemplateNestedStructuralGuard TemplateLeanGuard TemplateDirectListGuard PCUICStructuralGuard PCUICFixShape.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelGlobal ModelNestedGlobal ModelNestedAlignment.
-From MetaRocq.SetModel Require Import ModelDependentAlignment ReplayObligations ReplayDepth.
+From MetaRocq.SetModel Require Import ModelDependentAlignment ReplayObligations ReplayDepth ReplayCases.
 Import ReplayDepth.
 
 Module ModelLeanGuardF (Import Z : IZFU) (Import C : ChoiceOp Z) (Import M : GlobalT Z C).
@@ -1028,6 +1028,28 @@ Proof.
     (proj1 (proj2 cert)) obs).
 Qed.
 
+(** Use the ordinary typing of the bodies to revisit matches under the
+    induction hypotheses. As in [staged_replay_fix], the conclusion is
+    an unsquashed typing derivation. *)
+Theorem staged_replay_fix_cases (Σ : global_env_ext) ds Γ mf i d :
+  stage Σ = Some ds ->
+  @template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    ds false (trans_local Γ) (map template_erased_definition mf) = true ->
+  alignment_at Σ Γ mf (ReplayDepth.bound mf) = true ->
+  wf_fixpoint Σ mf ->
+  ReplayCases.remaining Σ Γ mf (guard_obligations Σ mf) = [] ->
+  wf_local Σ Γ -> nth_error mf i = Some d ->
+  All_def_type_c (typing Σ) Γ mf ->
+  All_def_body_c (typing Σ) (fix_context mf) Γ mf ->
+  Σ ⨾ Γ ⊢ tFix mf i : d.(dtype).
+Proof.
+  intros at_stage accepted aligned shape done wfΓ idx ty bd.
+  apply (type_Fix _ _ _ _ d wfΓ (proj2 (staged_guard_iff Σ ds Γ mf at_stage accepted)
+    aligned) idx ty bd shape).
+  apply (ReplayCases.complete Σ Γ mf _ wfΓ (All_def_body_of_c bd)).
+  rw done. constructor.
+Qed.
+
 (** A sufficient condition for automatic replay. It need not hold even
     on a typed block. A branch obligation can itself contain a case. *)
 Definition covers_stage (Σ : global_env_ext) ds :=
@@ -1057,7 +1079,7 @@ Definition stage_requirements (Σ : global_env_ext) ds :=
       ds false (trans_local Γ) (map template_erased_definition mf) = true ->
     alignment_at Σ Γ mf (ReplayDepth.bound mf) = true /\ wf_fixpoint Σ mf /\
     ∥ All (on_obligation (typing Σ) Γ)
-        (ReplayObligations.pending Σ Γ (guard_obligations Σ mf)) ∥.
+        (ReplayCases.remaining Σ Γ mf (guard_obligations Σ mf)) ∥.
 
 Theorem lean_guard_spec_iff (Σ : global_env_ext) ds :
   stage Σ = Some ds ->
@@ -1070,13 +1092,13 @@ Proof.
     destruct (spec false Γ mf wfΓ types bodies ok) as [gd [shape [obs]]].
     split; [exact (proj1 (staged_guard_iff Σ ds Γ mf at_stage ok) gd)|].
     split; [exact shape|]. constructor.
-    exact (ReplayObligations.pending_of_all Σ Γ _ obs).
+    exact (ReplayCases.remaining_of_all Σ Γ mf _ obs).
   - intros req co Γ mf wfΓ types bodies ok.
     destruct co; [discriminate|].
     destruct (req Γ mf wfΓ types bodies ok) as [a [shape [obs]]].
     split; [exact (proj2 (staged_guard_iff Σ ds Γ mf at_stage ok) a)|].
     split; [exact shape|]. constructor.
-    exact (ReplayObligations.complete_pending Σ Γ _ wfΓ obs).
+    exact (ReplayCases.complete Σ Γ mf _ wfΓ bodies obs).
 Qed.
 End StagedReplay.
 (** What remains to check on the annotated block once the executable

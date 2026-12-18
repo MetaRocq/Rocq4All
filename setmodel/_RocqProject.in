@@ -411,3 +411,4 @@ theories/Guard/RecursorListPlan.v
 theories/Guard/NestedListGuard.v
 theories/Guard/ReplayDepth.v
 theories/Guard/ReplayObligations.v
+theories/Guard/ReplayCases.v

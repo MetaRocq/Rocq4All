@@ -80,16 +80,21 @@ Fixpoint check (fuel : nat) (Γ : context) (t T : term) : bool :=
     the target, underneath the lambdas that close the obligation. *)
 Definition exactb Γ t T := check (size t) Γ t T.
 
-Definition beta_target Γ t T :=
+Definition beta_result Γ T :=
   match T with
   | tApp na s r A (tSort u) (tLambda na' s' r' A' B' b as f) x =>
     let Δ := vass na s A :: Γ in
-    (relevance_of_sort s == na.(binder_relevance)) &&
+    if (relevance_of_sort s == na.(binder_relevance)) &&
     exactb Γ A (tSort s) && exactb Δ (tSort u) (tSort r) &&
     exactb Δ b (tSort u) && exactb Γ x A &&
-    exactb Γ f (tProd na s r A (tSort u)) &&
-    exactb Γ t (b{0 := x})
-  | _ => false end.
+    exactb Γ f (tProd na s r A (tSort u))
+    then Some (b{0 := x},u) else None
+  | _ => None end.
+
+Definition beta_target Γ t T :=
+  match beta_result Γ T with
+  | Some (B,_) => exactb Γ t B
+  | None => false end.
 
 Fixpoint under_lambdas Γ t T :=
   match t with
@@ -267,15 +272,16 @@ Lemma exactb_sound Γ t T :
   wf_local Σ Γ -> exactb Γ t T = true -> Σ ⨾ Γ ⊢ t : T.
 Proof. exact (check_sound _ _ _ _). Qed.
 
-Lemma beta_target_sound Γ t T :
-  wf_local Σ Γ -> beta_target Γ t T = true -> Σ ⨾ Γ ⊢ t : T.
+Lemma beta_result_sound Γ T R u :
+  wf_local Σ Γ -> beta_result Γ T = Some (R,u) ->
+  (Σ ⨾ Γ ⊢ T : tSort u) × convSpec0 typing Σ Γ T R (tSort u).
 Proof.
   intros wfΓ.
   destruct T as [| | | | | | | |na s r A B f x| | | | | | | | | | | ]; try discriminate.
-  destruct B as [| | |u| | | | | | | | | | | | | | | | ]; try discriminate.
+  destruct B as [| | |v| | | | | | | | | | | | | | | | ]; try discriminate.
   destruct f as [| | | | | |na' s' r' A' B' b| | | | | | | | | | | | | ]; try discriminate.
-  cbn [beta_target]. intro h.
-  apply andb_true_iff in h as [h body].
+  cbn [beta_result]. destruct (_ && _) eqn:h; [|discriminate].
+  injection 1 as <- <-.
   apply andb_true_iff in h as [h fn].
   apply andb_true_iff in h as [h arg].
   apply andb_true_iff in h as [h mot].
@@ -286,11 +292,19 @@ Proof.
   pose proof (exactb_sound _ _ _ ext cod) as sortB.
   pose proof (exactb_sound _ _ _ wfΓ fn) as head.
   pose proof (exactb_sound _ _ _ wfΓ arg) as actual.
-  apply (type_Conv _ _ _ (b{0 := x}) _ u).
-  - exact (exactb_sound _ _ _ wfΓ body).
-  - exact (type_App _ _ _ na A (tSort u) s r x bind sortB head actual).
-  - apply conv_Sym. exact (conv_beta _ _ _ na A b x (tSort u) s r
+  split.
+  - exact (type_App _ _ _ na A (tSort v) s r x bind sortB head actual).
+  - exact (conv_beta _ _ _ na A b x (tSort v) s r
       na' A' B' s' r' bind sortB (exactb_sound _ _ _ ext mot) actual head).
+Qed.
+
+Lemma beta_target_sound Γ t T :
+  wf_local Σ Γ -> beta_target Γ t T = true -> Σ ⨾ Γ ⊢ t : T.
+Proof.
+  intros wfΓ. unfold beta_target.
+  destruct (beta_result Γ T) as [[B u]|] eqn:h; [|discriminate].
+  intro body. destruct (beta_result_sound _ _ _ _ wfΓ h) as [sortT conv].
+  eapply type_Conv; [exact (exactb_sound _ _ _ wfΓ body)|exact sortT|now apply conv_Sym].
 Qed.
 
 Lemma under_lambdas_sound Γ t T :

@@ -302,21 +302,36 @@ The sufficient hypothesis `covers_stage` of `lean_guard_spec` requires
 all accepted blocks with typed definitions to pass `supplemental`.
 **This fails in general.** In the regression `no_universal_coverage`,
 a constant function matches its input and then its predecessor. Both
-structural guards accept the block. The obligation for the successor
-branch contains a case, which the automatic obligation checker cannot
-type. The proof `nested_constant_typed` derives the full typing judgment
-by proving that one remaining obligation under the additional induction
-hypothesis.
+structural guards accept the block. The successor branch contains a
+match that the first obligation check leaves in `ReplayObligations.pending`.
+
+[ReplayCases](theories/Guard/ReplayCases.v) uses ordinary definition
+typing to discharge such matches. The lemma `abstract_case` shows which
+information survives replacement of recursive calls by induction
+hypotheses. The proof looks for a match with the same case information,
+universe instance, result sort, parameter count and cached contexts
+in a typed body. It recovers the inductive declaration and elimination
+conditions there. It checks the parameters, indices, motive, scrutinee,
+branch bodies and result type again in the new context. This also handles
+a change of binder depth when the branch gains an induction hypothesis.
 
 For the replay guard, `lean_guard_spec_iff` characterizes the checker's
 `direct_recursive_guard_spec` by `stage_requirements`. Given the matching
 stage, each accepted block with typed definitions requires annotated
 alignment, PCUIC fixpoint shape and typing of only the entries returned
-by `ReplayObligations.pending`. The lemma `complete_pending` combines
-these proofs with automatically checked entries. Establishing these
-requirements in general remains open, including helper fixpoints,
-functional and container paths, and folds with typed steps. The public
-consistency theorems still use the structural guard.
+by `ReplayCases.remaining`. The lemma `ReplayCases.complete` reconstructs
+all the obligation judgments. When the remaining list is empty,
+`staged_replay_fix_cases` derives fixpoint typing from the other premises.
+The regressions `nested_constant_typed` and `nested_recursive_typed` use
+this result for the constant example and a recursive call beneath the
+inner match. Each has one pending entry after the first pass and none
+after the second.
+
+General production coverage remains open. The match search follows
+lambdas, applications, scrutinees and branches. Unsupported terms and
+conversions can leave obligations pending. The alignment proof still
+needs helper fixpoints, functional and container paths, and folds with
+typed steps. The public consistency theorems still use the structural guard.
 
 The [regressions](tests/Inductive/ModelNestedGuardTests.v) cover nested lists,
 unit thunks and the unique solution for leftmost depth. A callback test
