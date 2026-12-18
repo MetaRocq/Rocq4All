@@ -235,7 +235,7 @@ Definition al_K := fkind_none al_gb al_kn al_mdecl (fun c => [c]) (fun _ => True
 (** Run 310: [All] has no W-style field. *)
 Lemma al_hPs w j idecl k cdecl i d A : True -> nth_error (ind_bodies al_mdecl) j = Some idecl ->
   nth_error (ind_ctors idecl) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
-  In A (pdomF al_kn al_mdecl 1 (0 + i) d.(decl_type)) ->
+  In A (pdomF al_kn al_mdecl 1 0 (0 + i) d.(decl_type)) ->
   forall ρ, (forall i, ρ i ∈ 𝕍 1) -> interp al_gb w ρ A ∈ 𝕍 1.
 Proof.
   intros _ h1 h2 h3 h4.

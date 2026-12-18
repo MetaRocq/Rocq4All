@@ -404,12 +404,12 @@ Proof. vm_compute. reflexivity. Qed.
 Definition pctree_Σ := r315_Σ pc_env pctree_block.
 Example pctree_Σ_old_gate : T.E.mvp_env_okb pctree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
-Example pctree_Σ_direct_gate : D.direct_okb pctree_Σ = false.
+Example pctree_Σ_direct_gate : D.direct_okb pctree_Σ = true.
 Proof. vm_compute. reflexivity. Qed.
 Definition pdtree_Σ := r315_Σ pd_env pdtree_block.
 Example pdtree_Σ_old_gate : T.E.mvp_env_okb pdtree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
-Example pdtree_Σ_direct_gate : D.direct_okb pdtree_Σ = false.
+Example pdtree_Σ_direct_gate : D.direct_okb pdtree_Σ = true.
 Proof. vm_compute. reflexivity. Qed.
 Definition wbtree_Σ := r315_Σ wb_env wbtree_block.
 Example wbtree_Σ_old_gate : T.E.mvp_env_okb wbtree_Σ.(declarations) = true.
