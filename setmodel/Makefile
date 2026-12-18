@@ -42,8 +42,9 @@ long-test: $(LONGT)/TypingAcceptance.vo $(LONGT)/TypingAcceptanceOne.vo
 
 long-test-par: $(LONGT)/TypingAcceptancePar.vo $(LONGT)/TypingAcceptanceP3.vo
 
+LONG_COMPILE = rocq c $$(grep -v '^\#' metarocq-config) -R theories MetaRocq.SetModel -R tests MetaRocq.SetModel -Q $(LONGT) ""
 $(LONGT)/%.vo: $(LONGT)/%.v | coq tests
-	rocq c $$(grep -v '^#' metarocq-config) -R theories MetaRocq.SetModel -R tests MetaRocq.SetModel -Q $(LONGT) "" $<
+	$(LONG_COMPILE) $<
 
 $(LONGT)/TypingAcceptance.vo $(LONGT)/TypingAcceptanceOne.vo $(LONGPARTS): $(LONGDEFS)
 $(LONGT)/TypingAcceptancePar.vo: $(LONGDEFS) $(LONGPARTS)
@@ -71,6 +72,16 @@ $(LONGT)/TypingTopDefs.vo: $(LONGDEFS)
 # since run 290: the vm_compute of env_chk is 107 s, was 1161 s).
 long-test-envmodel: $(LONGT)/TypingEnvModel.vo
 $(LONGT)/TypingEnvModel.vo: $(LONGDEFS)
+
+# Quote with opaque proof bodies and check the remaining type declarations.
+.PHONY: long-test-transparent
+long-test-transparent: Makefile.rocq
+	$(MAKE) -f Makefile.rocq theories/Legacy/Pipeline/NestedMvpElab.vo \
+	  theories/Inductive/Instance/NestedDirectConsistency.vo
+	$(LONG_COMPILE) $(LONGT)/TypingTransparent.v
+	$(LONG_COMPILE) $(LONGT)/TypingTransparentGuard.v
+	$(LONG_COMPILE) $(LONGT)/TypingTransparentDirect.v
+	$(LONG_COMPILE) $(LONGT)/TypingTransparentModel.v
 
 # Run 154: opt-in extracted check of the same statement (not kernel-checked; see
 # tests-extracted/README.md).  Build products go to CSX_BUILD only.
