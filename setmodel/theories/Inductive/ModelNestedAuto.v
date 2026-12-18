@@ -589,14 +589,14 @@ Fixpoint domsb (k : nat) (sb : list term) (bs : list lbind) (ds : list term) : b
   end.
 
 (** Run 327 (stage C, S3): the parameter prefix of a non-uniform container
-    must be closed and small.  [q1nb] is the per-argument oracle; it is
-    [false] for now (no non-uniform container is registered yet), and the
-    use-site proofs ([cfb_qq]) only rely on [q1nb_closed] and [q1nb_any]. *)
-Definition q1nb (t : term) : bool := false.
+    must be closed and small.  Run 328 (T1): [q1nb] is the per-argument
+    oracle, a closed term accepted by [fsmall2b] (sound by [fsmall2b_sound]
+    in [cfb_q1_small]). *)
+Definition q1nb (t : term) : bool := if wfm (fun _ => true) 0 t then fsmall2b t else false.
 Lemma q1nb_closed t : q1nb t -> wfm (fun _ => true) 0 t.
-Proof. discriminate. Qed.
-Lemma q1nb_any (P : term -> SProp) t : q1nb t -> P t.
-Proof. discriminate. Qed.
+Proof. unfold q1nb. by destruct (wfm (fun _ => true) 0 t). Qed.
+Lemma q1nb_small t : q1nb t -> fsmall2b t.
+Proof. unfold q1nb. by destruct (wfm (fun _ => true) 0 t). Qed.
 Definition q1okb (l : list term) : bool := forallb q1nb l.
 
 Lemma q1okb_closed g v γ γ' l : q1okb l -> map (interp g v γ) l ≡ map (interp g v γ') l.
@@ -1260,7 +1260,7 @@ Qed.
 Lemma cfb_q1_small : q1okb l1 -> forall x, In x (map (interp g0 w (fun _ => ∅)) l1) -> x ∈ 𝕍 (lvl w s0).
 Proof.
   unfold q1okb. intros h x hx. apply in_map_iff in hx. destruct hx as [t [<- ht]].
-  exact (q1nb_any (fun t => interp g0 w (fun _ => ∅) t ∈ 𝕍 (lvl w s0)) t (proj1 (forallb_forall _ _) h t ht)).
+  exact (fsmall2b_sound w hw t (fun _ => ∅) (q1nb_small t (proj1 (forallb_forall _ _) h t ht)) (fun _ => empty_in_univ _)).
 Qed.
 
 Lemma cfb_q : G (subst_instance_valuation uc w) /\ cleaf c (subst_instance_valuation uc w).

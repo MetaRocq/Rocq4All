@@ -662,8 +662,8 @@ Qed.
 Lemma dA_small w (hw : G w) t : vP kn mdecl cs s0 φ bf cdf cwalk tyf t -> dA w t ∈ 𝕍 (lvl w s0).
 Proof.
   intros h0. unfold dA. unfold vP in h0. destruct (field0b kn mdecl cs s0 φ bf cdf t) eqn:hf.
-  - exact (fA_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hGφ w hw _).
-  - exact (xA0_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hGφ w hw _ h0).
+  - exact (fA_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hGφ hbf hbsm hcf w hw _).
+  - exact (xA0_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hGφ hbf hbsm hcf w hw _ h0).
 Qed.
 
 (** A tuple component: accepted by [vP] after the walk, possibly through
@@ -997,7 +997,7 @@ Qed.
 Lemma yA_small w (hw : G w) t : tfield_okb t -> yA w t ∈ 𝕍 (lvl w s0).
 Proof.
   unfold tfield_okb, yA. destruct (vfield_okb kn mdecl cs s0 φ bf cdf cwalk tyf t) eqn:h; cbn; intros h'.
-  - exact (xA_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hGφ w hw t h).
+  - exact (xA_small g0 kn mdecl cs G hGc hcs s0 φ bf cdf cwalk tyf hGφ hbf hbsm hcf w hw t h).
   - exact (tA_small w hw t h').
 Qed.
 
