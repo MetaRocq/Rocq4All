@@ -102,8 +102,16 @@ Fixpoint native_binders (ty : NT.term) : list PCUICEnvironment.context_decl :=
  | NT.tLetIn na b A B => BasicAst.mkdecl na (Some (plain b)) (plain A) witness_sort :: native_binders B
  | _ => []
  end.
+(** Saturating a partially applied inductive needs its arity in the
+    quotation being annotated. Bypassing opacity can bring in additional
+    inductives through proof bodies, so lookup must use that quotation. *)
+Module Type NativeDeclarations.
+  Parameter decls : NT.Env.global_declarations.
+End NativeDeclarations.
+
+Module AnnotateWith (Input : NativeDeclarations).
 Definition native_ind_type i : NT.term :=
- match native_lookup native_env.(NT.Env.declarations) i.(inductive_mind) with
+ match native_lookup Input.decls i.(inductive_mind) with
  | Some (NT.Env.InductiveDecl md) =>
      match nth_error md.(NT.Env.ind_bodies) i.(inductive_ind) with Some b => b.(NT.Env.ind_type) | None => NT.tSort Sort.type0 end
  | _ => NT.tSort Sort.type0 end.
@@ -207,6 +215,13 @@ Definition annotate_global_uncached (d : kername * NT.Env.global_decl) : kername
    {| NEP.cst_type := annotate cb.(NT.Env.cst_type); NEP.cst_body := option_map annotate cb.(NT.Env.cst_body);
       NEP.cst_universes := cb.(NT.Env.cst_universes); NEP.cst_relevance := cb.(NT.Env.cst_relevance); NEP.cst_quot := cb.(NT.Env.cst_quot) ; NEP.cst_height := cb.(NT.Env.cst_height); NEP.cst_abbrev := cb.(NT.Env.cst_abbrev); NEP.cst_opaque := cb.(NT.Env.cst_opaque)  |}
  end).
+End AnnotateWith.
+
+Module NativeInput.
+  Definition decls := native_env.(NT.Env.declarations).
+End NativeInput.
+Include AnnotateWith NativeInput.
+
 (** Memoize the few declaration bodies inspected by the witness tactics.
     Skipped environment entries retain lazy annotation; eager translation of
     all native dependencies would normalize large unrelated declarations. *)

@@ -195,6 +195,14 @@ EXTERNAL = {
         "setmodel/Makefile long-test, long-test-par, long-test-cs (opt-in, hours)",
     "setmodel/tests-long/ConvSpecDefs.v":
         "setmodel/Makefile long-test, long-test-par, long-test-cs (opt-in, hours)",
+    "setmodel/tests-long/TypingTransparent.v":
+        "setmodel/Makefile long-test-transparent (opt-in)",
+    "setmodel/tests-long/TypingTransparentGuard.v":
+        "setmodel/Makefile long-test-transparent (opt-in)",
+    "setmodel/tests-long/TypingTransparentDirect.v":
+        "setmodel/Makefile long-test-transparent (opt-in)",
+    "setmodel/tests-long/TypingTransparentModel.v":
+        "setmodel/Makefile long-test-transparent (opt-in)",
     "setmodel/tests-long/TypingEnvModel.v":
         "setmodel/Makefile long-test-envmodel (opt-in, about 2 min)",
     "setmodel/tests-long/TypingTopDefs.v":
