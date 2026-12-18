@@ -22,9 +22,11 @@ is proved, with the missing direct-gate facts as explicit hypotheses.
   - `cont_okbA`: every declaration name is fresh against the containers registered in its
     tail (`ce_freshb`: a different name, and the container parameter domains pass `wfm` with
     "≠ kn"). The old gate has no counterpart.
-  - `nested_env_okcb`, per block: `supported_declb &&
-    (plain_positivityb || nested_okcb φ rest kn md)` (until the `Acc` change for nested
-    blocks it also asked `sprop_elim_proofsb` of every block).
+  - `nested_env_okcb`, per block: `plain_positivityb || nested_okcb φ rest kn md`
+    (until the `Acc` change for nested blocks it also asked `sprop_elim_proofsb` of
+    every block; until the kernel rule `onRecArgsIndependent` was extended it also had
+    the conjunct `supported_declb`, which now follows from typing,
+    `SupportedTyped.wf_supported`).
   - `nested_okcb` = `nested_okgb` over the registered containers `cs_ofA (valtC φ) (Some φ) rest`.
 
 ### Per disjunct
@@ -107,8 +109,10 @@ wf/axiom_free hypotheses are not used.
 **Final relationship (run 317, `design/R317-implication-with-reg.md`).** The theorem
 `mvp_env_okb_direct_okb` replaces `nested_gap_ok` by the weaker `nested_reg_ok`: on
 blocks accepted only through a nested disjunct of the old gate it asks for
-`nested_okcb` alone; `supported_declb` is derived from it. Under the old gate the two
-hypotheses are equivalent (`nested_gap_ok_nested_reg_ok`, `nested_reg_ok_nested_gap_ok`).
+`nested_okcb` alone. Under the old gate the two
+hypotheses are equivalent (`nested_reg_ok_nested_gap_ok`; `nested_gap_ok_nested_reg_ok`
+now has the premise `ind_decls_all supported_decl decls`, given by typing, because the
+direct per-block check no longer contains `supported_declb`).
 So: old gate + `cont_okbA` + `nested_reg_ok` implies the direct
 gate, and `nested_reg_ok` cannot be dropped (`pb1tree_Σ`).
 

@@ -109,7 +109,7 @@ Proof.
    inversion lets as [|? ? let_free tail_lets]; subst.
    destruct d as [na [b|] ty sd]; cbn in type_free,body_free,recursive,tail,let_free,typed,length,ready |- *.
    + assert (body_equal : interp (gV g0 kn md R) w Ea b ≡ interp gT w Es b).
-     { refine (trans (away _ _ let_free) _). apply (interp_noccur _ _ _ (precs recs)); assumption. }
+     { refine (trans (away _ _ let_free) _). apply (interp_noccur_idx _ _ _ (precs recs)); assumption. }
      apply (IH (map S recs) (S q)); try assumption.
      * exact (agree_scons_same _ _ _ _ _ body_equal equal).
      * intros p e he. pose proof (domw_range kn gT w T _ bs (S q) p e he) as range.
@@ -119,7 +119,7 @@ Proof.
      destruct typed as [ha rest]. destruct ready as [head_ready rest_ready].
      destruct (no_ind_occ kn ty) eqn:absent.
      * assert (type_equal : interp (gV g0 kn md R) w Ea ty ≡ interp gT w Es ty).
-       { refine (trans (away _ _ absent) _). apply (interp_noccur _ _ _ (precs recs)); assumption. }
+       { refine (trans (away _ _ absent) _). apply (interp_noccur_idx _ _ _ (precs recs)); assumption. }
        assert (actual : a ∈ interp (gV g0 kn md R) w Ea ty)
          by exact (transpS (fun X => a ∈ X) (sym type_equal) ha).
        split; [exact actual|]. apply (IH (map S recs) (S q)); try assumption; try lia.
@@ -291,7 +291,7 @@ Theorem telescope_generic_source_selected_equation {cf : checker_flags} {gc : Gu
  nb = #|md.(ind_bodies)| -> Valid n i ->
  (forall name instance valuation, g_const g0 name instance valuation ≡ g_const (base i) name instance valuation) ->
  genv_agree (fun name => negb (kn == name)) (gV g0 kn md R) (base i) ->
- (forall c, c < kinds -> Matches i c -> rec_args_ok kn [] (T c)) ->
+ (forall c, c < kinds -> Matches i c -> rec_args_idx_ok kn [] (T c)) ->
  (forall c, c < kinds -> Matches i c -> forall q d,
    nth_error (T c) q = Some d -> d.(decl_body) = None ->
    no_ind_occ kn d.(decl_type) = false ->

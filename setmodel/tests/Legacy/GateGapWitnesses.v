@@ -19,7 +19,8 @@ From MetaRocq.SetModel Require LeanAccTests.
     [nested_okcb] (more precisely [vblock_okb]): the container is not
     registered by [cs_ofA (valtC φ)], whose entries are only
     [nested_mutual] and [nmc_list].  [cont_okbA], [supported_declb] and
-    [sprop_elim_proofsb] all hold.
+    [sprop_elim_proofsb] all hold ([supported_declb] is no longer a conjunct
+    of the direct gate).
 
     - [pftree_Σ] (question Q1(c), closed mode [mvp_nested_okb]; a
       dependent codomain under a product):
@@ -447,9 +448,31 @@ Proof.
   rewrite pb1tree_Σ_reg_okb in hb. discriminate hb.
 Qed.
 
+(** [mvp_env_okb_direct_iff] asks [supported_decl] of every block (the direct
+    check no longer tests it; on a well-formed environment typing gives it). *)
+Example pb1tree_Σ_supported :
+  SupportedTyped.ind_decls_all SupportedSpec.supported_decl pb1tree_Σ.(declarations).
+Proof.
+  apply Forall_forall. intros d hd.
+  assert (hb : forallb (fun d => match d.2 with
+      | InductiveDecl mdecl => SupportedDec.supported_declb d.1 mdecl
+      | ConstantDecl _ => true end) pb1tree_Σ.(declarations) = true)
+    by (vm_compute; reflexivity).
+  pose proof (proj1 (forallb_forall _ _) hb d hd) as h.
+  destruct d as [kn [cb|mdecl]]; cbn in *; [exact I|].
+  exact (proj1 (SupportedDec.supported_declb_spec _ _) h).
+Qed.
+
 Example pb1tree_Σ_rejected_via_reg : G.D.direct_okb pb1tree_Σ <> true.
 Proof.
-  intros hd. exact (pb1tree_Σ_not_reg (proj1 (G.mvp_env_okb_direct_iff _ pb1tree_Σ_old_gate_G) hd)).
+  intros hd.
+  exact (pb1tree_Σ_not_reg (proj1 (G.mvp_env_okb_direct_iff _ pb1tree_Σ_supported pb1tree_Σ_old_gate_G) hd)).
 Qed.
+
+(** The direct per-block check is [plain_positivityb || nested_okcb]: it does
+    not depend on [supported_declb]. *)
+Example direct_blockb_no_supported φ rest kn md :
+  G.D.direct_blockb φ rest kn md = (SupportedDec.plain_positivityb kn md || G.D.nested_okcb φ rest kn md).
+Proof. exact (G.D.direct_blockb_spec φ rest kn md). Qed.
 
 End GateGapWitnesses.

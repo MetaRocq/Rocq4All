@@ -4,6 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelW.
+From MetaRocq.SetModel Require SupportedTyped.
 
 (** * Functional recursive arguments in the model
 
@@ -17,7 +18,10 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelW.
 
 
     Two environments that differ only at variables a term does not mention
-    interpret it alike: this is how the arguments of a constructor that do
+    interpret it alike ([interp_noccur_idx], for the occurrence test
+    [noccur_plain_idx] of the kernel rule on recursive arguments, which
+    inspects exactly the positions [interp] reads and the return type of a
+    match; [interp_noccur] for [noccur_between]): this is how the arguments of a constructor that do
     not depend on its recursive arguments are seen to be independent of
     them. *)
 
@@ -34,7 +38,7 @@ Definition pshift (m : nat) (P : nat -> bool) : nat -> bool :=
   fun i => if i <? m then false else P (i - m).
 
 Lemma pshift_noccur (P : nat -> bool) m t :
-  (forall k, P k -> noccur_between (m + k) 1 t) -> forall k, pshift m P k -> noccur_between k 1 t.
+  (forall k, P k -> noccur_plain_idx (m + k) 1 t) -> forall k, pshift m P k -> noccur_plain_idx k 1 t.
 Proof.
   intros h k. unfold pshift. destruct (Nat.ltb_spec k m); [discriminate|].
   intros hk. specialize (h _ hk). now replace (m + (k - m)) with k in h by lia.
@@ -57,18 +61,18 @@ Proof.
 Qed.
 
 Lemma noccur_forallb (P : nat -> bool) l :
-  (forall k, P k -> forallb (noccur_between k 1) l) ->
-  All (fun t => forall k, P k -> noccur_between k 1 t) l.
+  (forall k, P k -> forallb (noccur_plain_idx k 1) l) ->
+  All (fun t => forall k, P k -> noccur_plain_idx k 1 t) l.
 Proof.
   intros h. induction l as [|t l IH]; constructor.
   - intros k hk. specialize (h k hk). cbn in h. now rtoProp.
   - apply IH. intros k hk. specialize (h k hk). cbn in h. now rtoProp.
 Qed.
 
-Lemma map_interp_noccur_box g v (P : nat -> bool) γ γ' l :
-  All (fun t => Box (forall (P : nat -> bool) γ γ', (forall k, P k -> noccur_between k 1 t) ->
+Lemma map_interp_noccur_idx_box g v (P : nat -> bool) γ γ' l :
+  All (fun t => Box (forall (P : nat -> bool) γ γ', (forall k, P k -> noccur_plain_idx k 1 t) ->
          (forall i, P i = false -> γ i ≡ γ' i) -> interp g v γ t ≡ interp g v γ' t)) l ->
-  All (fun t => forall k, P k -> noccur_between k 1 t) l ->
+  All (fun t => forall k, P k -> noccur_plain_idx k 1 t) l ->
   (forall i, P i = false -> γ i ≡ γ' i) ->
   map (interp g v γ) l ≡ map (interp g v γ') l.
 Proof.
@@ -77,17 +81,17 @@ Proof.
 Qed.
 
 Lemma noccur_fix_All (P : nat -> bool) n (m : mfixpoint) :
-  (forall k, P k -> forallb (test_def (noccur_between k 1) (noccur_between (n + k) 1)) m) ->
-  All (fun d => ((forall k, P k -> noccur_between k 1 d.(dtype)) ×
-                 (forall k, P k -> noccur_between (n + k) 1 d.(dbody)))%type) m.
+  (forall k, P k -> forallb (test_def (noccur_plain_idx k 1) (noccur_plain_idx (n + k) 1)) m) ->
+  All (fun d => ((forall k, P k -> noccur_plain_idx k 1 d.(dtype)) ×
+                 (forall k, P k -> noccur_plain_idx (n + k) 1 d.(dbody)))%type) m.
 Proof.
   induction m as [|d m IH]; intros h; constructor.
   - split; intros k hk; specialize (h k hk); cbn in h; unfold test_def in h; now rtoProp.
   - apply IH. intros k hk. specialize (h k hk). cbn in h. now rtoProp.
 Qed.
 
-Lemma interp_noccur_box g v t : Box (forall (P : nat -> bool) γ γ',
-  (forall k, P k -> noccur_between k 1 t) -> (forall i, P i = false -> γ i ≡ γ' i) ->
+Lemma interp_noccur_idx_box g v t : Box (forall (P : nat -> bool) γ γ',
+  (forall k, P k -> noccur_plain_idx k 1 t) -> (forall i, P i = false -> γ i ≡ γ' i) ->
   interp g v γ t ≡ interp g v γ' t).
 Proof.
   induction t using term_forall_list_ind; constructor; intros P γ γ' hP e; cbn; try reflexivity.
@@ -96,8 +100,8 @@ Proof.
       destruct (Nat.ltb_spec n n), (Nat.leb_spec (n + 1) n); cbn in hP; try discriminate; lia.
     + now apply e.
   - destruct IHt1 as [IHt1], IHt2 as [IHt2].
-    have h1 : forall k, P k -> noccur_between k 1 t1 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
-    have h2 : forall k, P k -> noccur_between (1 + k) 1 t2 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
+    have h1 : forall k, P k -> noccur_plain_idx k 1 t1 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
+    have h2 : forall k, P k -> noccur_plain_idx (1 + k) 1 t2 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
     pose proof (IHt1 P γ γ' h1 e) as hA.
     assert (hB : forall a, interp g v (scons a γ) t2 ≡ interp g v (scons a γ') t2).
     { intros a. apply (IHt2 (pshift 1 P)); [exact (pshift_noccur _ _ _ h2)|exact (pshift_scons _ _ _ _ e)]. }
@@ -105,43 +109,43 @@ Proof.
     + apply propPi_ext; [exact hA|intros a _; apply hB].
     + apply InformativeProducts.setPi_ext; [exact hA|intros a _; apply hB].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
-    have h1 : forall k, P k -> noccur_between k 1 t1 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
-    have h3 : forall k, P k -> noccur_between (1 + k) 1 t3 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
+    have h1 : forall k, P k -> noccur_plain_idx k 1 t1 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
+    have h3 : forall k, P k -> noccur_plain_idx (1 + k) 1 t3 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [exact (IHt1 P γ γ' h1 e)|].
     intros a _. apply (IHt3 (pshift 1 P)); [exact (pshift_noccur _ _ _ h3)|exact (pshift_scons _ _ _ _ e)].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
-    have h1 : forall k, P k -> noccur_between k 1 t1 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
-    have h3 : forall k, P k -> noccur_between (1 + k) 1 t3 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
+    have h1 : forall k, P k -> noccur_plain_idx k 1 t1 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
+    have h3 : forall k, P k -> noccur_plain_idx (1 + k) 1 t3 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
     refine (trans (IHt3 (pshift 1 P) _ _ (pshift_noccur _ _ _ h3) (pshift_scons _ _ _ _ e)) _).
     apply interp_ext. intros [|j]; [exact (IHt1 P γ γ' h1 e)|reflexivity].
   - destruct IHt3 as [IHt3], IHt4 as [IHt4].
-    have h3 : forall k, P k -> noccur_between k 1 t3 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
-    have h4 : forall k, P k -> noccur_between k 1 t4 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
+    have h3 : forall k, P k -> noccur_plain_idx k 1 t3 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
+    have h4 : forall k, P k -> noccur_plain_idx k 1 t4 by (intros k hk; specialize (hP k hk); cbn in hP; now rtoProp).
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal2 app (IHt3 P γ γ' h3 e) (IHt4 P γ γ' h4 e)).
-  - apply fequal. exact (map_interp_noccur_box _ _ P γ γ' _ X (noccur_forallb _ _ hP) e).
-  - apply fequal. exact (map_interp_noccur_box _ _ P γ γ' _ X (noccur_forallb _ _ hP) e).
+  - apply fequal. exact (map_interp_noccur_idx_box _ _ P γ γ' _ X (noccur_forallb _ _ hP) e).
+  - apply fequal. exact (map_interp_noccur_idx_box _ _ P γ γ' _ X (noccur_forallb _ _ hP) e).
   - destruct X as [hpars [hinds _]]. destruct IHt as [IHt].
-    have hpp : forall k, P k -> forallb (noccur_between k 1) p.(pparams).
-    { intros k hk. specialize (hP k hk). cbn in hP. unfold test_predicate_k in hP. now rtoProp. }
-    have hpi : forall k, P k -> forallb (noccur_between k 1) p.(pindices).
-    { intros k hk. specialize (hP k hk). cbn in hP. unfold test_predicate_k in hP. now rtoProp. }
-    have hc : forall k, P k -> noccur_between k 1 t.
+    have hpp : forall k, P k -> forallb (noccur_plain_idx k 1) p.(pparams).
     { intros k hk. specialize (hP k hk). cbn in hP. now rtoProp. }
-    have hbr : forall k, P k -> test_branches_k p (fun k => noccur_between k 1) k l.
+    have hpi : forall k, P k -> forallb (noccur_plain_idx k 1) p.(pindices).
+    { intros k hk. specialize (hP k hk). cbn in hP. now rtoProp. }
+    have hc : forall k, P k -> noccur_plain_idx k 1 t.
+    { intros k hk. specialize (hP k hk). cbn in hP. now rtoProp. }
+    have hbr : forall k, P k -> forallb (fun b => noccur_plain_idx (#|bcontext b| + k) 1 (bbody b)) l.
     { intros k hk. specialize (hP k hk). cbn in hP. now rtoProp. }
     destruct Sort.is_propositional; [reflexivity|].
     change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (map (interp g v γ) (pindices p)) (interp g v γ t) ≡
             case_val g v γ' ind p l (map (interp g v γ') (pparams p)) (map (interp g v γ') (pindices p)) (interp g v γ' t)).
     refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
-    + exact (map_interp_noccur_box _ _ P γ γ' _ hpars (noccur_forallb _ _ hpp) e).
-    + exact (map_interp_noccur_box _ _ P γ γ' _ hinds (noccur_forallb _ _ hpi) e).
+    + exact (map_interp_noccur_idx_box _ _ P γ γ' _ hpars (noccur_forallb _ _ hpp) e).
+    + exact (map_interp_noccur_idx_box _ _ P γ γ' _ hinds (noccur_forallb _ _ hpi) e).
     + exact (IHt P γ γ' hc e).
     + unfold case_val. apply fequal. apply mapi_eqS.
-      assert (hb : All (fun br => forall k, P k -> noccur_between (#|bcontext br| + k) 1 (bbody br)) l).
+      assert (hb : All (fun br => forall k, P k -> noccur_plain_idx (#|bcontext br| + k) 1 (bbody br)) l).
       { clear -hbr. induction l as [|br l IH]; constructor.
-        - intros k hk. specialize (hbr k hk). cbn in hbr. unfold test_branch_k in hbr. now rtoProp.
+        - intros k hk. specialize (hbr k hk). cbn in hbr. now rtoProp.
         - apply IH. intros k hk. specialize (hbr k hk). cbn in hbr. now rtoProp. }
       clear hbr hP. induction X0 as [|br l [_ [hbx]] _ IHl]; constructor.
       * inversion hb as [|? ? hb1 _]; subst. constructor. intros j.
@@ -149,7 +153,7 @@ Proof.
         exact (pshift_ctx_env _ _ _ _ _ e).
       * apply IHl. now inversion hb.
   - destruct IHt as [IHt].
-    have hc : forall k, P k -> noccur_between k 1 t.
+    have hc : forall k, P k -> noccur_plain_idx k 1 t.
     { intros k hk. specialize (hP k hk). cbn in hP. now rtoProp. }
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt P γ γ' hc e)).
@@ -159,9 +163,21 @@ Proof.
     + apply nth_map_fun_ext. eapply All_impl; [exact (All_mix X ha)|]. intros d [[_ [h]] [_ h2]]. constructor.
       intros vals. apply (h (pshift #|m| P)); [exact (pshift_noccur _ _ _ h2)|exact (pshift_ctx_env _ _ _ _ _ e)].
   - destruct IHt as [IHt]. exact (IHt P γ γ' (fun k hk => hP k hk) e).
-  - destruct IHt2 as [IHt2]. apply (IHt2 P γ γ'); [|exact e].
-    intros k hk. specialize (hP k hk). cbn in hP. now rtoProp.
+  - destruct IHt2 as [IHt2]. exact (IHt2 P γ γ' (fun k hk => hP k hk) e).
   - (* string literal *) destruct IHt as [IHt]. exact (IHt P γ γ' (fun k hk => hP k hk) e).
+Qed.
+
+Lemma interp_noccur_idx g v t (P : nat -> bool) γ γ' :
+  (forall k, P k -> noccur_plain_idx k 1 t) -> (forall i, P i = false -> γ i ≡ γ' i) ->
+  interp g v γ t ≡ interp g v γ' t.
+Proof. destruct (interp_noccur_idx_box g v t) as [h]. apply h. Qed.
+
+Lemma interp_noccur_box g v t : Box (forall (P : nat -> bool) γ γ',
+  (forall k, P k -> noccur_between k 1 t) -> (forall i, P i = false -> γ i ≡ γ' i) ->
+  interp g v γ t ≡ interp g v γ' t).
+Proof.
+  constructor. intros P γ γ' hP. apply (interp_noccur_idx g v t P).
+  intros k hk. exact (SupportedTyped.noccur_between_plain_idx t k 1 (hP k hk)).
 Qed.
 
 Lemma interp_noccur g v t (P : nat -> bool) γ γ' :
@@ -475,14 +491,14 @@ Fixpoint dom_noocc (kn : kername) (t : term) : bool :=
 Lemma dagree_of g1 g2 v kn t (P : nat -> bool) γ γ' :
   (forall c u v, g1.(g_const) c u v ≡ g2.(g_const) c u v) ->
   genv_agree (fun c => negb (kn == c)) g1 g2 ->
-  dom_noocc kn t -> (forall k, P k -> noccur_between k 1 t) ->
+  dom_noocc kn t -> (forall k, P k -> noccur_plain_idx k 1 t) ->
   (forall i, P i = false -> γ i ≡ γ' i) -> dagree g1 g2 v t γ γ'.
 Proof.
   intros hc hg. induction t in P, γ, γ' |- *; cbn [dom_noocc dagree]; try (intros; exact ttS).
   - intros hd hP e. apply andb_prop in hd as [hd1 hd2].
     split.
     + refine (trans (interp_genv_noocc g1 g2 v t1 γ kn hc hg hd1) _).
-      apply (interp_noccur _ _ _ P); [|exact e].
+      apply (interp_noccur_idx _ _ _ P); [|exact e].
       intros k hk. specialize (hP k hk). cbn in hP. now rtoProp.
     + intros a. apply (IHt2 (pshift 1 P)); [exact hd2| |exact (pshift_scons _ _ _ _ e)].
       apply pshift_noccur. intros k hk. specialize (hP k hk). cbn in hP. now rtoProp.
@@ -490,7 +506,7 @@ Proof.
     apply andb_prop in prefix as [value domain].
     assert (hb : interp g1 v γ t1 ≡ interp g2 v γ' t1).
     { refine (trans (interp_genv_noocc g1 g2 v t1 γ kn hc hg value) _).
-      apply (interp_noccur _ _ _ P); [|exact e].
+      apply (interp_noccur_idx _ _ _ P); [|exact e].
       intros k hk. specialize (hP k hk). cbn in hP. now rtoProp. }
     destruct hb. apply (IHt3 (pshift 1 P)); [exact body| |].
     + apply pshift_noccur. intros k hk. specialize (hP k hk). cbn in hP. now rtoProp.

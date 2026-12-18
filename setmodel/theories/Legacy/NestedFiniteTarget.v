@@ -6,7 +6,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWfUniverses PCUICUnivSubst.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
-From MetaRocq.SetModel Require NestedRecArgsIndependent.
+From MetaRocq.SetModel Require NestedRecArgsIndependent SupportedTyped.
 From MetaRocq.SetModel Require Import NestedMutualSyntax NestedMutualDeclarations
  NestedMutualChecking SupportedSpec SupportedDec.
 Import MetaRocq.SetModel.Legacy.NestedMutualChecking.NestedMutualTyping.
@@ -179,8 +179,8 @@ Proof.
  intros i b. cbn. rw !forallb_map. apply forallb_forall. intros [name fields] member. cbn.
  rw finite_constructor_fields List.rev_involutive.
  change (forallb (fun d => option_default (no_ind_occ target) d.(decl_body) true)
-   (List.rev (finite_context target fields)) && rec_args_ok target [] (finite_context target fields) = true).
- now rw finite_context_lets finite_context_recursive.
+   (List.rev (finite_context target fields)) && rec_args_idx_ok target [] (finite_context target fields) = true).
+ rw finite_context_lets. exact (SupportedTyped.rec_args_ok_idx _ _ _ (finite_context_recursive target fields [])).
 Qed.
 Theorem finite_target_plain target bs : plain_declb target (finite_target target bs).
 Proof.

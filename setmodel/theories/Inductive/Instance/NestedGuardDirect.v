@@ -246,7 +246,7 @@ Proof.
   intros hretro hval hu hbot hn hax hdef htop hcof hgs.
   have hpb := @params_below_nestedc cf base pc pst gcc gsh psh P univs retro bottom hretro hval hu hbot hn hax.
   have hbm := nested_blocks_mono_of_shape univs retro bottom (shape_env_autoc univs retro bottom
-    (Fresh.cont_okbA_typed _ _ _ _ _ hu hbot (Fresh.valtC_wfm _)) hn)
+    (SupportedTyped.on_decls_supported _ _ _ hbot) (Fresh.cont_okbA_typed _ _ _ _ _ hu hbot (Fresh.valtC_wfm _)) hn)
     (@env_model_wf_nestedc_suffixes cf base pc pst gcc gsh psh P univs retro bottom hretro hval hu hbot hn hax).
   induction top as [|[kn d] top IH]; cbn [app].
   { exact (@env_model_wf_nestedc cf base pc pst gcc gsh psh P univs retro bottom hretro hval hu hbot hn hax). }
