@@ -186,3 +186,41 @@ Stage B not started (context budget).  Findings for the next run:
   The latter is cheaper: `ccompG_fam_gen` keeps its current instantiation and
   `co_ccq` for non-uniform containers comes from a new fibered instantiation.
   Only containers that stage C admits need the fibered one.
+
+## Outcome (run 323)
+
+Stage B, partially done (all behaviour-preserving; no gate accepts anything new, all test facts unchanged,
+`pb1tree_Σ`/`pb2tree_Σ`/`wbtree_Σ` still `direct = false`).
+
+1. **Flagged views (done, `170af6917`).** `domq rq dp k A` = `wfm dp A`, or (when `rq`) `A` mentions only the
+   binders below `dp` and the `p1` parameters before the family slot (checked by renaming with `qunren`/`qren`,
+   `PCUICSigmaCalculus.rename`). `pviewR rq`, `qviewD rq dp k`, `qviewR rq k`; `pviewF := pviewR false`,
+   `qviewF k := qviewD false (k - nq) k`, so the gate (`kind_okF`, `famc_okgb`, `cflag`) is unchanged.
+   `interp_domq`: a flagged domain reads only the binders and the q1 range of the environment.
+   `qviewF` now takes `p1` (call sites in ModelNestedAuto/ModelContAuto adjusted).
+2. **Fibered `ContInvF` (done, `7fae1af91`).** Deviation from §3: instead of a q-indexed `Θ`, the section
+   takes a fibre predicate `Qf w q` on prefixes (`hQf_inv`, `hQf_wa`); `hPokF`, `hag_in`, `hag_out` are
+   only required on the fibre; `NFF` records the Nest membership under `Qf`; `fib_lfp_NestF`/`fib_lfp_ccF`
+   take `Qf w (firstn p1 idx)`; `ccompG_famN` takes a prefix `pre` with `Qf` on `pre ++ idx` and
+   produces `mk := fun F idx => mkfamN p1 (Ds w) pk F (pre ++ idx)` — exactly the `co_ccq` shape when
+   `pre = q0`, `Qf w q := q ≡ q0`. The smallness guard `Qs` needs no hypothesis of its own: for a fixed `q0`
+   it is folded into the guard set `H` (smallness of `q0` at `lvl w s0` is invariant under `vagree`/`wa`).
+   The plain instantiation (`ccompG_fam_gen`, `fib_lfp_famF`, `fib_lfp_small_famF`) uses `Qf := TrueS`,
+   `pre := []`, so `co_cc` is produced as before.
+3. **Not done: the fibered `GenF` instantiation** (an operator for flagged containers whose field domains
+   read q1, with bound `AU w q0`). What remains, in order:
+   - in `GenF`, after `Q1 Q2`, add `Context (rq : bool) (q0 : list ZFSet)`; external positional calls
+     (ModelContAuto.v `ccompG_fam_gen`/`fib_lfp_small_famF`/`ΘF_out`, ModelContOk.v, tests/ModelFamTests.v)
+     get `false []` after `famQ1 famQ2`;
+   - `FTF`/`FBF`/`FgF`: `pviewR rq`, `qviewR rq`, domain read in `γ` (equal to the closed reading when
+     `rq = false`, by `interp_domq`); `FAF`/`FAFP`/`AU`: domain read in
+     `pushl (repeat ∅ k) (scons ∅ (pushl q0 junk))`;
+   - fibre guard in `ΦF` (`q1of idecl (psnd c) ≡ q0` when `rq`), so off-fibre codes are empty and `AU w q0`
+     bounds every field on the fibre;
+   - re-prove with `pviewR_inv rq`/`qviewD_inv rq` + `interp_domq` instead of `interp_closed`: `QAF_extD`,
+     `FAF_ext`, `FAF_cl`, `TSF_acc`, `ΦF_acc`, `FTF_in/out`, `QTF_eqD`, `TSF_in/out`, `ΘF_in/out` (now
+     only on the fibre, matching the relaxed `hag_in/out`), the `ValuationF` IR lemmas, `AU_small`;
+   - `ccompG_fam_genq`: `ccompG_famN` with `Qf w q := q ≡ q0`, `pre := q0`, `H' w := H w ∧ q0 small`,
+     then `co_ccq` for flagged containers (unused by any gate until stage C).
+   Every lemma of `GenF` between `FTF` and `fib_lfp_famF` (~1100 lines) is touched; this did not fit the
+   run's context budget and was not started (no partial patch).
