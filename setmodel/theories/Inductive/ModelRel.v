@@ -193,6 +193,17 @@ Fixpoint dset (t : term) (γ : nat -> ZFSet) : ZFSet :=
   | _ => oneS
   end.
 
+(** The tuples used by induction include products returning propositions.
+    Local definitions extend the environment without consuming an argument. *)
+Fixpoint dsetp_spine (t : term) (γ : nat -> ZFSet) : ZFSet :=
+  match t with
+  | tProd _ _ _ A B =>
+    ⋃ (repl (interp g v γ A)
+      (fun a => repl (dsetp_spine B (scons a γ)) (fun e => ⟨ a ; e ⟩)))
+  | tLetIn _ _ b _ B _ => dsetp_spine B (scons (interp g v γ b) γ)
+  | _ => oneS
+  end.
+
 (** The curried function of [F] on the tuples. *)
 Fixpoint cur (t : term) (γ : nat -> ZFSet) (F : ZFSet -> ZFSet) : ZFSet :=
   match t with
@@ -332,6 +343,38 @@ Proof.
             (sym (pfst_pair a e')) (sym (psnd_pair a e')) h).
 Qed.
 
+Lemma in_dsetp_spine_prod g v na sA sB A B γ e :
+  e ∈ dsetp_spine g v (tProd na sA sB A B) γ ->
+  ∃ a ∈ interp g v γ A,
+    exS ZFSet (fun e' => e' ∈ dsetp_spine g v B (scons a γ) ∧ e ≡ ⟨ a ; e' ⟩).
+Proof.
+  cbn. intros member. apply ZFinunion in member. destruct member as [set [outer member]].
+  apply in_repl in outer. destruct outer as [a [in_domain same]].
+  have inner := transpS (fun X => e ∈ X) same member.
+  apply in_repl in inner. destruct inner as [tail [in_tail pair]].
+  exists a. split; [exact in_domain|]. exists tail. split; assumption.
+Qed.
+
+Lemma unc_in_spine g v t γ f e :
+  f ∈ interp g v γ t -> e ∈ dsetp_spine g v t γ ->
+  unc t f e ∈ interp g v (denv g v t γ e) (dconcl t).
+Proof.
+  induction t in γ, f, e |- *; intros member tuple;
+    try solve [exact member]; try solve [exact (IHt3 _ _ _ member tuple)].
+  apply in_dsetp_spine_prod in tuple.
+  destruct tuple as [a [in_domain [tail [in_tail pair]]]].
+  destruct (sym pair). cbn [unc denv dconcl].
+  assert (applied : app f a ∈ interp g v (scons a γ) t2).
+  { cbn [interp] in member. destruct (Sort.is_propositional sB).
+    - assert (erased : f ≡ ∅) by (apply in_oneS; exact (propPi_sub _ _ _ member)).
+      refine (transpS (fun x => x ∈ _) (sym (trans (fequal (fun x => app x a) erased) (app_empty a))) _).
+      exact (propPi_app _ _ _ _ member in_domain).
+    - exact (InformativeProducts.app_in_pi _ _ _ _ member in_domain). }
+  exact (transp2S (fun x y =>
+    unc t2 (app f x) y ∈ interp g v (denv g v t2 (scons x γ) y) (dconcl t2))
+    (sym (pfst_pair a tail)) (sym (psnd_pair a tail)) (IHt2 _ _ _ applied in_tail)).
+Qed.
+
 Lemma dset_in_univ g v n t γ : dsmall g v n t γ -> dset g v t γ ∈ 𝕍 n.
 Proof.
   induction t in γ |- *; cbn [dsmall dset]; try (intros _; apply oneS_in_univ).
@@ -401,6 +444,16 @@ Proof.
   apply repl_ext; [exact (IHt2 _ _ (hB a))|]. intros e _. reflexivity.
 Qed.
 
+Lemma dagree_dsetp_spine g1 g2 v t γ γ' :
+  dagree g1 g2 v t γ γ' -> dsetp_spine g1 v t γ ≡ dsetp_spine g2 v t γ'.
+Proof.
+  induction t in γ, γ' |- *; cbn [dagree dsetp_spine];
+    try solve [intros _; reflexivity]; try solve [apply IHt3].
+  intros [domain tail]. apply fequal. apply repl_ext; [exact domain|].
+  intros a _. apply repl_ext; [exact (IHt2 _ _ (tail a))|].
+  intros e _. reflexivity.
+Qed.
+
 Lemma dagree_dsmall g1 g2 v n t γ γ' : dagree g1 g2 v t γ γ' -> dsmall g1 v n t γ -> dsmall g2 v n t γ'.
 Proof.
   induction t in γ, γ' |- *; cbn [dagree dsmall]; try (intros _ h; exact h).
@@ -442,6 +495,50 @@ Proof.
     destruct hb. apply (IHt3 (pshift 1 P)); [exact body| |].
     + apply pshift_noccur. intros k hk. specialize (hP k hk). cbn in hP. now rtoProp.
     + exact (pshift_scons _ _ _ _ e).
+Qed.
+
+Lemma spine_agree_noocc g1 g2 v kn t γ γ' :
+  (forall c u v, g1.(g_const) c u v ≡ g2.(g_const) c u v) ->
+  genv_agree (fun c => negb (kn == c)) g1 g2 ->
+  dom_noocc kn t -> (forall i, γ i ≡ γ' i) ->
+  dagree g1 g2 v t γ γ' ∧
+  (forall e i, denv g1 v t γ e i ≡ denv g2 v t γ' e i).
+Proof.
+  intros constants globals.
+  induction t in γ, γ' |- *; cbn [dom_noocc dagree denv]; intros independent same;
+    try solve [split; [exact ttS|intros e; exact same]].
+  - apply andb_prop in independent as [domain tail].
+    have agree a := IHt2 _ _ tail (scons_ext a a _ _ (eqS_refl a) same).
+    split.
+    + split.
+      * exact (trans (interp_genv_noocc g1 g2 v t1 γ kn constants globals domain) (interp_ext g2 v t1 γ γ' same)).
+      * intros a. exact (fstS (agree a)).
+    + intros e i. exact (sndS (agree (pfst e)) (psnd e) i).
+  - apply andb_prop in independent as [prefix tail].
+    apply andb_prop in prefix as [value _].
+    have equal := trans (interp_genv_noocc g1 g2 v t1 γ kn constants globals value) (interp_ext g2 v t1 γ γ' same).
+    exact (IHt3 _ _ tail (scons_ext _ _ _ _ equal same)).
+Qed.
+
+Fixpoint spine_depth (t : term) : nat :=
+  match t with
+  | tProd _ _ _ _ B | tLetIn _ _ _ _ B _ => S (spine_depth B)
+  | _ => 0
+  end.
+
+Lemma dconcl_wfm P k t : wfm P k t -> wfm P (spine_depth t + k) (dconcl t).
+Proof.
+  induction t in k |- *; cbn [wfm spine_depth dconcl]; try solve [exact (fun h => h)].
+  - intros scoped. apply andb_prop in scoped as [_ tail]. rw Nat.add_succ_l -Nat.add_succ_r. exact (IHt2 _ tail).
+  - intros scoped. apply andb_prop in scoped as [prefix _].
+    apply andb_prop in prefix as [_ tail]. rw Nat.add_succ_l -Nat.add_succ_r. exact (IHt3 _ tail).
+Qed.
+
+Lemma dconcl_noocc kn t : no_ind_occ kn t -> no_ind_occ kn (dconcl t).
+Proof.
+  induction t; cbn [no_ind_occ dconcl]; try solve [exact (fun h => h)].
+  - intros free. apply andb_prop in free as [_ tail]. exact (IHt2 tail).
+  - intros free. apply andb_prop in free as [_ tail]. exact (IHt3 tail).
 Qed.
 
 End ModelRel.

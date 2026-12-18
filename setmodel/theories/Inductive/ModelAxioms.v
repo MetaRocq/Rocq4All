@@ -133,8 +133,15 @@ Proof. intros hs h. cbn. rw hs. apply empty_in_propPi. exact h. Qed.
 Lemma type_sort_false s : type_sort s -> Sort.is_propositional s = false.
 Proof. unfold type_sort. now destruct (Sort.is_propositional s). Qed.
 
+(** Soundness for declarations preceding an axiom, supplied by the
+    induction building the environment model. *)
+Definition prefix_typing_sound {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) :=
+  forall φ Γ t T, (Σ, φ) ⨾ Γ ⊢ t : T ->
+    Pty (Σ, φ) (genv_of Σ.(declarations)) Γ t T.
+
 Section Axioms.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} (Σr : global_env) (hm : env_model Σr) (wfr : wf Σr).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} (Σr : global_env) (hm : env_model Σr) (wfr : wf Σr)
+  (prefix_sound : prefix_typing_sound Σr).
 Local Abbreviation g := (genv_of Σr.(declarations)).
 
 Lemma ind_shaped_inv shape ind :
@@ -176,7 +183,7 @@ Proof.
   intros ht hv hγ.
   destruct (inversion_tInd ht) as [mdecl [idecl [_ [hd [hu hinst]]]]].
   exists mdecl, idecl. split; [exact hd|]. split; [exact hu|].
-  destruct (sound_in Σr φ Σr hm wfr eq_refl) as [snd _].
+  pose proof (prefix_sound φ) as snd.
   assert (hinst' : ctx_inst (fun Δ t T => ((Σr, φ) ;;; Δ |- t : T) × Pty (Σr, φ) g Δ t T)
                      Γ args (List.rev (ind_telescope mdecl idecl u))).
   { eapply ctx_inst_impl; [exact hinst|]. intros t U h. exact (h, snd _ _ _ h). }
@@ -517,7 +524,7 @@ Lemma streicher_k_valid φ T s :
 Proof.
   intros h hty v hv. unfold streicher_k_type in h. dmatch h.
   cbn [forallb] in h. unfold prop_sort, type_sort in h. rtoProp.
-  destruct (sound_in Σr φ Σr hm wfr eq_refl) as [snd _].
+  pose proof (prefix_sound φ) as snd.
   apply (prod_step _ _ _ _ _ _ _ _ _ _ hty); [assumption|exact ttS|]. intros U hU hγ1 ht1.
   apply (prod_step _ _ _ _ _ _ _ _ _ _ ht1); [assumption|exact hγ1|]. intros x hx hγ2 ht2.
   apply (prod_step _ _ _ _ _ _ _ _ _ _ ht2); [assumption|exact hγ2|]. intros P hP hγ3 ht3.
@@ -642,7 +649,7 @@ Proof.
   intros ht hv hγ.
   destruct (inversion_tInd ht) as [mdecl [idecl [_ [hd [hu hinst]]]]].
   exists mdecl, idecl. split; [exact hd|].
-  destruct (sound_in Σr φ Σr hm wfr eq_refl) as [snd _].
+  pose proof (prefix_sound φ) as snd.
   assert (hinst' : ctx_inst (fun Δ t T => ((Σr, φ) ;;; Δ |- t : T) × Pty (Σr, φ) g Δ t T)
                      Γ args (List.rev (ind_telescope mdecl idecl u))).
   { eapply ctx_inst_impl; [exact hinst|]. intros t U h. exact (h, snd _ _ _ h). }
@@ -1052,7 +1059,7 @@ Qed.
 
 (** Every safe axiom type, well typed in a modelled environment, contains
     the element chosen in it; the axiom of choice needs global choice. *)
-Theorem safe_axiom_ok em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp) φ T s :
+Theorem safe_axiom_ok_semantic em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp) φ T s :
   safe_axiom_type em ac Σr.(declarations) T -> (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T.
 Proof.
   intros h hty.
@@ -1064,5 +1071,17 @@ Proof.
 Qed.
 
 End Axioms.
+
+(** Specialization for the structural guard proof route. *)
+Theorem safe_axiom_ok {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape}
+    (Σr : global_env) (hm : env_model Σr) (wfr : wf Σr)
+    em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp) φ T s :
+  safe_axiom_type em ac Σr.(declarations) T ->
+  (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T.
+Proof.
+  exact (safe_axiom_ok_semantic Σr hm
+    (fun u => fst (sound_in Σr u Σr hm wfr eq_refl)) em ac hem hac φ T s).
+Qed.
 
 End ModelAxioms.

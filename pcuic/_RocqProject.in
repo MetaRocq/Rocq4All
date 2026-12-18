@@ -104,6 +104,7 @@ theories/Conversion/PCUICOnFreeVarsSpec.v
 theories/PCUICGuardCorrectSpec.v
 theories/PCUICGuardObligations.v
 theories/PCUICGuardSpecification.v
+theories/PCUICAlwaysRejectGuard.v
 theories/PCUICGlobalEnv.v
 theories/PCUICUnfinishedInductives.v
 theories/Typing/PCUICCompletion.v

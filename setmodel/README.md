@@ -147,7 +147,26 @@ For fully qualified imports, replace `MetaRocq.SetModel.Mutual` with
 `MetaRocq.SetModel.Inductive`. Short imports such as
 `From MetaRocq.SetModel Require Import ModelBlocks.` still work.
 
-**Generic in the guard.** The layer is generic in the guard checker `gc`
+### Interface for positivity and guard instances
+
+- [SetModelPositivitySpecification.v](theories/SetModelPositivitySpecification.v)
+  specifies the constructor telescope evidence required from positivity.
+- [SetModelGuardSpecification.v](theories/SetModelGuardSpecification.v)
+  specifies how to interpret accepted fixpoints and rule out typed
+  cofixpoints. It provides induction hypotheses for functional recursive
+  fields, which a guard proof may ignore.
+- [SetModelInstanceSpecification.v](theories/SetModelInstanceSpecification.v)
+  combines those requirements for one checker configuration.
+  [`soundness_of_semantic_instance`](theories/SetModelInstanceSpecification.v)
+  constructs an environment model and proves soundness of typing and
+  conversion for the same interpretation. Consistency and emptiness of
+  constructor-free inductives follow from this theorem.
+- [SetModelInstantiation.v](theories/SetModelInstantiation.v) assembles the
+  three instances of this interface.
+
+### Structural guard proof
+
+The structural proof is generic in the guard checker `gc`
 (with `GuardCheckerCorrect`) and asks of it the class of
 [`Inductive/GuardShape.v`](theories/Inductive/GuardShape.v):
 

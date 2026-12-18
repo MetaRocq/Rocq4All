@@ -2106,17 +2106,18 @@ End Props.
     records ([GM]); [ModelBlocks] uses them through [GMB.block_ok_of]. *)
 Module GMRel.
 Section Gen.
-Context {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gsh : GuardShape} {g : genv} (Sp : global_env -> universes_decl -> valuation -> Prop)
+Context {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {g : genv} (Sp : global_env -> universes_decl -> valuation -> Prop)
   (hS : forall Σ φ v, satisfies v (global_ext_constraints (Σ, φ)) -> Sp Σ φ v)
   (hSu : forall univs d rest retro φ v,
      Sp (mk_global_env univs (d :: rest) retro) φ v -> Sp (mk_global_env univs rest retro) φ v)
-  (GS : forall cf : checker_flags, @guard_sound cf gc).
+  {spines : bool} {cf : checker_flags} (GS : semantic_guard_sound_with_induction cf gc pc spines).
 
 Section RelOk.
-Context {cf : checker_flags} {gcc : GuardCheckerCorrect} {psh : PositivityShape} (univs : ContextSet.t) (retro : Retroknowledge.t)
+Context {gcc : GuardCheckerCorrect} {psh : ModelPositivityShape} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (kn : kername) (mdecl : mutual_inductive_body) (rest : global_declarations).
 Context (wfr : wf (mk_global_env univs rest retro)) (hfresh : fresh_global kn rest).
 Context (IH : genv_model Sp (mk_global_env univs rest retro) g).
+Context (hsp : spine_induction_when spines Sp (mk_global_env univs rest retro) g).
 Context (hud : on_udecl univs mdecl.(ind_universes)).
 Context (hoi : on_inductive (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes)) kn mdecl).
 Context (hrel : rel_block kn mdecl).
@@ -2124,6 +2125,9 @@ Context (hma : genv_model Sp (mk_global_env univs ((kn, InductiveDecl (arities_d
 
 Abbreviation Σr := (mk_global_env univs rest retro).
 Abbreviation Σa := (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro).
+Lemma ro_wf_arities : wf Σa.
+Proof. destruct wfr as [[hu] hd]. exact (wf_arities_env hu hd hfresh hud hoi). Qed.
+
 Abbreviation g0 := (block_base (g) kn mdecl).
 Abbreviation gT := (GM.gAr g kn mdecl Tfam).
 Abbreviation L := (block_lfp (block_base (g) kn mdecl) kn mdecl).
@@ -2131,7 +2135,7 @@ Abbreviation nb := #|mdecl.(ind_bodies)|.
 
 Lemma ro_sndr : (forall Γ t T, (Σr, mdecl.(ind_universes)) ⨾ Γ ⊢ t : T ->
   Pty (Σr, mdecl.(ind_universes)) (g) Γ t T).
-Proof. exact (fst (gm_sound_in Sp hS (GS _) _ _ (ind_universes mdecl) _ IH wfr eq_refl)). Qed.
+Proof. exact (fst (gm_sound_in_semantic Sp hS GS _ _ (ind_universes mdecl) _ IH wfr eq_refl wfr hsp)). Qed.
 
 Lemma ro_hp : tclosed (declared_name Σr) 0 (List.rev mdecl.(ind_params)).
 Proof. exact (wfl_tclosed _ _ ro_sndr _ (onParams hoi)). Qed.
@@ -2166,9 +2170,7 @@ Lemma ro_hpos i idecl k cdecl : nth_error (ind_bodies mdecl) i = Some idecl ->
   nth_error (ind_ctors idecl) k = Some cdecl ->
   postel kn mdecl i (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl i cdecl).
 Proof.
-  intros hn hk. destruct (ro_hctor i idecl k cdecl hn hk) as [hb [cunivs [_ oc]]].
-  eapply postel_of_ctor; [exact (plain_tel_ctor _ _ _ _ _ _ hpp hn hk)|exact oc|].
-  eapply psh_ctor; [exact hoi|exact hn|exact hk].
+  intros hn hk. exact (mpsh_postel _ _ _ _ _ _ _ wfr hfresh hud hoi hn hk hpp).
 Qed.
 
 Lemma ro_hplain i idecl k cdecl : nth_error (ind_bodies mdecl) i = Some idecl ->
@@ -2234,8 +2236,8 @@ Lemma ro_sndT :
   (forall Γ  t u A, (Σa, mdecl.(ind_universes)) ⨾ Γ ⊢ t ≡ u : A ->
      Pcm (Σa, mdecl.(ind_universes)) gT Γ  t u A).
 Proof.
-  apply (GM.arities_rec_sound Sp hS GS univs retro kn mdecl rest _ Tfam wfr hfresh IH hma Tfam_inv
-    (gs_fix (GS _) (_, _) _)).
+  apply (GM.arities_rec_sound_source_semantic Sp hS GS false univs retro kn mdecl rest _ Tfam wfr hfresh IH hma hsp Tfam_inv
+    ro_wf_arities).
   intros u v j idecl args _ _ _ _ _. apply sub_oneS_in_univ.
   intros x hx. apply ZFincomp in hx. apply in_oneS. exact (sndS hx).
 Qed.
@@ -2491,8 +2493,8 @@ Lemma ro_sndL :
      Pty (Σa, mdecl.(ind_universes)) (GM.gAr g kn mdecl L) Γ t T) ×
   (forall Γ  t u A, (Σa, mdecl.(ind_universes)) ⨾ Γ ⊢ t ≡ u : A ->
      Pcm (Σa, mdecl.(ind_universes)) (GM.gAr g kn mdecl L) Γ  t u A).
-Proof. exact (GM.arities_rec_sound Sp hS GS univs retro kn mdecl rest _ L wfr hfresh IH hma (block_lfp_inv _ kn mdecl)
-  (gs_fix (GS _) (_, _) _) hX). Qed.
+Proof. exact (GM.arities_rec_sound_source_semantic Sp hS GS false univs retro kn mdecl rest _ L wfr hfresh IH hma hsp (block_lfp_inv _ kn mdecl)
+  ro_wf_arities hX). Qed.
 
 (** The constructors' arguments are in the block's universe, read in the
     block's own interpretation. *)
@@ -2505,8 +2507,8 @@ Lemma rel_small_le R (hRi : vfam_inv R) (hRl : vfam_le R L) i idecl k cdecl v pv
   tsmall (gV g0 kn mdecl R) v (lvl v idecl.(ind_sort)) (ctel cdecl) (penv (gV g0 kn mdecl R) v mdecl pv).
 Proof.
   intros hn hk hv hps hpv hs.
-  have hsR := GM.arities_rec_sound (gsh:=gsh) (gcc:=gcc) (pst:=pst) Sp hS GS univs retro kn mdecl rest _ R wfr hfresh IH hma hRi
-                (gs_fix (GS _) (_, _) _) (ro_hX_le R hRl).
+  have hsR := GM.arities_rec_sound_source_semantic (gcc:=gcc) (pst:=pst) Sp hS GS false univs retro kn mdecl rest _ R wfr hfresh IH hma hsp hRi
+                ro_wf_arities (ro_hX_le R hRl).
   have hq := ro_hq i idecl k cdecl v hn hk hv hps.
   destruct (ro_hctor i idecl k cdecl hn hk) as [hb [cunivs [hcu oc]]]. cbn in hq.
   have ha := ro_ptel (gV g0 kn mdecl R) (GM.gAr g kn mdecl R) v (ro_rest_agree' R)
@@ -2561,7 +2563,10 @@ Lemma ro_hpos {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion
   forall i idecl k cdecl, nth_error (ind_bodies mdecl) i = Some idecl ->
   nth_error (ind_ctors idecl) k = Some cdecl ->
   postel kn mdecl i (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl i cdecl).
-Proof. exact (GMRel.ro_hpos univs retro kn mdecl rest). Qed.
+Proof.
+  intros formed plain i idecl k cd body ctor.
+  exact (comparison_model_postel _ _ _ _ _ _ _ formed body ctor plain).
+Qed.
 
 Lemma ro_hX {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} univs retro kn mdecl rest :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
@@ -2584,8 +2589,8 @@ Lemma ro_hX {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} 
     𝕍 (lvl (subst_instance_valuation u v) idecl.(ind_sort)).
 Proof.
   intros wfr hfresh IH hud hoi hrel hma hpp.
-  exact (GMRel.ro_hX (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I) (fun _ => shape_guard_sound)
-    univs retro kn mdecl rest wfr hfresh (env_gm _ IH) hud hoi hrel (env_gm _ hma) hpp).
+  exact (GMRel.ro_hX (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I) (spines:=false) shape_semantic_guard_sound
+    univs retro kn mdecl rest wfr hfresh (env_gm _ IH) (spine_induction_disabled _ _ _) hud hoi hrel (env_gm _ hma) hpp).
 Qed.
 
 End ModelRelBlock.

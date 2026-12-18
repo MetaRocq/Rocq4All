@@ -2,13 +2,11 @@
 From MetaRocq.PCUIC Require Import PCUICAst PCUICGuard.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape.
 
-(** * What the Inductive layer asks of the guard
+(** * The structural guard proof
 
-    The Inductive model is generic in the guard checker [gc].  It reads a
-    block of fixpoints through its obligations, so it asks that they be
-    those of the recursor-shaped blocks ([FixShape.fix_obligation_list]),
-    and it has no blocks of cofixpoints, so it asks that the guard reject
-    them.  The structural guard satisfies both ([Instance/GuardInst.v]). *)
+    This certificate identifies the typing obligations used by the
+    structural proof and rules out cofixpoints. The generic requirements
+    for interpreting fixpoints are in [SetModelGuardSpecification]. *)
 Class GuardShape {gc : GuardChecker} : Prop := {
   gsh_obligations : forall (Σ : global_env_ext) mfix,
     guard_obligations Σ mfix = FixShape.fix_obligation_list Σ mfix ;
