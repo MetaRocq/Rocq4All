@@ -52,7 +52,7 @@ From MetaRocq.SetModel Require LeanAccTests.
     direct-gate facts are flipped and it has a model; [pp3tree_Σ] (three
     layers) and [pqtree_Σ] (applied parameter) are accepted too.  New
     witnesses [dptree_Σ], [pb1tree_Σ], [pb2tree_Σ]: domains that are not
-    closed, still separating the gates. *)
+    closed, separating the gates (all three accepted since runs 319/328). *)
 
 #[local] Existing Instance NestedMvpInfer.mvp_orc_none.
 
@@ -375,9 +375,11 @@ Proof. vm_compute. reflexivity. Qed.
 (** Run 319: [dptree_Σ] (a domain depending on an earlier binder of the
     telescope, [forall (n : nat) (v : vec nat n), A]) is accepted by the
     direct gate and has a model; its old-gate fact is kept.
-    Gaps left (old gate true, direct gate false); the kernel accepts the
-    corresponding [Native] declarations [pb1]/[B1Tree], [pb2]/[B2Tree]
-    (and [dpbox]/[DTree]). *)
+    Run 328: [pb1tree_Σ] and [pb2tree_Σ] (formerly gaps: old gate true, direct
+    gate false; the kernel accepts the corresponding [Native] declarations
+    [pb1]/[B1Tree], [pb2]/[B2Tree]) are now accepted by the direct gate and
+    have a model: the domain [B] is a parameter before the family slot, read
+    by the flagged registration [reg_okbR]. *)
 Definition dptree_Σ := r315_Σ dpbox_env dptree_block.
 Example dptree_Σ_old_gate : T.E.mvp_env_okb dptree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
@@ -394,13 +396,33 @@ Qed.
 Definition pb1tree_Σ := r315_Σ pb1_env pb1tree_block.
 Example pb1tree_Σ_old_gate : T.E.mvp_env_okb pb1tree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
-Example pb1tree_Σ_direct_gate : D.direct_okb pb1tree_Σ = false.
+(** Run 328: accepted by the direct gate (non-uniform container, flagged
+    registration [reg_okbR]). *)
+Example pb1tree_Σ_direct_gate : D.direct_okb pb1tree_Σ = true.
 Proof. vm_compute. reflexivity. Qed.
+Example pb1tree_Σ_axiom_free : axiom_free pb1tree_Σ.
+Proof. repeat constructor. Qed.
+Lemma pb1tree_Σ_model {cf : checker_flags} univs :
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker (pb1tree_Σ, univs) ->
+  D.env_model pb1tree_Σ.
+Proof.
+  intros h. exact (D.direct_model (pb1tree_Σ, univs) eq_refl h pb1tree_Σ_axiom_free pb1tree_Σ_direct_gate).
+Qed.
 Definition pb2tree_Σ := r315_Σ pb2_env pb2tree_block.
 Example pb2tree_Σ_old_gate : T.E.mvp_env_okb pb2tree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
-Example pb2tree_Σ_direct_gate : D.direct_okb pb2tree_Σ = false.
+(** Run 328: accepted by the direct gate (non-uniform container, flagged
+    registration [reg_okbR]). *)
+Example pb2tree_Σ_direct_gate : D.direct_okb pb2tree_Σ = true.
 Proof. vm_compute. reflexivity. Qed.
+Example pb2tree_Σ_axiom_free : axiom_free pb2tree_Σ.
+Proof. repeat constructor. Qed.
+Lemma pb2tree_Σ_model {cf : checker_flags} univs :
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker (pb2tree_Σ, univs) ->
+  D.env_model pb2tree_Σ.
+Proof.
+  intros h. exact (D.direct_model (pb2tree_Σ, univs) eq_refl h pb2tree_Σ_axiom_free pb2tree_Σ_direct_gate).
+Qed.
 
 (** Run 316; run 320: [pctree]/[pdtree] are accepted by the direct gate
     (field domains may mention earlier plain fields,
@@ -434,8 +456,18 @@ Qed.
 Definition wbtree_Σ := r315_Σ wb_env wbtree_block.
 Example wbtree_Σ_old_gate : T.E.mvp_env_okb wbtree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
-Example wbtree_Σ_direct_gate : D.direct_okb wbtree_Σ = false.
+(** Run 328: accepted by the direct gate (non-uniform container, flagged
+    registration [reg_okbR]). *)
+Example wbtree_Σ_direct_gate : D.direct_okb wbtree_Σ = true.
 Proof. vm_compute. reflexivity. Qed.
+Example wbtree_Σ_axiom_free : axiom_free wbtree_Σ.
+Proof. repeat constructor. Qed.
+Lemma wbtree_Σ_model {cf : checker_flags} univs :
+  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker (wbtree_Σ, univs) ->
+  D.env_model wbtree_Σ.
+Proof.
+  intros h. exact (D.direct_model (wbtree_Σ, univs) eq_refl h wbtree_Σ_axiom_free wbtree_Σ_direct_gate).
+Qed.
 
 (** * Run 317: [GateImplication.mvp_env_okb_direct_okb] on the witnesses. *)
 Module G := GateImplication.GateImplication Z C.
@@ -461,23 +493,21 @@ Proof. vm_compute. reflexivity. Qed.
 Example accs_env_plain_envb : G.plain_envb LeanAccTests.accs_env.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
 
-(** Rejected: [pb1tree_Σ].  The old gate and [cont_okbA] hold, the direct
-    gate fails, and so does [nested_reg_ok]: the hypothesis cannot be
-    dropped. *)
+(** Run 328: [pb1tree_Σ] (formerly rejected) is now accepted: the old gate
+    and [cont_okbA] hold, [nested_reg_ok] holds (the flagged registration
+    [reg_okbR] accepts the non-uniform container), and the direct gate is
+    reached through [mvp_env_okb_direct_okb]. *)
 Example pb1tree_Σ_old_gate_G : G.E.mvp_env_okb pb1tree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Example pb1tree_Σ_cont : G.D.cont_okbA (G.D.valtC pb1tree_Σ.(universes).2) (Some pb1tree_Σ.(universes).2) pb1tree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Example pb1tree_Σ_reg_okb : G.nested_reg_okb pb1tree_Σ.(universes).2 pb1tree_Σ.(declarations) = false.
+Example pb1tree_Σ_reg_okb : G.nested_reg_okb pb1tree_Σ.(universes).2 pb1tree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Example pb1tree_Σ_not_reg : ~ G.nested_reg_ok pb1tree_Σ.(universes).2 pb1tree_Σ.(declarations).
-Proof.
-  intros h. pose proof (G.nested_reg_ok_nested_reg_okb _ _ h) as hb.
-  rewrite pb1tree_Σ_reg_okb in hb. discriminate hb.
-Qed.
+Example pb1tree_Σ_reg : G.nested_reg_ok pb1tree_Σ.(universes).2 pb1tree_Σ.(declarations).
+Proof. apply G.nested_reg_okb_spec. exact pb1tree_Σ_reg_okb. Qed.
 
 (** [mvp_env_okb_direct_iff] asks [supported_decl] of every block (the direct
     check no longer tests it; on a well-formed environment typing gives it). *)
@@ -494,10 +524,9 @@ Proof.
   exact (proj1 (SupportedDec.supported_declb_spec _ _) h).
 Qed.
 
-Example pb1tree_Σ_rejected_via_reg : G.D.direct_okb pb1tree_Σ <> true.
+Example pb1tree_Σ_direct_via_reg : G.D.direct_okb pb1tree_Σ = true.
 Proof.
-  intros hd.
-  exact (pb1tree_Σ_not_reg (proj1 (G.mvp_env_okb_direct_iff _ pb1tree_Σ_supported pb1tree_Σ_old_gate_G) hd)).
+  exact (proj2 (G.mvp_env_okb_direct_iff _ pb1tree_Σ_supported pb1tree_Σ_old_gate_G) pb1tree_Σ_reg).
 Qed.
 
 (** The direct per-block check is [plain_positivityb || nested_okcb]: it does

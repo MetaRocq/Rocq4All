@@ -516,7 +516,7 @@ Definition vreg_cont (g : genv)
   (hdom : forall v γ d, wfm K 0 d -> interp g v γ d ≡ interp g0 v γ d) nq :
   cont_ok G g (mkCE kn mdecl p1 nq s0).
 Proof.
-  refine {| co_g := g0 |}.
+  refine (mk_cont_ok _ _ _ g0 _ _ _).
   - intros [|j] u v.
     + exact (vreg_ccompG (subst_instance_valuation u v) _ (hg 0 u v)).
     + exact (ccompG_of (vr_ccomp_empty _ _ _ (fun F idx z hz => vr_fibS _ j _ _ z (transpS (fun X => z ∈ X) (hg (S j) u v _) hz)))).

@@ -404,7 +404,7 @@ Proof.
   { destruct (eqb_spec x kn) as [e|_]; [exfalso; exact (hxk (eq_sym e))|reflexivity]. }
   have hown : forallb (wfm (fun c0 => negb (kn == c0)) c.(ce_p1)) (ce_doms (mkCE kn md c.(ce_p1) c.(ce_nq) c.(ce_s0))) = true.
   { cbn [ce_p1 ce_nq ce_s0] in hreg. move/orP: hreg => [hr|ha].
-    - move: hr. rw /reg_okb. by case: (famc_okgb _ _ _ _ _ _ _ _).
+    - exact (reg_okb_wfm _ _ _ _ _ _ _ _ hr).
     - exact (halt _ _ _ _ _ _ _ ha). }
   have wfΣ : wf (mk_global_env univs Σ retro) by (split; [constructor; exact hu|exact h]).
   have hon := on_global_decl_d _ _ _ _ _ _ od.
