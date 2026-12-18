@@ -475,13 +475,13 @@ Let hfsK := fun w j idecl k cdecl i d γ hw hj hk hi (hp : fview kn mdecl (nq + 
 Lemma famc_hPs w j idecl k cdecl i d A : H w -> nth_error mdecl.(ind_bodies) j = Some idecl ->
   nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error (ctel cdecl) i = Some d ->
   In A (pdomF kn mdecl p1 (nq + i) d.(decl_type)) ->
-  interp gb w (fun _ => ∅) A ∈ 𝕍 (lvl w s0).
+  forall ρ, (forall i, ρ i ∈ 𝕍 (lvl w s0)) -> interp gb w ρ A ∈ 𝕍 (lvl w s0).
 Proof.
-  intros hw hj hk hi hpv. have hP : pdomsb = true := famc_split.2. unfold pdomsb in hP.
+  intros hw hj hk hi hpv ρ hρ. have hP : pdomsb = true := famc_split.2. unfold pdomsb in hP.
   apply forallb_Forall in hP. eapply Forall_forall in hP; [|exact (nth_error_In _ _ hj)].
   apply forallb_Forall in hP. eapply Forall_forall in hP; [|exact (nth_error_In _ _ hk)].
   have h := allj_nth _ _ _ _ _ hP hi. cbn in h. eapply forallb_forall in h; [|exact hpv].
-  exact (hfs0 w (fun _ => ∅) A hw h (fun _ => empty_in_univ _)).
+  exact (hfs0 w ρ A hw h hρ).
 Qed.
 Let hCs := fun w Z γ k t hw hZ (_ : forall i, γ i ∈ 𝕍 (lvl w s0)) hb => ko_small hK w Z γ k t hw hZ hb.
 Let hCacc := fun w hw γ k t hb => ko_acc hK w hw γ k t hb.

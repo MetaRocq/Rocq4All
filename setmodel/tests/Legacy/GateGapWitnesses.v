@@ -376,7 +376,7 @@ Proof. vm_compute. reflexivity. Qed.
 Definition dptree_Σ := r315_Σ dpbox_env dptree_block.
 Example dptree_Σ_old_gate : T.E.mvp_env_okb dptree_Σ.(declarations) = true.
 Proof. vm_compute. reflexivity. Qed.
-Example dptree_Σ_direct_gate : D.direct_okb dptree_Σ = false.
+Example dptree_Σ_direct_gate : D.direct_okb dptree_Σ = true.
 Proof. vm_compute. reflexivity. Qed.
 Definition pb1tree_Σ := r315_Σ pb1_env pb1tree_block.
 Example pb1tree_Σ_old_gate : T.E.mvp_env_okb pb1tree_Σ.(declarations) = true.
