@@ -8,11 +8,12 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec.
 From MetaRocq.SetModel Require Import GuardShape PositivityShape ModelAxioms ModelNestedShapeC.
 From MetaRocq.SetModel Require Import GuardInst PositivityInst NestedDirectConsistency NestedGuardDirect.
-From MetaRocq.SetModel Require Import ModelLeanGuard.
+From MetaRocq.SetModel Require Import ModelLeanGuard ReplaySelection.
 
 Module LeanReplayDirect (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module D := NestedGuardDirect.NestedGuardDirectCore Z C.
-Module R := ModelLeanGuardF Z C D.
+Module Select := ReplaySelectionF Z C D.
+Module R := Select.M.
 Import D L.
 
 Theorem replay_at {cf : checker_flags} find :
@@ -24,6 +25,10 @@ Proof.
     (wf_univs (cf:=cf) (gc:=structural_guard_checker)
       (pc:=@pcuic_positivity_criterion cf structural_guard_checker) _ _ hu) eq_refl find).
 Qed.
+
+Theorem selected_at {cf : checker_flags} stage :
+  guard_solutions_at (R.replay_guard (Select.selected stage)).
+Proof. exact (replay_at _). Qed.
 
 (** Definitions checked with replay may use all the inductive blocks
     of a structurally checked base. The hints are unrestricted. *)

@@ -57,6 +57,7 @@ theories/Syntax/PCUICOnFreeVars.v
 theories/Syntax/PCUICRenameDef.v
 theories/Syntax/PCUICInstDef.v
 theories/Syntax/PCUICLiftSubst.v
+theories/Syntax/PCUICContextInsertion.v
 theories/PCUICIndexedSingleton.v
 theories/Syntax/PCUICTactics.v
 theories/Syntax/PCUICUnivSubst.v

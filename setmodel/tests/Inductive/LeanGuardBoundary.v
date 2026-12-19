@@ -136,20 +136,20 @@ Proof.
 Qed.
 
 Local Abbreviation body_ctx := (fix_context bad ,, arg).
-Local Lemma fix_wf : wf_local Σ (fix_context bad).
+Lemma fix_wf : wf_local Σ (fix_context bad).
 Proof.
   change (wf_local Σ [vass g_name g_sort fn]).
   constructor; [constructor|]. apply ReplayObligations.checked_binder; [reflexivity|].
   apply (ReplayObligations.check_sound Σ 4); [constructor|vm_compute; reflexivity].
 Qed.
 
-Local Lemma wf_body : wf_local Σ body_ctx.
+Lemma wf_body : wf_local Σ body_ctx.
 Proof.
   constructor; [exact fix_wf|]. apply ReplayObligations.checked_binder; [reflexivity|].
   apply (ReplayObligations.check_sound Σ 2); [exact fix_wf|vm_compute; reflexivity].
 Qed.
 
-Local Lemma hidden_branch :
+Lemma hidden_branch :
   Σ ⨾ body_ctx ⊢ branch_at (hidden 1) : U.
 Proof.
   have w := wf_body.
@@ -173,7 +173,7 @@ Proof.
     vm_compute. reflexivity.
 Qed.
 
-Local Lemma case_typed B (arm : Σ ⨾ body_ctx ⊢ branch_at B : U) :
+Lemma case_typed B (arm : Σ ⨾ body_ctx ⊢ branch_at B : U) :
   Σ ⨾ body_ctx ⊢ tCase info pred (tRel 0)
     [mk_branch [] (branch_at B); mk_branch [] u] : U.
 Proof.

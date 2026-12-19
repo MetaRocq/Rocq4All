@@ -3,7 +3,7 @@ From Stdlib Require Import List ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICTyping PCUICReflect PCUICCumulativitySpec PCUICCases.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICUnivSubst PCUICGuard.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICContextInsertion PCUICAstUtils PCUICUnivSubst PCUICGuard.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateConversionFoundations TemplateStaged.
 From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard TemplateLeanGuard PCUICStructuralGuard TemplateDirectListGuard.
 From MetaRocq.SafeChecker.GuardChecker Require PCUICStructuralGuardTests.
@@ -209,11 +209,11 @@ Proof.
   - apply (ReplayObligations.check_sound Σ 3); [exact w|vm_compute; reflexivity].
 Qed.
 
-Local Lemma typed_case_at h i Γ b :
+Local Lemma typed_case_arms h i Γ z b :
   wf_local Σ Γ -> Σ ⨾ Γ ⊢ tRel i : G.natT ->
-  Σ ⨾ (x :: Γ) ⊢ b : G.natT -> Σ ⨾ Γ ⊢ tCase X.ci X.pred1 (tRel i) [X.right h b 0;X.right h b 1] : G.natT.
+  Σ ⨾ Γ ⊢ z : G.natT -> Σ ⨾ (x :: Γ) ⊢ b : G.natT -> Σ ⨾ Γ ⊢ tCase X.ci X.pred1 (tRel i) [mk_branch [] z;X.right h b 1] : G.natT.
 Proof.
-  intros w arg step.
+  intros w arg base step.
   have ext := push Γ w.
   have ctx : case_predicate_context X.ci G.nat_block nat_body X.pred1 = [x].
   { apply eqb_eq. vm_compute. reflexivity. }
@@ -222,7 +222,7 @@ Proof.
   apply (type_Conv _ _ _ (result (tRel i)) _ G.g_sort); [|apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity]
                      |exact (motive_beta _ _ w arg)].
   rw -ret -ctx.
-  apply (type_Case Σ Γ X.ci X.pred1 (tRel i) [X.right h b 0;X.right h b 1] []
+  apply (type_Case Σ Γ X.ci X.pred1 (tRel i) [mk_branch [] z;X.right h b 1] []
     G.g_sort G.nat_block nat_body).
   - split; [apply lookup_global_Some_if_In; reflexivity|reflexivity].
   - rw ctx. apply (ReplayObligations.check_sound Σ 2); [exact ext|vm_compute; reflexivity].
@@ -242,7 +242,7 @@ Proof.
         split; [exact (wf_local_c_of_wf_local w)|].
         split.
         -- eapply (type_Conv _ _ _ G.natT _ G.g_sort).
-           ++ apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+           ++ exact base.
            ++ apply (ReplayObligations.check_sound Σ 5); [exact w|vm_compute; reflexivity].
            ++ apply conv_Sym. apply (motive_beta Γ G.zero w).
               apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
@@ -265,6 +265,13 @@ Proof.
     + apply (ReplayObligations.check_sound Σ 2); [exact ext|vm_compute; reflexivity].
     + apply (ReplayObligations.check_sound Σ 3); [exact w|vm_compute; reflexivity].
     + exact arg.
+Qed.
+Local Lemma typed_case_at h i Γ b :
+  wf_local Σ Γ -> Σ ⨾ Γ ⊢ tRel i : G.natT ->
+  Σ ⨾ (x :: Γ) ⊢ b : G.natT -> Σ ⨾ Γ ⊢ tCase X.ci X.pred1 (tRel i) [X.right h b 0;X.right h b 1] : G.natT.
+Proof.
+  intros w arg step. apply (typed_case_arms h); [exact w|exact arg| |exact step].
+  apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
 Qed.
 Local Definition typed_case h := typed_case_at h 0.
 
@@ -409,6 +416,82 @@ Proof. vm_compute. repeat split; reflexivity. Qed.
 Local Definition binary := tProd G.g_name G.g_sort G.g_sort G.natT fn.
 Local Definition binary_ctx := [vass G.g_name G.g_sort binary].
 Local Definition rec_call i := apply_nat (tRel 3) (tRel i).
+(** The inner base case inspects an unmarked parameter. The sibling
+    branch calls the function on the predecessor of the predecessor. *)
+Local Definition unrelated i :=
+  tCase X.ci X.pred1 (tRel i) [X.right 3 G.zero 0; X.right 3 G.zero 1].
+Local Definition mixed_call i := apply_nat
+  (tApp G.g_name G.g_sort G.g_sort G.natT fn (tRel 4) (tRel 3)) (tRel i).
+Local Definition mixed_body i := tLambda G.g_name G.g_sort G.g_sort G.natT fn
+  (lam_nat G.natT (X.target_case 2
+    (tCase X.ci X.pred1 (tRel 0)
+      [mk_branch [] (unrelated 2); X.right 3 (mixed_call i) 1]))).
+Local Definition mixed_def i := {| dname := G.g_name; dtype := binary;
+   dbody := mixed_body i; rarg := 1; dsort := G.g_sort |}.
+Local Definition mixed i := [mixed_def i].
+
+Example mixed_replay :
+  avoids_binders #|mixed 0| 3 (unrelated 2) = true /\
+  avoids_binders #|mixed 0| 4 (mixed_call 0) = false /\
+  GuardDef.structural_guard Fix Σ.1 (mixed 0) = false /\
+  fix_guard Σ [] (mixed 0) /\
+  guard_obligations Σ (mixed 0) =
+    [zero_ob [x;x]; mk_fix_obligation [vass G.g_name (subst_instance G.g_inst G.g_sort) G.natT;x;x]
+      (unrelated 2) G.natT G.g_sort] /\
+  ReplayCases.remaining Σ [] (mixed 0) (guard_obligations Σ (mixed 0)) = [].
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+(** Descent alone cannot discharge the independent branch. Removing
+    its ordinary typing entry must prevent successful replay. *)
+Example mixed_requires_typing :
+  let mf := mixed 0 in
+  let h := erased_hint X.ds (ReplayDepth.bound mf) mf in
+  @replay_check (with_obs (fun _ _ => [zero_ob [x;x]])) Σ [] mf h
+    G.nat_kn G.nat_block G.g_inst = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example mixed_non_decreasing : ~ fix_guard Σ [] (mixed 2).
+Proof. vm_compute. discriminate. Qed.
+
+Example mixed_typed : Σ ⨾ [] ⊢ tFix (mixed 0) 0 : binary.
+Proof.
+  have empty : wf_local Σ [] by constructor.
+  have w : wf_local Σ (fix_context (mixed 0)).
+  { constructor; [exact empty|]. apply ReplayObligations.checked_binder; [reflexivity|].
+    apply (ReplayObligations.check_sound Σ 4); [exact empty|vm_compute; reflexivity]. }
+  have w1 := push _ w. have w2 := push _ w1.
+  have w3 := push _ w2. have w4 := push _ w3.
+  apply (staged_replay_fix_cases completed_stage Σ X.ds [] (mixed 0) 0 (mixed_def 0)).
+  - reflexivity.
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+  - exact (proj2 (proj2 (proj2 (proj2 (proj2 mixed_replay))))).
+  - exact empty.
+  - reflexivity.
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| |constructor].
+    apply (ReplayObligations.check_sound Σ 4); [exact empty|vm_compute; reflexivity].
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| | |constructor].
+    + change (Σ ⨾ fix_context (mixed 0) ⊢ mixed_body 0 : binary).
+      apply type_Lambda.
+      * apply ReplayObligations.checked_binder; [reflexivity|].
+        apply (ReplayObligations.check_sound Σ 2); [exact w|vm_compute; reflexivity].
+      * apply (ReplayObligations.check_sound Σ 4); [exact w1|vm_compute; reflexivity].
+      * apply type_Lambda.
+        -- apply ReplayObligations.checked_binder; [reflexivity|].
+           apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+        -- apply (ReplayObligations.check_sound Σ 2); [exact w2|vm_compute; reflexivity].
+        -- apply (typed_case 2); [exact w2| |].
+           ++ apply (ReplayObligations.check_sound Σ 2); [exact w2|vm_compute; reflexivity].
+           ++ apply (typed_case_arms 3); [exact w3| | |].
+              ** apply (ReplayObligations.check_sound Σ 2); [exact w3|vm_compute; reflexivity].
+              ** apply (typed_case_at 3 2); [exact w3| |].
+                 --- apply (ReplayObligations.check_sound Σ 2); [exact w3|vm_compute; reflexivity].
+                 --- apply (ReplayObligations.check_sound Σ 2); [exact w4|vm_compute; reflexivity].
+              ** apply (ReplayObligations.check_sound Σ 6); [exact w4|vm_compute; reflexivity].
+    + apply (ReplayObligations.check_sound Σ 4); [exact w|vm_compute; reflexivity].
+Qed.
+
 Local Definition wrapped_call i j := apply_nat
   (tApp G.g_name G.g_sort G.g_sort G.natT fn (tRel 4) (rec_call i)) (rec_call j).
 Local Definition binary_body i j := lam_nat G.natT
