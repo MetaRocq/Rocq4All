@@ -3,9 +3,11 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
 From MetaRocq.PCUIC Require Import PCUICAlwaysRejectGuard.
+From MetaRocq.PCUIC.ElimGuard Require Import PCUICFixElimGuard PCUICFixElimGuardCorrect.
 From MetaRocq.PCUIC.SyntacticPositivity Require Import PCUICSyntacticPositivityCorrect.
 From MetaRocq.SetModel Require Import SetTheory SetModelInstanceSpecification.
 From MetaRocq.SetModel Require Import ModelNoInductives SyntacticPositivityInst.
+From MetaRocq.SetModel.Inductive.Instance Require Import PCUICFixElimGuardSemanticsCorrect.
 
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICStructuralGuardCorrect.
@@ -15,11 +17,14 @@ From MetaRocq.SetModel Require GuardInst PositivityInst.
 
     Apply [soundness_of_semantic_instance], [model_of_semantic_instance],
     [consistency_of_semantic_instance], or [empty_inductive_of_semantic_instance]
-    to any of the three declarations below. *)
+    to any of the four declarations
+    below. For example, [consistency_of_semantic_instance syntactic_elim]
+    gives consistency for syntactic positivity and ElimGuard. *)
 
 Module Instances (Z : IZFU) (C : ChoiceOp Z).
 Module Import Core := SemanticInstances Z C.
 Module Shape := SyntacticPositivityInst.SyntacticPositivityInst.
+Module Guard := ElimGuardSemanticModel Z C Core.
 
 (** Production positivity and structural recursion on the shared fragment. *)
 Definition production {cf : checker_flags} :
@@ -104,6 +109,16 @@ Definition syntactic_reject {cf : checker_flags} :
     guard_correct := always_reject_guard_correct;
     positivity_shape := Shape.syntactic_model_positivity_shape;
     instance_guard_sound := reject_sound cf
+  |}.
+
+(** Dependent eliminators need induction through functional recursive fields. *)
+Definition syntactic_elim {cf : checker_flags} :
+    ModelInstance cf syntactic_positivity_criterion elim_guard_checker :=
+  {|
+    positivity_stable := syntactic_positivity_stable;
+    guard_correct := elim_guard_checker_correct;
+    positivity_shape := Shape.syntactic_model_positivity_shape;
+    instance_guard_sound := Guard.elim_guard_semantic_model
   |}.
 
 End Instances.

@@ -386,7 +386,7 @@ Qed.
 
 Theorem check_template_kernel_environment_criterion_complete {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}
     {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations}
+    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCorrespondence} {tgob : TemplateGuardObligations}
     (assumptions : direct_kernel_assumptions) Σ raw (valid : wf Σ)
     (ordinary : direct_environment_ordinary_positivity Σ)
     (certificates : uniform_declaration_certificates Σ.(universes) Σ.(retroknowledge) Σ.(declarations))
@@ -396,12 +396,12 @@ Theorem check_template_kernel_environment_criterion_complete {cf : checker_flags
 Proof.
   apply (proj1 (hasdef_equiv _ _ _)).
   exact (direct_kernel_environment_criterion_complete template_recursive_guard (template_guard_resources assumptions)
-    (fun Σ ds wfΣ translated => template_guard_complete Σ ds translated wfΣ) Σ raw valid ordinary certificates erased hretro).
+    (template_guard_resources_complete assumptions) Σ raw valid ordinary certificates erased hretro).
 Qed.
 
 Theorem check_template_kernel_environment_complete {cf : checker_flags} {gc : GuardChecker}
     {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations}
+    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCorrespondence} {tgob : TemplateGuardObligations}
     (assumptions : direct_kernel_assumptions) Σ raw
     (valid : @wf (uniform_comparison_positivity_criterion (convSpec0 typing)) cf gc Σ)
     (ordinary : direct_environment_ordinary_positivity Σ) (erased : trans_global_env Σ = Some raw)

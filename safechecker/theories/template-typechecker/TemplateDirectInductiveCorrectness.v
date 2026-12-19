@@ -6,7 +6,7 @@ From MetaRocq.Utils Require utils.
 From MetaRocq.Common Require config BasicAst Universes.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate PCUICToTemplateVariance PCUICToTemplateRecArgs.
-From MetaRocq.SafeChecker Require TemplateDirectInductive TemplateStaged TemplateDirectArityCheck TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateGuardSpecification TemplateDirectDeclarationCheck TemplateDirectConversionModel.
+From MetaRocq.SafeChecker Require TemplateDirectInductive TemplateStaged TemplateDirectArityCheck TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateGuardSpecification TemplateGuardSpecificationCompleteness TemplateDirectDeclarationCheck TemplateDirectConversionModel.
 From MetaRocq.PCUIC Require PCUICEnvUniverses.
 From MetaRocq.TemplatePCUIC Require TemplateEnvWalk.
 From MetaRocq.PCUIC Require PCUICIndProjCheck.
@@ -24,7 +24,7 @@ Import config BasicAst Universes.
 Import PCUICAst PCUICTyping PCUICCumulativitySpec.
 Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
 Import PCUICToTemplate PCUICToTemplateVariance PCUICToTemplateRecArgs.
-Import TemplateDirectInductive TemplateStaged TemplateDirectArityCheck TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateGuardSpecification TemplateDirectDeclarationCheck TemplateDirectConversionModel PCUICEnvUniverses TemplateEnvWalk PCUICIndProjCheck.
+Import TemplateDirectInductive TemplateStaged TemplateDirectArityCheck TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateGuardSpecification TemplateGuardSpecificationCompleteness TemplateDirectDeclarationCheck TemplateDirectConversionModel PCUICEnvUniverses TemplateEnvWalk PCUICIndProjCheck.
 Import Util Partial PFix.
 Import ssreflect ssrbool.
 Import PCUICPositivityDefault.
@@ -274,8 +274,8 @@ Proof.
 Qed.
 End ConstantCorrectness.
 
-(** What the checker assumes besides the guard, whose coincidence with the
-    PCUIC guard [TemplateGuardSpecification] states as a class hypothesis. *)
+(** The kernel supplies these facts for every well-formed environment.
+    Typed guard correspondence reuses them when recovering annotations. *)
 Record direct_kernel_assumptions {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} : Prop := {
   kernel_injectivity : forall Σ : global_env_ext, wf Σ -> ∥ DeepTypeCtorInjStatement Σ ∥;
   kernel_normalization : forall Σ : global_env_ext, wf Σ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥;
@@ -283,7 +283,7 @@ Record direct_kernel_assumptions {cf : checker_flags} {gc : GuardChecker} {pc : 
 }.
 
 Lemma template_guard_resources {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations}
+    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCorrespondence} {tgob : TemplateGuardObligations}
     (assumptions : direct_kernel_assumptions) :
   direct_inductive_resources template_recursive_guard.
 Proof.
@@ -291,14 +291,14 @@ Proof.
   constructor; [exact injectivity|exact normalization|exact comparison|].
   intros Σ ds wfΣ translated. destruct (injectivity Σ wfΣ) as [hInj].
   destruct (normalization Σ wfΣ) as [hNorm].
-  exact (template_guard_sound Σ ds translated wfΣ hInj hNorm).
+  destruct (comparison Σ wfΣ) as [hComparison].
+  exact (template_guard_sound Σ ds translated wfΣ hInj hNorm hComparison).
 Qed.
 
-(** The guard checkers are parameters, as everywhere; the flags, the
-    correctness of the PCUIC guard and the coincidence of the Template guard
-    with it are part of the certificate, since they depend on the flags. *)
+(** For the chosen flags, certify the PCUIC guard laws, typed correspondence
+    with the Template guard and typing of any fixpoint obligations. *)
 Inductive direct_kernel_environment_certificate {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop : Prop :=
-| certify_direct_kernel_environment {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations} :
+| certify_direct_kernel_environment {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {tgco : TemplateGuardCorrespondence} {tgob : TemplateGuardObligations} :
     sprop = use_sprop -> direct_kernel_assumptions -> direct_kernel_environment_certificate sprop.
 
 (** * TemplateDirectInductiveCompleteness *)
@@ -511,6 +511,22 @@ End Bodies.
 Definition direct_inductive_guard_complete {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} (guard : direct_staged_guard) : Prop :=
   forall (Σ : global_env_ext) ds, wf Σ -> staged_declarations_translation Σ.1.(declarations) ds ->
     direct_recursive_guard_complete (Σ := Σ) (guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
+
+(** Assemble completeness from the typed guard correspondence using the
+    normalization and injectivity assumptions already supplied to the kernel. *)
+Lemma template_guard_resources_complete
+    {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCorrespondence}
+    {tgob : TemplateGuardObligations} (assumptions : direct_kernel_assumptions) :
+  direct_inductive_guard_complete template_recursive_guard.
+Proof.
+  intros Σ ds wfΣ translated.
+  destruct (kernel_injectivity assumptions Σ wfΣ) as [hInj].
+  destruct (kernel_normalization assumptions Σ wfΣ) as [hNorm].
+  destruct (kernel_comparison assumptions Σ wfΣ) as [hComparison].
+  exact (template_guard_complete Σ ds translated wfΣ hInj hNorm hComparison).
+Qed.
 
 Lemma direct_translated_bodies kn md raw (erased : trans_minductive_body kn md = Some raw) :
   All2 (fun body rawbody => Box (trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)|

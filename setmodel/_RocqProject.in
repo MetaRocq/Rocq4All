@@ -161,6 +161,8 @@ theories/Inductive/ModelRealizedEnv.v
 theories/Inductive/ModelGenericBlocks.v
 theories/Inductive/ModelGenvRename.v
 theories/Consistency.v
+theories/Inductive/Instance/PCUICFixElimGuardSemantics.v
+theories/Inductive/Instance/PCUICFixElimGuardSemanticsCorrect.v
 theories/SetModelInstanceSpecification.v
 theories/SetModelInstantiation.v
 theories/ConsistencyDirect.v

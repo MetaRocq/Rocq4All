@@ -851,8 +851,8 @@ anywhere, with `pinvert` not compared, and the universe sets as sets
 environment up to casts, `pinvert`, eta-expanded heads and the canonical form of the
 universe sets, and nothing else. Like the checker's soundness theorem (`check_template_kernel_environment_sound`), the pipeline
 theorems take the guard checkers as parameters, assume the checker's certificate (checker
-flags with the given `sprop`, the correctness of the PCUIC guard, the coincidence of the
-Template guard with it (`TemplateGuardCoincide`, for fixpoints and cofixpoints), its fixpoint
+flags with the given `sprop`, the correctness of the PCUIC guard, typed correspondence of the
+Template and PCUIC guards (`TemplateGuardCorrespondence`), fixpoint
 obligation soundness (`TemplateGuardObligations`), and `direct_kernel_assumptions`: `DeepTypeCtorInjStatement`,
 `DeepNormalizationIn`, `DeclarativeComparisonInjectivity` of every well-formed
 environment), and rely on its axioms (`proof_irrelevance` and the primitive types).

@@ -256,7 +256,7 @@ Proof.
   intro computed. destruct certificate as [cf gcc tgco tgob -> assumptions].
   destruct(ln_nested_sealed_environment_sound (pc:=uniform_comparison_positivity_criterion (convSpec0 typing))
    (pst:=uniform_comparison_positivity_stable) (gbs:=gbs cf) template_recursive_guard
-   (template_guard_resources (pc:=uniform_comparison_positivity_criterion (convSpec0 typing)) (pst:=uniform_comparison_positivity_stable) (gcc:=gcc) (tgco:=uniform_guard_coincide tgco) (tgob:=uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc:=gcc) assumptions))
+   (template_guard_resources (pc:=uniform_comparison_positivity_criterion (convSpec0 typing)) (pst:=uniform_comparison_positivity_stable) (gcc:=gcc) (tgco:=uniform_guard_correspondence tgco) (tgob:=uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc:=gcc) assumptions))
    template_uniform_positivity_check template_uniform_positivity_sound raw checked computed)
    as [[Σ [full [[[wellformed translated] _] rel]]]].
   apply sq. exists cf,Σ,full. split; [now split|exact rel].
@@ -285,7 +285,7 @@ Proof.
   intro computed. destruct certificate as [cf gcc tgco tgob -> assumptions].
   destruct(ln_nested_sealed_environment_sound (pc:=uniform_comparison_positivity_criterion (convSpec0 typing))
    (pst:=uniform_comparison_positivity_stable) (gbs:=gbs cf) template_recursive_guard
-   (template_guard_resources (pc:=uniform_comparison_positivity_criterion (convSpec0 typing)) (pst:=uniform_comparison_positivity_stable) (gcc:=gcc) (tgco:=uniform_guard_coincide tgco) (tgob:=uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc:=gcc) assumptions))
+   (template_guard_resources (pc:=uniform_comparison_positivity_criterion (convSpec0 typing)) (pst:=uniform_comparison_positivity_stable) (gcc:=gcc) (tgco:=uniform_guard_correspondence tgco) (tgob:=uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc:=gcc) assumptions))
    template_uniform_positivity_check template_uniform_positivity_sound raw checked computed)
    as [[Σ [full [[[wellformed translated] _] rel]]]].
   have production := wf_uniform_production _ wellformed.

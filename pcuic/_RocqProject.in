@@ -223,3 +223,8 @@ theories/SyntacticPositivity/PCUICSyntacticPositivityEliminatorsTests.v
 theories/SyntacticPositivity/PCUICEliminatorsSpecification.v
 theories/SyntacticPositivity/PCUICSyntacticPositivityUniformParameters.v
 theories/SyntacticPositivity/PCUICSyntacticPositivityUniformParametersLemmas.v
+
+# Eliminator guard
+theories/ElimGuard/PCUICFixElimGuard.v
+theories/ElimGuard/PCUICFixElimGuardCorrect.v
+theories/ElimGuard/PCUICFixElimGuardTests.v

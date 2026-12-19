@@ -340,7 +340,7 @@ Proof.
   intro computed. destruct certificate as [cf gcc tgco tgob -> assumptions].
   destruct (nested_sealed_environment_sound (pc := uniform_comparison_positivity_criterion (convSpec0 typing))
     (pst := uniform_comparison_positivity_stable) (gbs := gbs cf) template_recursive_guard
-    (template_guard_resources (pc := uniform_comparison_positivity_criterion (convSpec0 typing)) (pst := uniform_comparison_positivity_stable) (gcc := gcc) (tgco := uniform_guard_coincide tgco) (tgob := uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc := gcc) assumptions))
+    (template_guard_resources (pc := uniform_comparison_positivity_criterion (convSpec0 typing)) (pst := uniform_comparison_positivity_stable) (gcc := gcc) (tgco := uniform_guard_correspondence tgco) (tgob := uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc := gcc) assumptions))
     template_uniform_positivity_check template_uniform_positivity_sound raw checked computed)
     as [[Σ [full [[[wellformed translated] _] rel]]]].
   apply sq. exists cf,Σ,full. split; [now split|exact rel].
@@ -369,7 +369,7 @@ Proof.
   intro computed. destruct certificate as [cf gcc tgco tgob -> assumptions].
   destruct(nested_sealed_environment_sound (pc:=uniform_comparison_positivity_criterion (convSpec0 typing))
    (pst:=uniform_comparison_positivity_stable) (gbs:=gbs cf) template_recursive_guard
-   (template_guard_resources (pc:=uniform_comparison_positivity_criterion (convSpec0 typing)) (pst:=uniform_comparison_positivity_stable) (gcc:=gcc) (tgco:=uniform_guard_coincide tgco) (tgob:=uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc:=gcc) assumptions))
+   (template_guard_resources (pc:=uniform_comparison_positivity_criterion (convSpec0 typing)) (pst:=uniform_comparison_positivity_stable) (gcc:=gcc) (tgco:=uniform_guard_correspondence tgco) (tgob:=uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc:=gcc) assumptions))
    template_uniform_positivity_check template_uniform_positivity_sound raw checked computed)
    as [[Σ [full [[[wellformed translated] _] rel]]]].
   have production := wf_uniform_production _ wellformed.
@@ -383,7 +383,7 @@ Qed.
     returns the environment unchanged. *)
 Theorem run_template_sealed_kernel_environment_complete
   {cf:checker_flags}{gc:GuardChecker}{gcc:PCUICGuardSpecification.GuardCheckerCorrect}
-  {tgc:TemplateGuardChecker}{tgco:TemplateGuardCoincide}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
+  {tgc:TemplateGuardChecker}{tgco:TemplateGuardCorrespondence}{tgob:TemplateGuardObligations}(assumptions:direct_kernel_assumptions)
   Σ raw(valid:wf (positivity_criterion:=uniform_comparison_positivity_criterion (convSpec0 typing)) Σ)(erased:trans_global_env Σ=Some raw)(hretro:retroknowledge_wellformed_env Σ)
   (fixfree:nested_env_fixfree Σ)(certificate:direct_kernel_environment_certificate use_sprop)
   (sealed : sealed_env Σ)

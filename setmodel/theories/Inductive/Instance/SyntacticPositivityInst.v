@@ -428,7 +428,9 @@ Proof.
   rw own in checked. now apply eqb_eq.
 Qed.
 
-Local Lemma field_instances_of_telescope kn u fields :
+(** A checked constructor telescope supplies the recursive-instance
+    condition for each assumption, including those beneath local lets. *)
+Lemma field_instances_of_telescope kn u fields :
   forall s conclusion,
   check_recursive_instances kn u (it_mkProd_or_LetIn fields s conclusion) = true ->
   ((check_recursive_instances kn u conclusion = true) *
