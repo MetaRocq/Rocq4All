@@ -69,6 +69,7 @@ theories/ConsistencySpec.v
 theories/AccNExample.v
 theories/AxiomExamples.v
 theories/Core/ModelSound.v
+theories/Core/ModelContextInsertion.v
 theories/Core/ModelNoInductives.v
 theories/Core/ModelWfRec.v
 theories/Core/ModelAccess.v
@@ -419,4 +420,5 @@ theories/Guard/NestedListGuard.v
 theories/Guard/ReplayDepth.v
 theories/Guard/ReplayObligations.v
 theories/Guard/ReplayCases.v
+theories/Guard/ReplaySelection.v
 theories/Guard/ReplayWitness.v

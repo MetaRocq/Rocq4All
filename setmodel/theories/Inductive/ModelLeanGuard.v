@@ -3,7 +3,7 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICGuard PCUICGuardSpecification PCUICSize PCUICCumulativitySpec PCUICAstUtils PCUICTyping PCUICLiftSubst PCUICSigmaCalculus PCUICInduction PCUICFixObligation PCUICUnivSubst PCUICContextSubst.
-From MetaRocq.PCUIC Require Import PCUICReflect.
+From MetaRocq.PCUIC Require Import PCUICReflect PCUICContextInsertion.
 From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification TemplateConversionFoundations TemplateDirectCheckEliminations.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
@@ -214,12 +214,9 @@ Proof.
     constructor; [exact (argumentb_sound _ _ _ arg)|exact (ih _ rest)].
 Qed.
 
-(** Removing recursive binders here is a guess. Each consumer checks
-    that inserting them again reconstructs the original PCUIC term. *)
-Definition drop_rec h := subst (repeat (tRel 0) #|mf|) h.
 Definition drop_args h (args : list app_annot) :=
   map (fun a => mk_app_annot a.(aa_name) a.(aa_sdom) a.(aa_scod)
-    (drop_rec h a.(aa_dom)) (drop_rec (S h) a.(aa_cod)) (drop_rec h a.(aa_arg))) args.
+    (remove_binders #|mf| h a.(aa_dom)) (remove_binders #|mf| (S h) a.(aa_cod)) (remove_binders #|mf| h a.(aa_arg))) args.
 
 Definition labelb (r : marks) i ts x strict :=
   match x with
@@ -272,9 +269,23 @@ Proof.
   constructor; [exact (proj1 (negb_true_iff _) ha)|exact (IHargs tl)].
 Qed.
 
+Definition leafb h Δ t A :=
+  let b := remove_binders #|mf| h t in
+  entryb data Δ b A || (data && variableb Δ b A).
+
+Lemma nonrecursive_leaf_sound g v l ctx Δ src t A :
+  avoids_binders #|mf| #|ctx| t = true ->
+  leafb #|ctx| Δ t A = true -> validates g v l ctx Δ src t A.
+Proof.
+  intros cl h. rw -(lift_remove_binders _ _ _ cl).
+  unfold leafb in h. apply orb_true_iff in h as [h|h].
+  - apply check_leaf. exact (entryb_sound _ _ _ _ h).
+  - apply andb_true_iff in h as [e h]. apply check_var; [exact e|].
+    apply argumentb_sound. unfold argumentb. now rw h.
+Qed.
+
 Definition atom (r : marks) (ctx : list guard_slot) Δ (src : Ast.term) (t A : term) :=
-  let b := drop_rec #|ctx| t in
-  ((lift #|mf| #|ctx| b == t) && (entryb data Δ b A || (data && variableb Δ b A))) ||
+  (avoids_binders #|mf| #|ctx| t && leafb #|ctx| Δ t A) ||
   match src with
   | Ast.tApp (Ast.tRel idx) _ =>
     verify_call r ctx Δ idx (#|defs| - S (idx - #|ctx|))
@@ -284,12 +295,8 @@ Definition atom (r : marks) (ctx : list guard_slot) Δ (src : Ast.term) (t A : t
 Lemma atom_sound g v r l ctx Δ src t A :
   marks_ok r l -> atom r ctx Δ src t A = true -> validates g v l ctx Δ src t A.
 Proof.
-  intros ok. unfold atom. set (b := drop_rec _ _). intro h. apply orb_true_iff in h as [h|h].
-  - apply andb_true_iff in h as [et alt]. apply eqb_eq in et. rw -et.
-    apply orb_true_iff in alt as [h|h].
-    + apply check_leaf. exact (entryb_sound _ _ _ _ h).
-    + apply andb_true_iff in h as [e h]. apply check_var; [exact e|].
-      apply argumentb_sound. unfold argumentb. now rw h.
+  intros ok h. unfold atom in h. apply orb_true_iff in h as [h|h].
+  - apply andb_true_iff in h as [cl leaf]. exact (nonrecursive_leaf_sound _ _ _ _ _ _ _ _ cl leaf).
   - destruct src; try discriminate.
     match goal with |- context [Ast.tApp ?f _] => destruct f; try discriminate end.
     eapply verify_call_sound; eassumption.
@@ -379,22 +386,20 @@ Qed.
     function must be typable outside the recursive block, and plugging
     the recursively checked argument back in must recover the target. *)
 Definition method_body h na sA sB A B f :=
-  tApp na sA sB (lift0 1 (drop_rec h A)) (lift 1 1 (drop_rec (S h) B))
-    (lift0 1 (drop_rec h f)) (tRel 0).
+  tApp na sA sB (lift0 1 (remove_binders #|mf| h A)) (lift 1 1 (remove_binders #|mf| (S h) B))
+    (lift0 1 (remove_binders #|mf| h f)) (tRel 0).
 
 (** If a method prefix contains a recursive call, replay that prefix
     against the same source spine. Its number of preceding arguments
     selects the correct source actual at each step. *)
-Definition closed_prefix h f := lift #|mf| h (drop_rec h f) == f.
-
 Definition visit_method (next : visitor) r ctx Δ (src : Ast.term) (t T : term) :=
   match src,t with
   | Ast.tApp (Ast.tRel _) args, tApp na sA sB A B f a =>
     match nth_error args #|(decompose_app f).2| with
     | Some arg =>
       let b := method_body #|ctx| na sA sB A B f in
-      let U := drop_rec #|ctx| A in
-      (if closed_prefix #|ctx| f then
+      let U := remove_binders #|mf| #|ctx| A in
+      (if avoids_binders #|mf| #|ctx| f then
          (((lift #|mf| (S #|ctx|) b) {0 := a}) == t) &&
          entryb data (vass na sA U :: Δ) b (lift0 1 T)
        else data && negb (Sort.is_propositional sB) &&
@@ -413,7 +418,7 @@ Proof.
   match goal with |- context [nth_error ?args ?i] =>
     destruct (nth_error args i) as [arg|] eqn:idx; [|discriminate] end.
   intro h. apply andb_true_iff in h as [h sub].
-  destruct (closed_prefix _ _) in h.
+  destruct (avoids_binders #|mf| _ _) in h.
   - apply andb_true_iff in h as [eq ent]. apply eqb_eq in eq. rw -eq.
     eapply check_method; [exact idx| |exact (entryb_sound _ _ _ _ ent)].
     exact (ih _ _ _ _ _ _ _ ok sub).
@@ -430,7 +435,7 @@ Qed.
 Definition beta_step h Δ t :=
   match decompose_app t with
   | (tLambda _ _ sB D _ b, a :: rest) =>
-    let U := drop_rec h D in
+    let U := remove_binders #|mf| h D in
     let x := a.(aa_arg) in
     if negb (Sort.is_propositional sB) && negb (Sort.is_propositional a.(aa_scod)) &&
        (lift #|mf| h U == D) && (x == lift #|mf| h x) && variableb Δ x U
@@ -479,8 +484,8 @@ Qed.
 Definition visit_callback (next : visitor) r ctx Δ (src : Ast.term) (t T : term) :=
   match src,t with
   | Ast.tLambda _ _ body, tLambda na s u D V b =>
-    let A := drop_rec #|ctx| D in
-    let B := drop_rec (S #|ctx|) V in
+    let A := remove_binders #|mf| #|ctx| D in
+    let B := remove_binders #|mf| (S #|ctx|) V in
     let Δ' := vass na s A :: Δ in
     data && negb (Sort.is_propositional u) &&
     (lift #|mf| #|ctx| A == D) && (lift #|mf| (S #|ctx|) B == V) &&
@@ -530,10 +535,11 @@ Fixpoint replay (fuel : nat) : visitor :=
   match fuel with
   | 0 => atom
   | S n => fun r ctx Δ src t A =>
+    if avoids_binders #|mf| #|ctx| t then leafb #|ctx| Δ t A else
     match src,t with
     | Ast.tCase ci0 _ x bs0, tCase ci p (tRel q) bs =>
       visit_case (replay n) r ctx Δ ci0 x bs0 ci
-        (map_predicate_k id drop_rec #|ctx| p) q bs t A
+        (map_predicate_k id (remove_binders #|mf|) #|ctx| p) q bs t A
     | _, _ => basic_step (replay n) r ctx Δ src t A end
   end.
 
@@ -541,6 +547,8 @@ Lemma replay_sound g v fuel : visitor_sound g v (replay fuel).
 Proof.
   induction fuel as [|n ih]; [exact (atom_sound g v)|].
   intros r l ctx Δ src t A ok.
+  cbn [replay]. destruct (avoids_binders #|mf| _ _) eqn:cl.
+  { exact (nonrecursive_leaf_sound _ _ _ _ _ _ _ _ cl). }
   destruct src; try exact (basic_step_sound g v _ ih _ _ _ _ _ _ _ ok).
   destruct t; try exact (basic_step_sound g v _ ih _ _ _ _ _ _ _ ok).
   match goal with |- context [tCase _ _ ?c _] => destruct c end;
@@ -581,13 +589,13 @@ Proof.
       destruct fn; try reflexivity end.
     destruct t; try reflexivity. destruct (nth_error _ _); [|reflexivity].
     f_equal. f_equal.
-    + destruct (closed_prefix _ _); [reflexivity|]. f_equal. apply agree. cbn [weight]. lia.
+    + destruct (avoids_binders #|mf| _ _); [reflexivity|]. f_equal. apply agree. cbn [weight]. lia.
     + apply agree. cbn [weight]. lia.
 Qed.
 
 Lemma case_agree f g r ctx Δ ci0 src bs0 ci p q bs A :
   let t := tCase ci p (tRel q) bs in
-  let pred := map_predicate_k id drop_rec #|ctx| p in
+  let pred := map_predicate_k id (remove_binders #|mf|) #|ctx| p in
   agree_below t f g ->
   visit_case f r ctx Δ ci0 src bs0 ci pred q bs t A =
   visit_case g r ctx Δ ci0 src bs0 ci pred q bs t A.
@@ -615,6 +623,7 @@ Proof.
   destruct k as [|k]; [lia|]. intros hn hk.
   have agree : agree_below t (replay n) (replay k).
   { intros r' ctx' Δ' src' a T ha. apply ih; lia. }
+  cbn [replay]. destruct (avoids_binders #|mf| _ _); [reflexivity|].
   destruct src; try exact (basic_agree _ _ _ _ _ _ _ _ agree).
   destruct t; try exact (basic_agree _ _ _ _ _ _ _ _ agree).
   match goal with |- context [tCase _ _ ?c _] => destruct c end;
@@ -791,7 +800,7 @@ Fixpoint actual_obs Δ (args : list term) (tel : context) :=
   | _,_ => [] end.
 
 Definition replay_leaf_obs mf Δ t A s :=
-  let b := drop_rec mf #|Δ| t in
+  let b := remove_binders #|mf| #|Δ| t in
   if variableb Δ b A && negb (Sort.is_propositional s) then []
   else match decompose_app t with
   | (tRel q,args) =>
@@ -804,8 +813,17 @@ Definition replay_leaf_obs mf Δ t A s :=
     else [mk_fix_obligation Δ b A s]
   | _ => [mk_fix_obligation Δ b A s] end.
 
+(** Under an independent term there is no recursive call to justify.
+    Ask for its ordinary typing at the expected type as a single unit.
+    Keep the existing shortcut for local data variables. *)
+Definition nonrecursive_obs (mf : mfixpoint) Δ t A s :=
+  let b := remove_binders #|mf| #|Δ| t in
+  if variableb Δ b A && negb (Sort.is_propositional s) then []
+  else [mk_fix_obligation Δ b A s].
+
 Fixpoint replay_branch_obs (mf : mfixpoint) (md : mutual_inductive_body)
     (fuel : nat) (Δ : context) t A s : list fix_obligation :=
+  if avoids_binders #|mf| #|Δ| t then nonrecursive_obs mf Δ t A s else
   match fuel,t with
   | S n,tCase ci p (tRel _) bs =>
     match nth_error md.(ind_bodies) ci.(ci_ind).(inductive_ind) with
@@ -816,10 +834,8 @@ Fixpoint replay_branch_obs (mf : mfixpoint) (md : mutual_inductive_body)
         (List.combine id.(ind_ctors) bs))
     | None => [] end
   | S n,tLambda na sA sB U V b =>
-    if closed_prefix mf #|Δ| t then replay_leaf_obs mf Δ t A s
-    else
-      let Δ' := vass na sA (drop_rec mf #|Δ| U) :: Δ in
-      let B := drop_rec mf (S #|Δ|) V in
+      let Δ' := vass na sA (remove_binders #|mf| #|Δ| U) :: Δ in
+      let B := remove_binders #|mf| (S #|Δ|) V in
       mk_fix_obligation Δ' B (tSort sB) (Sort.super sB) ::
       replay_branch_obs mf md n Δ' b B sB
   | S n,tApp na sA sB U B f a =>
@@ -828,15 +844,46 @@ Fixpoint replay_branch_obs (mf : mfixpoint) (md : mutual_inductive_body)
     | None => match fst (decompose_app t) with
     | tRel j =>
       if (#|Δ| + #|mf| <=? j) then
-        let V := drop_rec mf #|Δ| U in
+        let V := remove_binders #|mf| #|Δ| U in
         let b := method_body mf #|Δ| na sA sB U B f in
-        (if closed_prefix mf #|Δ| f then
+        (if avoids_binders #|mf| #|Δ| f then
            [mk_fix_obligation (vass na sA V :: Δ) b (lift0 1 A) s]
          else replay_branch_obs mf md n Δ f (tProd na sA sB V (lift0 1 A))
            (Sort.sort_of_product sA sB)) ++ replay_branch_obs mf md n Δ a V sA
       else replay_leaf_obs mf Δ t A s
     | _ => replay_leaf_obs mf Δ t A s end end
   | _,_ => replay_leaf_obs mf Δ t A s end.
+
+(** If a subterm is independent, its ordinary typing obligation alone
+    suffices for replay at every depth. Neither source syntax nor descent
+    marks restrict the application of this rule. *)
+Lemma replay_branch_obs_nonrecursive mf md fuel Δ t A s :
+  avoids_binders #|mf| #|Δ| t = true ->
+  replay_branch_obs mf md fuel Δ t A s = nonrecursive_obs mf Δ t A s.
+Proof. intro cl. destruct fuel; cbn [replay_branch_obs]; now rw cl. Qed.
+
+Theorem replay_nonrecursive_branch {gc : GuardChecker} Σ mf ds defs kn md u
+    m target indices data fuel r ctx Δ src t A s :
+  #|ctx| = #|Δ| ->
+  avoids_binders #|mf| #|Δ| t = true ->
+  Sort.is_propositional s = negb data ->
+  incl (replay_branch_obs mf md fuel Δ t A s) (guard_obligations Σ mf) ->
+  replay Σ mf ds defs kn md u m target indices data fuel r ctx Δ src t A = true.
+Proof.
+  intros len cl mode entries. rw (replay_branch_obs_nonrecursive _ _ _ _ _ _ _ cl) in entries.
+  have ok : leafb Σ mf data #|Δ| Δ t A = true.
+  { unfold nonrecursive_obs in entries. unfold leafb. cbn zeta.
+    destruct (variableb Δ (remove_binders #|mf| #|Δ| t) A && negb (Sort.is_propositional s))
+      eqn:var.
+    - rw mode in var. apply andb_true_iff in var as [var d].
+      apply orb_true_iff. right. now rw negb_involutive in d; rw d var.
+    - apply orb_true_iff. left. unfold entryb. apply existsb_exists.
+      exists (mk_fix_obligation Δ (remove_binders #|mf| #|Δ| t) A s).
+      split; [apply entries; now left|]. cbn. now rw mode !eqb_refl. }
+  destruct fuel.
+  - cbn [replay]. unfold atom. now rw len cl ok.
+  - cbn [replay]. now rw len cl ok.
+Qed.
 
 Definition member_obs mf md fuel (d : def sort term) :=
   let n := S d.(rarg) in
@@ -851,15 +898,16 @@ Lemma branch_obs_stable mf md n k Δ t A s :
 Proof.
   induction n as [|n ih] in k, Δ, t, A, s |- *; [lia|].
   destruct k as [|k]; [lia|]. intros hn hk.
+  cbn [replay_branch_obs]. destruct (avoids_binders #|mf| _ _); [reflexivity|].
   destruct t; try reflexivity.
-  - cbn [replay_branch_obs]. destruct (closed_prefix _ _ _); [reflexivity|].
+  - cbn zeta.
     f_equal. apply ih; cbn [weight] in hn,hk; lia.
   - cbn [replay_branch_obs].
     destruct (beta_step _ _ _ _) as [t'|] eqn:step.
     + have h := beta_weight _ _ _ _ _ step. apply ih; lia.
     + destruct (fst (decompose_app _)); try reflexivity.
       destruct (_ <=? _); [|reflexivity]. f_equal.
-      * destruct (closed_prefix _ _ _); [reflexivity|]. apply ih; cbn [weight] in hn,hk; lia.
+      * destruct (avoids_binders #|mf| _ _); [reflexivity|]. apply ih; cbn [weight] in hn,hk; lia.
       * apply ih; cbn [weight] in hn,hk; lia.
   - match goal with |- context [tCase _ _ ?c _] => destruct c end; try reflexivity.
     cbn [replay_branch_obs]. destruct (nth_error _ _); [|reflexivity].
@@ -1280,6 +1328,20 @@ Theorem replay_sound_in :
 Proof.
   exact (sound_in_guard Σ φ Σ0 model wf0 same (replay_guard find)
     (fun _ _ impossible => impossible) replay_solutions).
+Qed.
+
+(** Apply context insertion to a typing derivation under this model. *)
+Corollary replay_nonrecursive_typing Γ (mf : mfixpoint) h t A v E ρ :
+  avoids_binders #|mf| h t = true ->
+  @typing cf (replay_guard find) (Σ,φ) Γ (remove_binders #|mf| h t) A ->
+  satisfies v (global_ext_constraints (Σ,φ)) ->
+  sat_ctx (genv_of Σ.(declarations)) v E Γ ->
+  Insertion.env_insertion #|mf| h E ρ ->
+  interp (genv_of Σ.(declarations)) v ρ t ∈ interp (genv_of Σ.(declarations)) v E A.
+Proof.
+  intros free ty hv sat ins.
+  exact (Insertion.semantic_typing_insertion _ _ _ _ _ _ ins _ _ _ _
+    free (replay_sound_in.2 _ _ _ ty).1 hv sat).
 Qed.
 End Sound.
 End ModelLeanGuardF.
