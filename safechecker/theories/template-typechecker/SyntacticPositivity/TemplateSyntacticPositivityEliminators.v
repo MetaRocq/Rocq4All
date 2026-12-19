@@ -5,10 +5,11 @@
 (** Generate dependent eliminator types and bodies using de Bruijn indices
     directly. There are no binder keys, implicit weakening, or typing and
     positivity hypotheses. Quotation belongs to the tests only. *)
-From MetaRocq.Utils Require Import utils.
+From Stdlib Require Import Lia.
+From MetaRocq.Utils Require Import utils MROption.
 From MetaRocq.Template Require Import Ast AstUtils TemplateBasicAst.
 From MetaRocq.SafeChecker.SyntacticPositivity Require Export TemplateSyntacticPositivityUniformParameters.
-Import TemplateBasicAst Ast.Env.
+Import TemplateBasicAst Ast.Env OptionMonadNotation.
 
 (* ************************************************************************** *)
 (*                          Functions on Parameters                           *)
@@ -212,6 +213,46 @@ Fixpoint make_ctor_context kn u mib s uparams nuparams
     end
   end.
 
+(** ** Parameters shared by the mutual block *)
+
+(** Uniform parameters precede the motives and methods. Non-uniform
+    parameters are bound separately for each component, before its indices.
+    [elim_uniform_count] counts arguments, whereas contexts also contain lets. *)
+Record eliminator_parameters := {
+  elim_uniform_count : nat;
+  elim_uniform : context;
+  elim_nonuniform : context;
+  elim_motives : context;
+  elim_methods : context
+}.
+
+(** Split the parameters once and build the motives before their methods. *)
+Definition make_eliminator_parameters kn u (mib : mutual_inductive_body) s
+    : option eliminator_parameters :=
+  let n := count_uniform_parameters kn mib in
+  let '(uniform, nonuniform) := get_params_sep n mib u in
+  let motives := make_pred_context kn u mib s uniform nonuniform in
+  let* methods := make_ctor_context kn u mib s uniform nonuniform
+    (constructors mib) 0 [] in
+  Some {| elim_uniform_count := n;
+          elim_uniform := uniform;
+          elim_nonuniform := nonuniform;
+          elim_motives := motives;
+          elim_methods := methods |}.
+
+(** The prefix of every component's input telescope, innermost binder first. *)
+Definition shared_inputs (p : eliminator_parameters) : context :=
+  p.(elim_methods) ++ p.(elim_motives) ++ p.(elim_uniform).
+
+(** ** Open signatures *)
+
+(** The result is a motive application under the whole input telescope. *)
+Record eliminator_signature := {
+  elim_inputs : context;
+  elim_result : term;
+  elim_rarg : nat
+}.
+
 (** Return telescope under uniform parameters and [extra] fresh declarations:
     non-uniform parameters, indices, and finally the scrutinee [x]. *)
 Definition make_return_context kn u component (ind : one_inductive_body)
@@ -221,30 +262,34 @@ Definition make_return_context kn u component (ind : one_inductive_body)
     (make_ind kn u component uparams nuparams indices extra) ::
     lift_context extra #|nuparams| indices ++ lift_context extra 0 nuparams.
 
-(** Close the return telescope over the selected motive applied to the scrutinee. *)
-Definition make_return_type kn u component (ind : one_inductive_body)
-    uparams nuparams ninds nctors :=
+(** Add the non-uniform parameters, indices and scrutinee to the shared prefix. *)
+Definition make_signature kn u (mib : mutual_inductive_body)
+    (p : eliminator_parameters) i (ind : one_inductive_body) : eliminator_signature :=
+  let ninds := #|mib.(ind_bodies)| in
+  let nctors := #|p.(elim_methods)| in
+  let nuparams := p.(elim_nonuniform) in
   let indices := get_indices u ind in
-  close_prods (make_return_context kn u component ind uparams nuparams (ninds + nctors))
-    (make_pred (#|nuparams| + #|indices| + 1 + nctors + (ninds - S component))
-      (context_arguments nuparams (S #|indices|)) (context_arguments indices 1) (tRel 0)).
+  let shared := shared_inputs p in
+  let locals := make_return_context kn u i ind p.(elim_uniform) nuparams (ninds + nctors) in
+  let result := make_pred (#|nuparams| + #|indices| + 1 + nctors + (ninds - S i))
+    (context_arguments nuparams (S #|indices|)) (context_arguments indices 1) (tRel 0) in
+  let nnonuniform := mib.(ind_npars) - p.(elim_uniform_count) in
+  let nindices := #|context_arguments ind.(ind_indices) 0| in
+  {| elim_inputs := locals ++ shared;
+     elim_result := result;
+     elim_rarg := #|context_arguments shared 0| + (nnonuniform + nindices) |}.
 
-(** Generate the dependent type for the selected component, failing if the component or a method
-    is unavailable. *)
+(** Quantify the inputs to obtain the component type. *)
+Definition close_signature (sg : eliminator_signature) : term :=
+  close_prods sg.(elim_inputs) sg.(elim_result).
+
+(** Generate just the requested type without building any bodies. *)
 Definition gen_elim_type (mib : mutual_inductive_body) (ind : inductive)
     (u : Instance.t) (s : sort) : option term :=
-  match nth_error mib.(ind_bodies) ind.(inductive_ind) with
-  | None => None
-  | Some body =>
-    let kn := ind.(inductive_mind) in
-    let '(uparams, nuparams) := get_params_sep (count_uniform_parameters kn mib) mib u in
-    let preds := make_pred_context kn u mib s uparams nuparams in
-    match make_ctor_context kn u mib s uparams nuparams (constructors mib) 0 [] with
-    | None => None
-    | Some ctors => Some (close_prods (ctors ++ preds ++ uparams)
-        (make_return_type kn u ind.(inductive_ind) body uparams nuparams #|preds| #|ctors|))
-    end
-  end.
+  let* body := nth_error mib.(ind_bodies) ind.(inductive_ind) in
+  let kn := ind.(inductive_mind) in
+  let* p := make_eliminator_parameters kn u mib s in
+  Some (close_signature (make_signature kn u mib p ind.(inductive_ind) body)).
 
 (* ************************************************************************** *)
 (*                         Generate Eliminators' Body                         *)
@@ -333,12 +378,125 @@ Definition make_case kn u (mib : mutual_inductive_body) (s : sort) component
              ci_relevance := relevance_of_sort s |} pred (tRel 0) branches)
     (map_option_out branches).
 
-(** Always build a mutual fixpoint, including for nonrecursive inductives.
-    Fixpoint types are outside the recursive block; bodies see all [ninds]
-    recursive functions in reverse order. Lets do not count towards [rarg]. *)
+(** ** Open components and recursive blocks *)
+
+(** The signature lives outside the recursive block. Its case lives under
+    the recursive definitions and all the input binders. *)
+Record eliminator_component := {
+  component_signature : eliminator_signature;
+  component_case : term
+}.
+
+(** Move the input telescope under the mutual fixpoint. *)
+Definition component_body_context (ninds : nat) (sg : eliminator_signature) : context :=
+  lift_context ninds 0 sg.(elim_inputs).
+
+(** Construct cases under their input binders. Template recursive
+    applications only need the positions of the recursive definitions. *)
+Definition gen_elim_components (mib : mutual_inductive_body) (kn : kername)
+    (u : Instance.t) (s : sort) : option (list eliminator_component) :=
+  let* p := make_eliminator_parameters kn u mib s in
+  let ninds := #|mib.(ind_bodies)| in
+  let shared := lift_context ninds 0 (shared_inputs p) in
+  map_option_out (mapi (fun i body =>
+    let* value := make_case kn u mib s i body p.(elim_uniform) p.(elim_nonuniform)
+      #|p.(elim_methods)| shared in
+    Some {| component_signature := make_signature kn u mib p i body;
+            component_case := value |}) mib.(ind_bodies)).
+
+(** Close the signature and the case over the component's inputs. *)
+Definition close_component (ninds : nat) (s : sort) (c : eliminator_component) :=
+  let sg := c.(component_signature) in
+  {| dname := mkBindAnn (nNamed "F") (relevance_of_sort s);
+     dtype := close_signature sg;
+     dbody := close_lambdas (component_body_context ninds sg) c.(component_case);
+     rarg := sg.(elim_rarg) |}.
+
+(** Assemble the fixpoint in mutual declaration order. *)
+Definition gen_elim_block (mib : mutual_inductive_body) (kn : kername)
+    (u : Instance.t) (s : sort) : option (mfixpoint term) :=
+  option_map (map (close_component #|mib.(ind_bodies)| s)) (gen_elim_components mib kn u s).
+
+(** Select the requested component of the generated block. *)
 Definition gen_elim_term (mib : mutual_inductive_body) (ind : inductive)
     (u : Instance.t) (s : sort) : option term :=
-  match nth_error mib.(ind_bodies) ind.(inductive_ind) with
+  let* _ := nth_error mib.(ind_bodies) ind.(inductive_ind) in
+  let* defs := gen_elim_block mib ind.(inductive_mind) u s in
+  Some (tFix defs ind.(inductive_ind)).
+
+(** ** Equations for proofs over the local and shared telescopes *)
+
+(** The common prefix of all component telescopes, innermost binder first. *)
+Definition make_shared_context (uniform motives methods : context) : context :=
+  methods ++ motives ++ uniform.
+
+(** Close the return telescope over the selected motive applied to the scrutinee. *)
+Definition make_return_type kn u component (ind : one_inductive_body)
+    uparams nuparams ninds nctors :=
+  let indices := get_indices u ind in
+  close_prods (make_return_context kn u component ind uparams nuparams (ninds + nctors))
+    (make_pred (#|nuparams| + #|indices| + 1 + nctors + (ninds - S component))
+      (context_arguments nuparams (S #|indices|)) (context_arguments indices 1) (tRel 0)).
+
+(** Place the local telescope under the recursive block. References to the
+    shared parameters, motives and methods stay at the same indices. *)
+Definition make_body_context kn u i body uparams nuparams ninds nctors (shared : context) :=
+  lift_context ninds #|shared|
+    (make_return_context kn u i body uparams nuparams (ninds + nctors)).
+
+Local Lemma lift_input_app n (locals shared : context) :
+  lift_context n 0 (locals ++ shared) =
+  lift_context n #|shared| locals ++ lift_context n 0 shared.
+Proof.
+  unfold lift_context. rewrite mapi_app, length_app.
+  f_equal.
+  - unfold mapi. apply mapi_ext_size. intros i x bounded.
+    replace (0 + (#|locals| + #|shared|) - S i)
+      with (#|shared| + #|locals| - S i) by lia. reflexivity.
+  - apply mapi_ext. intros i x. f_equal. f_equal. rewrite !Nat.add_0_l, <- Nat.add_succ_r. change (length locals + length shared - (length locals + S i) = length shared - S i); lia.
+Qed.
+
+Local Lemma seq_map {A B} (f : A -> B) l :
+  option_map (map f) (map_option_out l) =
+  map_option_out (map (option_map f) l).
+Proof.
+  induction l as [|[a|] l IH]; [reflexivity| |reflexivity].
+  cbn [map map_option_out]. rewrite <- IH. now destruct (map_option_out l).
+Qed.
+(** Expose the local return telescope in the selected type. *)
+Lemma gen_elim_type_equation (mib : mutual_inductive_body) (ind : inductive)
+    (u : Instance.t) (s : sort) :
+  gen_elim_type mib ind u s =
+  (match nth_error mib.(ind_bodies) ind.(inductive_ind) with
+  | None => None
+  | Some body =>
+    let kn := ind.(inductive_mind) in
+    let '(uparams, nuparams) := get_params_sep (count_uniform_parameters kn mib) mib u in
+    let preds := make_pred_context kn u mib s uparams nuparams in
+    match make_ctor_context kn u mib s uparams nuparams (constructors mib) 0 [] with
+    | None => None
+    | Some ctors => Some (close_prods (make_shared_context uparams preds ctors)
+        (make_return_type kn u ind.(inductive_ind) body uparams nuparams #|preds| #|ctors|))
+    end
+  end).
+Proof.
+  unfold gen_elim_type, make_eliminator_parameters.
+  destruct (nth_error _ _) as [b|]; [|reflexivity].
+  destruct (get_params_sep _ _ _) as [un nu].
+  destruct (make_ctor_context _ _ _ _ _ _ _ _ _) as [cs|]; [|reflexivity].
+  assert (motives_length : forall kn, #|make_pred_context kn u mib s un nu| = #|mib.(ind_bodies)|).
+  { intro kn. unfold make_pred_context. now rewrite List.length_rev, mapi_length. }
+  rewrite motives_length.
+  unfold close_signature, make_signature, make_return_type, close_prods.
+  cbn [elim_inputs elim_result elim_methods elim_uniform elim_nonuniform].
+  now rewrite fold_left_app.
+Qed.
+
+(** Expose the two telescopes separately when reasoning about the fixpoint. *)
+Lemma gen_elim_term_equation (mib : mutual_inductive_body) (ind : inductive)
+    (u : Instance.t) (s : sort) :
+  gen_elim_term mib ind u s =
+  (match nth_error mib.(ind_bodies) ind.(inductive_ind) with
   | None => None
   | Some _ =>
     let kn := ind.(inductive_mind) in
@@ -349,18 +507,39 @@ Definition gen_elim_term (mib : mutual_inductive_body) (ind : inductive)
     | None => None
     | Some ctors =>
       let ninds := #|mib.(ind_bodies)| in
-      let shared := ctors ++ preds ++ uparams in
+      let shared := make_shared_context uparams preds ctors in
       let defs := mapi (fun i body =>
         option_map (fun body_term =>
           {| dname := mkBindAnn (nNamed "F") (relevance_of_sort s);
              dtype := close_prods shared (make_return_type kn u i body uparams nuparams ninds #|ctors|);
              dbody := close_lambdas (lift_context ninds 0 shared)
-               (close_lambdas (lift_context ninds #|shared|
-                 (make_return_context kn u i body uparams nuparams (ninds + #|ctors|))) body_term);
+               (close_lambdas (make_body_context kn u i body uparams nuparams ninds #|ctors| shared) body_term);
              rarg := #|context_arguments shared 0| + ((mib.(ind_npars) - n_uparams) + #|context_arguments
                body.(ind_indices) 0|) |})
           (make_case kn u mib s i body uparams nuparams #|ctors| (lift_context ninds 0 shared)))
             mib.(ind_bodies) in
       option_map (fun defs => tFix defs ind.(inductive_ind)) (map_option_out defs)
     end
+  end).
+Proof.
+  unfold gen_elim_term, gen_elim_block, gen_elim_components, make_eliminator_parameters.
+  destruct (nth_error _ _) as [b|]; [|reflexivity].
+  destruct (get_params_sep _ _ _) as [un nu].
+  destruct (make_ctor_context _ _ _ _ _ _ _ _ _) as [cs|]; [|reflexivity].
+  rewrite seq_map, map_mapi.
+  match goal with
+  | |- (let* defs := ?xs in _) = option_map ?f ?ys =>
+    change (option_map f xs = option_map f ys)
   end.
+  f_equal. f_equal. apply mapi_ext. intros i body.
+    unfold shared_inputs, make_shared_context.
+    cbn [elim_uniform elim_nonuniform elim_methods elim_motives].
+    destruct (make_case _ _ _ _ _ _ _ _ _ _) as [v|]; [|reflexivity].
+    unfold close_component, component_body_context, close_signature, make_signature.
+    unfold make_body_context, make_return_type.
+    cbn [option_map component_signature component_case elim_inputs elim_result elim_rarg
+         elim_uniform elim_nonuniform elim_methods elim_uniform_count].
+    unfold shared_inputs. cbn [elim_uniform elim_motives elim_methods].
+    rewrite lift_input_app. unfold close_prods, close_lambdas.
+    now rewrite !fold_left_app.
+Qed.

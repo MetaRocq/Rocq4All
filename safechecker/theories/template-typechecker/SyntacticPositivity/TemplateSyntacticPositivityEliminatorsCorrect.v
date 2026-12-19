@@ -1610,7 +1610,7 @@ Lemma trans_gen_elim_type {cf : checker_flags} {gc : GuardChecker}
   P.gen_elim_type mib ind u s = Some ty ->
   T.gen_elim_type raw ind u s = Some (trans ty).
 Proof.
-  unfold P.gen_elim_type.
+  rw P.gen_elim_type_equation. unfold P.make_shared_context.
   destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)) as [component|] eqn:selected;
     [|discriminate].
   destruct (PU.get_params_sep _ _ _) as [up np] eqn:params.
@@ -1621,7 +1621,7 @@ Proof.
   intros [= <-].
   destruct (translated_body_some _ _ _ _ _ erased selected)
     as [rawcomponent [raw_selected one]].
-  unfold T.gen_elim_type.
+  rw T.gen_elim_type_equation. unfold T.make_shared_context.
   rw raw_selected (count_uniform_parameters_trans _ _ _ _ formed erased).
   pose proof (split_params := trans_get_params_sep ind.(inductive_mind) mib raw u
     (PU.count_uniform_parameters ind.(inductive_mind) mib) erased).
@@ -1666,7 +1666,7 @@ Proof.
     { apply nth_error_None.
       pose proof (TemplateConversionBlock.template_translated_block_length _ _ _ erased).
       lia. }
-    unfold P.gen_elim_type, T.gen_elim_type. now rw missing raw_missing.
+    rw P.gen_elim_type_equation T.gen_elim_type_equation. unfold P.make_shared_context, T.make_shared_context. now rw missing raw_missing.
 Qed.
 
 End Types.
@@ -1812,7 +1812,8 @@ Lemma trans_gen_elim_term_stages body :
   P.gen_elim_term mib ind u s = Some body ->
   T.gen_elim_term raw ind u s = Some (trans body).
 Proof.
-  unfold P.gen_elim_term, P.gen_elim_block.
+  unfold P.gen_elim_term.
+  rw P.gen_elim_block_equation. unfold P.make_shared_context, P.make_body_context.
   fold kn.
   destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)) as [selected|] eqn:selected_at;
     [|discriminate].
@@ -1826,7 +1827,7 @@ Proof.
   intros [= <-].
   destruct (translated_body_some _ _ _ _ _ erased selected_at)
     as [rawselected [rawselected_at rawselected_one]].
-  unfold T.gen_elim_term. fold kn.
+  rw T.gen_elim_term_equation. unfold T.make_shared_context, T.make_body_context. fold kn.
   rw rawselected_at (count_uniform_parameters_trans _ _ _ _ formed erased).
   pose proof (split_params := trans_get_params_sep kn mib raw u
     (PU.count_uniform_parameters kn mib) erased).
@@ -1984,7 +1985,7 @@ Proof.
       destruct (Generation.eliminator_body_generation_success_with_lets
         Σ mib ind u s wfΣ declared formed selected) as [defs success].
       rw generated in success. discriminate. }
-    cbn [option_map]. unfold T.gen_elim_term.
+    cbn [option_map]. rw T.gen_elim_term_equation. unfold T.make_shared_context, T.make_body_context.
     assert (missing : nth_error template_mib.(Ast.Env.ind_bodies) ind.(inductive_ind) = None).
     { apply nth_error_None.
       pose proof (lengths := TemplateConversionBlock.template_translated_block_length _ _ _ erased).

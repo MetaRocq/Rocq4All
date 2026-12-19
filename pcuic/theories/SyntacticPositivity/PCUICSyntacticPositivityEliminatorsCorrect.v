@@ -1114,7 +1114,7 @@ Lemma gen_elim_type_constructor_context mib ind u s ty uniform nonuniform :
     (P.make_pred_context ind.(inductive_mind) u mib s uniform nonuniform)
     (P.constructors mib) 0 [] = Some ctors.
 Proof.
-  intros params. unfold P.gen_elim_type.
+  intros params. rewrite P.gen_elim_type_equation. unfold P.make_shared_context.
   destruct (nth_error _ _) as [component|]; [|discriminate]. rw params.
   destruct (P.make_ctor_context _ _ _ _ _ _ _ _ _ _) as [ctors|] eqn:generated;
     [|discriminate]. intros _. eexists. reflexivity.
@@ -1557,7 +1557,7 @@ Theorem eliminator_type_generation_success_with_lets {cf : checker_flags} {gc : 
   ∑ ty, P.gen_elim_type mib ind u s = Some ty.
 Proof.
   intros wfΣ declared formed selected. apply option_success.
-  unfold P.gen_elim_type.
+  rewrite P.gen_elim_type_equation. unfold P.make_shared_context.
   destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)) as [component|] eqn:component_at.
   2: { apply nth_error_None in component_at. lia. }
   destruct (get_params_sep (count_uniform_parameters ind.(inductive_mind) mib) mib u)
@@ -1606,7 +1606,8 @@ Proof.
     now injection constructed' as <-. }
   destruct (return_types_success ind.(inductive_mind) u mib s uniform nonuniform ctors)
     as [types [generated_types [types_length functions]]].
-  unfold P.gen_elim_term, P.gen_elim_block.
+  unfold P.gen_elim_term.
+  rewrite P.gen_elim_block_equation. unfold P.make_shared_context, P.make_body_context.
   destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)) as [component|] eqn:component_at.
   2: { apply nth_error_None in component_at. lia. }
   rw params constructed generated_types.
@@ -1742,7 +1743,8 @@ Theorem gen_elim_term_wf_fixpoint {cf : checker_flags} {gc : GuardChecker}
   wf_fixpoint Σ defs = true.
 Proof.
   intros lookup count parameter_lets index_lets finite no_eta completed.
-  unfold P.gen_elim_term, P.gen_elim_block.
+  unfold P.gen_elim_term.
+  rewrite P.gen_elim_block_equation. unfold P.make_shared_context, P.make_body_context.
   destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)) as [selected|] eqn:selected_at;
     [|discriminate].
   destruct (get_params_sep _ mib u) as [uniform nonuniform] eqn:params.
@@ -1880,8 +1882,9 @@ Lemma gen_elim_body_layout mib ind u s ty body :
   body_generation_layout mib ind u s ty body.
 Proof.
   intros annotated_type generated_body.
-  unfold P.gen_elim_type in annotated_type.
-  unfold P.gen_elim_term, P.gen_elim_block in generated_body.
+  rewrite P.gen_elim_type_equation in annotated_type. unfold P.make_shared_context in annotated_type.
+  unfold P.gen_elim_term in generated_body.
+  rewrite P.gen_elim_block_equation in generated_body. unfold P.make_shared_context, P.make_body_context in generated_body.
   destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)) as [component|] eqn:selected;
     [|discriminate].
   destruct (get_params_sep _ mib u) as [uniform nonuniform] eqn:split.
@@ -4736,7 +4739,7 @@ Theorem eliminator_type_checks {cf : checker_flags} {gc : GuardChecker}
 Proof.
   intros wfΣ declared formed source_parameter_lets source_index_lets source_recursive_instances instance
     sorted generated.
-  unfold P.gen_elim_type in generated.
+  rewrite P.gen_elim_type_equation in generated. unfold P.make_shared_context in generated.
   destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)) as [component|]
     eqn:selected; [|discriminate].
   destruct (get_params_sep
@@ -13736,7 +13739,7 @@ Proof.
   - intros Σ mib ind u s ty wfΣ declared completed instance sorted generated.
     pose proof (on_declared_minductive wfΣ declared) as formed.
     assert (found : ∑ component, nth_error mib.(ind_bodies) ind.(inductive_ind) = Some component).
-    { unfold P.gen_elim_type in generated.
+    { rewrite P.gen_elim_type_equation in generated. unfold P.make_shared_context in generated.
       destruct (nth_error mib.(ind_bodies) ind.(inductive_ind)); [eauto|discriminate]. }
     destruct found as [component selected].
     destruct (syntactic_positivity_no_lets _ _
