@@ -229,17 +229,238 @@ The regression `DependentCallTest.inferred_call` checks a four-argument
 call returning `Vec n` in the successor branch of a three-argument caller.
 It exercises the call rule in isolation.
 
-These results require a `checked_block` derivation for the viewed
-Template source and the original PCUIC bodies. Local arguments can
-be typed by lookup. Other arguments, leaves and method bodies may
-require matching entries in the guard obligations of `type_Fix`.
-The guard does not yet produce all this evidence. The case rule covers
-data constructors with direct field annotations. The fold rule in
-`ModelNestedAlignment` still requires equations for the interpreted
-fold and a typed step. Arbitrary helpers, functional and container
-paths, and the general correspondence with the Lean view remain open.
-The model also needs `fields_read`. The public consistency theorems
-still use the structural guard.
+[ModelLeanGuard](theories/Inductive/ModelLeanGuard.v) derives
+`checked_block` by replaying the viewed Template block against the
+annotated PCUIC bodies. For direct constructor fields it obtains the
+induction hypotheses from ordinary mutual induction. It checks signatures,
+dependent call arguments, result indices and strict descent. It generates
+typing obligations for leaves, non-variable arguments and ambient methods
+applied to recursive results. For a lambda-headed recursor rule applied
+to local assumptions, `beta_step_sound` checks the original annotated
+domain and the relevance of the lambda and application. The semantic
+proof uses substitution and application of a set-theoretic function at
+an argument in its domain. It restores the original body for every
+recursive oracle, including any remaining applications. When a method
+takes several recursive results, replay checks the function prefix as
+well as the last argument. Each recursive result needs its own descent
+evidence. The new prefix rule uses a nondependent product with a
+nonpropositional codomain.
+
+[PCUICContextInsertion](../pcuic/theories/Syntax/PCUICContextInsertion.v)
+characterizes terms that avoid a range of de Bruijn indices.
+`avoids_binders_iff_lift` proves that removing `n` binders below `h`
+locals and lifting back recovers the term exactly when the term has the
+form `lift n h u`. The test includes cached types and allows references
+to variables beyond the removed binders.
+
+[ModelContextInsertion](theories/Core/ModelContextInsertion.v) proves
+that inserting arbitrary values into an environment preserves the
+interpretation of a lifted term. `interp_remove_binders` applies this
+fact to a successful binder test. `semantic_typing_insertion` transports
+membership from the smaller context, and `semantic_typing_lift` lifts
+both the term and its type. Only the original assignment must satisfy
+its context. These results apply to any insertion depth and width.
+[ModelContextInsertionTests](tests/Core/ModelContextInsertionTests.v)
+inserts two arbitrary values below a local variable and checks which
+indices a cached codomain can refer to under a lambda.
+
+Nested replay uses the number of mutually recursive definitions as
+the insertion width. `live_env_insertion` establishes the environment
+relation for every recursive oracle. Before splitting a match or
+inspecting an application, replay checks whether the annotated term
+avoids those binders. `replay_nonrecursive_branch` proves that the
+generated typing entry suffices at every replay depth, with the usual
+shortcut for a local data variable. The entry still requires a typing
+proof when the automatic checks leave it pending.
+
+An ambient method can also receive a callback that calls the recursive
+function. For a data result and a nonpropositional callback codomain,
+`visit_callback_sound` verifies the annotated domain and codomain and
+replays the callback body under a fresh binder. `shifted_sound` lifts the
+captured field paths and their indices. The callback argument has no
+descent evidence. A separate obligation checks that the codomain has
+the specified sort for every argument. This lets the model interpret
+the callback as a function for each recursive oracle.
+
+[ReplayObligations](theories/Guard/ReplayObligations.v) checks the two
+judgments required by `type_Fix` for each generated obligation. It checks
+the closed term against its product and the product against its sort.
+The checker handles variables, sorts, products, lambdas, applications,
+constants and saturated inductive and constructor nodes. It substitutes
+actuals into dependent telescopes and uses the verified universe-instance
+test. It compares annotated types exactly, with one additional rule for
+the application of a case motive to a constructor. Beneath the closing
+lambdas, it checks the premises of a typed head beta step on the expected
+type and converts the term back to the original type. Other conversions
+and unsupported syntax can still prevent certification.
+
+[ReplayDepth](theories/Guard/ReplayDepth.v) bounds the traversal by
+counting applications, lambdas and case arms in the annotated block.
+Substitution of a local variable preserves this weight, so contracting
+a rule on a variable strictly decreases it. `alignment_bound` and
+`bounded_obligations` prove that larger depths give the same decision
+and the same obligations. `ReplayObligations.budget_spec` proves that
+the maximum size of the closed subjects suffices whenever any fuel
+would succeed. The staged interface computes both bounds per block.
+
+The [tests](tests/Inductive/ModelLeanGuardTests.v) include
+`applied_rule_typed`, a complete PCUIC typing derivation for a nested
+match with an unreduced rule application. `pending_rule` checks the same
+block with a pending inductive signature. In `structural_view_typed` the
+view passes the structural test while the original application fails it.
+Replay uses the separate descent scan of the view and proves typing for
+the original application. `two_results_typed` passes the results of calls
+on two different descendants to the same binary method. The tests reject
+a call on the original input in either position, a wrong domain hidden
+by the rule view, and an ambient method of the wrong type.
+In `captured_callback_typed`, the callback may recurse on either of
+two captured predecessors. The immediate predecessor uses structural
+checking and case replay. The second predecessor needs the nested descent
+scan. The tests reject recursion on the arbitrary callback argument
+or the original input, and reject a missing codomain obligation.
+
+[LeanReplayDirect](theories/Inductive/Instance/LeanReplayDirect.v)
+proves semantic typing, consistency for propositional sorts and exclusion
+of inhabitants of empty inductives for `replay_guard`. It allows a prefix
+of definitions above an axiom-free, structurally well-formed base accepted
+by the direct model, with empty retroknowledge. The full environment must
+be well formed under replay. The proofs work for arbitrary source hints.
+For completed declarations, `from_erasure` reconstructs the source from
+PCUIC. `from_stages` can also use a stage with pending arities.
+On the nested route with completed declarations and recovered block
+metadata, `erased_replay_iff` characterizes replay acceptance as the Lean
+decision together with `erased_alignment`. The theorem `erased_replay_fix`
+combines those checks with the obligation decision and ordinary fixpoint
+premises to derive typing.
+
+Production uses `lean_template_guard` without these additional checks.
+For an individual block, `staged_replay_sound` takes production acceptance,
+a well-formed local context and successful `supplemental` checks to derive
+the PCUIC guard, fixpoint shape and typed obligations. With the usual
+definition typing and member lookup, `staged_replay_fix` reconstructs
+the `type_Fix` judgment. Neither theorem requires choosing a traversal
+depth or typing fuel.
+
+The sufficient hypothesis `covers_stage` of `lean_guard_spec` requires
+all accepted blocks with typed definitions to pass `supplemental`.
+**This fails in general.** In the regression `no_universal_coverage`,
+a constant function matches its input and then its predecessor. Both
+structural guards accept the block. The successor branch contains a
+match that the first obligation check leaves in `ReplayObligations.pending`.
+
+[ReplayCases](theories/Guard/ReplayCases.v) uses ordinary definition
+typing to discharge such matches. The lemma `abstract_case` shows which
+information survives replacement of recursive calls by induction
+hypotheses. The proof looks for a match with the same case information,
+universe instance, result sort, parameter count and cached contexts
+in a typed body. It recovers the inductive declaration and elimination
+conditions there. It checks the parameters, indices, motive, scrutinee,
+branch bodies and result type again in the new context. This also handles
+a change of binder depth when the branch gains an induction hypothesis.
+
+For the replay guard, `lean_guard_spec_iff` characterizes the checker's
+`direct_recursive_guard_spec` by `stage_requirements`. Given the matching
+stage, each accepted block with typed definitions requires annotated
+alignment, PCUIC fixpoint shape and typing of only the entries returned
+by `ReplayCases.remaining`. The lemma `ReplayCases.complete` reconstructs
+all the obligation judgments. When the remaining list is empty,
+`staged_replay_fix_cases` derives fixpoint typing from the other premises.
+The regressions `nested_constant_typed` and `nested_recursive_typed` use
+this result for the constant example and a recursive call beneath the
+inner match. Each has one pending entry after the first pass and none
+after the second.
+
+**The universal guard specification is false.** The
+[annotation counterexample](tests/Inductive/LeanGuardBoundary.v)
+uses a well-formed environment with one two-constructor type `U`. The
+erased function matches its input and returns a constant. In one PCUIC
+annotation a branch contains the type `(fun _ : U => U) (f x)`, where
+`x` is the original input. The type reduces to `U`, so both the definition
+type and body check in the ordinary recursive context. Translation drops
+the application and lambda codomain annotations. The executable Lean guard
+therefore sees exactly the same block as when the annotation is simply `U`.
+
+The structural obligation generator sees the call on `x` and produces
+`annotation_mismatch`. No typing derivation can discharge this obligation.
+`Replay.typed_boundary` proves all the other premises, including the
+guard decision and the fixpoint shape. `Replay.requirements_false` refutes
+the remaining universal premise of `lean_guard_spec_iff`. The obstruction
+also applies to the ordinary PCUIC structural guard.
+`erased_obstruction` proves that any check on the erased syntax satisfying
+this specification must reject even the constant implementation.
+
+[TemplateDirectReconstruction](../safechecker/theories/template-typechecker/TemplateDirectReconstruction.v)
+gives a proof-only refinement of the structural direct checker.
+`DirectReconstruction.cast_free_infer_success` keeps a derivation indexed
+by the original input alongside the typed witness inside the squash.
+It assumes `cast_free_guard_spec`, which requires the guard obligations
+only for reconstructed blocks whose original signatures and bodies are
+cast-free. The two recursive passes produce `ej_mfix` before guard
+validation. The relation leaves some choices open, including atomic
+witnesses with the same inferred Template type.
+
+`cast_free_terms_correct` proves both inference and checking under this
+premise. `translated_infer_success` discharges the input condition for
+PCUIC-to-Template translation using `translated_term_cast_free`.
+
+[LeanGuardReconstruction](tests/Inductive/LeanGuardReconstruction.v) proves
+that the original cast-free branch excludes the hidden annotation.
+It also exhibits two explicit Template casts. One gives the constant
+constructor the type `(fun _ : U => U) (f x)` inside the branch lambda.
+The other gives the entire case the type `U`. The branch lambda caches the
+cast target, while `direct_cast_view` drops both casts. The resulting block
+has a reconstruction derivation and the same guard input as the constant
+implementation. `structural_cast_obstruction` refutes the unrestricted
+`guard_spec` used by `infer_success`. `reconstruction_domain` proves that
+the cast-free premise includes the original block and excludes this
+explicitly cast input.
+
+[GuardNonrecursiveBranches](tests/Inductive/GuardNonrecursiveBranches.v) checks
+a block of two functions with different numbers of fixed arguments. One matches
+its sole argument. The other matches its second argument and then its
+first. Neither makes a recursive call. The Lean guard accepts the
+block, and `trace_pair` reconstructs it from cast-free syntax.
+The inner match needs no descent mark for its scrutinee. `bounded_both`
+derives both fixpoint typings at the standard replay bound.
+`binder_removal_scope` also checks that a recursive reference in a cached
+codomain prevents treating the term as independent.
+
+In [ModelLeanGuardTests](tests/Inductive/ModelLeanGuardTests.v),
+`mixed_typed` derives fixpoint typing for a function whose inner base
+case inspects an unrelated parameter and whose other branch recurses on
+the predecessor of the predecessor. `mixed_requires_typing` rejects a
+missing typing entry for the base case. `mixed_non_decreasing` rejects
+the recursive call when it uses the original argument.
+
+[ReplaySelection](theories/Guard/ReplaySelection.v) tries shorter depths
+on closed blocks, keeping one hint function for the whole environment.
+It tests the guard and checks for remaining obligations at each depth
+in the empty context. Open blocks and unsuccessful searches keep the
+usual depth. `resolved_iff` characterizes success on closed blocks by the
+existence of a successful depth up to the bound. `selected_fix` turns
+such a witness, ordinary typing and shape evidence into a full fixpoint
+typing derivation. At depth zero the two obligations in the example
+are exactly the original bodies at their declared types. `typed_both`
+proves both members typable under the selected guard.
+[LeanReplayDirect](theories/Inductive/Instance/LeanReplayDirect.v)
+provides the model solutions for this guard in `selected_at`. Whether
+every cast-free reconstructed block accepted by the Lean guard can
+be covered remains open. The executable checker is unchanged.
+
+[ReplayWitness](theories/Guard/ReplayWitness.v) proves a different
+sufficient condition for the recursive inference step. `witness_spec`
+requires one fully typed representative for the whole block with exactly
+the same erased definitions. `direct_recursive_correct_witness` uses that
+representative to establish the checker's original inference result,
+including the selected member's erased type. `Replay.repaired` supplies
+the representative for the counterexample. Thus the counterexample
+refutes the old proof obligation without refuting the inference result.
+
+General production soundness remains open. The new proof does not establish
+`witness_spec` for all Lean inputs or replace the production kernel
+certificate. Remaining cases include helper fixpoints, functional and
+container paths, and folds with typed steps. The public consistency
+theorems still use the structural guard.
 
 The [regressions](tests/Inductive/ModelNestedGuardTests.v) cover nested lists,
 unit thunks and the unique solution for leftmost depth. A callback test
@@ -409,8 +630,11 @@ lets the global proofs interpret the constant in its original environment.
   for global environments in the axiom-free, safe-axiom, classical and
   choice variants. The original `CheckerConsistencySpec.v` signatures
   remain valid.
-- `typing_env_consistency` / `typing_env_empty_inductive` (tests-long/TypingEnvModel.v): the
-  same consequences for the quoted typing environment. They reuse the `tyenv_chk` evaluation.
+- [TypingEnvModel.v](tests-long/TypingEnvModel.v) derives
+  `typing_env_consistency` and `typing_env_empty_inductive` from `tyenv_chk`
+  **assuming** well-formedness and axiom freedom. The current quotation
+  fails the structural guard, as [TypingTransparentGuard.v](tests-long/TypingTransparentGuard.v)
+  proves in `original_not_wf`.
 
 **Nested recursion on the direct route (run 292).** Definitions may be typed
 under a second guard above the inductive blocks checked by the direct route.
@@ -475,9 +699,9 @@ and `env_chk` tries this registration only when the existing one fails
 (`valtC`, `reg_allA`/`cs_envA` in theories/Inductive/ModelContRedex.v).
 `env_chk φ tyenv` now returns `(true, true, 29)` (107 s since run 290, was
 1161 s), and `typing_env_model` (tests-long/TypingEnvModel.v, `make
-long-test-envmodel`, about 2 min) proves `env_model` for the quoted typing
-environment; see `design/R289-registration.md` and, for the check time,
-`design/R290-envchk-perf.md`.
+long-test-envmodel`, about 2 min) derives `env_model` under well-formedness
+and axiom-validity assumptions. See `design/R289-registration.md` and
+`design/R290-envchk-perf.md` for the registration and check time.
 
 ## Legacy encoding
 
@@ -581,8 +805,36 @@ From `setmodel/` (the environment needs the `template` plugin on
 - `make long-test-cs` and `make long-test-typing` run the long tests of
   `tests-long/` (not part of the default build; the two together took about 34 minutes in earlier runs).
   Their rule does not track `theories/`: remove `tests-long/*.vo` to rerun
-  them. `make long-test-envmodel` builds the env_model instance of the
-  typing environment (about 2 minutes, run 290).
+  them. `make long-test-envmodel` checks the inductive shapes and the
+  conditional model proof for the original quotation (about 2 minutes).
+- `make long-test-transparent` quotes the same declaration with opaque proofs
+  included. [TypingTransparent.v](tests-long/TypingTransparent.v) compares
+  full kernel names with the original quotation. It recovers 26 bodies and
+  checks that the only remaining bodyless, non-quotient constants in the
+  expanded dependency set are `PrimString.string`, `PrimFloat.float` and
+  `PrimInt63.int`.
+  [TypingTransparentDirect.v](tests-long/TypingTransparentDirect.v)
+  proves `transparent_direct` for the whole environment by computation.
+  Elaborating constant bodies matters here. With only declaration types
+  elaborated, `typing` and `convSpec0` fail the direct check.
+  [TypingTransparentModel.v](tests-long/TypingTransparentModel.v)
+  proves that the three remaining declarations have sorts as types and
+  that the axiom condition survives annotation and elaboration.
+  It derives a model and consistency for well-formed environments that
+  pass the direct check and have only abstract types as axioms, with
+  empty retroknowledge. This gives no semantics for primitive operations.
+  **The current elaboration fails well-formedness.**
+  [TypingTransparentGuard.v](tests-long/TypingTransparentGuard.v) proves
+  `transparent_not_wf` and `original_not_wf` for the expanded and original
+  environments under the structural guard. The outer match of
+  `Pos.compare_cont r x y` scrutinizes `x`,
+  while the declared decreasing argument is `y`. The guard requires
+  that first match to scrutinize `y`. The successful inductive check
+  therefore gives no consistency result for this quotation.
+  In a separate scan of the expanded, elaborated environment, 83
+  constants had a top-level `tFix` body. Of these, 76 passed
+  `FixShape.def_shape_lk` for every member and 63 passed the structural
+  guard. This count excludes fixpoints nested inside other terms.
 - `make check-cs-extracted` runs the extracted test of `tests-extracted/`.
 - `python3 tools/check-build-coverage.py` (from the repository root) lists
   the `.v` files registered in no build file.
