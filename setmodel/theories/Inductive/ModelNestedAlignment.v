@@ -7,7 +7,7 @@ From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard TemplateNestedStructuralGuard TemplateLeanGuard TemplateDirectListGuard PCUICFixShape.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelGlobal ModelNestedGlobal.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelGlobal ModelNestedGlobal ModelContextInsertion.
 
 (** * Typing the open terms of nested recursors
 
@@ -17,6 +17,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelGlobal M
     well-typed values to the recursive functions. *)
 Module ModelNestedAlignmentF (Import Z : IZFU) (Import C : ChoiceOp Z) (Import M : GlobalT Z C).
 Include ModelNestedGlobalF Z C M.
+Module Insertion := ModelContextInsertion Z M.
 Import L.
 Set Default Goal Selector "!".
 
@@ -72,16 +73,20 @@ Proof.
   split; [intros rec j|intros j]; apply tenvn_shift.
 Qed.
 
+Lemma live_env_insertion h E ρ rec :
+  live h E ρ -> Insertion.env_insertion #|mf| h E (ρ rec).
+Proof.
+  intros [hloc [block tail]]. split; [exact (hloc rec)|].
+  intros i hi. replace i with (h + (i - h)) by lia.
+  replace (#|mf| + (h + (i - h))) with (h + (#|mf| + (i - h))) by lia.
+  refine (trans (block rec _) _). rw ctx_env_after. apply sym, tail.
+Qed.
+
 Lemma live_lift h E ρ t rec : live h E ρ ->
   interp g v (ρ rec) (lift #|mf| h t) ≡ interp g v E t.
 Proof.
-  intros [hloc [block tail]]. rw lift_rename.
-  refine (trans (interp_rename _ _ _ _ _) _). apply interp_ext. intro i.
-  unfold lift_renaming. destruct (Nat.leb_spec h i) as [hi|hi].
-  - replace i with (h + (i - h)) by lia.
-    replace (#|mf| + (h + (i - h))) with (h + (#|mf| + (i - h))) by lia.
-    refine (trans (block rec _) _). rw ctx_env_after. apply sym, tail.
-  - exact (hloc rec _ hi).
+  intro ok. exact (Insertion.interp_lift_insertion g v _ _ _ _
+    (live_env_insertion h E ρ rec ok) t).
 Qed.
 
 Lemma live_push h E ρ b vals (vs : oracle -> list ZFSet) :
