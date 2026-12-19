@@ -15,9 +15,14 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelGlobal M
     fibre of [Tree A]. Accessibility of the list operator then puts each
     element of that list in the restricted fibre. This approach needs no
     additional fixed point or global support bound for [Tree] itself. *)
-Module ModelNestedGlobal (Import Z : IZFU) (Import C : ChoiceOp Z).
+(** Share the same global model instance with the direct interpretation.
+    In particular, both sides must use the same [genv_fields] record. *)
+Module Type GlobalT (Z : IZFU) (C : ChoiceOp Z).
 Include ModelGlobal.ModelGlobal Z C.
-Include ModelNestedCallsF Z.
+End GlobalT.
+
+Module ModelNestedGlobalF (Import Z : IZFU) (Import C : ChoiceOp Z) (Import M : GlobalT Z C).
+Include ModelNestedCallsF Z M.
 Import L.
 Set Default Goal Selector "!".
 
@@ -385,4 +390,9 @@ Proof.
   unfold LeanGuard.block. now rw length_map.
 Qed.
 End Fields.
+End ModelNestedGlobalF.
+
+Module ModelNestedGlobal (Import Z : IZFU) (Import C : ChoiceOp Z).
+Include ModelGlobal.ModelGlobal Z C.
+Include ModelNestedGlobalF Z C.
 End ModelNestedGlobal.

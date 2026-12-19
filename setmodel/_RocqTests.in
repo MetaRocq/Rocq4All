@@ -2,7 +2,12 @@
 -R tests MetaRocq.SetModel
 
 tests/Core/ModelAccessTests.v
+tests/Core/ModelContextInsertionTests.v
 tests/Inductive/ModelNestedGuardTests.v
+tests/Inductive/ModelLeanGuardTests.v
+tests/Inductive/LeanGuardBoundary.v
+tests/Inductive/LeanGuardReconstruction.v
+tests/Inductive/GuardNonrecursiveBranches.v
 tests/Inductive/ModelBlockNTests.v
 tests/Inductive/ModelBlockGTests.v
 tests/Inductive/ModelFamTests.v

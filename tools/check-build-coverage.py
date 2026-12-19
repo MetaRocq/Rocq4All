@@ -44,6 +44,16 @@ EXTERNAL = {
     "setmodel/tests/Legacy/GateGapWitnesses.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Core/ModelAccessTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Core/ModelContextInsertionTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Inductive/GuardNonrecursiveBranches.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Inductive/LeanGuardReconstruction.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Inductive/LeanGuardBoundary.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Inductive/ModelLeanGuardTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Inductive/ModelNestedGuardTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Guard/ModelListCallback.v":
@@ -195,6 +205,14 @@ EXTERNAL = {
         "setmodel/Makefile long-test, long-test-par, long-test-cs (opt-in, hours)",
     "setmodel/tests-long/ConvSpecDefs.v":
         "setmodel/Makefile long-test, long-test-par, long-test-cs (opt-in, hours)",
+    "setmodel/tests-long/TypingTransparent.v":
+        "setmodel/Makefile long-test-transparent (opt-in)",
+    "setmodel/tests-long/TypingTransparentGuard.v":
+        "setmodel/Makefile long-test-transparent (opt-in)",
+    "setmodel/tests-long/TypingTransparentDirect.v":
+        "setmodel/Makefile long-test-transparent (opt-in)",
+    "setmodel/tests-long/TypingTransparentModel.v":
+        "setmodel/Makefile long-test-transparent (opt-in)",
     "setmodel/tests-long/TypingEnvModel.v":
         "setmodel/Makefile long-test-envmodel (opt-in, about 2 min)",
     "setmodel/tests-long/TypingTopDefs.v":
