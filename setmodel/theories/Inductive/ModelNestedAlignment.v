@@ -750,7 +750,7 @@ Proof.
     unfold method_term, result. cbn [interp scons] in h |- *. rw sort in h. rw sort.
     destruct data.
     + refine (transpS (fun z => app (E (#|ctx|+r)) x ∈ z) (interp_lift0 g v 1 B0 (scons x γ)) _).
-      exact (app_in_pi _ _ _ _ _ (transpS (fun z => z ∈ _) (sym (tail r)) h) hx).
+      exact (InformativeProducts.app_in_pi _ _ _ _ (transpS (fun z => z ∈ _) (sym (tail r)) h) hx).
     + refine (transpS (fun z => ∅ ∈ z) (interp_lift0 g v 1 B0 (scons x γ)) _).
       exact (propPi_app _ _ _ _ h hx).
   - destruct (scoped _ _ _ atq) as [_ access].

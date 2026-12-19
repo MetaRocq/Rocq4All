@@ -159,30 +159,47 @@ struct
       not_supported_verb trm "unquote_aname"
 
   let get_level evm s =
-    if CString.string_contains ~where:s ~what:"." then
-      match List.rev (CString.split_on_char '.' s) with
-      | [] -> CErrors.anomaly (str"Invalid universe name " ++ str s ++ str".")
-      | n :: dp ->
-        let num = int_of_string n in
-        let dp = DirPath.make (List.map Id.of_string dp) in
-        (* TODO handle univs created in workers *)
+    (* Resolve quoted levels against the graph first. In particular, this
+       preserves the process component of levels created by workers. *)
+    let known = Univ.Level.Set.fold (fun l found ->
+      if String.equal (Univ.Level.to_string l) s then Some l else found)
+      (UGraph.domain (Evd.universes evm)) None in
+    match known with
+    | Some l -> evm, l
+    | None ->
+      (* Rocq now prints global levels as [path:uid]; older quotations used
+         [path.uid]. Do not pass an unchecked suffix to [int_of_string]. *)
+      let serialized =
+        match String.rindex_opt s ':' with
+        | Some i -> Some (String.sub s 0 i,
+            String.sub s (i + 1) (String.length s - i - 1))
+        | None ->
+          match String.rindex_opt s '.' with
+          | Some i -> Some (String.sub s 0 i,
+              String.sub s (i + 1) (String.length s - i - 1))
+          | None -> None in
+      match serialized with
+      | Some (path, uid) when Stdlib.Option.is_some (int_of_string_opt uid) ->
+        let num = Stdlib.Option.get (int_of_string_opt uid) in
+        let dp = DirPath.make (List.rev_map Id.of_string
+          (CString.split_on_char '.' path)) in
         let l = Univ.Level.make (Univ.UGlobal.make dp "" num) in
-        try
+        begin try
           let evm = Evd.add_forgotten_univ evm l in
           if !strict_unquote_universe_mode then
             CErrors.user_err (str ("Level "^s^" is not a declared level and you are in Strict Unquote Universe Mode."))
           else (evm, l)
-        with
-        | UGraph.AlreadyDeclared -> evm, l
-    else
-      try
-        evm, Evd.universe_of_name evm (Id.of_string s)
-      with Not_found ->
-      try
-        let univ = Nametab.locate_universe (Libnames.qualid_of_string s) in
-        evm, Univ.Level.make univ
-      with Not_found ->
-        CErrors.user_err (str ("Level "^s^" is not a declared level."))
+        with UGraph.AlreadyDeclared -> evm, l
+        end
+      | _ ->
+        try
+          evm, Evd.universe_of_name evm (Id.of_string s)
+        with Not_found ->
+        try
+          let univ = Nametab.locate_universe (Libnames.qualid_of_string s) in
+          evm, Univ.Level.make univ
+        with Not_found ->
+          CErrors.user_err (str ("Level "^s^" is not a declared level."))
 
   let is_fresh_level evm trm h args =
     if constr_equall h tLevel then

@@ -48,13 +48,13 @@ Proof.
   destruct (field_arity ty); exact h.
 Qed.
 
-Lemma force_mark m D hD no E X f d slot :
-  f ∈ na_F (arrow_occ n m D hD no) E X -> d ∈ D ->
-  tracked slot (arrow_occ n m D hD no) E f ->
+Lemma force_mark D hD no E X f d slot :
+  f ∈ na_F (arrow_occ n D hD no) E X -> d ∈ D ->
+  tracked slot (arrow_occ n D hD no) E f ->
   tracked (applied_slot slot 1) no E (app f d).
 Proof.
   intros hf hd ih hit.
-  refine (force_ih n m D hD P no E X f d hf hd (ih _)).
+  refine (force_ih n D hD P no E X f d hf hd (ih _)).
   destruct slot as [| |arity strict|]; try discriminate.
   unfold applied_slot in hit. destruct (Nat.eqb 1 arity); [exact hit|discriminate].
 Qed.
@@ -357,11 +357,10 @@ Inductive aligned : list guard_slot -> list guard_slot -> Ast.term -> rhs -> ZFS
 | al_beta ctx s pending na ty b F C :
     aligned (s :: ctx) pending b F C ->
     aligned ctx (s :: pending) (Ast.tLambda na ty b) F C
-| al_lambda ctx na ty b level A B (F : ZFSet -> rhs) :
-    (∀ x ∈ A, B x ∈ 𝕍 level) ->
+| al_lambda ctx na ty b A B (F : ZFSet -> rhs) :
     (∀ x ∈ A, aligned (Unknown :: ctx) [] b (F x) (B x)) ->
     aligned ctx [] (Ast.tLambda na ty b)
-      (fun rec => lam A (fun x => F x rec)) (setPi level A B)
+      (fun rec => lam A (fun x => F x rec)) (InformativeProducts.setPi A B)
 | al_arg ctx j args i a F A (K : ZFSet -> rhs) C :
     nth_error args i = Some a -> aligned ctx [] a F A ->
     (∀ x ∈ A, aligned ctx [] (Ast.tApp (Ast.tRel j) args) (K x) C) ->
@@ -425,7 +424,7 @@ Proof.
     |ctx ci0 p0 c0 brs0 j a x ρ ci p c brs src dst C view rel eq arms _ ih
     |ctx f args F C kind _ ih
     |ctx s pending na ty b F C _ ih
-    |ctx na ty b level A B F small _ ih
+    |ctx na ty b A B F _ ih
     |ctx j args i a F A K C ha _ ih _ cont
     |ctx s pending d key decl ui level ann j a x e valid F C ind mem dom _ ih
     |ctx name inst A Q base cb xs Θ AX AY hAX hAY BX BY gX gY hmaps hacc ix inner
@@ -460,7 +459,7 @@ Proof.
   - apply ih. destruct f; try discriminate; now apply andb_true_iff in scan as [_ scan].
   - apply ih. now apply andb_true_iff in scan as [_ scan].
   - apply andb_true_iff in scan as [_ scan].
-    exact (branch_lambda D T _ _ _ _ small (fun x hx => ih x hx scan)).
+    exact (branch_lambda D T _ _ _ (fun x hx => ih x hx scan)).
   - refine (branch_bind D T F A K C (ih _) (fun x hx => cont x hx scan)).
     apply andb_true_iff in scan as [_ all].
     exact (proj1 (forallb_forall _ _) all a (nth_error_In _ _ ha)).

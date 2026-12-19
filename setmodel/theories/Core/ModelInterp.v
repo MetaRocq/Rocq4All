@@ -136,10 +136,10 @@ Fixpoint interp (g : genv) (v : valuation) (γ : nat -> ZFSet) (t : term) {struc
   match t with
   | tRel n => γ n
   | tSort s => interp_sort v s
-  | tProd _ s1 s2 A B =>
+  | tProd _ _ s2 A B =>
     if Sort.is_propositional s2
     then propPi (interp g v γ A) (fun a => interp g v (scons a γ) B)
-    else setPi (lvl v (Sort.sort_of_product s1 s2)) (interp g v γ A)
+    else InformativeProducts.setPi (interp g v γ A)
            (fun a => interp g v (scons a γ) B)
   | tLambda _ _ s2 A _ t =>
     if Sort.is_propositional s2 then ∅
@@ -324,7 +324,7 @@ Proof.
     { intros a. apply IHt2. intros [|j0]; [reflexivity|apply e]. }
     destruct Sort.is_propositional.
     + apply propPi_ext; [exact hA|intros a _; apply hB].
-    + apply setPi_ext; [exact hA|intros a _; apply hB].
+    + apply InformativeProducts.setPi_ext; [exact hA|intros a _; apply hB].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply IHt1|].
@@ -391,7 +391,7 @@ Proof.
       intros [|j0]; [now rw shiftn1_0|now rw shiftn1_S]. }
     destruct Sort.is_propositional.
     + apply propPi_ext; [exact hA|intros a _; apply hB].
-    + apply setPi_ext; [exact hA|intros a _; apply hB].
+    + apply InformativeProducts.setPi_ext; [exact hA|intros a _; apply hB].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply IHt1|].
@@ -471,7 +471,7 @@ Proof.
     { intros a. refine (trans (IHt2 _ _) _). apply interp_ext. apply interp_up1. }
     destruct Sort.is_propositional.
     + apply propPi_ext; [exact hA|intros a _; apply hB].
-    + apply setPi_ext; [exact hA|intros a _; apply hB].
+    + apply InformativeProducts.setPi_ext; [exact hA|intros a _; apply hB].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply IHt1|].
@@ -572,10 +572,9 @@ Proof.
     destruct hg as [hc [hi [hk hb]]]; cbn; try reflexivity.
   - unfold interp_sort. now rw (to_csort_agree v v' _ hv).
   - destruct IHt1 as [IHt1], IHt2 as [IHt2].
-    unfold lvl. rw (to_csort_agree v v' _ hv).
     destruct Sort.is_propositional.
     + apply propPi_ext; [apply IHt1|intros a _; apply IHt2].
-    + apply setPi_ext; [apply IHt1|intros a _; apply IHt2].
+    + apply InformativeProducts.setPi_ext; [apply IHt1|intros a _; apply IHt2].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [apply IHt1|intros a _; apply IHt3].
@@ -651,10 +650,9 @@ Proof.
   - unfold interp_sort. now rw subst_instance_sort_val'.
   - destruct IHt1 as [IHt1], IHt2 as [IHt2].
     rw !is_propositional_subst_instance.
-    unfold lvl. rw !to_csort_sort_of_product !subst_instance_sort_val'.
     destruct Sort.is_propositional.
     + apply propPi_ext; [apply IHt1|intros a _; apply IHt2].
-    + apply setPi_ext; [apply IHt1|intros a _; apply IHt2].
+    + apply InformativeProducts.setPi_ext; [apply IHt1|intros a _; apply IHt2].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     rw is_propositional_subst_instance.
     destruct Sort.is_propositional; [reflexivity|].
@@ -834,7 +832,7 @@ Proof.
       intros [|j0] hn; [reflexivity|apply e; lia]. }
     destruct Sort.is_propositional.
     + apply propPi_ext; [now apply (IHt1 k)|intros a _; apply hB'].
-    + apply setPi_ext; [now apply (IHt1 k)|intros a _; apply hB'].
+    + apply InformativeProducts.setPi_ext; [now apply (IHt1 k)|intros a _; apply hB'].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply (IHt1 k)|].
@@ -906,7 +904,7 @@ Proof.
   - destruct IHt1 as [IHt1], IHt2 as [IHt2].
     destruct Sort.is_propositional.
     + apply propPi_ext; [now apply (IHt1 k)|intros a _; now apply (IHt2 (S k))].
-    + apply setPi_ext; [now apply (IHt1 k)|intros a _; now apply (IHt2 (S k))].
+    + apply InformativeProducts.setPi_ext; [now apply (IHt1 k)|intros a _; now apply (IHt2 (S k))].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply (IHt1 k)|intros a _; now apply (IHt3 (S k))].
@@ -980,7 +978,7 @@ Proof.
   - destruct IHt1 as [IHt1], IHt2 as [IHt2].
     destruct Sort.is_propositional.
     + apply propPi_ext; [now apply IHt1|intros a _; now apply IHt2].
-    + apply setPi_ext; [now apply IHt1|intros a _; now apply IHt2].
+    + apply InformativeProducts.setPi_ext; [now apply IHt1|intros a _; now apply IHt2].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply IHt1|intros a _; now apply IHt3].

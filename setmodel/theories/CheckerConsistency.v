@@ -153,7 +153,7 @@ Proof.
   destruct (Sort.is_propositional sB).
   - pose proof (propPi_app _ _ _ ∅ h hempty) as hcontra. cbn in hcontra.
     destruct (ZFinempty _ hcontra).
-  - pose proof (app_in_pi _ _ _ _ ∅ h hempty) as hcontra. cbn in hcontra.
+  - pose proof (InformativeProducts.app_in_pi _ _ _ ∅ h hempty) as hcontra. cbn in hcontra.
     destruct (ZFinempty _ hcontra).
 Qed.
 

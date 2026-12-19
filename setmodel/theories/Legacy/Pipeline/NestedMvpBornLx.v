@@ -290,24 +290,29 @@ Proof. exact (mvp_cvx_sound_cvy8 Σ0 wfΣ0 φ). Qed.
 Section Consumers8.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf} (wfΣ0 : wf Σ0).
 
 Definition born_ctor_idx_any_lv8 kn target md ik keys T :=
-  born_ctor_idx_any (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
+  born_ctor_idx_any (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
     (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 Σ0 wfΣ0)
     (lic := mvp_lead_cvic (mvp_copy_cvy8 Σ0.(declarations)) Σ0.(declarations))
     (hlic := mvp_lic_sound_cvic Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 Σ0 wfΣ0))
     (hlic_of := mvp_lic_le_cvic _ _ (mvp_cvy_le_cvy8 Σ0.(declarations)))
     (lsc := mvp_lsc0 Σ0.(declarations)) Σ0 kn target md ik keys T wfΣ0.
 Definition born_ctor_typed_lv8 kn target md ik keys T :=
-  born_ctor_typed (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
+  born_ctor_typed (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
     (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 Σ0 wfΣ0)
     (lic := mvp_lead_cvic (mvp_copy_cvy8 Σ0.(declarations)) Σ0.(declarations))
     (hlic := mvp_lic_sound_cvic Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 Σ0 wfΣ0))
     (hlic_of := mvp_lic_le_cvic _ _ (mvp_cvy_le_cvy8 Σ0.(declarations)))
     (lsc := mvp_lsc0 Σ0.(declarations)) Σ0 kn target md ik keys T wfΣ0.
 Definition born_ctor_any_typed_lv8 kn target md ik keys T :=
-  born_ctor_any_typed (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
+  born_ctor_any_typed (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
     (cvx := mvp_copy_cv8 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv8 Σ0 wfΣ0)
     (lic := mvp_lead_cvic (mvp_copy_cvy8 Σ0.(declarations)) Σ0.(declarations))
     (hlic := mvp_lic_sound_cvic Σ0 wfΣ0 _ (mvp_cvx_sound_cvy8 Σ0 wfΣ0))
@@ -318,6 +323,11 @@ End Consumers8.
 Section SoundLx.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Local Abbreviation D := Σ0.(declarations).
 Let univs := md.(ind_universes).
@@ -366,7 +376,7 @@ Proof.
   destruct (mvp_container_capb_atl_lx_inv sb D target md _ _ _ _ _ _ _ _ _ _ hatl) as [_ [hargs _]].
   have hueo : mvp_ue_ok ue (global_ext_levels Σ).
   { destruct hue' as [->| ->]; [exact I|exact hue]. }
-  exact (copy_subslet_tgt_n15 (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  exact (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     hcps0 ue hueo e.1 cmd hico hcm hcons e.2 b.(bsh_mt) hmt0r hargs wfΣt).
 Qed.
 

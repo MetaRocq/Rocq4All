@@ -6,6 +6,7 @@ From MetaRocq.PCUIC Require PCUICAst PCUICTyping PCUICIndexedSingleton PCUICCtxI
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate PCUICToTemplateVariance PCUICToTemplateRecArgs.
 From MetaRocq.PCUIC Require PCUICEnvUniverses.
 From MetaRocq.SafeChecker Require TemplateDirectConstructorCheck TemplateConstructorReadback.
+From MetaRocq.SafeChecker Require Import TemplateRecursiveInstances.
 From MetaRocq.PCUIC Require PCUICTelescopeType.
 From MetaRocq.SafeChecker Require TemplateDirectPositivity TemplateConversionEnvironmentModel PCUICNestedPositivitySpec TemplateConversion TemplateConversionFoundations.
 From MetaRocq.TemplatePCUIC Require TemplateSyntaxEquality.
@@ -1118,13 +1119,9 @@ Definition direct_inductive (sprop : bool) (guard : direct_staged_guard)
       direct_bind (direct_prepared_inductive_bodies pending levels env.1.(Ast.Env.retroknowledge) valid_sort (guarded pending)
         kn signature prepared 0 signature.(signature_bodies) raw.(Ast.Env.ind_bodies))
         (fun bodies =>
-          (* The variance condition of [on_inductive] ([onVariance]). *)
-          if template_variance_okb (direct_finished_block signature bodies)
-          then
-            (* The independence of recursive arguments ([onRecArgsIndependent]). *)
-            if template_rec_args_independentb kn (direct_finished_block signature bodies)
-            then p_ret (Some (direct_finished_block signature bodies)) else p_ret None
-          else p_ret None)).
+          (* Check the completed block's variance, independence, and recursive instances. *)
+          if template_inductive_formation_okb kn (direct_finished_block signature bodies)
+          then p_ret (Some (direct_finished_block signature bodies)) else p_ret None)).
 
 Definition direct_completed_guard (guard : direct_staged_guard) : direct_environment_guard :=
   fun env => guard env.1.(Ast.Env.universes) env.2 env.1.(Ast.Env.retroknowledge)
@@ -1428,7 +1425,8 @@ Lemma direct_finished_block_correct {cf : checker_flags} {gc : GuardChecker} {pc
     (formed : Alli (on_ind_body (lift_typing typing) Σ kn md) 0 bodies)
     (variance : pcuic_inductive_variance_ok kn (direct_source_finished_block md bodies) = true)
     (independent : ind_rec_args_independent kn (direct_source_finished_block md bodies) = true)
-    (positive : positive_inductive Σ kn (direct_source_finished_block md bodies)) :
+    (positive : positive_inductive Σ kn (direct_source_finished_block md bodies))
+    (instances : recursive_instances_are_abstract kn (direct_source_finished_block md bodies)) :
   on_inductive (lift_typing typing) Σ kn (direct_source_finished_block md bodies).
 Proof.
   constructor.
@@ -1443,6 +1441,7 @@ Proof.
         (onSortsUniform arities))).
   - exact independent.
   - exact (inr positive).
+  - exact instances.
 Qed.
 
 Lemma direct_finished_block_erasure kn md bodies checked
@@ -1460,6 +1459,18 @@ Proof.
   fold (abstract_ind_instance md).
   rw mapped. reflexivity.
 Qed.
+
+Lemma direct_finished_block_recursive_instances kn md bodies checked
+    (same : All2 direct_same_signature md.(ind_bodies) bodies)
+    (erased : All2 (fun source raw => trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)|
+      (abstract_ind_instance md) source = Some raw) bodies checked) :
+  template_recursive_instances_are_abstract kn (direct_finished_block (trans_mutual_signature md) checked) = true ->
+  recursive_instances_are_abstract kn (direct_source_finished_block md bodies).
+Proof.
+  pose proof (finished := direct_finished_block_erasure kn md bodies checked same erased).
+  exact (fst (template_block_recursive_instances_trans kn _ _ finished)).
+Qed.
+
 
 (** * TemplateDirectInductiveMetadata *)
 Set Default Goal Selector "1".

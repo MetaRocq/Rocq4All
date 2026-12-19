@@ -147,7 +147,46 @@ For fully qualified imports, replace `MetaRocq.SetModel.Mutual` with
 `MetaRocq.SetModel.Inductive`. Short imports such as
 `From MetaRocq.SetModel Require Import ModelBlocks.` still work.
 
-**Generic in the guard.** The layer is generic in the guard checker `gc`
+### Interface for positivity and guard instances
+
+- [SetModelPositivitySpecification.v](theories/SetModelPositivitySpecification.v)
+  specifies the constructor telescope evidence required from positivity.
+- [SetModelGuardSpecification.v](theories/SetModelGuardSpecification.v)
+  specifies how to interpret accepted fixpoints and rule out typed
+  cofixpoints. It provides induction hypotheses for functional recursive
+  fields, which a guard proof may ignore.
+- [SetModelInstanceSpecification.v](theories/SetModelInstanceSpecification.v)
+  combines those requirements for one checker configuration.
+  [`soundness_of_semantic_instance`](theories/SetModelInstanceSpecification.v)
+  constructs an environment model and proves soundness of typing and
+  conversion for the same interpretation. Consistency and emptiness of
+  constructor-free inductives follow from this theorem.
+- [SetModelInstantiation.v](theories/SetModelInstantiation.v) assembles the
+  four instances of this interface.
+
+### ElimGuard proof
+
+`Instances.syntactic_elim` pairs syntactic positivity with ElimGuard.
+It shares the inductive interpretation of `Instances.syntactic_reject`
+and supplies a proof for the eliminator blocks that ElimGuard accepts.
+
+[PCUICFixElimGuardSemantics.v](theories/Inductive/Instance/PCUICFixElimGuardSemantics.v)
+describes the arguments passed to each constructor method. For the successor
+branch of natural number elimination, the method receives `k` and the
+recursive result at `k`. The
+[semantic proof](theories/Inductive/Instance/PCUICFixElimGuardSemanticsCorrect.v)
+uses constructor induction to build these results, proves that applying
+the method gives a value in the motive at `S k`, and shows that the
+resulting graph satisfies the original fixpoint equations uniquely.
+The proof uses the method types in the eliminator signature and needs
+no additional branch typing obligations from the guard.
+
+The generic soundness and consistency theorems retain their usual
+environment hypotheses, including `only_supported`.
+
+### Structural guard proof
+
+The structural proof is generic in the guard checker `gc`
 (with `GuardCheckerCorrect`) and asks of it the class of
 [`Inductive/GuardShape.v`](theories/Inductive/GuardShape.v):
 

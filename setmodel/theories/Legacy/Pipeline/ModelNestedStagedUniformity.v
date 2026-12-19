@@ -147,7 +147,7 @@ Proof.
      - intros args. have lifted := nested_marker_lifted_prefix g v parameters 1 E (scons x E) (fun _ => eqS_refl _).
        exact (trans (fequal (fun ps => g.(g_ind) owner u v (ps ++ args)) lifted)
          (trans (slice args) (sym (fequal (fun ps => g'.(g_ind) owner u v (ps ++ args)) lifted)))). }
-   cbn [interp]. destruct (Sort.is_propositional sb); [apply propPi_ext|apply setPi_ext]; assumption.
+   cbn [interp]. destruct (Sort.is_propositional sb); [apply propPi_ext|apply InformativeProducts.setPi_ext]; assumption.
  - destruct (ComputationalSoundness.annotated_lambda_parts typed) as [domtyped [codtyped bodytyped]].
    have dom := walk _ _ _ domain _ (unlift_TypUniv domtyped) v E hv hE hE' slice.
    cbn [interp]. destruct (Sort.is_propositional sb); [reflexivity|].

@@ -1085,9 +1085,8 @@ Lemma inner_hpi (Σ : global_env) (v : valuation) (γ : nat -> ZFSet) (T : term)
 Proof.
   destruct (inner_okb_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd hty hbd) as (hcL & hcQ & hsQ & _).
   intros h hh. rw hty. cbn [interp]. rw hsQ.
-  apply lam_in_pi.
-  - intros a _. exact (transpS (fun z => z ∈ _) (interp_closed0 _ _ _ γ _ hcQ) hQv).
-  - intros a ha. exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcQ) (hh a ha)).
+  apply InformativeProducts.lam_in_pi. intros a ha.
+  exact (transpS (fun z => _ ∈ z) (interp_closed0 _ _ _ γ _ hcQ) (hh a ha)).
 Qed.
 
 

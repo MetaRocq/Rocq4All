@@ -1072,33 +1072,33 @@ Qed.
 
 (** Dependent product over a hole-free domain [D], as interpreted by
     [setPi] (the arrow is its constant case). *)
-Lemma acc_pi m D (F : ZFSet -> (ZFSet -> ZFSet) -> ZFSet) A (B : ZFSet -> ZFSet -> ZFSet)
+Lemma acc_pi D (F : ZFSet -> (ZFSet -> ZFSet) -> ZFSet) A (B : ZFSet -> ZFSet -> ZFSet)
     (g : ZFSet -> ZFSet -> ZFSet -> ZFSet) :
   (forall d, d ∈ D -> AccR n (F d) A (B d) (g d)) ->
-  AccR n (fun X => setPi m D (fun d => F d X)) (D ⨯ A)
-    (fun f => dpairs D (fun d => B d (setAppArr D (𝕍 m) f d)))
-    (fun f p => g (pfst p) (setAppArr D (𝕍 m) f (pfst p)) (psnd p)).
+  AccR n (fun X => InformativeProducts.setPi D (fun d => F d X)) (D ⨯ A)
+    (fun f => dpairs D (fun d => B d (app f d)))
+    (fun f p => g (pfst p) (app f (pfst p)) (psnd p)).
 Proof.
-  intros hF X hX f hf. apply ZFincomp in hf. destruct hf as [hfD hfa].
+  intros hF X hX f hf. apply InformativeProducts.in_setPi_iff in hf. destruct hf as [hfD hfa].
   split; [|split].
   - intros p hp. destruct (dpairs_eta _ _ _ hp) as [hd [hb e]].
     refine (transpS (fun p => p ∈ _) (sym e) (setMkPair_typing hd _)).
     exact (fstS (hF _ hd X hX _ (hfa _ hd)) _ hb).
   - intros p hp. destruct (dpairs_eta _ _ _ hp) as [hd [hb _]].
     exact (fstS (sndS (hF _ hd X hX _ (hfa _ hd))) _ hb).
-  - intros X' hX' hit. apply ZFincomp. split; [exact hfD|].
+  - intros X' hX' hit. apply InformativeProducts.in_setPi_iff. split; [exact hfD|].
     intros d hd. apply (sndS (sndS (hF d hd X hX _ (hfa d hd))) X' hX').
     intros b hb. pose proof (hit ⟨ d ; b ⟩ (dpairs_intro _ _ d b hd hb)) as h.
     refine (transpS (InT X') _ h).
-    exact (fequal2 (fun d b => g d (setAppArr D (𝕍 m) f d) b) (pfst_pair d b) (psnd_pair d b)).
+    exact (fequal2 (fun d b => g d (app f d) b) (pfst_pair d b) (psnd_pair d b)).
 Qed.
 
-Corollary acc_arr m D (F : (ZFSet -> ZFSet) -> ZFSet) A B g :
+Corollary acc_arr D (F : (ZFSet -> ZFSet) -> ZFSet) A B g :
   AccR n F A B g ->
-  AccR n (fun X => setPi m D (fun _ => F X)) (D ⨯ A)
-    (fun f => dpairs D (fun d => B (setAppArr D (𝕍 m) f d)))
-    (fun f p => g (setAppArr D (𝕍 m) f (pfst p)) (psnd p)).
-Proof. intros h. exact (acc_pi m D (fun _ => F) A (fun _ => B) (fun _ => g) (fun _ _ => h)). Qed.
+  AccR n (fun X => InformativeProducts.setPi D (fun _ => F X)) (D ⨯ A)
+    (fun f => dpairs D (fun d => B (app f d)))
+    (fun f p => g (app f (pfst p)) (psnd p)).
+Proof. intros h. exact (acc_pi D (fun _ => F) A (fun _ => B) (fun _ => g) (fun _ _ => h)). Qed.
 
 (** Dependent pairs (the shape of [tset]): the hole may occur in both
     components; the supports are tagged left/right. *)

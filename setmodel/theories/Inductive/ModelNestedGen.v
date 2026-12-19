@@ -58,7 +58,7 @@ Proof.
   - destruct IHt1 as [IHt1], IHt2 as [IHt2].
     destruct Sort.is_propositional.
     + apply propPi_ext; [now apply (IHt1 k)|intros a _; now apply (IHt2 (S k))].
-    + apply setPi_ext; [now apply (IHt1 k)|intros a _; now apply (IHt2 (S k))].
+    + apply InformativeProducts.setPi_ext; [now apply (IHt1 k)|intros a _; now apply (IHt2 (S k))].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply (IHt1 k)|intros a _; now apply (IHt3 (S k))].
@@ -1125,13 +1125,13 @@ Lemma qacc_pi γ na sA sB D b A2 B2 g2 :
   Sort.is_propositional sB = false -> no_ind_occ kn D = true ->
   (forall d, d ∈ interp g0 w γ D -> AC.AccR n (fun X => Qop g0 kn mdecl w X (scons d γ) b) A2 (B2 d) (g2 d)) ->
   AC.AccR n (fun X => Qop g0 kn mdecl w X γ (tProd na sA sB D b)) (interp g0 w γ D ⨯ A2)
-    (fun f => AC.dpairs (interp g0 w γ D) (fun d => B2 d (setAppArr (interp g0 w γ D) (𝕍 (lvl w (Sort.sort_of_product sA sB))) f d)))
-    (fun f p => g2 (pfst p) (setAppArr (interp g0 w γ D) (𝕍 (lvl w (Sort.sort_of_product sA sB))) f (pfst p)) (psnd p)).
+    (fun f => AC.dpairs (interp g0 w γ D) (fun d => B2 d (app f d)))
+    (fun f p => g2 (pfst p) (app f (pfst p)) (psnd p)).
 Proof.
   intros hs hD ha.
-  refine (AccR_ext_T n _ _ _ _ _ _ (AC.acc_pi n _ _ (fun d X => Qop g0 kn mdecl w X (scons d γ) b) _ _ _ ha)).
+  refine (AccR_ext_T n _ _ _ _ _ _ (AC.acc_pi n _ (fun d X => Qop g0 kn mdecl w X (scons d γ) b) _ _ _ ha)).
   intros X _. unfold Qop. cbn [interp]. rewrite hs.
-  refine (fequal (fun A => setPi _ A _) _). exact (sym (Qop_free X γ D hD)).
+  refine (fequal (fun A => InformativeProducts.setPi A _) _). exact (sym (Qop_free X γ D hD)).
 Qed.
 
 End QAcc.

@@ -160,7 +160,7 @@ Proof.
   have hpt' : NestedMvpCtorTyping.copy_ptype_ok (mk_global_env univs rest retro) kn tg md (p.(decl_type)@[k.1.2])
     by rw (PCUICUnivSubst.closedu_subst_instance _ _ hcu).
   have hmr : mvp_mt0_r (mvp_bix_mt_old sb rest kn tg md) mt := born_mt0_r_of_arities _ _ (mvp_bshare_ix_arities sb rest kn tg md).
-  destruct (@copy_arg_tgt_n14_g _ _ _ _ _ mvp_triv_pst structural_guard_checker_correct (mk_global_env univs rest retro) kn tg md _ _ _ (wf_production_transfer mvp_triv_accepts _ wfΣ0) hud fkn ftg onI
+  destruct (@copy_arg_tgt_n14_g _ _ _ _ _ mvp_triv_pst structural_guard_checker_correct NestedInductiveRenamingTyping.structural_guard_rename_stable (mk_global_env univs rest retro) kn tg md _ _ _ (wf_production_transfer mvp_triv_accepts _ wfΣ0) hud fkn ftg onI
     hblk hpa hidx hcps0 ue hue (k.1, []) cmd' caps mt hmr htw (wf_production_transfer mvp_triv_accepts _ wfΣt) a p hpt' ha) as [_ hta].
   move: hs. rw /born_sideb => /andP [/andP [/andP [/andP [/andP [/andP [h1 h2] h3] h4] h5] h6] h7].
   split; [exact hb|]. exists (nested_binders_context caps).

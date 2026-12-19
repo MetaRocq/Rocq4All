@@ -74,27 +74,49 @@ Proof.
     intros obs e. exact (fix_obligations_inst (wfΣ := wfΣ) mfix (ren f) obs e).
   - intros Σ Γ mfix mfix' _ h. rw !structural_obligations_spec.
     exact (fix_obligation_list_raise Σ mfix mfix' h).
-  - (* Renaming global inductives: the obligations are the renamed ones, or
-       the source has the untypable [annotation_mismatch]. *)
-    intros F Σ Σ' φ Γ mfix hag _ hty. have [hi _ _] := hag.
-    rw !structural_obligations_spec /FixShape.fix_obligation_list in hty |- *. cbn in hty |- *.
-    destruct (FixShape.fix_obligations Σ mfix) as [obs|] eqn:e.
-    + rw (fix_obligations_rename F hi Σ Σ' mfix obs hag e) //.
-    + inversion hty as [|? ? [ht _] _]. destruct (typing_annotation_mismatch ht).
+
+Qed.
+
+(** StructuralGuard preserves its obligations under the inductive renamings
+    used by the nested model. This property is specific to that construction. *)
+Lemma structural_obligations_rename_inductives F (Σ Σ' : global_env) φ Γ mfix :
+  rename_inductives_agree F Σ Σ' -> fix_guard (Σ, φ) Γ mfix ->
+  All (on_obligation (typing (Σ', φ)) (nested_map_context F Γ))
+    (map (rename_ob F) (guard_obligations (Σ, φ) mfix)) ->
+  guard_obligations (Σ', φ) (map (nested_map_def F) mfix) =
+    map (rename_ob F) (guard_obligations (Σ, φ) mfix).
+Proof.
+  intros hag _ hty. have [hi _ _] := hag.
+  rw !structural_obligations_spec /FixShape.fix_obligation_list in hty |- *. cbn in hty |- *.
+  destruct (FixShape.fix_obligations Σ mfix) as [obs|] eqn:e.
+  - rw (fix_obligations_rename F hi Σ Σ' mfix obs hag e) //.
+  - inversion hty as [|? ? [ht _] _]. destruct (typing_annotation_mismatch ht).
 Qed.
 
 End Obligations.
+
+(** StructuralGuard acceptance survives the global renaming used by the
+    nested model, including extensions of a mutual block. *)
+Lemma structural_fix_guard_rename_inductives F Σ Σ' φ Γ mfix :
+  rename_inductives_agree F Σ Σ' -> fix_guard (Σ, φ) Γ mfix ->
+  fix_guard (Σ', φ) (nested_map_context F Γ) (map (nested_map_def F) mfix).
+Proof.
+  intros hag h. have [hi _ _] := hag.
+  apply structural_guard_spec in h. apply structural_guard_spec. cbn in *.
+  exact (skeleton_accepted_rename F hi Σ Σ' mfix hag h).
+Qed.
 
 Lemma structural_guard_checker_correct {cf : checker_flags} : GuardCheckerCorrect.
 Proof.
   constructor.
   - constructor.
-    + exact (structural_term_reannotation Fix).
-    + exact (structural_environment_reannotation Fix).
+    + intros Σ Γ mfix mfix' raised accepted.
+      eapply (structural_term_reannotation Fix); [exact (raised_mfix_skeleton mfix mfix' raised)|exact accepted].
     + intros Σ Γ mfix mfix' idx he h.
       apply structural_guard_spec in h. apply structural_guard_spec. cbn in *.
       rw -(skeleton_accepted_upto_names Σ.1 mfix mfix' idx he) //.
-    + exact (structural_guard_extends Fix).
+    + intros Σ Σ' Γ mfix agree accepted.
+      exact (structural_guard_extends Fix Σ Σ' Γ mfix agree accepted).
     + exact (structural_guard_complete Fix).
     + intros cf' Σ Γ Γ' mfix _. exact (guard_local_context Fix Σ Γ Γ' mfix).
     + intros cf' Σ Γ mfix u univs _ h.
@@ -102,9 +124,6 @@ Proof.
     + intros cf' pc Σ wfΣ Γ Δ mfix σ _ h. exact (structural_fix_guard_inst Σ Γ Δ mfix σ h).
     + intros cf' pc P Σ wfΣ Γ Δ mfix f _ h; rw rename_mfix_inst.
       exact (structural_fix_guard_inst Σ Δ Γ mfix (ren f) h).
-    + intros F Σ Σ' φ Γ mfix hag h. have [hi _ _] := hag.
-      apply structural_guard_spec in h. apply structural_guard_spec. cbn in *.
-      exact (skeleton_accepted_rename F hi Σ Σ' mfix hag h).
   - (* No block of cofixpoints is guarded. *)
     constructor; intros;
       match goal with h : guard CoFix _ _ _ |- _ => destruct (structural_cofix_guard_false _ _ _ h) end.

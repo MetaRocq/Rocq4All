@@ -38,7 +38,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuard
   PCUICConstructorType.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
 From MetaRocq.PCUIC Require PCUICWeakeningEnvTyp.
-From MetaRocq.SetModel Require Import NestedMvpInfer NestedMvpConv NestedMvpMutualize NestedMvpMutualizePos.
+From MetaRocq.SetModel Require Import NestedMvpInfer NestedMvpConv NestedMvpMutualize NestedMvpMutualizePos NestedMvpNormPass.
 From MetaRocq.PCUIC Require Import PCUICInductiveRenaming.
 Set Default Goal Selector "!".
 
@@ -158,7 +158,8 @@ Definition mvp_k_keptb : bool :=
   pcuic_inductive_variance_ok kn md &&
   (* the kernel rule on recursive arguments, re-tested on the renamed block *)
   ind_rec_args_independent kn md &&
-  forallb (fun x => mvp_k_bodyb x.1 x.2) (mapi pair md.(ind_bodies)).
+  forallb (fun x => mvp_k_bodyb x.1 x.2) (mapi pair md.(ind_bodies)) &&
+  model_recursive_instancesb kn md.
 
 End KBlock.
 
@@ -233,7 +234,7 @@ Lemma mvp_k_wfa : mvp_k_keptb lk0 lka cv0 cva wfu kn md ->
   fresh_global kn Σ0.(declarations) -> on_udecl Σ0.(universes) md.(ind_universes) ->
   ind_sorts_uniform md = true -> wf Σa.
 Proof.
-  move=> /andP [/andP [/andP [/andP [/andP [hp hn] hr] hv] hra] hb] f hud hsu.
+  move=> /andP [/andP [/andP [/andP [/andP [/andP [hp hn] hr] hv] hra] hb] _] f hud hsu.
   have h := mvp_k_alli (P := fun i b => on_ind_body (lift_typing typing) Σ kn (arities_decl md) i (arities_body b))
       _ _ 0 (fun i a _ => mvp_k_arities_body i a) hb.
   have hpar := mvp_k_wflb0 _ hp.
@@ -252,6 +253,7 @@ Proof.
   - rw ind_sorts_uniform_arities_decl. exact hsu.
   - apply ind_rec_args_independent_arities_decl.
   - left. apply arities_decl_idempotent.
+  - apply arities_decl_recursive_instances.
 Qed.
 
 (** A checked constructor is well formed in the arities environment. *)
@@ -314,7 +316,7 @@ Lemma mvp_k_on_inductive (wfa : wf Σa) (hcva : mvp_cv_sound Σa cva) :
   ind_sorts_uniform md = true ->
   on_inductive (pc := mvp_true_pc) (lift_typing typing) Σ kn md.
 Proof.
-  move=> /andP [/andP [/andP [/andP [/andP [hp hn] hr] hv] hra] hb] hs hsu.
+  move=> /andP [/andP [/andP [/andP [/andP [/andP [hp hn] hr] hv] hra] hb] instances] hs hsu.
   apply eqb_eq in hn. apply Nat.leb_le in hr.
   constructor.
   - exact (mvp_k_alli _ _ 0 (fun i a hi h => mvp_k_on_body wfa hcva i a h (hs i a hi)) hb).
@@ -325,6 +327,7 @@ Proof.
   - exact hsu.
   - exact hra.
   - right. exact tt.
+  - now apply model_recursive_instancesb_sound.
 Qed.
 
 End KBlockSound.

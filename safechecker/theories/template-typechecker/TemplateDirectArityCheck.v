@@ -257,6 +257,7 @@ Proof.
       * exact (arities_block_sorts_uniform raw params bodies sortsEq uniform_sorts).
       * apply ind_rec_args_independent_arities_decl.
       * left. apply arities_decl_idempotent.
+      * apply arities_decl_recursive_instances.
 Qed.
 End Correctness.
 

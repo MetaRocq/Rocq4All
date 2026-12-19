@@ -369,9 +369,7 @@ Theorem fix_correct {cf : checker_flags} :
   @GuardFixCofixCorrect cf nested_guard Fix (@guard nested_guard Fix).
 Proof.
   constructor.
-  - exact reannotate.
-  - intros Σ Σ' Γ defs agree [h|h]; [left|now right].
-    exact (structural_environment_reannotation Fix Σ Σ' [] defs agree h).
+  - exact raise_guard.
   - intros Σ Γ defs out idx he [h|h].
     + left. apply structural_guard_spec in h. apply structural_guard_spec.
       cbn [GuardDef.structural_guard] in *.
@@ -388,14 +386,6 @@ Proof.
   - intros cf' pc Σ wfΣ Γ Δ defs σ _. exact (dispatch_inst Σ wfΣ defs σ).
   - intros cf' pc P Σ wfΣ Γ Δ defs f _. rw rename_mfix_inst.
     exact (dispatch_inst Σ wfΣ defs (ren f)).
-  - intros f Σ Σ' φ Γ defs agree [h|h].
-    + left. have [hi _ _] := agree.
-      apply structural_guard_spec in h. apply structural_guard_spec.
-      exact (skeleton_accepted_rename f hi Σ Σ' defs agree h).
-    + right. replace (map FixShape.guard_skeleton_def (map (nested_map_def f) defs))
-        with (map (nested_map_def f) (map FixShape.guard_skeleton_def defs)).
-      * now apply candidate_rn.
-      * rw !map_map. apply map_ext. intro d. symmetry. apply guard_skeleton_def_rn.
 Qed.
 
 Theorem cofix_correct {cf : checker_flags} :

@@ -970,9 +970,9 @@ Qed.
 Lemma lam_par w (hw : G w) X γ C body u s sB : compb (fun _ => vb body) body ->
   sortokc u sB body -> lvokc u s body -> AC.TSp (lvl w s0) X ->
   (lam C (fun c => Qop g0 kn mdecl w X (scons c γ) body) ∈
-     setPi (lvl (subst_instance_valuation u w) s) C (fun _ => interp_sort (subst_instance_valuation u w) sB) ↔
+     InformativeProducts.setPi C (fun _ => interp_sort (subst_instance_valuation u w) sB) ↔
    lam C (fun c => Qop g0 kn mdecl w X0 (scons c γ) body) ∈
-     setPi (lvl (subst_instance_valuation u w) s) C (fun _ => interp_sort (subst_instance_valuation u w) sB)).
+     InformativeProducts.setPi C (fun _ => interp_sort (subst_instance_valuation u w) sB)).
 Proof.
   intros hc hsB hlv hX. have hX0 : AC.TSp (lvl w s0) X0 := fun _ => empty_in_univ _.
   destruct (no_ind_occ kn body) eqn:hn.
@@ -986,13 +986,9 @@ Proof.
       split; intros h; [exact (transpS (fun z => z ∈ _) e h)|exact (transpS (fun z => z ∈ _) (sym e) h)]. }
     have hs := hGφ w hw.
     assert (i1 : 𝕍 (lvl w s0) ⊂ interp_sort (subst_instance_valuation u w) sB ) by exact (sortokc_sound u sB body w hs hsB hn hf).
-    assert (i2 : 𝕍 (lvl w s0) ⊂ 𝕍 (lvl (subst_instance_valuation u w) s)).
-    { unfold lvokc in hlv. rw hn in hlv. destruct (upleb φ s0 (subst_instance_sort u s)) eqn:hl0; [|rw hf in hlv; discriminate].
-      have hl := upleb_spec _ _ _ hl0 w hs.
-      unfold lvl in hl |- *. rw subst_instance_sort_val' in hl. exact (univ_le_incl hl). }
     assert (hp : forall X', AC.TSp (lvl w s0) X' -> lam C (fun c => Qop g0 kn mdecl w X' (scons c γ) body) ∈
-        setPi (lvl (subst_instance_valuation u w) s) C (fun _ => interp_sort (subst_instance_valuation u w) sB)).
-    { intros X' hX'. apply lam_in_piV; intros c _; [apply i2|apply i1]; exact (vcomp_small w hw X' _ body hc hn hf hX'). }
+        InformativeProducts.setPi C (fun _ => interp_sort (subst_instance_valuation u w) sB)).
+    { intros X' hX'. apply InformativeProducts.lam_in_pi. intros c _. apply i1. exact (vcomp_small w hw X' _ body hc hn hf hX'). }
     split; intros _; apply hp; assumption.
 Qed.
 
@@ -1029,7 +1025,7 @@ Proof.
     cbn [vA vB vG]. rw hi.
     set (P := interp g0 w γ A ∈ interp_sort (subst_instance_valuation u w) sA ∧
        lam (interp g0 w γ A) (fun c => Qop g0 kn mdecl w X0 (scons c γ) bd) ∈
-         setPi (lvl (subst_instance_valuation u w) (Sort.sort_of_product s1 s2)) (interp g0 w γ A)
+         InformativeProducts.setPi (interp g0 w γ A)
            (fun _ => interp_sort (subst_instance_valuation u w) sB)).
     refine (acc_sigimg (lvl w s0) P
       (interp g0 w γ A) (fun c X => Qop g0 kn mdecl w X (scons c γ) bd) _ (cA w (vA w bd) bd)

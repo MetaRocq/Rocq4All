@@ -158,7 +158,7 @@ End AlBlock.
 
 (** An application of a dependent function with a small domain is small at
     a level its values are small at, also outside its domain. *)
-Lemma pi_app_small n m A B F a : F ∈ setPi n A B -> A ∈ 𝕍 m -> (forall a, a ∈ A -> app F a ∈ 𝕍 m) ->
+Lemma pi_app_small m A B F a : F ∈ InformativeProducts.setPi A B -> A ∈ 𝕍 m -> (forall a, a ∈ A -> app F a ∈ 𝕍 m) ->
   app F a ∈ 𝕍 m.
 Proof.
   intros hF hA hv.
@@ -204,8 +204,8 @@ Lemma al_hPokF w q Pv : PokF al_gb 1 al_Q1 al_dP w q Pv -> AC.TSp 1 (Fof (fun c 
 Proof.
   intros [hA hP] c. cbn [Fof appN].
   destruct q as [|A q]; cbn in hA, hP.
-  - exact (pi_app_small _ 1 _ _ Pv c hP (empty_in_univ 1) (fun a ha => app_in_pi _ _ _ _ _ hP ha)).
-  - exact (pi_app_small _ 1 _ _ Pv c hP (fstS hA) (fun a ha => app_in_pi _ _ _ _ _ hP ha)).
+  - exact (pi_app_small 1 _ _ Pv c hP (empty_in_univ 1) (fun a ha => InformativeProducts.app_in_pi _ _ _ _ hP ha)).
+  - exact (pi_app_small 1 _ _ Pv c hP (fstS hA) (fun a ha => InformativeProducts.app_in_pi _ _ _ _ hP ha)).
 Qed.
 
 Definition al_Ds (w : valuation) (idx : list ZFSet) : list ZFSet := [nth 0 idx ∅].
@@ -216,7 +216,7 @@ Lemma al_hG1 w F idx : AC.TSp 1 F -> al_Gidx w idx ->
 Proof.
   intros hF [hl hA]. split; [exact hl|]. destruct idx as [|A idx]; [destruct hl|].
   split; [split; [exact hA|exact ttS]|].
-  exact (lam_in_pi 2 A (fun _ => 𝕍 1) _ (fun _ _ => ZFuniv_hierarchy 1) (fun a _ => hF a)).
+  exact (InformativeProducts.lam_in_pi A (fun _ => 𝕍 1) _ (fun a _ => hF a)).
 Qed.
 
 Lemma al_hG2 w F idx : AC.TSp 1 F -> leS 1 #|idx| ->

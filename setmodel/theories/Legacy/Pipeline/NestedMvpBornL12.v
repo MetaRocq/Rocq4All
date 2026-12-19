@@ -283,10 +283,15 @@ Section Consumers12.
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf}.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) {hup : mvp_up_sound (global_constraints Σ0)} {hpxs : mvp_px_sound hxf} (wfΣ0 : wf Σ0).
 
 Definition born_ctor_idx_any_lv12_mtb kn target md ik keys T :=
-  born_ctor_idx_any_mtb (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
+  born_ctor_idx_any_mtb (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
     (cvx := mvp_copy_cv10 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0)
     (lic := mvp_lic_p (mvp_copy_cvy10 Σ0.(declarations)) Σ0.(declarations))
     (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
@@ -296,7 +301,7 @@ Definition born_ctor_idx_any_lv12_mtb kn target md ik keys T :=
     (hlsc_of := mvp_lsc_le_p _ _) Σ0 kn target md ik keys T wfΣ0.
 
 Definition born_ctor_typed_lv12_mtb kn target md ik keys T :=
-  born_ctor_typed_mtb (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
+  born_ctor_typed_mtb (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
     (cvx := mvp_copy_cv10 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0)
     (lic := mvp_lic_p (mvp_copy_cvy10 Σ0.(declarations)) Σ0.(declarations))
     (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
@@ -306,7 +311,7 @@ Definition born_ctor_typed_lv12_mtb kn target md ik keys T :=
     (hlsc_of := mvp_lsc_le_p _ _) Σ0 kn target md ik keys T wfΣ0.
 
 Definition born_ctor_any_typed_lv12_mtb kn target md ik keys T :=
-  born_ctor_any_typed_mtb (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
+  born_ctor_any_typed_mtb (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) (hup := hup) (hpxs := hpxs)
     (cvx := mvp_copy_cv10 Σ0.(declarations)) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0)
     (lic := mvp_lic_p (mvp_copy_cvy10 Σ0.(declarations)) Σ0.(declarations))
     (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))

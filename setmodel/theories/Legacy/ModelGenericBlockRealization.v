@@ -130,11 +130,9 @@ Definition block_field (g : genv) kn md sel u v As
  match classify_field kn sel (abstract_instance md.(ind_universes)) md.(ind_npars) q t with
  | fk_rec b => P (b,a)
  | fk_pi _ s1 s2 X b =>
-   a ∈ interp g (subst_instance_valuation u v) (block_env g md u v As q) X ⇒
-       𝕍 (lvl (subst_instance_valuation u v) (Sort.sort_of_product s1 s2)) ∧
+   a ≡ lam (interp g (subst_instance_valuation u v) (block_env g md u v As q) X) (app a) ∧
    (∀ d ∈ interp g (subst_instance_valuation u v) (block_env g md u v As q) X,
-     P (b, setAppArr (interp g (subst_instance_valuation u v) (block_env g md u v As q) X)
-          (𝕍 (lvl (subst_instance_valuation u v) (Sort.sort_of_product s1 s2))) a d))
+     P (b, app a d))
  | fk_fixed => a ∈ interp g (subst_instance_valuation u v) (block_env g md u v As q) t
  end.
 Fixpoint block_fields (g : genv) kn md sel u v As P q
@@ -256,16 +254,15 @@ Proof.
  - destruct (classify_pi_spec _ _ _ _ _ _ _ _ _ _ _ kind) as [-> [prop _]].
    cbn in fresh. apply andb_prop in fresh. destruct fresh as [freshX _]. cbn [interp]. rw prop.
    set (D := interp g w (block_env g md u v As q) X).
-   set (m := lvl w (Sort.sort_of_product s1 s2)).
-   assert (e : setPi m (interp g w E X) (fun a' => interp g w (scons a' E) (tInd (mkInd kn b) ui (container_args n (S q))))
-     ≡ setPi m D (fun _ => block_original g kn b u v As)).
-   { refine (trans (fequal (fun Y => setPi m Y (fun a' => interp g w (scons a' E) (tInd (mkInd kn b) ui (container_args n (S q)))))
+   assert (e : InformativeProducts.setPi (interp g w E X) (fun a' => interp g w (scons a' E) (tInd (mkInd kn b) ui (container_args n (S q))))
+     ≡ InformativeProducts.setPi D (fun _ => block_original g kn b u v As)).
+   { refine (trans (fequal (fun Y => InformativeProducts.setPi Y (fun a' => interp g w (scons a' E) (tInd (mkInd kn b) ui (container_args n (S q)))))
        (block_env_interp E As q X shift freshX)) _).
-     apply setPi_cong. intros a' _. cbn [interp]. apply (block_rec_interp (scons a' E) As (S q) b length). intro i. exact (shift i). }
+     apply InformativeProducts.setPi_ext; [reflexivity|]. intros a' _. cbn [interp]. apply (block_rec_interp (scons a' E) As (S q) b length). intro i. exact (shift i). }
    split; intro h.
-   + have h' := transpS (fun Z => a ∈ Z) e h. unfold setPi in h'. apply ZFincomp in h'. destruct h' as [harr hall].
+   + have h' := transpS (fun Z => a ∈ Z) e h. apply InformativeProducts.in_setPi_iff in h'. destruct h' as [harr hall].
      split; [exact harr|]. intros d hd. exact (hall d hd).
-   + apply (transpS (fun Z => a ∈ Z) (sym e)). destruct h as [harr hall]. unfold setPi. apply ZFincomp.
+   + apply (transpS (fun Z => a ∈ Z) (sym e)). destruct h as [harr hall]. apply InformativeProducts.in_setPi_iff.
      split; [exact harr|]. exact hall.
  - have e := block_env_interp E As q t shift fresh.
    split; intro h; [exact (transpS (fun X => a ∈ X) e h)|exact (transpS (fun X => a ∈ X) (sym e) h)].
@@ -380,8 +377,6 @@ Proof.
    destruct field as [harr hall]. split; [exact harr|]. intros dd hd.
    set (γ := fun i => E (S pos + i)).
    have dom := block_env_interp γ As q' X shiftE freshX.
-   set (D := interp g w (block_env g md u v As q') X) in *.
-   set (m := lvl w (Sort.sort_of_product s1 s2)) in *.
    assert (he : ⟨ dd ; ∅ ⟩ ∈ dsetp g w 1 d.(decl_type) γ).
    { rw dtype. apply (pair_in_dsetp g w 0 na s1 s2 X _ γ dd ∅).
      - exact (transpS (fun Z => dd ∈ Z) (sym dom) hd).
@@ -392,8 +387,8 @@ Proof.
      ⟨ dd ; ∅ ⟩ he.
    rw dtype in ihv. cbn [uncn tenvn List.length] in ihv.
    have args_eq := block_args_interp (scons (pfst ⟨ dd ; ∅ ⟩) γ) As (S q') length (fun i => shiftE i).
-   assert (app_eq : app (E pos) (pfst ⟨ dd ; ∅ ⟩) ≡ setAppArr D (𝕍 m) a dd).
-   { exact (trans (fequal2 app value_eq (pfst_pair dd ∅)) (app_graph D (𝕍 m) a dd harr hd)). }
+   assert (app_eq : app (E pos) (pfst ⟨ dd ; ∅ ⟩) ≡ app a dd).
+   { exact (fequal2 app value_eq (pfst_pair dd ∅)). }
    apply (transpS (fun y => nested_lfp (block_operator g kn md sel u v As) (b,y)) app_eq).
    apply (transpS (fun l => nested_lfp (block_operator g kn md sel u v l) (b, app (E pos) (pfst ⟨ dd ; ∅ ⟩))) args_eq).
    refine (ihv _ selb).
@@ -551,7 +546,7 @@ Proof.
      destruct (classify_field kt selt _ _ q _) as [j|na' s1' s2' X' j|]; try solve [destruct fc].
    + exact (copy_rel_elim b j _ fc (fun e => step b a ff j e)).
    + destruct fc as [cr [em eD]].
-     exact (pi_field_transport (fun y => Pc (b,y)) (fun y => Pt (j,y)) a _ _ _ _ eD em
+     exact (pi_field_transport (fun y => Pc (b,y)) (fun y => Pt (j,y)) a _ _ eD
        (fun y hy => copy_rel_elim b j _ cr (fun e => step b y hy j e)) ff).
    + exact (transpS (fun X => a ∈ X) fc ff).
 Qed.
@@ -571,7 +566,7 @@ Proof.
      destruct (classify_field kt selt _ _ q _) as [j|na' s1' s2' X' j|]; try solve [destruct fc].
    + exact (copy_rel_elim b j _ fc (fun e => step j a ff b e)).
    + destruct fc as [cr [em eD]].
-     exact (pi_field_transport (fun y => Pt (j,y)) (fun y => Pc (b,y)) a _ _ _ _ (sym eD) (sym em)
+     exact (pi_field_transport (fun y => Pt (j,y)) (fun y => Pc (b,y)) a _ _ (sym eD)
        (fun y hy => copy_rel_elim b j _ cr (fun e => step j y hy b e)) ff).
    + exact (transpS (fun X => a ∈ X) (sym fc) ff).
 Qed.
@@ -983,7 +978,7 @@ Proof.
     { intros a ha. apply (IHt2 b (t1 :: doms) _ eq_refl hok). intros [|i] B hB hB'; cbn in hB.
       - injection hB as <-. exact (interp_closed0_mem _ _ _ _ (haok _ hB') ha).
       - exact (interp_closed0_mem _ _ _ _ (haok _ hB') (hdom i B hB hB')). }
-    destruct (Sort.is_propositional _); [apply propPi_ext|apply setPi_ext]; try reflexivity; exact key.
+    destruct (Sort.is_propositional _); [apply propPi_ext|apply InformativeProducts.setPi_ext]; try reflexivity; exact key.
   - clear IHt1 IHt2 IHt3 IHt4.
     exact (interp_mvp_beta_leaf (tApp na sA sB t1 t2 t3 t4) t' doms γ eq_refl (hxok γ) hb hok hdom).
 Qed.
@@ -1245,11 +1240,9 @@ Proof.
   { exact (mvp_check_sound _ _ (Σ, φ) (fun _ => eq_refl) (mvp_mono_inst_sound _) [] A _ hck localenv_nil (mvp_univ_free_wf _ A hfree)). }
   destruct ((realized_sound_in Σ g φ Σ0 modeled wellformed heq0).1 [] A _ ht) as [hw _].
   have eA := interp_closed g w 0 A (penv g w mt Bs) γ _ hw (fun n hn => match Nat.nlt_0_r n hn with end).
-  refine (transpS (fun X => lam X _ ∈ setPi _ (interp g w γ A) _) (sym eA) _).
+  refine (transpS (fun X => lam X _ ∈ InformativeProducts.setPi (interp g w γ A) _) (sym eA) _).
   apply lam_in_pi.
-  - intros _ _. apply lvl_product_cod; [exact hsp|]. unfold interp_sort. rw to_csort_super.
-    destruct (Sort.to_csort _ (ind_sort body)); [apply prop_in_univ|apply prop_in_univ|apply ZFuniv_hierarchy].
-  - intros x _.
+  intros x _.
     have ec : container_args mt.(ind_npars) 1 = map (lift0 1) (container_args mt.(ind_npars) 0).
     { rw /container_args map_map. apply map_ext. intros i. reflexivity. }
     rw ec.

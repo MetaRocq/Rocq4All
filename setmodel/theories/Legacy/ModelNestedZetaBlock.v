@@ -10,7 +10,7 @@
 From Stdlib Require Import ssreflect ssrbool Lia.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICUnivSubst PCUICUnivSubstitutionConv.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICUnivSubst PCUICUnivSubstitutionConv PCUICGlobalEnv.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets.
@@ -262,7 +262,7 @@ Proof.
   - destruct IHt1 as [IHt1], IHt2 as [IHt2].
     destruct Sort.is_propositional.
     + apply propPi_ext; [now apply IHt1|intros a _; now apply IHt2].
-    + apply setPi_ext; [now apply IHt1|intros a _; now apply IHt2].
+    + apply InformativeProducts.setPi_ext; [now apply IHt1|intros a _; now apply IHt2].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply IHt1|intros a _; now apply IHt3].

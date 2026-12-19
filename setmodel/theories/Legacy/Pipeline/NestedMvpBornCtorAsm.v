@@ -76,6 +76,11 @@ Section BornCtorAsm.
 Context {orc : mvp_orc} {ft : mvp_ftab} {ft2 : mvp_ftab2} {hxf : mvp_hxf}.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (sb : bool) (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Let univs := md.(ind_universes).
 Let Σ : global_env_ext := (Σ0, univs).
@@ -158,9 +163,9 @@ Proof.
   rw /mvp_copy_constructor_bixk_n2 /=.
   rw hF.
   rw mvp_cap_sort_u_t.
-  exact (copy_ncc_typed_genlx_f_ag Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue
+  exact (copy_ncc_typed_genlx_f_ag (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue
     k cmd hcm hcons (kcT k) mt (mvp_cap_tel_wb_below ue ua D mvp_wx (kcT k) hua (mvp_args_capb_n15_telescope ua D kn target md mt (kcT k) k cmd hargs))
-    (mvp_agbx (copy_subslet_tgt_n15 Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ua (mvp_ue_ok_below ue ua _ hua hue)
+    (mvp_agbx (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ua (mvp_ue_ok_below ue ua _ hua hue)
        k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, eq_refl)) hargs)) (cso:=cso)
     (mvp_base_in D (mvp_bkeys T) k) vc
     hvc
@@ -280,11 +285,11 @@ Proof.
       destruct d as [na [bd|] ty sd]; cbn; [discriminate|reflexivity]. }
     have [hs2g hs2f] := mvp_s2_key_okb_l_spec lsc target mvp_ssw k cmd hs2k bc c hbI hcI.
     have hgs : g <= gs by apply Nat.le_min_l.
-    have hxo := mvp_xoko_x_sound (pst := pst) (gcc := gcc) Σ0 kn target md cps (hup := hup) wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue.
-    refine (copy_fix_ok_beta_ag Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue k cmd hcm hcons (kcT k) mt mt
+    have hxo := mvp_xoko_x_sound (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md cps (hup := hup) wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue.
+    refine (copy_fix_ok_beta_ag (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue k cmd hcm hcons (kcT k) mt mt
       (fun i b h => existT _ b (h, (eq_refl, eq_refl)))
       (mvp_cap_tel_wb_below ue ua D mvp_wx (kcT k) hua (mvp_args_capb_n15_telescope ua D kn target md mt (kcT k) k cmd hargs))
-      (mvp_agbx (copy_subslet_tgt_n15 Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ua (mvp_ue_ok_below ue ua _ hua hue)
+      (mvp_agbx (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ua (mvp_ue_ok_below ue ua _ hua hue)
          k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, eq_refl)) hargs))
       (lsc := lsc) (hlsc := hlsc) (xo := mvp_xoko_x D ue) hxo wfΣt A g (Nat.min (mvp_slead target true k 0 A) g) (Nat.le_min_r _ _)
       fb _ _ _ (fun _ _ _ _ _ _ => I) hne _ _ _ _ _ _ _).
@@ -363,9 +368,9 @@ Theorem born_ctor_idx_n15_gl (wfΣt : wf Σt.1)
        (nested_binders_context (kcT k ++ mvp_copy_indices k bc)))).
 Proof.
   move: hnct. rw /mvp_copy_constructor_bixk_n2 /= !hF mvp_cap_sort_u_t => hnct.
-  exact (copy_ncc_indices_gen_f_ag Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue
+  exact (copy_ncc_indices_gen_f_ag (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue
     k cmd hcm hcons (kcT k) mt (mvp_cap_tel_wb_below ue ua D mvp_wx (kcT k) hua (mvp_args_capb_n15_telescope ua D kn target md mt (kcT k) k cmd hargs))
-    (mvp_agbx (copy_subslet_tgt_n15 Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ua (mvp_ue_ok_below ue ua _ hua hue)
+    (mvp_agbx (copy_subslet_tgt_n15 (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ua (mvp_ue_ok_below ue ua _ hua hue)
        k cmd hico hcm hcons (kcT k) mt (fun i b h => existT _ b (h, eq_refl)) hargs)) (cso:=cso)
     (mvp_base_in D (mvp_bkeys T) k) vc hvc
     (fxt:=fxt) (fxs:=fxs) (csf:=mvp_copy_sorts_sh_n2 sb D target k.1.1 cmd k (kcT k))

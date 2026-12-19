@@ -45,19 +45,19 @@ def main():
       TemplateDirectUniverseLevels TemplateNatStagedContext TemplateDirectCheck
       TemplateGuardSpecification TemplateStaged TemplateKernelView
       TemplateConversion TemplateDirectConversionModel TemplateLNEnvironment
-      TemplateNestedKernel TemplateNestedPositivityLinks TemplateNestedUniformPositivity
+      TemplateNestedKernel TemplateInductiveCheck TemplateNestedUniformPositivity
       TemplateDirectInductive.
     From MetaRocq.Export Require Import LeanStream LeanImport ExportJsonEnv.
     From Stdlib Require Import Extraction.
     Definition pilot_ln_environment complete use_cache fuel :=
       TemplateLNEnvironment.check_environment_with_mode complete use_cache true
         (direct_completed_guard (@template_recursive_guard Driver.executable_template_guard))
-        (nested_inductive true (@template_recursive_guard Driver.executable_template_guard)
+        (check_inductive true (@template_recursive_guard Driver.executable_template_guard)
           template_uniform_positivity_check) fuel.
     Definition pilot_encoded_environment :=
       TemplateLNEnvironment.check_environment_encoded true
         (direct_completed_guard (@template_recursive_guard Driver.executable_template_guard))
-        (nested_inductive true (@template_recursive_guard Driver.executable_template_guard)
+        (check_inductive true (@template_recursive_guard Driver.executable_template_guard)
           template_uniform_positivity_check).
     Definition pilot_reference_environment :=
       @run_template_nested_kernel_environment Driver.executable_template_guard true.

@@ -100,14 +100,6 @@ Qed.
 
 (** ** Arguments at a product domain *)
 
-Lemma lam_in_piV n A B f : (∀ a ∈ A, f a ∈ 𝕍 n) -> (∀ a ∈ A, f a ∈ B a) -> lam A f ∈ setPi n A B.
-Proof.
-  intros hV hf. pose proof (lam_in_arr n A f hV) as harr.
-  apply ZFincomp. split; [exact harr|]. intros a ha.
-  refine (transpS (fun x => x ∈ B a) _ (hf a ha)).
-  refine (trans (sym (app_lam A f a ha)) _). exact (app_graph _ _ _ _ harr ha).
-Qed.
-
 Lemma lam_small' n A f : A ∈ 𝕍 n -> (∀ a ∈ A, f a ∈ 𝕍 n) -> lam A f ∈ 𝕍 n.
 Proof.
   intros hA hf. exact (repl_in_univ n A (fun x => ⟨ x ; f x ⟩) hA
@@ -195,9 +187,7 @@ Proof.
       interp g w (scons x γ) a3 ∈ 𝕍 n).
     { intros x. exact (IHD2 (scons x γ) a3 h). }
     cbn [interp]. rw hp2 hp2'. split.
-    + apply lam_in_piV.
-      * intros x hx. exact (univ_le_incl (hlev _ hl) _ (sndS (hb x))).
-      * intros x hx. exact (fstS (hb x)).
+    + apply InformativeProducts.lam_in_pi. intros x hx. exact (fstS (hb x)).
     + apply (lam_small' _ _ _ hA). intros x hx. exact (sndS (hb x)).
 Qed.
 
@@ -435,9 +425,7 @@ Proof.
       interp g w (scons x γ) a3 ∈ 𝕍 n).
     { intros x hx. exact (IHD2 (scons x γ) a3 (scons_small n x γ (ZFuniv_trans _ _ _ hx hA) hγ) h). }
     cbn [interp]. rw hp2 hp2'. split.
-    + apply lam_in_piV.
-      * intros x hx. exact (univ_le_incl (hlev _ hl) _ (sndS (hb x hx))).
-      * intros x hx. exact (fstS (hb x hx)).
+    + apply InformativeProducts.lam_in_pi. intros x hx. exact (fstS (hb x hx)).
     + apply (lam_small' _ _ _ hA). intros x hx. exact (sndS (hb x hx)).
 Qed.
 

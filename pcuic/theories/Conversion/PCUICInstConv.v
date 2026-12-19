@@ -99,6 +99,24 @@ Qed.
 (* [inst_mkApps] is DROPPED here: a spine is a list of ANNOTATIONS, and
    PCUICSigmaCalculus.v already states and registers the lemma in that shape. *)
 
+(** [inst_context] of the substitution a list induces is [subst_context]; both
+    are the same [fold_context_k] and [subst_inst] identifies the bodies. *)
+Lemma inst_context_subst_context (ss : list term) (Ξ : context) :
+  inst_context (ss ⋅n ids) Ξ = subst_context ss 0 Ξ.
+Proof using Type.
+  rw /inst_context /subst_context.
+  apply fold_context_k_ext. intros k t. rw subst_inst.
+  now rw Nat.add_0_r.
+Qed.
+
+Lemma inst_context_identity Δ : inst_context ids Δ = Δ.
+Proof.
+  transitivity (inst_context ([] ⋅n ids) Δ).
+  - apply inst_context_ext; [|reflexivity]. intro i.
+    symmetry. apply subst_consn_nil.
+  - rw inst_context_subst_context. apply subst0_context.
+Qed.
+
 Lemma lift0_inst n t : lift0 n t = t.[↑^n].
 Proof. by rw lift_rename rename_inst lift_renaming_0 -ren_shiftk. Qed.
 #[local] Hint Rewrite lift0_inst : sigma.

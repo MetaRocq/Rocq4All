@@ -1,0 +1,543 @@
+(* Distributed under the terms of the MIT license. *)
+From MetaRocq.Utils Require utils.
+From MetaRocq.Common Require Environment Universes UnivConstraintType config.
+From MetaRocq.PCUIC Require PCUICReflect PCUICAst PCUICAnnotationSkeleton PCUICTyping PCUICWfUniverses PCUICCases
+  PCUICAnnotationSkeletonLemmas.
+From MetaRocq.Template Require Loader Ast TemplateBasicAst.
+From MetaRocq.SafeChecker Require TemplateGuardSpecification TemplateStaged
+  TemplateConversionFoundations.
+From MetaRocq.SafeChecker.ElimGuard Require TemplateFixElimGuard.
+From MetaRocq.PCUIC.ElimGuard Require PCUICFixElimGuard.
+From MetaRocq.SafeChecker.SyntacticPositivity Require TemplateSyntacticPositivityEliminators.
+From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
+From Stdlib Require ssreflect ssrbool Lia.
+Import utils.
+Import Environment Universes UnivConstraintType.
+
+Import Loader Ast TemplateBasicAst.
+Import TemplateGuardSpecification TemplateStaged.
+Import TemplateFixElimGuard.
+
+Import TemplateSyntacticPositivityEliminators.
+Import TemplateMonad.Common TemplateMonad.Core MRMonadNotation.
+
+Definition quote_block (name : qualid) : TemplateMonad (inductive * Ast.Env.mutual_inductive_body) :=
+  reference <- tmLocate1 name ;;
+  match reference with
+  | IndRef ind =>
+      body <- tmQuoteInductive ind.(inductive_mind) ;;
+      tmReturn (ind, body)
+  | _ => tmFail "Expected an inductive name"
+  end.
+
+Definition staged_block (quoted : inductive * Ast.Env.mutual_inductive_body) :=
+  stage_completed [(quoted.1.(inductive_mind), Ast.Env.InductiveDecl quoted.2)].
+
+Definition check_term ds (t : Ast.term) : bool :=
+  match t with
+  | tFix defs _ => check_fix ds [] defs
+  | _ => false
+  end.
+
+Definition check_generated quoted (s : sort) : option bool :=
+  option_map (check_term (staged_block quoted))
+    (TemplateSyntacticPositivityEliminators.gen_elim_term quoted.2 quoted.1 [] s).
+
+Inductive guard_nat : Type :=
+| guard_zero : guard_nat
+| guard_succ : guard_nat -> guard_nat.
+
+MetaRocq Run (tmBind (quote_block "guard_nat") (tmDefinition "guard_nat_quoted")).
+
+Check eq_refl : check_generated guard_nat_quoted Sort.type0 = Some true.
+Check eq_refl : check_generated guard_nat_quoted sProp = Some true.
+
+(* A source eliminator with binder names that differ from generation. *)
+MetaRocq Quote Definition renamed_nat_ind :=
+  (fix recurse (M : guard_nat -> Prop) (at_zero : M guard_zero)
+    (at_succ : forall predecessor, M predecessor -> M (guard_succ predecessor))
+    (input : guard_nat) {struct input} : M input :=
+      match input as selected return M selected with
+      | guard_zero => at_zero
+      | guard_succ predecessor => at_succ predecessor (recurse M at_zero at_succ predecessor)
+      end).
+
+Check eq_refl : check_term (staged_block guard_nat_quoted) renamed_nat_ind = true.
+
+MetaRocq Quote Definition addition :=
+  (fix add (left right : guard_nat) {struct left} : guard_nat :=
+    match left with
+    | guard_zero => right
+    | guard_succ predecessor => guard_succ (add predecessor right)
+    end).
+
+Check eq_refl : check_term (staged_block guard_nat_quoted) addition = false.
+
+Definition pending_nat :=
+  staged_push guard_nat_quoted.1.(inductive_mind)
+    (template_pending (completed_mutual_signature guard_nat_quoted.2)) (stage_completed []).
+
+Check eq_refl : check_term pending_nat renamed_nat_ind = false.
+
+Definition replace_recursive_position (t : Ast.term) : Ast.term :=
+  match t with
+  | tFix defs focus =>
+      tFix (map (fun d => {| dname := d.(dname); dtype := d.(dtype);
+                            dbody := d.(dbody); rarg := 0 |}) defs) focus
+  | _ => t
+  end.
+
+Check eq_refl : check_term (staged_block guard_nat_quoted)
+  (replace_recursive_position renamed_nat_ind) = false.
+
+Fixpoint change_zero_branch (body : Ast.term) : Ast.term :=
+  match body with
+  | tLambda binder domain tail => tLambda binder domain (change_zero_branch tail)
+  | tCase info pred scrutinee (zero_branch :: successor_branches) =>
+      tCase info pred scrutinee
+        ({| bcontext := zero_branch.(bcontext); bbody := tRel 0 |} :: successor_branches)
+  | _ => body
+  end.
+
+Definition replace_method_application (t : Ast.term) : Ast.term :=
+  match t with
+  | tFix defs focus => tFix (map (map_def id change_zero_branch) defs) focus
+  | _ => t
+  end.
+
+Check eq_refl : check_term (staged_block guard_nat_quoted)
+  (replace_method_application renamed_nat_ind) = false.
+
+CoInductive guard_stream : Type :=
+| guard_stream_cons : guard_nat -> guard_stream -> guard_stream.
+
+MetaRocq Quote Definition zeros :=
+  (cofix zeros := guard_stream_cons guard_zero zeros).
+
+Definition check_cofix_block (t : Ast.term) : bool :=
+  match t with
+  | tCoFix defs _ =>
+      @template_guard elim_guard_checker ContextSet.empty Monomorphic_ctx
+        Retroknowledge.empty (staged_block guard_nat_quoted) true [] defs
+  | _ => true
+  end.
+
+Check eq_refl : check_cofix_block zeros = false.
+
+Inductive guard_list (A : Type) : Type :=
+| guard_nil : guard_list A
+| guard_cons : A -> guard_list A -> guard_list A.
+
+MetaRocq Run (tmBind (quote_block "guard_list") (tmDefinition "guard_list_quoted")).
+
+Check eq_refl : check_generated guard_list_quoted Sort.type0 = Some true.
+
+Inductive guard_vector (A : Type) : guard_nat -> Type :=
+| guard_empty : guard_vector A guard_zero
+| guard_extend : forall n, A -> guard_vector A n -> guard_vector A (guard_succ n).
+
+MetaRocq Run (tmBind (quote_block "guard_vector") (tmDefinition "guard_vector_quoted")).
+
+Check eq_refl : check_generated guard_vector_quoted sProp = Some true.
+
+Inductive guard_tree : Type :=
+| guard_node : guard_forest -> guard_tree
+with guard_forest : Type :=
+| guard_no_trees : guard_forest
+| guard_trees : guard_tree -> guard_forest -> guard_forest.
+
+MetaRocq Run (tmBind (quote_block "guard_tree") (tmDefinition "guard_tree_quoted")).
+MetaRocq Run (tmBind (quote_block "guard_forest") (tmDefinition "guard_forest_quoted")).
+
+Check eq_refl : check_generated guard_tree_quoted sProp = Some true.
+Check eq_refl : check_generated guard_forest_quoted sProp = Some true.
+
+Inductive guard_changing_parameter (n : guard_nat) : Type :=
+| guard_end : guard_changing_parameter n
+| guard_next : guard_changing_parameter (guard_succ n) -> guard_changing_parameter n.
+
+MetaRocq Run (tmBind (quote_block "guard_changing_parameter")
+  (tmDefinition "guard_changing_parameter_quoted")).
+
+Check eq_refl : check_generated guard_changing_parameter_quoted sProp = Some true.
+
+Inductive guard_function_tree : Type :=
+| guard_leaf : guard_function_tree
+| guard_function_node : (guard_nat -> guard_function_tree) -> guard_function_tree.
+
+MetaRocq Run (tmBind (quote_block "guard_function_tree") (tmDefinition "guard_function_tree_quoted")).
+
+Check eq_refl : check_generated guard_function_tree_quoted sProp = Some true.
+
+Module LiftedMotive.
+(* Distributed under the terms of the MIT license. *)
+(** Regression for a lifted motive domain. The block keeps the generated
+    eliminator shape and both guards accept it. Its declarations and bodies
+    type-check using the ordinary PCUIC rules independently of acceptance. *)
+Import utils.
+Import PCUICToTemplate.
+Import TemplateStaged TemplateConversionFoundations.
+
+Module LiftedMotiveCorrespondence.
+Import PCUICAst PCUICAnnotationSkeleton.
+Import PCUICFixElimGuard.
+Import PCUICEnvironment.
+
+Definition candidate_name := mkBindAnn nAnon Relevant.
+Definition candidate_empty_name : kername := (MPfile ["LiftedMotiveCandidate"], "Empty").
+Definition candidate_empty := tInd (mkInd candidate_empty_name 0) [] [].
+Definition candidate_low := Sort.type0.
+Definition candidate_target := Sort.super candidate_low.
+Definition candidate_high := Sort.super candidate_target.
+Definition original_motive :=
+  tProd candidate_name candidate_low candidate_target candidate_empty (tSort candidate_low).
+Definition lifted_motive :=
+  tProd candidate_name candidate_high candidate_target
+    (tUp candidate_low candidate_high candidate_empty) (tSort candidate_low).
+
+Example motive_erasure_agrees :
+  annotation_skeleton original_motive = annotation_skeleton lifted_motive.
+Proof. reflexivity. Qed.
+
+Example lifted_motive_model_views_agree :
+  PCUICReflect.eqb_term
+    (model_sort_view lifted_motive) (model_sort_view original_motive) = true.
+Proof. reflexivity. Qed.
+
+Definition motive_domain := tUp candidate_low candidate_high candidate_empty.
+Definition apply_lifted_motive (predicate argument : nat) :=
+  tApp candidate_name candidate_high candidate_target
+    motive_domain (tSort candidate_low) (tRel predicate) (tRel argument).
+Definition lifted_rest_type :=
+  tProd candidate_name candidate_low candidate_low candidate_empty
+    (apply_lifted_motive 1 0).
+Definition candidate_motive_sort := Sort.sort_of_product candidate_high candidate_target.
+Definition candidate_rest_sort := Sort.sort_of_product candidate_low candidate_low.
+Definition lifted_fix_type :=
+  tProd candidate_name candidate_motive_sort candidate_rest_sort lifted_motive lifted_rest_type.
+Definition lifted_empty_match :=
+  tCase {| ci_ind := mkInd candidate_empty_name 0; ci_npar := 0;
+           ci_relevance := Relevant |}
+    {| puinst := []; psort := candidate_low; pparams := []; pindices := [];
+       pcontext := [vass candidate_name candidate_low candidate_empty];
+       preturn := apply_lifted_motive 2 0 |}
+    (tRel 0) [].
+Definition lifted_fix_body :=
+  tLambda candidate_name candidate_motive_sort candidate_rest_sort lifted_motive lifted_rest_type
+    (tLambda candidate_name candidate_low candidate_low candidate_empty
+      (apply_lifted_motive 1 0) lifted_empty_match).
+Definition lifted_fix_def : BasicAst.def sort term :=
+  {| dname := candidate_name; dtype := lifted_fix_type;
+     dsort := Sort.sort_of_product candidate_motive_sort candidate_rest_sort; dbody := lifted_fix_body; rarg := 1 |}.
+
+Definition candidate_empty_body : one_inductive_body :=
+  {| ind_name := "Empty"; ind_indices := []; ind_sort := candidate_low;
+     ind_type := tSort candidate_low; ind_type_sort := candidate_target;
+     ind_kelim := Some IntoAny; ind_ctors := []; ind_projs := [];
+     ind_relevance := Relevant |}.
+Definition candidate_empty_block : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 0; ind_npars_rec := 0;
+     ind_params := []; ind_bodies := [candidate_empty_body];
+     ind_universes := Monomorphic_ctx; ind_variance := None |}.
+Definition candidate_declared_env : global_env_ext :=
+  ({| universes := ContextSet.empty;
+      declarations := [(candidate_empty_name, InductiveDecl candidate_empty_block)];
+      retroknowledge := Retroknowledge.empty |}, Monomorphic_ctx).
+Example lifted_empty_guard_accepted :
+  check_fix candidate_declared_env [] [lifted_fix_def] = true.
+Proof. reflexivity. Qed.
+Example lifted_empty_shape_matches_generated :
+  option_map (fun defs => PCUICNamelessDef.nl (annotation_skeleton (tFix defs 0)))
+    (PCUICSyntacticPositivityEliminators.gen_elim_block
+      candidate_empty_block candidate_empty_name [] candidate_low) =
+  Some (PCUICNamelessDef.nl (annotation_skeleton (tFix [lifted_fix_def] 0))).
+Proof. reflexivity. Qed.
+Example lifted_empty_structural_check :
+  PCUICCumulativitySpec.wf_fixpoint candidate_declared_env.1 [lifted_fix_def] = true.
+Proof. reflexivity. Qed.
+
+Import config.
+Import PCUICTyping PCUICWfUniverses PCUICCases PCUICAnnotationSkeletonLemmas.
+Import ssreflect ssrbool Lia.
+Definition candidate_ci := {| ci_ind := mkInd candidate_empty_name 0; ci_npar := 0; ci_relevance := Relevant |}.
+Definition candidate_pred := {| puinst := []; psort := candidate_low;
+  pparams := []; pindices := [];
+  pcontext := [vass candidate_name candidate_low candidate_empty];
+  preturn := apply_lifted_motive 2 0 |}.
+Lemma candidate_predctx :
+  case_predicate_context candidate_ci candidate_empty_block candidate_empty_body candidate_pred =
+  [vass candidate_name candidate_low candidate_empty].
+Proof.
+  change ([vass candidate_name (subst_instance_sort [] Sort.type0) candidate_empty] = [vass candidate_name candidate_low candidate_empty]).
+  now rw subst_instance_sort_type0.
+Qed.
+Section TypingCandidate.
+Context {cf : checker_flags} {gc : GuardChecker}.
+Context (Σ : global_env_ext).
+Context (declared : declared_inductive Σ (mkInd candidate_empty_name 0)
+  candidate_empty_block candidate_empty_body).
+
+Lemma candidate_empty_typed Γ : wf_local Σ Γ ->
+  typing Σ Γ candidate_empty (tSort candidate_low).
+Proof.
+  intro local.
+  pose proof (type_Ind Σ Γ _ [] [] candidate_empty_block candidate_empty_body
+    local declared eq_refl (ctx_inst_nil _ _)) as typed.
+  change (typing Σ Γ candidate_empty (tSort (subst_instance_sort [] Sort.type0))) in typed.
+  now rw subst_instance_sort_type0 in typed.
+Qed.
+
+Lemma candidate_vass_typed Γ A s :
+  typing Σ Γ A (tSort s) -> isSortRel s Relevant ->
+  lift_typing typing Σ Γ (j_vass_s candidate_name A s).
+Proof.
+  intros typed relevant. split; [exact tt|]. exists s. split; [exact typed|].
+  constructor. now split.
+Qed.
+
+Lemma candidate_up_wf : wf_sort Σ candidate_high.
+Proof. exact (wf_sort_super (wf_sort_super (wf_sort_type0 Σ))). Qed.
+
+Lemma candidate_low_high : leq_sort (global_ext_constraints Σ) candidate_low candidate_high.
+Proof. cbn. intros v satisfies. cbn. lia. Qed.
+
+Lemma candidate_up_typed Γ : wf_local Σ Γ ->
+  typing Σ Γ motive_domain (tSort candidate_high).
+Proof.
+  intro local. exact (type_Up Σ Γ candidate_empty candidate_low candidate_high
+    (candidate_empty_typed Γ local) candidate_up_wf candidate_low_high).
+Qed.
+
+Lemma candidate_motive_typed Γ : wf_local Σ Γ ->
+  typing Σ Γ lifted_motive (tSort candidate_motive_sort).
+Proof.
+  intro local.
+  have domain := candidate_up_typed Γ local.
+  have judge := candidate_vass_typed Γ motive_domain candidate_high domain eq_refl.
+  have local' := localenv_cons_abs local judge.
+  have codomain := type_Sort Σ _ candidate_low local' (wf_sort_type0 Σ).
+  have product := type_Prod Σ Γ candidate_name motive_domain (tSort candidate_low)
+    candidate_high candidate_target judge codomain.
+  exact product.
+Qed.
+
+Lemma candidate_apply_typed Γ predicate argument :
+  wf_local Σ Γ ->
+  typing Σ Γ (tRel predicate) lifted_motive ->
+  typing Σ Γ (tRel argument) candidate_empty ->
+  typing Σ Γ (apply_lifted_motive predicate argument) (tSort candidate_low).
+Proof.
+  intros local pred arg.
+  have domain := candidate_up_typed Γ local.
+  have judge := candidate_vass_typed Γ motive_domain candidate_high domain eq_refl.
+  have local' := localenv_cons_abs local judge.
+  have codomain := type_Sort Σ _ candidate_low local' (wf_sort_type0 Σ).
+  have raised := type_Raise Σ Γ (tRel argument) candidate_empty candidate_low candidate_high
+    arg (candidate_empty_typed Γ local) candidate_up_wf candidate_low_high.
+  exact (type_App Σ Γ (tRel predicate) candidate_name motive_domain (tSort candidate_low)
+    candidate_high candidate_target (tRel argument) judge codomain pred raised).
+Qed.
+
+Lemma candidate_rest_typed Γ : wf_local Σ Γ ->
+  typing Σ (Γ ,, vass candidate_name candidate_motive_sort lifted_motive)
+    lifted_rest_type (tSort candidate_rest_sort).
+Proof.
+  intro local.
+  have motive := candidate_motive_typed Γ local.
+  have motivejudge := candidate_vass_typed Γ lifted_motive candidate_motive_sort motive eq_refl.
+  have localP := localenv_cons_abs local motivejudge.
+  have domain := candidate_empty_typed _ localP.
+  have judge := candidate_vass_typed _ candidate_empty candidate_low domain eq_refl.
+  have localX := localenv_cons_abs localP judge.
+  have pred : typing Σ ((Γ ,, vass candidate_name candidate_motive_sort lifted_motive) ,, vass candidate_name candidate_low candidate_empty) (tRel 1) lifted_motive.
+  { exact (type_Rel Σ _ 1 _ localX eq_refl). }
+  have arg : typing Σ ((Γ ,, vass candidate_name candidate_motive_sort lifted_motive) ,, vass candidate_name candidate_low candidate_empty) (tRel 0) candidate_empty.
+  { exact (type_Rel Σ _ 0 _ localX eq_refl). }
+  have applied := candidate_apply_typed _ 1 0 localX pred arg.
+  exact (type_Prod Σ _ candidate_name candidate_empty (apply_lifted_motive 1 0)
+    candidate_low candidate_low judge applied).
+Qed.
+
+Lemma candidate_fix_type_typed Γ : wf_local Σ Γ ->
+  typing Σ Γ lifted_fix_type
+    (tSort (Sort.sort_of_product candidate_motive_sort candidate_rest_sort)).
+Proof.
+  intro local. apply type_Prod.
+  - exact (candidate_vass_typed Γ lifted_motive candidate_motive_sort
+      (candidate_motive_typed Γ local) eq_refl).
+  - exact (candidate_rest_typed Γ local).
+Qed.
+
+Lemma candidate_case_typed Γ : wf_local Σ Γ ->
+  typing Σ ((Γ ,, vass candidate_name candidate_motive_sort lifted_motive) ,,
+    vass candidate_name candidate_low candidate_empty)
+    lifted_empty_match (apply_lifted_motive 1 0).
+Proof.
+  intro local.
+  have motive := candidate_motive_typed Γ local.
+  have motivejudge := candidate_vass_typed Γ lifted_motive candidate_motive_sort motive eq_refl.
+  have localP := localenv_cons_abs local motivejudge.
+  have judge := candidate_vass_typed _ candidate_empty candidate_low
+    (candidate_empty_typed _ localP) eq_refl.
+  have localX := localenv_cons_abs localP judge.
+  have judgeY := candidate_vass_typed _ candidate_empty candidate_low
+    (candidate_empty_typed _ localX) eq_refl.
+  have localY := localenv_cons_abs localX judgeY.
+  set cx := ((Γ ,, vass candidate_name candidate_motive_sort lifted_motive) ,,
+    vass candidate_name candidate_low candidate_empty).
+  have pred : typing Σ (cx ,, vass candidate_name candidate_low candidate_empty)
+    (tRel 2) lifted_motive.
+  { exact (type_Rel Σ _ 2 _ localY eq_refl). }
+  have arg : typing Σ (cx ,, vass candidate_name candidate_low candidate_empty)
+    (tRel 0) candidate_empty.
+  { exact (type_Rel Σ _ 0 _ localY eq_refl). }
+  have preturn := candidate_apply_typed _ 2 0 localY pred arg.
+  have predX : typing Σ cx (tRel 1) lifted_motive.
+  { exact (type_Rel Σ _ 1 _ localX eq_refl). }
+  have argX : typing Σ cx (tRel 0) candidate_empty.
+  { exact (type_Rel Σ _ 0 _ localX eq_refl). }
+  have result := candidate_apply_typed _ 1 0 localX predX argX.
+  have codsort := type_Sort Σ _ candidate_low localY (wf_sort_type0 Σ).
+  have lambdatyped := type_Lambda Σ cx candidate_name candidate_empty
+    (apply_lifted_motive 2 0) (tSort candidate_low) candidate_low candidate_target
+    judgeY codsort preturn.
+  have fullresult := type_App Σ cx _ candidate_name candidate_empty (tSort candidate_low)
+    candidate_low candidate_target (tRel 0) judgeY codsort lambdatyped argX.
+  eapply (type_Conv Σ cx lifted_empty_match _ _ candidate_low).
+  - eapply type_Case with (mdecl := candidate_empty_block) (idecl := candidate_empty_body)
+    (indices := []) (ps := candidate_low).
+    + exact declared.
+    + change (typing Σ (cx ,,, case_predicate_context candidate_ci candidate_empty_block candidate_empty_body candidate_pred) (apply_lifted_motive 2 0) (tSort candidate_low)).
+      rw candidate_predctx. exact preturn.
+    + exact argX.
+    + constructor; try reflexivity.
+      * split; [reflexivity|]. constructor; [reflexivity|constructor].
+      * apply wf_local_c_of_wf_local.
+        change (wf_local Σ (cx ,,, case_predicate_context candidate_ci candidate_empty_block candidate_empty_body candidate_pred)).
+        rw candidate_predctx. exact localY.
+      * constructor; [|constructor]. constructor. reflexivity.
+      * constructor.
+    + constructor; constructor.
+    + change (typing Σ cx (case_type
+        (case_predicate_context candidate_ci candidate_empty_block candidate_empty_body candidate_pred)
+        candidate_pred [] (tRel 0)) (tSort candidate_low)).
+      rw candidate_predctx. exact fullresult.
+  - exact result.
+  - change (convSpec0 typing Σ cx (case_type
+        (case_predicate_context candidate_ci candidate_empty_block candidate_empty_body candidate_pred)
+        candidate_pred [] (tRel 0)) (apply_lifted_motive 1 0) (tSort candidate_low)).
+    rw candidate_predctx.
+    exact (conv_beta typing Σ cx candidate_name candidate_empty
+      (apply_lifted_motive 2 0) (tRel 0) (tSort candidate_low)
+      candidate_low candidate_target candidate_name candidate_empty (tSort candidate_low)
+      candidate_low candidate_target judgeY codsort preturn argX lambdatyped).
+Qed.
+
+Lemma candidate_fix_body_typed Γ : wf_local Σ Γ ->
+  typing Σ Γ lifted_fix_body lifted_fix_type.
+Proof.
+  intro local.
+  have motive := candidate_motive_typed Γ local.
+  have motivejudge := candidate_vass_typed Γ lifted_motive candidate_motive_sort motive eq_refl.
+  have localP := localenv_cons_abs local motivejudge.
+  have judge := candidate_vass_typed _ candidate_empty candidate_low
+    (candidate_empty_typed _ localP) eq_refl.
+  have localX := localenv_cons_abs localP judge.
+  have pred : typing Σ ((Γ ,, vass candidate_name candidate_motive_sort lifted_motive) ,,
+    vass candidate_name candidate_low candidate_empty) (tRel 1) lifted_motive.
+  { exact (type_Rel Σ _ 1 _ localX eq_refl). }
+  have arg : typing Σ ((Γ ,, vass candidate_name candidate_motive_sort lifted_motive) ,,
+    vass candidate_name candidate_low candidate_empty) (tRel 0) candidate_empty.
+  { exact (type_Rel Σ _ 0 _ localX eq_refl). }
+  have result := candidate_apply_typed _ 1 0 localX pred arg.
+  exact (type_Lambda Σ Γ candidate_name lifted_motive _ lifted_rest_type
+    candidate_motive_sort candidate_rest_sort motivejudge (candidate_rest_typed Γ local)
+    (type_Lambda Σ _ candidate_name candidate_empty _ (apply_lifted_motive 1 0)
+      candidate_low candidate_low judge result (candidate_case_typed Γ local))).
+Qed.
+
+Lemma candidate_fix_declarations_typed :
+  All (on_def_type (lift_typing1 (typing Σ)) []) [lifted_fix_def].
+Proof.
+  constructor; [|constructor]. split; [exact tt|].
+  exists (Sort.sort_of_product candidate_motive_sort candidate_rest_sort).
+  split; [exact (candidate_fix_type_typed [] localenv_nil)|].
+  constructor. split; reflexivity.
+Qed.
+
+Lemma candidate_fix_bodies_typed :
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context [lifted_fix_def]) [])
+    [lifted_fix_def].
+Proof.
+  have local : wf_local Σ [].
+  { constructor. }
+  have typed := candidate_fix_type_typed [] local.
+  have judge := candidate_vass_typed [] lifted_fix_type
+    (Sort.sort_of_product candidate_motive_sort candidate_rest_sort) typed eq_refl.
+  have fixlocal : wf_local Σ (fix_context [lifted_fix_def]).
+  { exact (localenv_cons_abs local judge). }
+  constructor; [|constructor]. split.
+  - exact (candidate_fix_body_typed _ fixlocal).
+  - exists (Sort.sort_of_product candidate_motive_sort candidate_rest_sort).
+    split; [exact (candidate_fix_type_typed _ fixlocal)|].
+    constructor. split; reflexivity.
+Qed.
+End TypingCandidate.
+
+(** Translate the completed diagnostic declaration to the staged Template input. *)
+Definition candidate_template_declarations :=
+  match trans_global_decls candidate_declared_env.1.(declarations) with
+  | Some declarations => declarations
+  | None => []
+  end.
+Definition candidate_staged_declarations := stage_completed candidate_template_declarations.
+
+Example candidate_staged_translation :
+  staged_declarations_translation candidate_declared_env.1.(declarations)
+    candidate_staged_declarations.
+Proof. apply staged_translation_completed. reflexivity. Qed.
+
+(** The Template guard sees the original generated shape after erasing lifts. *)
+Example lifted_empty_template_accepted :
+  TemplateFixElimGuard.check_fix candidate_staged_declarations []
+    (map template_erased_definition [lifted_fix_def]) = true.
+Proof. reflexivity. Qed.
+
+(** The lifted representative satisfies the declaration and body typing
+    premises that the correspondence theorem receives from SafeChecker. *)
+Lemma lifted_empty_typed_premises {cf : checker_flags} {gc : GuardChecker} :
+  All (on_def_type (lift_typing1 (typing candidate_declared_env)) []) [lifted_fix_def] ×
+  All (on_def_body (lift_typing1 (typing candidate_declared_env))
+    (fix_context [lifted_fix_def]) []) [lifted_fix_def].
+Proof.
+  have declared : declared_inductive candidate_declared_env
+    (mkInd candidate_empty_name 0) candidate_empty_block candidate_empty_body.
+  { split; [left; reflexivity | reflexivity]. }
+  split.
+  - exact (candidate_fix_declarations_typed candidate_declared_env declared).
+  - exact (candidate_fix_bodies_typed candidate_declared_env declared).
+Qed.
+
+End LiftedMotiveCorrespondence.
+
+End LiftedMotive.
+
+From MetaRocq.PCUIC.ElimGuard Require Import PCUICFixElimGuardCorrect.
+From MetaRocq.PCUIC.SyntacticPositivity Require Import PCUICSyntacticPositivityCorrect.
+From MetaRocq.SafeChecker Require Import TemplateDirectInductiveCorrectness.
+From MetaRocq.SafeChecker.ElimGuard Require Import TemplateFixElimGuardCorrect.
+
+(** Both kernel resource builders must resolve correspondence and obligations. *)
+Section KernelIntegration.
+  Context {cf : config.checker_flags}.
+  Local Existing Instance elim_guard_checker_correct.
+  Local Existing Instances syntactic_positivity_criterion syntactic_positivity_stable.
+
+  Definition sound_resources :=
+    template_guard_resources (cf := cf) (gc := PCUICFixElimGuard.elim_guard_checker)
+      (pc := syntactic_positivity_criterion) (tgc := TemplateFixElimGuard.elim_guard_checker).
+
+  Definition complete_resources :=
+    template_guard_resources_complete (cf := cf) (gc := PCUICFixElimGuard.elim_guard_checker)
+      (pc := syntactic_positivity_criterion) (tgc := TemplateFixElimGuard.elim_guard_checker).
+End KernelIntegration.

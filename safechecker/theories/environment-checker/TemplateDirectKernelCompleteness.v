@@ -15,7 +15,8 @@ From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateGuar
 From MetaRocq.PCUIC Require Import PCUICEnvUniverses.
 From MetaRocq.TemplatePCUIC Require Import TemplateEnvWalk.
 From MetaRocq.PCUIC Require Import PCUICIndProjCheck.
-From MetaRocq.SafeChecker Require Import TemplateUniformityPrimitives TemplateDeclarationUniformity TemplateDeclarationUniformityKernel TemplateNestedPositivityLinks TemplateNestedUniformPositivity.
+From MetaRocq.SafeChecker Require Import TemplateUniformityPrimitives TemplateDeclarationUniformity
+  TemplateDeclarationUniformityKernel TemplateNestedUniformPositivity.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.SafeChecker Require Import TemplateDirectDeclarationCheckCompleteness.
@@ -194,12 +195,13 @@ Context (formed : wf stagedΣ) {hretroW : RetroknowledgeWellformed stagedΣ}
   (injectivity : DeepTypeCtorInjStatement stagedΣ) (normalization : TypingCertificates.DeepNormalizationIn stagedΣ)
   (comparison : DeclarativeComparisonInjectivity stagedΣ).
 
+(** Use the checked PCUIC declaration to derive an accepting Template uniformity verdict. *)
 Lemma declaration_checked_block_complete
     (checked : on_inductive (lift_typing typing) (Σ, md.(ind_universes)) kn md)
     (uniform : forall i body, nth_error md.(ind_bodies) i = Some body ->
       forall cd, In cd body.(ind_ctors) ->
       ∥ constructor_uniform (convSpec0 typing) (Σ, md.(ind_universes)) kn md cd.(cstr_type) ∥) :
-  declaration_uniform_block prefix_decls (nested_positivity_environment_of Σ) kn raw ↦ true.
+  declaration_uniform_block prefix_decls (template_positivity_environment_of Σ) kn raw ↦ true.
 Proof.
   pose proof (onNparsRec checked) as bounded.
   assert (bounded' : Nat.leb raw.(Ast.Env.ind_npars_rec) raw.(Ast.Env.ind_npars) = true).
@@ -384,7 +386,7 @@ Qed.
 
 Theorem check_template_kernel_environment_criterion_complete {cf : checker_flags} {gc : GuardChecker}{pc:PositivityCriterion}{pst:PositivityStable}
     {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations}
+    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCorrespondence} {tgob : TemplateGuardObligations}
     (assumptions : direct_kernel_assumptions) Σ raw (valid : wf Σ)
     (ordinary : direct_environment_ordinary_positivity Σ)
     (certificates : uniform_declaration_certificates Σ.(universes) Σ.(retroknowledge) Σ.(declarations))
@@ -394,12 +396,12 @@ Theorem check_template_kernel_environment_criterion_complete {cf : checker_flags
 Proof.
   apply (proj1 (hasdef_equiv _ _ _)).
   exact (direct_kernel_environment_criterion_complete template_recursive_guard (template_guard_resources assumptions)
-    (fun Σ ds wfΣ translated => template_guard_complete Σ ds translated wfΣ) Σ raw valid ordinary certificates erased hretro).
+    (template_guard_resources_complete assumptions) Σ raw valid ordinary certificates erased hretro).
 Qed.
 
 Theorem check_template_kernel_environment_complete {cf : checker_flags} {gc : GuardChecker}
     {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations}
+    {tgc : TemplateGuardChecker} {tgco : TemplateGuardCorrespondence} {tgob : TemplateGuardObligations}
     (assumptions : direct_kernel_assumptions) Σ raw
     (valid : @wf (uniform_comparison_positivity_criterion (convSpec0 typing)) cf gc Σ)
     (ordinary : direct_environment_ordinary_positivity Σ) (erased : trans_global_env Σ = Some raw)

@@ -7,8 +7,8 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
- PCUICUniformParameters PCUICGuardSpecification PCUICPrimitiveFree
- PCUICPositivityDefault PCUICComparisonPositivity PCUICWeakeningEnvTyp PCUICUniformDeclaration.
+  PCUICUniformParameters PCUICGuardSpecification PCUICPrimitiveFree
+  PCUICPositivityDefault PCUICComparisonPositivity PCUICWeakeningEnvTyp PCUICUniformDeclaration.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Export TemplateDirectInductiveCorrectness.
@@ -23,21 +23,27 @@ From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-(** The positivity environment of a raw environment: its global constraints
-    and retroknowledge. On [direct_raw_ext Σ decls] it is
-    [nested_positivity_environment_of Σ.1]. *)
-Definition direct_uniform_environment (env : Ast.Env.global_env) : nested_positivity_environment :=
-  {| nested_global_constraints := env.(Ast.Env.universes).2;
-     nested_retroknowledge := env.(Ast.Env.retroknowledge) |}.
+(** Read the global constraints and primitive registrations of the checked
+    Template prefix. On [direct_raw_ext Σ decls] this gives
+    [template_positivity_environment_of Σ.1]. *)
+Definition direct_uniform_environment (env : Ast.Env.global_env)
+    : template_positivity_environment :=
+  {|
+    positivity_global_constraints := env.(Ast.Env.universes).2;
+    positivity_retroknowledge := env.(Ast.Env.retroknowledge)
+  |}.
 
 (** The inductive worker: the direct block checks, then the uniform-parameter
     check of the checked block against the prefix. *)
 Definition direct_uniform_inductive sprop guard : direct_inductive_worker :=
   fun env kn raw =>
     direct_bind (direct_inductive sprop guard env kn raw) (fun out =>
-      p_bind (declaration_uniform_block env.1.(Ast.Env.declarations) (direct_uniform_environment env.1) kn out)
+      p_bind (declaration_uniform_block env.1.(Ast.Env.declarations)
+        (direct_uniform_environment env.1) kn out)
         (fun accepted => p_ret (if accepted then Some out else None))).
 
+(** Check an environment with the direct inductive checker and the declared
+    recursive parameter uniformity check. *)
 Definition direct_kernel_environment sprop guard :=
   direct_global_environment sprop (direct_completed_guard guard) (direct_uniform_inductive sprop guard).
 

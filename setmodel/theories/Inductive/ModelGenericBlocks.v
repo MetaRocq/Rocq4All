@@ -93,7 +93,8 @@ Lemma ind_closed_typed {cf : checker_flags} {gc : GuardChecker} {pc : Positivity
   on_inductive (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes)) kn mdecl ->
   forall i idecl, nth_error mdecl.(ind_bodies) i = Some idecl ->
   ind_closed (fun c => (kn == c) || declared_name (mk_global_env univs rest retro) c) mdecl idecl.
-Proof. exact (GMB.ind_closed_typed (g:=g) (fun Σ φ v => satisfies v (global_ext_constraints (Σ, φ))) (fun _ _ _ h => h) (fun _ _ _ _ _ _ h => h) (fun _ => shape_guard_sound) univs retro kn mdecl rest). Qed.
+Proof. intros wfr hfresh IH. exact (GMB.ind_closed_typed (g:=g) (fun Σ φ v => satisfies v (global_ext_constraints (Σ, φ))) (fun _ _ _ h => h) (fun _ _ _ _ _ _ h => h) (spines:=false) shape_semantic_guard_sound
+  univs retro kn mdecl rest wfr hfresh IH (spine_induction_disabled _ _ _)). Qed.
 
 Lemma block_ok_of {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} univs retro kn mdecl rest :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
@@ -104,7 +105,8 @@ Lemma block_ok_of {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCrite
   block_ok (mk_global_env univs rest retro) g kn mdecl.
 Proof.
   intros wfr hfresh IH hud hoi hsup hpl.
-  exact (GMB.block_ok_of (g:=g) (fun Σ φ v => satisfies v (global_ext_constraints (Σ, φ))) (fun _ _ _ h => h) (fun _ _ _ _ _ _ h => h) (fun _ => shape_guard_sound) univs retro kn mdecl rest wfr hfresh IH hud hoi hsup (GMB.shape_of_plain univs retro kn mdecl rest hpl)).
+  exact (GMB.block_ok_of (g:=g) (fun Σ φ v => satisfies v (global_ext_constraints (Σ, φ))) (fun _ _ _ h => h) (fun _ _ _ _ _ _ h => h) (spines:=false) shape_semantic_guard_sound
+    univs retro kn mdecl rest wfr hfresh IH (spine_induction_disabled _ _ _) hud hoi hsup (GMB.shape_of_plain univs retro kn mdecl rest hpl)).
 Qed.
 
 End Gen.

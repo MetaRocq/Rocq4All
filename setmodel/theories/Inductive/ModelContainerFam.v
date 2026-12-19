@@ -558,7 +558,7 @@ Definition GqF (w : valuation) (q1 q2 : list ZFSet) : SProp :=
 Fixpoint QTF (w : valuation) (Z : ZFSet -> ZFSet) (γ : nat -> ZFSet) (Ds : list (term * sort)) (l : list term) : ZFSet :=
   match Ds with
   | [] => Z (cX (pc (map (interp gb w γ) l)))
-  | (A, s) :: Ds => setPi (lvl w s) (interp gb w (fun _ => ∅) A) (fun d => QTF w Z (scons d γ) Ds l)
+  | (A, s) :: Ds => InformativeProducts.setPi (interp gb w (fun _ => ∅) A) (fun d => QTF w Z (scons d γ) Ds l)
   end.
 
 Fixpoint QAF (w : valuation) (Ds : list (term * sort)) : ZFSet :=
@@ -568,14 +568,14 @@ Fixpoint QBF (w : valuation) (Ds : list (term * sort)) : ZFSet -> ZFSet :=
   match Ds with
   | [] => fun _ => oneS
   | (A, s) :: Ds => fun f => AC.dpairs (interp gb w (fun _ => ∅) A)
-      (fun d => QBF w Ds (setAppArr (interp gb w (fun _ => ∅) A) (𝕍 (lvl w s)) f d))
+      (fun d => QBF w Ds (app f d))
   end.
 
 Fixpoint QgF (w : valuation) (γ : nat -> ZFSet) (Ds : list (term * sort)) (l : list term) : ZFSet -> ZFSet -> ZFSet :=
   match Ds with
   | [] => fun x _ => ⟨ cX (pc (map (interp gb w γ) l)) ; x ⟩
   | (A, s) :: Ds => fun f p =>
-      QgF w (scons (pfst p) γ) Ds l (setAppArr (interp gb w (fun _ => ∅) A) (𝕍 (lvl w s)) f (pfst p)) (psnd p)
+      QgF w (scons (pfst p) γ) Ds l (app f (pfst p)) (psnd p)
   end.
 
 Definition FTF (w : valuation) (Z : ZFSet -> ZFSet) (γ : nat -> ZFSet) (k : nat) (t : term) : ZFSet :=
@@ -586,7 +586,7 @@ Definition FTF (w : valuation) (Z : ZFSet -> ZFSet) (γ : nat -> ZFSet) (k : nat
     | Some (j', l) => { a ϵ bbnd mdecl (wa w) j' ∣ a ∈ Z (cY (AC.fcode j' (map (interp gb w γ) l))) }
     | None =>
       match pviewF k t with
-      | Some (A, s, j', l) => setPi (lvl w s) (interp gb w (fun _ => ∅) A)
+      | Some (A, s, j', l) => InformativeProducts.setPi (interp gb w (fun _ => ∅) A)
           (fun d => { a ϵ bbnd mdecl (wa w) j' ∣ a ∈ Z (cY (AC.fcode j' (map (interp gb w (scons d γ)) l))) })
       | None =>
       match qviewF k t with
@@ -630,7 +630,7 @@ Definition FgF (w : valuation) (γ : nat -> ZFSet) (k : nat) (t : term) : ZFSet 
       match pviewF k t with
       | Some (A, s, j', l) => fun f p =>
           ⟨ cY (AC.fcode j' (map (interp gb w (scons (pfst p) γ)) l)) ;
-            setAppArr (interp gb w (fun _ => ∅) A) (𝕍 (lvl w s)) f (pfst p) ⟩
+            app f (pfst p) ⟩
       | None =>
       match qviewF k t with
       | Some (Ds, l) => QgF w γ Ds l
@@ -690,7 +690,7 @@ Definition caccF (n : nat) (w : valuation) : SProp :=
 Lemma QTF_acc n w Ds l : forall γ, AC.AccR n (fun Z => QTF w Z γ Ds l) (QAF w Ds) (QBF w Ds) (QgF w γ Ds l).
 Proof.
   induction Ds as [|[A s] Ds IH]; intros γ; [exact (AC.acc_hole n _)|].
-  exact (AC.acc_pi n (lvl w s) (interp gb w (fun _ => ∅) A) (fun d Z => QTF w Z (scons d γ) Ds l) (QAF w Ds)
+  exact (AC.acc_pi n (interp gb w (fun _ => ∅) A) (fun d Z => QTF w Z (scons d γ) Ds l) (QAF w Ds)
     (fun _ => QBF w Ds) (fun d => QgF w (scons d γ) Ds l) (fun d _ => IH (scons d γ))).
 Qed.
 
@@ -699,7 +699,7 @@ Proof.
   unfold FTF, FBF, FgF, FAF. destruct (fview k t) as [l|]; [exact (AC.acc_hole n _)|].
   destruct (rviewF k t) as [[j' l]|]; [exact (acc_sub_hole n _ _)|].
   destruct (pviewF k t) as [[[[A s] j'] l]|].
-  { exact (AC.acc_pi n (lvl w s) _ _ oneS _ _ (fun d _ => acc_sub_hole n _ _)). }
+  { exact (AC.acc_pi n _ _ oneS _ _ (fun d _ => acc_sub_hole n _ _)). }
   destruct (qviewF k t) as [[Ds l]|]; [exact (QTF_acc n w Ds l γ)|].
   destruct (cfb k t) eqn:hb; [exact (hc γ k t hb)|].
   exact (acc_widen n _ _ _ _ _ (empty_subS _) (AC.acc_const n _)).
@@ -847,21 +847,11 @@ Proof.
     refine (conj eq_refl (conj h1 (conj h2 (conj h3 (conj h4 (conj eq_refl _)))))). right. exact h6.
 Qed.
 
-Lemma setPi_mono_dom n D D' B B' : D ≡ D' -> (forall a, a ∈ D -> B a ⊂ B' a) -> setPi n D B ⊂ setPi n D' B'.
+Lemma setPi_mono_dom D D' B B' : D ≡ D' ->
+  (forall a, a ∈ D -> B a ⊂ B' a) -> InformativeProducts.setPi D B ⊂ InformativeProducts.setPi D' B'.
 Proof.
-  intros e hB f hf. refine (transpS (fun X => f ∈ setPi n X B') e _). unfold setPi in *.
-  apply ZFincomp in hf. destruct hf as [h1 h2]. apply ZFincomp. split; [exact h1|].
-  intros a ha. exact (hB a ha _ (h2 a ha)).
-Qed.
-
-Lemma setPi_lower n q D B : (∀ a ∈ D, B a ⊂ 𝕍 q) -> setPi n D B ⊂ setPi q D B.
-Proof.
-  intros hB f hf.
-  assert (hf1 : f ∈ setPi (Nat.max n q) D B).
-  { unfold setPi in *. apply ZFincomp in hf. destruct hf as [hf hb]. apply ZFincomp. split.
-    - exact (setArr_cod_mono (univ_le_incl (Nat.le_max_l n q)) hf).
-    - intros a ha. exact (transpS (fun X => X ∈ B a) (setAppArr_cod_mono (univ_le_incl (Nat.le_max_l n q)) hf ha) (hb a ha)). }
-  exact (transpS (fun X => f ∈ X) (sym (setPi_level q (Nat.max n q) D B (Nat.le_max_r n q) hB)) hf1).
+  intros e hB f hf. refine (transpS (fun X => f ∈ InformativeProducts.setPi X B') e _).
+  exact (InformativeProducts.setPi_incl D B B' hB f hf).
 Qed.
 
 Lemma rviewF_free k t j' lc : rviewF k t = Some (j', lc) -> forallb (ft k) lc.
@@ -1034,7 +1024,7 @@ Lemma QTF_eq k t Ds l γ γ' : qviewF k t = Some (Ds, l) -> #|l| = m ->
 Proof.
   induction Ds as [|[A0 s0] Ds IH] in k, t, γ, γ' |- *; intros hv hk hd hP;
     destruct (qviewF_inv k t _ l hv) as [na [s1 [s2 [A [B [Ds' [-> [hs2 [hcl [hft [_ [e hB]]]]]]]]]]]]; [discriminate e|].
-  injection e as -> -> ->. cbn [QTF interp]. rewrite hs2. apply setPi_ext.
+  injection e as -> -> ->. cbn [QTF interp]. rewrite hs2. apply InformativeProducts.setPi_ext.
   - exact (trans (interp_closed gb w 0 A (fun _ => ∅) γ (fun _ => true) hcl (fun n h => match Nat.nlt_0_r n h with end))
       (IR_gV gb kn mdecl R w k A γ γ' hft hd)).
   - intros d _. assert (hd' : forall i, (i =? S k) = false -> scons d γ i ≡ scons d γ' i).
@@ -1064,7 +1054,7 @@ Proof.
         assert (eD : interp gb w (fun _ => ∅) A ≡ interp (gV gb kn mdecl R) w γ' A).
         { exact (trans (interp_closed gb w 0 A (fun _ => ∅) γ (fun _ => true) hcl (fun n h => match Nat.nlt_0_r n h with end))
             (IR_gV gb kn mdecl R w k A γ γ' hft hd)). }
-        refine (setPi_mono_dom _ _ _ _ _ eD (fun d _ y hy => _) x hx).
+        refine (setPi_mono_dom _ _ _ _ eD (fun d _ y hy => _) x hx).
         refine (FTF_in_r hin (S k) B (scons d γ) (scons d γ') y j' lc hrB _ hP _ hy).
         - intros [|i] hi; [exact (eqS_refl _)|exact (hd i hi)].
         - rewrite (qv_scons gb w γ d k p1). exact hq. }
@@ -1118,7 +1108,7 @@ Proof.
         assert (eD : interp gb w (fun _ => ∅) A ≡ interp (gV gb kn mdecl R) w γ' A).
         { exact (trans (interp_closed gb w 0 A (fun _ => ∅) γ (fun _ => true) hcl (fun n h => match Nat.nlt_0_r n h with end))
             (IR_gV gb kn mdecl R w k A γ γ' hft hd)). }
-        refine (setPi_mono_dom _ _ _ _ _ (sym eD) (fun d _ y hy => _) x hx).
+        refine (setPi_mono_dom _ _ _ _ (sym eD) (fun d _ y hy => _) x hx).
         refine (FTF_out_r hout (S k) B (scons d γ) (scons d γ') y j' lc hrB _ hP _ hy).
         - intros [|i] hi; [exact (eqS_refl _)|exact (hd i hi)].
         - rewrite (qv_scons gb w γ d k p1). exact hq. }
@@ -1344,15 +1334,14 @@ Qed.
 
 Section ValuationF.
 Context (w w' : valuation) (hIR : IR kn mdecl gb w gb w') (hbb : forall j, bbnd mdecl (wa w) j = bbnd mdecl (wa w') j)
-  (hCIR : forall Z γ k t, cfb k t = true -> CF w Z γ k t ≡ CF w' Z γ k t)
-  (hsl : forall s, subst_instance_sort ai s = s -> lvl w s = lvl w' s).
+  (hCIR : forall Z γ k t, cfb k t = true -> CF w Z γ k t ≡ CF w' Z γ k t).
 
 Lemma QTF_IR Z k t Ds l γ : qviewF k t = Some (Ds, l) -> QTF w Z γ Ds l ≡ QTF w' Z γ Ds l.
 Proof.
   induction Ds as [|[A0 s0] Ds IH] in k, t, γ |- *; intros hv;
     destruct (qviewF_inv k t _ l hv) as [na [s1 [s2 [A [B [Ds' [-> [_ [_ [hft [hs [e hB]]]]]]]]]]]]; [discriminate e|].
-  injection e as -> -> ->. cbn [QTF]. rewrite (hsl _ hs).
-  apply setPi_ext; [exact (hIR k A (fun _ => ∅) (fun _ => ∅) hft (fun _ _ => eqS_refl _))|]. intros d _.
+  injection e as -> -> ->. cbn [QTF].
+  apply InformativeProducts.setPi_ext; [exact (hIR k A (fun _ => ∅) (fun _ => ∅) hft (fun _ _ => eqS_refl _))|]. intros d _.
   destruct hB as [[hf ->]|hq]; [|exact (IH (S k) B (scons d γ) hq)].
   exact (fequal (fun l' => Z (cX (pc l'))) (map_IR _ _ _ _ _ _ (S k) l (scons d γ) (scons d γ) hIR (fview_free _ _ _ hf) (fun _ _ => eqS_refl _))).
 Qed.
@@ -1367,13 +1356,13 @@ Proof.
       * exact (transpS (fun l' => a ∈ Z (cY (AC.fcode j' l'))) (sym (map_IR _ _ _ _ _ _ k l γ γ hIR (rviewF_free _ _ _ _ hr) (fun _ _ => eqS_refl _))) ha).
     + destruct (pviewF k t) as [[[[A s] j'] l]|] eqn:hpv.
       { destruct (pviewF_inv k t A s j' l hpv) as [na [s1 [s2 [B [_ [_ [_ [hft [_ [hs hrB]]]]]]]]]].
-        rewrite (hsl s hs) hbb. have eD := hIR k A (fun _ => ∅) (fun _ => ∅) hft (fun _ _ => eqS_refl _).
+        rewrite hbb. have eD := hIR k A (fun _ => ∅) (fun _ => ∅) hft (fun _ _ => eqS_refl _).
         have eL := fun d => map_IR _ _ _ _ _ _ (S k) l (scons d γ) (scons d γ) hIR (rviewF_free _ _ _ _ hrB) (fun _ _ => eqS_refl _).
         apply ZFext.
-        - refine (setPi_mono_dom _ _ _ _ _ eD (fun d _ a ha => _)).
+        - refine (setPi_mono_dom _ _ _ _ eD (fun d _ a ha => _)).
           apply ZFincomp in ha. destruct ha as [h1 h2]. apply ZFincomp. split; [exact h1|].
           exact (transpS (fun l' => a ∈ Z (cY (AC.fcode j' l'))) (eL d) h2).
-        - refine (setPi_mono_dom _ _ _ _ _ (sym eD) (fun d _ a ha => _)).
+        - refine (setPi_mono_dom _ _ _ _ (sym eD) (fun d _ a ha => _)).
           apply ZFincomp in ha. destruct ha as [h1 h2]. apply ZFincomp. split; [exact h1|].
           exact (transpS (fun l' => a ∈ Z (cY (AC.fcode j' l'))) (sym (eL d)) h2). }
       destruct (qviewF k t) as [[Ds l]|] eqn:hqv; [exact (QTF_IR Z k t Ds l γ hqv)|].
@@ -1404,17 +1393,16 @@ End ValuationF.
 
 Lemma ΦF_IR w w' : IR kn mdecl gb w gb w' -> (forall j, bbnd mdecl (wa w) j = bbnd mdecl (wa w') j) ->
   (forall Z γ k t, cfb k t = true -> CF w Z γ k t ≡ CF w' Z γ k t) ->
-  (forall s, subst_instance_sort ai s = s -> lvl w s = lvl w' s) ->
   forall Z c, ΦF w Z c ≡ ΦF w' Z c.
 Proof.
-  intros h hb hC hs Z c. have h' := IR_sym _ _ _ _ _ _ h.
+  intros h hb hC Z c. have h' := IR_sym _ _ _ _ _ _ h.
   have hb' : forall j, bbnd mdecl (wa w') j = bbnd mdecl (wa w) j by (intros j; exact (eq_sym (hb j))).
   unfold ΦF. apply union_list_mapi_ext_nth. intros j idecl hj. cbn.
   apply comp_ext; [|intros x hx; exact hx|intros x hx; exact hx].
   unfold CBF, AC.tagsum. apply union_list_mapi_ext_nth. intros k cdecl hk. cbn.
   destruct (ctor_okPF j idecl k cdecl hj hk) as [_ [_ [hct [hci _]]]].
   apply (fequal (fun A => repl A _)). unfold CFF.
-  apply comp_ext; [exact (TSF_IR w w' h hb hC hs _ _ _ _ _ _ hct hci)| |]; intros x [e1 e2]; split; try exact e1.
+  apply comp_ext; [exact (TSF_IR w w' h hb hC _ _ _ _ _ _ hct hci)| |]; intros x [e1 e2]; split; try exact e1.
   - exact (GqF_IR w w' h _ _ e2).
   - exact (GqF_IR w' w h' _ _ e2).
 Qed.
@@ -1426,15 +1414,13 @@ Context (hCv : forall w w', vagree w w' -> forall Z γ k t, cfb k t = true -> CF
 
 Lemma ΘF_vagree w w' : vagree w w' -> forall X Y c, ΘF w X Y c ≡ ΘF w' X Y c.
 Proof.
-  intros hv X Y c. apply ΦF_IR; [exact (IR_vagree gb kn mdecl hg w w' hv)| |exact (hCv w w' hv)|].
-  2: intros s _; unfold lvl; now rw (to_csort_agree w w' s hv).
+  intros hv X Y c. apply ΦF_IR; [exact (IR_vagree gb kn mdecl hg w w' hv)| |exact (hCv w w' hv)].
   intros j. apply bbnd_vagree. exact (vagree_subst _ _ _ hv).
 Qed.
 
 Lemma ΘF_wa w : forall X Y c, ΘF (wa w) X Y c ≡ ΘF w X Y c.
 Proof.
-  intros X Y c. apply ΦF_IR; [exact (IR_wa gb kn mdecl hg w)| |exact (hCwa w)|].
-  2: intros s hs; unfold lvl, wa; rw -(subst_instance_sort_val' ai s w) hs; reflexivity.
+  intros X Y c. apply ΦF_IR; [exact (IR_wa gb kn mdecl hg w)| |exact (hCwa w)].
   intros j. apply bbnd_vagree. exact (wa_wa mdecl w).
 Qed.
 
@@ -1481,8 +1467,7 @@ Proof.
   injection e as -> -> ->. cbn [QTF].
   assert (hB' : forall a, QTF w Z (scons a γ) Ds' l ∈ 𝕍 (nw w)).
   { intros a. destruct hB as [[_ ->]|hq]; [apply hZ|exact (IH (S k) B (scons a γ) hq (fun A' h => hD A' (or_intror h)))]. }
-  refine (sub_in_univ _ _ _ (setPi_lower _ (nw w) _ _ _) (setPi_typing (nw w) (hD A (or_introl eq_refl)) _)).
-  all: intros a _; first [ (intros y hy; exact (ZFuniv_trans _ _ _ hy (hB' a))) | exact (hB' a) ].
+  exact (InformativeProducts.setPi_typing (nw w) _ _ (hD A (or_introl eq_refl)) (fun a _ => hB' a)).
 Qed.
 
 Lemma TSF_small w Z γ k T cidx iv : H w -> AC.TSp (nw w) Z -> (forall i, γ i ∈ 𝕍 (nw w)) ->
@@ -1503,9 +1488,8 @@ Proof.
       - refine (sub_in_univ _ _ _ _ (hZ _)). intros a ha. apply ZFincomp in ha. now destruct ha.
       - destruct (pviewF k (decl_type d)) as [[[[A s] j'] l]|] eqn:hpv.
         { have hD := hpf 0 d A eq_refl ltac:(rewrite Nat.add_0_r; unfold pdomF; rewrite hpv; left; reflexivity).
-          refine (sub_in_univ _ _ _ (setPi_lower _ (nw w) _ _ _) (setPi_typing (nw w) hD _)).
-          all: intros a _; first [ (intros y hy; apply ZFincomp in hy; destruct hy as [_ hy]; exact (ZFuniv_trans _ _ _ hy (hZ _)))
-                                 | (refine (sub_in_univ _ _ _ _ (hZ _)); intros y hy; apply ZFincomp in hy; now destruct hy) ]. }
+          refine (InformativeProducts.setPi_typing (nw w) _ _ hD _). intros a _.
+          refine (sub_in_univ _ _ _ _ (hZ _)). intros y hy. apply ZFincomp in hy. now destruct hy. }
         destruct (qviewF k (decl_type d)) as [[Ds l]|] eqn:hqv.
         { refine (QTF_small w Z hZ k (decl_type d) Ds l γ hqv (fun A hA => hpf 0 d A eq_refl _)).
           rewrite Nat.add_0_r; unfold pdomF; rewrite hpv hqv; exact hA. }

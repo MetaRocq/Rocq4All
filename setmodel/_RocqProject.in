@@ -30,6 +30,7 @@ theories/Inductive/GuardShape.v
 theories/Inductive/Instance/GuardInst.v
 theories/Inductive/PositivityShape.v
 theories/Inductive/Instance/PositivityInst.v
+theories/Inductive/Instance/SyntacticPositivityInst.v
 theories/Legacy/NestedMutualSyntax.v
 theories/Legacy/Pipeline/NestedPositivitySelection.v
 theories/Legacy/NestedUniformInstantiation.v
@@ -72,6 +73,7 @@ theories/Core/ModelNoInductives.v
 theories/Core/ModelWfRec.v
 theories/Core/ModelAccess.v
 theories/Inductive/ModelEqAt.v
+theories/SetModelPositivitySpecification.v
 theories/Inductive/ModelRecursive.v
 theories/Inductive/ModelLfpOn.v
 theories/Legacy/Pipeline/ModelNestedInvariantFixedPoint.v
@@ -95,6 +97,7 @@ theories/Inductive/ModelNestedCalls.v
 theories/Inductive/ModelAbsTyped.v
 theories/Inductive/ModelFixSol.v
 theories/Inductive/ModelFixType.v
+theories/SetModelGuardSpecification.v
 theories/Inductive/ModelGlobal.v
 theories/Inductive/ModelNestedGlobal.v
 theories/Inductive/ModelNestedAlignment.v
@@ -158,6 +161,10 @@ theories/Inductive/ModelRealizedEnv.v
 theories/Inductive/ModelGenericBlocks.v
 theories/Inductive/ModelGenvRename.v
 theories/Consistency.v
+theories/Inductive/Instance/PCUICFixElimGuardSemantics.v
+theories/Inductive/Instance/PCUICFixElimGuardSemanticsCorrect.v
+theories/SetModelInstanceSpecification.v
+theories/SetModelInstantiation.v
 theories/ConsistencyDirect.v
 theories/Inductive/Instance/ContFreshTyped.v
 theories/Legacy/GateImplication.v

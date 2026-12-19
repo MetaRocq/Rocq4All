@@ -19,6 +19,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateLNKernelConv
   TemplateConversionEnvironmentModel TemplateConversionFoundations
   TemplateDirectKernelEnvironment TemplateDirectKernelCompleteness
   TemplateDeclarationUniformity TemplateDeclarationUniformityKernel.
+From MetaRocq.SafeChecker Require Import TemplateRecursiveInstances.
 From Partial Require Import Util Partial.
 Import ListNotations.
 
@@ -410,6 +411,7 @@ Proof.
       * exact (arities_block_sorts_uniform raw params bodies sortsEq uniform_sorts).
       * apply ind_rec_args_independent_arities_decl.
       * left. apply arities_decl_idempotent.
+      * apply arities_decl_recursive_instances.
 Qed.
 End AritySoundness.
 From Stdlib Require Import ssreflect ssrbool.
@@ -735,12 +737,8 @@ Definition check_ln_staged_inductive (sprop : bool) (guard : direct_staged_guard
         kn signature prepared 0 signature.(signature_bodies) raw.(Ast.Env.ind_bodies))
         (fun bodies =>
           (* The variance condition of [on_inductive] ([onVariance]). *)
-          if template_variance_okb (direct_finished_block signature bodies)
-          then
-            (* The independence of recursive arguments ([onRecArgsIndependent]). *)
-            if template_rec_args_independentb kn (direct_finished_block signature bodies)
-            then p_ret (Some (direct_finished_block signature bodies)) else p_ret None
-          else p_ret None)).
+          if template_inductive_formation_okb kn (direct_finished_block signature bodies)
+          then p_ret (Some (direct_finished_block signature bodies)) else p_ret None)).
 
 Theorem check_ln_staged_inductive_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
     (resources : direct_inductive_resources guard) (Σ : global_env_ext) decls
@@ -787,21 +785,21 @@ Proof.
   { eapply direct_hasdef_unique; [exact checked|].
     rewrite own in built. exact built. }
   subst result.
-  destruct (template_variance_okb (direct_finished_block (trans_mutual_signature md) bodies))
-    eqn:variance.
-  2: { apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. discriminate. }
-  destruct (template_rec_args_independentb kn (direct_finished_block (trans_mutual_signature md) bodies))
-    eqn:recargs.
+  destruct (template_inductive_formation_okb kn (direct_finished_block (trans_mutual_signature md) bodies))
+    eqn:formation.
   2: { apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. discriminate. }
   apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned. injection returned as <-.
   destruct valid as [[completed [[[[same formed] erased] readback] positive]]].
   pose proof (finished := direct_finished_block_erasure kn md completed bodies same erased).
+  apply andb_true_iff in formation as [formation instances].
+  apply andb_true_iff in formation as [variance independence].
   apply sq. exists (direct_source_finished_block md completed). split; [split; [split|]|].
   - refine (direct_finished_block_correct Σ kn md completed same
       (direct_arities_formation Σ kn md sameUniverses wfAr) formed _ _
-      (direct_finished_block_positivity Σ kn md completed same positive)).
+      (direct_finished_block_positivity Σ kn md completed same positive) _).
     + now rw -(template_variance_okb_trans _ _ _ finished).
     + now rw -(template_rec_args_independentb_trans _ _ _ finished).
+    + exact (direct_finished_block_recursive_instances kn md completed bodies same erased instances).
   - exact finished.
   - exact sameUniverses.
   - exact (direct_finished_block_surface Σ kn md completed wfAr hNormAr hInjAr surfaceMd same formed).
@@ -855,10 +853,8 @@ Proof.
   cbv beta. rw -signature.
   have finished : direct_finished_block (completed_mutual_signature raw) raw.(Ast.Env.ind_bodies) = raw
     by destruct raw.
-  rw finished (template_variance_okb_trans _ _ _ erased).
-  rw (onVariance valid : pcuic_inductive_variance_ok kn md = true).
-  rw (template_rec_args_independentb_trans _ _ _ erased).
-  rw (onRecArgsIndependent valid : ind_rec_args_independent kn md = true). apply hasdef_ret.
+  rw finished (template_inductive_formation_complete kn md raw valid erased).
+  apply hasdef_ret.
 Qed.
 
 Definition check_ln_uniform_inductive sprop guard : direct_inductive_worker :=

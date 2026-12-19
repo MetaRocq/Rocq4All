@@ -1707,16 +1707,6 @@ Proof using All.
         -- exact (typing_subst_congr hbr _ _ _ _ _ ih').
 Qed.
 
-(** [inst_context] of the substitution a list induces is [subst_context]; both
-    are the same [fold_context_k] and [subst_inst] identifies the bodies. *)
-Lemma inst_context_subst_context (ss : list term) (Ξ : context) :
-  inst_context (ss ⋅n ids) Ξ = subst_context ss 0 Ξ.
-Proof using Type.
-  rw /inst_context /subst_context.
-  apply fold_context_k_ext. intros k t. rw subst_inst.
-  now rw Nat.add_0_r.
-Qed.
-
 (** A context relation instantiates.  This is [conv_subst_app2] read as a
     statement about the two extensions rather than about the record. *)
 Lemma conv_ctx_rel_inst {Γ Γ' Δ Δ' σ σ'} (Θ0 Θ1 : context) :

@@ -16,39 +16,46 @@ From MetaRocq.Template Require Ast.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEnvUniverses.
 From MetaRocq.SafeChecker Require Import TemplateSyntaxSharingScope TemplateDirectEnvCheck
   TemplateDirectCheckEliminations TemplateNestedKernel TemplateNestedInductive
-  TemplateGuardSpecification TemplateNestedUniformPositivity TemplateNestedPositivityLinks TemplateDirectCheck TemplateDirectInductive
+  TemplateGuardSpecification TemplateNestedUniformPositivity TemplateInductiveCheck
+  TemplateDirectCheck TemplateDirectInductive
   TemplateIncrementalKernel TemplateSealedKernel TemplateConversionLazyDeltaCorrectness.
 Import ListNotations.
 Import TemplateLazyDeltaCorrectness.
 Set Default Goal Selector "!".
 
 Section SealedPrefix.
+
 Context {tgc : TemplateGuardChecker} (sprop : bool).
+
+(** Construct the sealed declaration checker using the production positivity test. *)
 Definition sealed_declarations retro :=
   direct_sealed_declarations sprop (direct_completed_guard template_recursive_guard)
-    (nested_inductive sprop template_recursive_guard template_uniform_positivity_check)
+    (check_inductive sprop template_recursive_guard template_uniform_positivity_check)
     ContextSet.empty retro (sealing_enabled retro).
 
+(** Check the pending declarations while extending the sealed prefix with each accepted
+    declaration. *)
 Fixpoint sealed_extend_declarations retro checked (delta : Ast.Env.global_declarations) :=
- match delta with
- | [] => p_ret (Some checked)
- | (kn,raw)::rest =>
-   direct_bind (sealed_extend_declarations retro checked rest) (fun prefix =>
-     incremental_declaration_progress kn prefix (direct_bind (template_syntax_scope (direct_global_declaration sprop
-       (direct_completed_guard template_recursive_guard)
-       (nested_inductive sprop template_recursive_guard template_uniform_positivity_check)
-       ContextSet.empty retro prefix kn raw))
-       (fun body => p_ret (Some ((kn,template_seal_decl (sealing_enabled retro) body)::prefix)))))
- end.
+  match delta with
+  | [] => p_ret (Some checked)
+  | (kn, raw) :: rest =>
+      direct_bind (sealed_extend_declarations retro checked rest) (fun prefix =>
+        incremental_declaration_progress kn prefix
+          (direct_bind (template_syntax_scope (direct_global_declaration sprop
+            (direct_completed_guard template_recursive_guard)
+            (check_inductive sprop template_recursive_guard template_uniform_positivity_check)
+            ContextSet.empty retro prefix kn raw))
+            (fun body => p_ret (Some ((kn, template_seal_decl (sealing_enabled retro) body) :: prefix)))))
+  end.
 
 Lemma sealed_extend_reference retro raws checked delta answer :
- sealed_declarations retro raws ↦ Some checked ->
- sealed_extend_declarations retro checked delta ↦ answer ->
- sealed_declarations retro (delta ++ raws) ↦ answer.
+  sealed_declarations retro raws ↦ Some checked ->
+  sealed_extend_declarations retro checked delta ↦ answer ->
+  sealed_declarations retro (delta ++ raws) ↦ answer.
 Proof.
- induction delta as [|[kn raw] delta IH] in answer |- *; intros previous extended.
- - cbn in extended. apply hasdef_ret_inv in extended. now subst answer.
- - cbn [sealed_extend_declarations] in extended.
+  induction delta as [|[kn raw] delta IH] in answer |- *; intros previous extended.
+  - cbn in extended. apply hasdef_ret_inv in extended. now subst answer.
+  - cbn [sealed_extend_declarations] in extended.
    unfold direct_bind in extended.
    apply hasdef_bind_inv in extended as [[prefix|] [first rest]].
    + cbn [app sealed_declarations direct_sealed_declarations].
@@ -62,35 +69,35 @@ Qed.
     complete; afterwards they exist only in the proof [sealed_execution].
     A retroknowledge change after that point is refused (fail closed). *)
 Record sealed_kernel_prefix := {
- sealed_retro : Retroknowledge.t;
- sealed_raw : option Ast.Env.global_declarations;
- sealed_checked : Ast.Env.global_declarations;
- sealed_execution : exists raws, sealed_declarations sealed_retro raws ↦ Some sealed_checked /\
+  sealed_retro : Retroknowledge.t;
+  sealed_raw : option Ast.Env.global_declarations;
+  sealed_checked : Ast.Env.global_declarations;
+  sealed_execution : exists raws, sealed_declarations sealed_retro raws ↦ Some sealed_checked /\
    (forall kept, sealed_raw = Some kept -> raws = kept)
 }.
 
 Definition sealed_keep retro (raws : Ast.Env.global_declarations) :=
- if sealing_enabled retro then None else Some raws.
+  if sealing_enabled retro then None else Some raws.
 
 Lemma sealed_keep_spec retro raws kept : sealed_keep retro raws = Some kept -> raws = kept.
 Proof. unfold sealed_keep. destruct (sealing_enabled retro); [discriminate|now intros [= ->]]. Qed.
 
 Lemma sealed_empty_execution :
- exists raws, sealed_declarations Retroknowledge.empty raws ↦ Some [] /\
+  exists raws, sealed_declarations Retroknowledge.empty raws ↦ Some [] /\
    (forall kept, Some [] = Some kept -> raws = kept).
 Proof. exists []. split; [apply hasdef_ret|now intros kept [= ->]]. Qed.
 
 Definition sealed_empty : sealed_kernel_prefix :=
- {| sealed_retro := Retroknowledge.empty;
+  {| sealed_retro := Retroknowledge.empty;
     sealed_raw := Some []; sealed_checked := [];
     sealed_execution := sealed_empty_execution |}.
 
 Definition sealed_extend (retro : Retroknowledge.t)
- (delta : Ast.Env.global_declarations) (prefix : sealed_kernel_prefix) :
- partial (option sealed_kernel_prefix).
+  (delta : Ast.Env.global_declarations) (prefix : sealed_kernel_prefix) :
+  partial (option sealed_kernel_prefix).
 Proof.
- destruct (incremental_retro_eq retro prefix.(sealed_retro)) as [same|different].
- - subst retro.
+  destruct (incremental_retro_eq retro prefix.(sealed_retro)) as [same|different].
+  - subst retro.
    refine (p_bind (incremental_observe
      (sealed_extend_declarations prefix.(sealed_retro) prefix.(sealed_checked) delta))
      (fun observed => _)).
@@ -104,7 +111,7 @@ Proof.
      intros kept' hk. destruct prefix.(sealed_raw) as [k|]; [|discriminate].
      rewrite (kept k eq_refl). exact (sealed_keep_spec _ _ _ hk).
    + exact (p_ret None).
- - destruct prefix.(sealed_raw) as [kept|] eqn:hraw.
+  - destruct prefix.(sealed_raw) as [kept|] eqn:hraw.
    2: exact (p_ret None).
    refine (p_bind (incremental_observe
      (sealed_extend_declarations retro [] (delta ++ kept)))
@@ -124,24 +131,24 @@ Proof.
 Defined.
 
 Definition sealed_checked_environment (prefix : sealed_kernel_prefix) : Ast.Env.global_env :=
- {| Ast.Env.universes := ContextSet.empty;
+  {| Ast.Env.universes := ContextSet.empty;
     Ast.Env.declarations := prefix.(sealed_checked);
     Ast.Env.retroknowledge := prefix.(sealed_retro) |}.
 
 Theorem sealed_kernel_reference prefix :
- exists raw, Ast.Env.retroknowledge raw = prefix.(sealed_retro) /\
- Ast.Env.universes raw = ContextSet.empty /\
- run_template_sealed_kernel_environment sprop raw ↦ Some (sealed_checked_environment prefix).
+  exists raw, Ast.Env.retroknowledge raw = prefix.(sealed_retro) /\
+  Ast.Env.universes raw = ContextSet.empty /\
+  run_template_sealed_kernel_environment sprop raw ↦ Some (sealed_checked_environment prefix).
 Proof.
- destruct prefix.(sealed_execution) as [raws [execution _]].
- exists {| Ast.Env.universes := ContextSet.empty; Ast.Env.declarations := raws;
+  destruct prefix.(sealed_execution) as [raws [execution _]].
+  exists {| Ast.Env.universes := ContextSet.empty; Ast.Env.declarations := raws;
    Ast.Env.retroknowledge := prefix.(sealed_retro) |}.
- split; [reflexivity|split; [reflexivity|]].
- unfold run_template_sealed_kernel_environment,nested_sealed_environment,direct_sealed_environment.
- cbn [Ast.Env.universes Ast.Env.retroknowledge Ast.Env.declarations].
- destruct (on_global_univs_dec ContextSet.empty) as [valid|invalid].
- - unfold direct_bind. eapply hasdef_bind; [exact execution|apply hasdef_ret].
- - exfalso. apply invalid. repeat split.
+  split; [reflexivity|split; [reflexivity|]].
+  unfold run_template_sealed_kernel_environment,nested_sealed_environment,direct_sealed_environment.
+  cbn [Ast.Env.universes Ast.Env.retroknowledge Ast.Env.declarations].
+  destruct (on_global_univs_dec ContextSet.empty) as [valid|invalid].
+  - unfold direct_bind. eapply hasdef_bind; [exact execution|apply hasdef_ret].
+  - exfalso. apply invalid. repeat split.
    + intros x member. exfalso. now apply UnivConstraintSet.empty_spec in member.
    + intros x member. unfold global_levels in member. cbn in member.
      apply LevelSet.singleton_spec in member. subst x. reflexivity.

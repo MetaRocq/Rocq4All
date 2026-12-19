@@ -64,7 +64,10 @@ Definition mvp_born_final_extrab (sb : bool) (D : global_declarations) (kn targe
 
 (** The body premise from the acceptance and the bundle. *)
 Theorem mvp_born_final_bodies_u {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect} {hpxs : mvp_px_sound hxf} (sb : bool) (Σ0 : global_env) kn target md md0
+  {gcc : GuardCheckerCorrect}
+  {guard_transport_all : forall F source target,
+    PCUICInductiveRenaming.rename_inductives_agree F source target ->
+    NestedInductiveRenamingTyping.guard_rename_stable F source target} {hpxs : mvp_px_sound hxf} (sb : bool) (Σ0 : global_env) kn target md md0
   {hup : mvp_up_sound (global_constraints Σ0)} :
   let Lf := fun T => mvp_tab_levels_e Σ0.(declarations) md0 md T in
   wf (positivity_criterion := pcuic_positivity_criterion) Σ0 -> accepts_production_positivity pc ->
@@ -85,7 +88,7 @@ Proof.
   move: hx; rw /mvp_born_final_extrab /mvp_born_final_extrab_at.
   move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP
     [hsrc hblk] hidx] hord] hsorts] hccl] hcaps] hdeps] hokk] hcps0b] hkeys] htyall].
-  exact (mvp_born_final_bodies_of (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) wfp acc hud fkn ftg ne onI
+  exact (mvp_born_final_bodies_of (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) wfp acc hud fkn ftg ne onI
     hsrc hblk hpa hidx hue hok (hpxs := hpxs) (wd := true) hord hsorts hccl hcaps hdeps hokk hcps0b hkeys htyall).
 Qed.
 
@@ -115,7 +118,7 @@ Proof.
   intros Σ0 tg b mt Lf wfr acc hud fkn onI hud0 onI0 hpa ho hok hx.
   have ftg : fresh_global tg rest := mvp_target_name_fresh rest kn.
   have ne : kn <> tg by (intros e; exact (mvp_target_name_neq rest kn (eq_sym e))).
-  have hbodies := mvp_born_final_bodies_u (gcc := structural_guard_checker_correct) (pst := pst) (hpxs := hpxs)
+  have hbodies := mvp_born_final_bodies_u (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct) (pst := pst) (hpxs := hpxs)
     sb Σ0 kn tg md md0 (hup := hup) wfr acc hud fkn ftg ne onI hud0 onI0 hpa hok hx.
   exact (nested_target_step_born_final orc sb Lf univs retro rest kn md wfr acc hud fkn onI hpa ho hok hbodies).
 Qed.
@@ -177,7 +180,10 @@ Qed.
 
 (** The body premise from the acceptance and the bundle. *)
 Theorem mvp_born_final_bodies_u2 {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-  {gcc : GuardCheckerCorrect} {hpxs : mvp_px_sound hxf} (sb : bool) (Σ0 : global_env) kn target md md0
+  {gcc : GuardCheckerCorrect}
+  {guard_transport_all : forall F source target,
+    PCUICInductiveRenaming.rename_inductives_agree F source target ->
+    NestedInductiveRenamingTyping.guard_rename_stable F source target} {hpxs : mvp_px_sound hxf} (sb : bool) (Σ0 : global_env) kn target md md0
   {hup : mvp_up_sound (global_constraints Σ0)} :
   let Lf := fun T => mvp_tab_levels_e Σ0.(declarations) md0 md T in
   wf (positivity_criterion := pcuic_positivity_criterion) Σ0 -> accepts_production_positivity pc ->
@@ -199,7 +205,7 @@ Proof.
   move: hx; rw /mvp_born_final_extrab2 /mvp_born_final_extrab2_at.
   move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP
     [hsrc hblk] hidx] hord] hsorts] hccl] hcaps] hdeps] hokk] hcps0b] hkeys] htyall].
-  exact (mvp_born_final_bodies_of_u2 (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) wfp acc hud fkn ftg ne onI
+  exact (mvp_born_final_bodies_of_u2 (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (hup := hup) wfp acc hud fkn ftg ne onI
     hsrc hblk hpa hidx hue hok (hpxs := hpxs) (wd := true) hord hsorts hccl hcaps hdeps hokk hcps0b hic hkeys htyall).
 Qed.
 
@@ -230,7 +236,7 @@ Proof.
   intros Σ0 tg b mt Lf wfr acc hud fkn onI hud0 onI0 hpa ho hok hx hic.
   have ftg : fresh_global tg rest := mvp_target_name_fresh rest kn.
   have ne : kn <> tg by (intros e; exact (mvp_target_name_neq rest kn (eq_sym e))).
-  have hbodies := mvp_born_final_bodies_u2 (gcc := structural_guard_checker_correct) (pst := pst) (hpxs := hpxs)
+  have hbodies := mvp_born_final_bodies_u2 (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct) (pst := pst) (hpxs := hpxs)
     sb Σ0 kn tg md md0 (hup := hup) wfr acc hud fkn ftg ne onI hud0 onI0 hpa hok hx hic.
   exact (nested_target_step_born_final orc sb Lf univs retro rest kn md wfr acc hud fkn onI hpa ho hok hbodies).
 Qed.

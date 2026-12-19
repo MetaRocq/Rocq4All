@@ -7,6 +7,7 @@ Require MetaRocq.PCUIC.Syntax.PCUICLiftSubst MetaRocq.PCUIC.PCUICTyping.
 Require MetaRocq.SetModel.Legacy.Pipeline.NestedMvpNonUniform.
 Require MetaRocq.SetModel.Legacy.NestedRecArgsIndependent.
 
+
 Module NestedMvpNonUniformTyping.
 (** * Run 131: the arities environment of the regrouped block (A3)
 
@@ -82,6 +83,7 @@ Proof.
     apply bodies_sorts_uniform_map. reflexivity.
   - apply ind_rec_args_independent_arities_decl.
   - left. apply arities_decl_idempotent.
+  - apply arities_decl_recursive_instances.
 Qed.
 
 Lemma mvp_np_wf_arities_env {univs retro Σdecls kn md} :
@@ -311,7 +313,8 @@ Qed.
 End Body.
 
 Section Block.
-Context (onI : on_inductive (lift_typing typing) Σ kn md) (hvar : md.(ind_variance) = None)
+Context (onI : on_inductive (lift_typing typing) Σ kn md)
+  (hvar : md.(ind_variance) = None)
   (cuf : constructor_body -> list sort) (hwp : wf_local Σa md'.(ind_params))
   (hpi : forall i b, nth_error md.(ind_bodies) i = Some b -> wf_local Σ (md.(ind_params) ,,, b.(ind_indices)))
   (hs : forall i b, nth_error md.(ind_bodies) i = Some b -> wf_sort Σ b.(ind_sort))
@@ -329,7 +332,7 @@ Context (onI : on_inductive (lift_typing typing) Σ kn md) (hvar : md.(ind_varia
 
 Theorem np_on_inductive : on_inductive (lift_typing typing) Σ kn md'.
 Proof.
-  destruct onI as [onB onP onN onV onNR onSU onRA positive].
+  destruct onI as [onB onP onN onV onNR onSU onRA positive instances].
   have hsplit := mvp_np_params_split md.
   constructor.
   - rw /md' (mvp_np_md_bodies_w md hok). apply forall_nth_error_Alli. intros i x hx.
@@ -363,6 +366,13 @@ Proof.
       unfold arities_decl, mvp_np_md_raw. cbn. f_equal.
       rewrite !map_map. apply map_ext. intro b. reflexivity. }
     exact (eq_trans commute (f_equal mvp_np_md stage)).
+  - unfold recursive_instances_are_abstract in instances |- *.
+    rewrite /md' /abstract_ind_instance mvp_np_md_universes
+      (mvp_np_md_bodies_w md hok).
+    apply All_map. eapply All_impl; [exact instances|].
+    intros b constructors. cbn [mvp_np_body ind_ctors].
+    apply All_map. eapply All_impl; [exact constructors|].
+    intros c checked. exact checked.
 Qed.
 End Block.
 End OnCtor.

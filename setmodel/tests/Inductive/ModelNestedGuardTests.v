@@ -97,14 +97,14 @@ Qed.
 
 (** Force a unit thunk before visiting the second element. *)
 Lemma force_second (P : AC.fam) E X f x y xs :
-  AC.TSp n X -> f ∈ setPi n oneS (fun _ => na_F roses E X) ->
+  AC.TSp n X -> f ∈ InformativeProducts.setPi oneS (fun _ => na_F roses E X) ->
   app f ∅ ≡ ⟨ x ; ⟨ y ; xs ⟩ ⟩ ->
-  field_ih n P (arrow_occ n n oneS (oneS_in_univ n) roses) E f -> P i args y.
+  field_ih n P (arrow_occ n oneS (oneS_in_univ n) roses) E f -> P i args y.
 Proof.
   intros hx hf eq h. apply (second P E X x y xs hx).
-  - exact (transpS (fun z => z ∈ na_F roses E X) eq (app_in_pi _ _ _ _ _ hf empty_in_oneS)).
+  - exact (transpS (fun z => z ∈ na_F roses E X) eq (InformativeProducts.app_in_pi _ _ _ _ hf empty_in_oneS)).
   - exact (transpS (field_ih n P roses E) eq
-      (force_ih n n oneS (oneS_in_univ n) P roses E X f ∅ hf empty_in_oneS h)).
+      (force_ih n oneS (oneS_in_univ n) P roses E X f ∅ hf empty_in_oneS h)).
 Qed.
 
 (** Follow the leftmost child to a leaf. Depth zero is the empty set and

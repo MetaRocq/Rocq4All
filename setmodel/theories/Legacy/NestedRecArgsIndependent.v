@@ -238,7 +238,7 @@ Lemma decl_is_rec_arg_subst kn b K a :
 Proof.
   intros hb. destruct a as [na [bd|] ty s]; rw /decl_is_rec_arg /=; [reflexivity|].
   f_equal. destruct (no_ind_occ kn ty) eqn:e.
-  - apply (PCUICNestedPositivitySyntax.PCUICPositivityPreservation.no_ind_occ_subst kn ty [b] K); [cbn; now rw hb|exact e].
+  - apply (PCUICLiftSubst.no_ind_occ_subst kn ty [b] K); [cbn; now rw hb|exact e].
   - destruct (no_ind_occ kn (subst [b] K ty)) eqn:e'; [|reflexivity].
     apply PCUICNestedPositivitySyntax.PCUICPositivityPreservation.no_ind_occ_subst_rev in e'. congruence.
 Qed.
@@ -285,7 +285,7 @@ Proof.
     move: h. rw subst_context_snoc /=. move/andP => [/andP [h1 h2] h3].
     apply/andP; split; [apply/andP; split|exact (IH h3)].
     + destruct a' as [na [bd|] ty s]; cbn in *; [|reflexivity].
-      apply PCUICNestedPositivitySyntax.PCUICPositivityPreservation.no_ind_occ_subst; [cbn; now rw hb|exact h1].
+      apply PCUICLiftSubst.no_ind_occ_subst; [cbn; now rw hb|exact h1].
     + rw Nat.add_0_r. exact (rec_vars_absent_let #|acc| Γ0 acc 0 a' eq_refl h2 hd hb).
 Qed.
 

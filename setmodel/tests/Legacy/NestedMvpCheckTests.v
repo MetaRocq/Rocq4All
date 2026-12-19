@@ -2,11 +2,15 @@
 (** The end-to-end target theorem on GuardTree = leaf | node (GuardBox GuardTree).
 
     Every checked restriction is discharged by computation; the only
-    hypotheses are the well-formedness (and model) of the base environment
-    containing GuardBox and the source typing [on_inductive] of GuardTree. *)
+    premises include the well-formedness (and model) of the base environment
+    containing GuardBox and the source typing [on_inductive] of GuardTree.
+    The guard-parametric environment theorem uses the same renaming premise
+    as the compilation theorem. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config Environment EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICPositivityDefault PCUICGuardSpecification.
+From MetaRocq.PCUIC Require Import PCUICInductiveRenaming.
+From MetaRocq.SetModel Require Import NestedInductiveRenamingTyping.
 From MetaRocq.SetModel Require Import SupportedSpec SupportedNestedSpec NestedMutualSyntax NestedMutualSyntaxTests
   NestedMutualDeclarations NestedMutualDeclarationsTests NestedMutualBoxTests ModelNestedUniverseGuardTests
   NestedMvpCompile NestedMvpCompileTests ModelNestedBlockRealization SetTheory NestedMvpTarget NestedMvpBodyCheck.
@@ -39,6 +43,8 @@ Proof. vm_compute; reflexivity. Qed.
 
 Section GuardTree.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+  {guard_transport_all : forall F source target,
+    rename_inductives_agree F source target -> guard_rename_stable F source target}
   (univs : ContextSet.t) (retro : Retroknowledge.t)
   (wfbase : wf (mk_global_env univs nmc_env retro))
   (hud : on_udecl univs guard_tree_block.(ind_universes))
@@ -52,7 +58,8 @@ Theorem nmbc_guard_tree_target :
    (supported_decl nmb_target nmc_out /\ plain_decl nmb_target nmc_out) ×
    forall sel, iblock_shape nmc_out sel).
 Proof.
-  exact (mvp_compiled_target_environment univs retro nmc_env nm_source nmb_target guard_tree_block
+  exact (mvp_compiled_target_environment (guard_transport_all := guard_transport_all)
+    univs retro nmc_env nm_source nmb_target guard_tree_block
     wfbase hud nmbc_fresh_source nmbc_fresh_target nmbc_distinct source nmc_source_ok nmc_block_ok
     nmbc_params nmbc_indexed nmc_fields_ok nmc_copies_valid nmc_order_ok nmc_copy_sorts (mvp_copy_okb_capb _ _ _ _ eq_refl nmc_copy_ok nmbc_deps) nmbc_deps (mvp_s2_keys_okb_off _ _ _ _ eq_refl)).
 Qed.

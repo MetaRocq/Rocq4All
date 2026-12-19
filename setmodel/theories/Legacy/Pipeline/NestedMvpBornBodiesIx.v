@@ -321,6 +321,11 @@ Import PCUICEnvironment.
 Section CopiesIx.
 Context {orc : mvp_orc} {hxf : mvp_hxf} {ft : mvp_ftab} {ft2 : mvp_ftab2} {cf : checker_flags}
   {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Local Abbreviation D := Σ0.(declarations).
 Context (sb : bool) (Lf : mvp_btab -> LevelSet.t).
@@ -356,7 +361,7 @@ Proof.
   rw (mvp_bshare_ix_origs_length sb D kn target md).
   apply (ar_body_checks (mvp_bix_mt_old sb D kn target md) bx.(bsh_mt)
     (eq_sym (mvp_bshare_ix_arities sb D kn target md))).
-  exact (mvp_born_g_copies_bodies (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf mvp_bshare_ix_old
+  exact (mvp_born_g_copies_bodies (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf mvp_bshare_ix_old
     eq_refl eq_refl (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) wfp acc hud fkn ftg onI
     hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx) hue hok hc0 hic hk2 hty).
 Qed.
@@ -518,6 +523,11 @@ Import PCUICEnvironment.
 Section CopiesIx3.
 Context {orc : mvp_orc} {hxf : mvp_hxf} {ft : mvp_ftab} {ft2 : mvp_ftab2} {cf : checker_flags}
   {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Local Abbreviation D := Σ0.(declarations).
 Context (sb : bool) (Lf : mvp_btab -> LevelSet.t).
@@ -548,7 +558,7 @@ Proof.
   rw (mvp_bshare_ix_origs_length sb D kn target md).
   apply (ar_body_checks (mvp_bix_mt_old sb D kn target md) bx.(bsh_mt)
     (eq_sym (mvp_bshare_ix_arities sb D kn target md))).
-  exact (NestedMvpBornCopiesG.mvp_born_g_copies_bodies (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (mvp_bshare_ix_old Σ0 kn target md sb)
+  exact (NestedMvpBornCopiesG.mvp_born_g_copies_bodies (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf (mvp_bshare_ix_old Σ0 kn target md sb)
     eq_refl eq_refl (mvp_bshare_ix_origs_length sb D kn target md) hcs0 (hup := hup) wfp acc hud fkn ftg onI
     hsrc hblk hpa (mvp_indexed_capb3_asmb _ _ _ _ hidx) hue hok hc0 hic hk2 hty).
 Qed.
@@ -645,6 +655,11 @@ End UnivIx.
 Section BodiesIx.
 Context {orc : mvp_orc} {hxf : mvp_hxf} {ft : mvp_ftab} {ft2 : mvp_ftab2} {cf : checker_flags}
   {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Let univs := md.(ind_universes).
 Let Σ : global_env_ext := (Σ0, univs).
@@ -754,7 +769,7 @@ Proof.
   - rw hlo -(ar_env mt mt2 har2) -(ar_abstract_instance mt mt2 har2).
     apply forall_nth_error_All. intros j c hj. cbn in hj. rw nth_error_map in hj.
     destruct (nth_error bv.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
-    exact (mvp_original_ncc_typed_ix (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
+    exact (mvp_original_ncc_typed_ix (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
       (hup := hup) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hcps0
       tbl wfΣt hlate hlead hsorts hccl mvp_born_ix_hkx htbl hcaps hdeps hidxi i bv j c' hb hc).
   - cbn [mvp_original_body_sh_ix nbv_constructors nbv_sort nbv_elimination].
@@ -775,7 +790,7 @@ Proof.
     change (nested_body_indices (mvp_original_body_sh_ix D kn target md ik keys tbl bv)) with
       (nested_body_indices (mvp_original_body D kn target md bv)).
     rw (NestedMvpCtorTyping.mvp_original_body_indices Σ0 kn target md wfΣ0 fkn onI (mvp_indexed_capb3_asmb _ _ _ _ hidx) i bv hb) (mvp_params_context md hpa) hpl.
-    exact (mvp_original_ncc_indices_ix (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
+    exact (mvp_original_ncc_indices_ix (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
       (hup := hup) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hcps0
       tbl wfΣt hlate hlead hsorts hccl mvp_born_ix_hkx htbl hcaps hdeps hidxi i bv j c' hb hc).
 Qed.
@@ -786,6 +801,11 @@ End BodiesIx.
 Section FinalIx.
 Context {orc : mvp_orc} {hxf : mvp_hxf} {ft : mvp_ftab} {ft2 : mvp_ftab2} {cf : checker_flags}
   {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Local Abbreviation D := Σ0.(declarations).
 Context (sb : bool) (Lf : mvp_btab -> LevelSet.t).
@@ -830,10 +850,10 @@ Proof.
     rw Nat.add_0_l.
     apply (ar_body_check (mvp_bix_mt_old sb D kn target md) bx.(bsh_mt) (eq_sym (mvp_bshare_ix_arities sb D kn target md))).
     rw (mvp_bshare_ix_origs_length sb D kn target md).
-    exact (mvp_born_ix_original_body_check (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf hcs0 (hup := hup)
+    exact (mvp_born_ix_original_body_check (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf hcs0 (hup := hup)
       wfp acc hud fkn ftg ne onI hsrc hblk hpa hidx hue hok hc0 hlate hlead hsorts hccl hcaps hdeps hidxi hokk r bv hb).
   - rw Nat.add_0_l.
-    exact (mvp_born_ix_copies_bodies3 (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf hcs0 (hup := hup) (hpxs := hpxs)
+    exact (mvp_born_ix_copies_bodies3 (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) Σ0 kn target md sb Lf hcs0 (hup := hup) (hpxs := hpxs)
       wfp acc hud fkn ftg onI hsrc hblk hpa hidx hue hok hc0 hic hk2 hty).
 Qed.
 End FinalIx.
@@ -914,7 +934,7 @@ Proof.
   have onI2 : on_inductive (pc := pcuic_positivity_criterion) (lift_typing typing) (Σ0, md'.(ind_universes)) kn md'
     by rw /md' e; exact onI'.
   have hbod := @mvp_born_ix_final_bodies_g orc hxf ft ft2 cf structural_guard_checker pcuic_positivity_criterion pst
-    structural_guard_checker_correct Σ0 kn tg md' sb Lf hcs0 hup hpxs wfΣ0 (fun _ _ _ h => h) hud' fkn
+    structural_guard_checker_correct NestedInductiveRenamingTyping.structural_guard_rename_stable Σ0 kn tg md' sb Lf hcs0 hup hpxs wfΣ0 (fun _ _ _ h => h) hud' fkn
     (mvp_target_name_fresh rest kn) (fun h => mvp_target_name_neq rest kn (eq_sym h)) onI2 hsrc hblk
     (mvp_np_md_assumptions md hok) hidx hue hokb hc0 hic hk2 hty wd hlate hlead hsorts hccl hcaps hdeps hidxi hokk.
   exact (@nested_target_step_born_final_np orc cf orc ft ft2 hxf pst sb Lf univs retro rest kn md

@@ -221,6 +221,7 @@ Proof.
   - reflexivity.
   - right. constructor; [|constructor]. constructor; [|constructor].
   apply cpc_outer_product; [apply cpa_closed; reflexivity|apply cpc_outer_conclusion; constructor].
+  - repeat constructor.
 Qed.
 
 Local Lemma pack_telescope :

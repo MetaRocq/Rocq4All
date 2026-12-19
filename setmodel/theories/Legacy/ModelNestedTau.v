@@ -75,16 +75,12 @@ Definition tau_field (g : genv) kn md sel u v
  match classify_ifield kn sel (abstract_instance md.(ind_universes)) md.(ind_npars) q t with
  | ik_rec b idx => P (b, (map (interp g (subst_instance_valuation u v) E) idx, (a, a')))
  | ik_pi _ s1 s2 X b idx =>
-   (a ∈ interp g (subst_instance_valuation u v) E X ⇒
-        𝕍 (lvl (subst_instance_valuation u v) (Sort.sort_of_product s1 s2)) ∧
-    a' ∈ interp g (subst_instance_valuation u v) E X ⇒
-        𝕍 (lvl (subst_instance_valuation u v) (Sort.sort_of_product s1 s2))) ∧
+   (a ≡ lam (interp g (subst_instance_valuation u v) E X) (app a) ∧
+    a' ≡ lam (interp g (subst_instance_valuation u v) E X) (app a')) ∧
    (∀ d ∈ interp g (subst_instance_valuation u v) E X,
      P (b, (map (interp g (subst_instance_valuation u v) (scons d E)) idx,
-       (setAppArr (interp g (subst_instance_valuation u v) E X)
-          (𝕍 (lvl (subst_instance_valuation u v) (Sort.sort_of_product s1 s2))) a d,
-        setAppArr (interp g (subst_instance_valuation u v) E X)
-          (𝕍 (lvl (subst_instance_valuation u v) (Sort.sort_of_product s1 s2))) a' d))))
+       (app a d,
+        app a' d))))
  | ik_fixed => a ∈ interp g (subst_instance_valuation u v) E t ∧ a' ≡ a
  end.
 Fixpoint tau_fields (g : genv) kn md sel u v (P : nested_pred tau_point) q (E : nat -> ZFSet)
@@ -214,7 +210,8 @@ Proof.
    unfold tau_field in f, f2. destruct (classify_ifield _ _ _ _ _ _).
    + exact (f a2 f2).
    + destruct f as [[ha ha'] hall]. destruct f2 as [[_ ha2] hall2].
-     apply (setArr_funext ha' ha2). intros e he. exact (hall e he _ (hall2 e he)).
+     refine (trans ha' (trans _ (sym ha2))).
+     apply lam_ext; [reflexivity|]. intros e he. exact (hall e he _ (hall2 e he)).
    + exact (trans (sndS f) (sym (sndS f2))).
 Qed.
 
@@ -272,7 +269,8 @@ Proof.
      { unfold tau_field in f, f2. destruct (classify_ifield _ _ _ _ _ _).
        - exact (f a2 f2).
        - destruct f as [[ha _] hall]. destruct f2 as [[ha2 _] hall2].
-         apply (setArr_funext ha ha2). intros e he. exact (hall e he _ (hall2 e he)).
+         refine (trans ha (trans _ (sym ha2))).
+         apply lam_ext; [reflexivity|]. intros e he. exact (hall e he _ (hall2 e he)).
        - exact (trans (sym (sndS f)) (sndS f2)). }
      revert rest2. clear f2. destruct ea. intros rest2.
      exact (fequal (cons a) (IH 0 _ _ _ _ _ _ rest rest2 (eqS_refl _) es')).

@@ -919,6 +919,48 @@ Definition rec_step (g : genv) (kn : kername) (mdecl : mutual_inductive_body) (u
       (tenv g (subst_instance_valuation u v) (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv) bs) ->
     P j (pv ++ iv) (ctor_val idecl k bs).
 
+(** A recursive field can contain lets. They bind interpreted values
+    without adding a component to the tuple of arguments. *)
+Definition rec_ih_spine (g : genv) (kn : kername) (mdecl : mutual_inductive_body)
+    (u : Instance.t) (v w : valuation) (P : nat -> list ZFSet -> ZFSet -> SProp)
+    (cdecl : constructor_body) (E : nat -> ZFSet) : SProp :=
+  forall q dd ind args,
+    nth_error cdecl.(cstr_args) q = Some dd ->
+    dd.(decl_body) = None ->
+    dconcl dd.(decl_type) = tInd ind (abstract_ind_instance mdecl) args ->
+    ind.(inductive_mind) = kn ->
+    dom_noocc kn dd.(decl_type) ->
+    forallb (no_ind_occ kn) args ->
+    let γ := fun i => E (S q + i) in
+    ∀ e ∈ dsetp_spine g w dd.(decl_type) γ,
+      let a := map (interp g w (denv g w dd.(decl_type) γ e)) args in
+      let x := unc dd.(decl_type) (E q) e in
+      x ∈ g.(g_ind) ind u v a -> P ind.(inductive_ind) a x.
+
+(** Constructor induction gives hypotheses for both observations of a
+    recursive field. A step may use either observation. *)
+Definition rec_step_with_spines (g : genv) (kn : kername) (mdecl : mutual_inductive_body)
+    (u : Instance.t) (v : valuation) (P : nat -> list ZFSet -> ZFSet -> SProp) : SProp :=
+  forall j idecl k cdecl pv iv bs,
+    nth_error mdecl.(ind_bodies) j = Some idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    #|pv| = mdecl.(ind_npars) ->
+    let w := subst_instance_valuation u v in
+    tsat g w (ptel mdecl) junk pv ->
+    ctor_fits g w mdecl idecl pv iv k bs ->
+    let E := tenv g w (ctel cdecl) (penv g w mdecl pv) bs in
+    rec_ih g kn u v w P cdecl E ->
+    rec_ih_spine g kn mdecl u v w P cdecl E ->
+    P j (pv ++ iv) (ctor_val idecl k bs).
+
+Lemma rec_step_with_spines_of g kn mdecl u v P :
+  rec_step g kn mdecl u v P -> rec_step_with_spines g kn mdecl u v P.
+Proof.
+  unfold rec_step_with_spines. cbv zeta.
+  intros step j idecl k cdecl pv iv bs hi hk hl hp hf ih _.
+  exact (step j idecl k cdecl pv iv bs hi hk hl hp hf ih).
+Qed.
+
 (** ** Arguments as lists
 
     The tuple of the values of a definition's first arguments is built from
@@ -1419,7 +1461,7 @@ Section Recargs.
       + assert (e0 : f ≡ ∅) by (apply in_oneS; exact (propPi_sub _ _ _ hf)).
         refine (transpS (fun y => y ∈ _) (sym (trans (fequal (fun y => app y a) e0) (app_empty a))) _).
         exact (propPi_app _ _ _ _ hf ha).
-      + exact (app_in_pi _ _ _ _ _ hf ha).
+      + exact (InformativeProducts.app_in_pi _ _ _ _ hf ha).
   Qed.
 
   (** The one proof is in a product, along a context of assumptions, into a

@@ -180,7 +180,7 @@ Section ClosedForm.
         unfold lam_prod_hyp. rw it_sort_of_prod_propositional in h.
         destruct (Sort.is_propositional s) eqn:hs'.
         * exact (propPi_app _ _ _ _ h ha).
-        * refine (transpS (fun x => x ∈ _) (app_lam _ _ _ ha) (app_in_pi _ _ _ _ _ h ha)).
+        * refine (transpS (fun x => x ∈ _) (app_lam _ _ _ ha) (InformativeProducts.app_in_pi _ _ _ _ h ha)).
   Qed.
 End ClosedForm.
 
@@ -349,9 +349,9 @@ Section PrefixLemmas.
     induction m as [|m IH] in t, γ, f |- *; [intros _ _; reflexivity|].
     up_induct t. intros hr. destruct (relprods_S _ _ nu hr) as (na & s1 & s2 & A & B & -> & hs2 & hr').
     intros hf. rw interp_prod_rel in hf; [exact hs2|].
-    cbn [curn]. rw hs2. refine (trans _ (lam_app_eta _ _ _ _ hf)).
+    cbn [curn]. rw hs2. refine (trans _ (InformativeProducts.lam_app_eta _ _ _ hf)).
     apply lam_ext; [reflexivity|]. intros a ha.
-    refine (trans _ (IH _ _ _ hr' (app_in_pi _ _ _ _ _ hf ha))).
+    refine (trans _ (IH _ _ _ hr' (InformativeProducts.app_in_pi _ _ _ _ hf ha))).
     apply curn_ext. intros e _. cbn [uncn].
     exact (fequal2 (fun x y => uncn m B (app f x) y) (pfst_pair a e) (psnd_pair a e)).
   Qed.
@@ -364,7 +364,7 @@ Section PrefixLemmas.
     intros hf he. rw interp_prod_rel in hf; [exact hs2|].
     apply (in_dsetn_prod _ _ _ _ _ _ _ _ _ _ hs2) in he. destruct he as [a [ha [e' [he' ee]]]].
     destruct (sym ee). cbn [uncn tenvn dconcln].
-    have h := IH _ _ _ _ hr' (app_in_pi _ _ _ _ _ hf ha) he'.
+    have h := IH _ _ _ _ hr' (InformativeProducts.app_in_pi _ _ _ _ hf ha) he'.
     exact (transp2S (fun x y => uncn m B (app f x) y ∈ interp g v (tenvn m (scons x γ) y) (dconcln m B))
              (sym (pfst_pair a e')) (sym (psnd_pair a e')) h).
   Qed.
@@ -378,13 +378,12 @@ Section PrefixLemmas.
     induction m as [|m IH] in t, γ, F |- *; [intros _ _ h; exact (h ∅ empty_in_oneS)|].
     up_induct t. intros hr. destruct (relprods_S _ _ nu hr) as (na & s1 & s2 & A & B & -> & hs2 & hr').
     intros hk hF. rw interp_prod_rel; [exact hs2|]. cbn [curn headok] in hk |- *. rw hs2.
-    apply lam_in_pi.
-    - intros a ha. apply lvl_product_cod; [exact hs2|]. exact (fstS (sndS hk a ha)).
-    - intros a ha. apply IH; [exact hr'|exact (sndS (sndS hk a ha))|].
-      intros e he. have h := hF ⟨ a ; e ⟩ (pair_in_dsetn _ _ _ _ _ _ _ _ _ _ _ hs2 ha he).
-      cbn [tenvn dconcln] in h.
-      exact (transp2S (fun x y => F ⟨ a ; e ⟩ ∈ interp g v (tenvn m (scons x γ) y) (dconcln m B))
-               (pfst_pair a e) (psnd_pair a e) h).
+    apply InformativeProducts.lam_in_pi.
+    intros a ha. apply IH; [exact hr'|exact (sndS (sndS hk a ha))|].
+    intros e he. have h := hF ⟨ a ; e ⟩ (pair_in_dsetn _ _ _ _ _ _ _ _ _ _ _ hs2 ha he).
+    cbn [tenvn dconcln] in h.
+    exact (transp2S (fun x y => F ⟨ a ; e ⟩ ∈ interp g v (tenvn m (scons x γ) y) (dconcln m B))
+             (pfst_pair a e) (psnd_pair a e) h).
   Qed.
 
   Lemma uncn_funext m t γ f f' : relprods m t -> f ∈ interp g v γ t -> f' ∈ interp g v γ t ->
@@ -395,7 +394,7 @@ Section PrefixLemmas.
     apply curn_ext. exact h.
   Qed.
 
-  Lemma lam_dom n A f A' B a : lam A f ∈ setPi n A' B -> a ∈ A' -> a ∈ A.
+  Lemma lam_dom A f A' B a : lam A f ∈ InformativeProducts.setPi A' B -> a ∈ A' -> a ∈ A.
   Proof.
     intros h ha. apply ZFincomp in h. destruct h as [harr _].
     have hr := setAppArr_inRel harr ha. unfold graphToRel in hr.
@@ -403,7 +402,7 @@ Section PrefixLemmas.
     exact (transpS (fun y => y ∈ A) (sym e1) hx).
   Qed.
 
-  Lemma empty_not_in_pi n A B a : ∅ ∈ setPi n A B -> a ∈ A -> FalseS.
+  Lemma empty_not_in_pi A B a : ∅ ∈ InformativeProducts.setPi A B -> a ∈ A -> FalseS.
   Proof.
     intros h ha. apply ZFincomp in h. destruct h as [harr _].
     have hr := setAppArr_inRel harr ha. unfold graphToRel in hr. exact (ZFinempty _ hr).
@@ -427,10 +426,10 @@ Section PrefixLemmas.
                        (pfst_pair a e') (psnd_pair a e')) _).
       refine (trans _ (fequal2 (fun x y => interp g v (tenvn m (scons x E) y) inner)
                          (sym (pfst_pair a e')) (sym (psnd_pair a e')))).
-      have hap := app_in_pi _ _ _ _ _ hf ha.
+      have hap := InformativeProducts.app_in_pi _ _ _ _ hf ha.
       cbn [interp] in hf, hap |- *. destruct (Sort.is_propositional s2L) eqn:hsL.
-      + destruct (empty_not_in_pi _ _ _ _ hf ha).
-      + have haL := lam_dom _ _ _ _ _ _ hf ha.
+      + destruct (empty_not_in_pi _ _ _ hf ha).
+      + have haL := lam_dom _ _ _ _ _ hf ha.
         have e1 := app_lam (interp g v E AL) (fun a => interp g v (scons a E) b) a haL.
         refine (trans (fequal (fun f => uncn m B f e') e1) _).
         apply (IH B (scons a γ)); [exact hb'|exact hr'| |exact he'].
@@ -719,7 +718,7 @@ Proof.
     - assert (e0 : f ≡ ∅) by (apply in_oneS; exact (propPi_sub _ _ _ hf)).
       refine (transpS (fun y => y ∈ _) (sym (trans (fequal (fun y => app y a) e0) (app_empty a))) _).
       exact (propPi_app _ _ _ _ hf ha).
-    - exact (app_in_pi _ _ _ _ _ hf ha). }
+    - exact (InformativeProducts.app_in_pi _ _ _ _ hf ha). }
   have h := IH _ _ _ _ hap he'.
   exact (transp2S (fun x y => uncn m t2 (app f x) y ∈ interp g v (tenvn m (scons x γ) y) (dconcln m t2))
            (sym (pfst_pair a e')) (sym (psnd_pair a e')) h).

@@ -75,6 +75,7 @@ Module Type Term.
       and projection name occurring in [t] satisfies [P]; [no_ind_occ kn] is
       the instance [P name := name <> kn]. *)
   Parameter Inline all_ind_occ : (kername -> bool) -> term -> bool.
+  Parameter Inline check_recursive_instances : kername -> Instance.t -> term -> bool.
   (** Occurrence of the variables [k..k+n-1] in the computational
       skeleton of a term: annotations are not inspected, as for
       [no_ind_occ]. *)

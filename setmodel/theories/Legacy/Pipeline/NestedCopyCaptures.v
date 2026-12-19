@@ -1080,7 +1080,7 @@ Proof.
  - destruct IHt1 as [domain], IHt2 as [codomain].
    destruct Sort.is_propositional.
    + apply propPi_ext; [now apply domain|]. intros a _. apply codomain. now apply nested_outer_assignment_cons.
-   + apply setPi_ext; [now apply domain|]. intros a _. apply codomain. now apply nested_outer_assignment_cons.
+   + apply InformativeProducts.setPi_ext; [now apply domain|]. intros a _. apply codomain. now apply nested_outer_assignment_cons.
  - destruct IHt1 as [domain], IHt3 as [body].
    destruct Sort.is_propositional; [reflexivity|]. apply lam_ext; [now apply domain|].
    intros a _. apply body. now apply nested_outer_assignment_cons.
