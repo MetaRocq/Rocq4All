@@ -44,6 +44,12 @@ EXTERNAL = {
     "setmodel/tests/Legacy/GateGapWitnesses.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Core/ModelAccessTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Core/ModelContextInsertionTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Inductive/GuardNonrecursiveBranches.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "setmodel/tests/Inductive/LeanGuardReconstruction.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Inductive/LeanGuardBoundary.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Inductive/ModelLeanGuardTests.v":
