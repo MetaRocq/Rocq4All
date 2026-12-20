@@ -39,6 +39,13 @@ let translate_scoped ?on_declaration started declarations groups skeletons =
     | [] -> import_of_ires (IOk state)
     | declaration :: rest ->
       let computation () = execute (Driver.template_first_translate program state declaration) in
+      let on_declaration = match on_declaration, Sys.getenv_opt "ROCQ4ALL_TRANSLATE_TRACE" with
+        | None, Some from ->
+            let from = int_of_string from in
+            if count + 1 >= from then (Printf.eprintf "translate-start %d\n%!" (count + 1));
+            Some (fun index _ seconds ->
+              if seconds >= 1.0 then Printf.eprintf "translate-slow %d %.3f\n%!" index seconds)
+        | hook, _ -> hook in
       let result = match on_declaration with
         | None -> computation ()
         | Some record ->
