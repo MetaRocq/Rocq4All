@@ -21,6 +21,7 @@ From MetaRocq.PCUIC Require PCUICNatLiteralCheckedFieldTests.
 From MetaRocq.Template Require Import TemplateNatRegistration TemplateLiteralValidation.
 From MetaRocq.Export Require ExportJsonEnv ExportTests SortMonomorphisationTests ImportUnified LeanCompactMatcher LeanCompactTable LeanCompactExpr LeanCompactParse.
 From MetaRocq.Pipeline Require Import Driver.
+From MetaRocq.Pipeline Require OraclePrefix.
 From MetaRocq.SafeChecker Require Import TemplateNestedKernelTests TemplateNatArithmeticSchedulingTests.
 From MetaRocq.UntypedSafeChecker Require UntypedOpaqueTests.
 From MetaRocq.SafeChecker Require TemplateConversionDeltaPreferenceTests.
@@ -559,6 +560,7 @@ Set Extraction Output Directory "extracted".
    original main is retained solely for the differential regression
    executable. *)
 Separate Extraction DeclarationIndexExtract.indexed_positivity_rank
+  OraclePrefix.keep_heads OraclePrefix.reusable_heads
   TemplateNestedStructuralGuard.nested_structural_template_guard
   TemplateDirectListGuard.list_template_guard
   TemplateMixedGuard.mixed_template_guard TemplateMixedGuard.route TemplateMixedGuard.template_only

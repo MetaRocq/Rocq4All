@@ -32,6 +32,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversionLazyDeltaCorrectness
   TemplateConversionBackend TemplateConversionFoundations.
 From MetaRocq.PCUIC.Syntax Require Import PCUICClosed.
 From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
+From MetaRocq.PCUIC.Typing Require PCUICWeakeningTyp.
 From MetaRocq.SafeChecker Require Import TemplateNestedPositivitySoundness.
 From MetaRocq.PCUIC Require Import PCUICContextSubst PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICContextSelfInstantiation.
@@ -103,7 +104,715 @@ End Traversal.
 Definition check t := run (fun cache => visit cache t).
 Lemma exact t : check t = TemplateContract.cast_free t.
 Proof. apply visit_exact. Qed.
+(** A deferred expansion is constructed by [Ast.string_expansion].
+    Explicitly supplied expansions must still be traversed. *)
+Lemma canonical_string n payload :
+  check (tStr n payload (Ast.string_expansion n payload)) = true.
+Proof.
+  unfold check, run, Ast.string_expansion.
+  assert (chars : visit tt (Ast.string_list n payload) = true).
+  { induction payload as [|c rest IH]; [reflexivity|].
+    change (visit tt (Ast.string_list n rest) && true = true).
+    now rewrite IH. }
+  change (visit tt (Ast.string_list n payload) && true = true).
+  now rewrite chars.
+Qed.
+(** A deferred expansion contains no universe instances other than
+    those on the list constructors. Keep it deferred only when the
+    substitution preserves those instances. *)
+Lemma canonical_string_instance u n payload :
+  subst_instance_instance u n.(sn_list_univ) = n.(sn_list_univ) ->
+  Ast.subst_instance_constr u (Ast.string_expansion n payload) =
+    Ast.string_expansion n payload.
+Proof.
+  intro fixed.
+  assert (chars : Ast.subst_instance_constr u (Ast.string_list n payload) =
+                  Ast.string_list n payload).
+  { induction payload as [|c rest IH].
+    - cbn [Ast.string_list fold_right mkApps Ast.subst_instance_constr map Ast.string_char].
+      now rewrite fixed.
+    - change (Ast.subst_instance_constr u
+        (Ast.tApp (Ast.tConstruct n.(sn_list) 1 n.(sn_list_univ))
+          [Ast.string_char n; Ast.string_character n c; Ast.string_list n rest]) = Ast.string_list n (c :: rest)).
+      cbn [Ast.subst_instance_constr map]. now rewrite fixed, IH. }
+  unfold Ast.string_expansion. cbn [mkApps Ast.subst_instance_constr map].
+  now rewrite chars.
+Qed.
 End CastCheck.
+
+Module Folded.
+Import PCUICAst PCUICTyping.
+Import TemplateSyntaxEquality TemplateConversionPartial UntypedConversionSoundness.
+Import UntypedConversion UntypedRelevance UntypedConversionGraph
+  UntypedLocalSoundness UntypedConversionStepSoundness UntypedNeutralSoundness
+  UntypedCaseAssembly UntypedSource OracleWhnfStatement OracleWhnfEvaluator.
+Import TemplateConversionTwoContexts TemplateConversionSplitNeutrals.
+Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction.
+Import PCUICGuardSpecification PCUICAnnotatedTypingBoundary PCUICAnnotatedCumulTyping.
+Import TemplateConversionDeltaFreeSoundness TemplateConversionEnvironmentModel.
+Import OracleWhnfAtoms OracleWhnfApp OracleWhnfSoundness.
+Import TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.
+Section Computation.
+Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison).
+
+(** A projection can select a field from a record repackaged by a
+    definition. Look through short chains of such definitions before
+    comparing the parameters of the records. The test only decides
+    which heads to expose in the certified evaluator. *)
+Fixpoint projection_wrapper (depth : nat) kn : bool :=
+  match depth with
+  | 0 => false
+  | S n =>
+    match template_lookup declarations kn with
+    | Some (Ast.Env.ConstantDecl cb) =>
+      match cb.(Ast.Env.cst_body) with
+      | Some body =>
+          match under_abstractions body with
+          | Ast.tProj _ (Ast.tRel _) | Ast.tApp (Ast.tConstruct _ _ _) _ => true
+          | Ast.tApp (Ast.tConst next _) _ => projection_wrapper n next
+          | _ => false
+          end
+      | _ => false
+      end
+    | _ => false
+    end
+  end.
+
+Definition keep_nonprojection kn := negb (projection_wrapper 3 kn).
+
+Definition folded_constant t :=
+  match t with Ast.tConst kn _ => Some kn | _ => spine_constant t end.
+
+Definition folded_core Γ t :=
+  let keep := match t with Ast.tProj _ _ => keep_nonprojection | _ => fun _ => true end in
+  match guarded_eval declarations universes keep 80 Γ t with Some w => w | _ => t end.
+
+(** Unfold the higher-priority head, or both for a tie. A stuck
+    comparison supplies no conversion answer. *)
+Definition folded_delta Γ t other :=
+  match folded_constant t with
+  | Some k =>
+      if match folded_constant other with
+         | Some l => prefer_right_delta (delta_priority declarations k) (delta_priority declarations l)
+         | None => false
+         end then t else
+      match unfold_head declarations universes k 80 Γ t with Some w => w | _ => t end
+  | None => t
+  end.
+
+(** If two record projections have the same field, expose the record
+    on one side while retaining the other record's head. Always compare
+    the resulting terms in the original order. *)
+Definition projection_target t other :=
+  match t, other with
+  | Ast.tProj p x, Ast.tProj q y =>
+    match folded_constant x, folded_constant y with
+    | Some k, Some l =>
+      if ReflectEq.eqb p q && negb (ReflectEq.eqb k l) then Some l else None
+    | _, _ => None
+    end
+  | _, _ => None
+  end.
+
+Definition align_projection Γ t other :=
+  match projection_target t other with
+  | Some l =>
+    match guarded_eval declarations universes (fun c => ReflectEq.eqb c l) 96 Γ t with
+    | Some w => w
+    | None => t
+    end
+  | None => t
+  end.
+
+(** When one definition has higher priority, stop unfolding as soon
+    as the other head is exposed. Otherwise use the usual delta step. *)
+Definition delta_target t other :=
+  match folded_constant t, folded_constant other with
+  | Some k, Some l =>
+    if prefer_right_delta (delta_priority declarations l) (delta_priority declarations k)
+    then Some l else None
+  | _, _ => None
+  end.
+
+Definition align_delta Γ t other :=
+  match delta_target t other with
+  | Some l =>
+    match guarded_eval declarations universes (fun c => ReflectEq.eqb c l) 80 Γ t with
+    | Some w =>
+      if match folded_constant w with Some c => ReflectEq.eqb c l | None => false end
+      then w else folded_delta Γ t other
+    | None => folded_delta Γ t other
+    end
+  | None => folded_delta Γ t other
+  end.
+
+(** A function can itself be a field of a record. Expose that
+    field before comparing arguments. Only after congruence and
+    alignment fail, try reducing without retaining the head of the
+    record or of a match scrutinee. A projected function can expose
+    a match whose scrutinee is itself a folded definition. An
+    inconclusive reduction leaves its input unchanged. *)
+Definition reduce_projection (retry : bool) Γ t :=
+  let applicable := match t with
+    | Ast.tApp (Ast.tProj _ _) _ => true
+    | Ast.tProj _ _ | Ast.tCase _ _ _ _ | Ast.tApp (Ast.tCase _ _ _ _) _ => retry
+    | _ => false
+    end in
+  if applicable then
+    match guarded_eval declarations universes
+      (if retry then fun _ => false else keep_nonprojection)
+      (if retry then 128 else 96) Γ t with
+    | Some w => w
+    | None => t
+    end
+  else t.
+
+(** A shared projection can discard most of the data in its record.
+    Expose the projected field before comparing every record argument. *)
+Definition expose_field Γ t :=
+  match folded_constant t with
+  | Some k =>
+      if projection_wrapper 3 k then
+        match guarded_eval declarations universes keep_nonprojection 96 Γ t with
+        | Some w => w
+        | None => t
+        end
+      else t
+  | None => t
+  end.
+
+Definition common_definition t u :=
+  match folded_constant t, folded_constant u with
+  | Some k, Some l => ReflectEq.eqb k l
+  | _, _ => false
+  end.
+
+(** A saturated projection can discard most of the receiver. If
+    the field itself takes arguments, compare those first when the
+    parameters and receiver coincide and the operands have matching
+    heads. As in the fast checker this only schedules reduction. *)
+Fixpoint matching_operands (xs ys : list Ast.term) :=
+  match xs, ys with
+  | [], [] => true
+  | x :: xs, y :: ys =>
+      (TemplateSyntaxEquality.eqb_template_term x y || same_spine_head x y) &&
+      matching_operands xs ys
+  | _, _ => false
+  end.
+
+Fixpoint projected_field (same : bool) (xs ys : list Ast.term) (body : Ast.term)
+    {struct body} :=
+  match body with
+  | Ast.tLambda _ _ b =>
+      match xs, ys with
+      | x :: xs, y :: ys =>
+          projected_field (same && TemplateSyntaxEquality.eqb_template_term x y) xs ys b
+      | _, _ => false
+      end
+  | Ast.tCast b _ _ => projected_field same xs ys b
+  | Ast.tProj _ (Ast.tRel _) =>
+      match xs with [] => true | _ => negb (same && matching_operands xs ys) end
+  | _ => false
+  end.
+
+Definition prefer_projection t u :=
+  match t, u with
+  | Ast.tApp (Ast.tConst k _) xs, Ast.tApp _ ys =>
+      match template_lookup declarations k with
+      | Some (Ast.Env.ConstantDecl cb) =>
+          match cb.(Ast.Env.cst_body) with
+          | Some body => projected_field true xs ys body
+          | None => false
+          end
+      | _ => false
+      end
+  | _, _ => false
+  end.
+
+(** A constructor against a neutral record can be compared field by
+    field even when the neutral term has no constant head. Let the
+    untyped kernel determine whether record eta applies and generate
+    the projection obligations. *)
+Definition constructor_spine t :=
+  match t with Ast.tApp (Ast.tConstruct _ _ _) _ => true | _ => false end.
+
+(** A stuck match may hide a variable or a projection when its
+    scrutinee is a folded definition. When both sides are blocked
+    computations, let ordinary conversion choose the next step. *)
+Definition retry_application t other :=
+  match t with
+  | Ast.tApp (Ast.tConst name instance) args =>
+      constructor_spine other ||
+      match TemplateLNKernelSubstitution.quotient_eliminator declarations universes name instance with
+      | Some n => Nat.ltb n (length args)
+      | None => false
+      end
+  | _ => false
+  end.
+
+(** An eliminator can expose a constructor only after its major
+    premise reduces. In particular, keeping every definition folded
+    can leave a quotient lift blocked on a projected morphism. *)
+Definition retry_against Γ t other :=
+  if retry_application t other then
+    match guarded_eval declarations universes (fun _ => false) 128 Γ t with
+    | Some w => w
+    | None => t
+    end
+  else
+  if match t with Ast.tCase _ _ _ _ | Ast.tApp (Ast.tCase _ _ _ _) _ => true | _ => false end &&
+     match other with
+     | Ast.tRel _ | Ast.tProj _ _ | Ast.tApp (Ast.tProj _ _) _ => false
+     | _ => true
+     end
+  then t else reduce_projection true Γ t.
+
+Definition compare_fields_with (family : bool) cmp Γ t u :=
+  (* In a dependent family or relation a projected record may be reconstructed
+     field by field under several binders. On ordinary spines try
+     the variable case and preserve the other heads for alignment. *)
+  (* As in the fast checker's eta step, compare a lone lambda with
+     the other function applied to a fresh variable. The kernel supplies
+     the binder and all comparison obligations. *)
+  (xorb (Ast.isLambda t) (Ast.isLambda u) ||
+   if family then xorb (constructor_spine t) (constructor_spine u) else
+   match t, u with
+   | Ast.tRel _, _ => constructor_spine u
+   | _, Ast.tRel _ => constructor_spine t
+   | _, _ => false
+   end) &&
+  answered_true (field_tree declarations universes cmp (Untyped.head_step declarations universes Γ t u)).
+
+(** Nested record projections may alternate with applications before
+    reaching their common head. Allow the neutral step to traverse that
+    spine without consuming the unfolding budget on its arguments. *)
+Definition folded_neutral_depth := 96.
+
+(** Scope the replay table to a single comparison mode.
+    Unlike argument_compare_cached, this recursion always passes
+    the immediate predecessor, including on speculative branches. *)
+Definition folded_cache : Type := unit.
+Definition with_folded {A} (run : folded_cache -> A) := run tt.
+Definition share_folded (_ : folded_cache) (_ : nat) (_ : Ast.Env.context)
+  (_ _ : Ast.term) (run : unit -> bool) := run tt.
+
+(** A relation over a computed carrier can have arguments that are
+    projections from nested structures. As in lazy delta conversion,
+    keep the projection preference and unfold one definition at a time
+    before trying record or function eta. A premature eta expansion
+    can duplicate the same projection across the fields of a record. *)
+Definition computed_carrier t :=
+  match t with
+  | Ast.tApp (Ast.tInd _ _) [Ast.tApp (Ast.tConst _ _) _; _; _] => true
+  | _ => false
+  end.
+
+Definition next_delta (single : bool) Γ t other :=
+  if single then folded_delta Γ t other else align_delta Γ t other.
+
+(** Delay both branches so the extracted checker can stop after the
+    first success. For a computed carrier, try the height-directed
+    unfolding before the more expensive projection retries. Saturated
+    projections still get their preferred reduction before congruence. *)
+Definition delta_or_projections (single : bool) (delta projections : unit -> bool) :=
+  if single then delta tt || projections tt else projections tt || delta tt.
+
+Lemma delta_or_projections_eq single delta projections :
+  delta_or_projections single delta projections = (projections tt || delta tt).
+Proof. destruct single; [apply Bool.orb_comm | reflexivity]. Qed.
+
+Fixpoint folded_compare (single family : bool) (cache : folded_cache) (fuel : nat) Γ t u : bool :=
+  share_folded cache fuel Γ t u (fun _ =>
+  template_partial_shortcut t u || proof_argument declarations Γ t ||
+  match fuel with
+  | 0 => false
+  | S n =>
+    let cmp := folded_compare single family cache n in
+    (common_definition t u && (prefer_projection t u) &&
+     let x := expose_field Γ t in let y := expose_field Γ u in
+     negb (TemplateSyntaxEquality.eqb_template_term x t && TemplateSyntaxEquality.eqb_template_term y u)
+     && cmp Γ x y) ||
+    (let a := reduce_projection false Γ (folded_core Γ t) in
+    let b := reduce_projection false Γ (folded_core Γ u) in
+    (negb single && compare_fields_with family cmp Γ a b) ||
+    template_partial_shortcut a b || lambda_with declarations universes cmp Γ a b ||
+    product_with declarations universes cmp Γ a b || neutral_at declarations universes cmp folded_neutral_depth Γ a b ||
+    delta_or_projections single
+      (fun _ =>
+        (let x := next_delta single Γ a b in let y := next_delta single Γ b a in
+         negb (TemplateSyntaxEquality.eqb_template_term x a && TemplateSyntaxEquality.eqb_template_term y b)
+         && cmp Γ x y))
+      (fun _ =>
+        (let y := align_projection Γ b a in
+         negb (TemplateSyntaxEquality.eqb_template_term y b) && cmp Γ a y) ||
+        (let x := align_projection Γ a b in
+         negb (TemplateSyntaxEquality.eqb_template_term x a) && cmp Γ x b) ||
+        (let x := retry_against Γ a b in let y := retry_against Γ b a in
+         negb (TemplateSyntaxEquality.eqb_template_term x a && TemplateSyntaxEquality.eqb_template_term y b)
+         && cmp Γ x y)) ||
+    (single && compare_fields_with family cmp Γ a b))
+  end).
+
+Definition product_alias t u :=
+  match t with
+  | Ast.tProd _ _ _ =>
+    match u with Ast.tApp (Ast.tConst _ _) _ => true | _ => false end
+  | _ => false
+  end.
+
+Definition mixed_product t u := product_alias t u || product_alias u t.
+
+Definition instance_parameter t :=
+  match t with
+  | Ast.tApp (Ast.tInd _ _) (Ast.tApp _ _ :: _) => true
+  | _ => false
+  end.
+
+(** An applied constant or lambda under binders can expose a constructor. Try core
+    reduction and congruence before expanding the fields of the record.
+    The folded comparison checks the domains as well as the codomain. *)
+Definition constructor_redex t u :=
+  match u with
+  | Ast.tApp (Ast.tConst _ _) (_ :: _)
+  | Ast.tApp (Ast.tLambda _ _ _) (_ :: _) => constructor_spine t
+  | _ => false
+  end.
+
+Fixpoint product_redex t u :=
+  match t, u with
+  | Ast.tProd _ _ x, Ast.tProd _ _ y =>
+      match x, y with
+      | Ast.tApp (Ast.tInd _ _ as f) [_; a; b], Ast.tApp g [_; c; d] =>
+          TemplateSyntaxEquality.eqb_template_term f g &&
+          (constructor_redex a c || constructor_redex c a ||
+           constructor_redex b d || constructor_redex d b)
+      | _, _ => product_redex x y
+      end
+  | _, _ => false
+  end.
+
+(** When both operands on both sides use the same operation, compare
+    its arguments before reducing the relation. In particular a pair
+    of field projections can share the entire chain of receivers. *)
+Definition shared_binary_head a b c d :=
+  match a, b, c, d with
+  | Ast.tApp (Ast.tConst _ _ as f) [_; _], Ast.tApp g [_; _],
+    Ast.tApp h [_; _], Ast.tApp k [_; _] =>
+      TemplateSyntaxEquality.eqb_template_term f g &&
+      TemplateSyntaxEquality.eqb_template_term f h &&
+      TemplateSyntaxEquality.eqb_template_term f k
+  | _, _, _, _ => false
+  end.
+
+(** Congruence can relate two applications of a function to their
+    beta reducts directly. Avoid reducing projections inside the two
+    arguments before substituting the function arguments. *)
+Definition paired_beta t :=
+  match t with
+  | Ast.tApp (Ast.tInd _ _) [_; Ast.tApp (Ast.tLambda _ _ _) _;
+                               Ast.tApp (Ast.tLambda _ _ _) _] => true
+  | _ => false
+  end.
+
+(** A predicate supplied to an inductive family may still contain
+    a beta redex under its binder. Compare the predicates under that
+    binder before unfolding the definitions in their bodies. *)
+Definition predicate_redex t u :=
+  match t, u with
+  | Ast.tApp (Ast.tInd _ _ as f) [_; Ast.tLambda _ _ (Ast.tApp (Ast.tLambda _ _ _) (_ :: _))],
+    Ast.tApp g [_; Ast.tLambda _ _ _] =>
+      TemplateSyntaxEquality.eqb_template_term f g
+  | _, _ => false
+  end.
+
+(** Compare the arguments of a folded binary relation before
+    unfolding its definition. This also handles a change of instance
+    inside one of the operands. For a relation between propositions
+    or types, comparing their syntax first avoids repeatedly running
+    a decision procedure on both sides. *)
+Definition early_probe t u :=
+  negb (paired_beta t || paired_beta u) &&
+  (predicate_redex t u || predicate_redex u t ||
+   product_redex t u || (instance_parameter t && instance_parameter u) ||
+  (* Reduce a beta redex opposite a product before trying to unfold
+     definitions in its domain and codomain. *)
+  match t, u with
+  | Ast.tProd _ _ _, Ast.tApp (Ast.tLambda _ _ _) (_ :: _)
+  | Ast.tApp (Ast.tLambda _ _ _) (_ :: _), Ast.tProd _ _ _ => true
+  | _, _ => false
+  end ||
+  match t, u with
+  (* Binary operations with implicit carriers and an instance can hide
+     different casts of the same operand. Try congruence before reducing
+     the casts and the common endpoint. *)
+  | Ast.tApp (Ast.tInd _ _ as f) [_; Ast.tApp (Ast.tConst _ _ as op) [_; _; _; _; _; _];
+                                     (Ast.tApp _ [_; Ast.tNat _ _; _] as k)],
+    Ast.tApp g [_; Ast.tApp op' [_; _; _; _; _; _]; l] =>
+      TemplateSyntaxEquality.eqb_template_term f g &&
+      TemplateSyntaxEquality.eqb_template_term op op' &&
+      TemplateSyntaxEquality.eqb_template_term k l
+  (* A shared endpoint can hide different representations of the
+     same computation. Keep the usual comparison for equal heads. *)
+  | Ast.tApp (Ast.tInd _ _ as f) [a; Ast.tApp x _; (Ast.tConstruct _ _ _ as k)],
+    Ast.tApp g [b; Ast.tApp y _; l] =>
+      negb (TemplateSyntaxEquality.eqb_template_term x y) &&
+      TemplateSyntaxEquality.eqb_template_term f g &&
+      TemplateSyntaxEquality.eqb_template_term a b &&
+      TemplateSyntaxEquality.eqb_template_term k l
+  | Ast.tApp (Ast.tInd _ _ as f) [Ast.tSort _; _; _],
+    Ast.tApp g [Ast.tSort _; _; _]
+  | Ast.tApp (Ast.tConst _ _ as f) [_; _; _], Ast.tApp g [_; _; _] =>
+      TemplateSyntaxEquality.eqb_template_term f g
+  | Ast.tApp (Ast.tConst _ _ as f) [_; x; a; b], Ast.tApp g [_; y; c; d] =>
+      TemplateSyntaxEquality.eqb_template_term f g &&
+      (negb (TemplateSyntaxEquality.eqb_template_term x y) ||
+       shared_binary_head a b c d)
+  | _, _ => false
+  end).
+
+(** Products over local parameters commonly leave an open codomain
+    with no head to unfold. Limit speculation there before returning
+    to ordinary conversion. Otherwise keep the full budget for
+    comparing dependent arguments and projected fields. *)
+Definition local_domain t :=
+  match t with
+  | Ast.tProd _ (Ast.tRel _) (Ast.tProd _ _ _) => false
+  | Ast.tProd _ (Ast.tRel _) _ => true
+  | _ => false
+  end.
+
+(** A shared application under a binder may still need several reductions
+    of its arguments. In this case allow the standard depth before giving
+    up on congruence and unfolding both sides independently. *)
+Definition applied_under_product t u :=
+  match t, u with
+  | Ast.tProd _ _ (Ast.tApp (Ast.tInd _ _ as f) [_; Ast.tApp (Ast.tConst _ _ as h) _; _]),
+    Ast.tProd _ _ (Ast.tApp g [_; Ast.tApp k _; _]) =>
+      TemplateSyntaxEquality.eqb_template_term f g &&
+      TemplateSyntaxEquality.eqb_template_term h k
+  | _, _ => false
+  end.
+
+(** A large arity mismatch is a reason to align the application
+    heads before reconstructing records. For smaller applications,
+    beta reduction may reveal a record even when the arities differ. *)
+Definition different_spines actual expected :=
+  match actual, expected with
+  | Ast.tApp _ xs, Ast.tApp _ ys =>
+      negb (Nat.eqb (length xs) (length ys)) &&
+      Nat.leb 6 (Nat.max (length xs) (length ys))
+  | _, _ => false
+  end.
+
+(** With the parameters and literal endpoint already identical,
+    try a short comparison of the variable operand before reducing
+    the arithmetic expression by ordinary conversion. *)
+(** Limit speculative descent when comparing a relation between two
+    applied predicates. If the second predicate is atomic, keep the
+    usual depth for congruence on the first. *)
+Definition nested_relation t :=
+  match t with
+  | Ast.tApp (Ast.tInd _ _) [Ast.tSort _; Ast.tApp (Ast.tInd _ _) [_; _; _];
+                            Ast.tApp (Ast.tInd _ _) _] => true
+  | _ => false
+  end.
+
+Definition fixed_literal_endpoint t u :=
+  match t, u with
+  | Ast.tApp f [a; b; _; (Ast.tApp _ [_; Ast.tNat _ _; _] as c)], Ast.tApp g [x; y; _; z] =>
+    TemplateSyntaxEquality.eqb_template_term f g &&
+    TemplateSyntaxEquality.eqb_template_term a x &&
+    TemplateSyntaxEquality.eqb_template_term b y &&
+    TemplateSyntaxEquality.eqb_template_term c z
+  | _, _ => false
+  end.
+
+(** The comparison is speculative. Its implementation can abandon the
+    search, in which case the caller continues with ordinary conversion.
+    Only a completed positive result is evidence of conversion. *)
+Definition attempt_folded (extended : bool) (run : folded_cache -> bool) :
+    { answer : bool | answer = true -> with_folded run = true } :=
+  @exist bool (fun answer => answer = true -> with_folded run = true) (with_folded run) (fun completed => completed).
+
+Definition folded_types Γ t u :=
+  let local := local_domain t && local_domain u in
+  let family := negb (local || different_spines t u) in
+  proj1_sig (attempt_folded (instance_parameter t && instance_parameter u) (fun cache =>
+    folded_compare (computed_carrier t && computed_carrier u) family cache
+    (if (local && negb (applied_under_product t u)) ||
+        (nested_relation t && nested_relation u) then 10
+     else if fixed_literal_endpoint t u then 8 else 96) Γ t u)).
+
+End Computation.
+
+Section Soundness.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls (PCUICEnvironment.declarations (fst Σ)) = Some declarations).
+Local Abbreviation universes := (template_universes Σ).
+Lemma folded_core_sound Γ t :
+  whnf_sound (Σ := Σ) Γ t (Some (folded_core declarations universes Γ t)).
+Proof.
+  unfold folded_core.
+  destruct (guarded_eval declarations universes _ _ Γ t) as [w|] eqn:run.
+  - rewrite <- run. exact (proj1 (guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _ Γ t)).
+  - apply unchanged_sound.
+Qed.
+
+Lemma folded_delta_sound Γ t other :
+  whnf_sound (Σ := Σ) Γ t (Some (folded_delta declarations universes Γ t other)).
+Proof.
+  unfold folded_delta.
+  destruct (folded_constant t) as [k|]; [|apply unchanged_sound].
+  match goal with |- context [if ?c then _ else _] => destruct c end; [apply unchanged_sound|].
+  destruct (unfold_head declarations universes k _ Γ t) as [w|] eqn:run.
+  - rewrite <- run. exact (proj1 (unfold_head_sound wfΣ hInj hHeads hNorm translated k _ Γ t)).
+  - apply unchanged_sound.
+Qed.
+
+Lemma align_projection_sound Γ t other :
+  whnf_sound (Σ := Σ) Γ t (Some (align_projection declarations universes Γ t other)).
+Proof.
+  unfold align_projection.
+  destruct (projection_target t other) as [l|]; [|apply unchanged_sound].
+  destruct (guarded_eval declarations universes _ _ Γ t) as [w|] eqn:run.
+  - rewrite <- run. exact (proj1 (guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _ Γ t)).
+  - apply unchanged_sound.
+Qed.
+
+Lemma align_delta_sound Γ t other :
+  whnf_sound (Σ := Σ) Γ t (Some (align_delta declarations universes Γ t other)).
+Proof.
+  unfold align_delta.
+  destruct (delta_target declarations t other) as [l|]; [|apply folded_delta_sound].
+  destruct (guarded_eval declarations universes _ _ Γ t) as [w|] eqn:run; [|apply folded_delta_sound].
+  match goal with |- context [if ?c then _ else _] => destruct c end; [|apply folded_delta_sound].
+  rewrite <- run. exact (proj1 (guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _ Γ t)).
+Qed.
+
+Lemma reduce_projection_sound retry Γ t :
+  whnf_sound (Σ := Σ) Γ t (Some (reduce_projection declarations universes retry Γ t)).
+Proof.
+  unfold reduce_projection.
+  match goal with |- context [if ?c then _ else _] => destruct c end; [|apply unchanged_sound].
+  destruct (guarded_eval declarations universes _ _ Γ t) as [w|] eqn:run; [|apply unchanged_sound].
+  rewrite <- run. exact (proj1 (guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _ Γ t)).
+Qed.
+
+Lemma retry_against_sound Γ t other :
+  whnf_sound (Σ := Σ) Γ t (Some (retry_against declarations universes Γ t other)).
+Proof.
+  unfold retry_against.
+  destruct (retry_application declarations universes t other).
+  { destruct (guarded_eval declarations universes _ _ Γ t) as [w|] eqn:run; [|apply unchanged_sound].
+    rewrite <- run. exact (proj1 (guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _ Γ t)). }
+  match goal with |- context [if ?c then _ else _] => destruct c end.
+  - apply unchanged_sound.
+  - apply reduce_projection_sound.
+Qed.
+
+Lemma expose_field_sound Γ t :
+  whnf_sound (Σ := Σ) Γ t (Some (expose_field declarations universes Γ t)).
+Proof.
+  unfold expose_field.
+  destruct (folded_constant t) as [k|]; [|apply unchanged_sound].
+  destruct (projection_wrapper declarations 3 k); [|apply unchanged_sound].
+  destruct (guarded_eval declarations universes _ _ Γ t) as [w|] eqn:run.
+  - rewrite <- run. exact (proj1 (guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _ Γ t)).
+  - apply unchanged_sound.
+Qed.
+
+Lemma compare_fields_with_sound family cmp
+  (ok : forall Γ t u, cmp Γ t u = true -> comparison_sound (Σ := Σ) Γ t u (Some true)) Γ t u :
+  compare_fields_with declarations universes family cmp Γ t u = true ->
+  comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  unfold compare_fields_with. rewrite andb_true_iff. intros [_ answer].
+  destruct (field_tree _ _ _ _) as [[[|]|]|] eqn:run; try discriminate answer.
+  eapply (head_step_sound wfΣ hInj hHeads hNorm hComparison
+    (completed_untyped_source wfΣ hInj hHeads hNorm hComparison declarations translated)).
+  eapply (field_tree_sound wfΣ hInj hHeads hNorm hComparison translated); [exact ok|exact run].
+Qed.
+
+Lemma next_delta_sound single Γ t other :
+  whnf_sound (Σ := Σ) Γ t (Some (next_delta declarations universes single Γ t other)).
+Proof.
+  destruct single; [apply folded_delta_sound|apply align_delta_sound].
+Qed.
+
+Lemma folded_compare_sound single family cache fuel Γ t u :
+  folded_compare declarations universes single family cache fuel Γ t u = true ->
+  comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  induction fuel as [|n IH] in Γ, t, u |- *;
+    cbn [folded_compare share_folded]; intro result;
+    apply orb_true_iff in result as [quick|rest];
+    [ | discriminate | | ];
+    try (apply orb_true_iff in quick as [same|irr];
+      [exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ same)
+      |exact (proof_argument_sound wfΣ hInj hNorm hComparison translated _ _ _ irr)]).
+  apply orb_true_iff in rest as [field|rest].
+  { apply andb_true_iff in field as [_ field].
+    apply andb_true_iff in field as [_ next].
+    exact (reducts_sound wfΣ hInj hNorm hComparison _ _ _ _ _
+      (expose_field_sound Γ t) (expose_field_sound Γ u) (IH _ _ _ next)). }
+  apply (reducts_sound wfΣ hInj hNorm hComparison _ _ _ _ _ (folded_core_sound Γ t) (folded_core_sound Γ u)).
+  apply (reducts_sound wfΣ hInj hNorm hComparison _ _ _ _ _
+    (reduce_projection_sound false Γ _) (reduce_projection_sound false Γ _)).
+  apply orb_true_iff in rest as [rest|eta].
+  2: { apply andb_true_iff in eta as [_ fields].
+       exact (compare_fields_with_sound family _ IH _ _ _ fields). }
+  rewrite delta_or_projections_eq in rest.
+  repeat rewrite Bool.orb_assoc in rest.
+  apply orb_true_iff in rest as [rest|delta].
+  2: { apply andb_true_iff in delta as [_ next].
+       exact (reducts_sound wfΣ hInj hNorm hComparison _ _ _ _ _ (next_delta_sound _ _ _ _) (next_delta_sound _ _ _ _)
+         (IH _ _ _ next)). }
+  apply orb_true_iff in rest as [rest|projections].
+  2: { apply andb_true_iff in projections as [_ next].
+       exact (reducts_sound wfΣ hInj hNorm hComparison _ _ _ _ _
+         (retry_against_sound Γ _ _) (retry_against_sound Γ _ _) (IH _ _ _ next)). }
+  apply orb_true_iff in rest as [rest|left].
+  2: { apply andb_true_iff in left as [_ next].
+       eapply (reducts_sound wfΣ hInj hNorm hComparison);
+         [apply align_projection_sound|apply unchanged_sound|exact (IH _ _ _ next)]. }
+  apply orb_true_iff in rest as [rest|right].
+  2: { apply andb_true_iff in right as [_ next].
+       eapply (reducts_sound wfΣ hInj hNorm hComparison);
+         [apply unchanged_sound|apply align_projection_sound|exact (IH _ _ _ next)]. }
+  apply orb_true_iff in rest as [rest|neutral].
+  2: { intros _ Γ0 t0 u0 eΓ et eu.
+       refine (neutral_convertible_sound wfΣ hInj hHeads hNorm hComparison _ eq_refl Γ0 t0 u0 eΓ et eu).
+       exact (neutral_at_sound wfΣ hInj hHeads hNorm hComparison translated _ IH
+         folded_neutral_depth _ _ _ neutral). }
+  apply orb_true_iff in rest as [rest|product].
+  2: { exact (product_with_sound wfΣ hInj hNorm hComparison _ IH _ _ _ product). }
+  apply orb_true_iff in rest as [rest|lambda].
+  - apply orb_true_iff in rest as [fields|same].
+    + apply andb_true_iff in fields as [_ fields].
+      exact (compare_fields_with_sound family _ IH _ _ _ fields).
+    + exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ same).
+  - exact (lambda_with_sound wfΣ hInj hHeads hNorm hComparison _ IH _ _ _ lambda).
+Qed.
+
+Lemma folded_types_sound Γ t u :
+  folded_types declarations universes Γ t u = true ->
+  comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  unfold folded_types.
+  destruct (attempt_folded _ _) as [answer completed].
+  intro result. change (answer = true) in result. specialize (completed result).
+  unfold with_folded in completed.
+  eapply folded_compare_sound. exact completed.
+Qed.
+
+End Soundness.
+End Folded.
 
 Module TemplateLNKernelTyping.
 Module R := TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.
@@ -172,12 +881,34 @@ Definition local_function (locals : K.context) :=
 Local Definition applied_lambda (t : Ast.term) :=
   match t with Ast.tApp (Ast.tLambda _ _ _) _ => true | _ => false end.
 
-Fixpoint compare_type_arguments (depth : nat) (Γ : Ast.Env.context) (t u : Ast.term) :=
-  let leaf := TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.binder_congruence declarations universes 12 in
+(** When a projection on one side hides the head of the other,
+    reduce to that head and compare the arguments. Both directions use
+    the guarded evaluator, and a failed probe leaves conversion intact. *)
+Local Definition compare_to_head child Γ t u :=
+  match TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.spine_constant t, TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.spine_constant u with
+  | Some c, Some d =>
+      let probe kn := TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare declarations universes
+        (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval declarations universes (fun x => ReflectEq.eqb x kn) 96) child Γ t u in
+      negb (ReflectEq.eqb c d) && (probe c || probe d)
+  | _, _ => false
+  end.
+
+(** A completed bounded probe is deterministic, including a negative
+    answer. The cache key includes all three strategies, remaining depth
+    and the complete local context. See [argument_replay_exact]. *)
+Definition share_type_arguments (env : Ast.Env.global_declarations)
+    (comparison : template_universe_comparison) (targeted limited deep : bool)
+    (depth : nat) (Γ : Ast.Env.context) (t u : Ast.term)
+    (run : unit -> bool) := run tt.
+
+Fixpoint compare_type_arguments (targeted limited deep : bool) (depth : nat) (Γ : Ast.Env.context) (t u : Ast.term) :=
+  share_type_arguments declarations universes targeted limited deep depth Γ t u (fun _ =>
+  let leaf := TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.binder_congruence_with declarations universes limited deep 12 in
   match depth with
   | 0 => leaf Γ t u
   | S k =>
-      let child := compare_type_arguments k in
+      let child := compare_type_arguments targeted limited deep k in
+      (targeted && compare_to_head child Γ t u) ||
       TemplateConversionPartial.template_partial_shortcut t u ||
       TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.lambda_with declarations universes child Γ t u ||
       TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.product_with declarations universes child Γ t u ||
@@ -188,7 +919,7 @@ Fixpoint compare_type_arguments (depth : nat) (Γ : Ast.Env.context) (t u : Ast.
       TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare declarations universes
         (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval declarations universes (fun _ => false) 64) child Γ t u ||
       leaf Γ t u
-  end.
+  end).
 
 (** A relation applied to a carrier and two operands often differs only
     in the instance projections inside the operands. In an algebraic
@@ -242,6 +973,52 @@ Fixpoint product_alias_depth (fuel depth : nat) (t u : Ast.term) :=
   | _, _ => 0
   end.
 
+(** A relation can be presented with its operands folded on one side
+    and expanded on the other. Compare the applications before expanding
+    the relation, leaving products and lambda operands to the old path. *)
+Definition applied_relation_operands t :=
+  match t with
+  | Ast.tApp (Ast.tInd _ _) [_; Ast.tApp (Ast.tConst _ _) _; Ast.tApp (Ast.tConst _ _) _] => true
+  | _ => false
+  end.
+
+(** If each side uses one common operation on both operands and the
+    operations differ, a folded definition may have to be unfolded on
+    both operands. Retain the original depth allowance in that case.
+    Otherwise also bound the work of each speculative leaf. *)
+Definition folded_relation_pair t u :=
+  match t, u with
+  | Ast.tApp _ [_; x; y], Ast.tApp _ [_; a; b] =>
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.same_spine_head x y &&
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.same_spine_head a b &&
+      negb (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.same_spine_head x a)
+  | _, _ => false
+  end.
+
+(** If the relation and literal endpoint agree but the other operand
+    has a different head, try registered arithmetic before the expensive
+    local argument comparison. The structural comparison remains available. *)
+Definition different_literal_operands t u :=
+  match t, u with
+  | Ast.tApp (Ast.tInd _ _ as f) [_; Ast.tApp x _; (Ast.tApp _ [_; Ast.tNat _ _; _] as c)],
+    Ast.tApp g [_; Ast.tApp y _; z] =>
+      negb (TemplateSyntaxEquality.eqb_template_term x y) &&
+      TemplateSyntaxEquality.eqb_template_term f g &&
+      TemplateSyntaxEquality.eqb_template_term c z
+  | _, _ => false
+  end.
+
+(** When the last two arguments are both computations on one side
+    and literals on the other, let registered arithmetic try them before
+    spending the local comparison budget on unfolded numerals. *)
+Definition computed_literals t u :=
+  match t, u with
+  | Ast.tApp f [_; _; Ast.tApp _ _; Ast.tApp _ _],
+    Ast.tApp g [_; _; Ast.tNat _ _; Ast.tNat _ _] =>
+      TemplateSyntaxEquality.eqb_template_term f g
+  | _, _ => false
+  end.
+
 Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
     (locals : K.context) (actual expected : K.term) :=
   match unfolds with
@@ -255,6 +1032,7 @@ Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
         structured in
       let t := K.syntax actual in
       let u := K.syntax expected in
+      let deep := matching_relation t u && applied_relation_operands t && applied_relation_operands u in
       let operand_redex := matching_relation t u && (relation_redex t || relation_redex u) in
       let redex := exposes_type t u || exposes_type u t || operand_redex in
       let family := matching_binary_family t u &&
@@ -263,30 +1041,186 @@ Local Definition compare_local_types_with (context : unit -> Ast.Env.context)
         | [] => product_alias_depth 12 0 t u
         | _ => 0
         end in
-      (same_head || redex || family || negb (Nat.eqb budget 0) || local_function locals) &&
+      let numeric := computed_literals t u || computed_literals u t in
+      let probe := Folded.early_probe t u && negb numeric in
+      let ordinary := (deep || same_head || redex || family ||
+                       negb (Nat.eqb budget 0) || local_function locals) &&
+                      negb (different_literal_operands t u || numeric) in
+      (probe || ordinary) &&
       let t := K.close (length locals) actual in
       let u := K.close (length locals) expected in
       negb (TemplateSyntaxEquality.eqb_template_term t u) &&
+      (* A relation over a bundled type can expose projections directly.
+         Compare the projected arguments before descending into the full
+         instance through the local argument comparison. *)
+      ((probe &&
+        Folded.folded_types declarations universes (context tt) t u) ||
       (* When the relation is already visible, descend through it and
          its operand before binder congruence. A beta step at the outer
          head may still expose a whole type and needs the deeper search. *)
-      compare_type_arguments
-        (if operand_redex then 2 else if same_head then 0 else if family then 9 else
+      ordinary && compare_type_arguments false (deep && negb (folded_relation_pair t u)) deep
+        (if deep then 6 else if operand_redex then 2 else if same_head then 0 else if family then 9 else
           match budget with 0 => 6 | S _ => budget end)
-        (context tt) t u
+        (context tt) t u)
   | _ => false
   end.
 
 Definition compare_local_types (locals : K.context) (actual expected : K.term) :=
   compare_local_types_with (fun _ => K.close_context locals) locals actual expected.
 
+(** When the two propositions use the same literal as an endpoint,
+    comparing the other operands directly can avoid evaluating the
+    enclosing decision repeatedly. This only schedules the ordinary
+    cumulative comparison. Neither operand is accepted on shape alone. *)
+Local Definition fixed_endpoint t :=
+  match t with
+  | Ast.tConstruct _ _ _ | Ast.tApp _ [_; Ast.tNat _ _; _] => true
+  | _ => false
+  end.
+
+Local Definition compare_endpoint b c y z :=
+  match b, y with
+  | Ast.tApp (Ast.tConst _ _) _, Ast.tApp (Ast.tConst _ _) _ =>
+    fixed_endpoint c && TemplateSyntaxEquality.eqb_template_term c z
+  | _, _ => false
+  end.
+
+(** A bare inductive carrier rules out overloaded numerals on
+    parameterized structures. Keep the structural comparison for
+    higher-arity predicates, whose arguments may hide costly reductions. *)
+Local Definition simple_relation t :=
+  match t with
+  | Ast.tApp _ [Ast.tInd _ _; Ast.tApp _ args; Ast.tConstruct _ _ _]
+  | Ast.tApp _ [Ast.tInd _ _; Ast.tConstruct _ _ _; Ast.tApp _ args] =>
+      Nat.leb (length args) 3
+  | Ast.tApp _ (Ast.tInd _ _ :: _) => true
+  | _ => false
+  end.
+
+Local Definition direct_relation (actual expected : K.term) :=
+  simple_relation (K.syntax actual) && simple_relation (K.syntax expected) &&
+  match K.syntax actual, K.syntax expected with
+  | Ast.tApp f [a;b;c], Ast.tApp g [x;y;z] =>
+    TemplateSyntaxEquality.eqb_template_term f g &&
+    TemplateSyntaxEquality.eqb_template_term a x &&
+    (compare_endpoint b c y z || compare_endpoint c b z y)
+  | Ast.tApp f [a;d;b;c], Ast.tApp g [x;e;y;z] =>
+    TemplateSyntaxEquality.eqb_template_term a x &&
+    TemplateSyntaxEquality.eqb_template_term d e &&
+    (* Same-direction comparisons can share the registered arithmetic
+       conversion of the two operands. Keep that route available. *)
+    negb (TemplateSyntaxEquality.eqb_template_term f g) &&
+    (compare_endpoint b c z y || compare_endpoint c b y z)
+  | _, _ => false
+  end.
+
+(** A large arity mismatch often hides an eliminator applied to its
+    major premise. Compare the exposed heads before probing individual
+    arguments. This only changes the order of certified comparisons. *)
+Local Definition different_spines (actual expected : K.term) :=
+  Folded.different_spines (K.syntax actual) (K.syntax expected).
+
+Local Definition skip_registered actual expected :=
+  (different_spines actual expected || direct_relation actual expected) &&
+  negb (TemplateLNNatShortcut.TemplateLNNatShortcut.linear_argument (K.syntax actual) ||
+        TemplateLNNatShortcut.TemplateLNNatShortcut.linear_argument (K.syntax expected)).
+
+Local Definition registered_types (context : unit -> Ast.Env.context)
+    (locals : K.context) (actual expected : K.term) :=
+  match unfolds with
+  | R.ln_only _ =>
+    if skip_registered actual expected then p_ret false else TemplateLNNatShortcut.TemplateLNNatShortcut.compare_registered declarations universes valid_sort valid_instance
+      TemplateNatContextStage.arithmetic_oracle_fuel context locals actual expected
+  | _ => p_ret false
+  end.
+
+(** Both types are sorted at the application boundary. When arithmetic
+    comparison declines, try argument and binder congruence before
+    expanding either type with the general cumulative comparison. Bound
+    the speculative search at each leaf, including its continuations. *)
+(** Preserve the argument comparison budget after a shared product
+    telescope. The cap bounds speculative work on very large types. *)
+Local Fixpoint structural_depth fuel t u :=
+  match fuel, t, u with
+  | S k, Ast.tProd _ _ b, Ast.tProd _ _ d => S (structural_depth k b d)
+  | _, _, _ => 6
+  end.
+
+(** A shared first operand can leave a local definition on one
+    side and an application on the other. Allow conversion to expose
+    the local definition while the enclosing relation stays folded. *)
+Local Definition relation_local_argument t u :=
+  match t, u with
+  | Ast.tApp _ [_; x; Ast.tRel _], Ast.tApp _ [_; y; Ast.tApp _ _] =>
+    TemplateSyntaxEquality.eqb_template_term x y
+  | _, _ => false
+  end.
+
+(** A wide application can expose many distinct instance paths.
+    Keep the common head folded and compare its arguments recursively
+    before expanding the applications through the ordinary checker. *)
+Definition wide_application t u :=
+  match t,u with
+  | Ast.tApp f xs, Ast.tApp g ys =>
+      Nat.leb 6 (length xs) && Nat.eqb (length xs) (length ys) &&
+      TemplateSyntaxEquality.eqb_template_term f g
+  | _, _ => false
+  end.
+
+Definition structural_types_with (context : unit -> Ast.Env.context)
+    (locals : K.context) (actual expected : K.term) :=
+  match unfolds with
+  | R.ln_only _ =>
+    if direct_relation actual expected then false else
+    let t := K.syntax actual in let u := K.syntax expected in
+    (* Equal open syntax can have different substitutions. Compare
+       the closed terms, with each substitution applied separately. *)
+    (Folded.mixed_product t u || match t, u with
+    | Ast.tProd _ _ _, Ast.tProd _ _ _
+    | Ast.tApp _ _, Ast.tApp _ _ => true
+    | _, _ => false
+    end) &&
+    (* Try the bounded argument comparison before descending under
+       binders and unfolding projections on both sides. *)
+    ((negb (TemplateSyntaxEquality.eqb_template_term t u ||
+            different_spines actual expected || wide_application t u || Folded.mixed_product t u) &&
+      let targeted :=
+      (matching_relation t u && (relation_local_argument t u || relation_local_argument u t)) ||
+      match t, u with
+      | Ast.tApp _ xs, Ast.tApp _ ys =>
+        Nat.leb 6 (length xs) && Nat.leb 6 (length ys) &&
+        (match t, u with
+         | Ast.tApp (Ast.tInd i _) _, Ast.tApp (Ast.tInd j _) _ =>
+           ReflectEq.eqb i j && Nat.eqb (length xs) (length ys)
+         | _, _ => TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.same_spine_head t u
+         end)
+      | Ast.tProd _ _ (Ast.tProd _ _ _), Ast.tProd _ _ (Ast.tProd _ _ _) => true
+      | _, _ => false
+      end in
+    (* Products can hide a large conversion in each domain. Keep a
+       work limit on these probes even when the codomain calls for
+       a deeper comparison. *)
+    let limited := match t with Ast.tProd _ _ _ => true | _ => negb targeted end in
+    compare_type_arguments targeted limited targeted (structural_depth 30 t u) (context tt)
+      (K.close (length locals) actual) (K.close (length locals) expected)) ||
+    (* Avoid repeating the local folded probe. Keep the same exclusion
+       for paired numeral computations deferred to arithmetic above. *)
+    (negb (Folded.early_probe t u) &&
+     Folded.folded_types declarations universes (context tt)
+       (K.close (length locals) actual) (K.close (length locals) expected)))
+  | _ => false
+  end.
+
 Local Definition check (locals : K.context) (inferred : partial (option K.term))
     (expected : K.term) : partial (option unit).
 Proof using declarations universes unfolds valid_sort valid_instance.
   exact (bind_some inferred (fun actual =>
     if compare_local_types locals actual expected then p_ret (Some tt) else
+    p_bind (registered_types (fun _ => K.close_context locals) locals actual expected) (fun compared =>
+    if compared then p_ret (Some tt) else
+    if structural_types_with (fun _ => K.close_context locals) locals actual expected then p_ret (Some tt) else
     p_bind (cumulative locals actual expected) (fun result =>
-      p_ret (match result with Some true => Some tt | _ => None end)))).
+      p_ret (match result with Some true => Some tt | _ => None end))))).
 Defined.
 
 Local Definition extend (locals : K.context) name (body : option K.term) (domain : K.term) :=
@@ -884,6 +1818,105 @@ Fixpoint infer_at size depth (raw : Ast.term) (locals : K.context) {struct raw}
   | _ => p_ret None
   end.
 
+(** A canonical string contains a list of character applications. At
+    a non-indexed constructor with one parameter and two fields the
+    final argument is used only through its inferred type. Check each
+    distinct scalar on a singleton list and reuse the result inductively
+    when the tail has the very same type as the empty list. *)
+Definition uniform_cons (n : string_names) :=
+  match template_constructor declarations n.(sn_list) 1 with
+  | Some (md, cd) =>
+      match template_constructor_telescope n.(sn_list) n.(sn_list_univ) md cd,
+        template_assumptions md.(Ast.Env.ind_params), cd.(Ast.Env.cstr_indices) with
+      | [a; b; c], 1, [] =>
+          match a.(TemplateBasicAst.decl_body), b.(TemplateBasicAst.decl_body),
+                c.(TemplateBasicAst.decl_body) with
+          | None, None, None => true
+          | _, _, _ => false
+          end
+      | _, _, _ => false
+      end
+  | _ => false
+  end.
+
+Local Lemma replay_cons locals n a b x y ix iy ty :
+  uniform_cons n = true ->
+  ix ↦ Some ty -> iy ↦ Some ty ->
+  infer_constructor locals n.(sn_list) 1 n.(sn_list_univ) [a; b; (x, ix)] ↦ Some ty ->
+  infer_constructor locals n.(sn_list) 1 n.(sn_list_univ) [a; b; (y, iy)] ↦ Some ty.
+Proof.
+  unfold uniform_cons, infer_constructor.
+  destruct (template_constructor declarations (sn_list n) 1) as [[md cd]|]; [|discriminate].
+  destruct (template_constructor_telescope _ _ _ _) as [|p [|q [|r [|z rest]]]]; try discriminate.
+  destruct (template_assumptions _) as [|[|m]] eqn:params; try discriminate.
+  destruct (Ast.Env.cstr_indices cd) eqn:indices; try discriminate.
+  destruct (TemplateBasicAst.decl_body p) eqn:dp; try discriminate.
+  destruct (TemplateBasicAst.decl_body q) eqn:dq; try discriminate.
+  destruct (TemplateBasicAst.decl_body r) eqn:dr; try discriminate.
+  intros _ hx hy observed.
+  destruct (valid_instance _ _); [|exact observed].
+  destruct a as [a ia], b as [b ib].
+  cbn [check_telescope] in observed |- *.
+  rewrite dp in observed |- *. cbn [check_telescope] in observed |- *.
+  rewrite dq in observed |- *. cbn [check_telescope] in observed |- *.
+  rewrite dr in observed |- *. cbn [check_telescope] in observed |- *.
+  destruct (bind_some_split _ _ _ observed) as [[] [checked returned]].
+  eapply bind_some_join with (a := tt).
+  - destruct (bind_some_split _ _ _ checked) as [[] [ha checked']].
+    destruct (bind_some_split _ _ _ checked') as [[] [hb checked'']].
+    destruct (bind_some_split _ _ _ checked'') as [[] [hc done]].
+    eapply bind_some_join; [exact ha|]. eapply bind_some_join; [exact hb|].
+    eapply bind_some_join; [|exact done].
+    unfold check in hc |- *.
+    destruct (bind_some_split _ _ _ hc) as [v [hv ok]].
+    assert (v = ty).
+    { destruct hv as [h hv], hx as [h' hx]. pose proof (unique_value ix h h') as same. rewrite hv, hx in same. now injection same. }
+    subst v. eapply bind_some_join; eassumption.
+  - unfold constructor_type in returned |- *.
+    rewrite indices, params in returned |- *. exact returned.
+Qed.
+
+Lemma replay_string_list size depth locals n payload ty :
+  uniform_cons n = true ->
+  infer_at size depth (Ast.string_list n []) locals ↦ Some ty ->
+  (forall c, In c payload ->
+    infer_at size depth (Ast.string_list n [c]) locals ↦ Some ty) ->
+  infer_at size depth (Ast.string_list n payload) locals ↦ Some ty.
+Proof.
+  intros uniform empty scalars. induction payload as [|c rest IH]; [exact empty|].
+  specialize (IH (fun v mem => scalars v (or_intror mem))).
+  specialize (scalars c (or_introl eq_refl)).
+  eapply replay_cons; [exact uniform|exact empty|exact IH|exact scalars].
+Qed.
+
+(** The extracted memo reads a type only when all observations required
+    by [replay_string_list] succeeded. Otherwise it calls [run] on the
+    original payload. In particular it never assumes a character is valid. *)
+Definition share_string_list (payload : string_payload) (uniform : unit -> bool)
+    (run : string_payload -> partial (option K.term)) := run payload.
+
+Local Definition expansion_inference size depth locals n payload expansion
+    (slow : unit -> partial (option K.term)) :=
+  if TemplateSyntaxEquality.eqb_template_term expansion (Ast.string_expansion n payload) then
+    match expansion with
+    | Ast.tApp f [arg] =>
+        let here t := infer_at size depth t locals in
+        let chars := share_string_list payload (fun _ => uniform_cons n)
+          (fun xs => here (Ast.string_list n xs)) in
+        infer_spine locals f [(K.open_binders size depth (K.encode arg), chars)] (here f)
+    | _ => slow tt
+    end
+  else slow tt.
+
+Local Lemma expansion_inference_exact size depth locals n payload expansion slow :
+  slow tt = infer_at size depth expansion locals ->
+  expansion_inference size depth locals n payload expansion slow = infer_at size depth expansion locals.
+Proof.
+  intro same. unfold expansion_inference.
+  destruct (TemplateSyntaxEquality.eqb_template_term_spec expansion (Ast.string_expansion n payload));
+    [subst expansion; reflexivity|exact same].
+Qed.
+
 (** * The closed context kept along the inference
 
     The shortcut layer closes the context of a comparison it fires on, once
@@ -935,6 +1968,9 @@ Local Definition check_hinted (locals : K.context) (closed : closing locals)
   bind_some inferred (fun actual =>
     if compare_local_types_with (fun _ => comparison_context locals closed) locals actual expected
     then p_ret (Some tt) else
+    p_bind (registered_types (fun _ => comparison_context locals closed) locals actual expected) (fun compared =>
+    if compared then p_ret (Some tt) else
+    if structural_types_with (fun _ => comparison_context locals closed) locals actual expected then p_ret (Some tt) else
     p_bind (match unfolds with
       | TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.custom_unfolding policy =>
           TemplateLNNatShortcut.TemplateLNNatShortcut.run_short_sorted_cumul_hinted
@@ -947,7 +1983,7 @@ Local Definition check_hinted (locals : K.context) (closed : closing locals)
       | _ => TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.cumulative
           declarations universes valid_sort valid_instance unfolds
       end locals actual expected) (fun result =>
-      p_ret (match result with Some true => Some tt | _ => None end))).
+      p_ret (match result with Some true => Some tt | _ => None end)))).
 
 Local Fixpoint check_telescope_hinted locals closed (fields : Ast.Env.context) (values : list K.term)
     (inputs : list (K.term * partial (option K.term))) : partial (option unit) :=
@@ -1041,8 +2077,10 @@ Local Definition opened_form size depth (carried : option Ast.term) (raw : Ast.t
   | None => K.syntax (K.open_binders size depth (K.encode raw))
   end.
 
-(** The extraction hook keys the completed answer by the full input,
-    including the opening information and local context. *)
+(** Exact replay retains the full input. For scoped requests starting at
+    size zero, the runtime can also look up a positive typing witness for
+    the opened term in an actual tail of the context. See
+    [completed_inference_evidence] and [cons_inference_evidence]. *)
 Definition share_ln_inference (declarations : Ast.Env.global_declarations)
     (universes : template_universe_comparison)
     (policy : TemplateLNReferenceLeaves.TemplateLNReferenceLeaves.conversion_policy)
@@ -1050,6 +2088,13 @@ Definition share_ln_inference (declarations : Ast.Env.global_declarations)
     (guard : recursive_guard) (size depth : nat) (raw : Ast.term)
     (carried : option Ast.term) (locals : K.context) (closed : closing locals)
     (run : unit -> partial (option K.term)) : partial (option K.term) := run tt.
+
+(** A recursive block has one context for all its bodies. A case supplies
+    a context for its motive and each branch. Close each of these contexts
+    once and extend the result under binders, as in lambda inference.
+    [infer_open_exact] permits any witness of the exact closing. *)
+Local Definition exact_closing (inner : K.context) : closing inner :=
+  Some (@exist _ _ (K.close_context inner) eq_refl).
 
 Fixpoint infer_open size depth (raw : Ast.term) (carried : option Ast.term)
     (locals : K.context) (closed : closing locals) {struct raw} : partial (option K.term) :=
@@ -1085,24 +2130,26 @@ Fixpoint infer_open size depth (raw : Ast.term) (carried : option Ast.term)
       let opened_defs := open_signatures size depth defs in
       let types := map (fun d => here d.(TemplateBasicAst.dtype) None) defs in
       let inner := K.recursive_context locals opened_defs in
+      let inner_closed := exact_closing inner in
       let bodies := map (fun d => infer_open size (length defs + depth)
-        d.(TemplateBasicAst.dbody) None inner None) defs in
+        d.(TemplateBasicAst.dbody) None inner inner_closed) defs in
       infer_recursive guard locals false opened_defs (guard_definitions size depth defs) index types bodies
   | Ast.tCoFix defs index =>
       let opened_defs := open_signatures size depth defs in
       let types := map (fun d => here d.(TemplateBasicAst.dtype) None) defs in
       let inner := K.recursive_context locals opened_defs in
+      let inner_closed := exact_closing inner in
       let bodies := map (fun d => infer_open size (length defs + depth)
-        d.(TemplateBasicAst.dbody) None inner None) defs in
+        d.(TemplateBasicAst.dbody) None inner inner_closed) defs in
       infer_recursive guard locals true opened_defs (guard_definitions size depth defs) index types bodies
   | Ast.tCase ci pred receiver branches =>
       match whole (Ast.tCase ci pred receiver branches) with
       | Ast.tCase _ pred' receiver' _ =>
           let motive inner := infer_open size (length pred.(Ast.pcontext) + depth)
-            pred.(Ast.preturn) None inner None in
+            pred.(Ast.preturn) None inner (exact_closing inner) in
           let branch_inputs := map (fun br =>
             (br.(Ast.bcontext), fun inner => infer_open size (length br.(Ast.bcontext) + depth)
-              br.(Ast.bbody) None inner None)) branches in
+              br.(Ast.bbody) None inner (exact_closing inner))) branches in
           let indices := match pred.(Ast.pinvert), pred'.(Ast.pinvert) with
             | Some terms, Some terms' => pair_inputs here terms terms'
             | _, _ => []
@@ -1123,7 +2170,9 @@ Fixpoint infer_open size depth (raw : Ast.term) (carried : option Ast.term)
   | Ast.tStr names payload expansion =>
       match whole (Ast.tStr names payload expansion) with
       | Ast.tStr _ _ expansion' =>
-          infer_string locals names payload (K.encode expansion') (here expansion (Some expansion'))
+          infer_string locals names payload (K.encode expansion')
+            (expansion_inference size depth locals names payload expansion
+              (fun _ => here expansion (Some expansion')))
       | _ => p_ret None
       end
   | Ast.tArray u values default A =>
@@ -1334,12 +2383,12 @@ Proof.
       exact (pair_inputs_exact _ (fun a => infer_at size depth a locals) size depth _ same). }
     rewrite (same_indices _ indices).
     apply infer_case_ext.
-    * intro inner. exact (IH _ size _ None inner None (or_introl eq_refl)).
+    * intro inner. exact (IH _ size _ None inner (exact_closing inner) (or_introl eq_refl)).
     * pose (same_branches := fun l : list (Ast.branch Ast.term) =>
         Forall2 (fun br br' : list aname * (K.context -> partial (option K.term)) =>
             fst br = fst br' /\ forall inner, snd br inner = snd br' inner)
           (map (fun br : Ast.branch Ast.term => (Ast.bcontext br, fun inner =>
-            infer_open size (length (Ast.bcontext br) + depth) (Ast.bbody br) None inner None)) l)
+            infer_open size (length (Ast.bcontext br) + depth) (Ast.bbody br) None inner (exact_closing inner))) l)
           (map (fun br : Ast.branch Ast.term => (Ast.bcontext br, fun inner =>
             infer_at size (length (Ast.bcontext br) + depth) (Ast.bbody br) inner)) l)).
       refine ((fix same (l : list (Ast.branch Ast.term)) : same_branches l :=
@@ -1349,7 +2398,7 @@ Proof.
         end) branches).
       { constructor. }
       { unfold same_branches. cbn [map]. constructor; [split; [reflexivity|]|exact (same rest)].
-        intro inner. exact (IH (Ast.bbody br) size _ None inner None (or_introl eq_refl)). }
+        intro inner. exact (IH (Ast.bbody br) size _ None inner (exact_closing inner) (or_introl eq_refl)). }
   - (* tProj *)
     cbn [infer_open infer_at share_ln_inference].
     rewrite (opened_form_valid _ _ _ _ valid).
@@ -1371,12 +2420,12 @@ Proof.
     + generalize (K.recursive_context locals (open_signatures size depth defs)).
       generalize (length defs + depth). intros inner_depth inner.
       exact ((fix bodies (l : list (TemplateBasicAst.def Ast.term)) :
-        map (fun d => infer_open size inner_depth (TemplateBasicAst.dbody d) None inner None) l =
+        map (fun d => infer_open size inner_depth (TemplateBasicAst.dbody d) None inner (exact_closing inner)) l =
         map (fun d => infer_at size inner_depth (TemplateBasicAst.dbody d) inner) l :=
         match l with
         | [] => eq_refl
         | d :: rest => f_equal2 cons
-            (IH (TemplateBasicAst.dbody d) size inner_depth None inner None (or_introl eq_refl)) (bodies rest)
+            (IH (TemplateBasicAst.dbody d) size inner_depth None inner (exact_closing inner) (or_introl eq_refl)) (bodies rest)
         end) defs).
   - (* tCoFix *)
     cbn [infer_open infer_at share_ln_inference].
@@ -1392,12 +2441,12 @@ Proof.
     + generalize (K.recursive_context locals (open_signatures size depth defs)).
       generalize (length defs + depth). intros inner_depth inner.
       exact ((fix bodies (l : list (TemplateBasicAst.def Ast.term)) :
-        map (fun d => infer_open size inner_depth (TemplateBasicAst.dbody d) None inner None) l =
+        map (fun d => infer_open size inner_depth (TemplateBasicAst.dbody d) None inner (exact_closing inner)) l =
         map (fun d => infer_at size inner_depth (TemplateBasicAst.dbody d) inner) l :=
         match l with
         | [] => eq_refl
         | d :: rest => f_equal2 cons
-            (IH (TemplateBasicAst.dbody d) size inner_depth None inner None (or_introl eq_refl)) (bodies rest)
+            (IH (TemplateBasicAst.dbody d) size inner_depth None inner (exact_closing inner) (or_introl eq_refl)) (bodies rest)
         end) defs).
   - (* tArray *)
     cbn [infer_open infer_at share_ln_inference].
@@ -1421,7 +2470,8 @@ Proof.
     unfold opened_term. cbn [K.map_free K.map_free_step].
     change (K.map_free (K.open_telescope_name size depth) 0) with (opened_term size depth).
     rewrite open_binders_opened_term.
-    now rewrite (IH expansion size depth (Some (opened_term size depth expansion)) locals closed (or_intror eq_refl)).
+    rewrite expansion_inference_exact; [reflexivity|].
+    exact (IH expansion size depth (Some (opened_term size depth expansion)) locals closed (or_intror eq_refl)).
 Qed.
 
 Definition infer_with_policy locals (subject : K.term) :=
@@ -1568,14 +2618,21 @@ Proof.
   - apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in continued. discriminate.
 Qed.
 
-Lemma compare_type_arguments_sound depth Γ t u :
-  compare_type_arguments declarations universes depth Γ t u = true ->
+Lemma compare_type_arguments_sound targeted limited deep depth Γ t u :
+  compare_type_arguments declarations universes targeted limited deep depth Γ t u = true ->
   UntypedConversionSoundness.comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
   induction depth as [|depth IH] in Γ, t, u |- *.
-  - exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.binder_congruence_sound wfΣ hInj hHeads hNorm hComparison translated 12 Γ t u).
-  - cbn [compare_type_arguments]. rewrite !orb_true_iff.
-    intros [[[[[[short|lam]|prod]|neutral]|beta]|reduced]|leaf].
+  - exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.binder_congruence_with_sound wfΣ hInj hHeads hNorm hComparison translated limited deep 12 Γ t u).
+  - cbn [compare_type_arguments share_type_arguments]. rewrite !orb_true_iff.
+    intros [[[[[[[target|short]|lam]|prod]|neutral]|beta]|reduced]|leaf].
+    + apply andb_true_iff in target as [_ target].
+      unfold compare_to_head in target.
+      destruct (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.spine_constant t), (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.spine_constant u); try discriminate.
+      apply andb_true_iff in target as [_ target].
+      apply orb_true_iff in target as [found|found];
+        exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare_sound wfΣ hInj hHeads hNorm hComparison translated _
+          (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _) _ IH Γ t u found).
     + exact (UntypedConversionSoundness.shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ short).
     + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.lambda_with_sound wfΣ hInj hHeads hNorm hComparison _ IH Γ t u lam).
     + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.product_with_sound wfΣ hInj hNorm hComparison _ IH Γ t u prod).
@@ -1585,7 +2642,7 @@ Proof.
         (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _) _ IH Γ t u beta).
     + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare_sound wfΣ hInj hHeads hNorm hComparison translated _
         (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _) _ IH Γ t u reduced).
-    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.binder_congruence_sound wfΣ hInj hHeads hNorm hComparison translated 12 Γ t u leaf).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.binder_congruence_with_sound wfΣ hInj hHeads hNorm hComparison translated limited deep 12 Γ t u leaf).
 Qed.
 
 Lemma compare_local_types_sound Γ B A sB sA :
@@ -1599,7 +2656,39 @@ Proof.
   apply andb_true_iff in accepted as [_ accepted].
   apply andb_true_iff in accepted as [_ accepted].
   rewrite K.read_context_length, K.close_read_context, !K.close_read in accepted.
-  pose proof (compare_type_arguments_sound _ _ _ _ accepted eq_refl Γ B A eq_refl eq_refl eq_refl
+  apply orb_true_iff in accepted as [first|accepted].
+  { apply andb_true_iff in first as [_ folded].
+    pose proof (Folded.folded_types_sound
+      wfΣ hInj hHeads hNorm hComparison translated _ _ _ folded eq_refl Γ B A eq_refl eq_refl eq_refl
+      (tSort sB) (tSort sA) hB hA (inl (inr (sB; (sA; (eq_refl, eq_refl)))))) as chain.
+    destruct chain as [chain]. exact (sq (PCUICArityRaise.raise_chain _ _ _ _ chain)). }
+  apply andb_true_iff in accepted as [_ accepted].
+  pose proof (compare_type_arguments_sound _ _ _ _ _ _ _ accepted eq_refl Γ B A eq_refl eq_refl eq_refl
+    (tSort sB) (tSort sA) hB hA (inl (inr (sB; (sA; (eq_refl, eq_refl)))))) as chain.
+  destruct chain as [chain]. exact (sq (PCUICArityRaise.raise_chain _ _ _ _ chain)).
+Qed.
+
+Lemma structural_types_sound Γ B A sB sA :
+  Σ ⨾ Γ ⊢ B : tSort sB ->
+  Σ ⨾ Γ ⊢ A : tSort sA ->
+  structural_types_with declarations universes unfolds (fun _ => K.close_context (encoded_context Γ))
+    (encoded_context Γ) (quoted Γ B) (quoted Γ A) = true ->
+  ∥ PCUICArityRaise.Raise Σ Γ B A ∥.
+Proof.
+  intros hB hA accepted.
+  unfold structural_types_with in accepted. destruct unfolds; try discriminate.
+  destruct (direct_relation _ _) eqn:direct in accepted; [discriminate|].
+  apply andb_true_iff in accepted as [_ accepted].
+  rename accepted into compared.
+  rewrite K.read_context_length, K.close_read_context, !K.close_read in compared.
+  rewrite Bool.orb_comm in compared. apply orb_true_iff in compared as [folded|compared].
+  { apply andb_true_iff in folded as [_ folded].
+    pose proof (Folded.folded_types_sound
+      wfΣ hInj hHeads hNorm hComparison translated _ _ _ folded eq_refl Γ B A eq_refl eq_refl eq_refl
+      (tSort sB) (tSort sA) hB hA (inl (inr (sB; (sA; (eq_refl, eq_refl)))))) as chain.
+    destruct chain as [chain]. exact (sq (PCUICArityRaise.raise_chain _ _ _ _ chain)). }
+  apply andb_true_iff in compared as [_ compared].
+  pose proof (compare_type_arguments_sound _ _ _ _ _ _ _ compared eq_refl Γ B A eq_refl eq_refl eq_refl
     (tSort sB) (tSort sA) hB hA (inl (inr (sB; (sA; (eq_refl, eq_refl)))))) as chain.
   destruct chain as [chain]. exact (sq (PCUICArityRaise.raise_chain _ _ _ _ chain)).
 Qed.
@@ -1623,6 +2712,23 @@ Proof.
   { destruct (compare_local_types declarations universes unfolds (encoded_context Γ)
       (quoted Γ B) (quoted Γ A)) eqn:early.
     { exact (compare_local_types_sound Γ B A sB s sortedB sorted early). }
+    destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ compared)
+      as [[|] [registered continued]].
+    { unfold registered_types in registered.
+      destruct unfolds; try (apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in registered; discriminate).
+      destruct (skip_registered _ _) eqn:direct in registered.
+      { apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in registered. discriminate. }
+      pose proof (TemplateLNNatShortcut.TemplateLNNatShortcut.compare_registered_sound wfΣ (retro := retro) hInj hHeads hNorm hComparison
+        translated _ valid_sort valid_instance valid_sort_spec valid_instance_spec _ _ _ _ registered) as accepted.
+      cbv beta in accepted.
+      rewrite K.read_context_length, K.close_read_context, !K.close_read in accepted.
+      pose proof (accepted eq_refl Γ B A eq_refl eq_refl eq_refl
+        (tSort sB) (tSort s) sortedB sorted (inl (inr (sB; (s; (eq_refl, eq_refl)))))) as chain.
+      destruct chain as [chain]. exact (sq (PCUICArityRaise.raise_chain _ _ _ _ chain)). }
+    destruct (structural_types_with declarations universes unfolds (fun _ => K.close_context (encoded_context Γ))
+      (encoded_context Γ) (quoted Γ B) (quoted Γ A)) eqn:structural.
+    { exact (structural_types_sound Γ B A sB s sortedB sorted structural). }
+    clear compared. rename continued into compared.
     destruct (TemplateLazyDeltaCorrectness.hasdef_bind_inv _ _ _ compared)
       as [[accepted|] [observed returned]]; try (destruct accepted);
       apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; try discriminate.
@@ -3213,6 +4319,114 @@ Proof.
     apply infer_string_sound; [exact valid_instance_spec|exact valid_sort_spec|exact wfΓ|now apply IH].
 Qed.
 
+(** A cached positive inference is a typing witness for the opened
+    subject. Quantifying over every preimage of the stored context avoids
+    needing injectivity of erasure. In particular two unrelated contexts
+    with the same length need not agree. *)
+Definition inference_evidence (locals : K.context) (subject result : K.term) :=
+  forall Γ, encoded_context Γ = locals -> wf_local Σ Γ ->
+  ∥ { t : term & { A : term & (Σ ⨾ Γ ⊢ t : A) ×
+      (quoted Γ t = subject) × (result = quoted Γ A) } } ∥.
+
+Lemma completed_inference_evidence valid_sort valid_instance
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true <-> consistent_instance_ext Σ univs inst)
+    (valid_sort_spec : forall s, valid_sort s = true <-> wf_sort Σ s)
+    depth raw carried locals closed result :
+  length locals = depth ->
+  Ast.closedn depth raw = true ->
+  carried_valid 0 depth raw carried ->
+  infer_open declarations universes unfolds valid_sort valid_instance guard 0 depth raw
+    carried locals closed ↦ Some result ->
+  inference_evidence locals (K.encode (opened_form 0 depth carried raw)) result.
+Proof.
+  intros len scoped valid completed Γ eq wfΓ. subst locals.
+  rewrite K.read_context_length in len.
+  rewrite infer_open_exact in completed by assumption.
+  assert (same : K.read_at 0 depth raw = K.encode raw).
+  { unfold K.read_at, K.map_free_shared. f_equal. now apply K.map_free_closed. }
+  pose proof (infer_at_sound _ _ valid_instance_spec valid_sort_spec raw Γ 0 depth
+    ltac:(lia) wfΓ) as inferred.
+  rewrite same in inferred.
+  destruct (inferred _ completed) as [[t [A [typed [erased res]]]]].
+  apply sq. exists t,A. split; [exact typed|]. split; [|exact res].
+  rewrite erased, (opened_form_valid _ _ _ _ valid), <- open_binders_opened_term.
+  rewrite <- same, K.open_binders_read, Nat.add_0_r, len. reflexivity.
+Qed.
+
+Lemma extend_inference_evidence Γ Δ subject result :
+  inference_evidence (encoded_context Γ) subject result ->
+  wf_local Σ Γ ->
+  wf_local Σ (Γ ,,, Δ) ->
+  ∥ { t : term & { A : term & (Σ ⨾ Γ ,,, Δ ⊢ t : A) ×
+      (quoted (Γ ,,, Δ) t = subject) × (result = quoted (Γ ,,, Δ) A) } } ∥.
+Proof.
+  intros evidence wfΓ wfext.
+  destruct (evidence Γ eq_refl wfΓ) as [[t [A [typed [subj res]]]]].
+  apply sq. exists (lift (length Δ) 0 t), (lift (length Δ) 0 A).
+  split; [now apply PCUICWeakeningTyp.weakening|].
+  rewrite !trans_lift, trans_local_length. unfold app_context. rewrite length_app.
+  rewrite trans_local_length in subj, res.
+  rewrite !K.read_weaken; try now apply nested_trans_closed; eauto using PCUICClosedTyp.subject_closed, PCUICClosedTyp.type_closed.
+  now split.
+Qed.
+
+(** A lookup walks down actual tails only. A hit can be recorded
+    again while unwinding each binder, without recomputing inference. *)
+Lemma cons_inference_evidence d locals subject result :
+  inference_evidence locals subject result ->
+  inference_evidence (d :: locals) subject result.
+Proof.
+  intros ev [|decl Γ] eq wfΓ; [discriminate|].
+  cbn [trans_local map K.read_context] in eq.
+  injection eq as _ tail. subst locals.
+  exact (extend_inference_evidence Γ [decl] _ _ ev
+    (wf_local_app_l Σ Γ [decl] wfΓ) wfΓ).
+Qed.
+
+(** A miss for an opened subject may be discharged by a new inference
+    in an actual tail of the local context. The chosen depth is only a
+    hint. The smaller input must be scoped, reopen to the same subject,
+    and produce a successful inference before weakening is applicable. *)
+Lemma infer_in_prefix_evidence valid_sort valid_instance
+    (valid_instance_spec : forall univs inst,
+       valid_instance univs inst = true <-> consistent_instance_ext Σ univs inst)
+    (valid_sort_spec : forall s, valid_sort s = true <-> wf_sort Σ s)
+    (extra locals : K.context) raw opened closed result :
+  Ast.closedn (length locals) raw = true ->
+  opened = opened_term 0 (length locals) raw ->
+  infer_open declarations universes unfolds valid_sort valid_instance guard
+    0 (length locals) raw (Some opened) locals closed ↦ Some result ->
+  inference_evidence (extra ++ locals) (K.encode opened) result.
+Proof.
+  intros scoped roundtrip run.
+  assert (valid : carried_valid 0 (length locals) raw (Some opened)).
+  { right. now rewrite roundtrip. }
+  pose proof (completed_inference_evidence valid_sort valid_instance
+    valid_instance_spec valid_sort_spec _ _ _ _ _ _ eq_refl scoped valid run) as known.
+  induction extra as [|d rest ih].
+  - exact known.
+  - exact (cons_inference_evidence d _ _ _ ih).
+Qed.
+
+(** The type returned by a successful prefix lookup meets precisely the
+    positive inference premise used by the enclosing typing rules. *)
+Lemma prefix_inference_sound Γ Δ raw result :
+  inference_evidence (encoded_context Γ)
+    (K.read (length (trans_local (Γ ,,, Δ))) raw) result ->
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, Δ) ->
+  positive_inference (Γ ,,, Δ) raw (p_ret (Some result)).
+Proof.
+  intros evidence wfΓ wfext encoded returned.
+  apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+  injection returned as <-.
+  destruct (extend_inference_evidence Γ Δ _ _ evidence wfΓ wfext)
+    as [[t [A [typed [same res]]]]].
+  apply sq. exists t,A. split; [exact typed|]. split; [|exact res].
+  apply (f_equal (K.close (length (trans_local (Γ ,,, Δ))))) in same.
+  now rewrite !K.close_read in same.
+Qed.
+
 Theorem infer_sound valid_sort valid_instance
     (valid_instance_spec : forall univs inst,
        valid_instance univs inst = true <-> consistent_instance_ext Σ univs inst)
@@ -3764,6 +4978,20 @@ Proof.
   intros sorted_actual sorted_expected raised observed.
   unfold check. eapply bind_some_accepts; [exact observed|].
   destruct (compare_local_types _ _ _ _ _ _); [apply hasdef_ret|].
+  assert (total : exists answer,
+      registered_types declarations universes transparent valid_sort valid_instance
+        (fun _ => K.close_context (locals Γ)) (locals Γ)
+        (quote Γ actual) (quote Γ expected) ↦ answer).
+  { unfold registered_types.
+    destruct (skip_registered (quote Γ actual) (quote Γ expected)).
+    - eexists. apply hasdef_ret.
+    - exact (TemplateLNNatShortcut.TemplateLNNatShortcut.compare_registered_total wfΣ (retro := retro) hInj hHeads hNorm hComparison
+        translated TemplateNatContextStage.arithmetic_oracle_fuel valid_sort valid_instance
+        valid_sort_spec valid_instance_spec (fun _ => K.close_context (locals Γ))
+        (locals Γ) (quote Γ actual) (quote Γ expected)). }
+  destruct total as [answer registered].
+  eapply hasdef_bind; [exact registered|]. destruct answer; [apply hasdef_ret|].
+  destruct (structural_types_with _ _ _ _ _ _ _); [apply hasdef_ret|].
   eapply hasdef_bind.
   - pose proof (C.debruijn_head_progress_from_ln_certificates wfΣ hInj hHeads hNorm hComparison
       translated certificates) as head_progress.

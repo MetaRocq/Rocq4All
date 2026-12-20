@@ -203,7 +203,8 @@ let cached_bounded node =
  cached_probe node h (cached_first h) recent ()
 
 let cached_intern_exact =
- if cached_probe_enabled then cached_bounded else cached_reference
+ Local_intern.create ~hash:cached_hash ~same:cached_same_node
+   ~outside:(if cached_probe_enabled then cached_bounded else cached_reference)
 
 (* The bounded structural hash of a Peano index loses its value once the
    successor chain exceeds the traversal limit. Reuse the support bound

@@ -281,3 +281,94 @@ Proof.
     + now rewrite H.
     + apply F. lia.
 Qed.
+
+(** The bounded argument probe is total. A previously computed result
+    for the same arguments replays exactly, for both Boolean values.
+    The existing request matching theorem covers equality of components. *)
+Lemma argument_replay_exact env us targeted limited deep depth Γ t u
+    (known : option bool) (verify : bool)
+    (store : bool -> unit -> unit) (hit : unit -> unit)
+    (check : bool -> bool -> unit -> unit) :
+  let answer := T.compare_type_arguments env us targeted limited deep depth Γ t u in
+  (forall b, known = Some b -> b = answer) ->
+  replay known verify (fun _ => answer) store hit check (fun b _ => b) tt = answer.
+Proof.
+  intros answer valid. destruct known as [b|]; [|reflexivity].
+  destruct verify; [reflexivity|now apply valid].
+Qed.
+
+From MetaRocq.UntypedSafeChecker Require OracleWhnfEvaluator.
+From MetaRocq.SafeChecker Require TemplateLNSameHeadShortcut.
+Module GuardedReplay.
+Module G := TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.
+
+(** Fix one policy within a staged declaration. The native lookup must
+    establish identity of all four parameters before reusing a result. *)
+Section Policy.
+Context (ds : Ast.Env.global_declarations) (us : template_universe_comparison)
+  (keep : kername -> bool)
+  (rule : (Ast.Env.context -> Ast.term -> option Ast.term) ->
+          Ast.Env.context -> Ast.term -> OracleWhnfEvaluator.rule_answer).
+
+Definition key := (nat * Ast.Env.context * Ast.term)%type.
+Definition answer (k : key) :=
+  G.guarded_rule_eval ds us keep rule (fst (fst k)) (snd (fst k)) (snd k).
+Definition completed k a := a = answer k.
+
+(** The local evaluator computes the answer at the requested fuel,
+    including zero and declined probes. *)
+Lemma root_exact n ctx t :
+  completed (n,ctx,t) (G.guarded_rule_cached ds us tt (G.keep_word_chunk keep) rule n ctx t).
+Proof. reflexivity. Qed.
+
+(** A hash selects a single slot. Only the last completed entry matters,
+    even if some other key previously occupied that slot. No assumption
+    about the hash or completeness of the key comparison is needed. *)
+Theorem replay_exact eq_key
+    (sound : forall x y : key, eq_key x y = true -> x = y)
+    (entry : option (key * option Ast.term)) (k : key) verify store hit check :
+  (forall j a, entry = Some (j, a) -> completed j a) ->
+  replay (last_lookup eq_key entry k) verify (fun _ => answer k)
+    store hit check (fun a _ => a) tt = answer k.
+Proof.
+  intro H. change (completed k
+    (replay (last_lookup eq_key entry k) verify (fun _ => answer k)
+      store hit check (fun a _ => a) tt)).
+  eapply replay_observed.
+  - exact (history_valid _ _ sound _ (last_history _ _ entry H)).
+  - intros. reflexivity.
+Qed.
+End Policy.
+End GuardedReplay.
+
+Module RenamingReplay.
+(** Fixing this triple chooses a single function on indices. The cutoff
+    still varies within the traversal, even for the same source subtree. *)
+Section Action.
+Context (closing : bool) (size count : nat).
+Definition key := (nat * Ast.term)%type.
+Definition answer (k : key) :=
+  K.map_free (K.indexed_action closing size count) (fst k) (snd k).
+Definition completed k a := a = answer k.
+
+Lemma subtree_exact depth raw :
+  completed (depth,raw)
+    (K.map_free_skipping tt tt (K.indexed_action closing size count) depth raw).
+Proof. apply K.map_free_skipping_exact. Qed.
+
+Theorem replay_exact eq_key
+    (sound : forall x y : key, eq_key x y = true -> x = y)
+    table (k : key) verify store hit check :
+  history completed eq_key table ->
+  replay (table k) verify (fun _ => answer k) store hit check
+    (fun a _ => a) tt = answer k.
+Proof.
+  intro H. change (completed k
+    (replay (table k) verify (fun _ => answer k) store hit check
+      (fun a _ => a) tt)).
+  eapply replay_observed.
+  - exact (history_valid _ _ sound _ H).
+  - intros. reflexivity.
+Qed.
+End Action.
+End RenamingReplay.

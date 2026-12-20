@@ -230,7 +230,8 @@ Definition entry_registration_probe environment inputs (quotient : bool) :=
  end.
 
 
-Separate Extraction entry_registration_probe initial_bound_probe registration_probe code_probe dependencies_probe bound_map_probe worker_probe frame_probe function_probe step_probe.
+From MetaRocq.Pipeline Require OraclePrefix.
+Separate Extraction entry_registration_probe OraclePrefix.reusable_heads OraclePrefix.keep_heads initial_bound_probe registration_probe code_probe dependencies_probe bound_map_probe worker_probe frame_probe function_probe step_probe.
 
 """
 
@@ -309,6 +310,10 @@ def build_probe(directory, *, probe_source=PROBE, probe_main=MAIN):
     ]:
         if module + "." in extracted_text:
             runtime += files
+    if "syntax_sharing.ml" in runtime:
+        runtime.append("local_intern.ml")
+        for name in ("recent_intern.ml", "recent_intern.mli"):
+            shutil.copyfile(ROOT / "pipeline" / "extracted_recent" / name, extracted / name)
     for name in runtime:
         shutil.copyfile(ROOT / "pipeline" / name, extracted / name)
     # The replay runtimes call the extracted replay policy, which the pipeline
