@@ -992,7 +992,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
   (conversion : direct_conversion_contract Σ declarations backend).
 Local Abbreviation universes := (template_universes Σ).
 
-Definition direct_recursive_guard_spec
+Definition direct_recursive_guard_strong
     (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool) : Prop :=
   forall is_cofix Γ ds,
     wf_local Σ Γ ->
@@ -1003,6 +1003,52 @@ Definition direct_recursive_guard_spec
     else fix_guard Σ Γ ds /\ wf_fixpoint Σ ds /\
       (* the obligations [type_Fix] asks of a recursor-shaped block *)
       ∥ All (on_obligation (typing Σ) Γ) (guard_obligations Σ ds) ∥.
+
+(** The result of direct inference mentions only the erased term and
+    its erased type. All members can use one common annotated block. *)
+Definition direct_recursive_representative Γ (co : bool) ds : Prop :=
+  ∥ ∑ chosen : mfixpoint, ProofProduct
+    (map template_erased_definition chosen = map template_erased_definition ds)
+    (forall n d, nth_error chosen n = Some d ->
+       Σ ⨾ Γ ⊢ (if co then tCoFix chosen n else tFix chosen n) : d.(dtype)) ∥.
+
+Definition direct_recursive_guard_spec
+    (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool) : Prop :=
+  forall co Γ ds, wf_local Σ Γ ->
+    All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
+    All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) ds ->
+    guard co (trans_local Γ) (map template_erased_definition ds) = true ->
+    direct_recursive_representative Γ co ds.
+
+Lemma direct_recursive_keep_annotations guard :
+  direct_recursive_guard_strong guard -> direct_recursive_guard_spec guard.
+Proof.
+  intros spec co Γ ds local types bodies accepted.
+  pose proof (spec co Γ ds local types bodies accepted) as cert.
+  destruct co.
+  - destruct cert as [gd shape]. apply sq. exists ds. split; [reflexivity|].
+    intros n d sel. eapply type_CoFix; first [eassumption|eauto].
+  - destruct cert as [gd [shape [obs]]]. apply sq. exists ds. split; [reflexivity|].
+    intros n d sel. eapply type_Fix; first [eassumption|eauto].
+Qed.
+
+(** A single invocation needs a witness only for the actual erased
+    block. It need not certify unrelated blocks in the same environment. *)
+Definition direct_recursive_witness_at (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool) Γ co raw : Prop :=
+  forall ds, map template_erased_definition ds = raw ->
+    wf_local Σ Γ ->
+    All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
+    All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) ds ->
+    guard co (trans_local Γ) raw = true -> direct_recursive_representative Γ co ds.
+
+Lemma direct_recursive_guard_blocks guard :
+  direct_recursive_guard_spec guard <->
+  forall Γ co raw, direct_recursive_witness_at guard Γ co raw.
+Proof.
+  split.
+  - intros spec Γ co raw ds <-. exact (spec co Γ ds).
+  - intros at_block co Γ ds. exact (at_block Γ co _ ds eq_refl).
+Qed.
 
 Lemma direct_recursive_types_correct Γ inputs
     (correct : All (fun i => direct_inference_correct (Σ := Σ) Γ
@@ -1106,19 +1152,13 @@ Proof.
         split.
         -- eapply direct_bind_some; [exact computed|].
            eapply direct_bind_some; [exact executed|]. try rw guarded; apply hasdef_ret.
-        -- rw -erased nth_error_map.
-           destruct (nth_error out n) as [d|] eqn:selected; [|exact I]. cbn [option_map].
-           rw -erased in guarded.
-           pose proof (valid := guard_sound is_cofix Γ out wfΓ outTypes body_types guarded).
-           destruct is_cofix;
-             [destruct valid as [guarded' wellformed]
-             |destruct valid as [guarded' [wellformed [obligations]]]];
-             apply sq; eexists; exists d.(dtype); split; [split| |split|];
-             try reflexivity.
-           ++ eapply type_CoFix; first [eassumption|eauto].
-           ++ reflexivity.
-           ++ eapply type_Fix; first [eassumption|eauto].
-           ++ reflexivity.
+        -- destruct (proj1 (direct_recursive_guard_blocks guard) guard_sound
+             Γ is_cofix _ out erased wfΓ outTypes body_types guarded)
+             as [[chosen [same_raw ready]]].
+           rw -erased -same_raw nth_error_map.
+           destruct (nth_error chosen n) as [d|] eqn:selected; [|exact I].
+           apply sq. eexists. exists d.(dtype).
+           split; [split; [exact (ready n d selected)|destruct is_cofix; reflexivity]|reflexivity].
       * exists None. split; [|exact I].
         eapply direct_bind_some; [exact computed|].
         eapply direct_bind_some; [exact executed|]. try rw guarded; apply hasdef_ret.

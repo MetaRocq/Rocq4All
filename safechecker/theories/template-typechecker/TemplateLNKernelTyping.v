@@ -3692,18 +3692,16 @@ Proof.
   destruct (guard is_cofix (trans_local Γ) raw) eqn:accepted;
     [|apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned; discriminate].
   rewrite <- erased in accepted, returned.
-  pose proof (valid := sound_guard is_cofix Γ out wfΓ out_types body_types accepted).
+  destruct (sound_guard is_cofix Γ out wfΓ out_types body_types accepted)
+    as [[chosen [same_raw ready]]].
   apply TemplateLazyDeltaCorrectness.hasdef_ret_inv in returned.
+  rewrite <- same_raw in returned.
   unfold read_signatures in returned. rewrite !nth_error_map in returned.
-  destruct (nth_error out index) as [d|] eqn:selected; [|discriminate].
+  destruct (nth_error chosen index) as [d|] eqn:selected; [|discriminate].
   cbn in returned. injection returned as <-.
-  rewrite <- erased. destruct is_cofix; cbn in valid;
-    [destruct valid as [guarded wellformed]|destruct valid as [guarded [wellformed [obligations]]]];
-    apply sq.
-  - exists (tCoFix out index), d.(dtype). split; [eapply type_CoFix; first [eassumption|eauto]|].
-    split; reflexivity.
-  - exists (tFix out index), d.(dtype). split; [eapply type_Fix; first [eassumption|eauto]|].
-    split; reflexivity.
+  rewrite <- erased, <- same_raw. apply sq.
+  exists (if is_cofix then tCoFix chosen index else tFix chosen index), d.(dtype).
+  split; [exact (ready index d selected)|]. destruct is_cofix; split; reflexivity.
 Qed.
 
 

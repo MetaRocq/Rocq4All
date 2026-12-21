@@ -327,7 +327,7 @@ Qed.
 Theorem nested_guard_direct_spec_counterexample :
   exists (Σ' : global_env_ext) ds,
     ∥ wf Σ' ∥ /\ ∥ staged_declarations_translation Σ'.1.(declarations) ds ∥ /\
-    ~ direct_recursive_guard_spec (Σ := Σ')
+    ~ direct_recursive_guard_strong (Σ := Σ')
         (@template_recursive_guard (nested_guard_mode list_steps) Σ'.1.(universes)
           Σ'.2 Σ'.1.(retroknowledge) ds).
 Proof.

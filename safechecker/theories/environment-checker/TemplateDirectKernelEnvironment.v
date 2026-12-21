@@ -267,8 +267,8 @@ Definition direct_kernel_environment_domain {gc : GuardChecker} {tgc : TemplateG
     (certificate : direct_kernel_environment_certificate sprop) :
   defined (direct_kernel_environment sprop template_recursive_guard raw).
 Proof.
-  destruct certificate as [cf gcc tgco tgob -> assumptions].
-  destruct (direct_kernel_environment_uniform_correct template_recursive_guard (template_guard_resources assumptions) raw)
+  destruct certificate as [cf gcc blocks -> assumptions].
+  destruct (direct_kernel_environment_uniform_correct template_recursive_guard (block_guard_resources blocks assumptions) raw)
     as [r [[domain computed] sound]]. exact domain.
 Qed.
 
@@ -288,8 +288,8 @@ Theorem run_template_kernel_environment_uniform_sound {gc : GuardChecker} {tgc :
     @wf (uniform_comparison_positivity_criterion (convSpec0 typing)) cf gc Σ *
     (trans_global_env Σ = Some checked) ∥.
 Proof.
-  intro execution. destruct certificate as [cf gcc tgco tgob -> assumptions].
-  destruct (direct_kernel_environment_uniform_correct template_recursive_guard (template_guard_resources assumptions) raw)
+  intro execution. destruct certificate as [cf gcc blocks -> assumptions].
+  destruct (direct_kernel_environment_uniform_correct template_recursive_guard (block_guard_resources blocks assumptions) raw)
     as [result [actual sound]].
   pose proof (same := direct_hasdef_unique _ _ _ actual execution). subst result.
   destruct sound as [[Σ [[uniform translated] _]]]. apply sq. exists cf, Σ. split; assumption.

@@ -253,10 +253,11 @@ Theorem run_template_ln_sealed_kernel_environment_uniform_sound {gc:GuardChecker
   Box (trans_global_env Σ=Some checked)) *
   strip_rel Σ.(retroknowledge) (body_typed Σ.(universes) Σ.(retroknowledge)) Σ.(declarations) full∥.
 Proof.
-  intro computed. destruct certificate as [cf gcc tgco tgob -> assumptions].
+  intro computed. destruct certificate as [cf gcc blocks -> assumptions].
   destruct(ln_nested_sealed_environment_sound (pc:=uniform_comparison_positivity_criterion (convSpec0 typing))
    (pst:=uniform_comparison_positivity_stable) (gbs:=gbs cf) template_recursive_guard
-   (template_guard_resources (pc:=uniform_comparison_positivity_criterion (convSpec0 typing)) (pst:=uniform_comparison_positivity_stable) (gcc:=gcc) (tgco:=uniform_guard_correspondence tgco) (tgob:=uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc:=gcc) assumptions))
+   (block_guard_resources (pst := uniform_comparison_positivity_stable)
+     (uniform_guard_blocks (gcc := gcc) blocks) (uniform_kernel_assumptions (gcc := gcc) assumptions))
    template_uniform_positivity_check template_uniform_positivity_sound raw checked computed)
    as [[Σ [full [[[wellformed translated] _] rel]]]].
   apply sq. exists cf,Σ,full. split; [now split|exact rel].
@@ -282,10 +283,11 @@ Theorem run_template_ln_sealed_kernel_environment_full_sound {gc:GuardChecker} {
    strip_rel Σ.(retroknowledge) (body_typed Σ.(universes) Σ.(retroknowledge)) Σ.(declarations) full *
    wf (strip_env Σ.(universes) Σ.(retroknowledge) full) ∥.
 Proof.
-  intro computed. destruct certificate as [cf gcc tgco tgob -> assumptions].
+  intro computed. destruct certificate as [cf gcc blocks -> assumptions].
   destruct(ln_nested_sealed_environment_sound (pc:=uniform_comparison_positivity_criterion (convSpec0 typing))
    (pst:=uniform_comparison_positivity_stable) (gbs:=gbs cf) template_recursive_guard
-   (template_guard_resources (pc:=uniform_comparison_positivity_criterion (convSpec0 typing)) (pst:=uniform_comparison_positivity_stable) (gcc:=gcc) (tgco:=uniform_guard_correspondence tgco) (tgob:=uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc:=gcc) assumptions))
+   (block_guard_resources (pst := uniform_comparison_positivity_stable)
+     (uniform_guard_blocks (gcc := gcc) blocks) (uniform_kernel_assumptions (gcc := gcc) assumptions))
    template_uniform_positivity_check template_uniform_positivity_sound raw checked computed)
    as [[Σ [full [[[wellformed translated] _] rel]]]].
   have production := wf_uniform_production _ wellformed.

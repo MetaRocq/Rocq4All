@@ -1191,7 +1191,7 @@ Definition covers_stage (Σ : global_env_ext) ds :=
 
 Theorem lean_guard_spec (Σ : global_env_ext) ds :
   stage Σ = Some ds -> covers_stage Σ ds ->
-  direct_recursive_guard_spec (Σ := Σ)
+  direct_recursive_guard_strong (Σ := Σ)
     (@template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
 Proof.
   intros at_stage covered co Γ mf wfΓ types bodies ok.
@@ -1212,7 +1212,7 @@ Definition stage_requirements (Σ : global_env_ext) ds :=
 
 Theorem lean_guard_spec_iff (Σ : global_env_ext) ds :
   stage Σ = Some ds ->
-  (direct_recursive_guard_spec (Σ := Σ)
+  (direct_recursive_guard_strong (Σ := Σ)
     (@template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds)
    <-> stage_requirements Σ ds).
 Proof.

@@ -416,6 +416,15 @@ From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDire
 (** A uniform-positive environment is also production-positive. Typing of
     terms is independent of the positivity criterion, so the remaining
     premises of typed guard correspondence are shared. *)
+Lemma uniform_guard_blocks {cf : checker_flags} {gc : GuardChecker}
+    {gcc : GuardCheckerCorrect} {tgc : TemplateGuardChecker}
+    (blocks : @direct_kernel_blocks cf gc pcuic_positivity_criterion tgc) :
+    @direct_kernel_blocks cf gc
+      (uniform_comparison_positivity_criterion (convSpec0 typing)) tgc.
+Proof.
+  intros Σ ds well. exact (blocks Σ ds (wf_uniform_production _ well)).
+Qed.
+
 Definition uniform_guard_correspondence {cf : checker_flags} {gc : GuardChecker}
     {gcc : GuardCheckerCorrect} {tgc : TemplateGuardChecker}
     (tgco : @TemplateGuardCorrespondence cf gc pcuic_positivity_criterion _ tgc) :
@@ -447,10 +456,11 @@ Theorem run_template_nested_kernel_environment_uniform_sound {gc:GuardChecker}{t
   @wf (uniform_comparison_positivity_criterion(convSpec0 typing)) cf gc Σ *
   Box (trans_global_env Σ=Some checked)∥.
 Proof.
-  intro computed. destruct certificate as [cf gcc tgco tgob -> assumptions].
+  intro computed. destruct certificate as [cf gcc blocks -> assumptions].
   destruct(nested_kernel_environment_sound (pc:=uniform_comparison_positivity_criterion (convSpec0 typing))
    (pst:=uniform_comparison_positivity_stable) template_recursive_guard
-   (template_guard_resources (pc:=uniform_comparison_positivity_criterion (convSpec0 typing)) (pst:=uniform_comparison_positivity_stable) (gcc:=gcc) (tgco:=uniform_guard_correspondence tgco) (tgob:=uniform_guard_obligations tgob) (uniform_kernel_assumptions (gcc:=gcc) assumptions))
+   (block_guard_resources (pst := uniform_comparison_positivity_stable)
+     (uniform_guard_blocks (gcc := gcc) blocks) (uniform_kernel_assumptions (gcc := gcc) assumptions))
    template_uniform_positivity_check template_uniform_positivity_sound raw checked computed)
    as [[Σ [[wellformed translated] _]]].
   apply sq. exists cf,Σ. now split.
@@ -1093,8 +1103,8 @@ Theorem nested_kernel_executes_on_direct_acceptance {gc:GuardChecker} {tgc:Templ
   nested_kernel_environment sprop template_recursive_guard template_nested_positivity_check raw ↦ Some checked.
 Proof.
   intro accepted. pose proof(computed:=proj2(hasdef_equiv _ _ _) accepted).
-  destruct certificate as [cf gcc tgco tgob -> assumptions].
-  exact(nested_kernel_preserves_direct_base_acceptance template_recursive_guard (template_guard_resources assumptions)
+  destruct certificate as [cf gcc blocks -> assumptions].
+  exact(nested_kernel_preserves_direct_base_acceptance template_recursive_guard (block_guard_resources blocks assumptions)
    raw checked (direct_kernel_environment_base _ _ _ _ computed)).
 Qed.
 Corollary nested_kernel_defined_on_direct_acceptance {gc:GuardChecker} {tgc:TemplateGuardChecker}
@@ -1111,8 +1121,8 @@ Theorem run_template_nested_preserves_direct_acceptance {gc:GuardChecker} {tgc:T
   run_template_nested_kernel_environment sprop raw ↦ Some checked.
 Proof.
   intro accepted. pose proof(computed:=proj2(hasdef_equiv _ _ _) accepted).
-  destruct certificate as [cf gcc tgco tgob -> assumptions].
-  exact(nested_kernel_preserves_direct_acceptance template_recursive_guard (template_guard_resources assumptions)
+  destruct certificate as [cf gcc blocks -> assumptions].
+  exact(nested_kernel_preserves_direct_acceptance template_recursive_guard (block_guard_resources blocks assumptions)
    raw checked computed).
 Qed.
 Theorem check_template_nested_preserves_direct_acceptance {gc:GuardChecker} {tgc:TemplateGuardChecker}
