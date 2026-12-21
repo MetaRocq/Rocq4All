@@ -18,7 +18,7 @@ Include ModelDependentAlignmentF Z C M.
 Import L.
 Set Default Goal Selector "!".
 
-(** Direct fields already have induction hypotheses in [gm_rec]. Recover
+(** Direct fields already have induction hypotheses in [ge_rec]. Recover
     their dependent indices in the constructor environment, without a
     separate bound on the universe of the whole family. *)
 Section DirectFields.
@@ -48,8 +48,8 @@ Definition direct_fields : nest_ann 0 :=
       | None => None end
     | None => None end.
 
-Context {cf : checker_flags} (Sp : global_env -> universes_decl -> valuation -> Prop)
-  (Σ : global_env) (model : genv_model Sp Σ g) (decl : declared_minductive Σ kn md)
+Context {cf : checker_flags} (Σ : global_env_ext) (env : guard_environment (cf:=cf) Σ g)
+  (decl : declared_minductive Σ.1 kn md)
   (hu : #|u| = #|abstract_instance md.(ind_universes)|).
 
 Lemma direct_ih i id k cd pv iv bs :
@@ -68,7 +68,7 @@ Proof.
   injection h as <-.
   have dec : FixShape.decompose_prods d.(decl_type) sProp = ([], tInd ind ui0 args, sProp).
   { rw ht. reflexivity. }
-  have ui0' := gm_recarg _ _ _ model (mkInd kn i) md id k cd q d [] ind ui0 args sProp
+  have ui0' := ge_recinst Σ g env (mkInd kn i) md id k cd q d [] ind ui0 args sProp
     (conj decl hi) hk hd hb dec key.
   unfold ctor_fits in fit. rw hk in fit. destruct fit as [_ [sat _]].
   have lt := nth_error_Some_length hd.
@@ -80,14 +80,15 @@ Proof.
   replace (#|cd.(cstr_args)| - S (#|cd.(cstr_args)| - S q)) with q in mem by lia.
   replace (#|cd.(cstr_args)| - (#|cd.(cstr_args)| - S q)) with (S q) in mem by lia.
   have direct := ih q d [] ind ui0 args sProp hd hb dec key ∅ empty_in_oneS
-    (transpS (fun X => _ ∈ X) (g_ind_abstract g (gm_ok _ _ _ model) md u v ind _ hu) mem).
+    (transpS (fun X => _ ∈ X) (g_ind_abstract g (ge_ok Σ g env) md u v ind _ hu) mem).
   intros p hp j a eq.
   destruct (AC.fcode_inj _ _ _ _ (trans (sym (AC.pfst_pair _ _)) eq)) as [ej ea].
   exact (transpS (P j a) (sym (AC.psnd_pair _ _))
     (transp2S (fun i a => P i a (E q)) ej ea direct)).
 Qed.
 
-Theorem direct_induction φ (sat : Sp Σ φ v) P :
+Theorem direct_induction (finite : check_recursivity_kind (lookup_env Σ.1) kn Finite)
+    (sat : satisfies v (global_ext_constraints Σ)) P :
   rec_step_nested g kn md u v direct_fields P ->
   forall j a x, x ∈ g.(g_ind) (mkInd kn j) u v a -> P j a x.
 Proof.
@@ -96,7 +97,7 @@ Proof.
   { intros i id k cd pv iv bs hi hk np pars fit ih.
     exact (step i id k cd pv iv bs hi hk np pars fit
       (mkAndS ih (direct_ih i id k cd pv iv bs hi hk fit P ih))). }
-  destruct (gm_rec _ _ _ model kn md u v P decl φ sat hu rs j a x hx) as [h]. exact h.
+  exact (ge_rec Σ g env kn md u v P decl finite sat hu rs j a x hx).
 Qed.
 End DirectFields.
 
@@ -736,9 +737,8 @@ Qed.
     Every entry read during replay belongs to this very [mf]'s typed
     obligations. No semantic branch, field or induction premises remain. *)
 Theorem replay_solution
-    (Sp : global_env -> universes_decl -> valuation -> Prop)
-    (hS : forall v, satisfies v (global_ext_constraints Σ) -> Sp Σ.1 Σ.2 v)
-    g (model : genv_model Sp Σ.1 g) Γ (hp : fix_prems Σ g Γ mf)
+    g (env : guard_environment (cf:=cf) Σ g)
+    (finite : check_recursivity_kind (lookup_env Σ.1) kn Finite) Γ (hp : fix_prems Σ g Γ mf)
     (declared : declared_minductive Σ.1 kn md)
     i id (member : nth_error md.(ind_bodies) i = Some id)
     (size : #|u| = #|abstract_instance md.(ind_universes)|)
@@ -752,16 +752,15 @@ Theorem replay_solution
 Proof.
   intros view ok nonstruct replayed.
   destruct (blockb_facts fuel replayed) as [len [arity [sigs [body prods]]]].
-  have cl := gm_closed _ _ _ model (mkInd kn i) md id (conj declared member).
+  have cl := ge_closed Σ g env (mkInd kn i) md id (conj declared member).
   refine (nested_fix_ok _ _ _ _ hp _). intros v γ hv hγ.
-  refine (lean_dependent_block Σ g (gm_ok _ _ _ model) Γ mf hp v γ hv hγ ds defs kn md u
+  refine (lean_dependent_block Σ g (ge_ok Σ g env) Γ mf hp v γ hv hγ ds defs kn md u
     0 (direct_fields g kn md u v) (declared_name Σ.1) (ic_params _ _ _ cl)
     _ m target indices data sigs len arity univs decl retro ctx originals peeled_body
     view ok nonstruct (blockb_checked g v fuel replayed) body prods _).
-  - intros j idecl k hj pv iv x.
-    destruct (gm_branch _ _ _ model (mkInd kn j) k md idecl u v pv iv x (conj declared hj)) as [h].
-    exact h.
-  - exact (direct_induction g kn md u v Sp Σ.1 model declared size Σ.2 (hS v hv)).
+  - intros j idecl k hj cd hk pv iv x.
+    exact (ge_branch Σ g env (mkInd kn j) k md idecl u v pv iv x (conj declared hj) cd hk).
+  - exact (direct_induction g kn md u v Σ env declared size finite hv).
 Qed.
 
 End Replay.
@@ -1282,6 +1281,95 @@ Proof.
 Qed.
 End ErasedTyping.
 
+(** The major argument read by replay is the one read by the kernel.
+    The kernel may keep peeling products and lets after this argument. *)
+Local Lemma replay_major d rest ind u args :
+  major_type (d :: rest) 0 = tInd ind u args ->
+  check_one_fix d = Some ind.(inductive_mind).
+Proof.
+  unfold major_type, nargs, fdty. cbn [nth_error].
+  destruct (FixShape.strip_prods (S d.(rarg)) d.(dtype)) as [[[|arg Δ] T]|] eqn:e;
+    try discriminate.
+  intros h. have hass := strip_prods_ass _ _ _ _ e.
+  have len := strip_prods_length _ _ _ _ e. cbn in len.
+  have dec := strip_prods_decompose_up _ _ _ _ [] e.
+  rw (decompose_prod_assum_up_ctx (_ ++ [])) in dec.
+  destruct d as [na ty b r]. cbn in len. unfold check_one_fix. cbn in dec |- *. rw dec.
+  destruct (decompose_prod_assum_up [] T) as [c' t'].
+  rw /app_context smash_context_app app_nil_r (smash_context_assumptions _ _ hass).
+  rw List.rev_app_distr. cbn [List.rev].
+  rw -app_assoc nth_error_app2; [rw List.length_rev; lia|].
+  rw List.length_rev. replace (r - #|Δ|) with 0 by lia.
+  cbn. rw h. destruct ind. reflexivity.
+Qed.
+
+Local Lemma replay_finite (Σ : global_env_ext) mf kn md u :
+  wf_fixpoint Σ mf -> replay_data Σ mf = Some (kn,md,u) ->
+  check_recursivity_kind (lookup_env Σ.1) kn Finite.
+Proof.
+  intros wf. unfold replay_data.
+  destruct (major_type mf 0) eqn:major; try discriminate.
+  match goal with |- context [lookup_env ?e ?k] =>
+    destruct (lookup_env e k) as [[|decl]|] eqn:look; try discriminate end.
+  intros h. injection h as <- <- <-.
+  unfold wf_fixpoint, wf_fixpoint_gen in wf. apply andb_prop in wf as [_ wf].
+  destruct mf as [|d rest]; [discriminate|].
+  have head := replay_major _ _ _ _ _ major.
+  cbn [map map_option_out] in wf. rw head in wf.
+  destruct (map_option_out (map check_one_fix rest)); [|discriminate].
+  apply andb_prop in wf as [wf _]. apply andb_prop in wf as [_ finite]. exact finite.
+Qed.
+
+(** Hints need no stability assumptions to solve a single accepted block. *)
+Lemma replay_solutions_in {cf : checker_flags} (find : hints) (Σ : global_env_ext) g
+    (env : guard_environment (cf:=cf) Σ g) :
+  guard_solutions Σ g (replay_guard find).
+Proof.
+  intros Γ mf hp.
+  have fallback : replay_obligations find Σ mf = FixShape.fix_obligation_list Σ.1 mf ->
+    structural_prems (gc:=replay_guard find) Σ g Γ mf.
+  { intros eq. destruct hp as (ctx & gd & ty & bd & wff & obs).
+    refine (ctx, (gd, (ty, (bd, (wff, _))))).
+    cbn [guard_obligations replay_guard] in obs. rw eq in obs. exact obs. }
+  have solve : structural_prems (gc:=replay_guard find) Σ g Γ mf ->
+      Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+        exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys g v γ mf) (fix_bods g v γ mf)))).
+  { intros premises. apply (structural_solution_of_environment Σ g env Γ mf premises).
+    intros obs bf. destruct (fix_prems_obligations_real _ _ _ _ premises) as [obs' ho].
+    exact (kernel_fix_checks_ok Σ.1 mf obs' _ _ _ ho (bf_map _ _ _ bf)
+      (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)). }
+  have gd : replay_guardb find Σ Γ mf = true := hp.2.1.
+  unfold replay_guardb in gd.
+  destruct (find Σ mf) as [h|] eqn:hint.
+  2: { apply solve.
+       apply fallback. unfold replay_obligations. now rw hint. }
+  destruct (replay_data Σ mf) as [[[kn md] u]|] eqn:hd.
+  2: { apply solve.
+       apply fallback. unfold replay_obligations. now rw hint hd. }
+  unfold replay_check in gd. apply andb_true_iff in gd as [ok gd].
+  unfold alignmentb in gd. cbn zeta in gd.
+  apply andb_true_iff in gd as [gd checked].
+  apply andb_true_iff in gd as [gd len].
+  apply andb_true_iff in gd as [gd has].
+  rename gd into path. apply eqb_eq in len. apply Nat.ltb_lt in has.
+  destruct (nth_error md.(ind_bodies) 0) as [body|] eqn:hb.
+  2: { apply nth_error_None in hb. lia. }
+  exact (@replay_solution cf (replay_guard find) Σ mf h.(hint_decls)
+    (LeanGuard.block h.(hint_defs)) kn md u (nargs mf) (replay_member mf) (replay_indices mf)
+    (FixShape.relprods (nargs mf 0) (fdty mf 0)) g env
+    (replay_finite Σ mf kn md u hp.2.2.2.2.1 hd)
+    Γ hp (replay_data_declared _ _ _ _ _ hd) 0 body hb len _ _ _ _ _ h.(hint_depth)
+    eq_refl ok path checked).
+Qed.
+
+Definition replay_semantic_guard_sound {cf : checker_flags} {pc : PositivityCriterion}
+    (find : hints) : semantic_guard_sound cf (replay_guard find) pc.
+Proof.
+  constructor.
+  - intros Σ g _ env _. exact (replay_solutions_in find Σ g env).
+  - intros Σ g _ Γ mf [_ [impossible _]]. exact impossible.
+Defined.
+
 Section Sound.
 Context {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
   {pst : PositivityStable} {gcc : @GuardCheckerCorrect cf base}
@@ -1292,33 +1380,8 @@ Context {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
 Theorem replay_solutions :
   guard_solutions (Σ,φ) (genv_of Σ.(declarations)) (replay_guard find).
 Proof.
-  intros Γ mf hp.
-  have fallback : replay_obligations find (Σ,φ) mf = FixShape.fix_obligation_list Σ mf ->
-    structural_prems (gc:=replay_guard find) (Σ,φ) (genv_of Σ.(declarations)) Γ mf.
-  { intros eq. destruct hp as (ctx & gd & ty & bd & wff & obs).
-    refine (ctx, (gd, (ty, (bd, (wff, _))))).
-    cbn [guard_obligations replay_guard] in obs. rw eq in obs. exact obs. }
-  have gd : replay_guardb find (Σ,φ) Γ mf = true := hp.2.1.
-  unfold replay_guardb in gd.
-  destruct (find (Σ,φ) mf) as [h|] eqn:hint.
-  2: { apply (structural_solution Σ φ Σ0 model wf0 same (replay_guard find) Γ mf).
-       apply fallback. unfold replay_obligations. now rw hint. }
-  destruct (replay_data (Σ,φ) mf) as [[[kn md] u]|] eqn:hd.
-  2: { apply (structural_solution Σ φ Σ0 model wf0 same (replay_guard find) Γ mf).
-       apply fallback. unfold replay_obligations. now rw hint hd. }
-  unfold replay_check in gd. apply andb_true_iff in gd as [ok gd].
-  unfold alignmentb in gd. cbn zeta in gd.
-  apply andb_true_iff in gd as [gd checked].
-  apply andb_true_iff in gd as [gd len].
-  apply andb_true_iff in gd as [gd has].
-  rename gd into path. apply eqb_eq in len. apply Nat.ltb_lt in has.
-  destruct (nth_error md.(ind_bodies) 0) as [body|] eqn:hb.
-  2: { apply nth_error_None in hb. lia. }
-  exact (@replay_solution cf (replay_guard find) (Σ,φ) mf h.(hint_decls)
-    (LeanGuard.block h.(hint_defs)) kn md u (nargs mf) (replay_member mf) (replay_indices mf)
-    (FixShape.relprods (nargs mf 0) (fdty mf 0)) _ (fun _ _ => I) _ (env_gm _ model)
-    Γ hp (replay_data_declared _ _ _ _ _ hd) 0 body hb len _ _ _ _ _ h.(hint_depth)
-    eq_refl ok path checked).
+  exact (replay_solutions_in find (Σ,φ) _
+    (gm_guard_environment _ (fun _ _ _ _ => I) Σ _ φ Σ0 (env_gm _ model) wf0 same)).
 Qed.
 
 Theorem replay_sound_in :

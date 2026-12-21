@@ -51,6 +51,7 @@ Context (g : genv) (good : genv_ok g) (kn : kername)
   (names : kername -> bool)
   (param_closed : tclosed names 0 (List.rev md.(ind_params)))
   (branch_law : forall j id k, nth_error md.(ind_bodies) j = Some id ->
+    forall cd, nth_error id.(ind_ctors) k = Some cd ->
     forall pv idxs x, g.(g_branch) (mkInd kn j) k u v pv idxs x ≡ branch_sem g md id k u v pv idxs x).
 Let w := subst_instance_valuation u v.
 Local Abbreviation env := (nat -> ZFSet).
@@ -88,7 +89,7 @@ Proof.
   intros hi hk sort pars fit ex q lt. unfold ctor_fits in fit. rw hk in fit.
   destruct fit as [size _].
   unfold branch_env_at, ctx_env. rw (proj2 (Nat.ltb_lt _ _) lt).
-  refine (trans (fequal (fun l => nth q l ∅) (branch_law _ _ _ hi _ _ x)) _).
+  refine (trans (fequal (fun l => nth q l ∅) (branch_law _ _ _ hi cd hk _ _ x)) _).
   unfold branch_sem. rw hk (branch_fields_rel _ _ _ _ sort) -(eqS_nat _ _ size) (nth_map_seq _ _ _ _ lt).
   exact (fequal2 (fun p l => tenv g w (ctel cd) (penv g w md p) l q)
     pars (trans (fequal (branch_bs id #|bs|) ex) (dec_ctor_val _ _ _ sort))).
@@ -204,6 +205,7 @@ Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
   (n : nat) (nest : nest_ann n) (names : kername -> bool)
   (param_closed : tclosed names 0 (List.rev md.(ind_params)))
   (branch_law : forall j id k, nth_error md.(ind_bodies) j = Some id ->
+    forall cd, nth_error id.(ind_ctors) k = Some cd ->
     forall pv idxs x, g.(g_branch) (mkInd kn j) k u v pv idxs x ≡ branch_sem g md id k u v pv idxs x)
   (m target : nat -> nat) (indices : nat -> list term) (data : bool).
 

@@ -164,7 +164,20 @@ For fully qualified imports, replace `MetaRocq.SetModel.Mutual` with
   conversion for the same interpretation. Consistency and emptiness of
   constructor-free inductives follow from this theorem.
 - [SetModelInstantiation.v](theories/SetModelInstantiation.v) assembles the
-  four instances of this interface.
+  four existing configurations and provides a conditional constructor for
+  replay, `Instances.replay`.
+
+The generic theorems assume `only_plain` for the inductives.
+`only_supported_of_wf` derives the remaining support conditions from
+well-formedness. Empty retroknowledge and semantic validity of the axioms
+are still required.
+
+`ModelConsequences` proves consistency and emptiness once for a
+`TypingModel`, which pairs an environment model with sound typing.
+The plain construction supplies this evidence from a `ModelInstance`.
+The nested construction uses `direct_okb` and its own shape laws, and
+the replay extension uses `replay_typing`. This lets all three reuse the
+final argument without requiring nested containers to satisfy `only_plain`.
 
 ### ElimGuard proof
 
@@ -182,9 +195,6 @@ the method gives a value in the motive at `S k`, and shows that the
 resulting graph satisfies the original fixpoint equations uniquely.
 The proof uses the method types in the eliminator signature and needs
 no additional branch typing obligations from the guard.
-
-The generic soundness and consistency theorems retain their usual
-environment hypotheses, including `only_supported`.
 
 ### Structural guard proof
 
@@ -357,6 +367,21 @@ two captured predecessors. The immediate predecessor uses structural
 checking and case replay. The second predecessor needs the nested descent
 scan. The tests reject recursion on the arbitrary callback argument
 or the original input, and reject a missing codomain obligation.
+
+`replay_semantic_guard_sound` proves the semantic guard interface for
+arbitrary hints. It uses `guard_environment` to interpret constructor
+branches and obtain induction on recursive fields. The proof relates the
+major argument selected by replay to `check_one_fix`, so the kernel's
+`wf_fixpoint` supplies the required finiteness check.
+
+`Instances.replay` also requires `GuardCheckerCorrect` for the chosen
+hint policy. The tests `erased_replay_not_correct`,
+`bounded_completed_not_correct` and `selected_completed_not_correct`
+show why this matters. Adding a fresh pending inductive preserves all
+previous lookups, but `completed_stage` cannot translate its arity.
+The resulting structural fallback rejects a previously accepted nested
+match, violating `guard_extends`. The separate `pending_rule` example
+supplies the actual stage and succeeds.
 
 [LeanReplayDirect](theories/Inductive/Instance/LeanReplayDirect.v)
 proves semantic typing, consistency for propositional sorts and exclusion
@@ -654,13 +679,16 @@ lets the global proofs interpret the constant in its original environment.
 - [`Inductive/Instance/NestedDirectConsistency.v`](theories/Inductive/Instance/NestedDirectConsistency.v),
   `Module NestedDirectConsistencyCore Z C`: `direct_model_ax` (any guard and
   positivity criterion with the shape laws, axioms valid in the model),
-  `direct_model`, `direct_consistency_gen` and `direct_empty_inductive`. The last
-  three have the hypotheses of `checked_model`, `checked_consistency_gen` and
+  `direct_model`, `direct_consistency_gen` and `direct_empty_inductive`.
+  Both the axiom-free and safe-axiom proofs are generic in the guard and
+  positivity criterion subject to `GuardShape`, `PositivityShape` and the
+  PCUIC correctness laws. At the structural guard and comparison positivity,
+  the last three have the hypotheses of `checked_model`, `checked_consistency_gen` and
   `checked_empty_inductive`, with `mvp_env_okb Σ.1.(declarations)` replaced by
   `direct_okb Σ.1 = true`. `Module NestedDirectConsistency (Z : IZFU)`:
   `direct_sprop_consistency`, `direct_prop_consistency`, `direct_empty_inductive`.
 - [`ConsistencyDirect.v`](theories/ConsistencyDirect.v) (root): the statements of
-  `Consistency.v` with `direct_okb Σ.1 = true` in place of `only_supported Σ.1`, in the modules
+  `Consistency.v` with `direct_okb Σ.1 = true` in place of `only_plain Σ.1`, in the modules
   `ConsistencyDirectAxioms`, `ConsistencyDirect` (without axioms), `ConsistencyDirectEM` and
   `ConsistencyDirectAC`. Their assumptions are those of the matching root theorems
   (`design/r291/PA-root-direct.*`).
