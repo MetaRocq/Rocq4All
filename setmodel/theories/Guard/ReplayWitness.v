@@ -60,10 +60,19 @@ Proof.
     intros n d sel. eapply type_Fix; first [eassumption|eauto].
 Qed.
 
+(** A single invocation needs a witness only for the actual erased
+    block. It need not certify unrelated blocks in the same environment. *)
+Definition witness_at (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool) Γ co raw : Prop :=
+  forall ds, map template_erased_definition ds = raw ->
+    wf_local Σ Γ ->
+    All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
+    All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) ds ->
+    guard co (trans_local Γ) raw = true -> representative Γ co ds.
+
 (** The recursive inference proof of TemplateDirectCheckEliminations,
     with witness selection before member lookup. *)
-Lemma direct_recursive_correct_witness guard
-    (guard_sound : witness_spec guard) Γ is_cofix inputs n
+Lemma direct_recursive_correct_at guard Γ is_cofix inputs n
+    (guard_sound : witness_at guard Γ is_cofix (direct_recursive_definitions inputs))
     (wfΓ : wf_local Σ Γ)
     (types_correct : All (fun i => direct_inference_correct (Σ := Σ) Γ
       i.1.(TemplateBasicAst.dtype) (i.2.1 tt)) inputs)
@@ -90,8 +99,7 @@ Proof.
         split.
         -- eapply direct_bind_some; [exact computed|].
            eapply direct_bind_some; [exact executed|]. try rw guarded; apply hasdef_ret.
-        -- rw -erased in guarded.
-           destruct (guard_sound is_cofix Γ out wfΓ outTypes body_types guarded)
+        -- destruct (guard_sound out erased wfΓ outTypes body_types guarded)
              as [[chosen [same_raw ready]]].
            rw -erased -same_raw nth_error_map.
            destruct (nth_error chosen n) as [d|] eqn:selected; [|exact I].
@@ -103,6 +111,24 @@ Proof.
     + exists None. split; [|exact I]. eapply direct_bind_some; [exact computed|].
       now apply direct_bind_none.
   - exists None. split; [now apply direct_bind_none|exact I].
+Qed.
+
+Lemma direct_recursive_correct_witness guard
+    (guard_sound : witness_spec guard) Γ is_cofix inputs n
+    (wfΓ : wf_local Σ Γ)
+    (types_correct : All (fun i => direct_inference_correct (Σ := Σ) Γ
+      i.1.(TemplateBasicAst.dtype) (i.2.1 tt)) inputs)
+    (bodies_correct : forall Ξ, wf_local Σ (Γ ,,, Ξ) ->
+      All (fun i => direct_check_contract (Σ := Σ) (Γ ,,, Ξ)
+        i.1.(TemplateBasicAst.dbody) (i.2.2 (trans_local (Γ ,,, Ξ)))) inputs) :
+  direct_inference_correct (Σ := Σ) Γ
+    (if is_cofix then Ast.tCoFix (direct_recursive_definitions inputs) n
+     else Ast.tFix (direct_recursive_definitions inputs) n)
+    (direct_recursive declarations universes guard (trans_local Γ) is_cofix inputs n).
+Proof.
+  apply direct_recursive_correct_at; [|exact wfΓ|exact types_correct|exact bodies_correct].
+  intros ds erased local types bodies accepted.
+  rw -erased in accepted. exact (guard_sound _ _ _ local types bodies accepted).
 Qed.
 
 End Correctness.

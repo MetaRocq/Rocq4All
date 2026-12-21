@@ -8,7 +8,7 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard
   PCUICStructuralGuardTests PCUICFixShape PCUICGuardCorrectProofs
   TemplateStructuralGuard TemplateLeanGuard.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification
+From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification TemplateDirectInductiveCorrectness
   TemplateConversionFoundations TemplateDirectCheckEliminations.
 From MetaRocq.SetModel Require Import ReplayWitness ReplayObligations ModelLeanGuard SetTheory.
 Import TemplateConversionContexts TemplateStaged.
@@ -72,7 +72,7 @@ Example decisions :
 Proof. vm_compute. repeat split. Qed.
 
 Section Typed.
-Context {gc : GuardChecker}.
+Context {cf : checker_flags} {gc : GuardChecker}.
 Local Abbreviation prefix := (empty_ext empty_global_env).
 Local Lemma admissible cd : cd.(cstr_type) = U -> cd.(cstr_args) = [] ->
   cd.(cstr_indices) = [] -> cd.(cstr_arity) = 0 ->
@@ -266,7 +266,7 @@ Qed.
 
 Theorem obligation_law_fails {pc : PositivityCriterion} {pst : PositivityStable}
     (mismatch : guard_obligations Σ bad = [FixShape.annotation_mismatch]) :
-  ~ @TemplateGuardObligations sprop_checker_flags gc pc pst lean_template_guard.
+  ~ @TemplateGuardObligations cf gc pc pst lean_template_guard.
 Proof.
   intros [ob]. apply (impossible mismatch).
   apply (ob Σ ds [] bad translated localenv_nil types bodies).
@@ -303,12 +303,48 @@ Proof.
 Qed.
 End Typed.
 
+(** The certificate quantifies existentially over checker flags. The
+    counterexample uses only data in Type, so it rules out either choice. *)
+Theorem certificate_fails {gc : GuardChecker}
+    (mismatch : guard_obligations Σ bad = [FixShape.annotation_mismatch]) sprop :
+  ~ @direct_kernel_environment_certificate gc lean_template_guard sprop.
+Proof.
+  intros [cf gcc tgco tgob flag assumptions].
+  exact (@obligation_law_fails cf gc _ _ mismatch tgob).
+Qed.
+
+(** A rejected annotation does not rule out a typed representative of
+    the same erased input. Use the same representative for every member. *)
+Lemma canonical_witness {cf : checker_flags} {gc : GuardChecker}
+    (typed : Σ ⨾ [] ⊢ tFix good 0 : fn) mf :
+  map template_erased_definition mf = map template_erased_definition good ->
+  ReplayWitness.representative (Σ := Σ) [] false mf.
+Proof.
+  intro erased. apply sq. exists good. split; [now symmetry|].
+  intros [|[|n]] d sel; try discriminate. injection sel as <-.
+  exact typed.
+Qed.
+
+Definition local_guard := @template_recursive_guard lean_template_guard
+  Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds.
+
+Lemma canonical_at {cf : checker_flags} {gc : GuardChecker}
+    (typed : Σ ⨾ [] ⊢ tFix good 0 : fn) :
+  ReplayWitness.witness_at (Σ := Σ) local_guard [] false (map template_erased_definition good).
+Proof.
+  intros mf erased _ _ _ _. exact (canonical_witness typed mf erased).
+Qed.
+
 Module Replay (Z : IZFU) (C : ChoiceOp Z).
 Module R := ModelLeanGuard.ModelLeanGuard Z C.
 Local Instance gc : GuardChecker := R.replay_guard (R.bounded_stages R.completed_stage).
 
 Lemma mismatch : guard_obligations Σ bad = [FixShape.annotation_mismatch].
 Proof. vm_compute. reflexivity. Qed.
+
+Theorem replay_certificate_false sprop :
+  ~ @direct_kernel_environment_certificate gc lean_template_guard sprop.
+Proof. exact (certificate_fails mismatch sprop). Qed.
 
 Theorem replay_spec_false :
   ~ direct_recursive_guard_spec (Σ := Σ)
@@ -340,14 +376,13 @@ Proof. apply canonical_typed; vm_compute; reflexivity. Qed.
 Theorem input_witness mf :
   map template_erased_definition mf = map template_erased_definition good ->
   ReplayWitness.representative (Σ := Σ) [] false mf.
-Proof.
-  intro erased. apply sq. exists good. split; [now symmetry|].
-  intros [|[|n]] d sel; try discriminate. injection sel as <-.
-  exact typed_representative.
-Qed.
+Proof. exact (canonical_witness typed_representative mf). Qed.
 
 Example repaired : ReplayWitness.representative (Σ := Σ) [] false bad.
 Proof. exact (input_witness bad same_input). Qed.
+Example replay_at_input :
+  ReplayWitness.witness_at (Σ := Σ) local_guard [] false (map template_erased_definition good).
+Proof. exact (canonical_at typed_representative). Qed.
 End Replay.
 
 Module Structural.
@@ -356,5 +391,18 @@ Theorem structural_spec_false :
   ~ direct_recursive_guard_spec (Σ := Σ)
     (@template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
 Proof. apply spec_fails. vm_compute. reflexivity. Qed.
+
+Theorem structural_certificate_false sprop :
+  ~ @direct_kernel_environment_certificate structural_guard_checker lean_template_guard sprop.
+Proof. apply certificate_fails. vm_compute. reflexivity. Qed.
+
+Theorem structural_at_input {cf : checker_flags} :
+  @ReplayWitness.witness_at cf structural_guard_checker Σ local_guard [] false
+    (map template_erased_definition good).
+Proof.
+  apply canonical_at. apply canonical_typed.
+  - apply structural_guard_spec. vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+Qed.
 End Structural.
 End LeanGuardBoundary.
