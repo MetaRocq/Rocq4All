@@ -67,29 +67,22 @@ Proof.
     (mk_global_env Σ1.(universes) bottom Σ1.(retroknowledge)) hm base_wf eq_refl find).2 Γ t T).
 Qed.
 
+Definition replay_typing_model : @TypingModel cf (R.replay_guard find) Σ :=
+  {| interpretation := replay_model;
+     typing_sound := fun Γ t T ht => (replay_typing Γ t T ht).1 |}.
+
 Theorem replay_consistency na s t :
   Sort.is_propositional s = true ->
   @typing cf (R.replay_guard find) Σ [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
 Proof.
-  intros hs ht. destruct (replay_typing _ _ _ ht) as [[_ [hsem]] _].
-  destruct typed as [_ [[_ [_ [v hv]]]]].
-  have h := hsem v (fun _ => ∅) hv ttS. cbn in h. rw hs in h.
-  assert (hempty : ∅ ∈ interp_sort v s).
-  { rw interp_sort_prop; [exact hs|]. apply empty_in_power. }
-  pose proof (propPi_app _ _ _ ∅ h hempty) as impossible. cbn in impossible.
-  destruct (ZFinempty _ impossible).
+  exact (consistency_of_typing_model Σ typed replay_typing_model na s t).
 Qed.
 
 Theorem replay_empty_inductive ind u args t md id :
   declared_inductive Σ.1 ind md id -> id.(ind_ctors) = [] ->
   @typing cf (R.replay_guard find) Σ [] t (tInd ind u args) -> False.
 Proof.
-  intros hd hc ht. have hm := replay_model.
-  destruct (replay_typing _ _ _ ht) as [[_ [hsem]] _].
-  destruct typed as [_ [[_ [_ [v hv]]]]].
-  enough (hF : FalseS) by destruct hF.
-  have h := hsem v (fun _ => ∅) hv ttS. cbn in h.
-  destruct (em_noctors _ hm ind md id u v _ _ hd hc h) as [hF]. exact hF.
+  exact (empty_inductive_of_typing_model Σ typed replay_typing_model ind u args t md id).
 Qed.
 End Extension.
 End LeanReplayDirect.

@@ -7,7 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICGuardSpecification PCUICPositivityDefaul
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec.
 From MetaRocq.SetModel Require Import GuardShape PositivityShape ModelAxioms ModelNestedShapeC.
-From MetaRocq.SetModel Require Import GuardInst PositivityInst.
+From MetaRocq.SetModel Require Import GuardInst PositivityInst SetModelInstanceSpecification.
 
 (** * Direct consistency for plain and nested mutual inductives
 
@@ -17,6 +17,7 @@ From MetaRocq.SetModel Require Import GuardInst PositivityInst.
 
 Module NestedDirectConsistencyCore (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedShapeC.ModelNestedShapeC Z C.
+Include ModelConsequences Z C.
 Import L.
 
 (** The direct check of an environment, at the constraints of its universes. *)
@@ -70,10 +71,26 @@ Proof.
   exact (env_model_wf_nestedc P univs retro decls hretro hval hu hdecls hn hax).
 Qed.
 
+(** Any guard and positivity criterion satisfying the direct construction's
+    shape laws yield the same interface as the plain construction. *)
+Definition direct_typing_model {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+    {gsh : GuardShape} (Σ : global_env_ext) (hw : wf_ext Σ) (hm : env_model Σ.1) :
+    TypingModel Σ.
+Proof.
+  destruct Σ as [Σ φ].
+  exact {| interpretation := hm; typing_sound := fst (sound_in Σ φ Σ hm hw.1 eq_refl) |}.
+Defined.
+
+Section AxiomFree.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+    {gsh : GuardShape} {psh : PositivityShape}.
+
 (** The set model of a checked environment. *)
-Theorem direct_model {cf : checker_flags} (Σ : global_env_ext) :
+Theorem direct_model (Σ : global_env_ext) :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
-  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
+  wf_ext Σ ->
   axiom_free Σ.1 -> direct_okb Σ.1 = true ->
   env_model Σ.1.
 Proof.
@@ -82,44 +99,31 @@ Proof.
   intros ????? _ [].
 Qed.
 
-Theorem direct_consistency_gen {cf : checker_flags} (Σ : global_env_ext) na s t :
+Theorem direct_consistency_gen (Σ : global_env_ext) na s t :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
-  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
+  wf_ext Σ ->
   axiom_free Σ.1 -> direct_okb Σ.1 = true ->
   Sort.is_propositional s = true ->
-  @typing cf structural_guard_checker Σ [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
+  @typing cf gc Σ [] t (tProd na (Sort.super s) s (tSort s) (tRel 0)) -> False.
 Proof.
-  intros hretro hwfe haf hok hs ht.
-  pose proof (direct_model Σ hretro hwfe haf hok) as hm.
-  destruct Σ as [Σ1 φ]. destruct hwfe as [hwf hud]. cbn in *.
-  destruct (sound_in _ φ _ hm hwf eq_refl) as [snd _].
-  destruct (snd [] _ _ ht) as [_ [hsem]].
-  destruct hud as [[_ [_ [v hv]]]].
-  pose proof (hsem v (fun _ => ∅) hv ttS) as h. cbn in h. rw hs in h.
-  assert (hempty : ∅ ∈ interp_sort v s).
-  { rw interp_sort_prop; [exact hs|]. apply empty_in_power. }
-  pose proof (propPi_app _ _ _ ∅ h hempty) as hcontra. cbn in hcontra.
-  destruct (ZFinempty _ hcontra).
+  intros hr hw ha hok.
+  exact (consistency_of_typing_model Σ hw
+    (direct_typing_model Σ hw (direct_model Σ hr hw ha hok)) na s t).
 Qed.
 
-Theorem direct_empty_inductive {cf : checker_flags} (Σ : global_env_ext) ind u args t mdecl idecl :
+Theorem direct_empty_inductive (Σ : global_env_ext) ind u args t mdecl idecl :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
-  @wf_ext (@pcuic_positivity_criterion cf structural_guard_checker) cf structural_guard_checker Σ ->
+  wf_ext Σ ->
   axiom_free Σ.1 -> direct_okb Σ.1 = true ->
   declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
-  @typing cf structural_guard_checker Σ [] t (tInd ind u args) -> False.
+  @typing cf gc Σ [] t (tInd ind u args) -> False.
 Proof.
-  intros hretro hwfe haf hok hd hc ht.
-  pose proof (direct_model Σ hretro hwfe haf hok) as hm.
-  destruct Σ as [Σ1 φ]. destruct hwfe as [hwf hud]. cbn in *.
-  destruct (sound_in _ φ _ hm hwf eq_refl) as [snd _].
-  destruct (snd [] _ _ ht) as [_ [hsem]].
-  destruct hud as [[_ [_ [v hv]]]].
-  enough (hF : FalseS) by destruct hF.
-  pose proof (hsem v (fun _ => ∅) hv ttS) as h. cbn in h.
-  destruct (em_noctors _ hm ind mdecl idecl u v _ _ hd hc h) as [hF]. exact hF.
+  intros hr hw ha hok.
+  exact (empty_inductive_of_typing_model Σ hw
+    (direct_typing_model Σ hw (direct_model Σ hr hw ha hok)) ind u args t mdecl idecl).
 Qed.
 
+End AxiomFree.
 End NestedDirectConsistencyCore.
 
 (** The public statements, in any model [Z] of [IZFU]. *)
@@ -128,9 +132,14 @@ Module ZC := NoChoice Z.
 Module Import N := NestedDirectConsistencyCore Z ZC.
 
 Definition direct_sprop_consistency Σ na t hretro hwf haf hok ht :=
-  @direct_consistency_gen sprop_checker_flags Σ na sSProp t hretro hwf haf hok eq_refl ht.
+  direct_consistency_gen (cf:=sprop_checker_flags) (gc:=structural_guard_checker)
+    (pc:=@pcuic_positivity_criterion sprop_checker_flags structural_guard_checker)
+    Σ na sSProp t hretro hwf haf hok eq_refl ht.
 Definition direct_prop_consistency Σ na t hretro hwf haf hok ht :=
-  @direct_consistency_gen prop_checker_flags Σ na sProp t hretro hwf haf hok eq_refl ht.
+  direct_consistency_gen (cf:=prop_checker_flags) (gc:=structural_guard_checker)
+    (pc:=@pcuic_positivity_criterion prop_checker_flags structural_guard_checker)
+    Σ na sProp t hretro hwf haf hok eq_refl ht.
 Definition direct_empty_inductive {cf : checker_flags} Σ ind u args t mdecl idecl :=
-  @N.direct_empty_inductive cf Σ ind u args t mdecl idecl.
+  N.direct_empty_inductive (cf:=cf) (gc:=structural_guard_checker)
+    (pc:=@pcuic_positivity_criterion cf structural_guard_checker) Σ ind u args t mdecl idecl.
 End NestedDirectConsistency.
