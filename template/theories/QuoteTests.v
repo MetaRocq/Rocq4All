@@ -148,3 +148,37 @@ MetaRocq Run
 Example unquoted_universe_sort_preserves_level :
   unquoted_universe_sort = Type@{quote_roundtrip_u}.
 Proof. reflexivity. Qed.
+
+(** A qualified universe name is a path, not a single [Id.t]. *)
+Module QuoteLevelNames.
+  Universe u.
+End QuoteLevelNames.
+MetaRocq Run
+  (TemplateMonad.Core.tmBind
+    (TemplateMonad.Core.tmUnquoteTyped Type
+      (tSort (sType (Universe.of_level (Level.level "QuoteLevelNames.u")))))
+    (TemplateMonad.Core.tmDefinition "unquoted_qualified_sort")).
+Example unquoted_qualified_sort_preserves_level :
+  unquoted_qualified_sort = Type@{QuoteLevelNames.u}.
+Proof. reflexivity. Qed.
+
+(** Both spellings refer to the same worker level. Strict mode must
+    reject it before it has been declared. *)
+Fail MetaRocq Run
+  (TemplateMonad.Core.tmUnquoteTyped Type
+    (tSort (sType (Universe.of_level (Level.level "QuoteTests.proof:1:2:123"))))).
+Unset MetaRocq Strict Unquote Universe Mode.
+MetaRocq Run
+  (TemplateMonad.Core.tmBind
+    (TemplateMonad.Core.tmUnquoteTyped Type
+      (tSort (sType (Universe.of_level (Level.level "QuoteTests.proof:1:2.123")))))
+    (TemplateMonad.Core.tmDefinition "unquoted_worker_sort")).
+Set MetaRocq Strict Unquote Universe Mode.
+MetaRocq Run
+  (TemplateMonad.Core.tmBind
+    (TemplateMonad.Core.tmUnquoteTyped Type
+      (tSort (sType (Universe.of_level (Level.level "QuoteTests.proof:1:2:123")))))
+    (TemplateMonad.Core.tmDefinition "unquoted_worker_sort_colon")).
+Example unquoted_worker_levels_agree :
+  unquoted_worker_sort = unquoted_worker_sort_colon.
+Proof. reflexivity. Qed.

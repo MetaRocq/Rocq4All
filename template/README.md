@@ -61,11 +61,13 @@ together with an ordinary one, and typechecks the results against this tree's
 AST.
 
 Rocq changed the printed form of global universe levels from `Foo.123` to
-`Foo:123` in commit [`e1d01d76c44`][raw-universes]. Unquotation first resolves
-the printed name in the current universe graph, preserving the identity of
-levels created by workers. It accepts both formats when reading quotations
-whose levels are absent from the graph. `theories/QuoteTests.v` checks that
-quoting and unquoting a monomorphic sort preserves its universe.
+`Foo:123` in commit [`e1d01d76c44`][raw-universes]. Unquotation accepts both
+formats. It checks possible library and worker splits against the current
+universe graph and rejects ambiguous matches. Strict mode requires a
+declared level. With strict mode off, a missing level can be reconstructed
+from its library and UID, including Rocq's `name:id:serial` worker suffix.
+`theories/QuoteTests.v` covers monomorphic sorts, qualified names and both
+spellings of a worker level.
 
 [raw-universes]: https://github.com/rocq-prover/rocq/commit/e1d01d76c44a20f11d199ca6314b27aac85caf69
 
