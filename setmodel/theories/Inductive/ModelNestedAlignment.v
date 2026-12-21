@@ -21,9 +21,18 @@ Module Insertion := ModelContextInsertion Z M.
 Import L.
 Set Default Goal Selector "!".
 
+(** The syntax consumed by replay may be a representative of the block
+    whose typing premises we received. Only the list of obligations needs
+    to agree. Keep the typing derivations at their original guard. *)
+Definition obligation_prems {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) g Γ mf :=
+  ∑ (original : GuardChecker) (block : mfixpoint),
+    @fix_prems cf original Σ g Γ block ×
+    (@guard_obligations gc Σ mf = @guard_obligations original Σ block).
+
 Section Typing.
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
-  (g : genv) (Γ : context) (mf : mfixpoint) (hp : fix_prems Σ g Γ mf)
+  (g : genv) (Γ : context) (mf : mfixpoint) (hp : obligation_prems (cf:=cf) Σ g Γ mf)
   (v : valuation) (γ : nat -> ZFSet)
   (hv : satisfies v (global_ext_constraints Σ)) (hγ : sat_ctx g v γ Γ).
 
@@ -38,7 +47,8 @@ Lemma open_obligation i ob vals :
   lam_prod_concl g v ob.(ob_term) ob.(ob_type) ob.(ob_sort) E.
 Proof.
   intros ho [Δ [d [eq hd]]] hl E sat.
-  destruct hp as (_ & _ & _ & _ & _ & obs).
+  destruct hp as [original [block [(_ & _ & _ & _ & _ & obs) same]]].
+  rw same in ho.
   destruct (All_nth_error _ _ _ _ _ obs ho) as [ht _].
   destruct (tpx_tp Σ g ht) as [_ [_ both]].
   destruct (box2_fst both) as [mem].
@@ -555,7 +565,7 @@ End Blocks.
 
 Section Checked.
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
-  (g : genv) (Γ : context) (mf : mfixpoint) (hp : fix_prems Σ g Γ mf)
+  (g : genv) (Γ : context) (mf : mfixpoint) (hp : obligation_prems (cf:=cf) Σ g Γ mf)
   (v : valuation) (γ : nat -> ZFSet)
   (hv : satisfies v (global_ext_constraints Σ)) (hγ : sat_ctx g v γ Γ).
 

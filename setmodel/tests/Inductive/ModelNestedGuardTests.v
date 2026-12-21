@@ -418,6 +418,6 @@ Proof.
     constructor; [exact (arg_var Σ block call_context 2 (vass G.g_name G.g_sort (G.vecT (tRel 0))) eq_refl eq_refl)|].
     constructor; [exact (arg_var Σ block call_context 3 (vass G.g_name G.g_sort G.natT) eq_refl eq_refl)|].
     constructor; [exact (arg_var Σ block call_context 0 (vass G.g_name G.g_sort G.natT) eq_refl eq_refl)|constructor].
-  - repeat split.
+  - exists []. repeat split.
 Qed.
 End DependentCallTest.

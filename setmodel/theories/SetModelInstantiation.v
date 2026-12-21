@@ -5,7 +5,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
 From MetaRocq.PCUIC Require Import PCUICAlwaysRejectGuard.
 From MetaRocq.PCUIC.ElimGuard Require Import PCUICFixElimGuard PCUICFixElimGuardCorrect.
 From MetaRocq.PCUIC.SyntacticPositivity Require Import PCUICSyntacticPositivityCorrect.
-From MetaRocq.SetModel Require Import SetTheory SetModelInstanceSpecification ModelLeanGuard.
+From MetaRocq.SetModel Require Import SetTheory SetModelInstanceSpecification ModelLeanGuard ReplaySelection.
 From MetaRocq.SetModel Require Import ModelNoInductives SyntacticPositivityInst.
 From MetaRocq.SetModel.Inductive.Instance Require Import PCUICFixElimGuardSemanticsCorrect.
 
@@ -55,6 +55,20 @@ Definition replay {cf : checker_flags} {pc : PositivityCriterion}
      guard_correct := correct;
      positivity_shape := shape;
      instance_guard_sound := Replay.replay_semantic_guard_sound find |}.
+
+Module Selection := ReplaySelectionF Z C Core.
+
+(** Closed replay with production positivity. *)
+Definition closed_replay {cf : checker_flags} :
+    ModelInstance cf (@pcuic_positivity_criterion cf Selection.closed_replay)
+      Selection.closed_replay :=
+  let correct := Selection.closed_correct cf in
+  {| positivity_stable := @comparison_positivity_stable cf Selection.closed_replay correct;
+     guard_correct := correct;
+     positivity_shape :=
+       @comparison_model_positivity_shape cf Selection.closed_replay _
+         (@PositivityInst.pcuic_positivity_shape cf Selection.closed_replay);
+     instance_guard_sound := Selection.closed_replay_semantic_sound |}.
 
 (** Arity-only declarations have no constructor telescope to certify. *)
 Local Lemma no_positivity_shape {cf : checker_flags} {gc : GuardChecker} :

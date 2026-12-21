@@ -745,6 +745,80 @@ Local Lemma anonymize_eq (na na' : aname) :
   eq_binder_annot na na' -> anonymize na = anonymize na'.
 Proof. rw /eq_binder_annot /anonymize /map_binder_annot => e. now rw e. Qed.
 
+(** The full nameless syntax retains all stored type annotations. *)
+Local Lemma nl_exact_context Γ Δ :
+  eq_context_upto_names Γ Δ ->
+  map (map_decl_anon nl) Γ = map (map_decl_anon nl) Δ.
+Proof.
+  induction 1 as [|d d' Γ Δ e _ IH]; cbn; [done|].
+  f_equal; [|done].
+  destruct e as [na na' s T e|na na' s b T e];
+    rw /map_decl_anon /=; now rw (anonymize_eq _ _ e).
+Qed.
+
+Lemma nl_upto_names_gen t : forall  napp t',
+  eq_term_upto_univ_napp empty_global_env eq eq  napp t t' ->
+  nl t = nl t'.
+Proof.
+  induction t using term_forall_list_ind; intros  napp t' e; depelim e; cbn in *; subst;
+    try reflexivity.
+  - (* Evar *)
+    f_equal. eapply map_All2_eq; tea. cbn. eauto.
+  - f_equal; eauto using anonymize_eq.
+  - f_equal; eauto using anonymize_eq.
+  - f_equal; eauto using anonymize_eq.
+  - f_equal; eauto using anonymize_eq.
+  - (* Const *)
+    f_equal. now apply cmp_universe_instance_eq.
+  - (* Ind *)
+    f_equal.
+    + (* at the empty environment the variance is [AllEqual] *) now apply cmp_universe_instance_eq.
+    + eapply map_All2_eq; tea. cbn. eauto.
+  - (* Construct *)
+    f_equal.
+    + (* at the empty environment the variance is [AllEqual] *) now apply cmp_universe_instance_eq.
+    + eapply map_All2_eq; tea. cbn. eauto.
+  - (* Case *)
+    destruct X as [Xpars [Xidx [Xctx Xret]]].
+    destruct e as [hpars [hidx [[hsort] [[hinst] [hctx hret]]]]].
+    rw /nl_predicate /=. f_equal.
+    + f_equal.
+      * eapply map_All2_eq; tea. cbn. eauto.
+      * eapply map_All2_eq; tea. cbn. eauto.
+      * exact hsort.
+      * now apply cmp_universe_instance_eq.
+      * now apply nl_exact_context.
+      * eauto.
+    + eauto.
+    + eapply map_All2_eq; tea.
+      intros x y [hcx hbx] [hcxy hbxy]. rw /nl_branch /=.
+      f_equal; eauto using nl_exact_context.
+  - (* Proj *)
+    f_equal; eauto.
+    + now apply cmp_universe_instance_eq.
+    + eapply map_All2_eq; tea. cbn. eauto.
+  - (* Fix *)
+    f_equal. eapply map_All2_eq; tea.
+    intros x y [hty hbo] (hty' & hbo' & [hr] & [hn] & [hs]).
+    rw /map_def_anon /=. f_equal; eauto using anonymize_eq.
+  - (* CoFix *)
+    f_equal. eapply map_All2_eq; tea.
+    intros x y [hty hbo] (hty' & hbo' & [hr] & [hn] & [hs]).
+    rw /map_def_anon /=. f_equal; eauto using anonymize_eq.
+  - (* Prim *)
+    depelim o; cbn in *; try reflexivity.
+    destruct X as [Xty [Xdef Xval]].
+    rw /mapu_array_model /=. do 2 f_equal.
+    destruct a as [u ty def val], a' as [u' ty' def' val']; cbn in *; subst.
+    rw (Xty _ _ e1) (Xdef _ _ e0)
+      (map_All2_eq _ _ (fun x => nl x) val val' Xval a0) //.
+    cbn. eauto.
+  - f_equal; eauto.
+  - f_equal; eauto.
+  - (* string literal *)
+    f_equal; eauto.
+Qed.
+
 Local Lemma nl_erased_context Γ Δ :
   eq_context_upto_names Γ Δ ->
   map (map_decl_anon nl) (erased_context Γ) = map (map_decl_anon nl) (erased_context Δ).
@@ -1103,7 +1177,7 @@ Local Lemma forallb_map_All {A B} (f : B -> bool) (g : A -> B) (h : A -> bool) l
   All (fun x => f (g x) = h x) l -> forallb f (map g l) = forallb h l.
 Proof. induction 1; cbn; congruence. Qed.
 
-Local Lemma closedn_nl k t : closedn k (nl t) = closedn k t.
+Lemma closedn_nl k t : closedn k (nl t) = closedn k t.
 Proof.
   induction t in k |- * using term_forall_list_ind; cbn; try congruence.
   all: try solve [rw ?forallb_map; solve_all; f_equal; solve_all].

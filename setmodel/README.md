@@ -383,6 +383,71 @@ The resulting structural fallback rejects a previously accepted nested
 match, violating `guard_extends`. The separate `pending_rule` example
 supplies the actual stage and succeeds.
 
+### Replay by lookup
+
+`ReplaySelectionF.lookup_replay` reads the mutual inductive declaration
+of the major argument and translates that declaration alone. This is a
+separate replay policy for direct fields. It refuses a missing or pending
+major declaration, and it can reject blocks that need additional staged
+declarations. The production Lean checker and the whole-environment
+replay policies remain available.
+
+`lookup_replay_kept` preserves acceptance and generated obligations under
+inductive lookup agreement. `lookup_arities_transfer` and
+`lookup_arities_swap` handle temporary arities. `lookup_body_stable`
+covers sealing constant bodies. The model supplies constructor scope
+through `ge_closed` and `ic_ctors`, so replay can derive field scope
+without walking the ambient declarations. `lookup_semantic_sound`
+establishes semantic soundness for this policy.
+
+The [tests](tests/Inductive/ModelLeanGuardTests.v) show that the
+previously lost nested match remains accepted with unchanged obligations
+when an unrelated arity is added. `MethodSubstitution.method_inst_fails`
+isolates a different issue with `ReplayDepth.bound`. A recursive result
+can be passed to an ambient method variable. Substituting the well-typed
+identity function for that variable changes the head of the application
+and causes this policy to refuse it. Thus lookup stability alone does
+not supply `GuardCheckerCorrect`.
+
+### Closed recursive blocks
+
+[ReplaySelectionF.closed_replay](theories/Guard/ReplaySelection.v) runs
+bounded lookup replay with an empty source context. The theorem
+`closed_correct` proves `GuardCheckerCorrect` for every choice of checker
+flags. [Instances.closed_replay](theories/SetModelInstantiation.v) combines
+this proof with `closed_replay_semantic_sound` and production positivity.
+It requires no extra guard laws.
+
+The guard accepts only blocks closed over term variables. A recursive
+function can take a method as an explicit parameter. It cannot capture
+the ambient method from the substitution counterexample. Every generated
+obligation must also be closed under its own telescope. Cofixpoints are
+rejected.
+
+Replay and obligation generation use the same representative. PCUIC's
+`nl` removes binder names while retaining relevance. Stripping outer
+signature lifts allows a raise to introduce a fresh universe. The
+remaining block and every emitted obligation, including declaration
+sorts, must have no free universe variables. This restriction makes
+universe substitution act as the identity on the representative and
+its obligations. The theorem `closed_universes` proves both acceptance
+and equality with the substituted obligation list.
+
+The original block supplies the typing derivations. The proof
+`canonical_solution` transports the unique semantic solution back using
+pointwise equality of the interpreted types and bodies. The
+[tests](tests/Inductive/ModelLeanGuardTests.v) derive PCUIC typing for
+a beta-reduced recursor rule and for a closed fixpoint that passes a
+recursive call under a callback. They also cover nested binder changes,
+callback relevance, fresh signature lifts and rejection of free universe
+variables.
+
+This separate PCUIC policy leaves the production Lean guard unchanged.
+It supplies no general annotation reconstruction certificate for the
+Template checker.
+
+### Replay in the direct model
+
 [LeanReplayDirect](theories/Inductive/Instance/LeanReplayDirect.v)
 proves semantic typing, consistency for propositional sorts and exclusion
 of inhabitants of empty inductives for `replay_guard`. It allows a prefix
