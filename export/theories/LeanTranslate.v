@@ -1063,15 +1063,40 @@ Definition mlist_init {A} (n : nat) (f : nat -> M A) : M (list A) := mlist_init_
 
 (** The recursive calls. *)
 Definition whnf (g : genv) (t : term) : M term := o_rec (CWhnf g t) (fun r : ires term => o_ret r).
+
+(** The contractum of a beta-redex, shared: [compute] must return
+    [subst0 [x] b], which the proof argument records; extraction replaces
+    [beta_subst_shared] by a table keyed on the physical identity of [x] and
+    [b] (pipeline/lean_beta_memo.ml), so a hit returns the value computed
+    for the same arguments of this pure function. *)
+Definition beta_subst_shared (x b : term) (compute : unit -> term)
+  (_ : forall u, compute u = subst0 [x] b) : term := compute tt.
+
+Definition beta_subst (x b : term) : term :=
+  beta_subst_shared x b (fun _ => subst0 [x] b) (fun _ => eq_refl).
+
+Lemma beta_subst_exact x b : beta_subst x b = subst0 [x] b.
+Proof. reflexivity. Qed.
 (* Unfold local definitions while keeping the original de Bruijn slots.
    Shift the older references before substitution, which removes one slot.
    The inserted body is lifted past the definition and the younger binders. *)
+(* One step of the unfolding, shared: [compute] must return
+   [subst [lift0 1 body] k (lift 1 (S k) t)], which the proof argument
+   records; extraction replaces [unfold_step_shared] by a table keyed on the
+   physical identity of [body] and [t] and on [k] (pipeline/lean_unfold_memo.ml),
+   so a hit returns the value computed for the same arguments of this pure
+   function. *)
+Definition unfold_step_shared (body : term) (k : nat) (t : term) (compute : unit -> term)
+  (_ : forall u, compute u = subst [lift0 1 body] k (lift 1 (S k) t)) : term := compute tt.
+
 Fixpoint unfold_local_definitions (ctx : Env.context) (k : nat) (t : term) : term :=
   match ctx with
   | [] => t
   | d :: rest =>
     let t := match decl_body d with
-             | Some body => subst [lift0 1 body] k (lift 1 (S k) t)
+             | Some body =>
+               unfold_step_shared body k t (fun _ => subst [lift0 1 body] k (lift 1 (S k) t))
+                 (fun _ => eq_refl)
              | None => t
              end in
     unfold_local_definitions rest (S k) t
@@ -1079,6 +1104,19 @@ Fixpoint unfold_local_definitions (ctx : Env.context) (k : nat) (t : term) : ter
 
 Definition infer (g : genv) (ctx : Env.context) (t : term) : M term :=
   o_rec (CInfer g ctx t) (fun r : ires term => o_ret r).
+
+(** The type of a projected structure, reduced to an inductive head. When
+    the inferred type already has an inductive head, unfolding the local
+    definitions and reducing to whnf keep that head (lemma
+    [whnf_struct_type_head] in LeanTranslateRun), and callers only use the
+    head; skipping both avoids substituting every let of the context into
+    the type, a full traversal per let and the dominant cost on large
+    proofs. *)
+Definition whnf_struct_type (g : genv) (ctx : Env.context) (ty : term) : M term :=
+  match fst (deapp ty) with
+  | tInd _ _ => mret ty
+  | _ => whnf g (unfold_local_definitions ctx 0 ty)
+  end.
 Definition annotate (g : genv) (ctx : Env.context) (t : term) : M term :=
   o_rec (CAnnotate g ctx t) (fun r : ires term => o_ret r).
 Definition project (g : genv) (ctx : Env.context) (k : nat) (c : term) : M term :=
@@ -1262,7 +1300,7 @@ Definition step_whnf (g : genv) (t : term) : M term :=
     | _ =>
     mlet f := whnf g f in
     match f, args with
-    | tLambda _ _ b, x :: xs => whnf g (app (subst0 [x] b) xs)
+    | tLambda _ _ b, x :: xs => whnf g (app (beta_subst x b) xs)
     | tApp h xs, ys => whnf g (app h (xs ++ ys)%list)
     | tConst k _, _ =>
       (* [Quot.lift f h (Quot.mk r a) ⇝ f a], [Quot.ind h (Quot.mk r a) ⇝ h a] *)
@@ -1528,8 +1566,52 @@ Fixpoint annotation_fixed (t : term) : bool :=
   | _ => false
   end.
 
+(** [annotation_fixed] on a shared term, in time linear in its DAG:
+    [annotation_fixed_m] recurses through [annotation_fixed_shared], whose
+    answer carries its specification in its type; extraction replaces
+    [annotation_fixed_shared] by a table keyed on the physical identity of
+    the term (pipeline/lean_fixed_memo.ml), so a hit returns a value
+    computed for the same term. *)
+Definition annotation_fixed_shared (t : term)
+  (compute : unit -> {b : bool | b = annotation_fixed t}) : {b : bool | b = annotation_fixed t} :=
+  compute tt.
+
+Definition annotation_fixed_app (f : term) (xs : list term) (bf bxs : bool) : bool :=
+  match f with
+  | tApp _ _ => false
+  | _ => match xs with [] => false | _ => bf && bxs end
+  end.
+
+Lemma annotation_fixed_app_eq f xs :
+  annotation_fixed (tApp f xs) = annotation_fixed_app f xs (annotation_fixed f) (forallb annotation_fixed xs).
+Proof. destruct f, xs; reflexivity. Qed.
+
+Fixpoint annotation_fixed_sig (t : term) : {b : bool | b = annotation_fixed t} :=
+  match t as t0 return {b : bool | b = annotation_fixed t0} with
+  | tApp f xs =>
+    let (bf, pf) := annotation_fixed_shared f (fun _ => annotation_fixed_sig f) in
+    let (bxs, pxs) :=
+      (fix go (l : list term) : {b : bool | b = forallb annotation_fixed l} :=
+         match l as l0 return {b : bool | b = forallb annotation_fixed l0} with
+         | [] => exist true eq_refl
+         | x :: l' =>
+           let (bx, px) := annotation_fixed_shared x (fun _ => annotation_fixed_sig x) in
+           let (bl, pl) := go l' in
+           exist (bx && bl) (f_equal2 andb px pl)
+         end) xs in
+    exist (annotation_fixed_app f xs bf bxs)
+      (eq_trans (f_equal2 (annotation_fixed_app f xs) pf pxs) (eq_sym (annotation_fixed_app_eq f xs)))
+  | t0 => exist (annotation_fixed t0) eq_refl
+  end.
+
+Definition annotation_fixed_m (t : term) : bool :=
+  proj1_sig (annotation_fixed_shared t (fun _ => annotation_fixed_sig t)).
+
+Lemma annotation_fixed_m_eq t : annotation_fixed_m t = annotation_fixed t.
+Proof. exact (proj2_sig (annotation_fixed_shared t (fun _ => annotation_fixed_sig t))). Qed.
+
 Definition step_annotate (g : genv) (ctx : Env.context) (t : term) : M term :=
-  if annotation_fixed t then mret t else
+  if annotation_fixed_m t then mret t else
   match t with
   | tProd n a b =>
     mlet a := annotate g ctx a in
@@ -1937,42 +2019,140 @@ Definition am_body (g : genv) (f : positive -> Env.context -> term -> amstate ->
   | None => mlet b' := annotate g ctx' b in mret (b', a)
   end.
 
+(** Loose-variable bounds of the stamped subterms of a root ([None] when
+    unknown), once per stamp. [amemo] only uses them to choose the context in
+    which a stamped subterm is annotated: a closed one is annotated at the
+    root context stamp, so that a closed subterm shared under many binders
+    is annotated once. Its specification does not depend on the context. *)
+Definition am_atom_bound (t : term) : option nat :=
+  match t with
+  | tRel n => Some (S n)
+  | tVar _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _ => Some 0
+  | _ => if closedn 0 t then Some 0 else None
+  end.
+
+Definition ob_max (x y : option nat) : option nat :=
+  match x, y with Some a, Some b => Some (Nat.max a b) | _, _ => None end.
+
+Definition ob_under (x : option nat) : option nat := option_map Nat.pred x.
+
+Fixpoint am_bounds (k : tsk) (t : term) (m : StampMemo.t (option nat)) {struct k} :
+    option nat * StampMemo.t (option nat) :=
+  match k with
+  | TkL => (am_atom_bound t, m)
+  | TkN s ks =>
+    match StampMemo.find s m with
+    | Some b => (b, m)
+    | None =>
+      let '(b, m) :=
+        match t, ks with
+        | tProd _ ta tb, [ka; kb] =>
+          let '(x, m) := am_bounds ka ta m in let '(y, m) := am_bounds kb tb m in (ob_max x (ob_under y), m)
+        | tLambda _ ta tb, [ka; kb] =>
+          let '(x, m) := am_bounds ka ta m in let '(y, m) := am_bounds kb tb m in (ob_max x (ob_under y), m)
+        | tLetIn _ v ta tb, [kv; ka; kb] =>
+          let '(x, m) := am_bounds kv v m in let '(y, m) := am_bounds ka ta m in
+          let '(z, m) := am_bounds kb tb m in (ob_max x (ob_max y (ob_under z)), m)
+        | tApp f xs, _ :: _ =>
+          (fix go (ks : list tsk) (ts : list term) (m : StampMemo.t (option nat)) {struct ks} :=
+             match ks, ts with
+             | [], [] => (Some 0, m)
+             | k :: ks, t :: ts =>
+               let '(x, m) := am_bounds k t m in let '(y, m) := go ks ts m in (ob_max x y, m)
+             | _, _ => (None, m)
+             end) ks (f :: xs) m
+        | _, [] => (am_atom_bound t, m)
+        | _, _ => (None, m)
+        end in
+      (b, StampMemo.add s b m)
+    end
+  end.
+
+(** [f] at the root context stamp [1] when the stamped subterm is closed,
+    the result being also recorded at the context stamp [cs]. *)
+Definition am_at (lb : StampMemo.t (option nat))
+    (f : tsk -> positive -> Env.context -> term -> amstate -> M (term * amstate))
+    (k : tsk) (cs : positive) (ctx : Env.context) (t : term) (a : amstate) : M (term * amstate) :=
+  match k with
+  | TkN s _ =>
+    if Pos.eqb cs 1%positive then f k cs ctx t a else
+    match StampMemo.find s lb with
+    | Some (Some 0) =>
+      match ParseTable.find 1%positive (am_ctxs a) with
+      | Some ctx1 => mlet (t', a) := f k 1%positive ctx1 t a in am_ret cs s t' a
+      | None => f k cs ctx t a
+      end
+    | _ => f k cs ctx t a
+    end
+  | TkL => f k cs ctx t a
+  end.
+
 (** [step_annotate], case by case, with the memo. *)
-Fixpoint amemo (g : genv) (k : tsk) (cs : positive) (ctx : Env.context) (t : term) (a : amstate) {struct k} :
+Fixpoint amemo (g : genv) (lb : StampMemo.t (option nat)) (k : tsk) (cs : positive) (ctx : Env.context) (t : term) (a : amstate) {struct k} :
     M (term * amstate) :=
   match k with
-  | TkL => if annotation_fixed t then mret (t, a) else mlet t' := annotate g ctx t in mret (t', a)
+  | TkL => if annotation_fixed_m t then mret (t, a) else mlet t' := annotate g ctx t in mret (t', a)
   | TkN s ks =>
     match am_find cs s a with
     | Some t' => mret (t', a)
     | None =>
       (* annotation is the identity on an [annotation_fixed] term: no
          traversal, only the memo entry that binder interning relies on *)
-      mlet (t', a) := if annotation_fixed t then mret (t, a) else match t, ks with
+      mlet (t', a) := if annotation_fixed_m t then mret (t, a) else match t, ks with
         | tProd n ta tb, [ka; kb] =>
-          mlet (a', a) := amemo g ka cs ctx ta a in
+          mlet (a', a) := am_at lb (amemo g lb) ka cs ctx ta a in
           mlet n := annotate_name g ctx n a' in
-          mlet (b', a) := am_body g (amemo g kb) (am_bind cs ka n a' ctx a) (Env.vass n a' :: ctx) tb a in
+          mlet (b', a) := am_body g (am_at lb (amemo g lb) kb) (am_bind cs ka n a' ctx a) (Env.vass n a' :: ctx) tb a in
           mret (tProd n a' b', a)
         | tLambda n ta tb, [ka; kb] =>
-          mlet (a', a) := amemo g ka cs ctx ta a in
+          mlet (a', a) := am_at lb (amemo g lb) ka cs ctx ta a in
           mlet n := annotate_name g ctx n a' in
-          mlet (b', a) := am_body g (amemo g kb) (am_bind cs ka n a' ctx a) (Env.vass n a' :: ctx) tb a in
+          mlet (b', a) := am_body g (am_at lb (amemo g lb) kb) (am_bind cs ka n a' ctx a) (Env.vass n a' :: ctx) tb a in
           mret (tLambda n a' b', a)
         | tLetIn n v ta tb, [kv; ka; kb] =>
-          mlet (a', a) := amemo g ka cs ctx ta a in
+          mlet (a', a) := am_at lb (amemo g lb) ka cs ctx ta a in
           mlet n := annotate_name g ctx n a' in
-          mlet (v', a) := amemo g kv cs ctx v a in
-          mlet (b', a) := am_body g (amemo g kb) (am_fresh (Env.vdef n v' a' :: ctx) a)
+          mlet (v', a) := am_at lb (amemo g lb) kv cs ctx v a in
+          mlet (b', a) := am_body g (am_at lb (amemo g lb) kb) (am_fresh (Env.vdef n v' a' :: ctx) a)
             (Env.vdef n v' a' :: ctx) tb a in
           mret (tLetIn n v' a' b', a)
-        (* The active translator may override projection annotation, notably
-           for structures that are later members of a mutual block. Memoize
-           the result of that step instead of repeating its name check here. *)
+        (* A projection. The structure [c] goes through the memo: [c] is
+           typically DAG-shared, and annotating it with [annotate] walks its
+           tree (exponential on large exports). The rest is the projection
+           branch of [step_annotate], under a name check that every active
+           translator accepts (structures at body index 0 named after the
+           source structure); in any other case the active translator, which
+           may override projection annotation (notably for later members of
+           a mutual block), decides through [annotate] on the whole term. *)
+        | tApp (tVar encoded) (c :: rest), _ :: kc :: krest =>
+          let whole := mlet t' := annotate g ctx t in mret (t', a) in
+          if negb (String.prefix projection_prefix encoded) then whole else
+          match last_colon encoded 0 None with
+          | None => whole
+          | Some split =>
+            if Nat.ltb split 11 then whole else
+            let name := String.substring 11 (split - 11) encoded in
+            match parse_decimal (String.substring (S split) (String.length encoded - split - 1) encoded) with
+            | None => whole
+            | Some pk =>
+              mlet (c', a) := am_at lb (amemo g lb) kc cs ctx c a in
+              mlet ty := infer g ctx c' in
+              mlet ty := whnf_struct_type g ctx ty in
+              match fst (deapp ty) with
+              | tInd i _ =>
+                if Nat.eqb (inductive_ind i) 0 && String.prefix (name ^ "@") (snd (inductive_mind i)) then
+                  mlet (rest', a) := am_list g (am_at lb (amemo g lb)) cs ctx krest rest a in
+                  mlet p := project g ctx (N.to_nat pk) c' in
+                  mret (app p rest', a)
+                else whole
+              | _ => whole
+              end
+            end
+          end
         | tApp (tVar _) _, _ => mlet t' := annotate g ctx t in mret (t', a)
         | tApp f xs, kf :: kxs =>
-          mlet (xs, a) := am_list g (amemo g) cs ctx kxs xs a in
-          mlet (f, a) := amemo g kf cs ctx f a in
+          mlet (xs, a) := am_list g (am_at lb (amemo g lb)) cs ctx kxs xs a in
+          mlet (f, a) := am_at lb (amemo g lb) kf cs ctx f a in
           mret (app f xs, a)
         | _, _ => mlet t' := annotate g ctx t in mret (t', a)
         end in
@@ -1981,9 +2161,38 @@ Fixpoint amemo (g : genv) (k : tsk) (cs : positive) (ctx : Env.context) (t : ter
   end.
 
 
+(** [fuel] minus the number of entries of [m], or [0] when [m] has at least
+    [fuel] entries (one decrement per entry, no allocation). *)
+Fixpoint sm_fuel {A} (m : StampMemo.t A) (fuel : nat) {struct m} : nat :=
+  match fuel with
+  | O => O
+  | S f =>
+    match m with
+    | StampMemo.Empty => fuel
+    | StampMemo.Leaf _ _ => f
+    | StampMemo.Hole l r => sm_fuel r (sm_fuel l fuel)
+    | StampMemo.Entry l _ r => sm_fuel r (sm_fuel l f)
+    end
+  end.
+
+(** The loose-variable bounds given to [amemo], computed only for a root
+    with at least [am_bounds_threshold] distinct stamps ([m] is the table of
+    [tmemo], one entry per stamp). The bounds only let [amemo] annotate a
+    closed subterm once for all the binder contexts it occurs under, which
+    matters on large DAGs; on a smaller one, computing them (a table
+    insertion per stamp) costs more than it saves. [amemo] is correct for
+    any table ([rwp_amemo]). *)
+Definition am_bounds_threshold : nat := N.to_nat 16384.
+
+Definition am_bounds_for {A} (m : StampMemo.t A) (kt : tsk) (t : term) : StampMemo.t (option nat) :=
+  match sm_fuel m am_bounds_threshold with
+  | O => snd (am_bounds kt t (StampMemo.empty _))
+  | S _ => StampMemo.empty _
+  end.
+
 Definition translate_annotated_sk (st : istate) (env : uenv) (e : xexpr) (k : xsk) : M (term * istate) :=
-  mlet (t, kt, st, _) := tmemo st env (StampMemo.empty _) e k in
-  mlet (t, _) := amemo (st_globals st) kt 1 [] t (am_init []) in
+  mlet (t, kt, st, m) := tmemo st env (StampMemo.empty _) e k in
+  mlet (t, _) := amemo (st_globals st) (am_bounds_for m kt t) kt 1 [] t (am_init []) in
   mret (t, st).
 
 Definition translate_annotated (st : istate) (env : uenv) (e : xexpr) : M (term * istate) :=

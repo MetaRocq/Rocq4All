@@ -168,6 +168,19 @@ Lemma reuse_name_key a b key :
   key = LeanTranslate.name_key_reference b.
 Proof. intros E. apply LeanNorm.name_eqb_eq in E. now subst. Qed.
 Extract Constant LeanTranslate.name_key_shared => "Lean_name_key_cache.share".
+(* [beta_subst_shared x b compute _] is [compute tt]; the erased argument proves
+   [compute tt = subst0 [x] b]. The OCaml table only returns a value computed
+   for the physically same [x] and [b]. *)
+Extract Constant LeanTranslate.beta_subst_shared => "Lean_beta_memo.share".
+(* [unfold_step_shared body k t compute _] is [compute tt]; the erased argument
+   proves [compute tt = subst [lift0 1 body] k (lift 1 (S k) t)]. The OCaml
+   table only returns a value computed for the physically same [body] and [t]
+   and an equal [k]. *)
+Extract Constant LeanTranslate.unfold_step_shared => "Lean_unfold_memo.share".
+(* [annotation_fixed_shared t compute] is [compute tt], whose type
+   {b | b = annotation_fixed t} states the answer. The OCaml table only
+   returns a value computed for the physically same [t]. *)
+Extract Constant LeanTranslate.annotation_fixed_shared => "Lean_fixed_memo.share".
 (** A finite map is immutable. Index only the reference lookup of the same
     map object; [kername_find_shared] requires that equality as a proof. *)
 Extract Constant LeanTranslate.kername_find_shared => "Lean_symbol_index.find".

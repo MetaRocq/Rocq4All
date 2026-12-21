@@ -311,8 +311,8 @@ Definition build_mutual_recursors (syms : symbols) (st : istate) (env : uenv) (u
     with the scrutinee's member. Like the rest of this file, its output is
     only trusted after the kernel check. *)
 Definition mutual_project (g : genv) (ctx : Env.context) (k : nat) (c : term) : M term :=
-  mlet ty := infer g ctx c in
-  mlet ty := whnf g (unfold_local_definitions ctx 0 ty) in
+  mlet ty0 := infer g ctx c in
+  mlet ty := whnf_struct_type g ctx ty0 in
   let '(h, args) := deapp ty in
   match h with
   | tConst k _ => if is_quot_kn k then mreject "Quot has no source projection interface" else mreject "projection of a non-inductive"
@@ -345,6 +345,13 @@ Definition mutual_project (g : genv) (ctx : Env.context) (k : nat) (c : term) : 
              with a data field) use elimination instead. Only
              earlier fields actually occurring in the result type need to be
              projected. *)
+          (* [whnf_struct_type] may have kept the head of the type without
+             unfolding its arguments: the parameters come from the full
+             reduction, as in [step_project] *)
+          mlet args := (match fst (deapp ty0) with
+            | tInd _ _ => mlet ty := whnf g (unfold_local_definitions ctx 0 ty0) in mret (snd (deapp ty))
+            | _ => mret args
+            end) in
           mlet pars := mlift (take (Env.ind_npars m) args) in
           let selfty := app (tInd i u) pars in
           let selfname := with_relevance (binder []) (Env.ind_relevance d) in
@@ -397,7 +404,7 @@ Definition mutual_annotate_projection (g : genv) (ctx : Env.context) (encoded : 
    | Some k =>
      mlet c := annotate g ctx c in
      mlet ty := infer g ctx c in
-     mlet ty := whnf g (unfold_local_definitions ctx 0 ty) in
+     mlet ty := whnf_struct_type g ctx ty in
      match fst (deapp ty) with
      | tInd i _ =>
        let actual := snd (inductive_mind i) in
