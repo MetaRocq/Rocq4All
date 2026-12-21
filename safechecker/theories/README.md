@@ -421,6 +421,23 @@ the PCUIC guard and its metatheory. These results cover both variants
 of the older nested worker. The strict dispatcher used for list elimination
 rejects this wrapper, as shown by `strict_rejects_nested_wrapper`.
 
+#### Lean guard and the kernel certificate
+
+The Lean soundness theorems that assume
+`direct_kernel_environment_certificate` cannot be instantiated with
+`lean_template_guard` and the PCUIC structural guard, or with bounded
+replay using `completed_stage`. This holds for both Prop and SProp.
+See [LeanGuardBoundary.v](../../setmodel/tests/Inductive/LeanGuardBoundary.v),
+`Structural.structural_certificate_false` and `Replay.replay_certificate_false`.
+
+The same erased constant function has two typed body annotations. One
+generates an impossible obligation. The certificate requires typed
+obligations for both, even if the checker can reconstruct a valid one.
+This failure concerns the proof contract. It does not show that the
+checker accepts an untypable erased function. The local witness proof in
+[ReplayWitness.v](../../setmodel/theories/Guard/ReplayWitness.v) covers
+recursive inference and leaves whole-environment soundness open.
+
 #### List elimination
 
 [TemplateListEliminationSoundness.v](template-typechecker/GuardChecker/TemplateListEliminationSoundness.v)

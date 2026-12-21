@@ -453,6 +453,19 @@ also applies to the ordinary PCUIC structural guard.
 `erased_obstruction` proves that any check on the erased syntax satisfying
 this specification must reject even the constant implementation.
 
+The example uses only `Type`. Theorems `Structural.structural_certificate_false`
+and `Replay.replay_certificate_false` refute the entire
+`direct_kernel_environment_certificate` for both Prop and SProp, with
+the Lean Template guard and either the structural PCUIC guard or bounded
+completed-stage replay.
+
+`ReplayWitness.direct_recursive_correct_at` requires a typed representative
+only for the erased block at the current call. `Structural.structural_at_input`
+and `Replay.replay_at_input` establish that premise for the constant function.
+The proof of recursive inference still requires the subterm contracts.
+Extending this argument to all inputs accepted by the executable checker
+remains open.
+
 [TemplateDirectReconstruction](../safechecker/theories/template-typechecker/TemplateDirectReconstruction.v)
 gives a proof-only refinement of the structural direct checker.
 `DirectReconstruction.cast_free_infer_success` keeps a derivation indexed
