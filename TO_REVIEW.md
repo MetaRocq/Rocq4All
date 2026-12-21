@@ -342,20 +342,16 @@ has a body, so its staged entry is completed) for every block whose
 definition types are typed; `direct_wf_fixpoint_agrees` is the equivalence.
 `template_recursive_guard` conjoins the Template guard with these checks;
 `template_guard_sound` and `template_guard_complete` are its specification,
-and `check_template_kernel_environment` runs it. Its certificate
-`direct_kernel_environment_certificate` has the two guard checkers as
-parameters and carries the flags, `GuardCheckerCorrect`,
-`TemplateGuardCoincide` and `TemplateGuardObligations` (which depend on the
-flags) as fields. Soundness yields `∑ cf Σ, @wf cf gc Σ * ...`; completeness
-takes all four classes as arguments. One choice to check:
-
-- The coincidence is stated for every block, typed or not. The previous
-  interface (`direct_recursive_guard_spec`) only asked it of well-typed
-  blocks, which is weaker and would suffice.
+and `check_template_kernel_environment` runs it. The certificate
+`direct_kernel_environment_certificate` takes both guard checkers as
+parameters. It now packages the flags, `GuardCheckerCorrect`, a witness
+condition for accepted blocks, flag agreement and the kernel assumptions.
+See [Root soundness and the Lean guard](#root-soundness-and-the-lean-guard).
+Completeness still uses typed correspondence separately.
 
 With obligations in `type_Fix`, a separate class `TemplateGuardObligations`
 (a hypothesis `{tgob}` of `template_guard_sound`, `template_guard_resources`,
-the certificate and the completeness theorem) states
+the compatibility lemma and the completeness theorem) states
 `template_guard_obligations`: an accepted block of fixpoints with typed
 definitions has typed obligations.  Every Template guard satisfies it at a
 PCUIC guard without obligations (`template_guard_obligations_none`).
@@ -16362,7 +16358,7 @@ Cherry-picked from `efficient-cslib` (`d75600d12`, `2a8d9be71`). Points to revie
 2. The policy is computed by native OCaml, `pipeline/lean_universe_masks.ml` (`analyze declarations groups
    skeletons`), and used only by `--template-first` (`pipeline/template_first.ml`,
    `Driver.template_first_translation_program`). The incremental modes keep `specialize_all`.
-3. Two new extraction hooks in `pipeline/Driver.v`: `LeanStringPrimitive.primitive_payload` and
+3. Two new extraction hooks in `pipeline/Driver.v`. `LeanStringPrimitive.primitive_payload` and
    `LeanStringPrimitive.literal_payload` are realised by `pipeline/lean_string_runtime.ml`.
 4. `pipeline/cache_term_hashes.ml` and `pipeline/term_hash_helpers.ml.inc` changed in the same commit (trusted
    rewriter), merged with the closed-subtree shortcut of the 2026-12-07 addendum.
@@ -17469,76 +17465,43 @@ Left with `only_supported` (not sealed signatures; reported, not changed):
 Also: the unused binding `hs` in the proof of
 `only_supported_nested_env_okcb` (`ModelNestedShapeC.v`) is dropped.
 
-## Root soundness certificate is uninhabitable for the Lean guard
+## Root soundness and the Lean guard
 
-Recorded on 2026-12-19 while reviewing commits `68692d445..7d82df552`
-(guard replay and context insertion). No statement was changed by this
-entry; it records a consequence of a theorem those commits add, which
-changes what the root soundness theorem means. The repair is left to the
-agent working on the guard replay.
+The original obstruction in `setmodel/tests/Inductive/LeanGuardBoundary.v`
+concerns `direct_recursive_guard_strong`. A hidden call in a cached
+branch type can make the obligations of an otherwise well-typed
+reconstruction impossible. The constant function with the same erasure
+supplies a typed witness for this particular input.
 
-The fact. `setmodel/tests/Inductive/LeanGuardBoundary.v` proves, at
-`sprop_checker_flags`:
+The constructor `certify_direct_blocks` of
+`direct_kernel_environment_certificate` now takes `direct_kernel_blocks`
+along with the flag agreement and kernel assumptions. Each accepted
+block with typed signatures and bodies needs a single representative
+with the same erasure and a typing judgment for every member.
+`certify_direct_kernel_environment` derives this certificate from typed
+correspondence and the stronger obligation law when both are available.
 
-- `obligation_law_fails`:
-  `guard_obligations Σ bad = [FixShape.annotation_mismatch] ->
-   ~ @TemplateGuardObligations sprop_checker_flags gc pc pst lean_template_guard`,
-  for an arbitrary PCUIC `GuardChecker` `gc`, positivity criterion and
-  stability instance.
-- `mismatch` discharges the hypothesis by computation in the file's two
-  settings: `gc := R.replay_guard ...` (module `Replay`) and
-  `structural_guard_checker` (module `Structural`).
-- `replay_spec_false`, `structural_spec_false`:
-  `~ direct_recursive_guard_spec (template_recursive_guard lean_template_guard ...)`.
-- `requirements_false`, `erased_obstruction`: no test on erased syntax can
-  both accept the constant function below and guarantee the obligations
-  of every annotation.
+The direct and locally nameless kernel proofs select a representative
+before reading the requested member. The certificate flows through
+`run_unified_main_sound` in `TemplateNestedExportPipeline.v` and the
+following statements in `pipeline/Driver.v`.
 
-The counterexample is two well-typed annotated blocks `bad` and `good`
-with the same Template erasure (`same_input`). `bad` carries, in a branch
-type annotation, the term `(fun _ : U => U) (f x)`: a call on the
-original input that erasure drops. The Lean guard reads erased syntax,
-so it accepts both; the obligation generated for `bad` is untypable
-(`impossible`).
+- `incremental_verdict_lean_sound` and `incremental_ln_verdict_lean_sound`
+- `template_first_check_with_guard_sound` and `template_first_check_sound`
+- `streamed_roundtrip`
 
-Why it matters. The hypothesis refuted is a field of the root
-certificate:
+The Lean specialization of these statements still requires a different
+PCUIC guard or a change to the executable. In
+`setmodel/tests/Inductive/GuardNonrecursiveBranches.v`, the following
+theorems refute the new certificate for every choice of flags.
 
-- `direct_kernel_environment_certificate`
-  (`safechecker/theories/template-typechecker/TemplateDirectInductiveCorrectness.v`,
-  constructor `certify_direct_kernel_environment`) takes
-  `tgco : TemplateGuardCoincide` and `tgob : TemplateGuardObligations`.
-- `pipeline/Driver.v` sets
-  `executable_template_guard := lean_template_guard` and states the
-  executable's soundness with the certificate at that guard.
-- `run_unified_main_sound`
-  (`safechecker/theories/pipeline/TemplateNestedExportPipeline.v`) takes
-  the certificate as a premise.
+- `StructuralBoundary.structural_certificate_fails` uses a block with
+  unequal fixed prefixes. Its erased structural test fails for every
+  typed representative. `Replay.fallback_at_input` covers this input.
+- `Replay.closed_certificate_fails` and `Replay.fallback_certificate_fails`
+  use a variant with a call to an ambient method. The method is visible
+  after erasure, so no typed representative is closed.
 
-So for the guard the executable runs, at `sprop_checker_flags` and with
-the structural or the replay PCUIC guard, the certificate cannot be
-built and the root theorem holds vacuously. Not checked: whether another
-choice of flags or of the PCUIC `GuardChecker` parameter makes
-`mismatch` fail and so escapes the refutation.
-
-What exists towards a repair, not yet connected to the root theorem or
-to the driver:
-
-- `cast_free_guard_spec := guard_spec_on cast_free_block` with
-  `cast_free_terms_correct` and `cast_free_infer_success`
-  (`safechecker/theories/template-typechecker/TemplateDirectReconstruction.v`):
-  the guard hypothesis restricted to cast-free blocks.
-- `typed_representative`, `input_witness` (same test file, through
-  `Guard/ReplayWitness.v`): an accepted erased block has a well-typed
-  annotated representative.
-- `replay_typing`, `replay_consistency`, `replay_empty_inductive`
-  (`setmodel/theories/Inductive/Instance/LeanReplayDirect.v`).
-
-`setmodel/README.md` states the open point: "Whether every cast-free
-reconstructed block accepted by the Lean guard can be covered remains
-open. The executable checker is unchanged."
-
-To do (other agent): restate the certificate with a guard hypothesis
-that the Lean guard satisfies (cast-free or representative-based), prove
-it for `lean_template_guard`, and reconnect `run_unified_main_sound` and
-the `Driver.v` statements; then list the restated root statements here.
+These examples do not refute the certificate for arbitrary PCUIC guards.
+The outstanding problem is to cover open Lean recursion while preserving
+the PCUIC substitution and obligation laws.

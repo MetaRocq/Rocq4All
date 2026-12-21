@@ -338,7 +338,7 @@ two PCUIC guards with proved contracts.
 
 The direct checker takes a `TemplateGuardChecker`. Its
 [guard specification](template-typechecker/TemplateGuardSpecification.v)
-separates two requirements.
+gives two conditions that together suffice to keep the inferred annotations.
 
 - `TemplateGuardCorrespondence` relates the two verdicts in a well-formed
   environment, once the declarations and bodies are typed and the block
@@ -414,7 +414,7 @@ fixpoint applies that helper to its own argument. The helper has the
 desired function type. The wrapper passes the combined Template test,
 including the shape checks, but lacks the top-level case required by
 PCUIC. This refutes `TemplateFixGuardCoincide`, `TemplateGuardObligations`
-and the direct recursive guard specification for this pairing. The example
+and the strong recursive guard specification for this pairing. The example
 does not involve a nonterminating computation. Supporting such wrappers
 requires a justified translation to accepted terms or an extension to
 the PCUIC guard and its metatheory. These results cover both variants
@@ -423,20 +423,30 @@ rejects this wrapper, as shown by `strict_rejects_nested_wrapper`.
 
 #### Lean guard and the kernel certificate
 
-The Lean soundness theorems that assume
-`direct_kernel_environment_certificate` cannot be instantiated with
-`lean_template_guard` and the PCUIC structural guard, or with bounded
-replay using `completed_stage`. This holds for both Prop and SProp.
-See [LeanGuardBoundary.v](../../setmodel/tests/Inductive/LeanGuardBoundary.v),
-`Structural.structural_certificate_false` and `Replay.replay_certificate_false`.
+The soundness certificate `direct_kernel_environment_certificate` uses
+`direct_kernel_blocks`. Each accepted, type-checked recursive block needs
+one annotated PCUIC representative with exactly the original erasure and
+a typing derivation for each member. Direct and locally nameless inference
+choose this representative before selecting a member. The older
+correspondence and obligation laws still suffice via
+`certify_direct_kernel_environment`. Completeness keeps its separate
+correspondence hypothesis.
 
-The same erased constant function has two typed body annotations. One
-generates an impossible obligation. The certificate requires typed
-obligations for both, even if the checker can reconstruct a valid one.
-This failure concerns the proof contract. It does not show that the
-checker accepts an untypable erased function. The local witness proof in
-[ReplayWitness.v](../../setmodel/theories/Guard/ReplayWitness.v) covers
-recursive inference and leaves whole-environment soundness open.
+[LeanGuardBoundary.v](../../setmodel/tests/Inductive/LeanGuardBoundary.v)
+shows why choosing a representative matters. Two annotations of the same
+erased constant function produce different obligations. One works for
+the entire erased input.
+
+[GuardNonrecursiveBranches.v](../../setmodel/tests/Inductive/GuardNonrecursiveBranches.v)
+shows the limits of this change for `lean_template_guard`. Lean accepts
+a pair of functions with different numbers of fixed arguments. No typed
+representative can pass the structural guard. Adding closed replay covers
+this pair, but an accepted variant calls an ambient method and has no
+representative under either route. Theorems
+`StructuralBoundary.structural_certificate_fails` and
+`Replay.fallback_certificate_fails` rule out the corresponding certificates
+for both Prop and SProp. They concern these PCUIC policies. They do not
+establish nontermination or inconsistency.
 
 #### List elimination
 

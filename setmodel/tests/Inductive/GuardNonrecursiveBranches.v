@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC.Conversion Require PCUICNormalComparisonInduction.
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Kernames EnvironmentTyping.
@@ -11,6 +12,10 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification
   TemplateConversionFoundations TemplateDirectCheckEliminations.
 From MetaRocq.SetModel Require Import ReplayWitness ReplayObligations ReplayCases ReplaySelection LeanReplayDirect ModelLeanGuard SetTheory.
+From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
+From MetaRocq.PCUIC Require Import PCUICWeakeningEnvTyp.
+From MetaRocq.SafeChecker Require Import TemplateDirectInductiveCorrectness.
+From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuardTyping.
 Import TemplateConversionContexts TemplateStaged.
 Set Default Goal Selector "!".
 Local Existing Instance sprop_checker_flags.
@@ -51,6 +56,9 @@ Local Abbreviation one := (base ,, arg).
 Local Abbreviation two := (one ,, arg).
 Local Ltac checked w := apply (ReplayObligations.check_sound Σ 8); [exact w|vm_compute; reflexivity].
 Local Ltac bindU w := apply ReplayObligations.checked_binder; [reflexivity|checked w].
+
+Section AllFlags.
+Context {cf : checker_flags}.
 
 Lemma typed_case Γ n t (w : wf_local Σ Γ)
     (scrut : Σ ⨾ Γ ⊢ tRel n : U)
@@ -114,9 +122,12 @@ Proof.
   constructor; [exact w|bindU w].
 Qed.
 
+Local Lemma extend_pair Γ (w : wf_local Σ Γ) : wf_local Σ (Γ ,, arg).
+Proof. constructor; [exact w|bindU w]. Qed.
+
 Lemma leaf_U : Σ ⨾ two ⊢ leaf : U.
 Proof.
-  have w := extend _ (extend _ base_wf).
+  have w := extend_pair _ (extend_pair _ base_wf).
   apply (type_Conv _ _ _ (result (tRel 1)) _ g_sort).
   - apply typed_case; [exact w|checked w|checked w|checked w].
   - checked w.
@@ -126,15 +137,15 @@ Qed.
 
 Lemma typed_short : Σ ⨾ base ⊢ short.(dbody) : short.(dtype).
 Proof.
-  have w := extend _ base_wf.
+  have w := extend_pair _ base_wf.
   apply type_Lambda; [bindU base_wf|checked w|].
   apply typed_case; [exact w|checked w|checked w|checked w].
 Qed.
 
 Lemma typed_long : Σ ⨾ base ⊢ long.(dbody) : long.(dtype).
 Proof.
-  have w := extend _ base_wf.
-  have v := extend _ w.
+  have w := extend_pair _ base_wf.
+  have v := extend_pair _ w.
   apply type_Lambda; [bindU base_wf|checked w|].
   apply type_Lambda; [bindU w|checked v|].
   apply typed_case; [exact v|checked v|checked v|exact leaf_U].
@@ -146,6 +157,7 @@ Proof.
   econstructor 2 with (s:=g_sort); [repeat constructor|exact typed_short|checked base_wf|].
   econstructor 2 with (s:=g_sort); [repeat constructor|exact typed_long|checked base_wf|constructor].
 Qed.
+End AllFlags.
 Section Trace.
 Context {backend : template_split_backend decls (template_universes Σ)}
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
@@ -249,6 +261,106 @@ Proof.
 Qed.
 End Trace.
 End Typed.
+
+(** Replacing the inner match by an ambient method application gives a second
+    accepted input. Its free variable survives every reannotation. *)
+Definition method_arg := vass g_name g_sort fn.
+Definition open_long : def sort term :=
+  {| dname := g_name; dtype := long.(dtype); dsort := g_sort; rarg := 1;
+     dbody := lam (arrow result_ty) (lam result_ty (matchU 0 (tApp g_name g_sort g_sort U U (tRel 4) u))) |}.
+Definition open_pair := [short;open_long].
+Definition open_raw := map template_erased_definition open_pair.
+
+Example open_accepted : local_guard false (trans_local [method_arg]) open_raw = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example open_cast_free : R.cast_free_block open_raw.
+Proof. vm_compute. repeat split. Qed.
+
+Section OpenTyping.
+Context {cf : checker_flags} {gc : GuardChecker}.
+Local Ltac checked w := apply (ReplayObligations.check_sound Σ 8); [exact w|vm_compute; reflexivity].
+Local Ltac bindU w := apply ReplayObligations.checked_binder; [reflexivity|checked w].
+
+Lemma ambient_wf : wf_local Σ [method_arg].
+Proof. have w : wf_local Σ [] by constructor. constructor; [exact w|bindU w]. Qed.
+
+Lemma open_types : All (on_def_type (lift_typing1 (typing Σ)) [method_arg]) open_pair.
+Proof.
+  apply All_def_type_of_c.
+  econstructor 2 with (s:=g_sort); [repeat constructor|checked ambient_wf|].
+  econstructor 2 with (s:=g_sort); [repeat constructor|checked ambient_wf|constructor].
+Qed.
+
+Lemma open_bodies :
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context open_pair) [method_arg]) open_pair.
+Proof.
+  have w : wf_local Σ [vass g_name g_sort short.(dtype);method_arg].
+  { constructor; [exact ambient_wf|bindU ambient_wf]. }
+  have b : wf_local Σ ([method_arg] ,,, fix_context open_pair).
+  { constructor; [exact w|bindU w]. }
+  have x := extend_pair _ b. have y := extend_pair _ x.
+  apply All_def_body_of_c.
+  econstructor 2 with (s:=g_sort); [repeat constructor| |checked b|].
+  - apply type_Lambda; [bindU b|checked x|].
+    apply typed_case; [exact x|checked x|checked x|checked x].
+  - econstructor 2 with (s:=g_sort); [repeat constructor| |checked b|constructor].
+    apply type_Lambda; [bindU b|checked x|].
+    apply type_Lambda; [bindU x|checked y|].
+    apply typed_case; [exact y|checked y|checked y|checked y].
+Qed.
+End OpenTyping.
+
+(** Every possible PCUIC typing of a nonempty structural representative
+    forces the structural check on the erased input itself. *)
+Module StructuralBoundary.
+Local Existing Instance structural_guard_checker.
+Section Flags.
+Context {cf : checker_flags}
+  {gcc : @PCUICGuardSpecification.GuardCheckerCorrect cf structural_guard_checker}.
+
+Lemma representative_requires_structural (assumptions : direct_kernel_assumptions)
+    (Ξ : global_env_ext) decls Γ mf (well : wf Ξ)
+    (tr : staged_declarations_translation Ξ.1.(declarations) decls)
+    (nonempty : mf <> [])
+    (rep : direct_recursive_representative (Σ := Ξ) Γ false mf) :
+  template_structural_fix_guard decls (map template_erased_definition mf) = true.
+Proof.
+  destruct rep as [[chosen [same ready]]].
+  destruct chosen as [|d rest].
+  - destruct mf; [contradiction|discriminate].
+  - destruct (PCUICAlphaAdmissible.inversion_tFix (wfΣ := well) (ready 0 d eq_refl))
+      as (decl & local & gd & selected & types & bodies & shape & obs).
+    rw -same. exact (proj2 (template_structural_fix_guard_of_typed well assumptions
+      decls Γ _ tr types bodies) gd).
+Qed.
+
+Lemma no_representative (assumptions : direct_kernel_assumptions) :
+  ~ direct_recursive_representative (Σ := Σ) [] false pair.
+Proof.
+  intro rep.
+  have test := representative_requires_structural assumptions Σ ds [] pair
+    environment_wf translated ltac:(discriminate) rep.
+  vm_compute in test. discriminate.
+Qed.
+
+Lemma accepted_without_witness (assumptions : direct_kernel_assumptions) :
+  ~ direct_recursive_witness_at (Σ := Σ) local_guard [] false raw.
+Proof.
+  intro at_pair. apply (no_representative assumptions).
+  exact (at_pair pair eq_refl localenv_nil types_pair bodies_pair (proj1 decisions)).
+Qed.
+End Flags.
+
+Theorem structural_certificate_fails sprop :
+  ~ @direct_kernel_environment_certificate structural_guard_checker lean_template_guard sprop.
+Proof.
+  intros [cf gcc blocks _ assumptions].
+  apply (@accepted_without_witness cf gcc assumptions).
+  exact (blocks Σ ds environment_wf translated [] false raw).
+Qed.
+End StructuralBoundary.
+
 Module Replay (Z : IZFU) (C : ChoiceOp Z).
 Module Direct := LeanReplayDirect.LeanReplayDirect Z C.
 Module Select := Direct.Select.
@@ -335,5 +447,79 @@ Qed.
 Example typed_both :
   (Σ ⨾ [] ⊢ tFix pair 0 : short.(dtype)) × (Σ ⨾ [] ⊢ tFix pair 1 : long.(dtype)).
 Proof. exact (typed_pair 0 short eq_refl, typed_pair 1 long eq_refl). Qed.
+
+(** Both members of the very same erased input have a shared witness
+    once the PCUIC guard can fall back on closed replay. *)
+Section Combined.
+Local Instance combined_guard : GuardChecker := Select.fallback.
+
+Lemma fallback_pair i d (sel : nth_error pair i = Some d) :
+  Σ ⨾ [] ⊢ tFix pair i : d.(dtype).
+Proof.
+  eapply type_Fix; [constructor|vm_compute; reflexivity|exact sel|exact types_pair|
+    exact bodies_pair|exact (proj2 (proj2 (proj2 decisions)))|].
+  apply (ReplayCases.complete Σ [] pair _ localenv_nil bodies_pair).
+  have empty : ReplayCases.remaining Σ [] pair (guard_obligations Σ pair) = []
+    by (vm_compute; reflexivity).
+  rw empty. constructor.
+Qed.
+
+Theorem fallback_at_input :
+  direct_recursive_witness_at (Σ := Σ) local_guard [] false raw.
+Proof.
+  intros mf same _ _ _ _. apply sq. exists pair. split; [exact (eq_sym same)|].
+  exact fallback_pair.
+Qed.
+End Combined.
+
+(** Every typed representative has exactly the skeleton reconstructed
+    from the erased block. Its structural test fails and its ambient
+    method prevents closed replay, independently of cached annotations. *)
+Section Coverage.
+Context {cf : checker_flags} {policy : GuardChecker}
+  {gcc : @PCUICGuardSpecification.GuardCheckerCorrect cf policy}
+  (covered : forall mf, @fix_guard policy Σ [method_arg] mf ->
+    Select.fallbackb Σ mf = true).
+
+Lemma no_open_witness (assumptions : direct_kernel_assumptions) :
+  ~ direct_recursive_witness_at (Σ := Σ) local_guard [method_arg] false open_raw.
+Proof.
+  intro witness.
+  destruct (witness open_pair eq_refl ambient_wf open_types open_bodies open_accepted)
+    as [[[|d rest] [same ready]]]; [discriminate|].
+  have well := @environment_wf cf policy.
+  destruct (PCUICAlphaAdmissible.inversion_tFix (wfΣ := well) (ready 0 d eq_refl))
+    as (decl & local & gd & selected & types & bodies & shape & obs).
+  destruct (kernel_injectivity assumptions Σ well) as [inj].
+  destruct (kernel_normalization assumptions Σ well) as [norm].
+  destruct (kernel_comparison assumptions Σ well) as [cmp].
+  have skeleton := template_guard_definitions_of_typed inj
+    (PCUICNormalComparisonInduction.comparison_neutral_injectivity cmp) norm [method_arg] (d :: rest)
+    well (All_def_type_c_of types) (All_def_body_c_of bodies).
+  rw same in skeleton.
+  destruct (proj1 (Select.fallback_accepts _ _) (covered _ gd)) as [structural|replay].
+  - unfold FixShape.skeleton_accepted in structural. rw -skeleton in structural.
+    vm_compute in structural. discriminate.
+  - have cl := Select.closed_replay_skeleton _ _ replay.
+    rw -skeleton in cl. vm_compute in cl. discriminate.
+Qed.
+End Coverage.
+
+Theorem fallback_certificate_fails sprop :
+  ~ @direct_kernel_environment_certificate Select.fallback lean_template_guard sprop.
+Proof.
+  intros [cf gcc blocks _ assumptions].
+  apply (@no_open_witness cf Select.fallback gcc (fun _ gd => gd) assumptions).
+  exact (blocks Σ ds environment_wf translated [method_arg] false open_raw).
+Qed.
+
+Theorem closed_certificate_fails sprop :
+  ~ @direct_kernel_environment_certificate Select.closed_replay lean_template_guard sprop.
+Proof.
+  intros [cf gcc blocks _ assumptions].
+  refine (@no_open_witness cf Select.closed_replay gcc _ assumptions _).
+  - intros mf gd. apply Select.fallback_accepts. now right.
+  - exact (blocks Σ ds environment_wf translated [method_arg] false open_raw).
+Qed.
 End Replay.
 End NonrecursiveBranches.
