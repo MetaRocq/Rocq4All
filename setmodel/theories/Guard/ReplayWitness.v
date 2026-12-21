@@ -32,42 +32,12 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
 Local Abbreviation universes := (template_universes Σ).
 
 
-(** The result of direct inference mentions only the erased term and
-    its erased type. All members can use one common annotated block. *)
-Definition representative Γ (co : bool) ds : Prop :=
-  ∥ ∑ chosen : mfixpoint, ProofProduct
-    (map template_erased_definition chosen = map template_erased_definition ds)
-    (forall n d, nth_error chosen n = Some d ->
-       Σ ⨾ Γ ⊢ (if co then tCoFix chosen n else tFix chosen n) : d.(dtype)) ∥.
-
-Definition witness_spec
-    (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool) : Prop :=
-  forall co Γ ds, wf_local Σ Γ ->
-    All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
-    All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) ds ->
-    guard co (trans_local Γ) (map template_erased_definition ds) = true ->
-    representative Γ co ds.
-
-Lemma keep_annotations guard :
-  direct_recursive_guard_spec (Σ := Σ) guard -> witness_spec guard.
-Proof.
-  intros spec co Γ ds local types bodies accepted.
-  pose proof (spec co Γ ds local types bodies accepted) as cert.
-  destruct co.
-  - destruct cert as [gd shape]. apply sq. exists ds. split; [reflexivity|].
-    intros n d sel. eapply type_CoFix; first [eassumption|eauto].
-  - destruct cert as [gd [shape [obs]]]. apply sq. exists ds. split; [reflexivity|].
-    intros n d sel. eapply type_Fix; first [eassumption|eauto].
-Qed.
-
-(** A single invocation needs a witness only for the actual erased
-    block. It need not certify unrelated blocks in the same environment. *)
-Definition witness_at (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool) Γ co raw : Prop :=
-  forall ds, map template_erased_definition ds = raw ->
-    wf_local Σ Γ ->
-    All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
-    All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) ds ->
-    guard co (trans_local Γ) raw = true -> representative Γ co ds.
+(** Use the same representative and block condition as the direct
+    and locally nameless kernel proofs. *)
+Definition representative := @direct_recursive_representative cf gc Σ.
+Definition witness_spec := @direct_recursive_guard_spec cf gc Σ.
+Definition witness_at := @direct_recursive_witness_at cf gc Σ.
+Definition keep_annotations := @direct_recursive_keep_annotations cf gc Σ.
 
 (** The recursive inference proof of TemplateDirectCheckEliminations,
     with witness selection before member lookup. *)

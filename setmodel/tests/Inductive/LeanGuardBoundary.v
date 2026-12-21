@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.PCUIC Require PCUICComparisonPositivity.
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Kernames EnvironmentTyping.
@@ -257,7 +258,7 @@ Proof.
 Qed.
 
 Theorem spec_fails (mismatch : guard_obligations Σ bad = [FixShape.annotation_mismatch]) :
-  ~ direct_recursive_guard_spec (Σ := Σ)
+  ~ direct_recursive_guard_strong (Σ := Σ)
     (@template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
 Proof.
   intro spec. apply (impossible mismatch).
@@ -276,7 +277,7 @@ Qed.
     function and guarantee the obligations of every annotation. *)
 Theorem erased_obstruction (mismatch : guard_obligations Σ bad = [FixShape.annotation_mismatch])
     (test : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool) :
-  direct_recursive_guard_spec (Σ := Σ) test ->
+  direct_recursive_guard_strong (Σ := Σ) test ->
   test false [] (map template_erased_definition good) = false.
 Proof.
   intros spec. rw -same_input.
@@ -303,11 +304,19 @@ Proof.
 Qed.
 End Typed.
 
+(** The former certificate required obligations for every annotation. *)
+Inductive exact_annotation_certificate {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop : Prop :=
+| certify_exact_annotations {cf : checker_flags} {gcc : @PCUICGuardSpecification.GuardCheckerCorrect cf gc}
+    {tgco : @TemplateGuardCorrespondence cf gc (@pcuic_positivity_criterion cf gc) (@PCUICComparisonPositivity.comparison_positivity_stable cf gc gcc) tgc}
+    {tgob : @TemplateGuardObligations cf gc (@pcuic_positivity_criterion cf gc) (@PCUICComparisonPositivity.comparison_positivity_stable cf gc gcc) tgc} :
+    sprop = @use_sprop cf -> @direct_kernel_assumptions cf gc (@pcuic_positivity_criterion cf gc) (@PCUICComparisonPositivity.comparison_positivity_stable cf gc gcc) ->
+    @exact_annotation_certificate gc tgc sprop.
+
 (** The certificate quantifies existentially over checker flags. The
     counterexample uses only data in Type, so it rules out either choice. *)
 Theorem certificate_fails {gc : GuardChecker}
     (mismatch : guard_obligations Σ bad = [FixShape.annotation_mismatch]) sprop :
-  ~ @direct_kernel_environment_certificate gc lean_template_guard sprop.
+  ~ @exact_annotation_certificate gc lean_template_guard sprop.
 Proof.
   intros [cf gcc tgco tgob flag assumptions].
   exact (@obligation_law_fails cf gc _ _ mismatch tgob).
@@ -343,11 +352,11 @@ Lemma mismatch : guard_obligations Σ bad = [FixShape.annotation_mismatch].
 Proof. vm_compute. reflexivity. Qed.
 
 Theorem replay_certificate_false sprop :
-  ~ @direct_kernel_environment_certificate gc lean_template_guard sprop.
+  ~ @exact_annotation_certificate gc lean_template_guard sprop.
 Proof. exact (certificate_fails mismatch sprop). Qed.
 
 Theorem replay_spec_false :
-  ~ direct_recursive_guard_spec (Σ := Σ)
+  ~ direct_recursive_guard_strong (Σ := Σ)
     (@template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
 Proof. exact (spec_fails mismatch). Qed.
 
@@ -388,12 +397,12 @@ End Replay.
 Module Structural.
 Local Existing Instance structural_guard_checker.
 Theorem structural_spec_false :
-  ~ direct_recursive_guard_spec (Σ := Σ)
+  ~ direct_recursive_guard_strong (Σ := Σ)
     (@template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
 Proof. apply spec_fails. vm_compute. reflexivity. Qed.
 
 Theorem structural_certificate_false sprop :
-  ~ @direct_kernel_environment_certificate structural_guard_checker lean_template_guard sprop.
+  ~ @exact_annotation_certificate structural_guard_checker lean_template_guard sprop.
 Proof. apply certificate_fails. vm_compute. reflexivity. Qed.
 
 Theorem structural_at_input {cf : checker_flags} :
