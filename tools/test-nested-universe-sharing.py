@@ -48,6 +48,16 @@ MERGED_MODULES = {
     'PCUICNativeTypingCasePositivityTests': 'PCUICNativeTypingConversionCasePositivityTests'.split(),
 }
 MERGED_RENAME = {old: new for new, olds in MERGED_MODULES.items() for old in olds}
+# Adapt the historical workers to the current environment records without
+# changing their per-body traversal or where they prepare universe models.
+MERGED_RENAME.update(
+    TemplateNestedPositivityTypedExhaustive='TemplateNestedPositivityTypedChecker',
+    TemplateNestedPositivity='TemplateNestedPositivityChecker',
+    template_quot_names_of='template_summary_of',
+    nested_positivity_environment='template_positivity_environment',
+    nested_global_constraints='positivity_global_constraints',
+    nested_retroknowledge='positivity_retroknowledge',
+)
 
 def old_file(name):
     text = subprocess.check_output(['git', 'show', f'{args.baseline}:safechecker/theories/{name}.v'], cwd=root, text=True)
@@ -79,9 +89,6 @@ old_arity = old_file('TemplateDirectArityCheck')
 arity = old_arity[old_arity.index('Section Algorithm.'):old_arity.index('End Algorithm.') + len('End Algorithm.')]
 arity_workers = old_arity[old_arity.index('Definition direct_prepared_arities_worker '):old_arity.index('Definition direct_arities_domain ')]
 old_nested = old_file('TemplateNestedInductiveCheck')
-# The baseline predates the merged module layout; map its imports to it.
-old_nested = re.sub(r'\bTemplateNestedPositivityTypedExhaustive\b', 'TemplateNestedPositivityTypedChecker',
-                    re.sub(r'\bTemplateNestedPositivity\b', 'TemplateNestedPositivityChecker', old_nested))
 # Keep the historical per-body traversal and use the same constructor
 # positivity worker as the completed-block checker.
 nested = old_nested[old_nested.index('Definition nested_finish_constructor_checks'):]
@@ -91,7 +98,7 @@ From MetaRocq.Common Require Import BasicAst Universes UniversesDec UnivConstrai
 From MetaRocq.Template Require Import Ast AstUtils.
 From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTypedChecker TemplateNestedKernel TemplateNestedKernelTests TemplateDirectInductiveTests TemplateDirectDeclarationTests TemplateDirectEnvCheck TemplateDirectInductive TemplateDirectArityCheck TemplateDirectDeclarationCheck TemplateStaged TemplateConversion.
 From MetaRocq.PCUIC Require Import PCUICEnvUniverses.
-From MetaRocq.SafeChecker Require Import TemplateGuardSpecification.
+From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplatePositivitySpecification.
 From Partial Require Import Util Partial.
 ''' + old_env[:old_env.index('Definition direct_ext_levels')] + old_nested[:old_nested.index('Definition nested_finish_constructor_checks')] + old_arity[:old_arity.index('Definition direct_context_assumptions')] + '''
 Module Baseline.
@@ -106,7 +113,8 @@ Definition sharing_constant name udecl :=
  (declaration_test_kn name, Ast.Env.ConstantDecl
    {| Ast.Env.cst_type := declaration_test_type; Ast.Env.cst_body := None;
       Ast.Env.cst_universes := udecl; Ast.Env.cst_relevance := Relevant;
-      Ast.Env.cst_quot := None ; Ast.Env.cst_height := 0 |}).
+      Ast.Env.cst_quot := None; Ast.Env.cst_height := 0;
+      Ast.Env.cst_abbrev := false; Ast.Env.cst_opaque := false |}).
 Definition sharing_monomorphic := direct_prefix declaration_test_univs Retroknowledge.empty
  [sharing_constant "A" Monomorphic_ctx; sharing_constant "B" Monomorphic_ctx;
   sharing_constant "C" Monomorphic_ctx; sharing_constant "D" Monomorphic_ctx].
