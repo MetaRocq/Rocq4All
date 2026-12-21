@@ -359,3 +359,36 @@ Section Bounded.
     - rewrite remember_exact. apply bounded_exact.
   Qed.
 End Bounded.
+
+(** Linear probing in a declaration-local arena. Rehashing and dropping a
+    full arena affect only sharing. Even arbitrary slot contents or a
+    colliding hash cannot return a different key. *)
+Section LocalSearch.
+  Context {Node State : Type}.
+  Variable same : Node -> Node -> bool.
+  Variable get : Z -> option Node.
+  Variable insert : Z -> Node -> State -> Node.
+  Variable next : Z -> Z.
+  Fixpoint local_search (node : Node) (i : Z) (left : nat) (s : State) : Node :=
+    match get i with
+    | None => insert i node s
+    | Some old => if same old node then old else
+      match left with
+      | O => node
+      | S fuel => local_search node (next i) fuel s
+      end
+    end.
+
+  Context {Key : Type} (key : Node -> Key).
+  Hypothesis agrees : forall x y, same x y = true -> key x = key y.
+  Hypothesis stores : forall i x s, insert i x s = x.
+
+  Theorem local_search_exact node i left s :
+    key (local_search node i left s) = key node.
+  Proof.
+    revert i. induction left as [|fuel IH]; intros i; simpl;
+      destruct (get i) as [old|]; try now rewrite stores.
+    - destruct (same old node) eqn:E; [now apply agrees|reflexivity].
+    - destruct (same old node) eqn:E; [now apply agrees|apply IH].
+  Qed.
+End LocalSearch.

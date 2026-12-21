@@ -6,6 +6,7 @@ From Stdlib Require Import PrimInt63.
 From MetaRocq.Utils Require Import bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes.
 From MetaRocq.Common Require Import StringLit.
+From MetaRocq.Common Require Import NatLit.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.Export Require TemplateContract.
 From MetaRocq.SafeChecker Require Import TemplateLNSyntax TemplateLNReadback TemplateLNContexts
@@ -118,6 +119,50 @@ Local Definition call_identity := Ast.mkApps (Ast.tConst global_key []) [Ast.tRe
 
 Module BetaSpineTests.
 Module H := TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.
+Local Definition alias_chain :=
+  [Ast.Env.vdef label (Ast.tRel 0) ty; Ast.Env.vdef label (Ast.tRel 0) ty;
+   Ast.Env.vass label ty].
+
+Example zeta_preserves_local_applications :
+  let body := Ast.tApp identity [ty] in
+  let ctx := [Ast.Env.vdef label (Ast.tRel 0) ty; Ast.Env.vdef label body ty] in
+  H.zeta_argument ctx (Ast.tRel 1) = Ast.tRel 1 /\
+  H.zeta_argument ctx (Ast.tRel 0) = Ast.tRel 1 /\
+  H.guarded_arguments ctx identity [Ast.tRel 0] = [Ast.tRel 1] /\
+  H.guarded_eval [] template_exact_universes (fun _ => false) 12 ctx
+    (Ast.tApp identity [Ast.tRel 0]) = Some ty.
+Proof. repeat split; reflexivity. Qed.
+
+Example zeta_argument_lifts_local_definitions :
+  H.zeta_argument alias_chain (Ast.tRel 0) = Ast.tRel 2 /\
+  H.zeta_argument alias_chain (Ast.tRel 1) = Ast.tRel 2 /\
+  H.zeta_argument alias_chain (Ast.tRel 2) = Ast.tRel 2 /\
+  H.zeta_argument alias_chain (Ast.tRel 3) = Ast.tRel 3 /\
+  H.zeta_argument alias_chain call_identity = call_identity.
+Proof. repeat split; reflexivity. Qed.
+
+Example zeta_argument_lifts_free_indices_only :
+  let body := Ast.tLambda label ty (Ast.tApp (Ast.tRel 1) [Ast.tRel 0]) in
+  let ctx := [Ast.Env.vass label ty; Ast.Env.vdef label body ty; Ast.Env.vass label ty] in
+  H.zeta_argument ctx (Ast.tRel 1) =
+    Ast.tLambda label ty (Ast.tApp (Ast.tRel 3) [Ast.tRel 0]).
+Proof. reflexivity. Qed.
+
+Example zeta_spine_preserves_unconsumed_arguments :
+  let fn := Ast.tLambda label ty identity in
+  let args := [Ast.tRel 0; Ast.tRel 1; Ast.tRel 0] in
+  H.guarded_arguments alias_chain fn args = [Ast.tRel 2; Ast.tRel 2; Ast.tRel 0] /\
+  H.guarded_arguments alias_chain (Ast.tConst global_key []) args = args.
+Proof. split; reflexivity. Qed.
+
+Example guarded_beta_exposes_alias_beneath_lambda :
+  let fn := Ast.tLambda label ty (Ast.tLambda label ty (Ast.tRel 1)) in
+  let ctx := Ast.Env.vdef label fn ty :: alias_chain in
+  let ev := H.guarded_eval [] template_exact_universes (fun _ => false) 8 in
+  ev ctx (Ast.tApp (Ast.tRel 0) [Ast.tRel 1]) =
+    Some (Ast.tLambda label ty (Ast.tRel 4)).
+Proof. reflexivity. Qed.
+
 Local Definition applied := Ast.tApp (Ast.tLambda label ty call_identity) [Ast.tRel 0].
 Local Definition compare := H.same_head_compare (global_identity Relevant)
   template_exact_universes (fun _ _ => None) (fun _ _ => None) 4 [local_type; local_type].
@@ -288,6 +333,241 @@ Example case_guard_compares_both_parts_of_a_product :
   guard_reply ev plain (Ast.tProd label ty identity) = None.
 Proof. repeat split; reflexivity. Qed.
 
+Example case_guard_checks_the_end_of_a_long_telescope :
+  let ev := H.guarded_eval (global_identity Relevant) template_exact_universes (fun _ => false) 8 in
+  let telescope result := List.fold_right (fun domain body => Ast.tProd label domain body)
+    result (List.repeat ty 9) in
+  guard_reply ev (telescope ty) (telescope (apply_id ty)) = Some true /\
+  guard_reply ev (telescope ty) (telescope identity) = None.
+Proof. split; reflexivity. Qed.
+
+Example case_guard_compares_under_a_folded_head :
+  let ev := H.guarded_eval (global_identity Relevant) template_exact_universes (fun _ => false) 8 in
+  let inner_only Γ t := if H.same_spine_head t t then None else ev Γ t in
+  let left := apply_id (Ast.tApp identity [ty]) in
+  guard_reply inner_only left (apply_id ty) = Some true /\
+  guard_reply inner_only left (apply_id identity) = None.
+Proof. split; reflexivity. Qed.
+
+Example case_guard_limits_only_speculative_congruence :
+  let ev := H.guarded_eval (global_identity Relevant) template_exact_universes (fun _ => false) 8 in
+  let inner_only Γ t := if H.same_spine_head t t then None else ev Γ t in
+  let telescope n result := List.fold_right (fun domain body => Ast.tProd label domain body)
+    result (List.repeat ty n) in
+  let left := apply_id (Ast.tApp identity [Ast.tApp identity [ty]]) in
+  let right := apply_id ty in
+  guard_reply inner_only (telescope 7 left) (telescope 7 right) = Some true /\
+  guard_reply inner_only (telescope 8 left) (telescope 8 right) = None /\
+  H.guard_compare (global_identity Relevant) template_exact_universes
+    inner_only 64 [] (telescope 8 left) (telescope 8 right) = true.
+Proof. repeat split; reflexivity. Qed.
+
+Example folded_delta_unfolds_higher_head_first :
+  let delta := Folded.next_delta (global_identity Relevant) template_exact_universes true [] in
+  let x := apply_id identity in
+  let y := Ast.tApp (Ast.tConst other_key []) [ty] in
+  delta x y = identity /\
+  delta y x = y /\
+  delta (apply_id ty) x = ty /\
+  delta x (apply_id ty) = identity.
+Proof. repeat split; reflexivity. Qed.
+
+Example folded_binary_relation_probe :
+  let app k xs := Ast.tApp (Ast.tConst k []) xs in
+  let left := app global_key [ty; ty; wrap ty] in
+  Folded.early_probe left (app global_key [ty; ty; apply_id ty]) = true /\
+  Folded.early_probe left (app other_key [ty; ty; wrap ty]) = false /\
+  Folded.early_probe left (app global_key [ty; ty]) = false /\
+  Folded.early_probe (app global_key [ty; ty; ty; ty])
+    (app global_key [ty; identity; wrap ty; ty]) = true /\
+  Folded.early_probe (app global_key [ty; ty; ty; ty])
+    (app global_key [ty; ty; wrap ty; ty]) = false /\
+  Folded.early_probe left (app global_key [ty; ty; ty; ty]) = false /\
+  Folded.early_probe identity identity = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example beta_before_projecting_relation_operands :
+  let rel x y := Ast.tApp (Ast.tInd (mkInd global_key 0) []) [wrap ty; x; y] in
+  let a := Ast.tApp identity [ty] in
+  let b := Ast.tApp identity [identity] in
+  let reduced := rel ty identity in
+  Folded.early_probe (rel a b) reduced = false /\
+  Folded.early_probe reduced (rel a b) = false /\
+  Folded.early_probe reduced (rel a identity) = true.
+Proof. repeat split; reflexivity. Qed.
+
+Example folded_relation_with_computed_carrier :
+  let rel carrier := Ast.tApp (Ast.tInd (mkInd global_key 0) []) [carrier; ty; ty] in
+  Folded.computed_carrier (rel (apply_id ty)) = true /\
+  Folded.computed_carrier (rel ty) = false /\
+  Folded.computed_carrier (rel (Ast.tApp identity [ty])) = false /\
+  Folded.computed_carrier (apply_id ty) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example guarded_test_requires_common_endpoint :
+  let i := mkInd global_key 0 in
+  let c := Ast.tConstruct i 0 [] in
+  let rel x y := Ast.tApp (Ast.tInd i []) [ty; x; y] in
+  let probe := TemplateLNNatShortcut.TemplateLNNatShortcut.computed_test in
+  probe (rel c c) (rel (apply_id ty) c) = true /\
+  probe (rel c c) (rel (apply_id ty) (Ast.tConstruct i 1 [])) = false /\
+  probe (rel c c) (rel c c) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example compare_operation_at_shared_literal :
+  let i := mkInd global_key 0 in
+  let lit n := Ast.tApp (Ast.tConst global_key []) [ty; Ast.tNat i (NatLit.of_N n); ty] in
+  let op k x := Ast.tApp (Ast.tConst k []) [ty; ty; ty; identity; ty; x] in
+  let rel x y := Ast.tApp (Ast.tInd i []) [ty; x; y] in
+  let lhs := rel (op global_key ty) (lit 0%N) in
+  Folded.early_probe lhs (rel (op global_key identity) (lit 0%N)) = true /\
+  Folded.early_probe lhs (rel (op other_key identity) (lit 0%N)) = false /\
+  Folded.early_probe lhs (rel (op global_key identity) (lit 1%N)) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example product_opposite_beta_redex :
+  let prod := Ast.tProd label ty ty in
+  let redex := Ast.tApp identity [prod] in
+  Folded.early_probe prod redex = true /\
+  Folded.early_probe redex prod = true /\
+  Folded.early_probe prod (Ast.tApp identity []) = false /\
+  Folded.early_probe prod (apply_id prod) = false /\
+  Folded.early_probe ty redex = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example folded_relation_with_shared_operation :
+  let app k x := Ast.tApp (Ast.tConst k []) [ty; x] in
+  let rel k x y := Ast.tApp (Ast.tConst k []) [ty; ty; x; y] in
+  let a := app other_key ty in
+  let b := app other_key identity in
+  let left := rel global_key a b in
+  Folded.early_probe left (rel global_key b a) = true /\
+  Folded.early_probe left (rel other_key b a) = false /\
+  Folded.early_probe left (rel global_key b (app global_key ty)) = false /\
+  Folded.early_probe left (rel global_key b (apply_id ty)) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example folded_retry_reduces_an_application_against_a_constructor :
+  let env := global_identity Relevant in
+  let value := wrap ty in
+  let term := apply_id value in
+  Folded.retry_application env template_exact_universes term value = true /\
+  Folded.retry_application env template_exact_universes term ty = false /\
+  Folded.retry_against env template_exact_universes [] term value = value /\
+  Folded.retry_against env template_exact_universes [] term ty = term.
+Proof. repeat split; reflexivity. Qed.
+
+Example compare_applications_with_a_common_constructor_endpoint :
+  let app x last := Ast.tApp (Ast.tInd (mkInd global_key 0) []) [identity; x; last] in
+  let c := Ast.tConstruct (mkInd global_key 0) 0 [] in
+  let left := app (apply_id ty) c in
+  Folded.early_probe left (app (wrap ty) c) = true /\
+  Folded.early_probe left (app (apply_id identity) c) = false /\
+  Folded.early_probe left (app (wrap ty) ty) = false /\
+  Folded.early_probe left (app ty c) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example registered_arithmetic_for_literal_endpoint :
+  let i := mkInd global_key 0 in
+  let lit n := Ast.tApp (Ast.tConst global_key []) [ty; Ast.tNat i (NatLit.of_N n); ty] in
+  let rel x y := Ast.tApp (Ast.tInd i []) [ty; x; y] in
+  let left := rel (apply_id ty) (lit 0%N) in
+  TemplateLNKernelTyping.different_literal_operands left (rel (other_call 0) (lit 0%N)) = true /\
+  TemplateLNKernelTyping.different_literal_operands left (rel (apply_id identity) (lit 0%N)) = false /\
+  TemplateLNKernelTyping.different_literal_operands left (rel (other_call 0) (lit 1%N)) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example registered_pair_of_numerals :
+  let n := Ast.tNat (mkInd global_key 0) (NatLit.of_N 1%N) in
+  let pair k x y := Ast.tApp (Ast.tConst k []) [ty; n; x; y] in
+  let left := pair global_key (apply_id ty) (apply_id n) in
+  TemplateLNKernelTyping.computed_literals left (pair global_key n n) = true /\
+  TemplateLNKernelTyping.computed_literals left (pair other_key n n) = false /\
+  TemplateLNKernelTyping.computed_literals left (pair global_key ty n) = false /\
+  TemplateLNKernelTyping.computed_literals (pair global_key n n) left = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example folded_shared_head_under_product :
+  let app x := Ast.tProd label (Ast.tRel 0)
+    (Ast.tApp (Ast.tInd (mkInd global_key 0) []) [ty; x; ty]) in
+  let left := app (apply_id ty) in
+  Folded.applied_under_product left (app (apply_id identity)) = true /\
+  Folded.applied_under_product left (app (other_call 0)) = false /\
+  Folded.applied_under_product left (app ty) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example folded_computation_under_products :
+  let app k x y := Ast.tApp (Ast.tInd (mkInd k 0) []) [ty; x; y] in
+  let bind t := Ast.tProd label ty (Ast.tProd label ty t) in
+  let lhs := wrap (Ast.tRel 0) in
+  let rhs := Ast.tApp identity [lhs] in
+  let rel := app global_key in
+  Folded.early_probe (bind (rel lhs ty)) (bind (rel rhs ty)) = true /\
+  Folded.early_probe (bind (rel lhs ty)) (bind (rel (apply_id lhs) ty)) = true /\
+  Folded.early_probe (bind (rel ty rhs)) (bind (rel ty lhs)) = true /\
+  Folded.early_probe (bind (rel lhs ty)) (bind (app other_key rhs ty)) = false /\
+  Folded.early_probe (bind (rel lhs ty)) (bind (rel lhs ty)) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example folded_predicate_under_binder :
+  let app k body := Ast.tApp (Ast.tInd (mkInd k 0) []) [ty; Ast.tLambda label ty body] in
+  let rhs := app global_key (Ast.tApp identity [Ast.tRel 0]) in
+  let lhs := app global_key (Ast.tRel 0) in
+  Folded.early_probe lhs rhs = true /\
+  Folded.early_probe rhs lhs = true /\
+  Folded.early_probe lhs lhs = false /\
+  Folded.early_probe rhs (app other_key ty) = false /\
+  Folded.early_probe lhs (app global_key (Ast.tApp identity [])) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example folded_probe_for_nested_relations :
+  let relation carrier x y := Ast.tApp (Ast.tInd (mkInd global_key 0) []) [carrier; x; y] in
+  let inner := relation (apply_id ty) (wrap ty) ty in
+  Folded.nested_relation (relation ty inner inner) = true /\
+  Folded.nested_relation (relation ty inner (Ast.tInd (mkInd other_key 0) [])) = false /\
+  Folded.nested_relation (relation identity inner inner) = false /\
+  Folded.nested_relation (relation ty (apply_id ty) inner) = false /\
+  Folded.nested_relation inner = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example folded_relation_between_types :
+  let app k carrier x := Ast.tApp (Ast.tInd (mkInd k 0) []) [carrier; x; ty] in
+  let left := app global_key ty (apply_id ty) in
+  Folded.early_probe left (app global_key ty ty) = true /\
+  Folded.early_probe left (app other_key ty ty) = false /\
+  Folded.early_probe left (app global_key identity ty) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example reflected_result_selects_local_operand :
+  let relation y := Ast.tApp (Ast.tInd (mkInd global_key 0) []) [ty; ty; y] in
+  let op := Ast.tConst (MPfile [], "[""Lean"",""Grind"",""test""]@0") [] in
+  let computed := relation (Ast.tApp op [wrap ty]) in
+  N.reflected_result (relation (Ast.tRel 0)) computed = true /\
+  N.reflected_result (relation ty) computed = false /\
+  N.reflected_result (relation (Ast.tRel 0)) (relation (apply_id ty)) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example registered_depth_for_a_wrapped_relation :
+  let app k args := apply_id (Ast.tApp (Ast.tConst k []) args) in
+  let left := app global_key [ty; ty; ty; ty] in
+  let longer := app global_key [ty; ty; ty; ty; identity] in
+  N.registered_depth left (app global_key [ty; ty; identity; ty]) = 16 /\
+  N.registered_depth left (app other_key [ty; ty; ty; ty]) = 6 /\
+  N.registered_depth left (app global_key [ty; identity; ty; ty]) = 6 /\
+  N.registered_depth longer (app global_key [ty; ty; ty; ty; ty]) = 6 /\
+  N.registered_depth left (apply_id ty) = 6.
+Proof. repeat split; reflexivity. Qed.
+
+Example registered_depth_for_computed_fields :
+  let relation x y := Ast.tApp (Ast.tInd (mkInd global_key 0) []) [ty; x; y] in
+  let left := relation ty (wrap ty) in
+  let right := relation ty (apply_id ty) in
+  N.registered_depth left right = 16 /\
+  N.registered_depth right left = 16 /\
+  N.registered_depth left (relation identity (apply_id ty)) = 6 /\
+  N.registered_depth left left = 6.
+Proof. repeat split; reflexivity. Qed.
+
 Example decisions_request_guarded_evaluation :
   let rat := Ast.tInd (mkInd (MPfile [], "[""Rat""]@0") 0) [] in
   let decide carrier arg := Ast.tApp (Ast.tConst (MPfile [], "[""Decidable"",""decide""]@0") [])
@@ -437,6 +717,16 @@ Example signed_addition_nominates_both_orientations :
   H.guarded_pair numeral sum = Some negative /\
   H.guarded_pair numeral numeral = None /\
   compare sum numeral = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example linear_denotation_under_a_relation :
+  let k := (MPfile [], "[""Int"",""Internal"",""Linear"",""Poly"",""denote'""]@0") in
+  let denotation := Ast.tApp (Ast.tConst k []) [Ast.tRel 0; wrap ty] in
+  let rel x := Ast.tApp (Ast.tConst global_key []) [ty; ty; x; ty] in
+  N.linear_argument (rel denotation) = true /\
+  N.linear_relation (apply_id (rel denotation)) = true /\
+  N.linear_relation (rel call_identity) = false /\
+  N.linear_relation (apply_id (rel call_identity)) = false.
 Proof. repeat split; reflexivity. Qed.
 
 Example integer_linear_calls_still_require_conversion :
@@ -679,6 +969,99 @@ Example indexed_relation_checks_carrier_and_heads :
     (Ast.tConstruct (mkInd global_key 0) 0 []) b = false.
 Proof. repeat split; reflexivity. Qed.
 
+Example related_carriers_require_a_matching_instance :
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let k := Ast.tConst global_key [] in
+  let x := Ast.tRel 1 in
+  let y := Ast.tRel 2 in
+  let a := Ast.tApp k [x] in
+  let b := Ast.tApp k [y] in
+  let decl t := TemplateBasicAst.mkdecl label None (TemplateLNKernelReadback.encode t) in
+  let shared := decl (Ast.tApp i [a; a; x; y]) in
+  let other z := decl (Ast.tApp i [b; b; x; Ast.tApp k [z]]) in
+  let pair t := Ast.tApp k [t; a; b] in
+  N.related_carriers [shared; other x] = true /\
+  N.related_carriers [shared; other y] = false /\
+  N.related_carriers [other x] = false /\
+  N.defer_comparison [] [shared; other x] (pair x) (pair y) = true /\
+  N.defer_comparison [] [shared; other y] (pair x) (pair y) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example shared_index_keeps_short_matching_calls_folded :
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let k := Ast.tConst global_key [] in
+  let x := Ast.tRel 1 in
+  let y := Ast.tRel 2 in
+  let a := Ast.tApp k [x] in
+  let b := Ast.tApp k [x; y] in
+  let ctx := [TemplateBasicAst.mkdecl label None
+    (TemplateLNKernelReadback.encode (Ast.tApp i [a; b; x; y]))] in
+  N.defer_comparison [] ctx (Ast.tApp k [a; b]) (Ast.tApp k [b; a]) = false /\
+  N.defer_comparison [] ctx (Ast.tApp k [a; x; b]) (Ast.tApp k [a; y; b]) = false /\
+  N.defer_comparison [] ctx (Ast.tApp k [x; b]) (Ast.tApp k [y; b]) = true /\
+  N.defer_comparison [] ctx (Ast.tApp k [a; b]) (Ast.tApp k [a]) = true /\
+  N.defer_comparison [] ctx (Ast.tApp k [a; b]) (Ast.tApp i [b; a]) = true.
+Proof. repeat split; reflexivity. Qed.
+
+Example deep_binder_comparison_requires_matching_body_calls :
+  let k := Ast.tConst global_key [] in
+  let lam t := Ast.tLambda label ty t in
+  let call t := Ast.tApp k [ty; ty; lam t; Ast.tRel 1] in
+  let a := Ast.tApp k [Ast.tRel 0] in
+  let b := Ast.tApp k [Ast.tRel 1] in
+  let deep := TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.local_binder_calls in
+  deep (call (Ast.tApp k [lam a])) (call b) = false /\
+  deep (call a) (call (Ast.tApp k [lam b])) = false /\
+  deep (call (Ast.tApp k [a; lam a])) (call (Ast.tApp k [a; lam b])) = false /\
+  deep (call a) (call b) = false /\
+  deep (call (Ast.tApp k [a])) (call (Ast.tApp k [b])) = true /\
+  deep (call (Ast.tApp k [lam a; a])) (call (Ast.tApp k [lam a; b])) = true /\
+  deep (call (lam a)) (call (lam b)) = false /\
+  deep (call a) (call (Ast.tApp k [ty; ty])) = false /\
+  deep (call a) (call a) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example folded_carrier_calls_require_matching_spines :
+  let k := Ast.tConst global_key [] in
+  let x := Ast.tRel 1 in
+  let a := Ast.tApp k [x] in
+  let b := Ast.tApp k [Ast.tRel 2] in
+  let call := Ast.tApp k in
+  N.folded_carrier_calls (call [a;a;a;a;a]) (call [a;b;a;b;a]) = true /\
+  N.folded_carrier_calls (call [a;a;a;a;a]) (call [a;b;a;x;a]) = false /\
+  N.folded_carrier_calls (call [x;a;a;a;a;a;a]) (call [x;b;b;b;b;b;b]) = true /\
+  N.folded_carrier_calls (call [a;a;a;a;a]) (call [a;a;a;a]) = false /\
+  N.folded_carrier_calls (Ast.tApp x [a;a;a;a;a]) (call [a;a;a;a;a]) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example local_function_pair_requires_matching_parameters :
+  let i := Ast.tInd (mkInd global_key 0) [] in
+  let k := Ast.tConst global_key [] in
+  let x := Ast.tRel 1 in
+  let y := Ast.tRel 2 in
+  let f := Ast.tLambda label ty (Ast.tRel 0) in
+  let g := Ast.tLambda label ty x in
+  let call b h z := Ast.tApp k [i; b; h; z] in
+  let left := call i f x in
+  let indexed := TemplateBasicAst.mkdecl label None
+    (TemplateLNKernelReadback.encode (Ast.tApp i [x; y; left; left])) in
+  N.local_result_call (call x f x) (call x g x) = true /\
+  N.local_result_call left (call i g x) = false /\
+  N.defer_comparison [] [indexed] (call x f x) (call x g x) = true /\
+  N.applied_binders (Ast.tApp f [x]) (Ast.tApp g [x]) = false /\
+  N.defer_comparison [] [indexed] (Ast.tApp f [f; g; g]) (Ast.tApp g [g; g; f]) = true /\
+  N.defer_comparison [] [TemplateBasicAst.mkdecl label None
+    (TemplateLNKernelReadback.encode (Ast.tApp i [i; x; k; left]))]
+    (Ast.tApp f [f; g; g]) (Ast.tApp g [g; g; f]) = false /\
+  N.local_function_pair left (call i g x) = true /\
+  N.local_function_pair left (call i g y) = false /\
+  N.local_function_pair left (call x g x) = false /\
+  N.local_function_pair left (call i f x) = false /\
+  N.local_function_pair left (call i k x) = false /\
+  N.defer_comparison [] [indexed] left (call i g x) = false /\
+  N.defer_comparison [] [indexed] left (call i g y) = true.
+Proof. repeat split; reflexivity. Qed.
+
 Example object_over_carrier_requires_matching_parameters :
   let i := Ast.tInd (mkInd global_key 0) [] in
   let k := Ast.tConst global_key [] in
@@ -790,12 +1173,65 @@ Example schedule_congruence_for_binder_arguments :
   H.matching_binder_calls (app [inst; identity]) (app [inst; ty]) = false.
 Proof. repeat split; reflexivity. Qed.
 
+Example function_call_scheduling_requires_shared_parameters :
+  let app xs := Ast.tApp (Ast.tConst global_key []) xs in
+  let x := app [ty] in let y := app [identity] in
+  let call i c a b := app [i; c; a; b] in
+  let f := Ast.tProd label ty ty in
+  let t := call f x x identity in
+  N.matching_function_calls t (call f x y ty) = true /\
+  N.matching_function_calls (call f x ty x) (call f x identity y) = true /\
+  N.matching_function_calls t (call ty x y ty) = false /\
+  N.matching_function_calls t (call f y y ty) = false /\
+  N.matching_function_calls t (call f x ty x) = false /\
+  N.matching_function_calls t (app [f; x; y]) = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example binder_tree_shares_work_with_the_continuation :
+  let run work := H.metered_tree [] template_exact_universes 2 work
+    (UntypedConversion.Untyped.conv [] ty ty) in
+  run 2 = None /\ run 3 = Some (Some true, 0) /\ run 4 = Some (Some true, 1).
+Proof. repeat split; reflexivity. Qed.
+
+Example projection_comparison_order :
+  let project := Ast.tLambda label ty
+    (Ast.tProj (mkProjection (mkInd global_key 0) 0 0) (Ast.tRel 0)) in
+  let app x := Ast.tApp (Ast.tConst global_key []) [x] in
+  let early xs ys := Folded.projected_field true xs ys project in
+  early [] [] = false /\
+  early [ty] [ty] = true /\
+  early [ty; app ty] [ty; app identity] = false /\
+  early [ty; app ty] [identity; app ty] = true /\
+  early [ty; app ty] [ty; identity] = true /\
+  Folded.projected_field true [ty] [ty] identity = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example compare_inductive_parameters :
+  let app := Ast.tApp (Ast.tConst global_key []) [ty] in
+  let family xs := Ast.tApp (Ast.tInd (mkInd global_key 0) []) xs in
+  Folded.instance_parameter (family [app]) = true /\
+  Folded.instance_parameter (family [app; ty; ty]) = true /\
+  Folded.instance_parameter (family [ty; app]) = false /\
+  Folded.instance_parameter app = false.
+Proof. repeat split; reflexivity. Qed.
+
+Example compare_applied_relation_operands :
+  let rel x y := Ast.tApp (Ast.tInd (mkInd global_key 0) []) [ty; x; y] in
+  let app k := Ast.tApp (Ast.tConst (MPfile [], k) []) [ty] in
+  let x := app "x" in let y := app "y" in
+  TemplateLNKernelTyping.applied_relation_operands (rel x y) = true /\
+  TemplateLNKernelTyping.applied_relation_operands (rel x identity) = false /\
+  TemplateLNKernelTyping.folded_relation_pair (rel x x) (rel y y) = true /\
+  TemplateLNKernelTyping.folded_relation_pair (rel x x) (rel x x) = false /\
+  TemplateLNKernelTyping.folded_relation_pair (rel x y) (rel y y) = false.
+Proof. repeat split; reflexivity. Qed.
+
 Example binder_congruence_checks_the_body :
-  let cmp := H.binder_congruence [] template_exact_universes 4 [] in
+  let cmp := H.binder_congruence [] template_exact_universes false 4 [] in
   let beta := Ast.tApp identity [Ast.tApp identity [Ast.tRel 0]] in
   cmp identity (Ast.tLambda label ty beta) = true /\
   cmp identity (Ast.tLambda label ty ty) = false /\
-  H.binder_congruence [] template_exact_universes 0 []
+  H.binder_congruence [] template_exact_universes false 0 []
     identity (Ast.tLambda label ty beta) = false.
 Proof. repeat split; reflexivity. Qed.
 
@@ -953,12 +1389,12 @@ Example arithmetic_fields_are_nominated_only_in_machine_contexts :
   TemplateNatArithmeticIslands.islands_word_fields word = false.
 Proof. repeat split; reflexivity. Qed.
 
-Example bounded_decision_enlarges_only_the_guarded_search :
+Example decision_depth_is_independent_of_the_decider :
   let decision d := Ast.tApp (Ast.tConst (MPfile [], "[""Decidable"",""decide""]@0") [])
     [ty; Ast.tApp (Ast.tConst (MPfile [], d) []) [ty]] in
-  N.bounded_decision (decision "[""Nat"",""decidableBallLT""]@0") = true /\
-  N.bounded_decision (decision "[""Nat"",""decLe""]@0") = false /\
-  N.bounded_decision call_identity = false.
+  N.guarded_depth (decision "[""Nat"",""decidableBallLT""]@0") ty = N.decision_depth /\
+  N.guarded_depth ty (decision "[""Nat"",""decLe""]@0") = N.decision_depth /\
+  N.guarded_depth call_identity ty = 1024.
 Proof. repeat split; reflexivity. Qed.
 
 Example word_loop_compares_local_conditionals_before_delta :
@@ -1535,7 +1971,6 @@ Proof. apply hasdef_ret. Qed.
 
 From MetaRocq.PCUIC Require Import PCUICNatRegistrationTests.
 From MetaRocq.TemplatePCUIC Require Import PCUICNatRegistrationBridgeTests.
-From MetaRocq.Common Require Import NatLit.
 
 Definition ln_test_nat := mkInd nr_nat 0.
 Definition ln_test_bool := mkInd nr_bool 0.
@@ -1652,6 +2087,33 @@ Local Definition ln_case_branch value : Ast.branch Ast.term :=
   {| Ast.bcontext := []; Ast.bbody := value |}.
 Local Definition ln_case branches :=
   Ast.tCase ln_case_info ln_case_predicate direct_true branches.
+
+Example folded_retry_reduces_match :
+  let t := ln_case [ln_case_branch direct_false; ln_case_branch direct_true] in
+  Folded.reduce_projection direct_env template_exact_universes false [] t = t /\
+  Folded.reduce_projection direct_env template_exact_universes true [] t = direct_true.
+Proof. split; reflexivity. Qed.
+
+Example folded_retry_reduces_applied_match :
+  let f := Ast.tLambda label direct_B (Ast.tRel 0) in
+  let t := Ast.tApp (ln_case [ln_case_branch f; ln_case_branch f]) [direct_true] in
+  Folded.reduce_projection direct_env template_exact_universes true [] t = direct_true.
+Proof. reflexivity. Qed.
+
+Example folded_retry_preserves_match_against_constructor :
+  let t := ln_case [ln_case_branch direct_false; ln_case_branch direct_true] in
+  Folded.retry_against direct_env template_exact_universes [] t direct_true = t /\
+  Folded.retry_against direct_env template_exact_universes [] t (Ast.tRel 0) = direct_true.
+Proof. split; reflexivity. Qed.
+
+Example folded_function_eta :
+  let f := Ast.tRel 0 in
+  let expanded := Ast.tLambda label direct_B (Ast.mkApps (Ast.tRel 1) [Ast.tRel 0]) in
+  let cmp := fun (_ : Ast.Env.context) x y => TemplateSyntaxEquality.eqb_template_term x y in
+  Folded.compare_fields_with direct_env template_exact_universes true cmp [] expanded f = true /\
+  Folded.compare_fields_with direct_env template_exact_universes false cmp [] f expanded = true /\
+  Folded.compare_fields_with direct_env template_exact_universes true cmp [] expanded (Ast.tRel 1) = false.
+Proof. repeat split; reflexivity. Qed.
 
 Ltac ln_case_fixture :=
   cbn beta iota zeta delta [TemplateLNCaseInference.infer TemplateLNCaseInference.infer_with_guard

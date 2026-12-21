@@ -60,6 +60,7 @@ let share ds us sigs backend vs vi guard base raw compute =
      (match result with None->()|Some _->
        if Contexts.length cache>=1024 then Contexts.clean cache;
        if Contexts.length cache>=1024 then Contexts.clear cache;
+       Context_evidence.retain raw;
        Contexts.replace cache raw (Obj.repr result));result)}
 (* The staged validator infers many of the same subterms when checking
    different projections. Keep these results separate from context formation
@@ -68,6 +69,10 @@ let share ds us sigs backend vs vi guard base raw compute =
    successful inference can be reused within the current declaration. *)
 module Direct_inference = Ln_declaration_memo.Make (struct
   type t = Ast.term option
+  (* All stages share this declaration-scoped table. Clearing it while
+     validating a long telescope discards earlier prefixes repeatedly.
+     The initial size stays small and scope cleanup resets the table. *)
+  let capacity = 524_288
   let name = "direct inference"
   let keep = Stdlib.Option.is_some
   let equal = Whnf_memo.same_answer

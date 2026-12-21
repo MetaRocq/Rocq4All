@@ -4,17 +4,22 @@
    supplied Rocq computation, whose result carries reference equality. *)
 type 'a lift_entry = 'a * Datatypes.nat * Datatypes.nat * 'a
 type 'a subst_entry = 'a * 'a list * Datatypes.nat * 'a
+let hash term = Hashtbl.hash_param 12 64 term
+module Instance_nodes = Hashtbl.Make (struct
+  type t = Ast.term
+  let equal a b = a == b
+  let hash = hash
+end)
+type instance_cache = Ast.term Instance_nodes.t
 type 'a state = {
   mutable writes : int;
   closed_terms : (int, ('a * Datatypes.nat * bool) list) Hashtbl.t;
   supported_terms : (int, ('a * Datatypes.nat * bool) list) Hashtbl.t;
-  mutable instance_writes : int;
-  instances : (int, ('a * Universes.Instance.t * 'a) list) Hashtbl.t;
+  instances : (Universes.Instance.t, instance_cache) Hashtbl.t;
   lifts : (int, (int * 'a lift_entry list)) Hashtbl.t;
   substs : (int, (int * 'a subst_entry list)) Hashtbl.t;
 }
 let equal_nat (a : Datatypes.nat) b = a = b
-let hash term = Hashtbl.hash_param 12 64 term
 let same_argument x y = x == y || match x,y with
  | Ast.Rocq_tRel i,Ast.Rocq_tRel j -> equal_nat i j
  | _ -> false
@@ -124,7 +129,7 @@ let subst state arguments k term compute =
  let compute () = reuse_term term (compute ()) in
  if cacheable term then cached_subst state arguments k term compute else compute ()
 
-let new_state () = { writes=0;closed_terms=Hashtbl.create 7;supported_terms=Hashtbl.create 7;instance_writes=0;instances=Hashtbl.create 7;lifts=Hashtbl.create 7;substs=Hashtbl.create 7 }
+let new_state () = { writes=0;closed_terms=Hashtbl.create 7;supported_terms=Hashtbl.create 7;instances=Hashtbl.create 7;lifts=Hashtbl.create 7;substs=Hashtbl.create 7 }
 let active : Ast.term state option ref = ref None
 (* The recursive term comparison visits shared subtrees along every
    incoming edge. Only reuse completed answers within the current scope.
@@ -159,7 +164,7 @@ let with_scope run = match !active with
  | Some _ -> run ()
  | None ->
      active := Some (new_state ());
-     Fun.protect ~finally:(fun () -> active := None; Term_pairs.clear comparisons) run
+     Fun.protect ~finally:(fun () -> active := None; Term_pairs.clear comparisons) (fun () -> Local_intern.with_scope run)
 
 let with_state run = with_scope (fun () -> match !active with Some state -> run state | None -> assert false)
 let node_rel source i = match source with
@@ -272,16 +277,25 @@ let rec node_hash depth t =
  | Rocq_tNat(i,n) -> mix (mix 18 (Declaration_index_cache.hash_name i.Kernames.inductive_mind)) (h n)
  | Rocq_tStr(_,p,x) -> mix (mix 19 (h p)) (child x)
  | _ -> h t
-let universe_instance state u term compute =
- let hash = mix (node_hash 2 term) (Hashtbl.hash u) in
- let bucket = match Hashtbl.find_opt state.instances hash with None -> [] | Some xs -> xs in
- match Stdlib.List.find_opt (fun (old,v,_) -> old == term && u = v) bucket with
- | Some (_,_,result) -> result
- | None ->
-   let result = compute () in
-   if state.instance_writes >= 8192 then (Hashtbl.clear state.instances;state.instance_writes <- 0);
-   Hashtbl.replace state.instances hash ((term,u,result)::(if Stdlib.List.length bucket < 16 then bucket else []));
-   state.instance_writes <- state.instance_writes + 1;result
+(* Select the assignment once per root. Each subterm lookup is then
+   keyed solely by physical identity, including below binders. *)
+let with_instance state u run =
+  match Hashtbl.find_opt state.instances u with
+  | Some cache -> run cache
+  | None ->
+      if Hashtbl.length state.instances >= 64 then Hashtbl.clear state.instances;
+      let cache = Instance_nodes.create 32 in
+      Hashtbl.add state.instances u cache;
+      run cache
+
+let instance_node cache term compute =
+  match Instance_nodes.find_opt cache term with
+  | Some result -> result
+  | None ->
+      let result = compute () in
+      if Instance_nodes.length cache >= 16384 then Instance_nodes.clear cache;
+      Instance_nodes.replace cache term result;
+      result
 
 let closed state k term compute =
  if not(cacheable term) then compute () else
@@ -326,7 +340,11 @@ module Cast_nodes = Hashtbl.Make(struct
   let hash t = hash t
 end)
 let with_cast_nodes run = run (Cast_nodes.create 32)
+(* CastCheck.canonical_string applies only to expansions constructed
+   by the runtime. In the unmodified representation all are explicit. *)
+let deferred_literal (_ : Ast.term) = false
 let cast_node nodes term compute =
+  if deferred_literal term then true else
   match Cast_nodes.find_opt nodes term with
   | Some result -> result
   | None ->

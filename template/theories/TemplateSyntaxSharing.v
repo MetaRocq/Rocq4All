@@ -447,11 +447,48 @@ Abbreviation shared_subst10 t := (shared_subst1 t 0).
 Definition syntax_share_instance (state : syntax_state) (u : Instance.t) (t : term)
  (compute : unit -> {r : term | r = Ast.subst_instance_constr u t})
  : {r : term | r = Ast.subst_instance_constr u t} := compute tt.
+(** Fix the universe assignment once, as in the fast checker's tr_instance.
+    The memo is scoped to this assignment. Ordinary binders and applications
+    share their recursive results, and the reference handles the remaining
+    constructors, including string payloads and case predicates. *)
+Definition syntax_instance_cache (_ : Instance.t) : Type := unit.
+Definition syntax_with_instance {A} (_ : syntax_state) u
+    (run : syntax_instance_cache u -> A) := run tt.
+Definition syntax_instance_node u (_ : syntax_instance_cache u) t
+    (compute : unit -> {r | r = Ast.subst_instance_constr u t}) := compute tt.
+
+Fixpoint syntax_instance_witness u (cache : syntax_instance_cache u) t {struct t}
+    : {r | r = Ast.subst_instance_constr u t}.
+Proof.
+  refine (syntax_instance_node u cache t (fun _ => _)).
+  refine (match t as input return {r | r = Ast.subst_instance_constr u input} with
+  | tCast a kind ty => _
+  | tProd na ty body => _
+  | tLambda na ty body => _
+  | tLetIn na value ty body => _
+  | tApp fn args => _
+  | tProj p value => _
+  | other => syntax_pure (Ast.subst_instance_constr u other)
+  end).
+  - exact (syntax_two (fun a ty => syntax_node_cast t a kind ty)
+      (syntax_instance_witness u cache a) (syntax_instance_witness u cache ty)).
+  - exact (syntax_two (syntax_node_prod t na)
+      (syntax_instance_witness u cache ty) (syntax_instance_witness u cache body)).
+  - exact (syntax_two (syntax_node_lambda t na)
+      (syntax_instance_witness u cache ty) (syntax_instance_witness u cache body)).
+  - exact (syntax_three (syntax_node_letin t na)
+      (syntax_instance_witness u cache value) (syntax_instance_witness u cache ty)
+      (syntax_instance_witness u cache body)).
+  - exact (syntax_two (syntax_node_app t) (syntax_instance_witness u cache fn)
+      (syntax_map (Ast.subst_instance_constr u) (syntax_instance_witness u cache) args)).
+  - exact (syntax_one (syntax_node_proj t p) (syntax_instance_witness u cache value)).
+Defined.
+
 Definition syntax_instance u t := syntax_with_state (fun state =>
- proj1_sig (syntax_share_instance state u t (fun _ =>
- @exist _ _ (Ast.subst_instance_constr u t) eq_refl))).
+  syntax_with_instance state u (fun cache =>
+    proj1_sig (syntax_instance_witness u cache t))).
 Lemma syntax_instance_exact u t : syntax_instance u t = Ast.subst_instance_constr u t.
-Proof. reflexivity. Qed.
+Proof. exact (proj2_sig (syntax_instance_witness u tt t)). Qed.
 Definition shared_instance u t := syntax_equal
  (fun _ => Ast.subst_instance_constr u t) (fun _ => syntax_instance u t) (fun _ => syntax_instance_exact u t).
 Lemma shared_instance_exact u t : shared_instance u t = Ast.subst_instance_constr u t.

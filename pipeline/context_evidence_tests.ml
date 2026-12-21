@@ -18,6 +18,14 @@ let () =
  check(run context (Some ())=Some ()); check(!calls=1);
  check(run context (Some ())=Some ()); check(!calls=1);
  check(run [decl zero] (Some ())=Some ()); check(!calls=1);
+ (* Rebuilding terms during closing need not preserve physical identity. *)
+ let copy t = Marshal.from_string (Marshal.to_string t []) 0 in
+ let rebuilt = copy zero in
+ check(rebuilt != zero);
+ check(run [decl rebuilt] None=Some ()); check(!calls=1);
+ let with_body t = [decl ~body:(Some t) zero] in
+ check(Context_evidence.Context.equal (with_body one) (with_body (copy one)));
+ check(not (Context_evidence.Context.equal (with_body one) (with_body rebuilt)));
  check(run [decl one] None=None); check(!calls=2);
  (* Equal hashes but different relevance must not reuse evidence. *)
  check(run [decl ~relevance:BasicAst.Irrelevant zero] None=None); check(!calls=3);

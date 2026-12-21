@@ -67,9 +67,11 @@ From MetaRocq.SafeChecker Require TemplateLNKernelReadback.
    extracted offset traversal with lookup, including zero and overflow. *)
 Extract Constant TemplateLNKernelReadback.TemplateLNKernelReadback.lookup => "Ln_renaming_memo.lookup".
 From MetaRocq.SafeChecker Require TemplateLNKernelSubstitution.
-(* Delay the context traversal until a successful delta step or a case
+(* Delay the context traversal until an open global body or a case
    actually reads the size. Keep the observations through head_size. *)
-Extraction Inline TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.contract_global
+Extraction Inline TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.read_global
+  TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.contract_global
+  TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.contract_case_reference
   TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.contract_case.
 (* LNHeadReplay.replay justifies repeating a completed ordinary reduction
    when all observations of the source execution agree. The native hooks
@@ -78,9 +80,14 @@ Extract Constant TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.head_
 Extract Constant TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.head_size => "Ln_head_memo.size".
 Extract Constant TemplateLNKernelSubstitution.TemplateLNKernelSubstitution.share_head => "Ln_head_memo.share".
 Extract Constant TemplateLNKernelReadback.TemplateLNKernelReadback.with_renaming => "Ln_renaming_memo.with_renaming".
+(* RenamingReplay.replay_exact covers all subtrees for a fixed indexed
+   action. The native table must distinguish direction, size, count,
+   cutoff and syntax and retain only completed observations. *)
+Extract Constant TemplateLNKernelReadback.TemplateLNKernelReadback.with_indexed_renaming =>
+  "Ln_renaming_memo.with_indexed_renaming".
 Extract Constant TemplateLNKernelReadback.TemplateLNKernelReadback.share_renaming => "Ln_renaming_memo.share".
 Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluation_cache => "Ln_argument_memo.evaluation_cache".
-Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.with_evaluations => "Ln_argument_memo.with_evaluations".
+Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.with_evaluations => "Ln_argument_memo.with_guarded_evaluations".
 Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.share_evaluation => "Ln_argument_memo.share_evaluation".
 Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.argument_cache => "Ln_argument_memo.cache".
 Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.with_arguments => "Ln_argument_memo.with_arguments".
@@ -113,6 +120,15 @@ Extract Constant TemplateLNNatShortcut.TemplateLNNatShortcut.share_inner_request
 (* Declaration-wide LN memoization replays completed reference answers.
    See ln_declaration_memo.ml for the exact keys and runtime invariant. *)
 From MetaRocq.SafeChecker Require TemplateLNKernelConversion TemplateLNKernelTyping.
+(* Only folded_compare uses the predecessor on every recursive branch.
+   See ln_argument_memo.ml for the conditions for reusing a comparison. *)
+Extract Constant TemplateLNKernelTyping.Folded.folded_cache => "Ln_argument_memo.folded_cache".
+(** This hook implements the one-sided contract of attempt_folded.
+    The runtime can decline an expensive probe, but can only return
+    true by running the supplied comparison to completion. *)
+Extract Constant TemplateLNKernelTyping.Folded.attempt_folded => "Ln_argument_memo.attempt_folded".
+Extract Constant TemplateLNKernelTyping.Folded.with_folded => "Ln_argument_memo.with_folded".
+Extract Constant TemplateLNKernelTyping.Folded.share_folded => "Ln_argument_memo.share_folded".
 (* CastCheck.visit_exact proves that the traversal computes cast_free.
    The extraction shares only completed answers for identical nodes. *)
 Extract Constant TemplateLNKernelTyping.CastCheck.state => "bool Syntax_sharing.Cast_nodes.t".
@@ -122,8 +138,14 @@ Extract Constant TemplateLNKernelConversion.TemplateLNKernelConversion.share_ln_
  "Ln_declaration_memo.exposure".
 Extract Constant TemplateLNNatShortcut.TemplateLNNatShortcut.share_ln_cumul =>
  "Ln_declaration_memo.cumulative".
-Extract Constant TemplateLNKernelTyping.TemplateLNKernelTyping.share_ln_inference =>
- "Ln_declaration_memo.inference".
+Extract Constant TemplateLNKernelTyping.TemplateLNKernelTyping.share_type_arguments =>
+ "Ln_declaration_memo.type_arguments".
+Extract Constant TemplateLNKernelTyping.TemplateLNKernelTyping.share_string_list =>
+ "Ln_declaration_memo.string_list".
+(* infer_in_prefix_evidence permits positive results from a shorter,
+   scoped input whose opening is precisely the requested subject. *)
+Extract Inlined Constant TemplateLNKernelTyping.TemplateLNKernelTyping.share_ln_inference =>
+ "(Ln_declaration_memo.prefix_inference infer_open)".
 
 Extract Constant TemplateSyntaxSharing.syntax_node_rel => "Syntax_sharing.smart_node_rel".
 Extract Constant TemplateSyntaxSharing.syntax_node_var => "Syntax_sharing.smart_node_var".
@@ -145,7 +167,14 @@ Extract Constant TemplateSyntaxSharing.syntax_node_array => "Syntax_sharing.smar
 Extract Constant TemplateSyntaxSharing.syntax_node_nat => "Syntax_sharing.smart_node_nat".
 Extract Constant TemplateSyntaxSharing.syntax_node_apps => "Syntax_sharing.smart_node_apps".
 
-Extract Constant TemplateSyntaxSharing.syntax_share_instance => "Syntax_sharing.universe_instance".
+(* Each assignment selects a separate table of completed answers. As
+   with lifting, the native table must check exact input identity and
+   store only the completed reference result for that assignment. *)
+Extract Constant TemplateSyntaxSharing.syntax_instance_cache => "Syntax_sharing.instance_cache".
+Extract Constant TemplateSyntaxSharing.syntax_with_instance => "Syntax_sharing.with_instance".
+Extraction Implicit TemplateSyntaxSharing.syntax_instance_node [u].
+Extract Constant TemplateSyntaxSharing.syntax_instance_node => "Syntax_sharing.instance_node".
+
 
 Extract Constant TemplateSyntaxSharing.syntax_share_supported => "Syntax_sharing.supported".
 
@@ -178,3 +207,9 @@ Extract Constant TemplateNatOracleProposal.oracle_registration_share =>
  "(fun valid_sort valid_instance declarations universes ind boolean registration -> Oracle_registration_memo.registration false (Obj.repr valid_sort, Obj.repr valid_instance) declarations universes ind boolean registration)".
 Extract Constant TemplateNatOracleProposal.oracle_rule_scope =>
  "(fun ind flags run -> Oracle_memo.with_rule ind flags run)".
+
+(** The erased result retains both option layers. Only a completed
+    Boolean answer may be reused. A bounded attempt may decline with None. Cache keys must fix both budgets, ordered operands,
+    environment, staging, universe comparison and full local context. *)
+Extract Constant TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.share_binder_leaf =>
+  "Ln_argument_memo.Binder_leaf.share".

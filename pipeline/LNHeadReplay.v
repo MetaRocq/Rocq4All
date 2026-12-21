@@ -10,8 +10,8 @@ Import ListNotations.
 
 (** A completed ordinary head reduction can be repeated in a different
     context. At each inspected root only a free variable can consult a
-    local declaration. A successful global unfolding uses the context
-    size to encode its body. A case may use that size for its branch.
+    local declaration. Global unfolding uses the context size only if
+    the instantiated body is open. A case may use that size for its branch.
     Singleton comparisons take place after this reduction and are outside
     the replay boundary. *)
 Section Replay.
@@ -24,22 +24,35 @@ Local Abbreviation root := (H.contract_root ds unfolds).
 Local Abbreviation redex := (H.contract_redex ds us unfolds).
 Local Abbreviation step := (H.contract_step ds us unfolds).
 
+Fixpoint global_reads (raw : Ast.term) : Prop :=
+  match raw with
+  | Ast.tApp head _ => global_reads head
+  | Ast.tConst kn u =>
+      forall body, H.global_body ds unfolds kn u = Some body ->
+        Ast.closedn 0 body = false -> size_agrees
+  | _ => True
+  end.
+
 Definition root_reads t :=
   H.contract_head Relevant t = None ->
   H.contract_local src Relevant t = H.contract_local dst Relevant t /\
-  (H.contract_local src Relevant t = None ->
-   H.contract_global ds unfolds (length src) Relevant t <> None -> size_agrees).
+  (H.contract_local src Relevant t = None -> global_reads (K.syntax t)).
 
-Lemma global_miss size size' t :
-  H.contract_global ds unfolds size Relevant t = None ->
-  H.contract_global ds unfolds size' Relevant t = None.
+Lemma global_replay t : global_reads (K.syntax t) ->
+  H.contract_global ds unfolds (length src) Relevant t =
+  H.contract_global ds unfolds (length dst) Relevant t.
 Proof.
   unfold H.contract_global. generalize (K.syntax t).
-  induction t0; cbn [H.unfold_constant_head]; try reflexivity.
-  - destruct (H.unfold_constant_head _ t0) eqn:found; [discriminate|].
-    intro. specialize (IHt0 eq_refl).
-    lazymatch type of IHt0 with option_map _ ?x = None => destruct x; [discriminate|reflexivity] end.
-  - destruct (H.global_body ds unfolds _ _); [discriminate|reflexivity].
+  induction t0; cbn [H.unfold_constant_head global_reads]; intro reads; try reflexivity.
+  - specialize (IHt0 reads).
+    lazymatch type of IHt0 with
+    | option_map _ ?x = option_map _ ?y =>
+      destruct x, y; cbn in IHt0; try discriminate; inversion IHt0; reflexivity
+    end.
+  - destruct (H.global_body ds unfolds _ _) as [body|] eqn:found; [|reflexivity].
+    cbn [option_map]. unfold H.read_global.
+    destruct (Ast.closedn 0 body) eqn:closed; [reflexivity|].
+    now rewrite (reads body eq_refl closed).
 Qed.
 
 Lemma root_replay t : root_reads t -> root src Relevant t = root dst Relevant t.
@@ -48,9 +61,7 @@ Proof.
   destruct (H.contract_head Relevant t) eqn:first; [reflexivity|].
   destruct (reads first) as [local sizes]. rewrite <- local.
   destruct (H.contract_local src Relevant t) eqn:found; [reflexivity|].
-  destruct (H.contract_global ds unfolds (length src) Relevant t) eqn:delta.
-  - rewrite <- (sizes eq_refl ltac:(congruence)). exact (eq_sym delta).
-  - symmetry. now apply (global_miss (length src)).
+  now apply global_replay, sizes.
 Qed.
 
 Definition spine_reads t :=
@@ -65,7 +76,7 @@ Definition redex_reads t :=
   (H.contract_application ds unfolds src Relevant t = None ->
    H.contract_fix Relevant t = None ->
    H.contract_quot ds us Relevant t = None ->
-   match K.syntax t with Ast.tCase _ _ _ _ => size_agrees | _ => True end).
+   H.case_ready t = true -> size_agrees).
 
 Lemma redex_replay t : redex_reads t -> redex src Relevant t = redex dst Relevant t.
 Proof.
@@ -83,7 +94,7 @@ Proof.
   destruct (H.contract_fix Relevant t); [reflexivity|].
   destruct (H.contract_quot ds us Relevant t); [reflexivity|].
   specialize (sizes eq_refl eq_refl eq_refl).
-  unfold H.contract_case. destruct (K.syntax t); try reflexivity. now rewrite sizes.
+  unfold H.contract_case. destruct (H.case_ready t); [now rewrite (sizes eq_refl)|reflexivity].
 Qed.
 
 Definition selected_reads (reads : K.term -> Prop) args (idx : option nat) :=
