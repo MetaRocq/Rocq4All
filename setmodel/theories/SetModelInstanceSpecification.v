@@ -4,8 +4,62 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelBlocks ConsistencySpec.
 
+From MetaRocq.SetModel Require Import ModelNestedGlobal SupportedTyped GuardShape.
+
+(** The last step of consistency needs only sound typing in the chosen
+    interpretation. Both the plain and nested constructions supply it. *)
+Module ModelConsequences (Import Z : IZFU) (Import C : ChoiceOp Z)
+    (Import M : GlobalT Z C).
+Import L.
+
+Record TypingModel {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) : Type := {
+  interpretation : env_model Σ.1;
+  typing_sound : forall Γ t T, Σ ⨾ Γ ⊢ t : T ->
+    Pty Σ (genv_of Σ.1.(declarations)) Γ t T
+}.
+
+Section Consequences.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    (Σ : global_env_ext) (hwfe : wf_ext Σ) (model : TypingModel Σ).
+
+Lemma consistency_of_typing_model na s t :
+  Sort.is_propositional s = true ->
+  Σ ⨾ [] ⊢ t : tProd na (Sort.super s) s (tSort s) (tRel 0) -> False.
+Proof.
+  intros hs ht. destruct model as [hm snd].
+  destruct hwfe as [_ hud].
+  destruct (snd [] _ _ ht) as [_ [hsem]].
+  destruct hud as [[_ [_ [v hv]]]].
+  pose proof (hsem v (fun _ => ∅) hv ttS) as h.
+  cbn in h. rewrite hs in h.
+  assert (hempty : ∅ ∈ interp_sort v s).
+  { rewrite (interp_sort_prop v s hs). apply empty_in_power. }
+  pose proof (propPi_app _ _ _ ∅ h hempty) as hcontra.
+  cbn in hcontra. destruct (ZFinempty _ hcontra).
+Qed.
+
+Lemma empty_inductive_of_typing_model ind u args t mdecl idecl :
+  declared_inductive Σ.1 ind mdecl idecl ->
+  idecl.(ind_ctors) = [] ->
+  Σ ⨾ [] ⊢ t : tInd ind u args -> False.
+Proof.
+  intros hd hc ht. destruct model as [hm snd].
+  destruct hwfe as [_ hud].
+  destruct (snd [] _ _ ht) as [_ [hsem]].
+  destruct hud as [[_ [_ [v hv]]]].
+  pose proof (hsem v (fun _ => ∅) hv ttS) as h. cbn in h.
+  destruct (em_noctors _ hm ind mdecl idecl u v _ _ hd hc h) as [hfalse].
+  destruct hfalse.
+Qed.
+
+End Consequences.
+
+End ModelConsequences.
+
 Module SemanticInstances (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelBlocks.ModelBlocks Z C.
+Include ModelConsequences Z C.
 Import L.
 
 (** The PCUIC laws and semantic evidence for one positivity and guard pair. *)
@@ -25,11 +79,13 @@ Local Lemma model_with_induction {cf : checker_flags} {pc : PositivityCriterion}
     {gc : GuardChecker} (inst : ModelInstance cf pc gc)
     (Σ : global_env_ext) :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
-  wf_ext Σ -> only_supported Σ.1 -> all_axioms_semantically_valid Σ.1 ->
+  wf_ext Σ -> only_plain Σ.1 -> all_axioms_semantically_valid Σ.1 ->
   (env_model Σ.1 × spine_induction_when true (fun _ _ _ => True) Σ.1
     (genv_of Σ.1.(declarations)))%type.
 Proof.
   destruct inst as [pst gcc psh GS].
+  intros hr hw hp. pose proof (only_supported_of_wf Σ.1 hw.1 hp) as hshape.
+  revert hr hw hshape.
   destruct Σ as [[univs decls retro] φ]; cbn.
   intros hretro [[[hu] hdecls] _] hshape hax.
   refine (env_model_wf_semantic GS univs retro decls
@@ -38,13 +94,13 @@ Proof.
     (fun _ => constructor_fields_of_supported _ hshape)).
 Qed.
 
-(** A supported environment has a model in which typing and conversion are sound. *)
+(** A plain environment has a model in which typing and conversion are sound. *)
 Theorem soundness_of_semantic_instance {cf : checker_flags} {pc : PositivityCriterion}
     {gc : GuardChecker} (inst : ModelInstance cf pc gc)
     (Σ : global_env_ext) :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   wf_ext Σ ->
-  only_supported Σ.1 ->
+  only_plain Σ.1 ->
   all_axioms_semantically_valid Σ.1 ->
   let g := genv_of Σ.1.(declarations) in
   (env_model Σ.1 ×
@@ -59,18 +115,26 @@ Proof.
     Σ _ φ Σ (env_gm _ hm) hwf eq_refl hwf hsp).
 Qed.
 
-(** Every supported environment with valid axioms checked with this pair has a model. *)
+(** Every plain environment with valid axioms checked with this pair has a model. *)
 Theorem model_of_semantic_instance {cf : checker_flags} {pc : PositivityCriterion}
     {gc : GuardChecker} (inst : ModelInstance cf pc gc)
     (Σ : global_env_ext) :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   wf_ext Σ ->
-  only_supported Σ.1 ->
+  only_plain Σ.1 ->
   all_axioms_semantically_valid Σ.1 ->
   env_model Σ.1.
 Proof.
   intros hr hw hs ha. exact (fst (soundness_of_semantic_instance inst Σ hr hw hs ha)).
 Qed.
+
+Definition typing_model_of_semantic_instance {cf : checker_flags} {pc : PositivityCriterion}
+    {gc : GuardChecker} (inst : ModelInstance cf pc gc) (Σ : global_env_ext)
+    (hr : Σ.1.(retroknowledge) = Retroknowledge.empty)
+    (hw : wf_ext Σ) (hp : only_plain Σ.1) (ha : all_axioms_semantically_valid Σ.1) :
+    TypingModel Σ :=
+  let '(hm, (snd, _)) := soundness_of_semantic_instance inst Σ hr hw hp ha in
+  {| interpretation := hm; typing_sound := snd |}.
 
 (** A closed proof of every proposition would inhabit the empty set. *)
 Theorem consistency_of_semantic_instance {cf : checker_flags} {pc : PositivityCriterion}
@@ -78,23 +142,15 @@ Theorem consistency_of_semantic_instance {cf : checker_flags} {pc : PositivityCr
     (Σ : global_env_ext) na s t :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   wf_ext Σ ->
-  only_supported Σ.1 ->
+  only_plain Σ.1 ->
   all_axioms_semantically_valid Σ.1 ->
   Sort.is_propositional s = true ->
   Σ ⨾ [] ⊢ t : tProd na (Sort.super s) s (tSort s) (tRel 0) ->
   False.
 Proof.
-  intros hretro hwfe hshape hax hs ht.
-  destruct (soundness_of_semantic_instance inst Σ hretro hwfe hshape hax) as [hm [snd _]].
-  destruct Σ as [Σ φ]. destruct hwfe as [_ hud]. cbn in *.
-  destruct (snd [] _ _ ht) as [_ [hsem]].
-  destruct hud as [[_ [_ [v hv]]]].
-  pose proof (hsem v (fun _ => ∅) hv ttS) as h.
-  cbn in h. rewrite hs in h.
-  assert (hempty : ∅ ∈ interp_sort v s).
-  { rewrite (interp_sort_prop v s hs). apply empty_in_power. }
-  pose proof (propPi_app _ _ _ ∅ h hempty) as hcontra.
-  cbn in hcontra. destruct (ZFinempty _ hcontra).
+  intros hr hw hp ha.
+  exact (consistency_of_typing_model Σ hw
+    (typing_model_of_semantic_instance inst Σ hr hw hp ha) na s t).
 Qed.
 
 (** The same interface establishes that constructor-free types are empty. *)
@@ -103,21 +159,16 @@ Theorem empty_inductive_of_semantic_instance {cf : checker_flags} {pc : Positivi
     (Σ : global_env_ext) ind u args t mdecl idecl :
   Σ.1.(retroknowledge) = Retroknowledge.empty ->
   wf_ext Σ ->
-  only_supported Σ.1 ->
+  only_plain Σ.1 ->
   all_axioms_semantically_valid Σ.1 ->
   declared_inductive Σ.1 ind mdecl idecl ->
   idecl.(ind_ctors) = [] ->
   Σ ⨾ [] ⊢ t : tInd ind u args ->
   False.
 Proof.
-  intros hretro hwfe hshape hax hd hc ht.
-  destruct (soundness_of_semantic_instance inst Σ hretro hwfe hshape hax) as [hm [snd _]].
-  destruct Σ as [Σ φ]. destruct hwfe as [_ hud]. cbn in *.
-  destruct (snd [] _ _ ht) as [_ [hsem]].
-  destruct hud as [[_ [_ [v hv]]]].
-  pose proof (hsem v (fun _ => ∅) hv ttS) as h. cbn in h.
-  destruct (em_noctors _ hm ind mdecl idecl u v _ _ hd hc h) as [hfalse].
-  destruct hfalse.
+  intros hr hw hp ha.
+  exact (empty_inductive_of_typing_model Σ hw
+    (typing_model_of_semantic_instance inst Σ hr hw hp ha) ind u args t mdecl idecl).
 Qed.
 
 (** Any subset of the recognized axioms is allowed. Only the last two
