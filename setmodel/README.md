@@ -460,9 +460,23 @@ recursive call under a callback. They also cover nested binder changes,
 callback relevance, fresh signature lifts and rejection of free universe
 variables.
 
-This separate PCUIC policy leaves the production Lean guard unchanged.
-It supplies no general annotation reconstruction certificate for the
-Template checker.
+### Structural and closed replay
+
+`Instances.fallback` combines the two PCUIC guards with production
+positivity. `fallback_accepts` proves that either decision suffices.
+Structural success takes priority and keeps the original obligations,
+including for open blocks. Otherwise the checker uses closed replay and
+its obligations. Both policies reject cofixpoints.
+
+`fallback_correct` proves all guard and obligation laws. A successful
+replay fixes the major inductive lookup, so an unrelated extension cannot
+turn structural rejection into acceptance. `canonical_skeleton` shows
+that the structural check reads the same skeleton after normalization.
+Universe substitution therefore preserves the selected obligations even
+when signature raising introduces a fresh universe. `fallback_body_stable`
+covers sealing constant bodies. `fallback_semantic_sound` obtains the
+solution from the selected route using the actual typing premises.
+The production Lean checker is unchanged.
 
 ### Replay in the direct model
 
@@ -506,7 +520,7 @@ branch bodies and result type again in the new context. This also handles
 a change of binder depth when the branch gains an induction hypothesis.
 
 For the replay guard, `lean_guard_spec_iff` characterizes the checker's
-`direct_recursive_guard_spec` by `stage_requirements`. Given the matching
+`direct_recursive_guard_strong` by `stage_requirements`. Given the matching
 stage, each accepted block with typed definitions requires annotated
 alignment, PCUIC fixpoint shape and typing of only the entries returned
 by `ReplayCases.remaining`. The lemma `ReplayCases.complete` reconstructs
@@ -517,7 +531,7 @@ this result for the constant example and a recursive call beneath the
 inner match. Each has one pending entry after the first pass and none
 after the second.
 
-**The universal guard specification is false.** The
+**The strong specification fails for hidden annotations.** The
 [annotation counterexample](tests/Inductive/LeanGuardBoundary.v)
 uses a well-formed environment with one two-constructor type `U`. The
 erased function matches its input and returns a constant. In one PCUIC
@@ -537,17 +551,11 @@ also applies to the ordinary PCUIC structural guard.
 this specification must reject even the constant implementation.
 
 The example uses only `Type`. Theorems `Structural.structural_certificate_false`
-and `Replay.replay_certificate_false` refute the entire
-`direct_kernel_environment_certificate` for both Prop and SProp, with
-the Lean Template guard and either the structural PCUIC guard or bounded
-completed-stage replay.
-
-`ReplayWitness.direct_recursive_correct_at` requires a typed representative
-only for the erased block at the current call. `Structural.structural_at_input`
-and `Replay.replay_at_input` establish that premise for the constant function.
-The proof of recursive inference still requires the subterm contracts.
-Extending this argument to all inputs accepted by the executable checker
-remains open.
+and `Replay.replay_certificate_false` refute the former
+`exact_annotation_certificate` for both Prop and SProp. The current
+`direct_kernel_environment_certificate` requires one typed representative
+per accepted erased block. `Structural.structural_at_input` and
+`Replay.replay_at_input` establish that premise for the constant function.
 
 [TemplateDirectReconstruction](../safechecker/theories/template-typechecker/TemplateDirectReconstruction.v)
 gives a proof-only refinement of the structural direct checker.
@@ -607,19 +615,32 @@ provides the model solutions for this guard in `selected_at`. Whether
 every cast-free reconstructed block accepted by the Lean guard can
 be covered remains open. The executable checker is unchanged.
 
-[ReplayWitness](theories/Guard/ReplayWitness.v) proves a different
-sufficient condition for the recursive inference step. `witness_spec`
-requires one fully typed representative for the whole block with exactly
-the same erased definitions. `direct_recursive_correct_witness` uses that
-representative to establish the checker's original inference result,
-including the selected member's erased type. `Replay.repaired` supplies
-the representative for the counterexample. Thus the counterexample
-refutes the old proof obligation without refuting the inference result.
+### Coverage of the Lean guard
 
-General production soundness remains open. The new proof does not establish
-`witness_spec` for all Lean inputs or replace the production kernel
-certificate. Remaining cases include helper fixpoints, functional and
-container paths, and folds with typed steps. The public consistency
+[ReplayWitness](theories/Guard/ReplayWitness.v) shares its definitions
+with the kernel. A witness supplies a single block with the same erasure
+and a typing judgment for every member. Both direct and locally nameless
+inference select the requested member of that block. The erasure equality
+also preserves its inferred Template type.
+
+[GuardNonrecursiveBranches](tests/Inductive/GuardNonrecursiveBranches.v)
+proves that the Lean guard has no such certificate under three PCUIC
+policies, for either Prop or SProp.
+
+* The structural guard requires matching fixed parameters. Inverting the
+  typing of member zero forces the structural check on the original
+  erasure. It fails on the pair above, ruling out every reannotation.
+* The combined guard types both members via closed replay.
+  `Replay.fallback_at_input` uses that pair for every reconstruction.
+* Replacing the inner match by a call to an ambient method preserves Lean
+  acceptance and ordinary signature and body typing. Every typed
+  representative retains the same structural skeleton and its free
+  variable. The structural test still fails, and closed replay requires
+  a closed skeleton. `Replay.no_open_witness` rules out both closed
+  replay alone and the combined guard.
+
+These results limit the PCUIC guards that can justify the executable
+checker. General production soundness remains open. The public consistency
 theorems still use the structural guard.
 
 The [regressions](tests/Inductive/ModelNestedGuardTests.v) cover nested lists,
