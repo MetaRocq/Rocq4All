@@ -5,7 +5,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
 From MetaRocq.PCUIC Require Import PCUICAlwaysRejectGuard.
 From MetaRocq.PCUIC.ElimGuard Require Import PCUICFixElimGuard PCUICFixElimGuardCorrect.
 From MetaRocq.PCUIC.SyntacticPositivity Require Import PCUICSyntacticPositivityCorrect.
-From MetaRocq.SetModel Require Import SetTheory SetModelInstanceSpecification.
+From MetaRocq.SetModel Require Import SetTheory SetModelInstanceSpecification ModelLeanGuard.
 From MetaRocq.SetModel Require Import ModelNoInductives SyntacticPositivityInst.
 From MetaRocq.SetModel.Inductive.Instance Require Import PCUICFixElimGuardSemanticsCorrect.
 
@@ -17,8 +17,7 @@ From MetaRocq.SetModel Require GuardInst PositivityInst.
 
     Apply [soundness_of_semantic_instance], [model_of_semantic_instance],
     [consistency_of_semantic_instance], or [empty_inductive_of_semantic_instance]
-    to any of the four declarations
-    below. For example, [consistency_of_semantic_instance syntactic_elim]
+    to any instance below. For example, [consistency_of_semantic_instance syntactic_elim]
     gives consistency for syntactic positivity and ElimGuard. *)
 
 Module Instances (Z : IZFU) (C : ChoiceOp Z).
@@ -42,6 +41,20 @@ Definition production {cf : checker_flags} :
       @shape_semantic_guard_sound cf structural_guard_checker _
         GuardInst.structural_guard_shape true
   |}.
+
+Module Replay := ModelLeanGuardF Z C Core.
+
+(** The semantic proof is uniform in the hints. Packaging a particular
+    selection policy also requires its syntactic preservation laws. *)
+Definition replay {cf : checker_flags} {pc : PositivityCriterion}
+    (find : Replay.hints) (correct : @GuardCheckerCorrect cf (Replay.replay_guard find))
+    (stable : @PositivityStable pc)
+    (shape : @ModelPositivityShape cf (Replay.replay_guard find) pc) :
+    ModelInstance cf pc (Replay.replay_guard find) :=
+  {| positivity_stable := stable;
+     guard_correct := correct;
+     positivity_shape := shape;
+     instance_guard_sound := Replay.replay_semantic_guard_sound find |}.
 
 (** Arity-only declarations have no constructor telescope to certify. *)
 Local Lemma no_positivity_shape {cf : checker_flags} {gc : GuardChecker} :
