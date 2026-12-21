@@ -301,7 +301,7 @@ let () =
 
 (* Exercise reuse at unequal budgets, including a failed child whose
    result is discarded, and the depth contributed by a nested hit. *)
-let check_guarded_depth verify =
+let check_guarded_depth initial verify =
   Whnf_memo.check := verify;
   let open Datatypes in
   let rec nat n = if n = 0 then O else S (nat (n - 1)) in
@@ -315,7 +315,7 @@ let check_guarded_depth verify =
         | O -> None
         | S n -> if term == one then visit n zero else Some zero)
     in
-    check (visit (nat 4096) zero = Some zero);
+    check (visit (nat initial) zero = Some zero);
     check (visit (nat 10) one = Some zero);
     check (visit (nat 2) one = Some zero);
     check (!calls = if !Whnf_memo.check then 5 else 2);
@@ -337,8 +337,9 @@ let check_guarded_depth verify =
     check (visit (nat 3) one = Some zero))
 
 let () =
-  check_guarded_depth false;
-  check_guarded_depth true;
+  Stdlib.List.iter (fun initial ->
+    check_guarded_depth initial false;
+    check_guarded_depth initial true) [1024; 4096; 16384];
   Whnf_memo.check := false;
   print_endline "guarded depth tests: ok"
 
@@ -372,7 +373,7 @@ let check_exact_hash verify =
       check (visit i = (if i = 0 then None else if i mod 2 = 0 then Some zero else Some one))
     done;
     check (!calls = if verify then 8 + 16 + 136 else 1024);
-    match !cache with
+    match cache.Ln_argument_memo.selected with
     | Some (Ln_argument_memo.Exact c) ->
         check (c.parent = None);
         let stats = Ln_argument_memo.Evaluations.stats c.exact in
@@ -384,3 +385,127 @@ let () =
   check_exact_hash true;
   Whnf_memo.check := false;
   print_endline "guarded exact budget tests: ok"
+
+(* Separate closures for one reduction policy may share completed roots,
+   including a decline. A recursive traversal must account for its own
+   depth even when that child was previously evaluated at the top level. *)
+let () =
+  let module M = Ln_argument_memo in
+  let open Datatypes in
+  let rec fuel n = if n = 0 then O else S (fuel (n-1)) in
+  let budget = fuel 8 and tally = ref 0 in
+  let keep = ref 0 and rule = ref 0 in
+  let evaluate ?(ds=environment) ?(us=universes) ?(k=keep) ?(r=rule)
+      ?(depth=budget) ?(ctx=[]) ?(t=zero) run =
+    M.with_guarded_evaluations ds us k r (fun cache ->
+      M.share_evaluation cache depth ctx t run)
+  in
+  let count () = incr tally; Some one in
+  let miss () = check false; None in
+  Whnf_memo.check := false;
+  check (evaluate count = Some one && evaluate count = Some one && !tally = 2);
+  Whnf_memo.with_scope (fun () ->
+    check (evaluate count = Some one);
+    check (evaluate ~depth:(fuel 8) miss = Some one);
+    check (Whnf_memo.with_scope (fun () -> evaluate miss) = Some one);
+    check (evaluate ~ds:(ref 0) count = Some one);
+    check (evaluate ~us:(ref 0) count = Some one);
+    check (evaluate ~k:(ref 0) count = Some one);
+    check (evaluate ~r:(ref 0) count = Some one);
+    check (evaluate ~depth:(fuel 7) count = Some one);
+    check (evaluate ~ctx:[declaration] count = Some one);
+    check (evaluate ~t:one count = Some one);
+    check (!tally = 10);
+    let g = ref 0 in
+    Whnf_memo.with_graph g (fun () -> check (evaluate (fun () -> None) = None));
+    Whnf_memo.with_graph g (fun () -> check (evaluate miss = None));
+    Whnf_memo.with_graph (ref 0) (fun () -> check (evaluate count = Some one));
+    check (evaluate count = Some one);
+    check (!tally = 12);
+    Whnf_memo.check := true;
+    check (evaluate count = Some one && !tally = 13);
+    Whnf_memo.check := false;
+    M.with_guarded_evaluations environment universes keep rule (fun cache ->
+      check (M.share_evaluation cache (S budget) [] one
+        (fun () -> M.share_evaluation cache budget [] zero count) = Some one));
+    check (!tally = 14));
+  (try Whnf_memo.with_scope (fun () ->
+       ignore (evaluate (fun () -> raise Exit))); check false with Exit -> ());
+  check (Array.length !M.roots = 0);
+  Whnf_memo.with_scope (fun () ->
+    (try ignore (evaluate (fun () -> raise Exit)); check false with Exit -> ());
+    check (evaluate count = Some one && !tally = 15));
+  check (Array.length !M.roots = 0);
+  print_endline "guarded declaration replay: ok"
+
+let () =
+  let module M = Ln_argument_memo in
+  let open Datatypes in
+  let rec fuel n = if n = 0 then O else S (fuel (n-1)) in
+  let child = fuel 1024 in
+  let policy run = M.with_guarded_evaluations environment universes backend backend run in
+  let leaf t answer = policy (fun cache -> M.share_evaluation cache child [] t answer) in
+  let unexpected () = failwith "unexpected guarded reduction" in
+  Whnf_memo.with_scope (fun () ->
+    check (leaf zero (fun () -> Some one) = Some one);
+    policy (fun cache ->
+      let visited = ref false in
+      let root () = M.share_evaluation cache child [] zero
+          (fun () -> visited := true; Some one) in
+      check (M.share_evaluation cache (S child) [] one root = Some one);
+      check !visited);
+    (* A mismatch in recomputation mode must be visible. *)
+    check (leaf zero (fun () -> Some one) = Some one);
+    Whnf_memo.check := true;
+    (match leaf zero (fun () -> None) with
+    | exception Failure message -> check (message = "LN guarded root replay mismatch")
+    | _ -> check false);
+    Whnf_memo.check := false;
+    (* Force a hash collision and check both replacement and eviction. *)
+    let slot t = Syntax_sharing.hash t land (Array.length !M.roots - 1) in
+    let seen = Array.make (Array.length !M.roots) None in
+    let rec collision n =
+      let t = raw n in
+      let i = slot t in
+      match seen.(i) with
+      | Some first -> first, t
+      | None -> seen.(i) <- Some t; collision (S n)
+    in
+    let first, other = collision (S O) in
+    check (leaf first (fun () -> Some one) = Some one);
+    check (leaf other (fun () -> None) = None);
+    check (leaf other unexpected = None);
+    check (leaf first (fun () -> Some one) = Some one);
+    check (leaf first unexpected = Some one));
+  print_endline "guarded root accounting and eviction: ok"
+
+(* A term at a fixed depth may occur in many local contexts.
+   An equivalent rebuilt context can reuse the result. A different
+   local definition must never be treated as the same input. *)
+let () =
+  let module M = Ln_argument_memo in
+  let open Ast in
+  let open TemplateBasicAst in
+  let term = raw Datatypes.O in
+  let annotation = { BasicAst.binder_name = BasicAst.Rocq_nAnon;
+                     binder_relevance = BasicAst.Relevant } in
+  let context x = [{ decl_name = annotation; decl_body = Some x; decl_type = term }] in
+  let calls = ref 0 in
+  let check_cache cache =
+    let request value =
+      let ctx = context value in
+      let answer = M.share_evaluation cache (Datatypes.S Datatypes.O) ctx term
+        (fun () -> incr calls; Some value) in
+      assert (answer = Some value)
+    in
+    let rec run i n =
+      if i < 512 then (
+        request (raw n);
+        run (i+1) (Datatypes.S n))
+    in
+    run 0 Datatypes.O;
+    run 0 Datatypes.O;
+    assert (!calls = 512)
+  in
+  M.with_evaluations check_cache;
+  print_endline "guarded context reuse: ok"

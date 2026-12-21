@@ -71,6 +71,35 @@ let ()=
  check "canonical string is closed" (Ast.closedn Datatypes.O deferred);
  check "lifting preserves the deferred node" (Ast.lift (nat 1) Datatypes.O deferred == deferred);
  check "substitution preserves the deferred node" (Ast.subst [sort] Datatypes.O deferred == deferred);
+ check "unchanged universe instances preserve the deferred node"
+   (Ast.subst_instance_constr [] deferred == deferred);
+ let explicit = Ast.cached_Rocq_tStr names payload (rel 0) in
+ check "universe substitution does not discard an explicit expansion"
+   (eq (Ast.subst_instance_constr [] explicit) explicit);
+ let cast_free node =
+   Syntax_sharing.with_cast_nodes (fun nodes ->
+     Syntax_sharing.cast_node nodes node (fun () -> false)) in
+ check "canonical deferred strings need no cast traversal" (cast_free deferred);
+ check "explicit expansions still require cast traversal" (not (cast_free explicit));
+ let repeated = Stdlib.List.init 24 (fun i -> Z.of_int (65 + i mod 2)) in
+ let replay uniform bad =
+   let singles = ref 0 and full = ref 0 in
+   let run xs = Partial.p_ret (match xs with
+     | [] -> Some sort
+     | [c] -> incr singles; if Z.equal c (Z.of_int 66) then bad else Some sort
+     | _ -> incr full; None) in
+   let result = Template_first.execute
+     (Ln_declaration_memo.string_list repeated (fun () -> uniform) run) in
+   result, !singles, !full in
+ if Ln_declaration_memo.enabled then (
+   check "one singleton observation per distinct scalar"
+     (replay true (Some sort) = (Some sort, 2, 0));
+   check "rejected singleton defers to the supplied list"
+     (replay true None = (None, 2, 1));
+   check "different singleton type prevents replay"
+     (replay true (Some (rel 0)) = (None, 2, 1));
+   check "nonuniform constructor prevents replay"
+     (replay false (Some sort) = (None, 0, 1)));
  let expansion = Ast.cached_force_string_expansion names payload None in
  check "repeated expansion reuses the canonical node"
    (Ast.cached_force_string_expansion names payload None == expansion);

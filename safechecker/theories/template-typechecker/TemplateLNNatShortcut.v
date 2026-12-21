@@ -593,14 +593,74 @@ Definition lambda_parameters (multiple : bool) t :=
   | _ => false
   end.
 
-Definition defer_comparison declarations locals lhs rhs :=
-  negb (constructor_result lhs rhs) &&
+Definition local_function_pair := TemplateLNSameHeadShortcut.local_function_pair.
+
+(** A shared index in the context need not force unfolding of every
+    instance built on that index. Compare matching short applications
+    before expanding the carrier and its operations. *)
+Definition short_carrier_pair lhs rhs :=
+  match lhs, rhs with
+  | Ast.tApp (Ast.tConst k _) [Ast.tApp _ _; Ast.tApp _ _],
+    Ast.tApp (Ast.tConst l _) [_; _]
+  | Ast.tApp (Ast.tConst k _) [_; _; _],
+    Ast.tApp (Ast.tConst l _) [_; _; _] => eqb k l
+  | _, _ => false
+  end.
+
+(** If the same carrier family occurs at two indices, one with an
+    instance computed on a local carrier, comparing short calls can
+    expand both instance derivations. Leave these comparisons to LN.
+    Only the family heads need to match for this scheduling decision. *)
+Definition related_carriers locals :=
+  has_local_type (fun t =>
+    match t with
+    | Ast.tApp (Ast.tInd _ _) [Ast.tApp (Ast.tConst k _) _; Ast.tApp _ _;
+        Ast.tRel x; Ast.tApp _ (Ast.tRel y :: _)] =>
+        Nat.eqb x y && has_local_type (fun u =>
+          match u with
+          | Ast.tApp _ (Ast.tApp (Ast.tConst l _) _ :: _) =>
+              eqb k l && shared_index_application u
+          | _ => false
+          end) locals
+    | _ => false
+    end) locals.
+
+(** A long instance spine can expand several layers of the same
+    carrier before ordinary head reduction reaches the differing argument.
+    Try argument comparison first on matching heads, including shorter
+    spines whose parameters are themselves matching calls. This only
+    schedules the existing checked comparison. *)
+Definition folded_carrier_calls lhs rhs :=
+  match lhs, rhs with
+  | Ast.tApp (Ast.tConst k _) xs, Ast.tApp (Ast.tConst l _) ys =>
+    match xs with
+    | _ :: _ :: _ :: _ :: _ :: rest =>
+        eqb k l && Nat.eqb (length xs) (length ys) &&
+        match rest with
+        | _ :: _ :: _ => true
+        | _ => forallb (fun pair =>
+            match fst pair, snd pair with
+            | Ast.tApp (Ast.tConst a _) _, Ast.tApp (Ast.tConst b _) _ => eqb a b
+            | _, _ => false
+            end) (combine xs ys)
+        end
+    | _ => false
+    end
+  | _, _ => false
+  end.
+
+Definition defer_in_context declarations locals lhs rhs :=
+  let local_pair := local_function_pair lhs rhs in
+  let short_pair := short_carrier_pair lhs rhs in
+  ((short_pair || local_pair) && related_carriers locals) ||
+  negb (constructor_result lhs rhs || local_pair) &&
   (let indexed := has_local_type indexed_application locals in
    let fixed := has_local_type fixed_carrier_application locals in
    (indexed && has_local_type
       (fun t => object_over_carrier locals t || lambda_parameters true t) locals) ||
    (negb (negb indexed && fixed && has_local_type (lambda_parameters false) locals) &&
-   (has_local_type (fun t => shared_index_application t || indexed_relation t) locals ||
+   (has_local_type (fun t => indexed_relation t ||
+      (shared_index_application t && negb short_pair)) locals ||
   (if fixed then
      negb indexed && defer_fixed_carrier lhs rhs
    else
@@ -612,6 +672,47 @@ Definition defer_comparison declarations locals lhs rhs :=
     end)) &&
   negb (TemplateLNSameHeadShortcut.higher_order_pair declarations lhs rhs ||
         TemplateLNSameHeadShortcut.function_carrier_pair lhs rhs)))).
+
+(** When the result carrier itself is a local, inferring the entire
+    mapping operation can recheck unrelated hypotheses. Let the kernel
+    expose the result instead. For applications of explicit lambdas
+    keep the existing large-beta exclusion in [shortcut_plan]. *)
+Definition local_result_call lhs rhs :=
+  match lhs with
+  | Ast.tApp _ [_; Ast.tRel _; Ast.tLambda _ _ _; Ast.tRel _] =>
+      local_function_pair lhs rhs
+  | _ => false
+  end.
+
+(** A higher-order beta comparison can duplicate every supplied
+    function. Only change the schedule for matching binder spines. *)
+Definition applied_binders lhs rhs :=
+  match lhs, rhs with
+  | Ast.tApp (Ast.tLambda _ _ _) [Ast.tLambda _ _ _; Ast.tLambda _ _ _; Ast.tLambda _ _ _],
+    Ast.tApp (Ast.tLambda _ _ _) [Ast.tLambda _ _ _; Ast.tLambda _ _ _; Ast.tLambda _ _ _] => true
+  | _, _ => false
+  end.
+
+(** For pointwise operations on a function type, try comparing terms
+    before expanding their instance. Require equal parameters and a
+    shared head on at least one pair of operands. The other may use a different
+    coercion. The comparison still checks all arguments. *)
+Definition matching_function_calls lhs rhs :=
+  match lhs, rhs with
+  | Ast.tApp (Ast.tConst k _) [i; c; x; y], Ast.tApp (Ast.tConst l _) [j; d; a; b] =>
+      (match i, c with Ast.tProd _ _ _, Ast.tApp _ _ => true | _, _ => false end) &&
+      eqb k l && eqb_template_term i j && eqb_template_term c d &&
+      (TemplateLNSameHeadShortcut.same_spine_head x a ||
+       TemplateLNSameHeadShortcut.same_spine_head y b)
+  | _, _ => false
+  end.
+
+Definition defer_comparison declarations locals lhs rhs :=
+  negb (matching_function_calls lhs rhs) &&
+  (local_result_call lhs rhs ||
+  (defer_in_context declarations locals lhs rhs &&
+   negb ((applied_binders lhs rhs && has_local_type fixed_carrier_application locals) ||
+         (folded_carrier_calls lhs rhs && negb (related_carriers locals))))).
 
 Definition shortcut_plan declarations (locals : K.context) (lhs rhs : K.term) : option (bool * inductive) :=
   if eqb_template_term (K.syntax lhs) (K.syntax rhs) then None else
@@ -732,19 +833,14 @@ Definition guarded_arithmetic lhs rhs :=
    | Some _ => true | None => false
    end).
 
-(** Nested bounded decisions can cross several recursive spines before
-    reaching a registered operation. Keep the larger allowance local to
-    this form of decision. Exhaustion still declines the shortcut. *)
-Definition bounded_decision t :=
-  match t with
-  | Ast.tApp (Ast.tConst k _) [_; Ast.tApp (Ast.tConst d _) _] =>
-      String.eqb k.2 "[""Decidable"",""decide""]@0"%bs &&
-      String.eqb d.2 "[""Nat"",""decidableBallLT""]@0"%bs
-  | _ => false
-  end.
+(** A decision may compute its operands through several recursive
+    functions before reaching a literal. Keep enough depth for those
+    paths to complete, so that another operand can reuse their
+    reductions. Exhaustion still declines the shortcut. *)
+Definition decision_depth : nat := Nat.mul 4 4096.
 
 Definition guarded_depth lhs rhs : nat :=
-  if bounded_decision lhs || bounded_decision rhs then 4096 else 1024.
+  if decidable_call lhs || decidable_call rhs then decision_depth else 1024.
 
 Definition shortcut_evaluator declarations universes ind flags fuel lhs rhs :=
   if guarded_arithmetic lhs rhs then
@@ -780,6 +876,136 @@ Definition shortcut_register declarations universes valid_sort valid_instance in
      | Some _ => oracle_registration declarations universes valid_sort valid_instance ind bool_ind
      | None => oracle_nat_registration declarations universes valid_sort valid_instance ind
      end).
+
+(** At the typing boundary the inferred and expected types already
+    have sorting derivations. Use them to justify a comparison directly.
+    Try congruence before reduction, keeping constants folded on the
+    first evaluation. Registered operations are available on the second. *)
+
+Fixpoint arithmetic_arguments declarations universes ind flags fuel (depth : nat)
+    (Γ : Ast.Env.context) (t u : Ast.term) :=
+  TemplateConversionPartial.template_partial_shortcut t u ||
+  TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.proof_argument declarations Γ t ||
+  match depth with
+  | 0 => false
+  | S k =>
+      let child := arithmetic_arguments declarations universes ind flags fuel k in
+      (* A single delta step may expose the matching application. Try it
+         before evaluating projections and arithmetic in both operands. *)
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.delta_compare declarations universes child Γ t u ||
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.lambda_with declarations universes child Γ t u ||
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.product_with declarations universes child Γ t u ||
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.neutral_with declarations universes child Γ t u ||
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare declarations universes
+        (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval declarations universes (fun _ => true) 192) child Γ t u ||
+      TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare declarations universes
+        (shortcut_evaluator declarations universes ind flags fuel t u) child Γ t u
+  end.
+
+(** A function can compute a constructor whose fields contain further
+    computations. With a shared relation, carrier and first operand,
+    descend far enough to compare the fields of the result. The shape
+    only selects a depth. Every argument is compared as before. *)
+Definition registered_depth t u :=
+  match t, u with
+  (* Descend through the wrapper when the binary relation already
+     agrees on its carrier and instance. Deeper evaluation of the
+     parameters themselves can duplicate work on large structures. *)
+  | Ast.tApp (Ast.tConst _ _ as f) [Ast.tApp (Ast.tConst _ _ as h) [a; i; _; _]],
+    Ast.tApp g [Ast.tApp k [b; j; _; _]] =>
+      if eqb_template_term f g && eqb_template_term h k &&
+         eqb_template_term a b && eqb_template_term i j then 16 else 6
+  | Ast.tApp f [a; x; y], Ast.tApp g [b; z; w] =>
+      if match y, w with
+         | Ast.tApp (Ast.tConst _ _) _, Ast.tApp (Ast.tConstruct _ _ _) _
+         | Ast.tApp (Ast.tConstruct _ _ _) _, Ast.tApp (Ast.tConst _ _) _ => true
+         | _, _ => false
+         end && eqb_template_term f g && eqb_template_term a b && eqb_template_term x z
+      then 16 else 6
+  | _, _ => 6
+  end.
+
+(** A local definition can store the computed result of a reflected
+    expression. Compare its constructor fields using one shared evaluator,
+    so that recursive arithmetic is computed once across the fields.
+    The shape is only a scheduling hint. The whole application, including
+    the carrier and the first operand, must pass congruence. *)
+Definition reflected_result t u :=
+  match t, u with
+  | Ast.tApp _ [_; _; Ast.tRel _], Ast.tApp _ [_; _; v] =>
+      TemplateLNSameHeadShortcut.grind_argument v
+  | _, _ => false
+  end.
+
+(** A linear denotation can be an operand of a relation or occur
+    under a unary wrapper. In the latter case the opposite type may
+    already be a product, so the wrapper must be allowed to reduce. *)
+Definition linear_argument t :=
+  match t with
+  | Ast.tApp _ xs => existsb TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.linear_call xs
+  | _ => false
+  end.
+
+Definition linear_relation t :=
+  linear_argument t ||
+  match t with
+  | Ast.tApp _ [x] => linear_argument x
+  | _ => false
+  end.
+
+(** A relation between two nullary constructors can be compared with
+    a computed test by evaluating the test once with registered arithmetic.
+    The matched endpoint only schedules the probe. The evaluator still
+    compares both applications, including the relation and its carrier. *)
+Definition computed_test t u :=
+  match t, u with
+  | Ast.tApp (Ast.tInd _ _ as f) [_; Ast.tConstruct _ _ _; (Ast.tConstruct _ _ _ as x)],
+    Ast.tApp g [_; Ast.tApp _ _; y] =>
+      TemplateSyntaxEquality.eqb_template_term f g &&
+      TemplateSyntaxEquality.eqb_template_term x y
+  | _, _ => false
+  end.
+
+Definition compare_linear_relation declarations universes ind flags fuel Γ t u :=
+  (computed_test t u || computed_test u t || linear_relation t || linear_relation u) &&
+  let ev := TemplateLNSameHeadShortcut.guarded_rule_eval declarations universes
+    (oracle_keep ind flags) (nat_rule (oracle_ops ind flags) ind (oracle_boolean ind) fuel) decision_depth in
+  TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guard_compare declarations universes ev 96 Γ t u.
+
+Definition compare_reflected_result declarations universes ind flags fuel Γ t u :=
+  (reflected_result t u || reflected_result u t) &&
+  let ev := TemplateLNSameHeadShortcut.guarded_rule_eval declarations universes
+    (oracle_keep ind flags) (nat_rule (oracle_ops ind flags) ind (oracle_boolean ind) fuel) decision_depth in
+  TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.neutral_with declarations universes
+    (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guard_compare declarations universes ev 256) Γ t u.
+
+(** The two reflected expressions may use different representations
+    of the same polynomial. Compare their denotations with algebraic
+    operations folded before normalizing the rational fields. *)
+Definition registered_arguments declarations universes ind flags fuel Γ t u :=
+  compare_linear_relation declarations universes ind flags fuel Γ t u ||
+  compare_reflected_result declarations universes ind flags fuel Γ t u ||
+  TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.grind_compare declarations universes
+    (shortcut_evaluator declarations universes ind flags fuel t u)
+    (comparison_depth t u) Γ t u ||
+  arithmetic_arguments declarations universes ind flags fuel (registered_depth t u) Γ t u.
+
+Definition compare_registered declarations universes valid_sort valid_instance fuel
+    (context : unit -> Ast.Env.context) (locals : K.context) (lhs rhs : K.term) : partial bool :=
+  if eqb_template_term (K.syntax lhs) (K.syntax rhs) then p_ret false else
+  match List.hd_error declarations with
+  | None => p_ret false
+  | Some (key, _) =>
+      let ind := oracle_natural (mkInd key 0) in
+      match template_nat_literal_type declarations ind with
+      | None => p_ret false
+      | Some _ =>
+          p_bind (shortcut_register declarations universes valid_sort valid_instance ind)
+            (fun flags => p_ret (oracle_rule_scope ind flags (fun _ =>
+              registered_arguments declarations universes ind flags fuel (context tt)
+                (K.close (length locals) lhs) (K.close (length locals) rhs))))
+      end
+  end.
 
 Section OperandValidation.
 (** The operand validator can encounter a fixpoint exposed by LN reduction.
@@ -1676,6 +1902,70 @@ Proof.
   - exact (evaluator_sound wfΣ hInj hHeads hNorm translated _ _ rules _).
 Qed.
 
+Lemma arithmetic_arguments_sound ind nat_type flags depth
+    (checked : template_nat_literal_type declarations ind = Some nat_type)
+    (registered : shortcut_register declarations universes valid_sort valid_instance ind ↦ flags)
+    Γ t u :
+  arithmetic_arguments declarations universes ind flags fuel depth Γ t u = true ->
+  comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  induction depth as [|depth IH] in Γ, t, u |- *;
+    cbn [arithmetic_arguments]; rewrite !orb_true_iff; intros [[short|proof]|rest].
+  all: try exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ short).
+  all: try exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.proof_argument_sound wfΣ hInj hNorm hComparison translated _ _ _ proof).
+  - discriminate rest.
+  - destruct rest as [[[[[delta|lam]|prod]|neutral]|beta]|reduced].
+    + eapply TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.delta_compare_sound; eassumption.
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.lambda_with_sound wfΣ hInj hHeads hNorm hComparison _ IH Γ t u lam).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.product_with_sound wfΣ hInj hNorm hComparison _ IH Γ t u prod).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.neutral_with_sound wfΣ hInj hHeads hNorm hComparison translated _ IH Γ t u neutral).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare_sound wfΣ hInj hHeads hNorm hComparison translated _
+        (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guarded_eval_sound wfΣ hInj hHeads hNorm hComparison translated _ _) _ IH Γ t u beta).
+    + exact (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.evaluated_compare_sound wfΣ hInj hHeads hNorm hComparison translated _
+        (shortcut_oracle_eval_sound ind _ flags fuel t u checked registered) _ IH Γ t u reduced).
+Qed.
+
+Lemma registered_arguments_sound ind nat_type flags
+    (checked : template_nat_literal_type declarations ind = Some nat_type)
+    (registered : shortcut_register declarations universes valid_sort valid_instance ind ↦ flags)
+    Γ t u :
+  registered_arguments declarations universes ind flags fuel Γ t u = true ->
+  comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof.
+  unfold registered_arguments. rewrite !orb_true_iff. intros [[[linear|computed]|grind]|other].
+  - unfold compare_linear_relation in linear. apply andb_true_iff in linear as [_ compared].
+    eapply TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guard_compare_sound; try eassumption.
+    exact (TemplateLNSameHeadShortcut.guarded_rule_eval_sound wfΣ hInj hHeads hNorm hComparison
+      translated _ _ (shortcut_oracle_rule_sound ind _ flags fuel checked registered) _).
+  - unfold compare_reflected_result in computed. apply andb_true_iff in computed as [_ compared].
+    eapply (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.neutral_with_sound wfΣ hInj hHeads hNorm hComparison translated); [|exact compared].
+    intros Δ x y. eapply TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.guard_compare_sound; try eassumption.
+    exact (TemplateLNSameHeadShortcut.guarded_rule_eval_sound wfΣ hInj hHeads hNorm hComparison
+      translated _ _ (shortcut_oracle_rule_sound ind _ flags fuel checked registered) _).
+  - unfold TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.grind_compare in grind. apply andb_true_iff in grind as [_ compared].
+    eapply (TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.neutral_with_sound wfΣ hInj hHeads hNorm hComparison translated); [|exact compared].
+    intros Δ x y. eapply TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.argument_compare_with_sound; try eassumption.
+    + exact (shortcut_oracle_eval_sound ind _ flags fuel t u checked registered).
+    + eapply TemplateLNSameHeadShortcut.TemplateLNSameHeadShortcut.quiet_evaluator_sound; eassumption.
+  - exact (arithmetic_arguments_sound _ _ _ _ checked registered _ _ _ other).
+Qed.
+
+Lemma compare_registered_sound context locals lhs rhs :
+  compare_registered declarations universes valid_sort valid_instance fuel context locals lhs rhs ↦ true ->
+  comparison_sound (Σ := Σ) (context tt) (K.close (length locals) lhs)
+    (K.close (length locals) rhs) (Some true).
+Proof.
+  unfold compare_registered. intro run.
+  destruct (eqb_template_term _ _); [apply arithmetic_validation_return_inv in run; discriminate|].
+  destruct (List.hd_error declarations) as [[key body]|]; [|apply arithmetic_validation_return_inv in run; discriminate].
+  destruct (template_nat_literal_type _ _) as [nat_type|] eqn:checked;
+    [|apply arithmetic_validation_return_inv in run; discriminate].
+  apply arithmetic_validation_bind_inv in run as [flags [registered run]].
+  apply arithmetic_validation_return_inv in run.
+  eapply registered_arguments_sound; [exact checked|exact registered|exact run].
+Qed.
+
+
 (** The inversion of a fired check, for any answer. *)
 Lemma shortcut_check_over_fires validate answer boolean ind locals lhs rhs :
   shortcut_check_over validate answer declarations universes valid_sort valid_instance boolean ind locals lhs rhs ↦ Some true ->
@@ -2095,6 +2385,36 @@ Proof.
 Qed.
 
 (** The check is total over any total and sound validation of contexts. *)
+Lemma shortcut_register_total ind nat_type
+    (nat_checked : template_nat_literal_type declarations ind = Some nat_type) :
+  exists flags, shortcut_register declarations universes valid_sort valid_instance ind ↦ flags.
+Proof.
+  destruct (template_nat_literal_type_sound Σ wfΣ hNorm hInj declarations [] ind (NatLit.of_N 0) nat_type
+    translated (ltac:(constructor)) nat_checked) as [[typed_native _]].
+  destruct (literal_typed_metadata Σ [] (tNat ind (NatLit.of_N 0)) (tInd ind [] []) typed_native)
+    as [md [[view found] member]].
+  destruct ind as [key index]; cbn in member; subst index.
+  unfold shortcut_register, shortcut_registration_share, oracle_registration_share.
+    destruct (template_boolean_literal_type declarations (oracle_boolean (mkInd key 0))) as [bool_type|] eqn:bool_checked.
+    - destruct (template_boolean_literal_type_metadata _ _ _ translated bool_checked) as [[bmd [bfound bview]]].
+      eapply (oracle_registration_total wfΣ (retro := retro) hInj hHeads hNorm hComparison
+        translated view found bview bfound valid_sort valid_instance sorts instances).
+    - eapply (oracle_nat_registration_total wfΣ (retro := retro) hInj hHeads hNorm hComparison
+        translated view found valid_sort valid_instance sorts instances).
+Qed.
+
+Lemma compare_registered_total context locals lhs rhs :
+  exists result, compare_registered declarations universes valid_sort valid_instance fuel
+    context locals lhs rhs ↦ result.
+Proof.
+  unfold compare_registered.
+  destruct (eqb_template_term _ _); [eexists; apply hasdef_ret|].
+  destruct (List.hd_error declarations) as [[key body]|]; [|eexists; apply hasdef_ret].
+  destruct (template_nat_literal_type _ _) as [nat_type|] eqn:checked; [|eexists; apply hasdef_ret].
+  destruct (shortcut_register_total _ _ checked) as [flags registered].
+  eexists. eapply hasdef_bind; [exact registered|apply hasdef_ret].
+Qed.
+
 Lemma shortcut_check_over_total (validate : Ast.Env.context -> partial (option unit))
     (validate_correct : forall raw, exists result, validate raw ↦ result /\
       match result with
@@ -2108,20 +2428,7 @@ Proof.
   unfold shortcut_check_over. cbv zeta.
   destruct (template_nat_literal_type declarations ind) as [nat_type|] eqn:nat_checked;
     [|eexists; apply hasdef_ret].
-  destruct (template_nat_literal_type_sound Σ wfΣ hNorm hInj declarations [] ind (NatLit.of_N 0) nat_type
-    translated (ltac:(constructor)) nat_checked) as [[typed_native _]].
-  destruct (literal_typed_metadata Σ [] (tNat ind (NatLit.of_N 0)) (tInd ind [] []) typed_native)
-    as [md [[view found] member]].
-  destruct ind as [key index]; cbn in member; subst index.
-  assert (exists flags, shortcut_register declarations universes valid_sort valid_instance (mkInd key 0) ↦ flags)
-    as [flags registered].
-  { unfold shortcut_register, shortcut_registration_share, oracle_registration_share.
-    destruct (template_boolean_literal_type declarations (oracle_boolean (mkInd key 0))) as [bool_type|] eqn:bool_checked.
-    - destruct (template_boolean_literal_type_metadata _ _ _ translated bool_checked) as [[bmd [bfound bview]]].
-      eapply (oracle_registration_total wfΣ (retro := retro) hInj hHeads hNorm hComparison
-        translated view found bview bfound valid_sort valid_instance sorts instances).
-    - eapply (oracle_nat_registration_total wfΣ (retro := retro) hInj hHeads hNorm hComparison
-        translated view found valid_sort valid_instance sorts instances). }
+  destruct (shortcut_register_total _ _ nat_checked) as [flags registered].
   match goal with |- exists r, p_bind _ ?k ↦ r =>
     enough (exists r, k flags ↦ r) as [r run] by (exists r; eapply hasdef_bind; [exact registered|exact run]) end.
   cbv beta. destruct (shortcut_answer_at _ _ _ _ _ _ _ _); [|eexists; apply hasdef_ret].
