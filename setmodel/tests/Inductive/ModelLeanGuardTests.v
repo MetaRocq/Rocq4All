@@ -454,6 +454,28 @@ Example closed_guard_correct (cf : checker_flags) :
   @GuardCheckerCorrect cf Select.closed_replay.
 Proof. exact (Select.closed_correct cf). Qed.
 
+(** The successor branch refers to the first ambient variable. The
+    structural route keeps the original obligations, including open terms. *)
+Local Definition open_branch := G.fix1 0 (G.lam (G.case_nat (tRel 0) (tRel 3))).
+
+Example fallback_open :
+  Select.closed_replayb Σ open_branch = false /\
+  GuardDef.structural_guard Fix Σ.1 open_branch = true /\
+  Select.fallbackb Σ open_branch = true /\
+  Select.fallback_obs Σ open_branch = FixShape.fix_obligation_list Σ.1 open_branch.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Example fallback_nested :
+  GuardDef.structural_guard Fix Σ.1 X.mf = false /\
+  Select.fallbackb Σ X.mf = true /\
+  Select.fallbackb pending_env X.mf = true /\
+  Select.fallback_obs pending_env X.mf = @guard_obligations Select.closed_replay Σ X.mf /\
+  Select.fallbackb Σ bad_mf = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Example fallback_correct (cf : checker_flags) : @GuardCheckerCorrect cf Select.fallback.
+Proof. exact (Select.fallback_correct cf). Qed.
+
 (** Lookup replay accepts the same nested match on both sides of the
     extension where the whole-environment policies above fail. *)
 Example lookup_pending :

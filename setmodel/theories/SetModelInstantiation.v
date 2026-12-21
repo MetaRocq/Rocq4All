@@ -70,6 +70,19 @@ Definition closed_replay {cf : checker_flags} :
          (@PositivityInst.pcuic_positivity_shape cf Selection.closed_replay);
      instance_guard_sound := Selection.closed_replay_semantic_sound |}.
 
+(** Preserve structural blocks, and use closed replay when the structural
+    check fails. The decision also selects the obligations used by typing. *)
+Definition fallback {cf : checker_flags} :
+    ModelInstance cf (@pcuic_positivity_criterion cf Selection.fallback)
+      Selection.fallback :=
+  let correct := Selection.fallback_correct cf in
+  {| positivity_stable := @comparison_positivity_stable cf Selection.fallback correct;
+     guard_correct := correct;
+     positivity_shape :=
+       @comparison_model_positivity_shape cf Selection.fallback _
+         (@PositivityInst.pcuic_positivity_shape cf Selection.fallback);
+     instance_guard_sound := Selection.fallback_semantic_sound |}.
+
 (** Arity-only declarations have no constructor telescope to certify. *)
 Local Lemma no_positivity_shape {cf : checker_flags} {gc : GuardChecker} :
   @ModelPositivityShape cf gc no_positivity.
