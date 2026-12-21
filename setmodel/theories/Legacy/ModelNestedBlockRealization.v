@@ -231,11 +231,9 @@ Definition block_field {cf : checker_flags} (Σ : global_env) kn md sel u v As
  match classify_field kn sel (abstract_instance md.(ind_universes)) md.(ind_npars) q t with
  | fk_rec b => P (b,a)
  | fk_pi _ s1 s2 X b =>
-   a ∈ interp (genv_of Σ.(declarations)) (subst_instance_valuation u v) (block_env Σ md u v As q) X ⇒
-       𝕍 (lvl (subst_instance_valuation u v) (Sort.sort_of_product s1 s2)) ∧
+   a ≡ lam (interp (genv_of Σ.(declarations)) (subst_instance_valuation u v) (block_env Σ md u v As q) X) (app a) ∧
    (∀ d ∈ interp (genv_of Σ.(declarations)) (subst_instance_valuation u v) (block_env Σ md u v As q) X,
-     P (b, setAppArr (interp (genv_of Σ.(declarations)) (subst_instance_valuation u v) (block_env Σ md u v As q) X)
-          (𝕍 (lvl (subst_instance_valuation u v) (Sort.sort_of_product s1 s2))) a d))
+     P (b, app a d))
  | fk_fixed => a ∈ interp (genv_of Σ.(declarations)) (subst_instance_valuation u v) (block_env Σ md u v As q) t
  end.
 Fixpoint block_fields {cf : checker_flags} (Σ : global_env) kn md sel u v As P q
@@ -324,12 +322,13 @@ Qed.
 
 (** A field whose domain is a non-empty telescope of length one: the pair
     [⟨ d ; ∅ ⟩] enumerates its domain. *)
-Lemma pi_field_transport (P Q : ZFSet -> SProp) a D D' (m m' : nat) : D ≡ D' -> m ≡ m' -> (forall y, P y -> Q y) ->
- (a ∈ D ⇒ 𝕍 m ∧ (∀ d ∈ D, P (setAppArr D (𝕍 m) a d))) -> (a ∈ D' ⇒ 𝕍 m' ∧ (∀ d ∈ D', Q (setAppArr D' (𝕍 m') a d))).
+Lemma pi_field_transport (P Q : ZFSet -> SProp) a D D' : D ≡ D' ->
+ (forall y, P y -> Q y) ->
+ (a ≡ lam D (app a) ∧ (∀ d ∈ D, P (app a d))) ->
+ (a ≡ lam D' (app a) ∧ (∀ d ∈ D', Q (app a d))).
 Proof.
- intros eD em step h. apply (transpS (fun D' => a ∈ D' ⇒ 𝕍 m' ∧ (∀ d ∈ D', Q (setAppArr D' (𝕍 m') a d))) eD).
- apply (transpS (fun m' => a ∈ D ⇒ 𝕍 m' ∧ (∀ d ∈ D, Q (setAppArr D (𝕍 m') a d))) em).
- destruct h as [harr hall]. split; [exact harr|]. intros d hd. exact (step _ (hall d hd)).
+ intros eD step h. destruct eD. destruct h as [graph values].
+ split; [exact graph|]. intros d hd. exact (step _ (values d hd)).
 Qed.
 
 Section Block.
@@ -389,16 +388,15 @@ Proof.
  - destruct (classify_pi_spec _ _ _ _ _ _ _ _ _ _ _ kind) as [-> [prop _]].
    cbn in fresh. apply andb_prop in fresh. destruct fresh as [freshX _]. cbn [interp]. rw prop.
    set (D := interp g w (block_env Σ md u v As q) X).
-   set (m := lvl w (Sort.sort_of_product s1 s2)).
-   assert (e : setPi m (interp g w E X) (fun a' => interp g w (scons a' E) (tInd (mkInd kn b) ui (container_args n (S q))))
-     ≡ setPi m D (fun _ => block_original Σ kn b u v As)).
-   { refine (trans (fequal (fun Y => setPi m Y (fun a' => interp g w (scons a' E) (tInd (mkInd kn b) ui (container_args n (S q)))))
+   assert (e : InformativeProducts.setPi (interp g w E X) (fun a' => interp g w (scons a' E) (tInd (mkInd kn b) ui (container_args n (S q))))
+     ≡ InformativeProducts.setPi D (fun _ => block_original Σ kn b u v As)).
+   { refine (trans (fequal (fun Y => InformativeProducts.setPi Y (fun a' => interp g w (scons a' E) (tInd (mkInd kn b) ui (container_args n (S q)))))
        (block_env_interp E As q X shift freshX)) _).
-     apply setPi_cong. intros a' _. cbn [interp]. apply (block_rec_interp (scons a' E) As (S q) b length). intro i. exact (shift i). }
+     apply InformativeProducts.setPi_ext; [reflexivity|]. intros a' _. cbn [interp]. apply (block_rec_interp (scons a' E) As (S q) b length). intro i. exact (shift i). }
    split; intro h.
-   + have h' := transpS (fun Z => a ∈ Z) e h. unfold setPi in h'. apply ZFincomp in h'. destruct h' as [harr hall].
+   + have h' := transpS (fun Z => a ∈ Z) e h. apply InformativeProducts.in_setPi_iff in h'. destruct h' as [harr hall].
      split; [exact harr|]. intros d hd. exact (hall d hd).
-   + apply (transpS (fun Z => a ∈ Z) (sym e)). destruct h as [harr hall]. unfold setPi. apply ZFincomp.
+   + apply (transpS (fun Z => a ∈ Z) (sym e)). destruct h as [harr hall]. apply InformativeProducts.in_setPi_iff.
      split; [exact harr|]. exact hall.
  - have e := block_env_interp E As q t shift fresh.
    split; intro h; [exact (transpS (fun X => a ∈ X) e h)|exact (transpS (fun X => a ∈ X) (sym e) h)].
@@ -513,8 +511,6 @@ Proof.
    destruct field as [harr hall]. split; [exact harr|]. intros dd hd.
    set (γ := fun i => E (S pos + i)).
    have dom := block_env_interp γ As q' X shiftE freshX.
-   set (D := interp g w (block_env Σ md u v As q') X) in *.
-   set (m := lvl w (Sort.sort_of_product s1 s2)) in *.
    assert (he : ⟨ dd ; ∅ ⟩ ∈ dsetp g w 1 d.(decl_type) γ).
    { rw dtype. apply (pair_in_dsetp g w 0 na s1 s2 X _ γ dd ∅).
      - exact (transpS (fun Z => dd ∈ Z) (sym dom) hd).
@@ -525,8 +521,8 @@ Proof.
      ⟨ dd ; ∅ ⟩ he.
    rw dtype in ihv. cbn [uncn tenvn List.length] in ihv.
    have args_eq := block_args_interp (scons (pfst ⟨ dd ; ∅ ⟩) γ) As (S q') length (fun i => shiftE i).
-   assert (app_eq : app (E pos) (pfst ⟨ dd ; ∅ ⟩) ≡ setAppArr D (𝕍 m) a dd).
-   { exact (trans (fequal2 app value_eq (pfst_pair dd ∅)) (app_graph D (𝕍 m) a dd harr hd)). }
+   assert (app_eq : app (E pos) (pfst ⟨ dd ; ∅ ⟩) ≡ app a dd).
+   { exact (fequal2 app value_eq (pfst_pair dd ∅)). }
    apply (transpS (fun y => nested_lfp (block_operator Σ kn md sel u v As) (b,y)) app_eq).
    apply (transpS (fun l => nested_lfp (block_operator Σ kn md sel u v l) (b, app (E pos) (pfst ⟨ dd ; ∅ ⟩))) args_eq).
    refine (ihv _ selb).
@@ -701,7 +697,7 @@ Proof.
      destruct (classify_field kt selt _ _ q _) as [j|na' s1' s2' X' j|]; try solve [destruct fc].
    + exact (copy_rel_elim b j _ fc (fun e => step b a ff j e)).
    + destruct fc as [cr [em eD]].
-     exact (pi_field_transport (fun y => Pc (b,y)) (fun y => Pt (j,y)) a _ _ _ _ eD em
+     exact (pi_field_transport (fun y => Pc (b,y)) (fun y => Pt (j,y)) a _ _ eD
        (fun y hy => copy_rel_elim b j _ cr (fun e => step b y hy j e)) ff).
    + exact (transpS (fun X => a ∈ X) fc ff).
 Qed.
@@ -721,7 +717,7 @@ Proof.
      destruct (classify_field kt selt _ _ q _) as [j|na' s1' s2' X' j|]; try solve [destruct fc].
    + exact (copy_rel_elim b j _ fc (fun e => step j a ff b e)).
    + destruct fc as [cr [em eD]].
-     exact (pi_field_transport (fun y => Pt (j,y)) (fun y => Pc (b,y)) a _ _ _ _ (sym eD) (sym em)
+     exact (pi_field_transport (fun y => Pt (j,y)) (fun y => Pc (b,y)) a _ _ (sym eD)
        (fun y hy => copy_rel_elim b j _ cr (fun e => step j y hy b e)) ff).
    + exact (transpS (fun X => a ∈ X) (sym fc) ff).
 Qed.

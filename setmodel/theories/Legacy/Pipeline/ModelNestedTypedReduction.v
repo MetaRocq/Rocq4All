@@ -691,7 +691,7 @@ Proof.
      - apply nested_marker_under_binders_interpretation. intro i. reflexivity. }
    cbn [interp]. destruct (Sort.is_propositional sB).
    + apply propPi_ext; [exact (same_domain v E hv hE)|exact bodies].
-   + apply setPi_ext; [exact (same_domain v E hv hE)|exact bodies].
+   + apply InformativeProducts.setPi_ext; [exact (same_domain v E hv hE)|exact bodies].
  - destruct (ComputationalSoundness.annotated_lambda_parts typed) as [typed_domain [typed_codomain typed_body]].
    destruct (nested_abstraction_interpretation _ _ _ _ domain _ (unlift_TypUniv typed_domain)) as [same_domain].
    destruct (nested_abstraction_interpretation _ _ _ _ body _ typed_body) as [same_body].

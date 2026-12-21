@@ -1,6 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
-(** Reverse telescope decomposition. Product annotations are semantically
-    significant: reconstruction retains their universe and proposition checks. *)
+(** Reverse telescope decomposition. Propositional products are rebuilt
+    from inhabitation of their fibers. Informative products are rebuilt as
+    graphs of functions with values in the required fibers. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
@@ -13,23 +14,11 @@ Module ModelNestedTelescopeReconstruction (Import Z : IZFU) (Import C : ChoiceOp
 Include ModelNestedTelescopeSignature.ModelNestedTelescopeSignature Z C.
 Import L.
 Set Default Goal Selector "!".
-(** Product formation only needs values to stay within the annotated universe;
-    its codomain fibre need not itself be an element of that universe. *)
-Lemma recursive_lam_membership n A B h :
- (∀ a ∈ A, B a ⊂ 𝕍 n) -> (∀ a ∈ A, h a ∈ B a) -> lam A h ∈ setPi n A B.
-Proof.
- intros bounded members.
- pose proof (lam_in_arr n A h (fun a ha => bounded a ha _ (members a ha))) as graph.
- apply ZFincomp. split; [exact graph|]. intros a ha.
- refine (transpS (fun x => x ∈ B a) _ (members a ha)).
- exact (trans (sym (app_lam A h a ha)) (app_graph _ _ _ _ graph ha)).
-Qed.
 Fixpoint recursive_rebuild_ready (g : genv) (v : valuation) (t : term) (E : nat -> ZFSet) : SProp :=
  match t with
- | tProd na sA sB A B =>
+ | tProd _ _ sB A B =>
    if Sort.is_propositional sB then (∀ a ∈ interp g v E A, ∅ ∈ interp g v (scons a E) B)
-   else (∀ a ∈ interp g v E A, interp g v (scons a E) B ⊂ 𝕍 (lvl v (Sort.sort_of_product sA sB))) ∧
-     (∀ a ∈ interp g v E A, recursive_rebuild_ready g v B (scons a E))
+   else (∀ a ∈ interp g v E A, recursive_rebuild_ready g v B (scons a E))
  | tLetIn _ _ b _ B _ => recursive_rebuild_ready g v B (scons (interp g v E b) E)
  | _ => TrueS
  end.
@@ -44,8 +33,8 @@ Proof.
    apply IHt3; [exact ready|exact children]. }
  cbn [recursive_rebuild_ready]. destruct (Sort.is_propositional sB) eqn:proposition.
  - intros ready _. cbn [cur interp]. rw proposition. apply empty_in_propPi. exact ready.
- - intros [small ready] children. cbn [cur]. rw proposition.
-   rw (interp_prod_rel _ _ _ _ _ _ _ _ proposition). apply recursive_lam_membership; [exact small|].
+ - intros ready children. cbn [cur interp]. rw proposition.
+   apply InformativeProducts.lam_in_pi.
    intros a ha. apply IHt2; [exact (ready a ha)|]. intros e he.
    pose proof (children ⟨a;e⟩ (pair_in_dset g v na sA sB t1 t2 E a e proposition ha he)) as child.
    cbn [denv dconcl] in child.
@@ -69,13 +58,9 @@ Proof.
  intros shape typed v E hv hE. apply andb_prop in shape as [relevant spine].
  apply negb_true_iff in relevant.
  destruct (prod_inv Σ g hsnd hconv _ _ _ _ _ _ _ typed) as [domain [codomain _]].
- destruct (hsnd _ _ _ codomain) as [_ [body_sort]].
- cbn [recursive_rebuild_ready]. rw relevant. split.
- - intros a ha x hx.
-   refine (ZFuniv_trans _ _ _ hx _). apply (lvl_product_cod v sA sB); [exact relevant|].
-   exact (body_sort v (scons a E) hv ltac:(cbn; split; [exact hE|split; [exact ha|exact ttS]])).
- - intros a ha. exact (IHt2 _ _ spine codomain v (scons a E) hv
-     ltac:(cbn; split; [exact hE|split; [exact ha|exact ttS]])).
+ cbn [recursive_rebuild_ready]. rw relevant.
+ intros a ha. exact (IHt2 _ _ spine codomain v (scons a E) hv
+   ltac:(cbn; split; [exact hE|split; [exact ha|exact ttS]])).
 Qed.
 End Typed.
 

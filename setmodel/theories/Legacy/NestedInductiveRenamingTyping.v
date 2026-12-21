@@ -22,9 +22,9 @@ End NestedInductiveRenamingCases.
     Under [rename_agree f Σ Σ'], [f] injective and the uniform prefix of
     every renamed block preserved, every typing and conversion derivation of
     [Σ] is mapped by [nested_map_names f] to one of [Σ']
-    ([typing_rename_inductives]).  The guard side is discharged by the
-    global-renaming laws of [GuardCheckerCorrect]
-    ([guard_rename_inductives], [guard_obligations_rename_inductives]). *)
+    ([typing_rename_inductives]). The guard side is supplied locally by
+    [guard_rename_stable]. This premise belongs to this model construction
+    and is discharged separately for its chosen guard. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICCases PCUICTyping
@@ -35,6 +35,26 @@ From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySyntax PCUICNested
 Import NestedInductiveRenamingTyping.NestedInductiveRenamingCases.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
+
+(** Guard transport needed by this nested-model construction. These facts are
+    local premises of the typing transport, not laws required by PCUIC.
+    Appending bodies to an inductive block can change the accepted recursive
+    programs for guards that recognize a particular complete eliminator. *)
+Record guard_rename_stable {cf : checker_flags} {gc : GuardChecker}
+    (f : kername -> kername) (Σ Σ' : global_env) : Prop := {
+  grs_fix : forall φ Γ mfix,
+    fix_guard (Σ, φ) Γ mfix ->
+    fix_guard (Σ', φ) (nested_map_context f Γ) (map (nested_map_def f) mfix);
+  grs_cofix : forall φ Γ mfix,
+    cofix_guard (Σ, φ) Γ mfix ->
+    cofix_guard (Σ', φ) (nested_map_context f Γ) (map (nested_map_def f) mfix);
+  grs_obligations : forall φ Γ mfix,
+    fix_guard (Σ, φ) Γ mfix ->
+    All (on_obligation (typing (Σ', φ)) (nested_map_context f Γ))
+      (map (PCUICInductiveRenaming.rename_ob f) (guard_obligations (Σ, φ) mfix)) ->
+    guard_obligations (Σ', φ) (map (nested_map_def f) mfix) =
+      map (PCUICInductiveRenaming.rename_ob f) (guard_obligations (Σ, φ) mfix)
+}.
 
 Section Rename.
 Context (f : kername -> kername).
@@ -86,10 +106,8 @@ Qed.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
 Context (Σ0 : global_env) (φ : universes_decl) (Σ' : global_env).
 Context (agree : rename_agree f Σ0 Σ').
-(** What the guard laws for renaming global inductives ask on top of
-    [agree] ([rename_inductives_agree]): [f] separates names, and the
-    renamed block (which may carry extra bodies) keeps the uniform prefix
-    of parameters. *)
+(** The renaming separates names and preserves the uniform prefix of every
+    renamed block, including blocks with appended bodies. *)
 Context (injective : forall kn kn', f kn = f kn' -> kn = kn').
 Context (prefix_agree : forall kn m m', lookup_env Σ0 kn = Some (InductiveDecl m) ->
   lookup_env Σ' (f kn) = Some (InductiveDecl m') -> uniform_prefix (f kn) m' = uniform_prefix kn m).
@@ -102,15 +120,18 @@ Local Abbreviation Σx := ((Σ', φ) : global_env_ext).
 Lemma rename_ria : rename_inductives_agree f Σ0 Σ'.
 Proof. split; [exact injective|exact agree|exact prefix_agree]. Qed.
 
-(** The guard premises formerly assumed ([guard_rename_stable]), now
-    consequences of [GuardCheckerCorrect]. *)
+(** The chosen guard proves this transport under the declaration agreement. *)
+Context (guard_transport : rename_inductives_agree f Σ0 Σ' ->
+  guard_rename_stable f Σ0 Σ').
+
+(** Apply the guard facts supplied by the chosen model instance. *)
 Lemma rename_fix_guard Γ mfix : fix_guard Σ Γ mfix ->
   fix_guard Σx (rnc Γ) (map (nested_map_def f) mfix).
-Proof. exact (guard_rename_inductives Fix f Σ0 Σ' φ Γ mfix rename_ria). Qed.
+Proof. exact (grs_fix _ _ _ (guard_transport rename_ria) φ Γ mfix). Qed.
 
 Lemma rename_cofix_guard Γ mfix : cofix_guard Σ Γ mfix ->
   cofix_guard Σx (rnc Γ) (map (nested_map_def f) mfix).
-Proof. exact (guard_rename_inductives CoFix f Σ0 Σ' φ Γ mfix rename_ria). Qed.
+Proof. exact (grs_cofix _ _ _ (guard_transport rename_ria) φ Γ mfix). Qed.
 
 Definition rename_ty Γ t T := Σx ;;; rnc Γ |- rn t : rn T.
 Definition rename_cu Γ  t u A := @convSpec0 cf gc typing Σx (rnc Γ)  (rn t) (rn u) (rn A).
@@ -422,7 +443,7 @@ Proof.
   have hall : All (on_obligation (typing Σx) (rnc Γ)) (map rename_ob (guard_obligations Σ mfix)).
   { apply All_map. eapply All_impl; [exact h|]. intros ob [[_ h1] [_ h2]].
     rw /on_obligation rename_ob_lambda rename_ob_pi rename_ob_pi_sort. split; assumption. }
-  rw (guard_obligations_rename_inductives f Σ0 Σ' φ Γ mfix rename_ria hg hall). exact hall.
+  rw (grs_obligations _ _ _ (guard_transport rename_ria) φ Γ mfix hg hall). exact hall.
 Qed.
 
 Lemma rename_on_free_vars0 t : on_free_vars xpred0 t -> on_free_vars xpred0 (rn t).
@@ -1033,3 +1054,21 @@ Proof.
   eapply lift_typing_impl; [exact h|]. intros t T ht. exact (ht, typing_rename_inductives _ _ _ ht).
 Qed.
 End Rename.
+
+(** StructuralGuard supplies the local transport premise of the nested model.
+    Its stronger renaming theorem also permits appending mutual components. *)
+From MetaRocq.SafeChecker.GuardChecker Require Import
+  PCUICStructuralGuard PCUICStructuralGuardCorrect PCUICGuardCorrectProofs.
+
+Lemma structural_guard_rename_stable {cf : checker_flags} f Σ Σ' :
+  rename_inductives_agree f Σ Σ' ->
+  @guard_rename_stable cf structural_guard_checker f Σ Σ'.
+Proof.
+  intros agreement. constructor.
+  - intros φ Γ mfix accepted.
+    exact (structural_fix_guard_rename_inductives f Σ Σ' φ Γ mfix agreement accepted).
+  - intros φ Γ mfix accepted.
+    exact (False_rect _ (structural_cofix_guard_false _ _ _ accepted)).
+  - intros φ Γ mfix accepted typed.
+    exact (structural_obligations_rename_inductives f Σ Σ' φ Γ mfix agreement accepted typed).
+Qed.

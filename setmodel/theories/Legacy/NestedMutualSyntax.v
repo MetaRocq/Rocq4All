@@ -6,7 +6,7 @@
     specialized copies in the target block. No checker criterion is changed. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICTyping.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICTyping.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
 From MetaRocq.SetModel Require Import SupportedSpec.
 From Stdlib Require Import ssreflect ssrbool Lia.
@@ -54,6 +54,31 @@ Lemma nested_retained_target source target Γ t :
  nested_retained source target Γ t -> no_block_occ target Γ t.
 Proof. unfold nested_retained, no_block_occ. move/andP=> [/andP [closed _] absent]. now apply/andP. Qed.
 
+(** In the absence of the block, there is no instance to check. *)
+Lemma absent_recursive_instances kn u t :
+  no_ind_occ kn t = true -> check_recursive_instances kn u t = true.
+Proof.
+  induction t using term_forall_list_ind;
+    cbn [no_ind_occ check_recursive_instances] in *; intro absent;
+    try match goal with p : prim_val |- _ => destruct p as [tag []] end;
+    cbn in *;
+    unfold test_predicate, test_branch, test_def in *;
+    repeat (rtoProp; cbn in *; solve_all);
+    try now (repeat split; auto; rewrite ?orb_true_l ?orb_true_r).
+  all: repeat match goal with
+    | H : tCasePredProp _ _ _ |- _ => destruct H as [? [? ?]]
+    | H : tFixProp _ _ |- _ => unfold tFixProp in H
+    | H : tCaseBrsProp _ _ _ |- _ => unfold tCaseBrsProp in H
+    | H : (_ && _)%bool = true |- _ => apply andb_true_iff in H as [? ?]
+    | H : forallb _ _ = true |- _ => apply forallb_All in H
+    | |- (_ && _)%bool = true => apply andb_true_intro; split
+    | |- forallb _ _ = true => apply All_forallb
+    end.
+  all: try solve [solve_all; cbn in *; intuition eauto].
+  all: try solve [rewrite ?orb_true_l ?orb_true_r; auto].
+  now rewrite H.
+Qed.
+
 Section Output.
 Context (source target : kername) (md : mutual_inductive_body) (originals : nat).
 Inductive nested_field_valid (Γ : context) : nested_field_view -> Type :=
@@ -84,6 +109,24 @@ Proof.
    eapply All_impl; [eassumption|]. intros t ht. constructor. exact (nested_retained_target source target Γ t ht).
  - apply pos_arg_ass; [eapply nested_retained_target; eassumption|assumption].
 Qed.
+Lemma nested_field_target_instances Γ view : nested_field_valid Γ view ->
+  check_recursive_instances target (abstract_ind_instance md)
+    (nested_field_target target (abstract_ind_instance md) originals view) = true.
+Proof.
+  induction 1 as [Γ t retained | Γ i args body bound selected count arguments |
+    Γ ind u parameters captures indices copy body foreign selected count arguments |
+    Γ na sA sB A body retained valid ih]; cbn.
+  - apply absent_recursive_instances. exact (proj2 (andb_prop _ _ retained)).
+  - rewrite eqb_refl. cbn. rewrite eqb_refl. cbn.
+    eapply All_forallb'; [exact arguments|]. intros t ht.
+    apply absent_recursive_instances. exact (proj2 (andb_prop _ _ ht)).
+  - rewrite eqb_refl. cbn. rewrite eqb_refl. cbn.
+    eapply All_forallb'; [exact arguments|]. intros t ht.
+    apply absent_recursive_instances. exact (proj2 (andb_prop _ _ ht)).
+  - rewrite ih andb_true_r. apply absent_recursive_instances.
+    exact (proj2 (andb_prop _ _ retained)).
+Qed.
+
 Lemma nested_field_target_plain Γ view : nested_field_valid Γ view ->
  no_ind_occ target (nested_field_target target (abstract_ind_instance md) originals view) ||
  prod_ind_shape target (nested_field_target target (abstract_ind_instance md) originals view).
@@ -116,6 +159,18 @@ Inductive nested_constructor_valid source target md originals (Γ : context) : n
     nested_constructor_valid source target md originals
       (vass na sA (nested_field_target target (abstract_ind_instance md) originals field) :: Γ) rest ->
     nested_constructor_valid source target md originals Γ (ncv_argument na sA sB field rest).
+Lemma nested_constructor_target_instances source target md originals Γ result view :
+  nested_constructor_valid source target md originals Γ view ->
+  check_recursive_instances target (abstract_ind_instance md)
+    (nested_constructor_target target (abstract_ind_instance md) originals result view) = true.
+Proof.
+  induction 1; cbn.
+  - rewrite eqb_refl. cbn. rewrite eqb_refl. cbn.
+    eapply All_forallb'; [eassumption|]. intros t ht.
+    apply absent_recursive_instances. exact (proj2 (andb_prop _ _ ht)).
+  - apply andb_true_intro. split; [eapply nested_field_target_instances; eassumption|assumption].
+Qed.
+
 Theorem nested_constructor_target_positive source target md originals Σ Γ result view :
  nested_constructor_valid source target md originals Γ view ->
  positive_cstr Σ target md result Γ

@@ -19,8 +19,11 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets
     out of a bound by comprehension.  The operator is monotone because the
     block occurs strictly positively in the types of its constructors. *)
 
+From MetaRocq.SetModel Require SetModelPositivitySpecification.
+
 Module ModelRecursive (Import Z : IZFU).
 Include ModelEqAt.ModelEqAt Z.
+Include SetModelPositivitySpecification.
 Import L.
 
 Set Default Goal Selector "!".
@@ -30,25 +33,6 @@ Set Default Goal Selector "!".
     [mpos_arg] reads block-free fields and recursive product/let spines.
     The shape restriction excludes general head reduction; harmless lets
     are handled using substitution and the existing semantic let rule. *)
-
-Inductive mpos_arg (kn : kername) (mdecl : mutual_inductive_body) (Γ : context) : term -> Type :=
-| mpos_closed ty : no_ind_occ kn ty -> mpos_arg kn mdecl Γ ty
-| mpos_concl l ind idecl :
-    #|l| = ind_realargs idecl -> All (fun t => is_true (no_ind_occ kn t)) l ->
-    mdecl_at_i kn mdecl idecl ind ->
-    mpos_arg kn mdecl Γ (tInd ind (abstract_ind_instance mdecl) l)
-| mpos_let na s b ty ty' T :
-    mpos_arg kn mdecl Γ (subst [b] 0 ty') ->
-    mpos_arg kn mdecl Γ (tLetIn na s b ty ty' T)
-| mpos_ass na sA sB ty ty' :
-    no_ind_occ kn ty ->
-    mpos_arg kn mdecl (vass na sA ty :: Γ) ty' ->
-    mpos_arg kn mdecl Γ (tProd na sA sB ty ty')
-(* run 103 (D99-1): an explicit universe lift of a positive argument; the
-   model erases lifts ([interp] of [tUp _ _ A] is [interp] of [A]). *)
-| mpos_up s s' ty :
-    mpos_arg kn mdecl Γ ty ->
-    mpos_arg kn mdecl Γ (tUp s s' ty).
 
 (** On an accepted recursive spine, a head step can only unfold a let.
     Preserve its shape and rebuild semantic positivity with [mpos_let]. *)
@@ -195,30 +179,15 @@ Section Positive.
       + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split; [exact h1|].
         intros a ha. apply (IH R R' hR v (scons a γ)).
         exact (h2 a (transpS (fun X => a ∈ X) (sym hA) ha)).
-      + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split.
-        * exact (transpS (fun X => x ∈ X ⇒ 𝕍 _) hA h1).
-        * intros a ha. have ha' := transpS (fun X => a ∈ X) (sym hA) ha.
-          refine (transpS (fun X => setAppArr X (𝕍 _) x a ∈ _) hA _).
-          exact (IH R R' hR v (scons a γ) _ (h2 a ha')).
+      + apply (sndS (InformativeProducts.in_setPi_iff _ _ _)).
+        destruct (fstS (InformativeProducts.in_setPi_iff _ _ _) hx) as [graph values].
+        split.
+        * exact (trans graph (fequal (fun D => lam D (app x)) hA)).
+        * intros a ha. apply (IH R R' hR v (scons a γ)).
+          exact (values a (transpS (fun X => a ∈ X) (sym hA) ha)).
     - cbn in hx |- *. exact (IH R R' hR v γ x hx).
   Qed.
 End Positive.
-
-(** ** Positivity of a telescope
-
-    The positivity of a constructor's type, read off as a telescope: every
-    assumption's type is strictly positive once the [let]s before it are
-    substituted, and so is the conclusion. *)
-
-Inductive postel (kn : kername) (mdecl : mutual_inductive_body) (i : nat) :
-    list context_decl -> term -> Type :=
-| pt_nil (Σ : global_env_ext) Γ t :
-    (forall ind u args, t = tInd ind u args -> All (fun occurrence_term => MRSquash.Box (no_block_occ kn Γ occurrence_term)) args) ->
-    postel kn mdecl i [] t
-| pt_ass Γ d T t : d.(decl_body) = None -> mpos_arg kn mdecl Γ d.(decl_type) ->
-    postel kn mdecl i T t -> postel kn mdecl i (d :: T) t
-| pt_def d b T t : d.(decl_body) = Some b -> no_ind_occ kn b ->
-    postel kn mdecl i (subst_telescope [b] 0 T) (subst [b] #|T| t) -> postel kn mdecl i (d :: T) t.
 
 Lemma plain_tel_subst kn b k Δ :
   no_ind_occ kn b -> plain_tel kn Δ -> plain_tel kn (subst_context [b] k Δ).
@@ -367,11 +336,12 @@ Section Pos2.
       + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split; [exact h1|].
         intros a ha'. apply (IH (scons a γ)).
         exact (h2 a (transpS (fun X => a ∈ X) (sym hA) ha')).
-      + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split.
-        * exact (transpS (fun X => x ∈ X ⇒ 𝕍 _) hA h1).
-        * intros a ha'. have ha'' := transpS (fun X => a ∈ X) (sym hA) ha'.
-          refine (transpS (fun X => setAppArr X (𝕍 _) x a ∈ _) hA _).
-          exact (IH (scons a γ) _ (h2 a ha'')).
+      + apply (sndS (InformativeProducts.in_setPi_iff _ _ _)).
+        destruct (fstS (InformativeProducts.in_setPi_iff _ _ _) hx) as [graph values].
+        split.
+        * exact (trans graph (fequal (fun D => lam D (app x)) hA)).
+        * intros a ha'. apply (IH (scons a γ)).
+          exact (values a (transpS (fun X => a ∈ X) (sym hA) ha')).
     - cbn in hx |- *. exact (IH γ x hx).
   Qed.
 
@@ -425,7 +395,7 @@ Proof.
   - destruct IHt1 as [IHt1], IHt2 as [IHt2].
     destruct Sort.is_propositional.
     + apply propPi_ext; [now apply IHt1|intros a _; now apply IHt2].
-    + apply setPi_ext; [now apply IHt1|intros a _; now apply IHt2].
+    + apply InformativeProducts.setPi_ext; [now apply IHt1|intros a _; now apply IHt2].
   - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply IHt1|intros a _; now apply IHt3].

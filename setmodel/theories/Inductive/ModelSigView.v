@@ -105,7 +105,7 @@ Definition sig_view (md : mutual_inductive_body) : option (sort * sort * sort * 
 
 Definition sig_body (u : Instance.t) (w : valuation) (sA s1 s2 sB : sort) (a b x : ZFSet) : SProp :=
   ((a ∈ interp_sort (subst_instance_valuation u w) sA ∧
-    b ∈ setPi (lvl (subst_instance_valuation u w) (Sort.sort_of_product s1 s2)) a
+    b ∈ InformativeProducts.setPi a
           (fun _ => interp_sort (subst_instance_valuation u w) sB)) ∧
    exS ZFSet (fun y1 => exS ZFSet (fun y2 => y1 ∈ a ∧ y2 ∈ app b y1 ∧ x ≡ pval y1 y2))).
 
@@ -170,7 +170,7 @@ Proof.
   unfold sig_body.
   assert (hpf : pars_fit g md (subst_instance_valuation u w) [a; b] ↔
     (a ∈ interp_sort (subst_instance_valuation u w) sA ∧
-     b ∈ setPi (lvl (subst_instance_valuation u w) (Sort.sort_of_product s1 s2)) a
+     b ∈ InformativeProducts.setPi a
           (fun _ => interp_sort (subst_instance_valuation u w) sB))).
   { unfold pars_fit. rw hn hpt. cbn. rw hbA hbB htA htB. cbn. rw hs2. cbn. split.
     - intros [_ [h1 [h2 _]]]. exact (mkAndS h1 h2).

@@ -107,7 +107,7 @@ Fixpoint pidoms (i : nat) (t : term) : list term :=
   | _ => []
   end.
 
-Lemma appN_pi_small n k A B F a l : F ∈ setPi k A B -> A ∈ 𝕍 n ->
+Lemma appN_pi_small n A B F a l : F ∈ InformativeProducts.setPi A B -> A ∈ 𝕍 n ->
   (forall a, a ∈ A -> appN (app F a) l ∈ 𝕍 n) -> appN (app F a) l ∈ 𝕍 n.
 Proof.
   intros hF hA hv.
@@ -125,15 +125,14 @@ Proof.
 Qed.
 
 (** Run 264: an element of a product with a small domain and small
-    codomain values is small, whatever the level of the product. *)
-Lemma pi_elem_small n k A B x : A ∈ 𝕍 n -> (forall a, a ∈ A -> forall y, y ∈ B a -> y ∈ 𝕍 n) ->
-  x ∈ setPi k A B -> x ∈ 𝕍 n.
+    codomain values is small. *)
+Lemma pi_elem_small n A B x : A ∈ 𝕍 n -> (forall a, a ∈ A -> forall y, y ∈ B a -> y ∈ 𝕍 n) ->
+  x ∈ InformativeProducts.setPi A B -> x ∈ 𝕍 n.
 Proof.
-  intros hA hB hx. apply ZFincomp in hx. destruct hx as [hf hv].
-  destruct (Nat.le_gt_cases n k) as [hle|hlt].
-  - have hf' := setArr_cod_restrict hf (fun a ha => hB a ha _ (hv a ha)) (univ_le_incl hle).
-    exact (setArr_big_typing hA (fun y hy => hy) x hf').
-  - exact (setArr_big_typing hA (univ_le_incl (Nat.lt_le_incl _ _ hlt)) x hf).
+  intros hA hB hx. apply ZFincomp in hx. destruct hx as [hf _].
+  eapply setArr_big_typing; [exact hA| |exact hf].
+  intros y hy. apply InformativeProducts.in_pi_range in hy. destruct hy as [a [ha hy]].
+  exact (hB a ha y hy).
 Qed.
 
 Section PiTel.
@@ -181,8 +180,8 @@ Proof.
     destruct l as [|a l]; [discriminate|]. injection hl as hl. cbn [appN].
     cbn in hP. rw hs2 in hP.
     have hA := pi_dom_small i γ0 γ t1 hlift hγ h0 hD.
-    apply (appN_pi_small n _ _ _ Pv a l hP hA). intros b hbA.
-    apply (IHt2 (S i) γ0 (scons b γ) _ l hB h0 hγ); [|exact (app_in_pi _ _ _ _ _ hP hbA)|exact hl].
+    apply (appN_pi_small n _ _ Pv a l hP hA). intros b hbA.
+    apply (IHt2 (S i) γ0 (scons b γ) _ l hB h0 hγ); [|exact (InformativeProducts.app_in_pi _ _ _ _ hP hbA)|exact hl].
     intros [|m]; [exact (ZFuniv_trans _ _ _ hbA hA)|exact (hγs m)].
 Qed.
 
@@ -205,7 +204,7 @@ Proof.
     have hk : n <= lvl w (Sort.sort_of_product sA sB) := ltac:(lia).
     cbn. rw hs2.
     have hA := pi_dom_small i γ0 γ t1 hlift hγ h0 hD.
-    apply setPi_typing; [exact (univ_le_incl hk _ hA)|].
+    apply InformativeProducts.setPi_typing; [exact (univ_le_incl hk _ hA)|].
     intros b _. refine (univ_le_incl _ _ (IHt2 (S i) γ0 (scons b γ) hB hab h0 hγ)).
     have := lvl_leb_le w _ _ hsp. have := lvl_cod_le w sA sB hs2. lia.
 Qed.
@@ -219,11 +218,9 @@ Proof.
     exact (sort_univ_in w u _ hp (univ_le_incl hab _ (hf []))).
   - have hB0 := hb. pi_parts hb. cbn [pi_leaf] in hab.
     cbn [pidoms map lamN interp]. rw hs2.
-    refine (transpS (fun A => _ ∈ setPi _ A _) (sym (pi_dom_eq i γ0 γ t1 hlift hγ)) _).
-    apply lam_in_pi.
-    + intros b _. refine (univ_le_incl _ _ (pi_tel_typ t2 (S i) γ0 (scons b γ) hB hab h0 hγ)).
-      have := lvl_leb_le w _ _ hsp. have := lvl_cod_le w sA sB hs2. lia.
-    + intros b _. exact (IHt2 (S i) γ0 (scons b γ) (fun l => f (b :: l)) hB hab h0 hγ (fun l => hf _)).
+    refine (transpS (fun A => _ ∈ InformativeProducts.setPi A _) (sym (pi_dom_eq i γ0 γ t1 hlift hγ)) _).
+    apply InformativeProducts.lam_in_pi. intros b _.
+    exact (IHt2 (S i) γ0 (scons b γ) (fun l => f (b :: l)) hB hab h0 hγ (fun l => hf _)).
 Qed.
 
 (** Run 264: the inhabitants of an accepted telescope type are small. *)
@@ -234,7 +231,7 @@ Proof.
   - cbn in hx. exact (pi_leaf_in u x hb hx).
   - pi_parts hb. cbn in hx. rw hs2 in hx.
     have hA := pi_dom_small i γ0 γ t1 hlift hγ h0 hD.
-    refine (pi_elem_small n _ _ _ x hA _ hx). intros b hbA y hy.
+    refine (pi_elem_small n _ _ x hA _ hx). intros b hbA y hy.
     apply (IHt2 (S i) γ0 (scons b γ) y hB h0 hγ); [|exact hy].
     intros [|m]; [exact (ZFuniv_trans _ _ _ hbA hA)|exact (hγs m)].
 Qed.
@@ -249,7 +246,7 @@ Proof.
     + exact (pi_leaf_in u x (ltac:(rw hp; exact hb)) hx).
   - pi_parts hb. cbn in hx. rw hs2 in hx.
     have hA := pi_dom_small i γ0 γ t1 hlift hγ h0 hD.
-    refine (pi_elem_small n _ _ _ x hA _ hx). intros b hbA y hy.
+    refine (pi_elem_small n _ _ x hA _ hx). intros b hbA y hy.
     apply (IHt2 (S i) γ0 (scons b γ) y hB h0 hγ); [|exact hy].
     intros [|m]; [exact (ZFuniv_trans _ _ _ hbA hA)|exact (hγs m)].
 Qed.
@@ -513,7 +510,7 @@ Lemma famc_hG1 w F idx : H w /\ lvl w s0 <= lvl w famsL -> AC.TSp (lvl w s0) F -
 Proof.
   intros [hw hab] hF [hl ht]. split; [exact hl|]. split; [exact ht|].
   have hγ := famc_padF_small w _ hw ht.
-  exact (pi_tel_lam gb w fs s0 (fun γ t => hfs0 w γ t hw) lb _ 0 _ _ _ fc_pi hab hγ (fun m => eqS_refl _) (fun l => hF _)).
+  exact (pi_tel_lam gb w fs s0 lb _ 0 _ _ _ fc_pi hab hγ (fun m => eqS_refl _) (fun l => hF _)).
 Qed.
 
 Lemma famc_hG2 w F idx : AC.TSp (lvl w s0) F -> leS p1 #|idx| ->

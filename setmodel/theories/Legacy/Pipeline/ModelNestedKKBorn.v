@@ -51,7 +51,7 @@ Proof.
   intros Σ0 tg b mt wfr acc hud fkn onI hsrc hblk hpa hidx hfo hord hsorts hcaps hdeps hok.
   have ftg : fresh_global tg rest := mvp_target_name_fresh rest kn.
   have ne : kn <> tg by (intros e; exact (mvp_target_name_neq rest kn (eq_sym e))).
-  exact (mvp_born_target_environment (gcc := structural_guard_checker_correct) (pst := pst) (wd := true)
+  exact (mvp_born_target_environment (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct) (pst := pst) (wd := true)
     univs retro rest kn tg md wfr acc hud fkn ftg ne onI hsrc hblk hpa hidx hfo hord hsorts hcaps hdeps hok).
 Qed.
 End ModelNestedBornStep.

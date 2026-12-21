@@ -159,30 +159,65 @@ struct
       not_supported_verb trm "unquote_aname"
 
   let get_level evm s =
-    if CString.string_contains ~where:s ~what:"." then
-      match List.rev (CString.split_on_char '.' s) with
-      | [] -> CErrors.anomaly (str"Invalid universe name " ++ str s ++ str".")
-      | n :: dp ->
-        let num = int_of_string n in
-        let dp = DirPath.make (List.map Id.of_string dp) in
-        (* TODO handle univs created in workers *)
-        let l = Univ.Level.make (Univ.UGlobal.make dp "" num) in
-        try
-          let evm = Evd.add_forgotten_univ evm l in
-          if !strict_unquote_universe_mode then
-            CErrors.user_err (str ("Level "^s^" is not a declared level and you are in Strict Unquote Universe Mode."))
-          else (evm, l)
-        with
-        | UGraph.AlreadyDeclared -> evm, l
-    else
+    let invalid () = CErrors.user_err (str ("Invalid universe level " ^ s ^ ".")) in
+    let decimal x =
+      x <> "" && String.for_all (function '0' .. '9' -> true | _ -> false) x in
+    (* Only the last separator delimits the UID. Worker names themselves
+       contain colons, even on Rocq versions printing a final dot. *)
+    let last c = Stdlib.Option.value ~default:(-1) (String.rindex_opt s c) in
+    let sep = max (last '.') (last ':') in
+    let suffix = String.sub s (sep + 1) (String.length s - sep - 1) in
+    if sep < 0 || not (decimal suffix) then begin
+      if not (List.for_all Id.is_valid (String.split_on_char '.' s)) then invalid ();
       try
+        if String.contains s '.' then raise Not_found;
         evm, Evd.universe_of_name evm (Id.of_string s)
       with Not_found ->
-      try
-        let univ = Nametab.locate_universe (Libnames.qualid_of_string s) in
-        evm, Univ.Level.make univ
-      with Not_found ->
-        CErrors.user_err (str ("Level "^s^" is not a declared level."))
+        try evm, Univ.Level.make (Nametab.locate_universe (Libnames.qualid_of_string s))
+        with Not_found ->
+          CErrors.user_err (str ("Level "^s^" is not a declared level."))
+    end else
+    let uid = match int_of_string_opt suffix with Some n -> n | None -> invalid () in
+    let graph = Evd.universes evm in
+    let make path worker =
+      Univ.Level.make (Univ.UGlobal.make (DirPath.make path) worker uid) in
+    (* Printing loses the boundary between the library and process.
+       Test only possible splits, rejecting ambiguous declared levels. *)
+    let consider found l =
+      match UGraph.check_declared_universes graph (Univ.Level.Set.singleton l) with
+      | Error _ -> found
+      | Ok () ->
+        match found with
+        | None -> Some l
+        | Some _ -> CErrors.user_err (str ("Ambiguous universe level "^s^".")) in
+    let rec resolve path found = function
+      | [] ->
+        let l = make path "" in
+        consider found l, Some l
+      | part :: rest as parts ->
+        let candidate = make path (String.concat "." parts) in
+        let found = consider found candidate in
+        if Id.is_valid part then resolve (Id.of_string part :: path) found rest
+        else
+          (* Rocq's async workers use [name:id:serial]. Other process
+             names can only be recovered if already in the graph. *)
+          match rest, String.split_on_char ':' part with
+          | [], [name; id; serial] when Id.is_valid name && decimal id && decimal serial ->
+            found, Some candidate
+          | _ -> found, None in
+    (* An empty worker denotes an ordinary level internally. Reject empty
+       components before looking up splits so Foo..123 cannot alias Foo.123. *)
+    let root, parts = match String.split_on_char '.' (String.sub s 0 sep) with
+      | root :: parts when Id.is_valid root && not (List.mem "" parts) ->
+        Id.of_string root, parts
+      | _ -> invalid () in
+    match resolve [root] None parts with
+    | Some l, _ -> evm, l
+    | None, None -> invalid ()
+    | None, Some l ->
+      if !strict_unquote_universe_mode then
+        CErrors.user_err (str ("Level "^s^" is not a declared level and you are in Strict Unquote Universe Mode."))
+      else Evd.add_forgotten_univ evm l, l
 
   let is_fresh_level evm trm h args =
     if constr_equall h tLevel then

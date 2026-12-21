@@ -3,13 +3,11 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 
-(** * What the Inductive layer asks of positivity
+(** * Comparison-based positivity
 
-    The Inductive model is generic in the positivity criterion [pc].  It
-    reads the constructors of an accepted block through the comparison
-    criterion of PCUIC, so it asks that every constructor of a block that
-    the criterion accepts be positive in the comparison sense.  The
-    production criterion satisfies it ([Instance/PositivityInst.v]). *)
+    This certificate supplies the positivity evidence used by the
+    comparison-based proof. The generic constructor telescope requirement
+    is in [SetModelPositivitySpecification]. *)
 Class PositivityShape {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} : Type := {
   psh_ctor : forall Σ kn md i body j cd,
     on_inductive (lift_typing typing) Σ kn md ->

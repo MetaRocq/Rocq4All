@@ -126,15 +126,14 @@ End Local.
 (** The interpretation of a fixpoint is the union of a separation
     indexed by unique solutions. A graph entry therefore witnesses a
     solution. The inhabited-domain premise is essential here. *)
-Lemma typed_singleton_unfold g v γ d n X Y a :
+Lemma typed_singleton_unfold g v γ d X Y a :
   let f := interp g v γ (tFix [d] 0) in
-  f ∈ setPi n X Y -> a ∈ X ->
+  f ∈ InformativeProducts.setPi X Y -> a ∈ X ->
   f ≡ interp g v (ctx_env 1 [f] γ) d.(dbody).
 Proof.
-  intros f typed ha. apply ZFincomp in typed.
-  destruct typed as [arrow _].
-  have entry := setAppArr_inRel arrow ha.
-  unfold graphToRel, f in entry. rw interp_tFix in entry.
+  intros f typed ha.
+  have entry := InformativeProducts.setPi_pair _ _ _ _ typed ha.
+  unfold f in entry. rw interp_tFix in entry.
   unfold fix_val in entry. apply ZFinunion in entry.
   destruct entry as [y [mem _]]. apply ZFincomp in mem.
   destruct mem as [_ [l [sol _]]].

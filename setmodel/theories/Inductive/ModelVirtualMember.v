@@ -280,7 +280,7 @@ Proof.
     { intros a. destruct (IH2 (S k) _ _ (Rk_up k γ γ' a hR)) as [e2 _]. exact (e2 h2). }
     destruct Sort.is_propositional.
     + apply propPi_ext; [exact (e1 h1)|intros a _; apply hB].
-    + apply setPi_ext; [exact (e1 h1)|intros a _; apply hB].
+    + apply InformativeProducts.setPi_ext; [exact (e1 h1)|intros a _; apply hB].
   - (* tLambda *) intros h. apply andb_prop in h as [h1 h2]. destruct IHt1 as [IH1], IHt3 as [IH3].
     destruct (IH1 k γ γ' hR) as [e1 _]. cbn [interp].
     destruct Sort.is_propositional; [reflexivity|].

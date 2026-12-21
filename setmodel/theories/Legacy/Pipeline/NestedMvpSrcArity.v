@@ -29,10 +29,9 @@ Module NestedMvpCopyArity.
       [mvp_varity_r] satisfy [mvp_mt0_r].
 
     Names are part of the agreement: the guard predicate is abstract and its
-    laws only transport it along environments that keep [ind_name]
-    ([guard_annotation_lookup_agreement] keeps it in the skeleton,
-    [rename_oib] keeps it), so a typing transport between arity environments
-    that differ in body names is not derivable. *)
+    laws do not identify arity environments with different body names.
+    The model-local renaming premise applies to [rename_oib], which also
+    keeps [ind_name], so it does not supply this typing transport either. *)
 Import MetaRocq.Utils.utils.
 Import MetaRocq.Common.config MetaRocq.Common.BasicAst MetaRocq.Common.Universes MetaRocq.Common.Environment MetaRocq.Common.EnvironmentTyping.
 Import MetaRocq.PCUIC.PCUICAst MetaRocq.PCUIC.utils.PCUICAstUtils MetaRocq.PCUIC.PCUICTyping.
@@ -214,6 +213,11 @@ Section SrcEnv.
 Context {orc : mvp_orc} {ft : mvp_ftab} {hxf : mvp_hxf}.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Renaming preservation is supplied by the guard chosen for this model. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Let univs := md.(ind_universes).
 Let Σ : global_env_ext := (Σ0, univs).
@@ -306,7 +310,8 @@ Qed.
 Lemma mvp_src_typing_swap Γ t T : ΣS ;;; Γ |- t : T -> Σt ;;; nested_map_context sw Γ |- rn t : rn T.
 Proof.
   exact (typing_rename_inductives sw ΣS.1 univs Σt.1 mvp_src_agree (mvp_swap_injective kn target)
-    mvp_src_prefix_agree mvp_src_rec_agree (mvp_fresh_target Σ0 kn target md cps wfΣ0 ftg) Γ t T).
+    mvp_src_prefix_agree mvp_src_rec_agree (mvp_fresh_target Σ0 kn target md cps wfΣ0 ftg)
+    (guard_transport_all sw ΣS.1 Σt.1) Γ t T).
 Qed.
 
 Lemma mvp_src_extends : extends Σ0 ΣS.1.
@@ -397,6 +402,7 @@ Proof.
   - exact (mvp_src_sorts_uniform wfΣt).
   - apply ind_rec_args_independent_arities_decl.
   - left. apply arities_decl_idempotent.
+ - apply arities_decl_recursive_instances.
 Qed.
 
 Lemma mvp_src_wf (wfΣt : wf Σt.1) : wf ΣS.1.

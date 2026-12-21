@@ -9,8 +9,8 @@
     eliminations, relevance, universes and variance are kept.
 
     The pass is decidable and partial: it refuses a body with projections
-    and a block whose parameters are not all assumptions or whose variance
-    check fails once rebuilt (as the normalizing pass does).  The gate asks
+    and a rebuilt block whose parameters are not all assumptions or whose
+    variance or recursive universe instance check fails. The gate asks
     besides that every let-in field's body and type be block-free
     ([mvp_zeta_freeb]). *)
 From Stdlib Require Import ssreflect ssrbool Lia.
@@ -62,6 +62,7 @@ Definition mvp_zeta_block (md : mutual_inductive_body) : option mutual_inductive
                   ind_bodies := bs'; ind_universes := md.(ind_universes);
                   ind_variance := md.(ind_variance) |} in
     if forallb SupportedNestedSpec.is_assumption md.(ind_params) && pcuic_inductive_variance_ok kn md'
+      && model_recursive_instancesb kn md'
     then Some md' else None
   | None => None
   end.
@@ -104,9 +105,23 @@ Lemma mvp_zeta_block_inv kn md md' : mvp_zeta_block kn md = Some md' ->
   mvp_omapi (mvp_zeta_body kn md) 0 md.(ind_bodies) = Some md'.(ind_bodies).
 Proof.
   rw /mvp_zeta_block. destruct mvp_omapi as [bs'|]; [|discriminate].
-  destruct (forallb _ _ && _) eqn:h; [|discriminate]. intros [= <-]. move/andP: h => [h1 h2].
+  match goal with |- (if ?checked then _ else _) = _ -> _ =>
+    destruct checked eqn:h end; [|discriminate]. intros [= <-]. move/andP: h => [/andP [h1 h2] _].
   cbn. repeat split; assumption.
 Qed.
+
+Lemma mvp_zeta_block_recursive_instances kn md md' :
+  mvp_zeta_block kn md = Some md' ->
+  recursive_instances_are_abstract kn md'.
+Proof.
+  unfold mvp_zeta_block.
+  destruct (mvp_omapi _ 0 (ind_bodies md)) as [bodies|]; [|discriminate].
+  match goal with |- (if ?checked then _ else _) = _ -> _ =>
+    destruct checked eqn:valid; [|discriminate] end.
+  intros [= <-]. apply model_recursive_instancesb_sound.
+  exact (proj2 (andb_prop _ _ valid)).
+Qed.
+
 
 Lemma mvp_zeta_body_inv kn md i b b' : mvp_zeta_body kn md i b = Some b' ->
   Sort.is_sprop b.(ind_sort) = false /\ b.(ind_projs) = [] /\

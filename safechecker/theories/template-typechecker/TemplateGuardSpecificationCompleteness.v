@@ -11,19 +11,24 @@ Set Default Goal Selector "!".
 
 Section Consequences.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-  {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations}
+  {tgc : TemplateGuardChecker} {tgco : TemplateGuardCorrespondence} {tgob : TemplateGuardObligations}
   (Σ : global_env_ext) ds (translated : staged_declarations_translation Σ.1.(declarations) ds)
   (wfΣ : wf Σ).
 
-Lemma template_guard_complete :
+(** A typed guarded block is accepted by the Template checker. *)
+Lemma template_guard_complete (hInj : DeepTypeCtorInjStatement Σ)
+    (hNorm : PCUICNormalCertificate.TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : PCUICNormalComparisonInduction.DeclarativeComparisonInjectivity Σ) :
   direct_recursive_guard_complete (Σ := Σ)
     (template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
 Proof.
   intros is_cofix Γ mfix wfΓ types bodies guarded.
   apply Bool.andb_true_iff. destruct is_cofix; destruct guarded as [guarded wellformed]; split.
-  - exact (proj2 (template_guard_coincides Σ ds true Γ mfix translated) guarded).
+  - exact (template_guard_acceptance_complete Σ ds true Γ mfix wfΣ translated
+      hInj hNorm hComparison wfΓ types bodies wellformed guarded).
   - exact (direct_wf_cofixpoint_complete wfΣ translated types wellformed).
-  - exact (proj2 (template_guard_coincides Σ ds false Γ mfix translated) guarded).
+  - exact (template_guard_acceptance_complete Σ ds false Γ mfix wfΣ translated
+      hInj hNorm hComparison wfΓ types bodies wellformed guarded).
   - exact (direct_wf_fixpoint_complete wfΣ translated types wellformed).
 Qed.
 

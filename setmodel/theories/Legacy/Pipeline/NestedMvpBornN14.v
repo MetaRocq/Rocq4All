@@ -62,6 +62,11 @@ Context {orc : mvp_orc} {ft : mvp_ftab} {ft2 : mvp_ftab2} {hxf : mvp_hxf}.
 Section SoundGueN12.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Local Abbreviation D := Σ0.(declarations).
 Let univs := md.(ind_universes).
@@ -96,7 +101,7 @@ Proof.
   destruct (mvp_container_capb_atl_g_inv sb D target md _ _ _ _ _ _ _ hatl) as [_ [hargs _]].
   have hueo : mvp_ue_ok ue (global_ext_levels Σ).
   { destruct hue' as [->| ->]; [exact I|exact hue]. }
-  exact (copy_subslet_tgt_n13 (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  exact (copy_subslet_tgt_n13 (guard_transport_all := guard_transport_all) (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     hcps0 ue hueo e.1 cmd hico hcm hcons e.2 b.(bsh_mt) hmt0r hargs wfΣt).
 Qed.
 
@@ -111,7 +116,7 @@ Proof.
   destruct (mvp_container_capb_atl_g_inv sb D target md _ _ _ _ _ _ _ hatl) as [_ [hargs _]].
   have hueo : mvp_ue_ok ue (global_ext_levels Σ).
   { destruct hue' as [->| ->]; [exact I|exact hue]. }
-  exact (copy_subslet_tgt_n13 (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  exact (copy_subslet_tgt_n13 (guard_transport_all := guard_transport_all) (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     hcps0 ue hueo e.1 cmd hico hcm hcons e.2 b.(bsh_mt) hmt0r hargs wfΣt).
 Qed.
 End SoundGueN12.
@@ -166,6 +171,11 @@ Context {orc : mvp_orc} {ft : mvp_ftab} {ft2 : mvp_ftab2} {hxf : mvp_hxf}.
 Section SoundGueN12.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Local Abbreviation D := Σ0.(declarations).
 Let univs := md.(ind_universes).
@@ -200,7 +210,7 @@ Proof.
   destruct (mvp_container_capb_atl_g_inv sb D target md _ _ _ _ _ _ _ hatl) as [_ [hargs _]].
   have hueo : mvp_ue_ok ue (global_ext_levels Σ).
   { destruct hue' as [->| ->]; [exact I|exact hue]. }
-  exact (copy_subslet_tgt_n14 (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  exact (copy_subslet_tgt_n14 (guard_transport_all := guard_transport_all) (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     hcps0 ue hueo e.1 cmd hico hcm hcons e.2 b.(bsh_mt) hmt0r hargs wfΣt).
 Qed.
 
@@ -215,7 +225,7 @@ Proof.
   destruct (mvp_container_capb_atl_g_inv sb D target md _ _ _ _ _ _ _ hatl) as [_ [hargs _]].
   have hueo : mvp_ue_ok ue (global_ext_levels Σ).
   { destruct hue' as [->| ->]; [exact I|exact hue]. }
-  exact (copy_subslet_tgt_n14 (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  exact (copy_subslet_tgt_n14 (guard_transport_all := guard_transport_all) (hup := hup) (hpxs := hpxs) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     hcps0 ue hueo e.1 cmd hico hcm hcons e.2 b.(bsh_mt) hmt0r hargs wfΣt).
 Qed.
 End SoundGueN12.

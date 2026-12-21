@@ -52,11 +52,11 @@ Proof.
    + apply ZFincomp in member. destruct member as [one values]. apply ZFincomp. split; [exact one|].
      intros a ha. apply (IH v (scons a E)).
      exact (values a (transpS (fun A => a ∈ A) (sym domain) ha)).
-   + apply ZFincomp in member. destruct member as [function values]. apply ZFincomp. split.
-     * exact (transpS (fun A => x ∈ A ⇒ 𝕍 _) domain function).
-     * intros a ha. have source := transpS (fun A => a ∈ A) (sym domain) ha.
-       refine (transpS (fun A => setAppArr A (𝕍 _) x a ∈ _) domain _).
-       exact (IH v (scons a E) _ (values a source)).
+   + apply InformativeProducts.in_setPi_iff in member as [graph values].
+     apply InformativeProducts.in_setPi_iff. split.
+     * exact (trans graph (lam_ext _ _ _ _ domain (fun _ _ => eqS_refl _))).
+     * intros a ha. apply (IH v (scons a E)).
+       exact (values a (transpS (fun A => a ∈ A) (sym domain) ha)).
  - cbn in member |- *.
    refine (transpS (fun A => x ∈ A) (interp_subst0 _ _ _ _ _) _).
    apply (IH v E). exact (transpS (fun A => x ∈ A) (sym (interp_subst0 _ _ _ _ _)) member).

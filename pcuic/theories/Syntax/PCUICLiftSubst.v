@@ -769,5 +769,58 @@ Qed.
 Lemma expand_lets_k_nil k t : expand_lets_k [] k t = t.
 Proof. by rw /expand_lets_k /= subst_empty lift0_id. Qed.
 
+(** The Boolean context check supplies the library's propositional view. *)
+Lemma assumption_context_of_boolean ctx :
+  is_assumption_context ctx = true -> assumption_context ctx.
+Proof.
+  induction ctx as [|[na [value|] A sd] ctx ih]; cbn; intro assumptions;
+    try discriminate; constructor; auto.
+Qed.
 
+(** Direct field lookup through the generator's context lift. *)
+Lemma nth_error_lift_context n k ctx i :
+  nth_error (PCUICEnvironment.lift_context n k ctx) i =
+  option_map (map_decl (lift n (k + #|ctx| - S i))) (nth_error ctx i).
+Proof.
+  rewrite lift_context_alt nth_error_mapi.
+  destruct (nth_error ctx i) as [d|] eqn:found; cbn; [|reflexivity].
+  pose proof (nth_error_Some_length found).
+  replace (Nat.pred #|ctx| - i + k) with (k + #|ctx| - S i) by lia.
+  reflexivity.
+Qed.
 
+Lemma is_assumption_context_lift_context n k ctx :
+  is_assumption_context (lift_context n k ctx) = is_assumption_context ctx.
+Proof.
+  induction ctx as [|[na [value|] A sd] ctx ih]; [reflexivity| |].
+  all: rewrite lift_context_snoc0; cbn; auto.
+Qed.
+
+(** Lifting and substitution preserve absence of an inductive block. *)
+
+Lemma no_ind_occ_lift kn t n k :
+  no_ind_occ kn (lift n k t) = no_ind_occ kn t.
+Proof.
+  induction t in n, k |- * using term_forall_list_ind;
+    cbn in *; autorewrite with map;
+    unfold test_predicate, test_branch, test_def in *;
+    solve_all; try easy; try solve [f_equal; solve_all].
+  - unfold map_predicate_k, map_branch_k. cbn.
+    autorewrite with map. rw IHt b. repeat (f_equal; solve_all).
+  - unfold map_def, test_def. cbn. repeat (f_equal; solve_all).
+  - unfold map_def, test_def. cbn. repeat (f_equal; solve_all).
+Qed.
+
+Lemma no_ind_occ_subst kn t σ k
+    (values : forallb (no_ind_occ kn) σ) :
+  no_ind_occ kn t -> no_ind_occ kn (subst σ k t).
+Proof.
+  induction t in k |- * using term_forall_list_ind; intros absent;
+    cbn in *; autorewrite with map;
+    unfold test_predicate, test_branch, test_def in *;
+    repeat (rtoProp; cbn in *; solve_all); try easy.
+  - destruct (Nat.leb k n) eqn:above; cbn; [|reflexivity].
+    destruct (nth_error σ (n - k)) as [value|] eqn:lookup; cbn; [|reflexivity].
+    rw no_ind_occ_lift.
+    exact (nth_error_all lookup values).
+Qed.

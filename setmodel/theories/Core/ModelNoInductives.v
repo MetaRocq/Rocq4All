@@ -362,19 +362,6 @@ Lemma declared_name_cons univs retro kn d rest c :
   declared_name (mk_global_env univs ((kn, d) :: rest) retro) c.
 Proof. unfold declared_name. cbn. intros ->. now rw orb_true_r. Qed.
 
-Lemma declared_minductive_cons_inv univs retro kn d rest c m :
-  fresh_global kn rest ->
-  declared_minductive (mk_global_env univs ((kn, d) :: rest) retro) c m ->
-  (c = kn /\ d = InductiveDecl m) \/
-  (c <> kn /\ declared_minductive (mk_global_env univs rest retro) c m).
-Proof.
-  intros hfresh [e|hin].
-  - left. injection e as -> ->. now split.
-  - right. split; [|exact hin].
-    intros ->. unfold fresh_global in hfresh. rw Forall_forall in hfresh.
-    exact (hfresh _ hin eq_refl).
-Qed.
-
 Lemma tclosed_impl (P Q : kername -> bool) k T :
   (forall c, P c -> Q c) -> tclosed P k T -> tclosed Q k T.
 Proof.

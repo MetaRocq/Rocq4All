@@ -436,6 +436,11 @@ End FinalChecks.
 Section BodiesFinal.
 Context {orc : mvp_orc} {hxf : mvp_hxf} {ft : mvp_ftab} {ft2 : mvp_ftab2} {cf : checker_flags}
   {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Let univs := md.(ind_universes).
 Let Σ : global_env_ext := (Σ0, univs).
@@ -566,7 +571,7 @@ Proof.
   - exact (All_nth_error _ _ _ _ _ (mvp_born_final_parameters sb D kn target md) hr).
   - apply forall_nth_error_All. intros j c hj. cbn in hj. rw nth_error_map in hj.
     destruct (nth_error bo.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
-    exact (mvp_original_ncc_typed_bx (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
+    exact (mvp_original_ncc_typed_bx (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
       (hup := hup) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hcps0
       wfΣt hord hsorts hccl mvp_born_final_hkx hcaps hdeps i bo j c' hb hc).
   - cbn [mvp_original_body nbv_constructors nbv_sort nbv_elimination].
@@ -584,7 +589,7 @@ Proof.
     destruct (nth_error bo.(ind_ctors) j) as [c'|] eqn:hc; [|discriminate]. injection hj as <-.
     have hpl : #|mvp_params md| = #|md.(ind_params)| by rw /mvp_params List.length_rev length_map.
     rw (mvp_original_body_indices Σ0 kn target md wfΣ0 fkn onI (mvp_indexed_capb_asmb _ _ _ _ hidx) i bo hb) (mvp_params_context md hpa) hpl.
-    exact (mvp_original_ncc_indices_bx (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
+    exact (mvp_original_ncc_indices_bx (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
       (hup := hup) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa hidx hcps0
       wfΣt hord hsorts hccl mvp_born_final_hkx hcaps hdeps i bo j c' hb hc).
 Qed.
@@ -662,7 +667,7 @@ Proof.
   { rw /b /mvp_bshare_bixk_n3. cbn [bsh_sh]. by rw mvp_share_origs. }
   have hty := mvp_born_tyck_allb_at sb D target md _ b k cmd bc c htyall hk hcm hbI hcI.
   cbv zeta in hty. rw emt eo in hty.
-  pose proof (born_ctor_typed_n15_x (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
+  pose proof (born_ctor_typed_n15_x (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
     (hup := hup) (hpxs := hpxs) (cvx := mvp_copy_cv10 D) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0)
     (lic := lic10) (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
     (hlic_of := mvp_lic_le_p _ _ (mvp_cvy_le_cvy10 D))
@@ -674,7 +679,7 @@ Proof.
     (mvp_copy_indices_xb_or D _ ua k cmd hix) hs2k hassum hrec hbk b0 bc j c hb hj hF hlg hn2
     (fun Ξ1 d Ξ2 v eA hfb => mvp_born_tyck_c_spec Σ0 kn target md cps k cmd _ _ _ _ _ _ _ _ _ hL _ _ hty Ξ1 d Ξ2 v eA hfb)) as hct.
   split; [exact hct|].
-  exact (born_ctor_idx_n15_l (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
+  exact (born_ctor_idx_n15_l (guard_transport_all := guard_transport_all) (pst := pst) (gcc := gcc) sb Σ0 kn target md ik keys T
     (hup := hup) (hpxs := hpxs) (cvx := mvp_copy_cv10 D) (hcvx := mvp_cvx_sound_cv10 Σ0 wfΣ0)
     (lic := lic10) (hlic := mvp_lic_sound_p Σ0 wfΣ0 _ (mvp_cvx_sound_cvy10 Σ0 wfΣ0))
     (lsc := lsc10)

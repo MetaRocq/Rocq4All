@@ -46,26 +46,25 @@ Proof.
     (ih ∅ empty_in_oneS i a (trans (AC.pfst_pair _ _) e))).
 Qed.
 
-Context (m : nat) (D : ZFSet) (hD : D ∈ 𝕍 n).
+Context (D : ZFSet) (hD : D ∈ 𝕍 n).
 Definition arrow_occ (no : nest_occ n) : nest_occ n :=
-  {| na_F := fun E X => setPi m D (fun _ => na_F no E X);
+  {| na_F := fun E X => InformativeProducts.setPi D (fun _ => na_F no E X);
      na_A := D ⨯ na_A no;
-     na_B := fun E f => AC.dpairs D (fun d => na_B no E (setAppArr D (𝕍 m) f d));
-     na_g := fun E f p => na_g no E (setAppArr D (𝕍 m) f (AC.pfst p)) (AC.psnd p);
+     na_B := fun E f => AC.dpairs D (fun d => na_B no E (app f d));
+     na_g := fun E f p => na_g no E (app f (AC.pfst p)) (AC.psnd p);
      na_small := setProd_typing n hD (na_small no);
-     na_acc := fun E => AC.acc_arr n m D _ _ _ _ (na_acc no E) |}.
+     na_acc := fun E => AC.acc_arr n D _ _ _ _ (na_acc no E) |}.
 
 Lemma force_ih P no E X f d :
   f ∈ na_F (arrow_occ no) E X -> d ∈ D ->
   field_ih P (arrow_occ no) E f -> field_ih P no E (app f d).
 Proof.
-  intros hf hd ih. cbn in hf. apply ZFincomp in hf.
-  refine (transpS (field_ih P no E) (sym (app_graph _ _ _ _ (fstS hf) hd)) _).
+  intros hf hd ih.
   intros p hp.
   pose proof (ih ⟨ d ; p ⟩ (AC.dpairs_intro D
-    (fun z => na_B no E (setAppArr D (𝕍 m) f z)) d p hd hp)) as h.
+    (fun z => na_B no E (app f z)) d p hd hp)) as h.
   refine (transpS (fun o => onCode P (AC.pfst o) (AC.psnd o)) _ h).
-  exact (fequal2 (fun z b => na_g no E (setAppArr D (𝕍 m) f z) b)
+  exact (fequal2 (fun z b => na_g no E (app f z) b)
     (AC.pfst_pair d p) (AC.psnd_pair d p)).
 Qed.
 End Fields.
@@ -206,9 +205,9 @@ Definition branch_rules (R : rhs -> ZFSet -> SProp) : SProp :=
   (forall c, D c -> R (fun rec => rec c) (T c)) ∧
   (forall F A (K : ZFSet -> rhs) B, R F A -> (∀ x ∈ A, R (K x) B) ->
       R (fun rec => K (F rec) rec) B) ∧
-  (forall n A B (F : ZFSet -> rhs), (∀ x ∈ A, B x ∈ 𝕍 n) ->
+  (forall A B (F : ZFSet -> rhs),
       (∀ x ∈ A, R (F x) (B x)) ->
-      R (fun rec => lam A (fun x => F x rec)) (setPi n A B)) ∧
+      R (fun rec => lam A (fun x => F x rec)) (InformativeProducts.setPi A B)) ∧
   (forall F G A, R F A -> (forall rec, F rec ≡ G rec) -> R G A).
 
 Definition branch_ih (F : rhs) A : SProp :=
@@ -228,12 +227,12 @@ Proof.
   exact (bind F A K B (a R rules) (fun x hx => b x hx R rules)).
 Qed.
 
-Lemma branch_lambda n A B (F : ZFSet -> rhs) :
-  (∀ x ∈ A, B x ∈ 𝕍 n) -> (∀ x ∈ A, branch_ih (F x) (B x)) ->
-  branch_ih (fun rec => lam A (fun x => F x rec)) (setPi n A B).
+Lemma branch_lambda A B (F : ZFSet -> rhs) :
+  (∀ x ∈ A, branch_ih (F x) (B x)) ->
+  branch_ih (fun rec => lam A (fun x => F x rec)) (InformativeProducts.setPi A B).
 Proof.
-  intros hB hF R rules. pose proof rules as [_ [_ [_ [abs _]]]].
-  exact (abs n A B F hB (fun x hx => hF x hx R rules)).
+  intros hF R rules. pose proof rules as [_ [_ [_ [abs _]]]].
+  exact (abs A B F (fun x hx => hF x hx R rules)).
 Qed.
 
 Lemma branch_eq F G A :
@@ -283,8 +282,8 @@ Proof.
     destruct (a rec hr) as [hf ef]. destruct (b (f rec) hf rec hr) as [hk ek].
     split; [exact hk|]. intros rec' e.
     exact (trans (ek rec' e) (fequal (fun z => K z rec') (ef rec' e))).
-  - intros n B C f hC body rec hr. split.
-    + exact (lam_in_pi n B C _ hC (fun x hx => fstS (body x hx rec hr))).
+  - intros B C f body rec hr. split.
+    + exact (InformativeProducts.lam_in_pi B C _ (fun x hx => fstS (body x hx rec hr))).
     + intros rec' e. apply lam_ext; [reflexivity|].
       intros x hx. exact (sndS (body x hx rec hr) rec' e).
   - intros f g B a e rec hr. destruct (a rec hr) as [hf ef]. split.

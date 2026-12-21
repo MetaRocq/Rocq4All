@@ -57,7 +57,7 @@ Lemma mvp_k_keptb_nsp {orc : mvp_orc} {cf : checker_flags} lk0 lka cv0 cva wfu k
   mvp_k_keptb lk0 lka cv0 cva wfu kn md -> nth_error md.(ind_bodies) i = Some b ->
   ~~ Sort.is_sprop b.(ind_sort).
 Proof.
-  move=> /andP [_ hb] hi.
+  move=> /andP [/andP [_ hb] _] hi.
   have := mvp_k_forallb_mapi _ _ _ _ hb hi. unfold mvp_k_bodyb.
   move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [_ _] _] _] hsp] _] _] _]. exact hsp.
 Qed.

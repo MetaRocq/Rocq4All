@@ -4437,3 +4437,47 @@ Proof.
     replace (S k + i)%nat with (k + S i)%nat by lia.
     exact (entries (S i) x' y' left right).
 Qed.
+
+(** Indexed construction respects related component lists and truncates together. *)
+(** With equally long inputs, a successful indexed traversal relates each output
+    to the corresponding left input at its original index. *)
+(** Flattening the grouped methods preserves their relation to the grouped
+    constructor enumeration, including components with no constructors. *)
+(** Transfer a successful sequence using correspondence only on successes. *)
+Lemma sequence_options_related {A B} (f : A -> B) xs ts ys :
+  All2 (fun x t => forall y, x = Some y -> t = Some (f y)) xs ts ->
+  map_option_out xs = Some ys ->
+  map_option_out ts = Some (map f ys).
+Proof.
+  intros related. induction related as [|x t xs ts head related ih] in ys |- *.
+  - cbn. intros [= <-]. reflexivity.
+  - destruct x as [x|]; cbn; [|discriminate].
+    destruct (map_option_out xs) as [tail|] eqn:rest; [|discriminate].
+    intros [= <-]. rw (head x eq_refl). cbn. rw (ih tail eq_refl). reflexivity.
+Qed.
+
+Lemma All2_forallb_eq {A B} (f : A -> bool) (g : B -> bool) xs ys :
+  All2 (fun x y => f x = g y) xs ys -> forallb f xs = forallb g ys.
+Proof. intros H. induction H; cbn; [reflexivity|now rw r IHAll2]. Qed.
+
+Lemma map_option_out_map_Some {A B} (f : A -> option B) l l' :
+  map_option_out (map f l) = Some l' -> All2 (fun a b => f a = Some b) l l'.
+Proof.
+  induction l in l' |- *; cbn.
+  - intros [= <-]. constructor.
+  - destruct (f a) eqn:e; [|discriminate].
+    destruct map_option_out eqn:e'; [|discriminate].
+    intros [= <-]. constructor; auto.
+Qed.
+
+Lemma All2_map_option_out {A B} (f : A -> option B) l l' :
+  All2 (fun a b => f a = Some b) l l' -> map_option_out (map f l) = Some l'.
+Proof. induction 1; cbn; auto. rw r IHX //. Qed.
+
+Lemma map_option_out_map_eq {A B} (f : A -> option B) (g : A -> B) l :
+  All (fun x => f x = Some (g x)) l -> map_option_out (map f l) = Some (map g l).
+Proof. induction 1; cbn; auto. rw p IHX //. Qed.
+
+Lemma map_option_out_map_All2 {A B C} (f : A -> option C) (g : B -> C) l l' :
+  All2 (fun x y => f x = Some (g y)) l l' -> map_option_out (map f l) = Some (map g l').
+Proof. induction 1; cbn; auto. rw r IHX //. Qed.

@@ -536,8 +536,8 @@ primitive integers, floats and strings. The pipeline theorems rely on
 exactly the axioms of the checker's `run_template_nested_kernel_environment_sound`:
 these and `proof_irrelevance`. Like it, they take the guard checkers as
 parameters and the checker's certificate as a hypothesis (checker flags
-with the given `sprop`, the correctness of the PCUIC guard, the coincidence
-of the Template guard with it (`TemplateGuardCoincide`, for fixpoints and cofixpoints), its fixpoint
+with the given `sprop`, the correctness of the PCUIC guard, typed correspondence of the
+Template and PCUIC guards (`TemplateGuardCorrespondence`), fixpoint
 obligation soundness (`TemplateGuardObligations`), and `direct_kernel_assumptions`: `DeepTypeCtorInjStatement`,
 `DeepNormalizationIn` and `DeclarativeComparisonInjectivity` of every
 well-formed environment). `export/FORMAT.md` (section 13) lists the format
@@ -732,8 +732,8 @@ refusals carry no theorem either.
 What the executable trusts beyond these theorems is listed in the header of
 `pipeline/Driver.v`: the checker's certificate, which the theorems assume
 and the executable never builds (checker flags with the given `sprop`, the
-correctness of the PCUIC guard, the coincidence of the Template guard with
-it (`TemplateGuardCoincide`, for fixpoints and cofixpoints), its fixpoint
+correctness of the PCUIC guard, typed correspondence of the
+Template and PCUIC guards (`TemplateGuardCorrespondence`), fixpoint
 obligation soundness (`TemplateGuardObligations`), and `direct_kernel_assumptions`: `DeepTypeCtorInjStatement`, `DeepNormalizationIn` and
 `DeclarativeComparisonInjectivity` of every well-formed environment), and
 the implementation of the runtime guard. For Lean, `lean_template_guard`

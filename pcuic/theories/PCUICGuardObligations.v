@@ -138,23 +138,12 @@ Class GuardObligationsCorrect `{checker_flags} {gc : GuardChecker} :=
     guard_obligations Σ (rename_mfix mfix f) = map (inst_ob (ren f)) (guard_obligations Σ mfix) ;
 
   (* Raising the types of a guarded block keeps its obligations
-     (TO_REVIEW note 37); the guard itself is kept by
-     [guard_term_reannotation], the raise keeping the skeleton. *)
+     (TO_REVIEW note 37); the guard itself is preserved separately by
+     [guard_raise_condition] in [PCUICGuardSpecification]. *)
   guard_obligations_raise (Σ : global_env_ext) Γ mfix mfix' :
     fix_guard Σ Γ mfix -> raised_mfix mfix mfix' ->
     guard_obligations Σ mfix' = guard_obligations Σ mfix ;
-  (* Renaming global inductives ([PCUICInductiveRenaming.v]) along an
-     injective [f], into an environment declaring the renamed blocks (possibly
-     with appended bodies preserving the uniform prefix).  Like the laws
-     above, it is asked only when the (renamed) obligations are typed, in
-     the target environment: a checker that falls back to an untypable
-     obligation when the annotations do not fit need not commute then. *)
-  guard_obligations_rename_inductives f (Σ Σ' : global_env) φ Γ mfix :
-    rename_inductives_agree f Σ Σ' -> fix_guard (Σ, φ) Γ mfix ->
-    All (on_obligation (typing (Σ', φ)) (nested_map_context f Γ))
-      (map (rename_ob f) (guard_obligations (Σ, φ) mfix)) ->
-    guard_obligations (Σ', φ) (map (nested_map_def f) mfix) =
-      map (rename_ob f) (guard_obligations (Σ, φ) mfix) ;
+
 }.
 
 (** ** Consequences, in the shape the typing proofs use *)

@@ -160,7 +160,7 @@ Proof.
  change (cur E.nts_base ntr_valuation ntr_function (fun _ => A) (fun _ => ∅) ∈
    interp E.nts_base ntr_valuation (fun _ => A) ntr_function).
  apply recursive_cur_membership.
- - split; [intros a ha x hx; exact (ZFuniv_trans _ _ _ hx (oneS_in_univ _))|intros; exact ttS].
+ - cbn [recursive_rebuild_ready ntr_function Sort.is_propositional Sort.type0]. intros; exact ttS.
  - intros e he. apply empty_in_oneS.
 Qed.
 Example ntr_function_bounded_fibre A :
@@ -169,9 +169,7 @@ Proof.
  change (cur ntr_actual ntr_valuation ntr_function (fun _ => A) (fun _ => ∅) ∈
    interp ntr_actual ntr_valuation (fun _ => A) ntr_function).
  apply recursive_cur_membership.
- - split; [|intros; exact ttS]. intros a ha x hx.
-   change (x ∈ ZFcomp (𝕍 0) (fun y => 0 ≡ 0 ∧ y ∈ 𝕍 0)) in hx.
-   apply ZFincomp in hx. exact (fstS hx).
+ - cbn [recursive_rebuild_ready ntr_function Sort.is_propositional Sort.type0]. intros; exact ttS.
  - intros e he. change (∅ ∈ ZFcomp (𝕍 0) (fun y => 0 ≡ 0 ∧ y ∈ 𝕍 0)).
    apply ZFincomp. split; [apply empty_in_univ|split; [reflexivity|apply empty_in_univ]].
 Qed.

@@ -528,7 +528,7 @@ Proof.
       by (intros a; apply IH2; intros q T h γ'; exact (hp q T h γ')).
     destruct Sort.is_propositional.
     + apply propPi_ext; [exact (IH1 d γ hp)|intros a _; apply hB].
-    + apply setPi_ext; [exact (IH1 d γ hp)|intros a _; apply hB].
+    + apply InformativeProducts.setPi_ext; [exact (IH1 d γ hp)|intros a _; apply hB].
   - (* tLambda *) destruct IHt1 as [IH1], IHt3 as [IH3]. cbn [bpar interp].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [exact (IH1 d γ hp)|]. intros a _. apply IH3. intros q T h γ'. exact (hp q T h γ').

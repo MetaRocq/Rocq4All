@@ -133,6 +133,11 @@ End ChecksN12.
 Section SoundN12.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 Local Abbreviation D := Σ0.(declarations).
 Let univs := md.(ind_universes).
@@ -235,10 +240,10 @@ Proof.
     { exact (mvp_infer_cva_sound (lookup_global (mvp_src_decls D kn mdS)) mvp_poly_inst ΣS wfs (fun _ => eq_refl)
         (mvp_poly_inst_sound ΣS) (hup := hup) _ hcvss a' _ _ ha hws hwa). }
     exact (mvp_cmp_cv_sound ΣS _ hcvss _ s a' T0 T hc hws ta hTs). }
-  have h5 := mvp_src_typing_swap Σ0 kn target md cps wfΣ0 fkn ftg onI hblk hpa hidx hcps0 mt0 hmt0r _ _ _ hA0.
+  have h5 := (mvp_src_typing_swap (guard_transport_all := guard_transport_all)) Σ0 kn target md cps wfΣ0 fkn ftg onI hblk hpa hidx hcps0 mt0 hmt0r _ _ _ hA0.
   rw hfT (mvp_params_app Σ0 kn target md wfΣ0 fkn ftg onI)
     (@copy_caps_fixed orc hxf cf gc pc Σ0 kn target md hup hpxs wfΣ0 fkn ftg ue hue k' cmd' kc mt0 copy_n13_twin_args) in h5.
-  rw /a' mvp_swap_invol13 in h5. exact (h5 gcc).
+  rw /a' mvp_swap_invol13 in h5. exact h5.
 Qed.
 
 Lemma copy_arg_tgt_n13_g (wfΣt : wf Σt.1) a p : copy_ptype_ok Σ0 kn target md (p.(decl_type)@[ui]) ->
@@ -247,7 +252,7 @@ Lemma copy_arg_tgt_n13_g (wfΣt : wf Σt.1) a p : copy_ptype_ok Σ0 kn target md
 Proof.
   intros hp. rw /mvp_arg_capb_n13.
   destruct (mvp_arg_capb_n12 ue D kn target md mt0 kc ui a p) eqn:h => /= h'.
-  - exact (copy_arg_tgt_n12_g Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue k' cmd'
+  - exact (copy_arg_tgt_n12_g (guard_transport_all := guard_transport_all) Σ0 kn target md cps wfΣ0 hud fkn ftg onI hblk hpa hidx hcps0 ue hue k' cmd'
       kc mt0 hmt0r copy_n13_twin_args12 wfΣt a p hp h).
   - exact (copy_arg_tgt_sopenz13 wfΣt a p h').
 Qed.

@@ -285,7 +285,7 @@ Proof.
       (PCUICWeakeningEnvTyp.weaken_env_prop_typing (gcc := structural_guard_checker_correct))
       (PCUICWeakeningEnvTyp.weaken_arities_prop_typing (gcc := structural_guard_checker_correct))
       ((hu, hd) : wf (positivity_criterion := pcuic_positivity_criterion) (mk_global_env univs rest retro)) wf0 ext on). }
-  have [wtg [onT shp]] := mvp_compiled_target_environment_gen (gcc := structural_guard_checker_correct)
+  have [wtg [onT shp]] := mvp_compiled_target_environment_gen (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (gcc := structural_guard_checker_correct)
     (pst := mvp_kk_pst) (wd := true)
     univs retro d' kn tg md wf0 (fun _ _ _ h => h) hud fkn ftg ne onI hsrc hblk hpa hidx hfo hcv hord hsorts hcopy hdeps hs2.
   have ext' : extends (mk_global_env univs rest retro)

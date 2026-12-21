@@ -134,7 +134,7 @@ Proof.
     cbn [Ls.interp interp]; try reflexivity.
   - destruct IHt1 as [a], IHt2 as [b]. destruct Sort.is_propositional.
     + apply propPi_ext; [apply a|intros; apply b].
-    + apply setPi_ext; [apply a|intros; apply b].
+    + apply InformativeProducts.setPi_ext; [apply a|intros; apply b].
   - destruct IHt1 as [a], IHt3 as [b]. destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [apply a|intros; apply b].
   - destruct IHt1 as [a], IHt3 as [b].

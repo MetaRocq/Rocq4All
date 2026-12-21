@@ -579,7 +579,7 @@ Proof.
   move=> /andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [/andP [hpa hit] hfin] hsrc] hblk] hidx] hcs0] hok] hc0] hic] hk2] hty] hlate] hlead] hsorts] hccl] hcaps] hdeps] hidxi] hokk].
   have ftg : fresh_global tg rest := mvp_target_name_fresh rest kn.
   have ne : kn <> tg by (intros e'; exact (mvp_target_name_neq rest kn (eq_sym e'))).
-  have hbod := mvp_born_ix_final_bodies_g (ft := ftf rest kn tg md) (ft2 := ft2f rest kn tg md)
+  have hbod := mvp_born_ix_final_bodies_g (guard_transport_all := NestedInductiveRenamingTyping.structural_guard_rename_stable) (ft := ftf rest kn tg md) (ft2 := ft2f rest kn tg md)
     (gc := structural_guard_checker) (pc := mvp_triv_pc) (pst := mvp_triv_pst) (gcc := structural_guard_checker_correct)
     Σ0 kn tg md sb (Lff rest kn md' md) hcs0 w mvp_triv_accepts hud fkn ftg ne onI2 hsrc hblk hpa hidx hue hok hc0 hic hk2 hty
     (wd := wd) hlate hlead hsorts hccl hcaps hdeps hidxi hokk.

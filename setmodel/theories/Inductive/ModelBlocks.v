@@ -2,7 +2,7 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWeakeningEnv.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGlobalEnv PCUICWeakeningEnv.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets
@@ -126,37 +126,45 @@ Qed.
     constraints. *)
 Module GMB.
 Section Gen.
-Context {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gsh : GuardShape} {g : genv} (Sp : global_env -> universes_decl -> valuation -> Prop)
+Context {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {g : genv} (Sp : global_env -> universes_decl -> valuation -> Prop)
   (hS : forall Σ φ v, satisfies v (global_ext_constraints (Σ, φ)) -> Sp Σ φ v)
   (hSu : forall univs d rest retro φ v,
      Sp (mk_global_env univs (d :: rest) retro) φ v -> Sp (mk_global_env univs rest retro) φ v)
-  (GS : forall cf : checker_flags, @guard_sound cf gc).
+  {spines : bool} {cf : checker_flags} (GS : semantic_guard_sound_with_induction cf gc pc spines).
 
 (** The relevant-block facts of [GMRel] (in [ModelRelBlock]) at this section's parameters. *)
-Local Abbreviation ro_hX := (GMRel.ro_hX (g:=g) (gsh:=gsh) Sp hS GS).
-Local Abbreviation ro_sndL := (GMRel.ro_sndL (g:=g) (gsh:=gsh) Sp hS GS).
-Local Abbreviation rel_small_le := (GMRel.rel_small_le (g:=g) (gsh:=gsh) Sp hS GS).
-Local Abbreviation rel_small := (GMRel.rel_small (g:=g) (gsh:=gsh) Sp hS GS).
-Local Abbreviation rel_field_prop := (GMRel.rel_field_prop (g:=g) (gsh:=gsh) Sp hS GS).
+Local Abbreviation ro_hX := (GMRel.ro_hX (g:=g) Sp hS GS).
+Local Abbreviation ro_sndL := (GMRel.ro_sndL (g:=g) Sp hS GS).
+Local Abbreviation rel_small_le := (GMRel.rel_small_le (g:=g) Sp hS GS).
+Local Abbreviation rel_small := (GMRel.rel_small (g:=g) Sp hS GS).
+Local Abbreviation rel_field_prop := (GMRel.rel_field_prop (g:=g) Sp hS GS).
 
 (** The scope closedness of a typed block, [bo_closed] of [GM.block_ok]: it
     follows from the typing alone, plain or nested. *)
-Lemma ind_closed_typed {cf : checker_flags} {gcc : GuardCheckerCorrect} univs retro kn mdecl rest :
+Lemma ind_closed_typed {gcc : GuardCheckerCorrect} univs retro kn mdecl rest :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   genv_model Sp (mk_global_env univs rest retro) g ->
+  spine_induction_when spines Sp (mk_global_env univs rest retro) g ->
   on_udecl univs mdecl.(ind_universes) ->
   on_inductive (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes)) kn mdecl ->
   forall i idecl, nth_error mdecl.(ind_bodies) i = Some idecl ->
   ind_closed (fun c => (kn == c) || declared_name (mk_global_env univs rest retro) c) mdecl idecl.
 Proof.
-  intros wfr hfresh IH hud hoi i idecl hn.
-  destruct (gm_sound_in Sp hS (GS _) _ _ (ind_universes mdecl) _ IH wfr eq_refl) as [sndr _].
+  intros wfr hfresh IH hspine hud hoi i idecl hn.
+  destruct (gm_sound_in_semantic Sp hS GS _ _ (ind_universes mdecl) _ IH wfr eq_refl wfr hspine) as [sndr _].
   have hp := wfl_tclosed _ _ sndr _ (onParams hoi).
-  pose proof (GM.env_model_cons (gcc:=gcc) Sp hSu univs retro kn (InductiveDecl (arities_decl mdecl)) rest
-                (mk_global_env univs rest retro) wfr eq_refl hfresh IH
-                (or_introl (variant_arities kn mdecl),
-                 GM.block_ok_arities (gsh:=gsh) (gcc:=gcc) Sp hS GS univs retro kn mdecl rest wfr IH hud hoi)) as hma.
-  destruct (gm_sound_in Sp hS (GS _) _ _ (ind_universes mdecl) _ hma wfr eq_refl) as [snda _].
+  set (d := InductiveDecl (arities_decl mdecl)).
+  have hdecl : GM.decl_ok (mk_global_env univs rest retro) g kn d :=
+    (or_introl (variant_arities kn mdecl),
+     GM.block_ok_arities_semantic (pst:=pst) (gcc:=gcc) Sp hS GS univs retro kn mdecl rest wfr IH hspine hud hoi).
+  pose proof (GM.env_model_cons (gcc:=gcc) Sp hSu univs retro kn d rest
+    (mk_global_env univs rest retro) wfr eq_refl hfresh IH hdecl) as hma.
+  pose proof (GM.spine_induction_when_cons Sp hSu spines univs retro kn d rest hfresh IH hdecl hspine
+    (fun _ => declaration_constructor_fields_arities kn mdecl)) as hmasp.
+  subst d.
+  have wfa : wf (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro).
+  { destruct wfr as [[hu] hd]. exact (wf_arities_env hu hd hfresh hud hoi). }
+  destruct (gm_sound_in_semantic Sp hS GS _ _ (ind_universes mdecl) _ hma wfr eq_refl wfa hmasp) as [snda _].
   split; [exact (eq_sym (onNpars hoi))|exact (tclosed_impl _ _ _ _ (fun c h => or_right kn c _ h) hp)|].
   apply Forall_forall. intros cdecl hin. destruct (In_nth_error _ _ hin) as [k hk].
   have hb := Alli_nth_error _ _ _ _ _ _ (onInductives hoi) hn.
@@ -193,7 +201,7 @@ Qed.
     [bo_recarg] asks.  The nested classes of [ModelNestedMono] and
     [ModelNestedGen] supply the first two ([qnested_ctor_mono],
     [qnested_lfp_small]); the last two are computed. *)
-Definition nested_shape {cf : checker_flags} univs retro kn mdecl (rest : global_declarations) : Prop :=
+Definition nested_shape univs retro kn mdecl (rest : global_declarations) : Prop :=
   rel_block kn mdecl /\
   Box (ctor_mono_on (block_base g kn mdecl) kn mdecl
          (mono_sat (global_constraints (mk_global_env univs rest retro)))) /\
@@ -213,29 +221,37 @@ Definition nested_shape {cf : checker_flags} univs retro kn mdecl (rest : global
     nth_error idecl.(ind_ctors) k = Some cdecl -> ctor_kfree kn mdecl i cdecl) /\
   recarg_ok kn mdecl.
 
-Definition shape_decl {cf : checker_flags} univs retro kn mdecl rest : Prop :=
+Definition shape_decl univs retro kn mdecl rest : Prop :=
   plain_positivity kn mdecl \/ nested_shape univs retro kn mdecl rest.
 
-Lemma shape_of_plain {cf : checker_flags} univs retro kn mdecl rest :
+Lemma shape_of_plain univs retro kn mdecl rest :
   plain_decl kn mdecl -> shape_decl univs retro kn mdecl rest.
 Proof. intros hpp. exact (or_introl hpp). Qed.
 
-Lemma block_ok_of {cf : checker_flags} {gcc : GuardCheckerCorrect} {psh : PositivityShape} univs retro kn mdecl rest :
+Lemma block_ok_of {gcc : GuardCheckerCorrect} {psh : ModelPositivityShape} univs retro kn mdecl rest :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   genv_model Sp (mk_global_env univs rest retro) g ->
+  spine_induction_when spines Sp (mk_global_env univs rest retro) g ->
   on_udecl univs mdecl.(ind_universes) ->
   on_inductive (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes)) kn mdecl ->
   supported_decl kn mdecl -> shape_decl univs retro kn mdecl rest ->
   GM.block_ok (mk_global_env univs rest retro) g kn mdecl.
 Proof.
-  intros wfr hfresh IH hud hoi hsup hsh.
-  destruct (gm_sound_in Sp hS (GS _) _ _ (ind_universes mdecl) _ IH wfr eq_refl) as [sndr _].
+  intros wfr hfresh IH hspine hud hoi hsup hsh.
+  destruct (gm_sound_in_semantic Sp hS GS _ _ (ind_universes mdecl) _ IH wfr eq_refl wfr hspine) as [sndr _].
   have hp := wfl_tclosed _ _ sndr _ (onParams hoi).
-  pose proof (GM.env_model_cons (gcc:=gcc) Sp hSu univs retro kn (InductiveDecl (arities_decl mdecl)) rest
-                (mk_global_env univs rest retro) wfr eq_refl hfresh IH
-                (or_introl (variant_arities kn mdecl),
-                 GM.block_ok_arities (gsh:=gsh) (gcc:=gcc) Sp hS GS univs retro kn mdecl rest wfr IH hud hoi)) as hma.
-  destruct (gm_sound_in Sp hS (GS _) _ _ (ind_universes mdecl) _ hma wfr eq_refl) as [snda _].
+  set (d := InductiveDecl (arities_decl mdecl)).
+  have hdecl : GM.decl_ok (mk_global_env univs rest retro) g kn d :=
+    (or_introl (variant_arities kn mdecl),
+     GM.block_ok_arities_semantic (pst:=pst) (gcc:=gcc) Sp hS GS univs retro kn mdecl rest wfr IH hspine hud hoi).
+  pose proof (GM.env_model_cons (gcc:=gcc) Sp hSu univs retro kn d rest
+    (mk_global_env univs rest retro) wfr eq_refl hfresh IH hdecl) as hma.
+  pose proof (GM.spine_induction_when_cons Sp hSu spines univs retro kn d rest hfresh IH hdecl hspine
+    (fun _ => declaration_constructor_fields_arities kn mdecl)) as hmasp.
+  subst d.
+  have wfa : wf (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro).
+  { destruct wfr as [[hu] hd]. exact (wf_arities_env hu hd hfresh hud hoi). }
+  destruct (gm_sound_in_semantic Sp hS GS _ _ (ind_universes mdecl) _ hma wfr eq_refl wfa hmasp) as [snda _].
   pose proof (genv_agree_sym _ _ _ (step_agree_fresh (g:=g) univs retro kn
                 (InductiveDecl (arities_decl mdecl)) rest hfresh)) as hra.
   pose proof (step_agree_other (g:=g) kn (InductiveDecl (arities_decl mdecl)) rest) as har.
@@ -295,13 +311,11 @@ Proof.
     - assert (hpos : forall i idecl k cdecl, nth_error (ind_bodies mdecl) i = Some idecl ->
         nth_error (ind_ctors idecl) k = Some cdecl ->
         postel kn mdecl i (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl i cdecl)).
-      { intros i idecl k cdecl hn hk. destruct (hctor i idecl k cdecl hn hk) as [hb [cunivs [_ oc]]].
-        eapply postel_of_ctor; [exact (plain_tel_ctor _ _ _ _ _ _ hpp hn hk)|exact oc|].
-        eapply psh_ctor; [exact hoi|exact hn|exact hk]. }
+      { intros i idecl k cdecl hn hk. exact (mpsh_postel _ _ _ _ _ _ _ wfr hfresh hud hoi hn hk hpp). }
       split; [constructor; exact (ctor_mono_on_of _ _ _ _ (mono_sat_closed _)
                                     (ctor_mono_of_postel _ kn mdecl (eq_sym (onNpars hoi)) hpos))|].
-      split; [constructor; intros hrb; exact (ro_hX univs retro kn mdecl rest wfr hfresh IH hud hoi hrb hma hpp)|].
-      split; [constructor; intros hrb; exact (GMRel.ro_agree univs retro kn mdecl rest hoi hrb hpp)|].
+      split; [constructor; intros hrb; exact (ro_hX univs retro kn mdecl rest wfr hfresh IH hspine hud hoi hrb hma hpp)|].
+      split; [constructor; intros hrb; exact (GMRel.ro_agree univs retro kn mdecl rest wfr hfresh hud hoi hrb hpp)|].
       split.
       + constructor. intros i idecl k cdecl v γ bs hn hk.
         exact (postel_sub2 kn mdecl (gV (block_base g kn mdecl) kn mdecl (block_lfp (block_base g kn mdecl) kn mdecl))
@@ -399,10 +413,10 @@ Proof.
       by (intros j id hj; exact (proj1 (prop_block_body _ _ _ _ hpb hj))).
     set (gA := gV (block_base (g) kn (arities_decl mdecl)) kn mdecl
                  (block_lfp (block_base (g) kn mdecl) kn mdecl)).
-    pose proof (fst (GM.arities_rec_sound (gsh:=gsh) (gcc:=gcc) Sp hS GS univs retro kn mdecl rest (ind_universes mdecl)
-                        (block_lfp (block_base (g) kn mdecl) kn mdecl) wfr hfresh IH hma
+    pose proof (fst (GM.arities_rec_sound_source_semantic (gcc:=gcc) Sp hS GS false univs retro kn mdecl rest (ind_universes mdecl)
+                        (block_lfp (block_base (g) kn mdecl) kn mdecl) wfr hfresh IH hma hspine
                         (block_lfp_inv _ kn mdecl)
-                        (gs_fix (GS _) (_, _) _)
+                        wfa
                         (fun u v j idecl args _ _ hj hp _ => match eq_true_false_abs _ (hall j idecl hj) hp with end))) as snd'.
     assert (hgA : genv_agree (declared_name (mk_global_env univs rest retro)) (g) gA)
       by exact (GM.gV_agree_rest' (g:=g) univs retro kn mdecl (arities_decl mdecl) rest _ hfresh).
@@ -458,7 +472,7 @@ Proof.
     destruct hf as [hle hft]. destruct hf' as [hle' hft'].
     have hfr := tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hpg _)) (fun _ => eqS_refl _) hft.
     have hfr' := tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hpg _)) (fun _ => eqS_refl _) hft'.
-    destruct (gm_sound_in_par Sp hS (GS _) _ _ (ind_universes mdecl) _ IH wfr eq_refl) as [[sr _] parr].
+    destruct (gm_sound_in_semantic_par Sp hS GS _ _ (ind_universes mdecl) _ IH wfr eq_refl wfr hspine) as [[sr _] parr].
     destruct (parr irr no_own (fun ind u0 md id w0 w0' a hown => match diff_false_true hown with end))
       as [hparr].
     set (w := subst_instance_valuation u v) in *. set (w' := subst_instance_valuation u' v') in *.
@@ -466,7 +480,7 @@ Proof.
     destruct (block_noocc kn mdecl) eqn:hno.
     + set (gR := g) in *.
       set (gA := block_step g kn (arities_decl mdecl)) in *.
-      destruct (gm_sound_in_par Sp hS (GS _) _ _ (ind_universes mdecl) _ hma wfr eq_refl) as [[sa _] para].
+      destruct (gm_sound_in_semantic_par Sp hS GS _ _ (ind_universes mdecl) _ hma wfr eq_refl wfa hmasp) as [[sa _] para].
       destruct (para irr own (fun ind u0 md id w0 w0' a hown _ _ _ _ _ _ _ =>
                   trans (arities_ind_empty_g kn mdecl ind u0 w0 a
                            (eqb_eq _ _ (proj1 (andb_prop _ _ (proj1 (andb_prop _ _ hown))))))
@@ -536,7 +550,7 @@ Proof.
           by (rw length_firstn; lia).
         unfold ind_carrier. rw hrelj.
         apply union_list_in_univ. apply all_in_mapi_rec. intros k cdecl hk. cbn.
-        pose proof (rel_small_le univs retro kn mdecl rest wfr hfresh IH hoi hma (hXr hrb) (hagr hrb) R hRi hRl j jd k cdecl w0 _
+        pose proof (rel_small_le univs retro kn mdecl rest wfr hfresh IH hspine hud hoi hma (hXr hrb) (hagr hrb) R hRi hRl j jd k cdecl w0 _
                      hj hk hG hrelj hpv0 hts) as hs.
         have ht := tset_in_univ _ _ _ _ _ hs.
         apply repl_in_univ; [exact ht|].
@@ -571,8 +585,8 @@ Proof.
                         (fun _ => eqS_refl _) hp0).
               exact (genv_agree_trans _ _ _ _ (genv_agree_sym _ _ _ (hrestV R))
                        (GM.gV_agree_rest' (g:=g) univs retro kn mdecl (arities_decl mdecl) rest _ hfresh)). }
-        destruct (GM.arities_rec_sound_source_par (gsh:=gsh) (gcc:=gcc) Sp hS GS true univs retro kn mdecl rest (ind_universes mdecl) R
-                    wfr hfresh IH hma hRi (gs_fix (GS _) (_, _) _) hX)
+        destruct (GM.arities_rec_sound_source_semantic_par (gcc:=gcc) Sp hS GS true univs retro kn mdecl rest (ind_universes mdecl) R
+                    wfr hfresh IH hma hspine hRi wfa hX)
           as [[sa _] para].
         assert (hown : own_stmt (Σa, ind_universes mdecl) (gV g0 kn mdecl R) irr own).
         { intros ind u0 md id w1 w1' a hown [hdm hdn] hcons ha1 hs1 hs1' hpf hpf'.
@@ -610,13 +624,13 @@ Proof.
   split.
   - exact hud.
   - exact hp.
-  - exact (ind_closed_typed univs retro kn mdecl rest wfr hfresh IH hud hoi).
+  - exact (ind_closed_typed univs retro kn mdecl rest wfr hfresh IH hspine hud hoi).
   - intros i idecl k cdecl v pv hn hk hv hps hpv hf. constructor.
     destruct (block_noocc kn mdecl) eqn:hno.
     2:{ destruct (supported_rec _ _ hsup hno) as [hpb|hrb].
         - exfalso. destruct (prop_block_body _ _ _ _ hpb hn) as [hpr _]. now rw hpr in hps.
         - rw (block_step_rec g kn mdecl hno) in hf |- *.
-          exact (rel_small univs retro kn mdecl rest wfr hfresh IH hoi hma (hXr hrb) (hagr hrb) i idecl k cdecl v pv
+          exact (rel_small univs retro kn mdecl rest wfr hfresh IH hspine hud hoi hma (hXr hrb) (hagr hrb) i idecl k cdecl v pv
                    hn hk hv hps hpv hf). }
     have hfr := tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hpg v)) (fun _ => eqS_refl _) hf.
     destruct (hctor i idecl k cdecl hn hk) as [hb [cunivs [hcu oc]]].
@@ -696,7 +710,7 @@ Proof.
           rw (prop_fields_noidx idecl cdecl _ hci0) in h.
           exact (all_in_nth_empty _ _ (transpS (all_in (fun x => x ≡ ∅)) (sym h) (all_in_repeat_empty _))).
         - rw (block_step_rec g kn mdecl hno) in hf hbs.
-          exact (rel_field_prop univs retro kn mdecl rest wfr hfresh IH hoi hma (hXr hrb) (hagr hrb) i idecl 0 cdecl v pv bs
+          exact (rel_field_prop univs retro kn mdecl rest wfr hfresh IH hspine hud hoi hma (hXr hrb) (hagr hrb) i idecl 0 cdecl v pv bs
                    hn hk hv hpv hf hbl hbs j hj hjs). }
     destruct (hctor i idecl 0 cdecl hn hk) as [hb [cunivs [hcu oc]]].
     have hfr := tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hpg v)) (fun _ => eqS_refl _) hf.
@@ -753,14 +767,14 @@ Proof.
           { destruct (supported_rec _ _ hsup hno) as [hpb|hrb].
             - intros j id hj. exact (proj1 (prop_block_body _ _ _ _ hpb hj)).
             - exfalso. now rw (rel_block_relevant _ _ _ _ hrb hn) in hip. }
-          exact (fst (GM.arities_rec_sound (gsh:=gsh) (gcc:=gcc) Sp hS GS univs retro kn mdecl rest (ind_universes mdecl) L wfr hfresh IH hma
+          exact (fst (GM.arities_rec_sound_source_semantic (gcc:=gcc) Sp hS GS false univs retro kn mdecl rest (ind_universes mdecl) L wfr hfresh IH hma hspine
                         (block_lfp_inv _ kn mdecl)
-                        (gs_fix (GS _) (_, _) _)
+                        wfa
                         (fun u v j idecl args _ _ hj hp _ => match eq_true_false_abs _ (hall j idecl hj) hp with end))).
         - assert (hrb : rel_block kn mdecl).
           { destruct (supported_rec _ _ hsup hno) as [hpb|hrb]; [|exact hrb].
             exfalso. rw (proj1 (prop_block_body _ _ _ _ hpb hn)) in hip. discriminate. }
-          exact (fst (ro_sndL univs retro kn mdecl rest wfr hfresh IH hma (hXr hrb))). }
+          exact (fst (ro_sndL univs retro kn mdecl rest wfr hfresh IH hspine hud hoi hma (hXr hrb))). }
       assert (hgA : genv_agree (declared_name (mk_global_env univs rest retro)) (g) gA)
         by exact (GM.gV_agree_rest' (g:=g) univs retro kn mdecl (arities_decl mdecl) rest _ hfresh).
       have hca : context_assumptions (ptel mdecl) = #|pv| by (unfold ptel; rw context_assumptions_rev; lia).
@@ -819,8 +833,8 @@ Lemma block_ok_of {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCrite
   block_ok (mk_global_env univs rest retro) kn mdecl.
 Proof.
   intros wfr hfresh IH hud hoi hsup hpl.
-  exact (GMB.block_ok_of (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I) (fun _ _ _ _ _ _ x => x) (fun _ => shape_guard_sound)
-    univs retro kn mdecl rest wfr hfresh (env_gm _ IH) hud hoi hsup (GMB.shape_of_plain univs retro kn mdecl rest hpl)).
+  exact (GMB.block_ok_of (g:=genv_of rest) (fun _ _ _ => True) (fun _ _ _ _ => I) (fun _ _ _ _ _ _ x => x) (spines:=false) shape_semantic_guard_sound
+    univs retro kn mdecl rest wfr hfresh (env_gm _ IH) (spine_induction_disabled _ _ _) hud hoi hsup (GMB.shape_of_plain univs retro kn mdecl rest hpl)).
 Qed.
 
 Lemma only_supported_tail univs retro kn d rest :
@@ -856,9 +870,8 @@ Proof.
   cbn [pi_ok] in h. cbn [headok] in hT.
   match goal with h : context [Sort.is_propositional ?s] |- _ => destruct (Sort.is_propositional s) eqn:hs end;
     [destruct h|].
-  cbn [pi_lam_sem interp]. rw hs. apply lam_in_pi.
-  - intros a ha. exact (lvl_product_cod v _ _ _ hs (fstS (sndS hT a ha))).
-  - intros a ha. exact (IH _ _ _ (sndS (sndS hT a ha)) (h a ha)).
+  cbn [pi_lam_sem interp]. rw hs. apply InformativeProducts.lam_in_pi.
+  intros a ha. exact (IH _ _ _ (sndS (sndS hT a ha)) (h a ha)).
 Qed.
 
 Definition quot_lu : Universe.t := Universe.make (LevelExpr.make (Level.lvar 0)).
@@ -955,7 +968,7 @@ Proof.
       (mkAndS hα (mkAndS hr (mkAndS hβ (mkAndS hf (mkAndS hh' (mkAndS hx ttS))))))) as [[a0 [ha0 ex]] hresp].
     refine (transpS (fun X => X ∈ β)
       (sym (trans (fequal (fun X => ⋃ (repl X (app f))) ex) (qlift_cls _ _ _ a0 hresp ha0))) _).
-    exact (app_in_pi _ _ _ _ _ hf ha0).
+    exact (InformativeProducts.app_in_pi _ _ _ _ hf ha0).
   - destruct hn as [hq hmk]. rw eq in hq. rw em in hmk.
     destruct (quot_name_declared _ _ _ hq) as [dq [hdq hkq]].
     destruct (quot_name_declared _ _ _ hmk) as [dm [hdm hkm]].
@@ -1042,18 +1055,180 @@ Definition positivity_sound {cf : checker_flags} {gc : GuardChecker} {pc : Posit
     supported_decl kn mdecl -> GMB.shape_decl (g:=g) univs retro kn mdecl rest ->
     genv_model Sp (mk_global_env univs ((kn, InductiveDecl mdecl) :: rest) retro) (block_step g kn mdecl).
 
-Lemma comparison_positivity_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} :
-  positivity_sound.
+(** [plain_constructor_fields] follows from the model's existing plain
+    declaration restriction. *)
+Lemma constructor_fields_of_plain kn mdecl :
+  plain_decl kn mdecl -> plain_constructor_fields kn mdecl.
 Proof.
-  intros Sp hS hSu g univs retro kn mdecl rest wfr hfresh IH hud hon hs hp.
-  exact (GM.env_model_cons (g:=g) Sp hSu univs retro kn (InductiveDecl mdecl) rest _ wfr eq_refl hfresh IH
-    (hs, GMB.block_ok_of (g:=g) Sp hS hSu (fun _ => shape_guard_sound) univs retro kn mdecl rest wfr hfresh IH hud hon hs hp)).
+  intros [_ hb] i idecl k cdecl hn hk.
+  have h := proj1 (Forall_forall _ _) hb idecl (nth_error_In _ _ hn).
+  exact (proj1 (Forall_forall _ _) h cdecl (nth_error_In _ _ hk)).
 Qed.
 
-(** By induction on a well-formed environment with supported blocks whose
-    axioms have types satisfying [P], its interpretation is a model, provided
-    those types contain the element chosen in them and the blocks have
-    interpretations ([positivity_sound]). *)
+Lemma constructor_fields_of_supported Σ :
+  only_supported Σ ->
+  Forall (fun d => declaration_constructor_fields d.1 d.2) Σ.(declarations).
+Proof.
+  unfold only_supported. intros supported. eapply Forall_impl; [exact supported|].
+  intros [kn [cb|mdecl]] h; [exact I|exact (constructor_fields_of_plain _ _ (proj2 h))].
+Qed.
+
+Definition positivity_sound_semantic {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {gcc : GuardCheckerCorrect} (spines : bool) : Type :=
+  forall (Sp : global_env -> universes_decl -> valuation -> Prop),
+    (forall Σ φ v, satisfies v (global_ext_constraints (Σ, φ)) -> Sp Σ φ v) ->
+    (forall univs d rest retro φ v,
+       Sp (mk_global_env univs (d :: rest) retro) φ v -> Sp (mk_global_env univs rest retro) φ v) ->
+  forall (g : genv) univs retro kn mdecl rest,
+    wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
+    genv_model Sp (mk_global_env univs rest retro) g ->
+    spine_induction_when spines Sp (mk_global_env univs rest retro) g ->
+    on_udecl univs mdecl.(ind_universes) ->
+    on_inductive (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes)) kn mdecl ->
+    supported_decl kn mdecl -> GMB.shape_decl (g:=g) univs retro kn mdecl rest ->
+    (spines = true -> plain_constructor_fields kn mdecl) ->
+    (genv_model Sp (mk_global_env univs ((kn, InductiveDecl mdecl) :: rest) retro) (block_step g kn mdecl) ×
+     spine_induction_when spines Sp (mk_global_env univs ((kn, InductiveDecl mdecl) :: rest) retro)
+       (block_step g kn mdecl))%type.
+
+Lemma model_positivity_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+    {gcc : GuardCheckerCorrect} {psh : ModelPositivityShape} {spines : bool}
+    (GS : semantic_guard_sound_with_induction cf gc pc spines) :
+  positivity_sound_semantic spines.
+Proof.
+  intros Sp hS hSu g univs retro kn mdecl rest wfr hfresh IH hsp hud hon hs hp hfields.
+  set (d := InductiveDecl mdecl).
+  have hdecl : GM.decl_ok (mk_global_env univs rest retro) g kn d :=
+    (hs, GMB.block_ok_of (g:=g) (pst:=pst) (gcc:=gcc) (psh:=psh) Sp hS hSu GS univs retro kn mdecl rest
+      wfr hfresh IH hsp hud hon hs hp).
+  split.
+  - exact (GM.env_model_cons (g:=g) Sp hSu univs retro kn d rest _ wfr eq_refl hfresh IH hdecl).
+  - exact (GM.spine_induction_when_cons Sp hSu spines univs retro kn d rest hfresh IH hdecl hsp hfields).
+Qed.
+
+Lemma comparison_positivity_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
+    {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} :
+  positivity_sound.
+Proof.
+  intros Sp hS hSu g univs retro kn md rest wfr hfresh IH hud hon hs hp.
+  exact (fst (model_positivity_sound (spines:=false) shape_semantic_guard_sound
+    Sp hS hSu g univs retro kn md rest wfr hfresh IH (spine_induction_disabled _ _ _) hud hon hs hp
+    ltac:(discriminate))).
+Qed.
+
+(** Each ordinary axiom must denote an element of its declared type,
+    assuming the older declarations already have a sound interpretation.
+    Declarations are stored newest first. *)
+Definition all_axioms_semantically_valid {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} (Σ : global_env) : SProp :=
+  forall newer older kn cb,
+    Σ.(declarations) = newer ++ (kn, ConstantDecl cb) :: older ->
+    cb.(cst_body) = None -> cb.(cst_quot) = None ->
+    let Σr := mk_global_env Σ.(universes) older Σ.(retroknowledge) in
+    env_model Σr -> wf Σr -> prefix_typing_sound Σr ->
+    forall s, (Σr, cb.(cst_universes)) ⨾ [] ⊢ cb.(cst_type) : tSort s ->
+      axiom_ok Σr cb.(cst_universes) cb.(cst_type).
+
+(** Lift a proof for each recognized type to any combination of declarations. *)
+Lemma axioms_valid_of {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    (P : global_declarations -> term -> Prop) (Σ : global_env) :
+  (forall Σr φ T s, env_model Σr -> wf Σr -> prefix_typing_sound Σr ->
+    P Σr.(declarations) T -> (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T) ->
+  axioms_ok P Σ.(declarations) -> all_axioms_semantically_valid Σ.
+Proof.
+  intros validate ok newer older kn cb e hb hq Σr hm hw snd s ht.
+  refine (validate _ _ _ s hm hw snd _ ht).
+  rw e in ok. cbn [declarations].
+  clear e. induction newer as [|[k d] newer ih].
+  - exact (proj1 ok hb hq).
+  - exact (ih (axioms_ok_tail _ _ _ _ ok)).
+Qed.
+
+(** Construct the model by validating each axiom in the interpreted prefix. *)
+Theorem env_model_wf_semantic {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+    {spines : bool}
+    (GS : semantic_guard_sound_with_induction cf gc pc spines) univs retro decls :
+  positivity_sound_semantic spines ->
+  retro = Retroknowledge.empty ->
+  on_global_univs univs ->
+  on_global_decls (lift_typing typing) univs retro decls ->
+  shape_env univs retro decls ->
+  all_axioms_semantically_valid (mk_global_env univs decls retro) ->
+  (spines = true -> Forall (fun d => declaration_constructor_fields d.1 d.2) decls) ->
+  (env_model (mk_global_env univs decls retro) ×
+   spine_induction_when spines (fun _ _ _ => True) (mk_global_env univs decls retro) (genv_of decls))%type.
+Proof.
+  intros hpos hretro hu hdecls hov0 hna0 hfields0.
+  enough (hall : forall k,
+    (env_model (mk_global_env univs (skipn k decls) retro) ×
+     spine_induction_when spines (fun _ _ _ => True)
+       (mk_global_env univs (skipn k decls) retro) (genv_of (skipn k decls)))%type)
+    by exact (hall 0).
+  revert hov0 hna0 hfields0.
+  induction hdecls as [|rest kn d hrest IHs hd]; intros hov hna hfields.
+  { intros k. rewrite skipn_nil. split.
+    - constructor; try exact hretro; intros *; intros hc; exfalso; first [exact hc|exact (proj1 hc)].
+    - exact (spine_induction_empty spines (fun _ _ _ => True) univs retro). }
+  have wfr : wf (mk_global_env univs rest retro) by (split; [exact (MRSquash.box hu)|exact hrest]).
+  pose (htail := fun pre older name cb (e : rest = pre ++ (name, ConstantDecl cb) :: older) =>
+    hna ((kn,d) :: pre) older name cb (f_equal (cons (kn,d)) e)).
+  have IHall := IHs (shape_env_tail _ _ _ _ _ hov) htail
+    (fun enabled => Forall_inv_tail (hfields enabled)).
+  intros [|k]; [cbn [skipn]|exact (IHall k)].
+  have [IH hsp] := IHall 0.
+  pose proof (kn_fresh _ _ _ _ _ _ hd) as hfresh. pose proof (on_udecl_udecl _ _ _ _ _ _ hd) as hud.
+  pose proof (on_global_decl_d _ _ _ _ _ _ hd) as hon. cbn in hud, hon.
+  destruct d as [cb|mdecl]; cbn in hud, hon.
+  - have hdecl : GM.decl_ok (mk_global_env univs rest retro) (genv_of rest) kn (ConstantDecl cb).
+    { cbn.
+      unfold on_constant_decl in hon. destruct hon as [hon [hquot]]. destruct hon as [hbody' [s [hty _]]].
+      cbn in hbody', hty.
+      destruct (gm_sound_in_semantic _ (fun _ _ _ _ => I) GS _ _ (cst_universes cb) _
+        (env_gm _ IH) wfr eq_refl wfr hsp) as [snd _].
+      destruct (snd [] _ _ hty) as [hwty [_ hhd]].
+      split; [exact hud|]. split; [exact hwty|].
+      have hqi : forall k, cst_quot cb = Some k -> cst_body cb = None /\ exists q m e, cst_type cb = quot_type q m e k.
+      { intros k hk. destruct (quot_decl_info _ _ _ _ hquot hk) as [hb [hs _]].
+        split; [exact hb|exact (quot_schema_type _ _ _ hs)]. }
+      have hql : Box (cst_quot cb = Some QuotLift ->
+        forall u v, lift_ok (genv_of rest) (subst_instance_valuation u v) (cst_type cb)).
+      { constructor. intros hk u v. destruct (quot_decl_info _ _ _ _ hquot hk) as [_ [hs hn]].
+        change (quot_schema retro QuotLift = Some (cst_type cb)) in hs. unfold quot_schema in hs.
+        destruct (Retroknowledge.retro_quot retro) as [q|] eqn:eq; [|discriminate].
+        destruct (Retroknowledge.retro_quot_mk retro) as [mk|] eqn:em; [|discriminate].
+        destruct (Retroknowledge.retro_eq retro) as [e|] eqn:ee; [|discriminate].
+        injection hs as hT.
+        change (quot_names_kinds (mk_global_env univs rest retro) kn QuotLift) in hn.
+        cbn [quot_names_kinds retroknowledge] in hn. destruct hn as [hq [_ he]]. rw eq in hq. rw ee in he.
+        intros α r β f h x ht. rw -hT in ht.
+        exact (quot_lift_facts univs retro rest q mk e _ α r β f h x IH wfr hq he ht). }
+      destruct (cst_body cb) as [b|] eqn:hb; cbn in hbody'.
+      + destruct (snd [] _ _ hbody') as [hwb [hsem]].
+        split; [intros b' e; injection e as <-; exact hwb|]. split; [exact hqi|]. split; [exact hql|].
+        constructor. intros v hv. unfold const_val. rw hb. exact (hsem v (fun _ => ∅) hv ttS).
+      + split; [intros b' e; discriminate e|]. split; [exact hqi|]. split; [exact hql|].
+        destruct (cst_quot cb) as [k|] eqn:hk.
+        * destruct (quot_decl_info _ _ _ _ hquot hk) as [_ [hs hn]].
+          constructor. intros v hv.
+          exact (quot_mem univs retro rest kn cb k v IH wfr hk hb hs hn (hhd v (fun _ => ∅) hv ttS)).
+        * constructor. intros v hv. unfold const_val. rw hb hk.
+          refine (hna [] rest kn cb eq_refl hb hk IH wfr _ s hty v hv).
+          exact (fun φ => fst (gm_sound_in_semantic _ (fun _ _ _ _ => I) GS _ _ φ _
+            (env_gm _ IH) wfr eq_refl wfr hsp)).
+    }
+    split.
+    + exact (gm_fields _ _ _ (GM.env_model_cons (g:=genv_of rest)
+        (fun _ _ _ => True) (fun _ _ _ _ _ _ x => x) univs retro kn
+        (ConstantDecl cb) rest _ wfr eq_refl hfresh (env_gm _ IH) hdecl)).
+    + exact (GM.spine_induction_when_cons (fun _ _ _ => True) (fun _ _ _ _ _ _ x => x)
+        spines univs retro kn (ConstantDecl cb) rest hfresh (env_gm _ IH) hdecl hsp (fun _ => I)).
+  - destruct hov as [hvar _].
+    destruct (hpos (fun _ _ _ => True) (fun _ _ _ _ => I) (fun _ _ _ _ _ _ x => x) (genv_of rest)
+      univs retro kn mdecl rest wfr hfresh (env_gm _ IH) hsp hud hon
+      (proj1 hvar) (proj2 hvar (fun n => fst (IHall n)))
+      (fun enabled => Forall_inv (hfields enabled))) as [hm hsp'].
+    exact (gm_fields _ _ _ hm, hsp').
+Qed.
+
 Theorem env_model_wf_pos {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} (P : global_declarations -> term -> Prop) univs retro decls :
   positivity_sound ->
   retro = Retroknowledge.empty ->
@@ -1065,53 +1240,14 @@ Theorem env_model_wf_pos {cf : checker_flags} {gc : GuardChecker} {pc : Positivi
   axioms_ok P decls ->
   env_model (mk_global_env univs decls retro).
 Proof.
-  intros hpos hretro hval hu hdecls hov0 hna0.
-  enough (hall : forall k, env_model (mk_global_env univs (skipn k decls) retro)) by exact (hall 0).
-  revert hov0 hna0. induction hdecls as [|rest kn d hrest IHs hd]; intros hov hna.
-  { intros k. destruct k; cbn [skipn];
-      constructor; try exact hretro; intros *; intros hc; exfalso; first [exact hc|exact (proj1 hc)]. }
-  have wfr : wf (mk_global_env univs rest retro) by (split; [exact (MRSquash.box hu)|exact hrest]).
-  have IHall := IHs (shape_env_tail _ _ _ _ _ hov) (axioms_ok_tail _ _ _ _ hna).
-  intros [|k]; [cbn [skipn]|exact (IHall k)].
-  have IH : env_model (mk_global_env univs rest retro) := IHall 0.
-  pose proof (kn_fresh _ _ _ _ _ _ hd) as hfresh. pose proof (on_udecl_udecl _ _ _ _ _ _ hd) as hud.
-  pose proof (on_global_decl_d _ _ _ _ _ _ hd) as hon. cbn in hud, hon.
-  destruct d as [cb|mdecl]; cbn in hud, hon.
-  - apply (env_model_cons univs retro kn (ConstantDecl cb) rest _ wfr eq_refl hfresh IH). cbn.
-    unfold on_constant_decl in hon. destruct hon as [hon [hquot]]. destruct hon as [hbody' [s [hty _]]].
-    cbn in hbody', hty.
-    destruct (sound_in _ (cst_universes cb) _ IH wfr eq_refl) as [snd _].
-    destruct (snd [] _ _ hty) as [hwty [_ hhd]].
-    split; [exact hud|]. split; [exact hwty|].
-    have hqi : forall k, cst_quot cb = Some k -> cst_body cb = None /\ exists q m e, cst_type cb = quot_type q m e k.
-    { intros k hk. destruct (quot_decl_info _ _ _ _ hquot hk) as [hb [hs _]].
-      split; [exact hb|exact (quot_schema_type _ _ _ hs)]. }
-    have hql : Box (cst_quot cb = Some QuotLift ->
-      forall u v, lift_ok (genv_of rest) (subst_instance_valuation u v) (cst_type cb)).
-    { constructor. intros hk u v. destruct (quot_decl_info _ _ _ _ hquot hk) as [_ [hs hn]].
-      change (quot_schema retro QuotLift = Some (cst_type cb)) in hs. unfold quot_schema in hs.
-      destruct (Retroknowledge.retro_quot retro) as [q|] eqn:eq; [|discriminate].
-      destruct (Retroknowledge.retro_quot_mk retro) as [mk|] eqn:em; [|discriminate].
-      destruct (Retroknowledge.retro_eq retro) as [e|] eqn:ee; [|discriminate].
-      injection hs as hT.
-      change (quot_names_kinds (mk_global_env univs rest retro) kn QuotLift) in hn.
-      cbn [quot_names_kinds retroknowledge] in hn. destruct hn as [hq [_ he]]. rw eq in hq. rw ee in he.
-      intros α r β f h x ht. rw -hT in ht.
-      exact (quot_lift_facts univs retro rest q mk e _ α r β f h x IH wfr hq he ht). }
-    cbn in hna. destruct (cst_body cb) as [b|] eqn:hb; cbn in hbody'.
-    + destruct (snd [] _ _ hbody') as [hwb [hsem]].
-      split; [intros b' e; injection e as <-; exact hwb|]. split; [exact hqi|]. split; [exact hql|].
-      constructor. intros v hv. unfold const_val. rw hb. exact (hsem v (fun _ => ∅) hv ttS).
-    + split; [intros b' e; discriminate e|]. split; [exact hqi|]. split; [exact hql|].
-      destruct (cst_quot cb) as [k|] eqn:hk.
-      * destruct (quot_decl_info _ _ _ _ hquot hk) as [_ [hs hn]].
-        constructor. intros v hv.
-        exact (quot_mem univs retro rest kn cb k v IH wfr hk hb hs hn (hhd v (fun _ => ∅) hv ttS)).
-      * assert (hP : P rest (cst_type cb)) by (destruct hna as [h _]; exact (h eq_refl eq_refl)).
-        constructor. intros v hv. unfold const_val. rw hb hk. exact (hval _ _ _ _ IH wfr hP hty v hv).
-  - destruct hov as [hvar _].
-    exact (gm_fields _ _ _ (hpos (fun _ _ _ => True) (fun _ _ _ _ => I) (fun _ _ _ _ _ _ x => x) (genv_of rest)
-      univs retro kn mdecl rest wfr hfresh (env_gm _ IH) hud hon (proj1 hvar) (proj2 hvar IHall))).
+  intros hpos hretro hval hu hdecls hsh hax.
+  refine (fst (env_model_wf_semantic (spines:=false) shape_semantic_guard_sound
+    univs retro decls _ hretro hu hdecls hsh
+    (axioms_valid_of P (mk_global_env univs decls retro) (fun Σr φ T s hm hw _ => hval Σr φ T s hm hw) hax)
+    ltac:(discriminate))).
+  intros Sp hS hSu g univs' retro' kn md rest wfr hfresh IH _ hud hon hs hp _.
+  exact (hpos Sp hS hSu g univs' retro' kn md rest wfr hfresh IH hud hon hs hp,
+    spine_induction_disabled _ _ _).
 Qed.
 
 (** The same for a criterion with [PositivityShape], such as the

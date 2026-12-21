@@ -544,6 +544,7 @@ Proof.
         (eq_trans (ind_sorts_uniform_arities_decl _) (onSortsUniform oi)))).
   - exact (mvp_zeta_rec_args _ _ _ h (onRecArgsIndependent oi)).
   - right. exact tt.
+  - exact (mvp_zeta_block_recursive_instances kn md md' h).
 Qed.
 End NestedMvpZetaTypingG.
 
@@ -1614,6 +1615,11 @@ Proof. intros h. apply/forallb_forall => b hb. exact (mvp_indexed_capb_assumptio
 Section Env.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Renaming preservation is supplied by the guard chosen for this model. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 
 Let univs := md.(ind_universes).
@@ -1874,7 +1880,8 @@ Qed.
 Lemma mvp_typing_swap Γ t T : Σs ⨾ Γ ⊢ t : T -> Σt ⨾ nested_map_context sw Γ ⊢ rn t : rn T.
 Proof.
   exact (typing_rename_inductives sw Σs.1 univs Σt.1 mvp_agree (mvp_swap_injective kn target)
-    mvp_prefix_agree mvp_rec_agree mvp_fresh_target Γ t T).
+    mvp_prefix_agree mvp_rec_agree mvp_fresh_target
+    (guard_transport_all sw Σs.1 Σt.1) Γ t T).
 Qed.
 
 Lemma mvp_lift_typing_swap Γ j : lift_typing typing Σs Γ j ->
@@ -1887,7 +1894,8 @@ Qed.
 Lemma mvp_wf_local_swap Γ : wf_local Σs Γ -> wf_local Σt (nested_map_context sw Γ).
 Proof.
   exact (wf_local_rename_inductives sw Σs.1 univs Σt.1 mvp_agree (mvp_swap_injective kn target)
-    mvp_prefix_agree mvp_rec_agree mvp_fresh_target Γ).
+    mvp_prefix_agree mvp_rec_agree mvp_fresh_target
+    (guard_transport_all sw Σs.1 Σt.1) Γ).
 Qed.
 (** *** Universes: the abstract instance acts as the identity *)
 
@@ -8374,6 +8382,11 @@ End Env.
 Section EnvOld.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
   {gcc : GuardCheckerCorrect}.
+(** Guard renaming is a premise of this model construction. *)
+Context {guard_transport_all : forall F source target,
+  PCUICInductiveRenaming.rename_inductives_agree F source target ->
+  NestedInductiveRenamingTyping.guard_rename_stable F source target}.
+
 Context (Σ0 : global_env) (kn target : kername) (md : mutual_inductive_body).
 
 Let univs := md.(ind_universes).
@@ -8408,7 +8421,7 @@ Theorem mvp_original_ncc_typed {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_order_
   nested_constructor_typed Σt target uabs o i b.(ind_sort) (nested_binders_context (mvp_params md))
     (mvp_original_constructor D kn target md c).2.
 Proof.
-  intros h1 h2. exact (mvp_original_ncc_typed_g Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  intros h1 h2. exact (mvp_original_ncc_typed_g (guard_transport_all := guard_transport_all) Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     mvp_copies_nil0 mvp_copies_arity0 wfΣt hidx hord hsorts hcopy hcaps hdeps i b j c h1 h2).
 Qed.
 
@@ -8422,7 +8435,7 @@ Lemma mvp_original_ncc_indices {wd : bool} (wfΣt : wf Σt.1) (hord : mvp_order_
     (List.rev (lift_context #|nested_constructor_fields target uabs o (mvp_original_constructor D kn target md c).2| 0
       b.(ind_indices))).
 Proof.
-  intros h1 h2. exact (mvp_original_ncc_indices_g Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  intros h1 h2. exact (mvp_original_ncc_indices_g (guard_transport_all := guard_transport_all) Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg ne onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     mvp_copies_nil0 mvp_copies_arity0 wfΣt hidx hord hsorts hcopy hcaps hdeps i b j c h1 h2).
 Qed.
 
@@ -8434,7 +8447,7 @@ Theorem mvp_copy_ncc_typed (wfΣt : wf Σt.1) (hord : mvp_order_capb D kn target
     (mvp_key_sort D kn target md k cmd bc.(ind_sort)@[k.1.2])
     (nested_binders_context (mvp_params md)) (mvp_copy_constructor D kn target md k.1.1 cmd k c).2.
 Proof.
-  intros h1 h2 h3 h4. exact (mvp_copy_ncc_typed_g Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  intros h1 h2 h3 h4. exact (mvp_copy_ncc_typed_g (guard_transport_all := guard_transport_all) Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     mvp_copies_nil0 mvp_copies_arity0 wfΣt hord hcopy hs2 k cmd b0 bc j c h1 h2 h3 h4).
 Qed.
 
@@ -8449,7 +8462,7 @@ Theorem mvp_copy_ncc_indices (wfΣt : wf Σt.1) (hord : mvp_order_capb D kn targ
      (List.rev (lift_context #|nested_constructor_fields target uabs o (mvp_copy_constructor D kn target md k.1.1 cmd k c).2| 0
        (nested_body_indices (mvp_copy_body D kn target md k.1.1 cmd k bc)))).
 Proof.
-  intros h1 h2 h3 h4. exact (mvp_copy_ncc_indices_g Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
+  intros h1 h2 h3 h4. exact (mvp_copy_ncc_indices_g (guard_transport_all := guard_transport_all) Σ0 kn target md (mvp_copies D kn target md) wfΣ0 hud fkn ftg onI hsrc hblk hpa (mvp_indexed_capb_asmb _ _ _ _ hidx)
     mvp_copies_nil0 mvp_copies_arity0 wfΣt hord hcopy hs2 k cmd b0 bc j c h1 h2 h3 h4).
 Qed.
 

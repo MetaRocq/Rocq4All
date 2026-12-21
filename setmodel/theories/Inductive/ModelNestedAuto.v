@@ -1017,7 +1017,7 @@ Proof.
   all: try (match goal with |- interp _ _ _ (tProd _ _ ?s2 ?A ?B) ∈ _ =>
     apply andb_prop in h as [hA hB]; have hA' := fsmall2b_sound w hw A γ hA hγ;
     cbn [interp]; destruct (Sort.is_propositional s2); [exact (propPi_small _ _ _)|];
-    apply (setPi_small _ _ _ _ hA'); intros a ha;
+    apply InformativeProducts.setPi_typing; [exact hA'|]; intros a ha;
     apply (fsmall2b_sound w hw B (scons a γ) hB);
     intros [|m]; [exact (ZFuniv_trans _ _ _ ha hA')|exact (hγ m)] end).
   all: try (match goal with |- interp _ _ _ (tApp _ _ ?sB _ _ ?u _) ∈ _ =>

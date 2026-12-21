@@ -15,13 +15,13 @@ From MetaRocq.SafeChecker Require Import TemplateNestedKernelTests TemplateDirec
     (in [TemplateNestedKernelTests]); this file only adds the typed generic
     policy requests over them. *)
 (** The (typed) generic policy checks F before substituting its chosen actual value. *)
-Definition nested_nonuniform_generic := template_nested_typed_generic
- nested_nonuniform_prefix
- {| nested_global_constraints := UnivConstraintSet.empty;
-    nested_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty |}
- nested_nonuniform_bad_kn [] [0]
- (nt_argument [] None [] 0
-   (nested_nonuniform_shift (Ast.tInd (mkInd nested_nonuniform_bad_kn 0) []) nested_nonuniform_id)).
+Definition nested_nonuniform_generic :=
+  template_nested_typed_generic nested_nonuniform_prefix
+    {| positivity_global_constraints := UnivConstraintSet.empty;
+       positivity_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty |}
+    nested_nonuniform_bad_kn [] [0]
+    (nt_argument [] None [] 0
+      (nested_nonuniform_shift (Ast.tInd (mkInd nested_nonuniform_bad_kn 0) []) nested_nonuniform_id)).
 
 (** Since upstream 679ddfc41 the public kernel keeps nonuniform container
     parameters abstract and rejects [nested_nonuniform_bad] itself; the

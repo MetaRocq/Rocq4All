@@ -313,4 +313,5 @@ Proof.
         (eq_trans (ind_sorts_uniform_arities_decl _) (onSortsUniform oi)))).
   - exact (mvp_zeta_rec_args _ _ _ h (onRecArgsIndependent oi)).
   - right. exact tt.
+  - exact (mvp_zeta_block_recursive_instances kn md md' h).
 Qed.
