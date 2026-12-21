@@ -10,6 +10,11 @@ From MetaRocq.SafeChecker.GuardChecker Require PCUICStructuralGuardTests.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SetModel Require Import SetTheory ModelLeanGuard ModelNestedGuardTests ReplayDepth ReplayObligations ReplayCases ReplaySelection.
 
+From MetaRocq.Common Require Import BasicAst Universes Kernames EnvironmentTyping.
+From MetaRocq.PCUIC Require Import PCUICInstDef PCUICEnvUniverses PCUICWfUniverses PCUICEquality
+  PCUICPositivityDefault PCUICFixObligation.
+From MetaRocq.SetModel Require LeanGuardBoundary.
+
 Module ReplayTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module X := AlignmentTest Z C.
 Module G := PCUICStructuralGuardTests.
@@ -178,7 +183,8 @@ End Automatic.
 (** Derive a complete typing judgment for the original, unreduced rule. *)
 Section TypedRule.
 Local Existing Instance sprop_checker_flags.
-Local Instance typed_guard : GuardChecker := replay_guard (bounded_stages completed_stage).
+Section RuleBody.
+Context {gc : GuardChecker}.
 Local Definition nat_body :=
   G.body_with "nat" [G.ctor "O" []; G.ctor "S" [x]].
 Local Definition fn := tProd G.g_name G.g_sort G.g_sort G.natT G.natT.
@@ -315,6 +321,30 @@ Proof.
       * apply (ReplayObligations.check_sound Σ 2); [exact w2|vm_compute; reflexivity].
 Qed.
 
+End RuleBody.
+
+Section ClosedTyping.
+Local Instance closed_guard : GuardChecker := Select.closed_replay.
+
+(** A full PCUIC typing derivation, including the generated obligations,
+    with the closed guard and no assumption of GuardCheckerCorrect. *)
+Example closed_rule_typed : Σ ⨾ [] ⊢ tFix rule 0 : fn.
+Proof.
+  eapply (ReplayObligations.checked_fix Σ 6 [] rule 0 rd).
+  - constructor.
+  - vm_compute. reflexivity.
+  - reflexivity.
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| |constructor].
+    apply (ReplayObligations.check_sound Σ 4); [constructor|vm_compute; reflexivity].
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor|exact typed_body| |constructor].
+    apply (ReplayObligations.check_sound Σ 4); [exact fn_ctx|vm_compute; reflexivity].
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+Qed.
+End ClosedTyping.
+
+Local Instance typed_guard : GuardChecker := replay_guard (bounded_stages completed_stage).
+
 Example applied_rule_typed : Σ ⨾ [] ⊢ tFix rule 0 : fn.
 Proof.
   eapply (staged_replay_fix completed_stage Σ X.ds [] rule 0 rd).
@@ -381,6 +411,67 @@ Example selected_completed_not_correct (cf : checker_flags) :
     (Select.M.replay_guard (Select.selected Select.M.completed_stage)) -> False.
 Proof. apply loses_nested_match; vm_compute; [reflexivity | discriminate]. Qed.
 
+(** Closed replay still accepts the nested match, including while an
+    unrelated arity is pending. The open-method example is outside its
+    domain even in the original environment. *)
+Example closed_lookup_pending :
+  Select.closed_replayb Σ X.mf = true /\
+  Select.closed_replayb pending_env X.mf = true /\
+  Select.closed_replayb Σ via_method = false /\
+  Select.closed_replayb Σ bad_mf = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Example closed_lookup_raise :
+  Select.closed_replayb Σ (map (up_def (Sort.super G.g_sort)) X.mf) = true /\
+  @guard_obligations Select.closed_replay Σ (map (up_def (Sort.super G.g_sort)) X.mf) =
+  @guard_obligations Select.closed_replay Σ X.mf.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+(** A fresh universe introduced by raising a signature disappears with
+    its outer lift. A free universe in the underlying block does not. *)
+Local Definition free_sort := sType (Universe.of_level (Level.lvar 0)).
+Local Definition fresh_raise := map (up_def free_sort) X.mf.
+
+Example closed_lookup_fresh_raise :
+  Select.closed_replayb Σ fresh_raise = true /\
+  @guard_obligations Select.closed_replay Σ fresh_raise =
+    @guard_obligations Select.closed_replay Σ X.mf.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+Example closed_lookup_universes (u : Instance.t) univs :
+  Select.closed_replayb (Σ.1, univs) (subst_instance_mfix fresh_raise u) = true /\
+  @guard_obligations Select.closed_replay (Σ.1, univs) (subst_instance_mfix fresh_raise u) =
+    map (si_ob u) (@guard_obligations Select.closed_replay Σ fresh_raise).
+Proof. apply Select.closed_universes. exact (proj1 closed_lookup_fresh_raise). Qed.
+
+Example closed_free_sort_rejected :
+  Select.closed_replayb Σ (map (fun d =>
+    {| dname := d.(dname); dtype := d.(dtype); dsort := free_sort;
+       dbody := d.(dbody); rarg := d.(rarg) |}) X.mf) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example closed_guard_correct (cf : checker_flags) :
+  @GuardCheckerCorrect cf Select.closed_replay.
+Proof. exact (Select.closed_correct cf). Qed.
+
+(** Lookup replay accepts the same nested match on both sides of the
+    extension where the whole-environment policies above fail. *)
+Example lookup_pending :
+  Select.lookup_replayb ReplayDepth.bound Σ [] X.mf = true /\
+  Select.lookup_replayb ReplayDepth.bound pending_env [] X.mf = true /\
+  @guard_obligations (Select.lookup_replay ReplayDepth.bound) pending_env X.mf =
+  @guard_obligations (Select.lookup_replay ReplayDepth.bound) Σ X.mf.
+Proof.
+  have ok : Select.lookup_replayb ReplayDepth.bound Σ [] X.mf = true by vm_compute; reflexivity.
+  split; [exact ok|].
+  destruct pending_agree as [_ keep _ _].
+  exact (Select.lookup_replay_kept _ Σ pending_env [] X.mf (fun k md => keep k _) ok).
+Qed.
+
+Example lookup_rejects_bad :
+  Select.lookup_replayb ReplayDepth.bound pending_env [] bad_mf = false.
+Proof. vm_compute. reflexivity. Qed.
+
 Example pending_rule :
   @fix_guard (replay_guard (bounded_stages pending_stage)) pending_env [] rule /\
   wf_fixpoint pending_env rule /\
@@ -414,7 +505,7 @@ Proof. vm_compute. repeat split; reflexivity. Qed.
 
 Example structural_view_typed : Σ ⨾ [] ⊢ tFix single 0 : fn.
 Proof.
-  have w := fn_ctx. have w1 := push _ w. have w2 := push _ w1.
+  have w := @fn_ctx typed_guard. have w1 := push _ w. have w2 := push _ w1.
   eapply (staged_replay_fix completed_stage Σ X.ds [] single 0 single_def).
   - reflexivity.
   - vm_compute. reflexivity.
@@ -602,7 +693,7 @@ Local Lemma inside_bodies t :
   ReplayObligations.exactb Σ (x :: x :: x :: fix_context rule) t G.natT = true ->
   All_def_body_c (typing Σ) (fix_context (inside t)) [] (inside t).
 Proof.
-  intro leaf. have w := fn_ctx.
+  intro leaf. have w := @fn_ctx typed_guard.
   have w1 := push _ w. have w2 := push _ w1. have w3 := push _ w2.
   econstructor 2 with (s:=G.g_sort); [repeat constructor| | |constructor].
   - change (Σ ⨾ (fix_context rule) ⊢ lam_nat G.natT (X.target_case 1 (X.target_case 2 t)) : fn).
@@ -689,6 +780,82 @@ Proof. vm_compute. repeat split; reflexivity. Qed.
 
 Local Definition consumer := tProd G.g_name G.g_sort G.g_sort fn G.natT.
 Local Definition consume_ctx := [vass G.g_name G.g_sort consumer].
+Local Definition named_arg : aname :=
+  {| binder_name := nNamed "arg"; binder_relevance := Relevant |}.
+(** A closed block may take its method as an explicit argument.
+    Only the predecessor captured outside the callback is smaller. *)
+Local Definition closed_callback na :=
+  let recursive := tApp G.g_name G.g_sort G.g_sort consumer fn (tRel 5) (tRel 4) in
+  let cb := tLambda na G.g_sort G.g_sort G.natT G.natT (apply_nat recursive (tRel 1)) in
+  let use := tApp G.g_name G.g_sort G.g_sort fn G.natT (tRel 3) cb in
+  let body := lam_nat G.natT (X.target_case 1 (X.target_case 2 use)) in
+  [{| dname := G.g_name; rarg := 1; dsort := G.g_sort;
+      dtype := tProd G.g_name G.g_sort G.g_sort consumer fn;
+      dbody := tLambda G.g_name G.g_sort G.g_sort consumer fn body |}].
+Lemma closed_callback_names :
+  upto_names (tFix (closed_callback G.g_name) 0) (tFix (closed_callback named_arg) 0).
+Proof.
+  unfold upto_names, closed_callback.
+  repeat first [reflexivity | constructor].
+Qed.
+
+Example closed_callback_replay :
+  Select.closed_replayb Σ (closed_callback G.g_name) = true /\
+  Select.closed_replayb Σ (closed_callback named_arg) = true /\
+  Select.closed_replayb Σ (closed_callback
+    {| binder_name := nNamed "arg"; binder_relevance := Irrelevant |}) = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+(** Rename a binder inside the function type of a callback argument. *)
+Local Definition deep_callback na :=
+  let ty := tProd G.g_name G.g_sort G.g_sort fn G.natT in
+  let consumer := tProd G.g_name G.g_sort G.g_sort ty G.natT in
+  let dom := tProd na G.g_sort G.g_sort G.natT G.natT in
+  let recursive := tApp G.g_name G.g_sort G.g_sort consumer fn (tRel 5) (tRel 4) in
+  let cb := tLambda G.g_name G.g_sort G.g_sort dom G.natT (apply_nat recursive (tRel 1)) in
+  let use := tApp G.g_name G.g_sort G.g_sort ty G.natT (tRel 3) cb in
+  let body := lam_nat G.natT (X.target_case 1 (X.target_case 2 use)) in
+  [{| dname := G.g_name; rarg := 1; dsort := G.g_sort;
+      dtype := tProd G.g_name G.g_sort G.g_sort consumer fn;
+      dbody := tLambda G.g_name G.g_sort G.g_sort consumer fn body |}].
+
+Example deep_callback_replay :
+  upto_names (tFix (deep_callback G.g_name) 0) (tFix (deep_callback named_arg) 0) ×
+  (Select.closed_replayb Σ (deep_callback G.g_name) = true /\
+   Select.closed_replayb Σ (deep_callback named_arg) = true).
+Proof.
+  split.
+  - unfold upto_names, deep_callback. repeat first [reflexivity | constructor].
+  - vm_compute. split; reflexivity.
+Qed.
+
+(** The major argument and the two case predicates may spell the
+    binder in a uniform parameter differently. *)
+Local Definition param_block na :=
+  let ind := mkInd G.ulst_kn 0 in
+  let T := tInd ind G.g_inst [fn] in
+  let step := fun na t =>
+    let p : predicate term :=
+      {| puinst := G.g_inst; pparams := [tProd na G.g_sort G.g_sort G.natT G.natT];
+         pindices := []; psort := G.g_sort;
+         pcontext := [vass G.g_name G.g_sort T]; preturn := G.natT |} in
+    tCase (mk_case_info ind 1 Relevant) p (tRel 0)
+      [mk_branch [] G.zero; mk_branch [vass G.g_name G.g_sort T] t] in
+  [{| dname := G.g_name; rarg := 0; dsort := G.g_sort;
+      dtype := tProd G.g_name G.g_sort G.g_sort T G.natT;
+      dbody := lam_nat T (step G.g_name (step na
+        (tApp G.g_name G.g_sort G.g_sort T G.natT (tRel 3) (tRel 0)))) |}].
+
+Example param_replay :
+  upto_names (tFix (param_block G.g_name) 0) (tFix (param_block named_arg) 0) ×
+  (Select.closed_replayb Σ (param_block G.g_name) = true /\
+   Select.closed_replayb Σ (param_block named_arg) = true).
+Proof.
+  split.
+  - unfold upto_names, param_block. repeat first [reflexivity | constructor].
+  - vm_compute. split; reflexivity.
+Qed.
+
 Local Definition callback_body i :=
   lam_nat G.natT (X.target_case 1 (X.target_case 2
     (tApp G.g_name G.g_sort G.g_sort fn G.natT (tRel 4)
@@ -769,4 +936,141 @@ Proof.
     + apply (ReplayObligations.check_sound Σ 4); [exact w|vm_compute; reflexivity].
 Qed.
 End TypedRule.
+
+Section ClosedCallbackTyping.
+Local Existing Instance sprop_checker_flags.
+Local Instance callback_guard : GuardChecker := Select.closed_replay.
+
+Local Definition callback_ty := tProd G.g_name G.g_sort G.g_sort consumer fn.
+Local Definition cb_block := closed_callback G.g_name.
+
+Example closed_callback_typed : Σ ⨾ [] ⊢ tFix cb_block 0 : callback_ty.
+Proof.
+  have w : wf_local Σ (fix_context cb_block).
+  { constructor; [constructor|]. apply ReplayObligations.checked_binder; [reflexivity|].
+    apply (ReplayObligations.check_sound Σ 6); [constructor|vm_compute; reflexivity]. }
+  have m : wf_local Σ (vass G.g_name G.g_sort consumer :: fix_context cb_block).
+  { constructor; [exact w|]. apply ReplayObligations.checked_binder; [reflexivity|].
+    apply (ReplayObligations.check_sound Σ 5); [exact w|vm_compute; reflexivity]. }
+  have w1 := push _ m. have w2 := push _ w1. have w3 := push _ w2.
+  eapply (ReplayObligations.checked_fix Σ 8 [] cb_block 0 (nth 0 cb_block rd)).
+  - constructor.
+  - vm_compute. reflexivity.
+  - reflexivity.
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| |constructor].
+    apply (ReplayObligations.check_sound Σ 6); [constructor|vm_compute; reflexivity].
+  - econstructor 2 with (s:=G.g_sort); [repeat constructor| | |constructor].
+    + change (Σ ⨾ fix_context cb_block ⊢ (nth 0 cb_block rd).(dbody) : callback_ty).
+      apply type_Lambda.
+      * apply ReplayObligations.checked_binder; [reflexivity|].
+        apply (ReplayObligations.check_sound Σ 5); [exact w|vm_compute; reflexivity].
+      * apply (ReplayObligations.check_sound Σ 4); [exact m|vm_compute; reflexivity].
+      * apply type_Lambda.
+        -- apply ReplayObligations.checked_binder; [reflexivity|].
+           apply (ReplayObligations.check_sound Σ 2); [exact m|vm_compute; reflexivity].
+        -- apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+        -- apply (typed_case 1); [exact w1| |].
+           ++ apply (ReplayObligations.check_sound Σ 2); [exact w1|vm_compute; reflexivity].
+           ++ apply (typed_case 2); [exact w2| |].
+              ** apply (ReplayObligations.check_sound Σ 2); [exact w2|vm_compute; reflexivity].
+              ** apply (ReplayObligations.check_sound Σ 10); [exact w3|vm_compute; reflexivity].
+    + apply (ReplayObligations.check_sound Σ 6); [exact w|vm_compute; reflexivity].
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+Qed.
+End ClosedCallbackTyping.
+
+(** A typed substitution changes the head of the method application.
+    Use a real natural-number declaration with typed constructors. *)
+Module MethodSubstitution.
+Import G.
+Local Existing Instance sprop_checker_flags.
+Local Instance gc : GuardChecker := Select.lookup_replay ReplayDepth.bound.
+Definition number := vass g_name g_sort natT.
+Definition mk_ctor (name : ident) (args : context) indices result : constructor_body :=
+  {| cstr_name := name; cstr_args := args; cstr_indices := indices;
+     cstr_type := it_mkProd_or_LetIn args g_sort result;
+     cstr_arity := context_assumptions args |}.
+Definition numbers : one_inductive_body :=
+  {| ind_name := "nat"; ind_indices := []; ind_sort := g_sort; ind_type := tSort g_sort;
+     ind_type_sort := Sort.super g_sort; ind_kelim := Some IntoAny;
+     ind_ctors := [mk_ctor "O" [] [] natT; mk_ctor "S" [number] [] natT];
+     ind_projs := []; ind_relevance := Relevant |}.
+Definition nums := block_with numbers.
+Definition prefix := add_global_decl empty_global_env (nat_kn, InductiveDecl nums).
+Local Ltac verify w :=
+  apply (ReplayObligations.check_sound _ 8); [apply w|vm_compute; reflexivity].
+Local Ltac sorted s :=
+  split; [exact tt|]; exists s; split;
+    [verify (@localenv_nil)|constructor; split; [exact I|reflexivity]].
+Local Ltac binder w :=
+  apply ReplayObligations.checked_binder; [reflexivity|verify w].
+
+Lemma numbers_ok :
+  on_inductive (lift_typing typing) (empty_ext empty_global_env) nat_kn nums.
+Proof.
+  refine {| onInductives := _; onParams := _; onNpars := _; onVariance := _; onNparsRec := _ |}.
+  - constructor; [|constructor]. refine {| ind_cunivs := [[];[g_sort]] |}.
+    + reflexivity.
+    + reflexivity.
+    + sorted (Sort.super g_sort).
+    + constructor; [|constructor; [|constructor]].
+      * constructor; try reflexivity; [sorted g_sort|constructor].
+      * constructor; try reflexivity.
+        -- sorted g_sort.
+        -- split; [exact tt|]. split; [binder (@localenv_nil)|constructor; reflexivity].
+        -- constructor.
+    + exact tt.
+    + split; constructor; [left; reflexivity|].
+      repeat first [right; apply leq_sort_refl | constructor].
+    + reflexivity.
+  - constructor.
+  - reflexivity.
+  - reflexivity.
+  - constructor.
+  - exact (bodies_sorts_uniform_singleton _).
+  - reflexivity.
+  - right. constructor; [|constructor].
+    constructor; [apply cpc_outer_conclusion; constructor|].
+    constructor; [|constructor]. apply cpc_outer_product.
+    + apply cpa_recursive with (body:=numbers); [reflexivity|constructor|split; reflexivity].
+    + apply cpc_outer_conclusion. constructor.
+  - repeat constructor.
+Qed.
+
+Local Definition local_env := empty_ext prefix.
+Lemma prefix_wf : wf local_env.
+Proof.
+  have empty : wf_ext (empty_ext empty_global_env).
+  { apply on_global_env_ext_empty_ext. split; [exact LeanGuardBoundary.LeanGuardBoundary.environment_wf.1|constructor]. }
+  split; [exact empty.1.1|].
+  constructor; [constructor|]. constructor;
+    [constructor|exact (unbox empty.2)|exact numbers_ok].
+Qed.
+
+Local Definition identity_method := tLambda g_name g_sort g_sort natT natT (tRel 0).
+Local Definition replace_method : nat -> term := fun _ => identity_method.
+
+Lemma typed_method : local_env ⨾ [] ⊢s replace_method : ambient.
+Proof.
+  split.
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    change (local_env ⨾ [] ⊢ identity_method : tProd g_name g_sort g_sort natT natT).
+    verify (@localenv_nil).
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    intros b hb. discriminate.
+Qed.
+
+Example method_inst_fails (flags : checker_flags) :
+  @GuardCheckerCorrect flags gc -> False.
+Proof.
+  intros correct.
+  have accepted : fix_guard local_env ambient via_method by vm_compute; reflexivity.
+  have rejected : ~ fix_guard local_env [] (inst_mfix via_method replace_method)
+    by vm_compute; discriminate.
+  apply rejected.
+  exact (@guard_inst flags gc correct sprop_checker_flags _ Fix local_env
+    prefix_wf [] ambient via_method replace_method typed_method accepted).
+Qed.
+End MethodSubstitution.
 End ReplayTests.

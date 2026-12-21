@@ -2,7 +2,7 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICLiftSubst PCUICSigmaCalculus PCUICInduction PCUICFixObligation PCUICUnivSubst PCUICContextSubst.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICLiftSubst PCUICSigmaCalculus PCUICInduction PCUICNamelessDef PCUICFixObligation PCUICUnivSubst PCUICContextSubst.
 From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
@@ -195,9 +195,77 @@ Proof.
   - intro t. refine (trans (interp_lift0 _ _ _ _ _) _). apply interp_ext. intro z. now rw ctx_env_after.
 Qed.
 
+(** Erasing binder names preserves the interpretation, including the
+    annotations of dependent products, applications and recursive blocks. *)
+Lemma interp_nl_box g v t :
+  Box (forall E, interp g v E (nl t) ≡ interp g v E t).
+Proof.
+  induction t using term_forall_list_ind; constructor; intros E; cbn [nl]; try reflexivity.
+  - destruct IHt1 as [domain], IHt2 as [codomain].
+    cbn [interp].
+    destruct (Sort.is_propositional sB) eqn:proof.
+    + apply propPi_ext; [exact (domain E)|intros a _; apply codomain].
+    + apply InformativeProducts.setPi_ext; [exact (domain E)|intros a _; apply codomain].
+  - destruct IHt1 as [domain], IHt3 as [body].
+    cbn [interp].
+    destruct Sort.is_propositional; [reflexivity|].
+    apply lam_ext; [exact (domain E)|intros a _; apply body].
+  - destruct IHt1 as [value], IHt3 as [body].
+    cbn [interp]. refine (trans (body _) _).
+    apply interp_ext. intros [|i]; [exact (value E)|reflexivity].
+  - destruct IHt3 as [function], IHt4 as [argument].
+    cbn [interp].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal2 app (function E) (argument E)).
+  - cbn [interp]. apply fequal. rw map_map. apply map_eqS.
+    eapply All_impl; [exact X|]. intros a [argument]. constructor. apply argument.
+  - cbn [interp]. apply fequal. rw map_map. apply map_eqS.
+    eapply All_impl; [exact X|]. intros a [argument]. constructor. apply argument.
+  - destruct X as [params [indices _]]. destruct IHt as [scrutinee].
+    rw !interp_tCase. cbn [nl_predicate psort].
+    destruct Sort.is_propositional; [reflexivity|].
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + cbn [nl_predicate pparams]. rw map_map. apply map_eqS.
+      eapply All_impl; [exact params|]. intros a [argument]. constructor. apply argument.
+    + cbn [nl_predicate pindices]. rw map_map. apply map_eqS.
+      eapply All_impl; [exact indices|]. intros a [argument]. constructor. apply argument.
+    + apply scrutinee.
+    + unfold case_val. cbn [nl_predicate puinst]. apply fequal.
+      rw mapi_map. apply mapi_eqS.
+      eapply All_impl; [exact X0|]. intros br [_ [body]]. constructor. intros k.
+      cbn [nl_branch bcontext bbody]. rw length_map.
+      apply body.
+  - destruct IHt as [scrutinee]. cbn [interp].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (scrutinee E)).
+  - rw !interp_tFix /fix_tys /fix_bods !length_map !map_map. apply fix_val_ext.
+    + apply map_eqS. eapply All_impl; [exact X|]. intros d [[ty] _].
+      constructor. apply ty.
+    + apply nth_map_fun_ext. eapply All_impl; [exact X|]. intros d [_ [body]].
+      constructor. intros vals. apply body.
+  - destruct IHt as [same]. exact (same E).
+  - destruct IHt2 as [same]. exact (same E).
+  - destruct IHt as [same]. exact (same E).
+Qed.
+
+Lemma interp_nl_eq g v E t t' :
+  nl t = nl t' -> interp g v E t ≡ interp g v E t'.
+Proof.
+  intro e. destruct (interp_nl_box g v t) as [left], (interp_nl_box g v t') as [right].
+  refine (trans (sym (left E)) _). rw e. apply right.
+Qed.
+
+Lemma interp_nl_list g v E ts us :
+  map nl ts = map nl us -> map (interp g v E) ts ≡ map (interp g v E) us.
+Proof.
+  induction ts as [|t ts ih] in us |- *; destruct us as [|u us]; try discriminate.
+  - reflexivity.
+  - injection 1 as hd tl. exact (fequal2 (@cons ZFSet) (interp_nl_eq g v E _ _ hd) (ih us tl)).
+Qed.
+
 Section Derivation.
 Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
-  (g : genv) (good : genv_ok g) (Γ : context) (mf : mfixpoint) (hp : fix_prems Σ g Γ mf)
+  (g : genv) (good : genv_ok g) (Γ : context) (mf : mfixpoint) (hp : obligation_prems (cf:=cf) Σ g Γ mf)
   (v : valuation) (γ : nat -> ZFSet)
   (hv : satisfies v (global_ext_constraints Σ)) (hγ : sat_ctx g v γ Γ)
   (ds : template_staged_declarations) (defs : B.mfixpoint Ast.term)
@@ -218,16 +286,21 @@ Local Abbreviation env := (nat -> ZFSet).
 (** In a branch, a local argument can be read directly from its
     assumption. Only other argument expressions need checked entries. *)
 Inductive argument : context -> term -> term -> Prop :=
-| arg_var Δ i d : nth_error Δ i = Some d -> d.(decl_body) = None ->
-    argument Δ (tRel i) (lift0 (S i) d.(decl_type))
+| arg_var_names Δ i d A : nth_error Δ i = Some d -> d.(decl_body) = None ->
+    nl (lift0 (S i) d.(decl_type)) = nl A -> argument Δ (tRel i) A
 | arg_checked Δ t A : entry Σ mf true Δ t A -> argument Δ t A.
+
+Lemma arg_var Δ i d : nth_error Δ i = Some d -> d.(decl_body) = None ->
+    argument Δ (tRel i) (lift0 (S i) d.(decl_type)).
+Proof. intros hd hb. exact (arg_var_names Δ i d _ hd hb eq_refl). Qed.
 
 Lemma argument_mem Δ E t A :
   outer_assumption Δ -> sat_ass g v E Δ -> (forall j, E (#|Δ|+j) ≡ γ j) ->
   argument Δ t A -> interp g v E t ∈ interp g v E A.
 Proof.
-  intros shape sat tail h. destruct h as [Δ i d hd ass|Δ t A ht].
-  - refine (transpS (fun X => E i ∈ X) (sym (interp_lift0 _ _ _ _ _)) _).
+  intros shape sat tail h. destruct h as [Δ i d A hd ass names_eq|Δ t A ht].
+  - refine (transpS (fun X => E i ∈ X) (interp_nl_eq g v E _ _ names_eq) _).
+    clear A names_eq. refine (transpS (fun X => E i ∈ X) (sym (interp_lift0 _ _ _ _ _)) _).
     clear shape tail. revert E sat i hd. induction Δ as [|d' Δ ih]; intros E sat [|i] hd;
       try discriminate.
     + injection hd as ->. destruct sat as [_ hit]. rw ass in hit. exact hit.
@@ -268,6 +341,8 @@ Qed.
     can target a different member with a different number of arguments.
     Its result is the residual type specialized at the actual spine. *)
 Inductive checked : labels -> list guard_slot -> context -> Ast.term -> term -> term -> Prop :=
+| check_names l ctx Δ src t A A' :
+    checked l ctx Δ src t A -> nl A = nl A' -> checked l ctx Δ src t A'
 | check_leaf l ctx Δ src t A :
     entry Σ mf data Δ t A ->
     checked l ctx Δ src (lift #|mf| #|ctx| t) A
@@ -280,8 +355,8 @@ Inductive checked : labels -> list guard_slot -> context -> Ast.term -> term -> 
     #|args| = m k ->
     (data = true -> Forall (fun a => Sort.is_propositional a.(aa_scod) = false) args) ->
     ctx_inst argument Δ (map aa_arg args) (List.rev (lift_context #|Δ| 0 tel)) ->
-    l (target k) (map (specialize_call #|Δ| args) (indices k))
-      (specialize_call #|Δ| args (tRel 0)) true ->
+    (exists us, l (target k) us (specialize_call #|Δ| args (tRel 0)) true /\
+      map nl us = map nl (map (specialize_call #|Δ| args) (indices k))) ->
     checked l ctx Δ (Ast.tApp (Ast.tRel (reference ctx defs k)) actuals)
       (mkApps (tRel (reference ctx defs k)) (insert_args mf #|ctx| args))
       (specialize_call #|Δ| args U)
@@ -312,7 +387,7 @@ Inductive checked : labels -> list guard_slot -> context -> Ast.term -> term -> 
 | check_case (l : labels) ctx Δ ci0 p0 src bs0 j a c strict ci p bs cs
     (left : nat -> Ast.branch Ast.term) (right : nat -> branch term) A :
     l j a c strict -> ci.(ci_ind) = mkInd kn j -> p.(puinst) = u ->
-    p.(pparams) = firstn md.(ind_npars) a ->
+    map nl p.(pparams) = map nl (firstn md.(ind_npars) a) ->
     context_subst (subst_instance u md.(ind_params)) p.(pparams) cs ->
     (data = true -> Sort.is_propositional p.(psort) = false) ->
     (forall id k cd, nth_error md.(ind_bodies) j = Some id ->
@@ -341,7 +416,8 @@ Lemma checked_open l ctx Δ src t A :
       (interp g v E A).
 Proof.
   intro h. induction h as
-    [l ctx Δ src t A leaf
+    [l ctx Δ src t A A' sub ih names_eq
+    |l ctx Δ src t A leaf
     |l ctx Δ src t A mode var
     |l ctx Δ actuals k d args tel U hd hk strip len rel typed child
     |l ctx Δ na0 A0 src na s r A B b mode nr cod sub ih
@@ -350,12 +426,15 @@ Proof.
     |l ctx Δ j args i src a na s A b B idx sub ih meth
     |l ctx Δ ci0 p0 src bs0 j a c strict ci p bs cs left right A atc key ui pp sub rel meta arms ih];
     intros root R E shape sat tail scope.
+  - eapply ty_change; [exact (ih root R E shape sat tail scope)|exact (interp_nl_eq _ _ _ _ _ names_eq)].
   - apply ty_const. exact (entry_mem Σ g Γ mf hp v γ hv hγ data Δ t A E leaf shape sat tail).
   - apply ty_const. rw mode. exact (argument_mem Δ E t A shape sat tail var).
   - eapply ty_change.
     + eapply ty_recur; [exact hd|exact hk|exact strip|exact len|exact rel| |].
       * exact (spine_sat Δ E args tel typed shape sat tail).
-      * exact (transp2S (R (target k)) (actual_indices E _ args k len tail)
+      * destruct child as [us [child same]].
+        exact (transp2S (R (target k))
+          (trans (interp_nl_list g v E _ _ same) (actual_indices E _ args k len tail))
           (eval_call g v γ E _ args (tRel 0) _ len tail) (scope _ _ _ true child)).
     + unfold fconcl. cbn. rw (strip_prods_concl _ _ _ _ strip).
       exact (sym (eval_call g v γ E _ args U _ len tail)).
@@ -384,7 +463,7 @@ Proof.
     + intros id k cd pv iv children hi hk np vs fit eq ex.
       destruct (meta _ _ _ hi hk) as [nr [hl [hr [ls [lb [lc closed]]]]]].
       assert (pars : branch_values g v p E ≡ pv).
-      { unfold branch_values. rw pp -firstn_map.
+      { unfold branch_values. refine (trans (interp_nl_list g v E _ _ pp) _). rw -firstn_map.
         refine (trans (fequal (firstn md.(ind_npars)) eq) _).
         now rw (firstn_app_left _ _ _ (eq_sym np)). }
       rw lb key ui.
