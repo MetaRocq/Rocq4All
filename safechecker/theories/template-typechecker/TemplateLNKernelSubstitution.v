@@ -1635,13 +1635,13 @@ Local Definition with_constructor_branch {A} declarations universes ci inst
   end.
 
 (** Observations used by ordinary head replay. The native implementation
-    records the size only when a global body is read or a case is inspected,
+    records the size only when an open global body is read or a case has a constructor receiver,
     and records local lookups including misses. These identities leave the
     reference reduction unchanged. *)
 Definition head_size (size : nat) := size.
 Definition head_lookup (locals : K.context) name := K.lookup locals name.
 
-Definition contract_case declarations universes size relevance (subject : K.term) :=
+Definition contract_case_reference declarations universes size relevance (subject : K.term) :=
   match relevance with
   | Irrelevant => None
   | Relevant =>
@@ -1654,6 +1654,37 @@ Definition contract_case declarations universes size relevance (subject : K.term
       | _ => None
       end
   end.
+
+(** A stuck receiver cannot select a branch. Test it before looking up
+    the inductive declaration and traversing the local context. *)
+Definition case_ready (subject : K.term) :=
+  match K.syntax subject with
+  | Ast.tCase _ _ receiver _ =>
+      match fst (AstUtils.decompose_app receiver) with
+      | Ast.tConstruct _ _ _ => true
+      | _ => false
+      end
+  | _ => false
+  end.
+
+Definition contract_case declarations universes size r subject :=
+  if case_ready subject
+  then contract_case_reference declarations universes size r subject
+  else None.
+
+Lemma contract_case_exact declarations universes size r subject :
+  contract_case declarations universes size r subject =
+  contract_case_reference declarations universes size r subject.
+Proof.
+  unfold contract_case, case_ready, contract_case_reference.
+  destruct r; [|destruct (K.syntax subject); try reflexivity; now destruct (fst (AstUtils.decompose_app _))].
+  destruct (K.syntax subject) as [| | | | | | | | | | | |ci p receiver branches| | | | | | | | |];
+    try reflexivity.
+  unfold with_constructor_branch.
+  destruct (AstUtils.decompose_app receiver) as [head args].
+  destruct (template_inductive declarations (ci_ind ci)) as [[md body]|];
+    destruct head; reflexivity.
+Qed.
 
 Local Definition raw_case_contract declarations universes (subject : Ast.term) :=
   match subject with
@@ -1682,11 +1713,11 @@ Lemma contract_case_read declarations universes size r subject :
   | Irrelevant => None
   end.
 Proof.
-  destruct r; [|reflexivity].
+  rewrite contract_case_exact. destruct r; [|reflexivity].
   destruct subject as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
     |kn u|ind u|ind n u|ci predicate receiver branches|p c|defs n|defs n|w|x|str|u array default A|ind n|? ? ?];
     try reflexivity.
-  cbn [contract_case raw_case_contract K.read K.read_at K.syntax K.map_free_shared syntax_equal
+  cbn [contract_case_reference raw_case_contract K.read K.read_at K.syntax K.map_free_shared syntax_equal
     K.map_free K.map_free_step].
   unfold Ast.map_predicate_k. cbn [Ast.puinst Ast.pparams id].
   unfold with_constructor_branch.
@@ -2355,13 +2386,35 @@ Local Definition global_body declarations (unfolds : kername -> bool) kn u :=
     end
   else None.
 
+Local Lemma unfold_constant_head_ext first second raw :
+  (forall kn u, first kn u = second kn u) ->
+  unfold_constant_head first raw = unfold_constant_head second raw.
+Proof.
+  intro agree. induction raw;
+    cbn [unfold_constant_head]; try reflexivity.
+  - now rewrite IHraw.
+  - apply agree.
+Qed.
+
+(** A closed instantiated body has no free indices for [K.read] to
+    rename. Only open bodies need to observe the caller's context size. *)
+Definition read_global size body :=
+  if Ast.closedn 0 body then K.encode body else K.read (head_size size) body.
+
+Lemma read_global_exact size body : read_global size body = K.read size body.
+Proof.
+  unfold read_global. destruct (Ast.closedn 0 body) eqn:closed; [|reflexivity].
+  unfold K.read, K.read_at, K.map_free_shared, syntax_equal.
+  now rewrite (K.map_free_closed _ _ _ closed).
+Qed.
+
 Definition contract_global declarations unfolds size (r : relevance) (subject : K.term) : option K.term :=
   match r with
   | Irrelevant => None
   | Relevant =>
       option_map K.encode
         (unfold_constant_head
-          (fun kn u => option_map (fun t => K.syntax (K.read (head_size size) t))
+          (fun kn u => option_map (fun t => K.syntax (read_global size t))
             (global_body declarations unfolds kn u)) (K.syntax subject))
   end.
 
@@ -2394,7 +2447,14 @@ Lemma contract_global_read declarations unfolds size raw :
   contract_global declarations unfolds size Relevant (K.read size raw) =
     option_map (K.read size) (unfold_constant_head (global_body declarations unfolds) raw).
 Proof.
-  unfold contract_global, head_size, K.read, K.read_at. cbn [K.syntax].
+  unfold contract_global. cbn [K.syntax].
+  assert (body : forall kn u,
+    option_map (fun t => K.syntax (read_global size t)) (global_body declarations unfolds kn u) =
+    option_map (K.map_free (K.name_index size) 0) (global_body declarations unfolds kn u)).
+  { intros kn u. destruct (global_body declarations unfolds kn u); [|reflexivity].
+    cbn [option_map]. now rewrite read_global_exact. }
+  rewrite (unfold_constant_head_ext _ _ _ body).
+  unfold K.read, K.read_at. cbn [K.syntax].
   change (option_map K.encode
     (unfold_constant_head (fun kn u => option_map (K.map_free (K.name_index size) 0)
       (global_body declarations unfolds kn u)) (K.map_free (K.name_index size) 0 raw)) = option_map (fun t => K.encode (K.map_free (K.name_index size) 0 t)) (unfold_constant_head (global_body declarations unfolds) raw)).
@@ -4489,7 +4549,8 @@ Proof.
     step_receivers].
   rewrite irrelevant.
   unfold contract_redex, contract_application, contract_head, contract_spine,
-    contract_fix, fix_contraction, contract_quot, contract_case, with_constructor_branch.
+    contract_fix, fix_contraction, contract_quot.
+  rewrite contract_case_exact. unfold contract_case_reference, with_constructor_branch.
   cbn [K.syntax].
   unfold relevant_case in irrelevant.
   destruct (template_inductive declarations (ci_ind ci)) as [[md id]|] eqn:lookup;
@@ -9369,16 +9430,6 @@ Proof.
     unfold Ast.native_nat_constructor. now destruct (NatLit.pred_view n).
 Qed.
 
-Local Lemma unfold_constant_head_ext first second raw :
-  (forall kn u, first kn u = second kn u) ->
-  unfold_constant_head first raw = unfold_constant_head second raw.
-Proof.
-  intro agree. induction raw;
-    cbn [unfold_constant_head]; try reflexivity.
-  - now rewrite IHraw.
-  - apply agree.
-Qed.
-
 Local Lemma contract_global_map_free declarations unfolds f smaller larger rel raw :
   (forall kn u body, global_body declarations unfolds kn u = Some body ->
     Ast.closedn 0 body = true) ->
@@ -9388,13 +9439,12 @@ Local Lemma contract_global_map_free declarations unfolds f smaller larger rel r
 Proof.
   intros closed. destruct rel; [|reflexivity].
   assert (unchanged : forall size kn u,
-    option_map (fun t => K.syntax (K.read size t)) (global_body declarations unfolds kn u) =
+    option_map (fun t => K.syntax (read_global size t)) (global_body declarations unfolds kn u) =
     global_body declarations unfolds kn u).
   { intros size kn u.
     destruct (global_body declarations unfolds kn u) as [body|] eqn:found;
       [|reflexivity].
-    cbn [option_map K.read K.read_at K.syntax]. unfold K.map_free_shared, syntax_equal.
-    now rewrite (K.map_free_closed _ _ _ (closed kn u body found)). }
+    cbn [option_map]. unfold read_global. now rewrite (closed kn u body found). }
   assert (independent : forall kn u,
     global_body declarations unfolds kn u =
     option_map (K.map_free f 0) (global_body declarations unfolds kn u)).
@@ -9402,7 +9452,7 @@ Proof.
     destruct (global_body declarations unfolds kn u) as [body|] eqn:found;
       [|reflexivity].
     cbn [option_map]. now rewrite (K.map_free_closed _ _ _ (closed kn u body found)). }
-  unfold contract_global, head_size, map_names. cbn [K.syntax].
+  unfold contract_global, map_names. cbn [K.syntax].
   rewrite (unfold_constant_head_ext _ _ _ (unchanged larger)).
   rewrite (unfold_constant_head_ext _ _ _ (unchanged smaller)).
   rewrite (unfold_constant_head_ext _ _ (K.map_free f 0 raw) independent).
@@ -9698,12 +9748,12 @@ Lemma contract_case_map_free declarations universes f smaller larger r raw :
   contract_case declarations universes larger r (map_names f (K.encode raw)) =
   option_map (map_names f) (contract_case declarations universes smaller r (K.encode raw)).
 Proof.
-  intro telescope_metadata. destruct r; [|reflexivity].
+  intro telescope_metadata. rewrite !contract_case_exact. destruct r; [|reflexivity].
   destruct raw as [i|name|key args|s|t kind A|na A B|na A b|na v A b|head args
     |kn u|ind u|ind n u|ci predicate receiver branches|p c|defs n|defs n|w|x|str|u array default A|ind n|? ? ?];
     try reflexivity.
   unfold map_names at 1.
-  cbn [contract_case K.syntax K.map_free K.map_free_step].
+  cbn [contract_case_reference K.syntax K.map_free K.map_free_step].
   unfold Ast.map_predicate_k. cbn [Ast.puinst Ast.pparams id].
   unfold with_constructor_branch.
   change (id (Ast.puinst predicate)) with (Ast.puinst predicate).

@@ -76,6 +76,14 @@ let ()=
  Syntax_sharing.with_scope(fun()->Stdlib.List.iter(fun u->
   let actual=TemplateSyntaxSharing.shared_instance u polymorphic in
   require "universe instance/reference" (same actual (Ast.subst_instance_constr u polymorphic))) [[];[universe];[universe_variable];[universe]]);
+ let graph=Rocq_tLambda(binder,polymorphic,
+     Rocq_tLetIn(binder,polymorphic,sort,Rocq_tApp(polymorphic,[polymorphic;rel 0]))) in
+ Syntax_sharing.with_scope(fun () -> Stdlib.List.iter (fun u ->
+   let check t = require "DAG instance/reference"
+     (same (TemplateSyntaxSharing.shared_instance u t) (Ast.subst_instance_constr u t)) in
+   Stdlib.List.iter check (graph::atoms@shapes);
+   for _=1 to 100 do check(term 3) done)
+   [[universe];[universe_variable];[];[universe]]);
  let closed=Rocq_tLambda(binder,sort,rel 0) in
  require "closed canonical substitution preserves identity" (TemplateSyntaxSharing.shared_subst [literal 1] Datatypes.O closed == closed);
  require "closed lift preserves identity" (TemplateSyntaxSharing.shared_lift(nat 3) Datatypes.O closed == closed);
@@ -157,3 +165,24 @@ let () =
   require "cast-free shared subtree" (check large);
   require "cast after shared subtree"
     (not (check (Rocq_tProd (binder,large,Rocq_tCast (sort,BasicAst.Cast,sort)))))
+
+(* Adversarial collisions, growth, nested scopes and release on an
+   exception. The integer references are distinct even at equal keys. *)
+let () =
+  let intern = Local_intern.create ~hash:(fun _ -> 17)
+    ~same:(fun a b -> !a = !b) ~outside:Fun.id in
+  let old = Array.init 1500 (fun i -> ref i) in
+  let fresh i = ref (Sys.opaque_identity i) in
+  let test () =
+    Array.iter (fun x -> assert (intern x == x)) old;
+    Local_intern.with_scope (fun () ->
+      Array.iteri (fun i x ->
+        let y = fresh i in
+        let hit = intern y in
+        assert (hit == (if Local_intern.enabled then x else y))) old);
+    raise Exit in
+  (try Local_intern.with_scope test with Exit -> ());
+  let other = fresh 0 in
+  assert (intern other == other);
+  Local_intern.with_scope (fun () -> assert (intern other == other));
+  Printf.printf "PASS declaration-local interning\n%!"

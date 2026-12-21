@@ -3,6 +3,20 @@
    argument to equal the fixed reference computation for these exact inputs.
    The cache neither constructs evidence on a miss nor retains failures.
    Base, staged and LN shortcut validation use independent namespaces. *)
+(* The ephemerons can lose a freshly rebuilt context between two
+   comparisons in one declaration. Keep the most recent successful keys
+   alive until the scope ends. This array is never queried for evidence. *)
+let recent : Ast.Env.context array = Array.make 1024 []
+let cursor = ref 0
+let retain context =
+  if context <> [] && Stdlib.Option.is_some !Whnf_memo.active then begin
+    recent.(!cursor mod Array.length recent) <- context;
+    incr cursor
+  end
+let () = Whnf_memo.on_scope_end (fun () ->
+  Array.fill recent 0 (min !cursor (Array.length recent)) [];
+  cursor := 0)
+
 module Context = struct
   type t = Ast.Env.context
   let names a b = a.BasicAst.binder_relevance = b.BasicAst.binder_relevance &&
@@ -10,16 +24,21 @@ module Context = struct
     | BasicAst.Rocq_nAnon, BasicAst.Rocq_nAnon -> true
     | BasicAst.Rocq_nNamed x, BasicAst.Rocq_nNamed y -> Byte_string.eqb x y
     | _ -> false
+  (* Hash equality only selects candidates. The extracted comparison
+     reflects term equality by TemplateSyntaxEquality.eqb_template_term_spec. *)
+  let same_term x y = x == y ||
+    (Syntax_sharing.hash x = Syntax_sharing.hash y &&
+     TemplateSyntaxEquality.eqb_template_term x y)
   let rec equal left right = left == right || match left, right with
     | x :: xs, y :: ys ->
         names x.TemplateBasicAst.decl_name y.TemplateBasicAst.decl_name &&
-        x.decl_type == y.decl_type &&
+        same_term x.decl_type y.decl_type &&
         (match x.decl_body, y.decl_body with
-         | None, None -> true | Some t, Some u -> t == u | _ -> false) && equal xs ys
+         | None, None -> true | Some t, Some u -> same_term t u | _ -> false) && equal xs ys
     | _ -> false
   let hash context = Stdlib.List.fold_left (fun h d ->
-    (h * 65599) lxor Hashtbl.hash_param 4 12 d.TemplateBasicAst.decl_type lxor
-      (match d.decl_body with None -> 0 | Some t -> Hashtbl.hash_param 4 12 t)) 1 context
+    (h * 65599) lxor Syntax_sharing.hash d.TemplateBasicAst.decl_type lxor
+      (match d.decl_body with None -> 0 | Some t -> Syntax_sharing.hash t)) 1 context
 end
 module Contexts = Ephemeron.K1.Make (Context)
 module Environments = Ephemeron.K1.Make (struct
@@ -65,6 +84,7 @@ module Make () = struct
              | Some () ->
                  if Contexts.length cache >= 512 then Contexts.clean cache;
                  if Contexts.length cache >= 512 then begin Contexts.clear cache; incr clears end;
+                 retain context;
                  Contexts.replace cache context ());
             result) }
   let clear () = Environments.clear environments

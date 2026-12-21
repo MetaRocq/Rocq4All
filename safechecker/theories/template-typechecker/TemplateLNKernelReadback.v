@@ -232,6 +232,29 @@ Definition relative_index size name :=
   if name =? 0 then size
   else if name <=? size then size - name else Nat.pred name.
 
+Definition open_telescope_name size count index :=
+  if index <? count then size + (count - index)
+  else
+    let name := index - count in
+    if name <=? size then name else index.
+
+(** Closing and opening a telescope use known renamings. Their input
+    parameters determine the action on all names, including free names
+    beyond the telescope. Other renamings retain private tables. *)
+Definition with_indexed_renaming (_ : bool) (_ _ : nat)
+    (run : renaming_cache -> Ast.term) := with_renaming run.
+
+Definition indexed_action (closing : bool) size count :=
+  if closing then relative_index size else open_telescope_name size count.
+
+Definition map_free_indexed closing size count depth raw :=
+  let f := indexed_action closing size count in
+  syntax_equal (fun _ => map_free f depth raw)
+    (fun _ => syntax_with_state (fun state =>
+       with_indexed_renaming closing size count (fun cache =>
+         map_free_skipping state cache f depth raw)))
+    (fun _ => map_free_skipping_exact tt tt f raw depth).
+
 Lemma relative_name_index size index :
   relative_index size (name_index size index) = index.
 Proof.
@@ -446,7 +469,8 @@ Qed.
 Record term := encode { syntax : Ast.term }.
 
 Definition read_at size depth raw := encode (map_free_shared (name_index size) depth raw).
-Definition close_at size depth t := map_free_shared (relative_index size) depth t.(syntax).
+Definition close_at size depth t :=
+  map_free_indexed true size 0 depth t.(syntax).
 Definition read size := read_at size 0.
 Definition close size := close_at size 0.
 
@@ -649,12 +673,6 @@ Proof.
   - now rewrite ih.
 Qed.
 
-Local Definition open_telescope_name size count index :=
-  if index <? count then size + (count - index)
-  else
-    let name := index - count in
-    if name <=? size then name else index.
-
 Local Lemma open_telescope_name_step size rest index :
   open_telescope_name (S size) rest (under_indices (open_name size) rest index) =
   open_telescope_name size (S rest) index.
@@ -724,7 +742,7 @@ Definition open_binders_at size count depth (body : term) : term :=
   | 0 => body
   | S _ => syntax_equal
       (fun _ => open_binders_reference size count depth body)
-      (fun _ => encode (map_free_shared (open_telescope_name size count) depth (syntax body)))
+      (fun _ => encode (map_free_indexed false size count depth (syntax body)))
       (fun _ => eq_sym (open_binders_reference_exact size count depth body))
   end.
 

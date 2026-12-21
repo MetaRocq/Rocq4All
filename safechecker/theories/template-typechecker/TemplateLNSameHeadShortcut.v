@@ -30,6 +30,10 @@ From MetaRocq.SafeChecker Require Import TemplateConversionDeltaFreeSoundness Te
 From MetaRocq.SafeChecker Require TemplateConversionDeltaFreeCaseSoundness.
 From MetaRocq.PCUIC Require PCUICConversionChain.
 
+From MetaRocq.PCUIC.Conversion Require Import PCUICComputationalNormalSound.
+From MetaRocq.PCUIC Require Import PCUICAnnotatedSpine.
+From MetaRocq.SafeChecker Require TemplateConversionFoundations.
+
 Module TemplateLNSameHeadShortcut.
 
 (** An untyped step tree run with its conversion and neutral requests answered
@@ -113,35 +117,120 @@ Definition proof_argument Γ t :=
 
 (** Compare the computed domains and codomains of the singleton guard.
     Bound this descent independently of weak-head evaluation. *)
-Fixpoint guard_compare ev fuel Γ t u :=
+Fixpoint guard_compare_with ev fuel probes Γ t u :=
   template_partial_shortcut t u || proof_argument Γ t ||
   match fuel with
   | 0 => false
-  | S n => evaluated_compare ev (guard_compare ev n) Γ t u
+  | S n =>
+      let cmp := guard_compare_with ev n (Nat.pred probes) in
+      (match probes with
+       | 0 => false
+       | S _ => same_spine_head t u && neutral_with cmp Γ t u
+       end) || evaluated_compare ev cmp Γ t u
   end.
 
-(** A dependent match on a proof may compute only after its result type
-    agrees with the branch type. Use the smaller evaluator for that
-    conversion, and let an inconclusive comparison abort this probe. *)
+Definition guard_compare ev fuel := guard_compare_with ev fuel fuel.
+
+(** A failed congruence probe can revisit the arguments after unfolding
+    the common head. Bound this branching near the root of a singleton
+    guard, while retaining the full descent through binders and fields.
+    The separate arithmetic comparator uses [guard_compare] above. *)
+Definition case_compare ev := guard_compare_with ev 64 8.
+
+(** A dependent match on a proof can require conversion under several
+    binders and projections, for instance when eliminating a quotient.
+    The recursive evaluator still descends by one at every request.
+    A comparison that cannot establish conversion declines the probe. *)
 Definition case_reply ev q : template_response q :=
   match q return template_response q with
   | request_compare Γ _ _ t u =>
-      if guard_compare ev 6 Γ t u then Some true else None
+      if case_compare ev Γ t u then Some true else None
   | q => oracle_reply ev q
   end.
 
-Definition guarded_step ev Γ t :=
+(** Keep a local application folded until its head is demanded. Substituting
+    its body eagerly can hide the common variable used by congruence and
+    duplicate reductions in dependent arguments. *)
+Definition expose_beta_argument (body : Ast.term) :=
+  match body with
+  | Ast.tApp _ _ => false
+  | _ => true
+  end.
+
+(** Follow local definitions only at the root of a beta argument. A body
+    lives below its declaration, so lift it past that declaration and
+    every more recent binder. The context bounds the number of aliases
+    without computing its length or normalizing arbitrary arguments. *)
+Fixpoint zeta_argument_at (fuel Γ : Ast.Env.context) (arg : Ast.term) : Ast.term :=
+  match fuel, arg with
+  | _ :: rest, Ast.tRel k =>
+      match nth_error Γ k with
+      | Some d =>
+          match TemplateBasicAst.decl_body d with
+          | Some b =>
+              if expose_beta_argument b
+              then zeta_argument_at rest Γ (TemplateSyntaxSharing.shared_lift (S k) 0 b)
+              else arg
+          | None => arg
+          end
+      | None => arg
+      end
+  | _, _ => arg
+  end.
+
+Definition zeta_argument Γ := zeta_argument_at Γ Γ.
+
+(** Preserve the unconsumed suffix, including arguments that will only
+    be applied if substitution exposes another lambda. *)
+Fixpoint zeta_spine Γ (head : Ast.term) (args : list Ast.term) {struct args} :=
+  match args, head with
+  | a :: rest, Ast.tLambda _ _ body =>
+      zeta_argument Γ a :: zeta_spine Γ body rest
+  | _, _ => args
+  end.
+
+Definition guarded_arguments Γ head args :=
+  match head with
+  | Ast.tLambda _ _ _ => zeta_spine Γ head args
+  | _ => args
+  end.
+
+Definition guarded_application (ev : Ast.Env.context -> Ast.term -> option Ast.term) Γ f args :=
+  match ev Γ f with
+  | Some f' =>
+      let '(head, prefix) := AstUtils.decompose_app f' in
+      match interpret (oracle_reply ev)
+        (TemplatePartial.p_application_step declarations universes Γ head
+          (guarded_arguments Γ head (prefix ++ args))) with
+      | Some answer => answer
+      | None => None
+      end
+  | None => None
+  end.
+
+Definition ordinary_step ev Γ t :=
   let reply := match t with Ast.tCase _ _ _ _ => case_reply ev | _ => oracle_reply ev end in
   match interpret reply (TemplatePartial.whnf_step declarations universes Γ t) with
   | Some answer => answer
   | None => None
   end.
 
-(** A guarded evaluator can visit the same receiver on several paths
-    through a bitwise operation. The cache belongs to one evaluator, so the
-    declarations, universes, keep predicate and rule are fixed. *)
+Definition guarded_step ev Γ t :=
+  match t with
+  | Ast.tApp f args => guarded_application ev Γ f args
+  | _ => ordinary_step ev Γ t
+  end.
+
+(** The extraction hook can reuse completed reductions across evaluators
+    within a declaration. Pass the original keep predicate and rule before
+    partial application so the runtime can distinguish reduction policies.
+    [keep_word_chunk] is fixed for all uses of this hook. *)
 Definition evaluation_cache : Type := unit.
-Definition with_evaluations {A} (run : evaluation_cache -> A) := run tt.
+Definition with_evaluations {A} (_ : Ast.Env.global_declarations)
+    (_ : template_universe_comparison) (_ : kername -> bool)
+    (_ : (Ast.Env.context -> Ast.term -> option Ast.term) ->
+         Ast.Env.context -> Ast.term -> rule_answer)
+    (run : evaluation_cache -> A) := run tt.
 Definition share_evaluation (_ : evaluation_cache) (_ : nat) (_ : Ast.Env.context)
   (_ : Ast.term) (run : unit -> option Ast.term) := run tt.
 
@@ -172,7 +261,8 @@ Definition keep_word_chunk (keep : kername -> bool) (kn : kername) :=
   keep kn || String.prefix "[""UInt64"",""powModChunk""]@"%bs kn.2.
 
 Definition guarded_rule_eval keep rule :=
-  with_evaluations (fun cache => guarded_rule_cached cache (keep_word_chunk keep) rule).
+  with_evaluations declarations universes keep rule (fun cache =>
+    guarded_rule_cached cache (keep_word_chunk keep) rule).
 
 Definition guarded_eval keep := guarded_rule_eval keep (fun _ _ _ => rule_none).
 
@@ -298,6 +388,29 @@ Fixpoint bounded_tree (depth : nat) {C}
     end
   end.
 
+(** Depth alone permits both the subrequest and its continuation to
+    consume the full remaining depth. Charge a visit to each node and
+    pass the unused budget from the subrequest to its continuation.
+    Exhaustion only declines this speculative conversion. *)
+Fixpoint metered_tree (depth work : nat) {C}
+    (tree : orec untyped_request untyped_response C) {struct depth} : option (C * nat) :=
+  match depth, work with
+  | S n, S remaining =>
+    match tree with
+    | o_ret x => Some (x, remaining)
+    | o_grd _ _ => None
+    | o_rec q k =>
+      match metered_tree n remaining (@Untyped.step declarations universes
+              (template_completed_backend declarations universes) q) with
+      | Some (x, left_over) => metered_tree n left_over (k x)
+      | None => None
+      end
+    end
+  | _, _ => None
+  end.
+
+Definition tree_budget := 4096.
+
 (** Compare a variable with a possible eta expansion using the bounded
     interpreter. For example, Finset.prod can map either f or (fun i => f i)
     over the underlying multiset. The shape only schedules the check. *)
@@ -389,8 +502,11 @@ Fixpoint argument_compare_cached (cache : argument_cache) (retry : bool) (algebr
   | 0 => false
   | S fuel =>
       field_compare (argument_compare_cached cache retry algebra opened depth fuel) Γ t u || (
+      (* Reflected polynomials can require many projections and
+         recursive calls before reaching their common operation.
+         Only the evaluator needs this depth, not the comparison. *)
       (algebra && opened && negb (same_spine_head t u) &&
-        evaluated_compare (guarded_eval algebra_keep 96) (argument_compare_cached cache retry algebra opened depth fuel) Γ t u) ||
+        evaluated_compare (guarded_eval algebra_keep 512) (argument_compare_cached cache retry algebra opened depth fuel) Γ t u) ||
       (opened && abbreviation_compare (argument_compare_cached cache retry algebra opened depth fuel) Γ t u) ||
       (opened && same_spine_head t u && neutral_with (argument_compare_cached cache retry algebra opened depth fuel) Γ t u) ||
       if Ast.closedn 0 t && Ast.closedn 0 u then evaluated_compare eval (argument_compare_cached cache retry algebra opened depth fuel) Γ t u
@@ -1305,30 +1421,131 @@ Definition matching_binder_calls t u :=
   | _, _ => false
   end.
 
-(** Compare corresponding arguments under their binders before reducing
-    the surrounding application. At different heads a bounded run of
-    ordinary conversion can settle a projection against a composition.
-    Exhausting either bound only declines this probe. *)
-Definition binder_leaf_depth := 192.
+(** A function applied under the same two parameters and to the same
+    local argument can differ only under the lambda. Give the existing
+    validator a chance to compare the calls before unfolding their head. *)
+Definition local_function_pair lhs rhs :=
+  match lhs, rhs with
+  | Ast.tApp (Ast.tConst k u) [a; b; (Ast.tLambda _ _ _ as f); Ast.tRel x],
+    Ast.tApp (Ast.tConst l v) [c; d; (Ast.tLambda _ _ _ as g); Ast.tRel y] =>
+      Nat.eqb x y && eqb k l && eqb u v && eqb_template_term a c &&
+      eqb_template_term b d && negb (eqb_template_term f g)
+  | _, _ => false
+  end.
 
-Fixpoint binder_congruence declarations universes (depth : nat)
+(** Adapt [prefer_projection_reduction] from the native checker to the
+    choice of whether to compare lambda bodies by congruence. An operand
+    must be unchanged or have the same constant head. This only schedules
+    a probe. Every differing argument still needs a conversion proof. *)
+Definition matching_operand t u :=
+  match t, u with
+  | Ast.tConst k _, Ast.tConst l _
+  | Ast.tApp (Ast.tConst k _) _, Ast.tApp (Ast.tConst l _) _ => eqb k l
+  | _, _ => eqb_template_term t u
+  end.
+
+Definition matching_body_calls t u :=
+  match t, u with
+  | Ast.tApp _ xs, Ast.tApp _ ys =>
+      same_spine_head t u &&
+      forallb (fun pair => matching_operand (fst pair) (snd pair)) (combine xs ys)
+  | _, _ => false
+  end.
+
+Definition local_binder_calls t u :=
+  match t, u with
+  | Ast.tApp _ [_; _; Ast.tLambda _ _ body; _],
+    Ast.tApp _ [_; _; Ast.tLambda _ _ other; _] =>
+      matching_body_calls body other && local_function_pair t u
+  | _, _ => false
+  end.
+
+(** Try congruence before ordinary conversion. When a lambda precedes
+    the same local argument on both sides, its body can contain two
+    coercions with the same head but different implementations. Allow a
+    deeper conversion at such leaves even when the heads agree. Either
+    bound can only cause this probe to decline. *)
+Definition binder_leaf_depth (under_local : bool) :=
+  if under_local then 4096 else 192.
+
+(** A depth limit alone does not bound the combined cost of
+    sibling subrequests. Even a deep probe must share its budget
+    across the branches of the comparison. *)
+(* Share the unary product across calls in the extracted checker. *)
+Definition deep_binder_budget := Nat.mul 16 tree_budget.
+
+Definition binder_budget (limited : bool) :=
+  if limited then tree_budget else deep_binder_budget.
+
+Lemma binder_budget_exact limited :
+  binder_budget limited = if limited then tree_budget else Nat.mul 16 tree_budget.
+Proof. reflexivity. Qed.
+
+Definition binder_tree declarations universes (limited : bool) depth
+    (tree : orec untyped_request untyped_response (option bool)) :=
+  option_map fst (metered_tree declarations universes depth (binder_budget limited) tree).
+
+(** Share only a completed outer comparison. Preserve both option
+    layers until after the sharing hook so that an exhausted traversal
+    or a missing answer cannot be mistaken for a negative result. A hit never resumes an
+    unfinished continuation or changes a sibling's remaining work. *)
+Definition binder_leaf declarations universes limited under_local Γ t u :=
+  binder_tree declarations universes limited (binder_leaf_depth under_local)
+    (@Untyped.step declarations universes
+      (template_completed_backend declarations universes) (untyped_conv Γ t u)).
+
+(** A bounded attempt may decline, including after repeated exhaustion.
+    A positive answer must come from the same complete comparison. The
+    caller handles a decline through ordinary conversion. *)
+Definition share_binder_leaf (declarations : Ast.Env.global_declarations)
+    (universes : template_universe_comparison) (limited under_local : bool)
+    (Γ : Ast.Env.context) (t u : Ast.term)
+    (run : unit -> {result : option (option bool) |
+      result = binder_leaf declarations universes limited under_local Γ t u}) :
+    {result : option (option bool) |
+      result = None \/ result = binder_leaf declarations universes limited under_local Γ t u} :=
+  let completed := run tt in
+  @exist _ _ (proj1_sig completed) (or_intror (proj2_sig completed)).
+
+Definition binder_attempt declarations universes limited under_local Γ t u :=
+  share_binder_leaf declarations universes limited under_local Γ t u
+    (fun _ => @exist _ _ (binder_leaf declarations universes limited under_local Γ t u) eq_refl).
+
+Definition cached_binder_leaf declarations universes limited under_local Γ t u :=
+  proj1_sig (binder_attempt declarations universes limited under_local Γ t u).
+
+Lemma cached_binder_leaf_sound declarations universes limited under_local Γ t u :
+  answered_true (cached_binder_leaf declarations universes limited under_local Γ t u) = true ->
+  answered_true (binder_leaf declarations universes limited under_local Γ t u) = true.
+Proof.
+  unfold cached_binder_leaf.
+  destruct (binder_attempt declarations universes limited under_local Γ t u)
+    as [result [declined|completed]]; cbn [proj1_sig].
+  - rewrite declined. discriminate.
+  - now rewrite completed.
+Qed.
+
+Fixpoint binder_congruence_with declarations universes (limited : bool) (under_local : bool) (depth : nat)
     (Γ : Ast.Env.context) (t u : Ast.term) : bool :=
   template_partial_shortcut t u || proof_argument declarations Γ t ||
   match depth with
   | 0 => false
   | S k =>
-      let cmp := binder_congruence declarations universes k in
+      let cmp := binder_congruence_with declarations universes limited under_local k in
       lambda_with declarations universes cmp Γ t u ||
       product_with declarations universes cmp Γ t u ||
       neutral_with declarations universes cmp Γ t u ||
-      (negb (same_spine_head t u) &&
-       answered_true (bounded_tree declarations universes binder_leaf_depth
-         (@Untyped.step declarations universes
-           (template_completed_backend declarations universes) (untyped_conv Γ t u))))
+      ((under_local || negb (same_spine_head t u)) &&
+       answered_true (cached_binder_leaf declarations universes limited under_local Γ t u))
   end.
 
+Definition binder_congruence declarations universes :=
+  binder_congruence_with declarations universes false.
+
 Definition same_head_compare declarations universes eval peek fuel Γ t u :=
-  (matching_binder_calls t u && binder_congruence declarations universes fuel Γ t u) ||
+  (let under_local := local_binder_calls t u in
+   (under_local || matching_binder_calls t u) &&
+   binder_congruence declarations universes under_local fuel Γ t u) ||
   (dyadic_numeral t u &&
     evaluated_compare declarations universes eval
       (argument_compare declarations universes eval eval true fuel) Γ t u) ||
@@ -1378,6 +1595,20 @@ Local Definition step_obligations : untyped_soundness_obligations (Σ := Σ)
   untyped_obligations wfΣ hInj hHeads hNorm hComparison source
     (untyped_local_sound source)
     (untyped_case_sound wfΣ hInj hHeads hNorm hComparison source).
+
+Lemma metered_tree_sound n work {C} (tree : orec untyped_request untyped_response C) r left_over :
+  metered_tree declarations universes n work tree = Some (r, left_over) ->
+  returns_under declarations universes P tree r.
+Proof.
+  induction n as [|n IH] in work, C, tree, r, left_over |- *; [discriminate|].
+  destruct work as [|work]; [discriminate|].
+  destruct tree as [x|Q k|q k]; cbn [metered_tree]; intro run.
+  - injection run as <- _. constructor.
+  - discriminate run.
+  - destruct (metered_tree declarations universes n work _) as [[x remaining]|] eqn:sub; [|discriminate run].
+    eapply under_call; [exact (untyped_step_sound step_obligations q x (IH _ _ _ _ _ sub))|].
+    exact (IH _ _ _ _ _ run).
+Qed.
 
 Lemma bounded_tree_sound n {C} (tree : orec untyped_request untyped_response C) r :
   bounded_tree declarations universes n tree = Some r ->
@@ -1545,17 +1776,31 @@ Proof.
   exact (irrelevance_sound wfΣ hInj hNorm hComparison Γ t u A B A s left right comparable left sorted sprop).
 Qed.
 
-Lemma guard_compare_sound ev (ok : eval_sound (Σ := Σ) ev) fuel Γ t u :
-  guard_compare declarations universes ev fuel Γ t u = true ->
+Lemma guard_compare_with_sound ev (ok : eval_sound (Σ := Σ) ev) fuel probes Γ t u :
+  guard_compare_with declarations universes ev fuel probes Γ t u = true ->
   comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
-  induction fuel as [|fuel IH] in Γ, t, u |- *; cbn [guard_compare];
+  induction fuel as [|fuel IH] in probes, Γ, t, u |- *; cbn [guard_compare_with];
     rewrite !orb_true_iff; intros [[same|proof]|computed].
   all: try exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ same).
   all: try exact (proof_argument_sound _ _ _ proof).
   - discriminate.
-  - exact (evaluated_compare_sound _ ok _ IH Γ t u computed).
+  - destruct computed as [folded|computed].
+    + destruct probes as [|probes]; [discriminate|].
+      apply andb_true_iff in folded as [_ compared].
+      exact (neutral_with_sound _ (IH probes) Γ t u compared).
+    + exact (evaluated_compare_sound _ ok _ (IH (Nat.pred probes)) Γ t u computed).
 Qed.
+
+Lemma guard_compare_sound ev (ok : eval_sound (Σ := Σ) ev) fuel Γ t u :
+  guard_compare declarations universes ev fuel Γ t u = true ->
+  comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof. exact (guard_compare_with_sound ev ok fuel fuel Γ t u). Qed.
+
+Lemma case_compare_sound ev (ok : eval_sound (Σ := Σ) ev) Γ t u :
+  case_compare declarations universes ev Γ t u = true ->
+  comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof. unfold case_compare. apply guard_compare_with_sound. exact ok. Qed.
 
 Section CaseGuard.
 Import TemplateDeltaFreeSource.
@@ -1571,8 +1816,8 @@ Local Lemma case_reply_ok ev (ok : eval_sound (Σ := Σ) ev) q :
 Proof.
   destruct q as [Γ t|Γ t|Γ t|Γ A s t u|Γ t u]; cbn [case_answer case_reply]; try exact I.
   - apply ok.
-  - destruct (guard_compare _ _ _ _ _ _ _) eqn:compared.
-    + exact (guard_compare_sound _ ok _ Γ t u compared).
+  - destruct (case_compare _ _ _ _ _ _) eqn:compared.
+    + exact (case_compare_sound _ ok Γ t u compared).
     + discriminate.
 Qed.
 
@@ -1587,7 +1832,7 @@ Proof.
   - econstructor; [apply case_reply_ok; exact ok|apply IH; exact answer].
 Qed.
 
-Local Lemma case_compare Δ X Y s :
+Local Lemma case_comparison_conversion Δ X Y s :
   typing Σ Δ X (tSort s) -> typing Σ Δ Y (tSort s) ->
   under case_answer (TemplatePartial.compare (trans_local Δ) (Ast.tSort Sort.type0)
     (Sort.super Sort.type0) (trans X) (trans Y)) (Some true) ->
@@ -1623,16 +1868,16 @@ Proof.
   apply (result_reaches wfΣ); [exact relevant|]. intros A typed rel. rewrite <- e in execution.
   eapply (TemplateConversionDeltaFreeCaseSoundness.TemplateDeltaFreeCaseSource.under_case_generic
     wfΣ hNorm hInj _ case_head (template_completed_environment_view wfΣ declarations translated)
-    case_compare typed rel). exact execution.
+    case_comparison_conversion typed rel). exact execution.
 Qed.
 End CaseGuard.
 
-Local Lemma guarded_step_sound ev (IH : eval_sound (Σ := Σ) ev) Γ t :
-  whnf_sound (Σ := Σ) Γ t (guarded_step declarations universes ev Γ t).
+Local Lemma ordinary_step_sound ev (IH : eval_sound (Σ := Σ) ev) Γ t :
+  whnf_sound (Σ := Σ) Γ t (ordinary_step declarations universes ev Γ t).
 Proof.
   apply whnf_sound_of_reaches. intros Δ x A s w -> -> typed sorted relevant er.
   rename Δ into Γ0. rename x into source.
-      unfold guarded_step in er. destruct (interpret _ _) as [[v|]|] eqn:run; try discriminate er.
+      unfold ordinary_step in er. destruct (interpret _ _) as [[v|]|] eqn:run; try discriminate er.
       injection er as <-.
       assert (rel : typed_relevant (Σ := Σ) Γ0 source) by (exists A, s; repeat split; assumption).
       remember (trans source) as raw eqn:eq. destruct raw;
@@ -1641,6 +1886,114 @@ Proof.
           rewrite eq in sound;
           exact (whnf_sound_reaches wfΣ _ _ _ _ _ v sound typed sorted relevant eq_refl)).
       eapply case_reaches; [exact rel|symmetry; exact eq|]. exact (case_under _ IH _ _ run).
+Qed.
+
+Local Lemma zeta_argument_sound Γ fuel t :
+  reaches (Σ := Σ) Γ t (zeta_argument_at fuel (trans_local Γ) (trans t)).
+Proof.
+  induction fuel as [|d rest IH] in t |- *; [apply reaches_refl|].
+  pose proof (reaches_refl (Σ:=Σ) Γ t) as same.
+  destruct (trans t) eqn:E; try exact same.
+  clear same. revert E. induction t; intro E; trans_shape E.
+  - injection E as ->. cbn [zeta_argument_at]. unfold trans_local at 1.
+    rewrite nth_error_map. destruct (nth_error Γ n) as [decl|] eqn:look;
+      [|apply reaches_refl].
+    cbn. destruct (decl_body decl) as [b|] eqn:body; [|apply reaches_refl].
+    cbn [option_map]. destruct (expose_beta_argument (trans b)); [|apply reaches_refl].
+    rewrite TemplateSyntaxSharing.shared_lift_exact, <- TemplateConversionFoundations.TemplateConversionTranslation.trans_lift.
+    intros A typed.
+    refine (reaches_step wfΣ hInj hHeads hNorm Γ _ _ A _ typed _ (IH _) A typed).
+    apply PCUICDeepNormal.dn_rel. rewrite look. cbn. now rewrite body.
+  - intros A typed. eapply (reaches_up wfΣ); eauto.
+  - intros A typed. eapply (reaches_upA wfΣ); eauto.
+Qed.
+
+Local Lemma zeta_spine_last Γ head args a :
+  exists w, zeta_spine (trans_local Γ) head (args ++ [trans a]) =
+      zeta_spine (trans_local Γ) head args ++ [w] /\ reaches (Σ:=Σ) Γ a w.
+Proof.
+  induction args as [|x xs IH] in head |- *; destruct head; cbn [app zeta_spine];
+    try (eexists; split; [reflexivity|apply reaches_refl]).
+  - eexists; split; [reflexivity|apply zeta_argument_sound].
+  - destruct (IH head2) as [w [eq ok]]. exists w. split; [now rewrite eq|exact ok].
+Qed.
+
+Local Lemma zeta_spine_sound Γ na A body t : forall args,
+  trans t = Ast.mkApps (Ast.tLambda na A body) args ->
+  reaches (Σ:=Σ) Γ t (Ast.mkApps (Ast.tLambda na A body)
+    (zeta_spine (trans_local Γ) (Ast.tLambda na A body) args)).
+Proof.
+  induction t; intros spine eq T typed;
+    try solve [eapply (reaches_up wfΣ); eauto];
+    try solve [eapply (reaches_upA wfΣ); eauto].
+  all: try solve [destruct spine; [cbn [zeta_spine]; rewrite <- eq; exact (reaches_refl Γ _ T typed)|trans_shape eq; try (destruct args; discriminate eq)]].
+  cbn [trans] in eq.
+  destruct (mkApps_last_inv _ _ _ _ (trans_not_empty_app _)
+    (eq_refl : Ast.isApp (Ast.tLambda na A body) = false) eq) as [xs [-> head]].
+  destruct (zeta_spine_last Γ (Ast.tLambda na A body) xs t4) as [w [tail ok]].
+  destruct (ok _ (annotated_app_argument typed)) as [[arg [earg converted]]].
+  rewrite tail, <- AstUtils.mkApps_app, <- earg.
+  refine (reaches_conv wfΣ _ _ _ _ _
+    (ComputationalSoundness.app_argument_comparison_sound wfΣ typed converted)
+    (reaches_app wfΣ _ _ _ _ _ _ _ _ _ (IHt3 xs head)) T typed).
+Qed.
+
+Local Lemma guarded_arguments_sound Γ h args t :
+  trans t = Ast.mkApps h args ->
+  reaches (Σ:=Σ) Γ t (Ast.mkApps h (guarded_arguments (trans_local Γ) h args)).
+Proof.
+  intro e. destruct h; try exact (zeta_spine_sound Γ _ _ _ t args e);
+    cbn [guarded_arguments]; rewrite <- e; apply reaches_refl.
+Qed.
+
+Local Lemma guarded_application_sound ev (IH : eval_sound (Σ:=Σ) ev) Γ f args w t :
+  typed_relevant (Σ:=Σ) Γ t -> trans t = Ast.tApp f args ->
+  guarded_application declarations universes ev (trans_local Γ) f args = Some w ->
+  reaches (Σ:=Σ) Γ t w.
+Proof.
+  intros relevant e run.
+  pose proof (atom := trans_app_atom t _ _ e).
+  assert (nonempty : args <> []) by (intros ->; exact (trans_not_empty_app t _ e)).
+  rewrite <- (atom_mkApps f args atom nonempty) in e.
+  unfold guarded_application in run.
+  destruct (ev (trans_local Γ) f) as [f'|] eqn:head; [|discriminate].
+  destruct (AstUtils.decompose_app f') as [h prefix] eqn:dec.
+  destruct (interpret _ _) as [[v|]|] eqn:tail; try discriminate run.
+  injection run as ->.
+  apply (interpret_run _ _ _ _ (oracle_reply_sound _ IH)) in tail.
+  destruct (IH (trans_local Γ) f) as [sound stable].
+  assert (answer : head_answer (Σ:=Σ) Γ f f').
+  { split.
+    - intros t0 (A & s & typed & sorted & rel) e0. subst f.
+      exact (whnf_sound_reaches wfΣ _ _ _ _ _ _ sound typed sorted rel head).
+    - destruct f; try exact I; exact (stable _ head). }
+  assert (view : Ast.isApp h = false /\ f' = Ast.mkApps h prefix).
+  { destruct (spine_source wfΣ hInj hNorm Γ f atom t args relevant e)
+      as [isatom|[(h0 & relh & eh)]].
+    - destruct f; try contradiction; rewrite (stable _ head) in dec |- *;
+        cbn in dec; injection dec as <- <-; split; reflexivity.
+    - destruct relh as (A & s & typed & sorted & rel). subst f.
+      destruct (sound Γ h0 A s eq_refl eq_refl typed sorted rel f' head)
+        as [[t1 [e1 _]]]. subst f'. exact (trans_decompose _ _ _ dec). }
+  destruct view as [atomh eqh].
+  refine (reaches_trans wfΣ Γ t _ w relevant
+    (spine_head wfΣ hInj hNorm Γ f f' atom answer t args relevant e) _).
+  intros t0 rel0 e0. rewrite eqh, AstUtils.mkApps_app in e0.
+  refine (reaches_trans wfΣ Γ t0 _ w rel0 (guarded_arguments_sound Γ h _ t0 e0) _).
+  intros t1 rel1 e1.
+  refine (application_step wfΣ hInj hNorm h atomh _ _
+    Γ _ _ w t1 rel1 e1 tail eq_refl).
+  - intros ds idx. apply (dispatch_sound wfΣ hInj hHeads hNorm translated); reflexivity.
+  - intros kn inst _. apply (dispatch_sound wfΣ hInj hHeads hNorm translated); reflexivity.
+Qed.
+
+Local Lemma guarded_step_sound ev (IH : eval_sound (Σ := Σ) ev) Γ t :
+  whnf_sound (Σ := Σ) Γ t (guarded_step declarations universes ev Γ t).
+Proof.
+  destruct t; try exact (ordinary_step_sound ev IH _ _).
+  apply whnf_sound_of_reaches. intros Δ x A s w -> eq typed sorted relevant er.
+  eapply (guarded_application_sound ev IH); [|symmetry; exact eq|exact er].
+  exists A, s. repeat split; assumption.
 Qed.
 
 Lemma guarded_rule_eval_sound keep rule (rules : rule_sound (Σ := Σ) rule) fuel :
@@ -1890,12 +2243,22 @@ Proof.
   intros Γ' t' u'. apply argument_compare_sound. apply guarded_eval_sound.
 Qed.
 
-Lemma binder_congruence_sound depth Γ t u :
-  binder_congruence declarations universes depth Γ t u = true ->
+Lemma binder_tree_sound limited depth tree r :
+  binder_tree declarations universes limited depth tree = Some r ->
+  returns_under declarations universes P tree r.
+Proof.
+  unfold binder_tree.
+  destruct (metered_tree declarations universes depth (binder_budget limited) tree)
+    as [[x remaining]|] eqn:run; [|discriminate].
+  cbn. intros [= <-]. exact (metered_tree_sound _ _ _ _ _ run).
+Qed.
+
+Lemma binder_congruence_with_sound limited under_local depth Γ t u :
+  binder_congruence_with declarations universes limited under_local depth Γ t u = true ->
   comparison_sound (Σ := Σ) Γ t u (Some true).
 Proof.
   induction depth as [|depth IH] in Γ, t, u |- *;
-    cbn [binder_congruence]; rewrite !orb_true_iff;
+    cbn [binder_congruence_with]; rewrite !orb_true_iff;
     intros [[short|proof]|rest].
   all: try exact (shortcut_sound wfΣ hInj hHeads hNorm hComparison _ _ _ short).
   all: try exact (proof_argument_sound _ _ _ proof).
@@ -1905,9 +2268,15 @@ Proof.
     + exact (product_with_sound _ IH Γ t u prod).
     + exact (neutral_with_sound _ IH Γ t u neutral).
     + apply andb_true_iff in leaf as [_ compared].
-      destruct (bounded_tree declarations universes binder_leaf_depth _) as [[[|]|]|] eqn:run; try discriminate compared.
-      exact (untyped_step_sound step_obligations (untyped_conv Γ t u) _ (bounded_tree_sound _ _ _ run)).
+      apply cached_binder_leaf_sound in compared. unfold binder_leaf in compared.
+      destruct (binder_tree declarations universes limited (binder_leaf_depth under_local) _) as [[[|]|]|] eqn:run; try discriminate compared.
+      exact (untyped_step_sound step_obligations (untyped_conv Γ t u) _ (binder_tree_sound _ _ _ _ run)).
 Qed.
+
+Lemma binder_congruence_sound under_local depth Γ t u :
+  binder_congruence declarations universes under_local depth Γ t u = true ->
+  comparison_sound (Σ := Σ) Γ t u (Some true).
+Proof. apply binder_congruence_with_sound. Qed.
 
 Theorem same_head_compare_sound fuel Γ t u :
   same_head_compare declarations universes eval peek fuel Γ t u = true ->
@@ -1916,7 +2285,7 @@ Proof.
   unfold same_head_compare. rewrite !orb_true_iff.
   intros [[[[binders|dyadic]|projection]|operation]|[primary|spine]].
   { apply andb_true_iff in binders as [_ compared].
-    exact (binder_congruence_sound _ _ _ _ compared). }
+    exact (binder_congruence_sound _ _ _ _ _ compared). }
   { apply andb_true_iff in dyadic as [_ compared].
     exact (evaluated_compare_sound eval eval_ok _ (argument_compare_sound eval eval_ok true fuel)
       Γ t u compared). }

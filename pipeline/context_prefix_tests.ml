@@ -11,6 +11,18 @@ let raw=[decl]
 let compute v=fun()->{Partial.defined=(Partial.p_ret()).Partial.defined;Partial.value=(fun _->incr calls;v)}
 let run ?(e=ds) ?(u=us) ?(sort=vs) ?(s=signatures) ?(b=backend) ?(v=vi) ?(g=guard) ?(base=[]) raw result=
  force(Context_prefix.share e u s b sort v g base raw (compute result))
+let () =
+  let probe = Ln_declaration_memo.probe_prefix in
+  let app = Ast.cached_Rocq_tApp term [term] in
+  check (probe app None && probe app (Some app));
+  check (not (probe term (Some term)));
+  Stdlib.List.iter (fun binder ->
+    check (not (probe binder None));
+    check (probe binder (Some binder)))
+    [Ast.cached_Rocq_tLambda name term app;
+     Ast.cached_Rocq_tProd name term app;
+     Ast.cached_Rocq_tLetIn name term term app]
+
 let test_inference () =
  let n = ref 0 in
  let infer ?(e=ds) ?(u=us) ?(s=signatures) ?(b=backend) ?(sort=vs)
@@ -150,6 +162,90 @@ let () =
  print_endline "PASS scoped LN argument comparison"
 
 let () =
+  let open Ln_argument_memo in
+  let zero = Datatypes.O in
+  let one = Datatypes.S zero in
+  let two = Datatypes.S one in
+  let three = Datatypes.S two in
+  let other = Ast.cached_Rocq_tRel one in
+  let calls = ref 0 in
+  with_folded (fun cache ->
+    let leaf n =
+      share_folded cache n raw term other (fun () -> incr calls; n <> zero)
+    in
+    let branch n =
+      share_folded cache n raw other term (fun () ->
+        match n with Datatypes.O -> false | Datatypes.S k -> leaf k)
+    in
+    check (leaf one);
+    check (branch two);
+    check (branch three);
+    check (!calls = if !Whnf_memo.check then 3 else 1);
+    check (not (branch one));
+    check (not (branch one));
+    check (not (leaf zero));
+    check (branch three);
+    check (not (share_folded cache two [] term other (fun () -> false)));
+    (try ignore (share_folded cache one raw term term (fun () -> raise Exit));
+         check false with Exit -> ());
+    check (share_folded cache three raw term term (fun () -> true)));
+  print_endline "PASS folded comparison replay across depths"
+
+let () =
+  let open Ln_argument_memo in
+  let zero = Datatypes.O in
+  let one = Datatypes.S zero in
+  let other = Ast.cached_Rocq_tRel one in
+  let calls = ref 0 in
+  let run cache =
+    share_folded cache one raw term other (fun () ->
+      share_folded cache zero raw other term (fun () -> incr calls; true))
+  in
+  check (not (attempt_with_budget 1 run));
+  check (!calls = 0);
+  check (attempt_with_budget 2 run);
+  check (attempt_folded false run);
+  check (!calls = 2);
+  check (not (attempt_folded true (fun _ -> false)));
+  (try ignore (attempt_folded false (fun _ -> raise Exit)); check false with Exit -> ());
+  print_endline "PASS bounded folded comparison"
+
+(* Once full, the table must still share a newly completed probe. *)
+let () =
+  let open Ln_argument_memo in
+  let calls = ref 0 in
+  let terms = Array.init 513 (fun i ->
+    let rec nat n = if n = 0 then Datatypes.O else Datatypes.S (nat (n - 1)) in
+    Ast.cached_Rocq_tRel (nat i)) in
+  with_arguments (fun cache ->
+    let probe x y = share cache Datatypes.O [] x y
+        (fun () -> incr calls; false) in
+    Array.iter (fun x -> Array.iter (fun y -> check (not (probe x y))) terms) terms;
+    let last = terms.(Array.length terms - 1) in
+    let before = !calls in
+    check (not (probe last last));
+    check (!calls = before + (if !Whnf_memo.check then 1 else 0)));
+  print_endline "PASS saturated LN argument comparison cache"
+
+let () =
+  let calls = ref 0 in
+  let rec nat n = if n = 0 then Datatypes.O else Datatypes.S (nat (n - 1)) in
+  let terms = Array.init 513 (fun i -> Ast.cached_Rocq_tRel (nat i)) in
+  Ln_renaming_memo.with_renaming (fun cache ->
+    let probe input =
+      let compute () = incr calls; input in
+      check (Ln_renaming_memo.share cache Datatypes.O input compute == input)
+    in
+    Array.iter (fun f ->
+      Array.iter (fun x -> probe (Ast.cached_Rocq_tApp f [x])) terms) terms;
+    let last = Ast.cached_Rocq_tApp terms.(0) [terms.(1); terms.(2)] in
+    probe last;
+    let before = !calls in
+    probe last;
+    check (!calls = before + (if !Whnf_memo.check then 1 else 0)));
+  print_endline "PASS saturated LN renaming cache"
+
+let () =
   let count = ref 0 in
   let n = Datatypes.S Datatypes.O in
   let other = Ast.cached_Rocq_tRel n in
@@ -189,3 +285,120 @@ let () =
   Whnf_memo.with_scope probe;
   Whnf_memo.with_scope probe;
   check (!calls = if !Whnf_memo.check then 12 else 8)
+
+let () =
+  let module M = Ln_renaming_memo in
+  let module K = TemplateLNKernelReadback.TemplateLNKernelReadback in
+  let rec nat n = if n = 0 then Datatypes.O else Datatypes.S (nat (n - 1)) in
+  let zero = nat 0 and one = nat 1 and two = nat 2 in
+  let x = Ast.cached_Rocq_tRel one and y = Ast.cached_Rocq_tRel two in
+  let calls = ref 0 in
+  let probe ?(depth=zero) ?(raw=x) closing size count =
+    let reference = if closing then K.relative_index size else K.open_telescope_name size count in
+    let expected = K.map_free reference depth raw in
+    let run () = incr calls; expected in
+    let actual = M.with_indexed_renaming closing size count (fun token ->
+      M.share token depth raw run) in
+    check (TemplateSyntaxEquality.eqb_template_term expected actual) in
+  let duplicate = if !Whnf_memo.check || not M.enabled then 1 else 0 in
+  probe false zero two;
+  Whnf_memo.with_scope (fun () ->
+    probe false zero two;
+    Whnf_memo.with_scope (fun () -> probe false zero (nat 2));
+    check (!calls = 2 + duplicate);
+    probe true zero two;
+    probe false one two;
+    probe false zero one;
+    probe ~depth:one false zero two;
+    probe ~raw:y false zero two;
+    check (!calls = 7 + duplicate);
+    (try M.with_indexed_renaming false zero two (fun outer ->
+      probe false zero two;
+      let bad () = raise Exit in
+      ignore (M.share outer two y bad));
+      check false with Exit -> ());
+    probe ~raw:y ~depth:two false zero two;
+    check (!calls = 8 + 2 * duplicate);
+    if M.enabled then check (!M.retained = 7);
+    for i = 3 to 70 do probe false one (nat i) done;
+    let before = !calls in
+    probe false zero two;
+    check (!calls = before + 1);
+    check (M.Operations.length M.indexed <= 64));
+  check (!M.retained = 0 && M.Operations.length M.indexed = 0);
+  let before = !calls in
+  Whnf_memo.with_scope (fun () -> probe false zero two);
+  check (!calls = before + 1);
+  print_endline "PASS indexed LN renaming scope, direction, size, count, cutoff and eviction"
+
+(* A long sequence of successful probes is allowed. A negative replay
+   does not use a second slot, and cancellation cannot validate a term. *)
+let () =
+  let open Ln_argument_memo in
+  let one = Datatypes.S Datatypes.O in
+  let other = Ast.cached_Rocq_tRel one in
+  let calls = ref 0 in
+  let explore cache =
+    let miss x y = share_folded cache one raw x y
+        (fun () -> incr calls; false) in
+    ignore (miss term other);
+    ignore (miss term other);
+    ignore (miss other term);
+    true in
+  check (not (attempt_with_limits 12 1 explore));
+  check (!calls = 1);
+  check (not (attempt_with_limits 12 2 explore));
+  if not !Whnf_memo.check then check (!calls = 3);
+  check (attempt_with_limits 12 4 explore);
+  check (attempt_with_limits 12 1 (fun cache ->
+    share_folded cache one raw term other (fun () -> true) &&
+    not (share_folded cache one raw other term (fun () -> false))));
+  check (attempt_with_limits 12 1 (fun cache ->
+    share_folded cache one raw term other (fun () -> true) &&
+    share_folded cache one raw other term (fun () -> true)));
+  (try ignore (attempt_with_limits 12 1 (fun _ -> raise Exit)); check false
+   with Exit -> ());
+  print_endline "PASS folded negative search budget"
+
+let () =
+  let module B = Ln_argument_memo.Binder_leaf in
+  let other = Ast.cached_Rocq_tRel (Datatypes.S Datatypes.O) in
+  let n = ref 0 in
+  let query ?(d=ds) ?(v=us) ?(limited=false) ?(under=false) ?(ctx=raw)
+      ?(x=term) ?(y=other) result =
+    check (B.share d v limited under ctx x y (fun () -> incr n; Some (Some result)) = Some (Some result)) in
+  query true;
+  Whnf_memo.with_scope (fun () ->
+    (try ignore (B.share ds us false false raw term other (fun () -> raise Exit));
+         failwith "expected binder exception" with Exit -> ());
+    (* The same query can finish once weak-head results are available. *)
+    let trial r = B.share ds us false false raw term other (fun () -> r) in
+    check (trial None = None);
+    check (trial (Some None) = Some None);
+    query false;
+    query ~ctx:[{decl with TemplateBasicAst.decl_type=Ast.cached_Rocq_tRel Datatypes.O}] false;
+    query ~x:other ~y:term true;
+    query ~under:true true;
+    query ~limited:true true;
+    query ~ctx:[] true;
+    query ~d:(token ()) true;
+    query ~v:(token ()) true;
+    query false;
+    check (!n = (if B.enabled && not (B.audit || !Whnf_memo.check) then 8 else 10)));
+  Whnf_memo.with_scope (fun () ->
+    let trial r = B.share ds us false false raw term other (fun () -> r) in
+    check (trial None = None);
+    query true;
+    incr Whnf_memo.clears;
+    query false);
+  query false;
+  Whnf_memo.with_scope (fun () ->
+    let trial r = B.share ds us true true raw term other (fun () -> r) in
+    check (trial None = None);
+    check (trial None = None);
+    if B.enabled then
+      check (B.share ds us true true raw term other
+        (fun () -> failwith "expected a declined attempt") = None);
+    incr Whnf_memo.clears;
+    check (trial (Some (Some true)) = Some (Some true)));
+  print_endline "PASS ordered binder comparisons"

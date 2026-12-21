@@ -99,7 +99,23 @@ let check_registration_prefix () =
   let constrained = Universes.Polymorphic_ctx ([], Universes.UnivConstraintSet.singleton c) in
   misses constrained (fun () -> request [] false);
   misses mono (fun () -> request ~flags:{full with flag_beq = false} [] false);
-  misses mono (fun () -> request ~flags:{full with flag_shr = false} [] false);
+  (* Reuse a partial registry only until the first missing head arrives. *)
+  let missing = {full with flag_shr = false; flag_shl = false} in
+  let publish_when introduced =
+    let cache = Memo.create () in
+    let before = accept cache [] mono (fun () -> request ~flags:missing [] false) in
+    let ds = accept cache before poly (fun () -> request ~flags:missing before true) in
+    let kn = introduced nat in
+    let next = extend kn mono ds in
+    ignore (execute (Memo.observe cache Fun.id kn ds (Partial.p_ret (Some next))));
+    let after = accept cache next mono (fun () -> request ~flags:missing next false) in
+    ignore (accept cache after mono (fun () -> request after false));
+    let cache = Memo.create () in
+    let p = { (Partial.p_ret None) with Partial.value = (fun _ ->
+      request ~flags:missing [] false; Some (extend kn mono [])) } in
+    let first = Option.get (execute (Memo.observe cache Fun.id kn [] p)) in
+    ignore (accept cache first mono (fun () -> request first false)) in
+  Stdlib.List.iter publish_when [oracle_shl; oracle_shr];
   misses mono (fun () -> Whnf_memo.with_graph (ref 0) (fun () -> request [] false));
   misses mono (fun () -> request (extend (key "temporary") mono []) false);
   let cache = Memo.create () in

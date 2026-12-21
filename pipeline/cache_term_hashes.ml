@@ -100,6 +100,20 @@ let share_transforms argument_name items =
        memo scope (ident parameter) depth term e
      | _ -> failwith("unsupported Ast."^name^" argument schema")) in
    {v with pvb_expr=arguments [] v.pvb_expr}
+ | Ppat_var {txt="subst_instance_constr";_} ->
+   (* CastCheck.canonical_string_instance. Explicit expansions retain the
+      ordinary traversal, including those with a mismatched payload. *)
+   (match v.pvb_expr.pexp_desc with
+    | Pexp_fun(Nolabel,None,({ppat_desc=Ppat_var {txt=u;_};_} as up),
+        ({pexp_desc=Pexp_fun(Nolabel,None,({ppat_desc=Ppat_var {txt=t;_};_} as tp),body);_} as inner)) ->
+      let code = "fun u t -> match t with " ^
+        "| Rocq_tStr (_, _, n, _, None) -> subst_instance_instance u n.sn_list_univ = n.sn_list_univ " ^
+        "| _ -> false" in
+      let test=Exp.apply (Parse.expression (Lexing.from_string code)) [Nolabel,ident u;Nolabel,ident t] in
+      let body=Exp.ifthenelse test (ident t) (Some body) in
+      let inner={inner with pexp_desc=Pexp_fun(Nolabel,None,tp,body)} in
+      {v with pvb_expr={v.pvb_expr with pexp_desc=Pexp_fun(Nolabel,None,up,inner)}}
+    | _ -> failwith "unsupported Ast.subst_instance_constr argument schema")
  | Ppat_var {txt="closedn";_} ->
    (match v.pvb_expr.pexp_desc with
     | Pexp_fun(Nolabel,None,({ppat_desc=Ppat_var {txt=depth;_};_} as p),({pexp_desc=Pexp_function _;_} as body)) ->
@@ -281,6 +295,9 @@ let run file =
       | _ -> assert false)
    | Ppat_var {txt="make_string_literal";_} when module_name="LeanStringTranslate" ->
      {v with pvb_expr=ast_helper "cached_deferred_string_literal"}
+   | Ppat_var {txt="deferred_literal";_} when module_name="Syntax_sharing" ->
+     {v with pvb_expr=Parse.expression (Lexing.from_string
+       "function Ast.Rocq_tStr (_, _, _, _, None) -> true | _ -> false")}
    | Ppat_var {txt="support_cutoff";_} when module_name="Syntax_sharing" ->
      let code = "fun term -> Ln_replay_policy.word_cutoff max_int ("^alias^".cached_summary term)" in
      {v with pvb_expr=Parse.expression (Lexing.from_string code)}

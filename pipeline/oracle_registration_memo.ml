@@ -11,15 +11,17 @@
    with no local universe parameters or constraints. The two lemmas
    [oracle_ops_registered_prefix] and [oracle_ops_registered_empty_prefix]
    transport the positive evidence to every later well-formed prefix
-   and local universe declaration. A full record requires Bool metadata (Nat-only
-   registration disables both comparisons). Neither a failed probe nor a
-   negative flag is evidence about later declarations. Literal, context
+   and local universe declaration. Both comparison flags must be set, excluding the Nat-only producer.
+   A disabled arithmetic operation can be retained only while its head
+   is absent. The accepted cons that introduces it drops the entry,
+   even when registration ran during that very declaration. Only
+   positive flags supply evidence to oracle_ops. Literal, context
    and operand checks remain at the original call sites. *)
 
 open Ast.Env
 open TemplateNatOracleRegistry
 
-type entry = Kernames.inductive * Kernames.inductive * oracle_flags
+type entry = Kernames.inductive * Kernames.inductive * oracle_flags * Kernames.kername list
 type slots = { mutable shortcut : entry option; mutable proposal : entry option }
 let empty () = { shortcut = None; proposal = None }
 
@@ -48,6 +50,14 @@ let empty_universes = function
   | Universes.Polymorphic_ctx ([], cs) -> cs = Universes.UnivConstraintSet.empty
   | Universes.Polymorphic_ctx _ -> false
 
+let invalidate name saved =
+  let keep = function
+    | Some (_, _, _, absent)
+        when not (OraclePrefix.keep_heads name absent) -> None
+    | entry -> entry in
+  saved.shortcut <- keep saved.shortcut;
+  saved.proposal <- keep saved.proposal
+
 let observe cache completed name prefix run =
   if not enabled then run else
   { run with Partial.value = (fun proof ->
@@ -65,14 +75,16 @@ let observe cache completed name prefix run =
             | ConstantDecl c when empty_universes c.cst_universes ->
                 publish saved pending
             | _ -> ());
+           invalidate kn saved;
            cache.expected <- next;
            cache.saved <- saved
        | _ -> ());
       answer) }
 
-let complete f =
-  f.flag_add && f.flag_mul && f.flag_pow && f.flag_shl && f.flag_sub &&
-  f.flag_beq && f.flag_ble && f.flag_div && f.flag_mod && f.flag_shr
+(* The fast checker reuses positive registrations while the prefix
+   grows. Track absent heads explicitly so a failed validation of an
+   existing declaration never becomes a cached negative answer. *)
+let reusable = OraclePrefix.reusable_heads
 
 let registration shortcut validators declarations universes ind boolean p =
   let exact = Oracle_memo.registration shortcut validators declarations universes ind boolean p in
@@ -80,7 +92,7 @@ let registration shortcut validators declarations universes ind boolean p =
       match !active, !Whnf_memo.staging with
       | Some step, None when declarations == step.prefix ->
           (match (if shortcut then step.saved.shortcut else step.saved.proposal) with
-           | Some (nat, bool, flags) when ind = nat && boolean = bool ->
+           | Some (nat, bool, flags, _) when ind = nat && boolean = bool ->
                incr hits;
                if audit || (!Whnf_memo.check && !checked < Oracle_memo.registration_checks) then begin
                  incr checked;
@@ -90,10 +102,11 @@ let registration shortcut validators declarations universes ind boolean p =
                flags
            | _ ->
                let flags = exact.Partial.value ready in
-               if complete flags then begin
-                 let entry = Some (ind, boolean, flags) in
+               (match reusable declarations ind flags with
+                | None -> ()
+                | Some missing ->
+                 let entry = Some (ind, boolean, flags, missing) in
                  if shortcut then step.pending.shortcut <- entry
-                 else step.pending.proposal <- entry
-               end;
+                 else step.pending.proposal <- entry);
                flags)
       | _ -> exact.Partial.value ready) }
