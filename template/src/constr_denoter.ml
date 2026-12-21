@@ -205,8 +205,11 @@ struct
           | [], [name; id; serial] when Id.is_valid name && decimal id && decimal serial ->
             found, Some candidate
           | _ -> found, None in
+    (* An empty worker denotes an ordinary level internally. Reject empty
+       components before looking up splits so Foo..123 cannot alias Foo.123. *)
     let root, parts = match String.split_on_char '.' (String.sub s 0 sep) with
-      | root :: parts when Id.is_valid root -> Id.of_string root, parts
+      | root :: parts when Id.is_valid root && not (List.mem "" parts) ->
+        Id.of_string root, parts
       | _ -> invalid () in
     match resolve [root] None parts with
     | Some l, _ -> evm, l
