@@ -22,6 +22,7 @@ developed in Rocq on top of a fork of
 [Kenji Maillard](https://kenji.maillard.blue/),
 [Loïc Pujet](https://pujet.fr/),
 [Matthieu Sozeau](https://sozeau.gitlabpages.inria.fr/www/),
+[Théo Stoskopf](https://theostos.github.io/),
 [Nicolas Tabareau](https://tabareau.fr/),
 [Éric Tanter](https://pleiad.cl/people/etanter),
 [Théo Winterhalter](https://theowinterhalter.github.io/)
