@@ -2,18 +2,19 @@
 From Stdlib Require Import List ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICTyping PCUICReflect PCUICCumulativitySpec PCUICCases.
+From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuardSpecification PCUICReflect PCUICCumulativitySpec PCUICCases.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICContextInsertion PCUICAstUtils PCUICUnivSubst PCUICGuard.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateConversionFoundations TemplateStaged.
 From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard TemplateLeanGuard PCUICStructuralGuard TemplateDirectListGuard.
 From MetaRocq.SafeChecker.GuardChecker Require PCUICStructuralGuardTests.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SetModel Require Import SetTheory ModelLeanGuard ModelNestedGuardTests ReplayDepth ReplayObligations ReplayCases.
+From MetaRocq.SetModel Require Import SetTheory ModelLeanGuard ModelNestedGuardTests ReplayDepth ReplayObligations ReplayCases ReplaySelection.
 
 Module ReplayTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module X := AlignmentTest Z C.
 Module G := PCUICStructuralGuardTests.
 Module M := ModelLeanGuard.ModelLeanGuard Z C.
+Module Select := ReplaySelectionF Z C M.
 Import M ListNotations.
 Set Default Goal Selector "!".
 
@@ -342,6 +343,43 @@ Example pending_translation :
 Proof.
   apply staged_translation_arities. apply staged_translation_completed. reflexivity.
 Qed.
+
+(** A fresh pending arity preserves every completed lookup. However,
+    [completed_stage] cannot export the pending declaration. The checker
+    falls back to structural recursion and loses an accepted nested match. *)
+Local Lemma pending_agree : positivity_lookup_agree Σ.1 pending_env.1.
+Proof.
+  split; [apply incl_cs_refl | | | apply Retroknowledge.extends_refl].
+  - intros c d old.
+    change ((if c == fresh then Some (InductiveDecl (arities_decl G.acc_block))
+             else lookup_env Σ.1 c) = Some d).
+    destruct (eqb_spec c fresh) as [->|].
+    + vm_compute in old. discriminate.
+    + exact old.
+  - intros x hx. right. exact hx.
+Qed.
+
+Local Lemma loses_nested_match (cf : checker_flags) (gc : GuardChecker) :
+  @fix_guard gc Σ [] X.mf ->
+  ~ @fix_guard gc pending_env [] X.mf ->
+  @GuardCheckerCorrect cf gc -> False.
+Proof.
+  intros accepted rejected correct.
+  exact (rejected (@guard_extends cf gc correct Fix Σ pending_env [] X.mf pending_agree accepted)).
+Qed.
+
+Example erased_replay_not_correct (cf : checker_flags) :
+  @GuardCheckerCorrect cf (replay_guard (from_erasure 2)) -> False.
+Proof. apply loses_nested_match; [exact erased_cases | vm_compute; discriminate]. Qed.
+
+Example bounded_completed_not_correct (cf : checker_flags) :
+  @GuardCheckerCorrect cf (replay_guard (bounded_stages completed_stage)) -> False.
+Proof. apply loses_nested_match; vm_compute; [reflexivity | discriminate]. Qed.
+
+Example selected_completed_not_correct (cf : checker_flags) :
+  @GuardCheckerCorrect cf
+    (Select.M.replay_guard (Select.selected Select.M.completed_stage)) -> False.
+Proof. apply loses_nested_match; vm_compute; [reflexivity | discriminate]. Qed.
 
 Example pending_rule :
   @fix_guard (replay_guard (bounded_stages pending_stage)) pending_env [] rule /\
