@@ -159,6 +159,7 @@ Lemma template_guard_sound (hInj : DeepTypeCtorInjStatement Σ)
   direct_recursive_guard_spec (Σ := Σ)
     (template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds).
 Proof.
+  apply direct_recursive_keep_annotations.
   intros is_cofix Γ mfix wfΓ types bodies accepted.
   apply Bool.andb_true_iff in accepted. destruct accepted as [accepted wellformed].
   destruct is_cofix.

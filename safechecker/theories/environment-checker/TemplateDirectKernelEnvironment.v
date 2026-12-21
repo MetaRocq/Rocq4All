@@ -282,8 +282,8 @@ Definition direct_kernel_environment_domain_with_flags
     (certificate : direct_kernel_environment_certificate_with_flags cf) :
   defined (direct_kernel_environment_with_flags cf template_recursive_guard raw).
 Proof.
-  destruct certificate as [gcc tgco tgob assumptions].
-  destruct (direct_kernel_environment_uniform_correct template_recursive_guard (template_guard_resources assumptions) raw)
+  destruct certificate as [gcc blocks assumptions].
+  destruct (direct_kernel_environment_uniform_correct template_recursive_guard (block_guard_resources blocks assumptions) raw)
     as [r [[domain computed] sound]]. exact domain.
 Qed.
 
@@ -314,8 +314,8 @@ Theorem run_template_kernel_environment_with_flags_uniform_sound
   ∥ ∑ Σ, @wf (uniform_comparison_positivity_criterion (@convSpec0 cf gc (@typing cf gc))) cf gc Σ *
     (trans_global_env Σ = Some checked) ∥.
 Proof.
-  intro execution. destruct certificate as [gcc tgco tgob assumptions].
-  destruct (direct_kernel_environment_uniform_correct template_recursive_guard (template_guard_resources assumptions) raw)
+  intro execution. destruct certificate as [gcc blocks assumptions].
+  destruct (direct_kernel_environment_uniform_correct template_recursive_guard (block_guard_resources blocks assumptions) raw)
     as [result [actual sound]].
   pose proof (same := direct_hasdef_unique _ _ _ actual execution). subst result.
   destruct sound as [[Σ [[uniform translated] _]]]. apply sq. exists Σ. split; assumption.

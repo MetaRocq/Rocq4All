@@ -319,19 +319,57 @@ Proof.
   exact (template_guard_sound Σ ds translated wfΣ hInj hNorm hComparison).
 Qed.
 
-(** For the chosen flags, certify the PCUIC guard laws, typed correspondence
-    with the Template guard and typing of any fixpoint obligations. *)
+(** A shared annotated witness for the erased block at each recursive
+    call. This is a soundness condition only. Completeness still uses
+    the reverse implication of typed correspondence. *)
+Definition direct_kernel_blocks {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {tgc : TemplateGuardChecker} : Prop :=
+  forall (Σ : global_env_ext) ds, wf Σ ->
+    staged_declarations_translation Σ.1.(declarations) ds ->
+    forall Γ co raw, direct_recursive_witness_at (Σ := Σ)
+      (template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds) Γ co raw.
+
+Lemma block_guard_resources {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable} {tgc : TemplateGuardChecker}
+    (blocks : direct_kernel_blocks) (assumptions : direct_kernel_assumptions) :
+    direct_inductive_resources template_recursive_guard.
+Proof.
+  destruct assumptions as [inj norm cmp].
+  constructor; [exact inj|exact norm|exact cmp|].
+  intros Σ ds well tr. apply direct_recursive_guard_blocks. exact (blocks Σ ds well tr).
+Qed.
+
+(** For the chosen flags, certify the PCUIC guard laws, one typed
+    representative per erased block and the kernel assumptions. *)
 Inductive direct_kernel_environment_certificate_with_flags
     {gc : GuardChecker} {tgc : TemplateGuardChecker} (cf : checker_flags) : Prop :=
-| certify_direct_kernel_environment_with_flags
-    {gcc : @PCUICGuardSpecification.GuardCheckerCorrect cf gc}
-    {tgco : @TemplateGuardCorrespondence cf gc _ _ tgc}
-    {tgob : @TemplateGuardObligations cf gc _ _ tgc} :
-    @direct_kernel_assumptions cf gc _ _ -> direct_kernel_environment_certificate_with_flags cf.
+| certify_direct_blocks_with_flags
+    {gcc : @PCUICGuardSpecification.GuardCheckerCorrect cf gc} :
+    @direct_kernel_blocks cf gc _ tgc -> @direct_kernel_assumptions cf gc _ _ ->
+    direct_kernel_environment_certificate_with_flags cf.
 
 Definition direct_kernel_environment_certificate
     {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop :=
   @direct_kernel_environment_certificate_with_flags gc tgc (cumulative_checker_flags sprop).
+
+Definition certify_direct_blocks {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop
+    {gcc : @PCUICGuardSpecification.GuardCheckerCorrect (cumulative_checker_flags sprop) gc} :
+    @direct_kernel_blocks (cumulative_checker_flags sprop) gc _ tgc ->
+    @direct_kernel_assumptions (cumulative_checker_flags sprop) gc _ _ ->
+    direct_kernel_environment_certificate sprop :=
+  @certify_direct_blocks_with_flags gc tgc (cumulative_checker_flags sprop) gcc.
+
+(** Existing correspondence and obligation proofs give a certificate by
+    choosing the annotations produced by the two recursive passes. *)
+Lemma certify_direct_kernel_environment_with_flags {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    (cf : checker_flags) {gcc : @PCUICGuardSpecification.GuardCheckerCorrect cf gc}
+    {tgco : @TemplateGuardCorrespondence cf gc _ _ tgc} {tgob : @TemplateGuardObligations cf gc _ _ tgc} :
+    @direct_kernel_assumptions cf gc _ _ -> direct_kernel_environment_certificate_with_flags cf.
+Proof.
+  intros assumptions. apply certify_direct_blocks_with_flags; [|exact assumptions].
+  intros Σ ds well tr. apply direct_recursive_guard_blocks.
+  exact (direct_inductive_guard _ (template_guard_resources assumptions) Σ ds well tr).
+Qed.
 
 (** * TemplateDirectInductiveCompleteness *)
 Set Default Goal Selector "1".

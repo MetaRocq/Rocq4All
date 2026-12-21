@@ -379,7 +379,7 @@ Definition block_input (i : direct_recursive_input) : direct_recursive_input :=
 Definition signature_trace Γ r (d : def sort term) :=
   annotation_derivation (ej_sort Γ (TemplateBasicAst.dtype r) d.(dtype) d.(dsort)).
 
-(** A candidate replacement for [direct_recursive_guard_spec]. It is
+(** A candidate replacement for [direct_recursive_guard_strong]. It is
     sufficient by [terms_correct]. The oracle sees only the checked view. *)
 Definition guard_spec_on (domain : TemplateBasicAst.mfixpoint Ast.term -> Prop) : Prop :=
   forall co Γ src ds,
@@ -405,7 +405,7 @@ Definition cast_free_block (src : TemplateBasicAst.mfixpoint Ast.term) :=
 Definition cast_free_guard_spec := guard_spec_on cast_free_block.
 
 Lemma restrict_guard :
-  direct_recursive_guard_spec (Σ := Σ) guard -> guard_spec.
+  direct_recursive_guard_strong (Σ := Σ) guard -> guard_spec.
 Proof. intros h co Γ src ds _ wf types bodies _ _. now apply h. Qed.
 
 Lemma block_types_correct Γ inputs
