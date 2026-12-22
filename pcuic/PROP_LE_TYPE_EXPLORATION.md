@@ -1503,3 +1503,135 @@ stated though compiled from `hInj`:
 - Hand: the two refutations (`DeepTypeCtorInjStatement`,
   `el_eqb_strict_at_sort`), the falsity of `prod_conv_agree` and
   `conv_whnf_not_prod`, the assessment of `lagree_conv` / `chain_collapse`.
+
+## Outward rule oriented in the certificates (fourth session)
+
+Sources are NOT committed (pcuic is not green). The work in progress is
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/wip-outward2.patch`
+(diff against e2397fa78, it contains `wip-outward.patch` plus this session;
+apply with `git apply` on a clean tree).
+
+### Task 0: paper check (hand arguments, nothing here is compiled)
+
+Orientation studied: a product `tProd na sA sB A B` with `sB` not
+propositional whose codomain has head normal form `tUp s s'' Q` with `s`
+propositional and `s''` not (`prop_lift`) is not a weak head normal form; its
+head normal form is `tUp s (sop sA sB) (tProd na sA s A Q)`, which is weak
+head normal by `dn_whnf_up_prod`.
+
+(i) Uniqueness of normal forms at a sort (`el_eqb_strict_at_sort`): true
+again, by hand. The only failure of the last session was a top level
+`nfUp (nfProd ..)` against `nfProd ..`. Under the orientation a weak head
+normal product has a codomain whose head normal form is not a lift out of a
+propositional sort, so its normal form is never related by `el_gen` to the
+normal form of a lifted propositional product. The proof needs one new
+lemma: for head normal `B`, `B'` with normal forms `n` at a propositional
+sort and `m` at a non propositional sort, `el_gen s n s' m = true` implies
+`prop_lift B' = true`. The `nfIndV` case uses that being propositional is
+stable under universe instantiation of `ind_sort` (`nf_up` erases the lift on
+`nfIndV`, so the argument must be at the level of terms, not of normal forms).
+
+(ii) `DeepTypeCtorInjStatement` AS STATED: consistent, no mixed case, by
+hand. Product against product goes through `dtca_Prod`; lifted propositional
+product against lifted propositional product through `dtca_Up`; the mixed
+case does not arise because a product convertible to `tUp s S (Π A Q)` has a
+codomain convertible to `tUp s sB Q`, whose head normal form is then a lift
+out of a propositional sort (a non lift whnf type former is not convertible
+to such a lift: a sort is never in `Prop`, an inductive keeps its kind,
+neutral against lift and kind preserving lift against kind changing lift are
+already excluded by the statement before this change), so the product is not
+weak head normal. No counterexample found. The text of
+`DeepTypeCtorInjStatement`, `deep_type_ctor_agree` and `DeepNormalizationIn`
+is untouched.
+Remark: `conv_prod_up_out` identifies products with different codomain sorts
+(`Π (A : Type 1). tUp Prop Type0 Q` and `Π (A : Type 1). tUp Prop Type1 Q`
+are both convertible to `tUp Prop Type1 (Π A Q)`); under the orientation
+neither is weak head normal, so this does not contradict `dtca_Prod`.
+
+(iii) `deep_type_whnf_up_core`: to restate as "the body is a core form, or it
+is `nfProd` and the two sorts differ in kind". `prod_conv_agree` and
+`conv_whnf_not_prod`: true again as stated, but for WEAK HEAD NORMAL
+products; their use sites that feed an arbitrary product must first head
+normalise it (a typed product is weak head normal, or has a lifted
+propositional product as head normal form).
+
+(iv) Yes, whnf of a product now depends on head normalising the codomain
+(along the spine of products only, not deep), and this breaks things:
+
+1. The outward move cannot be an `nj_step`. `value_former (tProd ..) = true`
+   and `step_not_value_former` (a value does not step) are used about 350
+   times (90 in `PCUICDeepNormalDeterminism`, 102 in `PCUICNormalComplete`, 52
+   in `PCUICSafeConversionView`). Worse, `erase_step` (`PCUICErasureSimulation`)
+   states that a step is erased to an equality or to ONE erased head step;
+   the outward step erases `Π A B` to `Π |A| |Q|`, which differs from
+   `Π |A| |B|` by a reduction under the binder. So as a step the rule is a
+   counterexample to `erase_step_property`.
+   Decision taken: `nj_step` is unchanged, products never step, and the move
+   is a second constructor `dn_red_type_out` of the type head reduction
+   judgment `nj_red_type`. Consequence: a typed product may be neither weak
+   head normal nor reducible, and the head normal form of a type is no longer
+   on its `whred` path (it is only convertible to it).
+2. About 60 sites in pcuic and 70 in safechecker build `dn_whnf_prod` for an
+   arbitrary product to feed `hInj` / `chain_lagree`. Each needs the
+   codomain head normalised first (`hNorm`, typing, subject reduction);
+   `PCUICNormalInjectivity` l.668/723/736 sit before `PCUICNormalSound`.
+3. OPEN DESIGN PROBLEM, found while compiling: the term rules are driven by
+   the head normal form of the TYPE. `dn_normal_fun` normalises a term at a
+   type that IS a product, and the driver rules pass `nj_red_type A A'`. With
+   the orientation, `λ x. t : Π (x : A). tUp Prop Type Q` has type head normal
+   form `tUp Prop S (Π A Q)`, at which no rule normalises a lambda: as it
+   stands `DeepNormalizationIn` is not derivable for such terms. Same for
+   `dn_neutral_red` (premise `nj_red_type`): the type of an applied head
+   `f : Π A. tUp Prop Type Q` is rewritten to the lifted product and
+   `dn_neutral_app` no longer sees a product; `neutral_types_related`
+   (common `whred` reduct of the two inferred types) is false across
+   `dn_red_type_out`. A decision is needed, one of:
+   (a) term rules read the type through `nj_red` to a product (before the
+       outward move) and only type normal forms use the move; then the type
+       index of `dn_normal_fun` (`nfProd`) is not the normal form of the type
+       (`nfUp (nfProd)`), and consumers matching on it change;
+   (b) a new rule eta expands at `tUp s S (tProd na sA s A Q)` (cross kind),
+       as at `Π A. tUp s S Q` (codomain sort `S`, since `sop sA S = S`; the
+       original `sB` is not recoverable from `S`);
+   (c) terms at a type lifted out of `Prop` are compared irrelevantly.
+4. Termination: the new premises are sub derivations under the binder, so
+   every induction on certificates stays structural; iterated products float
+   the lift one binder per nested `dn_red_type_out`. Checker side: whnf of a
+   product must head normalise the codomain, so the fuel/termination
+   argument of the whnf function gains a recursive call under a binder.
+
+### Compiled this session (with the patch)
+
+Exact constructor texts, old and new, are in `TO_REVIEW.md` inside the patch
+(section "Outward rule oriented in the certificates"): `prop_lift`,
+`dn_whnf_prod` (three premises), `dn_whnf_prod_prop`, `dn_whnf_up_prod` (one
+more premise), `dn_red_type_out`, in both twins.
+
+- `PCUICNormalSyntax`, `PCUICDeepNormal`, `PCUICNormalCertificate`: compile.
+- `PCUICDeepNormalDeterminism`: compiles up to l.2954, inside the main
+  induction. Compiled before that point: `whnf_prod_inv`,
+  `type_whnf_up_product_unique`, `type_product_unique` (with the new
+  hypothesis `RedTypeUnique`), and in `normal_derivation_determinism_strong`
+  the cases `dn_whnf_prod`, `dn_whnf_prod_prop`, `dn_red_type`,
+  `dn_red_type_out` (unicity of the type head normal form across the two
+  constructors, compiled) and `dn_type_neutral`. The induction now proves
+  `determinism_property j × whnf_prod_property j`; the second component of
+  the `nj_red_type` clause of `determinism_property` became `unit`.
+- Red at l.2954: neutral case `tRel`, sub case `dn_neutral_red`
+  (`depelim hm2` has two cases; the second needs
+  `neutral_types_related_red_r` across `dn_red_type_out`, which is point 3
+  above and is false as stated).
+- Not reached: everything after `PCUICDeepNormalDeterminism`. The second
+  determinism induction (`PCUICNormalComplete.v` l.3663, certified twin)
+  needs the same treatment.
+
+### Handoff
+
+1. Decide point 3 (a/b/c). Until then `PCUICDeepNormalDeterminism` cannot be
+   closed: the neutral rules need either `dn_neutral_red` restricted to
+   `nj_red` + `nj_whnf` (the old `dn_red_type` content) or a restated
+   `neutral_types_related`.
+2. Then resume at `PCUICDeepNormalDeterminism.v` l.2954 and go on in build
+   order; `dn_whnf_prod` sites as in point 2.
+3. Safechecker untouched this session: the undefined `EXPERIMENT_kind` uses of
+   `wip-outward.patch` are still in the patch.
