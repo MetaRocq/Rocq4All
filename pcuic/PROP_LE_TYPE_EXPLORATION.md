@@ -2931,3 +2931,132 @@ Safechecker untouched and unbuilt.
 Nothing in the compiled part is a hand argument. Lemma (i) of the eighth
 section (unique forms at a sort) was not needed so far. Completeness for the
 five new rules (the checker producing them) is not examined.
+
+## Eleventh session: comp comparison green, structural completeness in progress (W2, design (C'))
+
+Work in progress saved as
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/wip-cprime3.patch`
+(diff against a832ec40f; apply with
+`git apply --exclude=pcuic/PROP_LE_TYPE_EXPLORATION.md`). Applying it
+touches source timestamps, so the first build recompiles pcuic from the
+early files (about one hour); the later single file builds are short.
+
+### What compiles
+
+Everything through `PCUICComputationalNormalComparison.v` (last harness
+line for that file: no `^Error`, the file was then rebuilt as a dependency
+of `PCUICNormalStructuralComplete.vo`). In that file all five items of the
+tenth section are done: outward cases through `comp_out_witness`,
+`nf_prod` in the product and lambda inversions, `comp_up_core` removed and
+`comp_type_indV_both` redone, the `nfUp` case of `comp_indV_args_sound`,
+and the cases for N1 to N5 in the plain derivation inductions. The changed
+statements are listed in TO_REVIEW.md (eleventh session).
+
+### First red file: PCUICNormalStructuralComplete.v
+
+Compiled part (up to about l.660): the class (a) call sites
+(`structural_core_comparison_complete`, `core_conv_var_node_absurd`) use
+`type_ctor_inj_prod_free`; `deep_type_whnf_up_cases` (a weak head type
+with a lift form is a lift or a product with an outward form);
+`deep_type_whnf_lift_core` with a third alternative
+`(is_prod B = true) × (nf_out m = true)`; `core_conv_prod_absurd`;
+`prod_tail`, `prod_el_parts`; `deep_type_whnf_up_sorts`.
+
+Current first error: `prop_relevance_eq` (about l.664),
+"Cannot infer the implicit parameter univ of Sort.to_family": the proof
+`destruct s, s'; cbn; intros; try discriminate; reflexivity` needs
+`cbn [relevance_of_sort Sort.is_propositional]` or `unfold relevance_of_sort`
+instead of the bare `cbn`. The lemmas after it are written and not yet
+compiled: `whnf_up_out_body_absurd`, the new `deep_type_whnf_up_core`,
+`indV_form_kind0`, `indV_form_kind`, `declared_inductive_same`. The kind lemmas
+`kind_change_out`, `prop_leq_eq`, `prop_eqb_eq` before it compile.
+
+Written but never reached by the compiler: the new proof of
+`chain_el_comparison_complete_in` (l.920) (three cases:
+core form with a product on the right is absurd by
+`core_conv_prod_absurd`; product case through `prod_el_parts` and a chain
+tail `B' ≡ tUp p sb Q` then `chain_lower`; lift case through
+`out_witness_d_whnf` and `chain_raise`) but were never reached by the
+compiler; `el_eqb_strict_at_sort` still has its old proof.
+`PCUICNormalCaseComplete.v` l.128 uses `deep_type_whnf_lift_core` and
+needs the third alternative (absurd by `core_conv_prod_absurd`).
+
+### Lemma (i), `el_eqb_strict_at_sort`: status and proof plan
+
+Not proved. No counterexample found; the statement is believed true under
+(C') and the plan below was checked by hand case by case. It fails with
+the old proof because `deep_type_whnf_up_core` (the body of a weak head
+lift form is a core form) is false under (C'): the body of an OUTWARD lift
+`nfUp p S _` may be `nfProd` (a stuck lift of a propositional product by
+`dn_whnf_up_prod`, or a product whose codomain has an outward form, by
+`nf_prod`) or `nfIndV` (`nf_up` keeps a kind changing lift on a node).
+
+Ingredients (all in the patch unless said otherwise):
+
+1. New `deep_type_whnf_up_core`: the body is not a lift, the two sorts
+   differ, the sort is the outer one, the inner sort is propositional when
+   the outer is, and the body is a core form or the lift is outward.
+2. `indV_form_kind`: the sort stored by `nfIndV i s _ _` has the kind of
+   `ind_sort` of the declaration of `i` and is equal to it when
+   propositional (from `dn_type_indV`, which stores `ind_sort@[u]`, and
+   `nf_up`, which absorbs only kind preserving lifts). Hence one inductive
+   never has a form at a propositional and at a non propositional sort,
+   and never at `Prop` and at `SProp`.
+3. TO WRITE, (ii): if `x` is a form at a propositional sort, `y` a form at
+   a non propositional sort and `el_gen sx x sy y = true`, then
+   `nf_out y = true`. By induction on `nf_size x`, cases on `x` after
+   reduction to weak head forms: `x` a lift (not outward, so core body) or
+   a core form: `el_gen_generic` gives the core sort of `y` propositional,
+   so `y` is a lift from a propositional sort; `x = nfProd`:
+   `el_gen_prod_inv`, then `y` is an outward lift or a real product, and in
+   the second case the induction hypothesis on the codomains contradicts
+   `nf_out yb = false` (from `nf_prod_nfProd_inv`); `x = nfIndV`:
+   `el_gen_indV_inv` and item 2.
+4. TO WRITE, (ii'), the mirror: `x` at a non propositional sort, `y` at a
+   propositional one, `el_gen` true, then `nf_out x = true`.
+5. TO WRITE, body lemma: for a weak head type with form
+   `nfUp s s' (nfProd r sa sb xa xb)` and `s` propositional, `s = sb` and
+   `xb` is the form at `sb` of some type (the codomain, or the proposition
+   under the outward lift of the codomain given by `out_witness_d`).
+6. Main proof, cases on the two forms `n` (at `s`) and `m` (at `s'`):
+   both lifts: core bodies as before; `nfProd` bodies: both inner sorts
+   are the codomain sorts (item 5), equal by `prop_relevance_eq` from the
+   relevance test of `el_gen`, and the `nfProd` clause of
+   `normal_form_eqb` is the clause of `el_gen` plus the product sort;
+   `nfIndV` bodies: item 2 and `declared_inductive_same`.
+   One lift, one not: a core body contradicts the sorts as before; an
+   outward lift over `nfProd` against a real product contradicts (ii) or
+   (ii') on the codomains; over `nfIndV` contradicts item 2.
+   Neither is a lift: the old last branch, unchanged.
+
+### Completeness for N1 to N5
+
+NOT examined in this session (PCUICNormalComplete.v was not reached). The
+derivation producer has to emit `dn_neutral_app_lower`,
+`dn_neutral_app_up`, `dn_neutral_app_low`, `dn_spine_cons_up`,
+`dn_spine_cons_lower`; whether the present producer can do so without a
+further rule is open.
+
+### Remaining list, in build order
+
+1. PCUICNormalStructuralComplete.v: fix `prop_relevance_eq`, compile the
+   lemmas after it, write items 3 to 6.
+2. PCUICNormalCaseComplete.v l.128 (third alternative of
+   `deep_type_whnf_lift_core`); l.134 applies `hInj` directly and needs
+   `type_ctor_inj_prod_free` (the left side is a neutral).
+3. PCUICNormalComplete.v: direct `hInj` uses at about l.978 and l.5150
+   (class (a), a sort on the left); certified twin determinism about
+   l.3663; completeness for N1 to N5.
+4. PCUICNormalComparisonSteps.v (l.921 uses
+   `deep_type_whnf_product_parts`, now with `nf_prod`),
+   PCUICNormalComparisonInduction.v (l.1134, l.1374 need `wfΣ hNorm`;
+   l.1920 class (c)), PCUICComputationalNormalCertification.v,
+   PCUICNormalValueInjectivity.v (l.109 class (c)),
+   PCUICErasureNormalDeterminism.v (l.3695 class (c); helpers l.4601 and
+   l.5282 with `nf_prod`), then the rest of pcuic.
+
+### Trust and hand argument
+
+No certificate rule was added in this session; no Axiom, Admitted or
+Parameter. Nothing compiled is a hand argument. Hand arguments: lemma (i)
+(plan above) and the completeness for N1 to N5 (not examined).
