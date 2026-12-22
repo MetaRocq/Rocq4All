@@ -133,14 +133,14 @@ Qed.
     whose blocks have their parameters closed below them. *)
 Definition guard_solutions_at {cf : checker_flags} (other : GuardChecker) : Type :=
   forall (Σ : global_env) φ, env_model Σ -> params_below Σ -> nested_blocks_mono Σ -> on_global_univs Σ.(universes) ->
-    guard_solutions (Σ, φ) (genv_of Σ.(declarations)) other.
+    NoDup (map fst Σ.(declarations)) -> guard_solutions (Σ, φ) (genv_of Σ.(declarations)) other.
 
 (** The base guard has them ([structural_solution] through [GuardShape]). *)
 Lemma shape_guard_solutions_at {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
     {pst : PositivityStable} {gsh : GuardShape} :
   guard_solutions_at gc.
 Proof.
-  intros Σ φ hm _ _ hu Γ mfix hp.
+  intros Σ φ hm _ _ hu _ Γ mfix hp.
   exact (structural_solution Σ φ (mk_global_env Σ.(universes) [] Retroknowledge.empty) hm
     (wf_univs (cf:=cf) (gc:=gc) (pc:=pc) _ _ hu) eq_refl gc Γ mfix (shape_prems _ _ _ _ hp)).
 Qed.
@@ -152,6 +152,7 @@ Lemma definition_step {cf : checker_flags} {base : GuardChecker} {pc : Positivit
   on_global_univs univs ->
   (forall Σ Γ defs, @cofix_guard other Σ Γ defs -> False) ->
   guard_solutions_at other ->
+  NoDup (map fst rest) ->
   env_model (mk_global_env univs rest retro) ->
   params_below (mk_global_env univs rest retro) -> nested_blocks_mono (mk_global_env univs rest retro) ->
   fresh_global kn rest ->
@@ -160,14 +161,14 @@ Lemma definition_step {cf : checker_flags} {base : GuardChecker} {pc : Positivit
   cb.(cst_body) = Some body ->
   env_model (mk_global_env univs ((kn, ConstantDecl cb) :: rest) retro).
 Proof.
-  intros hu hcof hgs hm hpb hbm fresh ud [[typed [s [sorted _]]] [quot]] value.
+  intros hu hcof hgs nd hm hpb hbm fresh ud [[typed [s [sorted _]]] [quot]] value.
   assert (noquot : cb.(cst_quot) = None).
   { unfold on_quot_decl in quot. destruct (cst_quot cb); [|reflexivity].
     destruct quot as [none _]. congruence. }
   rw value in typed. cbn in typed.
   have w0 := wf_univs (cf:=cf) (gc:=base) (pc:=pc) univs retro hu.
   have sound := snd (@sound_in_guard cf base pc pst (mk_global_env univs rest retro) cb.(cst_universes) _ hm w0 eq_refl
-    other (hcof _) (hgs _ _ hm hpb hbm hu)).
+    other (hcof _) (hgs _ _ hm hpb hbm hu nd)).
   destruct (sound [] _ _ sorted) as [[scope [_ heads]] _].
   destruct (sound [] _ _ typed) as [[bound [member _]] _].
   refine (env_model_cons univs retro kn (ConstantDecl cb) rest _ w0 eq_refl fresh hm _).
@@ -256,7 +257,7 @@ Proof.
   destruct d as [cb|mdecl]; [|destruct yes].
   unfold is_definition in yes. cbn [snd] in yes.
   destruct (cst_body cb) as [body|] eqn:value; [|destruct yes].
-  exact (definition_step other univs _ (top ++ bottom) kn cb body hu hcof hgs hm
+  exact (definition_step other univs _ (top ++ bottom) kn cb body hu hcof hgs (NoDup_on_global_decls _ _ _ _ prev) hm
     (params_below_defs univs _ top bottom more hpb) (nested_blocks_mono_defs univs _ top bottom more hbm)
     (kn_fresh _ _ _ _ _ _ data) (on_udecl_udecl _ _ _ _ _ _ data) (on_global_decl_d _ _ _ _ _ _ data) value).
 Qed.
