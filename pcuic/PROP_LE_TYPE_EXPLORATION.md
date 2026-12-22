@@ -582,3 +582,88 @@ between two type formers. In the set model it holds for inhabited domains
 sides are `{∅}`; since conversion in this system is typed and the model is not
 complete, this is not a counterexample to the syntactic statement, but it
 means the model cannot be used to justify it.
+
+## Stage 2, second session: results, a counterexample, handoff
+
+Source diff of this session (on top of b4190594c, replaces wip-stage2.patch):
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/wip-stage2b.patch`.
+It contains no `Admitted` and no axiom in the files listed as compiled.
+
+### Compiled (single files and partial pcuic builds)
+
+PCUICNormalSound.v, PCUICDeepNormalDeterminism.v, PCUICChainCollapse.v,
+PCUICProductChains.v, PCUICTowerNormal.v, PCUICErasedRaise.v,
+PCUICErasedFieldRetyping.v. Statements: see TO_REVIEW.md (in the patch).
+
+- `deep_normal_whnf_lambda_inv` is restated through `raises` and
+  `nf_strip_up`; its user in PCUICNormalSound.v is repaired.
+- The agreement relation is `lagree_gen k`, through `lift_core`. The flag
+  breaks a circularity: the kind of the sort of a product needs uniqueness of
+  sorts (`sort_of_type_compare`), which is proved from the collapse at
+  `k = false`; the collapse is then run again at `k = true`.
+- Kind separation, compiled: `chain_product_kind`. No chain relates a
+  product with a propositional codomain sort to one with a codomain in a
+  `Type`.
+
+### Obligation (i): verdict
+
+- Codomains that are not propositions: PROVED by compilation
+  (`prod_cod_chain_of` with two hypotheses `is_propositional _ = false`).
+  This covers every pcuic caller (one end is always a sort).
+- Two propositional codomains: OPEN, no counterexample. The walk keeps
+  `tUp b M B ≡ tUp x M X : tSort M`; coming back to `Prop` needs
+  `tUp Prop M X ≡ tUp Prop M P : tSort M -> X ≡ P : tSort Prop`. The assumed
+  `DeepTypeCtorInjStatement` gives it in the case `dtca_Up` but not in the
+  case `dtca_Ind_irr` (two instances of a movable cumulative inductive at
+  `Prop`: only a variance comparison and `ind_args_chain`). It needs a
+  stronger assumed statement or another route. Only one safechecker caller
+  needs it (UntypedConversionStepSoundness.v l.273).
+- Mixed kinds: false, as known.
+
+### A FALSE theorem: `erasure_normal_determinism` (stop point)
+
+`erasure_property (nj_type Γ A n s)` says: for every well sorted `B` with
+`ea A = ea B`, the forms are accepted by `normal_type_el_eqb`. Under the
+always stuck rule take, in a context with `D : Type` and `Q : Prop`,
+
+    A := tProd na sD sProp D Q                         : tSort sProp
+    B := tProd na sD (sType u) D (tUp sProp (sType u) Q) : tSort (sType _)
+
+`erase_annotations` drops lifts and sort annotations, so `ea A = ea B`. Both
+are well sorted and in normal form. Their forms are
+`nfProd r sD sProp nD nQ` and `nfProd r sD (sType u) nD (nfUp sProp (sType u) nQ)`
+and `el_gen` rejects them by the kind test (checked by compilation: for all
+`eqf phi sx sy r sa a b u`,
+`el_gen eqf phi sx (nfProd r sa sProp a b) sy (nfProd r sa (sType u) a (nfUp sProp (sType u) b)) = false`).
+The kind test cannot be dropped: `chain_product_kind` (compiled) shows `A` and
+`B` are related by no chain. So the lemma ending at
+PCUICErasureNormalDeterminism.v l.3112 (product case) is false, and with it
+the theorem. A hypothesis on the kinds of the two sorts at the root does not
+repair it: `Π (x : Π E Q). C` and `Π (x : Π E (tUp Prop U Q)). C` have the
+same erasure and the same sort, and are not accepted either.
+
+Meaning: with a stuck lift of a product out of `Prop`, a lift-free term no
+longer has one elaboration up to chains. Erasure determinism is what the
+erased checkers of the safechecker rest on (about 20 files import it). This
+needs a design decision (keep a kind mark in the erasure, a hereditary kind
+agreement as a hypothesis, or abandon always stuck); it was not taken here.
+
+### Remaining stage 2 work, in order
+
+1. Decide the point above. Everything below PCUICErasureNormalDeterminism
+   is blocked by it.
+2. PCUICNormalStructuralComplete.v: `chain_product_right` restated and its
+   user repaired with `chain_product_kind` (edited, never compiled).
+3. PCUICComputationalNormalSound.v l.1784: `dn_up_prod` now has 11
+   arguments (first error of the last build); marker at l.1865; new
+   constructor case.
+4. PCUICComputationalNormalComparison.v markers l.765, 777, 1371, 1374;
+   twin `comp_deep_normal_whnf_lambda_inv` (l.1237) and `comp_tower_prod_whnf`
+   (l.4879) to restate as their models.
+5. Users of `deep_normal_whnf_lambda_inv`: PCUICNormalComparisonSteps.v
+   l.1050, 1052, 1209, 3298; PCUICNormalComparisonInduction.v l.2095, 2322,
+   2635 (one more component `S0`; `subst` on the type replaced by `raises`).
+6. Not reached: PCUICNormalComplete, PCUICArityRaise, PCUICRaiseJoin,
+   PCUICNormalAppInjectivity (users of `lagree`, probably unchanged).
+7. Safechecker users of `tower_prod_whnf` (4 sites) and of
+   `chain_product_right` (6 sites) need the new conclusions (stage 3).
