@@ -36,9 +36,9 @@ to the nearest second. Peak memory is the maximum resident set size.
 | `LFunction_eq_zero_re_of_isPrimitive` | 210,114 |
 
 The [driver](../../../pipeline/Driver.v) selects
-[`lean_template_guard`](../../../safechecker/theories/template-typechecker/GuardChecker/TemplateLeanGuard.v)
+[`lean_template_guard`](../../../guard/Lean/Checker/TemplateLeanGuard.v)
 for Lean. After exposing recursor rules, it uses
-[`list_template_guard`](../../../safechecker/theories/template-typechecker/GuardChecker/TemplateDirectListGuard.v).
+[`list_template_guard`](../../../guard/DirectList/Checker/TemplateDirectListGuard.v).
 This tries `template_structural_fix_guard` first and then `DirectList.guard`
 for supported constructor paths and list eliminators. The build tests include
 a well-typed Nat recursor that repeats its argument and must be rejected.

@@ -4,6 +4,7 @@ This also supports older, flat checkouts used as benchmark baselines.
 """
 
 import argparse
+import os
 from pathlib import Path
 import shlex
 
@@ -16,10 +17,18 @@ def checker_flags(root, prefix=None):
     for i, token in enumerate(tokens):
         if token in ("-R", "-Q") and i + 2 < len(tokens):
             directory, namespace = tokens[i + 1:i + 3]
-            if namespace in ("MetaRocq.SafeChecker", "MetaRocq.UntypedSafeChecker"):
-                relative = Path(directory).relative_to("theories")
-                physical = project / directory if prefix is None else Path(prefix) / relative
-                flags.extend([token, str(physical), namespace])
+            # A caller's prefix denotes safechecker/theories. Guard instances
+            # are siblings of safechecker and retain their original namespaces.
+            path = Path(directory)
+            if path.parts[:2] == ("..", "guard"):
+                base = Path(root) if prefix is None else Path(prefix).parent.parent
+                physical = base / path.relative_to("..")
+            elif namespace in ("MetaRocq.SafeChecker", "MetaRocq.UntypedSafeChecker"):
+                base = project / "theories" if prefix is None else Path(prefix)
+                physical = base / path.relative_to("theories")
+            else:
+                continue
+            flags.extend([token, str(physical), namespace])
     if not flags:
         raise ValueError(f"no SafeChecker load paths in {manifest}")
     return flags
@@ -49,6 +58,11 @@ def template_dir(root):
 
 def checker_source(root, module):
     matches = list((Path(root) / "safechecker" / "theories").rglob(module + ".v"))
+    manifest = Path(root) / "safechecker" / "_RocqProject.in"
+    if manifest.exists():
+        matches.extend(Path(root) / name[3:] for name in shlex.split(manifest.read_text(), comments=True)
+                       if name.startswith("../guard/") and Path(name).name == module + ".v"
+                       and (Path(root) / name[3:]).is_file())
     if len(matches) != 1:
         raise ValueError(f"expected one {module}.v in {root}, found {len(matches)}")
     return matches[0]
@@ -63,8 +77,8 @@ if __name__ == "__main__":
                         help="print relative .vo targets for make -C safechecker")
     args = parser.parse_args()
     if args.targets:
-        print("\n".join(str(checker_source(args.root, name).relative_to(
-            args.root / "safechecker").with_suffix(".vo")) for name in args.targets))
+        print("\n".join(os.path.relpath(checker_source(args.root, name).with_suffix(".vo"),
+                                       args.root / "safechecker") for name in args.targets))
     else:
         flags = checker_flags(args.root, args.prefix)
         print("\n".join(flags) if args.lines else shlex.join(flags))

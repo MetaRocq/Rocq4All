@@ -1,6 +1,8 @@
 -R theories MetaRocq.PCUIC
 -R ../utils/theories MetaRocq.Utils
 -R ../common/theories MetaRocq.Common
+-R ../guard/AlwaysReject/PCUIC MetaRocq.PCUIC
+-R ../guard/Elimination/PCUIC MetaRocq.PCUIC.ElimGuard
 
 theories/PCUICAst.v
 theories/PCUICUniformParameters.v
@@ -105,7 +107,6 @@ theories/Conversion/PCUICOnFreeVarsSpec.v
 theories/PCUICGuardCorrectSpec.v
 theories/PCUICGuardObligations.v
 theories/PCUICGuardSpecification.v
-theories/PCUICAlwaysRejectGuard.v
 theories/PCUICGlobalEnv.v
 theories/PCUICUnfinishedInductives.v
 theories/Typing/PCUICCompletion.v
@@ -225,7 +226,8 @@ theories/SyntacticPositivity/PCUICEliminatorsSpecification.v
 theories/SyntacticPositivity/PCUICSyntacticPositivityUniformParameters.v
 theories/SyntacticPositivity/PCUICSyntacticPositivityUniformParametersLemmas.v
 
-# Eliminator guard
-theories/ElimGuard/PCUICFixElimGuard.v
-theories/ElimGuard/PCUICFixElimGuardCorrect.v
-theories/ElimGuard/PCUICFixElimGuardTests.v
+# Guard instances and their proofs
+../guard/AlwaysReject/PCUIC/PCUICAlwaysRejectGuard.v
+../guard/Elimination/PCUIC/PCUICFixElimGuard.v
+../guard/Elimination/PCUIC/PCUICFixElimGuardCorrect.v
+../guard/Elimination/PCUIC/PCUICFixElimGuardTests.v

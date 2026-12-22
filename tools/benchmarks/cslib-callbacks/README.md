@@ -8,7 +8,7 @@ places a recursive occurrence inside a pair in a list.
 
 The [native test](../../../pipeline/structural_callbacks_tests.ml) uses
 `Driver.template_first_check_with_guard` with the extracted
-[`StructuralCallbacks.template`](../../../safechecker/theories/template-typechecker/GuardChecker/PCUICStructuralCallbacks.v).
+[`StructuralCallbacks.template`](../../../guard/StructuralCallbacks/Checker/PCUICStructuralCallbacks.v).
 It requires a new successful guard decision for each of the four owners
 and checks that all previously accepted blocks still pass. It also
 replaces the decreasing argument of the recursive call in
@@ -55,7 +55,7 @@ eliminator. The proofs establish a well-founded call relation and
 Template–PCUIC decision correspondence. The PCUIC checker takes an
 explicit generator of annotated typing obligations.
 
-[`callback_solution`](../../../setmodel/tests/Guard/ModelMutualGuard.v)
+[`callback_solution`](../../../guard/Mutual/Model/ModelMutualGuard.v)
 uses the proved call order for the induction. It still assumes semantic
 typing, local branch rules and equations. The separate
 [per-block proof](../../../setmodel/README.md#closed-callbacks-and-per-block-evidence)

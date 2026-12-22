@@ -2,6 +2,8 @@
 From MetaRocq.Utils Require utils.
 From MetaRocq.Common Require BasicAst Universes.
 From MetaRocq.Template Require Ast.
+From MetaRocq.PCUIC Require PCUICAlwaysRejectGuard.
+From MetaRocq.SafeChecker.GuardChecker Require TemplateAlwaysRejectGuard.
 From MetaRocq.PCUIC Require PCUICAst PCUICCumulativitySpec.
 From MetaRocq.SafeChecker Require TemplateGuardSpecification TemplateDirectInductive TemplateDirectInductiveCorrectness TemplateDirectKernelEnvironment TemplateDirectEnvCheck TemplateDirectArityTests TemplateDirectDeclarationTests TemplateDirectConstructorCheck TemplateConstructorReadback TemplateStaged TemplateConversion TemplateDirectCheck TemplateConversionTwoContexts TemplateConversionBackend.
 From MetaRocq.TemplatePCUIC Require TemplateSyntaxEquality.
@@ -73,10 +75,9 @@ Proof. apply hasdef_ret. Qed.
     such blocks. The sort flag selects ordinary Prop, used by the record
     fixture, rather than SProp. *)
 Definition inductive_test_kernel_guard : GuardChecker :=
-  {| PCUICGuard.guard := fun _ _ _ _ => False;
-     PCUICGuard.guard_obligations := fun _ _ => nil |}.
+  PCUICAlwaysRejectGuard.always_reject_guard.
 Definition inductive_test_template_guard : TemplateGuardChecker :=
-  {| TemplateGuardSpecification.template_guard := inductive_test_guard |}.
+  TemplateAlwaysRejectGuard.always_reject_template_guard.
 Definition inductive_test_run_environment :=
   @check_template_kernel_environment inductive_test_kernel_guard
     inductive_test_template_guard false.

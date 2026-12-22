@@ -305,7 +305,7 @@ ordinary constants. Neither setting changes the checking result.
 ## Structural recursion checks
 
 The fast checker and the extracted checker use
-[`lean_template_guard`](../../safechecker/theories/template-typechecker/GuardChecker/TemplateLeanGuard.v)
+[`lean_template_guard`](../../guard/Lean/Checker/TemplateLeanGuard.v)
 by default on Lean exports. The guard exposes the rule binders and checks
 structural descent, including recognized list eliminators. Dialect detection
 selects the same check as `--lean`. Rocq self-checking keeps its compatibility
@@ -348,7 +348,7 @@ the contracted build to accept the same declaration.
 
 The [CSLib and Mathlib measurements](../../tools/benchmarks/optimized-replay-20261214/structural-guard/README.md)
 describe the experimental benchmark driver. A
-[Rocq counterexample](../../safechecker/theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuardBoundary.v)
+[Rocq counterexample](../../guard/TemplateNestedStructural/Checker/TemplateNestedStructuralGuardBoundary.v)
 shows that a block accepted only by the nested check can fail the current
 PCUIC structural typing rule. See the [formal results](../../safechecker/theories/README.md#structural-template-guards)
 for the scope of the guard guarantees.
@@ -367,7 +367,7 @@ step to the existing dependent `List.rec`. Public auxiliary names and types
 are retained. The same rule works when an array wrapper projects out a list.
 Other containers and unrecognized rules keep the existing closure algorithm.
 
-The [extracted guard](../../safechecker/theories/template-typechecker/GuardChecker/TemplateDirectListGuard.v)
+The [extracted guard](../../guard/DirectList/Checker/TemplateDirectListGuard.v)
 tries the original structural check first (`direct`). If it fails, a
 second check follows lambdas, projections, verified unit thunks,
 constructor cases and recognized list folds. Every member must pass. A
@@ -405,9 +405,9 @@ constructor equations.
 
 [Translation lemmas](../../export/theories/LeanListElimination.v) check exact
 tail arguments and absence of self references in the plan.
-The [operational proof](../../safechecker/theories/template-typechecker/GuardChecker/TemplateListEliminationSoundness.v)
+The [operational proof](../../guard/DirectList/Checker/TemplateListEliminationSoundness.v)
 connects successful translation to the original open branch equations.
-The [callback proof](../../safechecker/theories/template-typechecker/GuardChecker/TemplateListGuardSoundness.v)
+The [callback proof](../../guard/DirectList/Checker/TemplateListGuardSoundness.v)
 establishes strict descent for recursive calls on the visited head and
 other supported paths through constructor values. See the
 [proof scope](../../safechecker/theories/README.md#list-elimination)
@@ -415,7 +415,7 @@ for the hypotheses and the remaining PCUIC typing issue.
 
 ### Mixed guard on Template syntax
 
-Rebuild the extraction after compiling [TemplateMixedGuard.v](../../safechecker/theories/template-typechecker/GuardChecker/TemplateMixedGuard.v).
+Rebuild the extraction after compiling [TemplateMixedGuard.v](../../guard/Mixed/Checker/TemplateMixedGuard.v).
 Keep the list translation fixed when comparing the guards. The two
 optional builds below require structural checking and contracted recursors.
 

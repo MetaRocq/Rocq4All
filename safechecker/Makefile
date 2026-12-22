@@ -5,7 +5,7 @@ _RocqProject: _RocqProject.in metarocq-config Makefile ../tools/merge-rocq-proje
 	awk -f ../tools/merge-rocq-project.awk _RocqProject.in metarocq-config > _RocqProject
 
 Makefile.safechecker: _RocqProject Makefile
-	rocq makefile --no-rocq-package-warning -f _RocqProject -o Makefile.safechecker $(DEPS)
+	rocq makefile --no-rocq-package-warning -docroot MetaRocq/SafeChecker -f _RocqProject -o Makefile.safechecker $(DEPS)
 
 theory: Makefile.safechecker
 	$(MAKE) -f Makefile.safechecker

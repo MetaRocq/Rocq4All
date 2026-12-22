@@ -5,7 +5,7 @@ _RocqProject: _RocqProject.in metarocq-config Makefile ../tools/merge-rocq-proje
 	awk -f ../tools/merge-rocq-project.awk _RocqProject.in metarocq-config > _RocqProject
 
 Makefile.rocq: _RocqProject Makefile
-	rocq makefile --no-rocq-package-warning -f _RocqProject -o Makefile.rocq
+	rocq makefile --no-rocq-package-warning -docroot MetaRocq/PCUIC -f _RocqProject -o Makefile.rocq
 
 coq: Makefile.rocq
 	$(MAKE) -f Makefile.rocq

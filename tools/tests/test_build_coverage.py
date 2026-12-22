@@ -47,6 +47,14 @@ class BuildCoverageTests(unittest.TestCase):
         self.write("core/_RocqProject", (self.root / self.manifest).read_text())
         self.assertEqual(self.errors(), [])
 
+    def test_guard_sibling_is_registered_once(self):
+        self.write("guard/Example/Checker/Check.v", "Definition ok := True.\n")
+        lines = "theories/One.v\n../guard/Example/Checker/Check.v\n"
+        self.write(self.manifest, lines)
+        self.assertEqual(self.errors(), [])
+        self.write(self.manifest, lines + "../guard/Example/Checker/../Checker/Check.v\n")
+        self.assertTrue(any(e.startswith("duplicate registration:") for e in self.errors()))
+
     def test_new_source_needs_registration(self):
         self.write("core/theories/Forgotten.v", "Definition forgotten := 0.\n")
         self.assertIn("unregistered source: core/theories/Forgotten.v", self.errors())

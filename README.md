@@ -444,9 +444,15 @@ and checks inductive declarations. Type inference is proven sound
 and complete
 ([`infer_template_direct_guarded_complete`](safechecker/theories/template-typechecker/TemplateDirectCheckCompleteness.v#L1812)).
 This directory also holds the comparison interface shared by the other
-checkers ([`PCUICSafeConversion.v`](safechecker/theories/template-typechecker/PCUICSafeConversion.v)),
-and a structural guard condition proven correct
-([`structural_guard_checker_correct`](safechecker/theories/template-typechecker/GuardChecker/PCUICStructuralGuardCorrect.v#L88)).
+checkers ([`PCUICSafeConversion.v`](safechecker/theories/template-typechecker/PCUICSafeConversion.v)).
+
+### Guard instances
+
+[`guard/`](guard/) groups the recursive guards by instance. Each directory
+contains the implementation and its available proofs, including
+[`structural_guard_checker_correct`](guard/Structural/Checker/PCUICStructuralGuardCorrect.v#L109)
+for the structural guard. The [guard index](guard/README.md) lists the
+contracts, semantic results and experimental policies.
 
 ### Nested positivity
 
@@ -531,7 +537,7 @@ must be one that reduces to structural recursion and rejects cofixpoints
 conditions, every well-formed environment of supported mutual blocks has a model
 ([`env_model_wf`](setmodel/theories/Inductive/ModelBlocks.v#L1136)). The kernel's
 structural guard
-([`structural_guard_shape`](setmodel/theories/Inductive/Instance/GuardInst.v#L14))
+([`structural_guard_shape`](guard/Structural/Instance/GuardInst.v#L14))
 and positivity criterion
 ([`pcuic_positivity_shape`](setmodel/theories/Inductive/Instance/PositivityInst.v#L10))
 are then proven to be instances.
@@ -565,32 +571,32 @@ the direct check.
 
 ### Nested fixpoints
 
-[The structural extension](safechecker/theories/template-typechecker/GuardChecker/PCUICNestedStructural.v)
+[The structural extension](guard/NestedStructural/Checker/PCUICNestedStructural.v)
 keeps the structural guard's decision and obligations whenever it succeeds.
 It also handles a closed function on a tree that calls a local fixpoint
 on a list of children. The outer function may recurse on the head and the
-local function on the tail. The [rose-tree example](setmodel/tests/Guard/RoseSizeGuardTests.v)
+local function on the tail. The [rose-tree example](guard/MethodStructural/Tests/RoseSizeGuardTests.v)
 checks both calls and rejects recursion on either original argument.
 
-[The guard proofs](safechecker/theories/template-typechecker/GuardChecker/PCUICNestedStructuralCorrect.v)
+[The guard proofs](guard/NestedStructural/Checker/PCUICNestedStructuralCorrect.v)
 establish `GuardCheckerCorrect` and agreement of the Template and PCUIC
 decisions on typed erasures under the kernel assumptions. The
 [direct model](setmodel/README.md#certified-nested-guards) uses the generated
 typing obligations. This extension is separate from the broader Lean
 guard used in the executables.
 
-[OpenStructural](safechecker/theories/template-typechecker/GuardChecker/PCUICNestedMatchesCorrect.v)
+[OpenStructural](guard/OpenStructural/Checker/PCUICNestedMatchesCorrect.v)
 also accepts successive matches on predecessors of a natural-number-like
 value. For example, the successor of a successor can lead to `m (f k)`,
 where `k` is the innermost predecessor and `m` comes from the surrounding
-context. The [substitution regression](setmodel/tests/Inductive/ModelLeanGuardTests.v)
+context. The [substitution regression](guard/Replay/Regressions/ModelLeanGuardTests.v)
 checks this example with a variable and with the identity function.
 
-[MethodStructural](safechecker/theories/template-typechecker/GuardChecker/PCUICListMethodCorrect.v)
+[MethodStructural](guard/MethodStructural/Checker/PCUICListMethodCorrect.v)
 also accepts an ambient method in a rose-tree traversal of the form
 `match t with node xs => m (sizes xs) end`. The list helper and the rest of
 the block must be closed over the ambient context. The
-[rose-tree tests](setmodel/tests/Guard/RoseSizeGuardTests.v) check that
+[rose-tree tests](guard/MethodStructural/Tests/RoseSizeGuardTests.v) check that
 substituting a method with its own fixpoint preserves the three typing
 obligations.
 
@@ -600,7 +606,7 @@ The [supported fragment](setmodel/README.md#known-limits) excludes, among
 others, cofixpoints, primitive values, and axioms other than a list of safe
 ones. Acceptance of real environments with nested blocks is still incomplete,
 and the theorems are stated for the structural guard. The extracted checker
-uses [lean_template_guard](safechecker/theories/template-typechecker/GuardChecker/TemplateLeanGuard.v)
+uses [lean_template_guard](guard/Lean/Checker/TemplateLeanGuard.v)
 for Lean input. Its additional constructor and list cases still require
 typing obligations for the model. Rocq self-checking uses the shape-only guard.
 
