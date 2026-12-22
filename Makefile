@@ -21,7 +21,7 @@ ifeq '$(METAROCQ_CONFIG)' 'local'
   export OCAMLPATH
 endif
 
-.PHONY: checktoolchain printconf all all-local check-build-coverage conversion-benchmarks utils common template-plugin template pcuic safechecker untyped-safechecker export pipeline fast-checker natlit-tests install uninstall html clean mrproper .merlin checktodos checkclosure setmodel
+.PHONY: checktoolchain printconf all all-local check-build-coverage conversion-benchmarks utils common template-plugin template pcuic safechecker untyped-safechecker export pipeline fast-checker natlit-tests install uninstall html clean mrproper .merlin checktodos checkclosure setmodel guard guard-tests
 
 # The generated makefiles need the Rocq this tree targets (rocq-dev, 9.4):
 # fail here with a message rather than deep in a component's plugin build.
@@ -73,7 +73,9 @@ html: all
 		-R template/theories MetaRocq.Template \
 		-R template/translation MetaRocq.TemplatePCUIC \
 		-R export/theories MetaRocq.Export \
-		-d html $(shell find utils common pcuic safechecker template export setmodel -name '*.v')
+		-R setmodel/theories MetaRocq.SetModel -R setmodel/tests MetaRocq.SetModel \
+		$(shell sed -n 's|^-R ../guard/|-R guard/|p' setmodel/_RocqProject.in setmodel/_RocqTests.in) \
+		-d html $(shell find utils common pcuic safechecker template export setmodel guard -name '*.v')
 	# Overwritten by rocq doc
 	git checkout -- html/coqdoc.css
 
@@ -144,6 +146,14 @@ safechecker: pcuic template export
 
 setmodel: pcuic safechecker
 	$(MAKE) -C setmodel
+
+# The instance directories share the dependency graphs of the layers
+# they implement. Build the model proofs and their prerequisites by name.
+guard: safechecker
+	$(MAKE) -C setmodel guard
+
+guard-tests: guard
+	$(MAKE) -C setmodel guard-tests
 
 # Compatibility alias; the untyped checker is now part of safechecker.
 untyped-safechecker: safechecker

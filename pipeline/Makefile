@@ -43,7 +43,7 @@ all: checker.exe export_tests.exe
 
 # The compiled libraries the extraction reads: when one of them is rebuilt,
 # Driver.v and Inputs.v are recompiled and the programs re-extracted.
-DEPS_VO := $(wildcard ../export/theories/*.vo) $(shell find ../safechecker/theories -name "*.vo")
+DEPS_VO := $(wildcard ../export/theories/*.vo) $(shell find ../safechecker/theories ../guard/*/Checker ../guard/*/PCUIC ../guard/*/Template -name "*.vo")
 
 # Inputs.v runs the extraction of both programs into extracted/.
 extracted/.stamp: OraclePrefix.vo Driver.v Inputs.v NatLitExtract.vo DeclarationIndexExtract.vo SyntaxSharingExtract.vo Makefile ../Makefile.conf $(DEPS_VO)

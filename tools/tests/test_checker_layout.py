@@ -41,6 +41,21 @@ class CheckerLayoutTests(unittest.TestCase):
             "-R", "../safechecker/theories/pcuic-typechecker", "MetaRocq.SafeChecker",
             "-R", "../safechecker/theories/almost-untyped-template-checker", "MetaRocq.UntypedSafeChecker"])
 
+    def test_guard_siblings_and_qualified_names(self):
+        manifest = ("-R theories/core MetaRocq.SafeChecker\n"
+                    "-R ../guard/Classical/Checker MetaRocq.SafeChecker.GuardChecker\n"
+                    "-R ../guard/Reject/PCUIC MetaRocq.PCUIC\n"
+                    "../guard/Classical/Checker/Policy.v\n")
+        self.write("safechecker/_RocqProject.in", manifest)
+        source = self.write("guard/Classical/Checker/Policy.v", "")
+        self.write("guard/Classical/Tests/Policy.v", "")
+        self.assertEqual(LAYOUT.checker_source(self.root, "Policy"), source)
+        self.assertEqual(LAYOUT.checker_flags(self.root, "../../safechecker/theories"), [
+            "-R", "../../safechecker/theories/core", "MetaRocq.SafeChecker",
+            "-R", "../../guard/Classical/Checker", "MetaRocq.SafeChecker.GuardChecker",
+            "-R", "../../guard/Reject/PCUIC", "MetaRocq.PCUIC"])
+        self.assertIn(str(source.parent), LAYOUT.checker_flags(self.root))
+
     def test_source_lookup_requires_unique_module(self):
         expected = self.write("safechecker/theories/template-typechecker/GuardChecker/Guard.v", "")
         self.assertEqual(LAYOUT.checker_source(self.root, "Guard"), expected)

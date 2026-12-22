@@ -19,7 +19,7 @@ names are unchanged.
 |---|---|
 | [`pcuic-typechecker`](pcuic-typechecker/) | Typed PCUIC weak-head comparison, progress, soundness and completeness |
 | [`template-cumulativity-checker`](template-cumulativity-checker/) | Two-context Template conversion, cumulative elaboration, annotation/readback support and correctness |
-| [`template-typechecker`](template-typechecker/) | Core/full/staged term and declaration checking, supplied-normalizer comparison, shared positivity specifications and structural guards |
+| [`template-typechecker`](template-typechecker/) | Core/full/staged term and declaration checking, supplied-normalizer comparison, shared positivity and guard specifications |
 | [`nested-checker`](nested-checker/) | Nested positivity algorithms and their reflection, soundness, completeness and termination proofs |
 | [`almost-untyped-template-checker`](almost-untyped-template-checker/) | One-context, almost-untyped conversion and all its soundness/completeness proofs |
 | [`environment-checker`](environment-checker/) | Ordinary/nested environment assembly, uniformity and environment-level correctness/refinement |
@@ -313,18 +313,17 @@ to previously bodiless constants. The structural checker needs only
 inductive lookups to prove the law.
 
 PCUIC defines the guard interface. Its
-[ElimGuard implementation](../../pcuic/theories/ElimGuard/PCUICFixElimGuard.v)
-and [correctness proof](../../pcuic/theories/ElimGuard/PCUICFixElimGuardCorrect.v)
-live alongside the PCUIC eliminator generator. SafeChecker also supplies
-two PCUIC guards with proved contracts.
+[ElimGuard implementation](../../guard/Elimination/PCUIC/PCUICFixElimGuard.v)
+and [correctness proof](../../guard/Elimination/PCUIC/PCUICFixElimGuardCorrect.v)
+are in the [guard directory](../../guard/). Two other examples have proved contracts.
 
-- `accept_all_guard` ([`GuardChecker/PCUICUncheckedGuard.v`](template-typechecker/GuardChecker/PCUICUncheckedGuard.v),
+- `accept_all_guard` ([`PCUICUncheckedGuard.v`](../../guard/Unchecked/Checker/PCUICUncheckedGuard.v),
   `accept_all_guard_correct`) accepts every block, with no obligations: the
   kernel without a guard condition, i.e. typing modulo termination;
 - the recursor-shaped guard `structural_guard_checker`
-  ([`GuardChecker/PCUICStructuralGuard.v`](template-typechecker/GuardChecker/PCUICStructuralGuard.v),
+  ([`PCUICStructuralGuard.v`](../../guard/Structural/Checker/PCUICStructuralGuard.v),
   `structural_guard_checker_correct` in
-  [`GuardChecker/PCUICStructuralGuardCorrect.v`](template-typechecker/GuardChecker/PCUICStructuralGuardCorrect.v)),
+  [`PCUICStructuralGuardCorrect.v`](../../guard/Structural/Checker/PCUICStructuralGuardCorrect.v)),
   decided by `structural_guard_dec`. It runs its check on the nameless
   annotation skeleton of the block and of the inductive block it looks up, so
   it reads neither annotations nor binder names; the annotation checks are
@@ -332,7 +331,7 @@ two PCUIC guards with proved contracts.
   when they fail, so `type_Fix` accepts the blocks whose annotated check
   succeeds with typed obligations (`fix_obligations_skeleton`,
   `fix_guard_premises`).
-  [`GuardChecker/PCUICStructuralGuardTests.v`](template-typechecker/GuardChecker/PCUICStructuralGuardTests.v)
+  [`PCUICStructuralGuardTests.v`](../../guard/Structural/Checker/PCUICStructuralGuardTests.v)
   runs it on concrete blocks and prints the assumptions of these theorems
   (primitive-type axioms only).
 
@@ -387,7 +386,7 @@ annotations.
 
 ### Synchronized Lean decisions
 
-[PCUICLeanGuard](template-typechecker/GuardChecker/PCUICLeanGuard.v)
+[PCUICLeanGuard](../../guard/Lean/Checker/PCUICLeanGuard.v)
 reuses the Template descent test on the erased PCUIC block.
 `GuardStage.stage` translates declarations individually so that pending
 arities mask older entries and leave unrelated declarations available.
@@ -405,13 +404,13 @@ The separate typing and substitution requirements are discussed in the
 
 ### ElimGuard with syntactic positivity
 
-[Template ElimGuard](template-typechecker/ElimGuard/TemplateFixElimGuard.v)
+[Template ElimGuard](../../guard/Elimination/Template/TemplateFixElimGuard.v)
 recovers the inductive declaration and motive sort, regenerates the eliminator
 and compares the whole closed mutual block modulo binder names.
-[PCUIC ElimGuard](../../pcuic/theories/ElimGuard/PCUICFixElimGuard.v) also
+[PCUIC ElimGuard](../../guard/Elimination/PCUIC/PCUICFixElimGuard.v) also
 checks the propositional status of sorts used by the set model. Template
 erasure loses those annotations. The
-[correspondence proof](template-typechecker/ElimGuard/TemplateFixElimGuardCorrect.v)
+[correspondence proof](../../guard/Elimination/Template/TemplateFixElimGuardCorrect.v)
 recovers the required agreement from typing using the checker's existing
 normalization and injectivity assumptions. Both guards reject cofixpoints.
 The PCUIC guard generates no extra typing obligations.
@@ -424,7 +423,7 @@ guards alone. The direct checker establishes this equality of blocks as
 `erased_view` in
 [`DirectReconstruction.block_correct`](template-typechecker/TemplateDirectReconstruction.v).
 
-The [empty eliminator tests](template-typechecker/ElimGuard/TemplateFixElimGuardTests.v)
+The [empty eliminator tests](../../guard/Elimination/Template/TemplateFixElimGuardTests.v)
 isolate two differences between the reference judgment and the guard input.
 
 - A checked cast gives the empty match its result type `P x`. Raw Template
@@ -450,21 +449,21 @@ The executable pipeline selects its guard separately according to the
 input dialect in [Driver.v](../../pipeline/Driver.v).
 
 For Lean, both executable builds use
-[`lean_template_guard`](template-typechecker/GuardChecker/TemplateLeanGuard.v).
+[`lean_template_guard`](../../guard/Lean/Checker/TemplateLeanGuard.v).
 It instantiates recursor rules applied to local variables for the guard,
 preserving the original application for read-back. The lemma
 `instantiate_beta` identifies this operation with beta application and
 `lean_recursive_guard_view` relates the result to
-[`list_template_guard`](template-typechecker/GuardChecker/TemplateDirectListGuard.v)
+[`list_template_guard`](../../guard/DirectList/Checker/TemplateDirectListGuard.v)
 on the resulting block. That guard checks the structural skeleton first. For nested recursion it also follows
 constructor fields, checks the provenance of list eliminators and recognizes
 verified projected unit thunks. It rejects cofixpoints and calls without
-evidence of descent. The [typing proof](template-typechecker/GuardChecker/TemplateStructuralGuardTyping.v)
+evidence of descent. The [typing proof](../../guard/Structural/Checker/TemplateStructuralGuardTyping.v)
 relates the core guard to PCUIC under its hypotheses. The additional descent
 lemmas for nested recursion still require a general typing certificate.
 
 For Rocq self-checking,
-[`direct_unguarded_template_guard`](environment-checker/GuardChecker/TemplateDirectUnguardedGuard.v)
+[`direct_unguarded_template_guard`](../../guard/Unchecked/Checker/TemplateDirectUnguardedGuard.v)
 checks recursive-block shape. Its specification `direct_unguarded_guard_spec`
 uses `accept_all_guard` and assumes `DeepTypeCtorInjStatement`.
 
@@ -472,11 +471,11 @@ uses `accept_all_guard` and assumes `DeepTypeCtorInjStatement`.
 
 With structural checking enabled and list elimination disabled, the native
 worker tries the direct structural test before the nested one. Under the kernel and translation hypotheses in
-[TemplateStructuralGuardTyping.v](template-typechecker/GuardChecker/TemplateStructuralGuardTyping.v),
+[TemplateStructuralGuardTyping.v](../../guard/Structural/Checker/TemplateStructuralGuardTyping.v),
 the direct test on typed definitions agrees with the PCUIC structural
 guard. The annotated minor premises must still type-check.
 
-[TemplateNestedStructuralGuardTyping.v](template-typechecker/GuardChecker/TemplateNestedStructuralGuardTyping.v)
+[TemplateNestedStructuralGuardTyping.v](../../guard/TemplateNestedStructural/Checker/TemplateNestedStructuralGuardTyping.v)
 proves that the combined test establishes block well-formedness under
 the same hypotheses. If only the nested test succeeds, the annotated
 generator fails and returns the impossible obligation described above.
@@ -485,7 +484,7 @@ any type in that PCUIC instance. For accepted blocks with typed definitions,
 `nested_structural_fix_typable_iff` characterises typing at the declared
 type by successful annotated generation and typing of all minor premises.
 
-[TemplateNestedStructuralGuardBoundary.v](template-typechecker/GuardChecker/TemplateNestedStructuralGuardBoundary.v)
+[TemplateNestedStructuralGuardBoundary.v](../../guard/TemplateNestedStructural/Checker/TemplateNestedStructuralGuardBoundary.v)
 gives a counterexample using a well-formed environment with an empty
 inductive. A helper matches on its argument with no branches. An outer
 fixpoint applies that helper to its own argument. The helper has the
@@ -501,7 +500,7 @@ rejects this wrapper, as shown by `strict_rejects_nested_wrapper`.
 
 #### Lean guard and the kernel certificate
 
-[TemplateNestedStructuralGuardTyping.v](template-typechecker/GuardChecker/TemplateNestedStructuralGuardTyping.v)
+[TemplateNestedStructuralGuardTyping.v](../../guard/TemplateNestedStructural/Checker/TemplateNestedStructuralGuardTyping.v)
 compares Lean and structural PCUIC on typed blocks whose erasure agrees
 with the direct cast view. Assume that instantiating recursor rules
 preserves the structural decision. With uniform relevance,
@@ -534,12 +533,12 @@ correspondence and obligation laws still suffice via
 `certify_direct_kernel_environment`. Completeness keeps its separate
 correspondence hypothesis.
 
-[LeanGuardBoundary.v](../../setmodel/tests/Inductive/LeanGuardBoundary.v)
+[LeanGuardBoundary.v](../../guard/Replay/Regressions/LeanGuardBoundary.v)
 shows why choosing a representative matters. Two annotations of the same
 erased constant function produce different obligations. One works for
 the entire erased input.
 
-[GuardNonrecursiveBranches.v](../../setmodel/tests/Inductive/GuardNonrecursiveBranches.v)
+[GuardNonrecursiveBranches.v](../../guard/Replay/Regressions/GuardNonrecursiveBranches.v)
 shows the limits of this change for `lean_template_guard`. Lean accepts
 a pair of functions with different numbers of fixed arguments. No typed
 representative can pass the structural guard. Adding closed replay covers
@@ -564,7 +563,7 @@ annotated bodies with no references to recursive binders.
 
 #### List elimination
 
-[TemplateListEliminationSoundness.v](template-typechecker/GuardChecker/TemplateListEliminationSoundness.v)
+[TemplateListEliminationSoundness.v](../../guard/DirectList/Checker/TemplateListEliminationSoundness.v)
 proves `nested_list_rec_body_sound` for successful executions of the
 optional translator. It either returns the original definition and state
 or emits a specialized reference to `List.rec` with a successful plan.
@@ -575,13 +574,13 @@ accounts for application spine normalization under beta reduction.
 body using Template unfolding, beta reduction and branch substitution
 at any universe instance.
 
-[TemplateListGuardSoundness.v](template-typechecker/GuardChecker/TemplateListGuardSoundness.v)
+[TemplateListGuardSoundness.v](../../guard/DirectList/Checker/TemplateListGuardSoundness.v)
 defines the open computation `runs`, which evaluates the recursive result
 before the callback and leaves the user minor uninterpreted. Given a
 successful plan and a recognized eliminator, `list_rec_plan_runs` and
 `runs_unique` identify its unique result on every finite constructor list
 with the original open rules.
-[TemplateListClosureSoundness.v](template-typechecker/GuardChecker/TemplateListClosureSoundness.v)
+[TemplateListClosureSoundness.v](../../guard/DirectList/Checker/TemplateListClosureSoundness.v)
 extends this computation through ordered closure. `nested_tie_unfold`
 identifies the exact unfolded body. `closed_plan_runs` applies the actual
 closure substitutions to both open rules, assuming successful planning
@@ -599,7 +598,7 @@ applications passed to the minor when the list and recursive argument
 are obtained by variables, casts, lets or record projections in a valid
 value environment. The measure counts nodes in constructor values.
 
-[TemplateDirectListGuard.v](template-typechecker/GuardChecker/TemplateDirectListGuard.v)
+[TemplateDirectListGuard.v](../../guard/DirectList/Checker/TemplateDirectListGuard.v)
 checks constructor paths and list elimination after the original structural
 check. In list mode a failure of both checks rejects the block. The
 traversal tracks recursive bindings by de Bruijn index and bounds outer
@@ -613,7 +612,7 @@ constructor argument to be a smaller field. If the application mentions
 the block, the usual descent checks apply. Recursive arguments can follow
 variables, projections and verified unit thunk applications.
 
-[TemplateDirectListGuardSoundness.v](template-typechecker/GuardChecker/TemplateDirectListGuardSoundness.v)
+[TemplateDirectListGuardSoundness.v](../../guard/DirectList/Checker/TemplateDirectListGuardSoundness.v)
 proves `guard_sound` for all fixed arguments and major values. The `safe`
 certificate recovers the staged lookup, fold equations and callback scope.
 The `invokes` relation follows calls through arguments, lambdas, case fields,
@@ -641,14 +640,14 @@ either the original structural guard success or the new descent certificate.
 propagation disabled. This case check looks up constructor fields in the
 staged environment and requires no special names for `Option` or `Except`.
 
-[TemplateFunctionalFieldAccessibility.v](template-typechecker/GuardChecker/TemplateFunctionalFieldAccessibility.v)
+[TemplateFunctionalFieldAccessibility.v](../../guard/DirectList/Checker/TemplateFunctionalFieldAccessibility.v)
 exhibits a positive inductive with a polymorphic identity field. Applying
 it to the original argument returns that argument. The proposed recursive
 body type-checks and its computation cycles in five steps in Prop mode.
 `loop_rejected` checks rejection by both nested workers and the strict
 dispatcher in both propositional modes.
 
-[TemplateThunkSoundness.v](template-typechecker/GuardChecker/TemplateThunkSoundness.v)
+[TemplateThunkSoundness.v](../../guard/DirectList/Checker/TemplateThunkSoundness.v)
 checks the unary record projection and unit domain, allowing one transparent
 alias. `force_record` proves descent for a projected lambda applied to the
 nullary unit constructor. `guard_force_wf` proves well-foundedness for
@@ -656,7 +655,7 @@ constructor fields and these immediate beta steps. It uses an additive
 measure invariant under application flattening and unit substitution.
 The result does not cover subsequent arbitrary evaluation.
 
-[TemplateDirectContainerTyping.v](template-typechecker/GuardChecker/TemplateDirectContainerTyping.v)
+[TemplateDirectContainerTyping.v](../../guard/DirectList/Checker/TemplateDirectContainerTyping.v)
 proves that the current PCUIC rule excludes major-headed folds, cases on
 distinct mutual families and certain recursive calls on fresh binders.
 For acyclic wrappers, `inline_consumer` and `major_fold_alternative` give
