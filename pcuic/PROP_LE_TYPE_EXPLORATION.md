@@ -1350,3 +1350,156 @@ typing metatheory cases. The first step that can actually fail is 3
 
 All sizes are estimates. Not done: no tracked source was changed, the rule
 was not added to the specification, no proof of the metatheory was replayed.
+
+## Outward rule, steps 1 and 2: compiled results (third session)
+
+Sources are NOT committed (pcuic is red by design before step 3). The source
+diff against this commit's parent is
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/wip-outward.patch`
+(30 files, includes `TO_REVIEW.md`; `git apply` on bd166da86). It starts from
+`wip-stage2b.patch`, which still applied.
+
+### The rule as compiled
+
+In `pcuic/theories/PCUICCumulativitySpec.v`, after `conv_up_Prod`:
+
+```
+| conv_prod_up_out : forall na A Q sA sB s'',
+    lift_typing typing Σ Γ (j_vass_s na A sA) ->
+    typing Σ (Γ ,, vass na sA A) Q (tSort sB) ->
+    Sort.is_propositional sB = true ->
+    wf_sort Σ s'' ->
+    Sort.is_propositional s'' = false ->
+    leq_sort (global_ext_constraints Σ) sB s'' ->
+    Σ ⨾ Γ ⊢ tProd na sA s'' A (tUp sB s'' Q)
+        ≡ tUp sB (Sort.sort_of_product sA s'') (tProd na sA sB A Q)
+        : tSort (Sort.sort_of_product sA s'')
+```
+
+### Compiled
+
+`common`: `BUILD OK common (21 compiled)`. In `pcuic`, 171 of 197 objects are
+rebuilt against the new specification; the last full run ends with
+`FAILED pcuic (2 errors)`, the two files of the next subsection.
+
+- Step 1, all compiled: both induction principles, `PCUICCumulSize`,
+  `conv_boundary_prod_up_out` in `PCUICAnnotatedCumulTyping`, and one case in
+  `PCUICRenameTyp`, `PCUICInstTyp`, `PCUICUnivSubstitutionTyp`,
+  `PCUICContextConversionTyp`, `PCUICOnFreeVarsSpec`, `PCUICWeakeningEnvTyp`,
+  `PCUICCompletion`, `PCUICBodyWeakeningEnv`, `PCUICSubstCongr`. The cases
+  have the shape of the `conv_up_Prod` cases; nothing unexpected.
+- Step 2, compiled: `PCUICNormalForms`, `PCUICNormalFormEquality` back to the
+  committed text; `PCUICProductChains` with `cod_raise` and
+  `prod_cod_chain_of` in their ORIGINAL statements (`cod_raise_same` for
+  equal kinds, `cod_raise_out` for the cross kind case through the new rule,
+  as in `CodRaiseOut.v`); `PCUICChainCollapse` without the kind flag
+  (`lagree` is one inductive again, reading `lift_core`; `kind_rel`,
+  `prod_kind_hyp`, `prod_kind_true`, `chain_product_kind` removed);
+  `PCUICErasedRaise`, `PCUICTowerNormal`, `PCUICErasedFieldRetyping`,
+  `PCUICDeepNormalDeterminism`, `PCUICNormalSoundVariance`,
+  `PCUICComputationalNormalSound`.
+- New, compiled, in `PCUICNormalSound`: `prod_lifted_mixed` and
+  `prod_lifted_upper`. Soundness of the lift insensitive comparison of two
+  products holds with NO kind hypothesis: when one codomain sort is
+  propositional and the other is not, the propositional product changes its
+  domain in `Prop` (`prod_domain_swap`), and its lift is the product of the
+  lifted codomain by `conv_prod_up_out`. So `deep_type_el_prod_upper` and the
+  lambda case of the comparison are proved for the committed `el_gen`.
+
+### Not compiled, and why
+
+1. `PCUICNormalStructuralComplete.v`.
+   - `deep_type_whnf_up_core` ("the body of a weak head normal lift is a core
+     form") is FALSE: `tUp sB s (tProd ...)` across kinds is weak head normal
+     (`dn_whnf_up_prod`). This was already the case in stage 2, which did not
+     reach the file.
+   - `el_eqb_strict_at_sort` ("type forms equal up to lifts at equal sorts
+     are strictly equal") is FALSE with the outward rule (hand argument).
+     Pair: `n = nfProd r sA s'' a (nfUp sB s'' q)`, the normal form of
+     `tProd na sA s'' A (tUp sB s'' Q)`, and
+     `m = nfUp sB (sop sA s'') (nfProd r sA sB a q)`, the normal form of the
+     stuck lift `tUp sB (sop sA s'') (tProd na sA sB A Q)`, both at the sort
+     `sop sA s''`. `el_gen` accepts (root lift of `m` skipped, both codomain
+     sorts relevant, the codomain walk skips `nfUp`), `normal_form_eqb n m`
+     is `false`. These are the two sides of `conv_prod_up_out`: two distinct
+     normal forms of convertible types at ONE sort. Before, lift placement
+     was unique at a given sort; section 2 of the previous part ("two normal
+     forms of one class, as for `conv_up_dom`") missed that this lemma
+     asserts strict uniqueness. Users: `PCUICNormalStructuralComplete` l.827,
+     `PCUICNormalComparisonSteps` l.1328, l.1359, `PCUICNormalComparisonInduction`
+     l.3782, `PCUICErasureNormalDeterminism` l.1677, safechecker
+     `PCUICSafeConversionView` l.1051.
+   This needs a ruling, independent of step 3. Options: (a) the literal
+   outward orientation in the certificates (a product whose codomain
+   normalizes to a lift out of `Prop` is not normal and steps to the stuck
+   lift; `dn_whnf_prod` gains a premise, 123 lines in 44 files); (b) the
+   inward orientation for normal forms only (the stuck lift
+   `tUp sB (sop sA s'') (Π A Q)` steps to `Π A (tUp sB s'' Q)` when the
+   target has the shape `sop sA s''`, which is not a syntactic test on a
+   sort, so probably not workable); (c) weaken every user of strict equality
+   at equal sorts to `el_gen`. Option (a) restores uniqueness and makes
+   `deep_type_whnf_up_core` the only residual change.
+2. `PCUICComputationalNormalComparison.v`: `comp_deep_normal_whnf_lambda_inv`
+   (l.1230) concludes `T = tProd ...`, false for a lambda normalized at a
+   stuck lifted product (stage 2 residue). To do: restate like
+   `deep_normal_whnf_lambda_inv` (`raises`, `nf_strip_up`), and port the head
+   of `comp_whnf_lambda_comparison` (l.1281) from the lambda case of
+   `PCUICNormalSound`. No obstruction seen; not blocked on step 3. The rest
+   of the file is adapted (`prod_lifted_upper`; no `EXPERIMENT_kind` left in
+   pcuic).
+3. Downstream of 1 and 2, not reached: `PCUICArityRaise`, `PCUICRaiseJoin`,
+   `PCUICNormalAppInjectivity`, `PCUICNormalValueInjectivity`,
+   `PCUICNormalCaseComplete`, `PCUICNormalCongruenceComplete`,
+   `PCUICNormalFixCongruenceComplete`, `PCUICNormalContextComplete`,
+   `PCUICNormalReductionComplete`, `PCUICNormalComparisonSteps`,
+   `PCUICNormalComparisonInduction`, `PCUICNormalComparisonEquivalence`,
+   `PCUICNormalComplete`, `PCUICErasureNormalDeterminism`,
+   `PCUICErasureMismatch`, `PCUICComputationalNormalCertification`,
+   `PCUICConstructorObserver`, `PCUICFixArgumentRelevance`,
+   `PCUICTemplateVarianceTests`. Known sites there: users of
+   `deep_normal_whnf_lambda_inv` (`PCUICNormalComparisonSteps` l.1050, 1052,
+   1209, 3298; `PCUICNormalComparisonInduction` l.2095, 2322, 2635) and
+   `lagree` patterns (`PCUICArityRaise`, `PCUICRaiseJoin` l.122,
+   `PCUICNormalComparisonInduction` l.1149, `PCUICNormalComplete` l.5142,
+   `PCUICErasureNormalDeterminism` l.577).
+4. Safechecker: not built. The patch still carries the stage 2 uses of
+   `EXPERIMENT_kind` (undefined) in `TemplateConversionFoundations.v`,
+   `TemplateDirectInductive.v`, `PCUICSafeConversionElChains.v`; they need
+   real proofs.
+
+### Step 3: what is blocked on the assumed statements
+
+`DeepTypeCtorInjStatement` is REFUTED as stated by the new rule (hand, from
+compiled parts): the two sides of `conv_prod_up_out` are weak head normal
+(`dn_whnf_prod`, `dn_whnf_up_prod`), convertible at one sort, and no
+constructor of `deep_type_ctor_agree` relates a `tProd` to a `tUp` of a
+`tProd`. Hence every file taking `hInj` compiles under an inconsistent
+hypothesis until `dtca_Prod` goes through `lift_pair`. The text of the
+assumed statements was not edited. In `PCUICChainCollapse.v`, false as
+stated though compiled from `hInj`:
+
+- `prod_conv_agree` (l.462): a weak head normal form convertible to a weak
+  head normal product is a product. False: the stuck lift. Needed: conclude
+  that `lift_core P'` is a product, with the two chains, from the mixed case
+  of `dtca_Prod`.
+- `conv_whnf_not_prod` (l.479): must be stated on `lift_core`.
+- `lagree_prod_step` (l.492): its premise converts the two lift cores at one
+  sort; in the mixed case the cores `Π A Q : sB` and `Π A (tUp sB s'' Q)`
+  live in different kinds, so the premise must become the chain data of the
+  restated `dtca_Prod`.
+- `lagree_conv` (l.514) and `chain_collapse` (l.716): statements fit as they
+  are. `lagree_prod` asks chains on domains and instantiated codomains with
+  no sort condition, and reads `lift_core` on both sides; in the mixed case
+  the codomains `Q{a}` and `tUp sB s'' Q{a}` are related by a raise. They
+  look provable once `dtca_Prod` gives, for a product against a product
+  under root lifts, the domain chain and the codomain chain. No
+  counterexample found. `lift_whnf` keeps its stage 2 proof (compiled): a
+  cross kind lift on a product is stuck, and a product with a lifted `Prop`
+  codomain has a non propositional sort, so it is never lifted across kinds.
+
+### Read, compiled, hand
+
+- Compiled: everything under "Compiled".
+- Hand: the two refutations (`DeepTypeCtorInjStatement`,
+  `el_eqb_strict_at_sort`), the falsity of `prod_conv_agree` and
+  `conv_whnf_not_prod`, the assessment of `lagree_conv` / `chain_collapse`.
