@@ -13,7 +13,7 @@ which is distributed under the Creative Commons Attribution 4.0 International
 license (CC-BY-4.0, https://creativecommons.org/licenses/by/4.0/).
 
 Changes: the global Parameters and Axioms of ZF_axioms.v are turned into the
-module type IZFU (with one added axiom, ZFuniv_W), and the library files are
+module type IZFU, and the library files are
 functors over it.  The notation "A × B" for the cartesian product of sets is
 written "A ⨯ B", since "×" is MetaRocq's notation for pairs of types.  The
 proofs are otherwise unchanged.

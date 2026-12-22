@@ -1,0 +1,60 @@
+# Print Assumptions M.univ_W, with: Declare Module Z : IZFU0. Module M := UnivW Z.
+# (Z.* are exactly the IZFU0 module parameters; no global axioms)
+Axioms:
+Z.ZFuniv_union :
+  forall (n : nat) (I : Z.ZFSet) (φ : Z.ZFSet -> Z.ZFSet -> SProp),
+  Z.ZFin I (Z.𝕍 n) ->
+  (forall x0 : Z.ZFSet,
+   Z.ZFin x0 I ->
+   (fun i : Z.ZFSet =>
+    exU Z.ZFSet
+      (fun x1 : Z.ZFSet => Z.ZFin x1 (Z.𝕍 n) ∧ (fun x : Z.ZFSet => φ i x) x1))
+     x0) ->
+  Z.ZFin
+    (Z.ZFunion
+       (Z.ZFcomp (Z.𝕍 n)
+          (fun x : Z.ZFSet =>
+           exS Z.ZFSet
+             (fun x0 : Z.ZFSet => Z.ZFin x0 I ∧ (fun i : Z.ZFSet => φ i x) x0))))
+    (Z.𝕍 n)
+Z.ZFuniv_uncountable : forall n : nat, Z.ZFin Z.ω (Z.𝕍 n)
+Z.ZFuniv_trans :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x y -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin x (Z.𝕍 n)
+Z.ZFuniv_power :
+  forall (n : nat) (x : Z.ZFSet), Z.ZFin x (Z.𝕍 n) -> Z.ZFin (Z.𝒫 x) (Z.𝕍 n)
+Z.ZFuniv_pair :
+  forall (n : nat) (x y : Z.ZFSet),
+  Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
+Z.ZFuniv : nat -> Z.ZFSet
+Z.ZFunion : Z.ZFSet -> Z.ZFSet
+Z.ZFpower : Z.ZFSet -> Z.ZFSet
+Z.ZFpairing : Z.ZFSet -> Z.ZFSet -> Z.ZFSet
+Z.ZFinunion :
+  forall A a : Z.ZFSet,
+  Z.ZFin a (Z.ZFunion A)
+  ↔ exS Z.ZFSet
+      (fun x0 : Z.ZFSet => Z.ZFin x0 A ∧ (fun x : Z.ZFSet => Z.ZFin a x) x0)
+Z.ZFinpower : forall A x : Z.ZFSet, Z.ZFin x (Z.𝒫 A) ↔ Z.ZFsub x A
+Z.ZFinpairing :
+  forall a b x : Z.ZFSet, Z.ZFin x (Z.ZFpairing a b) ↔ x ≡ a ∨ x ≡ b
+Z.ZFininfinity :
+  forall x : Z.ZFSet,
+  Z.ZFin x Z.ω
+  ↔ (forall P : Z.ZFSet -> SProp,
+     P Z.ZFempty -> (forall x0 : Z.ZFSet, P x0 -> P (Z.ZFsuc x0)) -> P x)
+Z.ZFinfinity : Z.ZFSet
+Z.ZFinempty :
+  forall x : Z.ZFSet, Z.ZFin x Z.ZFempty -> (fun _ : Z.ZFSet => FalseS) x
+Z.ZFindescr :
+  forall A : Z.ZFSet,
+  exU Z.ZFSet (fun a : Z.ZFSet => Z.ZFin a A) -> Z.ZFin (Z.ι A) A
+Z.ZFincomp :
+  forall (A : Z.ZFSet) (φ : Z.ZFSet -> SProp) (a : Z.ZFSet),
+  Z.ZFin a (Z.ZFcomp A (fun x : Z.ZFSet => φ x)) ↔ Z.ZFin a A ∧ φ a
+Z.ZFin : Z.ZFSet -> Z.ZFSet -> SProp
+Z.ZFext : forall A B : Z.ZFSet, Z.ZFsub A B -> Z.ZFsub B A -> A ≡ B
+Z.ZFempty : Z.ZFSet
+Z.ZFdescr : Z.ZFSet -> Z.ZFSet
+Z.ZFcomp : Z.ZFSet -> (Z.ZFSet -> SProp) -> Z.ZFSet
+Z.ZFSet : Set

@@ -7,8 +7,8 @@ From MetaRocq.SetModel Require Import SetLogic.
     this signature: IZF with ω Grothendieck universes, as in [ZF_axioms.v]
     of Felicissimo, Leray, Pujet, Tabareau, Tanter and Winterhalter,
     "Definitional Proof Irrelevance Made Accessible" (LICS 2026), whose
-    statements are kept verbatim, plus one closure property of the
-    universes under W-types ([ZFuniv_W]).  Every axiom holds in [V_θ] for
+    statements are kept verbatim.  The closure of the universes under
+    W-types is a theorem, [univ_W] of [UnivW.v].  Every axiom holds in [V_θ] for
     ZFC with an ω-sequence of inaccessible cardinals below [θ]; since
     [ZFSet : Set] lives inside Rocq, a model of the whole development needs
     ZFC with ω+n inaccessibles: Rocq's own universes on top of the ω
@@ -97,28 +97,16 @@ Module Type IZFU.
     (∀ i ∈ I, (∃! x ∈ 𝕍 n, φ i x)) -> ⋃ { x ϵ 𝕍 n ∣ ∃ i ∈ I, φ i x } ∈ 𝕍 n.
   Axiom ZFuniv_descr : forall n x, x ⊂ 𝕍 n -> ι x ∈ 𝕍 n.
 
-  (** The addition to the axioms above: each universe is closed under
-      W-types.  [W] is a set of trees [⟨a, f⟩], [f] a function from [B a]
-      to [W] given by its graph; [W] holds exactly those trees, and it is
-      the least such set, i.e. it supports induction.  This is what an
-      inductive type with functional recursive arguments is interpreted
-      by.  It holds in ZFC with inaccessibles: [W] is the initial algebra of
-      a polynomial functor whose arities are smaller than the universe. *)
+  (** Trees of a W-type, as used by [UnivW.univ_W]: a tree is a pair
+      [⟨a, f⟩] of a label [a] and the graph [f] of a function from the
+      arity [B a] to the trees.  Each universe is closed under W-types;
+      this is a theorem ([UnivW.univ_W], formerly the axiom [ZFuniv_W]),
+      not part of the signature. *)
   Definition ZFpair (a b : ZFSet) : ZFSet := { setSingl a ; { a ; b } }.
 
   Definition ZFgraph (f X Y : ZFSet) : SProp :=
     (∀ p ∈ f, (∃ x ∈ X, (∃ y ∈ Y, p ≡ ZFpair x y))) ∧
     (∀ x ∈ X, (∃! y ∈ Y, ZFpair x y ∈ f)).
-
-  Axiom ZFuniv_W : forall n (A : ZFSet) (B : ZFSet -> ZFSet),
-    A ∈ 𝕍 n -> (∀ a ∈ A, B a ∈ 𝕍 n) ->
-    exS ZFSet (fun W =>
-      W ∈ 𝕍 n ∧
-      (forall w, w ∈ W ↔ (∃ a ∈ A, exS ZFSet (fun f => ZFgraph f (B a) W ∧ w ≡ ZFpair a f))) ∧
-      (forall P : ZFSet -> SProp,
-         (forall a f, a ∈ A -> ZFgraph f (B a) W ->
-            (forall b w, ZFpair b w ∈ f -> P w) -> P (ZFpair a f)) ->
-         ∀ w ∈ W, P w)).
 
 End IZFU.
 
