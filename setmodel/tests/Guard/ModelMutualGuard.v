@@ -11,13 +11,16 @@ From MetaRocq.SafeChecker Require Import TemplateConversionFoundations TemplateS
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape
   PCUICStructuralGuard TemplateDirectListGuardSoundness TemplateThunkSoundness.
 From MetaRocq.SafeChecker.GuardChecker Require TemplateMixedGuard.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralCallbacks.
 From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets ModelInterp
-  ModelFix ModelSound NestedFixedPoint ModelGlobalGuard.
+  ModelFix ModelSound NestedFixedPoint ModelNestedFix ListMethodDirect GuardInst PositivityInst.
 
 Module ModelMutualGuard (Import Z : IZFU) (Import C : ChoiceOp Z).
-Module G := ModelGlobalGuard.ModelGlobalGuard Z C.
+Module Methods := ListMethodDirect.ListMethodDirect Z C.
+Module Ls := Methods.N.D.
+Module Nested := ModelNestedFix.ModelNestedFixF Z Ls.
 Module M := TemplateMixedGuard.
-Import G.W G.W.L.
+Import Ls Ls.L Nested.
 Set Default Goal Selector "!".
 
 Definition erased defs := map template_erased_definition defs.
@@ -66,12 +69,11 @@ Proof.
     destruct (ih (fun u hu => h u (or_intror hu))) as [rest same].
     split; [now split|exact (fequal2 cons eq same)].
 Qed.
-Theorem covered Γ ds :
-  checked Γ ds defs -> local_rules ->
+Theorem covered_by_descent :
+  well_founded (DirectListSoundness.block_call ThunkSoundness.force (erased defs)) -> local_rules ->
   nested_le D (nested_lfp (determined D B step)).
 Proof.
-  intros ok [total [edges typed]] t dt.
-  destruct (M.direct_certificate _ _ _ ok) as [_ [_ [_ wf]]].
+  intros wf [total [edges typed]] t dt.
   destruct (total t dt) as [major hmajor].
   pose (X := nested_lfp (determined D B step)).
   assert (by_major : forall v, Acc (DirectListSoundness.block_call ThunkSoundness.force
@@ -85,6 +87,21 @@ Proof.
     destruct (answers_local _ r s answers) as [fit same].
     split; [exact (typed u du _ fit)|exact (fequal (minor u) same)]. }
   exact (by_major major (wf major) t dt hmajor).
+Qed.
+Theorem covered Γ ds :
+  checked Γ ds defs -> local_rules ->
+  nested_le D (nested_lfp (determined D B step)).
+Proof.
+  intro ok. destruct (M.direct_certificate _ _ _ ok) as [_ [_ [_ wf]]].
+  exact (covered_by_descent wf).
+Qed.
+
+Lemma callback_coverage ds :
+  StructuralCallbacks.extra ds (erased defs) = true -> local_rules ->
+  nested_le D (nested_lfp (determined D B step)).
+Proof.
+  intro ok. apply StructuralCallbacks.extra_spec in ok.
+  exact (covered_by_descent (StructuralCallbacks.terminates _ _ ok)).
 Qed.
 End Calls.
 Section Equations.
@@ -163,13 +180,31 @@ Proof.
   exact (fix_sol_nested g v γ defs m body inner (step calls minor) rel strip ok
     (covered D B defs rep calls minor Γ ds admitted rules) (agree rel ok rules eq)).
 Qed.
+
+(** A successful callback scan supplies the induction order directly.
+    The local meaning of the branches and their equations are separate
+    hypotheses, just as for the mixed guard. *)
+Theorem callback_solution ds
+    (scanned : StructuralCallbacks.extra ds (erased defs) = true)
+    (rel : forall k, k < #|defs| -> relprods (m k) (fdty defs k))
+    (strip : forall k, k < #|defs| ->
+       FixShape.strip_lambdas (m k) (fdbody defs k) = Some (inner k))
+    (ok : forall k, k < #|defs| -> headok g v γ (fdty defs k))
+    (body : forall l, #|l| = #|defs| -> table_ok l ->
+      forall k, k < #|defs| ->
+      interp g v (ctx_env #|defs| (List.rev l) γ) (fdbody defs k) ∈ interp g v γ (fdty defs k))
+    (rules : local_rules D B defs rep calls minor) (eq : equations) :
+  exS (list ZFSet) (uniqueS (fix_sol #|defs| (fix_tys g v γ defs) (fix_bods g v γ defs))).
+Proof.
+  exact (fix_sol_nested g v γ defs m body inner (step calls minor) rel strip ok
+    (callback_coverage D B defs rep calls minor ds scanned rules) (agree rel ok rules eq)).
+Qed.
 End Equations.
 (** These are branch obligations, not a decision procedure. The
     executable guard supplies the call relation. Local rules justify
     the meaning of each emitted branch in the model. *)
 Definition local_env (Σ : global_env) :=
-  let env := Ls.genv_of Σ.(declarations) in
-  mk_genv env.(Ls.g_const) env.(Ls.g_ind) env.(Ls.g_ctor) env.(Ls.g_branch).
+  Ls.genv_of Σ.(declarations).
 
 Definition data_branches (Σ : global_env_ext) (Γ : context) (defs : mfixpoint) : Prop :=
   exists m inner,
@@ -234,22 +269,14 @@ Proof.
     + exact obs.
   - constructor. intros v γ hv hγ.
     destruct admitted as (ds & _ & direct & kind).
-    have sat := G.local_context Σ v Γ γ hγ.
-    apply (G.global_solution Σ v γ defs).
+
     pose (R := @typing cf mutual_guard Σe).
-    pose (P := Prop_local_conj R (Pty Σe (local_env Σ))).
-    assert (ty : All (on_def_type (lift_typing1 P) Γ) defs).
-    { eapply All_impl; [exact types|]. intros x h.
-      eapply lift_typing_impl; [exact h|]. intros t T [ht hT]. exact (ht,G.local_typing Σ φ _ _ _ hT). }
-    assert (bd : All (on_def_body (lift_typing1 P) (fix_context defs) Γ) defs).
-    { eapply All_impl; [exact bodies|]. intros x h.
-      eapply lift_typing_impl; [exact h|]. intros t T [ht hT]. exact (ht,G.local_typing Σ φ _ _ _ hT). }
-    have body := ordinary_fix_bodies Σe _ R Γ defs bd v γ hv sat.
+    have body := ordinary_fix_bodies Σe _ R Γ defs bodies v γ hv hγ.
     destruct kind as [(m & inner & rel & strip & branches)|(m & pr & branches)].
-    + destruct (branches v γ hv (box sat)) as (rep & calls & minor & [rules eq]).
+    + destruct (branches v γ hv (box hγ)) as (rep & calls & minor & [rules eq]).
       exact (mutual_solution (local_env Σ) v γ defs m inner rep calls minor Γ ds direct rel strip
-        (ordinary_fix_headok Σe _ R Γ defs ty v γ hv sat) body rules eq).
-    + destruct (branches v γ hv (box sat)) as (rep & calls & [rules]).
+        (ordinary_fix_headok Σe _ R Γ defs types v γ hv hγ) body rules eq).
+    + destruct (branches v γ hv (box hγ)) as (rep & calls & [rules]).
       exact (fix_sol_nested_prop (local_env Σ) v γ defs m body pr
         (covered _ _ defs rep calls erased_answer Γ ds direct rules)).
 Qed.

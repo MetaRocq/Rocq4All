@@ -226,7 +226,7 @@ incremental-test: all
 	python3 test_hidden_arity.py ./checker.exe
 
 clean:
-	rm -rf extracted extracted_ref extracted_recent extracted_natlit _build _build_ref tests checker.exe fast_checker.exe export_tests.exe \
+	rm -rf extracted extracted_ref extracted_recent extracted_natlit _build _build_ref tests checker.exe fast_checker.exe export_tests.exe structural_callbacks_tests.exe \
 	  whnf_evidence_tests.exe whnf_memo_tests.exe argument_memo_tests.exe ln_comparison_memo_tests.exe nightly_decision_tests.exe declaration_index_tests.exe syntax_sharing_tests.exe syntax_summary_tests.exe cached_term_hashes_tests.exe exact_sharing_tests.exe environment_preparation_tests.exe runtime_tests.exe natlit_tests.exe legacy_checker.exe lean_name_key_tests.exe numeral_candidate_tests.exe hoist_bytestring_literals.exe cache_term_hashes.exe \
 	  *.vo *.vok *.vos *.glob .*.aux
 
@@ -239,3 +239,8 @@ test-whnf-memo-check: all
 	ROCQ4ALL_WHNF_MEMO_CHECK=1 sh run_tests.sh
 
 .PHONY: all test test-whnf-memo-check natlit-test incremental-test clean
+
+# Optional integration test using a Lean export of the CSLib recursors.
+structural_callbacks_tests.exe: _build/.stamp structural_callbacks_tests.ml
+	cp structural_callbacks_tests.ml _build/
+	cd _build && ocamlfind ocamlopt -w -a -package $(PKGS) -linkpkg pipeline.cmxa structural_callbacks_tests.ml -o ../$@
