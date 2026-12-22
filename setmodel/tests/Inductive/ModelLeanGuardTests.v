@@ -1036,7 +1036,8 @@ End ClosedCallbackTyping.
 Module MethodSubstitution.
 Import G.
 Local Existing Instance sprop_checker_flags.
-Local Instance gc : GuardChecker := Select.lookup_replay ReplayDepth.bound.
+Section TypedMethod.
+Context {gc : GuardChecker}.
 Definition number := vass g_name g_sort natT.
 Definition mk_ctor (name : ident) (args : context) indices result : constructor_body :=
   {| cstr_name := name; cstr_args := args; cstr_indices := indices;
@@ -1112,6 +1113,12 @@ Proof.
     intros b hb. discriminate.
 Qed.
 
+End TypedMethod.
+
+(** Unlike an application to an ordinary constructor, [via_method] passes a
+    recursive result. The application still needs the descent scan. *)
+Section Lookup.
+Local Instance gc : GuardChecker := Select.lookup_replay ReplayDepth.bound.
 Example method_inst_fails (flags : checker_flags) :
   @GuardCheckerCorrect flags gc -> False.
 Proof.
@@ -1123,5 +1130,21 @@ Proof.
   exact (@guard_inst flags gc correct sprop_checker_flags _ Fix local_env
     prefix_wf [] ambient via_method replace_method typed_method accepted).
 Qed.
+End Lookup.
+
+Section Synchronized.
+Local Instance synchronized : GuardChecker := M.pcuic_lean_guard.
+Example synchronized_inst_fails (flags : checker_flags) :
+  @GuardCheckerCorrect flags synchronized -> False.
+Proof.
+  intros correct.
+  have accepted : fix_guard local_env ambient via_method by vm_compute; reflexivity.
+  have rejected : ~ fix_guard local_env [] (inst_mfix via_method replace_method)
+    by vm_compute; discriminate.
+  apply rejected.
+  exact (@guard_inst flags synchronized correct sprop_checker_flags _ Fix local_env
+    prefix_wf [] ambient via_method replace_method typed_method accepted).
+Qed.
+End Synchronized.
 End MethodSubstitution.
 End ReplayTests.
