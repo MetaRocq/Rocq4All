@@ -1,0 +1,339 @@
+# Exploration: adding `Prop <= Type` to the specification
+
+Branch `explore/prop-le-type-spec`, from `ln-shortcuts` (d0e131fb0).
+This note is the only committed file. The experiment that produced the
+build counts below is not committed (it contains an experiment-only axiom);
+it is saved as a patch at
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/experiment.patch`.
+
+## Verdict
+
+**Feasible with conditions**, and the conditions cut the demand.
+
+1. `Prop <= Type@{u}` can be added to `leq_sort` soundly, with the lift
+   `tUp Prop s A` interpreted as the identity, provided `conv_up_Prod` is
+   restricted to lifts that keep the kind of the codomain sort
+   (`is_propositional sB = is_propositional s'`). A lift out of `Prop` is then
+   ALWAYS stuck on a product: it never moves into the codomain, whatever the
+   universe levels are.
+2. The level-based design of the request (push the lift when the product on
+   the right has the target sort, that is when `sA <= s'`) is NOT sound in the
+   set model of this repository, at any level. It is the rule of Rocq, and it
+   is consistent, but only in models that use Aczel's encoding of functions.
+   Adopting it means rewriting the function layer of the set model.
+3. `SProp` must stay unrelated to `Type` (and to `Prop`). This is the mode
+   used for Lean imports, so nothing here helps Lean inputs.
+4. With the always-stuck rule, a proposition can be passed where a type is
+   expected (`eq P`, `ex`, `sigT`, `prod`, `option`, `False_rect P`, a `Prop`
+   motive whose branches have no hypothesis), but a `Prop` valued function
+   type is NOT identified with the product of lifted propositions. So a `Prop`
+   motive for a `Type` eliminator with function typed branches (`peano_rect`,
+   `binary_rect`, `well_founded_induction_type`) and the `CMorphisms` classes
+   on `Prop` valued relations are not covered without eta expanding coercions
+   inserted by the importer. Rough estimate: 45 to 48 of the 59 modules of
+   cause A are in reach of the stuck design, 11 to 14 are not (estimate from
+   the classification report, not measured).
+
+## A. What the sources say (read)
+
+- `leq_sort_` (`common/theories/Universes.v`, about l.1897): `SProp <= SProp`,
+  `Prop <= Prop`, `Type u <= Type u'` when `u <= u'`, nothing else.
+  `leqb_sort_` and `eq_sort_` have the same diagonal shape.
+- Relevance: `relevance_of_family` maps `fSProp` to `Irrelevant` and
+  everything else, `Prop` included, to `Relevant`.
+  `isSortRel s rel := relevance_of_sort s = rel`, and
+  `j_vass_s na ty s := TypUnivRel ty s na.(binder_relevance)`
+  (`common/theories/BasicAst.v`), so the mark of a binder is the relevance of
+  the sort its type is checked at.
+- `Sort.is_propositional` holds for `SProp` and `Prop`; `is_sprop` for `SProp`
+  only. `sort_of_product dom rng` is `rng` when `rng` is propositional
+  (impredicativity) and `sup dom rng` otherwise.
+- Flags: `checker_flags` is the single boolean `use_sprop`
+  (`common/theories/config.v`, "select exactly one propositional sort").
+  `wf_sort` accepts `SProp` exactly when `use_sprop = true` and `Prop` exactly
+  when `use_sprop = false`. `--prop` in `pipeline/main.ml` means "Prop and no
+  SProp"; the default (Lean) mode is "SProp and no Prop".
+- Hence under `--prop` there is NO irrelevant sort: `conv_PI` asks for a sort
+  with `isSortRel s Irrelevant` and never fires. `Prop` is not definitionally
+  proof irrelevant in the specification, in either mode.
+- `conv_up_Prod` (`pcuic/theories/PCUICCumulativitySpec.v`): from
+  `lift_typing (j_vass_s na A sA)`, `B : tSort sB`, `wf_sort s'` and
+  `leq_sort (sort_of_product sA sB) s'`,
+  `tUp (sort_of_product sA sB) s' (tProd na sA sB A B) = tProd na sA s' A (tUp sB s' B) : tSort s'`.
+  Its right side is well sorted at `s'` only through `sort_of_product_up`
+  (`leq_sort (sop sA sB) s' -> leq_sort sB s' /\ eq_sort (sop sA s') s'`).
+
+Where a lift `Prop -> Type` breaks things:
+
+- (a) Relevance marks: nowhere. Both sorts are `Relevant`. The remark in
+  `TO_REVIEW.md` decision (d), "including it would make `tUp` change relevance
+  class", and the comment on `type_Up` in `PCUICTyping.v` are inaccurate on
+  this point: what changes is `is_propositional`, not relevance. Checked by
+  compilation: `leq_relevance_eq`, `leq_relevance_opt`, `leq_relevance`,
+  `geq_relevance` compile unchanged.
+- (b) `conv_up_Prod`: with `sA = Type u`, `sB = Prop`, `s' = Type v` and `u`
+  not below `v`, the premise holds (`sop = Prop <= Type v`) but the right side
+  has sort `Type (max u v)`, not `Type v`. `sort_of_product_up` is false.
+- (c) Every statement saying that `leq_sort` or a chain of lifts preserves
+  propositionality: `leq_prop_is_propositonal` (Universes),
+  `leq_sort_propositional` (set model), `leq_sort_kind` and `chain_sort_kind`
+  (safechecker), `direct_below_propositional` (safechecker), and the
+  definition `sort_join` together with its mirror `template_sort_join`.
+- (c') Subsingleton elimination: `elim_sort_prop_ind` allows `IntoAny` when
+  all stored argument sorts of the single constructor are propositional. An
+  argument of type `tUp Prop s P` has stored sort `s`, so lifting an argument
+  silently turns the inductive into `IntoProp`. This is conservative (sound)
+  but it is why `direct_below_propositional` was needed for completeness of
+  the erased checker.
+
+## B. The set model (read)
+
+`setmodel/theories/Core/ModelInterp.v`: `interp_sort` is `V n` for `Type n`
+and the powerset of the one point set for `Prop` and `SProp`. A product whose
+codomain sort is propositional is `propPi A B` (a subset of the one point
+set); otherwise it is `setPi`, a set of functions represented as plain graphs
+(`lam A f` in `ModelSets.v` is built by replacement, it is not Aczel's
+encoding). Terms at a propositional sort are the empty set.
+`interp (tUp _ _ A) = interp A`.
+
+- `type_Up`: needs `interp_sort_leq`. For `Prop <= Type n` the goal is
+  "a subset of the one point set belongs to `V n`", which is
+  `sub_oneS_in_univ` (`ModelSets.v` l.59). Sound.
+- `type_Raise`, `type_Lower`: the proof is `exact Xt`. Sound unchanged.
+- `lvl_leq`: `lvl Prop = 0`, still true.
+- A stuck lifted impredicative product `tUp Prop s (forall x : A, P)` is
+  interpreted as `propPi`, a member of `V n`; its proofs are the empty set.
+  Sound.
+- `conv_up_Prod` from a `Prop` product to a `Type` sort: the left side is
+  `propPi A B`, which is `{0}` when all fibres are inhabited; the right side
+  is `setPi`, whose only element is the graph `{(a, 0) | a in A}`. These
+  differ as soon as `A` is inhabited. UNSOUND in this model, independently of
+  the levels. The soundness proof uses `leq_sort_propositional` exactly here
+  and in `conv_case_up` (`ModelSound.v` l.3909 and l.3930).
+- `conv_case_up` from `Prop` to `Type`: the left match is interpreted as the
+  empty set (propositional return sort), the right one by the real
+  computation. Both lie in the interpretation of the predicate, a subset of
+  the one point set, so they agree; but this needs a new argument using the
+  typing premise. A small real obligation.
+- `conv_up_dom` with a domain lifted from `Prop` to `Type`: both sides have
+  the same interpretation (the lift is the identity and the codomain kind is
+  unchanged). Sound.
+
+So the model accepts `Prop <= Type` with identity lifts and forces the kind
+condition on `conv_up_Prod`. With Aczel's encoding
+(`lam A f = {(a, b) | a in A, b in f a}`) the constant empty function is the
+empty set, `propPi` and `setPi` coincide on proposition valued families and
+the level-based rule would be sound; that is the classical model of Rocq's
+`Prop <= Type`.
+
+## C. Paper check of the syntactic design
+
+- Subject reduction: no new redex is created. A lambda raised to
+  `tUp Prop s (forall x : A, P)` has a stuck type and must be lowered
+  (`type_Lower`, silent) before it is applied. Annotations stay faithful:
+  `B : tSort Prop` cannot be stored at a `Type` sort, only `tUp Prop s B` can.
+- Relevance and proof irrelevance: under `--prop` nothing is irrelevant, so
+  there is no interaction. If `SProp <= Type` were added, a binder of type
+  `tUp SProp s P` would be marked `Relevant` while all its inhabitants are
+  convertible (`conv_PI` at `P`, then `conv_Raise`). That breaks
+  `leq_relevance_eq`, uniqueness of the relevance of a term and relevance
+  directed conversion. Keep `SProp` unrelated.
+- Uniqueness of types up to lifts: the class of a type now spans two kinds.
+  "A chain preserves relevance" stays true, "a chain preserves the kind"
+  becomes false. The serious consequence: `Chain` is no longer a congruence
+  under a product codomain. `P` and `tUp Prop s P` are chained (one raise),
+  but `forall x : A, P` and `forall x : A, tUp Prop s P` are not (in the
+  model they have different elements). See `cod_raise` below.
+- `conv_Up`, `conv_up_up`, `conv_up_refl`, `conv_up_dom`, `conv_fix_up`,
+  `type_UpA` (an arity `nat -> Prop` has codomain sort `Type 1`, so
+  `arity_relevant` holds) are unaffected. `conv_up_Ind` cannot fire across
+  kinds because of its `eq_sort` premise.
+- No counterexample to consistency or subject reduction was found for the
+  always-stuck design. The level-based design has a counterexample to its
+  soundness in THIS model only (above), not to its consistency.
+
+## D. Experiment (compiled)
+
+Minimal change:
+
+- `Universes.v`: `leq_sort_` and `leqb_sort_` gain the case `sProp, sType _`.
+- `PCUICCumulativitySpec.v`: `conv_up_Prod` gains the premise
+  `Sort.is_propositional sB = Sort.is_propositional s'` (needed for well
+  sortedness, see `conv_boundary_up_Prod`); both hand written induction
+  principles and `PCUICCumulSize.v` follow.
+- An experiment-only axiom `EXPERIMENT_kind : forall s s',
+  is_propositional s = is_propositional s'` marks the places where a proof
+  needs the kind condition and does not have it. It is inconsistent and
+  exists only to let the keep-going build go past those places. It is used
+  ONLY at the sites listed under (ii) and (iii).
+
+Build counts (keep-going, `bk.sh`):
+
+| package | result |
+|---|---|
+| common | `BUILD OK common (21 compiled)` after 3 repairs in `Universes.v` |
+| template | `BUILD OK template (19 compiled)` |
+| pcuic | `BUILD OK pcuic` after 6 rounds, each round stopping on 1 error; 18 marker uses in 5 files |
+| export | `BUILD OK export (48 compiled)` |
+| safechecker | not completed, stopped after 3 rounds: `FAILED safechecker (1 errors)` each time, after 62, then 129, then 81 more compiled files (272 of 478); 8 marker uses in 3 files |
+| pipeline, setmodel | not built |
+
+Keep-going stops the dependents of a failed file, so each round shows one
+error; the counts are per round, not a total.
+
+### common, `Universes.v`
+
+- (i) `leq_csort_of_product_mon`, `leq_sort_product_mon`: new case, two line
+  repairs. Monotonicity of `sort_of_product` still holds.
+- (ii) `sort_of_product_up` is false. Restated with the extra hypothesis
+  `is_propositional sB = is_propositional s'`; proof unchanged.
+- (ii) `leq_prop_is_propositonal` (`leq_sort s1 s2 -> (is_propositional s1
+  <-> is_propositional s2)`) is false. Only
+  `is_propositional s2 -> is_propositional s1` remains.
+- Unchanged and compiled: `leq_relevance*`, `geq_relevance`, transitivity,
+  antisymmetry, `leq_sort_prop_no_prop_sub_type`, `sort_le_prop_inv`,
+  `is_allowed_elimination_monotone`, `UniversesDec`.
+
+### pcuic
+
+(i) Mechanical, repaired in the experiment:
+
+- `Conversion/PCUICOnFreeVarsSpec.v`, `Typing/PCUICRenameTyp.v`,
+  `Typing/PCUICInstTyp.v`, `Typing/PCUICContextConversionTyp.v`: one more
+  introduction name in the `conv_up_Prod` case.
+- `Typing/PCUICUnivSubstitutionTyp.v`: one more goal (the kind of a sort is
+  stable under universe substitution; one line).
+- `PCUICAnnotatedCumulTyping.v`, `conv_boundary_up_Prod`: takes the new
+  premise.
+- `Conversion/PCUICNormalSound.v`, `leq_sort_sup_of_common`: more cases, true.
+- `Conversion/PCUICArityRaise.v`: the DEFINITION `sort_join` must return
+  `Type v` for `Prop, Type v` and `Type u, Prop`; `sort_join_lub` then holds.
+- `Typing/PCUICWeakeningEnvTyp.v`, `PCUICCompletion.v`,
+  `PCUICBodyWeakeningEnv.v`: compiled unchanged.
+
+(ii) Statements that are now false (each compiled only with the marker):
+
+- `PCUICProductChains.cod_raise`:
+  `Chain (tProd na sA s0 A B) (tProd na sA s1 A (tUp s0 s1 B))` from
+  `leq_sort s0 s1`. False for `s0 = Prop`, `s1 = Type`. Needs the hypothesis
+  that `s0` and `s1` have the same kind. Its client `prod_cod_chain_of`
+  (`Chain B B' -> Chain (tProd A B) (tProd A B')` for any two sorts) is then
+  false as stated; it has clients in `PCUICTowerNormal`, `PCUICErasedRaise`
+  and three safechecker files.
+- `PCUICChainCollapse.lift_whnf`: "the lift of a type with a weak head normal
+  form has one, which agrees with the same types": for a product it returns
+  `tProd na sA s' A (tUp sB s' B)`. Across kinds the weak head normal form
+  must be the stuck `tUp Prop s' (tProd ...)`, a new head shape, and
+  `lagree` (agreement up to lifts) has no constructor relating a product to
+  a lifted product.
+- `PCUICComputationalNormalSound.up_prod_step_comparison_sound`: the
+  normaliser step `tUp s s' (tProd na sA sB A B) = tProd na sA s' A (tUp sB s' B)`.
+  The normaliser itself must stop on a kind changing lift.
+- `PCUICNormalSound.sort_of_product_sup_up` and `prod_lifted_comparison`,
+  `deep_type_el_prod_upper`, `normal_whnf_lambda_context_comparison_step`;
+  `PCUICComputationalNormalComparison.comp_type_el_prod_upper`,
+  `comp_whnf_lambda_comparison`. These prove that the comparison up to lifts
+  (`el_gen` in `PCUICNormalForms.v`) is sound, by lifting both products to a
+  common upper sort and pushing the lift into the codomain. `el_gen` compares
+  intermediate codomain sorts by RELEVANCE only, so today it would accept
+  `forall x : A, P` against `forall x : A, tUp Prop s P`, which the
+  restricted `conv_up_Prod` does not relate. The definition of `el_gen` must
+  also compare `is_propositional` of the two codomain sorts.
+
+(iii) Real obligations:
+
+1. A theory of chains that separates kinds: a chain whose two ends have the
+   same kind can be replaced by one that never changes kind (injectivity of
+   the stuck lift `tUp Prop s` up to conversion). This is what replaces
+   `prod_cod_chain_of` and `chain_sort_kind` and what uniqueness of types
+   needs under a binder.
+2. Soundness of the comparison up to lifts when both products are in `Prop`
+   and the common upper sort is a `Type`: the argument "lift both sides and
+   push" is gone; compare the two `Prop` products directly, swapping domains
+   with `conv_up_dom` at `Prop`, then use `conv_Up`.
+3. The new stuck head `tUp Prop s (tProd ...)` in the weak head normal forms,
+   in `lagree`, in the injectivity statement and in normalisation
+   certificates.
+4. Set model: `conv_case_up` across kinds (section B), and every use of
+   `leq_sort_propositional`, `lvl_product_up` and `sort_of_product_up` in
+   `setmodel` (by grep: `ModelSound`, `ModelNestedAuto`, `ModelPairField`,
+   `ModelSatLvl`, `ModelDpi`, `ModelConstSmall` and Legacy files). Not built.
+
+### safechecker (partial)
+
+- (ii) `PCUICSafeConversionElChains.leq_sort_kind`
+  (`leq_sort s s' -> sort_kind s = sort_kind s'`) is false, and with it
+  `chain_sort_kind` ("along a chain the sorts keep their kind").
+- (ii) `TemplateDirectInductive.direct_below_propositional`
+  (`leq_sort r s -> is_propositional s = is_propositional r`) is false; it
+  supports completeness of the inductive sort check up to smaller inferred
+  sorts, which interacts with subsingleton elimination (A, c').
+- (i) `TemplateConversionTwoContexts.template_sort_join` must mirror
+  `sort_join` (a change in checker code, found at
+  `TemplateConversionSplitInferred.v` l.204).
+- (ii) `TemplateConversionSplitInferred.sort_family_join`
+  (`sort_family_of a <> sort_family_of b -> sort_join a b = None`) and
+  `leq_sort_family` (`leq_sort a b -> sort_family_of a = sort_family_of b`)
+  are false (l.702, where the experiment stopped). The section comment says
+  that sorts without a join "belong to different families"; with
+  `Prop <= Type` a `Prop` type and a `Type` type do have a join.
+- Marker at 6 explicit `conv_up_Prod` uses
+  (`TemplateConversionFoundations` 2, `PCUICSafeConversionElChains` 4).
+- Not mapped: the kernel files, in particular whether the executable
+  comparison ignores codomain lifts in the same way as `el_gen` (it is proved
+  against it, so it very likely does and must change too).
+
+## E. What would change, and size
+
+Statements that change: `leq_sort_`, `leqb_sort_`, `conv_up_Prod` (and its
+boundary lemma and induction principles), `sort_of_product_up`,
+`leq_prop_is_propositonal`, `sort_join`, `template_sort_join`, `el_gen` (and
+any executable mirror), `cod_raise`, `prod_cod_chain_of`, `lift_whnf`,
+`lagree`, `up_prod_step_comparison_sound`, `sort_of_product_sup_up`,
+`prod_lifted_comparison`, the four `el` soundness lemmas, `leq_sort_kind`,
+`chain_sort_kind`, `direct_below_propositional`, `leq_sort_propositional`
+(model), `lvl_product_up` (model), plus the comments in `PCUICTyping.v` and
+`TO_REVIEW.md` (d).
+
+Rough size (estimate, not measured): common and the typing metatheory of
+pcuic are a day. The conversion layer (chains, normal forms, `el`
+comparison) is the real work: about 10 statements to restate and 3 new
+arguments, across files of several thousand lines, 2 to 4 weeks. The
+safechecker kernel and the set model were not mapped; by the grep counts
+they are at least as large again. The level-based (Rocq) rule would add a
+rewrite of the function encoding of the set model on top.
+
+Alternatives if the stuck design is judged not worth it:
+
+- Importer-side encoding, no change to the specification: wrap a proposition
+  used as a type in a one constructor inductive `Box (P : Prop) : Type`.
+  This is accepted today: `constructor_arg_smaller`
+  (`common/theories/EnvironmentTyping.v` l.2205) is
+  `is_propositional argsort \/ leq_sort argsort ind_sort`, so a `Type`
+  inductive may already store a `Prop` argument. The price is that the
+  coercion is a constructor and a match instead of the identity, so imported
+  statements change shape (`eq (Box P) (box a) (box b)` instead of
+  `eq P a b`) and the importer must insert `box` and the unboxing match in
+  terms. It reaches the same modules as the stuck lift, and the eta
+  expanding coercions for motives can come from the same pass.
+- Restricting `Prop <= Type` to the non strict `Prop` mode is already what
+  this note assumes: in the `SProp` mode the relation must not be added.
+
+## Verified by compilation versus by reading
+
+Compiled: everything in section D for common, template, pcuic, export (with
+the marker at the listed sites) and the first safechecker rounds. Read only:
+sections A, B, C, the set model claims (no setmodel build), the demand
+estimate, and the classification of each marked site as false or as needing
+a new argument.
+
+## Open questions
+
+- Is the always-stuck rule acceptable for the demand, given that function
+  typed branches need eta expanding coercions from the importer?
+- Should the model move to Aczel's encoding of functions, which would allow
+  the level-based rule and make `Prop` products and `Type` products agree?
+- The executable kernel: does it need the kind test in its lift-insensitive
+  comparison, and what does that cost in the LN kernel proofs?
+- Nothing in `setmodel` was built with the change; the claims of section B
+  are from reading the interpretation and the soundness proof.
