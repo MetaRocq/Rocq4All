@@ -338,7 +338,42 @@ two PCUIC guards with proved contracts.
 
 The direct checker takes a `TemplateGuardChecker`. Its
 [guard specification](template-typechecker/TemplateGuardSpecification.v)
-gives two conditions that together suffice to keep the inferred annotations.
+defines `TemplateGuardCompatibility` using the existing
+[bidirectional relation](template-cumulativity-checker/TemplateBidirectional.v).
+For every derivation of `ej_mfix Γ (fix_context out) source out`, compatibility
+requires the Template guard to accept `template_guard_view Σ ds source` if and
+only if the PCUIC guard accepts `out`. This applies to fixpoints and cofixpoints
+before the outer guard check. The derivation checks casts on the original
+source. The guard sees the direct checker's `direct_cast_view` of each
+signature and body, using the staged signatures and universe instance check.
+If the relation yields two outputs, `template_guard_reannotations_agree`
+proves that compatibility forces their PCUIC guard verdicts to agree.
+
+[TemplateGuardReadback.v](template-typechecker/TemplateGuardReadback.v)
+lets a guard pair restrict the comparison to a chosen class of inputs.
+For any relation between sources and annotated outputs,
+`guard_agreement_on_iff` characterizes agreement by two conditions.
+
+1. For each represented guard input, Template accepts exactly when some
+   related PCUIC output with that direct cast view passes its guard.
+2. All related outputs for the same view give the same PCUIC guard verdict.
+
+For typed blocks whose erasure matches the direct cast view,
+`recursive_guard_agreement_iff` reduces agreement of the complete recursive
+checks to agreement of the two guard decisions on well-shaped blocks.
+It covers both fixpoints and cofixpoints. When the shape check fails,
+both complete checks reject. ElimGuard uses the generic
+`recursive_guard_view_iff` corollary via its typed correspondence proof.
+
+For soundness, `certify_kernel_on` needs only the forward implication
+`guard_sound_on` on the chosen class, together with the kernel assumptions,
+flag agreement and `recover_on`. Recovery supplies one allowed bidirectional
+reannotation per accepted input with matching readback, typed signatures,
+bodies and any fixpoint obligations. This leaves the choice of which
+annotations may refer to recursive binders to the guard proof.
+
+Two separate conditions on PCUIC erasure also suffice to keep the inferred
+annotations.
 
 - `TemplateGuardCorrespondence` relates the two verdicts in a well-formed
   environment, once the declarations and bodies are typed and the block
@@ -362,6 +397,31 @@ erasure loses those annotations. The
 recovers the required agreement from typing using the checker's existing
 normalization and injectivity assumptions. Both guards reject cofixpoints.
 The PCUIC guard generates no extra typing obligations.
+
+For typed blocks whose direct view equals the erasure of the reconstructed
+block, `elim_recursive_guard_view_iff` proves that the Template recursive
+test accepts exactly when both the PCUIC guard and the independent shape
+check succeed. With shape given, `elim_guard_cast_view_iff` compares the
+guards alone. The direct checker establishes this equality of blocks as
+`erased_view` in
+[`DirectReconstruction.block_correct`](template-typechecker/TemplateDirectReconstruction.v).
+
+The [empty eliminator tests](template-typechecker/ElimGuard/TemplateFixElimGuardTests.v)
+isolate two differences between the reference judgment and the guard input.
+
+- A checked cast gives the empty match its result type `P x`. Raw Template
+  ElimGuard rejects this source. The direct cast view removes the cast and
+  both guards accept. See `BidirectionalElim.cast_view_accepted`.
+- Changing just the predicate's inversion indices from `Some []` to `None`
+  preserves the reference derivation. The rule `annotate_Case` leaves
+  `pinvert` unconstrained. The direct view preserves `None`, whereas the
+  generated eliminator has `Some []`. Template ElimGuard rejects this view
+  and PCUIC accepts the same reconstructed block.
+
+Consequently `BidirectionalElim.incompatible_under_kernel_assumptions`
+refutes unrestricted `TemplateGuardCompatibility` for this pair.
+`direct_case_missing_inversion` shows that the direct checker rejects the
+second input during case checking, before it can reach the recursive guard.
 
 This pair instantiates the generic environment checker and has a
 [set-model instance](../../setmodel/README.md#elimguard-proof).
@@ -423,11 +483,35 @@ rejects this wrapper, as shown by `strict_rejects_nested_wrapper`.
 
 #### Lean guard and the kernel certificate
 
+[TemplateNestedStructuralGuardTyping.v](template-typechecker/GuardChecker/TemplateNestedStructuralGuardTyping.v)
+compares Lean and structural PCUIC on typed blocks whose erasure agrees
+with the direct cast view. Assume that instantiating recursor rules
+preserves the structural decision. With uniform relevance,
+`lean_structural_agreement_iff` proves that the guards agree exactly when
+Lean's extra descent check cannot turn structural rejection into acceptance.
+`lean_recursive_guard_view_iff` also accounts for the independent fixpoint
+shape check. Both guards reject cofixpoints.
+
+Without the stability or uniformity assumptions, `lean_structural_domain_iff`
+gives the exact conditions on the erased block. Structural acceptance
+before rule instantiation must imply uniform relevance and success of
+at least one Lean route afterwards. If structural checking originally
+failed and relevance is uniform, both Lean routes must fail.
+`lean_structural_compatible_on` proves compatibility on this domain.
+
 The soundness certificate `direct_kernel_environment_certificate` uses
 `direct_kernel_blocks`. Each accepted, type-checked recursive block needs
 one annotated PCUIC representative with exactly the original erasure and
 a typing derivation for each member. Direct and locally nameless inference
-choose this representative before selecting a member. The older
+choose this representative before selecting a member.
+
+`certify_bidirectional_kernel_environment` derives this certificate from
+guard compatibility, the kernel assumptions and `direct_kernel_reannotations`.
+This last premise supplies a source and a bidirectional derivation for
+each successful block. Both the direct view of the source and the erasure
+of the output must equal the block seen by the guard. The output also
+needs typed signatures and bodies, and typed obligations for fixpoints.
+The equivalence alone does not provide those derivations. The older
 correspondence and obligation laws still suffice via
 `certify_direct_kernel_environment`. Completeness keeps its separate
 correspondence hypothesis.
@@ -447,6 +531,18 @@ representative under either route. Theorems
 `Replay.fallback_certificate_fails` rule out the corresponding certificates
 for both Prop and SProp. They concern these PCUIC policies. They do not
 establish nontermination or inconsistency.
+
+The same open example refutes `TemplateGuardCompatibility` under the
+kernel assumptions. `Bidirectional.open_reannotates` constructs the
+reference annotation derivation. The cast view and rule instantiation
+both preserve the input, and neither body calls a recursive binder.
+`StructuralBoundary.structural_incompatible`, `Replay.closed_incompatible`
+and `Replay.fallback_incompatible` therefore isolate a difference in
+guard decisions even when the source is recovered exactly. Staged replay
+accepts this example and `Replay.typed_open` types both members.
+`StructuralBoundary.independent_not_sound` shows that even the forward
+implication from Lean to structural PCUIC fails when restricted to
+annotated bodies with no references to recursive binders.
 
 #### List elimination
 
