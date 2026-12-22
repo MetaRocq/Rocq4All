@@ -241,3 +241,10 @@ theories/GuardCompilation/PCUICGuardCompilationPreservation.v
 theories/GuardCompilation/Instance/PCUICGuardCompilationIdentityInstance.v
 theories/GuardCompilation/Instance/PCUICGuardCompilationInclusionInstance.v
 theories/GuardCompilation/PCUICGuardCompilationTests.v
+
+# Premise guard and its encoding into eliminators
+theories/PremGuard/PCUICFixPremGuard.v
+theories/PremGuard/PCUICFixPremGuardLemmas.v
+theories/PremGuard/PCUICFixPremGuardCorrect.v
+theories/PremGuard/PCUICPremGuardEliminatorEncoding.v
+theories/PremGuard/PCUICFixPremGuardTests.v
