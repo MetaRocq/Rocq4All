@@ -17,6 +17,9 @@ From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard
   PCUICFixShapeUnivSubst PCUICStructuralGuardCorrect.
 From MetaRocq.PCUIC Require Import PCUICAnnotationSkeleton PCUICGuardCorrectSpec.
 
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICNestedStructural.
+Import ClosedBlock.
+
 Set Default Goal Selector "!".
 
 (** Splitting a case loses information when its scrutinee is a parameter
@@ -283,11 +286,6 @@ Qed.
 (** A separate policy for closed recursive blocks. Use an empty source
     context, independently of the ambient typing context. Check closure of
     the emitted telescope as well as of each obligation under that telescope. *)
-Definition closed_obligation (o : fix_obligation) :=
-  closedn_ctx 0 o.(ob_ctx) &&
-  closedn #|o.(ob_ctx)| o.(ob_term) &&
-  closedn #|o.(ob_ctx)| o.(ob_type).
-
 (** Check a representative before imposing universe closure. The public
     guard below also normalizes the block and checks every stored sort. *)
 Module Representative.
@@ -311,18 +309,6 @@ Proof.
   apply andb_prop in ok as [ok obs]. apply andb_prop in ok as [cl accepted].
   destruct (lookup_replay_kept _ Σ Σ' _ _ keep accepted) as [gd same].
   split; [now rw cl gd same obs|exact same].
-Qed.
-
-Lemma closed_obligation_inst σ o :
-  closed_obligation o = true -> inst_ob σ o = o.
-Proof.
-  destruct o as [Δ t A s]. unfold closed_obligation, inst_ob. cbn [ob_ctx ob_term ob_type ob_sort].
-  intros ok. apply andb_prop in ok as [ok hA]. apply andb_prop in ok as [hΔ ht].
-  have ctx : inst_context σ Δ = Δ.
-  { clear t A ht hA. induction Δ as [|d Δ ih]; [reflexivity|].
-    rw closedn_ctx_cons in hΔ. apply andb_prop in hΔ as [rest cl].
-    rw inst_context_snoc (ih rest) -up_Upn (inst_closed_decl #|Δ| σ d cl). reflexivity. }
-  rw ctx !up_Upn (inst_closed σ _ _ ht) (inst_closed σ _ _ hA). reflexivity.
 Qed.
 
 Lemma closed_inst (Σ : global_env_ext) mf σ :
@@ -469,11 +455,6 @@ End Raising.
     equality of the functions interpreting recursive bodies. *)
 Section Canonical.
 Import SetLogic ModelSets Z G L.
-Definition canonical_def (d : def sort term) :=
-  let ty := RecursionSyntax.strip_up_s d.(dtype) d.(dsort) in
-  {| dname := d.(dname); dtype := ty.1; dsort := ty.2;
-     dbody := d.(dbody); rarg := d.(rarg) |}.
-
 Definition canonical mf := map canonical_def (nl_mfix mf).
 
 Lemma interp_nl g v E t : interp g v E (nl t) ≡ interp g v E t.
@@ -579,11 +560,6 @@ Proof.
   apply raised_mfix_map. intros s d. reflexivity.
 Qed.
 
-Lemma strip_su u t : forall s, RecursionSyntax.strip_up_s (subst_instance u t) (subst_instance_sort u s) =
-  (subst_instance u (RecursionSyntax.strip_up_s t s).1,
-   subst_instance_sort u (RecursionSyntax.strip_up_s t s).2).
-Proof. induction t; intro level; try reflexivity. apply IHt. Qed.
-
 Lemma canonical_su mf u :
   canonical (subst_instance_mfix mf u) = subst_instance_mfix (canonical mf) u.
 Proof.
@@ -591,33 +567,6 @@ Proof.
   apply List.map_ext. intros [na A s b r].
   unfold canonical_def, map_def_su, map_def_anon. cbn [dtype dbody dname dsort rarg].
   now rw !nl_subst_instance strip_su.
-Qed.
-
-Definition fixed_decl (d : context_decl) :=
-  closedu_sort 0 d.(decl_sort) && test_decl (closedu 0) d.
-
-Definition fixed_ob (o : fix_obligation) :=
-  forallb fixed_decl o.(ob_ctx) && closedu 0 o.(ob_term) &&
-  closedu 0 o.(ob_type) && closedu_sort 0 o.(ob_sort).
-
-Lemma fixed_ob_su u o : fixed_ob o = true -> si_ob u o = o.
-Proof.
-  destruct o as [Δ t A s]. unfold fixed_ob, si_ob. cbn [ob_ctx ob_term ob_type ob_sort].
-  intros ok. repeat rw andb_true_iff in ok. destruct ok as [[[ctx ht] hA] hs].
-  assert (same : subst_instance u Δ = Δ).
-  { induction Δ as [|[na [b|] T r] Δ ih]; [reflexivity| |].
-    all: cbn [forallb] in ctx; apply andb_prop in ctx as [d rest];
-      rw subst_instance_context_cons (ih rest); f_equal;
-      unfold fixed_decl, test_decl in d; cbn in d; repeat rw andb_true_iff in d;
-      destruct d as [sr hT].
-    - destruct hT as [hb hT].
-      change (vdef na (subst_instance_sort u r) (subst_instance u b) (subst_instance u T) =
-              vdef na r b T).
-      now rw (closedu_subst_instance u _ hb) (closedu_subst_instance u _ hT) (closedu_subst_instance_univ u _ sr).
-    - change (vass na (subst_instance_sort u r) (subst_instance u T) = vass na r T).
-      now rw (closedu_subst_instance u _ hT) (closedu_subst_instance_univ u _ sr). }
-  now rw same (closedu_subst_instance u _ ht) (closedu_subst_instance u _ hA)
-    (closedu_subst_instance_univ u _ hs).
 Qed.
 
 Lemma strip_nl t : strip_up (nl t) = nl (strip_up t).

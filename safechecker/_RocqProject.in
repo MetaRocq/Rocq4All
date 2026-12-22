@@ -137,6 +137,13 @@ theories/template-typechecker/GuardChecker/PCUICFixShapeUnivSubst.v
 theories/template-typechecker/GuardChecker/PCUICGuardCorrectProofs.v
 theories/template-typechecker/GuardChecker/PCUICStructuralGuardBodyStable.v
 theories/template-typechecker/GuardChecker/PCUICStructuralGuard.v
+theories/template-typechecker/GuardChecker/PCUICNestedListGuard.v
+theories/template-typechecker/GuardChecker/PCUICNestedStructural.v
+theories/template-typechecker/GuardChecker/PCUICNestedStructuralCorrect.v
+theories/template-typechecker/GuardChecker/PCUICNestedMatches.v
+theories/template-typechecker/GuardChecker/PCUICNestedMatchesCorrect.v
+theories/template-typechecker/GuardChecker/PCUICListMethod.v
+theories/template-typechecker/GuardChecker/PCUICListMethodCorrect.v
 theories/template-typechecker/GuardChecker/PCUICStructuralGuardCorrect.v
 theories/template-typechecker/GuardChecker/PCUICStructuralGuardTests.v
 theories/template-typechecker/PCUICArityContextTransport.v
