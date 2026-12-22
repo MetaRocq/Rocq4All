@@ -10,6 +10,7 @@
     change the current criterion. All typing results hold for any guard. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Template Require Ast.
+From MetaRocq.SafeChecker.GuardChecker Require PCUICUncheckedGuard.
 From MetaRocq.SafeChecker Require Import TemplateDirectPositivity TemplateNestedPositivityReflection
  PCUICNestedPositivitySpec TemplateConversionFoundations
   TemplateConversionEnvironmentModel.
@@ -104,9 +105,9 @@ Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Module NestedSPropCycle.
 #[local] Existing Instance sprop_checker_flags.
-#[local] Instance loop_guard : GuardChecker := {|PCUICGuard.guard:=fun _ _ _ _=>True; PCUICGuard.guard_obligations:=fun _ _=>[]|}.
-#[local] Instance loop_guard_correct : GuardCheckerCorrect.
-Proof. constructor;constructor;intros;try exact I;first [reflexivity|constructor]. Qed.
+#[local] Instance loop_guard : GuardChecker := PCUICUncheckedGuard.accept_all_guard.
+#[local] Instance loop_guard_correct : GuardCheckerCorrect :=
+  PCUICUncheckedGuard.accept_all_guard_correct.
 Definition cycle_name : aname := {|binder_name:=nAnon;binder_relevance:=Relevant|}.
 Definition cycle_irrelevant_name : aname := {|binder_name:=nAnon;binder_relevance:=Irrelevant|}.
 Definition cycle_N : inductive := mkInd (MPfile [],"CycleInput") 0.

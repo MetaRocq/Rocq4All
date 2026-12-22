@@ -2,7 +2,7 @@
 (`nested_list_semantics_holds`, theories/Mutual/Instance/NestedListGuardDirect.v) and is no longer a premise of
 `list_nested_solutions`, `env_model_list_nested`, `direct_model_guard`, `direct_consistency_guard_gen`,
 `direct_empty_inductive_guard`, `NestedListGuardDirect.direct_{sprop,prop}_consistency_guard`, nor of the rose test
-(`rose_size_model`, `rose_size_consistency`).** The checker `nested_listb` (theories/Guard/NestedListGuard.v) gained
+(`rose_size_model`, `rose_size_consistency`).** The checker `nested_listb` (../guard/NestedList/Model/NestedListGuard.v) gained
 `outer_sideb`: empty outer universe instance, no parameters (`pparams = []`, `ind_npars = 0`), one branch per constructor,
 all leaves on the same list type `tInd lst pu' [T]`, and — NOT derivable, ADDED AS A CHECK, needs user sign-off —
 `closedu_instance 0 pu'` on that list type. Full description: design/R308-nested-guard-done.md; PA: design/r308/PA-guard.out.txt;
@@ -10,9 +10,9 @@ verification: design/r308/verify-final.txt. Commits (author tabareau, no trailer
 
 **RESUME HERE (run 294, 2026-12-16).** Base 75da96b7b. **Partial: `list_nested_guard` now generates guard obligations on the
 nested class (`nested_obligations`: per inner list fixpoint a nil obligation `⊢ nb : Q` and a cons obligation
-`l':L, a:T, y:Q, xa:P ⊢ cb↓ : Q` with the calls abstracted; theories/Guard/NestedListGuard.v), rose `size_obligations` updated;
+`l':L, a:T, y:Q, xa:P ⊢ cb↓ : Q` with the calls abstracted; ../guard/NestedList/Model/NestedListGuard.v), rose `size_obligations` updated;
 N1 abstraction lemmas `calls_only_interp`/`repl_interp` (theories/Mutual/Instance/NestedListSem.v, included by
-`NestedListGuardDirectCore`); N2 set level: Section `ListRec` of theories/Guard/ModelNestedListFix.v (`list_rec_eq`,
+`NestedListGuardDirectCore`); N2 set level: Section `ListRec` of ../guard/DirectList/Model/ModelNestedListFix.v (`list_rec_eq`,
 `list_rec_exists`, `lfold_in`). `nested_list_semantics` is STILL a premise of `list_nested_solutions`, `direct_*_guard` and the
 rose test (N2 model part, N3, N4, T2 not done; stopped on context budget, no failing goal).**
 Commits (author tabareau, no trailer): 439b6e19a N0; df504620e N1; cb645c1d8 N2 set level; and the docs commit.
@@ -23,10 +23,10 @@ Statement changes: design/r294/stmts.txt. Verification: design/r294/verify-final
 **RESUME HERE (run 292, 2026-12-16).** Base 58faa371f. **The direct route accepts definitions typed under a second guard:
 `env_model_wf_nestedc_guard` (theories/Mutual/Instance/NestedGuardDirect.v; inductive blocks in `bottom` at the base guard,
 definitions in `top` under `other`, through `sound_in_guard` with Σ0 = the empty env). `list_nested_guard`
-(theories/Guard/NestedListGuard.v) = structural guard ∨ the decidable class `nested_listb` (recursion through an inner
+(../guard/NestedList/Model/NestedListGuard.v) = structural guard ∨ the decidable class `nested_listb` (recursion through an inner
 fixpoint on a `list`-shaped field), `list_nested_guardb_spec`. `list_nested_solutions` and the direct public theorems
 `direct_*_guard` (NestedListGuardDirect.v) hold UNDER THE OPEN PREMISE `nested_list_semantics` (unique fixpoint solution on
-the nested class; not proved). Rose-tree `size` end to end: tests/Guard/RoseSizeGuardTests.v (`size_nested`,
+the nested class; not proved). Rose-tree `size` end to end: ../guard/MethodStructural/Tests/RoseSizeGuardTests.v (`size_nested`,
 `size_not_structural`, `rs_direct_okb` by vm_compute; model/consistency with wf and `nested_list_semantics` as hypotheses).**
 Commits (author tabareau, no trailer): 85c669dac T1; 9d30875ab T2 (+ T4 theorems); 92474a6f8 T3; and the docs commit.
 Next step: prove `nested_list_semantics` from `fix_sol_nested` + `list_cover` at the AccC interpretation
@@ -6355,7 +6355,7 @@ Sources. I used the artifact `thomas-lamiaux/nested-eliminators` at commit `a911
 
 ### 3. Candidate notions of equivalence
 
-**Fork guard** [R] (`safechecker/theories/template-typechecker/GuardChecker/PCUICFixShape.v`; the public theorems use `structural_guard_checker`, `PCUICStructuralGuard.v:103`).
+**Fork guard** [R] (`guard/Structural/Checker/PCUICFixShape.v`; the public theorems use `structural_guard_checker`, `PCUICStructuralGuard.v:103`).
 - A fixpoint must be recursor-shaped: a match on the decreasing argument, with recursive calls only on constructor fields whose head is `tInd` of the **same kername** (`ih_entries_at`).
 - Consequences [I]:
   - Mutual blocks are fine.
@@ -13693,7 +13693,7 @@ construction. `nested_model_obligations` asks for exactly that.
     reads `uniform_prefix` over all bodies of the block (so appended
     bodies can lower the prefix and make the guard reject); counterexamples
     for both were built. The law is proved for `structural_guard_checker`
-    (`safechecker/theories/template-typechecker/GuardChecker/PCUICFixShapeRenameInd.v`) and the
+    (`guard/Structural/Checker/PCUICFixShapeRenameInd.v`) and the
     trivial guards. `rename_agree`/`rename_mib_agree`/`rename_cstr`/... and
     `nested_map_names`/`nested_map_def`/`nested_map_context` now live in
     pcuic (`PCUICInductiveRenaming`, `PCUICInductiveRenamingFacts`);
@@ -14019,7 +14019,7 @@ fields, captures mentioning variables.
 ### Guard check (2026-11-07): no recursion through containers
 
 The structural guard used by `ConsistencySpec.v`
-(`structural_guard_checker`, `safechecker/theories/template-typechecker/GuardChecker/PCUICStructuralGuard.v:103`;
+(`structural_guard_checker`, `guard/Structural/Checker/PCUICStructuralGuard.v:103`;
 `GuardDef.structural_guard Fix = FixShape.skeleton_accepted`, l.55-58,
 CoFix rejected) **cannot** recurse through a nested container:
 

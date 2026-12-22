@@ -45,6 +45,8 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 THEORIES = [
     os.path.join(ROOT, "pcuic", "theories"),
     os.path.join(ROOT, "safechecker", "theories"),
+    *(path for layer in ("PCUIC", "Checker", "Template", "Boundary")
+      for path in glob.glob(os.path.join(ROOT, "guard", "*", layer))),
 ]
 DEPFILE = os.path.join(ROOT, "pcuic", ".Makefile.rocq.d")
 
@@ -214,7 +216,8 @@ def build_order():
 
 def vo_of(path):
     rel = os.path.relpath(path, os.path.join(ROOT, "pcuic"))
-    return rel[:-2] + ".vo" if rel.endswith(".v") and not rel.startswith("..") else None
+    # rocq dep uses paths relative to pcuic/, including ../guard/*/PCUIC.
+    return rel[:-2] + ".vo" if rel.endswith(".v") else None
 
 
 def main():

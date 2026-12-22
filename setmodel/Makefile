@@ -4,27 +4,34 @@ _RocqProject: _RocqProject.in metarocq-config
 	cat metarocq-config > _RocqProject
 	cat _RocqProject.in >> _RocqProject
 
-Makefile.rocq: _RocqProject
-	rocq makefile -f _RocqProject -o Makefile.rocq
+Makefile.rocq: _RocqProject Makefile
+	rocq makefile --no-rocq-package-warning -docroot MetaRocq/SetModel -f _RocqProject -o Makefile.rocq
 
 coq: Makefile.rocq
 	$(MAKE) -f Makefile.rocq
 
 .PHONY: install html clean mrproper all tests long-test long-test-par long-test-cs long-test-typing long-test-envmodel check-cs-extracted
 
-# Run 213: the test files live in tests/ (same logical paths as theories/,
+# Run 213: optional tests live in tests/ and ../guard/ (same namespaces as theories/,
 # MetaRocq.SetModel.Legacy.X) and are NOT part of the default build.
 #   make -j8 tests      builds the theories, then every file listed in _RocqTests.in
 # The generated Makefile.tests tracks the dependencies on theories/ and between tests.
-_RocqTests: _RocqTests.in metarocq-config
-	cat metarocq-config > _RocqTests
-	cat _RocqTests.in >> _RocqTests
+_RocqTests: _RocqTests.in _RocqProject Makefile
+	grep '^-[RQ] ' _RocqProject > $@
+	cat _RocqTests.in >> $@
 
 Makefile.tests: _RocqTests
-	rocq makefile -f _RocqTests -o Makefile.tests
+	rocq makefile --no-rocq-package-warning -docroot MetaRocq/SetModelTests -f _RocqTests -o Makefile.tests
 
 tests: Makefile.tests | coq
 	$(MAKE) -f Makefile.tests
+
+.PHONY: guard guard-tests
+guard: Makefile.rocq
+	$(MAKE) -f $< $(addsuffix o,$(filter ../guard/%.v,$(shell cat _RocqProject.in)))
+
+guard-tests: Makefile.tests | coq
+	$(MAKE) -f $< $(addsuffix o,$(filter ../guard/%.v,$(shell cat _RocqTests.in)))
 
 # Long tests (NOT part of the default build; see the header of
 # tests-long/TypingAcceptance.v for what is checked and the run 123 block of
@@ -42,7 +49,7 @@ long-test: $(LONGT)/TypingAcceptance.vo $(LONGT)/TypingAcceptanceOne.vo
 
 long-test-par: $(LONGT)/TypingAcceptancePar.vo $(LONGT)/TypingAcceptanceP3.vo
 
-LONG_COMPILE = rocq c $$(grep -v '^\#' metarocq-config) -R theories MetaRocq.SetModel -R tests MetaRocq.SetModel -Q $(LONGT) ""
+LONG_COMPILE = rocq c $$(grep '^-[RQ] ' _RocqTests) -Q $(LONGT) ""
 $(LONGT)/%.vo: $(LONGT)/%.v | coq tests
 	$(LONG_COMPILE) $<
 
@@ -75,7 +82,7 @@ $(LONGT)/TypingEnvModel.vo: $(LONGDEFS)
 
 # Quote with opaque proof bodies and check the remaining type declarations.
 .PHONY: long-test-transparent
-long-test-transparent: Makefile.rocq
+long-test-transparent: Makefile.rocq _RocqTests
 	$(MAKE) -f Makefile.rocq theories/Legacy/Pipeline/NestedMvpElab.vo \
 	  theories/Inductive/Instance/NestedDirectConsistency.vo
 	$(LONG_COMPILE) $(LONGT)/TypingTransparent.v
@@ -86,7 +93,7 @@ long-test-transparent: Makefile.rocq
 # Run 154: opt-in extracted check of the same statement (not kernel-checked; see
 # tests-extracted/README.md).  Build products go to CSX_BUILD only.
 CSX_BUILD ?= $${TMPDIR:-/tmp}/check-cs-extracted
-check-cs-extracted: $(CSDEFS)
+check-cs-extracted: $(CSDEFS) | _RocqTests
 	bash tests-extracted/run.sh $(CSX_BUILD)
 
 install: Makefile.rocq
@@ -97,6 +104,7 @@ uninstall: Makefile.rocq
 
 clean: Makefile.rocq
 	$(MAKE) -f Makefile.rocq clean
+	if test -f Makefile.tests; then $(MAKE) -f Makefile.tests clean; fi
 
 mrproper:
 	rm -f Makefile.rocq Makefile.tests

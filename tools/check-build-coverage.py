@@ -4,6 +4,7 @@
 import argparse
 from collections import defaultdict
 import hashlib
+import os
 from pathlib import Path
 import re
 import shlex
@@ -30,6 +31,8 @@ LOCAL = {
     "safechecker/benchmarks/ConversionBenchmarks.v": "conversion-benchmarks",
 }
 EXTERNAL = {
+    "guard/Tree/Tests/ModelNestedListFixTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "tools/lean-arena-pipeline/extraction/Extract.v":
         "tools/lean-arena-pipeline/extraction/extract.sh (external extraction setup)",
     "tools/lean-arena-pipeline/plugin/theories/Loader.v":
@@ -47,43 +50,39 @@ EXTERNAL = {
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Core/ModelContextInsertionTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Inductive/GuardNonrecursiveBranches.v":
+    "guard/Replay/Regressions/GuardNonrecursiveBranches.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Inductive/LeanGuardReconstruction.v":
+    "guard/Replay/Regressions/LeanGuardReconstruction.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Inductive/LeanGuardBoundary.v":
+    "guard/Replay/Regressions/LeanGuardBoundary.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Inductive/ModelLeanGuardTests.v":
+    "guard/Replay/Regressions/ModelLeanGuardTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Inductive/ModelNestedGuardTests.v":
+    "guard/DirectList/Regressions/ModelNestedGuardTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/ModelListCallback.v":
+    "guard/DirectList/Tests/ModelListCallback.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/ModelRecursorFamily.v":
+    "guard/DirectList/Tests/ModelRecursorFamily.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/ModelClosedRecursor.v":
+    "guard/Rose/Tests/ModelClosedRecursor.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/ModelRoseGuard.v":
+    "guard/Rose/Tests/ModelRoseGuard.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/ModelGlobalGuard.v":
+    "guard/Global/Tests/ModelGlobalGuard.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/ModelMutualGuard.v":
+    "guard/Mutual/Tests/ModelMutualGuardTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/CertifiedCallbacks.v":
+    "guard/Global/Tests/ModelGuardEnvironment.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/ModelMutualGuardTests.v":
+    "guard/Rose/Tests/ModelRosePlan.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/ModelGuardEnvironment.v":
+    "guard/Rose/Tests/ModelClosedRecursorTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/ModelRosePlan.v":
+    "guard/Global/Tests/ModelGlobalGuardTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/ModelClosedRecursorTests.v":
+    "guard/Walk/Tests/ModelWalkGuard.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/ModelGlobalGuardTests.v":
-        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/ModelNestedListFixTests.v":
-        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "setmodel/tests/Guard/RoseSizeGuardTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "guard/MethodStructural/Tests/RoseSizeGuardTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Inductive/ModelBlockNTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Inductive/ModelBlockGTests.v":
@@ -290,7 +289,8 @@ def inspect(root, built=False, local=False):
                 errors.append(f"project absent from make all: {manifest.relative_to(root)}")
             for token in shlex.split(manifest.read_text(), comments=True):
                 if token.endswith(".v"):
-                    source = (directory / token).relative_to(root).as_posix()
+                    # Shared guard sources are registered by the project that builds them.
+                    source = Path(os.path.normpath(directory / token)).relative_to(root).as_posix()
                     registrations[source].append(manifest.relative_to(root).as_posix())
     for source, manifests in sorted(registrations.items()):
         if len(manifests) != 1:
