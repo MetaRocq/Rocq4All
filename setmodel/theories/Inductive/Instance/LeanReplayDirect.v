@@ -19,7 +19,7 @@ Import D L.
 Theorem replay_at {cf : checker_flags} find :
   guard_solutions_at (R.replay_guard find).
 Proof.
-  intros Σ φ hm _ _ hu.
+  intros Σ φ hm _ _ hu _.
   exact (@R.replay_solutions cf structural_guard_checker _ _ Σ φ
     (mk_global_env Σ.(universes) [] Retroknowledge.empty) hm
     (wf_univs (cf:=cf) (gc:=structural_guard_checker)

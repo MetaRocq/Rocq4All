@@ -563,6 +563,37 @@ that the direct check cannot register. [`mvp_env_okb_direct_iff`](setmodel/theor
 characterizes when an environment accepted by the encoding also passes
 the direct check.
 
+### Nested fixpoints
+
+[The structural extension](safechecker/theories/template-typechecker/GuardChecker/PCUICNestedStructural.v)
+keeps the structural guard's decision and obligations whenever it succeeds.
+It also handles a closed function on a tree that calls a local fixpoint
+on a list of children. The outer function may recurse on the head and the
+local function on the tail. The [rose-tree example](setmodel/tests/Guard/RoseSizeGuardTests.v)
+checks both calls and rejects recursion on either original argument.
+
+[The guard proofs](safechecker/theories/template-typechecker/GuardChecker/PCUICNestedStructuralCorrect.v)
+establish `GuardCheckerCorrect` and agreement of the Template and PCUIC
+decisions on typed erasures under the kernel assumptions. The
+[direct model](setmodel/README.md#certified-nested-guards) uses the generated
+typing obligations. This extension is separate from the broader Lean
+guard used in the executables.
+
+[OpenStructural](safechecker/theories/template-typechecker/GuardChecker/PCUICNestedMatchesCorrect.v)
+also accepts successive matches on predecessors of a natural-number-like
+value. For example, the successor of a successor can lead to `m (f k)`,
+where `k` is the innermost predecessor and `m` comes from the surrounding
+context. The [substitution regression](setmodel/tests/Inductive/ModelLeanGuardTests.v)
+checks this example with a variable and with the identity function.
+
+[MethodStructural](safechecker/theories/template-typechecker/GuardChecker/PCUICListMethodCorrect.v)
+also accepts an ambient method in a rose-tree traversal of the form
+`match t with node xs => m (sizes xs) end`. The list helper and the rest of
+the block must be closed over the ambient context. The
+[rose-tree tests](setmodel/tests/Guard/RoseSizeGuardTests.v) check that
+substituting a method with its own fixpoint preserves the three typing
+obligations.
+
 ### Current limits
 
 The [supported fragment](setmodel/README.md#known-limits) excludes, among

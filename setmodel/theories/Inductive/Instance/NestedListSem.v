@@ -2,7 +2,7 @@
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICClosed PCUICLiftSubst PCUICSigmaCalculus.
+From MetaRocq.PCUIC Require Import PCUICInduction PCUICAst PCUICTyping PCUICClosed PCUICLiftSubst PCUICSigmaCalculus.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification PCUICPositivityDefault.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec.
 From MetaRocq.SetModel Require Import NestedDirectConsistency NestedGuardDirect.
@@ -365,6 +365,14 @@ End InnerFix.
     value of its leaf-replaced form when every leaf has the value put in
     the slot of the outer function.  [lfold_ext]: the fold of a spine only
     reads the step at the elements of the spine. *)
+Local Lemma all_term_in {P Q : term -> Type} {l} : All P l ->
+  (forall a, In a l -> P a -> Q a) -> All Q l.
+Proof.
+  induction 1; intro h; constructor.
+  - apply h; [now left|assumption].
+  - apply IHX. intros a hin. apply h. now right.
+Qed.
+
 Lemma repl_leaves_interp_box g v (Σ : global_env) (T : term) (F k : nat) (y0 : ZFSet) t : Box (forall E E',
   branch_okb Σ T F k t = true ->
   (forall i, (i == F) = false -> E' i ≡ E i) -> E' F ≡ y0 ->
@@ -372,10 +380,27 @@ Lemma repl_leaves_interp_box g v (Σ : global_env) (T : term) (F k : nat) (y0 : 
      interp g v E (tApp na sA sB A B u (tRel j)) ≡ y0) ->
   interp g v E t ≡ interp g v E' (repl_leaves F t)).
 Proof.
-  induction t; constructor; intros E E' hb he hF hl;
+  induction t using term_forall_list_ind; constructor; intros E E' hb he hF hl;
     try (cbn [repl_leaves]; apply (interp_noccur g v _ (fun k => k == F));
-      [intros k' hk; apply eqb_eq in hk; subst k'; exact hb|intros i hi; exact (sym (he i hi))]).
+      [intros k' hk; apply eqb_eq in hk; subst k'; exact hb|intros fresh_index hi; exact (sym (he fresh_index hi))]).
   all: try (cbn; reflexivity).
+  1: { cbn [branch_okb] in hb. apply orb_true_iff in hb as [free|local].
+       - cbn [repl_leaves]. eapply (interp_noccur g v _ (fun j => j == F)).
+         + intros j hj. apply eqb_eq in hj. now subst.
+         + intros j hj. exact (sym (he j hj)).
+       - apply andb_prop in local as [_ local].
+         unfold local_valueb in local. apply andb_prop in local as [body lifted].
+         apply eqb_eq in body, lifted. subst t3.
+         cbn [repl_leaves interp scons]. rw -lifted.
+         refine (trans (interp_lift0 _ _ _ _ _) (trans _ (sym (interp_lift0 _ _ _ _ _)))).
+         apply interp_ext. intro j. apply sym. apply he.
+         destruct (eqb_spec (S F + j) F); [lia|reflexivity]. }
+  2: { cbn [interp repl_leaves]. rw map_map. apply fequal. apply map_eqS.
+       eapply all_term_in; [exact X|]. intros a ha [ih]. constructor.
+       apply ih; [exact (proj1 (forallb_forall _ _) hb _ ha)|exact he|exact hF|].
+       intros u' j hin. apply hl. apply in_concat. exists (leaves a).
+       split; [now apply in_map|exact hin]. }
+  try rename n into na.
   destruct IHt3 as [IH3], IHt4 as [IH4].
   cbn [branch_okb] in hb. apply andb_prop in hb as [_ hb].
   assert (gen : branch_okb Σ T F k t3 && branch_okb Σ T F k t4 = true ->
@@ -712,7 +737,11 @@ Local Ltac leaves_tac := repeat match goal with |- context [match ?t with _ => _
 
 Lemma leaves_fix t u j : In (u, j) (leaves t) -> exists d', u = tFix [d'] 0.
 Proof.
-  induction t; cbn; try tauto. leaves_tac.
+  induction t using term_forall_list_ind; cbn; try tauto.
+  2: { intros h. apply in_concat in h as [l [hl hx]].
+       apply in_map_iff in hl as [x [<- hin]].
+       destruct (All_In _ _ x hin X) as [ih]. exact (ih hx). }
+  leaves_tac.
   all: try tauto.
   all: intros h; first [destruct h as [h|[]]; inversion h; subst; eexists; reflexivity
                        | apply in_app_or in h; destruct h; eauto].
@@ -722,7 +751,12 @@ Lemma leaves_obligations T P sT sP F t d' j :
   In (tFix [d'] 0, j) (leaves t) ->
   incl (inner_obligations T P sT sP F d') (branch_obligations T P sT sP F t).
 Proof.
-  induction t; cbn; try tauto. leaves_tac.
+  induction t using term_forall_list_ind; cbn; try tauto.
+  2: { intros h. apply in_concat in h as [l [hl hx]].
+       apply in_map_iff in hl as [x [<- hin]].
+       destruct (All_In _ _ x hin X) as [ih]. intros ob ho. apply in_concat. exists (branch_obligations T P sT sP F x).
+       split; [now apply in_map|exact (ih hx ob ho)]. }
+  leaves_tac.
   all: try tauto.
   all: intros h; first [destruct h as [h|[]]; inversion h; subst; apply incl_refl
                        | apply in_app_or in h; destruct h; eauto using incl_appl, incl_appr].
@@ -1251,7 +1285,11 @@ Lemma branch_okb_leaf Σ T F k t d' j :
   NestedListGuard.branch_okb Σ T F k t = true -> In (tFix [d'] 0, j) (leaves t) ->
   inner_okb Σ T F d' = true /\ j < k.
 Proof.
-  induction t; cbn; try tauto. leaves_tac.
+  induction t using term_forall_list_ind; cbn; try tauto.
+  2: { intros hb h. apply in_concat in h as [l [hl hx]].
+       apply in_map_iff in hl as [x [<- hin]].
+       destruct (All_In _ _ x hin X) as [ih]. exact (ih (proj1 (forallb_forall _ _) hb _ hin) hx). }
+  leaves_tac.
   all: intros hb h.
   all: repeat match goal with H : (_ && _) = true |- _ => apply andb_prop in H; destruct H end.
   all: first [destruct h as [h|[]]; inversion h; subst; split; [assumption|apply Nat.ltb_lt; assumption]
@@ -2349,17 +2387,17 @@ Proof.
   rw e in obs. exact (All_In_ob _ _ obs ob hob).
 Qed.
 
-Lemma nested_prems_headok {cf : checker_flags} (Σ : global_env) φ Γ d :
-  @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ [d] ->
+Lemma nested_prems_headok {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) φ Γ d :
+  @fix_prems cf gc (Σ, φ) (genv_of Σ.(declarations)) Γ [d] ->
   forall v γ, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
   headok (genv_of Σ.(declarations)) v γ d.(dtype).
 Proof.
   intros (_ & _ & tys & _) v γ hv hγ.
-  exact (ordinary_fix_headok (Σ, φ) (genv_of Σ.(declarations)) (fun Δ t T => @typing cf list_nested_guard (Σ, φ) Δ t T) Γ [d] tys v γ hv hγ 0 (le_n _)).
+  exact (ordinary_fix_headok (Σ, φ) (genv_of Σ.(declarations)) (fun Δ t T => @typing cf gc (Σ, φ) Δ t T) Γ [d] tys v γ hv hγ 0 (le_n _)).
 Qed.
 
-Lemma nested_prems_bodies {cf : checker_flags} (Σ : global_env) φ Γ d :
-  @fix_prems cf list_nested_guard (Σ, φ) (genv_of Σ.(declarations)) Γ [d] ->
+Lemma nested_prems_bodies {cf : checker_flags} {gc : GuardChecker} (Σ : global_env) φ Γ d :
+  @fix_prems cf gc (Σ, φ) (genv_of Σ.(declarations)) Γ [d] ->
   forall v γ, satisfies v (global_ext_constraints (Σ, φ)) -> sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
   forall l, #|l| = #|[d]| ->
      (forall k, k < #|[d]| -> nth k l ∅ ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k)) ->
@@ -2368,7 +2406,7 @@ Lemma nested_prems_bodies {cf : checker_flags} (Σ : global_env) φ Γ d :
        ∈ interp (genv_of Σ.(declarations)) v γ (fdty [d] k).
 Proof.
   intros (_ & _ & _ & bds & _) v γ hv hγ.
-  exact (ordinary_fix_bodies (Σ, φ) (genv_of Σ.(declarations)) (fun Δ t T => @typing cf list_nested_guard (Σ, φ) Δ t T) Γ [d] bds v γ hv hγ).
+  exact (ordinary_fix_bodies (Σ, φ) (genv_of Σ.(declarations)) (fun Δ t T => @typing cf gc (Σ, φ) Δ t T) Γ [d] bds v γ hv hγ).
 Qed.
 
 

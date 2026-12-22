@@ -182,6 +182,8 @@ theories/Inductive/Instance/GuardPositivity.v
 theories/Inductive/Instance/LeanReplayDirect.v
 theories/Inductive/Instance/NestedListSem.v
 theories/Inductive/Instance/NestedListGuardDirect.v
+theories/Inductive/Instance/NestedMatchesDirect.v
+theories/Inductive/Instance/ListMethodDirect.v
 theories/CheckerConsistencySpec.v
 theories/CheckerConsistency.v
 theories/Assumptions.v

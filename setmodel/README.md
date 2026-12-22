@@ -929,7 +929,7 @@ under a second guard above the inductive blocks checked by the direct route.
   `env_model_wf_nestedc`, `top` definitions only, typed under `other`, which
   rejects cofixpoints and solves its fixpoints (`guard_solutions_at other`,
   through `sound_in_guard`). Inductive blocks must all be in `bottom`.
-- [`Guard/NestedListGuard.v`](theories/Guard/NestedListGuard.v):
+- [`PCUICNestedListGuard.v`](../safechecker/theories/template-typechecker/GuardChecker/PCUICNestedListGuard.v):
   `list_nested_guard`, the structural guard extended by the decidable class
   `nested_listb` (a fixpoint whose branches call it only through an inner
   fixpoint on a `list`-shaped field, e.g. rose-tree `size`);
@@ -1368,6 +1368,71 @@ The previous, historical version of this file (the development log of the
 nested model) is in the git history, at commit `725b343d1`.
 
 ## Certified nested guards
+
+The pair `NestedStructural.checker` and `NestedStructural.template` in
+[PCUICNestedStructural.v](../safechecker/theories/template-typechecker/GuardChecker/PCUICNestedStructural.v)
+tries the structural rule first. The additional rule checks one closed
+outer definition with a local helper on a list-shaped field. The outer
+inductive must have no parameters and the block must have no free universe
+variables. Only the tree and container declarations are looked up.
+The guard decides on annotation skeletons. If the annotated block cannot
+supply the corresponding steps, the checker emits the untypable
+`annotation_mismatch` obligation.
+
+[PCUICNestedStructuralCorrect.v](../safechecker/theories/template-typechecker/GuardChecker/PCUICNestedStructuralCorrect.v)
+proves `nested_structural_correct`, `nested_structural_body_stable` and
+`nested_structural_correspondence`. In
+[NestedListGuardDirect.v](theories/Inductive/Instance/NestedListGuardDirect.v),
+`nested_structural_solutions` uses typing of the nil, cons and outer steps
+to obtain a unique solution. `nested_structural_model`,
+`nested_structural_consistency` and `nested_structural_empty` apply this
+result to definitions above an axiom-free base checked by the structural
+guard and `direct_okb`. This still requires well-formedness of the full
+environment under the extended guard. The proof does not derive typing
+of the steps from a successful Template decision alone.
+
+The pair `OpenStructural.checker` and `OpenStructural.template` preserves
+those decisions and obligations and adds
+[successive predecessor matches](../safechecker/theories/template-typechecker/GuardChecker/PCUICNestedMatches.v).
+The new rule handles a single function from an informative, monomorphic
+type to itself. It checks a nullary zero constructor and a successor with
+one recursive field. Each match returns zero on the zero branch. After at
+least two matches, the successor branch may call the function on the latest
+predecessor, optionally applying a method from the ambient context to that
+result. The method is lowered out of the local binders and lifted back to
+check that it captures none of them. Substitution can therefore replace a
+method variable by a lambda. The generated obligations check zero and, when
+present, the method at the endofunction type in the ambient context.
+
+[OpenStructural’s proofs](../safechecker/theories/template-typechecker/GuardChecker/PCUICNestedMatchesCorrect.v)
+establish the guard laws, body stability and typed Template correspondence.
+[NestedMatchesDirect.v](theories/Inductive/Instance/NestedMatchesDirect.v)
+uses the predecessor's induction hypothesis at each match and the method's
+typing obligation at the final call. The direct model and consistency
+results retain the same environment requirements as the list extension.
+
+The pair `MethodStructural.checker` and `MethodStructural.template` adds an
+[ambient method for a list traversal](../safechecker/theories/template-typechecker/GuardChecker/PCUICListMethod.v).
+It handles a single outer function matching a tree with one constructor
+and one list field. In the branch `node xs => m (sizes xs)`, the rule
+checks that `m` comes from outside the recursive function, the tree binder
+and the branch. Everything else in the block must be closed over the
+ambient context and universe variables. The usual list checks apply to
+the helper, including descent on the head and tail.
+
+The outer typing obligation uses `let f := m in f` in place of `m`. This
+keeps the traversal from treating a fixpoint inside a substituted method
+as another list helper. The [guard laws](../safechecker/theories/template-typechecker/GuardChecker/PCUICListMethodCorrect.v)
+give priority to this rule over the closed list rule when both apply, so
+closing the method by substitution preserves the obligations. Ordinary
+structural calls retain their existing obligations.
+[ListMethodDirect.v](theories/Inductive/Instance/ListMethodDirect.v) proves
+that the let has the same interpretation as the original method and
+transfers the unique solution of the list recursion to the original block.
+The model and consistency results require typed obligations, as for the
+other certified guards. The [tests](tests/Guard/RoseSizeGuardTests.v)
+exercise both decisions, substitution by a lambda and a partially applied
+recursive addition, and rejection of calls on the original tree or list.
 
 [ModelNestedFix.v](theories/Guard/ModelNestedFix.v) gives a sufficient condition
 for a nested recursive block to have a unique typed solution in the existing

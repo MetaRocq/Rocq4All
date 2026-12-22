@@ -6,6 +6,7 @@ From MetaRocq.PCUIC Require Import PCUICTyping PCUICGuardSpecification PCUICRefl
 From MetaRocq.PCUIC Require Import PCUICAst PCUICContextInsertion PCUICAstUtils PCUICUnivSubst PCUICGuard.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateConversionFoundations TemplateStaged.
 From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard TemplateLeanGuard PCUICStructuralGuard TemplateDirectListGuard.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICNestedStructural PCUICNestedStructuralCorrect PCUICNestedMatchesCorrect PCUICNestedMatches.
 From MetaRocq.SafeChecker.GuardChecker Require PCUICStructuralGuardTests.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SetModel Require Import SetTheory ModelLeanGuard ModelNestedGuardTests ReplayDepth ReplayObligations ReplayCases ReplaySelection.
@@ -1146,5 +1147,74 @@ Proof.
     prefix_wf [] ambient via_method replace_method typed_method accepted).
 Qed.
 End Synchronized.
+
+Section StructuralExtension.
+Local Instance extended : GuardChecker := NestedStructural.checker.
+
+(** The direct recursive field can be passed through an ambient method.
+    Its identity substitution follows from the same law as any substitution. *)
+Local Definition direct_method := G.fix1 0 (tLambda G.g_name G.g_sort G.g_sort G.natT G.natT
+  (X.target_case 1 (apply_nat (tRel 3) (apply_nat (tRel 2) (tRel 0))))).
+
+Example direct_method_preserved :
+  fix_guard local_env ambient direct_method /\
+  fix_guard local_env [] (inst_mfix direct_method replace_method).
+Proof.
+  have ok : fix_guard local_env ambient direct_method by vm_compute; reflexivity.
+  split; [exact ok|].
+  exact (@guard_inst sprop_checker_flags extended (nested_structural_correct _) sprop_checker_flags
+    _ Fix local_env prefix_wf [] ambient direct_method replace_method typed_method ok).
+Qed.
+
+(** The two successive matches in [via_method] need another descent rule.
+    This example records the coverage boundary on both sides of substitution. *)
+Example deeper_method_outside_fragment :
+  NestedStructural.accepts prefix via_method = false /\
+  NestedStructural.accepts prefix (inst_mfix via_method replace_method) = false.
+Proof. vm_compute. split; reflexivity. Qed.
+End StructuralExtension.
+
+Section NestedMethod.
+Local Instance open_guard : GuardChecker := OpenStructural.checker.
+
+Example deeper_method_preserved :
+  fix_guard local_env ambient via_method /\
+  fix_guard local_env [] (inst_mfix via_method replace_method).
+Proof.
+  have ok : fix_guard local_env ambient via_method by vm_compute; reflexivity.
+  split; [exact ok|].
+  exact (@guard_inst sprop_checker_flags open_guard (OpenStructural.open_structural_correct _) sprop_checker_flags
+    _ Fix local_env prefix_wf [] ambient via_method replace_method typed_method ok).
+Qed.
+
+Example method_steps :
+  guard_obligations local_env via_method =
+    [NestedMatches.entry G.zero G.natT; NestedMatches.entry (tRel 0) (NestedMatches.step_type (mkInd G.nat_kn 0))] /\
+  guard_obligations local_env (inst_mfix via_method replace_method) =
+    [NestedMatches.entry G.zero G.natT; NestedMatches.entry identity_method (NestedMatches.step_type (mkInd G.nat_kn 0))].
+Proof. vm_compute. split; reflexivity. Qed.
+Local Definition three_matches method arg :=
+  G.fix1 0 (tLambda G.g_name G.g_sort G.g_sort G.natT G.natT
+    (X.target_case 1 (X.target_case 2 (X.target_case 3
+      (apply_nat method (apply_nat (tRel 4) (tRel arg))))))).
+
+Local Definition decisions mf :=
+  (OpenStructural.accepts prefix mf,
+   @template_guard OpenStructural.template prefix.(universes) local_env.2 prefix.(retroknowledge)
+      X.ds false [] (map template_erased_definition mf)).
+
+Example nested_method_both :
+  decisions via_method = (true,true) /\
+  decisions (inst_mfix via_method replace_method) = (true,true) /\
+  decisions (three_matches (tRel 5) 0) = (true,true).
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
+(** Under three successor binders the original major is at 3 and the
+    recursive function at 4. Neither is a free method. *)
+Example reject_original_or_captured :
+  decisions (three_matches (tRel 5) 3) = (false,false) /\
+  decisions (three_matches (tRel 4) 0) = (false,false).
+Proof. vm_compute. split; reflexivity. Qed.
+End NestedMethod.
 End MethodSubstitution.
 End ReplayTests.
