@@ -490,13 +490,19 @@ typed. In `Replay.synchronized_cast`, this exposes the untypable
 fixpoint solution property from the actual typing and semantic premises.
 `Replay.synchronized_open` types both members of the ambient-method example.
 
-The synchronized checker cannot supply `GuardCheckerCorrect`.
-`Replay.synchronized_inst_fails` proves that substituting a well-typed
-identity function for the ambient method changes the verdict. The
-original call applies a variable to a constructor. After substitution
-the same argument is passed to a lambda, where the descent scan
-requires an accessible field. This violates `guard_inst` independently
-of obligation typing. The production guard is unchanged.
+In `Replay.synchronized_inst`, replacing the ambient method by the
+identity function preserves acceptance of the application to a constructor.
+The descent scan can skip this application because it is in scope and
+contains no reference to the recursive block. The set-model proof carries
+this absence of references through case arms, arguments and local binders.
+
+A separate example still rules out `GuardCheckerCorrect`.
+`MethodSubstitution.synchronized_inst_fails` passes the result of a
+decreasing recursive call to the ambient method. The application now
+contains a recursive reference. After the same typed substitution the
+applied lambda requires an accessible field as its argument, and the
+recursive result fails that check. This violates `guard_inst` independently
+of obligation typing.
 
 ### Replay in the direct model
 

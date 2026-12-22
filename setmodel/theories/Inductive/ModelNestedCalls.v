@@ -116,6 +116,17 @@ Definition arities (defs : B.mfixpoint Ast.term) := List.rev (map B.rarg defs).
 Definition reference (ctx : list guard_slot) (defs : B.mfixpoint Ast.term) k :=
   length ctx + (length defs - S k).
 
+Lemma reference_occurs ctx defs k d actuals :
+  nth_error defs k = Some d ->
+  Ast.noccur_between (length ctx) (length (arities defs))
+    (Ast.tApp (Ast.tRel (reference ctx defs k)) actuals) = false.
+Proof.
+  intros hd. assert (bound : k < length defs) by (apply nth_error_Some; congruence).
+  cbn [Ast.noccur_between]. unfold reference, arities. rewrite List.length_rev, length_map.
+  apply andb_false_iff. left. apply orb_false_iff.
+  split; [apply Nat.ltb_ge|apply Nat.leb_gt]; lia.
+Qed.
+
 Lemma selected_mark outer ds defs ctx k d actuals heads :
   nth_error defs k = Some d ->
   DirectList.scan outer ds (arities defs) heads ctx []
@@ -125,7 +136,8 @@ Lemma selected_mark outer ds defs ctx k d actuals heads :
 Proof.
   intros hd check.
   assert (bound : k < length defs) by (apply nth_error_Some; congruence).
-  cbn [DirectList.scan] in check.
+  cbn [DirectList.scan] in check. unfold DirectList.independent_application in check.
+  rewrite (reference_occurs ctx defs k d actuals hd) in check. cbn [andb] in check.
   apply andb_true_iff in check as [check _].
   unfold DirectList.call_ok, reference, arities in check.
   assert (skip : (length ctx + (length defs - S k) <? length ctx) = false).
@@ -390,6 +402,7 @@ Inductive aligned : list guard_slot -> list guard_slot -> Ast.term -> rhs -> ZFS
     (Θ : (ZFSet -> ZFSet) -> (ZFSet -> ZFSet) -> ZFSet -> ZFSet)
     AX AY hAX hAY BX BY gX gY hmaps hacc ix inner small E X y
     (F : ZFSet -> ZFSet -> rhs) C :
+    Ast.noccur_between (length ctx) (length (arities defs)) cb = false ->
     Ast.closedn (length ctx) cb = false ->
     AC.TSp n X ->
     y ∈ na_F (compose_occ n (container_occ n Θ AX AY hAX hAY BX BY gX gY hmaps hacc ix)
@@ -408,12 +421,46 @@ Inductive aligned : list guard_slot -> list guard_slot -> Ast.term -> rhs -> ZFS
         cb (F i z) (C i z)) ->
     aligned ctx [] (Ast.tApp (Ast.tConst name inst) [A;Q;base;cb;xs]) (F (ix E) y) (C (ix E) y).
 
-Lemma aligned_sound
+(** A whole application may pass without scanning its subterms. In
+    that case absence of the enclosing recursive binders propagates to
+    each subterm used by the alignment derivation. *)
+Local Definition checked_or_free ctx pending t :=
+  DirectList.scan outer ds (arities defs) true ctx pending t = true \/
+  Ast.noccur_between (length ctx) (length (arities defs)) t = true.
+
+Local Lemma checked_call_scan ctx actuals k d :
+  nth_error defs k = Some d ->
+  checked_or_free ctx [] (Ast.tApp (Ast.tRel (reference ctx defs k)) actuals) ->
+  DirectList.scan outer ds (arities defs) true ctx []
+    (Ast.tApp (Ast.tRel (reference ctx defs k)) actuals) = true.
+Proof.
+  intros hd [h|h]; [exact h|]. rewrite (reference_occurs ctx _ _ _ _ hd) in h. discriminate.
+Qed.
+
+Local Lemma checked_arm ctx ci p c brs k br :
+  checked_or_free ctx [] (Ast.tCase ci p c brs) ->
+  nth_error brs k = Some br ->
+  checked_or_free (branch_slots ds ci.(BasicAst.ci_ind) k br (observe ds ctx c) ++ ctx)
+    [] br.(Ast.bbody).
+Proof.
+  intros [h|h] member; [left; eapply scan_arm; eauto|right].
+  apply andb_true_iff in h as [_ arms].
+  apply forallb_forall with (x := br) in arms; [|exact (nth_error_In _ _ member)].
+  rewrite length_app. unfold branch_slots.
+  match goal with |- context [match ?fields with Some _ => _ | None => _ end] =>
+    destruct fields as [ctor|] end; [destruct (Nat.eqb _ _) eqn:size|];
+    try rewrite repeat_length; try exact arms.
+  rewrite List.length_map. apply Nat.eqb_eq in size.
+  exact (eq_ind_r (fun n => Ast.noccur_between (n + length ctx) (length (arities defs))
+    br.(Ast.bbody) = true) arms size).
+Qed.
+
+Local Lemma aligned_checked
     (len : length defs = length mfix)
     (calls : forall j b y, P j b y -> permission j b y)
     ctx pending t F C :
   aligned ctx pending t F C ->
-  DirectList.scan outer ds (arities defs) true ctx pending t = true ->
+  checked_or_free ctx pending t ->
   branch_ih D T F C.
 Proof.
   intro cert. induction cert as
@@ -432,55 +479,90 @@ Proof.
     |ctx j args i a F A K C ha _ ih _ cont
     |ctx s pending d key decl ui level ann j a x e valid F C ind mem dom _ ih
     |ctx name inst A Q base cb xs Θ AX AY hAX hAY BX BY gX gY hmaps hacc ix inner
-      small E X y F C open_cb hX hy hlist _ ih]; intro scan.
+      small E X y F C rec_cb open_cb hX hy hlist _ ih]; intro scan.
   - exact (branch_pure D T _ _ val).
   - exact (branch_eq D T _ _ _ (ih scan) e).
   - exact (branch_bind D T F A (fun x _ => f x) C (ih scan)
       (fun x hx => branch_pure D T _ _ (map_ok x hx))).
   - exact known.
-  - unfold permission in calls. rewrite relevant in calls.
+  - apply (checked_call_scan _ _ _ _ hd) in scan. unfold permission in calls. rewrite relevant in calls.
     destruct (selected_mark _ _ _ _ _ _ _ _ hd scan) as [selected [arg hit]].
     pose proof (hole_ih n P _ junk _ (family (k,e)) (params (k,e))
       (marks selected arg hit) (eqS_refl _)) as smaller.
     exact (calls _ _ _ smaller k e domain (eqS_refl _) (eqS_refl _)).
-  - unfold permission in calls. rewrite proof in calls.
+  - apply (checked_call_scan _ _ _ _ hd) in scan. unfold permission in calls. rewrite proof in calls.
     destruct (selected_mark _ _ _ _ _ _ _ _ hd scan) as [selected [arg hit]].
     pose proof (hole_ih n P _ junk _ (family (k,e)) (params (k,e))
       (marks selected arg hit) (eqS_refl _)) as smaller.
     assert (hk : k < length mfix) by (rewrite <- len; apply nth_error_Some; congruence).
     exact (branch_pure D T _ _ (calls _ _ _ smaller k e hk domain (eqS_refl _) (eqS_refl _))).
-  - unfold permission in calls. rewrite data_case in calls.
+  - apply (checked_call_scan _ _ _ _ hd) in scan. unfold permission in calls. rewrite data_case in calls.
     exact (checked_interp P n g v γ mfix m family params major D
       outer ds defs ctx true actuals k d Δ U ρ args Q C hd len scan env rel tuples
       calls shape size typed result marks).
   - apply (view _). intros id k cd pv iv bs hi hk hp hv hf ea ex fields.
     exact (ih id k cd pv iv bs hi hk hp hv hf ea ex fields
-      (scan_arm _ _ _ _ _ _ _ _ _ _ scan (arms id k cd hi hk))).
+      (checked_arm _ _ _ _ _ _ _ scan (arms id k cd hi hk))).
   - refine (inspect_case g kn md u v n nest γ mfix m P j a x D ρ ci p c brs C
       view rel eq _).
     intros id k cd pv iv bs hi hk hp hv hf ea ex fields R use.
     destruct (arms id k cd hi hk) as [single [hs ht]].
     exact (use (dst k) single ht (ih id k cd pv iv bs hi hk hp hv hf ea ex fields
-      (scan_arm _ _ _ _ _ _ _ _ _ _ scan hs))).
-  - apply ih. destruct f; try discriminate; now apply andb_true_iff in scan as [_ scan].
-  - apply ih. now apply andb_true_iff in scan as [_ scan].
-  - apply andb_true_iff in scan as [_ scan].
-    exact (branch_lambda D T _ _ _ (fun x hx => ih x hx scan)).
+      (checked_arm _ _ _ _ _ _ _ scan hs))).
+  - apply ih. destruct scan as [scan|free].
+    + cbn [DirectList.scan] in scan.
+      destruct (DirectList.independent_application _ _ _ _) eqn:free.
+      * right. apply andb_true_iff in free as [free _]. now apply andb_true_iff in free as [free _].
+      * left. destruct f; try discriminate; now apply andb_true_iff in scan as [_ scan].
+    + right. now apply andb_true_iff in free as [free _].
+  - apply ih. destruct scan as [scan|free].
+    + left. now apply andb_true_iff in scan as [_ scan].
+    + right. now apply andb_true_iff in free as [_ free].
+  - refine (branch_lambda D T _ _ _ (fun x hx => ih x hx _)).
+    destruct scan as [scan|free].
+    + left. now apply andb_true_iff in scan as [_ scan].
+    + right. now apply andb_true_iff in free as [_ free].
   - refine (branch_bind D T F A K C (ih _) (fun x hx => cont x hx scan)).
-    apply andb_true_iff in scan as [_ all].
-    exact (proj1 (forallb_forall _ _) all a (nth_error_In _ _ ha)).
-  - apply andb_true_iff in scan as [_ inherited].
-    refine (nested_induction g key decl ui v level ann ind
+    destruct scan as [scan|free].
+    + cbn [DirectList.scan] in scan.
+      destruct (DirectList.independent_application _ _ _ _) eqn:free.
+      * right. apply andb_true_iff in free as [free _]. apply andb_true_iff in free as [_ all].
+        exact (proj1 (forallb_forall _ _) all a (nth_error_In _ _ ha)).
+      * left. apply andb_true_iff in scan as [_ all].
+        exact (proj1 (forallb_forall _ _) all a (nth_error_In _ _ ha)).
+    + right. apply andb_true_iff in free as [_ all].
+      exact (proj1 (forallb_forall _ _) all a (nth_error_In _ _ ha)).
+  - refine (nested_induction g key decl ui v level ann ind
       (fun i b y => forall r, valid i b y r -> branch_ih D T (F i b y r) (C i b y r))
       _ j a x mem e dom).
-    intros i b y view r hr. exact (ih i b y r hr view inherited).
-  - cbn [DirectList.scan] in scan. rewrite open_cb in scan.
+    intros i b y view r hr. apply (ih i b y r hr view).
+    destruct scan as [scan|free].
+    + left. now apply andb_true_iff in scan as [_ inherited].
+    + right. cbn [Ast.noccur_between forallb B.test_def] in free.
+      now apply andb_true_iff in free as [[_ free]%andb_true_iff _].
+  - destruct scan as [scan|free].
+    2: { cbn [Ast.noccur_between forallb] in free. rewrite rec_cb in free.
+         repeat rewrite andb_true_iff in free. intuition discriminate. }
+    cbn [DirectList.scan] in scan. unfold DirectList.independent_application in scan.
+    cbn [Ast.noccur_between forallb] in scan. rewrite rec_cb, open_cb in scan.
+    repeat rewrite andb_false_r in scan.
     cbn [andb orb] in scan. apply andb_true_iff in scan as [h body].
     apply andb_true_iff in body as [mark body].
     refine (fold_branch n Θ AX AY hAX hAY BX BY gX gY hmaps hacc ix inner small E X
       P D T y F C hX hy (hlist (head_mark ds ctx (Ast.tConst name inst) xs _)) _).
     + destruct (list_fold_head ds ctx (Ast.tConst name inst) xs); try discriminate; exact mark.
-    + intros i z hz hd ht. exact (ih i z hz hd ht body).
+    + intros i z hz hd ht. exact (ih i z hz hd ht (or_introl body)).
+Qed.
+
+Lemma aligned_sound
+    (len : length defs = length mfix)
+    (calls : forall j b y, P j b y -> permission j b y)
+    ctx pending t F C :
+  aligned ctx pending t F C ->
+  DirectList.scan outer ds (arities defs) true ctx pending t = true ->
+  branch_ih D T F C.
+Proof.
+  intros cert scan. exact (aligned_checked len calls _ _ _ _ _ cert (or_introl scan)).
 Qed.
 
 End Branch.

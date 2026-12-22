@@ -48,6 +48,12 @@ Fixpoint on_major ds i (t : term) :=
   | _, _ => false
   end.
 
+(** The current block occupies indices [k] through [k + n - 1].
+    The occurrence check alone also allows dangling references, so check
+    the full scope including the ambient context. *)
+Definition independent_application outer k n (t : term) :=
+  noccur_between k n t && closedn (k + n + outer) t.
+
 (** [ctx] counts exactly the local binders, with the recursive block
     immediately outside them. Closed subterms cannot name a member.
     Applied lambdas consume all arguments before the next case or
@@ -68,19 +74,23 @@ Fixpoint scan outer ds arities (heads : bool) ctx pending (t : term) : bool :=
   | _ :: _, _ => false
   | [], tLambda _ ty b =>
     closedn k ty && scan outer ds arities heads (Unknown :: ctx) [] b
-  | [], tApp (tRel n) args =>
-    call_ok outer ds arities ctx n args && forallb (scan outer ds arities heads ctx []) args
-  | [], tApp (tLambda _ _ _ as f) args
-  | [], tApp (tFix _ _ as f) args =>
-    forallb (accessible ds k) args &&
-    scan outer ds arities heads ctx (map (observe ds ctx) args) f
-  | [], tApp (tConst _ _ as f) [a; q; b; s; xs] =>
-    closedn k s && forallb (closedn k) [a;q;b;xs] ||
-    (heads && forallb (closedn k) [a;q;b] && accessible ds k xs &&
-     callback s &&
-     let mark := list_fold_head ds ctx f xs in
-     descends 0 mark &&
-     scan outer ds arities heads ctx [mark; Unknown; Unknown] s)
+  | [], tApp f args =>
+    if independent_application outer k (length arities) t then true else
+    match f, args with
+    | tRel n, _ =>
+      call_ok outer ds arities ctx n args && forallb (scan outer ds arities heads ctx []) args
+    | tLambda _ _ _, _ | tFix _ _, _ =>
+      forallb (accessible ds k) args &&
+      scan outer ds arities heads ctx (map (observe ds ctx) args) f
+    | tConst _ _, [a; q; b; s; xs] =>
+      closedn k s && forallb (closedn k) [a;q;b;xs] ||
+      (heads && forallb (closedn k) [a;q;b] && accessible ds k xs &&
+       callback s &&
+       let mark := list_fold_head ds ctx f xs in
+       descends 0 mark &&
+       scan outer ds arities heads ctx [mark; Unknown; Unknown] s)
+    | _, _ => closedn k t
+    end
   | [], tCase ci p c bs =>
     accessible ds k c && test_predicate_k (fun _ => true) closedn k p &&
     let fix branches i bs :=

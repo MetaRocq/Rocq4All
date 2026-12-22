@@ -605,17 +605,23 @@ check. In list mode a failure of both checks rejects the block. The
 traversal tracks recursive bindings by de Bruijn index and bounds outer
 references by the local context length. It checks every member of a
 nonempty block. A body can start with a case or a recognized list fold
-on its declared major. Recursive arguments can follow variables,
-projections and verified unit thunk applications. Unsupported syntax
-must be closed relative to the local binders.
+on its declared major. At each application, `independent_application`
+checks that neither the function nor its arguments mention any member of
+the current recursive block and that every variable is in scope. This
+allows applications such as `(fun x => x) true` without requiring a
+constructor argument to be a smaller field. If the application mentions
+the block, the usual descent checks apply. Recursive arguments can follow
+variables, projections and verified unit thunk applications.
 
 [TemplateDirectListGuardSoundness.v](template-typechecker/GuardChecker/TemplateDirectListGuardSoundness.v)
 proves `guard_sound` for all fixed arguments and major values. The `safe`
 certificate recovers the staged lookup, fold equations and callback scope.
 The `invokes` relation follows calls through arguments, lambdas, case fields,
 list visits with arbitrary induction hypotheses, and fully applied singleton
-helpers. Each helper is checked against its own major and separately for
-calls into the enclosing block. Only its major inherits an outer mark.
+helpers. The proof of `invokes_mentions` rules out any such call in an
+independent application. For an applied helper that refers to the enclosing
+block, the scan checks the helper's own major and the calls into the
+enclosing block separately. Only its major inherits an outer mark.
 `reentry_bound` and `helper_accessible` propagate the bound and accessibility
 through successive recursive helper calls.
 

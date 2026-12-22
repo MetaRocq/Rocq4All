@@ -31,6 +31,35 @@ def nat_rec(loop):
     return "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows)
 
 
+def independent_application():
+    """Pass Bool.true to a lambda in the leaf rule of the nested Tree recursor."""
+    rows = []
+    for line in (HERE / "fixtures/lean/NestedPipeline.ndjson").read_text().splitlines():
+        row = json.loads(line)
+        if "inductive" in row and row["inductive"]["types"][0]["numNested"]:
+            break
+        rows.append(row)
+    else:
+        raise AssertionError("Missing nested Tree recursor")
+    expr = {r["ie"]: r for r in rows if "ie" in r}
+    leaf = row["inductive"]["recs"][1]["rules"][0]
+    assert leaf["rhs"] == 133 and expr[129]["lam"]["body"] == 13
+    assert expr[43]["const"]["name"] == 15 and expr[47]["const"]["name"] == 17
+    # Under the additional binder, lift the reference to the leaf method by one.
+    lifted = next(i for i, e in expr.items() if e.get("bvar") == expr[13]["bvar"] + 1)
+    n = max(expr) + 1
+    rows.append({"ie": n, "lam": {"binderInfo": "default", "body": lifted, "name": 13, "type": 43}})
+    rows.append({"ie": n + 1, "app": {"fn": n, "arg": 47}})
+    n += 1
+    # Rebuild the five rule binders around (fun (_ : Bool) => leaf) true.
+    for i in range(129, 134):
+        rows.append({"ie": n + 1, "lam": dict(expr[i]["lam"], body=n)})
+        n += 1
+    leaf["rhs"] = n
+    rows.append(row)
+    return "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows)
+
+
 def expect(checker, flags, source, accept, output=None):
     cmd = [checker, *flags, source]
     if output:
@@ -57,6 +86,8 @@ def main():
         modes.extend([(), ("--incremental",), ("--incremental", "--ln")])
     with tempfile.TemporaryDirectory() as work:
         good, bad = (Path(work) / name for name in ("valid.ndjson", "loop.ndjson"))
+        independent = Path(work) / "independent.ndjson"
+        independent.write_text(independent_application())
         good.write_text(nat_rec(False))
         bad.write_text(nat_rec(True))
         for mode in modes:
@@ -67,6 +98,7 @@ def main():
             if mode in ((), ("--incremental",)):
                 expect(checker, mode, bad, False, Path(work) / "rejected.ndjson")
             expect(checker, mode, HERE / "fixtures/lean/NestedPipeline.ndjson", True)
+            expect(checker, mode, independent, True)
             # Acc.rec passes its functional constructor field to a rule binder.
             expect(checker, mode, HERE.parent / "tools/lean-template-import/tests/ClosedCertificates.ndjson", True)
         if not args.template_first_only:

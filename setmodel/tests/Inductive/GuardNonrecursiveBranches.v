@@ -936,10 +936,8 @@ Proof.
 Qed.
 End Synchronized.
 
-(** Substitution is a separate issue from agreement on erased syntax.
-    Lean accepts the ambient method applied to a constructor. Substituting
-    a lambda makes that constructor an argument of an applied lambda,
-    for which the descent scan requires an accessible field. *)
+(** The ambient method is applied to a constructor. Its replacement
+    by the identity is a well-scoped application independent of the block. *)
 Section Method.
 Local Existing Instance sprop_checker_flags.
 Local Existing Instance sync.
@@ -955,17 +953,11 @@ Proof.
     intros b hb. discriminate.
 Qed.
 
-Theorem synchronized_inst_fails flags :
-  @PCUICGuardSpecification.GuardCheckerCorrect flags sync -> False.
-Proof.
-  intros correct.
-  have accepted : fix_guard Σ [method_arg] open_pair by reflexivity.
-  have rejected : ~ fix_guard Σ [] (inst_mfix open_pair replace_method)
-    by vm_compute; discriminate.
-  apply rejected.
-  exact (@PCUICGuardSpecification.guard_inst flags sync correct sprop_checker_flags _ Fix Σ
-    environment_wf [] [method_arg] open_pair replace_method method_typed accepted).
-Qed.
+Example synchronized_inst :
+  (Σ ⨾ [] ⊢s replace_method : [method_arg]) ×
+  (fix_guard Σ [method_arg] open_pair /\
+   fix_guard Σ [] (inst_mfix open_pair replace_method)).
+Proof. split; [exact method_typed|vm_compute; split; reflexivity]. Qed.
 End Method.
 
 (** Both bodies are independent. In particular the inner match on

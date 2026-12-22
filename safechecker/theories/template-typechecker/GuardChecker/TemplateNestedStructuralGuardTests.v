@@ -220,6 +220,21 @@ Example enclosing_reference_requires_a_binder :
   end.
 Proof. vm_compute. repeat split; reflexivity. Qed.
 
+(** With one local, the mutual block occupies indices 1 and 2.
+    Index 3 is an ambient variable only when the outer context is nonempty. *)
+Local Definition app_scan outer f args :=
+  DirectList.scan outer (stage_completed []) [0;0] true [Unknown] [] (Ast.tApp f args).
+
+Example independent_applications :
+  app_scan 0 (lambda (Ast.tRel 0)) [dummy] = true /\
+  app_scan 1 (lambda (Ast.tRel 4)) [dummy] = true /\
+  app_scan 0 (lambda (Ast.tRel 4)) [dummy] = false /\
+  app_scan 1 (lambda (Ast.tRel 2)) [dummy] = false /\
+  app_scan 1 (lambda (Ast.tRel 3)) [dummy] = false /\
+  app_scan 1 (lambda (Ast.tRel 0)) [Ast.tApp (Ast.tRel 1) [Ast.tRel 0]] = false /\
+  app_scan 1 (Ast.tLambda g_name (Ast.tRel 2) (Ast.tRel 0)) [dummy] = false.
+Proof. vm_compute. repeat split; reflexivity. Qed.
+
 (** The argument of the unapplied lambda has unknown provenance. A bare
     function receives no descent privilege, even at its exact arity. *)
 Local Definition under_lambda actual :=

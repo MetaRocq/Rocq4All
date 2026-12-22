@@ -336,10 +336,21 @@ Proof.
   intros spec ρ ok old. destruct spec as [name inst L Q zero xs a A b B c C j args pos actuals k d
     Θ AX AY hAX hAY BX BY gX gY hmaps hacc ix idx small env0 X y F U input step t
     open_cb local_j index hd head hx hy fields actual cases eval].
+  assert (rec_cb : Ast.noccur_between #|ctx| #|arities defs|
+      (callback_code j args a A b B c C) = false).
+  { unfold callback_code. cbn [Ast.noccur_between].
+    repeat (apply andb_false_iff; right).
+    destruct (forallb _ args) eqn:free; [|reflexivity].
+    have miss := proj1 (forallb_forall _ _) free _ (nth_error_In _ _ index).
+    have hit := reference_occurs (callback_ctx ctx name inst xs) defs k d actuals hd.
+    change (Ast.noccur_between (S (S (S #|ctx|))) #|arities defs|
+      (Ast.tApp (Ast.tRel (reference (callback_ctx ctx name inst xs) defs k)) actuals)
+      = true) in miss.
+    rw hit in miss. discriminate. }
   eapply al_eq; [|exact (eval ρ ok)].
   refine (al_fold ds defs g kn md u v n nest γ mf m family params major data P D ctx
     name inst L Q zero _ xs Θ AX AY hAX hAY BX BY gX gY hmaps hacc ix (hole_occ n idx)
-    small env0 X y F U open_cb hx hy _ _).
+    small env0 X y F U rec_cb open_cb hx hy _ _).
   - intros _ p hp i l code. exact (old _ _ _ (fields p hp i l code)).
   - intros Y i z hz heads tails.
     destruct (cases i z hz) as [[r [mem eq]]|[p [q [hp [hq [typed eq]]]]]].
