@@ -494,6 +494,43 @@ decision together with `erased_alignment`. The theorem `erased_replay_fix`
 combines those checks with the obligation decision and ordinary fixpoint
 premises to derive typing.
 
+For a source whose direct cast view equals the block's erasure,
+`lean_replay_view_iff` compares the two guards at the same declaration
+stage. It requires uniform relevance after rule instantiation, a
+successful major inductive lookup and the independent fixpoint shape
+check. Under those conditions, staged PCUIC replay accepts exactly when
+Lean accepts and `alignment_at` succeeds at the computed bound. This
+covers both structural and replay routes. `lean_replay_guard_view_iff`
+gives the equivalence of the two guard decisions on aligned blocks.
+
+`alignment_on_iff` allows any subset of members whose annotated bodies
+avoid the recursive binders to be skipped in the alignment proof.
+`alignment_visible_iff` uses the annotation skeleton to select that subset.
+Its `no_hidden_recursion` premise requires that when a body's skeleton
+has no references to recursive binders, its annotated body also has none.
+It puts no condition on the caches of a visibly recursive member.
+
+Under the stage, readback, relevance, lookup, shape, signature and visibility
+premises, `lean_replay_agreement_iff` states exactly what remains to prove
+for guard agreement. Only a Lean success outside the shared structural
+route requires further checks. These are the replay path condition, a
+nonempty major declaration, the universe arity and successful replay
+of each visibly recursive body after stripping its leading lambdas.
+`mixed_pair_alignment` uses the theorem on alignment for a pair with one
+independent member and one recursive member. Only the latter needs a
+proof about the replay visitor.
+
+`alignment_independent` discharges alignment for blocks whose annotated
+bodies avoid all recursive binders. It assumes the current stage, kernel
+shape, a nonempty major declaration with the right universe arity and
+the replay path condition. Each member has explicit lambdas through
+its major argument, a major inductive at the common universe instance
+and products of the common sort family. Kernel shape supplies the
+common inductive key. Erasure and rule instantiation preserve member
+positions and the leading lambdas. The generated obligations supply the
+entry for each independent body, including bodies using local methods.
+This proves presence of the entries. Their typing is a separate check.
+
 Production uses `lean_template_guard` without these additional checks.
 For an individual block, `staged_replay_sound` takes production acceptance,
 a well-formed local context and successful `supplemental` checks to derive
@@ -592,6 +629,45 @@ The inner match needs no descent mark for its scrutinee. `bounded_both`
 derives both fixpoint typings at the standard replay bound.
 `binder_removal_scope` also checks that a recursive reference in a cached
 codomain prevents treating the term as independent.
+
+The open variant calls a method from the surrounding context.
+`Bidirectional.open_reannotates` constructs its reference derivation,
+and `Replay.open_replay_iff` verifies guard agreement on that input.
+`Replay.typed_open` discharges the obligations for both members under
+bounded staged replay. `Replay.open_alignment` uses
+`alignment_independent` to prove the alignment premise.
+
+Bidirectional reannotation and Lean acceptance alone do not ensure
+alignment. In the closed two-member block `Bidirectional.cast_input`,
+one branch binds a constant and returns a constant cast to the type
+`(fun _ : Bit => Bit) (f x)`. This type reduces to `Bit`. The direct
+cast view removes the reference to `f`, but reannotation retains it
+in the result type of the let body. The argument `x` is the original
+major argument. `cast_reannotates` constructs the reference derivation,
+`cast_types` and `cast_bodies` verify ordinary signature and body typing,
+and `accepted_cast` checks readback, Lean acceptance and kernel shape.
+`Replay.cast_alignment_fails` computes the rejection of this particular
+annotation by staged replay. In `Replay.reduced_alignment`, replacing
+only that cached type by `Bit` preserves the erased input and makes
+staged replay accept. `Replay.hidden_recursion_detected` confirms that
+the original fails `no_hidden_recursion` and the reduced version passes.
+
+The checker distinguishes the expected type of a body from types inferred
+inside it. `TemplateGuardReadback.expected_type_independent` proves the
+expected type avoids every recursive binder. For any member of a
+bidirectionally reconstructed mutual block, `recovered_body_type`
+extracts the inference derivation and a proof that its inferred type is
+convertible to this independent expected type. For applications and lets,
+`inferred_substitution_independent` proves that a codomain free of recursive
+references stays so when the argument avoids the recursive binders or
+the codomain ignores the argument.
+
+`Bidirectional.cast_free_reannotates` exhibits the remaining case before
+checking the outer guard. A function matches its argument with constant
+return type `Bit`. Applying it to `f x` yields the inferred type
+`(fun _ : Bit => Bit) (f x)`. This is convertible to `Bit`, but the
+lambda stores the unreduced type. `inferred_cache` checks the cast-free
+source, the readback and the recursive reference in the stored type.
 
 In [ModelLeanGuardTests](tests/Inductive/ModelLeanGuardTests.v),
 `mixed_typed` derives fixpoint typing for a function whose inner base
