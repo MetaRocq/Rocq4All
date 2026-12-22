@@ -1859,6 +1859,46 @@ checker establishes the Template route. Deriving these local semantic
 premises automatically from the typing of every accepted CSLib block
 remains open.
 
+#### Closed callbacks and per-block evidence
+
+The [closed callback rule](../safechecker/theories/template-typechecker/GuardChecker/PCUICStructuralCallbacks.v)
+supplies a well-founded call order on the original Template terms.
+The [CSLib regression](../tools/benchmarks/cslib-callbacks/README.md)
+checks four exported recursors and rejects a call on the original expression.
+
+There is an obstruction to using this decision on every PCUIC erasure.
+In [ModelLeanGuardTests.v](tests/Inductive/ModelLeanGuardTests.v),
+`callback_coincidence_impossible` proves that no correct PCUIC guard
+can coincide with that Template guard on **all** erased blocks.
+The substitution sending a variable of type `nat` to zero is typed.
+The guard law requires preservation even for an untyped block that uses
+that variable as a function. After substitution the application erases
+to a constructor spine and the decision changes. The example uses an
+open block accepted by the earlier method rule. It leaves the question
+of agreement on typed blocks separate.
+
+[CertifiedCallbacks.v](tests/Guard/CertifiedCallbacks.v) keeps the
+earlier PCUIC rules on annotated terms, with their original typing
+obligations. A callback registration proves that the block and its
+variants under the guard laws remain outside those rules, pass the
+closed scan and have branch evidence. This separation prevents a change
+of rule from discarding typing obligations. `template_iff` gives the
+typed equivalence with the Template decision **and** registration when
+the prior rules fail.
+
+`CallbackModel.certified` requires local branch rules and, for
+computational results, equations for every typed recursive table.
+`certified_correct`, `certified_stable` and `certified_solutions`
+prove the guard laws, body stability and a unique solution for every
+accepted typed block. `certified_consistency` and `certified_empty`
+use the same direct-model assumptions as the earlier rules.
+[The mutual recursion example](tests/Guard/ModelMutualGuardTests.v)
+proves local rules and equations from a view of natural numbers, then
+uses the successful callback scan in `pair_unique`.
+
+Registration is a proof obligation. Constructing it automatically for the
+CSLib recursors remains open. Production acceptance is unchanged.
+
 #### Template syntax
 
 [TemplateMixedGuard.v](../safechecker/theories/template-typechecker/GuardChecker/TemplateMixedGuard.v)

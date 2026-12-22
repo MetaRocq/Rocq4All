@@ -29,11 +29,11 @@ Lemma same_body g v γ r b :
   interp g v γ (body r (seal r b)) ≡ interp g v γ (body r (lift0 3 b)).
 Proof. reflexivity. Qed.
 
-Lemma method_evidence {cf : checker_flags} (Σ : global_env) φ Γ d r b
-    (hp : @fix_prems cf checker (Σ, φ) (genv_of Σ.(declarations)) Γ [d])
+Lemma method_evidence {gc : GuardChecker} {cf : checker_flags} (Σ : global_env) φ Γ d r b
+    (hp : @fix_prems cf gc (Σ, φ) (genv_of Σ.(declarations)) Γ [d])
     (canon : canonical_def d = build r (lift0 3 b))
-    (eq : @guard_obligations checker (Σ, φ) [d] = steps r b) :
-  @nested_evidence cf checker Σ φ Γ (build r (seal r b)).
+    (eq : @guard_obligations gc (Σ, φ) [d] = steps r b) :
+  @nested_evidence cf gc Σ φ Γ (build r (seal r b)).
 Proof.
   have ty : forall k, fdty (sealed r b) k = fdty [canonical_def d] k.
   { rw canon. now intros [|[|]]. }
@@ -55,17 +55,25 @@ Proof.
     destruct k as [|[|]]; exact at_k.
 Qed.
 
-Theorem method_structural_solutions {cf : checker_flags} : guard_solutions_at checker.
+Lemma method_structural_solution_for {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env) φ (hm : env_model Σ) (hpb : params_below Σ)
+    (hbm : nested_blocks_mono Σ) (hu : on_global_univs Σ.(universes))
+    (nd : NoDup (map fst Σ.(declarations))) Γ mf
+    (hp : @fix_prems cf gc (Σ, φ) (genv_of Σ.(declarations)) Γ mf)
+    (agree : @guard_obligations gc (Σ, φ) mf = MethodStructural.obligations Σ mf) :
+  Box (forall v γ, satisfies v (global_ext_constraints (Σ, φ)) ->
+    sat_ctx (genv_of Σ.(declarations)) v γ Γ ->
+    exS (list ZFSet) (uniqueS (fix_sol #|mf| (fix_tys (genv_of Σ.(declarations)) v γ mf)
+      (fix_bods (genv_of Σ.(declarations)) v γ mf)))).
 Proof.
-  intros Σ φ hm hpb hbm hu nd Γ mf hp.
   destruct (extra Σ mf) eqn:route.
   2: { refine (open_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp _).
-       change (obligations Σ mf = OpenStructural.obligations Σ mf). unfold obligations. now rw route. }
-  have eq : @guard_obligations checker (Σ,φ) mf =
+       rw agree. unfold obligations. now rw route. }
+  have eq : @guard_obligations gc (Σ,φ) mf =
     match RecursionSyntax.obind (local_env Σ mf) (fun small => annotated small (map canonical_def mf)) with
     | Some obs => obs | None => [FixShape.annotation_mismatch] end.
-  { cbn [guard_obligations checker fst]. unfold obligations. now rw route. }
-  have valid : @guard_obligations checker (Σ,φ) mf <> [FixShape.annotation_mismatch].
+  { rw agree. unfold obligations. now rw route. }
+  have valid : @guard_obligations gc (Σ,φ) mf <> [FixShape.annotation_mismatch].
   { intro bad. destruct hp as (_ & _ & _ & _ & _ & obs).
     rw bad in obs. inversion obs as [|? ? [[ill _] _]]. exact (typing_annotation_mismatch ill). }
   unfold local_env in eq.
@@ -95,6 +103,12 @@ Proof.
   - exact (fix_sol_ext _ _ _ _ _ _ et eb hl).
   - intros l' hl'. apply uniq. exact (fix_sol_ext _ _ _ _ _ _ (sym et) (fun k vals => sym (eb k vals)) hl').
 Qed.
+Theorem method_structural_solutions {cf : checker_flags} : guard_solutions_at checker.
+Proof.
+  intros Σ φ hm hpb hbm hu nd Γ mf hp.
+  exact (method_structural_solution_for Σ φ hm hpb hbm hu nd Γ mf hp eq_refl).
+Qed.
+
 Definition method_structural_model {cf : checker_flags} :=
   @direct_model_for cf MethodStructural.checker (fun _ _ _ h => h) method_structural_solutions.
 Definition method_structural_consistency {cf : checker_flags} :=

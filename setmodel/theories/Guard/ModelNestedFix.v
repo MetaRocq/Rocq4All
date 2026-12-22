@@ -10,9 +10,13 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint ModelF
     sets of recursive arguments in different constructor presentations.
     We never have to select a presentation, decide membership in its set
     of children, or supply an inhabitant of every return type in advance. *)
-Module ModelNestedFix (Import Z : IZFU).
+(** Share the interpretation of terms with the ambient direct model. *)
+Module Type NestedFixBase (Z : IZFU).
 Include ModelFix.ModelFix Z.
-Include ModelSpine.ModelSpineF Z.
+End NestedFixBase.
+
+Module ModelNestedFixF (Import Z : IZFU) (Import Base : NestedFixBase Z).
+Module Import Spine := ModelSpine.ModelSpineF Z Base.
 Import L.
 Set Default Goal Selector "!".
 
@@ -206,4 +210,10 @@ Proof.
     exact (transpS (fun x => x ∈ B (k,e)) erase inside).
 Qed.
 End Blocks.
+End ModelNestedFixF.
+
+Module ModelNestedFix (Import Z : IZFU).
+Include ModelFix.ModelFix Z.
+Include ModelSpine.ModelSpineF Z.
+Include ModelNestedFixF Z.
 End ModelNestedFix.
