@@ -2216,3 +2216,516 @@ change, do (C') (or (C)), after a paper round on the new
 `deep_type_ctor_agree` case. If no protected text may change, (A') is the
 only candidate left and its first task is point 1, on paper, before any
 build.
+
+## Paper round: (C') and a weakened injectivity assumption (eighth session)
+
+Paper only. No source edit, no build. The patch `wip-outward3.patch` was
+applied for reading and removed (`git checkout -- .`). "Read" means read in
+the sources (committed tree unless "patched" is said); "hand" means an
+argument made here and not compiled. Notation of the sixth and seventh
+sessions: `p` propositional, `S` not, `S1 = sop sA S`, `Q` at sort `p`,
+`t = tProd na sA S A (tUp p S Q)`, `u = tUp p S1 (tProd na sA p A Q)`.
+
+### 0. Summary
+
+- (C') should be stated with a smart constructor on normal forms and not
+  with a split on the head reduct of the codomain: the split of the seventh
+  session (on `prop_lift` of the `nj_red_type` reduct) is WRONG on nested
+  products (item 4.1). With the smart constructor there is no new premise
+  and determinism is free.
+- W2 (guarded whnf form, guard stated through the normal form that
+  `hNorm` returns) is a literal weakening of today's text, passes every
+  critical pair I could build, and from W2 plus `hNorm` the agreement "up
+  to the out move" for arbitrary whnf types is a THEOREM (item 3), whose
+  extra case is exactly the mixed constructor of C1. So C1 is not needed
+  as an assumption.
+- W1 (deep form) is weaker still but not usable: there is no readback from
+  `normal_form` to `term` in the tree (read: grep for readback, reify,
+  term_of_normal finds nothing relevant), and consumers hold head reducts.
+- Two findings that are independent of the choice of assumption: `nf_up`
+  erases a kind changing lift on `nfIndV` and this breaks unique forms at
+  a sort under (C') (item 4.2); the lowering rule of the seventh session is
+  not sufficient for an application annotated at the non propositional
+  product (item 4.6).
+- Recommendation: (C') with `nf_prod`, assumption W2. Smallest decisive
+  compiled step: item 6, step 1 and 2 (four files).
+
+### 1. Exact texts
+
+Read: today's text (PCUICNormalInjectivity.v l.117).
+
+    Definition DeepTypeCtorInjStatement Σ : Type :=
+      forall Γ A B s s' S,
+        whnf Σ Γ A -> whnf Σ Γ B ->
+        Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
+        Σ ⨾ Γ ⊢ A ≡ B : tSort S ->
+        deep_type_ctor_agree Σ Γ A B.
+
+Read: `DeepNormalizationIn` (PCUICNormalCertificate.v l.1174) returns, for
+`typing Σ Γ t A` and `typing Σ Γ A (tSort s)`, forms `nA`, `n` and
+`deep_normal Σ Γ t n A nA s`. For a type `T : tSort s` this is the form of
+`T` read as a TERM of the sort (rule `dn_normal_prod` for a product), so the
+guard below is stated on that judgment: it is what a consumer gets for free
+(`whnf_at_sort`, PCUICChainCollapse.v l.131, already inverts it this way).
+
+Proposed definitions (PCUICNormalForms.v for the first two):
+
+    Definition nf_out (n : normal_form) : bool :=
+      match n with
+      | nfUp s s' _ => Sort.is_propositional s && negb (Sort.is_propositional s')
+      | _ => false
+      end.
+
+    (* (C'): the form of a product. *)
+    Definition nf_prod r sA sB nA nB : normal_form :=
+      match nB with
+      | nfUp s s'' nQ =>
+          if Sort.is_propositional s && negb (Sort.is_propositional s'')
+          then nfUp s (Sort.sort_of_product sA sB) (nfProd r sA s nA nQ)
+          else nfProd r sA sB nA nB
+      | _ => nfProd r sA sB nA nB
+      end.
+
+    (* A is out-normal at the head. *)
+    Definition out_head_normal Σ Γ (A : term) : Type :=
+      (is_prod A = false) +
+      (∑ n s nS S, deep_normal Σ Γ A n (tSort s) nS S × nf_out n = false).
+
+W2 (recommended):
+
+    Definition DeepTypeCtorInjStatement Σ : Type :=
+      forall Γ A B s s' S,
+        whnf Σ Γ A -> whnf Σ Γ B ->
+        out_head_normal Σ Γ A -> out_head_normal Σ Γ B ->
+        Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
+        Σ ⨾ Γ ⊢ A ≡ B : tSort S ->
+        deep_type_ctor_agree Σ Γ A B.
+
+`deep_type_ctor_agree` is unchanged. The guard is decidable once the form
+is known (it is a boolean on `n`), the form exists by `hNorm` and is unique
+by determinism, and for a non product it is `inl eq_refl`. It is nested by
+construction: `nf_prod` propagates the lift from any depth of the codomain
+spine. A guard on the `nj_red_type` reduct of the codomain alone is NOT
+enough (pair 4 below). An equivalent reduction level guard, if a text
+without normal forms is preferred, is the inductive
+`out_head Γ T`: the `nj_red_type` reduct of `T` is a `prop_lift`, or it is
+`tProd na sA sB A B` with `out_head (Γ ,, vass na sA A) B`; the guard is
+then "A is not a product, or its codomain is not `out_head`". A negative
+hypothesis of this kind cannot be discharged by `hNorm` directly, so I
+recommend the form based text.
+
+W1 (deep form). There is no notion of "term that is its own normal form"
+in the tree. The closest statable text adds to W2 that the guard holds
+hereditarily:
+
+    Inductive out_normal_deep Σ Γ : term -> Type :=   (* sketch *)
+    | ond_prod : out_head_normal Σ Γ (tProd na sA sB A B) ->
+        out_normal_deep Σ Γ A -> out_normal_deep Σ (Γ ,, vass na sA A) B ->
+        out_normal_deep Σ Γ (tProd na sA sB A B)
+    | ond_up : out_normal_deep Σ Γ A -> out_normal_deep Σ Γ (tUp s s' A)
+    | ond_other : is_prod T = false -> lift_core T = T -> out_normal_deep Σ Γ T.
+
+and W1 is W2 with `out_normal_deep` in place of `out_head_normal` (a
+further variant asks that every subterm be whnf). Implications, by
+inspection of the texts: today => W2 => W1 (each adds hypotheses and keeps
+the conclusion), so both are true weakenings. C1 keeps today's hypotheses
+and enlarges the conclusion: today => C1 as well, but C1 does not follow
+from W2 without `hNorm`, and W2 does not follow from C1 without a
+refutation of the mixed case under the guard.
+
+Consistency under (C'), hand. The test is: two guarded whnf types with
+equal forms at a sort (lemma (i) of the fourth session) must agree by a
+constructor of `deep_type_ctor_agree`. Under (C') a type at a non
+propositional sort has a form with `nf_out` true exactly when it is
+convertible to some `tUp p S P` (item 3, lemma `out_witness`, and its
+converse by `conv_prod_up_out`).
+
+1. `t` against `u`: `t` has form `nfUp p S1 (nfProd r sA p nA nQ)`, so its
+   guard fails and W2 says nothing. `u` against `u' = tUp p S1' (..)`:
+   `dtca_Up`. `u` against a guarded product `Π A' B'`: forms `nfUp ..`
+   against `nfProd ..` at the same sort, not equal. No counterexample.
+2. Redex variant `Π A ((fun X => X) (tUp p S q))` and the delta variant:
+   whnf products; the form of the codomain is `nfUp p S nq`, the guard
+   fails. A syntactic guard (`prop_lift` of the codomain) would be wrong
+   here; the form based guard is not.
+3. Lifted domain (`conv_up_dom`, read l.1807 of the patched spec):
+   `Π (tUp s1 s1' A) B ≡ tUp (sop s1 s2) (sop s1' s2) (Π A B)`. If `s2` is
+   propositional both sorts are `s2` and the lift is dropped; otherwise both
+   are non propositional, the lift keeps the kind and steps by
+   `dn_up_prod` to `Π A (tUp s2 _ B)`: two products, `dtca_Prod` with a
+   chain on the domains, as today. No kind changing lift on a product is
+   created by a domain.
+4. Nested: `t2 = Π A0. Π A1. tUp p S Q` against
+   `u2 = tUp p S2 (Π A0. Π A1. Q)`. They are convertible (out move under
+   the first binder, then at the root). The codomain `Π A1. tUp p S Q` of
+   `t2` is whnf and is not a `prop_lift`, so a guard on the head reduct of
+   the codomain accepts `t2`, and W2 with that guard is FALSE under (C').
+   With the form based guard, `nf_prod` gives `t2` the form
+   `nfUp p S2 (nfProd .. (nfProd ..))`, the guard fails. This is why the
+   guard must be nested.
+5. `conv_up_Prod` with a kind preserving lift: `tUp S1 s' (Π A B)` steps to
+   `Π A (tUp S s' B)`; if `B ≡ tUp p S Q` the codomain reduces by
+   `dn_up_up` to `tUp p s' Q` and the product is not guarded. The other
+   path `tUp S1 s' (tUp p S1 (Π A Q)) -> tUp p s' (Π A Q)` gives the form
+   `nfUp p s' ..` where the first gives `nfUp p (sop sA s') ..`; the two
+   sorts are equal universes and not syntactically equal, as everywhere
+   else on the tree (`normal_sort_eqb`). No counterexample.
+6. Two guarded products with different codomain sorts: under the guard the
+   codomains are not lifts out of `Prop`, so the remark of the fourth
+   session (`Π (A:Type1). tUp Prop Type0 Q` against
+   `Π (A:Type1). tUp Prop Type1 Q`) concerns unguarded products only. Under
+   (C') both get the form `nfUp Prop Type1 (nfProd ..)`.
+7. Inductives under lifts: `conv_up_Ind` (read, spec l.1876) asks
+   `leq_sort ind_sort@[u] s'` and `eq_sort ind_sort@[u'] s'`; instantiation
+   keeps the kind of a sort (read: `subst_instance_arity_relevant`,
+   PCUICUnivSubstitutionConv.v l.879, proof by `destruct k`), so the rule
+   never crosses kinds, and a guarded product over a block is never
+   convertible to a lift out of `Prop`. But see item 4.2 for the FORM of
+   such a lift.
+8. Products at a propositional sort: form `nfProd`, guard true, agreement
+   by `dtca_Prod` as today.
+
+I found no counterexample to W2 with the form based guard. The argument
+rests on unique forms at a sort, which is itself only a paper claim.
+
+### 2. Use sites
+
+Counts (grep, committed tree): pcuic `type_ctor_inj_` 21 mentions in 6
+files, `deep_type_ctor_agree` 23 in 7, `DeepTypeCtorInjStatement` 174 in
+37; safechecker 31 in 17, 7 in 5, 649 in 254. Almost all is threading.
+Direct applications of the hypothesis (names `hInj`, `injective`, `inj`;
+heuristic grep, each hit read with its enclosing lemma): 33 in pcuic and 10
+in safechecker on the committed tree (36 and 10 with the patch, which adds
+`prod_conv_agree`, `conv_whnf_not_prod`, `chain_sort_end_kind` in
+PCUICChainCollapse.v).
+
+Class (a), one side is syntactically a sort, an inductive, a neutral or a
+lifted inductive: 23 in pcuic, 8 in safechecker.
+- PCUICNormalInjectivity.v `type_ctor_inj_sort`, `type_ctor_inj_ind_left`;
+  PCUICChainCollapse.v `var_step_left`, `var_step_right`, `var_step`,
+  `chain_sorts_collapse`; PCUICNormalStructuralComplete.v l.242, 259
+  (structural head against a head reduct), l.488 (`core_conv_var_node_absurd`);
+  PCUICConstructorObserver.v l.3065, 3111; PCUICNormalComparisonInduction.v
+  l.1157, 1307, 1743 (neutral head); PCUICNormalValueInjectivity.v l.632,
+  672; PCUICNormalComplete.v l.978, 5150; PCUICNormalAppInjectivity.v l.685;
+  PCUICNormalCaseComplete.v l.134; PCUICNormalComparisonSteps.v l.695, 858,
+  1614.
+- safechecker: TemplateConversionSimulations.v l.1840, 1939;
+  UntypedNeutralSoundness.v l.218; PCUICSafeConversionElChains.v l.758, 788;
+  PCUICSafeConversionView.v l.915, 2483, 5025.
+- Under W2: the named side is not a product, guard `inl eq_refl`. The
+  other side is an arbitrary whnf type (often a head reduct, or a
+  `lift_core`). Its guard is obtained by corollary 3.2 below: a whnf type
+  convertible to a sort, an inductive, a neutral or a lifted inductive is
+  out-normal at the head. So these sites call the corollary in place of
+  `hInj` and are otherwise unchanged. No measure is involved.
+  Two of them compare a sort with a concrete product whose codomain is a
+  sort (PCUICConstructorObserver.v l.3065, PCUICNormalValueInjectivity.v
+  l.632): same corollary.
+
+Class (b), one side is syntactically a product, the other an arbitrary whnf
+type: 3 in pcuic (`type_ctor_inj_product_left`,
+PCUICNormalComparisonSteps.v l.908 and 918). Under W2 the product may be
+unguarded. Theorem 3.1 gives: the other side is a product with the same
+chains as today, or it is a lifted propositional product (mixed case).
+`type_ctor_inj_product_left` gets one more disjunct; its derived wrappers
+for TWO syntactic products (`type_ctor_inj_product_injective`, read l.652
+to 755) keep their statements (both-products case of 3.1), and
+`type_ctor_inj_prod_not_ind`, `type_ctor_inj_ind_not_prod` keep theirs
+through class (a). The `whnf` hypotheses that the patch had to add to these
+wrappers go away, since `dn_whnf_prod` is unconditional again. In
+`type_product_declarative_comparison_step` (l.887) the hypothesis
+`deep_type Σ Γ A (nfProd r sa sb nA nB) S` already selects the guarded
+case on the left; the unguarded product is a new step, or better the
+existing lift step extended to accept a product head with form
+`nfUp p S1 (nfProd ..)`. The measure there is `nf_size`, and `nQ` is a
+strict subform of `nfUp p S1 (nfProd r sA p nA nQ)`: it decreases.
+
+Class (c), two arbitrary whnf types: 7 in pcuic, 2 in safechecker.
+- PCUICChainCollapse.v `lagree_conv` (the "only use of Property 1" for
+  chains), `lift_whnf` (reflexive use `hInj Γ W W` to classify `W`),
+  `chain_ctor_agree` (non product cores); PCUICErasureNormalDeterminism.v
+  l.3695 (`chain_type_class`, on lift cores); PCUICNormalValueInjectivity.v
+  l.109; PCUICNormalComparisonInduction.v l.1920; PCUICErasedFieldRetyping.v
+  l.64. Safechecker: TemplateConversionSplitTypes.v l.2611,
+  PCUICSafeConversionView.v l.4959.
+- These use theorem 3.1 and get the mixed case. `lift_whnf`: the use is
+  reflexive, the mixed case needs `W` to be a product and a lift at once,
+  so 3.1 returns `deep_type_ctor_agree Σ Γ W W` as today (hand). Its
+  product case must however split on the kind of the lift: kind preserving,
+  `V = tProd na sA s' A (tUp sB s' B)` as today; kind changing,
+  `V = tUp s1 s' W` by `dn_whnf_up_prod`. For the second, `lagree W0 W`
+  with a product `W0` must be transported to `lagree W0 V` where `V` is a
+  lifted product, and no constructor of `lagree` (read l.371) does this:
+  `lagree_prod` asks two products and `lagree_core` asks `is_prod = false`
+  on both. Fix: state `lagree_prod` on lift cores (both `lift_core T` and
+  `lift_core U` are products, chains on domains and substituted
+  codomains), as `lagree_var` and `lagree_core` already do. Consumers that
+  know the end is syntactically a product (`chain_product_collapse`,
+  `chain_product_codomains`) keep their statements. `lagree_conv` then
+  closes its mixed case with the chains of 3.1.
+- Sites that then recurse (PCUICNormalComparisonInduction.v l.1920,
+  PCUICSafeConversionView.v l.4959 is a refutation and does not recurse):
+  the recursion is on components of the forms; in the mixed case the
+  components are `nA` and `nQ` on both sides, strict subforms. Not checked
+  in the files beyond the statements.
+
+Summary: 31 of 43 direct sites are class (a) and change by one name; 12
+need the mixed case; the wrappers keep their statements.
+
+### 3. The derived lemma (hand, with the lemmas it needs)
+
+Lemma `out_witness` (new). If `deep_type Σ Γ T n s` (or the term rule
+`dn_normal_prod` at a sort) and `nf_out n = true` with `n = nfUp p S nQ`,
+then there is `Q` with `Σ ⨾ Γ ⊢ Q : tSort p`,
+`Σ ⨾ Γ ⊢ T ≡ tUp p S' Q : tSort s` for the sort `S'` of `T`, and
+`deep_type Σ Γ Q nQ p` by a derivation not higher than the given one.
+Proof by induction on the derivation: `dn_type_red` gives the conversion to
+the head reduct; the head rule is `dn_type_up` (then `Q` is the body, the
+lift is stuck so its body is a core form) or `dn_type_prod` in the lift
+case of `nf_prod` (then the induction hypothesis on the codomain gives
+`Q1`, and `Q = tProd na sA p A Q1` by `conv_Prod` and `conv_prod_up_out`).
+The other head rules give forms with `nf_out` false, PROVIDED `nf_up` does
+not erase a kind changing lift (item 4.2). Needs typing inversion of `tUp`
+and `tProd`, nothing from PCUICChainCollapse.
+
+Head out-normalisation. For a whnf type `A` with `hNorm`: if `A` is not a
+product, or its form has `nf_out` false, put `A° = A`; it is guarded.
+Otherwise `A = tProd na sA sB A0 Bc`, `out_witness` on the codomain gives
+`Q`, and `A° = tUp p (sop sA sB) (tProd na sA p A0 Q)`, which is whnf by
+`dn_whnf_up_prod`, convertible to `A`, and guarded (not a product).
+
+Theorem 3.1 (from W2 and `hNorm`). For whnf `A`, `B`, typed at sorts and
+convertible:
+
+    deep_type_ctor_agree Σ Γ A B
+    + prod_up_agree Σ Γ A B + prod_up_agree Σ Γ B A
+
+where
+
+    prod_up_agree Σ Γ A B :=
+      ∑ na sA sB A0 Bc na' sA' p S' A0' Q',
+        A = tProd na sA sB A0 Bc × B = tUp p S' (tProd na' sA' p A0' Q') ×
+        Sort.is_propositional p = true × Sort.is_propositional sB = false ×
+        eq_binder_annot na na' ×
+        relevance_of_sort sA = relevance_of_sort sA' × wf_sort Σ sA' ×
+        Chain Σ Γ A0 A0' × Chain Σ (Γ ,, vass na sA A0) Bc Q'.
+
+Proof. Apply W2 to `A°`, `B°`.
+- Neither moved: the conclusion of W2.
+- Both moved: W2 can only answer `dtca_Up` (a stuck lift is not neutral,
+  and the `lift_pair` of `dtca_Ind_irr` has inductive cores), so
+  `Π A0 Q ≡ Π B0 Q'` at `p`. Both are whnf products at a propositional
+  sort, hence guarded; W2 again gives `dtca_Prod`: `Chain A0 B0` and
+  `Chain Q Q'`. Then `Chain Bc Bc'` is: the conversion `Bc ≡ tUp p sB Q`,
+  `chain_lower`, the chain, `chain_raise`, the conversion back. So the
+  answer is `dtca_Prod` for `A`, `B`: two whnf products ALWAYS agree by
+  `dtca_Prod`, as today. (The relevances of the codomain sorts agree
+  because both are non propositional.)
+- Only `A` moved: `B = tUp p' S' P'` with `Π A0 Q ≡ P'` at `p`. `P'` is the
+  body of a stuck lift: W2 on `Π A0 Q` and `P'` (both guarded) gives
+  `dtca_Prod`, so `P' = Π A0' Q'` with the chains; compose with
+  `Bc ≡ tUp p sB Q` and `chain_lower`: this is `prod_up_agree`.
+The proof uses only `Chain` constructors, `conv_Prod`,
+`conv_prod_up_out` and `out_witness`: it can sit in
+PCUICNormalInjectivity.v, before PCUICChainCollapse.v. `cod_raise` and
+`cod_raise_out` (patched PCUICProductChains.v l.131, 151, read) are the
+same chains seen from the product side and are after PCUICChainCollapse.v;
+`prod_lifted_mixed` (patched PCUICNormalSound.v l.3892) is the consumer
+side of the same case in soundness. Chain collapse is not needed for 3.1;
+it is a consumer.
+
+Corollary 3.2. If `A` is whnf, not a product and not a lift, or a lift
+whose body is not a product, then for every whnf `B` convertible to it
+`deep_type_ctor_agree Σ Γ A B` holds (the mixed cases of 3.1 are excluded
+by the shapes; for a lifted inductive the body of `B` would be a product
+convertible at `p` to an inductive, which W2 refutes).
+
+So `prod_up_agree` is exactly the mixed constructor of C1, obtained as a
+theorem. This is the main point of the session.
+
+### 4. (C') against the rest
+
+4.1 The split (hand). The seventh session split `dn_type_prod` on
+`prop_lift` of the head reduct of the codomain. On
+`t2 = Π A0. Π A1. tUp p S Q` this gives `nfProd nA0 (nfUp p S' (nfProd ..))`
+while `u2` gets `nfUp p S2 (nfProd nA0 (nfProd ..))`: two convertible types
+at one sort with different forms. The split must be on the FORM of the
+codomain, which is `nf_prod`. Rule texts under (C'): `dn_type_prod`,
+`dn_normal_prod` and the type index of `dn_normal_fun` (read l.419: the
+index is the literal `nfProd na.(binder_relevance) sA sB nA nB`) use
+`nf_prod` in place of `nfProd`; no premise is added. Determinism of these
+rules is then immediate. `DeepNormalizationIn` is satisfiable as far as
+these rules go: they apply to every typed product.
+
+4.2 `nf_up` and `nfIndV` (read PCUICNormalForms.v l.149:
+`nf_up s s' (nfIndV i _ m a) = nfIndV i s' m a`). `ind_movable` (read, spec
+l.1053) does not exclude a propositional `ind_sort`, so a variance block
+may live in `Prop`. Then `Π A. tUp p S (tInd ..)` has form
+`nfProd nA (nfIndV i S m a)` (the test of `nf_prod` does not see a lift)
+and `tUp p S1 (Π A. tInd ..)` has form `nfUp p S1 (nfProd nA (nfIndV i p m a))`.
+They are convertible, at one sort, with different forms: lemma (i) fails
+for (C') as it stands. Fix (hand): `nf_up` keeps `nfUp` when the kinds of
+`s` and `s'` differ. This loses nothing, since `conv_up_Ind` never crosses
+kinds (pair 7). `el_gen` ignores the stored sort of `nfIndV` and skips
+`nfUp` on both sides (read l.223 to 241), so the comparisons up to lifts
+are not affected. `nf_up_indV_inv` and its users need the kind hypothesis.
+
+4.3 `erasure_property` (read l.398 to 440). No reduction judgment
+changes, so the clauses for `nj_step`, `nj_red`, `nj_red_type`,
+`nj_red_term`, `nj_whnf` are those of the committed tree plus the stuck
+kind changing lift. The pairs of the seventh session: `Π A0 R` against
+`Π A0 (tUp p S R)` are both whnf, each is its own reduct, erasures equal:
+the clause holds. The nested pair and `t1`/`u1`: same. Form clauses:
+- `nj_type`: conclusion `normal_type_el_eqb`, up to lifts. In the product
+  case the induction hypothesis gives the codomain forms equal up to
+  lifts; `nf_prod` may add a root `nfUp` on one side only, which `el_gen`
+  skips, and then compares `nfProd` with sorts by relevance. Holds (hand).
+- `nj_normal`: conclusion strict `normal_form_eqb`, under `Chain Σ Γ A B`
+  between the two types. For two types read as terms the two sorts are
+  chain related, hence equal; the claim is unique forms at a sort, lemma
+  (i) with 4.2. `t`/`u`: both `nfUp p S1 (nfProd r sA p nA nQ)`. The pair
+  of the fourth session's remark: both `nfUp Prop Type1 (..)`.
+- The "kind lemma through erasure" is not needed for the reduct clauses
+  any more. Its role in the strict clause is played by lemma (i): at one
+  non propositional sort, a codomain form `nfUp p sB nQ` and a codomain
+  form with `nf_out` false cannot be equal up to lifts. Lemma (i) itself
+  still needs its proof (induction on forms with the kind of `ind_sort`
+  stable under instantiation).
+- Read: two helper statements in PCUICErasureNormalDeterminism.v compare a
+  function type form with a literal product form (l.4601
+  `normal_form_eqb Σ nTf (nfProd ..) = true`, l.5282 the same for spines).
+  They must be restated with `nf_prod`, or up to lifts.
+
+4.4 Lemma (i) (unique forms at a sort): true by hand under (C') with
+`nf_prod` and the fix 4.2; false without 4.2; false with the head reduct
+split (4.1).
+
+4.5 `dn_neutral_app` (read l.590). The head `f` is neutral at a SYNTACTIC
+product `tProd na' sA' sB' A' B'`, with a premise
+`nj_type Γ (tProd na' ..) nTf S` whose form `nTf` is free. Nothing in the
+rule asks for `nfProd`, so the rule stands; `dn_neutral_red` brings the
+inferred type to its whnf through plain `nj_red_type`, and products are
+whnf. Option (a) is not needed.
+
+4.6 Lowering. A neutral `x` whose inferred type has whnf
+`tUp p S1 (Π A Q)` needs `dn_neutral_lower_prod` (seventh session) to
+become a neutral at `Π A Q`. By 3.1 this is the only new shape: the whnf
+of the inferred type is convertible to the annotation product, so it is a
+product or a lifted propositional product. NEW FINDING (hand): this is not
+enough for the application annotated at the non propositional product,
+`tApp na sA S A (tUp p S Q) x y`, which is typable. `dn_neutral_app` asks
+`convSpec0 (tProd na' sA' sB' A' B') (tProd na sA sB A B) (tSort (sop sA sB))`
+and `normal_sort_eqb Σ S (sop sA sB)`: after lowering the head product is
+at `p` and the annotation at `S1`, both premises fail, and the term has no
+certificate. A rule is needed, for instance
+
+    | dn_neutral_app_up Γ na sA sB A B f a ... p S' na' sA' A' Q' :
+        Sort.is_propositional p = true -> Sort.is_propositional sB = false ->
+        nj_neutral Γ f nf (tUp p S' (tProd na' sA' p A' Q')) S' ->
+        convSpec0 (tUp p S' (tProd na' sA' p A' Q')) (tProd na sA sB A B)
+          (tSort (sop sA sB)) -> (other premises as dn_neutral_app) ->
+        nj_neutral Γ (tApp na sA sB A B f a) (nfApp ..)
+          (tUp p sB (Q'{0 := a})) sB
+
+and the same for `dn_spine_cons`. With it the lowering rule is only needed
+for the application annotated at `Π A Q`. `neutral_types_related`
+(PCUICDeepNormalDeterminism.v l.1828) gets the corresponding cases. This is
+a gap of every design with a stuck kind changing lift on products, not of
+(C') in particular.
+
+4.7 Terms at a lifted product. At `tUp p S1 (Π A Q)`: `dn_normal_at_up`
+then `dn_normal_fun` at `Π A Q` (the term is typed there by lowering),
+form `nfLambda r sA p nA nQ nb`, type index `nf_up p S1 (nfProd ..)`. At
+`Π A (tUp p S Q)`: `dn_normal_fun`, form `nfLambda r sA S nA (nfUp p S nQ) nb`,
+type index `nf_prod .. = nfUp p S1 (nfProd ..)`: the two type indices are
+now EQUAL, where option (a) had them differ. The two `nfLambda` differ in
+the stored codomain; the fifth session read that `normal_form_eqb`
+compares them by relevance and up to lifts.
+
+4.8 PCUICNormalComplete.v and the comparison files, first look (read by
+grep on `nfProd`: 70 mentions in 14 pcuic files, 22 in 10 safechecker
+files; `dn_type_prod` or `dn_normal_prod` in about 12 pcuic and 6
+safechecker files). Places that invert a type derivation at a product and
+expect `nfProd`:
+- PCUICComputationalNormalComparison.v l.1246
+  (`(T = tProd ..) × (nT = nfProd ..)`), l.206 and 1096 (`n = nfProd ..`
+  under `comp_residuals`), and the `CompType..At (nfProd ..)` lemmas l.691,
+  848, 872, 1126;
+- PCUICNormalComparisonSteps.v l.892 (`deep_type Σ Γ A (nfProd ..) S`) and
+  `canonical_type_head` l.1232 (`cth_product`);
+- PCUICNormalStructuralComplete.v l.146 (`m = nfProd ..`) and
+  `structural_type_form`;
+- PCUICNormalComplete.v l.5396 (one mention);
+- PCUICNormalSound.v (19 mentions) and PCUICDeepNormal.v twin rules.
+Each gets a second case "the form is `nfUp p S1 (nfProd ..)` and the type
+is a product", which should be routed to the existing treatment of a lift
+whose body is a product, using `out_witness`. I did not read the proofs.
+The computational side (safechecker TemplateLNKernelConversion.v, 7
+mentions, PCUICCertifiedNormalComputation.v) must compute `nf_prod`.
+
+### 5. The patch under (C')
+
+Survive: `conv_prod_up_out` and all the typing side (PCUICCumulativitySpec,
+PCUICCumulSize, PCUICAnnotatedCumulTyping, the Typing files, Universes.v
+with `Prop <= Type`); the kind premise of `conv_up_Prod` and `dn_up_prod`;
+`dn_whnf_up_prod`; `prop_lift`; `cod_raise_same`, `cod_raise_out`,
+`cod_raise` and the chain side of PCUICProductChains.v;
+`prod_lifted_mixed`; `chain_sort_end_kind`; the derivation tests as
+regression inputs.
+Revert: the conditional `dn_whnf_prod` and `dn_whnf_prod_prop` (back to the
+unconditional rule); `dn_red_type_out`; option (a), that is the extra
+premises of `dn_normal_red`, the `nj_red` premises of `dn_neutral_red` and
+`dn_spine_cons`, `nj_type_whnf` in `dn_neutral_app`; `dn_normal_red_prod`;
+the `whnf` hypotheses added to the `type_ctor_inj_*` wrappers; the cases
+added to determinism for the out move; `prod_conv_agree` and
+`conv_whnf_not_prod` as stated (under (C') a whnf type convertible to a
+whnf product may be a lifted product: they become the mixed case of 3.1);
+the patched `lift_whnf` (redo with `lagree_prod` on cores).
+New: `nf_out`, `nf_prod`, the `nf_up` fix, `out_witness`, theorem 3.1,
+`dn_neutral_app_up` and its spine twin, `dn_neutral_lower_prod`.
+
+### 6. Verdict, plan, obstructions
+
+Verdict: W2 with (C') stated through `nf_prod`. W2 is a weakening of the
+present assumption, so the trust base shrinks in text; the mixed
+constructor of C1 becomes a theorem. W1 is weaker but would need a
+readback of forms and its soundness, a development of its own. C1 is
+dominated by W2. Parking remains reasonable if step 2 below fails.
+
+Staged plan.
+1. PCUICNormalForms.v: `nf_out`, `nf_prod`, `nf_up` fix. Both twins
+   (PCUICDeepNormal.v, PCUICNormalCertificate.v), starting from the patch
+   with the reverts of item 5: `nf_prod` in `dn_type_prod`,
+   `dn_normal_prod`, index of `dn_normal_fun`. Compile through
+   PCUICNormalDerivationTests.v with tests for `t`, `u`, `t2`, `u2`, the
+   redex variant and the lifted `Prop` block (equal forms expected).
+2. DECISIVE: PCUICNormalInjectivity.v with the W2 text, `out_witness`,
+   theorem 3.1, corollary 3.2, the wrappers with unchanged statements.
+   This is one file and it validates that W2 is usable. If `out_witness`
+   or the both-moved case fails here, stop.
+3. PCUICDeepNormalDeterminism.v (should be close to the committed proof),
+   then PCUICChainCollapse.v with `lagree_prod` on cores and the kind split
+   in `lift_whnf`, through `chain_lagree` and `chain_product_collapse`.
+4. `dn_neutral_app_up`, lowering, `neutral_types_related`; a paper check
+   that `DeepNormalizationIn` is satisfiable for neutral spines first.
+5. PCUICNormalSound.v, PCUICErasureNormalDeterminism.v (lemma (i), the two
+   literal product comparisons), the comparison files, then safechecker.
+
+Remaining obstructions, honestly:
+- Unique forms at a sort (lemma (i)) is still unproved; (C') and the
+  consistency of W2 both rest on it. Item 4.2 shows it is fragile.
+- Item 4.6: the neutral rules are not settled, and each new neutral rule
+  touches determinism and `neutral_types_related_value_former`.
+- The comparison files were only grepped (4.8). The second case at each
+  product inversion is routine if the lift step accepts a product head,
+  unknown otherwise.
+- `out_witness` needs the form of a stuck lift body to never be `nf_out`
+  for a kind preserving lift; this uses `deep_type_whnf_up_core` in its
+  restated form (fourth session, point iii).
+- Size: 12 direct sites with a new case, about 30 files mentioning product
+  forms, plus the reverts. My estimate is several sessions after step 2,
+  against an unbounded repair for the oriented designs.
+
+Verified by compilation in this session: nothing. Read: the statements and
+rules quoted with line numbers. Everything else is hand argument.
