@@ -355,12 +355,30 @@ Definition scope h := [Unknown; Unknown; h; Subterm [] [0]; Subterm [0] []].
 Definition checked ds h out zero p :=
   scan 1 ds [0] true (scope h) [] (trans (emit out zero p)).
 
+Lemma independent_canonical out zero p :
+  Ast.noccur_between 5 1 (trans (emit out zero p)) = true -> p = canonical p.
+Proof.
+  induction p as [n| | |x ix y iy]; try reflexivity.
+  - discriminate.
+  - change (Ast.noccur_between 5 1 (trans (emit out zero x)) &&
+      (Ast.noccur_between 5 1 (trans (emit out zero y)) && true) = true -> Join x y = canonical (Join x y)).
+    intros [cx [cy _]%andb_true_iff]%andb_true_iff.
+    cbn [canonical]. now rw - (ix cx) - (iy cy).
+Qed.
+
+Lemma checked_join ds h out zero x y :
+  checked ds h out zero (Join x y) =
+  if independent_application 1 5 1 (trans (emit out zero (Join x y))) then true
+  else checked ds h out zero x && (checked ds h out zero y && true).
+Proof. reflexivity. Qed.
+
 Lemma scan_canonical ds h out zero p :
   admissible p = true -> checked ds h out zero p = true -> p = canonical p.
 Proof.
   induction p as [n| | |x ix y iy]; try reflexivity.
   - destruct n as [|[|[|[|[|n]]]]]; try (intros; discriminate); reflexivity.
-  - change (admissible x && admissible y = true -> checked ds h out zero x && (checked ds h out zero y && true) = true -> Join x y = canonical (Join x y)).
+  - rw checked_join. destruct (independent_application _ _ _ _) eqn:free.
+    { apply andb_true_iff in free as [free _]. intros _ _. exact (independent_canonical _ _ _ free). }
     intros good ok. apply andb_true_iff in good as [gx gy].
     apply andb_true_iff in ok as [cx rest]. apply andb_true_iff in rest as [cy _].
     cbn [canonical]. now rw - (ix gx cx) - (iy gy cy).
@@ -396,8 +414,13 @@ Proof.
   rw field in g. apply andb_true_iff in g as [g _].
   pose (h := list_fold_head ds [Subterm [] [0]; Subterm [0] []]
     (Ast.tConst recursor []) (Ast.tRel 0)).
-  change ((Ast.closedn 5 (trans (emit out zero p)) && true ||
+  change ((if independent_application 1 2 1 arm.(Ast.bbody) then true else
+    Ast.closedn 5 (trans (emit out zero p)) && true ||
     descends 0 h && checked ds h out zero p) = true) in g.
+  destruct (independent_application _ _ _ _) eqn:free.
+  { apply andb_true_iff in free as [free _].
+    change (Ast.noccur_between 5 1 (trans (emit out zero p)) && (true && true) = true) in free.
+    repeat rw andb_true_r in free. exact (independent_canonical _ _ _ free). }
   apply orb_true_iff in g as [a|a]; apply andb_true_iff in a as [l r].
   - exact (closed_canonical _ _ _ l).
   - exact (scan_canonical _ _ _ _ _ good r).
@@ -472,8 +495,7 @@ Lemma checked_generated ds out zero p :
   checked ds (Subterm [] [0]) out zero (canonical p) = true.
 Proof.
   induction p as [n| | |x ix y iy]; try reflexivity.
-  change (checked ds (Subterm [] [0]) out zero (canonical x) &&
-          (checked ds (Subterm [] [0]) out zero (canonical y) && true) = true).
+  cbn [canonical]. rw checked_join. destruct (independent_application _ _ _ _); [reflexivity|].
   now rw ix iy.
 Qed.
 
@@ -507,8 +529,10 @@ Proof.
     rw field. apply andb_true_iff. split; [|reflexivity].
     pose (h := list_fold_head ds [Subterm [] [0]; Subterm [0] []]
       (Ast.tConst recursor []) (Ast.tRel 0)).
-    change ((Ast.closedn 5 (trans (emit out zero (canonical p))) && true ||
+    change ((if independent_application 1 2 1 arm.(Ast.bbody) then true else
+      Ast.closedn 5 (trans (emit out zero (canonical p))) && true ||
       descends 0 h && checked ds h out zero (canonical p)) = true).
+    destruct (independent_application _ _ _ _); [reflexivity|].
     apply orb_true_iff. right.
     assert (head : h = Subterm [] [0]).
     { unfold h, list_fold_head. rw declared. lazy -[known_inductive branch_slots].

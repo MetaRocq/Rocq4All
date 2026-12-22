@@ -158,6 +158,10 @@ Definition decreasing values n args :=
 Inductive safe : list term -> list term -> term -> Prop :=
 | independent values t :
     closedn #|values| t = true -> safe values [] t
+| independent_app values f args :
+    noccur_between #|values| #|arities| (tApp f args) = true ->
+    closedn (#|values| + #|arities| + outer) (tApp f args) = true ->
+    safe values [] (tApp f args)
 | abstraction values na ty body :
     closedn #|values| ty = true ->
     (forall x, safe (x :: values) [] body) ->
@@ -271,7 +275,10 @@ Proof.
   - apply andb_true_iff in H as [T H]. apply bind.
     + now rewrite <- (env_length _ _ V).
     + eapply (IHt2 (mark :: ctx)); [constructor; assumption|exact W|exact H].
-  - destruct t; try solve [apply independent; now rewrite <- (env_length _ _ V)].
+  - destruct (independent_application outer #|ctx| #|arities| (tApp t l)) eqn:skip.
+    { apply andb_true_iff in skip as [absent scoped].
+      apply independent_app; now rewrite <- (env_length _ _ V). }
+    destruct t; try solve [apply independent; now rewrite <- (env_length _ _ V)].
     + apply andb_true_iff in H as [N A]. apply apply_variable.
       * eapply variable_ok; eauto.
       * intros x I.
@@ -467,10 +474,34 @@ Proof.
     apply IHcall. rewrite length_app, H1. exact B.
 Qed.
 
+(** Even under helper binders, a call path must refer to a member of
+    this block. An ambient reference cannot be such a path. *)
+Local Lemma invokes_mentions values vs t :
+  invokes values vs t -> noccur_between #|values| #|arities| t <> true.
+Proof.
+  intro call. induction call; cbn [noccur_between] in *; intro free.
+  - apply andb_true_iff in free as [head _].
+    assert (n - #|values| < #|arities|) by (apply nth_error_Some; congruence).
+    apply orb_true_iff in head as [lo|hi]; [apply Nat.ltb_lt in lo|apply Nat.leb_le in hi]; lia.
+  - apply andb_true_iff in free as [_ A]. apply IHcall.
+    now apply (proj1 (forallb_forall _ _) A).
+  - apply IHcall. now apply andb_true_iff in free as [_ free].
+  - apply IHcall. now apply andb_true_iff in free as [_ free].
+  - apply IHcall. now apply andb_true_iff in free as [free _].
+  - apply IHcall. now apply andb_true_iff in free as [free _].
+  - apply IHcall. cbn [forallb test_def] in free.
+    now apply andb_true_iff in free as [[_ free]%andb_true_iff _].
+  - apply IHcall. cbn [forallb] in free. repeat rewrite andb_true_iff in free. tauto.
+  - apply andb_true_iff in free as [_ B].
+    apply nth_error_In in H. apply forallb_forall with (x := br) in B; [|exact H].
+    apply IHcall. rewrite length_app, H1. exact B.
+Qed.
+
 Theorem invokes_smaller outer ds major values vs t :
   safe outer ds arities major values vs t -> invokes values vs t -> smaller child major.
 Proof.
   intros cert call. induction call; inversion cert; subst;
+    try solve [exfalso; eapply invokes_mentions; [econstructor; eauto|eassumption]];
     try solve [exfalso; eapply invokes_open; [econstructor; eauto|eassumption]].
   all: try solve [apply IHcall; eauto 9].
   - destruct H6 as [lt|[[outside _]|(j & y & N & Y & _ & S)]].

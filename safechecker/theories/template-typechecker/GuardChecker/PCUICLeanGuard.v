@@ -196,7 +196,8 @@ Proof.
     intros outer ar heads ctx [|mark marks]; cbn [scan]; try reflexivity.
   - now rewrite IHt2.
   - now rewrite IHt2.
-  - assert (args : forallb (accessible ds #|ctx|) l = forallb (accessible ds' #|ctx|) l).
+  - destruct (independent_application outer #|ctx| #|ar| (tApp t l)); [reflexivity|].
+    assert (args : forallb (accessible ds #|ctx|) l = forallb (accessible ds' #|ctx|) l).
     { apply forallb_ext. intro a. unfold accessible. now rewrite access_view. }
     assert (obs : map (observe ds ctx) l = map (observe ds' ctx) l).
     { apply map_ext. intro a. apply seen. }

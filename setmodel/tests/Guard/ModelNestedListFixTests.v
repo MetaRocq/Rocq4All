@@ -389,8 +389,9 @@ Proof.
     registered eq_refl valid) as [typed].
   destruct (Ls.em_body Σ modeled recursor fold_decl (tFix [fold_def] 0) [] v γ
     registered eq_refl) as [unfolded].
-  change (recval ∈ interp g v γ fold_type) in typed.
-  change (recval ≡ interp g v γ (tFix [fold_def] 0)) in unfolded.
+  cbn [fold_decl cst_type] in typed.
+  rw (PCUICUnivSubst.closedu_subst_instance [] fold_type eq_refl) in typed.
+  rw (PCUICUnivSubst.closedu_subst_instance [] (tFix [fold_def] 0) eq_refl) in unfolded.
   refine (trans unfolded (trans _ (fequal (fun h => interp g v (ctx_env 1 [h] γ) fold_def.(dbody))
     (sym unfolded)))).
   exact (typed_singleton_unfold g v γ fold_def
