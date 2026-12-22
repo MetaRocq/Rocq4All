@@ -1918,3 +1918,301 @@ types (`neutral_types_related`) then needs a lowering case.
    erasure clause of `nj_red_type` across `dn_red_type_out` (end of (A')).
 4. Then resume as in the fifth section handoff (PCUICChainCollapse.v
    `lift_whnf`, l.703 of the patched file).
+
+## Paper round: the erasure clause across the out move, (A'), lowering, and an assessment (seventh session)
+
+Read only round. The patch was applied to read and the tree restored; no
+source edit, no build. EVERYTHING in this section is a hand argument read
+off the patched sources, nothing is compiled. Notation of the previous
+section: `p` propositional, `S` not, `q : p` a variable (weak head neutral),
+`A0 : sA`, `S1 = sort_of_product sA S`, and
+`I0 = tLambda X (tSort p) .. (tRel 0)` the identity on `tSort p`, so that
+`R = tApp .. I0 q : p` is a beta redex with reduct `q`.
+
+### 1. The `nj_red_type` clause of `erasure_property`: FALSE across `dn_red_type_out`
+
+Text in the tree (PCUICErasureNormalDeterminism.v l.408, unchanged by the
+patch):
+
+    | nj_red_type Γ A A' s => forall Γ' B B' s' s0 s0',
+        erasure_move Γ Γ' -> ea A = ea B ->
+        Σ ⨾ Γ ⊢ A : tSort s0 -> Σ ⨾ Γ' ⊢ B : tSort s0' ->
+        normal_derivation Σ (nj_red_type Γ' B B' s') -> ea A' = ea B'
+
+with `erasure_move Γ Γ' = normal_ctx_move Σ Γ' Γ × (erase_bodies Γ =
+erase_bodies Γ')`, and `ea (tUp _ _ X) = ea X`, `ea (tProd na _ _ A B) =
+tProd na er_sort er_sort (ea A) (ea B)`.
+
+Counterexample, `Γ' = Γ = (q : tSort p)`, any `A0`:
+
+    A = tProd na sA p A0 R                 : tSort (sop sA p)
+    B = tProd na sA S A0 (tUp p S R)       : tSort S1
+
+- `ea A = ea B = Π |A0|. |R|` (the lift is erased).
+- `A` is whnf by `dn_whnf_prod_prop` (codomain sort propositional, no
+  premise on the codomain), so `A' = A` by `dn_red_type`, and
+  `ea A' = Π |A0|. |R|`, where `|R|` is an erased beta redex.
+- `B`: its codomain head reduces `tUp p S R -> tUp p S q` (`dn_step_up` over
+  `dn_beta`), whnf by `dn_whnf_up_ne`, `prop_lift` true, so by
+  `dn_red_type_out` `B' = tUp p S1 (tProd na sA p A0 q)` and
+  `ea B' = Π |A0|. |q|`.
+- `|R| <> |q|`. The clause fails.
+
+The cause is structural, not the choice of example: the out move makes the
+head normal form of a type contain a codomain that was head reduced under
+the binder, while the clause compares erased head reducts syntactically, and
+the other side keeps its codomain unreduced. Variants:
+
+- Whnf product against moved product, `|B1| = |B2|`: fails as soon as the
+  codomain that is moved takes an erasure visible step before reaching the
+  lift (the example; delta or beta alike), or when the whnf side has a
+  redex (the example again, `B1 = R`). It holds only when both codomains
+  are already head normal up to erasure invisible steps.
+- Both moved out: holds. Both codomains are reduced to `tUp _ _ Q1`,
+  `tUp _ _ Q2`, and the induction hypothesis of the premise
+  `nj_red_type (Γ ,, vass na sA A) B (tUp s s'' Q) sB` of `dn_red_type_out`
+  gives `|Q1| = |Q2|`; the domains agree by `kept_red` on
+  `nj_red Γ T (tProd ..)` as in the old proof (`red_whnf_erasure`).
+- Nested: `A = Π A0. Π A1. tUp p S R` against `B = Π A0. Π A1. R` (all
+  codomain sorts of `B` propositional, `B` whnf). `A` is moved twice, to
+  `tUp p _ (Π A0. Π A1. q)`. The erasures differ two binders deep, so any
+  repair must be recursive along the codomain spine.
+
+Restated text (not implemented). Erasures are compared up to erased head
+reduction along product codomains:
+
+    Inductive ejoin (Δ : context) : term -> term -> Type :=
+    | ej_base e1 e2 e :
+        erased_red Σ Δ e1 e -> erased_red Σ Δ e2 e -> ejoin Δ e1 e2
+    | ej_prod e1 e2 na d c1 c2 :
+        erased_red Σ Δ e1 (tProd na er_sort er_sort d c1) ->
+        erased_red Σ Δ e2 (tProd na er_sort er_sort d c2) ->
+        ejoin (Δ ,, vass na er_sort d) c1 c2 -> ejoin Δ e1 e2.
+
+(`erased_red` the reflexive transitive closure of `erased_step`.) In the
+clauses `nj_red_type`, `nj_type`, `nj_type_whnf` the hypothesis
+`ea A = ea B` becomes `ejoin (erase_context Γ') (ea A) (ea B)`, and the
+conclusion of `nj_red_type` becomes `ejoin (erase_context Γ') (ea A')
+(ea B')`. The hypothesis must be weakened too, not only the conclusion: in
+the product case of `nj_type_whnf` the induction hypothesis of the codomain
+is applied to `B1` against `Q2`, whose erasures are only joinable. Equal
+erasures give `ej_base` with two empty reductions, so every external
+consumer that supplies `ea A = ea B` keeps working through a corollary.
+
+Proof sketch of the restated `nj_red_type` clause, by the same induction on
+derivations: (i) for the plain reducts `P1`, `P2` (`nj_red`), `ea A`
+erased reduces to `ea P1` by the `kept_red` hypothesis of `nj_red` and the
+simulation `erase_step`, same on the other side, and `ejoin` is transported
+along these reductions if erased head reduction is deterministic and the
+erasure of a plain reduct is erased normal; (ii) for a side that is moved
+out, `|B|` erased reduces to `|tUp s s'' Q| = |Q|` by (i) applied to the
+codomain, which is `ej_prod`; nested moves use the induction hypothesis of
+the `nj_red_type` premise of `dn_red_type_out`. NOT checked: that
+`erased_step` is deterministic on these erasures, and that `stuck_at` (a
+typed statement about terms of that erasure) gives what "erased normal"
+means in (i). The second point is where I expect trouble.
+
+Consumers (grep on the patched tree):
+- PCUICErasureNormalDeterminism.v, 5400 lines: 17 hypotheses of the form
+  `ea _ = ea _` in clause and lemma statements, 72 mentions of
+  `erasure_property` at the type, term and reduct clauses, 73 lemmas named
+  `*_erasure`; directly `red_type_erasure`, `red_term_erasure`,
+  `red_whnf_erasure`, `type_red_erasure` (l.2817, feeds the conclusion of the
+  reduct clause to the `nj_type_whnf` clause, and calls `dn_red_type` on a
+  peeled type), and every `nj_type_whnf` case.
+- Outside: `erasure_normal_determinism` is used 0 times elsewhere in pcuic,
+  5 times in safechecker (UntypedMovableCompleteness 2,
+  PCUICCertifiedNormalComputation 1, TemplateConversionSplitMovable 1,
+  TemplateConversionSplitTypes 1). Which clauses they read was not checked.
+
+### 2. (A'): the second constructor of `nj_red_term` is the out move
+
+Rule: `nj_red Γ t0 (tProd na sA sB A B)`, `is_propositional sB = false`,
+`nj_red_type (Γ ,, vass na sA A) B (tUp s s'' Q) sB`,
+`prop_lift (tUp s s'' Q) = true` give
+`nj_red_term Γ t0 (tUp s (sop sA sB) (tProd na sA s A Q)) T U`.
+Pair of the previous section: `t = Π A0. tUp p S q`,
+`u = tUp p S1 (Π A0. q)`.
+
+- (1) Determinism: holds. The two constructors are exclusive: if the
+  product reduct is whnf (`dn_whnf_prod`) the head reduct of its codomain is
+  not a `prop_lift`, and that reduct is unique (determinism of
+  `nj_red_type`, compiled in the plain twin); `Q` is then unique.
+- (2) `nj_normal` clause on `t`/`u`: holds. `t` head reduces to `u`
+  literally, so both get `nfUp p S1 (nfProd r sA p nA nq)` by
+  `dn_normal_up`. As arguments (`nfCons`, `nj_args`, `dn_neutral_app`): the
+  two arguments are normalised by `nj_normal` at `tSort S1` and get that same
+  form, `normal_form_eqb` on `nfUp`/`nfUp` then `nfProd`/`nfProd` is true.
+  (Under literal (A) it was `nfProd` against `nfUp`, false.) Not examined:
+  arguments of a variance block (`el_args`, `nfIndV`).
+- (2') `nj_red_term` clause (`ea t' = ea u'`): FALSE as stated, same
+  cause as point 1. `t1 = Π A0. tUp p S R` and `u1 = tUp p S1 (Π A0. R)`,
+  both at the relevant type `tSort S1`, equal erasure; `t1' = tUp p S1
+  (Π A0. q)`, `u1' = u1` (whnf by `dn_whnf_up_prod` and `dn_whnf_prod_prop`),
+  and `Π |A0|. |q| <> Π |A0|. |R|`. It needs the conclusion `ejoin`, and
+  then the `nj_normal_whnf` clause needs the hypothesis `ejoin` (used only
+  when both subjects erase to products; elsewhere `ejoin` of two stuck
+  erasures is equality). With that, the forms of `t1` and `u1` agree:
+  both `nfUp p S1 (nfProd r sA p nA nq)`, since the type form of `R` is the
+  form of `q`.
+- (3) `DeepNormalizationIn` on `t`: holds. `dn_normal_red` at `tSort S1`,
+  the new constructor from `dn_red_refl` and the codomain reduct, then
+  `dn_normal_up` (`nj_whnf` by `dn_whnf_up_prod` over `dn_whnf_prod_prop`,
+  `nj_type_whnf Γ (Π A0. q) _ p` by `dn_type_prod`). Certified twin: the
+  typing of the reduct is `type_Up` and its conversion to `t` is
+  `conv_prod_up_out`, not subject reduction.
+- (4) `DeepTypeCtorInjStatement`: unchanged, `nj_whnf` is not touched.
+- `deep_red_term_whnf` stays true; `sort_typed_normal_is_type` keeps its
+  text with one more case (to `dn_red_type_out`).
+
+So (A') passes the checks that refuted (A), at the price of restating the
+reduct clauses of `erasure_property` (point 1), which the oriented design
+needs anyway for `nj_red_type`.
+
+One lemma is assumed by every design here and is not checked: for the strict
+term comparison, a product `Π A0. B1` whose codomain reduct is a
+`prop_lift` and a product `Π A0. B2` at the same sort whose codomain reduct
+is not, cannot have equal erasure in moved contexts. On the type side this
+is lemma (i) of the fourth session (through `el_gen`); on the erasure side
+it needs "the kind of the sort of a head normal type is determined by its
+erasure across `erasure_move`".
+
+### 3. `dn_neutral_lower` for lifted products
+
+Needed in every design: also the eta expansion of a variable
+`x : tUp p S1 (Π A0. Q)` (`dn_normal_at_up` then `dn_normal_fun`) has body
+`x a`, whose `dn_neutral_app` asks `x` neutral at a product.
+
+Plain twin (PCUICDeepNormal.v):
+
+    | dn_neutral_lower_prod Γ t n s s' na sA sB A B :
+        Sort.is_propositional s <> Sort.is_propositional s' ->
+        normal_derivation
+          (nj_neutral Γ t n (tUp s s' (tProd na sA sB A B)) s') ->
+        normal_derivation (nj_neutral Γ t n (tProd na sA sB A B) s)
+
+Certified twin (PCUICNormalCertificate.v), with the premises of
+`type_Lower` as `dn_neutral_lower` has them:
+
+    | dn_neutral_lower_prod Γ t n s s' na sA sB A B :
+        Sort.is_propositional s <> Sort.is_propositional s' ->
+        certified_derivation
+          (nj_neutral Γ t n (tUp s s' (tProd na sA sB A B)) s') ->
+        typing Σ Γ (tProd na sA sB A B) (tSort s) ->
+        wf_sort Σ s' ->
+        leq_sort (global_ext_constraints Σ) s s' ->
+        certified_derivation (nj_neutral Γ t n (tProd na sA sB A B) s)
+
+The kind premise is necessary for determinism: a kind preserving lift of a
+product steps (`dn_up_prod`) to `Π A. tUp sB s' B`, which `dn_neutral_red`
+already reaches; lowering it as well would give the two unrelated readings
+`Π A. B` and `Π A. tUp sB s' B`.
+
+Effect on `neutral_types_related` (PCUICDeepNormalDeterminism.v l.1828,
+`whred` reducts equal up to `strip_ind_up`):
+- `strip_ind_up` also strips `tUp s s' (tProd ..)` when the kinds of `s`
+  and `s'` differ (computable; 28 mentions in 2 pcuic files, 14 in 2
+  safechecker files).
+- New `red_from_up_prod`: a kind changing lift of a product has no reduct
+  but itself (`dn_up_refl` excluded since equal sorts have one kind,
+  `dn_up_prod` by the kind premise, `dn_step_up` since a product does not
+  step). Then `strip_ind_up_cases`, `strip_ind_up_red`,
+  `neutral_types_related_lower_l/_r` get the product case by the proofs of
+  the inductive case.
+- `neutral_types_related_value_former` ("two related value formers are
+  equal", 6 uses in 2 files): true as stated if `value_former (tUp ..)` is
+  false, to check; at `dn_neutral_app` both head types are products under no
+  lift, so they are equal and the result type `B'{0 := a}` is determined.
+- The form `n` is unchanged by lowering, so the form component of the
+  determinism clause is untouched. Erasure clause for neutrals (Chain between
+  inferred types): `Π A0. Q` and its lift are Chain related. Soundness:
+  `type_Lower`.
+- `dn_neutral_lower` is mentioned in 7 pcuic files and 4 safechecker files;
+  each inversion of `nj_neutral` gets one case. The checker must lower the
+  inferred type of an applied head when it is a kind changing lift of a
+  product (safechecker, not looked at).
+
+### 4. Assessment
+
+The oriented rule is not converging. Sessions four to seven each found a
+new face of ONE fact: the out move makes the head normal form of a type (or
+term) depend on reduction under a binder, and the development assumes in
+three independent places that head forms are reached by head steps only:
+(a) values do not step and head forms lie on the `whred` path
+(`step_not_value_former`, 43 mentions in pcuic; the fifth session
+refutation of `DeepNormalizationIn`); (b) term rules read products off head
+reduced types (option (a) of the fifth session, `dn_normal_red_prod`);
+(c) erasure commutes with head reduction and head reducts of equal erasure
+have equal erasure (points 1 and 2' above). Each repair so far has been
+local and has exposed the next layer.
+
+Known remaining work for oriented + (A'), all unbuilt:
+1. restated reduct and type clauses of `erasure_property` (point 1), with
+   two unchecked ingredients, in a 5400 line file;
+2. the kind lemma through erasure (end of point 2), unchecked;
+3. conditional `dn_whnf_prod`: 54 mentions in 20 pcuic files and 67 in 23
+   safechecker files, each needing a typed head reduction of the codomain,
+   and the reduction level lemma for `lift_whnf`;
+4. `dn_neutral_lower_prod` (point 3) and the checker side;
+5. the checker's whnf of a product must head normalise the codomain
+   (termination under a binder), safechecker entirely untouched, 9
+   undefined `EXPERIMENT_kind` mentions.
+My estimate: 5 known obstructions, 2 of them not settled on paper, and a
+high chance (I would say more likely than not) that at least one more
+appears in PCUICNormalComplete or the comparison files, which have never
+been built against this design.
+
+(C) as proposed (unconditional `dn_whnf_prod`, a `tProd`/`tUp` case in
+`deep_type_ctor_agree`, out move in `nj_red_type`/`nj_red_term` only), on
+the same checks:
+- Determinism: `dn_red_type` and `dn_red_type_out` now BOTH apply to
+  `Π A0. tUp p S q` (it is whnf). `dn_red_type`/`dn_red_term` need the side
+  condition "if the reduct is a product with non propositional codomain
+  sort, its codomain reduct is not a `prop_lift`". The conditional premise
+  moves from `nj_whnf` to the two reduct rules; then determinism holds.
+- `DeepNormalizationIn`: holds, products are whnf again. Item 3 above
+  disappears for `dn_whnf_prod` sites and reappears, smaller, at the sites
+  that build `dn_red_type` for a product.
+- `DeepTypeCtorInjStatement`: holds with the new case; consumers that
+  invert `deep_type_ctor_agree` (24 mentions in 7 pcuic files, 7 in 5
+  safechecker files) get two mixed cases.
+- Erasure clauses: SAME failure and same restatement as points 1 and 2',
+  since the out move is still in the reduct judgments. Items 1, 2, 4 and
+  the option (a) rules stay.
+So (C) removes obstruction (a) and keeps (b) and (c).
+
+A variant I think is better, (C'), new and only sketched here: no out move
+in any reduction judgment. `nj_whnf`, `nj_red_type`, `nj_red_term` are as
+before the fourth session. The identification is made where the codomain is
+normalised anyway, in the FORM rules: `dn_type_prod` and `dn_normal_prod`
+each split in two on the head reduct of the codomain (a premise
+`nj_red_type (Γ ,, vass na sA A) B B' sB` and `prop_lift B'`), and in the
+`prop_lift` case `B' = tUp s s'' Q` they return
+`nfUp s (sop sA sB) (nfProd r sA s nA nQ)`. Then:
+- (a), (b), (c) do not arise: head forms are on the `whred` path, term
+  rules read plain products (option (a) and `dn_normal_red_prod` can be
+  reverted), and the reduct clauses of `erasure_property` are true as they
+  stand. The pair `t`/`u` and the pairs `A`/`B`, `t1`/`u1` above get equal
+  forms; in the `nj_type_whnf` clause the mixed case uses the induction
+  hypothesis of the codomain and the fact that `el_gen` skips `nfUp`.
+- Determinism: by unicity of the codomain reduct, as for (A').
+- `DeepNormalizationIn`: holds (both rules always apply to a typed product).
+- Cost: a protected text changes as in (C), a case
+  `tProd na sA sB A B` against `tUp s S (tProd na' sA' s A' Q)` (and its
+  symmetric) in `deep_type_ctor_agree`, with `Chain` on the domains and
+  between `B` and `Q`; the form of a product type is no longer always
+  `nfProd`, so `dn_neutral_app` must compare the head type form with a form
+  built by the same rules instead of a literal `nfProd`, and inversions of
+  `nj_type_whnf` at a product get a second case; lemma (i) of the fourth
+  session and the kind lemma through erasure are still needed; item 4
+  (lowering) is still needed.
+I have not checked (C') against PCUICNormalComplete or the comparison
+files either; its advantage is that it leaves the reduction layer, the
+value/step lemmas and the erasure simulation exactly as in the committed
+tree, which is where every obstruction so far came from.
+
+Recommendation: stop repairing the oriented rule. If a protected text may
+change, do (C') (or (C)), after a paper round on the new
+`deep_type_ctor_agree` case. If no protected text may change, (A') is the
+only candidate left and its first task is point 1, on paper, before any
+build.
