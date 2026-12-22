@@ -1008,3 +1008,345 @@ All sizes are estimates, none measured.
 - Hand: the soundness case of R5 in `ModelSound` (it reduces to
   `aPi_propPi` but was not written), all of B, C and D, the classification of
   the false lemmas and their repair, and every size.
+
+## Outward lift rule: the PCUIC side in detail
+
+Follow up of the previous section, on the syntax only. Tags as before:
+(read), (compiled), (hand). Compiled here: one more scratch file,
+`/tmp/claude-1004/r188/prople/scratch/CodRaiseOut.v`, against the objects of
+`pcuic/theories` on disk (they load with `/opt/opam/rocq-dev/bin/rocq`).
+Everything else in this section is read or hand argument. Line numbers are
+those of the committed sources of this branch.
+
+### Summary
+
+**Feasible with conditions, and cheaper than stage 2 if the rule is used as
+an equation of the chain theory and not as a reduction step.** Three points
+carry the answer:
+
+1. The outward rule and the level rule are the same equation. The outward
+   rule at target `sop sA s''` is `conv_up_Prod` with a `Prop` codomain and a
+   target above `sA`; conversely the level rule at `s'` with `sA <= s'` is the
+   outward rule at `s'' := s'` (then `sop sA s'` and `s'` are equal sorts).
+   So the specification gains one equation, and its orientation only matters
+   for the normal form certificates and for the argument that justifies the
+   assumed injectivity.
+2. With that equation, `Chain` is again a congruence under product
+   codomains, the lift insensitive comparison `el_gen` of the committed
+   source (no kind test) is sound again, and `erasure_normal_determinism`
+   holds again by its original proof.
+3. The one real change of meaning is in the assumed
+   `DeepTypeCtorInjStatement`: a weak head normal product and a stuck lifted
+   `Prop` product can now be convertible, so the statement needs a mixed
+   case. Its justification is confluence of the oriented system (outward),
+   which is where the user's orientation is used.
+
+### 1. Rule set and its place in `PCUICCumulativitySpec.v`
+
+Existing rules (read, l.1766 to l.1803): `conv_up_refl`, `conv_up_up`,
+`conv_up_Prod` (in the committed text:
+`tUp (sop sA sB) s' (tProd na sA sB A B) ≡ tProd na sA s' A (tUp sB s' B) :
+tSort s'`, premises `lift_typing (j_vass_s na A sA)`, `B : tSort sB`,
+`wf_sort s'`, `leq_sort (sop sA sB) s'`), `conv_up_dom` (lift on a domain
+moves to the root).
+
+New constructor, placed right after `conv_up_Prod` (number 36 in both hand
+written induction principles, comments at l.2395 and l.3296, so the later
+cases shift by one; also `PCUICCumulSize.v`):
+
+    | conv_prod_up_out : forall na A Q sA sB s'',
+        lift_typing typing Σ Γ (j_vass_s na A sA) ->
+        typing Σ (Γ ,, vass na sA A) Q (tSort sB) ->
+        Sort.is_propositional sB = true ->
+        wf_sort Σ s'' -> Sort.is_propositional s'' = false ->
+        leq_sort (global_ext_constraints Σ) sB s'' ->
+        Σ ⨾ Γ ⊢ tProd na sA s'' A (tUp sB s'' Q)
+            ≡ tUp sB (Sort.sort_of_product sA s'') (tProd na sA sB A Q)
+            : tSort (Sort.sort_of_product sA s'')
+
+`conv_up_Prod` keeps the kind premise of stage 2
+(`Sort.is_propositional sB = Sort.is_propositional s'`). An equivalent and
+smaller edit is to replace that kind premise by the disjunction "same kind,
+or `leq_sort sA s'`"; the separate constructor is preferable because it
+states the target `sop sA s''` and so needs no level test.
+
+Boundary lemma (the case of `conv_typing`, hand): left side by `type_Up` on
+`Q` then `type_Prod`; right side by `type_Prod` at `sop sA sB`, which
+computes to `sB` for a propositional `sB`, then `type_Up` with
+`sB <= sop sA s''` (from `sB <= s''` and `leq_sort_product`) and
+`wf_sort (sop sA s'')` (from `wf_sort sA`, `wf_sort s''`). No premise is
+missing. `SProp` is excluded by `leq_sort sB s''`, since `SProp` is below no
+`Type`.
+
+No companion rule is needed (hand, from the rules read):
+
+- `conv_up_up` and `conv_up_refl` as they are.
+- Lambda and application annotations: `conv_beta` (l.1463) asks only that the
+  lambda be typed at the product of the application node, so beta fires
+  across the two annotations; with `conv_η_fun` this relates
+  `tApp na sA s'' A (tUp sB s'' Q) f a` and `tApp na sA sB A Q f a` (expand
+  `f`, one beta), exactly as for a `Type` to `Type` lift today.
+- `type_Raise`, `type_Lower`, `conv_Raise`, `conv_Lower` unchanged.
+
+### 2. Layer by layer
+
+**Typing metatheory.** One more case, of the shape of the `conv_up_Prod`
+case, in each proof by induction on the conversion: `PCUICRenameTyp`,
+`PCUICInstTyp`, `PCUICUnivSubstitutionTyp`, `PCUICContextConversionTyp`,
+`PCUICOnFreeVarsSpec`, `PCUICCumulSize`, `PCUICAnnotatedCumulTyping` (the
+files the stage 2 patch touched for its premise, 2 to 5 lines each there).
+`conv_up_Prod` is mentioned on 36 lines in 19 files, which bounds the number
+of case sites. The premises are stable: `is_propositional` is invariant
+under universe substitution and `leq_sort` is monotone. Uniqueness of sorts
+(`conv_sorts_agree`, 14 lines in 7 files) is not affected: the rule relates
+two types at one sort and every annotated type keeps one sort.
+`sort_of_product_up` and `sort_join` stay as restated in stage 1. Principal
+types: see the previous section, C.
+
+**Normal forms and certificates.** Recommended: no new reduction step.
+
+- `tUp s s' (tProd na sA sB A Q)` across kinds is a weak head normal type
+  former: `dn_whnf_up_prod` of stage 2, unchanged.
+- `dn_up_prod` keeps its stage 2 kind premise (a `Type` to `Type` lift on a
+  product still moves inward).
+- A product whose codomain is a lifted proposition STAYS normal, and
+  `dn_whnf_prod` (`PCUICDeepNormal.v` l.346, no premise) is untouched.
+
+So the two sides of the new rule are two normal forms of one class, exactly
+as the two sides of `conv_up_dom` are today (there is no certificate step for
+`conv_up_dom`; uniqueness of normal forms is only up to the lift insensitive
+comparison). The literal outward orientation, where the product with a
+lifted `Prop` codomain is NOT normal, is possible but expensive: a product
+would be weak head normal only if the weak head normal form of its codomain
+is not a lift out of `Prop`, so `dn_whnf_prod` gains a premise under a
+binder, and `dn_whnf_prod` is used on 123 lines in 44 files. Nothing found
+in this study needs that orientation in the certificates.
+
+**Chain theory.** `Chain` (`PCUICConversionChain.v` l.13) is again a
+congruence under product codomains:
+
+- Compiled: `cod_raise_out` in the scratch file. From the new rule as a
+  hypothesis, `Chain (tProd na sA sB A Q) (tProd na sA s'' A (tUp sB s'' Q))`
+  for `sB` propositional and `s''` not: one `chain_raise` to `sop sA s''`
+  and the rule read right to left.
+- Read: the committed proof of `cod_raise` (`PCUICProductChains.v` l.90)
+  uses `conv_up_Prod` twice, both times at the target `sop sA s1`, which is
+  above `sA`. So it is the new equation in the cross kind case, and the
+  kind preserving rule otherwise. Hence `cod_raise` holds for every
+  `s0 <= s1` and `prod_cod_chain_of` (l.121) holds as ORIGINALLY stated, by
+  its committed induction on the chain (hand for the assembly).
+- Consequently: `chain_product_kind`, `prod_kind_hyp`, `prod_kind_true` and
+  `kind_rel` of the patch are false or useless and go away; the open case of
+  stage 2 (two propositional codomains, the injectivity (InjP) and
+  `dtca_Ind_irr`) is no longer needed.
+- `lagree` (`PCUICChainCollapse.v` l.371): the product case already asks
+  chains on domains and instantiated codomains, with no sort condition, so
+  its statement fits. `lift_core` strips one root lift, so the ends
+  `Π A (tUp Prop s Q)` and `tUp Prop s' (Π A Q)` have product cores related
+  by `lagree_prod`. `lagree_core` asks `is_prod = false` on both sides, which
+  remains right. The collapse `chain_collapse` must redo its step case
+  "product against stuck lifted product" with the mixed injectivity case
+  below; `lift_whnf` keeps its stage 2 statement (a lift across kinds on a
+  product is weak head normal). The flag `k` of `lagree_gen` was introduced
+  for the circularity with `sort_of_type_compare` (41 lines in 14 files);
+  whether it is still needed once the kind hypothesis is gone was not
+  determined.
+
+**Lift insensitive comparison.** `el_gen` (`PCUICNormalForms.v` l.219, read)
+in the committed source compares codomain sorts by relevance only, erases
+lifts at the root and along product spines, and compares the carried sorts
+with `normal_sort_eqb` only when both walks reach a core. `Prop` and `Type`
+are both relevant, so this is the right comparison under the rule and the
+kind test of stage 2 (five sites) is dropped. `normal_form_eqb` is mentioned
+on 1098 lines in 57 files, but its text returns to the committed one, so
+these do not move.
+
+**`erasure_normal_determinism`** (`PCUICErasureNormalDeterminism.v` l.5383;
+hand). Claim: two normal types with equal erasure are accepted by `el_gen`,
+and acceptance gives a chain.
+
+- Product case. Let `X = nfProd r sa sb a b` and `Y` a normal form with the
+  same erasure. Erasure drops lifts and sort annotations, so `Y` is a
+  product `nfProd r sa' sb' a' b'` under some root lifts, with erasure-equal
+  domain and codomain. `el_gen` skips the root lifts of `Y`, then asks
+  (1) equal relevance of `sa`, `sa'`: both are the relevance of the binder;
+  (2) `el_gen` on the domains: induction hypothesis;
+  (3) `el_gen` on the codomains: induction hypothesis in the context of the
+  left binder; the right codomain is typed there because the two domains are
+  chain related and `type_Raise`, `type_Lower` are silent on the variable;
+  (4) equal relevance of `sb`, `sb'`: (3) gives a chain between the
+  codomains, a chain moves a sort only along `leq_sort`, and `leq_sort`
+  preserves relevance (`Prop <= Type` is relevant on both sides, `SProp` is
+  related to nothing).
+  With the kind test, (4) asked equal kinds, which is exactly what fails.
+- Base case of the walk, unchanged: when both sides reach a core that is
+  neither a lift nor a product, the carried sorts are the sorts of the two
+  cores, and the sort of a core is determined by its erasure (head of a
+  neutral, declaration of an inductive, successor for a sort).
+- Counterexample pair: `Π D Q` at `Prop` against `Π D (tUp Prop u Q)`. The
+  codomain walk on the right skips the lift and carries `Prop`; both reach
+  `Q` at `Prop`. Accepted.
+- Nested pair: the domains are the previous pair (accepted, at carried
+  sorts `Prop` and `sop sE u`, which are never compared because the walk
+  goes on to their codomains); then `C` against `C` at equal sorts.
+  Accepted.
+- A product against a stuck lifted `Prop` product: the root lift is
+  skipped. Accepted.
+- Soundness of acceptance (`el_gen` gives a chain) is `prod_cod_chain_of`,
+  `prod_dom_chain_of` and `chain_raise`, restored above.
+
+**Lambda inversion and application.**
+
+- No new application form. `tApp` stores a syntactic product; a function
+  `f : tUp sB s (Π A Q)` is first lowered (`type_Lower`) and the node is
+  annotated at `(sA, sB, A, Q)`. This is the principal annotation and the
+  one the checker produces (strip the stuck lift, as stage 2 already does).
+  When `s` is `sop sA s''` the node may also be annotated at
+  `(sA, s'', A, tUp sB s'' Q)` through the new rule and `type_Conv`; the two
+  nodes are convertible by eta and beta (section 1).
+- `deep_normal_whnf_lambda_inv`, as restated in stage 2 through `raises`,
+  `nf_strip_up` and `lift_core`, already covers a lambda checked at a stuck
+  lifted product. The new situation is a lambda annotated at `(sB, Q)`
+  checked at the product `Π A (tUp sB s'' Q)`: this is the case "annotations
+  differ by lift placement" that exists today inside `Type`, and it was
+  excluded in stage 2 by `chain_product_kind`. It comes back, with the
+  committed argument (chain between the two products, then `lagree_prod`).
+- Subject reduction for beta. `conv_beta` types the lambda at the product of
+  the node. Its boundary needs the body at the node's codomain: from the
+  lambda's own product to the node's product there is a chain; `lagree_prod`
+  gives a chain between the instantiated codomains; the body is retyped
+  along it by `type_Raise`, `type_Lower`, `type_Conv`. For the new rule the
+  chain is `Q{a}` raised to `tUp sB s'' Q{a}`. No new argument, but it uses
+  the chain collapse, hence the injectivity assumption.
+- Eta at a lifted product type: `conv_η_fun` at `Π A Q` after `type_Lower`,
+  then `conv_Raise`.
+
+### 3. The assumed statements
+
+`DeepTypeCtorInjStatement` (`PCUICNormalInjectivity.v` l.117, read): two
+weak head normal types convertible at a sort satisfy `deep_type_ctor_agree`
+(l.65), whose cases are `dtca_Sort`, `dtca_Prod` (domains and codomains
+related by `Chain`, sorts by relevance only), `dtca_Ind`, `dtca_ne`,
+`dtca_Up` (two stuck lifts: equal sorts, bodies convertible at the source
+sort), `dtca_Ind_irr` (with `lift_pair`: each side possibly under one stuck
+lift). The statement is mentioned on 827 lines in 294 files, almost all as a
+hypothesis passed along; `dtca_Prod` is matched in 4 files, `dtca_Up` in 1,
+`deep_type_ctor_agree` in 12.
+
+Its meaning changes, in the opposite direction to stage 2:
+
+- Stage 2 made it say "a stuck lifted `Prop` product is not convertible to a
+  product". Under the rule that is FALSE: `Π A (tUp sB s'' Q)` and
+  `tUp sB (sop sA s'') (Π A Q)` are both weak head normal and convertible,
+  and no existing case relates a product and a lift.
+- Restatement: let `dtca_Prod` conclude through `lift_pair`, as
+  `dtca_Ind_irr` does: the two types are two products, each possibly under
+  one stuck lift, with chain related domains and chain related codomains.
+  The mixed instance is the new content.
+- Product against product is unchanged, and still up to chains. Two
+  convertible products have the same sort, so their codomain sorts have the
+  same kind; the cross kind situation only shows up in the mixed case.
+- Two stuck lifted `Prop` products: `dtca_Up` (bodies convertible at
+  `Prop`), unchanged.
+
+Justification of the new content (hand). Orient the lift rules: refl, up-up,
+`Type` lifts inward, domain lifts outward, lifts out of `Prop` outward. The
+critical pairs of the previous section join and the system terminates
+(section 4). In that system a product with a `Type` codomain rewrites to a
+root lift only when its codomain rewrites to a lift out of `Prop`, and a
+root lift out of `Prop` on a product is never removed. So if a product and a
+stuck lifted `Prop` product have a common reduct, the codomain of the first
+reduces to a lift of (a reduct of) the codomain of the second: this is the
+chain asked by the mixed case, and the domains are related as in
+`dtca_Prod`. This is the only place where the user's orientation is used,
+and it is what makes the mixed case no stronger an assumption than
+`dtca_Prod` is today.
+
+Counterexample hunt for product injectivity (hand, none found):
+
+- `Π (x : False), nat` against `tUp Prop Set (Π (x : False), True)`: equal
+  in the set model (both one point), and the mixed case would ask a chain
+  from `nat` to `True`. Not a counterexample: the statement is about
+  derivable conversion and no rule relates them. It shows that the mixed
+  case cannot be justified by the model, only by the rewriting argument.
+- `Π (X : Type u), Q` lifted to a small `Type 0`: no product has that sort
+  with a domain chain related to `Type u`, so only `dtca_Up` applies.
+- A domain lift and a codomain lift together
+  (`Π (tUp s1 s1' A) (tUp Prop s'' Q)`): both orders of the two rules give
+  the same root lift; the agreement is by chains on both components.
+- Codomain compared under the left binder while the right codomain is typed
+  under a chain related domain: same situation as `dtca_Prod` today.
+
+`DeepNormalizationIn` (813 lines in 294 files): its statement mentions the
+normal form derivations, which under the recommendation are those of stage 2
+(one more weak head normal shape, the stuck lifted `Prop` product). No
+further change of meaning. Under the literal outward orientation it would
+also assert termination of codomain normalisation inside weak head
+normalisation of products.
+
+### 4. Impredicativity and iterated products
+
+- `Π (A : Type u), Q` with `Q : Prop` has sort `Prop`. A lift on its domain
+  moves to the root by `conv_up_dom` as a lift from `Prop` to `Prop`, removed
+  by `conv_up_refl`. Its lift to any `Type v`, also below `u + 1`, is a
+  stuck outer lift: a small type whose only possible elements are proofs,
+  as in Rocq.
+- `Π x, Π y, tUp Prop s Q`: the inner product becomes
+  `tUp Prop (sop sB s) (Π y, Q)`, which is again a lift out of `Prop` in a
+  codomain, so the outer product becomes
+  `tUp Prop (sop sA (sop sB s)) (Π x, Π y, Q)`. One step per binder.
+- Termination (hand): a lift out of `Prop` only moves up through binders
+  and is never pushed back (the inward rule requires equal kinds); a domain
+  lift becomes a root lift, then possibly a codomain lift, never a domain
+  lift again; `Type` lifts move inward and merge. Lexicographic measure:
+  number of domain lifts, total binder depth of lifts out of `Prop`, total
+  height of `Type` lifts.
+- Confluence (hand): the critical pairs of the previous section, including
+  a `Type` lift over a product whose codomain is a lifted proposition
+  (inward then outward, or outward then merge, both give one root lift out
+  of `Prop`).
+- No rule creates a new product or changes a domain, so no logical strength
+  is added beyond `Prop <= Type` itself.
+
+### 5. Verdict and plan for the PCUIC side
+
+Feasible with conditions. The conditions are the restated injectivity
+assumption (section 3) and the unmapped safechecker layer.
+
+Base: start from `wip-stage2b.patch`, not from scratch, and undo part of it.
+
+1. Specification: add `conv_prod_up_out`; two induction principles,
+   `PCUICCumulSize`, six typing metatheory cases. About 150 lines, one to
+   two days including the rebuild of `pcuic` up to typing.
+2. Return to the committed text for the kind test in `PCUICNormalForms.v`
+   (14 lines of the patch), `PCUICNormalFormEquality.v` (5),
+   `PCUICNormalStructuralComplete.v` (37), and for `cod_raise`,
+   `prod_cod_chain_of` in `PCUICProductChains.v` (136 lines of the patch),
+   with the cross kind case of `cod_raise` proved as in the scratch file.
+   Two to three days.
+3. `PCUICNormalInjectivity.v`: `dtca_Prod` through `lift_pair`; consumers in
+   4 files for `dtca_Prod`, 12 for `deep_type_ctor_agree`. Then
+   `PCUICChainCollapse.v` (534 changed lines in the patch): remove the kind
+   machinery, add the mixed step. One week. Riskiest lemma on this side:
+   `chain_collapse` with `lagree_conv`.
+4. Keep from the patch: `PCUICDeepNormal.v`, `PCUICNormalCertificate.v`
+   (`dn_whnf_up_prod`), `PCUICNormalSound.v` (226 lines; the cross kind
+   lambda case comes back), `PCUICDeepNormalDeterminism.v`,
+   `PCUICTowerNormal.v`, `PCUICErasedRaise.v`,
+   `PCUICErasedFieldRetyping.v`. `PCUICErasureNormalDeterminism.v` returns
+   to its committed proof (4 lines in the patch). Three to five days of
+   repair.
+5. Safechecker and template checker: the false statements listed in section
+   C of this note (`leq_sort_kind`, `chain_sort_kind`,
+   `direct_below_propositional`, `sort_family_join`, `leq_sort_family`) are
+   independent of the rule. Not mapped. Weeks.
+
+Smallest decisive compiled step: steps 1 and 2 up to
+`PCUICProductChains.v` with `prod_cod_chain_of` in its original statement.
+The chain part is already compiled in scratch from the rule as a hypothesis
+(`cod_raise_out`), so the remaining uncertainty of that step is only the
+typing metatheory cases. The first step that can actually fail is 3
+(`chain_collapse` with the mixed injectivity case).
+
+All sizes are estimates. Not done: no tracked source was changed, the rule
+was not added to the specification, no proof of the metatheory was replayed.
