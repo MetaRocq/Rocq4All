@@ -246,5 +246,5 @@ theories/GuardCompilation/PCUICGuardCompilationTests.v
 theories/PremGuard/PCUICFixPremGuard.v
 theories/PremGuard/PCUICFixPremGuardLemmas.v
 theories/PremGuard/PCUICFixPremGuardCorrect.v
-theories/PremGuard/PCUICPremGuardEliminatorEncoding.v
+theories/PremGuard/PCUICPremGuardToElimGuard.v
 theories/PremGuard/PCUICFixPremGuardTests.v

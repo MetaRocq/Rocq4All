@@ -2,7 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils.
 From MetaRocq.PCUIC.PremGuard Require Import PCUICFixPremGuard.
-From MetaRocq.PCUIC.PremGuard Require PCUICPremGuardEliminatorEncoding.
+From MetaRocq.PCUIC.PremGuard Require PCUICPremGuardToElimGuard.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICReflect.
 From MetaRocq.PCUIC.ElimGuard Require PCUICFixElimGuardTests.
 From MetaRocq.PCUIC.PremGuard Require PCUICFixPremGuard.
@@ -564,8 +564,8 @@ End GeneratedEliminatorTests.
 
 (** * Eliminator encoding *)
 Module EncodingTests.
-Import PCUICPremGuardEliminatorEncoding.
-Module PE := PCUICPremGuardEliminatorEncoding.
+Import PCUICPremGuardToElimGuard.
+Module PE := PCUICPremGuardToElimGuard.
 Definition encoding_succeeded {A} (result : option A) : bool :=
   match result with Some _ => true | None => false end.
 
