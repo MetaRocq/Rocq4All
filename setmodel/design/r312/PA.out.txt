@@ -72,33 +72,6 @@ Z.ZFuniv_pair :
   forall (n : nat) (x y : Z.ZFSet),
   Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
 Z.ZFuniv_hierarchy : forall n : nat, Z.ZFin (Z.𝕍 n) (Z.𝕍 (S n))
-Z.ZFuniv_W :
-  forall (n : nat) (A : Z.ZFSet) (B : Z.ZFSet -> Z.ZFSet),
-  Z.ZFin A (Z.𝕍 n) ->
-  (forall x : Z.ZFSet,
-   Z.ZFin x A -> (fun a : Z.ZFSet => Z.ZFin (B a) (Z.𝕍 n)) x) ->
-  SetLogic.exS Z.ZFSet
-    (fun W : Z.ZFSet =>
-     SetLogic.andS (Z.ZFin W (Z.𝕍 n))
-       (SetLogic.andS
-          (forall w : Z.ZFSet,
-           SetLogic.bi_impl (Z.ZFin w W)
-             (SetLogic.exS Z.ZFSet
-                (fun x : Z.ZFSet =>
-                 SetLogic.andS (Z.ZFin x A)
-                   ((fun a : Z.ZFSet =>
-                     SetLogic.exS Z.ZFSet
-                       (fun f : Z.ZFSet =>
-                        SetLogic.andS (Z.ZFgraph f (B a) W)
-                          (SetLogic.eqS w (Z.ZFpair a f))))
-                      x))))
-          (forall P : Z.ZFSet -> SProp,
-           (forall a f : Z.ZFSet,
-            Z.ZFin a A ->
-            Z.ZFgraph f (B a) W ->
-            (forall b w : Z.ZFSet, Z.ZFin (Z.ZFpair b w) f -> P w) ->
-            P (Z.ZFpair a f)) ->
-           forall x : Z.ZFSet, Z.ZFin x W -> (fun w : Z.ZFSet => P w) x)))
 Z.ZFuniv : nat -> Z.ZFSet
 Z.ZFunion : Z.ZFSet -> Z.ZFSet
 Z.ZFreplacement : Z.ZFSet -> (Z.ZFSet -> Z.ZFSet -> SProp) -> Z.ZFSet
@@ -225,33 +198,6 @@ Z.ZFuniv_pair :
   forall (n : nat) (x y : Z.ZFSet),
   Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
 Z.ZFuniv_hierarchy : forall n : nat, Z.ZFin (Z.𝕍 n) (Z.𝕍 (S n))
-Z.ZFuniv_W :
-  forall (n : nat) (A : Z.ZFSet) (B : Z.ZFSet -> Z.ZFSet),
-  Z.ZFin A (Z.𝕍 n) ->
-  (forall x : Z.ZFSet,
-   Z.ZFin x A -> (fun a : Z.ZFSet => Z.ZFin (B a) (Z.𝕍 n)) x) ->
-  SetLogic.exS Z.ZFSet
-    (fun W : Z.ZFSet =>
-     SetLogic.andS (Z.ZFin W (Z.𝕍 n))
-       (SetLogic.andS
-          (forall w : Z.ZFSet,
-           SetLogic.bi_impl (Z.ZFin w W)
-             (SetLogic.exS Z.ZFSet
-                (fun x : Z.ZFSet =>
-                 SetLogic.andS (Z.ZFin x A)
-                   ((fun a : Z.ZFSet =>
-                     SetLogic.exS Z.ZFSet
-                       (fun f : Z.ZFSet =>
-                        SetLogic.andS (Z.ZFgraph f (B a) W)
-                          (SetLogic.eqS w (Z.ZFpair a f))))
-                      x))))
-          (forall P : Z.ZFSet -> SProp,
-           (forall a f : Z.ZFSet,
-            Z.ZFin a A ->
-            Z.ZFgraph f (B a) W ->
-            (forall b w : Z.ZFSet, Z.ZFin (Z.ZFpair b w) f -> P w) ->
-            P (Z.ZFpair a f)) ->
-           forall x : Z.ZFSet, Z.ZFin x W -> (fun w : Z.ZFSet => P w) x)))
 Z.ZFuniv : nat -> Z.ZFSet
 Z.ZFunion : Z.ZFSet -> Z.ZFSet
 Z.ZFreplacement : Z.ZFSet -> (Z.ZFSet -> Z.ZFSet -> SProp) -> Z.ZFSet
@@ -378,33 +324,6 @@ Z.ZFuniv_pair :
   forall (n : nat) (x y : Z.ZFSet),
   Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
 Z.ZFuniv_hierarchy : forall n : nat, Z.ZFin (Z.𝕍 n) (Z.𝕍 (S n))
-Z.ZFuniv_W :
-  forall (n : nat) (A : Z.ZFSet) (B : Z.ZFSet -> Z.ZFSet),
-  Z.ZFin A (Z.𝕍 n) ->
-  (forall x : Z.ZFSet,
-   Z.ZFin x A -> (fun a : Z.ZFSet => Z.ZFin (B a) (Z.𝕍 n)) x) ->
-  SetLogic.exS Z.ZFSet
-    (fun W : Z.ZFSet =>
-     SetLogic.andS (Z.ZFin W (Z.𝕍 n))
-       (SetLogic.andS
-          (forall w : Z.ZFSet,
-           SetLogic.bi_impl (Z.ZFin w W)
-             (SetLogic.exS Z.ZFSet
-                (fun x : Z.ZFSet =>
-                 SetLogic.andS (Z.ZFin x A)
-                   ((fun a : Z.ZFSet =>
-                     SetLogic.exS Z.ZFSet
-                       (fun f : Z.ZFSet =>
-                        SetLogic.andS (Z.ZFgraph f (B a) W)
-                          (SetLogic.eqS w (Z.ZFpair a f))))
-                      x))))
-          (forall P : Z.ZFSet -> SProp,
-           (forall a f : Z.ZFSet,
-            Z.ZFin a A ->
-            Z.ZFgraph f (B a) W ->
-            (forall b w : Z.ZFSet, Z.ZFin (Z.ZFpair b w) f -> P w) ->
-            P (Z.ZFpair a f)) ->
-           forall x : Z.ZFSet, Z.ZFin x W -> (fun w : Z.ZFSet => P w) x)))
 Z.ZFuniv : nat -> Z.ZFSet
 Z.ZFunion : Z.ZFSet -> Z.ZFSet
 Z.ZFreplacement : Z.ZFSet -> (Z.ZFSet -> Z.ZFSet -> SProp) -> Z.ZFSet
@@ -531,33 +450,6 @@ Z.ZFuniv_pair :
   forall (n : nat) (x y : Z.ZFSet),
   Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
 Z.ZFuniv_hierarchy : forall n : nat, Z.ZFin (Z.𝕍 n) (Z.𝕍 (S n))
-Z.ZFuniv_W :
-  forall (n : nat) (A : Z.ZFSet) (B : Z.ZFSet -> Z.ZFSet),
-  Z.ZFin A (Z.𝕍 n) ->
-  (forall x : Z.ZFSet,
-   Z.ZFin x A -> (fun a : Z.ZFSet => Z.ZFin (B a) (Z.𝕍 n)) x) ->
-  SetLogic.exS Z.ZFSet
-    (fun W : Z.ZFSet =>
-     SetLogic.andS (Z.ZFin W (Z.𝕍 n))
-       (SetLogic.andS
-          (forall w : Z.ZFSet,
-           SetLogic.bi_impl (Z.ZFin w W)
-             (SetLogic.exS Z.ZFSet
-                (fun x : Z.ZFSet =>
-                 SetLogic.andS (Z.ZFin x A)
-                   ((fun a : Z.ZFSet =>
-                     SetLogic.exS Z.ZFSet
-                       (fun f : Z.ZFSet =>
-                        SetLogic.andS (Z.ZFgraph f (B a) W)
-                          (SetLogic.eqS w (Z.ZFpair a f))))
-                      x))))
-          (forall P : Z.ZFSet -> SProp,
-           (forall a f : Z.ZFSet,
-            Z.ZFin a A ->
-            Z.ZFgraph f (B a) W ->
-            (forall b w : Z.ZFSet, Z.ZFin (Z.ZFpair b w) f -> P w) ->
-            P (Z.ZFpair a f)) ->
-           forall x : Z.ZFSet, Z.ZFin x W -> (fun w : Z.ZFSet => P w) x)))
 Z.ZFuniv : nat -> Z.ZFSet
 Z.ZFunion : Z.ZFSet -> Z.ZFSet
 Z.ZFreplacement : Z.ZFSet -> (Z.ZFSet -> Z.ZFSet -> SProp) -> Z.ZFSet
@@ -684,33 +576,6 @@ Z.ZFuniv_pair :
   forall (n : nat) (x y : Z.ZFSet),
   Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
 Z.ZFuniv_hierarchy : forall n : nat, Z.ZFin (Z.𝕍 n) (Z.𝕍 (S n))
-Z.ZFuniv_W :
-  forall (n : nat) (A : Z.ZFSet) (B : Z.ZFSet -> Z.ZFSet),
-  Z.ZFin A (Z.𝕍 n) ->
-  (forall x : Z.ZFSet,
-   Z.ZFin x A -> (fun a : Z.ZFSet => Z.ZFin (B a) (Z.𝕍 n)) x) ->
-  SetLogic.exS Z.ZFSet
-    (fun W : Z.ZFSet =>
-     SetLogic.andS (Z.ZFin W (Z.𝕍 n))
-       (SetLogic.andS
-          (forall w : Z.ZFSet,
-           SetLogic.bi_impl (Z.ZFin w W)
-             (SetLogic.exS Z.ZFSet
-                (fun x : Z.ZFSet =>
-                 SetLogic.andS (Z.ZFin x A)
-                   ((fun a : Z.ZFSet =>
-                     SetLogic.exS Z.ZFSet
-                       (fun f : Z.ZFSet =>
-                        SetLogic.andS (Z.ZFgraph f (B a) W)
-                          (SetLogic.eqS w (Z.ZFpair a f))))
-                      x))))
-          (forall P : Z.ZFSet -> SProp,
-           (forall a f : Z.ZFSet,
-            Z.ZFin a A ->
-            Z.ZFgraph f (B a) W ->
-            (forall b w : Z.ZFSet, Z.ZFin (Z.ZFpair b w) f -> P w) ->
-            P (Z.ZFpair a f)) ->
-           forall x : Z.ZFSet, Z.ZFin x W -> (fun w : Z.ZFSet => P w) x)))
 Z.ZFuniv : nat -> Z.ZFSet
 Z.ZFunion : Z.ZFSet -> Z.ZFSet
 Z.ZFreplacement : Z.ZFSet -> (Z.ZFSet -> Z.ZFSet -> SProp) -> Z.ZFSet
@@ -933,33 +798,6 @@ Z.ZFuniv_pair :
   forall (n : nat) (x y : Z.ZFSet),
   Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
 Z.ZFuniv_hierarchy : forall n : nat, Z.ZFin (Z.𝕍 n) (Z.𝕍 (S n))
-Z.ZFuniv_W :
-  forall (n : nat) (A : Z.ZFSet) (B : Z.ZFSet -> Z.ZFSet),
-  Z.ZFin A (Z.𝕍 n) ->
-  (forall x : Z.ZFSet,
-   Z.ZFin x A -> (fun a : Z.ZFSet => Z.ZFin (B a) (Z.𝕍 n)) x) ->
-  SetLogic.exS Z.ZFSet
-    (fun W : Z.ZFSet =>
-     SetLogic.andS (Z.ZFin W (Z.𝕍 n))
-       (SetLogic.andS
-          (forall w : Z.ZFSet,
-           SetLogic.bi_impl (Z.ZFin w W)
-             (SetLogic.exS Z.ZFSet
-                (fun x : Z.ZFSet =>
-                 SetLogic.andS (Z.ZFin x A)
-                   ((fun a : Z.ZFSet =>
-                     SetLogic.exS Z.ZFSet
-                       (fun f : Z.ZFSet =>
-                        SetLogic.andS (Z.ZFgraph f (B a) W)
-                          (SetLogic.eqS w (Z.ZFpair a f))))
-                      x))))
-          (forall P : Z.ZFSet -> SProp,
-           (forall a f : Z.ZFSet,
-            Z.ZFin a A ->
-            Z.ZFgraph f (B a) W ->
-            (forall b w : Z.ZFSet, Z.ZFin (Z.ZFpair b w) f -> P w) ->
-            P (Z.ZFpair a f)) ->
-           forall x : Z.ZFSet, Z.ZFin x W -> (fun w : Z.ZFSet => P w) x)))
 Z.ZFuniv : nat -> Z.ZFSet
 Z.ZFunion : Z.ZFSet -> Z.ZFSet
 Z.ZFreplacement : Z.ZFSet -> (Z.ZFSet -> Z.ZFSet -> SProp) -> Z.ZFSet
@@ -1182,33 +1020,6 @@ Z.ZFuniv_pair :
   forall (n : nat) (x y : Z.ZFSet),
   Z.ZFin x (Z.𝕍 n) -> Z.ZFin y (Z.𝕍 n) -> Z.ZFin (Z.ZFpairing x y) (Z.𝕍 n)
 Z.ZFuniv_hierarchy : forall n : nat, Z.ZFin (Z.𝕍 n) (Z.𝕍 (S n))
-Z.ZFuniv_W :
-  forall (n : nat) (A : Z.ZFSet) (B : Z.ZFSet -> Z.ZFSet),
-  Z.ZFin A (Z.𝕍 n) ->
-  (forall x : Z.ZFSet,
-   Z.ZFin x A -> (fun a : Z.ZFSet => Z.ZFin (B a) (Z.𝕍 n)) x) ->
-  SetLogic.exS Z.ZFSet
-    (fun W : Z.ZFSet =>
-     SetLogic.andS (Z.ZFin W (Z.𝕍 n))
-       (SetLogic.andS
-          (forall w : Z.ZFSet,
-           SetLogic.bi_impl (Z.ZFin w W)
-             (SetLogic.exS Z.ZFSet
-                (fun x : Z.ZFSet =>
-                 SetLogic.andS (Z.ZFin x A)
-                   ((fun a : Z.ZFSet =>
-                     SetLogic.exS Z.ZFSet
-                       (fun f : Z.ZFSet =>
-                        SetLogic.andS (Z.ZFgraph f (B a) W)
-                          (SetLogic.eqS w (Z.ZFpair a f))))
-                      x))))
-          (forall P : Z.ZFSet -> SProp,
-           (forall a f : Z.ZFSet,
-            Z.ZFin a A ->
-            Z.ZFgraph f (B a) W ->
-            (forall b w : Z.ZFSet, Z.ZFin (Z.ZFpair b w) f -> P w) ->
-            P (Z.ZFpair a f)) ->
-           forall x : Z.ZFSet, Z.ZFin x W -> (fun w : Z.ZFSet => P w) x)))
 Z.ZFuniv : nat -> Z.ZFSet
 Z.ZFunion : Z.ZFSet -> Z.ZFSet
 Z.ZFreplacement : Z.ZFSet -> (Z.ZFSet -> Z.ZFSet -> SProp) -> Z.ZFSet

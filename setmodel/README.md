@@ -1092,7 +1092,8 @@ recursion of `Acc_rect`; the guard reads non-uniform parameters as indices).
 
 - The set theory: the module type `IZFU` of
   [`theories/Core/SetTheory.v`](theories/Core/SetTheory.v) (IZF with an ω-sequence of
-  Grothendieck universes, closed under W-types), resp. `IZFU_EM` (adds
+  Grothendieck universes; their closure under W-types is a theorem,
+  `univ_W` of [`theories/Core/UnivW.v`](theories/Core/UnivW.v), not an axiom), resp. `IZFU_EM` (adds
   excluded middle on membership), resp. `IZFU_AC` (`IZFU_EM` with a global
   choice operator `ZFchoice` and `ZFchoice_spec`: every inhabited set
   contains its chosen element; it holds in `V_θ` for ZFC, whose choice

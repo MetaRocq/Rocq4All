@@ -3,6 +3,7 @@
 theories/Core/SetLogic.v
 theories/Core/NestedFixedPoint.v
 theories/Core/SetTheory.v
+theories/Core/UnivW.v
 theories/Core/ZFLibrary.v
 theories/Core/ZFNat.v
 theories/Core/ZFAcc.v

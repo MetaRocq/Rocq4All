@@ -295,7 +295,7 @@ Section WBoundGen.
       (forall c nr h, c ∈ K -> nr ∈ NR c -> Admissible c nr h ->
          (forall p d, p < npos c -> d ∈ Dom c p nr -> h p d ∈ S (cb c p nr d)) -> mkv c nr h ∈ S (bd c))).
   Proof.
-    destruct (ZFuniv_W n Aset Bset Aset_in_univ Bset_small) as [W [hWn [hWchar _]]].
+    destruct (UW.univ_W n Aset Bset Aset_in_univ Bset_small) as [W [hWn [hWchar _]]].
     exists (Sj W). split.
     - intros j. exact (Sj_in_univ W hWn j).
     - intros c nr h hc hnr admissible hch. exact (Sj_closed W hWchar c nr h hc hnr admissible hch).
