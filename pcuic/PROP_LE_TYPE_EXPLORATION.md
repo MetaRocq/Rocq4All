@@ -2838,3 +2838,96 @@ it. Lemma (i) is still unproved. The term level pair of the sixth session
 `tUp p S1 (Π A Q)`) is not examined here: `dn_normal_fun` now carries the
 type form `nf_prod ..`, which is an `nfUp`, and the comparison of term forms
 at such a type is the next thing to check.
+
+## Tenth session: term level pair, neutral rules, repairs up to the plain comparison file
+
+Work in progress is NOT committed (package not green). It is in
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/wip-cprime2.patch`
+(diff against a832ec40f, supersedes `wip-cprime.patch`; apply with
+`git apply --exclude=pcuic/PROP_LE_TYPE_EXPLORATION.md`, then add
+`theories/Conversion/PCUICChainCtxTransport.v` to the generated
+`pcuic/_RocqProject` before `PCUICNormalInjectivity.v`). The full record of
+rules and changed statements is in the TO_REVIEW.md part of the patch
+(section on Prop <= Type, subsections of the tenth session).
+
+### Step 3a, verdict: term forms agree under the strict `normal_form_eqb`
+
+Compiled as tests in section `OutwardLift` of PCUICNormalDerivationTests.v.
+
+- Lambda. At `Pi A (tUp p S Q)` (`o_f_at_t`): form
+  `nfLambda r sA S nA (nfUp p S nQ) nb`. Read at `tUp p S1 (Pi A Q)` through
+  `dn_normal_at_up` (`o_f_at_u`): form `nfLambda r sA p nA nQ nb`. Both have
+  type index `nfUp p S1 (nfProd r sA p nA nQ)`. `o_lam_eqb` proves that
+  `normal_form_eqb` accepts the pair: lambda and application annotations are
+  compared by relevance of sorts and by `el_gen`, which erases lifts, and
+  `sProp` and `Type` are both relevant. No loosening of `normal_form_eqb`.
+- Neutral applied. `o_napp_S = nfApp r sA S (nfRel 1) nA (nfUp p S nQ) narg`
+  and `o_napp_p = nfApp r sA p (nfRel 1) nA nQ narg`; `o_napp_eqb` proves they
+  are accepted. All four mixes of head type and annotation derive
+  (`o_app_t_S`, `o_app_t_p`, `o_app_u_S`, `o_app_u_p`).
+- The predecessor's change of the plain `dn_neutral_app` premise to `nf_prod`
+  is right: the head type's form comes from `dn_type_prod`, so it is `nf_prod`
+  shaped.
+
+### Rules added (both twins, at the end of the inductives)
+
+Design differs from the eighth section sketch: there is NO
+`dn_neutral_lower_prod`. The type a neutral is read at never changes, so
+`strip_ind_up` and `neutral_types_related` are untouched; each new rule is an
+application or spine rule selected by the shape of the head type and the kind
+of the annotation's codomain sort.
+
+- N1 `dn_neutral_app_lower`: head at `tUp p S (Pi A' Q')`, propositional
+  annotation; result `Q'{0:=a}` at `pB`.
+- N2 `dn_neutral_app_up`: head at `tUp p S (Pi A' Q')`, annotation with a non
+  propositional codomain sort; result `tUp pB sB (Q'{0:=a})` at `sB`.
+- N3 `dn_neutral_app_low`: head at a product at a non propositional sort,
+  propositional annotation (a mix missing from the sketch); head type form
+  compared with `nfUp (sop sA sB) S (nfProd r sA sB nA nB)`.
+- N4 `dn_spine_cons_up`, N5 `dn_spine_cons_lower`: spine twins of N2 and N1
+  (the incoming type reduces to `tUp p sT (Pi A' Q')`).
+
+They change the meaning of the assumed `DeepNormalizationIn` through the
+certificate inductive; full texts and justification are in TO_REVIEW.md.
+
+### What compiles (with the patch)
+
+Everything in build order up to and including PCUICComputationalNormalSound.v:
+PCUICNormalForms (helpers `nf_up_shape`, `nf_prod_shape`, inversions),
+PCUICNormalRenaming, PCUICDeepNormal, PCUICNormalDerivationTests,
+PCUICDeepNormalDeterminism (determinism with `nf_prod` and the five rules, no
+statement changed), PCUICNormalCertificate, PCUICNormalCertificateRename,
+PCUICNormalInjectivity (new `out_witness_d`), PCUICProductSortAgreement,
+PCUICNormalSound (soundness with the five rules, compiled; six statements
+restated), PCUICChainCollapse (`lagree_conv` handles the mixed case of
+`type_ctor_inj_out` in both directions; three helper statements gained an
+`is_up .. = false` hypothesis), ArityRaise, RaiseJoin, ProductChains,
+TowerNormal, PCUICNormalSoundVariance (false lemma `certified_up_core`
+removed, `indV_args_sound` extended), PCUICErasedFieldRetyping,
+PCUICComputationalNormalSound.
+
+### First red file and remaining list
+
+PCUICComputationalNormalComparison.v, first error at about l.785 in
+`comp_deep_type_whnf_strip_up_conv`: the call of the restated
+`comp_deep_type_whnf_up_inv` now returns a sum. To do there, following the
+certified twins in PCUICNormalSound.v (`deep_type_whnf_strip_up_conv`,
+`deep_type_el_up_upper`, each with an outward case built on
+`deep_type_out_lift_conv`): split on `nf_out`, use `comp_out_witness` in the
+outward case. Then, in that file: the other caller of the inversion (about
+l.860), `comp_deep_normal_whnf_prod_inv` and `comp_deep_normal_whnf_lambda_inv`
+(conclusions with a literal `nfProd`, restate with `nf_prod` as
+`deep_normal_whnf_lambda_inv`), `comp_up_core` (false, remove as
+`certified_up_core`; `comp_type_indV_both` as `deep_type_indV_both`),
+`comp_indV_args_sound` (add the `nfUp` case), the inductions over plain
+derivations (cases for N1 to N5, `comp_neutral_app_inv` first).
+Second red file seen in the same package build: PCUICNormalStructuralComplete.v
+l.150. Not reached: PCUICNormalComplete and everything after it
+(ComparisonSteps, ComparisonInduction, ErasureNormalDeterminism, ...).
+Safechecker untouched and unbuilt.
+
+### Hand argument
+
+Nothing in the compiled part is a hand argument. Lemma (i) of the eighth
+section (unique forms at a sort) was not needed so far. Completeness for the
+five new rules (the checker producing them) is not examined.
