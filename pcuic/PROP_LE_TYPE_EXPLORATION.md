@@ -1767,3 +1767,154 @@ reduction of `tUp sB s' B`, not only a conversion.
    l.756, 866, 875, 887, then the list of point 2 of the previous section.
 4. Safechecker untouched: the undefined `EXPERIMENT_kind` uses are still in
    the patch.
+
+## Alternative (A), step 0: paper check FAILS on point (2) (sixth session)
+
+Decision received: alternative (A), keep the conditional `nj_whnf` and give
+`nj_red_term` a second way to stop, on ANY product, without `nj_whnf`.
+Step 0 was done before any edit. It fails, so nothing was implemented: the
+sources are untouched, `wip-outward3.patch` is still the current work in
+progress (apply it with
+`git apply --exclude=pcuic/PROP_LE_TYPE_EXPLORATION.md`, the note hunk no
+longer applies since the fifth section is committed). Nothing was built this
+session; everything below is a hand argument read off the patched sources.
+
+Notation: `sA` any sort, `p` a propositional sort (`Prop`), `S` a non
+propositional sort with `p <= S`, `S1 = sort_of_product sA S`,
+`Γ ⊢ A : sA`, `Γ, a : A ⊢ Q : p`, with `Q` weak head neutral (a variable).
+
+    t = tProd na sA S A (tUp p S Q)          (not whnf, no step)
+    u = tUp p S1 (tProd na sA p A Q)         (whnf by dn_whnf_up_prod)
+
+`conv_prod_up_out` is exactly `Γ ⊢ t ≡ u : tSort S1`.
+
+### (1) Determinism of term normal forms: holds
+
+`nj_red Γ t0 t'` with `nj_whnf t'` and `nj_red Γ t0 (tProd ..)` are two
+reducts on one deterministic `nj_step` path; a whnf does not step and a
+product does not step (`step_not_value_former`), so the two ends are equal.
+The result of `nj_red_term` stays unique. At a product term the rule that
+concludes `nj_normal_whnf` is selected by the shape of the type as before
+(`dn_normal_prod` at a sort, `dn_normal_at_up` at a stuck lift;
+`dn_normal_fun` and `dn_normal_neutral` ask `nj_whnf` or `nj_whne` of the
+term and none of their uses relied on the `nj_whnf` premise of
+`dn_red_term`).
+
+### (3) Satisfiability of `DeepNormalizationIn` on the example: holds
+
+For `t : tSort S1` as a term, with (A):
+`dn_normal_red` with the type `tSort S1` (`dn_red_type`, `dn_red_refl`,
+`dn_whnf_sort`), the new product stop `nj_red_term Γ t t (tSort S1) U`
+from `dn_red_refl`, then `dn_normal_prod` with `nj_type Γ A nA sA` and
+`nj_type (Γ, a : A) (tUp p S Q) (nfUp p S nQ) S` (`dn_type_red` by
+`dn_red_type` on the whnf `tUp p S Q` (`dn_whnf_up_ne`), `dn_type_up`,
+`dn_type_neutral` for `Q`). Term form:
+
+    n = nfProd r sA S nA (nfUp p S nQ)
+
+As a type (unchanged by (A)): `dn_type_red` with `dn_red_type_out` to `u`,
+then `dn_type_up` and `dn_type_prod`:
+
+    nT = nfUp p S1 (nfProd r sA p nA nQ)
+
+### (4) Consistency of `DeepTypeCtorInjStatement`: unchanged
+
+The statement only mentions `whnf`, i.e. `nj_whnf`, which (A) does not
+touch. The fourth session argument stands as it was.
+
+### (2) `erasure_property` for a product as a term: FALSE under (A)
+
+Counterexample: `t` and `u` above, in the same context, both at `tSort S1`.
+
+- `ea t = ea u`: `erase_annotations (tUp _ _ X) = erase_annotations X` and a
+  product is erased to `tProd na er_sort er_sort |A| |B|`, so both are
+  `tProd na er_sort er_sort |A| |Q|`.
+- The other hypotheses of the `nj_normal` clause hold: same context, both
+  typed at `tSort S1`, the chain between the two types is reflexivity.
+- `nj_normal Γ t n (tSort S1)` with `n = nfProd r sA S nA (nfUp p S nQ)`
+  (derivation of point (3)).
+- `nj_normal Γ u m (tSort S1)`: `dn_normal_red`, `dn_red_term` (`u` is whnf
+  by `dn_whnf_up_prod` and `dn_whnf_prod_prop`), `dn_normal_up`, with
+  `m = nf_up p S1 (nfProd r sA p nA nQ) = nfUp p S1 (nfProd r sA p nA nQ)`.
+- Conclusion asked: `normal_form_eqb Σ n m = true`. But `normal_form_eqb`
+  has no case for `nfProd` against `nfUp` (it falls in `| _, _ => false`).
+
+So the `nj_normal` clause of `erasure_property`
+(PCUICErasureNormalDeterminism.v l.398) is false under (A). This is not a
+matter of how that one property is phrased: `t ≡ u` is a conversion rule and
+the two terms get normal forms that the comparison of the checker rejects,
+so completeness of the term comparison fails whenever such a pair occurs
+where terms are compared strictly (arguments of an inductive, of a
+constructor, of an application: `nfCons` compares with `normal_form_eqb`).
+It is the failure of the third session ("top level `nfUp (nfProd ..)`
+against `nfProd ..`") moved from types to terms of a sort. Restating
+`sort_typed_normal_is_type` modulo `el_gen`, as planned, does not repair it;
+one would have to make `normal_form_eqb` itself compare `nfProd` and `nfUp`
+nodes up to lift placement, which its comment on `nfProd` forbids (term
+level products must sit at one sort for soundness).
+
+### Second gap, independent of (A): a neutral whose type is a lifted product
+
+Context `x : tUp p S1 (tProd na sA p A Q), y : A`. The term
+`tApp na sA p A Q x y` is typed (`type_Lower` then application) and is weak
+head neutral (`dn_whne_app`). Its only neutral rule, `dn_neutral_app`, asks
+`nj_neutral Γ x nf (tProd ..) _`. The types at which `x` is neutral are
+`tUp p S1 (tProd ..)` (`dn_neutral_rel`) and its `nj_red` reducts
+(`dn_neutral_red`), and that lift does not step (`dn_up_prod` asks for a
+kind preserving lift, `dn_step_up` for a step of the product).
+`dn_neutral_lower` is stated for `tUp s s' (tInd ..)` only. So this term has
+no certificate and `DeepNormalizationIn` fails on it as soon as kind
+changing lifts are stuck on products (`dn_whnf_up_prod`). Repair, not done:
+extend `dn_neutral_lower` to a stuck lift of a product, with the premises of
+`type_Lower` in the certified twin; the determinism of inferred neutral
+types (`neutral_types_related`) then needs a lowering case.
+
+### What the alternatives cost, seen from here
+
+(A') Variant of (A) that passes the counterexample: the second constructor
+    of `nj_red_term` is the out move itself, the mirror of
+    `dn_red_type_out`:
+    `nj_red Γ t0 (tProd na sA sB A B)`, `sB` not propositional,
+    `nj_red_type (Γ, a : A) B (tUp s s'' Q) sB`, `prop_lift` true, give
+    `nj_red_term Γ t0 (tUp s (sop sA sB) (tProd na sA s A Q)) T U`.
+    Then the head reduct of a term is still whnf (`deep_red_term_whnf` stays
+    true, by the proof of `deep_red_type_whnf`), the term form of `t` is the
+    `dn_normal_up` form `nfUp p S1 (nfProd ..)`, equal to its type form and
+    to the form of `u`, and `sort_typed_normal_is_type` keeps its statement
+    (one more case, sent to `dn_red_type_out`). No protected text changes.
+    Costs: the head reduct of a term is no longer on its `whred` path
+    (inversions of `deep_red_term` that read a reduction get a case that is
+    only a conversion, by `conv_prod_up_out`); the `nj_red_term` clause of
+    `erasure_property` (`ea t' = ea u'`) must compare `|B|` with `|Q|`
+    where `B` only head reduces to `tUp s s'' Q`. That last point is ALSO
+    open for the `nj_red_type` clause with `dn_red_type_out` as it stands in
+    the patch (PCUICErasureNormalDeterminism was never reached): if one side
+    is a whnf product `Π A B1` and the other is moved out from `Π A B2`
+    with `|B1| = |B2|`, the clause asks `|B1| = |Q|`, which is syntactic
+    equality of erasures across a head reduction under the binder. It holds
+    when `B2` is already the lift; in general it needs the clause restated
+    (equal erased head normal forms of the codomains) or an argument that
+    typed terms of equal erasure head reduce alike under the binder. Not
+    checked.
+(B) Out move as an `nj_step`: both protected statements hold as written and
+    terms and types agree for free, but `step_not_value_former` is false
+    (about 350 uses, fourth session count) and the step depends on a
+    `nj_red_type` premise under the binder; `erase_step_property` is false
+    as stated (the step erases to a reduction under a binder).
+(C) Change a protected text: unconditional `dn_whnf_prod`, plus a
+    `tProd`/`tUp` case in `deep_type_ctor_agree` (or the statement on
+    `deep_red_type` results). This removes the conditional rule and all its
+    costs (about 130 `dn_whnf_prod` sites, `lift_whnf`), but the term
+    problem above remains in the same form (a whnf product term and a whnf
+    lifted product term that are convertible with different forms), so (C)
+    still needs the out move in `nj_red_term` or a looser `normal_form_eqb`.
+
+### Handoff
+
+1. Decide between (A'), (B), (C); (A) as specified is refuted by the pair
+   `t`, `u` above.
+2. Whatever is chosen, extend `dn_neutral_lower` to lifted products.
+3. Before more repair work on the oriented design, settle on paper the
+   erasure clause of `nj_red_type` across `dn_red_type_out` (end of (A')).
+4. Then resume as in the fifth section handoff (PCUICChainCollapse.v
+   `lift_whnf`, l.703 of the patched file).
