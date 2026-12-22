@@ -478,6 +478,26 @@ covers sealing constant bodies. `fallback_semantic_sound` obtains the
 solution from the selected route using the actual typing premises.
 The production Lean checker is unchanged.
 
+### Synchronized Lean decisions
+
+`ModelLeanGuard.pcuic_lean_guard` uses the Lean test on the PCUIC erasure.
+`pcuic_lean_correspondence` proves the two guard decisions agree for each
+valid stage. `lean_obligations` keeps structural obligations on structural
+success and uses replay obligations when the annotations support replay.
+If neither route works, the structural obligations still have to be
+typed. In `Replay.synchronized_cast`, this exposes the untypable
+`annotation_mismatch`. `lean_semantic_guard_sound` proves the model's
+fixpoint solution property from the actual typing and semantic premises.
+`Replay.synchronized_open` types both members of the ambient-method example.
+
+The synchronized checker cannot supply `GuardCheckerCorrect`.
+`Replay.synchronized_inst_fails` proves that substituting a well-typed
+identity function for the ambient method changes the verdict. The
+original call applies a variable to a constructor. After substitution
+the same argument is passed to a lambda, where the descent scan
+requires an accessible field. This violates `guard_inst` independently
+of obligation typing. The production guard is unchanged.
+
 ### Replay in the direct model
 
 [LeanReplayDirect](theories/Inductive/Instance/LeanReplayDirect.v)

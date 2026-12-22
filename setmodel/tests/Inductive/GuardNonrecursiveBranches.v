@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.PCUIC.Conversion Require PCUICDeepNormal PCUICNormalInjectivity PCUICNormalCertificate.
 From MetaRocq.SafeChecker Require PCUICSafeConversionComplete.
-From MetaRocq.PCUIC Require Import PCUICCases PCUICAnnotationSkeletonLemmas.
+From MetaRocq.PCUIC Require Import PCUICInstDef PCUICGuardSpecification PCUICCases PCUICAnnotationSkeletonLemmas.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalComparisonInduction.
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
@@ -908,6 +908,65 @@ Proof.
 Qed.
 
 End OpenReplay.
+
+(** Both the plain and annotation-dependent blocks have the same verdict
+    as their Template erasures. The latter still owes typing obligations. *)
+Section Synchronized.
+Local Instance sync : GuardChecker := M.pcuic_lean_guard.
+Context {cf : checker_flags}.
+Example synchronized_cast :
+  fix_guard Σ [] cast_pair /\ fix_guard Σ [] reduced_pair /\
+  guard_obligations Σ cast_pair = [FixShape.annotation_mismatch].
+Proof. vm_compute. repeat split. Qed.
+
+Theorem synchronized_open i d (sel : nth_error open_pair i = Some d) :
+  Σ ⨾ [method_arg] ⊢ tFix open_pair i : d.(dtype).
+Proof.
+  apply (type_Fix Σ [method_arg] open_pair i d).
+  - exact (wf_local_c_of_wf_local ambient_wf).
+  - vm_compute. reflexivity.
+  - exact sel.
+  - exact (All_def_type_c_of open_types).
+  - exact (All_def_body_c_of open_bodies).
+  - vm_compute. reflexivity.
+  - apply (ReplayCases.complete Σ [method_arg] open_pair _ ambient_wf open_bodies).
+    have empty : ReplayCases.remaining Σ [method_arg] open_pair
+        (guard_obligations Σ open_pair) = [] by (vm_compute; reflexivity).
+    rw empty. constructor.
+Qed.
+End Synchronized.
+
+(** Substitution is a separate issue from agreement on erased syntax.
+    Lean accepts the ambient method applied to a constructor. Substituting
+    a lambda makes that constructor an argument of an applied lambda,
+    for which the descent scan requires an accessible field. *)
+Section Method.
+Local Existing Instance sprop_checker_flags.
+Local Existing Instance sync.
+Local Definition replace_method : nat -> term := fun _ => lam U (tRel 0).
+
+Lemma method_typed : Σ ⨾ [] ⊢s replace_method : [method_arg].
+Proof.
+  split.
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    change (Σ ⨾ [] ⊢ lam U (tRel 0) : fn).
+    apply (ReplayObligations.check_sound Σ 8); [constructor|vm_compute; reflexivity].
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    intros b hb. discriminate.
+Qed.
+
+Theorem synchronized_inst_fails flags :
+  @PCUICGuardSpecification.GuardCheckerCorrect flags sync -> False.
+Proof.
+  intros correct.
+  have accepted : fix_guard Σ [method_arg] open_pair by reflexivity.
+  have rejected : ~ fix_guard Σ [] (inst_mfix open_pair replace_method)
+    by vm_compute; discriminate.
+  apply rejected.
+  exact (@PCUICGuardSpecification.guard_inst flags sync correct sprop_checker_flags _ Fix Σ
+    environment_wf [] [method_arg] open_pair replace_method method_typed accepted).
+Qed.
+End Method.
 
 (** Both bodies are independent. In particular the inner match on
     parameter 1 has no mark, and does not need one. *)
