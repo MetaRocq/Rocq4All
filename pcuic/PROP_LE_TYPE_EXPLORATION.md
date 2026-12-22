@@ -1635,3 +1635,135 @@ more premise), `dn_red_type_out`, in both twins.
    order; `dn_whnf_prod` sites as in point 2.
 3. Safechecker untouched this session: the undefined `EXPERIMENT_kind` uses of
    `wip-outward.patch` are still in the patch.
+
+## Option (a) implemented, and a blocking finding on `DeepNormalizationIn` (fifth session)
+
+Work in progress saved as
+`/home/rocq4lean/metalean-handoff-20261204/r188/prople/wip-outward3.patch`
+(`git diff e2397fa78`, supersedes `wip-outward2.patch`). The tree is
+restored; nothing but this section is committed. pcuic is NOT green.
+
+### Option (a): verdict
+
+Decision taken: term-directed rules read the type through plain head
+reduction (`nj_red`) to a type former; only type normal forms use
+`dn_red_type_out`.
+
+Paper check, no counterexample found.
+
+- A lambda at `Π A (tUp Prop S Q)` is eta expanded at that plain product and
+  gets `nfLambda r sA S nA (nfUp nQ) nb`; read at the lifted product
+  `tUp Prop S' (Π A Q)` (through `dn_normal_at_up` then `dn_normal_fun`) it
+  gets `nfLambda r sA Prop nA nQ nb'`. `normal_form_eqb` on `nfLambda` compares
+  sorts by relevance and domain and codomain by `el_gen`, which skips `nfUp`,
+  and the two bodies are both normalised at `Q` (`type_Lower`), so the erased
+  forms agree.
+- Term determinism (same term, same type) holds by construction and is
+  machine checked in the plain twin (below).
+- The session four claim "no rule normalises a lambda at the out form" was
+  inexact: `dn_normal_at_up` does. Option (a) is still the right choice,
+  since that path produces eta nodes with an annotation `Π A Q` that the
+  strict comparison of `dn_neutral_app` does not expect.
+
+Rules changed, in both twins (old and new text in TO_REVIEW.md):
+
+1. `dn_normal_red`: two more premises `nj_red Γ A A'` and `nj_whnf Γ A'`
+   (the out result is excluded here).
+2. New `dn_normal_red_prod`: `nj_red Γ T (tProd ..)`, `nj_type Γ T nT S`,
+   `nj_red_term` and `nj_normal_whnf` at the product, conclusion
+   `nj_normal Γ t n T nT S` (certified twin: typing and conversion premises).
+3. `dn_neutral_red`: premise `nj_red Γ A A'` instead of `nj_red_type`.
+4. `dn_neutral_app`: `nj_type_whnf` instead of `nj_type` for the head type.
+5. `dn_spine_cons`: `nj_red Γ T (tProd ..)` instead of `nj_red_type`.
+
+What compiled with the patch (single file builds, in build order):
+PCUICNormalSyntax, PCUICDeepNormal, PCUICNormalDerivationTests,
+PCUICDeepNormalDeterminism (the whole of
+`normal_derivation_determinism_strong`, so determinism of terms and types
+holds for the plain twin with the oriented rule and option (a)),
+PCUICNormalCertificate, PCUICNormalCertificateRename, PCUICNormalInjectivity,
+PCUICProductSortAgreement, PCUICNormalSound. First red file:
+PCUICChainCollapse.v, `lift_whnf`, at `refine (dn_whnf_prod _ ..)` for the
+product `tProd na sA s' A (tUp sB s' B)` (l.703 of the patched file).
+Everything after it in build order is unbuilt.
+
+### BLOCKING: the conditional `dn_whnf_prod` makes `DeepNormalizationIn` false
+
+This comes from the orientation of the fourth session, not from option (a).
+
+Take any typed product `P = Π (x : A), B` with codomain sort `sB` not
+propositional and codomain head normal form a lift out of `Prop`, for
+instance `B = tUp Prop (Type u) (tRel k)` with `tRel k : Prop` in the
+context (weak head normal by `dn_whnf_up_ne`, `prop_lift B = true`).
+
+1. `P` is not weak head normal: `whnf_prod_inv` gives a head reduct `B'` of
+   the codomain with `prop_lift B' = false`, and that reduct is unique
+   (determinism of `nj_red_type`), so `B' = B`, contradiction.
+2. `P` has no step (`step_not_value_former`).
+3. `P : tSort S` is also a TERM. The only rules that conclude `nj_normal`
+   for it are `dn_normal_red` (its `nj_red_term` premise, `dn_red_term`,
+   asks `nj_red Γ P t'` and `nj_whnf Γ t'`, so `t' = P` and `whnf P`),
+   `dn_normal_red_prod` (the type `tSort S` would reduce to a product) and
+   `dn_normal_proof` (the type `tSort S` would live in `SProp`).
+   Machine checked in the patch: `prod_term_normal_whnf` in
+   PCUICChainCollapse.v, `deep_normal Σ Γ (tProd ..) n (tSort S) nS s' ->
+   whnf Σ Γ (tProd ..)` (certified twin).
+
+So `deep_type_normalization_in` has no value at `(Γ, P, tSort S)`:
+`DeepNormalizationIn Σ` is unsatisfiable in every `Σ`, and every theorem
+taking `hNorm` is vacuous. Steps 1 and 2 are hand arguments on top of
+compiled lemmas of the plain twin; the transfer of `whnf_prod_inv` and of
+`nj_red_type` determinism to the certified twin is not machine checked.
+
+The two protected statements pull in opposite directions:
+
+- conditional `dn_whnf_prod` (session four): `DeepTypeCtorInjStatement` is
+  consistent, `DeepNormalizationIn` is false;
+- unconditional `dn_whnf_prod`, out move only in `nj_red_type`:
+  `DeepNormalizationIn` is fine, but `Π A (tUp Prop S Q)` and
+  `tUp Prop S' (Π A Q)` are two convertible `whnf` types with no case in
+  `deep_type_ctor_agree`, so `DeepTypeCtorInjStatement` is false.
+
+Alternatives, a decision is needed before going on:
+
+(A) Keep the conditional `nj_whnf`, and let the TERM driver stop on
+    products: a second constructor of `nj_red_term` (or a premise
+    "`nj_whnf t'` or `t'` is a product") so that `dn_normal_prod` applies to
+    any product reached by `nj_red`. No protected text changes. Cost:
+    `deep_red_term_whnf` becomes false, every inversion of `deep_red_term`
+    that reads `whnf t'` gets a product case, and the term form of such a
+    product is `nfProd` while its type form is `nfUp (nfProd)`; the bridge
+    `sort_typed_normal_is_type` (term form of a type equals its type form)
+    must then be restated modulo `el_gen`.
+(B) Make the out move a real step `nj_step (Π A B) (tUp s S (Π A Q))`.
+    Then products with a lifted codomain reduce, both statements hold as
+    written. Cost: the step depends on the head normal form of the codomain
+    (a `nj_red_type` premise inside `nj_step`), `step_not_value_former` is
+    false, and reduction no longer commutes with erasure in the obvious way
+    (the fourth session rejected this for these reasons).
+(C) Change a protected text: add a `tUp`/`tProd` case to
+    `deep_type_ctor_agree`, or state `DeepTypeCtorInjStatement` on type head
+    normal forms (`deep_red_type` results) instead of `whnf`.
+
+Independent of that choice, a second cost of the conditional rule showed up:
+in the certified twin, `whnf` of a product needs a typed head reduction of
+its codomain, so lemmas about arbitrary products
+(`type_ctor_inj_product_injective`, `type_ctor_inj_prod_not_ind`,
+`type_ctor_inj_ind_not_prod`) now take `whnf` hypotheses, and `lift_whnf`
+(ChainCollapse) needs a reduction level lemma "a same kind lift of a weak
+head normal type head reduces to a weak head normal type that is not a prop
+lift" (induction on the `nj_whnf` derivation, cases as in `lift_whnf`),
+because the product `Π A (tUp sB s' B)` it returns must come with a head
+reduction of `tUp sB s' B`, not only a conversion.
+
+### Handoff
+
+1. Decide (A), (B) or (C).
+2. `git apply wip-outward3.patch`. The .vo files on disk match the patched
+   sources up to PCUICNormalSound; PCUICChainCollapse.vo and later are
+   stale or missing.
+3. Resume at PCUICChainCollapse.v `lift_whnf` (l.703 and the kind changing
+   branch just above, already repaired), then `chain_lagree` users at about
+   l.756, 866, 875, 887, then the list of point 2 of the previous section.
+4. Safechecker untouched: the undefined `EXPERIMENT_kind` uses are still in
+   the patch.
