@@ -667,3 +667,344 @@ agreement as a hypothesis, or abandon always stuck); it was not taken here.
    PCUICNormalAppInjectivity (users of `lagree`, probably unchanged).
 7. Safechecker users of `tower_prod_whnf` (4 sites) and of
    `chain_product_right` (6 sites) need the new conclusions (stage 3).
+
+## Outward lift rule and Aczel encoding
+
+Scoping only, no tracked source changed. Each claim is tagged (read),
+(compiled) or (hand). The compiled part is one scratch file,
+`/tmp/claude-1004/r188/prople/scratch/Aczel.v`, checked with
+`/opt/opam/rocq-dev/bin/rocq c` against the stale objects of `utils` and
+`setmodel/theories/Core` (they load; no package was built).
+
+Proposal. For a codomain in `Prop` the lift moves OUT of the product:
+
+    conv_prod_up_out : forall na A Q sA sB s'',
+      lift_typing typing Σ Γ (j_vass_s na A sA) ->
+      typing Σ (Γ ,, vass na sA A) Q (tSort sB) ->
+      Sort.is_propositional sB = true ->
+      wf_sort Σ s'' -> Sort.is_propositional s'' = false ->
+      leq_sort (global_ext_constraints Σ) sB s'' ->
+      Σ ⨾ Γ ⊢ tProd na sA s'' A (tUp sB s'' Q)
+          ≡ tUp sB (Sort.sort_of_product sA s'') (tProd na sA sB A Q)
+          : tSort (Sort.sort_of_product sA s'')
+
+Both sides have the stated sort: the left by `type_Prod`, the right by
+`type_Up` because `sort_of_product sA sB = sB` and `sB <= sop sA s''`. The
+rule is always defined. `tUp Prop s (forall x : A, Q)` with `s` not above
+`sA` is not the image of any product and stays an outer lift.
+
+### Verdict
+
+**Feasible with conditions.** The rule repairs the two failures of the always
+stuck design (chains are again a congruence under a codomain, erasure
+determinism holds for both counterexamples), and the model equation it needs
+is proved (compiled) for Aczel's encoding. The conditions:
+
+1. The function layer of the set model moves to Aczel's encoding, and the
+   lemmas that use "the empty set is not a function on an inhabited domain"
+   are replaced by new arguments (three lemma families, below). This is the
+   part with a real risk.
+2. A product is no longer a weak head normal form by its head alone: its
+   head depends on the end of its codomain spine. Either the notion of weak
+   head normal form changes, or the assumed injectivity statement
+   `DeepTypeCtorInjStatement` gains a case "product against lifted `Prop`
+   product". This is a trust decision, opposite to the one of stage 2.
+3. `SProp` stays unrelated, as before. Subsingleton elimination must read the
+   principal sort of a constructor argument, not its stored sort.
+
+### A. Set model
+
+Current definitions (read):
+
+- `ModelSets.v` l.98 `lam A f := ZFreplacement A (fun x y => y ≡ ⟨x; f x⟩)`
+  (a graph), l.121 `app F a := ⋃ {b ϵ ⋃⋃F | ⟨a; b⟩ ∈ F}`, l.301
+  `propPi A B := {x ϵ oneS | ∀ a ∈ A, ∅ ∈ B a}`.
+- `ZFLibrary.v` l.540 `setArr A B := {R ϵ 𝒫(A ⨯ B) | isFunRel ..}`, l.766
+  `setPi n A B := {f ϵ A ⇒ 𝕍 n | ∀ a ∈ A, setAppArr A (𝕍 n) f a ∈ B a}`.
+- `ModelInterp.v` l.140 to 150: a product is `propPi` when the codomain sort
+  is propositional and `setPi (lvl (sop s1 s2))` otherwise; a lambda or an
+  application whose codomain sort is propositional is `∅`, otherwise `lam` or
+  `app`; l.173 `interp (tUp _ _ A) = interp A`.
+
+The rule is false in the current model. With `A = {∅}` and `Q = {∅}`:
+`propPi A Q = {∅}` and `setPi n A Q = { {⟨∅;∅⟩} }`, and a pair is not empty.
+(compiled: `current_differs n : setPi n oneS (fun _ => oneS) ≡ propPi oneS
+(fun _ => oneS) -> FalseS`.) The two sides agree only when `A` is empty.
+
+Aczel's encoding (compiled, intuitionistic, no excluded middle used):
+
+    alam A f := ⋃ (repl A (fun a => repl (f a) (fun z => ⟨a; z⟩)))
+    aapp F a := {z ϵ ⋃⋃F | ⟨a; z⟩ ∈ F}
+    aPi A B  := {F ϵ 𝒫 (alam A (fun a => ⋃ (B a))) |
+                   F ≡ alam A (aapp F) ∧ ∀ a ∈ A, aapp F a ∈ B a}
+
+Compiled in the scratch file: `in_aapp`, `in_alam`, beta `aapp_alam`,
+`aapp_alam_dom`, `aapp_empty`, `aapp_elem`, `alam_ext`, `alam_empty`
+(a function with empty values is `∅`), `alam_in_aPi`, `aapp_in_aPi`, eta
+`aPi_eta : F ∈ aPi A B -> F ≡ alam A (aapp F)`, `aPi_funext`, universe
+closure `alam_in_univ` and `aPi_in_univ` (same hypotheses as `setPi_typing`),
+and the decisive equation
+
+    aPi_propPi : (∀ a ∈ A, B a ⊂ oneS) -> aPi A B ≡ propPi A B.
+
+So the soundness case of the new rule is `aPi_propPi` plus
+`sub_oneS_in_univ` for the sort. `aPi` has no level argument, so
+`setPi_level` and `setPi_incl` become trivial; a dummy level can be kept to
+leave the 83 lines that mention `setPi` untouched.
+
+What survives by statement (grep over the 410 `.v` files of
+`setmodel/theories`, 294 of them under `Legacy/`; counts are lines / files):
+`app_lam` 48/22, `lam_ext` 66/34, `lam_in_pi` 14/12, `app_in_pi` 20/13,
+`pi_funext` 3/3, `setPi_ext` 39/24, `setPi_typing` 6/5, `setPi_level` 7/4,
+`setPi_incl` 3/2, `app_empty` 5/4, `app_lam_dom` 13/8, `app_elem` 4/3, and
+all of `propPi_*` (`propPi_ext` 37/23, `propPi_app` 23/15,
+`empty_in_propPi` 14/9). Their scratch counterparts are the lemmas listed
+above. Eta for functions holds: `conv_η_fun` (`ModelSound.v`, about l.3866)
+uses only `pi_funext` and `oneS_unique`. `conv_PI` uses only `oneS_unique`
+and is untouched. The propositional branches of `interp` for lambda and
+application can stay: under Aczel they agree with the general branch
+(`alam_empty`, `aapp_empty`), which is exactly what makes a lambda annotated
+at `Prop` and the same lambda annotated at `forall x : A, tUp Prop s Q`
+denote the same set.
+
+What uses the graph encoding directly (same grep): `in_lam` 14/4 (ModelSets
+10, ModelAccess 2, ModelSound 1, ModelFix 1), `pair_in_lam` 5/2, `app_unique`
+7/3 (ModelSets, ModelAccess, ModelW), `app_out` 2/1, `app_graph` 14/8 (4 in
+Legacy), `lam_in_arr` 5/4, `setAppArr` 79/13 (ZFLibrary 21, ZFAcc 21,
+ContainerFam 6, ModelAccess 5, NestedGuard 4, NestedGen 2, Recursive 2,
+ModelSets 3, Legacy 15 in 5 files), `graphToRel` 32/6, `setArr_cod_mono`,
+`setAppArr_cod_mono`, `setArr_cod_restrict` 13 lines in 4 files outside
+ModelSets, `unfold setPi` 8 lines (6 in Legacy), `unfold app` 4 lines
+(ContainerFam l.63, FixOk l.479, Dpi l.347, NestedAuto l.107). In total
+about 20 files outside `ModelSets.v` and `ZFLibrary.v`, of which about 8 in
+Legacy, and on the order of 100 lines.
+
+Two groups must be told apart:
+
+- Internal graphs that are not interpretations of products: the recursion of
+  `ZFNat.v` and `ZFAcc.v` on library graphs, and the W trees. The axiom
+  `ZFuniv_W` (`SetTheory.v` l.109 to 122) is stated with `ZFgraph`, and
+  `ModelW.graph_app` (l.64), `graph_ext` (l.73), `ModelNestedGuardedW` and
+  `ModelAccess` l.457, 799, 893 apply `lam` and `app` to such graphs. These
+  keep the present definitions under new names (say `glam`, `gapp`). The
+  tree of a functional constructor argument is built by replacement from a
+  meta level function (`ModelW.v` l.338), so the W layer reads a model
+  function only through `app`; the inductive construction itself does not
+  depend on the encoding of model functions (read, not rebuilt).
+- Model functions read through the library application
+  (`setAppArr D (𝕍 m) f d` in ModelAccess l.1079 to 1100, NestedGen l.1128,
+  ContainerFam, NestedGuard, Recursive) or through `app_graph`: restate with
+  `app`. Mechanical.
+
+What becomes FALSE (compiled witnesses `empty_in_aPi`, `alam_dom_lost`):
+
+1. `ModelSound.pi_pair` (l.382), `empty_not_pi` (l.395), `lam_dom_pi`
+   (l.388), and their clients `dead_node`, `lam_node_dom`, `dead_spine`
+   (l.764), `dead_spine_some`: "a node whose head is `∅` and whose product
+   has an inhabited domain has a propositional codomain annotation". With the
+   rule this is false in the SYNTAX too: a proof raised to
+   `tUp Prop s (forall x : A, Q)` is applied at a node annotated with a
+   `Type` codomain. `close_prop` (l.780) then needs "the type is a subset of
+   the one point set" from another source than the annotation.
+2. `ModelFix.lam_dom` (l.398) and `empty_not_in_pi` (l.406), used in
+   `uncn_lambdas` (l.432, 433) to exclude a lambda annotated at `Prop` under
+   a product annotated at a `Type`. That case becomes real. The discipline
+   `relprods` (49 lines in 10 files of `Inductive/` and `Guard/`) assumes
+   that the annotations of the products of a fixpoint type describe its
+   lambdas.
+3. `Guard/ModelNestedFix.typed_singleton_unfold` (l.129): "a graph entry
+   witnesses a solution; the inhabited domain premise is essential". The
+   junk value of `fix_val` is `∅`, and `∅` is now a legitimate function.
+
+The replacement fact in all three is "the value is `∅` and it is the only
+element of its type". The value part is free (`aapp_empty`). The type part
+is not: `∅ ∈ aPi A B` and `aPi A B ⊂ oneS` do not give `B a ⊂ oneS` without
+a case analysis on `a ≡ a0`, and the model is intuitionistic (`IZFU`). So the
+sub-singleton fact must be carried by the typing invariants (`spine_ok`,
+`top_ok`, the fixpoint typing hypotheses), or the specification must require
+the lambdas of a fixpoint body to carry the annotations of its type.
+
+Riskiest lemma: `ModelFix.uncn_lambdas` together with the `relprods`
+discipline of the fixpoint and guard layer; second, `ModelSound.dead_spine`
+with `close_prop` (cases `conv_quot_ind` and the dead spines). Neither was
+attempted.
+
+Other obligations (read): the case `conv_up_Prod` keeps its present proof
+for kind preserving lifts (`leq_sort_propositional` at l.3909 becomes the
+kind premise); `conv_case_up` across kinds needs the argument of section B
+of this note; `leq_sort_propositional`, `lvl_product_up`,
+`sort_of_product_up` occur on 7 lines, all in `ModelSound.v`.
+
+Size (estimate): `ModelSets.v` function layer about 300 lines rewritten (the
+scratch file is 160 lines and covers the core), about 100 mechanical lines
+in about 20 files, one new soundness case of about 30 lines, and the three
+families above, which are the unknown. One to three weeks, most of it in 1
+to 3 above, plus full `setmodel` rebuilds.
+
+### B. Syntax side
+
+Rules. Write R1 for `conv_up_refl`, R2 for `conv_up_up`, R3 for
+`conv_up_Prod` restricted to kind preserving lifts (stage 1, in practice
+`Type` to `Type`, oriented inward), R4 for `conv_up_dom` (outward), R5 for
+the new rule (outward). No other rule is needed:
+
+- Lambdas and applications. `conv_beta` (`PCUICCumulativitySpec.v` l.1463)
+  already accepts a lambda whose annotations differ from those of the node
+  (comment l.1471: "its own annotations may differ from the node's, e.g. by
+  lift placement"). So `tLambda na sA s'' A (tUp sB s'' Q) t` and
+  `tLambda na sA sB A Q t`, the second raised and converted by R5, are
+  convertible at `tProd na sA s'' A (tUp sB s'' Q)` by `conv_η_fun` and two
+  beta steps (hand). No term level companion rule.
+- `type_Raise`, `type_Lower`: unchanged. A term of type
+  `tUp Prop s (forall x : A, Q)` with `s` not above `sA` is lowered before it
+  is applied, as today.
+- `conv_upA_beta` produces `tUp Prop s (f x)` in a codomain; R5 then fires.
+  No rule needed.
+
+Critical pairs (hand), joinable up to `eq_sort` on the annotations:
+
+- R3 over R5, `tUp (sop sA s'') t (Π A (tUp Prop s'' Q))`: R3, R2, R5 give
+  `tUp Prop (sop sA t) (Π A Q)`; R5, R2 give `tUp Prop t (Π A Q)`. The
+  premise of R3 gives `sA <= t`, so `sop sA t` and `t` are equal sorts.
+- R4 with R5, `Π (tUp s1 s1' A) (tUp Prop s'' Q)`: R4, R5, R2 and R5, R4,
+  R1 both give `tUp Prop (sop s1' s'') (Π A Q)` (R4 at a `Prop` codomain is a
+  lift from `Prop` to `Prop`).
+- R5 under R5 (nested codomains): one path, the lift climbs to the root of
+  the block.
+- R5 with R1: none, the target of R5 is not propositional.
+- Termination: R3 only moves `Type` to `Type` lifts inward, R5 only moves
+  lifts out of `Prop` outward, R4 produces a lift whose source is a product
+  sort; no rule undoes another.
+
+Normal forms (hand): a lift out of `Prop` occurs only (a) at the root of a
+maximal block of products ending in a `Prop` codomain, with any target sort,
+(b) on a stuck `Prop` type (neutral, inductive), (c) where a `Type` is
+expected in an argument position. It never occurs directly as the codomain
+of a product.
+
+The real cost: a product is not head stable. `forall x : D, F x` with
+`F x` reducing to `tUp Prop s Q` is a product whose normal form is an outer
+lift, so the head of a type is known only after normalising the end of its
+codomain spine. Two ways: (i) weak head normalisation keeps products, and
+the comparison of `Π A B` against `tUp Prop s (Π A' Q)` at a common sort
+compares `B` with `tUp Prop sB Q` (the rule read inward, on demand, always
+possible because the common sort is above `sA`); (ii) the certificates use
+the outward form. In both cases `DeepTypeCtorInjStatement` must state that
+a product and a stuck lifted `Prop` product may be convertible, with
+convertible domains and codomains up to that lift. In stage 2 the assumed
+statement said the opposite (disjoint heads), and the model could not
+justify it; with Aczel's encoding the two sides are the same set.
+
+Erasure determinism (hand):
+
+- `Π x : D, Q` and `Π x : D, tUp Prop U Q`: the second converts by R5 to
+  `tUp Prop (sop sD U) (Π x : D, Q)`, one raise step from the first. Chain
+  related.
+- `Π (x : Π E Q), C` and `Π (x : Π E (tUp Prop U Q)), C`: the domain of the
+  second converts by R5 to a lift of the domain of the first, then R4 moves
+  that lift to the root (the codomain is typed in both contexts by
+  `type_Raise` and `type_Lower` on the variable). Chain related.
+- `cod_raise` holds again for every `s0 <= s1` (R3 inside `Type`, R1 inside
+  `Prop`, R5 from `Prop` to `Type`), so `prod_cod_chain_of` is true as
+  ORIGINALLY stated, by induction on the chain, and the open case of
+  obligation (i) (the injectivity (InjP) and `dtca_Ind_irr`) is not needed.
+
+Counterexample hunt (hand, none found). Checked: lifts in argument
+positions (the expected sort is fixed by the head, and
+`tUp Prop s (Π A Q)` against `Π A (tUp Prop s'' Q)` is R5 when
+`sop sA s''` is `s`, and has a single form otherwise), lambdas (above),
+match return types (`conv_case_up`), fixpoint types (`conv_fix_up`), arity
+lifts. Uniqueness of sorts: R5 relates two terms at one sort, and every
+annotated term still has one sort up to `eq_sort`; the class of a type is
+`{Prop} ∪ {Type u | u >= u0}`, which has a least element. One point that is
+not a counterexample but must be handled: `elim_sort_prop_ind` reads the
+STORED sort of a constructor argument, and the stored sorts of
+`forall x : D, Q` and `forall x : D, tUp Prop s Q` differ while the types are
+chain related. The declaration check must use the principal sort (sound in
+the model: both are subsets of the one point set).
+
+### C. Principal types
+
+With `F (x : D) : Type@{u} := tUp Prop (Type u) Q`:
+`forall x : D, F x : tSort (sop sD (Type u))` and `forall x : D, Q : Prop`.
+After delta and beta in the codomain, R5 gives
+`forall x : D, F x ≡ tUp Prop (sop sD (Type u)) (forall x : D, Q)` at
+`sop sD (Type u)`. They are convertible up to one outer lift, at the sort of
+the larger one; they are not convertible at a common sort without that lift,
+as for any universe lift today.
+
+The sort of an annotated product is determined by its annotations, not by its
+erased normal form (this was already so inside `Type`). What the erased
+normal form determines is the lift free core and its least sort: `Prop`
+exactly when the end of the codomain spine has least sort `Prop`. The
+annotated normal form is then the core with lifts at the root and at the
+argument positions, and each of these is fixed by the expected sort. So
+"erased normal form plus least sort inference" determines the annotated
+normal form up to chains, which is the statement of
+`erasure_normal_determinism` (acceptance by the lift insensitive comparison),
+and the checker rule "infer `Prop` when possible" is least sort inference.
+Hand argument; it relies on the normal form description of B.
+
+### D. What survives of `wip-stage2b.patch`
+
+- Stage 1 (`leq_sort_`, `leqb_sort_`, restated `sort_of_product_up`,
+  one-directional `leq_prop_is_propositonal`, the kind premise of
+  `conv_up_Prod`, `sort_join`, the six typing metatheory files): survives.
+  R5 is one more constructor (two induction principles, `PCUICCumulSize`, one
+  case per metatheory file).
+- `dn_up_prod` with its kind premise and the stuck head `dn_whnf_up_prod`:
+  survive, the stuck lifted `Prop` product is still the normal form. A new
+  certificate step is needed for R5, with the head stability decision of B.
+- `deep_normal_whnf_lambda_inv` through `raises` and `nf_strip_up`:
+  survives unchanged (a lambda can still be normalised at a stuck lift).
+- `deep_type_el_prod_upper`, case of two `Prop` codomains (compiled in
+  stage 2): survives. The mixed case, which the kind test excluded, becomes
+  a new case proved by R5.
+- The kind test in `el_gen` and `normal_form_eqb` (five sites,
+  `el_gen_prod_inv`, `el_gen_prod_intro`): must be REMOVED, back to the
+  comparison by relevance. It is what rejects the counterexample pair.
+- `chain_product_kind`, `prod_kind_hyp`, `prod_kind_true`, `kind_rel` and
+  the flag `k` of `lagree_gen`: redone. `chain_product_kind` is false under
+  R5 (the counterexample pair is chain related across kinds). `lagree_gen`
+  keeps its shape through `lift_core`, but its product case must relate
+  codomains up to a lift again instead of asking equal kinds; the two pass
+  collapse (`k = false` then `k = true`) loses its purpose.
+- `prod_cod_chain_of` with two `is_propositional _ = false` hypotheses and
+  `cod_raise` with the kind hypothesis: replaced by the original statements.
+- `lconv`, `lconv_chain`, `chain_lift_core`, the tower lemmas,
+  `kind_cross_prop`, `is_propositional_sup_product`: independent of the
+  design, kept.
+- The safechecker false statements (`leq_sort_kind`, `chain_sort_kind`,
+  `direct_below_propositional`, `sort_family_join`, `leq_sort_family`) are
+  false in both designs.
+
+### E. Staged plan
+
+0. Done: the model equation `aPi_propPi` and the function layer lemmas, in
+   the scratch file (compiled).
+1. Smallest decisive next step, still in scratch (days): restate
+   `dead_node` / `close_prop` and `uncn_lambdas` so that the sub-singleton
+   fact comes from the typing invariant, and prove them over `aPi`. If this
+   needs a hypothesis on fixpoint bodies in the specification, decide it
+   here.
+2. Swap the function layer in `ModelSets.v` (graphs renamed for W, Acc and
+   Nat; a dummy level on `setPi`), one keep-going build of `setmodel` to
+   measure the breakage. One to three weeks with step 1.
+3. Specification: add R5; typing metatheory. A day or two.
+4. Conversion layer: remove the kind test, restore `prod_cod_chain_of`, new
+   normal form step, the head stability decision and the restated injectivity
+   assumption, `PCUICErasureNormalDeterminism`. Two to four weeks.
+5. Safechecker and kernels: not mapped, at least as large as step 4.
+
+All sizes are estimates, none measured.
+
+### Read, compiled, hand
+
+- Read: the definitions and line numbers above, the grep counts, the
+  conversion and typing rules, the summary of the patch.
+- Compiled (scratch only): everything named in A under "compiled",
+  including `current_differs`, `aPi_propPi`, `empty_in_aPi`,
+  `alam_dom_lost`.
+- Hand: the soundness case of R5 in `ModelSound` (it reduces to
+  `aPi_propPi` but was not written), all of B, C and D, the classification of
+  the false lemmas and their repair, and every size.
