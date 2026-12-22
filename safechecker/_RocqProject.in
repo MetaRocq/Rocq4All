@@ -300,6 +300,7 @@ theories/template-typechecker/GuardChecker/TemplateNestedStructuralGuardTests.v
 theories/template-typechecker/TemplatePositivitySpecification.v
 theories/template-typechecker/TemplatePositivityHelpers.v
 theories/template-typechecker/TemplateGuardSpecificationCompleteness.v
+theories/template-typechecker/TemplateGuardReadback.v
 theories/template-typechecker/TemplateRecovery.v
 theories/template-typechecker/TemplateRecursiveWellformed.v
 theories/template-typechecker/TemplateStaged.v

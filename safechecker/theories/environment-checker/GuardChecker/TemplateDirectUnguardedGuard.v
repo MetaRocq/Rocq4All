@@ -109,6 +109,15 @@ Proof.
   all: constructor; intros Σ ds Γ mfix _; split; [intros _; exact I|intros _; reflexivity].
 Defined.
 
+(** This pair also agrees on the direct cast view of every
+    bidirectional input, independently of its readback. *)
+Definition direct_unguarded_guard_compatible {cf : checker_flags} :
+  @TemplateGuardCompatibility cf accept_all_guard _ _ _ direct_unguarded_template_guard.
+Proof.
+  constructor. intros Σ ds co Γ raw out well inj heads norm cmp tr local trace.
+  destruct co; split; intros _; constructor.
+Qed.
+
 (** It vouches for the obligations: there are none. *)
 Definition direct_unguarded_guard_obligations {cf : checker_flags} :
   @TemplateGuardObligations cf accept_all_guard _ _ direct_unguarded_template_guard :=

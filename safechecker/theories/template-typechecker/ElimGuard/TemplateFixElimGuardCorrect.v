@@ -12,7 +12,7 @@ From MetaRocq.PCUIC Require PCUICAst PCUICAnnotationSkeleton PCUICClosed PCUICIn
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate TemplateSyntaxEquality.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.SafeChecker Require TemplateConversionFoundations TemplateNestedPositivitySoundness
-  TemplateStaged TemplateRecursiveWellformed TemplateGuardSpecification
+  TemplateStaged TemplateRecursiveWellformed TemplateGuardSpecification TemplateGuardReadback
   TemplateDirectCheckCompleteness TemplateConversionSimulations PCUICCertifiedNormalComputation
   TemplateConversionSplitMovable TemplateDirectInductive TemplateCaseContextTransport
   PCUICConversionCongruence TemplateConversionSplitNeutrals TemplateConversionBinderNames
@@ -5018,3 +5018,71 @@ Qed.
     syntactic_positivity_stable TG.elim_guard_checker :=
   @template_guard_obligations_none cf PG.elim_guard_checker syntactic_positivity_criterion
     syntactic_positivity_stable TG.elim_guard_checker (fun _ _ => eq_refl).
+
+(** The bidirectional rules can remove casts. For a typed, well-shaped
+    reconstruction, the exact condition for agreement on the original
+    source is that reading back the reconstructed block preserves the
+    Template decision. This applies to every such output independently
+    of the derivation used to produce it. *)
+Section Readback.
+Import utils PCUICAst PCUICTyping PCUICCumulativitySpec TemplateStaged
+  TemplateConversionFoundations.TemplateConversionContexts PCUICToTemplate
+  PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
+Local Existing Instance PG.elim_guard_checker.
+Local Existing Instance TG.elim_guard_checker.
+Local Existing Instances syntactic_positivity_criterion syntactic_positivity_stable.
+Context {cf : checker_flags} (Σ : global_env_ext) ds (co : bool) Γ out
+    (well : wf Σ)
+    (staged : staged_declarations_translation Σ.1.(declarations) ds)
+    (inj : DeepTypeCtorInjStatement Σ)
+    (norm : TypingCertificates.DeepNormalizationIn Σ)
+    (cmp : DeclarativeComparisonInjectivity Σ)
+    (local : wf_local Σ Γ)
+    (types : All (on_def_type (lift_typing1 (typing Σ)) Γ) out)
+    (bodies : All (on_def_body (lift_typing1 (typing Σ)) (fix_context out) Γ) out)
+    (shape : if co then wf_cofixpoint Σ out else wf_fixpoint Σ out).
+Local Abbreviation accepts := (template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+  ds co (trans_local Γ)).
+Local Abbreviation guarded := (if co then cofix_guard Σ Γ out else fix_guard Σ Γ out).
+
+Lemma elim_guard_readback_iff :
+  accepts (map template_erased_definition out) = true <-> guarded.
+Proof.
+  exact (TemplateGuardReadback.guard_readback_iff Σ ds co Γ out well staged inj norm
+    types bodies cmp local shape).
+Qed.
+
+Theorem elim_guard_source_iff raw :
+  (accepts raw = true <-> guarded) <->
+  accepts raw = accepts (map template_erased_definition out).
+Proof.
+  exact (TemplateGuardReadback.guard_source_iff Σ ds co Γ out well staged inj norm
+    types bodies cmp local raw shape).
+Qed.
+
+Corollary elim_guard_iff_on_exact_readback raw
+    (same : raw = map template_erased_definition out) :
+  accepts raw = true <-> guarded.
+Proof. subst raw. exact elim_guard_readback_iff. Qed.
+(** This is the equality supplied by successful direct reconstruction.
+    It permits casts in both signatures and bodies. *)
+Corollary elim_guard_cast_view_iff source
+    (same : template_guard_view Σ ds source = map template_erased_definition out) :
+  accepts (template_guard_view Σ ds source) = true <-> guarded.
+Proof. exact (elim_guard_iff_on_exact_readback _ same). Qed.
+
+(** The executable recursive test combines guard and shape. For that
+    test shape need not be a premise, since both directions of the
+    independent shape check are available. *)
+Import TemplateRecursiveWellformed.
+Local Existing Instance PCUICFixElimGuardCorrect.elim_guard_checker_correct.
+Theorem elim_recursive_guard_view_iff source
+    (same : template_guard_view Σ ds source = map template_erased_definition out) :
+  template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds co
+    (trans_local Γ) (template_guard_view Σ ds source) = true <->
+  guarded /\ (if co then wf_cofixpoint Σ out else wf_fixpoint Σ out).
+Proof.
+  exact (TemplateGuardReadback.recursive_guard_view_iff Σ ds co Γ out well staged inj norm
+    types bodies cmp local source same).
+Qed.
+End Readback.

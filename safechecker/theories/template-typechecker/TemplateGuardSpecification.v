@@ -5,10 +5,10 @@
     ([GuardChecker] in [PCUICGuard]), as [checker_flags]. The
     direct checker works on Template syntax, so this file declares a class of
     decidable guards on Template recursive blocks, seen in a staged Template
-    environment. [TemplateGuardCorrespondence] relates acceptance to the
-    PCUIC guard after the declarations and bodies have been checked.
-    [TemplateGuardCoincide] provides the stronger unconditional equivalence
-    and implies this typed correspondence.
+    environment. [TemplateGuardCompatibility] compares that decision on
+    the direct checker's cast view of the input with PCUIC acceptance of its bidirectional
+    reannotation. [TemplateGuardCorrespondence] and [TemplateGuardCoincide]
+    are separate contracts for clients starting from PCUIC erasure.
 
     The correspondence concerns guard acceptance alone.
     The kernel's syntactic restrictions on recursive blocks ([wf_fixpoint],
@@ -26,10 +26,71 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversionFoundations TemplateStaged
   TemplateDirectInductive TemplateDirectCheckEliminations TemplateDirectCheckCompleteness
   TemplateRecursiveWellformed.
+From MetaRocq.SafeChecker Require TemplateBidirectional TemplateDirectCheck TemplateDirectConversionModel.
 Set Default Goal Selector "!".
 
 (* A guard checker on Template recursive blocks, a parameter as [checker_flags] *)
 Class TemplateGuardChecker := { template_guard : direct_staged_guard }.
+
+(** The recursive guard sees the view produced by the two direct passes.
+    The reference bidirectional judgment still checks the original input,
+    including the type of every cast. *)
+Definition template_guard_view (Σ : global_env_ext) ds
+    (raw : TemplateBasicAst.mfixpoint Ast.term) :=
+  let view := @direct_cast_view (staged_completed_view ds)
+    (TemplateDirectConversionModel.staged_direct_signatures ds)
+    (TemplateDirectCheck.direct_instanceb (global_ext_levels Σ) Σ) in
+  map (TemplateBasicAst.map_def view view) raw.
+
+(** Compare the guards before applying the outer Fix or CoFix rule.
+    Parameterizing the input view also lets us express the stronger
+    requirement of comparing against the unmodified source. *)
+Definition TemplateGuardAgreement {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {tgc : TemplateGuardChecker}
+    (view : global_env_ext -> template_staged_declarations ->
+      TemplateBasicAst.mfixpoint Ast.term -> TemplateBasicAst.mfixpoint Ast.term) : Prop :=
+  forall (Σ : global_env_ext) ds (co : bool) Γ raw out
+      (well : wf Σ) (inj : DeepTypeCtorInjStatement Σ)
+      (heads : DeclarativeNeutralInjectivity Σ)
+      (norm : TypingCertificates.DeepNormalizationIn Σ)
+      (cmp : DeclarativeComparisonInjectivity Σ),
+    staged_declarations_translation Σ.1.(declarations) ds ->
+    wf_local Σ Γ ->
+    TemplateBidirectional.annotation_derivation well inj heads norm cmp
+      (TemplateBidirectional.ej_mfix Γ (fix_context out) raw out) ->
+    (template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds co
+       (trans_local Γ) (view Σ ds raw) = true <->
+     if co then cofix_guard Σ Γ out else fix_guard Σ Γ out).
+
+Class TemplateGuardCompatibility {cf : checker_flags} {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {tgc : TemplateGuardChecker} : Prop := {
+  template_guard_iff : TemplateGuardAgreement template_guard_view
+}.
+
+(** Different derivations for one input must agree on the verdict. *)
+Lemma template_guard_reannotations_agree
+    {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+    {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {tgc : TemplateGuardChecker} {compat : TemplateGuardCompatibility}
+    (Σ : global_env_ext) ds (co : bool) Γ raw left right
+    (well : wf Σ) (inj : DeepTypeCtorInjStatement Σ)
+    (heads : DeclarativeNeutralInjectivity Σ)
+    (norm : TypingCertificates.DeepNormalizationIn Σ)
+    (cmp : DeclarativeComparisonInjectivity Σ)
+    (tr : staged_declarations_translation Σ.1.(declarations) ds)
+    (local : wf_local Σ Γ)
+    (a : TemplateBidirectional.annotation_derivation well inj heads norm cmp
+      (TemplateBidirectional.ej_mfix Γ (fix_context left) raw left))
+    (b : TemplateBidirectional.annotation_derivation well inj heads norm cmp
+      (TemplateBidirectional.ej_mfix Γ (fix_context right) raw right)) :
+  (if co then cofix_guard Σ Γ left else fix_guard Σ Γ left) <->
+  (if co then cofix_guard Σ Γ right else fix_guard Σ Γ right).
+Proof.
+  exact (iff_trans (iff_sym (template_guard_iff Σ ds co Γ raw left well inj heads norm cmp tr local a))
+                   (template_guard_iff Σ ds co Γ raw right well inj heads norm cmp tr local b)).
+Qed.
 
 (** Fix and CoFix correspondence can be supplied independently. Each states
     the guard alone, under the same translation hypothesis. *)

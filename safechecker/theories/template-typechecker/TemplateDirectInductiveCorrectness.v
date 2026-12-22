@@ -6,6 +6,7 @@ From MetaRocq.Utils Require utils.
 From MetaRocq.Common Require config BasicAst Universes.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate PCUICToTemplateVariance PCUICToTemplateRecArgs.
+From MetaRocq.SafeChecker Require TemplateBidirectional TemplateConversionFoundations TemplateRecursiveWellformed.
 From MetaRocq.SafeChecker Require TemplateDirectInductive TemplateStaged TemplateDirectArityCheck TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckEliminations TemplateDirectCheckCompleteness TemplateGuardSpecification TemplateGuardSpecificationCompleteness TemplateDirectDeclarationCheck TemplateDirectConversionModel.
 From MetaRocq.PCUIC Require PCUICEnvUniverses.
 From MetaRocq.TemplatePCUIC Require TemplateEnvWalk.
@@ -319,6 +320,72 @@ Inductive direct_kernel_environment_certificate {gc : GuardChecker} {tgc : Templ
 | certify_direct_blocks {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} :
     direct_kernel_blocks -> sprop = use_sprop -> direct_kernel_assumptions ->
     direct_kernel_environment_certificate sprop.
+
+(** The guard equivalence is conditional on a derivation. For the
+    environment checker we also need to recover a typed block for each
+    successful input. Here [raw] is already the block seen by the guard.
+    The original [source] may contain casts, and its direct view must
+    give [raw]. Only the chosen block needs typed obligations. Neither
+    guard acceptance on PCUIC nor typing of the outer fixpoint is assumed. *)
+Section BidirectionalGuards.
+Import TemplateConversionFoundations.TemplateConversionContexts TemplateRecursiveWellformed.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
+  {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {tgc : TemplateGuardChecker}.
+
+Definition direct_kernel_reannotations : Prop :=
+  forall (Σ : global_env_ext) ds (well : wf Σ)
+    (inj : DeepTypeCtorInjStatement Σ) (norm : TypingCertificates.DeepNormalizationIn Σ)
+    (cmp : DeclarativeComparisonInjectivity Σ),
+    staged_declarations_translation Σ.1.(declarations) ds ->
+    forall Γ co raw initial,
+    map template_erased_definition initial = raw ->
+    wf_local Σ Γ ->
+    All (on_def_type (lift_typing1 (typing Σ)) Γ) initial ->
+    All (on_def_body (lift_typing1 (typing Σ)) (fix_context initial) Γ) initial ->
+    template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds co
+      (trans_local Γ) raw = true ->
+    ∥ ∑ source : TemplateBasicAst.mfixpoint Ast.term, ∑ out : mfixpoint, ProofProduct
+        (template_guard_view Σ ds source = raw /\ map template_erased_definition out = raw)
+        (TemplateBidirectional.annotation_derivation well inj
+           (comparison_neutral_injectivity cmp) norm cmp
+           (TemplateBidirectional.ej_mfix Γ (fix_context out) source out) *
+         All (on_def_type (lift_typing1 (typing Σ)) Γ) out *
+         All (on_def_body (lift_typing1 (typing Σ)) (fix_context out) Γ) out *
+         (if co return Type then unit else All (on_obligation (typing Σ) Γ) (guard_obligations Σ out))) ∥.
+
+Lemma bidirectional_guard_blocks {compat : TemplateGuardCompatibility}
+    (recover : direct_kernel_reannotations) (assumptions : direct_kernel_assumptions) :
+    direct_kernel_blocks.
+Proof.
+  intros Σ ds well tr Γ co raw initial erased local types bodies accepted.
+  destruct (kernel_injectivity assumptions Σ well) as [inj].
+  destruct (kernel_normalization assumptions Σ well) as [norm].
+  destruct (kernel_comparison assumptions Σ well) as [cmp].
+  destruct (recover Σ ds well inj norm cmp tr Γ co raw initial erased local types bodies accepted)
+    as [[source [out [[view same] [[[trace sigs] defs] obs]]]]].
+  apply Bool.andb_true_iff in accepted as [guarded shape].
+  rw -view in guarded.
+  pose proof (gd := proj1 (template_guard_iff Σ ds co Γ source out well inj
+    (comparison_neutral_injectivity cmp) norm cmp tr local trace) guarded).
+  apply sq. exists out. split; [now rw erased|].
+  intros n d sel. rw -same in shape. destruct co.
+  - exact (type_CoFix Σ Γ out n d local gd sel (All_def_type_c_of sigs)
+      (All_def_body_c_of defs) (direct_wf_cofixpoint_sound well inj norm tr sigs shape)).
+  - exact (type_Fix Σ Γ out n d local gd sel (All_def_type_c_of sigs)
+      (All_def_body_c_of defs) (direct_wf_fixpoint_sound well inj norm tr sigs defs shape) obs).
+Qed.
+End BidirectionalGuards.
+
+Lemma certify_bidirectional_kernel_environment {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    sprop {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {compat : TemplateGuardCompatibility} :
+    direct_kernel_reannotations -> sprop = use_sprop -> direct_kernel_assumptions ->
+    direct_kernel_environment_certificate sprop.
+Proof.
+  intros recover flags assumptions.
+  exact (certify_direct_blocks sprop (bidirectional_guard_blocks recover assumptions) flags assumptions).
+Qed.
 
 (** Existing correspondence and obligation proofs give a certificate by
     choosing the annotations produced by the two recursive passes. *)

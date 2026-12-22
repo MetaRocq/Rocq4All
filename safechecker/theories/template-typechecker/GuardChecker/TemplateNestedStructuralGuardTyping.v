@@ -10,10 +10,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateCheckCompleteness TemplateRecovery
   TemplateDirectInductiveCorrectness TemplateConversionFoundations TemplateDirectCheckEliminations
-  TemplateGuardSpecification TemplateRecursiveWellformed TemplateStaged.
+  TemplateGuardSpecification TemplateGuardReadback TemplateRecursiveWellformed TemplateStaged.
 From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard
   TemplateStructuralGuardTyping TemplateNestedStructuralGuard
-  TemplateDirectListGuard TemplateDirectListGuardSoundness PCUICStructuralGuard
+  TemplateLeanGuard TemplateDirectListGuard TemplateDirectListGuardSoundness PCUICStructuralGuard
   PCUICGuardCorrectProofs PCUICFixShapeSkeletonCheck.
 Import TemplateConversionContexts.
 Local Existing Instance structural_guard_checker.
@@ -214,4 +214,134 @@ Proof.
           (nested_only_untypable failed))).
 Qed.
 
+(** On the direct cast view, Lean first instantiates recursor rules.
+    When this preserves the structural test, the only extra acceptance
+    comes from the descent check. No guard acceptance is assumed. *)
+Section Lean.
+Variable source : TemplateBasicAst.mfixpoint Ast.term.
+Hypothesis readback : template_guard_view Σ ds source = erased.
+Local Abbreviation rules := (LeanGuard.block erased).
+Local Abbreviation descent := (DirectList.guard #|trans_local Γ| ds rules).
+Hypothesis stable : template_structural_fix_guard ds rules = direct.
+
+Theorem lean_guard_view_iff :
+  @template_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    ds false (trans_local Γ) (template_guard_view Σ ds source) = true <->
+  template_fix_relevance_uniform rules = true /\ (fix_guard Σ Γ defs \/ descent = true).
+Proof.
+  rewrite readback, <- (template_structural_fix_guard_of_typed wfΣ assumptions
+    ds Γ defs translated types bodies), <- stable.
+  cbn [template_guard lean_template_guard list_template_guard].
+  unfold list_guard_route. cbn [negb andb].
+  destruct (template_fix_relevance_uniform rules),
+    (template_structural_fix_guard ds rules), descent,
+    (DirectList.cases_only #|trans_local Γ| ds rules); intuition discriminate.
+Qed.
+
+Theorem lean_recursive_guard_view_iff :
+  @template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    ds false (trans_local Γ) (template_guard_view Σ ds source) = true <->
+  (template_fix_relevance_uniform rules = true /\ (fix_guard Σ Γ defs \/ descent = true)) /\
+  wf_fixpoint Σ defs.
+Proof.
+  destruct (kernel_injectivity assumptions Σ wfΣ) as [inj].
+  destruct (kernel_normalization assumptions Σ wfΣ) as [norm].
+  unfold template_recursive_guard.
+  rewrite Bool.andb_true_iff, lean_guard_view_iff, readback.
+  rewrite (direct_wf_fixpoint_agrees wfΣ inj norm translated types bodies).
+  reflexivity.
+Qed.
+
+(** The two guards agree on blocks with uniform relevance for which
+    the descent check adds no new success. *)
+Corollary lean_structural_guard_view_iff
+    (uniform : template_fix_relevance_uniform rules = true)
+    (no_extra : direct = false -> descent = false) :
+  @template_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    ds false (trans_local Γ) (template_guard_view Σ ds source) = true <->
+  fix_guard Σ Γ defs.
+Proof.
+  rewrite lean_guard_view_iff, <- (template_structural_fix_guard_of_typed wfΣ assumptions
+    ds Γ defs translated types bodies), uniform.
+  destruct direct; [tauto|rewrite (no_extra eq_refl); intuition discriminate].
+Qed.
+
+(** On uniform blocks the extra path is also the only obstruction. *)
+Theorem lean_structural_agreement_iff
+    (uniform : template_fix_relevance_uniform rules = true) :
+  (@template_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    ds false (trans_local Γ) (template_guard_view Σ ds source) = true <->
+    fix_guard Σ Γ defs) <-> (direct = false -> descent = false).
+Proof.
+  split; [|exact (lean_structural_guard_view_iff uniform)].
+  intros agree failed. destruct descent eqn:extra; [|reflexivity].
+  assert (guarded : fix_guard Σ Γ defs).
+  { apply agree, lean_guard_view_iff. exact (conj uniform (or_intror extra)). }
+  apply (template_structural_fix_guard_of_typed wfΣ assumptions
+    ds Γ defs translated types bodies) in guarded. congruence.
+Qed.
+End Lean.
 End Typed.
+
+(** Both policies reject cofixpoints, independently of reannotation. *)
+Lemma lean_structural_cofix_view_iff (Σ : global_env_ext) ds Γ source defs :
+  @template_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    ds true (trans_local Γ) (template_guard_view Σ ds source) = true <->
+  @cofix_guard structural_guard_checker Σ Γ defs.
+Proof.
+  unfold cofix_guard. rewrite structural_guard_spec. reflexivity.
+Qed.
+
+(** Exact restriction for the Lean/structural pair. It allows rules to
+    change the structural decision, provided the other path compensates.
+    The second implication alone suffices for soundness. *)
+Section LeanDomain.
+Import TemplateGuardReadback.
+Local Existing Instance lean_template_guard.
+Context {cf : checker_flags} {pc : PositivityCriterion} {pst : PositivityStable}
+  {gcc : @PCUICGuardSpecification.GuardCheckerCorrect cf structural_guard_checker}
+  (assumptions : direct_kernel_assumptions).
+
+Definition lean_structural_domain : block_restriction :=
+  fun _ ds co Γ _ defs =>
+    if co then True else
+    let erased := map template_erased_definition defs in
+    let rules := LeanGuard.block erased in
+    let direct := template_structural_fix_guard ds erased in
+    let after := template_structural_fix_guard ds rules in
+    let uniform := template_fix_relevance_uniform rules in
+    let descent := DirectList.guard #|trans_local Γ| ds rules in
+    (direct = true -> uniform = true /\ (after = true \/ descent = true)) /\
+    (uniform = true -> direct = false -> after = false /\ descent = false).
+
+Lemma lean_structural_domain_iff (Σ : global_env_ext) ds co Γ source defs
+    (well : wf Σ) (tr : staged_declarations_translation Σ.1.(declarations) ds)
+    (types : All (on_def_type (lift_typing1 (typing Σ)) Γ) defs)
+    (bodies : All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs)
+    (same : template_guard_view Σ ds source = map template_erased_definition defs) :
+  (template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds co
+     (trans_local Γ) (template_guard_view Σ ds source) = true <->
+     if co then cofix_guard Σ Γ defs else fix_guard Σ Γ defs) <->
+  lean_structural_domain Σ ds co Γ source defs.
+Proof.
+  destruct co.
+  - split; [intros _; exact I|intros _; apply lean_structural_cofix_view_iff].
+  - rewrite same, <- (template_structural_fix_guard_of_typed well assumptions ds Γ defs tr types bodies).
+    unfold lean_structural_domain. cbn [template_guard lean_template_guard list_template_guard].
+    unfold list_guard_route. cbn [negb andb].
+    set (erased := map template_erased_definition defs).
+    set (rules := LeanGuard.block erased).
+    destruct (template_fix_relevance_uniform rules),
+      (template_structural_fix_guard ds erased), (template_structural_fix_guard ds rules),
+      (DirectList.guard #|trans_local Γ| ds rules), (DirectList.cases_only #|trans_local Γ| ds rules);
+      intuition discriminate.
+Qed.
+
+Theorem lean_structural_compatible_on :
+  @guard_compatible_on cf structural_guard_checker pc pst gcc lean_template_guard
+    lean_structural_domain.
+Proof.
+  intros Σ ds co Γ source out well inj norm cmp tr local [[[domain _] types] bodies] same _.
+  exact (proj2 (lean_structural_domain_iff Σ ds co Γ source out well tr types bodies same) domain).
+Qed.
+End LeanDomain.

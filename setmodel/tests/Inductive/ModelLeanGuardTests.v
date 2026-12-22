@@ -581,6 +581,28 @@ Local Definition mixed_def i := {| dname := G.g_name; dtype := binary;
    dbody := mixed_body i; rarg := 1; dsort := G.g_sort |}.
 Local Definition mixed i := [mixed_def i].
 
+(** The first member is independent and the second calls itself.
+    Only the second residual body needs the replay visitor. *)
+Local Definition independent_nat :=
+  {| dname := G.g_name; dtype := fn; dsort := G.g_sort; rarg := 0;
+     dbody := lam_nat G.natT (X.target_case 1 G.zero) |}.
+Local Definition mixed_pair := [independent_nat; mixed_def 0].
+
+Example mixed_pair_alignment :
+  alignment_at completed_stage Σ [] mixed_pair (ReplayDepth.bound mixed_pair) = true.
+Proof.
+  apply (proj2 (alignment_visible_iff completed_stage Σ X.ds [] mixed_pair
+    G.nat_kn G.nat_block G.g_inst eq_refl eq_refl eq_refl
+    (Nat.lt_0_succ _) eq_refl (or_introl eq_refl) eq_refl
+    ltac:(intros [|[|[|k]]] d nth; try discriminate; injection nth as <-;
+      (split; [eexists; exists []; reflexivity|split; [reflexivity|eexists; reflexivity]])))).
+  right. intros [|[|[|k]]] d nth; try discriminate; injection nth as <-.
+  - discriminate.
+  - intros _ Δ A t prod body.
+    vm_compute in prod, body. injection prod as <- <-. injection body as <-.
+    vm_compute. reflexivity.
+Qed.
+
 Example mixed_replay :
   avoids_binders #|mixed 0| 3 (unrelated 2) = true /\
   avoids_binders #|mixed 0| 4 (mixed_call 0) = false /\

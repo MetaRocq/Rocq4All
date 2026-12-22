@@ -541,3 +541,382 @@ Section KernelIntegration.
     template_guard_resources_complete (cf := cf) (gc := PCUICFixElimGuard.elim_guard_checker)
       (pc := syntactic_positivity_criterion) (tgc := TemplateFixElimGuard.elim_guard_checker).
 End KernelIntegration.
+
+(** * Bidirectional reannotation of an empty eliminator
+
+    The cast view repairs the discrepancy caused by a checked cast.
+    The reference case rule also admits inputs without inversion indices.
+    The direct case checker requires these indices before running the guard. *)
+From MetaRocq.Common Require BasicAst Kernames EnvironmentTyping.
+From MetaRocq.PCUIC Require PCUICLiftSubst PCUICAstUtils PCUICCumulativitySpec.
+From MetaRocq.PCUIC.Conversion Require PCUICDeepNormal PCUICNormalInjectivity
+  PCUICNormalCertificate PCUICNormalComparisonInduction.
+From MetaRocq.SafeChecker Require TemplateDirectConversionModel TemplateDirectCheckEliminations
+  TemplateBidirectional PCUICSafeConversionComplete.
+
+Module BidirectionalElim.
+Import config BasicAst Kernames EnvironmentTyping PCUICAst PCUICLiftSubst PCUICAstUtils
+  PCUICTyping PCUICCumulativitySpec PCUICWfUniverses PCUICCases PCUICAnnotationSkeletonLemmas
+  PCUICDeepNormal PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction
+  PCUICToTemplate TemplateConversionFoundations TemplateConversionContexts
+  TemplateBidirectional PCUICSafeConversionComplete ssreflect ssrbool
+  LiftedMotive.LiftedMotiveCorrespondence.
+Local Existing Instance PCUICFixElimGuard.elim_guard_checker.
+Local Existing Instance elim_guard_checker_correct.
+Local Existing Instances syntactic_positivity_criterion syntactic_positivity_stable.
+Local Existing Instance TemplateFixElimGuard.elim_guard_checker.
+Local Abbreviation Σ := candidate_declared_env.
+Local Abbreviation E := candidate_empty.
+Local Abbreviation lo := candidate_low.
+Local Abbreviation hi := candidate_target.
+Local Abbreviation ps := (Sort.sort_of_product lo hi).
+Local Abbreviation rs := (Sort.sort_of_product lo lo).
+Local Abbreviation ts := (Sort.sort_of_product ps rs).
+Local Abbreviation b := candidate_name.
+Local Abbreviation P := original_motive.
+
+(** The motive takes an inhabitant of Empty to a type. Under the two
+    lambdas [px 1] denotes [P x]. The source casts the empty match to
+    this result type, which is convertible to the inferred case type. *)
+Definition px i := tApp b lo hi E (tSort lo) (tRel i) (tRel 0).
+Definition rest := tProd b lo lo E (px 1).
+Definition ty := tProd b ps rs P rest.
+Definition pred := {| puinst := []; psort := lo; pparams := []; pindices := [];
+  pcontext := [vass b lo E]; preturn := px 2 |}.
+Definition empty_case := tCase candidate_ci pred (tRel 0) [].
+Definition body := tLambda b ps rs P rest (tLambda b lo lo E (px 1) empty_case).
+Definition member : def sort term :=
+  {| dname := b; dtype := ty; dsort := ts; dbody := body; rarg := 1 |}.
+Definition raw := template_erased_definition member.
+Definition source_predicate inv : Ast.predicate Ast.term :=
+  {| Ast.puinst := []; Ast.pparams := []; Ast.pcontext := [b];
+     Ast.preturn := trans (px 2); Ast.pinvert := inv |}.
+Definition source_case inv := Ast.tCase candidate_ci (source_predicate inv) (Ast.tRel 0) [].
+Definition cast_body inv := Ast.tLambda b (trans P) (Ast.tLambda b (trans E)
+  (Ast.tCast (source_case inv) Cast (trans (px 1)))).
+Definition source_member inv := TemplateBasicAst.map_def id (fun _ => cast_body inv) raw.
+Definition cast_member := source_member (Some []).
+
+(** The direct checker removes this cast. The raw Template guard retains
+    it when comparing the block with the generated eliminator. *)
+Example cast_view valid_instance :
+  @TemplateDirectCheckEliminations.direct_cast_view
+    (staged_completed_view candidate_staged_declarations)
+    (TemplateDirectConversionModel.staged_direct_signatures candidate_staged_declarations) valid_instance
+    (Ast.tFix [cast_member] 0) = Ast.tFix [raw] 0.
+Proof. reflexivity. Qed.
+
+Example verdicts :
+  TemplateFixElimGuard.check_fix candidate_staged_declarations [] [raw] = true /\
+  TemplateFixElimGuard.check_fix candidate_staged_declarations [] [cast_member] = false /\
+  PCUICFixElimGuard.check_fix Σ [] [member] = true.
+Proof. repeat split; reflexivity. Qed.
+
+Local Abbreviation viewed := (template_guard_view Σ candidate_staged_declarations).
+
+Example cast_view_accepted :
+  viewed [cast_member] = [raw] /\
+  TemplateFixElimGuard.check_fix candidate_staged_declarations [] (viewed [cast_member]) = true.
+Proof. split; reflexivity. Qed.
+
+(** Changing only [pinvert] survives the cast view. The generated
+    predicate has [Some []], even though Empty has no indices. *)
+Example missing_inversion_rejected :
+  TemplateFixElimGuard.check_fix candidate_staged_declarations []
+    (viewed [source_member None]) = false.
+Proof. reflexivity. Qed.
+
+(** This input never reaches the recursive guard in the direct checker.
+    Even after the direct view maps the predicate, [pinvert] is absent. *)
+Example direct_case_missing_inversion declarations universes backend valid Γ
+    (view : Ast.term -> Ast.term) params indices motive scrutinee branches :
+  @TemplateDirectCheckEliminations.direct_case declarations universes backend valid Γ
+    candidate_ci (Ast.map_predicate id view view (source_predicate None)) (Ast.tRel 0)
+    params indices motive scrutinee branches = Partial.p_ret None.
+Proof. reflexivity. Qed.
+
+Section Derivation.
+Context {cf : checker_flags}.
+Local Abbreviation prefix := (empty_ext empty_global_env).
+Local Lemma block_wf : on_inductive (lift_typing typing) prefix candidate_empty_name candidate_empty_block.
+Proof.
+  refine {| onInductives := _; onParams := _; onNpars := _; onVariance := _; onNparsRec := _ |}.
+  - constructor; [|constructor]. refine {| ind_cunivs := [] |}.
+    + reflexivity.
+    + reflexivity.
+    + split; [exact tt|]. exists hi. split.
+      * apply type_Sort; [constructor|apply wf_sort_type0].
+      * constructor. split; reflexivity.
+    + constructor.
+    + exact tt.
+    + split; constructor; try (left; reflexivity); try reflexivity.
+    + reflexivity.
+  - constructor.
+  - reflexivity.
+  - reflexivity.
+  - constructor.
+  - exact (bodies_sorts_uniform_singleton _).
+  - reflexivity.
+  - right. constructor; reflexivity.
+  - repeat constructor.
+Qed.
+
+Local Lemma empty_universes : on_global_univs ContextSet.empty.
+Proof.
+ repeat split.
+ - intros x member. exfalso. now apply UnivConstraintSet.empty_spec in member.
+ - intros x member. unfold global_levels in member. cbn in member.
+   apply LevelSet.singleton_spec in member. subst x. reflexivity.
+ - exists {|valuation_mono:=fun _=>xH;valuation_poly:=fun _=>0|}.
+   intros x member. exfalso. now apply UnivConstraintSet.empty_spec in member.
+Qed.
+
+Local Lemma empty_udecl : on_udecl ContextSet.empty Monomorphic_ctx.
+Proof.
+ repeat split.
+ - intros x member. exfalso. now apply LevelSet.empty_spec in member.
+ - intros x member. exfalso. now apply UnivConstraintSet.empty_spec in member.
+ - exists {|valuation_mono:=fun _=>xH;valuation_poly:=fun _=>0|}.
+   intros x member. apply UnivConstraintSet.union_spec in member.
+   destruct member as[member|member];exfalso;now apply UnivConstraintSet.empty_spec in member.
+Qed.
+Lemma environment_wf : wf Σ.
+Proof.
+  split; [exact (box empty_universes)|].
+  constructor; [constructor|]. constructor; [constructor|exact empty_udecl|exact block_wf].
+Qed.
+
+Local Lemma declared : declared_inductive Σ (mkInd candidate_empty_name 0)
+    candidate_empty_block candidate_empty_body.
+Proof. split; [left; reflexivity|reflexivity]. Qed.
+Local Definition etype := candidate_empty_typed Σ declared.
+Local Definition binder := candidate_vass_typed Σ.
+Local Abbreviation ex := (vass b lo E).
+Local Abbreviation parameter := (vass b ps P).
+Local Lemma pw Γ (w : wf_local Σ Γ) : typing Σ Γ P (tSort ps).
+Proof.
+  have j := binder Γ E lo (etype Γ w) eq_refl.
+  exact (type_Prod Σ Γ b E (tSort lo) lo hi j
+    (type_Sort Σ _ lo (localenv_cons_abs w j) (wf_sort_type0 Σ))).
+Qed.
+
+Local Lemma extendE Γ (w : wf_local Σ Γ) : wf_local Σ (Γ ,, ex).
+Proof. exact (localenv_cons_abs w (binder Γ E lo (etype Γ w) eq_refl)). Qed.
+
+Local Lemma extendP Γ (w : wf_local Σ Γ) : wf_local Σ (Γ ,, parameter).
+Proof. exact (localenv_cons_abs w (binder Γ P ps (pw Γ w) eq_refl)). Qed.
+
+Local Lemma pxt Γ i (w : wf_local Σ Γ) (hp : typing Σ Γ (tRel i) P)
+    (hx : typing Σ Γ (tRel 0) E) : typing Σ Γ (px i) (tSort lo).
+Proof.
+  exact (type_App Σ Γ (tRel i) b E (tSort lo) lo hi (tRel 0)
+    (binder Γ E lo (etype Γ w) eq_refl)
+    (type_Sort Σ _ lo (extendE Γ w) (wf_sort_type0 Σ)) hp hx).
+Qed.
+
+Local Lemma ty_typed Γ (w : wf_local Σ Γ) : typing Σ Γ ty (tSort ts).
+Proof.
+  have v := extendP Γ w. have x := extendE _ v.
+  exact (type_Prod Σ Γ b P rest ps rs (binder Γ P ps (pw Γ w) eq_refl)
+    (type_Prod Σ _ b E (px 1) lo lo (binder _ E lo (etype _ v) eq_refl)
+      (pxt _ 1 x (type_Rel Σ _ 1 _ x eq_refl) (type_Rel Σ _ 0 _ x eq_refl)))).
+Qed.
+
+Context (inj : DeepTypeCtorInjStatement Σ) (heads : DeclarativeNeutralInjectivity Σ)
+    (norm : TypingCertificates.DeepNormalizationIn Σ) (cmp : DeclarativeComparisonInjectivity Σ).
+Local Abbreviation derives := (annotation_derivation environment_wf inj heads norm cmp).
+Local Lemma check_same Γ source t T s (tyT : typing Σ Γ T (tSort s))
+    (infer : derives (ej_infer Γ source t T)) :
+  derives (ej_check Γ source t T).
+Proof.
+  eapply annotate_check with (hinferred := tyT) (hexpected := tyT).
+  - exact infer.
+  - apply isconv_term_view_reflexive.
+Qed.
+
+Local Lemma sortE Γ : derives (ej_sort Γ (trans E) E lo).
+Proof.
+  eapply annotate_sort.
+  - exact (annotate_Ind environment_wf inj heads norm cmp Γ _ [] [] []
+      candidate_empty_block candidate_empty_body declared eq_refl
+      (annotate_arguments_nil _ _ _ _ _ Γ)).
+  - change (whred Σ Γ (tSort (subst_instance_sort [] Sort.type0)) (tSort lo)). rw subst_instance_sort_type0. apply dn_red_refl.
+Qed.
+
+Local Lemma sortlo Γ : derives (ej_sort Γ (trans (tSort lo)) (tSort lo) hi).
+Proof. eapply annotate_sort; [apply annotate_Sort, wf_sort_type0|apply dn_red_refl]. Qed.
+
+Local Lemma sortP Γ : derives (ej_sort Γ (trans P) P ps).
+Proof.
+  eapply annotate_sort; [apply annotate_Prod; [apply sortE|reflexivity|apply sortlo]|apply dn_red_refl].
+Qed.
+
+Local Lemma infer_app Γ src f (w : wf_local Σ (Γ ,, ex))
+    (hf : derives (ej_infer (Γ ,, ex) src f P)) :
+  derives (ej_infer (Γ ,, ex) (Ast.mkApps src [Ast.tRel 0])
+    (tApp b lo hi E (tSort lo) f (tRel 0)) (tSort lo)).
+Proof.
+  refine (annotate_App _ _ _ _ _ _ src (Ast.tRel 0) _ _ _ _ _ _ _ _ _).
+  - eapply annotate_product; [exact hf|apply dn_red_refl].
+  - apply (check_same _ _ _ _ _ (etype _ w)).
+    exact (annotate_Rel environment_wf inj heads norm cmp (Γ ,, ex) 0 ex eq_refl).
+Qed.
+
+Local Lemma infer_px Γ i (w : wf_local Σ (Γ ,, ex))
+    (h : nth_error (Γ ,, ex) i = Some parameter) :
+  derives (ej_infer (Γ ,, ex) (trans (px i)) (px i) (tSort lo)).
+Proof.
+  apply (infer_app Γ (Ast.tRel i) (tRel i) w).
+  exact (annotate_Rel environment_wf inj heads norm cmp _ i parameter h).
+Qed.
+
+Local Lemma sort_px Γ i (w : wf_local Σ (Γ ,, ex))
+    (h : nth_error (Γ ,, ex) i = Some parameter) :
+  derives (ej_sort (Γ ,, ex) (trans (px i)) (px i) lo).
+Proof. eapply annotate_sort; [exact (infer_px _ _ w h)|apply dn_red_refl]. Qed.
+
+Local Lemma sort_rest Γ (w : wf_local Σ (Γ ,, parameter)) :
+  derives (ej_sort (Γ ,, parameter) (trans rest) rest rs).
+Proof.
+  eapply annotate_sort; [apply annotate_Prod; [apply sortE|reflexivity|]|apply dn_red_refl].
+  exact (sort_px _ 1 (extendE _ w) eq_refl).
+Qed.
+
+Local Lemma sort_ty Γ (w : wf_local Σ Γ) : derives (ej_sort Γ (trans ty) ty ts).
+Proof.
+  eapply annotate_sort; [apply annotate_Prod; [apply sortP|reflexivity|]|apply dn_red_refl].
+  exact (sort_rest _ (extendP _ w)).
+Qed.
+Local Abbreviation cx Γ := ((Γ ,, parameter) ,, ex).
+Local Abbreviation redex := (tApp b lo hi E (tSort lo)
+  (tLambda b lo hi E (tSort lo) (px 2)) (tRel 0)).
+Local Lemma predctx :
+  case_predicate_context candidate_ci candidate_empty_block candidate_empty_body pred = [ex].
+Proof. exact candidate_predctx. Qed.
+
+(** The same cast view also recovers the erasure of the typed lifted
+    representative. The combined test proves both kernel checks. *)
+Example lifted_cast_view_iff :
+  template_recursive_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    candidate_staged_declarations false [] (viewed [cast_member]) = true <->
+  PCUICGuard.fix_guard Σ [] [lifted_fix_def] /\ wf_fixpoint Σ [lifted_fix_def].
+Proof.
+  destruct (@lifted_empty_typed_premises cf PCUICFixElimGuard.elim_guard_checker)
+    as [types bodies].
+  exact (elim_recursive_guard_view_iff Σ candidate_staged_declarations false []
+    [lifted_fix_def] environment_wf candidate_staged_translation inj norm cmp
+    localenv_nil types bodies [cast_member] eq_refl).
+Qed.
+
+Local Lemma infer_case inv Γ (w : wf_local Σ (cx Γ)) :
+  derives (ej_infer (cx Γ) (source_case inv) empty_case redex).
+Proof.
+  have x := extendE _ w.
+  have ret := sort_px _ 2 x eq_refl.
+  change redex with (case_type [ex] pred [] (tRel 0)). rw -predctx.
+  unfold empty_case, source_case.
+  refine (annotate_Case environment_wf inj heads norm cmp (cx Γ) candidate_ci
+    (source_predicate inv) pred (Ast.tRel 0) (tRel 0) [] [] [] lo candidate_empty_block candidate_empty_body
+    declared eq_refl eq_refl _ _ _ _ _ _ _ _ _).
+  - constructor; try reflexivity.
+    + split; [reflexivity|]. constructor; [reflexivity|constructor].
+    + constructor; [|constructor]. constructor. reflexivity.
+  - constructor.
+  - constructor.
+  - cbn zeta. rw predctx. apply annotate_context_ass; [constructor|apply sortE|reflexivity].
+  - cbn zeta. rw predctx. exact ret.
+  - eapply annotate_inductive.
+    + exact (annotate_Rel environment_wf inj heads norm cmp (cx Γ) 0 ex eq_refl).
+    + apply dn_red_refl.
+  - constructor.
+  - constructor.
+  - cbn zeta. rw predctx.
+    eapply annotate_sort; [|apply dn_red_refl].
+    apply (infer_app _ (Ast.tLambda b (trans E) (trans (px 2))) _ w).
+    apply annotate_Lambda; [apply sortE|reflexivity|exact (infer_px _ 2 x eq_refl)|apply sortlo].
+Qed.
+
+(** Validate the cast by beta conversion of the motive applied to [x]. *)
+Local Lemma check_case inv Γ (w : wf_local Σ (cx Γ)) :
+  derives (ej_check (cx Γ) (source_case inv) empty_case (px 1)).
+Proof.
+  have x := extendE _ w.
+  have arg := type_Rel Σ _ 0 _ w eq_refl.
+  have cod := type_Sort Σ _ lo x (wf_sort_type0 Σ).
+  have j := binder _ E lo (etype _ w) eq_refl.
+  have ret := pxt _ 2 x (type_Rel Σ _ 2 _ x eq_refl) (type_Rel Σ _ 0 _ x eq_refl).
+  have result := pxt _ 1 w (type_Rel Σ _ 1 _ w eq_refl) arg.
+  have lam := type_Lambda Σ _ b E (px 2) (tSort lo) lo hi j cod ret.
+  have full := type_App Σ _ _ b E (tSort lo) lo hi (tRel 0) j cod lam arg.
+  refine (annotate_check _ _ _ _ _ _ _ _ redex (px 1) lo full result (infer_case inv Γ w) _).
+  apply (isconv_term_view_iff _ _ _ _ _ _ _ _).2. apply sq.
+  exact (conv_beta typing Σ _ b E (px 2) (tRel 0) (tSort lo)
+    lo hi b E (tSort lo) lo hi j cod ret arg lam).
+Qed.
+
+Local Lemma infer_body inv Γ (w : wf_local Σ Γ) :
+  derives (ej_infer Γ (cast_body inv) body ty).
+Proof.
+  have v := extendP _ w. have x := extendE _ v.
+  apply annotate_Lambda; [apply sortP|reflexivity| |exact (sort_rest _ v)].
+  apply annotate_Lambda; [apply sortE|reflexivity| |exact (sort_px _ 1 x eq_refl)].
+  eapply annotate_Cast; [exact (sort_px _ 1 x eq_refl)|exact (check_case inv _ x)].
+Qed.
+
+(** [annotate_Case] imposes no premise on the input's [pinvert]. *)
+Lemma source_reannotates inv :
+  derives (ej_mfix [] (fix_context [member]) [source_member inv] [member]).
+Proof.
+  have w : wf_local Σ (fix_context [member]).
+  { constructor; [constructor|exact (binder [] ty ts (ty_typed [] localenv_nil) eq_refl)]. }
+  apply annotate_mfix_cons.
+  - reflexivity.
+  - reflexivity.
+  - exact (sort_ty [] localenv_nil).
+  - reflexivity.
+  - exact (sort_ty _ w).
+  - exact (check_same _ _ _ _ _ (ty_typed _ w) (infer_body inv _ w)).
+  - apply annotate_mfix_nil.
+Qed.
+
+Lemma cast_reannotates :
+  derives (ej_mfix [] (fix_context [member]) [cast_member] [member]).
+Proof. exact (source_reannotates (Some [])). Qed.
+
+(** On the unmodified source the checked cast itself is an obstruction. *)
+Theorem cast_incompatible : ~ TemplateGuardAgreement (fun _ _ src => src).
+Proof.
+  intros compatible.
+  have iff := compatible Σ candidate_staged_declarations false []
+    [cast_member] [member] environment_wf inj heads norm cmp candidate_staged_translation
+    localenv_nil cast_reannotates.
+  have yes := proj2 iff (proj2 (proj2 verdicts)).
+  change (TemplateFixElimGuard.check_fix candidate_staged_declarations [] [cast_member] = true) in yes.
+  rw (proj1 (proj2 verdicts)) in yes. discriminate.
+Qed.
+
+(** Even after removing casts, unrestricted agreement would accept
+    the input with missing inversion indices. *)
+Theorem missing_inversion_incompatible : ~ TemplateGuardCompatibility.
+Proof.
+  intros compatible.
+  have iff := @template_guard_iff cf _ _ _ _ _ compatible Σ candidate_staged_declarations false []
+    [source_member None] [member] environment_wf inj heads norm cmp candidate_staged_translation
+    localenv_nil (source_reannotates None).
+  have yes := proj2 iff (proj2 (proj2 verdicts)).
+  change (TemplateFixElimGuard.check_fix candidate_staged_declarations []
+    (viewed [source_member None]) = true) in yes.
+  rw missing_inversion_rejected in yes. discriminate.
+Qed.
+End Derivation.
+
+Theorem incompatible_under_kernel_assumptions {cf : checker_flags} :
+  direct_kernel_assumptions -> ~ TemplateGuardCompatibility.
+Proof.
+  intros [injectivity normalization comparison].
+  destruct (injectivity Σ environment_wf) as [inj].
+  destruct (normalization Σ environment_wf) as [norm].
+  destruct (comparison Σ environment_wf) as [cmp].
+  exact (missing_inversion_incompatible inj (comparison_neutral_injectivity cmp) norm cmp).
+Qed.
+End BidirectionalElim.

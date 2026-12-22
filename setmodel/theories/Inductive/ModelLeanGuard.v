@@ -3,9 +3,9 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICGuard PCUICGuardSpecification PCUICSize PCUICCumulativitySpec PCUICAstUtils PCUICTyping PCUICLiftSubst PCUICSigmaCalculus PCUICInduction PCUICNamelessDef PCUICFixObligation PCUICUnivSubst PCUICContextSubst.
-From MetaRocq.PCUIC Require Import PCUICReflect PCUICContextInsertion.
+From MetaRocq.PCUIC Require Import PCUICReflect PCUICContextInsertion PCUICAnnotationSkeleton.
 From MetaRocq.Template Require Ast.
-From MetaRocq.SafeChecker Require Import TemplateStaged TemplateGuardSpecification TemplateConversionFoundations TemplateDirectCheckEliminations.
+From MetaRocq.SafeChecker Require Import TemplateGuardReadback TemplateStaged TemplateGuardSpecification TemplateConversionFoundations TemplateDirectCheckEliminations.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SafeChecker.GuardChecker Require Import TemplateStructuralGuard TemplateNestedStructuralGuard TemplateLeanGuard TemplateDirectListGuard PCUICStructuralGuard PCUICFixShape.
@@ -1120,6 +1120,49 @@ Proof.
   split; [intros [_ a]; exact a|intro a; exact (conj accepted a)].
 Qed.
 
+(** The guard on the direct view and PCUIC replay agree exactly when
+    every Template success passes alignment. Both routes are covered,
+    including structural success after instantiating a recursor rule. *)
+Theorem lean_replay_view_iff (Σ : global_env_ext) ds Γ source mf kn md u
+    (at_stage : stage Σ = Some ds)
+    (readback : template_guard_view Σ ds source = map template_erased_definition mf)
+    (uniform : template_fix_relevance_uniform (LeanGuard.block (template_guard_view Σ ds source)) = true)
+    (major : replay_data Σ mf = Some (kn,md,u))
+    (shape : TemplateRecursiveWellformed.direct_wf_fixpoint ds (template_guard_view Σ ds source) = true) :
+  fix_guard Σ Γ mf <->
+  @template_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    ds false (trans_local Γ) (template_guard_view Σ ds source) = true /\
+  alignment_at Σ Γ mf (ReplayDepth.bound mf) = true.
+Proof.
+  rw readback. rw readback in uniform. rw readback in shape.
+  change (fix_guard Σ Γ mf) with (replay_guardb (bounded_stages stage) Σ Γ mf = true).
+  unfold replay_guardb, alignment_at, bounded_stages, from_stages, select_hint.
+  rw at_stage major. cbn [erased_hint hint_defs].
+  destruct (_ && _) eqn:route.
+  - destruct (andb_prop _ _ route) as [direct _].
+    cbn [template_guard lean_template_guard list_template_guard].
+    unfold list_guard_route. rw uniform direct.
+    split; [intro h; exact (conj eq_refl h)|intros [_ h]; exact h].
+  - unfold replay_check, template_recursive_guard.
+    cbn [erased_hint hint_defs hint_decls]. rw shape andb_true_r.
+    exact (andb_true_iff _ _).
+Qed.
+
+Corollary lean_replay_guard_view_iff (Σ : global_env_ext) ds Γ source mf kn md u
+    (at_stage : stage Σ = Some ds)
+    (readback : template_guard_view Σ ds source = map template_erased_definition mf)
+    (uniform : template_fix_relevance_uniform (LeanGuard.block (template_guard_view Σ ds source)) = true)
+    (major : replay_data Σ mf = Some (kn,md,u))
+    (shape : TemplateRecursiveWellformed.direct_wf_fixpoint ds (template_guard_view Σ ds source) = true)
+    (aligned : alignment_at Σ Γ mf (ReplayDepth.bound mf) = true) :
+  @template_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    ds false (trans_local Γ) (template_guard_view Σ ds source) = true <->
+  fix_guard Σ Γ mf.
+Proof.
+  rw (lean_replay_view_iff _ _ _ _ _ _ _ _ at_stage readback uniform major shape).
+  tauto.
+Qed.
+
 Lemma staged_replay_sound (Σ : global_env_ext) ds Γ mf :
   stage Σ = Some ds ->
   @template_recursive_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
@@ -1320,6 +1363,326 @@ Proof.
   rw -app_assoc nth_error_app2; [rw List.length_rev; lia|].
   rw List.length_rev. replace (r - #|Δ|) with 0 by lia.
   cbn. rw h. destruct ind. reflexivity.
+Qed.
+
+(** The checker uses the first member's declaration. Kernel shape
+    already ensures that all other inductive majors use that key. *)
+Local Lemma common_major (Σ : global_env_ext) mf kn md u k ind ui args :
+  wf_fixpoint Σ mf -> replay_data Σ mf = Some (kn,md,u) ->
+  major_type mf k = tInd ind ui args -> ind.(inductive_mind) = kn.
+Proof.
+  intros wf. unfold replay_data.
+  destruct (major_type mf 0) eqn:first; try discriminate.
+  match goal with |- context [lookup_env ?e ?key] =>
+    destruct (lookup_env e key) as [[|decl]|]; try discriminate end.
+  intros found other. injection found as <- <- <-.
+  destruct mf as [|d rest]; [discriminate|].
+  have head := replay_major _ _ _ _ _ first.
+  unfold wf_fixpoint, wf_fixpoint_gen in wf. apply andb_prop in wf as [_ wf].
+  cbn [map map_option_out] in wf. rw head in wf.
+  destruct (map_option_out (map check_one_fix rest)) as [ks|] eqn:kspec; [|discriminate].
+  apply andb_prop in wf as [wf _]. apply andb_prop in wf as [same _].
+  destruct k as [|k]; [congruence|].
+  unfold major_type, nargs, fdty in other. cbn [nth_error] in other.
+  destruct (nth_error rest k) as [e|] eqn:nth; [|discriminate].
+  have key := replay_major e [] ind ui args other.
+  destruct (All2_nth_error_Some k e (map_option_out_map_Some _ _ _ kspec) nth)
+    as [key' [lookup match_key]].
+  have test := proj1 (forallb_forall _ _) same key' (nth_error_In _ _ lookup).
+  apply eqb_eq in test. congruence.
+Qed.
+
+Local Lemma peel_view n t b :
+  FixShape.strip_lambdas n t = Some b ->
+  peel n (LeanGuard.view 0 (PCUICToTemplate.trans t)) = Some (LeanGuard.view n (PCUICToTemplate.trans b)).
+Proof.
+  replace (LeanGuard.view n (PCUICToTemplate.trans b)) with (LeanGuard.view (n + 0) (PCUICToTemplate.trans b))
+    by now rw Nat.add_0_r.
+  generalize 0 as h. induction n as [|n ih] in t |- *; intros h ht.
+  - injection ht as ->. reflexivity.
+  - destruct t; try discriminate. cbn [PCUICToTemplate.trans LeanGuard.view peel].
+    replace (S n + h) with (n + S h) by lia. apply ih. exact ht.
+Qed.
+
+Local Lemma stripped_mode n t s (data : bool) :
+  (if data then FixShape.relprods (S n) t else FixShape.proprods (S n) t) = true ->
+  exists Δ A z, FixShape.strip_prods_s (S n) t s = Some (Δ,A,z) /\
+    Sort.is_propositional z = negb data.
+Proof.
+  induction n as [|n ih] in t, s, data |- *; destruct data;
+    cbn [FixShape.relprods FixShape.proprods FixShape.strip_prods_s];
+    destruct (strip_up t); try discriminate; intros ok; apply andb_prop in ok as [mode rest].
+  - do 3 eexists. split; [reflexivity|now apply negb_true_iff].
+  - do 3 eexists. split; [reflexivity|exact mode].
+  - destruct (ih _ sB true rest) as [Δ [A [z [shape prop]]]].
+    cbn [FixShape.strip_prods_s] in shape. rw shape. do 3 eexists. split; [reflexivity|exact prop].
+  - destruct (ih _ sB false rest) as [Δ [A [z [shape prop]]]].
+    cbn [FixShape.strip_prods_s] in shape. rw shape. do 3 eexists. split; [reflexivity|exact prop].
+Qed.
+
+Local Lemma avoids_stripped n t b count :
+  FixShape.strip_lambdas n t = Some b ->
+  avoids_binders count 0 t = true -> avoids_binders count n b = true.
+Proof.
+  intros shape. rw !avoids_binders_iff_lift. intros [r ->].
+  replace n with (n + 0) by lia.
+  revert shape. generalize 0 as h.
+  induction n as [|n ih] in r |- *; intros h shape.
+  - injection shape as <-. now exists r.
+  - destruct r; try discriminate. replace (S n + h) with (n + S h) by lia. eapply ih. exact shape.
+Qed.
+
+(** After reading the signature, only the visitor on the residual
+    body remains. The source and target binders are peeled in lockstep. *)
+Definition body_replay {gc : GuardChecker} (Σ : global_env_ext) mf ds kn md u
+    data fuel k (d : def sort term) : Prop :=
+  forall Δ A t,
+    FixShape.strip_prods (S d.(rarg)) d.(dtype) = Some (Δ,A) ->
+    FixShape.strip_lambdas (S d.(rarg)) d.(dbody) = Some t ->
+    replay Σ mf ds (LeanGuard.block (map template_erased_definition mf)) kn md u
+      (nargs mf) (replay_member mf) (replay_indices mf) data fuel
+      (root_marks (replay_member mf) (replay_indices mf) k)
+      (inputs (B.map_def (@Datatypes.id Ast.term) (LeanGuard.view 0) (template_erased_definition d)))
+      Δ (LeanGuard.view (S d.(rarg)) (PCUICToTemplate.trans t)) t A = true.
+
+(** For an independent body the ordinary obligation is generated by
+    [member_obs]. No additional assumption on entries or descent is needed. *)
+Local Lemma member_replay_iff {gc : GuardChecker} (Σ : global_env_ext) mf ds kn md u
+    (data : bool) fuel k d ind args b
+    (shape : wf_fixpoint Σ mf) (look : replay_data Σ mf = Some (kn,md,u))
+    (obs : guard_obligations Σ mf = emitted mf md fuel)
+    (nth : nth_error mf k = Some d)
+    (major : major_type mf k = tInd ind u args)
+    (mode : (if data then FixShape.relprods (S d.(rarg)) d.(dtype)
+             else FixShape.proprods (S d.(rarg)) d.(dtype)) = true)
+    (body : FixShape.strip_lambdas (S d.(rarg)) d.(dbody) = Some b)
+    (skip : bool) (visible : skip = true -> avoids_binders #|mf| 0 d.(dbody) = true) :
+  memberb Σ mf ds (LeanGuard.block (map template_erased_definition mf)) kn md u
+    (nargs mf) (replay_member mf) (replay_indices mf) data fuel k
+    (B.map_def (@Datatypes.id Ast.term) (LeanGuard.view 0) (template_erased_definition d)) = true <->
+  (skip = false ->
+   body_replay Σ mf ds kn md u data fuel k d).
+Proof.
+  have key := common_major _ _ _ _ _ _ _ _ _ shape look major.
+  destruct (stripped_mode _ _ d.(dsort) _ mode) as [Δ [A [z [p sortz]]]].
+  have prod := strip_prods_s_strip _ _ _ _ _ _ p.
+  have len := strip_prods_length _ _ _ _ prod.
+  have sig : signatureb kn u (replay_member mf) (replay_indices mf) k Δ = true.
+  { unfold signatureb, replay_member, replay_indices. rw major.
+    unfold major_type, nargs, fdty in major. rw nth prod in major.
+    destruct Δ as [|a Δ]; [discriminate|].
+    have ass := strip_prods_ass _ _ _ _ prod. inversion ass as [|? ? empty _].
+    rw empty major. destruct ind. cbn in key |- *. subst kn. now rw !eqb_refl. }
+  unfold memberb. cbn [B.map_def B.rarg B.dbody template_erased_definition].
+  have arity : nargs mf k = S d.(rarg) by (unfold nargs; now rw nth).
+  have ty : fdty mf k = d.(dtype) by (unfold fdty; now rw nth).
+  have tm : fdbody mf k = d.(dbody) by (unfold fdbody; now rw nth).
+  rw arity ty tm (peel_view _ _ _ body) prod body sig mode eqb_refl.
+  split.
+  - intros yes _ Δ' A' t' ts bs. rw prod in ts. rw body in bs.
+    injection ts as <- <-. injection bs as <-. exact yes.
+  - intro visit. destruct skip eqn:absent.
+    2: exact (visit eq_refl _ _ _ prod body).
+    have free := visible eq_refl.
+    eapply replay_nonrecursive_branch with (s := z).
+    + unfold inputs, major_arguments. rw List.length_rev length_app repeat_length len. cbn. lia.
+    + rw len. exact (avoids_stripped _ _ _ _ body free).
+    + exact sortz.
+    + rw obs. intros o entry. apply in_concat.
+      exists (member_obs mf md fuel d). split; [apply in_map; exact (nth_error_In _ _ nth)|].
+      unfold member_obs. now rw p body.
+Qed.
+
+(** Any subset of the independent members can be skipped. Choosing the
+    exact annotated independence test imposes no extra restriction. *)
+Theorem alignment_on_iff stage (Σ : global_env_ext) ds Γ mf kn md u
+    (at_stage : stage Σ = Some ds)
+    (shape : wf_fixpoint Σ mf)
+    (look : replay_data Σ mf = Some (kn,md,u))
+    (nonempty : 0 < #|md.(ind_bodies)|)
+    (arity : #|u| = #|abstract_instance md.(ind_universes)|)
+    (path : template_structural_fix_guard ds
+       (LeanGuard.block (map template_erased_definition mf)) = false \/
+       DirectList.guard #|trans_local Γ| ds
+         (LeanGuard.block (map template_erased_definition mf)) = true)
+    (skip : def sort term -> bool)
+    (visible : forall (k : nat) d, nth_error mf k = Some d -> skip d = true ->
+       avoids_binders #|mf| 0 d.(dbody) = true)
+    (members : forall k d, nth_error mf k = Some d ->
+       (exists ind args, major_type mf k = tInd ind u args) /\
+       (if FixShape.relprods (nargs mf 0) (fdty mf 0)
+        then FixShape.relprods (S d.(rarg)) d.(dtype)
+        else FixShape.proprods (S d.(rarg)) d.(dtype)) = true /\
+       (exists b, FixShape.strip_lambdas (S d.(rarg)) d.(dbody) = Some b)) :
+  alignment_at stage Σ Γ mf (ReplayDepth.bound mf) = true <->
+  (template_structural_fix_guard ds (LeanGuard.block (map template_erased_definition mf)) &&
+   GuardDef.structural_guard Fix Σ.1 mf) = true \/
+  (forall k d, nth_error mf k = Some d ->
+     skip d = false ->
+     @body_replay (with_obs (replay_obligations (bounded_stages stage))) Σ mf ds kn md u
+       (FixShape.relprods (nargs mf 0) (fdty mf 0)) (ReplayDepth.bound mf) k d).
+Proof.
+  unfold alignment_at, from_stages. rw at_stage look.
+  unfold select_hint. cbn [erased_hint hint_defs].
+  destruct (_ && _) eqn:route.
+  - split; [intros _; now left|intros _; exact (proj2 (andb_prop _ _ route))].
+  - have obs : replay_obligations (bounded_stages stage) Σ mf =
+        emitted mf md (ReplayDepth.bound mf).
+    { unfold replay_obligations, bounded_stages, from_stages.
+      rw at_stage look. unfold select_hint. cbn [erased_hint hint_defs]. now rw route. }
+    have member := fun k d (nth : nth_error mf k = Some d) ind args b major mode body =>
+      @member_replay_iff (with_obs (replay_obligations (bounded_stages stage)))
+        Σ mf ds kn md u (FixShape.relprods (nargs mf 0) (fdty mf 0))
+        (ReplayDepth.bound mf) k d ind args b shape look obs nth major mode body
+        (skip d) (visible k d nth).
+    unfold alignmentb. cbn [erased_hint hint_defs hint_decls hint_depth].
+    repeat rw andb_true_iff. split.
+    + intros [_ [_ all]]. right. intros k d nth.
+      destruct (members k d nth) as [[ind [args major]] [mode [b body]]].
+      apply (proj1 (member k d nth ind args b major mode body)).
+      unfold every in all. rw forallb_forall in all.
+      have index : In k (seq 0 #|LeanGuard.block (map template_erased_definition mf)|).
+      { apply in_seq. unfold LeanGuard.block. rw !List.length_map.
+        have bound := nth_error_Some_length nth. lia. }
+      specialize (all k index). unfold LeanGuard.block at 1 in all.
+      rw !nth_error_map nth in all. exact all.
+    + intros [bad|visit]; [discriminate|]. split.
+      * split; [split|].
+        -- apply orb_true_iff. destruct path as [no|scan]; [left; now rw no|now right].
+        -- now apply Nat.ltb_lt.
+        -- now rw arity eqb_refl.
+      * split.
+        -- unfold LeanGuard.block. now rw !List.length_map eqb_refl.
+        -- unfold every. rw forallb_forall. intros k hk. apply in_seq in hk.
+           unfold LeanGuard.block in hk. rw !List.length_map in hk.
+           unfold LeanGuard.block at 1. rw !nth_error_map.
+           destruct (nth_error mf k) as [d|] eqn:nth; [|apply nth_error_None in nth; lia].
+           destruct (members k d nth) as [[ind [args major]] [mode [b body]]].
+           exact (proj2 (member k d nth ind args b major mode body) (visit k d nth)).
+Qed.
+
+(** The structural shortcut is unconditional. Otherwise, when no member
+    hides its only recursive references in annotations, it suffices and
+    is necessary to replay the visibly recursive members. *)
+Theorem alignment_visible_iff stage (Σ : global_env_ext) ds Γ mf kn md u
+    (at_stage : stage Σ = Some ds)
+    (shape : wf_fixpoint Σ mf)
+    (look : replay_data Σ mf = Some (kn,md,u))
+    (nonempty : 0 < #|md.(ind_bodies)|)
+    (arity : #|u| = #|abstract_instance md.(ind_universes)|)
+    (path : template_structural_fix_guard ds
+       (LeanGuard.block (map template_erased_definition mf)) = false \/
+       DirectList.guard #|trans_local Γ| ds
+         (LeanGuard.block (map template_erased_definition mf)) = true)
+    (visible : no_hidden_recursion mf = true)
+    (members : forall k d, nth_error mf k = Some d ->
+       (exists ind args, major_type mf k = tInd ind u args) /\
+       (if FixShape.relprods (nargs mf 0) (fdty mf 0)
+        then FixShape.relprods (S d.(rarg)) d.(dtype)
+        else FixShape.proprods (S d.(rarg)) d.(dtype)) = true /\
+       (exists b, FixShape.strip_lambdas (S d.(rarg)) d.(dbody) = Some b)) :
+  alignment_at stage Σ Γ mf (ReplayDepth.bound mf) = true <->
+  (template_structural_fix_guard ds (LeanGuard.block (map template_erased_definition mf)) &&
+   GuardDef.structural_guard Fix Σ.1 mf) = true \/
+  (forall k d, nth_error mf k = Some d ->
+     avoids_binders #|mf| 0 (annotation_skeleton d.(dbody)) = false ->
+     @body_replay (with_obs (replay_obligations (bounded_stages stage))) Σ mf ds kn md u
+       (FixShape.relprods (nargs mf 0) (fdty mf 0)) (ReplayDepth.bound mf) k d).
+Proof.
+  refine (alignment_on_iff stage Σ ds Γ mf kn md u at_stage shape look nonempty arity path
+    (fun d => avoids_binders #|mf| 0 (annotation_skeleton d.(dbody))) _ members).
+  intros k d nth. exact (proj1 (no_hidden_recursion_spec _) visible d (nth_error_In _ _ nth)).
+Qed.
+
+(** On an accepted input outside the common structural route, these are
+    the exact remaining checks. There is no alignment premise. A source
+    rejected by Lean cannot be accepted by replay under the readback,
+    relevance, lookup and shape hypotheses below. *)
+Theorem lean_replay_agreement_iff stage (Σ : global_env_ext) ds Γ source mf kn md u
+    (at_stage : stage Σ = Some ds)
+    (readback : template_guard_view Σ ds source = map template_erased_definition mf)
+    (uniform : template_fix_relevance_uniform (LeanGuard.block (template_guard_view Σ ds source)) = true)
+    (look : replay_data Σ mf = Some (kn,md,u))
+    (shape : wf_fixpoint Σ mf)
+    (checked : TemplateRecursiveWellformed.direct_wf_fixpoint ds (template_guard_view Σ ds source) = true)
+    (visible : no_hidden_recursion mf = true)
+    (members : forall k d, nth_error mf k = Some d ->
+       (exists ind args, major_type mf k = tInd ind u args) /\
+       (if FixShape.relprods (nargs mf 0) (fdty mf 0)
+        then FixShape.relprods (S d.(rarg)) d.(dtype)
+        else FixShape.proprods (S d.(rarg)) d.(dtype)) = true /\
+       (exists b, FixShape.strip_lambdas (S d.(rarg)) d.(dbody) = Some b)) :
+  let accepts := @template_guard lean_template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge)
+    ds false (trans_local Γ) (template_guard_view Σ ds source) = true in
+  let rules := LeanGuard.block (map template_erased_definition mf) in
+  (accepts <-> @fix_guard (replay_guard (bounded_stages stage)) Σ Γ mf) <->
+  (accepts ->
+    (template_structural_fix_guard ds rules && GuardDef.structural_guard Fix Σ.1 mf) = false ->
+    (template_structural_fix_guard ds rules = false \/
+     DirectList.guard #|trans_local Γ| ds rules = true) /\
+    0 < #|md.(ind_bodies)| /\ #|u| = #|abstract_instance md.(ind_universes)| /\
+    forall k d, nth_error mf k = Some d ->
+      avoids_binders #|mf| 0 (annotation_skeleton d.(dbody)) = false ->
+      @body_replay (with_obs (replay_obligations (bounded_stages stage))) Σ mf ds kn md u
+        (FixShape.relprods (nargs mf 0) (fdty mf 0)) (ReplayDepth.bound mf) k d).
+Proof.
+  cbn zeta. rw (lean_replay_view_iff stage Σ ds Γ source mf kn md u
+    at_stage readback uniform look checked).
+  split.
+  - intros agree accepted route.
+    have aligned := proj2 (proj1 agree accepted).
+    pose proof aligned as parts.
+    unfold alignment_at, from_stages in parts. rw at_stage look in parts.
+    unfold select_hint in parts. cbn [erased_hint hint_defs] in parts. rw route in parts.
+    unfold alignmentb in parts. cbn [erased_hint hint_depth hint_defs hint_decls] in parts.
+    repeat rw andb_true_iff in parts.
+    destruct parts as [[[path ne] ar] _].
+    apply orb_true_iff in path. rw negb_true_iff in path.
+    apply Nat.ltb_lt in ne. apply eqb_eq in ar.
+    split; [exact path|]. split; [exact ne|]. split; [exact ar|].
+    apply (alignment_visible_iff stage Σ ds Γ mf kn md u at_stage shape look
+      ne ar path visible members) in aligned.
+    destruct aligned as [bad|ok]; [congruence|exact ok].
+  - intro needed. split; [intro accepted; split; [exact accepted|]|intros [yes _]; exact yes].
+    destruct (template_structural_fix_guard ds (LeanGuard.block (map template_erased_definition mf))
+       && GuardDef.structural_guard Fix Σ.1 mf) eqn:route.
+    + unfold alignment_at, from_stages. rw at_stage look.
+      unfold select_hint. cbn [erased_hint hint_defs]. rw route. exact (proj2 (andb_prop _ _ route)).
+    + destruct (needed accepted eq_refl) as [path [ne [ar visit]]].
+      apply (alignment_visible_iff stage Σ ds Γ mf kn md u at_stage shape look
+        ne ar path visible members). now right.
+Qed.
+
+(** A nonrecursive block needs no replay-specific proof of descent.
+    The annotated products through each major must have the same sort
+    family, and each major must use the first member's universe instance.
+    The independent shape check supplies the common inductive key. *)
+Theorem alignment_independent stage (Σ : global_env_ext) ds Γ mf kn md u
+    (at_stage : stage Σ = Some ds)
+    (shape : wf_fixpoint Σ mf)
+    (look : replay_data Σ mf = Some (kn,md,u))
+    (nonempty : 0 < #|md.(ind_bodies)|)
+    (arity : #|u| = #|abstract_instance md.(ind_universes)|)
+    (path : template_structural_fix_guard ds
+       (LeanGuard.block (map template_erased_definition mf)) = false \/
+       DirectList.guard #|trans_local Γ| ds
+         (LeanGuard.block (map template_erased_definition mf)) = true)
+    (members : forall k d, nth_error mf k = Some d ->
+       (exists ind args, major_type mf k = tInd ind u args) /\
+       (if FixShape.relprods (nargs mf 0) (fdty mf 0)
+        then FixShape.relprods (S d.(rarg)) d.(dtype)
+        else FixShape.proprods (S d.(rarg)) d.(dtype)) = true /\
+       (exists b, FixShape.strip_lambdas (S d.(rarg)) d.(dbody) = Some b) /\
+       avoids_binders #|mf| 0 d.(dbody) = true) :
+  alignment_at stage Σ Γ mf (ReplayDepth.bound mf) = true.
+Proof.
+  have free := fun k d nth (_ : true = true) => proj2 (proj2 (proj2 (members k d nth))).
+  have facts := fun k d nth =>
+    conj (proj1 (members k d nth))
+      (conj (proj1 (proj2 (members k d nth))) (proj1 (proj2 (proj2 (members k d nth))))).
+  apply (proj2 (alignment_on_iff stage Σ ds Γ mf kn md u at_stage shape look
+    nonempty arity path (fun _ => true) free facts)).
+  right. intros k d nth. discriminate.
 Qed.
 
 Lemma replay_finite (Σ : global_env_ext) mf kn md u :
