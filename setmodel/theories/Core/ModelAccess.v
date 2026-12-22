@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelWfRec.
+From MetaRocq.SetModel Require Import SetLogic SetTheory UnivW ModelWfRec.
 
 (** * Accessible operators on tuples of small sets
 
@@ -23,7 +23,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelWfRec.
     - [closed_of_accC]: an [A]-accessible operator mapping small tuples to
       small tuples, with [A] small, has a small least tuple: the least fixed
       point is bounded by the stages of the well-founded trees over [𝒫 A]
-      ([ZFuniv_W]), each tree read canonically from an element by
+      ([UnivW.univ_W]), each tree read canonically from an element by
       well-founded recursion ([WfRec] of [ModelWfRec]).
     - [lfpP_acc]: the nested case.  The least tuple of a joint operator
       [Θ X Y] in [Y] is accessible in the parameter [X], with the small set of
@@ -42,6 +42,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelWfRec.
 Module ModelAccess (Import Z : IZFU).
 Include ModelWfRec.ModelWfRec Z.
 Import L.
+Module UW := UnivW.UnivW Z.
 
 Set Default Goal Selector "!".
 
@@ -312,7 +313,7 @@ End Lfp.
 
 (** ** A small bound for the least tuple
 
-    Trees are sets: the W-type of [ZFuniv_W] with shapes [𝒫 A] and arity
+    Trees are sets: the W-type of [UnivW.univ_W] with shapes [𝒫 A] and arity
     [s ↦ s].  The stage of a tree is the impredicative relation [Rel]; its
     smallness is proved by W-induction.  Each element of the least tuple
     has a canonical tree ([ct]), by well-founded recursion along its
@@ -517,7 +518,7 @@ Lemma W_trees A : A ∈ 𝕍 n -> exS ZFSet (fun W => W ∈ 𝕍 n ∧
      (forall a f, a ∈ 𝒫 A -> ZFgraph f a W -> (forall b w, ZFpair b w ∈ f -> P w) -> P (ZFpair a f)) ->
      ∀ w ∈ W, P w)).
 Proof.
-  intros hA. apply (ZFuniv_W n (𝒫 A) (fun s => s)); [exact (ZFuniv_power _ _ hA)|].
+  intros hA. apply (UW.univ_W n (𝒫 A) (fun s => s)); [exact (ZFuniv_power _ _ hA)|].
   intros a ha. exact (ZFuniv_trans _ _ _ ha (ZFuniv_power _ _ hA)).
 Qed.
 

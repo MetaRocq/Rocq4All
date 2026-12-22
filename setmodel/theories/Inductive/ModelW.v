@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelRecursive ModelLfpOn ModelCountable.
+From MetaRocq.SetModel Require Import SetLogic SetTheory UnivW ModelSets ModelRecursive ModelLfpOn ModelCountable.
 
 (** * A small bound for the values of a recursive block
 
@@ -11,7 +11,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelRecursiv
     each of finitely many recursive positions, a family of children indexed
     by a small set, each child a value of a type of the block determined by
     the kind, the datum and the index.  The nodes are the trees of a W-type,
-    [ZFuniv_W], and their values are read off by recursion on the trees.
+    [UnivW.univ_W], and their values are read off by recursion on the trees.
     When the kinds form a small set and a node's value determines its kind
     among the kinds of the same type, its datum and its children, the values
     of each type form a small set closed under the nodes. *)
@@ -21,6 +21,7 @@ Include ModelLfpOn.ModelLfpOn Z.
 Import L.
 Module ZN := ZFNat.ZFNat Z.
 Module MC := ModelCountable.ModelCountable Z.
+Module UW := UnivW.UnivW Z.
 
 Set Default Goal Selector "!".
 
@@ -398,7 +399,7 @@ Section WBoundGen.
       (forall c nr h, c ∈ K -> nr ∈ NR c ->
          (forall p d, p < npos c -> d ∈ Dom c p nr -> h p d ∈ S (cb c p nr d)) -> mkv c nr h ∈ S (bd c))).
   Proof.
-    destruct (ZFuniv_W n Aset Bset Aset_in_univ Bset_small) as [W [hWn [hWchar _]]].
+    destruct (UW.univ_W n Aset Bset Aset_in_univ Bset_small) as [W [hWn [hWchar _]]].
     exists (Sj W). split.
     - intros j. exact (Sj_in_univ W hWn j).
     - intros c nr h hc hnr hch. exact (Sj_closed W hWchar c nr h hc hnr hch).
