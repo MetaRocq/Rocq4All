@@ -374,6 +374,13 @@ Proof.
   apply staged_translation_arities. apply staged_translation_completed. reflexivity.
 Qed.
 
+Example synchronized_pending :
+  @fix_guard pcuic_lean_guard pending_env [] X.mf /\
+  ~ @fix_guard pcuic_lean_guard pending_env [] bad_mf /\
+  @guard_obligations pcuic_lean_guard pending_env X.mf =
+    @guard_obligations pcuic_lean_guard Σ X.mf.
+Proof. vm_compute. repeat split; discriminate. Qed.
+
 (** A fresh pending arity preserves every completed lookup. However,
     [completed_stage] cannot export the pending declaration. The checker
     falls back to structural recursion and loses an accepted nested match. *)
