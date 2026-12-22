@@ -584,6 +584,7 @@ Definition export_tests : list (string * string * string * string) :=
       [("sort_poly_three_qualities_sprop", sprop, REJECT,
         SortMonomorphisationTests.quoted_three_qualities.1)]).
 
+From MetaRocq.SafeChecker.GuardChecker Require PCUICStructuralCallbacks.
 From MetaRocq.SafeChecker.GuardChecker Require TemplateNestedStructuralGuard TemplateDirectListGuard TemplateMixedGuard.
 From MetaRocq.SafeChecker Require TemplateConversionDeltaHeights.
 
@@ -596,6 +597,7 @@ Set Extraction Output Directory "extracted".
    original main is retained solely for the differential regression
    executable. *)
 Separate Extraction DeclarationIndexExtract.indexed_positivity_rank
+  PCUICStructuralCallbacks.StructuralCallbacks.template
   OraclePrefix.keep_heads OraclePrefix.reusable_heads
   TemplateNestedStructuralGuard.nested_structural_template_guard
   TemplateDirectListGuard.list_template_guard

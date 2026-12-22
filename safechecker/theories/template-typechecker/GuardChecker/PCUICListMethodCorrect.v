@@ -146,10 +146,10 @@ Qed.
 
 Section Laws.
 Local Existing Instance checker.
-Lemma nested_inst {cf : checker_flags} {pc : PositivityCriterion} (Σ : global_env_ext) (well : wf Σ) mf σ :
+Lemma nested_inst {gc : GuardChecker} {cf : checker_flags} {pc : PositivityCriterion} (Σ : global_env_ext) (well : wf Σ) mf σ :
   accepts Σ.1 mf = true ->
   accepts Σ.1 (inst_mfix mf σ) = true /\
-  forall Γ, All (on_obligation (@typing cf checker Σ) Γ) (obligations Σ.1 mf) ->
+  forall Γ, All (on_obligation (@typing cf gc Σ) Γ) (obligations Σ.1 mf) ->
     obligations Σ.1 (inst_mfix mf σ) = map (inst_ob σ) (obligations Σ.1 mf).
 Proof.
   unfold accepts, obligations. destruct (extra Σ.1 mf) eqn:ok.
@@ -178,13 +178,13 @@ Proof.
           tFix (map guard_skeleton_def mf) 0) in same. now injection same.
       - unfold Old.test. intros obs h. rw guard_skeleton_inst_mfix.
         eexists. exact (NestedMatches.check_inst _ _ _ _ h). }
-    rw no orb_false_r. exact (Old.nested_inst (gc:=checker) Σ well mf σ old).
+    rw no orb_false_r. exact (Old.nested_inst (gc:=gc) Σ well mf σ old).
 Qed.
 
-Lemma nested_su (Σ : global_env_ext) mf u :
+Lemma nested_su {gc : GuardChecker} (Σ : global_env_ext) mf u :
   accepts Σ.1 mf = true ->
   accepts Σ.1 (subst_instance_mfix mf u) = true /\
-  forall (cf : checker_flags) Γ, All (on_obligation (@typing cf checker Σ) Γ) (obligations Σ.1 mf) ->
+  forall (cf : checker_flags) Γ, All (on_obligation (@typing cf gc Σ) Γ) (obligations Σ.1 mf) ->
     obligations Σ.1 (subst_instance_mfix mf u) = map (si_ob u) (obligations Σ.1 mf).
 Proof.
   unfold accepts, obligations. destruct (extra Σ.1 mf) eqn:ok.
@@ -218,7 +218,7 @@ Proof.
           tFix (map guard_skeleton_def mf) 0) in same. now injection same.
       - unfold Old.test. intros obs h. rw guard_skeleton_subst_instance_mfix.
         eexists. exact (NestedMatches.check_su _ _ _ _ h). }
-    rw no orb_false_r. exact (Old.nested_su (gc:=checker) Σ mf u old).
+    rw no orb_false_r. exact (Old.nested_su (gc:=gc) Σ mf u old).
 Qed.
 
 
@@ -233,19 +233,19 @@ Proof.
     + intros Σ Σ' Γ mf agree ok. exact (proj1 (transfer _ _ _ (answers_alike_agree _ _ agree) ok)).
     + intros Σ kn md Γ mf _ ok. exact (proj1 (transfer _ _ _ (answers_alike_arities Σ kn md) ok)).
     + intros flags Σ Γ Γ' mf _ ok. exact ok.
-    + intros flags Σ Γ mf u decl _ ok. exact (proj1 (nested_su Σ mf u ok)).
-    + intros flags pc Σ well Γ Δ mf σ _ ok. exact (proj1 (nested_inst Σ well mf σ ok)).
+    + intros flags Σ Γ mf u decl _ ok. exact (proj1 (nested_su (gc:=checker) Σ mf u ok)).
+    + intros flags pc Σ well Γ Δ mf σ _ ok. exact (proj1 (nested_inst (gc:=checker) Σ well mf σ ok)).
     + intros flags pc P Σ well Γ Δ mf f _ ok. rw rename_mfix_inst.
-      exact (proj1 (nested_inst Σ well mf (ren f) ok)).
+      exact (proj1 (nested_inst (gc:=checker) Σ well mf (ren f) ok)).
   - constructor; intros; contradiction.
   - constructor.
     + intros Σ Σ' Γ mf [keep _] ok _. exact (proj2 (transfer _ _ _ (answers_alike_inductive _ _ keep) ok)).
     + intros Σ kn md Γ mf _ ok. exact (proj2 (transfer _ _ _ (answers_alike_arities Σ kn md) ok)).
     + intros Σ kn md md' Γ mf ok. exact (proj2 (transfer _ _ _ (answers_alike_arities_swap Σ kn md md') ok)).
-    + intros Σ Γ mf u decl ok ty. exact (proj2 (nested_su Σ mf u ok) cf Γ ty).
-    + intros pc Σ well Γ mf σ ok ty. exact (proj2 (nested_inst Σ well mf σ ok) Γ ty).
+    + intros Σ Γ mf u decl ok ty. exact (proj2 (nested_su (gc:=checker) Σ mf u ok) cf Γ ty).
+    + intros pc Σ well Γ mf σ ok ty. exact (proj2 (nested_inst (gc:=checker) Σ well mf σ ok) Γ ty).
     + intros pc Σ well Γ mf f ok ty. rw rename_mfix_inst.
-      exact (proj2 (nested_inst Σ well mf (ren f) ok) Γ ty).
+      exact (proj2 (nested_inst (gc:=checker) Σ well mf (ren f) ok) Γ ty).
     + intros Σ Γ mf mf' ok h. exact (proj2 (raised Σ.1 mf mf' h)).
 Qed.
 End Laws.
@@ -254,6 +254,30 @@ Lemma method_structural_body_stable (cf : checker_flags) : @GuardBodyStable cf c
 Proof.
   intros b Σ Σ' Γ mf agree _ accepted. destruct b; [|exact accepted].
   exact (proj1 (transfer _ _ _ (answers_alike_inductive _ _ (ba_inductive _ _ agree)) accepted)).
+Qed.
+
+Lemma template_iff (Σ : global_env_ext) ds Γ mf
+    (tr : staged_declarations_translation Σ.1.(declarations) ds)
+    (defs : map template_guard_definition (map template_erased_definition mf) =
+      map guard_skeleton_def mf)
+    (fields : forall kn md, lookup_env Σ.1 kn = Some (InductiveDecl md) ->
+      guard_block_fields_exact md) :
+  @template_guard template Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds false Γ
+    (map template_erased_definition mf) = true <-> accepts Σ.1 mf = true.
+Proof.
+  pose proof (Old.template_iff Σ ds Γ mf tr defs fields) as old.
+  split; intros accepted.
+  - cbn [template template_guard] in accepted. change (accepts Σ.1 mf = true).
+    apply orb_true_iff. apply orb_true_iff in accepted as [first|more].
+    + left. now apply old.
+    + right. rw defs in more. eapply keep_test; [|exact more].
+      intros kn m lk _. exact (template_guard_lookup_sound ds Σ tr fields kn m lk).
+  - cbn [template template_guard]. change (accepts Σ.1 mf = true) in accepted.
+    apply orb_true_iff. apply orb_true_iff in accepted as [first|more].
+    + left. exact (proj2 old first).
+    + right. rw defs. eapply keep_test; [|exact more].
+      intros kn m lk ok. apply usable_spec in ok as [b [hin hb]].
+      exact (template_guard_lookup_complete ds Σ tr fields kn m b lk hin hb).
 Qed.
 
 Section Correspondence.
@@ -272,18 +296,9 @@ Proof.
     assert (fields : forall kn md, lookup_env Σ.1 kn = Some (InductiveDecl md) ->
       guard_block_fields_exact md) by
       (intros kn md found; exact (guard_block_fields_of_wf kernel Σ kn md wfΣ found));
-    pose proof (Old.template_iff Σ ds [] mf tr defs fields) as old.
-  - cbn [template template_guard] in accepted. change (accepts Σ.1 mf = true).
-    apply orb_true_iff. apply orb_true_iff in accepted as [first|more].
-    + left. now apply old.
-    + right. rw defs in more. eapply keep_test; [|exact more].
-      intros kn m lk _. exact (template_guard_lookup_sound ds Σ tr fields kn m lk).
-  - cbn [template template_guard]. change (accepts Σ.1 mf = true) in accepted.
-    apply orb_true_iff. apply orb_true_iff in accepted as [first|more].
-    + left. exact (proj2 old first).
-    + right. rw defs. eapply keep_test; [|exact more].
-      intros kn m lk ok. apply usable_spec in ok as [b [hin hb]].
-      exact (template_guard_lookup_complete ds Σ tr fields kn m b lk hin hb).
+    pose proof (template_iff Σ ds [] mf tr defs fields) as eq.
+  - exact (proj1 eq accepted).
+  - exact (proj2 eq accepted).
 Qed.
 End Correspondence.
 End MethodStructural.

@@ -298,6 +298,7 @@ theories/template-typechecker/GuardChecker/TemplateLeanGuard.v
 theories/template-typechecker/GuardChecker/PCUICLeanGuard.v
 theories/template-typechecker/GuardChecker/TemplateDirectListGuardSoundness.v
 theories/template-typechecker/GuardChecker/TemplateThunkSoundness.v
+theories/template-typechecker/GuardChecker/PCUICStructuralCallbacks.v
 theories/template-typechecker/GuardChecker/TemplateMixedGuard.v
 theories/template-typechecker/GuardChecker/TemplateFunctionalFieldAccessibility.v
 theories/template-typechecker/GuardChecker/TemplateDirectContainerTyping.v

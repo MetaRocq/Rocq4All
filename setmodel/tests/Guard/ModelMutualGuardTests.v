@@ -7,14 +7,14 @@ From MetaRocq.Template Require Ast.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateStaged TemplateConversionFoundations.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuardTests
-  TemplateDirectListGuardSoundness TemplateThunkSoundness.
+  TemplateDirectListGuardSoundness TemplateThunkSoundness PCUICStructuralCallbacks.
 From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets ModelInterp
   ModelFix ModelMutualGuard.
 
 Module MutualTests (Import Z : IZFU).
 Module C := NoChoice Z.
 Module U := ModelMutualGuard.ModelMutualGuard Z C.
-Import U U.G.W U.G.W.L.
+Import U U.Ls U.Ls.L U.Nested.
 Set Default Goal Selector "!".
 
 (** Both functions consume two successors and then call the other
@@ -32,6 +32,13 @@ Definition staged :=
 
 Example checked_pair : checked [] staged pair_defs.
 Proof. left. vm_compute. reflexivity. Qed.
+
+(** This example reaches the callback route without a prior structural
+    success. Use its actual scan in the model proof below. *)
+Example pair_callback :
+  StructuralCallbacks.Base.accepts g_env pair_defs = false /\
+  StructuralCallbacks.extra staged (erased pair_defs) = true.
+Proof. vm_compute. split; reflexivity. Qed.
 
 Example old_major_rejected :
   ~ checked [] staged [member_at 3; def_nat g_sort (PCUICStructuralGuardTests.lam
@@ -174,8 +181,8 @@ Theorem pair_unique
         interp g v γ (fdty pair_defs k)) :
   exS (list ZFSet) (uniqueS (fix_sol 2 (fix_tys g v γ pair_defs) (fix_bods g v γ pair_defs))).
 Proof.
-  refine (mutual_solution g v γ pair_defs arity body_at represents children answer
-    [] staged checked_pair _ _ ok body pair_rules pair_equations).
+  refine (callback_solution g v γ pair_defs arity body_at represents children answer
+    staged (proj2 pair_callback) _ _ ok body pair_rules pair_equations).
   - intros [|[|k]] hk; try reflexivity. change (S (S k) < 2) in hk. lia.
   - intros [|[|k]] hk; try reflexivity. change (S (S k) < 2) in hk. lia.
 Qed.

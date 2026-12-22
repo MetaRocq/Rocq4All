@@ -75,6 +75,7 @@ tests/Guard/ModelClosedRecursor.v
 tests/Guard/ModelRoseGuard.v
 tests/Guard/ModelGlobalGuard.v
 tests/Guard/ModelMutualGuard.v
+tests/Guard/CertifiedCallbacks.v
 tests/Guard/ModelMutualGuardTests.v
 tests/Guard/ModelGuardEnvironment.v
 tests/Guard/ModelRosePlan.v

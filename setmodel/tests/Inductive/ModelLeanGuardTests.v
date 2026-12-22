@@ -14,8 +14,9 @@ From MetaRocq.SetModel Require Import SetTheory ModelLeanGuard ModelNestedGuardT
 From MetaRocq.Common Require Import BasicAst Universes Kernames EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICInstDef PCUICEnvUniverses PCUICWfUniverses PCUICEquality
   PCUICPositivityDefault PCUICFixObligation.
-From MetaRocq.SetModel Require LeanGuardBoundary.
+From MetaRocq.SetModel Require LeanGuardBoundary CertifiedCallbacks.
 
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralCallbacks.
 Module ReplayTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module X := AlignmentTest Z C.
 Module G := PCUICStructuralGuardTests.
@@ -1216,5 +1217,67 @@ Example reject_original_or_captured :
   decisions (three_matches (tRel 4) 0) = (false,false).
 Proof. vm_compute. split; reflexivity. Qed.
 End NestedMethod.
+(** Instantiation in [GuardCheckerCorrect] assumes a typed substitution,
+    but no typing derivation for the guarded block. A constructor in
+    function position is thus a relevant test of erasure. *)
+Local Definition replace_zero : nat -> term := fun _ => zero.
+Lemma typed_zero {gc : GuardChecker} : local_env ⨾ [] ⊢s replace_zero : [number].
+Proof.
+  split.
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    change (local_env ⨾ [] ⊢ zero : natT).
+    apply (ReplayObligations.check_sound _ 8); [constructor|vm_compute; reflexivity].
+  - intros [|[|x]] d atx; try discriminate. injection atx as <-.
+    intros b hb. discriminate.
+Qed.
+
+Local Definition staged_numbers :=
+  stage_completed (match trans_global_decls prefix.(declarations) with
+    | Some ds => ds | None => [] end).
+Local Lemma numbers_translation :
+  staged_declarations_translation prefix.(declarations) staged_numbers.
+Proof.
+  unfold staged_numbers. generalize (staged_translation_completed prefix.(declarations)).
+  destruct (trans_global_decls _) eqn:h; [intro step; exact (step _ eq_refl)|].
+  vm_compute in h. discriminate.
+Qed.
+
+(** Even a different PCUIC implementation cannot agree on *all* erasures
+    and satisfy the guard laws. The typed correspondence has a stronger
+    premise on the guard and is not ruled out by this argument. *)
+Theorem callback_coincidence_impossible {gc : GuardChecker}
+    {pc : PositivityCriterion} {pst : PositivityStable}
+    (same : @TemplateFixGuardCoincide sprop_checker_flags gc pc pst StructuralCallbacks.template)
+    (flags : checker_flags) : @GuardCheckerCorrect flags gc -> False.
+Proof.
+  intros correct. destruct same as [iff].
+  have accepted : fix_guard local_env [number] via_method.
+  { apply (proj1 (iff local_env staged_numbers [number] via_method numbers_translation)).
+    vm_compute. reflexivity. }
+  have rejected : ~ fix_guard local_env [] (inst_mfix via_method replace_zero).
+  { intro yes. apply (proj2 (iff local_env staged_numbers [] _ numbers_translation)) in yes.
+    vm_compute in yes. discriminate. }
+  apply rejected.
+  exact (@guard_inst flags gc correct sprop_checker_flags _ Fix local_env
+    prefix_wf [] [number] via_method replace_zero typed_zero accepted).
+Qed.
+
+Example erased_callback_inst_fails obs (flags : checker_flags) :
+  @GuardCheckerCorrect flags (StructuralCallbacks.checker obs) -> False.
+Proof.
+  apply callback_coincidence_impossible.
+  exact (@template_fix_guard_coincide sprop_checker_flags _ _ _ _
+    (StructuralCallbacks.coincidence obs)).
+Qed.
+
+(** On the same witness the certified checker uses the annotated method
+    rule. No callback registration is needed, even after substitution. *)
+Example callback_inst_preserved evidence :
+  let gc := CertifiedCallbacks.CertifiedCallbacks.checker evidence in
+  @fix_guard gc local_env [number] via_method /\
+  @fix_guard gc local_env [] (inst_mfix via_method replace_zero).
+Proof.
+  cbn zeta. split; left; vm_compute; reflexivity.
+Qed.
 End MethodSubstitution.
 End ReplayTests.
