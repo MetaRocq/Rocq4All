@@ -2729,3 +2729,112 @@ Remaining obstructions, honestly:
 
 Verified by compilation in this session: nothing. Read: the statements and
 rules quoted with line numbers. Everything else is hand argument.
+
+## (C') and W2 compiled through the injectivity file (ninth session)
+
+Sources are NOT committed (pcuic is not green after
+`PCUICNormalInjectivity.v`). The work is the patch
+`metalean-handoff-20261204/r188/prople/wip-cprime.patch` (diff against
+a832ec40f, 32 files, includes the new file
+`pcuic/theories/Conversion/PCUICChainCtxTransport.v` and a `TO_REVIEW.md`
+section with every changed statement). Add the line
+`theories/Conversion/PCUICChainCtxTransport.v` to the generated
+`pcuic/_RocqProject` too (before `PCUICNormalInjectivity.v`) when applying.
+
+### Base
+
+The base is `wip-outward.patch` (state after "steps 1 and 2"), not
+`wip-outward3.patch`: what the third patch adds in the rule files is exactly
+what section 5 of the previous section reverts. Added by hand from the third
+patch: `prop_lift`. Not carried over: `chain_sort_end_kind` (it lives in
+`PCUICChainCollapse.v`, a later file, out of scope). The safechecker files
+are at HEAD (nothing named `EXPERIMENT_kind`).
+
+### Step 1 (compiled through `PCUICNormalDerivationTests.v`)
+
+`nf_out`, `nf_prod` as in the previous section; `nf_up` keeps `nfUp` on an
+`nfIndV` when the kinds of the two sorts differ. `nf_prod` in the conclusion
+of `dn_type_prod`, `dn_normal_prod` and in the type index of `dn_normal_fun`,
+both twins. One change NOT in the previous section: the premise of the plain
+`dn_neutral_app` compares the form of the function type with
+`nf_prod .. nA nB` instead of `nfProd .. nA nB` (otherwise an application at
+a type `Π A (tUp p S Q)` has no neutral derivation). The certified
+`dn_neutral_app` has no such premise.
+
+Forms obtained in the tests (plain twin, `p = sProp`, `U = Type 1`,
+`A = tSort sProp`, `Q = tRel 0`, `S1 = sop U U`, `S2 = sop U S1`):
+
+- `Π A (tUp p U Q)` and `tUp p S1 (Π A Q)`: both
+  `nfUp p S1 (nfProd Relevant U p (nfSort p) (nfRel 0))`.
+- nested pair `Π A (Π A (tUp p U Q))` and `tUp p S2 (Π A (Π A Q))`: both
+  `nfUp p S2 (nfProd Relevant U p nA (nfProd Relevant U p nA (nfRel 0)))`.
+- redex variant (codomain a beta redex reducing to `tUp p U Q`): the first
+  form again.
+- lifted Prop block `I` (form `nI`, an `nfIndV`):
+  `nf_up p U nI = nfUp p U nI` by computation, and `Π A (tUp p U I)`,
+  `tUp p S1 (Π A I)` both at `nfUp p S1 (nfProd Relevant U p nA nI)`.
+
+### Step 2 (compiled, `PCUICNormalInjectivity.v`, no `Admitted`)
+
+W2 is stated as written, with the certified `deep_normal`; no reordering of
+the build was needed for the statement. Proved from `wfΣ`, `hNorm` and W2:
+
+    Lemma out_witness {Γ T n s} :
+      deep_type Σ Γ T n s -> nf_out n = true -> out_wit Γ T s.
+    (* out_wit Γ T s := ∑ p Q, is_prop p = true × is_prop s = false ×
+         leq_sort p s × Q : tSort p × T ≡ tUp p s Q : tSort s *)
+
+    Theorem type_ctor_inj_out Γ A B s s' S :
+      whnf Σ Γ A -> whnf Σ Γ B ->
+      Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
+      Σ ⨾ Γ ⊢ A ≡ B : tSort S ->
+      deep_type_ctor_agree Σ Γ A B + prod_up_agree Σ Γ A B + prod_up_agree Σ Γ B A.
+
+    Corollary type_ctor_inj_prod_free Γ A B s s' S :
+      prod_free_head A = true ->
+      whnf Σ Γ A -> whnf Σ Γ B ->
+      Σ ⨾ Γ ⊢ A : tSort s -> Σ ⨾ Γ ⊢ B : tSort s' ->
+      Σ ⨾ Γ ⊢ A ≡ B : tSort S -> deep_type_ctor_agree Σ Γ A B.
+
+`type_ctor_inj_product_left` gains the disjunct
+`prod_up_agree Σ Γ (tProd na sA sB A B) Y`; the other wrappers keep their
+statements, with no `whnf` hypothesis added.
+
+Deviations from the previous section, all found while proving:
+
+1. `out_witness` does not return `deep_type Σ Γ Q nQ p` for the body (not
+   needed by theorem 3.1), and the lift it returns targets the sort of the
+   type itself. The induction also proves that the form of a neutral is
+   never `nf_out`, which is the second obstruction listed before: it is
+   closed, because of the `nf_up` fix (`nf_out (nf_up s s' n) = true` forces
+   the kinds of `s` and `s'` to differ).
+2. `prod_up_agree` has one more variable, `pB`: the codomain annotation of
+   the product under the lift, with `is_propositional pB = true`. W2 gives
+   it up to `eq_sort` only (`eq_sort Σ p pB` is derivable, not `p = pB`).
+3. The "both moved" case needs the witness of the right codomain, typed
+   under the right binder, in the left binder context. This uses
+   `normal_swap_typing` and `normal_swap_conv`, which lived in
+   `PCUICNormalSound.v` (after the injectivity file). They do not use
+   injectivity, so they move to a new file `PCUICChainCtxTransport.v` placed
+   before it. This is the only reordering.
+4. The section of the wrappers gains `wfΣ`, `hNorm`, `gcc` and the
+   positivity instances as hypotheses (theorem 3.1 normalizes products to
+   read their forms). Every caller of a wrapper in later files has to pass
+   them.
+5. Corollary 3.2 is stated with the syntactic test `prod_free_head` (not a
+   product, and not a lift whose body is a product).
+
+Uniqueness of forms (lemma (i)) is NOT used anywhere in step 2: the case
+analysis is on the form that `hNorm` returns for each side, and W2 is applied
+to the head normalized pair.
+
+### Not done
+
+`PCUICNormalCertificateRename.v` (needs a renaming lemma for `nf_prod`),
+determinism, soundness, the chain collapse and the comparison files are not
+adapted; `nf_up_nfUp_inv` has a weaker conclusion and nine later files use
+it. Lemma (i) is still unproved. The term level pair of the sixth session
+(a function at `Π A (tUp p S Q)` against a raised function at
+`tUp p S1 (Π A Q)`) is not examined here: `dn_normal_fun` now carries the
+type form `nf_prod ..`, which is an `nfUp`, and the comparison of term forms
+at such a type is the next thing to check.
