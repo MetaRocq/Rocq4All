@@ -20,14 +20,15 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst UnivConstraintType Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGuardSpecification PCUICPositivityDefault.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICNestedStructural PCUICFixShape.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICNestedListGuard
+  PCUICNestedStructural PCUICFixShape.
 From MetaRocq.PCUIC Require Import PCUICGuardCorrectSpec.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICListMethod PCUICListMethodCorrect.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateStaged TemplateConversionFoundations.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SetModel Require Import NestedMvpElabTests.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec SupportedDec.
-From MetaRocq.SetModel Require Import NestedGuardDirect NestedListGuard NestedListGuardDirect NestedPlain.
+From MetaRocq.SetModel Require Import NestedGuardDirect NestedListGuardDirect NestedPlain.
 Import NestedListGuard.
 Local Open Scope bs_scope.
 

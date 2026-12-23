@@ -4,18 +4,18 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification PCUICPositivityDefault.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICNestedStructural
-  PCUICNestedStructuralCorrect PCUICGuardCorrectProofs PCUICFixShape.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICNestedListGuard
+  PCUICNestedStructural PCUICNestedStructuralCorrect PCUICGuardCorrectProofs PCUICFixShape.
 From MetaRocq.PCUIC Require Import PCUICRecursionSyntax.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ConsistencySpec.
 From MetaRocq.SetModel Require Import GuardShape PositivityShape ModelAxioms ModelNestedShapeC.
 From MetaRocq.SetModel Require Import GuardInst PositivityInst NestedDirectConsistency NestedGuardDirect.
-From MetaRocq.SetModel Require Import NestedListGuard NestedListSem.
+From MetaRocq.SetModel Require Import NestedListSem.
 Import NestedListGuard.
 
 (** * The direct route under the guard for recursion through [list] (run 292)
 
-    [list_nested_guard] ([NestedListGuard.v]) extends the structural guard
+    [list_nested_guard] ([PCUICNestedListGuard.v]) extends the structural guard
     by the decidable class [nested_listb].  Its structural part is solved
     by [structural_solution]; for the nested class the unique solution of
     the fixpoint equation in the model is the premise

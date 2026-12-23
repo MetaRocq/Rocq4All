@@ -555,7 +555,6 @@ theories/template-typechecker/TemplateRecursiveInstancesTests.v
 ../guard/Structural/Checker/PCUICFixShapeRenameInd.v
 ../guard/Structural/Checker/PCUICFixShapeSkeleton.v
 ../guard/Structural/Checker/PCUICFixShapeSkeletonCheck.v
-../guard/Structural/Checker/PCUICFixShapeSubst.v
 ../guard/Structural/Checker/PCUICFixShapeUnivSubst.v
 ../guard/Structural/Checker/PCUICGuardCorrectProofs.v
 ../guard/Structural/Checker/PCUICStructuralGuard.v

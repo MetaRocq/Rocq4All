@@ -435,7 +435,6 @@ theories/Legacy/NestedEnvConsistency.v
 ../guard/Nested/Model/ModelMutualGuard.v
 ../guard/Nested/Model/ModelNestedFix.v
 ../guard/Nested/Model/ModelNestedListFix.v
-../guard/Nested/Model/NestedListGuard.v
 ../guard/Nested/Model/RecursorFamily.v
 ../guard/Nested/Model/RecursorListPlan.v
 ../guard/Nested/Semantics/ModelLeanGuard.v

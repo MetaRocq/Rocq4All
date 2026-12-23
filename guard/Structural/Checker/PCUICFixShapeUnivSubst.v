@@ -5,8 +5,9 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICUnivSubstitutionConv
-     PCUICGuardCorrectSpec PCUICGuardSpecification PCUICAnnotationSkeleton.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICFixShapeSubst
+     PCUICGuardCorrectSpec PCUICGuardSpecification PCUICAnnotationSkeleton
+     PCUICRecursionSyntaxLemmas.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape
      PCUICFixShapeSkeleton PCUICGuardCorrectProofs PCUICFixShapeInst PCUICStructuralGuard.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
 Import FixShape.

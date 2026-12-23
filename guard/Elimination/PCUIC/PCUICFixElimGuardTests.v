@@ -2,7 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst.
 From MetaRocq.PCUIC Require Import PCUICAnnotatedTerm PCUICRecursionSyntax.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICRecursionSyntax
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils
   PCUICAnnotationSkeleton.
 From MetaRocq.PCUIC Require Import PCUICGuardSpecification.
 From MetaRocq.PCUIC.ElimGuard Require Import PCUICFixElimGuard PCUICFixElimGuardCorrect.

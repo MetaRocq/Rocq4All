@@ -7,7 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard PCUICFixShape PCUICGuardCorrectProofs
   PCUICNestedListGuard PCUICNestedStructural PCUICNestedStructuralCorrect
   PCUICNestedMatches PCUICNestedMatchesCorrect PCUICListMethod PCUICListMethodCorrect.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets NestedListGuard
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets
   NestedListGuardDirect NestedMatchesDirect ListMethodDirect AutomaticNested.
 
 (** With [spines = true] the model provides plain constructor fields.

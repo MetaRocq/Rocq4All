@@ -9,7 +9,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversionFoundations.
 From MetaRocq.SafeChecker.GuardChecker Require Import PCUICStructuralGuard
-  PCUICGuardCorrectProofs PCUICFixShapeSubst PCUICFixShapeSkeletonCheck
+  PCUICGuardCorrectProofs PCUICFixShapeSkeletonCheck
   PCUICStructuralGuardCorrect
   TemplateStructuralGuard.
 Import TemplateConversionContexts FixShape.

@@ -5,8 +5,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
      PCUICSigmaCalculus PCUICUnivSubst PCUICClosed PCUICCases PCUICAnnotationSkeleton
      PCUICGuardCorrectSpec PCUICInstConv PCUICWeakeningConv
-     PCUICTyping PCUICAnnotatedSpine.
-From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape PCUICFixShapeSubst
+     PCUICTyping PCUICAnnotatedSpine PCUICRecursionSyntaxLemmas.
+From MetaRocq.SafeChecker.GuardChecker Require Import PCUICFixShape
      PCUICFixShapeSkeleton PCUICFixShapeNameless PCUICFixShapeInst PCUICGuardCorrectProofs
      PCUICStructuralGuard.
 Import FixShape.
