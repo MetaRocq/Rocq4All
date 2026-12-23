@@ -430,6 +430,7 @@ theories/Legacy/NestedEnvConsistency.v
 ../guard/Nested/Model/AutomaticNested.v
 ../guard/Nested/Instance/NestedPlain.v
 ../guard/Nested/Model/AmbientMethods.v
+../guard/Nested/Model/CandidateTyping.v
 ../guard/Nested/Model/MultipleBlocks.v
 ../guard/Nested/Model/ModelGuardedCalls.v
 ../guard/Nested/Model/ModelMutualGuard.v

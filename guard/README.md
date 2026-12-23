@@ -302,22 +302,41 @@ a maximum, coincident operands, an offset and a concrete instance.
 
 ### Certificates for the Nested executable
 
-`certified_run` accepts a fixpoint when the original executable accepts
-and one supplied annotation passes `check` and erases to the entire
-input. Given proofs of signature and body typing for the candidates,
-`certified_blocks` supplies the shared witness for every successful
-input in that context. `inference` applies this result to direct
-inference. `original_inference` handles the unchanged executable on an
-input with a successful certificate. `checked_run` tests both a match
-later in the list and rejection when the right body is missing.
+[CandidateTyping](Nested/Model/CandidateTyping.v) checks untrusted
+PCUIC annotations. It checks every signature, the extended fixpoint
+context, and each body against its lifted type. For cases it checks
+predicate and branch caches against the inductive declaration, verifies
+the elimination conditions and types the scrutinee, motive and arms.
+It uses exact typing and selected beta conversions. Failure can mean
+that the annotation needs a conversion or term form outside this fragment.
 
-The original executable can accept an open recursive block that the
-empty registry cannot justify at any search depth. Under the direct
-kernel assumptions, `no_unrestricted_witness` rules out every alternative
-annotation for this input and `no_kernel_blocks` refutes the global
-contract for that registry. `original_run_witness` certifies the same
-input after registration. For a general registry, `kernel_blocks_iff`
-states the exact coverage condition for the environment theorem.
+In [MultipleBlocks](Nested/Model/MultipleBlocks.v), `validates` looks
+for one candidate with exactly the requested erasure that passes both
+`CandidateTyping.block` and the guard and obligation checks. It skips
+invalid candidates. `validated_run` also requires the original Lean
+guard to accept. `validated_blocks` and `validated_inference` justify
+this check without assuming that any supplied candidate is typed.
+`validated_original_inference` applies to the unchanged executable on
+an input for which `validates` succeeds. The existing `certified_run`
+is useful when separate typing derivations are already available.
+
+These are per-block results. The validator takes a PCUIC environment,
+local context and annotated candidates. The Lean driver sees erased
+Template syntax and does not run this validator.
+[The combined tests](Nested/Regressions/MultipleBlocksTests.v) cover
+an open mutual block with a captured method, rejection of a wrong
+sort and a corrupt predicate cache with the same erasure, and a
+successful search after an invalid candidate.
+
+[RegistryBoundary](Nested/Regressions/RegistryBoundary.v) proves
+`FiniteRegistries.no_certificate` for every fixed finite registry
+and search depth. The example extends an open block with more members
+than any registered source. Every reannotation has the same number
+of members, so the guard must use fallback. The first two members
+have different numbers of fixed arguments, which rules out structural
+checking. The ambient method rules out closed Replay. This refutes
+the global certificate for this policy even though individual inputs
+can be certified after registration.
 
 ## Replay
 

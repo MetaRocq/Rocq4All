@@ -528,7 +528,7 @@ Definition build sources :=
 End BlockIndex.
 
 From MetaRocq.SetModel Require Import SetTheory SetLogic ModelSets AutomaticNested
-  GuardInst PositivityInst NestedCertificate ReplayCases ReplayDepth.
+  GuardInst PositivityInst NestedCertificate ReplayCases ReplayDepth CandidateTyping.
 From MetaRocq.SafeChecker Require Import TemplateDirectCheckEliminations TemplateConversionFoundations
   TemplateGuardReadback TemplateRecursiveWellformed TemplateStaged TemplateRecovery
   TemplateCheckCompleteness TemplateDirectInductiveCorrectness.
@@ -934,6 +934,40 @@ Proof.
   exact (certified_witness Σ ds Γ choices raw typed ok initial erased local sigs defs run).
 Qed.
 
+(** The executable version accepts untrusted annotations. Check erasure
+    first so unrelated candidates never trigger a typing or guard check. *)
+Definition validates Σ Γ choices raw :=
+  existsb (fun out =>
+    if TemplateSyntaxEquality.eqb_template_term (Ast.tFix (map template_erased_definition out) 0)
+         (Ast.tFix raw 0)
+    then CandidateTyping.block Σ Γ out && check Σ Γ out
+    else false) choices.
+
+Definition validated_run Σ ds Γ choices co ctx raw :=
+  NestedCertificate.run Σ ds co ctx raw && negb co && validates Σ Γ choices raw.
+
+Theorem validated_witness Σ ds Γ choices raw :
+  validates Σ Γ choices raw = true ->
+  direct_recursive_witness_at (Σ:=Σ) (NestedCertificate.run Σ ds) Γ false raw.
+Proof.
+  intros ok initial erased local _ _ _.
+  apply existsb_exists in ok as [out [_ ok]].
+  destruct (TemplateSyntaxEquality.eqb_template_term_spec
+    (Ast.tFix (map template_erased_definition out) 0) (Ast.tFix raw 0)) as [eq|]; [|discriminate].
+  apply andb_prop in ok as [typed valid].
+  destruct (CandidateTyping.block_sound Σ Γ out local typed) as [sigs defs].
+  injection eq as eq. constructor. exists out.
+  split; [now rw erased|exact (members Σ Γ out local sigs defs valid)].
+Qed.
+
+Theorem validated_blocks Σ ds Γ choices co raw :
+  direct_recursive_witness_at (Σ:=Σ) (validated_run Σ ds Γ choices) Γ co raw.
+Proof.
+  intros initial erased local sigs defs [[run fixonly]%andb_prop ok]%andb_prop.
+  destruct co; [discriminate|].
+  exact (validated_witness Σ ds Γ choices raw ok initial erased local sigs defs run).
+Qed.
+
 (** Characterize coverage of the unmodified executable. The
     representative may differ in its annotations. Outstanding obligations
     require proofs when the executable discharger is incomplete. *)
@@ -1053,6 +1087,41 @@ Proof.
   exact (ReplayWitness.direct_recursive_correct_at well inj norm cmp translated conversion
     (NestedCertificate.run Σ ds) Γ false inputs n
     (certified_witness Σ ds Γ choices _ typed certified) local types bodies).
+Qed.
+
+Theorem validated_inference ds Γ choices inputs n
+    (local : wf_local Σ Γ)
+    (types : All (fun i => direct_inference_correct (Σ := Σ) Γ
+      i.1.(TemplateBasicAst.dtype) (i.2.1 tt)) inputs)
+    (bodies : forall Ξ, wf_local Σ (Γ ,,, Ξ) ->
+      All (fun i => direct_check_contract (Σ := Σ) (Γ ,,, Ξ)
+        i.1.(TemplateBasicAst.dbody) (i.2.2 (trans_local (Γ ,,, Ξ)))) inputs) :
+  direct_inference_correct (Σ := Σ) Γ (Ast.tFix (direct_recursive_definitions inputs) n)
+    (direct_recursive declarations (template_universes Σ) (validated_run Σ ds Γ choices)
+       (trans_local Γ) false inputs n).
+Proof.
+  exact (ReplayWitness.direct_recursive_correct_at well inj norm cmp translated conversion
+    (validated_run Σ ds Γ choices) Γ false inputs n
+    (validated_blocks Σ ds Γ choices false _) local types bodies).
+Qed.
+
+(** A successful certificate also justifies running the original
+    executable on the same input without changing its decision. *)
+Theorem validated_original_inference ds Γ choices inputs n
+    (certified : validates Σ Γ choices (direct_recursive_definitions inputs) = true)
+    (local : wf_local Σ Γ)
+    (types : All (fun i => direct_inference_correct (Σ := Σ) Γ
+      i.1.(TemplateBasicAst.dtype) (i.2.1 tt)) inputs)
+    (bodies : forall Ξ, wf_local Σ (Γ ,,, Ξ) ->
+      All (fun i => direct_check_contract (Σ := Σ) (Γ ,,, Ξ)
+        i.1.(TemplateBasicAst.dbody) (i.2.2 (trans_local (Γ ,,, Ξ)))) inputs) :
+  direct_inference_correct (Σ := Σ) Γ (Ast.tFix (direct_recursive_definitions inputs) n)
+    (direct_recursive declarations (template_universes Σ) (NestedCertificate.run Σ ds)
+       (trans_local Γ) false inputs n).
+Proof.
+  exact (ReplayWitness.direct_recursive_correct_at well inj norm cmp translated conversion
+    (NestedCertificate.run Σ ds) Γ false inputs n
+    (validated_witness Σ ds Γ choices _ certified) local types bodies).
 Qed.
 End Inference.
 
