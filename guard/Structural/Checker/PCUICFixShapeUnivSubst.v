@@ -471,7 +471,7 @@ Section IHSI2.
     f_equal. apply map_ext => e.
     rw nth_error_map. cbn [si_ih ih_pos].
     rw /ih_decl /ih_type /vass /map_decl_su /=.
-    rw -subst_instance_it_sort_of_prod -subst_instance_it_mkProd_or_LetIn.
+    rw -subst_instance_it_sort_of_prod -subst_instance_it_mkProd_or_LetIn relevance_subst_eq.
     destruct (nth_error brctx (ih_pos e)); reflexivity.
   Qed.
 End IHSI2.

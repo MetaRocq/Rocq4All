@@ -351,44 +351,44 @@ Qed.
 End Correctness.
 End Run.
 
-Section Nested.
-Context {cf : checker_flags} (evidence : global_env -> mfixpoint -> Prop).
-Local Instance policy : GuardChecker := NestedCertificate.policy evidence.
-Local Instance laws : GuardCheckerCorrect := NestedCertificate.C.correct evidence cf.
+Section WithDecision.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
+Variable decide : global_env_ext -> context -> mfixpoint -> bool.
+Hypothesis sound : forall Σ Γ mf, decide Σ Γ mf = true -> fix_guard Σ Γ mf.
 
-Definition run (raw : E.global_env) : partial (option E.global_env) :=
+Definition run_with (raw : E.global_env) : partial (option E.global_env) :=
   let u := raw.(E.universes) in
   let r := raw.(E.retroknowledge) in
   if on_global_univs_dec u then
-    direct_bind (declarations S.decision template_uniform_positivity_check
+    direct_bind (declarations decide template_uniform_positivity_check
       u r raw.(E.declarations))
       (fun state => p_ret (Some (direct_prefix u r state.1)))
   else p_ret None.
 
-Theorem run_view raw checked :
-  run raw ↦ Some checked ->
+Theorem run_with_view raw checked :
+  run_with raw ↦ Some checked ->
   checked = kernel_env_view raw /\ kernel_env_ok raw.
 Proof.
-  unfold run. destruct (on_global_univs_dec raw.(E.universes)); intro exec; [|kernel_none].
+  unfold run_with. destruct (on_global_univs_dec raw.(E.universes)); intro exec; [|kernel_none].
   apply kernel_direct_bind_inv in exec as [[decls cache] [walk ret]].
   apply kernel_ret_inv in ret. injection ret as <-.
   destruct (declarations_view _ _ _ _ _ _ _ walk) as [-> ok]. split; [reflexivity|exact ok].
 Qed.
 
-Theorem run_sound (kernel : direct_kernel_assumptions) raw checked :
-  run raw ↦ Some checked ->
+Theorem run_with_sound (kernel : direct_kernel_assumptions) raw checked :
+  run_with raw ↦ Some checked ->
   ∥ ∑ Σ, wf Σ * Box (trans_global_env Σ = Some checked) *
     Box (retroknowledge_wellformed_env Σ) ∥.
 Proof.
-  unfold run. destruct (on_global_univs_dec raw.(E.universes)) as [u|bad];
+  unfold run_with. destruct (on_global_univs_dec raw.(E.universes)) as [u|bad];
     intro exec; [|kernel_none].
   apply nested_direct_bind_some_inv in exec as [[decls cache] [walk ret]].
   apply kernel_ret_inv in ret. injection ret as <-.
   destruct (declarations_sound
     (pc := uniform_comparison_positivity_criterion (convSpec0 typing))
     (pst := uniform_comparison_positivity_stable)
-    S.decision template_uniform_positivity_check _ _
-    (S.decision_sound evidence) template_uniform_positivity_sound
+    decide template_uniform_positivity_check _ _
+    (sound) template_uniform_positivity_sound
     (uniform_kernel_assumptions kernel) u _ _ _ walk)
     as [[ds [[[[valid tr] ready] _] _]]].
   constructor. exists (mk_global_env raw.(E.universes) ds raw.(E.retroknowledge)).
@@ -396,6 +396,17 @@ Proof.
   - apply wf_uniform_production. exact (box u,valid).
   - constructor. unfold trans_global_env. cbn [PE.declarations]. now rewrite tr.
 Qed.
+
+End WithDecision.
+
+Section Nested.
+Context {cf : checker_flags} (evidence : global_env -> mfixpoint -> Prop).
+Local Instance policy : GuardChecker := NestedCertificate.policy evidence.
+Local Instance laws : GuardCheckerCorrect := NestedCertificate.C.correct evidence cf.
+
+Definition run := run_with S.decision.
+Definition run_view := run_with_view S.decision.
+Definition run_sound := run_with_sound S.decision (S.decision_sound evidence).
 
 Definition check raw (terminates : defined (run raw)) := value (run raw) terminates.
 

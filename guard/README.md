@@ -499,10 +499,33 @@ ROCQ_EXTRACTION_FINDLIB=/path/to/lean-arena-pipeline/findlib \
 ### Checking a file
 
 [ReadbackPipeline.main_sound](Nested/Model/ReadbackPipeline.v) connects
-streaming import, the checked prefix and the ordinary exporter. Under
-the kernel assumptions an accepted result has the kernel view of the
-imported input and satisfies `exported_check`. The OCaml shell uses the
-same byte strings and native literals as the ordinary pipeline.
+streaming import, full environment checking and the ordinary exporter.
+Under the kernel assumptions for both policies, acceptance gives the exact
+kernel view of the input and `exported_check` for the policy that checked
+the environment. The OCaml shell uses the ordinary byte strings and native
+literals.
+
+1. [RecursorView](Nested/Model/RecursorView.v) exposes applications of
+   explicit recursor methods to local variables for guard checking.
+   The reader keeps the original applications for typing and exact
+   re-erasure. [CandidateTyping](Nested/Model/CandidateTyping.v) checks
+   beta steps along an indexed motive's application spine and uses
+   conversion to compare the resulting types. The structural checker
+   derives an induction hypothesis's relevance from its own sort.
+2. If reconstruction rejects, [ScopedDescent](Nested/Model/ScopedDescent.v)
+   checks the **whole environment again** using the direct checker's own
+   annotated signatures and bodies. This handles projected fields and
+   local callbacks such as those in `Tree.rec`. Every block must pass
+   the Lean guard, the original fixpoint shape test and a separate
+   `DirectList.guard` scan at the actual local depth. The scan certifies
+   strict decrease and well-foundedness of the source block's call
+   relation. The policy records the certified block and its transformations
+   under substitution, renaming and environment changes. It does not
+   assume that scanning a substituted block produces the same verdict.
+
+The two policies have proofs of `GuardCheckerCorrect`. These proofs and
+the import/export theorem do not establish a set-model interpretation
+of the new policies or termination of the partial checker.
 
 Build the optional executable and run its CLI regressions from the
 repository root with the patched extraction plugin.
@@ -516,11 +539,9 @@ pipeline/checker.exe --readback --rocq out.ndjson
 
 `--readback` requires `readback_checker.exe` beside `checker.exe` and
 supports `--prop`, `--sprop`, `--lean`, `--rocq` and optional output.
-It never falls back to the default guard on rejection. Acceptance is
-conservative. In particular, generated Lean recursors such as `Nat.rec`
-in `DirectImport.ndjson` and `Tree.rec` in `NestedPipeline.ndjson`
-fall outside the current annotated policy and candidate checks.
-Some Rocq induction principles, including `le_ind`, are also unsupported.
+Both passes reject cofixpoints. Some Rocq fixpoints, including the
+`recursive_aliases`, `natural_induction` and `positive_induction` fixtures,
+remain unsupported. No rejection is retried with the unguarded checker.
 The ordinary checker remains the default.
 
 ### Constant checking with an annotated prefix
