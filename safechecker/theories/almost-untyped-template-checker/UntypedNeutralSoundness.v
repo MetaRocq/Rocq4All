@@ -211,11 +211,12 @@ Proof.
  destruct (annotated_typing_boundary (wfΣ := wfΣ) h) as [r hr].
  pose proof (la := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj hr
    ltac:(apply TypingCertificates.dn_whnf_ind) ltac:(apply TypingCertificates.dn_whnf_sort) ch).
- depelim la.
+ destruct la as [? ? ? ? ? ? ? ? ? ? e1 e2 ? hd ?|? p1 ? c|? ? ? ? ? ? ? ? e1 e2 ? ? ? ?].
+ 1: { cbn in *. discriminate. }
  2: { cbn in *. discriminate. }
  cbn in c.
  pose proof (PCUICAnnotatedCumulTyping.conv_typing wfΣ Γ  _ _ _ c) as [t0 t1].
- pose proof (hInj Γ _ _ _ _ _ ltac:(apply TypingCertificates.dn_whnf_ind) ltac:(apply TypingCertificates.dn_whnf_sort) t0 t1 c) as ag.
+ pose proof (PCUICNormalInjectivity.type_ctor_inj_prod_free wfΣ hNorm hInj Γ (tInd i u l) _ _ _ _ eq_refl ltac:(apply TypingCertificates.dn_whnf_ind) ltac:(apply TypingCertificates.dn_whnf_sort) t0 t1 c) as ag.
  depelim ag.
  - eapply PCUICChainCollapse.certified_whne_not_sort; eassumption.
  - match goal with l : PCUICNormalInjectivity.lift_pair _ _ _ _ |- _ => depelim l end.

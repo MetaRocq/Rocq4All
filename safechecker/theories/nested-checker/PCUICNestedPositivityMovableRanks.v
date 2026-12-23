@@ -78,7 +78,7 @@ Proof.
  pose proof normal1 as reducing. depelim reducing.
  destruct (PCUICTowerNormal.tower_prod_red _ _ _ _ _ _ _ _ reducing1 core)
    as [b' [C' [coreW codW]]].
- pose proof (PCUICTowerNormal.tower_prod_whnf _ _ _ _ _ _ _ reducing2 coreW) as same.
+ pose proof (PCUICTowerNormal.tower_arity_whnf wfΣ hNorm hInj (l := l) reducing2 coreW (PCUICAnnotatedCumulTyping.conv_typing wfΣ _ _ _ _ c).2 ltac:(now rw codW)) as same.
  subst A'. depelim normal2. depelim normal3; try contradiction.
  all: try nested_movable_refute_prim.
  exists sB, C', (binder_relevance na0), nA0, nB, nf.

@@ -80,6 +80,15 @@ Proof.
  exact(PCUICNormalComplete.deep_type_unique wfΣ hNorm hInj
    (PCUICNormalComplete.deep_normal_sort_type wfΣ normal) cert).1.
 Qed.
+(* Prop <= Type: the form of a product may record an outward lift at its root;
+   the positivity size does not see lifts. *)
+Lemma nested_positive_size_nf_prod r sA sB nA nB :
+ nested_positive_size (nf_prod r sA sB nA nB) =
+ S (nested_positive_size nA + nested_positive_size nB).
+Proof.
+ destruct nB; cbn; try reflexivity.
+ match goal with |- context [if ?b then _ else _] => destruct b end; reflexivity.
+Qed.
 Lemma nested_product_normal_parts Γ na sa sb A B n s
  (cert:C.deep_type Σ Γ (tProd na sa sb A B) n s) :
  ∑ nA nB (dom:C.deep_type Σ Γ A nA sa)
@@ -91,7 +100,8 @@ Proof.
  unfold C.deep_red_type in reducing. depelim reducing.
  unfold C.whred in reducing1. depelim reducing1.
  - unfold C.deep_type_whnf in normal. depelim normal.
-   + exists nA,nB,normal1,normal2. reflexivity.
+   + exists nA,nB,normal1,normal2.
+     apply nested_positive_size_nf_prod.
    + exfalso. now eapply deep_whne_not_product.
  - exfalso. eapply(PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj).
    + apply C.dn_whnf_prod.
@@ -249,10 +259,12 @@ Proof.
        as[m[nS[domain rank]]].
      split.
      * exists m,(tSort sa),nS,(Sort.super sa). split;[exact domain|].
+       rewrite nested_positive_size_nf_prod in size.
        cbn[nested_positive_size]in size|-*;lia.
      * exists(vass na sa A::Γ),(nfProof nB),B,nB,sSProp. split.
        -- apply C.dn_normal_proof;assumption.
-       -- cbn[nested_positive_size]in size|-*;lia.
+       -- rewrite nested_positive_size_nf_prod in size.
+          cbn[nested_positive_size]in size|-*;lia.
    + exfalso. now eapply deep_whne_not_product.
  - exfalso. eapply(PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj).
    + apply C.dn_whnf_prod.
@@ -1438,7 +1450,9 @@ Proof.
          assert(proof_sort:sb=sSProp)by(destruct sa,sb;cbn in e;congruence).
          subst sb. exists(nfProof nB),B,nB,sSProp. split.
          * apply C.dn_normal_proof;assumption.
-         * cbn[nested_positive_size];lia.
+         * (* Prop <= Type: the form may record an outward lift at its root *)
+           clear. destruct nB; cbn; try lia.
+           match goal with |- context [if ?b then _ else _] => destruct b end; cbn; lia.
        + exfalso. now eapply deep_whne_not_product.
      - exfalso. eapply(PCUICNormalComplete.deep_whnf_nostep valid normalization injectivity).
        + apply C.dn_whnf_prod.

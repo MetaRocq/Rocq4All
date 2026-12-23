@@ -1000,7 +1000,7 @@ Proof.
  all: try (exfalso; match goal with H : tUp _ _ _ = mkApps _ _ |- _ => discriminate(mkApps_up_head _ _ _ _ _ (eq_sym H)) end).
  all: cbn in step.
  all: try (eapply(PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj); [|exact step];
-   first [apply C.dn_whnf_ind|apply C.dn_whnf_sort]).
+   first [apply C.dn_whnf_ind|apply C.dn_whnf_sort|apply C.dn_whnf_prod]).
  assert(inner:C.whnf Σ Γ t) by (apply C.dn_whnf_ne; exact head).
  assert(core:source_surface_core t = t).
  { destruct t; try reflexivity; exfalso;

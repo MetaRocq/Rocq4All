@@ -905,6 +905,28 @@ Proof.
    destruct IHcert1 as [decl [normal_args [result_type [walk [selected [typed smaller]]]]]].
    exists decl, normal_args, result_type, walk. split; [exact selected|]. split; [exact typed|].
    change (csize walk < S (csize cert1 + csize cert2)). lia.
+ (* Prop <= Type: the three application rules of the stuck lifts. *)
+ - destruct (decompose_app (tApp na sA sB A B f a)) as [h args] eqn:shape.
+   destruct h; try exact I. exfalso.
+   pose proof (f_equal fst shape) as heads.
+   change (head (mkApp (mk_app_annot na sA sB A B a) f) = tFix mfix idx) in heads.
+   rw head_tapp in heads.
+   match goal with e : PCUICNormalSyntax.isFixApp f = false |- _ =>
+     unfold PCUICNormalSyntax.isFixApp in e; rw heads in e; discriminate e end.
+ - destruct (decompose_app (tApp na sA sB A B f a)) as [h args] eqn:shape.
+   destruct h; try exact I. exfalso.
+   pose proof (f_equal fst shape) as heads.
+   change (head (mkApp (mk_app_annot na sA sB A B a) f) = tFix mfix idx) in heads.
+   rw head_tapp in heads.
+   match goal with e : PCUICNormalSyntax.isFixApp f = false |- _ =>
+     unfold PCUICNormalSyntax.isFixApp in e; rw heads in e; discriminate e end.
+ - destruct (decompose_app (tApp na sA sB A B f a)) as [h args] eqn:shape.
+   destruct h; try exact I. exfalso.
+   pose proof (f_equal fst shape) as heads.
+   change (head (mkApp (mk_app_annot na sA sB A B a) f) = tFix mfix idx) in heads.
+   rw head_tapp in heads.
+   match goal with e : PCUICNormalSyntax.isFixApp f = false |- _ =>
+     unfold PCUICNormalSyntax.isFixApp in e; rw heads in e; discriminate e end.
 Qed.
 End Selectors.
 
@@ -1723,7 +1745,8 @@ Proof.
    { rw shape. intros (?&?&?&?&?&?&?&?&eL&?). discriminate eL. }
    pose proof (tags := positive_head_tags_agree (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
      _ _ _ _ _ parent.(origin_request).(problem_left_typed) parent.(origin_request).(problem_right_typed)
-     parent.(origin_request).(problem_type_sorted) nonproof positive headL commonR distinct converted).
+     parent.(origin_request).(problem_type_sorted) nonproof positive headL commonR distinct
+     ltac:(rw shape; intros [[e1 e2]|[e1 e2]]; discriminate) converted).
    rw shape in tags. change (4 = source_head_tag parent.(origin_request).(problem_right)) in tags.
    destruct (template_split_opaque_source_tag _ _ opaque) as [other|[other|other]]; rw other in tags; discriminate.
  - destruct (template_split_opaque_shape _ _ opaque) as [headL shapeL].
@@ -1744,7 +1767,8 @@ Proof.
    { rw shape. intros (?&?&?&?&?&?&?&?&?&eR&?). discriminate eR. }
    pose proof (tags := positive_head_tags_agree (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
      _ _ _ _ _ parent.(origin_request).(problem_left_typed) parent.(origin_request).(problem_right_typed)
-     parent.(origin_request).(problem_type_sorted) nonproof positive headL commonR distinct converted).
+     parent.(origin_request).(problem_type_sorted) nonproof positive headL commonR distinct
+     ltac:(rw shape; intros [[e1 e2]|[e1 e2]]; discriminate) converted).
    rw shape in tags. change (source_head_tag parent.(origin_request).(problem_left) = 4) in tags.
    destruct (template_split_opaque_source_tag _ _ opaque) as [other|[other|other]]; rw other in tags; discriminate.
 Qed.
@@ -2917,13 +2941,16 @@ Local Abbreviation csize c := (certified_derivation_size _ c).
 Inductive template_split_ordinary_walk (Γ : context) (bound : nat) :
  term -> term -> list app_annot -> term -> Type :=
 | ordinary_walk_nil h T : template_split_ordinary_walk Γ bound h T [] T
-| ordinary_walk_cons h T a args R na sa sb D E sT nx nD
- (red : C.whred Σ Γ T (tProd na sa sb D E))
+(* Prop <= Type: the exposed head [W] is the product, or a stuck lift of a
+   product with the same Template translation. *)
+| ordinary_walk_cons h T a args R na sa sb D E sT sP W nx nD
+ (red : C.whred Σ Γ T W) (stop : C.whnf Σ Γ W)
  (argument : C.deep_normal Σ Γ a.(aa_arg) nx D nD sa) :
+ trans W = trans (tProd na sa sb D E) ->
  typing Σ Γ T (tSort sT) ->
- typing Σ Γ (tProd na sa sb D E) (tSort sT) ->
+ typing Σ Γ (tProd na sa sb D E) (tSort sP) ->
  typing Σ Γ h (tProd na sa sb D E) ->
- csize red + 1 < bound -> csize argument < bound ->
+ csize red + csize stop < bound -> csize argument < bound ->
  template_split_ordinary_walk Γ bound (mkApp a h) (subst0 [a.(aa_arg)] E) args R ->
  template_split_ordinary_walk Γ bound h T (a :: args) R.
 Derive Signature for template_split_ordinary_walk.
@@ -2934,7 +2961,7 @@ Lemma template_split_ordinary_walk_weaken Γ bound h T args R
 Proof.
  intro enough. induction walk.
  - constructor.
- - eapply ordinary_walk_cons with (red := red) (argument := argument); try eassumption; lia.
+ - eapply ordinary_walk_cons with (red := red) (stop := stop) (argument := argument); try eassumption; lia.
 Qed.
 
 Lemma template_split_ordinary_walk_append Γ bound h T args U
@@ -2943,7 +2970,7 @@ Lemma template_split_ordinary_walk_append Γ bound h T args U
  template_split_ordinary_walk Γ bound h T (args ++ more) R.
 Proof.
  induction walk; intro tail; [exact tail|].
- eapply ordinary_walk_cons with (red := red) (argument := argument); try eassumption. now apply IHwalk.
+ eapply ordinary_walk_cons with (red := red) (stop := stop) (argument := argument); try eassumption. now apply IHwalk.
 Qed.
 
 Record template_split_ordinary_plan Γ t n A s (cert : C.deep_neutral Σ Γ t n A s) := {
@@ -3003,25 +3030,23 @@ Proof.
  rw head_tapp in ordinary.
  assert (nonfix : PCUICNormalSyntax.isFixApp t3 = false).
  { unfold PCUICNormalSyntax.isFixApp. destruct (head t3); reflexivity || discriminate ordinary. }
- destruct (template_split_retained_application _ cert na sA sB t1 t2 t3 t4 eq_refl nonfix)
+ destruct (template_split_retained_application wfΣ _ cert na sA sB t1 t2 t3 t4 eq_refl nonfix)
    as [view smaller].
- destruct view as [nb sc sd D E sT nf nx nD nP headcert argcert productcert].
+ destruct view as [nb sc sd D E W sT sP nf nx nD headcert stop stop_size same argcert product
+   function typed app_source].
  change (csize headcert + csize argcert < csize cert) in smaller.
- destruct (IHt3 Γ nf (tProd nb sc sd D E) sT headcert ordinary)
+ destruct (IHt3 Γ nf W sT headcert ordinary)
    as [h args T R nh Ah sh bare bare_shape source_shape source_h source_f typed_f walk bounded strict].
  destruct (template_model_reader wfΣ hNorm hInj model _ headcert R source_f)
-   as [W0 [s00 [[[-> ->]|(?&?&?&eA&_)] [red [[sorted red_bound] reads]]]]]; [|discriminate eA].
- pose proof (product := C.deep_type_has_type Σ _ _ _ _ productcert).
- pose proof (head_typed := C.normal_derivation_typing Σ _ headcert).
- pose proof (whole := C.normal_derivation_typing Σ _ cert).
- destruct (inversion_App_parts whole) as [domain [codomain [function argument]]].
- pose proof (typed := template_application_retyping wfΣ hInj hNorm function argument head_typed).
+   as [W0 [s00 [[[-> ->]|(?&?&?&eA&_)] [red [[sorted red_bound] reads]]]]].
+ 2: { exfalso. subst W. cbn in same. revert same.
+      match goal with |- context [map trans ?l] => destruct l end; intro same; discriminate same. }
  assert (path : template_split_ordinary_walk (Σ := Σ) Γ (csize cert) h T
    (args ++ [mk_app_annot na sA sB t1 t2 t4]) (subst0 [t4] E)).
  { apply (template_split_ordinary_walk_append _ _ _ _ _ _
      (template_split_ordinary_walk_weaken _ _ _ _ _ _ walk (csize cert) ltac:(lia))).
-   rw -source_shape. eapply ordinary_walk_cons with (red := red) (argument := argcert);
-     [exact sorted|exact product|exact head_typed| | |constructor].
+   rw -source_shape. eapply ordinary_walk_cons with (red := red) (stop := stop) (argument := argcert);
+     [exact same|exact sorted|exact product|exact function| | |constructor].
    - pose proof (certified_derivation_size_positive _ argcert). lia.
    - eapply Nat.le_lt_trans; [apply Nat.le_add_l|exact smaller]. }
  refine {| ordinary_head := h; ordinary_arguments := args ++ [mk_app_annot na sA sB t1 t2 t4];
@@ -3029,7 +3054,7 @@ Proof.
    ordinary_head_certificate := bare; ordinary_head_shape := bare_shape;
    ordinary_head_source := source_h; ordinary_typing := typed; ordinary_walk := path |}.
  - rw mkApps_app. cbn [mkApps mkApp]. now rw -source_shape.
- - eapply principal_inferred_application; eassumption.
+ - exact (app_source _ source_f red).
  - lia.
  - intro nonempty. lia.
 Qed.
@@ -3045,18 +3070,22 @@ Record template_split_ordinary_step Γ bound h T a args R := {
  ordinary_step_domain : term;
  ordinary_step_codomain : term;
  ordinary_step_type_sort : sort;
+ ordinary_step_product_sort : sort;
+ ordinary_step_end : term;
  ordinary_step_argument_form : normal_form;
  ordinary_step_domain_form : normal_form;
- ordinary_step_red : C.whred Σ Γ T (tProd ordinary_step_name ordinary_step_domain_sort
+ ordinary_step_red : C.whred Σ Γ T ordinary_step_end;
+ ordinary_step_stop : C.whnf Σ Γ ordinary_step_end;
+ ordinary_step_trans : trans ordinary_step_end = trans (tProd ordinary_step_name ordinary_step_domain_sort
    ordinary_step_codomain_sort ordinary_step_domain ordinary_step_codomain);
  ordinary_step_argument : C.deep_normal Σ Γ a.(aa_arg) ordinary_step_argument_form
    ordinary_step_domain ordinary_step_domain_form ordinary_step_domain_sort;
  ordinary_step_sorted : typing Σ Γ T (tSort ordinary_step_type_sort);
  ordinary_step_product : typing Σ Γ (tProd ordinary_step_name ordinary_step_domain_sort
-   ordinary_step_codomain_sort ordinary_step_domain ordinary_step_codomain) (tSort ordinary_step_type_sort);
+   ordinary_step_codomain_sort ordinary_step_domain ordinary_step_codomain) (tSort ordinary_step_product_sort);
  ordinary_step_function : typing Σ Γ h (tProd ordinary_step_name ordinary_step_domain_sort
    ordinary_step_codomain_sort ordinary_step_domain ordinary_step_codomain);
- ordinary_step_red_bound : csize ordinary_step_red + 1 < bound;
+ ordinary_step_red_bound : csize ordinary_step_red + csize ordinary_step_stop < bound;
  ordinary_step_argument_bound : csize ordinary_step_argument < bound;
  ordinary_step_rest : template_split_ordinary_walk (Σ := Σ) Γ bound (mkApp a h)
    (subst0 [a.(aa_arg)] ordinary_step_codomain) args R
@@ -3066,7 +3095,9 @@ Lemma template_split_ordinary_step_of Γ bound h T a args R
  template_split_ordinary_step Γ bound h T a args R.
 Proof.
  depelim walk.
- refine {| ordinary_step_type_sort := sT; ordinary_step_red := red; ordinary_step_argument := argument;
+ refine {| ordinary_step_name := na; ordinary_step_codomain_sort := sb;
+   ordinary_step_type_sort := sT; ordinary_step_product_sort := sP;
+   ordinary_step_red := red; ordinary_step_stop := stop; ordinary_step_argument := argument;
    ordinary_step_rest := walk |}; assumption.
 Qed.
 End WalkView.
@@ -3111,29 +3142,31 @@ Proof.
    + split; [discriminate|intros [impossible]; depelim impossible].
    + intro impossible; depelim impossible.
  - destruct (template_split_ordinary_step_of _ _ _ _ _ _ _ left)
-     as [na sa sb D E sT nx nD redL argL sortedL productL headL redBoundL argBoundL restL].
+     as [na sa sb D E sT sPL WL nx nD redL stopL sameL argL sortedL productL headL redBoundL argBoundL restL].
    destruct (template_split_ordinary_step_of _ _ _ _ _ _ _ right)
-     as [nb sc sd F G sU ny nF redR argR sortedR productR headR redBoundR argBoundR restR].
+     as [nb sc sd F G sU sPR WR ny nF redR stopR sameR argR sortedR productR headR redBoundR argBoundR restR].
    pose proof (relevanceL := template_binder_relevance_sort (inversion_tProd productL).1).
    pose proof (relevanceR := template_binder_relevance_sort (inversion_tProd productR).1).
-   pose (queryL := ({| head_task_end := tProd na sa sb D E;
-     head_task_red := redL; head_task_stop := C.dn_whnf_prod Σ Γ na sa sb D E |} : template_head_task (Σ := Σ) Γ T)).
-   pose (queryR := ({| head_task_end := tProd nb sc sd F G;
-     head_task_red := redR; head_task_stop := C.dn_whnf_prod Σ Δ nb sc sd F G |} : template_head_task (Σ := Σ) Δ U)).
+   pose (queryL := ({| head_task_end := WL;
+     head_task_red := redL; head_task_stop := stopL |} : template_head_task (Σ := Σ) Γ T)).
+   pose (queryR := ({| head_task_end := WR;
+     head_task_red := redR; head_task_stop := stopR |} : template_head_task (Σ := Σ) Δ U)).
    assert (lowerL : template_partial_evidence_lt
      (template_task_forest (task_head Γ T queryL), template_task_syntax (task_head Γ T queryL)) evidence).
    { left. cbn [fst]. rw template_task_forest_size.
-     change (csize redL + 1 < comparison_forest_size evidence.1). lia. }
+     change (csize redL + csize stopL < comparison_forest_size evidence.1). lia. }
    assert (lowerR : template_partial_evidence_lt
      (template_task_forest (task_head Δ U queryR), template_task_syntax (task_head Δ U queryR)) evidence).
    { left. cbn [fst]. rw template_task_forest_size.
-     change (csize redR + 1 < comparison_forest_size evidence.1). lia. }
+     change (csize redR + csize stopR < comparison_forest_size evidence.1). lia. }
    pose proof (exposedL := earlier_heads Γ T queryL lowerL sT sortedL).
    pose proof (exposedR := earlier_heads Δ U queryR lowerR sU sortedR).
+   change (head_task_end queryL) with WL in exposedL. rw sameL in exposedL.
+   change (head_task_end queryR) with WR in exposedR. rw sameR in exposedR.
    pose proof (typedL := C.deep_normal_soundness Σ _ _ _ _ _ _ argL).
    pose proof (typedR := C.deep_normal_soundness Σ _ _ _ _ _ _ argR).
    pose proof (domain := C.deep_type_has_type Σ _ _ _ _ (C.deep_normal_boundary Σ _ _ _ _ _ _ argL)).
-   destruct (template_split_spine_argument_common wfΣ hInj hNorm Γ Δ h k na sa sb D E nb sc sd F G sT sU
+   destruct (template_split_spine_argument_common wfΣ hInj hNorm Γ Δ h k na sa sb D E nb sc sd F G sPL sPR
      b.(aa_arg) contexts heads headL headR productL productR domain typedR) as [names common].
    assert (namesb : eqb na.(binder_relevance) nb.(binder_relevance) = true).
    { change (na.(binder_relevance) = nb.(binder_relevance)) in names. rw names. apply ReflectEq.eqb_refl. }

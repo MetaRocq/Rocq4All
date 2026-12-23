@@ -1603,10 +1603,12 @@ Proof.
     let neq := fresh "neq" in intros ? ? ? neq; discriminate neq end].
  all: eapply bool_false_branch_progress; [eassumption|intros stuck; cbv beta iota].
  all: try discriminate.
+ all: try solve [destruct (Bool.bool_dec _ _); [contradiction|discriminate]].
  match goal with h : TypingCertificates.certified_derivation Σ (TypingCertificates.nj_whne _ ?A) |- _ =>
    rename h into neutral; destruct A end; try discriminate;
    try solve [exfalso; eapply PCUICNormalSound.certified_whne_not_up; exact neutral].
  all: cbv beta iota.
+ all: try solve [exfalso; eapply PCUICNormalSound.certified_whne_not_prod; exact neutral].
  all: match goal with |- option_map _ ?x <> None =>
    destruct x eqn:recognized; [discriminate|exfalso] end.
  all: eapply guarded_neutral_head_total; [|exact neutral|exact recognized].

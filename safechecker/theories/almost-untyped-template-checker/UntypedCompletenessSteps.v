@@ -127,7 +127,7 @@ Qed.
 
 Local Abbreviation not_up := PCUICErasureNormalDeterminism.not_up.
 Local Abbreviation lift_core := PCUICChainCollapse.lift_core.
-Local Abbreviation is_prod := PCUICChainCollapse.is_prod.
+Local Abbreviation is_prod := PCUICNormalInjectivity.is_prod.
 Local Abbreviation nf_core_size := PCUICNormalCoreSize.nf_core_size.
 
 Lemma not_up_dec x : not_up x + (~ not_up x).
@@ -183,7 +183,7 @@ Proof.
    destruct X; cbn; try exact I;
    first [exact (whne_not_up _ h _ _ _ _ eq_refl)
          |eapply PCUICNormalComplete.certified_whne_not_upA; eassumption]
- | |- _ => split; [first [apply C.dn_whnf_ind|apply C.dn_whnf_sort]|exact I]
+ | |- _ => split; [first [apply C.dn_whnf_ind|apply C.dn_whnf_sort|apply C.dn_whnf_prod]|exact I]
  end.
 Qed.
 
@@ -438,8 +438,17 @@ Proof.
          (PCUICConversionChain.chain_nil _ _ _)). }
      destruct ch as [ch].
      pose proof (la := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj tk certL2_2 certR2_2 ch).
-     depelim la.
-     + exfalso. destruct lifted as [up|up]; exact (up I).
+     assert (coreCh : PCUICConversionChain.Chain Σ Γ (lift_core t') (lift_core t'0)).
+     { exact (PCUICConversionChain.chain_trans
+         (PCUICConversionChain.chain_sym (PCUICRaiseJoin.lift_core_chain tk))
+         (PCUICConversionChain.chain_trans ch (PCUICRaiseJoin.lift_core_chain uk))). }
+     destruct la as [? ? ? ? ? ? ? ? ? ? e1 e2 ? hd ?|? p1 p2 c1|? ? ? ? ? ? ? ? e1 e2 ? ? ? ?].
+     + (* Prop <= Type: a stuck lift of a product is compared through its core *)
+       apply complete. left. right.
+       change (PCUICChainCollapse.lift_core t') with (lift_core t') in e1.
+       change (PCUICChainCollapse.lift_core t'0) with (lift_core t'0) in e2.
+       rewrite e1, e2. split; [reflexivity|split; [reflexivity|]].
+       rewrite <- e1, <- e2. exact (sq coreCh).
      + apply complete. left. left. exact (sq (conversion_retype wfΣ c1 hX)).
      + apply complete. right. eapply movable_head_related_cores; try eassumption.
        constructor. exact (PCUICConversionChain.chain_trans
@@ -459,8 +468,10 @@ Proof.
      destruct (related rel) as [[conv|(k & k' & tk & uk & ch)]].
      { apply complete. left. left. exact (sq conv). }
      pose proof (la := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj tk certL2_2 certR2_2 ch).
-     depelim la.
-     * apply complete. left. right. split; [reflexivity|split; [reflexivity|exact (sq ch)]].
+     destruct la as [? ? ? ? ? ? ? ? ? ? e1 e2 ? hd ?|? p1 p2 c1|? ? ? ? ? ? ? ? e1 e2 ? ? ? ?].
+     * apply complete. left. right.
+       rewrite (lift_core_unlifted _ nuT) in e1. rewrite (lift_core_unlifted _ nuU) in e2.
+       subst t' t'0. split; [reflexivity|split; [reflexivity|exact (sq ch)]].
      * apply complete. left. left.
        rewrite (lift_core_unlifted _ nuT), (lift_core_unlifted _ nuU) in c1.
        exact (sq (conversion_retype wfΣ c1 left')).

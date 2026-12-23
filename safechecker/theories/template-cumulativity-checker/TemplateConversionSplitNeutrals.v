@@ -1373,6 +1373,26 @@ Proof.
    cbn [trans]. rw trans_subst.
    exact (TemplateConversionPartialProofs.TemplateConversionPartialInference.template_generic_infer_mkApp declarations universes (model := template_backend_local_model declarations universes)
      _ _ _ _ _ _ _ inferred exposed).
+ (* Prop <= Type: the translation erases the stuck lift, so the readers of a
+    product through a lift are the readers of the product *)
+ - intros Γ T p S nb sc pB D Q a args R exposed rest.
+   apply (TemplateConversionPartialProofs.TemplateConversionPartialInference.template_generic_apply_type_cons declarations universes (model := template_backend_local_model declarations universes))
+     with (na := nb) (dom := trans D) (cod := trans Q).
+   + exact exposed.
+   + rw -(trans_subst Q [a.(aa_arg)] 0). exact rest.
+ - intros Γ T p S nb sc pB D Q a args R exposed rest.
+   apply (TemplateConversionPartialProofs.TemplateConversionPartialInference.template_generic_apply_type_cons declarations universes (model := template_backend_local_model declarations universes))
+     with (na := nb) (dom := trans D) (cod := trans Q).
+   + exact exposed.
+   + rw -(trans_subst Q [a.(aa_arg)] 0). exact rest.
+ - intros Γ na sa sb A B f a T p S nb sc pB D Q inferred exposed.
+   cbn [trans]. rw trans_subst.
+   exact (TemplateConversionPartialProofs.TemplateConversionPartialInference.template_generic_infer_mkApp declarations universes (model := template_backend_local_model declarations universes)
+     _ _ _ _ _ _ _ inferred exposed).
+ - intros Γ na sa sb A B f a T p S nb sc pB D Q inferred exposed.
+   cbn [trans]. rw trans_subst.
+   exact (TemplateConversionPartialProofs.TemplateConversionPartialInference.template_generic_infer_mkApp declarations universes (model := template_backend_local_model declarations universes)
+     _ _ _ _ _ _ _ inferred exposed).
  - intros Γ p u pars s c X md id cd pd v args declared count read W exposed hs.
    pose proof (eW := principal_trans_strip W). rw hs in eW. cbv beta in exposed. rw -eW in exposed.
    exact (TemplateConversionPartialProofs.TemplateConversionPartialReaderProgress.template_generic_infer_projection translated universes
@@ -2619,6 +2639,33 @@ Module C := TypingCertificates.
 Section Views.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
 Local Abbreviation csize c := (certified_derivation_size _ c).
+(* Prop <= Type: a function at a stuck lift of a propositional product is a
+   function at a product with the same Template translation. *)
+Lemma template_stuck_lift_lower (wfΣ : wf Σ) Γ h p S na sA pB A Q
+ (typed : typing Σ Γ h (tUp p S (tProd na sA pB A Q))) :
+ typing Σ Γ h (tProd na sA pB A Q) * typing Σ Γ (tProd na sA pB A Q) (tSort p).
+Proof.
+ destruct (PCUICAnnotatedTypingBoundary.annotated_typing_boundary (wfΣ := wfΣ) typed) as [s sorted].
+ destruct (PCUICConversionBoundary.inversion_tUp sorted) as [product [wfS below]].
+ split; [|exact product]. eapply type_Lower; eassumption.
+Qed.
+
+Lemma template_stuck_lift_up (wfΣ : wf Σ) Γ h p S na sA pB A Q s''
+ (typed : typing Σ Γ h (tUp p S (tProd na sA pB A Q)))
+ (prop : Sort.is_propositional pB = true) (wfs : wf_sort Σ s'')
+ (large : Sort.is_propositional s'' = false)
+ (below : leq_sort (global_ext_constraints Σ) pB s'') :
+ typing Σ Γ h (tProd na sA s'' A (tUp pB s'' Q)) *
+ typing Σ Γ (tProd na sA s'' A (tUp pB s'' Q)) (tSort (Sort.sort_of_product sA s'')).
+Proof.
+ destruct (template_stuck_lift_lower wfΣ _ _ _ _ _ _ _ _ _ typed) as [lowered product].
+ destruct (inversion_tProd product) as [domain codomain].
+ split.
+ - exact (PCUICChainCollapse.chain_retype wfΣ
+     (PCUICProductChains.cod_raise_out wfΣ domain codomain prop wfs large below) lowered).
+ - apply type_Prod; [exact domain|]. apply type_Up; assumption.
+Qed.
+
 Record template_split_spine_view {Γ h T a args n R}
  (parent : C.deep_spine Σ Γ h T (a :: args) n R) := {
  spine_name : aname;
@@ -2627,14 +2674,18 @@ Record template_split_spine_view {Γ h T a args n R}
  spine_domain : term;
  spine_codomain : term;
  spine_type_sort : sort;
+ spine_product_sort : sort;
+ spine_end : term;
  spine_domain_form : normal_form;
  spine_argument_form : normal_form;
  spine_rest_form : normal_form;
  spine_type_sorted : typing Σ Γ T (tSort spine_type_sort);
- spine_red : C.whred Σ Γ T
-   (tProd spine_name spine_domain_sort spine_codomain_sort spine_domain spine_codomain);
- spine_stop : C.whnf Σ Γ
-   (tProd spine_name spine_domain_sort spine_codomain_sort spine_domain spine_codomain);
+ spine_red : C.whred Σ Γ T spine_end;
+ spine_stop : C.whnf Σ Γ spine_end;
+ (* Prop <= Type: the exposed head is the product, or a stuck lift of a
+    product with the same Template translation. *)
+ spine_end_trans : trans spine_end =
+   trans (tProd spine_name spine_domain_sort spine_codomain_sort spine_domain spine_codomain);
  spine_relevance : Sort.is_sprop (template_relevance_sort spine_name.(binder_relevance)) =
    Sort.is_sprop spine_domain_sort;
  spine_argument : C.deep_normal Σ Γ a.(aa_arg) spine_argument_form
@@ -2643,7 +2694,7 @@ Record template_split_spine_view {Γ h T a args n R}
    args spine_rest_form R;
  spine_smaller : csize spine_red + csize spine_stop + csize spine_argument + csize spine_rest < csize parent;
  spine_product_sorted : typing Σ Γ
-   (tProd spine_name spine_domain_sort spine_codomain_sort spine_domain spine_codomain) (tSort spine_type_sort);
+   (tProd spine_name spine_domain_sort spine_codomain_sort spine_domain spine_codomain) (tSort spine_product_sort);
  spine_head_exposed : typing Σ Γ h
    (tProd spine_name spine_domain_sort spine_codomain_sort spine_domain spine_codomain);
  spine_applied : typing Σ Γ (mkApp a h) (subst0 [a.(aa_arg)] spine_codomain)
@@ -2652,20 +2703,55 @@ Record template_split_spine_view {Γ h T a args n R}
 Lemma template_split_spine_view_of (wfΣ : wf Σ) Γ h T a args n R
  (parent : C.deep_spine Σ Γ h T (a :: args) n R) : template_split_spine_view parent.
 Proof.
- depelim parent. depelim parent4.
- refine {| spine_name := na'; spine_domain_sort := sA'; spine_codomain_sort := sB';
-   spine_domain := A'; spine_codomain := B'; spine_type_sort := sT;
+ depelim parent; depelim parent4.
+ - refine {| spine_name := na'; spine_domain_sort := sA'; spine_codomain_sort := sB';
+   spine_domain := A'; spine_codomain := B'; spine_type_sort := sT; spine_product_sort := sT;
    spine_domain_form := nA'; spine_argument_form := narg'; spine_rest_form := nargs;
-   spine_red := parent4_1; spine_stop := parent4_2;
+   spine_red := parent4_1; spine_stop := parent4_2; spine_end_trans := eq_refl;
    spine_argument := parent6; spine_rest := parent7 |}.
- - assumption.
- - exact (template_binder_relevance_sort
+   + assumption.
+   + exact (template_binder_relevance_sort
      (inversion_tProd (conv_typing wfΣ _  _ _ _ c).2).1).
- - change (csize parent4_1 + csize parent4_2 + csize parent6 + csize parent7 <
+   + change (csize parent4_1 + csize parent4_2 + csize parent6 + csize parent7 <
      S (csize parent1 + csize parent2 + csize parent3 +
-       S (csize parent4_1 + csize parent4_2) + csize parent5 + csize parent6 + csize parent7 + csize parent8)). lia. - exact (conv_typing wfΣ _  _ _ _ c).2.
- - eapply type_Conv; [exact t|exact (conv_typing wfΣ _  _ _ _ c).2|exact c].
- - assumption.
+       S (csize parent4_1 + csize parent4_2) + csize parent5 + csize parent6 + csize parent7 + csize parent8)). lia.
+   + exact (conv_typing wfΣ _  _ _ _ c).2.
+   + eapply type_Conv; [exact t|exact (conv_typing wfΣ _  _ _ _ c).2|exact c].
+   + assumption.
+ - pose proof (lifted := type_Conv _ _ _ _ _ _ t (conv_typing wfΣ _ _ _ _ c).2 c).
+   destruct (PCUICAnnotatedTypingBoundary.annotated_typing_boundary (wfΣ := wfΣ) t2) as [sR sortedR].
+   destruct (PCUICConversionBoundary.inversion_tUp sortedR) as [_ [wfs below]].
+   destruct (template_stuck_lift_up wfΣ _ _ _ _ _ _ _ _ _ _ lifted e0 wfs e2 below) as [function product].
+   refine {| spine_name := na'; spine_domain_sort := sA'; spine_codomain_sort := a.(aa_scod);
+   spine_domain := A'; spine_codomain := tUp pB a.(aa_scod) Q'; spine_type_sort := sT;
+   spine_product_sort := Sort.sort_of_product sA' a.(aa_scod);
+   spine_domain_form := nA'; spine_argument_form := narg'; spine_rest_form := nargs;
+   spine_red := parent4_1; spine_stop := parent4_2; spine_end_trans := eq_refl;
+   spine_argument := parent6; spine_rest := parent7 |}.
+   + assumption.
+   + exact (template_binder_relevance_sort (inversion_tProd product).1).
+   + change (csize parent4_1 + csize parent4_2 + csize parent6 + csize parent7 <
+     S (csize parent1 + csize parent2 + csize parent3 +
+       S (csize parent4_1 + csize parent4_2) + csize parent5 + csize parent6 + csize parent7 + csize parent8)). lia.
+   + exact product.
+   + exact function.
+   + exact t2.
+ - pose proof (lifted := type_Conv _ _ _ _ _ _ t (conv_typing wfΣ _ _ _ _ c).2 c).
+   destruct (template_stuck_lift_lower wfΣ _ _ _ _ _ _ _ _ _ lifted) as [function product].
+   refine {| spine_name := na'; spine_domain_sort := sA'; spine_codomain_sort := pB;
+   spine_domain := A'; spine_codomain := Q'; spine_type_sort := sT;
+   spine_product_sort := p;
+   spine_domain_form := nA'; spine_argument_form := narg'; spine_rest_form := nargs;
+   spine_red := parent4_1; spine_stop := parent4_2; spine_end_trans := eq_refl;
+   spine_argument := parent6; spine_rest := parent7 |}.
+   + assumption.
+   + exact (template_binder_relevance_sort (inversion_tProd product).1).
+   + change (csize parent4_1 + csize parent4_2 + csize parent6 + csize parent7 <
+     S (csize parent1 + csize parent2 + csize parent3 +
+       S (csize parent4_1 + csize parent4_2) + csize parent5 + csize parent6 + csize parent7 + csize parent8)). lia.
+   + exact product.
+   + exact function.
+   + exact t2.
 Qed.
 End Views.
 
@@ -2789,12 +2875,12 @@ Proof.
    + split; [discriminate|intros [impossible]; depelim impossible].
    + intro impossible; depelim impossible.
  - destruct (template_split_spine_view_of wfΣ _ _ _ _ _ _ _ left)
-     as [na sa sb D E sT nD nx nxs sortedL redL stopL relevanceL argL restL smallerL productL headL appliedL].
+     as [na sa sb D E sT sPL WL nD nx nxs sortedL redL stopL sameL relevanceL argL restL smallerL productL headL appliedL].
    destruct (template_split_spine_view_of wfΣ _ _ _ _ _ _ _ right)
-     as [nb sc sd F G sU nF ny nys sortedR redR stopR relevanceR argR restR smallerR productR headR appliedR].
-   pose (queryL := ({| head_task_end := tProd na sa sb D E;
+     as [nb sc sd F G sU sPR WR nF ny nys sortedR redR stopR sameR relevanceR argR restR smallerR productR headR appliedR].
+   pose (queryL := ({| head_task_end := WL;
      head_task_red := redL; head_task_stop := stopL |} : template_head_task (Σ := Σ) Γ T)).
-   pose (queryR := ({| head_task_end := tProd nb sc sd F G;
+   pose (queryR := ({| head_task_end := WR;
      head_task_red := redR; head_task_stop := stopR |} : template_head_task (Σ := Σ) Δ U)).
    assert (lowerL : template_partial_evidence_lt
      (template_task_forest (task_head Γ T queryL), template_task_syntax (task_head Γ T queryL)) evidence).
@@ -2806,10 +2892,12 @@ Proof.
      change (csize redR + csize stopR < comparison_forest_size evidence.1). lia. }
    pose proof (exposedL := earlier_heads Γ T queryL lowerL sT sortedL).
    pose proof (exposedR := earlier_heads Δ U queryR lowerR sU sortedR).
+   change (head_task_end queryL) with WL in exposedL. rw sameL in exposedL.
+   change (head_task_end queryR) with WR in exposedR. rw sameR in exposedR.
    pose proof (typedL := C.deep_normal_soundness Σ _ _ _ _ _ _ argL).
    pose proof (typedR := C.deep_normal_soundness Σ _ _ _ _ _ _ argR).
    pose proof (domain := C.deep_type_has_type Σ _ _ _ _ (C.deep_normal_boundary Σ _ _ _ _ _ _ argL)).
-   destruct (template_split_spine_argument_common wfΣ hInj hNorm Γ Δ h k na sa sb D E nb sc sd F G sT sU
+   destruct (template_split_spine_argument_common wfΣ hInj hNorm Γ Δ h k na sa sb D E nb sc sd F G sPL sPR
      b.(aa_arg) contexts heads headL headR productL productR domain typedR) as [names common].
    assert (namesb : eqb na.(binder_relevance) nb.(binder_relevance) = true).
    { change (na.(binder_relevance) = nb.(binder_relevance)) in names. rw names. apply ReflectEq.eqb_refl. }
@@ -3002,26 +3090,67 @@ Definition template_split_application_head (f : term) : bool :=
  match f with tRel _ | tConst _ _ | tProj _ _ _ _ _ | tCase _ _ _ _ => true | _ => false end.
 
 Section Retained.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {Σ : global_env_ext}.
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}.
 Local Abbreviation csize c := (certified_derivation_size _ c).
+(* Prop <= Type: the head of an ordinary application is certified at a
+   product or at a stuck lift of a propositional product; the view exposes a
+   product with the same Template translation at which the head is typed. *)
+Record template_split_application_step Γ na sa sb A B f a : Type := {
+  app_step_name : aname;
+  app_step_domain_sort : sort;
+  app_step_codomain_sort : sort;
+  app_step_domain : term;
+  app_step_codomain : term;
+  app_step_end : term;
+  app_step_head_sort : sort;
+  app_step_product_sort : sort;
+  app_step_head_form : normal_form;
+  app_step_argument_form : normal_form;
+  app_step_domain_form : normal_form;
+  app_step_head : C.deep_neutral Σ Γ f app_step_head_form app_step_end app_step_head_sort;
+  app_step_stop : C.whnf Σ Γ app_step_end;
+  app_step_stop_size : csize app_step_stop = 1;
+  app_step_trans : trans app_step_end =
+    trans (tProd app_step_name app_step_domain_sort app_step_codomain_sort
+      app_step_domain app_step_codomain);
+  app_step_argument : C.deep_normal Σ Γ a app_step_argument_form
+    app_step_domain app_step_domain_form app_step_domain_sort;
+  app_step_product : typing Σ Γ
+    (tProd app_step_name app_step_domain_sort app_step_codomain_sort
+      app_step_domain app_step_codomain) (tSort app_step_product_sort);
+  app_step_function : typing Σ Γ f
+    (tProd app_step_name app_step_domain_sort app_step_codomain_sort
+      app_step_domain app_step_codomain);
+  app_step_typed : typing Σ Γ (tApp na sa sb A B f a) (subst0 [a] app_step_codomain);
+  app_step_source : forall T,
+    TemplateConversionPrincipalReaders.TemplateConversionPrincipalReaderOrder.template_principal_source (Σ := Σ) Γ f T -> C.whred Σ Γ T app_step_end ->
+    TemplateConversionPrincipalReaders.TemplateConversionPrincipalReaderOrder.template_principal_source (Σ := Σ) Γ (tApp na sa sb A B f a) (subst0 [a] app_step_codomain)
+}.
+Arguments app_step_head {Γ na sa sb A B f a} _.
+Arguments app_step_argument {Γ na sa sb A B f a} _.
+
 Definition template_split_retained_application_statement j (cert : C.certified_derivation Σ j) : Type :=
  match j as j0 return C.certified_derivation Σ j0 -> Type with
  | C.nj_neutral Γ t _ _ _ => fun cert => forall na sa sb A B f a,
      t = tApp na sa sb A B f a -> PCUICNormalSyntax.isFixApp f = false ->
-     ∑ view : template_application_certificates (Σ := Σ) Γ f a,
-       csize view.(app_certificate_head) + csize view.(app_certificate_argument) < csize cert
+     ∑ view : template_split_application_step Γ na sa sb A B f a,
+       csize view.(app_step_head) + csize view.(app_step_argument) < csize cert
  | _ => fun _ => unit end cert.
 
-Lemma template_split_retained_application j (cert : C.certified_derivation Σ j) :
+Lemma template_split_retained_application (wfΣ : wf Σ) j (cert : C.certified_derivation Σ j) :
  template_split_retained_application_statement j cert.
 Proof.
  induction cert; cbn [template_split_retained_application_statement] in *; try exact tt.
  all: intros na0 sa0 sb0 dom cod f0 arg0 same ordinary; try discriminate same.
  1: { noconf same.
-   pose (view := ({| app_certificate_head := cert2;
-     app_certificate_argument := cert7; app_certificate_product := cert6 |} :
-     template_application_certificates (Σ := Σ) Γ f a)).
-   exists view. change (csize cert2 + csize cert7 <
+   unshelve eexists {| app_step_end := tProd na' sA' sB' A' B'; app_step_head := cert2;
+     app_step_stop := C.dn_whnf_prod Σ Γ na' sA' sB' A' B'; app_step_stop_size := eq_refl;
+     app_step_trans := eq_refl; app_step_argument := cert7;
+     app_step_product := C.deep_type_has_type Σ _ _ _ _ cert6;
+     app_step_function := C.normal_derivation_typing Σ _ cert2 |}.
+   - assumption.
+   - intros T0 src red. eapply TemplateConversionPrincipalReaders.TemplateConversionPrincipalReaderOrder.principal_inferred_application; eassumption.
+   - change (csize cert2 + csize cert7 <
      Datatypes.S (csize cert1 + csize cert2 + csize cert3 + csize cert4 + csize cert5 + csize cert6 + csize cert7)). lia. }
  1: { exfalso. pose proof (f_equal head same) as heads.
    change (head (mkApps (tFix mfix idx) args) =
@@ -3040,6 +3169,52 @@ Proof.
    destruct r as [view smaller]; exists view.
    enough (csize cert1 < csize (C.dn_neutral_red Σ Γ t A A' s n cert1 cert2 t0)) by lia.
    change (csize cert1 < Datatypes.S (csize cert1 + csize cert2)); lia. }
+ - noconf same.
+   assert (kinds : Sort.is_propositional p <> Sort.is_propositional S) by congruence.
+   assert (differ : normal_sort_eqb Σ p S = false).
+   { destruct (normal_sort_eqb Σ p S) eqn:E; [|reflexivity].
+     pose proof (normal_sort_eqb_is_propositional _ _ _ E). congruence. }
+   pose (stuck := C.dn_whnf_up_prod Σ Γ p S na' sA' pB A' Q' differ kinds).
+   destruct (TemplateConversionTwoContextsSpines.template_stuck_lift_lower wfΣ _ _ _ _ _ _ _ _ _
+     (C.normal_derivation_typing Σ _ cert2)) as [function product].
+   unshelve eexists {| app_step_end := tUp p S (tProd na' sA' pB A' Q'); app_step_head := cert2;
+     app_step_stop := stuck; app_step_stop_size := eq_refl;
+     app_step_codomain := Q';
+     app_step_trans := eq_refl; app_step_argument := cert7;
+     app_step_product := product; app_step_function := function |}.
+   + assumption.
+   + intros T0 src red. eapply TemplateConversionPrincipalReaders.TemplateConversionPrincipalReaderOrder.principal_application_lower; eassumption.
+   + change (csize cert2 + csize cert7 <
+     Datatypes.S (csize cert1 + csize cert2 + csize cert3 + csize cert4 + csize cert5 + csize cert6 + csize cert7)). lia.
+ - noconf same.
+   assert (kinds : Sort.is_propositional p <> Sort.is_propositional S) by congruence.
+   assert (differ : normal_sort_eqb Σ p S = false).
+   { destruct (normal_sort_eqb Σ p S) eqn:E; [|reflexivity].
+     pose proof (normal_sort_eqb_is_propositional _ _ _ E). congruence. }
+   pose (stuck := C.dn_whnf_up_prod Σ Γ p S na' sA' pB A' Q' differ kinds).
+   match goal with tU : typing _ _ (tUp pB sB _) (tSort sB) |- _ =>
+     destruct (PCUICConversionBoundary.inversion_tUp tU) as [_ [wfs below]] end.
+   destruct (TemplateConversionTwoContextsSpines.template_stuck_lift_up wfΣ _ _ _ _ _ _ _ _ _ sB
+     (C.normal_derivation_typing Σ _ cert2) ltac:(assumption) wfs ltac:(assumption) below) as [function product].
+   unshelve eexists {| app_step_end := tUp p S (tProd na' sA' pB A' Q'); app_step_head := cert2;
+     app_step_stop := stuck; app_step_stop_size := eq_refl;
+     app_step_codomain := tUp pB sB Q';
+     app_step_trans := eq_refl; app_step_argument := cert7;
+     app_step_product := product; app_step_function := function |}.
+   + assumption.
+   + intros T0 src red. eapply TemplateConversionPrincipalReaders.TemplateConversionPrincipalReaderOrder.principal_application_up; eassumption.
+   + change (csize cert2 + csize cert7 <
+     Datatypes.S (csize cert1 + csize cert2 + csize cert3 + csize cert4 + csize cert5 + csize cert6 + csize cert7)). lia.
+ - noconf same.
+   unshelve eexists {| app_step_end := tProd na' sA' sB' A' B'; app_step_head := cert2;
+     app_step_stop := C.dn_whnf_prod Σ Γ na' sA' sB' A' B'; app_step_stop_size := eq_refl;
+     app_step_trans := eq_refl; app_step_argument := cert7;
+     app_step_product := C.deep_type_has_type Σ _ _ _ _ cert6;
+     app_step_function := C.normal_derivation_typing Σ _ cert2 |}.
+   + assumption.
+   + intros T0 src red. eapply TemplateConversionPrincipalReaders.TemplateConversionPrincipalReaderOrder.principal_inferred_application; eassumption.
+   + change (csize cert2 + csize cert7 <
+     Datatypes.S (csize cert1 + csize cert2 + csize cert3 + csize cert4 + csize cert5 + csize cert6 + csize cert7)). lia.
 Qed.
 End Retained.
 

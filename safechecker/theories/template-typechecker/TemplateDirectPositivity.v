@@ -1111,7 +1111,8 @@ Proof.
     end).
   all: try (exfalso; match goal with e : tUp _ _ _ = mkApps _ _ |- _ => pose proof (PCUICNormalSound.mkApps_eq_up _ _ _ _ _ (eq_sym e)); discriminate end).
   all: first [ match goal with H : C.certified_derivation _ (C.nj_whne _ _) |- _ => exists (C.dn_whnf_ne Σ Γ _ H) end
-    | exists (C.dn_whnf_ind Σ Γ _ _ _) | exists (C.dn_whnf_sort Σ Γ _) ].
+    | exists (C.dn_whnf_ind Σ Γ _ _ _) | exists (C.dn_whnf_sort Σ Γ _)
+    | exists (C.dn_whnf_prod Σ Γ _ _ _ _ _) ].
   all: cbv beta iota zeta delta [certified_derivation_size C.certified_derivation_rec]; lia.
 Qed.
 

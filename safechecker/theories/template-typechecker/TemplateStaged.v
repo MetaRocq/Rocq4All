@@ -2430,6 +2430,21 @@ Proof.
  - intros Γ na sa sb A B f a T nb sc sd D E inferred exposed.
    cbn [trans]. rw trans_subst.
    eapply template_generic_infer_mkApp; eassumption.
+ (* Prop <= Type: the translation erases the stuck lift *)
+ - intros Γ T p S nb sc pB D Q a args R exposed rest.
+   apply template_generic_apply_type_cons with (na := nb) (dom := trans D) (cod := trans Q).
+   + exact exposed.
+   + rw -(trans_subst Q [a.(aa_arg)] 0). exact rest.
+ - intros Γ T p S nb sc pB D Q a args R exposed rest.
+   apply template_generic_apply_type_cons with (na := nb) (dom := trans D) (cod := trans Q).
+   + exact exposed.
+   + rw -(trans_subst Q [a.(aa_arg)] 0). exact rest.
+ - intros Γ na sa sb A B f a T p S nb sc pB D Q inferred exposed.
+   cbn [trans]. rw trans_subst.
+   eapply template_generic_infer_mkApp; [exact inferred|exact exposed].
+ - intros Γ na sa sb A B f a T p S nb sc pB D Q inferred exposed.
+   cbn [trans]. rw trans_subst.
+   eapply template_generic_infer_mkApp; [exact inferred|exact exposed].
  - intros Γ0 p u pars s c X md id cd pd v args dp hn inf W hd hs.
    pose proof (eW := principal_trans_strip W). rw hs in eW. cbv beta in hd. rw -eW in hd.
    eapply (TemplateConversionPartialProofs.TemplateConversionPartialReaderProgress.template_generic_infer_projection (staged_environment_view wfΣ ds translated) universes); eassumption.

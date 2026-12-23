@@ -682,10 +682,20 @@ Proof.
     - exact (sort_residual Γ Δ target l h u v answer cost a b shortcut measured).
     - rewrite (proj2 (C.counted_sorted_head_shapes wfΣ hInj hNorm target l s tL stopL)) in a.
       rewrite (proj2 (C.counted_sorted_head_shapes wfΣ hInj hNorm target h r tH stopR)) in b.
-      destruct l; try discriminate a. destruct h; try discriminate b.
+      destruct (lift_core_typing (snd (conv_typing wfΣ _ _ _ _ srcL))) as [u coreL].
+      destruct (lift_core_typing (snd (conv_typing wfΣ _ _ _ _ srcR))) as [v coreR].
+      assert (readL : quote target l = quote target (PCUICChainCollapse.lift_core l)).
+      { change (K.read (length target) (trans l) = K.read (length target) (trans (PCUICChainCollapse.lift_core l))).
+        now rewrite TemplateConversionTwoContextsInferredTotal.trans_lift_core. }
+      assert (readR : quote target h = quote target (PCUICChainCollapse.lift_core h)).
+      { change (K.read (length target) (trans h) = K.read (length target) (trans (PCUICChainCollapse.lift_core h))).
+        now rewrite TemplateConversionTwoContextsInferredTotal.trans_lift_core. }
+      rewrite readL, readR.
+      rewrite <- (TemplateConversionTwoContextsInferredTotal.trans_lift_core l),
+        <- (TemplateConversionTwoContextsInferredTotal.trans_lift_core h) in shortcut, measured.
+      destruct (PCUICChainCollapse.lift_core l); try discriminate a. destruct (PCUICChainCollapse.lift_core h); try discriminate b.
       eapply replay_product; [exact earlier|exact bound|exact movedL|exact movedR|
-        exact (snd (conv_typing wfΣ _ _ _ _ srcL))|exact (snd (conv_typing wfΣ _ _ _ _ srcR))|
-        exact shortcut|exact measured]. }
+        exact coreL|exact coreR|exact shortcut|exact measured]. }
   pose proof (seen := sorted_residuals_observe target X Y s r _ _ (Some answer) tX tY seenL seenR (fun _ => res)).
   unfold C.input_or_head_shortcut in seen. now rewrite !read_shortcut, initial, shortcut in seen.
 Qed.

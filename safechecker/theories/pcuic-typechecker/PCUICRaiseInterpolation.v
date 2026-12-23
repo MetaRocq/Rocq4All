@@ -157,7 +157,14 @@ Proof.
     pose proof (chain_substitution wfΣ hs c') as c'σ. cbn [subst] in c'σ.
     destruct (type_whnf_chain hP) as [H [cPH [whH hH]]].
     pose proof (raise_chain_right Σ (raise_chain_left Σ (chain_sym cσ) r1) cPH) as r1'.
-    destruct (raise_prod_source wfΣ hNorm hInj hσ1 hH whH r1') as (nP & sP1 & sP2 & DP & P1 & ->).
+    destruct (raise_prod_source wfΣ hNorm hInj hσ1 hH whH r1') as (nP & sP1 & sP2 & DP & P1 & eH).
+    (* Prop <= Type: the head is a product up to a stuck lift out of the propositions; continue with its core. *)
+    pose proof (PCUICSafeConversionElChains.chain_core_right hH (chain_nil _ _ _)) as cHc.
+    pose proof (PCUICSafeConversionElChains.core_typing hH) as hH0.
+    pose proof (chain_trans cPH (chain_sym cHc)) as cPH0.
+    pose proof (raise_chain_right Σ r1' (chain_sym cHc)) as r10.
+    clear cHc cPH whH r1'. revert cPH0 r10. revert hH0. match goal with |- typing _ _ _ (tSort ?s0) -> _ => generalize s0 end.
+    rewrite eH. clear hH eH H. intros sH hH cPH r1'.
     pose proof (raise_chain_right Σ (raise_chain_left Σ (chain_sym cPH) r2) (chain_sym c'σ)) as r2'.
     pose proof (typing_wf_local (snd (inversion_tProd hσ1))) as wDσ.
     pose proof (typing_wf_local (snd (inversion_tProd hH))) as wPσ.
@@ -201,7 +208,14 @@ Proof.
   intros h1 h2 hP r1 r2.
   destruct (type_whnf_chain hP) as [H [cPH [whH hH]]].
   pose proof (raise_chain_right Σ r1 cPH) as r1'.
-  destruct (raise_prod_source wfΣ hNorm hInj h1 hH whH r1') as (nP & sP1 & sP2 & DP & P1 & ->).
+  destruct (raise_prod_source wfΣ hNorm hInj h1 hH whH r1') as (nP & sP1 & sP2 & DP & P1 & eH).
+  (* Prop <= Type: the head is a product up to a stuck lift out of the propositions; continue with its core. *)
+  pose proof (PCUICSafeConversionElChains.chain_core_right hH (chain_nil _ _ _)) as cHc.
+  pose proof (PCUICSafeConversionElChains.core_typing hH) as hH0.
+  pose proof (chain_trans cPH (chain_sym cHc)) as cPH0.
+  pose proof (raise_chain_right Σ r1' (chain_sym cHc)) as r10.
+  clear cHc cPH whH r1'. revert cPH0 r10. revert hH0. match goal with |- typing _ _ _ (tSort ?s0) -> _ => generalize s0 end.
+  rewrite eH. clear hH eH H. intros sH hH cPH r1'.
   pose proof (raise_chain_left Σ (chain_sym cPH) r2) as r2'.
   pose proof (typing_wf_local (snd (inversion_tProd h1))) as wA.
   pose proof (typing_wf_local (snd (inversion_tProd hH))) as wP.

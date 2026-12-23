@@ -18824,3 +18824,311 @@ Other pcuic files repaired without any statement change (proof scripts only):
 - `PCUICNormalFixCongruenceComplete.v`: `spine_reduction_congruence_comparison`
   proof handles the nine pairs of spine rules (`dn_spine_cons` and N4, N5).
 - `PCUICNormalCaseComplete.v`: section arguments of three helper calls.
+
+#### Fourteenth session: safechecker under the outward rule, PCUIC view checker (EXECUTABLE CHANGES)
+
+Copied from `pcuic/PROP_LE_TYPE_EXPLORATION.md` (fourteenth session). The
+session ended red; the statements below are the ones that reached the
+committed tree through the patches `wip-safe1.patch` / `wip-safe2.patch`.
+
+FLAG, executable behaviour changes of the PCUIC view checker
+(pcuic-typechecker, terms with `tUp`; behaviour changes on terms containing
+a lifted product only; no input accepted before was seen to be rejected):
+
+- (b) "the erased comparison is not executable" holds for the Template
+  checkers only. The PCUIC view checker (pcuic-typechecker, terms with
+  `tUp`, with a totality proof) needed EXECUTABLE changes, all in
+  PCUICSafeConversionView.v unless said otherwise:
+  1. `recursive_computational_head_body`: a lift of a product steps
+     inside the product only when the two sorts have the same kind;
+  2. `guarded_whnf_head_using`: a lift of a product out of the
+     propositions is recognized as a whnf (`dn_whnf_up_prod`);
+  3. `el_dispatch`: dispatches on `is_prod (lift_core X)`; two sides whose
+     cores are products are compared after peeling the stuck lift
+     (new measure lemma `el_side_peel`), instead of being rejected;
+  4. `try_origin_head_rejection`: a product against a lift is no longer
+     rejected by head tags;
+  5. new stage `try_origin_mixed_optional` (after the head rejection in
+     `try_origin_value_heads`): a product against a lifted product at a
+     sort is decided by the chain comparison, with totality lemma
+     `try_origin_mixed_optional_total` and a new field `stopped_mixed`;
+  6. PCUICNormalization.v: the normalizer returns `nf_prod` forms and
+     tests the head type of an application against `nf_prod`. Open: it
+     only accepts a head whose type is a raw product, so it may be
+     incomplete on the twin application rules (not examined).
+  These are all behaviour changes on terms containing a lifted product
+  only; no input accepted before was seen to be rejected.
+
+Changed statements in the patch (to be copied into TO_REVIEW.md when
+the package is green; none is a public root theorem):
+- ElChains `sort_kind`: `sType _ => 2` became `sType _ => 1`.
+- ElChains `chain_prod_core_absurd`: `is_prod W <> is_prod Z` became
+  `is_prod (lift_core W) <> is_prod (lift_core Z)` (old one false).
+- ElChains `chain_cores`: hypothesis `is_prod W = false` became
+  `is_prod (lift_core W) = false`.
+- ElChains `stuck_lifts_conversion`: same text, now after
+  `Context hComp` (extra section argument).
+- ElChains new: `is_prod_core_false`, `whnf_up_prod_kinds`,
+  `whnf_up_prod_source`, `same_sort_family`, `product_chain_lifted_kind`,
+  `product_chain_out`. `product_chain`, `product_chain_lifted`,
+  `deep_type_core`: statements unchanged, new proofs (mixed kinds
+  through `conv_prod_up_out`).
+- PCUICConversionCongruence `prod_components_conversion_inverse` and View
+  `sort_conversion_universe_agreement`, `reject_disagreeing_types`: same
+  text, now depend on the section variable `hNorm`.
+- View `el_cores`: new parameter `cX : is_prod (lift_core X) = false`.
+- View `positive_normal_head_tag`: conclusion gains the disjunct
+  `source_head_tag t = 2 /\ form_head_tag n = 8`.
+- View `positive_head_tags_agree`: new hypothesis `unmixed` excluding the
+  tag pairs (2,8) and (8,2).
+- View new: `nf_prod_eqb_codomains`, `el_side_peel`,
+  `try_origin_mixed_optional`.
+- HeadComparison `try_origin_head_rejection_total`: new hypothesis
+  `unmixed` (boolean form). `failed_head_tags_agree`: conclusion became
+  equal tags or the pair (2,8) or (8,2). `tower_head_total`: new
+  hypothesis `up_core C = tSort l`. New `try_origin_mixed_optional_total`.
+- HeadProgress `ordinary_body_up_prod`: new hypothesis
+  `Sort.is_propositional s = Sort.is_propositional s'`.
+- AttemptTotal record `value_dispatch_stopped`: new field `stopped_mixed`.
+- PCUICNormalization `normalize_term_function`,
+  PCUICNormalizationCompleteness `normalize_application_neutral_success`,
+  PCUICNormalizationCertificateTypes `certified_inferred_product_cache`:
+  `nfProd ..` became `nf_prod ..`.
+- PCUICCertifiedNormalComputation new: `el_nf_prod_unfold`,
+  `computational_lift_prod_type`.
+- TemplateConversionHeadRanks `template_wrap_frame_stops`: the shape
+  hypothesis also excludes `tProd`.
+- PCUICNativeTypingPositivityTests: new
+  `native_conv_prod_up_out_constructor_positive`, indices from 37 shifted.
+- Statements unchanged with new proofs: `product_codomain_raise`
+  (Foundations), `disagreeing_type_formers_refuted`,
+  `value_former_neutral_refuted`, `el_dispatch_total`,
+  `positive_dispatch_not_stopped`, `certified_deep_derivation_computation`
+  (five twin bullets), the `retained_*_requests` lemmas (twin bullets).
+
+
+#### Fifteenth session: principal readers of the Template checkers (one EXECUTABLE CHANGE)
+
+Copied from `pcuic/PROP_LE_TYPE_EXPLORATION.md` (fifteenth session).
+
+##### Task 1: design adopted for the principal readers (machine checked)
+
+- `template_principal_source` has two new constructors,
+  `principal_application_lower` and `principal_application_up`: the type of
+  the head reduces (`C.whred`) to `tUp p S (tProd nb sc pB D Q)`, a
+  `C.whnf` witness of that stuck lift is stored, and the result type is
+  `subst0 [a] Q` when `Sort.is_propositional sb = true`, respectively
+  `tUp pB sb (subst0 [a] Q)` when it is `false` (certificate rules N1, N2).
+  `template_principal_spine` has the twins `principal_spine_cons_lower`
+  and `principal_spine_cons_up` (branching on
+  `Sort.is_propositional a.(aa_scod)`).
+- `principal_exposure` keeps its two cases: in N1 and N2 the certified
+  type and the source type coincide by `whnf_reduct_unique`.
+- `Record template_reader_model` has four new fields, `reader_cons_lower`,
+  `reader_cons_up`, `reader_app_lower`, `reader_app_up`, whose head premise
+  is `reader_head Γ T (tUp p S (tProd nb sc pB D Q))`. All instances
+  (`template_split_reader_model`, `staged_principal_reader_model`, the two
+  carrier readers and the rebased reader of TemplateLNKernelConversion,
+  `template_trace_model`) prove them with the proofs of `reader_cons` and
+  `reader_app`: `trans` erases `tUp` (PCUICToTemplate.v l.28), so the
+  Template request is the same. No executable function is touched by this.
+- The false lemmas `template_lagree_product_shape`,
+  `template_principal_product_exposure`, `template_principal_app_source`
+  and `template_principal_spine_source` are deleted (they had no user
+  outside the file). `template_principal_source_exists` builds the source
+  of a fixpoint application from the certified spine
+  (`template_spine_principal_source`, `template_principal_mkApps`).
+- Views that exposed a product keep exposing one, but the reduction may
+  end at a term `W` with `trans W = trans (tProd ..)`: for the "up" twin
+  the product is `tProd na sA scod A (tUp pB scod Q)` at sort
+  `sort_of_product sA scod` (`cod_raise_out`), for the "lower" twin the
+  core product at sort `p` (`type_Lower`).
+
+##### Executable changes
+
+- `template_sort_join` (TemplateConversionTwoContexts.v, used by
+  `template_join_step` of the Template split checker) gained the two mixed
+  cases `sProp, sType v => Some (sType v)` and
+  `sType u, sProp => Some (sType u)`, mirroring `PCUICArityRaise.sort_join`
+  (anticipated in step 0 (a) of the fourteenth session).
+- No other executable Template or LN function changed. No root theorem was
+  restated so far (the LN root theorems are not reached yet).
+
+##### Changed statements in the patch (beyond the fourteenth session list)
+
+All internal unless said otherwise.
+- PrincipalReaders: the inductives and the record above; new
+  `template_principal_mkApps`, `template_spine_principal_source`; four
+  lemmas deleted (above).
+- SplitNeutrals: `Record template_split_spine_view` (new fields
+  `spine_product_sort`, `spine_end`, `spine_stop` on the end,
+  `spine_end_trans`; product typed at its own sort); new
+  `Record template_split_application_step` replacing
+  `template_application_certificates` in
+  `template_split_retained_application`, which takes a new first argument
+  `wfΣ`; new `template_stuck_lift_lower`, `template_stuck_lift_up`.
+- SplitValues: `ordinary_walk_cons` (end term `W`, stop witness, `trans`
+  equation, product sort, bound `csize red + csize stop < bound`);
+  `Record template_split_ordinary_step` likewise.
+- SplitTotality: new `template_lifted_product_chain` (a stopped type whose
+  lift core is a product is Chain related to a product with the same
+  Template translation). `template_backend_reader_product`,
+  `template_backend_reader_sort`, `template_backend_reader_inductive`
+  keep their statements.
+- SplitTypes: `template_split_inductive_conversion_iff` takes `hNorm`.
+- SplitInferred: `sort_family_of` has two families (Prop with Type, SProp);
+  the step lemmas `template_join_step_complete`,
+  `template_cumul_step_complete`, `template_cumul_step_total` take the
+  induction hypothesis `forall m, nf_core_size m < nf_core_size n -> goal m`
+  instead of the `nfProd` shaped one (the three theorems keep their
+  statements, by strong induction on `nf_core_size`); new
+  `nf_core_size_nf_up`, `nf_core_size_nf_prod`, `product_core_parts`.
+- UntypedHeadCompleteness: `product_normal_parts` concludes
+  `n = nf_prod ..`; `form_prod` also accepts `nfUp _ _ (nfProd ..)`;
+  `whnf_form_shape` takes `unlifted t`; field `case_neutral` of
+  `untyped_head_case_obligations`, `nonproduct_not_upA`,
+  `neutral_case_goal`, the `top` hypothesis of `eta_descent` and the
+  hypothesis in UntypedRecordCompleteness l.283 say
+  `lift_core H <> tProd ..` instead of `H <> tProd ..`.
+- UntypedNeutralCompleteness: `whnf_up_inner` has a fourth case (the body
+  of a stopped lift may be a product).
+- TemplateDirectInductive: `direct_below_propositional` is the implication
+  `is_propositional s = true -> is_propositional r = true`;
+  `direct_propositional_sorts_below` likewise;
+  `direct_prop_elimination_sorts_below` is the implication between the two
+  `ind_eliminations_subset` facts (new argument `kelim`).
+  `direct_block_sorts_complete_below` (public) is unchanged.
+- TemplateLNKernelConversion (Local lemmas): `encoded_cumul_progress_step`
+  and `encoded_cumul_complete_step` take the `nf_core_size` induction
+  hypothesis.
+- Statements unchanged with new proofs (twin bullets, `lagree` case order
+  prod, core, var, `type_ctor_inj_prod_free` with an explicit freeness
+  proof instead of the direct `hInj`): SplitMovable
+  `template_split_arity_side` (`tower_arity_whnf`), DeltaFreeQuotSoundness
+  `up_not_quot`, `arity_not_neutral`, UntypedRecordSoundness
+  `raise_prod_split`, UntypedNeutralSoundness `up_not_ind`,
+  UntypedCompletenessSteps `lift_core_whnf`, `values_complete`,
+  UntypedNeutralCompleteness `spine_certificates`, `eta_descent` (new eta
+  step below a stuck lift of a product), UntypedFixCompleteness
+  `spine_arg_certificates`, `fix_spine_certificates`,
+  TemplateDirectCheckCompleteness `direct_product_view_accepts`,
+  `direct_projection_accepts`, PCUICNestedPositivityNormalization
+  (`nested_positive_size_nf_prod`), and in TemplateLNKernelConversion
+  `counted_product_carrier`, `coupled_certified_product_progress`,
+  `coupled_inductive_chain`, `coupled_ordinary_inductive_agreement`,
+  `coupled_inductive_argument_bounds`, `neutral_core_certificate`,
+  `stopped_raised_product_erasure`, `simple_type_head_chain`,
+  `ranked_sorted_whnf_transport`.
+- The mass replacement `type_ctor_inj_X wfΣ hNorm hInj` was checked by
+  compilation at every site reached (all files but the LN ones after
+  l.22399).
+
+
+#### Sixteenth session: head dispatch of the LN completeness proof on the lift core
+
+State: `bk.sh safechecker` is green (0 `^Error`), all machine checked. Files
+touched: TemplateLNKernelConversion.v, TemplateLNKernelTyping.v,
+TemplateLNReferenceLeaves.v, TemplateLNConversionTests.v, and the removal of
+a stray `Show.` in PCUICSafeConversionAttemptTotal.v. No executable LN
+function changed (every changed `Definition` below is a `Prop` valued or
+proof side boolean predicate of the completeness proof, never called by the
+checker), no root theorem was restated, no Axiom / Admitted / Parameter /
+Extract Constant was added, and `DeepTypeCtorInjStatement`,
+`deep_type_ctor_agree`, `DeepNormalizationIn`, the spec rules and the
+certificate rules are untouched.
+
+Design (checked first on `ranked_ordinary_product_children`,
+`ranked_sorted_progress_or_wait` and `context_ranked_product_observation`):
+a stopped head `l` that is a stuck kind changing lift
+`tUp p S (tProd ..)` is replaced by its LIFT CORE, never by the pushed
+product of `conv_prod_up_out`. Hence no sort mismatch appears:
+- the answers (`coupled_residual_answer`, `product_comparison_answer`)
+  depend on the heads only through `trans` (`trans (lift_core t) = trans t`)
+  and through `related`, which is `Chain` based and sort agnostic
+  (`lift_core_chain`, `lift_core_typing`); new transport lemmas
+  `coupled_residual_answer_lift_core`, `product_comparison_answer_lift_core`;
+- rank bounds: the certificate of a stuck lift is `dn_type_up` over the
+  certificate of the product, of size `S inner`
+  (`stopped_product_core_certificate`), and
+  `nf_core_size (nf_up ..) = nf_core_size ..` (`stopped_product_core_parts`).
+The executable LN checker sees `trans l`, a Template product, and already
+runs the product comparison.
+
+Changed statements, all in TemplateLNKernelConversion.v, all `Local` except
+`ranked_sorted_product_between` (a plain `Lemma` with no user outside the
+file):
+- Uniform change, old text `PCUICAstUtils.isProd l && PCUICAstUtils.isProd h`,
+  new text
+  `PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)`,
+  in: `ranked_nonproduct_simple_heads` (hypothesis; the old one was the
+  false step), `ranked_rigid_sorted_heads` (proof side boolean),
+  `counted_guard_neutral_work`, `ranked_ordinary_product_children`,
+  constructor `sorted_path_heads` of `ranked_sorts_need_comparison`,
+  `counted_product_heads_progress`, `counted_guard_residual_progress`,
+  `counted_split_product_residual`, `counted_split_guard_neutral_work`,
+  `counted_remaining_sorted_heads`,
+  `counted_split_neutral_progress_for_request`,
+  `split_exposed_neutral_progress`, `target_guard_residual`,
+  `ranked_case_product_endpoints`, `case_sorted_heads_pending`,
+  `runtime_ranked_nonrigid_step`, `ranked_nonproduct_heads_from_residual`.
+  NOT changed (literal `isProd` kept): `retained_product_pair`, and
+  `case_motive_path_pending` with its producer
+  `runtime_ranked_case_motive_paths` (they inspect terms that are not weak
+  head forms).
+- `counted_sorted_head_shapes`: old conclusion
+  `ast_shape_prod (trans t) = PCUICAstUtils.isProd t` (false for a stuck
+  lift of a product), new
+  `ast_shape_prod (trans t) = PCUICAstUtils.isProd (lift_core t)`.
+- `ranked_ordinary_product_children`, `target_guard_residual`,
+  `case_sorted_heads_pending` and the `unresolved` assertion of
+  `target_nested_head_progress`: old
+  `ranked_product_children_need_comparison .. l h`, new
+  `ranked_product_children_need_comparison .. (lift_core l) (lift_core h)`.
+- Constructor `sorted_path_product` of `ranked_sorts_need_comparison`: old
+  `sorted_path_product Γ a b u v na nb sa sb sc sd A B C D :
+   let l := tProd na sa sb A B in let h := tProd nb sc sd C D in
+   carried_head Γ a l -> ...`, new
+  `sorted_path_product Γ a b u v l h na nb sa sb sc sd A B C D :
+   lift_core l = tProd na sa sb A B -> lift_core h = tProd nb sc sd C D ->
+   carried_head Γ a l -> ...` (rest identical).
+- `ranked_sorted_product_between`: old premises
+  `(redL : whred Σ Λ lhs (tProd na sa sb A B))
+   (redR : whred Σ Δ rhs (tProd nb sc sd C D))`, new
+  `l h ... (redL : whred Σ Λ lhs l) (redR : whred Σ Δ rhs h)
+   (stopL : whnf Σ Λ l) (stopR : whnf Σ Δ h) :
+   lift_core l = tProd na sa sb A B -> lift_core h = tProd nb sc sd C D -> ...`
+  (conclusion `coupled_value_progress Γ lhs rhs` unchanged).
+- `context_ranked_product_observation`: same change of the two reduction
+  premises, and `carried_head Γ lhs (tProd ..)`, `carried_head Γ rhs (tProd ..)`
+  became `carried_head Γ lhs l`, `carried_head Γ rhs h` (conclusion
+  `ranked_type_observation direct Γ lhs rhs` unchanged).
+- New `Local` lemmas: `stopped_type_certificate`,
+  `stopped_product_core_parts`, `coupled_residual_answer_lift_core`,
+  `product_comparison_answer_lift_core`, `stopped_product_core_certificate`,
+  `neutral_strip_nf_prod`, `case_product_children_fit_shape`,
+  `not_cofix_form_match`, `nf_prod_not_cofix`, `nf_up_not_cofix`.
+- Statements unchanged with new proofs (stale scripts behind the former
+  first error: `nf_prod` / `nf_up` smart constructors, `lagree` equations
+  through `lift_core`, `chain_prod_core_absurd` and `raise_prod_target`
+  stated on the lift core, `tower_arity_whnf` instead of `tower_prod_whnf`):
+  `ranked_neutral_type_cert`, `ranked_sorted_progress_or_wait`,
+  `coupled_counted_guards_from_comparison_steps`,
+  `counted_split_type_structure`, `counted_split_carrier_product_shape`,
+  `target_nested_head_progress`, `ranked_case_motive_children`,
+  `runtime_ranked_step_from_nonrigid`,
+  `application_operands_have_no_common_head_reduct`,
+  `runtime_ranked_motive_with_ordinary_right`,
+  `ranked_sorted_neutral_endpoint`, `ranked_arity_side_with_domain`,
+  `ranked_lambda_domain`, `ranked_raised_product_not_ready`,
+  `runtime_ranked_nonrigid_from_neutral_children`, `ranked_paired_type_step`,
+  `ranked_cofix_endpoint`, `ranked_cofix_carrier_plan`,
+  `ranked_neutral_value_endpoint_children`, `ranked_product_type_head`,
+  `counted_nonproduct_no_lambda`, `ln_sorted_head_shapes`.
+- Other files, proofs only (no statement changed): TemplateLNKernelTyping.v
+  (the `raise_prod_target` call about l.4244 is applied to the head itself;
+  `infer_projection_accepts_from_receiver` gets the absurd `lagree_prod`
+  case), TemplateLNReferenceLeaves.v (product branch of the sorted replay
+  goes through the lift cores), TemplateLNConversionTests.v
+  (`application_guard_exceeds_a_sort`, the product tree certificate lemma about l.6470,
+  `stored_function_motive_discharges_the_definition_residual`: `nf_prod` /
+  `nf_up` cases).

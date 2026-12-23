@@ -71,7 +71,7 @@ Context {engine : untyped_execution declarations universes}
 Local Abbreviation body := (@execution_step declarations universes backend engine).
 Local Abbreviation exec := (orec_returns body).
 Local Abbreviation not_up := PCUICErasureNormalDeterminism.not_up.
-Local Abbreviation is_prod := PCUICChainCollapse.is_prod.
+Local Abbreviation is_prod := PCUICNormalInjectivity.is_prod.
 Local Abbreviation nf_core_size := PCUICNormalCoreSize.nf_core_size.
 
 (** The data of a head comparison: the two heads, their certificates, the
@@ -143,7 +143,7 @@ Record untyped_head_case_obligations := {
    head_plain (trans i.(hi_t)) (trans i.(hi_u)) = true ->
    convSpec0 typing Σ i.(hi_Γ)  i.(hi_A) H (tSort i.(hi_s)) ->
    typing Σ i.(hi_Γ) H (tSort i.(hi_s)) -> C.whnf Σ i.(hi_Γ) H ->
-   (forall na sA sB A B, H <> tProd na sA sB A B) ->
+   (forall na sA sB A B, PCUICChainCollapse.lift_core H <> tProd na sA sB A B) ->
    (forall ind inst args mdecl idecl, PCUICChainCollapse.lift_core H = tInd ind inst args ->
      declared_inductive Σ ind mdecl idecl -> eta_record idecl = false) ->
    head_answer i (Untyped.neutral (trans_local i.(hi_Γ)) (trans i.(hi_t)) (trans i.(hi_u)));
@@ -209,7 +209,7 @@ Proof.
  destruct k as [k|(j & u0 & u1 & xs & ys & md & id & v & shapeL & shapeR & _)].
  2:{ discriminate shapeR. }
  destruct (ind_agreement_not_up Γ i u args (tSort r) I
-   (type_ctor_inj_ind_left hInj Γ _ _ _ _ _ _ _
+   (type_ctor_inj_ind_left wfΣ hNorm hInj Γ _ _ _ _ _ _ _
      ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) hrI
      (conv_typing wfΣ _ _ _ _ k).2 k)) as (inst' & args' & absurd).
  discriminate absurd.
@@ -237,11 +237,18 @@ Ltac refute_product_shapes prodL :=
 
 (** The normal form of a product is a product of its components' normal
     forms, also when the product is normalized at a lifted sort. *)
+Lemma nf_core_size_nf_prod r sA sB nA nB :
+ nf_core_size (nf_prod r sA sB nA nB) = S (nf_core_size nA + nf_core_size nB).
+Proof.
+ destruct nB; cbn [nf_prod PCUICNormalCoreSize.nf_core_size]; try reflexivity.
+ match goal with |- context [if ?b then _ else _] => destruct b end; reflexivity.
+Qed.
+
 Lemma product_normal_parts j (cert : C.certified_derivation Σ j) :
  forall Γ na sa sb C D n A nA s Sp,
  j = C.nj_normal_whnf Γ (tProd na sa sb C D) n A nA s ->
  Σ ⨾ Γ ⊢ tProd na sa sb C D : tSort Sp ->
- { nC & { nD & (n = nfProd na.(binder_relevance) sa sb nC nD) *
+ { nC & { nD & (n = nf_prod na.(binder_relevance) sa sb nC nD) *
    C.certified_derivation Σ (C.nj_type Γ C nC sa) *
    C.certified_derivation Σ (C.nj_type (Γ ,, vass na sa C) D nD sb) } }.
 Proof.
@@ -265,7 +272,9 @@ Definition head_answer_full (i : head_input) (tree : Untyped.action bool) : Prop
 Definition shape_sort (t : term) : bool := match t with tSort _ => true | _ => false end.
 Definition shape_prod (t : term) : bool := match t with tProd _ _ _ _ _ => true | _ => false end.
 Definition form_sort (n : normal_form) : bool := match n with nfSort _ => true | _ => false end.
-Definition form_prod (n : normal_form) : bool := match n with nfProd _ _ _ _ _ => true | _ => false end.
+(* Prop <= Type: the form of a product may record an outward lift at its root ([nf_prod]) *)
+Definition form_prod (n : normal_form) : bool :=
+ match n with nfProd _ _ _ _ _ => true | nfUp _ _ (nfProd _ _ _ _ _) => true | _ => false end.
 Definition ast_shape_sort (t : Ast.term) : bool := match t with Ast.tSort _ => true | _ => false end.
 Definition ast_shape_prod (t : Ast.term) : bool := match t with Ast.tProd _ _ _ => true | _ => false end.
 
@@ -370,7 +379,9 @@ Proof.
  (* The products' certificates expose the components' certificates. *)
  unfold C.deep_normal_whnf in *.
  destruct (product_normal_parts _ certT _ _ _ _ _ _ _ _ _ _ _ eq_refl prodL)
-   as [nC0 [nD0 [[-> certT2] certT3]]].
+   as [nC0 [nD0 [[en certT2] certT3]]].
+ pose proof (eN := f_equal nf_core_size en). rewrite nf_core_size_nf_prod in eN.
+ rewrite eN in ih. clear eN en.
  (* The relevances. *)
  destruct (eqb na.(binder_relevance) nb.(binder_relevance)) eqn:relevances.
  2:{ exists false. split; [constructor|]. intros full. exfalso.
@@ -434,7 +445,7 @@ Proof.
  apply template_trans_sort_inv in et, eu. rewrite (core_not_up _ full) in et. rewrite (core_not_up _ full') in eu. subst t u.
  eexists. split; [constructor|]. intros [converted]. cbn. f_equal.
  apply normal_sort_eqb_spec.
- refine (type_ctor_inj_sort hInj Γ  a b _ _ _ (C.dn_whnf_sort _ _ _) (C.dn_whnf_sort _ _ _)
+ refine (type_ctor_inj_sort wfΣ hNorm hInj Γ  a b _ _ _ (C.dn_whnf_sort _ _ _) (C.dn_whnf_sort _ _ _)
    (type_Sort _ _ _ (typing_wf_local left) (typing_sort_wf wfΣ left))
    (type_Sort _ _ _ (typing_wf_local right) (typing_sort_wf wfΣ right)) _).
  exact (conversion_retype wfΣ converted (type_Sort _ _ _ (typing_wf_local left) (typing_sort_wf wfΣ left))).
@@ -621,7 +632,11 @@ Qed.
 
 Lemma forms_agree_shape n m : normal_form_eqb Σ n m = true ->
  form_sort n = form_sort m /\ form_prod n = form_prod m.
-Proof. destruct n; destruct m; cbn [normal_form_eqb]; intro e; try discriminate e; split; reflexivity. Qed.
+Proof.
+ destruct n; destruct m; cbn [normal_form_eqb]; intro e; try discriminate e; split; try reflexivity.
+ apply andb_true_iff in e. destruct e as [_ e].
+ destruct n; destruct m; cbn [normal_form_eqb] in e; try discriminate e; reflexivity.
+Qed.
 
 Lemma mismatch_shapes x y : head_mismatch x y = true ->
  ast_shape_sort x = ast_shape_sort y -> ast_shape_prod x = ast_shape_prod y -> False.
@@ -647,13 +662,18 @@ Proof.
 Qed.
 
 Lemma whnf_form_shape j (cert : C.certified_derivation Σ j) :
- forall Γ t n A nA s, j = C.nj_normal_whnf Γ t n A nA s ->
+ forall Γ t n A nA s, j = C.nj_normal_whnf Γ t n A nA s -> unlifted t ->
  form_sort n = shape_sort t /\ form_prod n = shape_prod t.
 Proof.
- induction cert; intros Γx tx nx Ax nAx sx shape; try discriminate shape;
+ induction cert; intros Γx tx nx Ax nAx sx shape nux; try discriminate shape;
    injection shape as q1 q2 q3 q4 q5 q6; subst; try (split; reflexivity).
  all: try (match goal with IH : forall (_ : context) (_ : term) (_ : normal_form) (_ : term), _ |- _ =>
-   solve [eapply IH; reflexivity] end).
+   solve [eapply IH; [reflexivity|exact nux]] end).
+ all: try solve [exfalso; exact nux].
+ all: try solve [cbn [shape_prod shape_sort];
+   match goal with |- context [nf_prod _ _ _ _ ?nB] =>
+     destruct nB; cbn [nf_prod form_prod form_sort]; try (split; reflexivity);
+     match goal with |- context [if ?b then _ else _] => destruct b end; split; reflexivity end].
  - (* a function: a sort or a product would be typed at a sort too *)
    destruct tx; try (split; reflexivity); exfalso.
    + match goal with hP : typing _ _ (tSort _) (tProd _ _ _ _ _), hS : typing _ _ (tProd _ _ _ _ _) (tSort _) |- _ =>
@@ -676,8 +696,6 @@ Proof.
      destruct (neutral_form_plain _ h _ _ _ _ _ eq_refl) as [-> ->];
      destruct tx; try (split; reflexivity); exfalso;
      [exact (neutral_not_sort _ h _ _ _ _ _ eq_refl)|exact (neutral_not_product _ h _ _ _ _ _ _ _ _ _ eq_refl)] end.
- - (* A lifted movable node keeps its node form in the smart lift. *)
-   destruct nA; split; reflexivity.
 Qed.
 
 (** The default head case infers and reduces the left operand's type and
@@ -723,7 +741,7 @@ Proof.
  depelim la; try (destruct Hc; cbn in *; discriminate).
  - cbn [PCUICChainCollapse.lift_core] in c. rewrite eC in c.
    exact (ind_agreement_not_up _ _ _ _ _ nu
-     (PCUICNormalInjectivity.type_ctor_inj_ind_left hInj _ _ _ _ _ _ _ _ wI w hI h
+     (PCUICNormalInjectivity.type_ctor_inj_ind_left wfΣ hNorm hInj _ _ _ _ _ _ _ _ wI w hI h
        (conv_Sym _ _ _ _ _ _ c))).
  - cbn [PCUICChainCollapse.lift_core] in *.
    match goal with
@@ -815,10 +833,13 @@ Proof.
  destruct (type_head_total translated Γ A s sorted) as [H' [[convAH' whnfH'] _]].
  destruct (conv_typing wfΣ _  _ _ _ convAH') as [_ sortedH'].
  pose proof (chAH' := PCUICConversionChain.chain_cons (s; convAH') (PCUICConversionChain.chain_nil _ _ _)).
- assert (notProdH' : forall na sA sB A B, H' <> tProd na sA sB A B).
- { intros na0 sA0 sB0 A0 B0 e. subst H'.
+ assert (notProdH' : forall na sA sB A B, PCUICChainCollapse.lift_core H' <> tProd na sA sB A B).
+ { intros na0 sA0 sB0 A0 B0 e.
+   pose proof (toCore := PCUICConversionChain.chain_trans chAH' (PCUICRaiseJoin.lift_core_chain sortedH')).
+   rewrite e in toCore. clear e.
    destruct (PCUICArityRaise.raise_prod_target wfΣ hNorm hInj sortedHc whnfHc
-     (PCUICArityRaise.raise_chain_right Σ raisedHc chAH')) as (? & ? & ? & ? & ? & e).
+     (PCUICArityRaise.raise_chain_right Σ raisedHc toCore)) as (? & ? & ? & ? & ? & e).
+   assert (eCore : PCUICChainCollapse.lift_core Hc = Hc) by (clear -nuHc; destruct Hc; cbn in *; first [reflexivity|contradiction]). rewrite eCore in e.
    subst Hc. eapply notProd. reflexivity. }
  assert (headInd : forall ind inst args, PCUICChainCollapse.lift_core H' = tInd ind inst args -> ∑ inst' args', Hc = tInd ind inst' args').
  { intros ind0 inst0 args0 e.
@@ -908,8 +929,8 @@ Proof.
  destruct (fresh_whnf_at Γ u A s stop' rightA sorted sprop) as [n2 [nA2 [A3 [certG certU2]]]].
  pose proof (agree := comparison_complete_observe wfΣ hNorm hInj happ (conv_Refl _ _ _  _ _ sorted)
    (conv_Trans _ _ _  _ _ _ _ closed red converted) cert0 certG).
- destruct (whnf_form_shape _ certT _ _ _ _ _ _ eq_refl) as [sortT prodT].
- destruct (whnf_form_shape _ certU2 _ _ _ _ _ _ eq_refl) as [sortU prodU].
+ destruct (whnf_form_shape _ certT _ _ _ _ _ _ eq_refl nu) as [sortT prodT].
+ destruct (whnf_form_shape _ certU2 _ _ _ _ _ _ eq_refl nu') as [sortU prodU].
  destruct (forms_agree_shape _ _ agree) as [eqS eqP].
  destruct (typed_trans_shape _ _ _ left nu) as [tS tP]. destruct (typed_trans_shape _ _ _ rightA nu') as [uS uP].
  apply (mismatch_shapes _ _ mismatch); congruence.

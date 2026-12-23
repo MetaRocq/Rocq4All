@@ -1420,7 +1420,7 @@ Proof.
 Qed.
 
 Lemma template_wrap_frame_stops Γ w G P (stops : template_frame_stops (Σ := Σ) Γ G P)
-  (shape : forall x, P x -> match G x with tInd _ _ _ | tSort _ => False | _ => True end) :
+  (shape : forall x, P x -> match G x with tInd _ _ _ | tSort _ | tProd _ _ _ _ _ => False | _ => True end) :
   template_frame_stops (Σ := Σ) Γ (fun x => template_wrap w (G x)) P.
 Proof.
   destruct w as [[s s']|]; [|exact stops].

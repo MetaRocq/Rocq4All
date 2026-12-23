@@ -1511,37 +1511,65 @@ Proof.
    (PCUICConversionChain.chain_cons (sx; converted) (PCUICConversionChain.chain_nil _ _ _))).
  pose proof (agree := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj hS ltac:(apply C.dn_whnf_sort) normal chain).
  depelim agree.
+ 1: { exfalso. match goal with e : PCUICChainCollapse.lift_core (tSort _) = _ |- _ => discriminate e end. }
  2: { exfalso. match goal with e : PCUICChainCollapse.lift_core (tSort _) = _ |- _ => discriminate e end. }
  match goal with c : convSpec0 _ _ _  _ _ _ |- _ => rename c into core end.
  cbn [PCUICChainCollapse.lift_core] in core.
  assert (target : {k : sort & (trans H = Ast.tSort k) * convSpec0 typing Σ Γ  (tSort a) (tSort k) (tSort r)}).
  { destruct H; cbn [PCUICChainCollapse.lift_core] in core;
-     try solve [destruct (PCUICNormalComplete.whnf_conv_sort wfΣ hInj normal core) as [k [shape _]]; discriminate shape].
-   all: try solve [match type of core with convSpec0 _ _ _  _ (tSort ?k) _ => exists k end; split; [reflexivity|exact core]].
-   all: depelim normal.
-     all: try (match goal with w : C.certified_derivation _ (C.nj_whne _ (tUp _ _ _)) |- _ => depelim w end).
-     all: try (match goal with e : _ = mkApps _ ?l |- _ =>
-       exfalso; clear -e; induction l using rev_ind;
-       [cbn in e; discriminate e|rw PCUICAstUtils.mkApps_app in e; cbn in e; discriminate e] end).
-     all: try first
-       [ match type of core with convSpec0 _ _ _  _ (tSort ?k) _ => exists k; split; [reflexivity|exact core] end
-       | match goal with w : _ |- _ =>
-           destruct (PCUICNormalComplete.whnf_conv_sort wfΣ hInj (C.dn_whnf_ne _ _ _ w) core) as [kk [shape _]];
-           first [discriminate shape|subst; exfalso; exact (PCUICChainCollapse.certified_whne_not_sort w)] end
-       | destruct (PCUICNormalComplete.whnf_conv_sort wfΣ hInj (C.dn_whnf_ind _ _ _ _ _) core) as [kk [shape _]];
-         discriminate shape
-       ].
-   all: try (match goal with e : _ = mkApps _ ?l |- _ =>
-       exfalso; clear -e; induction l using rev_ind;
-       [cbn in e; discriminate e|rw PCUICAstUtils.mkApps_app in e; cbn in e; discriminate e] end). }
+     try solve [destruct (PCUICNormalComplete.whnf_conv_sort wfΣ hNorm hInj normal core) as [kk [shape _]]; discriminate shape].
+   - match type of core with convSpec0 _ _ _  _ (tSort ?k) _ => exists k end; split; [reflexivity|exact core].
+   - destruct (PCUICNormalSound.certified_whnf_up_body _ _ _ _ _ normal) as [inner _].
+     destruct (PCUICNormalComplete.whnf_conv_sort wfΣ hNorm hInj inner core) as [kk [shape _]].
+     subst H. exists kk. split; [reflexivity|exact core]. }
  destruct target as [k [shape core']].
- destruct (PCUICNormalComplete.whnf_conv_sort wfΣ hInj (C.dn_whnf_sort Σ Γ k) core') as [k' [ek cmp]].
+ destruct (PCUICNormalComplete.whnf_conv_sort wfΣ hNorm hInj (C.dn_whnf_sort Σ Γ k) core') as [k' [ek cmp]].
  injection ek as <-.
  exists A', k. split; [split; [split; [exact same|]|]|].
  - eapply type_Conv; [exact (PCUICChainCollapse.chain_retype wfΣ toSort inferredA)
      |exact (conv_typing wfΣ _  _ _ _ core').2|exact core'].
  - transitivity a; [|exact below]. apply eq_leq_sort. symmetry. exact cmp.
  - rw shape in exposed. exact (template_backend_sort_read _ _ _ _ read exposed).
+Qed.
+
+(** Prop <= Type: a weak-head normal type whose core is a product is that
+    product, or its stuck lift out of the propositions; the lift is then the
+    product of the lifted codomain ([conv_prod_up_out]), which has the same
+    Template translation. *)
+Lemma template_lifted_product_chain {Γ H s na sa sb A B} :
+ Σ ⨾ Γ ⊢ H : tSort s -> C.whnf Σ Γ H ->
+ PCUICChainCollapse.lift_core H = tProd na sa sb A B ->
+ {sb' : sort & {B' : term &
+   PCUICConversionChain.Chain Σ Γ H (tProd na sa sb' A B') *
+   (trans (tProd na sa sb' A B') = trans H)}}.
+Proof.
+ intros sorted normal core.
+ destruct H; cbn [PCUICChainCollapse.lift_core] in core; try discriminate core.
+ 2: { injection core as -> -> -> -> ->. exists sb, B. split; [apply PCUICConversionChain.chain_nil|reflexivity]. }
+ - subst H.
+   destruct (PCUICTowerNormal.tower_prod_whnf _ Γ na sa sb A B normal eq_refl)
+     as [e|[s1 [s2 [e kinds]]]]; [discriminate e|].
+   injection e as <- <-.
+   destruct (PCUICConversionBoundary.inversion_tUp sorted) as [product [wfs below]].
+   pose proof (kind := PCUICChainCollapse.prod_typed_kind wfΣ hNorm hInj product).
+   assert (large : Sort.is_propositional s' = false).
+   { destruct (Sort.is_propositional s') eqn:E; [|reflexivity].
+     pose proof (@leq_prop_is_propositonal (global_ext_constraints Σ) _ _ below) as low.
+     exfalso. apply kinds. exact (low E). }
+   assert (small : Sort.is_propositional sb = true).
+   { rw -kind. destruct (Sort.is_propositional s0) eqn:E; [reflexivity|]. exfalso. apply kinds. now rw large. }
+   pose proof (same := PCUICChainCollapse.sort_of_type_compare wfΣ hNorm hInj product
+     (type_Prod _ _ _ _ _ _ _ (PCUICAnnotatedSpine.annotated_prod_decl product)
+       (PCUICTelescopeWf.inversion_Prod_codom product))).
+   rw (PCUICProductChains.sop_prop sa sb small) in same.
+   assert (es : s0 = sb).
+   { clear -same small. destruct s0, sb; cbn in *; try discriminate; try contradiction; reflexivity. }
+   subst s0.
+   exists s', (tUp sb s' B). split; [|reflexivity].
+   refine (PCUICConversionChain.chain_lower product wfs below _).
+   exact (PCUICProductChains.cod_raise_out wfΣ
+     (PCUICAnnotatedSpine.annotated_prod_decl product)
+     (PCUICTelescopeWf.inversion_Prod_codom product) small wfs large below).
 Qed.
 
 Lemma template_backend_reader_product {Γ f na sa sb A B}
@@ -1564,12 +1592,17 @@ Proof.
  pose proof (sortedH := (conv_typing wfΣ _  _ _ _ converted).2).
  pose proof (toH := PCUICConversionChain.chain_cons (sx; converted) (PCUICConversionChain.chain_nil Σ Γ H)).
  pose proof (rH := raise_chain_left Σ (PCUICConversionChain.chain_sym toH) raised).
- destruct (raise_prod_target wfΣ hNorm hInj sortedH normal rH) as (na' & sa' & sb' & A' & B' & ->).
- destruct (raise_prod_inv wfΣ hNorm hInj sortedH sortedP rH) as [domains codomains].
+ destruct (raise_prod_target wfΣ hNorm hInj sortedH normal rH) as (na' & sa' & sb0 & A' & B0 & core).
+ destruct (template_lifted_product_chain sortedH normal core) as [sb' [B' [toP sameP]]].
+ pose proof (toP' := PCUICConversionChain.chain_trans toH toP).
+ pose proof (rP := raise_chain_left Σ (PCUICConversionChain.chain_sym toP) rH).
+ destruct (annotated_typing_boundary (wfΣ := wfΣ) (PCUICChainCollapse.chain_retype wfΣ toP' inferred)) as [sq sortedQ].
+ destruct (raise_prod_inv wfΣ hNorm hInj sortedQ sortedP rP) as [domains codomains].
  exists f', X, na', sa', sb', A', B'.
- split; [split; [split; [split; [split; [split; [exact same|]|exact domains]|exact codomains]|exact read]|exact exposed]|].
- - exact (PCUICChainCollapse.chain_retype wfΣ toH inferred).
- - split; [split; [exact toH|exact raised]|exact interp].
+ split; [split; [split; [split; [split; [split; [exact same|]|exact domains]|exact codomains]|exact read]|]|].
+ - exact (PCUICChainCollapse.chain_retype wfΣ toP' inferred).
+ - rw sameP. exact exposed.
+ - split; [split; [exact toP'|exact raised]|exact interp].
 Qed.
 
 Lemma template_backend_reader_inductive {Γ c ind u args md id}
@@ -1593,6 +1626,7 @@ Proof.
  pose proof (agree := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj sortedI
    (C.dn_whnf_ind Σ Γ ind u args) normal chain).
  depelim agree.
+ 1: { exfalso. match goal with e : PCUICChainCollapse.lift_core (tInd _ _ _) = tProd _ _ _ _ _ |- _ => discriminate e end. }
  2: { exfalso. match goal with e : PCUICChainCollapse.lift_core (tInd _ _ _) = tInd _ _ _ |- _ => cbn in e; injection e as e' _ _; subst end.
       match goal with hv : @eq (option (list Variance.t)) _ (Some _) |- _ => rename hv into hvar end.
       match goal with d0 : declared_inductive _ _ mdecl idecl |- _ => rename d0 into dvar end.
@@ -1606,7 +1640,8 @@ Proof.
  assert (target : {v : Instance.t & {bs : list term &
    (trans H = trans (tInd ind v bs)) * convSpec0 typing Σ Γ  (tInd ind u args) (tInd ind v bs) (tSort r)}}).
  { destruct H; cbn [PCUICChainCollapse.lift_core] in core.
-   all: try (match type of normal with C.whnf _ _ (tUp _ _ _) => depelim normal end).
+   all: try (match type of normal with C.whnf _ _ (tUp _ _ _) =>
+     destruct (PCUICNormalSound.certified_whnf_up_body _ _ _ _ _ normal) as [inner _]; clear normal end).
    all: try (match goal with w : C.whne _ _ (tUp _ _ _) |- _ => depelim w end).
    all: try (match goal with w : C.certified_derivation _ (C.nj_whne _ (tUp _ _ _)) |- _ => depelim w end).
    all: try (match goal with e : _ = mkApps _ ?l |- _ =>
@@ -1615,7 +1650,7 @@ Proof.
    all: match type of core with convSpec0 _ _ _  _ ?R _ =>
      assert (wR : C.whnf Σ Γ R) by first
        [ assumption | eapply C.dn_whnf_ne; eassumption | apply C.dn_whnf_ind | apply C.dn_whnf_sort ] end.
-   all: destruct (type_ctor_inj_ind_left hInj Γ  ind u args _ si r r (C.dn_whnf_ind _ _ _ _ _) wR sortedI
+   all: destruct (type_ctor_inj_ind_left wfΣ hNorm hInj Γ  ind u args _ si r r (C.dn_whnf_ind _ _ _ _ _) wR sortedI
           (conv_typing wfΣ _  _ _ _ core).2 core)
      as [[v [bs [md1 [id1 [shape rest]]]]]|[v1 [bs1 [md1 [id1 [v2 [dvar [hvar _]]]]]]]].
    all: try solve [exfalso;

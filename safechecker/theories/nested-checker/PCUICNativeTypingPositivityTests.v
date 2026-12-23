@@ -58,52 +58,59 @@ Proof. native_conversion_constructor_witness. Qed.
 
 Lemma native_conv_up_dom_constructor_positive : forall marker,
  marker.(inductive_mind) <> native_owner.(inductive_mind) ->
- native_conversion_constructor_certificate marker (native_conversion_constructor 37).
+ native_conversion_constructor_certificate marker (native_conversion_constructor 38).
 Proof. native_conversion_constructor_witness. Qed.
 
 Lemma native_conv_case_up_constructor_positive : forall marker,
  marker.(inductive_mind) <> native_owner.(inductive_mind) ->
- native_conversion_constructor_certificate marker (native_conversion_constructor 38).
+ native_conversion_constructor_certificate marker (native_conversion_constructor 39).
 Proof. native_conversion_constructor_witness. Qed.
 
 Lemma native_conv_fix_up_constructor_positive : forall marker,
  marker.(inductive_mind) <> native_owner.(inductive_mind) ->
- native_conversion_constructor_certificate marker (native_conversion_constructor 39).
+ native_conversion_constructor_certificate marker (native_conversion_constructor 40).
 Proof. native_conversion_constructor_witness. Qed.
 
 Lemma native_conv_cofix_up_constructor_positive : forall marker,
  marker.(inductive_mind) <> native_owner.(inductive_mind) ->
- native_conversion_constructor_certificate marker (native_conversion_constructor 40).
+ native_conversion_constructor_certificate marker (native_conversion_constructor 41).
 Proof. native_conversion_constructor_witness. Qed.
 
 Lemma native_cumul_UpA_constructor_positive : forall marker,
  marker.(inductive_mind) <> native_owner.(inductive_mind) ->
- native_conversion_constructor_certificate marker (native_conversion_constructor 41).
+ native_conversion_constructor_certificate marker (native_conversion_constructor 42).
 Proof. native_conversion_constructor_witness. Qed.
 
 Lemma native_conv_nat_view_constructor_positive : forall marker,
  marker.(inductive_mind) <> native_owner.(inductive_mind) ->
- native_conversion_constructor_certificate marker (native_conversion_constructor 45).
+ native_conversion_constructor_certificate marker (native_conversion_constructor 46).
 Proof. native_conversion_constructor_witness. Qed.
 
 Lemma native_cumul_upA_beta_constructor_positive : forall marker,
  marker.(inductive_mind) <> native_owner.(inductive_mind) ->
- native_conversion_constructor_certificate marker (native_conversion_constructor 42).
+ native_conversion_constructor_certificate marker (native_conversion_constructor 43).
 Proof. native_conversion_constructor_witness. Qed.
 
 Lemma native_conv_up_Ind_constructor_positive : forall marker,
  marker.(inductive_mind) <> native_owner.(inductive_mind) ->
- native_conversion_constructor_certificate marker (native_conversion_constructor 43).
+ native_conversion_constructor_certificate marker (native_conversion_constructor 44).
 Proof. native_conversion_constructor_witness. Qed.
 
 Lemma native_conv_Construct_irr_constructor_positive : forall marker,
  marker.(inductive_mind) <> native_owner.(inductive_mind) ->
- native_conversion_constructor_certificate marker (native_conversion_constructor 44).
+ native_conversion_constructor_certificate marker (native_conversion_constructor 45).
 Proof. native_conversion_constructor_witness. Qed.
 
 Lemma native_conv_str_view_constructor_positive : forall marker,
  marker.(inductive_mind) <> native_owner.(inductive_mind) ->
- native_conversion_constructor_certificate marker (native_conversion_constructor 46).
+ native_conversion_constructor_certificate marker (native_conversion_constructor 47).
+Proof. native_conversion_constructor_witness. Qed.
+
+(* Prop <= Type: the outward rule [conv_prod_up_out], inserted after
+   [conv_up_Prod]; the later constructors moved by one. *)
+Lemma native_conv_prod_up_out_constructor_positive : forall marker,
+ marker.(inductive_mind) <> native_owner.(inductive_mind) ->
+ native_conversion_constructor_certificate marker (native_conversion_constructor 37).
 Proof. native_conversion_constructor_witness. Qed.
 
 (** Every constructor of the actual nested conversion declaration is covered;
@@ -114,7 +121,7 @@ Lemma native_conversion_all_constructors_positive marker :
 Proof.
  intro different.
  change (All (native_conversion_constructor_certificate marker)
-  [native_conversion_constructor 0; native_conversion_constructor 1; native_conversion_constructor 2; native_conversion_constructor 3; native_conversion_constructor 4; native_conversion_constructor 5; native_conversion_constructor 6; native_conversion_constructor 7; native_conversion_constructor 8; native_conversion_constructor 9; native_conversion_constructor 10; native_conversion_constructor 11; native_conversion_constructor 12; native_conversion_constructor 13; native_conversion_constructor 14; native_conversion_constructor 15; native_conversion_constructor 16; native_conversion_constructor 17; native_conversion_constructor 18; native_conversion_constructor 19; native_conversion_constructor 20; native_conversion_constructor 21; native_conversion_constructor 22; native_conversion_constructor 23; native_conversion_constructor 24; native_conversion_constructor 25; native_conversion_constructor 26; native_conversion_constructor 27; native_conversion_constructor 28; native_conversion_constructor 29; native_conversion_constructor 30; native_conversion_constructor 31; native_conversion_constructor 32; native_conversion_constructor 33; native_conversion_constructor 34; native_conversion_constructor 35; native_conversion_constructor 36; native_conversion_constructor 37; native_conversion_constructor 38; native_conversion_constructor 39; native_conversion_constructor 40; native_conversion_constructor 41; native_conversion_constructor 42; native_conversion_constructor 43; native_conversion_constructor 44; native_conversion_constructor 45; native_conversion_constructor 46]).
+  [native_conversion_constructor 0; native_conversion_constructor 1; native_conversion_constructor 2; native_conversion_constructor 3; native_conversion_constructor 4; native_conversion_constructor 5; native_conversion_constructor 6; native_conversion_constructor 7; native_conversion_constructor 8; native_conversion_constructor 9; native_conversion_constructor 10; native_conversion_constructor 11; native_conversion_constructor 12; native_conversion_constructor 13; native_conversion_constructor 14; native_conversion_constructor 15; native_conversion_constructor 16; native_conversion_constructor 17; native_conversion_constructor 18; native_conversion_constructor 19; native_conversion_constructor 20; native_conversion_constructor 21; native_conversion_constructor 22; native_conversion_constructor 23; native_conversion_constructor 24; native_conversion_constructor 25; native_conversion_constructor 26; native_conversion_constructor 27; native_conversion_constructor 28; native_conversion_constructor 29; native_conversion_constructor 30; native_conversion_constructor 31; native_conversion_constructor 32; native_conversion_constructor 33; native_conversion_constructor 34; native_conversion_constructor 35; native_conversion_constructor 36; native_conversion_constructor 37; native_conversion_constructor 38; native_conversion_constructor 39; native_conversion_constructor 40; native_conversion_constructor 41; native_conversion_constructor 42; native_conversion_constructor 43; native_conversion_constructor 44; native_conversion_constructor 45; native_conversion_constructor 46; native_conversion_constructor 47]).
  apply All_cons; [apply native_conv_Trans_constructor_positive; exact different|].
  apply All_cons; [apply native_conv_Sym_constructor_positive; exact different|].
  apply All_cons; [apply native_conv_Refl_constructor_positive; exact different|].
@@ -152,6 +159,7 @@ Proof.
  apply All_cons; [apply native_conv_up_refl_constructor_positive; exact different|].
  apply All_cons; [apply native_conv_up_up_constructor_positive; exact different|].
  apply All_cons; [apply native_conv_up_Prod_constructor_positive; exact different|].
+ apply All_cons; [apply native_conv_prod_up_out_constructor_positive; exact different|].
  apply All_cons; [apply native_conv_up_dom_constructor_positive; exact different|].
  apply All_cons; [apply native_conv_case_up_constructor_positive; exact different|].
  apply All_cons; [apply native_conv_fix_up_constructor_positive; exact different|].

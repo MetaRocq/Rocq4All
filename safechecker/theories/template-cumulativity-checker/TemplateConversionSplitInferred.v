@@ -19,6 +19,7 @@ From Stdlib Require ssreflect Logic.Eqdep_dec.
 (** * [TemplateConversionTwoContextsInferredTotal] *)
 From MetaRocq.PCUIC.Conversion Require PCUICRaiseJoin PCUICErasureNormalDeterminism PCUICNormalStructuralComplete PCUICChainCollapse PCUICArityRaise.
 From MetaRocq.PCUIC Require PCUICConversionChain.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalCoreSize.
 From MetaRocq.Utils Require PartialFixpoint.
 From MetaRocq.SafeChecker Require TemplateConversionCumulSound PCUICRaiseConversion PCUICSafeConversionElChains.
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
@@ -173,6 +174,53 @@ Ltac join_start runX runY :=
  eapply orec_returns_bind; [exact (o_lift_returns _ _ _ runY)|];
  cbv beta iota.
 
+(* Prop <= Type: the certified head of a type related to a product may be a
+   stuck lift of a product, and the form of a product may be an outward lift;
+   the recursion on codomains is by the lift insensitive size of forms. *)
+Lemma nf_core_size_nf_up s s' n :
+ PCUICNormalCoreSize.nf_core_size (nf_up s s' n) = PCUICNormalCoreSize.nf_core_size n.
+Proof.
+ destruct n; cbn; try reflexivity.
+ match goal with |- context [if ?b then _ else _] => destruct b end; reflexivity.
+Qed.
+
+Lemma nf_core_size_nf_prod r sA sB nA nB :
+ PCUICNormalCoreSize.nf_core_size (nf_prod r sA sB nA nB) =
+ S (PCUICNormalCoreSize.nf_core_size nA + PCUICNormalCoreSize.nf_core_size nB).
+Proof.
+ destruct nB; cbn; try reflexivity.
+ match goal with |- context [if ?b then _ else _] => destruct b end; reflexivity.
+Qed.
+
+Lemma product_core_parts {Δ T0 nT sTa sTb DT BT n s} :
+ PCUICChainCollapse.lift_core T0 = tProd nT sTa sTb DT BT -> C.deep_type_whnf Σ Δ T0 n s ->
+ ∑ nTA nB, (PCUICNormalCoreSize.nf_core_size nB < PCUICNormalCoreSize.nf_core_size n) ×
+   C.deep_type Σ Δ DT nTA sTa × C.deep_type Σ (Δ ,, vass nT sTa DT) BT nB sTb.
+Proof.
+ intros core wh. destruct T0; cbn [PCUICChainCollapse.lift_core] in core; try discriminate core.
+ - subst. destruct (PCUICNormalStructuralComplete.deep_type_whnf_up_parts wh) as [m [-> wm]].
+   destruct (PCUICNormalStructuralComplete.deep_type_whnf_product_parts wm) as [nTA [nB [-> [cD cB]]]].
+   exists nTA, nB. split; [|split; assumption].
+   rw nf_core_size_nf_up nf_core_size_nf_prod. Lia.lia.
+ - injection core as -> -> -> -> ->.
+   destruct (PCUICNormalStructuralComplete.deep_type_whnf_product_parts wh) as [nTA [nB [-> [cD cB]]]].
+   exists nTA, nB. split; [|split; assumption].
+   rw nf_core_size_nf_prod. Lia.lia.
+Qed.
+
+Ltac product_core_replace T0 e h c :=
+ let c0 := fresh "c0" in let h0 := fresh "h0" in
+ first [pose proof (chain_trans c (chain_sym (PCUICSafeConversionElChains.chain_core_right h (chain_nil _ _ _)))) as c0
+       |pose proof (chain_trans c (chain_sym (PCUICSafeConversionElChains.chain_core_right wfΣ h (chain_nil _ _ _)))) as c0
+       |pose proof (chain_trans c (chain_sym (PCUICSafeConversionElChains.chain_core_right wfΣ hNorm hInj h (chain_nil _ _ _)))) as c0];
+ first [pose proof (PCUICSafeConversionElChains.core_typing h) as h0
+       |pose proof (PCUICSafeConversionElChains.core_typing wfΣ h) as h0
+       |pose proof (PCUICSafeConversionElChains.core_typing wfΣ hNorm hInj h) as h0];
+ revert c0; revert h0;
+ match goal with |- typing _ _ _ (tSort ?x) -> _ => generalize x end;
+ rewrite e; clear e;
+ repeat match goal with x : context [T0] |- _ => clear x end; clear T0.
+
 Definition join_goal (n : normal_form) : Prop :=
  forall Γ Δ X Y A sX sY sA,
   normal_ctx_move Σ Δ Γ ->
@@ -184,7 +232,7 @@ Definition join_goal (n : normal_form) : Prop :=
    ∥ ∑ sP, Σ ⨾ Γ ⊢ P : tSort sP × Raise Σ Γ X P × Raise Σ Γ Y P × Raise Σ Γ P A ∥.
 
 Lemma template_join_step_complete n :
- (forall r sa sb nA nB, n = nfProd r sa sb nA nB -> join_goal nB) -> join_goal n.
+ (forall m, PCUICNormalCoreSize.nf_core_size m < PCUICNormalCoreSize.nf_core_size n -> join_goal m) -> join_goal n.
 Proof.
  intros IH Γ Δ X Y A sX sY sA mv hX hY hA cert rX rY.
  pose proof (typing_wf_local hX) as wΓ.
@@ -215,9 +263,10 @@ Proof.
    destruct (chain_target_sorted_any wfΣ chΔ sA hAΔ) as [s0 hA0Δ].
    pose proof (raise_chain_right Σ (raise_transport (fst mv) [] rHX) chΔ) as rΔ.
    pose proof (normal_ctx_move_typing wfΣ mv hHX) as hHXΔ.
-   destruct (raise_prod_source wfΣ hNorm hInj hHXΔ hA0Δ whΔ rΔ) as (nA & sa & sb & DA & BA & ->).
-   destruct (deep_type_whnf_product_parts whA0) as [nA0 [nB [en [certD certB]]]].
-   specialize (IH _ _ _ _ _ en).
+   destruct (raise_prod_source wfΣ hNorm hInj hHXΔ hA0Δ whΔ rΔ) as (nA & sa & sb & DA & BA & eA0).
+   destruct (product_core_parts eA0 whA0) as [nA0 [nB [en [certD certB]]]].
+   specialize (IH _ en).
+   product_core_replace A0 eA0 hA0Δ chΔ. intros s0' hA0Δ chΔ.
    pose proof (normal_ctx_move_typing wfΣ mv' hA0Δ) as hA0.
    pose proof (chain_transport (fst mv') [] chΔ) as chΓ.
    pose proof (raise_chain_right Σ rHX chΓ) as rHX0.
@@ -265,8 +314,9 @@ Qed.
 
 Theorem template_join_complete n : join_goal n.
 Proof.
- induction n; apply template_join_step_complete; intros * e; try discriminate e.
- injection e as <- <- <- <- <-. assumption.
+ remember (PCUICNormalCoreSize.nf_core_size n) as k eqn:ek. revert n ek.
+ induction k as [k IHk] using Wf_nat.lt_wf_ind. intros n ->.
+ apply template_join_step_complete; intros m lt. exact (IHk _ lt m eq_refl).
 Qed.
 
 End JoinComplete.
@@ -342,6 +392,19 @@ Ltac conv_start runX runA :=
  eapply orec_returns_bind; [exact (o_lift_returns _ _ _ runA)|];
  cbv beta iota.
 
+Ltac product_core_replace T0 e h c :=
+ let c0 := fresh "c0" in let h0 := fresh "h0" in
+ first [pose proof (chain_trans c (chain_sym (PCUICSafeConversionElChains.chain_core_right h (chain_nil _ _ _)))) as c0
+       |pose proof (chain_trans c (chain_sym (PCUICSafeConversionElChains.chain_core_right wfΣ h (chain_nil _ _ _)))) as c0
+       |pose proof (chain_trans c (chain_sym (PCUICSafeConversionElChains.chain_core_right wfΣ hNorm hInj h (chain_nil _ _ _)))) as c0];
+ first [pose proof (PCUICSafeConversionElChains.core_typing h) as h0
+       |pose proof (PCUICSafeConversionElChains.core_typing wfΣ h) as h0
+       |pose proof (PCUICSafeConversionElChains.core_typing wfΣ hNorm hInj h) as h0];
+ revert c0; revert h0;
+ match goal with |- typing _ _ _ (tSort ?x) -> _ => generalize x end;
+ rewrite e; clear e;
+ repeat match goal with x : context [T0] |- _ => clear x end; clear T0.
+
 Definition conv_goal (n : normal_form) : Prop :=
  forall Γ Δ X A T sX sA sT,
   normal_ctx_move Σ Δ Γ ->
@@ -352,7 +415,7 @@ Definition conv_goal (n : normal_form) : Prop :=
     (Chain Σ Γ X A -> plan = cumul_conv).
 
 Lemma template_cumul_step_complete n :
- (forall r sa sb nA nB, n = nfProd r sa sb nA nB -> conv_goal nB) -> conv_goal n.
+ (forall m, PCUICNormalCoreSize.nf_core_size m < PCUICNormalCoreSize.nf_core_size n -> conv_goal m) -> conv_goal n.
 Proof.
  intros IH Γ Δ X A T sX sA sT mv hX hA hT cert cAT rX.
  destruct (cumul_compare_total Γ X A sX sA hX hA) as [probe_answer [probe_computed probe_correct]].
@@ -410,8 +473,9 @@ Proof.
    pose proof (chain_trans (chain_trans (chain_sym cA) cAT) chΓ) as cHT.
    destruct (chain_product_right wfΣ hNorm hInj (normal_ctx_bridge_refl wΔ) wΔ
      (normal_ctx_move_typing wfΣ mv hHA) whΔ (chain_transport (fst mv) [] cHT))
-     as (nT & sTa & sTb & DT & BT & ->).
-   destruct (deep_type_whnf_product_parts whT0) as [nTA [nB [en [certD certB]]]].
+     as (nT & sTa & sTb & DT & BT & eT0).
+   destruct (product_core_parts eT0 whT0) as [nTA [nB [en [certD certB]]]].
+   product_core_replace T0 eT0 hT0 cHT. intros s0' hT0 cHT.
    pose proof (PCUICSafeConversionElChains.chain_products_codomains wfΣ hNorm hInj hHA cHT) as cod.
    destruct (PCUICSafeConversionElChains.chain_products_domains wfΣ hNorm hInj hHA hT0 cHT) as [_ [_ cDT]].
    destruct (inversion_tProd hT0) as [_ hBT].
@@ -420,7 +484,7 @@ Proof.
    pose proof (normal_ctx_move_vass_chain wfΣ mv
      (typing_wf_local (C.deep_type_has_type _ _ _ _ _ certB)) wA'
      (chain_transport (fst mv) [] (chain_sym cDT))) as mvB.
-   destruct (IH _ _ _ _ _ en _ _ X' A' BT sXc sAc sTb mvB hX'' hA' hBT' certB cod rX'')
+   destruct (IH _ en _ _ X' A' BT sXc sAc sTb mvB hX'' hA' hBT' certB cod rX'')
      as [plan [gplan convplan]].
    exists (cumul_prod_plan na' (trans D') plan). split; cycle 1.
    { intros cXA. rw convplan; [|reflexivity].
@@ -442,8 +506,9 @@ Qed.
 
 Theorem template_cumul_complete n : conv_goal n.
 Proof.
- induction n; apply template_cumul_step_complete; intros * e; try discriminate e.
- injection e as <- <- <- <- <-. assumption.
+ remember (PCUICNormalCoreSize.nf_core_size n) as k eqn:ek. revert n ek.
+ induction k as [k IHk] using Wf_nat.lt_wf_ind. intros n ->.
+ apply template_cumul_step_complete; intros m lt. exact (IHk _ lt m eq_refl).
 Qed.
 
 Lemma cumul_types_total Γ D E sD sE (hD : Σ ⨾ Γ ⊢ D : tSort sD)
@@ -478,7 +543,7 @@ Definition conv_total_goal (n : normal_form) : Prop :=
     (cumul_types (trans_local Γ) (trans X) (trans A)) (Some r).
 
 Lemma template_cumul_step_total n :
- (forall r sa sb nA nB, n = nfProd r sa sb nA nB -> conv_total_goal nB) -> conv_total_goal n.
+ (forall m, PCUICNormalCoreSize.nf_core_size m < PCUICNormalCoreSize.nf_core_size n -> conv_total_goal m) -> conv_total_goal n.
 Proof.
  intros IH Γ Δ X A T sX sA sT mv hX hA hT cert cAT.
  destruct (cumul_compare_total Γ X A sX sA hX hA) as [probe_answer [probe_computed probe_correct]].
@@ -535,8 +600,9 @@ Proof.
    pose proof (chain_trans (chain_trans (chain_sym cA) cAT) chΓ) as cHT.
    destruct (chain_product_right wfΣ hNorm hInj (normal_ctx_bridge_refl wΔ) wΔ
      (normal_ctx_move_typing wfΣ mv hHA) whΔ (chain_transport (fst mv) [] cHT))
-     as (nT & sTa & sTb & DT & BT & ->).
-   destruct (deep_type_whnf_product_parts whT0) as [nTA [nB [en [certD certB]]]].
+     as (nT & sTa & sTb & DT & BT & eT0).
+   destruct (product_core_parts eT0 whT0) as [nTA [nB [en [certD certB]]]].
+   product_core_replace T0 eT0 hT0 cHT. intros s0' hT0 cHT.
    pose proof (PCUICSafeConversionElChains.chain_products_codomains wfΣ hNorm hInj hHA cHT) as cod.
    destruct (PCUICSafeConversionElChains.chain_products_domains wfΣ hNorm hInj hHA hT0 cHT) as [_ [_ cDT]].
    destruct (inversion_tProd hT0) as [_ hBT].
@@ -545,7 +611,7 @@ Proof.
    pose proof (normal_ctx_move_vass_chain wfΣ mv
      (typing_wf_local (C.deep_type_has_type _ _ _ _ _ certB)) wA'
      (chain_transport (fst mv) [] (chain_sym cDT))) as mvB.
-   destruct (IH _ _ _ _ _ en _ _ X' A' BT sXc sAc sTb mvB hX'' hA' hBT' certB cod) as [r gr].
+   destruct (IH _ en _ _ X' A' BT sXc sAc sTb mvB hX'' hA' hBT' certB cod) as [r gr].
    destruct r as [plan|]; eexists;
    conv_start runX runA; cbn [trans template_cumul_heads]; rw erel;
    (eapply orec_returns_bind; [exact (o_lift_returns _ _ _ conv)|]);
@@ -554,8 +620,9 @@ Qed.
 
 Theorem template_cumul_total n : conv_total_goal n.
 Proof.
- induction n; apply template_cumul_step_total; intros * e; try discriminate e.
- injection e as <- <- <- <- <-. assumption.
+ remember (PCUICNormalCoreSize.nf_core_size n) as k eqn:ek. revert n ek.
+ induction k as [k IHk] using Wf_nat.lt_wf_ind. intros n ->.
+ apply template_cumul_step_total; intros m lt. exact (IHk _ lt m eq_refl).
 Qed.
 
 End CumulComplete.
@@ -693,7 +760,8 @@ Section Types.
 Import PCUICConversionChain PCUICArityRaise PCUICRaiseJoin PCUICChainCollapse PCUICConversionBoundary PartialFixpoint.
 
 Definition sort_family_of (s : sort) : nat :=
- match s with sType _ => 0 | sProp => 1 | sSProp => 2 end.
+ (* Prop <= Type: two families, the propositions with the types, and SProp *)
+ match s with sType _ => 0 | sProp => 0 | sSProp => 2 end.
 
 Lemma sort_join_family a b : sort_join a b = None -> sort_family_of a <> sort_family_of b.
 Proof. destruct a, b; cbn; congruence. Qed.
@@ -709,9 +777,8 @@ Proof. destruct a, b; cbn; intros; first [reflexivity|contradiction]. Qed.
 
 Lemma sort_join_upper φ a b j : sort_join a b = Some j -> leq_sort φ a j × leq_sort φ b j.
 Proof.
- destruct a, b; cbn; intros e; try discriminate; injection e as <-; cbn; split; try exact I.
- - apply leq_universe_sup_l.
- - apply leq_universe_sup_r.
+ destruct a, b; cbn; intros e; try discriminate; injection e as <-; cbn; split; try exact I;
+ first [apply leq_universe_sup_l|apply leq_universe_sup_r|reflexivity|apply leq_universe_refl].
 Qed.
 
 (** The inferred sort of a type has the family of its assigned sort. *)

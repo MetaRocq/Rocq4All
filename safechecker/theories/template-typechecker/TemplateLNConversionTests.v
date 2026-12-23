@@ -6388,6 +6388,7 @@ Proof.
     (TypingCertificates.dn_whnf_prod Σ _ _ _ _ _ _) (PCUICChainCollapse.conv_refl_sort prod_typed)).
   pose proof (weight := KConv.singleton_guard_carrier_core_size wfΣ hInj hNorm hComparison Γ ci p c brs _ _ _ d l
     (TypingCertificates.dn_type_red Σ _ _ _ _ _ stationary code) left typedF).
+  rewrite UntypedHeadCompleteness.nf_core_size_nf_prod in weight.
   cbn [nf_core_size] in weight |- *.
   pose proof (UntypedCompleteness.nf_core_size_pos dom).
   pose proof (UntypedCompleteness.nf_core_size_pos cod). lia.
@@ -6635,6 +6636,17 @@ Proof.
   pose proof (same := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj
     stored2_1 stored2_2 reduces stops). subst end_term.
   depelim stored3; try discriminate unrankable; try (destruct nA; discriminate unrankable).
+  all: try solve [exfalso; destruct nA; try discriminate unrankable;
+    cbn [nf_up] in unrankable;
+    match type of unrankable with context [if ?b then _ else _] => destruct b end;
+    discriminate unrankable].
+  all: try solve [exfalso;
+    rewrite PCUICNormalCertificateRename.rename_nf_nf_prod in unrankable;
+    unfold nf_prod in unrankable;
+    match type of unrankable with context [match ?x with _ => _ end] => destruct x end;
+    try discriminate unrankable;
+    match type of unrankable with context [if ?b then _ else _] => destruct b end;
+    discriminate unrankable].
   pose proof (shape := UntypedNeutralCompleteness.whne_shape _ _
     (PCUICNormalComplete.normal_derivation_neutral_whne _ stored3_2)). congruence.
 Qed.
@@ -6942,13 +6954,17 @@ Proof.
     destruct (ihC _ (S index) under lookup) as [typedC [certC sizeC]].
     pose proof (typed := type_Prod Σ Γ _ _ _ _ _ binder typedC).
     split; [exact typed|].
-    unshelve eexists.
-    { apply (stationary_type _ _ _ _ typed).
-      - apply dn_whnf_prod.
-      - apply dn_type_prod; [exact typed|apply normal_sort_eqb_refl|exact certD|exact certC]. }
-    change (5 + certified_derivation_size _ certD + certified_derivation_size _ certC <=
-      16 * S (nf_core_size (product_normal domain index) + nf_core_size (product_normal codomain (S index)))).
-    lia.
+    clear ihD ihC.
+    destruct codomain; cbn [product_normal product_term] in *.
+    all: unshelve eexists;
+      [apply (stationary_type _ _ _ _ typed);
+        [apply dn_whnf_prod|
+         match goal with |- context [nfProd ?r ?a ?b ?x ?y] =>
+           change (nfProd r a b x y) with (nf_prod r a b x y) end;
+         apply dn_type_prod; [exact typed|apply normal_sort_eqb_refl|exact certD|exact certC]]|].
+    all: match goal with |- _ <= 16 * nf_core_size (nfProd _ _ _ ?a ?b) =>
+      change (5 + certified_derivation_size _ certD + certified_derivation_size _ certC <=
+        16 * S (nf_core_size a + nf_core_size b)) end; lia.
 Qed.
 
 Fixpoint graft (tree argument : product_tree) : product_tree :=

@@ -127,6 +127,15 @@ Proof.
     + exists a.(aa_dom), nA, a.(aa_sdom), narg. split; [exact cert3|cbn [nf_core_size]; lia].
     + eapply All_impl; [exact (IHcert7 _ _ _ _ _ _ eq_refl)|].
       intros x hx. eapply spine_certificate_weaken; [|exact hx]. cbn [nf_core_size]; lia.
+  (* Prop <= Type: the two spine steps through a stuck lift of a product *)
+  - injection shape as <- <- <- <- <- <-. constructor.
+    + exists a.(aa_dom), nA, a.(aa_sdom), narg. split; [exact cert3|cbn [nf_core_size]; lia].
+    + eapply All_impl; [exact (IHcert7 _ _ _ _ _ _ eq_refl)|].
+      intros x hx. eapply spine_certificate_weaken; [|exact hx]. cbn [nf_core_size]; lia.
+  - injection shape as <- <- <- <- <- <-. constructor.
+    + exists a.(aa_dom), nA, a.(aa_sdom), narg. split; [exact cert3|cbn [nf_core_size]; lia].
+    + eapply All_impl; [exact (IHcert7 _ _ _ _ _ _ eq_refl)|].
+      intros x hx. eapply spine_certificate_weaken; [|exact hx]. cbn [nf_core_size]; lia.
 Qed.
 
 (** The definitions' certificates, each smaller than the block's form. *)
@@ -183,6 +192,19 @@ Proof.
     match goal with IH : forall _ _ _ _ _ _ _, C.nj_neutral _ _ _ _ _ = _ -> _ |- _ => exact (IH _ _ _ _ _ _ _ eq_refl) end.
   - injection shape as <- -> <- <- <-;
     match goal with IH : forall _ _ _ _ _ _ _, C.nj_neutral _ _ _ _ _ = _ -> _ |- _ => exact (IH _ _ _ _ _ _ _ eq_refl) end.
+  (* Prop <= Type: the applications through a stuck lift of a product *)
+  - injection shape as <- split _ _ _.
+    destruct xs0 as [|x xs0 _] using rev_ind; [discriminate split|].
+    rewrite mkApps_snoc in split. unfold mkApp in split. injection split as _ _ _ _ _ ef _.
+    match goal with e : isFixApp _ = false |- _ => rewrite ef, isFixApp_fix_spine in e; discriminate e end.
+  - injection shape as <- split _ _ _.
+    destruct xs0 as [|x xs0 _] using rev_ind; [discriminate split|].
+    rewrite mkApps_snoc in split. unfold mkApp in split. injection split as _ _ _ _ _ ef _.
+    match goal with e : isFixApp _ = false |- _ => rewrite ef, isFixApp_fix_spine in e; discriminate e end.
+  - injection shape as <- split _ _ _.
+    destruct xs0 as [|x xs0 _] using rev_ind; [discriminate split|].
+    rewrite mkApps_snoc in split. unfold mkApp in split. injection split as _ _ _ _ _ ef _.
+    match goal with e : isFixApp _ = false |- _ => rewrite ef, isFixApp_fix_spine in e; discriminate e end.
 Qed.
 
 (** ** Strengthening *)
@@ -709,7 +731,7 @@ Proof.
         pose proof (shapeA := whnf_up_inner _ _ _ _ hw); clear hw; depelim inner; cofix_node_refute
     end.
   all: try solve [cofix_node_finish].
-  all: exfalso; destruct shapeA as [[wne|(? & ? & ? & eA)]|(? & eA)]; try discriminate eA.
+  all: exfalso; destruct shapeA as [[[wne|(? & ? & ? & eA)]|(? & eA)]|(? & ? & ? & ? & ? & eA)]; try discriminate eA.
   all: exact (whne_not_up _ wne _ _ _ _ eq_refl).
 Qed.
 

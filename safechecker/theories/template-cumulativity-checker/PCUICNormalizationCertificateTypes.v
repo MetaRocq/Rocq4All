@@ -53,6 +53,9 @@ Proof.
   induction cert; cbn [certified_spine_typing_statement] in *; try exact tt.
   - exact (fun typed => typed).
   - intro typed. apply IHcert7. exact t1.
+  (* Prop <= Type: the twin rules at a lowered or lifted product *)
+  - intro typed. apply IHcert7. exact t1.
+  - intro typed. apply IHcert7. exact t1.
 Qed.
 
 Lemma certified_spine_typing Γ h T args n T'
@@ -102,14 +105,14 @@ Lemma certified_inferred_product_cache Γ h T na sa sb A B nA nB
   {sT : sort & {nT : normal_form &
     TypingCertificates.deep_type Σ Γ T nT sT *
     (normal_type_el_eqb Σ sT nT (Sort.sort_of_product sa sb)
-      (nfProd na.(binder_relevance) sa sb nA nB) = true)}}.
+      (nf_prod na.(binder_relevance) sa sb nA nB) = true)}}.
 Proof.
   intros inferred annotated.
   destruct (annotated_typing_boundary annotated) as [r sortedProduct].
   destruct (inversion_tProd sortedProduct) as [binder body].
   pose proof (type_Prod Σ Γ na A B sa sb binder body) as canonicalProduct.
   assert (productCache : TypingCertificates.deep_type Σ Γ (tProd na sa sb A B)
-    (nfProd na.(binder_relevance) sa sb nA nB) (Sort.sort_of_product sa sb)).
+    (nf_prod na.(binder_relevance) sa sb nA nB) (Sort.sort_of_product sa sb)).
   { eapply TypingCertificates.dn_type_red.
     - eapply TypingCertificates.dn_red_type.
       + exact canonicalProduct.

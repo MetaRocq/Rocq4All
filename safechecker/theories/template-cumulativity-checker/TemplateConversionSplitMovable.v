@@ -226,7 +226,8 @@ Proof.
  destruct (template_split_normal_parts Γ a nh T nA U normal nonproof)
    as [W [query [residual [[red] [[stop] [[[typedW convW]] [[convF] [smallQ smallR]]]]]]]].
  destruct (PCUICTowerNormal.tower_prod_red Γ T W na sA sB D C red eT) as [sBW [CW [eW eCW]]].
- pose proof (shape := PCUICTowerNormal.tower_prod_whnf W Γ na sA sBW D CW stop eW). subst W.
+ pose proof (shape := PCUICTowerNormal.tower_arity_whnf wfΣ hNorm hInj (l := l) stop eW typedW
+   ltac:(rw eCW; exact eC)). subst W.
  destruct (retained_function_body (sq wfΣ) (sq hInj) (sq hHeads) (sq hNorm) (sq hComparison)
    Γ a query.(head_task_end) na sA sBW D CW U nh nA residual nonproof
    (sq query.(head_task_red)) (sq query.(head_task_stop))) as [nf [nB [bodyc lower]]].

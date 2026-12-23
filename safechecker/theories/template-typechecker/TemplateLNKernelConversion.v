@@ -4099,7 +4099,8 @@ Local Definition cumul_progress_goal n : Prop :=
   exists answer, graph step (cumul (locals Γ) (quote Γ X) (quote Γ A)) (Some answer).
 
 Local Lemma encoded_cumul_progress_step n :
-  (forall r sa sb nA nB, n = nfProd r sa sb nA nB -> cumul_progress_goal nB) ->
+  (forall m, PCUICNormalCoreSize.nf_core_size m < PCUICNormalCoreSize.nf_core_size n ->
+    cumul_progress_goal m) ->
   (forall Γ t u s r, Σ ⨾ Γ ⊢ t : tSort s -> Σ ⨾ Γ ⊢ u : tSort r ->
     exists answer, (compare Γ t u ↦ Some answer) /\
       (answer = true -> ∥ Chain Σ Γ t u ∥)) ->
@@ -4193,8 +4194,20 @@ Proof.
     pose proof (chain_trans (chain_trans (chain_sym cA) cAT) chΓ) as cHT.
     destruct (chain_product_right wfΣ hNorm hInj (normal_ctx_bridge_refl wΔ) wΔ
       (normal_ctx_move_typing wfΣ mv hHA) whΔ (chain_transport (fst mv) [] cHT))
-      as (nT & sTa & sTb & DT & BT & ->).
-    destruct (deep_type_whnf_product_parts whT0) as [nTA [nB [en [certD certB]]]].
+      as (nT & sTa & sTb & DT & BT & eT0).
+    (* Prop <= Type: the certified head may be a stuck lift of a product; recurse on its core *)
+    destruct (TemplateConversionSplitInferred.TemplateConversionTwoContextsInferredTotal.product_core_parts eT0 whT0) as [nTA [nB [en [certD certB]]]].
+    first [pose proof (chain_trans cHT (chain_sym (PCUICSafeConversionElChains.chain_core_right hT0
+             (chain_nil _ _ _)))) as cHT0
+          |pose proof (chain_trans cHT (chain_sym (PCUICSafeConversionElChains.chain_core_right wfΣ
+             hNorm hInj hT0 (chain_nil _ _ _)))) as cHT0].
+    first [pose proof (PCUICSafeConversionElChains.core_typing hT0) as hT00
+          |pose proof (PCUICSafeConversionElChains.core_typing wfΣ hNorm hInj hT0) as hT00].
+    revert cHT0; revert hT00.
+    match goal with |- typing _ _ _ (tSort ?x) -> _ => generalize x end.
+    rewrite eT0; clear eT0.
+    repeat match goal with x : context [T0] |- _ => clear x end; clear T0.
+    intros s0' hT0 cHT.
     pose proof (chain_products_codomains wfΣ hNorm hInj hHA cHT) as cod.
     destruct (chain_products_domains wfΣ hNorm hInj hHA hT0 cHT) as [_ [_ cDT]].
     destruct (inversion_tProd hT0) as [_ hBT].
@@ -4203,7 +4216,7 @@ Proof.
     pose proof (normal_ctx_move_vass_chain wfΣ mv
       (typing_wf_local (N.deep_type_has_type _ _ _ _ _ certB)) wA'
       (chain_transport (fst mv) [] (chain_sym cDT))) as mvB.
-    destruct (IH _ _ _ _ _ en _ _ X' A' BT sXc sAc sTb mvB hX'' hA' hBT' certB cod)
+    destruct (IH _ en _ _ X' A' BT sXc sAc sTb mvB hX'' hA' hBT' certB cod)
       as [answer body].
     exists answer. apply after_domains.
     eapply returns_call; [|constructor].
@@ -4224,10 +4237,10 @@ Local Theorem run_cumul_with_progress Γ X A sX sA :
 Proof.
   intros comparison hX hA.
   assert (progress : forall n, cumul_progress_goal n).
-  { induction n; apply encoded_cumul_progress_step.
-    all: try exact comparison.
-    all: intros * shape; try discriminate shape.
-    injection shape as <- <- <- <- <-. assumption. }
+  { intro n. remember (PCUICNormalCoreSize.nf_core_size n) as k eqn:ek. revert n ek.
+    induction k as [k IHk] using Wf_nat.lt_wf_ind. intros n ->.
+    apply encoded_cumul_progress_step; [|exact comparison].
+    intros m lt. exact (IHk _ lt m eq_refl). }
   destruct (comparison_type_normalization wfΣ hNorm hA) as [n cert].
   destruct (progress n Γ Γ X A A sX sA sA (normal_ctx_move_refl (typing_wf_local hX))
     hX hA hA cert (chain_nil Σ Γ A)) as [answer observed].
@@ -4243,7 +4256,8 @@ Local Definition cumul_goal n : Prop :=
   graph step (cumul (locals Γ) (quote Γ X) (quote Γ A)) (Some true).
 
 Local Lemma encoded_cumul_complete_step n :
-  (forall r sa sb nA nB, n = nfProd r sa sb nA nB -> cumul_goal nB) -> cumul_goal n.
+  (forall m, PCUICNormalCoreSize.nf_core_size m < PCUICNormalCoreSize.nf_core_size n ->
+    cumul_goal m) -> cumul_goal n.
 Proof.
   intros IH Γ Δ X A T sX sA sT mv hX hA hT cert cAT rX.
   pose proof (typing_wf_local hX) as wΓ.
@@ -4283,8 +4297,20 @@ Proof.
     pose proof (chain_trans (chain_trans (chain_sym cA) cAT) chΓ) as cHT.
     destruct (chain_product_right wfΣ hNorm hInj (normal_ctx_bridge_refl wΔ) wΔ
       (normal_ctx_move_typing wfΣ mv hHA) whΔ (chain_transport (fst mv) [] cHT))
-      as (nT & sTa & sTb & DT & BT & ->).
-    destruct (deep_type_whnf_product_parts whT0) as [nTA [nB [en [certD certB]]]].
+      as (nT & sTa & sTb & DT & BT & eT0).
+    (* Prop <= Type: the certified head may be a stuck lift of a product; recurse on its core *)
+    destruct (TemplateConversionSplitInferred.TemplateConversionTwoContextsInferredTotal.product_core_parts eT0 whT0) as [nTA [nB [en [certD certB]]]].
+    first [pose proof (chain_trans cHT (chain_sym (PCUICSafeConversionElChains.chain_core_right hT0
+             (chain_nil _ _ _)))) as cHT0
+          |pose proof (chain_trans cHT (chain_sym (PCUICSafeConversionElChains.chain_core_right wfΣ
+             hNorm hInj hT0 (chain_nil _ _ _)))) as cHT0].
+    first [pose proof (PCUICSafeConversionElChains.core_typing hT0) as hT00
+          |pose proof (PCUICSafeConversionElChains.core_typing wfΣ hNorm hInj hT0) as hT00].
+    revert cHT0; revert hT00.
+    match goal with |- typing _ _ _ (tSort ?x) -> _ => generalize x end.
+    rewrite eT0; clear eT0.
+    repeat match goal with x : context [T0] |- _ => clear x end; clear T0.
+    intros s0' hT0 cHT.
     pose proof (chain_products_codomains wfΣ hNorm hInj hHA cHT) as cod.
     destruct (chain_products_domains wfΣ hNorm hInj hHA hT0 cHT) as [_ [_ cDT]].
     destruct (inversion_tProd hT0) as [_ hBT].
@@ -4293,7 +4319,7 @@ Proof.
     pose proof (normal_ctx_move_vass_chain wfΣ mv
       (typing_wf_local (N.deep_type_has_type _ _ _ _ _ certB)) wA'
       (chain_transport (fst mv) [] (chain_sym cDT))) as mvB.
-    pose proof (IH _ _ _ _ _ en _ _ X' A' BT sXc sAc sTb mvB hX'' hA' hBT' certB cod rX'') as body.
+    pose proof (IH _ en _ _ X' A' BT sXc sAc sTb mvB hX'' hA' hBT' certB cod rX'') as body.
     start_cumul runX runA.
     cbn [trans K.read K.read_at K.syntax K.map_free_shared TemplateSyntaxSharing.syntax_equal
       K.map_free K.map_free_step template_cumul_heads].
@@ -4320,8 +4346,9 @@ Local Theorem run_cumul_with_complete Γ X A sX sA :
 Proof.
   intros hX hA raised.
   assert (complete : forall n, cumul_goal n).
-  { induction n; apply encoded_cumul_complete_step; intros * shape; try discriminate shape.
-    injection shape as <- <- <- <- <-. assumption. }
+  { intro n. remember (PCUICNormalCoreSize.nf_core_size n) as k eqn:ek. revert n ek.
+    induction k as [k IHk] using Wf_nat.lt_wf_ind. intros n ->.
+    apply encoded_cumul_complete_step. intros m lt. exact (IHk _ lt m eq_refl). }
   destruct (comparison_type_normalization wfΣ hNorm hA) as [n cert].
   apply (proj1 (computational_pfix_graph_iff step _ (Some true))).
   exact (complete n Γ Γ X A A sX sA sA (normal_ctx_move_refl (typing_wf_local hX))
@@ -10726,7 +10753,7 @@ Proof.
       - intro yes. destruct (proj1 agrees yes) as [chain]. constructor.
         exact (PCUICArityRaise.chain_substitution wfΣ (Δ := []) sub chain).
       - intros [chain]. apply (proj2 agrees). constructor. rewrite left, right.
-        exact (PCUICNormalSound.chain_weakening_0 wfΣ (Γ' := [vdef na sd body A]) extended chain). }
+        exact (MetaRocq.PCUIC.Conversion.PCUICChainCtxTransport.chain_weakening_0 wfΣ (Γ' := [vdef na sd body A]) extended chain). }
     destruct (IH L R (lower _ typedX) (lower _ typedY) base_agrees) as [finished|observed].
     + intros Δ l r suffix needed typedL typedR decides. eapply solve_guard; try eassumption.
       rewrite left, right. now apply guard_suffix_drop.
@@ -11613,6 +11640,13 @@ Proof.
       (chain_sym (chain_cons (r; converted) (chain_nil Σ Γ head)))) raised).
   destruct (raise_prod_target wfΣ hNorm hInj sortedC stopC raisedC)
     as (nc & sc & sd & D & E & shape).
+  (* Prop <= Type: the body of a stopped lift is not a lift *)
+  assert (eCC : PCUICChainCollapse.lift_core (PCUICChainCollapse.lift_core head) =
+    PCUICChainCollapse.lift_core head).
+  { clear -stopped. destruct head; try reflexivity.
+    destruct (PCUICNormalSound.certified_whnf_up_body _ _ _ _ _ stopped) as [_ noUp].
+    cbn [PCUICChainCollapse.lift_core]. destruct head; cbn in noUp; try reflexivity; discriminate noUp. }
+  rewrite eCC in shape. clear eCC.
   rewrite <- (UntypedCompletenessSteps.trans_lift_core head), shape in same_head.
   injection same_head as <- domain_same codomain_same.
   rewrite shape in sortedC, raisedC.
@@ -15505,6 +15539,12 @@ Proof.
   cbn zeta. intros left right certificate earlier.
   destruct (UntypedHeadCompleteness.product_normal_parts wfΣ hInj hNorm _ certificate
     _ _ _ _ _ _ _ _ _ _ _ eq_refl left) as [nA [nB [[-> dom_cert] cod_cert]]].
+  (* Prop <= Type: the form may record an outward lift at its root *)
+  assert (eSize : nf_core_size (nf_prod na.(binder_relevance) sa sb nA nB) =
+    S (nf_core_size nA + nf_core_size nB)).
+  { clear. destruct nB; cbn; try reflexivity.
+    match goal with |- context [if ?b then _ else _] => destruct b end; reflexivity. }
+  rewrite eSize in earlier. clear eSize.
   destruct (inversion_tProd left) as [domL codL].
   destruct (inversion_tProd right) as [domR codR].
   apply coupled_product_residual_progress; try assumption.
@@ -16066,10 +16106,11 @@ Proof.
     apply (proj2 (TemplateConversionSplitMovable.TemplateConversionTwoContextsMovableEntries.template_masked_some
        wfΣ ind md id variance ui uj declared variances)).
     exact (PCUICNormalComparisonSteps.masked_instance_cmp_eqb _ _ _ compatible). }
-  depelim forms.
+  destruct forms as [? ? ? ? ? ? ? ? ? ? e1 e2 ? hd ?|? p1 p2 c|? ? ? ? ? ? ? ? e e0 ? ? ? ?].
+  1: { exfalso. cbn [lift_core] in e1. discriminate e1. }
   - cbn [lift_core] in c.
     destruct (conv_typing wfΣ _ _ _ _ c) as [typedL typedR].
-    destruct (type_ctor_inj_ind_left hInj _ _ _ _ _ _ _ _
+    destruct (type_ctor_inj_ind_left wfΣ hNorm hInj _ _ _ _ _ _ _ _
       normalL normalR typedL typedR c) as [exact_node|movable_node].
     + destruct exact_node as (ui & args & md & id & shape & declared & _ & _ & compatible & _).
       injection shape as -> <- _.
@@ -16116,7 +16157,7 @@ Proof.
     | h : typing _ _ (tInd _ _ _) (tInd _ _ _) |- _ =>
       exact (UntypedHeadCompleteness.sorted_not_at_ind wfΣ hInj hNorm _ _ _ _ _ _ sorted h)
     end].
-  all: try solve [exfalso; destruct shape as [[neutral|(? & ? & ? & impossible)]|(? & impossible)];
+  all: try solve [exfalso; destruct shape as [[[neutral|(? & ? & ? & impossible)]|(? & impossible)]|(? & ? & ? & ? & ? & impossible)];
     try discriminate impossible; exact (PCUICNormalSound.certified_whne_not_up _ _ _ _ _ neutral)].
   all: try solve [match goal with h : TypingCertificates.certified_derivation _ (TypingCertificates.nj_args _ _ _ _) |- _ =>
     let certs := fresh "bounds" in
@@ -16149,10 +16190,11 @@ Proof.
   pose proof (normalL := TypingCertificates.dn_whnf_ind Σ Γ ind u args).
   pose proof (normalR := TypingCertificates.dn_whnf_ind Σ Γ j v args').
   pose proof (forms := chain_lagree wfΣ hNorm hInj left normalL normalR chain).
-  depelim forms.
+  destruct forms as [? ? ? ? ? ? ? ? ? ? e1 e2 ? hd ?|? p1 p2 c|? ? ? ? ? ? ? ? e e0 ? ? ? ?].
+  1: { exfalso. cbn [lift_core] in e1. discriminate e1. }
   - cbn [lift_core] in c.
     destruct (conv_typing wfΣ _ _ _ _ c) as [typedL typedR].
-    destruct (type_ctor_inj_ind_left hInj _ _ _ _ _ _ _ _
+    destruct (type_ctor_inj_ind_left wfΣ hNorm hInj _ _ _ _ _ _ _ _
       normalL normalR typedL typedR c) as [exact_node|movable_node].
     + destruct exact_node as (ui & xs & md' & id' & same & declared' & _ & _ & compatible & walk).
       injection same as -> <- <-.
@@ -18114,21 +18156,42 @@ Proof.
   destruct (PCUICNormalStructuralComplete.normal_form_up_cases n)
     as [[a [b [m ->]]]|[_ [strip _]]].
   - destruct (PCUICNormalSound.deep_normal_whnf_up_shape Σ Γ t A nA s a b m cert)
-      as (body & R & U & -> & _ & lifted).
-    pose proof (as_type := PCUICNormalSound.deep_normal_whnf_up_as_type Σ Γ a b body m R U lifted).
-    destruct (PCUICNormalStructuralComplete.deep_type_whnf_lift_core stopped as_type)
-      as [[_ core]|[i [u [args [md [id [v [node _]]]]]]]].
+      as (R & U & _ & lifted).
+    pose proof (as_type := PCUICNormalSound.deep_normal_whnf_up_as_type Σ Γ t a b m R U lifted).
+    (* Prop <= Type: a lifted form is the form of a lift, or of a product whose
+       codomain form is an outward lift; the latter is not neutral *)
+    assert (cases : {body : term & (t = tUp a b body) × N.deep_type_whnf Σ Γ body m a}).
+    { first [pose proof (PCUICNormalStructuralComplete.deep_type_whnf_up_cases Γ t a b m R as_type) as cs
+            |pose proof (PCUICNormalStructuralComplete.deep_type_whnf_up_cases wfΣ Γ t a b m R as_type) as cs
+            |pose proof (PCUICNormalStructuralComplete.deep_type_whnf_up_cases wfΣ hNorm hInj Γ t a b m R as_type) as cs].
+      destruct cs as [[body [-> [_ [_ [_ [_ typed]]]]]]|[isP _]].
+      { exists body. split; [reflexivity|exact typed]. }
+      exfalso. destruct t; try discriminate isP.
+      first [pose proof (PCUICNormalStructuralComplete.deep_type_whnf_product_parts as_type) as parts
+            |pose proof (PCUICNormalStructuralComplete.deep_type_whnf_product_parts wfΣ as_type) as parts
+            |pose proof (PCUICNormalStructuralComplete.deep_type_whnf_product_parts wfΣ hNorm hInj as_type) as parts].
+      destruct parts as [nTA [nB [en _]]].
+      cbn [nf_strip_up] in shape. revert en shape. clear. unfold nf_prod.
+      destruct nB; try discriminate.
+      match goal with |- context [if ?c then _ else _] => destruct c end; [|discriminate].
+      intro en. injection en as _ _ ->. cbn. discriminate. }
+    destruct cases as [body [-> typed]].
+    first [pose proof (PCUICNormalStructuralComplete.deep_type_whnf_lift_core wfΣ hNorm hInj stopped as_type) as lc
+          |pose proof (PCUICNormalStructuralComplete.deep_type_whnf_lift_core wfΣ stopped as_type) as lc].
+    destruct lc
+      as [[[_ core]|[i [u [args [md [id [v [node _]]]]]]]]|[isP _]];
+      [| |exfalso; cbn in isP; discriminate isP].
     + exact (PCUICNormalSound.deep_type_whnf_neutral_inv Γ _ _ _ shape core).
     + exfalso.
-      destruct (PCUICNormalSound.deep_type_whnf_up_inv Σ Γ (tUp a b body) a b m R as_type)
-        as [inner [same [_ [_ [_ [_ typed]]]]]].
-      injection same as <-.
       cbn [lift_core nf_strip_up] in node, shape.
       destruct (PCUICNormalStructuralComplete.normal_form_up_cases m)
         as [[x [y [m' ->]]]|[_ [strip _]]].
-      { destruct (PCUICNormalSound.deep_type_whnf_up_inv Σ Γ body x y m' a typed)
-          as [inner [same _]].
-        rewrite node in same. discriminate. }
+      { first [pose proof (PCUICNormalStructuralComplete.deep_type_whnf_up_cases Γ body x y m' a typed) as cs
+              |pose proof (PCUICNormalStructuralComplete.deep_type_whnf_up_cases wfΣ Γ body x y m' a typed) as cs
+              |pose proof (PCUICNormalStructuralComplete.deep_type_whnf_up_cases wfΣ hNorm hInj Γ body x y m' a typed) as cs].
+        destruct cs as [[inner [same _]]|[isP _]].
+        - rewrite node in same. discriminate.
+        - rewrite node in isP. discriminate isP. }
       rewrite strip in shape.
       destruct (PCUICNormalSound.deep_type_whnf_neutral_inv Γ body m a shape typed)
         as [X [k neutral]].
@@ -18749,7 +18812,8 @@ Proof.
   pose proof (raisedC := raise_chain_left Σ (chain_sym (lift_core_chain sorted)) raised).
   destruct (raise_prod_target wfΣ hNorm hInj sortedC stopC raisedC)
     as [nb [sc [sd [D [E shape]]]]].
-  rewrite <- (UntypedCompletenessSteps.trans_lift_core head), shape.
+  rewrite <- (UntypedCompletenessSteps.trans_lift_core head),
+    <- (UntypedCompletenessSteps.trans_lift_core (lift_core head)), shape.
   repeat eexists.
 Qed.
 
@@ -18779,7 +18843,7 @@ Proof.
   destruct (PCUICNormalStructuralComplete.chain_core_right wfΣ hNorm hInj
     left normal eq_refl eq_refl right stop related)
     as [(k & q & core & whnf & same)|nodes].
-  - destruct (type_ctor_inj_ind_left hInj _ _ _ _ _ _ _ _ normal whnf left core same)
+  - destruct (type_ctor_inj_ind_left wfΣ hNorm hInj _ _ _ _ _ _ _ _ normal whnf left core same)
       as [(v & arguments & md & id & -> & _)
          |(v & arguments & md & id & variance & _ & _ & _ & _ & _ & _ & [->|[x [y lifted]]])].
     + now exists v, arguments.
@@ -19188,6 +19252,15 @@ Proof.
   - intros Γ T f inferred. exact inferred.
   - exact carried_cons_with.
   - exact carried_application_with.
+  (* Prop <= Type: the quotation erases the stuck lift *)
+  - intros Γ T p S nb sc pB D Q a args R exposed rest.
+    exact (carried_cons_with Γ T nb sc pB D Q a args R exposed rest).
+  - intros Γ T p S nb sc pB D Q a args R exposed rest.
+    exact (carried_cons_with Γ T nb sc pB D Q a args R exposed rest).
+  - intros Γ na sa sb A B f a T p S nb sc pB D Q inferred exposed.
+    exact (carried_application_with Γ na sa sb A B f a T nb sc pB D Q inferred exposed).
+  - intros Γ na sa sb A B f a T p S nb sc pB D Q inferred exposed.
+    exact (carried_application_with Γ na sa sb A B f a T nb sc pB D Q inferred exposed).
   - intros Γ p u pars s c X md id cd pd v args declared count infer W exposed shape.
     exact (carried_projection_with Γ p u pars s c X md id cd pd v args W declared count infer exposed shape).
   - exact carried_case_with.
@@ -19277,6 +19350,15 @@ Proof.
   - intros Γ T f inferred. exact inferred.
   - exact carried_cons.
   - exact carried_application.
+  (* Prop <= Type: the quotation erases the stuck lift *)
+  - intros Γ T p S nb sc pB D Q a args R exposed rest.
+    exact (carried_cons Γ T nb sc pB D Q a args R exposed rest).
+  - intros Γ T p S nb sc pB D Q a args R exposed rest.
+    exact (carried_cons Γ T nb sc pB D Q a args R exposed rest).
+  - intros Γ na sa sb A B f a T p S nb sc pB D Q inferred exposed.
+    exact (carried_application Γ na sa sb A B f a T nb sc pB D Q inferred exposed).
+  - intros Γ na sa sb A B f a T p S nb sc pB D Q inferred exposed.
+    exact (carried_application Γ na sa sb A B f a T nb sc pB D Q inferred exposed).
   - intros Γ p u pars s c X md id cd pd v args declared count infer W exposed shape.
     exact (carried_projection Γ p u pars s c X md id cd pd v args W declared count infer exposed shape).
   - exact carried_case.
@@ -20533,7 +20615,10 @@ Proof.
     destruct rhs; cbn [PCUICRaiseJoin.head_class simple_type_head] in *; congruence.
   - destruct (PCUICNormalStructuralComplete.chain_product_right wfΣ hNorm hInj
       (normal_ctx_bridge_refl (typing_wf_local left)) (typing_wf_local right)
-      left stopped related) as (name & l & k & A & B & ->).
+      left stopped related) as (name & l & k & A & B & core).
+    assert (eCore : PCUICChainCollapse.lift_core rhs = rhs)
+      by (clear -unlifted; destruct rhs; cbn in *; first [reflexivity|contradiction]).
+    rewrite eCore in core. subst rhs.
     reflexivity.
 Qed.
 
@@ -22022,6 +22107,103 @@ Local Definition ranked_guards_at source target budget :=
       (quote (fields ++ target) Y) ↦ Some (PCUICNormalForms.normal_form_eqb Σ n m).
 
 
+(* Prop <= Type: the certificate of a stopped type is the certificate of
+   its weak head form, and a stopped head whose lift core is a product has
+   the size of that product. *)
+Local Lemma stopped_type_certificate Γ t n s :
+  TypingCertificates.whnf Σ Γ t -> TypingCertificates.deep_type Σ Γ t n s ->
+  TypingCertificates.deep_type_whnf Σ Γ t n s.
+Proof.
+  intros stopped cert. unfold TypingCertificates.deep_type in cert. depelim cert.
+  assert (endpoint : A' = t).
+  { unfold TypingCertificates.deep_red_type in cert1. depelim cert1.
+    depelim cert1_1; [reflexivity|].
+    exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj stopped cert1_1_1). }
+  subst A'. exact cert2.
+Qed.
+
+Local Lemma stopped_product_core_parts Γ t na sa sb A B n s :
+  TypingCertificates.whnf Σ Γ t -> TypingCertificates.deep_type Σ Γ t n s ->
+  lift_core t = tProd na sa sb A B ->
+  { nA : normal_form & { nB : normal_form &
+    (nf_core_size n = S (nf_core_size nA + nf_core_size nB)) ×
+    TypingCertificates.deep_type Σ Γ A nA sa ×
+    TypingCertificates.deep_type Σ (Γ ,, vass na sa A) B nB sb } }.
+Proof.
+  intros stopped cert core.
+  pose proof (wh := stopped_type_certificate Γ t n s stopped cert).
+  destruct t; cbn [lift_core] in core; try discriminate core.
+  - subst. destruct (PCUICNormalStructuralComplete.deep_type_whnf_up_parts wh) as [m [-> wm]].
+    destruct (PCUICNormalStructuralComplete.deep_type_whnf_product_parts wm) as [nA [nB [-> [cD cB]]]].
+    exists nA, nB. split; [|split; assumption].
+    rewrite TemplateConversionSplitInferred.TemplateConversionTwoContextsInferredTotal.nf_core_size_nf_up,
+      UntypedHeadCompleteness.nf_core_size_nf_prod. reflexivity.
+  - injection core as -> -> -> -> ->.
+    destruct (PCUICNormalStructuralComplete.deep_type_whnf_product_parts wh) as [nA [nB [-> [cD cB]]]].
+    exists nA, nB. split; [|split; assumption].
+    apply UntypedHeadCompleteness.nf_core_size_nf_prod.
+Qed.
+
+(* Prop <= Type: a stopped head may be the stuck lift of a product. The
+   residual dispatch reads the Template translation, which erases the lift,
+   so an answer for the lift cores is an answer for the heads. *)
+Local Lemma coupled_residual_answer_lift_core Γ lhs rhs u v :
+  typing Σ Γ lhs (tSort u) -> typing Σ Γ rhs (tSort v) ->
+  coupled_residual_answer Γ (lift_core lhs) (lift_core rhs) ->
+  coupled_residual_answer Γ lhs rhs.
+Proof.
+  intros sortedL sortedR child.
+  destruct (lift_core_typing sortedL) as [s typedL].
+  destruct (lift_core_typing sortedR) as [r typedR].
+  destruct child as [answer [observed accepts]].
+  exists answer. split.
+  - rewrite !trans_lift_core in observed. exact observed.
+  - intro joined. apply accepts.
+    right. exists s, r. split; [exact typedL|]. split; [exact typedR|].
+    destruct (sorted_related_chain Γ lhs rhs u v sortedL sortedR joined) as [chain].
+    constructor.
+    exact (chain_trans (chain_sym (PCUICRaiseJoin.lift_core_chain sortedL)) (chain_trans chain (PCUICRaiseJoin.lift_core_chain sortedR))).
+Qed.
+
+
+Local Lemma product_comparison_answer_lift_core (direct : bool) Γ lhs rhs u v :
+  typing Σ Γ lhs (tSort u) -> typing Σ Γ rhs (tSort v) ->
+  product_comparison_answer direct Γ (lift_core lhs) (lift_core rhs) ->
+  product_comparison_answer direct Γ lhs rhs.
+Proof.
+  intros sortedL sortedR child.
+  destruct (lift_core_typing sortedL) as [s typedL].
+  destruct (lift_core_typing sortedR) as [r typedR].
+  destruct child as [answer [observed accepts]].
+  exists answer. split.
+  - rewrite !trans_lift_core in observed. exact observed.
+  - intro joined. apply accepts.
+    right. exists s, r. split; [exact typedL|]. split; [exact typedR|].
+    destruct (sorted_related_chain Γ lhs rhs u v sortedL sortedR joined) as [chain].
+    constructor.
+    exact (chain_trans (chain_sym (PCUICRaiseJoin.lift_core_chain sortedL)) (chain_trans chain (PCUICRaiseJoin.lift_core_chain sortedR))).
+Qed.
+
+(* Prop <= Type: a stopped head whose lift core is a product is that product
+   or its stuck lift; in both cases its certificate contains the certificate
+   of the product. *)
+Local Lemma stopped_product_core_certificate Γ l n u na sa sb A B
+    (cert : TypingCertificates.deep_type_whnf Σ Γ l n u) :
+  lift_core l = tProd na sa sb A B ->
+  { n' : normal_form & { u' : sort &
+    { inner : TypingCertificates.deep_type_whnf Σ Γ (tProd na sa sb A B) n' u' &
+      PCUICCertifiedComparisonOrder.certified_derivation_size _ inner <= PCUICCertifiedComparisonOrder.certified_derivation_size _ cert } } }.
+Proof.
+  intro core. destruct l; cbn [lift_core] in core; try discriminate core.
+  - subst. unfold TypingCertificates.deep_type_whnf in cert. depelim cert.
+    1: solve [exfalso; match goal with
+      | w : TypingCertificates.certified_derivation _ (TypingCertificates.nj_whne _ (tUp _ _ _)) |- _ =>
+        exact (PCUICNormalSound.certified_whne_not_up _ _ _ _ _ w)
+      end].
+    exists nA, s, cert. simpl. lia.
+  - injection core as -> -> -> -> ->. exists n, u, cert. lia.
+Qed.
+
 Local Lemma ranked_product_residual_between Γ Λ Δ na nb sa sb sc sd A B C D n m s r budget
     (left : TypingCertificates.deep_type_whnf Σ Λ (tProd na sa sb A B) n s)
     (right : TypingCertificates.deep_type_whnf Σ Δ (tProd nb sc sd C D) m r) :
@@ -22069,11 +22251,14 @@ Proof.
           (normal_ctx_transport_vass_chain wfΣ (na' := na) (s' := sa)
             (typing_wf_local codR) (chain_sym domain))).
 Qed.
-Lemma ranked_sorted_product_between Γ Λ Δ lhs rhs n m u v na nb sa sb sc sd A B C D
+Lemma ranked_sorted_product_between Γ Λ Δ lhs rhs n m u v l h na nb sa sb sc sd A B C D
     (left : TypingCertificates.deep_type Σ Λ lhs n u)
     (right : TypingCertificates.deep_type Σ Δ rhs m v)
-    (redL : TypingCertificates.whred Σ Λ lhs (tProd na sa sb A B))
-    (redR : TypingCertificates.whred Σ Δ rhs (tProd nb sc sd C D)) :
+    (redL : TypingCertificates.whred Σ Λ lhs l)
+    (redR : TypingCertificates.whred Σ Δ rhs h)
+    (stopL : TypingCertificates.whnf Σ Λ l) (stopR : TypingCertificates.whnf Σ Δ h) :
+  lift_core l = tProd na sa sb A B ->
+  lift_core h = tProd nb sc sd C D ->
   let budget := PCUICCertifiedComparisonOrder.certified_derivation_size _ left +
     PCUICCertifiedComparisonOrder.certified_derivation_size _ right in
   ranked_context (Σ := Σ) Λ Γ -> ranked_context (Σ := Σ) Δ Γ ->
@@ -22082,7 +22267,7 @@ Lemma ranked_sorted_product_between Γ Λ Δ lhs rhs n m u v na nb sa sb sc sd A
   ranked_type_children_at budget ->
   coupled_value_progress Γ lhs rhs.
 Proof.
-  cbn zeta. intros contextL contextR smallerL smallerR earlier.
+  cbn zeta. intros coreL coreR contextL contextR smallerL smallerR earlier.
   pose proof (moveL := ranked_to_target _ _ contextL).
   pose proof (moveR := ranked_to_target _ _ contextR).
   pose proof (bodiesL := ranked_bodies _ _ contextL).
@@ -22105,8 +22290,6 @@ Proof.
     translated Δ Γ rhs (tSort v) (Sort.super v) taskR typedR sortedR typedR' sortedR'
     ltac:(destruct v; reflexivity) bodiesR moveR
     (fun fields X Y r n m p q bound => smallerR fields X Y r n m p q ltac:(lia))).
-  pose proof (stopL := TypingCertificates.dn_whnf_prod Σ Λ na sa sb A B).
-  pose proof (stopR := TypingCertificates.dn_whnf_prod Σ Δ nb sc sd C D).
   pose proof (endL := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj
     (TemplateConversionHeadRanks.TemplateConversionRank.head_task_red taskL)
     (TemplateConversionHeadRanks.TemplateConversionRank.head_task_stop taskL) redL stopL).
@@ -22119,14 +22302,24 @@ Proof.
   pose proof (sameL := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj left1_1 left1_2 redL stopL).
   pose proof (sameR := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj right1_1 right1_2 redR stopR).
   subst A'. subst A'0.
-  destruct (ranked_product_residual_between Γ Λ Δ na nb sa sb sc sd A B C D n m u v
+  destruct (stopped_product_core_certificate Λ l n u _ _ _ _ _ left2 coreL)
+    as [n' [u' [innerL boundL]]].
+  destruct (stopped_product_core_certificate Δ h m v _ _ _ _ _ right2 coreR)
+    as [m' [v' [innerR boundR]]].
+  assert (cores : coupled_residual_answer Γ (lift_core l) (lift_core h)).
+  { rewrite coreL, coreR.
+    exact (ranked_product_residual_between Γ Λ Δ na nb sa sb sc sd A B C D n' m' u' v'
     (S (S (PCUICCertifiedComparisonOrder.certified_derivation_size _ left1_1 +
            PCUICCertifiedComparisonOrder.certified_derivation_size _ left1_2) +
         PCUICCertifiedComparisonOrder.certified_derivation_size _ left2) +
      S (S (PCUICCertifiedComparisonOrder.certified_derivation_size _ right1_1 +
            PCUICCertifiedComparisonOrder.certified_derivation_size _ right1_2) +
         PCUICCertifiedComparisonOrder.certified_derivation_size _ right2))
-    left2 right2 ltac:(lia) contextL contextR earlier) as [answer [observed accepts]].
+    innerL innerR ltac:(lia) contextL contextR earlier). }
+  destruct (coupled_residual_answer_lift_core Γ l h u v
+    (snd (conv_typing wfΣ _ _ _ _ (moveL.2.2 [] _ _ _ c)))
+    (snd (conv_typing wfΣ _ _ _ _ (moveR.2.2 [] _ _ _ c0))) cores)
+    as [answer [observed accepts]].
   pose proof (stitched := run_coupled_type_residuals_observe wfΣ hInj hNorm translated
     transparent Γ lhs rhs u v _ _ (Some answer) typedL' typedR' observedL observedR observed).
   destruct (input_or_head_shortcut _ _ _ _) in stitched.
@@ -22199,11 +22392,13 @@ Proof.
   - apply TypingCertificates.dn_whnf_ne. eapply transport; exact certificate2.
   - pose proof (not_intro := PCUICNormalSound.whnf_up_not_intro Σ source s0 s' A stopped).
     depelim certificate; cbn in not_intro; try contradiction.
-    + apply TypingCertificates.dn_whnf_up_sort; assumption.
-    + apply TypingCertificates.dn_whnf_up_ind; assumption.
-    + apply TypingCertificates.dn_whnf_up_ind; assumption.
-    + apply TypingCertificates.dn_whnf_up_ne; [assumption|].
-      eapply transport; exact certificate2.
+    (* Prop <= Type: a lifted propositional product is a stopping point too *)
+    all: first
+      [apply TypingCertificates.dn_whnf_up_sort; assumption
+      |apply TypingCertificates.dn_whnf_up_prod; assumption
+      |apply TypingCertificates.dn_whnf_up_ind; assumption
+      |apply TypingCertificates.dn_whnf_up_ne; [assumption|];
+       eapply transport; eassumption].
 Qed.
 
 Local Lemma ranked_head_stop_in_context source target X i u
@@ -22291,7 +22486,7 @@ Qed.
 
 Local Lemma ranked_nonproduct_simple_heads Γ lhs rhs u v :
   simple_type_head (lift_core lhs) && simple_type_head (lift_core rhs) = true ->
-  (PCUICAstUtils.isProd lhs && PCUICAstUtils.isProd rhs) = false ->
+  (PCUICAstUtils.isProd (lift_core lhs) && PCUICAstUtils.isProd (lift_core rhs)) = false ->
   TypingCertificates.whnf Σ Γ lhs -> TypingCertificates.whnf Σ Γ rhs ->
   typing Σ Γ lhs (tSort u) -> typing Σ Γ rhs (tSort v) ->
   coupled_residual_answer Γ lhs rhs.
@@ -22300,19 +22495,8 @@ Proof.
   apply andb_true_iff in shapes as [shapeL shapeR].
   destruct (lift_core_typing sortedL) as [s typedL].
   destruct (lift_core_typing sortedR) as [r typedR].
-  assert (separate : forall L R,
-    L = lift_core lhs -> R = lift_core rhs ->
-    PCUICAstUtils.isProd L && PCUICAstUtils.isProd R = false).
-  { intros L R -> ->.
-    destruct lhs; destruct rhs; try exact products; try reflexivity;
-      cbn [lift_core PCUICAstUtils.isProd].
-    all: repeat match goal with
-    | H : TypingCertificates.whnf ?env ?ctx (tUp ?a ?b ?t) |- context [PCUICAstUtils.isProd ?t] =>
-      pose proof (PCUICNormalSound.whnf_up_not_intro env ctx a b t H) as fact;
-      destruct t; try reflexivity; try contradiction
-    end. }
-  assert (child : coupled_residual_answer Γ (lift_core lhs) (lift_core rhs)).
-  { pose proof (separate _ _ eq_refl eq_refl) as diff.
+  apply (coupled_residual_answer_lift_core Γ lhs rhs u v sortedL sortedR).
+  pose proof products as diff.
     remember (lift_core lhs) as L in typedL, shapeL, diff |- *.
     remember (lift_core rhs) as R in typedR, shapeR, diff |- *.
     clear HeqL HeqR.
@@ -22326,15 +22510,7 @@ Proof.
         (type_Prod _ _ _ _ _ _ _ dom cod) (PCUICConversionBoundary.conv_boundary_Sort_wf typedL))).
     - destruct (inversion_tProd typedL) as [dom cod].
       exact (proj2 (coupled_sort_product_residual_progress _ _ _ _ _ _ _
-        (type_Prod _ _ _ _ _ _ _ dom cod) (PCUICConversionBoundary.conv_boundary_Sort_wf typedR))). }
-  destruct child as [answer [observed accepts]].
-  exists answer. split.
-  - rewrite !trans_lift_core in observed. exact observed.
-  - intro joined. apply accepts.
-    right. exists s, r. split; [exact typedL|]. split; [exact typedR|].
-    destruct (sorted_related_chain Γ lhs rhs u v sortedL sortedR joined) as [chain].
-    constructor.
-    exact (chain_trans (chain_sym (PCUICRaiseJoin.lift_core_chain sortedL)) (chain_trans chain (PCUICRaiseJoin.lift_core_chain sortedR))).
+        (type_Prod _ _ _ _ _ _ _ dom cod) (PCUICConversionBoundary.conv_boundary_Sort_wf typedR))).
 Qed.
 
 Import TemplateConversionSplitValues.TemplateConversionTwoContextsOrdinarySpines.
@@ -22455,11 +22631,11 @@ Proof.
   { exfalso. exact (@orec_lt_ret_inv _ _ step (comparison_request parent) child (Some true) edge). }
   cbn [length] in length_eq. injection length_eq as lengths.
   destruct (template_split_ordinary_step_of _ _ _ _ _ _ _ walkL)
-    as [na sa sb D E sT nx nD redL argL sortedL productL headL redBoundL argBoundL restL].
+    as [na sa sb D E sT sPL WL nx nD redL stopL sameL argL sortedL productL headL redBoundL argBoundL restL].
   destruct (template_split_ordinary_step_of _ _ _ _ _ _ _ walkR)
-    as [nb sc sd F G sU ny nF redR argR sortedR productR headR redBoundR argBoundR restR].
+    as [nb sc sd F G sU sPR WR ny nF redR stopR sameR argR sortedR productR headR redBoundR argBoundR restR].
   pose proof (domains := ranked_spine_argument_domains Γ f g na nb sa sb sc sd D E F G
-    sT sU (moveL.2.1 [] _ _ headL) (moveR.2.1 [] _ _ headR)
+    sPL sPR (moveL.2.1 [] _ _ headL) (moveR.2.1 [] _ _ headR)
     (moveL.2.1 [] _ _ productL) (moveR.2.1 [] _ _ productR) agrees).
   cbn [map compare_arguments and_then lift_comparison] in edge.
   destruct (@orec_lt_rec_inv _ _ step (comparison_request parent) _ child _ edge)
@@ -22514,11 +22690,11 @@ Proof.
   { exists true. split; [constructor|reflexivity]. }
   cbn [length] in length_eq. injection length_eq as lengths.
   destruct (template_split_ordinary_step_of _ _ _ _ _ _ _ walkL)
-    as [na sa sb D E sT nx nD redL argL sortedL productL headL redBoundL argBoundL restL].
+    as [na sa sb D E sT sPL WL nx nD redL stopL sameL argL sortedL productL headL redBoundL argBoundL restL].
   destruct (template_split_ordinary_step_of _ _ _ _ _ _ _ walkR)
-    as [nb sc sd F G sU ny nF redR argR sortedR productR headR redBoundR argBoundR restR].
+    as [nb sc sd F G sU sPR WR ny nF redR stopR sameR argR sortedR productR headR redBoundR argBoundR restR].
   pose proof (domains := ranked_spine_argument_domains Γ f g na nb sa sb sc sd D E F G
-    sT sU (moveL.2.1 [] _ _ headL) (moveR.2.1 [] _ _ headR)
+    sPL sPR (moveL.2.1 [] _ _ headL) (moveR.2.1 [] _ _ headR)
     (moveL.2.1 [] _ _ productL) (moveR.2.1 [] _ _ productR) agrees).
   pose proof (actualL := moveL.2.1 [] _ _
     (TypingCertificates.deep_normal_soundness Σ _ _ _ _ _ _ argL)).
@@ -23026,6 +23202,10 @@ Proof.
       (dpt_sort Σ Γ sort) normalL normalR converted).
 Qed.
 
+Local Lemma neutral_strip_nf_prod r sA sB nA nB :
+  PCUICNormalSound.neutral_nf (nf_strip_up (nf_prod r sA sB nA nB)) = false.
+Proof. unfold nf_prod. destruct nB; try reflexivity. destruct (_ && _); reflexivity. Qed.
+
 Local Lemma ranked_neutral_type_cert Γ lhs n s
   (cert : TypingCertificates.deep_type_whnf Σ Γ lhs n s) :
   TypingCertificates.whnf Σ Γ lhs ->
@@ -23037,7 +23217,8 @@ Local Lemma ranked_neutral_type_cert Γ lhs n s
 Proof.
   revert lhs n s cert.
   fix IH 4. intros lhs n s cert stopped shape.
-  depelim cert; cbn [nf_strip_up] in shape; try discriminate shape.
+  depelim cert; cbn [nf_strip_up] in shape; try discriminate shape;
+    try (rewrite neutral_strip_nf_prod in shape; discriminate shape).
   - rewrite (PCUICChainCollapse.whne_core cert1).
     assert (plain : nf_strip_up n = n).
     { pose proof (neutral := PCUICNormalSound.normal_derivation_neutral_nf _ _ cert2).
@@ -23046,7 +23227,9 @@ Proof.
     exists A', S, cert2.
     change (PCUICCertifiedComparisonOrder.certified_derivation_size _ cert2 < Datatypes.S (PCUICCertifiedComparisonOrder.certified_derivation_size _ cert1 + PCUICCertifiedComparisonOrder.certified_derivation_size _ cert2 + PCUICCertifiedComparisonOrder.certified_derivation_size _ cert3)). lia.
   - assert (erased : nf_strip_up (nf_up s0 s' nA) = nf_strip_up nA).
-    { destruct nA; try reflexivity. discriminate shape. }
+    { destruct nA; try reflexivity. exfalso. cbn [nf_up] in shape.
+      match type of shape with context [if ?b then _ else _] => destruct b end;
+        discriminate shape. }
     rewrite erased in shape.
     destruct (PCUICNormalSound.certified_whnf_up_body Σ Γ s0 s' A stopped) as [body _].
     replace (lift_core (tUp s0 s' A)) with (lift_core A)
@@ -25463,12 +25646,11 @@ Proof.
   - depelim walk. constructor.
   - destruct (TemplateConversionSplitNeutrals.TemplateConversionTwoContextsSpines.template_split_spine_view_of
       wfΣ Γ f T a args n R walk)
-      as [na sa sb D E s nD nx nr sorted reduction stopping relevance argument rest
+      as [na sa sb D E s sP W nD nx nr sorted reduction stopping same relevance argument rest
         smaller product function applied].
-    refine (ordinary_walk_cons Γ budget f T a args R na sa sb D E s nx nD
-      reduction argument sorted product function _ _ _).
-    + pose proof (TemplateConversionHeadRanks.TemplateConversionRank.certified_derivation_size_positive _ stopping).
-      lia.
+    refine (ordinary_walk_cons Γ budget f T a args R na sa sb D E s sP W nx nD
+      reduction stopping argument same sorted product function _ _ _).
+    + lia.
     + lia.
     + exact (IH _ _ _ _ rest budget ltac:(lia)).
 Qed.
@@ -27815,7 +27997,7 @@ Local Definition ranked_rigid_sorted_heads Γ l h :=
   (ranked_inductive_heads_ready Γ l h ||
   (eqb_template_term (trans l) (trans h) ||
   ((simple_type_head (lift_core l) && simple_type_head (lift_core h) &&
-    negb (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h)) ||
+    negb (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h))) ||
   simple_head_mismatch l h) ||
   (negb (simple_type_head (lift_core l) && simple_type_head (lift_core h)) &&
     negb (simple_head_mismatch l h) && inductive_mismatch l h))).
@@ -27824,27 +28006,21 @@ Local Lemma counted_sorted_head_shapes Γ t s :
   typing Σ Γ t (tSort s) -> TypingCertificates.whnf Σ Γ t ->
   UntypedHeadCompleteness.ast_shape_sort (trans t) =
     UntypedHeadCompleteness.shape_sort (lift_core t) /\
-  UntypedHeadCompleteness.ast_shape_prod (trans t) = PCUICAstUtils.isProd t.
+  UntypedHeadCompleteness.ast_shape_prod (trans t) = PCUICAstUtils.isProd (lift_core t).
 Proof.
   intros sorted stopped.
   destruct (UntypedCompletenessSteps.lift_core_whnf Γ t stopped
     (UntypedCompletenessSteps.sorted_not_upA wfΣ hInj hNorm Γ t s sorted)) as [_ core].
   rewrite <- (UntypedCompletenessSteps.trans_lift_core t) at 1 2.
   destruct (UntypedHeadCompleteness.trans_shape (lift_core t) core) as [sort product].
-  split; [exact sort|]. rewrite product.
-  destruct t; try reflexivity.
-  match type of stopped with
-  | TypingCertificates.whnf _ _ (tUp ?u ?v ?body) =>
-      pose proof (PCUICNormalSound.whnf_up_not_intro Σ Γ u v body stopped) as shape;
-      destruct body; try reflexivity; contradiction
-  end.
+  split; [exact sort|exact product].
 Qed.
 
 Local Lemma counted_guard_neutral_work Γ l h u v answer cost :
   typing Σ Γ l (tSort u) -> typing Σ Γ h (tSort v) ->
   TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
   ranked_rigid_sorted_heads Γ l h = false ->
-  (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = false ->
+  (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = false ->
   TemplateDeltaFreeWork.weighted
     (TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes))
     (counted_guard_heads universes (trans_local Γ) (trans l) (trans h)) (Some answer) cost ->
@@ -28118,17 +28294,24 @@ Qed.
 
 Local Lemma ranked_ordinary_product_children Γ l h u v :
   typing Σ Γ l (tSort u) -> typing Σ Γ h (tSort v) ->
-  (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = true ->
-  coupled_residual_answer Γ l h \/ ranked_product_children_need_comparison Γ l h.
+  (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = true ->
+  coupled_residual_answer Γ l h \/
+  ranked_product_children_need_comparison Γ (lift_core l) (lift_core h).
 Proof.
   intros typedL typedR products.
-  destruct l as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
-    try discriminate products.
-  destruct h as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
-    try discriminate products.
-  exact (inspect_product_children Γ na nb sa sb sc sd A B C D u v _ _ typedL typedR
-    (ranked_sorted_head_progress_or_wait Γ A C sa sc)
-    (ranked_sorted_head_progress_or_wait (Γ ,, vass na sa A) B D sb sd)).
+  destruct (lift_core_typing typedL) as [u' coreL].
+  destruct (lift_core_typing typedR) as [v' coreR].
+  assert (cores : coupled_residual_answer Γ (lift_core l) (lift_core h) \/
+    ranked_product_children_need_comparison Γ (lift_core l) (lift_core h)).
+  { destruct (lift_core l) as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
+      try discriminate products.
+    destruct (lift_core h) as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
+      try discriminate products.
+    exact (inspect_product_children Γ na nb sa sb sc sd A B C D u' v' _ _ coreL coreR
+      (ranked_sorted_head_progress_or_wait Γ A C sa sc)
+      (ranked_sorted_head_progress_or_wait (Γ ,, vass na sa A) B D sb sd)). }
+  destruct cores as [done|pending]; [left|right; exact pending].
+  exact (coupled_residual_answer_lift_core Γ l h u v typedL typedR done).
 Qed.
 
 (* Record the actual route to the outstanding request. A codomain is
@@ -28141,10 +28324,10 @@ Inductive ranked_sorts_need_comparison : context -> term -> term -> sort -> sort
     convSpec0 typing Σ Γ a l (tSort u) -> convSpec0 typing Σ Γ b h (tSort v) ->
     TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
     ranked_rigid_sorted_heads Γ l h = false ->
-    (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = false ->
+    (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = false ->
     ranked_sorts_need_comparison Γ a b u v
-| sorted_path_product Γ a b u v na nb sa sb sc sd A B C D :
-    let l := tProd na sa sb A B in let h := tProd nb sc sd C D in
+| sorted_path_product Γ a b u v l h na nb sa sb sc sd A B C D :
+    lift_core l = tProd na sa sb A B -> lift_core h = tProd nb sc sd C D ->
     carried_head Γ a l -> carried_head Γ b h ->
     convSpec0 typing Σ Γ a l (tSort u) -> convSpec0 typing Σ Γ b h (tSort v) ->
     ReflectEq.eqb na.(binder_relevance) nb.(binder_relevance) = true ->
@@ -28168,44 +28351,43 @@ Proof.
   - now left.
   - right. apply sorted_path_wait. now left.
   - right. apply sorted_path_wait. now right.
-  - destruct (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h)%bool eqn:products.
+  - destruct (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h))%bool eqn:products.
     2: { right. eapply sorted_path_heads; eassumption. }
-    destruct l as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
-      try discriminate products.
-    destruct h as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
-      try discriminate products.
     pose proof (prodL := snd (conv_typing wfΣ _ _ _ _ convL)).
     pose proof (prodR := snd (conv_typing wfΣ _ _ _ _ convR)).
-    destruct (inversion_tProd prodL) as [domL codL].
-    destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm
-      (conv_boundary_vass_typ domL)) as [nA certA].
-    destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm codL) as [nB certB].
-    pose (product := type_Prod Σ Γ na A B sa sb domL codL).
-    pose (form := TypingCertificates.dn_type_prod Σ _ _ _ _ _ _ _ _ _ product
-      (PCUICNormalForms.normal_sort_eqb_refl Σ _) certA certB).
-    pose (stationary := TypingCertificates.dn_red_type Σ _ _ _ _ product
-      (TypingCertificates.dn_red_refl Σ _ _) (TypingCertificates.dn_whnf_prod Σ _ _ _ _ _ _)
-      (conv_refl_sort product)).
+    destruct (lift_core_typing prodL) as [u' coreL].
+    destruct (lift_core_typing prodR) as [v' coreR].
+    destruct (lift_core l) as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?] eqn:shapeL;
+      try discriminate products.
+    destruct (lift_core h) as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?] eqn:shapeR;
+      try discriminate products.
+    destruct (PCUICNormalComparisonInduction.comparison_type_normalization wfΣ hNorm prodL)
+      as [m stoppedForm].
     destruct (PCUICNormalComparisonInduction.joint_comparison_induction wfΣ hNorm hInj hComparison
       (S (PCUICNormalRenaming.nf_size n))) as [types _].
     pose proof (same := UntypedCompleteness.normal_form_eqb_size _ _ _ (types _ (Nat.lt_succ_diag_r _)
       _ _ _ _ _ _ _ _ (normal_ctx_bridge_refl (typing_wf_local typedL)) certificate
-      (TypingCertificates.dn_type_red Σ _ _ _ _ _ stationary form) convL)).
-    cbn [nf_core_size] in same.
-    destruct (inspect_product_children Γ na nb sa sb sc sd A B C D u v
+      stoppedForm convL)).
+    destruct (stopped_product_core_parts Γ l na sa sb A B m u stopL stoppedForm shapeL)
+      as [nA [nB [parts [certA certB]]]].
+    rewrite parts in same.
+    destruct (inspect_product_children Γ na nb sa sb sc sd A B C D u' v'
       (ranked_sorts_need_comparison Γ A C sa sc)
-      (ranked_sorts_need_comparison (Γ ,, vass na sa A) B D sb sd) prodL prodR
+      (ranked_sorts_need_comparison (Γ ,, vass na sa A) B D sb sd) coreL coreR
       (fun left right => walk (nf_core_size nA) ltac:(lia) Γ A C sa sc nA left right certA eq_refl)
       (fun left right => walk (nf_core_size nB) ltac:(lia) _ B D sb sd nB left right certB eq_refl))
-      as [[answer [observed accepts]]|[relevance pending]].
+      as [cores|[relevance pending]].
     + left.
+      rewrite <- shapeL, <- shapeR in cores.
+      destruct (coupled_residual_answer_lift_core Γ l h u v prodL prodR cores)
+        as [answer [observed accepts]].
       pose proof (stitched := run_coupled_type_residuals_observe wfΣ hInj hNorm translated transparent
         Γ a b u v _ _ (Some answer) typedL typedR exposedL exposedR observed).
       destruct (input_or_head_shortcut _ _ _ _) in stitched.
       * exists true. split; [exact stitched|reflexivity].
       * exists answer. split; [exact stitched|]. intro joined. apply accepts.
         exact (related_at_heads Γ a b _ _ _ _ convL convR joined).
-    + right. eapply sorted_path_product; eassumption.
+    + right. eapply (sorted_path_product Γ a b u v l h); eassumption.
 Qed.
 
 End SortedProgressFromHeads.
@@ -28337,24 +28519,30 @@ Local Lemma counted_product_heads_progress Γ X Y s r left right answer count re
   typing Σ Γ X (tSort s) -> typing Σ Γ Y (tSort r) ->
   carried_head Γ X left -> carried_head Γ Y right ->
   convSpec0 typing Σ Γ X left (tSort s) -> convSpec0 typing Σ Γ Y right (tSort r) ->
-  (PCUICAstUtils.isProd left && PCUICAstUtils.isProd right) = true ->
+  (PCUICAstUtils.isProd (lift_core left) && PCUICAstUtils.isProd (lift_core right)) = true ->
   TemplateDeltaFreeWork.weighted
     (TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes))
     (counted_guard_heads universes (trans_local Γ) (trans left) (trans right)) (Some answer) residual_cost ->
   residual_cost < count -> coupled_value_progress Γ X Y.
 Proof.
   intros open_product earlier typedX typedY exposeL exposeR convertedL convertedR products measured smaller.
-  destruct left as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
-    try discriminate products.
-  destruct right as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
-    try discriminate products.
-  pose proof (left := snd (conv_typing wfΣ _ _ _ _ convertedL)).
-  pose proof (right := snd (conv_typing wfΣ _ _ _ _ convertedR)).
-  destruct (inversion_tProd left) as [domL codL].
-  destruct (inversion_tProd right) as [domR codR].
-  destruct (counted_product_progress Γ na nb sa sb sc sd A B C D answer count residual_cost
-    open_product earlier (type_Prod _ _ _ _ _ _ _ domL codL) (type_Prod _ _ _ _ _ _ _ domR codR)
-    measured smaller) as [decision [observed accepts]].
+  pose proof (headL := snd (conv_typing wfΣ _ _ _ _ convertedL)).
+  pose proof (headR := snd (conv_typing wfΣ _ _ _ _ convertedR)).
+  assert (cores : coupled_residual_answer Γ (lift_core left) (lift_core right)).
+  { destruct (lift_core_typing headL) as [s' coreL].
+    destruct (lift_core_typing headR) as [r' coreR].
+    rewrite <- (trans_lift_core left), <- (trans_lift_core right) in measured.
+    destruct (lift_core left) as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
+      try discriminate products.
+    destruct (lift_core right) as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
+      try discriminate products.
+    destruct (inversion_tProd coreL) as [domL codL].
+    destruct (inversion_tProd coreR) as [domR codR].
+    exact (counted_product_progress Γ na nb sa sb sc sd A B C D answer count residual_cost
+      open_product earlier (type_Prod _ _ _ _ _ _ _ domL codL) (type_Prod _ _ _ _ _ _ _ domR codR)
+      measured smaller). }
+  destruct (coupled_residual_answer_lift_core Γ left right s r headL headR cores)
+    as [decision [observed accepts]].
   pose proof (stitched := run_coupled_type_residuals_observe wfΣ hInj hNorm translated transparent
     Γ X Y s r _ _ (Some decision) typedX typedY exposeL exposeR observed).
   destruct (input_or_head_shortcut _ _ _ _) in stitched.
@@ -29615,7 +29803,7 @@ Definition counted_guard_residual_progress : Prop :=
     convSpec0 typing Σ Γ X l (tSort s) -> convSpec0 typing Σ Γ Y h (tSort r) ->
     TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
     ranked_rigid_sorted_heads Γ l h = false ->
-    (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = false ->
+    (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = false ->
     TemplateDeltaFreeWork.local_calls declarations universes (template_completed_backend declarations universes)
       (request_neutral (trans_local Γ) (trans l) (trans h)) (Some answer) neutral_cost ->
     counted_neutral_children declarations universes (trans_local Γ)
@@ -29656,7 +29844,7 @@ Proof.
       - apply (ranked_rigid_sort_progress Γ X Y s r typedX typedY).
         apply sq. exists l, h.
         exact (exposedL, (exposedR, (convertedL, (convertedR, (stopL, (stopR, rigid)))))).
-      - destruct ((PCUICAstUtils.isProd l && PCUICAstUtils.isProd h)) eqn:products.
+      - destruct ((PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h))) eqn:products.
         + exact (counted_product_heads_progress Γ X Y s r l h reference count residual_cost
             product_context_progress earlier typedX typedY exposedL exposedR convertedL convertedR products measured bound).
         + destruct (counted_guard_neutral_work Γ l h s r reference residual_cost
@@ -30051,7 +30239,7 @@ Local Lemma counted_split_product_residual (direct : bool) Γ Δ target l h s r 
    else counted_split_comparisons_below count) ->
   split_comparison_context Γ target -> split_comparison_context Δ target ->
   typing Σ Γ l (tSort s) -> typing Σ Δ h (tSort r) ->
-  (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = true ->
+  (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = true ->
   TemplateDeltaFreeWork.weighted (TemplateDeltaFreeWork.split_calls declarations universes
       (template_completed_backend declarations universes)) (counted_split_guard_heads universes (trans_local Γ) (trans_local Δ)
     (trans l) (trans h)) (Some answer) cost ->
@@ -30059,12 +30247,17 @@ Local Lemma counted_split_product_residual (direct : bool) Γ Δ target l h s r 
   product_comparison_answer direct target l h.
 Proof.
   intros earlier moveL moveR typedL typedR products measured smaller.
-  destruct l as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
+  apply (product_comparison_answer_lift_core direct target l h s r
+    (EC.ctx_moves_typing wfΣ moveL.1 typedL) (EC.ctx_moves_typing wfΣ moveR.1 typedR)).
+  destruct (lift_core_typing typedL) as [s' coreL].
+  destruct (lift_core_typing typedR) as [r' coreR].
+  rewrite <- (trans_lift_core l), <- (trans_lift_core h) in measured.
+  destruct (lift_core l) as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
     try discriminate products.
-  destruct h as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
+  destruct (lift_core h) as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
     try discriminate products.
-  destruct (inversion_tProd typedL) as [domL codL].
-  destruct (inversion_tProd typedR) as [domR codR].
+  destruct (inversion_tProd coreL) as [domL codL].
+  destruct (inversion_tProd coreR) as [domR codR].
   pose proof (typedA := conv_boundary_vass_typ domL).
   pose proof (typedC := conv_boundary_vass_typ domR).
   apply product_residual_progress_when.
@@ -30085,7 +30278,7 @@ Local Lemma counted_split_guard_neutral_work sourceL sourceR Γ l h u v answer c
   typing Σ Γ l (tSort u) -> typing Σ Γ h (tSort v) ->
   TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
   ranked_rigid_sorted_heads Γ l h = false ->
-  (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = false ->
+  (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = false ->
   TemplateDeltaFreeWork.weighted
     (TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes))
     (counted_split_guard_heads universes (trans_local sourceL) (trans_local sourceR) (trans l) (trans h)) (Some answer) cost ->
@@ -34055,7 +34248,7 @@ Local Lemma counted_remaining_sorted_heads Γ l h s r :
   typing Σ Γ l (tSort s) -> typing Σ Γ h (tSort r) ->
   TypingCertificates.whnf Σ Γ l -> TypingCertificates.whnf Σ Γ h ->
   ranked_rigid_sorted_heads Γ l h = false ->
-  (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = false ->
+  (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = false ->
   (inductive_type_head (lift_core l) = true /\ inductive_type_head (lift_core h) = true) \/
   (ranked_neutral_spine_head (lift_core l) = true /\ ranked_neutral_spine_head (lift_core h) = true).
 Proof.
@@ -35199,7 +35392,7 @@ Local Definition counted_split_neutral_progress_for_request (direct mode : bool)
     convSpec0 typing Σ target X l (tSort s) -> convSpec0 typing Σ target Y h (tSort r) ->
     TypingCertificates.whnf Σ target l -> TypingCertificates.whnf Σ target h ->
     ranked_rigid_sorted_heads target l h = false ->
-    (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = false ->
+    (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = false ->
     TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
       (split_neutral (trans_local Γ) (trans_local Δ) (trans l) (trans h)) (Some answer) cost ->
     cost < count ->
@@ -35232,7 +35425,7 @@ Local Definition split_exposed_neutral_progress (direct : bool) count : Prop :=
     convSpec0 typing Σ target X l (tSort s) -> convSpec0 typing Σ target Y h (tSort r) ->
     TypingCertificates.whnf Σ target l -> TypingCertificates.whnf Σ target h ->
     ranked_rigid_sorted_heads target l h = false ->
-    (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = false ->
+    (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = false ->
     TemplateDeltaFreeWork.split_calls declarations universes (template_completed_backend declarations universes)
       (split_neutral (trans_local Γ) (trans_local Δ) (trans l) (trans h)) (Some answer) cost ->
     cost < count ->
@@ -35312,7 +35505,7 @@ Proof.
       - apply lift_progress.
         apply (ranked_rigid_sort_progress target X Y s r typedX typedY).
         exact (sq (l; (h; (exposedL, (exposedR, (convertedL, (convertedR, (stopL, (stopR, rigid))))))))).
-      - destruct (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) eqn:products.
+      - destruct (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) eqn:products.
         + destruct direct.
           * destruct (counted_split_product_residual true Γ Δ target l h s r reference count cost earlier_guards
               movedL movedR (snd (conv_typing wfΣ _ _ _ _ sourceL))
@@ -35614,11 +35807,13 @@ Proof.
     as [stop_coreR plainR].
   rewrite <- (UntypedCompletenessSteps.trans_lift_core l), <- (UntypedCompletenessSteps.trans_lift_core h).
   rewrite <- (UntypedHeadCompleteness.is_prod_trans _ plainL), <- (UntypedHeadCompleteness.is_prod_trans _ plainR).
-  change (PCUICChainCollapse.is_prod (lift_core l) = PCUICChainCollapse.is_prod (lift_core h)).
-  destruct (PCUICChainCollapse.is_prod (lift_core l)) eqn:left,
-    (PCUICChainCollapse.is_prod (lift_core h)) eqn:right; try reflexivity.
-  all: exfalso; eapply (EC.chain_prod_core_absurd wfΣ hNorm hInj typed_coreL stop_coreL stop_coreR);
-    [now rewrite left, right|exact cores].
+  change (PCUICNormalInjectivity.is_prod (lift_core l) = PCUICNormalInjectivity.is_prod (lift_core h)).
+  destruct (PCUICNormalInjectivity.is_prod (lift_core l)) eqn:left,
+    (PCUICNormalInjectivity.is_prod (lift_core h)) eqn:right; try reflexivity.
+  all: exfalso; eapply (EC.chain_prod_core_absurd wfΣ hNorm hInj targetL normalL normalR);
+    [now rewrite left, right|
+     exact (chain_trans (PCUICRaiseJoin.lift_core_chain targetL)
+       (chain_trans cores (chain_sym (PCUICRaiseJoin.lift_core_chain targetR))))].
 Qed.
 
 Local Lemma counted_split_value_exact_result Γ Δ target X Y A B s r s' r' answer count :
@@ -36066,8 +36261,8 @@ Local Definition target_guard_residual root room limit :=
         convSpec0 typing Σ Γ X l (tSort s) × convSpec0 typing Σ Γ Y h (tSort s) ×
         TypingCertificates.whnf Σ Γ l × TypingCertificates.whnf Σ Γ h ×
         (ranked_rigid_sorted_heads Γ l h = false) × (ranked_sorted_neutral_ready Γ l h = false) ×
-        ((PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = true ->
-          ranked_product_children_need_comparison ranked_head_waits_for_guard Γ l h)}}}}}} ∥.
+        ((PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = true ->
+          ranked_product_children_need_comparison ranked_head_waits_for_guard Γ (lift_core l) (lift_core h))}}}}}} ∥.
 
 (* In the selected target context the measured head executions for the two
    guard operands are strict children of the guard comparison. This second
@@ -36158,13 +36353,13 @@ Proof.
           typedP typedQ (inl (inr (u; (u; (eq_refl, eq_refl)))))).
       - apply accepts. right. exists u, u. exact (typedP, (typedQ, proj1 agrees eq_refl)). }
     assert (unresolved :
-        ((PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = true ->
-          ranked_product_children_need_comparison ranked_head_waits_for_guard Δ l h) -> target_guard_residual root room limit).
+        ((PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = true ->
+          ranked_product_children_need_comparison ranked_head_waits_for_guard Δ (lift_core l) (lift_core h)) -> target_guard_residual root room limit).
     { intros children. exists all_fields, P, Q, u, decision, used.
       split; [exact all_proofs|]. split; [lia|]. split; [exact called|]. apply sq.
       exists n, m, left, right, l, h.
       exact (large, (seenP, (seenQ, (convP, (convQ, (stopP, (stopQ, (rigid, (ready, children))))))))). }
-    destruct (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) eqn:products.
+    destruct (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) eqn:products.
     2: { right. apply unresolved. congruence. }
     destruct (ranked_ordinary_product_children ranked_head_waits_for_guard ranked_carrier_head_or_wait
       Δ l h u u (snd (conv_typing wfΣ _ _ _ _ convP)) (snd (conv_typing wfΣ _ _ _ _ convQ))
@@ -36237,17 +36432,32 @@ Local Definition case_product_children_fit {j k} room
   | _, _ => false
   end.
 
+(* Prop <= Type: certificates that fit are product certificates, so the two
+   heads are literal products and not stuck lifts of products. *)
+Local Lemma case_product_children_fit_shape Γ Δ l h n m s r room
+    (left : TypingCertificates.deep_type_whnf Σ Γ l n s)
+    (right : TypingCertificates.deep_type_whnf Σ Δ h m r) :
+  case_product_children_fit room left right = true ->
+  (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = true.
+Proof.
+  intro fits. unfold TypingCertificates.deep_type_whnf in left, right.
+  depelim left; try (exfalso; cbn in fits; discriminate fits).
+  depelim right; try (exfalso; cbn in fits; discriminate fits).
+  reflexivity.
+Qed.
+
 Local Lemma ranked_case_product_endpoints Γ Λ fields nctx l h n m s r budget
     (extension : TypingCertificates.deep_context Σ Λ fields nctx)
     (left : TypingCertificates.deep_type_whnf Σ (Λ ,,, fields) l n s)
     (right : TypingCertificates.deep_type_whnf Σ (Γ ,,, fields) h m r) :
   ranked_context (Σ := Σ) (Λ ,,, fields) (Γ ,,, fields) ->
   ranked_case_motive_values_at Γ Λ budget ->
-  (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = true ->
+  (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = true ->
   case_product_children_fit (budget - case_context_cost extension) left right = true ->
   coupled_residual_answer (Γ ,,, fields) l h.
 Proof.
-  intros view earlier products bound.
+  intros view earlier _ bound.
+  pose proof (products := case_product_children_fit_shape _ _ l h n m s r _ left right bound).
   destruct l as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
     try discriminate products.
   destruct h as [| | | | |nb sc sd C D| | | | | | | | | | | | | | ? ? ?];
@@ -36286,8 +36496,8 @@ Qed.
 
 Local Definition case_sorted_heads_pending source target room l h :=
   ranked_rigid_sorted_heads target l h = false /\
-  ((PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = true ->
-    ranked_product_children_need_comparison ranked_head_waits_for_guard target l h /\
+  ((PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = true ->
+    ranked_product_children_need_comparison ranked_head_waits_for_guard target (lift_core l) (lift_core h) /\
     exists n m s r (left : TypingCertificates.deep_type_whnf Σ source l n s)
       (right : TypingCertificates.deep_type_whnf Σ target h m r),
       case_product_children_fit room left right = false).
@@ -36406,7 +36616,7 @@ Proof.
             apply sq. exists nf, rebuilt. split; [exact large|].
             exists headL, headR. split; [exact observedL|]. right. split; [exact observedR|].
             exact children. }
-          destruct (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) eqn:products.
+          destruct (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) eqn:products.
           2: { apply child_residual. split; [exact rigid|congruence]. }
           assert (compare_heads : coupled_residual_answer under l h ->
             coupled_value_progress under p.(preturn) q.(preturn)).
@@ -39456,36 +39666,45 @@ Qed.
 
 Local Lemma context_ranked_product_observation direct Γ Λ Δ rank
     (context_rank : retained_runtime_context Γ rank)
-    lhs rhs n m u v na nb sa sb sc sd A B C D
+    lhs rhs n m u v l h na nb sa sb sc sd A B C D
     (left : deep_type Σ Λ lhs n u) (right : deep_type Σ Δ rhs m v)
-    (redL : whred Σ Λ lhs (tProd na sa sb A B))
-    (redR : whred Σ Δ rhs (tProd nb sc sd C D)) :
+    (redL : whred Σ Λ lhs l)
+    (redR : whred Σ Δ rhs h)
+    (stopL : whnf Σ Λ l) (stopR : whnf Σ Δ h) :
+  lift_core l = tProd na sa sb A B ->
+  lift_core h = tProd nb sc sd C D ->
   let budget :=
     rank + (certified_derivation_size _ left + certified_derivation_size _ right) in
   ranked_context (Σ := Σ) Λ Γ ->
   ranked_context (Σ := Σ) Δ Γ ->
-  carried_head Γ lhs (tProd na sa sb A B) ->
-  carried_head Γ rhs (tProd nb sc sd C D) ->
+  carried_head Γ lhs l ->
+  carried_head Γ rhs h ->
   type_observations_in_runtime_context budget ->
   ranked_type_observation direct Γ lhs rhs.
 Proof.
-  cbn zeta. intros contextL contextR observedL observedR earlier.
+  cbn zeta. intros coreL coreR contextL contextR observedL observedR earlier.
   pose proof (moveL := ranked_to_target _ _ contextL).
   pose proof (moveR := ranked_to_target _ _ contextR).
   pose proof (typedL := moveL.2.1 [] _ _ (deep_type_has_type Σ _ _ _ _ left)).
   pose proof (typedR := moveR.2.1 [] _ _ (deep_type_has_type Σ _ _ _ _ right)).
-  pose proof (stopL := dn_whnf_prod Σ Λ na sa sb A B).
-  pose proof (stopR := dn_whnf_prod Σ Δ nb sc sd C D).
   depelim left. depelim right.
   depelim left1. depelim right1.
   pose proof (sameL := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj left1_1 left1_2 redL stopL).
   pose proof (sameR := PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj right1_1 right1_2 redR stopR).
   subst A'. subst A'0.
+  destruct (stopped_product_core_certificate Λ l n u _ _ _ _ _ left2 coreL)
+    as [n' [u' [innerL boundL]]].
+  destruct (stopped_product_core_certificate Δ h m v _ _ _ _ _ right2 coreR)
+    as [m' [v' [innerR boundR]]].
   refine (ranked_type_observe_residual direct Γ _ _ u v _ _ typedL typedR
     observedL observedR (moveL.2.2 [] _ _ _ c) (moveR.2.2 [] _ _ _ c0) _).
+  apply (product_comparison_answer_lift_core direct Γ l h u v
+    (snd (conv_typing wfΣ _ _ _ _ (moveL.2.2 [] _ _ _ c)))
+    (snd (conv_typing wfΣ _ _ _ _ (moveR.2.2 [] _ _ _ c0)))).
+  rewrite coreL, coreR.
   refine (context_ranked_product_residual direct Γ Λ Δ rank context_rank
-    na nb sa sb sc sd A B C D n m u v _ left2 right2 _ contextL contextR earlier).
-  change (rank + (certified_derivation_size _ left2 + certified_derivation_size _ right2) <=
+    na nb sa sb sc sd A B C D n' m' u' v' _ innerL innerR _ contextL contextR earlier).
+  change (rank + (certified_derivation_size _ innerL + certified_derivation_size _ innerR) <=
     rank + (S (S (certified_derivation_size _ left1_1 + certified_derivation_size _ left1_2) +
       certified_derivation_size _ left2) +
     S (S (certified_derivation_size _ right1_1 + certified_derivation_size _ right1_2) +
@@ -39514,7 +39733,7 @@ Local Definition runtime_ranked_nonrigid_step :=
     let l := head_task_end headL in
     let h := head_task_end headR in
     ranked_context (Σ := Σ) Λ target -> ranked_context (Σ := Σ) Δ target ->
-    (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) = false ->
+    (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) = false ->
     ranked_rigid_sorted_heads target l h = false ->
     carried_head target X l -> carried_head target Y h ->
     type_observations_in_runtime_context budget ->
@@ -39525,16 +39744,14 @@ Local Lemma runtime_ranked_step_from_nonrigid :
 Proof.
   intros residual direct target Λ Δ rank X Y n m s r runtime left right headL headR budget
     contextL contextR observedL observedR earlier smaller_values.
-  destruct (PCUICAstUtils.isProd (head_task_end headL) &&
-    PCUICAstUtils.isProd (head_task_end headR)) eqn:products.
+  destruct (PCUICAstUtils.isProd (lift_core (head_task_end headL)) &&
+    PCUICAstUtils.isProd (lift_core (head_task_end headR))) eqn:products.
   - apply andb_true_iff in products as [productL productR].
-    pose proof (redL := head_task_red headL).
-    pose proof (redR := head_task_red headR).
-    remember (head_task_end headL) as l in redL, productL, observedL.
-    remember (head_task_end headR) as h in redR, productR, observedR.
-    destruct l; try discriminate productL. destruct h; try discriminate productR.
+    destruct (lift_core (head_task_end headL)) eqn:coreL; try discriminate productL.
+    destruct (lift_core (head_task_end headR)) eqn:coreR; try discriminate productR.
     exact (context_ranked_product_observation direct target Λ Δ rank runtime
-      X Y n m s r _ _ _ _ _ _ _ _ _ _ left right redL redR
+      X Y n m s r _ _ _ _ _ _ _ _ _ _ _ _ left right (head_task_red headL) (head_task_red headR)
+      (head_task_stop headL) (head_task_stop headR) coreL coreR
       contextL contextR observedL observedR earlier).
   - destruct (ranked_rigid_sorted_heads target (head_task_end headL) (head_task_end headR))
       eqn:rigid.
@@ -41596,11 +41813,11 @@ Proof.
   pose (product := dn_type_red Σ _ _ _ _ _ stationary code).
   pose proof (matches := PCUICNormalizationCompleteness.certified_type_chain_agreement
     wfΣ hNorm hInj hComparison _ _ _ chain _ _ _ _ product dA).
-  assert (size : nf_core_size (nfProd na.(binder_relevance) sa sb dom cod) = nf_core_size dom).
+  assert (size : nf_core_size (nf_prod na.(binder_relevance) sa sb dom cod) = nf_core_size dom).
   { eapply PCUICNormalCoreSize.el_gen_core; [apply Nat.le_refl| |exact matches].
     intros x y small agree.
     exact (PCUICNormalCoreSize.normal_form_eqb_core Σ _ x y small agree). }
-  cbn [nf_core_size] in size. lia.
+  rewrite UntypedHeadCompleteness.nf_core_size_nf_prod in size. lia.
 Qed.
 
 (* The function read and the post-beta read draw separately from the
@@ -42011,41 +42228,47 @@ Proof.
     change (convSpec0 typing Σ target X l (tSort s)) in convertedL.
     change (carried_head target X l) in exposedL.
     clearbody l.
-    destruct (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h) eqn:products;
+    destruct (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h)) eqn:products;
       [|exact pending].
-    destruct l as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?];
+    pose proof (sortedL := snd (conv_typing wfΣ _ _ _ _ convertedL)).
+    pose proof (sortedR := snd (conv_typing wfΣ _ _ _ _ convertedR)).
+    destruct (PCUICRaiseJoin.lift_core_typing sortedL) as [u' coreTypedL].
+    destruct (PCUICRaiseJoin.lift_core_typing sortedR) as [v' coreTypedR].
+    destruct (lift_core l) as [| | | | |na sa sb A B| | | | | | | | | | | | | | ? ? ?] eqn:coreL;
       try discriminate products.
-    destruct h as [| | | | |nb sc sd E F| | | | | | | | | | | | | | ? ? ?];
+    destruct (lift_core h) as [| | | | |nb sc sd E F| | | | | | | | | | | | | | ? ? ?] eqn:coreR;
       try discriminate products.
-    depelim endpoint.
+    destruct (stopped_product_core_certificate source l n s na sa sb A B endpoint coreL)
+      as (n' & s' & inner & inner_room).
+    depelim inner.
     all: try solve [exfalso; match goal with
       | neutral : certified_derivation _ (nj_neutral _ (tProd _ _ _ _ _) _ _ _) |- _ =>
         pose proof (impossible := UntypedNeutralCompleteness.whne_shape _ _
           (PCUICNormalComplete.normal_derivation_neutral_whne wfΣ neutral));
         discriminate impossible
       end].
-    change (S (certified_derivation_size _ endpoint1 +
-      certified_derivation_size _ endpoint2) < certified_derivation_size _ left) in endpoint_room.
-    destruct (inspect_product_children target na nb sa sb sc sd A B E F s r True True
-      (snd (conv_typing wfΣ _ _ _ _ convertedL))
-      (snd (conv_typing wfΣ _ _ _ _ convertedR))) as [residual|_].
+    simpl in inner_room.
+    destruct (inspect_product_children target na nb sa sb sc sd A B E F u' v' True True
+      coreTypedL coreTypedR) as [residual|_].
     + intros typedA typedE.
-      destruct (descend (rank + certified_derivation_size _ endpoint1) ltac:(lia)
-        source target rank A E sa sc _ runtime endpoint1 view typedE ltac:(lia) eq_refl)
+      destruct (descend (rank + certified_derivation_size _ inner1) ltac:(lia)
+        source target rank A E sa sc _ runtime inner1 view typedE ltac:(lia) eq_refl)
         as [done|_]; [left|now right].
       exact (ranked_type_observation_progress false target A E sa sc typedA typedE done).
     + cbn zeta. intros typedB typedF.
-      pose (support := runtime_context_assumption target source rank na sa A _ runtime view endpoint1).
+      pose (support := runtime_context_assumption target source rank na sa A _ runtime view inner1).
       pose (extended := ranked_context_extend _ _ [vass na sa A] view).
-      destruct (descend (S (rank + certified_derivation_size _ endpoint1) +
-        certified_derivation_size _ endpoint2) ltac:(lia)
+      destruct (descend (Datatypes.S (rank + certified_derivation_size _ inner1) +
+        certified_derivation_size _ inner2) ltac:(lia)
         (source ,, vass na sa A) (target ,, vass na sa A)
-        (S (rank + certified_derivation_size _ endpoint1)) B F sb sd _
-        support endpoint2 extended typedF ltac:(lia) eq_refl)
+        (Datatypes.S (rank + certified_derivation_size _ inner1)) B F sb sd _
+        support inner2 extended typedF ltac:(lia) eq_refl)
         as [done|_]; [left|now right].
       exact (ranked_type_observation_progress false _ B F sb sd typedB typedF done).
-    + left. exact (ranked_type_observe_residual false target X Y s r _ _ typedL typedY
-        exposedL exposedR convertedL convertedR residual).
+    + left. rewrite <- coreL, <- coreR in residual.
+      exact (ranked_type_observe_residual false target X Y s r _ _ typedL typedY
+        exposedL exposedR convertedL convertedR
+        (coupled_residual_answer_lift_core target l h s r sortedL sortedR residual)).
     + exact pending.
 Qed.
 
@@ -42546,6 +42769,19 @@ Proof.
   - intros Γ na sa sb A B f arg T nb sc sd D E infer head same base.
     exact (carried_application_with observes target
       na sa sb A B f arg T nb sc sd D E (infer same base) (head same)).
+  (* Prop <= Type: the quotation erases the stuck lift *)
+  - intros Γ T p S nb sc pB D Q arg args R head spine same.
+    exact (carried_cons_with observes target T nb sc pB D Q arg args R
+      (head same) (spine same)).
+  - intros Γ T p S nb sc pB D Q arg args R head spine same.
+    exact (carried_cons_with observes target T nb sc pB D Q arg args R
+      (head same) (spine same)).
+  - intros Γ na sa sb A B f arg T p S nb sc pB D Q infer head same base.
+    exact (carried_application_with observes target
+      na sa sb A B f arg T nb sc pB D Q (infer same base) (head same)).
+  - intros Γ na sa sb A B f arg T p S nb sc pB D Q infer head same base.
+    exact (carried_application_with observes target
+      na sa sb A B f arg T nb sc pB D Q (infer same base) (head same)).
   - intros Γ p u pars s c X md id cd pd v args declared count infer W head shape same base.
     exact (carried_projection_with observes target p u pars s c X md id cd pd v args W
       declared count (infer same base) (head same) shape).
@@ -43022,6 +43258,7 @@ Proof.
   unfold TypingCertificates.deep_normal_whnf in certificate.
   remember (tSort u) as assigned eqn:assigned_sort.
   depelim certificate; try discriminate assigned_sort; try discriminate shape.
+  1: { exfalso. rewrite PCUICNormalSound.neutral_nf_nf_prod in shape. discriminate shape. }
   - subst assigned. depelim certificate1.
     2: { exfalso. exact (PCUICNormalInjectivity.deep_whne_not_sort Σ _ _ certificate1_1). }
     exists A', nA', s', certificate2, certificate3. split.
@@ -43030,7 +43267,12 @@ Proof.
     + change (PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate2 + PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate3 <
         S (1 + PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate2 + PCUICCertifiedComparisonOrder.certified_derivation_size _ certificate3)).
       lia.
-  - match type of shape with neutral_nf (nf_up _ _ ?code) = true => destruct code; discriminate shape end.
+  - exfalso.
+    match type of shape with neutral_nf (nf_up _ _ ?code) = true => destruct code end;
+      try discriminate shape.
+    cbn [nf_up] in shape.
+    match type of shape with context [if ?b then _ else _] => destruct b end;
+      discriminate shape.
 Qed.
 
 Local Lemma ranked_sorted_neutral_value_children Λ x n u nA s
@@ -43796,7 +44038,8 @@ Proof.
     as (W & query & residual & [red] & [stop] & [[typedW convW]] & [convF] & smallQ & smallR).
   destruct (PCUICTowerNormal.tower_prod_red Γ T W na sa sb D C red core)
     as (sb' & C' & shape & same_codomain).
-  pose proof (same := PCUICTowerNormal.tower_prod_whnf W Γ na sa sb' D C' stop shape).
+  pose proof (same := PCUICTowerNormal.tower_arity_whnf wfΣ hNorm hInj (l := sort) stop shape typedW
+    ltac:(rewrite same_codomain; exact codomain)).
   subst W.
   destruct (ranked_function_domain_body Γ a (head_task_end query) na sa sb' D C' s n nA
     residual relevant (head_task_red query) (head_task_stop query))
@@ -44190,6 +44433,7 @@ Proof.
   pose proof (agreement := chain_lagree wfΣ hNorm hInj product
     (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _) (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _) chain).
   depelim agreement; try discriminate.
+  cbn [lift_core] in e, e0. noconf e. noconf e0.
   exists sr, E. exact ((erased, beneath), chain_trans c (chain_sym domains)).
 Qed.
 
@@ -44659,7 +44903,7 @@ Proof.
   destruct (raise_prod_target wfΣ hNorm hInj core_sorted stop
     (raise_chain_left Σ (chain_sym down) raised)) as [nb [sc [sd [D [E shape]]]]].
   pose proof (erased := UntypedNeutralSoundness.trans_strip_up_eq P).
-  rewrite shape in erased.
+  rewrite <- UntypedCompletenessSteps.trans_lift_core, shape in erased.
   unfold carrier_already_exposed in ready.
   change (match K.syntax (K.read (length Γ) (trans P)) with
     | Ast.tSort _ => true
@@ -45676,7 +45920,7 @@ Proof.
     contextL contextR products rigid observedL observedR earlier smaller_values.
   pose (work := certified_derivation_size _ left + certified_derivation_size _ right).
   change (ranked_rigid_sorted_heads target l h = false) in rigid.
-  change (PCUICAstUtils.isProd l && PCUICAstUtils.isProd h = false) in products.
+  change (PCUICAstUtils.isProd (lift_core l) && PCUICAstUtils.isProd (lift_core h) = false) in products.
   assert (shapes : simple_type_head (lift_core l) && simple_type_head (lift_core h) = false).
   { unfold ranked_rigid_sorted_heads in rigid.
     rewrite products in rigid. cbn [negb] in rigid.
@@ -45763,8 +46007,8 @@ Local Lemma ranked_nonproduct_heads_from_residual :
     TemplateConversionHeadRanks.TemplateConversionRank.template_head_task_size headR < budget ->
     ranked_context (Σ := Σ) Λ target -> ranked_context (Σ := Σ) Δ target ->
     ranked_type_children_at budget ->
-    (PCUICAstUtils.isProd (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headL) &&
-      PCUICAstUtils.isProd (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headR)) = false ->
+    (PCUICAstUtils.isProd (lift_core (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headL)) &&
+      PCUICAstUtils.isProd (lift_core (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headR))) = false ->
     coupled_value_progress target X Y.
 Proof.
   intros fallback target Λ Δ X Y i j u v p q headL headR budget rankL rankR contextL contextR children products.
@@ -45805,19 +46049,23 @@ Proof.
   intros residual target Λ Δ X Y i j u v p q budget contextL contextR children.
   destruct (TemplateConversionHeadRanks.TemplateConversionRank.template_retained_type_head _ p) as [headL rankL].
   destruct (TemplateConversionHeadRanks.TemplateConversionRank.template_retained_type_head _ q) as [headR rankR].
-  destruct (PCUICAstUtils.isProd (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headL) &&
-    PCUICAstUtils.isProd (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headR)) eqn:products.
+  destruct (PCUICAstUtils.isProd (lift_core (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headL)) &&
+    PCUICAstUtils.isProd (lift_core (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headR))) eqn:products.
   2: { apply (ranked_nonproduct_heads_from_residual residual
       target Λ Δ X Y i j u v p q headL headR ltac:(unfold budget; lia) ltac:(unfold budget; lia)
       contextL contextR children products). }
   apply andb_true_iff in products as [productL productR].
-  pose proof (redL := TemplateConversionHeadRanks.TemplateConversionRank.head_task_red headL).
-  pose proof (redR := TemplateConversionHeadRanks.TemplateConversionRank.head_task_red headR).
-  remember (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headL) as hL in redL, productL.
-  remember (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headR) as hR in redR, productR.
-  destruct hL; try discriminate productL. destruct hR; try discriminate productR.
-  refine (ranked_sorted_product_between target Λ Δ X Y i j u v
-    na na0 sA sB sA0 sB0 hL1 hL2 hR1 hR2 p q redL redR contextL contextR _ _ children).
+  destruct (lift_core (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headL)) eqn:coreL;
+    try discriminate productL.
+  destruct (lift_core (TemplateConversionHeadRanks.TemplateConversionRank.head_task_end headR)) eqn:coreR;
+    try discriminate productR.
+  refine (ranked_sorted_product_between target Λ Δ X Y i j u v _ _
+    _ _ _ _ _ _ _ _ _ _ p q
+    (TemplateConversionHeadRanks.TemplateConversionRank.head_task_red headL)
+    (TemplateConversionHeadRanks.TemplateConversionRank.head_task_red headR)
+    (TemplateConversionHeadRanks.TemplateConversionRank.head_task_stop headL)
+    (TemplateConversionHeadRanks.TemplateConversionRank.head_task_stop headR)
+    coreL coreR contextL contextR _ _ children).
   - exact (ranked_children_supply_guards Λ target budget contextL children).
   - exact (ranked_children_supply_guards Δ target budget contextR children).
 Qed.
@@ -45928,10 +46176,31 @@ Local Definition ranked_cofix_endpoint_statement j (certificate : TypingCertific
   | _ => unit
   end.
 
+Local Lemma not_cofix_form_match (m : normal_form) T :
+  (forall i n a, m <> nfCoFix i n a) ->
+  match m return Type with nfCoFix i n a => T i n a | _ => unit end.
+Proof.
+  intro distinct. destruct m; try exact tt.
+  exfalso. exact (distinct _ _ _ eq_refl).
+Qed.
+
+Local Lemma nf_prod_not_cofix r sA sB nA nB i n a : nf_prod r sA sB nA nB <> nfCoFix i n a.
+Proof.
+  unfold nf_prod. destruct nB; try discriminate. destruct (_ && _); discriminate.
+Qed.
+
+Local Lemma nf_up_not_cofix s s' m i n a : nf_up s s' m <> nfCoFix i n a.
+Proof.
+  destruct m; cbn [nf_up]; try discriminate.
+  match goal with |- context [if ?b then _ else _] => destruct b end; discriminate.
+Qed.
+
 Local Lemma ranked_cofix_endpoint j (certificate : TypingCertificates.certified_derivation Σ j) :
   ranked_cofix_endpoint_statement j certificate.
 Proof.
   induction certificate; cbn [ranked_cofix_endpoint_statement]; try exact tt.
+  all: try solve [apply not_cofix_form_match; intros;
+    first [apply nf_prod_not_cofix|apply nf_up_not_cofix]].
   - exists mfix, args, decl, T, certificate2, certificate3.
     split; [reflexivity|]. split.
     + exact (type_CoFix Σ Γ mfix idx decl
@@ -45945,7 +46214,6 @@ Proof.
       lia.
   - pose proof (shape := PCUICNormalSound.normal_derivation_neutral_nf Σ _ certificate2).
     destruct n; try exact tt; discriminate shape.
-  - destruct nA; exact tt.
   - destruct n; try exact tt.
     destruct IHcertificate2 as (ds & args & decl & T & block & walk & shape & typed & bound).
     exists ds, args, decl, T, block, walk. split; [exact shape|]. split; [exact typed|].
@@ -46396,6 +46664,8 @@ Local Lemma ranked_cofix_carrier_plan j (certificate : TypingCertificates.certif
   ranked_cofix_carrier_plan_statement j certificate.
 Proof.
   induction certificate; cbn [ranked_cofix_carrier_plan_statement]; try exact tt.
+  all: try solve [apply not_cofix_form_match; intros;
+    first [apply nf_prod_not_cofix|apply nf_up_not_cofix]].
   - exists mfix, args, decl, T, certificate3, nT, sT, certificate4.
     split; [reflexivity|]. split; [exact e|]. split.
     + exact (type_CoFix Σ Γ mfix idx decl (typing_wf_local t) c e a a0 i0).
@@ -46409,7 +46679,6 @@ Proof.
     lia.
   - pose proof (shape := PCUICNormalSound.normal_derivation_neutral_nf Σ _ certificate2).
     destruct n; try exact tt; discriminate shape.
-  - destruct nA; exact tt.
   - destruct n; try exact tt.
     destruct IHcertificate2 as (ds & args & decl & T & walk & nT & sortT & carrier & shape & selected & checked & bound).
     exists ds, args, decl, T, walk, nT, sortT, carrier.
@@ -47314,8 +47583,11 @@ Proof.
      | _ => unit
      end) := _) _ certificate).
   destruct d; try exact tt; intro shape; try discriminate shape.
+  all: try solve [rewrite PCUICNormalSound.neutral_nf_nf_prod in shape; discriminate shape].
   all: try solve
-    [match type of shape with neutral_nf (nf_up _ _ ?code) = true => destruct code; discriminate shape end].
+    [match type of shape with neutral_nf (nf_up _ _ ?code) = true => destruct code end;
+     try discriminate shape; cbn [nf_up] in shape;
+     match type of shape with context [if ?b then _ else _] => destruct b end; discriminate shape].
   - exists A', s', d2, nA', d3.
     change (PCUICCertifiedComparisonOrder.certified_derivation_size _ d2 +
       PCUICCertifiedComparisonOrder.certified_derivation_size _ d3 <
@@ -47841,8 +48113,10 @@ Proof.
       destruct code; try discriminate shape; discriminate neutral_shape
     end.
   - match type of shape with
-    | ranked_product_code (nf_up _ _ ?code) = true => destruct code; discriminate shape
-    end.
+    | ranked_product_code (nf_up _ _ ?code) = true => destruct code
+    end; try discriminate shape.
+    cbn [nf_up] in shape.
+    match type of shape with context [if ?b then _ else _] => destruct b end; discriminate shape.
 Qed.
 
 Section RankedFunctionValues.
@@ -50909,7 +51183,7 @@ Proof.
        injection same as -> _ _. exact
          (TemplateConversionSplitTypes.TemplateConversionTwoContextsRecords.template_split_record_var_absurd
             wfΣ (proj1 declared) declared0 eta movable). }
-  destruct (type_ctor_inj_ind_left hInj target ind u args (tInd j v args') sortI sortJ sortI
+  destruct (type_ctor_inj_ind_left wfΣ hNorm hInj target ind u args (tInd j v args') sortI sortJ sortI
     (TypingCertificates.dn_whnf_ind _ _ _ _ _) (TypingCertificates.dn_whnf_ind _ _ _ _ _)
     typedI typedJ converted) as
     [(v' & bs & md' & id' & same & declared' & ci & ci' & instances & _)
@@ -50988,12 +51262,11 @@ Proof.
     <- (UntypedHeadCompleteness.is_prod_trans _ no_lift) in shape.
   assert (stop_product : TypingCertificates.whnf Σ target (tProd nb sb sc E F)).
   { exact (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _). }
-  assert (different : PCUICChainCollapse.is_prod (lift_core P) <>
-    PCUICChainCollapse.is_prod (tProd nb sb sc E F)).
-  { change (PCUICChainCollapse.is_prod (lift_core P) <> true).
+  assert (different : PCUICNormalInjectivity.is_prod (lift_core P) <>
+    PCUICNormalInjectivity.is_prod (tProd nb sb sc E F)).
+  { change (PCUICNormalInjectivity.is_prod (lift_core P) <> true).
     now rewrite shape. }
-  exact (EC.chain_prod_core_absurd wfΣ hNorm hInj typed_core stopped stop_product different
-    (chain_trans (chain_sym (PCUICRaiseJoin.lift_core_chain typedP)) chained)).
+  exact (EC.chain_prod_core_absurd wfΣ hNorm hInj typedP stopP stop_product different chained).
 Qed.
 
 Local Lemma counted_nonproduct_head_shapes Γ Δ target X Y A B s r count
@@ -52130,7 +52403,7 @@ Proof.
        injection same as -> _ _. exact
          (TemplateConversionSplitTypes.TemplateConversionTwoContextsRecords.template_split_record_var_absurd
             wfΣ (proj1 declared) declared0 record variance). }
-  destruct (type_ctor_inj_ind_injective hInj _ _ _ _ _ _ _ _ _ sortedI sortedJ converted)
+  destruct (type_ctor_inj_ind_injective wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ sortedI sortedJ converted)
     as [[md' [id' [declared' [ci [ci' [instances parameters']]]]]]|[md0 [id0 [v0 [declared0 [variance _]]]]]].
   2: { exfalso. exact (TemplateConversionSplitTypes.TemplateConversionTwoContextsRecords.template_split_record_var_absurd
        wfΣ (proj1 declared) declared0 record variance). }
@@ -57574,13 +57847,15 @@ Proof.
   destruct (UntypedHeadCompleteness.trans_shape _ plainY) as [sortY' prodY'].
   rewrite sortX', prodX', sortY', prodY'.
   split.
-  - destruct (lift_core X); try discriminate. intros _.
+  - destruct (lift_core X) eqn:coreX; try discriminate. intros _.
     pose proof (shape := PCUICRaiseJoin.chain_to_sort_head wfΣ hNorm hInj typedY' stoppedY' plainY (chain_sym cores)).
     destruct (lift_core Y); try discriminate shape. reflexivity.
-  - destruct (lift_core X); try discriminate. intros _.
+  - destruct (lift_core X) eqn:coreX; try discriminate. intros _.
     destruct (PCUICNormalStructuralComplete.chain_product_right wfΣ hNorm hInj
       (normal_ctx_bridge_refl (typing_wf_local typedX')) (typing_wf_local typedY')
-      typedX' stoppedY' cores) as (name & l & k & A & B & ->).
+      typedX' stoppedY
+      (chain_trans cores (chain_sym (PCUICRaiseJoin.lift_core_chain typedY))))
+      as (name & l & k & A & B & ->).
     reflexivity.
 Qed.
 

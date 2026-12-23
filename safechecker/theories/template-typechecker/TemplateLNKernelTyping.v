@@ -5414,7 +5414,8 @@ Proof.
     pose proof (raised := raise_chain_left Σ
       (chain_trans (chain_sym (lift_core_chain typed_head))
         (chain_sym (chain_cons (x; reduced) (chain_nil _ _ _)))) raisedX).
-    destruct (raise_prod_target wfΣ hNorm hInj core stopped raised)
+    destruct (raise_prod_target wfΣ hNorm hInj typed_head normal
+      (raise_chain_left Σ (chain_sym (chain_cons (x; reduced) (chain_nil _ _ _))) raisedX))
       as [nb [sc [sd [D [E shape]]]]].
     rewrite shape in core, raised.
     rewrite <- (UntypedCompletenessSteps.trans_lift_core result), shape in head.
@@ -6078,6 +6079,9 @@ Proof.
   pose proof (agree := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj sortedI
     (TypingCertificates.dn_whnf_ind Σ Γ p.(proj_ind) u args) whC cIC).
   depelim agree.
+  1: { exfalso.
+       match goal with e : lift_core (tInd _ _ _) = tProd _ _ _ _ _ |- _ =>
+         cbn [lift_core] in e; discriminate e end. }
   2: { exfalso.
        match goal with e : lift_core (tInd _ _ _) = tInd _ _ _ |- _ =>
          cbn [lift_core] in e; injection e as <- <- <- end.
@@ -6087,7 +6091,7 @@ Proof.
   rewrite (PCUICErasureNormalDeterminism.not_up_core
     ltac:(eapply PCUICErasureNormalDeterminism.not_up_of_type; eassumption)) in convIC.
   cbn [lift_core] in convIC.
-  destruct (type_ctor_inj_ind_left hInj Γ p.(proj_ind) u args _ si sc _
+  destruct (type_ctor_inj_ind_left wfΣ hNorm hInj Γ p.(proj_ind) u args _ si sc _
     (TypingCertificates.dn_whnf_ind Σ Γ p.(proj_ind) u args) whC sortedI typedC convIC)
     as [ordinary|movable].
   2: { exfalso. destruct movable as (v & bs & md' & id' & variance & family & mask & _).

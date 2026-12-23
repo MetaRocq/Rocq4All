@@ -537,7 +537,7 @@ Proof.
   all: try (exfalso; match goal with h : typing _ _ (tInd _ _ _) (tInd _ _ _) |- _ =>
     exact (sorted_not_at_ind wfΣ hInj hNorm _ _ _ _ _ _ sortedT h) end).
   all: try refute_cofix_spine.
-  all: try (exfalso; destruct shapeA as [[wne|(? & ? & ? & eA)]|(? & eA)]; try discriminate eA;
+  all: try (exfalso; destruct shapeA as [[[wne|(? & ? & ? & eA)]|(? & eA)]|(? & ? & ? & ? & ? & eA)]; try discriminate eA;
     exact (whne_not_up _ wne _ _ _ _ eq_refl)).
   (* The plain node and the node below a lift close alike. *)
   all: (
@@ -612,7 +612,7 @@ Proof.
  intros [converted]. rewrite et in converted.
  pose proof (convS := conversion_retype wfΣ converted sortedT).
  destruct (conv_typing wfΣ _ _ _ _ convS) as [_ typedU].
- destruct (type_ctor_inj_ind_left hInj _ _ _ _ _ _ _ _
+ destruct (type_ctor_inj_ind_left wfΣ hNorm hInj _ _ _ _ _ _ _ _
    ltac:(apply C.dn_whnf_ind) i.(hi_whnf') sortedT typedU convS)
    as [exactNode|movableNode].
  - destruct exactNode as (ui' & args' & md' & id' & shape & declared' & _ & _ & cmp & walk).
@@ -686,8 +686,8 @@ Proof using Type wfΣ hInj hHeads hNorm hComparison gcc.
     rewrite (nonrecord _ _ _ _ _ eq_refl (proj1 hd)) in heta; discriminate heta end).
   all: try refute_cofix_spine.
   all: try (match goal with shapeA : (_ + _) + _ |- _ =>
-    destruct shapeA as [[wne|(I0 & uI & aI & eA)]|(? & eA)];
-    [exfalso; exact (whne_not_up _ wne _ _ _ _ eq_refl)|first [discriminate eA|subst]|discriminate eA] end).
+    destruct shapeA as [[[wne|(I0 & uI & aI & eA)]|(? & eA)]|(? & ? & ? & ? & ? & eA)];
+    [exfalso; exact (whne_not_up _ wne _ _ _ _ eq_refl)|first [discriminate eA|subst]|discriminate eA|discriminate eA] end).
   all: try (match goal with tu : typing _ _ (tUp ?a ?b (tInd ?I0 ?uI ?aI)) (tSort ?S) |- _ =>
     destruct (inversion_tUp tu) as [sortedA0 [wA0 lA0]];
     assert (relevant0 : Sort.is_sprop a = false)
@@ -1046,7 +1046,7 @@ Proof.
   (* A literal is never below a lift in weak head normal form. *)
   assert (eYp : Y = tPrim (primArray; primArrayModel a')).
   { destruct Y; cbn [strip_up] in eS; try discriminate eS; try exact eS.
-    exfalso. destruct (whnf_up_inner _ _ _ _ normalY) as [[wne|(? & ? & ? & eA)]|(? & eA)];
+    exfalso. destruct (whnf_up_inner _ _ _ _ normalY) as [[[wne|(? & ? & ? & eA)]|(? & eA)]|(? & ? & ? & ? & ? & eA)];
       try (subst; cbn [strip_up] in eS; discriminate eS).
     pose proof (sh := whne_shape _ _ wne).
     destruct Y; cbn [strip_up] in eS; try discriminate eS;
@@ -1145,8 +1145,8 @@ Proof.
   all: try (exfalso; match goal with hd : declared_constructor _ (_, 0) _ _ _, heta : eta_record _ = true |- _ =>
     rewrite (nonrecord _ _ _ _ _ eq_refl (proj1 hd)) in heta; discriminate heta end).
   all: try (match goal with shapeA : (_ + _) + _ |- _ =>
-    destruct shapeA as [[wne|(I0 & uI & aI & eA)]|(? & eA)];
-    [|exfalso; try discriminate eA|exfalso; try discriminate eA] end).
+    destruct shapeA as [[[wne|(I0 & uI & aI & eA)]|(? & eA)]|(? & ? & ? & ? & ? & eA)];
+    [|exfalso; try discriminate eA|exfalso; try discriminate eA|exfalso; try discriminate eA] end).
   all: try (match goal with eA : tUp _ _ _ = tInd _ _ _ |- _ => discriminate eA end).
   all: try (match goal with eA : prim_type _ _ = tInd _ _ _ |- _ =>
     revert eA; clear; intro eA; destruct p as [? []]; rewrite ?prim_type_equation_1, ?prim_type_equation_2,

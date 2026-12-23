@@ -323,6 +323,8 @@ Definition template_sort_join (b a : sort) : option sort :=
   match b, a with
   | sType u, sType v => Some (sType (Universe.sup u v))
   | sProp, sProp => Some sProp
+  | sProp, sType v => Some (sType v)
+  | sType u, sProp => Some (sType u)
   | sSProp, sSProp => Some sSProp
   | _, _ => None
   end.

@@ -97,7 +97,7 @@ Proof.
     unshelve eapply declared_inductive_to_gen in hg'; tea.
     pose proof (declared_inductive_inj hg hg'); intuition congruence. }
   destruct (PCUICChainCollapse.chain_ind_collapse wfΣ hNorm hInj sorted chain) as [converted|nodes].
-  - destruct (type_ctor_inj_ind_injective hInj _ _ _ _ _ _ _ _ _ sorted sortedTarget converted)
+  - destruct (type_ctor_inj_ind_injective wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ sorted sortedTarget converted)
       as [[md0 [id0 [declared0 [leftInstance [rightInstance [equal arguments]]]]]]
          |[md0 [id0 [v0 [declared0 [variance [_ [_ [instances arguments]]]]]]]]].
     + apply PCUICDeepNormal.iota_instance_eqb_of_normal.

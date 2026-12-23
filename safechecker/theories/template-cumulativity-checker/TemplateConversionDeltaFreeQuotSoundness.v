@@ -75,15 +75,19 @@ Proof.
  pose proof (neutral := quot_type_spine_whne wfΣ Γ quot instance decl arguments declared kind).
  pose proof (agree := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj sorted
    (TypingCertificates.dn_whnf_ne Σ Γ _ neutral) (TypingCertificates.dn_whnf_sort Σ Γ s') chain).
- depelim agree.
+ destruct agree as [? ? ? ? ? ? ? ? ? ? e1 e2 ? hd ?|? p1 ? c|? ? ? ? ? ? ? ? e1 e2 ? ? ? ?].
+ 1: { cbn in *. discriminate. }
  2: { cbn in *. discriminate. }
+ assert (free : PCUICNormalInjectivity.prod_free_head (mkApps (tConst quot instance) arguments) = true).
+ { clear. induction arguments using rev_ind; [reflexivity|].
+   rw mkApps_app. reflexivity. }
  assert (core : lift_core (mkApps (tConst quot instance) arguments) =
                 mkApps (tConst quot instance) arguments).
  { induction arguments using rev_ind; [reflexivity|].
    rw mkApps_app. reflexivity. }
  rw core in c. cbn in c.
  destruct (PCUICAnnotatedCumulTyping.conv_typing wfΣ Γ _ _ _ c) as [left right].
- pose proof (shape := hInj Γ _ _ _ _ _
+ pose proof (shape := PCUICNormalInjectivity.type_ctor_inj_prod_free wfΣ hNorm hInj Γ _ _ _ _ _ free
    (TypingCertificates.dn_whnf_ne Σ Γ _ neutral)
    (TypingCertificates.dn_whnf_sort Σ Γ s') left right c).
  depelim shape.
@@ -99,10 +103,11 @@ Proof.
  destruct Y; try discriminate arity.
  - pose proof (agree := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj sorted
      (TypingCertificates.dn_whnf_sort Σ Γ _) (TypingCertificates.dn_whnf_ne Σ Γ _ neutral) related).
-   depelim agree; [|cbn in *; discriminate].
+   destruct agree as [? ? ? ? ? ? ? ? ? ? e1 e2 ? hd ?|? p1 ? c|? ? ? ? ? ? ? ? e1 e2 ? ? ? ?];
+     [cbn in *; discriminate| |cbn in *; discriminate].
    rw (PCUICChainCollapse.whne_core neutral) in c. cbn in c.
    destruct (conv_typing wfΣ Γ _ _ _ c) as [left right].
-   pose proof (shape := hInj Γ _ _ _ _ _
+   pose proof (shape := PCUICNormalInjectivity.type_ctor_inj_prod_free wfΣ hNorm hInj Γ (tSort _) _ _ _ _ eq_refl
      (TypingCertificates.dn_whnf_sort Σ Γ _) (TypingCertificates.dn_whnf_ne Σ Γ _ neutral)
      left right c).
    depelim shape.
@@ -111,7 +116,9 @@ Proof.
  - pose proof (agree := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj sorted
      (TypingCertificates.dn_whnf_prod Σ Γ _ _ _ _ _)
      (TypingCertificates.dn_whnf_ne Σ Γ _ neutral) related).
-   depelim agree; try discriminate.
+   destruct agree as [? ? ? ? ? ? ? ? ? ? e1 e2 ? hd ?|? p1 ? c|? ? ? ? ? ? ? ? e1 e2 ? ? ? ?];
+     [|cbn in *; discriminate|cbn in *; discriminate].
+   rw (PCUICChainCollapse.whne_core neutral) in e2. subst T.
    exact (PCUICNormalSound.certified_whne_not_prod Σ Γ _ _ _ _ _ neutral).
 Qed.
 

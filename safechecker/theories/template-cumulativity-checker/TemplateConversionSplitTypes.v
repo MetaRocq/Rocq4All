@@ -289,7 +289,7 @@ Proof.
    (lift0 #|fix_context block| d.(dtype)) ∥).
  { destruct contexts as [moves], local as [local'].
    pose proof (here := EC.ctx_moves_typing wfΣ moves right_body). rw lengths in here.
-   pose proof (lifted := PCUICNormalSound.chain_weakening_0 wfΣ (Γ' := fix_context block) local'
+   pose proof (lifted := MetaRocq.PCUIC.Conversion.PCUICChainCtxTransport.chain_weakening_0 wfΣ (Γ' := fix_context block) local'
      (PCUICConversionChain.chain_sym types)).
    exact (sq (PCUICChainCollapse.chain_retype wfΣ lifted here)). }
  destruct (template_split_retained_argument_agreement declarations evidence earlier
@@ -2046,7 +2046,7 @@ Qed.
 End Graphs.
 
 Section Conversion.
-Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : C.DeepNormalizationIn Σ).
 
 Lemma template_split_inductive_conversion_iff Γ ind inst args ind' inst' args' md id s r
  (declared : declared_inductive Σ ind md id)
@@ -2060,7 +2060,7 @@ Lemma template_split_inductive_conversion_iff Γ ind inst args ind' inst' args' 
 Proof.
  split.
  - intros [converted].
-   destruct (type_ctor_inj_ind_left hInj Γ  ind inst args (tInd ind' inst' args') s r s
+   destruct (type_ctor_inj_ind_left wfΣ hNorm hInj Γ  ind inst args (tInd ind' inst' args') s r s
      (C.dn_whnf_ind Σ Γ ind inst args) (C.dn_whnf_ind Σ Γ ind' inst' args') left right converted)
      as [[inst0 [args0 [md0 [id0 [shape [declared0 [consistent [consistent' [instances walk]]]]]]]]]|
          [inst0 [args0 [md0 [id0 [v0 [declared0 [hv0 _]]]]]]]].
@@ -2164,7 +2164,7 @@ Proof.
    + intros [chain]. apply (proj2 correct).
      assert (family : ind' = ind).
      { destruct (PCUICChainCollapse.chain_ind_collapse wfΣ hNorm hInj left chain) as [converted|nodes].
-       - destruct (type_ctor_inj_ind_left hInj _ ind inst args (tInd ind' inst' args') _ _ _
+       - destruct (type_ctor_inj_ind_left wfΣ hNorm hInj _ ind inst args (tInd ind' inst' args') _ _ _
            (C.dn_whnf_ind Σ _ ind inst args) (C.dn_whnf_ind Σ _ ind' inst' args') left common converted)
            as [[inst0 [args0 [md0 [id0 [shape _]]]]]|
                [inst0 [args0 [md0 [id0 [v0 [_ [_ [_ [_ [_ [_ [shape|[sb [s' shape]]]]]]]]]]]]]]].
@@ -2185,7 +2185,7 @@ Proof.
      ind inst args md id n _ declared hv consistent left argsL
      ind' inst' args' md' id' m _ declared' consistent' right argsR bounded)
      as [answer [computed correct]].
-   pose proof (parts := template_split_inductive_conversion_iff wfΣ hInj _ _ _ _ _ _ _ _ _ _ _ declared hv left common).
+   pose proof (parts := template_split_inductive_conversion_iff wfΣ hInj hNorm _ _ _ _ _ _ _ _ _ _ _ declared hv left common).
    exists answer. split; [apply template_split_compare_inductive_types; exact computed|]. split.
    + intro yes. destruct (proj2 parts (proj1 correct yes)) as [converted]. apply sq.
      exact (PCUICConversionChain.chain_cons (_; converted) (PCUICConversionChain.chain_nil _ _ _)).
@@ -2228,7 +2228,7 @@ Proof.
        ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) eq_refl eq_refl eq_refl chain) as [converted|nodes];
        [|destruct nodes as [i0 [u0 [u0' [a0 [a0' [md0 [id0 [v0 [eX [eY _]]]]]]]]]]; discriminate eY].
      pose proof (sorted := (conv_typing wfΣ _  _ _ _ converted).2).
-     destruct (type_ctor_inj_ind_left hInj _  ind inst args _ _ _ _
+     destruct (type_ctor_inj_ind_left wfΣ hNorm hInj _  ind inst args _ _ _ _
        (C.dn_whnf_ind Σ _ _ _ _) ltac:(apply C.dn_whnf_sort) typed sorted converted)
        as [[inst0 [args0 [md [id [same _]]]]]|
            [inst0 [args0 [md [id [v0 [_ [_ [_ [_ [_ [_ [same|[sb [s' same]]]]]]]]]]]]]]];
@@ -2608,7 +2608,12 @@ Proof.
    ltac:(eapply PCUICChainCollapse.whne_core; eassumption) coreX chain) as [converted|nodes].
  2: { destruct nodes as [i0 [u0 [u0' [a0 [a0' [md0 [id0 [v0 [eY [eX _]]]]]]]]]]. subst Y. pose proof (template_split_neutral_not_canonical _ _ neutral) as nc. discriminate nc. }
  pose proof (typedX := (conv_typing wfΣ _  _ _ _ converted).2).
- pose proof (hInj _ _ _ _ _ _ headY headX typedY typedX converted) as agrees.
+ assert (freeY : PCUICNormalInjectivity.prod_free_head Y = true).
+ { pose proof (PCUICChainCollapse.whne_not_prod neutral) as np.
+   destruct Y; try reflexivity; try discriminate np.
+   exfalso. exact (PCUICNormalSound.certified_whne_not_up _ _ _ _ _ neutral). }
+ pose proof (PCUICNormalInjectivity.type_ctor_inj_prod_free wfΣ hNorm hInj _ _ _ _ _ _
+   freeY headY headX typedY typedX converted) as agrees.
  pose proof (template_split_type_ctor_canonical_agreement _ _ _ agrees neutral) as same.
  rw canonical in same. discriminate same.
 Qed.
@@ -3659,7 +3664,7 @@ Proof.
  destruct (PCUICChainCollapse.chain_ind_collapse wfΣ hNorm hInj sorted chained) as [converted|nodes].
  2: { exfalso. destruct nodes as [i0 [u0 [u0' [a0 [a0' [md0 [id0 [v0 [eX [eY [declared0 [hv0 _]]]]]]]]]]]].
       injection eX as -> _ _. exact (template_split_record_var_absurd (proj1 declared) declared0 record hv0). }
- destruct (type_ctor_inj_ind_injective hInj _ _ _ _ _ _ _ _ _ sorted ownSorted converted)
+ destruct (type_ctor_inj_ind_injective wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ sorted ownSorted converted)
    as [[md' [id' [declared' [ci [ci' [instances parameters']]]]]]|[md0 [id0 [v0 [declared0 [hv0 _]]]]]].
  2: { exfalso. exact (template_split_record_var_absurd (proj1 declared) declared0 record hv0). }
  pose (parameters := ind_node_conv_walk_at (sq hInj) (sq hNorm) (sq hComparison) wfΣ (proj1 declared) instances sorted ownSorted converted).
@@ -3789,7 +3794,7 @@ Proof.
  destruct (PCUICChainCollapse.chain_ind_collapse wfΣ hNorm hInj sorted chained) as [converted|nodes].
  2: { exfalso. destruct nodes as [i0 [u0 [u0' [a0 [a0' [md0 [id0 [v0 [eX [eY [declared0 [hv0 _]]]]]]]]]]]].
       injection eX as -> _ _. exact (template_split_record_var_absurd (proj1 declared) declared0 record hv0). }
- destruct (type_ctor_inj_ind_injective hInj _ _ _ _ _ _ _ _ _ sorted ownSorted converted)
+ destruct (type_ctor_inj_ind_injective wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ sorted ownSorted converted)
    as [[md' [id' [declared' [ci [ci' [instances parameters]]]]]]|[md0 [id0 [v0 [declared0 [hv0 _]]]]]].
  2: { exfalso. exact (template_split_record_var_absurd (proj1 declared) declared0 record hv0). }
  exists answer. split.

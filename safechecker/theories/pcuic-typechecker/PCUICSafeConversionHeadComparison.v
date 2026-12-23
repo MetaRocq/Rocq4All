@@ -50,6 +50,10 @@ Lemma try_origin_head_rejection_total (guards : typed_view_attempt (Σ := Σ)) (
  (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
  (different : eqb (source_head_tag parent.(origin_request).(problem_left))
     (source_head_tag parent.(origin_request).(problem_right)) = false)
+ (unmixed : (eqb (source_head_tag parent.(origin_request).(problem_left)) 2
+      && eqb (source_head_tag parent.(origin_request).(problem_right)) 8)
+   || (eqb (source_head_tag parent.(origin_request).(problem_left)) 8
+      && eqb (source_head_tag parent.(origin_request).(problem_right)) 2) = false)
  (positive : ∥ declarative_positive_type Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_type) ∥)
  (ownPositive : ∥ declarative_positive_type Σ parent.(request_origin).(origin_context) parent.(request_origin).(origin_type) ∥)
  (head : ∥ TypingCertificates.whnf Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) ∥)
@@ -65,6 +69,7 @@ Proof.
  unfold try_origin_head_rejection.
  eapply boolean_false_check_progress; [exact different|intro tagEvidence].
  destruct (var_pair_test _ _ _) as [pair|distinct']; [exfalso; exact (distinct pair)|].
+ apply bool_check_progress; [intro ev; exfalso; rewrite unmixed in ev; discriminate ev|intro mixedEv].
  destruct (decide_positive_type_typed_using wfΣ hInj hHeads hNorm hComparison guards parent.(origin_request).(problem_type_sorted)) eqn:leftType.
  2: { exfalso. destruct positive as [positive]. exact (decide_positive_type_using_total wfΣ hInj hHeads hNorm hComparison guards typeGuards parent.(origin_request).(problem_type_sorted) positive leftType). }
  destruct (decide_positive_type_typed_using wfΣ hInj hHeads hNorm hComparison guards parent.(request_origin).(origin_type_sorted)) eqn:rightType.
@@ -808,7 +813,7 @@ Lemma head_shapes_disagreeing_types_total Γ t u S s
  (hs : ∥ Σ ⨾ Γ ⊢ tSort S : tSort s ∥) (different : type_formers_disagree (Σ := Σ) t u = true) :
  try_head_shapes wfΣ hInj hHeads hNorm hComparison Γ t u (tSort S) s ht hu hs <> None.
 Proof.
- assert (rejected : reject_disagreeing_types wfΣ hInj ht hu <> None).
+ assert (rejected : reject_disagreeing_types wfΣ hInj hNorm ht hu <> None).
  { unfold reject_disagreeing_types. cbn beta iota zeta.
    eapply boolean_check_progress; [exact different|intros; discriminate]. }
  unfold try_head_shapes.
@@ -816,7 +821,7 @@ Proof.
  destruct (reject_distinct_constructors _ _ _ _ _ ht hu hs) as [[error no]|]; [discriminate|].
  unfold reject_incompatible_heads.
  destruct (reject_distinct_neutral_shapes _ _ _ _ _ ht hu hs) as [[error no]|]; [discriminate|].
- destruct (reject_disagreeing_types wfΣ hInj ht hu) as [[error no]|]; [discriminate|exfalso; apply rejected; reflexivity].
+ destruct (reject_disagreeing_types wfΣ hInj hNorm ht hu) as [[error no]|]; [discriminate|exfalso; apply rejected; reflexivity].
 Qed.
 Lemma typed_constructor_family Γ ind k inst args target result_inst params
  (typed : ∥ Σ ⨾ Γ ⊢ tConstruct ind k inst args : tInd target result_inst params ∥) :
@@ -830,7 +835,7 @@ Proof.
  destruct (PCUICSafeConversionElChains.chain_cores w norm inj sorted
      (TypingCertificates.dn_whnf_ind Σ Γ _ _ _) (TypingCertificates.dn_whnf_ind Σ Γ _ _ _)
      eq_refl sorted sortedTarget chain) as [both|nodes].
- - pose proof (snd both) as cores. destruct (type_ctor_inj_ind_left inj Γ  ind inst _ (tInd target result_inst params) r r' r
+ - pose proof (snd both) as cores. destruct (type_ctor_inj_ind_left w norm inj Γ  ind inst _ (tInd target result_inst params) r r' r
      (TypingCertificates.dn_whnf_ind Σ Γ _ _ _) (TypingCertificates.dn_whnf_ind Σ Γ _ _ _)
      sorted sortedTarget cores)
      as [[inst0 [params0 [md0 [id0 [same rest]]]]]
@@ -921,11 +926,21 @@ Lemma failed_head_tags_agree (guards : typed_view_attempt (Σ := Σ)) (parent : 
  (distinct : var_pair (Σ := Σ) (lift_core parent.(origin_request).(problem_left))
     (lift_core parent.(origin_request).(problem_right)) -> False)
  (failed : try_origin_head_rejection wfΣ hInj hHeads hNorm hComparison guards parent nonproof = None) :
- source_head_tag parent.(origin_request).(problem_left) = source_head_tag parent.(origin_request).(problem_right).
+ source_head_tag parent.(origin_request).(problem_left) = source_head_tag parent.(origin_request).(problem_right)
+ \/ ((source_head_tag parent.(origin_request).(problem_left) = 2
+      /\ source_head_tag parent.(origin_request).(problem_right) = 8)
+     \/ (source_head_tag parent.(origin_request).(problem_left) = 8
+      /\ source_head_tag parent.(origin_request).(problem_right) = 2)).
 Proof.
  destruct (eqb (source_head_tag parent.(origin_request).(problem_left)) (source_head_tag parent.(origin_request).(problem_right))) eqn:equal.
- - now apply eqb_eq.
- - exfalso. exact (try_origin_head_rejection_total wfΣ hInj hHeads hNorm hComparison guards parent nonproof equal
+ - left. now apply eqb_eq.
+ - destruct ((eqb (source_head_tag parent.(origin_request).(problem_left)) 2
+      && eqb (source_head_tag parent.(origin_request).(problem_right)) 8)
+   || (eqb (source_head_tag parent.(origin_request).(problem_left)) 8
+      && eqb (source_head_tag parent.(origin_request).(problem_right)) 2)) eqn:mixed.
+   { right. apply orb_true_iff in mixed. destruct mixed as [m|m]; apply andb_true_iff in m;
+       destruct m as [m1 m2]; apply eqb_eq in m1; apply eqb_eq in m2; [left|right]; now split. }
+   exfalso. exact (try_origin_head_rejection_total wfΣ hInj hHeads hNorm hComparison guards parent nonproof equal mixed
      positive ownPositive head ownHead leftGuards rightGuards typeGuards distinct ownTypeGuards failed).
 Qed.
 
@@ -1168,20 +1183,21 @@ Proof.
  match goal with h : decompose_app _ = _ |- _ => cbn in h; discriminate h end.
 Qed.
 
-Lemma tower_head_total k : forall Γ T U typed na sA sB D C,
+Lemma tower_head_total k : forall Γ T U typed na sA sB D C l,
  PCUICEraseAnnotations.up_core T = tProd na sA sB D C ->
+ PCUICEraseAnnotations.up_core C = tSort l ->
  (exists na1 sA1 sB1 D1 C1, T = tProd na1 sA1 sB1 D1 C1) \/ PCUICSize.size T <= k ->
  exists naW sAW sBW DW CW,
    projT1 (tower_head wfΣ hInj hHeads hNorm hComparison k Γ T U typed) = tProd naW sAW sBW DW CW.
 Proof.
- induction k as [|k ih]; intros Γ T U typed na sA sB D C e bound; cbn [tower_head].
+ induction k as [|k ih]; intros Γ T U typed na sA sB D C l e eC bound; cbn [tower_head].
  - cbn [projT1]. destruct bound as [shape|small]; [exact shape|].
    exfalso. destruct T; cbn in e; try discriminate e; cbn in small; lia.
  - destruct (guarded_head_step_using wfΣ hInj hHeads hNorm hComparison empty_guards Γ T (tSort U) typed)
      as [[X [step both]]|] eqn:stepped; cbn [projT1].
    + pose proof step as [step0].
-     destruct (PCUICTowerNormal.tower_prod_step T Γ X _ _ _ _ _ step0 e) as [b' [C' [eX _]]].
-     apply (ih Γ X U _ _ _ _ _ _ eX).
+     destruct (PCUICTowerNormal.tower_prod_step T Γ X _ _ _ _ _ step0 e) as [b' [C' [eX eCC]]].
+     apply (ih Γ X U _ _ _ _ _ _ l eX (eq_trans eCC eC)).
      destruct T; cbn in e; try discriminate e.
      all: try solve [exfalso; pose proof (PCUICNormalSound.certified_step_not_value_former _ _ _ step0) as v;
        cbn in v; discriminate v].
@@ -1196,7 +1212,8 @@ Proof.
      cbn in v. discriminate v.
    + pose proof (guard_free_head_failure_whnf wfΣ hInj hHeads hNorm hComparison Γ T (tSort U) _ typed
        (sorted_sort wfΣ typed) (successor_sort_nonproof _) stepped (tower_prod_no_guard Γ T _ _ _ _ _ e)) as [head].
-     rewrite (PCUICTowerNormal.tower_prod_whnf T Γ _ _ _ _ _ head e). do 5 eexists. reflexivity.
+     pose proof wfΣ as [w]. pose proof hNorm as [norm]. pose proof hInj as [inj]. pose proof typed as [typed0].
+     rewrite (PCUICTowerNormal.tower_arity_whnf w norm inj head e typed0 eC). do 5 eexists. reflexivity.
 Qed.
 
 Section VarWalkTotal.
@@ -1263,13 +1280,13 @@ Proof.
    destruct x as [? ?] end.
  cbv beta zeta.
  match goal with |- context [prod_view (projT1 (tower_head _ _ _ _ _ ?k Γ ?T0 ?U0 ?h))] =>
-   destruct (tower_head_total k Γ T0 U0 h _ _ _ _ _ eT (or_intror (le_S _ _ (le_n _))))
+   destruct (tower_head_total k Γ T0 U0 h _ _ _ _ _ _ eT eC (or_intror (le_S _ _ (le_n _))))
      as [? [? [? [? [? eqW]]]]];
    destruct (prod_view (projT1 (tower_head wfΣ hInj hHeads hNorm hComparison k Γ T0 U0 h)))
      as [[naW [sAW [sBW [DW [CW eW]]]]]|] eqn:pv end.
  2: { exfalso. rewrite eqW in pv. discriminate pv. }
  match goal with |- context [prod_view (projT1 (tower_head _ _ _ _ _ ?k Δ ?T0 ?U0 ?h))] =>
-   destruct (tower_head_total k Δ T0 U0 h _ _ _ _ _ eT' (or_intror (le_S _ _ (le_n _))))
+   destruct (tower_head_total k Δ T0 U0 h _ _ _ _ _ _ eT' eC' (or_intror (le_S _ _ (le_n _))))
      as [? [? [? [? [? eqW']]]]];
    destruct (prod_view (projT1 (tower_head wfΣ hInj hHeads hNorm hComparison k Δ T0 U0 h)))
      as [[naW' [sAW' [sBW' [DW' [CW' eW']]]]]|] eqn:pv' end.
@@ -1300,8 +1317,17 @@ Proof.
  destruct st as [Γ Δ X Y sX sY hX hYo contexts].
  unfold el_dispatch. cbn [el_context el_own el_left el_right el_left_sort el_right_sort] in *.
  apply bool_check_progress; intro pX; apply bool_check_progress; intro pY; cbv beta iota zeta.
- - destruct X; try discriminate pX. destruct Y; try discriminate pY.
-   unfold el_products. el_progress recurse recurse_total.
+ - (* Prop <= Type: a side whose core is a product is a product or a stuck
+      lift of one, and a stuck lift is peeled by a recursive request *)
+   destruct X; try discriminate pX.
+   2: destruct Y; try discriminate pY.
+   all: cbv beta iota zeta.
+   all: first
+     [ solve [unfold el_products; el_progress recurse recurse_total]
+     | let rc := constr:(recurse) in lazymatch goal with |- context [rc ?s ?m] =>
+         let computed := fresh "computed" in
+         destruct (rc s m) as [[|]|] eqn:computed;
+         [discriminate|discriminate|exfalso; exact (recurse_total s m computed)] end ].
  - discriminate.
  - discriminate.
  - unfold el_cores. destruct (var_pair_test _ _ _) as [pair|ordinary].
@@ -1390,6 +1416,52 @@ Proof.
    destruct x as [[yes|e no]|] eqn:computed end; try discriminate.
  exfalso. revert computed. apply vw_nodes_total; [exact later_total|].
  intros st' below. apply el_compare_total. exact later_total.
+Qed.
+
+(** Prop <= Type: a product against a stuck lift at a sort gets an answer. *)
+Lemma try_origin_mixed_optional_total (guards : typed_view_attempt (Σ := Σ)) (parent : origin_view_problem (Σ := Σ))
+ S S'
+ (type_shape : parent.(origin_request).(problem_type) = tSort S)
+ (own_shape : parent.(request_origin).(origin_type) = tSort S')
+ (mixed : (source_head_tag parent.(origin_request).(problem_left) = 2
+      /\ source_head_tag parent.(origin_request).(problem_right) = 8)
+     \/ (source_head_tag parent.(origin_request).(problem_left) = 8
+      /\ source_head_tag parent.(origin_request).(problem_right) = 2))
+ (value : parent.(origin_request).(problem_kind) = CompareValue)
+ (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+ (supported : origin_forest_supported parent)
+ (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (later_total : forall child lower, later child lower <> None)
+ (head : ∥ TypingCertificates.whnf Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) ∥)
+ (ownHead : ∥ TypingCertificates.whnf Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) ∥)
+ (leftGuards : neutral_guard_queries_total guards parent.(origin_request).(problem_context) parent.(origin_request).(problem_left))
+ (rightGuards : neutral_guard_queries_total guards parent.(request_origin).(origin_context) parent.(origin_request).(problem_right)) :
+ try_origin_mixed_optional wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later <> None.
+Proof.
+ destruct parent as [[Γ l r A sp kind ht hu hs] [Δ R sr own ownSort contexts osorts]]. cbn in *. subst A R kind.
+ assert (shapes : (exists na sa sb dom cod s s' X, l = tProd na sa sb dom cod /\ r = tUp s s' X)
+   \/ (exists na sa sb dom cod s s' X, l = tUp s s' X /\ r = tProd na sa sb dom cod)).
+ { destruct mixed as [[tl tr]|[tl tr]]; [left|right].
+   - destruct (source_prod_tag_shape l tl) as (na&sa&sb&dom&cod&->).
+     destruct (source_up_tag_shape r tr) as (us&us'&uX&->). now repeat eexists.
+   - destruct (source_up_tag_shape l tl) as (us&us'&uX&->).
+     destruct (source_prod_tag_shape r tr) as (na&sa&sb&dom&cod&->). now repeat eexists. }
+ clear mixed.
+ unfold try_origin_mixed_optional.
+ cbn [origin_request request_origin problem_context problem_left problem_right problem_type problem_sort problem_kind
+   problem_left_typed problem_right_typed problem_type_sorted origin_context origin_type origin_sort
+   origin_right_typed origin_type_sorted origin_contexts origin_sorts].
+ destruct (guarded_whnf_head_using wfΣ hInj hHeads hNorm hComparison guards _ _ ht) eqn:leftHead.
+ 2: { exfalso. destruct head as [head]. exact (guarded_whnf_head_total wfΣ hInj hHeads hNorm hComparison guards leftGuards ht head leftHead). }
+ destruct (guarded_whnf_head_using wfΣ hInj hHeads hNorm hComparison guards _ _ own) eqn:rightHead.
+ 2: { exfalso. destruct ownHead as [ownHeadWitness]. exact (guarded_whnf_head_total wfΣ hInj hHeads hNorm hComparison guards rightGuards own ownHeadWitness rightHead). }
+ clear leftHead rightHead.
+ destruct shapes as [(na&sa&sb&dom&cod&us&us'&uX&->&->)|(na&sa&sb&dom&cod&us&us'&uX&->&->)].
+ all: cbv beta iota zeta.
+ all: lazymatch goal with |- context [el_compare ?w ?i ?h ?n ?c ?g ?p ?sp ?l ?st ?bl ?acc] =>
+   let tot := fresh "tot" in
+   pose proof (el_compare_total w i h n c g p sp l later_total st bl acc) as tot;
+   destruct (el_compare w i h n c g p sp l st bl acc) as [[|]|]; [discriminate|discriminate|contradiction] end.
 Qed.
 End VarCoresTotality.
 

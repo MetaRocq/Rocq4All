@@ -455,17 +455,27 @@ Proof.
   pose proof (hP := type_Prod Σ Γ na A X sA s judge hX).
   pose proof (hY := type_Up Σ _ X s s' hX w l).
   pose proof (hQ := type_Prod Σ Γ na A (tUp s s' X) sA s' judge hY).
-  apply (chain_raise hP wU lPU).
-  apply (chain_cons (existT _ U (conv_up_Prod typing Σ Γ  na A X sA s U judge hX wU lPU))).
-  unshelve eapply chain_cons; [exact (tProd na sA U A (tUp s' U (tUp s s' X)))| |].
-  { exists (Sort.sort_of_product sA U).
-    eapply conv_Prod; try eassumption; try reflexivity.
-    - exact (conv_Refl typing Σ Γ  A (tSort sA) domain).
-    - apply conv_Sym. exact (conv_up_up typing Σ _  X s s' U hX w wU l lU). }
-  apply (chain_cons (existT _ U (conv_Sym typing Σ Γ  _ _ _
-    (conv_up_Prod typing Σ Γ  na A (tUp s s' X) sA s' U judge hY wU ltac:(reflexivity))))).
-  apply (chain_cons (existT _ U (conv_up_refl typing Σ Γ  _ U U hQ wU ltac:(reflexivity)))).
-  apply chain_nil.
+  destruct (Bool.bool_dec (Sort.is_propositional s) (Sort.is_propositional s')) as [k|k].
+  - assert (kU : Sort.is_propositional s' = Sort.is_propositional U).
+    { subst U. destruct sA, s'; reflexivity. }
+    apply (chain_raise hP wU lPU).
+    apply (chain_cons (existT _ U (conv_up_Prod typing Σ Γ  na A X sA s U judge hX wU lPU (eq_trans k kU)))).
+    unshelve eapply chain_cons; [exact (tProd na sA U A (tUp s' U (tUp s s' X)))| |].
+    { exists (Sort.sort_of_product sA U).
+      eapply conv_Prod; try eassumption; try reflexivity.
+      - exact (conv_Refl typing Σ Γ  A (tSort sA) domain).
+      - apply conv_Sym. exact (conv_up_up typing Σ _  X s s' U hX w wU l lU). }
+    apply (chain_cons (existT _ U (conv_Sym typing Σ Γ  _ _ _
+      (conv_up_Prod typing Σ Γ  na A (tUp s s' X) sA s' U judge hY wU ltac:(reflexivity) kU)))).
+    apply (chain_cons (existT _ U (conv_up_refl typing Σ Γ  _ U U hQ wU ltac:(reflexivity)))).
+    apply chain_nil.
+  - (* Prop <= Type: out of the propositions the lift leaves the codomain by
+       the outward rule *)
+    destruct s, s'; cbn in k, l; try contradiction; try (exfalso; apply k; reflexivity).
+    all: apply (chain_raise hP wU lPU).
+    all: apply (chain_cons (existT _ U (conv_Sym typing Σ Γ _ _ _
+      (conv_prod_up_out typing Σ Γ na A X sA _ _ judge hX eq_refl w eq_refl l)))).
+    all: apply chain_nil.
 Qed.
 
 (** Codomains related by a chain under the binder give products related by
@@ -1223,7 +1233,7 @@ Proof.
   destruct (annotated_typing_boundary scrutinee) as [sright sorted_right].
   destruct (chain_ind_collapse wfΣ hNorm hInj sorted_left chain) as [converted|lifted];
     [|exfalso; exact (PCUICChainCollapse.var_nodes_projection_absurd wfΣ declared lifted)].
-  destruct (type_ctor_inj_ind_injective hInj Γ p.(proj_ind) inst u
+  destruct (type_ctor_inj_ind_injective wfΣ hNorm hInj Γ p.(proj_ind) inst u
     (List.firstn (context_assumptions md.(ind_params)) args) pars sleft sright sleft
     sorted_left sorted_right converted) as [[md' [id' [declared' [cu [cu' [instances arguments]]]]]]
       |[md' [id' [v0 [declared' [variance [_ [_ [instances arguments]]]]]]]]].
@@ -1800,7 +1810,7 @@ Proof.
   pose proof (principal_left := type_Prod Σ Γ na A B sa sb inv_left.1 inv_left.2).
   pose proof (principal_right := type_Prod Σ Γ na' A' B' sa' sb' inv_right.1 inv_right.2).
   intros [converted].
-  pose proof (parts := type_ctor_inj_product_injective hInj Γ na na' sa sa' sb sb' A A' B B'
+  pose proof (parts := type_ctor_inj_product_injective wfΣ hNorm hInj Γ na na' sa sa' sb sb' A A' B B'
     _ _ _ principal_left principal_right (conversion_retype wfΣ converted principal_left)).
   split; [exact parts.1|]. split; apply sq; [exact parts.2.2.2.2.2.1|exact parts.2.2.2.2.2.2].
 Qed.

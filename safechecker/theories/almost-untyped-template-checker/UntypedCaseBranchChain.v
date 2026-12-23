@@ -166,7 +166,7 @@ Proof.
   assert (cliftret : PCUICConversionChain.Chain Σ (Γ ,,, brctxL
       ,,, case_branch_spine_tel ci.(ci_ind) md id p cd)
     (lift n #|predctxL| p.(preturn)) (lift n #|predctxL| p'.(preturn))).
-  { pose proof (h := PCUICNormalSound.chain_weakening w (Γ := Γ)
+  { pose proof (h := MetaRocq.PCUIC.Conversion.PCUICChainCtxTransport.chain_weakening w (Γ := Γ)
       (Γ' := predctxL) (Γ'' := brctxL) hwfbL cret).
     rw lengthBranch in h. exact h. }
   assert (csubst1 : PCUICConversionChain.Chain Σ (Γ ,,, brctxL)

@@ -335,12 +335,12 @@ Definition prod_components_conversion_inverse {Γ na na' sA sA' sB sB' A A' B B'
 Proof.
   assert (components : ∥ PCUICConversionChain.Chain Σ Γ A A' ×
     PCUICConversionChain.Chain Σ (Γ ,, vass na sA A) B B' ∥).
-  { destruct wfΣ as [w], hInj as [injective], ht as [ht], hu as [hu], converted as [converted].
+  { destruct wfΣ as [w], hInj as [injective], hNorm as [norm], ht as [ht], hu as [hu], converted as [converted].
     pose proof (left := inversion_tProd ht).
     pose proof (right := inversion_tProd hu).
     pose proof (principal := type_Prod Σ Γ na A B sA sB left.1 left.2).
     pose proof (principal' := type_Prod Σ Γ na' A' B' sA' sB' right.1 right.2).
-    pose proof (parts := type_ctor_inj_product_injective injective Γ na na' sA sA' sB sB'
+    pose proof (parts := type_ctor_inj_product_injective w norm injective Γ na na' sA sA' sB sB'
       A A' B B' _ _ _ principal principal' (conversion_retype w converted principal)).
     exact (sq (parts.2.2.2.2.2.1, parts.2.2.2.2.2.2)).
   }

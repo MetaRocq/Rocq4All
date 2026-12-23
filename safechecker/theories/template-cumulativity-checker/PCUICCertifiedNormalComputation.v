@@ -67,6 +67,27 @@ Proof.
   intros i [na [b|] A s] compatible; exact compatible.
 Qed.
 
+(** Prop <= Type: the erased comparison against the form [nf_prod] builds
+    gives the comparison against the plain product form, the outward lift
+    being skipped on both sides. *)
+Lemma el_nf_prod_unfold phi sT nT S r sA sB nA nB :
+  (forall s s2 q, nB = nfUp s s2 q -> nf_out nB = true ->
+    relevance_of_sort s = relevance_of_sort sB) ->
+  normal_type_el_eqb phi sT nT S (nf_prod r sA sB nA nB) = true ->
+  normal_type_el_eqb phi sT nT S (nfProd r sA sB nA nB) = true.
+Proof.
+  intros hb.
+  destruct (nf_prod_shape r sA sB nA nB) as [[-> _]|(s & s2 & q & eb & ob & ->)];
+    [trivial|].
+  subst nB. specialize (hb _ _ _ eq_refl ob).
+  intros h. rewrite normal_type_el_eqb_up_r in h.
+  rewrite el_gen_strip_l in h. rewrite el_gen_strip_l.
+  pose proof (nf_strip_up_not_up nT) as nu.
+  destruct (nf_strip_up nT); cbn in h |- *; rewrite ?andb_false_r in h;
+    try discriminate h.
+  all: first [exfalso; eapply nu; reflexivity | rewrite el_gen_up_r -hb; exact h].
+Qed.
+
 Section DeepComputation.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hComparison : DeclarativeComparisonInjectivity Σ).
@@ -125,6 +146,25 @@ Lemma computational_case_constraints Γ ci p ps md id indices predctx :
   case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id indices predctx ->
   normal_case_constraints Σ ci p ps md id.
 Proof. intro side. destruct side. constructor; assumption. Qed.
+
+(** Prop <= Type: a normal type of a propositional product gives one of its
+    stuck lift out of the propositions. *)
+Lemma computational_lift_prod_type Γ p S na sA pB A Q nP
+    (cert : deep_type Σ Γ (tProd na sA pB A Q) nP p) :
+  wf_sort Σ S -> leq_sort (global_ext_constraints Σ) p S ->
+  Sort.is_propositional p = true -> Sort.is_propositional S = false ->
+  deep_type Σ Γ (tUp p S (tProd na sA pB A Q)) (nf_up p S nP) S.
+Proof.
+  intros valid le kp kS. depelim cert. depelim cert1.
+  pose proof (PCUICDeepNormalDeterminism.red_from_value_former Γ
+    (tProd na sA pB A Q) _ eq_refl cert1_1) as ->.
+  assert (e : normal_sort_eqb Σ p S = false).
+  { destruct (normal_sort_eqb Σ p S) eqn:E; [|reflexivity].
+    pose proof (normal_sort_eqb_is_propositional _ _ _ E). congruence. }
+  eapply dn_type_red.
+  - eapply dn_red_type; [apply dn_red_refl|apply dn_whnf_up_prod; [exact e|congruence]].
+  - eapply dn_type_up; [exact valid|exact valid|apply normal_sort_eqb_refl|exact e|exact le|exact cert2].
+Qed.
 
 Lemma certified_deep_derivation_computation j (cert : C.certified_derivation Σ j) :
   certified_deep_computation j.
@@ -298,7 +338,7 @@ Proof.
     pose proof (type_Prod Σ Γ na A B sA sB l
       (C.deep_type_has_type Σ _ _ _ _ cert4)) as sortedProduct.
     assert (product : C.deep_type Σ Γ (tProd na sA sB A B)
-      (nfProd na.(binder_relevance) sA sB nA nB) (Sort.sort_of_product sA sB)).
+      (nf_prod na.(binder_relevance) sA sB nA nB) (Sort.sort_of_product sA sB)).
     { eapply C.dn_type_red.
       - eapply C.dn_red_type; [exact sortedProduct|apply C.dn_red_refl|apply C.dn_whnf_prod|].
         apply conv_Refl. exact sortedProduct.
@@ -398,14 +438,19 @@ Proof.
       (C.deep_type_has_type Σ _ _ _ _ cert2)) as canonicalProduct.
     assert (productCache : C.deep_type Σ Γ
       (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod))
-      (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB)
+      (nf_prod a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB)
       (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))).
     { eapply C.dn_type_red.
       - eapply C.dn_red_type; [exact canonicalProduct|apply C.dn_red_refl|apply C.dn_whnf_prod|].
         apply conv_Refl. exact canonicalProduct.
       - eapply C.dn_type_prod; [exact canonicalProduct|apply normal_sort_eqb_refl|exact cert1|exact cert2]. }
     pose proof (certified_type_chain_agreement wfΣ hNorm hInj hComparison Γ T _
-      (typing_unique wfΣ Γ h _ _ t t0) _ _ _ _ cert8 productCache) as agrees.
+      (typing_unique wfΣ Γ h _ _ t t0) _ _ _ _ cert8 productCache) as agrees0.
+    assert (hb : forall s s2 q, nB = nfUp s s2 q -> nf_out nB = true ->
+      relevance_of_sort s = relevance_of_sort a.(aa_scod)).
+    { eapply out_form_relevance; try eassumption.
+      exact (C.deep_type_has_type Σ _ _ _ _ cert2). }
+    pose proof (el_nf_prod_unfold _ _ _ _ _ _ _ _ _ hb agrees0) as agrees.
     eapply dn_spine_cons; try eassumption.
     + exact (computational_lift_relevance (prod_binder_judgement sortedProduct)).
     + apply IHcert7. exact t1.
@@ -449,6 +494,114 @@ Proof.
     apply dn_step_upA. exact (IHcert _ hf).
   - destruct (inversion_tUpA_parts source) as (? & ? & ? & ? & ? & ? & ? & ? & _ & hf & _).
     apply dn_whnf_upA. exact (IHcert _ hf).
+  (* Prop <= Type: the twin application and spine rules *)
+  - intro cache.
+    pose proof (IHcert2 _ (computational_lift_prod_type _ _ _ _ _ _ _ _ _ IHcert6 w l0 e0 e1)) as head.
+    pose proof (type_Prod Σ Γ na A B sA sB l
+      (C.deep_type_has_type Σ _ _ _ _ cert4)) as sortedProduct.
+    assert (product : C.deep_type Σ Γ (tProd na sA sB A B)
+      (nf_prod na.(binder_relevance) sA sB nA nB) (Sort.sort_of_product sA sB)).
+    { eapply C.dn_type_red.
+      - eapply C.dn_red_type; [exact sortedProduct|apply C.dn_red_refl|apply C.dn_whnf_prod|].
+        apply conv_Refl. exact sortedProduct.
+      - eapply C.dn_type_prod; [exact sortedProduct|apply normal_sort_eqb_refl|exact cert3|exact cert4]. }
+    pose proof (PCUICNormalComplete.type_comparison_complete_of_conversion wfΣ hNorm hInj
+      (joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison) c _ _ _ _ cert6 product) as agrees.
+    eapply dn_neutral_app_lower with (p := p) (pB := pB); try eassumption.
+    + exact (IHcert1 _ t0).
+    + exact (computational_lift_relevance l).
+  - intro cache.
+    pose proof (IHcert2 nTf IHcert6) as head.
+    pose proof (type_Prod Σ Γ na A B sA sB l
+      (C.deep_type_has_type Σ _ _ _ _ cert4)) as sortedProduct.
+    assert (product : C.deep_type Σ Γ (tProd na sA sB A B)
+      (nf_prod na.(binder_relevance) sA sB nA nB) (Sort.sort_of_product sA sB)).
+    { eapply C.dn_type_red.
+      - eapply C.dn_red_type; [exact sortedProduct|apply C.dn_red_refl|apply C.dn_whnf_prod|].
+        apply conv_Refl. exact sortedProduct.
+      - eapply C.dn_type_prod; [exact sortedProduct|apply normal_sort_eqb_refl|exact cert3|exact cert4]. }
+    pose proof (PCUICNormalComplete.type_comparison_complete_of_conversion wfΣ hNorm hInj
+      (joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison) c _ _ _ _ cert6 product) as agrees.
+    eapply dn_neutral_app_up with (p := p) (pB := pB); try eassumption.
+    + exact (IHcert1 _ t).
+    + exact (computational_lift_relevance l).
+    + exact (typing_wf_sort wfΣ (C.deep_type_has_type Σ _ _ _ _ cert6)).
+  - intro cache.
+    pose proof (IHcert2 nTf IHcert6) as head.
+    pose proof (type_Prod Σ Γ na A B sA sB l
+      (C.deep_type_has_type Σ _ _ _ _ cert4)) as sortedProduct.
+    pose proof (type_Up Σ _ _ _ _ sortedProduct w l0) as tyUp.
+    assert (ho : nf_out nB = false).
+    { destruct (nf_out nB) eqn:eo; [|reflexivity]. exfalso.
+      destruct (PCUICNormalInjectivity.out_witness_d wfΣ cert4 eo)
+        as (? & ? & ? & ? & _ & _ & _ & hk & _). congruence. }
+    assert (kP : Sort.is_propositional (Sort.sort_of_product sA sB) = true).
+    { destruct sA, sB; try discriminate e0; reflexivity. }
+    assert (ne : normal_sort_eqb Σ (Sort.sort_of_product sA sB) S = false).
+    { destruct (normal_sort_eqb Σ (Sort.sort_of_product sA sB) S) eqn:E; [|reflexivity].
+      pose proof (normal_sort_eqb_is_propositional _ _ _ E). congruence. }
+    pose proof (C.dn_type_prod Σ Γ na sA sB A B _ nA nB sortedProduct
+      ltac:(apply normal_sort_eqb_refl) cert3 cert4) as prodWhnf.
+    rewrite (nf_prod_not_out _ _ _ _ _ ho) in prodWhnf.
+    pose proof (C.dn_type_up Σ Γ _ S _ _ S tyUp w ltac:(apply normal_sort_eqb_refl)
+      ne l0 prodWhnf) as liftedWhnf.
+    cbn [nf_up] in liftedWhnf.
+    assert (lifted : C.deep_type Σ Γ
+      (tUp (Sort.sort_of_product sA sB) S (tProd na sA sB A B))
+      (nfUp (Sort.sort_of_product sA sB) S
+        (nfProd na.(binder_relevance) sA sB nA nB)) S).
+    { eapply C.dn_type_red; [|exact liftedWhnf].
+      eapply C.dn_red_type; [exact tyUp|apply C.dn_red_refl
+        |apply C.dn_whnf_up_prod; [exact ne|congruence]|apply conv_Refl; exact tyUp]. }
+    pose proof (PCUICNormalComplete.type_comparison_complete_of_conversion wfΣ hNorm hInj
+      (joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison) c _ _ _ _ cert6 lifted) as agrees.
+    eapply dn_neutral_app_low; try eassumption.
+    + exact (IHcert1 _ t).
+    + exact (computational_lift_relevance l).
+  - destruct (annotated_typing_boundary t0) as [r sortedProduct].
+    pose proof (type_Prod Σ Γ a.(aa_name) a.(aa_dom) a.(aa_cod)
+      a.(aa_sdom) a.(aa_scod) (prod_binder_judgement sortedProduct)
+      (C.deep_type_has_type Σ _ _ _ _ cert2)) as canonicalProduct.
+    assert (productCache : C.deep_type Σ Γ
+      (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod))
+      (nf_prod a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB)
+      (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))).
+    { eapply C.dn_type_red.
+      - eapply C.dn_red_type; [exact canonicalProduct|apply C.dn_red_refl|apply C.dn_whnf_prod|].
+        apply conv_Refl. exact canonicalProduct.
+      - eapply C.dn_type_prod; [exact canonicalProduct|apply normal_sort_eqb_refl|exact cert1|exact cert2]. }
+    pose proof (certified_type_chain_agreement wfΣ hNorm hInj hComparison Γ T _
+      (typing_unique wfΣ Γ h _ _ t t0) _ _ _ _ cert8 productCache) as agrees0.
+    assert (hb : forall s s2 q, nB = nfUp s s2 q -> nf_out nB = true ->
+      relevance_of_sort s = relevance_of_sort a.(aa_scod)).
+    { eapply out_form_relevance; try eassumption.
+      exact (C.deep_type_has_type Σ _ _ _ _ cert2). }
+    pose proof (el_nf_prod_unfold _ _ _ _ _ _ _ _ _ hb agrees0) as agrees.
+    eapply dn_spine_cons_up with (p := p) (pB := pB); try eassumption.
+    + exact (computational_lift_relevance (prod_binder_judgement sortedProduct)).
+    + apply IHcert7. exact t1.
+  - destruct (annotated_typing_boundary t0) as [r sortedProduct].
+    pose proof (type_Prod Σ Γ a.(aa_name) a.(aa_dom) a.(aa_cod)
+      a.(aa_sdom) a.(aa_scod) (prod_binder_judgement sortedProduct)
+      (C.deep_type_has_type Σ _ _ _ _ cert2)) as canonicalProduct.
+    assert (productCache : C.deep_type Σ Γ
+      (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod))
+      (nf_prod a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB)
+      (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))).
+    { eapply C.dn_type_red.
+      - eapply C.dn_red_type; [exact canonicalProduct|apply C.dn_red_refl|apply C.dn_whnf_prod|].
+        apply conv_Refl. exact canonicalProduct.
+      - eapply C.dn_type_prod; [exact canonicalProduct|apply normal_sort_eqb_refl|exact cert1|exact cert2]. }
+    pose proof (certified_type_chain_agreement wfΣ hNorm hInj hComparison Γ T _
+      (typing_unique wfΣ Γ h _ _ t t0) _ _ _ _ cert8 productCache) as agrees0.
+    assert (hb : forall s s2 q, nB = nfUp s s2 q -> nf_out nB = true ->
+      relevance_of_sort s = relevance_of_sort a.(aa_scod)).
+    { eapply out_form_relevance; try eassumption.
+      exact (C.deep_type_has_type Σ _ _ _ _ cert2). }
+    pose proof (el_nf_prod_unfold _ _ _ _ _ _ _ _ _ hb agrees0) as agrees.
+    eapply dn_spine_cons_lower with (p := p) (pB := pB); try eassumption.
+    + exact (computational_lift_relevance (prod_binder_judgement sortedProduct)).
+    + apply IHcert7. exact t1.
 Qed.
 
 (** The type-computation contract follows by structural certificate induction. *)

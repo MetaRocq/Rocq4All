@@ -909,11 +909,11 @@ Lemma sort_conversion_universe_agreement {Γ sl sr A}
     (converted : ∥ Σ ⨾ Γ ⊢ tSort sl ≡ tSort sr : A ∥) :
     normal_sort_eqb Σ sl sr = true.
 Proof.
-  destruct wfΣ as [w], hInj as [injective], ht as [ht], hu as [hu], converted as [converted].
+  destruct wfΣ as [w], hInj as [injective], hNorm as [norm], ht as [ht], hu as [hu], converted as [converted].
   pose (left := type_Sort Σ Γ sl (typing_wf_local ht) (typing_sort_wf w ht)).
   pose (right := type_Sort Σ Γ sr (typing_wf_local hu) (typing_sort_wf w hu)).
-  pose proof (injective Γ (tSort sl) (tSort sr)
-    (Sort.super sl) (Sort.super sr) (Sort.super sl)
+  pose proof (type_ctor_inj_prod_free w norm injective Γ (tSort sl) (tSort sr)
+    (Sort.super sl) (Sort.super sr) (Sort.super sl) eq_refl
     (C.dn_whnf_sort Σ Γ sl) (C.dn_whnf_sort Σ Γ sr) left right
     (conv_retarget (wfΣ := w) converted left)) as agreement.
   depelim agreement.
@@ -987,11 +987,29 @@ Lemma prod_domains_conversion_inverse {Γ na na' sA sA' sB sB' A A' B B' T}
       tProd na sA sB A B ≡ tProd na' sA' sB' A' B' : T ∥) :
     ∥ Σ ⨾ Γ ⊢ A ≡ A' : tSort sA ∥.
 Proof.
-  pose proof (fst (prod_components_conversion_inverse wfΣ hInj ht hu converted)) as [domains].
+  pose proof (fst (prod_components_conversion_inverse wfΣ hInj hNorm ht hu converted)) as [domains].
   pose proof (prod_domain wfΣ ht) as [hA]. pose proof (prod_domain wfΣ hu) as [hA'].
   destruct wfΣ as [w], hInj as [inj], hNorm as [normalizes], hComparison as [comparison].
   exact (sq (chain_conversion_at_sort w normalizes inj comparison domains hA hA'
     (proj2 (normal_sort_eqb_spec _ _ _) sortsA))).
+Qed.
+
+(* Prop <= Type (TO_REVIEW, fourteenth session): the form of a product is
+   built by [nf_prod], which moves a lift out of the propositions from the
+   codomain to the head. Equal forms of two products still have codomain
+   forms that agree as types of elements. *)
+Lemma nf_prod_eqb_codomains phi r sa sb nA nB r' sa' sb' nA' nB' :
+  normal_form_eqb phi (nf_prod r sa sb nA nB) (nf_prod r' sa' sb' nA' nB') = true ->
+  normal_type_el_eqb phi sb nB sb' nB' = true.
+Proof.
+  destruct (nf_prod_shape r sa sb nA nB) as [[e ho]|(s & s'' & nQ & eB & ho & e)]; rewrite e;
+  destruct (nf_prod_shape r' sa' sb' nA' nB') as [[e' ho']|(s0 & s0'' & nQ' & eB' & ho' & e')]; rewrite e';
+    intro h; cbn [normal_form_eqb] in h; try discriminate h.
+  - repeat match goal with H : (_ && _) = true |- _ => apply andb_true_iff in H as [? ?] end.
+    assumption.
+  - subst nB nB'.
+    repeat match goal with H : (_ && _) = true |- _ => apply andb_true_iff in H as [? ?] end.
+    rewrite normal_type_el_eqb_up_r. cbn [el_gen]. assumption.
 Qed.
 
 (** Product injectivity for the codomains at equal codomain sorts. With
@@ -1013,7 +1031,7 @@ Lemma prod_codomains_conversion_inverse {Γ na na' sA sA' sB sB' A A' B B' T}
       tProd na sA sB A B ≡ tProd na' sA' sB' A' B' : T ∥) :
     ∥ Σ ⨾ Γ ,, vass na sA A ⊢ B ≡ B' : tSort sB ∥.
 Proof.
-  pose proof (fst (prod_components_conversion_inverse wfΣ hInj ht hu converted)) as [domains].
+  pose proof (fst (prod_components_conversion_inverse wfΣ hInj hNorm ht hu converted)) as [domains].
   destruct wfΣ as [w], hInj as [inj], hNorm as [normalizes], hComparison as [comparison],
     ht as [ht], hu as [hu], converted as [converted].
   apply sq.
@@ -1032,7 +1050,7 @@ Proof.
   pose proof (e := PCUICNormalComplete.type_comparison_complete_of_conversion w normalizes inj
     happ c _ _ _ _ hl hr).
   assert (parts : forall Δ nb sa sb X Y n S, C.deep_type Σ Δ (tProd nb sa sb X Y) n S ->
-    ∑ nX nY, n = nfProd nb.(binder_relevance) sa sb nX nY ×
+    ∑ nX nY, n = nf_prod nb.(binder_relevance) sa sb nX nY ×
       C.deep_type Σ (Δ ,, vass nb sa X) Y nY sb).
   { clear -w. intros Δ nb sa sb X Y n S h.
     destruct (deep_type_reduction_certificate Σ _ _ _ _ h) as [P0 [red whc]].
@@ -1045,10 +1063,8 @@ Proof.
     - exfalso. eapply deep_whne_not_product; eassumption. }
   destruct (parts _ _ _ _ _ _ _ _ hl) as [nA [nB [-> hB]]].
   destruct (parts _ _ _ _ _ _ _ _ hr) as [nA' [nB' [-> hB']]].
-  cbn [normal_form_eqb] in e.
-  repeat match goal with H : (_ && _) = true |- _ => apply andb_true_iff in H as [? ?] end.
-  match goal with H : normal_type_el_eqb _ _ _ _ _ = true |- _ => rename H into codomains_el end.
-  pose proof (codomains := PCUICNormalStructuralComplete.el_eqb_strict_at_sort hB hB'
+  pose proof (codomains_el := nf_prod_eqb_codomains _ _ _ _ _ _ _ _ _ _ _ e).
+  pose proof (codomains := PCUICNormalStructuralComplete.el_eqb_strict_at_sort w hB hB'
       (proj2 (normal_sort_eqb_spec _ _ _) sortsB) codomains_el).
   pose proof (bridge := normal_ctx_bridge_vass_chain w (normal_ctx_bridge_refl (typing_wf_local ht))
     (typing_wf_local left.2) (typing_wf_local right.2) domains).
@@ -2409,7 +2425,10 @@ Proof.
               exact (Some (existT _ _ (dn_up_up Σ Γ d c c' X0 stuck)))
           | |- computational_head_step_result _ (tUp ?c ?c' (tProd ?na ?sA ?sB ?A ?B)) =>
               destruct (normal_sort_eqb Σ c (Sort.sort_of_product sA sB)) eqn:product; [|exact None];
-              exact (Some (existT _ _ (dn_up_prod Σ Γ c c' na sA sB A B stuck product)))
+              (* Prop <= Type: a lift of a product out of the propositions is stuck *)
+              destruct (Bool.bool_dec (Sort.is_propositional c) (Sort.is_propositional c')) as [kind|];
+                [|exact None];
+              exact (Some (existT _ _ (dn_up_prod Σ Γ c c' na sA sB A B stuck product kind)))
           | |- computational_head_step_result _ (tUp ?c ?c' ?X0) =>
               destruct (later X0 smaller) as [[X' step]|]; [|exact None];
               exact (Some (existT _ _ (dn_step_up Σ Γ c c' X0 X' stuck I step)))
@@ -2480,8 +2499,10 @@ Proof.
  destruct (annotated_typing_boundary (wfΣ := w) typed) as [r' sortedTarget].
  destruct (EC.chain_cores w normalizes inj sorted (C.dn_whnf_ind Σ Γ _ _ _)
    (C.dn_whnf_ind Σ Γ _ _ _) eq_refl sorted sortedTarget chain) as [[_ cv]|hv].
- - pose proof (inj Γ _ _ r r' r (C.dn_whnf_ind Σ Γ _ _ _) (C.dn_whnf_ind Σ Γ _ _ _)
+ - pose proof (fun pf => type_ctor_inj_prod_free w normalizes inj Γ _ _ r r' r pf
+     (C.dn_whnf_ind Σ Γ _ _ _) (C.dn_whnf_ind Σ Γ _ _ _)
      sorted sortedTarget cv) as ag.
+   specialize (ag eq_refl).
    destruct (deep_ind_agreement_left ag)
      as [(u0 & a0 & md0 & id0 & e & hd0 & cu & cu' & cmp & ci)
         |(u0 & a0 & md0 & id0 & v0 & hd0 & hv0 & cu & cu' & cmp & ch & [e|(sb & s1 & e)])].
@@ -3318,6 +3339,56 @@ Proof.
     unfold comparison_certificate_child.
     cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
     cbn [List.In]. auto 10.
+  (* Prop <= Type: the three application rules at a lowered or lifted
+     product type carry the same four component certificates *)
+  - intros nonfix q component;
+    destruct q as [qΓ qleft qright qtype qsort qkind qht qhu qhType];
+    unfold application_request_component in component; cbn in component;
+    destruct component as [shape|[shape|[shape|shape]]]; noconf shape.
+    all: match goal with
+    | n : C.certified_derivation Σ _ |- _ =>
+        exists (pack_comparison_certificate n); split;
+        [ first
+          [ do 3 eexists; exists n; reflexivity
+          | right; eexists; split; [reflexivity|]; eexists; exists n; reflexivity
+          | left; do 3 eexists; exists n; split; reflexivity ]
+        | apply comparison_certificate_child_smaller;
+          unfold comparison_certificate_child;
+          cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children];
+          cbn [List.In]; auto 20 ]
+    end.
+  - intros nonfix q component;
+    destruct q as [qΓ qleft qright qtype qsort qkind qht qhu qhType];
+    unfold application_request_component in component; cbn in component;
+    destruct component as [shape|[shape|[shape|shape]]]; noconf shape.
+    all: match goal with
+    | n : C.certified_derivation Σ _ |- _ =>
+        exists (pack_comparison_certificate n); split;
+        [ first
+          [ do 3 eexists; exists n; reflexivity
+          | right; eexists; split; [reflexivity|]; eexists; exists n; reflexivity
+          | left; do 3 eexists; exists n; split; reflexivity ]
+        | apply comparison_certificate_child_smaller;
+          unfold comparison_certificate_child;
+          cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children];
+          cbn [List.In]; auto 20 ]
+    end.
+  - intros nonfix q component;
+    destruct q as [qΓ qleft qright qtype qsort qkind qht qhu qhType];
+    unfold application_request_component in component; cbn in component;
+    destruct component as [shape|[shape|[shape|shape]]]; noconf shape.
+    all: match goal with
+    | n : C.certified_derivation Σ _ |- _ =>
+        exists (pack_comparison_certificate n); split;
+        [ first
+          [ do 3 eexists; exists n; reflexivity
+          | right; eexists; split; [reflexivity|]; eexists; exists n; reflexivity
+          | left; do 3 eexists; exists n; split; reflexivity ]
+        | apply comparison_certificate_child_smaller;
+          unfold comparison_certificate_child;
+          cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children];
+          cbn [List.In]; auto 20 ]
+    end.
 Qed.
 
 (** The codomain of a neutral application has a type certificate strictly
@@ -3360,6 +3431,34 @@ Proof.
     unfold comparison_certificate_child.
     cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
     cbn [List.In]. auto 10.
+  (* Prop <= Type: the application rules at a lowered or lifted product *)
+  - injection shape as <- <- <- <- <- <- <-;
+    match goal with
+    | n : C.certified_derivation Σ (C.nj_type _ _ _ _) |- _ =>
+        eexists; exists n;
+        apply comparison_certificate_child_smaller;
+        unfold comparison_certificate_child;
+        cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children];
+        cbn [List.In]; auto 20
+    end.
+  - injection shape as <- <- <- <- <- <- <-;
+    match goal with
+    | n : C.certified_derivation Σ (C.nj_type _ _ _ _) |- _ =>
+        eexists; exists n;
+        apply comparison_certificate_child_smaller;
+        unfold comparison_certificate_child;
+        cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children];
+        cbn [List.In]; auto 20
+    end.
+  - injection shape as <- <- <- <- <- <- <-;
+    match goal with
+    | n : C.certified_derivation Σ (C.nj_type _ _ _ _) |- _ =>
+        eexists; exists n;
+        apply comparison_certificate_child_smaller;
+        unfold comparison_certificate_child;
+        cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children];
+        cbn [List.In]; auto 20
+    end.
 Qed.
 
 (** The domain of a neutral application likewise has a type certificate
@@ -3402,6 +3501,34 @@ Proof.
     unfold comparison_certificate_child.
     cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
     cbn [List.In]. auto 10.
+  (* Prop <= Type: the application rules at a lowered or lifted product *)
+  - injection shape as <- <- <- <- <- <- <-;
+    match goal with
+    | n : C.certified_derivation Σ (C.nj_type _ _ _ _) |- _ =>
+        eexists; exists n;
+        apply comparison_certificate_child_smaller;
+        unfold comparison_certificate_child;
+        cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children];
+        cbn [List.In]; auto 20
+    end.
+  - injection shape as <- <- <- <- <- <- <-;
+    match goal with
+    | n : C.certified_derivation Σ (C.nj_type _ _ _ _) |- _ =>
+        eexists; exists n;
+        apply comparison_certificate_child_smaller;
+        unfold comparison_certificate_child;
+        cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children];
+        cbn [List.In]; auto 20
+    end.
+  - injection shape as <- <- <- <- <- <- <-;
+    match goal with
+    | n : C.certified_derivation Σ (C.nj_type _ _ _ _) |- _ =>
+        eexists; exists n;
+        apply comparison_certificate_child_smaller;
+        unfold comparison_certificate_child;
+        cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children];
+        cbn [List.In]; auto 20
+    end.
 Qed.
 
 
@@ -4008,6 +4135,59 @@ Proof.
       apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
       cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
       cbn [List.In]. auto 10.
+  (* Prop <= Type: the two spine rules at a lifted product type *)
+  - intros q [annot [[same|member] component]].
+    + subst annot. destruct component as [shape|[shape|shape]].
+      * destruct q as [qΓ qt qu qA qs qkind qht qhu qhAs]. cbn in shape. noconf shape.
+        exists (pack_comparison_certificate normal1). split.
+        -- right. exists (aa_sdom a). split; [reflexivity|]. exists nA, normal1. reflexivity.
+        -- apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+           cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+           cbn [List.In]. auto 10.
+      * destruct q as [qΓ qt qu qA qs qkind qht qhu qhAs]. cbn in shape. noconf shape.
+        exists (pack_comparison_certificate normal2). split.
+        -- right. exists (aa_scod a). split; [reflexivity|]. exists nB, normal2. reflexivity.
+        -- apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+           cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+           cbn [List.In]. auto 10.
+      * exists (pack_comparison_certificate normal3). split.
+        -- exact (retained_normal_represents q _ _ _ _ _ _ shape normal3).
+        -- apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+           cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+           cbn [List.In]. auto 10.
+    + destruct (IHnormal7 q (ex_intro _ annot (conj member component)))
+        as [child [represented smaller]].
+      exists child. split; [exact represented|].
+      unfold comparison_certificate_lt in *. eapply Nat.lt_trans; [exact smaller|].
+      apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+      cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+      cbn [List.In]. auto 10.
+  - intros q [annot [[same|member] component]].
+    + subst annot. destruct component as [shape|[shape|shape]].
+      * destruct q as [qΓ qt qu qA qs qkind qht qhu qhAs]. cbn in shape. noconf shape.
+        exists (pack_comparison_certificate normal1). split.
+        -- right. exists (aa_sdom a). split; [reflexivity|]. exists nA, normal1. reflexivity.
+        -- apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+           cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+           cbn [List.In]. auto 10.
+      * destruct q as [qΓ qt qu qA qs qkind qht qhu qhAs]. cbn in shape. noconf shape.
+        exists (pack_comparison_certificate normal2). split.
+        -- right. exists (aa_scod a). split; [reflexivity|]. exists nB, normal2. reflexivity.
+        -- apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+           cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+           cbn [List.In]. auto 10.
+      * exists (pack_comparison_certificate normal3). split.
+        -- exact (retained_normal_represents q _ _ _ _ _ _ shape normal3).
+        -- apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+           cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+           cbn [List.In]. auto 10.
+    + destruct (IHnormal7 q (ex_intro _ annot (conj member component)))
+        as [child [represented smaller]].
+      exists child. split; [exact represented|].
+      unfold comparison_certificate_lt in *. eapply Nat.lt_trans; [exact smaller|].
+      apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+      cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+      cbn [List.In]. auto 10.
 Qed.
 
 Definition recursive_certificate_requests Γ ds args certificate : Prop :=
@@ -4081,6 +4261,10 @@ Proof.
     unfold comparison_certificate_child.
     cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
     cbn [List.In]. auto.
+  (* Prop <= Type: application rules at a lowered or lifted product *)
+  - apply nonfix_application_requests. assumption.
+  - apply nonfix_application_requests. assumption.
+  - apply nonfix_application_requests. assumption.
 Qed.
 
 Lemma cofix_head_not_neutral Γ t (neutral : C.whne Σ Γ t) :
@@ -4507,6 +4691,29 @@ Proof.
       apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
       cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
       cbn [List.In]. auto 10.
+  (* Prop <= Type: the twin rules at a lowered or lifted product *)
+  - intros annot [same|member].
+    + subst annot. exists nB, normal2.
+      apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+      cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+      cbn [List.In]. auto 10.
+    + destruct (IHnormal7 annot member) as [nB' [cod smaller]].
+      exists nB', cod.
+      unfold comparison_certificate_lt in *. eapply Nat.lt_trans; [exact smaller|].
+      apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+      cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+      cbn [List.In]. auto 10.
+  - intros annot [same|member].
+    + subst annot. exists nB, normal2.
+      apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+      cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+      cbn [List.In]. auto 10.
+    + destruct (IHnormal7 annot member) as [nB' [cod smaller]].
+      exists nB', cod.
+      unfold comparison_certificate_lt in *. eapply Nat.lt_trans; [exact smaller|].
+      apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+      cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+      cbn [List.In]. auto 10.
 Qed.
 
 (** The codomain of an application in a recursive spine has a type
@@ -4538,6 +4745,29 @@ Lemma retained_recursive_domain_requests j (normal : C.certified_derivation Σ j
 Proof.
   induction normal; cbn [recursive_domain_requests] in *; try exact I.
   - intros a member. contradiction.
+  - intros annot [same|member].
+    + subst annot. exists nA, normal1.
+      apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+      cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+      cbn [List.In]. auto 10.
+    + destruct (IHnormal7 annot member) as [nA0 [dom smaller]].
+      exists nA0, dom.
+      unfold comparison_certificate_lt in *. eapply Nat.lt_trans; [exact smaller|].
+      apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+      cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+      cbn [List.In]. auto 10.
+  (* Prop <= Type: the twin rules at a lowered or lifted product *)
+  - intros annot [same|member].
+    + subst annot. exists nA, normal1.
+      apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+      cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+      cbn [List.In]. auto 10.
+    + destruct (IHnormal7 annot member) as [nA0 [dom smaller]].
+      exists nA0, dom.
+      unfold comparison_certificate_lt in *. eapply Nat.lt_trans; [exact smaller|].
+      apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
+      cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
+      cbn [List.In]. auto 10.
   - intros annot [same|member].
     + subst annot. exists nA, normal1.
       apply comparison_certificate_child_smaller. unfold comparison_certificate_child.
@@ -4956,7 +5186,22 @@ Proof.
   pose proof hInj as injective. destruct injective as [injective].
   destruct hA as [hA0]. destruct hB as [hB0]. destruct converted as [conv].
   destruct stableA as [stableA]. destruct stableB as [stableB].
-  pose proof (injective Γ A B S S S stableA stableB hA0 hB0 conv) as agreement.
+  destruct wfΣ as [w], hNorm as [norm].
+  destruct (prod_free_head A) eqn:fA.
+  2:{ (* Prop <= Type: a product on the left is outside the head normal
+         fragment of the injectivity statement; it is compared through
+         product injectivity and through the cores *)
+    destruct formers as [fa fb].
+    destruct A; cbn in fA, fa; try discriminate fA; try discriminate fa.
+    destruct B; cbn in different, fb; try discriminate fb; try discriminate different.
+    all: try solve [exfalso;
+      eapply (EC.chain_prod_core_absurd w norm injective hA0 stableA stableB);
+      [cbn; discriminate|exact (chain_cons (existT _ _ conv) (chain_nil _ _ _))]].
+    destruct (type_ctor_inj_product_injective w norm injective _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      hA0 hB0 conv) as (hna & hsA & _).
+    unfold eq_binder_annot in hna. rewrite hna, hsA, !eqb_refl in different.
+    discriminate different. }
+  pose proof (type_ctor_inj_prod_free w norm injective Γ A B S S S fA stableA stableB hA0 hB0 conv) as agreement.
   depelim agreement.
   - cbn in different.
     match goal with
@@ -4990,7 +5235,6 @@ Proof.
       rewrite (node_instance_eqb_declared _ _ d) in different end.
     unfold iota_instance_eqb in different.
     match goal with h : ind_var _ _ _ = Some _ |- _ => rewrite h in different end.
-    destruct wfΣ as [w].
     erewrite PCUICNormalComparisonSteps.masked_instance_cmp_eqb in different; [discriminate different|eassumption].
 Qed.
 
@@ -5022,19 +5266,26 @@ Proof.
   destruct neutral as [neutral], hA as [hA], hB as [hB], converted as [converted].
   destruct (whnf_of_value_former Γ A former) as [stable].
   pose proof (PCUICNormalComplete.whne_not_value_former _ _ neutral) as not_former.
-  pose proof (injective Γ A B S S S stable (C.dn_whnf_ne Σ Γ B neutral)
-    hA hB converted) as agreement.
+  assert (freeB : prod_free_head B = true).
+  { destruct B; try reflexivity; exfalso.
+    - exact (PCUICNormalComplete.whne_not_up _ _ _ _ neutral).
+    - exact (certified_whne_not_prod Σ Γ _ _ _ _ _ neutral). }
+  destruct wfΣ as [w], hNorm as [norm].
+  (* Prop <= Type: the neutral side is the product free one *)
+  pose proof (type_ctor_inj_prod_free w norm injective Γ B A S S S freeB
+    (C.dn_whnf_ne Σ Γ B neutral) stable hB hA
+    (PCUICCumulativitySpec.conv_Sym _ _ _ _ _ _ converted)) as agreement.
   depelim agreement; cbn in not_former; try discriminate not_former.
   all: try solve [exfalso; exact (PCUICNormalComplete.whne_not_up _ _ _ _ neutral)].
   all: try solve [exfalso; match goal with l : lift_pair _ _ _ _ |- _ => depelim l end;
     first [discriminate not_former
           |exact (PCUICNormalComplete.whne_not_up _ _ _ _ neutral)
           |pose proof (PCUICNormalComplete.whne_not_value_former _ _ neutral) as nf0; discriminate nf0]].
-  match goal with
-  | left_neutral : C.whne Σ Γ A |- _ =>
-      pose proof (PCUICNormalComplete.whne_not_value_former _ _ left_neutral) as invalid
+  all: match goal with
+  | h : C.whne _ _ ?X |- _ =>
+      pose proof (PCUICNormalComplete.whne_not_value_former _ _ h) as invalid;
+      cbn in invalid, former; congruence
   end.
-  rewrite former in invalid. discriminate invalid.
 Qed.
 
 Definition reject_mixed_type_heads {Γ t u A} (hl : ∥ Σ ⨾ Γ ⊢ t : A ∥)
@@ -7480,6 +7731,13 @@ Fixpoint guarded_whnf_head_using (compare_guard : typed_view_attempt)
       match X0 return ∥ typing Σ Γ (tUp c c' X0) T ∥ -> option (∥ C.whnf Σ Γ (tUp c c' X0) ∥) with
       | tSort k => fun _ => Some (sq (C.dn_whnf_up_sort Σ Γ c c' k stuck))
       | tInd i u args => fun _ => Some (sq (C.dn_whnf_up_ind Σ Γ c c' i u args stuck))
+      (* Prop <= Type: a lift of a product out of the propositions is a
+         weak head normal form *)
+      | tProd na sA sB A B => fun _ =>
+        match Bool.bool_dec (Sort.is_propositional c) (Sort.is_propositional c') with
+        | left _ => None
+        | right kinds => Some (sq (C.dn_whnf_up_prod Σ Γ c c' na sA sB A B stuck kinds))
+        end
       | X0 => fun typed => option_map (map_squash (C.dn_whnf_up_ne Σ Γ c c' X0 stuck))
           (guarded_neutral_head_typed_using compare_guard X0
             (map_squash (fun h => fst (PCUICConversionBoundary.inversion_tUp h)) typed))
@@ -9150,7 +9408,8 @@ Proof.
       [ match goal with h : EC.C.certified_derivation Σ (EC.C.nj_whne _ _) |- _ =>
           exists (C.dn_whnf_ne Σ Γ _ h) end
       | exists (C.dn_whnf_ind Σ Γ _ _ _)
-      | exists (C.dn_whnf_sort Σ Γ _) ].
+      | exists (C.dn_whnf_sort Σ Γ _)
+      | exists (C.dn_whnf_prod Σ Γ _ _ _ _ _) ].
     all: cbv beta iota zeta delta [certified_derivation_size C.certified_derivation_rec]; lia. }
   destruct wY as [wY wYsize].
   assert (ch : Chain Σ Γ (tUp s s' Y) Y).
@@ -14844,6 +15103,8 @@ Proof.
    pose proof (type_UpA _ _ _ _ _ _ _ _ _ _ _ _ g hT hc (PCUICTyping.typing_tUpA_relevant typed) hws hle hU) as up.
    cbn [arity_up] in up.
    exact (positive_type_not_product w inj norm positive typed up).
+ - (* Prop <= Type: a lift of a product out of the propositions *)
+   exact (sq (TypingCertificates.dn_whnf_up_prod Σ Δ _ _ _ _ _ _ _ ltac:(eassumption) ltac:(eassumption))).
 Qed.
 
 (** ** Chains between application codomains
@@ -14924,6 +15185,24 @@ Proof.
       as [n0 [core smaller]].
     exists (pack_comparison_certificate core). split; [|lia].
     right. exists n0, core. reflexivity.
+Qed.
+
+(** Prop <= Type: a stuck lift is peeled to its body, at a strictly smaller
+    certificate. Used for a lift of a product out of the propositions, which
+    is a weak head normal form compared with a product. *)
+Lemma el_side_peel Γ s s' X sX cert (rep : el_side_represents Γ (tUp s s' X) sX cert)
+    (head : C.whnf Σ Γ (tUp s s' X)) :
+  exists cert', el_side_represents Γ X s cert' /\ comparison_certificate_lt cert' cert.
+Proof.
+  pose proof wfΣ as [w]. pose proof hNorm as [norm]. pose proof hInj as [inj].
+  destruct rep as [[n [d ->]]|[n [nA [U [d [nonproof ->]]]]]].
+  - destruct (EC.deep_type_up_core w norm inj _ _ _ _ _ _ d head) as [n0 [core lt]].
+    exists (pack_comparison_certificate core). split; [|exact lt].
+    left. exists n0, core. reflexivity.
+  - destruct (EC.deep_normal_up_core w norm inj _ _ _ _ _ _ _ _ d nonproof head)
+      as [n0 [core lt]].
+    exists (pack_comparison_certificate core). split; [|exact lt].
+    left. exists n0, core. reflexivity.
 Qed.
 
 Lemma el_side_guard_bound Γ X s cert (rep : el_side_represents Γ X s cert) :
@@ -15779,6 +16058,7 @@ Definition el_cores {Γ Δ X Y sX sY}
     (below : el_below (Build_el_state Γ Δ X Y sX sY hX hYo contexts) parent)
     (wX : ∥ C.whnf Σ Γ X ∥) (wY : ∥ C.whnf Σ Γ Y ∥) (wYo : ∥ C.whnf Σ Δ Y ∥)
     (pX : is_prod X = false) (pY : is_prod Y = false)
+    (cX : is_prod (lift_core X) = false)
     (recurse : forall st', el_lt st' (Build_el_state Γ Δ X Y sX sY hX hYo contexts) ->
       option (el_result st')) :
     option (conversion_result (∥ Chain Σ Γ X Y ∥)).
@@ -15826,7 +16106,7 @@ Proof.
   2: { apply Some. apply (@ConvError _ (shape_rejection_error X Y)). intros [chain].
        pose proof hX as [hX0]. pose proof hY as [hY0]. pose proof wX as [wX0]. pose proof wY as [wY0].
        pose proof wfΣ as [w]. pose proof hNorm as [norm]. pose proof hInj as [inj].
-       destruct (EC.chain_cores w norm inj hX0 wX0 wY0 pX
+       destruct (EC.chain_cores w norm inj hX0 wX0 wY0 cX
          (EC.core_typing hX0) (EC.core_typing hY0) chain) as [[e _]|nodes];
          [congruence|exact (ordinary (var_nodes_pair _ _ _ nodes))]. }
   assert (sorts' : compare_sort Σ Conv (EC.core_sort X sX) (EC.core_sort Y sY))
@@ -15847,7 +16127,7 @@ Proof.
   - apply Some. apply (@ConvError _ (original_error X Y e)). intros [chain]. apply no.
     pose proof hX as [hX0]. pose proof hY as [hY0]. pose proof wX as [wX0]. pose proof wY as [wY0].
     pose proof wfΣ as [w]. pose proof hNorm as [norm]. pose proof hInj as [inj].
-    apply sq. destruct (EC.chain_cores w norm inj hX0 wX0 wY0 pX
+    apply sq. destruct (EC.chain_cores w norm inj hX0 wX0 wY0 cX
       (EC.core_typing hX0) (EC.core_typing hY0) chain) as [[_ cores]|nodes];
       [exact cores|destruct (ordinary (var_nodes_pair _ _ _ nodes))].
 Defined.
@@ -15909,14 +16189,69 @@ Proof.
   pose proof (el_right_common st) as hY.
   destruct st as [Γ Δ X Y sX sY hX hYo contexts]. unfold el_result.
   cbn [el_context el_own el_left el_right el_left_sort el_right_sort] in *.
-  destruct (is_prod X) eqn:pX, (is_prod Y) eqn:pY.
+  (* Prop <= Type: the dispatch reads the cores, since a lift of a product
+     out of the propositions is a weak head normal form that chains to a
+     product ([conv_prod_up_out]) *)
+  destruct (is_prod (lift_core X)) eqn:cX, (is_prod (lift_core Y)) eqn:cY.
   2,3: apply Some; apply (@ConvError _ (shape_rejection_error X Y)); intros [chain];
      pose proof hX as [hX0]; pose proof wX as [wX0]; pose proof wY as [wY0];
      pose proof wfΣ as [w]; pose proof hNorm as [norm]; pose proof hInj as [inj];
      exact (EC.chain_prod_core_absurd w norm inj hX0 wX0 wY0
-       ltac:(rewrite pX, pY; discriminate) chain).
-  2: exact (el_cores hX hY hYo contexts below wX wY wYo pX pY recurse).
-  destruct X; try discriminate pX. destruct Y; try discriminate pY.
+       ltac:(rewrite cX, cY; discriminate) chain).
+  2: exact (el_cores hX hY hYo contexts below wX wY wYo
+       (EC.is_prod_core_false cX) (EC.is_prod_core_false cY) cX recurse).
+  destruct X; cbn [lift_core] in cX; try discriminate cX.
+  all: lazymatch type of hX with
+  | ∥ typing _ _ (tUp ?s ?s' ?X0) _ ∥ =>
+    (* the left side is a stuck lift of a product: peel it *)
+    pose (st := Build_el_state Γ Δ (tUp s s' X0) Y sX sY hX hYo contexts);
+    assert (hX1 : ∥ Σ ⨾ Γ ⊢ X0 : tSort s ∥)
+      by (pose proof hX as [h]; exact (sq (inversion_tUp h).1));
+    pose (st' := Build_el_state Γ Δ X0 Y s sY hX1 hYo contexts);
+    assert (smaller : el_lt st' st);
+    [ apply (el_step_lower st st' parent supported below);
+      intros certs [l [r [-> [hl hr]]]];
+      cbn [st el_context el_own el_left el_right el_left_sort el_right_sort] in hl, hr;
+      destruct wX as [wX0];
+      destruct (el_side_peel _ _ _ _ _ _ hl wX0) as [l' [hl' lt]];
+      exists [l'; r]; split;
+      [ exists l', r; split; [reflexivity|split; [exact hl'|exact hr]]
+      | unfold comparison_forest_lt, comparison_certificate_lt in *;
+        cbn [comparison_forest_size]; lia ]
+    | destruct (recurse st' smaller) as [[chain|e no]|]; [| |exact None];
+      [ apply Some, ConvSuccess; destruct chain as [chain0], hX as [hX0]; apply sq;
+        exact (EC.chain_core_left hX0 chain0)
+      | apply Some; apply (@ConvError _ (original_error (tUp s s' X0) Y e));
+        intros [chain]; apply no; pose proof hX as [hX0]; apply sq;
+        exact (chain_trans (chain_sym (EC.chain_core_left hX0 (chain_nil _ _ _))) chain) ] ]
+  | _ => idtac
+  end.
+  destruct Y; cbn [lift_core] in cY; try discriminate cY.
+  all: lazymatch type of hYo with
+  | ∥ typing _ _ (tUp ?t ?t' ?Y0) _ ∥ =>
+    (* the right side is a stuck lift of a product: peel it *)
+    pose (st := Build_el_state Γ Δ (tProd na sA sB X1 X2) (tUp t t' Y0) sX sY hX hYo contexts);
+    assert (hY1 : ∥ Σ ⨾ Δ ⊢ Y0 : tSort t ∥)
+      by (pose proof hYo as [h]; exact (sq (inversion_tUp h).1));
+    pose (st' := Build_el_state Γ Δ (tProd na sA sB X1 X2) Y0 sX t hX hY1 contexts);
+    assert (smaller : el_lt st' st);
+    [ apply (el_step_lower st st' parent supported below);
+      intros certs [l [r [-> [hl hr]]]];
+      cbn [st el_context el_own el_left el_right el_left_sort el_right_sort] in hl, hr;
+      destruct wYo as [wYo0];
+      destruct (el_side_peel _ _ _ _ _ _ hr wYo0) as [r' [hr' lt]];
+      exists [l; r']; split;
+      [ exists l, r'; split; [reflexivity|split; [exact hl|exact hr']]
+      | unfold comparison_forest_lt, comparison_certificate_lt in *;
+        cbn [comparison_forest_size]; lia ]
+    | destruct (recurse st' smaller) as [[chain|e no]|]; [| |exact None];
+      [ apply Some, ConvSuccess; destruct chain as [chain0], hY as [hY0]; apply sq;
+        exact (EC.chain_core_right hY0 chain0)
+      | apply Some; apply (@ConvError _ (original_error (tProd na sA sB X1 X2) (tUp t t' Y0) e));
+        intros [chain]; apply no; pose proof hY as [hY0]; apply sq;
+        exact (chain_trans chain (chain_sym (EC.chain_core_right hY0 (chain_nil _ _ _)))) ] ]
+  | _ => idtac
+  end.
   exact (el_products hX hYo contexts below recurse).
 Defined.
 
@@ -16743,11 +17078,11 @@ Proof.
   destruct (elCompareD (prod_domain wfΣ hl) (prod_domain wfΣ own) contexts)
     as [[domains|e no]|]; [| |exact None].
   2: { refine (Some (ConvError (original_error (tProd na sa sb dom cod) (tProd na' sa' sb' dom' cod') e) _)).
-       intro converted. exact (no (fst (prod_components_conversion_inverse wfΣ hInj hl hr converted))). }
+       intro converted. exact (no (fst (prod_components_conversion_inverse wfΣ hInj hNorm hl hr converted))). }
   destruct (elCompare (prod_codomain wfΣ hl) (prod_codomain wfΣ own)
       (origin_contexts_vass Γ Δ na na' sa sa' dom dom' contexts (typing_context (prod_codomain wfΣ hl)) (typing_context (prod_codomain wfΣ own)) domains)) as [[codomains|e no]|]; [| |exact None].
   2: { refine (Some (ConvError (original_error (tProd na sa sb dom cod) (tProd na' sa' sb' dom' cod') e) _)).
-       intro converted. exact (no (snd (prod_components_conversion_inverse wfΣ hInj hl hr converted))). }
+       intro converted. exact (no (snd (prod_components_conversion_inverse wfΣ hInj hNorm hl hr converted))). }
   refine (Some (ConvSuccess _)).
   pose proof wfΣ as [w]. pose proof hNorm as [norm]. pose proof hInj as [inj].
   pose proof hComparison as [comp].
@@ -17230,7 +17565,13 @@ Proof.
     | hn : TypingCertificates.certified_derivation _ (TypingCertificates.nj_neutral _ _ _ _ _) |- _ =>
       pose proof (PCUICNormalSound.normal_derivation_neutral_nf Σ _ hn) as nn;
       cbn in nn; rewrite ve in nn; discriminate nn end].
-  all: destruct nA; cbn [nf_up] in ve; try discriminate ve; injection ve as <- _ _ _.
+  (* Prop <= Type: a form built by [nf_prod] is not a node form *)
+  all: try solve [exfalso; revert ve; unfold nf_prod;
+    repeat match goal with |- context [match ?x with _ => _ end] => destruct x end;
+    discriminate].
+  all: destruct nA; cbn [nf_up] in ve; try discriminate ve;
+    destruct (eqb (Sort.is_propositional _) (Sort.is_propositional _)) in ve;
+    try discriminate ve; injection ve as <- _ _ _.
   all: match goal with IH : forall i sx m a, _ |- _ => exact (IH _ _ _ _ eq_refl) end.
 Qed.
 
@@ -17257,10 +17598,16 @@ Lemma positive_normal_head_tag Γ t n A nA s
  (normal : TypingCertificates.deep_normal_whnf Σ Γ t n A nA s)
  (positive : ∥ declarative_positive_type Σ Γ A ∥) :
  source_head_tag t = form_head_tag n \/
- (source_head_tag t = 8 /\ exists i sx m a, n = nfIndV i sx m a).
+ (source_head_tag t = 8 /\ exists i sx m a, n = nfIndV i sx m a) \/
+ (source_head_tag t = 2 /\ form_head_tag n = 8).
 Proof.
  pose proof (positive_type_head positive) as [stable [nonfunction nonrecord]].
  unfold TypingCertificates.deep_normal_whnf in normal. depelim normal; try (left; reflexivity).
+ - (* Prop <= Type: the form of a product whose codomain is lifted out of
+      the propositions is the lifted product form *)
+   match goal with |- context [form_head_tag (nf_prod ?r ?a ?b ?x ?y)] =>
+     destruct (nf_prod_shape r a b x y) as [[eqf _]|(?&?&?&_&_&eqf)];
+     rewrite eqf; [left; reflexivity|right; right; split; reflexivity] end.
  - contradiction.
  - exfalso. specialize (nonrecord ind u params mdecl idecl eq_refl (declared_constructor_inductive' d)). congruence.
  - left. apply cofix_source_head_tag.
@@ -17271,7 +17618,8 @@ Proof.
    destruct n; cbn [neutral_nf form_head_tag] in *; try reflexivity; discriminate neutralForm.
  - (* a stuck lift read as a term of a sort *)
    destruct nA0; cbn [nf_up source_head_tag form_head_tag]; try (left; reflexivity).
-   right. split; [reflexivity|]. eexists _, _, _, _. reflexivity.
+   destruct (eqb (Sort.is_propositional _) (Sort.is_propositional _)); [|left; reflexivity].
+   right. left. split; [reflexivity|]. eexists _, _, _, _. reflexivity.
  - (* a lifted type is not positive *)
    cbn in nonfunction. contradiction.
 Qed.
@@ -17281,6 +17629,10 @@ Lemma positive_head_tags_agree Γ t u A s
  (positive : ∥ declarative_positive_type Σ Γ A ∥)
  (head : ∥ TypingCertificates.whnf Σ Γ t ∥) (head' : ∥ TypingCertificates.whnf Σ Γ u ∥)
  (distinct : var_pair (lift_core t) (lift_core u) -> False)
+ (* Prop <= Type: a product is convertible to a lift of a product out of
+    the propositions ([conv_prod_up_out]) *)
+ (unmixed : (source_head_tag t = 2 /\ source_head_tag u = 8) \/
+            (source_head_tag t = 8 /\ source_head_tag u = 2) -> False)
  (converted : ∥ Σ ⨾ Γ ⊢ t ≡ u : A ∥) : source_head_tag t = source_head_tag u.
 Proof.
  pose proof wfΣ as [w]. pose proof hInj as [inj]. pose proof hNorm as [norm]. pose proof hComparison as [comp].
@@ -17303,13 +17655,19 @@ Proof.
    unshelve eapply declared_inductive_to_gen in dg'; tea.
    destruct (declared_inductive_inj dg dg') as [-> ->].
    apply distinct. exists i, ul, ur, al, ar, md, id, v. repeat split; try assumption; apply decl. }
- destruct (positive_normal_head_tag _ _ _ _ _ _ endpoint positive) as [tl|[tl [i [sx [fm [fa en]]]]]];
- destruct (positive_normal_head_tag _ _ _ _ _ _ endpoint' positive) as [tr|[tr [i' [sx' [fm' [fa' em]]]]]].
- - rewrite tl, tr. exact (form_head_tag_eqb Σ _ _ equal).
+ pose proof (form_head_tag_eqb Σ _ _ equal) as forms.
+ destruct (positive_normal_head_tag _ _ _ _ _ _ endpoint positive) as [tl|[[tl [i [sx [fm [fa en]]]]]|[tl fl]]];
+ destruct (positive_normal_head_tag _ _ _ _ _ _ endpoint' positive) as [tr|[[tr [i' [sx' [fm' [fa' em]]]]]|[tr fr]]].
+ - rewrite tl, tr. exact forms.
  - exfalso. subst m. destruct (form_indV_eqb _ _ _ _ _ equal) as [sx [fm [fa en]]].
    exact (nodes _ _ _ _ _ _ _ en eq_refl).
+ - exfalso. apply unmixed. right. split; congruence.
  - exfalso. subst n. destruct (form_indV_eqb_left _ _ _ _ _ equal) as [sx' [fm' [fa' em]]].
    exact (nodes _ _ _ _ _ _ _ eq_refl em).
+ - congruence.
+ - exfalso. subst n. cbn [form_head_tag] in forms. congruence.
+ - exfalso. apply unmixed. left. split; congruence.
+ - exfalso. subst m. cbn [form_head_tag] in forms. congruence.
  - congruence.
 Qed.
 Lemma origin_whnf_common (parent : origin_view_problem)
@@ -17336,6 +17694,12 @@ Proof.
     their head tags (one of them may sit under a stuck lift). *)
  destruct (var_pair_test (lift_core parent.(origin_request).(problem_left))
    (lift_core parent.(origin_request).(problem_right))) as [pair|distinct]; [exact None|].
+ (* Prop <= Type: a product and a lift (of a product out of the propositions)
+    are not separated by their head tags *)
+ destruct ((eqb (source_head_tag parent.(origin_request).(problem_left)) 2 &&
+            eqb (source_head_tag parent.(origin_request).(problem_right)) 8) ||
+           (eqb (source_head_tag parent.(origin_request).(problem_left)) 8 &&
+            eqb (source_head_tag parent.(origin_request).(problem_right)) 2)) eqn:mixed; [exact None|].
  destruct (decide_positive_type_typed_using guards parent.(origin_request).(problem_type_sorted)) as [positive|]; [|exact None].
  destruct (decide_positive_type_typed_using guards parent.(request_origin).(origin_type_sorted)) as [ownPositive|]; [|exact None].
  destruct (guarded_whnf_head_using guards _ _ parent.(origin_request).(problem_left_typed)) as [head|]; [|exact None].
@@ -17345,7 +17709,8 @@ Proof.
  eapply positive_head_tags_agree;
    [exact parent.(origin_request).(problem_left_typed)|exact parent.(origin_request).(problem_right_typed)
    |exact parent.(origin_request).(problem_type_sorted)|exact nonproof|exact positive|exact head
-   |exact (origin_whnf_common parent nonproof ownPositive ownHead)|exact distinct|exact converted].
+   |exact (origin_whnf_common parent nonproof ownPositive ownHead)|exact distinct| |exact converted].
+ intros [[e1 e2]|[e1 e2]]; rewrite e1, e2 in mixed; discriminate mixed.
 Defined.
 
 Lemma origin_opaque_common (parent : origin_view_problem)
@@ -17558,6 +17923,108 @@ Proof.
    rewrite <- eX, <- eY. exact (EC.chain_of_cores hl0 hr0 (chain_of_conversion converted)).
 Defined.
 
+(** ** Prop <= Type: a product against a stuck lift at a sort. A lift of a
+    product out of the propositions is a weak head normal form convertible
+    to a product ([conv_prod_up_out]), so the two heads are not separated by
+    their tags. The lift is peeled (a strictly smaller certificate) and the
+    two types are compared as a chain. *)
+Definition try_origin_mixed_optional (guards : typed_view_attempt) (parent : origin_view_problem)
+    (value : parent.(origin_request).(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+    (supported : origin_forest_supported parent)
+    (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request))) :
+  option (view_problem_result parent.(origin_request)).
+Proof.
+ refine (match parent.(origin_request).(problem_type) as T return
+   parent.(origin_request).(problem_type) = T -> _ with
+ | tSort S0 => fun type_shape => _ | _ => fun _ => None end eq_refl).
+ refine (match parent.(request_origin).(origin_type) as T return
+   parent.(request_origin).(origin_type) = T -> _ with
+ | tSort S1 => fun own_shape => _ | _ => fun _ => None end eq_refl).
+ destruct (guarded_whnf_head_using guards _ _ parent.(origin_request).(problem_left_typed)) as [headL|]; [|exact None].
+ destruct (guarded_whnf_head_using guards _ _ parent.(request_origin).(origin_right_typed)) as [headOwn|]; [|exact None].
+ pose proof parent.(origin_request).(problem_left_typed) as hl. rewrite type_shape in hl.
+ pose proof parent.(origin_request).(problem_right_typed) as hr. rewrite type_shape in hr.
+ pose proof parent.(request_origin).(origin_right_typed) as own. rewrite own_shape in own.
+ assert (own_nonproof : Sort.is_sprop parent.(request_origin).(origin_sort) = false).
+ { rewrite origin_relevance. exact nonproof. }
+ refine (match parent.(origin_request).(problem_left) as l return
+   parent.(origin_request).(problem_left) = l -> _ with
+ | tProd na sA sB A B => fun left_shape => _
+ | tUp s s' X => fun left_shape => _
+ | _ => fun _ => None end eq_refl).
+ - (* a lift against a product: peel the left side *)
+   refine (match parent.(origin_request).(problem_right) as r return
+     parent.(origin_request).(problem_right) = r -> _ with
+   | tProd na sA sB A B => fun right_shape => _ | _ => fun _ => None end eq_refl).
+   rewrite left_shape in hl, headL.
+   lazymatch type of left_shape with _ = tUp ?s ?s' ?X => rename s into ls, s' into ls', X into lX end.
+   assert (hX : ∥ Σ ⨾ parent.(origin_request).(problem_context) ⊢ lX : tSort ls ∥)
+     by (pose proof hl as [h]; exact (sq (PCUICConversionBoundary.inversion_tUp h).1)).
+   pose (st := Build_el_state parent.(origin_request).(problem_context)
+     parent.(request_origin).(origin_context) lX parent.(origin_request).(problem_right) ls S1
+     hX own parent.(request_origin).(origin_contexts)).
+   assert (below : el_below st parent).
+   { intros certs [l [r [-> [sl sr]]]].
+     pose proof (value_side_represents _ S0 l value type_shape nonproof sl) as rl.
+     pose proof (value_side_represents (origin_problem parent.(request_origin)) S1 r value own_shape
+       own_nonproof sr) as rr.
+     rewrite left_shape in rl.
+     destruct headL as [headL0].
+     destruct (el_side_peel _ _ _ _ _ _ rl headL0) as [l' [hl' lt]].
+     exists [l'; r]. split; [exists l', r; split; [reflexivity|split; [exact hl'|exact rr]]|].
+     unfold comparison_forest_lt, comparison_certificate_lt in *.
+     cbn [comparison_forest_size]. lia. }
+   destruct (el_compare guards parent supported later st below
+     (supported_retained_forest_request_well_founded el_represents st)) as [[yes|e no]|]; [| |exact None].
+   + apply Some, ConvSuccess. rewrite type_shape, left_shape.
+     pose proof hl as [hl0]. pose proof hr as [hr0]. destruct yes as [yes].
+     pose proof wfΣ as [w]. pose proof hNorm as [norm]. pose proof hInj as [inj].
+     pose proof hComparison as [comp]. apply sq.
+     refine (PCUICNormalComparisonInduction.chain_conversion_at_sort w norm inj comp _ hl0 hr0 _).
+     * exact (EC.chain_core_left hl0 yes).
+     * apply normal_sort_eqb_spec. reflexivity.
+   + apply Some, (ConvError e). rewrite type_shape, left_shape. intros [converted]. apply no.
+     pose proof hl as [hl0]. apply sq.
+     exact (chain_trans (chain_sym (EC.chain_core_left hl0 (chain_nil _ _ _)))
+       (chain_of_conversion converted)).
+ - (* a product against a lift: peel the right side *)
+   refine (match parent.(origin_request).(problem_right) as r return
+     parent.(origin_request).(problem_right) = r -> _ with
+   | tUp t t' Y => fun right_shape => _ | _ => fun _ => None end eq_refl).
+   rewrite right_shape in hr, own, headOwn.
+   lazymatch type of right_shape with _ = tUp ?t ?t' ?Y => rename t into rt, t' into rt', Y into rY end.
+   assert (ownY : ∥ Σ ⨾ parent.(request_origin).(origin_context) ⊢ rY : tSort rt ∥)
+     by (pose proof own as [h]; exact (sq (PCUICConversionBoundary.inversion_tUp h).1)).
+   pose (st := Build_el_state parent.(origin_request).(problem_context)
+     parent.(request_origin).(origin_context) parent.(origin_request).(problem_left) rY S0 rt
+     hl ownY parent.(request_origin).(origin_contexts)).
+   assert (below : el_below st parent).
+   { intros certs [l [r [-> [sl sr]]]].
+     pose proof (value_side_represents _ S0 l value type_shape nonproof sl) as rl.
+     pose proof (value_side_represents (origin_problem parent.(request_origin)) S1 r value own_shape
+       own_nonproof sr) as rr.
+     cbn [origin_problem problem_context problem_left] in rr. rewrite right_shape in rr.
+     destruct headOwn as [headOwn0].
+     destruct (el_side_peel _ _ _ _ _ _ rr headOwn0) as [r' [hr' lt]].
+     exists [l; r']. split; [exists l, r'; split; [reflexivity|split; [exact rl|exact hr']]|].
+     unfold comparison_forest_lt, comparison_certificate_lt in *.
+     cbn [comparison_forest_size]. lia. }
+   destruct (el_compare guards parent supported later st below
+     (supported_retained_forest_request_well_founded el_represents st)) as [[yes|e no]|]; [| |exact None].
+   + apply Some, ConvSuccess. rewrite type_shape, right_shape.
+     pose proof hl as [hl0]. pose proof hr as [hr0]. destruct yes as [yes].
+     pose proof wfΣ as [w]. pose proof hNorm as [norm]. pose proof hInj as [inj].
+     pose proof hComparison as [comp]. apply sq.
+     refine (PCUICNormalComparisonInduction.chain_conversion_at_sort w norm inj comp _ hl0 hr0 _).
+     * exact (EC.chain_core_right hr0 yes).
+     * apply normal_sort_eqb_spec. reflexivity.
+   + apply Some, (ConvError e). rewrite type_shape, right_shape. intros [converted]. apply no.
+     pose proof hr as [hr0]. apply sq.
+     exact (chain_trans (chain_of_conversion converted)
+       (chain_sym (EC.chain_core_right hr0 (chain_nil _ _ _)))).
+Defined.
+
 (** ** Two stuck lifts at a sort: equal source and target sorts, and the
     cores compared at the source sort as a strict request. *)
 Definition try_origin_lifts_optional (guards : typed_view_attempt) (parent : origin_view_problem)
@@ -17597,7 +18064,7 @@ Proof.
       intro converted. rewrite left_shape, right_shape, type_shape in converted.
       destruct wfΣ as [w], hNorm as [norm], hInj as [inj], converted as [c], hl as [tl], hr as [tr],
         wl as [wl], wr as [wr].
-      destruct (EC.stuck_lifts_conversion w norm inj tl tr wl wr c) as [[[e e'] _]|nodes];
+      pose proof hComparison as [comp]. destruct (EC.stuck_lifts_conversion w norm inj comp tl tr wl wr c) as [[[e e'] _]|nodes];
         [|destruct (ordinary (var_nodes_pair _ _ _ nodes))].
       rewrite e, e' in agree. discriminate agree. }
  apply andb_prop in agree. destruct agree as [eS eS'].
@@ -17641,7 +18108,7 @@ Proof.
    intro converted. apply no. rewrite left_shape, right_shape, type_shape in converted.
    destruct wfΣ as [w], hNorm as [norm], hInj as [inj], converted as [c], hl as [tl], hr as [tr],
      wl as [wl], wr as [wr].
-   destruct (EC.stuck_lifts_conversion w norm inj tl tr wl wr c) as [[_ cores]|nodes];
+   pose proof hComparison as [comp]. destruct (EC.stuck_lifts_conversion w norm inj comp tl tr wl wr c) as [[_ cores]|nodes];
      [exact (sq cores)|destruct (ordinary (var_nodes_pair _ _ _ nodes))].
 Defined.
 
@@ -18147,6 +18614,8 @@ let retained_guards := try_origin_type_guards retained_guards parent value nonpr
           | Some answer => Some (retained_value_decision p value answer)
           | None => match try_origin_head_rejection retained_guards parent nonproof with
           | Some answer => Some answer
+          | None => match try_origin_mixed_optional retained_guards parent value nonproof supported (later retained_guards) with
+          | Some answer => Some answer
           | None => match try_origin_value_neutral retained_guards parent value nonproof supported (later retained_guards) with
           | Some answer => Some answer
           | None => match try_origin_products_optional parent value nonproof supported (later retained_guards) with
@@ -18180,6 +18649,7 @@ let retained_guards := try_origin_type_guards retained_guards parent value nonpr
                 end
               end
             end
+          end
           end
           end
           end

@@ -129,7 +129,7 @@ Lemma normalize_application_neutral_success (worker : normalization_worker (Σ :
   normal_sort_eqb Σ S (Sort.sort_of_product sa sb) = true ->
   worker (task_type Γ A sa) = Some (existT _ nA hA) ->
   worker (task_type (Γ ,, vass na sa A) B sb) = Some (existT _ nB hB) ->
-  normal_form_eqb Σ nTf (nfProd na.(binder_relevance) sa sb nA nB) = true ->
+  normal_form_eqb Σ nTf (nf_prod na.(binder_relevance) sa sb nA nB) = true ->
   worker (task_term Γ a A nA sa hA) = Some (existT _ narg harg) ->
   worker (task_type Γ A' sa') = Some (existT _ nA' hA') ->
   worker (task_term Γ a A' nA' sa' hA') = Some (existT _ narg' harg') ->

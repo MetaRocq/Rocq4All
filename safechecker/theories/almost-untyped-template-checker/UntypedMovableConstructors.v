@@ -277,7 +277,7 @@ Lemma movable_ind_chain_index Γ i u args j u' args' s
 Proof.
  destruct (PCUICChainCollapse.chain_ind_collapse wfΣ hNorm hInj typed chain) as [converted|nodes].
  - pose proof (right := (conv_typing wfΣ Γ _ _ _ converted).2).
-   destruct (type_ctor_inj_ind_left hInj Γ i u args (tInd j u' args') s s s
+   destruct (type_ctor_inj_ind_left wfΣ hNorm hInj Γ i u args (tInd j u' args') s s s
      ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_ind) typed right converted)
      as [(v & ps & md & id & shape & rest)|agreement].
    + congruence.

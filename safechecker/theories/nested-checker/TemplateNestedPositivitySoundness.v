@@ -806,7 +806,7 @@ Proof.
    pose proof(typing_wf_local codA)as hw.
    pose proof(weakening Σ Γ [vass na' sD' D'] _ _ wfΣ hw hP)as hl. cbn[lift] in hl.
    pose proof(inversion_Prod_codom hl)as codl.
-   pose proof(PCUICNormalSound.chain_weakening_0 wfΣ(Γ':=[vass na' sD' D'])hw cd)as cdl.
+   pose proof(MetaRocq.PCUIC.Conversion.PCUICChainCtxTransport.chain_weakening_0 wfΣ(Γ':=[vass na' sD' D'])hw cd)as cdl.
    pose proof(PCUICChainCollapse.chain_retype wfΣ cdl(type_Rel Σ _ 0(vass na' sD' D')hw eq_refl))as rel0.
    pose proof(PCUICSubstitution.substitution0 codl rel0)as codX.
    rw PCUICArityRaise.rel0_lift_subst in codX. cbn in codX.

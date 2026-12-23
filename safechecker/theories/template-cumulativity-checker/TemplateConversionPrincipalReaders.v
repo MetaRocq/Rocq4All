@@ -57,6 +57,21 @@ Inductive template_principal_source (Γ : context) : term -> term -> Type :=
     template_principal_source Γ f T ->
     C.whred Σ Γ T (tProd nb sc sd D E) ->
     template_principal_source Γ (tApp na sa sb A B f a) (subst0 [a] E)
+(* Prop <= Type: the head's type exposes a product through a stuck lift out
+   of the propositions; the result is read as [dn_neutral_app_lower] and
+   [dn_neutral_app_up] read it, by the kind of the stored codomain sort. *)
+| principal_application_lower na sa sb A B f a T p S nb sc pB D Q :
+    template_principal_source Γ f T ->
+    C.whred Σ Γ T (tUp p S (tProd nb sc pB D Q)) ->
+    C.whnf Σ Γ (tUp p S (tProd nb sc pB D Q)) ->
+    Sort.is_propositional sb = true ->
+    template_principal_source Γ (tApp na sa sb A B f a) (subst0 [a] Q)
+| principal_application_up na sa sb A B f a T p S nb sc pB D Q :
+    template_principal_source Γ f T ->
+    C.whred Σ Γ T (tUp p S (tProd nb sc pB D Q)) ->
+    C.whnf Σ Γ (tUp p S (tProd nb sc pB D Q)) ->
+    Sort.is_propositional sb = false ->
+    template_principal_source Γ (tApp na sa sb A B f a) (tUp pB sb (subst0 [a] Q))
 | principal_projection p u pars s c T W v args md id cd pd :
     template_principal_source Γ c T ->
     C.whred Σ Γ T W -> strip_ind_up W = tInd p.(proj_ind) v args ->
@@ -80,6 +95,18 @@ Inductive template_principal_spine (Γ : context) : term -> list app_annot -> te
 | principal_spine_cons T a args R nb sc sd D E :
     C.whred Σ Γ T (tProd nb sc sd D E) ->
     template_principal_spine Γ (subst0 [a.(aa_arg)] E) args R ->
+    template_principal_spine Γ T (a :: args) R
+| principal_spine_cons_lower T a args R p S nb sc pB D Q :
+    C.whred Σ Γ T (tUp p S (tProd nb sc pB D Q)) ->
+    C.whnf Σ Γ (tUp p S (tProd nb sc pB D Q)) ->
+    Sort.is_propositional a.(aa_scod) = true ->
+    template_principal_spine Γ (subst0 [a.(aa_arg)] Q) args R ->
+    template_principal_spine Γ T (a :: args) R
+| principal_spine_cons_up T a args R p S nb sc pB D Q :
+    C.whred Σ Γ T (tUp p S (tProd nb sc pB D Q)) ->
+    C.whnf Σ Γ (tUp p S (tProd nb sc pB D Q)) ->
+    Sort.is_propositional a.(aa_scod) = false ->
+    template_principal_spine Γ (tUp pB a.(aa_scod) (subst0 [a.(aa_arg)] Q)) args R ->
     template_principal_spine Γ T (a :: args) R.
 Derive Signature for template_principal_spine.
 
@@ -99,6 +126,25 @@ Proof.
    + match goal with d : template_declared_head_type _ _ _ |- _ => depelim d end.
    + eexists. split; [exact head|]. econstructor; eassumption.
    + eexists. split; [exact head|]. econstructor; eassumption.
+   + eexists. split; [exact head|]. eapply principal_spine_cons_lower; eassumption.
+   + eexists. split; [exact head|]. eapply principal_spine_cons_up; eassumption.
+Qed.
+
+(** Conversely, a spine source over a sourced head is a source of the
+    application. *)
+Lemma template_principal_mkApps Γ h T args R
+ (source : template_principal_source Γ h T)
+ (spine : template_principal_spine Γ T args R) :
+ template_principal_source Γ (mkApps h args) R.
+Proof.
+ induction spine in h, source |- *.
+ - exact source.
+ - destruct a as [na sa sb A B a]. cbn [mkApps mkApp aa_arg] in *. apply IHspine.
+   eapply principal_inferred_application; eassumption.
+ - destruct a as [na sa sb A B a]. cbn [mkApps mkApp aa_arg aa_scod] in *. apply IHspine.
+   eapply principal_application_lower; eassumption.
+ - destruct a as [na sa sb A B a]. cbn [mkApps mkApp aa_arg aa_scod] in *. apply IHspine.
+   eapply principal_application_up; eassumption.
 Qed.
 
 End Sources.
@@ -126,6 +172,19 @@ Record template_reader_model := {
  reader_app : forall Γ na sa sb A B f a T nb sc sd D E,
    reader_infer Γ f T -> reader_head Γ T (tProd nb sc sd D E) ->
    reader_infer Γ (tApp na sa sb A B f a) (subst0 [a] E);
+ reader_cons_lower : forall Γ T p S nb sc pB D Q a args R,
+   reader_head Γ T (tUp p S (tProd nb sc pB D Q)) ->
+   reader_spine Γ (subst0 [a.(aa_arg)] Q) args R -> reader_spine Γ T (a :: args) R;
+ reader_cons_up : forall Γ T p S nb sc pB D Q a args R,
+   reader_head Γ T (tUp p S (tProd nb sc pB D Q)) ->
+   reader_spine Γ (tUp pB a.(aa_scod) (subst0 [a.(aa_arg)] Q)) args R ->
+   reader_spine Γ T (a :: args) R;
+ reader_app_lower : forall Γ na sa sb A B f a T p S nb sc pB D Q,
+   reader_infer Γ f T -> reader_head Γ T (tUp p S (tProd nb sc pB D Q)) ->
+   reader_infer Γ (tApp na sa sb A B f a) (subst0 [a] Q);
+ reader_app_up : forall Γ na sa sb A B f a T p S nb sc pB D Q,
+   reader_infer Γ f T -> reader_head Γ T (tUp p S (tProd nb sc pB D Q)) ->
+   reader_infer Γ (tApp na sa sb A B f a) (tUp pB sb (subst0 [a] Q));
  reader_projection : forall Γ p u pars s c X md id cd pd v args,
    declared_projection Σ p md id cd pd -> #|args| = md.(ind_npars) ->
    reader_infer Γ c X -> forall W, reader_head Γ X W -> strip_ind_up W = tInd p.(proj_ind) v args ->
@@ -176,36 +235,46 @@ Lemma template_model_spine_reader_in_context j (cert : C.certified_derivation Σ
  template_model_spine_statement_in_context j cert.
 Proof.
  induction cert; cbn [template_model_spine_statement_in_context] in *; try exact tt.
- - intros R source. depelim source. split; [reflexivity|]. intros budget bounded earlier. apply reader_nil.
- - intros R source. depelim source.
-   (* the certificate and the source read the same product: both are the
-      weak-head form of the incoming type *)
-   pose proof cert4 as exposure. depelim exposure.
-   match goal with
-   | r : C.certified_derivation _ (C.nj_red _ T _), n : C.certified_derivation _ (C.nj_whnf _ _) |- _ =>
+ 1: { intros R source. depelim source. split; [reflexivity|]. intros budget bounded earlier. apply reader_nil. }
+ (* the certificate and the source read the same weak-head form of the
+    incoming type: a product, or (Prop <= Type) a stuck lift of a product,
+    and then the kind of the stored codomain sort selects the same rule *)
+ all: intros R source; pose proof cert4 as exposure; depelim exposure.
+ all: depelim source.
+ all: match goal with
+   | r : C.certified_derivation _ (C.nj_red _ ?T _), n : C.certified_derivation _ (C.nj_whnf _ _),
+     w : C.whred _ _ ?T (tProd ?nb ?sc ?sd ?D ?E) |- _ =>
      pose proof (read := whnf_reduct_unique wfΣ hNorm hInj r n
-       w (C.dn_whnf_prod Σ Γ nb sc sd D E))
+       w (C.dn_whnf_prod Σ Γ nb sc sd D E));
+     pose proof (stop := C.dn_whnf_prod Σ Γ nb sc sd D E)
+   | r : C.certified_derivation _ (C.nj_red _ ?T _), n : C.certified_derivation _ (C.nj_whnf _ _),
+     w : C.whred _ _ ?T (tUp ?p ?S ?P), w' : C.whnf _ _ (tUp ?p ?S ?P) |- _ =>
+     pose proof (read := whnf_reduct_unique wfΣ hNorm hInj r n w w');
+     pose proof (stop := w')
    end.
-   injection read as names domsort codsort domains codomains. subst na' sA' sB' A' B'.
-   destruct (IHcert7 _ source) as [same rest]. subst R. split; [reflexivity|].
-   intros budget bounded earlier.
-   destruct (template_retained_type_head _ cert8) as [query smaller].
-   assert (lower : template_head_task_size query < budget).
-   { eapply Nat.lt_le_trans; [|exact bounded].
+ all: try discriminate read.
+ all: injection read; intros; subst; try congruence.
+ all: match goal with IH : forall R, template_principal_spine _ _ _ R -> _ |- _ =>
+   destruct (IH _ source) as [same rest] end; subst R; (split; [reflexivity|]);
+   intros budget bounded earlier;
+   destruct (template_retained_type_head _ cert8) as [query smaller];
+   assert (lower : template_head_task_size query < budget) by
+   (eapply Nat.lt_le_trans; [|exact bounded];
      change (template_head_task_size query < Datatypes.S
        (csize cert1 + csize cert2 + csize cert3 + csize cert4 + csize cert5 + csize cert6
-        + csize cert7 + csize cert8)). lia. }
-   pose proof (exposed := earlier T query lower _ (C.deep_type_has_type Σ _ _ _ _ cert8)).
-   pose proof (same := whnf_reduct_unique wfΣ hNorm hInj query.(head_task_red) query.(head_task_stop)
-     w (C.dn_whnf_prod Σ Γ nb sc sd D E)).
-   rw same in exposed.
-   apply reader_cons with (nb := nb) (sc := sc) (sd := sd) (D := D) (E := E).
-   + exact exposed.
-   + apply (rest budget); [|exact earlier].
-     eapply Nat.le_trans; [|exact bounded].
-     change (csize cert7 <= Datatypes.S
+        + csize cert7 + csize cert8)); lia);
+   pose proof (exposed := earlier _ query lower _ (C.deep_type_has_type Σ _ _ _ _ cert8));
+   match goal with w : C.whred _ _ _ _ |- _ =>
+     pose proof (same := whnf_reduct_unique wfΣ hNorm hInj query.(head_task_red) query.(head_task_stop)
+       w stop) end;
+   rewrite same in exposed;
+   first [eapply reader_cons; [exact exposed|apply (rest budget); [|exact earlier]]
+         |eapply reader_cons_up; [exact exposed|apply (rest budget); [|exact earlier]]
+         |eapply reader_cons_lower; [exact exposed|apply (rest budget); [|exact earlier]]];
+   (eapply Nat.le_trans; [|exact bounded]);
+   change (csize cert7 <= Datatypes.S
        (csize cert1 + csize cert2 + csize cert3 + csize cert4 + csize cert5 + csize cert6
-        + csize cert7 + csize cert8)). lia.
+        + csize cert7 + csize cert8)); lia.
 Qed.
 
 Lemma template_model_spine_reader j (cert : C.certified_derivation Σ j) :
@@ -301,6 +370,31 @@ Definition template_model_reader_statement_in_context j (cert : C.certified_deri
 
 (** The projection and application queries below select strictly smaller
     evidence in the existing shared order. No normal-form-size reset occurs. *)
+(* One application rule of the certificate against the application
+   constructors of the source. [stop] is the weak-head witness of the type the
+   certificate gives the head: a product, or (Prop <= Type) a stuck lift of a
+   product. The source read the same weak-head form, so it is the same
+   constructor, and the kind of the stored codomain sort selects the same
+   result type. *)
+(* the names of the hypotheses are arguments, as Ltac definitions are strict *)
+Ltac principal_app_case_with IH stop source srcred srcstop certstop trace eA same :=
+  depelim source;
+  [match goal with d : template_declared_head_type _ _ _ |- _ => depelim d end|..];
+  (match goal with
+  | w : C.whred _ ?Γ _ (tProd ?n ?x ?y ?D ?E) |- _ =>
+    pose proof (srcred := w); pose proof (srcstop := C.dn_whnf_prod Σ Γ n x y D E)
+  | w : C.whred _ _ _ (tUp ?p ?S ?P), w' : C.whnf _ _ (tUp ?p ?S ?P) |- _ =>
+    pose proof (srcred := w); pose proof (srcstop := w')
+  end;
+  pose (certstop := stop);
+  (destruct (IH _ source) as [W0 [s00 [[[-> ->]|(?&?&?&eA&_)] [trace [[sorted smaller] read]]]]];
+    [|discriminate eA]);
+  pose proof (same := whnf_reduct_unique wfΣ hNorm hInj trace certstop srcred srcstop);
+  try discriminate same;
+  injection same; intros; subst; try congruence;
+  eexists; eexists; (split; [left; split; reflexivity|]);
+  exists (C.dn_red_refl Σ _ _)).
+
 Theorem template_model_reader_in_context j (cert : C.certified_derivation Σ j) :
  template_model_reader_statement_in_context j cert.
 Proof.
@@ -316,50 +410,27 @@ Proof.
    eexists; eexists; split; [left; split; reflexivity|]. exists (C.dn_red_refl Σ Γ _). split; [split; [exact t0|]|].
    + change (1 < Datatypes.S (csize cert)). pose proof (certified_derivation_size_positive _ cert). lia.
    + intros budget bounded earlier. exact (reader_declared model Γ _ _ (declared_head_const Γ c u decl d)).
- - depelim source.
-   + depelim t1.
-   + destruct (IHcert2 _ source) as [W0 [s00 [[[-> ->]|(?&?&?&eA&_)] [trace [[sorted smaller] read]]]]]; [|discriminate eA].
-     pose proof (same := whnf_reduct_unique wfΣ hNorm hInj trace
-       (C.dn_whnf_prod Σ Γ na' sA' sB' A' B') w
-       (C.dn_whnf_prod Σ Γ na sA sB A B)).
-     injection same as names domsort codsort domains codomains. subst na' sA' sB' A' B'.
-     eexists; eexists; split; [left; split; reflexivity|]. exists (C.dn_red_refl Σ Γ _). split; [split; [exact t0|]|].
-     * change (1 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
-         csize cert4 + csize cert5 + csize cert6 + csize cert7)).
-       pose proof (certified_derivation_size_positive _ cert1). lia.
-     * intros budget bounded earlier.
-       assert (child_bound : csize cert2 < budget).
-       { eapply Nat.lt_le_trans; [|exact bounded].
+ - principal_app_case_with IHcert2 (C.dn_whnf_prod Σ Γ na' sA' sB' A' B') source srcred srcstop certstop trace eA same.
+   all: (split; [split; [eassumption|]|]);
+     [change (1 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
+         csize cert4 + csize cert5 + csize cert6 + csize cert7));
+       pose proof (certified_derivation_size_positive _ cert1); lia|].
+   all: intros budget bounded earlier;
+     assert (child_bound : csize cert2 < budget) by
+       (eapply Nat.lt_le_trans; [|exact bounded];
          change (csize cert2 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
-           csize cert4 + csize cert5 + csize cert6 + csize cert7)). lia. }
-       pose proof (read_f := read budget (Nat.lt_le_incl _ _ child_bound) earlier).
-       pose (query := ({| head_task_end := tProd na sA sB A B; head_task_red := trace;
-         head_task_stop := C.dn_whnf_prod Σ Γ na sA sB A B |} : template_head_task (Σ := Σ) Γ T0)).
-       assert (lower : template_head_task_size query < budget).
-       { change (csize trace + 1 < budget). lia. }
-       pose proof (exposed := earlier T0 query lower _ sorted).
-       exact (reader_app model Γ na sA sB A B f a T0 na sA sB A B read_f exposed).
-   + destruct (IHcert2 _ source) as [W0 [s00 [[[-> ->]|(?&?&?&eA&_)] [trace [[sorted smaller] read]]]]]; [|discriminate eA].
-     pose proof (same := whnf_reduct_unique wfΣ hNorm hInj trace
-       (C.dn_whnf_prod Σ Γ na' sA' sB' A' B') w
-       (C.dn_whnf_prod Σ Γ nb sc sd D E)).
-     injection same as names domsort codsort domains codomains. subst nb sc sd D E.
-     eexists; eexists; split; [left; split; reflexivity|]. exists (C.dn_red_refl Σ Γ _). split; [split; [exact t0|]|].
-     * change (1 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
-         csize cert4 + csize cert5 + csize cert6 + csize cert7)).
-       pose proof (certified_derivation_size_positive _ cert1). lia.
-     * intros budget bounded earlier.
-       assert (child_bound : csize cert2 < budget).
-       { eapply Nat.lt_le_trans; [|exact bounded].
-         change (csize cert2 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
-           csize cert4 + csize cert5 + csize cert6 + csize cert7)). lia. }
-       pose proof (read_f := read budget (Nat.lt_le_incl _ _ child_bound) earlier).
-       pose (query := ({| head_task_end := tProd na' sA' sB' A' B'; head_task_red := trace;
-         head_task_stop := C.dn_whnf_prod Σ Γ na' sA' sB' A' B' |} : template_head_task (Σ := Σ) Γ T0)).
-       assert (lower : template_head_task_size query < budget).
-       { change (csize trace + 1 < budget). lia. }
-       pose proof (exposed := earlier T0 query lower _ sorted).
-       exact (reader_app model Γ na sA sB A B f a T0 na' sA' sB' A' B' read_f exposed).
+           csize cert4 + csize cert5 + csize cert6 + csize cert7)); lia);
+     pose proof (read_f := read budget (Nat.lt_le_incl _ _ child_bound) earlier);
+     match type of trace with C.whred _ _ ?T0 ?X =>
+       pose (query := ({| head_task_end := X; head_task_red := trace;
+         head_task_stop := certstop |} : template_head_task (Σ := Σ) Γ T0));
+       assert (lower : template_head_task_size query < budget) by
+         (change (csize trace + 1 < budget); lia);
+       pose proof (exposed := earlier T0 query lower _ sorted)
+     end;
+     first [eapply reader_app; [exact read_f|exact exposed]
+           |eapply reader_app_lower; [exact read_f|exact exposed]
+           |eapply reader_app_up; [exact read_f|exact exposed]].
  - depelim source.
    + match goal with d : template_declared_head_type _ _ _ |- _ => depelim d end.
    + destruct (annotated_projection_unique (wfΣ := wfΣ) d d0) as [-> [-> [-> ->]]].
@@ -467,6 +538,80 @@ Proof.
    + intros budget bounded earlier. apply (read budget); [|exact earlier].
      eapply Nat.le_trans; [|exact bounded].
      change (csize cert1 <= Datatypes.S (csize cert1 + Datatypes.S (csize cert2_1 + csize cert2_2))). lia.
+ (* Prop <= Type: the twin application rules, read by the twin sources. *)
+ - assert (kinds : Sort.is_propositional p <> Sort.is_propositional S) by congruence.
+   assert (differ : normal_sort_eqb Σ p S = false).
+   { destruct (normal_sort_eqb Σ p S) eqn:E; [|reflexivity].
+     pose proof (normal_sort_eqb_is_propositional _ _ _ E). congruence. }
+   principal_app_case_with IHcert2 (C.dn_whnf_up_prod Σ Γ p S na' sA' pB A' Q' differ kinds)
+     source srcred srcstop certstop trace eA same.
+   all: (split; [split; [eassumption|]|]);
+     [change (1 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
+         csize cert4 + csize cert5 + csize cert6 + csize cert7));
+       pose proof (certified_derivation_size_positive _ cert1); lia|].
+   all: intros budget bounded earlier;
+     assert (child_bound : csize cert2 < budget) by
+       (eapply Nat.lt_le_trans; [|exact bounded];
+         change (csize cert2 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
+           csize cert4 + csize cert5 + csize cert6 + csize cert7)); lia);
+     pose proof (read_f := read budget (Nat.lt_le_incl _ _ child_bound) earlier);
+     match type of trace with C.whred _ _ ?T0 ?X =>
+       pose (query := ({| head_task_end := X; head_task_red := trace;
+         head_task_stop := certstop |} : template_head_task (Σ := Σ) Γ T0));
+       assert (lower : template_head_task_size query < budget) by
+         (change (csize trace + 1 < budget); lia);
+       pose proof (exposed := earlier T0 query lower _ sorted)
+     end;
+     first [eapply reader_app; [exact read_f|exact exposed]
+           |eapply reader_app_lower; [exact read_f|exact exposed]
+           |eapply reader_app_up; [exact read_f|exact exposed]].
+ - assert (kinds : Sort.is_propositional p <> Sort.is_propositional S) by congruence.
+   assert (differ : normal_sort_eqb Σ p S = false).
+   { destruct (normal_sort_eqb Σ p S) eqn:E; [|reflexivity].
+     pose proof (normal_sort_eqb_is_propositional _ _ _ E). congruence. }
+   principal_app_case_with IHcert2 (C.dn_whnf_up_prod Σ Γ p S na' sA' pB A' Q' differ kinds)
+     source srcred srcstop certstop trace eA same.
+   all: (split; [split; [eassumption|]|]);
+     [change (1 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
+         csize cert4 + csize cert5 + csize cert6 + csize cert7));
+       pose proof (certified_derivation_size_positive _ cert1); lia|].
+   all: intros budget bounded earlier;
+     assert (child_bound : csize cert2 < budget) by
+       (eapply Nat.lt_le_trans; [|exact bounded];
+         change (csize cert2 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
+           csize cert4 + csize cert5 + csize cert6 + csize cert7)); lia);
+     pose proof (read_f := read budget (Nat.lt_le_incl _ _ child_bound) earlier);
+     match type of trace with C.whred _ _ ?T0 ?X =>
+       pose (query := ({| head_task_end := X; head_task_red := trace;
+         head_task_stop := certstop |} : template_head_task (Σ := Σ) Γ T0));
+       assert (lower : template_head_task_size query < budget) by
+         (change (csize trace + 1 < budget); lia);
+       pose proof (exposed := earlier T0 query lower _ sorted)
+     end;
+     first [eapply reader_app; [exact read_f|exact exposed]
+           |eapply reader_app_lower; [exact read_f|exact exposed]
+           |eapply reader_app_up; [exact read_f|exact exposed]].
+ - principal_app_case_with IHcert2 (C.dn_whnf_prod Σ Γ na' sA' sB' A' B') source srcred srcstop certstop trace eA same.
+   all: (split; [split; [eassumption|]|]);
+     [change (1 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
+         csize cert4 + csize cert5 + csize cert6 + csize cert7));
+       pose proof (certified_derivation_size_positive _ cert1); lia|].
+   all: intros budget bounded earlier;
+     assert (child_bound : csize cert2 < budget) by
+       (eapply Nat.lt_le_trans; [|exact bounded];
+         change (csize cert2 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
+           csize cert4 + csize cert5 + csize cert6 + csize cert7)); lia);
+     pose proof (read_f := read budget (Nat.lt_le_incl _ _ child_bound) earlier);
+     match type of trace with C.whred _ _ ?T0 ?X =>
+       pose (query := ({| head_task_end := X; head_task_red := trace;
+         head_task_stop := certstop |} : template_head_task (Σ := Σ) Γ T0));
+       assert (lower : template_head_task_size query < budget) by
+         (change (csize trace + 1 < budget); lia);
+       pose proof (exposed := earlier T0 query lower _ sorted)
+     end;
+     first [eapply reader_app; [exact read_f|exact exposed]
+           |eapply reader_app_lower; [exact read_f|exact exposed]
+           |eapply reader_app_up; [exact read_f|exact exposed]].
 Qed.
 Theorem template_model_reader j (cert : C.certified_derivation Σ j) :
   template_model_reader_statement j cert.
@@ -553,41 +698,15 @@ Proof.
  - apply template_principal_shape_mkApps. constructor.
  - exact IHcert.
  - exact IHcert1.
+ - now constructor.
+ - now constructor.
+ - now constructor.
 Qed.
 
 Section Exposure.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
  (hNorm : C.DeepNormalizationIn Σ) (hInj : DeepTypeCtorInjStatement Σ) (hHeads : DeclarativeNeutralInjectivity Σ).
 
-Lemma template_lagree_product_shape Γ na sa sb A B H :
- PCUICChainCollapse.lagree (Σ := Σ) Γ (tProd na sa sb A B) H ->
- {nb : aname & {sc : sort & {sd : sort & {D : term & {E : term & H = tProd nb sc sd D E}}}}}.
-Proof.
- intro agree. depelim agree; [do 5 eexists; reflexivity|discriminate|discriminate].
-Qed.
-
-(** Two types of one term are related by a [Chain] only, so the product
-    read off the inferred type is found through the chain's collapse. *)
-Lemma template_principal_product_exposure Γ f T na sa sb A B
- (inferred : Σ ⨾ Γ ⊢ f : T) (typed : Σ ⨾ Γ ⊢ f : tProd na sa sb A B) :
- {nb : aname & {sc : sort & {sd : sort & {D : term & {E : term &
- C.whred Σ Γ T (tProd nb sc sd D E) * (Σ ⨾ Γ ⊢ f : tProd nb sc sd D E)}}}}}.
-Proof.
- destruct (annotated_typing_boundary (wfΣ := wfΣ) inferred) as [sx sortedX].
- pose (query := template_query_of_typing wfΣ hNorm Γ T sx sortedX).
- pose proof (converted := template_query_conversion query).
- pose proof (normal := template_query_head_normal query).
- destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [sp sortedP].
- pose proof (chain := PCUICConversionChain.chain_trans (typing_unique wfΣ Γ f _ _ typed inferred)
-   (PCUICConversionChain.chain_cons (existT sx converted) (PCUICConversionChain.chain_nil _ _ _))).
- destruct (template_lagree_product_shape Γ na sa sb A B _
-   (PCUICChainCollapse.chain_lagree wfΣ hNorm hInj sortedP (C.dn_whnf_prod Σ Γ na sa sb A B) normal chain))
-   as [nb [sc [sd [D [E shape]]]]].
- exists nb, sc, sd, D, E. split.
- - rw -shape. exact (template_query_steps query).
- - rw -shape. eapply type_Conv; [exact inferred| |exact converted].
-   exact (conv_typing wfΣ _  _ _ _ converted).2.
-Qed.
 End Exposure.
 
 Section Sources.
@@ -612,36 +731,23 @@ Proof.
  exact (W; (s0; (ex, trace))).
 Qed.
 
-(** One application node over a principally sourced function. *)
-Lemma template_principal_app_source Γ na sa sb A B f a X
- (typed : Σ ⨾ Γ ⊢ tApp na sa sb A B f a : X)
- (head : {T : term & template_principal_source (Σ := Σ) Γ f T * (Σ ⨾ Γ ⊢ f : T)}) :
- {T : term & template_principal_source (Σ := Σ) Γ (tApp na sa sb A B f a) T *
-   (Σ ⨾ Γ ⊢ tApp na sa sb A B f a : T)}.
-Proof.
- destruct head as [T [source inferred]].
- destruct (inversion_App_parts typed) as [domain [codomain [function argument]]].
- destruct (template_principal_product_exposure wfΣ hNorm hInj Γ f T na sa sb A B inferred function)
-   as [nb [sc [sd [D [E [exposed new_function]]]]]].
- exists (subst0 [a] E). split.
- - eapply principal_inferred_application; eassumption.
- - pose proof (product := type_Prod Σ Γ na A B sa sb domain codomain).
-   destruct (PCUICChainCollapse.chain_product_collapse wfΣ hNorm hInj product
-     (typing_unique wfΣ Γ f _ _ function new_function)) as [_ codomains].
-   pose proof (applied := type_App Σ Γ f na A B sa sb a domain codomain function argument).
-   exact (PCUICChainCollapse.chain_retype wfΣ (codomains a argument) applied).
-Qed.
+(** The spine of a certificate is a principal spine: each step exposes the
+    weak-head form the certificate reduces the incoming type to, a product or
+    (Prop <= Type) a stuck lift of a product out of the propositions. *)
+Definition template_spine_principal_source_statement (j : C.normalization_judgment) : Type :=
+ match j with
+ | C.nj_spine Γ h T args n R => template_principal_spine (Σ := Σ) Γ T args R
+ | _ => unit
+ end.
 
-Lemma template_principal_spine_source Γ h args X
- (typed : Σ ⨾ Γ ⊢ mkApps h args : X)
- (head : forall Y, Σ ⨾ Γ ⊢ h : Y -> {T : term & template_principal_source (Σ := Σ) Γ h T * (Σ ⨾ Γ ⊢ h : T)}) :
- {T : term & template_principal_source (Σ := Σ) Γ (mkApps h args) T * (Σ ⨾ Γ ⊢ mkApps h args : T)}.
+Lemma template_spine_principal_source j (cert : C.certified_derivation Σ j) :
+ template_spine_principal_source_statement j.
 Proof.
- revert X typed. induction args as [|b args IH] using rev_ind; intros X typed.
- - exact (head X typed).
- - rw mkApps_app in typed |- *. destruct b as [na sa sb A B a]. cbn in typed |- *.
-   destruct (inversion_App_parts typed) as [_ [_ [function _]]].
-   exact (template_principal_app_source Γ na sa sb A B _ a X typed (IH _ function)).
+ induction cert; cbn [template_spine_principal_source_statement] in *; try exact tt.
+ - constructor.
+ - depelim cert4. eapply principal_spine_cons; eassumption.
+ - depelim cert4. eapply principal_spine_cons_up; eassumption.
+ - depelim cert4. eapply principal_spine_cons_lower; eassumption.
 Qed.
 
 Definition template_principal_source_statement j (cert : C.certified_derivation Σ j) : Type :=
@@ -686,13 +792,37 @@ Proof.
  - eexists. split.
    + eapply principal_case. eassumption.
    + eassumption.
- - destruct (template_principal_spine_source Γ (tFix mfix idx) args A t) as [T rest];
-     [|exact (T; rest)].
-   intros Y fixtyped. exists decl.(dtype). split.
-   + now apply principal_fix.
-   + exact (template_source_head_typing wfΣ fixtyped (head_Fix Σ Γ mfix idx decl e)).
+ - exists A. split; [|exact t].
+   eapply template_principal_mkApps; [now apply principal_fix|].
+   exact (template_spine_principal_source _ cert3).
  - exact (IHcert (C.normal_derivation_typing Σ _ cert)).
  - exact (IHcert1 (C.normal_derivation_typing Σ _ cert1)).
+ (* Prop <= Type: the twin application rules have the twin sources *)
+ - exists (Q'{0 := a}). split; [|assumption].
+   assert (stuck : C.whnf Σ Γ (tUp p S (tProd na' sA' pB A' Q'))).
+   { apply C.dn_whnf_up_prod; [|congruence].
+     destruct (normal_sort_eqb Σ p S) eqn:E; [|reflexivity].
+     pose proof (normal_sort_eqb_is_propositional _ _ _ E). congruence. }
+   destruct (IHcert2 (C.normal_derivation_typing Σ _ cert2)) as [T [source _]].
+   destruct (template_principal_trace Γ f nf _ S cert2 T source)
+     as [W [s0 [[[-> _]|(?&?&?&eA&_)] trace]]]; [|discriminate eA].
+   exact (principal_application_lower Γ na sA sB A B f a T p S na' sA' pB A' Q' source trace stuck
+     ltac:(assumption)).
+ - exists (tUp pB sB (Q'{0 := a})). split; [|assumption].
+   assert (stuck : C.whnf Σ Γ (tUp p S (tProd na' sA' pB A' Q'))).
+   { apply C.dn_whnf_up_prod; [|congruence].
+     destruct (normal_sort_eqb Σ p S) eqn:E; [|reflexivity].
+     pose proof (normal_sort_eqb_is_propositional _ _ _ E). congruence. }
+   destruct (IHcert2 (C.normal_derivation_typing Σ _ cert2)) as [T [source _]].
+   destruct (template_principal_trace Γ f nf _ S cert2 T source)
+     as [W [s0 [[[-> _]|(?&?&?&eA&_)] trace]]]; [|discriminate eA].
+   exact (principal_application_up Γ na sA sB A B f a T p S na' sA' pB A' Q' source trace stuck
+     ltac:(assumption)).
+ - exists (B'{0 := a}). split; [|assumption].
+   destruct (IHcert2 (C.normal_derivation_typing Σ _ cert2)) as [T [source _]].
+   destruct (template_principal_trace Γ f nf _ S cert2 T source)
+     as [W [s0 [[[-> _]|(?&?&?&eA&_)] trace]]]; [|discriminate eA].
+   exact (principal_inferred_application Γ na sA sB A B f a T na' sA' sB' A' B' source trace).
 Qed.
 
 Corollary template_neutral_principal_source Γ t n A s
@@ -735,7 +865,9 @@ Lemma template_certified_spine_source {cf : checker_flags} {gc : GuardChecker} {
 Proof.
  induction cert; cbn [template_certified_spine_source_statement] in *; try exact tt.
  - constructor.
- - depelim cert4. econstructor; eassumption.
+ - depelim cert4. eapply principal_spine_cons; eassumption.
+ - depelim cert4. eapply principal_spine_cons_up; eassumption.
+ - depelim cert4. eapply principal_spine_cons_lower; eassumption.
 Qed.
 
 End TemplateConversionCertifiedReader.

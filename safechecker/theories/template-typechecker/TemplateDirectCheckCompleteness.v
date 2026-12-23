@@ -598,8 +598,15 @@ Proof using All.
   all: try (pose proof (raisedH := PCUICArityRaise.raise_chain_left Σ
       (chain_sym (chain_cons (sX; converted) (chain_nil Σ Γ H))) raised);
     destruct (PCUICArityRaise.raise_prod_target wfΣ hNorm hInj typedH normal raisedH)
-      as (na' & sa' & sb' & A' & B' & ->);
-    exists na', sa', sb', A', B', sX; split; [exact exposed|apply sq; split; [exact typedH|exact raisedH]]).
+      as (na' & sa' & sb0 & A' & B0 & core);
+    (* Prop <= Type: the head may be a stuck lift of a product; the product
+       with the lift pushed into the codomain has the same translation. *)
+    destruct (TemplateConversionSplitTotality.TemplateConversionTwoContextsReaderTotal.template_lifted_product_chain
+      wfΣ hInj hNorm typedH normal core) as [sb' [B' [toP sameP]]];
+    destruct (PCUICArityRaise.chain_target_sorted_any wfΣ toP _ typedH) as [sQ sortedQ];
+    exists na', sa', sb', A', B', sQ; split;
+    [exact (eq_rect_r (fun x => _ ↦ Some x) exposed sameP)
+    |apply sq; split; [exact sortedQ|exact (PCUICArityRaise.raise_chain_left Σ (chain_sym toP) raisedH)]]).
   destruct (template_trans_product_inv _ _ _ _ shape) as [sa' [sb' [A' [B' [[core eA] eB]]]]].
   destruct (source_surface_core_typing_sort wfΣ hInj hNorm sortedX) as [sc hcore]. rw core in hcore.
   pose proof (chc := direct_chain_surface_core wfΣ hInj hNorm Γ X sX sortedX).
@@ -678,17 +685,18 @@ Proof using All.
   destruct (PCUICErasureNormalDeterminism.whnf_lift_core normal) as [whC nuC].
   pose proof (la := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj sortedI
     (TypingCertificates.dn_whnf_ind Σ Γ p.(proj_ind) u args) whC cIC).
-  depelim la.
+  destruct la as [? ? ? ? ? ? ? ? ? ? e1 e2 ? hd ?|? p1 p2 c0|? ? ? ? ? ? ? ? e1 e2 ? ? ? ?].
+  1:{ exfalso. cbn [PCUICChainCollapse.lift_core] in e1. discriminate e1. }
   2:{ exfalso.
-      match goal with e : PCUICChainCollapse.lift_core (tInd _ _ _) = tInd _ _ _ |- _ =>
-        cbn [PCUICChainCollapse.lift_core] in e; injection e as <- <- <- end.
-      pose proof (@direct_projection_no_variance _ _ _ _ _ _ _ declared d); congruence. }
+      cbn [PCUICChainCollapse.lift_core] in e1; injection e1 as <- <- <-.
+      match goal with d : declared_inductive _ _ _ _ |- _ =>
+        pose proof (@direct_projection_no_variance _ _ _ _ _ _ _ declared d) end; congruence. }
   lazymatch goal with h : context [PCUICChainCollapse.lift_core (PCUICChainCollapse.lift_core H)] |- _ =>
     rename h into convIC end.
   rw (PCUICErasureNormalDeterminism.not_up_core
     ltac:(eapply PCUICErasureNormalDeterminism.not_up_of_type; eassumption)) in convIC.
   cbn [PCUICChainCollapse.lift_core] in convIC.
-  destruct (type_ctor_inj_ind_left hInj Γ  p.(proj_ind) u args _ si sc _
+  destruct (type_ctor_inj_ind_left wfΣ hNorm hInj Γ  p.(proj_ind) u args _ si sc _
     (TypingCertificates.dn_whnf_ind Σ Γ p.(proj_ind) u args) whC sortedI typedC convIC)
     as [ordinary|movable].
   2:{ exfalso. destruct movable as (v & bs & md' & id' & variance & family & mask & _).
@@ -741,17 +749,18 @@ Proof using All.
   destruct (PCUICErasureNormalDeterminism.whnf_lift_core normal) as [whC nuC].
   pose proof (la := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj sortedI
     (TypingCertificates.dn_whnf_ind Σ Γ p.(proj_ind) u args) whC cIC).
-  depelim la.
+  destruct la as [? ? ? ? ? ? ? ? ? ? e1 e2 ? hd ?|? p1 p2 c0|? ? ? ? ? ? ? ? e1 e2 ? ? ? ?].
+  1:{ exfalso. cbn [PCUICChainCollapse.lift_core] in e1. discriminate e1. }
   2:{ exfalso.
-      match goal with e : PCUICChainCollapse.lift_core (tInd _ _ _) = tInd _ _ _ |- _ =>
-        cbn [PCUICChainCollapse.lift_core] in e; injection e as <- <- <- end.
-      pose proof (@direct_projection_no_variance _ _ _ _ _ _ _ declared d); congruence. }
+      cbn [PCUICChainCollapse.lift_core] in e1; injection e1 as <- <- <-.
+      match goal with d : declared_inductive _ _ _ _ |- _ =>
+        pose proof (@direct_projection_no_variance _ _ _ _ _ _ _ declared d) end; congruence. }
   lazymatch goal with h : context [PCUICChainCollapse.lift_core (PCUICChainCollapse.lift_core H)] |- _ =>
     rename h into convIC end.
   rw (PCUICErasureNormalDeterminism.not_up_core
     ltac:(eapply PCUICErasureNormalDeterminism.not_up_of_type; eassumption)) in convIC.
   cbn [PCUICChainCollapse.lift_core] in convIC.
-  destruct (type_ctor_inj_ind_left hInj Γ  p.(proj_ind) u args _ si sc _
+  destruct (type_ctor_inj_ind_left wfΣ hNorm hInj Γ  p.(proj_ind) u args _ si sc _
     (TypingCertificates.dn_whnf_ind Σ Γ p.(proj_ind) u args) whC sortedI typedC convIC)
     as [ordinary|movable].
   2:{ exfalso. destruct movable as (v & bs & md' & id' & variance & family & mask & _).

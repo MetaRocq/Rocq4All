@@ -164,10 +164,12 @@ Proof.
    inversion la; cbn in *; discriminate.
  - pose proof (la := PCUICChainCollapse.chain_lagree wfΣ hNorm hInj h
      ltac:(apply C.dn_whnf_prod) ltac:(apply C.dn_whnf_prod) c).
-   depelim la; [|cbn in *; discriminate|cbn in *; discriminate].
-   match goal with hd : PCUICConversionChain.Chain Σ Γ C E |- _ =>
-     exists nb', sE', sB, E', B';
-     exact (PCUICConversionChain.chain_sym c', PCUICConversionChain.chain_trans hd (PCUICConversionChain.chain_sym cd)) end.
+   destruct la as [? ? ? ? ? ? ? ? ? ? e1 e2 ? hd ?|? p1 ? ?|? ? ? ? ? ? ? ? e1 ? ? ? ? ?];
+     [|cbn in *; discriminate|cbn in *; discriminate].
+   cbn [PCUICChainCollapse.lift_core] in e1, e2.
+   injection e1 as <- <- <- <- <-. injection e2 as <- <- <- <- <-.
+   exists nb', sE', sB, E', B'.
+   exact (PCUICConversionChain.chain_sym c', PCUICConversionChain.chain_trans hd (PCUICConversionChain.chain_sym cd)).
 Qed.
 
 (** Raised from an inductive type, the assigned type is chain related to it. *)
@@ -182,7 +184,7 @@ Proof.
    destruct (PCUICChainCollapse.chain_core_collapse wfΣ hNorm hInj h
      ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) eq_refl eq_refl eq_refl c) as [k|nodes].
    2: { destruct nodes as (? & ? & ? & ? & ? & ? & ? & ? & _ & eY & _). discriminate eY. }
-   destruct (type_ctor_inj_ind_left hInj Γ  i ui l (tSort a) s s s
+   destruct (type_ctor_inj_ind_left wfΣ hNorm hInj Γ  i ui l (tSort a) s s s
      ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) h
      (conv_typing wfΣ _  _ _ _ k).2 k) as [(? & ? & ? & ? & [absurd _])|(? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & [absurd|(? & ? & absurd)])].
    all: discriminate absurd.
@@ -293,7 +295,7 @@ Proof.
      destruct (PCUICChainCollapse.chain_core_collapse wfΣ hNorm hInj sortedI
        ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) eq_refl eq_refl eq_refl ch) as [c|nodes].
      2: { destruct nodes as (? & ? & ? & ? & ? & ? & ? & ? & _ & eY & _). discriminate eY. }
-     destruct (type_ctor_inj_ind_left hInj Γ  ind ui args (tSort s0) sI sI sI
+     destruct (type_ctor_inj_ind_left wfΣ hNorm hInj Γ  ind ui args (tSort s0) sI sI sI
        ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) sortedI
        (conv_typing wfΣ _  _ _ _ c).2 c) as [(? & ? & ? & ? & [absurd _])|(? & ? & ? & ? & ? & ? & ? & ? & ? & ? & ? & [absurd|(? & ? & absurd)])].
      all: discriminate absurd. }

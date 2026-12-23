@@ -491,6 +491,54 @@ Proof.
     match goal with IH : _ |- _ => exact (IH _ _ _ _ _ eq_refl Z xs split nonapp nonfix) end.
   - injection shape as <- <- <- <- <-.
     match goal with IH : _ |- _ => exact (IH _ _ _ _ _ eq_refl Z xs split nonapp nonfix) end.
+  - (* Prop <= Type: an application whose head type is a stuck lift of a product *)
+    injection shape as <- <- <- <- <-.
+    destruct xs as [|a0 xs] using rev_ind.
+    + cbn in split. subst Z. discriminate nonapp.
+    + rewrite mkApps_snoc in split. unfold mkApp in split.
+      injection split as eNa eSa eSb eA eB ef ea. subst f.
+      destruct (IHcert2 _ _ _ _ _ eq_refl Z xs eq_refl nonapp nonfix) as [argsCerts headCert].
+      split.
+      * apply All_app_inv.
+        { eapply All_impl; [exact argsCerts|]. intros x. apply spine_certificate_weaken. cbn [PCUICNormalCoreSize.nf_core_size]. lia. }
+        constructor; [|constructor]. unfold spine_certificate. exists A, nA, sA, narg.
+        split; [rewrite <- ea; exact cert5|cbn [PCUICNormalCoreSize.nf_core_size]; lia].
+      * intros _. destruct xs as [|a1 xs].
+        { eexists nf, _, S. split; [exact cert2|cbn [PCUICNormalCoreSize.nf_core_size]; lia]. }
+        destruct (headCert ltac:(discriminate)) as (n'' & T'' & S'' & cert' & lt).
+        exists n'', T'', S''. split; [exact cert'|cbn [PCUICNormalCoreSize.nf_core_size]; lia].
+  - (* Prop <= Type: an application whose head type is a stuck lift of a product *)
+    injection shape as <- <- <- <- <-.
+    destruct xs as [|a0 xs] using rev_ind.
+    + cbn in split. subst Z. discriminate nonapp.
+    + rewrite mkApps_snoc in split. unfold mkApp in split.
+      injection split as eNa eSa eSb eA eB ef ea. subst f.
+      destruct (IHcert2 _ _ _ _ _ eq_refl Z xs eq_refl nonapp nonfix) as [argsCerts headCert].
+      split.
+      * apply All_app_inv.
+        { eapply All_impl; [exact argsCerts|]. intros x. apply spine_certificate_weaken. cbn [PCUICNormalCoreSize.nf_core_size]. lia. }
+        constructor; [|constructor]. unfold spine_certificate. exists A, nA, sA, narg.
+        split; [rewrite <- ea; exact cert5|cbn [PCUICNormalCoreSize.nf_core_size]; lia].
+      * intros _. destruct xs as [|a1 xs].
+        { eexists nf, _, S. split; [exact cert2|cbn [PCUICNormalCoreSize.nf_core_size]; lia]. }
+        destruct (headCert ltac:(discriminate)) as (n'' & T'' & S'' & cert' & lt).
+        exists n'', T'', S''. split; [exact cert'|cbn [PCUICNormalCoreSize.nf_core_size]; lia].
+  - (* Prop <= Type: an application whose head type is a stuck lift of a product *)
+    injection shape as <- <- <- <- <-.
+    destruct xs as [|a0 xs] using rev_ind.
+    + cbn in split. subst Z. discriminate nonapp.
+    + rewrite mkApps_snoc in split. unfold mkApp in split.
+      injection split as eNa eSa eSb eA eB ef ea. subst f.
+      destruct (IHcert2 _ _ _ _ _ eq_refl Z xs eq_refl nonapp nonfix) as [argsCerts headCert].
+      split.
+      * apply All_app_inv.
+        { eapply All_impl; [exact argsCerts|]. intros x. apply spine_certificate_weaken. cbn [PCUICNormalCoreSize.nf_core_size]. lia. }
+        constructor; [|constructor]. unfold spine_certificate. exists A, nA, sA, narg.
+        split; [rewrite <- ea; exact cert5|cbn [PCUICNormalCoreSize.nf_core_size]; lia].
+      * intros _. destruct xs as [|a1 xs].
+        { eexists nf, _, S. split; [exact cert2|cbn [PCUICNormalCoreSize.nf_core_size]; lia]. }
+        destruct (headCert ltac:(discriminate)) as (n'' & T'' & S'' & cert' & lt).
+        exists n'', T'', S''. split; [exact cert'|cbn [PCUICNormalCoreSize.nf_core_size]; lia].
 Qed.
 
 (** Agreement of two spines: equal lengths, agreeing heads, convertible arguments. *)
@@ -736,7 +784,7 @@ Qed.
     lift: an arity lift has a product type (note 99). *)
 Lemma nonproduct_not_upA Γ t A H s :
   Σ ⨾ Γ ⊢ t : A -> Σ ⨾ Γ ⊢ A ≡ H : tSort s -> C.whnf Σ Γ H ->
-  (forall na sA sB A0 B, H <> tProd na sA sB A0 B) ->
+  (forall na sA sB A0 B, PCUICChainCollapse.lift_core H <> tProd na sA sB A0 B) ->
   match t with tUpA _ _ _ => False | _ => True end.
 Proof.
   intros typed conv normal notProd. destruct t; try exact I.
@@ -1435,12 +1483,15 @@ Inductive descent_bottom Γ t u A (bound : nat) (viaProduct : Prop) : Type :=
     typing Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| t) extra) (tInd ind ui params) ->
     descent_bottom Γ t u A bound viaProduct.
 
-(** The code under a stuck lift is neutral, an inductive type or a sort. *)
+(** The code under a stuck lift is neutral, an inductive type, a sort or
+    (Prop <= Type) a propositional product lifted out of the propositions. *)
 Lemma whnf_up_inner Γ s s' A0 : C.whnf Σ Γ (tUp s s' A0) ->
-  (C.whne Σ Γ A0 + (∑ i ui args, A0 = tInd i ui args)) + (∑ k, A0 = tSort k).
+  ((C.whne Σ Γ A0 + (∑ i ui args, A0 = tInd i ui args)) + (∑ k, A0 = tSort k)) +
+  (∑ na sA sB A B, A0 = tProd na sA sB A B).
 Proof.
   intro h. unfold C.whnf in h. depelim h.
-  all: try solve [left; left; assumption|left; right; eauto|right; eauto].
+  all: try solve [left; left; left; assumption|left; left; right; eauto|left; right; eauto
+    |right; eexists _, _, _, _, _; reflexivity].
   all: exfalso; first
     [match goal with h : C.certified_derivation _ (C.nj_whne _ _) |- _ => exact (whne_not_up _ h _ _ _ _ eq_refl) end
     |match goal with h : tUp _ _ _ = mkApps (tCoFix _ _) ?l |- _ =>
@@ -1463,7 +1514,7 @@ Lemma eta_descent bound Γ t u A (viaProduct : Prop) k :
   (Δ = [] -> C.whnf Σ (Γ ,,, Δ) T ×
     (forall ind ui params mdecl idecl, PCUICChainCollapse.lift_core T = tInd ind ui params ->
       declared_inductive Σ ind mdecl idecl -> eta_record idecl = false) ×
-    (forall na sA sB A0 B, T <> tProd na sA sB A0 B)) ->
+    (forall na sA sB A0 B, PCUICChainCollapse.lift_core T <> tProd na sA sB A0 B)) ->
   (Δ <> [] -> viaProduct) ->
   (∥ Σ ⨾ Γ ⊢ t ≡ u : A ∥ ->
     ∥ Σ ⨾ Γ ,,, Δ ⊢ mkApps (lift0 #|Δ| t) extra ≡ mkApps (lift0 #|Δ| u) extra : T ∥) ->
@@ -1633,9 +1684,55 @@ Proof.
         |exact (whne_not_up _ neutralX _ _ _ _ eq_refl)
         |(pose proof (shape := whne_shape _ _ neutralX); discriminate shape)]
       |rewrite eT in eX; refute_lifted_cofix_spine eX]; fail).
-    all: try (exfalso; destruct upShape as [[neutralA0|(? & ? & ? & eA0)]|(? & eA0)];
+    all: try (exfalso; destruct upShape as [[[neutralA0|(? & ? & ? & eA0)]|(? & eA0)]|(? & ? & ? & ? & ? & eA0)]; [| | |discriminate eA0];
       [first [exact (deep_whne_not_product _ _ _ _ _ _ _ neutralA0)|exact (whne_not_up _ neutralA0 _ _ _ _ eq_refl)
         |(pose proof (shape := whne_shape _ _ neutralA0); discriminate shape)]|discriminate eA0|discriminate eA0]; fail).
+    + (* Prop <= Type: the eta step below a stuck lift of a product. *)
+      clear upShape.
+      match goal with h : C.certified_derivation _ (C.nj_type (_ ,, vass _ _ _) _ _ _) |- _ => rename h into codomain end.
+      match goal with h : C.certified_derivation _ (C.nj_normal (_ ,, vass _ _ _) _ _ _ _ _) |- _ => rename h into body end.
+      match goal with h : normal_sort_eqb _ _ _ = true |- _ => rename h into sorts end.
+      match type of typedX0 with typing _ _ _ (tProd ?na ?sA ?sB ?D ?B) =>
+        rename sortedA0 into product;
+        destruct typedY' as [typedY'|[s1 convS]];
+        [|exfalso; destruct (conv_typing wfΣ _  _ _ _ convS) as [_ sortedS];
+          exact (sorted_not_at_product wfΣ hInj hNorm _ _ s1 na sA sB D B _
+            (type_Conv _ _ _ _ _ _ typedX sortedS convS) typedX0 product)];
+        pose proof (typedY0 := type_Lower _ _ _ _ _ _ typedY' product wA0 lA0);
+        assert (nonempty : Δ <> []);
+        [intro empty; destruct (top empty) as [normalT [_ notProd]];
+         pose proof (eT := whnf_whred_identity wfΣ hNorm hInj normalT redT1);
+         subst; exact (notProd _ _ _ _ _ eq_refl)|];
+        pose proof (wfΔ' := typing_wf_local (C.deep_type_has_type Σ _ _ _ _ codomain));
+        rewrite eta_spine in body;
+        pose proof (opaqueY := product_shape_opaque _ _ _ _ _ _ _ typedY0 normalY nonlambdaY rootY);
+        match type of body with C.certified_derivation _ (C.nj_normal _ _ _ _ ?nB _) =>
+        refine (IHk _ _ (Δ ,, vass na sA D) (map (map_annot_k (lift 1) 0) extra ++ [eta_annot na sA sB D B]) B nB sB _ wfΔ' _ body _ _ _ _ _ _ (fun _ => viaOK nonempty) _) end;
+        change #|Δ ,, vass na sA D| with (S #|Δ|);
+        [ cbn [PCUICNormalCoreSize.nf_core_size] in lt; lia
+        | exact (product_codomain_relevant _ _ _ sorts relevant0)
+        | unfold descent_head; change #|Δ ,, vass na sA D| with (S #|Δ|);
+          destruct opaqueX as [neutralX|cof]; [left|right; exact cof];
+          rewrite <- eta_spine; apply (whne_app_variable _ _ (lift0 1 (tProd na sA sB D B)) _ _ _ _ _ 0);
+          [exact (comparison_whne_weakening wfΣ (Δ := [vass na sA D]) wfΔ' neutralX)
+          |exact (weakening Σ _ [vass na sA D] _ _ wfΣ wfΔ' typedX0)
+          |reflexivity]
+        | cbn [PCUICNormalCoreSize.nf_core_size] in small; lia
+        | rewrite <- eta_spine; apply opaque_whnf;
+          apply (opaque_app_variable _ _ (lift0 1 (tProd na sA sB D B)) _ _ _ _ _ 0);
+          [exact (opaque_lift _ [vass na sA D] _ wfΔ' opaqueY)
+          |exact (weakening Σ _ [vass na sA D] _ _ wfΣ wfΔ' typedY0)
+          |reflexivity]
+        | rewrite <- eta_spine; reflexivity
+        | rewrite <- eta_spine; exact I
+        | left; rewrite <- eta_spine;
+          exact (conv_typing wfΣ _  _ _ _ (eta_body_conversion wfΣ hInj hNorm _ na sA sB D B _ _ product typedY0)).1
+        | intro eNil; discriminate eNil
+        | intro converted; destruct (transfer converted) as [convX];
+          destruct (eta_fun_conversion_inverse (sq wfΣ) (sq product) (sq typedX0) (sq typedY0)
+            (sq (conversion_retype wfΣ convX typedX0))) as [expanded];
+          rewrite !eta_spine in expanded; exact (sq expanded) ]
+      end.
     + (* An eta record below the lift: the type is the lift of an eta record. *)
       match goal with h : declared_constructor _ _ _ _ _ |- _ => rename h into declared end.
       match goal with h : eta_record _ = true |- _ => rename h into record end.
@@ -1701,7 +1798,7 @@ Definition neutral_case_goal (i : head_input (Σ := Σ) (declarations := declara
   head_plain (trans i.(hi_t)) (trans i.(hi_u)) = true ->
   Σ ⨾ i.(hi_Γ) ⊢ i.(hi_A) ≡ H : tSort i.(hi_s) ->
   Σ ⨾ i.(hi_Γ) ⊢ H : tSort i.(hi_s) -> C.whnf Σ i.(hi_Γ) H ->
-  (forall na sA sB A B, H <> tProd na sA sB A B) ->
+  (forall na sA sB A B, PCUICChainCollapse.lift_core H <> tProd na sA sB A B) ->
   (forall ind inst args mdecl idecl, PCUICChainCollapse.lift_core H = tInd ind inst args ->
     declared_inductive Σ ind mdecl idecl -> eta_record idecl = false) ->
   head_answer i (Untyped.neutral (trans_local i.(hi_Γ)) (trans i.(hi_t)) (trans i.(hi_u))).

@@ -218,7 +218,7 @@ Proof.
    - exact (PCUICChainCollapse.chain_retype wfΣ (PCUICConversionChain.chain_trans (PCUICConversionChain.chain_sym ch)
        (PCUICConversionChain.chain_cons (_; convI) (PCUICConversionChain.chain_nil _ _ _))) right).
    - exfalso. subst A A2.
-     destruct (type_ctor_inj_ind_left hInj Γ  ind inst args (tSort s0) s s s
+     destruct (type_ctor_inj_ind_left wfΣ hNorm hInj Γ  ind inst args (tSort s0) s s s
        ltac:(apply C.dn_whnf_ind) ltac:(apply C.dn_whnf_sort) sortedI sorted
        (conv_Sym _ _ _  _ _ _ convI)) as [agreement|agreement].
      + destruct agreement as (? & ? & ? & ? & shape & _). discriminate shape.
@@ -280,7 +280,7 @@ Record untyped_neutral_case_obligations := {
    head_plain (trans i.(hi_t)) (trans i.(hi_u)) = true ->
    convSpec0 typing Σ i.(hi_Γ)  i.(hi_A) H (tSort i.(hi_s)) ->
    typing Σ i.(hi_Γ) H (tSort i.(hi_s)) -> C.whnf Σ i.(hi_Γ) H ->
-   (forall na sA sB A B, H <> tProd na sA sB A B) ->
+   (forall na sA sB A B, PCUICChainCollapse.lift_core H <> tProd na sA sB A B) ->
    (forall ind inst args mdecl idecl, PCUICChainCollapse.lift_core H = tInd ind inst args ->
      declared_inductive Σ ind mdecl idecl -> eta_record idecl = false) ->
    head_answer i (Untyped.neutral (trans_local i.(hi_Γ)) (trans i.(hi_t)) (trans i.(hi_u)));

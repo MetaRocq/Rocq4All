@@ -1436,7 +1436,7 @@ Proof.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) hc') as [r' head'].
   destruct (reconstructed_inductive_conversion wfΣ hInj hNorm converted_scrutinees hc') as [[q compared_types]|lifted];
     [|exfalso; exact (PCUICChainCollapse.var_nodes_projection_absurd wfΣ declared' lifted)].
-  destruct (type_ctor_inj_ind_injective hInj _ _ _ _ _ _ _ _ _ head head' compared_types)
+  destruct (type_ctor_inj_ind_injective wfΣ hNorm hInj _ _ _ _ _ _ _ _ _ head head' compared_types)
     as [[md0 [id0 [declared0 [instance [instance' [instances arguments]]]]]]
        |[md0 [id0 [v0 [declared0 [variance [_ [_ [instances arguments]]]]]]]]].
   2:{ exfalso. eapply (PCUICChainCollapse.var_nodes_projection_absurd wfΣ declared').
@@ -1835,9 +1835,11 @@ Proof.
   pose proof (type_Sort _ _ _ wfΓ ws) as h.
   pose proof (PCUICChainCollapse.chain_lagree wfΣ hNorm hInj h
     ltac:(apply TypingCertificates.dn_whnf_sort) ltac:(apply TypingCertificates.dn_whnf_ind) ch) as la.
-  depelim la; [|match goal with e : _ = tInd _ _ _ |- _ => discriminate e end]. cbn in c.
+  depelim la; cbn in *;
+    try match goal with e : tSort _ = _ |- _ => discriminate e end.
   pose proof (conv_typing wfΣ Γ  _ _ _ c) as [t0 t1].
-  pose proof (hInj Γ _ _ r r r ltac:(apply TypingCertificates.dn_whnf_sort) ltac:(apply TypingCertificates.dn_whnf_ind) t0 t1 c)
+  pose proof (type_ctor_inj_prod_free wfΣ hNorm hInj Γ (tSort s) _ r r r eq_refl
+    ltac:(apply TypingCertificates.dn_whnf_sort) ltac:(apply TypingCertificates.dn_whnf_ind) t0 t1 c)
     as ag.
   depelim ag.
   all: try (exfalso; eapply PCUICChainCollapse.certified_whne_not_sort; eassumption).
@@ -1934,9 +1936,11 @@ Proof.
   intros hY hc ch. destruct Y; try discriminate hc.
   - pose proof (PCUICChainCollapse.chain_lagree wfΣ hNorm hInj hY
       ltac:(apply TypingCertificates.dn_whnf_sort) ltac:(apply TypingCertificates.dn_whnf_ind) ch) as la.
-    depelim la; [|match goal with e : _ = tInd _ _ _ |- _ => discriminate e end]. cbn in c.
+    depelim la; cbn in *;
+      try match goal with e : tSort _ = _ |- _ => discriminate e end.
     pose proof (conv_typing wfΣ Γ _ _ _ c) as [t0 t1].
-    pose proof (hInj Γ _ _ r r r ltac:(apply TypingCertificates.dn_whnf_sort) ltac:(apply TypingCertificates.dn_whnf_ind) t0 t1 c)
+    pose proof (type_ctor_inj_prod_free wfΣ hNorm hInj Γ (tSort _) _ r r r eq_refl
+      ltac:(apply TypingCertificates.dn_whnf_sort) ltac:(apply TypingCertificates.dn_whnf_ind) t0 t1 c)
       as ag.
     depelim ag.
     all: try (exfalso; eapply PCUICChainCollapse.certified_whne_not_sort; eassumption).

@@ -239,7 +239,7 @@ Proof.
    destruct (chain_ind_collapse wfΣ hNorm hInj sortedScrutinee (PCUICConversionChain.chain_sym path))
      as [converted|movable].
    2:{ exfalso. exact (var_nodes_projection_absurd wfΣ decl movable). }
-   destruct (type_ctor_inj_ind_injective hInj _ _ _ _ _ _ _ _ _
+   destruct (type_ctor_inj_ind_injective wfΣ hNorm hInj _ _ _ _ _ _ _ _ _
      sortedScrutinee sortedPrincipal converted)
      as [[md1 [id1 [declared1 [_ [_ [compared arguments]]]]]]
         |[md1 [id1 [variance [declared1 [movable [_ [_ [compared arguments]]]]]]]]].

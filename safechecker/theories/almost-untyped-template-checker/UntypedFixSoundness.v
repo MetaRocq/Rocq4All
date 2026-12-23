@@ -147,7 +147,7 @@ Proof.
    destruct (def_body_typing (sq onBodyR)) as [bodyR].
    pose proof (moved := PCUICSafeConversionView.EC.ctx_moves_typing wfΣ moves bodyR).
    rewrite elen in moved.
-   pose proof (lifted := PCUICNormalSound.chain_weakening_0 wfΣ hwL ch).
+   pose proof (lifted := MetaRocq.PCUIC.Conversion.PCUICChainCtxTransport.chain_weakening_0 wfΣ hwL ch).
    apply under_conv_true in check. cbn [sound_request] in check.
    destruct (untyped_convertible_conversion wfΣ hInj hHeads hNorm hComparison
      (check eq_refl (Γ ,,, fix_context ds0) _ _ context eq_refl eq_refl) bodyL moved lifted) as [bodies].

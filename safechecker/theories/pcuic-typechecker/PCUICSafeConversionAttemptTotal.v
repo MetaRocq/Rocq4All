@@ -279,6 +279,7 @@ Record value_dispatch_stopped (guards : typed_view_attempt (Σ := Σ)) (parent :
  stopped_var_cores : try_origin_var_cores wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None;
  stopped_neutral_rejection : try_origin_neutral_rejection wfΣ hInj hHeads hNorm hComparison guards parent nonproof = None;
  stopped_head_rejection : try_origin_head_rejection wfΣ hInj hHeads hNorm hComparison guards parent nonproof = None;
+ stopped_mixed : try_origin_mixed_optional wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None;
  stopped_neutral_value : try_origin_value_neutral wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None;
  stopped_products : try_origin_products_optional wfΣ hInj hHeads hNorm hComparison parent value nonproof supported later = None;
  stopped_lifts : try_origin_lifts_optional wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later = None;
@@ -349,7 +350,7 @@ Lemma var_pair_dispatch_not_stopped (guards : typed_view_attempt (Σ := Σ)) (pa
     (PCUICChainCollapse.lift_core parent.(origin_request).(problem_right)))
  (stopped : value_dispatch_stopped wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later) : False.
 Proof.
- destruct stopped as [no_type_steps no_peel no_peel_common no_shapes no_var_cores no_neutral_rejection no_tag no_neutral no_products no_lifts no_prim no_function no_constructor no_inductive no_record no_recursive].
+ destruct stopped as [no_type_steps no_peel no_peel_common no_shapes no_var_cores no_neutral_rejection no_tag no_mixed no_neutral no_products no_lifts no_prim no_function no_constructor no_inductive no_record no_recursive].
  pose proof (positive_type_head wfΣ positive) as [typeHead [nonfunction nonrecord]].
  pose proof (typed_stable_normal wfΣ hInj hHeads hNorm hComparison _ _ _ _ parent.(origin_request).(problem_left_typed)
    parent.(origin_request).(problem_type_sorted) nonproof typeHead leftHead) as [[n [nA normal]]].
@@ -404,8 +405,44 @@ Proof.
  destruct (var_pair_test wfΣ (PCUICChainCollapse.lift_core parent.(origin_request).(problem_left)) (PCUICChainCollapse.lift_core parent.(origin_request).(problem_right))) as [pair|distinct].
  { exact (var_pair_dispatch_not_stopped guards parent value nonproof supported later later_total
      leftHead rightHead leftGuards rightGuards typeGuards ownTypeGuards agreement positive ownPositive pair stopped). }
- destruct stopped as [no_type_steps no_peel no_peel_common no_shapes no_var_cores no_neutral_rejection no_tag no_neutral no_products no_lifts no_prim no_function no_constructor no_inductive no_record no_recursive].
- pose proof (failed_head_tags_agree wfΣ hInj hHeads hNorm hComparison guards parent nonproof positive ownPositive leftHead rightHead leftGuards rightGuards typeGuards ownTypeGuards distinct no_tag) as tags.
+ destruct stopped as [no_type_steps no_peel no_peel_common no_shapes no_var_cores no_neutral_rejection no_tag no_mixed no_neutral no_products no_lifts no_prim no_function no_constructor no_inductive no_record no_recursive].
+ pose proof (failed_head_tags_agree wfΣ hInj hHeads hNorm hComparison guards parent nonproof positive ownPositive leftHead rightHead leftGuards rightGuards typeGuards ownTypeGuards distinct no_tag) as tags0.
+ assert (tags : source_head_tag parent.(origin_request).(problem_left) = source_head_tag parent.(origin_request).(problem_right)).
+ { destruct tags0 as [tags|mixed]; [exact tags|exfalso].
+   (* Prop <= Type: a product against a stuck lift is answered by the mixed stage *)
+   pose proof (positive_type_head wfΣ positive) as [typeHead [nonfunction nonrecord]].
+   pose proof (typed_stable_normal wfΣ hInj hHeads hNorm hComparison _ _ _ _ parent.(origin_request).(problem_left_typed)
+     parent.(origin_request).(problem_type_sorted) nonproof typeHead leftHead) as [[n [nA normal]]].
+   assert (sorted : exists S, parent.(origin_request).(problem_type) = tSort S).
+   { pose proof wfΣ as [wellformed].
+     clear -normal mixed nonfunction nonrecord wellformed. unfold TypingCertificates.deep_normal_whnf in normal.
+     destruct parent as [[Γ t u A s kind ht hu hs] [Δ R sr own ownSort contexts osorts]].
+     cbn [origin_request request_origin problem_context problem_left problem_right problem_type problem_sort problem_kind] in *.
+     assert (shape : (exists na sa sb dom cod, t = tProd na sa sb dom cod) \/ (exists us us' uX, t = tUp us us' uX)).
+     { destruct mixed as [[tl tr]|[tl tr]].
+       - left. destruct (source_prod_tag_shape _ tl) as (na&sa&sb&dom&cod&->). repeat eexists.
+       - right. destruct (source_up_tag_shape _ tl) as (us&us'&uX&->). repeat eexists. }
+     clear mixed.
+     depelim normal.
+     all: try solve [eexists; reflexivity].
+     all: try solve [exfalso; exact nonfunction].
+     all: try solve [exfalso; destruct shape as [(?&?&?&?&?&eq)|(?&?&?&eq)]; discriminate eq].
+     all: try solve [exfalso; destruct shape as [(?&?&?&?&?&eq)|(?&?&?&eq)];
+       destruct args using rev_ind; first [discriminate eq|rewrite mkApps_app in eq; discriminate eq]].
+     all: try solve [exfalso; match goal with d : declared_constructor _ _ _ _ _, e : _ = true |- _ =>
+       rewrite (nonrecord _ _ _ _ _ eq_refl (proj1 d)) in e; discriminate e end].
+     all: try solve [exfalso; match goal with h : TypingCertificates.certified_derivation _ (TypingCertificates.nj_neutral _ _ _ _ _) |- _ =>
+       pose proof (PCUICNormalComplete.normal_derivation_neutral_whne wellformed h) as neutral;
+       destruct shape as [(?&?&?&?&?&->)|(?&?&?&->)];
+       [eapply PCUICNormalSound.certified_whne_not_prod; exact neutral
+       |eapply PCUICNormalComplete.whne_not_up; exact neutral] end].
+     }
+   destruct sorted as [S type_shape].
+   pose proof agreement as agreement'. rewrite type_shape in agreement'.
+   destruct (sort_agreement_right _ S _ agreement') as [S' ownShape].
+   exact (try_origin_mixed_optional_total wfΣ hInj hHeads hNorm hComparison guards parent S S' type_shape ownShape mixed
+     value nonproof supported later later_total leftHead rightHead leftGuards rightGuards no_mixed). }
+ clear tags0.
  pose proof (positive_type_head wfΣ positive) as [typeHead [nonfunction nonrecord]].
  pose proof (typed_stable_normal wfΣ hInj hHeads hNorm hComparison _ _ _ _ parent.(origin_request).(problem_left_typed)
    parent.(origin_request).(problem_type_sorted) nonproof typeHead leftHead) as [[n [nA normal]]].
@@ -581,7 +618,7 @@ Proof.
  { intro positive. pose proof (origin_positive_own wfΣ hInj hHeads hNorm hComparison parent nonproof agreement positive ownCore) as ownPositive.
    exact (positive_dispatch_not_stopped wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later later_total
      leftHead rightHead leftGuards rightGuards typeGuards ownTypeGuards agreement positive ownPositive stopped). }
- destruct stopped as [no_type_steps no_peel no_peel_common no_shapes no_var_cores no_neutral_rejection no_tag no_neutral no_products no_lifts no_prim no_function no_constructor no_inductive no_record no_recursive].
+ destruct stopped as [no_type_steps no_peel no_peel_common no_shapes no_var_cores no_neutral_rejection no_tag no_mixed no_neutral no_products no_lifts no_prim no_function no_constructor no_inductive no_record no_recursive].
  destruct parent as [[Γ t u A s kind ht hu hs] [Δ R sr own ownSort contexts osorts]].
  cbn [origin_request request_origin problem_context problem_left problem_right problem_type problem_sort problem_kind
    problem_left_typed problem_right_typed problem_type_sorted origin_context origin_type origin_sort

@@ -351,7 +351,7 @@ Proof.
    ren_normal_construct ren_neutral_proj ren_type_prod ren_normal_prod ren_context_assum
    ren_context_def ren_normal_prim_int ren_normal_prim_float ren_normal_prim_string ren_normal_prim_array ren_prims_cons ren_args_ass ren_args_def ren_mfix_cons ren_neutral_rel ren_neutral_const
    ren_whne_case_irrel ren_iota_irrel ren_fix ren_fix_arg ren_type_neutral ren_normal_fun
-   ren_normal_record ren_neutral_red ren_iota ren_proj ren_spine_cons ren_neutral_app ren_whne_rel
+   ren_normal_record ren_neutral_red ren_iota ren_proj ren_spine_cons ren_spine_cons_up ren_spine_cons_lower ren_neutral_app ren_neutral_app_lower ren_neutral_app_up ren_neutral_app_low ren_whne_rel
    ren_whne_app ren_quot_lift ren_quot_lift_arg ren_quot_ind ren_quot_ind_arg
    ren_whne_quot_lift_stuck ren_whne_quot_lift_irrel ren_whne_quot_ind_stuck
    ren_whne_quot_ind_irrel ren_whne_fix_undef ren_branches_cons ren_neutral_fix ren_normal_cofix ren_conj_of
