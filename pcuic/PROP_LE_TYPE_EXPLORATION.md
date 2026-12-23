@@ -3149,3 +3149,42 @@ the twelfth subsection of the Prop <= Type section of TO_REVIEW.md inside
 the patch. Everything listed under "What compiles" is machine checked.
 Hand arguments: the repair of `up_code_clash` and the remaining cases of the
 erasure determinism proof for N1 to N5 (not examined beyond the first error).
+
+## Thirteenth session: pcuic, template and export green; safechecker map
+
+State: commit 5146dda9a contains the sources. `bk.sh pcuic` reports
+`BUILD OK pcuic` with 0 `^Error` (198 files), then `BUILD OK template
+(34 compiled)` and `BUILD OK export (48 compiled)` with no source change.
+Changed statements are listed in TO_REVIEW.md, Prop <= Type section,
+"Thirteenth session" (public: `raise_prod_target`, `raise_prod_source`,
+conclusion now about `lift_core H`; the rest is internal to
+PCUICErasureNormalDeterminism.v).
+
+Erasure determinism: `up_code_clash` was false under (C') and now returns a
+product alternative; the pair (stuck lift of a propositional product, product
+at the larger sort with outward codomain form) is accepted by
+`normal_form_eqb` through `nf_prod` (machine checked in `normal_prod_erasure`
+and `normal_up_erasure`). Applications and spines use one rule independent
+tail lemma each (`neutral_app_tail`, `spine_cons_gen`) covering N1 to N5.
+
+Safechecker map (one keep-going `bk.sh safechecker`, nothing repaired):
+`FAILED safechecker (1 errors)`; 61 of 478 files compiled, 1 failed, 416
+are blocked behind it.
+- First and only red: `theories/pcuic-typechecker/PCUICSafeConversionElChains.v`
+  l.37, `leq_sort_kind` (`leq_sort φ s s' -> sort_kind s = sort_kind s'`),
+  "No such contradiction". The statement is false with Prop <= Type; it is
+  used at l.71 and l.75 of the same file. This needs a design decision, not a
+  proof patch.
+- Predicted by grep (not compiled): 11 uses of `raise_prod_target` /
+  `raise_prod_source` whose results must now go through `lift_core`
+  (TemplateConversionSplitTotality.v:1567, TemplateConversionSplitInferred.v:218,
+  UntypedNeutralCompleteness.v:751, UntypedHeadCompleteness.v:820,
+  TemplateDirectCheckCompleteness.v:600, TemplateLNKernelTyping.v:4244,
+  PCUICRaiseInterpolation.v:160 and 204, TemplateLNKernelConversion.v:11613,
+  18749 and 44658); `whnf_conv_sort wfΣ hInj` calls that need the extra
+  `hNorm` (TemplateConversionSplitTotality.v:1519 to 1538); 26 files mention
+  `nfProd`, the application or spine rules, `lagree` or `dn_whnf_up`.
+- `EXPERIMENT_kind`: no source file mentions it any more (only two stale
+  lines in the build artifact TemplateConversionFoundations.glob). 24 source
+  files are newer than their objects from the earlier patch, among them
+  TemplateConversionFoundations.v.
