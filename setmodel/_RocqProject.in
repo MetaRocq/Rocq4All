@@ -177,6 +177,8 @@ theories/Inductive/Instance/ModelNestedShape.v
 theories/Inductive/Instance/ModelNestedShapeC.v
 theories/Inductive/Instance/NestedDirectConsistency.v
 theories/Inductive/Instance/NestedGuardDirect.v
+theories/Inductive/Instance/GuardInterface.v
+theories/Inductive/Instance/GuardPositivity.v
 theories/Inductive/Instance/LeanReplayDirect.v
 theories/Inductive/Instance/NestedListSem.v
 theories/Inductive/Instance/NestedListGuardDirect.v

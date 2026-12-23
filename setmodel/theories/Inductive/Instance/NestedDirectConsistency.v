@@ -59,7 +59,7 @@ Proof. intros h. by rw /direct_okb /= h. Qed.
 (** The model, for any guard and positivity criterion with the shape laws,
     and any axioms valid in the model ([env_model_wf_nestedc]). *)
 Theorem direct_model_ax {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-    {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} (P : global_declarations -> term -> Prop)
+    {gsh : GuardShape} {psh : PositivityShape} (P : global_declarations -> term -> Prop)
     (Σ : global_env) :
   Σ.(retroknowledge) = Retroknowledge.empty ->
   (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
@@ -74,7 +74,7 @@ Qed.
 (** Any guard and positivity criterion satisfying the direct construction's
     shape laws yield the same interface as the plain construction. *)
 Definition direct_typing_model {cf : checker_flags} {gc : GuardChecker}
-    {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+    {pc : PositivityCriterion} {pst : PositivityStable}
     {gsh : GuardShape} (Σ : global_env_ext) (hw : wf_ext Σ) (hm : env_model Σ.1) :
     TypingModel Σ.
 Proof.
@@ -84,7 +84,7 @@ Defined.
 
 Section AxiomFree.
 Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-    {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+    {pst : PositivityStable}
     {gsh : GuardShape} {psh : PositivityShape}.
 
 (** The set model of a checked environment. *)

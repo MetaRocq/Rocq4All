@@ -110,7 +110,7 @@ Qed.
 
 (** The models of all suffixes of a direct-route environment (run 307). *)
 Lemma env_model_wf_nestedc_suffixes {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
-    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape}
+    {pst : PositivityStable} {gsh : GuardShape} {psh : PositivityShape}
     (P : global_declarations -> term -> Prop) univs retro decls :
   retro = Retroknowledge.empty ->
   (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
@@ -123,9 +123,9 @@ Lemma env_model_wf_nestedc_suffixes {cf : checker_flags} {base : GuardChecker} {
 Proof.
   intros hretro hval hu hdecls. pose proof hdecls as hd0. revert hd0.
   induction hdecls as [|rest kn d hrest IH hd]; intros hd0 hn hax [|k].
-  - exact (@env_model_wf_nestedc cf base pc pst gcc gsh psh P univs retro [] hretro hval hu hd0 hn hax).
-  - exact (@env_model_wf_nestedc cf base pc pst gcc gsh psh P univs retro [] hretro hval hu hd0 hn hax).
-  - exact (@env_model_wf_nestedc cf base pc pst gcc gsh psh P univs retro _ hretro hval hu hd0 hn hax).
+  - exact (@env_model_wf_nestedc cf base pc pst gsh psh P univs retro [] hretro hval hu hd0 hn hax).
+  - exact (@env_model_wf_nestedc cf base pc pst gsh psh P univs retro [] hretro hval hu hd0 hn hax).
+  - exact (@env_model_wf_nestedc cf base pc pst gsh psh P univs retro _ hretro hval hu hd0 hn hax).
   - cbn [skipn]. exact (IH hrest (nested_env_okcb_tail _ _ _ hn) (axioms_ok_tail _ _ _ _ hax) k).
 Qed.
 
@@ -137,7 +137,7 @@ Definition guard_solutions_at {cf : checker_flags} (other : GuardChecker) : Type
 
 (** The base guard has them ([structural_solution] through [GuardShape]). *)
 Lemma shape_guard_solutions_at {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion}
-    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} :
+    {pst : PositivityStable} {gsh : GuardShape} :
   guard_solutions_at gc.
 Proof.
   intros Σ φ hm _ _ hu Γ mfix hp.
@@ -147,7 +147,7 @@ Qed.
 
 (** One definition typed under [other], over a model. *)
 Lemma definition_step {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
-    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} (other : GuardChecker)
+    {pst : PositivityStable} {gsh : GuardShape} (other : GuardChecker)
     univs retro rest kn cb body :
   on_global_univs univs ->
   (forall Σ Γ defs, @cofix_guard other Σ Γ defs -> False) ->
@@ -166,7 +166,7 @@ Proof.
     destruct quot as [none _]. congruence. }
   rw value in typed. cbn in typed.
   have w0 := wf_univs (cf:=cf) (gc:=base) (pc:=pc) univs retro hu.
-  have sound := snd (@sound_in_guard cf base pc pst gcc (mk_global_env univs rest retro) cb.(cst_universes) _ hm w0 eq_refl
+  have sound := snd (@sound_in_guard cf base pc pst (mk_global_env univs rest retro) cb.(cst_universes) _ hm w0 eq_refl
     other (hcof _) (hgs _ _ hm hpb hbm hu)).
   destruct (sound [] _ _ sorted) as [[scope [_ heads]] _].
   destruct (sound [] _ _ typed) as [[bound [member _]] _].
@@ -184,7 +184,7 @@ Qed.
     below each block: the model of the declarations below the block
     ([env_model_wf_nestedc]) types its parameters ([wfl_tclosed]). *)
 Lemma params_below_nestedc {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
-    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape}
+    {pst : PositivityStable} {gsh : GuardShape} {psh : PositivityShape}
     (P : global_declarations -> term -> Prop) univs retro decls :
   retro = Retroknowledge.empty ->
   (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
@@ -202,7 +202,7 @@ Proof.
   apply (params_below_cons univs retro (kn, d) rest (IH hn' hax')).
   intros kn' mdecl e. injection e as <- ->.
   have wfr : wf (mk_global_env univs rest retro) by (split; [exact (MRSquash.box hu)|exact hrest]).
-  have hm := @env_model_wf_nestedc cf base pc pst gcc gsh psh P univs retro rest hretro hval hu hrest hn' hax'.
+  have hm := @env_model_wf_nestedc cf base pc pst gsh psh P univs retro rest hretro hval hu hrest hn' hax'.
   have hon := on_global_decl_d _ _ _ _ _ _ hd. cbn in hon.
   destruct (sound_in _ mdecl.(ind_universes) _ hm wfr eq_refl) as [snd _].
   exact (wfl_tclosed _ _ snd _ (onParams hon)).
@@ -228,7 +228,7 @@ Qed.
     that only [other] accepts has no well-formed prefix at the base
     guard. *)
 Theorem env_model_wf_nestedc_guard (other : GuardChecker) {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
-    {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape}
+    {pst : PositivityStable} {gsh : GuardShape} {psh : PositivityShape}
     (P : global_declarations -> term -> Prop) univs retro top bottom :
   retro = Retroknowledge.empty ->
   (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
@@ -244,12 +244,12 @@ Theorem env_model_wf_nestedc_guard (other : GuardChecker) {cf : checker_flags} {
   env_model (mk_global_env univs (top ++ bottom) retro).
 Proof.
   intros hretro hval hu hbot hn hax hdef htop hcof hgs.
-  have hpb := @params_below_nestedc cf base pc pst gcc gsh psh P univs retro bottom hretro hval hu hbot hn hax.
+  have hpb := @params_below_nestedc cf base pc pst gsh psh P univs retro bottom hretro hval hu hbot hn hax.
   have hbm := nested_blocks_mono_of_shape univs retro bottom (shape_env_autoc univs retro bottom
     (SupportedTyped.on_decls_supported _ _ _ hbot) (Fresh.cont_okbA_typed _ _ _ _ _ hu hbot (Fresh.valtC_wfm _)) hn)
-    (@env_model_wf_nestedc_suffixes cf base pc pst gcc gsh psh P univs retro bottom hretro hval hu hbot hn hax).
+    (@env_model_wf_nestedc_suffixes cf base pc pst gsh psh P univs retro bottom hretro hval hu hbot hn hax).
   induction top as [|[kn d] top IH]; cbn [app].
-  { exact (@env_model_wf_nestedc cf base pc pst gcc gsh psh P univs retro bottom hretro hval hu hbot hn hax). }
+  { exact (@env_model_wf_nestedc cf base pc pst gsh psh P univs retro bottom hretro hval hu hbot hn hax). }
   apply List.Forall_cons_iff in hdef as [yes more].
   inversion htop as [|? ? ? prev data]; subst.
   have hm := IH more prev.

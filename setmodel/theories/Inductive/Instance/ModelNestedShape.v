@@ -376,7 +376,7 @@ Qed.
 
 (** ** The model of an environment that passes the checks *)
 
-Theorem env_model_wf_nested {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} (P : global_declarations -> term -> Prop) univs retro decls :
+Theorem env_model_wf_nested {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gsh : GuardShape} {psh : PositivityShape} (P : global_declarations -> term -> Prop) univs retro decls :
   retro = Retroknowledge.empty ->
   (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
      (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T) ->

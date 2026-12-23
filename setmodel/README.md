@@ -374,6 +374,24 @@ branches and obtain induction on recursive fields. The proof relates the
 major argument selected by replay to `check_one_fix`, so the kernel's
 `wf_fixpoint` supplies the required finiteness check.
 
+[GuardInterface](theories/Inductive/Instance/GuardInterface.v) states the
+direct route for any guard with `GuardSolves` (fixpoints accepted by the guard
+have unique solutions, cofixpoints are rejected), assuming `PositivityStable`
+and `ModelPositivityShape` for the positivity criterion.
+[GuardPositivity](theories/Inductive/Instance/GuardPositivity.v) instantiates
+it at `postel_positivity_criterion`, for which both laws hold for every guard,
+and transfers production `wf`/`wf_ext` to it (`production_consistency`,
+`production_env_model`, `production_typing_model`,
+`production_empty_inductive`).
+[LeanReplayDirect](theories/Inductive/Instance/LeanReplayDirect.v) applies this
+to the replay guard alone: `replay_consistency_production`,
+`replay_env_model_production` and `replay_empty_inductive_production` assume
+exactly empty retroknowledge, `wf_ext` (`wf` for the environment model) at
+`pcuic_positivity_criterion (replay_guard find)` under `replay_guard find`,
+`axiom_free`, `direct_okb = true`, and, for consistency, a propositional sort
+`s`; there is no positivity or guard-law hypothesis and no structural
+`bottom` part.
+
 `Instances.replay` also requires `GuardCheckerCorrect` for the chosen
 hint policy. The tests `erased_replay_not_correct`,
 `bounded_completed_not_correct` and `selected_completed_not_correct`

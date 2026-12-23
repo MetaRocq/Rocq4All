@@ -1430,7 +1430,7 @@ Defined.
 
 Section Sound.
 Context {cf : checker_flags} {base : GuardChecker} {pc : PositivityCriterion}
-  {pst : PositivityStable} {gcc : @GuardCheckerCorrect cf base}
+  {pst : PositivityStable}
   (Σ : global_env) (φ : universes_decl) (Σ0 : global_env)
   (model : env_model Σ) (wf0 : @wf pc cf base Σ0)
   (same : Σ0.(universes) = Σ.(universes)) (find : hints).

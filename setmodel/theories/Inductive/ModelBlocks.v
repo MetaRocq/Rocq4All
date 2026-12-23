@@ -141,7 +141,7 @@ Local Abbreviation rel_field_prop := (GMRel.rel_field_prop (g:=g) Sp hS GS).
 
 (** The scope closedness of a typed block, [bo_closed] of [GM.block_ok]: it
     follows from the typing alone, plain or nested. *)
-Lemma ind_closed_typed {gcc : GuardCheckerCorrect} univs retro kn mdecl rest :
+Lemma ind_closed_typed univs retro kn mdecl rest :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   genv_model Sp (mk_global_env univs rest retro) g ->
   spine_induction_when spines Sp (mk_global_env univs rest retro) g ->
@@ -156,8 +156,8 @@ Proof.
   set (d := InductiveDecl (arities_decl mdecl)).
   have hdecl : GM.decl_ok (mk_global_env univs rest retro) g kn d :=
     (or_introl (variant_arities kn mdecl),
-     GM.block_ok_arities_semantic (pst:=pst) (gcc:=gcc) Sp hS GS univs retro kn mdecl rest wfr IH hspine hud hoi).
-  pose proof (GM.env_model_cons (gcc:=gcc) Sp hSu univs retro kn d rest
+     GM.block_ok_arities_semantic (pst:=pst) Sp hS GS univs retro kn mdecl rest wfr IH hspine hud hoi).
+  pose proof (GM.env_model_cons Sp hSu univs retro kn d rest
     (mk_global_env univs rest retro) wfr eq_refl hfresh IH hdecl) as hma.
   pose proof (GM.spine_induction_when_cons Sp hSu spines univs retro kn d rest hfresh IH hdecl hspine
     (fun _ => declaration_constructor_fields_arities kn mdecl)) as hmasp.
@@ -228,7 +228,7 @@ Lemma shape_of_plain univs retro kn mdecl rest :
   plain_decl kn mdecl -> shape_decl univs retro kn mdecl rest.
 Proof. intros hpp. exact (or_introl hpp). Qed.
 
-Lemma block_ok_of {gcc : GuardCheckerCorrect} {psh : ModelPositivityShape} univs retro kn mdecl rest :
+Lemma block_ok_of {psh : ModelPositivityShape} univs retro kn mdecl rest :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   genv_model Sp (mk_global_env univs rest retro) g ->
   spine_induction_when spines Sp (mk_global_env univs rest retro) g ->
@@ -243,8 +243,8 @@ Proof.
   set (d := InductiveDecl (arities_decl mdecl)).
   have hdecl : GM.decl_ok (mk_global_env univs rest retro) g kn d :=
     (or_introl (variant_arities kn mdecl),
-     GM.block_ok_arities_semantic (pst:=pst) (gcc:=gcc) Sp hS GS univs retro kn mdecl rest wfr IH hspine hud hoi).
-  pose proof (GM.env_model_cons (gcc:=gcc) Sp hSu univs retro kn d rest
+     GM.block_ok_arities_semantic (pst:=pst) Sp hS GS univs retro kn mdecl rest wfr IH hspine hud hoi).
+  pose proof (GM.env_model_cons Sp hSu univs retro kn d rest
     (mk_global_env univs rest retro) wfr eq_refl hfresh IH hdecl) as hma.
   pose proof (GM.spine_induction_when_cons Sp hSu spines univs retro kn d rest hfresh IH hdecl hspine
     (fun _ => declaration_constructor_fields_arities kn mdecl)) as hmasp.
@@ -413,7 +413,7 @@ Proof.
       by (intros j id hj; exact (proj1 (prop_block_body _ _ _ _ hpb hj))).
     set (gA := gV (block_base (g) kn (arities_decl mdecl)) kn mdecl
                  (block_lfp (block_base (g) kn mdecl) kn mdecl)).
-    pose proof (fst (GM.arities_rec_sound_source_semantic (gcc:=gcc) Sp hS GS false univs retro kn mdecl rest (ind_universes mdecl)
+    pose proof (fst (GM.arities_rec_sound_source_semantic Sp hS GS false univs retro kn mdecl rest (ind_universes mdecl)
                         (block_lfp (block_base (g) kn mdecl) kn mdecl) wfr hfresh IH hma hspine
                         (block_lfp_inv _ kn mdecl)
                         wfa
@@ -585,7 +585,7 @@ Proof.
                         (fun _ => eqS_refl _) hp0).
               exact (genv_agree_trans _ _ _ _ (genv_agree_sym _ _ _ (hrestV R))
                        (GM.gV_agree_rest' (g:=g) univs retro kn mdecl (arities_decl mdecl) rest _ hfresh)). }
-        destruct (GM.arities_rec_sound_source_semantic_par (gcc:=gcc) Sp hS GS true univs retro kn mdecl rest (ind_universes mdecl) R
+        destruct (GM.arities_rec_sound_source_semantic_par Sp hS GS true univs retro kn mdecl rest (ind_universes mdecl) R
                     wfr hfresh IH hma hspine hRi wfa hX)
           as [[sa _] para].
         assert (hown : own_stmt (Σa, ind_universes mdecl) (gV g0 kn mdecl R) irr own).
@@ -596,8 +596,8 @@ Proof.
             [|contradiction].
           assert (emd : md = arities_decl mdecl) by (now injection e). subst md.
           cbn [g_ind gV]. rw hm eqb_refl.
-          pose proof (instance_valuation_satisfies (gcc:=gcc) Σa Σr _ _ _ w1 wfr eq_refl hud hcons hs1) as hGa.
-          pose proof (instance_valuation_satisfies (gcc:=gcc) Σa Σr _ _ _ w1' wfr eq_refl hud hcons hs1') as hGa'.
+          pose proof (instance_valuation_satisfies Σa Σr _ _ _ w1 wfr eq_refl hud hcons hs1) as hGa.
+          pose proof (instance_valuation_satisfies Σa Σr _ _ _ w1' wfr eq_refl hud hcons hs1') as hGa'.
           have ha1' := irr_agree_abstract irr (ind_universes mdecl) w1 w1' ha1.
           destruct hpf as [_ hpf]. destruct hpf' as [_ hpf'].
           apply ZFext.
@@ -767,7 +767,7 @@ Proof.
           { destruct (supported_rec _ _ hsup hno) as [hpb|hrb].
             - intros j id hj. exact (proj1 (prop_block_body _ _ _ _ hpb hj)).
             - exfalso. now rw (rel_block_relevant _ _ _ _ hrb hn) in hip. }
-          exact (fst (GM.arities_rec_sound_source_semantic (gcc:=gcc) Sp hS GS false univs retro kn mdecl rest (ind_universes mdecl) L wfr hfresh IH hma hspine
+          exact (fst (GM.arities_rec_sound_source_semantic Sp hS GS false univs retro kn mdecl rest (ind_universes mdecl) L wfr hfresh IH hma hspine
                         (block_lfp_inv _ kn mdecl)
                         wfa
                         (fun u v j idecl args _ _ hj hp _ => match eq_true_false_abs _ (hall j idecl hj) hp with end))).
@@ -824,7 +824,7 @@ End GMB.
 
 
 (** A block whose constructors are checked against its arities. *)
-Lemma block_ok_of {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} univs retro kn mdecl rest :
+Lemma block_ok_of {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gsh : GuardShape} {psh : PositivityShape} univs retro kn mdecl rest :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   env_model (mk_global_env univs rest retro) ->
   on_udecl univs mdecl.(ind_universes) ->
@@ -1042,7 +1042,7 @@ Qed.
     in the comparison sense ([PositivityShape]) provides it
     ([comparison_positivity_sound]), the production criterion of PCUIC
     among them ([Instance/PositivityInst.v]). *)
-Definition positivity_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {gcc : GuardCheckerCorrect} : Type :=
+Definition positivity_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} : Type :=
   forall (Sp : global_env -> universes_decl -> valuation -> Prop),
     (forall Σ φ v, satisfies v (global_ext_constraints (Σ, φ)) -> Sp Σ φ v) ->
     (forall univs d rest retro φ v,
@@ -1073,7 +1073,7 @@ Proof.
   intros [kn [cb|mdecl]] h; [exact I|exact (constructor_fields_of_plain _ _ (proj2 h))].
 Qed.
 
-Definition positivity_sound_semantic {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {gcc : GuardCheckerCorrect} (spines : bool) : Type :=
+Definition positivity_sound_semantic {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} (spines : bool) : Type :=
   forall (Sp : global_env -> universes_decl -> valuation -> Prop),
     (forall Σ φ v, satisfies v (global_ext_constraints (Σ, φ)) -> Sp Σ φ v) ->
     (forall univs d rest retro φ v,
@@ -1091,14 +1091,14 @@ Definition positivity_sound_semantic {cf : checker_flags} {gc : GuardChecker} {p
        (block_step g kn mdecl))%type.
 
 Lemma model_positivity_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-    {gcc : GuardCheckerCorrect} {psh : ModelPositivityShape} {spines : bool}
+    {psh : ModelPositivityShape} {spines : bool}
     (GS : semantic_guard_sound_with_induction cf gc pc spines) :
   positivity_sound_semantic spines.
 Proof.
   intros Sp hS hSu g univs retro kn mdecl rest wfr hfresh IH hsp hud hon hs hp hfields.
   set (d := InductiveDecl mdecl).
   have hdecl : GM.decl_ok (mk_global_env univs rest retro) g kn d :=
-    (hs, GMB.block_ok_of (g:=g) (pst:=pst) (gcc:=gcc) (psh:=psh) Sp hS hSu GS univs retro kn mdecl rest
+    (hs, GMB.block_ok_of (g:=g) (pst:=pst) (psh:=psh) Sp hS hSu GS univs retro kn mdecl rest
       wfr hfresh IH hsp hud hon hs hp).
   split.
   - exact (GM.env_model_cons (g:=g) Sp hSu univs retro kn d rest _ wfr eq_refl hfresh IH hdecl).
@@ -1106,7 +1106,7 @@ Proof.
 Qed.
 
 Lemma comparison_positivity_sound {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
-    {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} :
+    {gsh : GuardShape} {psh : PositivityShape} :
   positivity_sound.
 Proof.
   intros Sp hS hSu g univs retro kn md rest wfr hfresh IH hud hon hs hp.
@@ -1144,7 +1144,7 @@ Proof.
 Qed.
 
 (** Construct the model by validating each axiom in the interpreted prefix. *)
-Theorem env_model_wf_semantic {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect}
+Theorem env_model_wf_semantic {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable}
     {spines : bool}
     (GS : semantic_guard_sound_with_induction cf gc pc spines) univs retro decls :
   positivity_sound_semantic spines ->
@@ -1229,7 +1229,7 @@ Proof.
     exact (gm_fields _ _ _ hm, hsp').
 Qed.
 
-Theorem env_model_wf_pos {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} (P : global_declarations -> term -> Prop) univs retro decls :
+Theorem env_model_wf_pos {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gsh : GuardShape} (P : global_declarations -> term -> Prop) univs retro decls :
   positivity_sound ->
   retro = Retroknowledge.empty ->
   (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
@@ -1252,7 +1252,7 @@ Qed.
 
 (** The same for a criterion with [PositivityShape], such as the
     production criterion of PCUIC. *)
-Theorem env_model_wf_gen {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} (P : global_declarations -> term -> Prop) univs retro decls :
+Theorem env_model_wf_gen {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gsh : GuardShape} {psh : PositivityShape} (P : global_declarations -> term -> Prop) univs retro decls :
   retro = Retroknowledge.empty ->
   (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
      (Σr, φ) ⨾ [] ⊢ T : tSort s -> axiom_ok Σr φ T) ->
@@ -1269,7 +1269,7 @@ Qed.
 
 (** By induction on a well-formed environment with supported blocks and
     safe axioms, its interpretation is a model. *)
-Theorem env_model_wf {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gcc : GuardCheckerCorrect} {gsh : GuardShape} {psh : PositivityShape} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
+Theorem env_model_wf {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst : PositivityStable} {gsh : GuardShape} {psh : PositivityShape} em ac (hem : em = true -> em_hyp) (hac : ac = true -> ac_hyp)
     univs retro decls :
   retro = Retroknowledge.empty ->
   on_global_univs univs ->
