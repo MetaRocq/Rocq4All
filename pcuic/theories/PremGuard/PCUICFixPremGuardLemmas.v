@@ -2288,12 +2288,32 @@ Qed.
 
 End TelescopeSorts.
 
-Module RecursiveApplicationSorts.
-Import PCUICEnvironment.
-
 Local Lemma all_checks_eq {A : Type} (P : A -> Type) (f g : A -> bool) xs :
   All P xs -> (forall x, P x -> f x = g x) -> forallb f xs = forallb g xs.
 Proof. intros h a. induction h; cbn; now rw ?IHh ?a. Qed.
+
+Local Definition outside_recursion_window depth nfix (f : nat -> nat) :=
+  forall i, f i < depth \/ depth + nfix <= f i.
+
+Local Lemma outside_recursion_window_shift depth nfix f k :
+  outside_recursion_window depth nfix f ->
+  outside_recursion_window (depth + k) nfix (shiftn k f).
+Proof.
+  intros outside i. unfold shiftn.
+  destruct (Nat.ltb_spec i k); [left; lia|].
+  destruct (outside (i - k)); [left|right]; lia.
+Qed.
+
+Local Lemma inst_up_recursion_window n depth nfix σ t :
+  inst (up n (up (depth + nfix) σ)) t =
+  inst (up ((depth + n) + nfix) σ) t.
+Proof.
+  apply inst_ext. intro i. rw (up_up n (depth + nfix)).
+  now replace (n + (depth + nfix)) with (depth + n + nfix) by lia.
+Qed.
+
+Module RecursiveApplicationSorts.
+Import PCUICEnvironment.
 
 Lemma recursive_app_sorts_instance rargs b t :
   forall depth spine u, check_recursive_app_sorts_spine rargs b depth (subst_instance u t) spine =
@@ -2368,18 +2388,6 @@ Proof.
     + eapply ht; eauto.
 Qed.
 
-Local Definition outside_recursion_window depth nfix (f : nat -> nat) :=
-  forall i, f i < depth \/ depth + nfix <= f i.
-
-Local Lemma outside_recursion_window_shift depth nfix f k :
-  outside_recursion_window depth nfix f ->
-  outside_recursion_window (depth + k) nfix (shiftn k f).
-Proof.
-  intros outside i. unfold shiftn.
-  destruct (Nat.ltb_spec i k); [left; lia|].
-  destruct (outside (i - k)); [left|right]; lia.
-Qed.
-
 Lemma recursive_app_sorts_outside rargs b t :
   forall depth f spine, outside_recursion_window depth #|rargs| f ->
   check_recursive_app_sorts_spine rargs b depth (rename f t) spine = true.
@@ -2419,14 +2427,6 @@ Proof.
   - apply IHt. exact outside.
   - apply IHt2. exact outside.
   - apply IHt. exact outside.
-Qed.
-
-Local Lemma inst_up_recursion_window n depth nfix σ t :
-  inst (up n (up (depth + nfix) σ)) t =
-  inst (up ((depth + n) + nfix) σ) t.
-Proof.
-  apply inst_ext. intro i. rw (up_up n (depth + nfix)).
-  now replace (n + (depth + nfix)) with (depth + n + nfix) by lia.
 Qed.
 
 Lemma recursive_app_sorts_inst rargs b t :
@@ -2476,3 +2476,390 @@ Proof.
 Qed.
 
 End RecursiveApplicationSorts.
+
+From MetaRocq.PCUIC Require Import PCUICInductiveRenaming.
+
+Module UniformScopes.
+Import AnnotationScopes Prefix PCUICEnvironment RecursionSyntax.
+
+Lemma uniform_arguments_inst k n (σ : substitutionT) t :
+  n <= k ->
+  annotation_free_vars true (fun i => n <=? i) t ->
+  annotation_free_vars true (fun i => n <=? i) (inst (up k σ) t).
+Proof.
+  intros bound. eapply annotation_vars_inst.
+  intros mode i free. unfold up. destruct (Nat.leb_spec k i).
+  - rw annotation_vars_rename.
+    erewrite annotation_vars_ext; [apply annotation_vars_all|].
+    intros j. unfold Basics.compose. apply Nat.leb_le. lia.
+  - destruct mode; exact free.
+Qed.
+
+Lemma uniform_inductive_view_inst t σ ind u args :
+  view_appplied_tInd (strip_lifts t) = Some (ind, u, args) ->
+  view_appplied_tInd (strip_lifts (inst σ t)) = Some (ind, u, map (inst σ) args).
+Proof.
+  induction t; cbn [strip_lifts inst]; try solve [apply IHt || apply IHt2].
+  all: try solve [discriminate | apply prefix_inductive_view_inst].
+  - exact (prefix_inductive_view_inst (tApp na sA sB t1 t2 t3 t4) σ ind u args).
+  - exact (prefix_inductive_view_inst (tInd ind0 ui args0) σ ind u args).
+Qed.
+
+Lemma structural_arguments_inst n t args σ :
+  structural_arguments n t = Some args ->
+  structural_arguments n (inst σ t) = Some (map (inst (up n σ)) args).
+Proof.
+  unfold structural_arguments.
+  destruct (strip_prods n t) as [[tele ty]|] eqn:prod; cbn [obind]; [|discriminate].
+  rw (proj1 (strip_prods_inst _ _ _ _ σ prod)). cbn [obind].
+  generalize (up n σ) as τ. clear prod tele t σ n.
+  intros τ.
+  induction ty; cbn [strip_up inst]; try discriminate; try solve [apply IHty].
+  destruct (view_appplied_tInd _) as [[[ind u] params]|] eqn:view; cbn [obind];
+      [|discriminate].
+  intros [= <-]. now rw (uniform_inductive_view_inst _ _ _ _ _ view).
+Qed.
+
+Lemma check_uniform_arguments_inst nuniform nfixed d σ body :
+  check_uniform_arguments nuniform nfixed d ->
+  check_uniform_arguments nuniform nfixed (map_def (inst σ) body d).
+Proof.
+  unfold check_uniform_arguments. cbn [map_def map_def_su dtype rarg].
+  destruct (structural_arguments d.(rarg) d.(dtype)) as [args|] eqn:read; [|discriminate].
+  rw (structural_arguments_inst _ _ _ σ read) firstn_map.
+  intros scoped. apply forallb_Forall in scoped. apply forallb_Forall, Forall_map.
+  eapply Forall_impl; [exact scoped|]. intros a ha.
+  apply uniform_arguments_inst; [lia|exact ha].
+Qed.
+
+Lemma structural_arguments_instance n t v :
+  structural_arguments n (subst_instance v t) =
+  option_map (map (subst_instance v)) (structural_arguments n t).
+Proof.
+  unfold structural_arguments. rw strip_prods_instance.
+  destruct (strip_prods n t) as [[tele ty]|]; cbn [obind option_map]; [|reflexivity].
+  rw strip_up_subst_instance.
+  destruct (strip_up ty); cbn [subst_instance subst_instance_constr obind]; try reflexivity.
+  have comm : forall t, strip_lifts (subst_instance v t) = subst_instance v (strip_lifts t).
+  { intro domain. induction domain; cbn [strip_lifts subst_instance subst_instance_constr]; auto. }
+  rw comm prefix_inductive_view_instance.
+  now destruct (view_appplied_tInd _) as [[[ind u] args]|].
+Qed.
+
+Lemma check_uniform_arguments_instance nuniform nfixed d v :
+  check_uniform_arguments nuniform nfixed
+    (map_def_su (subst_instance_sort v) (subst_instance v) (subst_instance v) d) =
+  check_uniform_arguments nuniform nfixed d.
+Proof.
+  unfold check_uniform_arguments. cbn [map_def_su dtype rarg].
+  rw structural_arguments_instance.
+  destruct (structural_arguments d.(rarg) d.(dtype)); [|reflexivity].
+  cbn [option_map]. rw firstn_map forallb_map.
+  apply forallb_ext. intro a. apply annotation_vars_instance.
+Qed.
+
+Lemma check_uniform_arguments_raise nuniform nfixed upper d :
+  check_uniform_arguments nuniform nfixed (up_def upper d) =
+  check_uniform_arguments nuniform nfixed d.
+Proof. destruct d as [na ty body r s]. destruct r; reflexivity. Qed.
+
+(* This transport of the residual type also appears in legacy RPremGuard. *)
+Local Lemma strip_prods_names n t t' tele result :
+  upto_names t t' ->
+  strip_prods n t = Some (tele, result) ->
+  ∑ tele' result', strip_prods n t' = Some (tele', result') ×
+    upto_names result result'.
+Proof.
+  induction n in t, t', tele, result |- *.
+  - cbn. intros names [= <- <-]. now exists [], t'.
+  - induction t in t', tele, result |- * using term_forall_list_ind;
+      intros names; inversion names; subst; cbn [strip_prods strip_up obind];
+      try discriminate; try solve [eauto].
+    destruct (strip_prods n t2) as [[inner tail]|] eqn:peeled; try discriminate.
+    intros [= <- <-]. edestruct IHn as (tele' & result' & -> & same);
+      [eassumption|exact peeled|].
+    eexists _, _. split; [reflexivity|exact same].
+Qed.
+
+Local Lemma strip_up_names t t' :
+  upto_names t t' -> upto_names (strip_up t) (strip_up t').
+Proof.
+  induction t in t' |- *; intros hnames; inversion hnames; subst;
+    cbn [strip_up]; try exact hnames; eauto.
+Qed.
+
+Local Lemma strip_lifts_names t t' :
+  upto_names t t' -> upto_names (strip_lifts t) (strip_lifts t').
+Proof.
+  induction t in t' |- *; intros hnames; inversion hnames; subst;
+    cbn [strip_lifts]; try exact hnames; eauto.
+Qed.
+
+Local Lemma view_appplied_tInd_names t t' ind u args napp :
+  eq_term_upto_univ_napp empty_global_env eq eq napp t t' -> view_appplied_tInd t = Some (ind, u, args) ->
+  ∑ ind' u' args', view_appplied_tInd t' = Some (ind', u', args') ×
+    All2 upto_names args args'.
+Proof.
+  induction t in t', args, napp |- *; intros hnames; inversion hnames; subst;
+    cbn [view_appplied_tInd obind]; try discriminate.
+  - destruct (view_appplied_tInd t3) as [[[j v] head_args]|] eqn:read;
+      cbn [obind]; [|discriminate].
+    intros [= <- <- <-]. edestruct IHt3 as (j' & v' & args' & -> & paired);
+      [eassumption|reflexivity|].
+    do 3 eexists. split; [reflexivity|].
+    apply All2_app; [exact paired|]. constructor; [|constructor].
+    eassumption.
+  - intros [= <- <- <-]. do 3 eexists. split; [reflexivity|eassumption].
+Qed.
+
+Lemma check_uniform_arguments_names nuniform nfixed d d' :
+  upto_names d.(dtype) d'.(dtype) ->
+  d.(rarg) = d'.(rarg) ->
+  check_uniform_arguments nuniform nfixed d ->
+  check_uniform_arguments nuniform nfixed d'.
+Proof.
+  intros names r. unfold check_uniform_arguments, structural_arguments. rw -r.
+  destruct (strip_prods d.(rarg) d.(dtype)) as [[tele ty]|] eqn:prod; cbn [obind];
+    [|discriminate].
+  destruct (strip_prods_names _ _ _ _ _ names prod) as (tele' & ty' & -> & ht).
+  pose proof (strip_up_names _ _ ht) as same.
+  destruct (strip_up ty); inversion same; subst; cbn [obind]; try discriminate.
+  destruct (view_appplied_tInd _) as [[[ind u] args]|] eqn:read; cbn [obind]; [|discriminate].
+  destruct (view_appplied_tInd_names _ _ _ _ _ 0 (strip_lifts_names _ _ X) read)
+    as (j & v & args' & -> & paired).
+  (* The argument list inherits the original binder scopes. *)
+  cbn [obind].
+  have eqtest : forallb (annotation_free_vars true (fun i => d.(rarg) - nfixed <=? i))
+    (firstn nuniform args) =
+    forallb (annotation_free_vars true (fun i => d.(rarg) - nfixed <=? i))
+    (firstn nuniform args').
+  { apply All2_forallb_eq. induction paired in nuniform |- *; destruct nuniform; cbn;
+      constructor; eauto using annotation_vars_names. }
+  now rw -eqtest.
+Qed.
+End UniformScopes.
+
+(** * Stability of the raw recursive application check *)
+
+Module RecursiveApplicationSyntax.
+Import PCUICEnvironment.
+Import RecursionSyntax.
+
+Local Lemma recursive_argument_position_outside rargs depth index :
+  index < depth \/ depth + #|rargs| <= index ->
+  recursive_argument_position rargs depth index = None.
+Proof.
+  unfold recursive_argument_position. intros [below|above].
+  - now rw (proj2 (Nat.leb_gt _ _) below).
+  - now rw (proj2 (Nat.ltb_ge _ _) above) andb_false_r.
+Qed.
+
+Local Lemma raw_field_head_rename_above depth f t :
+  (forall i, depth <= f i) ->
+  raw_field_head depth (rename f t) = None.
+Proof.
+  intros above.
+  induction t; cbn [rename raw_field_head]; try reflexivity.
+  - now rw (proj2 (Nat.ltb_ge _ _) (above n)).
+  - exact IHt3.
+Qed.
+
+Local Lemma raw_field_head_inst (rargs : list nat) depth σ t :
+  raw_field_head depth (inst (up (depth + #|rargs|) σ) t) = raw_field_head depth t.
+Proof.
+  induction t; cbn [inst raw_field_head]; try reflexivity.
+  - unfold up. destruct (Nat.leb_spec (depth + #|rargs|) n) as [above|below]; [|reflexivity].
+    rw (proj2 (Nat.ltb_ge n depth) ltac:(lia)).
+    apply raw_field_head_rename_above. intros i. unfold rshiftk. lia.
+  - exact IHt3.
+Qed.
+
+Lemma recursive_app_syntax_outside rargs t :
+  forall depth f spine, outside_recursion_window depth #|rargs| f ->
+  check_recursive_app_syntax_spine rargs depth (rename f t) spine = true.
+Proof.
+  induction t using term_forall_list_ind; intros depth f spine outside;
+    cbn [rename check_recursive_app_syntax_spine]; try reflexivity.
+  - now rw recursive_argument_position_outside.
+  - rw (IHt1 _ _ [] outside). apply IHt2.
+    replace (S depth) with (depth + 1) by lia. now apply outside_recursion_window_shift.
+  - rw (IHt1 _ _ [] outside). apply IHt3.
+    replace (S depth) with (depth + 1) by lia. now apply outside_recursion_window_shift.
+  - rw (IHt1 _ _ [] outside) (IHt2 _ _ [] outside). apply IHt3.
+    replace (S depth) with (depth + 1) by lia. now apply outside_recursion_window_shift.
+  - rw (IHt4 _ _ [] outside). exact (IHt3 _ _ _ outside).
+  - rw forallb_map. apply All_forallb. eapply All_impl; [exact X|]. intros x ih. apply ih. exact outside.
+  - rw forallb_map. apply All_forallb. eapply All_impl; [exact X|]. intros x ih. apply ih. exact outside.
+  - destruct X as [pars [indices [_ ret]]].
+    cbn [rename_predicate map_predicate_k map_predicate_shift pparams pindices pcontext preturn].
+    apply/andP; split; [apply/andP; split; [apply/andP; split; [apply/andP; split|]|]|].
+    + rw forallb_map. apply All_forallb. eapply All_impl; [exact pars|]. intros x ih. apply ih. exact outside.
+    + rw forallb_map. apply All_forallb. eapply All_impl; [exact indices|]. intros x ih. apply ih. exact outside.
+    + apply ret. now apply outside_recursion_window_shift.
+    + apply IHt. exact outside.
+    + unfold rename_branches. rw forallb_map. apply All_forallb. eapply All_impl; [exact X0|].
+      intros branch [_ ih]. cbn [map_branch_k bcontext bbody]. apply ih. now apply outside_recursion_window_shift.
+  - apply IHt. exact outside.
+  - rw length_map forallb_map. apply All_forallb. eapply All_impl; [exact X|].
+    intros d [ht hb]. cbn. apply/andP. split; [exact (ht _ _ [] outside)|].
+    apply hb. now apply outside_recursion_window_shift.
+  - rw length_map forallb_map. apply All_forallb. eapply All_impl; [exact X|].
+    intros d [ht hb]. cbn. apply/andP. split; [exact (ht _ _ [] outside)|].
+    apply hb. now apply outside_recursion_window_shift.
+  - destruct p as [? []]; cbn in *; try reflexivity.
+    destruct X as [ht [hd hv]]. rw (hd _ _ [] outside) (ht _ _ [] outside).
+    cbn. rw forallb_map !andb_true_r. apply All_forallb.
+    eapply All_impl; [exact hv|]. intros v ih. apply ih. exact outside.
+  - apply IHt. exact outside.
+  - apply IHt2. exact outside.
+  - apply IHt. exact outside.
+Qed.
+
+Local Lemma all_checks_imply {A : Type} (P : A -> Type) (f g : A -> bool) xs :
+  All P xs -> (forall x, P x -> f x -> g x) -> forallb f xs -> forallb g xs.
+Proof.
+  intros hall imply. induction hall as [|x xs hx _ ih]; [easy|].
+  cbn [forallb]. move/andP=> [head tail]. apply/andP. split.
+  - exact (imply x hx head).
+  - exact (ih tail).
+Qed.
+
+Lemma recursive_app_syntax_inst rargs t :
+  forall depth σ spine, check_recursive_app_syntax_spine rargs depth t spine ->
+  check_recursive_app_syntax_spine rargs depth (inst (up (depth + #|rargs|) σ) t) spine.
+Proof.
+  induction t using term_forall_list_ind; intros depth σ spine accepted;
+    cbn [inst check_recursive_app_syntax_spine] in *; try exact accepted.
+  - unfold up. destruct (Nat.leb_spec (depth + #|rargs|) n) as [above|below]; [|exact accepted].
+    apply recursive_app_syntax_outside. intros i. right. unfold rshiftk. lia.
+  - move/andP: accepted => [hA hB]. apply/andP. split; [now apply IHt1|].
+    replace (S depth) with (depth + 1) in hB |- * by lia. rw inst_up_recursion_window. now apply IHt2.
+  - move/andP: accepted => [hA hb]. apply/andP. split; [now apply IHt1|].
+    replace (S depth) with (depth + 1) in hb |- * by lia. rw inst_up_recursion_window. now apply IHt3.
+  - move/andP: accepted => [/andP [hv hA] hb].
+    apply/andP. split; [apply/andP; split; [now apply IHt1|now apply IHt2]|].
+    replace (S depth) with (depth + 1) in hb |- * by lia. rw inst_up_recursion_window. now apply IHt3.
+  - move/andP: accepted => [ha hf]. apply/andP. split; [now apply IHt4|].
+    rw raw_field_head_inst. now apply IHt3.
+  - rw forallb_map. eapply all_checks_imply; [exact X| |exact accepted].
+    intros x ih. apply ih.
+  - rw forallb_map. eapply all_checks_imply; [exact X| |exact accepted].
+    intros x ih. apply ih.
+  - destruct X as [pars [indices [_ ret]]].
+    move/andP: accepted => [/andP [/andP [/andP [hp hi] hr] hc] hb].
+    cbn [inst_predicate map_predicate_k map_predicate_shift pparams pindices pcontext preturn].
+    apply/andP; split; [apply/andP; split; [apply/andP; split; [apply/andP; split|]|]|].
+    + rw forallb_map. eapply all_checks_imply; [exact pars| |exact hp]. intros x ih. apply ih.
+    + rw forallb_map. eapply all_checks_imply; [exact indices| |exact hi]. intros x ih. apply ih.
+    + rw inst_up_recursion_window. now apply ret.
+    + now apply IHt.
+    + unfold inst_branches. rw forallb_map.
+      eapply all_checks_imply; [exact X0| |exact hb]. intros branch [_ ih] checked.
+      cbn [map_branch_shift map_branch_k bcontext bbody]. rw inst_up_recursion_window.
+      now apply ih.
+  - now apply IHt.
+  - rw length_map forallb_map. eapply all_checks_imply; [exact X| |exact accepted].
+    intros d [ht hb]. cbn. move/andP=> [hdt hdb]. apply/andP; split; [now apply ht|].
+    rw inst_up_recursion_window. now apply hb.
+  - rw length_map forallb_map. eapply all_checks_imply; [exact X| |exact accepted].
+    intros d [ht hb]. cbn. move/andP=> [hdt hdb]. apply/andP; split; [now apply ht|].
+    rw inst_up_recursion_window. now apply hb.
+  - destruct p as [? []]; cbn in *; try exact accepted.
+    destruct X as [ht [hd hv]].
+    move/andP: accepted => [/andP [hvalues hdd] hdt].
+    apply/andP; split; [apply/andP; split|now apply ht].
+    + rw forallb_map. eapply all_checks_imply; [exact hv| |exact hvalues].
+      intros value ih. apply ih.
+    + now apply hd.
+  - now apply IHt.
+  - now apply IHt2.
+  - now apply IHt.
+Qed.
+
+Local Lemma raw_field_head_instance depth t u :
+  raw_field_head depth (subst_instance u t) = raw_field_head depth t.
+Proof. induction t; cbn; auto. Qed.
+
+Local Lemma raw_field_head_names depth napp t t' :
+  eq_term_upto_univ_napp empty_global_env eq eq napp t t' ->
+  raw_field_head depth t = raw_field_head depth t'.
+Proof.
+  induction t in napp, t' |- *; intro eqnames; inversion eqnames; subst; cbn;
+    try reflexivity; eauto.
+Qed.
+
+Lemma recursive_app_syntax_instance rargs t :
+  forall depth spine u, check_recursive_app_syntax_spine rargs depth (subst_instance u t) spine =
+  check_recursive_app_syntax_spine rargs depth t spine.
+Proof.
+  induction t using term_forall_list_ind; intros depth spine instu; cbn; try reflexivity.
+  all: try solve [now rw ?IHt ?IHt1 ?IHt2 ?IHt3 ?IHt4].
+  all: try solve [rw forallb_map; eapply all_checks_eq; [eassumption|]; intros x ih; apply ih].
+  - now rw IHt3 IHt4 raw_field_head_instance.
+  - destruct X as [pars [indices [_ ret]]].
+    rw IHt !forallb_map.
+    have epars : forallb (fun t => check_recursive_app_syntax_spine rargs depth (subst_instance instu t) []) p.(pparams) =
+      forallb (fun t => check_recursive_app_syntax_spine rargs depth t []) p.(pparams).
+    { eapply all_checks_eq; [exact pars|]. intros x ih. apply ih. }
+    have eidx : forallb (fun t => check_recursive_app_syntax_spine rargs depth (subst_instance instu t) []) p.(pindices) =
+      forallb (fun t => check_recursive_app_syntax_spine rargs depth t []) p.(pindices).
+    { eapply all_checks_eq; [exact indices|]. intros x ih. apply ih. }
+    rw epars eidx ?length_map ?ret. f_equal.
+    eapply all_checks_eq; [exact X0|]. intros branch [_ ih].
+    cbn. rw ?length_map. apply ih.
+  - rw length_map forallb_map. eapply all_checks_eq; [exact X|]. intros d [ht hb]. cbn. now rw ht hb.
+  - rw length_map forallb_map. eapply all_checks_eq; [exact X|]. intros d [ht hb]. cbn. now rw ht hb.
+  - destruct p as [? []]; cbn in *; try reflexivity.
+    destruct X as [ht [hd hv]]. rw !forallb_map ht hd.
+    f_equal. f_equal. eapply all_checks_eq; [exact hv|]. intros v ih. apply ih.
+Qed.
+
+Lemma recursive_app_syntax_names rargs t :
+  forall napp t' depth spine,
+  eq_term_upto_univ_napp empty_global_env eq eq napp t t' ->
+  check_recursive_app_syntax_spine rargs depth t spine =
+  check_recursive_app_syntax_spine rargs depth t' spine.
+Proof.
+  induction t using term_forall_list_ind; intros napp t' depth spine eqnames;
+    inversion eqnames; subst; cbn; try reflexivity.
+  all: try solve [eauto | f_equal; eauto | f_equal; [f_equal; eauto|eauto]].
+  all: try solve [apply All2_forallb_eq;
+    match goal with h : All2 _ ?args _, ih : All _ ?args |- _ =>
+      eapply All2_All_mix_left in h; [|exact ih]; eapply All2_impl; [exact h|] end;
+    intros x y [ih h]; eapply ih; eauto].
+  - rw (raw_field_head_names _ _ _ _ X2). f_equal; eauto.
+  - destruct X as [pars [indices [_ ret]]].
+    destruct X1 as [epars [eindices [_ [_ [ectx ereturn]]]]].
+    rw (IHt _ _ depth [] X2) (All2_length ectx) (ret _ _ _ _ ereturn).
+    have ep : forallb (fun t => check_recursive_app_syntax_spine rargs depth t []) (pparams p) =
+      forallb (fun t => check_recursive_app_syntax_spine rargs depth t []) (pparams p').
+    { apply All2_forallb_eq. eapply All2_All_mix_left in epars; [|exact pars].
+      eapply All2_impl; [exact epars|]. intros x y [ih h]. eapply ih; eauto. }
+    have ei : forallb (fun t => check_recursive_app_syntax_spine rargs depth t []) (pindices p) =
+      forallb (fun t => check_recursive_app_syntax_spine rargs depth t []) (pindices p').
+    { apply All2_forallb_eq. eapply All2_All_mix_left in eindices; [|exact indices].
+      eapply All2_impl; [exact eindices|]. intros x y [ih h]. eapply ih; eauto. }
+    rw ep ei. f_equal. apply All2_forallb_eq.
+    eapply All2_All_mix_left in X3; [|exact X0].
+    eapply All2_impl; [exact X3|]. intros a c [[_ ih] [ctx body]].
+    rw (All2_length ctx). eapply ih; eauto.
+  - match goal with h : eq_mfixpoint _ _ _ _ |- _ => rename h into em end.
+    rw (All2_length em). apply All2_forallb_eq.
+    eapply All2_All_mix_left in em; [|exact X].
+    eapply All2_impl; [exact em|]. intros a c [[ht hb] [et [eb _]]].
+    f_equal; [eapply ht|eapply hb]; eauto.
+  - match goal with h : eq_mfixpoint _ _ _ _ |- _ => rename h into em end.
+    rw (All2_length em). apply All2_forallb_eq.
+    eapply All2_All_mix_left in em; [|exact X].
+    eapply All2_impl; [exact em|]. intros a c [[ht hb] [et [eb _]]].
+    f_equal; [eapply ht|eapply hb]; eauto.
+  - match goal with h : onPrims _ _ _ _ |- _ => inversion h; subst end.
+    all: cbn in X |- *; try reflexivity.
+    destruct X as [ht [hd hv]]. f_equal; [f_equal|].
+    + apply All2_forallb_eq. eapply All2_All_mix_left in X3; [|exact hv].
+      eapply All2_impl; [exact X3|]. intros x y [ih h]. eapply ih; eauto.
+    + eapply hd; eauto.
+    + eapply ht; eauto.
+Qed.
+
+End RecursiveApplicationSyntax.

@@ -221,7 +221,8 @@ Definition apply_hypothesis (rarg : nat) (ctx_args_indhyp : context) (binder_dep
   end.
 
 (** Replace recursive calls identified by [rargs] with adjacent IH applications.
-    Preserve the context, ordinary variables, and erased annotations. Read IH
+    Preserve the context and ordinary variables. Visit ambient annotations as
+    well, since encoding nested fixpoints can introduce calls in them. Read IH
     types from [ctx_args_indhyp] in this same context; retain unmatched calls.
     [spine] accumulates transformed arguments in application order. *)
 Fixpoint substitute_reccall (rargs : list (nat * nat))
@@ -243,9 +244,10 @@ Fixpoint substitute_reccall (rargs : list (nat * nat))
       end
   | tApp na sA sB A B f arg =>
       let arg' := replace_calls arg [] in
-      replace_calls f (mk_app_annot na sA sB A B arg' :: spine)
+      replace_calls f (mk_app_annot na sA sB (replace_calls A [])
+        (replace_calls_under_binders 1 B []) arg' :: spine)
   | tUp s s' A => apply_spine (tUp s s' (replace_calls A []))
-  | tUpA T s f => apply_spine (tUpA T s (replace_calls f []))
+  | tUpA T s f => apply_spine (tUpA (replace_calls T []) s (replace_calls f []))
   | tStr names payload e => apply_spine (tStr names payload (replace_calls e []))
   | tNat _ _ => apply_spine t
   | tVar name => apply_spine (tVar name)
@@ -263,7 +265,7 @@ Fixpoint substitute_reccall (rargs : list (nat * nat))
   | tLambda na sA sB A B body =>
       let A' := replace_calls A [] in
       let body' := replace_calls_under_binders 1 body [] in
-      apply_spine (tLambda na sA sB A' B body')
+      apply_spine (tLambda na sA sB A' (replace_calls_under_binders 1 B []) body')
   | tProd na sA sB A body =>
       let A' := replace_calls A [] in
       let body' := replace_calls_under_binders 1 body [] in
@@ -272,10 +274,10 @@ Fixpoint substitute_reccall (rargs : list (nat * nat))
       let value' := replace_calls value [] in
       let A' := replace_calls A [] in
       let body' := replace_calls_under_binders 1 body [] in
-      apply_spine (tLetIn na sA value' A' body' B)
+      apply_spine (tLetIn na sA value' A' body' (replace_calls_under_binders 1 B []))
   | tProj pr u params s value =>
       let value' := replace_calls value [] in
-      apply_spine (tProj pr u params s value')
+      apply_spine (tProj pr u (map (fun p => replace_calls p []) params) s value')
   | tCase ci p value branches =>
       (** Cached contexts are declaration-local schemas, not program terms. *)
       let params := map (fun (a : term) => replace_calls a []) p.(pparams) in

@@ -513,6 +513,159 @@ Lemma check_fix_context Σ Γ Γ' defs :
   check_fix Σ Γ defs = check_fix Σ Γ' defs.
 Proof. reflexivity. Qed.
 
+Import PCUICFixPremGuardLemmas.UniformScopes.
+
+Lemma check_uniform_scopes_environment Σ Σ' defs :
+  (forall kn mib u prefix,
+    recover_fixpoint_block Σ (map skeleton_def defs) = Some (kn, mib, u, prefix) ->
+    exists mib', recover_fixpoint_block Σ' (map skeleton_def defs) = Some (kn, mib', u, prefix)) ->
+  check_uniform_scopes Σ defs -> check_uniform_scopes Σ' defs.
+Proof.
+  unfold check_uniform_scopes.
+  destruct (recover_fixpoint_block Σ (map skeleton_def defs)) as [[[[kn mib] u] prefix]|];
+    [|discriminate].
+  intros recovered. destruct (recovered _ _ _ _ eq_refl) as [mib' ->]. auto.
+Qed.
+
+Lemma check_uniform_scopes_raise Σ defs defs' :
+  raised_mfix defs defs' -> check_uniform_scopes Σ defs -> check_uniform_scopes Σ defs'.
+Proof.
+  intros raised. unfold check_uniform_scopes. rw -(raised_mfix_skeleton _ _ raised).
+  destruct (recover_fixpoint_block Σ (map skeleton_def defs)) as [[[[kn mib] u] prefix]|];
+    [|auto].
+  induction raised as [|d d' ds ds' [->|[upper ->]] rel ih];
+    cbn [forallb]; [auto| |rw check_uniform_arguments_raise].
+  all: apply Descent.andb_preserves; auto.
+Qed.
+
+Lemma check_uniform_scopes_names Σ defs defs' focus :
+  upto_names (tFix defs focus) (tFix defs' focus) ->
+  check_uniform_scopes Σ defs -> check_uniform_scopes Σ defs'.
+Proof.
+  intros names. inversion names; subst.
+  match goal with hm : eq_mfixpoint _ _ _ _ |- _ => rename hm into paired end.
+  unfold check_uniform_scopes.
+  have head : recover_fixpoint_block Σ (map skeleton_def defs) =
+      recover_fixpoint_block Σ (map skeleton_def defs').
+  { destruct paired as [|d d' ds ds' [ty [_ [[r] _]]] tail]; [reflexivity|].
+    cbn [map]. apply recover_fixpoint_block_names;
+      cbn [skeleton_def map_def_su dtype rarg]; [now apply E.nl_skeleton_upto_names|exact r]. }
+  rw -head.
+  destruct (recover_fixpoint_block Σ (map skeleton_def defs)) as [[[[kn mib] u] prefix]|];
+    [|discriminate].
+  clear names head.
+  induction paired as [|d d' ds ds' [ty [_ [[r] _]]] tail ih]; [auto|].
+  cbn [forallb]. apply Descent.andb_preserves; [|exact ih].
+  now apply check_uniform_arguments_names.
+Qed.
+
+Lemma check_uniform_scopes_instance Σ defs v :
+  check_uniform_scopes Σ defs -> check_uniform_scopes Σ (subst_instance_mfix defs v).
+Proof.
+  unfold check_uniform_scopes. rw skeleton_subst_instance_mfix.
+  destruct (map skeleton_def defs) as [|d ds] eqn:sk; [discriminate|].
+  destruct (recover_fixpoint_block Σ (d :: ds)) as [[[[kn mib] u] prefix]|] eqn:found;
+    [|discriminate].
+  change (subst_instance_mfix (d :: ds) v) with
+    (map_def_su (subst_instance_sort v) (subst_instance v) (subst_instance v) d ::
+      subst_instance_mfix ds v).
+  rw (recover_fixpoint_block_instance _ _ _ _ _ _ _ v _ found).
+  cbn [subst_instance_prefix prefix_uniform prefix_nfixed]. rw length_map.
+  unfold subst_instance_mfix. rw forallb_map. clear sk found.
+  induction defs; cbn [forallb]; [auto|].
+  apply Descent.andb_preserves; [|exact IHdefs].
+  now rw check_uniform_arguments_instance.
+Qed.
+
+Lemma check_uniform_scopes_inst Σ defs σ :
+  check_uniform_scopes Σ defs -> check_uniform_scopes Σ (inst_mfix defs σ).
+Proof.
+  unfold check_uniform_scopes. rw skeleton_inst_mfix.
+  set σ' := fun i => annotation_skeleton (σ i).
+  destruct (map skeleton_def defs) as [|d ds] eqn:sk; [discriminate|].
+  destruct (recover_fixpoint_block Σ (d :: ds)) as [[[[kn mib] u] prefix]|] eqn:found;
+    [|discriminate].
+  change (inst_mfix (d :: ds) σ') with
+    (map_def (inst σ') (inst (up #|d :: ds| σ')) d ::
+      map (map_def (inst σ') (inst (up #|d :: ds| σ'))) ds).
+  rw (recover_fixpoint_block_inst _ _ _ _ _ _ _ _ _ _ found).
+  cbn [inst_prefix prefix_uniform prefix_nfixed]. rw length_map.
+  unfold inst_mfix. rw forallb_map. clear sk found.
+  set n := #|defs|. induction defs; cbn [forallb]; [auto|].
+  apply Descent.andb_preserves; [now apply check_uniform_arguments_inst|exact IHdefs].
+Qed.
+
+Lemma check_uniform_scopes_rename Σ defs f :
+  check_uniform_scopes Σ defs -> check_uniform_scopes Σ (rename_mfix defs f).
+Proof.
+  have same : rename_mfix defs f = inst_mfix defs (ren f).
+  { unfold rename_mfix, inst_mfix. apply map_ext. intro d.
+    unfold map_def. f_equal.
+    - apply rename_inst.
+    - rw rename_inst. apply inst_ext. intros i. symmetry. apply ren_shiftn. }
+  rw same. exact (check_uniform_scopes_inst _ _ _).
+Qed.
+
+(** Stability of the raw application check for a mutual block. *)
+Module RS := PCUICFixPremGuardLemmas.RecursiveApplicationSyntax.
+
+Lemma check_recursive_app_syntax_inst defs σ :
+  check_recursive_app_syntax defs -> check_recursive_app_syntax (inst_mfix defs σ).
+Proof.
+  unfold check_recursive_app_syntax, inst_mfix.
+  rw map_map forallb_map. cbn [map_def map_def_su rarg dbody]. rw -/(map rarg defs).
+  apply forallb_impl. intros d _ checked.
+  have stable := RS.recursive_app_syntax_inst (map rarg defs) d.(dbody) 0 σ [] checked.
+  now rw length_map in stable.
+Qed.
+
+Lemma check_recursive_app_syntax_rename defs f :
+  check_recursive_app_syntax defs -> check_recursive_app_syntax (rename_mfix defs f).
+Proof.
+  have same : rename_mfix defs f = inst_mfix defs (ren f).
+  { unfold rename_mfix, inst_mfix. apply map_ext. intro d.
+    unfold map_def. f_equal.
+    - apply rename_inst.
+    - rw rename_inst. apply inst_ext. intros i. symmetry. apply ren_shiftn. }
+  rw same. exact (check_recursive_app_syntax_inst _ _).
+Qed.
+
+Lemma check_recursive_app_syntax_instance defs v :
+  check_recursive_app_syntax defs ->
+  check_recursive_app_syntax (subst_instance_mfix defs v).
+Proof.
+  unfold check_recursive_app_syntax, subst_instance_mfix.
+  rw map_map forallb_map. cbn [map_def_su rarg dbody]. rw -/(map rarg defs).
+  apply forallb_impl. intros d _. now rw RS.recursive_app_syntax_instance.
+Qed.
+
+Lemma check_recursive_app_syntax_raise defs defs' :
+  raised_mfix defs defs' -> check_recursive_app_syntax defs -> check_recursive_app_syntax defs'.
+Proof.
+  intros raised. unfold check_recursive_app_syntax.
+  have rargs := raised_mfix_map rarg defs defs' (fun _ _ => eq_refl) raised.
+  rw rargs.
+  now rw (raised_mfix_forallb
+    (fun d => check_recursive_app_syntax_spine (map rarg defs) 0 d.(dbody) [])
+    _ _ (fun _ _ => eq_refl) raised).
+Qed.
+
+Lemma check_recursive_app_syntax_names defs defs' focus :
+  upto_names (tFix defs focus) (tFix defs' focus) ->
+  check_recursive_app_syntax defs -> check_recursive_app_syntax defs'.
+Proof.
+  intro paired. inversion paired; subst.
+  match goal with em : eq_mfixpoint _ _ _ _ |- _ => rename em into members end.
+  have rargs : map rarg defs = map rarg defs'.
+  { apply All2_eq; apply All2_map; eapply All2_impl; [exact members|].
+    intros x y [_ [_ [r _]]]. exact r. }
+  unfold check_recursive_app_syntax. rw -rargs.
+  suff -> : forallb (fun d => check_recursive_app_syntax_spine (map rarg defs) 0 (dbody d) []) defs =
+    forallb (fun d => check_recursive_app_syntax_spine (map rarg defs) 0 (dbody d) []) defs' by auto.
+  apply All2_forallb_eq; eapply All2_impl; [exact members|].
+  intros x y [_ [body _]]. now apply (RS.recursive_app_syntax_names _ _ 0).
+Qed.
+
 Theorem prem_guard_checker_correct {cf : checker_flags} :
   @GuardCheckerCorrect cf prem_guard_checker.
 Proof.
@@ -521,21 +674,25 @@ Proof.
     + intros Σ Γ defs defs' raised. unfold check_fix.
       move/andP=> [shape annotations]. apply/andP; split.
       * now apply (check_fix_shape_raise _ _ _ raised).
-      * move/andP: annotations => [/andP [classes sorts] free].
+      * move/andP: annotations => [/andP [/andP [/andP [classes sorts] free] syntax] uniform].
+        apply/andP; split; [|now eapply check_uniform_scopes_raise].
+        apply/andP; split; [|now eapply check_recursive_app_syntax_raise].
         apply/andP; split; [apply/andP; split|now rw -(fixpoint_annotations_free_raise _ _ raised)].
         -- now apply (check_sort_classes_raise _ _ _ raised).
         -- eapply check_common_result_sort_preserved with (f := id); [|exact sorts].
-           clear shape classes sorts free.
+           clear shape classes sorts free syntax uniform.
            induction raised as [|d d' ds ds' [->|[upper ->]] rel ih];
              constructor; auto.
     + intros Σ Γ defs defs' focus names. unfold check_fix.
       move/andP=> [shape annotations]. apply/andP; split.
       * now rw -(check_fix_shape_upto_names _ _ _ _ names).
-      * move/andP: annotations => [/andP [classes sorts] free].
+      * move/andP: annotations => [/andP [/andP [/andP [classes sorts] free] syntax] uniform].
+        apply/andP; split; [|exact (check_uniform_scopes_names _ _ _ _ names uniform)].
+        apply/andP; split; [|exact (check_recursive_app_syntax_names _ _ _ names syntax)].
         apply/andP; split; [apply/andP; split|now rw -(fixpoint_annotations_free_names _ _ _ names)].
         -- now apply (check_sort_classes_names _ _ _ _ names).
         -- eapply check_common_result_sort_preserved with (f := id); [|exact sorts].
-           clear shape classes sorts free.
+           clear shape classes sorts free syntax uniform.
            depelim names.
            match goal with H : eq_mfixpoint _ _ _ _ |- _ =>
              unfold eq_mfixpoint in H;
@@ -546,16 +703,27 @@ Proof.
     + intros Σ Σ' Γ defs extends. unfold check_fix.
       move/andP=> [shape annotations]. apply/andP; split.
       * eapply check_fix_shape_extends; eassumption.
-      * exact annotations.
+      * move/andP: annotations => [existing uniform]. apply/andP; split; [exact existing|].
+        eapply check_uniform_scopes_environment; [|exact uniform].
+        intros kn mib u prefix recovered.
+        destruct extends as [_ lookup _ _].
+        destruct (recover_fixpoint_block_environment _ _ _ _ _ _ _
+          (fun k decl found => ex_intro _ decl (conj (lookup _ _ found) eq_refl)) recovered)
+          as [mib' [target _]]. now exists mib'.
     + intros Σ kn md Γ defs declared. unfold check_fix.
       move/andP=> [shape annotations]. apply/andP; split.
       * eapply check_fix_shape_complete; eassumption.
-      * exact annotations.
+      * move/andP: annotations => [existing uniform]. apply/andP; split; [exact existing|].
+        eapply check_uniform_scopes_environment; [|exact uniform].
+        intros block mib u prefix recovered. exists mib.
+        now eapply recover_fixpoint_block_complete.
     + intros _ Σ Γ Γ' defs _. unfold check_fix. exact (fun h => h).
     + intros _ Σ Γ defs v univs _. unfold check_fix.
       move/andP=> [shape annotations]. apply/andP; split.
       * now apply check_fix_shape_instance.
-      * move/andP: annotations => [/andP [classes sorts] free].
+      * move/andP: annotations => [/andP [/andP [/andP [classes sorts] free] syntax] uniform].
+        apply/andP; split; [|now eapply check_uniform_scopes_instance].
+        apply/andP; split; [|now eapply check_recursive_app_syntax_instance].
         apply/andP; split; [apply/andP; split|now rw fixpoint_annotations_free_instance].
         -- now apply check_sort_classes_instance.
         -- apply (check_common_result_sort_map (subst_instance_sort v)).
@@ -564,7 +732,9 @@ Proof.
     + intros flags pc Σ wfΣ Γ Δ defs σ _. unfold check_fix.
       move/andP=> [shape annotations]. apply/andP; split.
       * now apply check_fix_shape_inst.
-      * move/andP: annotations => [/andP [classes sorts] free].
+      * move/andP: annotations => [/andP [/andP [/andP [classes sorts] free] syntax] uniform].
+        apply/andP; split; [|now eapply check_uniform_scopes_inst].
+        apply/andP; split; [|now eapply check_recursive_app_syntax_inst].
         apply/andP; split; [apply/andP; split|now apply fixpoint_annotations_free_inst].
         -- now apply check_sort_classes_inst.
         -- apply (check_common_result_sort_map id); [|exact sorts].
@@ -572,7 +742,9 @@ Proof.
     + intros flags pc P Σ wfΣ Γ Δ defs f _. unfold check_fix.
       move/andP=> [shape annotations]. apply/andP; split.
       * now apply check_fix_shape_rename.
-      * move/andP: annotations => [/andP [classes sorts] free].
+      * move/andP: annotations => [/andP [/andP [/andP [classes sorts] free] syntax] uniform].
+        apply/andP; split; [|now eapply check_uniform_scopes_rename].
+        apply/andP; split; [|now eapply check_recursive_app_syntax_rename].
         apply/andP; split; [apply/andP; split|now apply fixpoint_annotations_free_rename].
         -- now apply check_sort_classes_rename.
         -- unfold rename_mfix.
