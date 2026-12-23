@@ -2674,12 +2674,12 @@ Proof.
   - exact IHt3.
 Qed.
 
-Lemma recursive_app_syntax_outside rargs t :
+Lemma recursive_app_syntax_outside rargs nfixed t :
   forall depth f spine, outside_recursion_window depth #|rargs| f ->
-  check_recursive_app_syntax_spine rargs depth (rename f t) spine = true.
+  check_recursive_app_syntax_spine_with_fixed rargs nfixed depth (rename f t) spine = true.
 Proof.
   induction t using term_forall_list_ind; intros depth f spine outside;
-    cbn [rename check_recursive_app_syntax_spine]; try reflexivity.
+    cbn [rename check_recursive_app_syntax_spine_with_fixed]; try reflexivity.
   - now rw recursive_argument_position_outside.
   - rw (IHt1 _ _ [] outside). apply IHt2.
     replace (S depth) with (depth + 1) by lia. now apply outside_recursion_window_shift.
@@ -2724,12 +2724,12 @@ Proof.
   - exact (ih tail).
 Qed.
 
-Lemma recursive_app_syntax_inst rargs t :
-  forall depth σ spine, check_recursive_app_syntax_spine rargs depth t spine ->
-  check_recursive_app_syntax_spine rargs depth (inst (up (depth + #|rargs|) σ) t) spine.
+Lemma recursive_app_syntax_inst rargs nfixed t :
+  forall depth σ spine, check_recursive_app_syntax_spine_with_fixed rargs nfixed depth t spine ->
+  check_recursive_app_syntax_spine_with_fixed rargs nfixed depth (inst (up (depth + #|rargs|) σ) t) spine.
 Proof.
   induction t using term_forall_list_ind; intros depth σ spine accepted;
-    cbn [inst check_recursive_app_syntax_spine] in *; try exact accepted.
+    cbn [inst check_recursive_app_syntax_spine_with_fixed] in *; try exact accepted.
   - unfold up. destruct (Nat.leb_spec (depth + #|rargs|) n) as [above|below]; [|exact accepted].
     apply recursive_app_syntax_outside. intros i. right. unfold rshiftk. lia.
   - move/andP: accepted => [hA hB]. apply/andP. split; [now apply IHt1|].
@@ -2788,9 +2788,9 @@ Proof.
     try reflexivity; eauto.
 Qed.
 
-Lemma recursive_app_syntax_instance rargs t :
-  forall depth spine u, check_recursive_app_syntax_spine rargs depth (subst_instance u t) spine =
-  check_recursive_app_syntax_spine rargs depth t spine.
+Lemma recursive_app_syntax_instance rargs nfixed t :
+  forall depth spine u, check_recursive_app_syntax_spine_with_fixed rargs nfixed depth (subst_instance u t) spine =
+  check_recursive_app_syntax_spine_with_fixed rargs nfixed depth t spine.
 Proof.
   induction t using term_forall_list_ind; intros depth spine instu; cbn; try reflexivity.
   all: try solve [now rw ?IHt ?IHt1 ?IHt2 ?IHt3 ?IHt4].
@@ -2798,11 +2798,11 @@ Proof.
   - now rw IHt3 IHt4 raw_field_head_instance.
   - destruct X as [pars [indices [_ ret]]].
     rw IHt !forallb_map.
-    have epars : forallb (fun t => check_recursive_app_syntax_spine rargs depth (subst_instance instu t) []) p.(pparams) =
-      forallb (fun t => check_recursive_app_syntax_spine rargs depth t []) p.(pparams).
+    have epars : forallb (fun t => check_recursive_app_syntax_spine_with_fixed rargs nfixed depth (subst_instance instu t) []) p.(pparams) =
+      forallb (fun t => check_recursive_app_syntax_spine_with_fixed rargs nfixed depth t []) p.(pparams).
     { eapply all_checks_eq; [exact pars|]. intros x ih. apply ih. }
-    have eidx : forallb (fun t => check_recursive_app_syntax_spine rargs depth (subst_instance instu t) []) p.(pindices) =
-      forallb (fun t => check_recursive_app_syntax_spine rargs depth t []) p.(pindices).
+    have eidx : forallb (fun t => check_recursive_app_syntax_spine_with_fixed rargs nfixed depth (subst_instance instu t) []) p.(pindices) =
+      forallb (fun t => check_recursive_app_syntax_spine_with_fixed rargs nfixed depth t []) p.(pindices).
     { eapply all_checks_eq; [exact indices|]. intros x ih. apply ih. }
     rw epars eidx ?length_map ?ret. f_equal.
     eapply all_checks_eq; [exact X0|]. intros branch [_ ih].
@@ -2814,11 +2814,11 @@ Proof.
     f_equal. f_equal. eapply all_checks_eq; [exact hv|]. intros v ih. apply ih.
 Qed.
 
-Lemma recursive_app_syntax_names rargs t :
+Lemma recursive_app_syntax_names rargs nfixed t :
   forall napp t' depth spine,
   eq_term_upto_univ_napp empty_global_env eq eq napp t t' ->
-  check_recursive_app_syntax_spine rargs depth t spine =
-  check_recursive_app_syntax_spine rargs depth t' spine.
+  check_recursive_app_syntax_spine_with_fixed rargs nfixed depth t spine =
+  check_recursive_app_syntax_spine_with_fixed rargs nfixed depth t' spine.
 Proof.
   induction t using term_forall_list_ind; intros napp t' depth spine eqnames;
     inversion eqnames; subst; cbn; try reflexivity.
@@ -2831,12 +2831,12 @@ Proof.
   - destruct X as [pars [indices [_ ret]]].
     destruct X1 as [epars [eindices [_ [_ [ectx ereturn]]]]].
     rw (IHt _ _ depth [] X2) (All2_length ectx) (ret _ _ _ _ ereturn).
-    have ep : forallb (fun t => check_recursive_app_syntax_spine rargs depth t []) (pparams p) =
-      forallb (fun t => check_recursive_app_syntax_spine rargs depth t []) (pparams p').
+    have ep : forallb (fun t => check_recursive_app_syntax_spine_with_fixed rargs nfixed depth t []) (pparams p) =
+      forallb (fun t => check_recursive_app_syntax_spine_with_fixed rargs nfixed depth t []) (pparams p').
     { apply All2_forallb_eq. eapply All2_All_mix_left in epars; [|exact pars].
       eapply All2_impl; [exact epars|]. intros x y [ih h]. eapply ih; eauto. }
-    have ei : forallb (fun t => check_recursive_app_syntax_spine rargs depth t []) (pindices p) =
-      forallb (fun t => check_recursive_app_syntax_spine rargs depth t []) (pindices p').
+    have ei : forallb (fun t => check_recursive_app_syntax_spine_with_fixed rargs nfixed depth t []) (pindices p) =
+      forallb (fun t => check_recursive_app_syntax_spine_with_fixed rargs nfixed depth t []) (pindices p').
     { apply All2_forallb_eq. eapply All2_All_mix_left in eindices; [|exact indices].
       eapply All2_impl; [exact eindices|]. intros x y [ih h]. eapply ih; eauto. }
     rw ep ei. f_equal. apply All2_forallb_eq.
@@ -2860,6 +2860,70 @@ Proof.
       eapply All2_impl; [exact X3|]. intros x y [ih h]. eapply ih; eauto.
     + eapply hd; eauto.
     + eapply ht; eauto.
+Qed.
+
+(** The encoder proofs only use the structural argument check. *)
+Lemma recursive_app_syntax_forget_fixed rargs nfixed t :
+  forall depth spine,
+    check_recursive_app_syntax_spine_with_fixed rargs nfixed depth t spine ->
+    check_recursive_app_syntax_spine rargs depth t spine.
+Proof.
+  unfold check_recursive_app_syntax_spine.
+  induction t using term_forall_list_ind; intros depth spine accepted;
+    cbn [check_recursive_app_syntax_spine_with_fixed] in *; try exact accepted.
+  - destruct (recursive_argument_position rargs depth n); [|reflexivity].
+    now apply andb_true_iff in accepted as [_ structural].
+  - move/andP: accepted => [hA hB]. apply/andP. split; [now apply IHt1|now apply IHt2].
+  - move/andP: accepted => [hA hb]. apply/andP. split; [now apply IHt1|now apply IHt3].
+  - move/andP: accepted => [/andP [hv hA] hb].
+    apply/andP. split; [apply/andP; split; [now apply IHt1|now apply IHt2]|now apply IHt3].
+  - move/andP: accepted => [ha hf]. apply/andP. split; [now apply IHt4|now apply IHt3].
+  - eapply all_checks_imply; [exact X| |exact accepted]. intros x ih. apply ih.
+  - eapply all_checks_imply; [exact X| |exact accepted]. intros x ih. apply ih.
+  - destruct X as [pars [indices [_ ret]]].
+    move/andP: accepted => [/andP [/andP [/andP [hp hi] hr] hc] hb].
+    apply/andP; split; [apply/andP; split; [apply/andP; split; [apply/andP; split|]|]|].
+    + eapply all_checks_imply; [exact pars| |exact hp]. intros x ih. apply ih.
+    + eapply all_checks_imply; [exact indices| |exact hi]. intros x ih. apply ih.
+    + now apply ret.
+    + now apply IHt.
+    + eapply all_checks_imply; [exact X0| |exact hb]. intros branch [_ ih]. apply ih.
+  - now apply IHt.
+  - eapply all_checks_imply; [exact X| |exact accepted].
+    intros d [ht hb]. move/andP=> [hdt hdb]. apply/andP. split; [now apply ht|now apply hb].
+  - eapply all_checks_imply; [exact X| |exact accepted].
+    intros d [ht hb]. move/andP=> [hdt hdb]. apply/andP. split; [now apply ht|now apply hb].
+  - destruct p as [? []]; cbn in *; try exact accepted.
+    destruct X as [ht [hd hv]].
+    move/andP: accepted => [/andP [hvalues hdd] hdt].
+    apply/andP; split; [apply/andP; split|now apply ht].
+    + eapply all_checks_imply; [exact hv| |exact hvalues]. intros value ih. apply ih.
+    + now apply hd.
+  - now apply IHt.
+  - now apply IHt2.
+  - now apply IHt.
+Qed.
+
+Lemma recursive_app_literal_fixed_argument rargs nfixed depth index arguments rarg position :
+  recursive_argument_position rargs depth index = Some rarg ->
+  check_fixed_prefix depth nfixed (map annotation_skeleton arguments) ->
+  check_recursive_app_syntax_spine_with_fixed rargs nfixed depth (tRel index)
+    (map (raw_field_head depth) arguments) ->
+  position < nfixed ->
+  nth_error arguments position = Some (tRel (depth - S position)).
+Proof.
+  intros found shaped checked fixed.
+  assert (member : In position (seq 0 nfixed)) by (apply in_seq; lia).
+  unfold check_fixed_prefix in shaped.
+  move/forallb_forall: shaped => /(_ position member).
+  cbn [check_recursive_app_syntax_spine_with_fixed] in checked.
+  rw found in checked. move/andP: checked => [checked _].
+  move/forallb_forall: checked => /(_ position member).
+  rw !nth_error_map.
+  destruct (nth_error arguments position) as [arg|]; [|discriminate].
+  destruct arg; cbn [option_map annotation_skeleton raw_field_head];
+    try discriminate.
+  intros _ same. apply eqb_eq in same. now subst.
 Qed.
 
 End RecursiveApplicationSyntax.

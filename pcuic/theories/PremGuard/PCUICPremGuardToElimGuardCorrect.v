@@ -3452,8 +3452,9 @@ Proof.
        fold nuniform. unfold read_prefix_data. fold nvarying.
        rw fits arity. cbn [andb]. rw params. cbn [obind].
        eexists. split; reflexivity. }
-  cbn [forallb prefix_uniform prefix_nfixed] in uniform_ok.
-  move/andP: uniform_ok => [head_ok _].
+  move/andP: uniform_ok => [uniform_arguments _].
+  cbn [forallb prefix_uniform prefix_nfixed] in uniform_arguments.
+  move/andP: uniform_arguments => [head_ok _].
   unfold check_uniform_arguments, structural_arguments in head_ok.
   unfold structural_inductive_view in viewed.
   destruct (strip_prods d.(rarg) d.(dtype)) as [[tele ty]|]; cbn [obind] in viewed, head_ok; [|discriminate].
@@ -4148,7 +4149,8 @@ Proof.
   - cbn [strip_lambdas Nat.add]. now intros [= <-].
   - destruct t; cbn [strip_lambdas]; try discriminate.
     intros stripped syntax scoped.
-    cbn [check_recursive_app_syntax_spine annotation_free_vars] in syntax, scoped.
+    cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed
+      annotation_free_vars] in syntax, scoped.
     move/andP: syntax => [_ body].
     move/and3P: scoped => [_ _ body_scope].
     rw outside_recursive_block_under in body_scope.
@@ -4168,8 +4170,10 @@ Proof.
   intros guarded source stripped branch_at.
   move/andP: guarded => [_ annotations].
   unfold check_fix_annotations in annotations.
-  move/andP: annotations => [/andP [/andP [_ scoped] syntax] _].
-  unfold fixpoint_annotations_free in scoped. unfold check_recursive_app_syntax in syntax.
+  move/andP: annotations => [/andP [_ scoped] uniform].
+  have syntax := PCUICFixPremGuardCorrect.check_uniform_scopes_recursive_app_syntax _ _ uniform.
+  unfold fixpoint_annotations_free in scoped.
+  unfold check_recursive_app_syntax, check_recursive_app_syntax_with_fixed in syntax.
   have body_syntax := proj1 (forallb_forall _ _) syntax d source.
   have body_scope := proj1 (forallb_forall _ _) scoped d source.
   have same : outside_recursive_block #|map rarg defs| 0 ≐1 (fun i => #|defs| <=? i).
@@ -4178,7 +4182,7 @@ Proof.
   rw -(annotation_vars_ext false _ _ _ same) in body_scope.
   have [case_syntax case_scope] :=
     strip_lambdas_recursive_checks _ _ _ _ _ stripped body_syntax body_scope.
-  cbn [check_recursive_app_syntax_spine] in case_syntax.
+  cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in case_syntax.
   cbn [annotation_free_vars] in case_scope.
   move/andP: case_syntax => [_ syntax_branches].
   move/and4P: case_scope => [_ _ _ scope_branches].
@@ -4633,7 +4637,9 @@ Proof.
   have inside : outside_recursive_block #|map rarg defs| (depth + #|ctx|) index = false
     by now rw length_map.
   destruct (recursive_argument_position_some_inside _ _ _ inside) as [selected selected_at].
-  cbn [check_recursive_app_syntax_spine] in raw. rw selected_at in raw.
+  cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
+  rw selected_at in raw.
+  cbn [seq forallb andb] in raw.
   cbn [guard_fix_body_spine] in shape.
   assert (same_selected : is_fix_struct #|defs| defs Δ index = Some selected).
   { unfold is_fix_struct, recursive_argument_position in *. rw !length_map in selected_at. rw len.
@@ -4702,14 +4708,14 @@ Proof.
     cbn [recursive_calls_exposed]. split; [exact dom|].
     split; [exact cod|]. split; [exact arg|].
     cbn [annotation_skeleton guard_fix_body_spine] in shaped.
-    cbn [check_recursive_app_syntax_spine] in raw.
+    cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
     move/andP: shaped => [_ f_shape]. move/andP: raw => [_ f_raw].
     apply (IHt3 (t4 :: original) trailing); try eassumption.
     eapply recursive_spine_agreement_push; [|reflexivity].
     exact agrees. }
   { cbn [recursive_application_subterms] in subterms.
     destruct subterms as [arity fn].
-    cbn [check_recursive_app_syntax_spine] in raw.
+    cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
     destruct (recursive_call_arguments_needed (map rarg defs) (depth + #|ctx|) t2)
       as [[|needed]|] eqn:pending.
     1,3: cbn [recursive_calls_exposed]; rw recursive_arguments_needed_method_arguments pending;
@@ -4882,7 +4888,9 @@ Proof.
     (proj2 (Nat.leb_gt (cutoff + #|defs|) (cutoff + (index - #|Δ|))) ltac:(lia)) /=.
   have inside : outside_recursive_block #|map rarg defs| #|Δ| index = false by now rw length_map.
   destruct (recursive_argument_position_some_inside _ _ _ inside) as [selected selected_at].
-  cbn [check_recursive_app_syntax_spine] in raw. rw selected_at in raw.
+  cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
+  rw selected_at in raw.
+  cbn [seq forallb andb] in raw.
   cbn [guard_fix_body_spine] in shape.
   assert (same_selected : is_fix_struct #|defs| defs Δ index = Some selected).
   { unfold is_fix_struct, recursive_argument_position in *. rw !length_map in selected_at.
@@ -4954,13 +4962,13 @@ Proof.
     cbn [inst recursive_calls_exposed]. split; [exact dom|].
     split; [exact cod|]. split; [exact arg|].
     cbn [annotation_skeleton guard_fix_body_spine] in shaped.
-    cbn [check_recursive_app_syntax_spine] in raw.
+    cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
     move/andP: shaped => [_ f_shape]. move/andP: raw => [_ f_raw].
     apply (IHt3 (t4 :: original) trailing); try eassumption.
     eapply relocated_spine_push; [exact move_fields|exact agrees|reflexivity|reflexivity]. }
   { cbn [relocated_application_subterms] in subterms.
     destruct subterms as [arity fn].
-    cbn [check_recursive_app_syntax_spine] in raw.
+    cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
     have pending_same := relocated_pending_arguments (map rarg defs) #|Δ| (depth + #|ctx|) t2 σ
       ltac:(now rw length_map).
     destruct (recursive_call_arguments_needed (map rarg defs) #|Δ| t2)
@@ -5225,6 +5233,7 @@ Proof.
     intros Δ depth σ original trailing moved fields shaped raw scopes no_evars;
     cbn [relocated_application_subterms inst recursive_calls_exposed]; try exact I;
     cbn [annotation_skeleton guard_fix_body_spine check_recursive_app_syntax_spine
+      check_recursive_app_syntax_spine_with_fixed
       annotation_free_vars evar_free] in shaped, raw, scopes, no_evars; try discriminate.
   { move/andP: shaped => [hA hB]. move/andP: raw => [hA' hB'].
     move/andP: scopes => [scA scB]. move/andP: no_evars => [noA noB].
@@ -5437,7 +5446,7 @@ Proof.
     cbn [inst recursive_calls_exposed]. split; [exact dom_exposed|].
     split; [exact cod_exposed|]. split; [exact arg_exposed|].
     cbn [annotation_skeleton guard_fix_body_spine] in shaped.
-    cbn [check_recursive_app_syntax_spine] in raw.
+    cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
     move/andP: shaped => [_ fn_shape]. move/andP: raw => [_ fn_raw].
     apply (IHt3 compiled (t4 :: original) trailing); try eassumption; try reflexivity.
     eapply relocated_spine_push; [exact fields|exact agrees| |reflexivity].
@@ -5447,7 +5456,7 @@ Proof.
     destruct (translate_fixpoints encode_fix Σ t2) as [compiled|] eqn:fn_at; [|discriminate].
     injection translated_term as <-. cbn [relocated_translated_spine_subterms] in parts.
     destruct parts as [arity_exposed fn_exposed].
-    cbn [check_recursive_app_syntax_spine] in raw.
+    cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
     have pending_same := relocated_pending_arguments (map rarg defs) #|Δ| (depth + #|ctx|) compiled σ
       ltac:(now rw length_map).
     rw (proj2 (translate_recursive_spine _ _ _ fn_at)) in pending_same.
@@ -5556,7 +5565,9 @@ Proof.
     now rw new_inside in impossible. }
   have old_in_map : outside_recursive_block #|map rarg defs| #|Δ| index = false by now rw length_map.
   destruct (recursive_argument_position_some_inside _ _ _ old_in_map) as [selected selected_at].
-  cbn [check_recursive_app_syntax_spine] in raw. rw selected_at nth_error_map in raw.
+  cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
+  rw selected_at in raw.
+  cbn [seq forallb andb] in raw. rw nth_error_map in raw.
   destruct (nth_error original selected) as [source|] eqn:source_at; [|discriminate].
   cbn [option_map] in raw.
   destruct (raw_field_head #|Δ| source) as [field_index|] eqn:field; [|discriminate raw].
@@ -6376,8 +6387,9 @@ Proof.
   intros keys strict shape raw.
   cbn [recursive_calls_use_fields]. rw keys.
   destruct (recursive_argument_position _ _ _) as [pos|] eqn:at_i; [|exact I].
-  cbn [check_recursive_app_syntax_spine] in raw.
-  rw at_i nth_error_map in raw.
+  cbn [check_recursive_app_syntax_spine check_recursive_app_syntax_spine_with_fixed] in raw.
+  rw at_i in raw.
+  cbn [seq forallb andb] in raw. rw nth_error_map in raw.
   destruct (nth_error args pos) as [arg|] eqn:at_arg; [|discriminate].
   cbn [option_map] in raw.
   destruct (raw_field_head #|tags| arg) as [j|] eqn:head; [|discriminate].
@@ -6440,6 +6452,7 @@ Proof.
   induction t in tags, args, trailing, rarg_of, is_field |- * using term_forall_list_ind;
     intros keys strict shape raw scoped no_evar.
   all: cbn [annotation_skeleton guard_fix_body_spine check_recursive_app_syntax_spine
+      check_recursive_app_syntax_spine_with_fixed
     annotation_free_vars recursive_calls_use_fields evar_free] in *.
   all: try solve [exact I|discriminate no_evar].
   { eapply source_recursive_head; eassumption. }

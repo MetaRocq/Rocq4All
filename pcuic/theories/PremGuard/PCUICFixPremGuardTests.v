@@ -467,6 +467,50 @@ Example direct_call_passes_both_checks :
   check_fix test_env [] [test_definition direct_body] = true.
 Proof. reflexivity. Qed.
 
+Example shifted_fixed_argument_passes_annotated_check :
+  check_fix test_env [] [fixed_prefix_definition (tRel 3)] = true.
+Proof. reflexivity. Qed.
+
+Example different_fixed_argument_fails_full_check :
+  check_fix test_env [] [fixed_prefix_definition (tRel 0)] = false.
+Proof. reflexivity. Qed.
+
+Definition fixed_family_arity :=
+  tProd test_name test_sort Sort.type1 nat_type test_dummy.
+
+Definition two_fixed_arguments first second (wrap_call : term -> term) : def sort term :=
+  let recursive_type := tProd test_name test_sort test_sort nat_type nat_type in
+  let after_first := tProd test_name Sort.type1 test_sort fixed_family_arity recursive_type in
+  let call := test_app
+    (tApp test_name Sort.type1 test_sort fixed_family_arity recursive_type
+      (tApp test_name Sort.type1 test_sort test_dummy after_first (tRel 4) first) second)
+    (tRel 0) in
+  {| dname := test_name; dsort := Sort.type1; rarg := 2;
+     dtype := tProd test_name Sort.type1 test_sort test_dummy after_first;
+     dbody := tLambda test_name Sort.type1 test_sort test_dummy after_first
+       (tLambda test_name Sort.type1 test_sort fixed_family_arity recursive_type
+         (test_lambda (test_case (tRel 0) (wrap_call call)))) |}.
+
+Example two_literal_fixed_arguments_accepted :
+  check_fix test_env [] [two_fixed_arguments (tRel 3) (tRel 2) id] = true.
+Proof. reflexivity. Qed.
+
+Example sort_lift_on_fixed_argument_rejected :
+  let defs := [two_fixed_arguments (tUp test_sort test_sort (tRel 3)) (tRel 2) id] in
+  check_fix_shape test_env defs = true /\
+  check_fix test_env [] defs = false.
+Proof. split; reflexivity. Qed.
+
+Example arity_lift_on_second_fixed_argument_rejected :
+  let defs := [two_fixed_arguments (tRel 3) (tUpA fixed_family_arity test_sort (tRel 2)) id] in
+  check_fix_shape test_env defs = true /\
+  check_fix test_env [] defs = false.
+Proof. split; reflexivity. Qed.
+
+Example lift_around_call_with_fixed_arguments_accepted :
+  check_fix test_env [] [two_fixed_arguments (tRel 3) (tRel 2) (tUp test_sort test_sort)] = true.
+Proof. reflexivity. Qed.
+
 (** The skeleton still recognizes the recursion. The annotated checker
     rejects wrappers on the part of the body used to extract methods. *)
 Definition rejected_entry (d : def sort term) :=
@@ -535,6 +579,49 @@ Example mixed_informative_result_sorts :
   let d' := map_def (fun _ => tProd test_name test_sort Sort.type1 nat_type nat_type) id d in
   check_common_result_sort [d; d] = true /\ check_common_result_sort [d; d'] = false.
 Proof. split; reflexivity. Qed.
+
+Module MutualFixedArguments.
+Module Fixtures := PCUICFixElimGuardTests.
+
+Definition mutual_name : kername := (MPfile ["PremGuardTests"], "mutual_fixed").
+Definition member_type member := tInd (mkInd mutual_name member) [] [].
+Definition member_field member := vass test_name test_sort (member_type member).
+Definition mutual_block := Fixtures.make_block []
+  [Fixtures.make_component "left" [] [test_ctor "step_left" [member_field 1]];
+   Fixtures.make_component "right" [] [test_ctor "step_right" [member_field 0]]].
+Definition mutual_env := Fixtures.make_environment
+  [(mutual_name, InductiveDecl mutual_block); (nat_name, InductiveDecl nat_block)].
+
+Definition mutual_definition member child callee fixed : def sort term :=
+  let ty := member_type member in
+  let child_type := member_type child in
+  let result := tProd test_name test_sort test_sort ty nat_type in
+  let callee_type := tProd test_name test_sort test_sort child_type nat_type in
+  let call := tApp test_name test_sort test_sort child_type nat_type
+    (tApp test_name Sort.type1 test_sort test_dummy callee_type (tRel callee) fixed)
+    (tRel 0) in
+  let body := tCase
+    {| ci_ind := mkInd mutual_name member; ci_npar := 0; ci_relevance := Relevant |}
+    {| puinst := []; psort := test_sort; pparams := []; pindices := [];
+       pcontext := [member_field member]; preturn := nat_type |}
+    (tRel 0) [{| bcontext := [member_field child]; bbody := call |}] in
+  {| dname := test_name; dsort := Sort.type1; rarg := 1;
+     dtype := tProd test_name Sort.type1 test_sort test_dummy result;
+     dbody := tLambda test_name Sort.type1 test_sort test_dummy result
+       (tLambda test_name test_sort test_sort ty nat_type body) |}.
+
+Example literal_fixed_arguments_in_mutual_calls_accepted :
+  let defs := [mutual_definition 0 1 3 (tRel 2); mutual_definition 1 0 4 (tRel 2)] in
+  check_fix mutual_env [] defs = true.
+Proof. reflexivity. Qed.
+
+Example lifted_fixed_argument_in_mutual_call_rejected :
+  let defs := [mutual_definition 0 1 3 (tRel 2);
+               mutual_definition 1 0 4 (tUp test_sort test_sort (tRel 2))] in
+  check_fix_shape mutual_env defs = true /\
+  check_fix mutual_env [] defs = false.
+Proof. split; reflexivity. Qed.
+End MutualFixedArguments.
 
 End AnnotationChecks.
 
@@ -892,6 +979,22 @@ Example recursive_parameter_conversion_accepted :
   check_fix plist_env [] plain_size = true /\
   check_fix plist_env [] raised_parameter_size = true.
 Proof. vm_compute. split; reflexivity. Qed.
+
+Example fixed_argument_with_lifted_nonuniform_parameter_accepted :
+  let parameter := tUp test_sort test_sort cons_parameter in
+  let fixed_codomain := tProd test_name Sort.type1 test_sort test_dummy
+    (plist_return_telescope nat_type test_sort) in
+  let fixed_call := tApp test_name test_sort test_sort nat_type fixed_codomain (tRel 5) (tRel 4) in
+  let recursive_call := apply_tail nat_type test_sort
+    (apply_parameter nat_type test_sort fixed_call parameter) parameter (tRel 0) in
+  let d := plist_size recursive_call in
+  let fixed := map_def
+    (tProd test_name test_sort test_sort nat_type)
+    (tLambda test_name test_sort test_sort nat_type fixed_codomain) d in
+  let defs := [{| dname := fixed.(dname); dsort := fixed.(dsort); rarg := 2;
+                  dtype := fixed.(dtype); dbody := fixed.(dbody) |}] in
+  check_fix plist_env [] defs = true.
+Proof. vm_compute. reflexivity. Qed.
 
 Example recursive_parameter_conversion_compiles_to_the_same_closed_term :
   match compile_size plain_size with
