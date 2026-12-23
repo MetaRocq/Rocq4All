@@ -2,8 +2,6 @@
 From MetaRocq.Utils Require utils.
 From MetaRocq.Common Require BasicAst Universes.
 From MetaRocq.Template Require Ast.
-From MetaRocq.PCUIC Require PCUICAlwaysRejectGuard.
-From MetaRocq.SafeChecker.GuardChecker Require TemplateAlwaysRejectGuard.
 From MetaRocq.PCUIC Require PCUICAst PCUICCumulativitySpec.
 From MetaRocq.SafeChecker Require TemplateGuardSpecification TemplateDirectInductive TemplateDirectInductiveCorrectness TemplateDirectKernelEnvironment TemplateDirectEnvCheck TemplateDirectArityTests TemplateDirectDeclarationTests TemplateDirectConstructorCheck TemplateConstructorReadback TemplateStaged TemplateConversion TemplateDirectCheck TemplateConversionTwoContexts TemplateConversionBackend.
 From MetaRocq.TemplatePCUIC Require TemplateSyntaxEquality.
@@ -68,22 +66,6 @@ Proof. apply hasdef_ret. Qed.
 Example direct_mutual_rejects_extra_raw_body ds levels constraints sort guard kn signature i raw :
   direct_inductive_bodies ds levels constraints MetaRocq.Common.Environment.Retroknowledge.empty sort guard kn signature i [] [raw] ↦ None.
 Proof. apply hasdef_ret. Qed.
-
-(** Public entry points for extraction. The certificate remains a proof
-    argument of the public checker; extraction erases it. These fixtures
-    contain no recursive term blocks, so their Template guard rejects all
-    such blocks. The sort flag selects ordinary Prop, used by the record
-    fixture, rather than SProp. *)
-Definition inductive_test_kernel_guard : GuardChecker :=
-  PCUICAlwaysRejectGuard.always_reject_guard.
-Definition inductive_test_template_guard : TemplateGuardChecker :=
-  TemplateAlwaysRejectGuard.always_reject_template_guard.
-Definition inductive_test_run_environment :=
-  @check_template_kernel_environment inductive_test_kernel_guard
-    inductive_test_template_guard false.
-Definition inductive_test_run bodies :=
-  inductive_test_run_environment (inductive_test_environment
-    [(inductive_test_kn, Ast.Env.InductiveDecl (inductive_test_block bodies))]).
 
 (** * TemplateDirectConstructorTests *)
 Set Default Goal Selector "1".

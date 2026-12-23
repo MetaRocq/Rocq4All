@@ -18,6 +18,57 @@ Include ModelDependentAlignmentF Z C M.
 Import L.
 Set Default Goal Selector "!".
 
+(** A replay under an instantiated universe valuation uses induction at
+    the target valuation. Only the values of the inductive instance matter. *)
+Lemma dsetp_vagree g v w n t γ δ :
+  genv_ok g -> vagree v w -> (forall i, γ i ≡ δ i) ->
+  dsetp g v n t γ ≡ dsetp g w n t δ.
+Proof.
+  intros ok agree. induction n as [|n ih] in t,γ,δ |- *; [intros; reflexivity|].
+  intro same. induction t; cbn [dsetp]; try reflexivity; try apply IHt.
+  apply fequal, repl_ext.
+  - exact (trans (interp_agree g v w t1 γ ok agree) (interp_ext _ _ _ _ _ same)).
+  - intros a _. apply repl_ext; [|intros; reflexivity].
+    apply ih, scons_ext; [reflexivity|exact same].
+Qed.
+
+Lemma rec_step_instance g kn md u u' v v' P :
+  genv_ok g -> inst_agree u u' v v' ->
+  rec_step g kn md u' v' P -> rec_step g kn md u v P.
+Proof.
+  intros ok agree step j id k cd pv iv bs hj hk np pars fit ih.
+  have va := vagree_inst _ _ _ _ agree.
+  have ha := ind_agree_vagree g _ _ md id ok va.
+  apply (step j id k cd pv iv bs hj hk np).
+  - exact (tsat_agree _ _ _ _ _ _ _ _ (fstS ha) (fun _ => eqS_refl _) pars).
+  - exact (ctor_fits_agree _ _ _ _ _ _ _ _ _ _ ha fit).
+  - destruct (sndS ha k cd hk) as [ht _].
+    pose proof (tenv_agree _ _ _ _ _ _ _ bs ht (penv_agree _ _ _ _ _ pv (fstS ha))) as he.
+    intros q dd Δ ind ui args s atq hb shape key e in_e mem.
+    have dom := dsetp_vagree g _ _ #|Δ| dd.(decl_type) _ _ ok va (fun i => he (S q+i)).
+    have first := transpS (fun X => e ∈ X) (sym dom) in_e.
+    pose proof (trans (map_interp_vagree g _ _ _ args ok va)
+      (map_interp_env g _ _ _ args (tenvn_ext #|Δ| _ _ e (fun i => he (S q+i))))) as ea.
+    pose proof (fequal (fun f => uncn #|Δ| dd.(decl_type) f e) (he q)) as ex.
+    destruct ok as [_ [hi _]].
+    have use := transpS (fun X => _ ∈ X)
+      (sym (trans (hi ind _ _ _ _ _ agree) (fequal (g_ind g ind u' v') ea)))
+      (transpS (fun x => x ∈ _) (sym ex) mem).
+    exact (transp2S (fun l y => P _ l y) ea ex (ih q dd Δ ind ui args s atq hb shape key e first use)).
+Qed.
+
+Definition induction_at (Σ : global_env_ext) u v :=
+  exists u' v', satisfies v' (global_ext_constraints Σ) /\
+    #|u'| = #|u| /\ inst_agree u' u v' v.
+
+Lemma induction_subst Σ u i v :
+  satisfies v (global_ext_constraints Σ) ->
+  induction_at Σ u (subst_instance_valuation i v).
+Proof.
+  intro sat. exists u@[i],v. split; [exact sat|].
+  split; [apply subst_instance_instance_length|apply inst_agree_subst_instance].
+Qed.
+
 (** Direct fields already have induction hypotheses in [ge_rec]. Recover
     their dependent indices in the constructor environment, without a
     separate bound on the universe of the whole family. *)
@@ -87,8 +138,8 @@ Proof.
     (transp2S (fun i a => P i a (E q)) ej ea direct)).
 Qed.
 
-Theorem direct_induction (finite : check_recursivity_kind (lookup_env Σ.1) kn Finite)
-    (sat : satisfies v (global_ext_constraints Σ)) P :
+Theorem direct_induction_at (finite : check_recursivity_kind (lookup_env Σ.1) kn Finite)
+    (sat : induction_at Σ u v) P :
   rec_step_nested g kn md u v direct_fields P ->
   forall j a x, x ∈ g.(g_ind) (mkInd kn j) u v a -> P j a x.
 Proof.
@@ -97,7 +148,20 @@ Proof.
   { intros i id k cd pv iv bs hi hk np pars fit ih.
     exact (step i id k cd pv iv bs hi hk np pars fit
       (mkAndS ih (direct_ih i id k cd pv iv bs hi hk fit P ih))). }
-  exact (ge_rec Σ g env kn md u v P decl finite sat hu rs j a x hx).
+  destruct sat as [u' [v' [sat [len agree]]]].
+  have ok := ge_ok Σ g env.
+  refine (ge_rec Σ g env kn md u' v' P decl finite sat (eq_trans len hu)
+    (rec_step_instance _ _ _ _ _ _ _ _ ok agree rs) j a x _).
+  destruct ok as [_ [hi _]]. exact (transpS (fun X => x ∈ X)
+    (sym (hi _ _ _ _ _ _ agree)) hx).
+Qed.
+Theorem direct_induction (finite : check_recursivity_kind (lookup_env Σ.1) kn Finite)
+    (sat : satisfies v (global_ext_constraints Σ)) P :
+  rec_step_nested g kn md u v direct_fields P ->
+  forall j a x, x ∈ g.(g_ind) (mkInd kn j) u v a -> P j a x.
+Proof.
+  refine (direct_induction_at finite _ P). exists u,v. split; [exact sat|].
+  split; [reflexivity|]. split; reflexivity.
 Qed.
 End DirectFields.
 
@@ -753,7 +817,7 @@ End Scoped.
     obligations. No semantic branch, field or induction premises remain. *)
 Theorem replay_nested
     g (env : guard_environment (cf:=cf) Σ g)
-    (finite : check_recursivity_kind (lookup_env Σ.1) kn Finite) Γ (hp : obligation_prems (cf:=cf) Σ g Γ mf)
+    (finite : check_recursivity_kind (lookup_env Σ.1) kn Finite)
     (declared : declared_minductive Σ.1 kn md)
     i id (member : nth_error md.(ind_bodies) i = Some id)
     (size : #|u| = #|abstract_instance md.(ind_universes)|)
@@ -762,14 +826,14 @@ Theorem replay_nested
   @template_recursive_guard lean_template_guard univs decl retro ds false ctx originals = true ->
   (negb (template_structural_fix_guard ds defs) || DirectList.guard #|ctx| ds defs) = true ->
   blockb fuel = true ->
-  forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+  forall v γ, induction_at Σ u v -> entries Σ g mf v γ ->
     nested_block g v γ mf.
 Proof.
   intros view ok nonstruct replayed.
   destruct (blockb_facts fuel replayed) as [len [arity [sigs [body prods]]]].
   have cl := ge_closed Σ g env (mkInd kn i) md id (conj declared member).
-  intros v γ hv hγ.
-  refine (lean_dependent_block Σ g (ge_ok Σ g env) Γ mf hp v γ hv hγ ds defs kn md u
+  intros v γ hv evidence.
+  refine (lean_dependent_block Σ g (ge_ok Σ g env) mf v γ evidence ds defs kn md u
     0 (direct_fields g kn md u v) (declared_name Σ.1) (ic_params _ _ _ cl)
     _ m target indices data sigs len arity univs decl retro ctx originals peeled_body
     view ok nonstruct (blockb_checked _ g v fuel replayed) body prods _).
@@ -779,7 +843,7 @@ Proof.
     have closed := ge_closed Σ g env (mkInd kn j) md idecl (conj declared hj).
     have ctors := ic_ctors _ _ _ closed.
     exact (proj1 (proj1 (List.Forall_forall _ _) ctors cd (nth_error_In _ _ hk))).
-  - exact (direct_induction g kn md u v Σ env declared size finite hv).
+  - exact (direct_induction_at g kn md u v Σ env declared size finite hv).
 Qed.
 
 End Replay.
@@ -1705,13 +1769,13 @@ Qed.
 (** The source context bounds free method slots in the descent scan.
     The target context and the actual PCUIC block determine every typing
     obligation. They need not be the erased source of that scan. *)
-Lemma checked_replay_nested {cf : checker_flags} {gc : GuardChecker}
+Lemma checked_replay_at {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
-    Γ mf (hp : obligation_prems (cf:=cf) Σ g Γ mf) source_ctx h kn md u
+    mf source_ctx h kn md u
     (hd : replay_data Σ mf = Some (kn,md,u))
     (gd : @replay_check gc Σ source_ctx mf h kn md u = true) :
   check_recursivity_kind (lookup_env Σ.1) kn Finite ->
-  forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+  forall v γ, induction_at Σ u v -> entries Σ g mf v γ ->
     nested_block g v γ mf.
 Proof.
   intro finite.
@@ -1727,8 +1791,35 @@ Proof.
     (LeanGuard.block h.(hint_defs)) kn md u (nargs mf) (replay_member mf) (replay_indices mf)
     (FixShape.relprods (nargs mf 0) (fdty mf 0)) g env
     finite
-    Γ hp (replay_data_declared _ _ _ _ _ hd) 0 body hb len _ _ _ _ _ h.(hint_depth)
+    (replay_data_declared _ _ _ _ _ hd) 0 body hb len _ _ _ _ _ h.(hint_depth)
     eq_refl ok path checked).
+Qed.
+
+Lemma checked_replay_entries {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+    mf source_ctx h kn md u
+    (hd : replay_data Σ mf = Some (kn,md,u))
+    (gd : @replay_check gc Σ source_ctx mf h kn md u = true) :
+  check_recursivity_kind (lookup_env Σ.1) kn Finite ->
+  forall v γ, satisfies v (global_ext_constraints Σ) -> entries Σ g mf v γ ->
+    nested_block g v γ mf.
+Proof.
+  intros finite v γ sat. refine (checked_replay_at Σ g env mf source_ctx h kn md u hd gd finite v γ _).
+  exists u,v. split; [exact sat|]. split; [reflexivity|]. split; reflexivity.
+Qed.
+
+Lemma checked_replay_nested {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) g (env : guard_environment (cf:=cf) Σ g)
+    Γ mf (hp : obligation_prems (cf:=cf) Σ g Γ mf) source_ctx h kn md u
+    (hd : replay_data Σ mf = Some (kn,md,u))
+    (gd : @replay_check gc Σ source_ctx mf h kn md u = true) :
+  check_recursivity_kind (lookup_env Σ.1) kn Finite ->
+  forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    nested_block g v γ mf.
+Proof.
+  intros finite v γ hv hγ.
+  exact (checked_replay_entries Σ g env mf source_ctx h kn md u hd gd finite
+    v γ hv (entries_of_prems Σ g Γ mf hp v γ hv hγ)).
 Qed.
 
 Lemma checked_replay_solution {cf : checker_flags} {gc : GuardChecker}

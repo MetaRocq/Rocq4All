@@ -31,7 +31,7 @@ LOCAL = {
     "safechecker/benchmarks/ConversionBenchmarks.v": "conversion-benchmarks",
 }
 EXTERNAL = {
-    "guard/Tree/Tests/ModelNestedListFixTests.v":
+    "guard/Tests/Tree/ModelNestedListFixTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "tools/lean-arena-pipeline/extraction/Extract.v":
         "tools/lean-arena-pipeline/extraction/extract.sh (external extraction setup)",
@@ -58,31 +58,39 @@ EXTERNAL = {
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "guard/Replay/Regressions/ModelLeanGuardTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "guard/DirectList/Regressions/ModelNestedGuardTests.v":
+    "guard/Nested/Regressions/AmbientMethodsTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "guard/DirectList/Tests/ModelListCallback.v":
+    "guard/Nested/Regressions/MultipleBlocksTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "guard/DirectList/Tests/ModelRecursorFamily.v":
+    "guard/Nested/Regressions/AutomaticNestedTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "guard/Rose/Tests/ModelClosedRecursor.v":
+    "guard/Nested/Regressions/NestedMethodTyping.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "guard/Rose/Tests/ModelRoseGuard.v":
+    "guard/Nested/Regressions/ModelNestedGuardTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "guard/Global/Tests/ModelGlobalGuard.v":
+    "guard/Nested/Tests/ModelListCallback.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "guard/Mutual/Tests/ModelMutualGuardTests.v":
+    "guard/Nested/Tests/ModelRecursorFamily.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "guard/Global/Tests/ModelGuardEnvironment.v":
+    "guard/Tests/Rose/ModelClosedRecursor.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "guard/Rose/Tests/ModelRosePlan.v":
+    "guard/Tests/Rose/ModelRoseGuard.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "guard/Rose/Tests/ModelClosedRecursorTests.v":
+    "guard/Tests/Global/ModelGlobalGuard.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "guard/Global/Tests/ModelGlobalGuardTests.v":
+    "guard/Nested/Tests/ModelMutualGuardTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "guard/Walk/Tests/ModelWalkGuard.v":
+    "guard/Tests/Global/ModelGuardEnvironment.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
-    "guard/MethodStructural/Tests/RoseSizeGuardTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "guard/Tests/Rose/ModelRosePlan.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "guard/Tests/Rose/ModelClosedRecursorTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "guard/Tests/Global/ModelGlobalGuardTests.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "guard/Tests/Walk/ModelWalkGuard.v":
+        "setmodel/Makefile tests (opt-in, _RocqTests.in)",
+    "guard/Nested/Tests/RoseSizeGuardTests.v": "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Inductive/ModelBlockNTests.v":
         "setmodel/Makefile tests (opt-in, _RocqTests.in)",
     "setmodel/tests/Inductive/ModelBlockGTests.v":

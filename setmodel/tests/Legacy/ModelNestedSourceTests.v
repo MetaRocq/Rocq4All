@@ -122,7 +122,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICPositivityReduction.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTests.
+From MetaRocq.SafeChecker Require Import TemplateUncheckedGuardTests.
 From MetaRocq.SetModel Require Import ModelNestedStagedUniformity.
 Module StagedProofOpacity.
 Import NestedSPropCycle.

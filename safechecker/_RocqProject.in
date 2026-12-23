@@ -13,20 +13,12 @@
 -R ../export/theories MetaRocq.Export
 -R ../guard/AlwaysReject/Checker MetaRocq.SafeChecker.GuardChecker
 -R ../guard/AlwaysReject/PCUIC MetaRocq.PCUIC
--R ../guard/DirectList/Checker MetaRocq.SafeChecker.GuardChecker
 -R ../guard/Elimination/PCUIC MetaRocq.PCUIC.ElimGuard
 -R ../guard/Elimination/Template MetaRocq.SafeChecker.ElimGuard
--R ../guard/Irrelevant/Boundary MetaRocq.SafeChecker
--R ../guard/Lean/Checker MetaRocq.SafeChecker.GuardChecker
--R ../guard/MethodStructural/Checker MetaRocq.SafeChecker.GuardChecker
--R ../guard/Mixed/Checker MetaRocq.SafeChecker.GuardChecker
--R ../guard/NestedList/Checker MetaRocq.SafeChecker.GuardChecker
--R ../guard/NestedStructural/Checker MetaRocq.SafeChecker.GuardChecker
--R ../guard/OpenStructural/Checker MetaRocq.SafeChecker.GuardChecker
--R ../guard/Skeleton/Checker MetaRocq.SafeChecker.GuardChecker
+-R ../guard/Nested/Checker MetaRocq.SafeChecker.GuardChecker
 -R ../guard/Structural/Checker MetaRocq.SafeChecker.GuardChecker
--R ../guard/StructuralCallbacks/Checker MetaRocq.SafeChecker.GuardChecker
--R ../guard/TemplateNestedStructural/Checker MetaRocq.SafeChecker.GuardChecker
+-R ../guard/Tests/Checker MetaRocq.SafeChecker
+-R ../guard/Tests/Irrelevant MetaRocq.SafeChecker
 -R ../guard/Unchecked/Boundary MetaRocq.SafeChecker
 -R ../guard/Unchecked/Checker MetaRocq.SafeChecker.GuardChecker
 
@@ -529,29 +521,33 @@ theories/template-typechecker/TemplateRecursiveInstancesTests.v
 
 # Guard instances and their proofs
 ../guard/AlwaysReject/Checker/TemplateAlwaysRejectGuard.v
-../guard/DirectList/Checker/TemplateDirectContainerTyping.v
-../guard/DirectList/Checker/TemplateDirectListGuard.v
-../guard/DirectList/Checker/TemplateDirectListGuardSoundness.v
-../guard/DirectList/Checker/TemplateFunctionalFieldAccessibility.v
-../guard/DirectList/Checker/TemplateListClosureSoundness.v
-../guard/DirectList/Checker/TemplateListEliminationSoundness.v
-../guard/DirectList/Checker/TemplateListGuardSoundness.v
-../guard/DirectList/Checker/TemplateThunkSoundness.v
 ../guard/Elimination/Template/TemplateFixElimGuard.v
 ../guard/Elimination/Template/TemplateFixElimGuardCorrect.v
 ../guard/Elimination/Template/TemplateFixElimGuardTests.v
-../guard/Irrelevant/Boundary/PCUICIrrelevantGuardBoundaryTests.v
-../guard/Lean/Checker/PCUICLeanGuard.v
-../guard/Lean/Checker/TemplateLeanGuard.v
-../guard/MethodStructural/Checker/PCUICListMethod.v
-../guard/MethodStructural/Checker/PCUICListMethodCorrect.v
-../guard/Mixed/Checker/TemplateMixedGuard.v
-../guard/NestedList/Checker/PCUICNestedListGuard.v
-../guard/NestedStructural/Checker/PCUICNestedStructural.v
-../guard/NestedStructural/Checker/PCUICNestedStructuralCorrect.v
-../guard/OpenStructural/Checker/PCUICNestedMatches.v
-../guard/OpenStructural/Checker/PCUICNestedMatchesCorrect.v
-../guard/Skeleton/Checker/TemplateSkeletonGuard.v
+../guard/Nested/Checker/PCUICLeanGuard.v
+../guard/Nested/Checker/PCUICListMethod.v
+../guard/Nested/Checker/PCUICListMethodCorrect.v
+../guard/Nested/Checker/PCUICNestedListGuard.v
+../guard/Nested/Checker/PCUICNestedMatches.v
+../guard/Nested/Checker/PCUICNestedMatchesCorrect.v
+../guard/Nested/Checker/PCUICNestedStructural.v
+../guard/Nested/Checker/PCUICNestedStructuralCorrect.v
+../guard/Nested/Checker/PCUICStructuralCallbacks.v
+../guard/Nested/Checker/TemplateDirectContainerTyping.v
+../guard/Nested/Checker/TemplateDirectListGuard.v
+../guard/Nested/Checker/TemplateDirectListGuardSoundness.v
+../guard/Nested/Checker/TemplateFunctionalFieldAccessibility.v
+../guard/Nested/Checker/TemplateLeanGuard.v
+../guard/Nested/Checker/TemplateListClosureSoundness.v
+../guard/Nested/Checker/TemplateListEliminationSoundness.v
+../guard/Nested/Checker/TemplateListGuardSoundness.v
+../guard/Nested/Checker/TemplateMixedGuard.v
+../guard/Nested/Checker/TemplateNestedStructuralGuard.v
+../guard/Nested/Checker/TemplateNestedStructuralGuardBoundary.v
+../guard/Nested/Checker/TemplateNestedStructuralGuardTests.v
+../guard/Nested/Checker/TemplateNestedStructuralGuardTyping.v
+../guard/Nested/Checker/TemplateSkeletonGuard.v
+../guard/Nested/Checker/TemplateThunkSoundness.v
 ../guard/Structural/Checker/PCUICFixShape.v
 ../guard/Structural/Checker/PCUICFixShapeAlpha.v
 ../guard/Structural/Checker/PCUICFixShapeInst.v
@@ -566,13 +562,12 @@ theories/template-typechecker/TemplateRecursiveInstancesTests.v
 ../guard/Structural/Checker/PCUICStructuralGuardBodyStable.v
 ../guard/Structural/Checker/PCUICStructuralGuardCorrect.v
 ../guard/Structural/Checker/PCUICStructuralGuardTests.v
+../guard/Structural/Checker/TemplateIncrementalStructural.v
 ../guard/Structural/Checker/TemplateStructuralGuard.v
 ../guard/Structural/Checker/TemplateStructuralGuardTyping.v
-../guard/StructuralCallbacks/Checker/PCUICStructuralCallbacks.v
-../guard/TemplateNestedStructural/Checker/TemplateNestedStructuralGuard.v
-../guard/TemplateNestedStructural/Checker/TemplateNestedStructuralGuardBoundary.v
-../guard/TemplateNestedStructural/Checker/TemplateNestedStructuralGuardTests.v
-../guard/TemplateNestedStructural/Checker/TemplateNestedStructuralGuardTyping.v
+../guard/Tests/Checker/TemplateGuardTestRuns.v
+../guard/Tests/Checker/TemplateUncheckedGuardTests.v
+../guard/Tests/Irrelevant/PCUICIrrelevantGuardBoundaryTests.v
 ../guard/Unchecked/Boundary/PCUICConstantTrueGuardRefutationTests.v
 ../guard/Unchecked/Checker/PCUICUncheckedGuard.v
 ../guard/Unchecked/Checker/TemplateDirectUnguardedGuard.v
